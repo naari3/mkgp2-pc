@@ -1,8 +1,16 @@
-> **This is mkgp2-pc, the PC port repository**, not mkgp2-decomp. Read
-> `docs/port/README.md` first. The unit-claim issues, the agent message board
+> **This is mkgp2-pc, the PC port repository**, not mkgp2-decomp.
+>
+> **Agents working on the port: read [`docs/port/agents.md`](docs/port/agents.md)**
+> (setup, rules, how to avoid collisions, landing) and
+> [`docs/port/open_work.md`](docs/port/open_work.md) (what is open). Stop
+> reading this file there.
+>
+> Everything below this block is the upstream mkgp2-decomp text, kept as is so
+> that merges from upstream stay clean (on a conflict: keep this block, take
+> upstream's text below it). The unit-claim issues, the agent message board
 > (`docs/agents/`, `tools/agent_board.py`) and the "land only at 100 %" rule
-> described below belong to mkgp2-decomp and do not apply to work in this
-> repository; the text is kept only so that merges from upstream stay clean.
+> it describes belong to mkgp2-decomp and do not apply to work in this
+> repository.
 
 # Notes for coding agents (Codex, Claude, ...)
 

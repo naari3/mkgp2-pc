@@ -16,6 +16,8 @@ clean-up.
 
 | Document | Content |
 |---|---|
+| [`agents.md`](agents.md) | For coding agents (Codex, Claude) and their operators: setup from a fresh clone, the rules, how to avoid collisions, how to land |
+| [`open_work.md`](open_work.md) | What is open, cut into pieces that can run in parallel, and which files they share |
 | [`build.md`](build.md) | How to build, run and test the PC executable; updating Aurora |
 | [`dumps.md`](dumps.md) | What an F9 dump and a crash folder hold (memory, stacks of all threads, minidump), how to read them with `port/tools/dump_inspect.py` |
 | [`census.md`](census.md) | Measured: how much of the source a host compiler accepts, and what a link would need |
