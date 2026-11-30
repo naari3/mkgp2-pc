@@ -451,8 +451,24 @@ Windows 10 Home (build 19045) at commit `8f2898e7`. The first process used
 an absolute `MKGP2PC_CARD_FILE` pointing to a new file, dispensed a card
 (`0xB0`), wrote 69 synthetic bytes (`0x53`) and ejected it (`0x80`). The
 second process inserted that file with `mkgp2pc_card_insert` and read it
-(`0x33`). All 69 bytes matched. In-game purchase, saving after a race and
-the reloaded item list still need a Windows playthrough.
+(`0x33`). All 69 bytes matched.
+
+The game was tested at the same commit on Windows 10 Home 19045 with a
+GeForce RTX 5070 Ti and D3D12 driver 32.0.16.1062. To repeat, build with
+`port/docker/wsl-build.ps1`, set a fresh absolute card path in the launcher,
+buy a card and finish the play. The game wrote a 69-byte version 2 file
+after each of two races and ejected the card after the second. In a new
+launcher session, insert that file at the card prompt (I, or `card` in an
+input script). The game accepted the checksum and restored the name and
+10 coins. The saved card's acquired-item list was empty.
+
+To check a nonempty list, use `mkgp2card.py set` on a **copy** of the save
+with `GET-ITEM-LIST[0]=1`, `GET-ITEM-LIST[37]=1` and
+`GET-ITEM-LIST[104]=1`. Reload that copy in a new game. In local F9 dumps
+taken after the card read and again before the race, all 105 bytes of
+`g_playerData.getItem` (offset `0x121` in `card_unpack.cpp`) matched the
+decoded list. Only the three selected entries were set. This compares the
+game's restored inventory with the card contents.
 
 
 ## Cabinet link (LAN play)
