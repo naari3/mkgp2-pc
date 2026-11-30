@@ -1112,7 +1112,14 @@ loading, reading address 0x6e6e7540 in `fn_8017BC24`.
   makes the attract mode's demo race load any cup's course. Before: the same
   crash with the same address. After: Mario cup short and long, courses 0, 1
   and 2 load and run their update and draw calls with the right `def`
-  tables. Not checked on Windows.
+  tables.
+- Windows 10 Home (build 19045), GeForce RTX 5070 Ti, D3D12, 32-bit
+  `8f2898e7`: all eight Mario Cup Grand Prix rounds reached the race.
+  Insert a card with the desired round available, select Mario (one place
+  right of Yoshi) and confirm the round. In each run the game loaded the
+  short or long highway line data. F9 dumps at retraces 8500 and 10500
+  both showed race flow 4, cup 1 and the selected round. Across the eight
+  runs this exercised variants 0, 1 and 2 at both lengths.
 - Second case, found by loading every cup the same way
   (`port/tools/cup_sweep.sh`): the Bowser cup (cup 5) crashed in
   `fn_8016E7E4`, the list append of the course props of `clMapEffectKP`
@@ -1236,7 +1243,17 @@ direction). No crash log; the main loop kept running.
   breakpoint in `clFlowRound_Init` (`self->mode = g_roundIndex >= 4;`) with
   `set {int}&g_roundIndex = 4` makes the menu offer the ura rounds. Before:
   `SetCourseParams(7, 0, 0, 16777216)` and the fault. After:
-  `SetCourseParams(7, 0, 0, 1)` and the race runs. Not checked on Windows.
+  `SetCourseParams(7, 0, 0, 1)` and the race runs.
+- On the Windows build above (section 33), Mario and Yoshi each loaded
+  rounds 5 through 8 through the Grand Prix round menu. To unlock ura
+  for this check, use a private test card with all eight cup ranks at
+  least 4 in the selected class. For rounds 5, 6, 7 and 8, set the chosen
+  cup rank to 4, 6, 7 or 8 respectively and accept the highlighted round.
+  In both cups, rounds 5 and 6 loaded the reverse short and long line
+  files; rounds 7 and 8 loaded the forward short and long files, as the
+  course table specifies. Two in-race dumps per run confirmed the cup,
+  round, length, variant and direction. Yoshi round 5 had cup 7, short
+  course, variant 0 and reverse flag 1.
 - `port/tools/force_cup.gdb` and `cup_sweep.sh` take the direction as well
   (`$rev`); the demo race loads every cup's reverse course without a crash
   (that path never went through the table).
