@@ -446,6 +446,14 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
 - Format of the 69 bytes and a tool to decode or edit them: upstream
   `docs/wip/notes/card/` (`card_feasibility.md`, `mkgp2card.py`).
 
+Two 32-bit MSVC processes exercised the card reader's serial interface on
+Windows 10 Home (build 19045) at commit `8f2898e7`. The first process used
+an absolute `MKGP2PC_CARD_FILE` pointing to a new file, dispensed a card
+(`0xB0`), wrote 69 synthetic bytes (`0x53`) and ejected it (`0x80`). The
+second process inserted that file with `mkgp2pc_card_insert` and read it
+(`0x33`). All 69 bytes matched. In-game purchase, saving after a race and
+the reloaded item list still need a Windows playthrough.
+
 
 ## Cabinet link (LAN play)
 
