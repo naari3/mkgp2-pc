@@ -1,6 +1,6 @@
 # 16:9 display
 
-## State (2026-11-12): implemented as an option, checked on Linux only
+## Picture and layout
 
 `MKGP2PC_ASPECT=16:9` (any `W:H` wider than 4:3, up to 4:1; `16:10`, `21:9`)
 turns the wide picture on. Unset or `4:3` is the picture as before, and the
@@ -53,9 +53,18 @@ class, character, cup and course selection, a full Yoshi Park race):
 4:3 output unchanged; 16:9 menus centred with the star background filling
 the sides; race in 16:9 with the HUD in the middle.
 
-**Not checked: Windows.** The code is the same on both systems, but it has
-not been built or run there, and D3D12 has not seen the "stretch" policy
-from this port yet.
+Native Windows 10 build 19045, RTX 5070 Ti, D3D12, i686 build 8f2898e7:
+replay the Mario Cup grid at scale 1 with 4:3 and then 16:9. The client grew
+from 640x480 to 854x480. Mario and the start arch kept their height and centre
+position within each picture. More hillside on the left and another billboard
+on the right came into view. Both HUD settings gave the same wide framing.
+
+Replay the same Yoshi Grand Prix race at 16:9 with
+`MKGP2PC_WIDE_HUD=center` and then `edge`. At retrace 19986 (lap 1, elapsed
+37.799 s), the left edge of the driver portrait moved from about x=130 to
+x=23, and the right edge of the speedometer from about x=747 to x=854.
+The timer and item box moved left; the rank, lap and map moved right. The
+kart stayed in the same place and the HUD lettering kept its size.
 
 Known gaps:
 
