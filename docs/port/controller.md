@@ -8,8 +8,8 @@ controller meet), the コントローラ page of `port/launcher/launcher.c`.
 State: checked on 32-bit Linux with a controller made in software (an SDL
 virtual joystick moved by the input script), down to the three numbers the
 game itself computes from the inputs; the settings page was tried under
-Wine with the same kind of device. **No real controller, no real wheel and
-no Windows machine has run this yet.**
+Wine with the same kind of device. Native Windows results for both virtual
+devices and the settings page follow below. Physical hardware is still open.
 
 ## What the cabinet has and what the game does with it
 
@@ -146,6 +146,15 @@ script commands `vax<n>=<value>` (-32768 .. 32767), `vbt<n>=<0|1>` and
 |---|---|---|---|
 | `steer=a0;accel=a2;brake=a3~;range=50`, wheel | `vax0=4096 vax2=8192 vax3=-16384` | `93ff 2d00 3600` | 0.25, 0.578125, 0.71875 |
 | defaults, gamepad | left stick x -20000, right trigger three quarters, left trigger full | `52a2 3600 4800` | -0.567, 0.71875, 1 |
+
+On Windows 10 build 19045, i686 build 8f2898e7, both rows above gave the
+same three 16-bit JVS values and game floats. The gamepad at rest read
+`7fff 0000 0000` and (0, 0, 0). Both devices reached `cfff 4800 4800`
+and (1, 1, 1) at full right and full pedals. The wheel at full left with
+both pedals released read `2fff 0000 0000` and (-1, 0, 0). With the launcher
+run separately with `MKGP2PC_PAD_TEST=2,-32768,32767`, selecting accelerator
+and Change captured axis 2. Save wrote `accel=a2` in `[pad]`. SDL reported
+no controller on a separate launch with virtual devices disabled.
 
 (read from the running program with gdb: `g_jvsOperatorBits[4..6]` and the
 three floats at 0x1C of the input object). The settings program takes
