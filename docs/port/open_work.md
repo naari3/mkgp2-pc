@@ -33,7 +33,6 @@ the docs page they update.
 | No white band around the picture | fixed-size window | build.md |
 | Esc menu, settings pages, Backspace | Esc | menu.md, game_ui.md |
 | 16:9 picture, HUD at centre or edge | `MKGP2PC_ASPECT`, `MKGP2PC_WIDE_HUD` | widescreen.md |
-| Anti-aliasing | `MKGP2PC_MSAA`, `MKGP2PC_SSAA` | antialiasing.md |
 | Controller and wheel, analog | `MKGP2PC_PAD` | controller.md (no real controller was tried) |
 | Webcam as the player camera | launcher | camera.md (Windows code never run) |
 | Boot check skipped; network mode from the launcher | `MKGP2PC_BOOT_CHECK`, `MKGP2PC_LINK_MODE` | cabinet_link.md |
