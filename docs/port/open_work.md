@@ -35,7 +35,7 @@ the docs page they update.
 | 16:9 picture, HUD at centre or edge | `MKGP2PC_ASPECT`, `MKGP2PC_WIDE_HUD` | widescreen.md |
 | Anti-aliasing | `MKGP2PC_MSAA`, `MKGP2PC_SSAA` | antialiasing.md |
 | Controller and wheel, analog | `MKGP2PC_PAD` | controller.md (no real controller was tried) |
-| Webcam as the player camera | launcher | camera.md (Windows code never run) |
+| Physical webcam photo and race portrait | launcher | camera.md (Windows device list and HDMI input checked; see #92) |
 | Boot check skipped; network mode from the launcher | `MKGP2PC_BOOT_CHECK`, `MKGP2PC_LINK_MODE` | cabinet_link.md |
 | LAN play, two copies on one PC and two PCs | launcher 通信 page | cabinet_link.md (never run on Windows) |
 | Internet play by room name | `MKGP2PC_LINK_SERVER` | internet_play.md |
