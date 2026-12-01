@@ -1727,8 +1727,18 @@ next to the hand the driver throws items with and never goes away.
   frames, so only one item gets thrown): before, the model is drawn once in
   every sampled frame from retrace 12200 to 17000 (80 s); after, in none,
   and `DrawEffect_Free` is reached from the effect's tick (never before).
-  Not checked on Windows. High-resolution textures play no part: the copies
-  are in the game's draw commands.
+  High-resolution textures play no part: the copies are in the game's draw
+  commands.
+- Checked on native Windows 10 Home (19045), RTX 5070 Ti, D3D12, 32-bit
+  `8f2898e7`, 4:3, original textures. In a solo Yoshi Cup race, drive
+  through the item boxes and press the item button. Two throws by Mario
+  were visible in a replay of the same inputs; his throwing hand was clear
+  at retraces 20045 and 21305. In a debugger run, record model 14 being
+  bound and the call to `DrawEffect_Free` in `KartFx_BoostChargeIconTick`.
+  Match the effect address and compare its kart with `g_playerRenderObj`.
+  The two player instances ran from retrace 19981 to 20010 and 21241 to
+  21270. All 12 instances across the four karts reached the free call after
+  29 retraces during the 32500-retrace run.
 - New in `gx_fifo.py`: `--at X,Y` lists the draws whose bounding box on the
   640x480 picture holds a point, from the matrices and projection in the
   record and the vertex arrays in the dump's memory.
