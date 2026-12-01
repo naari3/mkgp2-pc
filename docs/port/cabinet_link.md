@@ -268,6 +268,35 @@ number is 54 with the timer counting down when the variable is 1, and without
 it the game is in the notice (55) and then the attract scenes while the link
 is up (`g_pcbCommEnabled` 1).
 
+### Windows boot check and launcher presets
+
+On Windows 10 build 19045, RTX 5070 Ti, D3D12, 32-bit build `8f2898e7`,
+the PCB check began at retrace 4 with the card disabled. The debugger traced
+the entry to the check, its first draw and the following notice function.
+
+| `MKGP2PC_BOOT_CHECK` | First PCB check draw | Notice entered at retrace | PCB check length |
+| --- | --- | --- | --- |
+| Unset | None | 4 | 0 retraces |
+| `2` | 4 | 124 | 120 retraces |
+| `1` | 4 | 3604 | 3,600 retraces |
+
+The native launcher's 通信 page listed ひとりで遊ぶ, 通信対戦, ゲーム内で選ぶ
+and アーケード方式. Choosing ゲーム内で選ぶ and pressing 保存 wrote
+`link_mode=ask`. To repeat the game checks, use one local disc, set a
+mode in the launcher and start it with `mkgp2-launcher.exe --run`. Insert
+a coin, then press and release the accelerator. With one cabinet:
+
+| Saved mode | Result |
+| --- | --- |
+| `solo` | Went from title screen 2 to screen 9 and on to character selection. |
+| `network` | Activated the link after the coin, took cabinet 1 and entered network entry screen 7. |
+| `ask` | The scripted single-player answer (`MKGP2PC_NET_CHOICE=1`) led to screen 9. Answer 2 activated the link and led to screen 7. |
+| `arcade` | Set its cabinet address and bound the game port at startup. With no peer, the coin led to screen 9. |
+
+These runs exited normally at 7,600 retraces. Windows displayed a firewall
+prompt during the attempt to view the in-game question; its wording and
+layout were not verified in this run.
+
 ## Network versus on demand
 
 The arcade program has no menu for versus. With a coin confirmed in the
