@@ -28,7 +28,6 @@ the docs page they update.
 | Attract demo guide pictures | wait in attract | census.md 40 |
 | Thrown-item streak near the driver's hand | play with items | census.md 41 |
 | Giant pale polygons on Mario cup courses | play | census.md 38, 39 |
-| Japanese text after a time attack (ranking password screen) | time attack | text_encoding.md |
 | Backup memory kept between launches (time attack records) | `backup_ram.bin` | backup_memory.md |
 | No white band around the picture | fixed-size window | build.md |
 | Esc menu, settings pages, Backspace | Esc | menu.md, game_ui.md |

@@ -153,8 +153,15 @@ character (a char string made only of characters such as ワ, whose second
 byte is itself a first byte) would be taken for a card name. None of the
 1,126 strings is one.
 
-Seen on a screen: no. The password prompt needs a time attack record, which
-was not played here.
+Windows 10 build 19045, RTX 5070 Ti, D3D12, i686 build 8f2898e7:
+hold the Mario button (Left Shift) at class selection while confirming the
+class, then choose a driver and the short Yoshi course with a card inserted.
+After three laps, advance through the result to the Internet Ranking screen.
+At retrace 19233 the native 640x480 window showed 「インターネットランキング用」
+and 「今回のタイムのパスワードを記録しますか？」 above the password. The two
+choices read 「はい／記録する」 and 「いいえ／記録しない」. The same line was
+still legible after selecting 「はい」. This run used a fresh backup and
+finished in 180.447 seconds.
 
 ## Not looked at
 
