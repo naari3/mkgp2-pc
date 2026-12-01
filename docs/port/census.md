@@ -1091,9 +1091,11 @@ The PC check in `Flow_TransitionTo.cpp.patch` expected the local character
 slot before entering every race. In versus mode, `VSMode_Init` assigns those
 slots from the connected players **after** the transition. The patch now
 allows that initialization after the linked selection flow reaches its final
-screen. The class check still applies. With the candidate on Windows, a
-direct `flow=4,-1` request from unconfigured character selection still
-returned to the normal flow and the game exited normally at 7,200 retraces.
+screen. The class check still applies. With the candidate on Windows,
+both copies reached versus scene `0x2C` and each advanced its race clock
+by 1.00 s in a measured second at 60 retraces. A direct `flow=4,-1` request
+from unconfigured character selection still returned to the normal flow and
+the game exited normally at 7,200 retraces.
 
 ## 33. Crash loading the Mario cup courses (2026-11-12)
 
