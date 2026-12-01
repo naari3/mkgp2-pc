@@ -24,7 +24,7 @@ the docs page they update.
 | --- | --- | --- |
 | Magnetic card (create, save, reload, item list) | launcher, key I | build.md "Magnetic card" |
 | Mario cup courses load; ura cup rounds load | play | census.md 33, 35 |
-| Test button (F1) restarts instead of crashing | F1 | census.md 37 |
+| F1 keyboard input for the test-mode restart (operator switch verified) | F1 | census.md 37 |
 | Attract demo guide pictures | wait in attract | census.md 40 |
 | Thrown-item streak near the driver's hand | play with items | census.md 41 |
 | Giant pale polygons on Mario cup courses | play | census.md 38, 39 |

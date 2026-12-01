@@ -1397,10 +1397,20 @@ Checked on Linux (Xvfb, script `op=41` / `op=01` at retrace 600, then
 `MKGP2PC_RESET_SCRIPT_FILE` with eleven service presses and one test press):
 test button, restart, GAME TEST menu with the selected line blinking, OTHERS
 page (clock, version `MK2100-1-NA-MPR0-A36`), EXIT, restart, the normal
-start-up. The Windows path (supervising process, shared mapping) was run
-only as a small test program under Wine, not with the game and not on
-Windows. Not looked at: the pages of the test menu one by one, and whether
-settings saved there reach the next run.
+start-up.
+
+Checked on Windows 10 Home (19045), GeForce RTX 5070 Ti, D3D12, 32-bit
+build `8f2898e7` with the local Japanese disc. A scripted press of the
+operator switch mapped to F1 (`600 op=41`, `615 op=01`) restarted the
+actual game. The Windows supervisor passed 256 bytes with first word 1
+to its next child, which logged `enter test mode`. In that child, send
+eleven service presses (`op=81` for 12 retraces, then `op=01`, starting
+at 700 and repeating every 35 retraces). At 1400 press test to select
+EXIT. The next restart passed zero bytes and the third child completed
+normal startup and loaded the attract race. The supervisor exited with
+code 0 at the configured frame limit (6800). Keyboard delivery of F1 on
+Windows remains to be confirmed. Individual test pages and persistence of
+their settings were outside this check.
 
 ## 38. Huge pale polygons flashing across the screen on the Mario cup courses (2026-11-12)
 
