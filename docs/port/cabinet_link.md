@@ -101,8 +101,11 @@ backup file.
 Both advanced through character and course selection. At race entry both
 returned to the normal flow with `character -1, class 1`, before the versus
 race clock started. This reproduced at full speed and at standard speed.
-The two-PC test is still open. The race-entry defect is tracked in
-[issue #98](https://github.com/naari3/mkgp2-pc/issues/98).
+With the fix from [PR #100](https://github.com/naari3/mkgp2-pc/pull/100)
+applied to the same base, both copies entered versus scene `0x2C`. The host
+and client each advanced the race clock by 1.00 s in a measured second at
+60 retraces, and both exited normally at 6,800 retraces. The test on two
+physical PCs is still open.
 
 ### Between two networks (not tried on a real connection yet)
 
