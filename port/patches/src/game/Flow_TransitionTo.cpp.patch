@@ -1,7 +1,8 @@
 --- a/src/game/Flow_TransitionTo.cpp
 +++ b/src/game/Flow_TransitionTo.cpp
-@@ -1,5 +1,20 @@
+@@ -1,5 +1,22 @@
  #include "game/FlowDispatcher_private.h"
++#include "port/platform/include/mkgp2pc/nav.h"
  
 +/* PC port: a race flow (entry 4) needs the player's kart slot and class set
 + * up. The selection-screen flow clears them when it begins, and the
@@ -15,19 +16,24 @@
 +int GetKartStartSlot(int);
 +int GetKartSlotCharId(int);
 +extern int g_ccClass;
++extern int g_gameMode;
 +void mkgp2pc_nav_refused(int flow, int character, int ccClass);
 +}
 +
  extern "C" void Flow_TransitionTo(FlowDispatcher *self, int index)
  {
      const char *text = lbl_802E89A0;
-@@ -14,6 +29,13 @@
+@@ -14,6 +31,17 @@
      SceneFlow_InitCleanupList();
      ++self->cleanupTag;
      SceneFlow_SetCleanupTag(self->cleanupTag);
-+    if (index == 4) { /* PC port */
++    if (index == MKGP2PC_FLOW_RACE) { /* PC port */
 +        int character = GetKartSlotCharId(GetKartStartSlot(GetDisplayBufferIndex()));
-+        if (character < 0 || character >= 13 || g_ccClass < 0 || g_ccClass >= 3) {
++        /* VSMode_Init builds the kart slots from the peer records after the
++         * selection flow has finished. A developer jump has no such grid. */
++        bool versusGridPending = self->currentIndex == MKGP2PC_FLOW_MENU &&
++                                 g_gameMode == 2 && mkgp2pc_nav_current_scene() == MKGP2PC_SCENE_DONE;
++        if ((!versusGridPending && (character < 0 || character >= 13)) || g_ccClass < 0 || g_ccClass >= 3) {
 +            mkgp2pc_nav_refused(index, character, g_ccClass);
 +            index = 3;
 +        }
