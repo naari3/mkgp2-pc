@@ -1878,7 +1878,8 @@ Numbers after the change, before it in brackets: generated function stubs
 14 (34), stubs hit in a run to the first race 8 (9: `dtor_801C1B78` is real
 now).
 
-Checks (Linux, 32-bit, under Xvfb, OpenGL ES backend): attract mode for
+The Windows cross build (MinGW i686) links and passes `pe_check.py`; it was
+not run. Checks (Linux, 32-bit, under Xvfb, OpenGL ES backend): attract mode for
 10500 retraces without a fault; coin, menus by accelerator presses and a
 race, 12000 retraces without a fault; pictures of the same retrace of this
 build and the build before it side by side (title, guide screen, attract
