@@ -27,7 +27,6 @@ the docs page they update.
 | Thrown-item streak near the driver's hand | play with items | census.md 41 |
 | Japanese text after a time attack (ranking password screen) | time attack | text_encoding.md |
 | No white band around the picture | fixed-size window | build.md |
-| Esc menu, settings pages, Backspace | Esc | menu.md, game_ui.md |
 | 16:9 picture, HUD at centre or edge | `MKGP2PC_ASPECT`, `MKGP2PC_WIDE_HUD` | widescreen.md |
 | Anti-aliasing | `MKGP2PC_MSAA`, `MKGP2PC_SSAA` | antialiasing.md |
 | Controller and wheel, analog | `MKGP2PC_PAD` | controller.md (no real controller was tried) |

@@ -177,7 +177,9 @@ the menu is drawn".
   (`port/patches/src/game/fn_801B785C.cpp.patch`).
 - The port's menu (Esc): `mkgp2pc_gamemenu_frame`
   (`port/platform/ui/gamemenu.c`), called from the top of `MainGameLoop`
-  (`MainGameLoop.cpp.patch`).
+  (`MainGameLoop.cpp.patch`). On Windows 10/D3D12 the character-selection
+  screen opened the framed Japanese menu and Settings page. For the keys,
+  settings changes and paused overlay, see [menu.md](menu.md).
 - The entry screen of a network game: button and "スタート"
   (`mkgp2pc_linkflow_lobby_draw`, from `clFlowEntry::Draw`,
   `fn_801BA318.cpp.patch`). The count of players and "しばらくお待ちください"
