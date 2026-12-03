@@ -340,19 +340,19 @@ const char* mkgp2pc_baseboard_file(void) { return s_state == 1 ? s_path : ""; }
 /* ---- amexi.c -------------------------------------------------------------------- */
 
 /* exi_disconnect */
-int fn_80286B80(int32_t chan) {
+int exi_disconnect(int32_t chan) {
   (void)chan;
   return 1;
 }
 
 /* exi_connect2: the original checks EXI ID 0x06041000 ("GC-AM BASE PCB"). */
-int fn_80286BD4(int32_t chan, uint32_t dev) {
+int exi_connect2(int32_t chan, uint32_t dev) {
   (void)chan, (void)dev;
   return 1;
 }
 
 /* write one byte at addr */
-int fn_80286C54(int32_t chan, uint32_t dev, uint16_t addr, uint8_t data) {
+int AmExi_WriteReg(int32_t chan, uint32_t dev, uint16_t addr, uint8_t data) {
   (void)chan, (void)dev;
   store_begin();
   if (s_store[addr] != data) {
@@ -365,7 +365,7 @@ int fn_80286C54(int32_t chan, uint32_t dev, uint16_t addr, uint8_t data) {
 }
 
 /* read one byte at addr */
-int fn_80286E78(int32_t chan, uint32_t dev, uint16_t addr, uint8_t* data) {
+int AmExi_ReadReg(int32_t chan, uint32_t dev, uint16_t addr, uint8_t* data) {
   (void)chan, (void)dev;
   store_begin();
   *data = s_store[addr];
@@ -379,7 +379,7 @@ static uint32_t clamp_len(uint16_t addr, uint32_t len) {
 
 /* block write (EXI DMA in the original); `sync` 0 would complete from an
  * interrupt there, here it is always complete on return */
-int fn_802870A4(int32_t chan, uint32_t dev, uint16_t addr, void* buf, uint32_t len, int sync) {
+int AmExi_WriteBlock(int32_t chan, uint32_t dev, uint16_t addr, void* buf, uint32_t len, int sync) {
   (void)chan, (void)dev, (void)sync;
   len = clamp_len(addr, len);
   store_begin();
@@ -393,7 +393,7 @@ int fn_802870A4(int32_t chan, uint32_t dev, uint16_t addr, void* buf, uint32_t l
 }
 
 /* block read */
-int fn_802873A0(int32_t chan, uint32_t dev, uint16_t addr, void* buf, uint32_t len, int sync) {
+int AmExi_ReadBlock(int32_t chan, uint32_t dev, uint16_t addr, void* buf, uint32_t len, int sync) {
   (void)chan, (void)dev, (void)sync;
   memset(buf, 0, len);
   store_begin();
@@ -403,30 +403,30 @@ int fn_802873A0(int32_t chan, uint32_t dev, uint16_t addr, void* buf, uint32_t l
 }
 
 /* wait until the channel is idle */
-void fn_802876F4(int32_t chan) { (void)chan; }
+void AmExi_WaitIdle(int32_t chan) { (void)chan; }
 
 /* 16-bit registers (commands 82 / 86 read, 83 / 87 / FF write): media board
  * and interrupt control. No media board here: reads give 0, writes are
  * dropped. */
-int fn_8028772C(int32_t chan, uint32_t dev, uint16_t* data) {
+int AmExi_ReadIrqStatus(int32_t chan, uint32_t dev, uint16_t* data) {
   /* interrupt status: which media board has an answer (amnet_nm3.c) */
   *data = (chan == 0 && dev == 2) ? (uint16_t)mkgp2pc_mediaboard_irq() : 0;
   return 1;
 }
-int fn_802878B4(int32_t chan, uint32_t dev, uint16_t data) {
+int AmExi_AckIrq(int32_t chan, uint32_t dev, uint16_t data) {
   (void)chan, (void)dev, (void)data;
   return 1;
 }
-int fn_802879FC(int32_t chan, uint32_t dev, uint16_t data) {
+int AmExi_WriteIrqMask(int32_t chan, uint32_t dev, uint16_t data) {
   (void)chan, (void)dev, (void)data;
   return 1;
 }
-int fn_80287B44(int32_t chan, uint32_t dev, uint16_t* data) {
+int AmExi_ReadIrqMask(int32_t chan, uint32_t dev, uint16_t* data) {
   (void)chan, (void)dev;
   *data = 0;
   return 1;
 }
-int fn_80287CCC(int32_t chan, uint32_t dev, uint16_t data) {
+int AmExi_WriteControl(int32_t chan, uint32_t dev, uint16_t data) {
   (void)chan, (void)dev, (void)data;
   return 1;
 }
@@ -438,7 +438,7 @@ void mkgp2pc_baseboard_raise_exi(int channel) {
 }
 
 /* EXISetExiCallback */
-void fn_80287E14(int32_t chan, void (*callback)(int32_t, void*)) {
+void AmExi_SetExiCallback(int32_t chan, void (*callback)(int32_t, void*)) {
   if (chan >= 0 && chan < 3) {
     s_exiCallback[chan] = callback;
   }

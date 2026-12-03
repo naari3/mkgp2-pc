@@ -35,7 +35,7 @@ int mkgp2pc_boot_check_frames(int arcade) {
  * switched off again.
  *
  * This file holds the decisions only; what touches game data is in the
- * patches (fn_801B76C8.cpp, fn_801B785C.cpp, fn_801BA1A4.cpp, fn_801BA318.cpp,
+ * patches (clFlowTitle_PollEntry.cpp, Draw__11clFlowTitleFv.cpp, clFlowEntry_Poll.cpp, Draw__11clFlowEntryFv.cpp,
  * PCBCheckRecv.c, GameBoot_Init.cpp). MKGP2PC_LINK_MODE=arcade gives the
  * arcade behaviour: link always on with the cabinet number of MKGP2PC_PCB_ID,
  * no question. MKGP2PC_LINK=0: no link and no question. */
@@ -233,7 +233,7 @@ float mkgp2pc_linkflow_lobby_timer(float timer, int pressed) {
   return timer > 3.0f ? 3.0f : timer;
 }
 
-/* fn_801BA1A4 (entry screen), every frame, with this cabinet's value of the
+/* clFlowEntry_Poll (entry screen), every frame, with this cabinet's value of the
  * shared timer: has it run out? Right after the link objects were started
  * again the timer table is empty (0) until the first exchange; in a network
  * game that does not count as run out. */

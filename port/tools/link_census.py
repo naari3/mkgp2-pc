@@ -42,6 +42,9 @@ DEFAULT_DIRS = ["game", "sound", "ui", "util", "resource"]
 # function for function.
 REPLACED = {
     "src/triforce/amexi.c",  # port/platform/triforce/baseboard.c
+    # __assert and HSD_Panic, and a context saver written in PowerPC
+    # assembly: port/nogfx/os_min.c
+    "src/sysdolphin/baselib/debug.c",
 }
 
 
@@ -77,9 +80,9 @@ GFX_WRAPPED = ("GXInitTexObj", "GXInitTexObjCI", "GXInitTexObjLOD", "GXLoadTexOb
 # original stays reachable as __real_<name>).
 # port/gfx/gx_shim.cpp. OSAllocFromHeap is the game's own (src/game/OSAlloc_Game.c):
 # vertex buffer extents are forgotten when the heap hands memory out again.
-GAME_WRAPPED = ("HSD_ShadowSetSize", "fn_8013879C", "OSAllocFromHeap",
+GAME_WRAPPED = ("HSD_ShadowSetSize", "Frustum_Build", "OSAllocFromHeap",
                 # the race HUD's draws, for its place in a wide picture (gx_shim.cpp)
-                "fn_80253448", "ItemSelect_DrawUIHelperIfActive")
+                "HudManager_DrawMasked", "ItemSelect_DrawUIHelperIfActive")
 
 
 def asm_name(name):
@@ -290,7 +293,7 @@ def compile_one(path, target):
     # no longer fit the sizes other units allocate for them.
     # C-linkage inline functions (C++): MWCC emits an inline function whose
     # address the unit's exception tables take, and other units call those
-    # by name (fn_80120A08 in SpriteHandle.cpp). A host compiler drops an
+    # by name (ReleaseResource in SpriteHandle.cpp). A host compiler drops an
     # inline function its own unit does not use (clang has no
     # -fkeep-inline-functions), so the unit is compiled through a wrapper
     # that takes their addresses.
@@ -389,7 +392,11 @@ def compile_one(path, target):
     ll = obj[:-2] + ".ll"
     r = subprocess.run([c for c in cmd if c != "-c"] + ["-S", "-emit-llvm", c_in, "-o", ll], cwd=ROOT, capture_output=True, text=True, errors="replace")
     if r.returncode != 0:
+        with open(obj[:-2] + ".abi-error", "w") as f:
+            f.write(r.stderr)
         return path, None
+    if os.path.exists(obj[:-2] + ".abi-error"):
+        os.remove(obj[:-2] + ".abi-error")
     text, n = mwcc_data_layout.rewrite(open(ll, encoding="utf-8", errors="surrogateescape").read(), DATA_OBJECTS)
     text, _ = mwcc_int_div.rewrite(text)
     text, _ = mwcc_struct_return.rewrite(text)
@@ -505,8 +512,8 @@ def write_stubs(missing, groups, path):
 # derives the pairs from the MWCC objects; see docs/port/upstream_requests.md.
 STATIC_ALIASES = {
     # extern name: (defining file, name of the static there)
-    "jvsio_bss_80683280": ("src/triforce/jvsio.c", "tx"),
-    "jvsio_bss_8067E2A0": ("src/triforce/jvsio.c", "cmd"),
+    "g_jvsTx": ("src/triforce/jvsio.c", "tx"),
+    "g_jvsCmd": ("src/triforce/jvsio.c", "cmd"),
 }
 
 
@@ -637,7 +644,7 @@ def cxx_renames(built):
                 table[unit][c] = v[len("global:"):] if v.startswith("global:") else v
             elif not c and re.fullmatch(r"[A-Za-z]\w*", k) and "__" not in k and re.fullmatch(r"(global:)?[A-Za-z]\w*", v):
                 # a C-linkage function or object the unit writes under a
-                # descriptive name (`SceneListInsert` -> `fn_801F4DF0`)
+                # descriptive name (`SceneListInsert` -> `MnTaskManager_Add`)
                 plain_table[unit][k] = v.split(":")[-1]
                 table[unit]  # (the unit takes part even with no C++ entry)
     # Upstream writes a few constructors with ARGS_ORDER (the MWCC order in
@@ -664,7 +671,19 @@ def cxx_renames(built):
     for unit, t in table.items():
         seen = collections.Counter(ptrs(c) for c in t)
         table3[unit] = {ptrs(c): (c, v) for c, v in t.items() if seen[ptrs(c)] == 1}
-    jobs = [(u, built[u]) for u in sorted(set(table) | set(plain_table)) if built.get(u)]
+    # Since upstream names its C++ functions as the compiler does
+    # (`__ct__11clDKOstrichFv` in symbols.txt, no entry in the renames
+    # table), a host symbol with no entry of its own takes the name
+    # symbols.txt has for the same function, in whichever unit it appears.
+    natural = {}
+    for line in open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8"):
+        k = line.split(" ", 1)[0]
+        if "__" in k and " = ." in line:
+            c = mwcc_names.canon_mwcc(k)
+            if c:
+                natural[c] = None if c in natural else k   # two symbols, one spelling: left alone
+    natural = {c: k for c, k in natural.items() if k}
+    jobs = [(u, o) for u, o in sorted(built.items()) if o and (u in table or u in plain_table or cc.is_cxx(u, cc.TARGET))]
     done = [0, 0]
 
     def one(job):
@@ -689,6 +708,8 @@ def cxx_renames(built):
                 c, target = table2[unit][loose(c)]
             if not target and c and ptrs(c) in table3[unit] and table3[unit][ptrs(c)][0] not in table_hit:
                 c, target = table3[unit][ptrs(c)]
+            if not target and c:
+                target = natural.get(c)
             if not target:
                 continue
             hit.add(c)
@@ -971,6 +992,13 @@ def main():
     for f in files:
         if not built.get(f):
             print(f"    NOT BUILT: {f}")
+            # the compiler's first complaint (the whole text is in the
+            # unit's .abi-error file in the build folder)
+            err = os.path.join(OUT, f.replace("/", "__") + ".abi-error")
+            if os.path.exists(err):
+                first = [l for l in open(err, encoding="utf-8", errors="replace") if "error:" in l][:1]
+                if first:
+                    print("        " + first[0].strip()[:300])
     print(f"C++ symbols renamed as the matching build does: {cxx_done} "
           f"(table entries with no counterpart in the object: {cxx_unmatched}); bridges: {len(thunk_defs)}")
     print(f"external symbols defined: {len(defined)}; defined more than once: {len(dups)}")

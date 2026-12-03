@@ -1,0 +1,38 @@
+--- a/src/game/EnemyItemTable.c
++++ b/src/game/EnemyItemTable.c
+@@ -2,11 +2,27 @@
+ 
+ extern TableEntry_8049BC30 g_enemyItemTable[];
+ 
+-int EnemyItemTable_GetEffectKind(void *self, int idx) { return g_enemyItemTable[idx].effectKind; }
+-int EnemyItemTable_HasPushBack(void *self, int idx) { return g_enemyItemTable[idx].pushBack; }
+-int EnemyItemTable_GetDriveType(void *self, int idx) { return g_enemyItemTable[idx].driveType; }
+-int EnemyItemTable_GetReaction(void *self, int idx) { return g_enemyItemTable[idx].reaction; }
+-float EnemyItemTable_GetDriveParam(void *self, int idx) { return g_enemyItemTable[idx].driveParam; }
+-int EnemyItemTable_GetCooldown(void *self, int idx) { return g_enemyItemTable[idx].cooldown; }
+-int EnemyItemTable_GetPosture(void *self, int idx) { return g_enemyItemTable[idx].posture; }
+-int EnemyItemTable_GetDuration(void *self, int idx) { return g_enemyItemTable[idx].duration; }
++/* port: the table has 159 entries and the callers let item numbers up to
++ * 0x114 through; an item the normal game never puts on this path (the
++ * developers' race set-up page offers them all) read the data behind the
++ * table as a steering action number.  Such an item gets entry 0 (no
++ * reaction) and a line in the log. */
++extern void OSPanic(const char *file, int line, const char *msg, ...);
++static int mkgp2pc_entry(int idx)
++{
++    if (idx < 0 || idx >= 159) {
++        OSPanic(__FILE__, __LINE__, "port: item %d has no entry in the hit reaction table (159 entries), treated as 0", idx);
++        return 0;
++    }
++    return idx;
++}
++#define g_enemyItemTable_AT(i) g_enemyItemTable[mkgp2pc_entry(i)]
++
++int EnemyItemTable_GetEffectKind(void *self, int idx) { return g_enemyItemTable_AT(idx).effectKind; }
++int EnemyItemTable_HasPushBack(void *self, int idx) { return g_enemyItemTable_AT(idx).pushBack; }
++int EnemyItemTable_GetDriveType(void *self, int idx) { return g_enemyItemTable_AT(idx).driveType; }
++int EnemyItemTable_GetReaction(void *self, int idx) { return g_enemyItemTable_AT(idx).reaction; }
++float EnemyItemTable_GetDriveParam(void *self, int idx) { return g_enemyItemTable_AT(idx).driveParam; }
++int EnemyItemTable_GetCooldown(void *self, int idx) { return g_enemyItemTable_AT(idx).cooldown; }
++int EnemyItemTable_GetPosture(void *self, int idx) { return g_enemyItemTable_AT(idx).posture; }
++int EnemyItemTable_GetDuration(void *self, int idx) { return g_enemyItemTable_AT(idx).duration; }

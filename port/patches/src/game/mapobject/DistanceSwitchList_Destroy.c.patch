@@ -1,5 +1,5 @@
---- a/src/game/misc3d/fn_8016E7E4.c	2026-11-12 06:06:20.620033817 +0000
-+++ b/src/game/misc3d/fn_8016E7E4.c	2026-11-12 06:06:20.634528407 +0000
+--- a/src/game/mapobject/DistanceSwitchList_Destroy.c
++++ b/src/game/mapobject/DistanceSwitchList_Destroy.c
 @@ -1,4 +1,11 @@
 -#include "game/types/Node.h"
 +/* PC port: the nodes are clKPCharaData objects built by C++ code
@@ -11,5 +11,5 @@
 +    struct Node *next;
 +} Node;
  
- extern "C" void fn_8016E7E4(Node *n, Node *item) {
-     if (n->next != 0) {
+ typedef struct List {
+     Node *head;

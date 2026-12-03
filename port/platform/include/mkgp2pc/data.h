@@ -16,7 +16,7 @@ enum {
   MKGP2PC_DATA_ARCHIVE = 3,        /* HSD archive body, before ArchiveRelocate */
   MKGP2PC_DATA_PATH_TABLE = 4,     /* CourseData_LoadPathTable */
   MKGP2PC_DATA_GHOST = 5,          /* TaMode_FrameUpdate */
-  MKGP2PC_DATA_SPRITE_ANIM = 6,    /* ani_*.bin, before fn_801A0D90 relocates it; size 0 */
+  MKGP2PC_DATA_SPRITE_ANIM = 6,    /* ani_*.bin, before SprFile_Relocate relocates it; size 0 */
   MKGP2PC_DATA_COURSE_BGM = 7,     /* CourseBgm_Load; size 0 */
   MKGP2PC_DATA_COLLISION = 8,      /* CollisionFile_Load, before the pointer fix-up */
   MKGP2PC_DATA_DEMO_INPUT = 9,     /* Scene_80164614 */

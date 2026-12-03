@@ -3,7 +3,7 @@
  *
  * What the arcade program has: DebugPrintf (about 670 call sites) and
  * DebugTextOutput format a string and hand it to OSReport when the "debug
- * display" byte of the backup settings (lbl_80598A60[0x2A]) is set;
+ * display" byte of the backup settings (g_backupData[0x2A]) is set;
  * OverlayText(layer, column, row, format, ...) formats a string for a
  * character grid on screen under the same condition; OSPanic reports a
  * failed check. In the retail build OSReport and OSPanic are empty, the
@@ -27,7 +27,7 @@
 #endif
 
 /* the game's backup settings and its flow dispatcher (FlowDispatcher_private.h) */
-extern unsigned char lbl_80598A60[];
+extern unsigned char g_backupData[];
 extern void* FlowDispatcher_Create_bss_806D0F80;
 #define DEBUG_DISPLAY_BYTE 0x2A
 #define DISPATCHER_OVERLAY 5 /* int index of FlowDispatcher::overlay */
@@ -54,7 +54,7 @@ void mkgp2pc_debug_set(int on) {
 void mkgp2pc_debug_frame(void) {
   /* Written both ways: the byte is part of the saved settings, and a 1
    * left there by an earlier run must not outlive the switch. */
-  lbl_80598A60[DEBUG_DISPLAY_BYTE] = (unsigned char)mkgp2pc_debug_on();
+  g_backupData[DEBUG_DISPLAY_BYTE] = (unsigned char)mkgp2pc_debug_on();
 }
 
 void mkgp2pc_debug_page(int step) {

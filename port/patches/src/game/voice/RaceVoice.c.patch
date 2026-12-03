@@ -1,0 +1,38 @@
+--- a/src/game/voice/RaceVoice.c
++++ b/src/game/voice/RaceVoice.c
+@@ -5713,7 +5713,11 @@ g_bgmStateTimeHi_p47 = (unsigned long long)now >> 32;
+ lbl_806CFD34 = ItemVoice_BaseItem(item);
+ lbl_806D1775 = g_taMinLapPlayerIndex;
+ lbl_806D1776 = nearest;
++#ifdef __MWERKS__
+ return;
++#else /* C++ needs a value: r3 still holds the high word of OSGetTime() (matching_rules 54) */
++return (int)g_bgmStateTimeHi_p47;
++#endif
+ }
+ }
+ }
+@@ -5744,7 +5748,11 @@ lbl_806D1777 = g_raceEntryArray[(signed char)(unsigned char)kart].player;
+ lbl_806D1778 = g_raceEntryArray[(signed char)(unsigned char)kart].distance;
+ lbl_806D1776 = -1;
+ lbl_806D177C = -1;
++#ifdef __MWERKS__
+ return;
++#else /* C++ needs a value: r3 still holds the high word of OSGetTime() (matching_rules 54) */
++return (int)g_bgmStateTimeHi_p47;
++#endif
+ }
+ }
+ }
+@@ -5794,7 +5802,11 @@ g_bgmStateTimeLo = (unsigned int)now;
+ g_bgmStateTimeHi_p47 = (unsigned long long)now >> 32;
+ lbl_806D1776 = -1;
+ lbl_806D177C = -1;
++#ifdef __MWERKS__
+ return;
++#else /* C++ needs a value: r3 still holds the high word of OSGetTime() (matching_rules 54) */
++return (int)g_bgmStateTimeHi_p47;
++#endif
+ }
+ }
+ if (!RaceVoice_CanQueue(21)) return 1;

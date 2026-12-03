@@ -3,7 +3,7 @@
  *
  * In the original the waypoint queue of the drive behaviour is one MSL C++
  * std::deque instantiation (0x801E2BD0..0x801E4524, see
- * src/game/fn_801DEF94.cpp). Units written as C, and C++ units that model
+ * src/game/SteerMgr_ClearItem.cpp). Units written as C, and C++ units that model
  * the queue as an opaque member, call those member functions as fn_801Exxxx.
  * On the host the instantiation comes from port/compat/include/deque under
  * its Itanium names, so nothing defines the address names; as stubs they
@@ -47,18 +47,18 @@ static void add_block(DriveQueue* q, unsigned where) {
 static DriveStep* at(DriveQueue* q, unsigned i) { return q->map[i / q->bufsize] + i % q->bufsize; }
 
 /* clear(); the block map itself stays allocated (the destructor's caller
- * frees it: PathStorage in src/game/fn_801DEE38.cpp) */
-void fn_801E2DF0(DriveQueue* q) {
+ * frees it: PathStorage in src/game/DriveBehavior_dtor.cpp) */
+void DriveStepDeque_clear(DriveQueue* q) {
   for (unsigned i = 0; i < q->mapSize; i++) mkgp2pc_delete(q->map[i]);
   q->mapSize = 0;
   q->start = 0;
   q->size = 0;
 }
 /* the element part of ~deque() */
-void fn_801E2C40(DriveQueue* q) { fn_801E2DF0(q); }
+void DriveStepDeque_tear_down(DriveQueue* q) { DriveStepDeque_clear(q); }
 
 /* pop_front() */
-void fn_801E2F28(DriveQueue* q) {
+void DriveStepDeque_pop_front(DriveQueue* q) {
   if (q->size == 0) return;
   q->start++;
   q->size--;
@@ -71,7 +71,7 @@ void fn_801E2F28(DriveQueue* q) {
 }
 
 /* push_front(value) */
-void fn_801E2FD4(DriveQueue* q, const DriveStep* value) {
+void DriveStepDeque_push_front(DriveQueue* q, const DriveStep* value) {
   if (q->start == 0) {
     add_block(q, 0);
     q->start = q->bufsize;
@@ -82,7 +82,7 @@ void fn_801E2FD4(DriveQueue* q, const DriveStep* value) {
 }
 
 /* deque(n): n value-initialised elements */
-DriveQueue* fn_801E3260(DriveQueue* q, unsigned n) {
+DriveQueue* DriveStepDeque_ctor(DriveQueue* q, unsigned n) {
   q->bufsize = 512 / sizeof(DriveStep);
   q->mapCapacity = q->mapSize = q->mapStart = 0;
   q->map = NULL;
@@ -102,7 +102,7 @@ typedef struct DriveRing {
   unsigned capacity, count, head;
   DriveStep** data;
 } DriveRing;
-DriveStep** fn_801E40C0(DriveRing* ring, unsigned i) {
+DriveStep** PtrCDeque_at(DriveRing* ring, unsigned i) {
   unsigned at = ring->head + i;
   if (ring->capacity != 0 && at >= ring->capacity) at -= ring->capacity;
   return &ring->data[at];

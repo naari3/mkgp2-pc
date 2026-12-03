@@ -190,7 +190,7 @@ static int mw_same_type(const MwTypeInfo* a, const MwTypeInfo* b) {
   while (*x != 0 && *x == *y) x++, y++;
   return *x == *y;
 }
-void* fn_80271340(void* object, int32_t vptr_offset, const MwTypeInfo* to, const MwTypeInfo* from, int32_t is_reference) {
+void* __dynamic_cast(void* object, int32_t vptr_offset, const MwTypeInfo* to, const MwTypeInfo* from, int32_t is_reference) {
   (void)from, (void)is_reference;
   if (object == NULL) return NULL;
   void** table = *(void***)((char*)object + vptr_offset);
@@ -209,13 +209,13 @@ void* fn_80271340(void* object, int32_t vptr_offset, const MwTypeInfo* to, const
  * IR pass sends the host's __dynamic_cast here with T's plain name, see
  * mwcc_cxx_abi.py). Two kinds of table:
  *  - written out as data (MWCC): word 0 is MWCC's type_info, word 1 the
- *    offset to the complete object, as fn_80271340 reads them;
+ *    offset to the complete object, as __dynamic_cast reads them;
  *  - emitted by the host compiler: word 0 is the offset to the complete
  *    object (null for the first base), word 1 a description in the same
  *    { name, bases } form that the IR pass generates (step 1c), or null
  *    for a class it could not describe.
  * Without a description, or without a name, the cast is taken to succeed,
- * as fn_80271340 does.
+ * as __dynamic_cast does.
  */
 void* mkgp2pc_dynamic_cast(void* object, const void* unused, const char* name, int32_t hint) {
   (void)unused, (void)hint;

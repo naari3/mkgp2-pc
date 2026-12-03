@@ -1,7 +1,7 @@
---- a/src/triforce/amnet_nm3.c
-+++ b/src/triforce/amnet_nm3.c
-@@ -253,7 +253,15 @@ void fn_8028CC80(void) {
- BOOL fn_8028CCAC(u8 id) {
+--- a/src/triforce/amnet.c
++++ b/src/triforce/amnet.c
+@@ -287,7 +287,15 @@ void Net_OnExiIrq(void) {
+ BOOL NetChan_HasReply(u8 id) {
      NetChan* c = FindChan(id);
      if (c != NULL) {
 -        return c->rx.flags != 0;

@@ -8,8 +8,8 @@
 #define THUNK(name, target) \
   __asm__(".text\n.globl " #name "\n" #name ":\n subl $12, 4(%esp)\n jmp " #target "\n")
 
-THUNK(fn_801E8C90, fn_801E81D8);
+THUNK(fn_801E8C90, __dt__12clEnemyThinkFv);
 THUNK(fn_801E8C98, AI_GrantItem);
-THUNK(fn_801E8CA0, fn_801E6670);
-THUNK(fn_801E8CA8, fn_801E66B4);
-THUNK(fn_801E8CB0, fn_801E68B4);
+THUNK(fn_801E8CA0, CancelItem__12clEnemyThinkFv);
+THUNK(fn_801E8CA8, AI_Collide);
+THUNK(fn_801E8CB0, AI_ApplyIncomingItem);

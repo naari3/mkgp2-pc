@@ -1,12 +1,11 @@
---- a/src/game/Scene_80164614.cpp
-+++ b/src/game/Scene_80164614.cpp
-@@ -1,4 +1,5 @@
- #include "game/types/arg_order.h"
+--- a/src/game/clCSScenePlayDemo.cpp
++++ b/src/game/clCSScenePlayDemo.cpp
+@@ -1,3 +1,4 @@
 +#include "game/types/port_hooks.h"
  #include "game/Scene_80164614Private.h"
- 
- // Course demo speed curves, followed by the replay configuration pool.
-@@ -110,6 +111,7 @@ extern "C" LoaderInit163 *fn_80164614(LoaderInit163 *s, int index, int record) {
+ #include "game/types/KartDriver.h"
+ #include "game/types/CarObjectView.h"
+@@ -389,6 +390,7 @@ extern "C" LoaderInit163 *DemoRace_Init(LoaderInit163 *s, int index, int record)
                      DVDLoad_WaitIfSamePage(file.start);
                      int count = DVDReadPrio(&file, buffer, size, 0, 2);
                      DVDLoad_RecordOpStart(end);

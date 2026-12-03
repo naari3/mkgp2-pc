@@ -1,5 +1,5 @@
---- a/src/game/mapobject/fn_8017BC24.c	2026-11-12 05:14:56.924388518 +0000
-+++ b/src/game/mapobject/fn_8017BC24.c	2026-11-12 05:14:56.944511979 +0000
+--- a/src/game/mapobject/clModel_ListAppend.c
++++ b/src/game/mapobject/clModel_ListAppend.c
 @@ -1,4 +1,8 @@
  typedef struct LNode {
 +    /* PC port: the nodes are clModel objects built by C++ code. MWCC puts

@@ -1,6 +1,6 @@
---- a/src/game/fn_801B76C8.cpp
-+++ b/src/game/fn_801B76C8.cpp
-@@ -31,6 +31,51 @@ struct EntryWait {
+--- a/src/game/clFlowTitle_PollEntry.cpp
++++ b/src/game/clFlowTitle_PollEntry.cpp
+@@ -22,6 +22,51 @@ struct EntryWait {
      int next;
  };
  
@@ -17,7 +17,7 @@
 +int PcbIdToIpAndModify(int id);
 +int PcbComm_Shutdown(void);
 +int PCBComm_Init(void);
-+extern signed char lbl_80598A60[];
++extern signed char g_backupData[];
 +}
 +/* The link is switched on, a free cabinet number goes where the test menu
 + * keeps the PCB ID, and the game's link objects start again as they do
@@ -25,7 +25,7 @@
 +static int PortStartNetwork(void) {
 +    int id = mkgp2pc_linkflow_begin(0);
 +    while (id != 0) {
-+        lbl_80598A60[0x21] = (signed char)id;
++        g_backupData[0x21] = (signed char)id;
 +        PcbIdToIpAndModify(0);
 +        if (mkgp2pc_netlink_address_ok()) break;
 +        id = mkgp2pc_linkflow_begin(id);
@@ -49,10 +49,10 @@
 +    }
 +}
 +#endif
- extern "C" int fn_801B76C8(EntryWait *self) {
+ extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
      unsigned char ready;
      InputPlayer *player;
-@@ -44,6 +89,12 @@ extern "C" int fn_801B76C8(EntryWait *self) {
+@@ -35,6 +80,12 @@ extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
          ready = 1;
      }
      player = InputMgr_GetPlayer(GetInputManager(), 0);
@@ -63,12 +63,12 @@
 +    }
 +#endif
      confirmed = 0;
-     if (lbl_806D117C == 1) {
-         if (player->IsHeld(0x2100) && CreditMgr_TryConfirmPlay(0)) {
-@@ -54,6 +105,16 @@ extern "C" int fn_801B76C8(EntryWait *self) {
+     if (g_noCreditAtTitle == 1) {
+         if (player->IsPressed(0x2100) && CreditMgr_TryConfirmPlay(0)) {
+@@ -45,6 +96,16 @@ extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
      }
      if (confirmed) {
-         lbl_806D12B0 = 1;
+         g_playConfirmed = 1;
 +#ifndef __MWERKS__
 +        if (mkgp2pc_linkflow_on_demand()) {
 +            /* Alone or network as set before the start (the launcher), or
@@ -79,6 +79,6 @@
 +            return self->next;
 +        }
 +#endif
-         if (player->IsPressed(0x400) || PcbSync_CountJoinedPcbsAdvancedKarts() == 1) {
+         if (player->IsHeld(0x400) || PcbSync_CountJoinedPcbsAdvancedKarts() == 1) {
              g_gameMode = 0;
              SetTimerModeEnabled(0);

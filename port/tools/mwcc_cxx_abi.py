@@ -263,7 +263,7 @@ def rewrite(text, warn=None):
     # (the host's type_info pointer, null without RTTI) points at a
     # description in MWCC's form, { name, { base, offset }... }; the first
     # word stays the offset to the complete object, so MWCC's own
-    # __dynamic_cast (fn_80271340) goes on treating these classes as before
+    # __dynamic_cast (__dynamic_cast) goes on treating these classes as before
     # and only mkgp2pc_dynamic_cast reads it.
     type_defs = {}
 

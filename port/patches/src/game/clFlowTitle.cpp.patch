@@ -1,6 +1,6 @@
---- a/src/game/fn_801B785C.cpp
-+++ b/src/game/fn_801B785C.cpp
-@@ -88,7 +88,18 @@ public:
+--- a/src/game/clFlowTitle.cpp
++++ b/src/game/clFlowTitle.cpp
+@@ -79,7 +79,18 @@ public:
      SceneChild *child;
  };
  
@@ -16,10 +16,10 @@
 +     * (port/platform/triforce/linkflow.c). */
 +    mkgp2pc_linkflow_idle();
 +#endif
-     lbl_806D1193 = 1;
+     g_flowTitleActive = 1;
      SetSyncTarget(2);
-     child = (SceneChild *)fn_80124064();
-@@ -138,4 +149,9 @@ void clFlowTitle::Draw() {
+     child = (SceneChild *)clAttract_Create();
+@@ -129,4 +140,9 @@ void clFlowTitle::Draw() {
      if (child != 0) {
          child->vC();
      }

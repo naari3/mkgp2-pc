@@ -255,7 +255,7 @@ struct DVDCommandBlock;
 typedef void (*DVDCBCallback)(int32_t result, struct DVDCommandBlock* block);
 
 /* 0x66: write a block to the board. The block's state stays 0 (finished). */
-int fn_80286934(struct DVDCommandBlock* block, void* addr, int32_t length, int32_t offset,
+int DVDCmd66AsyncPrio(struct DVDCommandBlock* block, void* addr, int32_t length, int32_t offset,
                 DVDCBCallback callback, int32_t prio) {
   (void)prio;
   mkgp2pc_mediaboard_write((uint32_t)offset, addr, (uint32_t)length);
@@ -266,13 +266,13 @@ int fn_80286934(struct DVDCommandBlock* block, void* addr, int32_t length, int32
 }
 
 /* 0x65: board id; the game takes the low byte of the byte-swapped value. */
-int32_t fn_802869A0(struct DVDCommandBlock* block) {
+int32_t DVDCmd65Sync(struct DVDCommandBlock* block) {
   (void)block;
   return (int32_t)(BOARD_ID << 24);
 }
 
 /* 0x67: priority select before a disc-range transfer. Nothing to do. */
-int32_t fn_80286A74(struct DVDCommandBlock* block, uint32_t arg) {
+int32_t DVDCmd67Sync(struct DVDCommandBlock* block, uint32_t arg) {
   (void)block, (void)arg;
   return 0;
 }

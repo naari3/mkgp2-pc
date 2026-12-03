@@ -85,7 +85,7 @@ GAME_ID = b"GGPJ02"  # the disc header of Mario Kart Arcade GP 2 (Japan); its ma
 # main.dol of GNLJ82 (config/GNLJ82/symbols.txt)
 ADDR_PATHS, N_PATHS = 0x80350508, 4804       # kResourcePathTable
 ADDR_RESOURCES, N_RESOURCES = 0x80422208, 11008  # kResourceTableMain, 0x28 bytes each
-ADDR_GLYPHS, N_GLYPHS = 0x804E5590, 739      # lbl_804E5590, 16 bytes each
+ADDR_GLYPHS, N_GLYPHS = 0x804E5590, 739      # g_glyphTable, 16 bytes each
 
 
 # --------------------------------------------------------------- disc image

@@ -2,10 +2,10 @@
  * (docs/port/game_ui.md).
  *
  * Everything here goes through the game's sprite system: a text is a
- * TextManager object of the game (fn_801F8A34 queues one sprite per
+ * TextManager object of the game (TextRenderer_Draw queues one sprite per
  * character from the 16 or 24 pixel font, outline included), the 64 pixel
  * characters, panels, cursors and control hints are sprite resources queued
- * with fn_8011FAFC, exactly as the game's menus do. Nothing is read from
+ * with SpriteHandle_DrawOnce, exactly as the game's menus do. Nothing is read from
  * files by the port and no picture is kept in the repository; the textures
  * come from the disc through the game's resource loader, and the
  * high-resolution option (MKGP2PC_HIRES) replaces them like any other.
@@ -52,29 +52,29 @@ typedef struct Text {
   int font; /* 0: 16 pixel, 1: 24 pixel */
   int field1C;
   unsigned int color;
-  unsigned short glyphs[256]; /* indices into lbl_804E5590, 0xFFFF ends */
+  unsigned short glyphs[256]; /* indices into g_glyphTable, 0xFFFF ends */
   float z;
   int mode;
   float advance;
   int spare[4];
 } Text;
 
-/* lbl_804E5590 (include/game/types/CardCharEntry.h). */
+/* g_glyphTable (include/game/types/CardCharEntry.h). */
 typedef struct Glyph {
   unsigned short card, code;
   int res16, res24, res64;
 } Glyph;
 
-extern Glyph lbl_804E5590[];
+extern Glyph g_glyphTable[];
 Sprite* ResCtrl_Init(Sprite* s);
-unsigned char fn_8011FAFC(Sprite* s, int layer); /* queue for this frame */
+unsigned char SpriteHandle_DrawOnce(Sprite* s, int layer); /* queue for this frame */
 unsigned char PreloadResource(int id);           /* takes a reference */
-int fn_80120A08(int id);                         /* gives it back */
+int ReleaseResource(int id);                         /* gives it back */
 void TexMgr_Init(void* text);
 void TexMgr_Apply(void* text);                         /* PreloadResource for every character */
-void fn_801F8A34(void* unused, void* text, int layer); /* queue the characters */
-void fn_801F9518(void* text);                          /* release, 24 pixel font */
-void fn_801F95A0(void* text);                          /* release, 16 pixel font */
+void TextRenderer_Draw(void* unused, void* text, int layer); /* queue the characters */
+void TextDraw_ReleaseLargeGlyphs(void* text);                          /* release, 24 pixel font */
+void TextDraw_ReleaseNormalGlyphs(void* text);                          /* release, 16 pixel font */
 int isJapanese(void);
 
 #define GLYPH_WIDE 654   /* entries 0..653: full-width characters */
@@ -146,15 +146,15 @@ void mkgp2pc_gameui_end(void) {
   for (i = 0; i < MAX_LABELS; i++) {
     if (s_labels[i].used) {
       if (s_labels[i].font == GAMEUI_FONT_24) {
-        fn_801F9518(&s_labels[i].text);
+        TextDraw_ReleaseLargeGlyphs(&s_labels[i].text);
       } else if (s_labels[i].font == GAMEUI_FONT_16) {
-        fn_801F95A0(&s_labels[i].text);
+        TextDraw_ReleaseNormalGlyphs(&s_labels[i].text);
       }
       s_labels[i].used = 0;
     }
   }
   for (i = 0; i < s_resCount; i++) {
-    fn_80120A08(s_res[i]);
+    ReleaseResource(s_res[i]);
   }
   s_resCount = 0;
   s_open = 0;
@@ -183,7 +183,7 @@ void mkgp2pc_gameui_sprite(int res, float x, float y, float scaleX, float scaleY
   s.scaleX = scaleX;
   s.scaleY = scaleY;
   s.colors[0] = s.colors[1] = s.colors[2] = s.colors[3] = rgba;
-  fn_8011FAFC(&s, s_layer);
+  SpriteHandle_DrawOnce(&s, s_layer);
 }
 
 void mkgp2pc_gameui_fill(float x, float y, float width, float height, unsigned int rgba) {
@@ -200,7 +200,7 @@ void mkgp2pc_gameui_fill(float x, float y, float width, float height, unsigned i
   s.width = width;
   s.height = height;
   s.colors[0] = s.colors[1] = s.colors[2] = s.colors[3] = rgba;
-  fn_8011FAFC(&s, s_layer);
+  SpriteHandle_DrawOnce(&s, s_layer);
 }
 
 /* The whole picture darkened, as under the game's message windows; also
@@ -455,7 +455,7 @@ static int find_glyph(int code) {
   return 0; /* the table's blank */
 }
 
-/* How far the game's text drawing (fn_801F8A34) moves on after a character. */
+/* How far the game's text drawing (TextRenderer_Draw) moves on after a character. */
 static float advance_of(int font, int glyph) {
   float wide, narrow;
   if (isJapanese()) {
@@ -504,9 +504,9 @@ static Label* label_for(int font, const char* utf8) {
   }
   if (l == NULL && oldest != NULL) {
     if (oldest->font == GAMEUI_FONT_24) {
-      fn_801F9518(&oldest->text);
+      TextDraw_ReleaseLargeGlyphs(&oldest->text);
     } else {
-      fn_801F95A0(&oldest->text);
+      TextDraw_ReleaseNormalGlyphs(&oldest->text);
     }
     l = oldest;
   }
@@ -532,7 +532,7 @@ static Label* label_for(int font, const char* utf8) {
   l->text.glyphs[l->count] = 0xFFFF;
   if (font == GAMEUI_FONT_64) {
     for (i = 0; i < l->count; i++) {
-      hold(lbl_804E5590[l->text.glyphs[i]].res64);
+      hold(g_glyphTable[l->text.glyphs[i]].res64);
     }
   } else {
     TexMgr_Apply(&l->text);
@@ -570,7 +570,7 @@ void mkgp2pc_gameui_text(int font, int align, float x, float y, float scale, uns
   if (font == GAMEUI_FONT_64) {
     int i;
     for (i = 0; i < l->count; i++) {
-      int res = lbl_804E5590[l->text.glyphs[i]].res64;
+      int res = g_glyphTable[l->text.glyphs[i]].res64;
       if (res != GLYPH_NO_64) {
         mkgp2pc_gameui_sprite(res, x + (float)i * PITCH_64 * scale, y, scale, scale, rgba);
       }
@@ -582,7 +582,7 @@ void mkgp2pc_gameui_text(int font, int align, float x, float y, float scale, uns
   l->text.scaleX = scale;
   l->text.scaleY = scale;
   l->text.color = rgba;
-  fn_801F8A34(NULL, &l->text, s_layer);
+  TextRenderer_Draw(NULL, &l->text, s_layer);
 }
 
 /* ---- control hints ------------------------------------------------------ */
@@ -855,7 +855,7 @@ typedef struct SpriteList {
   void *nodes, *freeHead, *freeTail, *head, *tail;
 } SpriteList;
 extern SpriteList* lbl_806D1500;
-void fn_8011F994(int layer);      /* draw one layer of the queue now */
+void SpriteHandle_DrawSingleLayer(int layer);      /* draw one layer of the queue now */
 void SpriteHandlePool_GC(void);   /* empty the queue */
 
 static void *s_keptHead, *s_keptTail;
@@ -879,7 +879,7 @@ void mkgp2pc_gameui_overlay_begin(void) {
 
 void mkgp2pc_gameui_overlay_draw(void) {
   if (s_overlay) {
-    fn_8011F994(7);
+    SpriteHandle_DrawSingleLayer(7);
     SpriteHandlePool_GC();
   }
 }

@@ -1,5 +1,5 @@
---- a/src/game/fn_801F9014.cpp
-+++ b/src/game/fn_801F9014.cpp
+--- a/src/game/TexMgr_SetTextureW.cpp
++++ b/src/game/TexMgr_SetTextureW.cpp
 @@ -6,11 +6,61 @@ extern "C" void OSRestoreInterrupts(int);
  extern "C" unsigned short *wcscpy(unsigned short *, const unsigned short *);
  extern "C" int vsprintf(char *, const char *, va_list);
@@ -29,7 +29,7 @@
 +                return misses + 1;
 +            }
 +            for (i = 0; i < 654; ++i) {
-+                if (word == lbl_804E5590[i].code) {
++                if (word == g_glyphTable[i].code) {
 +                    break;
 +                }
 +            }
@@ -37,7 +37,7 @@
 +            ++p;
 +        } else if (*p != '\n') {
 +            for (i = 654; i < 739; ++i) {
-+                if ((unsigned char)*p == lbl_804E5590[i].code) {
++                if ((unsigned char)*p == g_glyphTable[i].code) {
 +                    break;
 +                }
 +            }
@@ -59,13 +59,13 @@
      int glyph = 0;
      int i;
      for (i = 0; i < 654; ++i) {
--        if (*(const unsigned short *)cursor == lbl_804E5590[i].code) {
-+        if (PORT_WORD(cursor, bytes) == lbl_804E5590[i].code) {
-             glyph = lbl_804E5590[i].card;
+-        if (*(const unsigned short *)cursor == g_glyphTable[i].code) {
++        if (PORT_WORD(cursor, bytes) == g_glyphTable[i].code) {
+             glyph = g_glyphTable[i].card;
              break;
          }
-@@ -33,9 +66,10 @@ static inline unsigned short LookupNarrow(const char *cursor) {
- static inline void DecodeText(TextDraw801F *self, char *cursor) {
+@@ -33,9 +83,10 @@ static inline unsigned short LookupNarrow(const char *cursor) {
+ static inline void DecodeText(TextManager *self, char *cursor) {
      unsigned short *out = self->glyphs;
      int count = 0;
 +    int bytes = PortIsCharString(cursor);

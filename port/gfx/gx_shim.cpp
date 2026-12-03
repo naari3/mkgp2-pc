@@ -1227,7 +1227,7 @@ void __wrap_GXParam4f32(const f32 x, const f32 y, const f32 z, const f32 w) {
  * shadow image, pictures rendered for textures) are not touched.
  *
  * What the game still does for 4:3 and what is done about it:
- *  - Its culling frustum (fn_8013879C, built from the camera's aspect) would
+ *  - Its culling frustum (Frustum_Build, built from the camera's aspect) would
  *    drop objects inside the side areas: the aspect it is given is widened.
  *  - 2D primitives (orthographic projection, vertices written one by one)
  *    are kept until their last vertex has come. A quad (or triangle, or
@@ -1510,7 +1510,7 @@ static void wide_census_frame() {
  * Where the race HUD sits in a wide picture (MKGP2PC_WIDE_HUD=edge, or the
  * settings page of the port menu through mkgp2pc_wide_hud_set): in its 4:3
  * place (the default) or moved out to the left and right edges of the
- * screen. The HUD is what the game draws inside fn_80253448 (the HUD
+ * screen. The HUD is what the game draws inside HudManager_DrawMasked (the HUD
  * manager's draw, all layers) and ItemSelect_DrawUIHelperIfActive (the
  * item box); both are wrapped and counted in sHudDepth. Other 2D of a race
  * (marks that follow karts, effects) is drawn elsewhere and stays put.

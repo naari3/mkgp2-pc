@@ -370,7 +370,7 @@ int SITransfer(int32_t chan, void* out, uint32_t outBytes, void* in, uint32_t in
       }
     }
   } else if (outBytes == 1 && tx[0] == 0x00) {
-    /* SI device type probe. amjvs init (fn_8028BFD4) requires first byte
+    /* SI device type probe. amjvs init (AmJvs_Init) requires first byte
      * 0x10 and the high nibble of the second byte to be 1. */
     rx[0] = 0x10;
     rx[1] = 0x10;
