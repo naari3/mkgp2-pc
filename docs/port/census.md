@@ -1078,6 +1078,25 @@ the flame particle speed floor, the star effect's yaw step, and about 100
 last-digit differences. Verified on Linux only. When something is the wrong
 size, position or speed, suspect a source constant before the renderer.
 
+### Linked race returns to the title after course selection
+
+On Windows 10 build 19045 with D3D12, two 32-bit copies at `8f2898e7`
+connected, voted on a course, then returned from race entry to the normal
+flow. Both logged `character -1, class 1`. To reproduce, select network
+play and automatic cabinet numbers on both launchers, enter a coin on each,
+wait for both players in the lobby, then confirm and finish selection.
+It occurred both at standard speed and in fast-forward.
+
+The PC check in `Flow_TransitionTo.cpp.patch` expected the local character
+slot before entering every race. In versus mode, `VSMode_Init` assigns those
+slots from the connected players **after** the transition. The patch now
+allows that initialization after the linked selection flow reaches its final
+screen. The class check still applies. With the candidate on Windows,
+both copies reached versus scene `0x2C` and each advanced its race clock
+by 1.00 s in a measured second at 60 retraces. A direct `flow=4,-1` request
+from unconfigured character selection still returned to the normal flow and
+the game exited normally at 7,200 retraces.
+
 ## 33. Crash loading the Mario cup courses (2026-11-12)
 
 Report from play on Windows (6f8f471): every Mario cup course crashed while
