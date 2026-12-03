@@ -50,6 +50,11 @@ DATA_OBJECTS = mwcc_data_layout.original_objects(ROOT)
 # --os windows: 32-bit Windows objects (COFF, MinGW runtime). Set in main().
 WIN = False
 WIN_TARGET = "i686-w64-windows-gnu"
+# The Windows version the port's own files are compiled for (Windows 10).
+# MinGW-w64 headers hide newer functions below their default, and that
+# default is a choice of whoever packaged them (Windows 10 in Ubuntu's, XP
+# in the WinLibs archive of port/windows/build.ps1).
+WIN_VERSION = "-D_WIN32_WINNT=0x0A00"
 WIN_ZLIB = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                         "build", "aurora-win32", "_deps", "zlib-build", "libzlib.dll.a")
 # --gfx: objects for the rendering executable, which CMake links with Aurora
@@ -151,7 +156,7 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
             continue   # needs Dawn's headers: CMake compiles it
         o = os.path.join(OUT, "gfx__" + os.path.basename(src) + ".o")
         cxx = src.endswith(".cpp")
-        r = subprocess.run(["clang++" if cxx else "clang", "-target", WIN_TARGET, "-femulated-tls", "-O2", "-g", "-fno-omit-frame-pointer", "-msse2", "-c", src, "-o", o,
+        r = subprocess.run(["clang++" if cxx else "clang", "-target", WIN_TARGET, WIN_VERSION, "-femulated-tls", "-O2", "-g", "-fno-omit-frame-pointer", "-msse2", "-c", src, "-o", o,
                             "-DAURORA", "-DAURORA_ENABLE_GX", "-DTARGET_PC=1", "-I" + os.path.join(aurora, "include"),
                             "-I" + os.path.join(ROOT, "port", "platform", "include"),
                             '-DIMGUI_USER_CONFIG="aurora/imgui_config.h"']
@@ -283,7 +288,7 @@ def win_ir(text):
 
 
 def compile_one(path, target):
-    obj = os.path.join(OUT, path.replace(os.sep, "__") + ".o")
+    obj = os.path.join(OUT, path.replace("/", "__") + ".o")
     # -fshort-wchar: the game's wchar_t has 16 bits (card names, panel
     # labels); with the host's 32 the structs that hold such text grow and
     # no longer fit the sizes other units allocate for them.
@@ -853,8 +858,10 @@ def main():
     files = []
     for d in args.dirs:
         for base, _, names in os.walk(os.path.join(ROOT, "src", d)):
-            files += [os.path.relpath(os.path.join(base, n), ROOT) for n in names if n.endswith((".c", ".cpp"))]
-    files = sorted(f for f in files if f.replace(os.sep, "/") not in REPLACED)
+            # (forward slashes on every host: the unit names of splits.txt and
+            # of the rename tables are spelled that way)
+            files += [os.path.relpath(os.path.join(base, n), ROOT).replace(os.sep, "/") for n in names if n.endswith((".c", ".cpp"))]
+    files = sorted(f for f in files if f not in REPLACED)
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
         built = dict(ex.map(lambda p: compile_one(p, target), files))
     objs = [o for o in built.values() if o]
@@ -985,7 +992,7 @@ def main():
         # -malign-double: `double` and 64-bit integers aligned to 8 bytes inside
         # structures, as on the console and on 32-bit Windows (the i386 Linux
         # default is 4)
-        HOSTCC = ["-target", WIN_TARGET, "-femulated-tls"] if WIN else ["-m32", "-malign-double"]
+        HOSTCC = ["-target", WIN_TARGET, WIN_VERSION, "-femulated-tls"] if WIN else ["-m32", "-malign-double"]
         if GFX:
             HOSTCC.append("-DMKGP2PC_GFX")
         port_objs = []

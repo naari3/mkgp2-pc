@@ -31,6 +31,9 @@ DIRS = ["game", "sound", "ui", "util", "resource", "triforce", "sysdolphin"]
 DAWN_URL = ("https://github.com/naari3/mkgp2-pc/releases/download/"
             "dawn32-1155e0ed531126f33a1279afa029349651ca1c93-r2/dawn-windows-x86.tar.gz")
 TARGET = "i686-w64-windows-gnu"
+# Windows 10, said explicitly: the default of MinGW-w64's headers depends on
+# who packaged them (see WIN_VERSION in link_census.py).
+WIN_VERSION = "-D_WIN32_WINNT=0x0A00"
 DLLS = ("webgpu_dawn.dll", "dxcompiler.dll", "dxil.dll", "SDL3.dll", "libpng16.dll", "libzlib1.dll")
 SEED = "initial_pipeline_cache.db"
 
@@ -78,8 +81,8 @@ def aurora_args(extra):
         "-G", "Ninja",
         "-DCMAKE_TOOLCHAIN_FILE=" + path("port", "gfx", "cmake", "mingw-i686.cmake"),
         "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
-        "-DCMAKE_C_FLAGS=-msse2",
-        "-DCMAKE_CXX_FLAGS=-msse2 -Wno-c++11-narrowing -femulated-tls -I" + path("port", "gfx", "cmake", "mingw-case"),
+        f"-DCMAKE_C_FLAGS=-msse2 {WIN_VERSION}",
+        f"-DCMAKE_CXX_FLAGS=-msse2 {WIN_VERSION} -Wno-c++11-narrowing -femulated-tls -I" + path("port", "gfx", "cmake", "mingw-case"),
         f"-DCMAKE_EXE_LINKER_FLAGS=-L{extra}{ld}", f"-DCMAKE_SHARED_LINKER_FLAGS=-L{extra}{ld}",
         "-DAURORA_ENABLE_DVD=OFF", "-DAURORA_ENABLE_CARD=OFF", "-DAURORA_ENABLE_THP=OFF",
         "-DAURORA_CACHE_USE_ZSTD=OFF", "-DFT_DISABLE_ZLIB=ON",
@@ -115,7 +118,7 @@ def build_launcher(dist):
     os.makedirs(dist, exist_ok=True)
     res = os.path.join(dist, "launcher.res")
     run([tc.tool("windres"), "launcher.rc", "-O", "coff", "-o", res], cwd=src)
-    run([tc.tool("gcc"), "-O2", "-Wall", "-Wextra", "-municode", "-mwindows", "-static",
+    run([tc.tool("gcc"), WIN_VERSION, "-O2", "-Wall", "-Wextra", "-municode", "-mwindows", "-static",
          "-finput-charset=UTF-8", "-fexec-charset=UTF-8",
          "-o", os.path.join(dist, "mkgp2-launcher.exe"), os.path.join(src, "launcher.c"), res,
          "-lcomctl32", "-lcomdlg32", "-lshell32"])
@@ -128,7 +131,7 @@ def build_hires(dist):
     64-bit Windows; the program also limits how many texels it works on at
     a time."""
     os.makedirs(dist, exist_ok=True)
-    run([tc.tool("g++"), "-std=c++17", "-O2", "-msse2", "-mfpmath=sse", "-municode", "-static",
+    run([tc.tool("g++"), WIN_VERSION, "-std=c++17", "-O2", "-msse2", "-mfpmath=sse", "-municode", "-static",
          "-Wl,--large-address-aware", "-o", os.path.join(dist, "mkgp2-hires.exe"),
          os.path.join(ROOT, "port", "hires", "mkgp2_hires.cpp"), "-lurlmon"])
 
@@ -173,7 +176,7 @@ def main():
     step("MusyX")
     run(["cmake", "-S", "port/extern/musyx", "-B", "build/musyx-win32", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
          "-DCMAKE_TOOLCHAIN_FILE=" + path("port", "gfx", "cmake", "mingw-i686.cmake"),
-         '-DCMAKE_C_FLAGS=-D_Bool="unsigned long"',
+         f'-DCMAKE_C_FLAGS=-D_Bool="unsigned long" {WIN_VERSION}',
          "-DMUSYX_ENABLE_SDL=OFF", "-DMUSYX_VERSION_PATCH=2"])
     run(["cmake", "--build", "build/musyx-win32"])
 
