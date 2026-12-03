@@ -76,7 +76,11 @@ def lib_shim():
 def aurora_args(extra):
     # -fuse-ld=bfd (Windows host): the link uses linker scripts, which only
     # GNU ld reads; a clang packaged for Windows may prefer lld.
-    ld = " -fuse-ld=bfd" if WINDOWS_HOST else ""
+    # -static (Windows host): GCC's runtime libraries (libgcc, winpthreads)
+    # go into the DLLs built here, as with Ubuntu's toolchain; a GCC
+    # packaged for Windows links its own DLLs by default, which are not
+    # beside the executable (check_imports below).
+    ld = " -fuse-ld=bfd -static" if WINDOWS_HOST else ""
     args = [
         "-G", "Ninja",
         "-DCMAKE_TOOLCHAIN_FILE=" + path("port", "gfx", "cmake", "mingw-i686.cmake"),
@@ -134,6 +138,33 @@ def build_hires(dist):
     run([tc.tool("g++"), WIN_VERSION, "-std=c++17", "-O2", "-msse2", "-mfpmath=sse", "-municode", "-static",
          "-Wl,--large-address-aware", "-o", os.path.join(dist, "mkgp2-hires.exe"),
          os.path.join(ROOT, "port", "hires", "mkgp2_hires.cpp"), "-lurlmon"])
+
+
+# DLLs of Windows itself that the files of the output directory may import
+# (what the container-built set imports); anything else has to be in the
+# output directory, or the program does not start ("DLL not found").
+SYSTEM_DLLS = {n.lower() for n in (
+    "ADVAPI32.dll", "COMCTL32.dll", "COMDLG32.DLL", "GDI32.dll", "IMM32.DLL", "KERNEL32.dll", "OLEAUT32.dll",
+    "SETUPAPI.dll", "SHELL32.dll", "USER32.dll", "VERSION.dll", "WINHTTP.dll", "WINMM.DLL", "WS2_32.dll",
+    "dxgi.dll", "msvcrt.dll", "ntdll.dll", "ole32.dll", "urlmon.dll",
+    # the Visual C++ runtime of the Dawn package (an MSVC build)
+    "MSVCP140.dll", "MSVCP140_ATOMIC_WAIT.dll", "VCRUNTIME140.dll")}
+
+
+def check_imports(dist):
+    here = {n.lower() for n in os.listdir(dist)}
+    bad = []
+    for name in sorted(os.listdir(dist)):
+        if not name.lower().endswith((".exe", ".dll")):
+            continue
+        out = subprocess.run([tc.tool("objdump"), "-p", os.path.join(dist, name)], capture_output=True, text=True).stdout
+        imports = sorted({line.split()[-1] for line in out.splitlines() if "DLL Name:" in line}, key=str.lower)
+        missing = [d for d in imports if d.lower() not in here and d.lower() not in SYSTEM_DLLS
+                   and not d.lower().startswith("api-ms-win-")]
+        print(f"{name}: imports {len(imports)} DLLs" + (", NOT AVAILABLE: " + " ".join(missing) if missing else ""))
+        bad += [f"{name} -> {d}" for d in missing]
+    if bad:
+        raise SystemExit("imports of DLLs that are neither part of Windows nor in the output directory:\n  " + "\n  ".join(bad))
 
 
 def merge_seed(dist):
@@ -206,6 +237,8 @@ def main():
 
     step("Texture maker (mkgp2-hires.exe, docs/port/hires_textures.md)")
     build_hires(dist)
+    step("Imported DLLs")
+    check_imports(dist)
     for name in sorted(os.listdir(dist)):
         full = os.path.join(dist, name)
         if os.path.isfile(full):
