@@ -1705,8 +1705,16 @@ crescent with the ripple texture stands in the sky at the upper right.
   literals. Same bytes under MWCC (`Scene_8014E0C4.o` and `main.dol`
   unchanged), so the change went to mkgp2-decomp (PR 6180) and is carried
   here as the same edit. Checked on Linux at the three retraces: speech
-  balloon with its text, the "ゲーム説明" banner, the aiming mark. Not
-  checked on Windows.
+  balloon with its text, the "ゲーム説明" banner, the aiming mark.
+- Windows 10 Home (19045), GeForce RTX 5070 Ti, D3D12, 32-bit build
+  `8f2898e7`. Start with a fresh backup, `MKGP2PC_LINK=0`,
+  `MKGP2PC_FAST=1` and no player inputs. Use a script to pause at
+  retraces 13571, 13871 and 14171, resuming each time with P. In the
+  game window the first balloon explained the item boxes. The second
+  showed the item button and a red aiming mark around the opposing kart.
+  The third explained the coins. All three had legible Japanese text and
+  one game-guide banner in the bottom right. The sideways repetitions
+  from the original report did not appear.
 - Not covered by `port/tools/data_width_census.py`, which compares the
   element types of a definition and its declarations; here the definition
   and the declaration agreed and the reader was a function taking `void *`.
