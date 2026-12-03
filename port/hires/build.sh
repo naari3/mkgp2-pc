@@ -7,12 +7,9 @@
 #   port/hires/build.sh [output directory]     (default build/hires-tool)
 #
 # For Linux: g++ -std=c++17 -O2 -pthread -o mkgp2-hires port/hires/mkgp2_hires.cpp
+# (The commands are in port/tools/build_win32.py, shared with the build on
+# a Windows PC: port\windows\build.ps1 -Only hires.)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:-$HERE/../../build/hires-tool}
-mkdir -p "$OUT"
-# large-address-aware: 4 GB instead of 2 on 64-bit Windows; the program also
-# limits how many texels it works on at a time.
-i686-w64-mingw32-g++ -std=c++17 -O2 -msse2 -mfpmath=sse -municode -static -Wl,--large-address-aware \
-  -o "$OUT/mkgp2-hires.exe" "$HERE/mkgp2_hires.cpp" -lurlmon
-ls -l "$OUT/mkgp2-hires.exe"
+exec python3 "$HERE/../tools/build_win32.py" --only hires "$OUT"

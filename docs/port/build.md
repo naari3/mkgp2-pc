@@ -187,8 +187,8 @@ names, Aurora's the COFF underscore; see `link_gfx_windows`).
 
 ## Building the Windows executable on a Windows PC (WSL and docker)
 
-The Windows executable is cross-built on Linux, so on a Windows PC the
-build runs in a container inside WSL. Nothing is installed on Windows and
+One way to build on a Windows PC is the Linux cross build in a container
+inside WSL (the other, without WSL, is the next section). Nothing is installed on Windows and
 nothing in the WSL distribution changes apart from one clone and one docker
 image. Needs: WSL 2 with a distribution in which `docker` works for the
 default user (any Ubuntu; the build itself runs in Ubuntu 24.04 inside the
@@ -216,11 +216,11 @@ What the pieces do:
   image `mkgp2-pc-win32` from `port/docker/Dockerfile` and runs
   `port/docker/build-win32.sh` in it as the WSL user. The log is
   `build/build-win32.log` in the WSL clone.
-- `build-win32.sh` is the sequence of "32-bit Windows, with rendering" and
-  "Windows cross build: the exact environment": Aurora, MusyX,
-  `link_census.py --gfx --os windows --link`, `port/gfx`, `pe_check.py`,
-  then the files are collected. It also runs on a plain Linux machine with
-  the packages of the Dockerfile.
+- `build-win32.sh` starts `port/tools/build_win32.py`, the sequence of
+  "32-bit Windows, with rendering" and "Windows cross build: the exact
+  environment": Aurora, MusyX, `link_census.py --gfx --os windows --link`,
+  `port/gfx`, `pe_check.py`, then the files are collected. It also runs on
+  a plain Linux machine with the packages of the Dockerfile.
 
 Measured 2026-11-11 (Ryzen 9 5900X, WSL 2, Ubuntu 20.04 host distribution,
 docker 23.0.2): image 1.45 GB, WSL clone with all build trees 1.3 GB; first build from an empty
@@ -250,6 +250,79 @@ mapping was resolved". Assumption, not verified: the fault is in the
 shutdown path after the frame limit and not specific to this build; the
 cloud-built executable has not been run with `MKGP2PC_FRAMES` on Windows
 for comparison.
+
+## Building on Windows without WSL
+
+The same build runs on Windows itself, from an ordinary PowerShell:
+
+```powershell
+.\port\windows\build.ps1                  # this clone as it is
+.\port\windows\build.ps1 -Dest D:\mkgp2   # another output folder
+.\port\windows\build.ps1 -Only launcher   # just mkgp2-launcher.exe (or: hires)
+```
+
+(`port\windows\build.cmd` does the same from `cmd` or a double click.) The
+result is the same set of files in `build\pc-gfx-win\dist` as the WSL build
+gives. Unlike `wsl-build.ps1`, which builds a committed ref in its own
+clone, this builds the working tree of the clone it is started in, and its
+build trees (`build\aurora-win32`, `build\musyx-win32`, `build\pc-gfx-win`)
+are in that clone.
+
+Needs on the PC: Git and Python 3.8 or later on `PATH`, about 6 GB of disk,
+and a path of the clone without spaces. Nothing is installed. The compiler
+and everything else come in one archive, which the script downloads (330 MB)
+and unpacks into `build\toolchain` on the first run:
+[WinLibs](https://winlibs.com) `13.2.0posix-18.1.3-11.0.1-msvcrt-r7`, 32-bit,
+with clang / LLVM 18.1.3, GCC 13.2.0 (libstdc++, GNU ld 2.42), mingw-w64
+11.0.1 on msvcrt, CMake 3.29 and Ninja. Those are the versions of the
+container on purpose: the build rewrites clang's LLVM IR as text
+(`port/tools/mwcc_*.py`), so another clang is another build. The SHA-256 of
+the archive is checked. `-Toolchain <mingw32 folder>` (or
+`MKGP2PC_TOOLCHAIN`) uses a copy unpacked elsewhere; `-KeepArchive` keeps
+the zip.
+
+Why not Visual Studio's compiler: the game's objects are made by clang
+through LLVM IR (MWCC's vtable, struct return and data layout conventions
+are applied there), are laid out by GNU ld linker scripts at the original
+distances, and use GCC conventions MSVC has no switch for
+(`-fpcc-struct-return`, `-mno-ms-bitfields`, AT&T assembly in the generated
+stubs). So the Windows build is the MinGW-w64 one on every host. The
+skeleton under `port/CMakeLists.txt` (no game code) does build with MSVC,
+see "Windows" above.
+
+What is the same program on both hosts and what differs:
+
+- `port/tools/build_win32.py` is the sequence (Aurora, MusyX,
+  `link_census.py --gfx --os windows --link`, `port/gfx`, `pe_check.py`,
+  collecting the files, launcher, texture maker). `port/docker/build-win32.sh`,
+  `port/launcher/build.sh` and `port/hires/build.sh` start it, and so does
+  `port/windows/build.ps1` after putting the toolchain on `PATH`.
+- `port/tools/win_toolchain.py` knows the two layouts: tools with the
+  `i686-w64-mingw32-` prefix and the runtime in `/usr/i686-w64-mingw32`
+  (Ubuntu), or plain names (`objdump`, `windres`, `ar`) and the runtime
+  beside the compiler (WinLibs).
+- GCC's thread model is `posix` in the archive and `win32` in Ubuntu's
+  package, so libstdc++'s threads go through winpthreads (linked
+  statically, as before) instead of straight to the Windows API.
+- The list of C library names the game takes from the host
+  (`write_stubs` in `link_census.py`) is read from the 32-bit glibc on
+  Linux. On Windows it comes from `port/tools/glibc_names.txt`, the same
+  list written down (`python3 port/tools/win_toolchain.py --glibc-names`
+  on Linux prints it again).
+- On a Windows host: paths written into generated text (response files,
+  `#line`) have forward slashes; file lists given to one tool are cut to
+  fit Windows's 32767-character command line; `-fuse-ld=bfd` is passed so
+  that clang takes GNU ld; `PYTHONUTF8=1`, because the system's code page
+  (932 on a Japanese Windows) is not the encoding of the sources.
+- `port/gfx/cmake/mingw-case/Windows.h` and `Wbemidl.h` reach the real
+  headers with `#include_next`: on a file system that ignores case the
+  plain `#include <windows.h>` in them found the file itself.
+
+CI: the job `windows` of `.github/workflows/port.yml` runs
+`port\windows\build.ps1` on a GitHub `windows-2022` machine for every change
+under `port/`, `src/` or `include/`. It has no disc image, so it shows that
+the build works and that Windows loads the executable, not that the game
+runs.
 
 ## 32-bit Dawn packages
 

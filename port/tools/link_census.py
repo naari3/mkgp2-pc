@@ -34,6 +34,7 @@ import mwcc_data_layout  # noqa: E402
 import mwcc_int_div  # noqa: E402
 import mwcc_struct_return  # noqa: E402
 import mwcc_fifo  # noqa: E402
+import win_toolchain as tc  # noqa: E402
 
 ROOT = cc.ROOT
 OUT = os.path.join(ROOT, "build", "pc-census")
@@ -52,6 +53,11 @@ DATA_OBJECTS = mwcc_data_layout.original_objects(ROOT)
 # --os windows: 32-bit Windows objects (COFF, MinGW runtime). Set in main().
 WIN = False
 WIN_TARGET = "i686-w64-windows-gnu"
+# The Windows version the port's own files are compiled for (Windows 10).
+# MinGW-w64 headers hide newer functions below their default, and that
+# default is a choice of whoever packaged them (Windows 10 in Ubuntu's, XP
+# in the WinLibs archive of port/windows/build.ps1).
+WIN_VERSION = "-D_WIN32_WINNT=0x0A00"
 WIN_ZLIB = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                         "build", "aurora-win32", "_deps", "zlib-build", "libzlib.dll.a")
 # --gfx: objects for the rendering executable, which CMake links with Aurora
@@ -121,8 +127,8 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
     wrapped = set(GFX_WRAPPED)
     data = sorted(n for n in replaced if n in aurora_data)
     # the glue, compiled here so that its names can be matched to both sides
-    r = subprocess.run(["llvm-nm", "-g", "--defined-only", "--format=posix"] + port_objs, capture_output=True, text=True)
-    plain = game_defined | {l.split()[0] for l in r.stdout.splitlines() if len(l.split()) >= 2}
+    out = tc.run_batched(["llvm-nm", "-g", "--defined-only", "--format=posix"], port_objs)
+    plain = game_defined | {l.split()[0] for l in out.splitlines() if len(l.split()) >= 2}
     glue_objs, glue_def = [], set()
     # SDL's headers (Aurora's event API shows them): where the Aurora build has them
     sdl_inc = []
@@ -153,7 +159,7 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
             continue   # needs Dawn's headers: CMake compiles it
         o = os.path.join(OUT, "gfx__" + os.path.basename(src) + ".o")
         cxx = src.endswith(".cpp")
-        r = subprocess.run(["clang++" if cxx else "clang", "-target", WIN_TARGET, "-femulated-tls", "-O2", "-g", "-fno-omit-frame-pointer", "-msse2", "-c", src, "-o", o,
+        r = subprocess.run(["clang++" if cxx else "clang", "-target", WIN_TARGET, WIN_VERSION, "-femulated-tls", "-O2", "-g", "-fno-omit-frame-pointer", "-msse2", "-c", src, "-o", o,
                             "-DAURORA", "-DAURORA_ENABLE_GX", "-DTARGET_PC=1", "-I" + os.path.join(aurora, "include"),
                             "-I" + os.path.join(ROOT, "port", "platform", "include"),
                             '-DIMGUI_USER_CONFIG="aurora/imgui_config.h"']
@@ -200,13 +206,11 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
         # renamed, callers elsewhere reach the wrapper under the old name
         for n in GAME_WRAPPED:
             real = "mkgp2pc_real_" + n
-            for i in range(0, len(objs), 400):
-                out = subprocess.run(["llvm-nm", "-g", "--defined-only", "--format=posix", "-A"] + objs[i:i + 400],
-                                     capture_output=True, text=True).stdout
-                for l in out.splitlines():
-                    q = l.split()
-                    if len(q) >= 2 and q[1] == n:
-                        subprocess.run(["llvm-objcopy", f"--redefine-sym={n}={real}", q[0].rstrip(":")], check=True)
+            out = tc.run_batched(["llvm-nm", "-g", "--defined-only", "--format=posix", "-A"], objs, 400)
+            for l in out.splitlines():
+                q = l.split()
+                if len(q) >= 2 and q[1] == n:
+                    subprocess.run(["llvm-objcopy", f"--redefine-sym={n}={real}", q[0].rstrip(":")], check=True)
             jump(n, "___wrap_" + n)
             jump("___real_" + n, real)
         jump("_main", "___wrap_main")
@@ -222,9 +226,9 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
         gen.append(o)
     link = os.path.join(OUT, "gfx_link.rsp")
     with open(link, "w") as f:
-        f.write("\n".join(["-static", "-fcommon", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase", "-Wl,-T," + script, "-Wl,-T," + bss_ld]
+        f.write(tc.slashes("\n".join(["-static", "-fcommon", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase", "-Wl,-T," + script, "-Wl,-T," + bss_ld]
                           + gen + port_objs + objs + defsyms + [f"-Wl,--defsym,{n}=_{n}" for n in data]
-                          + [os.path.join(ROOT, "build", "musyx-win32", "libmusyxRD.a")] + ([WIN_ZLIB] if os.path.exists(WIN_ZLIB) else []) + ["-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]) + "\n")
+                          + [os.path.join(ROOT, "build", "musyx-win32", "libmusyxRD.a")] + ([WIN_ZLIB] if os.path.exists(WIN_ZLIB) else []) + ["-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]) + "\n"))
     print(f"link inputs for CMake: {os.path.relpath(link, ROOT)}")
     return 0
 
@@ -235,7 +239,7 @@ def win_bss_sizes(objs):
     sizes = {}
 
     def one(obj):
-        out = subprocess.run(["i686-w64-mingw32-objdump", "-h", "-t", obj], capture_output=True, text=True).stdout
+        out = subprocess.run([tc.tool("objdump"), "-h", "-t", obj], capture_output=True, text=True).stdout
         bss, bss_size, syms, local = None, 0, [], {}
         for line in out.splitlines():
             m = re.match(r"\s*(\d+) \.bss\s+([0-9a-f]+) ", line)
@@ -287,7 +291,7 @@ def win_ir(text):
 
 
 def compile_one(path, target):
-    obj = os.path.join(OUT, path.replace(os.sep, "__") + ".o")
+    obj = os.path.join(OUT, path.replace("/", "__") + ".o")
     # -fshort-wchar: the game's wchar_t has 16 bits (card names, panel
     # labels); with the host's 32 the structs that hold such text grow and
     # no longer fit the sizes other units allocate for them.
@@ -326,7 +330,7 @@ def compile_one(path, target):
         if keep:
             wrap = obj[:-2] + ".keep.cpp"
             with open(wrap, "w") as f:
-                f.write(f'#include "{src_abs}"\n')
+                f.write(f'#include "{tc.slashes(src_abs)}"\n')
                 for i, n in enumerate(keep):
                     f.write(f"static void *const mkgp2pc_keep_{i} __attribute__((used)) = (void *)&{n};\n")
             src_in = wrap
@@ -478,6 +482,8 @@ def write_stubs(missing, groups, path):
     # Anything the 32-bit host C library exports is taken from there (memset,
     # memcpy, ...), except the wide-character functions: wchar_t is 16 bits in
     # the game and 32 bits on Linux, so those need their own implementations.
+    # (On a host without that library, a Windows PC, the same names come
+    # from port/tools/glibc_names.txt.)
     for lib in ("/usr/lib32/libc.so.6", "/usr/lib32/libm.so.6", "/usr/lib32/libz.so.1"):
         if os.path.exists(lib):
             r = subprocess.run(["llvm-nm", "-D", "--defined-only", "--format=posix", lib],
@@ -486,6 +492,8 @@ def write_stubs(missing, groups, path):
                 n = line.split()[0].split("@")[0]
                 if n in missing and not re.match(r"(wcs|wmem|sw|vsw|mb|wc)", n):
                     host.add(n)
+    if WIN and not os.path.exists("/usr/lib32/libc.so.6"):
+        host |= {n for n in tc.glibc_names() if n in missing and not re.match(r"(wcs|wmem|sw|vsw|mb|wc)", n)}
     out = ["/* Generated by port/tools/link_census.py --link. Do not edit. */",
            # (every name is spelled with __asm__: the object then has it as written
            # here on COFF too, where a C name would get an underscore)
@@ -494,13 +502,13 @@ def write_stubs(missing, groups, path):
         # The same choice as on Linux (the names the 32-bit glibc has), as
         # far as the MinGW runtime has them too; those carry the COFF
         # underscore, which the game's objects no longer do.
-        libdir = "/usr/i686-w64-mingw32/lib/"
+        libdir = tc.mingw_lib()
         # (atexit is in the start-up object; zlib comes with the Aurora build
         # as a DLL, libzlib1.dll, which then has to sit next to the executable)
         if "atexit" in missing:
             host.add("atexit")
         r = subprocess.run(["llvm-nm", "-g", "--defined-only", "--format=posix"] +
-                           [libdir + n for n in ("libmsvcrt.a", "libmingwex.a", "libmingw32.a", "crt2.o")] +
+                           [os.path.join(libdir, n) for n in ("libmsvcrt.a", "libmingwex.a", "libmingw32.a", "crt2.o")] +
                            ([WIN_ZLIB] if os.path.exists(WIN_ZLIB) else []),
                            capture_output=True, text=True)
         have = {l.split()[0][1:] for l in r.stdout.splitlines()
@@ -547,7 +555,7 @@ def expose_statics(built):
     for ext, (src, local) in STATIC_ALIASES.items():
         obj = built.get(src)
         if obj:
-            subprocess.run(["i686-w64-mingw32-objcopy" if WIN else "llvm-objcopy", "--globalize-symbol=" + local,
+            subprocess.run([tc.tool("objcopy") if WIN else "llvm-objcopy", "--globalize-symbol=" + local,
                             "--redefine-sym", f"{local}={ext}", obj], check=True)
             n += 1
     return n
@@ -599,9 +607,8 @@ def unsuffix(sym):
 def unsuffix_objects(objs):
     """Rename `_pN` symbols in place; returns how many names changed."""
     names = set()
-    for i in range(0, len(objs), 200):
-        out = subprocess.run(["llvm-nm", "-g", "--format=posix"] + objs[i:i + 200],
-                             capture_output=True, text=True).stdout
+    for batch in tc.batches(objs):
+        out = subprocess.run(["llvm-nm", "-g", "--format=posix"] + batch, capture_output=True, text=True).stdout
         for line in out.splitlines():
             f = line.split()
             if len(f) >= 2 and "_p" in f[0]:
@@ -734,7 +741,7 @@ def cxx_renames(built):
                 open(obj + ".cxxsyms", "w").writelines(plain_lines)
                 subprocess.run(["llvm-objcopy", "--redefine-syms=" + obj + ".cxxsyms", obj], check=True)
             return len(plain_lines), len(table[unit])
-        dem = subprocess.run(["c++filt"], input="\n".join(syms) + "\n", capture_output=True, text=True).stdout.splitlines()
+        dem = subprocess.run(["c++filt", "-n"], input="\n".join(syms) + "\n", capture_output=True, text=True).stdout.splitlines()
         lines, hit = [], set()
         # table entries that have their exact counterpart in this object
         table_hit = {mwcc_names.canon_itanium(d) for d in dem} & set(table[unit])
@@ -910,8 +917,10 @@ def main():
     files = []
     for d in args.dirs:
         for base, _, names in os.walk(os.path.join(ROOT, "src", d)):
-            files += [os.path.relpath(os.path.join(base, n), ROOT) for n in names if n.endswith((".c", ".cpp"))]
-    files = sorted(f for f in files if f.replace(os.sep, "/") not in REPLACED)
+            # (forward slashes on every host: the unit names of splits.txt and
+            # of the rename tables are spelled that way)
+            files += [os.path.relpath(os.path.join(base, n), ROOT).replace(os.sep, "/") for n in names if n.endswith((".c", ".cpp"))]
+    files = sorted(f for f in files if f not in REPLACED)
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
         built = dict(ex.map(lambda p: compile_one(p, target), files))
     objs = [o for o in built.values() if o]
@@ -964,9 +973,8 @@ def main():
 
     defined = collections.defaultdict(list)
     undefined = collections.defaultdict(set)
-    for i in range(0, len(objs), 200):
-        out = subprocess.run(["llvm-nm", "-g", "--format=posix"] + objs[i:i + 200],
-                             capture_output=True, text=True).stdout
+    for batch in tc.batches(objs):
+        out = subprocess.run(["llvm-nm", "-g", "--format=posix"] + batch, capture_output=True, text=True).stdout
         cur = None
         for line in out.splitlines():
             if line.endswith(":") and " " not in line:
@@ -985,8 +993,8 @@ def main():
     dups = {n: v for n, v in defined.items() if len(v) > 1 and not all(k == "C" for _, k in v)}
     missing = {n: u for n, u in undefined.items() if n not in defined}
     # weak definitions satisfy references too
-    for i in range(0, len(objs), 200):
-        out = subprocess.run(["llvm-nm", "-g", "--format=posix"] + objs[i:i + 200], capture_output=True, text=True).stdout
+    for batch in tc.batches(objs):
+        out = subprocess.run(["llvm-nm", "-g", "--format=posix"] + batch, capture_output=True, text=True).stdout
         for line in out.splitlines():
             f = line.split()
             if len(f) >= 2 and f[1] in "WVwv":
@@ -1092,7 +1100,7 @@ def main():
         # -malign-double: `double` and 64-bit integers aligned to 8 bytes inside
         # structures, as on the console and on 32-bit Windows (the i386 Linux
         # default is 4)
-        HOSTCC = ["-target", WIN_TARGET, "-femulated-tls"] if WIN else ["-m32", "-malign-double"]
+        HOSTCC = ["-target", WIN_TARGET, WIN_VERSION, "-femulated-tls"] if WIN else ["-m32", "-malign-double"]
         if GFX:
             HOSTCC.append("-DMKGP2PC_GFX")
         port_objs = []
@@ -1129,9 +1137,9 @@ def main():
         if WIN:
             # plain names for what the port defines and for what it uses of
             # the game; the names of the Windows libraries stay as they are
-            r = subprocess.run(["llvm-nm", "-g", "--format=posix"] + port_objs, capture_output=True, text=True)
-            pdef = {l.split()[0] for l in r.stdout.splitlines() if len(l.split()) >= 2 and l.split()[1] != "U"}
-            pall = {l.split()[0] for l in r.stdout.splitlines() if len(l.split()) >= 2}
+            pout = tc.run_batched(["llvm-nm", "-g", "--format=posix"], port_objs)
+            pdef = {l.split()[0] for l in pout.splitlines() if len(l.split()) >= 2 and l.split()[1] != "U"}
+            pall = {l.split()[0] for l in pout.splitlines() if len(l.split()) >= 2}
             table = os.path.join(OUT, "port.plain")
             # data of the game that no source file defines yet (only asm
             # units own it): the generated stubs define it under the plain
@@ -1147,9 +1155,8 @@ def main():
                         f.write(f"{n} {n[1:]}\n")
             for o in port_objs:
                 subprocess.run(["llvm-objcopy", "--redefine-syms=" + table, o], check=True)
-        r = subprocess.run(["llvm-nm", "-g", "--defined-only", "--format=posix"] + port_objs,
-                           capture_output=True, text=True)
-        ours = {l.split()[0] for l in r.stdout.splitlines() if len(l.split()) >= 2}
+        pout = tc.run_batched(["llvm-nm", "-g", "--defined-only", "--format=posix"], port_objs)
+        ours = {l.split()[0] for l in pout.splitlines() if len(l.split()) >= 2}
         if GFX:
             # what Aurora's libraries and port/gfx provide is not stubbed
             adir = "aurora-win32" if WIN else "aurora32"
@@ -1172,7 +1179,7 @@ def main():
             aurora_data = set(anames) - aurora_fns - ours
             ours |= set(anames)
             for src in sorted(glob.glob(os.path.join(ROOT, "port", "gfx", "*.c*"))):
-                ours |= set(re.findall(r"^[A-Za-z_][\w \*]*?\b(\w+)\([^;{]*\)\s*\{", open(src).read(), re.M))
+                ours |= set(re.findall(r"^[A-Za-z_][\w \*]*?\b(\w+)\([^;{]*\)\s*\{", open(src, encoding="utf-8", errors="replace").read(), re.M))
         # Aurora has the portable C_ functions only; the paired-single PS
         # names (and the names this game gives five of them,
         # src/dolphin/mtx/__mtx_names.h) are the same functions here.
@@ -1361,18 +1368,18 @@ def main():
         exe = os.path.join(OUT, "mkgp2-nogfx.exe" if WIN else "mkgp2-nogfx")
         rsp = os.path.join(OUT, "objects.rsp")
         with open(rsp, "w") as f:
-            f.write("\n".join(objs) + "\n")
+            f.write(tc.slashes("\n".join(objs) + "\n"))
         # original data layout (port/tools/mwcc_data_layout.py)
         inputs = collections.defaultdict(list)
-        for i in range(0, len(objs), 200):
+        for batch in tc.batches(objs):
             if WIN:
-                rr = subprocess.run(["i686-w64-mingw32-objdump", "-h"] + objs[i:i + 200], capture_output=True, text=True)
+                rr = subprocess.run([tc.tool("objdump"), "-h"] + batch, capture_output=True, text=True)
                 for line in rr.stdout.splitlines():
                     m = re.match(r"\s*\d+ mw\.\w+\.(\w+)\s+([0-9a-f]+) .* 2\*\*(\d+)$", line)
                     if m:
                         inputs[m.group(1)].append((int(m.group(2), 16), 1 << int(m.group(3))))
                 continue
-            rr = subprocess.run(["readelf", "-SW"] + objs[i:i + 200], capture_output=True, text=True)
+            rr = subprocess.run(["readelf", "-SW"] + batch, capture_output=True, text=True)
             for line in rr.stdout.splitlines():
                 m = re.match(r"\s*\[\s*\d+\] mw\.\w+\.(\w+)\s+\w+\s+[0-9a-f]+ [0-9a-f]+ ([0-9a-f]+) .* (\d+)$", line)
                 if m:
@@ -1448,7 +1455,7 @@ def main():
             # --large-address-aware: main memory is mapped at 0x80000000
             # (port/nogfx/os_min.c). Static, so that the executable needs no
             # MinGW runtime DLLs next to it.
-            cmd = ["clang", "-target", WIN_TARGET, "-g", "-static", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase", "-Wl,-T," + script, "-Wl,-T," + bss_ld,
+            cmd = ["clang", "-target", WIN_TARGET] + (["-fuse-ld=bfd"] if os.name == "nt" else []) + ["-g", "-static", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase", "-Wl,-T," + script, "-Wl,-T," + bss_ld,
                    "-o", exe] + gen + port_objs + ["@" + rsp] + defsyms + ([WIN_ZLIB] if os.path.exists(WIN_ZLIB) else []) + ["-lstdc++", "-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]
         else:
           cmd = ["clang", "-m32", "-O0", "-g", "-fcommon", "-no-pie", "-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
@@ -1471,5 +1478,6 @@ def main():
 
 if __name__ == "__main__":
     import signal
-    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    if hasattr(signal, "SIGPIPE"):   # (not on Windows)
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     sys.exit(main())

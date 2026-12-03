@@ -18,6 +18,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DIR = os.path.join(ROOT, "port", "patches")
 
 
+def slashes(path):
+    """A backslash is an escape character in a #line directive (Windows paths)."""
+    return path.replace("\\", "/") if os.sep == "\\" else path
+
+
 def patch_for(path):
     p = os.path.join(DIR, path + ".patch")
     return p if os.path.exists(p) else None
@@ -86,5 +91,5 @@ def patched_source(path, out):
                  open(p, encoding="utf-8").read(), os.path.relpath(p, ROOT))
     with open(out, "w", encoding="utf-8", errors="surrogateescape") as f:
         # diagnostics and debug information keep naming the original file
-        f.write(f'#line 1 "{full}"\n' + text)
+        f.write(f'#line 1 "{slashes(full)}"\n' + text)
     return True
