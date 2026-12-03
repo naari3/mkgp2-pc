@@ -21,15 +21,7 @@ extern unsigned char lbl_806D84D8[4];
  * Deferred generation emits these definitions in reverse source order.
  */
 
-#include "game/types/ListNode.h"
-
-#include "game/types/ListIter.h"
-
-#include "game/types/List.h"
-
 #include "game/types/DataBuf.h"
-
-#include "game/types/DrawObj.h"
 
 #include "game/types/InputState.h"
 
@@ -69,7 +61,7 @@ int ClSound_GetBgmVolume(void);
 void UiSE_CountdownTick(int t);
 void UiSE_Decide2(void);
 void UiSE_SelectChange(void);
-void clMnTimeSprTask_SetTimer(void *obj, int t);
+void clMnTimeSprTask_SetTimer(clMnTimeSprTask *obj, int t);
 extern const float lbl_806D8390;
 extern const float lbl_806D8394;
 extern const float lbl_806D8398;
@@ -122,7 +114,7 @@ void Draw2D_TextF0RGBA(int layer, const void *s, float x, float y, float r, floa
 void Draw2D_SpriteScaledRGBA(int layer, float x, float y, float sx, float sy, float r, float g, float b, float a, int id, int f);
 extern const char *Item_GetLocalizedVariantText(int, int);
 extern const char *Item_GetLocalizedName(int);
-void CardBrowseList_Init(List *l);
+void CardBrowseList_Init(DoublyLinkedList *l);
 DataBuf *dtor_80157EC0(DataBuf *self, short flag);
 void CardBrowse_UpdatePage(clCSSceneCardBrowse *self, int mode);
 void CardBrowse_DrawTimeAttackData(clCSSceneCardBrowse *self, int layer, float x, float y, float alpha);
@@ -131,12 +123,6 @@ void CardBrowse_DrawGrandPrixData(clCSSceneCardBrowse *self, int layer, float x,
 void CardBrowse_DrawItemData(clCSSceneCardBrowse *self, int layer, float x, float y, float alpha);
 
 const char *Chara_GetName(int,int);
-void clCSKartModel_SetAlpha(void *,float);
-void clCSKartModel_SetRotationY(void *,float);
-void clCSKartModel_SetRotationX(void *,float);
-void clCSKartModel_SetScale(void *,float,float,float);
-void clCSKartModel_SetViewOffset(void *,float,float);
-void clCSKartModel_Animate(void *);
 void PreviewModel_Queue(void *,int);
 void Draw2D_WTextF1Alpha(int,const void *,float,float,float,...);
 struct RankLog;
@@ -298,16 +284,6 @@ static inline RankLog *GetRankLog() { RankLog **pp = (RankLog **)&g_rankLog; ret
  * clCSSceneCardBrowse_ctor (__vt__9clCGameKP __vt__19clCSSceneCardBrowse, base __vt__9clCGameKP __vt__16clSceneInterface).
  */
 
-struct VObj {
-    virtual ~VObj();
-    virtual void Update();
-};
-
-#include "game/types/VObjPad.h"
-
-struct VObj14 : VObjPad {
-    virtual ~VObj14();
-};
 
 extern "C" {
 extern void MemoryManager_TimedFree(void *);
@@ -330,8 +306,8 @@ extern PlayerData g_playerData;
 extern const float lbl_806D8394,lbl_806D8398,lbl_806D839C;
 extern const float lbl_806D85D0,lbl_806D85D4,lbl_806D85D8,lbl_806D85DC,lbl_806D85E0;
 void SpriteHandle_ResetAll(); void PreviewModel_InitLists();
-void *clMnTimeSprTask_Create(int,int); void clMnTimeSprTask_SetPos(void *,float,float);
-SelectPanel *clMnPedalSprTask_Create(int,int,int);
+clMnTimeSprTask *clMnTimeSprTask_Create(int,int); void clMnTimeSprTask_SetPos(clMnTimeSprTask *,float,float);
+clMnPedalSprTask *clMnPedalSprTask_Create(int,int,int);
 void InitRumbleController(int); void SetRumbleOutput(int,int); void SetRumbleMode(int,int,int);
 void PreloadResource(int); int Item_GetDescriptorField0(int,int); int Item_GetDescriptorFieldC(int);
 unsigned char PlayerData_GetUnlockedItemIdByIndex_U8(int);
@@ -423,10 +399,10 @@ clCSSceneCardBrowse::~clCSSceneCardBrowse() {
         clStream_setVolume(1, ClSound_GetBgmVolume());
     }
     if (timeSpr) {
-        ((VObj *)timeSpr)->Update();
+        timeSpr->Finish();
     }
     if (pedalSpr) {
-        ((VObj *)pedalSpr)->Update();
+        pedalSpr->Finish();
     }
     if (badge) {
         delete badge;
@@ -441,7 +417,7 @@ clCSSceneCardBrowse::~clCSSceneCardBrowse() {
         delete extraItem;
     }
     if (driver) {
-        delete (VObj *)driver;
+        delete driver;
     }
     SetRumbleOutput(1, 0);
     DestroyRumbleController();
@@ -1047,8 +1023,8 @@ void clCSSceneCardBrowse::Update()
     }
     Draw2D_Sprite(0, lbl_806D83A0, lbl_806D83A4, 0x640, 0);
     Draw2D_Sprite(0, lbl_806D83A8, lbl_806D83AC, 0x63f, 0);
-    ((DrawObj *)timeSpr)->v10();
-    ((DrawObj *)pedalSpr)->v10();
+    timeSpr->Update();
+    pedalSpr->Update();
     badge->Update();
     badge->Draw();
     prompt->Update();
@@ -1105,8 +1081,8 @@ void clCSSceneCardBrowse::Update()
 void clCSSceneCardBrowse::Draw()
 {
     if (done == 0 && active == 1) {
-        ((DrawObj *)timeSpr)->Draw();
-        ((DrawObj *)pedalSpr)->Draw();
+        timeSpr->Draw();
+        pedalSpr->Draw();
         HSD_StateInvalidate(-1);
         for (int i = 0; i < 8; i++) {
             PreviewModel_RenderLayer(i);
@@ -1129,10 +1105,10 @@ extern "C" DataBuf *dtor_80157EC0(DataBuf *self, short flag)
     return self;
 }
 
-extern "C" void CardBrowseList_Init(List *l)
+extern "C" void CardBrowseList_Init(DoublyLinkedList *l)
 {
-    ListNode *h = &l->head;
-    l->size = 0;
+    ListNode *h = l->End();
+    l->count = 0;
     h->next = h;
     h->prev = h;
 }
