@@ -27,8 +27,8 @@ extern const float lbl_806D3078, lbl_806D307C, lbl_806D30A4;
 extern const char lbl_806D308C[7], lbl_806D3094[5];
 extern unsigned char lbl_80311E24[];
 extern const ReverseVec3 Jyugemu_ReverseFlag_Ctor_rodata_80311DF0;
-void fn_8016C510(unsigned char);
-unsigned char clNormal3D_SetScale(ReverseNormal3D*, void*, float, float, float, float);
+void WeatherSystem_SetReverseWarning(unsigned char);
+unsigned char clNormal3D_SetScale(ReverseNormal3D*, float, void*, float, float, float);
 ReverseJObj* Archive_GetRootJObj(ReverseNormal3D*);
 void __assert(const char*, int, const char*);
 void HSD_JObjSetMtxDirtySub(ReverseJObj*);
@@ -72,14 +72,13 @@ JyugemuReverseFlagCtor::JyugemuReverseFlagCtor(void* owner_)
     normal = 0;
     phase = lbl_806D3078;
     counter = 180;
-    fn_8016C510(0);
+    WeatherSystem_SetReverseWarning(0);
     state = 0;
     normal = new ReverseNormal3D(lbl_80311E24, 0);
     if (normal == 0) return;
-    clNormal3D_SetScale(normal, 0, lbl_806D307C, lbl_806D3078, lbl_806D307C, lbl_806D30A4);
+    clNormal3D_SetScale(normal, lbl_806D307C, 0, lbl_806D3078, lbl_806D307C, lbl_806D30A4);
     scale = Jyugemu_ReverseFlag_Ctor_rodata_80311DF0;
     set_scale(Archive_GetRootJObj(normal), &scale);
     owner = owner_;
 }
-#pragma cplusplus off
 

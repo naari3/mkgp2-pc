@@ -1,4 +1,5 @@
 #include "game/FlowDispatcher_private.h"
+#include "game/types/PlayerData.h"
 extern "C" {
 float MetricsTable_Get(int);
 float Profiler_DrawBar(int, int, int);
@@ -6,11 +7,11 @@ void OverlayText(int, int, int, const char *, ...);
 int clRom_GetActiveCount();
 int cLNormal3DWrap_Mgr_GetPeakActiveCount();
 void MemoryHeap_GetStats(void *, int *, int *, int *);
-extern void *lbl_806CF010;
+extern void *__OSCurrHeap;
 extern float lbl_806D2268, lbl_806D226C, lbl_806D2270;
 extern const char *lbl_806D2260;
-extern signed char g_playerData[];
-void fn_801934F4();
+extern PlayerData g_playerData;
+void ClSound_DrawDebugEvents();
 void DebugOverlay_DumpPcbState();
 void DebugOverlay_KartPhysicsForLocalPlayer();
 }
@@ -91,7 +92,7 @@ extern "C" void DebugOverlay_Dispatch(FlowDispatcher *self)
         Profiler_DrawBar(2, 4, 35);
         break;
     case 7:
-        MemoryHeap_GetStats(lbl_806CF010, &total, &used, &count);
+        MemoryHeap_GetStats(__OSCurrHeap, &total, &used, &count);
         total /= 1024;
         used /= 1024;
         OverlayText(1, 0, 2, text + 0x4f0, total);
@@ -131,12 +132,12 @@ extern "C" void DebugOverlay_Dispatch(FlowDispatcher *self)
         OverlayText(1, 2, 20, text + 0x534, accumulated);
         break;
     }
-    case 10: fn_801934F4(); break;
+    case 10: ClSound_DrawDebugEvents(); break;
     case 11: DebugOverlay_DumpPcbState(); break;
     case 12: DebugOverlay_KartPhysicsForLocalPlayer(); break;
     case 13:
         OverlayText(1, 2, 2, lbl_806D2260);
-        OverlayText(1, 2, 3, text + 0x540, g_playerData[0x198]);
+        OverlayText(1, 2, 3, text + 0x540, g_playerData.playsLeft);
         break;
     }
 }

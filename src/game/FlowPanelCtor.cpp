@@ -30,19 +30,19 @@ FlowPanel::FlowPanel() {
         spacing = lbl_806DA1BC;
     }
     for (int i = 0; i < 3; i++) {
-        texts[i] = new GlyphText;
-        TexMgr_SetTexture(texts[i]->tm(), lbl_806DA1AC);
-        texts[i]->tm()->scale = scale;
-        texts[i]->tm()->visible = 1;
-        fn_801F93D0(texts[i]->tm(), spacing, spacing);
+        texts[i] = new TextManager;
+        TexMgr_SetTexture(texts[i], lbl_806DA1AC);
+        texts[i]->advance = scale;
+        texts[i]->font = 1;
+        TexMgr_SetScale(texts[i], spacing, spacing);
     }
     nextLayout = -1;
     queued = 0;
-    field24 = 0;
-    field28 = 0;
-    strings[0] = lbl_806DA1AC;
-    strings[1] = lbl_806DA1AC;
-    strings[2] = lbl_806DA1AC;
-    field38 = 0;
-    field3C = -1;
+    pending.resource[0] = 0;
+    pending.resource[1] = 0;
+    pending.text[0] = lbl_806DA1AC;
+    pending.text[1] = lbl_806DA1AC;
+    pending.text[2] = lbl_806DA1AC;
+    pending.mode = 0;
+    pending.state = -1;
 }

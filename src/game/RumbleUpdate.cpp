@@ -1,9 +1,8 @@
 #include "game/RumbleUpdate_private.h"
-#pragma exceptions on
 extern "C" void RumbleUpdate() {
     int ch;
     RumbleUpdateState *cursor;
-    RumbleUpdateState *r = lbl_806D15B0;
+    RumbleUpdateState *r = g_rumble;
     if (!r) return;
     for (ch = 0, cursor = r; ch < 2; cursor = (RumbleUpdateState *)((char *)cursor + 4), ++ch) {
         switch (cursor->mode[0]) {

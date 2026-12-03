@@ -1,4 +1,3 @@
-#include "game/types/arg_order.h"
 #include "game/types/c_region.h"
 C_REGION_BEGIN
 #include "game/types/size_t.h"
@@ -31,14 +30,14 @@ void TransparentDraw_SortAndDispatch(void);
 void clDrawMan_Buckets_Dispatch(void *dm);
 void clDrawMan_Buckets_Reset(void *dm);
 void clDrawMan_EndFrame_NoOp(void *dm);
-void fn_8016B0C4(void);
-void fn_80253448(void *hud, unsigned int mask);
-void fn_802535D4(void *hud);
+void SceneFog_Apply(void);
+void HudManager_DrawMasked(void *hud, unsigned int mask);
+void HudManager_DrawAll(void *hud);
 void HSD_StateInvalidate(int mask);
 
-extern float BiribiriLand_Render_data_806CF5F0;
+float BiribiriLand_Render_data_806CF5F0 = -20.0f;
 extern void *lbl_806D109C;
-extern void *lbl_806D10AC;
+extern void *g_drawManager;
 extern const float lbl_806D7320;
 extern unsigned int lbl_806DC1B8;
 
@@ -103,7 +102,34 @@ struct BiribiriScene {
     virtual unsigned char IsReady();
     virtual void Draw();
 };
-#pragma cplusplus reset
+
+#include "game/types/clJobRunner.h"
+
+/* The mini-game base; its key function and table live in MiniGame.c. */
+struct clCGame : clJobRunner {
+    float x4;
+    clCGame() {
+        x4 = 0.0f;
+    }
+    virtual ~clCGame();
+};
+
+/* The Biribiri land (electric gates) mini-game. */
+class clCGamePC : public clCGame {
+public:
+    virtual int Update();
+    virtual void Draw();
+    virtual ~clCGamePC();
+    void *car, *lakitu, *environment, *scene, *goalCamera, *camera;
+    BiribiriLight *lights;
+    void *hud;
+    unsigned char visible, brake, finished, success;
+    int resultTimer;
+    BiribiriObstacles *obstacles;
+    void *goal;
+    Vec unused;
+    clCGamePC();
+};
 C_REGION_BEGIN
 
 static inline void BiribiriDrawObstacles(BiribiriObstacles *obs)
@@ -144,18 +170,21 @@ static inline void BiribiriDrawObstacles(BiribiriObstacles *obs)
     }
 }
 
+C_REGION_END
 #pragma exceptions on
 #pragma use_lmw_stmw on
-void BiribiriLand_Render(BiribiriState *self)
+void clCGamePC::Draw()
 {
+    clCGamePC *self = this;
+
     if (self->visible == 0) {
         return;
     }
     if (((struct BiribiriScene *)self->scene)->IsReady() == 1) {
-        clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(lbl_806D10AC));
+        clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(g_drawManager));
         TransparentDraw_SortAndDispatch();
         CObj_DebugVizPathFlush(self->scene);
-        fn_8016B0C4();
+        SceneFog_Apply();
         KartItem_RenderPipelinedWithEffects(self->car, 0);
         Object_RenderJObjIfWithinRange(self->lakitu);
         CourseEnvironment_RenderObjects_Timed(self->environment);
@@ -163,20 +192,20 @@ void BiribiriLand_Render(BiribiriState *self)
         BiribiriDrawObstacles(self->obstacles);
         ItemObjectManager_Render();
         DrawEffect_TickAndCull();
-        clDrawMan_EndFrame_NoOp(SINGLETON_INSTANCE(lbl_806D10AC));
-        clDrawMan_Buckets_Dispatch(SINGLETON_INSTANCE(lbl_806D10AC));
+        clDrawMan_EndFrame_NoOp(SINGLETON_INSTANCE(g_drawManager));
+        clDrawMan_Buckets_Dispatch(SINGLETON_INSTANCE(g_drawManager));
         Subsystem36c_DispatchPass4_Timed(self->environment);
         TransitionEffect_RenderPass(SINGLETON_INSTANCE(lbl_806D109C), 2);
         TransitionEffect_RenderPass(SINGLETON_INSTANCE(lbl_806D109C), 4);
         ((struct BiribiriScene *)self->scene)->Draw();
     }
-    fn_80253448(self->hud, lbl_806DC1B8);
-    fn_802535D4(self->hud);
+    HudManager_DrawMasked(self->hud, lbl_806DC1B8);
+    HudManager_DrawAll(self->hud);
     TransitionEffect_RenderPass(SINGLETON_INSTANCE(lbl_806D109C), 1);
     HSD_StateInvalidate(0x7f);
 }
-#pragma use_lmw_stmw reset
-#pragma exceptions reset
+#pragma cplusplus reset
+C_REGION_BEGIN
 
 
 /* === BiribiriLand_Update === */
@@ -216,14 +245,7 @@ typedef float BiribiriMtx[3][4];
 extern "C" {
 void CObj_ApplyScissor(void *scene, Vec *v);
 void CObj_LoadProjMatrix(void *scene, Vec *v);
-#ifdef __MWERKS__
 void CarObject_ApplyInput(void *car, float steering, float accelerator, float brake, unsigned char started);
-#else
-/* The definition orders its int and float parameters differently; see docs/notes/port_abi.md. */
-extern void CarObject_ApplyInput(void *, unsigned char, float, float, float);
-static inline void CarObject_ApplyInput_Reordered(void * a0, float a1, float a2, float a3, unsigned char a4) { CarObject_ApplyInput(a0, a4, a1, a2, a3); }
-#define CarObject_ApplyInput CarObject_ApplyInput_Reordered
-#endif
 float CarObject_CalcSpeedRatio(void *car);
 void CarObject_FrameUpdate(void *car, int arg);
 void *CarObject_GetRenderObj(void *car);
@@ -267,12 +289,12 @@ extern void VfxSlotMgr_Update(Vec *, Vec *);
 static inline void VfxSlotMgr_Update_ByValue(Vec a, Vec b) { VfxSlotMgr_Update(&a, &b); }
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
-void fn_8016B32C(void *w);
-unsigned char fn_80253C40(void *hud);
-void fn_80253C74(void *hud, int success, int text, int time);
+void WeatherSystem_Update(void *w);
+unsigned char HudManager_ResultOverlayDone(void *hud);
+void HudManager_ShowChallengeResult(void *hud, int success, int text, int time);
 void fn_80253EBC(void *hud, float v);
 void fn_80253EC0(void *hud, float v);
-void fn_80253FD8(void *hud, float v);
+void HudManager_SetSpeed(void *hud, float v);
 void *memset(void *p, int c, unsigned long n);
 
 extern unsigned int g_weatherSystem;
@@ -321,9 +343,9 @@ static inline unsigned char BiribiriCheckGoal(BiribiriGoal *goal, Vec *pos)
     return Vec3_Dot(&d, &goal->normal) > lbl_806D7330;
 }
 
-#pragma exceptions on
-extern "C" int BiribiriLand_Update(BiribiriState *self)
+int clCGamePC::Update()
 {
+    clCGamePC *self = this;
     BiribiriInput *input;
 
     if (self->visible == 0) {
@@ -392,7 +414,7 @@ extern "C" int BiribiriLand_Update(BiribiriState *self)
             KartMovement_ResetOnTimeout(CarObject_GetRenderObj(self->car));
         }
     }
-    fn_80253FD8(self->hud, g_raceTimeRemaining);
+    HudManager_SetSpeed(self->hud, g_raceTimeRemaining);
     fn_80253EBC(self->hud, lbl_806D7344 * CarObject_CalcSpeedRatio(self->car));
     fn_80253EC0(self->hud, KartItem_GetCurrentSpeedWithBonus(self->car));
     HUD_FrameUpdate(self->hud);
@@ -415,26 +437,25 @@ extern "C" int BiribiriLand_Update(BiribiriState *self)
             }
             SetCoinCount(coins);
             if (self->success) {
-                fn_80253C74(self->hud, 1, NokoNokoChallenge_CalcResultText(self, 1, 0), (int)g_raceTimeRemaining);
+                HudManager_ShowChallengeResult(self->hud, 1, NokoNokoChallenge_CalcResultText(self, 1, 0), (int)g_raceTimeRemaining);
                 Object_SetByte10_Return1(self->scene, 1);
             } else {
-                fn_80253C74(self->hud, 0, NokoNokoChallenge_CalcResultText(self, 0, 0), (int)g_raceTimeRemaining);
+                HudManager_ShowChallengeResult(self->hud, 0, NokoNokoChallenge_CalcResultText(self, 0, 0), (int)g_raceTimeRemaining);
                 Object_SetByte10_Return1(self->scene, 1);
             }
             NokoNokoChallenge_SaveResult(self, coins, self->success);
             g_raceEnded = 1;
             g_lakituStartAnimDone = 0;
-        } else if (fn_80253C40(self->hud)) {
+        } else if (HudManager_ResultOverlayDone(self->hud)) {
             return NokoNokoChallenge_TransitionToResult(self);
         }
         self->resultTimer++;
     }
     if (g_weatherSystem) {
-        fn_8016B32C((void *)g_weatherSystem);
+        WeatherSystem_Update((void *)g_weatherSystem);
     }
     return -2;
 }
-#pragma exceptions reset
 #pragma cplusplus reset
 C_REGION_BEGIN
 
@@ -443,9 +464,9 @@ C_REGION_BEGIN
 void *GetCourseScene3D(void);
 float LUT_Sin12Bit(float x);
 void clNormal3D_Exec(void *o);
-void fn_8016C288(int id, Vec *pos);
-unsigned char fn_8016C360(int id);
-void fn_8016C394(int id);
+void SoundMgr_SetPos(int id, Vec *pos);
+unsigned char SoundMgr_IsActive(int id);
+void SoundMgr_Stop(int id);
 float PSVECSquareMag(Vec *v);
 extern const float lbl_806D7350;
 extern const float lbl_806D7354;
@@ -453,7 +474,6 @@ extern const float lbl_806D7358;
 extern const float lbl_806D735C;
 extern const float lbl_806D7360;
 
-#pragma exceptions on
 void BiribiriLand_UpdateObstacles(BiribiriObstacles *obs)
 {
     Vec nearest = {0.0f, 0.0f, 0.0f};
@@ -508,19 +528,31 @@ void BiribiriLand_UpdateObstacles(BiribiriObstacles *obs)
     }
     clNormal3D_Exec(obs->model[6]);
     if (dist >= lbl_806D7330) {
-        if (!fn_8016C360(0x91)) {
+        if (!SoundMgr_IsActive(0x91)) {
             SoundMgr_PlaySE(0x91);
         }
-        fn_8016C288(0x91, &nearest);
-    } else if (fn_8016C360(0x91)) {
-        fn_8016C394(0x91);
+        SoundMgr_SetPos(0x91, &nearest);
+    } else if (SoundMgr_IsActive(0x91)) {
+        SoundMgr_Stop(0x91);
     }
 }
-#pragma exceptions reset
 
-/* --- class-name strings and Lakitu archive (tail of the scene's .rodata) --- */
-extern const char lbl_803580C8[] = "clCGamePC";
-extern const char lbl_803580D4[] = "clJobRunner";
+/* Model archive table (the scene's .data). */
+extern const char *BiribiriLand_Init_data_8048E430[7] = {
+    lbl_80357EFC, lbl_80357F08, lbl_80357F18, lbl_80357F28, lbl_80357F38, lbl_80357F48, lbl_80357F54,
+};
+
+C_REGION_END
+#pragma cplusplus on
+/* ASSUMED, not in the target (matching_rules §0, dead-stripped user rule): never called. dynamic_cast builds the type
+ * records while it is parsed, so the class names land here in .rodata, in
+ * front of the Lakitu archive name, as in the target
+ * (docs/notes/rtti_classes.md, clCGameDK precedent). */
+static inline clCGamePC *clCGamePC_CheckType(clJobRunner *p) { return dynamic_cast<clCGamePC *>(p); }
+#pragma cplusplus reset
+C_REGION_BEGIN
+
+/* --- Lakitu archive (tail of the scene's .rodata) --- */
 extern const char lbl_803580E0[] = "jyugemu_start.dat";
 
 
@@ -546,30 +578,27 @@ extern void SetPlayerCarObject(void *);
 extern void SetResourceLoadingFlag(int);
 extern void VfxSlotMgr_Shutdown();
 extern void clRom_PurgeAll();
-extern void dtor_80122FD8(void *, int);
-extern void fn_80124C84(void *, int);
-extern void fn_8016C634(void *, int);
+extern void __dt__7clCGameFv(void *, int);
+extern void ChallengeGoalCamera_dtor(void *, int);
+extern void WeatherSystem_Dtor(void *, int);
 extern void fn_80254134(void *, int);
 
 /* --- extern decls: sda21-referenced data --- */
 extern unsigned int g_raceCamera;
 extern unsigned int g_weatherSystem;
-extern unsigned int lbl_806D10D0;
+extern unsigned int g_itemBoxManager;
 
 /* --- extern decls: large-data refs (@ha/@l pairs) --- */
-/* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
-/* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
-extern unsigned int BiribiriLand_vtable_8048E46C[];
 
 /* --- function index (1 fns, .text 0x80134D68..0x80134FF0) ---
  * [  0] 0x80134D68 size:0x288   global BiribiriLand_Destroy
  */
 
 /* --- forward decls --- */
-void *BiribiriLand_Destroy(BiribiriState *, short);
 
 C_REGION_END
 #pragma cplusplus on
+#include "game/types/clCamera.h"
 struct BiribiriVirtual {
     virtual ~BiribiriVirtual();
 };
@@ -615,20 +644,18 @@ static inline void BiribiriDestroyObstacles(BiribiriObstacles *obstacles)
     }
 }
 
-#pragma exceptions on
-#pragma use_lmw_stmw on
-extern "C" void *BiribiriLand_Destroy(BiribiriState *self, short freeMemory)
+clCGamePC::~clCGamePC()
 {
-    if (self) {
-        self->vtable = BiribiriLand_vtable_8048E46C;
+    clCGamePC *self = this;
+    {
         if (g_weatherSystem) {
-            fn_8016C634((void *)g_weatherSystem, 1);
+            WeatherSystem_Dtor((void *)g_weatherSystem, 1);
             g_weatherSystem = 0;
         }
         SetActiveCamera(0, 0);
         delete (BiribiriVirtual *)self->scene;
         LakituStart_Dtor(self->lakitu, 1);
-        fn_80124C84(self->goalCamera, 1);
+        ChallengeGoalCamera_dtor(self->goalCamera, 1);
         SetPlayerCarObject(0);
         delete (BiribiriCarVirtual *)self->car;
         g_raceCamera = 0;
@@ -644,30 +671,22 @@ extern "C" void *BiribiriLand_Destroy(BiribiriState *self, short freeMemory)
         VfxSlotMgr_Shutdown();
         ClRomTable_PurgeAll();
         RankingTable_Init(GetRaceContextPtr());
-        delete (BiribiriVirtual *)lbl_806D10D0;
-        lbl_806D10D0 = 0;
+        delete (BiribiriVirtual *)g_itemBoxManager;
+        g_itemBoxManager = 0;
         SceneDrawList_Reset();
         delete (BiribiriVirtual *)lbl_806D109C;
         lbl_806D109C = 0;
         SetResourceLoadingFlag(0);
         clRom_PurgeAll();
-        delete (BiribiriVirtual *)lbl_806D10AC;
-        lbl_806D10AC = 0;
-        dtor_80122FD8(self, 0);
-        if (freeMemory > 0)
-            MemoryManager_TimedFree(self);
+        delete (BiribiriVirtual *)g_drawManager;
+        g_drawManager = 0;
     }
-    return self;
 }
-#pragma use_lmw_stmw reset
-#pragma exceptions reset
-#pragma cplusplus reset
 C_REGION_BEGIN
 
 
 /* === BiribiriLand_Init: C++ ctor (same template as ReverseChallenge_Init / RivalRun_Init) === */
 C_REGION_END
-#pragma cplusplus on
 void *operator new(size_t size);
 void operator delete(void *p);
 
@@ -687,7 +706,7 @@ int GetDisplayBufferIndex(void);
 void GetStartPosition(int idx, float *x, float *y, float *z);
 float GetCourseStartYaw(void);
 void CarObject_SetPosition(void *car, Vec *pos);
-int *GetKartModelNameEntry(int chara, int arg);
+const char **GetKartModelNameEntry(int chara, int arg);
 void Vec3_Normalize(Vec *src, Vec *dst);
 void Scene3D_GetCameraPos(void *scene, float *a, float *b);
 void Scene3D_SetupProjection(void *scene, float a, float b);
@@ -695,27 +714,25 @@ void HUD_RegisterOverlay(void *hud, int id, int arg);
 void SetCourseScene3D(void *scene);
 void PreloadEffectResources(int id);
 void Object_SetJObjScaleXYZ(void *obj, float x, float y, float z);
-void clNormal3D_SetScale(void *obj, int arg, float a, float b, float c, float d);
+void clNormal3D_SetScale(void *obj, float a, int arg, float b, float c, float d);
 extern int g_characterId;
 extern int lbl_806D12BC;
-extern const char *BiribiriLand_Init_data_8048E430[7];
-extern char lbl_8048E144[];
+extern const char *BiribiriLand_Init_data_8048E430[];
+extern char __vt__7clCGame[];
 }
 
-#pragma exceptions on
 struct BLInputManager { char data[0x37C]; BLInputManager(); };
-struct BLCamera { char data[0x2C]; BLCamera ARGS_ORDER((float a, float b, int w, int h, int target), (int w, int h, int target, float a, float b)); };
+struct BLCamera { char data[0x2C]; BLCamera (float a, float b, int w, int h, int target); };
 struct BLCarObject {
     char data[0x118];
-    BLCarObject(int disp, int chara, int cc, int a, int b, int c, int d, int e, float x, float z, float yaw);
+    BLCarObject(int disp, int chara, float x, float z, float yaw, int cc, int a, int b, int c, int d, int e);
 };
 struct BLPlayerCar : BLCarObject {
     BLPlayerCar(Vec *pos, int chara)
-        : BLCarObject(GetDisplayBufferIndex(), chara, 0, 0, 1, 3, 0, 0, pos->x, pos->z, GetCourseStartYaw()) {}
+        : BLCarObject(GetDisplayBufferIndex(), chara, pos->x, pos->z, GetCourseStartYaw(), 0, 0, 1, 3, 0, 0) {}
 };
 struct BLRenderObj { char pad0[0x238]; int x238; };
 struct BLLakituStart { char data[0x58]; BLLakituStart(const void *data, int arg, float x, float y, float z); };
-struct BLScene3D { char data[0x3084]; BLScene3D(int name); };
 struct BLGoalCamera { char data[8]; BLGoalCamera(); };
 struct BLHUD { char data[0x80]; BLHUD(int arg); };
 struct BLWeatherSystem { char data[0x1B4]; BLWeatherSystem(int arg); };
@@ -733,7 +750,7 @@ struct BLObstacles {
                 Object_SetJObjScaleXYZ(model[i], 12.5f, 12.5f, 12.5f);
             }
         }
-        clNormal3D_SetScale(model[6], 0, 0.0f, 1.0f, 0.0f, 0.0f);
+        clNormal3D_SetScale(model[6], 0.0f, 0, 1.0f, 0.0f, 0.0f);
         for (j = 0; j < 9; j++) {
             Vec d;
             obstacles[j].a.x = BiribiriLand_rodata_80357F6C[j].a.x;
@@ -778,46 +795,24 @@ struct BLGoalLine {
     }
 };
 
-#include "game/types/GameModeBase.h"
 
-#include "game/types/ModeBase.h"
-
-struct BiribiriLand : ModeBase {
-    virtual void _key3();
-    BLCarObject *car;
-    BLLakituStart *lakitu;
-    BLInputManager *input;
-    BLScene3D *scene;
-    BLGoalCamera *goalCam;
-    BLCamera *camera;
-    int renderTarget;
-    BLHUD *hud;
-    unsigned char x28, x29, x2A, x2B;
-    int x2C;
-    BLObstacles *obstacles;
-    BLGoalLine *goal;
-    Vec unused;
-    BiribiriLand();
-};
-
-#pragma use_lmw_stmw on
-BiribiriLand::BiribiriLand() {
+clCGamePC::clCGamePC() {
     Vec pos;
     float camA, camB;
 
     car = 0;
     lakitu = 0;
-    input = 0;
+    environment = 0;
     scene = 0;
-    goalCam = 0;
+    goalCamera = 0;
     camera = 0;
-    renderTarget = 0;
+    lights = 0;
     hud = 0;
-    x28 = 0;
-    x29 = 0;
-    x2A = 0;
-    x2B = 0;
-    x2C = 0;
+    visible = 0;
+    brake = 0;
+    finished = 0;
+    success = 0;
+    resultTimer = 0;
     obstacles = 0;
     goal = 0;
     unused.x = 0.0f;
@@ -830,11 +825,11 @@ BiribiriLand::BiribiriLand() {
     SoundChannels_ClearAll();
     ItemObjectManager_Init();
     CourseObjectManager_Init();
-    input = new BLInputManager;
-    renderTarget = HSD_LObjLoadDesc(GetCourseDataPtr());
-    camera = new BLCamera ARGS_ORDER((1000.0f, 0.1f, 0x100, 0x100, renderTarget), (0x100, 0x100, renderTarget, 1000.0f, 0.1f));
+    environment = new BLInputManager;
+    lights = (BiribiriLight *)HSD_LObjLoadDesc(GetCourseDataPtr());
+    camera = new BLCamera (1000.0f, 0.1f, 0x100, 0x100, (int)lights);
     SetActiveCamera(0, camera);
-    *(BLCamera **)&g_raceCamera = camera;
+    *(void **)&g_raceCamera = camera;
     ProcessSystemTick(0);
     RankingTable_Init(GetRaceContextPtr());
     lbl_806D12BC = 0;
@@ -848,8 +843,8 @@ BiribiriLand::BiribiriLand() {
     }
     SetPlayerCarObject(car);
     lakitu = new BLLakituStart(lbl_803580E0, 0, 0.0f, 0.0f, 0.0f);
-    scene = new BLScene3D(*GetKartModelNameEntry(g_characterId, -1));
-    goalCam = new BLGoalCamera;
+    scene = new clCamera(*GetKartModelNameEntry(g_characterId, -1));
+    goalCamera = new BLGoalCamera;
     ProcessSystemTick(0);
     Scene3D_GetCameraPos(scene, &camA, &camB);
     camA += 10.0f;
@@ -866,13 +861,10 @@ BiribiriLand::BiribiriLand() {
     PreloadEffectResources(1);
     PreloadEffectResources(9);
     PreloadEffectResources(0xA);
-    obstacles = new BLObstacles;
+    obstacles = (BiribiriObstacles *)new BLObstacles;
     goal = new BLGoalLine;
     if ((void *)g_weatherSystem == 0) {
         *(void **)&g_weatherSystem = new BLWeatherSystem(1);
     }
     SetResourceLoadingFlag(1);
 }
-#pragma use_lmw_stmw reset
-#pragma exceptions reset
-#pragma cplusplus reset

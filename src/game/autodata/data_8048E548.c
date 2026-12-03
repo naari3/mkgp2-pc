@@ -6,31 +6,31 @@
 #include "game/autodata.h"
 #include "game/types/hsd_desc.h"
 
-extern void dtor_8013DCBC();
-extern void dtor_8013EB50();
-extern void fn_8013C7BC();
-extern void fn_8013CB10();
-extern void fn_8013D66C();
-extern void fn_8013D778();
-extern void fn_8013DD04();
-extern void fn_8013DD38();
-extern void fn_8013DD94();
-extern void fn_8013E108();
-extern void fn_8013E194();
-extern void fn_8013E6B4();
-extern void fn_8013E744();
-extern void fn_8013EAB4();
-extern void fn_8013EB44();
-extern void fn_8013EB48();
-extern void fn_8013EB4C();
-extern void fn_8013EB98();
-extern void fn_8013EB9C();
-extern void fn_8013EBA0();
-extern void fn_8013EBFC();
-extern void fn_8013EC58();
-extern void fn_8013ECB0();
-extern void fn_8013F940();
-extern void fn_8013FE4C();
+extern void __dt__18clCSModelInterfaceFv();
+extern void __dt__17clCSPartsInerfaceFv();
+extern void Draw__13clCSKartModelFv();
+extern void __dt__13clCSKartModelFv();
+extern void Draw__9clCSModelFv();
+extern void __dt__9clCSModelFv();
+extern void Draw__18clCSModelInterfaceFv();
+extern void __dt__14clCSPartsPedalFv();
+extern void Draw__14clCSPartsPedalFv();
+extern void Update__14clCSPartsPedalFv();
+extern void Draw__15clCSPartsHandleFv();
+extern void Update__15clCSPartsHandleFv();
+extern void Draw__19clCSPartsPageChangeFv();
+extern void Update__19clCSPartsPageChangeFv();
+extern void Start__17clCSPartsInerfaceFv();
+extern void Close__17clCSPartsInerfaceFv();
+extern void Render__17clCSPartsInerfaceFv();
+extern void Update__17clCSPartsInerfaceFv();
+extern void Draw__17clCSPartsInerfaceFv();
+extern void __dt__15clCSPartsHandleFv();
+extern void __dt__19clCSPartsPageChangeFv();
+extern void Render__18clCSPartsChallengeFv();
+extern void Draw__18clCSPartsChallengeFv();
+extern void Update__18clCSPartsChallengeFv();
+extern void __dt__18clCSPartsChallengeFv();
 extern char lbl_8035C6E0[];
 extern char lbl_8035C6EC[];
 extern char lbl_8035C6F8[];
@@ -265,14 +265,14 @@ extern char lbl_8035D9B4[];
 extern char lbl_803600F0[];
 extern char data_8048E548_data_806CF648[];
 extern char lbl_806CF650[];
-extern char data_8048E548_data_806CF658[];
-extern char data_8048E548_data_806CF660[];
-extern char lbl_806CF668[];
-extern char data_8048E548_data_806CF670[];
-extern char data_8048E548_data_806CF678[];
-extern char data_8048E548_data_806CF680[];
+extern char __RTTI__13clCSKartModel[];
+extern char __RTTI__9clCSModel[];
+extern char __RTTI__17clCSPartsInerface[];
+extern char __RTTI__14clCSPartsPedal[];
+extern char __RTTI__15clCSPartsHandle[];
+extern char __RTTI__19clCSPartsPageChange[];
 extern char data_8048E548_data_806CF694[];
-extern char data_8048E548_data_806CF69C[];
+extern char __RTTI__18clCSPartsChallenge[];
 extern char lbl_806D74C0[];
 extern char lbl_806D74C4[];
 extern char lbl_806D74CC[];
@@ -345,8 +345,6 @@ extern char lbl_806D76B8[];
 extern char lbl_806D76C0[];
 extern char lbl_806D76C8[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 void *lbl_8048E548[160][2] = {
     (void *)&lbl_8035C6E0,
@@ -702,4 +700,3 @@ char *KartPreview_data_8048EA98[13] = {
     (char *)&lbl_806D76C8
 };
 
-#pragma force_active reset

@@ -1,9 +1,10 @@
 #ifndef NET_JOIN_PRIVATE_H
 #define NET_JOIN_PRIVATE_H
+#include "game/types/clButtonLamp.h"
 /*
- * 0x802253EC..0x80226640: network single-play join scene (vtable
- * clCSSceneNextRaceBT_vtable_804EDF3C, base clSceneInterface lbl_803FE0C8). Scrolls a "waiting
- * for host" text, waits for the host PCB through a SyncWaiter and lets the
+ * 0x802253EC..0x80226640: network single-play join scene (__vt__9clCGameKP
+ * __vt__19clCSSceneNextRaceBT, base clSceneInterface __vt__16clSceneInterface). Scrolls a "waiting
+ * for host" text, waits for the host PCB through a clCSPartsContPlayerBT and lets the
  * player open a coin popup (NetJoinPopup) while waiting.
  */
 
@@ -15,22 +16,7 @@ extern "C" OSTime OSGetTime(void);
 #define OS_TIMER_CLOCK (OS_BUS_CLOCK / 4)
 #define OSTicksToMilliseconds(ticks) ((ticks) / (OS_TIMER_CLOCK / 1000))
 
-struct Sprite {
-    int x0;
-    int layer;
-    int x8;
-    float x;
-    float y;
-    char pad14[0x20 - 0x14];
-    float alpha;
-    char pad24[0x30 - 0x24];
-    Sprite(int res, int a, int b);
-    ~Sprite();
-    void SetPos(float px, float py) {
-        x = px;
-        y = py;
-    }
-};
+#include "game/types/Sprite.h"
 
 struct SpriteBox {
     int h;
@@ -54,44 +40,25 @@ struct TextSprite {
 
 #include "game/types/SceneObj.h"
 
-#include "game/types/SyncWaiter.h"
+#include "game/types/clCSPartsContPlayerBT.h"
 
-struct FlowPanel {
-    int state;
-    char pad04[0x1C];
-    unsigned char showBg;
-    unsigned char x21;
-    char pad22[0x46];
-    FlowPanel();
-};
+#include "game/types/FlowPanel.h"
 
-struct CoinPopupDetail {
-    char pad00[0x10];
-    int state;
-    int pad14;
-    int mode;
-    char pad1C[0x8C - 0x1C];
-    CoinPopupDetail(int a, int b, int c);
-    int Mode() { return state < 2 ? 2 : mode; }
-    unsigned char Closed() { return state == 6; }
-};
+#include "game/types/ChoicePanel.h"
 
-#include "game/types/ItemMsgWnd.h"
+#include "game/types/clTimerDisp.h"
 
-struct PcbMode {
-    char pad00[8];
-    int mode;
-    int sub;
-};
 
 struct RankLog;
 
 extern "C" {
-extern ItemMsgWnd *lbl_806D1A88;
-extern RankLog *lbl_806D10A0;
-extern unsigned char lbl_806D17F0;
+extern clTimerDisp *g_flowCardFader;
+extern RankLog *g_rankLog;
+extern unsigned char g_continueChosen;
 extern unsigned char lbl_806D17F1;
-extern int lbl_806D1A78;
+/* fn_80226640 sets this timeout to 1200 at startup. MWCC sees the
+ * original const object here; the host declaration follows the C initializer. */
+extern const int lbl_806D1A78;
 extern int g_localPcbRole;
 extern const float lbl_806DB358;
 extern const float lbl_806DB35C;
@@ -119,45 +86,41 @@ extern const float lbl_806DB3B0;
 extern const float lbl_806DB3B4;
 extern const float lbl_806DB3B8;
 extern const float lbl_806DB3C8;
-PcbMode *fn_801DAEC0(void);
 void SetLocalPcbRole(int role);
 void SetSyncTarget(int target);
 float PcbSyncTable_LookupValueByState(int state);
 void SetPcbScratchFlag_806d11a4(void);
 unsigned char PCBComm_ConfirmHostBattle(void);
 void PlayStats_IncSinglePlayJoin(void);
-int fn_8021B568(SyncWaiter *w);
-void fn_8021B5D4(SyncWaiter *w);
-void fn_8021B5F4(SyncWaiter *w, int a);
-void fn_801D9A2C(FlowPanel *p);
-void fn_801D9B70(FlowPanel *p, int pressed);
-void fn_801D9F88(FlowPanel *p, short flag);
-void fn_801D919C(FlowPanel *p);
-void fn_801D8E28(FlowPanel *p, float x, float y);
-void fn_801D9180(FlowPanel *p, int v);
+void FlowPanel_Draw(FlowPanel *p);
+void FlowPanel_Update(FlowPanel *p, int pressed);
+void FlowPanel_Destroy(FlowPanel *p, short flag);
+void FlowPanel_Close(FlowPanel *p);
+void FlowPanel_SetPos(FlowPanel *p, float x, float y);
+void FlowPanel_SetLayer(FlowPanel *p, int v);
 void clFlowKart_SetupTextLayout(FlowPanel *p, int layout);
-void *fn_801F8E58(void);
-void fn_801F8A34(void *a, TextManager *tm, int mode);
+void *TextRenderer_GetInstance(void);
+void TextRenderer_Draw(void *a, TextManager *tm, int mode);
 const char *GetTextureByIdAndLang(unsigned int id, int lang);
-void fn_8023CD3C(SceneObj *p, float a, float b);
-void fn_8023CCF8(SceneObj *p, float a, float b);
-void fn_8023CD24(SceneObj *p, float a, float b);
-void fn_8023CCCC(SceneObj *p, float a, float b);
-void fn_8023CEB4(SceneObj *p);
-void fn_8023CFD4(SceneObj *p);
-void fn_80232284(ItemMsgWnd *wnd, float t);
-void fn_801FE27C(int t);
-void fn_801FE348(void);
+void SpritePairOwner_SetFrontPos(SceneObj *p, float a, float b);
+void SpritePairOwner_SetFrontHandlePos(SceneObj *p, float a, float b);
+void SpritePairOwner_SetBackPos(SceneObj *p, float a, float b);
+void SpritePairOwner_SetBackHandlePos(SceneObj *p, float a, float b);
+void SpritePairOwner_Reset(SceneObj *p);
+void SpritePairOwner_FadeIn(SceneObj *p);
+void clTimerDisp_SetTime(clTimerDisp *wnd, float t);
+void UiSE_CountdownTick(int t);
+void UiSE_Decide2(void);
 void TitleStats_ResetRaceStagingState(RankLog *log);
 void RankLog_OnRoundComplete(RankLog *log);
-void fn_80161F28(CoinPopupDetail *p, int flag);
-void fn_8016039C(CoinPopupDetail *p);
-void fn_80160588(CoinPopupDetail *p, int dir, bool b);
-void fn_801A0004(Sprite *spr);
-unsigned char fn_8019FE78(Sprite *spr);
+void ChoicePanel_dtor(ChoicePanel *p, int flag);
+void ChoicePanel_Draw(ChoicePanel *p);
+void ChoicePanel_Update(ChoicePanel *p, int dir, bool b);
+void SpriteAnim_Draw(Sprite *spr);
+unsigned char SpriteAnim_IsPlaying(Sprite *spr);
 void Sprite_SetupAnim(Sprite *spr, int anim, int loop, int arg);
 unsigned char Sprite_AdvanceAnim(Sprite *spr, float dt);
-void fn_80121E10(ResCtrl *rc);
+void ResCtrl_Clear(ResCtrl *rc);
 int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
 void SpriteHandle_Destroy(int sprite);
 void SpriteHandle_SetActiveFlag(int sprite, int active);
@@ -194,22 +157,22 @@ inline void SpriteBox::SetAlpha(int a) {
     }
 }
 
-static inline ItemMsgWnd *ItemMsg_Get() {
-    return lbl_806D1A88 ? lbl_806D1A88 : (lbl_806D1A88 = new ItemMsgWnd);
+static inline clTimerDisp *ItemMsg_Get() {
+    return g_flowCardFader ? g_flowCardFader : (g_flowCardFader = new clTimerDisp);
 }
 
 static inline RankLog *GetRankLog() {
-    return lbl_806D10A0 == 0 ? (RankLog *)0 : lbl_806D10A0;
+    return g_rankLog == 0 ? (RankLog *)0 : g_rankLog;
 }
 
 static inline void SetPcbMode(int mode) {
-    PcbMode *m = fn_801DAEC0();
-    m->mode = mode;
+    clButtonLamp *m = PcbLink_GetInstance();
+    m->mode[0] = mode;
 }
 
 static inline void SetPcbSub(int sub) {
-    PcbMode *m = fn_801DAEC0();
-    m->sub = sub;
+    clButtonLamp *m = PcbLink_GetInstance();
+    m->mode[1] = sub;
 }
 
 static inline void SetInput(unsigned char en) {
@@ -223,7 +186,7 @@ struct NetJoinPopup {
     int state;
     int timer;
     bool ok;
-    CoinPopupDetail *popup;
+    ChoicePanel *popup;
     Sprite *spr;
     SpriteBox *boxes[3];
     NetJoinPopup();
@@ -249,7 +212,7 @@ struct clCSSceneNextRaceBT : clSceneInterface {
     unsigned char timing;
     int count;
     FlowSceneList *list;
-    SyncWaiter *waiter;
+    clCSPartsContPlayerBT *waiter;
     FlowPanel *panel;
     SpriteBox *box;
     TextSprite *text;

@@ -5,8 +5,6 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 /* element type read off the values (all floats), not from code */
 const float FinalLapBanner_Init_rodata_803123B0[258] = {
@@ -55,4 +53,3 @@ const char LapBannerScene_UpdateAndDriveAnim_rodata_803127B8[88] = {
     0, 0, 0, 0
 };
 
-#pragma force_active reset

@@ -54,8 +54,6 @@ extern char data_80491988_data_80495ED0[];
 extern char data_80491988_data_80495EF8[];
 extern char lbl_806D94C0[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 float NokoNoko_data_806CFBD8[2] = {
     1.0f, 0.0f
@@ -63,4 +61,3 @@ float NokoNoko_data_806CFBD8[2] = {
 void *lbl_806CFBE0 = (void *)&lbl_80377AC4;
 void *lbl_806CFBE4 = (void *)&lbl_80377AF0;
 
-#pragma force_active reset

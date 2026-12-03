@@ -3,14 +3,15 @@
 #include "game/types/PcbIpEntry.h"
 
 extern PcbIpEntry g_pcbIpTable[4];
-extern signed char lbl_80598A60[0x2A];
+#include "game/types/BackupData.h"
+extern BackupData g_backupData;
 extern unsigned char lbl_806D1120;
-extern unsigned int fn_80292934(unsigned int ip);
+extern unsigned int AcSock_InetAddr(unsigned int ip);
 
 static inline int PcbIdToIp_ResolveId(int id)
 {
     if (id <= 0) {
-        id = lbl_80598A60[0x21];
+        id = g_backupData.cabinet;
     }
     return id;
 }
@@ -28,11 +29,10 @@ unsigned int PcbIdToIp_GetCached(int id)
         ip = g_pcbIpTable[PcbIdToIp_ResolveId(id) - 1].ip;
     }
     if (ip != 0) {
-        return fn_80292934(ip);
+        return AcSock_InetAddr(ip);
     }
     return 0;
 }
-#pragma exceptions reset
 
 const char *PcbIdToIpString(int id)
 {

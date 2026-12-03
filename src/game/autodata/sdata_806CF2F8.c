@@ -191,8 +191,6 @@ extern char lbl_806D7318[];
 extern char lbl_806D7378[];
 extern char lbl_806D74C0[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 unsigned int RisingTextSprite_Update_data_806CF2F8 = 0xF;
 float RisingTextSprite_Update_data_806CF2FC = -25.0f;
@@ -208,4 +206,3 @@ float data_8041A4F8_data_806CF324[2] = {
 };
 int TestMenuScrollList_Update_data_806CF32C = 6;
 
-#pragma force_active reset

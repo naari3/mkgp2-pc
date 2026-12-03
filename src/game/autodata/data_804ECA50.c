@@ -5,11 +5,8 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 int lbl_804ECA50[5] = {
     6936, 6937, 6938, 6939, 7874
 };
 
-#pragma force_active reset

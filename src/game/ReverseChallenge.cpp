@@ -1,5 +1,7 @@
 /* Reverse-run minigame: real clCGameWC and compiler-emitted RTTI. */
 #include "game/singleton.h"
+#include "game/types/clCamera.h"
+#include "game/types/clShadow.h"
 #include "game/types/clJobRunner.h"
 struct clCGame : clJobRunner {
     float phase;
@@ -27,22 +29,22 @@ extern void SetPlayerCarObject(void *);
 extern void SetResourceLoadingFlag(int);
 extern void VfxSlotMgr_Shutdown();
 extern void clRom_PurgeAll();
-extern void dtor_80122FD8(void *, int);
-extern void fn_80124C84(void *, int);
-extern void fn_8016C634(void *, int);
+extern void __dt__7clCGameFv(void *, int);
+extern void ChallengeGoalCamera_dtor(void *, int);
+extern void WeatherSystem_Dtor(void *, int);
 extern void fn_80254134(void *, int);
 
 /* --- extern decls: sda21-referenced data --- */
-extern unsigned int g_raceCamera;
+extern clShadow *g_raceCamera;
 extern unsigned int g_weatherSystem;
 extern unsigned int lbl_806D109C;
-extern unsigned int lbl_806D10AC;
-extern unsigned int lbl_806D10D0;
+extern unsigned int g_drawManager;
+extern unsigned int g_itemBoxManager;
 
 /* --- extern decls: large-data refs (@ha/@l pairs) --- */
 /* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
 /* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
-extern unsigned int ReverseChallenge_vtable_80419E70[];
+extern unsigned int __vt__9clCGameWC[];
 
 /* --- function index (1 fns, .text 0x800ACD60..0x800ACFC0) ---
  * [  0] 0x800ACD60 size:0x260   global ReverseChallenge_Dtor
@@ -67,6 +69,7 @@ struct RCLight {
     RCLightInfo *info;
     unsigned short references;
 };
+struct HSD_LObj : RCLight {};
 
 static inline int RCLightRefDec(RCLight *obj)
 {
@@ -87,7 +90,7 @@ static inline void RCLightUnref(RCLight *obj)
     if (obj && RCLightRefDec(obj))
         RCLightDelete(obj);
 }
-static inline void RCCameraRelease(RCVirtual *camera)
+static inline void RCCameraRelease(clShadow *camera)
 {
     if (camera)
         delete camera;
@@ -111,7 +114,7 @@ extern const unsigned int lbl_806DC1B8;
 void clDrawMan_Buckets_Reset(void *);
 void TransparentDraw_SortAndDispatch(void);
 void CObj_DebugVizPathFlush(void *);
-void fn_8016B0C4(void);
+void SceneFog_Apply(void);
 void KartItem_RenderPipelinedWithEffects(void *, int);
 void Object_RenderJObjIfWithinRange(void *);
 void CourseEnvironment_RenderObjects_Timed(void *);
@@ -123,8 +126,8 @@ void clDrawMan_EndFrame_NoOp(void *);
 void clDrawMan_Buckets_Dispatch(void *);
 void Subsystem36c_DispatchPass4_Timed(void *);
 void TransitionEffect_RenderPass(void *, int);
-void fn_80253448(void *, unsigned int);
-void fn_802535D4(void *);
+void HudManager_DrawMasked(void *, unsigned int);
+void HudManager_DrawAll(void *);
 void HSD_StateInvalidate(int);
 }
 
@@ -172,14 +175,7 @@ extern void CObj_ApplyScissor(void *cam, void *out);
 extern void CObj_ApplyViewport(void *cam, void *in);
 extern void CObj_LoadIntoGX(void *cam, void *in);
 extern void CObj_LoadProjMatrix(void *cam, void *out);
-#ifdef __MWERKS__
 extern void CarObject_ApplyInput(RCCar *car, float steer, float accel, float brake, unsigned char started);
-#else
-/* The definition orders its int and float parameters differently; see docs/notes/port_abi.md. */
-extern void CarObject_ApplyInput(RCCar *, unsigned char, float, float, float);
-static inline void CarObject_ApplyInput_Reordered(RCCar * a0, float a1, float a2, float a3, unsigned char a4) { CarObject_ApplyInput(a0, a4, a1, a2, a3); }
-#define CarObject_ApplyInput CarObject_ApplyInput_Reordered
-#endif
 extern float CarObject_CalcSpeedRatio(RCCar *car);
 extern void CarObject_FrameUpdate(RCCar *car, int arg);
 extern void CarObject_HandleObstacleHit(RCCar *car, RCHitInfo *info);
@@ -222,19 +218,17 @@ extern void VfxSlotMgr_Update(RCVec3 *, RCVec3 *);
 static inline void VfxSlotMgr_Update_ByValue(RCVec3 proj, RCVec3 scissor) { VfxSlotMgr_Update(&proj, &scissor); }
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
-extern void fn_8016B32C(void *weather);
-extern unsigned char fn_80253C40(void *hud);
-extern void fn_80253C74(void *hud, int won, int text, int time);
+extern void WeatherSystem_Update(void *weather);
+extern unsigned char HudManager_ResultOverlayDone(void *hud);
+extern void HudManager_ShowChallengeResult(void *hud, int won, int text, int time);
 extern void fn_80253EBC(void *hud, float v);
 extern void fn_80253EC0(void *hud, float v);
-extern void fn_80253FD8(void *hud, float v);
+extern void HudManager_SetSpeed(void *hud, float v);
 extern void *memset(void *p, int c, unsigned long n);
 
 extern unsigned int g_lakituStartAnimDone;
 extern unsigned int g_raceEnded;
 extern unsigned int g_raceTimeRemaining;
-extern unsigned int g_weatherSystem;
-extern unsigned int lbl_806D109C;
 extern unsigned char lbl_806D1290;
 extern unsigned int lbl_806D4F48;
 extern unsigned int lbl_806D4F4C;
@@ -290,7 +284,6 @@ static inline int RC_PastGoal(RCVec3 *p, RCGoal *goal)
  */
 }
 extern "C" {
-#include "game/types/arg_order.h"
 /* === extracted from auto_ReverseChallenge_Ini_text === */
 /* Copy into the TU between forward decls and function bodies; */
 /* keep emit order = target section layout (do not sort). */
@@ -300,8 +293,7 @@ extern "C" {
 /* refine if the real prototype matters for header consumers. */
 #include "game/types/size_t.h"
 extern float BuildOrientationFromYaw(float yaw);
-extern void *CarObject_GetRenderObj(void *car);
-extern void CarObject_ResetPhysics(void *car, int arg);
+extern void CarObject_SetReverse(void *car, int arg);
 extern void CarObject_SetPosition(void *car, void *pos);
 extern void CourseObjectManager_Init();
 extern void DMAChannelManager_Init();
@@ -309,40 +301,25 @@ extern void DrawManager_GetOrCreate();
 extern void *GetCourseDataPtr(void);
 extern float GetCourseStartYaw(void);
 extern int GetDisplayBufferIndex(void);
-extern int *GetKartModelNameEntry(int chara, int arg);
-extern void *GetRaceContextPtr();
+extern const char **GetKartModelNameEntry(int chara, int arg);
 extern void GetSpawnPosition(void *out, float x, float y, float z);
 extern void HUD_RegisterOverlay(void *hud, int id, int arg);
 extern int IsUraCourseFromSubMode(void);
 extern void ItemObjectManager_Init();
-extern int MiniGame_GetTimerValue(void);
 extern void PreloadEffectResources(int id);
 extern void ProcessSystemTick(int arg);
-extern void RankingTable_Init(void *);
-extern int HSD_LObjLoadDesc(void *desc);
+extern HSD_LObj *HSD_LObjLoadDesc(void *desc);
 extern void Scene3D_GetCameraPos(void *scene, float *a, float *b);
 extern void Scene3D_SetupProjection(void *scene, float a, float b);
-extern void SetActiveCamera(int, void *);
 extern void SetCourseScene3D(void *scene);
-extern void SetPlayerCarObject(void *);
-extern void SetResourceLoadingFlag(int);
 extern void SoundChannels_ClearAll();
 extern void SoundDriver_GetOrCreate(int arg);
 extern void TransitionEffect_GetOrCreate();
 extern void Vec3_Normalize(void *src, void *dst);
-extern void Vec3_Subtract(void *a, void *b, void *out);
 
 /* --- extern decls: sda21-referenced data --- */
 extern int g_characterId;
-extern unsigned int g_lakituStartAnimDone;
-extern unsigned int g_raceCamera;
-extern unsigned int g_raceEnded;
-extern unsigned int g_raceTimeRemaining;
-extern unsigned int g_weatherSystem;
 extern int lbl_806D12BC;
-extern unsigned int lbl_806D4F50;
-extern unsigned int lbl_806D4F54;
-extern unsigned int lbl_806D4F5C;
 extern unsigned int lbl_806D4F70;
 extern unsigned int lbl_806D4F78;
 extern unsigned int lbl_806D4F7C;
@@ -354,8 +331,7 @@ extern unsigned int lbl_806D4F88;
 /* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
 /* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
 
-extern unsigned int ReverseChallenge_vtable_80419E70[];
-extern unsigned int lbl_8048E144[];
+extern unsigned int __vt__7clCGame[];
 
 /* --- function index (1 fns, .text 0x800AD910..0x800ADDA0) ---
  * [  0] 0x800AD910 size:0x490   global ReverseChallenge_Init
@@ -368,19 +344,16 @@ void operator delete(void *p);
 
 typedef struct RCVec { float x, y, z; } RCVec;
 struct RCInputManager { char data[0x37C]; RCInputManager(); };
-struct RCCamera { char data[0x2C]; RCCamera ARGS_ORDER((float a, float b, int w, int h, int target), (int w, int h, int target, float a, float b)); };
 struct RCCarObject {
     char data[0x118];
-    RCCarObject(int disp, int chara, int a, int b, int c, int d, int e, int f, float x, float z, float yaw);
+    RCCarObject(int disp, int chara, float x, float z, float yaw, int a, int b, int c, int d, int e, int f);
 };
 struct RCPlayerCar : RCCarObject {
     RCPlayerCar(RCVec *pos, int chara)
-        : RCCarObject(GetDisplayBufferIndex(), chara, 0, 0, 1, 0, 0, 0, pos->x, pos->z,
-                      BuildOrientationFromYaw(GetCourseStartYaw() + 3.141592f)) {}
+        : RCCarObject(GetDisplayBufferIndex(), chara, pos->x, pos->z, BuildOrientationFromYaw(GetCourseStartYaw() + 3.141592f), 0, 0, 1, 0, 0, 0) {}
 };
 struct RCRenderObj { char pad0[0x238]; int x238; };
 struct RCLakituStart { char data[0x58]; RCLakituStart(const void *data, int arg, float x, float y, float z); };
-struct RCScene3D { char data[0x3084]; RCScene3D(int name); };
 struct RCGoalCamera { char data[8]; RCGoalCamera(); };
 struct RCHUD { char data[0x80]; RCHUD(int arg); };
 struct RCBananaData { char data[0x10]; RCBananaData(int ura); };
@@ -427,11 +400,11 @@ struct clCGameWC : clCGame {
     virtual void Draw();
     virtual ~clCGameWC();
     RCInputManager *environment;
-    RCCamera *camera;
-    int renderTarget;
+    clShadow *shadow;
+    HSD_LObj *lights;
     RCCarObject *car;
     RCLakituStart *lakitu;
-    RCScene3D *scene;
+    clCamera *scene;
     RCGoalCamera *goalCam;
     RCHUD *hud;
     RCDirLine *dirLine;
@@ -456,10 +429,10 @@ clCGameWC::clCGameWC() {
     ItemObjectManager_Init();
     CourseObjectManager_Init();
     environment = new RCInputManager;
-    renderTarget = HSD_LObjLoadDesc(GetCourseDataPtr());
-    camera = new RCCamera ARGS_ORDER((1000.0f, 0.1f, 0x100, 0x100, renderTarget), (0x100, 0x100, renderTarget, 1000.0f, 0.1f));
-    SetActiveCamera(0, camera);
-    *(RCCamera **)&g_raceCamera = camera;
+    lights = HSD_LObjLoadDesc(GetCourseDataPtr());
+    shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
+    SetActiveCamera(0, shadow);
+    g_raceCamera = shadow;
     ProcessSystemTick(0);
     RankingTable_Init(GetRaceContextPtr());
     lbl_806D12BC = 0;
@@ -473,7 +446,7 @@ clCGameWC::clCGameWC() {
     }
     SetPlayerCarObject(car);
     lakitu = new RCLakituStart("jyugemu_start.dat", 0, 0.0f, 0.0f, 0.0f);
-    scene = new RCScene3D(*GetKartModelNameEntry(g_characterId, -1));
+    scene = new clCamera(*GetKartModelNameEntry(g_characterId, -1));
     goalCam = new RCGoalCamera;
     ProcessSystemTick(0);
     Scene3D_GetCameraPos(scene, &camA, &camB);
@@ -500,7 +473,7 @@ clCGameWC::clCGameWC() {
     x34 = 0.0f;
     x38 = 0.0f;
     x3C = 0.0f;
-    CarObject_ResetPhysics(car, 1);
+    CarObject_SetReverse(car, 1);
     dirLine = new RCDirLine;
     edges = new RCQuadEdges;
     if (*(void **)&g_weatherSystem == 0) {
@@ -636,7 +609,7 @@ int clCGameWC::Update()
             }
         }
     }
-    fn_80253FD8(hud, RC_TIME);
+    HudManager_SetSpeed(hud, RC_TIME);
     fn_80253EBC(hud, RCF(lbl_806D4F68) * CarObject_CalcSpeedRatio(((RCCar *)car)));
     fn_80253EC0(hud, KartItem_GetCurrentSpeedWithBonus(((RCCar *)car)));
     HUD_FrameUpdate(hud);
@@ -659,22 +632,22 @@ int clCGameWC::Update()
             }
             SetCoinCount(coins);
             if (x42) {
-                fn_80253C74(hud, 1, NokoNokoChallenge_CalcResultText(this, 1, 0), (int)RC_TIME);
+                HudManager_ShowChallengeResult(hud, 1, NokoNokoChallenge_CalcResultText(this, 1, 0), (int)RC_TIME);
                 Object_SetByte10_Return1(scene, 1);
             } else {
-                fn_80253C74(hud, 0, NokoNokoChallenge_CalcResultText(this, 0, 0), (int)RC_TIME);
+                HudManager_ShowChallengeResult(hud, 0, NokoNokoChallenge_CalcResultText(this, 0, 0), (int)RC_TIME);
                 Object_SetByte10_Return1(scene, 1);
             }
             NokoNokoChallenge_SaveResult(this, coins, x42);
             RC_ENDED = 1;
             *(unsigned char *)&g_lakituStartAnimDone = 0;
-        } else if (fn_80253C40(hud)) {
+        } else if (HudManager_ResultOverlayDone(hud)) {
             return NokoNokoChallenge_TransitionToResult(this);
         }
         x44++;
     }
     if (*(void **)&g_weatherSystem != 0) {
-        fn_8016B32C(*(void **)&g_weatherSystem);
+        WeatherSystem_Update(*(void **)&g_weatherSystem);
     }
     return -2;
 }
@@ -683,28 +656,28 @@ void clCGameWC::Draw()
 {
     if (x40) {
         if (((RevScene *)scene)->IsRenderReady() == 1) {
-            clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(*(void **)&lbl_806D10AC));
+            clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(*(void **)&g_drawManager));
             TransparentDraw_SortAndDispatch();
             CObj_DebugVizPathFlush(((RevScene *)scene));
-            fn_8016B0C4();
+            SceneFog_Apply();
             KartItem_RenderPipelinedWithEffects(car, 0);
             Object_RenderJObjIfWithinRange(lakitu);
             CourseEnvironment_RenderObjects_Timed(environment);
             Subsystem36c_DispatchPass2_Timed(environment);
             ItemObjectManager_Render();
             BananaField_Render(banana);
-            fn_80253448(hud, lbl_806DC190);
+            HudManager_DrawMasked(hud, lbl_806DC190);
             DrawEffect_TickAndCull();
-            clDrawMan_EndFrame_NoOp(SINGLETON_INSTANCE(*(void **)&lbl_806D10AC));
-            clDrawMan_Buckets_Dispatch(SINGLETON_INSTANCE(*(void **)&lbl_806D10AC));
+            clDrawMan_EndFrame_NoOp(SINGLETON_INSTANCE(*(void **)&g_drawManager));
+            clDrawMan_Buckets_Dispatch(SINGLETON_INSTANCE(*(void **)&g_drawManager));
             Subsystem36c_DispatchPass4_Timed(environment);
             TransitionEffect_RenderPass(SINGLETON_INSTANCE(*(void **)&lbl_806D109C), 2);
             TransitionEffect_RenderPass(SINGLETON_INSTANCE(*(void **)&lbl_806D109C), 4);
-            fn_80253448(hud, lbl_806DC1B0 | lbl_806DC190);
+            HudManager_DrawMasked(hud, lbl_806DC1B0 | lbl_806DC190);
             ((RevScene *)scene)->RenderTail();
         }
-        fn_80253448(hud, lbl_806DC1B8);
-        fn_802535D4(hud);
+        HudManager_DrawMasked(hud, lbl_806DC1B8);
+        HudManager_DrawAll(hud);
         TransitionEffect_RenderPass(SINGLETON_INSTANCE(*(void **)&lbl_806D109C), 1);
         HSD_StateInvalidate(0x7f);
     }
@@ -713,19 +686,19 @@ void clCGameWC::Draw()
 clCGameWC::~clCGameWC()
 {
         if (g_weatherSystem) {
-            fn_8016C634((void *)g_weatherSystem, 1);
+            WeatherSystem_Dtor((void *)g_weatherSystem, 1);
             g_weatherSystem = 0;
         }
         SetActiveCamera(0, 0);
         delete (RCVirtual *)scene;
         LakituStart_Dtor(lakitu, 1);
-        fn_80124C84(goalCam, 1);
+        ChallengeGoalCamera_dtor(goalCam, 1);
         SetPlayerCarObject(0);
         delete (RCCarVirtual *)car;
         g_raceCamera = 0;
-        RCCameraRelease((RCVirtual *)camera);
-        if ((RCLight *)renderTarget)
-            RCLightUnref((RCLight *)renderTarget);
+        RCCameraRelease(shadow);
+        if (lights)
+            RCLightUnref(lights);
         CourseEnvironment_Dtor(environment, 1);
         fn_80254134(hud, 1);
         if (dirLine)
@@ -734,13 +707,13 @@ clCGameWC::~clCGameWC()
         VfxSlotMgr_Shutdown();
         ClRomTable_PurgeAll();
         RankingTable_Init(GetRaceContextPtr());
-        delete (RCVirtual *)lbl_806D10D0;
-        lbl_806D10D0 = 0;
+        delete (RCVirtual *)g_itemBoxManager;
+        g_itemBoxManager = 0;
         SceneDrawList_Reset();
         delete (RCVirtual *)lbl_806D109C;
         lbl_806D109C = 0;
         SetResourceLoadingFlag(0);
         clRom_PurgeAll();
-        delete (RCVirtual *)lbl_806D10AC;
-        lbl_806D10AC = 0;
+        delete (RCVirtual *)g_drawManager;
+        g_drawManager = 0;
 }

@@ -1,7 +1,7 @@
 /*
  * 0x802300CC..0x80230400: clEName3D, the driver name plate shown with a
  * rival's face icon. Owns .rodata 0x803DAE88..0x803DAF98 and the name table
- * plus vtable in .data 0x804EE1C8..0x804EE23C.
+ * plus __vt__9clCGameKP in .data 0x804EE1C8..0x804EE23C.
  */
 
 #include "game/types/size_t.h"
@@ -13,16 +13,16 @@ int isJapanese(void);
 void *PcbSlot_GetByIndex(int slot);
 void *wcsncpy(unsigned short *dst, const unsigned short *src, unsigned long n);
 void TexMgr_SetTexture(void *tex, const char *name, ...);
-void fn_801F9014(void *tex, const unsigned short *name, ...);
-void fn_801F8FCC(void *tex, int on);
+void TexMgr_SetTextureW(void *tex, const unsigned short *name, ...);
+void TexMgr_SetAlign(void *tex, int on);
 void fn_801F8FF0(void *tex, int on);
-void fn_801F8E90(void *tex);
+void TexMgr_ApplyAlign(void *tex);
 void TexMgr_Apply(void *tex);
-void *fn_801F8E58(void);
+void *TextRenderer_GetInstance(void);
 void fn_801F8E54(void);
-void fn_801F93DC(void *tex, float x, float y, float z);
-void fn_801F93D0(void *tex, float sx, float sy);
-void fn_801F8A34(void *list, void *tex, int prio);
+void TexMgr_SetPosZ(void *tex, float x, float y, float z);
+void TexMgr_SetScale(void *tex, float sx, float sy);
+void TextRenderer_Draw(void *list, void *tex, int prio);
 extern int g_gameMode;
 extern int g_localPcbRole;
 }
@@ -49,10 +49,7 @@ struct KartRender {
 
 #include "game/types/PcbSlot.h"
 
-struct TexMgr {
-    char pad[0x230];
-    TexMgr();
-};
+#include "game/types/TextManager.h"
 
 extern const char lbl_806DB680[8];
 extern const char lbl_806DB688[8];
@@ -84,7 +81,7 @@ public:
     float scale;
     int prio;
     int big;
-    TexMgr *tex;
+    TextManager *tex;
     void *list;
 
     clEName3D(KartRender *k, int p);
@@ -100,8 +97,8 @@ clEName3D::clEName3D(KartRender *k, int p) {
     scale = 1.0f;
     prio = p;
     big = 0;
-    tex = new TexMgr();
-    list = fn_801F8E58();
+    tex = new TextManager();
+    list = TextRenderer_GetInstance();
     int chara = k->chara;
     const char *name;
     if (isJapanese() == 0) {
@@ -119,25 +116,27 @@ clEName3D::clEName3D(KartRender *k, int p) {
     if (wname[0] == 0xFFFF) {
         TexMgr_SetTexture(tex, name);
     } else {
-        fn_801F9014(tex, wname);
+        TexMgr_SetTextureW(tex, wname);
     }
     if (g_gameMode == 2) {
         big = 1;
     }
     if (big == 1) {
-        fn_801F8FCC(tex, 0);
+        TexMgr_SetAlign(tex, 0);
     } else {
-        fn_801F8FCC(tex, 1);
+        TexMgr_SetAlign(tex, 1);
     }
-    fn_801F8FCC(tex, 1);
+    TexMgr_SetAlign(tex, 1);
     fn_801F8FF0(tex, 1);
-    fn_801F8E90(tex);
+    TexMgr_ApplyAlign(tex);
     TexMgr_Apply(tex);
 }
 
 clEName3D::~clEName3D() {
+    /* FAKEMATCH: frees without running ~TextManager (the target calls
+     * no destructor here). */
     if (tex) {
-        delete tex;
+        operator delete(tex);
     }
     fn_801F8E54();
 }
@@ -159,8 +158,8 @@ void clEName3D::Draw() {
     if (hidden != 1 && !(scale < 0.5f)) {
         float px = s * kOffsetX[big * 2] + pos.x;
         s *= 0.875f;
-        fn_801F93DC(tex, px, pos.y, pos.z);
-        fn_801F93D0(tex, s, s);
-        fn_801F8A34(list, tex, prio);
+        TexMgr_SetPosZ(tex, px, pos.y, pos.z);
+        TexMgr_SetScale(tex, s, s);
+        TextRenderer_Draw(list, tex, prio);
     }
 }

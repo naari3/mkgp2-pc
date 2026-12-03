@@ -1,9 +1,7 @@
 #include "game/types/c_region.h"
 C_REGION_BEGIN
 /* --- owned .rodata 0x802E9650..0x802E96A8 (tools/own_data.py) --- */
-#pragma force_active on
 extern const char DebugLog_LvIdMsg_rodata_802E9650[88] = { 108, 118, 32, 37, 100, 32, 105, 100, 32, 37, 100, 32, 109, 115, 103, 58, 37, 115, 10, 0, 97, 108, 108, 32, 97, 108, 108, 111, 99, 32, 109, 101, 109, 111, 114, 121, 32, 37, 100, 91, 107, 98, 93, 0, 109, 97, 120, 32, 97, 108, 108, 111, 99, 32, 109, 101, 109, 111, 114, 121, 32, 37, 100, 91, 107, 98, 93, 0, 109, 101, 109, 111, 114, 121, 32, 98, 108, 111, 99, 107, 32, 32, 32, 32, 32, 37, 100, 0 };
-#pragma force_active reset
 /* Boot-state refresh, heap stat dump and a couple of small destructors.
  * The format strings live in a shared .rodata pool that starts at
  * lbl_802E8F48; the compiler keeps the pool base in a register. */
@@ -69,12 +67,12 @@ void DebugPrintf(const char *fmt, ...);
 void MemoryHeap_GetStats(void *heap, int *total, int *used, int *count);
 unsigned int OSGetTick(void);
 void MemoryManager_TimedFree(void *p);
-void fn_801DB68C(void *p, int flag);
+void DisplayContext_Dtor(void *p, int flag);
 void fn_802554DC(void);
-BootState *fn_80293BBC(void);
+BootState *AmSys_GetInfo(void);
 
 extern const float SAFE;
-extern void *lbl_806CF010;
+extern void *__OSCurrHeap;
 extern BootTimer *g_bootTimer;
 extern int BootStateStruct_RefreshIfDue_bss_806D0FA4;
 extern signed char BootStateStruct_RefreshIfDue_bss_806D0FA8;
@@ -84,6 +82,8 @@ extern const float lbl_806D22B4;
 extern const char lbl_802E8F48[];
 extern BootState g_bootState;
 }
+
+#include "game/HeapStatsDtors.h"
 
 static inline unsigned char BootState_IsDue(void)
 {
@@ -105,7 +105,7 @@ extern "C" void BootStateStruct_RefreshIfDue(void)
     if (BootState_IsDue() == 1) {
         BootTimer *timer;
         fn_802554DC();
-        g_bootState = *fn_80293BBC();
+        g_bootState = *AmSys_GetInfo();
         timer = g_bootTimer;
         timer->lastTick = OSGetTick();
     }
@@ -119,7 +119,7 @@ extern "C" int HeapStats_DumpForTag(const char *tag)
     int count;
 
     DebugPrintf(&str[0x6ac]);
-    MemoryHeap_GetStats(lbl_806CF010, &total, &used, &count);
+    MemoryHeap_GetStats(__OSCurrHeap, &total, &used, &count);
     total /= 1024;
     used /= 1024;
     DebugPrintf(str + 0x6d4, total, tag, (float)total * lbl_806D22B4);
@@ -138,24 +138,3 @@ extern "C" void DebugLog_LvIdMsg(int lv, int id, const char *msg)
     DebugPrintf(DebugLog_LvIdMsg_rodata_802E9650, lv, id, msg);
 }
 
-extern "C" void *dtor_8002F910(void *self, short flag)
-{
-    if (self) {
-        if (lbl_806D1880 == 0) {
-            fn_801DB68C(lbl_806D1880, 1);
-            lbl_806D1880 = 0;
-        }
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
-        }
-    }
-    return self;
-}
-
-extern "C" void *dtor_8002F978(void *self, short flag)
-{
-    if (self && flag > 0) {
-        MemoryManager_TimedFree(self);
-    }
-    return self;
-}

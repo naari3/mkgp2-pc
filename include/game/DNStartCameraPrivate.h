@@ -50,7 +50,8 @@ struct CamFlash {
 
 #include "game/types/clMapEffectParts.h"
 
-struct clDNStartCamera : clMapEffectParts {
+class clDNStartCamera : public clMapEffectParts {
+public:
     clNormal3D *flash;
     clNormal3D *cam;
     HSD_JObj *men[10];
@@ -59,7 +60,6 @@ struct clDNStartCamera : clMapEffectParts {
     CamFlash flashes[6];
 
     clDNStartCamera(HSD_JObj *at);
-    virtual void Enable(int on);
     virtual ~clDNStartCamera();
     virtual void Update();
     virtual void Draw();
@@ -78,14 +78,14 @@ void *HSD_JObjGetDObj(HSD_JObj *jobj);
 void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
 void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
 void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
-void fn_80182954(HSD_JObj *jobj, int on);
+void JObjTree_SetMObjBufferPreset(HSD_JObj *jobj, int on);
 void Object_DtorWithGXSync(clNormal3D *m, int flag);
-void Object_SetColorAlphaOnly(clNormal3D *m, int idx, float alpha);
+void Object_SetColorAlphaOnly(clNormal3D *m, float alpha, int idx);
 void Object_RenderJObjTree(clNormal3D *m, int flags);
 void Object_SetJObjPositionX(clNormal3D *m, float v);
 void Object_SetJObjPositionY(clNormal3D *m, float v);
 void Object_SetJObjField40(clNormal3D *m, float v);
-void clNormal3D_SetScale(clNormal3D *m, int anim, float t, float a, float b, float c);
+void clNormal3D_SetScale(clNormal3D *m, float t, int anim, float a, float b, float c);
 void clNormal3D_Exec(clNormal3D *m);
 void Object_DriveAnimMatrix(clNormal3D *m);
 HSD_JObj *ResolveJointByName(clNormal3D *m, const char *name);
@@ -98,14 +98,6 @@ int rand(void);
 
 extern const unsigned int DNStartCamera_m2_rodata_803D08F0[0x102];
 extern const float DNStartCamera_nm1_rodata_803D0CF8[4];
-extern const char lbl_803D0D08[0x10];
-extern const char lbl_803D0D18[0x11];
-extern const char lbl_803D0D2C[0x25];
-extern const char lbl_803D0D54[0x14];
-extern const char lbl_803D0D68[0x10];
-extern const char lbl_803D0D78[0xB];
-extern const char lbl_803D0D84[0x17];
-extern const char lbl_803D0D9C[0x13];
 
 static inline float JObjGetTranslationX(HSD_JObj *jobj) {
     if (jobj == 0) {
@@ -156,7 +148,7 @@ static inline void JObjSetRotationY(HSD_JObj *jobj, float y) {
         __assert(lbl_806DB4E0, 0x2B8, lbl_806DB4E8);
     }
     if (jobj->flags & 0x20000) {
-        __assert(lbl_806DB4E0, 0x2B9, lbl_803D0D2C);
+        __assert(lbl_806DB4E0, 0x2B9, "!(jobj->flags & JOBJ_USE_QUATERNION)");
     }
     jobj->rotate.y = y;
     if (!(jobj->flags & 0x02000000)) {

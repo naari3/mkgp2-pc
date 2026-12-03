@@ -3,7 +3,6 @@ extern char lbl_806D6DEC[];
 extern char lbl_806D6DF4[];
 extern char lbl_806D6DFC[];
 extern char lbl_806D6E04[];
-#pragma force_active on
 const char lbl_80332678[] = "adjust.tpl";
 const char lbl_80332684[] = "at_sp_aouver.tpl";
 const char lbl_80332698[] = "at_sp_namcam.tpl";
@@ -9630,9 +9629,7 @@ const void *const lbl_80355068[4] = {
     (void *)&lbl_80355048,
     (void *)&lbl_80355058
 };
-#pragma force_active reset
 /* --- owned .data 0x80422208..0x8048DAA8 (tools/own_data.py) --- */
-#pragma force_active on
 /* One sprite/texture resource record (stride 0x28). Field meanings from the accessors below. */
 typedef struct ResourceTableEntry {
     short id;                /* 0x00 */
@@ -20666,7 +20663,6 @@ ResourceTableEntry kResourceTableExt[4] = {
     { 11010, 0, 0.0f, 0.0f, 128.0f, 128.0f, 0, 4807, -1, 0, 1.0f, 1.0f, 4, { 0, 0, 0 } },
     { 11011, 0, 0.0f, 0.0f, 128.0f, 128.0f, 0, 4808, -1, 0, 1.0f, 1.0f, 4, { 0, 0, 0 } }
 };
-#pragma force_active reset
 /*
  * dtk reversed-extab group `auto_03_801223E8_text` bundle (1 TU, indivisible).
  * 11 functions, no extab/extabindex entries (group is text-only -- dtk groups
@@ -20819,7 +20815,7 @@ short ResourceTable_GetChainNextId(int id) {
 
 check_entry:
     if (entry != 0) {
-        return *(short *)((char *)entry + 0x18);
+        return entry->chain_next_id;
     }
     return -1;
 }
@@ -20860,8 +20856,8 @@ void ResourceTable_GetSizeXY(int id, float *out_x, float *out_y) {
 
 check_entry:
     if (entry != 0) {
-        x = *(float *)((char *)entry + 0xc);
-        y = *(float *)((char *)entry + 0x10);
+        x = entry->size_x;
+        y = entry->size_y;
     }
     *out_x = x;
     *out_y = y;
@@ -20938,7 +20934,7 @@ short ResourceTable_GetSlotIndex(int id) {
 
 check_entry:
     if (entry != 0) {
-        return *(short *)((char *)entry + 0x14);
+        return entry->slot_index;
     }
     return -1;
 }
@@ -21015,7 +21011,7 @@ const char *ResourceTable_GetFilePathPtr(int id) {
 
     check_entry:
         if (entry != 0) {
-            path_idx = *(short *)((char *)entry + 0x16);
+            path_idx = entry->path_index;
             return (const char *)kResourcePathTable[path_idx];
         }
         return 0;
@@ -21054,7 +21050,7 @@ short ResourceTable_GetGroupKey(int id) {
 
 check_entry:
     if (entry != 0) {
-        return *(short *)((char *)entry + 0x16);
+        return entry->path_index;
     }
     return 0;
 }

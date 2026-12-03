@@ -1,52 +1,17 @@
 /*
- * 0x80224ECC..0x802253EC: fade-in/out banner scene (vtable clCSSceneGetRace_vtable_804EDF14,
- * base clSceneInterface lbl_803FE0C8). Fades the screen in, shows a sprite
+ * 0x80224ECC..0x802253EC: fade-in/out banner scene (__vt__9clCGameKP __vt__16clCSSceneGetRace,
+ * base clSceneInterface __vt__16clSceneInterface). Fades the screen in, shows a sprite
  * for up to two seconds (or until the button is pressed) and fades out.
  */
 
 #include "game/types/size_t.h"
-struct ResCtrl {
-    int resId;
-    int field4, mode, fieldc;
-    unsigned char flag, pad11[3];
-    float x, y, z, width, height, field28, scaleX, scaleY;
-    unsigned int colors[4];
-    bool flipX;
-    bool flipY;
-    char pad46[2];
-    int tail[4];
-    ResCtrl();
-    ~ResCtrl() {}
-    void Show(float px, float py, float pz) {
-        flag = 1;
-        x = px;
-        y = py;
-        z = pz;
-    }
-    void SetSize(float w, float h) {
-        width = w;
-        height = h;
-    }
-    void SetColor(unsigned int c) {
-        colors[0] = c;
-        colors[1] = c;
-        colors[2] = c;
-        colors[3] = c;
-    }
-};
+#include "game/types/ResCtrl.h"
 void *operator new(size_t size);
 void operator delete(void *p) throw();
 
-struct InputState {
-    char pad00[0x18];
-    int held;
-};
+#include "game/types/InputState.h"
 
-struct Sprite {
-    char pad00[0x20];
-    float alpha;
-    ~Sprite();
-};
+#include "game/types/Sprite.h"
 
 #include "game/types/SceneObj.h"
 
@@ -71,13 +36,13 @@ extern const float lbl_806DB344;
 extern const float lbl_806DB348;
 extern const float lbl_806DB34C;
 extern const float lbl_806DB350;
-RoundInfo *fn_8024F588(void);
-void fn_80169C44(void);
+RoundInfo *RoundResult_GetInstance(void);
+void DestroyRumbleController(void);
 void CreditMgr_SetActiveSlot(int slot);
 int InitRumbleController(int deviceId);
 #include "game/types/SpriteResourceId.h"
 void fn_8023F5B4(Sprite **out, const SpriteResourceId *resource, int enabled, float x, float y);
-void fn_801A0004(Sprite *spr);
+void SpriteAnim_Draw(Sprite *spr);
 unsigned char Sprite_AdvanceAnim(Sprite *spr, float dt);
 int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
 void SpriteHandle_Destroy(int sprite);
@@ -103,7 +68,7 @@ struct clCSSceneGetRace : clSceneInterface {
     int xc;
     int timer;
     int state;
-    Sprite *spr;
+    Sprite *spr[1];
     int fade;
     clCSSceneGetRace();
     ~clCSSceneGetRace();

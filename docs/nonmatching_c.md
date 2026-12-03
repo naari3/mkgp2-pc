@@ -62,7 +62,7 @@ asm void Foo_Update(Foo *self) { /* 0x80012345 size:0x1F0 */
 - A helper, type or prototype that only the C side needs goes inside the same
   `#ifdef NON_MATCHING` (or its own one), so the default compile cannot change.
 - If the C++ side makes the compiler emit a mangled symbol that the binary
-  has under another name (a ctor/dtor of a class view, a vtable), add the
+  has under another name (a ctor/dtor of a class view, a __vt__9clCGameKP), add the
   rename to this TU's block in `tools/extab_user_renames.json` (text edit,
   never `json.dump`). The default object does not contain these symbols, so
   the default build is unaffected; the check tool applies the renames.
@@ -87,7 +87,7 @@ non-matching C function is still landed by the existing rules (unit goes
 - `docs/gave_up.md` rows for these functions stay: they describe what blocks
   the 100 % match, which the guard does not solve.
 
-## Status (2026-11-10)
+## Status (2026-11-10; 27 functions in 14 units on 2026-12-01, see `docs/open_work.md` section B)
 
 All game functions that are still inline asm have a C side (33 functions, 21 units):
 `python3 tools/nonmatching_check.py --list`. What remains asm-only is real
@@ -99,15 +99,13 @@ shows the same sequence of calls as the target. Nothing was run. A low percentag
 means a different code shape, not a known behaviour difference. Lowest ones
 (`python3 tools/nonmatching_check.py` prints all): the six this-adjusting thunks
 and tiny getters in auto_ONKARTHIT_block / fn_8005249C.. (0 %, plain C calls
-instead of a tail branch), fn_801232E0 (7 %, table fill written as a loop),
-card_save_trigger (22 %, struct copy as a loop), card_read_state_machine (60 %),
-RaceContext_InitDefaults (75 %), CarObject_MainUpdate (81 %),
+instead of a tail branch),
+RaceContext_InitDefaults (75 %), CarObject_MainUpdate (86 %),
 CardSave_Tick_CaptureAndStart (83 %), Tachometer_RenderDigits (84 %),
-SoundMgr_Play (89 %); the rest are 90 % or more.
+SoundMgr_Play (89 %), card_read_state_machine (93 %); the rest are 90 % or more.
 
-CGameCoin_Update notes: fields of CGameCoin past 0x80 are named in the local
-`CGameCoinTail` view (lane, laneTarget, jump/hit timers, wheel joints); the names
-are guesses from use. The three camera calls keep their current symbol names
+CGameCoin_Update notes: clCGameKP's fields past 0x80 (lane, laneTarget, jump/hit
+timers, the lava joints and the rotating sky dome/cloud) are named from use. The three camera calls keep their current symbol names
 (`CObj_LoadIntoGX(scene, &eye)`, `CObj_ApplyViewport(scene, &at)`,
 `CObj_ApplyScissor(scene, &pos)` used as a position getter) although they look
 like eye/interest setters and getters.

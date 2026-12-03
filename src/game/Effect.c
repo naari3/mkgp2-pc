@@ -21,10 +21,11 @@ struct SmokePuff {
     float alpha;                /* 0x02C */
     unsigned char pad030[0x5C];
     SmokeVec pos;               /* 0x08C */
-    unsigned char pad098[0xC];
+    SmokeVec rot;               /* 0x098 */
     SmokeVec vel;               /* 0x0A4 */
     float scale;                /* 0x0B0 */
-    unsigned char pad0B4[0x15];
+    signed char state;          /* 0x0B4 */
+    unsigned char pad0B5[0x14];
     signed char finished;       /* 0x0C9 */
     unsigned char pad0CA[0x2];
     SmokePuffSet set;           /* 0x0CC */
@@ -41,7 +42,7 @@ struct SmokePuff {
 extern void Vec3_Add_DestFirst(SmokeVec *dst, const SmokeVec *a, const SmokeVec *b);
 extern void Vec3_Copy();
 extern float Vec3_Magnitude_Wrapper(const SmokeVec *v);
-extern void Vec3_Scale(void *, void *, float);
+extern void Vec3_Scale(float, void *, void *);
 extern void Vec3_Subtract_DestFirst(SmokeVec *dst, const SmokeVec *a, const SmokeVec *b);
 #ifdef __MWERKS__
 extern void VfxSlot_SetPositionFromVec(void *slot, SmokeVec pos);
@@ -51,7 +52,7 @@ extern void VfxSlot_SetPositionFromVec(void *, SmokeVec *);
 static inline void VfxSlot_SetPositionFromVec_ByValue(void *slot, SmokeVec pos) { VfxSlot_SetPositionFromVec(slot, &pos); }
 #define VfxSlot_SetPositionFromVec VfxSlot_SetPositionFromVec_ByValue
 #endif
-extern void VfxSlot_SetScaleUniform(void *slot, float scale);
+extern void VfxSlot_SetScaleUniform(float scale, void *slot);
 
 #pragma exceptions on
 void Effect_SmokeCloud_DriveSubslots(SmokePuff *e, SmokeVec pos, SmokeVec dir, float alpha)
@@ -84,7 +85,7 @@ void Effect_SmokeCloud_DriveSubslots(SmokePuff *e, SmokeVec pos, SmokeVec dir, f
         {
             float mag = Vec3_Magnitude_Wrapper(&d);
             if (p->leash < mag) {
-                Vec3_Scale(&d, &d, 1.0f / mag * p->leash);
+                Vec3_Scale(1.0f / mag * p->leash, &d, &d);
                 Vec3_Add_DestFirst(&p->pos, &anchor, &d);
             }
         }
@@ -99,7 +100,7 @@ void Effect_SmokeCloud_DriveSubslots(SmokePuff *e, SmokeVec pos, SmokeVec dir, f
         }
         p->alpha = p->life * alpha;
         VfxSlot_SetPositionFromVec(p->vfx, p->pos);
-        VfxSlot_SetScaleUniform(p->vfx, p->scale);
+        VfxSlot_SetScaleUniform(p->scale, p->vfx);
         if (p->timers[0]) {
             p->timers[0]--;
         }
@@ -114,6 +115,5 @@ void Effect_SmokeCloud_DriveSubslots(SmokePuff *e, SmokeVec pos, SmokeVec dir, f
         }
     }
 }
-#pragma exceptions reset
 
 #include "src/game/Effect_SmokeCloud_Update.inc"

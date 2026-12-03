@@ -1,10 +1,10 @@
 #ifndef GAME_SCENE_80164614_PRIVATE_H
 #define GAME_SCENE_80164614_PRIVATE_H
-#include "game/types/arg_order.h"
+#include "game/types/PlayerData.h"
 #include "game/Scene_80163EF4Private.h"
 struct Env163 { char opaque[0x37c]; Env163(); };
-struct Camera163 { char opaque[0x2c]; Camera163 ARGS_ORDER((int, int, float, float, void *), (int, int, void *, float, float)); };
-struct Car163 { char opaque[0x118]; Car163 ARGS_ORDER((int, int, float, float, float, int, int, int, int, int, int), (int, int, int, int, int, int, int, int, float, float, float)); };
+struct Camera163 { char opaque[0x2c]; Camera163 (float, float, int, int, void *); };
+struct Car163 { char opaque[0x118]; Car163 (int, int, float, float, float, int, int, int, int, int, int); };
 struct Path163 { char opaque[0x4e8]; Path163(void *, void *, void *, void *, void *, void *); };
 struct Scene163 { char opaque[0x3084]; Scene163(const char *); };
 struct Lakitu163 { char opaque[0x58]; Lakitu163(const char *, int, float, float, float); };
@@ -31,14 +31,14 @@ extern "C" {
 extern const float Scene_80164614_rodata_80369798[255];
 extern unsigned int *HSD_RandSeedPtr;
 extern int g_gameMode, g_ccClass, g_cupId, g_longRoundFlag, g_courseVariantIdx, g_roundIndex, g_reverseRoundFlag;
-extern unsigned char lbl_806D1264[3], g_isCommHost;
-extern int lbl_806CF010, lbl_806CF110, g_spawnedKartCount, lbl_806D1050, g_kartStartSlot, g_sceneTransitionTimer;
+extern unsigned char g_roundItemChoices[3], g_isCommHost;
+extern int __OSCurrHeap, g_itemChoiceMode, g_spawnedKartCount, lbl_806D1050, g_kartStartSlot, g_sceneTransitionTimer;
 extern void *g_objCollChecker;
-extern char g_playerData[];
+extern PlayerData g_playerData;
 extern const float lbl_806D8908, lbl_806D890C, lbl_806D8910;
 extern RaceLimits163 DEMO[6][6];
 extern float g_currentLapTime, g_lapBonusTimeDelta;
-void fn_80121210();
+void SpriteHandle_ResetAll();
 #include "game/types/reg_args.h"
 void fn_801E93A0();
 void ReplayRandCursor_Reset(REG_ARGS1(void *)); /* the callee ignores its parameter */
@@ -48,7 +48,7 @@ unsigned char RandSeedDebug_SetEnable(unsigned char);
 void SetTimerModeEnabled(int);
 void SetReverseRoundFlag(int);
 void DebugPrintf(const char *, ...);
-void *FUN_8003b120(unsigned long);
+void *AllocArray(unsigned long);
 void *memset(void *, int, unsigned long);
 void *memcpy(void *, const void *, unsigned long);
 int DVDOpen(const char *, DVDFile163 *);
@@ -76,7 +76,7 @@ void CoinSystem_Init(int, int);
 int GetKartStartSlot(int);
 void GetStartPosition(int, float *, int, float *);
 float GetCourseStartYaw();
-void KartItem_SetShortArray34a(void *, void *);
+void KartItem_SetShortArray34a(void *, PlayerData *);
 char *CarObject_GetTransformMatrix(void *);
 void SceneFlow_SetFlag1048(unsigned char);
 void *CourseData_GetDefaultPathKey_Safe();

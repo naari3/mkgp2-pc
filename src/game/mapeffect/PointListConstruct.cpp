@@ -1,28 +1,25 @@
 /* --- owned .rodata 0x8036D540..0x8036D588 (tools/own_data.py) --- */
-#pragma force_active on
 extern "C" const char lbl_8036D540[] = " ****** clItemboxCheck : area %d\n";
 extern "C" const char lbl_8036D564[] = " ****** clItemboxCheck : %f %f %f \n";
-#pragma force_active reset
 extern "C" struct Vec { float x, y, z;
     Vec &operator=(const Vec &v) { x=v.x; y=v.y; z=v.z; return *this; }
     void Set(float a, float b, float c) { x=a; y=b; z=c; }
 };
 typedef struct SpawnPoint { float x, y, z; int tag; } SpawnPoint;
-struct PointList { int count; Vec *pts; PointList(SpawnPoint *); };
+struct PointList { int count; Vec *pts; PointList(const SpawnPoint *); };
 extern "C" {
 extern const float lbl_806D8B00, lbl_806D8B04;
 extern float PSVECSquareMag(const Vec *);
 extern unsigned char IsSpawnTableTerminator(const SpawnPoint *);
 extern void DebugPrintf(const char *, ...);
-extern void *FUN_8003b120(int);
+extern void *AllocArray(int);
 }
-#pragma exceptions on
-PointList::PointList(SpawnPoint *__restrict spawn) {
+PointList::PointList(const SpawnPoint *spawn) {
     PointList *l = this;
     Vec points[20];
     Vec delta;
     int j, n;
-    SpawnPoint *__restrict cur;
+    const SpawnPoint *cur;
     l->count = 0;
     l->pts = 0;
     if (!spawn) return;
@@ -48,7 +45,7 @@ PointList::PointList(SpawnPoint *__restrict spawn) {
     if (n <= 0) return;
     DebugPrintf(lbl_8036D540, n);
     l->count = n;
-    l->pts = (Vec *)FUN_8003b120(l->count * sizeof(Vec));
+    l->pts = (Vec *)AllocArray(l->count * sizeof(Vec));
     if (!l->pts) {
         l->count = 0;
         l->pts = 0;

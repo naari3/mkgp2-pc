@@ -5,28 +5,28 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-extern void dtor_801419C8();
-extern void fn_8013EB44();
-extern void fn_8013EB48();
-extern void fn_8013EB4C();
-extern void fn_8013EB9C();
-extern void fn_801409B0();
-extern void fn_80140A38();
-extern void fn_80140EF0();
-extern void fn_80141450();
-extern void fn_80141454();
-extern void fn_801418B8();
-extern void fn_80141990();
-extern void fn_80141A24();
+extern void __dt__16clCTaskInterfaceFv();
+extern void Start__17clCSPartsInerfaceFv();
+extern void Close__17clCSPartsInerfaceFv();
+extern void Render__17clCSPartsInerfaceFv();
+extern void Draw__17clCSPartsInerfaceFv();
+extern void Draw__16clCSPartsConquerFv();
+extern void Update__16clCSPartsConquerFv();
+extern void __dt__16clCSPartsConquerFv();
+extern void Draw__13clCSPartsGoalFv();
+extern void Update__13clCSPartsGoalFv();
+extern void __dt__13clCSPartsGoalFv();
+extern void Delete__13clCSPartsGoalFv();
+extern void __dt__16clYTaskInterfaceFv();
 extern void fn_80141A6C();
-extern void fn_80141A70();
-extern void fn_80141A94();
-extern void fn_80141B08();
-extern void fn_8014205C();
-extern void fn_801421B0();
-extern void fn_801422B0();
-extern void fn_80142830();
-extern void fn_80143880();
+extern void Render__18clCSPartsMsgWindowFv();
+extern void Draw__18clCSPartsMsgWindowFv();
+extern void Update__18clCSPartsMsgWindowFv();
+extern void __dt__18clCSPartsMsgWindowFv();
+extern void Render__17clCSPartsPlatformFv();
+extern void Update__17clCSPartsPlatformFv();
+extern void __dt__17clCSPartsPlatformFv();
+extern void Start__17clCSPartsPlatformFv();
 extern char lbl_803608D0[];
 extern char lbl_803608E8[];
 extern char lbl_80360900[];
@@ -48,14 +48,14 @@ extern char lbl_80360A14[];
 extern char lbl_80360A24[];
 extern char lbl_80360BB4[];
 extern char data_8048EC90_data_806CF6BC[];
-extern char data_8048EC90_data_806CF6C4[];
+extern char __RTTI__16clCSPartsConquer[];
 extern char lbl_806CF6D0[];
 extern char lbl_806CF6D8[];
-extern char data_8048EC90_data_806CF6E0[];
+extern char __RTTI__13clCSPartsGoal[];
 extern char data_8048EC90_data_806CF6E8[];
 extern char data_8048EC90_data_806CF6F0[];
 extern char data_8048EC90_data_806CF6F8[];
-extern char data_8048EC90_data_806CF700[];
+extern char __RTTI__17clCSPartsPlatform[];
 extern char lbl_806D7A18[];
 extern char lbl_806D7A20[];
 extern char lbl_806D7A28[];
@@ -69,8 +69,6 @@ extern char lbl_806D7A60[];
 extern char lbl_806D7A68[];
 extern char lbl_806D7A70[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 char *PodiumPose_data_8048ED58[6] = {
     (char *)&lbl_803608D0,
@@ -111,4 +109,3 @@ char *PodiumPose_data_8048EDA4[13] = {
     (char *)&lbl_806D7A70
 };
 
-#pragma force_active reset

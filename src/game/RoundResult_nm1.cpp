@@ -2,7 +2,7 @@
  * Round result record @ 0x8024F43C..0x8024F618.
  *
  * A single RoundResult lives in the static buffer lbl_80679E00 (placement
- * through a class operator new); lbl_806D1AC8 points at it while alive.
+ * through a class operator new); g_roundResult points at it while alive.
  */
 
 #include "game/types/size_t.h"
@@ -10,18 +10,8 @@ extern "C" {
 extern unsigned char lbl_80679E00[0x24];
 extern const char lbl_803F0A40[];
 extern const char lbl_803F0A58[];
-extern int g_gameMode;
-extern int g_cupId;
-extern int g_roundIndex;
-extern int g_ccClass;
-extern int g_finalRacePosition;
-extern unsigned char g_raceEnded;
 #include "game/types/PlayerData.h"
-extern PlayerData g_playerData;
 void DebugPrintf(const char *fmt, ...);
-void *memset(void *dst, int c, unsigned long n);
-unsigned char fn_801D5C88(PlayerData *data, int cc);
-unsigned char RoundCupIsCompleted(PlayerData *data, int cc, int cup, int mode);
 }
 
 struct RoundResult {
@@ -34,10 +24,10 @@ struct RoundResult {
     unsigned char showResult;
     unsigned char flagE;
     unsigned char flagF;
-    int field10;
+    int award;
     unsigned char done;
-    int field18;
-    int field1C;
+    int coins;
+    int coinGoal;
     RoundResult() {
         flag0 = 0;
         flag1 = 0;
@@ -48,10 +38,10 @@ struct RoundResult {
         showResult = 0;
         flagE = 0;
         flagF = 0;
-        field10 = -1;
+        award = -1;
         done = 0;
-        field18 = 0;
-        field1C = 0;
+        coins = 0;
+        coinGoal = 0;
         DebugPrintf(lbl_803F0A58);
     }
     ~RoundResult() { DebugPrintf(lbl_803F0A40); }
@@ -60,12 +50,12 @@ struct RoundResult {
     static void operator delete(void *);
 };
 
-extern "C" RoundResult *lbl_806D1AC8;
+extern "C" RoundResult *g_roundResult;
 
-extern "C" RoundResult *fn_8024F588(void) {
-    if (lbl_806D1AC8 == 0) {
-        lbl_806D1AC8 = new RoundResult;
+extern "C" RoundResult *RoundResult_GetInstance(void) {
+    if (g_roundResult == 0) {
+        g_roundResult = new RoundResult;
     }
-    return lbl_806D1AC8;
+    return g_roundResult;
 }
 

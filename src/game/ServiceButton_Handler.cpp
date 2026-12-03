@@ -12,8 +12,8 @@ static inline void ServiceFrame() {
         OverlayText(1,12,29,lbl_802E9578,g_bootState.v2C);
     }
     GXDrawDone();
-    fn_8018F14C();
-    ServiceColor color=lbl_806CED34;
+    ZProbe_SampleAll();
+    ServiceColor color=g_frameClearColor;
     HSD_VIData.r=color.r; HSD_VIData.g=color.g;
     HSD_VIData.b=color.b; HSD_VIData.a=color.a;
     HSD_VICopyXFBAsync(0); HSD_VIDrawDoneXFBAll();
@@ -21,7 +21,7 @@ static inline void ServiceFrame() {
     void *card=Sci2Card_Singleton_Get();
     if (card && CardReady()==1) Sci2Card_Tick(card);
     fn_802554DC();
-    ServiceMode *mode=fn_80293BBC();
+    ServiceMode *mode=AmSys_GetInfo();
     unsigned int *tick=g_bootTimer;
     g_bootState=*mode;
     *tick=OSGetTick();
@@ -29,7 +29,7 @@ static inline void ServiceFrame() {
     if (input) InputObj_TickAndDispatch(input);
     void *pcb=StrPcb_GetInstance();
     if (pcb) StrPcb_OutputTick(pcb);
-    fn_80193624(); FrameUpdate(); CreditMgr_PollInsertAndPlay(0);
+    ClSound_Update(); FrameUpdate(); CreditMgr_PollInsertAndPlay(0);
 }
 extern "C" int ServiceButton_Handler() {
     if (g_currentSceneState==0x35) return 0;
@@ -47,15 +47,15 @@ extern "C" int ServiceButton_Handler() {
             delete menu;
             GXDrawDone(); PcbComm_Shutdown(); FreeMediaBuffers();
             CardTaskManager_Dtor(g_cardTaskManager,1); g_cardTaskManager=0;
-            Sci2Card_Shutdown(); fn_80193838(); InputMgr_Shutdown(); StrPcb_Shutdown();
+            Sci2Card_Shutdown(); ClSound_Shutdown(); InputMgr_Shutdown(); StrPcb_Shutdown();
             if (lbl_806D0FD8) MemoryManager_TimedFree(lbl_806D0FD8);
             lbl_806D0FD8=0;
             MemoryManager_Free(lbl_806D0FC8); lbl_806D0FC8=0;
             PlayStats_ShutdownStub(); Backup_Shutdown();
             delete lbl_806D12DC; lbl_806D12DC=0;
-            fn_80255620();
+            AcLib_Shutdown();
             unsigned int *arena=(unsigned int *)((char *)OSGetArenaHi()-0x100);
-            memset(arena,0,0x100); *arena=1; fn_80287EE4(0,arena);
+            memset(arena,0,0x100); *arena=1; AmBoot_Reboot(0,arena);
             return 0;
         }
     } else if (InputMgr_GetPlayer(GetInputManager(),0)->Held(0x1000)) {

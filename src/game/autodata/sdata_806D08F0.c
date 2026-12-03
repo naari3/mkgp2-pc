@@ -120,8 +120,6 @@ extern char lbl_804EF018[];
 extern char sdata_806D0728_data_804EF024[];
 extern char sdata_806D0728_data_804EF038[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const char *lbl_806D08F0[2] = {
     (const char *)&lbl_803EFD20, 0
@@ -160,4 +158,3 @@ void *CardSetupFlowResult_data_806D0928[2] = {
     (void *)&sdata_806D0728_data_804EEDC8
 };
 
-#pragma force_active reset

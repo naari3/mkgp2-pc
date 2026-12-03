@@ -7,7 +7,7 @@ extern unsigned char FinalLapCoinJump_CheckActiveForObject();
 extern void GetSpawnPosition(Vec3 *, float, float, float);
 extern short ItemAlias_HitRemapLookup();
 extern void ItemHit_Dispatch();
-extern int Item_AdvanceTetherToJoint13(Item *, float *, float, float, float);
+extern int Item_AdvanceTetherToJoint13(float, float, float, Item *, float *);
 extern void Item_DecayVelocityScalar(void *, float);
 extern int KartCharacterParam_GetIdentityIndex();
 extern void *KartDriver_GetJointByIdx();
@@ -48,12 +48,12 @@ extern unsigned int MukadeItem_Tick_HeldAndHoming_3839_rodata_8032F4C8[];
 extern void *FindNearestDriverWithinConeAndRadius(void *, void *, int, float, float, float);
 extern signed char ItemObject_GetGroundTypeAt();
 extern void Item_AccelClampVelocity(void *, float, float);
-extern int Item_AdvanceProjectileSimple(void *, void *, float, float);
+extern int Item_AdvanceProjectileSimple(float, float, void *, void *);
 extern void Item_BendVelocityByGroundProbe(void *, void *, float, float, float);
-extern void Item_BounceOffWall(void *, void *, int, int, float, float);
+extern void Item_BounceOffWall(float, float, void *, void *, int, int);
 extern int Item_CheckWallCollision();
 extern void Item_HomingScanAndSteer();
-extern void Item_InitLaunchFromKart(void *, void *, float, float);
+extern void Item_InitLaunchFromKart(float, float, void *, void *);
 #ifdef __MWERKS__
 extern void Item_RenderCharacterScaledFromJoint12();
 #else /* this unit passes the two vectors as addresses of its own copies (ItemCharacterRender.c) */
@@ -112,12 +112,12 @@ void MukadeItem_Tick_HeldAndHoming_3839(Item *item, State *state)
             state->height = 0.0f;
             state->lift = 11.0f;
             state->gravity = 0.0f;
-            *(float *)((char *)state + 0x20) = 0.0f;
+            state->wobble = 0.0f;
             item->step++;
         case 1:
             item->rotation.y = BuildOrientationFromYaw(0.34906578063964844f + item->rotation.y);
-            *(float *)((char *)state + 0x20) = BuildOrientationFromYaw(0.5235986709594727f + *(float *)((char *)state + 0x20));
-            item->rotation.x = 0.26179933547973633f * (float)sin(*(float *)((char *)state + 0x20));
+            state->wobble = BuildOrientationFromYaw(0.5235986709594727f + state->wobble);
+            item->rotation.x = 0.26179933547973633f * (float)sin(state->wobble);
             if (state->timer == 0) item->step++;
             break;
         case 2:
@@ -228,7 +228,7 @@ void MukadeItem_Tick_HeldAndHoming_3839(Item *item, State *state)
         default:
             break;
         }
-        if (Item_AdvanceTetherToJoint13(item, &state->height, state->lift, 0.08726644515991211f, 0.08726644515991211f)) {
+        if (Item_AdvanceTetherToJoint13(state->lift, 0.08726644515991211f, 0.08726644515991211f, item, &state->height)) {
             item->visible = 0;
             item->phase = 3;
             item->subphase = 0;
@@ -236,7 +236,6 @@ void MukadeItem_Tick_HeldAndHoming_3839(Item *item, State *state)
         break;
     }
 }
-#pragma use_lmw_stmw reset
 
 void MukadeItem_TickHeldOrSnake_3839(Item *item, State *state)
 {
@@ -244,7 +243,7 @@ void MukadeItem_TickHeldOrSnake_3839(Item *item, State *state)
     Vec3 wall;
     switch (item->subphase) {
     case 0:
-        if (*(int *)((char *)item + 0x10) != 0) {
+        if (item->variant != 0) {
             float speed = g_ccClass == 0 ? lbl_806D5EB0 : lbl_806D5EB4;
             Vec3 probe = item->pos;
             Item_BendVelocityByGroundProbe(&item->velocity, &probe, item->rotation.y,
@@ -285,7 +284,7 @@ void MukadeItem_TickHeldOrSnake_3839(Item *item, State *state)
                 item->visible = 1;
                 state->action = 0;
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(item->sprite, 0);
-                Item_InitLaunchFromKart(item, &state->delta, lbl_806D5EBC, lbl_806D5E78);
+                Item_InitLaunchFromKart(lbl_806D5EBC, lbl_806D5E78, item, &state->delta);
                 item->subphase++;
                 item->step = 0;
                 break;
@@ -363,14 +362,14 @@ void MukadeItem_TickHeldOrSnake_3839(Item *item, State *state)
             Vec3 normal;
             item->tracking = 0;
             normal = wall;
-            Item_BounceOffWall(item, &normal, 0x86, 2, lbl_806D5E98, lbl_806D5EA0);
+            Item_BounceOffWall(lbl_806D5E98, lbl_806D5EA0, item, &normal, 0x86, 2);
             item->rotation.x = BuildOrientationFromYaw(lbl_806D5EA4 + item->rotation.x);
             item->phase = 2;
             item->subphase = 0;
             item->reason = 7;
             break;
         }
-        if (!Item_AdvanceProjectileSimple(item, &state->height, lbl_806D5ECC, lbl_806D5ECC)) {
+        if (!Item_AdvanceProjectileSimple(lbl_806D5ECC, lbl_806D5ECC, item, &state->height)) {
             item->tracking = 0;
             item->phase = 2;
             item->subphase = 0;

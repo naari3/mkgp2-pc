@@ -7,14 +7,13 @@ struct RowLayout { short a,b,c,pad; float x,y,alternateY; };
 struct RowAnimation { int resource; float scale; };
 struct RowSpriteView { int a,b,c; float x,y,scaleX,scaleY; };
 extern "C" {
-extern RowLayout clFlowCourse_data_8049B1E0[];
-extern RowAnimation clFlowCourse_data_8049B348[];
-extern const float lbl_806D9EF0;
+extern RowLayout g_courseRowLayouts[];
+extern RowAnimation g_courseRowAnims[];
 unsigned char Sprite_AdvanceAnim(AnimSprite *, float);
 void Sprite_SetupAnim(AnimSprite *, int, int, int);
 void Sprite_SetAnimParam(AnimSprite *, short, short);
-void fn_801A0550(AnimSprite *);
-void fn_8019FF6C(AnimSprite *, int);
+void SpriteAnim_Preload(AnimSprite *);
+void SpriteAnim_SetFlag(AnimSprite *, int);
 }
 inline void SetRowScale(AnimSprite *p, float scale) {
     RowSpriteView *v = (RowSpriteView *)p;

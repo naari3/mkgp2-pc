@@ -1,9 +1,5 @@
 #include "game/FlowScene.h"
 #include "game/TestMenuPage.h"
-struct AttractInputPlayer : InputPlayer {
-    virtual void v8();
-    virtual unsigned int v9(int mask);
-};
 struct AttractJoinState {
     char pad00[6];
     signed char inputDelay;
@@ -12,7 +8,7 @@ struct AttractJoinState {
     int next;
 };
 extern "C" {
-extern unsigned char lbl_806D117C;
+extern unsigned char g_noCreditAtTitle;
 extern int lbl_806D11A8, g_gameMode;
 extern const float lbl_806DA200, lbl_806DA204;
 void SetRumbleMode(int, int, int);
@@ -24,14 +20,14 @@ void PlayStats_BeginPlaySession();
 void SetTimerModeEnabled(int);
 void SetLocalPcbRole(int);
 void SetSyncTarget(int);
-int fn_801DA1C4(AttractJoinState *self) {
+int AttractJoin_Poll(AttractJoinState *self) {
     if (self->next != -1) return self->next;
-    AttractInputPlayer *player = (AttractInputPlayer *)InputMgr_GetPlayer(GetInputManager(), 0);
-    if (player->Held(0x400)) SetRumbleMode(1, 1, 1);
+    InputPlayer *player = InputMgr_GetPlayer(GetInputManager(), 0);
+    if (player->IsHeld(0x400)) SetRumbleMode(1, 1, 1);
     unsigned char pressed = 0;
     if (self->inputDelay != 0) self->inputDelay--;
     else if (GetInput()->held == 1) pressed = 1;
-    if (lbl_806D117C == 0) {
+    if (g_noCreditAtTitle == 0) {
         if (self->coins != (float)CreditMgr_GetCoinCount(0, -1)) pressed = 1;
     }
     if (self->brightness <= lbl_806DA200 || CountPeersWithRole(1) == 0) {
@@ -45,7 +41,7 @@ int fn_801DA1C4(AttractJoinState *self) {
         } else if (CreditMgr_TryConfirmPlay(0)) confirmed = 1;
         if (confirmed) {
             SetRumbleMode(0, 1, 1);
-            if (self->brightness <= lbl_806DA204 || player->v9(0x400) != 0) {
+            if (self->brightness <= lbl_806DA204 || player->GetHeld(0x400) != 0) {
                 g_gameMode = 0;
                 SetTimerModeEnabled(0);
                 self->next = 9;

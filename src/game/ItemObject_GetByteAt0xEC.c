@@ -1,3 +1,4 @@
+#include "game/ItemObjectAccess.h"
 #include "game/types/ItemObject.h"
 
 unsigned char ItemObject_GetByteAt0xEC(ItemObject *item, int index) {
@@ -7,7 +8,7 @@ unsigned char ItemObject_GetByteAt0xEC(ItemObject *item, int index) {
     if (index < 0 || index > 3) {
         return 0;
     }
-    return item->bytes[index];
+    return item->work[index];
 }
 
 void ItemObject_SetByteAt0xEC(ItemObject *item, int index, unsigned char value) {
@@ -17,25 +18,25 @@ void ItemObject_SetByteAt0xEC(ItemObject *item, int index, unsigned char value) 
     if (index < 0 || index > 3) {
         return;
     }
-    item->bytes[index] = value;
+    item->work[index] = value;
 }
 
-void ItemObject_SetField168(ItemObject *item, int value) {
+void ItemObject_SetField168(ItemObject *item, KartDriver *target) {
     if (item != 0) {
-        item->field168 = value;
+        item->common.homing = target;
     }
 }
 
-void ItemObject_SetPair180(ItemObject *item, int a, int b) {
+void ItemObject_SetPair180(ItemObject *item, int ownerSlot, KartDriver *owner) {
     if (item != 0) {
-        item->pair180[0] = a;
-        item->pair180[1] = b;
+        item->common.ownerSlot = ownerSlot;
+        item->common.driver = owner;
     }
 }
 
 float *ItemObject_GetPositionPtr(ItemObject *item) {
     if (item != 0) {
-        return item->position;
+        return &item->position.x;
     }
     return 0;
 }

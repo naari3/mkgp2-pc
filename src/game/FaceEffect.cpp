@@ -22,10 +22,10 @@ void PSMTXMultVec(const Mtx m, const Vec3 *src, Vec3 *dst);
 float Sinf_LUT_Wrap(float deg);
 float Cosf_LUT_Wrap(float deg);
 void PreloadResource(int id);
-void fn_80120A08(int id);
+void ReleaseResource(int id);
 void *PcbSlot_GetByIndex(int slot);
-unsigned char fn_8016C360(int id);
-void fn_8016C394(int id);
+unsigned char SoundMgr_IsActive(int id);
+void SoundMgr_Stop(int id);
 void SoundMgr_PlaySE(int id);
 void *GetCourseScene3D(void);
 Mtx *CObj_GetProjMatrix_Cached(void *scene);
@@ -37,45 +37,14 @@ extern int g_consecutiveWinsTier;
 extern unsigned char g_namCamFlag;
 }
 
-struct PlayerData {
-    char pad0[0x19D];
-    unsigned char b19D;
-};
+#include "game/types/PlayerData.h"
 extern "C" PlayerData g_playerData;
 
-struct ResCtrl {
-    int resId;
-    int field4, mode, fieldc;
-    unsigned char flag, pad11[3];
-    float x, y, z, width, height, field28, scaleX, scaleY;
-    unsigned int colors[4];
-    bool flipX;
-    bool flipY;
-    char pad46[2];
-    int tail[4];
-    ResCtrl();
-    ~ResCtrl() {}
-    void Show(float px, float py, float pz) {
-        flag = 1;
-        x = px;
-        y = py;
-        z = pz;
-    }
-    void SetScale(float s) {
-        scaleX = s;
-        scaleY = s;
-    }
-    void SetColor(unsigned int c) {
-        colors[0] = c;
-        colors[1] = c;
-        colors[2] = c;
-        colors[3] = c;
-    }
-};
+#include "game/types/ResCtrl.h"
 
 extern "C" {
-void fn_8011FAFC(ResCtrl *r, int prio);
-void fn_80121E10(ResCtrl *r);
+void SpriteHandle_DrawOnce(ResCtrl *r, int prio);
+void ResCtrl_Clear(ResCtrl *r);
 }
 
 struct PcbSlot {
@@ -108,30 +77,11 @@ struct KartRender {
 
 extern "C" int fn_8023D1B4(KartRender *kart);
 
-struct Sprite {
-    int id;
-    int prio;
-    int i8;
-    float x, y;
-    float sx, sy;
-    float f1C;
-    float alpha;
-    char pad24[0xC];
-    Sprite(int id, int flag, float x, float y, float sx, float sy, float t, float a);
-    void SetPos(float px, float py) {
-        x = px;
-        y = py;
-    }
-    void SetScale(float px, float py) {
-        sx = px;
-        sy = py;
-    }
-    ~Sprite();
-};
+#include "game/types/Sprite.h"
 
 extern "C" {
-unsigned char fn_8019FE78(Sprite *s);
-void fn_801A0004(Sprite *s);
+unsigned char SpriteAnim_IsPlaying(Sprite *s);
+void SpriteAnim_Draw(Sprite *s);
 void Sprite_SetAnimTime(Sprite *s, float t);
 unsigned char Sprite_AdvanceAnim(Sprite *s, float dt);
 }
@@ -142,7 +92,7 @@ extern "C" {
 void Object_JObjUpdate_870(clNormal3D *o, int flags);
 void Object_SetJObjScaleXYZ(clNormal3D *o, float x, float y, float z);
 void Object_SetAnimBinding(clNormal3D *o, Mtx m, int flag);
-void Object_SetColorAlphaOnly(clNormal3D *o, int idx, float a);
+void Object_SetColorAlphaOnly(clNormal3D *o, float a, int idx);
 void Object_DriveAnimMatrix(clNormal3D *o);
 void Object_RenderJObjTree(clNormal3D *o, int mask);
 }
@@ -224,9 +174,19 @@ static EmblemRes sEmblems[10] = {
 };
 
 static RankKey sRankKeys[26] = {
-    {1, 0}, {4, 0}, {1, 10}, {4, 0}, {1, 30}, {4, 0}, {1, 40}, {4, 0}, {1, 60}, {4, 0},
-    {1, 70}, {4, 0}, {1, 62}, {4, 0}, {1, 73}, {4, 0}, {0, 0}, {3, 0}, {0, 20}, {3, 0},
-    {0, 46}, {3, 0}, {0, 66}, {3, 0}, {0, 92}, {3, 0},
+    {1, 0}, {4, sRankKeys[2].value},
+    {1, 10}, {4, sRankKeys[4].value},
+    {1, 30}, {4, sRankKeys[6].value},
+    {1, 40}, {4, sRankKeys[8].value},
+    {1, 60}, {4, sRankKeys[10].value},
+    {1, 70}, {4, sRankKeys[12].value},
+    {1, 62}, {4, sRankKeys[14].value},
+    {1, 73}, {4, sRankKeys[16].value},
+    {0, 0}, {3, sRankKeys[18].value},
+    {0, 20}, {3, sRankKeys[20].value},
+    {0, 46}, {3, sRankKeys[22].value},
+    {0, 66}, {3, sRankKeys[24].value},
+    {0, 92}, {3, sRankKeys[26].value},
 };
 
 #ifdef __MWERKS__ /* two float literals of this unit (lbl_806DB6E0), named after compiling */
@@ -273,7 +233,7 @@ public:
 
     void UpdateSprites(unsigned char draw, float px, float py) {
         ItemEffectBus *st = kart->status;
-        if (!fn_8019FE78(sprL)) {
+        if (!SpriteAnim_IsPlaying(sprL)) {
             animOn = 0;
         }
         unsigned long long b = st->mask;
@@ -395,25 +355,6 @@ static inline unsigned char IsEmblemId(int id) {
     return r;
 }
 
-/* Deferred compilation emits these definitions in reverse order. */
-void FaceEffect_Dummy() {}
-
-void FaceEffect_ShiftRankKeys() {
-    sRankKeys[1].value = sRankKeys[2].value;
-    sRankKeys[3].value = sRankKeys[4].value;
-    sRankKeys[5].value = sRankKeys[6].value;
-    sRankKeys[7].value = sRankKeys[8].value;
-    sRankKeys[9].value = sRankKeys[10].value;
-    sRankKeys[11].value = sRankKeys[12].value;
-    sRankKeys[13].value = sRankKeys[14].value;
-    sRankKeys[15].value = sRankKeys[16].value;
-    sRankKeys[17].value = sRankKeys[18].value;
-    sRankKeys[19].value = sRankKeys[20].value;
-    sRankKeys[21].value = sRankKeys[22].value;
-    sRankKeys[23].value = sRankKeys[24].value;
-    sRankKeys[25].value = sRankKeys[26].value;
-}
-
 int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlot) {
     int res;
     if ((slot < 0 || slot > 3) && slot != 6) {
@@ -492,7 +433,7 @@ int FaceEffect_GetRes(int *flag, int *name, int *emblem, int slot, int chara, un
         ok = 0;
     } else if (VBlankValue_Get() == 1) {
         ok = 0;
-    } else if (!g_playerData.b19D) {
+    } else if (!g_playerData.camera) {
         ok = 0;
     } else if (!g_namCamFlag) {
         ok = 0;
@@ -557,15 +498,15 @@ clFaceEffect::clFaceEffect(KartRender *k, int p) {
     Object_SetJObjScaleXYZ(model, 0.05f, 0.05f, 0.05f);
     sprL = new Sprite(100, 0, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     sprR = new Sprite(100, 0, 0.0f, 0.0f, -1.0f, 1.0f, 0.0f, 1.0f);
-    sprL->prio = prio;
-    sprR->prio = prio;
+    sprL->layer = prio;
+    sprR->layer = prio;
 }
 
 clFaceEffect::~clFaceEffect() {
-    fn_80120A08(0x540);
-    fn_80120A08(0xC2F);
-    fn_80120A08(0xC30);
-    fn_80120A08(0xC31);
+    ReleaseResource(0x540);
+    ReleaseResource(0xC2F);
+    ReleaseResource(0xC30);
+    ReleaseResource(0xC31);
     if (model) {
         delete model;
         model = 0;
@@ -623,11 +564,11 @@ void clFaceEffect::UpdateIcon(unsigned char draw, float px, float py) {
     }
     if (timer != 0 && draw && animOn != 1) {
         ResCtrl r;
-        fn_80121E10(&r);
+        ResCtrl_Clear(&r);
         r.resId = resId;
         r.Show(px, py, 1.0f);
         r.SetScale(scale);
-        fn_8011FAFC(&r, prio);
+        SpriteHandle_DrawOnce(&r, prio);
     }
 }
 
@@ -644,8 +585,8 @@ void clFaceEffect::Update(unsigned char draw) {
     if (animOn == 1) {
         Sprite_AdvanceAnim(sprL, 0.0165f);
         Sprite_AdvanceAnim(sprR, 0.0165f);
-        fn_801A0004(sprL);
-        fn_801A0004(sprR);
+        SpriteAnim_Draw(sprL);
+        SpriteAnim_Draw(sprR);
     }
 }
 
@@ -682,8 +623,8 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
             glowSpeed = 0.1f;
         }
         if (mode == 0 || mode == 1) {
-            if (fn_8016C360(0xD3) == 1) {
-                fn_8016C394(0xD3);
+            if (SoundMgr_IsActive(0xD3) == 1) {
+                SoundMgr_Stop(0xD3);
             }
             SoundMgr_PlaySE(0xD3);
         }
@@ -722,8 +663,8 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
                 penRot = 200.0f;
                 sub = 2;
                 counter = 0;
-                if (fn_8016C360(0xD3) == 1) {
-                    fn_8016C394(0xD3);
+                if (SoundMgr_IsActive(0xD3) == 1) {
+                    SoundMgr_Stop(0xD3);
                 }
                 SoundMgr_PlaySE(0xD3);
             }
@@ -782,12 +723,12 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
     if (draw) {
         ResCtrl r;
         if (state == 2) {
-            fn_80121E10(&r);
+            ResCtrl_Clear(&r);
             r.resId = 0xC6C;
             r.Show(x + kGlowOffset[0], y + kGlowOffset[1], 1.0f);
             r.SetScale(0.4f * glow + 0.8f);
             r.SetColor((unsigned int)(255.0f * glow) | 0xFFFFFF00);
-            fn_8011FAFC(&r, 4);
+            SpriteHandle_DrawOnce(&r, 4);
         }
         if (state == 3) {
             Mtx m, s;
@@ -806,18 +747,18 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
             s[0][0] = 0.05f;
             PSMTXConcat(s, m, m);
             Object_SetAnimBinding(model, m, 0);
-            Object_SetColorAlphaOnly(model, 0, penAlpha);
+            Object_SetColorAlphaOnly(model, penAlpha, 0);
             Object_DriveAnimMatrix(model);
             Object_RenderJObjTree(model, 7);
         }
         float px2 = x;
         float py2 = y;
-        fn_80121E10(&r);
+        ResCtrl_Clear(&r);
         r.resId = kModeRes[mode];
         r.Show(px2, py2, 1.0f);
         r.SetScale(scale);
         r.SetColor((unsigned int)(255.0f * alpha) | 0xFFFFFF00);
-        fn_8011FAFC(&r, prio);
+        SpriteHandle_DrawOnce(&r, prio);
     }
 }
 
@@ -854,4 +795,3 @@ bool clFaceEffect::IsIdle() {
     return r;
 }
 
-__declspec(section ".ctors") static void (*const sFaceEffectInit)() = FaceEffect_ShiftRankKeys;

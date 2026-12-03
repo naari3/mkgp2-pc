@@ -54,7 +54,6 @@ extern "C" char clFlowKart_SetupTextLayout_rodata_8039F19C[];
 extern "C" char clFlowKart_SetupTextLayout_rodata_8039F1B4[];
 extern "C" char lbl_806DA1A8[];
 extern "C" char lbl_806DA1AC[];
-#pragma force_active on
 extern "C" const void *const clFlowKart_SetupTextLayout_rodata_8039F1C8[224] = {
     (void *)0x1AEB,
     (void *)0x1D04,
@@ -553,7 +552,6 @@ extern "C" const void *const clFlowKart_SetupTextLayout_rodata_8039F8E0[224] = {
     (void *)0x0,
     (void *)0x0
 };
-#pragma force_active reset
 extern "C" struct Vec2 {
     float x, y;
 };
@@ -564,45 +562,34 @@ static inline Vec2 operator+(const Vec2 &a, const Vec2 &b)
     r.y = a.y + b.y;
     return r;
 }
-struct TextManager;
-struct KartEntry {
-    char data[0x1C];
-};
-struct FlowKartView {
-    char pad0[4];
-    int kind;
-    char pad8[0x38];
-    int otherKind;
-    char pad44[0x18];
-    TextManager *texts[3];
-};
+#include "game/types/FlowPanel.h"
 extern "C" {
-extern KartEntry *clFlowKart_SetupTextLayout_data_806CFED0[2];
+extern FlowPanelEntry *clFlowKart_SetupTextLayout_data_806CFED0[2];
 extern Vec2 lbl_8039FC60[];
 extern const float lbl_806DA1C8;
 int isJapanese(void);
-unsigned char fn_801D92D0(FlowKartView *self, KartEntry *e);
-void fn_801F93EC(TextManager *tm, float x, float y);
-void fn_801F93D0(TextManager *tm, float x, float y);
+unsigned char FlowPanel_Open(FlowPanel *self, FlowPanelEntry *e);
+void TexMgr_SetPos(TextManager *tm, float x, float y);
+void TexMgr_SetScale(TextManager *tm, float x, float y);
 }
 
-extern "C" void clFlowKart_SetupTextLayout(FlowKartView *self, int kind)
+extern "C" void clFlowKart_SetupTextLayout(FlowPanel *self, int kind)
 {
-    if (fn_801D92D0(self, &clFlowKart_SetupTextLayout_data_806CFED0[isJapanese()][kind]) == 1) {
-        self->kind = kind;
+    if (FlowPanel_Open(self, &clFlowKart_SetupTextLayout_data_806CFED0[isJapanese()][kind]) == 1) {
+        self->layout = kind;
     } else {
-        self->otherKind = kind;
+        self->nextLayout = kind;
     }
-    if (isJapanese() == 1 && self->kind == 8) {
+    if (isJapanese() == 1 && self->layout == 8) {
         Vec2 p;
         p = lbl_8039FC60[0] + lbl_8039FC60[4];
-        fn_801F93EC(self->texts[0], p.x - lbl_806DA1C8, p.y);
+        TexMgr_SetPos(self->texts[0], p.x - lbl_806DA1C8, p.y);
         p = lbl_8039FC60[0] + lbl_8039FC60[5];
-        fn_801F93EC(self->texts[1], p.x - lbl_806DA1C8, p.y);
+        TexMgr_SetPos(self->texts[1], p.x - lbl_806DA1C8, p.y);
         p = lbl_8039FC60[0] + lbl_8039FC60[6];
-        fn_801F93EC(self->texts[2], p.x - lbl_806DA1C8, p.y);
+        TexMgr_SetPos(self->texts[2], p.x - lbl_806DA1C8, p.y);
         for (int i = 0; i < 3; i++) {
-            fn_801F93D0(self->texts[i], 0.7f, 0.7f);
+            TexMgr_SetScale(self->texts[i], 0.7f, 0.7f);
         }
     }
 }

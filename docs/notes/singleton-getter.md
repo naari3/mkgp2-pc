@@ -5,7 +5,7 @@ Approved by the repo owner on 2026-11-07.
 ## Shape in the target
 
 ```
-lwz    r3, lbl_806D10AC(r13)   ; or r0, then mr r3,r0
+lwz    r3, g_drawManager(r13)   ; or r0, then mr r3,r0
 cmplwi r3, 0
 bne    L
 li     r3, 0
@@ -16,10 +16,10 @@ Sites (2026-11-07):
 
 | Global | Sites |
 |---|---|
-| lbl_806D10AC (DrawManager) | 41 |
+| g_drawManager (DrawManager) | 41 |
 | lbl_806D109C | 39 |
-| lbl_806D10A0 | 12 |
-| lbl_806D10D0 | 6 |
+| g_rankLog | 12 |
+| g_itemBoxManager | 6 |
 | g_pInputState | 3 |
 | g_carObjectList | 2 |
 
@@ -45,5 +45,5 @@ static T* GetInstance() { if (ms_pInstance == 0) return 0; return ms_pInstance; 
 - Other no-op null checks remain rejected.
 
 Precedents written before this rule:
-- `src/game/anon_80211B10.cpp`
+- `src/game/clCGameDN.cpp`
 - `src/game/BtMode_RenderFrame.c`

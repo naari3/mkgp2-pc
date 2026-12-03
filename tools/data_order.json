@@ -1,0 +1,171 @@
+{
+  "src/game/clFloatCntSchedule.cpp": {
+    ".data": ["__vt__23clCntSchedulerInterface", "__vt__22clCntScheduleInterface", "lbl_804EC1E8", "__vt__18clFloatCntSchedule"],
+    ".rodata": ["lbl_803BFFD8", "lbl_803BFFF0", "lbl_803C0008"],
+    ".sdata": ["__RTTI__23clCntSchedulerInterface", "__RTTI__22clCntScheduleInterface", "__RTTI__18clFloatCntSchedule"]
+  },
+  "src/game/extlib.cpp": {
+    "_align8": ["id2"],
+    ".data": ["__vt__16clSceneInterface", "GXChannel_PushChannelColors_data_803FE0E0"],
+    ".rodata": ["lbl_80311C50", "id2", "@183", "@184"]
+  },
+  "src/game/clYokome.cpp": {
+    ".rodata": ["lbl_803C2D90", "lbl_803C2D9C", "rodata_803C2DA8", "lbl_803C2DE8", "lbl_803C2E04", "lbl_803C2E20", "lbl_803C2E34"]
+  },
+  "src/game/CardCreate_Page.cpp": {
+    ".data": ["CardCreate_Page_data_803FDE58", "CardCreate_Page_data_803FDE64", "jumptable_803FDE78", "jumptable_803FDEFC"]
+  },
+  "src/game/auto_ONKARTHIT_block.c": {
+    ".data": [
+      "CarObject_HandleItemEffect_data_803F75D0",
+      "data_803F75D0_data_803F75EC",
+      "__vt__11clCarObject",
+      "jumptable_803F7640",
+      "jumptable_803F7668",
+      "CarObjectManager_vtable_803F7690",
+      "CarObject_data_803F769C",
+      "__vt__12clCollPlayer"
+    ],
+    ".rodata": [
+      "lbl_802EDA00",
+      "lbl_802EDA0C",
+      "lbl_802EDA20",
+      "lbl_802EDA54",
+      "lbl_802EDA70",
+      "lbl_802EDA80",
+      "lbl_802EDAA4",
+      "lbl_802EDADC",
+      "lbl_802EDAF0",
+      "lbl_802EDB00",
+      "lbl_802EDB14"
+    ],
+    ".sdata": [
+      "data_803F75D0_data_806CEE00",
+      "__RTTI__11clCarObject",
+      "lbl_806CEE10",
+      "__RTTI__12clCollPlayer"
+    ]
+  },
+  "src/game/clTimeupDisp.cpp": {
+    ".data": ["lbl_804ECA88", "sdata_806D0358_data_804ECA94", "__vt__12clTimeupDisp", "lbl_804ECAC0", "lbl_804ECAD4", "sdata_806D0358_data_804ECAE8", "__vt__12clTimeupTime", "__vt__17clTimeupInterface", "__vt__16clCTaskInterface", "__vt__16clYTaskInterface"],
+    ".rodata": ["lbl_803C35F0", "lbl_803C3600", "lbl_803C3614", "lbl_803C3628", "lbl_803C364C", "lbl_803C365C"],
+    ".sdata": ["lbl_806D0358", "lbl_806D0360", "__RTTI__12clTimeupDisp", "lbl_806D0370", "__RTTI__17clTimeupInterface", "__RTTI__12clTimeupTime"]
+  },
+  "src/game/clFlowCard.cpp": {
+    "_align4": [
+      "jumptable_8049A948",
+      "jumptable_8049A96C",
+      "jumptable_8049A98C",
+      "jumptable_8049A9B0",
+      "clFlowCard",
+      "lbl_8039A30C",
+      "lbl_8039A31C",
+      "lbl_8039A32C",
+      "lbl_8039A33C",
+      "lbl_8039A364",
+      "lbl_8039A394",
+      "lbl_8039A3BC",
+      "lbl_8039A3E4",
+      "lbl_8039A40C",
+      "lbl_8039A434",
+      "lbl_8039A450",
+      "lbl_8039A468",
+      "lbl_8039A484",
+      "lbl_8039A498",
+      "lbl_8039A4D0",
+      "lbl_8039A4EC",
+      "lbl_8039A50C",
+      "lbl_8039A544",
+      "lbl_8039A558",
+      "lbl_8039A568",
+      "lbl_8039A57C",
+      "lbl_8039A590"
+    ],
+    ".rodata": [
+      "clFlowCard",
+      "lbl_8039A30C",
+      "lbl_8039A31C",
+      "lbl_8039A32C",
+      "lbl_8039A33C",
+      "lbl_8039A364",
+      "lbl_8039A394",
+      "lbl_8039A3BC",
+      "lbl_8039A3E4",
+      "lbl_8039A40C",
+      "lbl_8039A434",
+      "lbl_8039A450",
+      "lbl_8039A468",
+      "lbl_8039A484",
+      "lbl_8039A498",
+      "lbl_8039A4D0",
+      "lbl_8039A4EC",
+      "lbl_8039A50C",
+      "lbl_8039A544",
+      "lbl_8039A558",
+      "lbl_8039A568",
+      "lbl_8039A57C",
+      "lbl_8039A590"
+    ],
+    ".data": [
+      "jumptable_8049A948",
+      "jumptable_8049A96C",
+      "jumptable_8049A98C",
+      "jumptable_8049A9B0"
+    ]
+  },
+  "src/game/clMnPopup.cpp": {
+    ".rodata": ["lbl_803C2528", "lbl_803C2548", "lbl_803C2558"]
+  },
+  "src/game/CarBodyDamage.cpp": {
+    ".data": [
+      "data_803F7690_data_803F76B8",
+      "__vt__Q215nsCarBodyDamage19clTractorBeamDamage",
+      "data_803F7690_data_803F76D8",
+      "__vt__Q215nsCarBodyDamage12clSlipDamage",
+      "data_803F7690_data_803F76F8",
+      "__vt__Q215nsCarBodyDamage11clFlyDamage",
+      "data_803F7690_data_803F7718",
+      "__vt__Q215nsCarBodyDamage15clTornadoDamage",
+      "__vt__Q215nsCarBodyDamage14clDamageAction",
+      "data_803F7690_data_803F774C",
+      "__vt__Q215nsCarBodyDamage8clDamage"
+    ],
+    ".rodata": [
+      "lbl_802EDB68",
+      "lbl_802EDB90",
+      "lbl_802EDBB0",
+      "lbl_802EDBD0",
+      "lbl_802EDBF0",
+      "lbl_802EDC14"
+    ],
+    ".sdata": [
+      "lbl_806CEE20",
+      "data_803F7690_data_806CEE28",
+      "data_803F7690_data_806CEE30",
+      "data_803F7690_data_806CEE38",
+      "data_803F7690_data_806CEE40",
+      "data_803F7690_data_806CEE48"
+    ]
+  },
+  "src/game/clEzMenu.cpp": {
+    ".data": [
+      "data_804E5248_data_804E5248",
+      "__vt__8clEzMenu",
+      "data_804E5248_data_804E5278",
+      "__vt__12clIntCounter",
+      "__vt__18clCounterInterface"
+    ],
+    ".rodata": [
+      "lbl_803BDED8",
+      "lbl_803BDEE4",
+      "lbl_803BDEF8",
+      "lbl_803BDF0C"
+    ],
+    ".sdata": [
+      "data_804E5248_data_806CFFF0",
+      "__RTTI__8clEzMenu",
+      "data_804E5248_data_806D0000",
+      "__RTTI__12clIntCounter"
+    ]
+  }
+}

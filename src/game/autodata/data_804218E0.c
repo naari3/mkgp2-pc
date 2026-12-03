@@ -5,14 +5,12 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-/* layout as declared in src/game/fn_8010376C.c */
+/* layout as declared in src/game/Item_Tick_KartPart.c */
 typedef struct ScaleKey {
     float t[12];
     float v[12];
 } ScaleKey;
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 ScaleKey lbl_804218E0[3] = {
     { { 0.0f, 8.0f, 17.0f, 25.0f, 33.0f, 41.0f, 70.0f, 78.0f, 88.0f, 97.0f, 110.0f, 140.0f }, { 1.0f, 2.6036f, 1.5072f, 1.8807f, 1.6317f, 1.706f, 1.706f, 0.6193f, 1.0977f, 0.8751f, 0.999f, 1.0f } },
@@ -20,4 +18,3 @@ ScaleKey lbl_804218E0[3] = {
     { { 0.0f, 10.0f, 19.0f, 27.0f, 35.0f, 41.0f, 70.0f, 85.0f, 96.0f, 103.0f, 110.0f, 140.0f }, { 1.0f, 2.6036f, 1.381f, 1.8801f, 1.6317f, 1.7006f, 1.7006f, 0.5498f, 1.1018f, 0.8584f, 1.0002f, 1.0f } }
 };
 
-#pragma force_active reset

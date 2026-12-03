@@ -3,14 +3,15 @@
 #include "game/types/size_t.h"
 #include "game/singleton.h"
 #include "game/anon_8021BC44Private.h"
+#include "game/types/PlayerData.h"
 
 /*
- * 0x8021BC44..0x8021ED1C: time attack result scene (vtable TimeAttackResult_vtable_804EDD98,
- * base lbl_803FE0C8). Shows the lap time and rank, lets a new record enter
+ * 0x8021BC44..0x8021ED88: time attack result scene clCSSceneAccoladeTA (__vt__9clCGameKP 0x804EDD98,
+ * base __vt__16clSceneInterface). Shows the lap time and rank, lets a new record enter
  * its name, then offers the coin continue panel.
  *
- * anon_8021BC44_nm1 owns the rodata pool 0x803C5400..0x803C65E0
- * (src/game/anon_8021BC44_nm1_rodata.inc); its statics give the section anchor.
+ * clCSSceneAccoladeTA.cpp owns the rodata 0x803C5400..0x803C65E0
+ * (src/game/clCSSceneAccoladeTA_rodata.inc, then the compiler's literal pool).
  */
 
 void *operator new(size_t size);
@@ -18,57 +19,10 @@ void operator delete(void *p) throw();
 
 #include "game/types/InputState.h"
 
-struct ResCtrl {
-    int resId;
-    int field4, mode, fieldc;
-    unsigned char flag, pad11[3];
-    float x, y, z, width, height, field28, scaleX, scaleY;
-    unsigned int colors[4];
-    bool flipX;
-    bool flipY;
-    char pad46[2];
-    int tail[4];
-    ResCtrl();
-    ~ResCtrl() {}
-    void Show(float px, float py, float pz) {
-        flag = 1;
-        x = px;
-        y = py;
-        z = pz;
-    }
-    void SetSize(float w, float h) {
-        width = w;
-        height = h;
-    }
-    void SetColor(unsigned int c) {
-        colors[0] = c;
-        colors[1] = c;
-        colors[2] = c;
-        colors[3] = c;
-    }
-};
+#include "game/types/ResCtrl.h"
 
 /* 0x30-byte animated sprite (dtor Sprite_Destroy). */
-struct Sprite {
-    int x0;
-    int layer;
-    int x8;
-    float x;
-    float y;
-    float sx;
-    float sy;
-    char pad1C[4];
-    float alpha;
-    char pad24[0x30 - 0x24];
-    Sprite(int res, int a, int b);
-    Sprite(int res, int a, float x0, float x1, float y0, float y1, float z0, float z1);
-    ~Sprite();
-    void SetAnimParam(int key, short value);
-    void SetPos(float px, float py) {
-        x = px;
-        y = py;
-    }
-};
+#include "game/types/Sprite.h"
 
 template <class T> struct Own {
     T *p;
@@ -112,16 +66,14 @@ struct TextSprite {
     char pad01C[0x22C - 0x1C];
     float spacing;
     TextSprite();
+    ~TextSprite() {}
 };
 
 /* 0x230-byte text manager (ctor fn_80149214, dtor dtor_800869D0). */
-struct TextManager {
-    char pad[0x230];
-    TextManager();
-    ~TextManager();
-};
+#define TEXTMANAGER_EXTERN_DTOR
+#include "game/types/TextManager.h"
 
-/* Row of text sprites (ctor fn_802174A8, dtor dtor_80217404). */
+/* Row of text sprites (ctor TextRow_ctor, dtor dtor_80217404). */
 struct TextRow {
     PtrVec<TextSprite *> sprites;
     int layer;
@@ -156,28 +108,14 @@ struct SpriteBox {
     ~SpriteBox();
 };
 
-struct CoinPrompt {
-    char body[0x20];
-    CoinPrompt(int a, int b, int c, int d, int e);
-    ~CoinPrompt();
-};
+#include "game/types/SpritePairOwner.h"
 
 struct CreditHud {
     ~CreditHud();
 };
 
-struct clCSPartsInerface {
-    int obj;
-    unsigned char active;
-    float x, y;
-    float alpha;
-    void SetPos(float px, float py) { x = px; y = py; }
-    virtual ~clCSPartsInerface();
-    virtual void m0C();
-    virtual void m10();
-    virtual void Update();
-    virtual void Draw();
-};
+#define CLCSPARTS_EXTERN_DTOR
+#include "game/types/clCSPartsInerface.h"
 
 struct clCSPartsResultTimeNum : clCSPartsInerface {
     char pad18[0x1C - 0x18];
@@ -185,54 +123,30 @@ struct clCSPartsResultTimeNum : clCSPartsInerface {
     clCSPartsResultTimeNum(int res);
 };
 
-struct clCSPartsResultRecord : clCSPartsInerface {
+/* The time attack ranking board (game/clCSPartsTARanking.cpp); only the
+ * finished flag is used here. */
+struct clCSPartsTARanking : clCSPartsInerface {
     char pad18[0x24 - 0x18];
     unsigned char done;
     char pad25[0xD0 - 0x25];
-    ~clCSPartsResultRecord();
-    clCSPartsResultRecord();
+    ~clCSPartsTARanking();
+    clCSPartsTARanking();
 };
 
-struct TitlePart {
-    virtual void v08();
-    virtual void Release();
-    virtual void Update();
-    virtual void Draw();
-    unsigned char done;
+#include "game/types/clSceneInterface.h"
+
+/* The result-screen title scene (resultscene_nm1.cpp), reached through
+ * dynamic_cast from the scene factory's current scene. */
+struct clCSSceneGetTitle : clSceneInterface {
 };
 
-struct ItemMsgWnd {
-    char body[0x5C];
-    ItemMsgWnd();
-    ~ItemMsgWnd();
-};
+#include "game/types/clTimerDisp.h"
 
-struct CoinPopupDetail {
-    int pad00;
-    char list04[0xC];
-    int state;
-    int pad14;
-    int mode;
-    float rect[4];
-    char pad2C[0x24];
-    char list50[0x10];
-    Sprite *center;
-    char pad64[8];
-    float offs[8];
-    CoinPopupDetail(int a, int b, int c);
-    void SetRect(float x0, float y0, float x1, float y1);
-    unsigned char IsOpen() { return state == 1; }
-    int Choice() {
-        if (state < 2) {
-            return 2;
-        }
-        return mode;
-    }
-};
+#include "game/types/ChoicePanel.h"
 
 struct DetailHolder {
-    CoinPopupDetail *p;
-    DetailHolder(CoinPopupDetail *q) : p(q) {}
+    ChoicePanel *p;
+    DetailHolder(ChoicePanel *q) : p(q) {}
     ~DetailHolder();
 };
 
@@ -255,6 +169,7 @@ struct NameEntry {
     bool Done() { return state == 5; }
 };
 
+/* The time attack record, laid out like PlayerData raceTime..kart. */
 struct TaEntry {
     int time;
     unsigned char cup;
@@ -266,15 +181,6 @@ struct TaEntry {
     void Set(int k, int ch, int c, bool rev, bool lng, int cu, int t) { time = t; cup = cu; longRound = lng; reverse = rev; cc = c; chara = ch; kart = k; }
 };
 
-struct PlayerData {
-    char pad000[0x14];
-    TaEntry last;
-    char pad028[0x19B - 0x28];
-    unsigned char b19B;
-    unsigned char b19C;
-    char pad19D[0x1B1 - 0x19D];
-    unsigned char b1B1;
-};
 
 struct RecName {
     unsigned short c[6];
@@ -293,7 +199,6 @@ extern const float lbl_806DB06C[2];
 extern const float lbl_806DB074;
 extern const float lbl_806DB078;
 extern const float lbl_806DB07C;
-extern const float lbl_806DB080;
 extern const float lbl_806DB084;
 extern const float lbl_806DB08C;
 extern const float lbl_806DB090;
@@ -319,12 +224,10 @@ extern const float lbl_806DB0E8;
 extern const float lbl_806DB0EC;
 extern const float lbl_806DB0F0;
 extern const float lbl_806DB0F4;
-extern const float lbl_806DB0F8;
 extern const float lbl_806DB0FC;
 extern const float lbl_806DB100;
 extern const float lbl_806DB104;
 extern const float lbl_806DB108;
-extern const float lbl_806DB10C;
 extern const float lbl_806DB110;
 extern const float lbl_806DB114;
 extern const float lbl_806DB118;
@@ -338,30 +241,14 @@ extern const float lbl_806DB134;
 extern const float lbl_806DB140;
 extern const float lbl_806DB144;
 extern const float lbl_806DB148;
-extern const float lbl_806DB14C;
-extern const float lbl_806DB150;
-extern const float lbl_806DB154;
 extern const float lbl_806DB158;
-extern const float lbl_806DB15C;
-extern const float lbl_806DB160;
-extern const float lbl_806DB164;
-extern const float lbl_806DB168;
-extern const float lbl_806DB16C;
-extern const float lbl_806DB170;
-extern const float lbl_806DB174;
-extern const float lbl_806DB178;
-extern const float lbl_806DB17C;
-extern const float lbl_806DB180;
-extern const float lbl_806DB184;
 extern InputState *g_pInputState;
 extern char lbl_806DB088[4];
 extern char lbl_806DB138[8];
-extern char lbl_806D04A8[8];
-extern char lbl_806D04B0[8];
 extern TaEntry lbl_80679C88;
 extern PlayerData g_playerData;
-extern ItemMsgWnd *lbl_806D1A88;
-extern void *lbl_806D1A60;
+extern clTimerDisp *g_flowCardFader;
+extern void *g_flashFx;
 extern float g_totalRaceTime;
 extern int g_reverseRoundFlag;
 extern int g_longRoundFlag;
@@ -373,84 +260,74 @@ extern int g_roundIndex;
 int isJapanese(void);
 void DebugPrintf(const char *fmt, ...);
 void HSD_StateInvalidate(int state);
-void fn_8011FAB8(void);
-void fn_8011FAFC(ResCtrl *r, int layer);
-void fn_80121E10(ResCtrl *r);
+void SpriteHandle_DrawAllLayersThunk2(void);
+void SpriteHandle_DrawOnce(ResCtrl *r, int layer);
+void ResCtrl_Clear(ResCtrl *r);
 int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
 void SpriteHandle_Destroy(int sprite);
 void SpriteHandle_SetActiveFlag(int sprite, int active);
 void SpriteHandle_SetCornerAlpha(int sprite, unsigned char alpha);
 void SpriteHandle_RecomputeCull(int sprite);
-void fn_80144C1C(clCSPartsResultRecord *p);
-void **fn_80146000(void *vec, int index);
-void *fn_80160238(void);
-void *fn_80271340(void *p, int off, void *to, void *from, int a);
-void fn_80160588(CoinPopupDetail *p, int dir, bool b);
-void fn_8016039C(CoinPopupDetail *p);
-void fn_801618CC(CoinPopupDetail *p, int a, int b);
-void fn_80161888(CoinPopupDetail *p);
-int fn_80167744(int digit, float time);
-void fn_80167A24(int a, int b, float x, float y, float s, float sx, float sy, float alpha, float time);
-void fn_801685A4(int a, void *tex, float x, float y, float s, float sx, float sy, float alpha, ...);
-#ifdef __MWERKS__
-void fn_80169334(int a, int res, int c, float x, float y, float z, float s, float alpha);
-#else
-/* The definition orders its int and float parameters differently; see docs/notes/port_abi.md. */
-extern void fn_80169334(int, int, float, float, float, float, float, int);
-static inline void fn_80169334_Reordered(int a, int res, int c, float x, float y, float z, float s, float alpha) { fn_80169334(a, res, x, y, z, s, alpha, c); }
-#define fn_80169334 fn_80169334_Reordered
-#endif
-void fn_801695E0(int a, int res, int c, float x, float y, float alpha);
-void fn_801699D8(int a, int b);
+void clCSPartsTARanking_Show(clCSPartsTARanking *p);
+void **PtrVec_At(void *vec, int index);
+clSceneInterface *clCSSceneGetTitle_Create(void);
+void ChoicePanel_Update(ChoicePanel *p, int dir, bool b);
+void ChoicePanel_Draw(ChoicePanel *p);
+void ChoicePanel_Choose(ChoicePanel *p, int a, int b);
+void ChoicePanel_Close(ChoicePanel *p);
+int Time_GetClockDigit(int digit, float time);
+void Draw2D_TimeRGBA(int a, int b, float x, float y, float s, float sx, float sy, float alpha, float time);
+void Draw2D_TextF1RGBA(int a, void *tex, float x, float y, float s, float sx, float sy, float alpha, ...);
+void Draw2D_SpriteScaledAlpha(int a, float x, float y, float z, float s, float alpha, int res, int c);
+void SetRumbleOutput(int a, int b);
 unsigned char fn_80169DF0(void);
-float fn_8018A8D4(void);
-int fn_8018AD70(void);
-int fn_8018AE34(void);
-int fn_8018AEF8(void);
-int fn_8018AFC0(void);
-int fn_8018B088(void);
-void fn_8018B14C(unsigned short *buf);
-void fn_8018B248(void);
-const char *fn_8018B300(void);
-void fn_8018B31C(PlayerData *pd, int chara, int kart, int cc, int cup, int lng, int rev, int coins, int a, int b, int c, int d, float time);
-void fn_8018CC64(void);
-unsigned char fn_8019FE78(Sprite *s);
-void fn_801A0004(Sprite *s);
-void fn_801A0550(Sprite *s);
+float TaPassword_GetRecord(void);
+int TaPassword_GetDir(void);
+int TaPassword_GetType(void);
+int TaPassword_GetStage(void);
+int TaPassword_GetClass(void);
+int TaPassword_GetChara(void);
+void TaPassword_GetName(unsigned short *buf);
+void TaPassword_ClearSavedText(void);
+const char *TaPassword_GetText(void);
+void TaPassword_Build(PlayerData *pd, int chara, int kart, int cc, int cup, int lng, int rev, int coins, int a, int b, int c, int d, float time);
+void TaPassword_Clear(void);
+unsigned char SpriteAnim_IsPlaying(Sprite *s);
+void SpriteAnim_Draw(Sprite *s);
+void SpriteAnim_Preload(Sprite *s);
 void Sprite_AdvanceAnim(Sprite *s, float step);
 void Sprite_SetupAnim(Sprite *s, int a, int b, int c);
-void fn_801BDB60(NameEntry *n);
-void fn_801BE170(NameEntry *n);
-short fn_801D8DB4(int cup, int round, int idx);
-float fn_801D8D3C(int cup, int lng);
-void fn_801F8E90(TextSprite *t);
-void fn_801F8FCC(TextSprite *t, int mode);
-void fn_801F9014(TextSprite *t, const unsigned short *s, ...);
+void NameEntry_Draw(NameEntry *n);
+void NameEntry_Update(NameEntry *n);
+short Course_GetPreviewAnimId(int cup, int round, int idx);
+float Course_GetRecordCursorX(int cup, int lng);
+void TexMgr_ApplyAlign(TextSprite *t);
+void TexMgr_SetAlign(TextSprite *t, int mode);
+void TexMgr_SetTextureW(TextSprite *t, const unsigned short *s, ...);
 void TexMgr_SetTexture(TextSprite *t, const char *s, ...);
 void TexMgr_Apply(TextSprite *t);
-void fn_801F93EC(void *t, float x, float y);
+void TexMgr_SetPos(void *t, float x, float y);
 ItemDisplay *ItemDisplay_GetOrCreate(void);
 void ItemDisplay_Start(ItemDisplay *d, int id);
-void fn_8020AAD4(ItemDisplay *d);
-void fn_802170F0(TextRow *row, int alpha);
-void fn_8021713C(TextRow *row);
-void fn_80217298(TextRow *row, const char *text, unsigned char r, unsigned char g, unsigned char b, float spacing);
-void fn_80217390(TextRow *row);
-void fn_8021A0B0(void *fx);
-void fn_8021A0DC(void *fx);
-void fn_80232284(ItemMsgWnd *w, float t);
-void fn_8023CCCC(CoinPrompt *p, float a, float b);
-void fn_8023CCF8(CoinPrompt *p, float a, float b);
-void fn_8023CD24(CoinPrompt *p, float a, float b);
-void fn_8023CD3C(CoinPrompt *p, float a, float b);
-void fn_8023CD54(CoinPrompt *p);
-void fn_8023CDA8(CoinPrompt *p);
-void fn_8023CEB4(CoinPrompt *p);
-void fn_8023CFC8(CoinPrompt *p);
-void fn_8023CFD4(CoinPrompt *p);
-ModeInfo *fn_8024F588(void);
+void ItemDisplay_Hide(ItemDisplay *d);
+void TextRow_SetAlpha(TextRow *row, int alpha);
+void TextRow_Layout(TextRow *row);
+void TextRow_AddText(TextRow *row, const char *text, unsigned char r, unsigned char g, unsigned char b, float spacing);
+void TextRow_Draw(TextRow *row);
+void FlashFx_Hide(void *fx);
+void FlashFx_Show(void *fx);
+void clTimerDisp_SetTime(clTimerDisp *w, float t);
+void SpritePairOwner_SetBackHandlePos(SpritePairOwner *p, float a, float b);
+void SpritePairOwner_SetFrontHandlePos(SpritePairOwner *p, float a, float b);
+void SpritePairOwner_SetBackPos(SpritePairOwner *p, float a, float b);
+void SpritePairOwner_SetFrontPos(SpritePairOwner *p, float a, float b);
+void SpritePairOwner_Draw(SpritePairOwner *p);
+void SpritePairOwner_Tick(SpritePairOwner *p);
+void SpritePairOwner_Reset(SpritePairOwner *p);
+void SpritePairOwner_FadeOut(SpritePairOwner *p);
+void SpritePairOwner_FadeIn(SpritePairOwner *p);
+ModeInfo *RoundResult_GetInstance(void);
 void *GetTextureByIdAndLang(int id, int lang);
-const char *GetTextureByIdAndLang_s(int id, int lang);
 int GetEarnedCoins(void);
 int GetCoinMilage(PlayerData *pd);
 int TaRecord_GetLastInsertedRank(void);
@@ -466,7 +343,7 @@ void PtrVec_InsertFill(void *v, void *pos, int n, const void *val);
 }
 
 static inline void SetCourseAnim(Sprite *s, int key, int idx) {
-    s->SetAnimParam(key, fn_801D8DB4(g_cupId, g_roundIndex, idx));
+    s->SetAnimParam(key, Course_GetPreviewAnimId(g_cupId, g_roundIndex, idx));
 }
 
 static inline int IsReverse() {
@@ -484,8 +361,8 @@ static inline void SetInput(unsigned char en) {
     in->edge = 0;
 }
 
-static inline ItemMsgWnd *ItemMsg_Get() {
-    return lbl_806D1A88 ? lbl_806D1A88 : (lbl_806D1A88 = new ItemMsgWnd);
+static inline clTimerDisp *ItemMsg_Get() {
+    return g_flowCardFader ? g_flowCardFader : (g_flowCardFader = new clTimerDisp);
 }
 
 static inline void SetXY(Sprite *s, float x, float y) {
@@ -493,18 +370,18 @@ static inline void SetXY(Sprite *s, float x, float y) {
     s->y = y;
 }
 
-inline void CoinPopupDetail::SetRect(float x0, float y0, float x1, float y1) {
-    rect[0] = x0;
-    rect[1] = y0;
-    rect[2] = x1;
-    rect[3] = y1;
-    SetXY((Sprite *)*fn_80146000(list04, 0), rect[0], rect[1]);
-    SetXY((Sprite *)*fn_80146000(list04, 1), rect[2], rect[3]);
-    fn_801F93EC(*fn_80146000(list50, 0), rect[0] + offs[0], rect[1] + offs[1]);
-    fn_801F93EC(*fn_80146000(list50, 1), rect[0] + offs[2], rect[1] + offs[3]);
-    fn_801F93EC(*fn_80146000(list50, 2), rect[2] + offs[4], rect[3] + offs[5]);
-    fn_801F93EC(*fn_80146000(list50, 3), rect[2] + offs[6], rect[3] + offs[7]);
-    SetXY(center, 0.5f * (rect[2] - rect[0]) + rect[0], 0.5f * (rect[3] - rect[1]) + rect[1]);
+inline void ChoicePanel::SetRect(float x0, float y0, float x1, float y1) {
+    ax = x0;
+    ay = y0;
+    bx = x1;
+    by = y1;
+    SetXY((Sprite *)*PtrVec_At(&sprites, 0), ax, ay);
+    SetXY((Sprite *)*PtrVec_At(&sprites, 1), bx, by);
+    TexMgr_SetPos(*PtrVec_At(&labels, 0), ax + offs[0][0], ay + offs[0][1]);
+    TexMgr_SetPos(*PtrVec_At(&labels, 1), ax + offs[1][0], ay + offs[1][1]);
+    TexMgr_SetPos(*PtrVec_At(&labels, 2), bx + offs[2][0], by + offs[2][1]);
+    TexMgr_SetPos(*PtrVec_At(&labels, 3), bx + offs[3][0], by + offs[3][1]);
+    SetXY(cursor, 0.5f * (bx - ax) + ax, 0.5f * (by - ay) + ay);
 }
 
 inline NameEntry::~NameEntry() {
@@ -517,12 +394,12 @@ inline NameEntry::~NameEntry() {
         }
     }
     SetInput(0);
-    if (lbl_806D1A88 != 0) {
-        delete lbl_806D1A88;
-        lbl_806D1A88 = 0;
+    if (g_flowCardFader != 0) {
+        delete g_flowCardFader;
+        g_flowCardFader = 0;
     }
-    fn_801699D8(0, 0);
-    fn_801699D8(1, 0);
+    SetRumbleOutput(0, 0);
+    SetRumbleOutput(1, 0);
 }
 
 inline SpriteBox::SpriteBox(ResCtrl *rc, int layer) {
@@ -565,10 +442,10 @@ struct RecordBanner {
     void Update();
     void Draw() {
         if (state == 0 || state == 2) {
-            fn_801A0004(flash.p);
+            SpriteAnim_Draw(flash.p);
         }
-        fn_80217390(&rows[0]);
-        fn_80217390(&rows[1]);
+        TextRow_Draw(&rows[0]);
+        TextRow_Draw(&rows[1]);
     }
 };
 
@@ -596,32 +473,9 @@ struct Blink {
     }
 };
 
-struct FadeTrack {
-    unsigned char active;
-    float from;
-    float to;
-    float speed;
-    float t;
-    float value;
-    FadeTrack() : speed(lbl_806DB074), t(lbl_806DB074) {}
-    void Set(float f, float e, float s) {
-        from = f;
-        to = e;
-        speed = s;
-        t = lbl_806DB074;
-        value = f;
-        active = 1;
-    }
-    void Step() {
-        if (active == 1) {
-            value = from * (lbl_806DB07C - t) + to * t;
-            t += speed;
-            if (t > lbl_806DB07C) {
-                t = lbl_806DB07C;
-            }
-        }
-    }
-};
+#define FADETRACK_ZERO lbl_806DB074
+#define FADETRACK_ONE lbl_806DB07C
+#include "game/types/FadeTrack.h"
 
 struct FadeObj {
     virtual ~FadeObj();
@@ -659,10 +513,10 @@ struct FadeObj {
                     sprite->alpha = tracks[0].value;
                 }
                 if (tracks[1].active == 1) {
-                    sprite->sx = tracks[1].value;
+                    sprite->scaleX = tracks[1].value;
                 }
                 if (tracks[2].active == 1) {
-                    sprite->sy = tracks[2].value;
+                    sprite->scaleY = tracks[2].value;
                 }
                 if (tracks[3].active == 1) {
                     sprite->x = tracks[3].value;
@@ -677,11 +531,11 @@ struct FadeObj {
     void Render() {
         if (shown) {
             if (sprite != 0) {
-                fn_801A0004(sprite);
+                SpriteAnim_Draw(sprite);
             }
             Draw();
             if (flush == 1) {
-                fn_8011FAB8();
+                SpriteHandle_DrawAllLayersThunk2();
             }
         }
     }
@@ -698,9 +552,9 @@ struct FadeText : FadeObj {
         tracks[3].Set(lbl_806DB09C, lbl_806DB09C, lbl_806DB07C);
         tracks[4].Set(x, x, lbl_806DB07C);
         text.visible = 1;
-        fn_801F8FCC(&text, 1);
-        fn_801F9014(&text, s);
-        fn_801F8E90(&text);
+        TexMgr_SetAlign(&text, 1);
+        TexMgr_SetTextureW(&text, s);
+        TexMgr_ApplyAlign(&text);
         r = 0xFF;
         g = 0xFF;
         b = 0xFF;
@@ -711,9 +565,9 @@ struct FadeText : FadeObj {
         tracks[3].Set(lbl_806DB09C, lbl_806DB09C, lbl_806DB07C);
         tracks[4].Set(x, x, lbl_806DB07C);
         text.visible = 1;
-        fn_801F8FCC(&text, 1);
+        TexMgr_SetAlign(&text, 1);
         TexMgr_SetTexture(&text, s);
-        fn_801F8E90(&text);
+        TexMgr_ApplyAlign(&text);
         r = 0xFF;
         g = 0xFF;
         b = 0xFF;
@@ -723,7 +577,7 @@ struct FadeText : FadeObj {
     virtual void _keyT();
     void SetSpacing(float sp) {
         text.spacing = sp;
-        fn_801F8E90(&text);
+        TexMgr_ApplyAlign(&text);
     }
 };
 
@@ -732,7 +586,7 @@ struct CoinContinue {
     int state;
     float timer;
     DetailHolder detail;
-    Own<CoinPrompt> prompt;
+    Own<SpritePairOwner> prompt;
     PtrVec<FadeObj *> objs;
     CoinContinue();
     ~CoinContinue();
@@ -745,10 +599,7 @@ static inline unsigned int PackColor(int r, int g, int b, int a) {
     return ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF);
 }
 
-#include "game/types/SceneBase.h"
-
-struct TimeAttackResult : SceneBase {
-    virtual void _key();
+struct clCSSceneAccoladeTA : clSceneInterface {
     int state;
     float timer;
     float x10;
@@ -762,17 +613,17 @@ struct TimeAttackResult : SceneBase {
     float fade;
     CreditHud *credit;
     clCSPartsResultTimeNum *digits[9];
-    clCSPartsResultRecord *record;
+    clCSPartsTARanking *record;
     RecordBanner *banner;
-    TitlePart *title;
+    clCSSceneGetTitle *title;
     CoinContinue *coin;
     RecName name;
     NameEntry *entry;
-    Own<CoinPrompt> prompt;
+    Own<SpritePairOwner> prompt;
     Own<Sprite> course;
     Own<Blink> blink;
-    TimeAttackResult();
-    ~TimeAttackResult();
+    clCSSceneAccoladeTA();
+    ~clCSSceneAccoladeTA();
     void Destroy();
     void Update();
     void Draw();

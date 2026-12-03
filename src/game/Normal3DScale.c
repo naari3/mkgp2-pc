@@ -1,9 +1,3 @@
-#include "game/types/c_region.h"
-C_REGION_BEGIN
-/* Native C++ draft: 99.90991% text, exact 1332-byte primary size.
- * Kept NonMatching: final animation count/cursor register allocation
- * remains different from the target. */
-C_REGION_END
 #pragma cplusplus on
 struct JObj;
 typedef void (*AnimCallback)(void);
@@ -88,8 +82,8 @@ static inline void RequestSelf(Normal3D *self) {
     }
 }
 static inline int HasDObj(JObj *node) { if (node->flags & 0x4020) return 0; return 1; }
-extern "C" int clNormal3D_SetScale(Normal3D *self, Normal3D *source,
-    float frame, float x, float y, float z)
+extern "C" int clNormal3D_SetScale(Normal3D *self, float frame,
+    Normal3D *source, float x, float y, float z)
 {
     if (self->root == 0) return 0;
     self->changed = 1;
@@ -155,4 +149,3 @@ extern "C" int clNormal3D_SetScale(Normal3D *self, Normal3D *source,
     }
     return 1;
 }
-#pragma cplusplus off

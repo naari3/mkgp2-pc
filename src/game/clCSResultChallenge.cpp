@@ -1,0 +1,866 @@
+
+/* sdata symbols referenced from asm */
+extern unsigned char lbl_806D7CC0[4];
+/*
+ * 0x80147470..0x8014CE74: race HUD controllers (lap/record panels,
+ * countdowns and their text holders).
+ */
+
+#include "game/types/VObj.h"
+#include "game/types/PlayerData.h"
+
+#include "game/types/VObjC.h"
+
+#include "game/types/Pad14.h"
+
+#include "game/types/VObj14.h"
+
+#include "game/types/Countdown.h"
+
+#include "game/types/LapSlot.h"
+
+#include "game/types/LapCtrl.h"
+
+#include "game/types/clYTaskInterface.h"
+
+#include "game/types/Spark.h"
+
+#include "game/types/StepHolder.h"
+
+#include "game/types/KartVariant.h"
+
+#include "game/types/CountEntry.h"
+
+#include "game/types/CountList.h"
+
+
+#include "game/types/CdHolder.h"
+
+
+inline bool Countdown_Tick(Countdown *c) {
+    if (c->delay > 0) {
+        c->delay--;
+        return 0;
+    }
+    if (c->state == 1) {
+        c->state = 2;
+    }
+    return c->state <= 0;
+}
+
+/* TOP-END */
+
+extern "C" {
+void MemoryManager_TimedFree(void *p);
+const char *GetTextureByIdAndLang(int id, int lang);
+void PreloadResource(int id);
+void TexMgr_Apply(struct TextManager *t);
+void TexMgr_Init(void *t);
+void TexMgr_SetTexture(struct TextManager *t, const char *s, ...);
+extern int g_cupId;
+extern const float lbl_806D7C2C;
+void *GetInputManager(void);
+class HudInput *InputMgr_GetPlayer(void *mgr, int idx);
+extern const float lbl_806D7C38;
+extern const float lbl_806D7C40;
+void SoundMgr_Play(int id);
+unsigned char IsCardValid(void);
+void SpriteHandle_DrawSingleLayer(int layer);
+void SpriteHandle_DrawOnce(void *ctrl, int layer);
+void clCSModel_SetAlpha(void *model, float a);
+void clCSModel_SetRotationY(void *m, float a);
+void clCSModel_SetScale(void *m, float x, float y, float z);
+void clCSModel_SetScreenPos(void *m, float x, float y);
+void ConfettiField_Draw(void *p);
+void TextRenderer_Draw(void *ctx, void *tm, int layer);
+void *TextRenderer_GetInstance(void);
+extern const float lbl_806D7C74;
+extern const float lbl_806D7C78;
+extern const float lbl_806D7C7C;
+extern const float lbl_806D7C80;
+extern const float lbl_806D7C84;
+extern const float lbl_806D7C88;
+extern const float lbl_806D7C8C;
+float Cosf_LUT_Wrap(float a);
+float Sinf_LUT_Wrap(float a);
+void ConfettiField_Update(void *p);
+int rand(void);
+extern const float lbl_806D7C6C;
+extern const float lbl_806D7C90;
+void ReleaseResource(int id);
+void ConfettiField_dtor(void *p, int flag);
+extern void fn_801F8E54();
+int Clamp_Int(int v, int lo, int hi);
+int GetCoinCount(void);
+void clCSModel_SetPos(void *m, float x, float y, float z);
+void clCSModel_SetScreenScale(void *m, float a, float b);
+extern const float lbl_806D7C98;
+extern "C" void DebugPrintf(const char *, ...);
+void TexMgr_ApplyAlign(void *);
+void TexMgr_SetPos(void *, float, float);
+int isJapanese(void);
+extern unsigned long strlen(const char *);
+extern const float lbl_806D7C9C;
+extern const float lbl_806D7CA0;
+extern const float lbl_806D7CA4;
+extern const float lbl_806D7CA8;
+extern const float lbl_806D7CAC;
+extern const float lbl_806D7CB0;
+extern const float lbl_806D7CB4;
+extern const float lbl_806D7CB8;
+extern const float lbl_806D7CBC;
+extern const float lbl_806D7CC4;
+extern const float lbl_806D7CC8;
+extern const float lbl_806D7CCC;
+extern const float lbl_806D7CD0;
+extern const float lbl_806D7CD4;
+void __ct__13clCSKartModelFiUc(void *m, int kart, int flag);
+void clCSModel_SetColor(void *model, float r, float g, float b, float a);
+void PreviewModel_Queue(void *model, int a);
+void clCSResultChallenge_Load(void);
+void clCSResultChallenge_TickHud(StepHolder *self);
+extern "C" void ChallengeResultHud_Update(HudResSet *set);
+void ChallengeResultHud_AnimResult(struct HudResSet *o);
+void ChallengeResultHud_AnimExtra(struct HudResSet *o);
+
+}
+
+
+/* The record panel's sprite set, as real classes: the constructor
+ * (HudResSet_ctor) builds the member arrays itself and its exception table
+ * names their destructors. The shared headers game/types/ResTrio.h and
+ * HudResSet.h still describe the same objects as raw byte arrays for the
+ * units that have not been converted. */
+struct HRes {
+    int resId;
+    int pad_4;
+    int mode;
+    int pad_C;
+    unsigned char flag;
+    char pad11[3];
+    float x;
+    float y;
+    float z;
+    float width;
+    float height;
+    float pad_28;
+    float scaleX;
+    float scaleY;
+    unsigned int colors[4];
+    char pad44[0x58 - 0x44];
+    HRes();
+    ~HRes();
+    void Show(float px, float py, float pz) {
+        flag = 1;
+        x = px;
+        y = py;
+        z = pz;
+    }
+    void SetColors(unsigned int c) {
+        int j;
+        for (j = 0; j < 4; j++) {
+            colors[j] = c;
+        }
+    }
+};
+
+#define TEXTMANAGER_EXTERN_CTOR /* defined in clCSResultChallenge_text.inc */
+#include "game/types/TextManager.h"
+
+struct ResTrio {
+    HRes res[3];
+    ~ResTrio() {}
+};
+
+struct HudResState {
+    int state;
+    int layer;
+    int timer;
+    unsigned char skipCheck;
+    HudResState(int ly) : state(0), layer(ly), timer(0), skipCheck(0) {}
+};
+
+struct HudResSet : HudResState {
+    HudResSet(int coins, int param, int ly);
+    HRes res[11];
+    TextManager texts[3];
+    ResTrio tail;
+    ~HudResSet() {}
+};
+
+struct HudResHolder {
+    HudResSet *p;
+    HudResHolder(HudResSet *q) : p(q) {}
+    ~HudResHolder() throw();
+};
+
+#include "game/types/PtrHolder.h"
+
+struct ObjTrio {
+    int f0;
+    VObj *objs[3];
+    void SetColor(float a) {
+        int i;
+        for (i = 0; i < 3; i++) {
+            clCSModel_SetColor(objs[i], 2.0f, 2.0f, 2.0f, a);
+        }
+    }
+    void Apply() {
+        int i;
+        for (i = 0; i < 3; i++) {
+            PreviewModel_Queue(objs[i], f0);
+        }
+    }
+    ~ObjTrio() {
+        int i;
+        for (i = 0; i < 3; i++) {
+            delete objs[i];
+        }
+    }
+    static void operator delete(void *p) {
+        MemoryManager_TimedFree(p);
+    }
+};
+
+struct ObjPair {
+    int f0;
+    VObj *objs[2];
+    void SetAlpha(float a) {
+        int i;
+        for (i = 0; i < 2; i++) {
+            clCSModel_SetAlpha(objs[i], a);
+        }
+    }
+    void Apply() {
+        int i;
+        for (i = 0; i < 2; i++) {
+            PreviewModel_Queue(objs[i], f0);
+        }
+    }
+    ~ObjPair() {
+        int i;
+        for (i = 0; i < 2; i++) {
+            delete objs[i];
+        }
+    }
+    static void operator delete(void *p) {
+        MemoryManager_TimedFree(p);
+    }
+};
+
+#include "game/types/ResultFader.h"
+
+#include "game/types/Pad14F.h"
+
+#include "game/types/VObj14F.h"
+
+#include "game/types/VObjCF.h"
+
+#include "game/types/HudInput.h"
+
+
+#include "game/types/HudRankSlot.h"
+
+#include "game/types/HudModel.h"
+
+
+#include "game/types/clResultTask.h"
+
+
+
+class clCSModel : public VObj {
+public:
+    char pad4[0x1C];
+    clCSModel(const char *file, int flag);
+};
+
+#include "game/types/ConfettiField.h"
+
+class clCpopSuccess : public clCTaskInterface {
+public:
+    char pad10[0x10];
+    clCpopSuccess(int layer, int flag);
+    static clCTaskInterface *Create(int layer) {
+        return new clCpopSuccess(layer, 0);
+    }
+};
+
+class clCpopFail : public clCTaskInterface {
+public:
+    char pad10[0x4];
+    clCpopFail(int layer, int flag);
+    static clCTaskInterface *Create(int layer) {
+        return new clCpopFail(layer, 0);
+    }
+};
+
+class clCSResultChallenge : public clCTaskInterface {
+public:
+    unsigned char active;
+    int layer;
+    int state;
+    float t;
+    int mode;
+    PtrHolder coinModel;
+    PtrHolder sparkModel;
+    float cx;
+    float cy;
+    char pad34[4];
+    float rot;
+    float rotSpeed;
+    Spark sparks[5];
+    ConfettiField *confetti;
+    clCTaskInterface *counter;
+    HudResHolder step;
+    unsigned char glow;
+    clCSResultChallenge(int layer, unsigned char active, int mode, int id);
+    virtual ~clCSResultChallenge();
+    virtual void Finish();
+    virtual void Update();
+    virtual void Draw();
+    static clCSResultChallenge *CheckType(clYTaskInterface *);
+};
+
+
+#include "src/game/clCSResultChallenge_text.inc"
+
+struct TexIdPair {
+    int a;
+    int b;
+};
+
+/* .rodata 0x80362778..0x80362858 (record HUD). */
+extern const float clCSResultChallenge_rodata_80362778[3] = {0.0f, 0.0f, 0.0f};
+static const float sRecordModelPos[3] = {0.0f, 0.0f, -5.0f};
+extern const TexIdPair g_challengeCupTexIds[8] = {
+    {0, 0}, {0x8D, 0x92}, {0x8E, 0x93}, {0x8E, 0x93},
+    {0x8F, 0x94}, {0, 0}, {0x8B, 0x90}, {0x8C, 0x91},
+};
+static const short sRecordDigitTex[10] = {
+    0x23E7, 0x23E9, 0x23EB, 0x23ED, 0x23EF, 0x23F1, 0x23F3, 0x23F5, 0x23F7, 0x23F9,
+};
+/* ASSUMED, not in the target (matching_rules §0, dead-stripped user rule): uncalled
+ * type check reproduces the original RTTI-name pool order. */
+clCSResultChallenge *clCSResultChallenge::CheckType(clYTaskInterface *p) {
+    return dynamic_cast<clCSResultChallenge *>(p);
+}
+static const char sRecordCoinModel[] = "mario_coin.dat";
+static const char sRecordKiraModel[] = "k_kira13.dat";
+static const char sRecordParamFmt[] = "Param : %d, Coin : %d\n";
+
+extern "C" void clCSResultChallenge_Load(void) {
+    PreloadResource(0x16D8);
+    PreloadResource(0x14BA);
+    PreloadResource(0x16D1);
+    PreloadResource(0x16D2);
+    TextManager tm;
+    tm.font = 1;
+    TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x8A, -1));
+    TexMgr_Apply(&tm);
+    int idx = g_cupId - 8;
+    if (idx != 9 && idx != 6) {
+        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
+        TexMgr_Apply(&tm);
+        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
+        TexMgr_Apply(&tm);
+    }
+}
+
+#pragma auto_inline off
+extern "C" void clCSResultChallenge_TickHud(StepHolder *self) {
+    ChallengeResultHud_Update(self->step);
+    if (self->step->state == 5) {
+        self->t = lbl_806D7C2C;
+        self->state = 4;
+    }
+}
+#pragma auto_inline reset
+
+
+/* Views of the HudResSet sub-objects touched by the intro steps. */
+static inline unsigned int HudColor_SetAlpha(unsigned int c, int a) {
+    return (c & ~0xFF) | (unsigned char)a;
+}
+static inline int HudColor_SetAlpha(int c, int a) {
+    return (c & ~0xFF) | (unsigned char)a;
+}
+static inline void HudTexts_SetColor(HudResSet *o, int c, int a) {
+    c = (c & ~0xFF) | (a & 0xFF);
+    for (int i = 0; i < 3; i++) {
+        o->texts[i].color = c;
+    }
+}
+static inline void HudRes_SetColor(HRes *r, unsigned int c) {
+    r->colors[0] = c;
+    r->colors[1] = c;
+    r->colors[2] = c;
+    r->colors[3] = c;
+}
+
+static inline void HudTail_SetScale(HudResSet *o, float sx, float sy) {
+    for (int i = 0; i < 3; i++) {
+        o->tail.res[i].scaleX = sx;
+        o->tail.res[i].scaleY = sy;
+    }
+}
+
+extern "C" void ChallengeResultHud_Update(HudResSet *set) {
+    HudResSet *o = set;
+
+    switch (o->state) {
+    case 0:
+        if (o->timer <= 15) {
+            HudTail_SetScale(o, 1.0f, o->timer / 15.0f);
+        } else if (o->timer >= 45) {
+            o->state = 1;
+            o->timer = 0;
+        }
+        break;
+    case 1:
+        if (o->timer <= 20) {
+            int a = (int)(255.0f * (o->timer / 20.0f));
+            unsigned int color = HudColor_SetAlpha(0xFFFFFF00u, a);
+            for (int i = 0; i < 3; i++) {
+                o->texts[i].color = HudColor_SetAlpha((int)0xFFFFFF00, a);
+            }
+            o->res[0].colors[0] = color;
+            o->res[0].colors[1] = color;
+            o->res[0].colors[2] = color;
+            o->res[0].colors[3] = color;
+        } else if (o->timer >= 80) {
+            o->state = 2;
+            o->timer = 0;
+            if (o->skipCheck == 0) {
+                o->state = 3;
+            }
+        }
+        break;
+    case 2:
+        ChallengeResultHud_AnimExtra(set);
+        break;
+    case 3:
+        ChallengeResultHud_AnimResult(set);
+        break;
+    case 4: {
+        HudInput *in = InputMgr_GetPlayer(GetInputManager(), 0);
+        if (!(in->v18() >= 0.7f)) {
+            in->Pressed(0x2000);
+        }
+        o->state = 5;
+        o->timer = 0;
+        break;
+    }
+    case 5:
+        return;
+    }
+    o->timer++;
+}
+
+extern "C" void ChallengeResultHud_AnimResult(HudResSet *set) {
+    HudResSet *o = set;
+
+    if (1 == o->timer) {
+        SoundMgr_Play(0x71);
+    }
+    if (o->timer < 20) {
+        float t = o->timer / 20.0f;
+        int a = (int)(3.0f * (255.0f * t));
+        if (a > 255) {
+            a = 255;
+        }
+        float s = 0.2f * t + 1.1f;
+        for (int i = 1; i < 5; i++) {
+            o->res[i].scaleX = s;
+            o->res[i].scaleY = s;
+        }
+        unsigned int color;
+        color = HudColor_SetAlpha(0xFFFFFF00, a);
+        for (int i = 1; i < 5; i++) {
+            HudRes_SetColor(&o->res[i], color);
+        }
+    } else if (o->timer >= 30) {
+        if (o->timer < 45) {
+            float t = (o->timer - 30) / 15.0f;
+            int a = (int)(255.0f * (t = 1.0f - t));
+            float s = 0.2f * t + 1.1f;
+            for (int i = 1; i < 5; i++) {
+                o->res[i].scaleX = s;
+                o->res[i].scaleY = s;
+            }
+            for (int i = 1; i < 3; i++) {
+                HudRes_SetColor(&o->res[i], 0xFFFFFFFF);
+            }
+            unsigned int color = HudColor_SetAlpha(0xFFFFFF00, a);
+            for (int i = 3; i < 5; i++) {
+                HudRes_SetColor(&o->res[i], color);
+            }
+        } else if (o->timer >= 90) {
+            { o->state = 4;
+            o->timer = 0; }
+        }
+    }
+}
+
+extern "C" void ChallengeResultHud_AnimExtra(HudResSet *set) {
+    HudResSet *o = set;
+
+    if (o->timer < 20) {
+        float t = o->timer / 20.0f;
+        int a = (int)(3.0f * (255.0f * t));
+        if (a > 255) {
+            a = 255;
+        }
+        float s = 0.2f * t + 1.0f;
+        for (int i = 5; i < 9; i++) {
+            o->res[i].scaleX = s;
+            o->res[i].scaleY = s;
+        }
+        unsigned int color = HudColor_SetAlpha(0xFFFFFF00, a);
+        for (int i = 5; i < 11; i++) {
+            HudRes_SetColor(&o->res[i], color);
+        }
+    } else if (o->timer >= 30) {
+        if (o->timer < 45) {
+            int a = (int)(255.0f * (1.0f - (o->timer - 30) / 15.0f));
+            float s = 0.2f * (1.0f - (o->timer - 30) / 15.0f) + 1.0f;
+            for (int i = 5; i < 9; i++) {
+                o->res[i].scaleX = s;
+                o->res[i].scaleY = s;
+            }
+            for (int i = 5; i < 8; i++) {
+                HudRes_SetColor(&o->res[i], 0xFFFFFFFF);
+            }
+            unsigned int color = HudColor_SetAlpha(0xFFFFFF00, a);
+            for (int i = 8; i < 11; i++) {
+                HudRes_SetColor(&o->res[i], color);
+            }
+        } else if (o->timer >= 90) {
+            o->state = 3;
+            o->timer = 0;
+        }
+    }
+}
+
+#include "game/types/ResCtrl.h"
+
+inline void ResTrio_Draw(ResTrio *t, int layer) {
+    SpriteHandle_DrawOnce(&t->res[0], layer);
+    SpriteHandle_DrawOnce(&t->res[1], layer);
+    SpriteHandle_DrawOnce(&t->res[2], layer);
+}
+
+inline void HudResSet_Draw(HudResSet *res) {
+    int i;
+    void *ctx = TextRenderer_GetInstance();
+    ResTrio_Draw(&res->tail, res->layer);
+    for (i = 0; i < 3; i++) {
+        TextRenderer_Draw(ctx, &res->texts[i], res->layer);
+    }
+    for (i = 0; i < 11; i++) {
+        SpriteHandle_DrawOnce(&res->res[i], res->layer);
+    }
+}
+
+inline void Record_DrawSparks(clCSResultChallenge *self) {
+    int i;
+    for (i = 0; i < 5; i++) {
+        if (self->sparks[i].life >= 0) {
+            float a = lbl_806D7C38 - self->sparks[i].life / lbl_806D7C88;
+            clCSModel_SetScreenPos(((VObjC *)self->sparkModel.p), self->sparks[i].x, self->sparks[i].y);
+            clCSModel_SetAlpha(((VObjC *)self->sparkModel.p), a);
+            float sc = lbl_806D7C8C * a;
+            clCSModel_SetScale(((VObjC *)self->sparkModel.p), sc, sc, sc);
+            ((VObjC *)self->sparkModel.p)->vC();
+        }
+    }
+}
+
+#pragma use_lmw_stmw on
+void clCSResultChallenge::Draw() {
+    ResCtrl rc;
+    rc.SetColor(this->glow);
+    rc.mode = 2;
+    rc.SetSize(lbl_806D7C74, lbl_806D7C78);
+    rc.Show(lbl_806D7C7C, lbl_806D7C80, lbl_806D7C38);
+    SpriteHandle_DrawOnce(&rc, this->layer);
+    SpriteHandle_DrawSingleLayer(this->layer);
+    if (this->state == 0 && this->counter->CanDraw() == 1) {
+        this->counter->Draw();
+    }
+    if (IsCardValid() == 1 && this->active == 1) {
+        ConfettiField_Draw(this->confetti);
+    }
+    HudResSet_Draw(this->step.p);
+    clCSModel_SetScreenPos(((VObjC *)this->coinModel.p), this->cx, this->cy);
+    clCSModel_SetRotationY(((VObjC *)this->coinModel.p), lbl_806D7C84 * this->rot);
+    ((VObjC *)this->coinModel.p)->vC();
+    Record_DrawSparks(this);
+}
+#pragma use_lmw_stmw reset
+
+inline void Record_SpawnSpark(clCSResultChallenge *self) {
+    int i;
+    for (i = 0; i < 5; i++) {
+        if (self->sparks[i].life < 0) {
+            float ang = rand() % 360;
+            self->sparks[i].x = 90.0f * Cosf_LUT_Wrap(ang) + self->cx;
+            self->sparks[i].y = 90.0f * Sinf_LUT_Wrap(ang) + self->cy;
+            self->sparks[i].life = 0;
+            return;
+        }
+    }
+}
+
+void clCSResultChallenge::Update() {
+    int i;
+    switch (this->state) {
+    case 0:
+        if (this->counter->CanUpdate() == 1) {
+            this->counter->Update();
+        }
+        if (this->counter->finishState >= 2) {
+            this->t = lbl_806D7C2C;
+            this->state = 1;
+            if (g_cupId == 13 && this->active == 1) {
+                this->state = 3;
+            }
+            if (!IsCardValid()) {
+                this->state = 4;
+            }
+        }
+        break;
+    case 3:
+        if (this->t >= 160.0f) {
+            this->state = 1;
+            this->t = lbl_806D7C2C;
+        }
+        break;
+    case 1: {
+        float t = this->t;
+        int frame = (int)t;
+        if (t < 60.0f) {
+            this->cy = 550.0f * Sinf_LUT_Wrap(90.0f * (t / 60.0f)) + 200.0f;
+            this->rotSpeed = 30.0f;
+            if ((frame & 3) == 0) {
+                Record_SpawnSpark(this);
+            }
+        } else if (t < 70.0f) {
+            if ((frame & 3) == 0) {
+                Record_SpawnSpark(this);
+            }
+        } else if (t < 108.0f) {
+            this->rotSpeed -= lbl_806D7C6C;
+        } else if (t < 138.0f) {
+            this->glow += 3;
+        } else {
+            this->t = lbl_806D7C2C;
+            this->state = 2;
+        }
+        break;
+    }
+    case 2:
+        clCSResultChallenge_TickHud((StepHolder *)this);
+        break;
+    case 4:
+        if (this->t >= 180.0f) {
+            this->t = lbl_806D7C2C;
+            this->state = 5;
+        }
+        break;
+    case 5:
+        this->finishState = 1;
+        return;
+    }
+    this->rot += this->rotSpeed;
+    if (this->rot > 360.0f) {
+        this->rot -= 360.0f;
+    }
+    for (i = 0; i < 5; i++) {
+        if (this->sparks[i].life >= 0) {
+            this->sparks[i].y += 4.0f;
+            if (++this->sparks[i].life > 10) {
+                this->sparks[i].life = -1;
+            }
+        }
+    }
+    if (this->active == 1) {
+        ConfettiField_Update(this->confetti);
+    }
+    this->t += lbl_806D7C38;
+}
+
+/* The last functions of the unit are generated deferred: every definition
+ * below is queued and the queue is emptied last in, first out, so they are
+ * written in reverse address order. This puts the ResTrio destructor and the
+ * inline TextManager constructor (both needed out of line by the HudResSet
+ * constructor) directly after that constructor, and the inline HudResHolder
+ * destructor right after the clCSResultChallenge constructor. The same order
+ * is what -inline deferred gives for a whole unit (docs/notes/rtti_classes.md),
+ * but that mode would also move the class name strings behind the model
+ * names in .rodata. The unit is built with -sym on: the two included files
+ * get .text sections of their own after the main file's, in the order they
+ * are first generated into (clCSResultChallenge_text.inc first, since
+ * Delete is the first function of the unit). */
+#pragma defer_codegen on
+#include "src/game/clCSResultChallenge_holders.inc"
+
+#pragma use_lmw_stmw on
+HudResSet::HudResSet(int coins, int param, int ly) : HudResState(ly) {
+    int idx;
+    int i;
+    short v;
+    /* The record digits go through an int: a short temporary would add a sign
+     * extension after each table load, the backend's constant propagation
+     * would then run its dead-load pass, and the loop counter's unused
+     * "li 0" would be gone before scheduling (docs/regalloc_patterns.md,
+     * HudResSet section). */
+    int t;
+    DebugPrintf(sRecordParamFmt, param, coins);
+    idx = g_cupId - 8;
+    tail.res[0].resId = 0x1D56;
+    tail.res[1].resId = 0x1D57;
+    tail.res[2].resId = 0x1D58;
+    tail.res[0].Show(lbl_806D7C9C, lbl_806D7C90, lbl_806D7C38);
+    tail.res[1].Show(lbl_806D7CA0, lbl_806D7C90, lbl_806D7C38);
+    tail.res[2].Show(lbl_806D7CA4, lbl_806D7C90, lbl_806D7C38);
+    tail.res[0].scaleX = lbl_806D7C38;
+    tail.res[0].scaleY = lbl_806D7C2C;
+    tail.res[1].scaleX = lbl_806D7C38;
+    tail.res[1].scaleY = lbl_806D7C2C;
+    tail.res[2].scaleX = lbl_806D7C38;
+    tail.res[2].scaleY = lbl_806D7C2C;
+    res[0].resId = 0x16D8;
+    res[0].Show(lbl_806D7CA8, lbl_806D7CAC, lbl_806D7C38);
+    v = coins / 10 + 0x14BA;
+    if (coins / 10 == 0) v = 0x1ECD;
+    res[1].resId = v;
+    res[1].Show(lbl_806D7CB0, lbl_806D7CB4, lbl_806D7C38);
+    res[3].resId = v;
+    res[3].Show(lbl_806D7CB0, lbl_806D7CB4, lbl_806D7C38);
+    res[3].mode = 3;
+    v = coins % 10 + 0x14BA;
+    res[2].resId = v;
+    res[2].Show(lbl_806D7CB8, lbl_806D7CB4, lbl_806D7C38);
+    res[4].resId = v;
+    res[4].Show(lbl_806D7CB8, lbl_806D7CB4, lbl_806D7C38);
+    res[4].mode = 3;
+    t = sRecordDigitTex[param / 100];
+    if (param / 100 == 0) t = 0x1ECD;
+    res[5].resId = (short)t;
+    res[8].resId = (short)t;
+    res[8].mode = 3;
+    t = sRecordDigitTex[(param / 10) % 10];
+    if (param / 10 == 0) t = 0x1ECD;
+    res[6].resId = (short)t;
+    res[9].resId = (short)t;
+    res[9].mode = 3;
+    t = sRecordDigitTex[param % 10];
+    res[7].resId = t;
+    res[10].resId = t;
+    res[10].mode = 3;
+    for (i = 0; i < 11; i++) {
+        res[i].SetColors(0xFFFFFF00);
+    }
+    TexMgr_SetTexture(&texts[0], GetTextureByIdAndLang(0x8A, -1));
+    TexMgr_SetPos(&texts[0], lbl_806D7CBC, lbl_806D7CAC);
+    if (idx == 1 || idx == 6) {
+        skipCheck = 0;
+        TexMgr_SetTexture(&texts[1], (const char *)lbl_806D7CC0);
+        TexMgr_SetTexture(&texts[2], (const char *)lbl_806D7CC0);
+        res[5].resId = 0x1ECD;
+        res[6].resId = 0x1ECD;
+        res[7].resId = 0x1ECD;
+        res[8].resId = 0x1ECD;
+        res[9].resId = 0x1ECD;
+        res[10].resId = 0x1ECD;
+        TexMgr_SetPos(&texts[0], lbl_806D7CBC, lbl_806D7C90);
+        res[1].Show(lbl_806D7CB0, lbl_806D7CC4, lbl_806D7C38);
+        res[3].Show(lbl_806D7CB0, lbl_806D7CC4, lbl_806D7C38);
+        res[2].Show(lbl_806D7CB8, lbl_806D7CC4, lbl_806D7C38);
+        res[4].Show(lbl_806D7CB8, lbl_806D7CC4, lbl_806D7C38);
+        res[0].Show(lbl_806D7CA8, lbl_806D7C90, lbl_806D7C38);
+    } else {
+        float w = isJapanese() == 0 ? lbl_806D7CC8 : lbl_806D7C40;
+        int len1, len2, n, m, total;
+        float x0, x;
+        skipCheck = 1;
+        len1 = strlen(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
+        len2 = strlen(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
+        n = 1;
+        if (param / 10 > 0) n = 2;
+        if (param / 100 > 0) n = 3;
+        m = n;
+        if (!isJapanese()) m = n * 2;
+        x0 = lbl_806D7C7C - lbl_806D7CCC * (w * (float)(len1 + m + len2 + 1));
+        TexMgr_SetPos(&texts[1], x0, lbl_806D7CD0);
+        x = (float)(len1 + 1) * w + x0;
+        switch (n) {
+        case 3:
+            res[5].Show(x, lbl_806D7CD0, lbl_806D7C38);
+            res[8].Show(x, lbl_806D7CD0, lbl_806D7C38);
+            x += (float)m * w / (float)n;
+        case 2:
+            res[6].Show(x, lbl_806D7CD0, lbl_806D7C38);
+            res[9].Show(x, lbl_806D7CD0, lbl_806D7C38);
+            x += (float)m * w / (float)n;
+        case 1:
+            res[7].Show(x, lbl_806D7CD0, lbl_806D7C38);
+            res[10].Show(x, lbl_806D7CD0, lbl_806D7C38);
+            x += (float)m * w / (float)n;
+        }
+        TexMgr_SetPos(&texts[2], x, lbl_806D7CD0);
+        TexMgr_SetTexture(&texts[1], GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
+        TexMgr_SetTexture(&texts[2], GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
+    }
+    if (isJapanese() == 1) {
+        texts[0].advance = lbl_806D7CD4;
+    }
+    for (i = 0; i < 3; i++) {
+        texts[i].color = 0xFFFFFF00;
+        texts[i].font = 1;
+        TexMgr_ApplyAlign(&texts[i]);
+    }
+}
+#pragma use_lmw_stmw reset
+
+
+#pragma use_lmw_stmw on
+clCSResultChallenge::clCSResultChallenge(int ly, unsigned char act, int md, int id)
+    : clCTaskInterface(id), active(act), layer(ly), state(0), t(lbl_806D7C2C), mode(md),
+      coinModel(new clCSModel(sRecordCoinModel, 0)), sparkModel(new clCSModel(sRecordKiraModel, 1)),
+      confetti(new ConfettiField), counter(0), step(new HudResSet(Clamp_Int(GetCoinCount(), 0, 15), md, ly)) {
+    int i;
+    glow = 0;
+    if (active == 1) {
+        counter = clCpopSuccess::Create(layer);
+    } else {
+        counter = clCpopFail::Create(layer);
+    }
+    clCSModel_SetScreenScale(coinModel.p, lbl_806D7C2C, lbl_806D7C38);
+    clCSModel_SetScale(coinModel.p, lbl_806D7C8C, lbl_806D7C8C, lbl_806D7C8C);
+    clCSModel_SetPos(coinModel.p, sRecordModelPos[0], sRecordModelPos[1], sRecordModelPos[2]);
+    clCSModel_SetScreenScale(sparkModel.p, lbl_806D7C2C, lbl_806D7C38);
+    clCSModel_SetScale(sparkModel.p, lbl_806D7C8C, lbl_806D7C8C, lbl_806D7C8C);
+    clCSModel_SetPos(sparkModel.p, sRecordModelPos[0], sRecordModelPos[1], sRecordModelPos[2]);
+    cx = lbl_806D7C7C;
+    cy = lbl_806D7C98;
+    rot = lbl_806D7C2C;
+    rotSpeed = lbl_806D7C2C;
+    for (i = 0; i < 5; i++) {
+        sparks[i].life = -1;
+    }
+}
+#pragma use_lmw_stmw reset
+
+clCSResultChallenge::~clCSResultChallenge() {
+    ConfettiField_dtor(confetti, 1);
+    ((VObjC *)counter)->vC();
+    fn_801F8E54();
+    ReleaseResource(0x16D8);
+    ReleaseResource(0x14BA);
+    ReleaseResource(0x16D1);
+    ReleaseResource(0x16D2);
+}
+
+
+

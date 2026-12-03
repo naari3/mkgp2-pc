@@ -24,8 +24,8 @@ struct _HSD_ObjAllocData; /* initialize.h names it in a prototype before objallo
 #include <dolphin/vi.h>
 
 /* Triforce disk-ID setup (GCAInitDiskID). */
-extern void fn_802857E0(s32);
-extern s32 fn_80287E34(void);
+extern void DI_InitMediaBoardCommands(s32);
+extern s32 AmBoot_ReadDiskID(void);
 
 static void HSD_DVDInit(void);
 static void HSD_GXInit(void);
@@ -86,8 +86,8 @@ void HSD_InitComponent(GXRenderModeObj* rm)
         HSD_GXSetFifoObj(GXInit(fifo, iparam_fifo_size));
     }
     DVDInit();
-    fn_802857E0(0);
-    if (fn_80287E34()) {
+    DI_InitMediaBoardCommands(0);
+    if (AmBoot_ReadDiskID()) {
         OSReport("GCAInitDiskID Error!\n");
     }
     OSReport(str___FUNCTION__);

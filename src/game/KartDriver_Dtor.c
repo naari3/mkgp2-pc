@@ -25,7 +25,7 @@ void Object_DtorWithGXSync(void *obj, int flags);
 void RaceSlot_SetDriverPtr(void *slot, KartDriver *driver);
 void SceneRender_CmdA_8a9e8(void *camera, void *jobj);
 void dtor_80091284(void *obj, int flags);
-void fn_80173CC4(void *obj, int flags);
+void __dt__12HomingMarkerFv(void *obj, int flags);
 
 extern void *g_raceCamera;
 }
@@ -33,8 +33,8 @@ extern void *g_raceCamera;
 static inline void KartDriver_DetachModel(KartDriver *self)
 {
     void *camera = g_raceCamera;
-    if (camera != 0 && self->obj18 != 0) {
-        SceneRender_CmdA_8a9e8(camera, Archive_GetRootJObj(self->obj18));
+    if (camera != 0 && self->shadow != 0) {
+        SceneRender_CmdA_8a9e8(camera, Archive_GetRootJObj(self->shadow));
     }
 }
 
@@ -52,12 +52,12 @@ extern "C" KartDriver *KartDriver_Dtor(KartDriver *self, short flags)
         Object_DtorWithGXSync(self->driver, 1);
         Object_DtorWithGXSync(self->animation, 1);
         Object_DtorWithGXSync(self->other, 1);
-        fn_80173CC4(self->driver_29C, 1);
+        __dt__12HomingMarkerFv(self->driver_29C, 1);
         dtor_80091284(self->itemBus, 1);
-        Object_DtorWithGXSync(self->obj18, 1);
+        Object_DtorWithGXSync(self->shadow, 1);
         KartTireFX_Dtor(self->tireFX, 1);
-        MemoryManager_TimedFree(self->a32C);
-        Object_DtorWithGXSync(self->extra, 1);
+        MemoryManager_TimedFree(self->effectState);
+        Object_DtorWithGXSync(self->ponytail, 1);
         MemoryManager_TimedFree(self->tail);
         delete self->helper35C;
         delete self->helper360;
@@ -79,4 +79,3 @@ extern "C" KartDriver *KartDriver_Dtor(KartDriver *self, short flags)
     return self;
 }
 
-#pragma exceptions reset

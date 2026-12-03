@@ -133,7 +133,6 @@ extern char lbl_803C26D8[];
 extern char YesNoButtonR_rodata_803C26E4[];
 extern char lbl_803C27F4[];
 extern char lbl_803C2D90[];
-extern char data_804EC754_rodata_803C2D9C[];
 extern char lbl_803C2E20[];
 extern char lbl_803C2E34[];
 extern char lbl_803C3508[];
@@ -240,8 +239,6 @@ extern char lbl_806DA6A0[];
 /* layout as declared in src/game/anon_8020314C_nm2.cpp */
 #include "game/types/MsgPopupState.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 /* decl: KartEntry * */
 void *clFlowKart_SetupTextLayout_data_806CFED0[2] = {
@@ -249,4 +246,3 @@ void *clFlowKart_SetupTextLayout_data_806CFED0[2] = {
     (void *)&clFlowKart_SetupTextLayout_rodata_8039F8E0
 };
 
-#pragma force_active reset

@@ -1,4 +1,5 @@
 #include "game/DrawEffectAccess.h"
+#include "game/types/DrawEffect.h"
 
 extern const float lbl_806D565C; /* 0.0 */
 extern const float lbl_806D5660; /* deg->rad */
@@ -15,29 +16,29 @@ extern const float lbl_806D56F0; /* pi/4 */
 extern void DrawEffect_SparkDescend_Update(unsigned char *self);
 extern void DrawEffect_SmokePuff_Update(unsigned char *self);
 
-void DrawEffect_Splatter_Update(unsigned char *self)
+void DrawEffect_Splatter_Update(DrawEffect *self)
 {
-    unsigned char *e;
+    DrawEffect *e;
     float base = lbl_806D565C;
     float yaw;
     int i;
 
     for (i = 0; i < 8; i++) {
-        e = DrawEffect_SpawnDirect(DrawEffect_SparkDescend_Update);
+        e = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_SparkDescend_Update);
         if (e != 0) {
             yaw = lbl_806D5660 * Rand_RangeFloat(lbl_806D56D4, lbl_806D56AC) + base;
-            GetSpawnPosition((Vec *)(e + 0x8C), 0.0f, 0.0f, Rand_RangeFloat(lbl_806D56CC, lbl_806D56D8));
-            Vec2_RotateY((Vec *)(e + 0x8C), (Vec *)(e + 0x8C), yaw);
-            Vec3_Add_DestFirst((Vec *)(e + 0x8C), V(0x8C), (Vec *)(e + 0x8C));
-            GetSpawnPosition((Vec *)(e + 0xA4), 0.0f, 0.0f, Rand_RangeFloat(lbl_806D56A4, lbl_806D5674));
-            Vec2_RotateX((Vec *)(e + 0xA4), (Vec *)(e + 0xA4), lbl_806D5660 * Rand_RangeFloat(lbl_806D56E8, lbl_806D56EC));
-            Vec2_RotateY((Vec *)(e + 0xA4), (Vec *)(e + 0xA4), yaw);
+            GetSpawnPosition(&e->pos, 0.0f, 0.0f, Rand_RangeFloat(lbl_806D56CC, lbl_806D56D8));
+            Vec2_RotateY(&e->pos, &e->pos, yaw);
+            Vec3_Add_DestFirst(&e->pos, &self->pos, &e->pos);
+            GetSpawnPosition(&e->vel, 0.0f, 0.0f, Rand_RangeFloat(lbl_806D56A4, lbl_806D5674));
+            Vec2_RotateX(&e->vel, &e->vel, lbl_806D5660 * Rand_RangeFloat(lbl_806D56E8, lbl_806D56EC));
+            Vec2_RotateY(&e->vel, &e->vel, yaw);
         }
         base += lbl_806D56F0;
     }
-    e = DrawEffect_SpawnDirect(DrawEffect_SmokePuff_Update);
+    e = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_SmokePuff_Update);
     if (e != 0) {
-        Vec3_Copy((Vec *)(e + 0x8C), V(0x8C));
+        Vec3_Copy(&e->pos, &self->pos);
     }
     DrawEffect_Free(self);
 }

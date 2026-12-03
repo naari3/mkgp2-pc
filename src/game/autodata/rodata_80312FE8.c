@@ -5,11 +5,8 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const char lbl_80312FE8[] = "TEXReleasePalette %08x %08x\n";
 const char lbl_80313008[] = "texPalette.cpp";
 const char lbl_80313018[] = "invalid version number for texture palette";
 
-#pragma force_active reset

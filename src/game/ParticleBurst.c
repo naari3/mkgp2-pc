@@ -23,6 +23,7 @@ typedef struct Particle {
     signed char dead;  /* 0x1D */
 } Particle;
 
+#include "game/types/DrawEffect.h"
 #include "game/types/WGPipe.h"
 
 #define GXFIFO (*(volatile WGPipe *)0xCC008000)
@@ -40,7 +41,7 @@ static inline void GXColor4u8(unsigned char r, unsigned char g, unsigned char b,
     GXFIFO.u8 = a;
 }
 
-#define PARTICLES(self) (*(Particle **)((self) + 0xCC))
+#define PARTICLES(self) ((Particle *)(self)->target)  /* the effect keeps its particle array there */
 #define NUM_PARTICLES 36
 
 extern void GXSetZMode(int enable, int func, int update);
@@ -51,11 +52,11 @@ extern void HSD_StateSetCullMode(int mode);
 extern void HSD_StateInitDirect(int a, int flags);
 extern void DbgScene_CopyMatrix3x4Transpose(Mtx34 *dst, Mtx44 *src);
 extern void Matrix4_Identity(Mtx44 *m);
-extern void Matrix4_PreMultiplyRotZ(Mtx44 *dst, Mtx44 *src, float a);
-extern void Matrix4_PreMultiplyTranslation(Mtx44 *dst, Mtx44 *src, float x, float y, float z);
+extern void Matrix4_PreMultiplyRotZ(float a, Mtx44 *dst, Mtx44 *src);
+extern void Matrix4_PreMultiplyTranslation(float x, float y, float z, Mtx44 *dst, Mtx44 *src);
 extern float BuildOrientationFromYaw(float yaw);
 extern void DrawEffect_Free(void *eff);
-extern Particle *FUN_8003b120(unsigned long size);
+extern Particle *AllocArray(unsigned long size);
 extern void MemoryManager_Free(void *p);
 extern float Rand_RangeFloat(float lo, float hi);
 extern float Rand_RangeFloatMax(float max);
@@ -87,12 +88,12 @@ extern const float lbl_806D5158;
 extern const float lbl_806D515C;
 extern const unsigned char ParticleBurst_Draw_rodata_803292B4[6][3];
 
-void ParticleBurst_Draw(char *self);
+void ParticleBurst_Draw(DrawEffect *self);
 
 #pragma exceptions on
 #pragma use_lmw_stmw on
 
-void ParticleBurst_Draw(char *self) {
+void ParticleBurst_Draw(DrawEffect *self) {
     Mtx44 m;
     Mtx34 m34;
     Particle *p;
@@ -121,8 +122,8 @@ void ParticleBurst_Draw(char *self) {
             g = c[1];
             b = c[2];
             Matrix4_Identity(&m);
-            Matrix4_PreMultiplyRotZ(&m, &m, PARTICLES(self)[i].rot);
-            Matrix4_PreMultiplyTranslation(&m, &m, x, y, z);
+            Matrix4_PreMultiplyRotZ(PARTICLES(self)[i].rot, &m, &m);
+            Matrix4_PreMultiplyTranslation(x, y, z, &m, &m);
             DbgScene_CopyMatrix3x4Transpose(&m34, &m);
             GXLoadPosMtxImm(&m34, 0);
             GXSetCurrentMtx(0);
@@ -139,8 +140,6 @@ void ParticleBurst_Draw(char *self) {
     }
 }
 
-#pragma use_lmw_stmw reset
-#pragma exceptions reset
 
 typedef struct PBVec3 {
     float x, y, z;
@@ -154,23 +153,21 @@ extern void Mtx44_TransformVec3(PBVec3 *, const float *, PBVec3 *);
 static inline PBVec3 Mtx44_TransformVec3_ByValue(const float *m, PBVec3 v) { PBVec3 port_ret; Mtx44_TransformVec3(&port_ret, m, &v); return port_ret; }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
 #endif
-extern void clDrawMan_AddSorted_NoDepthBias(void *mgr, void (*fn)(char *), char *obj,
+extern void clDrawMan_AddSorted_NoDepthBias(void *mgr, void (*fn)(DrawEffect *), DrawEffect *obj,
                                             float x, float y, float z, float bias);
-extern void *lbl_806D10AC;
+extern void *g_drawManager;
 extern PBVec3 ParticleBurst_DrawCb_rodata_803292C8;
 extern float lbl_805DF3D0[];
 
-#pragma exceptions on
 
-void ParticleBurst_DrawCb(char *self) {
+void ParticleBurst_DrawCb(DrawEffect *self) {
     PBVec3 p = ParticleBurst_DrawCb_rodata_803292C8;
     p = Mtx44_TransformVec3(lbl_805DF3D0, p);
-    clDrawMan_AddSorted_NoDepthBias(lbl_806D10AC == 0 ? 0 : lbl_806D10AC,
+    clDrawMan_AddSorted_NoDepthBias(g_drawManager == 0 ? 0 : g_drawManager,
                                     ParticleBurst_Draw, self, p.x, p.y, p.z,
                                     lbl_806D5034);
 }
 
-#pragma exceptions reset
 
 static inline float sinf(float x)
 {
@@ -182,10 +179,8 @@ static inline float cosf(float x)
     return (float)cos(x);
 }
 
-#pragma exceptions on
-#pragma use_lmw_stmw on
 
-void ParticleBurst_Update(char *self)
+void ParticleBurst_Update(DrawEffect *self)
 {
     float edge;
     float angle;
@@ -195,10 +190,10 @@ void ParticleBurst_Update(char *self)
     int late;
 
     allDead = 1;
-    switch (*(signed char *)(self + 0xB4)) {
+    switch (self->state) {
     case 0:
-        self[0x14] = 1;
-        PARTICLES(self) = FUN_8003b120(NUM_PARTICLES * sizeof(Particle));
+        self->slot.active = 1;
+        self->target = (unsigned char *)AllocArray(NUM_PARTICLES * sizeof(Particle));
         for (i = 0; i < NUM_PARTICLES; i++) {
             late = i >= NUM_PARTICLES / 2;
             PARTICLES(self)[i].x = 320.0f;
@@ -228,9 +223,9 @@ void ParticleBurst_Update(char *self)
             }
             PARTICLES(self)[i].dead = 0;
         }
-        *(void (**)(char *))(self + 0x78) = (void (*)(char *))ParticleBurst_DrawCb;
-        *(char **)(self + 0x7C) = self;
-        self[0xB4]++;
+        self->slot.draw = (void (*)(VfxSlot *))ParticleBurst_DrawCb;
+        self->slot.drawArg = self;
+        self->state++;
     case 1:
         edge = -lbl_806D50E4;
         for (i = 0; i < NUM_PARTICLES; i++) {
@@ -268,5 +263,3 @@ void ParticleBurst_Update(char *self)
     }
 }
 
-#pragma use_lmw_stmw reset
-#pragma exceptions reset

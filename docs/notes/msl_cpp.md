@@ -29,7 +29,7 @@ fn_801E4AF4, fn_801E5454).
 | fn_801E4504 / 4524 | `cdeque<T*>::reserve` / `resize` |
 | fn_801E4544 / 4824 / 4AF4 / 5454 / 5724 / 5A00 | `cdeque<const void*>::do_assign` / `erase` / `insert` / `push_back` / `push_front` / `max_size` |
 | lbl_806DA360 | `deque<T>::default_bufsize_s` |
-| ClStrPcb_Dtor / ClStrPcb_Mid_Dtor / dtor_80038DD4 | `std::length_error` / `logic_error` / `exception` destructors |
+| ClStrPcb_Dtor / ClStrPcb_Mid_Dtor / __dt__Q23std9exceptionFv | `std::length_error` / `logic_error` / `exception` destructors |
 | SharedPtr_Init / dtor_80038E30 | `std::_RefCountedPtr<char, _Array<char>>` ctor / dtor |
 | FUN_8003b120 / MemoryManager_Free / Alloc / MemoryManager_TimedFree | `operator new[]` / `delete[]` / `new` / `delete` |
 
@@ -41,14 +41,14 @@ fn_801E4AF4, fn_801E5454).
 | DoublyLinkedList_PushBefore | `__list_deleter<const void*>::insert(iterator, const T&)` (what `push_back` calls) |
 | fn_8012215C | `__list_deleter<const void*>::erase(iterator)` |
 | PtrVec_InsertFill | `std::__vector_pod<unsigned long>::insert(pointer, size_type, const T&)` (every `vector<T*>::push_back`) |
-| fn_80146000 | `__vector_pod<unsigned long>::at(size_type)` |
-| fn_801460D0 | `std::out_of_range::~out_of_range` |
+| PtrVec_At | `__vector_pod<unsigned long>::at(size_type)` |
+| __dt__Q23std12out_of_rangeFv | `std::out_of_range::~out_of_range` |
 | dtor_80145F9C | `std::vector<FadeObj*>::~vector` |
 | fn_801C1964 / 1AA8 / 1BD8, dtor_801C1B78 / 1CE8 | `__vector_imp<KeyGroup,...,0>::init` / `at`, `__vector_deleter::clear` / dtor, `vector<KeyGroup>` dtor |
 
 Matched with the real headers after long hand sweeps had failed:
 
-- `it = list.erase(it)` loops (fn_80204218, fn_8020F080, about 300 hand-written
+- `it = list.erase(it)` loops (clMnTaskManager_Draw, Draw__14clCTaskManagerFv, about 300 hand-written
   forms tried): the list<void const*> iterator is converted back to the
   list<T*> iterator, which is where the extra stack copies come from.
 - `std::vector<KeyGroup> groups(5)` + `for (int i = 0; i < groups.size(); i++)
@@ -93,16 +93,69 @@ as a reference and for local experiments only.
   many template functions use a long repeat (`b"\x02\x55" * 40`).
 - The MSL headers are not UTF-8; `fetch_msl.py` replaces the few non-ASCII
   comment bytes so sjiswrap accepts them.
-- Open: in the target every weak function (deque members, the SteerPtr
-  destructors, then the cdeque<const void*> members) sits after all normal
-  functions of the TU; our compiles emit in-class inline functions right after
-  the first function that needs them out of line.  The lever for that order
-  is not known yet, so `game/fn_801DEF94.cpp` cannot flip.
+- Resolved 2026-12-01 (game/clEnemyHitPosture.cpp, the M8 merge of the 15
+  units 0x801DE848..0x801E5A84; Matching, 118 functions): in the target
+  every weak function (deque<DriveStep> members, the eleven SteerPtr
+  destructors, the cdeque members) sits after all normal functions of the
+  TU, grouped in an order that is not the order the original compiler
+  generated them in. The target's own extab proves it: the SteerPtr
+  destructors' extab entries follow SteeringMgr_Init's (generated right
+  after their first user, as ours are), while their code follows the deque
+  members. So no source arrangement reproduces the .text order, and MWCC
+  2.6 has no per-member explicit instantiation (`template X<T>::~X();` is
+  "illegal explicit template instantiation"; a class instantiation puts
+  every member in the first pass). The unit therefore uses a marked
+  fakematch post-process, `tools/reorder_text.py`: it moves whole functions
+  of the compiled object into the order declared in `tools/text_order.json`
+  (bytes of every function untouched; relocations, symbol values and
+  unrelocated cross-function branches remapped). It runs from
+  `tools/postprocess_extab_user.py` before `reorder_extab.py`.
+  Superseded 2026-12-02: the order is natural under `-sym on`. That
+  option gives every source file its own .text section (the unit's own file
+  first, then each header in the order its first function is generated), so
+  the weak functions are generated in the extab order yet land in their
+  header's section: this file, `<deque>`, `game/SteerPtr.h` (SteerPtr moved
+  there), `<cdeque>`; `__sinit` follows the last generated function. The
+  text_order entry is gone.
+  Other things this unit needed:
+  - `SteerPtr` (a stand-in for MSL `auto_ptr`) with an in-class `throw()`
+    destructor; an out-of-class one makes the manager destructor 0x2D0
+    instead of 0x2CC.
+  - The fifteen tuning floats in .sbss are `extern const float x = <sdata2
+    value>;` (dynamic initialisation in `__sinit`). As plain `float` the
+    scheduler keeps their loads below byte stores (they may alias), and four
+    functions differ by a swapped load.
+  - std RTTI records, their base lists and name strings live in another TU:
+    `"extern:"` renames (`lbl_806CED60/68/70`, `lbl_803F56D0/DC`,
+    `lbl_802E9898..98D0`), plus `"#preserve_comment"` because globalising
+    them reorders the ELF symbols (without it MWLD read the wrong alignment
+    from `.comment` and the linked extabindex gained 4 bytes).
+  - Weak copies that only their own extabindex entry references
+    (`cdeque<const void *>::~cdeque`, `swap`, `_MSLstring::~_MSLstring`) are
+    dead-stripped by MWLD; list them last in `tools/extab_order.json`.
+  - The rename table, extab order and text order were generated from the
+    compiled object and the DOL (by position per section, sdata2 literals by
+    value); the script is kept in docs/wip/clEnemyHitPosture/genmap.py.
+
+### Card flow keyboard storage and linker attributes
+
+In `game/clFlowCard_Update.cpp`, the keyboard owns five key groups. Under GC/2.6,
+using the MSL vector storage as the base gives its destructor one allocation
+check. Deriving from the public vector adds another null check. Defining the
+wrapper destructor out of class after the four panel owners, with
+`-inline deferred,noauto` and local `auto_inline on`, retains the 88-byte
+destructor between the key-group destructor and the choice-panel owner.
+
+Globalizing the card flow's local data symbols changes ELF symbol indexes.
+MWLD reads eight bytes of linker attributes per symbol from `.comment`.
+The `#preserve_comment` option in `tools/extab_user_renames.json` moves the
+original attributes with their symbols before applying force-active or
+external ownership changes. Without it the linked DOL grows by 32 bytes.
 
 ## Where else to look
 
 Any near miss around an error string from MSL, or with hand-written
-`Ring` / `Vector` / `SharedPtr` / `length_error` helpers: fn_80204218
-(iterator temps), fn_801BF644 / fn_801BE170 (`vector::at`), WarpZoneVector,
+`Ring` / `Vector` / `SharedPtr` / `length_error` helpers: clMnTaskManager_Draw
+(iterator temps), fn_801BF644 / NameEntry_Update (`vector::at`), WarpZoneVector,
 the list code in clItemBoxManager.  Compile the real header with the element
 size of the target and compare (see the mangled-name mapping above).

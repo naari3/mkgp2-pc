@@ -158,8 +158,6 @@ typedef struct lbl_806DBB3C_Pool {
     char s_000[8];
 } lbl_806DBB3C_Pool;
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const float lbl_806DB6E0[2] = {
     0.0f, 1e+01f
@@ -577,4 +575,3 @@ const char lbl_806DBDE4[] = "jobj.h";
 const char lbl_806DBDEC[] = "jobj";
 const char lbl_806DBDF4[] = "mtx";
 
-#pragma force_active reset

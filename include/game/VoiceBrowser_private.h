@@ -4,17 +4,17 @@
 #include "game/os_time.h"
 #include "game/types/VoiceClip.h"
 struct VoiceBrowser {
-    void *vtable;
+    void *__vt__9clCGameKP;
     void *context;
     int selection;
     float fraction;
 };
 extern "C" {
-VoiceClip *fn_801B3A50(int);
-int fn_801B3A88(int);
-void fn_801B3980(int);
+VoiceClip *VoiceClip_Get(int);
+int VoiceClip_WrapId(int);
+void VoiceStream_Play(int);
 void fn_801B3A4C();
-int fn_801B11B8();
+int VoiceStream_Poll();
 void DisplayContext_Flush(void *);
 extern const char lbl_803993A0[];
 extern OSTime g_voiceStreamLastPollTime, g_voiceStreamStartTime;

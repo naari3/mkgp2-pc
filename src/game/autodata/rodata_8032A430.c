@@ -32,8 +32,6 @@
 /* layout as declared in src/game/DrawEffect_Cb_KartItemTrail_4Phase.c */
 #include "game/types/PeriodTable.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const SparkVec3 KartFx_DriftSparkParticleTick_rodata_8032A430[10] = {
     { 1.0f, 1.0f, 1.0f },
@@ -112,4 +110,3 @@ const PeriodTable DrawEffect_Cb_KartItemTrail_4Phase_rodata_8032A7D0[1] = {
     { { 30.0f, 45.0f, 60.0f, 75.0f } }
 };
 
-#pragma force_active reset

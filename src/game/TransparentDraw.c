@@ -18,7 +18,7 @@ C_REGION_BEGIN
 
 #include "game/types/Vec3.h"
 
-/* draw object: vtable + refcount + intrusive draw chain + position block */
+/* draw object: __vt__9clCGameKP + refcount + intrusive draw chain + position block */
 typedef struct TDrawObjVtbl TDrawObjVtbl;
 
 typedef struct TDrawPos {
@@ -196,7 +196,6 @@ int TransparentDraw_InitEntry(TDrawEntry *self, TDrawDesc *desc) {
     return 1;
 }
 
-#pragma exceptions reset
 
 /* DestroyEntry is the CW deleting destructor of the entry (hidden short
  * flag, `delete this` when flag > 0). The handle release mirrors the
@@ -206,7 +205,6 @@ int TransparentDraw_InitEntry(TDrawEntry *self, TDrawDesc *desc) {
  */
 C_REGION_END
 #pragma cplusplus on
-#pragma exceptions on
 
 static inline int TDraw_RefDec(TDrawObj *obj) {
     unsigned char unreferenced;
@@ -242,7 +240,6 @@ TDrawEntryOwner::~TDrawEntryOwner() {
     }
 }
 
-#pragma exceptions reset
 #pragma cplusplus reset
 C_REGION_BEGIN
 
@@ -384,25 +381,4 @@ int TransparentDraw_RemoveByOwner(int owner) {
     return 1;
 }
 
-/* --- manual extab/extabindex emit (approach B) ---
- * SortAndDispatch is C compiled with exceptions off (auto emit
- * suppressed). InitEntry and the DestroyEntry destructor keep CW auto emit
- * (approach A) and their extab/extabindex sort first in link order, so the
- * final section order matches the target: InitEntry(0x800080B0),
- * DestroyEntry(0x800080B8), SortAndDispatch(0x800080C0) / extabindex
- * 0x80020F84 / 0x80020F90 / 0x80020F9C. Renames via
- * tools/extab_user_renames.json + tools/postprocess_extab_user.py
- * (extab_padding=b"  " routes the postprocess).
- */
-#pragma section R ".extab_user"
-
-__declspec(section ".extab_user") static const unsigned char extab_TransparentDraw_SortAndDispatch[8] = {
-    0x20, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
-
-#pragma section R ".extabindex_user"
-
-__declspec(section ".extabindex_user") static const struct { void *fn; unsigned int fn_size; void *extab; } extabindex_TransparentDraw_SortAndDispatch = {
-    (void *)&TransparentDraw_SortAndDispatch, 0x0000033C, (void *)extab_TransparentDraw_SortAndDispatch
-};
 C_REGION_END

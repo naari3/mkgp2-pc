@@ -23,7 +23,7 @@ struct ScreenParticle {
 
 #include "game/types/clNormal3D.h"
 
-struct ScreenParticleLayer {
+struct DemoVfx {
     void *model;
     void *roots[3];
     ScreenParticle parts[60];
@@ -34,8 +34,11 @@ struct ScreenParticleLayer {
     int randD;
     int randE;
 
-    ScreenParticleLayer();
+    DemoVfx();
+    ~DemoVfx();
 };
+
+void operator delete(void *);
 
 #include "game/types/GXChannel.h"
 
@@ -48,7 +51,7 @@ void *HSD_JObjGetDObj(void *);
 void PSMTXMultVec(float *, Vec3f *, Vec3f *);
 void PSMTXScale(Mtx, float, float, float);
 void PSMTXConcat(Mtx, float *, Mtx);
-void Object_SetColorAlphaOnly(void *, int, float);
+void Object_SetColorAlphaOnly(void *, float, int);
 float LookupSin(float);
 float LookupCos(float);
 void Object_DtorWithGXSync(void *, int);
@@ -56,7 +59,7 @@ void MemoryManager_TimedFree(void *);
 extern float lbl_80495994[64];
 extern float lbl_80495A94[48];
 void *Archive_GetRootJObj(void *);
-void fn_80182954(void *, int);
+void JObjTree_SetMObjBufferPreset(void *, int);
 void *ResolveJointByName(void *, const char *);
 }
 
@@ -76,7 +79,7 @@ static inline float Rand48(int *idx) {
 
 extern "C" {
 
-void fn_8016EACC(ScreenParticleLayer *self) {
+void DemoVfx_Draw(DemoVfx *self) {
     int layer;
     int i;
     void *scene;
@@ -116,14 +119,14 @@ void fn_8016EACC(ScreenParticleLayer *self) {
                 m[0][3] = pos.x;
                 m[1][3] = pos.y;
                 m[2][3] = pos.z;
-                Object_SetColorAlphaOnly(self->model, 0, self->parts[i].alpha);
+                Object_SetColorAlphaOnly(self->model, self->parts[i].alpha, 0);
                 ch.PushTransform(m);
             }
         }
     }
 }
 
-void fn_8016EC80(ScreenParticleLayer *self) {
+void DemoVfx_Update(DemoVfx *self) {
     int i;
 
     if (self->model == 0) {
@@ -171,19 +174,13 @@ void fn_8016EC80(ScreenParticleLayer *self) {
     }
 }
 
-ScreenParticleLayer *fn_8016EFA8(ScreenParticleLayer *self, short flag) {
-    if (self) {
-        if (self->model) {
-            Object_DtorWithGXSync(self->model, 1);
-        }
-        self->model = 0;
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
-        }
-    }
-    return self;
 }
 
+DemoVfx::~DemoVfx() {
+    if (model) {
+        Object_DtorWithGXSync(model, 1);
+    }
+    model = 0;
 }
 
 /* TU-owned .rodata 0x8036D920: CW addresses it through one hoisted base. */
@@ -192,11 +189,11 @@ static const char sHinokoJointO[0x10] = "_hinoko_o_joint";
 static const char sHinokoJointR[0x10] = "_hinoko_r_joint";
 static const char sHinokoJointY[0x10] = "_hinoko_y_joint";
 
-ScreenParticleLayer::ScreenParticleLayer() {
+DemoVfx::DemoVfx() {
     int i;
 
     model = new clNormal3D(sHinokoModel, 1);
-    fn_80182954(Archive_GetRootJObj(model), 1);
+    JObjTree_SetMObjBufferPreset(Archive_GetRootJObj(model), 1);
     roots[0] = ResolveJointByName(model, sHinokoJointO);
     roots[1] = ResolveJointByName(model, sHinokoJointR);
     roots[2] = ResolveJointByName(model, sHinokoJointY);

@@ -5,8 +5,6 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const char lbl_806D4800[] = "map";
 const char lbl_806D4804[] = "light";
@@ -49,4 +47,3 @@ const float lbl_806D48B8 = 1.0f;
 const float lbl_806D48BC = 0.9f;
 const float lbl_806D48C0 = 0.63f;
 
-#pragma force_active reset

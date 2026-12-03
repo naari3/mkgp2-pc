@@ -49,7 +49,7 @@ extern const float lbl_806D88F0;
 extern const char lbl_80369C94[], lbl_80369CCC[];
 extern DeleteCar162 *g_carObjects[4];
 extern void *g_itemSelects[4];
-extern DeleteObject162 *lbl_806D10D0;
+extern DeleteObject162 *g_itemBoxManager;
 extern DeleteObject162 *lbl_806D109C;
 extern DeleteObject162 *g_courseData[2];
 extern unsigned int HSD_RandSeedPtr;
@@ -57,7 +57,7 @@ void DebugPrintf(const char *, ...);
 void MemoryManager_Free(void *);
 void MemoryManager_TimedFree(void *);
 void AI_SystemDtor(void *, int);
-void fn_80208FE4(void *, int);
+void CollisionMgr_dtor(void *, int);
 void ItemSelect_Dtor(void *, int);
 void LakituStart_Dtor(void *, int);
 void Jyugemu_Flag_Dtor(void *, int);
@@ -68,11 +68,11 @@ void SceneFlow_SetFlag1048(unsigned char);
 void CourseEnvironment_Dtor(void *, int);
 void *GetRaceContextPtr();
 void RankingTable_Init(void *);
-void fn_8013A6F8();
+void CoinSystem_Shutdown();
 void CourseBgm_Free();
 void HSD_FObjForceLinearInterp(int);
 void RandSeedDebug_SetEnable(unsigned char);
-void fn_80121210();
+void SpriteHandle_ResetAll();
 }
 
 static inline int Unref(RefObject162 *p) {

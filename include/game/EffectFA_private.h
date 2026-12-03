@@ -25,18 +25,18 @@ struct MapEffectDef {
     void *animation;
 };
 extern "C" {
-extern int lbl_806D15D8;
+extern int g_mapEffectFARefCount;
 extern clNormal3D *lbl_806D15D0;
 extern HSD_JObj *lbl_806D15D4;
-extern clNormal3D *lbl_80491224[3];
+extern clNormal3D *g_mapEffectFAModels[3];
 extern const char *EffectFA_Ctor_data_80491218[3];
 extern const char EffectFA_Ctor_rodata_8036D960[];
 extern char lbl_80495988[];
 extern const float lbl_806D8C28, lbl_806D8C30, lbl_806D8C74;
 void HSD_JObjSetFlagsAll(HSD_JObj *, unsigned int);
-void fn_801825FC();
-void fn_801825C8();
-void fn_801826F8(HSD_JObj *, void *);
+void MObjDefaultClass_Override();
+void MObjDefaultClass_Restore();
+void JObjTree_SetMObjBuffers(HSD_JObj *, void *);
 }
 
 

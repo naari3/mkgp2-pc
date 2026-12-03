@@ -15,20 +15,20 @@ the scheduler's reason. How to act on a reason (docs/mwcc_internals.md):
 
 | fn | unit | % | diff rows | reasons |
 |---|---|---|---|---|
-| `fn_80227B98` | game/DNBress_nm3 | 99.17 | 2 | debugger failed |
+| `__ct__9clDNBressFv` | game/DNBress_nm3 | 99.17 | 2 | debugger failed |
 | `Effect_DustBurst4_Update` | game/EffectDustBurst4 | 98.43 | 2 | not ready, order, critical |
 | `EffectItemChainIndicator_Tick` | game/EffectItemChainIndicator_Tick | 99.70 | 2 | rank |
-| `fn_80245E6C` | game/HudFlow20Update | 98.92 | 2 | uncovering |
+| `Update__8clNoDispFv` | game/HudFlow20Update | 98.92 | 2 | uncovering |
 | `SpriteGroup_CreateOrInit` | game/SpriteGroupCreate | 95.65 | 2 | not ready x2, memory |
 | `Terrain_WallEdgeTest` | game/Terrain_WallEdgeTest | 99.42 | 2 | - |
 | `CalcEarnedCoins` | game/anon_80216568 | 98.53 | 2 | - |
 | `fn_801C0568` | game/fn_801BAA88 | 99.86 | 2 | not ready, order, critical |
 | `fn_801D7610` | game/fn_801D7610 | 99.94 | 2 | - |
 | `fn_80243074` | game/fn_80243074 | 99.28 | 2 | order |
-| `fn_8028CB64` | triforce/amnet_nm3 | 96.55 | 2 | - |
-| `fn_802854B0` | triforce/jvsio | 99.88 | 2 | - |
+| `Net_WaitIrq` | triforce/amnet_nm3 | 96.55 | 2 | - |
+| `JvsReq_End` | triforce/jvsio | 99.88 | 2 | - |
 | `CardData_InitDefaults` | game/CardData_InitDefaults | 99.92 | 3 | - |
-| `fn_8018F8A8` | game/objview/fn_8018F8A8 | 99.05 | 3 | rank x2 |
+| `__ct__9MorphNodeFP8HSD_JObjP8HSD_JObj` | game/objview/fn_8018F8A8 | 99.05 | 3 | rank x2 |
 | `VoiceEvent_PushRace` | game/sprite/VoiceEvent_PushRace | 98.71 | 3 | order, unit was busy |
 | `Card_VerifyChecksum` | game/Card_VerifyChecksum | 96.21 | 4 | - |
 | `fn_8022ACE4` | game/EnemyFace | 98.61 | 4 | debugger failed |
@@ -43,7 +43,7 @@ the scheduler's reason. How to act on a reason (docs/mwcc_internals.md):
 | `AI_SystemDtor` | game/AI_SystemDtor | 99.53 | 8 | memory x4 |
 | `GabyouItem_Tick_HeldAndHoming_2Eto31` | game/GabyouItemHeld | 99.38 | 8 | - |
 | `fn_802386E0` | game/ItemSelectRefill | 95.05 | 8 | order, RAW x2 |
-| `fn_802867B8` | triforce/random_nm1 | 95.23 | 8 | - |
+| `AmRand_Range` | triforce/random_nm1 | 95.23 | 8 | - |
 | `SetCourseParams` | game/SetCourseParams | 95.44 | 10 | uncovering x9, critical, order |
 | `fn_8028D8CC` | triforce/amnet_setup_nm | 99.25 | 14 | - |
 | `fn_80172948` | game/HomingMarkerUpdate | 95.86 | 30 | - |
@@ -66,7 +66,7 @@ ours: mr      r31,r28  before  addi    r30,r1,156   (lines 0, 0)
    -> cycle 0: both ready, #1 wins on rank: #1 {'critical': True, 'uncovering': 0, 'height': 1, 'rank': 0} vs #2 {'critical': True, 'uncovering': 0, 'height': 1, 'rank': 2}
 ```
 
-### fn_80245E6C (game/HudFlow20Update)
+### Update__8clNoDispFv (game/HudFlow20Update)
 ```
 ours: lwz     r30,28(r31)  before  addi    r3,r3,0   (lines 56, 55)
    -> cycle 1: both ready, #6 wins on uncovering: #6 {'critical': False, 'uncovering': 1, 'height': 3, 'rank': 3} vs #3 {'critical': False, 'uncovering': 0, 'height': 6, 'rank': 2}
@@ -98,7 +98,7 @@ ours: lfs     f5,68(r1)  before  lfs     f7,72(r1)   (lines 60, 60)
    -> cycle 0: both ready, #2 wins on order: #2 {'critical': False, 'uncovering': 1, 'height': 20, 'rank': 3} vs #4 {'critical': False, 'uncovering': 1, 'height': 20, 'rank': 3}
 ```
 
-### fn_8018F8A8 (game/objview/fn_8018F8A8)
+### __ct__9MorphNodeFP8HSD_JObjP8HSD_JObj (game/objview/fn_8018F8A8)
 ```
 ours: mr      r31,r27  before  addi    r30,r1,8   (lines 24, 24)
    -> cycle 0: both ready, #2 wins on rank: #2 {'critical': True, 'uncovering': 0, 'height': 1, 'rank': 0} vs #0 {'critical': True, 'uncovering': 0, 'height': 1, 'rank': 2}
@@ -201,20 +201,20 @@ the same code as our real build for this function.
 
 | fn | stand-in | reasons (phase:kind) | note |
 |---|---|---|---|
-| `fn_80227B98` | differs | - |  |
+| `__ct__9clDNBressFv` | differs | - |  |
 | `Effect_DustBurst4_Update` | same | post-RA:not-ready:latency, post-RA:order, post-RA:critical |  |
 | `EffectItemChainIndicator_Tick` | same | pre-RA:rank |  |
-| `fn_80245E6C` | same | pre-RA:uncovering | resched: MATCH if B31 re-scheduled post-RA |
+| `Update__8clNoDispFv` | same | pre-RA:uncovering | resched: MATCH if B31 re-scheduled post-RA |
 | `SpriteGroup_CreateOrInit` | same | pre-RA:not-ready:latency, pre-RA:not-ready:preds, pre-RA:dependence:memory |  |
 | `Terrain_WallEdgeTest` | same | - | register diff, not a pure reorder |
 | `CalcEarnedCoins` | same | - | register diff, not a pure reorder |
 | `fn_801C0568` | same | post-RA:not-ready:latency, post-RA:order, post-RA:critical |  |
 | `fn_801D7610` | same | - | resched: MATCH if last block B18 re-scheduled post-RA (epilogue) |
 | `fn_80243074` | same | pre-RA:order |  |
-| `fn_8028CB64` | same | post-RA:not-ready:latency |  |
-| `fn_802854B0` | differs | pre-RA:dependence:RAW |  |
+| `Net_WaitIrq` | same | post-RA:not-ready:latency |  |
+| `JvsReq_End` | differs | pre-RA:dependence:RAW |  |
 | `CardData_InitDefaults` | same | - | resched: MATCH if last block B18 re-scheduled post-RA (epilogue) |
-| `fn_8018F8A8` | same | pre-RA:rank x2 |  |
+| `__ct__9MorphNodeFP8HSD_JObjP8HSD_JObj` | same | pre-RA:rank x2 |  |
 | `VoiceEvent_PushRace` | same | pre-RA:order, pre-RA:unit-busy |  |
 | `Card_VerifyChecksum` | same | - | register/prologue diff (save of r29), not a pure reorder |
 | `fn_8022ACE4` | differs | - |  |
@@ -229,11 +229,11 @@ the same code as our real build for this function.
 | `AI_SystemDtor` | same | pre-RA:dependence:memory x4 |  |
 | `GabyouItem_Tick_HeldAndHoming_2Eto31` | differs | - |  |
 | `fn_802386E0` | same | pre-RA:order, pre-RA:dependence:RAW x2, post-RA:not-ready:latency, post-RA:unit-busy, post-RA:critical |  |
-| `fn_802867B8` | differs | - |  |
+| `AmRand_Range` | differs | - |  |
 | `SetCourseParams` | same | pre-RA:uncovering x9, pre-RA:critical, pre-RA:order |  |
 | `fn_8028D8CC` | same | post-RA:not-ready:latency x2, post-RA:not-ready:preds x5, post-RA:unit-busy, pre-RA:critical x2, pre-RA:rank, post-RA:dependence:WAR |  |
 | `fn_80172948` | same | post-RA:critical, post-RA:not-ready:latency x9, post-RA:not-ready:preds x5, post-RA:dependence:RAW, post-RA:height x4, post-RA:uncovering x3, post-RA:dependence:WAR |  |
 
 Post-RA reasons (blocks scheduled again after regalloc) are new: the first run only read pre-RA
 blocks. Across all 183 near misses at 90-99.99% (report.json), re-scheduling the last block or every block after regalloc turns exactly three into matches:
-fn_801D7610, CardData_InitDefaults, fn_80245E6C (docs/gave_up.md rows updated).
+fn_801D7610, CardData_InitDefaults, Update__8clNoDispFv (docs/gave_up.md rows updated).

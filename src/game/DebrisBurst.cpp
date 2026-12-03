@@ -57,12 +57,12 @@ void __assert(char *, int, char *);
 void Object_RenderJObjTree(void *, int);
 void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
 void HSD_JObjSetMtxDirtySub(HSD_JObj *);
-void fn_801712E4(SoundEmitter *, float, float, float, float);
+void Spawn__12clLavaSplashFffff(SoundEmitter *, float, float, float, float);
 void HSD_JObjSetFlags(HSD_JObj *, int);
 void MemoryManager_Free(void *);
 void MemoryManager_TimedFree(void *);
 void Object_DtorWithGXSync(void *, int);
-void *FUN_8003b120(int);
+void *AllocArray(int);
 int sprintf(char *, const char *, ...);
 HSD_JObj *ResolveJointByName(void *, char *);
 void HSD_JObjSetFlagsAll(HSD_JObj *, int);
@@ -70,7 +70,7 @@ void HSD_JObjClearFlags(HSD_JObj *, int);
 void Vec3_Subtract(Vec3f *, const Vec3f *, Vec3f *);
 float PSVECSquareMag(Vec3f *);
 float LUT_Sin12Bit(float);
-float fn_80186960(float);
+float LUT_CosineDeg(float);
 }
 
 static const DebrisSpawn sDebrisSpawn[4] = {
@@ -130,12 +130,12 @@ static inline float DebrisBurst_Rand(DebrisBurst *self) {
 
 extern "C" {
 
-void fn_8016DA30(DebrisBurst *self) {
+void DebrisBurst_Draw(DebrisBurst *self) {
     Object_RenderJObjTree(self->model, 7);
     self->sound->Draw();
 }
 
-void fn_8016DA78(DebrisBurst *self) {
+void DebrisBurst_Update(DebrisBurst *self) {
     unsigned int g;
     int i;
     Vec3f pos;
@@ -151,7 +151,7 @@ void fn_8016DA78(DebrisBurst *self) {
                     PSVECAdd(&pos, &self->groups[g].items[i].vel, &pos);
                     HSD_JObjSetTranslate(self->groups[g].items[i].jobj, &pos);
                     if (pos.y < -110.0f) {
-                        fn_801712E4(self->sound, pos.x, pos.y, pos.z, 2.5f);
+                        Spawn__12clLavaSplashFffff(self->sound, pos.x, pos.y, pos.z, 2.5f);
                         HSD_JObjSetFlags(self->groups[g].items[i].jobj, 0x10);
                         self->groups[g].items[i].alive = 0;
                     }
@@ -162,7 +162,7 @@ void fn_8016DA78(DebrisBurst *self) {
     self->sound->Update();
 }
 
-int fn_8016DC90(DebrisBurst *self, Vec3f *at, float radius) {
+int DebrisBurst_TriggerNear(DebrisBurst *self, Vec3f *at, float radius) {
     unsigned int g;
     int i;
     float range;
@@ -183,7 +183,7 @@ int fn_8016DC90(DebrisBurst *self, Vec3f *at, float radius) {
                     float speed = 5.0f * DebrisBurst_Rand(self);
                     self->groups[g].items[i].vel.x = speed * LUT_Sin12Bit(angle);
                     self->groups[g].items[i].vel.y = speed * LUT_Sin12Bit(90.0f * DebrisBurst_Rand(self));
-                    self->groups[g].items[i].vel.z = speed * fn_80186960(angle);
+                    self->groups[g].items[i].vel.z = speed * LUT_CosineDeg(angle);
                 }
                 self->groups[g].active = 1;
                 return g;
@@ -193,7 +193,7 @@ int fn_8016DC90(DebrisBurst *self, Vec3f *at, float radius) {
     return -1;
 }
 
-int fn_8016DEF4(DebrisBurst *self) {
+int DebrisBurst_CountActive(DebrisBurst *self) {
     int n = 0;
     unsigned int g;
 
@@ -205,7 +205,7 @@ int fn_8016DEF4(DebrisBurst *self) {
     return n;
 }
 
-int fn_8016DF50(DebrisBurst *self) {
+int DebrisBurst_AllActive(DebrisBurst *self) {
     unsigned int g;
 
     for (g = 0; g < 4; g++) {
@@ -216,7 +216,7 @@ int fn_8016DF50(DebrisBurst *self) {
     return 1;
 }
 
-DebrisBurst *fn_8016DFAC(DebrisBurst *self, short flag) {
+DebrisBurst *DebrisBurst_Destroy(DebrisBurst *self, short flag) {
     unsigned int g;
 
     if (self) {
@@ -241,12 +241,12 @@ DebrisBurst::DebrisBurst() {
     char name[0x100];
 
     model = new clNormal3D(sDebrisModel, 0);
-    groups = (DebrisGroup *)FUN_8003b120(sizeof(DebrisGroup) * 4);
+    groups = (DebrisGroup *)AllocArray(sizeof(DebrisGroup) * 4);
     for (g = 0; g < 4; g++) {
         sprintf(name, sDebrisGroupJoint, g + 1);
         groups[g].root = ResolveJointByName(model, name);
         groups[g].active = 0;
-        groups[g].items = (Debris *)FUN_8003b120(sDebrisSpawn[g].count * sizeof(Debris));
+        groups[g].items = (Debris *)AllocArray(sDebrisSpawn[g].count * sizeof(Debris));
         for (i = 0; i < sDebrisSpawn[g].count; i++) {
             sprintf(name, sDebrisItemJoint, g + 1, i);
             groups[g].items[i].jobj = ResolveJointByName(model, name);

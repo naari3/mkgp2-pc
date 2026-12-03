@@ -26,10 +26,17 @@ tools/extab_order.json:
   }
 
 Names are the FUNCTIONS the entries describe (resolved via the extabindex
-fn relocations). A plain list declares one order used for both sections;
-the object form declares extab and extabindex orders separately (they are
-independent in the target: extabindex is address-sorted while extab keeps
-original link-order artefacts, e.g. auto_800A8F4C_block). Objects without
+fn relocations). A plain list declares the extab order; extabindex is then
+sorted by function address. That is a rule, not a guess: in all 70 declared
+target units extabindex is in address order (the runtime binary-searches
+it), while extab keeps the original emission order (2026-12-02; until then
+every unit declared both lists). Emission order differs from .text order
+because the original objects were built with -sym on: functions from another
+file (headers) go to that file's own .text section after the main one. A TU
+built with "-sym on" in its extra_cflags and the right source shape needs no
+declaration (clFloatCntSchedule; docs/thread_tips.md). The object form
+{"extab": [...],
+"extabindex": [...]} still declares the two separately. Objects without
 a declaration are never touched, regardless of section layout.
 
 Called from tools/postprocess_extab_user.py after the rename/redefine step
@@ -178,6 +185,7 @@ def main() -> int:
     for isec in sorted(eidx_ids):
         for ioff in range(0, len(elf.secs[isec]["data"]), 12):
             fn_name = None
+            fn_at = None
             esec = eoff = None
             for tsec, r in idx_relas:
                 if tsec != isec:
@@ -193,8 +201,10 @@ def main() -> int:
                                 and (x["info"] & 0xF) in (0, 2) and x["name"]]
                         if cand:
                             fn_name = cand[0]["name"]
+                        fn_at = (s["shndx"], fn_off)
                     else:
                         fn_name = s["name"]
+                        fn_at = (s["shndx"], s["value"] + r["addend"])
                 elif r["off"] == ioff + 8:
                     s = syms[r["info"] >> 8]
                     if (s["info"] & 0xF) == 3:
@@ -204,43 +214,71 @@ def main() -> int:
             if fn_name is None or esec is None:
                 return 0  # can't resolve safely -> leave object alone
             entries.append({"isec": isec, "ioff": ioff, "fn": fn_name,
-                            "esec": esec, "eoff": eoff})
+                            "esec": esec, "eoff": eoff, "at": fn_at})
 
     # match a declared order by function-name set.
     # extab entries can be SHARED by multiple functions (observed in
     # auto_ONKARTHIT_block: 76 extabindex rows, 62 extab entries), so the
     # extab list names one REPRESENTATIVE fn per unique entry while the
     # extabindex list names every fn.
-    by_fn = {e["fn"]: e for e in entries}
+    # A name can own several entries: weak inline copies renamed to the
+    # global they duplicate (mwld drops them at link). The lists then name
+    # it once per entry, and the n-th mention takes the n-th entry in
+    # object order.
+    by_fns: dict[str, list] = {}
+    for e in entries:
+        by_fns.setdefault(e["fn"], []).append(e)
+
+    def resolve(names, whole):
+        used: dict[str, int] = {}
+        out = []
+        for n in names:
+            k = used.get(n, 0)
+            if k >= len(by_fns.get(n, ())):
+                return None
+            out.append(by_fns[n][k])
+            used[n] = k + 1
+        if whole and any(used.get(n, 0) != len(v) for n, v in by_fns.items()):
+            return None
+        return out
+
     uniq_keys = {(e["esec"], e["eoff"]) for e in entries}
-    e_order_names = i_order_names = None
-    fn_set = set(by_fn)
+    order = iorder = None
     for tu, decl in orders.items():
         if isinstance(decl, dict):
             en, inames = decl.get("extab"), decl.get("extabindex")
         else:
-            en = inames = decl
-        if not en or not inames:
+            en, inames = decl, None
+        if not en:
             continue
-        if set(inames) != fn_set or len(inames) != len(entries):
-            continue
-        if not set(en) <= fn_set:
-            continue
-        keys = [(by_fn[n]["esec"], by_fn[n]["eoff"]) for n in en]
+        if inames is None:
+            # extabindex is sorted by function address, as in every target
+            # unit (the runtime binary-searches it); only extab keeps the
+            # original emission order.
+            eo = resolve(en, False)
+            if eo is None:
+                continue
+            io = sorted(entries, key=lambda e: e["at"])
+        else:
+            if len(inames) != len(entries):
+                continue
+            io = resolve(inames, True)
+            eo = resolve(en, False) if io is not None else None
+            if eo is None:
+                continue
+        keys = [(e["esec"], e["eoff"]) for e in eo]
         if len(keys) != len(uniq_keys) or set(keys) != uniq_keys:
             continue
-        e_order_names, i_order_names = en, inames
+        order, iorder = eo, io
         break
-    if e_order_names is None:
+    if order is None:
         return 0
-    decl_keys = [(by_fn[n]["esec"], by_fn[n]["eoff"]) for n in e_order_names]
-    if ([e["fn"] for e in entries] == i_order_names
+    decl_keys = [(e["esec"], e["eoff"]) for e in order]
+    if ([id(e) for e in entries] == [id(e) for e in iorder]
             and decl_keys == sorted(uniq_keys)
             and len(etabs) == 1 and len(eidxs) == 1):
         return 0  # single pair already in declared index and extab order
 
-    order = [by_fn[n] for n in e_order_names]       # extab placement order
-    iorder = [by_fn[n] for n in i_order_names]      # extabindex placement order
 
     # entry boundaries per extab section
     starts = {i: sorted({e["eoff"] for e in entries if e["esec"] == i})

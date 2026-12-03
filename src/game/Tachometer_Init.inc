@@ -10,7 +10,8 @@ extern int Tachometer_Init_bss_806D145C;
 extern const float lbl_806D4E78;
 extern const float lbl_806D4E7C;
 extern const float lbl_806D4E80;
-extern unsigned char lbl_80598A60[];
+#include "game/types/BackupData.h"
+extern BackupData g_backupData;
 #define TACH_IDX (*(unsigned char *)&Tachometer_bss_806D1459)
 typedef struct TachResTable { int body[4]; int needle[4]; char pad20[0xE0 - 0x20]; int digit[4]; } TachResTable;
 #define TACH_RES (*(TachResTable *)Tachometer_data_80411E20)
@@ -20,12 +21,7 @@ C_REGION_END
 #pragma cplusplus on
 extern "C" int SpriteHandle_CreateDefault(void *ctrl, int layer);
 
-struct ResCtrl {
-    int resId;
-    char pad[0x54];
-    ResCtrl();
-    ~ResCtrl() {}
-};
+#include "game/types/ResCtrl.h"
 
 #pragma exceptions on
 extern "C" int Tachometer_Init(void)
@@ -38,7 +34,7 @@ extern "C" int Tachometer_Init(void)
         return 0;
     }
     g_tachometer_isInitialized = 1;
-    TACH_IDX = lbl_80598A60[0x26];
+    TACH_IDX = g_backupData.b26;
     Tachometer_Init_bss_806D145C = (g_ccClass == 0) ? 0 : 6;
     g_tachometer_coinTier = 0;
     g_tachometer_coinCount = 0;

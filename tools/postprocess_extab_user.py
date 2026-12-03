@@ -208,6 +208,48 @@ def make_undefined(obj: Path, names: list[str]) -> None:
             struct.pack_into(">I", d, shoff + idx * shentsize + 0x14, 0)
     obj.write_bytes(d)
 
+
+def mw_symbol_attributes(elf, renames):
+    """Read CodeWarrior linker attributes, keyed independently of ELF symbol order."""
+    from collections import defaultdict
+
+    comment = next(section for section in elf.secs if section["name"] == ".comment")
+    records = defaultdict(set)
+    for symbol in elf.symbols():
+        key = mw_symbol_key(elf, symbol, renames)
+        offset = 0x2C + symbol["idx"] * 8
+        records[key].add(comment["data"][offset:offset + 8])
+    return records
+
+
+def mw_symbol_key(elf, symbol, renames):
+    section = symbol["shndx"]
+    if 0 < section < len(elf.secs):
+        section = elf.secs[section]["name"]
+        section = {".extab_user": "extab", ".extabindex_user": "extabindex"}.get(section, section)
+    name = renames.get(symbol["name"], symbol["name"])
+    if name.startswith(("extern:", "active:", "global:")):
+        name = name.split(":", 1)[1]
+    return name, section, symbol["value"], symbol["size"], symbol["info"] & 15
+
+
+def restore_mw_symbol_attributes(obj, records):
+    from reorder_extab import Elf
+
+    data = bytearray(obj.read_bytes())
+    elf = Elf(data)
+    comment = next(section for section in elf.secs if section["name"] == ".comment")
+    for symbol in elf.symbols():
+        values = records.get(mw_symbol_key(elf, symbol, {}))
+        if not values or len(values) != 1:
+            continue
+        value = next(iter(values))
+        offset = comment["off"] + 0x2C + symbol["idx"] * 8
+        if len(value) == 8 and offset + 8 <= comment["off"] + comment["size"]:
+            data[offset:offset + 8] = value
+    obj.write_bytes(data)
+
+
 def force_active(obj: Path, names: list[str]) -> None:
     """Set MWCC's force_active flag (0x08 at +5 of the 8-byte per-symbol
     record in .comment, see docs/comment_section.md) on the named symbols, so
@@ -259,6 +301,10 @@ def main() -> int:
     # (tools/postprocess_data_align4_keep_comment.py) for a TU whose section
     # starts on a 4-byte boundary in the target; MWCC always emits 8.
     align4 = renames.pop("#align4", "")
+    records = None
+    if renames.pop("#preserve_comment", ""):
+        from reorder_extab import Elf
+        records = mw_symbol_attributes(Elf(obj.read_bytes()), renames)
     for src, dst in renames.items():
         # "active:<name>" renames a TU-local object and sets its force_active
         # flag: the target keeps it although nothing references it.
@@ -283,7 +329,7 @@ def main() -> int:
         cmd.append(f"--redefine-sym={src}={dst}")
     cmd.append(str(obj))
     # Windows CreateProcess caps the command line at 32767 chars (WinError
-    # 206). Merged TUs (e.g. game/sprite/fn_801A1798.c, ~1300 renames) exceed
+    # 206). Merged TUs (e.g. game/voice/RaceVoice.c, ~1300 renames) exceed
     # it, so pass the options through an llvm response file there.
     rsp = None
     if sys.platform == "win32" and sum(len(a) + 3 for a in cmd) > 30000:
@@ -295,17 +341,37 @@ def main() -> int:
     finally:
         if rsp is not None:
             rsp.unlink(missing_ok=True)
+    if records is not None:
+        restore_mw_symbol_attributes(obj, records)
     if externs:
         make_undefined(obj, externs)
     if actives:
         force_active(obj, actives)
+    # "extab:syms" also pins the object symbols in the section (MWCC sometimes
+    # gives one extab entry 8-byte alignment; mwld then pads before it).
     for section in filter(None, align4.split(",")):
+        section, _, syms = section.partition(":")
         subprocess.check_call([
             sys.executable,
             str(Path(__file__).resolve().parent / "postprocess_data_align4_keep_comment.py"),
             str(obj), section,
-        ])
+        ] + ([syms] if syms else []))
     patch_memorymanager_timedfree_extab(obj)
+    # Fakematch: functions moved into a declared .text order (tools/text_order.json,
+    # tools/reorder_text.py). Runs before reorder_extab so the extab entries are
+    # keyed by the final function names.
+    subprocess.check_call([
+        sys.executable,
+        str(Path(__file__).resolve().parent / "reorder_text.py"),
+        str(obj),
+    ])
+    # Fakematch: data objects moved into a declared order (tools/data_order.json,
+    # tools/reorder_data.py).
+    subprocess.check_call([
+        sys.executable,
+        str(Path(__file__).resolve().parent / "reorder_data.py"),
+        str(obj),
+    ])
     # Mixed auto/manual extab TUs: consolidate entries into fn-address order
     # (no-op for single-pair or already-sorted objects). See
     # tools/reorder_extab.py and docs/archive/large_tu_cpp_conversion.md Phase 1.

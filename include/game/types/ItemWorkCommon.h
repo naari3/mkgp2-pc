@@ -1,0 +1,78 @@
+#ifndef GAME_TYPES_ITEMWORKCOMMON_H
+#define GAME_TYPES_ITEMWORKCOMMON_H
+
+#include "game/types/KartDriver.h"
+#include "game/types/Vec.h"
+
+/* The item work area (ItemObject::work) as the generic item code and the
+ * item kinds without a work type of their own use it. Every kind keeps the
+ * shared slots (timers, contact, owner/driver/target, launch, alias) at
+ * these offsets; the unions hold what the other slots mean per kind and
+ * state. The kinds with their own type (GreenShellWork etc.) agree with
+ * this layout. */
+typedef struct ItemWorkCommon ItemWorkCommon;
+struct ItemWorkCommon {
+    /* 0x000 */ union {
+        unsigned char directHit;  /* hits again when the rebound ends */
+        unsigned char count;
+        unsigned char pattern;
+        unsigned char kind;  /* shell pile piece: kind of the item it broke from */
+    } u00;
+    /* 0x001 */ unsigned char directHit;  /* kinds that keep 0x00 for something else */
+    /* 0x002 */ unsigned char bounces;  /* wall bounces left */
+    /* 0x003 */ unsigned char pad_003;
+    /* 0x004 */ unsigned int timers[4];
+    /* 0x014 */ union {
+        float f;
+        float groundY;  /* thrown or dropped: height above the ground */
+        float tether;   /* returning to the owner: progress */
+        float t;        /* blend, 0..1 */
+        float angle;
+        float spin;     /* shell pile piece: tumble speed */
+    } u14;
+    /* 0x018 */ union {
+        float f;
+        float tetherScale;
+        float tether;
+        float angle;
+    } u18;
+    /* 0x01C */ union {
+        float f;
+        float tetherScale;
+        float scaleRatio;  /* scale relative to the size in u14 */
+        float speed;
+    } u1C;
+    /* 0x020 */ unsigned char pad_020[0x4];
+    /* 0x024 */ int seCh;  /* looping SE channel, -1 = none */
+    /* 0x028 */ unsigned char pad_028[0x8];
+    /* 0x030 */ int rollSeCh;  /* rolling SE channel, -1 = none */
+    /* 0x034 */ Vec anchor;  /* launch point; offset from the kart it follows */
+    /* 0x040 */ Vec vel;
+    /* 0x04C */ unsigned char *fx;  /* DrawEffect following the item */
+    /* 0x050 */ unsigned char pad_050[0xC];
+    /* 0x05C */ unsigned char *child;  /* second item object */
+    /* 0x060 */ unsigned char pad_060[0x1C];
+    /* 0x07C */ KartDriver *homing;  /* kart the item homes on, 0 = none (ItemObject_SetField168) */
+    /* 0x080 */ unsigned char pad_080[0x4];
+    /* 0x084 */ int contactSlot;          /* race-context slot of the kart touched, -1 = none */
+    /* 0x088 */ signed char contactState;  /* 0 = no contact */
+    /* 0x089 */ unsigned char pad_089[0x3];
+    /* 0x08C */ unsigned int hitCooldown;
+    /* 0x090 */ signed char active;
+    /* 0x091 */ unsigned char pad_091[0x3];
+    /* 0x094 */ union {
+        int ownerSlot;  /* race-context index supplied by the kart that used the item */
+        void *owner;
+    };
+    /* 0x098 */ KartDriver *driver;
+    /* 0x09C */ KartDriver *target;
+    /* 0x0A0 */ signed char launch;
+    /* 0x0A1 */ unsigned char pad_0A1[0x3];
+    /* 0x0A4 */ Vec dir;
+    /* 0x0B0 */ float mtx[4][4];  /* impact ring: its world matrix */
+    /* 0x0F0 */ signed char aliased;  /* hits as another kind */
+    /* 0x0F1 */ unsigned char pad_0F1[0x3];
+    /* 0x0F4 */ int aliasKind;  /* that kind, 0 or 0xFF = from the alias table */
+};
+
+#endif /* GAME_TYPES_ITEMWORKCOMMON_H */

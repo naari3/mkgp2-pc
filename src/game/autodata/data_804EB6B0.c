@@ -5,18 +5,16 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-extern void fn_801F9F04();
-extern void fn_801F9F54();
-extern void fn_801F9FEC();
-extern void fn_801FA214();
+extern void clMnCard_Draw();
+extern void clMnCard_Update();
+extern void clMnCard_Destroy();
+extern void __dt__8clMnCardFv();
 extern char lbl_806D00C0[];
 extern char lbl_806D00C8[];
 extern char lbl_806D00E8[];
 extern char data_804EB6B0_data_806D0110[];
 extern char data_804EB6B0_data_806D0118[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 /* decl: int / unsigned int */
 unsigned int g_itemIdToIndexTable[328] = {
@@ -168,4 +166,3 @@ void *lbl_804EBDFC[7] = {
     0
 };
 
-#pragma force_active reset

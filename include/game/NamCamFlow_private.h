@@ -1,7 +1,14 @@
 #ifndef GAME_NAMCAMFLOW_PRIVATE_H
 #define GAME_NAMCAMFLOW_PRIVATE_H
+#include "game/types/PlayerData.h"
 #include "game/types/size_t.h"
+#define FLOWSCENE_NO_COUNTERS /* game/NamCamCounters.h below */
+#define FLOWSCENE_NO_TASKMANAGER /* clMnTaskManager below */
 #include "game/FlowScene.h"
+#define CLSCENEINTERFACE_WEAK_TABLE
+#include "game/types/clSceneInterface.h"
+#include "game/types/clMnTaskInterface.h"
+#include "game/types/clYTaskManager.h"
 extern "C" const float lbl_806DA59C, lbl_806DA5C4, lbl_806DA5C8;
 extern "C" void PreloadResource(int);
 
@@ -12,7 +19,7 @@ extern "C" void NamCam_End();
 struct NamCamByteHolder {
     unsigned char *p;
     NamCamByteHolder(unsigned char *q) : p(q) {}
-    ~NamCamByteHolder();
+    ~NamCamByteHolder() { if (p) delete p; }
 };
 struct NamCamImage {
     unsigned char ready;
@@ -37,12 +44,12 @@ struct NamCamCapture {
     struct ImageOwner {
         NamCamImage *p;
         ImageOwner(NamCamImage *q) : p(q) {}
-        ~ImageOwner();
+        ~ImageOwner() { delete p; }
     } image;
     struct BufferOwner {
         NamCamBuffers *p;
         BufferOwner(NamCamBuffers *q) : p(q) {}
-        ~BufferOwner();
+        ~BufferOwner() { delete p; }
     } buffers;
     unsigned char ready;
     char pad09[3];
@@ -53,73 +60,63 @@ struct NamCamCapture {
 struct NamCamCaptureHolder {
     NamCamCapture *p;
     NamCamCaptureHolder(NamCamCapture *q) : p(q) {}
-    ~NamCamCaptureHolder() throw();
+    ~NamCamCaptureHolder() throw() { delete p; }
 };
 
+#include "game/NamCamCounters.h"
+
+/* Plain access view of clEzNamCam2 for the helper functions. */
 struct NamCamFlow {
     void *vptr;
     unsigned char finished;
     char pad05[3];
     NamCamCapture *capture;
     int player;
-    FlowFaderI *fade;
+    clIntCounter *fade;
     int color;
     int timer;
     unsigned char camera;
     char pad1D[3];
     int state;
-    FlowSceneList *list;
+    clYTaskManager<clMnTaskInterface> *list;
     TextManager *text;
 };
 
-struct NamCamCountdown : FlowTask {
-    virtual void _keyCountdown();
-    VHolder<FlowFaderI> fade;
-    VHolder<FlowFaderF> scale;
-    int timer;
-    float x, y;
-    int resource;
-    int layer;
-    NamCamCountdown(int id, int res) : FlowTask(id), fade(new FlowFaderI),
-        scale(new FlowFaderF(lbl_806DA59C)), timer(0),
-        x(lbl_806DA59C), y(lbl_806DA59C), resource(res), layer(7) {
-        if (res < 0 || res > 5) resource = 0;
-        PreloadResource(resource + 0x68C);
-        fade.p->Set(0, 255, 15);
-        scale.p->Set(lbl_806DA5C4, lbl_806DA5C8, 15);
-    }
-    ~NamCamCountdown();
-};
-
 struct NamCamScaleHolder {
-    FlowFaderF *p;
-    ~NamCamScaleHolder() throw();
-};
-struct NamCamListHolder {
-    FlowSceneList *p;
-    NamCamListHolder(FlowSceneList *q) : p(q) {}
-    ~NamCamListHolder() throw();
+    clFloatCounter *p;
+    NamCamScaleHolder(clFloatCounter *q) : p(q) {}
+    ~NamCamScaleHolder() throw() { delete p; }
 };
 
-/* Destructor hierarchy; NamCamFlow above remains the plain access view. */
-struct NamCamRoot {
-    virtual void _keyRoot();
-    unsigned char finished;
-    char pad05[3];
-    NamCamRoot() : finished(0) {}
-    ~NamCamRoot() {}
+#include "game/NamCamCountTask.h"
+/* The scene list the camera scene owns (keyed in the popup unit; its
+ * destructor __dt__15clMnTaskManagerFv is defined here, in NamCamFlow_mntask.inc). */
+class clMnTaskManager : public clYTaskManager<clMnTaskInterface> {
+public:
+    clMnTaskManager() {}
+    virtual void Update();
+    virtual void Draw();
+    virtual ~clMnTaskManager();
 };
-struct NamCamBase : NamCamRoot {
-    virtual void _keyBase();
+
+struct NamCamListHolder {
+    clMnTaskManager *p;
+    NamCamListHolder(clMnTaskManager *q) : p(q) {}
+    ~NamCamListHolder() throw() { delete p; }
+};
+
+/* The camera scenes' base: capture, fade and the countdown timer. */
+class clNamcamMenuInterface : public clSceneInterface {
+public:
     NamCamCaptureHolder capture;
     int player;
-    VHolder<FlowFaderI> fade;
+    VHolder<clIntCounter> fade;
     int color;
     int timer;
     unsigned char camera;
     char pad1D[3];
-    NamCamBase(int player);
-    ~NamCamBase();
+    clNamcamMenuInterface(int player);
+    virtual ~clNamcamMenuInterface();
 };
 /* Text arrays use the UI allocator's untimed array cleanup. */
 struct NamCamText : TextManager {
@@ -128,24 +125,27 @@ struct NamCamText : TextManager {
     NamCamText();
     ~NamCamText();
 };
-struct NamCamScene : NamCamBase {
-    virtual void _keyScene();
+/* The photo-taking scene. */
+class clEzNamCam2 : public clNamcamMenuInterface {
+public:
     int state;
     NamCamListHolder list;
     NamCamText *text;
-    NamCamScene(int player, int mode);
-    ~NamCamScene();
+    clEzNamCam2(int player, int mode);
+    virtual ~clEzNamCam2();
+    virtual void Destroy();
+    virtual void Update();
+    virtual void Draw();
 };
 
 extern "C" {
-void fn_8011F994(int);
-void fn_8011FAB8();
-void fn_801F43F8(NamCamImage *);
-void fn_80121E10(ResCtrl *);
-void fn_8011FAFC(ResCtrl *, int);
-void *fn_801F8E58();
-void fn_801F8A34(void *, TextManager *, int);
-extern const float NamCamFlow_rodata_803BE434[];
+void SpriteHandle_DrawSingleLayer(int);
+void SpriteHandle_DrawAllLayersThunk2();
+void NamCamImage_Draw(NamCamImage *);
+void ResCtrl_Clear(ResCtrl *);
+void SpriteHandle_DrawOnce(ResCtrl *, int);
+void *TextRenderer_GetInstance();
+void TextRenderer_Draw(void *, TextManager *, int);
 extern const float lbl_806DA588, lbl_806DA590, lbl_806DA594;
 extern const float lbl_806DA5C8, lbl_806DA5D8, lbl_806DA5DC;
 extern const int lbl_806DA854;
@@ -161,7 +161,6 @@ struct NamCamLayout {
     int icons[11][4];
     int modeLabels[11][2];
 };
-extern const NamCamLayout NamCamFlow_rodata_803BDF20;
 struct NamCamPlayerInput {
     virtual void key0();
     virtual void key1();
@@ -173,24 +172,22 @@ struct NamCamPlayerInput {
 };
 void *GetInputManager();
 NamCamPlayerInput *InputMgr_GetPlayer(void *, int);
-void fn_801FE1FC(int);
-void fn_801FE1D8();
-void *fn_80271340(void *, int, const void *, const void *, int);
-extern const unsigned int lbl_806D0028[2], lbl_806D0020[2];
+void UiSE_TimeVoice(int);
+void UiSE_NamCamDone();
 extern const float lbl_806DA5CC, lbl_806DA5D0, lbl_806DA5D4;
 extern const int lbl_806DA858;
-void fn_80120A08(int);
+void ReleaseResource(int);
 void fn_801F8E54();
 extern const int NamCamFlow_rodata_803BE4F4[][2], NamCamFlow_rodata_803BE444[][4];
-void *FUN_8003b120(unsigned long);
+void *AllocArray(unsigned long);
 void NamCam_Init();
 unsigned char GetVBlankFlag();
 unsigned char VBlankValue_Get();
 void SetSyncTarget(int);
 unsigned char Sci2Card_GetByteFlag1224();
-void fn_801F9014(TextManager *, const void *, ...);
-void fn_801F93D0(TextManager *, float, float);
-extern const char g_playerData[];
+void TexMgr_SetTextureW(TextManager *, const void *, ...);
+void TexMgr_SetScale(TextManager *, float, float);
+extern PlayerData g_playerData;
 extern const char lbl_806DA5AC[1];
 extern const float lbl_806DA570[2], lbl_806DA5B0;
 extern const int lbl_806DA850, lbl_806DA84C;

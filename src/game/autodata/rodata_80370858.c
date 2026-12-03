@@ -6,8 +6,6 @@
 #include "game/autodata.h"
 #include "game/types/Vec3f.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const Vec3f ShadowCaster_rodata_80370858[1] = {
     { 0.0f, 0.0f, 0.0f }
@@ -16,4 +14,3 @@ const Vec3f ShadowCaster_rodata_80370864[1] = {
     { 0.0f, 0.0f, 0.0f }
 };
 
-#pragma force_active reset

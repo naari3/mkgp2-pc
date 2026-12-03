@@ -6,8 +6,6 @@
 #include "game/autodata.h"
 #include "game/types/CountdownResStep.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const char lbl_803BFEF8[52] = {
     77, 110, 67, 97, 114, 100, 83, 121, 115, 46, 99, 112,
@@ -17,4 +15,3 @@ const char lbl_803BFEF8[52] = {
     62, 0, 0, 0
 };
 
-#pragma force_active reset

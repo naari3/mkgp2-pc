@@ -3,13 +3,15 @@
  * insert/reserve and their helpers in one TU, so the length_error
  * type string lbl_803284C0 has a single owner.
  * -inline noauto,deferred emits the functions in reverse source order,
- * so they are written from the last address to the first.
+ * so they are written from the last address to the first. The inline
+ * helpers in the two included files are generated right after the function
+ * that needs them; -sym on puts their .text after the main file's.
  */
 #include "game/types/size_t.h"
 extern "C" {
 unsigned long strlen(const char *);
 char *strcpy(char *, const char *);
-void *FUN_8003b120(unsigned long);
+void *AllocArray(unsigned long);
 void *Alloc(unsigned long);
 void MemoryManager_TimedFree(void *);
 extern const char lbl_803284A4[];
@@ -29,7 +31,7 @@ inline void operator delete(void *, WarpZoneValue *) throw() {}
 struct WarpString {
     WarpErrorString storage;
     ~WarpString();
-    WarpString(const char *s) : storage(FUN_8003b120(strlen(s) + 1)) { strcpy(storage.ptr, s); }
+    WarpString(const char *s) : storage(AllocArray(strlen(s) + 1)) { strcpy(storage.ptr, s); }
 };
 namespace std {
 struct exception { exception() {} virtual ~exception(); };
@@ -53,19 +55,8 @@ WarpZoneValue *WarpZone_OperatorAssign_LinkerStub(WarpZoneValue *, const WarpZon
 WarpZoneValue *WarpZoneArray_CopyBackwardImpl(WarpZoneValue *, WarpZoneValue *, WarpZoneValue *);
 }
 
-extern "C" WarpZoneValue *WarpZone_OperatorAssign_LinkerStub(WarpZoneValue *p, const WarpZoneValue *value) {
-    return WarpZone_OperatorAssign_LinkerStub(p, value);
-}
-extern "C" WarpZoneValue *WarpZoneArray_CopyBackwardImpl(WarpZoneValue *first, WarpZoneValue *last, WarpZoneValue *out) {
-    while (last > first) { --out; --last; WarpZone_OperatorAssign_LinkerStub(out, last); }
-    return out;
-}
-extern "C" WarpZoneValue *WarpZoneArray_CopyBackward(WarpZoneValue *first, WarpZoneValue *last, WarpZoneValue *out) {
-    return WarpZoneArray_CopyBackwardImpl(first, last, out);
-}
-extern "C" void WarpZoneArray_UninitFillN(WarpZoneValue *p, unsigned long n, const WarpZoneValue *value) {
-    for (; n != 0; ++p, --n) WarpZone_OperatorAssign_LinkerStub(p, value);
-}
+#include "src/game/WarpZoneVector_assign.inc"
+#include "src/game/WarpZoneVector_algo.inc"
 extern "C" void WarpZoneVector_Clear(WarpZoneVectorStorage *s) {
     WarpZoneValue *first = s->data;
     WarpZoneValue *p = first + s->count;
@@ -77,7 +68,6 @@ WarpZoneVectorStorage::~WarpZoneVectorStorage() {
     WarpZoneVector_Clear(this);
     if (data) MemoryManager_TimedFree(data);
 }
-#pragma auto_inline off
 extern "C" void WarpZoneVector_Reserve(WarpZoneVectorStorage *s, unsigned long n) {
     if (n > s->capacity) {
         if (n > 0x03333333) throw std::length_error(WarpZoneVector_Reserve_rodata_803284F8);

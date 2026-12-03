@@ -113,7 +113,7 @@ s32 fn_8028C1B8(u8 channel) {
 }
 
 
-s32 fn_8028C5E4(u8 kind) {
+s32 Net_HandleIrq(u8 kind) {
     OSSemaphore* sem = &amnet_nm3_bss_80699140.sem;
     s32 ret;
 
@@ -126,7 +126,7 @@ s32 fn_8028C5E4(u8 kind) {
 static inline NetHandler HandlerFor(NetPacket* pkt);
 
 static inline u8 OpenChan(NetPacket* pkt, u8 dev) {
-    u8 ch = fn_8028D15C(pkt);
+    u8 ch = NetChan_PostIncoming(pkt);
     if (ch == 0xFF) {
         return 0xFF;
     }
@@ -151,7 +151,7 @@ static inline NetHandler HandlerFor(NetPacket* pkt) {
         }
         d++;
     }
-    return fn_80291738;
+    return AmSrv_Ack;
 }
 
 s32 fn_8028C644(u8 kind) {
@@ -168,7 +168,7 @@ s32 fn_8028C644(u8 kind) {
     buf = ALIGN32(raw);
     ret = 0;
     LOG((u16)amnet_nm3_bss_80699140.rxCount | 0x21000000);
-    if (!fn_8028D750(0, kind, &devId)) {
+    if (!Net_FindDeviceOfKind(0, kind, &devId)) {
         return 4;
     }
     dev = FindDev(devId);
@@ -206,7 +206,7 @@ s32 fn_8028C644(u8 kind) {
     return ret;
 }
 
-s32 fn_8028CB64(u8* out) {
+s32 Net_WaitIrq(u8* out) {
     u16 status;
     u8 kind;
     OSSemaphore* sem = &amnet_nm3_bss_80699140.irqSem;
@@ -214,7 +214,7 @@ s32 fn_8028CB64(u8* out) {
     do {
         OSWaitSemaphore(sem);
         kind = 0;
-        fn_8028772C(0, 2, &status);
+        AmExi_ReadIrqStatus(0, 2, &status);
         if (status & 0x10) {
             kind = 3;
         } else if (status & 4) {
@@ -239,11 +239,11 @@ s32 fn_8028CB64(u8* out) {
     return 1;
 }
 
-void fn_8028CC80(void) {
+void Net_OnExiIrq(void) {
     OSSignalSemaphore(&amnet_nm3_bss_80699140.irqSem);
 }
 
-BOOL fn_8028CCAC(u8 id) {
+BOOL NetChan_HasReply(u8 id) {
     NetChan* c = FindChan(id);
     if (c != NULL) {
         return c->rx.flags != 0;
@@ -251,7 +251,7 @@ BOOL fn_8028CCAC(u8 id) {
     return FALSE;
 }
 
-s32 fn_8028CD74(u8 id, u8 dev) {
+s32 NetChan_SetDevice(u8 id, u8 dev) {
     NetChan* c = FindChan(id);
     if (c == NULL) {
         return 1;
@@ -260,11 +260,11 @@ s32 fn_8028CD74(u8 id, u8 dev) {
     return 0;
 }
 
-NetPacket* fn_8028CE34(u8 ch) {
+NetPacket* NetChan_TxPacketByIndex(u8 ch) {
     return TxPacket(ch);
 }
 
-NetPacket* fn_8028CE60(u8 id) {
+NetPacket* NetChan_GetTx(u8 id) {
     NetChan* c = FindChan(id);
     if (c != NULL) {
         return &c->tx;
@@ -272,15 +272,15 @@ NetPacket* fn_8028CE60(u8 id) {
     return NULL;
 }
 
-NetPacket* fn_8028CF1C(u8 ch) {
+NetPacket* NetChan_RxPacketByIndex(u8 ch) {
     return RxPacket(ch);
 }
 
-NetPacket* fn_8028CF44(u8 id) {
+NetPacket* NetChan_GetRx(u8 id) {
     return FindRx(id);
 }
 
-s32 fn_8028D000(u8 id) {
+s32 NetChan_Free(u8 id) {
     OSSemaphore* sem = &amnet_nm3_bss_80699140.sem;
     s32 ret = 1;
     NetChan* c;
@@ -296,7 +296,7 @@ s32 fn_8028D000(u8 id) {
     return ret;
 }
 
-u8 fn_8028D15C(NetPacket* pkt) {
+u8 NetChan_PostIncoming(NetPacket* pkt) {
     NetChan* c;
     OSSemaphore* sem = &amnet_nm3_bss_80699140.sem;
     u8 ret = 0xFF;
@@ -332,7 +332,7 @@ static inline u8 NextChannelId(NetState* state, NetChan* channels) {
     return id;
 }
 
-u8 fn_8028D234(void) {
+u8 NetChan_Alloc(void) {
     OSSemaphore* sem = &amnet_nm3_bss_80699140.sem;
     u8 ret = 0;
     NetChan* c;

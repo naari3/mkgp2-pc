@@ -1,7 +1,5 @@
 /* --- owned .rodata 0x8032EAB0..0x8032EEAC (tools/own_data.py) --- */
-#pragma force_active on
 extern "C" const char GabyouItem_Dispatch_2Eto31_rodata_8032EAB0[1020] = { 63, -128, 0, 0, 63, 51, 51, 51, 63, 102, 102, 102, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85 };
-#pragma force_active reset
 extern "C" /* Local ABI views, recovered from the complete dispatch disassembly. */
 #include "game/types/Vec3.h"
 struct Matrix4 { float m[4][4]; };
@@ -46,7 +44,7 @@ extern "C" {
 extern unsigned char lbl_805DF3D0[0x98];
 extern float lbl_806D5D20, lbl_806D5D24, lbl_806D5D28, lbl_806D5D2C;
 extern float lbl_806D5D30, lbl_806D5D50, lbl_806D5D88, lbl_806D5D8C;
-void fn_800D748C(GabyouDispatchView *);
+void ItemObject_NullTick(GabyouDispatchView *);
 GabyouDispatchView *ItemObject_AllocFromPool(void (*)(GabyouDispatchView *));
 GabyouDispatchView *DrawEffect_SpawnDirect(void (*)(GabyouDispatchView *));
 void Effect_TwoChild_Res3C_3D_Init(GabyouDispatchView *);
@@ -71,8 +69,8 @@ void Vec3_Add_DestFirst(Vec3 *, const Vec3 *, const Vec3 *);
 void Vec3_Subtract_DestFirst(Vec3 *, const Vec3 *, const Vec3 *);
 void Vec3_Copy(Vec3 *, const Vec3 *);
 float Vec3_Magnitude_Wrapper(Vec3 *);
-void Vec3_Scale(Vec3 *, const Vec3 *, float);
-int Item_AdvanceTetherToJoint13(GabyouDispatchView *, float *, float, float, float);
+void Vec3_Scale(float, Vec3 *, const Vec3 *);
+int Item_AdvanceTetherToJoint13(float, float, float, GabyouDispatchView *, float *);
 int Item_OrbitAnchorKart(GabyouDispatchView *, Vec3 *, unsigned int, float, float);
 void Item_DecayVelocityScalar(GabyouDispatchView *, float);
 void ItemObject_DecrementCategoryBudget(GabyouDispatchView *);
@@ -80,7 +78,7 @@ void JointByName_GetMatrix4x4Transposed(Matrix4 *, void *, const char *);
 void JointByName_GetLocalMatrix4x3(float *, void *, const char *);
 void JointByName_GetWorldPosition(Vec3 *, void *, const char *);
 void Matrix4_Identity(Matrix4 *);
-void Matrix4_PreMultiplyRotY(Matrix4 *, const Matrix4 *, float);
+void Matrix4_PreMultiplyRotY(float, Matrix4 *, const Matrix4 *);
 void Matrix4_Multiply(Matrix4 *, const Matrix4 *, const Matrix4 *);
 void DbgScene_CopyMatrix3x4Transpose(float *, const Matrix4 *);
 void SoundMgr_PlaySE_Positional(int, Vec3, int);
@@ -128,7 +126,7 @@ void GabyouItem_Dispatch_2Eto31(GabyouDispatchView *item)
         case 0x2E:
         case 0x2F:
             for (int i = 0; i < 2; ++i) {
-                context->children[i] = ItemObject_AllocFromPool(fn_800D748C);
+                context->children[i] = ItemObject_AllocFromPool(ItemObject_NullTick);
                 if (context->children[i]) {
                     SpriteSlot_InitNonLoop(context->children[i]->sprite, 0x31);
                     SpriteSlot_SetMatrixSourceEnabled_WithReseed(context->children[i]->sprite, 1);
@@ -137,7 +135,7 @@ void GabyouItem_Dispatch_2Eto31(GabyouDispatchView *item)
             }
             break;
         case 0x30:
-            context->children[0] = ItemObject_AllocFromPool(fn_800D748C);
+            context->children[0] = ItemObject_AllocFromPool(ItemObject_NullTick);
             if (context->children[0]) {
                 SpriteSlot_InitNonLoop(context->children[0]->sprite, 0x35);
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(context->children[0]->sprite, 1);
@@ -170,7 +168,7 @@ void GabyouItem_Dispatch_2Eto31(GabyouDispatchView *item)
                 break;
             case 1: break;
             }
-            if (Item_AdvanceTetherToJoint13(item, &context->tetherAngle, context->tetherStep, lbl_806D5D30, lbl_806D5D30))
+            if (Item_AdvanceTetherToJoint13(context->tetherStep, lbl_806D5D30, lbl_806D5D30, item, &context->tetherAngle))
                 Finish(item);
             break;
         case 4: GabyouItem_OnHitFlush_2Eto31(item, context); break;
@@ -255,7 +253,7 @@ void GabyouItem_Dispatch_2Eto31(GabyouDispatchView *item)
                     else JointByName_GetMatrix4x4Transposed(&jointMatrix, item->sprite, strings + 0x4D0);
                 }
                 Matrix4_Identity(&rotationMatrix);
-                Matrix4_PreMultiplyRotY(&rotationMatrix, &rotationMatrix, lbl_806D5D88);
+                Matrix4_PreMultiplyRotY(lbl_806D5D88, &rotationMatrix, &rotationMatrix);
                 Matrix4_Multiply(&jointMatrix, &rotationMatrix, &jointMatrix);
                 DbgScene_CopyMatrix3x4Transpose(context->children[i]->matrix, &jointMatrix);
                 unsigned int digit = ones;
@@ -297,7 +295,7 @@ void GabyouItem_Dispatch_2Eto31(GabyouDispatchView *item)
             magnitude = lbl_806D5D24 / magnitude;
             magnitude = lbl_806D5D50 * magnitude;
             magnitude = item->scale * magnitude;
-            Vec3_Scale(&cameraOffset, &cameraOffset, magnitude);
+            Vec3_Scale(magnitude, &cameraOffset, &cameraOffset);
             Vec3_Add_DestFirst(&cameraEffectPosition, &cameraEffectPosition, &cameraOffset);
             if (item->active) Effect_TwoChildRotate_FromPhase150(context->effect, cameraEffectPosition, lbl_806D5D8C * item->scale, item->lifetime);
             else Effect_TwoChildRotate_FromPhase150(context->effect, cameraEffectPosition, lbl_806D5D8C * item->scale, lbl_806D5D20);

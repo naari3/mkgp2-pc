@@ -4,19 +4,19 @@
 static inline void UpdateSprites(clTitleDisp2 *hud) {
     if (hud->title >= 0) {
         float off, x, y, s;
-        off = fn_8020A6CC(hud->slide.p);
+        off = Tween_GetValue(hud->slide.p);
         y = lbl_806DC140.y;
         x = lbl_806DC140.x - off;
-        s = fn_8020A6CC(hud->scale.p);
-        fn_8011F744(hud->sprites[0], s, s);
-        fn_8011F804(hud->sprites[0], x, y);
+        s = Tween_GetValue(hud->scale.p);
+        SpriteHandle_SetScale(hud->sprites[0], s, s);
+        SpriteHandle_SetPos(hud->sprites[0], x, y);
         SpriteHandle_SetActiveFlag(hud->sprites[0], 1);
         {
             s *= lbl_806DC148[isJapanese()];
             for (int i = 1; i < hud->count; i++) {
                 x = hud->xs[i - 1] - off;
-                fn_8011F744(hud->sprites[i], s, s);
-                fn_8011F804(hud->sprites[i], x, lbl_806DC140.y);
+                SpriteHandle_SetScale(hud->sprites[i], s, s);
+                SpriteHandle_SetPos(hud->sprites[i], x, lbl_806DC140.y);
                 SpriteHandle_SetActiveFlag(hud->sprites[i], 1);
             }
         }
@@ -25,19 +25,19 @@ static inline void UpdateSprites(clTitleDisp2 *hud) {
 }
 
 clTitleDisp2::clTitleDisp2(int layer_)
-    : layer(layer_), count(0), state(-1), title(-1), field78(0), field7C(-1),
-      slide(new FlowFaderF(lbl_806DC160)), scale(new FlowFaderF(lbl_806DC160)) {
+    : layer(layer_), count(0), state(-1), title(-1), titleParam(0), titleName(-1),
+      slide(new clFloatCounter(lbl_806DC160)), scale(new clFloatCounter(lbl_806DC160)) {
     int i;
-    fn_8020A734(scale.p, 1, lbl_806DC158, lbl_806DC158);
-    title = g_playerData[0x19B];
-    field78 = g_playerData[0x19C];
-    field7C = g_playerData[0x1B1];
+    Tween_Set(scale.p, 1, lbl_806DC158, lbl_806DC158);
+    title = g_playerData.title;
+    titleParam = g_playerData.titleParam;
+    titleName = g_playerData.titleName;
     if (title < 0) {
         DebugPrintf("Cancel !!\n");
         return;
     }
     strncpy(name, get_title_name_global(GetRankLog()), 0x200);
-    fn_8020A734(slide.p, 7, lbl_806DC164, lbl_806DC160);
+    Tween_Set(slide.p, 7, lbl_806DC164, lbl_806DC160);
     for (i = 0; i < 24; i++) {
         sprites[i] = 0;
     }
@@ -72,13 +72,13 @@ clTitleDisp2::clTitleDisp2(int layer_)
         float span = lbl_806DC168 * (float)(count - 1);
         float x = (lbl_806DC140.x - span * w) + lbl_806DC168 * w;
         {
-            GlyphText text;
+            TextManager text;
             int j;
-            TexMgr_SetTexture(text.tm(), name);
+            TexMgr_SetTexture(&text, name);
             for (i = 1, j = 0; i < count; i++, j++) {
                 int code;
                 float s;
-                fn_80121E10(&rc);
+                ResCtrl_Clear(&rc);
                 code = text.glyphs[j];
                 if (code == 0xFFFF) {
                     break;
@@ -106,13 +106,13 @@ clTitleDisp2::~clTitleDisp2() {
     }
 }
 
-extern "C" clTitleDisp2 *fn_80252D90(int layer) {
+extern "C" clTitleDisp2 *clTitleDisp2_Create(int layer) {
     return new clTitleDisp2(layer);
 }
 
 
-extern "C" void fn_80252D6C() { PreloadResource(3015); }
-extern "C" void fn_80252D48() { fn_80120A08(3015); }
+extern "C" void clTitleDisp2_Load() { PreloadResource(3015); }
+extern "C" void clTitleDisp2_Unload() { ReleaseResource(3015); }
 
 void clTitleDisp2::Update() {
     if (title < 0) {
@@ -132,13 +132,13 @@ void clTitleDisp2::Update() {
         break;
     case 1:
         if (g_countdownPhase <= 2) {
-            fn_8020A734(scale.p, 4, lbl_806DC158, lbl_806DC15C);
+            Tween_Set(scale.p, 4, lbl_806DC158, lbl_806DC15C);
             state = 2;
         }
         break;
     case 2:
         if (scale.p->Done()) {
-            if (lbl_806DC158 == fn_8020A6CC(scale.p)) {
+            if (lbl_806DC158 == Tween_GetValue(scale.p)) {
                 state = 3;
             }
         }
@@ -162,7 +162,7 @@ void clTitleDisp2::Update() {
         if (id <= 0) {
             id = 0;
             state = 4;
-            fn_8020A734(slide.p, 7, lbl_806DC160, lbl_806DC164);
+            Tween_Set(slide.p, 7, lbl_806DC160, lbl_806DC164);
         }
     }
     UpdateSprites(this);
@@ -171,11 +171,11 @@ void clTitleDisp2::Update() {
     }
     scale.p->Step();
     if (scale.p->Done()) {
-        float v = fn_8020A6CC(scale.p);
+        float v = Tween_GetValue(scale.p);
         if (lbl_806DC15C == v) {
-            fn_8020A734(scale.p, 4, lbl_806DC15C, lbl_806DC158);
+            Tween_Set(scale.p, 4, lbl_806DC15C, lbl_806DC158);
         } else if (lbl_806DC158 == v) {
-            fn_8020A734(scale.p, 1, lbl_806DC158, lbl_806DC158);
+            Tween_Set(scale.p, 1, lbl_806DC158, lbl_806DC158);
         }
     }
 }

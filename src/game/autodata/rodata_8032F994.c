@@ -7,8 +7,6 @@
 #include "game/types/FloatTriple.h"
 #include "game/types/Vec.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const char lbl_8032F994[] = "item2_l_center_joint";
 const char GabyouItem_TickActive_rodata_8032F9AC[100] = {
@@ -43,4 +41,3 @@ const Vec BombItem_TickActive_rodata_8032FA54[1] = {
 };
 const char lbl_8032FA60[] = "item_effect_joint";
 
-#pragma force_active reset

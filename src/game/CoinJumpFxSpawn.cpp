@@ -12,22 +12,12 @@ struct CoinJumpEffect {
 };
 #include "game/types/CoinJumpCamera.h"
 extern "C" {
-extern CoinJumpCamera lbl_805DF3D0;
 extern const float lbl_806D5770, lbl_806D577C, lbl_806D5780, lbl_806D5784, lbl_806D5790, lbl_806D5798, lbl_806D57D8, lbl_806D57F4;
 extern const float lbl_806D5810, lbl_806D5814, lbl_806D581C, lbl_806D5820, lbl_806D5824, lbl_806D5828, lbl_806D582C, lbl_806D5830, lbl_806D5834, lbl_806D5838, lbl_806D583C, lbl_806D5840, lbl_806D5844, lbl_806D5848, lbl_806D584C;
-void Vec3_Copy(CoinJumpVec *,const CoinJumpVec *);
-void Vec3_Subtract_DestFirst(CoinJumpVec *,const CoinJumpVec *,const CoinJumpVec *);
-void Vec3_Add_DestFirst(CoinJumpVec *,const CoinJumpVec *,const CoinJumpVec *);
-float Vec3_Magnitude_Wrapper(const CoinJumpVec *);
-void Vec3_Scale(CoinJumpVec *,const CoinJumpVec *,float);
-float BuildOrientationFromYaw(float);
-void VfxSlot_SetPositionFromVec(void *,CoinJumpVec);
-void VfxSlot_SetRotationZ(void *,float);
-void VfxSlot_SetScaleUniform(void *,float);
 void VfxSlot_SetUVScroll(void *,float,float);
 void VfxSlot_BindResourceEx(void *,int,int);
 CoinJumpEffect *DrawEffect_SpawnDirect(void (*)(CoinJumpEffect *));
-void fn_800AF4F8(CoinJumpEffect *);
+void DrawEffect_NoopUpdate(CoinJumpEffect *);
 void DrawEffect_Free(CoinJumpEffect *);
 void CoinJumpFx_SpawnSlots(CoinJumpEffect *effect) {
     int i,j;
@@ -37,7 +27,7 @@ void CoinJumpFx_SpawnSlots(CoinJumpEffect *effect) {
         for(i=0;i<2;++i) {
             for(j=0;j<2;++j) {
                 int index=i*2+j;
-                group->children[index]=DrawEffect_SpawnDirect(fn_800AF4F8);
+                group->children[index]=DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
                 if(group->children[index]) {
                     if(i==0) VfxSlot_BindResourceEx(group->children[index]->slot,0x2B,0);
                     else VfxSlot_BindResourceEx(group->children[index]->slot,0x2A,0);
@@ -52,7 +42,7 @@ void CoinJumpFx_SpawnSlots(CoinJumpEffect *effect) {
             }
         }
         if(effect->extra) {
-            group->children[4]=DrawEffect_SpawnDirect(fn_800AF4F8);
+            group->children[4]=DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
             if(group->children[4]) {
                 VfxSlot_BindResourceEx(group->children[4]->slot,0x2C,0);
                 VfxSlot_SetUVScroll(group->children[4]->slot,lbl_806D5770,lbl_806D584C);

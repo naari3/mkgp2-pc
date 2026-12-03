@@ -6,8 +6,6 @@
 #include "game/autodata.h"
 #include "game/types/Vec.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const Vec TransitionEffect_rodata_80311CA0[18] = {
     { 0.0f, 0.0f, -300.0f },
@@ -30,4 +28,3 @@ const Vec TransitionEffect_rodata_80311CA0[18] = {
     { 0.0f, 0.0f, 0.0f }
 };
 
-#pragma force_active reset

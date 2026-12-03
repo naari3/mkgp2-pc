@@ -6,8 +6,8 @@ extern SmokePuff *DrawEffect_SpawnDirect(void *init);
 extern void GetSpawnPosition(void *out, float a, float b, float c);
 extern float Rand_RangeFloat(float lo, float hi);
 extern void VfxSlot_BindResourceEx(void *slot, int id, int arg);
-extern void VfxSlot_SetRotationZ(void *slot, float rot);
-extern void fn_800AF4F8();
+extern void VfxSlot_SetRotationZ(float rot, void *slot);
+extern void DrawEffect_NoopUpdate();
 
 extern const float lbl_806D53E8;
 extern const float lbl_806D53EC;
@@ -29,9 +29,6 @@ typedef struct SmokeSpawnSet {
     unsigned int timers[4];     /* 0xB4 */
 } SmokeSpawnSet;
 
-#define SMOKE_STATE(e) (*(signed char *)((char *)(e) + 0xB4))
-#define SMOKE_ROT(p) (*(float *)((char *)(p) + 0xA0))
-
 #pragma exceptions on
 #pragma use_lmw_stmw on
 void Effect_SmokeCloud_Update(SmokePuff *e)
@@ -40,10 +37,10 @@ void Effect_SmokeCloud_Update(SmokePuff *e)
     SmokePuff *p;
     int i;
 
-    switch (SMOKE_STATE(e)) {
+    switch (e->state) {
     case 0:
         set->timers[0] = 0;
-        SMOKE_STATE(e)++;
+        e->state++;
         break;
     case 1:
         break;
@@ -58,15 +55,15 @@ void Effect_SmokeCloud_Update(SmokePuff *e)
     if (set->timers[0] == 0) {
         for (i = 0; i < 8; i++) {
             if (set->puffs[i] == 0) {
-                set->puffs[i] = DrawEffect_SpawnDirect(fn_800AF4F8);
+                set->puffs[i] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
                 p = set->puffs[i];
                 if (p != 0) {
                     VfxSlot_BindResourceEx(p->vfx, 0x6D, 0);
                     Vec3_Copy(&p->pos, &e->pos);
-                    SMOKE_ROT(p) = lbl_806D53EC * Rand_RangeFloat(lbl_806D53F0, lbl_806D53F4);
-                    VfxSlot_SetRotationZ(p->vfx, SMOKE_ROT(p));
+                    p->rot.z = lbl_806D53EC * Rand_RangeFloat(lbl_806D53F0, lbl_806D53F4);
+                    VfxSlot_SetRotationZ(p->rot.z, p->vfx);
                     p->scale = Rand_RangeFloat(lbl_806D5428, lbl_806D53E8);
-                    Vec3_Scale(&p->vel, &e->vel, lbl_806D5470);
+                    Vec3_Scale(lbl_806D5470, &p->vel, &e->vel);
                     p->vel.x = lbl_806D5474 * Rand_RangeFloat(lbl_806D5434, lbl_806D5424) + p->vel.x;
                     p->vel.y = lbl_806D5474 * Rand_RangeFloat(lbl_806D5434, lbl_806D5424) + p->vel.y;
                     p->vel.z = lbl_806D5474 * Rand_RangeFloat(lbl_806D5434, lbl_806D5424) + p->vel.z;

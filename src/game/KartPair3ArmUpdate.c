@@ -3,6 +3,8 @@
  * horn SE loops; once the timer runs out they leave the screen and the
  * effect frees itself. Picks the character voice lines on its first frame. */
 
+#include "game/types/ItemObject.h"
+#include "game/types/PlayerData.h"
 #include "game/types/Vec.h"
 #include "game/types/Vec2.h"
 #include "game/types/Int4.h"
@@ -45,20 +47,20 @@ typedef struct Camera {
 
 extern int g_gameMode;
 extern unsigned char g_namCamFlag;
-extern unsigned char g_playerData[];
+extern PlayerData g_playerData;
 extern Int4 Kart_rodata_803292E0;
 extern Vec KartPair3ArmUpdate_rodata_803293D0;
 extern Camera lbl_805DF3D0;
 
 extern void CarrotItemEffect_AddDraw(void *self);
 extern void SpriteSlot_InitNonLoop(void *slot, int res);
-extern void SpriteSlot_Container_Free(void *self);
+extern void SpriteSlot_Container_Free(ItemObject *self);
 extern unsigned char GetVBlankFlag(void);
 extern unsigned char VBlankValue_Get(void);
 extern unsigned char *PcbSlot_GetByIndex(int idx);
-extern int fn_80231BD4(int character, int set, int alt);
+extern int FaceEffect_GetNameRes(int character, int set, int alt);
 extern void PreloadResource(int id);
-extern void fn_80120A08(int id);
+extern void ReleaseResource(int id);
 extern int SoundMgr_CountActiveSEInstances(int se);
 extern void SoundMgr_PlaySE_Positional(int se, Vec pos, int ch);
 #ifdef __MWERKS__
@@ -86,17 +88,17 @@ static inline void Carrot_InitVoice(Carrots *c)
     lines = Kart_rodata_803292E0;
     character = kart->character;
     if (g_gameMode == 0) {
-        if (GetVBlankFlag() && VBlankValue_Get() != 1 && g_playerData[0x19D] && g_namCamFlag &&
+        if (GetVBlankFlag() && VBlankValue_Get() != 1 && g_playerData.camera && g_namCamFlag &&
             character != 6) {
-            c->voice = fn_80231BD4(character, kart->lineSet, 0);
+            c->voice = FaceEffect_GetNameRes(character, kart->lineSet, 0);
             c->line = lines.v[character];
         }
     } else if (g_gameMode == 2 && character != 6 && ((PcbSlot_GetByIndex(character)[3] >> 5) & 1)) {
-        c->voice = fn_80231BD4(character, kart->lineSet, 1);
+        c->voice = FaceEffect_GetNameRes(character, kart->lineSet, 1);
         c->line = lines.v[character];
     }
     if (c->voice == -1 && c->line == -1) {
-        c->voice = fn_80231BD4(6, kart->lineSet, 0);
+        c->voice = FaceEffect_GetNameRes(6, kart->lineSet, 0);
         c->line = -1;
     }
     if (c->voice != -1) {
@@ -107,17 +109,17 @@ static inline void Carrot_InitVoice(Carrots *c)
     }
 }
 
-void KartPair3ArmUpdate(unsigned char *self)
+void KartPair3ArmUpdate(ItemObject *self)
 {
-    Carrots *c = (Carrots *)(self + 0xEC);
+    Carrots *c = (Carrots *)self->work;
     int i;
 
-    switch ((signed char)self[0xC8]) {
+    switch (self->state) {
     case 0: {
-        SpriteSlot_InitNonLoop(self + 0x14, 0x8D);
-        self[0x14] = 1;
-        *(void **)(self + 0x78) = CarrotItemEffect_AddDraw;
-        *(void **)(self + 0x7C) = self;
+        SpriteSlot_InitNonLoop(&self->sprite, 0x8D);
+        self->sprite.flags = 1;
+        self->draw = CarrotItemEffect_AddDraw;
+        self->drawArg = self;
         Carrot_InitVoice(c);
         c->timer = 600;
         c->skipDelay = 3;
@@ -130,7 +132,7 @@ void KartPair3ArmUpdate(unsigned char *self)
             c->gone[i] = 0;
         }
         c->se = -1;
-        self[0xC8]++;
+        self->state++;
     }
     case 1:
         break;
@@ -230,10 +232,10 @@ void KartPair3ArmUpdate(unsigned char *self)
             c->se = -1;
         }
         if (c->voice != -1) {
-            fn_80120A08(c->voice);
+            ReleaseResource(c->voice);
         }
         if (c->line != -1) {
-            fn_80120A08(c->line);
+            ReleaseResource(c->line);
         }
         SpriteSlot_Container_Free(self);
         return;

@@ -4,16 +4,18 @@
  * Source file name from the rodata strings: imamura/EnmyFaceEffect.cpp.
  * The TU owns .rodata 0x803DAB54..0x803DAE88 and .bss 0x80679CE0..0x80679DE8.
  *
- * Built with -inline deferred -RTTI on -rostr: each vtable and RTTI name is
+ * Built with -inline deferred -RTTI on -rostr: each __vt__9clCGameKP and RTTI name is
  * emitted with its class's destructor, which puts __vt__11clEFacePoly before
  * the switch tables and __vt__17clEFacePolyEffect after them, as in the
  * target. The real TU probably starts earlier (EnemyFaceDraw at 0x8022BFA8
- * reads the pool 0x803DA710 that ends where this .rodata starts, which is
- * why .rodata is pinned to 4-byte alignment in extab_user_renames.json).
+ * reads the pool 0x803DA710 that ends where this .rodata starts). The
+ * .rodata keeps MWCC's 8-byte alignment; the linker's padding before it is
+ * the zero word at 0x803DA70C after EnemyFace.cpp's names.
  */
 
 #include "game/types/size_t.h"
 #include "libc/stddef.h"
+#include "game/types/clCamera.h"
 void *operator new(size_t size);
 void operator delete(void *p) throw();
 
@@ -29,11 +31,11 @@ float Sinf_LUT_Wrap(float deg);
 float Cosf_LUT_Wrap(float deg);
 int rand(void);
 void PreloadResource(int id);
-void fn_80120A08(int id);
+void ReleaseResource(int id);
 void TEXReleasePalette(void *pal);
 void MemoryManager_Free(void *p);
-int fn_801DB8F0(void);
-int fn_801DB890(int ctx, int item);
+int EnemyItemTable_Get(void);
+int EnemyItemTable_GetPosture(int ctx, int item);
 }
 
 extern const float lbl_806DB668;
@@ -76,16 +78,14 @@ struct KartRender {
 };
 
 int fn_8023D1B4(KartRender *kart);
-unsigned char fn_80231B74(int id);
-int fn_80231A50(int id);
+unsigned char FaceEffect_IsEmblemId__Fi(int id);
+int FaceEffect_EmblemIndex__Fi(int id);
 
 #include "game/types/clNormal3D.h"
 
 /* Shared float table of a common header: every TU that includes it carries a
  * copy at the start of its .rodata (here 0x803DA710, never referenced). */
-#pragma force_active on
 extern const unsigned int EnmyFaceEffect_rodata_803DA710[0x111] = {0x00000000, 0x00000000, 0x00000000, 0x3F800000, 0x3F333333, 0x3F666666, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x4119999A, 0x4119999A, 0x41400000, 0x40E66667, 0x00000000, 0x4119999A, 0xC0E66667, 0x00000000, 0x4119999A, 0x40E66667, 0x00000000, 0xC119999A, 0xC0E66667, 0x00000000, 0xC119999A};
-#pragma force_active reset
 
 /* Sprite ids: [0..8] item faces, [9] 0xC28, [10] 0xC49, [11] 0xC32. */
 static const int sFaceSprites[24] = {0xC68, 0xC69, 0xC66, 0xC67, 0xC63, 0xC65, 0xC64, 0xC6A, 0xC6B, 0xC28, 0xC49, 0xC32, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0};
@@ -340,10 +340,9 @@ public:
 };
 
 static inline void ReleaseFacePalettes() {
-    int i;
     if (sLoaded) {
         sLoaded = 0;
-        for (i = 0; i < 12; i++) {
+        for (int i = 0; i < 12; i++) {
             if (sPalettes[i]) {
                 TEXReleasePalette(&sPalettes[i]);
                 sPalettes[i] = 0;
@@ -353,7 +352,7 @@ static inline void ReleaseFacePalettes() {
                 sBuffers[i] = 0;
             }
         }
-        for (i = 0; i < 10; i++) {
+        for (int i = 0; i < 10; i++) {
             if (sPalSlots[i].free) {
                 if (sPalSlots[i].pal) {
                     TEXReleasePalette(&sPalSlots[i].pal);
@@ -377,7 +376,7 @@ clEFacePolyEffect::~clEFacePolyEffect() {}
 
 void clEFacePolyEffect::Start(int item) {
     Clear();
-    switch (fn_801DB890(fn_801DB8F0(), item)) {
+    switch (EnemyItemTable_GetPosture(EnemyItemTable_Get(), item)) {
     case 0:
         type = 0;
         break;
@@ -1019,14 +1018,12 @@ clEFacePoly::clEFacePoly(KartRender *o, int a, int b, int c) {
     PreloadResource(0xC32);
     PreloadResource(resId);
     PreloadResource(resId2);
-    hasPal = fn_80231B74(resId);
+    hasPal = FaceEffect_IsEmblemId__Fi(resId);
     if (hasPal) {
-        palIdx = fn_80231A50(resId);
+        palIdx = FaceEffect_EmblemIndex__Fi(resId);
     }
 }
 
-#pragma push
-#pragma opt_lifetimes off
 clEFacePoly::~clEFacePoly() {
     int i;
     for (i = 0; i < 2; i++) {
@@ -1036,7 +1033,7 @@ clEFacePoly::~clEFacePoly() {
         }
     }
     for (i = 0; i < 12; i++) {
-        fn_80120A08(sFaceSprites[12]);
+        ReleaseResource(sFaceSprites[12]);
     }
     if (effect) {
         delete effect;
@@ -1061,7 +1058,6 @@ clEFacePoly::~clEFacePoly() {
     }
     ReleaseFacePalettes();
 }
-#pragma pop
 
 void clEFacePoly::Update() {
     if (owner) {
@@ -1108,7 +1104,7 @@ void GXSetTevOrder(int,int,int,int); void GXSetTevOp(int,int);
 void GXSetNumTexGens(int); void GXSetTexCoordGen2(int,int,int,int,int,int);
 void GXSetCurrentMtx(int); void GXLoadPosMtxImm(FaceMtx,int);
 void GXBegin(int,int,int); void HSD_StateInvalidate(int);
-void *GetCourseScene3D(); void HSD_CObjGetViewingMtx(void *,FaceMtx);
+clCamera *GetCourseScene3D(); void HSD_CObjGetViewingMtx(void *,FaceMtx);
 float (*CObj_GetProjMatrix_Cached(void *))[4];
 void CObj_LoadProjMatrix(void *,FaceDrawVec *);
 void PSMTXScale(FaceMtx,float,float,float); void PSMTXTrans(FaceMtx,float,float,float);
@@ -1116,7 +1112,7 @@ void PSMTXCopy(const float (*)[4],FaceMtx);
 void PSMTXConcat(const float (*)[4],const float (*)[4],FaceMtx);
 void PSMTXMultVec(const float (*)[4],const FaceDrawVec *,FaceDrawVec *);
 void Vec3_Normalize(FaceDrawVec *,FaceDrawVec *);
-unsigned char fn_8011D890(int,float *,float *);
+unsigned char Resource_LoadTexUV(int,float *,float *);
 void DebugPrintf(const char *,...);
 void Object_SetAnimBinding(void *,FaceMtx,int);
 void Object_SetField8_AndDirty(void *,float);
@@ -1292,9 +1288,9 @@ static inline void BuildOverlayQuads(FaceDrawModel *self, FaceDrawVec *vertexBas
 static inline void DrawCachedQuads(FaceDrawVec *&vertexBase, float *&uvBase, FaceDrawVec *offset, unsigned int color) {
     for (int i=0;i<2;++i) { DrawFaceQuadCached(vertexBase,uvBase,offset,color); uvBase+=8; vertexBase+=4; }
 }
-extern "C" void fn_8022BFA8(FaceDrawModel *self);
-extern "C" void fn_8022CDE4(FaceDrawModel *self) {
-    fn_8022BFA8(self);
+extern "C" void FaceDrawModel_Draw(FaceDrawModel *self);
+extern "C" void Draw__12clEFaceModelFv(FaceDrawModel *self) {
+    FaceDrawModel_Draw(self);
 }
 
 /* The quad writers reuse `f`, `u`, `v` for every vertex and the target keeps
@@ -1304,7 +1300,7 @@ extern "C" void fn_8022CDE4(FaceDrawModel *self) {
 #pragma push
 #pragma opt_lifetimes off
 #pragma opt_propagation off
-extern "C" void fn_8022BFA8(FaceDrawModel *self) {
+extern "C" void FaceDrawModel_Draw(FaceDrawModel *self) {
     FaceDrawVec vertices[8];
     FaceMtx world[2], view, temporary, scale, translation, projection;
     float uv[16];
@@ -1329,7 +1325,7 @@ extern "C" void fn_8022BFA8(FaceDrawModel *self) {
     GXSetTevOrder(0,0,0,4); GXSetTevOp(0,0);
     GXSetNumTexGens(1); GXSetTexCoordGen2(0,1,4,0x3c,0,0x7d);
     GXSetCurrentMtx(0);
-    HSD_CObjGetViewingMtx(*(void **)((char *)GetCourseScene3D()+4),view);
+    HSD_CObjGetViewingMtx(GetCourseScene3D()->cobj,view);
     GXLoadPosMtxImm(view,0);
     PSMTXScale(scale,self->scale*lbl_806D6DE4,self->scale*lbl_806D6DE8,self->scale);
     PSMTXTrans(translation,self->x,self->y,self->z);
@@ -1341,7 +1337,7 @@ extern "C" void fn_8022BFA8(FaceDrawModel *self) {
     PSMTXConcat(scale,self->sub->m[1],world[1]);
     PSMTXConcat(translation,world[1],world[1]);
     offset.z=lbl_806DB5E0; offset.y=lbl_806DB5E0; offset.x=lbl_806DB5E0;
-    void *scene=GetCourseScene3D();
+    clCamera *scene=GetCourseScene3D();
     if (scene) {
         CObj_LoadProjMatrix(scene,&eye);
         offset.x=eye.x-self->x; offset.z=eye.z-self->z;
@@ -1352,7 +1348,7 @@ extern "C" void fn_8022BFA8(FaceDrawModel *self) {
         FaceDrawVec *draw=vertices;
         int i, j;
         TransformQuads(draw,sQuadNormal,world,i,j);
-        if (!fn_8011D890(self->left,rect,0)) {
+        if (!Resource_LoadTexUV(self->left,rect,0)) {
             DebugPrintf("clSprManager::SetTexture Error!! - imamura/EnmyFaceEffect.cpp, %d",0x5e2);
             HSD_StateInvalidate(0x7e); return;
         }
@@ -1363,7 +1359,7 @@ extern "C" void fn_8022BFA8(FaceDrawModel *self) {
         FaceDrawVec *draw=vertices;
         int i, j;
         TransformQuads(draw,sQuadRight,world,i,j);
-        fn_8011D890(self->right,rect,0);
+        Resource_LoadTexUV(self->right,rect,0);
         FillFaceUV(uv,rect);
         DrawQuads(draw,uv,&offset,i);
     }
@@ -1371,7 +1367,7 @@ extern "C" void fn_8022BFA8(FaceDrawModel *self) {
     float *uvBase;
     const FaceDrawVec *alternateBase=sQuadWide;
     BuildFaceQuads(self,vertexBase,alternateBase,world);
-    fn_8011D890(self->face,rect,0);
+    Resource_LoadTexUV(self->face,rect,0);
     uvBase=uv;
     FillDisplacedFaceUV(uvBase,rect,&offset);
     {
@@ -1383,7 +1379,7 @@ extern "C" void fn_8022BFA8(FaceDrawModel *self) {
         FaceDrawVec *q=vertexBase;
         const FaceDrawVec *p=sQuadTop;
         for (int i=0;i<4;++i) { PSMTXMultVec(world[0],p,q); ++q; ++p; }
-        fn_8011D890(sFaceSprites[9],rect,0);
+        Resource_LoadTexUV(sFaceSprites[9],rect,0);
         FillTopFaceUV(uvBase,rect);
         offset.x+=offset.x; offset.z+=offset.z;
         DrawFaceQuad(vertexBase,uvBase,&offset,0xffffffff);
@@ -1391,7 +1387,7 @@ extern "C" void fn_8022BFA8(FaceDrawModel *self) {
     int kind=self->sub->overlay;
     if (kind!=-1) {
         BuildOverlayQuads(self,vertexBase,alternateBase,scale,translation,temporary,copy);
-        fn_8011D890(sFaceSprites[kind],rect,0);
+        Resource_LoadTexUV(sFaceSprites[kind],rect,0);
         offset.x+=offset.x; offset.z+=offset.z;
         FillFaceUVExpanded(uvBase,rect);
         unsigned int color=0xffffff00;

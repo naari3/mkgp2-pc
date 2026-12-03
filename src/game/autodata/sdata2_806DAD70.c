@@ -6,8 +6,6 @@
 #include "game/autodata.h"
 #include "game/types/YesNoPos.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const float lbl_806DAD70 = 1.0f;
 const float lbl_806DAD74 = 0.016666668f;
@@ -50,4 +48,3 @@ const float lbl_806DAE10[2] = {
     0.7f, 0.0f
 };
 
-#pragma force_active reset

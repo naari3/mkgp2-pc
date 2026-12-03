@@ -10,12 +10,12 @@ extern const float lbl_806D8C2C;
 void Object_SetJObjPositionVec(clNormal3D *, Vec3f *);
 void Object_SetJObjRotationY(clNormal3D *, float);
 void Object_SetJObjScaleXYZ(clNormal3D *, float, float, float);
-void Object_SetColorAlphaOnly(clNormal3D *, int, float);
+void Object_SetColorAlphaOnly(clNormal3D *, float, int);
 void Object_SetField8_AndDirty(clNormal3D *, float);
 void clNormal3D_Exec(clNormal3D *);
 void Object_RenderJObjTree(clNormal3D *, int);
 void HSD_JObjSetupMatrixSub(HSD_JObj *);
-void fn_80182204(HSD_JObj *, int);
+void JObjTree_SetAdjustColorAlpha(HSD_JObj *, int);
 }
 static inline unsigned char MatrixIsDirty(HSD_JObj *j) {
     if (!j) __assert(lbl_806D8C18, 0x25d, lbl_806D8C20);
@@ -66,7 +66,7 @@ extern "C" void fn_8016F158(MapEffectFA *self) {
     Object_SetJObjPositionVec(lbl_806D15D0, &self->position);
     Object_SetJObjRotationY(lbl_806D15D0, self->yaw);
     Object_SetJObjScaleXYZ(lbl_806D15D0, self->radius, self->radius, self->radius);
-    Object_SetColorAlphaOnly(lbl_806D15D0, 0, self->alpha);
+    Object_SetColorAlphaOnly(lbl_806D15D0, self->alpha, 0);
     Object_SetField8_AndDirty(lbl_806D15D0, self->phase);
     clNormal3D_Exec(lbl_806D15D0);
     Object_RenderJObjTree(lbl_806D15D0, 7);
@@ -87,7 +87,7 @@ extern "C" void fn_8016F158(MapEffectFA *self) {
             SetScaleY(p->joint, scale);
             SetScaleZ(p->joint, scale);
             SetRotationZ(p->joint, p->y);
-            fn_80182204(p->joint, alpha);
+            JObjTree_SetAdjustColorAlpha(p->joint, alpha);
             HSD_JObjDispAll(p->joint, 0, 7, 0);
         }
     }

@@ -63,8 +63,6 @@ typedef struct rodata_8036DD8C_rodata_8036DF30_Row {
     int i_10;
 } rodata_8036DD8C_rodata_8036DF30_Row;
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const rodata_8036DD8C_rodata_8036DD8C_Row rodata_8036DD8C_rodata_8036DD8C[3] = {
     { 1, 46.0f, 1.0f, 0.5f, 0 },
@@ -129,4 +127,3 @@ const char EffectFA_Draw_rodata_8036E054[84] = {
     110, 117, 108, 108, 95, 106, 111, 105, 110, 116, 0, 0
 };
 
-#pragma force_active reset

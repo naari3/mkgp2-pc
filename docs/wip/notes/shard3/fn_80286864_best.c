@@ -1,11 +1,11 @@
 /* Triforce pseudo-random numbers (LCG). */
 #include <dolphin.h>
 
-u32 random_nm1_data_806D0C18 = 1;
+u32 g_amRandSeed = 1;
 
 static inline u32 Step(void) {
-    { random_nm1_data_806D0C18 = random_nm1_data_806D0C18 * 0x41C64E6D + 12345; }
-    return random_nm1_data_806D0C18;
+    { g_amRandSeed = g_amRandSeed * 0x41C64E6D + 12345; }
+    return g_amRandSeed;
 }
 
 static inline u32 Next(void) {
@@ -22,11 +22,11 @@ static inline u32 RandRange(u32 min, u32 max) {
     return (u32)product + min;
 }
 
-u32 fn_802867B8(u32 min, u32 max) {
+u32 AmRand_Range(u32 min, u32 max) {
     return RandRange(min, max);
 }
 
-BOOL fn_80286864(u32 num, u16 den) {
+BOOL AmRand_Chance(u32 num, u16 den) {
     BOOL ret = FALSE;
     if (RandRange(0, 0x10000) < (num << 16) / den) {
         ret = TRUE;

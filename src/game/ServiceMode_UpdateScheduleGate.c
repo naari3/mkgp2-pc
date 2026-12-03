@@ -1,16 +1,9 @@
 #include "game/types/OSCalendarTime.h"
 
-typedef struct ServiceSlot {
-    signed char hour;
-    signed char minute;
-} ServiceSlot;
 
-typedef struct ServiceSettings {
-    unsigned char pad[0x53];
-    ServiceSlot schedule[7];
-} ServiceSettings;
 
-extern ServiceSettings lbl_80598A60;
+#include "game/types/BackupData.h"
+extern BackupData g_backupData;
 extern unsigned char lbl_806CEF68;
 extern unsigned char lbl_806CEF69;
 extern unsigned char PcbSync_AlwaysZero_Stub(void);
@@ -25,8 +18,8 @@ static inline int in_window(OSCalendarTime *time) {
     int start;
     int day = time->wday;
 
-    start = lbl_80598A60.schedule[day].hour * 60 + lbl_80598A60.schedule[day].minute;
-    if (lbl_80598A60.schedule[day].hour != 0 && start - 10 <= now && now <= start + 10) {
+    start = g_backupData.schedule[day].hour * 60 + g_backupData.schedule[day].minute;
+    if (g_backupData.schedule[day].hour != 0 && start - 10 <= now && now <= start + 10) {
         return 1;
     }
     if (time->hour != 0) {
@@ -36,8 +29,8 @@ static inline int in_window(OSCalendarTime *time) {
     if (day == -1) {
         day = 6;
     }
-    if (lbl_80598A60.schedule[day].hour != 0) {
-        start = lbl_80598A60.schedule[day].hour * 60 + lbl_80598A60.schedule[day].minute;
+    if (g_backupData.schedule[day].hour != 0) {
+        start = g_backupData.schedule[day].hour * 60 + g_backupData.schedule[day].minute;
         now += 0x5A0;
         if (start - 10 <= now && now <= start + 10) {
             return 1;
