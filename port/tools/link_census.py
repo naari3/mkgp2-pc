@@ -683,13 +683,25 @@ def cxx_renames(built):
             if c:
                 natural[c] = None if c in natural else k   # two symbols, one spelling: left alone
     natural = {c: k for c, k in natural.items() if k}
-    jobs = [(u, o) for u, o in sorted(built.items()) if o and (u in table or u in plain_table or cc.is_cxx(u, cc.TARGET))]
+    # A unit that only uses a function (the destructor of a base class it
+    # derives from) may have no entry for it although other units do: when
+    # every unit that has one gives the same name, that name is the function.
+    elsewhere = {}
+    for t in table.values():
+        for c, v in t.items():
+            elsewhere[c] = v if elsewhere.get(c, v) == v else None
+    # Only for symbols the unit does not define itself: local stand-in
+    # classes share names (`InputManager` is the course environment in the
+    # scenes and the real input manager in InputMgr.c, which defines it).
+    elsewhere = {c: v for c, v in elsewhere.items() if v and c not in natural}
+    jobs = [(u, o) for u, o in sorted(built.items()) if o]
     done = [0, 0]
 
     def one(job):
         unit, obj = job
         out = subprocess.run(["llvm-nm", "--format=posix", obj], capture_output=True, text=True).stdout
         syms = sorted({l.split()[0] for l in out.splitlines() if l.startswith("_Z")})
+        undefined = {l.split()[0] for l in out.splitlines() if l.split()[1:2] == ["U"]}
         plain_lines = [f"{k} {v}\n" for k, v in sorted(plain_table[unit].items())
                        if re.search(r"^%s [A-Za-z] " % re.escape(k), out, re.M) and not re.search(r"^%s [A-Za-z] " % re.escape(v), out, re.M)]
         if not syms:
@@ -704,12 +716,13 @@ def cxx_renames(built):
         for sym, d in zip(syms, dem):
             c = mwcc_names.canon_itanium(d)
             target = table[unit].get(c)
-            if not target and c and loose(c) in table2[unit]:
-                c, target = table2[unit][loose(c)]
-            if not target and c and ptrs(c) in table3[unit] and table3[unit][ptrs(c)][0] not in table_hit:
-                c, target = table3[unit][ptrs(c)]
-            if not target and c:
-                target = natural.get(c)
+            if not target and c and loose(c) in table2.get(unit, {}):
+                c, target = table2.get(unit, {})[loose(c)]
+            if not target and c and ptrs(c) in table3.get(unit, {}) and table3.get(unit, {})[ptrs(c)][0] not in table_hit:
+                c, target = table3.get(unit, {})[ptrs(c)]
+            if not target and c and not d.startswith(("vtable for", "typeinfo")):
+                # (a class's table stays the one this unit's compiler wrote)
+                target = natural.get(c) or (elsewhere.get(c) if sym in undefined else None)
             if not target:
                 continue
             hit.add(c)
@@ -1154,9 +1167,16 @@ def main():
                 continue
             rest = n[m.end() + int(m.group(1)):]
             m = re.match(r"(\d+)", rest)
-            if not m or rest[m.end() + int(m.group(1)):] != "E":
-                continue   # a function (parameters follow) or a deeper name
-            c = rest[m.end():-1]
+            if not m:
+                continue
+            tail = rest[m.end() + int(m.group(1)):]
+            c = rest[m.end():m.end() + int(m.group(1))]
+            if tail != "E":
+                # A function declared inside such a namespace under the name
+                # the compiler gave it (`view1::Clear__4MenuFv(void *)`) is
+                # that function; anything else is a deeper name.
+                if not (tail.startswith("E") and "__" in c and (c in defined or c in weak or c in ours)):
+                    continue
             known = lambda x: x in defined or x in weak or x in ours or x in missing or x in info
             if not known(c):
                 m = re.search(r"_(8[0-9A-Fa-f]{7})$", c)
