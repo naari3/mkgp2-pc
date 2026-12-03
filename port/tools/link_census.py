@@ -947,12 +947,18 @@ def main():
                 m = re.search(r"^_ZN.*L(\d+)([A-Za-z_]\w*)E$", f[0])
                 if m and len(m.group(2)) == int(m.group(1)):
                     local_def[m.group(2)].append((cur, f[0]))
+                elif re.fullmatch(r"[A-Za-z_]\w*", f[0]) and not f[0].startswith("_Z"):
+                    # (already renamed by an earlier run that stopped half way)
+                    local_def[f[0]].append((cur, f[0]))
     internal = 0
     for n, where in sorted(local_def.items()):
         if n in seen_undef and n not in seen_def and len(where) == 1:
             obj, sym = where[0]
-            subprocess.run(["llvm-objcopy", f"--redefine-sym={sym}={n}", obj], check=True)
-            subprocess.run(["llvm-objcopy", f"--globalize-symbol={n}", obj], check=True)
+            # (llvm-objcopy cannot make a COFF symbol global; binutils can)
+            tool = "i686-w64-mingw32-objcopy" if WIN else "llvm-objcopy"
+            if sym != n:
+                subprocess.run([tool, f"--redefine-sym={sym}={n}", obj], check=True)
+            subprocess.run([tool, f"--globalize-symbol={n}", obj], check=True)
             internal += 1
     print(f"internal constants of C++ units given their plain name: {internal}")
 
