@@ -597,6 +597,14 @@ kept for reference. Item 10 is open.
     text, now `TEXT_WORD`; `tools/port_abi/text_words.py` had skipped
     definitions that begin with `__declspec(section ...)`.
 
+49. **Camera image descriptor in frame selection and the camera panel.**
+    `NamCam_LoadImage` returns a 12-byte descriptor through its third argument.
+    The frame-selection and camera-panel callers reserved eight and four bytes
+    respectively. Both now reserve three aligned words in
+    [upstream PR #6376](https://github.com/naari3/mkgp2-decomp/pull/6376).
+    Both MWCC objects and the GNLJ82 DOL match byte for byte. The port at
+    `8f2898e7` still needs the upstream change. See [census §42](census.md#42-camera-crash-after-character-selection).
+
 ## Port-side source patches (2026-11-11)
 
 Corrections that exist only because of the PC do not go upstream any more

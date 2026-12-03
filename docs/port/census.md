@@ -1800,3 +1800,25 @@ next to the hand the driver throws items with and never goes away.
 - New in `gx_fifo.py`: `--at X,Y` lists the draws whose bounding box on the
   640x480 picture holds a point, from the matrices and projection in the
   record and the vertex arrays in the dump's memory.
+
+## 42. Camera crash after character selection
+
+- On Windows 10, the game at `8f2898e7` closed just after confirming the
+  character. The power-on camera check had already succeeded.
+- To reproduce, set `MKGP2PC_CAMERA=test`, `MKGP2PC_CARD=1` and
+  `MKGP2PC_LINK=0`. Insert a coin and a card, select a character and confirm.
+  The recorded run entered screen 19 and stopped at retrace 6634. The built-in
+  test picture reproduces this without capture hardware.
+- `NamCamObj::Pump` in `FrameSelection_Methods.c` reserved eight bytes for
+  the result of `NamCam_LoadImage`. Its decoder, `THPDecGetInfo`, writes
+  a 12-byte descriptor. The camera-panel caller in `fn_80157378` reserved
+  four bytes for the same result.
+- Both callers now reserve three aligned words. The two full MWCC object files
+  and the rebuilt GNLJ82 DOL match the pre-change bytes. The source change
+  is in [upstream PR #6376](https://github.com/naari3/mkgp2-decomp/pull/6376).
+- Checked on a local build of `8f2898e7` with that change applied. On
+  Windows 10 build 19045, RTX 5070 Ti, D3D12, the photo screen displayed the
+  test bars behind Mario's frame. It advanced to round selection, then to the
+  race. On Ubuntu 24.04.5 under WSL 2, Xvfb and Mesa llvmpipe OpenGLES,
+  the same input also advanced from screen 19 to 21 and on to race scene 42.
+  Both 32-bit builds exited normally after 19,800 retraces.
