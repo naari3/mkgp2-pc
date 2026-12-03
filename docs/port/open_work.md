@@ -22,7 +22,6 @@ the docs page they update.
 
 | Feature | Switch / where | Page |
 | --- | --- | --- |
-| Magnetic card (create, save, reload, item list) | launcher, key I | build.md "Magnetic card" |
 | Mario cup courses load; ura cup rounds load | play | census.md 33, 35 |
 | Test button (F1) restarts instead of crashing | F1 | census.md 37 |
 | Attract demo guide pictures | wait in attract | census.md 40 |
