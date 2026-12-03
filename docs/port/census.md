@@ -1686,6 +1686,20 @@ crescent with the ripple texture stands in the sky at the upper right.
 - Seen on the way and left: thin red horizontal quads at the karts' grid
   places at the start of this course (Linux too).
 
+- Windows 10 build 19045, GeForce RTX 5070 Ti, D3D12, 32-bit build
+  8f2898e7: use a card with the ura Mario cup open and select the cup in
+  Grand Prix. Round 6 is the reverse twilight course and round 7 is the
+  forward night course. At 16:9, after all three ripple pairs updated on
+  retraces 8400 through 8495, every big-endian output coordinate was finite
+  and within its two indexed source coordinates (float tolerance). All six
+  arrays changed on each of the 96 samples in both races. All six output
+  bases had extent zero at the first sample; their source bases retained
+  3360 bytes. This exercises the blend in section 38 and the heap reuse here.
+- In a separate night run without the debugger, the native window at the
+  grid (retraces 8400, 8495 and 8670) showed neither a pale polygon across
+  the road nor a ripple crescent in the upper-right sky. Short red strips
+  were visible beside the karts. The grid-quad investigation remains open.
+
 ## 40. Guide pictures of the attract demo repeated sideways (2026-11-12)
 
 - Seen on Windows (build f2fa4360) in the "game explanation" part of the
