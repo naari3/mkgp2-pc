@@ -7,11 +7,15 @@ on:
     branches: [main]
     paths:
       - "port/**"
+      - "src/**"
+      - "include/**"
       - ".gitmodules"
       - ".github/workflows/port.yml"
   pull_request:
     paths:
       - "port/**"
+      - "src/**"
+      - "include/**"
       - ".gitmodules"
       - ".github/workflows/port.yml"
   workflow_dispatch:
@@ -51,3 +55,39 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build/pc --output-on-failure
+
+  # The whole game for 32-bit Windows, built on Windows itself
+  # (port/windows/build.ps1; docs/port/build.md, "Building on Windows
+  # without WSL"). Nothing is uploaded: the job only shows that it builds.
+  windows:
+    if: github.repository == 'naari3/mkgp2-pc'
+    runs-on: windows-2022
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Toolchain archive (cache)
+        uses: actions/cache@v4
+        with:
+          path: build/toolchain/*.zip
+          key: winlibs-i686-gcc-13.2.0-llvm-18.1.3-msvcrt-11.0.1-r7
+
+      - name: Build
+        shell: pwsh
+        run: .\port\windows\build.ps1 -KeepArchive
+
+      # No disc image here, so the game cannot start; this only shows whether
+      # Windows loads the executable and its DLLs. Never fails the job.
+      - name: Start the executable (informational)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          cd build\pc-gfx-win\dist
+          $env:MKGP2PC_FRAMES = '30'
+          $env:MKGP2PC_NO_SUPERVISOR = '1'
+          $p = Start-Process -FilePath .\mkgp2-gfx.exe -PassThru -NoNewWindow -RedirectStandardOutput out.log -RedirectStandardError err.log
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Host 'still running after 60 s: stopped' } else { Write-Host ("exit code 0x{0:X8}" -f $p.ExitCode) }
+          Get-Content out.log, err.log -ErrorAction SilentlyContinue | Select-Object -First 80

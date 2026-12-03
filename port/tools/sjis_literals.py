@@ -114,7 +114,7 @@ def converted_source(path, src, out):
         return False
     if not text.startswith("#line 1 "):
         # diagnostics and debug information keep naming the original file
-        text = f'#line 1 "{os.path.join(ROOT, path)}"\n' + text
+        text = f'#line 1 "{os.path.join(ROOT, path)}"\n'.replace("\\", "/") + text
     with open(out, "w", encoding="utf-8", errors="surrogateescape") as f:
         f.write(text)
     return True
