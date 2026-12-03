@@ -1,15 +1,67 @@
 #ifndef GAME_TYPES_RESCTRL_H
 #define GAME_TYPES_RESCTRL_H
 
+/* A 2D sprite draw request: resource id, position, size, scale, corner
+ * colours. The constructor (ResCtrl_Clear) is out of line; the empty
+ * destructor is inline.
+ *
+ * RESCTRL_EXTERN_DTOR: only declare the destructor. A -sym on unit then
+ * defines it where its copy must be placed: inline in the unit's own file
+ * (csSceneCoinMilage.cpp, ResultFx.c), or out of line in
+ * game/ResCtrlDtor.h (CreditMgr.c). */
 struct ResCtrl {
-    void *resId;
-    int field4, mode, fieldc;
-    unsigned char flag, pad11[3];
-    float x, y, z, width, height, field28, scaleX, scaleY;
+    int resId;
+    int chainId;        /* resolved animation chain id, -1 until looked up */
+    int mode;           /* 2: plain quad (resource 0x1B8C), sized by width/height */
+    int textMode;
+    unsigned char flag; /* 1: x, y is the centre; 0: the top-left corner */
+    float x, y, z, width, height, rotation, scaleX, scaleY;
     unsigned int colors[4];
-    int tail[5];
+    bool flipX;
+    bool flipY; /* 0x46..0x47 padding: no pad arrays, so a struct copy stays member-wise */
+    /* Blending (SpriteHandle_CreateEx): blendMode 1 blends with
+     * blendSrc / blendDst (GX blend factors, e.g. 4, 1 = additive), else
+     * blendOp is the logic op. Separate members, not an array, for the same
+     * member-wise copy. */
+    int blendMode;
+    int blendSrc;
+    int blendDst;
+    int blendOp;
     ResCtrl();
+#ifdef RESCTRL_EXTERN_DTOR
+    ~ResCtrl();
+#else
     ~ResCtrl() {}
+#endif
+    void Show(float px, float py, float pz) {
+        flag = 1;
+        x = px;
+        y = py;
+        z = pz;
+    }
+    void SetScale(float s) {
+        scaleX = s;
+        scaleY = s;
+    }
+    void SetScaleXY(float sx, float sy) {
+        scaleX = sx;
+        scaleY = sy;
+    }
+    void SetSize(float w, float h) {
+        width = w;
+        height = h;
+    }
+    void SetColor(unsigned int c) {
+        colors[0] = c;
+        colors[1] = c;
+        colors[2] = c;
+        colors[3] = c;
+    }
+    void SetPos(float px, float py, float pz) {
+        x = px;
+        y = py;
+        z = pz;
+    }
 };
 
 #endif /* GAME_TYPES_RESCTRL_H */

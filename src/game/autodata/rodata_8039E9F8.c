@@ -5,11 +5,9 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 /* decl: FKDrawEntry / KartInfoEntry */
-/* KartInfoEntry of fn_801D8AB4.cpp (20 bytes) and four more zero bytes */
+/* KartInfoEntry of KartInfoPanel_Construct.cpp (20 bytes) and four more zero bytes */
 const struct lbl_8039E9F8_Row {
     int res;
     short v[3];
@@ -19,4 +17,3 @@ const struct lbl_8039E9F8_Row {
     int tail;
 } lbl_8039E9F8 = { 415, { 6052, 7709, 5049 }, 7885, { 7887, 7889, 7891 }, 0, 0 };
 
-#pragma force_active reset

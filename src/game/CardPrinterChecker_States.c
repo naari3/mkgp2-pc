@@ -10,9 +10,10 @@
 extern CardPrinterStatePtr CardPrinterChecker_State_CardResetWait_data_803FE8E4; /* State_CleaningWait */
 extern CardPrinterStatePtr CardPrinterChecker_State_CleaningWait_data_803FE8F0; /* State_CardEjectWait */
 extern CardPrinterStatePtr CardPrinterChecker_State_CardEjectWait_data_803FE8FC; /* done */
-extern CardPrinterStatePtr CardPrinterChecker_States_data_803FE908; /* failed */
+extern CardPrinterStatePtr g_printerCheckerStates; /* failed */
 
-extern unsigned char lbl_80598A60[];
+#include "game/types/BackupData.h"
+extern BackupData g_backupData;
 
 void DebugPrintf(const char *fmt, ...);
 int isJapanese(void);
@@ -52,7 +53,7 @@ int CardPrinterChecker_State_CardEjectWait(CardPrinterChecker *self)
             card_eject_init();
             return 0;
         }
-        self->state = CardPrinterChecker_States_data_803FE908;
+        self->state = g_printerCheckerStates;
         self->stage = 0;
         self->errorCode = Sci2Card_ClassifyStatusToCode();
         return 1;
@@ -79,12 +80,12 @@ int CardPrinterChecker_State_CleaningWait(CardPrinterChecker *self)
         self->state = CardPrinterChecker_State_CleaningWait_data_803FE8F0;
         card_eject_init();
         self->stage = 4;
-        *(int *)(lbl_80598A60 + 0x26C) = 0;
+        g_backupData.printCount = 0;
         Backup_PublishShadowCopy_Inline();
         return 0;
     }
     DebugPrintf("cleaning error\n");
-    self->state = CardPrinterChecker_States_data_803FE908;
+    self->state = g_printerCheckerStates;
     self->stage = 0;
     self->errorCode = Sci2Card_ClassifyStatusToCode();
     return 1;
@@ -103,7 +104,7 @@ int CardPrinterChecker_State_CardResetWait(CardPrinterChecker *self)
             card_send_cleaning_cmd_init();
             return 0;
         }
-        self->state = CardPrinterChecker_States_data_803FE908;
+        self->state = g_printerCheckerStates;
         self->stage = 0;
         self->errorCode = Sci2Card_ClassifyStatusToCode();
         return 1;
@@ -140,4 +141,3 @@ void CardPrinterChecker_DrawErrorOverlay(CardPrinterChecker *self)
     }
 }
 
-#pragma exceptions reset

@@ -14,8 +14,6 @@ typedef struct lbl_80376E38_Pool {
     char s_11C[12];
 } lbl_80376E38_Pool;
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const char lbl_80376E10[] = "miyazakiconsole.cpp";
 const char lbl_80376E24[] = "buffer over!!\n";
@@ -48,4 +46,3 @@ const char lbl_80376FD8[88] = {
     0, 0, 0, 0
 };
 
-#pragma force_active reset

@@ -148,6 +148,8 @@ def demangle_mwcc(sym):
         if rest[i:i + 1] == "C":
             const = " const"
             i += 1
+        if cls and i == len(rest) and not const and not base.startswith("__") and not targs:
+            return f"{cls}::{base}"   # a static data member: `ms_instance__28teSingleton<13clDrawManager>`
         if rest[i:i + 1] != "F":
             return None
         args, i = _args(rest, i + 1)

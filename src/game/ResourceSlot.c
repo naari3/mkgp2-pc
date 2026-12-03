@@ -36,12 +36,12 @@ extern TEXDescriptor *TEXGetPaletteEntry(TEXPalette *palette, unsigned int index
 extern int ResourceTable_GetGroupKey(int id);
 extern const char *ResourceTable_GetFilePathPtr(int id);
 extern TEXPalette *DisplayBuffer_GetByIndex(int index);
-extern void *FUN_8003b120(unsigned int size);
+extern void *AllocArray(unsigned int size);
 extern void MemoryManager_Free(void *p);
 
 extern signed char lbl_806D14FD;
 
-void fn_8011DC20(ResourceSlot *slot) {
+void ResEntry_Release(ResourceSlot *slot) {
     if (slot->palette && slot->id < 0x2B00) {
         TEXReleasePalette(&slot->palette);
     }
@@ -109,9 +109,9 @@ int ResourceSlot_Load(ResourceSlot *slot, int id) {
     slot->group = group;
     slot->id = id;
     slot->count = slot->palette->numDescriptors;
-    slot->texObjs = FUN_8003b120(slot->count << 5);
-    slot->tlutObjs = FUN_8003b120(slot->count * 0xC);
-    slot->tlutNames = FUN_8003b120(slot->count);
+    slot->texObjs = AllocArray(slot->count << 5);
+    slot->tlutObjs = AllocArray(slot->count * 0xC);
+    slot->tlutNames = AllocArray(slot->count);
     for (i = 0; i < slot->count; i++) {
         if (TEXGetPaletteEntry(slot->palette, i)->clut) {
             slot->tlutNames[i] = lbl_806D14FD;

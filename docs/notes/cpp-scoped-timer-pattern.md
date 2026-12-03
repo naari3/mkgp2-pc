@@ -89,6 +89,18 @@ The CW1.3.2 mangled name for `ScopedTimer::~ScopedTimer()` is `__dt__11ScopedTim
 
 ## Post-match gap: natural C++ vs current shim
 
+**Closed 2026-12-02.** Both shims are gone. The destructor written as one
+expression,
+
+    Profiler_RecordFrame(m_slot, (float)(((OSGetTick() - m_startTick) << 3) /
+        ((*(volatile unsigned int *)0x800000F8 >> 2) / 125000)) / 1000000.0f);
+
+gives the target code in both units (the `elapsed` local of the old
+attempts is what moved the `m_startTick` load), `char buf[0x200]` matches
+once the asm cookie writes are gone, and the canonical copy lives in
+`game/FlowScopedTimer.h` with the compiler's extab entry (-sym on gives the
+order). The text below is kept as history.
+
 Commits `871c087` and `b8f8bf4` prove the H1 structure was fundamentally right:
 
 - A canonical strong `__dt__11ScopedTimerFv` owns the original
@@ -134,7 +146,7 @@ void MemoryManager_TimedFree(void *ptr) throw()
     }
 
     if (ptr != 0) {
-        OSFreeToHeap(lbl_806CF010, ptr);
+        OSFreeToHeap(__OSCurrHeap, ptr);
     }
 }
 ```
@@ -317,7 +329,7 @@ The scheduler pair swap documented above (canonical dtor "CW schedules
 - CarObject_FrameUpdate 0x8004DECC is now matched C in
   src/game/auto_ONKARTHIT_block.c using the 97% handoff appendix +
   one-expression tail + `void *t` cam-idiom spelling (the appendix
-  `unsigned int t = lbl_806D10A0;` does not compile - hard error in CW C;
+  `unsigned int t = g_rankLog;` does not compile - hard error in CW C;
   `(unsigned int)` casts on the loads un-fold the idiom into cmplw/mr +3 insns).
 
 ## c7_s1_20261105

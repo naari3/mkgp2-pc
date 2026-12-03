@@ -94,8 +94,6 @@ extern char lbl_806D2C8C[];
 extern char lbl_806D2C90[];
 extern char lbl_806D2C94[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 unsigned char lbl_806CEF68 = 0x1;
 unsigned char lbl_806CEF69 = 0x1;
@@ -103,4 +101,3 @@ unsigned char lbl_806CEF69 = 0x1;
 float data_803FDF28_data_806CEF70 __attribute__((aligned(8))) = 16.0f;
 float data_803FDF28_data_806CEF74 = 16.0f;
 
-#pragma force_active reset

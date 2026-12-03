@@ -1,9 +1,9 @@
 #include "game/types/clMrrItem.h"
 extern "C" {
-void fn_8011FAFC(ResCtrl *, int);
-void fn_80121E10(ResCtrl *);
+void SpriteHandle_DrawOnce(ResCtrl *, int);
+void ResCtrl_Clear(ResCtrl *);
 }
-inline void MrrTweenTick(FlowFader *t) { t->b++; short limit=t->a; if(t->b>=limit) t->b=limit; }
+inline void MrrTweenTick(clCounterInterface *t) { t->frame++; short limit=t->duration; if(t->frame>=limit) t->frame=limit; }
 static inline unsigned int MaskColor(int value) { int mask=-256; return value | mask; }
 clMrrItemEffect::~clMrrItemEffect() {}
 
@@ -12,21 +12,21 @@ bool clMrrItemEffect::Draw(unsigned char draw) {
     ResCtrl c;
     int layer=(int)this->context;
     float scale=this->scale * this->fade.p->Value();
-    fn_80121E10(&c);
+    ResCtrl_Clear(&c);
     c.resId=0x1CD3;
     float x=this->x;
     float y=this->y;
     c.Show(x,y,lbl_806DBE90);
     c.SetScale(scale);
-    c.field28=this->size.p->Value();
-    c.tail[0]=1; c.tail[1]=1; c.tail[2]=1;
+    c.rotation=this->size.p->Value();
+    c.blendMode=1; c.blendSrc=1; c.blendDst=1;
     unsigned int color=(unsigned char)this->alpha.p->Value();
     c.SetColor((color<<24)|(color<<16)|(color<<8)|255);
-    if (draw) fn_8011FAFC(&c,layer);
+    if (draw) SpriteHandle_DrawOnce(&c,layer);
     MrrTweenTick(this->fade.p);
     MrrTweenTick(this->size.p);
     MrrTweenTick(this->alpha.p);
-    if (this->fade.p->b >= this->fade.p->a) {
+    if (this->fade.p->frame >= this->fade.p->duration) {
         if (lbl_806DBE90 == this->fade.p->Value()) {
             this->fade.p->Set(lbl_806DBE90,lbl_806DBE64,10);
             this->alpha.p->Set(255,0,10);
@@ -42,9 +42,9 @@ clMrrItem::clMrrItem(ItemUseOwner *o, int id, void *c)
  cat79(ItemUseStats_GetCountCat7_9(owner->stats)),
  bananas(ItemUseStats_GetCountBanana(owner->stats)),
  shells(ItemUseStats_GetCountShell(owner->stats)), category(0),
- x(0.0f), y(0.0f), scale(1.0f), fade(new FlowFaderF(0.0f)),
- alpha(new FlowFaderI), size(new FlowFaderF(0.0f)), color(new FlowFaderI),
- flash(new FlowFaderI), offset(new FlowFaderF(0.0f)), burst(0) {
+ x(0.0f), y(0.0f), scale(1.0f), fade(new clFloatCounter(0.0f)),
+ alpha(new clIntCounter), size(new clFloatCounter(0.0f)), color(new clIntCounter),
+ flash(new clIntCounter), offset(new clFloatCounter(0.0f)), burst(0) {
  fade.p->Set(0.0f, lbl_806DBEC0,8);
  alpha.p->Set(255,255,8);
  size.p->Set(0.0f,lbl_806DBEC0,8);
@@ -208,25 +208,25 @@ draw:
     }
     {
         float size=scale*this->fade.p->Value();
-        fn_80121E10(&r);
+        ResCtrl_Clear(&r);
         r.resId=0xc2d;
         offset=offset*scale;
         r.Show(this->x,this->y+offset,1.0f);
         r.SetScale(size);
         r.SetColor(MaskColor(this->alpha.p->Value()));
-        if (visible) fn_8011FAFC(&r,layer);
+        if (visible) SpriteHandle_DrawOnce(&r,layer);
     }
     {
         float size=scale*this->size.p->Value();
-        fn_80121E10(&r);
+        ResCtrl_Clear(&r);
         r.resId=this->item;
         r.Show(this->x,this->y+offset,1.0f);
         r.SetScale(size);
         r.SetColor(MaskColor(this->color.p->Value()));
-        if (visible) fn_8011FAFC(&r,layer);
+        if (visible) SpriteHandle_DrawOnce(&r,layer);
         r.mode=3;
         r.SetColor(MaskColor(this->flash.p->Value()));
-        if (visible) fn_8011FAFC(&r,layer);
+        if (visible) SpriteHandle_DrawOnce(&r,layer);
     }
     Update();
 }

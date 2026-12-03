@@ -30,14 +30,13 @@ extern unsigned int g_itemIdToIndexTable[0x148];
 
 typedef struct ItemDescriptor {
     unsigned int nameMsgId;
-    unsigned int field_4;
-    unsigned int field_8;
-    unsigned int field_C;
+    unsigned int pad_4;
+    unsigned int pad_8;
+    unsigned int pad_C;
 } ItemDescriptor;
 
 extern struct ItemDescriptor lbl_803DC530[];
 
-#pragma exceptions on
 
 unsigned int Item_GetDescriptorField0(unsigned int itemDestId, unsigned char *outAliasByte) {
     unsigned int descriptorIndex;
@@ -59,4 +58,3 @@ unsigned int Item_GetDescriptorField0(unsigned int itemDestId, unsigned char *ou
     return lbl_803DC530[descriptorIndex].nameMsgId;
 }
 
-#pragma exceptions reset

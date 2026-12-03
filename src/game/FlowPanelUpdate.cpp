@@ -3,13 +3,13 @@ extern "C" {
 extern const float lbl_806DA1C0, lbl_806DA1C4, lbl_806DA1C8;
 extern const float lbl_806DA1E0, lbl_806DA1E4, lbl_806DA1E8, lbl_806DA1EC;
 extern const float lbl_806DA1F0, lbl_806DA1F4;
-unsigned char fn_8019FE78(PanelSprite *);
-void fn_801A0500(PanelSprite *);
-void Sprite_SetupAnim(PanelSprite *, int, int, int);
-void Sprite_SetAnimTime(PanelSprite *, float);
-unsigned char Sprite_AdvanceAnim(PanelSprite *, float);
-void fn_801FE1D0();
-void fn_801D92D0(FlowPanel *, int *);
+unsigned char SpriteAnim_IsPlaying(Sprite *);
+void SpriteAnim_Release(Sprite *);
+void Sprite_SetupAnim(Sprite *, int, int, int);
+void Sprite_SetAnimTime(Sprite *, float);
+unsigned char Sprite_AdvanceAnim(Sprite *, float);
+void UiSE_PanelClose();
+unsigned char FlowPanel_Open(FlowPanel *, const FlowPanelEntry *);
 }
 static inline void ClosePanel(FlowPanel *self) {
     if (self->state != 0 && self->state != 3) {
@@ -18,21 +18,21 @@ static inline void ClosePanel(FlowPanel *self) {
         self->alpha = 128;
         self->layout = -1;
         if (self->labelA) Sprite_SetupAnim(self->labelA, 15, 1, 0);
-        else self->labelA = new PanelSprite(15, 1, 0);
+        else self->labelA = new Sprite(15, 1, 0);
         Sprite_SetAnimTime(self->labelA, lbl_806DA1C4);
         self->labelA->layer = self->layer;
         for (int i = 0; i < 3; i++) {
-            TexMgr_SetTexture(self->texts[i]->tm(), lbl_806DA1AC);
-            self->texts[i]->tm()->color = 0xFFFFFF00;
+            TexMgr_SetTexture(self->texts[i], lbl_806DA1AC);
+            self->texts[i]->color = 0xFFFFFF00;
         }
-        fn_80121E10(self->icons[1]);
-        fn_80121E10(self->icons[0]);
-        fn_80121E10(self->icons[2]);
-        if (self->labelB) fn_801A0500(self->labelB);
-        fn_801FE1D0();
+        ResCtrl_Clear(self->icons[1]);
+        ResCtrl_Clear(self->icons[0]);
+        ResCtrl_Clear(self->icons[2]);
+        if (self->labelB) SpriteAnim_Release(self->labelB);
+        UiSE_PanelClose();
     }
 }
-extern "C" void fn_801D9B70(FlowPanel *self, unsigned char pressed) {
+extern "C" void FlowPanel_Update(FlowPanel *self, unsigned char pressed) {
     switch (self->state) {
     case 0: self->timer = 0; break;
     case 1:
@@ -43,18 +43,18 @@ extern "C" void fn_801D9B70(FlowPanel *self, unsigned char pressed) {
             float t = ((float)self->timer - 8.0f) * lbl_806DA1E8;
             if (t > 1.0f) t = 1.0f;
             unsigned int c = __rlwimi(0xFFFFFF00, (int)(lbl_806DA1EC * t), 0, 24, 31);
-            self->texts[0]->tm()->color = c;
-            self->texts[1]->tm()->color = c;
-            self->texts[2]->tm()->color = c;
+            self->texts[0]->color = c;
+            self->texts[1]->color = c;
+            self->texts[2]->color = c;
         }
-        if (!fn_8019FE78(self->labelA)) {
+        if (!SpriteAnim_IsPlaying(self->labelA)) {
             self->state = 2;
             self->timer = 0;
-            fn_801A0500(self->labelA);
+            SpriteAnim_Release(self->labelA);
             self->icons[0]->resId = 0x1E86;
-            self->texts[0]->tm()->color = -1;
-            self->texts[1]->tm()->color = -1;
-            self->texts[2]->tm()->color = -1;
+            self->texts[0]->color = -1;
+            self->texts[1]->color = -1;
+            self->texts[2]->color = -1;
         }
         break;
     case 2:
@@ -68,26 +68,26 @@ extern "C" void fn_801D9B70(FlowPanel *self, unsigned char pressed) {
             float t = 1.0f - self->timer / lbl_806DA1F0;
             if (t < 0.0f) t = 0.0f;
             unsigned int c = __rlwimi(0xFFFFFF00, (int)(lbl_806DA1EC * t), 0, 24, 31);
-            self->texts[0]->tm()->color = c;
-            self->texts[1]->tm()->color = c;
-            self->texts[2]->tm()->color = c;
+            self->texts[0]->color = c;
+            self->texts[1]->color = c;
+            self->texts[2]->color = c;
         }
-        if (!fn_8019FE78(self->labelA) || self->timer >= 20) {
+        if (!SpriteAnim_IsPlaying(self->labelA) || self->timer >= 20) {
             self->state = 0;
             self->timer = 0;
-            fn_801A0500(self->labelA);
+            SpriteAnim_Release(self->labelA);
             if (self->queued == 1) {
-                fn_801D92D0(self, &self->field24);
+                FlowPanel_Open(self, &self->pending);
                 self->layout = self->nextLayout;
                 self->nextLayout = -1;
                 self->queued = 0;
-                self->field24 = 0;
-                self->field28 = 0;
-                self->strings[0] = lbl_806DA1AC;
-                self->strings[1] = lbl_806DA1AC;
-                self->strings[2] = lbl_806DA1AC;
-                self->field38 = 0;
-                self->field3C = -1;
+                self->pending.resource[0] = 0;
+                self->pending.resource[1] = 0;
+                self->pending.text[0] = lbl_806DA1AC;
+                self->pending.text[1] = lbl_806DA1AC;
+                self->pending.text[2] = lbl_806DA1AC;
+                self->pending.mode = 0;
+                self->pending.state = -1;
             }
         }
         break;

@@ -135,7 +135,7 @@ are globals. Going back is therefore the same operation with the number of
 the screen before, and needs nothing from the screens themselves.
 
 `port/platform/nav/nav.c` keeps the numbers that went by on a stack;
-`port/patches/src/game/fn_801B7EF8.c.patch` passes the dispatcher's value
+`port/patches/src/game/clFlow.cpp.patch` (`fn_801B7EF8.c.patch` before the upstream unit merges) passes the dispatcher's value
 through `mkgp2pc_nav_scene_hook()` and tells from the flow's constructor
 which screen the flow begins with (`mkgp2pc_nav_scene_begin()`).
 
@@ -157,7 +157,7 @@ With a card the item selection (33) comes in as well.
   card screens or the attract loop (the menu's "Title" does that).
 - The item selection writes its three choices to the player record when it
   is deleted, also when nothing was chosen yet (they are -1 then), and the
-  record goes to the card. `port/patches/src/game/ItemSelectState.cpp.patch`
+  record goes to the card. `port/patches/src/game/clFlowItem.cpp.patch`
   skips that write for an unchosen selection. The earlier patch did the same
   with a branch over the six stores.
 - A screen that is gone back to starts afresh: its timer begins again and
@@ -310,4 +310,4 @@ buffer; the menu then has a black background.
 | `port/platform/nav/nav.c`, `port/platform/include/mkgp2pc/nav.h` | the requests and the back stack; no game symbols |
 | `port/gfx/video_aurora.c` | the two keys, the menu's loop |
 | `port/nogfx/input_script.c` | `back`, `flow=` |
-| `port/patches/src/game/MainGameLoop.cpp.patch`, `fn_801B7EF8.c.patch`, `ItemSelectState.cpp.patch` | the three places in the game's sources |
+| `port/patches/src/game/MainGameLoop.cpp.patch`, `clFlow.cpp.patch`, `clFlowItem.cpp.patch` | the three places in the game's sources |

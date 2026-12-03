@@ -23,12 +23,12 @@ decl order); try it first, then go down this list by hand.
 `#pragma push` / `#pragma opt_common_subs off` / ... / `#pragma pop` around
 the function.
 - `opt_common_subs off`, the most common fix, often together with a decl-order
-  change: fn_801F7F50 f4d48738, BackupWriteRecord 72618d23 (+ GC/1.3),
+  change: Draw__Q29nsG2DLoad8clSpriteFv f4d48738, BackupWriteRecord 72618d23 (+ GC/1.3),
   MinimapHud dtor c43e2b7a, fn_8029121C ad7cde78, fn_80291134 e9b8ded1,
   TransitionEffect_Tick f5794532, Terrain_GetSlipFactor ddea2657,
   FrameUpdate b2d2c8c2, ClSound_InitSoundSystem 52fc7340.
 - `opt_lifetimes off`: fn_80243C70 faec04c4, acModifyMyIPaddr 13b9e455,
-  fn_8022CE34 ab1308c7, fn_8020615C 2d1f58a7,
+  __dt__11clEFacePolyFv ab1308c7, fn_8020615C 2d1f58a7,
   clItemBoxManager_Update_Inner 3443a77c.
 - `opt_propagation off`: fn_8021E0FC 52fc7340, AI_CalcVSTargetSpeed hint
   dc4a7882.
@@ -47,7 +47,7 @@ a declaration moves which variable gets r31/r30/... (or f31/f30).
   dtor (cursor before i) c43e2b7a, CoinSystem_Init (i, offset, cursor)
   6ddad36c, SpeedCurve_UpdateSpeedCap 4b96aa3c, ItemEffect_OnHit 172d1d76,
   ItemSelectState_Init (clamp declared first, as `long`) fba4ebd7,
-  fn_801F7F50 f4d48738 (11 floats reordered), fn_8020615C (row offset local
+  Draw__Q29nsG2DLoad8clSpriteFv f4d48738 (11 floats reordered), fn_8020615C (row offset local
   declared before oy) 2d1f58a7.
 - LakituStart_UpdateCountdown (FPR, 11-09): `const float dy = dir.y;` declared
   BEFORE `const float dx = dir.x;`, and `float height` declared after both
@@ -125,7 +125,7 @@ written out (acReadResponse, PowItem).
 
 ## 6. Compiler version (about 6 commits)
 
-- GC/2.6: CharaSelect_SetupCharacterDisplay and fn_801F7604 aa88ab45,
+- GC/2.6: CharaSelect_SetupCharacterDisplay and G2DSprite_Draw aa88ab45,
   ItemEffect_TornadoLift ee8b2935, ItemEffect_OnHit 172d1d76,
   ItemEffectDamp_TryArm 7fb6aea5. Game C++ near 0x801F..0x8020 is often GC/2.6
   with `-use_lmw_stmw on` (memory note mkgp2-compiler-gc26).
@@ -140,7 +140,7 @@ written out (acReadResponse, PowItem).
 - Order of vector component stores: up vector stored y, z, x (fn_8019C15C
   b853d71e); pose read z, y, x (ee8b2935).
 - One `return` of a value assigned on every branch (fn_8020A788 0050d41c).
-- Assign inside the cast (`(u8)(f = ...)`, fn_80220A54 2bca5fd5, fakematch).
+- Assign inside the cast (`(u8)(f = ...)`, Layout__13clGetCoinLineFf 2bca5fd5, fakematch).
 - Shift each step result before masking (random_nm1 5ab64ecc).
 - In-place `x *= a` (SpeedCurve 4b96aa3c).
 - Pass the running value as a parameter of the inline (BackupWriteRecord sum
@@ -194,7 +194,7 @@ load from the same struct. Rewrite that load to go through the value.
 
 Every matched function with `li rN, -0x100; ... rlwimi rN, rA, 0, 24, 31` and
 rN != r0 is in a GC/2.x TU, written as `0xFFFFFF00 | (unsigned char)alpha`
-(fn_801CB818, misc3d fn_80169334, KartAlertPanel, ResultFx). A GC/1.3.2 TU
+(Decide__14clFlowRouletteFv, misc3d Draw2D_SpriteScaledAlpha, KartAlertPanel, ResultFx). A GC/1.3.2 TU
 that fakes the rlwimi with `__rlwimi(0xFFFFFF00, a, 0, 24, 31)` gets the
 right instructions but colors the constant r0.
 - fn_801BDEB4 ae58acb: TU fn_801BAA88 -> GC/2.6 (all its matched functions
@@ -310,7 +310,7 @@ a `bl`, and only for the value that `mr rN, r3` copies out. Several
 variables died at that call (their saved registers are free), and the
 result took a different one of them than the target.
 
-AI_PerKartUpdate and fn_801E9CBC (same `ItemList` inline): the inline loads
+AI_PerKartUpdate and UpdateKart__20clEnemyThinkBoxVSsvrFi (same `ItemList` inline): the inline loads
 cup/round/mode into r31/r30/r29, calls `AI_GetItemList`, and the target puts
 the result in r30 (round's register). Ours used r29 with
 
@@ -385,7 +385,7 @@ one-step graph edits that would (drop/add a live-range overlap, keep a
 machine register busy, swap creation order) and a solved declaration order.
 `fix` adds a focused move search with the solver run on every variant.
 
-## 19. A shared caller local across switch cases: one inline helper per case (fn_8017F538, 11-09)
+## 19. A shared caller local across switch cases: one inline helper per case (clMiyazaki_MenuCallback, 11-09)
 
 `regfix diag` said "'menu' is a named local, numbered below every temp: turn
 it into a temp". The function used ONE function-scope `Menu *menu` for three
@@ -401,9 +401,9 @@ counter instead: the create call has to be inside the inline, after which the
 inline locals are numbered in the right order by themselves.
 Rule: `shared-local-into-inline` in tools/patterns/rules.jsonl.
 
-## 20. Part of the function is an already-matched function's body: inline it (fn_8024D3D4, 11-09)
+## 20. Part of the function is an already-matched function's body: inline it (Update__16clRsContinueTaskFv, 11-09)
 
-ContinueSceneTick fn_8024D3D4 (99.87, `credits`/`alternate` in r28/r29
+ContinueSceneTick Update__16clRsContinueTaskFv (99.87, `credits`/`alternate` in r28/r29
 swapped) ends with exactly the code of `CoinCounter::Draw`
 (ContinueScene_nm1, already 100 %). regfix diag said "'credits' is a named
 local, numbered below every temp: turn it into a temp (inline helper ...)".
@@ -458,7 +458,7 @@ Statement order of two uses of one expression decides which of them owns
 the CSE temp; try it when a named local is "propagated away". Rule:
 `stmt-order` (evidence added).
 
-## 24. A local must be coloured just before a later inline's temps: read it through a nested inline (fn_8018DAD0, 11-09)
+## 24. A local must be coloured just before a later inline's temps: read it through a nested inline (Update__10clRBBubbleFv, 11-09)
 
 Inline locals and parameters become frontend temps (`@N`) when the inline is
 expanded, and MWCC expands inlines level by level: every inline called
@@ -467,7 +467,7 @@ those bodies call, and so on. Lower `@` = higher vreg number = coloured
 earlier. So the nesting depth of an inline decides where its temps land in
 the colouring order, independently of where it sits in the source.
 
-fn_8018DAD0 (99.94): the final loop (inline `UpdateParticles`, level 1) has a
+Update__10clRBBubbleFv (99.94): the final loop (inline `UpdateParticles`, level 1) has a
 byte-offset IV temp (`mr r26, r28` in the target, r30 in ours). regfix diag:
 "'joint' is a named local, numbered below every temp: turn it into a temp",
 and the edits that fixed it all put `joint` just above the IV, i.e. after
@@ -483,9 +483,18 @@ inline that is called from another inline (or as an argument of one), so its
 temps are created one level deeper than the later inline's. If a level-1
 inline puts it too early, go one level deeper. Rule `nested-inline-level`.
 
-## 25. Hand-expanded recursion: write the real recursive functions, set the inline depth (fn_801893BC, 11-09)
+ItemSelectState refill uses both levels. Completing a pending choice calls the
+shared selection helper one level down. The next inline reads the column
+into its local and writes the row and item ID into caller-owned output
+references. This lets the pending choice and the subsequent column reuse
+r25, the first player-data address take r24, and the row and item take
+r23/r22. Passing the row by value emits the same registers but loads the
+row before the column. All 168 instructions match when the inline reads
+the column before assigning the row reference.
 
-fn_801891C4 (Hide), fn_80189394 (HideList) and fn_801893BC (Visible) were three
+## 25. Hand-expanded recursion: write the real recursive functions, set the inline depth (BBox_Cull, 11-09)
+
+BBox_HideAll (Hide), BBox_HideEntries (HideList) and BBox_Cull (Visible) were three
 TUs: Hide written as seven hand-nested loops ending in calls to HideList and to
 itself, Visible as Visible1..3 + Hide0..6 inlines (98.64, saved-register swaps
 that no decl order fixed). They are one TU of three short natural functions
@@ -502,7 +511,7 @@ deeper and deeper pointers and ends in calls to itself or to a neighbouring
 function that holds the same block: write the recursion, sweep
 `#pragma inline_depth(N)` (count `bl` targets against the target), and try
 `-inline deferred` if the out-of-line copies must come before their caller.
-Also fn_801826F8 (mobjclass JObj walk, 4-TU C++ merge, inline_depth(3), d9220c1). Rule `recursive-auto-inline`.
+Also JObjTree_SetMObjBuffers (mobjclass JObj walk, 4-TU C++ merge, inline_depth(3), d9220c1). Rule `recursive-auto-inline`.
 
 ## 26. A named local re-assigned later becomes a temp: one named local per assignment (fn_801F140C, 11-09)
 
@@ -512,9 +521,9 @@ The same family: a local whose value comes straight from an inline return (`c = 
 
 How to spot it: `regfix.py diag` asks for "temp @N must be numbered after <named local>" and @N is the def of a variable that is already a named local earlier in the function, or the value of an inline call assigned to a local.
 
-## 27. A CSE'd constant load is numbered after the inline's locals: load it into an inline local first (fn_801F8404, 11-09)
+## 27. A CSE'd constant load is numbered after the inline's locals: load it into an inline local first (Draw__Q29nsG2DLoad10clLightSprFv, 11-09)
 
-`if (lbl_806DA718 == d->angle) { dx = lbl_806DA718; ...}` inside an inline ctor: common-subexpression elimination turns the two loads into one temp that is created late (high @, low vreg number), so it was coloured after `h` and got f10 where the target has f4 (8 lines). Reading it into an inline local right before the test (`float zero = lbl_806DA718; if (zero == d->angle) { dx = zero; ...}`) creates the temp at that point; the remaining w/h swap was the decl order `float h, w, ...` (inline locals: decl order sets @ order). regfix diag says "swap the creation order of temp @A (the `lfs` of the constant) and @B". Same TU: fn_801F8728 matched by reusing the matched sibling's quad class (DrawQuad7F50 from fn_801F7F50) instead of a hand-made copy.
+`if (lbl_806DA718 == d->angle) { dx = lbl_806DA718; ...}` inside an inline ctor: common-subexpression elimination turns the two loads into one temp that is created late (high @, low vreg number), so it was coloured after `h` and got f10 where the target has f4 (8 lines). Reading it into an inline local right before the test (`float zero = lbl_806DA718; if (zero == d->angle) { dx = zero; ...}`) creates the temp at that point; the remaining w/h swap was the decl order `float h, w, ...` (inline locals: decl order sets @ order). regfix diag says "swap the creation order of temp @A (the `lfs` of the constant) and @B". Same TU: Draw__Q29nsG2DLoad6clTileFv matched by reusing the matched sibling's quad class (DrawQuad7F50 from Draw__Q29nsG2DLoad8clSpriteFv) instead of a hand-made copy.
 
 ## 28. A loop offset coloured below a hoisted constant: index the array and turn strength reduction off (SpecialFaceMesh_Dtor, 11-09)
 
@@ -586,6 +595,15 @@ thread): ready list walked in original order; critical first, then more
 uncovered successors, then height, then opcode rank, then original order.
 Rule `restrict-input-ptrs`.
 
+In `Terrain_GetGroundHeightWithPenetration` (98.91% to 100%) the output
+height can alias a component of the input position. Read X before writing
+the sentinel, then Z after the write. The two remaining swaps were the
+sentinel/X loads and the Z/grid loads. Ordered reads through volatile
+lvalues give the right sequence. Returning the grid from a small inline
+gives it r3. Reading its X offset into a local through a volatile view
+keeps that load in f3 and leaves f2 for Z. Plain loads fold the local
+back into the division expression and assign those registers differently.
+
 ## 31. A load stuck behind stack stores: the pointer runs past the end of a sized array (ItemSelectState ctor, 11-09)
 
 `optimizer/Alias.c make_alias` returns no alias (so the access becomes
@@ -641,7 +659,23 @@ peephole-forward sinks an in-place `p += 3` below the `cmplwi`.
 `addi`/`li` ahead of a ready store to the same pointer): try
 `#pragma scheduling off` and write the statements in target order.
 
-## 34. One counter reused by many loops in a big switch: give each loop its own variable (jvsio fn_80283154, 11-09)
+### THP inverse DCT, fn_80299D58 (GC/1.2.5, 99.01% to 100%)
+
+The update-form paired-single stores affected both register classes. The GPR
+interference trace for the workspace included r12 when the value operand
+was spelled f12. Giving that packed temporary a C register variable let
+MWCC allocate f12 and removed the fixed r12 neighbour from the workspace.
+The five coefficients then followed declaration order. Sharing three integer
+temporaries across the column and row passes and ordering their declarations
+against the measured graph reproduced all 395 instructions. The existing
+paired-single blocks keep their operations and instruction order.
+
+The performance counter array is 560 bytes at +0x100 in the TU's BSS.
+Defining the array after its users preserves the code generated for the
+external declaration. Defining it immediately after the workspace moves
+address calculations in the three instrumented handlers.
+
+## 34. One counter reused by many loops in a big switch: give each loop its own variable (jvsio JvsRx_DecodeReplies, 11-09)
 
 MWCC does not split a named local into separate webs: `int j` used by ten
 independent loops across a large packet switch is one vreg (mwccdbg: `li r49,0`
@@ -649,7 +683,7 @@ coloured first, "target varies {r6, r7, r5}"), so it holds one register for the
 whole function and pushes everything else around. The target gives the loops
 different registers, i.e. separate variables in the original. A greedy search
 over which loops get their own counter (declared together after the shared
-ones, order kept) took fn_80283154 from 730 to 412 diff lines (97.03 ->
+ones, order kept) took JvsRx_DecodeReplies from 730 to 412 diff lines (97.03 ->
 97.93); splitting the other five loops made it worse.
 
 **Check:** mwccdbg shows one loop counter coloured first with "target varies":
@@ -669,7 +703,7 @@ a saved register (r27) before an unrelated sweep-1 temp elsewhere in the
 function is coloured, so that temp takes r27 instead of r28.
 
 `fn_8023AC14`: the phase==40 `player` (g_playerData, live across four
-fn_8019FF8C/fn_801F93EC pairs) had degree 30 at its visit, so it took r27
+SpriteAnim_Sample/fn_801F93EC pairs) had degree 30 at its visit, so it took r27
 before ChoiceAdvanceRow's `resource` (`li r28,5154`). Two source changes in
 that block each add one low-numbered (named-local) neighbour that is pushed
 before it, so it goes in sweep 1 and resource keeps r28; the code is identical:
@@ -688,33 +722,33 @@ is K+1 or K+2, and few of its neighbours have lower numbers. Add named locals
 push; re-run until it is pushed in sweep 1. A quick simulator of the sweep
 order on the IGNODE dump tells how many neighbours must go.
 
-## 36. Address constants coloured in the wrong order because a base-class initializer is generated first: store the base vtable in the derived ctor body (fn_80227B98, 11-09)
+## 36. Address constants coloured in the wrong order because a base-class initializer is generated first: store the base __vt__9clCGameKP in the derived ctor body (__ct__9clDNBressFv, 11-09)
 
 Vreg numbers follow codegen order, and simplify/colour gives the HIGHEST
 number first pick (Coloring.c `simplifygraph`/`colorgraph`). In a derived ctor
-the base initializer (`clMapEffectParts() : vtable(lbl_80490FE0)`) is
-generated before the body, so the `lis` of the base vtable gets the lowest
+the base initializer (`clMapEffectParts() : __vt__9clCGameKP(__vt__16clMapEffectParts)`) is
+generated before the body, so the `lis` of the base __vt__9clCGameKP gets the lowest
 vreg of the prologue address constants and is coloured last. In
-clDNBress::clDNBress the target has base vtable r4, data r6, strings r5, i.e.
-the base vtable numbered ABOVE the body's `data`/`strings` bases. The
+clDNBress::clDNBress the target has base __vt__9clCGameKP r4, data r6, strings r5, i.e.
+the base __vt__9clCGameKP numbered ABOVE the body's `data`/`strings` bases. The
 `lis` order in the final code follows the registers (r4, r6, r5 both ways),
 so objdiff showed it as a "lis order" diff with masked symbols, and regfix
 diag reported no GPR difference.
 
-Fix: give the base an empty ctor and store the base vtable in the derived ctor
+Fix: give the base an empty ctor and store the base __vt__9clCGameKP in the derived ctor
 body, after the locals that load the other bases:
 
     clMapEffectParts() {}
     ...
     const char *data = ...; const char *strings = ...;
-    *(const void **)this = lbl_80490FE0;   /* base vtable, kept: not dead */
-    vtable = data + 0x54;
+    *(const void **)this = __vt__16clMapEffectParts;   /* base __vt__9clCGameKP, kept: not dead */
+    __vt__9clCGameKP = data + 0x54;
 
 **Check:** dump both objects with relocations (`objdump -dr`), map each
 `lis`/`addi` to its symbol and compare the registers; `mwtrace` PCODE pre
 shows the vreg numbers per symbol and COLOR shows who is coloured first.
 
-## 37. Call arguments scheduled in the wrong order: the prototype interleaves int and float parameters differently (fn_8021ABFC, 11-09)
+## 37. Call arguments scheduled in the wrong order: the prototype interleaves int and float parameters differently (__ct__16clCSOrgKartModelFiiUcUc, 11-09)
 
 `call_function` (optimizer/FunctionCalls.c) generates the arguments in
 PARAMETER order (calls first), and the pre-RA scheduler breaks ties by that
@@ -912,7 +946,7 @@ Other levers the same function needed, all register-only symptoms:
   `*(signed char *)&g_var`; an inline getter or a cast of an `unsigned char` read gets CSE'd differently.
 - **Duplicated `li rX,1` for a result flag**: the if/else chain is an inline with `return 1` / `return 0`.
 
-## 45. Locals of an inlined function are numbered in FORWARD declaration order (fn_80179F60, 11-09)
+## 45. Locals of an inlined function are numbered in FORWARD declaration order (Update__7YIStateFv, 11-09)
 
 Symptom: instructions identical, only the registers of values loaded inside an
 inlined helper rotate (here four `lfs` in `InQuad`: q[1] f6 / q[3] f9 / pos.z
@@ -937,7 +971,7 @@ static unsigned char InQuad(const float *q, const Vec3f *p) {
     ...
 ```
 
-fn_80179F60 99.15 -> 100 (15 FPR vregs, three inlined copies at once).
+Update__7YIStateFv 99.15 -> 100 (15 FPR vregs, three inlined copies at once).
 
 ## Still open (same shape, no fix found yet)
 
@@ -947,7 +981,7 @@ fn_80179F60 99.15 -> 100 (15 FPR vregs, three inlined copies at once).
   NameCheck_CardName. Tried 120 decl orders, temps, cmp swap, pragmasweep and
   20 minutes of cperm.
 - Table base vs loop walker, copy direction reversed (11-08 diagnosis):
-  ClRomTable_PurgeAll, fn_801E96BC, PCBCheck_ProcessLinks. The final registers
+  ClRomTable_PurgeAll, Update__20clEnemyThinkBoxVScliFv, PCBCheck_ProcessLinks. The final registers
   per role are the same; the target materialises the base (`addi rB, sym@l`)
   and copies it into the walker (`mr rW, rB`), ours materialises the walker
   and copies it into the base. A minimal test (`base = tbl; for (i) { rec =
@@ -975,21 +1009,21 @@ No codegen pragmas, asm or fakematches were used (onmokoworks's workers are not 
 | `PlayerData_Construct` | game/PlayerData_Construct.c | 99.92 | Resolved: mileage counter r21 instead of target r19 at 801D7568/7570/75F0/75F4. | 3. Directed declaration order: declare maximum before mileage in that dedicated block; 100%, counter becomes r19 and maximum r18. All other instructions and owned sections remain exact. | 22a15504 |
 | `DrawEffect_KartWheel_TripleChildUpdate` | game/DrawEffect_KartWheel_TripleChildUpdate.c | 99.91 | Resolved two FPR operand rows at 0x800C2C88/8C: offset*inverse result f2 rather than target f1 and downstream operand difference. | H2 (same helper approach, accumulator refinement): Reuse helper offset for both intermediate products: offset*=inverseLength; offset=childScale*offset; return factor*offset. 100.0%, 900 B; both EH sections 100%. | 0d0eff15 |
 | `KartShellRibbonDraw` | game/KartShellRibbonDraw.c | 99.91 | Resolved: hoisted half constant f30 / half-width f31 swap plus prelude dims/inverse64 f1/f0 scratch homes (seven initial operand rows). | {"attempt": 6, "family": "inline helper boundary and parameter reuse", "hypothesis": "Inline Ribbon_ScaledHalfWidth(half,width), accumulate the first product into width, and return the second product.", "percent":... | aedc2922 |
-| `fn_801869F8` | game/objview/fn_801869F8.cpp | 99.89 | Resolved nine operand differences at +0x4EC/+0x4F0/+0x510/+0x52C/+0x534/+0x53C/+0x598/+0x59C/+0x630: final path pointer source r27 versus target r26. | H4 separate function-scope const Path186 *renderPath for final pass, keeping existing p for first two loops: 100.0%, exact 1676-byte text and 8/12-byte EH/index. Retained. | f089a13c |
+| `Draw__11clMRAirShipFv` | game/objview/clMRAirShip.cpp | 99.89 | Resolved nine operand differences at +0x4EC/+0x4F0/+0x510/+0x52C/+0x534/+0x53C/+0x598/+0x59C/+0x630: final path pointer source r27 versus target r26. | H4 separate function-scope const Path186 *renderPath for final pass, keeping existing p for first two loops: 100.0%, exact 1676-byte text and 8/12-byte EH/index. Retained. | f089a13c |
 | `DebugOverlay_DumpPcbState` | game/PcbDebugOverlay.c | 99.85 | Resolved four listener-register operand differences: source r27 versus target r25 at offsets 0x24, 0x28, 0x30, 0x40. | Extract primary portCycle/closeCount loads into static inline const-pointer accessors: 100%; listener reuses target r25 and all other instructions remain exact. | b91c40bf |
 | `MObjMakeTExp` | sysdolphin/baselib/mobj_nm1.c | 99.84 | Resolved: lighting alpha_vtx flag used r28 versus target r24, while diffuse-stage exp_2 used r24 versus target r28; 20 operand-only differences at offsets... | Extract alpha_src & RENDER_ALPHA_VTX into static inline u32 MObjAlphaVtx(u32): creates a distinct inline result web and resolves the r24/r28 swap; 100.0%, exact 2508 bytes. | 7a5fd3e0 |
-| `fn_8020C38C` | game/anon_8020BD68_nm1.cpp | 99.77 | Resolved seven cup-selection instructions using r29 instead of target r30. Expanding Factory exposes a final id/chara register swap; declaring id before... | Expand Factory into a constructor-local scope: 99.85876%, cup fixed and final id/chara homes swapped; directed declaration-order refinement (id, mode, chara) reaches 100.0% (retained). | 9edc94fe |
+| `__ct__18clMnSystem01SingleFv` | game/anon_8020BD68_nm1.cpp | 99.77 | Resolved seven cup-selection instructions using r29 instead of target r30. Expanding Factory exposes a final id/chara register swap; declaring id before... | Expand Factory into a constructor-local scope: 99.85876%, cup fixed and final id/chara homes swapped; directed declaration-order refinement (id, mode, chara) reaches 100.0% (retained). | 9edc94fe |
 | `JObjUpdateFunc` | sysdolphin/baselib/jobj_tail.c | 99.76 | Resolved: type r28 versus target r27, path joint r27 versus target r28, callback walkers r27/r31 versus target r28; then unowned switch table relocation. | Inline path-point helper scopes the referenced joint pointer independently: 99.94098 -> 99.97471%; all register/instruction differences disappear. Owning the emitted jump table then yields100% text/data. | 5624a366 |
-| `fn_80229398` | game/DNStartCamera_nm1.cpp | 99.75 | Resolved: eight first-loop register operands; target walker/index r27/r30 versus previous source r30/r31. All 203 instructions now exact. | Per-element UpdateFlash(self,i) helper, keeping six-iteration loop in Update: 100.0%; changes inline variable lifetime boundary without moving induction loop, restores both loops and all EH exactly. Retained. | 5b52c4d0 |
+| `Update__15clDNStartCameraFv` | game/DNStartCamera_nm1.cpp | 99.75 | Resolved: eight first-loop register operands; target walker/index r27/r30 versus previous source r30/r31. All 203 instructions now exact. | Per-element UpdateFlash(self,i) helper, keeping six-iteration loop in Update: 100.0%; changes inline variable lifetime boundary without moving induction loop, restores both loops and all EH exactly. Retained. | 5b52c4d0 |
 | `KartFx_BurnoutChargeTick` | game/KartFxBurnout.cpp | 99.75 | Resolved: owner/charging r29/r30; camera/character r28/r29; child cursor/count r28/r29/r30; camera-distance f0/f1 and character-scale multiply operand order. | Model-guided declaration lifetime/rank: owner before charging ->99.86224. Explicit function-scope camera/cursor/count declarations first probe ->99.82653, revealing flag sharing and cursor/count rank. Final order... | aabe6516 |
 | `Effect_SparkPlain_Update` | game/EffectSparkPlain.cpp | 99.69 | Resolved: target lifetime f4 and pulse f2 versus source lifetime f2 and pulse f4/f3 at 800C5968..800C5980, five instruction rows. | Single compound lifetime * pulse expression with /2.0f half operations after float-rounded sin result: 100%; target lifetime f4, pulse f2, and arithmetic operand order restored. Retained. | a0bee72b |
 | `dtor_801CDC68` | game/PanelCda40.cpp | 99.67 | Sentinel address addi/store used r7 instead of target r0 at 0x801CDC90/0x801CDC98; resolved. | H2: begin() reads head.next directly instead of incrementing end() temporary, shortening sentinel lifetime/CSE web: 100%; retained. | 744056e3 |
 | `DebugOverlay_Dispatch` | game/DebugOverlay_Dispatch.cpp | 99.61 | Case 9 FP accumulator used f30 instead of target f28 across 19 instructions; all other instructions and owned sections were exact. | Give case 9 its own lexical block, accumulator and draw-time local instead of reusing case 1 other/draw variables. Distinct case-local lifetimes restore f28 accumulator and retain f31 drawTime: 100.0%. | 4a374555 |
-| `fn_801987C4` | game/objview/fn_801987C4.cpp | 99.55 | Resolved all16 GPR operand differences: source resource r28/positions+counter r27 become target resource r27/positions+counter r28. | 2. Declaration/coalescing: declare the reused int i before resource and positions, so the counter/placement coalesced web gets r28 and resource gets r27: 100% text760/EH88/index12/rodata464; retained... | 7f37c8a0 |
+| `__ct__11clWCYukinkoFv` | game/objview/fn_801987C4.cpp | 99.55 | Resolved all16 GPR operand differences: source resource r28/positions+counter r27 become target resource r27/positions+counter r28. | 2. Declaration/coalescing: declare the reused int i before resource and positions, so the counter/placement coalesced web gets r28 and resource gets r27: 100% text760/EH88/index12/rodata464; retained... | 7f37c8a0 |
 | `fn_80173FA4` | game/ZoneVisibilityUpdate.cpp | 99.49 | Resolved: mask and compiler-generated array byte offset had r28/r29 swapped across five instructions. | Inline Zone::GetMask() const accessor produces a distinct inline-return web: 100% text with exact owned EH/index. | 39062fac |
 | `ServiceMode_UpdateScheduleGate` | game/ServiceMode_UpdateScheduleGate.c | 99.44 | Resolved pure volatile GPR three-cycle: baseline weekday r9 vs target r11, hour-base r10 vs r9, minute-base r11 vs r10; nine operand differences at... | 3. Variable reuse family: cache time->wday in one int day, use it for current-day lookup, then day -= 1 and wrap -1 to 6 for previous-day lookup; 100% text320/extab8/extabindex12; retained. | ba36dd17 |
-| `fn_80242E80` | game/fn_80242E80.cpp | 99.40 | Resolved: initial 12 GPR-only rows (item index/round r30/r31 versus target r31/r30; marker index/cursor r28/r30 versus target r29/r28). Final no instruction... | H3 pointer lifetime/declaration: in H2 declare int *p before mode/cup/round/i, assign p inside the loop: 100%, 500 B; all nine residual rows resolved, extab8/index12 remain exact. Retained. | 43e91654 |
-| `fn_8020D00C` | game/anon_8020C974_nm2.cpp | 99.07 | Resolved extra li r3,1 in state=3 branch (baseline function 432B versus target 428B). | A static inline selection helper isolates the default mode local and permits reuse of the earlier constant 1: 100.0%, 428B. | d8d47578 |
+| `Update__10clMrrDisp2Fv` | game/fn_80242E80.cpp | 99.40 | Resolved: initial 12 GPR-only rows (item index/round r30/r31 versus target r31/r30; marker index/cursor r28/r30 versus target r29/r28). Final no instruction... | H3 pointer lifetime/declaration: in H2 declare int *p before mode/cup/round/i, assign p inside the loop: 100%, 500 B; all nine residual rows resolved, extab8/index12 remain exact. Retained. | 43e91654 |
+| `__ct__10clMnSystemFv` | game/anon_8020C974_nm2.cpp | 99.07 | Resolved extra li r3,1 in state=3 branch (baseline function 432B versus target 428B). | A static inline selection helper isolates the default mode local and permits reuse of the earlier constant 1: 100.0%, 428B. | d8d47578 |
 | `card_unpack_legacy_dispatch` | game/CardUnpackLegacy.cpp | 99.06 | Resolved: checksum version and usage values had r26/r27 homes reversed; second used-bits result moved through r0, adding 4 bytes. | Direct DebugPrintf argument expressions restore right-to-left call evaluation and compiler temporary lifetimes; 100.0% text, extab, extabindex. | fb43691e |
 | `DrawEffect_TickAndCull` | game/DrawEffect_TickAndCull.c | 98.78 | Resolved: target cursor=r30, counter=r31; baseline cursor=r31, counter=r30. No control-flow, timer-tail or instruction-count mismatch in baseline. | Whole pool loop plus view/count locals in static inline TickDrawEffectPool(), ScopedTimer retained in caller: 100%; exact 344-byte text and owned EH after new symbol bridges. | 441bcd34 |
 | `fn_80221FC4 / ItemWnd::ShowOther` | game/anon_8021F088_nm_80221C94_nm1.cpp | 98.76 | Resolved: case-2 scale/alpha constant CSE hoisted lbl_806DB194 into f4, inserted fmr f1,f4, swapped timer-conversion r0/r4 and FP scratch homes, and removed... | H2: Spell the invariant alpha argument as native literal 1.0f so it is distinct from the externally loaded scale initializer. 100% text/extab/index; retained. Original declaration order restored and remains 100%. | ff34c519 |
@@ -1000,14 +1034,14 @@ No codegen pragmas, asm or fakematches were used (onmokoworks's workers are not 
 
 | Function | TU | from % | Residual | Fix | commit |
 | --- | --- | --- | --- | --- | --- |
-| `fn_801F7F50` | game/fn_801F7F50.cpp | 99.92 | Resolved: six initial instruction rows at +1C/+20/+24/+28/+44/+48. Baseline computes height before width and exchanges fabs-result input registers during... | H2 targeted declaration-order lever: with H1 products retained, declare h before w (all other locals unchanged). Fixes the isolated f5/f6 swap; 100.0%, 708 bytes. Retained. | 8258c4ef |
+| `Draw__Q29nsG2DLoad8clSpriteFv` | game/fn_801F7F50.cpp | 99.92 | Resolved: six initial instruction rows at +1C/+20/+24/+28/+44/+48. Baseline computes height before width and exchanges fabs-result input registers during... | H2 targeted declaration-order lever: with H1 products retained, declare h before w (all other locals unchanged). Fixes the isolated f5/f6 swap; 100.0%, 708 bytes. Retained. | 8258c4ef |
 | `DisplayContext_Flush` | game/DisplayContext_Flush.c | 99.83 | Initial: count r30 and compiler-generated byte offset r31 instead of target count r31 / offset r30 at 801DB490/498/4A8/4B0/4B8. Final: none. | H2: Represent byte offset as explicit int offset declared before count/i, keep self->entries reload in each iteration, advance by sizeof(DebugTextEntry). 99.87778%; count/offset homes become exact. Refinement:... | 12e68d9b |
 | `GameTestTopMenu_Page` | game/GameTestTopMenu_Page.cpp | 99.35 | Resolved: extra mr r28,r0 for cabinet-2 table setup; then standard-loop index/selection r30/r31 swap. | 3. Keep standard selection calculation local to its helper: initially unchanged 99.78395%; targeted index-before-selection declaration order for these plain local webs resolves the observed swap: 100%. | ac5be6a6 |
-| `fn_80201BE8` | game/anon_8020007C_nm1.cpp | 99.29 | Resolved: g_ccClass and model-name lwz instruction order; readonly pointer-element qualification was missing. | {"hypothesis": "H6: declare the .rodata table as const char *const rather than const char *", "percent": 100.0, "result": "Restores g_ccClass load before the name-pointer load without moving the member store; retained."} | 4a39829f |
+| `__ct__12clMnBackTaskFi` | game/anon_8020007C_nm1.cpp | 99.29 | Resolved: g_ccClass and model-name lwz instruction order; readonly pointer-element qualification was missing. | {"hypothesis": "H6: declare the .rodata table as const char *const rather than const char *", "percent": 100.0, "result": "Restores g_ccClass load before the name-pointer load without moving the member store; retained."} | 4a39829f |
 | `card_unpack_v1` | game/CardUnpackV1.c | 98.99 | Resolved. Initially 0x800902F8..0x8009031C used r4/r0 for boolean normalization and merged scratch-zero initialization with index r24, omitting li r0,0 (608... | H3 declaration order: on H2 declare u16* cursor before name-loop int i. 100% text612/extab8/index12. Retained. build/w/attempt_3.c and attempt_3.json. | e5223334 |
-| `fn_801807E0` | game/miyazakiconsole/fn_801807E0.cpp | 98.97 | None. Baseline had two extra li r0,0 instructions before buffer-clear stores; each target store uses the initialized column counter instead. | H2: Extract both row/column loops plus line draw into shared inline DrawBorderFrame. Initial text 99.248825%, now only plain row/column local swaps. Declare col before row per allocator model: text/extab/extabindex... | 10f7f8cf |
-| `fn_80246484` | game/RaceDigitUpdate.cpp | 98.89 | None. All text instructions and owned data/EH/relocations exact. | H6 reference render helper: ShowHudSprites(DigitHud&, int) inlines loop, recovering all GPR homes. Initial 99.9377% with four FP x/y swap rows. Within this helper, declare x before y while computing y first, then x:... | a33ca3a2 |
-| `fn_8021FC4C` | game/anon_8021F088_nm_8021FC4C.cpp | 98.89 | Resolved: total-line table index bias folded into displacement at +0x594/+0x8D4; final unrolled loop counter/line pointer r6/r7 swap at +0x934..+0x9F0. | Declare clGetCoinLine *l before int i outside final loop: restores line pointer r6 and counter r7, 99.7619 -> 100%. | 854e9a5e |
+| `DbgMenu_Draw` | game/miyazakiconsole/DbgMenu_Draw.cpp | 98.97 | None. Baseline had two extra li r0,0 instructions before buffer-clear stores; each target store uses the initialized column counter instead. | H2: Extract both row/column loops plus line draw into shared inline DrawBorderFrame. Initial text 99.248825%, now only plain row/column local swaps. Declare col before row per allocator model: text/extab/extabindex... | 10f7f8cf |
+| `Update__9clRecDispFv` | game/RaceDigitUpdate.cpp | 98.89 | None. All text instructions and owned data/EH/relocations exact. | H6 reference render helper: ShowHudSprites(DigitHud&, int) inlines loop, recovering all GPR homes. Initial 99.9377% with four FP x/y swap rows. Within this helper, declare x before y while computing y first, then x:... | a33ca3a2 |
+| `StateLines__19clCSSceneCoinMilageFv` | game/anon_8021F088_nm_8021FC4C.cpp | 98.89 | Resolved: total-line table index bias folded into displacement at +0x594/+0x8D4; final unrolled loop counter/line pointer r6/r7 swap at +0x934..+0x9F0. | Declare clGetCoinLine *l before int i outside final loop: restores line pointer r6 and counter r7, 99.7619 -> 100%. | 854e9a5e |
 
 ### Literal vs extern constant (24)
 
@@ -1016,22 +1050,22 @@ No codegen pragmas, asm or fakematches were used (onmokoworks's workers are not 
 | `GabyouItem_Update` | game/GabyouItemUpdate.cpp | 99.88 | Initial: eight operand rows at +0x314/+0x31C/+0x320/+0x32C and +0x3E0/+0x3E8/+0x3EC/+0x3F8, velocity.y f1 versus target f2 and turn f2 versus target f1.... | 3. Float constant representation: use literal -0.1f for gravity and literal 0.087266445f for turn argument. Exact 100% text/data/EH/index, unchanged 1308B. Retained. | 262a1b67 |
 | `ItemObject_CheckKartCollision` | game/ItemObject_CheckKartCollision.c | 99.83 | Initial: fmuls multiplicand operands reversed at 0x800D798C and 0x800D7990 (f4,f1 / f4,f0 instead of f1,f4 / f0,f4). Final: none. | Use literal scaled radii (10.0f * scale) * k and (40.0f * scale) * k: 100%; standard sdata2 postprocess maps literals to existing target labels. | 0db1f33a |
 | `KartFx_Slot5C_TripleStreakTick` | game/KartFxBoost.cpp | 99.82 | Resolved. Start: seven FPR identity rows in fade at 800B9DF4/9DF8/9DFC/9E00/9E08/9E0C/9E14; target current f2, decrement/result f1, minimum f0, reload f1.... | H4 separate genuine float faded = current - decrement temporary on H2, then effect->opacity = faded. 100%, 1004 B, extab/extabindex100. Correct non-accumulator result coalescing with literal minimum; retained. | 68edb7ca |
-| `fn_80197130` | game/objview/fn_80197130.cpp | 99.77 | Baseline has only four mismatching instructions: height f31 vs target f30, width f30 vs target f31, at function offsets 0x64, 0x70, 0xDC, 0xEC. Final... | Replace external float objects with exact float literals (0.5f, 0.01745329238474369f, 0.0f, 0.1f) so compiler creates native literal expression webs; 99.76852 -> 100.0. | 8b38cd7c |
+| `Draw__8clWCSnowFv` | game/objview/clWCSnow.cpp | 99.77 | Baseline has only four mismatching instructions: height f31 vs target f30, width f30 vs target f31, at function offsets 0x64, 0x70, 0xDC, 0xEC. Final... | Replace external float objects with exact float literals (0.5f, 0.01745329238474369f, 0.0f, 0.1f) so compiler creates native literal expression webs; 99.76852 -> 100.0. | 8b38cd7c |
 | `fn_802124FC` | game/anon_802124FC.cpp | 99.76 | Resolved final spin-update volatile FP register cycle: target current f2 / increment f1 / limit f0, source f1/f0/f2. | Use plain 1.0f and 360.0f literals only in final spin update: 100.0%; no other function changes. | d0ef33f3 |
 | `KartFx_DriftSparkParticleTick` | game/KartFxDriftSparkParticle.cpp | 99.74 | Resolved 10 FP rows: initializer zero first loaded into f3 instead of f1 (800BBD50/58/5C); bounds position f0 and upper bound f2 instead of position f2 and... | External constant loads have different compiler value-numbering provenance from literal constants. Use 0.0f/-0.1f velocity arguments and -1.1f/1.1f bounds; ordinary postprocess_sdata2 restores canonical references:... | d6ad24eb |
-| `fn_80167A24` | game/misc3d/fn_80167A24.cpp | 99.62 | Initially nine instructions with f10/f11/f12 constant/product register cycle; final residual none. | Use ordinary float literals instead of external named constant loads, changing compiler constant representation before register coloring: 99.61539 -> 100.0. | 465f5bae |
-| `fn_801B739C` | game/fn_801B739C.cpp | 99.50 | Resolved nine FP register operand mismatches at 0x801B74D0..0x801B74F4 in length decrement / lower-bound clamp. Baseline difference: delta f1 vs f2, scale... | H2: Express numeric lower bound as 0.0f literal; compiler constant web differs from external symbol load, producing target f0 minimum/f1 length/f2 delta/f3 scale; 100%. Existing postprocess_sdata2 maps literal to... | e22223a0 |
+| `Draw2D_TimeRGBA` | game/misc3d/Draw2D_TimeRGBA.cpp | 99.62 | Initially nine instructions with f10/f11/f12 constant/product register cycle; final residual none. | Use ordinary float literals instead of external named constant loads, changing compiler constant representation before register coloring: 99.61539 -> 100.0. | 465f5bae |
+| `Update__10clLiveTestFv` | game/fn_801B739C.cpp | 99.50 | Resolved nine FP register operand mismatches at 0x801B74D0..0x801B74F4 in length decrement / lower-bound clamp. Baseline difference: delta f1 vs f2, scale... | H2: Express numeric lower bound as 0.0f literal; compiler constant web differs from external symbol load, producing target f0 minimum/f1 length/f2 delta/f3 scale; 100%. Existing postprocess_sdata2 maps literal to... | e22223a0 |
 | `fn_801C6744` | game/FigureSlot_Tick.cpp | 99.42 | None. All 1224 text bytes and owned 40-byte EH / 12-byte index exact. | 3: Use target-verified ordinary 12.0f literal for scalar helper divisor: 100.0%; fixes bias/divisor/start FPR homes. Existing postprocess_sdata2 maps literals to target labels. | 8d6ecb4f |
 | `ClStream_UpdateAll` | game/clstream/ClStream_UpdateAll.c | 99.41 | Explicit external message-base pointer introduced extra addi before stmw and mr instead of addi at first DebugPrintf. +4 text offset also prevented shared... | Native string literals with readonly_strings and owned .rodata: exact 1708B instructions; split string symbols resolve remaining R_PPC_NONE identity differences; 100.0%. | 5be85896 |
-| `fn_8022760C` | game/DNBress_spawn2_nm.cpp | 99.21 | Resolved f6..f10 cycle: scale f9 vs target f10, alpha/random f6 vs f7, speed coefficient f7 vs f8, grow coefficient f10 vs f6, position scratch f8 vs f9 (14... | Replace external scalar constants with exact float literals; compiler constant webs recover target FPR allocation. 99.207924 -> 100.0; extab/index unchanged at 100%. | ecfa0ed6 |
+| `SpawnFire2__9clDNBressFv` | game/DNBress_spawn2_nm.cpp | 99.21 | Resolved f6..f10 cycle: scale f9 vs target f10, alpha/random f6 vs f7, speed coefficient f7 vs f8, grow coefficient f10 vs f6, position scratch f8 vs f9 (14... | Replace external scalar constants with exact float literals; compiler constant webs recover target FPR allocation. 99.207924 -> 100.0; extab/index unchanged at 100%. | ecfa0ed6 |
 | `ItemObject_Tick_Kind28_BananaTrioSpawner` | game/ItemObject_Tick_Kind28_BananaTrioSpawner.c | 99.14 | Resolved: missing switch branch at target 0x800E0B74 and f0/f1 exchange in blend-factor calculation 0x800E0C80..0x800E0CA8. | Use native 1.0f literal for blend upper clamp rather than external constant: correct constant provenance restores short-lived FP register homes, 100% all owned sections. | 63337f83 |
-| `fn_80227318` | game/DNBress_spawn1_nm.cpp | 99.10 | Resolved FP home cycle: grow constant f8 vs target f4; scale f6 vs f7, alpha/random f4 vs f5, speed multiplier f5 vs f6, position scratch f7 vs f8 (15... | Use plain numeric float literals instead of named external constants, allowing compiler constant webs and postprocess_sdata2 mapping: 100.0%. | 79144624 |
+| `SpawnFire1__9clDNBressFv` | game/DNBress_spawn1_nm.cpp | 99.10 | Resolved FP home cycle: grow constant f8 vs target f4; scale f6 vs f7, alpha/random f4 vs f5, speed multiplier f5 vs f6, position scratch f7 vs f8 (15... | Use plain numeric float literals instead of named external constants, allowing compiler constant webs and postprocess_sdata2 mapping: 100.0%. | 79144624 |
 | `setupTopHalfCamera` | sysdolphin/baselib/cobj_nm1.c | 99.08 | None. Initial residual was an extra fmr f0,f2 in first scissor bottom clamp and f0 versus f2 phi destination, causing 616 B instead of 612 B and shifted... | H4: Read viewport.ymax directly in comparison and true arm of ternary instead of preloading bottom: 100.0%, 612 B; removes extra move, all constant relocations bind through existing postprocess. Retained. | d9840645 |
 | `Effect_Cluster16_Update` | game/EffectCluster16.cpp | 99.05 | Resolved: FP register allocation across growth/limit/scale/alpha and missing unreachable branch at 0x800C63DC in alpha switch. | 3. Spell full variant domain in alpha switch, leading with case 2: break; case 3: break; followed by cases 0/1 multipliers; 100%. Reproduces unreachable branch and restores literal externalization at correct offsets. | 241aa816 |
 | `KartPair3ArmUpdate` | game/KartPair3ArmUpdate.c | 98.79 | Resolved: lower-bound constants were kept in f2, eliminating two target reloads (-8 bytes); line-table/yaw aggregate stack slots differed; character and... | 3. Express reflection as c->yaw[i] *= -1.0f: 100%; fixes both constant/yaw FP load-register pairs. | b9c1e40d |
 | `fn_8023CDA8` | game/SpritePairOwnerTick.cpp | 98.73 | Resolved: clamp FP temporaries/constants had wrong FPR homes; target upper=f0, alpha=f2/f1, lower=f0. | Use numeric float literals (1.0f, 0.0f, 0.0165f, 255.0f), removing the captured external upper bound; result 100%. | 5599c7c2 |
 | `Item_SpawnHitBurstParticles` | game/ItemHitBurst.c | 98.72 | Resolved: count/signedKind r28/r29 swap and extra fmr f3,f0 after Rand_RangeFloat (456-byte baseline object vs 452-byte target). | H2: Use literal 0.0f for the two constant arguments, allowing post-call loads, and swap count/signedKind declarations according to observed local register homes. 100% text/extab/extabindex. | 9539ff84 |
-| `fn_8022BBC8` | game/EnemyFace_nm3.cpp | 98.72 | None. Baseline inline clEFace3D parameter r5/r4, sentinel r4/r0, slot result r0/r3 and li scheduling residual resolved. | H1 metadata refinement: remove unused TU-private KartHidden helper (no emitted use), preserving original anonymous literal @91/@92 and EH @93/@94 numbering without modifying existing bridge entries.... | e00946db |
+| `__ct__11clEnemyFaceFPvi` | game/EnemyFace_nm3.cpp | 98.72 | None. Baseline inline clEFace3D parameter r5/r4, sentinel r4/r0, slot result r0/r3 and li scheduling residual resolved. | H1 metadata refinement: remove unused TU-private KartHidden helper (no emitted use), preserving original anonymous literal @91/@92 and EH @93/@94 numbering without modifying existing bridge entries.... | e00946db |
 | `fn_8021A1C4` | game/anon_80219FF4_nm1.cpp | 98.58 | Resolved: FP register homes in alpha sum/clamp (+0x58..+0x98), external const loads used f1/f0/f2 instead of target f2/f1/f0. | Use ordinary float literals 1.0f, 0.0f, 0.0165f for limits and animation step; existing sdata2 postprocess maps to original external labels: 100%. | 5d8cb49b |
 | `fn_8023CEB4` | game/SpritePairOwnerTick.cpp | 98.48 | Resolved: clamp FP temporaries/constants had wrong FPR homes; target upper=f0, alpha=f2/f1, lower=f0. | Use numeric float literals (1.0f, 0.0f, 0.0165f, 255.0f), removing the captured external upper bound; result 100%. | 5599c7c2 |
 | `Item_ComputeBiasedTargetPos` | game/Item_ComputeBiasedTargetPos.c | 98.43 | Resolved: zero-horizontal fallback passed z=0 instead of scaled reach in f3; reciprocal multiplication operand order; extern constants changed FP... | 3. Use native float literals with existing sdata2 postprocess: 99.69879%; natural if(mag) restores target compare operand order, 99.819275% with only unowned jump-table relocation differences. Assign emitted table... | 01cbf4b9 |
@@ -1042,24 +1076,24 @@ No codegen pragmas, asm or fakematches were used (onmokoworks's workers are not 
 
 | Function | TU | from % | Residual | Fix | commit |
 | --- | --- | --- | --- | --- | --- |
-| `fn_8017CE1C` | game/mapobject/fn_8017CE1C.cpp | 99.98 | Resolved: at +0x514/0x524 target mode r30 versus original source r31 (srwi/mr). Final instructions, relocations and all owned sections exact. | H3: Retain H2 and extract selection-7 menu construction into nested inline SelectCharacterMenu(base): 100.0%; restores menu pointer r30 and preserves mode r30, all sections exact. | f0eee4e5 |
+| `fn_8017CE1C` | game/mapobject/clMiyazaki.cpp | 99.98 | Resolved: at +0x514/0x524 target mode r30 versus original source r31 (srwi/mr). Final instructions, relocations and all owned sections exact. | H3: Retain H2 and extract selection-7 menu construction into nested inline SelectCharacterMenu(base): 100.0%; restores menu pointer r30 and preserves mode r30, all sections exact. | f0eee4e5 |
 | `fn_8020579C` | game/anon_802052E0_nm1.cpp | 99.96 | none | Wrap ONLY converted-row plus origin in static inline TextRow(float row,float origin), returning row+origin: 100%; fixes fadds f2,f30,f2 to target fadds f2,f2,f30 with all other instructions preserved. | 484e8743 |
 | `GabyouItem_ReturnToHandTick` | game/GabyouItemReturn.cpp | 99.95 | Resolved: target lfsx f31 at +0x1C4 and fmuls f1,f0,f31 at +0x1E0 versus draft f30 in both instructions. | H6: Inline indexed radius and reciprocal directly into Vec3_Scale argument: 100%; no named length or helper parameter. MWCC evaluates the right operand first, preserving index call, radius load, magnitude call and... | faa5b902 |
 | `EffectVfx84_85_BoostChargeRing_Tick` | game/EffectVfx84_85_BoostChargeRing_Tick.c | 99.94 | Resolved: three Vec copies used cyclically displaced stack slots. Target transform argument copies at sp+0x20 and sp+0x14, setter copy at sp+0x08; baseline... | Replace explicit top-level Vec pos local with a static inline setter taking Vec by value and forwarding its address: 100.0%. Compiler-created argument temporary follows the two transform argument temporaries and... | f2932431 |
 | `CardDataCheck_UI` | game/CardDataCheck_UI.cpp | 99.90 | Resolved eight drawing-loop cursor/index register differences, then four index/selection differences; no semantic or instruction-count residual. | H6: Make selection a helper local, declared between index and cursor, and compute from self->sub: 100% text/extab/extabindex. All four remaining instructions exact. | 0ee9be05 |
 | `fn_801AF850` | game/fn_801AF850.c | 99.88 | Resolved all 15 instructions: raw course-ID sum / queue-byte-offset swapped r8/r9 in cups 6/7 and r7/r8 in cup 8. | Extract only base+round arithmetic into static inline int CourseVoiceId(int base, int round), retaining caller int voice and existing short-parameter push; inline return web resolves homes: 100.0%, 2976 B. | 5ebf4a73 |
 | `fn_802128F4` | game/anon_802124FC_nm1.cpp | 99.86 | Resolved: two speed-scaling sites had FPR scratch/coalescing differences. Initial 7 rows: step load/product f28 vs f1; speed f2 vs f0; int conversion... | 2. Keep getter and compute both products through static inline MultiplySpeed(float factor,float speed), returning factor*speed. Separate inline argument/result webs resolve all four rows: 100.0%, 1456 bytes. | 4f389ea7 |
-| `fn_801D2F0C` | game/anon_801D2F0C.cpp | 99.83 | Resolved: target +0x150 lfs f3,z then +0x154 lfs f2,y; baseline had y then z. Also resolved baseline constants accidentally renamed to EH symbols. | Inline scalar RankingPlacementY/RankingPlacementZ getters inside PSMTXTrans arguments preserve canonical float field types and right-to-left argument evaluation: 100.0%; retained. Unlike prior reversed-argument... | 88ce6cad |
+| `Update__Q214nsFlowBtPlease13clPlayerPlateFv` | game/anon_801D2F0C.cpp | 99.83 | Resolved: target +0x150 lfs f3,z then +0x154 lfs f2,y; baseline had y then z. Also resolved baseline constants accidentally renamed to EH symbols. | Inline scalar RankingPlacementY/RankingPlacementZ getters inside PSMTXTrans arguments preserve canonical float field types and right-to-left argument evaluation: 100.0%; retained. Unlike prior reversed-argument... | 88ce6cad |
 | `ItemCollision_Check` | game/ItemCollision_Check.cpp | 99.83 | Resolved: owner team ID target r29 versus source r27; RankLog pointer target r27 versus source r29, across nine instruction rows. No control-flow or EH... | H1: read owner team through static inline ItemCollision_GetTeam to reproduce getter inline boundary/web formation; text/extab/extabindex all 100%. | 23b5409f |
 | `DriveBehavior_HandleWpType` | game/DriveBehavior_HandleWpType.c | 99.82 | Resolved five post-sin FPR rows at 801DEA44/48/4C/50/54: complement f0 -> target f4, first result f3 -> f0, second result f0 -> f1 and matching stores. No... | H1: Extract phase-to-wave conversion into static inline float DriveWave(float phase), returning sin(pi_float * phase), while preserving the existing caller accumulator sequence. This puts float rounding at the helper... | fc669dcf |
-| `fn_80162D90` | game/Scene_80162D90.cpp | 99.82 | Resolved all six final tracker-pointer operands (+0x248/+0x254/+0x25C/+0x260/+0x268/+0x270), source r31 versus target r30. No remaining object differences. | H2 early inline boundary: static inline unsigned char HasNoCredits(const CreditPanel162*) returns panel->credits <= 0; use its result for cached noCredits. 100%, 684 B text / 8 B EH / 12 B index; retained. | b460fd81 |
-| `fn_8018A418` | game/bbox/fn_8018A418.c | 99.80 | Resolved six FP result operands: baseline timer sums/compare/store used f2, target f1 at 8018A494/498/49C and 8018A4BC/4C0/4C4. | H1: static inline AdvanceFrameTime(Frame *frame, float step) reads frame->time, assigns step = frame->time + step, stores step and returns it; both caller paths pass 1.0f. Result 100.0%, preserving old-time f2 and... | bc52d53d |
-| `fn_80190D24` | game/clsound/fn_80190D24.c | 99.77 | None. All target instructions and owned EH match. | 1. After verifying queue fields against the storage owner, mirror the existing matched sibling queue idiom: base q, current cursor e, explicit predecessor k=i-1, aggregate tmp=*e, decrement i before fieldwise q[k]... | 5ea11949 |
+| `Poll__19clCSPartsYNWindowNRFv` | game/Scene_80162D90.cpp | 99.82 | Resolved all six final tracker-pointer operands (+0x248/+0x254/+0x25C/+0x260/+0x268/+0x270), source r31 versus target r30. No remaining object differences. | H2 early inline boundary: static inline unsigned char HasNoCredits(const CreditPanel162*) returns panel->credits <= 0; use its result for cached noCredits. 100%, 684 B text / 8 B EH / 12 B index; retained. | b460fd81 |
+| `Update__12clPacnflowerFv` | game/bbox/fn_8018A418.c | 99.80 | Resolved six FP result operands: baseline timer sums/compare/store used f2, target f1 at 8018A494/498/49C and 8018A4BC/4C0/4C4. | H1: static inline AdvanceFrameTime(Frame *frame, float step) reads frame->time, assigns step = frame->time + step, stores step and returns it; both caller paths pass 1.0f. Result 100.0%, preserving old-time f2 and... | bc52d53d |
+| `ClSound_UpdateVoices` | game/clsound/ClSound_UpdateVoices.c | 99.77 | None. All target instructions and owned EH match. | 1. After verifying queue fields against the storage owner, mirror the existing matched sibling queue idiom: base q, current cursor e, explicit predecessor k=i-1, aggregate tmp=*e, decrement i before fieldwise q[k]... | 5ea11949 |
 | `fn_8021713C` | game/anon_80216568_row_layout.cpp | 99.77 | Resolved: width f0/spacing f1 versus target width f1/spacing f0, and final fadds operand order. | Advance(sprite,gap) inline helper with named delta = gap - width and return delta + spacing: 100%. | f20cfdfc |
-| `fn_80226B20` | game/DNBress_nm1.cpp | 99.75 | Resolved: target 80226B94 mr r30,r29 vs original li r30,0; every other instruction already exact. | Move unchanged kart search loop into static inline FindActiveKart returning KartRender*: restores shared zero initialization, 100.0%. | c0588a33 |
+| `Update__9clDNBressFv` | game/DNBress_nm1.cpp | 99.75 | Resolved: target 80226B94 mr r30,r29 vs original li r30,0; every other instruction already exact. | Move unchanged kart search loop into static inline FindActiveKart returning KartRender*: restores shared zero initialization, 100.0%. | c0588a33 |
 | `fn_801FBE14` | game/fn_801FBE14.cpp | 99.74 | Resolved input/creditOnly r30/r31 swap (12 instructions); no remaining residual. | Small unsigned-char-returning IsCreditOnly inline helper: target register identities restored, 100% text/extab/extabindex. | fc86b78f |
 | `Sci2Card_BuildScoreReceiptLine` | game/Sci2Card_BuildScoreReceiptLine.c | 99.73 | Resolved: title inline helper emitted an extra branch; wins-label/cursor r24/r26 swap; final helper-parameter wins r24 versus target r25. | H3: isolate number conversion in static inline helper: 99.97345% with int wins argument; read wins as a helper-local instead to restore target local web: 100%. | b0571482 |
-| `fn_801F6C2C` | game/fn_801F6C2C.cpp | 99.73 | Initial: fmuls multiplicands reversed at 0x801F6CB4 and 0x801F6CBC; final: none. | Extract multiplication of the near-edge coordinate and reciprocal size to a static inline float helper, called for left/top only: 100.0%, both operand orders fixed with no other instruction changes. | e4054d04 |
+| `TextureSprite_SetRect` | game/fn_801F6C2C.cpp | 99.73 | Initial: fmuls multiplicands reversed at 0x801F6CB4 and 0x801F6CBC; final: none. | Extract multiplication of the near-edge coordinate and reciprocal size to a static inline float helper, called for left/top only: 100.0%, both operand orders fixed with no other instruction changes. | e4054d04 |
 | `CardDataTransfer_UI` | game/CardDataTransfer_UI.cpp | 99.54 | Resolved: duplicate li 1 for default status vs step/status initialization, menu walker/index/selection GPR homes; extra instruction shifted literal... | Natural inline Begin(self, initialStatus) plus TU-local DrawItems(self, selection) with local table: 100% text/extab/extabindex. Helper boundaries share initial value in r30 and give menu walker r30/index... | 403477fe |
 | `fn_801E68B4` | game/fn_801E68B4.cpp | 99.53 | Resolved: squared length/result f3 instead of target f4, Newton half constant f4 instead of target f3. | Use caller-local squared length with a void inline float-reference in-place square-root helper instead of a by-value parameter/return helper: 100.0%. | 2102b089 |
 | `GameModeBase_Dtor` | game/GameModeBase.cpp | 99.47 | Resolved: player-data base/value r3/r4 versus target r4/r3 at 800A0900..800A0914. | Use signed remaining field and inline member decrement, consistent with CardPrintFlowUpdate view: 100%. | 4ad04c9b |
@@ -1067,7 +1101,7 @@ No codegen pragmas, asm or fakematches were used (onmokoworks's workers are not 
 | `Item_HomingScanAndSteer` | game/ItemHoming.c | 99.29 | Resolved: f0 intermediary and extra fmr on direct yaw; li r28,0 instead of mr r28,r29 in scan initialization. Final residual: none. | 3. Recover inline ItemHoming_FindTarget for candidate selection while retaining caller scanOrigin copy: 99.67811%, 932 B; stack offsets and zero-copy instruction become exact, leaving only scan GPR/FPR swaps.... | 18c3dd0f |
 | `roll2upvec` | sysdolphin/baselib/cobj_nm2.c | 99.19 | Resolved: same folded output-pointer validation branch (+4 bytes); restored offsets allow normal sdata2 postprocessing to map every literal relocation... | Use the same nested output-pointer validation in the inline eye-vector helper: 100.0%. | 59485ee9 |
 | `ClStream_PlayStereo` | game/clstream/ClStream_PlayStereo.c | 98.97 | Resolved: baseline saved r24-r31 instead of r25-r31; left/s r28 vs r29, i byte offset r29 vs r28, file r24 vs r25, j byte offset r25 vs r30, t r30 vs r26.... | Route stream address lookup through static inline GetStream(index), matching an accessor boundary and changing inline-spliced register webs: text/extab/extabindex all 100%. | 9a96e99b |
-| `fn_8028B180` | triforce/amjvs_nm5.c | 98.75 | Resolved: initial clear used volatile r3 plus extra mr r31,r3 (596 B), whereas target materializes the manager directly in saved r31 (592 B). | H2c refinement: swap manager/count declaration positions in inline helper, as indicated by inline-splice allocation model; 592 B / 100.0%, manager r31, semaphore r30, count r29. | 3b57ea13 |
+| `AmJvs_UpdateErrorStats` | triforce/amjvs_nm5.c | 98.75 | Resolved: initial clear used volatile r3 plus extra mr r31,r3 (596 B), whereas target materializes the manager directly in saved r31 (592 B). | H2c refinement: swap manager/count declaration positions in inline helper, as indicated by inline-splice allocation model; 592 B / 100.0%, manager r31, semaphore r30, count r29. | 3b57ea13 |
 | `fn_8016FA50` | game/mapeffect/EffectFA_Ctor.cpp | 98.58 | Resolved: both loops had a three-way r26/r27/r28 identity cycle. Model loop target source walker r27, counter r28, destination walker r26; baseline... | H3: Retain model-loop helper; restore parts loop in constructor with its counter declared before MapEffectDef pointer. Counter takes target rank without helper scheduling changes: text 100%, 452 B; extab and index... | 2a9667a6 |
 | `Effect_KartJoint12_3Stage_Update` | game/EffectKartJoint12.cpp | 98.52 | Resolved: second-loop child/table r29/r28 versus target r28/r29, and fraction/alpha-base f1/f2 versus target f2/f1. Final residual none. | H5: Per-child updateChild(row,group,effect,i) inline helper, called by original indexed loop; 100%, 756B, restores table r29/child walker r28 without changing counter, schedule or EH. Retained. | 72b7c448 |
 | `fn_8023B318` | game/KartChoiceSelect.cpp | 98.52 | Eliminated: source flag initialized in volatile r5 and copied into dead status r31; target retains independent r28 from flag initialization through... | Small static inline ChoiceChanged(status, choice) owns BOTH TestChoiceFlag and conditional choice != -1 validation, then returns unsigned char: 100% text, extab and extabindex. This differs from c18 output-reference... | 7fc26664 |
@@ -1075,8 +1109,8 @@ No codegen pragmas, asm or fakematches were used (onmokoworks's workers are not 
 | `Item_BendVelocityByGroundProbe` | game/Item_BendVelocityByGroundProbe.c | 98.15 | Resolved yaw-result precision/store: target frsp f0,f1 at +0x148 and stfs original f1 at +0x14C; original draft stored rounded f0 at +0x158. Inline... | H3: Keep ground queries in outer function and factor only final yaw-frame rotation into static inline BendInYawFrame(vel,pitch,&groundY). 100%, 432B; all stack slots, instructions and relocations exact; EH/index 100%. | 5c70d00c |
 | `Terrain_GetTractionFactor` | game/Terrain_FlagsToTypeId_nm1.c | 97.59 | None. | H2: move only factor selection into static inline Terrain_TractionForFlags after caller normalization: 100%, 116B. Restores andis. mask and all target homes. | 73eae11a |
 | `fn_802064D8` | game/anon_80205DCC_m2.cpp | 97.56 | Resolved: right-to-left Show argument evaluation, cached scale loads, and FP coordinate homes. | Scale-first multiply in axis helpers plus Japanese py-before-px declarations: 100.0. | 354e45b4 |
-| `fn_8016E568` | game/mapeffect/CoursePropCtor.cpp | 97.33 | Resolved: early redundant table addi/mr, pool/resource/model-offset register partition, and pointer-selection merge; owned EH PC spans now exact. | {"id": 2, "family": "inline helper return boundary", "hypothesis": "SelectCourseProps() returns the native array for the round flags; retain traversal local in constructor.", "percent": 99.559746, "size": 636,... | d328db64 |
-| `fn_80287EE4` | triforce/amboot.c | 97.26 | Duplicate lis 0x8120 in save-region fallback: address subtraction used r3, then end was loaded separately into r31; extra instruction and differing argument... | Extract a static inline save-region helper with a size parameter: 100%; compiler shares end in r31 and emits target argument schedule. | 3ec6135e |
+| `__ct__9clKPCharaFv` | game/mapeffect/CoursePropCtor.cpp | 97.33 | Resolved: early redundant table addi/mr, pool/resource/model-offset register partition, and pointer-selection merge; owned EH PC spans now exact. | {"id": 2, "family": "inline helper return boundary", "hypothesis": "SelectCourseProps() returns the native array for the round flags; retain traversal local in constructor.", "percent": 99.559746, "size": 636,... | d328db64 |
+| `AmBoot_Reboot` | triforce/amboot.c | 97.26 | Duplicate lis 0x8120 in save-region fallback: address subtraction used r3, then end was loaded separately into r31; extra instruction and differing argument... | Extract a static inline save-region helper with a size parameter: 100%; compiler shares end in r31 and emits target argument schedule. | 3ec6135e |
 | `CardSnapshot_ResolveCommonItems` | game/CardRewardSnapshot.cpp | 97.15 | None. | Extract real inline CountOwners(snaps,item) helper: 100%; restores target owner-count scan register partition and instruction schedule. | 004deaaa |
 
 ### Types / signedness / const / struct shape (21)
@@ -1085,41 +1119,41 @@ No codegen pragmas, asm or fakematches were used (onmokoworks's workers are not 
 | --- | --- | --- | --- | --- | --- |
 | `RaceScene_Init` | game/RaceScene_Init.cpp | 99.98 | Resolved: first slot loop target clrlwi. r3,r3,24 then mr r26,r3; original declaration emitted clrlwi. r26,r3,24 then mr r3,r26. | H3 actual callee type: ItemSelect.c defines int ItemSelect_GetSlotItemId, so correct the TU-local unsigned-char declaration to int and retain byte local narrowing. 100.0%; exact all four owned sections. | 988f4d42 |
 | `VfxSlotMgr_Update` | game/VfxSlotMgr.cpp | 99.94 | Resolved eight outer-copy stack offsets: target at SP+4C, position at SP+58; no primary instruction residual remains. | H3 copy semantics: retain H2 snapshot and provide Vec copy assignment with the same bit-preserving three-word copies as its existing copy constructor. 100.0%, 496B; all text and owned EH/index exact; retained. | 563dd718 |
-| `fn_8017EFFC` | game/miyazakiconsole/fn_8017EC90.cpp | 99.90 | Resolved: target 0x8017F1D4 lwz r0,0x64(r1) then 0x8017F1D8 lwz r28,0x50(r1); old declaration emitted these in reverse order. Root cause: unsigned-int... | H4: Match the real callee signature unsigned char fn_801915DC(int), established by src/game/clsound/fn_801915DC.c and target lbz return. 100%; fixes LR/r28 epilogue scheduling and preserves both other functions.... | 055c08da |
+| `fn_8017EFFC` | game/miyazakiconsole/fn_8017EC90.cpp | 99.90 | Resolved: target 0x8017F1D4 lwz r0,0x64(r1) then 0x8017F1D8 lwz r28,0x50(r1); old declaration emitted these in reverse order. Root cause: unsigned-int... | H4: Match the real callee signature unsigned char ClSound_GetDefaultVolume(int), established by src/game/clsound/fn_801915DC.c and target lbz return. 100%; fixes LR/r28 epilogue scheduling and preserves both other functions.... | 055c08da |
 | `fn_80204F68` | game/anon_80204474_nm3.cpp | 99.86 | Resolved four register-argument differences: cached list r30 vs target r31 and visible r31 vs target r30, at offsets 0x58/0x68/0x18C/0x1C0. | Control experiment with original unsigned-char local and separately named allocated YesNoSpark pointer before list insertion: 99.863014%, invariant; reverted. | 359f90e4 |
 | `fn_8016C94C` | game/mapeffect/PointListConstruct.cpp | 99.84 | Initial residual: two adjacent Z lfs instructions at function offsets +0x70/+0x74 reversed. Final residual: none. | {"id": 6, "family": "alias information / types", "description": "Qualify constructor spawn parameter and walking cur pointer with __restrict.", "percent": 100.0, "result": "Corrects adjacent Z-load scheduling,... | 9f025c5c |
-| `Camera_Create` | game/Camera_Create.cpp | 99.82 | Resolved: +0x38/+0x50 pool HA/LO r3 instead of target r9; +0x40/+0x54 derived-vtable LO/store r7 instead of target r3. | H2: Reference each owned static array directly and remove the obsolete explicit pointer/offset interface. Actual instructions and relocations reach 100%; target string boundaries plus the exact 83-byte split make... | 4c3ace93 |
+| `Camera_Create` | game/Camera_Create.cpp | 99.82 | Resolved: +0x38/+0x50 pool HA/LO r3 instead of target r9; +0x40/+0x54 derived-__vt__9clCGameKP LO/store r7 instead of target r3. | H2: Reference each owned static array directly and remove the obsolete explicit pointer/offset interface. Actual instructions and relocations reach 100%; target string boundaries plus the exact 83-byte split make... | 4c3ace93 |
 | `Effect_KartOrbitSpark_Update` | game/EffectKartOrbitSpark.cpp | 99.71 | Resolved: half constant f2 vs target f1, amplitude f1 vs target f2, and first two pulse multiply operand identities (five instructions at offsets... | H2: express both half scalings as division by 2.0f so reciprocal lowering retains left accumulator operand: 100.0%; both multiply instructions exact. | 4e10fffb |
 | `dtor_8005F778` | game/clItemBoxManager_ListDtors.cpp | 99.67 | None in the produced Matching TU. | Direct sentinel/next construction in the real three-level C++ destructor hierarchy: 100%; isolated private layout avoids affecting the manager destructor. | 3832c94e |
 | `dtor_8005F7F0` | game/clItemBoxManager_ListDtors.cpp | 99.67 | None in the produced Matching TU. | Direct sentinel/next construction in the real three-level C++ destructor hierarchy: 100%; isolated private layout avoids affecting the manager destructor. | 3832c94e |
 | `fn_8024A2F0` | game/CardSetupFlowResult.cpp | 99.67 | Resolved: aggregate-copy destination base r18 vs target r17; unlockIdx temporary r17 vs target r18, 31 formatted instruction differences with identical... | Model +0x18C unlock index as a four-byte nested value object in a TU-private snapshot: 100%, including after giving the value object a named type and adding size checks. | fe646cad |
 | `fn_801A9D58` | game/sprite/fn_801A9D58.c | 99.66 | Resolved: 12 differing instruction rows at offsets 0x9E0..0x9F0, 0xC50..0xC60, 0xD1C..0xD20: kart scratch homes and prematurely hoisted global ranking-path... | H2 correct actual data types: callee src/game/Race_CompareKartProgress.c consumes integer participant indices, not pointers. TU-private MidRaceKart participantIndex at +0x2AC and int call arguments yield 100%, 4620... | 28da83ed |
-| `fn_801F52A8` | game/fn_801F52A8.cpp | 99.63 | Resolved: cases 13-15 player/direction, down/held and loop-bound constants had r27/r28/r29 partition differences. | Use bool rather than unsigned int for all three relational direction results; exact 100.0% text, data, extab and extabindex. | f7657d3f |
-| `fn_80184F24` | game/dlistutil/fn_80184F24.c | 99.38 | Resolved all 52 differing instruction rows. Start: target jobj/out/capacity/offset = r23/r24/r25/r22 versus source r22/r23/r24/r25; final exact. | H1 (semantics / induction ownership): replace manually maintained byte offset and casted base+offset with quad = &out[count] in both primitive branches. MWCC strength-reduces the array index into the target 60-byte... | 96bd5d83 |
+| `Update__14clEzTopForTextFv` | game/fn_801F52A8.cpp | 99.63 | Resolved: cases 13-15 player/direction, down/held and loop-bound constants had r27/r28/r29 partition differences. | Use bool rather than unsigned int for all three relational direction results; exact 100.0% text, data, extab and extabindex. | f7657d3f |
+| `DList_GetWorldQuads` | game/dlistutil/DList_GetWorldQuads.c | 99.38 | Resolved all 52 differing instruction rows. Start: target jobj/out/capacity/offset = r23/r24/r25/r22 versus source r22/r23/r24/r25; final exact. | H1 (semantics / induction ownership): replace manually maintained byte offset and casted base+offset with quad = &out[count] in both primitive branches. MWCC strength-reduces the array index into the target 60-byte... | 96bd5d83 |
 | `DrawEffect_Cb_RalySmokeVariant_Tick` | game/DrawEffect_Cb_RalySmokeVariant_Tick.c | 99.03 | Resolved: entry addi r3,r4,joint-table@l was after lwzu r26,direction-table@l(r5); both native local aggregate initializers reproduce original scheduler order. | H6 native local direction AND joint aggregate initializers: 99.80676% before section ownership, all instruction opcodes/registers/order exact with only table relocations unpaired. Function-local const joint-name... | c6d5adb8 |
 | `fn_801903D0` | game/objtable/fn_801903D0.cpp | 98.98 | Resolved external-byte-block base: source addi r3,r3,lo + mr r31,r3 and first-site mr r4,r31 versus target addi r31,r3,lo and addi r4,r31,0; extra... | Reconstruct eleven real file-static typed geometry arrays and refer to each directly, allowing compiler-managed rodata pooling: text648 and EH184/index12 exact instructions; 99.59876% before pool symbols/ranges were... | 8884fae7 |
-| `fn_801F7198` | game/fn_801F7198.cpp | 98.93 | Resolved: byte-valued bounds predicate ==1 emitted srwi / extra cmplwi r0,1 / bne; >0 emits exact srwi. / beq and removes 4 bytes. No residual. | {"idea": "Numeric predicate consumption: retain unsigned-char comparison result but test >0 instead of ==1.", "percent": 100.0, "source_size": 428, "result": "Exact unsigned compare materialization, srwi./beq, saved... | 7adf129d |
+| `G2DSprite_SelectTexture` | game/fn_801F7198.cpp | 98.93 | Resolved: byte-valued bounds predicate ==1 emitted srwi / extra cmplwi r0,1 / bne; >0 emits exact srwi. / beq and removes 4 bytes. No residual. | {"idea": "Numeric predicate consumption: retain unsigned-char comparison result but test >0 instead of ==1.", "percent": 100.0, "source_size": 428, "result": "Exact unsigned compare materialization, srwi./beq, saved... | 7adf129d |
 | `fn_801E4544` | game/fn_801E4544.cpp | 98.91 | Closed: after Alloc, source stored s->data before loading last.ring; target loads last.ring then stores s->data. Separate rescue needed for emitted 55-byte... | Mechanism A: -rostr, ownership of original exception type-name range and add-only bridges resolve remaining relocations and data placement: 100% text/EH/index/rodata. | 9e3b6b51 |
-| `fn_8016A854` | game/mapeffect/Jungle16AUpdate.cpp | 98.57 | Resolved: descriptor r31 / generated motion stride r30 were swapped against target r30 / r31 (22 differing instruction rows). | H5: Compute Motion16A pointer before assigning indexed descriptor pointer in original loop; 100%. Reverses induction-web creation order and gives target descriptor r30 / stride r31 without any other instruction... | da7cd059 |
+| `Update__11clDKOstrichFv` | game/mapeffect/Jungle16AUpdate.cpp | 98.57 | Resolved: descriptor r31 / generated motion stride r30 were swapped against target r30 / r31 (22 differing instruction rows). | H5: Compute Motion16A pointer before assigning indexed descriptor pointer in original loop; 100%. Reverses induction-web creation order and gives target descriptor r30 / stride r31 without any other instruction... | da7cd059 |
 | `fn_801F8A34` | game/fn_801F8A34.cpp | 98.16 | Resolved: loop-condition glyph load was CSE-reused in body, deleting target +0x12C lhz and hoisting cmplwi / changing FP scheduling; source 800 B vs target... | Byte-pointer sentinel load with existing typed body glyph access separates address-expression provenance without a second iterator: 100%, 804 B. Replacing raw 0x24 with canonical offsetof(TextDraw801F, glyphs)... | 5034e3f5 |
-| `fn_80183CC4` | game/dlistutil/fn_80183CC4.c | 97.69 | None. Initial residuals: zero constant hoisted outside vertex loop (f3 vs f1), missing billboard-mode early exit and reversed component stores,... | H3: TU-local ExtendBounds with numeric 0.0f instead of extern const zero restores in-loop lfs and FPR operands: 100%, source1712B, extab/index100. | b8029062 |
+| `DObj_GetBoundingSphere` | game/dlistutil/DObj_GetBoundingSphere.c | 97.69 | None. Initial residuals: zero constant hoisted outside vertex loop (f3 vs f1), missing billboard-mode early exit and reversed component stores,... | H3: TU-local ExtendBounds with numeric 0.0f instead of extern const zero restores in-loop lfs and FPR operands: 100%, source1712B, extab/index100. | b8029062 |
 | `fn_8020B234` | game/anon_8020AF08_nm1.cpp | 97.54 | None. Constructor and all owned sections exact. | H2 section-base ownership: three separate file-static typed command arrays referenced directly, without aggregate/cached pointer. 99.85876 before ownership; 99.943504 after base bridge; 100 after annotating the three... | 2bd015cc |
 
 ### Expression form / operand order (4)
 
 | Function | TU | from % | Residual | Fix | commit |
 | --- | --- | --- | --- | --- | --- |
-| `fn_801972E0` | game/objview/fn_801972E0.c | 99.95 | Resolved: initial four final-loop operands swapped count r30/stride r28 versus target count r28/stride r30 at +0x7D4,+0x964,+0x968,+0x96C. Final object has... | H2 refinement: initialize j before offset while preserving offset-first increment expression. 100.0%; li r28,0; mr r30,r28 and all loop operands exact. Retained. Unlike earlier c18 declaration probe, this reverses... | 106d0e73 |
+| `Update__8clWCSnowFv` | game/objview/fn_801972E0.c | 99.95 | Resolved: initial four final-loop operands swapped count r30/stride r28 versus target count r28/stride r30 at +0x7D4,+0x964,+0x968,+0x96C. Final object has... | H2 refinement: initialize j before offset while preserving offset-first increment expression. 100.0%; li r28,0; mr r30,r28 and all loop operands exact. Retained. Unlike earlier c18 declaration probe, this reverses... | 106d0e73 |
 | `GabyouItem_FlightAndLockOnTick` | game/GabyouItemFlight.cpp | 99.22 | Resolved: flight-phase switch decision tree, lock-byte signed comparisons, particle counter zero coalescing, pitch-result f0/f31 staging; later alias... | H6 call expression: anonymous (short)ItemAlias_HitRemapLookup(item->alias) notification argument, as in matched Gabyou Active, resolves alias r27/r28, 100% text3724/EH8/index12. | 6e750f17 |
 | `fn_801D4FF4` | game/fn_801D4FF4.cpp | 99.19 | Resolved diagnostic argument temporaries: remaining-bit value used r26 instead of r25; used-bit value used r25 instead of r26 with extra mr via r0. | Direct nested DebugPrintf arguments restore compiler expression-temporary allocation and right-to-left call evaluation: 100% text/extab/extabindex. | 2130431f |
-| `fn_8021B68C` | game/anon_8021B568_nm1.cpp | 98.84 | Resolved. Start: first-loop cursor target r30/source r31, classification-result/icon target r31/source r30, and role comparison target cmpw r0,r27/source... | H2 value materialization: mirror canonical SlotTeam as TU-local QuerySlotTeam and read promoted sync-table byte into int syncRole before comparing it with cached local role. This resolves cmpw operands: 100.0%, 672... | 2bdf2844 |
+| `Update__21clCSPartsContPlayerBTFv` | game/anon_8021B568_nm1.cpp | 98.84 | Resolved. Start: first-loop cursor target r30/source r31, classification-result/icon target r31/source r30, and role comparison target cmpw r0,r27/source... | H2 value materialization: mirror canonical SlotTeam as TU-local QuerySlotTeam and read promoted sync-table byte into int syncRole before comparing it with cached local role. This resolves cmpw operands: 100.0%, 672... | 2bdf2844 |
 
 ### Loop / control-flow shape (4)
 
 | Function | TU | from % | Residual | Fix | commit |
 | --- | --- | --- | --- | --- | --- |
 | `fn_801DABFC` | game/fn_801DABFC.c | 99.20 | Resolved: two cmpwi r0,0 versus target cmplwi r0,0 at 0x801DADAC and 0x801DADC4. Final 150 instructions all match. | H3 explicit control-flow joins: retain bool fields and replace switch mask selection with if(!out) goto off; on /= mask; goto done; off: off /= mask; done:. 100%, 600 B; all register homes and compare opcodes exact.... | fea84a21 |
-| `fn_801CDF10` | game/fn_801CDF10.cpp | 98.74 | Resolved: tail +0x298..+0x2AC character r4/base r3/gate r0 versus target character r0/base r4/gate r3; li r3,-1 previously preceded gate store. | H2 (evaluation/source order): assign g_rendererGateFlag=1 before GetPlayerCharacter()->SetCharacter(g_characterId), consistent with neighboring race-entry sources. MWCC schedules the independent character store... | e9bb50f9 |
+| `Update__14clFlowTaPleaseFv` | game/fn_801CDF10.cpp | 98.74 | Resolved: tail +0x298..+0x2AC character r4/base r3/gate r0 versus target character r0/base r4/gate r3; li r3,-1 previously preceded gate store. | H2 (evaluation/source order): assign g_rendererGateFlag=1 before GetPlayerCharacter()->SetCharacter(g_characterId), consistent with neighboring race-entry sources. MWCC schedules the independent character store... | e9bb50f9 |
 | `fn_8015BCC4` | game/Scene_8015BCC4.cpp | 98.66 | Resolved: target second viewer null test is bne to setup followed by unconditional exit branch; baseline emitted one beq and was 324 bytes instead of 328. | Move camera setup verbatim into fn_8015BCC4 with function-level early return if either viewer is null: 100%, 328 bytes; target bne/b restored. | 8db7c72f |
 | `fn_801FDDA4` | game/anon_801FD924_nm1.cpp | 97.34 | Resolved: baseline hand-written branch tree reordered the second dispatch and omitted 4 bytes (376 versus target 380). Target pivots at code 5, then... | A3: enumerate known protocol result 6 with case 2/default, as neighboring fn_801FE030 does; 100%, 380 B. Restores target switch pivot and all owned sections. | bc0de938 |
 
@@ -1127,14 +1161,14 @@ No codegen pragmas, asm or fakematches were used (onmokoworks's workers are not 
 
 | Function | TU | from % | Residual | Fix | commit |
 | --- | --- | --- | --- | --- | --- |
-| `fn_8016D2D0` | game/ItemBoxConstruct.cpp | 99.93 | Resolved four setup rows at +0x24/+0x28/+0x30/+0x34: native pool high scratch r7, base-vtable low/store r3. No remaining instruction/relocation or... | 1 Semantic pool ownership: replace external base+offset access with seven original file-static strings and direct references. Unwired probe99.90228 solely due pool relocation naming, all four scratch rows exact;... | f77e48f6 |
-| `fn_801D3118` | game/anon_801D2F0C.cpp | 99.90 | Resolved: three 1.0f relocation references had been renamed to @etb_800151E4 by a stale existing bridge. | No body probe: anonymous-name change from the coordinate getters clears stale collisions, producing 100.0%. | 88ce6cad |
+| `fn_8016D2D0` | game/ItemBoxConstruct.cpp | 99.93 | Resolved four setup rows at +0x24/+0x28/+0x30/+0x34: native pool high scratch r7, base-__vt__9clCGameKP low/store r3. No remaining instruction/relocation or... | 1 Semantic pool ownership: replace external base+offset access with seven original file-static strings and direct references. Unwired probe99.90228 solely due pool relocation naming, all four scratch rows exact;... | f77e48f6 |
+| `Draw__Q214nsFlowBtPlease13clPlayerPlateFv` | game/anon_801D2F0C.cpp | 99.90 | Resolved: three 1.0f relocation references had been renamed to @etb_800151E4 by a stale existing bridge. | No body probe: anonymous-name change from the coordinate getters clears stale collisions, producing 100.0%. | 88ce6cad |
 | `KartFx_FlashOrbitTick` | game/KartFxFlash.cpp | 99.86 | Resolved: phase f4 vs target f5 and multiplier 2.0 f3 vs target f4 at 800BA828/838/83C/840/848. Root cause was omitted third floating-point call argument,... | H3: Correct VfxSlot_SetScaleVec3 to three float arguments and pass effect->scale as Z: 100.0, all 700B text plus EH8/index12 exact. Supported by other callers and cLNormal3DWrap_Slot_SetScaleVec3 definition. | c80e7e87 |
 | `HSD_TExpSchedule` | sysdolphin/baselib/texpdag_unlock.c | 99.84 | None. | Correct alpha selection from child c_dst to a_dst; restore canonical diagnostic filename and genuine data symbol boundaries: 100%. | edb11fbf |
 | `DrawEffect_Cb_KartWheel_DualSpawn` | game/DrawEffect_Cb_KartWheel_DualSpawn.c | 99.83 | Resolved eight child-cursor/phase-cursor r30/r31 operand differences. Originally target child r31/phase r30 versus source child r30/phase r31; now every... | H4 private WheelPairState with children[2], driver, angle/speed and timers[4]; replace raw CP cursor with d->children[i]: 100% text/extab/extabindex; retained and promoted. | 273e3b46 |
-| `fn_8028BAD0` | triforce/amjvs_nm7.c | 99.55 | Initially pure GPR coloring: NEXT_STATE zero r4/r5 vs target r0 and increment result r0 vs target r3/r4; case9 mulli/base/zero r0/r4/r5 vs target r4/r5/r0.... | H3: move Mgr.state++ before InitTimer=0 in NEXT_STATE and move case9 flags store before InitTimer=0: 100.0% all owned sections. | 4e83eb39 |
+| `AmJvs_InitStep` | triforce/amjvs_nm7.c | 99.55 | Initially pure GPR coloring: NEXT_STATE zero r4/r5 vs target r0 and increment result r0 vs target r3/r4; case9 mulli/base/zero r0/r4/r5 vs target r4/r5/r0.... | H3: move Mgr.state++ before InitTimer=0 in NEXT_STATE and move case9 flags store before InitTimer=0: 100.0% all owned sections. | 4e83eb39 |
 | `Effect_FourSpark_Res65_68_Update` | game/EffectFourSpark.cpp | 99.52 | Resolved: 25 FP identity rows in resource65/67 phase arithmetic, resource65 threshold, and resource67 growth envelope. Control flow, GPRs and stack were... | Direct (phase-start)/duration initializers and direct (0.6f*(1.0f+2.0f*t))*scale envelope avoid assigning intermediates to named persistent webs: 99.65565 -> 100.0, all sections exact. | 52ee4f4c |
-| `fn_80187084` | game/objview/fn_80187084.c | 99.36 | Resolved: 15 argument-mismatch instructions in three wrapped point lookups. Target wrapped index r3/count r0; original draft index r0/count r3 or r4. No... | H3: pass Path186 pointer, count and index independently, defer path->points load inside CyclicPoint until after wrapping; target index r3/count r0 and load order restored; 100.0%. Retained. | fd33dad6 |
+| `Update__11clMRAirShipFv` | game/objview/fn_80187084.c | 99.36 | Resolved: 15 argument-mismatch instructions in three wrapped point lookups. Target wrapped index r3/count r0; original draft index r0/count r3 or r4. No... | H3: pass Path186 pointer, count and index independently, defer path->points load inside CyclicPoint until after wrapping; target index r3/count r0 and load order restored; 100.0%. Retained. | fd33dad6 |
 | `fn_802055F4` | game/anon_802052E0_nm1.cpp | 98.96 | none | Use scale-first ButtonX for second sprite only, retaining offset-first first sprite and both Y products: 100%; exact 424-byte text and owned EH. | 484e8743 |
 | `fn_8023D710` | game/ItemUnlockGridResolve.c | 98.95 | Initial outer row base r31 / inner element cursor r30 were exchanged against target r30 / r31. Final residual: none. | Remove manual inner element cursor and use lbl_803E56B0[row][column], allowing compiler strength reduction to generate both induction pointers: 100% text/extab/extabindex. | 3a3f1b0b |
 | `Items_ResolveOwnedAlias` | game/Items.cpp | 98.89 | Resolved: redundant mr r5,r4 between alias-table base and induction walker, making source 384 B vs target 380 B. | Use &Items_rodata_80315AA8[i] rather than a separately initialized/incremented row pointer; compiler strength reduction forms target walker directly: 100.0%. Removing the now-unused row declaration preserves 100%. | 1b170b0c |
@@ -1182,9 +1216,9 @@ by value) puts `b` below the by-value parameter copy; the target has them the ot
 which is `RenderRange(l.begin(), l.end())` with the temporary as the argument.
 Rule name in hits.jsonl: `loop-in-inline-param`.
 
-## 48. Big update function with several loops: which locals must be inline temps, and a table loop driven by the function-level counter (fn_80154304, 11-09)
+## 48. Big update function with several loops: which locals must be inline temps, and a table loop driven by the function-level counter (Update__14clCSPartsSalesFv, 11-09)
 
-`fn_80154304` (CourseScene update, 3244 bytes, `src/game/Scene_8014E0C4.cpp`)
+`Update__14clCSPartsSalesFv` (CourseScene update, 3244 bytes, `src/game/Scene_8014E0C4.cpp`)
 went 98.8 % -> 100 % with four source-shape levers. None needed a pragma.
 
 1. **A loop whose walkers must be coloured AFTER the other saved registers
@@ -1283,7 +1317,7 @@ destructible local, delete its manual extab/extabindex entries (the compiler emi
 keeping both grows main.dol by 0x14).
 Rule name in hits.jsonl: `inline-own-local-direct-load`.
 
-## 51. Saved registers of two disjoint blocks: declare every block temp at function scope under its own name, in colouring order (fn_80141454 LogoAnim, 11-09)
+## 51. Saved registers of two disjoint blocks: declare every block temp at function scope under its own name, in colouring order (Update__13clCSPartsGoalFv LogoAnim, 11-09)
 
 Target, two unrelated `else if` blocks that each keep floats across calls:
 
@@ -1314,7 +1348,7 @@ first; a later block fills from the lowest register up (f28 first = declared fir
 `python3 tools/regfix.py diag` prints one line ("f31 -> want f28") and finds no edit, because
 the fix is a renumbering across two groups; print `Graph.colour()` order with keys to see it.
 
-Also in this TU: the C body must stay after the empty `fn_80141450` (text order), the float
+Also in this TU: the C body must stay after the empty `Draw__13clCSPartsGoalFv` (text order), the float
 literals need the `.sdata2` range in splits.txt (0x806D7900..0x806D7998, the ctor's 0.0f
 included), and the manual extab entry and its two extab_user_renames go away.
 Rule name in hits.jsonl: `fn-scope-distinct-temps-order`.
@@ -1441,7 +1475,7 @@ IsReflectLane(GetSecondary(self)); }` creates the getter's return temp after the
 temp: the lane is coloured first and gets r5. A getter at the call site without the wrapper, a
 getter inside the loop inline, an id getter and an in-body flag did not work.
 
-## 57. `addi rBase,..; mr rWalker,rBase` versus `addi rWalker,..; mr rBase,rWalker`: the base must be a split-off lifetime range (fn_801E96BC, 11-09)
+## 57. `addi rBase,..; mr rWalker,rBase` versus `addi rWalker,..; mr rBase,rWalker`: the base must be a split-off lifetime range (Update__20clEnemyThinkBoxVScliFv, 11-09)
 
 Diff: only the direction of the copy between a table base (`base = table;`,
 kept for an inner loop) and the strength-reduced walker of `&base[i]`.
@@ -1619,7 +1653,7 @@ height = FlameCurve_Evaluate(EffectVfx29_30_Item4SubFlame_Tick_data_8041A224 + i
 Lesson: when a row in gave_up lists "loop tried" and "expression tried"
 separately, try the combination before giving up.
 
-## 63. Two loop-long FPRs swapped (hoisted stack float vs hoisted constant), then volatile pairs in an unrolled classify loop (fn_801E9E74, 11-09)
+## 63. Two loop-long FPRs swapped (hoisted stack float vs hoisted constant), then volatile pairs in an unrolled classify loop (Update__20clEnemyThinkBoxVSsvrFv, 11-09)
 
 Three separate swaps, each with its own cause in the trace:
 
@@ -1642,7 +1676,7 @@ Three separate swaps, each with its own cause in the trace:
    (`record = &base[i]; ClassifyRecord(record, ...)`) creates its walker
    first. Swapping the inline's parameter order has no effect.
 
-## 64. One-line `fmuls fD,fA,fB` operand swap where swapping the source operands also swaps the registers (fn_80219538, 11-09)
+## 64. One-line `fmuls fD,fA,fB` operand swap where swapping the source operands also swaps the registers (UpdateMarkers__9clCrsDispFv, 11-09)
 
 Diff: target `lfs f2,K; ...; lfs f3,0x10(r22); fmuls f31,f2,f3`, ours
 `fmuls f31,f3,f2`. Writing `K * mi->rot` instead of `mi->rot * K` flips the
@@ -1925,7 +1959,7 @@ table = lbl; for (i = 0, e = table; ...) { path = e->path; ... }` under
 (walker init becomes `slwi; add` because `i = 0` is not propagated), so the
 walker has to be explicit.
 
-## 73. Pointer local vs shared loop counter in the SECOND loop: make the pointer a CSE temp (fn_8018E538, 11-10)
+## 73. Pointer local vs shared loop counter in the SECOND loop: make the pointer a CSE temp (Draw__16clRBShootingStarFv, 11-10)
 
 Two loops share `int i`; in the second loop the target has the element
 pointer in r30 and `i` in r29, ours the reverse. Trace: the second range of
@@ -1945,7 +1979,7 @@ register already in use (see 70), and r29 was opened by the split temp, so
 whichever of `p` / `i` is coloured first now gets r29. Declare `i` before
 `p` to give `i` r29 and `p` r30.
 
-Same rule the other way round (fn_80170B5C, clKPTrap ctor, 11-10): the
+Same rule the other way round (__ct__8clKPTrapFv, clKPTrap ctor, 11-10): the
 target has `li r29,0; mr r30,r29` (bit counter, then the strength-reduced
 `entries[used]` offset) and ours `li r30,0`. The earlier clear loop was
 written `for (int i = 0; ...)`; sharing the later loop's counter
@@ -1974,9 +2008,9 @@ call that. In C++ with C linkage this can be done without changing the other
 callers:
 
 ```cpp
-namespace alt { extern "C" void fn_801695E0(int, float, float, float, int, int); }
+namespace alt { extern "C" void Draw2D_SpriteAlpha(int, float, float, float, int, int); }
 ...
-alt::fn_801695E0(layer, x, y, alpha, 0x7e4 + self->course[i] * 2 + self->mode[i], 0);
+alt::Draw2D_SpriteAlpha(layer, x, y, alpha, 0x7e4 + self->course[i] * 2 + self->mode[i], 0);
 ```
 
 A cast function pointer does NOT work (it becomes an indirect `bctrl` call).
@@ -2003,7 +2037,7 @@ Landing note: when the last asm function with a manual `.extab_user` /
 in tools/extab_user_renames.json; otherwise the compiler-generated entries are
 duplicated and main.dol fails.
 
-## 75. Repeated inline copies use a "busy-avoiding" register where nothing is busy: the copies are one unrolled loop (fn_8017BCF8, clModelM ctor, 11-10)
+## 75. Repeated inline copies use a "busy-avoiding" register where nothing is busy: the copies are one unrolled loop (__ct__8clModelMFP10clNormal3DP8ModelDef, clModelM ctor, 11-10)
 
 Three inlined `pN = Point(index + N)` struct copies. The target uses r4 / f1
 for the temporaries in all three; ours r3 / f0 in the first two and r4 / f1
@@ -2013,9 +2047,20 @@ nothing interferes means the temporaries of all copies are ONE variable
 whose interference is the union over the copies, i.e. the source is a
 constant-trip loop that the compiler unrolled:
 `for (int k = 0; k < 3; k++) (&p0)[k] = Point(index + k);`.
-The other user of the same inline (Update, fn_8017BF90) has no interference
+The other user of the same inline (Update, Update__8clModelMFv) has no interference
 in any copy and stays matched. Check: the first copy has no `addi`
 (`index + 0`), the others reload the member and add 1, 2.
+
+In `game/kartmove/carobject.cpp`, `KartMovement_Init` (99.76% to 100%) uses
+the same 4x4 product as its neighbour `fn_8019EC18`. Choosing a scratch
+output pointer when the destination aliases an input gives the matrix base
+r6, but changes the amount of unrolling. In GC/2.6 both source forms enter
+the PPC backend with three `fmadds` instructions in the loop. After loop
+transforms, the pointer form has six and the target needs 24 (four columns
+by two rows). The backend tests `(bodySize - 2) * factor` against
+`ppc_unroll_instructions_limit`. Setting it to 88 for this constructor and
+declaring the output index before the row index produces all 493 instructions.
+The frontend's `opt_unroll_instr_count` controls a different pass.
 
 ## 76. Target copies a CSE temp into a saved register INSIDE a branch (`lwz r3; ...; beq; mr r27,r3`), ours keeps one register (GabyouItem_Tick_HeldAndHoming_2Eto31, 11-10)
 
@@ -2161,7 +2206,7 @@ Also in this function: the two table scans must be written as loops in the
 function body (as inlines they share the `li` and take other registers), and
 the result flag is `unsigned char` (int gives `clrlwi` instead of `mr`).
 
-## 81. A pointer returned by a search inline is coloured after every other inline local: return it through a reference out-parameter (fn_8018E6FC, 99.07 -> 100, 11-10)
+## 81. A pointer returned by a search inline is coloured after every other inline local: return it through a reference out-parameter (Update__16clRBShootingStarFv, 99.07 -> 100, 11-10)
 
 Target `q` (free particle slot) r7, `p` r8, `point` r9; ours `point` r7, `p` r8,
 `q` r9 whatever the declaration order. mwtrace: `q = freeParticle(o)` makes the
@@ -2192,7 +2237,7 @@ static inline void freeParticle(ViewEmitter *o, ViewBillboardParticle *&out) {
 Sign: a value assigned from an inline's return sits one or two volatile
 registers too high and no declaration order moves it.
 
-## 82. Sum passed as a float argument is scheduled after the other argument loads: load the operand into a local, then add in place (fn_8014ADB4, asm -> C, 96.9 -> 100, 11-10)
+## 82. Sum passed as a float argument is scheduled after the other argument loads: load the operand into a local, then add in place (Draw__17clCSSceneAccoladeFv, asm -> C, 96.9 -> 100, 11-10)
 
 Target computes `dy + pos.y` (`lfs f0; ...; fadds f2,f31,f0`) before the
 `lfs f1` / `fmr f4` of the neighbouring arguments, and keeps `dy` in f31.
@@ -2357,6 +2402,17 @@ cannot spell in this C TU. Other levers of the same function:
 Sign: instruction count 3 short in a vector block and the target has two
 `lfs` runs from the same stack slots.
 
+### Testing the flag byte for zero (PhysicsState_KartCollisionCheck, GC/1.3.2)
+
+The immunity test returns early when the bit is set. Its target branches over
+an unconditional branch, writes 1 to r5, and tests the low byte with
+`clrlwi.`. The zero already in r5 for the 64-bit mask serves as the false
+result. An inline byte-returning helper followed by `== 1` got the branch
+pair and r5, but added a comparison with 1. An ordinary truth test folded
+the whole byte result into a single branch on the mask. Switching on the
+helper result (`case 0: break`, `default: return 1`) retains the branch
+pair and emits the low-byte test. All 344 instructions match.
+
 ## 88. Named locals must be coloured in the middle of an inline's temporaries: the surrounding code belongs to the same inline (fn_8019C6B4, 99.79 -> 100, 11-10)
 
 Symptom (regfix diag / `tools/mwtrace.py`): the target equals our interference
@@ -2506,7 +2562,7 @@ differs from `tools/extab_order.json`, so add the weak dtor to both lists.
 Check with `objdump -r -j extabindex` against the json when only extab bytes
 differ.
 
-## 92. Inline counter below the caller's named loop counter, flag coloured before backend temps, table address created after another one (fn_802353EC, 42 -> 10 diff lines, not matched yet, 11-10)
+## 92. Inline counter below the caller's named loop counter, flag coloured before backend temps, table address created after another one (__ct__17clFlowCCCharaItemFi, 42 -> 10 diff lines, not matched yet, 11-10)
 
 clFlowCCCharaItem ctor with the inlined SetCharaGroup; each lever read from
 `tools/mwtrace.py --only COLOR` (saved registers in colouring order):
@@ -2531,7 +2587,7 @@ Left: the special branch's `res` takes j's free register (r19) instead of
 the walker's (r23). `j` has degree 29 (survives the first simplify round and
 opens r19 before `res` is coloured); see docs/gave_up.md.
 
-## 93. Inline `this` temps coloured before an address CSE temp: call the method through one reused named pointer local (fn_801B9928, 99.77 -> 100, 11-10)
+## 93. Inline `this` temps coloured before an address CSE temp: call the method through one reused named pointer local (__ct__6clFlowFv, 99.77 -> 100, 11-10)
 
 Seven `arr[i]->SetPosition(x, y)` calls after `arr[i] = new Sprite(...)`. The
 target keeps `&arr2[3]` (a CSE temp, reused by the 7th call) in r4 and every
@@ -2557,6 +2613,42 @@ inline calls holds the register an address or CSE temp wants: assign the
 object to one reused block-local pointer before each call. Rule
 `inline-this-via-reused-named-local`.
 
+
+### NameCheck_ScanBannedWords and the two opening-delimiter searches
+
+The far rodata anchor is live across all three searches for a delimiter.
+Passing both opening-delimiter searches through the existing typed
+`find_code` inline gives each call result its own frontend temporary.
+Both temporaries coalesce away. In the allocator dump the permanent-neighbour
+count rises from 24 to 26 for the far anchor and from 25 to 27 for the
+banned-word table. The anchor now survives the second simplify sweep and
+is coloured before the table in the third. It takes r31 and the table takes
+r30. Wrapping either opening search alone produces the previous object.
+With both calls wrapped, all 1,834 instructions match.
+
+### One signed mask can change a saved register in the AM interrupt receiver
+
+In `Net_WaitIrq` the first test of the 16-bit status word uses a signed
+view before masking bit 4. The GC/2.6 pre-allocation dump contains an
+`extsh` temporary. The final bit test discards the high bits, so the
+output has no sign-extension instruction. The extra interference raises
+the degree of the event kind from 28 to 29. With the dispatch index
+declared at function scope between the semaphore and the kind, the kind
+is visited before both of them in the first simplify sweep. It survives
+that sweep alongside the output pointer and receives r30 before the
+pointer receives r29. Moving the counter update ahead of the byte store
+also gives these registers but changes the observable access order.
+All 71 instructions match with the original access order.
+
+### Result-screen input and the message window
+
+In ResultSub::Update, returning the first text handle from the label-slot
+accessor creates one argument copy for each of the two detail layouts.
+Both copies coalesce into r3. The exception-cleanup pointer for the message
+window has 27 permanent neighbours instead of 25, and takes r30 before the
+input pointer takes r29. Loading X, its offset, Y and its offset before
+adding either pair gives the four inputs f3, f1, f2 and f0. This matches
+both layout calls and all 620 instructions in the update.
 
 ## 94. Three small levers from TimeAttackResult's ctor (fn_8021C070, 96.27 -> 100, 11-10)
 
@@ -2585,7 +2677,7 @@ Also: float arguments in the wrong load order from `extern const float`
 (`lfs f5` before `lfs f1`): literals (see 83), `postprocess_sdata2.py` renames
 them.
 
-## 95. Two saved parameters swapped: advance the index through a `long` local, read the base through an inline getter (fn_80243074, 36 -> 14 diff lines, not matched yet, 11-10)
+## 95. Two saved parameters swapped: advance the index through a `long` local, read the base through an inline getter (fn_80243074, 36 -> 14 diff lines, 11-10)
 
 **Symptom:** `index` (r4) and `position` (r5) are both kept across calls and
 land in r28/r29 instead of r29/r28. Parameters are numbered in declaration
@@ -2789,3 +2881,1513 @@ So a function-wide pragma that section 99 calls a suspect can still be the
 fix; expect to repair its side effects one by one.
 
 Rule `propagation-off-load-local-before-constant`.
+
+In `AI_SystemDtor` (99.53% to 100%), the null driver pointer must reach a
+register before the invalid kart ID, but the loop stores the ID first.
+With `opt_propagation off`, declaring `void *empty = 0` before the ID store
+preserves that register order. The same pragma prevents the two array-index
+loops from strength-reducing. Step their byte offsets by the element size:
+MWCC folds the initial offset into each base, whereas a named pointer cursor
+introduces an extra register move. All four unrolled copies then match.
+
+## 101. Saved registers swapped in one switch case, and the source reaches the TU's pool through a hand-made `char *base`: name the real objects (Update__16clCSSceneAttractFv, 99.775 parked -> 100, 11-12)
+
+StatusScene update, 600 instructions, everything equal except case 7
+(`new AttractScene`): scene temp r29 and NamCam temp r30, target the other way
+round. Parked through four threads; the diag was right every time (the
+do-while's `table` pointer opens r29 before the scene temps @574/@645 are
+coloured, so they reuse r29 instead of sharing r30 with the dead pool anchor),
+and every lever tried kept the same source shape:
+
+    char *base = (char *)Scene_8014E0C4_rodata_80363D30;   // hand-made anchor
+    #define STATUS_TABLE ((StatusEntry *)(base + 0x3758))
+    ... new StatusLogoScene(base) ...                       // base + 0x38A4 inside the ctor
+    StatusEntry *table = STATUS_TABLE; do { ... table[self->index] ... } while (...);
+
+That shape is the thing matching_rules section 5 says not to write. The target's
+`addi rX, r30, N` values are the first bytes of real objects of this TU's
+`.rodata`: the status table (already defined, `Scene_8014E0C4_rodata_80367488`)
+and four `.tpl` file names that sat inside one `unsigned int[21]` blob.
+
+Fix, in two steps:
+
+1. Split the blob into four `static const char[]` strings (symbols.txt too),
+   use them and the table by name, drop `base` and the ctor parameter. The
+   compiler now makes the anchor itself (`...rodata.0`, a `toc` object in the
+   trace). Code unchanged, still 99.775: `table` is still a named local.
+2. Drop the `table` local of the do-while and index the object directly
+   (`STATUS_TABLE[self->index].kind`). The loop-invariant address is then
+   hoisted by the backend (`addi r29, r30, 0x3758` stays, as in the target)
+   and is a backend temp. Trace (`tracesweep.py trace`): colouring order
+   `self r31, anchor r30, @574 r30, @645 r30, hoisted address r29, ...`; before
+   it was `self, anchor, table r29, @574 r29, @645 r29`.
+
+Step 2 alone had been tried on the hand-made anchor ("STATUS_TABLE used
+directly, 99.0, loses the addi"): with `base + 0x3758` the offset folds into
+the load and the hoisted `addi` disappears. It only works on a real object.
+
+Sign: a near miss whose source has `(char *)<first rodata/data symbol of the TU>`
+plus constants, and a named pointer local initialised from it that only
+feeds indexed reads in a loop. Do section 5 first, then un-name the pointer.
+
+Rule `real-pool-objects-then-unnamed-table`.
+
+## 102. Vector component stores in a different order (PhysicsState_WallCollisionCheck, GC/2.6)
+
+Both copies in the corner loop had the right loads and floating-point registers.
+Four instruction positions differed. The unscaled corner vector stored z before
+x at +0x4a0, and the contact normal stored z before y at +0x644. In each pair
+`mwsched.py explain` found that both stores could issue in the same cycle
+with equal priority. Their order before register allocation broke the tie.
+
+Copying x, y, z in field order fixed the store sequence but changed the input
+registers. `SetScaledWallVector` takes the components by value in x, y, z
+order, writes them into the destination and reuses those same arguments for
+the three multiplies. This preserves field-store order while keeping all
+three inputs live. Scaling the destination fields in place changed 15 of the
+428 instruction positions. The helper is marked as a fakematch.
+
+### fn_80243074 projection copy (GC/1.3.2, 99.85% to 100%)
+
+After the index fix in section 95, seven of the 252 instruction positions
+still differed. The target loads `end.y`, `end.x`, `end.z` into f6, f5, f7
+and stores the unscaled copy in x, y, z order. The copy constructor followed
+by in-place scaling loads x first and swaps the registers for y and z.
+
+A four-argument `RivalVector` constructor initializes the fields from x, y,
+z and reuses the same by-value arguments for the multiplies. This preserves
+the unscaled stores and gives the target load order and registers. Using
+the initialized fields for those multiplies reproduces all seven differences.
+Initializing the fields directly with the scaled products drops three
+instructions. These comparisons use the TU's actual GC/1.3.2 compiler.
+
+## 103. A zero before a small-data address (PCBComm_Process, GC/1.3.2)
+
+The target loads zero into r8 before materializing the phase-table address
+in r29. Initializing the pointer before a four-entry loop reverses those
+two instructions. Peel slot zero, initialize the pointer in the destination
+of its first zero store, then start the remaining loop at one. MWCC unrolls
+the other three iterations. Computing the pointer separately or passing the
+first destination to an inline setter brings back the original difference.
+
+Keep the inline that copies the scene and role beside the other helpers
+above `DrawLinkErrorOverlay`. Defining it just before `PCBComm_Process`
+flushes the pending weak destructor `dtor_800869D0` early. All 53 function
+bodies still match in objdiff, but the DOL then differs in text and EH tables.
+
+### CardData_InitDefaults epilogue (GC/1.3.2, 99.92% to 100%)
+
+MWCC schedules the last store block before appending the saved-register
+restores. With plain fallthrough, it keeps the reload order r31, r30, LR.
+An empty conditional return on a field makes the scheduler put LR first
+but adds a load and compare. Test the final index of the fully unrolled
+name-clear loop instead. The branch and comparison vanish and all 218
+instructions match. This is marked as a fakematch in the source. Keeping
+the count test around a store instead retains the conditional instructions.
+
+### TweenI::Value return copy (GC/2.6, 93.82% to 100%)
+
+The interpolation branch ends in `add r0,r3,r0` and `mr r3,r0`. All three
+branches assign a common result. In the interpolation branch, the product
+and the final sum reuse one local, with a separate local for the shifted
+step. The allocator can then use r3 for the product and r0 for the base.
+
+The GC/2.6 coalescing trace shows two moves. At the first, both operands
+are virtual registers and one is the named common result, so
+`InterferenceGraph.c:coalescenodes` keeps the copy. At the exit the
+common result coalesces with r3. The trace reports no interference for
+either pair. Returning the sum directly removes the first move.
+
+### Card_VerifyChecksum checksum loop (96.49% to 100%)
+
+The plain 69-byte loop leaves eight distinct byte-load temporaries in the
+16-byte PPC loop. Its input parameter has 30 interference neighbours and
+takes r30 before the sum. A local cursor fixes the colours but introduces
+an extra copy before the loop. Lowering the frontend unroll count to four
+gives the target r29 cursor and r30 sum but processes only four bytes at a
+time. To keep the colours and reproduce all 141 instructions, explicitly
+separate complete 16-byte groups from the scalar remainder. Fully unroll
+the inner loop in the frontend and prevent a second backend unroll of
+the remainder. Mask the sum in its first printf argument so the masked
+value stays in r30 through the comparison. The unroll controls are marked
+as a fakematch in the source.
+
+The merged parser also owns the card tables and field-name pool. Its 63
+cross-unit rodata references need the original external names when the
+three functions link from source. The per-TU rename map exports the local
+objects with matching section offsets and sizes.
+
+The second card parser, `fn_801D4DC0`, uses the same 141-instruction
+shape. The group and in-argument mask match the first loop. In the
+signature check, declare a separate index and walk the three signature
+bytes with a pointer; indexing the array leaves seven register differences.
+
+### MsgPopup queue and open flag (GC/2.6, 99.73% to 100%)
+
+In `fn_80203C24`, the target loads the pending message into r4 through
+a base in r6, copies it to r30 for the constructors, and tests a flag in r5.
+The original draft exchanged r4 and r5. The copy into the named request local
+survives because GC/2.6 does not coalesce that virtual pair.
+
+Keep the queue pointer and flag in the caller and pass them to `OpenMsgPopup`.
+With propagation enabled the first pending-field test folds into a global
+access, so the compiler materializes the base twice. Disabling propagation
+only around the caller lets the first test, the queue clear and the write
+in the inline use one base. The current-message field still uses direct
+small-data addressing. Putting the flag back in the inline swaps r4 and r5
+again. The source marks the caller pragma as a fakematch.
+
+### Kart trail owner payload (GC/1.3.2, 99.82% to 100%)
+
+In `EffectVfx10_KartTrail_Tick`, a local holding the pointer loaded from
+the effect's +0xDC field takes r30 and the shared rodata base takes r31.
+The target uses those registers in the opposite order. The spawning code
+stores the owner at +0xDC. `KartFx_MasterTick` passes the embedded payload
+at owner + 0xCC to the dispatcher, which names its offset vector at +0x18
+and its charge at +0x3C.
+
+Hold a pointer to that payload and read its two members. GC/1.3.2 folds
+the payload displacement into the member accesses and keeps the underlying
+owner in r31. The rodata base then takes r30. All 285 instructions match.
+
+### SpriteGroup_CreateOrInit resource load (GC/2.6, 95.65% to 100%)
+
+The target initializes the zero register, loads the resource ID, stores the
+null sprite pointer, then loads the allocation size. With the default
+GC/1.3.2 flags, the ID load follows the store. In GC/2.6 the scheduler trace
+shows a memory dependency from the store to the load. Qualifying the outer
+resource pointer with `__restrict` removes that dependency and puts the load
+in the second issue slot of cycle zero. The store and size setup then issue
+in cycle one. All 92 instruction positions match.
+
+All 75 direct calls in the original DOL pass an r13-relative address as
+the resource pointer. The source callers pass static resource descriptors
+and independent output slots. The same qualifier with GC/1.3.2 or GC/2.0
+still leaves two instructions out of order.
+
+### HudFlow20Update position lookup (GC/1.3.2, 98.92% to 100%)
+
+In `Update__8clNoDispFv` the target finishes the table address with `addi` before
+loading the Y fader. With direct indexing the first schedule puts the fader
+load first. Clearing the high bit of the X-row index generates an extra
+`rlwinm` at that schedule. The trace shows the instruction before register
+allocation and its removal at allocation. The block is then scheduled again,
+giving the target order. All 185 instructions match using the TU's GC/1.3.2.
+
+The scale is eight bytes per row, so the 32-bit scaled address already drops
+the masked bit. The typed table has two rows and both valid subscripts are
+unchanged. The source marks the redundant mask as a fakematch.
+
+### Sprite affine transforms (GC/1.3.2)
+
+In `SpriteAnim_Draw`, build translation, rotation and scale matrices with
+ordinary `0.0f` and `1.0f` entries. Pass all three to the shared
+`SpriteAnim_Concat`. After the sine call the compiler loads zero into f5
+and reuses it across rotation and scale. Reading an external zero at
+each use turns it into a frontend common subexpression and changes the
+floating-point register assignments. The scale products share the zero
+terms in each row, and the four rounded rotation coefficients occupy
+f3, f2, f30 and f13. All 146 instructions match with the existing
+compiler flags and the existing wrappers for `cos` and `sin`.
+
+### Triforce JVS reply decoder and transmit buffer (GC/1.2.5n)
+
+In `JvsRx_DecodeReplies`, the packet header length serves two purposes. Read the
+byte once for the initial checks and keep its address for the unescape
+loop. The status byte address is first evaluated in the condition and
+reused for the checksum. The unescape, checksum and reply-boundary loops
+share a read index in r6 and an output offset in r7. The device name
+copy has its own index and destination. Passing the failed command byte
+by value to the queue writer puts it in r7 while the queued write index
+uses r8. All 826 instructions match. The second jump table assigns
+command 0x24 to the byte at 0xBC and 0x25 to the pointer at 0xC0.
+
+In `JvsReq_End`, pass the used transmit length to the capacity helper
+and read the command length inside it. Transposing these two roles
+swaps the field-address calculations at offsets 0x0C and 0x14 in the
+emitted function. Both addresses belong to fields of the existing
+structures. All 98 instructions match with the existing section layout.
+
+### Triforce random range and probability (GC/1.2.5n)
+
+Take bits 16–31 from each of the three successive LCG updates. Pack the
+low 15, 15 and 2 bits of these samples into one word. Moving the masks into
+the extraction expressions changes when the compiler issues the high-word
+`adde` in the range calculation. With extraction first, it follows the last
+`rlwimi` and all 43 instructions in `AmRand_Range` match.
+
+For the probability test, the zero high words of the 64-bit factors and
+the false result can all use r31. In a separate inline helper returning
+`BOOL`, MWCC shares that zero. Leaving the result as a named local of the
+external function produces a second `li`. The inline form matches all 52
+instructions in `AmRand_Chance` with the existing build flags.
+
+### Backup record read mode (GC/1.3.2, 97.46% to 100%)
+
+In `BackupReadRecord`, read `(e->cfg.flags >> 4) & 1` into a named
+mode after selecting the device and before rounding up the record size.
+If the mode first appears as the second call argument, the buffer address
+takes r4 and delays the mode extraction until just before the call. The
+earlier assignment gives the buffer's high half r5 and the two successive
+record-size additions r4 and r6. That removes the dependency on r4 and
+restores the target schedule. Reading the record address early as well
+changes the schedule again. All 167 instructions and relocations match.
+
+### RankLog bilingual title lookup (GC/1.3.2)
+
+The 187 title records start at 0x803260B8. The table and diagnostic
+strings belong to the same read-only pool based at 0x80324B98. In both
+language branches MWCC initially materializes the table address. After
+register allocation its common-subexpression pass changes the repeated
+address calculation into the target `mr r0,tbl`. Treating the entire pool
+as one byte array loses this instruction.
+
+In `get_title_name_global`, indexing the table independently for each
+language lets the front end share the multiplication by 12 and assigns
+its temporary r28. The target keeps this byte offset in r25 and the table
+in r28. Compute the offset once and add the table address to its
+pointer-width copy in the inline lookup. The allocator model then selects
+the declaration order count, title string, table, title ID, name ID, offset.
+The two lookups match all 133 and 136 instructions respectively.
+
+The four-word battle win milestone table is read as a non-const aggregate.
+A const declaration lets the scheduler issue its first load before stack
+allocation. Retaining the original read-only placement and the non-const
+access reproduces all 30 instructions. The 38 exception index entries are
+in function order, while the singleton destructor has the first exception
+record and the season lookup the last.
+
+### clCSSceneNextRaceBT startup timer (GC/2.6, 94.65% to 100%)
+
+The constructor reads the timeout initialized by fn_80226640. Declaring
+the global const for MWCC lets its load move across the base-class byte
+store and the derived __vt__9clCGameKP store. A const reference to a mutable extern
+does not have this effect. With the increment in the member assignment,
+the base __vt__9clCGameKP store uses the incoming r3 and all 194 instructions match.
+Keeping the increment in an earlier local still changes 19 instructions.
+
+### MorphNode loop cursor (GC/1.3.2, 99.05% to 100%)
+
+At +0x100 the target sets up the handles and sizes pointers with two
+stack-relative adds, then copies the node pointer. All three instructions
+are independent and have equal height. Pre-allocation scheduling ranks
+MR at 0, ADDI and OR at 2. A direct pointer assignment moves first.
+OR-ing the pointer with its equal value through void* gives both inputs
+the same register. PPC encodes this OR exactly as MR, while its priority
+leaves the two address calculations first. The source marks the pointer
+expression as a fakematch. All 211 instructions match.
+
+### acLib coin and service history (GC/2.6, 97.76% to 100%)
+
+In fn_80255154 a single inline for the history scan and pulse loop rotates
+six scan registers and copies zero twice in the pulse loop. Putting the
+scan in the polling function gives its ring and iteration variables the
+target registers. An inline for the whole pulse loop still copies zero
+from the pressed mask. Passing the channel by value and the accumulated mask by
+reference to a per-channel helper leaves the loop index and the mask
+in the caller. MWCC loads the independent zeros directly, which matches
+the remaining three instructions in the 226-instruction function.
+
+### FlowKart panel positions (GC/1.3.2, 90.10% to 100%)
+
+The four text offsets in fn_801D8E28 sum X then Y, but the target copies
+the Y word into the setter's stack argument before copying X. MWCC's normal
+eight-byte struct copy starts both loads before either store. Two ordered
+volatile word transfers in the copy constructor give the target a single
+temporary GPR for both halves. On the host the constructor copies the two
+float members directly. For the first two icon setters, regfix identifies
+the Y loads from the stack arguments as the two values that need named
+locals. Reading each through a volatile reference keeps that assignment
+through propagation and reproduces all nine affected FPR colours. The
+matching-only expressions are marked in the source.
+
+The adjacent panel opener fn_801D92D0 uses the same ordered copy for
+the first two labels in each mode. GC/2.6 gives the read-only entry
+parameter a distinct read-only alias set. With the mode field assigned
+directly, the first texture name and the final icon mode can both load
+ahead of the sprite stores. GC/1.3.2 leaves both loads late. GC/2.6
+with a restricted entry pointer also loses that read-only alias set. The
+remaining four FPR operands match when the second icon's Y coordinate is
+read into a named local. All 368 instructions match.
+
+### AM service word conversion (GC/1.3.2, 98.97% to 100%)
+
+In fn_80291134, assigning the destination before converting the first word
+colours the argument load before the address computation. Assigning the
+destination inside the first store expression colours the argument load
+correctly but creates its rotate temporary too early. Passing the unconverted
+word to an inline store keeps that load in r6 and creates the rotate after
+the address addition. The address helper adds the base to the swapped offset
+in that order; reversing them changes the operand fields in the one remaining
+ADD. A loop for the five subsequent words unrolls to the original sequence.
+
+### Named call results can change the register for an unrelated long-lived pointer (Update__20clCSPartsGetItemTestFv)
+
+The GC/2.6 allocator keeps a coalesced virtual register as a permanent
+neighbour. In the item parameter screen, each of the three labels had its
+own `char *name` between the lookup and the draw call. All three copies
+disappeared from the final instructions but counted against `this`.
+Passing each lookup directly to the draw removes three permanent neighbours
+(28 to 25) and moves `this` into the same simplify round as the read-only
+data anchor and the parameter row. Their virtual-register order then gives
+them r31, r30 and r29 respectively. Two direct calls are enough to cross
+the threshold. All 587 instructions match with all three written alike.
+
+### NamCam register allocation and deferred emission (GC/2.6)
+
+For the capture upload in Update__11clEzNamCam2Fv, use distinct source and destination-phase
+buffer and pixel pointers. They span different pairs of calls. The allocator
+model gives the declaration order image, upload pixels, capture, source buffer,
+source pixels, upload buffer, input. Evaluate X then Y into locals for the
+first border. In fn_801F32BC a named read of the decremented timer adds the
+coalesced neighbour that puts the scene in r31. The first text in each
+language branch of __ct__11clEzNamCam2Fii loads Y before X. The two volatile accesses
+used to preserve these load timings are marked in source.
+
+In fn_801F43F8 the signed half-height is narrowed to short, then promoted
+to int and reused for both vertical edges. Giving the horizontal difference
+an int local keeps it alive across all four vertices. In declaration order,
+the signed centre Y, promoted half-height, then left edge take r11, r12 and
+r30. A short half-height and a repeated subtraction put the left edge in
+r8 and force centre Y into a saved register. The linked original orders
+all 22 functions by address with deferred inline generation, while its
+exception tables use a separate order. The countdown's scale holder has
+one out-of-line destructor used by both the normal and exceptional paths.
+
+### Top-level const on a signed halfword argument (GC/1.3.2)
+
+In the ranking panel constructor, the two screen animation IDs come from a
+signed short table. Declaring the by-value argument of Sprite_SetAnimParam as
+`const short` gives the same function type as `short`. MWCC loads each ID
+directly into r5. With plain `short` it loads into a virtual register and
+copies to r5. The allocator coalesces both copies, but retains their virtual
+registers as neighbours of the live constructor arguments. This changes the
+saved-register assignments throughout the constructor. The last mode argument
+of the driver constructor is a selection between two values of the same enum.
+The compiler branches between their immediates. With literal int zero and two
+it computes an arithmetic mask instead.
+
+### Interleaved floating-point arguments in a panel initializer (GC/1.3.2)
+
+In the ranking display, the panel initializer takes three coordinates directly
+after the frame count. Placing them last leaves the PowerPC GPR and FPR argument
+locations intact, but changes when MWCC schedules the conditional X coordinate
+relative to the integer arguments. The screen and character IDs occupy opposite
+nibbles of one byte. Expressing one access through a pointer-sized integer keeps
+the frontend from hoisting the shared load across the conditional. The backend
+then emits one byte load for both IDs at the original position.
+
+## 104. A local data member pointer retains a zero byte displacement (GC/1.3.2)
+
+In `triforce/acsocket_nm2.c`, the target computes the media-board address
+with `lwz r5,16(r26); addi r29,r5,0; add r29,r0,r29`. The middle word has
+no relocation. An ordinary zero offset folds into the last add, even with a
+named pointer to the first field. CodeWarrior represents a non-null data
+member pointer as the member's byte offset plus one. Assigning the IP
+field to a local data member pointer inside the staging inline keeps the
+adjustment through instruction selection. Naming the member directly in
+the address expression folds it away. The host implementation uses
+`offsetof` and unsigned address arithmetic for the same board layout.
+The original source spelling is unknown.
+
+## 105. Cross product through a base pointer: copies as inline locals, results kept out of the stores (GC/1.3.2)
+
+`ExplosionTumble_Init` (98.90% to 100%, 2026-12-01). The block copies `v` into
+`axis` and overwrites it with `up x v`. Every earlier form left the same
+difference: the copy of `v.y` and `up.z` swapped f6/f8 and the Y result took
+f6. The trace (`tools/mwtrace.py`, COLOR lines) gives the order the target
+needs: the three copies of `v` are coloured x, y, z (f5, f6, f7), the Z result
+before the Y result, and the Y result after `v.y` and `v.z`, so that f4..f7
+are taken and it falls on f8, the register `up.z` frees. Three facts decide
+that order:
+
+1. Locals of one inline function get higher virtual registers the later they
+   are declared, and a higher number is coloured first. Declaring the results
+   first and the copies after them in the order z, y, x
+   (`float tx, ty, tz; float z = b->z; float y = b->y; float x = b->x;`)
+   colours x, y, z, then tz, ty, tx. The loads are also generated z, y, x,
+   which is the order the scheduler needs for `lfs v.z; lfs v.y` first.
+2. The copies have to be locals of that inline. Read through the pointer
+   twice they become frontend CSE temps, which are numbered below every
+   inline local and therefore coloured after the results.
+3. The results must stay frontend temps. When the compiler can see that the
+   output pointer and the operands are distinct local objects, it forwards
+   `tx`, `ty`, `tz` into the three stores: they turn into backend temps
+   (coloured before everything) and each `fmsubs` is scheduled next to its
+   store. It cannot do that when the output or the `up` operand reaches the
+   inline through a pointer of ANOTHER TYPE: a derived-to-base conversion or a
+   cast. A `float *` parameter does not have this effect, and converting only
+   the copied operand makes the compiler reload it (437 instructions).
+
+Form that matches (`a` = up, `b` = v):
+
+```cpp
+static inline void CrossCopy(const TumbleVecData *a, const TumbleVecData *b, TumbleVecData *out) {
+    float tx, ty, tz;
+    float z = b->z; float y = b->y; float x = b->x;
+    out->x = x; out->y = y; out->z = z;
+    tx = a->y * z - a->z * y;
+    ty = a->z * x - a->x * z;
+    tz = a->x * y - a->y * x;
+    out->x = tx; out->y = ty; out->z = tz;
+}
+```
+
+Result declaration orders `tx, ty, tz`, `ty, tx, tz` and `ty, tz, tx` with
+statement orders x-y-z, y-x-z and y-z-x all match; the results declared after
+the copies never do. The earlier 16-line form (`struct TumbleVec : C7Vec`
+with a constructor, then `Cross(&axis, &up, &v)`) had fact 3 by accident: the
+derived object was converted to `C7Vec *`.
+
+Checked but not landed: with `struct C7VecData { float x, y, z; }; struct
+C7Vec : C7VecData { ... };` in `include/game/C7ItemCtorPrivate.h` the helper
+takes `C7VecData *` and the call needs no casts (same code here,
+`ItemEffectTicks` and `KartItemSubObject_Ctor` unchanged). It moved the
+`ItemEffectImpact_TryArmInit` draft of that day from 24 to 65 differing lines,
+so the unit uses casts marked as a fakematch until that function is settled.
+`ItemEffectImpact_TryArmInit` has the same f6/f8 leftover in its cross
+product.
+
+## 106. Saved FPRs of an axis-angle quaternion and its matrix: which inline owns the locals (ItemEffectImpact_TryArmInit, 99.82 -> 100, GC/1.3.2, 12-01)
+
+Target, after the cross product: the axis components wait across `sin` in
+f29 (z), f31 (y), f30 (x); after `cos` the quaternion products reuse the same
+three registers, `w` in f29, `xx` in f30, `yy` in f31, and the reloaded
+`q.x` / `q.z` take f28 / f27. With the components as locals of the function
+(`float ax,ay,az;` in the caller) they came out in f27/f28/f29: named locals
+of the function have the lowest vreg numbers and are coloured last, after the
+products had already been handed f31, f30, f29.
+
+What decides it (colorgraph: descending vreg number; a value live across a
+call gets the next NEW saved register, f31 downwards; later values take the
+LOWEST register already handed out that no coloured neighbour holds):
+
+1. The components must be coloured before the matrix products, so they are
+   locals of an inline expanded before the matrix inline:
+   `ArmAxisAngle(ImpactArmQuat* q, const C7Vec* axis) { float az,ax,ay; az=axis->z; ay=axis->y; ax=axis->x; float sine=(float)sin(k); ... }`.
+   Among locals of one inline the later declared one is coloured first, so
+   `az,ax,ay` gives ay f31, ax f30, az f29. The statement order z,y,x is the
+   load order of the target and is independent of the declaration order.
+   (Float PARAMETERS of the inline also give f31/f30/f29 but flip the y/x
+   loads.)
+2. Now f29..f31 are already handed out when the products are coloured, and
+   they pick the lowest free one: the order has to be w, xx, yy. While
+   `q.w = cos` was assigned in the caller, `w` was a CSE temp of `q->w`
+   (lowest number, coloured last, f31) and a `float w = q->w;` local in the
+   matrix inline was propagated away (no effect). The cosine has to be a
+   local OF THE MATRIX INLINE defined by the call, which cannot be
+   propagated: `float yy,xx,w,zz,xy,xz,yz,wx,wy,wz; w=(float)cos(k); q->w=w;`
+   then the products read `w`. Declaration order `yy,xx,w` = colouring
+   order w, xx, yy. The statement order of the products stays
+   xx,yy,zz,xy,xz,yz,wx,wy,wz (it decides the emitted order and the fifth
+   saved FPR, as before).
+
+Sweeps behind this: 432 axis-angle inline forms (declaration x statement
+order x where `sine` is declared x cos inside/outside x pointer type; best
+16 lines, the w/yy swap), 90 product declaration orders with and without a
+`w = q->w` local (no change), then 300 forms of the cosine local (5 forms x
+declaration positions): every form with `yy,xx,w` first gives 0 lines.
+
+The cross product in the same function (f6/f8 swap, shared with
+ExplosionTumble_Init) is the copy-and-cross inline found by the
+ExplosionTumble_Init thread on the same day (section 105): the copied components are locals
+of the cross inline declared z,y,x after the results, and the vectors arrive
+as pointers of another struct type so the results are not forwarded into the
+stores.  What the trace showed here before that:
+with a natural `axis = up; Cross(&axis, &v)` (a = b x a, the form of
+fn_8019E9C0) the three copied loads are backend temps numbered x,y,z, so z is
+coloured first and gets f5 (target: x f5, y f6, z f7), an exact mirror of the
+target; storing the copy z,y,x fixes the numbers but moves the stores. IRO
+CSE temps are created at the SECOND occurrence of an expression in linear
+order, statements in order, and inside `a*b - c*d` the linear order is
+d, c, b, a; the first single-use local (`tx`) is forwarded into its store, so
+the effective statement order is ty, tz, tx.
+
+## 107. A sorted sprite layer cursor and four signed color channels (GC/1.3.2)
+
+The first draft of `SpriteAnim_DrawFrames` had all 266 opcodes in order. The sorted
+layer cursor was in r31, and 37 instruction words differed. The register
+trace showed that the cursor's initial address and its induction variable
+coalesced. Their combined spill cost was 43. Color components sign-extended
+on entry to the drawing loop had cost 17. Three of them were pushed as spill
+candidates before the graph could be simplified.
+
+With loop-invariant optimization disabled and all four adjusted channels
+held as signed shorts, the allocator simplifies the entire graph without
+selecting a spill candidate. Keeping the parent RGBA in one local struct
+gives its components r19 through r16, after the layer index (r31), count
+(r30), adjusted channels (r29 through r26), and the three pointer arguments.
+The sorted cursor then gets r15. Inside the resource-drawing helper, declare
+the count, first resource, and loop counter in that order for r20, r21, and
+r22. The function also matches the original exception record.
+
+## 108. Keeping the steering correction in f4 across all three yaw updates (KartMovement_PhysicsStep, GC/1.3.2)
+
+Copy the clamped slip angle before testing the steering threshold. In the drift
+arm, scale a second copy by the base gain. Subtract half the angle from the
+first copy and scale that remainder by the turn gain. The ordinary and
+recentering arms multiply the same first copy by their rates. GC/1.3.2 then
+keeps that correction in f4 in all three arms. In the ordinary arm, reading
+the offset, gain and absolute turn into scalars in that order gives f3, f4
+and f2 before the multiply. Starting each arm from a separate scalar made
+the drift remainder use f2 and both other products reuse f1.
+
+In the final ground projection, the X used to construct the displacement is
+also the X used in the subtraction. This lets the register allocator keep the
+input X in f5 while the Z dot product uses f4 and the negated distance uses
+f9. The displacement belongs to the caller, the projected normal to the
+projection inline, and the lifted normal to the inline that performs the
+height query. Those lifetimes reproduce stack offsets 36, 24 and 12 and the
+232-byte cleanup table.
+
+## 109. SoundMgr_Play voice and queue cursors (GC/1.3.2)
+
+The 98.85% draft had all 416 opcodes in order. The slot table and its
+search cursor were initialized in the opposite registers. Holding the first
+voice and the group index in one scan state keeps the table in r6 and the
+search cursor in r7. The inline which stops conflicting voices and finds a
+free slot declares the group pointer before the voice pointer.
+
+The queue cursor had 29 neighbours in the allocator graph. A caller-owned
+cursor reused by the existing-voice stop and the final push gives it the
+target r3. In the search, keep an explicit entry pointer and advance it
+before the index. In the removal helper, copy the found index into a local
+declared after the destination and source pointers. The search cursor and
+loaded ID then take r4 and r5, while the removal index and destination
+take r9 and r11. All 416 instruction words and the generated unwind record
+match.
+
+### Display-list quad extraction (GC/1.3.2)
+
+In `fn_80184928`, quad and strip primitives both read GX positions. The scan
+walks a descriptor table while the indexed fetch still names the table
+symbol. Reusing the display-list base for the quad scan gives that pointer
+a second lifetime. The allocator can now merge the table address into
+the saved register without emitting a copy. The explicitly advanced quad
+output cursor is declared before the quad index. Advancing it before the
+byte offset puts both additions in the original order.
+
+Sliding the strip copies two older positions and decodes the new third one.
+Using the named previous position for Y and Z and forming the typed address
+of position 1 for X creates the three stack-slot addresses in the original
+order. The pointer-sized conversion on the X load lets the backend use the
+stack-base displacement while keeping those pointer registers. The new
+position's X store uses the saved pointer to position 2. All 383 instructions
+and the two exception table sections match.
+
+## 110. A peer icon's X coordinate and opacity (clFlowCourse_Update, GC/2.6)
+
+The seven differing bytes near Update+0x17e4 were all register operands.
+The row pointer needed r6 and the icon-array cursor needed r7. A trace of the
+pre-allocation schedule showed that the icon index, which gets r3, no longer
+overlapped the row pointer. Reading full opacity inside the inlined icon
+display helper introduces a floating-point copy. The scheduler can issue
+the independent opacity load first, so the index becomes live before the
+row's Y load. Allocation then assigns the expected GPRs. The floating-point
+copy coalesces and the final schedule preserves the original load order.
+
+The last difference was f3/f4. Declaring pageX in the outer update and
+passing it by reference to the inline loop numbers it before the helper's
+opacity temporary. Opacity gets f3 and pageX gets f4. All 1,588 instructions
+and the linked DOL match.
+
+### KartController_Update matrix cursors and rear-wheel transforms (GC/1.3.2)
+
+The first four matrix products reuse the initial row address. Give the product
+a cursor reference and copy the retained pointer after each of the first three
+getters. The fourth product advances the retained pointer itself. For the
+second and third copies, OR-ing two equal pointer-width representations
+retains ADDI scheduling priority and encodes as MR. Distinct cast paths prevent
+the frontend from sharing those copies. The scaled product uses a by-value
+cursor. Indexing its first diagonal store in a loop that runs once adds an
+address copy before allocation, then coalesces it. Chaining the three stores
+keeps the scale factor in f0.
+
+For the rear wheels, expand the three affine coordinates of each point together.
+The one-iteration matrix index lets the backend merge the two expansions'
+coefficient loads after the frontend has formed their products. A named first
+row supplies the expected two FMADDS multiplicands for X and Y. A single
+indexed left-point query retains its early address in r3. All 1,179
+instructions and the full linked DOL match.
+
+## 111. A struct copy whose word moves interleave with the float copy before it (Update__17clEnemyHitFuttobiFv, 79.84 -> 100, GC/2.6, 12-01)
+
+`m.Mul(self->rot); self->rot = m;` is one block: 16 `lfs`/`stfs` pairs (the
+inline's copy back into `m`), 16 `lwz`/`stw` pairs (the struct copy) and the
+argument of the next call. The target alternates the two chains from the first
+word on; ours issued the whole float chain first. Same opcodes, 64 lines off.
+
+`python3 tools/mwsched.py resched game/fn_801DEF94 Update__17clEnemyHitFuttobiFv` said it at
+once: with that block scheduled again after register allocation the copy is
+the target's. The pre-RA pass prefers the float pairs (each `lfs` uncovers its
+`stfs`; a `lwz` uncovers nothing while the previous `stw` through the same
+pointer is pending). The post-RA pass sees real registers (f0/f1 and r0/r3
+alternate, so WAR edges tie each chain to two registers) and has no opcode-rank
+key, which gives the interleaved order. A block is scheduled a second time only
+if regalloc deleted or inserted an instruction in it
+(docs/mwcc_internals.md, "Post-RA scheduling").
+
+So the original had a copy in that block that coalesced. The block ends with
+the argument of `sin`, `f * pi`, and `f` is a saved FPR that is still needed.
+With `Mul2(f, pi)` (`return a * b`) the product is computed straight into f1
+and nothing is deleted. With a helper that scales its own by-value parameter,
+
+```c
+static inline float Scaled(float v, float k) { v *= k; return v; }
+float s = sin(Scaled(f, 3.1415927f));
+self->trans.SetTrans(0.0f, Scaled(s, 70.0f), 0.0f);
+```
+
+the parameter `v` is a named copy of `f` (`fmr v,f; fmuls v,v,k`); the copy
+coalesces, the block loses an instruction and is scheduled again. `f *= pi`
+on the saved register itself does not do it (no copy, 61 lines). The second
+`Scaled` and `SetTrans` fix the f0/f1 pair after the call (the product gets f1,
+the zero f0). The same pair removes the `float y = s; y *= 5.0f;` fakematch in
+Update__14clEnemyHitJumpFv.
+
+First step for any "same opcodes, two independent chains in a different
+interleaving" diff: run `mwsched.py resched` before reading pick keys.
+
+## 112. Every coefficient of a matrix product in its own FPR, and the y/z/x issue order: something unused held the FPU before register allocation (KartMovement_CollisionUpdate, 99.71 -> 100, GC/1.3.2, 12-01)
+
+Symptom. `velocity = M * velocity` written as three rows. All opcodes align,
+29 words differ, all FPR numbers plus the order of the second `fmadds` of each
+row (target y, z, x; ours x, y, z). In the target the twelve coefficients sit
+in twelve different registers (f0, f2..f12), the 1.0f argument of the next
+call is in f1, and the three velocity components fall on f13, f22, f23. Ours
+reuses registers: a coefficient loaded late takes the register of one that is
+already dead.
+
+What the target says. The colours are the lowest free register in descending
+vreg order, with the vreg numbers of the plain three-row expression, IF all
+twelve coefficients, x, y, z and the 1.0f are live at the same time. So when
+the registers were coloured, every load of the block stood before the first
+`fmuls`. In the final code the loads and the multiplies alternate, so the
+block was scheduled a second time after colouring; with real registers the
+WAR edges (`fadds f3,f12,f6` writes the register `fmadds f0,f23,f3,f0` reads)
+give the y, z, x order.
+
+Proof before any source search. A what-if knob in the native trace compiler
+(`build/mweppc/src/compiler/backend/Scheduler.c`, `selectinstruction`): in
+the pre-RA pass of one block, `fmuls`/`fmadds`/`fadds` are not candidates
+while an `lfs` is still unissued; together with `MWCC_TRACE_RESCHED=<block>`
+the function came out with 0 differing lines. The knob is ten lines:
+
+```c
+static int whatif_hold; /* set in scheduleblock: coloring && atoi(getenv("MWCC_WHATIF_HOLDFP")) == block->blockIndex */
+static int whatif_ok(DGNode* nodes, DGNode* n) {
+    DGNode* m; int op = n->instr->op;
+    if (!whatif_hold || (op != PC_FMULS && op != PC_FMADDS && op != PC_FADDS)) return 1;
+    for (m = nodes; m; m = m->next) if (m->instr->op == PC_LFS) return 0;
+    return 1;
+}   /* and `&& whatif_ok(nodes, x)` in both readiness tests of selectinstruction */
+```
+
+Why the multiplies wait. Not the dependence graph: whatever the first
+`fmuls` depends on gets its height and is loaded first, so a graph edge can
+never put ALL loads in front. The machine model can
+(`MachineSimulation750.c`): FPU1 takes one instruction at a time, and
+`fdivs` stays in it for 17 cycles (`fdiv` 31, `fres` 10). A divide that is
+issued just before the first `fmuls` becomes ready blocks the multiplies while
+the load unit keeps issuing one `lfs` per cycle. If that divide is dead, the
+register allocator deletes it (`InterferenceGraph.c`, dead code removal),
+which clears the block's `fScheduled` flag, and the post-RA pass schedules the
+block again: no trace of the divide is left except the colours.
+
+How dead code reaches the backend. The frontend removes an unused expression
+(`float d = a / b;`, unused inline arguments, a chain in a loop, a member of
+an unused local object: all tried, all removed). It does NOT remove a call of
+an intrinsic whose result is unused: `__fabsf(x)`, `__fabs`, `__fres`,
+`__frsqrte` are calls for the frontend and plain instructions for the
+backend. So
+
+```cpp
+float vx = k->velocity.x, vy = k->velocity.y, vz = k->velocity.z;
+float slope = __fabsf(vx / vz);      /* unused */
+k->velocity.x = m[12] + (vz*m[8] + (m[0]*vx + vy*m[4]));
+...
+```
+
+emits `fdivs` + `fabs` before register allocation and nothing afterwards.
+Forms that give 0 lines here: `__fabsf(vx / vz)`, `__fabsf(vz / vx)`,
+`__fabs(vy / vy / vy)`, `__fres(__fres(__fres(vy)))`, each right after the
+three loads or after the three stores. Forms that do not: `__fabsf(vy / vx)`
+(18 lines: the divide becomes ready one cycle after the first `fmuls`),
+`__fabsf(vy)` alone (no long instruction), the divide written through
+`k->velocity.x` again (58). The timing matters: the divide has to be ready
+before the first multiply, and at most five instructions can be issued behind
+an unfinished one (six completion buffers), so its operands must become
+available late in the block.
+
+The statement is marked as a fakematch: what the original computed and threw
+away is unknown, only that it kept the FPU busy at that point.
+
+How to recognise the case elsewhere: an order difference that the post-RA
+scheduler explains (`mwsched.py resched`) together with registers that only
+make sense if values were live longer than the final order allows. Then look
+for a deleted long instruction, not for a different expression.
+
+## 113. KartItem_Tick: five small rules behind the last 1.3 % (asm -> C, 98.68 -> 100, GC/2.6, 12-01)
+
+Each item was one separate block of differing lines; `tools/mwtrace.py` (COLOR and
+PCODE lines) and the compiler source under `build/mweppc/src` gave the rule each time.
+
+1. **Which value gets f31 when the volatile FPRs run out.** The view-matrix
+   block keeps 0.0 and the three velocity components in f31, f30, f29, f28
+   (target: zero, x, y, z). Values that need a new saved register are handed
+   f31 downwards in colouring order, and colouring goes by descending virtual
+   register. Backend temporaries are numbered as they are generated, so the
+   velocity loads have to be generated z, y, x and BEFORE the zero of the
+   matrix clear: an inline `TickVecSet(s.vel, mv->velX, mv->velY, mv->velZ)`
+   placed before the clear loop (arguments are evaluated right to left; the
+   stores stay x, y, z). Reading them into named locals instead loses the
+   `frsp` of the `(float)(double)` reads.
+2. **Order of the four identity stores.** Target order m[5], m[10], m[0],
+   m[15] among equally ready stores is the scheduler keeping generation order
+   15, 10, 5, 0 for ties: `m[0] = m[5] = m[10] = m[15] = 1.0f;`.
+3. **Scratch FPRs of the matrix * vector block.** A later declared named
+   local has the LOWER virtual register and is coloured later, and the first
+   coloured takes the lowest free register. Results o0..o2 / u0..u2 in f7..f2
+   means declaring them `u2, u1, u0, o2, o1, o0`. The three vector components
+   are named locals read before the products (their load then precedes the
+   matrix element in the tie), declared before `ratio` so that `ratio` is
+   coloured after them (f10).
+4. **`x = x * k` against `x *= k`.** With the compound form the product stays
+   in the variable's own register and is copied to the argument register
+   (`fmuls f31,f31,f0; fmr f3,f31`); the plain form computes straight into the
+   argument register. Same for `self->airTimer += k` (which of the two loads
+   gets f2).
+5. **`li r4,0; mr r5,r4` in front of a loop.** The loop is a plain
+   `for (i = 0; i < n; i++)` over 8-byte elements; the backend's strength
+   reduction makes the `i * 8` register and inserts `li iv,0` right after
+   `li i,0`. `removecommonsubexpressions` then turns the second `li` into
+   `mr iv,i`, but only when both registers are front-end temporaries
+   (`isCSEop`, ValueNumbering.c: PC_LI is a CSE candidate only between
+   `first_fe_temporary_register` and `last_temporary_register`). A named local
+   of the function is below that range, a local of an inlined function is in
+   it. So the index has to be a local of an inline. The copy survives constant
+   propagation because the index has two definitions (`defininginstruction`
+   is per block entry). Colouring then needs i > iv > mv > entry pointer, and
+   the strength-reduced register is numbered below every inline local, so the
+   entry pointer and `mv` had to stay locals of the caller: the landed inline
+   writes the caller's entry pointer through a parameter (marked fakematch).
+   A hand-written second counter (`off = i; ... off += 8`) can never give the
+   `mr`: IRO folds `off = i` to `off = 0`.
+
+## 114. Two `0xFFFFFF00 | alpha` colours share one `li` through `mr`: the alpha operand is a cast, not `& 0xFF`, and the two colours have different types (fn_80147900, asm -> C, 99.52 -> 100, GC/2.6, 12-01)
+
+Target (one fade step writes the same colour to three text labels and to the four corners of a sprite):
+
+    li     r4, -0x100
+    mr     r3, r4
+    ...
+    lwz    r0, 0x14(r1)        ; alpha
+    rlwimi r4, r0, 0, 24, 31   ; text colour
+    rlwimi r3, r0, 0, 24, 31   ; sprite colour
+
+Every form with `(c & ~0xFF) | (a & 0xFF)` gave two `li` (about 135 forms in two earlier passes).
+
+Compiler rule (build/mweppc, Peephole.c `adjustforward`, InstrSelection.c `or_xor_immediate`):
+- `rlwimi` is not selected directly. The peephole turns `rlwinm X,a,0,24,31` + `or D,V,X` into
+  `mr D,V` + `rlwimi D,a,0,24,31`, and stops at the first `or` it converts for one `rlwinm`.
+- With `(K & ~0xFF) | (a & 0xFF)` the frontend folds the left side to `K`, so each `or` gets its own
+  `li` temp from `or_xor_immediate`; the `mr` is then coalesced away and two `li` remain. `li` is never
+  commoned before colouring (`isCSEop` wants the aggressive pass, which only runs after colouring, when
+  the registers are no longer temporaries).
+- With `(c & ~0xFF) | (unsigned char)a` and `c` a constant, the masked constant is ONE shared value
+  (`LI r50` in the mwtrace PCODE), and both `or`s read it: `mr D1,V; rlwimi D1; mr D2,V; rlwimi D2`.
+  The second copy disappears when D2 and V get the same colour.
+- The two results must not be the same expression, or they are commoned into one register: one helper
+  works on `unsigned int`, the other on `int` (the text colour field is an `int`).
+- Registers: the sprite colour is a named local declared before the loop over the labels, the label
+  colour is written inline in the loop (`unsigned int color = SetAlpha(0xFFFFFF00u, a); for (...)
+  texts[i].color = SetAlpha((int)0xFFFFFF00, a);`). The other three orders give the same instructions
+  with r3/r4 swapped or the constant in r0.
+
+Source: `HudColor_SetAlpha` (both overloads) in src/game/RaceHud_80147470_tail.cpp. fn_80147AF4 and
+fn_80147CE8 use the same helper and stayed 100 % with the cast.
+
+**Check:** a `li rN,-0x100` followed by `mr` and two `rlwimi`: write the alpha as `(unsigned char)a`
+through an inline that takes the colour as a parameter, and give the two colours different integer
+types. How it was found: /tmp sweep over (helper, operand, named or not, order) with the native traced
+compiler, 6400 forms in 4 minutes, compared on the instruction list of the one basic block.
+
+
+## 115. KartItem_PerFrameStep: the function was C++, and three things followed from that (2026-12-01)
+
+`KartItem_PerFrameStep` (auto_ONKARTHIT_block, 0xC44) sat at 97.9 % for
+months as "scratch register numbering". It reached 100 % once the local
+vectors became objects of a class with a destructor. What was learned:
+
+1. **Local vectors that stay in memory with dead stores are class objects.**
+   The extab of the function names `dtor_80036E40` for two stack slots. A
+   class with a user destructor (`struct PfsVec { float x, y, z; PfsVec() {}
+   ~PfsVec() {} };`, in a `#pragma cplusplus on` region, function
+   `extern "C"`) is never turned into registers, keeps `v.y = a; v.y = 0`
+   as two stores and still forwards the stored value from its register. A
+   plain C struct is scalar-replaced, and neither `(void)&v` nor an inline
+   taking its address stops that. The old draft faked the pinning with one
+   umbrella struct whose last member escaped through a call; that cost a
+   CSE'd `&G.member` (`addi r7,r1,off; mr r4,r7` and the wrong order of the
+   two parameter moves in the prologue) and the wrong word-copy schedule.
+2. **Equal-sized locals are laid out by declaration, first = highest
+   address.** Five 12-byte objects at 0x54, 0x48, 0x3c, 0x30, 0x24 are
+   simply declared in that order.
+3. **Vector helpers are inlines over pointers.** `Set(v, x, y, z)` gives the
+   store order y, x, z after scheduling and evaluates z, y, x; the cross
+   product is `Cross(o, a, b) { float x = ...; float y = ...; float z = ...;
+   Set(o, x, y, z); }` (148 other spellings of the same product gave at most
+   99.87 %); normalize is `len = sqrtf(z*z + (x*x + y*y)); if (len <= 0)
+   x = y = z = 0; else { inv = 1/len; x *= inv; ... }`.
+4. **A load is forwarded into its only use when no store that may alias sits
+   between.** `Set(&nb, vb.x, vb.y, vb.z)` with `vb` a local: all three
+   loads are forwarded and numbered in use order (x lowest). Reading through
+   a float pointer (`((float *)&vb)[0]`) blocks it for y and z, which then
+   keep the parameter registers (z < y) and x gets a new, highest one. That
+   is the target's numbering; the natural source is probably the class's own
+   copy (marked fakematch).
+5. **16-float copy with eight values in flight** (`lfs f7..f0`, then
+   `stfs`/`lfs` pairs, then eight `stfs`): 16 temporaries whose virtual
+   registers ascend in load order. Block locals: later declared = lower, so
+   declare them last to first. The first one has no store between its load
+   and its use and is forwarded (its load moves down); giving it a second
+   definition (reuse it for element 15, whose second web gets a new highest
+   register) keeps it in place. Marked fakematch.
+6. `x += k` / `x *= k` on a member decide which of the two loads gets the
+   lower register, as in section 113.
+
+## 116. The two parameters in r31 / r30 and the long-lived locals below them: the colouring order is pass order, and coalesced nodes still count (KartItem_OnKartHit, asm -> C, 96.53 -> 100, GC/2.6, 12-01)
+
+Target: `victim` r31, `self` r30, then the root-matrix pointer r29 and four
+flag bytes r28..r25, with two more locals sharing r26 / r25. The draft gave
+the parameters r26 / r27 and everything else shifted; no declaration order
+changes that. `tools/mwtrace_passes.py` shows why.
+
+**How the order is made** (Coloring.c, `simplifygraph` / `colorgraph`). A
+pass walks the virtual registers upwards and pushes every node whose degree
+is below the number of free machine registers (29 for GPRs); the rest wait
+for the next pass. Colouring pops the stack, so the nodes of the LAST pass
+are coloured first, highest number first, and each takes the lowest free
+volatile register or else the next callee-saved one (r31 downwards). A
+parameter has the lowest number, so inside one pass it is coloured last.
+It is coloured first only when it sits in a later pass than the other
+long-lived values.
+
+**What puts it there.** The degree is the neighbour count minus the pushed
+neighbours. It includes the 12 volatile machine registers (a value that lives
+across a call) and it also includes neighbours that were coalesced away:
+those are never pushed, so they are never subtracted. In this function the
+second pass starts with `self` at 12 + 8 not yet pushed + N coalesced; with
+N = 8 it is 28 and `self` is pushed at once (coloured last, r25), with N = 9
+it is 29, `self` and `victim` wait for a third pass and get r30 / r31.
+
+**Where the ninth coalesced neighbour came from.** A named local is never
+coalesced with a machine register (trace: `COALESCE ... named`), a compiler
+temporary is. The singleton test written with a named local,
+`if ((rank = lbl) == 0) rank = 0;`, keeps a node for `rank`; written with the
+repo's macro, `rank = SINGLETON_INSTANCE(lbl);`, the value sits in a temporary
+that is coalesced into r3. Same instructions, one more coalesced neighbour for
+everything live at that point. Seven more come from the flag tests: each
+`Flags_Test()` inline leaves a `mr result, zero` that is coalesced.
+
+Other rules used on the way:
+
+1. **`li rX,0` reused as the zero of a 64-bit mask test** (`and r0,r0,r28`):
+   `isCSEop` (ValueNumbering.c) accepts a `li` only when its destination is a
+   front-end or backend temporary, so the flag must be the local of an inline
+   (`Flags_Test`), not a named local of the function. `fresh = 0` on a named
+   local is not reused, which is what the target shows for that one. Value
+   numbering follows the dominator tree, so the reuse crosses blocks.
+2. **Locals of several expansions of one inline:** the earlier call gets the
+   HIGHER register. Four calls of the same inline give r28, r27, r26, r25 in
+   call order; mixing two inlines (one nested in another) splits them into two
+   groups.
+3. **`lwz r12,0(r3); lwz r12,8(r12); mtctr` is a C++ virtual call.** A C call
+   through a hand-written __vt__9clCGameKP struct loads the __vt__9clCGameKP into a scratch
+   register (`lwz r6,0(r3); lwz r12,8(r6)`). Declare a class with the virtual
+   at the right slot (first virtual = +8) in a `#pragma cplusplus on` region
+   and call through it; no __vt__9clCGameKP is emitted as long as none is defined.
+4. **`d[i] = p.x - m[12+i]` with the three loads of `p` numbered below the
+   three results** (results in f3, f4, f2 and the loads above them): the
+   subtraction is an inline taking the coordinates as float parameters
+   (`Sub3(d, p->x, p->y, p->z, m)`), the same inline
+   KartItem_ApplyImpactImpulseAndRumble uses. Written in place, each load is
+   numbered next to its own result and is coloured between them.
+
+## 117. A 1258-instruction frame function from 94.6 to 100: the TU's own .bss objects, a zeroing loop, getter inlines and temporaries instead of named locals (VSMode_FrameUpdate, asm -> C, GC/2.6, 12-01)
+
+The NON_MATCHING equivalent was complete but 175 lines off, all registers and order. Five independent causes, each visible in the target:
+
+1. **`lis/addi r0` of the unit's .bss block spilled to the stack at function entry, and `addi r24,r3,0` where the block is used.** That is the `...bss.0` section anchor, which only exists when the TU *defines* the objects. A named pointer local (`Shared *shared = (Shared *)lbl`) gives a different prologue and no `addi rX,rY,0`. Fix: the split now owns .bss 0x805D2AA8..0x805D2AE0 and the file defines `static long long s_vsIdleSince[4]; static VsVec s_vsProj; static VsVec s_vsScissor;`. Check symbols.txt for a `<unit>_bss_<addr>` block that sits between two other splits and is referenced from one file only.
+2. **`addi r21,r1,84` (address of a stack array) kept in a saved register for the whole function, and loop walkers start as `mr rW,r21`.** Four separate stores `held[0] = 0; ...` never create that base, and a named `unsigned int *hp = held` is coloured too late (named locals have the lowest vreg numbers). Writing the zeroing as `for (int i = 0; i < 4; i++) held[i] = 0;` does: the loop is unrolled to four `stw`, but its strength-reduction base stays as a temporary that every later `held[i]` loop reuses. This alone took 124 diff lines to 60.
+3. **A value loaded before a call and compared after it, in a register handed out before the loop walkers** (`lwz r22,444(r21); bl ...; addi r0,r22,-1; cmpw r3,r0`). A named local (`int rank = ...`) is coloured after the walkers, a plain expression is loaded after the call. A getter inline on both sides gives the temporary: `VsRank(GetRenderObj(car[j])) == VsRank(render) - 1` with `static inline int VsRank(char *r)`. Inline-return temporaries are numbered above strength-reduction temporaries, so they are coloured first.
+4. **Same symptom with a call argument:** pass `*(unsigned short *)(GetKartSlot(i) + 0x20)` directly as the last argument instead of through a named local; the frontend evaluates the nested call first into a temporary. Likewise `obj->f = g_global;` across a call picks f31 where a named `float t` got f30.
+5. **A 64-bit store split around a byte store** (`stw lo; li r0,0; stb r0; stw hi`): the byte store is the earlier statement (`flag[i] = 0; idle[i] = now;`).
+
+Also needed earlier in the same function: bitfield struct for the sync byte (`phase : 5`, `ready : 1`), `(float)(double)t <= 0.0f` for a `frsp` before the compare, block-local loop counters, `#pragma use_lmw_stmw on`.
+
+Method note: every one of these was found by asking "is this register a named local or a temporary in the target?" from the colouring order (first coloured takes the lowest already-used saved register), not by sweeping.
+
+## 118. CarObject_MainUpdate: what the tilt-correction block (axis-angle -> quaternion -> matrix -> matmul) pinned down (asm, NON_MATCHING C 80.61 -> 86.19, GC/2.6, 12-01)
+
+Not landed; the function is still inline asm. These are the rules that moved
+it, each checked with `tools/mwtrace.py` (`COLOR` and `PCODE pre` lines).
+
+1. **Float registers are coloured strictly in descending vreg order**, one
+   `COLOR f <vreg> -> <reg>` line per node, no simplify stack. A node that sits
+   in f29 / f28 / f27 without living across a call is simply a LOW vreg: by the
+   time it is coloured its neighbours already hold all fourteen volatile
+   registers. So read a "callee-saved but no call" register as "created late".
+2. **Who is created late.** Backend expression temporaries are the highest
+   vregs (coloured first, volatile). Front-end temporaries come next: locals of
+   an inline expanded later are LOWER than locals of one expanded earlier, and
+   the return temporary of an inline nested in the first one (a `cosf`-style
+   `static inline float Cosf(float x) { return (float)cos(x); }` called from
+   the axis-angle setter) is created after the locals of the NEXT top-level
+   inline. That is what puts the cosine in f29 here: `q->w = (float)cos(half)`
+   written directly leaves the value in a backend temporary (f12);
+   `q->w = Cosf(half)` gives the target's `frsp f29, f1`. A named `float c`
+   local in the setter does nothing (IRO propagates it away). IRO temporaries
+   are the lowest: CSE temporaries in order of first occurrence (three
+   `q->x` / `q->y` / `q->z` reads used directly in the products give
+   f30 / f31 / f28, named locals `float x = q->x` do not), and below those the
+   second web of a variable that is assigned twice.
+3. **`frsp fW, fC` after a `stfs fC`** is a `(float)(double)q->w` read that
+   the compiler forwards from the store in the same block; a plain `q->w` read
+   is forwarded without the `frsp` and is coalesced with the stored value.
+   Index or byte-offset forms of the read or of the store are forwarded all the
+   same. `(float)(double)c` on a float VARIABLE is folded away.
+4. **`li rX,0` of a flag reused as the zero of the 64-bit mask test** (section
+   116 rule 1) applied again: the per-frame item-timer block is an inline
+   (`CmuSlotTick`) whose local `expired` is the flag, and the caller passes a
+   named local (`CarObjSlotView *slot = self->slot; CmuSlotTick(slot);`).
+   Passing `self->slot` directly, or loading it inside the inline, swaps r30
+   and r31 for the whole function.
+5. **`crclr cr1eq` before `bl DebugPrintf`**: the callee is variadic. With a
+   non-variadic prototype in scope, call through a cast
+   (`((void (*)(const char *, ...))DebugPrintf)(s)`); it is still a direct `bl`.
+6. **Three matrices as members of one struct** give the target's stack order
+   and one register for `&ms.a` (the sixteen copies are written as direct
+   member stores, not through an inline copy loop). Marked as a fakematch.
+7. **Scheduler tie-break** (Scheduler.c `selectinstruction`): critical nodes
+   first, then the node that uncovers more successors, then height, then
+   opcode rank, then the first in list order. Used to read why ours emits
+   `yy+zz` first among the seven sums and the target last (see gave_up.md).
+
+## 119. Reading the evaluation order of a pack expression from the stack slots of its float -> int conversions, and the named locals behind a float schedule (clCSAnim_update, csAnim, asm -> C, 90.48 -> 100, GC/2.6, 12-01)
+
+`(u8)(int)(255 * r) << 24 | (u8)(int)(255 * g) << 16 | ...` gives one `fctiwz; stfd tmp; lwz` per component. Which 8-byte stack slot each conversion uses is decided by three compiler rules, and together they tell in which order the source evaluated the four conversions.
+
+1. **Slots** (CodeGen.c `maketemporary` / `free_temporaries`): conversion temporaries live in one list per function, newest first. A request takes the first list entry that is not in use, else creates a new one at the next (higher) offset. They are released only at a label, a goto, a conditional branch or a return, not at the end of a statement. So inside one basic block every conversion (and the two of an `(float)int / (float)int`) holds its own slot, and a later block reuses the earlier block's slots newest first.
+2. **Operand order** (CExpr.c `optimizecomm`, called for every commutative int/float node at parse time): the operands are swapped when `left->cost > right->cost`. Cost (CExpr2.c `makediadicnode`): max of the two, plus 1 when equal; a monadic node inherits; a call is 4. With four equal-cost components `((R | G) | B) | A` becomes `B | (R | G)` and then, if `A` is no more expensive than that, `A | (B | (R | G))`. The backend (`binary_operator`) then evaluates left before right. The body of an inline is parsed once, so every expansion has the same order.
+3. **Propagation**: `int ir = (int)(255.0f * r);` with `r` a local is substituted into its single use, so separate statements change nothing. It stays a statement of its own when its right side reads memory (`k->r`) and a store that may alias (`n->x = ...`) sits between it and the use.
+
+clCSAnim_update has two packs. The "type 4" block uses slots a, b, r, g = 8, 16, 24, 32: order a, b, r, g, the swapped tree of rule 2 (an inline `Pack2(r, g, b, a)` whose last argument is passed whole). The interpolation tail has `count` and `frame` (the `t` division) in 24 and 32, then r = 16, g = 8, b = 40, a = 48: order r, g, b, a. No single expression over four equal-cost operands gives that order, so the tail converts in four statements of its own before the stores:
+
+    ir = (int)(255.0f * (k->r + t * (k2->r - k->r)));   /* likewise ig, ib */
+    ia = (int)(alpha * (255.0f * (k->a + t * (k2->a - k->a))));
+    n->visible = 1; n->x = px + x; ...
+    c = ((unsigned char)ir << 24) | ((unsigned char)ig << 16) | ((unsigned char)ib << 8) | (unsigned char)ia;
+
+With this form the whole integer side of the tail matches (slots, `rlwinm r0` + three `rlwimi r0,r3`, result in r0 instead of a named `c` in r3), which the earlier drafts never had. Also seen: `c = R; c |= G; ...` breaks the `rlwimi` chain into `mr` + `or`.
+
+The float side of the tail (what took it from 26 diff lines to 0). The final instruction order comes out of two scheduler passes (Scheduler.c, before and after register allocation: critical nodes first, then the node that readies more successors, then height, then original order; the second pass adds register dependences), so the target's load order x, x2, y, y2, r, r2, b, g, g2, b2, a, a2 cannot be read back into statement order directly. The colouring order can: k->x f10, k->y f11, k->r f13, then k->g, k->b, k->a in f28, f27, f26 and the x result in f25, all handed out after the `t` conversion temporaries. That says which values are named locals and in which order they were declared (a later declaration has the lower number and is coloured later):
+
+- the four colour start values are named locals (`r0 = k->r;` ...), declared **before** the position results `qx`, `qy`; declaring `qx`/`qy` first costs about 40 lines;
+- the three scale results (`s10`, `s14`, `s18`) are declared first of all in the same block;
+- the position lerps are written `k->x + t * (k2->x - k->x)` with the field read twice (no named start value for x and y);
+- `k2 = &n->keys[n->index + 1]` is computed before `t = (float)n->frame / (float)k->count`;
+- statement order: qx, qy, the four colour starts, s10, s14, s18, then the four conversions, then the stores, then the pack.
+
+How it was found: fix the integer side first (above), then enumerate declaration orders and statement orders of the nine float locals with a register-blind score, and read the first differing register against the colouring rule instead of the total. Tools used were throwaway; the method is `tools/nonmatching_check.py --diff`.
+
+The unit also had to own its `.sdata2` range (0x806D7480..0x806D74A0: a flag word, the function's literals, a second flag word defined after the function) so the literals are emitted by the compiler: `tools/autodata_carve.py .sdata2 LO HI`.
+
+## 120. A dead `li 0` that has to survive until scheduling, and deferred code generation for the tail of a unit (fn_80148A44, HudResSet constructor, asm -> C++, 99.44 -> 100, GC/2.6, 12-01)
+
+The C++ constructor had all 462 instructions but 12 register lines off since November: in the block before the colour loop the hoisted `li c,-256` was scheduled right after the `srwi` of `param % 10`, interfered with the sign temporary, and three values moved up one register (r6/r7/r8, target r5/r6/r7).
+
+**What the target needs** (found by dumping the pcode between the optimizer passes and the scheduler picks with the traced compiler): the loop counter's initialisation `li i,0` is dead after strength reduction (the loop runs on an offset induction variable), but it must still be in the block when the pre-RA scheduler runs. With it there, the idle issue slots go to the dead `li`, then the offset `li`, and the colour `li` only after the `add` of `param % 10`. The dead `li` is then deleted while the interference graph is built, which marks the block as changed, so the post-RA pass schedules it again and `li r5,-256` lands after the `mulli`, sharing r5 with the sign temporary.
+
+**Why it was gone**: the backend runs `propagateconstants()` and only if that changed anything runs `deletedeadloads`, which removes a dead `li`. In this function the only thing constant propagation found was the `extsh` after `lhax`: `short v = sRecordDigitTex[i]` always emits `lhax` + `extsh`, and the pass rewrites the redundant `extsh` into `mr`.
+
+**Fix**: read the table digits into an `int` temporary (`int t = sRecordDigitTex[param / 100]; if (param / 100 == 0) t = 0x1ECD; res[5].resId = (short)t;`). The load is then a bare `lhax`, constant propagation finds nothing in the whole function, the dead-load pass does not run, and the dead `li` lives until colouring. The coin digits keep their `short v` (they are computed, not loaded).
+
+Scheduler facts used on the way (Scheduler.c, 750 model): issue width 2; a candidate replaces the first ready node only if it is critical, uncovers more successors, is higher, or (before RA) has the lower opcode rank; WAR/WAW edges have latency 0; an instruction whose register was written by an instruction completed in the previous cycle is refused for that cycle; the post-RA pass only reschedules blocks that changed after the first pass (an instruction inserted, appended or deleted).
+
+**Function order after the constructor.** With the constructor as real C++ the unit's last functions have to come out as: constructor, `~ResTrio` (inline, needed out of line by the constructor's exception table), `Delete`, the text constructor, the two holder destructors, while `~clCSResultChallenge` inlines the holder destructors and `~ResTrio`. The front end model (CInline.c `CInline_GenFunc`, `CInline_ObjectAddrRef`, `CInline_GenerateDeferredFuncs`; CParser.c `CParser_GlobalCleanup`):
+
+- a function is generated where it is defined unless it depends on something not generated yet or `copts.defer_codegen` is set; then it is pushed on the export list;
+- an inline function is pushed when another function's code generation first takes its address (exception table entries, `__construct_array` arguments, __vt__9clCGameKP data);
+- the list is a stack and is emptied after every ordinary global declaration, last in first out, depth first (what a function pushes while being generated comes directly after it);
+- `extern "C++" f() {}` (single-declaration linkage form) does not empty the list; class actions (vtables, hence inline virtuals) run only at the end of the unit, one class at a time, each followed by emptying the list.
+
+No arrangement of in-place definitions gives the target order (tried: implicit, in-class and out-of-class `~ResTrio`; inline and explicit `Delete` and text constructor; inline constructor; template holders; holders defined at the end). What does: `#pragma defer_codegen on` around the last seven definitions, written in reverse address order as ordinary (non-inline) functions, `~ResTrio` inline in its class. Everything is queued, the queue is emptied top down, `~ResTrio` is pushed while the constructor is generated and so follows it, and the earlier functions can inline the later-defined holder destructors because nothing is generated until all are parsed. This is the per-region form of `-inline deferred` (docs/notes/rtti_classes.md); the destructor/constructor/Update/Draw address order of clCSResultChallenge (reverse of the usual source order) suggests the whole original file was compiled that way, but only the tail was converted.
+
+Also: after turning an asm function with a hand-written extab into C++, run `tools/extab_renumber.py SRC --write` until it prints ok (the `@N` renames shift), and filter traces by the mangled name (`__ct__9HudResSetFiii`), not the renamed symbol.
+
+## 121. `stmw` in the prologue and stores into the unit's own tables: make the tables const (__sinit_MiniGame_c, static initializer of MiniGame.c, asm -> C++, 7 -> 100, GC/1.3.2, 12-01)
+
+The function is a compiler-generated static initializer: 24 step tables in `.data` end with a copy of one of four `{-1, -1}` constants from `.sdata2`, which is not a constant expression for this compiler, so the last entry of each table is filled at start-up (24 pairs of load + store, r14..r31 saved with `stmw`). Written as real initialized data (`extern MiniGameStep tbl[6] = { {..}, .., kStepEnd0 };`) the source gave all 103 instructions, but 33 lines were in another order: the target starts with the `lis`/`addi` of the table base and the first loads before `stwu`/`stmw`, ours did the prologue first.
+
+**Why** (Scheduler.c, post-RA pass; the prologue is scheduled together with the body): `stmw` is given a latency of 2 + number of saved registers (20 for r14) and gets memory edges to every later store whose alias set is in `worst_case_ptr`. With such edges the `stmw` is critical and is picked at once, the loads wait. Stores into objects that pass `is_safe_const` (objects declared `const`) are not in that set: no edge, the `stmw` is an ordinary node and the loads go first, as in the target.
+
+**Fix**: declare the tables const: `extern const MiniGameStep tbl[6] = { ..., kStepEnd0 };` with `extern const MiniGameStep lbl_806D6E18 = { -1, -1 };` and `#define kStepEnd0 lbl_806D6E18`. They still land in `.data` (dynamic initialization), the initializer is the same code, and the order is the target's. Checked with GC/1.3.2, 2.0, 2.6 and 2.7: all four agree.
+
+**Sign to look for**: a static initializer (or any function with `stmw`) whose loads and address materialisations sit in front of `stwu`/`stmw` in the target, and which stores into objects of its own unit.
+
+**The unit.** A static initializer can only be generated in the unit that defines the objects, so four units became one: `NokoNokoChallenge_GetCoinDivisor.c`, `MiniGameBase.cpp`, `MiniGame.c` and the first three functions of `ZoneList.c` are now `src/game/MiniGame.c` (.text 0x80122E80..0x8012347C; the initializer is the last function, where the compiler puts it). `.data` has clCGame's base list and __vt__9clCGameKP before the factory's jump table, the sign of `-inline deferred` (docs/notes/rtti_classes.md), so the functions are written from the last address to the first and `clCGame::Update` / `Draw` (empty, but not inline: inline ones come out first in deferred mode) are defined at the top. Moving `MiniGame_GetCourseData` from a C unit into this C++ unit swapped two saved registers; `g_roundIndex > 3 ? 1 : 0` in the shared inline helper instead of the bare comparison gives the target's order (in C++ the comparison is `bool` and converting it makes one more temporary).
+
+## 122. Memberwise copies of a big class: where the code generator starts a new block, and what the implicit `operator=` costs per member (card_read_state_machine, asm, NON_MATCHING C++ 62.19 -> 92.83 with the target's instruction count, GC/2.6, 12-01)
+
+The function copies the 0x1DC-byte player data three times (`SetCourseParams_bss_805D275C = g_playerData`, and two snapshots into `lbl_80598A60.player`). In the target the first copy is two groups (4 + 30 load/store pairs for 0..0x64, then 16 record words + the two `__copy` calls), each snapshot is ONE group of 46 loads. The groups are basic blocks: the pre-RA scheduler moves every load of a block in front of its stores, so the block boundaries decide the shape.
+
+**Block formation** (CodeGen.c `newstatement`, Peephole.c `peepholemergeblocks`; read with the traced compiler and temporary dumps):
+- at the start of a statement a new PCode block is opened when the current block holds MORE THAN 100 raw pcodes;
+- later, consecutive blocks are merged only while the combined (cleaned-up) count is 100 or less, and instructions are moved up to the first call.
+So a long run of small statements is cut after the statement that crosses 100 raw pcodes, and one huge statement is never cut.
+
+**What a copy costs**:
+- C++ implicit `operator=` (generated for every class): one expression statement per member region. A scalar member copied global to global is 7 raw pcodes (6 for the first one; the 7th is the CSE temporary for `&g + off` when that address is used again later in the function). A non-class array member (`unsigned int rec[16]`, `unsigned char flags[0x79]`) is ONE block-move statement.
+- A struct of structs or a C struct assignment is copied as words in one statement (see section 13 and the CardSave_Tick_CaptureAndStart row in docs/gave_up.md).
+With 30 scalar members for 0..0x64 the cut falls after 15 + 15 members (6 + 14 x 7 = 104 > 100 at the start of the 16th), `rec[16]` and the byte arrays form the second block: the target's first copy. The snapshot is one block when its destination is a pointer temporary (`*(T *)&lbl.player = g;` here).
+
+**Sharing between the copies and the conditions** (IRO CSE):
+- `&g + off` is shared across statements only for identical expression trees on the SAME declared object. A second extern declaration of the same address (`_pN` alias) is another object, and a pointer cast on the source breaks the sharing. Use one alias set and one type for every access in the function.
+- offset 0 (the bare object address) is never shared: it gets a fresh `lis/addi`, or `lwzu` when more loads follow through that register.
+- the bytes the conditions test after the copy (`g.byte198 > 0 && g.byte199 == 0`) reuse the copy's loads only with typed direct member access on that same object.
+
+**Left** (14 lines when registers are ignored): in both snapshots the target reads words 0, 4 and 8 through one freshly made `&g_playerData` (`lis r3; lwzu r29, g@l(r3); lwz r28, 4(r3); lwz r27, 8(r3)`; the first snapshot reuses the base of the inventory copy), and the other members through the base kept in r15 since the first copy. Ours reads words 4 and 8 through r15 too, i.e. the target does not share `&g + 4` / `&g + 8` between the first copy and the snapshots but shares `&g + 0xc` and up. Also `lis` registers r3/r4 are swapped in the first copy and r25/r26 in its inventory part. No effect on this: first three words as `int[3]`, a 3-word struct (with or without its own `operator=`), a base class, three one-word structs (plain or with `operator=`), `char[4]` x 3, `int[2]` / pair struct / `long long` at 4 (the grouped forms cost fewer pcodes, move the cut and give 844 instructions instead of 812), another view type for the snapshot only (loses all sharing), local pointer variables, locals for the condition bytes.
+
+## 123. A function that loads section anchors in its prologue needs the owning unit, file-local objects, and no extra copy of a parameter (KartDriver_InitFull, asm -> 100 %, 6f3235a)
+
+The target starts with `lis r11, <unit .data start>@ha; lis r10, <unit .rodata start>@ha` and later `addi r18, r11, ...; addi r30, r10, ...`, and every table and string is read as `off(r18)` / `off(r30)`. A draft that keeps one explicit `const char *pool = (const char *)first_object;` per section gets close (97 %) but never the registers.
+
+**What the anchors are** (TOC.c `add_anchor_reference`, CodeGen.c `load_TOC_pointers`): objects DEFINED in the unit with internal linkage (statics, string literals) are addressed through one anchor per section, the section start of the unit. The anchor is loaded in the prologue once the function refers to 3 distinct pooled objects of that section; when one section's group is full, the limit for the other groups drops to 1 or 2. So:
+- the function has to live in the unit that defines the data. Here 31 over-split units became one (`tools/merge_tus.py`, 474dc2e); the anchor offsets in the target (`0x274(r18)`, `0xD8C(r30)`) are offsets from that merged unit's section starts, which is also the way to find the unit's real extent;
+- the objects must be separate file-local objects (`static char *tbl[13]`, `static const char name[20]`), not one big blob and not `extern` definitions. A blob counts as one object and stays under the limit;
+- an object some other unit points at stays global and is simply not reached through the anchor.
+
+**The last two instructions** (Scheduler.c `selectinstruction`, pre-RA pass): with the anchors in place the prologue was `lis r10, data; mr r20, r7; lis r7, rodata; mr r31, r3` instead of `lis r11; lis r10; mr r31, r3; mr r20, r7`. Cause: the draft took `void *self_` and copied it (`KartDriver *self = (KartDriver *)self_;`). The copy makes the chain `mr self_,r3 -> mr self,self_ -> mr r6,self` three long, the critical path of the first block becomes 3, only that chain is critical, and the scheduler then prefers a parameter move over the anchor `lis` on the opcode-rank tie. The rodata `lis` lands after the move out of r7, its temporary no longer interferes with r7 and is coloured r7. With the parameter typed directly (`KartDriver *self`) every chain is 2 long, all are critical, and the `lis` wins on "uncovers a successor": both anchors are scheduled first and get r10/r11.
+
+**Other levers on the way (97.19 -> 99.69)**: the callee prototype with the float parameters before the pointer (`Object_DriveAnimAndSkin(Normal3D*, float, float, Normal3D*)`, rule `callee-proto-float-before-int`); table elements read as `tbl[characterId][k]` in the loop instead of four hoisted locals; `new HUD28()` stored first and the fields set through a second typed local.
+
+**Sign to look for**: two `lis` to section starts at the top of a function plus `addi rN, rM, 0` style bases, in a unit whose splits end right after it; or a draft whose only diff is which volatile register holds an anchor's high half.
+
+## 124. What a block boundary decides: a kept `frsp` after a float store, and sums computed apart from their uses (CarObject_MainUpdate, NON_MATCHING 86.19 -> 87.60)
+
+Quaternion to matrix, target (after `bl cos`): `frsp f29, f1` (the cosine, stored to `q.w` much later), `lfs` x/y/z from the quaternion, `frsp f27, f29`, seven products, seven sums in the order xy+wz, xy-wz, xz+wy, xz-wy, xx+zz, xx+yy, yy+zz, then the products yz and wx, then the nine results in statement order with yz-wx / yz+wx computed in between.
+
+**The second `frsp` is not a cast.** Reading a float that was just stored (`q->w = c; ... q->w`) is forwarded by value numbering as `FRSP load_temp, stored_reg` (PCodeInfo.c `makecopyforload` kind 5; a `stfs` rounds, so the copy has to). Constant propagation then turns it into a plain move when the stored register was itself defined by a single-precision instruction IN THE SAME BLOCK (ConstantPropagation.c `issingleoperand`, per-block table). So:
+- store and read in one block: the `frsp` disappears and the read is the stored register;
+- a block boundary between them (here: a loop; loops are still loops at that point and are unrolled later): the `frsp` stays, and its result is the IRO temporary of the load, i.e. one of the LOWEST float virtual registers, next to the temporaries of the other repeated loads (`q->x`, `q->y`, `q->z`).
+Writing `(float)(double)q->w` instead also gives an `frsp`, but into a backend temporary (a high virtual register, coloured early, a volatile register): the wrong register and one volatile register too few for everything else.
+
+**Sums apart from their uses.** In one block a named `float s = a + b;` used once is put back into its use, and the sums are scheduled in the order of the statements that use them. The target's order (grouped by operand pair, not by result) and its late yz/wx products say that the seven sums and the nine results were in different blocks before the blocks were merged: a second loop sits between them.
+
+**Reading register numbers** (confirmed with the traced compiler on this function): float virtual registers are coloured from the highest number down, each taking the lowest free volatile register; when none is free, the lowest already-used saved register, else the next new one (f31 downwards). Backend temporaries have the highest numbers, named locals of an inline come next (first declared = lowest), IRO temporaries for repeated loads are the lowest. So "which values sit in f27..f31 although no call follows" names the lowest virtual registers of the block, and nine results in f8..f0 in store order are nine temporaries created in that order.
+
+**Sign to look for**: `frsp fA, fB` where fB was already rounded and is stored with `stfs` nearby; operations grouped by operand rather than by the statement that uses them.
+
+
+## 125. `li r4, 0` instead of `li r0, 0` for a stored constant: the NEXT statement's value went through a temporary (ItemEffectBus_ApplyItemEventClear, asm -> C 100 %, 877294e)
+
+Target, one switch case: `lwz r3, 0(r30); li r4, 0; lwz r31, lbl_806D3500(r2); stb r4, 0x2b1(r3); b tail`. Every draft gave `li r0, 0` / `stb r0`. Four threads tried about 80 forms of the STORE (inline setters, parameter types, locals, pragmas, C++ members). The store was never the problem.
+
+**Why r0 is automatic**: virtual registers are coloured from the highest number down and take the lowest free register. The zero is a backend temporary of the store statement, its only neighbours are `bus`, `bits` (saved registers) and the loaded pointer (r3, a base register cannot be r0), so r0 is free.
+
+**What the original had**: something coloured r0 that overlaps the zero and is gone from the final code. It is the load of the next statement. Written `bits |= lbl_806D3500;` (bits is 0 on that path, IRO folds the `or` away) the code generator emits `LWZ temp, lbl; MR bits, temp` instead of loading straight into `bits`. Then:
+- InterferenceGraph.c `coalescenodes` merges a move only when BOTH registers are temporaries; a move into a named local stays;
+- the load's temporary belongs to the later statement, so it has a HIGHER number than the zero and is coloured first: r0. The scheduler has put the load between `li` and `stb`, so the two overlap and the zero takes the next free register after r3: r4;
+- after colouring, the peephole `L_MR` folds `lwz r0, lbl; mr r31, r0` into `lwz r31, lbl`. Nothing of the temporary is left.
+Same instruction count, same order, one register different.
+
+Forms that give the temporary + move: `bits |= x`, `bits = bits | x`, `bits += x` (with `bits` known to be 0), or the high word of a 64-bit load. Forms that load straight into the local: `bits = x`, casts, `*&x`, an inline getter, a comma expression, `a = bits = x`.
+
+**Sign to look for**: a constant (or any short-lived value) in r4/r5 where r0 was free, next to a load into a named local or a saved register. Do not vary the statement that owns the odd register; ask which neighbouring statement could have had a value in r0 that a peephole removed afterwards (`lwz`+`mr`, `li`+`mr`: Peephole.c `L_MR`, `LI_MR`). The traced compiler shows it at once: `python3 tools/mwtrace.py UNIT FN --only PCODE` and look for an `MR named, temp` in the "pre" listing.
+
+Also needed for this function: the four `lbl_806D34F8..3504` as `extern const unsigned int` (a load from a const object may be scheduled before the pointer store; non-const 98.40), and the unit's `.data` starting at the jump table.
+
+## 126. A pointer `base + 0x90` that keeps its own register, and where a long member copy is cut into groups (CardSave_Tick_CaptureAndStart, asm -> C++ 100 %, 6debb75, fakematch)
+
+Target: `addi r28, r3, lbl@l; addi r31, r28, 0x90`, the first 30 members stored as `0x90+k(r28)`, everything after through `k(r31)`; all 30 loads before the 30 stores, then the 16 record words as a second group. Drafts folded the pointer (`0xF8(r31)`) and pulled two or three record words into the first group.
+
+**Why `dst = (T *)((char *)bk + 0x90)` is folded and how it survives** (AddPropagation.c + Alias.c, confirmed on GC/1.3.2):
+- an `ADDI reg, reg, imm` is folded into its loads/stores/`addi` uses, unless the ADDI carries a WHOLE-object alias of a global (`alias->type == AliasType_Object`), then never;
+- Alias.c gives an ADDI on an object address a PART alias (object, offset, size 1), so normally it folds. Aliases are not reset between the alias passes: when the same instruction gets a different offset in a later pass, the two are merged into the whole-object alias;
+- that happens when the pointer is derived in TWO steps from an address that something else also uses: `dst = (T *)((char *)&bk->captured + 0x2C); bk->captured = 1;`. IRO keeps `&bk->captured` as a shared temporary, the first add-propagation pass folds `tmp + 0x2C` into `base + 0x90` (alias changes from "tmp + 0x2C" to "base + 0x90"), the next alias pass merges, and from then on `dst` is unfoldable. Members written through the global (`bk->player.stats.head = ...`) still use the base register directly.
+A 1-byte declared object gives the whole-object alias too, but then every store is "anywhere in the object" and loads and stores interleave.
+
+**Where the groups are cut** (CodeGen.c `newstatement`, Peephole.c `peepholemergeblocks`): a new block starts at a statement whose block already holds more than 100 raw pcodes; later, neighbouring straight-line blocks are merged only while the sum of their (optimized) sizes is <= 100. So the first group of loads ends where a raw cut falls, if the merged size passes 100 there. A global-to-global scalar member costs 6 raw pcodes (lis/addi/load, lis/addi/store), through a pointer on one side 4, both sides 2; `T *p = &q->member` costs 1 (3 for a global) and only stays when it has several uses. For 30 head members to end a block exactly, the statements before them must cost 23..28 (13 members in the first block, 17 = 102 in the second). The landed form reaches 25 with destination and source pointers for two record halves; an `(signed char)` cast on byte members also adds pcodes but moves the byte loads forward in the schedule.
+
+**Tools**: one `fprintf` in `newstatement` (block index, pcodeCount) on the native build shows the counts per statement; `mwtrace_pcode("init")` before `globallyoptimizepcode` shows the unoptimized code, which is where `ADDI dst, tmp, 44` vs `ADDI dst, base, 144` is visible.
+
+**Sign to look for**: `addi rA, rB, imm` right after `addi rB, rX, sym@l` with later accesses through rA although `imm+k(rB)` would do; a group of loads that stops at a member boundary without a call in between.
+
+## 127. `this` still used through r3 after `mr r30,r3`, and the address `addi` in r5: pre-colouring scheduling order (clCab::Update, asm -> C++ 100 %, 564b1d8b4, fakematch)
+
+Target head (GC/1.3.2, the function has calls, so `this` lives in r30):
+
+    lis  r4, g_jvsOperatorBits@ha
+    addi r5, r4, g_jvsOperatorBits@l
+    mr   r30, r3
+    lhz  r4, 0xa(r5)      ; accel
+    lhz  r0, 0xc(r5)      ; brake
+    lhz  r5, 0x8(r5)      ; steer
+    stw  r5, 0x4(r3)      ; this through r3
+    lwz  r3, 0x10(r3)
+    cmpw r3, r5
+
+The draft had `mr r30,r3; addi r3,r4,@l` and every access through r30.
+
+What decides it (traced with the native compiler, per-pass dumps):
+
+1. The uses of `this` through r3 are NOT a second variable. After colouring a
+   peephole forwards the source of the entry move to the uses in the same
+   block for as long as r3 is not redefined (a function that only does
+   `steer = 5;` before its first call already shows `mr r31,r3; stw r0,4(r3)`).
+   So r3 only has to stay untouched in the first block.
+2. r3 stays untouched when the address register is not r3, and that is decided
+   BEFORE colouring: the pre-colouring scheduler (CodeGen.c, `schedule_factor
+   == 2`) orders the merged first block, and the entry move `MR this,r3` has no
+   predecessor. With the 750 model (2 instructions per cycle) it is issued in
+   cycle 0 next to the `lis`; the `addi` follows it, never overlaps the
+   physical r3 and gets r3 (lowest free non-r0 register). With one integer
+   instruction per cycle the `addi` is issued before the move, interferes
+   with r3 and gets r5 (r4 is the accelerator value).
+   `#pragma scheduling 603` on the function gives exactly that. On the whole
+   file it breaks the other functions, so the landed form has the pragma
+   around Update only and is marked fakematch.
+3. The value registers (accel r4, brake r0, steer r5, compare temporaries r3)
+   come from writing the two pedals as a loop over a local array:
+   `v[0] = accel; v[1] = brake; for (i = 0; i < 2; i++) if ((&accelMin)[i * 2] > v[i]) ...`.
+   The backend unrolls the loop and turns the array into registers; the brake
+   copy is then the highest virtual register and takes r0. Three named locals
+   with three written out blocks give accel r4 / brake r5 / steer r3 / temp r0.
+
+Tried without effect on the address register: local copies of `this` (plain,
+through `int`, `void *`, base class, reference, getter inline: all folded
+back), inline members for the steering part, walking pointers, three-range
+loops, loading `steerMin` before the store (changes the instruction order),
+and these pragmas: scheduling off / 604, optimize_for_size, optimization_level
+1..3, peephole off, the `opt_*` switches.
+
+How to recognise: `mr rS,r3` followed by `d(r3)` accesses in the first block
+while the draft uses `d(rS)`, and a neighbouring temporary one or two
+registers higher than in the draft. Compare the draft under
+`#pragma scheduling 603` first; it is one compile.
+
+## 128. Two register pairs swapped in a memberwise copy, and words 4/8 of a snapshot read through a fresh base: the first 12 bytes are a STRUCT (card_read_state_machine, asm -> C++ 100 %, fakematch for the block cut)
+
+Section 122 left this function at 92.83 % with the right instruction count. Three things were wrong, and one fact explains all of them.
+
+Target, first copy (`SetCourseParams_bss_805D275C = g_playerData`): `lis r3, g; lis r4, dst; addi r15, r3, g@l` (ours: r4/r3), later for the part from 0x18C `addi r26, r3, dst@l; lwz r25, 0x18c(r30)` (ours: r25/r26). Target, both snapshots: `lis r3, g; lwzu r29, g@l(r3); lwz r28, 4(r3); lwz r27, 8(r3)` while every other member is read through the base kept since the first copy.
+
+**What it is**: words 0/4/8 and words 0x18C/0x190/0x194 are 12-byte structs (`struct { unsigned int a, b, c; }`) inside the player data. A struct member of 8 bytes or more is copied by the implicit `operator=` as ONE block-move statement (InstrSelection.c `gen_ASS`, last branch + `move_block`), a scalar member as load-then-store:
+- block move: the destination address is made first, then the source address, then the words. Scalar: source first. That is the whole register difference: the temporaries are numbered in creation order, and volatile registers are handed out from the highest number down, saved ones the other way round;
+- the source of a block move at offset 0 is the bare object address, which IRO never shares (section 122), so each snapshot makes its own `&g_playerData` and reads 0, 4 and 8 through it (`lwzu`). At 0x18C the source is `&g + 0x18C`, an ordinary shared address, so there the snapshots look like the scalar members;
+- arrays of 12 bytes (`unsigned int w[3]`), one-word structs and a struct of three scalars written out as members do NOT do this (IRO expands them to word assignments with the shared `&g + 4` addresses). A struct member does.
+
+**How it was found**: the snapshot was first written by hand (`d->word004 = *(const unsigned int *)((const char *)&g + 4)`), which showed that "words 4 and 8 through a fresh base" alone gives 99.17 %. The two remaining swaps had the same direction (destination numbered before source) in two different blocks, and the only statement kind that evaluates the destination first is the block move.
+
+**The price** (and the fakematch): a 12-byte block move is 10 raw pcodes where three scalars were 20, so the 100-pcode cut of section 122 moves: the first raw block ends after 13 scalars instead of 12, the second holds 14 scalars = 98 raw pcodes, and the 16 record words stay in it instead of starting a block. No member type was found that makes up the missing 3 (every natural form is cheaper than a scalar, 7; an empty class member in a padding byte has the right cost but copies that byte). Landed form: the first copy is written base class by base class, and the record words go through `const unsigned int *rs = g.rec;` in two 8-word halves. A pointer with two uses is not folded by IRO, so `rs = &g + 0x68` is a statement of its own: 3 raw pcodes (`lis`, `addi`, `addi`) that push the block to 101, and the code generator cuts exactly before the record words. Later passes fold `rs` back, the final code has no trace of it. The snapshots use the plain implicit `operator=`.
+
+Also needed on the way: a derived-to-base POINTER cast emits a null check (`cmplwi; beq`) and splits the block, a REFERENCE cast (`(Base &)*d = src`) does not; and each byte array needs its own base class when the copy is written in pieces, otherwise its source address becomes `shared base + offset` instead of a fresh `&g + 0x121`.
+
+**Sign to look for**: a memberwise copy that matches except for which of two registers holds the destination base; `lwzu` on the source object at the start of a copy; a group of three (or two) words that behaves differently from the scalars around it. Check the raw block sizes after every change of member types: a temporary `mwtrace_pcode("init")` dump before `globallyoptimizepcode` on the native build (section 126, Tools), then count the `PCODE init` lines per block.
+
+## 129. Seven independent `fadds` in another order than the source, and saved registers handed out "backwards": a block scheduled twice, and locals that are compiler temporaries (CarObject_MainUpdate, asm -> C++ 100 %, fakematch)
+
+Section 124 left this function at 87.60 %. Four separate facts took it to 100 %.
+
+**1. Stack order and the row pointer (87.60 -> 99.24).** The three matrices are separate locals, and the row pointer of the multiply is a variable made at the top of the block (`const float *row = a2.f;`, target `addi r26, r1, 0xc0` BEFORE the sixteen copies), walked by the multiply. With one struct holding the three matrices the row loads depend on the output stores and nothing lines up.
+
+**2. A `SINGLETON_INSTANCE` that is not a `cntlzw` (99.24 -> 99.65).** `m = (g == 0) ? 0 : g` written as `if (g == 0) { m = 0; } else { m = g; }` gives the target's compare and branch.
+
+**3. Which saved register (r26/r27).** `colorgraph` (Coloring.c) takes for each node the LOWEST free register in a mask that holds the volatile registers plus the saved ones already handed out, and asks for a new saved register (r31 downwards) only when the mask is empty. Nodes are coloured in this order: the high-degree ones first (highest virtual register first), then compiler temporaries in creation order, then named locals in declaration order. Target: guard r30, obj r27, ev r27, sl2 r27, id r26, row r26. That needs the order guard, obj, ev, sl2, id, row: `id` (declared in an earlier block than `ev`) must come AFTER `ev` and `sl2`. Declaring the locals at the top of the function in that order does it for named locals.
+
+**4. The order of the seven adds, and the registers of the products.** Target: `xx f13, yy f12, zz f8, xy f4, wz f0, xz f7, wy f2`, sums `f5 f1 f6 f2 f4 f0 f3` in the order s1 s4 s8 s2 s5 s10 s0. With the seven sums as named locals in that order no colouring gives `xy = f4` (its neighbours would have to hold f1 and f3). Two things were hidden:
+- the sums are unnamed: nine products declared in the textbook order (`xx yy zz xy xz yz wx wy wz`), the diagonal as `m[0] = m[5] = m[10] = m[15] = 1.0f` (stores 15, 10, 5, 0: that is the `stfs f10, 0xa8` before `0x94`), then nine plain assignments `m[0] = 1.0f - 2.0f * (yy + zz); m[4] = 2.0f * (xy - wz); ...`. The pre-colouring scheduler lifts the sums above the multiplications, the registers follow the statement order (s0 and s4 are made while `xy` is alive), and yz/wx stay behind the sums because they uncover nothing;
+- the final order of the adds is NOT the source order. `scheduleinstructions(TRUE)` after colouring skips every block that is still marked scheduled, and `deletepcode`/`insertpcode` clear that mark. In the target one instruction of this block was deleted during colouring, so the block was scheduled a second time, now with real registers: the anti-dependencies (`f0` of wz before `f0` of s10, and so on) put s1 and s4 first. What was deleted is a register copy between two compiler temporaries: `buildinterferencegraph` (InterferenceGraph.c) coalesces a `mr` only when both sides are temporaries (or one is a real register), never when one side is a named local ("named" in the trace).
+
+The copy is the row pointer: the multiply takes `row` BY VALUE and walks it, so its parameter is a temporary initialised with `mr` from the caller's pointer. For that to coalesce, the caller's pointer must be a temporary too, which a local of the outermost function never is.
+
+**Landed form (fakematch):** the whole body is `static inline void CmuMainBody(...)` under `#pragma always_inline on` (plus `inline_max_size`), called from the real function. Every local of an inlined function is a temporary. Their creation order is the REVERSE of the declaration order, so the locals are declared `id, sl2, ev, obj, state, guard, slot, bus`, the matrices `t, b, a2` and the vectors `axis, colY, up` (stack slots are handed out the same way). The quaternion has a constructor, so its declaration cannot move: it lives in a nested inline (`CmuRotateByAxis`), which is expanded one level later and therefore gets the lowest stack slot. The natural source is most likely a chain of inline member functions (guard update, item hit, matrix copy, `operator*`), which produces the same temporaries; it was not reconstructed.
+
+**Tools.** `tools/mwtrace.py UNIT FN` prints `COALESCE ... named|interfere|merge`, `SBLOCK pre-RA|post-RA`, `SSKIP post-RA Bn ... already-scheduled` and `SPICK`. `MWCC_TRACE_RESCHED=<block>[,<block>]` (or `all`) makes the native build schedule those blocks again after colouring: if that alone gives the target order, look for a deleted copy, not for another statement order.
+
+**After landing an asm function as C in a unit with jump tables or RTTI:** `tools/extab_renumber.py --write` only moves the `@etb_/@eti_` keys. The other `@N` keys of the unit in `tools/extab_user_renames.json` (jump tables, RTTI names, exception strings) shift too; when they are stale the object keeps the `@N` names, `tools/data_order.json` cannot order `.data`, and main.dol fails in `.rodata/.data/.sdata` only. List the `@N` data symbols of the built object and edit the keys by hand.
+
+**Sign to look for:** a block of independent float operations whose order differs from every statement order you try while all registers match; registers of products that seem to need a neighbour that is not alive; a saved register one lower than the draft for a variable declared earlier than its neighbours.
+
+## 130. Pointer loads that run between stores through another pointer, and no source form gives it: the unit is built with the wrong compiler version (TornadoEffect_ComposeRenderMatrix, asm -> C 100 %; game/TornadoEffect is GC/2.6)
+
+Four passes on this function stayed at 93.75 %. The target's first block reads `e->scale` (three `lfs 0xEC/0xF0/0xF4(r3)`) BETWEEN the sixteen zero stores through `out`, so the loads have no memory edge to the stores. Under GC/1.3.2 about forty source forms were tried (restrict, const, references, `this`, by-value structs, other scalar types, pragmas): only a non-escaping stack local ever gave an edge-free load.
+
+**The cause was not the source.** `game/TornadoEffect.c` had `mw_version` GC/1.3.2 (the default) in configure.py. Compiled with GC/2.6 the same draft went from 93.75 to 96.55 % with one change, `const void *e`:
+
+- GC/2.5 and later (`make_distinct_virtual_alias`, Alias.c / CodeGen.c `move_assigned_argument`): a pointer PARAMETER whose target is const (or that is `__restrict`) gets its own alias object. Loads through it do not depend on stores through any other pointer. Before 2.5 only the decompiled 2.0 rule exists, and the real 1.3.2 binary has no such rule at all.
+- So "a load through a parameter passes a store through another parameter" is a version signature, not a puzzle about the source.
+
+**How to tell that a unit's version is wrong.** Any one of these is enough to try the other compiler:
+- a function of the unit only matches with a `__restrict` fakematch (here `TornadoEffect_SetMatrix1c`: under 1.3.2 it needed `float *__restrict e, const float *__restrict m`; under 2.6 the plain `float *e, const float *m` matches, and the restrict form does NOT: all sixteen loads come first);
+- small numbering differences that no declaration order moves (here `mr r8` against the target's `mr r9`): with GC/2.5+ the real diff dropped from 378 to 325 lines before any source change;
+- loads through one pointer scheduled between stores through another.
+
+Test without touching configure.py: `NM_MWVER=2.6 python3 tools/nonmatching_check.py UNIT --diff FN` (2.0, 2.5, 2.6, 2.7 are all in build/compilers/GC). Then set `mw_version="GC/2.6"` on the unit's `Object(...)` line and check that every other function of the unit still matches (`bash tools/helpers/b.sh`). tools/mwtrace.py models 2.6, so for such a unit its trace is the truth.
+
+**The rest of the function under 2.6 (96.55 -> 100).**
+1. `addi r30, r1, a` right after the first product and `addi r19, r1, r` after the `Saturate_Double` call, both then WALKED by the product (`lfs 0(r30)` ... `addi r30, r30, 0x20`): the pointers are compiler temporaries that coalesce with the product's row pointer (section 129). A named local of the function never merges (`mr r18, r30` stays), a plain `&a` argument is substituted by the inliner and no register is kept, and an inline PARAMETER bound to `&a` is substituted too. What stays in a register and still merges is a LOCAL of an inlined function assigned once (`ap = &a;`). Landed as section 129: the body is an always-inline function.
+2. After the walk the copy-back and the final copy go to the stack directly (`stfs f30, 0x114(r1)`) and the loads of the final copy are forwarded from those stores with `frsp`. Write the final copy through the same pointer (`out->f[k] = ap->f[k]`); `a.f[k]` is value-numbered onto the walking register and is not forwarded. The `(float)(double)` cast of the old draft was never there: the `frsp` is the forwarded store.
+3. rp in r19 (not r22): after coalescing the node keeps the LOWER virtual register, which is the product's parameter temporary. Temporaries are numbered so that later-created objects get lower numbers, and the remaining nodes are coloured highest number first. The second product therefore has to be expanded AFTER the third: it sits one inline level deeper (`TE_MtxMulNested`), because nested inlines are expanded one level later.
+4. Three floats stored to the stack at 0x10/0xC/0x8 and never read (the kart position): a struct that is only written is removed completely by 2.6. It stays when its address is held by a pointer local (`struct TEVec3r *pp = &p;` and every access through `pp`), and the offsets say the members are z, y, x.
+5. Filler order in the first block (`mr r5, r6` before `mr r9, r29`): the product's `n = 0; i = 0; row = a->f; output = t;` as statements in that order (or in the `for` initialiser). Declaration initialisers put `row` first.
+
+**Literals.** The unit does not own its `.sdata2`; tools/postprocess_sdata2.py renames the anonymous literals to the pool's `lbl_806Dxxxx`. Use real literals, not `extern const float lbl_...`: an extern object used twice around a call is loaded once into a saved register (`lfs f31`), a literal is loaded again. A C function in a unit built with `-Cpp_exceptions on` gets its extab entry from the compiler under 2.6, so the hand-written `.extab_user` pair of the old asm function has to go (otherwise the DOL grows by the duplicate), then `tools/extab_renumber.py SRC --write` and the jump table `@N` keys by hand (section 129).
+
+**Sign to look for:** a function that resists every source form in one specific way that depends on alias analysis (load/store order through two pointers), in a unit whose other functions are small or needed `__restrict`. Check the compiler version before the fifth source form, not after the fortieth.
+
+**Audit of the `__restrict` users, 2026-12-02.** Every GC/1.3.2 unit whose source used `__restrict` was compiled with GC/2.6 and `-D__restrict=`. Five more units turned out to be GC/2.6 and lost the qualifier (source pointer made pointer-to-const where it was not): `game/AssocTree.c`, `game/Vec2.c`, `game/Vec3_ScaleXZ.c`, `game/Vec3_Subtract_DestFirst.c` (`Vec3_Copy`), `game/Mtx4x4_TransposeTo4x3.c`. The other seven units match under BOTH versions with const-qualified pointers in place of `__restrict`, so the qualifier is gone there too and their version stays unknown (nothing in them depends on it): a pointer-to-const PARAMETER in `mapeffect/PointListConstruct.cpp` (the constructor is now `PointList(const SpawnPoint *)`, rename key `__ct__9PointListFPC10SpawnPoint`), `PodiumPose.c` (`const Vec3 *pos`), `Terrain_RaycastWall.c` (`const float *from, const float *to`) and `RankLog.cpp` (`RankLog_OnMatchEnd`, `const KartResult *`); a const pointer LOCAL or inline parameter (`T *const p = &global;`) in `AssocTree_FreeAll.c`, `card_save_trigger.c`, `Sci2Card_BuildRetryReceiptLine.c` and `RankLog.cpp` (`RankLog_InitStartRace`). Under GC/1.3.2 these work because the load is marked const, not through an alias set: the six units switched to 2.6 above still FAIL under 1.3.2 with the same pointer-to-const sources. No `__restrict` is left in `src/game` units built with GC/1.3.2. Order of things to try before `__restrict`: pointer-to-const parameter, `T *const` local, then GC/2.6. Units without `__restrict` were not audited: most small functions compile to the same bytes under both versions, so a wrong version only shows in a function that depends on alias analysis.
+
+**Audit of the pragma fakematches, 2026-12-02 (does a wrong compiler version explain them? No).** All 79 sources with `#pragma scheduling`, `opt_*`, `optimization_level`, `peephole` or `__restrict` were compiled with those lines and qualifiers removed, each under GC/1.3.2 and under GC/2.6, and scored per function against the target. Result: in no unit does the other compiler version make a pragma unnecessary (the set of failing functions is the same under both versions in all 38 GC/1.3.2 units, and the 38 units already on GC/2.x do not match under 1.3.2 either, except `Vec3_ToYawPitch.c`, which matches under both). So the remaining `scheduling` / `opt_*` fakematches are not version artefacts. Five leftovers that matched without the line were cleaned up: `opt_dead_assignments off` (twice) in `CSSceneGetTitle_8014ADB4.cpp`, `opt_common_subs off` in `mapeffect/clDKOstrich.cpp`, and `__restrict` in `Vec3_ToYawPitch.c`, `clYokome.cpp` (fn_8020A6CC) and `kartmove/carobject.cpp` (fn_8019EB9C). They had become unnecessary through later source changes. The audit script is short: strip the lines in the working tree, take the unit's compile command from `tools/nonmatching_check.py` `compile_cmd`, swap the compiler path, score with `scores()`, then `git checkout` the files.
+
+## 131. A float copy that needed hand-ordered temporaries, and "unread" stack copies that needed one shared struct: write the local through a pointer local (KartItem_PerFrameStep, KartItem_OnKartHit, GC/2.6, two fakematches removed)
+
+Two marked fakematches in `game/auto_ONKARTHIT_block.c` were one fact seen from two sides.
+
+- `KartItem_PerFrameStep` copies the movement matrix (16 floats) into a local. Target: eight `lfs` (f7..f0), then stores and the next eight loads in turn, registers reused. As `mtxs.m[i] = mv->mtx[i]` (loop or sixteen statements) every load waits for the previous store (`lfs f0; stfs f0; lfs f0; ...`), and the landed form was fifteen temporaries declared in a load-bearing order.
+- `KartItem_OnKartHit` copies two matrices into locals that are partly never read. As plain arrays the unread slots disappear, so the three blocks were members of one struct.
+
+**Cause (Alias.c, GC/2.5+).** A store gets an object alias when its base is the address of a local; a load through an unrelated pointer has the worst-case alias. The two conflict only when the object is in the worst-case set, and an object joins that set when its address is given away (passed to a function, stored). In PerFrameStep the matrix shared a struct with another matrix that IS passed to functions, so the whole struct was worst-case and every store blocked the next load.
+
+**Natural form.** Each block is its own local, and it is written and read through a pointer local: `float prev[16]; float *mp = prev; for (i = 0; i < 16; i++) mp[i] = mv->mtx[i];`. A local whose address is only held by a pointer local (a) keeps its stores even when nothing reads them, and (b) is not in the worst-case set, so loads through other pointers run ahead of its stores. The same thing kept the kart position slots in section 130, item 4. In a non-inlined function the earlier-declared array gets the higher stack offset.
+
+**Sign to look for:** a copy into a local that needs named temporaries to get "N loads first"; locals that only stay in memory when packed into one struct or marked volatile; a struct of unrelated float blocks.
+
+**Bookkeeping.** Adding or removing locals renumbers the unit's `@N` symbols: `tools/extab_renumber.py SRC --write`, then check the data keys by hand (`objdump -t` of the object, the `@N` in .data/.rodata). `--write` can put an extab name on a key that a data rename used (here `@3120`): re-add the data name under its new number.
+
+**Scalars too (KartItem_PerFrameStep, two mode snapshots).** Two `volatile unsigned int` locals that had to sit in stack slots across a call (`stw 0x14 / stw 0x10`, reloaded after the call) come out the same as plain locals written and read through pointer locals (`unsigned int a; unsigned int *pa = &a; *pa = ...; if (*pa == 4)`): 100% without `volatile`. A reload straight after the store, with no call in between, is NOT reproduced this way (the sqrtf result slot in KartItem_Tick is forwarded, one `lfs` short); that one needs the `volatile float y` of the SDK's sqrtf.
+
+**Tried here without result.** CarObject_HandleItemEffect expands one cancel routine three times with three colourings. One body for all three sites gives 99.41% at best; calling it through one, two or three wrapper levels (all 64 combinations of depth per site) changes nothing beyond the first wrapper, so nesting depth is not what tells the three sites apart.
+
+## 132. An aggregate copy that needed four word temporaries and `opt_propagation off`: leave the index unnamed and the source non-const (Terrain_WallEdgeTest, GC/1.3.2, one fakematch and one pragma removed)
+
+Target: `lwz r6, index; lwzu r4, zeroSeg@l(r3); addi r5, r6, 1; clrlwi r7, r5, 31; ...` with the four word loads and stores of a 16-byte struct copy spread through the index arithmetic. The landed form copied the words through four named `unsigned int` temporaries of a union, named `index`, `nextIndex`, `other`, `off`, `from`, `to`, and switched propagation off.
+
+Natural form, 100% with no pragma:
+
+```c
+other = (stepper->index + 1) & 1;
+seg = emptyWallSegment;                       /* static TerrainSegment, not const */
+seg.ax = stepper->samples[other].x;
+seg.az = stepper->samples[other].z;
+seg.bx = stepper->samples[stepper->index].x;
+seg.bz = stepper->samples[stepper->index].z;
+```
+
+What decided it (36 combinations swept, same score under GC 1.3 to 2.7):
+
+- **`stepper->index` unnamed.** As a named local, `index` has the lowest virtual register of the group and is coloured last (r7); as a common-subexpression temporary it sits above the named `other` and gets r6, with `other` in r7.
+- **No `from` / `to` pointers.** A named `from` is live across the copy's third word and takes the register the first word should get; with the element addresses left inside the member expressions the copy words get r4, r0, r5, r3.
+- **The copy after the parity statement**, as a struct assignment. `TerrainSegment seg = {0,0,0,0};` at the top of the function copies before the index is read and addresses the source with `lis r4; addi r6` (87%).
+- **Source not const.** With `static const` the first word load runs ahead of the index load (the copy is scheduled as a constant load).
+
+**Sign to look for:** a struct copy written as word temporaries through a union; a function that needs `opt_propagation off` only to keep hand-made temporaries apart. Try the plain struct assignment first, then un-name the locals around it one at a time.
+
+## 133. Byte reads that needed integer-address casts to stop IRO sharing them: the bytes are bit-fields (clFlowBtPlease ranking_display, PcbSlot, one fakematch removed)
+
+The ranking screen passes six pieces of a PCB slot header to the player plate constructor. Target: `lbz 4` twice (low nibble and high nibble read separately), `lhz 6` for a 4-bit value that straddles bytes 6 and 7, `lbz 6` for two 2-bit values. Written as `slot[4] & 15`, `(slot[4] >> 4) & 15`, `(slot[6] >> 6) & 3` the byte loads are shared and hoisted (94.8%); the landed form built one address as an integer and read byte 6 through a `const char *` cast.
+
+**Natural form.** The header is a struct of bit-fields, and MWCC reads each bit-field with the width of its declared type:
+
+```c
+unsigned char character : 4;  unsigned char screen : 4;        /* byte 4 */
+unsigned char pad_005;
+unsigned char plateArg8 : 2;  unsigned char pad_006 : 3;       /* byte 6, lbz */
+unsigned char variant : 2;
+unsigned short label : 4;     unsigned short pad_007 : 5;      /* bytes 6..7, lhz */
+```
+
+`unsigned char` and `unsigned short` fields share the 16-bit unit at offset 6 (the `sizeof` stays 8 for the first eight bytes). With `((PcbSlot *)slot)->screen` etc. every read comes out as in the target with no cast tricks: 100%.
+
+**Sign to look for:** the same byte loaded twice for two masks; a 16-bit load at an even offset next to byte loads of the same offset; `(x >> n) & m` of raw bytes that needs `volatile`, integer-address or signedness casts to keep the loads apart. Other users of the PCB slot header (`PCB_HDR_SCENE`, `(slot[0] >> 4) & 7`, `(slot[3] >> 7) & 1`) are candidates for the same treatment.
+
+**Bookkeeping.** Using two more distinct types in the unit moved every `@N` by two; `extab_renumber.py --write` again put extab names on two data keys (`@811`, `@812`), fixed by hand from `objdump -t`.
+
+## 134. Pointer-table lookups written as byte offsets, nested helper inlines and `opt_dead_assignments off`: the tables are multi-dimensional arrays (AI_CalcLapSpeedBonus, GC/1.3.2, two fakematches and one pragma removed)
+
+The three rule-pointer tables were flat arrays read as `*(T *)((char *)table + variant * 32 + (cup - 1) * 4)`, `... + variant * 256 + (cup - 1) * 32 + round * 4` and a three-inline construction for `cc * 128 + (cup - 1) * 16 + section * 4`, plus a pragma.
+
+The strides give the shapes: `RaceCourse[3][8]`, `RaceFallback[3][8][8]`, `NonRace[3][8][4]` (24, 192 and 96 pointers; the flat initialiser lists stay as they are, brace elision). With the real shapes the natural subscripts match with no pragma:
+
+```c
+int course = cup - 1;                              /* a block local at each use */
+kAILapBonusRuleTable_RaceCourse[variant][course]
+kAILapBonusRuleTable_RaceFallback[variant][course][round]
+kAILapBonusRuleTable_NonRace[g_ccClass][course][round >= 4 ? round - 4 : round]
+```
+
+- `cup - 1` **inside** the subscript is folded into the load displacement (`lwz r11, -0x20(r7)`, 99.16%); as a named value it is subtracted first, as in the target (`subi r9, r9, 1; slwi r9, r9, 5`).
+- One `course` for the whole function, or one shared by both race lookups, is worse (93.9% / 97.9%): each lookup needs its own block local.
+- The section wrap is the conditional expression inside the subscript; a `section` local with `if (section >= 4) section -= 4;` gives 95%.
+
+**Sign to look for:** a table read through `(char *)table + a * K1 + b * K2` with K1 a multiple of K2; helper inlines that only exist to order the terms of an address sum. Divide the strides, declare the dimensions, then try named and unnamed index terms.
+
+Sweep hygiene: a sweep script must fail on a compile error. Two "100%" results in this session were a stale report after `int course = ...;` in the middle of a C block did not compile.
+
+## 135. A member offset folded into the index (`addi rI, rI, off; lfsx f1, rBase, rI`): the global array is read through a cast (AI_CalcLapSpeedBonus FindBonus, one duplicate inline removed)
+
+The common-table copy of the rule search read its result with `addi r8, r8, 0x10; lfsx f1, r11, r8`, where every other copy (same inline, table passed as a pointer value) has `add r8, r11, r8; lfs f1, 0x10(r8)`. It had been written as a second inline that named the table and read the float through `((const float *)table)[i * 5 + 4]`.
+
+What decides it is a cast node on the array's address, of any type, even its own:
+
+| read | result |
+|---|---|
+| `table[i].bonus`, `(table + i)->bonus`, `(&table[0])[i].bonus`, `p->bonus` | displacement form (99.57% or worse) |
+| `((const AILapRule *)table)[i].bonus` | index form, 100% |
+| `((const AILapRule *)(const void *)table)[i].bonus`, a `[5]`-float row view, a view with `float bonus[1]` | index form, 100% |
+
+So the natural call is the ONE inline with the table converted in the argument: `FindBonus(cc, (const AILapRule *)kAILapBonusRules_NonRaceCommon, ...)`. Plain `FindBonus(cc, kAILapBonusRules_NonRaceCommon, ...)` (array decay) gives the displacement form. The cast is still marked: the original table probably has a declared type that the call has to convert.
+
+**Sign to look for:** one expansion of an inline differs from its siblings only in `addi idx, off; l*x base, idx` against `add; l* off(r)`; a scalar-array view of a struct table. Try the sibling inline with a cast argument.
+
+**Not the same thing:** the "scaled index first" element addresses (`mulli rI; add rP, rB, rI` with the table address in a register of its own: bitread fn_8018B31C, Scene_8015B70C Update__18clCSSceneCourceAdjFv, amnet TracePacket, RankLog get_title_name_global). The same-type cast changes nothing there, nor do eleven table-walk spellings of fn_8018B31C (pointer, index loop, row local, base local, base inline, row inline). In all of them the landed form keeps the scaled index in a variable with two definitions, so the add reads two ready registers; a natural source that gives the index two definitions has not been found.
+
+## 136. A self-recursive function hand-expanded into inline levels, because one level kept a `vmtx != NULL` test: write the test as `if (vmtx)` (HSD_JObjDispAll, GC/1.3.2, one fakematch removed)
+
+The target inlines HSD_JObjDispAll into itself to CW's depth limit: the top level and two inlined levels, with the instance helper JObjMakeInstanceMtx inlined where the depth allows and called out of line (and `HSD_JObjSetupMatrix` called instead of inlined) below that. The plain recursive source gave that whole shape except one thing: on the instance path of the inlined level, where `vmtx` is the caller's local `Mtx`, the target has no `vmtx` test, and ours kept `addic. r0, r1, 296; beq` and both branches (10 instructions). That was the reason for three hand-written level inlines.
+
+| helper test | result |
+|---|---|
+| `if (vmtx != NULL) { concat } else { camera }` | test kept, 10 instructions longer |
+| `if (vmtx == NULL) { camera } else { concat }`, early return, `else if ((cobj = ...))` | 10 to 80 lines |
+| `if (vmtx) { concat } else { camera }` | folded, 100% (the out-of-line helper is unchanged too) |
+
+**Sign to look for:** hand-expanded copies of a recursive function or of an inline, where one copy drops a null test of an argument that is a local array or `&local` in the caller. Try the bare `if (p)` spelling before writing levels out.
+
+## 137. "Scaled index first, then the table" (`mulli rI; add rP, rB, rI` with the table address in a register of its own): what the compiler does, and the one case that was an inlined sibling (RankLog get_title_name_global, GC/1.3.2, one fakematch removed)
+
+Four units keep a row address as `i = idx * size; i += (u32)table;` (fakematch).
+The cause, read from the decompiled compiler (`build/mweppc/src/compiler/backend/Operands.c`
+`combine`, `InstrSelection.c` `gen_ADD` / `gen_ASS`) and checked with `tools/mwtrace.py`:
+
+- `p = &table[i]` (any pointer-typed add whose result is assigned to a register
+  variable, an IRO CSE temporary or an inline parameter): `gen_ASS` passes the
+  variable's register down, and `combine(table, index, out)` emits
+  `addi out, anchor, table; add out, out, rI`. The table address and the row
+  pointer are the SAME virtual register, so no colouring can produce the target.
+  Operand order, casts between pointer types, `table + i`, `i + table`, a row
+  pointer, a reference, an inline accessor, a comma or `?:` all end here
+  (about 60 forms tried in a stand-alone probe).
+- The table address gets a fresh register only when (a) the add has no
+  destination register (it sits under a load: `table[i].member` read directly),
+  (b) the index operand already lives in the destination register (the fakematch
+  form), or (c) the add is integer-typed.
+- For direct member reads IRO `CombineConstants` (`IroTransform.c`) rewrites the
+  address to `(table + off) + index`. `combine(table, off)` materialises the
+  table (`addi rF`) BEFORE the index is evaluated, then `add rR, rF, rI` with the
+  member offset as the load displacement. With an offset-0 member the add stays
+  `table + index` and the table register is created AFTER the index. With a cast
+  on the table (135) the offset goes to the index instead.
+- A later `addi rF, anchor, table` whose value is already in a saved register
+  becomes `mr rF, rSaved` (PCode value numbering): `mr r0, r28; add r3, r0, r25;
+  lwz r30, 4(r3)` is two direct member reads of the global table next to a
+  local that also holds the table address.
+
+RankLog: the `mr r0, r28; add r3, r0, r25` pair is exactly the direct read
+`RankLog_titleEntries[title].en`. What was left were the saved registers, and
+those came from the function not being written out at all: get_title_name_global
+carries the same `Line.719` / `Line.723` messages as get_title_name, so it is
+`return get_title_name(self, g_playerData.b19B, g_playerData.b19C, 0, g_playerData.byte1B1);`
+expanded in place, and the title string comes from an inline accessor shaped
+like the existing NameStr. Inline locals and parameters become temporaries in
+the order tstr, tbl, off, title, count, name; the accessor's result puts the
+string below `count`, which is what the target's r31/r30 needed. The unit is
+built with `-inline deferred,noauto`, so the pair sits inside
+`#pragma auto_inline on` / `reset` (an `inline` get_title_name would not be
+emitted out of line).
+
+Tell-tale for the same situation elsewhere: two functions with identical
+`__LINE__`-style message strings, one of them taking its arguments from globals.
+
+Still open (the row pointer is assigned, so form (a) does not apply, and no
+natural pointer-typed source reaches (b) or (c)): bitread fn_8018B31C,
+Scene_8015B70C Update__18clCSSceneCourceAdjFv (needs the index load created before the table
+register; every direct or inline form creates it after), amnet_nm3 TracePacket.
+
+amnet_nm3 TracePacket (tried after the above): the direct stores
+`g_amNetTrace[i].seq = n; ...` with `u32 i = n & 7;` (the form the
+sibling units amnet_reset / amnet_setup_nm already use for ProbeTraceAdd) give
+the target's `add r8, r3, r8` and every store. One instruction pair is left:
+the memcpy destination comes out as `addi r3, rI, 0x10; add r3, rF, r3` instead
+of `addi r3, r8, 0x10`. In the sibling units the same source gives
+`addi r3, rR, 0x10`: there the table is extern (lis/addi in an earlier block);
+in amnet_nm3 it is defined in the unit, so its address is `addi rF, anchor, 0`
+in the same block and the destination is not rewritten to row + 0x10. Seven
+spellings of the destination (`&t[i].data[0]`, `(u8 *)&t[i] + 0x10`, a row
+pointer used only for memcpy ...) all give the same code. fn_8028C644 99.53%,
+fn_8028C1B8 98.30% with that form, so the fakematch stays.
+
+## 138. "All loads first, then all stores" against "store as it goes": a load outside its object's known bounds is not moved across a store (clDNBress static initializer, one hand-written unit removed)
+
+**Seen as**: a run of `out[i] = f(in[i])` statements (here a static
+initializer) where the target loads every input before the first store and
+runs out of volatile FPRs (f27..f31 saved), and ours interleaves loads and
+stores and is shorter (0x10C against 0x154). Or the reverse.
+
+**Cause**: MWCC's scheduler moves a load above earlier stores only when it
+can tell that the two do not overlap. For a named object that means the
+access lies inside the object's declared size. `A[2].x` on `const Vec3f
+A[2]` (an out-of-range read, a bug in the original) stays behind every
+store; the same read on `extern const Vec3f A[];` (size unknown) or on an
+object declared large enough is hoisted. The enclosing object counts:
+`k.A[2]` inside a struct that is large enough is hoisted too (but then both
+lists share one base register).
+
+**What decides it** (GC/2.6, `-O4,p`, tried on the initializer):
+
+| declaration seen by the code generator | result |
+|---|---|
+| `extern const float A[12];` in another unit | hoisted (0x154) |
+| `extern const Vec3f A[];` with no definition in the TU | hoisted |
+| definition in the TU, any spelling (`[2]`, `[]`, static member `[]`, `extern []` before or after the use, a cast to `[4]` or to `float *`, `(A + 2)->x`, an inline taking `&A[2]`) | not hoisted (0xFC/0x10C) |
+| block-scope `extern const Vec3f A[];` inside an inline function, the definition later in the TU | hoisted |
+
+**Use**: when a hand-written function in a unit of its own matches and the
+same statements inside the TU do not, look for reads past the end of a
+table before blaming flags. The block-scope declaration is a fakematch
+unless the original source is known to have had one.
+
+## 139. A `bl` to an earlier function that `-inline auto` would swallow: look at how the callee is written before reaching for `dont_inline` (TransitionEffect_DrawCarRouletteOverlay)
+
+TransitionEffect.cpp is built with `-inline deferred,auto`. RenderPass calls
+DrawCarRouletteOverlay, defined just before it, with a real `bl`; written
+with the unit's inline helpers the callee is inlined into RenderPass.
+`#pragma dont_inline on` around it matched, as a fakematch.
+
+What decides it is the callee's own body before its inlines are expanded:
+
+| body of the callee | inlined into RenderPass |
+|---|---|
+| calls to inline helpers only (also with an extra pointer local, a function static, the projection calls written out, unused locals) | yes |
+| loop in the body, `for (int i...)` over `table[i]` through a per-vertex inline, no float locals | yes |
+| loop in the body `for (v = table; v != table + 16; ++v)` | yes |
+| loop in the body with `float ox = 0.0f, oy = 0.0f;` locals | no |
+| the look-at block written out (`Vec eye = ...; Vec up = ...; Vec target = ...;`) | no |
+
+So float or struct locals of the callee itself keep it out of line (the
+exact limit was not found). Among the forms that stay out of line the code
+of the callee still has to match:
+
+- `TransitionTextureVertex *v = table;` before the loop and `++v` in it
+  leaves `mr r4,r3` (v and the loop pointer are two registers);
+  `v = &table[i]` declared inside the loop matches.
+- `+ 0.0f` written as a literal is folded away; the target adds a zero
+  register twice, so the offset is a variable.
+- the look-at block written out puts eye/up/target on the stack in reverse
+  order (eye highest); the target has eye lowest, as an inline gives. That
+  block stays in the ScreenRotatedCamera inline.
+
+**Check**: `objdump -dr` of the caller for the `R_PPC_REL24` to the callee.
+A per-function byte diff is not enough: a swallowed extern function is
+still emitted, identical, and the literal renames of the unit shift.

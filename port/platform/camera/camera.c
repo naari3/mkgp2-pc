@@ -461,7 +461,7 @@ int mkgp2pc_camera_reply(const uint8_t** data, uint32_t* size) {
  *
  * The four THP library functions on the camera's path
  * (Asset_LoadAndDecompressByType, type 3). The other three output forms
- * (THPDecDecode, fn_8029B54C, fn_8029BA2C) have no caller that runs.
+ * (THPDecDecode, THPDecDecodeYUYV, THPDecDecodePlanar) have no caller that runs.
  */
 typedef struct {
   uint32_t x0;
@@ -547,7 +547,7 @@ uint32_t mkgp2pc_camera_texture_serial;
 
 /* RGBA8 texture: tiles of 4x4 pixels, each 16 times (alpha, red), then 16
  * times (green, blue). */
-void fn_8029BCF0(THPDecHandle* handle, uint8_t* dst, uint8_t alpha) {
+void THPDecDecodeRGBA8(THPDecHandle* handle, uint8_t* dst, uint8_t alpha) {
   const uint8_t* rgb = (const uint8_t*)handle->data;
   uint8_t* texture = dst;
   for (int ty = 0; ty < H; ty += 4) {

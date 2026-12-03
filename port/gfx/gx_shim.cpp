@@ -1227,7 +1227,7 @@ void __wrap_GXParam4f32(const f32 x, const f32 y, const f32 z, const f32 w) {
  * shadow image, pictures rendered for textures) are not touched.
  *
  * What the game still does for 4:3 and what is done about it:
- *  - Its culling frustum (fn_8013879C, built from the camera's aspect) would
+ *  - Its culling frustum (Frustum_Build, built from the camera's aspect) would
  *    drop objects inside the side areas: the aspect it is given is widened.
  *  - 2D primitives (orthographic projection, vertices written one by one)
  *    are kept until their last vertex has come. A quad (or triangle, or
@@ -1258,7 +1258,7 @@ void __real_GXSetViewport(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz
 void __real_GXSetViewportJitter(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz, u32 field);
 void __real_GXSetCurrentMtx(u32 id);
 void __real_GXSetScissor(u32 left, u32 top, u32 wd, u32 ht);
-void __real_fn_8013879C(float* frustum, float fovy, float aspect, float zfar, float znear);
+void __real_Frustum_Build(float* frustum, float fovy, float aspect, float zfar, float znear);
 }
 namespace {
 bool sFullView = true;
@@ -1410,7 +1410,7 @@ void __wrap_GXSetProjectionv(const f32* p) {
   wide_census_projection(__builtin_return_address(0));
   mkgp2pc_wide_projection();
 }
-void __wrap_fn_8013879C(float* frustum, float fovy, float aspect, float zfar, float znear) {
+void __wrap_Frustum_Build(float* frustum, float fovy, float aspect, float zfar, float znear) {
   /* MKGP2PC_WIDE_CULL=x widens the frustum x times more (investigation:
    * does something missing at the sides come back). */
   static float extra = 0.0f;
@@ -1418,7 +1418,7 @@ void __wrap_fn_8013879C(float* frustum, float fovy, float aspect, float zfar, fl
     const char* e = getenv("MKGP2PC_WIDE_CULL");
     extra = e != nullptr && atof(e) > 0 ? static_cast<float>(atof(e)) : 1.0f;
   }
-  __real_fn_8013879C(frustum, fovy, aspect * mkgp2pc_wide_k * (mkgp2pc_wide_on ? extra : 1.0f), zfar, znear);
+  __real_Frustum_Build(frustum, fovy, aspect * mkgp2pc_wide_k * (mkgp2pc_wide_on ? extra : 1.0f), zfar, znear);
 }
 
 }
@@ -1510,7 +1510,7 @@ static void wide_census_frame() {
  * Where the race HUD sits in a wide picture (MKGP2PC_WIDE_HUD=edge, or the
  * settings page of the port menu through mkgp2pc_wide_hud_set): in its 4:3
  * place (the default) or moved out to the left and right edges of the
- * screen. The HUD is what the game draws inside fn_80253448 (the HUD
+ * screen. The HUD is what the game draws inside HudManager_DrawMasked (the HUD
  * manager's draw, all layers) and ItemSelect_DrawUIHelperIfActive (the
  * item box); both are wrapped and counted in sHudDepth. Other 2D of a race
  * (marks that follow karts, effects) is drawn elsewhere and stays put.
@@ -1520,7 +1520,7 @@ static void wide_census_frame() {
  * screen does not jump.
  */
 extern "C" {
-void __real_fn_80253448(void* hud, u32 layers);
+void __real_HudManager_DrawMasked(void* hud, u32 layers);
 void __real_ItemSelect_DrawUIHelperIfActive(void* select);
 }
 namespace {
@@ -1544,9 +1544,9 @@ int mkgp2pc_wide_hud_get(void) {
   return sHudEdge;
 }
 void mkgp2pc_wide_hud_set(int edge) { sHudEdge = edge != 0; }
-void __wrap_fn_80253448(void* hud, u32 layers) {
+void __wrap_HudManager_DrawMasked(void* hud, u32 layers) {
   sHudDepth++;
-  __real_fn_80253448(hud, layers);
+  __real_HudManager_DrawMasked(hud, layers);
   sHudDepth--;
 }
 void __wrap_ItemSelect_DrawUIHelperIfActive(void* select) {

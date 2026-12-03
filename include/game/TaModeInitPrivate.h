@@ -1,6 +1,6 @@
 #ifndef GAME_TA_MODE_INIT_PRIVATE_H
 #define GAME_TA_MODE_INIT_PRIVATE_H
-#include "game/types/arg_order.h"
+#include "game/types/PlayerData.h"
 #include "game/types/size_t.h"
 void *operator new(size_t);
 void operator delete(void *);
@@ -9,17 +9,23 @@ void operator delete(void *);
 struct GameModeBase {
     GameModeBase() {}
     virtual ~GameModeBase() {}
+#ifdef __MWERKS__
+    /* The base __vt__9clCGameKP is owned by the VS mode unit. A key function declared
+     * out of line prevents CodeWarrior from appending a weak copy here. */
+    virtual int FrameUpdate();
+#else
     virtual int FrameUpdate() = 0;
+#endif
     virtual void Render() = 0;
 };
 
 #include "game/types/EnvironmentMgr.h"
 
-#include "game/types/RaceCamera.h"
+#include "game/types/clShadow.h"
 
 struct CarObject {
     unsigned char data[0x118];
-    CarObject ARGS_ORDER((int displayIdx, int charId, float x, float y, float yaw, int ccClass, int variant, int human, int team, int local, int ghost), (int displayIdx, int charId, int ccClass, int variant, int human, int team, int local, int ghost, float x, float y, float yaw));
+    CarObject (int displayIdx, int charId, float x, float y, float yaw, int ccClass, int variant, int human, int team, int local, int ghost);
 };
 
 #include "game/types/PathManager.h"
@@ -29,14 +35,11 @@ struct LakituStart {
     LakituStart(const char *name, int slot, float x, float y, float z);
 };
 
-struct Scene3D {
-    unsigned char data[0x3084];
-    Scene3D(const char *modelName);
-};
+#include "game/types/clCamera.h"
 
 struct JyugemuFlag {
     unsigned char data[0xC];
-    JyugemuFlag(Scene3D *scene);
+    JyugemuFlag(clCamera *scene);
 };
 
 #include "game/types/JyugemuReverseFlag.h"
@@ -45,7 +48,6 @@ struct JyugemuFlag {
 
 #include "game/types/ObjCollChecker.h"
 
-#include "game/types/AISystem.h"
 
 #include "game/types/ItemSelect.h"
 
@@ -65,13 +67,13 @@ struct TaMode : GameModeBase {
     FinalLapBanner *lapBanner;     /* 0x10 */
     EnvironmentMgr *environment;   /* 0x14 */
     void *pad18;
-    Scene3D *scene;                /* 0x1C */
+    clCamera *scene;                /* 0x1C */
     void *pad20[2];
-    RaceCamera *camera;            /* 0x28 */
+    clShadow *camera;            /* 0x28 */
     RaceHud *hud;                  /* 0x2C */
     void *pad30;
-    AISystem *ai;                  /* 0x34 */
-    unsigned char flag38;          /* 0x38 */
+    int finishFrames;              /* 0x34 */
+    unsigned char demoCamera;      /* 0x38 */
     SceneOverlay *overlay;         /* 0x3C */
 
     TaMode();
@@ -113,10 +115,10 @@ extern int g_kartVariant;
 extern int g_playerKartSlot;
 extern int g_kartStartSlot;
 extern void *g_raceRenderTarget;
-extern RaceCamera *g_raceCamera;
+extern clShadow *g_raceCamera;
 extern CarObject *g_carObjects[4];
 extern ItemSelect *g_itemSelects[4];
-extern unsigned char g_playerData[];
+extern PlayerData g_playerData;
 extern unsigned char g_namCamFlag;
 extern void *g_playerRenderObj;
 extern PathManager *g_pathManager;
@@ -124,8 +126,8 @@ extern unsigned char g_lakituDropOrderIssued;
 extern unsigned char g_lakituStartAnimDone;
 extern ObjCollChecker *g_objCollChecker;
 extern int g_sceneTransitionTimer;
-extern int lbl_806CF110;
-extern unsigned char lbl_806D1264[3];
+extern int g_itemChoiceMode;
+extern unsigned char g_roundItemChoices[3];
 extern unsigned char g_raceEnded;
 extern int g_raceEndExitTimer;
 extern unsigned char g_rendererActivated;
@@ -164,8 +166,8 @@ void ItemObjectManager_Init(void);
 void CourseObjectManager_Init(void);
 void *CourseData_GetOrCreate(int cup, int longRound, int reverse);
 void *GetCourseDataPtr(void);
-void *HSD_LObjLoadDesc(void *desc);
-void SetActiveCamera(int index, RaceCamera *cam);
+HSD_LObj *HSD_LObjLoadDesc(void *desc);
+void SetActiveCamera(int index, clShadow *cam);
 void *GetRaceContextPtr(void);
 void RankingTable_Init(void *ctx);
 void *GetCourseBgmEntry(void);
@@ -177,7 +179,7 @@ void GetStartPosition(int slot, float *x, int flag, float *y);
 float GetCourseStartYaw(void);
 int GetKartSlotCharId(int slot);
 void *CarObject_GetRenderObj(CarObject *car);
-void KartItem_SetShortArray34a(void *renderObj, unsigned char *playerData);
+void KartItem_SetShortArray34a(void *renderObj, PlayerData *playerData);
 void VoiceSystem_BindKartCarObject(int slot, CarObject *car);
 void KartItem_SetField358(void *renderObj, int displayIdx);
 void SetPlayerCarObject(CarObject *car);
@@ -185,13 +187,13 @@ float *CarObject_GetTransformMatrix(CarObject *car);
 void *CourseData_GetDefaultPathKey_Safe(void);
 void LakituStart_SetCountdownHoldFrames(LakituStart *lakitu, int frames);
 const char **GetKartModelNameEntry(int charId, int variant);
-void Scene3D_GetCameraPos(Scene3D *scene, float *x, float *y);
-void Scene3D_SetupProjection(Scene3D *scene, float x, float y);
+void Scene3D_GetCameraPos(clCamera *scene, float *x, float *y);
+void Scene3D_SetupProjection(clCamera *scene, float x, float y);
 float RaceScene_GetPerspFovyForCup(void);
-void CObj_UpdatePerspParam(Scene3D *scene, float fovy);
+void CObj_UpdatePerspParam(clCamera *scene, float fovy);
 unsigned char *GetKartSlotKartVariant(int slot);
 void ItemSelect_AddSlotItem(ItemSelect *sel, int item, int flag);
-void SetCourseScene3D(Scene3D *scene);
+void SetCourseScene3D(clCamera *scene);
 void CourseBgm_Load(void);
 void PreloadEffectResources(int set);
 unsigned char ItemSelect_GetSlotItemId(ItemSelect *sel, int slot);
@@ -210,7 +212,7 @@ void fn_80253EB8(RaceHud *hud, float scale);
 void HUD_SetTotalLaps(RaceHud *hud, int laps);
 long long OSGetTime(void);
 int TEXPalette_GetTotalLoadedSize(void);
-int fn_80209A84(void);
+int CardReward_GetItem(void);
 void VoiceSystem_SetCheckpointsForTotalLaps(int laps);
 void VoiceQueue_Clear(int flag);
 }
@@ -223,7 +225,8 @@ extern int TaMode_Init_bss_806D13CC, g_characterId, TaMode_FrameUpdate_bss_806D1
 extern unsigned char TaMode_FrameUpdate_bss_806D13A0, lbl_806D13A1, TaMode_FrameUpdate_bss_806D13B8;
 extern CarObject *g_taGhostCar;
 extern PathManager *TaMode_FrameUpdate_bss_806D13A4;
-extern void *TaMode_FrameUpdate_bss_806D1390, *TaMode_FrameUpdate_bss_806D1388, *TaMode_FrameUpdate_bss_806D13C8;
+extern void *TaMode_FrameUpdate_bss_806D1390, *TaMode_FrameUpdate_bss_806D1388;
+extern HSD_LObj *TaMode_FrameUpdate_bss_806D13C8;
 extern unsigned long TaMode_FrameUpdate_bss_806D138C;
 extern TaSound *g_taSound;
 extern float TaMode_FrameUpdate_data_806CF19C;

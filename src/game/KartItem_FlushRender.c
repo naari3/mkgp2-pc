@@ -1,7 +1,6 @@
 /* --- owned .data 0x803F7798..0x803F984C (tools/own_data.py) --- */
 #include "game/types/hsd_desc.h"
 extern BuiltinImageDesc KartItem_FlushRender_data_803F7780;
-#pragma force_active on
 /* The flash material: a 128x128 CMPR image and its HSD descriptors. */
 BuiltinTObjDesc KartItem_FlushRender_data_803F7798 = {
     0, 0, 0, 4,
@@ -535,7 +534,6 @@ BuiltinMaterial KartItem_FlushRender_data_803F9820 = {
 BuiltinMObjDesc KartItem_DispatchEffectRenderByState_data_803F9834 = {
     0, 0x4000200D, 0, &KartItem_FlushRender_data_803F9820, 0, 0
 };
-#pragma force_active reset
 /*
  * KartItem render-callback scheduling, 0x80056388..0x800566D4.
  */
@@ -558,7 +556,7 @@ typedef struct KartItemRender {
 
 extern void DVDLoad_AsyncStart(KartItemRenderCb post, KartItemRenderCb pre, int arg);
 extern void DVDLoad_AsyncStop(void);
-extern void fn_802C2274(void *sound);
+extern void HSD_MObjSetOverride(void *sound);
 
 extern void KartItem_RenderCb_DefaultCycle_Pre(void);
 extern void KartItem_RenderCb_DefaultCycle_Post(void);
@@ -577,7 +575,6 @@ extern void KartItem_RenderCb_Mode7_Post(void);
 
 void KartItem_DispatchEffectRenderByState(KartItemRender *item);
 
-#pragma exceptions on
 void KartItem_FlushPendingRender(KartItemRender *item)
 {
     int state = item->state128;
@@ -587,7 +584,7 @@ void KartItem_FlushPendingRender(KartItemRender *item)
             DVDLoad_AsyncStop();
         }
         if (item->state128 != 0) {
-            fn_802C2274(0);
+            HSD_MObjSetOverride(0);
         }
     }
 }
@@ -607,7 +604,7 @@ void KartItem_FlushPendingRender_v2(KartItemRender *item)
         DVDLoad_AsyncStop();
     }
     if (item->state128 != 0) {
-        fn_802C2274(0);
+        HSD_MObjSetOverride(0);
     }
 }
 
@@ -652,14 +649,13 @@ void KartItem_DispatchEffectRenderByState(KartItemRender *item)
     }
     switch (item->state128) {
     case 9:
-        fn_802C2274(&KartItem_DispatchEffectRenderByState_data_803F7808);
+        HSD_MObjSetOverride(&KartItem_DispatchEffectRenderByState_data_803F7808);
         break;
     case 10:
-        fn_802C2274(&KartItem_DispatchEffectRenderByState_data_803F9834);
+        HSD_MObjSetOverride(&KartItem_DispatchEffectRenderByState_data_803F9834);
         break;
     default:
         item->state128 = 0;
         break;
     }
 }
-#pragma exceptions reset

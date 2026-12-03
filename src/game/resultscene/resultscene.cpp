@@ -159,503 +159,203 @@ extern const char lbl_80368C40[] = "THE TYPEFACES";
 extern const char lbl_80368C50[] = "INCLUDED HEREIN";
 extern const char lbl_80368C60[] = "ARE DEVELOPED BY";
 extern const char lbl_80368C74[] = "DYNACOMWARE.";
-extern const int Scene_8015BF18_rodata_80368C84[6] = {
+extern const int EndingIntroSpriteIds[6] = {
     0x79, 0x7D, 0x77, 0x7B, 0x78, 0x7C,
 };
-extern const char lbl_80368C9C[] = "clCSSceneEnding";
-extern const char lbl_80368CAC[0x14] = "clSceneInterface";
-extern const char lbl_80368CC0[0xC] = "cone.dat";
-extern const char lbl_80368CCC[0x14] = "it_l_00_star.dat";
-extern const char lbl_80368CE0[0x10] = "k_kira13.dat";
-extern const char lbl_80368CF0[] = "ERROR:csSceneEndeing  EndeingID is outside the range!!\n";
-extern const char lbl_80368D28[] = "clStaffrollTask";
-extern const char lbl_80368D38[] = "clCSSceneEnding::clTaskInterface";
-extern const char lbl_80368D5C[] = "clAccoladeTask";
-extern const char lbl_80368D6C[] = "clMessageTask";
-extern const PopupAnim resultscene_nm1_rodata_80368D80[4] __attribute__((aligned(8))) = {
-    {137, 135, 134, 136, 106, 436, 105},
-    {141, 139, 138, 140, 108, 437, 107},
-    {145, 143, 142, 144, 110, 438, 109},
-    {149, 147, 146, 148, 112, 439, 111},
-};
-extern const unsigned char resultscene_rodata_80368DF0[0xC] = {
-    0x83, 0x4A, 0x81, 0x5B, 0x83, 0x68, 0x82, 0xF0, 0x00, 0x00, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368DFC[0x10] = {
-    0x93, 0xFC, 0x82, 0xEA, 0x82, 0xC4, 0x82, 0xAD, 0x82, 0xBE, 0x82, 0xB3, 0x82, 0xA2, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E0C[0x10] = {
-    0x8E, 0x9D, 0x82, 0xC1, 0x82, 0xC4, 0x82, 0xA2, 0x82, 0xC8, 0x82, 0xA2, 0x00, 0x00, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E1C[0x10] = {
-    0x83, 0x52, 0x83, 0x43, 0x83, 0x93, 0x82, 0xF0, 0x25, 0x64, 0x96, 0x87, 0x00, 0x00, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E2C[0xC] = {
-    0x8D, 0xEC, 0x82, 0xE7, 0x82, 0xC8, 0x82, 0xA2, 0x00, 0x00, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E38[0xC] = {
-    0x8D, 0x58, 0x90, 0x56, 0x82, 0xB7, 0x82, 0xE9, 0x00, 0x00, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E44[0xC] = {
-    0x8D, 0x58, 0x90, 0x56, 0x82, 0xB5, 0x82, 0xC8, 0x82, 0xA2, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E50[0xC] = {
-    0x8F, 0x91, 0x82, 0xAB, 0x82, 0xA9, 0x82, 0xA6, 0x82, 0xE9, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E5C[0x10] = {
-    0x8F, 0x91, 0x82, 0xAB, 0x82, 0xA9, 0x82, 0xA6, 0x82, 0xC8, 0x82, 0xA2, 0x00, 0x00, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E6C[0x10] = {
-    0x83, 0x52, 0x83, 0x93, 0x83, 0x65, 0x83, 0x42, 0x83, 0x6A, 0x83, 0x85, 0x81, 0x5B, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E7C[0xC] = {
-    0x91, 0xCE, 0x90, 0xED, 0x82, 0xB7, 0x82, 0xE9, 0x00, 0x00, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E88[0xC] = {
-    0x91, 0xCE, 0x90, 0xED, 0x82, 0xB5, 0x82, 0xC8, 0x82, 0xA2, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368E94[0xC] = {
-    0x8B, 0x4C, 0x98, 0x5E, 0x82, 0xB7, 0x82, 0xE9, 0x00, 0x00, 0x00, 0x00,
-};
-extern const unsigned char resultscene_rodata_80368EA0[0xC] = {
-    0x8B, 0x4C, 0x98, 0x5E, 0x82, 0xB5, 0x82, 0xC8, 0x82, 0xA2, 0x00, 0x00,
-};
-extern const void *const sdata_806CF750_rodata_80368EAC[96] = {
-    (const void *)0x00000000,
-    (const void *)0x00001CFB,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000002,
-    (const void *)0x00001CFD,
-    resultscene_rodata_80368DF0,
-    resultscene_rodata_80368DFC,
-    (const void *)0x00000001,
-    (const void *)0x00001D05,
-    resultscene_rodata_80368E0C,
-    lbl_806D8798,
-    (const void *)0x00000002,
-    (const void *)0x00001CFE,
-    resultscene_rodata_80368E1C,
-    resultscene_rodata_80368DFC,
-    (const void *)0x00000001,
-    (const void *)0x00001D05,
-    resultscene_rodata_80368E2C,
-    lbl_806D8798,
-    (const void *)0x00000002,
-    (const void *)0x00001CFE,
-    lbl_806D879C,
-    resultscene_rodata_80368DFC,
-    (const void *)0x00000001,
-    (const void *)0x00001D05,
-    resultscene_rodata_80368E2C,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001CFB,
-    lbl_806D87A4,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001D05,
-    resultscene_rodata_80368E2C,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001D03,
-    resultscene_rodata_80368E38,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001D05,
-    resultscene_rodata_80368E44,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001D03,
-    resultscene_rodata_80368E50,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001D05,
-    resultscene_rodata_80368E5C,
-    lbl_806D8798,
-    (const void *)0x00000002,
-    (const void *)0x00001D02,
-    resultscene_rodata_80368E6C,
-    lbl_806D87AC,
-    (const void *)0x00000002,
-    (const void *)0x00001D05,
-    resultscene_rodata_80368E6C,
-    lbl_806D87B4,
-    (const void *)0x00000001,
-    (const void *)0x00001D02,
-    resultscene_rodata_80368E7C,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001D05,
-    resultscene_rodata_80368E88,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D01,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D07,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001D03,
-    resultscene_rodata_80368E50,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001D05,
-    resultscene_rodata_80368E5C,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001CFF,
-    resultscene_rodata_80368E94,
-    lbl_806D8798,
-    (const void *)0x00000001,
-    (const void *)0x00001D05,
-    resultscene_rodata_80368EA0,
-    lbl_806D8798,
-};
-extern const char lbl_8036902C[] = "insert card";
-extern const char lbl_80369038[] = "Please insert";
-extern const char lbl_80369048[] = "%d coin(s)";
-extern const void *const sdata_806CF750_rodata_80369054[96] = {
-    (const void *)0x00000000,
-    (const void *)0x00001CFB,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000002,
-    (const void *)0x00001CFD,
-    lbl_806D87BC,
-    lbl_8036902C,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000002,
-    (const void *)0x00001CFE,
-    lbl_80369038,
-    lbl_80369048,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000002,
-    (const void *)0x00001CFE,
-    lbl_80369038,
-    lbl_80369048,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001CFB,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D03,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D03,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D02,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D02,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D01,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D07,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D03,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001CFF,
-    lbl_806D8798,
-    lbl_806D8798,
-    (const void *)0x00000000,
-    (const void *)0x00001D05,
-    lbl_806D8798,
-    lbl_806D8798,
-};
-extern const char lbl_803691D4[] = "clCSPartsGetTitle";
-extern const char lbl_803691E8[] = "clYTaskInterface";
-extern const char lbl_803691FC[] = "clCTaskInterface";
-extern const char lbl_80369210[] = "clSceneInterface";
-extern const char lbl_80369224[] = "clCSSceneGetTitle";
 }
-
-ResultSceneX::~ResultSceneX() {
-    if (obj) delete obj;
-    if (fn_8019083C(2)) fn_801909A4(2);
-}
-
-ResultPartB::~ResultPartB() {
-    Sprite_Destroy(sprite, 1);
-    fn_80140810(p1c, 1);
-    delete inner;
-    fn_80121210();
-}
-
 
 
 SpriteHolder::~SpriteHolder() throw() {
     Sprite_Destroy(s, 1);
 }
 
-ResultPartC::~ResultPartC() {
-    if (idx % 2 == 0) {
-        fn_80192348(0x20);
-    } else {
-        fn_80192348(0x21);
+clCSSceneEnding::clTaskInterface::~clTaskInterface() {}
+
+unsigned char clCSSceneEnding::clTaskInterface::IsFinished() { return 1; }
+
+void clCSSceneEnding::clTaskInterface::Update() {}
+
+void clCSSceneEnding::clTaskInterface::Draw() {}
+
+unsigned char clMessageTask::IsFinished() {
+    return done;
+}
+
+void clMessageTask::Draw() {
+    if (done != 1) {
+        SpriteHandle_DrawOnce(&message, 3);
+        SpriteAnim_Draw(sprite.s);
     }
 }
 
-ResultPartY::~ResultPartY() {
-    delete pair;
-    if (buf) delete buf;
-    delete karts;
-    fn_80121210();
-}
-
-extern "C" {
-void fn_8015E608(ResultPartE608 *o) {
+void clMessageTask::Update() {
     InputPlayer *pl;
-    if (o->done == 1) return;
+    if (done == 1) return;
     pl = InputMgr_GetPlayer(GetInputManager(), 0);
-    switch (o->phase) {
+    switch (phase) {
     case 0: {
-        float t = (float)o->timer / lbl_806D86A4;
+        float t = (float)timer / lbl_806D86A4;
         unsigned int c;
-        o->spr->alpha = t;
+        ((ResultPopupSprite *)sprite.s)->alpha = t;
         c = (0xFFFFFF00 | (unsigned char)((int)(lbl_806D86E8 * t)));
-        o->col[0] = c;
-        o->col[1] = c;
-        o->col[2] = c;
-        o->col[3] = c;
-        if (o->timer >= 30) {
-            o->timer = 0;
-            o->phase++;
+        message.colors[0] = c;
+        message.colors[1] = c;
+        message.colors[2] = c;
+        message.colors[3] = c;
+        if (timer >= 30) {
+            timer = 0;
+            phase++;
         }
         break;
     }
     case 1:
-        if (o->timer >= 600 || pl->Pressed(0x2000) || pl->Stick() >= lbl_806D8790) {
-            o->timer = 0;
-            o->phase++;
+        if (timer >= 600 || pl->GetPressed(0x2000) || pl->GetAccelerator() >= lbl_806D8790) {
+            timer = 0;
+            phase++;
         }
         break;
     case 2: {
-        float t = lbl_806D8674 - (float)o->timer / lbl_806D86A4;
+        float t = lbl_806D8674 - (float)timer / lbl_806D86A4;
         unsigned int c;
-        o->spr->alpha = t;
+        ((ResultPopupSprite *)sprite.s)->alpha = t;
         c = (0xFFFFFF00 | (unsigned char)((int)(lbl_806D86E8 * t)));
-        o->col[0] = c;
-        o->col[1] = c;
-        o->col[2] = c;
-        o->col[3] = c;
-        if (o->timer >= 30) {
-            o->timer = 0;
-            o->done = 1;
-            o->phase++;
+        message.colors[0] = c;
+        message.colors[1] = c;
+        message.colors[2] = c;
+        message.colors[3] = c;
+        if (timer >= 30) {
+            timer = 0;
+            done = 1;
+            phase++;
         }
         break;
     }
     }
-    o->timer++;
-    Sprite_AdvanceAnim(o->spr, lbl_806D878C);
-}
-}
-
-extern "C" {
-void fn_8015CB24(VObj *p) {
-    delete p;
-}
+    timer++;
+    Sprite_AdvanceAnim(sprite.s, lbl_806D878C);
 }
 
-extern "C" {
-int fn_8015CD40(Obj8015CD40 *o) {
-    if (o->a > lbl_806D86D8 || o->b >= lbl_806D86A4) return 1;
-    return 0;
-}
-}
-
-extern "C" {
-unsigned char fn_8015E1D4(Obj8015E1D4 *o) {
-    return o->state == 6;
-}
-}
-
-extern "C" {
-void fn_8015E804(Obj8015E804 *o) {
-    if (o->mode != 1) {
-        fn_8011FAFC(o->sub, 3);
-        fn_801A0004(o->p6c);
+clMessageTask::~clMessageTask() {
+    if (idx % 2 == 0) {
+        ClSound_Stop(0x20);
+    } else {
+        ClSound_Stop(0x21);
     }
 }
-}
 
-extern "C" {
-unsigned char fn_8015E84C(Obj8015E804 *o) {
-    return o->mode;
-}
-}
-
-extern "C" {
-SceneBase *fn_8015CB5C(int cup) {
-    return new ResultSceneX(cup);
-}
-}
-
-extern "C" {
-void fn_8015E48C(Obj8015E48C *o) {
+void clAccoladeTask::Draw() {
     int i;
-    if (o->on) {
-        o->inner->v1C();
-        fn_8014017C(o->p1c);
-        fn_8011FAFC(o->res28, 0);
-        fn_8011FAFC(o->res80, 7);
-        if (o->stage >= 3) fn_801A0004(o->p24);
-        for (i = 0; i < 8; i++) fn_8011F994(i);
+    if (drawPending) {
+        platform->Render();
+        ConfettiField_Draw(confetti);
+        SpriteHandle_DrawOnce(&dim, 0);
+        SpriteHandle_DrawOnce(&fade, 7);
+        if (stage >= 3) SpriteAnim_Draw(sprite);
+        for (i = 0; i < 8; i++) SpriteHandle_DrawSingleLayer(i);
         HSD_StateInvalidate(-1);
-        o->on = 0;
+        drawPending = 0;
     }
-}
 }
 
-extern "C" {
-void fn_8015DEBC(ResultPartYD *o) {
-    if (o->active) {
-        RYBuf_Draw(o->buf);
-        fn_8011F994(0);
-        RYPair_Draw(o->pair);
-        fn_8011FAB8();
-        RYKarts_Draw(o->karts);
-        fn_8011FAFC(o->res90, 7);
-        HSD_StateInvalidate(-1);
-        o->active = 0;
+void clAccoladeTask::Update() {
+    if (stage == 6) return;
+    if (!soundStarted) {
+        if (SoundMgr_Play(sound)) soundStarted = 1;
     }
-}
-}
-
-extern "C" {
-void fn_8015E1E8(ResultPartBUpdate *o) {
-    if (o->stage == 6) return;
-    if (!o->soundStarted) {
-        if (SoundMgr_Play(o->sound)) o->soundStarted = 1;
-    }
-    bool pressed = PopupInput_Get()->x18 == 1;
-    switch (o->stage) {
+    bool pressed = PopupInput_Get()->held == 1;
+    switch (stage) {
     case 0: {
-        unsigned int c = (unsigned char)(int)(lbl_806D86E8 * (lbl_806D8674 - o->timer / lbl_806D86A4));
-        o->fadeCol[0] = c;
-        o->fadeCol[1] = c;
-        o->fadeCol[2] = c;
-        o->fadeCol[3] = c;
-        if (o->timer >= lbl_806D86A4) {
-            o->timer = lbl_806D8678;
-            o->stage = 1;
+        unsigned int c = (unsigned char)(int)(lbl_806D86E8 * (lbl_806D8674 - timer / lbl_806D86A4));
+        fade.colors[0] = c;
+        fade.colors[1] = c;
+        fade.colors[2] = c;
+        fade.colors[3] = c;
+        if (timer >= lbl_806D86A4) {
+            timer = lbl_806D8678;
+            stage = 1;
         }
         break;
     }
     case 1:
-        if (o->timer >= lbl_806D8784 || (unsigned char)pressed) {
-            o->timer = lbl_806D8678;
-            o->stage = 2;
+        if (timer >= lbl_806D8784 || (unsigned char)pressed) {
+            timer = lbl_806D8678;
+            stage = 2;
         }
         break;
     case 2: {
-        unsigned int c = (unsigned char)(int)(lbl_806D8784 * (o->timer / lbl_806D86A4));
-        o->innerCol[0] = c;
-        o->innerCol[1] = c;
-        o->innerCol[2] = c;
-        o->innerCol[3] = c;
-        if (o->timer >= lbl_806D86A4) {
-            o->timer = lbl_806D8678;
-            o->stage = 3;
-            Sprite_SetAnimTime(o->sprite, lbl_806D8678);
+        unsigned int c = (unsigned char)(int)(lbl_806D8784 * (timer / lbl_806D86A4));
+        dim.colors[0] = c;
+        dim.colors[1] = c;
+        dim.colors[2] = c;
+        dim.colors[3] = c;
+        if (timer >= lbl_806D86A4) {
+            timer = lbl_806D8678;
+            stage = 3;
+            Sprite_SetAnimTime(sprite, lbl_806D8678);
         }
         break;
     }
     case 3:
-        if (!fn_8019FE78(o->sprite)) {
-            o->timer = lbl_806D8678;
-            o->stage = 4;
+        if (!SpriteAnim_IsPlaying(sprite)) {
+            timer = lbl_806D8678;
+            stage = 4;
         }
         break;
     case 4:
-        if (o->timer >= lbl_806D86F0 || (unsigned char)pressed == 1) {
-            o->timer = lbl_806D8678;
-            o->stage = 5;
+        if (timer >= lbl_806D86F0 || (unsigned char)pressed == 1) {
+            timer = lbl_806D8678;
+            stage = 5;
         }
         break;
     case 5: {
-        unsigned int c = (unsigned char)(int)(lbl_806D86E8 * (o->timer / lbl_806D8788));
-        o->fadeCol[0] = c;
-        o->fadeCol[1] = c;
-        o->fadeCol[2] = c;
-        o->fadeCol[3] = c;
-        if (o->timer >= lbl_806D8788) {
-            o->timer = lbl_806D8678;
-            o->stage = 6;
+        unsigned int c = (unsigned char)(int)(lbl_806D86E8 * (timer / lbl_806D8788));
+        fade.colors[0] = c;
+        fade.colors[1] = c;
+        fade.colors[2] = c;
+        fade.colors[3] = c;
+        if (timer >= lbl_806D8788) {
+            timer = lbl_806D8678;
+            stage = 6;
         }
         break;
     }
     }
-    o->timer += lbl_806D8674;
-    o->inner->v14();
-    fn_80140344(o->p1c);
-    if (o->stage >= 3) Sprite_AdvanceAnim(o->sprite, lbl_806D878C);
-    if (!o->on) o->on = 1;
+    timer += lbl_806D8674;
+    platform->Update();
+    ConfettiField_Update(confetti);
+    if (stage >= 3) Sprite_AdvanceAnim(sprite, lbl_806D878C);
+    if (!drawPending) drawPending = 1;
 }
+
+unsigned char clAccoladeTask::IsFinished() {
+    return stage == 6;
+}
+
+clAccoladeTask::~clAccoladeTask() {
+    Sprite_Destroy(sprite, 1);
+    ConfettiField_dtor(confetti, 1);
+    delete platform;
+    SpriteHandle_ResetAll();
+}
+
+void clStaffrollTask::Draw() {
+    if (drawPending) {
+        Fade_Draw(slides);
+        SpriteHandle_DrawSingleLayer(0);
+        ResultFlakes_Draw(flakes);
+        SpriteHandle_DrawAllLayersThunk2();
+        KartSet_Draw(karts);
+        SpriteHandle_DrawOnce(&fadeQuad, 7);
+        HSD_StateInvalidate(-1);
+        drawPending = 0;
+    }
 }
 
 extern "C" {
-void fn_8015D9F0(RYPair *p) {
+void ResultFlakes_Update(ResultFlakes *p) {
     if (!p->stopped) {
         if (++p->timer >= p->interval) {
-            RYPair_Spawn(p);
+            ResultFlakes_Spawn(p);
             p->timer = 0;
             p->interval = rand() % 100 + 60;
         }
@@ -667,9 +367,9 @@ void fn_8015D9F0(RYPair *p) {
             p->e[i].y += p->e[i].vy;
             p->e[i].on++;
             if ((p->e[i].on & 3) == 0) {
-                RYEntry *entry = &p->e[i];
+                ResultStar *entry = &p->e[i];
                 for (int j = 0; j < 10; ++j) {
-                    RYSub *sub = &entry->subs[j];
+                    ResultSparkle *sub = &entry->subs[j];
                     if (sub->n < 0) {
                         sub->n = 0;
                         sub->x = (lbl_806D86EC * (float)(rand() % 70) + p->e[i].x) + lbl_806D8778;
@@ -679,15 +379,15 @@ void fn_8015D9F0(RYPair *p) {
                     }
                 }
             }
-            RYEntry_AdvanceSubs(&p->e[i]);
-            if (p->e[i].y >= lbl_806D8780) RYEntry_Reset(&p->e[i]);
+            ResultStar_AdvanceSparkles(&p->e[i]);
+            if (p->e[i].y >= lbl_806D8780) ResultStar_Reset(&p->e[i]);
         }
     }
 }
 }
 
 extern "C" {
-void fn_8015D4F8(void *unused, float x, float y, int color, const char *text) {
+void EndingText_Draw(void *unused, float x, float y, int color, const char *text) {
     if (!text) return;
     unsigned long length = strlen(text);
     float alpha = lbl_806D8674;
@@ -700,77 +400,182 @@ void fn_8015D4F8(void *unused, float x, float y, int color, const char *text) {
     for (unsigned int i = 0; i < length; ++i, ++text) {
         if (!*text) return;
         if (*text == 'i') {
-            fn_80169468(1, 0x1dc5, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dc5, 0);
         } else if (*text >= 'A' && *text <= 'Z') {
-            fn_80169468(1, *text + 0x1d60, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, *text + 0x1d60, 0);
         } else if (*text >= 'a' && *text <= 'z') {
-            fn_80169468(1, *text + 0x1d40, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, *text + 0x1d40, 0);
         } else if (*text == '.') {
-            fn_80169468(1, 0x1dbb, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dbb, 0);
         } else if (*text == '<') {
-            fn_80169468(1, 0x1dbc, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dbc, 0);
         } else if (*text == '>') {
-            fn_80169468(1, 0x1dbd, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dbd, 0);
         } else if (*text == '(') {
-            fn_80169468(1, 0x1dbe, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dbe, 0);
         } else if (*text == ')') {
-            fn_80169468(1, 0x1dbf, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dbf, 0);
         } else if (*text == '2') {
-            fn_80169468(1, 0x1dc0, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dc0, 0);
         } else if (*text == '?') {
-            fn_80169468(1, 0x1dc1, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dc1, 0);
         } else if (*text == '+') {
-            fn_80169468(1, 0x1dc2, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dc2, 0);
         } else if (*text == '-') {
-            fn_80169468(1, 0x1dc3, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dc3, 0);
         } else if (*text == '&') {
-            fn_80169468(1, 0x1dc4, 0, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha);
+            Draw2D_SpriteRGBA(1, lbl_806D8760 * (float)i + x, y, *r, *g, *b, alpha, 0x1dc4, 0);
         }
     }
 }
 }
 
-ResultPartY::ResultPartY(int n) {
-    fn_80121210();
-    mode = fn_80169E20();
+#pragma push
+#pragma opt_common_subs off
+void clStaffrollTask::Update() {
+    int i;
+    float a;
+    timer += lbl_806D8674;
+    if (timer > lbl_806D86DC) {
+        float lim;
+        if (half == 0) {
+            lim = lbl_806D86E0;
+        } else {
+            lim = lbl_806D86E4;
+        }
+        if ((wait += lbl_806D8674) > lim) {
+            Fade_Next(slides);
+            wait = lbl_806D8678;
+        }
+        Fade_Update(slides);
+    }
+    if (lbl_806D86F0 == timer) karts->on = 1;
+    if (lbl_806D86F4 == timer) karts->on2 = 1;
+    KartSet_Update(karts);
+    if (lbl_806D8710 == timer) flakes->stopped = 1;
+    ResultFlakes_Update(flakes);
+    {
+        float base = lbl_806D8718 * (timer - lbl_806D871C) + lbl_806D8714;
+        for (i = 0;; i++) {
+            const char *text = lbl_80490080[i].text;
+            float y;
+            if (!text) break;
+            y = lbl_80490080[i].y - base;
+            if (y > lbl_806D8720 && y < lbl_806D8724) {
+                float x = lbl_80490080[i].big == 1 ? lbl_806D8728 : lbl_806D872C;
+                EndingText_Draw(this, x, y, lbl_80490080[i].color, text);
+            }
+        }
+    }
+    if (lbl_806D8730 == timer) {
+        backdrop.colors[0] = -0x100;
+        backdrop.colors[1] = -0x100;
+        backdrop.colors[2] = -0x100;
+        backdrop.colors[3] = -0x100;
+    }
+    if (timer > lbl_806D8730) {
+        a = lbl_806D8680 - Saturate_Double(lbl_806D8734 * (timer - lbl_806D8730), lbl_806D8678, lbl_806D8680);
+        if (fade < lbl_806D8678 && timer - lbl_806D8730 - lbl_806D8738 >= lbl_806D8678) {
+            fade = lbl_806D8678;
+        }
+        if (region != 0) {
+            Draw2D_SpriteAlpha(5, lbl_806D866C, lbl_806D873C + a, lbl_806D8674, 0xfc1, 0);
+            Draw2D_SpriteAlpha(5, lbl_806D866C, lbl_806D8740 + a, lbl_806D8674, 0xfc2, 0);
+            Draw2D_SpriteAlpha(5, lbl_806D8744, lbl_806D8748 + a, lbl_806D8674, 0x2afc, 0);
+        } else {
+            Draw2D_SpriteAlpha(5, lbl_806D866C, lbl_806D873C + a, lbl_806D8674, 0x17a1, 0);
+            Draw2D_SpriteAlpha(5, lbl_806D866C, lbl_806D8740 + a, lbl_806D8674, 0x17a2, 0);
+            Draw2D_SpriteScaledAlpha(5, lbl_806D874C, lbl_806D8750 + a, lbl_806D8754, 1.0f, 1.0f, 0x2afc, 0);
+        }
+    }
+    if ((InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x2000) || InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x100)) &&
+        fade < lbl_806D8678) {
+        if (clStream_IsPlaying(2)) clStream_fade(2, 1);
+        fade = lbl_806D8678;
+    }
+    float fd = fade;
+    if (fd >= lbl_806D8678) {
+        unsigned int c;
+        if ((fade = fd + lbl_806D8674) > 30.0f) fade = 30.0f;
+        DrawScreenFill(0, lbl_806D8678, lbl_806D8678, lbl_806D8678, fade / lbl_806D86A4);
+        c = (unsigned char)(int)(lbl_806D86E8 * (fade / lbl_806D86A4));
+        fadeQuad.colors[0] = c;
+        fadeQuad.colors[1] = c;
+        fadeQuad.colors[2] = c;
+        fadeQuad.colors[3] = c;
+    }
+    if (!drawPending) drawPending = 1;
+}
+#pragma pop
+
+unsigned char clStaffrollTask::IsFinished() {
+    if (timer > lbl_806D86D8 || fade >= lbl_806D86A4) return 1;
+    return 0;
+}
+
+clStaffrollTask::~clStaffrollTask() {
+    delete flakes;
+    delete slides;
+    delete karts;
+    SpriteHandle_ResetAll();
+}
+
+extern "C" {
+clSceneInterface *clCSSceneEnding_Create(int cup) {
+    return new clCSSceneEnding(cup);
+}
+}
+
+void clCSSceneEnding::Destroy() {
+    delete this;
+}
+
+clCSSceneEnding::~clCSSceneEnding() {
+    if (task) delete task;
+    if (clStream_IsPlaying(2)) clStream_stop(2);
+}
+
+clStaffrollTask::clStaffrollTask(int n) {
+    SpriteHandle_ResetAll();
+    region = Backup_GetRegion();
     half = n / 2;
     idx = n;
-    x10 = lbl_806D8678;
-    x14 = 0;
+    timer = lbl_806D8678;
+    drawPending = 0;
     x18 = 0;
-    x1c = lbl_806D8678;
+    wait = lbl_806D8678;
     x20 = -1;
     x24 = lbl_806D8678;
-    x28 = lbl_806D8684;
-    karts = (ResultKarts *)new ResultKartSet;
-    buf = (char *)new ResultFade(half);
-    pair = (ResultPair *)new ResultFlakes;
-    r38.mode = 2;
-    r38.u = lbl_806D86BC;
-    r38.v = lbl_806D86C0;
-    r38.enable = 1;
-    r38.x = lbl_806D86C4;
-    r38.y = lbl_806D86C8;
-    r38.z = lbl_806D8674;
-    r38.c1 = 0;
-    r38.c2 = 0;
-    r38.c0 = 0xff;
-    r38.c3 = 0xff;
-    r90.mode = 2;
-    r90.u = lbl_806D867C;
-    r90.v = lbl_806D8680;
-    r90.enable = 1;
-    r90.x = lbl_806D866C;
-    r90.y = lbl_806D8670;
-    r90.z = lbl_806D8674;
-    r90.c0 = 0;
-    r90.c1 = 0;
-    r90.c2 = 0;
-    r90.c3 = 0;
+    fade = lbl_806D8684;
+    karts = new ResultKartSet;
+    slides = new ResultFade(half);
+    flakes = new ResultFlakes;
+    backdrop.mode = 2;
+    backdrop.width = lbl_806D86BC;
+    backdrop.height = lbl_806D86C0;
+    backdrop.flag = 1;
+    backdrop.x = lbl_806D86C4;
+    backdrop.y = lbl_806D86C8;
+    backdrop.z = lbl_806D8674;
+    backdrop.colors[1] = 0;
+    backdrop.colors[2] = 0;
+    backdrop.colors[0] = 0xff;
+    backdrop.colors[3] = 0xff;
+    fadeQuad.mode = 2;
+    fadeQuad.width = lbl_806D867C;
+    fadeQuad.height = lbl_806D8680;
+    fadeQuad.flag = 1;
+    fadeQuad.x = lbl_806D866C;
+    fadeQuad.y = lbl_806D8670;
+    fadeQuad.z = lbl_806D8674;
+    fadeQuad.colors[0] = 0;
+    fadeQuad.colors[1] = 0;
+    fadeQuad.colors[2] = 0;
+    fadeQuad.colors[3] = 0;
     int i;
     for (i = 0; i < 13; i++) PreloadResource(lbl_806D8664[half] + i);
     for (i = 0x1da1; i <= 0x1de9; i++) PreloadResource(i);
-    if (mode == 2) {
+    if (region == 2) {
         PreloadResource(0x358);
         PreloadResource(0x359);
         PreloadResource(0x8d9);
@@ -781,85 +586,5 @@ ResultPartY::ResultPartY(int n) {
     }
     PreloadResource(0x50a);
     ClSound_PlayBgmStream(2, 0);
-    clStream_setVolume(2, fn_801932F8());
-}
-
-extern "C" {
-#pragma push
-#pragma opt_common_subs off
-void fn_8015CD74(ResultPartYU *o) {
-    int i;
-    float a;
-    o->timer += lbl_806D8674;
-    if (o->timer > lbl_806D86DC) {
-        float lim;
-        if (o->half == 0) {
-            lim = lbl_806D86E0;
-        } else {
-            lim = lbl_806D86E4;
-        }
-        if ((o->wait += lbl_806D8674) > lim) {
-            Fade_Next(o->fadeObj);
-            o->wait = lbl_806D8678;
-        }
-        Fade_Update(o->fadeObj);
-    }
-    if (lbl_806D86F0 == o->timer) o->karts->on = 1;
-    if (lbl_806D86F4 == o->timer) o->karts->on2 = 1;
-    KartSet_Update(o->karts);
-    if (lbl_806D8710 == o->timer) o->pair->stopped = 1;
-    fn_8015D9F0(o->pair);
-    {
-        float base = lbl_806D8718 * (o->timer - lbl_806D871C) + lbl_806D8714;
-        for (i = 0;; i++) {
-            const char *text = lbl_80490080[i].text;
-            float y;
-            if (!text) break;
-            y = lbl_80490080[i].y - base;
-            if (y > lbl_806D8720 && y < lbl_806D8724) {
-                float x = lbl_80490080[i].big == 1 ? lbl_806D8728 : lbl_806D872C;
-                fn_8015D4F8(o, x, y, lbl_80490080[i].color, text);
-            }
-        }
-    }
-    if (lbl_806D8730 == o->timer) {
-        o->colA[0] = -0x100;
-        o->colA[1] = -0x100;
-        o->colA[2] = -0x100;
-        o->colA[3] = -0x100;
-    }
-    if (o->timer > lbl_806D8730) {
-        a = lbl_806D8680 - Saturate_Double(lbl_806D8734 * (o->timer - lbl_806D8730), lbl_806D8678, lbl_806D8680);
-        if (o->fade < lbl_806D8678 && o->timer - lbl_806D8730 - lbl_806D8738 >= lbl_806D8678) {
-            o->fade = lbl_806D8678;
-        }
-        if (o->mode != 0) {
-            fn_801695E0(5, 0xfc1, 0, lbl_806D866C, lbl_806D873C + a, lbl_806D8674);
-            fn_801695E0(5, 0xfc2, 0, lbl_806D866C, lbl_806D8740 + a, lbl_806D8674);
-            fn_801695E0(5, 0x2afc, 0, lbl_806D8744, lbl_806D8748 + a, lbl_806D8674);
-        } else {
-            fn_801695E0(5, 0x17a1, 0, lbl_806D866C, lbl_806D873C + a, lbl_806D8674);
-            fn_801695E0(5, 0x17a2, 0, lbl_806D866C, lbl_806D8740 + a, lbl_806D8674);
-            fn_80169334(5, 0x2afc, 0, lbl_806D874C, lbl_806D8750 + a, lbl_806D8754, 1.0f, 1.0f);
-        }
-    }
-    if ((InputMgr_GetPlayer(GetInputManager(), 0)->Held(0x2000) || InputMgr_GetPlayer(GetInputManager(), 0)->Held(0x100)) &&
-        o->fade < lbl_806D8678) {
-        if (fn_8019083C(2)) fn_80190A70(2, 1);
-        o->fade = lbl_806D8678;
-    }
-    float fd = o->fade;
-    if (fd >= lbl_806D8678) {
-        unsigned int c;
-        if ((o->fade = fd + lbl_806D8674) > 30.0f) o->fade = 30.0f;
-        fn_801678FC(0, lbl_806D8678, lbl_806D8678, lbl_806D8678, o->fade / lbl_806D86A4);
-        c = (unsigned char)(int)(lbl_806D86E8 * (o->fade / lbl_806D86A4));
-        o->colB[0] = c;
-        o->colB[1] = c;
-        o->colB[2] = c;
-        o->colB[3] = c;
-    }
-    if (!o->started) o->started = 1;
-}
-#pragma pop
+    clStream_setVolume(2, ClSound_GetBgmVolume());
 }

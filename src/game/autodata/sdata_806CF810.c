@@ -182,17 +182,14 @@ extern char sdata_806CF750_data_80491280[];
 extern char sdata_806CF750_data_804912A8[];
 extern char sdata_806CF750_data_804912D0[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 /* decl: unsigned char */
 const char *lbl_806CF810[2] = {
     (const char *)&lbl_80363CA4, 0
 };
 /* decl: unsigned char */
-void *CSSceneGetTitle_8014ADB4_data_806CF818[2] = {
+void *clCSSceneAccolade_data_806CF818[2] = {
     (void *)&lbl_80363C90,
     (void *)&sdata_806CF750_data_8048F0F0
 };
 
-#pragma force_active reset

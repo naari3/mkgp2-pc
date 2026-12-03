@@ -38,10 +38,9 @@ typedef struct Sprite {
 #include "game/types/SpriteAnimParamBlock.h"
 
 extern void Sprite_SetAnimParam(Sprite *sprite, short oldParam, short newParam);
-extern void fn_801A0500(Sprite *sprite);
-extern void fn_801A0584(Sprite *sprite, int arg, int a, int b);
+extern void SpriteAnim_Release(Sprite *sprite);
+extern void SpriteAnim_Load(Sprite *sprite, int arg, int a, int b);
 
-#pragma exceptions on
 
 void SpriteAnimParamBlock_SetKey(SpriteAnimParamBlock *block, int key, int param) {
     int i;
@@ -90,7 +89,7 @@ static inline void SpriteAnimParamBlock_Flush(SpriteAnimParamBlock *block) {
                 block->params[i] = block->keys[i];
             }
         }
-        fn_801A0500(block->sprite);
+        SpriteAnim_Release(block->sprite);
     }
 }
 
@@ -111,9 +110,8 @@ static inline void SpriteAnimParamBlock_LoadKeys(SpriteAnimParamBlock *block) {
 void SpriteAnimParamBlock_Reload(SpriteAnimParamBlock *block, int arg) {
     SpriteAnimParamBlock_Flush(block);
     if (block->sprite) {
-        fn_801A0584(block->sprite, arg, 1, 0);
+        SpriteAnim_Load(block->sprite, arg, 1, 0);
         SpriteAnimParamBlock_LoadKeys(block);
     }
 }
 
-#pragma exceptions reset

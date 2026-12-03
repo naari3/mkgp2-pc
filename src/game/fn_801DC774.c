@@ -1,6 +1,6 @@
 typedef struct PathSlot {
     float v[4];
-    int unk10;
+    int pad_10;
     int ids[3];
 } PathSlot;
 
@@ -25,11 +25,11 @@ void fn_801DC778(void) {
     }
 }
 
-int fn_801DC868(void) {
+int GetTableVariant(void) {
     return g_tableVariant;
 }
 
-void fn_801DC870(int variant) {
+void SetTableVariant(int variant) {
     g_tableVariant = variant;
     if (variant == 2) {
         g_tableVariant = 0;

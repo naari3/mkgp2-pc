@@ -17,14 +17,14 @@ extern void VSModeIntro_Ctor();
 extern void VolumeCalibration_Ctor();
 extern void clMiyoshiCardCreate_Ctor();
 extern void fn_80124DF8();
-extern void fn_8017FD68();
-extern void fn_801B7624();
-extern void fn_801BA110();
-extern void fn_801D39BC();
-extern void fn_801D4060();
-extern void fn_801F63A4();
-extern void fn_8020A3FC();
-extern void fn_80248248();
+extern void clMiyazaki_Create();
+extern void clLiveTest_Create();
+extern void clFlow_Create();
+extern void clFlashViewer_Create();
+extern void clSpriteViewer_Create();
+extern void clEzTop_Create();
+extern void clYokome_Create();
+extern void clResult_Create();
 extern char lbl_806D4EE8[];
 extern char lbl_806D4EF0[];
 extern char lbl_806D4EF8[];
@@ -42,10 +42,7 @@ extern char lbl_806D4F2C[];
 /* layout as declared in src/game/ReverseChallenge.c */
 #include "game/types/RCQuadPtsC.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const char lbl_80328DB8[] = "SeqStageSelect";
 const char lbl_80328DC8[] = "SeqTitle";
 
-#pragma force_active reset

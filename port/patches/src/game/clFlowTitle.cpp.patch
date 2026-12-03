@@ -1,0 +1,31 @@
+--- a/src/game/clFlowTitle.cpp
++++ b/src/game/clFlowTitle.cpp
+@@ -79,7 +79,18 @@ public:
+     SceneChild *child;
+ };
+ 
++#ifndef __MWERKS__
++extern "C" {
++void mkgp2pc_linkflow_idle(void);
++void mkgp2pc_linkflow_draw(void);
++}
++#endif
+ clFlowTitle::clFlowTitle() {
++#ifndef __MWERKS__
++    /* PC port: a network game is over, the link sleeps again
++     * (port/platform/triforce/linkflow.c). */
++    mkgp2pc_linkflow_idle();
++#endif
+     g_flowTitleActive = 1;
+     SetSyncTarget(2);
+     child = (SceneChild *)clAttract_Create();
+@@ -129,4 +140,9 @@ void clFlowTitle::Draw() {
+     if (child != 0) {
+         child->vC();
+     }
++#ifndef __MWERKS__
++    /* PC port: the question after the coin, queued with the game's sprites
++     * (port/platform/triforce/linkflow.c, port/platform/ui/gameui.c). */
++    mkgp2pc_linkflow_draw();
++#endif
+ }

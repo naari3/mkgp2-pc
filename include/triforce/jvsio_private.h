@@ -24,40 +24,40 @@ typedef struct JvsReq {
 } JvsReq;
 
 typedef struct JvsNode {
-    /* 0x00 */ u8 unk0;
+    /* 0x00 */ u8 ident;      /* 0x10 I/O identification string (to 0x65) */
     /* 0x01 */ u8 pad1[0x65 - 0x1];
-    /* 0x65 */ u8 unk65[0x41];
-    /* 0xA6 */ u8 unkA6;
-    /* 0xA7 */ u8 unkA7;
-    /* 0xA8 */ u8 unkA8;
-    /* 0xAC */ void* unkAC;
-    /* 0xB0 */ void* unkB0;
-    /* 0xB4 */ void* unkB4;
-    /* 0xB8 */ void* unkB8;
-    u8 unkBC;
+    /* 0x65 */ u8 features[0x41]; /* 0x14 feature check reply, 4 bytes per function */
+    /* 0xA6 */ u8 cmdRev;
+    /* 0xA7 */ u8 jvsRev;
+    /* 0xA8 */ u8 commVer;
+    /* 0xAC */ void* sw;
+    /* 0xB0 */ void* coin;
+    /* 0xB4 */ void* analog;
+    /* 0xB8 */ void* rotary;
+    u8 keycode;
     u8 padBD[3];
-    void* unkC0;
-    void* unkC4;
+    void* screenPosData;
+    void* miscSwData;
     u8 padC8[4];
-    /* 0xCC */ u8 unkCC;
-    /* 0xCD */ u8 unkCD;
-    /* 0xCE */ u8 unkCE;
-    /* 0xCF */ u8 unkCF;
-    /* 0xD0 */ u8 unkD0;
-    /* 0xD1 */ u8 unkD1;
-    /* 0xD2 */ u8 unkD2;
-    /* 0xD3 */ u8 unkD3;
-    /* 0xD4 */ u8 unkD4;
-    /* 0xD5 */ u8 unkD5;
-    /* 0xD6 */ u16 unkD6;
-    /* 0xD8 */ u8 unkD8;
-    /* 0xD9 */ u8 unkD9;
-    /* 0xDA */ u8 unkDA;
-    /* 0xDB */ u8 unkDB;
-    /* 0xDC */ u8 unkDC;
-    /* 0xDD */ u8 unkDD;
-    /* 0xDE */ u8 unkDE;
-    /* 0xDF */ u8 unkDF;
+    /* 0xCC */ u8 players;
+    /* 0xCD */ u8 swBits;
+    /* 0xCE */ u8 coinSlots;
+    /* 0xCF */ u8 analogCh;
+    /* 0xD0 */ u8 analogBits;
+    /* 0xD1 */ u8 rotaryCh;
+    /* 0xD2 */ u8 keycodeIn;
+    /* 0xD3 */ u8 screenPosXBits;
+    /* 0xD4 */ u8 screenPosYBits;
+    /* 0xD5 */ u8 screenPos;
+    /* 0xD6 */ u16 miscSw;
+    /* 0xD8 */ u8 cardSlots;
+    /* 0xD9 */ u8 hopperCh;
+    /* 0xDA */ u8 gpOut;
+    /* 0xDB */ u8 analogOut;
+    /* 0xDC */ u8 charOutWidth;
+    /* 0xDD */ u8 charOutHeight;
+    /* 0xDE */ u8 charOutType;
+    /* 0xDF */ u8 hasBackup;
 } JvsNode;
 
 typedef struct JvsEvent {
@@ -72,8 +72,8 @@ typedef struct JvsCmd {
     /* 0x0080 */ u16 len;
     /* 0x0084 */ s32 cur[16];
     /* 0x00C4 */ s32 next[16];
-    /* 0x0104 */ u32 unk104;
-    /* 0x0108 */ u8 unk108;
+    /* 0x0104 */ u32 vendorCmdHandler; /* u8 (*)(node, cmdIndex): called for unknown reply commands; nonzero marks the node status 7 */
+    /* 0x0108 */ u8 pendingAddress;
     /* 0x0109 */ u8 nodeCount;
     /* 0x010A */ u8 qrd;
     /* 0x010B */ u8 qwr;
@@ -94,23 +94,23 @@ typedef struct JvsTx {
     /* 0x114 */ u8 result;
     /* 0x115 */ u8 unk115;
     /* 0x116 */ u8 unk116;
-    /* 0x117 */ u8 unk117[3];
-    /* 0x11A */ u8 unk11A[0x10];
+    /* 0x117 */ u8 siStatus[3];
+    /* 0x11A */ u8 serial[0x10]; /* reply 0x11: baseboard serial */
     /* 0x12A */ u8 unk12A;
     /* 0x12B */ u8 unk12B;
     /* 0x12C */ u16 analog[4];
-    /* 0x134 */ u8 unk134;
-    /* 0x135 */ u8 unk135;
-    /* 0x136 */ u8 unk136;
-    /* 0x137 */ u8 unk137;
+    /* 0x134 */ u8 jvsVerHi;
+    /* 0x135 */ u8 jvsVerLo;
+    /* 0x136 */ u8 jvsCmdVerHi;
+    /* 0x137 */ u8 jvsCmdVerLo;
     /* 0x138 */ u32 unk138;
-    /* 0x13C */ u8 unk13C[0x10];
+    /* 0x13C */ u8 boardInfo[0x10]; /* reply 0x1F: [0] commVer, [2..3] boardId (see AmSys init) */
     /* 0x14C */ u16 packetCount;
     /* 0x150 */ u8* packet[64];
     /* 0x250 */ JvsRing ring[2];
 } JvsTx;
 
-extern JvsCmd jvsio_bss_8067E2A0;
-extern JvsTx jvsio_bss_80683280;
+extern JvsCmd g_jvsCmd;
+extern JvsTx g_jvsTx;
 
 #endif

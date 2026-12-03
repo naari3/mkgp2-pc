@@ -1,0 +1,19 @@
+--- a/src/game/clFlowItem.cpp
++++ b/src/game/clFlowItem.cpp
+@@ -911,10 +911,16 @@ static inline void StoreSelection(PlayerData *p, const ItemSelectState::Slot *s)
+ 
+ ItemSelectState::~ItemSelectState() {
+     PlayerData *player=&g_playerData;
++    /* PC port: the item screen can be left backwards before anything was
++     * chosen (port/platform/nav/nav.c). The three choices are then still -1
++     * and must not replace the ones kept for the card and for the next
++     * visit of this screen. */
++    if(slots[0].item!=-1) {
+     StoreSelection(player, slots);
+     g_roundItemChoices[0]=PlayerData_ResolveUnlockedIdByIndex(&g_playerData,slots[0].item);
+     g_roundItemChoices[1]=PlayerData_ResolveUnlockedIdByIndex(&g_playerData,slots[1].item);
+     g_roundItemChoices[2]=PlayerData_ResolveUnlockedIdByIndex(&g_playerData,slots[2].item);
++    }
+     if(iconArray) {delete iconArray;iconArray=0;}
+     if(auxBuffer) {delete auxBuffer;auxBuffer=0;}
+     for(int i=0;i<9;i++) if(groups[i]) {SpriteAnimHandle_Destroy(groups[i],1);groups[i]=0;}

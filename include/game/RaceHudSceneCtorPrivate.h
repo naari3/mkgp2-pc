@@ -1,5 +1,6 @@
 #ifndef GAME_RACEHUDSCENECTORPRIVATE_H
 #define GAME_RACEHUDSCENECTORPRIVATE_H
+#include "game/types/clButtonLamp.h"
 #include "game/FlowScene.h"
 #include "game/types/SceneBase.h"
 struct FlowSceneHost {
@@ -19,15 +20,13 @@ struct InputImpl {
     unsigned char enabled,flag5,flag6,pad7;
     int fields[8];
 };
-struct ItemMsgWnd { char opaque[0x5C]; ItemMsgWnd(); };
+#include "game/types/clTimerDisp.h"
 extern "C" {
 extern void *lbl_803FDF28[],*lbl_803FDF40[];
 void *Alloc(unsigned long);
-struct HudDisplayFlags { unsigned char active; char pad01[0x11]; unsigned char other; void SetActive(unsigned char v) { active=v; } void SetOther(unsigned char v) { other=v; } };
-HudDisplayFlags *fn_801DAEC0();
-void fn_8021A354();
+void FlashFx_GetInstance();
 void *ItemDisplay_GetOrCreate();
-extern ItemMsgWnd *lbl_806D1A88;
+extern clTimerDisp *g_flowCardFader;
 }
 static inline void CreateHudInput() {
     InputImpl *p=(InputImpl *)Alloc(0x28);

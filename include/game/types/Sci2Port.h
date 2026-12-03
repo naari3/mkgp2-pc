@@ -15,10 +15,10 @@ public:
         m_b4 = lbl_806D2EC0;
         m_b5 = lbl_806D2EC8;
         m_txSize = 0x400;
-        m_txBuf = (unsigned char *)FUN_8003b120(m_txSize);
+        m_txBuf = (unsigned char *)AllocArray(m_txSize);
         memset(m_txBuf, 0, m_txSize);
         m_rxSize = 0x400;
-        m_rxBuf = (unsigned char *)FUN_8003b120(m_rxSize);
+        m_rxBuf = (unsigned char *)AllocArray(m_rxSize);
         memset(m_rxBuf, 0, m_rxSize);
         DebugPrintf(lbl_803114D0);
         DebugPrintf(lbl_803114E4, m_dataBits + 5);
@@ -34,10 +34,10 @@ public:
     inline void Open()
     {
         if (m_open != 1) {
-            if (fn_80293860(m_rxBuf, m_rxSize, m_txBuf, m_txSize, this) == 1) {
+            if (AmUart_Open1(m_rxBuf, m_rxSize, m_txBuf, m_txSize, this) == 1) {
                 DebugPrintf(lbl_80311550);
             } else {
-                if (fn_802937C8(1, 0x52) != 0) {
+                if (AmUart_SetMaxRead(1, 0x52) != 0) {
                     DebugPrintf(lbl_80311584);
                 }
                 m_open = 1;
@@ -49,7 +49,7 @@ public:
     inline void Close()
     {
         if (m_open != 0) {
-            if (fn_80293808() != 1) {
+            if (AmUart_Close1() != 1) {
                 m_open = 0;
                 DebugPrintf(lbl_803115A4);
             }

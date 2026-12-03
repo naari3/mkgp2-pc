@@ -1,18 +1,18 @@
 typedef struct SoundEvent { unsigned int id; int state; int countdown; } SoundEvent;
 extern unsigned char ClSound_Initialized;
-extern SoundEvent ClSound_InitSoundSystem_bss_80677F40[37];
+extern SoundEvent g_soundQueue[37];
 extern const char lbl_8037D058[];
 extern int sprintf(char *, const char *, ...);
 extern void DeadCounter_Set_ced48(int);
 extern void OverlayText(int, int, int, const char *, ...);
-void fn_801934F4(void) {
+void ClSound_DrawDebugEvents(void) {
     int i;
     int row;
     SoundEvent *event;
     char text[64];
     row = 0;
     if (ClSound_Initialized) {
-        event = ClSound_InitSoundSystem_bss_80677F40;
+        event = g_soundQueue;
         for (i = row; i < 37; i++, event++) {
             if (event->id == 0xffffffff) break;
             {

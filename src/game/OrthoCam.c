@@ -3,7 +3,6 @@ C_REGION_BEGIN
 /* --- owned .data 0x8048E4E8..0x8048E548 (tools/own_data.py) --- */
 #include "game/types/size_t.h"
 #include "game/types/hsd_desc.h"
-#pragma force_active on
 BuiltinWObjDesc OrthoCam_data_8048E4E8 = { 0, { 0.0f, 0.0f, 1.0f }, 0 };   /* eye */
 BuiltinWObjDesc OrthoCam_data_8048E4FC = { 0, { 0.0f, 0.0f, 0.0f }, 0 };   /* interest */
 BuiltinCObjDesc OrthoCam_data_8048E510 = {
@@ -16,7 +15,6 @@ BuiltinCObjDesc OrthoCam_data_8048E510 = {
     0.1f, 32768.0f,
     41.539440155029296875f, 1.18f
 };
-#pragma force_active reset
 /*
  * Orthographic HSD camera wrapper and its ref-counted singleton
  * (0x8013BA90..0x8013BE98). HSD_CObjSetFrustum takes (cobj, top, bottom, left,
@@ -71,21 +69,21 @@ extern void HSD_CObjSetCurrent(void *cobj);
 extern void *Alloc(unsigned int size);
 extern void MemoryManager_TimedFree(void *p);
 
-float fn_8013BA90(CamView *v) {
+float CamView_GetFov(CamView *v) {
     if (v->cobj == 0) {
         return lbl_806D74A0;
     }
     return lbl_806D74A4 * (float)atan(v->c / HSD_CObjGetNear(v->cobj));
 }
 
-float fn_8013BAE8(CamView *v) {
+float CamView_GetAspect(CamView *v) {
     if (v->cobj == 0) {
         return lbl_806D74A0;
     }
     return (v->a - v->b) / (v->d - v->c);
 }
 
-void fn_8013BB1C(CamView *v, float x, float y) {
+void CamView_ShiftFrustum(CamView *v, float x, float y) {
     float dx;
     float dy;
     if (v->cobj) {
@@ -95,7 +93,7 @@ void fn_8013BB1C(CamView *v, float x, float y) {
     }
 }
 
-void fn_8013BB9C(CamView *v) {
+void CamView_End(CamView *v) {
     if (v->active) {
         HSD_CObjEndCurrent();
         if (v->cobj) {
@@ -105,13 +103,13 @@ void fn_8013BB9C(CamView *v) {
     }
 }
 
-void fn_8013BBFC(CamView *v) {
+void CamView_SetupLights(CamView *v) {
     if (v->cobj && v->active) {
         HSD_LObjSetupInit(v->cobj);
     }
 }
 
-int fn_8013BC38(CamView *v) {
+int CamView_Begin(CamView *v) {
     void *cobj = v->cobj;
     if (cobj == 0) {
         return 0;
@@ -124,7 +122,7 @@ int fn_8013BC38(CamView *v) {
     return 1;
 }
 
-CamView *fn_8013BC98(void) {
+CamView *OrthoCam_GetView(void) {
     return OrthoCam_bss_806D1554;
 }
 
@@ -161,7 +159,7 @@ static inline void CamHolder_Free(CamHolder *h) {
     }
 }
 
-void fn_8013BCA0(void) {
+void OrthoCam_Release(void) {
     if (OrthoCam_bss_806D1550 != 0) {
         if (--OrthoCam_bss_806D1550 == 0) {
             CamHolder_Free((CamHolder *)OrthoCam_bss_806D1554);
@@ -203,7 +201,7 @@ struct OrthoCamObj {
     }
 };
 
-extern "C" int fn_8013BD7C(void) {
+extern "C" int OrthoCam_Acquire(void) {
     if (OrthoCam_bss_806D1550 == 0) {
         OrthoCamObj *v = new OrthoCamObj;
         OrthoCam_bss_806D1554 = (CamView *)v;
@@ -215,4 +213,3 @@ extern "C" int fn_8013BD7C(void) {
     return 1;
 }
 
-#pragma cplusplus reset

@@ -1,57 +1,45 @@
-/*
- * Terrain_WallEdgeTest, 0x80036710..0x80036988.
- * NonMatching (99.4%): the prologue schedules the segment copy against
- * different volatile registers; the loop index is written 1 + k + index
- * for the target's add order.
- */
+/* Terrain_WallEdgeTest, 0x80036710..0x80036988.
+ * The edge cursor advances through the triangle's object representation.
+ * The starting edge and its successor use the same vertex array. */
 
+#include "libc/stddef.h"
 #include "game/types/TerrainVertex.h"
-
 #include "game/types/TerrainTriangle.h"
-
 #include "game/types/TerrainSegment.h"
-
 #include "game/types/TerrainSample.h"
-
 #include "game/types/TerrainStepper.h"
 
-extern const float lbl_806D2380;
 extern const float lbl_806D2384;
 extern const float lbl_806D2388;
 extern const double lbl_806D23A0;
 extern const double lbl_806D23A8;
 
-extern const TerrainSegment Terrain_WallEdgeTest_rodata_802E9828;
+/* The zero segment every test starts from (the original read-only data object).
+ * Not const: a const source lets the first word load run ahead of the index load. */
+static TerrainSegment emptyWallSegment = { 0.0f, 0.0f, 0.0f, 0.0f };
 
 extern unsigned char Math_SegmentIntersection2D(void *self, float ax, float az, float bx, float bz, float cx,
                                                 float cz, float dx, float dz, float *out);
 extern unsigned char Terrain_WallSegmentTest(TerrainStepper *stepper, void *walls, TerrainSegment *seg);
-extern unsigned char Terrain_FindTriangleAtPosition(TerrainStepper *stepper, float x, float y, float z);
 
-static inline int Terrain_OtherIndex(int index)
-{
-    return (index + 1) & 1;
-}
-
-#pragma exceptions on
 unsigned char Terrain_WallEdgeTest(TerrainStepper *stepper)
 {
-    int index = stepper->index;
-    TerrainSegment seg = { 0.0f, 0.0f, 0.0f, 0.0f };
-    TerrainSample *from = &stepper->samples[(index + 1) & 1];
-    TerrainSample *to = &stepper->samples[index];
+    int other;
+    TerrainSegment seg;
     int e;
     unsigned int edges;
     TerrainTriangle *tri;
-    TerrainVertex *v;
+    unsigned char *vertexCursor;
     int k;
     TerrainSample *sample;
     unsigned char hit;
 
-    seg.ax = from->x;
-    seg.az = from->z;
-    seg.bx = to->x;
-    seg.bz = to->z;
+    other = (stepper->index + 1) & 1;
+    seg = emptyWallSegment;
+    seg.ax = stepper->samples[other].x;
+    seg.az = stepper->samples[other].z;
+    seg.bx = stepper->samples[stepper->index].x;
+    seg.bz = stepper->samples[stepper->index].z;
     for (k = 0; k < 2; k++) {
         sample = &stepper->samples[(1 + k + stepper->index) & 1];
         tri = sample->triangle;
@@ -62,22 +50,25 @@ unsigned char Terrain_WallEdgeTest(TerrainStepper *stepper)
             if (edges == 0) {
                 hit = 0;
             } else {
-                for (e = 0, v = (TerrainVertex *)tri; e < 3; e++, v++) {
+                for (e = 0, vertexCursor = (unsigned char *)tri; e < 3; e++, vertexCursor += sizeof(TerrainVertex)) {
                     if ((edges >> e) & 1) {
                         int next = (e + 1) % 3;
+                        const TerrainVertex *current = (const TerrainVertex *)(vertexCursor + offsetof(TerrainTriangle, verts));
 
-                        if (Math_SegmentIntersection2D(stepper, seg.ax, seg.az, seg.bx, seg.bz, ((float *)v)[4], ((float *)v)[6], tri->verts[next].x, tri->verts[next].z,
+                        if (Math_SegmentIntersection2D(stepper, seg.ax, seg.az,
+                                                       seg.bx, seg.bz,
+                                                       current->x, current->z, tri->verts[next].x, tri->verts[next].z,
                                                        &stepper->x) == 1) {
                             float len;
                             float inv;
 
                             stepper->normal[0] = -(tri->verts[next].z - tri->verts[e].z);
-                            stepper->normal[1] = 0.0f;
+                            stepper->normal[1] = lbl_806D2384;
                             stepper->normal[2] = tri->verts[next].x - tri->verts[e].x;
                             len = stepper->normal[0] * stepper->normal[0] +
                                   stepper->normal[1] * stepper->normal[1] +
                                   stepper->normal[2] * stepper->normal[2];
-                            if (len > 0.0f) {
+                            if (len > lbl_806D2384) {
                                 double guess = __frsqrte(len);
                                 volatile float y;
 
@@ -109,4 +100,3 @@ tested:
     }
     return 0;
 }
-#pragma exceptions reset

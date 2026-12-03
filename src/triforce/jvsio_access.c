@@ -1,29 +1,29 @@
 #include <triforce/jvsio_private.h>
 
-u8* fn_80285778(void) {
-    return &jvsio_bss_8067E2A0.nodeCount;
+u8* Jvs_GetNodeCountPtr(void) {
+    return &g_jvsCmd.nodeCount;
 }
 
-u8* fn_80285788(void) {
-    return &jvsio_bss_80683280.unk12A;
+u8* Jvs_GetBaseStatusPtr(void) {
+    return &g_jvsTx.unk12A;
 }
 
-JvsRing* fn_80285798(void) {
-    return jvsio_bss_80683280.ring;
+JvsRing* Jvs_GetRings(void) {
+    return g_jvsTx.ring;
 }
 
-u8* fn_802857A8(void) {
-    return &jvsio_bss_80683280.result;
+u8* Jvs_GetTxResultPtr(void) {
+    return &g_jvsTx.result;
 }
 
-JvsNode* fn_802857B8(void) {
-    return jvsio_bss_8067E2A0.node;
+JvsNode* Jvs_GetNodes(void) {
+    return g_jvsCmd.node;
 }
 
-void* fn_802857C8(void) {
-    return &jvsio_bss_8067E2A0;
+void* Jvs_GetCmdState(void) {
+    return &g_jvsCmd;
 }
 
-void* fn_802857D4(void) {
-    return &jvsio_bss_80683280;
+void* Jvs_GetTxState(void) {
+    return &g_jvsTx;
 }

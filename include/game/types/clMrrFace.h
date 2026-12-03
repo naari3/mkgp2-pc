@@ -16,9 +16,10 @@ struct RivalPathEntry {
     RivalRender *kart;
 };
 struct RivalPath;
-struct RivalOther {
+/* The face mark (FaceEffect.cpp), seen whole. */
+struct clFaceEffect {
     char opaque[0x60];
-    RivalOther(RivalRender *, int);
+    clFaceEffect(RivalRender *, int);
 };
 struct clMrrFace {
     virtual ~clMrrFace();
@@ -28,19 +29,10 @@ struct clMrrFace {
     float x, y, scale;
     unsigned char flip;
     int resource, alias, variant, texture;
-    VObject *field30, *field34, *field38;
-    VObject *other;
+    VObject *field30, *field34;
+    VObject *item;  /* clMrrItem */
+    VObject *mark;  /* clFaceEffect */
     clMrrFace(RivalRender *, int);
-};
-struct clMrrFaceHud {
-    void *vtable;
-    int countdown, layer, state;
-    unsigned char active;
-    FlowFader *fade;
-    RivalPath *path;
-    int order[8];
-    RivalRender *karts[8];
-    clMrrFace *markers[8];
 };
 struct RivalPosition { float x, y, z; };
 struct RivalWaypoint { int flags; float x, y, z; };
@@ -58,39 +50,37 @@ extern const float lbl_806DBE9C, lbl_806DBEA0, lbl_806DBEA4;
 extern int g_countdownPhase, g_gameMode, g_roundIndex, g_cupId;
 extern const float lbl_806DBE60, lbl_806DBE64;
 #include "game/types/tween_set_order.h"
-void fn_8020A734(FlowFader *, int, float, float);
-float fn_8020A6CC(FlowFader *);
-void fn_80120A08(int);
+void Tween_Set(clCounterInterface *, int, float, float);
+float Tween_GetValue(clCounterInterface *);
+void ReleaseResource(int);
 int fn_8023DBEC(int);
 void *GetEnemyParam();
 int *AI_GetItemList(void *, int, int, int, int);
-void fn_80243464(clMrrFaceHud *);
-float fn_80243074(clMrrFaceHud *, int, const RivalPosition *);
 }
 extern "C" {
 RivalPathEntry *PathManager_GetEntrySubStruct(RivalPath *, int);
 int GetDisplayBufferIndex();
-unsigned char fn_802317E0(int *, int *, int *, int, int, unsigned char);
-unsigned char fn_80231644(int *, int *, int *, int, int);
-int fn_80231BD4(int, int, int);
-unsigned char fn_80231B74(int);
+unsigned char FaceEffect_GetRes(int *, int *, int *, int, int, unsigned char);
+unsigned char FaceEffect_GetSlotRes(int *, int *, int *, int, int);
+int FaceEffect_GetNameRes(int, int, int);
+unsigned char FaceEffect_IsEmblemId__Fi(int);
 extern const float lbl_806DBE94;
 }
 inline clMrrFace::clMrrFace(RivalRender *render_, int layer_) :
     render(render_), layer(layer_), active(0),
     x(lbl_806DBE64), y(lbl_806DBE64), scale(lbl_806DBE94),
-    field30(0), field34(0), field38(0) {
-    other = (VObject *)new RivalOther(render_, layer_);
+    field30(0), field34(0), item(0) {
+    mark = (VObject *)new clFaceEffect(render_, layer_);
     variant = render_->slot;
     if (g_gameMode == 0) {
-        if (!fn_802317E0(&alias, &resource, &texture, variant, render_->character, 0)) {
-            resource = fn_80231BD4(6, render_->character, 0);
+        if (!FaceEffect_GetRes(&alias, &resource, &texture, variant, render_->character, 0)) {
+            resource = FaceEffect_GetNameRes(6, render_->character, 0);
         }
     } else if (g_gameMode == 2) {
-        if (!fn_80231644(&alias, &resource, &texture, variant, render_->character)) {
-            resource = fn_80231BD4(6, render_->character, 0);
+        if (!FaceEffect_GetSlotRes(&alias, &resource, &texture, variant, render_->character)) {
+            resource = FaceEffect_GetNameRes(6, render_->character, 0);
         }
     }
-    flip = fn_80231B74(resource);
+    flip = FaceEffect_IsEmblemId__Fi(resource);
 }
 #endif

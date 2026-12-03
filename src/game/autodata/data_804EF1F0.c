@@ -6,15 +6,13 @@
 #include "game/autodata.h"
 #include "game/types/GlyphInfo.h"
 
-extern void fn_802529C8();
-extern void fn_802529E0();
-extern void fn_802529E4();
-extern void fn_80252DDC();
+extern void SetDelay__12clTitleDisp2Fi();
+extern void Draw__12clTitleDisp2Fv();
+extern void Update__12clTitleDisp2Fv();
+extern void __dt__12clTitleDisp2Fv();
 extern char data_804EF1F0_data_806D0A20[];
-extern char data_804EF1F0_data_806D0A28[];
+extern char __RTTI__12clTitleDisp2[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 GlyphInfo TitleNameHud_nm1_data_804EF1F0[739] = {
     { { 32, 7885 }, 9189, 10497 },
@@ -758,4 +756,3 @@ GlyphInfo TitleNameHud_nm1_data_804EF1F0[739] = {
     { { 48365632, 8351 }, 9655, 10577 }
 };
 
-#pragma force_active reset

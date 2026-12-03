@@ -182,8 +182,8 @@ static u8 __THPHuffGenerateSizeTable(THPFileInfo* info, u8 tab_index, u8* bits);
 static u8 __THPHuffGenerateCodeTable(THPFileInfo* info, u8 tab_index);
 static u8 __THPHuffGenerateDecoderTables(THPFileInfo* info, u8 tabIndex);
 static u8 __THPSetupMCUs(THPFileInfo* info);
-u8 fn_80299850(THPFileInfo* info);
-u8 fn_80299D58(THPFileInfo* info);
+u8 __THPDecompressRow(THPFileInfo* info);
+u8 __THPDecompressRowPlanar(THPFileInfo* info);
 static void __THPDecodeBlock(THPFileInfo* info, u8 c, THPCoeff* block);
 static s32 __THPReceive(THPFileInfo* info, u8 n);
 static s32 __THPHuffDecode(THPFileInfo* info, u8 tabIndex);
@@ -192,10 +192,10 @@ s32 THPDecGetInfo(u8* data, THPDecDesc* out);
 u32 THPDecGetWorkSize(THPDecDesc* desc);
 s32 THPVideoDecode(THPDecHandle* handle, u8* statusOut, THPFileInfo* work, void* data, THPDecDesc* desc);
 void THPDecDecode(THPDecHandle* handle, void* tileY, void* tileU, void* tileV);
-void fn_8029A6F4(register u8* dst, register u8* y, register u8* u, register u8* v, u32 n);
-void fn_8029AA2C(register u8* dst, register u8* y, register u8* u, register u8* v, register u8* a);
-void fn_8029AAC0(register u8* dst, register u8* y, register u8* u, register u8* v, register u8* a);
-void fn_8029A878(register u8* dst, register u8* y, register u8* u, register u8* v, u32 n);
+void __THPYUV422ToYUYV(register u8* dst, register u8* y, register u8* u, register u8* v, u32 n);
+void __THPYUV422ToRGBA8(register u8* dst, register u8* y, register u8* u, register u8* v, register u8* a);
+void __THPYUV444ToRGBA8(register u8* dst, register u8* y, register u8* u, register u8* v, register u8* a);
+void __THPYUV444ToYUYV(register u8* dst, register u8* y, register u8* u, register u8* v, u32 n);
 static s32 __THPGetBit(THPFileInfo* info);
 
 static void __THPSetupBuffers(THPFileInfo* info)
@@ -579,7 +579,13 @@ static u8 __THPSetupMCUs(THPFileInfo* info)
     return 0;
 }
 
-u8 fn_80299850(THPFileInfo* info)
+/* mkgp2 additions to the THP still decoder, named from what they do:
+ * Asset_LoadAndDecompressByType picks the output by type: 0 THPDecDecode
+ * (texture tiles), 1 THPDecDecodeYUYV (2 bytes per pixel, video-range scale),
+ * 2 THPDecDecodePlanar (plain Y, U, V planes), 3 THPDecDecodeRGBA8 (AR / GB
+ * halves 0x20 apart, the GX RGBA8 block, with a constant alpha).
+ * The YUV444 / YUV422 converters are chosen by the chroma sampling ratio. */
+u8 __THPDecompressRow(THPFileInfo* info)
 {
     register f32 bias, cc2c6a, cc2c6s, cc2, cc4;
     register f32* ws;
@@ -825,28 +831,30 @@ u8 fn_80299850(THPFileInfo* info)
     return info->x7A6 < info->x8D0 ? 0 : 1;
 }
 
-u8 fn_80299D58(THPFileInfo* info)
+u8 __THPDecompressRowPlanar(THPFileInfo* info)
 {
     register f32 bias;
-    register f32 cc4;
     register f32 cc2c6a;
     register f32 cc2c6s;
     register f32 cc2;
+    register f32 cc4;
+    /* fakematch (register allocation): naming the paired temporary leaves
+     * the workspace free to use r24 in the update-form stores.
+     * natural: the original name and scope of this temporary are unknown. */
+    register f32 pairValue;
     register u8* out1;
     u8 c;
     register u8* out0;
     u8 i;
-    register u32 itmp3;
     register u32 off1;
+    register u32 itmp0;
+    register u32 itmp1;
     register f32* ws;
-    register u32 itmp2;
-    register u32 off0;
     u8 h;
     u8 v;
-    register u32 itmp1;
+    register u32 itmp3;
     register s32 y;
-    register u32 itmp0;
-    register u32 wid;
+    register u32 itmp2;
     u8 b;
     register f32* q;
     register THPCoeff* in;
@@ -910,14 +918,14 @@ u8 fn_80299D58(THPFileInfo* info)
         addi q, q, 0x20
         ps_sub f1, cc2, cc2c6s
         lwz itmp1, 0x4(in)
-        ps_msub f12, f7, cc4, f13
+        ps_msub pairValue, f7, cc4, f13
         lhz itmp2, 0x2(in)
         ps_merge11 f10, f7, f13
         psq_l f6, 0x0(q), 0, 0
-        ps_nmsub f11, f7, f1, f12
+        ps_nmsub f11, f7, f1, pairValue
         ps_add f8, f2, f10
         psq_l f7, 0x0(in), 0, 5
-        ps_merge11 f9, f12, f11
+        ps_merge11 f9, pairValue, f11
         ps_sub f10, f2, f10
         lwz itmp0, 0xc(in)
         ps_add f3, f2, f9
@@ -939,31 +947,31 @@ u8 fn_80299D58(THPFileInfo* info)
         addi in, in, 0x10
         ps_mul f1, f1, f2
         addi q, q, 0x20
-        ps_sub f12, f7, f1
+        ps_sub pairValue, f7, f1
         ps_add f13, f7, f1
         lwz itmp0, 0xc(in)
-        ps_madd f11, f1, cc4, f12
+        ps_madd f11, f1, cc4, pairValue
         ps_nmsub f10, f1, cc4, f13
-        ps_mul f3, f12, cc2
+        ps_mul f3, pairValue, cc2
         ps_merge00 f11, f13, f11
         lwz itmp3, 0x8(in)
         ps_nmsub f9, f1, cc2c6a, f3
-        ps_merge00 f10, f10, f12
+        ps_merge00 f10, f10, pairValue
         lwz itmp1, 0x4(in)
         ps_sub f9, f9, f13
         ps_nmsub f8, f7, cc2c6s, f3
         lhz itmp2, 0x2(in)
         ps_merge11 f13, f13, f9
-        ps_msub f3, f12, cc4, f9
+        ps_msub f3, pairValue, cc4, f9
         psq_l f7, 0x0(in), 0, 5
         ps_add f2, f11, f13
         ps_sub f8, f8, f3
         psq_l f6, 0x0(q), 0, 0
-        ps_merge11 f12, f3, f8
+        ps_merge11 pairValue, f3, f8
         ps_sub f11, f11, f13
         psq_stu f2, 0x8(ws), 0, 0
-        ps_add f4, f10, f12
-        ps_sub f1, f10, f12
+        ps_add f4, f10, pairValue
+        ps_sub f1, f10, pairValue
         or itmp0, itmp0, itmp3
         psq_stu f4, 0x8(ws), 0, 0
         ps_merge10 f1, f1, f1
@@ -980,17 +988,17 @@ u8 fn_80299D58(THPFileInfo* info)
         psq_l f13, 0x8(in), 0, 5
         psq_l f9, 0x10(q), 0, 0
         ps_merge01 f4, f7, f2
-        psq_l f12, 0xc(in), 0, 5
+        psq_l pairValue, 0xc(in), 0, 5
         ps_merge01 f1, f2, f7
         psq_l f8, 0x18(q), 0, 0
         addi in, in, 0x10
         ps_madd f11, f13, f9, f4
         ps_nmsub f10, f13, f9, f4
-        ps_madd f9, f12, f8, f1
-        ps_nmsub f8, f12, f8, f1
+        ps_madd f9, pairValue, f8, f1
+        ps_nmsub f8, pairValue, f8, f1
         addi q, q, 0x20
         ps_add f4, f11, f9
-        ps_sub f12, f11, f9
+        ps_sub pairValue, f11, f9
         ps_msub f13, f8, cc4, f9
         lwz itmp0, 0xc(in)
         ps_sub f3, f8, f10
@@ -1003,20 +1011,20 @@ u8 fn_80299D58(THPFileInfo* info)
         ps_msub f11, f8, cc2c6s, f3
         lwz itmp1, 0x4(in)
         ps_sub f9, f9, f4
-        ps_merge00 f13, f13, f12
+        ps_merge00 f13, f13, pairValue
         lhz itmp2, 0x2(in)
-        ps_madd f10, f12, cc4, f9
+        ps_madd f10, pairValue, cc4, f9
         ps_merge11 f8, f4, f9
         psq_l f7, 0x0(in), 0, 5
         ps_sub f11, f11, f10
-        ps_add f12, f1, f8
+        ps_add pairValue, f1, f8
         psq_l f6, 0x0(q), 0, 0
         ps_merge11 f11, f10, f11
         ps_sub f4, f1, f8
         ps_mul f7, f7, f6
         ps_add f10, f13, f11
         ps_sub f9, f13, f11
-        psq_stu f12, 0x8(ws), 0, 0
+        psq_stu pairValue, 0x8(ws), 0, 0
         ps_merge10 f10, f10, f10
         psq_stu f9, 0x8(ws), 0, 0
         ps_merge10 f4, f4, f4
@@ -1029,35 +1037,35 @@ u8 fn_80299D58(THPFileInfo* info)
                         }
                     }
                     {
-                        wid = info->components[c].x08;
+                        itmp2 = info->components[c].x08;
                         ws = __THPIDCTWorkspace;
                         base = info->components[c].tile;
                         asm {
         psq_l f7, 0x0(ws), 0, 0
-        mullw off0, wid, y
+        mullw itmp0, itmp2, y
         psq_l f6, 0x80(ws), 0, 0
         psq_l f5, 0x40(ws), 0, 0
-        slwi off1, wid, 2
+        slwi off1, itmp2, 2
         ps_add f9, f7, f6
-        add off0, off0, x
+        add itmp0, itmp0, x
         psq_l f4, 0xc0(ws), 0, 0
         ps_sub f3, f7, f6
-        add off1, off0, off1
+        add off1, itmp0, off1
         ps_add f9, f9, bias
-        li itmp0, 0x3
+        li itmp1, 0x3
         ps_add f8, f5, f4
         
-        add out0, base, off0
+        add out0, base, itmp0
         ps_sub f2, f5, f4
         add out1, base, off1
         ps_add f4, f9, f8
-        mtctr itmp0
+        mtctr itmp1
         ps_add f3, f3, bias
     _L8029A0F0:
         psq_l f11, 0x20(ws), 0, 0
         ps_msub f2, f2, cc4, f8
         psq_l f10, 0x60(ws), 0, 0
-        ps_sub f12, f9, f8
+        ps_sub pairValue, f9, f8
         ps_add f1, f3, f2
         psq_l f9, 0xa0(ws), 0, 0
         ps_sub f13, f3, f2
@@ -1079,7 +1087,7 @@ u8 fn_80299D58(THPFileInfo* info)
         ps_madd f9, f9, cc2c6a, f3
         psq_l f4, 0xc0(ws), 0, 0
         ps_sub f9, f9, f8
-        addi off0, off0, 0x2
+        addi itmp0, itmp0, 0x2
         psq_st f2, 0x0(out0), 0, 6
         ps_msub f11, f11, cc2c6s, f3
         ps_add f2, f1, f9
@@ -1090,8 +1098,8 @@ u8 fn_80299D58(THPFileInfo* info)
         ps_add f11, f11, f10
         psq_stu f3, 0x8(out0), 0, 6
         addi off1, off1, 0x2
-        ps_sub f2, f12, f11
-        ps_add f3, f12, f11
+        ps_sub f2, pairValue, f11
+        ps_add f3, pairValue, f11
         psq_stu f2, 0x8(out0), 0, 6
         ps_sub f2, f13, f10
         ps_add f9, f7, f6
@@ -1102,7 +1110,7 @@ u8 fn_80299D58(THPFileInfo* info)
         ps_add f8, f5, f4
         ps_sub f2, f5, f4
         psq_stu f1, 0x8(out1), 0, 6
-        add out0, base, off0
+        add out0, base, itmp0
         ps_add f4, f9, f8
         psq_stu f0, 0x8(out1), 0, 6
         ps_add f3, f3, bias
@@ -1111,7 +1119,7 @@ u8 fn_80299D58(THPFileInfo* info)
         psq_l f11, 0x20(ws), 0, 0
         ps_msub f2, f2, cc4, f8
         psq_l f10, 0x60(ws), 0, 0
-        ps_sub f12, f9, f8
+        ps_sub pairValue, f9, f8
         ps_add f1, f3, f2
         psq_l f9, 0xa0(ws), 0, 0
         ps_sub f13, f3, f2
@@ -1138,9 +1146,9 @@ u8 fn_80299D58(THPFileInfo* info)
         ps_add f3, f13, f10
         ps_add f11, f11, f10
         psq_st f3, 0x10(out0), 0, 6
-        ps_sub f2, f12, f11
+        ps_sub f2, pairValue, f11
         psq_st f1, 0x10(out1), 0, 6
-        ps_add f3, f12, f11
+        ps_add f3, pairValue, f11
         psq_st f2, 0x18(out0), 0, 6
         ps_sub f2, f13, f10
         psq_st f3, 0x0(out1), 0, 6
@@ -1275,7 +1283,7 @@ static s32 __THPHuffDecodeTab(THPFileInfo* info, THPHuffmanTab* h)
     return h->Vij[(s32)(code + h->valPtr[cnt])];
 }
 
-void fn_8029A6F4(register u8* dst, register u8* y, register u8* u, register u8* v, u32 n)
+void __THPYUV422ToYUYV(register u8* dst, register u8* y, register u8* u, register u8* v, u32 n)
 {
     register f32 c0 = 16.5f;
     register f32 c1 = 0.8595f;
@@ -1304,7 +1312,7 @@ void fn_8029A6F4(register u8* dst, register u8* y, register u8* u, register u8* 
     }
 }
 
-void fn_8029A878(register u8* dst, register u8* y, register u8* u, register u8* v, u32 n)
+void __THPYUV444ToYUYV(register u8* dst, register u8* y, register u8* u, register u8* v, u32 n)
 {
     register f32 c0 = 16.5f;
     register f32 c1 = 0.8595f;
@@ -1331,7 +1339,7 @@ void fn_8029A878(register u8* dst, register u8* y, register u8* u, register u8* 
     }
 }
 
-void fn_8029AA2C(register u8* dst, register u8* y, register u8* u, register u8* v, register u8* a)
+void __THPYUV422ToRGBA8(register u8* dst, register u8* y, register u8* u, register u8* v, register u8* a)
 {
     register f32 c0 = 128.0f;
     register f32 c1 = 1.4026f;
@@ -1373,7 +1381,7 @@ void fn_8029AA2C(register u8* dst, register u8* y, register u8* u, register u8* 
     }
 }
 
-void fn_8029AAC0(register u8* dst, register u8* y, register u8* u, register u8* v, register u8* a)
+void __THPYUV444ToRGBA8(register u8* dst, register u8* y, register u8* u, register u8* v, register u8* a)
 {
     register f32 c0 = 128.0f;
     register f32 c1 = 1.4026f;
@@ -1665,7 +1673,7 @@ void THPDecDecode(THPDecHandle* handle, void* tileY, void* tileU, void* tileV)
 
     while (info->x7AC < info->yPixelSize) {
         info->x7AA = 0;
-        fn_80299850(info);
+        __THPDecompressRow(info);
         info->x7AC += info->x8D4;
         for (i = 0; i < info->nComponents; i++) {
             info->components[i].tile += info->components[i].x14 *
@@ -1676,7 +1684,7 @@ void THPDecDecode(THPDecHandle* handle, void* tileY, void* tileU, void* tileV)
     __THPGQRRestore(info);
 }
 
-void fn_8029B54C(THPDecHandle* handle, u8* dst, u32 width, u32 height)
+void THPDecDecodeYUYV(THPDecHandle* handle, u8* dst, u32 width, u32 height)
 {
     u8 hs;
     u8 vs;
@@ -1720,14 +1728,14 @@ void fn_8029B54C(THPDecHandle* handle, u8* dst, u32 width, u32 height)
 
     while (info->x7AC < h) {
         info->x7AA = 0;
-        fn_80299850(info);
+        __THPDecompressRow(info);
         info->x7AC += info->x8D4;
         y = info->components[0].tile - 2;
         u = info->components[1].tile - 2;
         v = info->components[2].tile - 2;
         if (hs == 0) {
             for (j = 0; j < info->x8D4; j++) {
-                fn_8029A878(d, y, u, v, w);
+                __THPYUV444ToYUYV(d, y, u, v, w);
                 d += width * 2;
                 y += ystride;
                 u += uvstride;
@@ -1735,7 +1743,7 @@ void fn_8029B54C(THPDecHandle* handle, u8* dst, u32 width, u32 height)
             }
         } else if (vs == 0) {
             for (j = 0; j < info->x8D4; j++) {
-                fn_8029A6F4(d, y, u, v, w);
+                __THPYUV422ToYUYV(d, y, u, v, w);
                 d += width * 2;
                 y += ystride;
                 u += uvstride;
@@ -1743,10 +1751,10 @@ void fn_8029B54C(THPDecHandle* handle, u8* dst, u32 width, u32 height)
             }
         } else {
             for (j = 0; j < info->x8D4; j += 2) {
-                fn_8029A6F4(d, y, u, v, w);
+                __THPYUV422ToYUYV(d, y, u, v, w);
                 d += width * 2;
                 y += ystride;
-                fn_8029A6F4(d, y, u, v, w);
+                __THPYUV422ToYUYV(d, y, u, v, w);
                 d += width * 2;
                 y += ystride;
                 u += uvstride;
@@ -1762,7 +1770,7 @@ void fn_8029B54C(THPDecHandle* handle, u8* dst, u32 width, u32 height)
     __THPGQRRestore(info);
 }
 
-void fn_8029BA2C(THPDecHandle* handle, u8* tileY, u8* tileU, u8* tileV)
+void THPDecDecodePlanar(THPDecHandle* handle, u8* tileY, u8* tileU, u8* tileV)
 {
     THPFileInfo* info;
     u32 i;
@@ -1792,7 +1800,7 @@ void fn_8029BA2C(THPDecHandle* handle, u8* tileY, u8* tileU, u8* tileV)
 
     while (info->x7AC < info->yPixelSize) {
         info->x7AA = 0;
-        fn_80299D58(info);
+        __THPDecompressRowPlanar(info);
         info->x7AC += info->x8D4;
         for (i = 0; i < info->nComponents; i++) {
             info->components[i].tile += info->components[i].x14 *
@@ -1810,7 +1818,7 @@ void fn_8029BA2C(THPDecHandle* handle, u8* tileY, u8* tileU, u8* tileV)
     __THPGQRRestore(info);
 }
 
-void fn_8029BCF0(THPDecHandle* handle, u8* dst, u8 alpha)
+void THPDecDecodeRGBA8(THPDecHandle* handle, u8* dst, u8 alpha)
 {
     THPFileInfo* info;
     u8 hs;
@@ -1854,7 +1862,7 @@ void fn_8029BCF0(THPDecHandle* handle, u8* dst, u8 alpha)
 
     while (info->x7AC < info->yPixelSize) {
         info->x7AA = 0;
-        fn_80299850(info);
+        __THPDecompressRow(info);
         info->x7AC += info->x8D4;
         y = info->components[0].tile;
         u = info->components[1].tile;
@@ -1866,7 +1874,7 @@ void fn_8029BCF0(THPDecHandle* handle, u8* dst, u8 alpha)
                     uu = u;
                     vv = v;
                     for (k = 0; k < 4; k++) {
-                        fn_8029AAC0(out, yy, uu, vv, &alpha);
+                        __THPYUV444ToRGBA8(out, yy, uu, vv, &alpha);
                         yy += ystride;
                         uu += uvstride;
                         vv += uvstride;
@@ -1888,7 +1896,7 @@ void fn_8029BCF0(THPDecHandle* handle, u8* dst, u8 alpha)
                     uu = u;
                     vv = v;
                     for (k = 0; k < 4; k++) {
-                        fn_8029AA2C(out, yy, uu, vv, &alpha);
+                        __THPYUV422ToRGBA8(out, yy, uu, vv, &alpha);
                         yy += ystride;
                         uu += uvstride;
                         vv += uvstride;
@@ -1910,10 +1918,10 @@ void fn_8029BCF0(THPDecHandle* handle, u8* dst, u8 alpha)
                     uu = u;
                     vv = v;
                     for (k = 0; k < 2; k++) {
-                        fn_8029AA2C(out, yy, uu, vv, &alpha);
+                        __THPYUV422ToRGBA8(out, yy, uu, vv, &alpha);
                         yy += ystride;
                         out += 8;
-                        fn_8029AA2C(out, yy, uu, vv, &alpha);
+                        __THPYUV422ToRGBA8(out, yy, uu, vv, &alpha);
                         yy += ystride;
                         uu += uvstride;
                         vv += uvstride;
@@ -1994,4 +2002,5 @@ done:
 }
 #pragma pop
 
-
+/* The handlers above use the external declaration when forming addresses. */
+THPPerfRec THPDec_bss_806A4A40[10];

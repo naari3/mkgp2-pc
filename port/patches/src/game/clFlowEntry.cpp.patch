@@ -1,0 +1,59 @@
+--- a/src/game/clFlowEntry.cpp
++++ b/src/game/clFlowEntry.cpp
+@@ -93,7 +93,14 @@ clFlowEntry::clFlowEntry() {
+     }
+ }
+ 
++#ifndef __MWERKS__
++extern "C" void mkgp2pc_linkflow_lobby_closed(void);
++#endif
+ clFlowEntry::~clFlowEntry() {
++#ifndef __MWERKS__
++    /* PC port: the hint's sprites are given back. */
++    mkgp2pc_linkflow_lobby_closed();
++#endif
+     SetRumbleOutput(0, 0);
+     SetRumbleOutput(1, 0);
+     DestroyRumbleController();
+@@ -108,6 +115,9 @@ clFlowEntry::~clFlowEntry() {
+     FlowTimer_Set(lbl_806D9980);
+ }
+ 
++#ifndef __MWERKS__
++extern "C" void mkgp2pc_linkflow_idle(void);
++#endif
+ int clFlowEntry::Update() {
+     RumbleUpdate();
+     if (this->clean) card_cleaning_state_machine();
+@@ -166,15 +176,30 @@ int clFlowEntry::Update() {
+         SetSyncTarget(8);
+         if (PCBComm_ConfirmHostLobby() == 1) {
+             if (g_localPcbRole) { g_gameMode = 2; SetTimerModeEnabled(1); }
+-            else { g_gameMode = 0; SetTimerModeEnabled(0); }
++            else {
++                g_gameMode = 0; SetTimerModeEnabled(0);
++#ifndef __MWERKS__
++                /* PC port: nobody else came, the link sleeps again. */
++                mkgp2pc_linkflow_idle();
++#endif
++            }
+             this->next = 9;
+         }
+         return this->next;
+     }
+     return -1;
+ }
++#ifndef __MWERKS__
++/* PC port: a network game's entry screen waits for the button; the hint
++ * for it is queued with the game's sprites
++ * (port/platform/triforce/linkflow.c, port/platform/ui/gameui.c). */
++extern "C" void mkgp2pc_linkflow_lobby_draw(void);
++#endif
+ void clFlowEntry::Draw() {
+     if (sprite) SpriteAnim_Draw(sprite);
+     if (timeLeft < 6.0f && fade) SpriteAnim_Draw(fade);
+     if (card) ChoicePanel_Draw(card);
++#ifndef __MWERKS__
++    mkgp2pc_linkflow_lobby_draw();
++#endif
+ }

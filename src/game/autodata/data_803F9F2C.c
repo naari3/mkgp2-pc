@@ -12,7 +12,7 @@ extern void EffectSpeedAction_MueScale_Dtor();
 extern void EffectSpeedAction_MueScale_Reset();
 extern void EffectSpeedAction_SpeedScale_Dtor();
 extern void EffectSpeedAction_SpeedScale_Reset();
-extern void dtor_8006528C();
+extern void __dt__Q213nsEffectSpeed8clActionFv();
 extern char lbl_806CEF00[];
 extern char data_803F9F2C_data_806CEF08[];
 extern char data_803F9F2C_data_806CEF10[];
@@ -23,8 +23,6 @@ extern char data_803F9F2C_data_806CEF10[];
 /* layout as declared in src/game/ShadowBillboard.c */
 #include "game/types/PCCourseCamEntry.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 static unk32 lbl_803F9F2C[1] = {
     0x00000000
@@ -98,4 +96,3 @@ PCCourseCamEntry ShadowBillboard_data_803F9F30[66] = {
     { -1, -1, -1, -1, { { { 0.0f, 1000.0f, 0.0f }, { 1000.0f, 1000.0f, 0.0f }, { 500.0f, 0.0f, 500.0f } }, { { 0.0f, 1000.0f, 0.0f }, { 1000.0f, 1000.0f, 0.0f }, { 500.0f, 0.0f, 500.0f } }, { { 0.0f, 1000.0f, 0.0f }, { 1000.0f, 1000.0f, 0.0f }, { 500.0f, 0.0f, 500.0f } } } }
 };
 
-#pragma force_active reset

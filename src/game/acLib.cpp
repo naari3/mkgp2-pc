@@ -1,8 +1,8 @@
 /* acLib reset handling. */
 #include "game/acLib_private.h"
 
-extern "C" int fn_80255000(void) {
-    ResetState *rs = fn_8028D6B0();
+extern "C" int acLibUpdateMedia(void) {
+    ResetState *rs = Net_GetResetState();
     int reset = 0;
     unsigned int error;
     switch (rs->kind) {
@@ -28,12 +28,12 @@ extern "C" int fn_80255000(void) {
         OSReport(msg);
         memset(info, 0, sizeof(info));
         if (rs->kind == 3) {
-            fn_80286A74(info, 1);
+            DVDCmd67Sync(info, 1);
         } else {
-            fn_80286A74(info, 0);
+            DVDCmd67Sync(info, 0);
         }
-        fn_802947CC();
-        fn_80286774();
+        AmSys_Shutdown();
+        DIKey_Restore();
         GXAbortFrame();
         VISetBlack(1);
         VIFlush();

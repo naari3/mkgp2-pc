@@ -4,12 +4,13 @@
 #include "dolphin/mtx.h"
 
 struct RankingSprite {
-    int field0, layer, field8;
+    int field0, layer, pad_8;
     float x, y, sx, sy;
     char pad1C[4];
     float alpha;
     char pad24[0xC];
     RankingSprite(int, int, int);
+    RankingSprite(int, int, float, float, float, float, float, float);
     ~RankingSprite();
     void SetPos(float px, float py) { x = px; y = py; }
 };
@@ -37,39 +38,6 @@ struct RankingDriverSlot {
 struct RankingPlacement {
     float x, y, z, start, field10, field14, rx, ry;
 };
-struct RankingScene {
-    virtual void v0();
-    virtual unsigned char Begin();
-    virtual void End();
-};
-struct RankingTrack {
-    unsigned char active;
-    char pad1[3];
-    float from, to, speed, time, value;
-};
-struct RankingSpriteOwnerView {
-    void *vtable;
-    RankingSprite *baseSprite;
-    int layer;
-    RankingTrack tracks[5];
-    unsigned char flag84, flag85;
-    char pad86[2];
-    const RankingPlacement *placement;
-    RankingSpriteSlot back, front, mark;
-    RankingDriverSlot driver;
-    float from, to, speed, time, value;
-    RankingScene *scene;
-    void *lights;
-    Mtx matrix;
-    float y;
-    short resource;
-    unsigned char hideMark;
-    char padEF;
-    TextManager text0, text1, text2;
-    float labelPos[4][2];
-    unsigned char alternate;
-    char pad7A1;
-    short labelA, labelB;
-    unsigned char labelVariant;
-};
+#include "game/types/FadeTrack.h"
+
 #endif

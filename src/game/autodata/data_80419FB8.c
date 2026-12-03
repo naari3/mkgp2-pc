@@ -47,8 +47,6 @@ extern char lbl_8032A714[];
 /* layout as declared in src/game/KartFxExhaustRay.c */
 #include "game/types/RayColors.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 /* decl: unsigned int / void * */
 void *lbl_80419FB8[18] = {
@@ -185,4 +183,3 @@ char *DrawEffect_Cb_MutekiStar_data_8041A334[3] = {
     (char *)&lbl_8032A714
 };
 
-#pragma force_active reset

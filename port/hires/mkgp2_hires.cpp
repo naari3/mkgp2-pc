@@ -151,7 +151,7 @@ static const char GAME_ID[] = "GGPJ02";
 // main.dol of GNLJ82 (config/GNLJ82/symbols.txt)
 static const uint32_t ADDR_PATHS = 0x80350508, N_PATHS = 4804;          // kResourcePathTable
 static const uint32_t ADDR_RESOURCES = 0x80422208, N_RESOURCES = 11008;  // kResourceTableMain, 0x28 bytes each
-static const uint32_t ADDR_GLYPHS = 0x804E5590, N_GLYPHS = 739;          // lbl_804E5590, 16 bytes each
+static const uint32_t ADDR_GLYPHS = 0x804E5590, N_GLYPHS = 739;          // g_glyphTable, 16 bytes each
 
 struct Disc {
   FILE* f = nullptr;

@@ -5,11 +5,8 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const int lbl_803C4E50[4] = {
     407, 409, 408, 0
 };
 
-#pragma force_active reset

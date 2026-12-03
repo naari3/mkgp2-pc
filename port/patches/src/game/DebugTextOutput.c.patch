@@ -1,7 +1,7 @@
 --- a/src/game/DebugTextOutput.c
 +++ b/src/game/DebugTextOutput.c
-@@ -24,6 +24,8 @@
- extern unsigned char lbl_80598A60[];
+@@ -25,6 +25,8 @@ extern void OSReport(const char *msg, ...);
+ extern BackupData g_backupData;
  extern char DebugTextOutput_bss_805960F0[0x2010];
  extern const char lbl_806D22D8[3];
 +/* port: the drawing the retail build lost (port/platform/debug/debug.c) */
@@ -9,7 +9,7 @@
  
  void DebugTextOutput(int channel, const char *fmt, ...) {
      va_list args;
-@@ -49,5 +51,6 @@
+@@ -50,5 +52,6 @@ void OverlayText(int layer, int x, int y, const char *fmt, ...) {
          vsprintf(DebugTextOutput_bss_805960F0, fmt, args);
          va_end(args);
          OSRestoreInterrupts(enabled);

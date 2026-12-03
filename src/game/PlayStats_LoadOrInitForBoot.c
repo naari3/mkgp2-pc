@@ -1,5 +1,6 @@
 extern char PlayStats_bss_805AC2E0[];
-extern char lbl_80598A60[];
+#include "game/types/BackupData.h"
+extern BackupData g_backupData;
 extern char g_operationClock[];
 extern unsigned char PlayStats_data_806CF008;
 extern void *PlayStats_bss_806D11E0;
@@ -9,7 +10,7 @@ extern void PlayStats_CopyStatsBlock(void *dst, void *src);
 extern unsigned char ServiceButtonExtra_Get(void);
 
 void PlayStats_LoadOrInitForBoot(void) {
-    PlayStats_CopyStatsBlock(PlayStats_bss_805AC2E0, lbl_80598A60 + 0x274);
+    PlayStats_CopyStatsBlock(PlayStats_bss_805AC2E0, g_backupData.stats);
     if (ServiceButtonExtra_Get() == 1) {
         PlayStats_data_806CF008 = 0;
     } else {

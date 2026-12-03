@@ -12,10 +12,10 @@
 +    {
 +        extern void mkgp2pc_boot_cabinet(signed char *id);
 +        extern void mkgp2pc_linkflow_boot(void);
-+        mkgp2pc_boot_cabinet((signed char *)&lbl_80598A60 + 0x21);
++        mkgp2pc_boot_cabinet((signed char *)&g_backupData + 0x21);
 +        mkgp2pc_linkflow_boot();
 +    }
 +#endif
-     if (lbl_806D1120) ConfigureBootIP(&lbl_80598A60, messages);
-     FinishBootBackup((char *)&lbl_80598A60);
+     if (lbl_806D1120) ConfigureBootIP(&g_backupData, messages);
+     FinishBootBackup((char *)&g_backupData);
      lbl_806D1118 = messages + 0x6c8;

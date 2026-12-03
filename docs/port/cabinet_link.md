@@ -410,7 +410,7 @@ the wait is over, the client runs dry, waits for two frames, reports two,
 and so on; the first measurement below shows the race at 0.7 to 0.8 of real
 time from that alone.
 
-`port/patches/src/game/VSMode_FrameUpdate.c.patch` lets the host ask the
+`port/patches/src/game/clGameBattle.cpp.patch` lets the host ask the
 port (`mkgp2pc_link_backlog` in `netlink.c`) what a report means. A client
 counts as behind only when its `queued` has stayed up without a break: at 2
 or more for two seconds, 3 for two thirds of a second, 4 for a quarter, 6
@@ -481,7 +481,7 @@ other way:
   come back for a moment.
 
 Code: `mkgp2pc_link_kart` and `mkgp2pc_link_kart_done` in `netlink.c`,
-called from `port/patches/src/game/VSMode_FrameUpdate.c.patch`.
+called from `port/patches/src/game/clGameBattle.cpp.patch`.
 
 Measured as above, with the wheel moved every 0.8 s as well:
 

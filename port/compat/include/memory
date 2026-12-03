@@ -1,0 +1,62 @@
+/* PC stand-in for the MSL C++ <memory>: std::auto_ptr only, one pointer
+ * wide as in MSL, so that objects holding one keep their offsets. Copying
+ * moves the ownership, as the 1998 standard says. */
+#ifndef MKGP2PC_MEMORY
+#define MKGP2PC_MEMORY
+#include <stddef.h>
+#include <new>
+
+namespace std {
+
+template <class T> struct auto_ptr_ref {
+    T *ptr_;
+    explicit auto_ptr_ref(T *p) : ptr_(p) {}
+};
+
+template <class T> class auto_ptr {
+public:
+    typedef T element_type;
+
+    explicit auto_ptr(T *p = 0) throw() : ptr_(p) {}
+    auto_ptr(auto_ptr &o) throw() : ptr_(o.release()) {}
+    template <class U> auto_ptr(auto_ptr<U> &o) throw() : ptr_(o.release()) {}
+    auto_ptr(auto_ptr_ref<T> r) throw() : ptr_(r.ptr_) {}
+    ~auto_ptr() { delete ptr_; }
+
+    auto_ptr &operator=(auto_ptr &o) throw() {
+        reset(o.release());
+        return *this;
+    }
+    template <class U> auto_ptr &operator=(auto_ptr<U> &o) throw() {
+        reset(o.release());
+        return *this;
+    }
+    auto_ptr &operator=(auto_ptr_ref<T> r) throw() {
+        reset(r.ptr_);
+        return *this;
+    }
+
+    T &operator*() const throw() { return *ptr_; }
+    T *operator->() const throw() { return ptr_; }
+    T *get() const throw() { return ptr_; }
+    T *release() throw() {
+        T *p = ptr_;
+        ptr_ = 0;
+        return p;
+    }
+    void reset(T *p = 0) throw() {
+        if (p != ptr_) {
+            delete ptr_;
+            ptr_ = p;
+        }
+    }
+
+    template <class U> operator auto_ptr_ref<U>() throw() { return auto_ptr_ref<U>(release()); }
+    template <class U> operator auto_ptr<U>() throw() { return auto_ptr<U>(release()); }
+
+private:
+    T *ptr_;
+};
+
+}  // namespace std
+#endif

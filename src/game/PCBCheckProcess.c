@@ -10,7 +10,8 @@ typedef union PcbLinkFlags {
     struct { BITFIELDS3(unsigned short upper:6, unsigned short id:3, unsigned short lower:7) } half;
 } PcbLinkFlags;
 typedef struct PcbLinkSlot {
-    unsigned char header[0x2C];
+    struct { BITFIELDS3(unsigned char unused7:1, unsigned char team:3, unsigned char unusedLow:4) } hdr;
+    unsigned char header[0x2B];
     unsigned char samples[64][0x28];
     PcbConnection* primary;
     PcbConnection* secondary;
@@ -21,7 +22,7 @@ typedef struct PcbLinkSlot {
 } PcbLinkSlot;
 extern PcbLinkSlot PCBCheckRecv_bss_805A6154[];
 extern PcbConnection* PCBCheck_ProcessLinks_bss_805A6134[];
-extern unsigned char g_pcbCommEnabled, lbl_806D1191, g_pcbSyncReady, lbl_806D1193;
+extern unsigned char g_pcbCommEnabled, lbl_806D1191, g_pcbSyncReady, g_flowTitleActive;
 extern int g_localPcbRole, g_myPcbId;
 extern void* g_pcbListener;
 extern unsigned char TCPConn_Poll(PcbConnection*, unsigned char);
@@ -158,7 +159,7 @@ int PCBCheck_ProcessLinks(void)
             } else slot->timeout = 0;
         }
         if (recover == 1) {
-            if (g_localPcbRole != 0 && ((slot->header[0] >> 4) & 7) == g_localPcbRole) {
+            if (g_localPcbRole != 0 && slot->hdr.team == g_localPcbRole) {
                 PCBCheck_ResetAll(base);
                 PCBCheck_StateSet(g_pcbListener);
                 lbl_806D1191 = 1;
@@ -166,7 +167,7 @@ int PCBCheck_ProcessLinks(void)
                 return 1;
             } else {
                 PCBCheck_ResetLinks(i);
-                if (lbl_806D1193 != 0 && i >= 0 && i < 4) {
+                if (g_flowTitleActive != 0 && i >= 0 && i < 4) {
                     PCBCheck_InitSlot(slot, i);
                 }
             }

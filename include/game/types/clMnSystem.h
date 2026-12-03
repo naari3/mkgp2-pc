@@ -8,23 +8,15 @@
 
 #include "game/FlowScene.h"
 
-#include "game/types/FlowMgrInfo.h"
+#include "game/types/clMnSetting.h"
 
 #include "game/types/CardConfig.h"
 
-#include "game/types/DispFlags.h"
+#include "game/types/clButtonLamp.h"
 
 #include "game/types/clMnSystem01.h"
 
-/* Holds the scene list at +4 (vtable FlowSceneHost_vtable_804EC190). */
-struct FlowSceneHost {
-    virtual ~FlowSceneHost();
-    VHolder<FlowSceneList> list;
-    FlowSceneHost();
-    void DrawScenes();
-    bool HasEjectTask();
-    void UpdateScenes();
-};
+#include "game/types/clCardErrCheck.h"
 
 #include "game/types/InputImpl.h"
 
@@ -35,22 +27,19 @@ extern int g_longRoundFlag;
 extern int g_courseVariantIdx;
 extern int g_roundIndex;
 extern int g_ccClass;
-extern unsigned char lbl_806D12B0;
-extern unsigned char lbl_806D1264[3];
+extern unsigned char g_playConfirmed;
+extern unsigned char g_roundItemChoices[3];
 extern int lbl_806D1A30;
 extern void *lbl_803FDF28[];
 extern void *lbl_803FDF40[];
 void *Alloc(unsigned long size);
-FlowMgrInfo *fn_801FE404(void);
-void fn_801FE584(FlowMgrInfo *mgr);
-CardConfig *fn_8024F588(FlowMgrInfo *mgr);
-DispFlags *fn_801DAEC0(void);
-void fn_801DABFC(void *);
-void fn_801DAE54(void);
-void fn_8011FAB8(void);
+clMnSetting *clMnSetting_GetInstance(void);
+void clMnCardInfo_Reset(clMnSetting *mgr);
+CardConfig *RoundResult_GetInstance(clMnSetting *mgr);
+void SpriteHandle_DrawAllLayersThunk2(void);
 void fn_8011F86C(void);
-void fn_80121210(void);
-void fn_80218F1C(void);
+void SpriteHandle_ResetAll(void);
+void CreditHud_Load(void);
 void ServiceMode_UpdateScheduleGate(void);
 void SetLocalPcbRole(int role);
 void *StrPcb_GetInstance(void);
@@ -61,15 +50,15 @@ void Frame_UpdatePerFrameState(void);
 void DemoFlow_ResetTwoFlags(void);
 void OperationClock_Commit(void);
 void RaceFlow_ResetState_FullColdInit(void);
-clSceneInterface *fn_8014F6A4(void);
-clMnSystem01 *fn_8020C7F4(void);
+clSceneInterface *clCSSceneAttract_Create(void);
+clMnSystem01 *clMnSystem01_Create(void);
 void CGameCoin_ProcessInput(InputState *in);
 void SetReverseRoundFlag(int flag);
 void clRom_DumpListOverlay(void);
-unsigned char fn_8019083C(int slot);
-void fn_801909A4(int slot);
+unsigned char clStream_IsPlaying(int slot);
+void clStream_stop(int slot);
 void ClSound_PlayBgmStream(int slot, int id);
-int fn_801932F8(void);
+int ClSound_GetBgmVolume(void);
 void clStream_setVolume(int slot, int vol);
 }
 
@@ -93,7 +82,7 @@ static inline void CreateInputState() {
     }
 }
 
-struct clMnSystem : clEzTopInterface, private FlowSceneHost {
+struct clMnSystem : clEzTopInterface, private clCardErrCheck {
     clSceneInterface *task;
     int state;
     clMnSystem();

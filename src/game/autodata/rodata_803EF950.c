@@ -299,8 +299,6 @@ typedef struct lbl_803EFEA0_Pool {
     int i_408[70];
 } lbl_803EFEA0_Pool;
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const lbl_803EF950_Pool lbl_803EF950 = {
     "\202\240\202\242\202\244\202\246\202\250\202\251\202\253\202\255\202\257\202\261\202\263\202\265\202\267\202\271\202\273\202\275\202\277\202\302\202\304\202\306\202\310\202\311\202\312\202\313\202\314\202\315\202\320\202\323\202\326\202\331\202\334\202\335\202\336\202\337\202\340\202\342\202\344\202\346\201J\201\213\202\347\202\350\202\351\202\352\202\353\202\355\202\360\202\361\202\301\201@\202\237\202\241\202\243\202\245\202\247\202\341\202\343\202\345\201["
@@ -331,7 +329,7 @@ const char lbl_803EFD20[] = "clYTaskInterface";
 const char lbl_803EFD34[] = "clMnTaskInterface";
 const char lbl_803EFD48[] = "clMnPedalSprTask";
 const char lbl_803EFD5C[] = "clMnHandleTask";
-const PrintErrorCaption CardPrintFlowRender_rodata_803EFD6C[7] = {
+const PrintErrorCaption g_printErrorCaptions[7] = {
     { 55, 156 },
     { 51, 155 },
     { 52, 157 },
@@ -348,4 +346,3 @@ const char lbl_803EFDE8[] = "clRsCardT1::run Wait card printer\n";
 const char lbl_803EFE0C[] = "clRsCardT1::run Card printer is ok\n";
 const char lbl_803EFE30[] = "clRsCard";
 
-#pragma force_active reset

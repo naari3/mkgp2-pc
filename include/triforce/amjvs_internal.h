@@ -7,32 +7,32 @@
 
 typedef struct JvsNode {
     /* 0x00 */ u8 pad0[0xAC];
-    /* 0xAC */ u8* sw;
-    /* 0xB0 */ u8* analog;
-    /* 0xB4 */ u8* coin;
+    /* 0xAC */ u8* sw;          /* reply data of 0x20 switch input */
+    /* 0xB0 */ u8* coin;        /* reply data of 0x21 coin input */
+    /* 0xB4 */ u8* analog;      /* reply data of 0x22 analog input */
     /* 0xB8 */ u8 padB8[0xCC - 0xB8];
-    /* 0xCC */ u8 players;
+    /* 0xCC */ u8 players;      /* feature 0x01: players, switches per player */
     /* 0xCD */ u8 swBits;
-    /* 0xCE */ u8 analogCh;
-    /* 0xCF */ u8 coinSlots;
+    /* 0xCE */ u8 coinSlots;    /* feature 0x02 */
+    /* 0xCF */ u8 analogCh;     /* feature 0x03: channels, bits */
     /* 0xD0 */ u8 analogBits;
-    /* 0xD1 */ u8 rotary;
-    /* 0xD2 */ u8 keycode;
-    /* 0xD3 */ u8 unkD3;
-    /* 0xD4 */ u8 unkD4;
+    /* 0xD1 */ u8 rotary;       /* feature 0x04 */
+    /* 0xD2 */ u8 keycode;      /* feature 0x05 */
+    /* 0xD3 */ u8 screenPosXBits; /* feature 0x06: x bits, y bits, channels */
+    /* 0xD4 */ u8 screenPosYBits;
     /* 0xD5 */ u8 screenPos;
-    /* 0xD6 */ u16 miscSw;
-    /* 0xD8 */ u8 extAnalog;
-    /* 0xD9 */ u8 unkD9;
-    /* 0xDA */ u8 gpOut;
+    /* 0xD6 */ u16 miscSw;      /* feature 0x07 */
+    /* 0xD8 */ u8 cardSlots;    /* feature 0x10 */
+    /* 0xD9 */ u8 hopperCh;     /* feature 0x11: medal hopper */
+    /* 0xDA */ u8 gpOut;        /* feature 0x12 */
     /* 0xDB */ u8 padDB[5];
 } JvsNode;
 
 typedef struct JvsFeatures {
-    u8 players, swBits, analogCh, coinSlots, analogBits;
-    u8 rotary, keycode, unkD3, unkD4, screenPos;
+    u8 players, swBits, coinSlots, analogCh, analogBits;
+    u8 rotary, keycode, screenPosXBits, screenPosYBits, screenPos;
     u16 miscSw;
-    u8 extAnalog, unkD9;
+    u8 cardSlots, hopperCh;
 } JvsFeatures;
 
 typedef struct JvsEvent {
@@ -97,93 +97,93 @@ typedef struct JvsMgr {
     /* 0x26EC */ u8 pad26EC[0x1C];
 } JvsMgr;
 
-extern void fn_8028250C(void);
-extern BOOL fn_80282AC8(u8 a, u8 b);
-extern BOOL fn_80282B54(void);
-extern BOOL fn_80282BB0(void);
-extern BOOL fn_80282C0C(void);
+extern void JvsIo_Init(void);
+extern BOOL BaseReq_SetOutputReg(u8 a, u8 b);
+extern BOOL BaseReq_GetCmdVersion(void);
+extern BOOL BaseReq_GetFirmVersion(void);
+extern BOOL BaseReq_GetAnalog(void);
 extern BOOL fn_80282C68(u8 v);
-extern BOOL fn_80282CDC(u32 v);
-extern BOOL fn_80282DA8(void);
-extern BOOL fn_80282E04(void);
-extern void fn_80282E60(void);
-extern BOOL fn_80282EB8(void);
-extern void fn_80282F3C(void);
-extern u8 fn_80283E3C(void);
-extern JvsEvent fn_80283E54(void);
-extern BOOL fn_80283E9C(void);
-extern BOOL fn_80284480(u8 len, void* data, u8 rlen);
-extern BOOL fn_80284518(u8 a, u16 v);
-extern BOOL fn_802845D4(u8 a, u16 v);
-extern BOOL fn_80284690(u8 len, void* data);
-extern BOOL fn_80284754(u8 len, void* data);
-extern BOOL fn_80284834(u8 a, u8 b);
-extern BOOL fn_802848D8(u8 a, u8 b);
-extern BOOL fn_8028497C(u8 len, void* data);
-extern BOOL fn_80284A40(u8 a, u16 v);
-extern BOOL fn_80284AFC(u8 a, u16 v);
-extern BOOL fn_80284BB8(u8 a);
-extern BOOL fn_80284C48(u8 a);
-extern BOOL fn_80284CD8(u8 a);
-extern BOOL fn_80284D68(void);
-extern BOOL fn_80284DE4(u8 a);
-extern BOOL fn_80284E78(u8 a);
-extern BOOL fn_80284F0C(u8 a);
-extern BOOL fn_80284FA0(u8 a, u8 b);
-extern BOOL fn_80285048(const char* str);
-extern BOOL fn_80285118(void);
-extern BOOL fn_80285194(void);
-extern BOOL fn_80285210(void);
-extern BOOL fn_8028528C(void);
-extern BOOL fn_80285308(void);
-extern BOOL fn_80285384(u8 a);
-extern BOOL fn_80285418(void);
-extern BOOL fn_802854B0(void);
-extern void fn_80285638(u8 node);
-extern void fn_802856A4(void* cb);
-extern u8* fn_80285778(void);
-extern u8* fn_80285788(void);
-extern u8* fn_802857A8(void);
-extern JvsNode* fn_802857B8(void);
-extern JvsCmd* fn_802857C8(void);
-extern void* fn_802857D4(void);
-extern s32 fn_80293580(void);
-extern void fn_80293AF0(void);
-extern void fn_80293B74(void);
+extern BOOL BaseReq_GetBoardInfo(u32 v);
+extern BOOL BaseReq_GetSerial(void);
+extern BOOL BaseReq_GetStatus(void);
+extern void JvsTx_Send(void);
+extern BOOL JvsTx_Finish(void);
+extern void JvsTx_Begin(void);
+extern u8 Jvs_GetEventCount(void);
+extern JvsEvent Jvs_PopEvent(void);
+extern BOOL BaseReq_SetDefaultOutputs(void);
+extern BOOL JvsReq_Raw(u8 len, void* data, u8 rlen);
+extern BOOL JvsReq_PayoutDecrease(u8 a, u16 v);
+extern BOOL JvsReq_CoinIncrease(u8 a, u16 v);
+extern BOOL JvsReq_CharOutput(u8 len, void* data);
+extern BOOL JvsReq_AnalogOutput(u8 len, void* data);
+extern BOOL JvsReq_Output3(u8 a, u8 b);
+extern BOOL JvsReq_Output2(u8 a, u8 b);
+extern BOOL JvsReq_Output1(u8 len, void* data);
+extern BOOL JvsReq_PayoutIncrease(u8 a, u16 v);
+extern BOOL JvsReq_CoinDecrease(u8 a, u16 v);
+extern BOOL JvsReq_RemainingPayout(u8 a);
+extern BOOL JvsReq_MiscSwitchInput(u8 a);
+extern BOOL JvsReq_ScreenPosInput(u8 a);
+extern BOOL JvsReq_KeycodeInput(void);
+extern BOOL JvsReq_RotaryInput(u8 a);
+extern BOOL JvsReq_AnalogInput(u8 a);
+extern BOOL JvsReq_CoinInput(u8 a);
+extern BOOL JvsReq_SwitchInput(u8 a, u8 b);
+extern BOOL JvsReq_MainBoardId(const char* str);
+extern BOOL JvsReq_FeatureCheck(void);
+extern BOOL JvsReq_CommVersion(void);
+extern BOOL JvsReq_JvsRevision(void);
+extern BOOL JvsReq_CmdRevision(void);
+extern BOOL JvsReq_IoIdent(void);
+extern BOOL JvsReq_SetAddress(u8 a);
+extern BOOL JvsReq_Reset(void);
+extern BOOL JvsReq_End(void);
+extern void JvsReq_Begin(u8 node);
+extern void JvsCmd_Init(void* cb);
+extern u8* Jvs_GetNodeCountPtr(void);
+extern u8* Jvs_GetBaseStatusPtr(void);
+extern u8* Jvs_GetTxResultPtr(void);
+extern JvsNode* Jvs_GetNodes(void);
+extern JvsCmd* Jvs_GetCmdState(void);
+extern void* Jvs_GetTxState(void);
+extern s32 AmUart_Update(void);
+extern void AmUart_CloseAll(void);
+extern void AmUart_Init(void);
 
-extern JvsMgr amjvs_bss_806910B8;
-#define Mgr amjvs_bss_806910B8
+extern JvsMgr g_amJvs;
+#define Mgr g_amJvs
 
-extern s16 amjvs_nm3_bss_806D1E30[4];
-extern u32 amjvs_nm7_bss_806D1E38;
-extern u32 amjvs_nm7_bss_806D1E3C;
-#define AnalogBuf amjvs_nm3_bss_806D1E30
-#define InitNode amjvs_nm7_bss_806D1E38
-#define InitTimer amjvs_nm7_bss_806D1E3C
+extern s16 g_amJvsCoinBuf[4];
+extern u32 g_amJvsInitNode;
+extern u32 g_amJvsInitTimer;
+#define CoinBuf g_amJvsCoinBuf
+#define InitNode g_amJvsInitNode
+#define InitTimer g_amJvsInitTimer
 
-s32 fn_8028A598(s32 node, u8 n, u8* data);
-s32 fn_8028A618(s32 node, u8 n, u8* data);
-s32 fn_8028A740(s32 node, u32 ch);
-s32 fn_8028A808(s32 node, u8* slots, u8* bits);
-s32 fn_8028A8B4(s32 node, u8 idx, s16 v);
-s32 fn_8028A934(s32 node, u8 idx, s16 v);
-s32 fn_8028AA40(s32 node, s16** out, u8* count);
-s32 fn_8028AAC0(s32 node, s16** out, u8* chans);
-s32 fn_8028AC1C(s32 node, u32 ch);
-s32 fn_8028ACEC(s32 node, u8* chans);
-s32 fn_8028AD94(s32 node, u8** sw, u8* players, u8* bits);
-s32 fn_8028AE64(s32 node, u8 player, u8 byte);
-s32 fn_8028AF48(s32 node, u8* players, u8* bits);
-s32 fn_8028AFF4(JvsOutCfg* out);
-u8 fn_8028B090(void);
-u8 fn_8028B0B4(void);
-s32 fn_8028B0D8(s32 node, JvsStats* out);
-void fn_8028B180(BOOL filter);
-s32 fn_8028B3D0(u8 node, u8 idx);
-s32 fn_8028B48C(s32 node);
-s32 fn_8028B9A4(void);
-s32 fn_8028BAD0(void);
-s32 fn_8028BFB0(void);
-s32 fn_8028BFD4(void);
+s32 AmJvs_SetGpOut(s32 node, u8 n, u8* data);
+s32 AmJvs_SetGpOutNoLock(s32 node, u8 n, u8* data);
+s32 AmJvs_GetAnalog(s32 node, u32 ch);
+s32 AmJvs_GetAnalogInfo(s32 node, u8* slots, u8* bits);
+s32 AmJvs_DecCoin(s32 node, u8 idx, s16 v);
+s32 AmJvs_DecCoinNoLock(s32 node, u8 idx, s16 v);
+s32 AmJvs_GetCoins(s32 node, s16** out, u8* count);
+s32 AmJvs_GetCoinsNoLock(s32 node, s16** out, u8* chans);
+s32 AmJvs_GetCoin(s32 node, u32 ch);
+s32 AmJvs_GetCoinSlotCount(s32 node, u8* chans);
+s32 AmJvs_GetSwitches(s32 node, u8** sw, u8* players, u8* bits);
+s32 AmJvs_GetSwitchByte(s32 node, u8 player, u8 byte);
+s32 AmJvs_GetSwitchInfo(s32 node, u8* players, u8* bits);
+s32 AmJvs_SetBaseOutput(JvsOutCfg* out);
+u8 AmJvs_GetBaseStatus(void);
+u8 AmJvs_GetNodeCount(void);
+s32 AmJvs_GetErrorStats(s32 node, JvsStats* out);
+void AmJvs_UpdateErrorStats(BOOL filter);
+s32 AmJvs_DispatchVendorReply(u8 node, u8 idx);
+s32 AmJvs_QueueNodeRequests(s32 node);
+s32 AmJvs_Update(void);
+s32 AmJvs_InitStep(void);
+s32 AmJvs_Shutdown(void);
+s32 AmJvs_Init(void);
 
 #endif

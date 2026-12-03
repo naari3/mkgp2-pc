@@ -5,13 +5,10 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-/* layout as declared in src/game/fn_801D8E28.cpp */
+/* layout as declared in src/game/FlowPanel_SetPos.cpp */
 #include "game/types/FKPosition.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const char lbl_8039FCF0[] = "clButtonLamp _dt\n";
 const char lbl_8039FD04[] = "clButtonLamp _ct\n";
 
-#pragma force_active reset

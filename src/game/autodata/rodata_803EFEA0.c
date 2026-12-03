@@ -299,8 +299,6 @@ typedef struct lbl_803EFEA0_Pool {
     int i_408[70];
 } lbl_803EFEA0_Pool;
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 /* 8-aligned in the original: probably the first object of a TU */
 const lbl_803EFEA0_Pool lbl_803EFEA0 __attribute__((aligned(8))) = {
@@ -562,4 +560,3 @@ const char lbl_803F07C4[] = "clMnCardT0Interface";
 const char lbl_803F07D8[] = "clYTaskInterface";
 const char lbl_803F07EC[] = "clMnTaskInterface";
 
-#pragma force_active reset

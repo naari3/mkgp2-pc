@@ -31,6 +31,10 @@ from progress_metrics import is_nonmatching, source_metrics  # noqa: E402
 
 # asm_fn / NonMatching accent (amber / red) — used in treemap, tables, timeline
 C_ASM = "#b58a00"
+C_ORIG_ASM = "#2aa198"
+# asm functions that are asm in the original sources too (tools/original_asm.json);
+# set in main(). They are shown apart and are not work that is left.
+ORIG_ASM: set = set()
 C_NONMATCH = "#e66767"
 
 
@@ -266,6 +270,9 @@ def build_treemap(
             if fn_name in asm_names:
                 fill = C_ASM
                 status_attr = ' data-status="asm_fn (byte-identical, not C)"'
+            elif fn_name in ORIG_ASM and not unit_nonmatching and fn_fuzzy >= 99.999:
+                fill = C_ORIG_ASM
+                status_attr = ' data-status="original asm (asm in the SDK source too)"'
             elif unit_nonmatching:
                 fill = C_NONMATCH
                 status_attr = ' data-status="nonmatching (not linked)"'
@@ -331,11 +338,16 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   h1 {{ font-size: 1.75rem; margin: 0 0 0.5rem; }}
   h2 {{ font-size: 1.2rem; margin: 2rem 0 1rem; border-bottom: 1px solid #30363d; padding-bottom: 0.3rem; }}
   a {{ color: #58a6ff; }}
+  .nav {{ display: flex; gap: 0.4rem; margin: 0.8rem 0 0; flex-wrap: wrap; }}
+  .nav a {{ padding: 0.3rem 0.8rem; border: 1px solid #30363d; border-radius: 6px; text-decoration: none; color: #8b949e; font-size: 0.9rem; }}
+  .nav a.here {{ background: #21262d; color: #f0f6fc; border-color: #8b949e; }}
   .summary {{ display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 1rem; }}
   .card {{ background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 1rem; }}
   .card .label {{ font-size: 0.85rem; color: #8b949e; text-transform: uppercase; letter-spacing: 0.04em; }}
   .card .value {{ font-size: 1.6rem; font-weight: 600; color: #f0f6fc; margin-top: 0.25rem; }}
   .card .sub {{ font-size: 0.85rem; color: #8b949e; margin-top: 0.25rem; }}
+  a.card-link {{ display: block; text-decoration: none; color: inherit; }}
+  a.card-link:hover {{ border-color: #8b949e; }}
   .bar {{ position: relative; height: 1.4rem; background: #21262d; border-radius: 3px; overflow: hidden; }}
   .bar-fill {{ height: 100%; }}
   .bar-label {{ position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -424,6 +436,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <main>
   <h1>{title}</h1>
   <p class="meta">Version <code>{version}</code> · Generated from <code>report.json</code>{commit_part}</p>
+  <nav class="nav"><a class="here" href="index.html">Matching</a><a href="restoration.html">Source restoration</a></nav>
 
   <h2>Overall</h2>
   <div class="summary">
@@ -432,19 +445,20 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <div class="card"><div class="label">Linked (complete)</div><div class="value">{complete_pct:.2f}%</div>
       <div class="sub">{complete_units} / {total_units} files</div></div>
     <div class="card"><div class="label">True C matched</div><div class="value">{true_pct:.2f}%</div>
-      <div class="sub">{true_bytes} · linked source / exact native functions only (ASM・未リンク除外)</div></div>
+      <div class="sub">{true_bytes} · linked source / exact native functions only (ASM・未リンク除外)<br>
+        SDK・ライブラリの元から asm ({orig_asm_count} 関数, {orig_asm_bytes}) を含めると {source_pct:.2f}%</div></div>
     <div class="card"><div class="label">Matched functions</div><div class="value">{matched_fns} / {total_fns}</div>
-      <div class="sub">{fn_pct:.2f}% · うち asm_fn {asm_fn_count}</div></div>
+      <div class="sub">{fn_pct:.2f}% · うち asm のまま: 残作業 {work_asm_count} · 元から asm (SDK) {orig_asm_count}</div></div>
     <div class="card"><div class="label">Fuzzy match</div><div class="value">{fuzzy_pct:.2f}%</div>
       <div class="sub">objdiff fuzzy score</div></div>
   </div>
-{history_section}
+{quality_section}{history_section}
 {port_section}
   <h2>Categories</h2>
   {category_rows}
 
   <h2>Treemap (sized by code bytes, colored by matched%, ordered by address)</h2>
-  <p class="meta"><span style="color:#b58a00">■</span> asm_fn (byte-identical だが C 化されていない退避) · <span style="color:#e66767">■</span> NonMatching (未リンク隔離) · <span style="color:#1f9d3a">■</span> matched</p>
+  <p class="meta"><span style="color:#b58a00">■</span> asm_fn (byte-identical だが C 化されていない退避) · <span style="color:#2aa198">■</span> original asm (SDK・ライブラリで元から asm、完了扱い) · <span style="color:#e66767">■</span> NonMatching (未リンク隔離) · <span style="color:#1f9d3a">■</span> matched</p>
   <div class="treemap-wrap">
     {treemap_svg}
     <div id="treemap-tooltip"></div>
@@ -575,6 +589,7 @@ def unit_row(
 MATCH_BUCKETS = [
     ("c", "100% C", None, None, "#1f9d3a"),
     ("asm", "100% asm_fn", None, None, C_ASM),
+    ("oasm", "100% original asm", None, None, C_ORIG_ASM),
     ("unl", "100% unlinked", None, None, "#2f7d8c"),
     ("b99", "99–100%", 99.0, 100.0, "#3fa9ff"),
     ("b95", "95–99%", 95.0, 99.0, "#3987e5"),
@@ -584,10 +599,12 @@ MATCH_BUCKETS = [
 ]
 
 
-def _fn_bucket(fuzzy: float, is_asm: bool, linked: bool) -> str:
+def _fn_bucket(fuzzy: float, is_asm: bool, linked: bool, is_orig_asm: bool = False) -> str:
     if fuzzy >= 99.999:
         if is_asm:
             return "asm"
+        if is_orig_asm and linked:
+            return "oasm"
         return "c" if linked else "unl"
     for key, _, lo, hi, _ in MATCH_BUCKETS:
         if lo is not None and lo <= fuzzy < hi:
@@ -618,7 +635,7 @@ def build_match_rate_section(
             size = _to_int(f.get("size"))
             fuzzy = _to_float(f.get("fuzzy_match_percent"))
             name = f.get("name", "?")
-            key = _fn_bucket(fuzzy, name in asm_names, linked)
+            key = _fn_bucket(fuzzy, name in asm_names, linked, name in ORIG_ASM)
             counts[key] += 1
             sizes[key] += size
             if key == "c":
@@ -1455,6 +1472,8 @@ def main() -> int:
     ap.add_argument("--commit", default=None, help="Optional commit SHA to display")
     ap.add_argument("--history", type=Path, default=None,
                     help="Per-commit history JSONL (progress-data branch)")
+    ap.add_argument("--restoration-history", type=Path, default=None,
+                    help="Per-commit restoration history JSONL (tools/restoration.py)")
     ap.add_argument("--repo-url", default="https://github.com/naari3/mkgp2-decomp")
     args = ap.parse_args()
 
@@ -1474,14 +1493,21 @@ def main() -> int:
         scan = scan_repo()
     except Exception as e:
         raise RuntimeError("Cannot publish trustworthy native metrics: source scan failed") from e
-    asm_names = set(scan["asm_fns"])
+    # asm that is still to become C; asm that the original has as asm too
+    # (SDK and libraries, tools/original_asm.json) is shown apart
+    asm_names = {n for n, v in scan["asm_fns"].items() if not v.get("original")}
+    ORIG_ASM.clear()
+    ORIG_ASM.update(n for n, v in scan["asm_fns"].items() if v.get("original"))
     # report unit names have no extension (e.g. "game/ItemTracker");
     # configure.py NonMatching paths do — normalize both ways
     nonmatching_units = set(scan["nonmatching_units"])
     nonmatching_units |= {n.rsplit(".", 1)[0] for n in scan["nonmatching_units"]}
     asm_fn_count = scan["asm_fn_count"]
     asm_fn_code = scan["asm_fn_code"]
-    true_matched_code = source_metrics(report, scan)["true_matched_code"]
+    sm = source_metrics(report, scan)
+    true_matched_code = sm["true_matched_code"]
+    source_matched_code = sm["source_matched_code"]
+    source_pct = (source_matched_code / measures.total_code * 100.0) if measures.total_code else 0.0
     true_pct = (true_matched_code / measures.total_code * 100.0) if measures.total_code else 0.0
 
     # per-unit asm counts for the tables (match by report fn names)
@@ -1535,15 +1561,28 @@ def main() -> int:
             history_section = build_history_section(hist_rows, args.repo_url)
             shutil.copyfile(args.history, args.out_dir / "history.jsonl")
 
-    # Port-readiness table (tools/port_readiness.py); the page still builds without it
+    # Source restoration page (tools/restoration.py): restoration.html next to
+    # index.html, and a short summary here. The port-readiness table moved there.
+    # The site still builds without it.
     port_section = ""
+    quality_section = ""
     try:
         import port_readiness
+        import gen_restoration_page
         pr = port_readiness.collect()
-        port_section = port_readiness.html_section(pr)
         (args.out_dir / "port_readiness.json").write_text(json.dumps(pr, indent=1), encoding="utf-8")
+        rs = gen_restoration_page.write(
+            str(args.out_dir), str(args.restoration_history) if args.restoration_history else None,
+            args.version, args.commit, args.repo_url, extra_html=port_readiness.html_section(pr))
+        port_section = gen_restoration_page.index_section(rs)
+        cards = gen_restoration_page.overall_cards(rs, getattr(gen_restoration_page.write, "rows", []))
+        if cards:
+            quality_section = (
+                '  <p class="meta" style="margin:1rem 0 0.5rem">Matched, but not yet the original source '
+                '(lower is better; counted from the sources by <code>tools/restoration.py</code>):</p>\n'
+                '  <div class="summary">\n' + cards + '  </div>\n')
     except Exception as e:
-        print(f"warning: port readiness section skipped: {e!r}", file=sys.stderr)
+        print(f"warning: source restoration page skipped: {e!r}", file=sys.stderr)
 
     commit_part = f" · commit <code>{html.escape(args.commit)}</code>" if args.commit else ""
 
@@ -1553,6 +1592,7 @@ def main() -> int:
         commit_part=commit_part,
         history_section=history_section,
         port_section=port_section,
+        quality_section=quality_section,
         matched_pct=measures.matched_code_percent,
         matched_bytes=format_bytes(measures.matched_code),
         total_bytes=format_bytes(measures.total_code),
@@ -1566,6 +1606,10 @@ def main() -> int:
         true_pct=true_pct,
         true_bytes=format_bytes(true_matched_code),
         asm_fn_count=asm_fn_count,
+        work_asm_count=scan.get("work_asm_count", asm_fn_count),
+        orig_asm_count=scan.get("original_asm_count", 0),
+        orig_asm_bytes=format_bytes(sm["original_asm_code"]),
+        source_pct=source_pct,
         asm_bytes=format_bytes(asm_fn_code),
         category_rows="\n".join(category_rows) or '<p class="meta">No categories defined.</p>',
         treemap_svg=treemap_svg,

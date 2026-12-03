@@ -42,6 +42,9 @@ DEFAULT_DIRS = ["game", "sound", "ui", "util", "resource"]
 # function for function.
 REPLACED = {
     "src/triforce/amexi.c",  # port/platform/triforce/baseboard.c
+    # __assert and HSD_Panic, and a context saver written in PowerPC
+    # assembly: port/nogfx/os_min.c
+    "src/sysdolphin/baselib/debug.c",
 }
 
 
@@ -77,9 +80,9 @@ GFX_WRAPPED = ("GXInitTexObj", "GXInitTexObjCI", "GXInitTexObjLOD", "GXLoadTexOb
 # original stays reachable as __real_<name>).
 # port/gfx/gx_shim.cpp. OSAllocFromHeap is the game's own (src/game/OSAlloc_Game.c):
 # vertex buffer extents are forgotten when the heap hands memory out again.
-GAME_WRAPPED = ("HSD_ShadowSetSize", "fn_8013879C", "OSAllocFromHeap",
+GAME_WRAPPED = ("HSD_ShadowSetSize", "Frustum_Build", "OSAllocFromHeap",
                 # the race HUD's draws, for its place in a wide picture (gx_shim.cpp)
-                "fn_80253448", "ItemSelect_DrawUIHelperIfActive")
+                "HudManager_DrawMasked", "ItemSelect_DrawUIHelperIfActive")
 
 
 def asm_name(name):
@@ -290,7 +293,7 @@ def compile_one(path, target):
     # no longer fit the sizes other units allocate for them.
     # C-linkage inline functions (C++): MWCC emits an inline function whose
     # address the unit's exception tables take, and other units call those
-    # by name (fn_80120A08 in SpriteHandle.cpp). A host compiler drops an
+    # by name (ReleaseResource in SpriteHandle.cpp). A host compiler drops an
     # inline function its own unit does not use (clang has no
     # -fkeep-inline-functions), so the unit is compiled through a wrapper
     # that takes their addresses.
@@ -300,7 +303,7 @@ def compile_one(path, target):
     # after the per-unit renames two different classes called DemoScene
     # shared one `.refptr.__ZTV9DemoScene` and one of them was constructed
     # with the other's vtable (census section 26).
-    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:]
+    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar", "-fkeep-static-consts"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:]
     # port-side corrections (port/tools/source_patches.py): the unit is
     # compiled from a patched copy; its own folder stays on the include path
     src_abs = os.path.join(ROOT, path)
@@ -389,7 +392,11 @@ def compile_one(path, target):
     ll = obj[:-2] + ".ll"
     r = subprocess.run([c for c in cmd if c != "-c"] + ["-S", "-emit-llvm", c_in, "-o", ll], cwd=ROOT, capture_output=True, text=True, errors="replace")
     if r.returncode != 0:
+        with open(obj[:-2] + ".abi-error", "w") as f:
+            f.write(r.stderr)
         return path, None
+    if os.path.exists(obj[:-2] + ".abi-error"):
+        os.remove(obj[:-2] + ".abi-error")
     text, n = mwcc_data_layout.rewrite(open(ll, encoding="utf-8", errors="surrogateescape").read(), DATA_OBJECTS)
     text, _ = mwcc_int_div.rewrite(text)
     text, _ = mwcc_struct_return.rewrite(text)
@@ -440,11 +447,33 @@ def symbol_info():
     return info
 
 
+# type_info records that MWCC emits with a class and no source spells out
+# (`__dynamic_cast(p, 0, lbl_806D07D8, lbl_806D07D0, 0)` names them by
+# label): address -> class name, as the image has it. As zero-filled stubs
+# they had no name, every cast to them succeeded, and fn_8023FE74 would
+# call clMapAnim::Seek on every task of its bucket. Only the name is
+# compared (port/platform/runtime/mwcc_runtime.c), so no base list here.
+TYPE_INFO = {
+    0x806CFE88: "nsMenuUtil::clMenuNode",
+    0x806D02A0: "clMnTaskInterface",
+    0x806D02A8: "clMnYesNoWindow",
+    0x806D02C0: "clMnSelYes",
+    0x806D02C8: "clMnSelNo",
+    0x806D07D0: "clMapAnimBase",
+    0x806D07D8: "clMapAnim",
+}
+
+
 def write_stubs(missing, groups, path):
     """One C file that defines every missing symbol: functions log their first
     call through MKGP2PC_STUB-style bookkeeping and return 0, objects are
     zero-filled with the size symbols.txt gives."""
     info = symbol_info()
+    type_info = {}
+    for line in open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8"):
+        m = re.match(r"(\S+) = \S+:0x([0-9A-Fa-f]+);", line)
+        if m and int(m.group(2), 16) in TYPE_INFO:
+            type_info[m.group(1)] = TYPE_INFO[int(m.group(2), 16)]
     host = set()
     # Anything the 32-bit host C library exports is taken from there (memset,
     # memcpy, ...), except the wide-character functions: wchar_t is 16 bits in
@@ -487,7 +516,10 @@ def write_stubs(missing, groups, path):
         if name in host:
             continue
         kind, size = info.get(name, ("function", 0))
-        if kind == "object":
+        if kind == "object" and name in type_info:
+            out.append(f'const char* mkgp2pc_obj_{i}[2] __asm__("{asm_name(name)}") = {{"{type_info[name]}", 0}};')
+            nobj += 1
+        elif kind == "object":
             out.append(f'char mkgp2pc_obj_{i}[{max(size, 4)}] __asm__("{asm_name(name)}") __attribute__((aligned(8)));')
             nobj += 1
         else:
@@ -505,8 +537,8 @@ def write_stubs(missing, groups, path):
 # derives the pairs from the MWCC objects; see docs/port/upstream_requests.md.
 STATIC_ALIASES = {
     # extern name: (defining file, name of the static there)
-    "jvsio_bss_80683280": ("src/triforce/jvsio.c", "tx"),
-    "jvsio_bss_8067E2A0": ("src/triforce/jvsio.c", "cmd"),
+    "g_jvsTx": ("src/triforce/jvsio.c", "tx"),
+    "g_jvsCmd": ("src/triforce/jvsio.c", "cmd"),
 }
 
 
@@ -637,7 +669,7 @@ def cxx_renames(built):
                 table[unit][c] = v[len("global:"):] if v.startswith("global:") else v
             elif not c and re.fullmatch(r"[A-Za-z]\w*", k) and "__" not in k and re.fullmatch(r"(global:)?[A-Za-z]\w*", v):
                 # a C-linkage function or object the unit writes under a
-                # descriptive name (`SceneListInsert` -> `fn_801F4DF0`)
+                # descriptive name (`SceneListInsert` -> `MnTaskManager_Add`)
                 plain_table[unit][k] = v.split(":")[-1]
                 table[unit]  # (the unit takes part even with no C++ entry)
     # Upstream writes a few constructors with ARGS_ORDER (the MWCC order in
@@ -664,13 +696,37 @@ def cxx_renames(built):
     for unit, t in table.items():
         seen = collections.Counter(ptrs(c) for c in t)
         table3[unit] = {ptrs(c): (c, v) for c, v in t.items() if seen[ptrs(c)] == 1}
-    jobs = [(u, built[u]) for u in sorted(set(table) | set(plain_table)) if built.get(u)]
+    # Since upstream names its C++ functions as the compiler does
+    # (`__ct__11clDKOstrichFv` in symbols.txt, no entry in the renames
+    # table), a host symbol with no entry of its own takes the name
+    # symbols.txt has for the same function, in whichever unit it appears.
+    natural = {}
+    for line in open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8"):
+        k = line.split(" ", 1)[0]
+        if "__" in k and " = ." in line:
+            c = mwcc_names.canon_mwcc(k)
+            if c:
+                natural[c] = None if c in natural else k   # two symbols, one spelling: left alone
+    natural = {c: k for c, k in natural.items() if k}
+    # A unit that only uses a function (the destructor of a base class it
+    # derives from) may have no entry for it although other units do: when
+    # every unit that has one gives the same name, that name is the function.
+    elsewhere = {}
+    for t in table.values():
+        for c, v in t.items():
+            elsewhere[c] = v if elsewhere.get(c, v) == v else None
+    # Only for symbols the unit does not define itself: local stand-in
+    # classes share names (`InputManager` is the course environment in the
+    # scenes and the real input manager in InputMgr.c, which defines it).
+    elsewhere = {c: v for c, v in elsewhere.items() if v and c not in natural}
+    jobs = [(u, o) for u, o in sorted(built.items()) if o]
     done = [0, 0]
 
     def one(job):
         unit, obj = job
         out = subprocess.run(["llvm-nm", "--format=posix", obj], capture_output=True, text=True).stdout
         syms = sorted({l.split()[0] for l in out.splitlines() if l.startswith("_Z")})
+        undefined = {l.split()[0] for l in out.splitlines() if l.split()[1:2] == ["U"]}
         plain_lines = [f"{k} {v}\n" for k, v in sorted(plain_table[unit].items())
                        if re.search(r"^%s [A-Za-z] " % re.escape(k), out, re.M) and not re.search(r"^%s [A-Za-z] " % re.escape(v), out, re.M)]
         if not syms:
@@ -685,10 +741,13 @@ def cxx_renames(built):
         for sym, d in zip(syms, dem):
             c = mwcc_names.canon_itanium(d)
             target = table[unit].get(c)
-            if not target and c and loose(c) in table2[unit]:
-                c, target = table2[unit][loose(c)]
-            if not target and c and ptrs(c) in table3[unit] and table3[unit][ptrs(c)][0] not in table_hit:
-                c, target = table3[unit][ptrs(c)]
+            if not target and c and loose(c) in table2.get(unit, {}):
+                c, target = table2.get(unit, {})[loose(c)]
+            if not target and c and ptrs(c) in table3.get(unit, {}) and table3.get(unit, {})[ptrs(c)][0] not in table_hit:
+                c, target = table3.get(unit, {})[ptrs(c)]
+            if not target and c and not d.startswith(("vtable for", "typeinfo")):
+                # (a class's table stays the one this unit's compiler wrote)
+                target = natural.get(c) or (elsewhere.get(c) if sym in undefined else None)
             if not target:
                 continue
             hit.add(c)
@@ -861,6 +920,48 @@ def main():
     expose_statics(built)
     cxx_done, cxx_unmatched = cxx_renames(built)
 
+    # A constant defined in a C++ unit inside `namespace unit_x { extern "C"
+    # { const float lbl_803BD920[258] = {...}; } }` has internal linkage for
+    # the host compiler (MWCC emits it under its plain name), while other
+    # parts of the same file, and other units, declare the plain name with
+    # another type. The one local definition becomes the object they mean;
+    # otherwise the name became a stub full of zeros (-fkeep-static-consts
+    # keeps the definition in the object).
+    local_def = collections.defaultdict(list)
+    seen_def, seen_undef = set(), set()
+    for i in range(0, len(objs), 200):
+        out = subprocess.run(["llvm-nm", "--format=posix"] + objs[i:i + 200], capture_output=True, text=True).stdout
+        cur = None
+        for line in out.splitlines():
+            if line.endswith(":") and " " not in line:
+                cur = line[:-1]
+                continue
+            f = line.split()
+            if len(f) < 2:
+                continue
+            if f[1] == "U":
+                seen_undef.add(f[0])
+            elif f[1].isupper():
+                seen_def.add(f[0])
+            elif f[1] in "rd":
+                m = re.search(r"^_ZN.*L(\d+)([A-Za-z_]\w*)E$", f[0])
+                if m and len(m.group(2)) == int(m.group(1)):
+                    local_def[m.group(2)].append((cur, f[0]))
+                elif re.fullmatch(r"[A-Za-z_]\w*", f[0]) and not f[0].startswith("_Z"):
+                    # (already renamed by an earlier run that stopped half way)
+                    local_def[f[0]].append((cur, f[0]))
+    internal = 0
+    for n, where in sorted(local_def.items()):
+        if n in seen_undef and n not in seen_def and len(where) == 1:
+            obj, sym = where[0]
+            # (llvm-objcopy cannot make a COFF symbol global; binutils can)
+            tool = "i686-w64-mingw32-objcopy" if WIN else "llvm-objcopy"
+            if sym != n:
+                subprocess.run([tool, f"--redefine-sym={sym}={n}", obj], check=True)
+            subprocess.run([tool, f"--globalize-symbol={n}", obj], check=True)
+            internal += 1
+    print(f"internal constants of C++ units given their plain name: {internal}")
+
     defined = collections.defaultdict(list)
     undefined = collections.defaultdict(set)
     for i in range(0, len(objs), 200):
@@ -971,6 +1072,13 @@ def main():
     for f in files:
         if not built.get(f):
             print(f"    NOT BUILT: {f}")
+            # the compiler's first complaint (the whole text is in the
+            # unit's .abi-error file in the build folder)
+            err = os.path.join(OUT, f.replace("/", "__") + ".abi-error")
+            if os.path.exists(err):
+                first = [l for l in open(err, encoding="utf-8", errors="replace") if "error:" in l][:1]
+                if first:
+                    print("        " + first[0].strip()[:300])
     print(f"C++ symbols renamed as the matching build does: {cxx_done} "
           f"(table entries with no counterpart in the object: {cxx_unmatched}); bridges: {len(thunk_defs)}")
     print(f"external symbols defined: {len(defined)}; defined more than once: {len(dups)}")
@@ -1115,6 +1223,22 @@ def main():
                 if c not in defined and c not in weak and c not in ours:
                     missing.setdefault(c, set())
         print(f"address-named references resolved to the symbol at that address: {by_addr}")
+        # And the other way round: the object is defined under its address
+        # name (`lbl_803FFDF0`, a folded `_p19`) and used under the name
+        # symbols.txt has for that address now (`g_receiptDigitGlyphs`).
+        addr_of = {v: k for k, v in at.items()}
+        old_name = {}
+        for d in defined:
+            m = re.search(r"_(8[0-9A-Fa-f]{7})$", d)
+            if m and d not in info:
+                old_name.setdefault(int(m.group(1), 16), d)
+        by_new = 0
+        for n in sorted(missing):
+            d = old_name.get(addr_of.get(n))
+            if d and n not in alias:
+                alias[n] = d
+                by_new += 1
+        print(f"current names wired to the definition under the address name: {by_new}")
         # A data label declared inside a namespace (`view9::lbl_806D15FC`
         # in src/game/mapobject/fn_8017CE1C.cpp, one namespace per type the
         # unit sees the object as) is that object. Without this every such
@@ -1126,9 +1250,16 @@ def main():
                 continue
             rest = n[m.end() + int(m.group(1)):]
             m = re.match(r"(\d+)", rest)
-            if not m or rest[m.end() + int(m.group(1)):] != "E":
-                continue   # a function (parameters follow) or a deeper name
-            c = rest[m.end():-1]
+            if not m:
+                continue
+            tail = rest[m.end() + int(m.group(1)):]
+            c = rest[m.end():m.end() + int(m.group(1))]
+            if tail != "E":
+                # A function declared inside such a namespace under the name
+                # the compiler gave it (`view1::Clear__4MenuFv(void *)`) is
+                # that function; anything else is a deeper name.
+                if not (tail.startswith("E") and "__" in c and (c in defined or c in weak or c in ours)):
+                    continue
             known = lambda x: x in defined or x in weak or x in ours or x in missing or x in info
             if not known(c):
                 m = re.search(r"_(8[0-9A-Fa-f]{7})$", c)
@@ -1140,6 +1271,30 @@ def main():
             if c not in defined and c not in weak and c not in ours:
                 missing.setdefault(c, set())   # placed like any other object the sources only declare
         print(f"data names inside a namespace wired to the plain name: {in_ns}")
+        # A class table that one unit names as MWCC does (through the renames
+        # table, or in C) and the unit that emits it names as the host does:
+        # one table. Without this the first name became an empty stub and
+        # the first virtual call through it jumped to address 0.
+        vt = 0
+        for n in sorted(missing):
+            m = re.match(r"__vt__(Q\d)?((?:\d+[A-Za-z_]\w*?)+)$", n)
+            if not m or n in alias:
+                continue
+            host = "_ZTV" + (("N" + m.group(2) + "E") if m.group(1) else m.group(2))
+            if host in defined or host in weak:
+                alias[n] = host
+                vt += 1
+        for n in sorted(missing):
+            # and the other way round, the table written as data
+            m = re.match(r"_ZTV(N?)((?:\d+[A-Za-z_]\w*?)+)(E?)$", n)
+            if not m or n in alias:
+                continue
+            parts = re.findall(r"\d+[A-Za-z_]\w*?(?=\d|$)", m.group(2))
+            mw = "__vt__" + (("Q%d" % len(parts)) if m.group(1) else "") + m.group(2)
+            if mw in defined or mw in weak or mw in ours:
+                alias[n] = mw
+                vt += 1
+        print(f"class tables wired across the two spellings of their name: {vt}")
         defsyms = [f"-Wl,--defsym={n}={t}" for n, t in sorted(alias.items()) if n in missing] + thunk_defsyms
         missing = {n: u for n, u in missing.items() if n not in alias}
         print(f"wired to an existing definition (linkage or prototype mismatch): {len(defsyms)}")

@@ -5,12 +5,9 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const float lbl_8037DD48[12] = {
     2.5f, 3.0f, 1.5f, 2.0f, 0.5f, 2.0f, 1.0f, 2.0f,
     3.0f, 3.0f, 1.0f, 0.0f
 };
 
-#pragma force_active reset

@@ -138,7 +138,10 @@ def asm_numbers():
         from pathlib import Path
         import scan_asm_fns
         import nonmatching_check as N
-        asm = {n: v for n, v in scan_asm_fns.scan_repo(Path(ROOT))['asm_fns'].items() if v['tu'].startswith('game/')}
+        every = scan_asm_fns.scan_repo(Path(ROOT))['asm_fns']
+        # asm in the original sources too (SDK and libraries, tools/original_asm.json) is not work
+        asm = {n: v for n, v in every.items() if not v.get('original')}
+        orig = [v for v in every.values() if v.get('original')]
         with_c = set()
         for u in N.guarded_units():
             with_c.update(N.guarded_functions(u))
@@ -146,7 +149,10 @@ def asm_numbers():
         have = {n for n in real if n in with_c}
         return {'asm_functions': len(real), 'asm_bytes': sum(v['size'] for v in real.values()),
                 'with_c_body': len(have), 'with_c_bytes': sum(real[n]['size'] for n in have),
-                'without_c_body': sorted(n for n in real if n not in have)}
+                'without_c_body': sorted(n for n in real if n not in have),
+                'thunks': len(asm) - len(real),
+                'original_functions': len(orig), 'original_bytes': sum(v['size'] for v in orig),
+                'names': sorted(real)}
     except Exception as e:   # the page must not fail because of this section
         return {'error': repr(e)}
 
@@ -162,6 +168,12 @@ def vtable_numbers(syms):
         return {'error': repr(e)}
     pairs = re.findall(r'"(__vt__[^"]+)"\s*:\s*"([^"]+)"', read('tools/extab_user_renames.json'))
     hand = [v for v in vts if (v['data_unit'] or '').startswith('game/autodata/')]
+    try:   # also counts the tables a normal unit writes out as an array (tools/restoration.py)
+        import restoration
+        c = restoration.class_numbers({'R': rtti_classes}, restoration.sources(ROOT), ROOT)
+        hand = [r for r in c['rows'] if r['state'] == 'hand']
+    except Exception:
+        pass
     real = {v['class'] for v in vts}
     named = sum(1 for v in vts if v['class'].split('<')[0].split('::')[-1] in v['symbol'])
     return {'tables': len(vts), 'hand_written': len(hand), 'real_classes': len(real),

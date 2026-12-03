@@ -6,17 +6,18 @@
 extern void SoundMgr_Play(int id);
 extern int isJapanese(void);
 
-void fn_801FE1D0(void) {
+/* Hooks with no sound left in them. */
+void UiSE_PanelClose(void) {
 }
 
-void fn_801FE1D4(void) {
+void UiSE_PanelOpen(void) {
 }
 
-void fn_801FE1D8(void) {
+void UiSE_NamCamDone(void) {
     SoundMgr_Play(0x16);
 }
 
-void fn_801FE1FC(int time) {
+void UiSE_TimeVoice(int time) {
     if (time == 300) {
         if (isJapanese() == 0) {
             SoundMgr_Play(0x12);
@@ -32,40 +33,43 @@ void fn_801FE1FC(int time) {
     }
 }
 
-void fn_801FE27C(int time) {
+void UiSE_CountdownTick(int time) {
     if (time == 180 || time == 120 || time == 60) {
         SoundMgr_Play(3);
     }
 }
 
-void fn_801FE2B8(void) {
+/* The entered card name is not allowed. */
+void UiSE_NameRejected(void) {
     SoundMgr_Play(0xC);
 }
 
-void fn_801FE2DC(void) {
+/* One character erased in the name entry. */
+void UiSE_Backspace(void) {
     SoundMgr_Play(0xB);
 }
 
-void fn_801FE300(void) {
+void UiSE_Decide(void) {
     SoundMgr_Play(8);
 }
 
-void fn_801FE324(void) {
+void UiSE_KeyPress(void) {
     SoundMgr_Play(9);
 }
 
-void fn_801FE348(void) {
+void UiSE_Decide2(void) {
     SoundMgr_Play(8);
 }
 
-void fn_801FE36C(void) {
+void UiSE_CursorMove(void) {
     SoundMgr_Play(6);
 }
 
-void fn_801FE390(void) {
+void UiSE_SelectChange(void) {
     SoundMgr_Play(5);
 }
 
-void fn_801FE3B4(char *self, int value) {
+/* clMnSetting::cup, written from C. */
+void clMnSetting_SetCup(char *self, int value) {
     *(int *)(self + 0x174) = value;
 }

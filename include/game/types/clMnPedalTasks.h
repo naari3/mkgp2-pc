@@ -30,26 +30,8 @@ struct clMnPedalFontLeft;
 struct clMnPedalFontRight;
 struct clMnHandleFont;
 
-template <> struct VHolder<clMnPedalFontLeft> {
-    clMnPedalFontLeft *p;
-    VHolder() : p(0) {}
-    VHolder(clMnPedalFontLeft *q) : p(q) {}
-    ~VHolder() throw();
-};
 
-template <> struct VHolder<clMnPedalFontRight> {
-    clMnPedalFontRight *p;
-    VHolder() : p(0) {}
-    VHolder(clMnPedalFontRight *q) : p(q) {}
-    ~VHolder() throw();
-};
 
-template <> struct VHolder<clMnHandleFont> {
-    clMnHandleFont *p;
-    VHolder() : p(0) {}
-    VHolder(clMnHandleFont *q) : p(q) {}
-    ~VHolder() throw();
-};
 
 
 extern "C" {
@@ -64,17 +46,17 @@ extern const float lbl_806DA884;
 extern const float lbl_806DA888;
 extern int lbl_803C0200[10];
 extern int lbl_803C01C4[15];
-void fn_8011FAFC(ResCtrl *ctrl, int layer);
+void SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer);
 void PreloadResource(int id);
 #include "game/types/tween_set_order.h"
-void fn_8020A734(FlowFader *fader, int frames, float from, float to);
-void fn_8020A7CC(FlowFader *fader, int a, int b, int c);
-float fn_8020A6CC(FlowFader *fader);
-int fn_8020A788(FlowFader *fader);
+void Tween_Set(clCounterInterface *fader, int frames, float from, float to);
+void TweenI_Set(clCounterInterface *fader, int a, int b, int c);
+float Tween_GetValue(clCounterInterface *fader);
+int TweenI_GetValue(clCounterInterface *fader);
 extern float lbl_803C014C[15][2];
 extern float lbl_803C0228[2][2];
-void fn_80121E10(ResCtrl *ctrl);
-int fn_8020A900(int value, int digit);
+void ResCtrl_Clear(ResCtrl *ctrl);
+int Fraction_GetDigit(int value, int digit);
 }
 
 /* Sprite overlay drawn on top of clMnPedalSprTask (types 0..2). */
@@ -88,11 +70,11 @@ struct clMnPedalFontRight {
     float y;
     float mul;
     int counter;
-    VHolder<FlowFaderF> scale;
-    VHolder<FlowFaderI> fade;
+    VHolder<clFloatCounter> scale;
+    VHolder<clIntCounter> fade;
     clMnPedalFontRight(int type_, int layer_)
         : layer(layer_), field0C(0), x(lbl_806DA880), y(lbl_806DA880), counter(0),
-          scale(new FlowFaderF(lbl_806DA880)), fade(new FlowFaderI) {
+          scale(new clFloatCounter(lbl_806DA880)), fade(new clIntCounter) {
         if (type_ <= -1 || type_ >= 6) {
             type = 0;
         } else {
@@ -101,8 +83,8 @@ struct clMnPedalFontRight {
         PreloadResource(0x88D);
         PreloadResource(0x88E);
         PreloadResource(0x88F);
-        fn_8020A734(scale.p, 0xA, lbl_806DA894, lbl_806DA898);
-        fn_8020A7CC(fade.p, 0xCC, 0xCC, 0xA);
+        Tween_Set(scale.p, 0xA, lbl_806DA894, lbl_806DA898);
+        TweenI_Set(fade.p, 0xCC, 0xCC, 0xA);
     }
     void SetPos(float px, float py) {
         x = px;
@@ -121,11 +103,11 @@ struct clMnPedalFontLeft {
     float y;
     float mul;
     int counter;
-    VHolder<FlowFaderF> scale;
-    VHolder<FlowFaderI> fade;
+    VHolder<clFloatCounter> scale;
+    VHolder<clIntCounter> fade;
     clMnPedalFontLeft(int type_, int layer_)
         : layer(layer_), field0C(0), x(lbl_806DA880), y(lbl_806DA880), counter(0),
-          scale(new FlowFaderF(lbl_806DA880)), fade(new FlowFaderI) {
+          scale(new clFloatCounter(lbl_806DA880)), fade(new clIntCounter) {
         if (type_ <= -1 || type_ >= 6) {
             type = 0;
         } else {
@@ -134,8 +116,8 @@ struct clMnPedalFontLeft {
         PreloadResource(0x88C);
         PreloadResource(0x890);
         PreloadResource(0x8A7);
-        fn_8020A734(scale.p, 0x46, lbl_806DA894, lbl_806DA894);
-        fn_8020A7CC(fade.p, 0xCC, 0xCC, 0x46);
+        Tween_Set(scale.p, 0x46, lbl_806DA894, lbl_806DA894);
+        TweenI_Set(fade.p, 0xCC, 0xCC, 0x46);
     }
     void SetPos(float px, float py) {
         x = px;
@@ -162,9 +144,13 @@ struct clMnPedalSprTask : clMnTaskInterface {
     int counter;
     VHolder<clMnPedalFontRight> partA;
     VHolder<clMnPedalFontLeft> partB;
-    VHolder<FlowFaderF> scale;
-    VHolder<FlowFaderI> fade;
+    VHolder<clFloatCounter> scale;
+    VHolder<clIntCounter> fade;
     int resId;
+    void SetPos(float px, float py) {
+        x = px;
+        y = py;
+    }
     clMnPedalSprTask(int type_, int layer_, int id);
     ~clMnPedalSprTask();
     virtual void Finish();

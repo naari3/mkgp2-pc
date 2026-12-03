@@ -77,50 +77,50 @@ typedef struct NetDispatch {
     const NetHandler* fns;
 } NetDispatch;
 
-extern BOOL fn_80286934(DVDCommandBlock* block, void* addr, s32 length, s32 offset, DVDCBCallback callback,
+extern BOOL DVDCmd66AsyncPrio(DVDCommandBlock* block, void* addr, s32 length, s32 offset, DVDCBCallback callback,
                         s32 prio);
-extern s32 fn_802869A0(DVDCommandBlock* block);
-extern s32 fn_80286A74(DVDCommandBlock* block, u32 arg);
-extern BOOL fn_8028772C(s32 chan, u32 dev, u16* data);
-extern BOOL fn_802878B4(s32 chan, u32 dev, u16 data);
-extern BOOL fn_802879FC(s32 chan, u32 dev, u16 data);
-extern BOOL fn_80287B44(s32 chan, u32 dev, u16* data);
-extern BOOL fn_80287CCC(s32 chan, u32 dev, u16 data);
-extern void fn_80287E14(s32 chan, EXICallback callback);
-extern void fn_80290F70(u32* cfg);
-extern void fn_80291010(u32* cfg);
+extern s32 DVDCmd65Sync(DVDCommandBlock* block);
+extern s32 DVDCmd67Sync(DVDCommandBlock* block, u32 arg);
+extern BOOL AmExi_ReadIrqStatus(s32 chan, u32 dev, u16* data);
+extern BOOL AmExi_AckIrq(s32 chan, u32 dev, u16 data);
+extern BOOL AmExi_WriteIrqMask(s32 chan, u32 dev, u16 data);
+extern BOOL AmExi_ReadIrqMask(s32 chan, u32 dev, u16* data);
+extern BOOL AmExi_WriteControl(s32 chan, u32 dev, u16 data);
+extern void AmExi_SetExiCallback(s32 chan, EXICallback callback);
+extern void AmSrv_InitLinkA(u32* cfg);
+extern void AmSrv_InitLinkB(u32* cfg);
 extern void fn_80291098(u8 ch);
-extern void fn_80291134(u8 ch);
-extern void fn_8029121C(u8 ch);
-extern void fn_80291314(u8 ch);
+extern void AmSrv_WriteMemBlock(u8 ch);
+extern void AmSrv_ReadMemBlock(u8 ch);
+extern void AmSrv_ReadStateWord(u8 ch);
 extern void fn_802913CC(u8 ch);
-extern void fn_8029145C(u8 ch);
-extern void fn_80291524(u8 ch);
-extern void fn_802915F4(u8 ch);
+extern void AmSrv_WriteMem32(u8 ch);
+extern void AmSrv_ReadMem32(u8 ch);
+extern void AmSrv_SetMemBase(u8 ch);
 extern void fn_80291690(u8 ch);
 extern void fn_802916E4(u8 ch);
-extern void fn_80291738(u8 ch);
-extern void fn_80293070(u32* cfg);
-extern BOOL fn_80294DF8(s32);
-extern BOOL fn_80294E30(s32, s32);
+extern void AmSrv_Ack(u8 ch);
+extern void AcSock_Init(u32* cfg);
+extern BOOL AmSys_ExiRelease(s32);
+extern BOOL AmSys_ExiAcquire(s32, s32);
 
-void fn_8028CC80(void);
-void fn_8028F25C(void);
-void fn_8028F298(void);
-void fn_8028F31C(void);
-void fn_8028F348(void);
-void fn_8028F3D8(void);
-void fn_8028F404(void);
-void fn_8028F430(void);
+void Net_OnExiIrq(void);
+void Net_AckIrqKind4(void);
+void Net_AfterSendKind3(void);
+void Net_AckIrqKind3(void);
+void Net_AfterSendKind2(void);
+void Net_AckIrqKind2(void);
+void Net_AfterSendKind1(void);
+void Net_AckIrqKind1(void);
 
-extern NetTrace amnet_nm3_bss_806937C0[8];
+extern NetTrace g_amNetTrace[8];
 extern u32 amnet_nm3_bss_80693940[0x1000];
-extern NetChan amnet_nm3_bss_80697940[64];
-extern NetState amnet_nm3_bss_80699140;
+extern NetChan g_amNetChans[64];
+extern NetState g_amNet;
 extern u32 amnet_nm3_bss_806D1E40;
-extern u32 amnet_nm3_bss_806D1E44;
-extern void (*amnet_nm3_data_804F5800[5])(void);
-extern void (*amnet_nm3_data_804F5814[5])(void);
+extern u32 g_amNetTraceSeq;
+extern void (*g_amNetIrqHandlers[5])(void);
+extern void (*g_amNetAfterSendHandlers[5])(void);
 extern const u32 amnet_setup_nm_rodata_803F2798[10];
 extern const NetHandler amnet_setup_nm_rodata_803F2828[12];
 extern const NetHandler amnet_setup_nm_rodata_803F2858[4];
@@ -130,17 +130,17 @@ extern const char lbl_806DC934[5];
 
 #define LOG(v) (amnet_nm3_bss_80693940[amnet_nm3_bss_806D1E40++ & 0xFFF] = (v))
 #define ALIGN32(p) ((void*)(((u32)(p) + 0x1F) & ~0x1F))
-#define BSWAP16(v) ((((v) << 8) & 0xFF00) | (((v) >> 8) & 0xFF))
-#define BSWAP32(v) (((v) << 24) | (((v) << 8) & 0xFF0000) | (((v) >> 8) & 0xFF00) | ((v) >> 24))
+#define BSWAP16(v) ((((v) & 0xFFu) << 8) | (((v) & 0xFF00u) >> 8))
+#define BSWAP32(v) ((((v) & 0xFFu) << 24) | (((v) & 0xFF00u) << 8) | (((v) & 0xFF0000u) >> 8) | ((v) >> 24))
 
 static inline void TraceAdd(u8 op, u8 dir, void* buf, u32 addr, u32 size) {
     NetTrace* t;
-    u32 n = amnet_nm3_bss_806D1E44++;
-    /* fakematch (hand): natural code is `t = &amnet_nm3_bss_806937C0[n & 7];`. The integer
+    u32 n = g_amNetTraceSeq++;
+    /* fakematch (hand): natural code is `t = &g_amNetTrace[n & 7];`. The integer
      * accumulate form computes the scaled index into t's register and the table
      * address into a scratch (`add r8, r3, r8` instead of `add r8, r8, r3`). */
     u32 i = (n & 7) * sizeof(NetTrace);
-    i += (u32)amnet_nm3_bss_806937C0;
+    i += (u32)g_amNetTrace;
     t = (NetTrace*)i;
     t->seq = n;
     t->op = op;
@@ -155,11 +155,11 @@ static inline void DevWrite(void* buf, u32 addr, u32 len) {
     DVDCommandBlock block;
     if (addr < 0x80000000) {
         memset(&block, 0, sizeof(block));
-        fn_80286A74(&block, amnet_nm3_bss_80699140.prio);
+        DVDCmd67Sync(&block, g_amNet.prio);
     }
     DCFlushRange(buf, len);
     memset(&block, 0, sizeof(block));
-    fn_80286934(&block, buf, len, addr, NULL, 2);
+    DVDCmd66AsyncPrio(&block, buf, len, addr, NULL, 2);
     while (DVDGetCommandBlockStatus(&block) != 0) {
     }
 }
@@ -168,7 +168,7 @@ static inline void DevRead(u32 addr, void* buf, u32 len) {
     DVDCommandBlock block;
     if (addr < 0x80000000) {
         memset(&block, 0, sizeof(block));
-        fn_80286A74(&block, amnet_nm3_bss_80699140.prio);
+        DVDCmd67Sync(&block, g_amNet.prio);
     }
     DCInvalidateRange(buf, len);
     memset(&block, 0, sizeof(block));
@@ -188,11 +188,11 @@ static inline void DevWaitIdle(u32 addr, NetPacket* stat) {
 }
 
 static inline void DevSend(void* buf, u32 addr, u8 id) {
-    if ((amnet_nm3_bss_806937C0[0].flags & 1) && id == 0xA9) {
+    if ((g_amNetTrace[0].flags & 1) && id == 0xA9) {
         TraceAdd('W', 'R', buf, addr, 0x20);
     }
     DevWrite(buf, addr, 0x20);
-    if ((amnet_nm3_bss_806937C0[0].flags & 4) && id == 0xA9) {
+    if ((g_amNetTrace[0].flags & 4) && id == 0xA9) {
         DCInvalidateRange(buf, 0x20);
         TraceAdd('W', '2', buf, -1, -1);
     }
@@ -203,7 +203,7 @@ static inline void DevClear(u32 addr, NetDev* dev) {
     void* buf = ALIGN32(raw);
     u8 id = dev->id;
     memset(buf, 0, 0x20);
-    if ((amnet_nm3_bss_806937C0[0].flags & 2) && id == 0xA9) {
+    if ((g_amNetTrace[0].flags & 2) && id == 0xA9) {
         TraceAdd('C', 'L', buf, addr, 0x20);
     }
     DevSend(buf, addr, id);
@@ -218,9 +218,9 @@ static inline void DevPoke(u32 addr, u32 val) {
 }
 
 static inline NetDev* FindDev(u8 id) {
-    NetDev* dev = amnet_nm3_bss_80699140.dev;
+    NetDev* dev = g_amNet.dev;
     u32 i;
-    for (i = 0; i < amnet_nm3_bss_80699140.numDev; i++, dev++) {
+    for (i = 0; i < g_amNet.numDev; i++, dev++) {
         if (id == dev->id) {
             return dev;
         }
@@ -229,7 +229,7 @@ static inline NetDev* FindDev(u8 id) {
 }
 
 static inline NetChan* FindChan(u8 id) {
-    NetChan* c = amnet_nm3_bss_80697940;
+    NetChan* c = g_amNetChans;
     s32 i;
     for (i = 0; i < 64; c++, i++) {
         if (!(c->tx.flags & 0x80) && c->tx.id == id) {
@@ -249,20 +249,20 @@ static inline NetPacket* FindRx(u8 id) {
 
 static inline NetPacket* TxPacket(u8 ch) {
     if (ch <= 0x3F) {
-        return &amnet_nm3_bss_80697940[ch].tx;
+        return &g_amNetChans[ch].tx;
     }
     return NULL;
 }
 
 static inline NetPacket* RxPacket(u8 ch) {
     if (ch <= 0x3F) {
-        return &amnet_nm3_bss_80697940[ch].rx;
+        return &g_amNetChans[ch].rx;
     }
     return NULL;
 }
 
 static inline void FreeChan(NetChan* c) {
-    LOG((c - amnet_nm3_bss_80697940) | 0xC1000000);
+    LOG((c - g_amNetChans) | 0xC1000000);
     memset(c, 0, sizeof(NetChan));
 }
 
@@ -277,28 +277,28 @@ static inline NetHandler GetHandler(u16 cmd) {
             break;
         }
     }
-    return fn_80291738;
+    return AmSrv_Ack;
 }
 
-s32 fn_8028C1B8(u8 ch);
-s32 fn_8028C644(u8 kind);
-u8 fn_8028D15C(NetPacket* pkt);
-s32 fn_8028D750(s32 mask, u8 kind, u8* out);
+s32 Net_SendChannelImpl(u8 ch);
+s32 Net_HandleIrqImpl(u8 kind);
+u8 NetChan_PostIncoming(NetPacket* pkt);
+s32 Net_FindDeviceOfKind(s32 mask, u8 kind, u8* out);
 
 static inline s32 LockedSend(u8 ch) {
-    OSSemaphore* sem = &amnet_nm3_bss_80699140.sem;
+    OSSemaphore* sem = &g_amNet.sem;
     s32 ret;
 
     OSWaitSemaphore(sem);
-    ret = fn_8028C1B8(ch);
+    ret = Net_SendChannelImpl(ch);
     OSSignalSemaphore(sem);
     return ret;
 }
 
 static inline s32 SendChan(u8 ch) {
     s32 ret = 0;
-    if (amnet_nm3_bss_80699140.sendHook != NULL) {
-        amnet_nm3_bss_80699140.sendHook(ch);
+    if (g_amNet.sendHook != NULL) {
+        g_amNet.sendHook(ch);
     } else {
         ret = LockedSend(ch);
     }

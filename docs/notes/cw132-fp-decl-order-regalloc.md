@@ -72,7 +72,7 @@ Waypoint_FindNearest 80046680: assigning dx = dx*dx + dy*dy + dz*dz; return Path
 ## c6_nt3_8017b1c0_20261105
 Source: Codex worker c6_nt3_8017b1c0_20261105 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 1 fn / 528 B.
 
-fn_801866DC (528 B): a local const char *messages = lbl_80376F60 preserves r31 diagnostic pool base; global lbl_80677E18[i].desc/offset indexing removes the pointer walker/stride-sum register swap. Combined result text/extab/extabindex 100%, source-linked full DOL SHA-1 OK.
+DList_SetupVtxLayout (528 B): a local const char *messages = lbl_80376F60 preserves r31 diagnostic pool base; global g_dlistVtxAttrs[i].desc/offset indexing removes the pointer walker/stride-sum register swap. Combined result text/extab/extabindex 100%, source-linked full DOL SHA-1 OK.
 
 ## c6_nt6_kartmove_20261105
 Source: Codex worker c6_nt6_kartmove_20261105 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 2 fn / 312 B.
@@ -87,12 +87,12 @@ Stats_PacketStats_UI (8006830C): ratio0=zero; then four ascending assignment cha
 ## c7_s14_20261105
 Source: Codex worker c7_s14_20261105 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 2 fn / 844 B.
 
-RumbleUpdate 80169A14 / shutdown 80169C44: fn_801DAEC0()->inline_member_setter(r->out[ch]) exactly reproduces saved argument temporary r29/r30; free inline setter and explicit assignment temp leave r30/r31 splits. Shutdown genuine inline destructor + delete removes extra incoming pointer move and preserves duplicate null branches. Verified source-linked 844B with full DOL SHA-1 OK.
+RumbleUpdate 80169A14 / shutdown 80169C44: PcbLink_GetInstance()->inline_member_setter(r->out[ch]) exactly reproduces saved argument temporary r29/r30; free inline setter and explicit assignment temp leave r30/r31 splits. Shutdown genuine inline destructor + delete removes extra incoming pointer move and preserves duplicate null branches. Verified source-linked 844B with full DOL SHA-1 OK.
 
 ## c7_s27_20261105
 Source: Codex worker c7_s27_20261105 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 1 fn / 1484 B.
 
-fn_8019618C: external named zero in the facing compare let CW retain it in f2 through an inlined free-slot scan, deleting the target later zero load (99.690025%, -4 B). Using literal 0.0f only for the facing compare leaves the assignment using the named external. Standard postprocess_sdata2 maps the compiler literal to lbl_806D9570; all text/EH becomes exact. Coordinator full link and DOL SHA-1 passed, with both lbl_806D9570 symbols SHN_UNDEF and no retained extra constant.
+Update__11clWCBlossomFv: external named zero in the facing compare let CW retain it in f2 through an inlined free-slot scan, deleting the target later zero load (99.690025%, -4 B). Using literal 0.0f only for the facing compare leaves the assignment using the named external. Standard postprocess_sdata2 maps the compiler literal to lbl_806D9570; all text/EH becomes exact. Coordinator full link and DOL SHA-1 passed, with both lbl_806D9570 symbols SHN_UNDEF and no retained extra constant.
 
 ## c7_s6_20261105
 Source: Codex worker c7_s6_20261105 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 2 fn / 1596 B.
@@ -122,7 +122,7 @@ c10_u15 LakituStart_UpdateCountdown 8003D360: shared function-scope unsigned loo
 ## c10_u16_20261106
 Source: Codex worker c10_u16_20261106 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
 
-c10_u16: OptionMenuDraw fn_8015A6E4 draft declared get_title_name_global() without its actual RankLog* argument. Mirroring established GetRankLog inline accessor and passing the result restores singleton r3 load/check and removes prohibited null self-assignment. positions-before-count/i declarations fix loop r27/r28. Best text97.46809, size1880 and EH100; remaining FP scratch/shared coordinate and indexed-access residuals. Full literal conversion97.43617; selective literals can break CSE (+4B). Remains NonMatching; full fallback SHA-1 OK.
+c10_u16: OptionMenuDraw CardBrowse_DrawBasicData draft declared get_title_name_global() without its actual RankLog* argument. Mirroring established GetRankLog inline accessor and passing the result restores singleton r3 load/check and removes prohibited null self-assignment. positions-before-count/i declarations fix loop r27/r28. Best text97.46809, size1880 and EH100; remaining FP scratch/shared coordinate and indexed-access residuals. Full literal conversion97.43617; selective literals can break CSE (+4B). Remains NonMatching; full fallback SHA-1 OK.
 
 ## c10_u18_20261106
 Source: Codex worker c10_u18_20261106 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 1 fn / 1852 B.
@@ -132,7 +132,7 @@ DebugOverlay_Dispatch 8002BE18: case 9 accumulator residual f30 vs f28 (99.61123
 ## c10_u23_20261106
 Source: Codex worker c10_u23_20261106 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
 
-c10_u23: fn_8023A148 improved 98.08068 -> 99.1687 by replacing return-value ternary clamp helpers with direct in-place conditional assignments. Restored exact text1636/extab8/index12 sizes; EH/index100%. Reference-parameter in-place helpers emit same output as direct conditionals. Targeted explicit declarations for bounds/title-color/conversion locals did not change remaining scratch register allocations. Singleton kept NonMatching; full fallback DOL SHA-1 OK.
+c10_u23: ItemGrid_Update improved 98.08068 -> 99.1687 by replacing return-value ternary clamp helpers with direct in-place conditional assignments. Restored exact text1636/extab8/index12 sizes; EH/index100%. Reference-parameter in-place helpers emit same output as direct conditionals. Targeted explicit declarations for bounds/title-color/conversion locals did not change remaining scratch register allocations. Singleton kept NonMatching; full fallback DOL SHA-1 OK.
 
 ## c10_u25_20261106
 Source: Codex worker c10_u25_20261106 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
@@ -162,7 +162,7 @@ c12_u17: DriveBehavior_HandleWpType case11 literal constants restore phase-updat
 ## c12_u20_20261106
 Source: Codex worker c12_u20_20261106 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
 
-c12_u20 fn_80243464: numeric literals in ratio/x/scale and x bounds improve text 99.14286 to 99.40476, EH8/index12 exact. Target x f2/scale f1 vs emitted f1/f0 remain. Combining multiply/add initializers worsens to 99.04762; explicit scale,x,ratio declarations with external constants are baseline-byte-invariant. Singleton stays NonMatching; no new native gain.
+c12_u20 clMrrDisp2_UpdateFaces: numeric literals in ratio/x/scale and x bounds improve text 99.14286 to 99.40476, EH8/index12 exact. Target x f2/scale f1 vs emitted f1/f0 remain. Combining multiply/add initializers worsens to 99.04762; explicit scale,x,ratio declarations with external constants are baseline-byte-invariant. Singleton stays NonMatching; no new native gain.
 
 ## c13_u4_20261106
 Source: Codex worker c13_u4_20261106 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
@@ -192,7 +192,7 @@ c13_u36: KartMovement_PhysicsStep 8019CD30 improves 95.86947 to 96.40763 by movi
 ## c13_u39_20261106
 Source: Codex worker c13_u39_20261106 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 1 fn / 300 B.
 
-c13_u39: fn_801F6D58 300B texture-rectangle setter reaches exact text/EH under unchanged GC/1.3.2. Numeric literals 1.0f/0.5f restore constant homes and fmuls operand order (95.8 -> 96.666664). Declare float x,y,h before assigning h=height; y=y; x=x to restore target x=f3/h=f9 and dependent arithmetic scheduling (100%). Existing canonical SpriteTex header unchanged. Existing Matching flag promotion needs no bridge or split edits; full source-linked DOL SHA-1 OK.
+c13_u39: SpriteTex_SetRect 300B texture-rectangle setter reaches exact text/EH under unchanged GC/1.3.2. Numeric literals 1.0f/0.5f restore constant homes and fmuls operand order (95.8 -> 96.666664). Declare float x,y,h before assigning h=height; y=y; x=x to restore target x=f3/h=f9 and dependent arithmetic scheduling (100%). Existing canonical SpriteTex header unchanged. Existing Matching flag promotion needs no bridge or split edits; full source-linked DOL SHA-1 OK.
 
 ## c14_u5_20261106
 Source: Codex worker c14_u5_20261106 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 1 fn / 400 B.
@@ -252,7 +252,7 @@ c17_u13 fn_8019A9BC: sequential accumulator shared across matrix inner iteration
 ## c17_u50_20261107
 Source: Codex worker c17_u50_20261107 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
 
-c17_u50 fn_8023A148: fresh 99.1687 -> 99.43765 with literal 0/1/255/0.1 constants; keep external 0.125 lbl_806DB918 to preserve fade FP homes. Approved SINGLETON_INSTANCE replaces both handwritten getter selects byte-neutrally. Native mask/add color form shrinks text12B (98.42298); flattening SetTextAlpha preserves size but changes fade alpha r5->r4 (99.376526). Retain helper and __rlwimi. All remaining 41 differences are GPR scratch identities in packed colors and fade conversion; text1636/EH8/index12 sizes unchanged, EH/index100. No safe rescue cut; remains NM. Coordinator fallback DOL SHA-1 exact.
+c17_u50 ItemGrid_Update: fresh 99.1687 -> 99.43765 with literal 0/1/255/0.1 constants; keep external 0.125 lbl_806DB918 to preserve fade FP homes. Approved SINGLETON_INSTANCE replaces both handwritten getter selects byte-neutrally. Native mask/add color form shrinks text12B (98.42298); flattening SetTextAlpha preserves size but changes fade alpha r5->r4 (99.376526). Retain helper and __rlwimi. All remaining 41 differences are GPR scratch identities in packed colors and fade conversion; text1636/EH8/index12 sizes unchanged, EH/index100. No safe rescue cut; remains NM. Coordinator fallback DOL SHA-1 exact.
 
 ## c17_u52_20261107
 Source: Codex worker c17_u52_20261107 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
@@ -282,7 +282,7 @@ c18_u18 SceneModel_Init 80076494 (376B): inline LoadSceneLights(self,chainLights
 ## c18_u25_20261107
 Source: Codex worker c18_u25_20261107 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
 
-c18_u25: fn_80243074 1008B improves fresh 98.583336 ->99.27778% by replacing Root zero/Newton external const references with 0.0f/0.5/3.0 (also zero return/sign test). Fixes second/third Root sum and Newton FP homes. Caller-expanded rotation retains wrong FP homes (99.218254); explicit next local worsens95.230156. Whole-geometry inline helper does not inline (176B primary,14.861111). Retained residual: index/position r28/r29 swap, rotation callee FP homes, projection x/y/z load order vs target y/x/z. Single function stays NonMatching. Final fallback DOL SHA-1 exact; no native gain.
+c18_u25: clMrrDisp2_CalcCenter 1008B improves fresh 98.583336 ->99.27778% by replacing Root zero/Newton external const references with 0.0f/0.5/3.0 (also zero return/sign test). Fixes second/third Root sum and Newton FP homes. Caller-expanded rotation retains wrong FP homes (99.218254); explicit next local worsens95.230156. Whole-geometry inline helper does not inline (176B primary,14.861111). Retained residual: index/position r28/r29 swap, rotation callee FP homes, projection x/y/z load order vs target y/x/z. Single function stays NonMatching. Final fallback DOL SHA-1 exact; no native gain.
 
 ## c18_u29_20261107
 Source: Codex worker c18_u29_20261107 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
@@ -327,7 +327,7 @@ c18_u198 HandleWpType801DE848 improves99.5614->99.82456 by first=1.1f*wave+0.1f;
 ## c18_u208_20261107
 Source: Codex worker c18_u208_20261107 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 1 fn / 596 B.
 
-c18_u208: fn_8018A418 (596B) reaches100% from99.79866 with static inline float AdvanceFrameTime(Frame *frame,float step){step=frame->time+step;frame->time=step;return step;} called in both timer branches with1.0f. Pointer-owned load/store plus step-parameter reuse preserves field-loadf2/incrementf1 order and emits sumf1, fixing six result/compare/store operands. Prior c12/c16 by-value increment helper and direct expression initialization reversed loads and regressed; this pointer-mutating helper is structurally distinct. Text596/extab8/index12 all100, existing TU Matching; source edge and original-address linked ELF ranges exact; coordinator full DOL SHA1ea30f3b1cd90b133ce9affa3ffe3bb26408e7e65. No shared pool/split/header/EH metadata changes.
+c18_u208: Update__12clPacnflowerFv (596B) reaches100% from99.79866 with static inline float AdvanceFrameTime(Frame *frame,float step){step=frame->time+step;frame->time=step;return step;} called in both timer branches with1.0f. Pointer-owned load/store plus step-parameter reuse preserves field-loadf2/incrementf1 order and emits sumf1, fixing six result/compare/store operands. Prior c12/c16 by-value increment helper and direct expression initialization reversed loads and regressed; this pointer-mutating helper is structurally distinct. Text596/extab8/index12 all100, existing TU Matching; source edge and original-address linked ELF ranges exact; coordinator full DOL SHA1ea30f3b1cd90b133ce9affa3ffe3bb26408e7e65. No shared pool/split/header/EH metadata changes.
 
 ## c18_u233_20261107
 Source: Codex worker c18_u233_20261107 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
@@ -362,7 +362,7 @@ c19_u41 OptionMenuDraw 8015A6E4 improves99.38298->99.914894 with same1880B and e
 ## c19_u53_20261107
 Source: Codex worker c19_u53_20261107 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 2 fn / 1412 B.
 
-c19_u53 fn_8023A148: explicit title=(unsigned char)alpha; title|=0xe0202000 fixes the entire phase-3 packed-color web (99.43765->99.66993). Compute fade alpha before loading existing text alpha to recover target integer-conversion scratch homes (->99.792175). Retain both source edits; 1636B text/EH8/index12 sizes exact and EH100. Remaining16rows are phase-2 title r4/white r0 versus target r0/r4. Native byte-union grows12B; unsigned-char helper parameter regresses99.30318; title helper and white-before-title declaration invariant. Six probes exhausted; singleton staysNM, full fallback DOL SHA1OK, no native gain.
+c19_u53 ItemGrid_Update: explicit title=(unsigned char)alpha; title|=0xe0202000 fixes the entire phase-3 packed-color web (99.43765->99.66993). Compute fade alpha before loading existing text alpha to recover target integer-conversion scratch homes (->99.792175). Retain both source edits; 1636B text/EH8/index12 sizes exact and EH100. Remaining16rows are phase-2 title r4/white r0 versus target r0/r4. Native byte-union grows12B; unsigned-char helper parameter regresses99.30318; title helper and white-before-title declaration invariant. Six probes exhausted; singleton staysNM, full fallback DOL SHA1OK, no native gain.
 
 ## c19_u59_20261107
 Source: Codex worker c19_u59_20261107 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
@@ -377,7 +377,7 @@ c19_u98 retry FlashFadeOverlay_Draw80070EA8: eliminating separate uplus/vplus lo
 ## c19_u126_20261107
 Source: Codex worker c19_u126_20261107 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
 
-c19_u126 retry fn_80243464 improves99.40476->99.45238 (840B unchanged) with ScaleFromOffset(float offset) helper reusing offset through /29,1-offset,0.6*offset,+0.4; signed int conversion remains in caller. Unlike c17 int-input scale-return helper, this float parameter owns all intermediate values. Conversion double/load/subtract and divisor now exact;15 FPR operand rows remain, x=f4 vs targetf2, scale=f0 vsf1. Complete scale+store helper99.190475, explicit x/scale accumulators99.04762, hybrid external final-add constants99.14286, geometry aggregate byte-invariant99.40476, combined geometry helper99.09524; all rejected. Six hypotheses exhausted, retain higher draft as NonMatching; EH8/index12 exact, no A/B rescue. Full coordinator fallback DOL SHA1ea30f3b1 exact; zero native gain.
+c19_u126 retry clMrrDisp2_UpdateFaces improves99.40476->99.45238 (840B unchanged) with ScaleFromOffset(float offset) helper reusing offset through /29,1-offset,0.6*offset,+0.4; signed int conversion remains in caller. Unlike c17 int-input scale-return helper, this float parameter owns all intermediate values. Conversion double/load/subtract and divisor now exact;15 FPR operand rows remain, x=f4 vs targetf2, scale=f0 vsf1. Complete scale+store helper99.190475, explicit x/scale accumulators99.04762, hybrid external final-add constants99.14286, geometry aggregate byte-invariant99.40476, combined geometry helper99.09524; all rejected. Six hypotheses exhausted, retain higher draft as NonMatching; EH8/index12 exact, no A/B rescue. Full coordinator fallback DOL SHA1ea30f3b1 exact; zero native gain.
 
 ## c19_u142_20261107
 Source: Codex worker c19_u142_20261107 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
@@ -437,7 +437,7 @@ c20_u73 FlashFadeOverlay_Draw80070EA8 improves99.60821->99.64552 at1072B/EH8/ind
 ## c20_u93_20261108
 Source: Codex worker c20_u93_20261108 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
 
-c20_u93 fn_80243464: explicit normalization-range parameter reused for offset/range quotient fixes denominator-home f6, 99.45238->99.5. Factor and bias parameters then fix scale final add/store, 99.59524 retained at 840B/EH8/index12, EH100. In-place reference helper baseline-invariant; shared affine helper99.28571 (x-only99.166664); DistanceRatio range reuse invariant99.5; isolated x width accumulator99.28571. Twelve FPR rows remain, x f4 vs targetf2 and ratio f0 vsf1 plus constants/complement. No singleton or base-register pool site; singleton NM, no rescue cut. Full coordinator fallback-linked SHA1 exact. Avoid repeating these six hypotheses; snapshots/JSON under build/w.
+c20_u93 clMrrDisp2_UpdateFaces: explicit normalization-range parameter reused for offset/range quotient fixes denominator-home f6, 99.45238->99.5. Factor and bias parameters then fix scale final add/store, 99.59524 retained at 840B/EH8/index12, EH100. In-place reference helper baseline-invariant; shared affine helper99.28571 (x-only99.166664); DistanceRatio range reuse invariant99.5; isolated x width accumulator99.28571. Twelve FPR rows remain, x f4 vs targetf2 and ratio f0 vsf1 plus constants/complement. No singleton or base-register pool site; singleton NM, no rescue cut. Full coordinator fallback-linked SHA1 exact. Avoid repeating these six hypotheses; snapshots/JSON under build/w.
 
 ## c20_u103_20261108
 Source: Codex worker c20_u103_20261108 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
@@ -477,7 +477,7 @@ c22_u78 PhysicsStep96.47633->96.48397: SteeringMagnitude(float) inline with doub
 ## c22_u114_20261109
 Source: Codex worker c22_u114_20261109 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
 
-c22_u114 fn_80243464 improves99.59524->99.61905 with narrow AddOffset(value,offset) inline for x final origin addition only; x multiply stays caller-side. Ratio f1, width f2 and origin f0 now exact; 11 FPR operand rows remain: x/sourcef1 targetf2, scale/sourcef2 targetf1, unity/complement sourcef5 targetf4, factor sourcef4 targetf5. Complete840B/EH8/index12 sizes unchanged, EH100. Narrow ComplementRatio invariant; maximum-only complement ownership99.45238; x multiply-only ScaleValue99.09524; external factor and using AddOffset in scale both H4-invariant. Six hypotheses exhausted; keep H4 natural draft. No singleton/pool site, sole function prevents B. Full coordinator fallback DOL SHA1ea30f3b1 exact; zero native gain.
+c22_u114 clMrrDisp2_UpdateFaces improves99.59524->99.61905 with narrow AddOffset(value,offset) inline for x final origin addition only; x multiply stays caller-side. Ratio f1, width f2 and origin f0 now exact; 11 FPR operand rows remain: x/sourcef1 targetf2, scale/sourcef2 targetf1, unity/complement sourcef5 targetf4, factor sourcef4 targetf5. Complete840B/EH8/index12 sizes unchanged, EH100. Narrow ComplementRatio invariant; maximum-only complement ownership99.45238; x multiply-only ScaleValue99.09524; external factor and using AddOffset in scale both H4-invariant. Six hypotheses exhausted; keep H4 natural draft. No singleton/pool site, sole function prevents B. Full coordinator fallback DOL SHA1ea30f3b1 exact; zero native gain.
 
 ## c22_u116_20261109
 Source: Codex worker c22_u116_20261109 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
@@ -517,12 +517,12 @@ c23_u97 HomingMarkerUpdate80172948 direct95.595894->95.79452/report95.863014,292
 ## c23_u117_20261109
 Source: Codex worker c23_u117_20261109 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
 
-c23_u117 fn_80243464 improves99.61905->99.7619 at unchanged840B/EH8/index12, EH100. Nested Complement(float value){value=1.0f-value;return value;} used only for scale complement fixes unity/complement f4 and factor f5, leaving8 rows solely x=f1/scale=f2 vs targetf2/f1. Named unity accumulator99.47619 (declaration past divide invariant); explicit maximum input retaining range invariant99.61905; factor-only product/bias reuse99.57143 fixes unity but shifts factor/resultf7 and conversion; computing scale before ratio invariant99.61905. On nested Complement draft, width-initialized x accumulator99.21429, in-place reference AddOffset99.11905; rejected. Six hypotheses plus two refinements, bestH5 retained NM. No pool/singleton site or B cut. Coordinator full fallback build exit0/DOL SHA1ea30f3b1 exact; zero nativegain. Snapshots and JSON build/w/attempt_0..6b, final.json.
+c23_u117 clMrrDisp2_UpdateFaces improves99.61905->99.7619 at unchanged840B/EH8/index12, EH100. Nested Complement(float value){value=1.0f-value;return value;} used only for scale complement fixes unity/complement f4 and factor f5, leaving8 rows solely x=f1/scale=f2 vs targetf2/f1. Named unity accumulator99.47619 (declaration past divide invariant); explicit maximum input retaining range invariant99.61905; factor-only product/bias reuse99.57143 fixes unity but shifts factor/resultf7 and conversion; computing scale before ratio invariant99.61905. On nested Complement draft, width-initialized x accumulator99.21429, in-place reference AddOffset99.11905; rejected. Six hypotheses plus two refinements, bestH5 retained NM. No pool/singleton site or B cut. Coordinator full fallback build exit0/DOL SHA1ea30f3b1 exact; zero nativegain. Snapshots and JSON build/w/attempt_0..6b, final.json.
 
 ## c25_u67_20261110
 Source: Codex worker c25_u67_20261110 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.
 
-c25_u67 fn_80243074: nested AngleSin/AngleCos float-return helpers plus RotatedAngle(ax,az,bx,bz,angle), computing x=ax-bx and z=az-bz inside it, fixes every rotation FPR arithmetic instruction: 99.27778 -> 99.63492, same 1008B. Nested-inline-level rule changes creation order relative to vector constructor temps; coordinate locals avoid caller split-lifetime x/z ranges. Index helpers GetSegment and AdvanceIndex both sink modulo past first waypoint lookup (95.28968/95.64683). Named copy-constructor scalar locals and nested z getter are byte-invariant. Retain attempt_3; remaining 18 rows are GPR pair and projection copy. No native gain.
+c25_u67 clMrrDisp2_CalcCenter: nested AngleSin/AngleCos float-return helpers plus RotatedAngle(ax,az,bx,bz,angle), computing x=ax-bx and z=az-bz inside it, fixes every rotation FPR arithmetic instruction: 99.27778 -> 99.63492, same 1008B. Nested-inline-level rule changes creation order relative to vector constructor temps; coordinate locals avoid caller split-lifetime x/z ranges. Index helpers GetSegment and AdvanceIndex both sink modulo past first waypoint lookup (95.28968/95.64683). Named copy-constructor scalar locals and nested z getter are byte-invariant. Retain attempt_3; remaining 18 rows are GPR pair and projection copy. No native gain.
 
 ## c25_u120_20261110
 Source: Codex worker c25_u120_20261110 (gpt-6.1-sol/medium) + coordinator acceptance (independent main build, DOL SHA-1 OK, actual main.elf ranges). Native gain: 0 fn / 0 B.

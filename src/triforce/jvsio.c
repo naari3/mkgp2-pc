@@ -2,8 +2,8 @@
 #ifndef __MWERKS__ /* the names other units use (tools/alias_census.py) */
 /* In front of the headers on purpose: JvsReq has a member called `cmd`, and
  * the macro has to rename it in its declaration as well as in its uses. */
-#define cmd jvsio_bss_8067E2A0
-#define tx jvsio_bss_80683280
+#define cmd g_jvsCmd
+#define tx g_jvsTx
 #endif
 #include <triforce/jvsio_private.h>
 #include <triforce/jvsio_packet_private.h>
@@ -16,10 +16,10 @@ SHARED_BSS JvsTx tx;
 #define CPUT(b) (cmd.buf[cmd.len++] = (b))
 #define REQ(c, r) (cmd.curReq->rlen[cmd.curReq->n] = (r), CPUT(c), cmd.curReq->cmd[cmd.curReq->n++] = (c))
 
-static void fn_80282F54(s32 chan, u32 err, OSContext* ctx);
-void fn_80283154(void);
+static void JvsTx_OnTransferDone(s32 chan, u32 err, OSContext* ctx);
+void JvsRx_DecodeReplies(void);
 
-void fn_8028250C(void) {
+void JvsIo_Init(void) {
     int i;
     BOOL ok;
     u8 tries;
@@ -28,48 +28,48 @@ void fn_8028250C(void) {
     tx.result = 0x80;
     tx.unk115 = 0x80;
     tx.unk116 = 0x80;
-    tx.unk117[2] = 0;
-    tx.unk117[1] = 0;
-    tx.unk117[0] = 0;
-    tx.unk11A[15] = 0;
-    tx.unk11A[14] = 0;
-    tx.unk11A[13] = 0;
-    tx.unk11A[12] = 0;
-    tx.unk11A[11] = 0;
-    tx.unk11A[10] = 0;
-    tx.unk11A[9] = 0;
-    tx.unk11A[8] = 0;
-    tx.unk11A[7] = 0;
-    tx.unk11A[6] = 0;
-    tx.unk11A[5] = 0;
-    tx.unk11A[4] = 0;
-    tx.unk11A[3] = 0;
-    tx.unk11A[2] = 0;
-    tx.unk11A[1] = 0;
-    tx.unk11A[0] = 0;
+    tx.siStatus[2] = 0;
+    tx.siStatus[1] = 0;
+    tx.siStatus[0] = 0;
+    tx.serial[15] = 0;
+    tx.serial[14] = 0;
+    tx.serial[13] = 0;
+    tx.serial[12] = 0;
+    tx.serial[11] = 0;
+    tx.serial[10] = 0;
+    tx.serial[9] = 0;
+    tx.serial[8] = 0;
+    tx.serial[7] = 0;
+    tx.serial[6] = 0;
+    tx.serial[5] = 0;
+    tx.serial[4] = 0;
+    tx.serial[3] = 0;
+    tx.serial[2] = 0;
+    tx.serial[1] = 0;
+    tx.serial[0] = 0;
     tx.unk12A = 0xFF;
     tx.unk12B = 1;
-    tx.unk135 = 0;
-    tx.unk134 = 0;
-    tx.unk137 = 0;
-    tx.unk136 = 0;
+    tx.jvsVerLo = 0;
+    tx.jvsVerHi = 0;
+    tx.jvsCmdVerLo = 0;
+    tx.jvsCmdVerHi = 0;
     tx.unk138 = 0;
-    tx.unk13C[15] = 0;
-    tx.unk13C[14] = 0;
-    tx.unk13C[13] = 0;
-    tx.unk13C[12] = 0;
-    tx.unk13C[11] = 0;
-    tx.unk13C[10] = 0;
-    tx.unk13C[9] = 0;
-    tx.unk13C[8] = 0;
-    tx.unk13C[7] = 0;
-    tx.unk13C[6] = 0;
-    tx.unk13C[5] = 0;
-    tx.unk13C[4] = 0;
-    tx.unk13C[3] = 0;
-    tx.unk13C[2] = 0;
-    tx.unk13C[1] = 0;
-    tx.unk13C[0] = 0;
+    tx.boardInfo[15] = 0;
+    tx.boardInfo[14] = 0;
+    tx.boardInfo[13] = 0;
+    tx.boardInfo[12] = 0;
+    tx.boardInfo[11] = 0;
+    tx.boardInfo[10] = 0;
+    tx.boardInfo[9] = 0;
+    tx.boardInfo[8] = 0;
+    tx.boardInfo[7] = 0;
+    tx.boardInfo[6] = 0;
+    tx.boardInfo[5] = 0;
+    tx.boardInfo[4] = 0;
+    tx.boardInfo[3] = 0;
+    tx.boardInfo[2] = 0;
+    tx.boardInfo[1] = 0;
+    tx.boardInfo[0] = 0;
     R[1].state = 0x80;
     R[0].state = 0x80;
     for (i = 0; i < 16; i++) {
@@ -80,19 +80,19 @@ void fn_8028250C(void) {
     tx.buf[0] = 0;
     do {
         tries++;
-        ok = SITransfer(0, tx.buf, 1, tx.unk117, 3, fn_80282F54, 0x13880);
+        ok = SITransfer(0, tx.buf, 1, tx.siStatus, 3, JvsTx_OnTransferDone, 0x13880);
         while (SIIsChanBusy(0)) {
         }
     } while ((!ok || tx.result != 0) && tries != 0);
     do {
         tries++;
-        ok = SITransfer(0, tx.buf, 1, tx.unk117, 3, fn_80282F54, 0x13880);
+        ok = SITransfer(0, tx.buf, 1, tx.siStatus, 3, JvsTx_OnTransferDone, 0x13880);
         while (SIIsChanBusy(0)) {
         }
     } while ((!ok || tx.result != 0) && tries != 0);
 }
 
-u8 fn_80282708(int ch) {
+u8 JvsRing_GetByte(int ch) {
     u8 c;
     if (R[ch & 0xFF].rd != R[ch & 0xFF].wr) {
         c = R[ch & 0xFF].buf[R[ch & 0xFF].rd++];
@@ -104,7 +104,7 @@ u8 fn_80282708(int ch) {
     return 0;
 }
 
-u16 fn_80282768(u8 ch) {
+u16 JvsRing_Count(u8 ch) {
     if (R[ch].state == 0) {
         if (R[ch].rd <= R[ch].wr) {
             return R[ch].wr - R[ch].rd;
@@ -119,7 +119,7 @@ u16 fn_80282768(u8 ch) {
     return 0xFFFF;
 }
 
-void fn_802827E0(u8 ch, u8* buf, u16 size) {
+void JvsRing_Init(u8 ch, u8* buf, u16 size) {
     R[ch].wr = 0;
     R[ch].rd = 0;
     R[ch].size = size;
@@ -130,7 +130,10 @@ void fn_802827E0(u8 ch, u8* buf, u16 size) {
     R[ch].state = 0;
 }
 
-BOOL fn_80282818(u8 ch, u8* data, u8 len) {
+/* BaseReq_*: commands to the Triforce baseboard itself (packet 0x70), as
+   opposed to JvsReq_*, which go through it to the JVS I/O nodes. The reply
+   to each is decoded in JvsTx_OnTransferDone by the same command byte. */
+BOOL BaseReq_UartWrite(u8 ch, u8* data, u8 len) {
     if (tx.len < 0x7E - len) {
         PUT(((ch & 1) + 1) | 0x30);
         PUT(len);
@@ -143,7 +146,7 @@ BOOL fn_80282818(u8 ch, u8* data, u8 len) {
     return FALSE;
 }
 
-BOOL fn_802828B0(u8 ch, u8 v) {
+BOOL BaseReq_UartStatus(u8 ch, u8 v) {
     if (tx.len < 0x7E) {
         PUT((ch & 1) + 0x23);
         PUT(1);
@@ -153,7 +156,7 @@ BOOL fn_802828B0(u8 ch, u8 v) {
     return FALSE;
 }
 
-BOOL fn_80282928(u8 a, u8 b, u8 c, u8 d, u8 e, u8 f) {
+BOOL BaseReq_UartConfig1(u8 a, u8 b, u8 c, u8 d, u8 e, u8 f) {
     if (tx.len < 0x78) {
         PUT(0x22);
         PUT(6);
@@ -168,7 +171,7 @@ BOOL fn_80282928(u8 a, u8 b, u8 c, u8 d, u8 e, u8 f) {
     return FALSE;
 }
 
-BOOL fn_80282A24(u8 a, u8 b, u8 c) {
+BOOL BaseReq_UartConfig0(u8 a, u8 b, u8 c) {
     if (tx.len < 0x7B) {
         PUT(0x21);
         PUT(2);
@@ -180,7 +183,7 @@ BOOL fn_80282A24(u8 a, u8 b, u8 c) {
     return FALSE;
 }
 
-BOOL fn_80282AC8(u8 a, u8 b) {
+BOOL BaseReq_SetOutputReg(u8 a, u8 b) {
     if (tx.len < 0x7C) {
         PUT(0x60);
         PUT(2);
@@ -191,7 +194,7 @@ BOOL fn_80282AC8(u8 a, u8 b) {
     return FALSE;
 }
 
-BOOL fn_80282B54(void) {
+BOOL BaseReq_GetCmdVersion(void) {
     if (tx.len < 0x7E) {
         PUT(0x16);
         PUT(0);
@@ -200,7 +203,7 @@ BOOL fn_80282B54(void) {
     return FALSE;
 }
 
-BOOL fn_80282BB0(void) {
+BOOL BaseReq_GetFirmVersion(void) {
     if (tx.len < 0x7E) {
         PUT(0x15);
         PUT(0);
@@ -209,7 +212,7 @@ BOOL fn_80282BB0(void) {
     return FALSE;
 }
 
-BOOL fn_80282C0C(void) {
+BOOL BaseReq_GetAnalog(void) {
     if (tx.len < 0x7E) {
         PUT(0x14);
         PUT(0);
@@ -228,7 +231,7 @@ BOOL fn_80282C68(u8 v) {
     return FALSE;
 }
 
-BOOL fn_80282CDC(u32 v) {
+BOOL BaseReq_GetBoardInfo(u32 v) {
     if (tx.len < 0x7A) {
         PUT(0x1F);
         PUT(0);
@@ -241,7 +244,7 @@ BOOL fn_80282CDC(u32 v) {
     return FALSE;
 }
 
-BOOL fn_80282DA8(void) {
+BOOL BaseReq_GetSerial(void) {
     if (tx.len < 0x7E) {
         PUT(0x11);
         PUT(0);
@@ -250,7 +253,7 @@ BOOL fn_80282DA8(void) {
     return FALSE;
 }
 
-BOOL fn_80282E04(void) {
+BOOL BaseReq_GetStatus(void) {
     if (tx.len < 0x7E) {
         PUT(0x10);
         PUT(0);
@@ -259,13 +262,13 @@ BOOL fn_80282E04(void) {
     return FALSE;
 }
 
-void fn_80282E60(void) {
+void JvsTx_Send(void) {
     while (SIIsChanBusy(0)) {
     }
-    SITransfer(0, tx.buf, 0x80, tx.rx, 0x80, fn_80282F54, 0x1388);
+    SITransfer(0, tx.buf, 0x80, tx.rx, 0x80, JvsTx_OnTransferDone, 0x1388);
 }
 
-BOOL fn_80282EB8(void) {
+BOOL JvsTx_Finish(void) {
     int i;
     if (tx.len < 0x80) {
         for (i = 0x7F; i >= tx.len; i--) {
@@ -281,7 +284,7 @@ BOOL fn_80282EB8(void) {
     return FALSE;
 }
 
-void fn_80282F3C(void) {
+void JvsTx_Begin(void) {
     tx.buf[0] = 0x70;
     tx.len = 2;
 }
@@ -307,7 +310,7 @@ static inline void jvsFailReplies(u8 res, int *nodeIndex, int *commandIndex) {
 }
 
 
-static void fn_80282F54(s32 chan, u32 err, OSContext* ctx) {
+static void JvsTx_OnTransferDone(s32 chan, u32 err, OSContext* ctx) {
     int checksumIndex;
     int nodeIndex;
     int commandIndex;
@@ -330,7 +333,7 @@ static void fn_80282F54(s32 chan, u32 err, OSContext* ctx) {
                     tx.result = 4;
                 } else if (tx.rx[1] != 0) {
                     tx.result = 0;
-                    fn_80283154();
+                    JvsRx_DecodeReplies();
                 } else {
                     tx.result = 0x40;
                 }
@@ -346,14 +349,28 @@ static void fn_80282F54(s32 chan, u32 err, OSContext* ctx) {
 }
 
 
+static inline void jvsQueueReplyError(u8 node, u8 commandCode, u8 error, u8 detail) {
+    if (cmd.qwr + 1 != cmd.qrd) {
+        cmd.queue[cmd.qwr].node = node;
+        cmd.queue[cmd.qwr].cmd = commandCode;
+        cmd.queue[cmd.qwr].err = error;
+        cmd.queue[cmd.qwr++].pad = detail;
+    }
+}
+
 /* Decode the SI response and dispatch each JVS reply. */
-void fn_80283154(void) {
+void JvsRx_DecodeReplies(void) {
     JvsPacket* packet;
+    u8* lengthPtr;
+    u8* statusPtr;
+    int j;
+    int replyIndex;
+    int count;
+    u8 packetLength;
     int command;
     u8 status[16];
-    int i, j, k, pos, count;
-    /* separate counters per loop: one shared j is a single web in the colouring (mwccdbg) */
-    int nameLen, rx1, rx0, idByte, sumIdx;
+    int i, k;
+    int nameLen, rx1, rx0, idByte;
     int bank;
     u8 node, commandIndex;
     u8 sum;
@@ -370,7 +387,7 @@ void fn_80283154(void) {
         case 0x10:
             tx.unk12A = tx.packet[i][2]; tx.unk12B = tx.packet[i][3]; break;
         case 0x11:
-            for (idByte = 0; idByte < 16; idByte++) tx.unk11A[idByte] = tx.packet[i][idByte + 2];
+            for (idByte = 0; idByte < 16; idByte++) tx.serial[idByte] = tx.packet[i][idByte + 2];
             break;
         case 0x14:
             tx.analog[0] = (tx.packet[i][2] << 8) | tx.packet[i][3];
@@ -378,13 +395,13 @@ void fn_80283154(void) {
             tx.analog[2] = (tx.packet[i][6] << 8) | tx.packet[i][7];
             tx.analog[3] = (tx.packet[i][8] << 8) | tx.packet[i][9]; break;
         case 0x15:
-            tx.unk134 = tx.packet[i][2]; tx.unk135 = tx.packet[i][3]; break;
+            tx.jvsVerHi = tx.packet[i][2]; tx.jvsVerLo = tx.packet[i][3]; break;
         case 0x16:
-            tx.unk136 = tx.packet[i][2]; tx.unk137 = tx.packet[i][3]; break;
+            tx.jvsCmdVerHi = tx.packet[i][2]; tx.jvsCmdVerLo = tx.packet[i][3]; break;
         case 0x1F:
             tx.unk138 = (tx.packet[i][2] << 24) | (tx.packet[i][3] << 16) |
                         (tx.packet[i][4] << 8) | tx.packet[i][5];
-            for (j = 0; j < 16; j++) tx.unk13C[j] = tx.packet[i][j + 6];
+            for (j = 0; j < 16; j++) tx.boardInfo[j] = tx.packet[i][j + 6];
             break;
         case 0x23:
             R[0].unkD = tx.packet[i][2]; R[0].unkE = tx.packet[i][3]; R[0].unkF = tx.packet[i][4]; break;
@@ -412,31 +429,39 @@ void fn_80283154(void) {
         case 0xE1: tx.unk116 = tx.packet[i][2]; break;
         default:
             if ((command & 0xE0) != 0x40) break;
-            if (packet->length != 0) { node = command & 0x1F; bank = cmd.cur[node]; }
+            packetLength = packet->length;
+            lengthPtr = &packet->length;
+            if (packetLength != 0) { node = command & 0x1F; bank = cmd.cur[node]; }
             else status[node] = 1;
-            if (packet->length == 0 || packet->payload[1] != 0) break;
+            if (packetLength == 0) break;
+            if (*(statusPtr = &packet->payload[1]) != 0) break;
             count = 0;
-            for (j = 2; j < packet->length; j++) {
-                if (packet->payload[j] == 0xD0) cmd.req[bank][node].response[count++] = packet->payload[++j] + 1;
-                else cmd.req[bank][node].response[count++] = packet->payload[j];
+            for (replyIndex = 2; replyIndex < *lengthPtr; replyIndex++) {
+                u8* payload = &tx.packet[i][2];
+                u8 value = payload[replyIndex];
+                if (value == 0xD0) {
+                    cmd.req[bank][node].response[count++] = payload[++replyIndex] + 1;
+                } else {
+                    cmd.req[bank][node].response[count++] = value;
+                }
             }
-            sum = packet->payload[1];
-            for (j = 0; j < count - 1; j++) sum += cmd.req[bank][node].response[j];
-            if (sum != cmd.req[bank][node].response[j]) status[node] = 4;
+            sum = *statusPtr;
+            for (replyIndex = 0; replyIndex < count - 1; replyIndex++) sum += cmd.req[bank][node].response[replyIndex];
+            if (sum != cmd.req[bank][node].response[replyIndex]) status[node] = 4;
             else status[node] = 5;
             if (status[node] != 5) break;
-            pos = 2;
+            count = 2;
             if (cmd.req[bank][node].response[1] == 1 || cmd.req[bank][node].response[1] == 2) {
-                for (sumIdx = 0; sumIdx < cmd.req[bank][node].n; sumIdx++) {
-                    cmd.req[bank][node].reply[sumIdx] = &cmd.req[bank][node].response[pos];
-                    if (cmd.req[bank][node].rlen[sumIdx] & 0x80) {
-                        while (pos <= cmd.req[bank][node].response[0] && cmd.req[bank][node].response[pos] != 0) pos -= (s8)cmd.req[bank][node].rlen[sumIdx];
-                        pos++;
-                    } else if (cmd.req[bank][node].rlen[pos] != 0 && cmd.req[bank][node].response[pos] == 2) pos++;
-                    else pos += cmd.req[bank][node].rlen[sumIdx];
+                for (replyIndex = 0; replyIndex < cmd.req[bank][node].n; replyIndex++) {
+                    cmd.req[bank][node].reply[replyIndex] = &cmd.req[bank][node].response[count];
+                    if (cmd.req[bank][node].rlen[replyIndex] & 0x80) {
+                        while (count <= cmd.req[bank][node].response[0] && cmd.req[bank][node].response[count] != 0) count -= (s8)cmd.req[bank][node].rlen[replyIndex];
+                        count++;
+                    } else if (cmd.req[bank][node].rlen[count] != 0 && cmd.req[bank][node].response[count] == 2) count++;
+                    else count += cmd.req[bank][node].rlen[replyIndex];
                 }
                 if (node == 0) {
-                    if (cmd.req[bank][node].cmd[0] == 0xF1 && cmd.req[bank][node].reply[0][0] == 1) cmd.nodeCount = cmd.unk108;
+                    if (cmd.req[bank][node].cmd[0] == 0xF1 && cmd.req[bank][node].reply[0][0] == 1) cmd.nodeCount = cmd.pendingAddress;
                     break;
                 }
                 for (commandIndex = 0; commandIndex < cmd.req[bank][node].n; commandIndex++) {
@@ -445,66 +470,60 @@ void fn_80283154(void) {
                     replyStatus = p[0];
                     if (replyStatus == 1) {
                         switch (cmd.req[bank][node].cmd[commandIndex]) {
-                        case 0x20: cmd.node[node].unkAC = p + 1; break;
-                        case 0x21: cmd.node[node].unkB0 = p + 1; break;
-                        case 0x22: cmd.node[node].unkB4 = p + 1; break;
-                        case 0x23: cmd.node[node].unkB8 = p + 1; break;
-                        case 0x24: cmd.node[node].unkC0 = p + 1; break;
-                        case 0x25: cmd.node[node].unkBC = p[1]; break;
-                        case 0x26: cmd.node[node].unkC4 = p + 1; break;
-                        case 0x10:
-                            out = &cmd.node[node].unk0;
-                            for (j = 1; j < 0x65 && p[j] != 0; j++) *out++ = p[j];
-                            *out = 0; break;
-                        case 0x11: cmd.node[node].unkA6 = p[1]; break;
-                        case 0x12: cmd.node[node].unkA7 = p[1]; break;
-                        case 0x13: cmd.node[node].unkA8 = p[1]; break;
+                        case 0x20: cmd.node[node].sw = p + 1; break;
+                        case 0x21: cmd.node[node].coin = p + 1; break;
+                        case 0x22: cmd.node[node].analog = p + 1; break;
+                        case 0x23: cmd.node[node].rotary = p + 1; break;
+                        case 0x25: cmd.node[node].screenPosData = p + 1; break;
+                        case 0x24: cmd.node[node].keycode = p[1]; break;
+                        case 0x26: cmd.node[node].miscSwData = p + 1; break;
+                        case 0x10: {
+                            int charIndex;
+                            u8* dest;
+                            dest = &cmd.node[node].ident;
+                            for (charIndex = 1; charIndex < 0x65 && p[charIndex] != 0; charIndex++) {
+                                *dest++ = p[charIndex];
+                            }
+                            *dest = 0;
+                            break;
+                        }
+                        case 0x11: cmd.node[node].cmdRev = p[1]; break;
+                        case 0x12: cmd.node[node].jvsRev = p[1]; break;
+                        case 0x13: cmd.node[node].commVer = p[1]; break;
                         case 0x14:
-                            out = cmd.node[node].unk65;
+                            out = cmd.node[node].features;
                             for (nameLen = 1; nameLen <= 0x40 && p[nameLen] != 0;) {
                                 *out++ = p[nameLen++]; *out++ = p[nameLen++]; *out++ = p[nameLen++]; *out++ = p[nameLen++];
                             }
                             *out = 0;
                             for (k = 0; k < nameLen - 1; k += 4) {
-                                out = cmd.node[node].unk65;
+                                out = cmd.node[node].features;
                                 switch (out[k]) {
-                                case 1: cmd.node[node].unkCC = out[k+1]; cmd.node[node].unkCD = out[k+2]; break;
-                                case 2: cmd.node[node].unkCE = out[k+1]; break;
-                                case 3: cmd.node[node].unkCF = out[k+1]; cmd.node[node].unkD0 = out[k+2]; break;
-                                case 4: cmd.node[node].unkD1 = out[k+1]; break;
-                                case 5: cmd.node[node].unkD2 = out[k+1]; break;
-                                case 6: cmd.node[node].unkD3 = out[k+1]; cmd.node[node].unkD4 = out[k+2]; cmd.node[node].unkD5 = out[k+3]; break;
-                                case 7: cmd.node[node].unkD6 = (out[k+1] << 8) | out[k+2]; break;
-                                case 0x10: cmd.node[node].unkD8 = out[k+1]; break;
-                                case 0x11: cmd.node[node].unkD9 = out[k+1]; break;
-                                case 0x12: cmd.node[node].unkDA = out[k+1]; break;
-                                case 0x13: cmd.node[node].unkDB = out[k+1]; break;
-                                case 0x14: cmd.node[node].unkDC = out[k+1]; cmd.node[node].unkDD = out[k+2]; cmd.node[node].unkDE = out[k+3]; break;
-                                case 0x15: cmd.node[node].unkDF = 1; break;
+                                case 1: cmd.node[node].players = out[k+1]; cmd.node[node].swBits = out[k+2]; break;
+                                case 2: cmd.node[node].coinSlots = out[k+1]; break;
+                                case 3: cmd.node[node].analogCh = out[k+1]; cmd.node[node].analogBits = out[k+2]; break;
+                                case 4: cmd.node[node].rotaryCh = out[k+1]; break;
+                                case 5: cmd.node[node].keycodeIn = out[k+1]; break;
+                                case 6: cmd.node[node].screenPosXBits = out[k+1]; cmd.node[node].screenPosYBits = out[k+2]; cmd.node[node].screenPos = out[k+3]; break;
+                                case 7: cmd.node[node].miscSw = (out[k+1] << 8) | out[k+2]; break;
+                                case 0x10: cmd.node[node].cardSlots = out[k+1]; break;
+                                case 0x11: cmd.node[node].hopperCh = out[k+1]; break;
+                                case 0x12: cmd.node[node].gpOut = out[k+1]; break;
+                                case 0x13: cmd.node[node].analogOut = out[k+1]; break;
+                                case 0x14: cmd.node[node].charOutWidth = out[k+1]; cmd.node[node].charOutHeight = out[k+2]; cmd.node[node].charOutType = out[k+3]; break;
+                                case 0x15: cmd.node[node].hasBackup = 1; break;
                                 }
                             }
                             break;
                         default:
-                            if (cmd.unk104 != 0 && ((u8 (*)(u8, u8))cmd.unk104)(node, commandIndex)) status[node] = 7;
+                            if (cmd.vendorCmdHandler != 0 && ((u8 (*)(u8, u8))cmd.vendorCmdHandler)(node, commandIndex)) status[node] = 7;
                             break;
                         }
                     } else {
                         if (cmd.req[bank][node].response[1] == 1) {
-                            u8 c = cmd.req[bank][node].cmd[commandIndex];
-                            if (cmd.qwr + 1 != cmd.qrd) {
-                                cmd.queue[cmd.qwr].node = node;
-                                cmd.queue[cmd.qwr].cmd = c;
-                                cmd.queue[cmd.qwr].err = 0x20;
-                                cmd.queue[cmd.qwr++].pad = replyStatus;
-                            }
+                            jvsQueueReplyError(node, cmd.req[bank][node].cmd[commandIndex], 0x20, replyStatus);
                         } else {
-                            u8 c = cmd.req[bank][node].cmd[commandIndex];
-                            if (cmd.qwr + 1 != cmd.qrd) {
-                                cmd.queue[cmd.qwr].node = node;
-                                cmd.queue[cmd.qwr].cmd = c;
-                                cmd.queue[cmd.qwr].err = 0x40;
-                                cmd.queue[cmd.qwr++].pad = 0;
-                            }
+                            jvsQueueReplyError(node, cmd.req[bank][node].cmd[commandIndex], 0x40, 0);
                         }
                     }
                 }
@@ -540,11 +559,11 @@ void fn_80283154(void) {
     }
 }
 
-u8 fn_80283E3C(void) {
+u8 Jvs_GetEventCount(void) {
     return cmd.qwr - cmd.qrd;
 }
 
-JvsEvent fn_80283E54(void) {
+JvsEvent Jvs_PopEvent(void) {
     if (cmd.qwr == cmd.qrd) {
         return cmd.queue[cmd.qrd];
     }
@@ -562,7 +581,7 @@ static inline BOOL jvsPut60(u8 a, u8 b) {
     return FALSE;
 }
 
-BOOL fn_80283E9C(void) {
+BOOL BaseReq_SetDefaultOutputs(void) {
     BOOL ok = TRUE;
     ok &= jvsPut60(0, 0x1a);
     ok &= jvsPut60(1, 0xe);
@@ -578,7 +597,7 @@ BOOL fn_80283E9C(void) {
     return ok;
 }
 
-BOOL fn_80284480(u8 len, u8* data, u8 rlen) {
+BOOL JvsReq_Raw(u8 len, u8* data, u8 rlen) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x7B - len) {
         cmd.curReq->rlen[cmd.curReq->n] = rlen;
         cmd.curReq->cmd[cmd.curReq->n++] = *data;
@@ -591,7 +610,7 @@ BOOL fn_80284480(u8 len, u8* data, u8 rlen) {
     return FALSE;
 }
 
-BOOL fn_80284518(u8 a, u16 v) {
+BOOL JvsReq_PayoutDecrease(u8 a, u16 v) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x77) {
         REQ(0x36, 1);
         CPUT(a);
@@ -602,7 +621,7 @@ BOOL fn_80284518(u8 a, u16 v) {
     return FALSE;
 }
 
-BOOL fn_802845D4(u8 a, u16 v) {
+BOOL JvsReq_CoinIncrease(u8 a, u16 v) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x77) {
         REQ(0x35, 1);
         CPUT(a);
@@ -613,7 +632,7 @@ BOOL fn_802845D4(u8 a, u16 v) {
     return FALSE;
 }
 
-BOOL fn_80284690(u8 len, u8* data) {
+BOOL JvsReq_CharOutput(u8 len, u8* data) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79 - len) {
         REQ(0x34, 1);
         CPUT(len);
@@ -626,7 +645,7 @@ BOOL fn_80284690(u8 len, u8* data) {
     return FALSE;
 }
 
-BOOL fn_80284754(u8 len, u16* data) {
+BOOL JvsReq_AnalogOutput(u8 len, u16* data) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79 - len * 2) {
         REQ(0x33, 1);
         CPUT(len);
@@ -640,7 +659,7 @@ BOOL fn_80284754(u8 len, u16* data) {
     return FALSE;
 }
 
-BOOL fn_80284834(u8 a, u8 b) {
+BOOL JvsReq_Output3(u8 a, u8 b) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x78) {
         REQ(0x38, 1);
         CPUT(a);
@@ -650,7 +669,7 @@ BOOL fn_80284834(u8 a, u8 b) {
     return FALSE;
 }
 
-BOOL fn_802848D8(u8 a, u8 b) {
+BOOL JvsReq_Output2(u8 a, u8 b) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x78) {
         REQ(0x37, 1);
         CPUT(a);
@@ -660,7 +679,7 @@ BOOL fn_802848D8(u8 a, u8 b) {
     return FALSE;
 }
 
-BOOL fn_8028497C(u8 len, u8* data) {
+BOOL JvsReq_Output1(u8 len, u8* data) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79 - len) {
         REQ(0x32, 1);
         CPUT(len);
@@ -673,7 +692,7 @@ BOOL fn_8028497C(u8 len, u8* data) {
     return FALSE;
 }
 
-BOOL fn_80284A40(u8 a, u16 v) {
+BOOL JvsReq_PayoutIncrease(u8 a, u16 v) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x77) {
         REQ(0x31, 1);
         CPUT(a);
@@ -684,7 +703,7 @@ BOOL fn_80284A40(u8 a, u16 v) {
     return FALSE;
 }
 
-BOOL fn_80284AFC(u8 a, u16 v) {
+BOOL JvsReq_CoinDecrease(u8 a, u16 v) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x77) {
         REQ(0x30, 1);
         CPUT(a);
@@ -695,7 +714,7 @@ BOOL fn_80284AFC(u8 a, u16 v) {
     return FALSE;
 }
 
-BOOL fn_80284BB8(u8 a) {
+BOOL JvsReq_RemainingPayout(u8 a) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79) {
         REQ(0x2E, 5);
         CPUT(a);
@@ -704,7 +723,7 @@ BOOL fn_80284BB8(u8 a) {
     return FALSE;
 }
 
-BOOL fn_80284C48(u8 a) {
+BOOL JvsReq_MiscSwitchInput(u8 a) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79) {
         REQ(0x26, a + 1);
         CPUT(a);
@@ -713,7 +732,7 @@ BOOL fn_80284C48(u8 a) {
     return FALSE;
 }
 
-BOOL fn_80284CD8(u8 a) {
+BOOL JvsReq_ScreenPosInput(u8 a) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79) {
         REQ(0x25, 5);
         CPUT(a);
@@ -722,7 +741,7 @@ BOOL fn_80284CD8(u8 a) {
     return FALSE;
 }
 
-BOOL fn_80284D68(void) {
+BOOL JvsReq_KeycodeInput(void) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
         REQ(0x24, 2);
         return TRUE;
@@ -730,7 +749,7 @@ BOOL fn_80284D68(void) {
     return FALSE;
 }
 
-BOOL fn_80284DE4(u8 a) {
+BOOL JvsReq_RotaryInput(u8 a) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79) {
         REQ(0x23, a * 2 + 1);
         CPUT(a);
@@ -739,7 +758,7 @@ BOOL fn_80284DE4(u8 a) {
     return FALSE;
 }
 
-BOOL fn_80284E78(u8 a) {
+BOOL JvsReq_AnalogInput(u8 a) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79) {
         REQ(0x22, a * 2 + 1);
         CPUT(a);
@@ -748,7 +767,7 @@ BOOL fn_80284E78(u8 a) {
     return FALSE;
 }
 
-BOOL fn_80284F0C(u8 a) {
+BOOL JvsReq_CoinInput(u8 a) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79) {
         REQ(0x21, a * 2 + 1);
         CPUT(a);
@@ -757,7 +776,7 @@ BOOL fn_80284F0C(u8 a) {
     return FALSE;
 }
 
-BOOL fn_80284FA0(u8 a, u8 b) {
+BOOL JvsReq_SwitchInput(u8 a, u8 b) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x78) {
         REQ(0x20, a * b + 2);
         CPUT(a);
@@ -767,7 +786,7 @@ BOOL fn_80284FA0(u8 a, u8 b) {
     return FALSE;
 }
 
-BOOL fn_80285048(u8* str) {
+BOOL JvsReq_MainBoardId(u8* str) {
     u16 saved;
     if (cmd.curReq->n < 0x1F) {
         saved = cmd.len;
@@ -787,7 +806,7 @@ BOOL fn_80285048(u8* str) {
     return FALSE;
 }
 
-BOOL fn_80285118(void) {
+BOOL JvsReq_FeatureCheck(void) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
         REQ(0x14, 0xFC);
         return TRUE;
@@ -795,7 +814,7 @@ BOOL fn_80285118(void) {
     return FALSE;
 }
 
-BOOL fn_80285194(void) {
+BOOL JvsReq_CommVersion(void) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
         REQ(0x13, 2);
         return TRUE;
@@ -803,7 +822,7 @@ BOOL fn_80285194(void) {
     return FALSE;
 }
 
-BOOL fn_80285210(void) {
+BOOL JvsReq_JvsRevision(void) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
         REQ(0x12, 2);
         return TRUE;
@@ -811,7 +830,7 @@ BOOL fn_80285210(void) {
     return FALSE;
 }
 
-BOOL fn_8028528C(void) {
+BOOL JvsReq_CmdRevision(void) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
         REQ(0x11, 2);
         return TRUE;
@@ -819,7 +838,7 @@ BOOL fn_8028528C(void) {
     return FALSE;
 }
 
-BOOL fn_80285308(void) {
+BOOL JvsReq_IoIdent(void) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x7A) {
         REQ(0x10, 0xFF);
         return TRUE;
@@ -827,17 +846,17 @@ BOOL fn_80285308(void) {
     return FALSE;
 }
 
-BOOL fn_80285384(u8 a) {
+BOOL JvsReq_SetAddress(u8 a) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79) {
         REQ(0xF1, 1);
-        cmd.unk108 = a;
+        cmd.pendingAddress = a;
         CPUT(a);
         return TRUE;
     }
     return FALSE;
 }
 
-BOOL fn_80285418(void) {
+BOOL JvsReq_Reset(void) {
     if (cmd.curReq->n < 0x1F && cmd.len < 0x79) {
         REQ(0xF0, 0);
         CPUT(0xD9);
@@ -847,16 +866,16 @@ BOOL fn_80285418(void) {
     return FALSE;
 }
 
-static inline BOOL jvsTxHasSpace(u16 length) {
-    return tx.len < 0x7F - length;
+static inline BOOL jvsTxHasSpace(u16 written) {
+    return written < 0x7F - cmd.len;
 }
 
-BOOL fn_802854B0(void) {
+BOOL JvsReq_End(void) {
     int i;
     int len;
     int start;
     u8 c;
-    if (jvsTxHasSpace(cmd.len)) {
+    if (jvsTxHasSpace(tx.len)) {
         cmd.buf[1] = cmd.len - 1;
         PUT((cmd.buf[0] & 0x1F) | 0x40);
         if (cmd.buf[0] == 0) {
@@ -887,7 +906,7 @@ BOOL fn_802854B0(void) {
     return FALSE;
 }
 
-void fn_80285638(u8 node) {
+void JvsReq_Begin(u8 node) {
     if (cmd.next[node] == 2) {
         cmd.next[node] = 0;
     } else {
@@ -899,42 +918,42 @@ void fn_80285638(u8 node) {
     cmd.curReq->n = 0;
 }
 
-void fn_802856A4(u32 v) {
+void JvsCmd_Init(u32 v) {
     int i;
     int j;
     cmd.qwr = 0;
     cmd.qrd = 0;
-    cmd.unk104 = v;
+    cmd.vendorCmdHandler = v;
     for (i = 0; i < 16; i++) {
-        cmd.node[i].unk0 = 0;
-        cmd.node[i].unkA6 = 0;
-        cmd.node[i].unkA7 = 0;
-        cmd.node[i].unkA8 = 0;
-        cmd.node[i].unk65[0] = 0;
-        cmd.node[i].unkAC = cmd.node;
-        cmd.node[i].unkB0 = cmd.node;
-        cmd.node[i].unkB4 = cmd.node;
+        cmd.node[i].ident = 0;
+        cmd.node[i].cmdRev = 0;
+        cmd.node[i].jvsRev = 0;
+        cmd.node[i].commVer = 0;
+        cmd.node[i].features[0] = 0;
+        cmd.node[i].sw = cmd.node;
+        cmd.node[i].coin = cmd.node;
+        cmd.node[i].analog = cmd.node;
         for (j = 0; j < 0x41; j++) {
-            cmd.node[i].unk65[j] = 0;
+            cmd.node[i].features[j] = 0;
         }
-        cmd.node[i].unkCC = 0;
-        cmd.node[i].unkCD = 0;
-        cmd.node[i].unkCE = 0;
-        cmd.node[i].unkCF = 0;
-        cmd.node[i].unkD0 = 0;
-        cmd.node[i].unkD1 = 0;
-        cmd.node[i].unkD2 = 0;
-        cmd.node[i].unkD3 = 0;
-        cmd.node[i].unkD4 = 0;
-        cmd.node[i].unkD5 = 0;
-        cmd.node[i].unkD6 = 0;
-        cmd.node[i].unkD8 = 0;
-        cmd.node[i].unkD9 = 0;
-        cmd.node[i].unkDA = 0;
-        cmd.node[i].unkDB = 0;
-        cmd.node[i].unkDC = 0;
-        cmd.node[i].unkDD = 0;
-        cmd.node[i].unkDE = 0;
-        cmd.node[i].unkDF = 0;
+        cmd.node[i].players = 0;
+        cmd.node[i].swBits = 0;
+        cmd.node[i].coinSlots = 0;
+        cmd.node[i].analogCh = 0;
+        cmd.node[i].analogBits = 0;
+        cmd.node[i].rotaryCh = 0;
+        cmd.node[i].keycodeIn = 0;
+        cmd.node[i].screenPosXBits = 0;
+        cmd.node[i].screenPosYBits = 0;
+        cmd.node[i].screenPos = 0;
+        cmd.node[i].miscSw = 0;
+        cmd.node[i].cardSlots = 0;
+        cmd.node[i].hopperCh = 0;
+        cmd.node[i].gpOut = 0;
+        cmd.node[i].analogOut = 0;
+        cmd.node[i].charOutWidth = 0;
+        cmd.node[i].charOutHeight = 0;
+        cmd.node[i].charOutType = 0;
+        cmd.node[i].hasBackup = 0;
     }
 }

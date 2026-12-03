@@ -190,18 +190,11 @@ static int mw_same_type(const MwTypeInfo* a, const MwTypeInfo* b) {
   while (*x != 0 && *x == *y) x++, y++;
   return *x == *y;
 }
-void* fn_80271340(void* object, int32_t vptr_offset, const MwTypeInfo* to, const MwTypeInfo* from, int32_t is_reference) {
+static void* mw_cast(void* object, int32_t vptr_offset, const char* name);
+void* __dynamic_cast(void* object, int32_t vptr_offset, const MwTypeInfo* to, const MwTypeInfo* from, int32_t is_reference) {
   (void)from, (void)is_reference;
-  if (object == NULL) return NULL;
-  void** table = *(void***)((char*)object + vptr_offset);
-  const MwTypeInfo* type = (const MwTypeInfo*)table[0];
-  if (type == NULL) return object;
-  char* complete = (char*)object + (int32_t)(intptr_t)table[1];
-  if (mw_same_type(type, to)) return complete;
-  for (const MwBase* b = type->bases; b != NULL && b->type != NULL; b++) {
-    if (mw_same_type(b->type, to)) return complete + b->offset;
-  }
-  return NULL;
+  /* (the object's table may be one emitted here: both kinds as below) */
+  return mw_cast(object, vptr_offset, to != NULL ? to->name : NULL);
 }
 
 /*
@@ -209,18 +202,17 @@ void* fn_80271340(void* object, int32_t vptr_offset, const MwTypeInfo* to, const
  * IR pass sends the host's __dynamic_cast here with T's plain name, see
  * mwcc_cxx_abi.py). Two kinds of table:
  *  - written out as data (MWCC): word 0 is MWCC's type_info, word 1 the
- *    offset to the complete object, as fn_80271340 reads them;
+ *    offset to the complete object, as __dynamic_cast reads them;
  *  - emitted by the host compiler: word 0 is the offset to the complete
  *    object (null for the first base), word 1 a description in the same
  *    { name, bases } form that the IR pass generates (step 1c), or null
  *    for a class it could not describe.
  * Without a description, or without a name, the cast is taken to succeed,
- * as fn_80271340 does.
+ * as __dynamic_cast does.
  */
-void* mkgp2pc_dynamic_cast(void* object, const void* unused, const char* name, int32_t hint) {
-  (void)unused, (void)hint;
+static void* mw_cast(void* object, int32_t vptr_offset, const char* name) {
   if (object == NULL) return NULL;
-  void** table = *(void***)object;
+  void** table = *(void***)((char*)object + vptr_offset);
   uintptr_t word = (uintptr_t)table[0];
   const MwTypeInfo* type;
   char* complete;
@@ -238,4 +230,8 @@ void* mkgp2pc_dynamic_cast(void* object, const void* unused, const char* name, i
     if (mw_same_type(b->type, &want)) return complete + b->offset;
   }
   return NULL;
+}
+void* mkgp2pc_dynamic_cast(void* object, const void* unused, const char* name, int32_t hint) {
+  (void)unused, (void)hint;
+  return mw_cast(object, 0, name);
 }

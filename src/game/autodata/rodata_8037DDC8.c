@@ -5,8 +5,6 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const char lbl_8037DDC8[] = "fall out 1\n";
 const char lbl_8037DDD4[] = "fall out 2\n";
@@ -504,4 +502,3 @@ const char lbl_80381078[] = "tab_white_BG.bin";
 const char lbl_8038108C[] = "test.bin";
 const char lbl_80381098[] = "No-Flash";
 
-#pragma force_active reset

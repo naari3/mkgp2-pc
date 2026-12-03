@@ -110,7 +110,7 @@ def main():
                 continue
             # a definition under a C++ name counts under the C name the link
             # census gave it (`Tween::Set(float, float, short)` is
-            # `fn_8020A734`, which 30 units declare `(void *, int, float, float)`)
+            # `Tween_Set`, which 30 units declare `(void *, int, float, float)`)
             oname = renamed[unit].get(m.group(2), m.group(2)) if m.group(1) == "define" else m.group(2)
             if oname.startswith(("llvm.", "_Z", "__mw")):
                 continue

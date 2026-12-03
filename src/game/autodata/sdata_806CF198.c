@@ -12,7 +12,6 @@ extern char lbl_80312FAC[];
 extern char lbl_80312FC8[];
 extern char lbl_803208B4[];
 extern char lbl_80320D8C[];
-extern char sdata_806CEFE0_rodata_80320D9C[];
 extern char lbl_803211C0[];
 extern char lbl_803211CC[];
 extern char lbl_803215EC[];
@@ -24,7 +23,6 @@ extern char sdata_806CEFE0_data_803FE834[];
 extern char sdata_806CEFE0_data_803FE860[];
 extern char sdata_806CEFE0_data_803FE88C[];
 extern char sdata_806CEFE0_data_8040E4C4[];
-extern char sdata_806CEFE0_data_8040E728[];
 extern char sdata_806CEFE0_data_8040E7B0[];
 extern char sdata_806CEFE0_data_8040EA10[];
 extern char sdata_806CEFE0_data_8040F0A4[];
@@ -34,8 +32,6 @@ extern char lbl_806D46BC[];
 extern char lbl_806D46C4[];
 extern char lbl_806D4748[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 int TaMode_FrameUpdate_data_806CF198 = 3;
 float TaMode_FrameUpdate_data_806CF19C = 1e+04f;
@@ -47,4 +43,3 @@ void *TaMode_RTTI_806CF1A8[2] = {
     (void *)&sdata_806CEFE0_data_8040F0A4
 };
 
-#pragma force_active reset

@@ -1,8 +1,8 @@
 --- a/src/game/BootDispatcher.cpp
 +++ b/src/game/BootDispatcher.cpp
-@@ -109,6 +109,10 @@
- void fn_8011F994(int);
- void fn_801DB68C(void *,int);
+@@ -108,6 +108,10 @@ void DisplayContext_Flush(void *);
+ void SpriteHandle_DrawSingleLayer(int);
+ void DisplayContext_Dtor(void *,int);
  extern void (*g_dvdLoadCallback)();
 +#ifndef __MWERKS__
 +void mkgp2pc_boot_phase(int on);
@@ -10,11 +10,11 @@
 +#endif
  
  extern BootState g_bootState;
- extern BootConfig lbl_80598A60;
-@@ -458,6 +462,11 @@
+ extern BackupData g_backupData;
+@@ -466,6 +470,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          DebugPrintf(lbl_802E95AC);
      } else Boot_bss_806D0FA0=1;
-     fn_801213EC();
+     SpriteHandle_InitSystem();
 +#ifndef __MWERKS__
 +    /* PC port: MKGP2PC_BOOT_SKIP runs the device check without the frame
 +     * limit and leaves the NOTICE out (port/platform/runtime/boot_skip.c). */
@@ -23,7 +23,7 @@
      if (Boot_bss_806D0FA0==1) {
          int card=1, other=1;
          if (!g_serviceEnable || g_serviceValue==1) card=0;
-@@ -506,6 +515,12 @@
+@@ -515,6 +524,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          if (ServiceButton_Handler()==1) Shutdown();
      }
      BootNotice_CheckEnterCondition();
@@ -33,10 +33,10 @@
 +        return;
 +    }
 +#endif
-     if (!lbl_80598A60.skipNotice) {
+     if (!g_backupData.debugDisplay) {
          SetSyncTarget(55);
          BootNotice notice;
-@@ -521,5 +536,8 @@
+@@ -530,5 +545,8 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
              FinishFrame();
          }
      }
@@ -44,4 +44,4 @@
 +    mkgp2pc_boot_phase(0);
 +#endif
  }
- 
+ #pragma pop

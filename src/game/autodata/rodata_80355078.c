@@ -140,8 +140,6 @@ typedef struct NokoNokoChallenge_GetCoinDivisor_rodata_803557DC_Pool {
     int i_014[8];
 } NokoNokoChallenge_GetCoinDivisor_rodata_803557DC_Pool;
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 const int MiniGame_GetTimerValue_rodata_80355078[8][3][2] = {
     { { 20, 15 }, { 20, 15 }, { 20, 15 } },
@@ -560,4 +558,3 @@ const float NokoNokoChallenge_GetCoinDivisor_rodata_8035583C[1] = {
     70.0f
 };
 
-#pragma force_active reset

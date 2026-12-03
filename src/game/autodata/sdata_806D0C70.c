@@ -5,11 +5,8 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 unsigned short dspSlaveLength[4] = {
     0x1EC0, 0x0, 0x0, 0x0
 };
 
-#pragma force_active reset

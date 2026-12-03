@@ -5,7 +5,7 @@
 extern "C" {
 extern const float lbl_806DBF28, lbl_806DBF2C, lbl_806DBF30, lbl_806DBF34, lbl_806DBF3C;
 extern int g_gameMode, g_countdownPhase;
-extern const int RaceDigits_data_806D0860[1];
+extern int RaceDigits_data_806D0860[1];
 extern float lbl_804EE8F0[3][10][2];
 #include "game/types/DigitPosition.h"
 extern DigitPosition lbl_804EE9E0[2][10];
@@ -17,20 +17,20 @@ void SpriteHandle_Destroy(void *);
 void SpriteHandle_SetActiveFlag(void *, int);
 void SpriteHandle_RecomputeCull(void *);
 void SpriteLayer_SetResource(void *, int);
-void fn_8011F804(void *, float, float);
-void fn_8011F744(void *, float, float);
-void fn_80121E10(ResCtrl *);
+void SpriteHandle_SetPos(void *, float, float);
+void SpriteHandle_SetScale(void *, float, float);
+void ResCtrl_Clear(ResCtrl *);
 unsigned char IsRaceStarted();
-int fn_8020A9EC(int, float);
+int RecTime_GetDigit(int, float);
 }
 struct DigitPanel {
     int layer;
     void *sprites[10];
     int state;
     unsigned char variant;
-    VHolder<FlowFaderF> slide;
-    VHolder<FlowFaderI> reveal;
-    FlowFaderF *tweens;
+    VHolder<clFloatCounter> slide;
+    VHolder<clIntCounter> reveal;
+    clFloatCounter *tweens;
     float offset, scale, number;
     DigitPosition position;
     DigitPanel(int);
@@ -43,14 +43,9 @@ struct DigitPanel {
 };
 struct DigitOwner {
     DigitPanel *p;
-#ifdef RACE_DIGITS_OUTLINE
-    DigitOwner();
-    DigitOwner(DigitPanel *q) : p(q) {}
-    ~DigitOwner() throw();
-#else
     DigitOwner() : p(0) {}
+    DigitOwner(DigitPanel *q) : p(q) {}
     ~DigitOwner() throw() { delete p; }
-#endif
     void Reset(DigitPanel *q) throw() { if(p!=q) { delete p; p=q; } }
 };
 struct DigitNode { DigitNode *prev,*next; int value; };
@@ -59,12 +54,9 @@ struct DigitListBase {
     int count;
     DigitNode *last,*first;
     DigitListBase();
+    DigitNode *End() { return (DigitNode *)&last; }
     DigitIter Erase(const DigitIter &, const DigitIter &);
-#ifdef RACE_DIGITS_OUTLINE
-    ~DigitListBase();
-#else
-    ~DigitListBase() { Erase(DigitIter(first),DigitIter((DigitNode *)&last)); }
-#endif
+    ~DigitListBase() { Erase(DigitIter(End()->next),DigitIter(End())); }
 };
 struct DigitListMid : DigitListBase {
     DigitListMid() { Init(5,RaceDigits_data_806D0860); }
@@ -72,7 +64,7 @@ struct DigitListMid : DigitListBase {
     void Init(int,const int *);
 };
 struct DigitList : DigitListMid {
-    ~DigitList();
+    ~DigitList() {}
 };
 struct DigitHudBase {
     virtual void Key();
@@ -85,7 +77,7 @@ struct DigitHud : DigitHudBase {
     void *sprites[4];
     int state, mode;
     float offset,scale;
-    VHolder<FlowFaderF> slide;
+    VHolder<clFloatCounter> slide;
     int field30;
     DigitList list;
     DigitOwner main, others[5];

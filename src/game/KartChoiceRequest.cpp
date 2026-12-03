@@ -7,7 +7,7 @@ extern "C" const float lbl_803DC318[2][2] = {
 
 clFRnkDisp::clFRnkDisp(int layer_)
     : layer(layer_), phase(-1), choice(1), child(0), other(0),
-      fade(new FlowFaderF(lbl_806DB980)), scale(new FlowFaderF(lbl_806DB980)),
+      fade(new clFloatCounter(lbl_806DB980)), scale(new clFloatCounter(lbl_806DB980)),
       render(0), state(0), selected(0), x(lbl_806DB980), y(lbl_806DB980),
       vx(lbl_806DB980), vy(lbl_806DB980) {
     PreloadResource(0xc2f);
@@ -27,11 +27,11 @@ clFRnkDisp::clFRnkDisp(int layer_)
 
 clFRnkDisp::~clFRnkDisp() {
     if (other) { delete other; other = 0; }
-    /* The child vtable is owned elsewhere; deletion uses its virtual root view. */
+    /* The child __vt__9clCGameKP is owned elsewhere; deletion uses its virtual root view. */
     if (child) { delete (VObject *)child; child = 0; }
 }
 
-extern "C" clFRnkDisp *fn_8023BB6C(int layer) {
+extern "C" clFRnkDisp *clFRnkDisp_Create(int layer) {
     return new clFRnkDisp(layer);
 }
 
@@ -106,7 +106,7 @@ void clFRnkDisp::Update() {
         other->x = x;
         other->y = y;
         this->other->scale = lbl_806DB990;
-        fn_80230ED8(this->other, 1);
+        Update__12clFaceEffectFUc(this->other, 1);
     }
     this->scale.p->Step();
     if (this->scale.p->Done()) {
@@ -120,7 +120,7 @@ void clFRnkDisp::Update() {
 
 void clFRnkDisp::Draw() {
     if (this->phase < 5) {
-        if (this->other) fn_80230ED4(this->other, 1);
+        if (this->other) Dummy__12clFaceEffectFv(this->other, 1);
     }
 }
 

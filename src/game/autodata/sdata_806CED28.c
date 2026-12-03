@@ -26,16 +26,13 @@ extern char lbl_806D22C0[];
 /* layout as declared in src/game/BootDispatcher.cpp */
 #include "game/types/BootColor.h"
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 BootHooks lbl_806CED28[1] = {
     { 0, 0 }
 };
 /* decl: u8 / unsigned char */
 unsigned char lbl_806CED30 = 0x1;
-BootColor lbl_806CED34[1] = {
+BootColor g_frameClearColor[1] = {
     { 0, 0, 0, 0xFF }
 };
 
-#pragma force_active reset

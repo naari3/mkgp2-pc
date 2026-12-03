@@ -13,8 +13,8 @@ struct TileSprite {
 extern "C" {
 void Sprite_SetupAnim(TileSprite *, int, int, int);
 void Sprite_SetAnimParam(TileSprite *, int, int);
-void fn_801A0550(TileSprite *);
-void fn_8019FF6C(TileSprite *, int);
+void SpriteAnim_Preload(TileSprite *);
+void SpriteAnim_SetFlag(TileSprite *, int);
 extern const float lbl_806D9C70, lbl_806D9C80, lbl_806D9C84, lbl_806D9C88;
 extern const float lbl_806D9D28, lbl_806D9D38, lbl_806D9D3C, lbl_806D9D40;
 extern int g_cupId;
@@ -33,7 +33,7 @@ struct CupTileOwner {
     unsigned char unlock154, unlock155;
 };
 struct CupTileInfo { short id, sub; float x, y; };
-extern "C" CupTileInfo clFlowCup_data_8049AD58[];
+extern "C" CupTileInfo g_cupIconIds[];
 
 struct RoundTileSlot {
     int state, variant, timer, frame;
@@ -48,5 +48,5 @@ struct RoundTileTable {
     char gap114[8];
     short cups[2];
 };
-extern "C" RoundTileTable clFlowRound_data_8049AE70;
+extern "C" RoundTileTable g_roundTilePos;
 #endif

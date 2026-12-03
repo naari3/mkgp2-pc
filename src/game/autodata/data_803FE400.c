@@ -17,8 +17,6 @@ extern char lbl_806D3210[];
 extern char lbl_806D3218[];
 extern char lbl_806D3220[];
 
-#pragma explicit_zero_data on   /* zero-initialised objects stay in the data section */
-#pragma force_active on
 
 /* decl: char* */
 char *PcbConnStateIdToName_data_803FE400[12] = {
@@ -36,4 +34,3 @@ char *PcbConnStateIdToName_data_803FE400[12] = {
     0
 };
 
-#pragma force_active reset

@@ -5,11 +5,10 @@
 /*
  * Card / continue / result flow scene hierarchy (0x801FC1E0..0x80207324).
  *
- *   FlowRoot (vtable lbl_8048ECF8, inline dtor)
- *     FlowTask (ctor fn_80204448, dtor dtor_802043EC, vtable FlowTask_vtable_804EC424)
- *       FlowScene (ctor fn_801FD41C, dtor dtor_801FD32C, vtable FlowScene_vtable_804EC098)
+ *   clYTaskInterface, clMnTaskInterface (game/types/clYTaskInterface.h)
+ *     clMnCardT0Interface (ctor __ct__19clMnCardT0InterfaceFi, dtor __dt__19clMnCardT0InterfaceFv, __vt__9clCGameKP __vt__19clMnCardT0Interface)
  *
- * Every class carries an undefined `_key` virtual so CW never emits the
+ * The faders carry an undefined `_key` virtual so CW never emits their
  * vtables here; the vptr stores resolve to the real lbl_* tables through
  * tools/extab_user_renames.json.
  */
@@ -43,56 +42,28 @@ template <class T> struct VHolder {
     }
 };
 
-struct FlowRoot {
-    virtual void _key();
-    int id;
-    int field08;
-    int field0C;
-    FlowRoot(int id_) : id(id_), field08(0), field0C(0) {}
-    ~FlowRoot() {}
-};
-
-struct FlowTask : FlowRoot {
-    FlowTask(int id);
-    ~FlowTask();
-    virtual void Finish();
-    virtual void Update();
-    virtual void Draw();
-    bool CanUpdate() {
-        if (field08 > 0) {
-            return 0;
-        }
-        return field0C <= 0;
-    }
-};
+/* The menu task bases. */
+#include "game/types/clYTaskInterface.h"
 
 /* 0x230-byte text manager (ctor fn_80149214, dtor dtor_800869D0). */
-struct TextManager {
-    char pad000[0x18];
-    int visible;
-    char pad01C[4];
-    unsigned int color;
-    char pad024[0x22C - 0x24];
-    float scale;
-    TextManager();
-    ~TextManager();
-};
+#define TEXTMANAGER_EXTERN_DTOR
+#include "game/types/TextManager.h"
 
 extern "C" {
 int isJapanese(void);
 void TexMgr_SetTexture(TextManager *tm, const char *fmt, ...);
-void fn_801F93EC(TextManager *tm, float x, float y);
-void fn_801F8FCC(TextManager *tm, int mode);
-void fn_801F8E90(TextManager *tm);
+void TexMgr_SetPos(TextManager *tm, float x, float y);
+void TexMgr_SetAlign(TextManager *tm, int mode);
+void TexMgr_ApplyAlign(TextManager *tm);
 void CreditMgr_SetActiveSlot(int slot);
 int CreditMgr_GetCoinCount(int slot, int mode);
 }
 
-/* Scene list owned by FlowScene+0x10 (dtor dtor_801F4B10). */
+/* Scene list owned by clMnCardT0Interface+0x10 (dtor dtor_801F4B10). */
 struct ListNode {
     ListNode *prev;
     ListNode *next;
-    FlowTask *task;
+    clMnTaskInterface *task;
 };
 
 struct ListIter {
@@ -123,128 +94,57 @@ struct FlowSceneList {
     FlowSceneList() {}
 };
 
-struct SceneListImpl : FlowSceneList {
-    SceneListImpl() {}
-#ifdef SCENELISTIMPL_EXTERNAL_VTABLE
+/* clMnTaskManager (RTTI): the menus' task list. Seen here as a
+ * FlowSceneList child; game/NamCamFlow_private.h has the
+ * clYTaskManager<clMnTaskInterface> form and defines
+ * FLOWSCENE_NO_TASKMANAGER. */
+#ifndef FLOWSCENE_NO_TASKMANAGER
+struct clMnTaskManager : FlowSceneList {
+    clMnTaskManager() {}
+#ifdef CLMNTASKMANAGER_EXTERNAL_VTABLE
     virtual void _key2();
 #endif
     virtual void Update();
     virtual void Draw();
-#ifndef SCENELISTIMPL_EXTERNAL_VTABLE
+#ifndef CLMNTASKMANAGER_EXTERNAL_VTABLE
     virtual void _key2();
 #endif
     void Sort();
     void Kill(unsigned int id);
     ListIter Remove(ListIter it) { return entries.Erase(it); }
 };
+#endif /* FLOWSCENE_NO_TASKMANAGER */
 
 extern "C" {
-FlowTask *fn_801F4DC0(FlowSceneList *list, int id);
-void fn_801F4DF0(FlowSceneList *list, FlowTask *task, int mode);
-void fn_801F4D3C(FlowSceneList *list);
+clMnTaskInterface *MnTaskManager_Find(FlowSceneList *list, int id);
+void MnTaskManager_Add(FlowSceneList *list, clMnTaskInterface *task, int mode);
+void MnTaskManager_KillAll(FlowSceneList *list);
 }
 
-/* Fade helper owned by FlowScene+0x14 (dtor dtor_801F2724). */
-struct FlowFader {
-    virtual ~FlowFader();
-    short a;
-    short b;
-    FlowFader() : a(0), b(0) {}
-    void Step() {
-        b++;
-        short lim = a;
-        if (b >= lim) {
-            b = lim;
-        }
-    }
-    bool Done() { return b >= a; }
-};
-
-extern "C" const float lbl_806DA880;
-
-/* Fade helper variant with three floats (vtable lbl_80419DE0). */
-struct FlowFaderF : FlowFader {
-    float x;
-    float y;
-    float z;
-    FlowFaderF(float v) : x(v), y(v), z(v) {}
-#ifdef GAME_FLOWFADERF_DEFAULT_CTOR_OUT_OF_LINE
-    FlowFaderF();
+/* The counters: clCounterInterface and its float / int children. A unit
+ * that sees another declaration of them (game/NamCamCounters.h) defines
+ * FLOWSCENE_NO_COUNTERS and gets only the names here. */
+#ifdef FLOWSCENE_NO_COUNTERS
+class clCounterInterface;
+class clFloatCounter;
+class clIntCounter;
 #else
-    FlowFaderF() : x(lbl_806DA880), y(lbl_806DA880), z(lbl_806DA880) {}
-#endif
-    virtual void _key2();
-    float Value();                       /* fn_8020A6CC */
-    void Set(float from, float to, short dur); /* fn_8020A734 */
-};
+#include "game/types/clCounters.h"
+#endif /* FLOWSCENE_NO_COUNTERS */
 
-struct FlowFaderI : FlowFader {
-    int x;
-    int y;
-    int z;
-#ifdef GAME_FLOWFADERI_CTOR_OUT_OF_LINE
-    FlowFaderI();                        /* fn_80218B28 */
-#else
-    FlowFaderI() : x(0), y(0), z(0) {}
-#endif
-    virtual void _key2();
-    int Value();                         /* fn_8020A788 */
-    void Set(int from, int to, short dur); /* fn_8020A7CC */
-};
-
-struct FlowScene : FlowTask {
+/* Base of the card / continue flow scenes; ctor and the key destructor are
+ * in game/clMnCardT0Interface.cpp. */
+struct clMnCardT0Interface : clMnTaskInterface {
+    virtual ~clMnCardT0Interface();
     VHolder<FlowSceneList> list;
-    VHolder<FlowFaderI> fader;
+    VHolder<clIntCounter> fader;
     int state;
     int subState;
     int timer;
     int cursor;
-    FlowScene(int id);
-    ~FlowScene();
-    virtual void _key3();
+    clMnCardT0Interface(int id);
 };
 
-struct ResCtrl {
-    int resId;
-    int field4, mode, fieldc;
-    unsigned char flag, pad11[3];
-    float x, y, z, width, height, field28, scaleX, scaleY;
-    unsigned int colors[4];
-    bool flipX;
-    bool flipY;
-    char pad46[2];
-    int tail[4];
-    ResCtrl();
-    ~ResCtrl() {}
-    void Show(float px, float py, float pz) {
-        flag = 1;
-        x = px;
-        y = py;
-        z = pz;
-    }
-    void SetScale(float s) {
-        scaleX = s;
-        scaleY = s;
-    }
-    void SetScaleXY(float sx, float sy) {
-        scaleX = sx;
-        scaleY = sy;
-    }
-    void SetSize(float w, float h) {
-        width = w;
-        height = h;
-    }
-    void SetColor(unsigned int c) {
-        colors[0] = c;
-        colors[1] = c;
-        colors[2] = c;
-        colors[3] = c;
-    }
-    void SetPos(float px, float py, float pz) {
-        x = px;
-        y = py;
-        z = pz;
-    }
-};
+#include "game/types/ResCtrl.h"
 
 #endif

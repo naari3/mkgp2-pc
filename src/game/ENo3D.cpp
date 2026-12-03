@@ -20,31 +20,9 @@ extern const float lbl_806DB6CC; /* 0.0 */
 extern const float lbl_806DB6D0; /* 1.0 */
 }
 
-struct ResCtrl {
-    int resId;
-    int field4, mode, fieldc;
-    unsigned char flag, pad11[3];
-    float x, y, z, width, height, field28, scaleX, scaleY;
-    unsigned int colors[4];
-    bool flipX;
-    bool flipY;
-    char pad46[2];
-    int tail[4];
-    ResCtrl();
-    ~ResCtrl() {}
-    void Show(float px, float py, float pz) {
-        flag = 1;
-        x = px;
-        y = py;
-        z = pz;
-    }
-    void SetScale(float s) {
-        scaleX = s;
-        scaleY = s;
-    }
-};
+#include "game/types/ResCtrl.h"
 
-void fn_8011FAFC(ResCtrl *r, int prio);
+void SpriteHandle_DrawOnce(ResCtrl *r, int prio);
 
 struct PcbSlot {
     BITFIELDS2_PAD(unsigned char :4, unsigned char pad:1, unsigned char role:3)
@@ -107,11 +85,11 @@ void clENo3D::Draw() {
                 float py = pos.y;
                 s *= lbl_806DB6C4;
                 ResCtrl r;
-                r.fieldc = 1;
+                r.textMode = 1;
                 r.resId = resId;
                 r.Show(px, py, pos.z);
                 r.SetScale(s);
-                fn_8011FAFC(&r, prio);
+                SpriteHandle_DrawOnce(&r, prio);
             }
         }
     }

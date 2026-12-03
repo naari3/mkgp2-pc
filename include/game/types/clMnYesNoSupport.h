@@ -35,24 +35,13 @@ template <class T> struct VHolder {
 
 #include "game/types/clMnTaskInterface.h"
 
-struct TextManager {
-    char pad000[0x18];
-    int visible;
-    char pad01C[4];
-    unsigned int color;
-    char pad024[0x22C - 0x24];
-    float scale;
-    TextManager();
-    ~TextManager();
-};
+#define TEXTMANAGER_EXTERN_DTOR
+#include "game/types/TextManager.h"
 
 extern "C" {
 int isJapanese(void);
 void TexMgr_SetTexture(TextManager *tm, const char *fmt, ...);
-void fn_801F93EC(TextManager *tm, float x, float y);
-void fn_801F8FCC(TextManager *tm, int mode);
-void fn_801F8E90(TextManager *tm);
-void CreditMgr_SetActiveSlot(int slot);
+void TexMgr_SetPos(TextManager *tm, float x, float y);
 int CreditMgr_GetCoinCount(int slot, int mode);
 }
 
@@ -91,14 +80,14 @@ struct FlowSceneList {
     FlowSceneList() {}
 };
 
-struct SceneListImpl : FlowSceneList {
-    SceneListImpl() {}
-#ifdef SCENELISTIMPL_EXTERNAL_VTABLE
+struct clMnTaskManager : FlowSceneList {
+    clMnTaskManager() {}
+#ifdef CLMNTASKMANAGER_EXTERNAL_VTABLE
     virtual void _key2();
 #endif
     virtual void Update();
     virtual void Draw();
-#ifndef SCENELISTIMPL_EXTERNAL_VTABLE
+#ifndef CLMNTASKMANAGER_EXTERNAL_VTABLE
     virtual void _key2();
 #endif
     void Sort();
@@ -107,100 +96,14 @@ struct SceneListImpl : FlowSceneList {
 };
 
 extern "C" {
-clMnTaskInterface *fn_801F4DC0(FlowSceneList *list, int id);
-void fn_801F4DF0(FlowSceneList *list, clMnTaskInterface *task, int mode);
-void fn_801F4D3C(FlowSceneList *list);
+clMnTaskInterface *MnTaskManager_Find(FlowSceneList *list, int id);
+void MnTaskManager_Add(FlowSceneList *list, clMnTaskInterface *task, int mode);
+void MnTaskManager_KillAll(FlowSceneList *list);
 }
 
 
-struct FlowFader {
-    virtual ~FlowFader();
-    short a;
-    short b;
-    FlowFader() : a(0), b(0) {}
-    void Step() {
-        b++;
-        short lim = a;
-        if (b >= lim) {
-            b = lim;
-        }
-    }
-    bool Done() { return b >= a; }
-};
+#include "game/types/clCounters.h"
 
-extern "C" const float lbl_806DA880;
-
-
-struct FlowFaderF : FlowFader {
-    float x;
-    float y;
-    float z;
-    FlowFaderF(float v) : x(v), y(v), z(v) {}
-#ifdef GAME_FLOWFADERF_DEFAULT_CTOR_OUT_OF_LINE
-    FlowFaderF();
-#else
-    FlowFaderF() : x(lbl_806DA880), y(lbl_806DA880), z(lbl_806DA880) {}
-#endif
-    virtual void _key2();
-    float Value();                       
-    void Set(float from, float to, short dur); 
-};
-
-struct FlowFaderI : FlowFader {
-    int x;
-    int y;
-    int z;
-#ifdef GAME_FLOWFADERI_CTOR_OUT_OF_LINE
-    FlowFaderI();                        
-#else
-    FlowFaderI() : x(0), y(0), z(0) {}
-#endif
-    virtual void _key2();
-    int Value();                         
-    void Set(int from, int to, short dur); 
-};
-
-struct ResCtrl {
-    int resId;
-    int field4, mode, fieldc;
-    unsigned char flag, pad11[3];
-    float x, y, z, width, height, field28, scaleX, scaleY;
-    unsigned int colors[4];
-    bool flipX;
-    bool flipY;
-    char pad46[2];
-    int tail[4];
-    ResCtrl();
-    ~ResCtrl() {}
-    void Show(float px, float py, float pz) {
-        flag = 1;
-        x = px;
-        y = py;
-        z = pz;
-    }
-    void SetScale(float s) {
-        scaleX = s;
-        scaleY = s;
-    }
-    void SetScaleXY(float sx, float sy) {
-        scaleX = sx;
-        scaleY = sy;
-    }
-    void SetSize(float w, float h) {
-        width = w;
-        height = h;
-    }
-    void SetColor(unsigned int c) {
-        colors[0] = c;
-        colors[1] = c;
-        colors[2] = c;
-        colors[3] = c;
-    }
-    void SetPos(float px, float py, float pz) {
-        x = px;
-        y = py;
-        z = pz;
-    }
-};
+#include "game/types/ResCtrl.h"
 
 #endif

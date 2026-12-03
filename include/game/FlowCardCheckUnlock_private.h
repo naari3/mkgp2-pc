@@ -65,7 +65,9 @@ public:
     }
 };
 
-class clIndicator;
+inline clFlowCCInterface::~clFlowCCInterface() {}
+
+struct SpritePairOwner;
 #include "game/types/clFlowProcess.h"
 
 #include "game/types/clFlowCardCheck.h"

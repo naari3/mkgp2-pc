@@ -1,18 +1,29 @@
 #include "game/ItemAliasSprite.h"
 static inline void DrawPrimarySprite(ItemAliasSprite *self) {
     SpriteLayer_SetResource(self->handles[0],self->resource);
-    fn_8011F804(self->handles[0],self->x,self->y);
-    fn_8011F744(self->handles[0],self->scaleX,self->scaleY);
+    SpriteHandle_SetPos(self->handles[0],self->x,self->y);
+    SpriteHandle_SetScale(self->handles[0],self->scaleX,self->scaleY);
     unsigned int color=self->color;
-    fn_8011F610(self->handles[0],color>>24,(color>>16)&255,(color>>8)&255);
+    SpriteHandle_SetRGB(self->handles[0],color>>24,(color>>16)&255,(color>>8)&255);
     SpriteHandle_SetCornerAlpha(self->handles[0],color&255);
     SpriteHandle_SetActiveFlag(self->handles[0],self->active);
     SpriteHandle_RecomputeCull(self->handles[0]);
 }
 
+/* fakematch (register allocation): drawing a one-element range makes the
+ * receiver survive the primary draw in r31. Natural: DrawPrimarySprite(this). */
+static inline ItemAliasSprite *DrawPrimarySprites(ItemAliasSprite *sprites, int count) {
+    ItemAliasSprite *last = 0;
+    while (count-- > 0) {
+        last = sprites++;
+        DrawPrimarySprite(last);
+    }
+    return last;
+}
+
 void ItemAliasSprite::Draw() {
-    ItemAliasSprite *self=this;
-    DrawPrimarySprite(self);
+    ItemAliasSprite *self = DrawPrimarySprites(this, 1);
+    unsigned int color;
     unsigned char show=0;
     if (self->alias) {
         int resource;
@@ -28,10 +39,10 @@ void ItemAliasSprite::Draw() {
             y=lbl_806DBD98*self->scaleY+self->y;
         }
         SpriteLayer_SetResource(self->handles[1],resource);
-        fn_8011F804(self->handles[1],x,y);
-        fn_8011F744(self->handles[1],self->scaleX,self->scaleY);
-        unsigned int color=self->color;
-        fn_8011F610(self->handles[1],color>>24,(color>>16)&255,(color>>8)&255);
+        SpriteHandle_SetPos(self->handles[1],x,y);
+        SpriteHandle_SetScale(self->handles[1],self->scaleX,self->scaleY);
+        color=self->color;
+        SpriteHandle_SetRGB(self->handles[1],color>>24,(color>>16)&255,(color>>8)&255);
         SpriteHandle_SetCornerAlpha(self->handles[1],color&255);
     }
     int on=0;

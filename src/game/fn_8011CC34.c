@@ -1,33 +1,36 @@
-#include "game/types/Vec3.h"
+#include "game/types/ItemObject.h"
+#include "game/types/ItemWorkCommon.h"
+#include "game/ItemEffectBusPrivate.h"
+#include "game/types/Vec.h"
 typedef struct F3 { float v[3]; } F3;
 
 extern void SpriteSlot_InitNonLoop(void *slot, int animId);
-extern void ItemTracker_AcquireLock(void *self);
-extern void ItemTracker_SetTrackPhase(void *self, int enable);
-extern void ItemTracker_ReleaseLock(void *self);
-extern void *ItemTracker_GetTargetKart(void *self);
+extern void ItemTracker_AcquireLock(ItemObject *self);
+extern void ItemTracker_SetTrackPhase(ItemObject *self, int enable);
+extern void ItemTracker_ReleaseLock(ItemObject *self);
+extern void *ItemTracker_GetTargetKart(ItemObject *self);
 extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *obj);
 extern int SoundMgr_CountActiveSEInstances(int se);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec3 *pos, int ch);
-extern void SoundMgr_PlaySE_WithChannel(int se, Vec3 *pos, int ch);
+extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch);
+extern void SoundMgr_PlaySE_WithChannel(int se, Vec *pos, int ch);
 extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
-extern int ItemCollision_Check(void *self);
-extern void ItemHit_Dispatch(void *self, int a, void *pos, void *b);
-extern void SpriteSlot_Container_Free(void *self);
+extern int ItemCollision_Check(ItemObject *self);
+extern void ItemHit_Dispatch(ItemObject *self, int a, void *pos, void *b);
+extern void SpriteSlot_Container_Free(ItemObject *self);
 extern float BuildOrientationFromYaw(float yaw);
 extern void GetSpawnPosition(void *out, float x, float y, float z);
 extern void Vec2_RotateY(void *dst, void *src, float a);
 extern void *KartDriver_GetKartRootMtx(void *kart);
 extern void Mtx_TransposeToMtx44(float dst[4][4], const void *src);
 #ifdef __MWERKS__
-extern void Mtx44_TransformVec3(void *out, float m[4][4], Vec3 v);
+extern void Mtx44_TransformVec3(void *out, float m[4][4], Vec v);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_TransformVec3(void *, float m[4][4], Vec3 *);
-static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec3 v) { Mtx44_TransformVec3(out, m, &v); }
+extern void Mtx44_TransformVec3(void *, float m[4][4], Vec *);
+static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
 #endif
 extern void SpriteSlot_SetTransform(void *slot, float *pos, float *rot, float scale);
@@ -40,98 +43,99 @@ static inline void ItemObject_TickTimer(unsigned int *t)
     }
 }
 
-static inline void ApplyTransform(unsigned char *self)
+static inline void ApplyTransform(ItemObject *self)
 {
-    Vec3 rot;
-    Vec3 pos;
-    rot = *(Vec3 *)(self + 0xAC);
-    pos = *(Vec3 *)(self + 0xA0);
-    SpriteSlot_SetTransform(self + 0x14, (float *)&pos, (float *)&rot, *(float *)(self + 0xC4));
+    Vec rot;
+    Vec pos;
+    rot = self->rotation;
+    pos = self->position;
+    SpriteSlot_SetTransform(&self->sprite, (float *)&pos, (float *)&rot, self->scale);
 }
 
-void fn_8011CC34(unsigned char *self)
+void fn_8011CC34(ItemObject *self)
 {
-    Vec3 v;
+    ItemWorkCommon *w = (ItemWorkCommon *)self->work;
+    Vec v;
     F3 tbl;
-    Vec3 sePos;
-    Vec3 sePos2;
+    Vec sePos;
+    Vec sePos2;
     float m[4][4];
 
-    switch ((signed char)self[0xC8]) {
+    switch (self->state) {
     case 0:
-        SpriteSlot_InitNonLoop(self + 0x14, 0x84);
-        self[0x3C] = 1;
+        SpriteSlot_InitNonLoop(&self->sprite, 0x84);
+        self->sprite.castShadow = 1;
         ItemTracker_AcquireLock(self);
         ItemTracker_SetTrackPhase(self, 1);
-        *(float *)(self + 0x100) = 0.0f;
+        w->u14.f = 0.0f;
         tbl = lbl_80332518;
-        *(float *)(self + 0x104) = tbl.v[*(int *)(self + 0x10)];
-        *(unsigned int *)(self + 0xF0) = 600;
-        *(unsigned int *)(self + 0xF4) = 0;
-        *(unsigned int *)(self + 0xF8) = 0;
-        *(unsigned int *)(self + 0xFC) = 60;
-        *(int *)(self + 0x110) = -1;
-        self[0xC8]++;
+        w->u18.f = tbl.v[self->variant];
+        w->timers[0] = 600;
+        w->timers[1] = 0;
+        w->timers[2] = 0;
+        w->timers[3] = 60;
+        w->seCh = -1;
+        self->state++;
     case 1:
         break;
     }
-    if (FinalLapCoinJump_CheckActiveForObject(*(void **)(self + 0x184))) {
-        self[0x28] = 0;
+    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
+        self->sprite.animated = 0;
     } else {
-        self[0x28] = 1;
+        self->sprite.animated = 1;
     }
-    if (*(int *)(self + 0x10) == 0) {
-        if (*(int *)(self + 0x110) < 0) {
-            *(int *)(self + 0x110) = SoundMgr_CountActiveSEInstances(0xCC);
-            if (*(int *)(self + 0x110) >= 0) {
-                sePos = *(Vec3 *)(self + 0xA0);
-                SoundMgr_PlaySE_Positional(0xCC, &sePos, *(int *)(self + 0x110));
+    if (self->variant == 0) {
+        if (w->seCh < 0) {
+            w->seCh = SoundMgr_CountActiveSEInstances(0xCC);
+            if (w->seCh >= 0) {
+                sePos = self->position;
+                SoundMgr_PlaySE_Positional(0xCC, &sePos, w->seCh);
             }
         } else {
-            sePos2 = *(Vec3 *)(self + 0xA0);
-            SoundMgr_PlaySE_WithChannel(0xCC, &sePos2, *(int *)(self + 0x110));
+            sePos2 = self->position;
+            SoundMgr_PlaySE_WithChannel(0xCC, &sePos2, w->seCh);
         }
     }
-    if (ItemCollision_Check(self) == 1 && *(void **)(self + 0x184) != ItemTracker_GetTargetKart(self)) {
+    if (ItemCollision_Check(self) == 1 && w->driver != ItemTracker_GetTargetKart(self)) {
         ItemHit_Dispatch(self, 0, 0, 0);
         ItemTracker_SetTrackPhase(self, 0);
-        *(unsigned int *)(self + 0xF4) = 5;
+        w->timers[1] = 5;
     }
-    if (*(unsigned int *)(self + 0xF4) == 0) {
+    if (w->timers[1] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if (*(unsigned int *)(self + 0xFC) == 0) {
-        if ((*(unsigned long long *)(*(unsigned char **)(*(unsigned char **)(self + 0x184) + 0x304) + 0x10) & 0x1000000000000ULL) == 0) {
-            *(unsigned int *)(self + 0xF0) = 0;
+    if (w->timers[3] == 0) {
+        if ((w->driver->itemBus->mask & 0x1000000000000ULL) == 0) {
+            w->timers[0] = 0;
         }
     }
-    if (*(unsigned int *)(self + 0xF0) == 0) {
-        *(float *)(self + 0x2C) = *(float *)(self + 0x2C) - 0.1f;
-        if (*(float *)(self + 0x2C) < 0.0f) {
-            if (*(int *)(self + 0x110) >= 0) {
-                SoundMgr_StopSE_OrSpecial(0xCC, *(int *)(self + 0x110));
-                *(int *)(self + 0x110) = -1;
+    if (w->timers[0] == 0) {
+        self->sprite.alpha = self->sprite.alpha - 0.1f;
+        if (self->sprite.alpha < 0.0f) {
+            if (w->seCh >= 0) {
+                SoundMgr_StopSE_OrSpecial(0xCC, w->seCh);
+                w->seCh = -1;
             }
             ItemTracker_ReleaseLock(self);
             SpriteSlot_Container_Free(self);
             return;
         }
     }
-    *(float *)(self + 0x100) += 0.05f;
-    if (1.0f < *(float *)(self + 0x100)) {
-        *(float *)(self + 0x100) = 1.0f;
+    w->u14.f += 0.05f;
+    if (1.0f < w->u14.f) {
+        w->u14.f = 1.0f;
     }
-    *(float *)(self + 0x104) = BuildOrientationFromYaw(-0.087266445f + *(float *)(self + 0x104));
-    GetSpawnPosition(self + 0xA0, 0.0f, 5.0f, 1e+01f * *(float *)(self + 0x100));
-    Vec2_RotateY(self + 0xA0, self + 0xA0, *(float *)(self + 0x104));
-    Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(*(void **)(self + 0x184)));
-    v = *(Vec3 *)(self + 0xA0);
-    Mtx44_TransformVec3(self + 0xA0, m, v);
-    *(float *)(self + 0xB0) = BuildOrientationFromYaw(-0.17453289f + *(float *)(self + 0xB0));
-    *(float *)(self + 0xC4) = 0.8f * *(float *)(self + 0x100);
+    w->u18.f = BuildOrientationFromYaw(-0.087266445f + w->u18.f);
+    GetSpawnPosition(&self->position, 0.0f, 5.0f, 1e+01f * w->u14.f);
+    Vec2_RotateY(&self->position, &self->position, w->u18.f);
+    Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(w->driver));
+    v = self->position;
+    Mtx44_TransformVec3(&self->position, m, v);
+    self->rotation.y = BuildOrientationFromYaw(-0.17453289f + self->rotation.y);
+    self->scale = 0.8f * w->u14.f;
     ApplyTransform(self);
-    ItemObject_TickTimer((unsigned int *)(self + 0xF0));
-    ItemObject_TickTimer((unsigned int *)(self + 0xF4));
-    ItemObject_TickTimer((unsigned int *)(self + 0xF8));
-    ItemObject_TickTimer((unsigned int *)(self + 0xFC));
+    ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
+    ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
+    ItemObject_TickTimer((unsigned int *)(&w->timers[2]));
+    ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
 }

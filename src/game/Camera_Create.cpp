@@ -57,7 +57,7 @@ static inline void HSD_ShadowSetFlags80(HSD_Shadow *shadow)
 
 class clShadow : public clCallback {
 public:
-    clShadow(int width, int height, HSD_LObj *lobj, float far, float near);
+    clShadow(float far, float near, int width, int height, HSD_LObj *lobj);
     virtual ~clShadow();
     virtual void Exec();
     void SetViewport(float, float, float, float, float, float);
@@ -91,7 +91,7 @@ void HSD_MtxGetTranslate(void *mtx, SRVec3 *out);
 void HSD_ShadowInit(HSD_Shadow *shadow);
 void HSD_ShadowStartRender(HSD_Shadow *shadow);
 void HSD_ShadowEndRender(HSD_Shadow *shadow);
-void fn_802DBB84(HSD_Shadow *shadow, HSD_LObj *lobj, float f);
+void HSD_ShadowSetEyeFromLight(HSD_Shadow *shadow, HSD_LObj *lobj, float f);
 void HSD_ShadowSetViewingRect(HSD_Shadow *shadow, float top, float bottom, float left, float right);
 void HSD_ViewingRectInit(SRViewingRect *rect, SRVec3 *position, SRVec3 *interest, SRVec3 *up, int perspective);
 int HSD_ViewingRectCheck(SRViewingRect *rect);
@@ -131,7 +131,7 @@ void HSD_ShadowDeleteObject(void *, void *);
 void HSD_ShadowAddObject(void *, void *);
 }
 
-clShadow::clShadow(int width, int height, HSD_LObj *lobj, float far, float near)
+clShadow::clShadow(float far, float near, int width, int height, HSD_LObj *lobj)
     : m_shadow(0), m_lobj(lobj), m_width(width), m_height(height)
 {
     m_shadow = HSD_ShadowAlloc();
@@ -188,7 +188,7 @@ void clShadow::Exec() {
     }
     if (m_lobj != 0) {
         HSD_CObjSetInterest(m_shadow->cobj, &interest);
-        fn_802DBB84(m_shadow, m_lobj, lbl_806D24A8);
+        HSD_ShadowSetEyeFromLight(m_shadow, m_lobj, lbl_806D24A8);
         HSD_CObjGetEyePosition(m_shadow->cobj, &pos);
         HSD_CObjGetUpVector(m_shadow->cobj, &up);
         HSD_ViewingRectInit(&rect, &pos, &interest, &up, (m_lobj->flags & 3) != 1);

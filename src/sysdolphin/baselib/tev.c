@@ -222,9 +222,9 @@ int HSD_TexCoordID2Num(int);
 
 void HSD_StateRegisterTexGen(int coord)
 {
-    int temp_r3 = HSD_TexCoordID2Num(coord);
-    if (temp_r3 > num_tex_gens) {
-        num_tex_gens = temp_r3;
+    int num = HSD_TexCoordID2Num(coord);
+    if (num > num_tex_gens) {
+        num_tex_gens = num;
     }
 }
 
@@ -369,7 +369,6 @@ int HSD_Index2TevStage(int idx)
 
 #ifdef MUST_MATCH
 #pragma push
-#pragma force_active on
 #endif
 #ifdef MUST_MATCH
 #pragma pop
@@ -472,7 +471,6 @@ int HSD_TexCoordID2Num(int id)
 
 #ifdef MUST_MATCH
 #pragma push
-#pragma force_active on
 #endif
 #ifdef MUST_MATCH
 #pragma pop
@@ -518,18 +516,18 @@ void _HSD_StateInvalidateTexCoordGen(void)
 extern HSD_MObj* mobj_override;
 extern int mobj_override_enable;
 void MObjRelease(HSD_Class* o);
-void fn_802C3818(HSD_MObj* mobj);
+void HSD_MObjDestroy(HSD_MObj* mobj);
 
-void fn_802C2238(void)
+void HSD_MObjClearOverride(void)
 {
     if (mobj_override != NULL) {
         MObjRelease((HSD_Class*) mobj_override);
-        fn_802C3818(mobj_override);
+        HSD_MObjDestroy(mobj_override);
         mobj_override = NULL;
     }
 }
 
-void fn_802C2274(HSD_MObjDesc* desc)
+void HSD_MObjSetOverride(HSD_MObjDesc* desc)
 {
     if (desc == NULL) {
         mobj_override_enable = 0;
@@ -538,7 +536,7 @@ void fn_802C2274(HSD_MObjDesc* desc)
     mobj_override_enable = 1;
     if (mobj_override != NULL) {
         MObjRelease((HSD_Class*) mobj_override);
-        fn_802C3818(mobj_override);
+        HSD_MObjDestroy(mobj_override);
     }
     mobj_override = HSD_MObjLoadDesc(desc);
 }

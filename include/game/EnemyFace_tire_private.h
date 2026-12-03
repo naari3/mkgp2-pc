@@ -37,7 +37,7 @@ void TEXReleasePalette(TPLPalette **pal);
 TPLDescriptor *TEXGetPaletteEntry(TPLPalette *pal, unsigned int idx);
 void TEXBindPaletteEntry_CI(TPLPalette *pal, void *texObjs, void *tluts, int a, unsigned int idx);
 void TEXBindPaletteEntry_RGB(TPLPalette *pal, void *texObjs, unsigned int idx);
-void *FUN_8003b120(unsigned int size);
+void *AllocArray(unsigned int size);
 void MemoryManager_Free(void *p);
 void GXSetCullMode(int mode);
 void GXClearVtxDesc(void);
@@ -62,7 +62,8 @@ void GXLoadPosMtxImm(Mtx m, int id);
 void GXBegin(int prim, int fmt, int n);
 void HSD_StateInvalidate(int state);
 void HSD_CObjGetViewingMtx(void *cobj, Mtx m);
-void *GetCourseScene3D(void);
+struct clCamera;
+clCamera *GetCourseScene3D(void);
 }
 
 #endif

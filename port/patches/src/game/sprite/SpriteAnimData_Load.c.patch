@@ -1,0 +1,15 @@
+--- a/src/game/sprite/SpriteAnimData_Load.c
++++ b/src/game/sprite/SpriteAnimData_Load.c
+@@ -1,3 +1,4 @@
++#include "game/types/port_hooks.h"
+ #include "game/types/SpriteAnimData.h"
+ 
+ extern int lbl_806D16EC;
+@@ -44,6 +45,7 @@ SpriteAnimData *SpriteAnimData_Load(const char *name, unsigned char preload, uns
+     lbl_806D16EC++;
+     if (name == 0) return 0;
+     d = DVDFile_LoadSync(name);
++    PORT_DATA_LOADED(PORT_DATA_SPRITE_ANIM, d, 0);
+     SprFile_Relocate(d, params);
+     if (preload) PreloadParams(d);
+     return d;

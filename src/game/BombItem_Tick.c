@@ -6,6 +6,8 @@
  * flag, and phase 3 fades it out. While thrown it rides in front of the
  * kart, lerped from the hand matrix. State 3 frees the item. */
 #include "game/types/Vec.h"
+#include "game/types/KartDriver.h"
+#include "game/ItemEffectBusPrivate.h"
 
 typedef float Mtx44[4][4];
 typedef float Mtx34[3][4];
@@ -32,41 +34,34 @@ typedef struct BombItem {
     struct BombItem *blast;   /* 0x148 */
     unsigned char pad14C[0x180 - 0x14C];
     void *owner;              /* 0x180 */
-    void *driver;             /* 0x184 */
+    KartDriver *driver;       /* 0x184 */
     unsigned char pad188[0x18C - 0x188];
     signed char armed;        /* 0x18C */
     unsigned char pad18D[0x1DC - 0x18D];
     signed char team;         /* 0x1DC */
 } BombItem;
 
-typedef struct KartFlags {
-    char pad[0x10];
-    unsigned long long bits;
-} KartFlags;
-
 extern void BombExplosion_InitOrDestroy(BombItem *self);
 extern void BombExplosion_UpdateShockwaveVfx(BombItem *blast, Mtx34 *mtx);
 extern void DbgScene_CopyMatrix3x4Transpose(Mtx34 *dst, Mtx44 *src);
 extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *driver);
-extern void GabyouItem_BuildLocalTransformFromHandJoint(BombItem *self, int flag, float a, float b, float c);
+extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, BombItem *self, int flag);
 extern BombItem *ItemObject_AllocFromPool(void (*fn)(BombItem *));
 extern void ItemObject_DecrementCategoryBudget(BombItem *self);
 extern void *KartDriver_GetKartRootMtx(void *driver);
 extern float KartFxParam_GetConst1p5(void *driver);
 extern void Matrix4_Identity(Mtx44 *m);
 extern void Matrix4_Multiply(Mtx44 *dst, Mtx44 *a, Mtx44 *b);
-extern void Matrix4_PreMultiplyRotX(Mtx44 *dst, Mtx44 *src, float a);
-extern void Matrix4_PreMultiplyTranslation(Mtx44 *dst, Mtx44 *src, float x, float y, float z);
+extern void Matrix4_PreMultiplyRotX(float a, Mtx44 *dst, Mtx44 *src);
+extern void Matrix4_PreMultiplyTranslation(float x, float y, float z, Mtx44 *dst, Mtx44 *src);
 extern void Mtx44_GetTranslation_RowMajor(Vec *out, Mtx34 *mtx);
-extern void Mtx44_Scale_Uniform(Mtx44 *dst, Mtx44 *src, float s);
+extern void Mtx44_Scale_Uniform(float s, Mtx44 *dst, Mtx44 *src);
 extern void Mtx_Lerp(Mtx34 *dst, Mtx34 *a, Mtx34 *b, float t);
 extern void Mtx_TransposeToMtx44(Mtx44 *dst, void *src);
 extern void SoundMgr_PlaySE_Positional(unsigned int se, Vec pos, int ch);
 extern void SpriteSlot_Container_Free(BombItem *self);
 extern void SpriteSlot_InitNonLoop(void *slot, int id);
 extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int enabled);
-
-#define KART_FLAGS(drv) (*(KartFlags **)((unsigned char *)(drv) + 0x304))
 
 void BombItem_Tick(BombItem *self)
 {
@@ -87,7 +82,7 @@ void BombItem_Tick(BombItem *self)
             self->alpha = 0.0f;
             self->sub++;
         case 1:
-            GabyouItem_BuildLocalTransformFromHandJoint(self, 1, 2.0f, 2.356194f, 1.2f);
+            GabyouItem_BuildLocalTransformFromHandJoint(2.0f, 2.356194f, 1.2f, self, 1);
             if (FinalLapCoinJump_CheckActiveForObject(self->driver)) {
                 self->visible = 0;
             } else {
@@ -134,7 +129,7 @@ void BombItem_Tick(BombItem *self)
                 }
                 break;
             case 2:
-                if ((KART_FLAGS(self->driver)->bits & 0x4000000) == 0) {
+                if ((self->driver->itemBus->mask & 0x4000000) == 0) {
                     self->timers[0] = 0;
                 }
                 if (self->timers[0] == 0) {
@@ -162,11 +157,11 @@ void BombItem_Tick(BombItem *self)
             }
             Mtx_TransposeToMtx44(&root, KartDriver_GetKartRootMtx(self->driver));
             Matrix4_Identity(&local);
-            Matrix4_PreMultiplyRotX(&local, &local, 0.087266445f);
-            Matrix4_PreMultiplyTranslation(&local, &local, 0.0f, 3.0f, 10.0f);
+            Matrix4_PreMultiplyRotX(0.087266445f, &local, &local);
+            Matrix4_PreMultiplyTranslation(0.0f, 3.0f, 10.0f, &local, &local);
             Matrix4_Multiply(&m, &local, &root);
             Matrix4_Identity(&local);
-            Mtx44_Scale_Uniform(&local, &local, 1.5f);
+            Mtx44_Scale_Uniform(1.5f, &local, &local);
             Matrix4_Multiply(&m, &local, &m);
             DbgScene_CopyMatrix3x4Transpose(&m34, &m);
             Mtx_Lerp(&self->mtx, &m34, &self->mtx, self->grow);

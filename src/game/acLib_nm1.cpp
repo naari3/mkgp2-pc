@@ -1,9 +1,49 @@
 /* acLib JVS coin and service input polling. */
 #include "game/acLib_private.h"
 
-static inline unsigned int UpdateCoinHistory(unsigned int coin, unsigned int service) {
+static inline void ReadCoinPulse(unsigned int service, unsigned int *counts, int channel, unsigned int &pressed) {
+    unsigned int mask = 1u << channel;
+    if (!(service & mask)) {
+        if (counts[channel] != 0) {
+            counts[channel]--;
+            pressed |= mask;
+        }
+    } else {
+        counts[channel] = 0;
+    }
+}
+
+extern "C" int fn_80255154(int board, int id) {
+    int a;
+    unsigned char *data;
+    unsigned char b;
+    unsigned char players;
+    unsigned char bits;
+    unsigned int coin;
+    unsigned int u;
+    unsigned int service;
     unsigned int pressed;
-    unsigned int *cnt;
+
+    board = (unsigned char)board;
+    if (AmJvs_GetCoins(board, &a, &b)) {
+        return 1;
+    }
+    if (AmJvs_GetSwitches(board, &data, &players, &bits)) {
+        return 1;
+    }
+    bits = (bits + 7) / 8;
+    coin = 0;
+    service = 0;
+    for (u = 0; u < players; u++) {
+        unsigned char v = data[u * bits + 1];
+        if (v & 0x40) {
+            coin |= 1u << (u + 4);
+        }
+        if (v & 0x80) {
+            service |= 1u << (u + 4);
+        }
+    }
+
     int i;
     int prev;
     long cur;
@@ -19,10 +59,9 @@ static inline unsigned int UpdateCoinHistory(unsigned int coin, unsigned int ser
             prev = t;
         }
     }
-    cnt = acLib_nm1_bss_80679E54;
     cur -= 2;
     for (i = 0; i < 32; i++) {
-        unsigned int mask = 1 << i;
+        unsigned int mask = 1u << i;
         if (!(acLib_nm1_bss_80679E34[prev] & mask)) {
             int k = cur;
             int n = 7;
@@ -37,60 +76,17 @@ static inline unsigned int UpdateCoinHistory(unsigned int coin, unsigned int ser
                 k--;
             }
             if (n <= 0) {
-                cnt[i] = 8;
+                acLib_nm1_bss_80679E54[i] = 8;
             }
         }
     }
 
     pressed = 0;
     if (acLib_tail_bss_806D1AD0 == 0) {
-        for (int pulse = 0; pulse < 32; pulse++) {
-            unsigned int mask = 1 << pulse;
-            if (!(service & mask)) {
-                if (cnt[pulse] != 0) {
-                    cnt[pulse]--;
-                    pressed |= mask;
-                }
-            } else {
-                cnt[pulse] = 0;
-            }
+        for (int channel = 0; channel < 32; channel++) {
+            ReadCoinPulse(service, acLib_nm1_bss_80679E54, channel, pressed);
         }
     }
-    return pressed;
-}
-
-extern "C" int fn_80255154(int board, int id) {
-    int a;
-    unsigned char *data;
-    unsigned char b;
-    unsigned char players;
-    unsigned char bits;
-    unsigned int coin;
-    unsigned int u;
-    unsigned int service;
-    unsigned int pressed;
-
-    board = (unsigned char)board;
-    if (fn_8028AA40(board, &a, &b)) {
-        return 1;
-    }
-    if (fn_8028AD94(board, &data, &players, &bits)) {
-        return 1;
-    }
-    bits = (bits + 7) / 8;
-    coin = 0;
-    service = 0;
-    for (u = 0; u < players; u++) {
-        unsigned char v = data[u * bits + 1];
-        if (v & 0x40) {
-            coin |= 1 << (u + 4);
-        }
-        if (v & 0x80) {
-            service |= 1 << (u + 4);
-        }
-    }
-
-    pressed = UpdateCoinHistory(coin, service);
-    fn_802895E4(id, b, a, pressed);
+    AmCoin_UpdateChute(id, b, a, pressed);
     return 0;
 }

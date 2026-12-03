@@ -32,6 +32,27 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(source_metrics(report, scan)["true_matched_code"], 100)
         self.assertEqual(source_metrics(report, scan)["true_matched_functions"], 1)
 
+    def test_original_asm_is_apart_from_true_c_and_from_work(self):
+        report = {"measures": {"total_code": "1000"}, "units": [
+            {"name": "main/dolphin/os/OS", "metadata": {"complete": True}, "functions": [
+                {"name": "c_fn", "size": "100", "fuzzy_match_percent": 100},
+                {"name": "sdk_asm", "size": "40", "fuzzy_match_percent": 100},
+                {"name": "game_asm", "size": "30", "fuzzy_match_percent": 100}]}]}
+        scan = {"asm_fns": {"sdk_asm": {"original": True}, "game_asm": {"original": False}},
+                "nonmatching_units": []}
+        m = source_metrics(report, scan)
+        self.assertEqual(m["true_matched_code"], 100)
+        self.assertEqual(m["original_asm_code"], 40)
+        self.assertEqual(m["source_matched_code"], 140)
+
+    def test_scanner_marks_original_asm_by_unit_and_exception(self):
+        import scan_asm_fns
+        orig = {"unit_prefixes": ("dolphin/",), "functions": {"GameOriginal"}, "not_original": {"WasC"}}
+        self.assertTrue(scan_asm_fns.is_original("PPCMfmsr", "dolphin/base/PPCArch.c", orig))
+        self.assertFalse(scan_asm_fns.is_original("WasC", "dolphin/os/OS.c", orig))
+        self.assertTrue(scan_asm_fns.is_original("GameOriginal", "game/A.c", orig))
+        self.assertFalse(scan_asm_fns.is_original("CarObject_MainUpdate", "game/A.c", orig))
+
     def test_old_metric_series_is_not_joined_to_new_definition(self):
         row = {"sha": "a" * 40, "ts": "2026-10-23T00:00:00Z",
                "matched_code_percent": 10, "true_matched_code_percent": 2}
@@ -102,6 +123,23 @@ class PublicationTests(unittest.TestCase):
     def test_short_sha_rejected(self):
         with self.assertRaises(ValueError):
             verify("abc123", "repo", "page")
+
+
+class RestorationPageTests(unittest.TestCase):
+    def test_page_renders_from_partial_numbers(self):
+        import gen_restoration_page as G
+        d = {"classes": {"error": "no rtti"}, "offsets": {"accesses": 5, "through_macros": 3,
+             "written_out": 2, "files": 1, "top_files": [["src/game/A.c", 5]]}}
+        hist = [{"sha": "a" * 40, "ts": "2026-01-01T10:00:00+09:00", "offset_accesses": 9},
+                {"sha": "b" * 40, "ts": "2026-01-01T23:00:00+00:00", "offset_accesses": 7},
+                {"sha": "c" * 40, "ts": "2026-03-01T00:00:00+00:00", "offset_accesses": 6},
+                {"sha": "d" * 40, "ts": "2026-03-02T00:00:00+00:00", "offset_accesses": 5}]
+        days = G.daily(hist)
+        self.assertEqual([x["sha"][0] for x in days], ["b", "c", "d"])
+        page = G.render(d, hist, commit="d" * 40)
+        self.assertIn("Byte-offset accesses left", page)
+        self.assertIn('[["2026-03-01", 6], ["2026-03-02", 5]]', page)   # starts after the 30-day pause
+        self.assertNotIn("{tiles}", page)
 
 
 if __name__ == "__main__":

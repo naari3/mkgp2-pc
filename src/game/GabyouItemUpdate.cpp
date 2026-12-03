@@ -1,7 +1,5 @@
 /* --- owned .rodata 0x8032F598..0x8032F994 (tools/own_data.py) --- */
-#pragma force_active on
 extern "C" const unsigned int GabyouItem_Update_rodata_8032F598[255] = { 0x3F800000, 0x3F333333, 0x3F666666, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB };
-#pragma force_active reset
 /* Observed Gabyou item fields; no unobserved layout is asserted. */
 #include "game/types/Vec3.h"
 struct GabyouUpdateContext {
@@ -47,17 +45,17 @@ void GabyouItem_TickActive(GabyouUpdateItem *, GabyouUpdateContext *);
 void ShellPile_Spawn(GabyouUpdateItem *, GabyouUpdateContext *);
 void SoundMgr_PlaySE_Positional(int, Vec3, int);
 void GetSpawnPosition(Vec3 *, float, float, float);
-int Item_AdvanceTetherToJoint13(GabyouUpdateItem *, float *, float, float, float);
+int Item_AdvanceTetherToJoint13(float, float, float, GabyouUpdateItem *, float *);
 void Item_DecayVelocityScalar(GabyouUpdateItem *, float);
 float BuildOrientationFromYaw(float);
 void ItemObject_DecrementCategoryBudget(GabyouUpdateItem *);
 void SpriteSlot_Container_Free(GabyouUpdateItem *);
 void Vec3_Add_DestFirst(Vec3 *, const Vec3 *, const Vec3 *);
 void Matrix4_Identity(float *);
-void Mtx44_Scale_Uniform(float *, const float *, float);
-void Matrix4_PreMultiplyRotZ(float *, const float *, float);
-void Matrix4_PreMultiplyRotX(float *, const float *, float);
-void Matrix4_PreMultiplyRotY(float *, const float *, float);
+void Mtx44_Scale_Uniform(float, float *, const float *);
+void Matrix4_PreMultiplyRotZ(float, float *, const float *);
+void Matrix4_PreMultiplyRotX(float, float *, const float *);
+void Matrix4_PreMultiplyRotY(float, float *, const float *);
 void Mtx44_Translate(float *, const float *, const Vec3 *);
 void DbgScene_CopyMatrix3x4Transpose(float *, const float *);
 
@@ -153,8 +151,7 @@ void GabyouItem_Update(GabyouUpdateItem *item)
             case 1:
                 break;
             }
-            if (Item_AdvanceTetherToJoint13(item, &context->tetherTime, context->tetherScale,
-                                          lbl_806D608C, lbl_806D608C) != 0)
+            if (Item_AdvanceTetherToJoint13(context->tetherScale, lbl_806D608C, lbl_806D608C, item, &context->tetherTime) != 0)
                 Retire(item);
             break;
         case 4:
@@ -178,10 +175,10 @@ void GabyouItem_Update(GabyouUpdateItem *item)
     Vec3_Add_DestFirst(&item->position, &item->position, &item->velocity);
     if (context->matrixEnabled != 0) {
         Matrix4_Identity(matrix);
-        Mtx44_Scale_Uniform(matrix, matrix, item->scale);
-        Matrix4_PreMultiplyRotZ(matrix, matrix, item->rotationZ);
-        Matrix4_PreMultiplyRotX(matrix, matrix, item->rotationX);
-        Matrix4_PreMultiplyRotY(matrix, matrix, item->rotationY);
+        Mtx44_Scale_Uniform(item->scale, matrix, matrix);
+        Matrix4_PreMultiplyRotZ(item->rotationZ, matrix, matrix);
+        Matrix4_PreMultiplyRotX(item->rotationX, matrix, matrix);
+        Matrix4_PreMultiplyRotY(item->rotationY, matrix, matrix);
         Vec3 matrixPosition = item->position;
         Mtx44_Translate(matrix, matrix, &matrixPosition);
         DbgScene_CopyMatrix3x4Transpose(item->matrix, matrix);

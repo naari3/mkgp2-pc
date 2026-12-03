@@ -2,8 +2,8 @@
  * 0x80127584..0x80127ECC: challenge demo where the kart spins up its
  * tornado at frame 150 and releases it at frame 190.
  */
-#pragma cplusplus on
 #include "game/DemoKartScene.h"
+#include "game/types/KartDriver.h"
 #include "game/types/clCGameDemo.h"
 
 extern "C" {
@@ -78,16 +78,16 @@ clCGameDemoPC::clCGameDemoPC() {
     scene = new DemoScene(ChallengeDemoTornado_data_806CF500, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
     normal = new DemoNormal(ChallengeDemoTornado_data_806CF500, 0);
-    clNormal3D_SetScale(normal, 0, 0.0f, 1.0f, 0.0f, 0.0f);
+    clNormal3D_SetScale(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new DemoTornado(0, driver, g_characterId, 1, 0.0f, 0.0f, 0.0f);
+    tornado = new DemoTornado(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
     TireEffect_ResetSpin(tornado, 0.0f, 1.0f);
     TornadoEffect_SetColorPairC8CC(tornado, 1, 1);
     joint = ResolveJointByName(normal, ChallengeDemoTornado_data_806CF504);
     ProcessSystemTick(0);
     obj = new DemoNormal("PL_challenge_obj.dat", 0);
-    clNormal3D_SetScale(obj, 0, 0.0f, 1.0f, 0.0f, 0.0f);
+    clNormal3D_SetScale(obj, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     clNormal3D_SetFlags(obj, 0x40000000, 0);
     g_raceCamera = 0;
     g_lakituStartAnimDone = 0;
@@ -112,8 +112,8 @@ clCGameDemoPC::~clCGameDemoPC() {
     VfxSlotMgr_Shutdown();
     ClRomTable_PurgeAll();
     SceneDrawList_Reset();
-    delete lbl_806D10AC;
-    lbl_806D10AC = 0;
+    delete g_drawManager;
+    g_drawManager = 0;
     SetResourceLoadingFlag(0);
     clRom_PurgeAll();
 }
@@ -167,7 +167,7 @@ int clCGameDemoPC::Update() {
         PSVECCrossProduct(&d, &fwd, &c);
         angle = 4.0f * (float)asin(c.x + c.y + c.z);
     }
-    ItemEffectBus_SnapshotAndFullReset(*(void **)((char *)driver + 0x304));
+    ItemEffectBus_SnapshotAndFullReset(((KartDriver *)driver)->itemBus);
     RenderObj_ItemStateMachine_Timed(driver, 0, angle, 0.06981111f * dist);
     TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
     if (150.0f == time) {
@@ -177,7 +177,7 @@ int clCGameDemoPC::Update() {
     if (190.0f == time) {
         TornadoEffect_ClearFlagC0AndSetC4(tornado, 1.0f);
     }
-    ItemEffectBus_TickTornadoCooldown(*(void **)((char *)driver + 0x304));
+    ItemEffectBus_TickTornadoCooldown(((KartDriver *)driver)->itemBus);
     Vec eye;
     Vec target;
     CObj_LoadProjMatrix(scene, &eye);
@@ -196,7 +196,7 @@ void clCGameDemoPC::Draw() {
         clDrawMan_Buckets_Reset(GetDrawMan());
         TransparentDraw_SortAndDispatch();
         CObj_DebugVizPathFlush(scene);
-        fn_8016B0C4();
+        SceneFog_Apply();
         Object_RenderJObjTree(normal, 7);
         KartDriver_RenderTimed(driver, 0, 1);
         ItemObjectManager_Render();
@@ -213,7 +213,7 @@ void clCGameDemoPC::Draw() {
             alpha = 255.0f - 255.0f * DemoClamp((300.0f - t) / 30.0f, 0.0f, 1.0f);
         }
         if (alpha) {
-            fn_80181790(scene, 0, 1.0f, 0, 0, alpha, 0);
+            DebugDraw_ScreenFill(scene, 0, 1.0f, 0, 0, alpha, 0);
         }
         scene->Render();
         HSD_StateInvalidate(0x7F);

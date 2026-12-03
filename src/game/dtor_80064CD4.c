@@ -3,7 +3,7 @@
  *
  * Frees a single heap-allocated member pointer stored at offset 0
  * of `this`, then optionally frees `this` itself when the C++ ABI
- * delete-flag (`flag > 0`) is set. NOT the trivial vtable-demote
+ * delete-flag (`flag > 0`) is set. NOT the trivial __vt__9clCGameKP-demote
  * pattern (which only forwards `this`); this dtor performs two
  * sequential `MemoryManager_TimedFree` (= MemoryManager_TimedFree) calls and
  * therefore saves r30-r31 (Saved GPR range r30-r31, Large Frame:
@@ -28,4 +28,3 @@ void *dtor_80064CD4(void *this, short flag) {
     }
     return this;
 }
-#pragma exceptions reset
