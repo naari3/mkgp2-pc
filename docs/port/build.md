@@ -386,6 +386,11 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   (see "32-bit Dawn packages"); the crashes at exit (before 01791c5) and
   during play were the same one. With the `-r2` package resizing has not
   been tried on Windows yet, so the window stays fixed for now.
+  On Windows 10 build 19045 (RTX 5070 Ti, D3D12, i686 build 8f2898e7),
+  start at the default 4:3 size and let the attract demo play. Repeat with
+  `MKGP2PC_SCALE=2`. The log reported 640x480 and 1280x960 respectively.
+  At both sizes the image reached all four client edges, with no white band
+  around the road or scenery. The maximize button was disabled.
 - `MKGP2PC_BACKEND=d3d12|d3d11|vulkan|opengl` asks Aurora for that backend
   instead of its own order. Not tried on Windows yet.
 - `MKGP2PC_SHADOW_NEAREST=1`: the kart shadow is an image the game draws
@@ -445,6 +450,30 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   step). [backup_memory.md](backup_memory.md).
 - Format of the 69 bytes and a tool to decode or edit them: upstream
   `docs/wip/notes/card/` (`card_feasibility.md`, `mkgp2card.py`).
+
+Two 32-bit MSVC processes exercised the card reader's serial interface on
+Windows 10 Home (build 19045) at commit `8f2898e7`. The first process used
+an absolute `MKGP2PC_CARD_FILE` pointing to a new file, dispensed a card
+(`0xB0`), wrote 69 synthetic bytes (`0x53`) and ejected it (`0x80`). The
+second process inserted that file with `mkgp2pc_card_insert` and read it
+(`0x33`). All 69 bytes matched.
+
+The game was tested at the same commit on Windows 10 Home 19045 with a
+GeForce RTX 5070 Ti and D3D12 driver 32.0.16.1062. To repeat, build with
+`port/docker/wsl-build.ps1`, set a fresh absolute card path in the launcher,
+buy a card and finish the play. The game wrote a 69-byte version 2 file
+after each of two races and ejected the card after the second. In a new
+launcher session, insert that file at the card prompt (I, or `card` in an
+input script). The game accepted the checksum and restored the name and
+10 coins. The saved card's acquired-item list was empty.
+
+To check a nonempty list, use `mkgp2card.py set` on a **copy** of the save
+with `GET-ITEM-LIST[0]=1`, `GET-ITEM-LIST[37]=1` and
+`GET-ITEM-LIST[104]=1`. Reload that copy in a new game. In local F9 dumps
+taken after the card read and again before the race, all 105 bytes of
+`g_playerData.getItem` (offset `0x121` in `card_unpack.cpp`) matched the
+decoded list. Only the three selected entries were set. This compares the
+game's restored inventory with the card contents.
 
 
 ## Cabinet link (LAN play)

@@ -1078,6 +1078,25 @@ the flame particle speed floor, the star effect's yaw step, and about 100
 last-digit differences. Verified on Linux only. When something is the wrong
 size, position or speed, suspect a source constant before the renderer.
 
+### Linked race returns to the title after course selection
+
+On Windows 10 build 19045 with D3D12, two 32-bit copies at `8f2898e7`
+connected, voted on a course, then returned from race entry to the normal
+flow. Both logged `character -1, class 1`. To reproduce, select network
+play and automatic cabinet numbers on both launchers, enter a coin on each,
+wait for both players in the lobby, then confirm and finish selection.
+It occurred both at standard speed and in fast-forward.
+
+The PC check in `Flow_TransitionTo.cpp.patch` expected the local character
+slot before entering every race. In versus mode, `VSMode_Init` assigns those
+slots from the connected players **after** the transition. The patch now
+allows that initialization after the linked selection flow reaches its final
+screen. The class check still applies. With the candidate on Windows,
+both copies reached versus scene `0x2C` and each advanced its race clock
+by 1.00 s in a measured second at 60 retraces. A direct `flow=4,-1` request
+from unconfigured character selection still returned to the normal flow and
+the game exited normally at 7,200 retraces.
+
 ## 33. Crash loading the Mario cup courses (2026-11-12)
 
 Report from play on Windows (6f8f471): every Mario cup course crashed while
@@ -1112,7 +1131,14 @@ loading, reading address 0x6e6e7540 in `fn_8017BC24`.
   makes the attract mode's demo race load any cup's course. Before: the same
   crash with the same address. After: Mario cup short and long, courses 0, 1
   and 2 load and run their update and draw calls with the right `def`
-  tables. Not checked on Windows.
+  tables.
+- Windows 10 Home (build 19045), GeForce RTX 5070 Ti, D3D12, 32-bit
+  `8f2898e7`: all eight Mario Cup Grand Prix rounds reached the race.
+  Insert a card with the desired round available, select Mario (one place
+  right of Yoshi) and confirm the round. In each run the game loaded the
+  short or long highway line data. F9 dumps at retraces 8500 and 10500
+  both showed race flow 4, cup 1 and the selected round. Across the eight
+  runs this exercised variants 0, 1 and 2 at both lengths.
 - Second case, found by loading every cup the same way
   (`port/tools/cup_sweep.sh`): the Bowser cup (cup 5) crashed in
   `fn_8016E7E4`, the list append of the course props of `clMapEffectKP`
@@ -1236,7 +1262,17 @@ direction). No crash log; the main loop kept running.
   breakpoint in `clFlowRound_Init` (`self->mode = g_roundIndex >= 4;`) with
   `set {int}&g_roundIndex = 4` makes the menu offer the ura rounds. Before:
   `SetCourseParams(7, 0, 0, 16777216)` and the fault. After:
-  `SetCourseParams(7, 0, 0, 1)` and the race runs. Not checked on Windows.
+  `SetCourseParams(7, 0, 0, 1)` and the race runs.
+- On the Windows build above (section 33), Mario and Yoshi each loaded
+  rounds 5 through 8 through the Grand Prix round menu. To unlock ura
+  for this check, use a private test card with all eight cup ranks at
+  least 4 in the selected class. For rounds 5, 6, 7 and 8, set the chosen
+  cup rank to 4, 6, 7 or 8 respectively and accept the highlighted round.
+  In both cups, rounds 5 and 6 loaded the reverse short and long line
+  files; rounds 7 and 8 loaded the forward short and long files, as the
+  course table specifies. Two in-race dumps per run confirmed the cup,
+  round, length, variant and direction. Yoshi round 5 had cup 7, short
+  course, variant 0 and reverse flag 1.
 - `port/tools/force_cup.gdb` and `cup_sweep.sh` take the direction as well
   (`$rev`); the demo race loads every cup's reverse course without a crash
   (that path never went through the table).
@@ -1667,6 +1703,20 @@ crescent with the ripple texture stands in the sky at the upper right.
 - Seen on the way and left: thin red horizontal quads at the karts' grid
   places at the start of this course (Linux too).
 
+- Windows 10 build 19045, GeForce RTX 5070 Ti, D3D12, 32-bit build
+  8f2898e7: use a card with the ura Mario cup open and select the cup in
+  Grand Prix. Round 6 is the reverse twilight course and round 7 is the
+  forward night course. At 16:9, after all three ripple pairs updated on
+  retraces 8400 through 8495, every big-endian output coordinate was finite
+  and within its two indexed source coordinates (float tolerance). All six
+  arrays changed on each of the 96 samples in both races. All six output
+  bases had extent zero at the first sample; their source bases retained
+  3360 bytes. This exercises the blend in section 38 and the heap reuse here.
+- In a separate night run without the debugger, the native window at the
+  grid (retraces 8400, 8495 and 8670) showed neither a pale polygon across
+  the road nor a ripple crescent in the upper-right sky. Short red strips
+  were visible beside the karts. The grid-quad investigation remains open.
+
 ## 40. Guide pictures of the attract demo repeated sideways (2026-11-12)
 
 - Seen on Windows (build f2fa4360) in the "game explanation" part of the
@@ -1686,8 +1736,16 @@ crescent with the ripple texture stands in the sky at the upper right.
   literals. Same bytes under MWCC (`Scene_8014E0C4.o` and `main.dol`
   unchanged), so the change went to mkgp2-decomp (PR 6180) and is carried
   here as the same edit. Checked on Linux at the three retraces: speech
-  balloon with its text, the "ゲーム説明" banner, the aiming mark. Not
-  checked on Windows.
+  balloon with its text, the "ゲーム説明" banner, the aiming mark.
+- Windows 10 Home (19045), GeForce RTX 5070 Ti, D3D12, 32-bit build
+  `8f2898e7`. Start with a fresh backup, `MKGP2PC_LINK=0`,
+  `MKGP2PC_FAST=1` and no player inputs. Use a script to pause at
+  retraces 13571, 13871 and 14171, resuming each time with P. In the
+  game window the first balloon explained the item boxes. The second
+  showed the item button and a red aiming mark around the opposing kart.
+  The third explained the coins. All three had legible Japanese text and
+  one game-guide banner in the bottom right. The sideways repetitions
+  from the original report did not appear.
 - Not covered by `port/tools/data_width_census.py`, which compares the
   element types of a definition and its declarations; here the definition
   and the declaration agreed and the reader was a function taking `void *`.
@@ -1727,8 +1785,18 @@ next to the hand the driver throws items with and never goes away.
   frames, so only one item gets thrown): before, the model is drawn once in
   every sampled frame from retrace 12200 to 17000 (80 s); after, in none,
   and `DrawEffect_Free` is reached from the effect's tick (never before).
-  Not checked on Windows. High-resolution textures play no part: the copies
-  are in the game's draw commands.
+  High-resolution textures play no part: the copies are in the game's draw
+  commands.
+- Checked on native Windows 10 Home (19045), RTX 5070 Ti, D3D12, 32-bit
+  `8f2898e7`, 4:3, original textures. In a solo Yoshi Cup race, drive
+  through the item boxes and press the item button. Two throws by Mario
+  were visible in a replay of the same inputs; his throwing hand was clear
+  at retraces 20045 and 21305. In a debugger run, record model 14 being
+  bound and the call to `DrawEffect_Free` in `KartFx_BoostChargeIconTick`.
+  Match the effect address and compare its kart with `g_playerRenderObj`.
+  The two player instances ran from retrace 19981 to 20010 and 21241 to
+  21270. All 12 instances across the four karts reached the free call after
+  29 retraces during the 32500-retrace run.
 - New in `gx_fifo.py`: `--at X,Y` lists the draws whose bounding box on the
   640x480 picture holds a point, from the matrices and projection in the
   record and the vertex arrays in the dump's memory.

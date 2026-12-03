@@ -100,6 +100,16 @@ Linux, the rendering executable under Xvfb: first run makes the file, the
 second reads it; an `F9` dump holds `backup_start.bin` and a run given a
 copy of it with `MKGP2PC_BACKUP_FILE` reads it.
 
-Windows: `baseboard.c` and `reset.c` compile with the MinGW compiler; the
-Windows paths (`MoveFileEx` with replace and write-through, `_commit`, the
-lock file opened without sharing) have not been run.
+Windows 10 build 19045, RTX 5070 Ti, D3D12, i686 build 8f2898e7:
+
+- Start with an empty backup, insert a card, hold the Mario button while
+  confirming the class and finish the three-lap Yoshi time attack. The first
+  slot for the course held 180.44664 seconds. Exit after the ranking screen.
+- Start another process with the same `MKGP2PC_BACKUP_FILE` and the card
+  disabled. At the end of `GameBoot_Init` the game accepted tag 15 with the
+  reinitialization countdown at zero. All 25,920 bytes of names and times
+  matched the first run's on-disk tables, including the winner's name, kart
+  and time. The 65,552-byte file had a valid CRC-32 and version 1. The new
+  process's `.bak` matched the file left by the race byte for byte.
+- Repeat with a new empty backup and the card disabled. The countdown was
+  four and the same slot held the default name and 599.999 seconds.

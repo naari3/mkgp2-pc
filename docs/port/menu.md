@@ -1,8 +1,8 @@
 # The port's menu and "one screen back"
 
 Two things the cabinet does not have, added on the port side (2026-11-12).
-Checked on 32-bit Linux only (Xvfb, keys sent with xdotool); not yet run on
-Windows.
+Checked on 32-bit Linux (Xvfb, keys sent with xdotool) and native Windows
+(the cup and character selection screens, detailed below).
 
 ## What the player gets
 
@@ -53,9 +53,18 @@ another one), English in Dear ImGui's built-in font otherwise.
 ## Settings in the menu (設定)
 
 Added 2026-11-12 at the user's wish: some of the settings program's
-settings can be changed from the menu while the game runs. Checked on 32-bit
-Linux only (Xvfb, real key events: every row changed, the file read back,
-a key captured); not run on Windows.
+settings can be changed from the menu while the game runs. On 32-bit Linux
+with Xvfb, every row was changed, the file read back and a key captured.
+
+On native Windows 10 build 19045 (RTX 5070 Ti, D3D12, i686 8f2898e7),
+Esc opened the plain menu over the paused cup screen. In Graphics, changing
+4:3 to 16:9 marked it and the next-start window size with an asterisk.
+In Keys, assigning J to the second left-steering slot kept the first slot.
+The test INI contained `wide=1` and `left=80,13`. Esc backed out of each
+page and resumed the game. Backspace then returned from Cup to Character
+(the log recorded screen 21 to 13). During play on that selection screen,
+Esc opened the game-drawn menu; Settings and its two entries were readable,
+and closing it returned to character selection.
 
     設定
       グラフィック

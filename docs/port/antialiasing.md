@@ -66,6 +66,16 @@ three), and all four choices with Aurora's persistent display copy switched
 on by hand (`AuroraConfig.emulateXfb`, which the port menu of pull request
 17 uses and which was not on main at the time).
 
-Not yet run on Windows (Direct3D 12), where the cost and the first start
-after a change are still to be seen. The launcher's new item was compiled
-with MinGW only.
+Windows 10 build 19045, RTX 5070 Ti, Direct3D 12, i686 build 8f2898e7:
+start a fresh process for each settings pair and use the same controls to
+reach the Mario Cup grid (retrace 8400, 640x480 client). With both options
+unset, the cap, tyres and red grid markings had visible stair steps. MSAA
+smoothed the polygon outlines. With SSAA, including the combined mode, the
+fine detail on the distant signs and road looked smoother too. The kart,
+shadow, markings and arch remained in position in all four views.
+
+The MSAA-only run reported four samples and supersampling 1. Both SSAA
+runs reported a 1280x960 frame buffer for the 640x480 client; the combined
+run also reported MSAA 4x. All four games reached the grid and exited
+normally with the existing pipeline cache. Cold-cache startup time and
+frame-rate cost were not measured.
