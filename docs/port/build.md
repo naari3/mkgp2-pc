@@ -386,6 +386,11 @@ program is started from (`MKGP2PC_CARD_FILE` names another file).
   (see "32-bit Dawn packages"); the crashes at exit (before 01791c5) and
   during play were the same one. With the `-r2` package resizing has not
   been tried on Windows yet, so the window stays fixed for now.
+  On Windows 10 build 19045 (RTX 5070 Ti, D3D12, i686 build 8f2898e7),
+  start at the default 4:3 size and let the attract demo play. Repeat with
+  `MKGP2PC_SCALE=2`. The log reported 640x480 and 1280x960 respectively.
+  At both sizes the image reached all four client edges, with no white band
+  around the road or scenery. The maximize button was disabled.
 - `MKGP2PC_BACKEND=d3d12|d3d11|vulkan|opengl` asks Aurora for that backend
   instead of its own order. Not tried on Windows yet.
 - `MKGP2PC_SHADOW_NEAREST=1`: the kart shadow is an image the game draws
