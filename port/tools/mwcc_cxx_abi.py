@@ -251,7 +251,13 @@ def rewrite(text, warn=None):
         return "@mkgp2pc_dynamic_cast(%s, ptr null, ptr %s, %s)" % (obj, g, hint)
 
     text = re.sub(r"@__dynamic_cast\((ptr [^,]+), ptr @_ZTI[\w.$]+, ptr @_ZTI([\w.$]+), (i32 -?\d+)\)", cast, text)
-    text = re.sub(r"@__dynamic_cast\b", "@mkgp2pc_dynamic_cast", text)
+    # (a unit that calls MWCC's own `__dynamic_cast(object, offset, to, from,
+    # flag)` by name with the image's type_info objects keeps that call: the
+    # runtime file implements it under that name)
+    text = re.sub(r"@__dynamic_cast\b(?!\(ptr[^,)]*, i32)", "@mkgp2pc_dynamic_cast", text)
+    if "@mkgp2pc_dynamic_cast(" in text and not re.search(r"^declare [^\n]*@mkgp2pc_dynamic_cast\(", text, re.M):
+        # (both kinds in one unit: the one declaration stayed MWCC's)
+        text += "\ndeclare ptr @mkgp2pc_dynamic_cast(ptr, ptr, ptr, i32)\n"
 
     # drop the module summary (stale after the edits)
     text = re.sub(r"^\^\d+ = .*\n", "", text, flags=re.M)

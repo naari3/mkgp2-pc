@@ -303,7 +303,7 @@ def compile_one(path, target):
     # after the per-unit renames two different classes called DemoScene
     # shared one `.refptr.__ZTV9DemoScene` and one of them was constructed
     # with the other's vtable (census section 26).
-    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:]
+    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar", "-fkeep-static-consts"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:]
     # port-side corrections (port/tools/source_patches.py): the unit is
     # compiled from a patched copy; its own folder stays on the include path
     src_abs = os.path.join(ROOT, path)
@@ -447,11 +447,33 @@ def symbol_info():
     return info
 
 
+# type_info records that MWCC emits with a class and no source spells out
+# (`__dynamic_cast(p, 0, lbl_806D07D8, lbl_806D07D0, 0)` names them by
+# label): address -> class name, as the image has it. As zero-filled stubs
+# they had no name, every cast to them succeeded, and fn_8023FE74 would
+# call clMapAnim::Seek on every task of its bucket. Only the name is
+# compared (port/platform/runtime/mwcc_runtime.c), so no base list here.
+TYPE_INFO = {
+    0x806CFE88: "nsMenuUtil::clMenuNode",
+    0x806D02A0: "clMnTaskInterface",
+    0x806D02A8: "clMnYesNoWindow",
+    0x806D02C0: "clMnSelYes",
+    0x806D02C8: "clMnSelNo",
+    0x806D07D0: "clMapAnimBase",
+    0x806D07D8: "clMapAnim",
+}
+
+
 def write_stubs(missing, groups, path):
     """One C file that defines every missing symbol: functions log their first
     call through MKGP2PC_STUB-style bookkeeping and return 0, objects are
     zero-filled with the size symbols.txt gives."""
     info = symbol_info()
+    type_info = {}
+    for line in open(os.path.join(ROOT, "config", "GNLJ82", "symbols.txt"), encoding="utf-8"):
+        m = re.match(r"(\S+) = \S+:0x([0-9A-Fa-f]+);", line)
+        if m and int(m.group(2), 16) in TYPE_INFO:
+            type_info[m.group(1)] = TYPE_INFO[int(m.group(2), 16)]
     host = set()
     # Anything the 32-bit host C library exports is taken from there (memset,
     # memcpy, ...), except the wide-character functions: wchar_t is 16 bits in
@@ -494,7 +516,10 @@ def write_stubs(missing, groups, path):
         if name in host:
             continue
         kind, size = info.get(name, ("function", 0))
-        if kind == "object":
+        if kind == "object" and name in type_info:
+            out.append(f'const char* mkgp2pc_obj_{i}[2] __asm__("{asm_name(name)}") = {{"{type_info[name]}", 0}};')
+            nobj += 1
+        elif kind == "object":
             out.append(f'char mkgp2pc_obj_{i}[{max(size, 4)}] __asm__("{asm_name(name)}") __attribute__((aligned(8)));')
             nobj += 1
         else:
@@ -895,6 +920,42 @@ def main():
     expose_statics(built)
     cxx_done, cxx_unmatched = cxx_renames(built)
 
+    # A constant defined in a C++ unit inside `namespace unit_x { extern "C"
+    # { const float lbl_803BD920[258] = {...}; } }` has internal linkage for
+    # the host compiler (MWCC emits it under its plain name), while other
+    # parts of the same file, and other units, declare the plain name with
+    # another type. The one local definition becomes the object they mean;
+    # otherwise the name became a stub full of zeros (-fkeep-static-consts
+    # keeps the definition in the object).
+    local_def = collections.defaultdict(list)
+    seen_def, seen_undef = set(), set()
+    for i in range(0, len(objs), 200):
+        out = subprocess.run(["llvm-nm", "--format=posix"] + objs[i:i + 200], capture_output=True, text=True).stdout
+        cur = None
+        for line in out.splitlines():
+            if line.endswith(":") and " " not in line:
+                cur = line[:-1]
+                continue
+            f = line.split()
+            if len(f) < 2:
+                continue
+            if f[1] == "U":
+                seen_undef.add(f[0])
+            elif f[1].isupper():
+                seen_def.add(f[0])
+            elif f[1] in "rd":
+                m = re.search(r"^_ZN.*L(\d+)([A-Za-z_]\w*)E$", f[0])
+                if m and len(m.group(2)) == int(m.group(1)):
+                    local_def[m.group(2)].append((cur, f[0]))
+    internal = 0
+    for n, where in sorted(local_def.items()):
+        if n in seen_undef and n not in seen_def and len(where) == 1:
+            obj, sym = where[0]
+            subprocess.run(["llvm-objcopy", f"--redefine-sym={sym}={n}", obj], check=True)
+            subprocess.run(["llvm-objcopy", f"--globalize-symbol={n}", obj], check=True)
+            internal += 1
+    print(f"internal constants of C++ units given their plain name: {internal}")
+
     defined = collections.defaultdict(list)
     undefined = collections.defaultdict(set)
     for i in range(0, len(objs), 200):
@@ -1156,6 +1217,22 @@ def main():
                 if c not in defined and c not in weak and c not in ours:
                     missing.setdefault(c, set())
         print(f"address-named references resolved to the symbol at that address: {by_addr}")
+        # And the other way round: the object is defined under its address
+        # name (`lbl_803FFDF0`, a folded `_p19`) and used under the name
+        # symbols.txt has for that address now (`g_receiptDigitGlyphs`).
+        addr_of = {v: k for k, v in at.items()}
+        old_name = {}
+        for d in defined:
+            m = re.search(r"_(8[0-9A-Fa-f]{7})$", d)
+            if m and d not in info:
+                old_name.setdefault(int(m.group(1), 16), d)
+        by_new = 0
+        for n in sorted(missing):
+            d = old_name.get(addr_of.get(n))
+            if d and n not in alias:
+                alias[n] = d
+                by_new += 1
+        print(f"current names wired to the definition under the address name: {by_new}")
         # A data label declared inside a namespace (`view9::lbl_806D15FC`
         # in src/game/mapobject/fn_8017CE1C.cpp, one namespace per type the
         # unit sees the object as) is that object. Without this every such
@@ -1188,6 +1265,30 @@ def main():
             if c not in defined and c not in weak and c not in ours:
                 missing.setdefault(c, set())   # placed like any other object the sources only declare
         print(f"data names inside a namespace wired to the plain name: {in_ns}")
+        # A class table that one unit names as MWCC does (through the renames
+        # table, or in C) and the unit that emits it names as the host does:
+        # one table. Without this the first name became an empty stub and
+        # the first virtual call through it jumped to address 0.
+        vt = 0
+        for n in sorted(missing):
+            m = re.match(r"__vt__(Q\d)?((?:\d+[A-Za-z_]\w*?)+)$", n)
+            if not m or n in alias:
+                continue
+            host = "_ZTV" + (("N" + m.group(2) + "E") if m.group(1) else m.group(2))
+            if host in defined or host in weak:
+                alias[n] = host
+                vt += 1
+        for n in sorted(missing):
+            # and the other way round, the table written as data
+            m = re.match(r"_ZTV(N?)((?:\d+[A-Za-z_]\w*?)+)(E?)$", n)
+            if not m or n in alias:
+                continue
+            parts = re.findall(r"\d+[A-Za-z_]\w*?(?=\d|$)", m.group(2))
+            mw = "__vt__" + (("Q%d" % len(parts)) if m.group(1) else "") + m.group(2)
+            if mw in defined or mw in weak or mw in ours:
+                alias[n] = mw
+                vt += 1
+        print(f"class tables wired across the two spellings of their name: {vt}")
         defsyms = [f"-Wl,--defsym={n}={t}" for n, t in sorted(alias.items()) if n in missing] + thunk_defsyms
         missing = {n: u for n, u in missing.items() if n not in alias}
         print(f"wired to an existing definition (linkage or prototype mismatch): {len(defsyms)}")
