@@ -751,7 +751,7 @@ Stubs that the rendered play actually called, and what they were:
   the unit that defines the virtual functions; the sources often model the
   class there without its second base. `link_census.py` generates the 16
   missing ones at link time; the AI controller's five, which a vtable written
-  as data names by address, are in `port/compat/ai_thunks.c`.
+  as data names by address, were in `port/compat/ai_thunks.c` (removed 2026-12-03: `clEnemyThink` is a class upstream now and the host compiler emits them).
 - **C names in the rename table.** `tools/extab_user_renames.json` also maps
   descriptive C names to address names (`SceneListInsert` -> `fn_801F4DF0`,
   the menu task list's insert); those entries are applied now.
@@ -1059,7 +1059,7 @@ Before this, every socket command was answered "error" and, separately,
 `acConnect` was a stub (its unit did not compile, upstream request 46).
 Since 2026-11-12 the connections travel in UDP datagrams and the host's
 waiting rule in a linked race is the port's own
-(`port/patches/src/game/VSMode_FrameUpdate.c.patch`), and every cabinet
+(`port/patches/src/game/clGameBattle.cpp.patch`), and every cabinet
 drives its own kart and reports its position to the host (same patch), all
 for play over connections with delay, jitter and loss; measurements in
 cabinet_link.md.
@@ -1800,3 +1800,88 @@ next to the hand the driver throws items with and never goes away.
 - New in `gx_fifo.py`: `--at X,Y` lists the draws whose bounding box on the
   640x480 picture holds a point, from the matrices and projection in the
   record and the vertex arrays in the dump's memory.
+
+## 42. Following upstream after the unit merges and the class restoration (2026-12-03)
+
+Upstream (mkgp2-decomp ac2ff06b plus pull request 8158) merged several
+hundred units into the original translation units, renamed about 4000
+symbols and restored the C++ classes; most C++ functions now carry the
+compiler's own name in `symbols.txt` (`__ct__11clDKOstrichFv`) with no entry
+in `tools/extab_user_renames.json`. What that broke here, in the order it
+was met, and what was done. Linux build; the checks are at the end.
+
+- Patches. 18 of the 47 files in `port/patches/` named units that no longer
+  exist; they were moved to the unit the code now lives in (table in
+  upstream_requests.md, "was ..."). Two were dropped,
+  `ItemObjectManager_RenderImpl.c.patch` and
+  `ItemObject_GetGroundTypeAt.c.patch`: upstream's
+  `include/game/ItemGroundProbe.h` has that correction. The versus-race patch
+  (`clGameBattle.cpp.patch`) now reads the link record through upstream's
+  `CommKartSlot` (`slot->lag`, `slot->pos`, `slot->yaw`) instead of offsets.
+- Units that no longer compiled for the host (29): missing `C_REGION`
+  markers in merged mixed C / C++ units, prototypes that disagree inside one
+  merged file, `operator new(size_t)` without `size_t`, and so on. Fixed
+  upstream (pull request 8158, objects unchanged under MWCC), not here.
+- Names (`link_census.py`, `cxx_renames`). A host symbol with no entry in
+  the renames table takes the name `symbols.txt` has for the same function.
+  A name that only other units' tables agree on is used for references
+  only: applied to definitions too, it gave `InputMgr.c`'s own
+  `InputManager::InputManager()` the name `InputManager_Init`, which is the
+  course environment's constructor that scenes call through a local stand-in
+  class of the same name. The attract mode's course was then never loaded
+  and `CourseEnvironment_UpdateAndCullZones` read an unconstructed object.
+- Arguments. Five call sites lost their host-only wrappers in the unit
+  merges or were new (found by comparing the argument lists of every
+  `declare` with the `define` in the other unit's IR): `Vec3` by value where
+  the definition takes addresses (`AI_CheckTargetInRange` in
+  `ThinkBoxCreate.cpp`: a float used as a pointer in
+  `PSVECSquareDistance`; `Item_BounceOffWall` in
+  `TaruItem_Tick_HeldAndHoming_25.c`; `SoundMgr_PlaySE_Positional` in
+  `Item.c`), and integer and float arguments in another order than the
+  definition (`Object_SetColorAlphaOnly`, `TornadoEffect_SetColorRGBLerp`).
+  Structs of at most 16 bytes are passed as their members by clang, not as
+  `byval`, so `mwcc_byvalue.py` does not see them; they need the wrappers.
+  Fixed upstream in the same pull request.
+- `__dynamic_cast` called by name. Nine units now call MWCC's runtime
+  function themselves, `__dynamic_cast(p, 0, to, from, 0)` with the image's
+  type_info objects. `mwcc_cxx_abi.py` renamed every `@__dynamic_cast` to
+  `mkgp2pc_dynamic_cast`, whose parameters are others; the cast returned
+  null and `HudManager::SetSpeed` passed it on (crash in
+  `clTimDisp::SetValue` on the first frame of a race). Those calls are left
+  alone now, and the runtime's `__dynamic_cast` reads both kinds of class
+  table like `mkgp2pc_dynamic_cast` does.
+- Class tables under two names. Eight tables were named `__vt__X` by a
+  unit that has a table entry (or is C) and `_ZTVX` by the unit that emits
+  them, so the first name became a zero-filled stub: `clCTaskManager`'s
+  `Update` slot was 0 (crash in `HUD_FrameUpdate`). The two spellings are
+  wired together at link time.
+- Constants with internal linkage. `const float lbl_803BD920[258] = {...}`
+  inside `namespace unit_x { extern "C" { ... } }` is internal for a C++
+  compiler other than MWCC, and other parts of the same file declare the
+  plain name with another type, so it cannot simply be declared `extern`.
+  The units are compiled with `-fkeep-static-consts` and the one local
+  definition of a name that is otherwise undefined is made global under the
+  plain name: 16 objects, among them the enemy karts' speed tables in
+  `clEnemyRunInterface.cpp`, which were zeros.
+- Renamed data. `g_receiptDigitGlyphs` is defined as `lbl_803FFDF0_p19`;
+  a current name now reaches a definition under the address name (the
+  reverse of the existing rule).
+- type_info records no source defines (seven, `TYPE_INFO` in
+  `link_census.py`): generated with their class names instead of zeros.
+  As zeros every cast to them succeeded; `fn_8023FE74` would have called
+  `clMapAnim::Seek` on every task of its bucket.
+- `port/compat/ai_thunks.c` is gone: `clEnemyThink` is a class upstream and
+  the host compiler emits the secondary-base thunks itself.
+
+Numbers after the change, before it in brackets: generated function stubs
+34 (39), zero-filled data stubs for names that have content in the image
+14 (34), stubs hit in a run to the first race 8 (9: `dtor_801C1B78` is real
+now).
+
+Checks (Linux, 32-bit, under Xvfb, OpenGL ES backend): attract mode for
+10500 retraces without a fault; coin, menus by accelerator presses and a
+race, 12000 retraces without a fault; pictures of the same retrace of this
+build and the build before it side by side (title, guide screen, attract
+race, own race at two points): the same screens and HUD, the karts' places
+in the races differ slightly (the race begins about 0.6 s apart and enemy
+data that was zero before is real now; not looked into further).
