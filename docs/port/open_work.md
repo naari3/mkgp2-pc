@@ -22,7 +22,6 @@ the docs page they update.
 
 | Feature | Switch / where | Page |
 | --- | --- | --- |
-| Mario cup courses load; ura cup rounds load | play | census.md 33, 35 |
 | Test button (F1) restarts instead of crashing | F1 | census.md 37 |
 | Thrown-item streak near the driver's hand | play with items | census.md 41 |
 | Japanese text after a time attack (ranking password screen) | time attack | text_encoding.md |
