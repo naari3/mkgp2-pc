@@ -143,15 +143,23 @@ Checked on 32-bit Linux, 2026-11-12, with `MKGP2PC_CAMERA=test`:
   is no connected device, and opening it does not disturb the program (Wine
   had no camera to list).
 
+Native Windows 10 build 19045, i686 build 8f2898e7, D3D12:
+
+- The launcher's Basic camera list and the game both enumerated the same
+  two devices, a C920 webcam and an HD60 X HDMI capture device. Select the
+  HDMI source by name with the card reader enabled and the cabinet link off.
+  Media Foundation opened it at 1920x1080. Three captured frames reached
+  the game's RGB conversion and the power-on camera check completed.
+- A missing device name produced a diagnostic listing the two cameras.
+  With `MKGP2PC_CAMERA=test`, the boot check also passed. After inserting a
+  card and confirming class and character, the next camera request ended
+  in `FrameSelection_Update` on entry to screen 19. The missing-device
+  run reached the same fault. See [issue #92](https://github.com/naari3/mkgp2-pc/issues/92).
+
 Not checked:
 
-- **Everything in `camera_mf.c`.** It compiles and links with MinGW; it has
-  never run, for want of Windows and of a camera. Things that may need a
-  second look on a real machine: the row order of the pictures (taken from
-  the buffer itself where the driver offers that, otherwise assumed from the
-  top), cameras that deliver only compressed formats, the time the device
-  needs to start.
-- The settings program's camera list on Windows, with real devices.
+- Capture from the C920, orientation on a physical webcam, and devices
+  offering only compressed formats.
 - `file:` inside the game (see above for the reader alone).
 - The photo on a card, and in a linked race.
 
