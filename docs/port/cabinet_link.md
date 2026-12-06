@@ -89,8 +89,23 @@ The keyboard goes to the window that has the focus, so one person drives one
 kart at a time; a controller can be given to one copy on the launcher's
 コントローラ page.
 
-Checked: several copies on one Linux machine, no-graphics build. Two
-rendering copies on one Windows PC have not been run yet.
+Checked on Windows 10 build 19045, RTX 5070 Ti, D3D12, with two native
+32-bit rendering copies at `8f2898e7`. Start the launcher twice from the
+same folder, select network play and automatic PCB IDs, then insert a coin
+and confirm on each copy. Leave the entry screen open until both are there
+before confirming. With no manual peers or room configured, the programs
+took cabinets 1 and 2, discovered each other at `127.0.0.1`, and logged two
+connections with increasing byte counts. Each wrote its own game log and
+backup file.
+
+Both advanced through character and course selection. At race entry both
+returned to the normal flow with `character -1, class 1`, before the versus
+race clock started. This reproduced at full speed and at standard speed.
+With the fix from [PR #100](https://github.com/naari3/mkgp2-pc/pull/100)
+applied to the same base, both copies entered versus scene `0x2C`. The host
+and client each advanced the race clock by 1.00 s in a measured second at
+60 retraces, and both exited normally at 6,800 retraces. The test on two
+physical PCs is still open.
 
 ### Between two networks (not tried on a real connection yet)
 
