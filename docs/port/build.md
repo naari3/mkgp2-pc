@@ -193,10 +193,13 @@ now 4 minutes from nothing and 10 seconds with nothing changed).
   `tools/extab_user_renames.json`): `X.o.post` is the object after both,
   `X.o.post.json` the hash of the object and of the `_pN` table it was made
   from, the symbol listings the steps read, and the hash of the unit's
-  rename lines. The lines are computed again in every run (they depend on
-  the tables and on `symbols.txt`); only when they and the object are the
-  same is `X.o.post` copied instead of running the tools. `X.o.bss.json`
-  holds the sizes read from an object with that hash. The rest (stub and
+  rename lines. When the object, `tools/extab_user_renames.json`,
+  `symbols.txt` and the renaming code are all unchanged, `X.o.post` is
+  copied; when one of the tables changed, the lines are computed again
+  from the kept listings and `X.o.post` is still used where they come out
+  the same. `bss_sizes.json` holds the sizes read from each object, by its
+  hash. What an earlier run kept is read in the main thread; only work
+  that starts programs goes to the thread pool. The rest (stub and
   linker script generation) runs every time.
 - `gfx_link.rsp` is rewritten only when its text or a file it names
   changed, so an unchanged set of objects is not linked again.
