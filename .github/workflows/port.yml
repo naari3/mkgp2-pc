@@ -141,7 +141,7 @@ jobs:
             build/pc-gfx-win/*.o.unit.json
             build/pc-gfx-win/*.o.post
             build/pc-gfx-win/*.o.post.json
-            build/pc-gfx-win/*.o.bss.json
+            build/pc-gfx-win/bss_sizes.json
           key: port-windows-units-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: port-windows-units-
 

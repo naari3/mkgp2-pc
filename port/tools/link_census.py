@@ -258,11 +258,11 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
             jump("___real_" + n, "_" + n)
         # a wrapped function of the game: its own object gets the definition
         # renamed, callers elsewhere reach the wrapper under the old name
+        # (one listing for all of them: each rename touches its own name only)
+        listing = [l.split() for l in tc.run_batched(["llvm-nm", "-g", "--defined-only", "--format=posix", "-A"], objs, 400).splitlines()]
         for n in GAME_WRAPPED:
             real = "mkgp2pc_real_" + n
-            out = tc.run_batched(["llvm-nm", "-g", "--defined-only", "--format=posix", "-A"], objs, 400)
-            for l in out.splitlines():
-                q = l.split()
+            for q in listing:
                 if len(q) >= 2 and q[1] == n:
                     subprocess.run(["llvm-objcopy", f"--redefine-sym={n}={real}", q[0].rstrip(":")], check=True)
             jump(n, "___wrap_" + n)
@@ -290,21 +290,30 @@ def win_bss_sizes(objs):
     object in .bss reaches up to the next symbol of that section."""
     sizes = {}
 
+    # Kept in one file for all objects, for as long as an object's contents
+    # stay the same.
+    memo_file = os.path.join(OUT, "bss_sizes.json")
+    memo = {}
+    if UNIT_CACHE:
+        try:
+            with open(memo_file, encoding="utf-8") as f:
+                m = json.load(f)
+            if m.get("format") == CACHE_FORMAT:
+                memo = m["objects"]
+        except (OSError, ValueError, KeyError):
+            pass
+    fresh = {}
+
+    def kept(obj):
+        got = memo.get(os.path.basename(obj))
+        if got and got[0] == file_hash(obj):
+            fresh[os.path.basename(obj)] = got
+            return got[1]
+        return None
+
     def one(obj):
-        # (kept beside the object, for as long as the object's contents stay the same)
-        h, memo = file_hash(obj), obj + ".bss.json"
-        if UNIT_CACHE and os.path.exists(memo):
-            try:
-                with open(memo, encoding="utf-8") as f:
-                    m = json.load(f)
-                if m.get("format") == CACHE_FORMAT and m.get("object") == h:
-                    return m["sizes"]
-            except (OSError, ValueError, KeyError):
-                pass
         local = sizes_of(obj)
-        with open(memo + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"format": CACHE_FORMAT, "object": h, "sizes": local}, f)
-        os.replace(memo + ".tmp", memo)
+        fresh[os.path.basename(obj)] = [file_hash(obj), local]
         return local
 
     def sizes_of(obj):
@@ -329,10 +338,12 @@ def win_bss_sizes(objs):
             if scl == 2:
                 local[name] = end - val
         return local
-    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
-        for local in ex.map(one, objs):
-            for n, z in local.items():
-                sizes[n] = max(sizes.get(n, 0), z)
+    for local in fast_or_pool(kept, one, objs):
+        for n, z in local.items():
+            sizes[n] = max(sizes.get(n, 0), z)
+    with open(memo_file + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"format": CACHE_FORMAT, "objects": fresh}, f)
+    os.replace(memo_file + ".tmp", memo_file)
     return sizes
 
 
@@ -499,6 +510,20 @@ def cache_keep(obj, key, path, dep, generated):
     os.replace(obj + ".unit.json.tmp", obj + ".unit.json")
 
 
+def fast_or_pool(fast, slow, items):
+    """One result per item, in order: `fast(item)` in this thread, and for
+    the items where that answers None, `slow(item)` in a thread pool. The
+    fast case is reading what an earlier run kept, which is short Python
+    work that threads only slow down; the slow case starts programs."""
+    results = [fast(i) for i in items]
+    rest = [n for n, r in enumerate(results) if r is None]
+    if rest:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
+            for n, r in zip(rest, ex.map(lambda n: slow(items[n]), rest)):
+                results[n] = r
+    return results
+
+
 class _Kept:
     """What cached_cc() answers for a compile that was not needed."""
     returncode, stdout, stderr = 0, "", ""
@@ -550,23 +575,33 @@ def ensure_unsuffixed(obj):
         st["pending"] = False
 
 
-def post_keep(obj, st, nm, dem, lines_hash):
-    if not st or not st["keep"]:
+def post_keep(obj, st, counts, ctx):
+    """Write down what rename() in cxx_renames() did (st["made"])."""
+    made = st.get("made") if st else None
+    if not made or not st["keep"]:
         return
-    shutil.copyfile(obj, obj + ".post")
+    if made.pop("copy"):
+        shutil.copyfile(obj, obj + ".post")
+    made.update(k1=st["k1"], ctx=ctx, counts=list(counts))
     with open(obj + ".post.json.tmp", "w", encoding="utf-8") as f:
-        json.dump({"k1": st["k1"], "nm": nm, "dem": dem, "lines": lines_hash}, f)
+        json.dump(made, f)
     os.replace(obj + ".post.json.tmp", obj + ".post.json")
 
 
 COMPILED = []   # units compiled in this run (the others came from the cache)
 
 
+def restore_one(path, target):
+    """(path, object) when the unit's kept object could be put back, else None."""
+    obj = os.path.join(OUT, path.replace("/", "__") + ".o")
+    if UNIT_CACHE and cache_restore(obj, unit_key(path, target)):
+        return path, obj
+    return None
+
+
 def compile_one(path, target):
     obj = os.path.join(OUT, path.replace("/", "__") + ".o")
     key = unit_key(path, target)
-    if UNIT_CACHE and cache_restore(obj, key):
-        return path, obj
     cache_forget(obj)
     COMPILED.append(path)
     dep, generated = obj[:-2] + ".d", []
@@ -938,10 +973,8 @@ def unsuffix_objects(objs, changed_between=()):
             except (OSError, ValueError):
                 pass
         POST[obj] = st
-        if not st["pending"]:
-            subprocess.run(["llvm-objcopy", "--redefine-syms=" + path, obj], check=True)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
-        list(ex.map(one, objs))
+        return True if st["pending"] else None
+    fast_or_pool(one, lambda obj: subprocess.run(["llvm-objcopy", "--redefine-syms=" + path, obj], check=True), objs)
     return renamed
 
 
@@ -1067,13 +1100,15 @@ def cxx_renames(built):
             if memo and st["pending"] and memo.get("lines") == lh:
                 shutil.copyfile(obj + ".post", obj)
                 st["pending"] = False
+                st["made"] = {"nm": out, "dem": dem_text, "lines": lh, "copy": False}
                 return
             ensure_unsuffixed(obj)
             if lines:
                 f = obj + ".cxxsyms"
                 open(f, "w").writelines(lines)
                 subprocess.run(["llvm-objcopy", "--redefine-syms=" + f, obj], check=True)
-            post_keep(obj, st, out, dem_text, lh)
+            if st:
+                st["made"] = {"nm": out, "dem": dem_text, "lines": lh, "copy": True}
         syms = sorted({l.split()[0] for l in out.splitlines() if l.startswith("_Z")})
         undefined = {l.split()[0] for l in out.splitlines() if l.split()[1:2] == ["U"]}
         plain_lines = [f"{k} {v}\n" for k, v in sorted(plain_table[unit].items())
@@ -1142,10 +1177,29 @@ def cxx_renames(built):
         lines += plain_lines
         rename(lines)
         return len(lines), len(set(table[unit]) - hit)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
-        for a, b in ex.map(one, jobs):
-            done[0] += a
-            done[1] += b
+    # A unit's lines follow from its object (k1), its .ll (as old as the
+    # object), the two tables read above and the code that combines them.
+    # When none of those changed since X.o.post was made, the lines are the
+    # same without working them out.
+    ctx = hashlib.sha256("\0".join([CACHE_FORMAT, file_hash(path) or "", file_hash(SYMBOLS) or "", file_hash(mwcc_names.__file__) or "",
+                                    inspect.getsource(cxx_renames), inspect.getsource(unsuffix)]).encode()).hexdigest()
+
+    def kept(job):
+        st = POST.get(job[1])
+        memo = st["memo"] if st else None
+        if not (memo and st["pending"] and memo.get("ctx") == ctx and "counts" in memo):
+            return None
+        shutil.copyfile(job[1] + ".post", job[1])
+        st["pending"] = False
+        return memo["counts"]
+
+    def work(job):
+        counts = one(job)
+        post_keep(job[1], POST.get(job[1]), counts, ctx)
+        return counts
+    for a, b in fast_or_pool(kept, work, jobs):
+        done[0] += a
+        done[1] += b
     return done[0], done[1]
 
 
@@ -1264,8 +1318,7 @@ def main():
             # of the rename tables are spelled that way)
             files += [os.path.relpath(os.path.join(base, n), ROOT).replace(os.sep, "/") for n in names if n.endswith((".c", ".cpp"))]
     files = sorted(f for f in files if f not in REPLACED)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
-        built = dict(ex.map(lambda p: compile_one(p, target), files))
+    built = dict(fast_or_pool(lambda p: restore_one(p, target), lambda p: compile_one(p, target), files))
     print(f"units compiled: {len(COMPILED)} of {len(files)}"
           + (f" (the other {len(files) - len(COMPILED)}: inputs unchanged, object kept from an earlier run)" if len(COMPILED) < len(files) else ""), flush=True)
     objs = [o for o in built.values() if o]
