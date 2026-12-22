@@ -53,10 +53,12 @@ if [ -n "${MKGP2PC_DEPS:-}" ]; then
   )
 fi
 
-step "Aurora (standalone; link_census.py reads its symbol lists)"
-cmake -S port/extern/aurora -B build/aurora32 "${AURORA_ARGS[@]}"
-# Aurora's example program may fail to link; only the libraries are needed.
-cmake --build build/aurora32 -- -k 0 || echo "(some Aurora targets failed; continuing with the libraries)"
+# One CMake tree (port/gfx, with Aurora as a subdirectory) is built in two
+# goes: Aurora's libraries first, because link_census.py reads their symbol
+# lists, and the executable once the link inputs exist.
+step "Aurora"
+cmake -S port/gfx -B build/pc-gfx/cmake "${AURORA_ARGS[@]}"
+cmake --build build/pc-gfx/cmake --target aurora_core aurora_gx aurora_vi
 
 step "MusyX"
 cmake -S port/extern/musyx -B build/musyx32 -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -69,7 +71,6 @@ step "Game objects"
 python3 port/tools/link_census.py $DIRS --gfx --link
 
 step "mkgp2-gfx"
-cmake -S port/gfx -B build/pc-gfx/cmake "${AURORA_ARGS[@]}"
 cmake --build build/pc-gfx/cmake --target mkgp2-gfx
 [ -f build/pc-gfx/cmake/initial_pipeline_cache.db ] || cp port/gfx/package/initial_pipeline_cache.db build/pc-gfx/cmake/
 ls -l build/pc-gfx/cmake/mkgp2-gfx

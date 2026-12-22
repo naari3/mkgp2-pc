@@ -19,8 +19,12 @@ import argparse
 import glob
 import collections
 import concurrent.futures
+import hashlib
+import inspect
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -58,8 +62,27 @@ WIN_TARGET = "i686-w64-windows-gnu"
 # default is a choice of whoever packaged them (Windows 10 in Ubuntu's, XP
 # in the WinLibs archive of port/windows/build.ps1).
 WIN_VERSION = "-D_WIN32_WINNT=0x0A00"
-WIN_ZLIB = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                        "build", "aurora-win32", "_deps", "zlib-build", "libzlib.dll.a")
+
+
+def aurora_tree():
+    """(CMake build directory, directory of libaurora_*.a) of the Aurora
+    this build links. Aurora is a subdirectory of port/gfx's CMake project,
+    whose libraries are built before this script runs (build_win32.py,
+    build-linux32.sh). A standalone build of port/extern/aurora in
+    build/aurora-win32 or build/aurora32, as the scripts made until
+    2026-12, is used when that tree has no libraries."""
+    top = os.path.join(ROOT, "build", "pc-gfx-win" if WIN else "pc-gfx", "cmake")
+    if os.path.exists(os.path.join(top, "aurora", "libaurora_core.a")):
+        return top, os.path.join(top, "aurora")
+    old = os.path.join(ROOT, "build", "aurora-win32" if WIN else "aurora32")
+    return old, old
+
+
+def win_zlib():
+    """zlib's import library, built with Aurora (the game's own zlib calls go there)."""
+    return os.path.join(aurora_tree()[0], "_deps", "zlib-build", "libzlib.dll.a")
+
+
 # --gfx: objects for the rendering executable, which CMake links with Aurora
 # (port/gfx/CMakeLists.txt). Set in main().
 GFX = False
@@ -118,6 +141,31 @@ def win_plain_names(obj, asm_only=False):
     subprocess.run(["llvm-objcopy", "--redefine-syms=" + obj + ".plain", obj], check=True)
 
 
+def write_link_inputs(link, text):
+    """Write the response file CMake links mkgp2-gfx with. The file is the
+    one thing of this script the CMake project knows about (LINK_DEPENDS),
+    so its time decides whether the executable is linked again: it is left
+    alone when neither its text nor the contents of any file it names
+    (objects, linker scripts, libraries) changed since it was written."""
+    h = hashlib.sha256(text.encode())
+    for tok in text.split("\n"):
+        for name in (tok, tok.split(",")[-1], tok.split("=")[-1]):
+            if name and not name.startswith("-") and os.path.isfile(name):
+                h.update((file_hash(name) or "").encode())
+                break
+    stamp, digest = link + ".sha256", h.hexdigest()
+    same = False
+    if os.path.exists(link) and os.path.exists(stamp):
+        with open(stamp) as f:
+            same = f.read() == digest
+    if not same:
+        with open(link, "w") as f:
+            f.write(text)
+        with open(stamp, "w") as f:
+            f.write(digest)
+    print(f"link inputs for CMake: {os.path.relpath(link, ROOT)}" + (" (unchanged: nothing to link again)" if same else ""))
+
+
 def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, port_objs, objs, defsyms, script, bss_ld, game_defined):
     """Objects and link inputs of the rendering executable for 32-bit
     Windows. The game's and the port's objects have plain names; Aurora's
@@ -132,14 +180,15 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
     glue_objs, glue_def = [], set()
     # SDL's headers (Aurora's event API shows them): where the Aurora build has them
     sdl_inc = []
-    cache = os.path.join(ROOT, "build", "aurora-win32", "CMakeCache.txt")
+    atop = aurora_tree()[0]
+    cache = os.path.join(atop, "CMakeCache.txt")
     for line in open(cache) if os.path.exists(cache) else []:
         m = re.match(r"(SDL_SOURCE_DIR|sdl_SOURCE_DIR|FETCHCONTENT_SOURCE_DIR_SDL)\w*:\w+=(.+)", line)
         if m and os.path.isdir(os.path.join(m.group(2), "include")):
             sdl_inc = [os.path.join(m.group(2), "include")]
     if not sdl_inc:
         # FetchContent downloaded SDL itself (no FETCHCONTENT_SOURCE_DIR_SDL given)
-        fetched = os.path.join(ROOT, "build", "aurora-win32", "_deps", "sdl-src", "include")
+        fetched = os.path.join(atop, "_deps", "sdl-src", "include")
         if os.path.isdir(fetched):
             sdl_inc = [fetched]
     # Dear ImGui's headers (port_ui.cpp and debug_overlay.cpp draw with it):
@@ -150,21 +199,26 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
         if m and os.path.exists(os.path.join(m.group(2), "imgui.h")):
             imgui_inc = [m.group(2)]
     if not imgui_inc:
-        fetched = os.path.join(ROOT, "build", "aurora-win32", "_deps", "imgui-src")
+        fetched = os.path.join(atop, "_deps", "imgui-src")
         if os.path.exists(os.path.join(fetched, "imgui.h")):
             imgui_inc = [fetched]
     aurora = os.path.join(ROOT, "port", "extern", "aurora")
-    for src in sorted(glob.glob(os.path.join(ROOT, "port", "gfx", "*.c*"))):
-        if os.path.basename(src).startswith("dawn_"):
-            continue   # needs Dawn's headers: CMake compiles it
+    # (needs Dawn's headers: CMake compiles it)
+    glue_srcs = [s for s in sorted(glob.glob(os.path.join(ROOT, "port", "gfx", "*.c*"))) if not os.path.basename(s).startswith("dawn_")]
+
+    def glue_compile(src):
         o = os.path.join(OUT, "gfx__" + os.path.basename(src) + ".o")
         cxx = src.endswith(".cpp")
-        r = subprocess.run(["clang++" if cxx else "clang", "-target", WIN_TARGET, WIN_VERSION, "-femulated-tls", "-O2", "-g", "-fno-omit-frame-pointer", "-msse2", "-c", src, "-o", o,
+        return subprocess.run(["clang++" if cxx else "clang", "-target", WIN_TARGET, WIN_VERSION, "-femulated-tls", "-O2", "-g", "-fno-omit-frame-pointer", "-msse2", "-c", src, "-o", o,
                             "-DAURORA", "-DAURORA_ENABLE_GX", "-DTARGET_PC=1", "-I" + os.path.join(aurora, "include"),
                             "-I" + os.path.join(ROOT, "port", "platform", "include"),
                             '-DIMGUI_USER_CONFIG="aurora/imgui_config.h"']
                            + ["-I" + d for d in sdl_inc + imgui_inc]
                            + (["-std=gnu++20", "-femulated-tls"] if cxx else []), capture_output=True, text=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
+        glue_runs = list(ex.map(glue_compile, glue_srcs))
+    for src, r in zip(glue_srcs, glue_runs):
+        o = os.path.join(OUT, "gfx__" + os.path.basename(src) + ".o")
         if r.returncode != 0:
             print(r.stderr[:3000])
             return 1
@@ -225,11 +279,9 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
         win_plain_names(o, asm_only=True)
         gen.append(o)
     link = os.path.join(OUT, "gfx_link.rsp")
-    with open(link, "w") as f:
-        f.write(tc.slashes("\n".join(["-static", "-fcommon", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase", "-Wl,-T," + script, "-Wl,-T," + bss_ld]
+    write_link_inputs(link, tc.slashes("\n".join(["-static", "-fcommon", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase", "-Wl,-T," + script, "-Wl,-T," + bss_ld]
                           + gen + port_objs + objs + defsyms + [f"-Wl,--defsym,{n}=_{n}" for n in data]
-                          + [os.path.join(ROOT, "build", "musyx-win32", "libmusyxRD.a")] + ([WIN_ZLIB] if os.path.exists(WIN_ZLIB) else []) + ["-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]) + "\n"))
-    print(f"link inputs for CMake: {os.path.relpath(link, ROOT)}")
+                          + [os.path.join(ROOT, "build", "musyx-win32", "libmusyxRD.a")] + ([win_zlib()] if os.path.exists(win_zlib()) else []) + ["-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]) + "\n"))
     return 0
 
 
@@ -290,8 +342,168 @@ def win_ir(text):
     return _WIN_LINKAGE.sub(r"\1", text)
 
 
+# The unit cache. Compiling the game's units is most of what this script
+# does, and between two builds almost none of them change. Next to each
+# object `X.o` are kept
+#
+#   X.o.unit       the object as compile_unit() left it (the steps after the
+#                  compile rename symbols in X.o itself, so X.o cannot be
+#                  compiled "on top of")
+#   X.o.unit.json  what it was made from: a key (compiler, target, flags, the
+#                  scripts that rewrite the IR, the unit's patch) and the
+#                  SHA-256 of every file the compiler read, headers included
+#                  (its own list, -MD)
+#
+# A unit is compiled again when the key or any of those files differs;
+# contents are compared, not times, so a fresh checkout or a restored copy of
+# the directory is as good as the one that was built. MKGP2PC_NO_UNIT_CACHE=1
+# (or --no-cache) compiles everything once more. docs/port/build.md, "What is
+# rebuilt".
+CACHE_FORMAT = "1"
+UNIT_CACHE = not os.environ.get("MKGP2PC_NO_UNIT_CACHE")
+_hashes = {}
+_tools_key = {}
+SYMBOLS = os.path.join(ROOT, "config", "GNLJ82", "symbols.txt")
+
+
+def file_hash(path):
+    """SHA-256 of a file's contents, None when it cannot be read."""
+    try:
+        st = os.stat(path)
+        k = (path, st.st_mtime_ns, st.st_size)
+        if k not in _hashes:
+            with open(path, "rb") as f:
+                _hashes[k] = hashlib.sha256(f.read()).hexdigest()
+        return _hashes[k]
+    except OSError:
+        return None
+
+
+def tools_key(target):
+    """Everything that decides a unit's object besides the unit: the
+    compiler, the target, the modules that prepare the source and rewrite
+    the IR, and the functions of this file that do the compiling. (The rest
+    of this file works on the objects afterwards and is not part of it.)"""
+    k = (target, WIN, GFX)
+    if k not in _tools_key:
+        h = hashlib.sha256()
+        version = subprocess.run(["clang", "--version"], capture_output=True, text=True).stdout
+        tools = ""
+        if WIN:   # win_plain_names
+            tools = "".join(subprocess.run([t, "--version"], capture_output=True, text=True).stdout for t in ("llvm-nm", "llvm-objcopy"))
+        for part in (CACHE_FORMAT, version, tools, repr(k), cc.COMPAT, OUT, file_hash(SYMBOLS) or "",
+                     _WIN_LINKAGE.pattern, _WIN_COMDAT.pattern):
+            h.update(part.encode() + b"\0")
+        for mod in (cc, source_patches, sjis_literals, mwcc_cxx_abi, mwcc_byvalue, mwcc_data_layout,
+                    mwcc_int_div, mwcc_struct_return, mwcc_fifo, tc):
+            h.update((file_hash(mod.__file__) or "").encode() + b"\0")
+        for fn in (compile_unit, win_ir, win_plain_names, asm_name):
+            h.update(inspect.getsource(fn).encode() + b"\0")
+        _tools_key[k] = h.hexdigest()
+    return _tools_key[k]
+
+
+def unit_key(path, target):
+    patch = source_patches.patch_for(path)
+    parts = [tools_key(target), path, json.dumps(cc.base_flags(path)),
+             str(path in cc.configure_lang_cxx()), (file_hash(patch) or "") if patch else "no patch"]
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()
+
+
+def depfile_inputs(dep):
+    """The files named after the colon of a Make dependency file."""
+    text = open(dep, encoding="utf-8", errors="surrogateescape").read()
+    text = text.replace("\\\r\n", " ").replace("\\\n", " ")
+    text = text.split(": ", 1)[1] if ": " in text else ""
+    out, cur, i = [], "", 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and text[i + 1:i + 2] in (" ", "#"):
+            cur += text[i + 1]
+            i += 2
+            continue
+        if c == "$" and text[i + 1:i + 2] == "$":
+            cur += "$"
+            i += 2
+            continue
+        if c.isspace():
+            if cur:
+                out.append(cur)
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    if cur:
+        out.append(cur)
+    return out
+
+
+def _same_file(a):
+    return os.path.normcase(os.path.normpath(os.path.join(ROOT, a)))
+
+
+def cache_restore(obj, key):
+    """Put the kept object of an unchanged unit back; False when the unit
+    has to be compiled."""
+    try:
+        with open(obj + ".unit.json", encoding="utf-8") as f:
+            m = json.load(f)
+    except (OSError, ValueError):
+        return False
+    if m.get("key") != key or not os.path.exists(obj + ".unit") or not os.path.exists(obj[:-2] + ".ll"):
+        return False
+    for name, h in m.get("inputs", []):
+        if file_hash(os.path.join(ROOT, name)) != h:
+            return False
+    shutil.copyfile(obj + ".unit", obj)
+    return True
+
+
+def cache_forget(obj):
+    for f in (obj + ".unit.json", obj + ".unit"):
+        if os.path.exists(f):
+            os.remove(f)
+
+
+def cache_keep(obj, key, path, dep, generated):
+    """Remember a freshly compiled object and what it was made from."""
+    made = {_same_file(g) for g in generated}
+    names = [path] + [n for n in depfile_inputs(dep) if _same_file(n) not in made and _same_file(n) != _same_file(path)]
+    inputs = []
+    for name in names:
+        h = file_hash(os.path.join(ROOT, name))
+        if h is None:
+            return   # something the compiler read is gone already: nothing to compare with next time
+        inputs.append([name, h])
+    shutil.copyfile(obj, obj + ".unit")
+    with open(obj + ".unit.json.tmp", "w", encoding="utf-8") as f:
+        json.dump({"key": key, "inputs": inputs}, f)
+    os.replace(obj + ".unit.json.tmp", obj + ".unit.json")
+
+
+COMPILED = []   # units compiled in this run (the others came from the cache)
+
+
 def compile_one(path, target):
     obj = os.path.join(OUT, path.replace("/", "__") + ".o")
+    key = unit_key(path, target)
+    if UNIT_CACHE and cache_restore(obj, key):
+        return path, obj
+    cache_forget(obj)
+    COMPILED.append(path)
+    dep, generated = obj[:-2] + ".d", []
+    if os.path.exists(dep):
+        os.remove(dep)
+    result = compile_unit(path, target, obj, dep, generated)
+    if result[1] and os.path.exists(dep):
+        cache_keep(obj, key, path, dep, generated)
+    return result
+
+
+def compile_unit(path, target, obj, dep, generated):
+    """Compile one unit to `obj`. `dep` receives the compiler's list of the
+    files it read; the copies of the source written here on the way are
+    added to `generated`."""
     # -fshort-wchar: the game's wchar_t has 16 bits (card names, panel
     # labels); with the host's 32 the structs that hold such text grow and
     # no longer fit the sizes other units allocate for them.
@@ -315,6 +527,7 @@ def compile_one(path, target):
     patched = obj[:-2] + ".patched" + os.path.splitext(path)[1]
     if source_patches.patched_source(path, patched):
         src_abs = c_in = patched
+        generated.append(patched)
         cmd += ["-I", os.path.dirname(os.path.join(ROOT, path))]
     # Shift-JIS literals (port/tools/sjis_literals.py): the matching build
     # converts each file to Shift-JIS before MWCC sees it; here the text of
@@ -324,6 +537,7 @@ def compile_one(path, target):
         if c_in == path:
             cmd += ["-I", os.path.dirname(os.path.join(ROOT, path))]
         src_abs = c_in = sjis
+        generated.append(sjis)
     src_in = c_in
     if path.endswith(".cpp"):
         keep = sorted(set(re.findall(r'^extern "C" inline [\w \*]+?\b(\w+)\(', open(os.path.join(ROOT, path), encoding="utf-8", errors="replace").read(), re.M)))
@@ -334,13 +548,17 @@ def compile_one(path, target):
                 for i, n in enumerate(keep):
                     f.write(f"static void *const mkgp2pc_keep_{i} __attribute__((used)) = (void *)&{n};\n")
             src_in = wrap
+            generated.append(wrap)
     cmd += ["-include", cc.COMPAT]
+    cxx = cc.is_cxx(path, target)
     # -Dinline=: in C, MWCC also emits an `inline` function as an ordinary
     # one where it is called without being inlined. C99 leaves the caller of
     # a plain `inline` function without a definition, GNU89 the caller of an
     # `extern inline` one, and the sources use both spellings.
-    cmd += ["-x", "c++", "-std=gnu++98"] if cc.is_cxx(path, target) else ["-x", "c", "-std=gnu99", "-Dinline=", "-Wno-error=implicit-function-declaration", "-Wno-error=implicit-int", "-Wno-error=int-conversion", "-Wno-error=incompatible-pointer-types"]
-    if cc.is_cxx(path, target):
+    cmd += ["-x", "c++", "-std=gnu++98"] if cxx else ["-x", "c", "-std=gnu99", "-Dinline=", "-Wno-error=implicit-function-declaration", "-Wno-error=implicit-int", "-Wno-error=int-conversion", "-Wno-error=incompatible-pointer-types"]
+    # -MD -MF: the list of files read, for the unit cache
+    cmd += ["-MD", "-MF", dep]
+    if cxx:
         # C++: through LLVM IR, rewritten to MWCC's vtable conventions
         # (port/tools/mwcc_cxx_abi.py, docs/port/census.md section 13)
         ll = obj[:-2] + ".ll"
@@ -509,7 +727,7 @@ def write_stubs(missing, groups, path):
             host.add("atexit")
         r = subprocess.run(["llvm-nm", "-g", "--defined-only", "--format=posix"] +
                            [os.path.join(libdir, n) for n in ("libmsvcrt.a", "libmingwex.a", "libmingw32.a", "crt2.o")] +
-                           ([WIN_ZLIB] if os.path.exists(WIN_ZLIB) else []),
+                           ([win_zlib()] if os.path.exists(win_zlib()) else []),
                            capture_output=True, text=True)
         have = {l.split()[0][1:] for l in r.stdout.splitlines()
                 if len(l.split()) >= 2 and l.startswith("_") and l.split()[1] == "T"}
@@ -895,10 +1113,14 @@ def main():
                          "(needs the i686 MinGW-w64 toolchain)")
     ap.add_argument("--gfx", action="store_true",
                     help="objects and link inputs for the rendering executable in build/pc-gfx "
-                         "(Linux; needs Aurora's libraries in build/aurora32, see docs/port/build.md)")
+                         "(needs Aurora's libraries, built first from port/gfx; see docs/port/build.md)")
+    ap.add_argument("--no-cache", action="store_true",
+                    help="compile every unit, also those whose inputs did not change (same as MKGP2PC_NO_UNIT_CACHE=1)")
     args = ap.parse_args()
     target = cc.TARGET
-    global OUT, WIN, GFX
+    global OUT, WIN, GFX, UNIT_CACHE
+    if args.no_cache:
+        UNIT_CACHE = False
     if args.gfx:
         GFX = True
         OUT = os.path.join(ROOT, "build", "pc-gfx")
@@ -923,6 +1145,8 @@ def main():
     files = sorted(f for f in files if f not in REPLACED)
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
         built = dict(ex.map(lambda p: compile_one(p, target), files))
+    print(f"units compiled: {len(COMPILED)} of {len(files)}"
+          + (f" (the other {len(files) - len(COMPILED)}: inputs unchanged, object kept from an earlier run)" if len(COMPILED) < len(files) else ""), flush=True)
     objs = [o for o in built.values() if o]
 
     renamed = unsuffix_objects(objs)
@@ -1159,11 +1383,11 @@ def main():
         ours = {l.split()[0] for l in pout.splitlines() if len(l.split()) >= 2}
         if GFX:
             # what Aurora's libraries and port/gfx provide is not stubbed
-            adir = "aurora-win32" if WIN else "aurora32"
-            libs = [f for f in (os.path.join(ROOT, "build", adir, f"libaurora_{n}.a") for n in ("core", "gx", "vi"))
+            adir = aurora_tree()[1]
+            libs = [f for f in (os.path.join(adir, f"libaurora_{n}.a") for n in ("core", "gx", "vi"))
                     if os.path.exists(f)]   # the ones port/gfx/CMakeLists.txt links
             if not libs:
-                print(f"build/{adir} has no Aurora libraries; build them first (docs/port/build.md)")
+                print(f"{os.path.relpath(adir, ROOT)} has no Aurora libraries; build them first (docs/port/build.md)")
                 return 1
             # the MusyX PC library (port/extern/musyx) answers the game's snd* calls
             musyx_lib = os.path.join(ROOT, "build", "musyx-win32" if WIN else "musyx32", "libmusyxRD.a")
@@ -1430,11 +1654,9 @@ def main():
                     return 1
                 gen.append(o)
             link = os.path.join(OUT, "gfx_link.rsp")
-            with open(link, "w") as f:
-                f.write("\n".join(["-no-pie", "-fcommon", "-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld]
+            write_link_inputs(link, "\n".join(["-no-pie", "-fcommon", "-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld]
                                   + gen + port_objs + objs + defsyms + ["-Wl,--wrap=" + n for n in GFX_WRAPPED + GAME_WRAPPED + ("main",)]
                                   + [musyx_lib, "-lz", "-lm", "-lpthread", "-Wl,--allow-multiple-definition", "-Wl,--no-warn-rwx-segments"]) + "\n")
-            print(f"link inputs for CMake: {os.path.relpath(link, ROOT)}")
             return 0
         if WIN:
             # the host C++ runtime's names carry the COFF underscore
@@ -1456,7 +1678,7 @@ def main():
             # (port/nogfx/os_min.c). Static, so that the executable needs no
             # MinGW runtime DLLs next to it.
             cmd = ["clang", "-target", WIN_TARGET] + (["-fuse-ld=bfd"] if os.name == "nt" else []) + ["-g", "-static", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase", "-Wl,-T," + script, "-Wl,-T," + bss_ld,
-                   "-o", exe] + gen + port_objs + ["@" + rsp] + defsyms + ([WIN_ZLIB] if os.path.exists(WIN_ZLIB) else []) + ["-lstdc++", "-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]
+                   "-o", exe] + gen + port_objs + ["@" + rsp] + defsyms + ([win_zlib()] if os.path.exists(win_zlib()) else []) + ["-lstdc++", "-lwinpthread", "-lws2_32", "-lwinhttp", "-Wl,--allow-multiple-definition"]
         else:
           cmd = ["clang", "-m32", "-O0", "-g", "-fcommon", "-no-pie", "-Wl,--version-script=" + private, "-Wl,-T," + script, "-Wl,-T," + bss_ld, "-o", exe, stubs, thunks] + port_objs + [
                  "@" + rsp] + defsyms + ["-lm", "-lpthread", "-lstdc++"] + (["-lz"] if os.path.exists("/usr/lib32/libz.so") else []) + [ "-Wl,--allow-multiple-definition", "-Wl,--no-warn-rwx-segments"]
