@@ -137,7 +137,7 @@ TOOLS = [
         "name": "mkgp2_send",
         "description": "Send commands to one running copy of mkgp2-pc through its development control port and return the answers. "
                        "Commands (one string each): status | karts | overlay | press <button> [frames] | hold <button> | release <button|all> | "
-                       "steer <-1..1> | accel <0..1> | brake <0..1> | wait <frames> | pause | resume | step | coin | card | back | menu | dump | "
+                       "steer <-1..1> | accel <0..1> | brake <0..1> | autodrive on|off (the kart follows the course by itself during a race) | wait <frames> | pause | resume | step | coin | card | back | menu | dump | "
                        "debug | sym <name> | read|u32|u16|f32 <symbol[+offset]|address> [count] | quit. "
                        "Buttons: item (also 'decide' in menus), cancel, left, right, accel, brake, test, service, devup, devdown, devstart, devsub. "
                        "The game runs at 60 frames a second; 'wait' holds the following commands back until that many frames have passed.",
