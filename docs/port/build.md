@@ -117,18 +117,21 @@ docs/port/census.md section 20. It has been linked but not run yet.
 ## The game code with rendering
 
 ```sh
-python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --gfx --link
 cmake -S port/gfx -B build/pc-gfx/cmake -G Ninja <32-bit settings> -DAURORA_DAWN_PROVIDER=package -DAURORA_DAWN_PACKAGE_URL=<url below>
-cmake --build build/pc-gfx/cmake
+cmake --build build/pc-gfx/cmake --target aurora_core aurora_gx aurora_vi
+python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --gfx --link
+cmake --build build/pc-gfx/cmake --target mkgp2-gfx
 MKGP2_ISO=/path/to/the.iso build/pc-gfx/cmake/mkgp2-gfx
 ```
 
-The first command compiles the game objects and writes
-`build/pc-gfx/gfx_link.rsp`; the CMake project `port/gfx` builds Aurora and
-links both. `link_census.py --gfx` reads the symbol lists of a standalone
-Aurora build in `build/aurora32` (same settings, source directory
-`port/extern/aurora`), so that one has to exist first. The 32-bit settings
-used on 64-bit Linux:
+One CMake tree, the project `port/gfx` with Aurora as a subdirectory, built
+in two goes: Aurora's libraries first, because `link_census.py --gfx` reads
+their symbol lists; then the script compiles the game objects and writes
+`build/pc-gfx/gfx_link.rsp`, and the last command links. (Until 2026-12 the
+scripts built Aurora a second time, standalone, in `build/aurora32` or
+`build/aurora-win32`, only for those lists. Such a tree is still read when
+the `port/gfx` tree has no libraries; otherwise it can be deleted.) The
+32-bit settings used on 64-bit Linux:
 `-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_FLAGS="-m32 -msse2" -DCMAKE_CXX_FLAGS="-m32 -msse2 -Wno-c++11-narrowing" -DCMAKE_SYSTEM_PROCESSOR=i686 -DCMAKE_LIBRARY_ARCHITECTURE=i386-linux-gnu`
 with `PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig`
 and the i386 development packages of X11, Wayland, GL/EGL, udev, abseil,
@@ -136,8 +139,8 @@ freetype, sqlite3, png and zlib. Without a display it runs under Xvfb with
 Mesa's software GL. `MKGP2PC_FRAMES=N` exits after N frames. What the build
 does is described in docs/port/census.md section 21.
 
-`port/docker/build-linux32.sh` runs all of this in order (standalone Aurora,
-MusyX, game objects, `mkgp2-gfx`) and lists the Ubuntu 24.04 packages in its
+`port/docker/build-linux32.sh` runs all of this in order (Aurora, MusyX,
+game objects, `mkgp2-gfx`) and lists the Ubuntu 24.04 packages in its
 header. Where release archives cannot be downloaded but git clones can, set
 `MKGP2PC_DEPS=<dir>` holding clones named `fmt` (12.1.0), `imgui`
 (v1.91.9b-docking), `sdl` (release-3.4.20), `tracy` (v0.14.1) and `xxhash`
@@ -149,12 +152,46 @@ Cross-built on Linux with clang and the MinGW-w64 runtime, like the
 no-graphics Windows build. Linked, not run yet.
 
 ```sh
-cmake -S port/extern/aurora -B build/aurora-win32 -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/port/gfx/cmake/mingw-i686.cmake <settings>
-cmake --build build/aurora-win32        # the example program may fail to link; the libraries are what is needed
-python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --gfx --os windows --link
 cmake -S port/gfx -B build/pc-gfx-win/cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/port/gfx/cmake/mingw-i686.cmake <settings>
-cmake --build build/pc-gfx-win/cmake    # mkgp2-gfx.exe
+cmake --build build/pc-gfx-win/cmake --target aurora_core aurora_gx aurora_vi
+python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --gfx --os windows --link
+cmake --build build/pc-gfx-win/cmake --target mkgp2-gfx    # mkgp2-gfx.exe
 ```
+
+### What is rebuilt
+
+A second build in the same clone redoes only what changed; a build from
+nothing is the slow one (measured 2026-12-22 on a 4-core cloud machine,
+Windows cross build: 6.5 minutes from nothing before this section existed,
+about 40 seconds with nothing changed after it).
+
+- Aurora, MusyX and what Aurora fetches: CMake and Ninja, by file times
+  and the compiler's own header lists, as usual. `MKGP2PC_CCACHE=1` (ccache
+  on `PATH`, or the variable holds its path) makes `build_win32.py` compile
+  them through ccache; that is for builds that start from an empty `build/`
+  every time, as in CI.
+- The game's units (`link_census.py`): beside each object `X.o` the script
+  keeps `X.o.unit`, the object as the compiler left it, and `X.o.unit.json`,
+  the SHA-256 of every file the compiler read for it (the unit, its patch
+  under `port/patches`, and every header, from clang's `-MD` list) and a
+  key made of the compiler version, the target, the unit's flags, the
+  modules that rewrite the IR (`mwcc_*.py`, `source_patches.py`,
+  `sjis_literals.py`, `compile_census.py`, `win_toolchain.py`), the
+  compiling functions of `link_census.py` and `config/GNLJ82/symbols.txt`.
+  A unit is compiled again when any of these differs. Contents are
+  compared, not file times: switching branches back and forth, a fresh
+  checkout or a restored copy of the directory compile nothing that did
+  not change. The first line of the script's output says how many units
+  were compiled. Everything after the compile (symbol renames, stubs, link
+  inputs) runs every time, on fresh copies of the kept objects.
+- `--no-cache` (or `MKGP2PC_NO_UNIT_CACHE=1`) compiles every unit once
+  more. Not covered: a new header that takes the place of one found later
+  on the include path (same name, earlier directory) is not noticed by
+  units compiled before it existed; use `--no-cache` then.
+- CI (`.github/workflows/port.yml`, job `windows`) carries ccache's
+  directory and the kept units from run to run with `actions/cache`. Both
+  hold only what was compiled from this repository with the public
+  toolchain.
 
 Settings: `-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS=-msse2
 -DCMAKE_CXX_FLAGS="-msse2 -Wno-c++11-narrowing -femulated-tls -I$PWD/port/gfx/cmake/mingw-case"
@@ -238,7 +275,7 @@ Differences from the cloud build:
 - `clang-tools` is installed: CMake 3.28 scans SDL's C++ sources for
   modules and stops without `clang-scan-deps`.
 - `link_census.py` finds SDL's headers in
-  `build/aurora-win32/_deps/sdl-src/include` when
+  `build/pc-gfx-win/cmake/_deps/sdl-src/include` when
   `FETCHCONTENT_SOURCE_DIR_SDL` was not given.
 
 Checked 2026-11-11 on Windows 11 (RTX 3060 Ti, D3D12): the executable built
@@ -265,7 +302,7 @@ The same build runs on Windows itself, from an ordinary PowerShell:
 result is the same set of files in `build\pc-gfx-win\dist` as the WSL build
 gives. Unlike `wsl-build.ps1`, which builds a committed ref in its own
 clone, this builds the working tree of the clone it is started in, and its
-build trees (`build\aurora-win32`, `build\musyx-win32`, `build\pc-gfx-win`)
+build trees (`build\musyx-win32`, `build\pc-gfx-win`)
 are in that clone.
 
 Needs on the PC: Git and Python 3.8 or later on `PATH`, about 6 GB of disk,
@@ -675,11 +712,11 @@ Ubuntu 24.04 source packages: abseil 20240722.0, freetype 2.13.2, sqlite
 `/usr/i686-w64-mingw32/lib/libdxgi.a`; `libcomsuppw.a` is
 `i686-w64-mingw32-ar rcs` of one object compiled from an empty function.
 
-Two trees are configured with the same options: `build/aurora-win32` from
-`port/extern/aurora` (first; `link_census.py --gfx --os windows` reads
-Aurora's libraries, SDL's include path and `_deps/zlib-build/libzlib.dll.a`
-from it), then, after `link_census.py ... --gfx --os windows --link` wrote
-the link inputs, `build/pc-gfx-win/cmake` from `port/gfx`. nlohmann_json
+(2026-11-11: two trees were configured with the same options,
+`build/aurora-win32` from `port/extern/aurora` first, then
+`build/pc-gfx-win/cmake` from `port/gfx`. Since 2026-12-22 there is only the
+second; `link_census.py --gfx --os windows` reads Aurora's libraries, SDL's
+include path and `_deps/zlib-build/libzlib.dll.a` from it.) nlohmann_json
 is the one dependency still fetched from the network at configure time.
 
     PKG_CONFIG_LIBDIR=<empty dir> cmake -S port/gfx -B build/pc-gfx-win/cmake -G Ninja \

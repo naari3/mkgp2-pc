@@ -42,8 +42,10 @@ The matching build of the repository root (`configure.py`, `ninja`,
 needed for port work. Its CI workflow is switched off in this repository.
 
 Many agents on one machine: one `git worktree` (or clone) per agent with its
-own `build/`. The Aurora build trees (`build/aurora32`, `build/aurora-win32`)
-are the slow part and do not depend on the game: copy them from a built tree.
+own `build/`. Aurora (inside `build/pc-gfx/cmake`, `build/pc-gfx-win/cmake`)
+is the slow part and does not depend on the game. The game's units are
+compiled again only where their inputs changed (docs/port/build.md, "What is
+rebuilt").
 
 ## 2. What to read, in this order
 

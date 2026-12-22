@@ -47,8 +47,18 @@ jobs:
             libdbus-1-dev libibus-1.0-dev libudev-dev libpipewire-0.3-dev \
             libwayland-dev libdecor-0-dev liburing-dev
 
+      # Compiler outputs of earlier runs (Aurora and what it fetches change
+      # rarely); ccache compares preprocessed sources, so nothing stale is used.
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: port-linux
+          max-size: 300M
+
       - name: Configure
-        run: cmake -S port -B build/pc -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -S port -B build/pc -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
         run: cmake --build build/pc
@@ -59,6 +69,11 @@ jobs:
   # The whole game for 32-bit Windows, built on Windows itself
   # (port/windows/build.ps1; docs/port/build.md, "Building on Windows
   # without WSL"). Nothing is uploaded: the job only shows that it builds.
+  # Two caches carry compiler outputs from run to run, both made from this
+  # repository and the public toolchain alone (no disc, no MSL headers):
+  # ccache for Aurora, and the game units' objects, which link_census.py
+  # reuses only where the unit and every header it reads are unchanged
+  # (docs/port/build.md, "What is rebuilt").
   windows:
     if: github.repository == 'naari3/mkgp2-pc'
     runs-on: windows-2022
@@ -75,8 +90,26 @@ jobs:
           path: build/toolchain/*.zip
           key: winlibs-i686-gcc-13.2.0-llvm-18.1.3-msvcrt-11.0.1-r7
 
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: port-windows
+          max-size: 500M
+
+      - name: Game units (cache)
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/pc-gfx-win/*.ll
+            build/pc-gfx-win/*.o.unit
+            build/pc-gfx-win/*.o.unit.json
+          key: port-windows-units-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: port-windows-units-
+
       - name: Build
         shell: pwsh
+        env:
+          MKGP2PC_CCACHE: "1"
         run: .\port\windows\build.ps1 -KeepArchive
 
       # No disc image here, so the game cannot start; this only shows whether

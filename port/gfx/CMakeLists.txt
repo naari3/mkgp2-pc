@@ -19,8 +19,11 @@ else ()
   set(_mkgp2_out pc-gfx)
 endif ()
 set(MKGP2_LINK_RSP "${MKGP2_ROOT}/build/${_mkgp2_out}/gfx_link.rsp" CACHE FILEPATH "link inputs from link_census.py --gfx")
+# The file is written after Aurora's libraries of this tree are built
+# (link_census.py reads their symbol lists), so it may be missing when this
+# is configured; only the link of mkgp2-gfx needs it.
 if (NOT EXISTS "${MKGP2_LINK_RSP}")
-  message(FATAL_ERROR "${MKGP2_LINK_RSP} is missing. Run: python3 port/tools/link_census.py <dirs> --gfx --link")
+  message(STATUS "${MKGP2_LINK_RSP} is not there yet. Build aurora_core aurora_gx aurora_vi, run: python3 port/tools/link_census.py <dirs> --gfx --link, then build mkgp2-gfx")
 endif ()
 
 # The game has its own DVD, CARD and THP layers.

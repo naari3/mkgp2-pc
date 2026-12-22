@@ -20,6 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -28,14 +29,20 @@ import win_toolchain as tc  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 WINDOWS_HOST = os.name == "nt"
 DIRS = ["game", "sound", "ui", "util", "resource", "triforce", "sysdolphin"]
-DAWN_URL = ("https://github.com/naari3/mkgp2-pc/releases/download/"
-            "dawn32-1155e0ed531126f33a1279afa029349651ca1c93-r2/dawn-windows-x86.tar.gz")
+# MKGP2PC_DAWN_URL: another place for the same archive (a file:// URL where
+# release downloads are refused)
+DAWN_URL = os.environ.get("MKGP2PC_DAWN_URL") or (
+    "https://github.com/naari3/mkgp2-pc/releases/download/"
+    "dawn32-1155e0ed531126f33a1279afa029349651ca1c93-r2/dawn-windows-x86.tar.gz")
 TARGET = "i686-w64-windows-gnu"
 # Windows 10, said explicitly: the default of MinGW-w64's headers depends on
 # who packaged them (see WIN_VERSION in link_census.py).
 WIN_VERSION = "-D_WIN32_WINNT=0x0A00"
 DLLS = ("webgpu_dawn.dll", "dxcompiler.dll", "dxil.dll", "SDL3.dll", "libpng16.dll", "libzlib1.dll")
 SEED = "initial_pipeline_cache.db"
+# What port/gfx/CMakeLists.txt links of Aurora; link_census.py reads these
+# libraries (and zlib's import library, which they bring along).
+AURORA_LIBS = ("aurora_core", "aurora_gx", "aurora_vi")
 
 
 def path(*parts):
@@ -44,8 +51,18 @@ def path(*parts):
     return tc.slashes(os.path.join(ROOT, *parts))
 
 
-def step(text):
-    print(f"\n== {text}", flush=True)
+_step = None
+
+
+def step(text=None):
+    """Announce the next step; says how long the one before took."""
+    global _step
+    now = time.monotonic()
+    if _step:
+        print(f"({_step[0]}: {now - _step[1]:.0f} s)", flush=True)
+    _step = (text, now) if text else None
+    if text:
+        print(f"\n== {text}", flush=True)
 
 
 def run(cmd, check=True, **kw):
@@ -93,6 +110,17 @@ def aurora_args(extra):
         "-DAURORA_SDL3_PROVIDER=vendor",
         "-DAURORA_DAWN_PROVIDER=package", "-DAURORA_DAWN_PACKAGE_URL=" + DAWN_URL,
     ]
+    # MKGP2PC_CCACHE=1 (or the path of the program): compile through ccache.
+    # For builds that start from an empty build directory every time (CI);
+    # a build directory that is kept is as fast without it.
+    ccache = os.environ.get("MKGP2PC_CCACHE")
+    if ccache:
+        ccache = shutil.which("ccache" if ccache == "1" else ccache)
+        if not ccache:
+            raise SystemExit("MKGP2PC_CCACHE is set, but ccache was not found")
+        # (precompiled headers, which SDL uses, are files ccache cannot vouch for)
+        args += ["-DCMAKE_C_COMPILER_LAUNCHER=" + tc.slashes(ccache), "-DCMAKE_CXX_COMPILER_LAUNCHER=" + tc.slashes(ccache),
+                 "-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON"]
     # Where release archives cannot be downloaded (git clones still can):
     # MKGP2PC_DEPS=<dir> with clones fmt, imgui, sdl, tracy, xxhash, as in
     # build-linux32.sh; also taken from there when present (docs/port/build.md,
@@ -198,11 +226,12 @@ def main():
     os.environ["PYTHONUTF8"] = "1"
     cmake_args = aurora_args(extra)
 
-    step("Aurora (standalone; link_census.py reads its symbol lists)")
-    run(["cmake", "-S", "port/extern/aurora", "-B", "build/aurora-win32"] + cmake_args)
-    # Aurora's example program may fail to link; only the libraries are needed.
-    if run(["cmake", "--build", "build/aurora-win32", "--", "-k", "0"], check=False) != 0:
-        print("(some Aurora targets failed; continuing with the libraries)")
+    # One CMake tree (port/gfx, with Aurora as a subdirectory) is built in
+    # two goes: Aurora's libraries first, because link_census.py reads their
+    # symbol lists, and the executable once the link inputs exist.
+    step("Aurora")
+    run(["cmake", "-S", "port/gfx", "-B", "build/pc-gfx-win/cmake"] + cmake_args)
+    run(["cmake", "--build", "build/pc-gfx-win/cmake", "--target"] + list(AURORA_LIBS))
 
     step("MusyX")
     run(["cmake", "-S", "port/extern/musyx", "-B", "build/musyx-win32", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
@@ -215,7 +244,6 @@ def main():
     run([sys.executable, os.path.join(HERE, "link_census.py")] + DIRS + ["--gfx", "--os", "windows", "--link"])
 
     step("mkgp2-gfx.exe")
-    run(["cmake", "-S", "port/gfx", "-B", "build/pc-gfx-win/cmake"] + cmake_args)
     run(["cmake", "--build", "build/pc-gfx-win/cmake", "--target", "mkgp2-gfx"])
 
     step("Collect")
@@ -239,6 +267,7 @@ def main():
     build_hires(dist)
     step("Imported DLLs")
     check_imports(dist)
+    step()
     for name in sorted(os.listdir(dist)):
         full = os.path.join(dist, name)
         if os.path.isfile(full):
