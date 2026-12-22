@@ -938,10 +938,16 @@ static Sock* sock(uint32_t s) {
   return &s_sock[s];
 }
 
+/* Numbers are handed out in turn, not lowest first: a number that was closed
+ * (or lost when the link was switched off) is not given to the next socket
+ * while some object of the game may still hold it and use it once more. */
 static int new_sock(Kind kind) {
-  for (int i = 1; i < MAX_SOCKETS; i++) { /* 0 stays free: the game uses slot 0 for calls without a socket */
+  static int last;
+  for (int n = 1; n < MAX_SOCKETS; n++) { /* 0 stays free: the game uses slot 0 for calls without a socket */
+    int i = (last + n - 1) % (MAX_SOCKETS - 1) + 1;
     if (s_sock[i].kind == FREE) {
       Sock* k = &s_sock[i];
+      last = i;
       memset(k, 0, sizeof(*k));
       k->kind = kind;
       k->chan = -1;
@@ -2008,6 +2014,11 @@ void mkgp2pc_netlink_set_active(int on) {
   }
   TRACE("link %s", on ? "on" : "off");
 }
+
+/* Does the game's socket number name a socket here? After the link was
+ * switched off none of the numbers the game's link objects still hold does
+ * (only the camera's sockets stay). */
+int mkgp2pc_netlink_socket_open(int s) { return s >= 0 && s < MAX_SOCKETS && s_sock[s].kind != FREE; }
 
 /* Bit k: cabinet k+1 was heard in the last 3 s, on this PC or on the network.
  * This copy's own number is not in it (unless mkgp2pc_netlink_address_ok()

@@ -1,6 +1,6 @@
 --- a/src/game/clFlowTitle_PollEntry.cpp
 +++ b/src/game/clFlowTitle_PollEntry.cpp
-@@ -22,6 +22,51 @@ struct EntryWait {
+@@ -22,6 +22,84 @@ struct EntryWait {
      int next;
  };
  
@@ -14,10 +14,42 @@
 +int mkgp2pc_linkflow_choose(int left, int right, int decide);
 +int mkgp2pc_linkflow_begin(int taken);
 +int mkgp2pc_netlink_address_ok(void);
++int mkgp2pc_netlink_socket_open(int s);
++void mkgp2pc_acsock_forget(int s);
++int Backup_PublishShadowCopy_Inline(void);
++void *memcpy(void *, const void *, unsigned long);
 +int PcbIdToIpAndModify(int id);
 +int PcbComm_Shutdown(void);
 +int PCBComm_Init(void);
 +extern signed char g_backupData[];
++}
++/* What the link objects of the last network game left behind. The port
++ * switches the link off in the attract loop, which takes every socket away
++ * under them; the arcade program never loses its sockets that way. Two
++ * things then survive PcbComm_Shutdown and reach the new objects:
++ *  - the listener's socket number. Its destructor leaves the socket open for
++ *    the next listener when it was waiting for a connection (the number goes
++ *    through the backup record, PcbListener's constructor takes it from
++ *    there). Here that socket is gone, and the number is soon given to a new
++ *    socket, which the new listener then closes as its own;
++ *  - requests that were never answered for (the listener's accept): the
++ *    socket library keeps such a socket number busy, so every call for a new
++ *    socket with that number fails unseen, and a connection reads the old
++ *    request's answer as the answer to its connect.
++ * Seen as: one cabinet connects, the other never tries again, and the entry
++ * screen ends in the arcade program's link error screen. */
++static void PortForgetOldLink(void) {
++    int handed;
++    int s;
++    memcpy(&handed, g_backupData + 4, 4);
++    if (handed != -1 && !mkgp2pc_netlink_socket_open(handed)) {
++        handed = -1;
++        memcpy(g_backupData + 4, &handed, 4);
++        Backup_PublishShadowCopy_Inline();
++    }
++    for (s = 1; s < 64; s++) {
++        if (!mkgp2pc_netlink_socket_open(s)) mkgp2pc_acsock_forget(s);
++    }
 +}
 +/* The link is switched on, a free cabinet number goes where the test menu
 + * keeps the PCB ID, and the game's link objects start again as they do
@@ -32,6 +64,7 @@
 +    }
 +    if (id == 0) return 0;
 +    PcbComm_Shutdown();
++    PortForgetOldLink();
 +    PCBComm_Init();
 +    return 1;
 +}
@@ -52,7 +85,7 @@
  extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
      unsigned char ready;
      InputPlayer *player;
-@@ -35,6 +80,12 @@ extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
+@@ -35,6 +113,12 @@ extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
          ready = 1;
      }
      player = InputMgr_GetPlayer(GetInputManager(), 0);
@@ -65,7 +98,7 @@
      confirmed = 0;
      if (g_noCreditAtTitle == 1) {
          if (player->IsPressed(0x2100) && CreditMgr_TryConfirmPlay(0)) {
-@@ -45,6 +96,16 @@ extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
+@@ -45,6 +129,16 @@ extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
      }
      if (confirmed) {
          g_playConfirmed = 1;
