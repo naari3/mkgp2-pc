@@ -236,8 +236,14 @@ def rewrite(text, warn=None):
         d1 = name[:-4] + "D1Ev"
         if not re.search(r"^(define|declare) [^@\n]*@%s\(|^@%s = " % (re.escape(d1), re.escape(d1)), text, re.M):
             d1 = name[:-4] + "D2Ev"
+        # The calls keep the trap's source position: LLVM discards the debug
+        # information of the whole unit when a call in a function that has
+        # some carries none (20 units were without, so gdb and the crash
+        # dumps had no source lines for them).
+        dbg = re.search(r", !dbg !\d+", m.group(2))
+        dbg = dbg.group(0) if dbg else ""
         return (m.group(0)[:m.start(2) - m.start(0)]
-                + "call void @%s(ptr noundef %%this1)\n  call void @_ZdlPv(ptr noundef %%this1)\n  ret void" % d1)
+                + "call void @%s(ptr noundef %%this1)%s\n  call void @_ZdlPv(ptr noundef %%this1)%s\n  ret void%s" % (d1, dbg, dbg, dbg))
     text, n_trap = re.subn(r"^define [^@\n]*@(\w+D0Ev)\([^\n]*\{\n(?:(?!^\}).*\n)*?  (call void @llvm\.trap\(\)[^\n]*\n  unreachable[^\n]*)",
                            untrap, text, flags=re.M)
     if n_trap and not re.search(r"^declare [^@\n]*@_ZdlPv\(", text, re.M):

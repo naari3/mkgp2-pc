@@ -156,8 +156,10 @@ that contributor.
   start; lines must stay in frame order.
 - gdb: `port/tools/gdb_hsd.py`. Never `call` a game function from gdb; the
   process gets stuck.
-- Sweeps: `port/tools/cup_sweep.sh` (every cup and course in the demo loop),
-  `port/tools/pipeline_sweep.sh`.
+- Sweeps: `port/tools/round_sweep.sh` (every cup and round of a solo Grand
+  Prix, through the menus into the race; run it after a change to course
+  loading), `port/tools/cup_sweep.sh` (every cup and course in the demo
+  loop), `port/tools/pipeline_sweep.sh`.
 - The game's own debug output, overlay pages and scene list:
   [`debug.md`](debug.md) (`MKGP2PC_DEBUG`, F3/F4).
 - Census tools for whole families of faults: `port/tools/*_census.py`

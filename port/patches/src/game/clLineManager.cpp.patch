@@ -13,3 +13,14 @@
          self->SetupLines();
      }
  }
+@@ -191,6 +193,10 @@ inline unsigned char clLineManager::LoadMemory(const void *source, unsigned long
+     if (!source) return 0;
+     keys = AllocArray(size);
+     memcpy(keys, source, size);
++    /* The table built into the program (kp_castle short, forward) is in the
++     * format of the *_line.bin files too, big-endian: it needs the same
++     * conversion as a table read from the disc. */
++    PORT_DATA_LOADED(PORT_DATA_PATH_TABLE, keys, size);
+     DebugPrintf("line data raw is %s size %d\n", source, size);
+     SetupLines();
+     return 1;
