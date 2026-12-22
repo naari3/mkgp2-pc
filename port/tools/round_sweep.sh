@@ -1,7 +1,7 @@
 #!/bin/bash
 # Start a solo Grand Prix through the menus once per cup and round, and
 # report the runs that crash while the course loads or in the first seconds
-# of the race (docs/port/census.md section 46).
+# of the race (docs/port/census.md section 47).
 #   MKGP2_ISO=/path/to.iso port/tools/round_sweep.sh [jobs] [executable] [cups] [rounds]
 # The inputs are a coin and the item button every 43 frames, which takes the
 # default choice on every selection screen; force_round.gdb then replaces

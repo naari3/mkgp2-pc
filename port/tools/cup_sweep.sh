@@ -1,6 +1,6 @@
 #!/bin/bash
 # Load every cup's courses in the attract demo and report the runs that
-# crash (docs/port/census.md sections 33 and 46).
+# crash (docs/port/census.md sections 33 and 47).
 #   MKGP2_ISO=/path/to.iso port/tools/cup_sweep.sh [seconds per run] [jobs] [executable] [cups]
 # The executable is the no-graphics build by default; with the rendering
 # one (build/pc-gfx/cmake/mkgp2-gfx) each run gets its own Xvfb display.

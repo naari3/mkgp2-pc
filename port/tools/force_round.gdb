@@ -1,6 +1,6 @@
 # Make a Grand Prix started through the menus load another cup and round
 # than the ones chosen, to reach every course without winning the rounds
-# before it (docs/port/census.md section 46).
+# before it (docs/port/census.md section 47).
 #
 #   MKGP2_ISO=... MKGP2PC_SCRIPT_FILE=<inputs that start a solo Grand Prix> \
 #     gdb -q -batch -ex 'set $cup=5' -ex 'set $round=0' \

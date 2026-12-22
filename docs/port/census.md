@@ -2035,7 +2035,52 @@ Why no crash record: the handler ran on the overflowed stack. See
 Verified on Linux only: the same two-copy run goes past the question into
 the next screens with both copies alive.
 
-## 46. Crash loading the Bowser cup's short course (2026-12-22)
+## 46. Crash right after the goal of a solo race (2026-12-22)
+
+Report (Windows, main 7091e36e): a solo race driven by `autodrive on`; the
+third lap ends, the "GOAL" logo comes up and about half a second later the
+program dies in `clCSPartsGoal::Update+0x263`, reading address 0xb. The
+record shows the instruction after the call of `Draw2D_Sprite`,
+`mov eax,[ebp-4]`, with `ebp` = 0xf: the frame pointer came back from the
+call overwritten.
+
+Cause: `src/game/misc3d/Draw2D_Sprite.cpp`, `Draw2D_SpriteScaled.cpp` and
+`Draw2D_SpriteRotated.cpp` each have their own cut-down `ResCtrl` that ends
+at 0x54. The constructor they call is the real one (`ResCtrl_Init`,
+`SpriteHandle.cpp`), which fills 0x58 bytes (`include/game/types/ResCtrl.h`)
+and ends with `blendOp = 0xF` at 0x54. So every call of these three
+functions writes the word 15 just past the local object. On the console that
+word of the frame is unused. In the Windows build the object sits directly
+under the saved frame pointer of `Draw2D_Sprite`, so its caller gets
+`ebp` = 15 back; the 32-bit Linux build happens to leave a gap there, which
+is why the same race finished on Linux. Who is hit depends on the caller:
+one that uses `ebp` again after the call. The goal logo calls
+`Draw2D_Sprite` from frame 21 of its animation on, hence the delay after the
+goal. The other sprite helpers (`Draw2D_SpriteRGBA`, `..ScaledRGBA`) include
+the real header and were never affected. The `shot` command that was waiting
+for its answer has nothing to do with it.
+
+Fix: three patches in `port/patches/src/game/misc3d/` add the missing word
+to the local copies. Upstream has since joined these files into
+`misc3d/Draw2D.cpp`, which uses the real `ResCtrl`: at the next sync the
+three patches are dropped with their files.
+
+Looking for more: `port/tools/ctor_size_census.py` (new) groups every C++
+constructor by its final name and prints those whose callers see objects of
+different sizes. After the fix six are left and in all of them the callers'
+copy is the larger one (harmless). It does not see constructors called as
+plain functions on a member; the one case looked at by hand,
+`clCSAnim_ctor` in `csAnim.c` (its `clCSAnim` is 0x6C, the allocating units
+use 0x70 from `game/CSParts.h`), is fine.
+
+Verified on Linux only (a solo race with `autodrive on` to the goal and
+through the result screens). Not run on Windows; there the fix rests on the
+record above, which matches the overwrite word for word (15 in `ebp`), and
+on the code generated for a Windows target from the unit's IR: the patched
+object is at `ebp-0x58` and 0x58 long, so it ends where the saved frame
+pointer begins.
+
+## 47. Crash loading the Bowser cup's short course (2026-12-22)
 
 Report: Linux, main fc27234, solo Grand Prix, the cup three steps to the
 right of the first one (`g_cupId` 5), round 1: SIGSEGV while the course
