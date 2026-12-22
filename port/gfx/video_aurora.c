@@ -446,6 +446,13 @@ bool mkgp2pc_video_main_loop_runs(void) { return s_mainLoopRuns || (mkgp2pc_menu
 unsigned mkgp2pc_nav_flow_ticks(void);
 
 extern int (*mkgp2pc_script_extra)(const char* cmd);
+/* For the script command `overflow`: every call keeps a page of stack, and
+ * the use of the callee's result after the call keeps it from being a loop. */
+__attribute__((noinline)) static int script_overflow(volatile char* outer) {
+  volatile char page[4096];
+  page[0] = outer != NULL ? outer[0] : 0;
+  return script_overflow(page) + page[0];
+}
 static int script_extra(const char* cmd) {
   if (strcmp(cmd, "menu") == 0) {
     menu_open(!mkgp2pc_menu_is_open());
@@ -461,6 +468,9 @@ static int script_extra(const char* cmd) {
     *(volatile int*)8 = 1;
   } else if (strcmp(cmd, "abort") == 0) {
     abort();
+  } else if (strcmp(cmd, "overflow") == 0) {
+    /* the same for a stack overflow: a function that calls itself */
+    script_overflow(NULL);
   } else if (mkgp2pc_pad_script(cmd)) { /* the test controller (input_pad.c) */
   } else if (strcmp(cmd, "debug") == 0) {
     mkgp2pc_debug_set(!mkgp2pc_debug_on());
