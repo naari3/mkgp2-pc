@@ -18,10 +18,12 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import compile_census as cc  # noqa: E402
 import link_census as lc  # noqa: E402
+import source_patches  # noqa: E402
 
 ROOT = cc.ROOT if hasattr(cc, "ROOT") else lc.ROOT
 
@@ -52,18 +54,31 @@ def scan(path):
     cmd += ["-x", "c++", "-std=gnu++98"] if cc.is_cxx(path, cc.TARGET) else [
         "-x", "c", "-std=gnu99", "-Wno-error=implicit-function-declaration", "-Wno-error=implicit-int",
         "-Wno-error=int-conversion", "-Wno-error=incompatible-pointer-types"]
-    r = subprocess.run(cmd + [path, "-o", "-"], cwd=ROOT, capture_output=True, text=True, errors="replace")
+    # the port's corrections (port/patches) count: the PC build compiles the
+    # patched copy, so a call corrected there is no longer reported
+    src = path
+    with tempfile.TemporaryDirectory() as tmp:
+        patched = os.path.join(tmp, "patched" + os.path.splitext(path)[1])
+        if source_patches.patched_source(path, patched):
+            src = patched
+            cmd += ["-I", os.path.dirname(os.path.join(ROOT, path))]
+        r = subprocess.run(cmd + [src, "-o", "-"], cwd=ROOT, capture_output=True, text=True, errors="replace")
     defs, calls = {}, []
     if r.returncode != 0:
         return path, defs, calls
+    # functions local to the file (static, static inline) are not the ones
+    # another file defines under the same name
+    local = set(re.findall(r"^define internal [^@]*@([A-Za-z_][\w.$]*)\(", r.stdout, re.M))
     for line in r.stdout.splitlines():
         if line.startswith("define "):
             m = re.search(r"@([A-Za-z_][\w.$]*)\(", line)
-            if m:
+            if m and m.group(1) not in local:
                 n, va = count_args(line, m.end() - 1)
                 defs[lc.unsuffix(m.group(1))] = None if va else n
         elif " call " in line or line.lstrip().startswith("call "):
             m = re.search(r"\bcall\b[^@]*?@([A-Za-z_][\w.$]*)\(", line)
+            if m and m.group(1) in local:
+                continue
             if m and "(...)" not in line[:m.start(1)].replace("(...) ", "X"):
                 n, _ = count_args(line, m.end() - 1)
                 calls.append((lc.unsuffix(m.group(1)), n))

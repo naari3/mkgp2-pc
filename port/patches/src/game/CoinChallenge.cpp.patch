@@ -1,0 +1,23 @@
+--- a/src/game/CoinChallenge.cpp
++++ b/src/game/CoinChallenge.cpp
+@@ -171,7 +171,10 @@ void* SoundDriver_GetOrCreate(void*);
+ int GetStartPosition(int,float*,float*,float*); float GetCourseStartYaw();
+ int GetDisplayBufferIndex();
+ struct CICar;
+-void CarObject_Init(CICar*,int,int,int,int,unsigned char,int,int,unsigned char,float,float,float);
++/* PC: the parameters in the order of the definition (clCarObject's
++ * constructor); with the floats last only the console's separate float
++ * registers bring them to the right places */
++void CarObject_Init(CICar*,int,int,float,float,float,int,int,unsigned char,int,int,unsigned char);
+ const char** GetKartModelNameEntry(int,int);
+ void Scene3D_GetCameraPos(clCamera*,float*,float*);
+ int Scene3D_SetupProjection(clCamera*,float,float);
+@@ -190,7 +193,7 @@ struct CICar {
+         int character=g_characterId;
+         float yaw=GetCourseStartYaw();
+         int display=GetDisplayBufferIndex();
+-        CarObject_Init(this,display,character,0,0,1,6,0,0,*x,*z,yaw);
++        CarObject_Init(this,display,character,*x,*z,yaw,0,0,1,6,0,0);
+     }
+ };
+ 
