@@ -81,8 +81,9 @@ Looking:
 
 | Command | Answer |
 |---|---|
-| `status` | `retrace` (frame counter), `paused`, `menu` (the port's Esc menu is open), `flow` and `scene` (numbers of `port/platform/include/mkgp2pc/nav.h`: flow 3 = attract and selection screens, 4 = race), `cabinet` (number in a link), `host` (1: this copy leads the linked race), `debug`, `race_started` (the countdown is over), `race_ended`, `autodrive` |
+| `status` | `retrace` (frame counter), `paused`, `menu` (the port's Esc menu is open), `flow` and `scene` (numbers of `port/platform/include/mkgp2pc/nav.h`: flow 3 = attract and selection screens, 4 = race), `cabinet` (number in a link), `host` (1: this copy leads the linked race), `debug`, `race_started` (the countdown is over), `race_ended`, `autodrive`, `time` (the race's TIME in seconds) |
 | `karts` | one line per kart object of the race: its number, `own` for the kart this copy drives, its position `x y z`, and from the game's own ranking the path `node` it is at, its `lap` (-1 before the line is first crossed, then 0 for the first lap) and its `rank` (0 = first) |
+| `path` / `path <first> [count]` | during a race: how many nodes the course's path has; each node's place `x y z` and flag |
 | `overlay` | the text of the game's debug overlay on the last frame (only with debugging on, see [`debug.md`](debug.md)) |
 | `shot <file>` | the picture of the next frame drawn goes to the file: `.jpg` (at most 1280 wide) or `.png` (as drawn). `ok` comes when the file is written. Give a full path; a relative one is taken from the game's working directory |
 | `sym <name>` | address of a symbol of the executable (functions and data keep the decompilation's names) |
@@ -105,6 +106,7 @@ Controls:
 | `coin`, `card`, `back` | a coin; the card into the card unit; one selection screen back |
 
 | `autodrive on` / `autodrive off` | this copy's kart drives itself round the course, see below |
+| `clock hold` / `clock run` | the race's TIME stops counting down / counts again, see below |
 
 Buttons: `item` (the item button, "decide" in the selection screens),
 `cancel`, `left`, `right` (the wheel to its end, as the arrow keys),
@@ -150,14 +152,43 @@ The road's middle is the course's path, the list of nodes the game itself
 uses for its computer karts, the ranking and the wrong-way sign
 (`Path_GetWaypointPtr` on the race's path manager; solo race, versus and
 time attack each have one, and the driver takes the one that holds this
-copy's kart). Every frame the driver finds the node nearest to the kart,
-aims at the first node at least 150 units further on and turns the wheel by
-the angle between that direction and the way the kart moves; the pedal is
-down except in a corner too tight for the speed. A kart that stands against
-something for a second and a half backs off for a second. Nothing is pushed
-into the game: the driver sets wheel and pedals exactly as `steer` and
-`accel` do, so a linked race sees an ordinary player and the inputs are in
-the recording.
+copy's kart). Every frame the driver finds the kart's place on the line
+through the nodes, aims at the point 300 units further along that line and
+turns the wheel by the angle between that direction and the kart's own
+(half way between the way it moves and the way its nose points). Nothing is
+pushed into the game: the driver sets wheel and pedals exactly as `steer`
+and `accel` do, so a linked race sees an ordinary player and the inputs are
+in the recording.
+
+What the driver has to know about this game, all measured with
+`autodrive trace` (the first three cost the first version most of its
+time):
+
+- **The pedal stays down from start to finish.** Letting go of the pedal
+  in a turn and pressing it again starts a slide: the kart keeps moving the
+  way it was while its speed falls from about 9 units a frame to about 2
+  within a second, and getting back to 9 takes four seconds or more. The
+  first driver let go in every tight corner. Brake then pedal does not
+  start the slide, but a kart that brakes for corners was no faster in the
+  trials and is not what the driver does. With the pedal down the kart
+  only runs wide: its nose turns at about 0.022 radians a frame at full
+  lock, and the way it moves follows about 50 frames behind.
+- **Pieces of the path that are not road.** Where the game carries the
+  karts from one part of a course to another (the versus course with the
+  rainbow road has two such places), the path has a few pieces thousands
+  of units long that do not lie along the road. A kart that comes to one
+  keeps straight on as the road was going; a kart inside one aims at the
+  road beyond it. Aiming along those pieces put the kart into the side
+  wall for half a minute.
+- **A point behind the kart.** After a bounce off a wall the point aimed
+  at can be behind the kart; the driver then keeps turning the way it
+  began to, instead of flipping the wheel each time the point passes dead
+  astern (which sent the kart straight back down the course).
+- **Being lost or stuck.** The kart's place is looked for among the nodes
+  around the one the game's ranking has it at; when none of those is
+  within 500 units, in the whole path. A kart that has covered less than
+  60 units in two seconds backs off for a second and a half with the
+  wheel the other way.
 
 It only drives: it starts when the countdown is over and lets go when the
 race has ended. Menus before and after are for the client (`press item`).
@@ -166,8 +197,26 @@ It does not use items and does not avoid other karts.
 `autodrive` alone answers with what it is doing: `driving` (1 while it
 steers), the kart's `node`, `lap` and `rank`, its `speed` in units per
 frame, the `angle` to its target in radians, the `target` distance and
-`still` (frames without movement). `autodrive on <lookahead> <gain>` changes
-the aiming distance (default 150) and the wheel per radian (default 1.6).
+`backing` (frames left of backing off). `autodrive on <lookahead> <gain>
+<sign> <blend>` changes the aiming distance (default 300), the wheel per
+radian (default 1.6), which way the wheel turns the kart (1 or -1) and how
+much of the kart's own direction is its nose's (0: only the way it moves,
+1: only its nose; default 0.5).
+
+`autodrive trace <file>` writes one line per frame of a race to a file on
+the game's machine until `autodrive trace` without a name: frame counter,
+node, lap, `x y z`, speed, angle to the target, wheel, pedal minus brake,
+frames of backing off left, the race's TIME, the direction of movement and
+the direction of the nose (radians). It also runs with the driver off, so
+the effect of `steer`, `accel` and `brake` can be measured.
+
+### The race clock
+
+`clock hold` keeps a started race's TIME from counting down (it never goes
+below what it showed when the hold began, or below ten seconds), `clock
+run` lets it count again, `clock` alone says the TIME and whether it is
+held. It is for tests that must reach the goal whatever the driving; it is
+off unless asked for, and in a linked race each copy has its own.
 
 A whole race for two linked copies:
 
@@ -211,17 +260,46 @@ followed by `ok` or `error <text>`. Commands are answered in order.
 - The MCP mode: `initialize`, `tools/list`, `tools/call` of both tools.
 - The no-graphics executable: `status`, `coin`, `press`, `wait`, `quit`.
 
-The automatic driver, same day and machine:
+The automatic driver, same day, in its second version (pedal always down):
 
-- Solo race on the cup the selection screen starts on: three laps, finished
-  first; on cup 3 (`g_cupId`), round 1: finished fourth of six. In both the
-  game went on to the next flow by itself after the finish.
+- Solo race on the cup the selection screen starts on, no-graphics
+  executable: three laps of about 47 seconds each (the first version: about
+  65), finished. Cup 3 (`g_cupId`), round 1: four laps of about 36 seconds.
 - Versus, two linked copies, both with `autodrive on`, on the course the
-  entry screens lead to by pressing the item button only: both drove two
-  laps, the race ended and both copies showed the award ceremony.
+  entry screens lead to by pressing the item button only (two laps, 193
+  path nodes, TIME starts at 120). The first version needed 105 to 120
+  seconds a lap there and ran out of time on a Windows machine.
+  No-graphics executable, four races with the final driver: laps of 83 to
+  90 seconds, the winner at the goal with about 47 seconds of TIME left
+  each time. In two of them the second kart reached the goal as well; in
+  one it was two seconds behind when the winner's goal ended the race; in
+  one the leading copy had stopped counting its laps (see below).
+  Rendering executable under Xvfb, one race: laps of 88 and 91 seconds, the
+  winner at the goal with 47.6 seconds left, then the award ceremony on
+  both copies; the second kart crossed the line a kart's length away but
+  the leading copy had stopped counting its laps.
+- `clock hold` on both copies of a versus race in which the karts were
+  left against a wall: after ten minutes of game time TIME still showed
+  119.97 and the race was running.
 - Cup 5, round 1 could not be tried: the game dies while that course loads
   (`Path_CountWaypointsAndSnapGround` under `clLineManager::SetupLines`),
   before any driving. Reported as a fault of its own.
+
+Seen on the way, not the driver's doing:
+
+- In a linked race a copy that is not the leader takes its karts' laps
+  from the leader (`PathManager_UpdateAll`: `CommBroadcast_GetKartLap`).
+  That is why, during the countdown, the leader shows its own kart at
+  `lap -1 node 0` while the other copy shows the same race's karts at
+  `lap 0` and the node behind the line they stand at; both agree once the
+  karts are moving.
+- In three of twelve versus races on that course (two with the
+  no-graphics executable, one with the rendering one) the leader lost
+  track of the other copy's kart at the second carried piece of the course
+  on its second lap: the leader's `karts` kept that kart at node 160 while
+  the kart drove on, so its last lap was never counted and its copy never
+  saw its own goal, although it crossed the line. Reported as a fault of
+  its own.
 
 Not tested: Windows (the code is compiled by CI there, never run), `shot`
 with a picture (under Xvfb Aurora cannot read the frame back, so `shot`
