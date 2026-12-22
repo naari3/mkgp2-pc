@@ -11,7 +11,8 @@ in [build.md](build.md), "Pause, frame step and dumps".
 `F9` (or the script command `dump`) writes `dumps/<n>_f<frame>/` under the
 directory the program was started from; `MKGP2PC_DUMP_DIR` names another
 place. When the program dies it writes `dumps/crash_<date>_<time>/` by
-itself. Both hold:
+itself (`crash_<date>_<time>_2/` and so on when another copy started from
+the same folder died in the same second). Both hold:
 
 | File | What |
 | --- | --- |
