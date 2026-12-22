@@ -6,8 +6,9 @@ On the console floats travel in the FP registers and everything else in the
 general ones, so `f(obj, pos, rot, 1.0f, 2.0f, 3.0f)` reaches
 `f(obj, float, float, float, pos, rot)` intact. On a host with one argument
 list it does not. Reads the LLVM IR the link census leaves in
-build/pc-census (`python3 port/tools/link_census.py ... --link` first) and
-compares every `declare` with the `define` of the same name.
+the build folder (`python3 port/tools/link_census.py ... --link` first;
+the newest of build/pc-gfx, build/pc-gfx-win and build/pc-census, or the
+folder given as the argument) and compares every `declare` with the `define` of the same name.
 
 The second list is calls that pass fewer arguments than the definition
 takes. The console leaves an argument register alone until somebody writes
@@ -24,7 +25,7 @@ never pops it, and after eight such calls every float load in the thread
 is NaN; a caller that expects a float from a function that returns none
 pops an empty stack, NaN as well.
 
-    python3 port/tools/arg_order_census.py            # report
+    python3 port/tools/arg_order_census.py [folder]   # report
 """
 import collections
 import glob
@@ -33,7 +34,20 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = os.path.join(ROOT, "build", "pc-census")
+# the folder of the newest build that left IR: the rendering build's
+# (pc-gfx, pc-gfx-win) or the no-graphics census's (pc-census)
+CANDIDATES = [os.path.join(ROOT, "build", d) for d in ("pc-gfx", "pc-gfx-win", "pc-census")]
+
+
+def newest_ir_dir():
+    best = None
+    for d in CANDIDATES:
+        lls = glob.glob(os.path.join(d, "*.ll"))
+        if lls:
+            t = max(os.path.getmtime(f) for f in lls)
+            if best is None or t > best[0]:
+                best = (t, d)
+    return best[1] if best else None
 
 
 def split_params(s):
@@ -66,6 +80,12 @@ def kinds(params):
 
 
 def main():
+    OUT = sys.argv[1] if len(sys.argv) > 1 else newest_ir_dir()
+    if not OUT or not glob.glob(os.path.join(OUT, "*.ll")):
+        # an empty folder used to give four reassuring zeros
+        sys.exit("no LLVM IR found (looked in " + ", ".join(os.path.relpath(d, ROOT) for d in ([OUT] if OUT else CANDIDATES))
+                 + "); run port/tools/link_census.py ... --link first, or give the folder")
+    print(f"# reading {os.path.relpath(OUT, ROOT)}", file=sys.stderr)
     defs = {}
     decls = collections.defaultdict(dict)
     renamed = collections.defaultdict(dict)   # unit -> {mangled: C name}

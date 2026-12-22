@@ -22,7 +22,9 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 DIRS="game sound ui util resource triforce sysdolphin"
-DAWN_URL=https://github.com/naari3/mkgp2-pc/releases/download/dawn32-1155e0ed531126f33a1279afa029349651ca1c93/dawn-linux-i686.tar.gz
+# MKGP2PC_DAWN_URL: another place for the same archive (a file:// URL where
+# release downloads are refused), as in port/tools/build_win32.py.
+DAWN_URL=${MKGP2PC_DAWN_URL:-https://github.com/naari3/mkgp2-pc/releases/download/dawn32-1155e0ed531126f33a1279afa029349651ca1c93/dawn-linux-i686.tar.gz}
 
 step() { printf '\n== %s\n' "$*"; }
 
