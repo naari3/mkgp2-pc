@@ -68,6 +68,16 @@ extern void* g_carObjects[4];
 float* CarObject_GetTransformMatrix(void* car);
 extern int lbl_806CF140; /* this cabinet's kart */
 extern unsigned char g_isCommHost;
+extern unsigned char g_raceEnded;
+unsigned char IsRaceStarted(void);
+/* The managers of the course's path, one per kind of race (solo race,
+ * versus, time attack); each is set while its race runs. Eight entries of
+ * 0x98 bytes from +0x10 on, one per kart that follows the path. */
+extern void* g_pathManager;
+extern void* VSMode_FrameUpdate_bss_806D12F4;
+extern void* TaMode_FrameUpdate_bss_806D13A4;
+int Path_GetTotalCount(void* manager);
+float* Path_GetWaypointPtr(void* manager, int node); /* a node: [1] x, [2] y, [3] z */
 extern unsigned char g_backupData[]; /* +0x21: the cabinet's number in a link (GameBoot_Init) */
 
 #define MAX_CLIENTS 4
@@ -98,6 +108,195 @@ static int s_held[MKGP2PC_CONTROL_BUTTONS];    /* 0 up, -1 down until released, 
 static float s_axis[3];                        /* steer -1..1, accel 0..1, brake 0..1 */
 static int s_axisSet[3];
 static int s_used; /* a client has touched the controls at least once */
+
+/* ---- the course's path, and a driver that follows it ---------------------- */
+typedef struct {
+  int pad0;
+  int node; /* the path node the kart is at */
+  int field8;
+  float *px, *py, *pz; /* where the kart is: into its transform matrix */
+  char pad18[0x38];
+  int lap;
+  float distance;
+  int rank;
+} PathEntryView;
+
+/* The path manager of the race that runs and the entry of the kart whose
+ * transform matrix is `m`: found by the entry's pointer into that matrix,
+ * so a manager left over from an earlier race is never taken. */
+static void* path_of(const float* m, int* entry) {
+  void* const managers[3] = {VSMode_FrameUpdate_bss_806D12F4, g_pathManager, TaMode_FrameUpdate_bss_806D13A4};
+  for (int k = 0; k < 3; k++) {
+    if (managers[k] == NULL) {
+      continue;
+    }
+    for (int i = 0; i < 8; i++) {
+      const PathEntryView* e = (const PathEntryView*)((const char*)managers[k] + 0x10 + i * 0x98);
+      if (e->node >= 0 && e->px == m + 12) {
+        *entry = i;
+        return managers[k];
+      }
+    }
+  }
+  return NULL;
+}
+/* The kart this copy drives: in a linked race the game says which, in the
+ * other races it is the first. */
+static int own_kart(void) {
+  int own = lbl_806CF140;
+  return VSMode_FrameUpdate_bss_806D12F4 != NULL && own >= 0 && own < 4 ? own : 0;
+}
+static const PathEntryView* path_entry(void* manager, int entry) {
+  return (const PathEntryView*)((const char*)manager + 0x10 + entry * 0x98);
+}
+
+/*
+ * "autodrive on": this copy's kart follows the middle of the course, which
+ * is the path the game's own computer karts and its wrong-way sign use. The
+ * driver only turns the wheel and presses the pedal, like a client would
+ * with "steer" and "accel": in a linked race the other cabinets see an
+ * ordinary player. Each frame it aims at the path node a set distance
+ * ahead of the kart and steers by the angle between that and the way the
+ * kart moves.
+ */
+static struct {
+  int on;
+  float lookahead; /* how far ahead the node aimed at is */
+  float gain;      /* wheel per radian of error */
+  int sign;        /* +1 / -1: which way the wheel turns the kart */
+  float last[3];
+  int haveLast;
+  float forwardSign; /* which way along the matrix's third axis the kart moves */
+  int stuck;         /* frames without movement while the pedal is down */
+  int backing;       /* frames left of backing away from what stopped the kart */
+  /* for "autodrive" without arguments */
+  int active, node, lap, rank;
+  float angle, speed, targetDistance;
+} s_auto = {0, 150.0f, 1.6f, 1, {0, 0, 0}, 0, 0.0f, 0, 0, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f};
+
+/* The path node nearest to a place among nodes first..first+count-1. */
+static int nearest_node(void* manager, int total, int first, int count, const float* at, float* best) {
+  int found = -1;
+  *best = 0;
+  for (int k = 0; k < count; k++) {
+    int i = ((first + k) % total + total) % total;
+    const float* node = Path_GetWaypointPtr(manager, i);
+    float dx, dy, dz, d;
+    if (node == NULL) {
+      continue;
+    }
+    dx = node[1] - at[0], dy = node[2] - at[1], dz = node[3] - at[2];
+    d = dx * dx + dy * dy + dz * dz;
+    if (found < 0 || d < *best) {
+      found = i;
+      *best = d;
+    }
+  }
+  return found;
+}
+
+static void auto_axes(float steer, float accel, float brake) {
+  s_axis[0] = steer, s_axis[1] = accel, s_axis[2] = brake;
+  s_axisSet[0] = s_axisSet[1] = s_axisSet[2] = 1;
+  s_used = 1;
+}
+
+static void auto_tick(void) {
+  int own = own_kart(), entry = 0;
+  void* car;
+  void* manager;
+  const float* m;
+  const float* target = NULL;
+  float vx, vz, speed, hx, hz, tx = 0, tz = 0, distance = 0, angle, steer, accel;
+  s_auto.active = 0;
+  if (own < 0 || own > 3 || mkgp2pc_nav_current_flow() != MKGP2PC_FLOW_RACE || (car = g_carObjects[own]) == NULL ||
+      (m = CarObject_GetTransformMatrix(car)) == NULL || (manager = path_of(m, &entry)) == NULL) {
+    s_auto.haveLast = 0;
+    auto_axes(0, 0, 0);
+    return;
+  }
+  vx = s_auto.haveLast ? m[12] - s_auto.last[0] : 0;
+  vz = s_auto.haveLast ? m[14] - s_auto.last[2] : 0;
+  speed = sqrtf(vx * vx + vz * vz);
+  s_auto.last[0] = m[12], s_auto.last[1] = m[13], s_auto.last[2] = m[14];
+  s_auto.haveLast = 1;
+  s_auto.node = path_entry(manager, entry)->node;
+  s_auto.lap = path_entry(manager, entry)->lap;
+  s_auto.rank = path_entry(manager, entry)->rank;
+  s_auto.speed = speed;
+  if (!IsRaceStarted() || g_raceEnded) {
+    auto_axes(0, 0, 0);
+    return;
+  }
+  /* Where on the path the kart is: the node nearest to it among those
+   * around the one the game's ranking has it at. A kart put somewhere else
+   * (a fall, a hit, a short cut) can be far from all of those while the
+   * ranking's node stands still; then the whole path is searched. */
+  {
+    int total = Path_GetTotalCount(manager);
+    float best = 0;
+    int at;
+    if (total <= 0) {
+      auto_axes(0, 1, 0);
+      return;
+    }
+    at = nearest_node(manager, total, s_auto.node - 4, total < 20 ? total : 20, m + 12, &best);
+    if (at < 0 || best > 1200.0f * 1200.0f) {
+      at = nearest_node(manager, total, 0, total, m + 12, &best);
+    }
+    /* from there on, the first node at least `lookahead` away in the plane */
+    for (int ahead = 1; at >= 0 && ahead <= 60; ahead++) {
+      const float* node = Path_GetWaypointPtr(manager, (at + ahead) % total);
+      if (node == NULL) {
+        break;
+      }
+      target = node;
+      tx = node[1] - m[12], tz = node[3] - m[14];
+      distance = sqrtf(tx * tx + tz * tz);
+      if (distance >= s_auto.lookahead) {
+        break;
+      }
+    }
+  }
+  if (target == NULL || distance < 1e-3f) {
+    auto_axes(0, 1, 0);
+    return;
+  }
+  /* The way the kart points: the way it moves when it does, which also
+   * tells which end of the matrix's third axis is the front; that axis
+   * when it stands (the start, a wall). */
+  hx = m[8], hz = m[10];
+  if (speed > 0.5f) {
+    if (s_auto.forwardSign == 0.0f || speed > 3.0f) {
+      s_auto.forwardSign = vx * hx + vz * hz < 0 ? -1.0f : 1.0f;
+    }
+    hx = vx, hz = vz;
+  } else {
+    hx *= s_auto.forwardSign == 0.0f ? 1.0f : s_auto.forwardSign;
+    hz *= s_auto.forwardSign == 0.0f ? 1.0f : s_auto.forwardSign;
+  }
+  angle = atan2f(hx * tz - hz * tx, hx * tx + hz * tz);
+  steer = angle * s_auto.gain * (float)s_auto.sign;
+  steer = steer < -1.0f ? -1.0f : steer > 1.0f ? 1.0f : steer;
+  /* a corner too tight for the speed: off the pedal for a moment */
+  accel = fabsf(angle) > 0.9f && speed > 6.0f ? 0.0f : 1.0f;
+  s_auto.active = 1;
+  s_auto.angle = angle;
+  s_auto.targetDistance = distance;
+  /* Standing against something for a second and a half: back away from it
+   * for a second with the wheel the other way, then go on. */
+  if (s_auto.backing > 0) {
+    s_auto.backing--;
+    s_auto.stuck = 0;
+    auto_axes(-steer, 0, 1);
+    return;
+  }
+  s_auto.stuck = speed < 0.3f ? s_auto.stuck + 1 : 0;
+  if (s_auto.stuck > 90) {
+    s_auto.backing = 60;
+  }
+  auto_axes(steer, accel, 0);
+}
 
 void mkgp2pc_control_host(const Mkgp2pcControlHost* host) { s_hooks = host; }
 
@@ -286,6 +485,9 @@ static void cmd_status(Client* c) {
   say(c, "= cabinet %d", (int)(signed char)g_backupData[0x21]);
   say(c, "= host %d", (int)g_isCommHost);
   say(c, "= debug %d", mkgp2pc_debug_on());
+  say(c, "= race_started %d", mkgp2pc_nav_current_flow() == MKGP2PC_FLOW_RACE ? (int)IsRaceStarted() : 0);
+  say(c, "= race_ended %d", (int)g_raceEnded);
+  say(c, "= autodrive %d", s_auto.on);
 }
 
 static void cmd_karts(Client* c) {
@@ -294,8 +496,15 @@ static void cmd_karts(Client* c) {
     if (car != NULL) {
       const float* m = CarObject_GetTransformMatrix(car);
       if (m != NULL) {
-        say(c, "= kart %d%s x %.3f y %.3f z %.3f", i, i == lbl_806CF140 ? " own" : "", (double)m[12], (double)m[13],
-            (double)m[14]);
+        int entry = 0;
+        void* manager = path_of(m, &entry);
+        char path[96] = "";
+        if (manager != NULL) { /* where the game's own ranking has it */
+          const PathEntryView* e = path_entry(manager, entry);
+          snprintf(path, sizeof(path), " node %d lap %d rank %d", e->node, e->lap, e->rank);
+        }
+        say(c, "= kart %d%s x %.3f y %.3f z %.3f%s", i, i == own_kart() ? " own" : "", (double)m[12], (double)m[13],
+            (double)m[14], path);
       }
     }
   }
@@ -393,6 +602,7 @@ static void command(Client* c, char* line) {
       memset(s_held, 0, sizeof(s_held));
       memset(s_axisSet, 0, sizeof(s_axisSet));
       memset(s_axis, 0, sizeof(s_axis));
+      s_auto.on = 0;
     } else if (b >= 0) {
       s_held[b] = 0;
     } else {
@@ -409,6 +619,36 @@ static void command(Client* c, char* line) {
     s_axis[axis] = (float)value;
     s_axisSet[axis] = 1;
     s_used = 1;
+    say(c, "ok");
+  } else if (strcmp(word, "autodrive") == 0) {
+    char sw[16] = "";
+    float a = 0, g = 0;
+    int sign = 0;
+    int n = sscanf(arg, "%15s %f %f %d", sw, &a, &g, &sign);
+    if (n >= 1 && strcmp(sw, "on") == 0) {
+      s_auto.on = 1;
+      s_auto.haveLast = 0;
+      if (n >= 2 && a >= 10.0f && a <= 5000.0f) {
+        s_auto.lookahead = a;
+      }
+      if (n >= 3 && g > 0.0f && g <= 20.0f) {
+        s_auto.gain = g;
+      }
+      if (n >= 4 && (sign == 1 || sign == -1)) {
+        s_auto.sign = sign;
+      }
+    } else if (n >= 1 && strcmp(sw, "off") == 0) {
+      s_auto.on = 0;
+      memset(s_axisSet, 0, sizeof(s_axisSet));
+      memset(s_axis, 0, sizeof(s_axis));
+    } else if (n >= 1) {
+      say(c, "error autodrive on [lookahead] [gain] | autodrive off | autodrive");
+      return;
+    }
+    say(c, "= on %d driving %d lookahead %.0f gain %.2f", s_auto.on, s_auto.active, (double)s_auto.lookahead,
+        (double)s_auto.gain);
+    say(c, "= node %d lap %d rank %d speed %.2f angle %.3f target %.0f still %d", s_auto.node, s_auto.lap, s_auto.rank,
+        (double)s_auto.speed, (double)s_auto.angle, (double)s_auto.targetDistance, s_auto.stuck);
     say(c, "ok");
   } else if (strcmp(word, "wait") == 0) {
     count = (unsigned)strtoul(arg, NULL, 0);
@@ -457,6 +697,7 @@ static void command(Client* c, char* line) {
   } else if (strcmp(word, "help") == 0) {
     say(c, "= status karts overlay | press <button> [frames] hold <button> release <button|all>");
     say(c, "= steer <-1..1> accel <0..1> brake <0..1> | wait <frames> pause resume step | shot <file>");
+    say(c, "= autodrive on|off: this copy's kart follows the course by itself");
     say(c, "= sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | quit");
     say(c, "= and the script commands: coin card back flow=<n>,<e> menu dump debug debugpage sw= an<ch>= op=");
     say(c, "ok");
@@ -561,6 +802,9 @@ void mkgp2pc_control_tick(uint32_t at, int counted) {
     }
     serve(c);
     flush(c);
+  }
+  if (counted && s_auto.on) {
+    auto_tick();
   }
   if (counted && (s_hooks == NULL || !s_hooks->mergesInputs)) {
     apply_direct();

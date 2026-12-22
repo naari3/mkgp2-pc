@@ -81,8 +81,8 @@ Looking:
 
 | Command | Answer |
 |---|---|
-| `status` | `retrace` (frame counter), `paused`, `menu` (the port's Esc menu is open), `flow` and `scene` (numbers of `port/platform/include/mkgp2pc/nav.h`: flow 3 = attract and selection screens, 4 = race), `cabinet` (number in a link), `host` (1: this copy leads the linked race), `debug` |
-| `karts` | one line per kart object of the race: its number, `own` for the kart this copy drives, and its position `x y z` |
+| `status` | `retrace` (frame counter), `paused`, `menu` (the port's Esc menu is open), `flow` and `scene` (numbers of `port/platform/include/mkgp2pc/nav.h`: flow 3 = attract and selection screens, 4 = race), `cabinet` (number in a link), `host` (1: this copy leads the linked race), `debug`, `race_started` (the countdown is over), `race_ended`, `autodrive` |
+| `karts` | one line per kart object of the race: its number, `own` for the kart this copy drives, its position `x y z`, and from the game's own ranking the path `node` it is at, its `lap` (-1 before the line is first crossed, then 0 for the first lap) and its `rank` (0 = first) |
 | `overlay` | the text of the game's debug overlay on the last frame (only with debugging on, see [`debug.md`](debug.md)) |
 | `shot <file>` | the picture of the next frame drawn goes to the file: `.jpg` (at most 1280 wide) or `.png` (as drawn). `ok` comes when the file is written. Give a full path; a relative one is taken from the game's working directory |
 | `sym <name>` | address of a symbol of the executable (functions and data keep the decompilation's names) |
@@ -103,6 +103,8 @@ Controls:
 | `steer <-1..1>` | wheel position, -1 full left, 1 full right; stays until changed |
 | `accel <0..1>`, `brake <0..1>` | pedal positions; stay until changed |
 | `coin`, `card`, `back` | a coin; the card into the card unit; one selection screen back |
+
+| `autodrive on` / `autodrive off` | this copy's kart drives itself round the course, see below |
 
 Buttons: `item` (the item button, "decide" in the selection screens),
 `cancel`, `left`, `right` (the wheel to its end, as the arrow keys),
@@ -137,6 +139,46 @@ by `press` (use `menu` to close it and `flow=` to change screens); commands
 are taken once per frame, so during a long load the answer waits for the
 load.
 
+## The automatic driver
+
+`autodrive on` makes this copy's kart follow the middle of the road until
+`autodrive off` (or `release all`). It is for tests that need a race to be
+driven to its end: the finish, the result screens and what follows cannot
+be reached by a script that only presses the pedal.
+
+The road's middle is the course's path, the list of nodes the game itself
+uses for its computer karts, the ranking and the wrong-way sign
+(`Path_GetWaypointPtr` on the race's path manager; solo race, versus and
+time attack each have one, and the driver takes the one that holds this
+copy's kart). Every frame the driver finds the node nearest to the kart,
+aims at the first node at least 150 units further on and turns the wheel by
+the angle between that direction and the way the kart moves; the pedal is
+down except in a corner too tight for the speed. A kart that stands against
+something for a second and a half backs off for a second. Nothing is pushed
+into the game: the driver sets wheel and pedals exactly as `steer` and
+`accel` do, so a linked race sees an ordinary player and the inputs are in
+the recording.
+
+It only drives: it starts when the countdown is over and lets go when the
+race has ended. Menus before and after are for the client (`press item`).
+It does not use items and does not avoid other karts.
+
+`autodrive` alone answers with what it is doing: `driving` (1 while it
+steers), the kart's `node`, `lap` and `rank`, its `speed` in units per
+frame, the `angle` to its target in radians, the `target` distance and
+`still` (frames without movement). `autodrive on <lookahead> <gain>` changes
+the aiming distance (default 150) and the wheel per radian (default 1.6).
+
+A whole race for two linked copies:
+
+```sh
+ctl="python3 port/tools/mkgp2ctl.py -p 29701 -p 29702"
+# selection screens: press until both are in the race
+until $ctl status | grep -c "flow 4" | grep -q 2; do $ctl "press item 4" "wait 40" >/dev/null; done
+$ctl "autodrive on"
+# ... poll `status` until race_ended 1, then until flow is no longer 4
+```
+
 ## Example: two copies through the join screen
 
 ```sh
@@ -168,6 +210,18 @@ followed by `ok` or `error <text>`. Commands are answered in order.
   `u32`, `quit`, a refused first line (an HTTP request), unknown commands.
 - The MCP mode: `initialize`, `tools/list`, `tools/call` of both tools.
 - The no-graphics executable: `status`, `coin`, `press`, `wait`, `quit`.
+
+The automatic driver, same day and machine:
+
+- Solo race on the cup the selection screen starts on: three laps, finished
+  first; on cup 3 (`g_cupId`), round 1: finished fourth of six. In both the
+  game went on to the next flow by itself after the finish.
+- Versus, two linked copies, both with `autodrive on`, on the course the
+  entry screens lead to by pressing the item button only: both drove two
+  laps, the race ended and both copies showed the award ceremony.
+- Cup 5, round 1 could not be tried: the game dies while that course loads
+  (`Path_CountWaypointsAndSnapGround` under `clLineManager::SetupLines`),
+  before any driving. Reported as a fault of its own.
 
 Not tested: Windows (the code is compiled by CI there, never run), `shot`
 with a picture (under Xvfb Aurora cannot read the frame back, so `shot`
