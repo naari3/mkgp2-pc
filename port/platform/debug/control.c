@@ -88,7 +88,7 @@ typedef struct {
 static int s_state; /* 0 not asked yet, 1 listening, -1 off */
 static HostSocket s_listen = NO_SOCKET;
 static Client s_clients[MAX_CLIENTS];
-static const Mkgp2pcControlHost* s_host;
+static const Mkgp2pcControlHost* s_hooks;
 static uint32_t s_at;
 
 /* what the port holds down for its clients */
@@ -99,7 +99,7 @@ static float s_axis[3];                        /* steer -1..1, accel 0..1, brake
 static int s_axisSet[3];
 static int s_used; /* a client has touched the controls at least once */
 
-void mkgp2pc_control_host(const Mkgp2pcControlHost* host) { s_host = host; }
+void mkgp2pc_control_host(const Mkgp2pcControlHost* host) { s_hooks = host; }
 
 int mkgp2pc_control_inputs(Mkgp2pcControlInputs* in) {
   memset(in, 0, sizeof(*in));
@@ -265,7 +265,7 @@ static int address_of(const char* text, uintptr_t* addr) {
   name[n] = 0;
   *addr = (uintptr_t)strtoul(name, &end, 0);
   if (*end != 0) {
-    if (s_host == NULL || s_host->symbol == NULL || !s_host->symbol(name, addr)) {
+    if (s_hooks == NULL || s_hooks->symbol == NULL || !s_hooks->symbol(name, addr)) {
       return 0;
     }
   }
@@ -274,13 +274,13 @@ static int address_of(const char* text, uintptr_t* addr) {
 }
 
 static int readable(uintptr_t addr, size_t size) {
-  return s_host != NULL && s_host->readable != NULL && s_host->readable(addr) >= size;
+  return s_hooks != NULL && s_hooks->readable != NULL && s_hooks->readable(addr) >= size;
 }
 
 static void cmd_status(Client* c) {
   say(c, "= retrace %u", (unsigned)s_at - 1);
-  say(c, "= paused %d", s_host != NULL && s_host->paused != NULL ? s_host->paused() : 0);
-  say(c, "= menu %d", s_host != NULL && s_host->menu_open != NULL ? s_host->menu_open() : 0);
+  say(c, "= paused %d", s_hooks != NULL && s_hooks->paused != NULL ? s_hooks->paused() : 0);
+  say(c, "= menu %d", s_hooks != NULL && s_hooks->menu_open != NULL ? s_hooks->menu_open() : 0);
   say(c, "= flow %d", mkgp2pc_nav_current_flow());
   say(c, "= scene %d", mkgp2pc_nav_current_scene());
   say(c, "= cabinet %d", (int)(signed char)g_backupData[0x21]);
@@ -305,7 +305,7 @@ static void cmd_read(Client* c, const char* where, unsigned count, int kind) {
   uintptr_t addr;
   static const unsigned width[] = {1, 4, 4, 2};
   char line[1100];
-  if (s_host == NULL || s_host->readable == NULL) {
+  if (s_hooks == NULL || s_hooks->readable == NULL) {
     say(c, "error memory cannot be read in this executable");
     return;
   }
@@ -415,20 +415,20 @@ static void command(Client* c, char* line) {
     c->waitUntil = s_at + (count > 0 ? count : 1); /* "ok" follows when that retrace has come */
   } else if (strcmp(word, "pause") == 0 || strcmp(word, "resume") == 0) {
     int want = word[0] == 'p';
-    if (s_host == NULL || s_host->paused == NULL) {
+    if (s_hooks == NULL || s_hooks->paused == NULL) {
       say(c, "error this executable cannot pause");
     } else {
-      if (s_host->paused() != want) {
+      if (s_hooks->paused() != want) {
         mkgp2pc_script_try("pause", s_at);
       }
       say(c, "ok");
     }
   } else if (strcmp(word, "shot") == 0) {
-    if (s_host == NULL || s_host->shot == NULL) {
+    if (s_hooks == NULL || s_hooks->shot == NULL) {
       say(c, "error this executable draws no picture");
     } else if (arg[0] == 0) {
       say(c, "error shot takes a file name (.png or .jpg)");
-    } else if (!s_host->shot(arg)) {
+    } else if (!s_hooks->shot(arg)) {
       say(c, "error another picture is still being written");
     } else {
       c->waitShot = 1;
@@ -436,8 +436,8 @@ static void command(Client* c, char* line) {
   } else if (strcmp(word, "quit") == 0) {
     say(c, "ok");
     flush(c);
-    if (s_host != NULL && s_host->quit != NULL) {
-      s_host->quit();
+    if (s_hooks != NULL && s_hooks->quit != NULL) {
+      s_hooks->quit();
     }
     exit(0);
   } else if (strcmp(word, "sym") == 0) {
@@ -478,7 +478,7 @@ static void serve(Client* c) {
       return;
     }
     if (c->waitShot) {
-      int done = s_host != NULL && s_host->shot_state != NULL ? s_host->shot_state() : -1;
+      int done = s_hooks != NULL && s_hooks->shot_state != NULL ? s_hooks->shot_state() : -1;
       if (done == 0) {
         return;
       }
@@ -562,7 +562,7 @@ void mkgp2pc_control_tick(uint32_t at, int counted) {
     serve(c);
     flush(c);
   }
-  if (counted && (s_host == NULL || !s_host->mergesInputs)) {
+  if (counted && (s_hooks == NULL || !s_hooks->mergesInputs)) {
     apply_direct();
   }
 }
