@@ -1924,3 +1924,57 @@ not run.
 Beside it: two copies started from one folder that die in the same second
 used the same `dumps/crash_<date>_<time>/`; the second now takes
 `..._2` (`crash_dir` in `port/gfx/diag.c`).
+
+## 44. Both copies die when the card question runs out of time (2026-12-22)
+
+Report: Windows, main 0d8acdb8, linked versus race ended by time-out, three
+runs of three: when the countdown on 「マリオカードを作りますか?」 reaches 0
+both copies end at once. No crash record, the log stops in mid-play; the
+Windows event log has `ntdll.dll`, exception c0000005.
+
+Reproduced on Linux with two copies driven through the control port
+(`control.md`): both end with SIGSEGV at the same place, again without a
+crash record. The core files show one function calling itself until the
+stack is used up:
+
+    mkgp2pc_dt2__dtor_801C1B78 (self) { dtor_801C1B78(self, 0); }
+
+with `dtor_801C1B78` and `mkgp2pc_dt2__dtor_801C1B78` at one address.
+
+Cause: `dtor_801C1B78` is the destructor of the storage base of the name
+entry keyboard's `std::vector<KeyGroup>`
+(`std::__vector_deleter<KeyGroup, std::allocator<KeyGroup>>` in MSL). The
+card question (`clRsCard`, `CardSetupFlowDraw.cpp`) owns a name entry screen
+from its constructor on and models that vector as a plain struct
+(`PrintKeyData`) whose destructor is declared and, by the renames table, is
+`dtor_801C1B78`; `clCSSceneAccoladeTA.cpp` does the same with
+`KeyVecBase<KeyGroup>`. The unit that has the real vector,
+`clFlowCard.cpp`, uses the port's `<vector>` on the host, which has no such
+base class, so no host object defined the function. `link_census.py` then
+
+1. made the bridge for a destructor nobody defines
+   (`mkgp2pc_dt2__X` calls `X(self, 0)`), and
+2. in "current names wired to the definition under the address name" found
+   `dtor_801C1B78` missing and one defined name ending in `_801C1B78`: the
+   bridge. The destructor became the bridge that calls it.
+
+So deleting the card question's scene, whatever was answered, never came
+back. The time-out is merely when the scene ends if nobody answers; a single
+copy has the same fault (not run: by the code, the scene is the same).
+
+Fix (`link_census.py`):
+
+- `cxx_renames`: a table entry for `std::__vector_deleter<T,
+  std::allocator<T>>::~__vector_deleter` names the host's
+  `std::vector<T>::~vector()`, which does the same work (destroy the
+  elements, free the storage).
+- the address-name pass does not take a constructor / destructor bridge for
+  a definition;
+- a bridge with nothing behind it stops the link with the list of names,
+  instead of ending in a stub. There is none left.
+
+Why no crash record: the handler ran on the overflowed stack. See
+`dumps.md` ("A stack overflow"); `overflow` is the script command to try it.
+
+Verified on Linux only: the same two-copy run goes past the question into
+the next screens with both copies alive.

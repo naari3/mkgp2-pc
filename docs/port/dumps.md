@@ -63,8 +63,16 @@ core dump on Linux). The handler runs in the dying thread and uses the C
 library; if the crash was inside the C library's own locks the folder may
 stay incomplete, which is why the log lines come first.
 
-To try it: script commands `crash` (writes to address 8) and `abort`, for
-example `MKGP2PC_SCRIPT="600 crash"`.
+A stack overflow (a function that calls itself without end) leaves the
+dying thread nothing to run the handler on. On Linux the handler has a stack
+of its own (`sigaltstack`); on Windows the game's thread keeps 64 KB in
+reserve (`SetThreadStackGuarantee`) and hands the report to a new thread,
+waiting for it. Both are set up for the thread that starts the game; another
+thread that overflows still ends without a report.
+
+To try it: script commands `crash` (writes to address 8), `abort` and
+`overflow` (a function that calls itself), for example
+`MKGP2PC_SCRIPT="600 crash"`.
 
 ## Reading `stacks.txt`
 
@@ -176,8 +184,8 @@ fields.
 
 ## What was verified where
 
-- Linux (cloud, Xvfb, software GL): F9 dump, `crash` and `abort` in the
-  game; folders complete; `dump_inspect.py` on them. `gx_fifo.py` read whole
+- Linux (cloud, Xvfb, software GL): F9 dump, `crash`, `abort` and (2026-12-22)
+  `overflow` in the game; folders complete; `dump_inspect.py` on them. `gx_fifo.py` read whole
   frames of the attract mode's race to the last byte (5552 draws). `frame.png` and
   `frame_small.jpg` are not written there (no frame read-back); the JPEG
   writer was checked separately against a decoder.
@@ -191,6 +199,8 @@ fields.
   Dawn calls), and that end was caught: log lines with `webgpu_dawn.dll`,
   `aurora_initialize` and `__wrap_main` on the stack, a complete crash
   folder, readable with `dump_inspect.py` (87123 symbols).
+- Not run at all: the Windows handling of a stack overflow (2026-12-22;
+  compiled only, Wine did not start on the machine it was written on).
 - Not verified: on Windows proper (real `dbghelp.dll`, D3D12 threads, an F9
   dump during play, the rendering library's fatal path, the size of
   `crash.dmp`).

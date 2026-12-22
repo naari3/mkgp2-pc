@@ -983,6 +983,15 @@ def cxx_renames(built):
             c = mwcc_names.canon_mwcc(k)
         for k, v in entries:
             c = mwcc_names.canon_mwcc(k)
+            # The storage base of MSL's vector does not exist in the port's
+            # <vector> (port/compat/include/vector): there its destructor is
+            # the vector's own. Without this nothing defined the name, and
+            # the units that model the vector as a plain struct with that
+            # destructor (the name entry keyboard of the card screens)
+            # called a bridge that called itself.
+            m = c and re.fullmatch(r"std::__vector_deleter<(.+),std::allocator<\1>>::~__vector_deleter<.*>\(\)", c)
+            if m:
+                c = "std::vector<%s>::~vector()" % m.group(1)
             if c and not v.startswith(("@", "extern:", "active:")):
                 # ("extern:NAME" and "active:NAME" are instructions to the matching
                 # build about a unit-local object, not a name for the host object)
@@ -1341,6 +1350,13 @@ def main():
         defined[n].append((thunks, "T"))
     for n in thunk_uses:
         undefined[n].add(thunks)
+    # A bridge to a constructor / destructor that no unit defines under
+    # either convention would end in a stub (or, before 2026-12-22, in
+    # itself): the object would silently not be constructed or destroyed.
+    orphans = sorted(n for n in thunk_uses if n not in defined and n not in weak)
+    if orphans and args.link:
+        raise SystemExit("constructor / destructor bridges with nothing behind them (the renames table gives the name "
+                         "to a function the host objects do not have; see cxx_renames):\n  " + "\n  ".join(orphans))
     missing = {n: u for n, u in undefined.items() if n not in defined and n not in weak}
 
     own = owners()
@@ -1571,7 +1587,10 @@ def main():
         old_name = {}
         for d in defined:
             m = re.search(r"_(8[0-9A-Fa-f]{7})$", d)
-            if m and d not in info:
+            # (not a constructor / destructor bridge: `dtor_801C1B78` wired
+            # to `mkgp2pc_dt2__dtor_801C1B78`, the bridge that calls it, is a
+            # function that calls itself until the stack is gone)
+            if m and d not in info and not re.match(r"mkgp2pc_(ct2?|dt[012])__", d):
                 old_name.setdefault(int(m.group(1), 16), d)
         by_new = 0
         for n in sorted(missing):

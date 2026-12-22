@@ -665,6 +665,10 @@ static void shot_from_context(Shot* t, const CONTEXT* c) {
   t->haveRegs = true;
 }
 /* every other thread of the process */
+/* The thread that died, when its report is written by another thread (a
+ * stack overflow, see exception_first); 0 otherwise. */
+static DWORD s_dyingThread;
+static DWORD dying_thread(void) { return s_dyingThread != 0 ? s_dyingThread : GetCurrentThreadId(); }
 static void shots_others(void) {
   const DWORD pid = GetCurrentProcessId(), self = GetCurrentThreadId();
   HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
@@ -674,7 +678,7 @@ static void shots_others(void) {
     return;
   }
   for (BOOL more = Thread32First(snap, &te); more && s_shotCount < MAX_THREADS; more = Thread32Next(snap, &te)) {
-    if (te.th32OwnerProcessID != pid || te.th32ThreadID == self) {
+    if (te.th32OwnerProcessID != pid || te.th32ThreadID == self || te.th32ThreadID == s_dyingThread) {
       continue;
     }
     Shot* t = shot_next();
@@ -1020,7 +1024,7 @@ static bool write_minidump(const char* dir, EXCEPTION_POINTERS* info) {
   if (file == INVALID_HANDLE_VALUE) {
     return false;
   }
-  DiagMinidumpException exc = {GetCurrentThreadId(), info, FALSE};
+  DiagMinidumpException exc = {dying_thread(), info, FALSE};
   /* MiniDumpNormal | WithUnloadedModules (0x20) | WithIndirectlyReferencedMemory
    * (0x40: what registers and stack words point at) | WithThreadInfo (0x1000) */
   BOOL ok = write(GetCurrentProcess(), GetCurrentProcessId(), file, 0x1060, info != NULL ? &exc : NULL, NULL, NULL);
@@ -1185,7 +1189,7 @@ static void exception_report(EXCEPTION_POINTERS* info) {
   char why[200];
   const EXCEPTION_RECORD* rec = info->ExceptionRecord;
   int n = snprintf(why, sizeof(why), "exception %08lx in thread %lu", (unsigned long)rec->ExceptionCode,
-                   (unsigned long)GetCurrentThreadId());
+                   (unsigned long)dying_thread());
   if ((rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION || rec->ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
       rec->NumberParameters >= 2) {
     snprintf(why + n, sizeof(why) - (size_t)n, ", %s address %08lx",
@@ -1194,16 +1198,37 @@ static void exception_report(EXCEPTION_POINTERS* info) {
   }
   memset(&t, 0, sizeof(t));
   t.stack = stack;
-  t.id = GetCurrentThreadId();
+  t.id = dying_thread();
   t.current = true;
   shot_from_context(&t, info->ContextRecord);
   shot_copy_stack(&t);
   t.ok = true;
   crash_write(why, &t, info);
 }
+static DWORD WINAPI exception_report_thread(LPVOID info) {
+  exception_report((EXCEPTION_POINTERS*)info);
+  return 0;
+}
 static LONG CALLBACK exception_first(EXCEPTION_POINTERS* info) {
   if (exception_is_crash(info->ExceptionRecord->ExceptionCode) && dying_first()) {
-    exception_report(info);
+    /* A thread that ran out of stack has only the guaranteed rest of it
+     * (mkgp2pc_diag_install) to handle that in: far too little for the
+     * report (the symbol table, dbghelp, the memory files). Another thread
+     * writes it while this one waits. Without this the card screen's
+     * endless recursion of 2026-12-22 ended inside the handler and left
+     * nothing but an entry in the Windows event log. */
+    HANDLE th = NULL;
+    if (info->ExceptionRecord->ExceptionCode == EXCEPTION_STACK_OVERFLOW) {
+      s_dyingThread = GetCurrentThreadId();
+      th = CreateThread(NULL, 0, &exception_report_thread, info, 0, NULL);
+    }
+    if (th != NULL) {
+      WaitForSingleObject(th, INFINITE);
+      CloseHandle(th);
+    } else {
+      s_dyingThread = 0;
+      exception_report(info);
+    }
   }
   return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -1220,6 +1245,10 @@ static void abort_signal(int sig) {
   signal(SIGABRT, SIG_DFL);
 }
 void mkgp2pc_diag_install(void) {
+  /* room for exception_first after a stack overflow, for the thread this
+   * is called from (the game's); the default is one page or two */
+  ULONG room = 64 * 1024;
+  SetThreadStackGuarantee(&room);
   AddVectoredExceptionHandler(1, &exception_first);
   SetUnhandledExceptionFilter(&exception_unhandled);
   signal(SIGABRT, &abort_signal);
@@ -1259,10 +1288,19 @@ static void crash_signal(int sig, siginfo_t* info, void* uc) {
 }
 void mkgp2pc_diag_install(void) {
   static const int sigs[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
+  /* A stack of its own for the handler, for the thread this is called from
+   * (the game's): after a stack overflow there is none left to run it on,
+   * and the process ended without a report. */
+  static char altStack[256 * 1024];
+  stack_t ss;
+  memset(&ss, 0, sizeof(ss));
+  ss.ss_sp = altStack;
+  ss.ss_size = sizeof(altStack);
+  sigaltstack(&ss, NULL);
   struct sigaction sa;
   memset(&sa, 0, sizeof(sa));
   sa.sa_sigaction = &crash_signal;
-  sa.sa_flags = SA_SIGINFO | SA_RESETHAND | SA_NODEFER;
+  sa.sa_flags = SA_SIGINFO | SA_RESETHAND | SA_NODEFER | SA_ONSTACK;
   for (unsigned i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) {
     sigaction(sigs[i], &sa, NULL);
   }
@@ -1295,6 +1333,10 @@ __attribute__((noinline)) int mkgp2pc_test_inner(const char* mode, volatile int*
     *p = 1;
   } else if (strcmp(mode, "abort") == 0) {
     abort();
+  } else if (strcmp(mode, "overflow") == 0) {
+    volatile char page[4096];
+    page[0] = (char)mkgp2pc_test_inner(mode, p); /* never comes back */
+    return page[0];
   } else {
     mkgp2pc_diag_fatal("fatal message (test)");
   }
