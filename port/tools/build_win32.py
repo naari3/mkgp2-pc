@@ -16,6 +16,7 @@ The executables and the DLLs they need end up in the output directory
 (default build/pc-gfx-win/dist).
 """
 import argparse
+import hashlib
 import os
 import shutil
 import subprocess
@@ -71,6 +72,66 @@ def run(cmd, check=True, **kw):
     if check and r.returncode != 0:
         raise SystemExit(f"failed ({r.returncode}): {' '.join(cmd[:6])} ...")
     return r.returncode
+
+
+def digest(parts, files=()):
+    """SHA-256 of some strings and of the contents of some files."""
+    h = hashlib.sha256()
+    for part in parts:
+        h.update(str(part).encode() + b"\0")
+    for f in files:
+        with open(f, "rb") as fh:
+            h.update(hashlib.sha256(fh.read()).digest())
+    return h.hexdigest()
+
+
+def stamp_is(stamp, value):
+    try:
+        with open(stamp) as f:
+            return f.read() == value
+    except OSError:
+        return False
+
+
+def configure(source, tree, args):
+    """`cmake -S source -B tree args`, left out when the tree was last
+    configured with the same arguments: the build step runs CMake again by
+    itself whenever one of the project's CMake files changed, so a second
+    explicit run only costs time (most of a minute on Windows)."""
+    stamp = os.path.join(ROOT, tree, "mkgp2pc-configured.txt")
+    value = digest([source, shutil.which("cmake")] + args)
+    if os.path.exists(os.path.join(ROOT, tree, "build.ninja")) and stamp_is(stamp, value) and not os.environ.get("MKGP2PC_CONFIGURE"):
+        print(f"{tree}: configured with these settings already (MKGP2PC_CONFIGURE=1 runs CMake anyway)", flush=True)
+        return
+    if os.path.exists(stamp):
+        os.remove(stamp)
+    run(["cmake", "-S", source, "-B", tree] + args)
+    with open(stamp, "w") as f:
+        f.write(value)
+
+
+def unchanged(out, stamp_name, cmd, sources):
+    """True when `out` was made by `cmd` from files with these contents; if
+    not, the caller builds it and calls made()."""
+    value = digest([out] + cmd + [subprocess.run([cmd[0], "--version"], capture_output=True, text=True).stdout], sources)
+    stamp = os.path.join(ROOT, "build", "pc-gfx-win", stamp_name)
+    if os.path.exists(out) and stamp_is(stamp, value):
+        print(f"{os.path.basename(out)}: sources unchanged, kept", flush=True)
+        return True, (stamp, value)
+    if os.path.exists(stamp):
+        os.remove(stamp)
+    return False, (stamp, value)
+
+
+def made(mark):
+    os.makedirs(os.path.dirname(mark[0]), exist_ok=True)
+    with open(mark[0], "w") as f:
+        f.write(mark[1])
+
+
+def folder_files(*parts):
+    top = os.path.join(ROOT, *parts)
+    return [os.path.join(top, n) for n in sorted(os.listdir(top)) if os.path.isfile(os.path.join(top, n))]
 
 
 def lib_shim():
@@ -149,12 +210,18 @@ def build_launcher(dist):
     src = os.path.join(ROOT, "port", "launcher")
     os.makedirs(dist, exist_ok=True)
     res = os.path.join(dist, "launcher.res")
+    out = os.path.join(dist, "mkgp2-launcher.exe")
+    cmd = [tc.tool("gcc"), WIN_VERSION, "-O2", "-Wall", "-Wextra", "-municode", "-mwindows", "-static",
+           "-finput-charset=UTF-8", "-fexec-charset=UTF-8",
+           "-o", out, os.path.join(src, "launcher.c"), res,
+           "-lcomctl32", "-lcomdlg32", "-lshell32"]
+    same, mark = unchanged(out, "launcher.stamp", cmd, folder_files("port", "launcher"))
+    if same:
+        return
     run([tc.tool("windres"), "launcher.rc", "-O", "coff", "-o", res], cwd=src)
-    run([tc.tool("gcc"), WIN_VERSION, "-O2", "-Wall", "-Wextra", "-municode", "-mwindows", "-static",
-         "-finput-charset=UTF-8", "-fexec-charset=UTF-8",
-         "-o", os.path.join(dist, "mkgp2-launcher.exe"), os.path.join(src, "launcher.c"), res,
-         "-lcomctl32", "-lcomdlg32", "-lshell32"])
+    run(cmd)
     os.remove(res)
+    made(mark)
 
 
 def build_hires(dist):
@@ -163,9 +230,15 @@ def build_hires(dist):
     64-bit Windows; the program also limits how many texels it works on at
     a time."""
     os.makedirs(dist, exist_ok=True)
-    run([tc.tool("g++"), WIN_VERSION, "-std=c++17", "-O2", "-msse2", "-mfpmath=sse", "-municode", "-static",
-         "-Wl,--large-address-aware", "-o", os.path.join(dist, "mkgp2-hires.exe"),
-         os.path.join(ROOT, "port", "hires", "mkgp2_hires.cpp"), "-lurlmon"])
+    out = os.path.join(dist, "mkgp2-hires.exe")
+    cmd = [tc.tool("g++"), WIN_VERSION, "-std=c++17", "-O2", "-msse2", "-mfpmath=sse", "-municode", "-static",
+           "-Wl,--large-address-aware", "-o", out,
+           os.path.join(ROOT, "port", "hires", "mkgp2_hires.cpp"), "-lurlmon"]
+    same, mark = unchanged(out, "hires.stamp", cmd, folder_files("port", "hires"))
+    if same:
+        return
+    run(cmd)
+    made(mark)
 
 
 # DLLs of Windows itself that the files of the output directory may import
@@ -230,14 +303,15 @@ def main():
     # two goes: Aurora's libraries first, because link_census.py reads their
     # symbol lists, and the executable once the link inputs exist.
     step("Aurora")
-    run(["cmake", "-S", "port/gfx", "-B", "build/pc-gfx-win/cmake"] + cmake_args)
+    configure("port/gfx", "build/pc-gfx-win/cmake", cmake_args)
     run(["cmake", "--build", "build/pc-gfx-win/cmake", "--target"] + list(AURORA_LIBS))
 
     step("MusyX")
-    run(["cmake", "-S", "port/extern/musyx", "-B", "build/musyx-win32", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
-         "-DCMAKE_TOOLCHAIN_FILE=" + path("port", "gfx", "cmake", "mingw-i686.cmake"),
-         f'-DCMAKE_C_FLAGS=-D_Bool="unsigned long" {WIN_VERSION}',
-         "-DMUSYX_ENABLE_SDL=OFF", "-DMUSYX_VERSION_PATCH=2"])
+    configure("port/extern/musyx", "build/musyx-win32", [
+        "-G", "Ninja", "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+        "-DCMAKE_TOOLCHAIN_FILE=" + path("port", "gfx", "cmake", "mingw-i686.cmake"),
+        f'-DCMAKE_C_FLAGS=-D_Bool="unsigned long" {WIN_VERSION}',
+        "-DMUSYX_ENABLE_SDL=OFF", "-DMUSYX_VERSION_PATCH=2"])
     run(["cmake", "--build", "build/musyx-win32"])
 
     step("Game objects")

@@ -36,7 +36,7 @@ mkdir -p build
 LOG=build/build-win32.log
 if docker run --rm -u "$(id -u):$(id -g)" -v "$DIR:$DIR" -w "$DIR" "$IMAGE" \
      port/docker/build-win32.sh > "$LOG" 2>&1; then
-  grep -E '^== |: OK \(' "$LOG"
+  grep -E '^== |: OK \(|^\(.*: [0-9]+ s\)$|^units compiled' "$LOG"
 else
   tail -40 "$LOG"
   echo "build failed; full log: $DIR/$LOG" >&2
