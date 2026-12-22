@@ -38,6 +38,7 @@
  * the lines for the log are therefore written first, the files after.
  */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -848,6 +849,15 @@ static void make_dir(const char* path) {
 #endif
 }
 
+/* False only when the folder was there already. */
+static bool make_dir_new(const char* path) {
+#ifdef _WIN32
+  return _mkdir(path) == 0 || errno != EEXIST;
+#else
+  return mkdir(path, 0777) == 0 || errno != EEXIST;
+#endif
+}
+
 static void write_stacks(const char* dir, const char* why, const Shot* first) {
   char path[700];
   snprintf(path, sizeof(path), "%s/stacks.txt", dir);
@@ -1094,8 +1104,13 @@ static void crash_dir(char* dir, size_t size) {
     strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", &tm);
   }
 #endif
+  /* Two copies started from one folder (a linked test on one PC) can die in
+   * the same second. Creating the folder is the claim: the copy that finds
+   * the name taken goes on to crash_<time>_2, _3, ... */
   snprintf(dir, size, "%s/crash_%s", base, stamp);
-  make_dir(dir);
+  for (int n = 2; !make_dir_new(dir) && n <= 99; ++n) {
+    snprintf(dir, size, "%s/crash_%s_%d", base, stamp, n);
+  }
 }
 
 /* The lines for the log first, then the folder. `t` holds the dying thread
