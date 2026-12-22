@@ -12,6 +12,7 @@
 #include <dolphin/vi.h>
 
 #include "port_settings.h"
+#include "mkgp2pc/control.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -237,6 +238,13 @@ static uint8_t* s_shotPixels;
 static uint32_t s_shotW, s_shotH;
 static char s_shotPath[600];
 static int s_dumpCount;
+static uint64_t s_shotKey;
+/* A picture alone, asked for through the development control port
+ * (control.c): the frame goes to the file named, .jpg (at most 1280 wide)
+ * or .png (as drawn), and nothing else is written. */
+static bool s_pictureWanted, s_pictureOnly;
+static char s_picturePath[600];
+static int s_pictureState; /* 0 on its way, 1 written, -1 failed */
 static bool s_fast, s_fastHeld; /* F10 and Tab: no frame limit */
 extern int mkgp2pc_boot_fast;   /* the same during start-up (port/platform/runtime/boot_skip.c) */
 
@@ -301,6 +309,23 @@ static void crash_extra(const char* dir) {
   mkgp2pc_gxlog_write(dir, 1);
 }
 
+/* Asks for the picture of the frame drawn and not yet handed over; it goes
+ * to s_shotPath when it arrives (dump_poll). */
+static void shot_begin(void) {
+  if (s_shotStream == 0) {
+    s_shotStream = AuroraReadbackCreateStream();
+  }
+  free(s_shotPixels);
+  s_shotPixels = NULL;
+  /* A key of its own for every picture: a stream keeps the result of its
+   * last finished capture, and with one fixed key the second dump was
+   * handed the first dump's picture at once. */
+  if (AuroraReadbackCaptureColor(s_shotStream, ++s_shotKey, &s_shotW, &s_shotH) && s_shotW != 0 && s_shotH != 0) {
+    s_shotPixels = (uint8_t*)malloc((size_t)s_shotW * s_shotH * 4);
+  }
+  s_shotWait = 40;
+}
+
 /* Called with the frame drawn and not yet handed over. */
 static void dump_capture(void) {
   const char* base = getenv("MKGP2PC_DUMP_DIR");
@@ -314,20 +339,9 @@ static void dump_capture(void) {
   dump_text(dir);
   mkgp2pc_gxlog_write(dir, 0);
   mkgp2pc_diag_dump(dir);
-  if (s_shotStream == 0) {
-    s_shotStream = AuroraReadbackCreateStream();
-  }
-  free(s_shotPixels);
-  s_shotPixels = NULL;
-  /* A key of its own for every dump: a stream keeps the result of its last
-   * finished capture, and with one fixed key the second dump was handed the
-   * first dump's picture at once. */
-  if (AuroraReadbackCaptureColor(s_shotStream, (uint64_t)s_dumpCount, &s_shotW, &s_shotH) && s_shotW != 0 &&
-      s_shotH != 0) {
-    s_shotPixels = (uint8_t*)malloc((size_t)s_shotW * s_shotH * 4);
-  }
   snprintf(s_shotPath, sizeof(s_shotPath), "%s/frame.png", dir);
-  s_shotWait = 40;
+  s_pictureOnly = false;
+  shot_begin();
   fprintf(stderr, "dump: %s (inputs, state, stacks and memory written)\n", dir);
 }
 
@@ -338,6 +352,12 @@ static void dump_capture(void) {
 static bool shot_write(const uint8_t* rgba, uint32_t w, uint32_t h) {
   char small[640];
   size_t n = strlen(s_shotPath);
+  if (s_pictureOnly) {
+    if (n > 4 && (SDL_strcasecmp(s_shotPath + n - 4, ".jpg") == 0 || SDL_strcasecmp(s_shotPath + n - 4, "jpeg") == 0)) {
+      return mkgp2pc_jpeg_write(s_shotPath, rgba, w, h, 1280, 85);
+    }
+    return png_write(s_shotPath, rgba, w, h);
+  }
   /* beside frame.png: at most 640 wide, some tens of KB */
   snprintf(small, sizeof(small), "%.*s_small.jpg", (int)(n > 4 ? n - 4 : n), s_shotPath);
   mkgp2pc_jpeg_write(small, rgba, w, h, 640, 80);
@@ -349,7 +369,7 @@ static void dump_poll(void) {
   }
   bool ok = false;
   if (s_shotPixels != NULL) {
-    AuroraReadbackDest dest = {(uint64_t)s_dumpCount, s_shotPixels, s_shotW * s_shotH * 4, GX_FALSE};
+    AuroraReadbackDest dest = {s_shotKey, s_shotPixels, s_shotW * s_shotH * 4, GX_FALSE};
     if (AuroraReadbackGet(s_shotStream, &dest, 1) && dest.found) {
       ok = shot_write(s_shotPixels, s_shotW, s_shotH);
       s_shotWait = 1;
@@ -366,7 +386,11 @@ static void dump_poll(void) {
       free(pixels);
     }
   }
-  fprintf(stderr, "dump: %s %s\n", s_shotPath, ok ? "written" : "not written (no way to read the picture here)");
+  if (s_pictureOnly) {
+    s_pictureState = ok ? 1 : -1;
+  } else {
+    fprintf(stderr, "dump: %s %s\n", s_shotPath, ok ? "written" : "not written (no way to read the picture here)");
+  }
   free(s_shotPixels);
   s_shotPixels = NULL;
 }
@@ -447,6 +471,41 @@ static int script_extra(const char* cmd) {
   }
   return 1;
 }
+
+/* What the development control port asks of this executable (control.c). */
+int mkgp2pc_diag_symbol(const char* name, uintptr_t* addr); /* diag.c */
+size_t mkgp2pc_diag_readable(uintptr_t addr);
+static int control_paused(void) { return s_paused; }
+static int control_menu_open(void) { return mkgp2pc_menu_is_open(); }
+static int control_shot(const char* path) {
+  if (s_pictureWanted || s_dumpWanted || s_shotWait != 0) {
+    return 0;
+  }
+  snprintf(s_picturePath, sizeof(s_picturePath), "%s", path);
+  s_pictureState = 0;
+  if (s_paused) {
+    /* The stopped game's picture is the one in the window: taken from
+     * there where the system can (shot_win32.c), so that the game does not
+     * move. Elsewhere one frame is made for it, as for a dump. */
+    uint8_t* pixels = NULL;
+    uint32_t w = 0, h = 0;
+    if (mkgp2pc_window_shot(s_window, &pixels, &w, &h)) {
+      s_pictureOnly = true;
+      snprintf(s_shotPath, sizeof(s_shotPath), "%s", s_picturePath);
+      s_pictureState = shot_write(pixels, w, h) ? 1 : -1;
+      free(pixels);
+      return 1;
+    }
+    s_step = true;
+  }
+  s_pictureWanted = true;
+  return 1;
+}
+static int control_shot_state(void) { return s_pictureWanted ? 0 : s_pictureState; }
+void mkgp2pc_video_quit(void);
+static void control_quit(void) { mkgp2pc_video_quit(); }
+static const Mkgp2pcControlHost s_controlHost = {1, &control_paused, &control_menu_open, &control_shot, &control_shot_state,
+                                                 &control_quit, &mkgp2pc_diag_symbol, &mkgp2pc_diag_readable};
 
 /*
  * Which key does what. MKGP2PC_KEYS replaces the keys of the actions it
@@ -728,10 +787,23 @@ static void pad_action(int action, bool down) { input_event(NULL, action, down);
 static void keyboard_tick(void) {
   float padSteer = 0.0f, padAccel = 0.0f, padBrake = 0.0f;
   bool pad = mkgp2pc_pad_axes(&padSteer, &padAccel, &padBrake);
-  if (!s_keyboardUsed && !pad) {
+  /* What the development control port holds down counts like keys held
+   * down (control.c): a button is down when either says so, and a wheel or
+   * pedal position given there is taken like a controller's. */
+  Mkgp2pcControlInputs ctl;
+  bool remote = mkgp2pc_control_inputs(&ctl) != 0;
+  if (!s_keyboardUsed && !pad && !remote) {
     return;
   }
-  int target = s_keyLeft == s_keyRight ? 0 : s_keyRight ? 0x7FFF : -0x7FFF;
+  bool keyLeft = s_keyLeft || ctl.button[MKGP2PC_CONTROL_LEFT], keyRight = s_keyRight || ctl.button[MKGP2PC_CONTROL_RIGHT];
+  bool keyAccel = s_keyAccel || ctl.button[MKGP2PC_CONTROL_ACCEL], keyBrake = s_keyBrake || ctl.button[MKGP2PC_CONTROL_BRAKE];
+  if (ctl.axisSet[0] || ctl.axisSet[1] || ctl.axisSet[2]) {
+    pad = true;
+    padSteer += ctl.axis[0];
+    padAccel = padAccel > ctl.axis[1] ? padAccel : ctl.axis[1];
+    padBrake = padBrake > ctl.axis[2] ? padBrake : ctl.axis[2];
+  }
+  int target = keyLeft == keyRight ? 0 : keyRight ? 0x7FFF : -0x7FFF;
   int step = target == 0 ? 0x1000 : 0x0C00; /* full lock in about 10 frames */
   if (s_wheel < target) {
     s_wheel = s_wheel + step > target ? target : s_wheel + step;
@@ -744,12 +816,12 @@ static void keyboard_tick(void) {
      * lock (JvsInput_SetSteeringCalibration). */
     float steer = padSteer + (float)s_wheel / (float)0x5000;
     rec_analog(0, mkgp2pc_jvs_steer_raw(steer));
-    rec_analog(1, s_keyAccel ? 0xFFFF : mkgp2pc_jvs_pedal_raw(0, padAccel));
-    rec_analog(2, s_keyBrake ? 0xFFFF : mkgp2pc_jvs_pedal_raw(1, padBrake));
+    rec_analog(1, keyAccel ? 0xFFFF : mkgp2pc_jvs_pedal_raw(0, padAccel));
+    rec_analog(2, keyBrake ? 0xFFFF : mkgp2pc_jvs_pedal_raw(1, padBrake));
   } else {
     rec_analog(0, (uint16_t)(0x8000 + s_wheel));
-    rec_analog(1, s_keyAccel ? 0xFFFF : 0);
-    rec_analog(2, s_keyBrake ? 0xFFFF : 0);
+    rec_analog(1, keyAccel ? 0xFFFF : 0);
+    rec_analog(2, keyBrake ? 0xFFFF : 0);
   }
   /* Second switch byte of player 1: the item button (0x20) and the cancel
    * button (0x02, the "Mario button" by the user's word 2026-11-12; game
@@ -760,12 +832,16 @@ static void keyboard_tick(void) {
    * stray key cannot do anything in a normal game. */
   uint8_t dev = 0;
   if (mkgp2pc_debug_on()) {
-    dev = (uint8_t)((s_keyDevUp ? 0x80 : 0) | (s_keyDevDown ? 0x40 : 0) | (s_keyDevSub ? 0x10 : 0) |
-                    (s_keyDevStart ? 0x02 : 0));
+    dev = (uint8_t)((s_keyDevUp || ctl.button[MKGP2PC_CONTROL_DEVUP] ? 0x80 : 0) |
+                    (s_keyDevDown || ctl.button[MKGP2PC_CONTROL_DEVDOWN] ? 0x40 : 0) |
+                    (s_keyDevSub || ctl.button[MKGP2PC_CONTROL_DEVSUB] ? 0x10 : 0) |
+                    (s_keyDevStart || ctl.button[MKGP2PC_CONTROL_DEVSTART] ? 0x02 : 0));
   }
-  rec_switch((uint8_t)((s_keyItem ? 0x20 : 0) | (s_keyCancel ? 0x02 : 0) | dev));
+  rec_switch((uint8_t)((s_keyItem || ctl.button[MKGP2PC_CONTROL_ITEM] ? 0x20 : 0) |
+                       (s_keyCancel || ctl.button[MKGP2PC_CONTROL_CANCEL] ? 0x02 : 0) | dev));
   /* 0x01: the DIP switch that skips the card reader, printer and camera */
-  rec_operator((uint8_t)((mkgp2pc_card_enabled() ? 0 : 0x01) | (s_keyTest ? 0x40 : 0) | (s_keyService ? 0x80 : 0)));
+  rec_operator((uint8_t)((mkgp2pc_card_enabled() ? 0 : 0x01) | (s_keyTest || ctl.button[MKGP2PC_CONTROL_TEST] ? 0x40 : 0) |
+                         (s_keyService || ctl.button[MKGP2PC_CONTROL_SERVICE] ? 0x80 : 0)));
 }
 
 static RetraceCallback s_pre, s_post;
@@ -1188,6 +1264,7 @@ int __wrap_main(int argc, char** argv) {
     s_frameLimit = strtol(limit, NULL, 10);
   }
   mkgp2pc_script_extra = &script_extra;
+  mkgp2pc_control_host(&s_controlHost);
   mkgp2pc_script_record = &rec_script;
   config.cachePath = cache_check(config.appName);
   s_window = aurora_initialize(argc, argv, &config).window;
@@ -1302,7 +1379,7 @@ static void frame_limit(void) {
 extern bool mkgp2pc_skip_draw;
 static bool show_next_frame(void) {
   static Uint64 shown;
-  if (!(s_fast || s_fastHeld || mkgp2pc_boot_fast) || s_paused || s_dumpWanted) {
+  if (!(s_fast || s_fastHeld || mkgp2pc_boot_fast) || s_paused || s_dumpWanted || s_pictureWanted) {
     shown = 0;
     return true;
   }
@@ -1555,6 +1632,11 @@ void VIWaitForRetrace(void) {
     if (s_dumpWanted && s_shotWait == 0) {
       s_dumpWanted = false;
       dump_capture();
+    } else if (s_pictureWanted && s_shotWait == 0) {
+      s_pictureWanted = false;
+      s_pictureOnly = true;
+      snprintf(s_shotPath, sizeof(s_shotPath), "%s", s_picturePath);
+      shot_begin();
     }
     mkgp2pc_shadow_record_frame();
     mkgp2pc_gxlog_frame_end();
@@ -1567,6 +1649,7 @@ void VIWaitForRetrace(void) {
   pump_events();
   dump_poll();
   s_step = false;
+  mkgp2pc_control_tick(s_retrace + 1, !menuFrame);
   skip |= s_paused;
   while ((s_paused && !s_step) || (mkgp2pc_menu_is_open() && !s_menuByGame)) {
     if (mkgp2pc_menu_is_open()) {
@@ -1584,6 +1667,7 @@ void VIWaitForRetrace(void) {
     SDL_Delay(10);
     pump_events();
     dump_poll();
+    mkgp2pc_control_tick(s_retrace + 1, 0);
   }
   mkgp2pc_audio_frame();
   t[3] = SDL_GetTicksNS();

@@ -147,6 +147,9 @@ that contributor.
 - F9 in the running game writes a dump folder (frame picture, memory, stacks
   of all threads, the input script up to that frame); a crash writes a
   crash folder. [`dumps.md`](dumps.md), `port/tools/dump_inspect.py`.
+- Driving a running copy from a program, without window focus (buttons,
+  picture, state; two copies side by side): `MKGP2PC_CONTROL=<port>` and
+  `port/tools/mkgp2ctl.py`, [`control.md`](control.md).
 - A dump replays: feed its `input.txt` through `MKGP2PC_SCRIPT_FILE` with a
   fresh copy of the card file. Scene timing differs between Linux and
   Windows, so shift the script's frame numbers by the difference at race

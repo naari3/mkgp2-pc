@@ -1188,7 +1188,7 @@ def main():
         if n in seen_undef and n not in seen_def and len(where) == 1:
             obj, sym = where[0]
             # (llvm-objcopy cannot make a COFF symbol global; binutils can)
-            tool = "i686-w64-mingw32-objcopy" if WIN else "llvm-objcopy"
+            tool = tc.tool("objcopy") if WIN else "llvm-objcopy"
             if sym != n:
                 subprocess.run([tool, f"--redefine-sym={sym}={n}", obj], check=True)
             subprocess.run([tool, f"--globalize-symbol={n}", obj], check=True)
