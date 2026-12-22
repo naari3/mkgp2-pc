@@ -1942,16 +1942,18 @@ of section 16 (upstream request 26), not the build cache and not the
 virtual-slot pass of section 43.
 
 Measured on Linux (unpatched build, breakpoint on the function, kart
-standing in a race): called every frame with index 158474228 (0x09722BF4, an
-address left on the stack). The table row for that index is far outside the
-table; on Linux the address happened to be readable and the AI got a
-meaningless radius, on Windows it was not readable. Which word is there
+standing in a race): called every frame with index -2130498240 (0x81032140,
+a word left on the stack). A negative index takes the function's early
+return with the default radius, so Linux does not crash and the AI merely
+uses another radius than the rule's. With a positive stale word the row is
+far outside the table, which is the Windows crash. Which word is there
 depends on addresses and on the frame's layout, so it changes from build to
 build and with where Windows loads things: that is why one build crashed
 and the one before did not.
 
 Fix: `port/patches/src/game/ThinkBoxCreate.cpp.patch` passes the index
-(`mode`, `setting`). After it the breakpoint shows the rule's index.
+(`mode`, `setting`). After it the breakpoint shows index 4 on the same
+steps.
 
 Why the checks after the December sync did not show it, and what else they
 show now:
