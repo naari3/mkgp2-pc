@@ -1551,16 +1551,37 @@ int mkgp2pc_link_backlog(int kart, int queued) {
  * drives its kart only while it sees that, so a host or a client without
  * this (MKGP2PC_LINK_OWNKART=0, an older build) leaves the race as it was.
  *
+ * The part of the course (2026-12-22). Courses that carry the karts from
+ * one part to another (the rainbow road's two jumps) keep, per kart, which
+ * part it is on: a number that the kart's own step turns over each time it
+ * finds the kart inside a jump's zone (CarObject_ProcessWarpAndDash,
+ * RenderObj_ToggleLapSegment), and from whose changes the ranking takes the
+ * kart's path node behind the jump (PathManager_UpdateAll). That only works
+ * for a cabinet that steps the kart through the zone exactly once. The host
+ * no longer does for a kart that is put where its client says: the place
+ * after the jump can arrive without the host's copy ever having been in the
+ * zone (number not turned: the ranking stays at the node before the jump
+ * for the rest of the race, the kart's laps are never counted and its
+ * cabinet gets no goal), or the copy runs into the zone a frame before the
+ * client's kart and is put back in front of it (turned twice). So the
+ * client says the number itself, and the host sets its copy's number from
+ * that after every step instead of trusting its own count:
+ *   +0x23  u8: 0xB0 + the number (0 or 1); anything else: not said (an
+ *          older build), the host's own count stands as before
+ * (first of the five unused bytes after "queued", `tail` in
+ * PCBCommBroadcast.c; the host overwrites it with its answer, above).
+ *
  * Called from port/patches/src/game/VSMode_FrameUpdate.c.patch. */
 extern int g_currentSceneState;
 extern unsigned char PCBComm_BuildBroadcastSlot_bss_805A60C4[];
 
-enum { KART_CAN = 0x5A, KART_DOES = 0xA5 };
+enum { KART_CAN = 0x5A, KART_DOES = 0xA5, KART_PART = 0xB0 };
 enum { START_TURN = 50, START_SETTLE = 1000, START_MOST = 500 }; /* ms */
 static int s_ownKart = -1;
 static int s_driving;            /* client: this cabinet's kart is driven here */
 static uint8_t s_sample;         /* client: number of the last sample */
 static int s_placedSample[MAX_CABINETS]; /* host: last sample placed, -1 none */
+static int s_part[MAX_CABINETS];         /* host: the part of the course the client's kart is on, -1 not said */
 static uint64_t s_placed;
 static double s_offSum, s_offMax; /* host: how far its copy was from the reported place, before placing */
 static double s_way;              /* host: how far the reported places moved */
@@ -1625,6 +1646,7 @@ static int own_kart(void) {
     s_ownKart = e == NULL || e[0] != '0';
     for (int k = 0; k < MAX_CABINETS; k++) {
       s_placedSample[k] = -1;
+      s_part[k] = -1;
       s_trip[k] = -1;
     }
   }
@@ -1643,6 +1665,7 @@ int mkgp2pc_link_kart(int kart, int own, int host, char* slot, const float* matr
   if (host) {
     float at[3];
     double off;
+    uint8_t said = b[0x23]; /* a new sample: what the client put there; an old one: this host's answer */
     if (own) {
       start_watch(kart, matrix + 12);
       return 0;
@@ -1650,12 +1673,14 @@ int mkgp2pc_link_kart(int kart, int own, int host, char* slot, const float* matr
     if (b[0x20] != KART_CAN && b[0x20] != KART_DOES) {
       b[0x23] = 0;
       s_placedSample[kart] = -1;
+      s_part[kart] = -1;
       s_trip[kart] = -1;
       return 0;
     }
     b[0x23] = KART_DOES;
     if (b[0x20] != KART_DOES) {
       s_placedSample[kart] = -1;
+      s_part[kart] = -1;
       s_trip[kart] = -1;
       return 0;
     }
@@ -1675,6 +1700,7 @@ int mkgp2pc_link_kart(int kart, int own, int host, char* slot, const float* matr
       return 1; /* no new sample: the copy runs on by itself */
     }
     s_placedSample[kart] = b[0x21];
+    s_part[kart] = (said & 0xFE) == KART_PART ? said & 1 : -1;
     memcpy(at, b + 0x10, sizeof(at));
     start_watch(kart, at);
     off = sqrt((double)(at[0] - matrix[12]) * (at[0] - matrix[12]) + (double)(at[1] - matrix[13]) * (at[1] - matrix[13]) +
@@ -1704,8 +1730,9 @@ int mkgp2pc_link_kart(int kart, int own, int host, char* slot, const float* matr
   return 1;
 }
 
-/* Client, after the step of its own kart: where it is now, for the host. */
-void mkgp2pc_link_kart_done(const float* matrix, float value) {
+/* Client, after the step of its own kart: where it is now and on which part
+ * of the course (0 or 1), for the host. */
+void mkgp2pc_link_kart_done(const float* matrix, float value, int part) {
   uint8_t* pad = PCBComm_BuildBroadcastSlot_bss_805A60C4 + 0x2C + 0x10;
   if (!own_kart()) {
     return;
@@ -1714,6 +1741,17 @@ void mkgp2pc_link_kart_done(const float* matrix, float value) {
   memcpy(pad + 12, &value, 4);
   pad[0x10] = s_driving ? KART_DOES : KART_CAN;
   pad[0x11] = ++s_sample;
+  pad[0x13] = (uint8_t)(KART_PART | (part & 1));
+}
+
+/* Host, after the step of kart `kart`: the part of the course its client
+ * last said the kart is on, for the host's copy; -1: leave the copy's own
+ * (the host's kart, a kart the host drives, a client that does not say). */
+int mkgp2pc_link_kart_part(int kart, int host) {
+  if (!host || !own_kart() || kart < 0 || kart >= MAX_CABINETS || s_placedSample[kart] < 0) {
+    return -1;
+  }
+  return s_part[kart];
 }
 
 /* ---- the start ------------------------------------------------------------------
@@ -1794,11 +1832,13 @@ static void own_kart_tick(void) {
   }
   if (own_kart() && (g_currentSceneState < 0x2B || g_currentSceneState > 0x2D)) {
     memset(PCBComm_BuildBroadcastSlot_bss_805A60C4 + 0x2C + 0x10, 0, 0x12);
+    PCBComm_BuildBroadcastSlot_bss_805A60C4[0x2C + 0x23] = 0;
     s_driving = 0;
     s_startArmed = 0;
     s_startFirst = 0;
     for (int k = 0; k < MAX_CABINETS; k++) {
       s_placedSample[k] = -1;
+      s_part[k] = -1;
       s_trip[k] = -1;
     }
   }

@@ -298,8 +298,8 @@ Seen on the way, not the driver's doing:
   track of the other copy's kart at the second carried piece of the course
   on its second lap: the leader's `karts` kept that kart at node 160 while
   the kart drove on, so its last lap was never counted and its copy never
-  saw its own goal, although it crossed the line. Reported as a fault of
-  its own.
+  saw its own goal, although it crossed the line. Cause and fix:
+  [`cabinet_link.md`](cabinet_link.md), "Laps lost at a course's jumps".
 
 Not tested: Windows (the code is compiled by CI there, never run), `shot`
 with a picture (under Xvfb Aurora cannot read the frame back, so `shot`

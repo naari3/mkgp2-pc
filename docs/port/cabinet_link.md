@@ -512,6 +512,83 @@ What this does not solve, and what only play by people can judge:
 - A client that has no host frame still stands still for those retraces,
   its own kart included.
 
+### Laps lost at a course's jumps (2026-12-22)
+
+Found by the automatic driver's test races ([`control.md`](control.md)): on
+the versus course with the rainbow road (193 path nodes, 2 laps) the host
+sometimes stopped following a client's kart on the path. Its ranking kept
+the kart at one node (160, 163, 44 or 59, the nodes around the course's two
+jumps) while the kart drove on, so that kart's laps were no longer counted.
+A client takes its laps from the host (`PathManager_UpdateAll`:
+`CommBroadcast_GetKartLap`), so its cabinet never saw its own goal and the
+race ended with the host's goal or with TIME.
+
+How the arcade program follows a kart over a jump (the places where the
+game carries the karts from one part of a course to another):
+
+- `CarObject_ProcessWarpAndDash` (`auto_ONKARTHIT_block.c`), part of every
+  kart's step: when the kart is inside a jump's zone
+  (`WarpZone_FindContaining`) it is put at the zone's exit and
+  `RenderObj_ToggleLapSegment(kart, -1)` turns a number of the kart over
+  (0, 1, 0, ...; `KartDriver` +0x24C): the part of the course it is on.
+- `PathManager_UpdateAll` looks for a kart's path node only among the few
+  nodes around its last one (`Waypoint_FindBestAhead`, two back to four
+  ahead), which cannot follow a jump. Instead, when a kart's number has
+  changed, it sets the node outright: on this course 59 behind the first
+  jump, 163 behind the second.
+
+So the ranking depends on each kart's step going through each zone exactly
+once. On the cabinet's host that holds: it steps every kart itself, once a
+frame. (On a cabinet's client it need not hold either: a client steps a
+kart from the place in the host's frame, runs the last frame again when no
+new one has come and skips frames when it is behind, so a frame inside a
+zone can be stepped twice or never. There it only costs the client's own
+idea of the other karts' nodes, because laps and ranks come from the host.
+Seen once here in 11 races, a client's copy of the host's kart left at node
+59; not changed.)
+
+In the port the host no longer steps a client's kart on its own account:
+it puts the kart where the client says and then steps it ("Every cabinet
+drives its own kart"). The client's kart is carried in the client's step,
+so the place after the jump simply arrives. Three things can happen on the
+host, by how the samples fall:
+
+- the sample before the jump is the last one in front of the zone and the
+  host's step from there enters the zone: turned once, as it should be;
+- that sample is skipped or late (the host takes the newest sample when
+  several wait, and its copy only runs on by itself for a frame or two):
+  the place behind the jump arrives without the copy having been in the
+  zone. Not turned: the node stays in front of the jump (node 160 or 44);
+- the host's copy, which is a step ahead of the reported places, enters the
+  zone, and the next sample puts it back in front of it: turned twice, the
+  node is set to the *other* jump's exit (163 at the first jump, 59 at the
+  second).
+
+This is the port's doing, not the arcade program's. The fix, also in the
+port: the client reports the number with every sample (one more unused
+byte, +0x23: 0xB0 + the number), and after each step of a kart that is put
+where its client says the host sets its copy's number to the reported one
+(`mkgp2pc_link_kart_part` in `netlink.c`, called from
+`clGameBattle.cpp.patch`). The ranking then sees the number change exactly
+when the client's kart has jumped, however the samples fell. A client of an
+older build does not say the number and the host leaves its own count as it
+was; `MKGP2PC_LINK_OWNKART=0` (the arcade way) is not touched.
+
+Measured on cloud Linux, no-graphics executable, two linked copies on one
+machine, both with `autodrive on`, two pairs racing at a time (the
+no-graphics executable does not wait for the retrace, so the copies run
+several times faster than a cabinet and samples bunch more than they would
+at 60 frames a second; the earlier report had 3 of 12, one of them with the
+rendering executable at about 22 frames a second):
+
+| build | races | host lost a client's kart |
+|---|---|---|
+| before | 11 | 6 (at nodes 160, 163 and 44, twice each) |
+| with the fix | 16 | 0 |
+
+Not run on Windows, not run with the rendering executable, and not with
+three or four cabinets.
+
 ### The start (2026-11-12)
 
 The host releases the countdown on all cabinets with one signal. It sees it
