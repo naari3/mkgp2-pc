@@ -96,6 +96,42 @@ jobs:
           key: port-windows
           max-size: 500M
 
+      # The CMake trees (Aurora with everything it fetches, MusyX), as an
+      # earlier run left them. The key names every input of those trees
+      # that this repository holds: the two submodule commits, the CMake
+      # files of port/gfx with the one source CMake compiles, and the
+      # scripts that choose the settings. Only on an exact match is the
+      # tree used; then exactly those files are given an old time, so
+      # that Ninja finds nothing newer than what it built. Everything else
+      # (the game, the glue) is not built by these trees. On a miss the
+      # trees are built through ccache as before.
+      - name: Submodules
+        id: sub
+        shell: bash
+        run: |
+          git submodule update --init port/extern/aurora port/extern/musyx
+          echo "aurora=$(git -C port/extern/aurora rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "musyx=$(git -C port/extern/musyx rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: CMake trees (cache)
+        id: trees
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/pc-gfx-win/cmake
+            build/musyx-win32
+            build/mingw-libshim
+          key: port-windows-trees-${{ steps.sub.outputs.aurora }}-${{ steps.sub.outputs.musyx }}-${{ hashFiles('port/gfx/CMakeLists.txt', 'port/gfx/cmake/**', 'port/gfx/dawn_mingw.cpp', 'port/tools/build_win32.py', 'port/tools/win_toolchain.py', 'port/windows/build.ps1', '.github/workflows/port.yml') }}
+
+      - name: Old file times for the inputs of the restored trees
+        if: steps.trees.outputs.cache-hit == 'true'
+        shell: bash
+        run: |
+          for d in port/extern/aurora port/extern/musyx; do
+            git -C "$d" ls-files -z | (cd "$d" && xargs -0 touch -h -d '2020-01-01T00:00:00Z')
+          done
+          git ls-files -z port/gfx/CMakeLists.txt port/gfx/cmake port/gfx/dawn_mingw.cpp | xargs -0 touch -d '2020-01-01T00:00:00Z'
+
       - name: Game units (cache)
         uses: actions/cache@v4
         with:
@@ -103,6 +139,9 @@ jobs:
             build/pc-gfx-win/*.ll
             build/pc-gfx-win/*.o.unit
             build/pc-gfx-win/*.o.unit.json
+            build/pc-gfx-win/*.o.post
+            build/pc-gfx-win/*.o.post.json
+            build/pc-gfx-win/*.o.bss.json
           key: port-windows-units-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: port-windows-units-
 
@@ -122,5 +161,5 @@ jobs:
           $env:MKGP2PC_FRAMES = '30'
           $env:MKGP2PC_NO_SUPERVISOR = '1'
           $p = Start-Process -FilePath .\mkgp2-gfx.exe -PassThru -NoNewWindow -RedirectStandardOutput out.log -RedirectStandardError err.log
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Host 'still running after 60 s: stopped' } else { Write-Host ("exit code 0x{0:X8}" -f $p.ExitCode) }
+          if (-not $p.WaitForExit(30000)) { $p.Kill(); Write-Host 'still running after 30 s: stopped' } else { Write-Host ("exit code 0x{0:X8}" -f $p.ExitCode) }
           Get-Content out.log, err.log -ErrorAction SilentlyContinue | Select-Object -First 80

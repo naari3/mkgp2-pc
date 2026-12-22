@@ -162,14 +162,19 @@ cmake --build build/pc-gfx-win/cmake --target mkgp2-gfx    # mkgp2-gfx.exe
 
 A second build in the same clone redoes only what changed; a build from
 nothing is the slow one (measured 2026-12-22 on a 4-core cloud machine,
-Windows cross build: 6.5 minutes from nothing before this section existed,
-about 40 seconds with nothing changed after it).
+Windows cross build: 6.5 minutes from nothing before this section existed;
+now 4 minutes from nothing and 10 seconds with nothing changed).
+`build_win32.py` prints how long each step took.
 
 - Aurora, MusyX and what Aurora fetches: CMake and Ninja, by file times
   and the compiler's own header lists, as usual. `MKGP2PC_CCACHE=1` (ccache
   on `PATH`, or the variable holds its path) makes `build_win32.py` compile
   them through ccache; that is for builds that start from an empty `build/`
-  every time, as in CI.
+  every time, as in CI. The explicit `cmake -S ... -B ...` is left out
+  when a tree was last configured with the same arguments
+  (`mkgp2pc-configured.txt` in the tree; `MKGP2PC_CONFIGURE=1` runs it
+  anyway): the build step runs CMake again by itself when a CMake file
+  changed.
 - The game's units (`link_census.py`): beside each object `X.o` the script
   keeps `X.o.unit`, the object as the compiler left it, and `X.o.unit.json`,
   the SHA-256 of every file the compiler read for it (the unit, its patch
@@ -182,16 +187,33 @@ about 40 seconds with nothing changed after it).
   compared, not file times: switching branches back and forth, a fresh
   checkout or a restored copy of the directory compile nothing that did
   not change. The first line of the script's output says how many units
-  were compiled. Everything after the compile (symbol renames, stubs, link
-  inputs) runs every time, on fresh copies of the kept objects.
+  were compiled. The port's own C files, the Windows glue and the
+  generated stubs are kept the same way.
+- The symbol renames after the compile (`_pN` suffixes, the C++ names of
+  `tools/extab_user_renames.json`): `X.o.post` is the object after both,
+  `X.o.post.json` the hash of the object and of the `_pN` table it was made
+  from, the symbol listings the steps read, and the hash of the unit's
+  rename lines. The lines are computed again in every run (they depend on
+  the tables and on `symbols.txt`); only when they and the object are the
+  same is `X.o.post` copied instead of running the tools. `X.o.bss.json`
+  holds the sizes read from an object with that hash. The rest (stub and
+  linker script generation) runs every time.
+- `gfx_link.rsp` is rewritten only when its text or a file it names
+  changed, so an unchanged set of objects is not linked again.
+- `mkgp2-launcher.exe` and `mkgp2-hires.exe` are rebuilt when a file of
+  `port/launcher` or `port/hires`, the command or the compiler changed.
 - `--no-cache` (or `MKGP2PC_NO_UNIT_CACHE=1`) compiles every unit once
   more. Not covered: a new header that takes the place of one found later
   on the include path (same name, earlier directory) is not noticed by
   units compiled before it existed; use `--no-cache` then.
-- CI (`.github/workflows/port.yml`, job `windows`) carries ccache's
-  directory and the kept units from run to run with `actions/cache`. Both
-  hold only what was compiled from this repository with the public
-  toolchain.
+- CI (`.github/workflows/port.yml`, job `windows`) carries three things
+  from run to run with `actions/cache`: the kept units, ccache's directory,
+  and the CMake trees themselves. The trees are restored only under a key
+  that names every input they have in this repository (the submodule
+  commits, port/gfx's CMake files and `dawn_mingw.cpp`, the build
+  scripts); exactly those files then get an old file time so that Ninja
+  finds nothing to do. All three hold only what was compiled from this
+  repository with the public toolchain.
 
 Settings: `-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS=-msse2
 -DCMAKE_CXX_FLAGS="-msse2 -Wno-c++11-narrowing -femulated-tls -I$PWD/port/gfx/cmake/mingw-case"

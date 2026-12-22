@@ -209,12 +209,12 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
     def glue_compile(src):
         o = os.path.join(OUT, "gfx__" + os.path.basename(src) + ".o")
         cxx = src.endswith(".cpp")
-        return subprocess.run(["clang++" if cxx else "clang", "-target", WIN_TARGET, WIN_VERSION, "-femulated-tls", "-O2", "-g", "-fno-omit-frame-pointer", "-msse2", "-c", src, "-o", o,
+        return cached_cc(["clang++" if cxx else "clang", "-target", WIN_TARGET, WIN_VERSION, "-femulated-tls", "-O2", "-g", "-fno-omit-frame-pointer", "-msse2", "-c", src, "-o", o,
                             "-DAURORA", "-DAURORA_ENABLE_GX", "-DTARGET_PC=1", "-I" + os.path.join(aurora, "include"),
                             "-I" + os.path.join(ROOT, "port", "platform", "include"),
                             '-DIMGUI_USER_CONFIG="aurora/imgui_config.h"']
                            + ["-I" + d for d in sdl_inc + imgui_inc]
-                           + (["-std=gnu++20", "-femulated-tls"] if cxx else []), capture_output=True, text=True)
+                           + (["-std=gnu++20", "-femulated-tls"] if cxx else []), src, o)
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
         glue_runs = list(ex.map(glue_compile, glue_srcs))
     for src, r in zip(glue_srcs, glue_runs):
@@ -272,7 +272,7 @@ def link_gfx_windows(stubs, thunks, cxxrt, replaced, aurora_fns, aurora_data, po
     gen = list(glue_objs)
     for src in (stubs, thunks):
         o = src[:-2] + ".o"
-        r = subprocess.run(["clang", "-target", WIN_TARGET, "-femulated-tls", "-O0", "-g", "-fcommon", "-c", src, "-o", o], capture_output=True, text=True)
+        r = cached_cc(["clang", "-target", WIN_TARGET, "-femulated-tls", "-O0", "-g", "-fcommon", "-c", src, "-o", o], src, o)
         if r.returncode != 0:
             print(r.stderr[:2000])
             return 1
@@ -291,6 +291,23 @@ def win_bss_sizes(objs):
     sizes = {}
 
     def one(obj):
+        # (kept beside the object, for as long as the object's contents stay the same)
+        h, memo = file_hash(obj), obj + ".bss.json"
+        if UNIT_CACHE and os.path.exists(memo):
+            try:
+                with open(memo, encoding="utf-8") as f:
+                    m = json.load(f)
+                if m.get("format") == CACHE_FORMAT and m.get("object") == h:
+                    return m["sizes"]
+            except (OSError, ValueError, KeyError):
+                pass
+        local = sizes_of(obj)
+        with open(memo + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"format": CACHE_FORMAT, "object": h, "sizes": local}, f)
+        os.replace(memo + ".tmp", memo)
+        return local
+
+    def sizes_of(obj):
         out = subprocess.run([tc.tool("objdump"), "-h", "-t", obj], capture_output=True, text=True).stdout
         bss, bss_size, syms, local = None, 0, [], {}
         for line in out.splitlines():
@@ -442,15 +459,16 @@ def _same_file(a):
     return os.path.normcase(os.path.normpath(os.path.join(ROOT, a)))
 
 
-def cache_restore(obj, key):
+def cache_restore(obj, key, with_ir=True):
     """Put the kept object of an unchanged unit back; False when the unit
-    has to be compiled."""
+    has to be compiled. `with_ir`: the unit's .ll (read again by
+    cxx_renames) has to be there too."""
     try:
         with open(obj + ".unit.json", encoding="utf-8") as f:
             m = json.load(f)
     except (OSError, ValueError):
         return False
-    if m.get("key") != key or not os.path.exists(obj + ".unit") or not os.path.exists(obj[:-2] + ".ll"):
+    if m.get("key") != key or not os.path.exists(obj + ".unit") or (with_ir and not os.path.exists(obj[:-2] + ".ll")):
         return False
     for name, h in m.get("inputs", []):
         if file_hash(os.path.join(ROOT, name)) != h:
@@ -479,6 +497,66 @@ def cache_keep(obj, key, path, dep, generated):
     with open(obj + ".unit.json.tmp", "w", encoding="utf-8") as f:
         json.dump({"key": key, "inputs": inputs}, f)
     os.replace(obj + ".unit.json.tmp", obj + ".unit.json")
+
+
+class _Kept:
+    """What cached_cc() answers for a compile that was not needed."""
+    returncode, stdout, stderr = 0, "", ""
+
+
+_versions = {}
+
+
+def tool_version(name):
+    if name not in _versions:
+        _versions[name] = subprocess.run([name, "--version"], capture_output=True, text=True).stdout
+    return _versions[name]
+
+
+def cached_cc(cmd, src, obj):
+    """Run the compile command `cmd` (source `src`, output `obj`) the way
+    subprocess.run does, unless the same command already made `obj` from
+    the same files: the port's own sources and the generated stubs get the
+    unit cache too. The object is a fresh copy either way, because later
+    steps rename symbols in it."""
+    key = hashlib.sha256("\0".join([CACHE_FORMAT, tool_version(cmd[0])] + cmd).encode()).hexdigest()
+    if UNIT_CACHE and cache_restore(obj, key, with_ir=False):
+        return _Kept
+    cache_forget(obj)
+    dep = obj + ".d"
+    if os.path.exists(dep):
+        os.remove(dep)
+    r = subprocess.run(cmd + ["-MD", "-MF", dep], capture_output=True, text=True)
+    if r.returncode == 0 and os.path.exists(dep):
+        cache_keep(obj, key, src, dep, [])
+    return r
+
+
+# What unsuffix_objects() and cxx_renames() do to a unit's object is decided
+# by the object itself and by the lines of the two rename tables that apply
+# to it. `X.o.post` is the object after both, `X.o.post.json` what it was
+# made from: the hash of the object and of the `_pN` table (`k1`), the
+# symbol listings the steps read (`nm`, `dem`), and the hash of the unit's
+# C++ rename lines. With the same `k1` the listings are reused; when the
+# lines computed from them are the same too, `X.o.post` is copied and no
+# tool runs at all.
+POST = {}   # object -> {"k1", "memo" (the json, or None), "pending" (still to be un-suffixed), "keep"}
+
+
+def ensure_unsuffixed(obj):
+    st = POST.get(obj)
+    if st and st["pending"]:
+        subprocess.run(["llvm-objcopy", "--redefine-syms=" + os.path.join(OUT, "unsuffix.syms"), obj], check=True)
+        st["pending"] = False
+
+
+def post_keep(obj, st, nm, dem, lines_hash):
+    if not st or not st["keep"]:
+        return
+    shutil.copyfile(obj, obj + ".post")
+    with open(obj + ".post.json.tmp", "w", encoding="utf-8") as f:
+        json.dump({"k1": st["k1"], "nm": nm, "dem": dem, "lines": lines_hash}, f)
+    os.replace(obj + ".post.json.tmp", obj + ".post.json")
 
 
 COMPILED = []   # units compiled in this run (the others came from the cache)
@@ -822,8 +900,10 @@ def unsuffix(sym):
     return "".join(out)
 
 
-def unsuffix_objects(objs):
-    """Rename `_pN` symbols in place; returns how many names changed."""
+def unsuffix_objects(objs, changed_between=()):
+    """Rename `_pN` symbols in place; returns how many names changed.
+    `changed_between`: objects that another step changes before
+    cxx_renames() sees them, which the cache of the two steps leaves out."""
     names = set()
     for batch in tc.batches(objs):
         out = subprocess.run(["llvm-nm", "-g", "--format=posix"] + batch, capture_output=True, text=True).stdout
@@ -844,8 +924,22 @@ def unsuffix_objects(objs):
         for a, b in sorted(table.items()):
             f.write(f"{a} {b}\n")
 
+    th = "\0".join([CACHE_FORMAT, file_hash(path) or "", tool_version("llvm-objcopy"), tool_version("llvm-nm"), tool_version("c++filt")])
+
     def one(obj):
-        subprocess.run(["llvm-objcopy", "--redefine-syms=" + path, obj], check=True)
+        st = {"k1": hashlib.sha256((th + "\0" + (file_hash(obj) or "")).encode()).hexdigest(),
+              "memo": None, "pending": False, "keep": obj not in changed_between}
+        if UNIT_CACHE and st["keep"] and os.path.exists(obj + ".post"):
+            try:
+                with open(obj + ".post.json", encoding="utf-8") as f:
+                    m = json.load(f)
+                if m.get("k1") == st["k1"]:
+                    st["memo"], st["pending"] = m, True
+            except (OSError, ValueError):
+                pass
+        POST[obj] = st
+        if not st["pending"]:
+            subprocess.run(["llvm-objcopy", "--redefine-syms=" + path, obj], check=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
         list(ex.map(one, objs))
     return renamed
@@ -867,6 +961,9 @@ def cxx_renames(built):
     import mwcc_names
     path = os.path.join(ROOT, "tools", "extab_user_renames.json")
     if not os.path.exists(path):
+        for o in built.values():
+            if o:
+                ensure_unsuffixed(o)
         return 0, 0
     table = collections.defaultdict(dict)
     plain_table = collections.defaultdict(dict)
@@ -949,17 +1046,35 @@ def cxx_renames(built):
 
     def one(job):
         unit, obj = job
-        out = subprocess.run(["llvm-nm", "--format=posix", obj], capture_output=True, text=True).stdout
+        st = POST.get(obj)
+        memo = st["memo"] if st else None
+        # (the listing of the un-suffixed object: kept from the run that made X.o.post)
+        out = memo["nm"] if memo else subprocess.run(["llvm-nm", "--format=posix", obj], capture_output=True, text=True).stdout
+        dem_text = memo["dem"] if memo else ""
+
+        def rename(lines):
+            """Apply this unit's lines, or take the object an earlier run made with the same ones."""
+            lh = hashlib.sha256("".join(lines).encode()).hexdigest()
+            if memo and st["pending"] and memo.get("lines") == lh:
+                shutil.copyfile(obj + ".post", obj)
+                st["pending"] = False
+                return
+            ensure_unsuffixed(obj)
+            if lines:
+                f = obj + ".cxxsyms"
+                open(f, "w").writelines(lines)
+                subprocess.run(["llvm-objcopy", "--redefine-syms=" + f, obj], check=True)
+            post_keep(obj, st, out, dem_text, lh)
         syms = sorted({l.split()[0] for l in out.splitlines() if l.startswith("_Z")})
         undefined = {l.split()[0] for l in out.splitlines() if l.split()[1:2] == ["U"]}
         plain_lines = [f"{k} {v}\n" for k, v in sorted(plain_table[unit].items())
                        if re.search(r"^%s [A-Za-z] " % re.escape(k), out, re.M) and not re.search(r"^%s [A-Za-z] " % re.escape(v), out, re.M)]
         if not syms:
-            if plain_lines:
-                open(obj + ".cxxsyms", "w").writelines(plain_lines)
-                subprocess.run(["llvm-objcopy", "--redefine-syms=" + obj + ".cxxsyms", obj], check=True)
+            rename(plain_lines)
             return len(plain_lines), len(table[unit])
-        dem = subprocess.run(["c++filt", "-n"], input="\n".join(syms) + "\n", capture_output=True, text=True).stdout.splitlines()
+        if not memo:
+            dem_text = subprocess.run(["c++filt", "-n"], input="\n".join(syms) + "\n", capture_output=True, text=True).stdout
+        dem = dem_text.splitlines()
         lines, hit = [], set()
         # table entries that have their exact counterpart in this object
         table_hit = {mwcc_names.canon_itanium(d) for d in dem} & set(table[unit])
@@ -1016,10 +1131,7 @@ def cxx_renames(built):
                         drop.update(ls)
             lines = [l for l in lines if l not in drop]
         lines += plain_lines
-        if lines:
-            f = obj + ".cxxsyms"
-            open(f, "w").writelines(lines)
-            subprocess.run(["llvm-objcopy", "--redefine-syms=" + f, obj], check=True)
+        rename(lines)
         return len(lines), len(set(table[unit]) - hit)
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
         for a, b in ex.map(one, jobs):
@@ -1149,7 +1261,7 @@ def main():
           + (f" (the other {len(files) - len(COMPILED)}: inputs unchanged, object kept from an earlier run)" if len(COMPILED) < len(files) else ""), flush=True)
     objs = [o for o in built.values() if o]
 
-    renamed = unsuffix_objects(objs)
+    renamed = unsuffix_objects(objs, {built.get(src) for src, _ in STATIC_ALIASES.values()})
     expose_statics(built)
     cxx_done, cxx_unmatched = cxx_renames(built)
 
@@ -1327,7 +1439,7 @@ def main():
         HOSTCC = ["-target", WIN_TARGET, WIN_VERSION, "-femulated-tls"] if WIN else ["-m32", "-malign-double"]
         if GFX:
             HOSTCC.append("-DMKGP2PC_GFX")
-        port_objs = []
+        port_objs, port_jobs = [], []
         for sub in ("sdk", "platform", "compat", "nogfx"):
             for base, _, names in os.walk(os.path.join(ROOT, "port", sub)):
                 for n in sorted(names):
@@ -1336,14 +1448,9 @@ def main():
                     if n.endswith(".c"):
                         src = os.path.join(base, n)
                         obj = os.path.join(OUT, "port__" + os.path.relpath(src, ROOT).replace(os.sep, "__") + ".o")
-                        r = subprocess.run(["clang"] + HOSTCC + ["-O0", "-g", "-c", src, "-o", obj,
-                                            "-I" + os.path.join(ROOT, "port", "sdk", "include"),
-                                            "-I" + os.path.join(ROOT, "port", "platform", "include")],
-                                           capture_output=True, text=True)
-                        if r.returncode != 0:
-                            print(r.stderr[:2000])
-                            return 1
-                        port_objs.append(obj)
+                        port_jobs.append((["clang"] + HOSTCC + ["-O0", "-g", "-c", src, "-o", obj,
+                                           "-I" + os.path.join(ROOT, "port", "sdk", "include"),
+                                           "-I" + os.path.join(ROOT, "port", "platform", "include")], src, obj))
         # Matrix and vector maths come from Aurora, as in the full build (its
         # GX is not linked here, these files stand alone).
         aurora = os.path.join(ROOT, "port", "extern", "aurora")
@@ -1352,8 +1459,11 @@ def main():
             obj = os.path.join(OUT, "aurora__mtx__" + n + ".o")
             # NDEBUG: the retail functions do not check their arguments, and
             # the game does normalise zero vectors (the result is not finite).
-            r = subprocess.run(["clang"] + HOSTCC + ["-O0", "-g", "-DNDEBUG", "-c", src, "-o", obj,
-                                "-I" + os.path.join(aurora, "include")], capture_output=True, text=True)
+            port_jobs.append((["clang"] + HOSTCC + ["-O0", "-g", "-DNDEBUG", "-c", src, "-o", obj,
+                               "-I" + os.path.join(aurora, "include")], src, obj))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
+            port_runs = list(ex.map(lambda j: cached_cc(*j), port_jobs))
+        for (_, _, obj), r in zip(port_jobs, port_runs):
             if r.returncode != 0:
                 print(r.stderr[:2000])
                 return 1
@@ -1648,7 +1758,7 @@ def main():
             gen = []
             for src in (stubs, thunks):
                 o = src[:-2] + ".o"
-                r = subprocess.run(["clang", "-m32", "-O0", "-g", "-fcommon", "-c", src, "-o", o], capture_output=True, text=True)
+                r = cached_cc(["clang", "-m32", "-O0", "-g", "-fcommon", "-c", src, "-o", o], src, o)
                 if r.returncode != 0:
                     print(r.stderr[:2000])
                     return 1
@@ -1668,7 +1778,7 @@ def main():
             gen = []
             for src in (stubs, thunks):
                 o = src[:-2] + ".o"
-                r = subprocess.run(["clang", "-target", WIN_TARGET, "-femulated-tls", "-O0", "-g", "-fcommon", "-c", src, "-o", o], capture_output=True, text=True)
+                r = cached_cc(["clang", "-target", WIN_TARGET, "-femulated-tls", "-O0", "-g", "-fcommon", "-c", src, "-o", o], src, o)
                 if r.returncode != 0:
                     print(r.stderr[:2000])
                     return 1

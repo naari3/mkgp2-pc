@@ -26,6 +26,21 @@ DAWN_URL=https://github.com/naari3/mkgp2-pc/releases/download/dawn32-1155e0ed531
 
 step() { printf '\n== %s\n' "$*"; }
 
+# configure <tree> <cmake arguments>: left out when the tree was last
+# configured with the same arguments (the build step runs CMake again by
+# itself when one of the project's CMake files changed).
+configure() {
+  local tree=$1 sum; shift
+  sum=$(printf '%s\n' "$(command -v cmake)" "$@" | sha256sum)
+  if [ -f "$tree/build.ninja" ] && [ "$(cat "$tree/mkgp2pc-configured.txt" 2>/dev/null)" = "$sum" ] && [ -z "${MKGP2PC_CONFIGURE:-}" ]; then
+    echo "$tree: configured with these settings already (MKGP2PC_CONFIGURE=1 runs CMake anyway)"
+    return
+  fi
+  rm -f "$tree/mkgp2pc-configured.txt"
+  cmake -B "$tree" "$@"
+  echo "$sum" > "$tree/mkgp2pc-configured.txt"
+}
+
 export PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig
 
 AURORA_ARGS=(
@@ -57,11 +72,11 @@ fi
 # goes: Aurora's libraries first, because link_census.py reads their symbol
 # lists, and the executable once the link inputs exist.
 step "Aurora"
-cmake -S port/gfx -B build/pc-gfx/cmake "${AURORA_ARGS[@]}"
+configure build/pc-gfx/cmake -S port/gfx "${AURORA_ARGS[@]}"
 cmake --build build/pc-gfx/cmake --target aurora_core aurora_gx aurora_vi
 
 step "MusyX"
-cmake -S port/extern/musyx -B build/musyx32 -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+configure build/musyx32 -S port/extern/musyx -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DCMAKE_C_COMPILER=clang "-DCMAKE_C_FLAGS=-m32 -malign-double -D_Bool='unsigned long'" \
   -DMUSYX_ENABLE_SDL=OFF -DMUSYX_VERSION_PATCH=2
 cmake --build build/musyx32
