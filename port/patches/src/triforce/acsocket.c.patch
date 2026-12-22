@@ -1,0 +1,34 @@
+--- a/src/triforce/acsocket.c
++++ b/src/triforce/acsocket.c
+@@ -800,6 +800,31 @@ s32 acReadResponse(s32 s) {
+     return ReadResponse(s);
+ }
+ 
++#ifndef __MWERKS__
++/* PC port: the socket with this number is gone without the game having
++ * closed it (the port switched the link off, port/platform/triforce/
++ * netlink.c). A request still open for it (an accept or connect whose owner
++ * was deleted) keeps the number busy for ever: every call above answers -2
++ * without reaching the board, and acPollResponse hands the old request's
++ * answer to whoever gets the number next. Take that answer, which also
++ * gives its channel back, and make the number usable again. */
++void mkgp2pc_acsock_forget(s32 s) {
++    OSSemaphore* sem = &State.sem;
++    AcSock* k = SOCK(s);
++
++    if (k->id != 0) {
++        acPollResponse(s);
++    }
++    OSWaitSemaphore(sem);
++    k->ready = 1;
++    k->id = 0;
++    k->cmd = 0;
++    k->result = 0;
++    memset(&k->addrOff, 0, 0x10);
++    OSSignalSemaphore(sem);
++}
++#endif
++
+ static inline void InitSocket(s32 i) {
+     AcSock* k = SOCK(i);
+     k->ready = 1;

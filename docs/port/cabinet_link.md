@@ -350,7 +350,8 @@ host) and go on to the class and character selection; a copy that chooses
 1 PLAYER sends nothing; a copy alone in the entry screen plays alone after
 the button. Not checked: how the two texts look (the no-graphics build draws
 nothing), the rendering build, Windows, two PCs, three or four copies, a
-second network game after the first one has ended.
+second network game after the first one has ended (that one failed, see "A
+second network game in the same run" below).
 
 `MKGP2PC_LINK_MODE` (`mkgp2pc_linkflow_preset`) answers in place of the
 question for `solo` and `network`; `fn_801B76C8.cpp.patch` then goes the
@@ -363,6 +364,98 @@ an unknown word plays alone without a question; `ask` gives the question.
 Known gap: a copy only hears about a network game after choosing NETWORK VS
 itself; the arcade program's invitation in the attract loop (scene 6) does
 not appear, because the link of a waiting copy is off.
+
+### A second network game in the same run (2026-12-22)
+
+Seen on Windows with two copies on one PC (main `eb334df9`): two network
+games one after the other were fine, at the third coin both copies reached
+the entry screen but only one of them connected; the other's log showed one
+refused connect and then no further try, and that copy stayed "in the entry
+screen" for five minutes whatever was pressed. Reproduced on Linux with the
+no-graphics build (`port/tools/versus_repeat.py`): the fault needs a network
+game played before in the same process. Whether a given game then fails is a
+matter of which socket numbers meet; in the runs below it was the second,
+third or fourth game.
+
+Cause: the port switches the link off in the attract loop
+(`mkgp2pc_netlink_set_active(0)`), which closes every socket of the board
+stand-in while the game's link objects still hold their numbers. The arcade
+program never loses its sockets that way, and two things of its own then
+carry a dead number into the next game:
+
+- The listener hands its socket to its successor. `PcbComm_Shutdown`
+  deletes the listener; while it waits for a connection (state 5) its
+  destructor stores the socket number in the backup record
+  (`PcbListenerLifetime.c`) and its close fails by design, because the
+  socket library refuses a call for a socket with a request still open
+  (`acClosesocket` answers -2 while the accept is pending). The next
+  listener's constructor takes the number from the record and goes on
+  waiting on the same socket. On the cabinet that is how a listening socket
+  survives the restart around the test menu. Here the socket no longer
+  exists; the new listener's accept fails at once, and it closes "its"
+  socket, by a number that the board stand-in has meanwhile given to one of
+  the new outgoing connections. After the link is switched off the old
+  listener keeps asking with its dead number until 6000 accepts have failed
+  (`TCPListen_Poll.c`); 130 seconds in the attract loop were not enough for
+  it to give the number up (run 4 below).
+- The socket library (`src/triforce/acsocket.c`) keeps one open request per
+  socket number. A request whose owner was deleted (the old listener's
+  accept) is never read, so the number stays busy: for the next socket with
+  that number every call (`acSetTimeOuts`, `acConnect`) answers -2 without
+  reaching the board, the game does not look at those answers, and
+  `acPollResponse` then hands it the old request's answer as the answer to
+  its connect. Such a connection counts as connected without ever having
+  sent a connect; nothing arrives on the other side.
+
+What follows depends on which numbers meet. Seen on Linux: both copies link
+after a few more tries; neither does and both play alone; or one direction
+only, as on Windows. In that last case the copy whose own connection is the
+false one has the other cabinet in its group and loses it, which is the
+arcade program's link error: `PCBCheck_ProcessLinks` sets `lbl_806D1191`,
+`MainGameLoop` leaves its loop for the error screen (`DrawLinkErrorOverlay`)
+and waits there for the test button. That is the screen that "did not
+close": the scene number stays at 7 because no flow runs any more. It was
+left as the arcade program has it.
+
+The first network game after a start cannot run into this (no socket was
+ever opened), and a copy that opens its listener later than the other is no
+problem by itself: a refused connect is tried again on the next port after 5
+ticks, 16 times, and a connection accepted from that cabinet starts the
+tries again (`PcbConn_RecycleIfOver`).
+
+Fix, in the place where the port restarts the link objects for a network
+game (`PortStartNetwork` in `clFlowTitle_PollEntry.cpp.patch`), between
+`PcbComm_Shutdown` and `PCBComm_Init`:
+
+- the socket number in the backup record is thrown away when the board
+  stand-in has no socket with that number (`mkgp2pc_netlink_socket_open`);
+- for every number without a socket the socket library's open request is
+  read and dropped and the number made free again
+  (`mkgp2pc_acsock_forget`, `src/triforce/acsocket.c.patch`).
+
+In addition `netlink.c` hands socket numbers out in turn instead of lowest
+free first, so that a number an object of the game might still hold is not
+given to the next socket (during the attract loop the old link objects keep
+using their numbers, and the camera makes sockets then).
+
+`MKGP2PC_LINK_MODE=arcade` (link never switched off) does not go through
+any of this.
+
+Checked on Linux, no-graphics build, two copies on one machine, games in a
+row in the same two processes, coin right after the return to the attract
+loop:
+
+| build | run | result |
+|---|---|---|
+| before | 1 | game 1 linked; game 2: one copy alone, the other in the link error screen |
+| before | 2 | games 1 and 2 linked; game 3: both alone; game 4: one alone, the other in the link error screen |
+| before | 3 | game 1 linked; game 2 as in run 1 |
+| before, 130 s in the attract loop between games | 4 | games 1 and 2 linked; game 3: one alone, the other in the link error screen |
+| after | 1 | 10 of 10 linked |
+| after, second coin 300 frames after the first | 2 | 7 of 7 linked |
+| after, 130 s in the attract loop between games | 3 | 3 of 3 linked |
+
+Not run: Windows, the rendering executable, three or four copies, two PCs.
 
 ## How a race is kept in step
 
