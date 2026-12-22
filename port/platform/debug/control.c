@@ -1,0 +1,568 @@
+/*
+ * Development control port: a way for a program (a test script, a coding
+ * agent) to drive a running copy of the game without its window having the
+ * focus, and to see what it does. docs/port/control.md has the commands and
+ * the client, port/tools/mkgp2ctl.py.
+ *
+ *   MKGP2PC_CONTROL=29701
+ *
+ * opens TCP port 29701 on 127.0.0.1 only. Without the variable nothing
+ * listens: a player's copy has no such door. Every copy on one PC gets its
+ * own port number, which is how two copies are told apart.
+ *
+ * The conversation is lines of text. A client says "mkgp2ctl" first (a web
+ * page that talks to the port by accident, or on purpose, cannot begin with
+ * that line and is dropped); after that every command line is answered by
+ * zero or more lines beginning "= " and then one line "ok" or
+ * "error <why>".
+ *
+ * Nothing here has a thread: the sockets are polled from the game's thread
+ * once per VIWaitForRetrace (and while the game is paused), so a command
+ * reads and changes the game between two frames, where a key would.
+ */
+#include <math.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+typedef SOCKET HostSocket;
+#define NO_SOCKET INVALID_SOCKET
+#define close_host closesocket
+static int would_block(void) { return WSAGetLastError() == WSAEWOULDBLOCK; }
+static void non_blocking(HostSocket s) {
+  u_long on = 1;
+  ioctlsocket(s, FIONBIO, &on);
+}
+#else
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <sys/socket.h>
+#include <unistd.h>
+typedef int HostSocket;
+#define NO_SOCKET (-1)
+#define close_host close
+static int would_block(void) { return errno == EWOULDBLOCK || errno == EAGAIN; }
+static void non_blocking(HostSocket s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK); }
+#endif
+
+#include "mkgp2pc/control.h"
+#include "mkgp2pc/debug.h"
+#include "mkgp2pc/nav.h"
+
+int mkgp2pc_script_try(const char* cmd, uint32_t at); /* port/nogfx/input_script.c */
+void mkgp2pc_jvs_set_switches(const uint8_t* bytes, int count);
+void mkgp2pc_jvs_set_analog(int channel, uint16_t value);
+void mkgp2pc_baseboard_set_operator_switches(uint8_t pressed);
+int mkgp2pc_card_enabled(void);
+
+/* the game's own (read only) */
+extern void* g_carObjects[4];
+float* CarObject_GetTransformMatrix(void* car);
+extern int lbl_806CF140; /* this cabinet's kart */
+extern unsigned char g_isCommHost;
+extern unsigned char g_backupData[]; /* +0x21: the cabinet's number in a link (GameBoot_Init) */
+
+#define MAX_CLIENTS 4
+#define LINE_MAX_ 600
+#define OUT_MAX (1 << 16)
+
+typedef struct {
+  HostSocket s;
+  int greeted;
+  char in[4096];
+  size_t inLen;
+  char* out; /* answer bytes not sent yet */
+  size_t outLen;
+  uint32_t waitUntil; /* "wait": no further command before this retrace */
+  int waitShot;       /* "shot": the picture is on its way */
+} Client;
+
+static int s_state; /* 0 not asked yet, 1 listening, -1 off */
+static HostSocket s_listen = NO_SOCKET;
+static Client s_clients[MAX_CLIENTS];
+static const Mkgp2pcControlHost* s_host;
+static uint32_t s_at;
+
+/* what the port holds down for its clients */
+static const char* const s_buttonNames[MKGP2PC_CONTROL_BUTTONS] = {
+    "left", "right", "accel", "brake", "item", "cancel", "test", "service", "devup", "devdown", "devstart", "devsub"};
+static int s_held[MKGP2PC_CONTROL_BUTTONS];    /* 0 up, -1 down until released, n > 0: down for n more retraces */
+static float s_axis[3];                        /* steer -1..1, accel 0..1, brake 0..1 */
+static int s_axisSet[3];
+static int s_used; /* a client has touched the controls at least once */
+
+void mkgp2pc_control_host(const Mkgp2pcControlHost* host) { s_host = host; }
+
+int mkgp2pc_control_inputs(Mkgp2pcControlInputs* in) {
+  memset(in, 0, sizeof(*in));
+  if (!s_used) {
+    return 0;
+  }
+  for (int i = 0; i < MKGP2PC_CONTROL_BUTTONS; i++) {
+    in->button[i] = s_held[i] != 0;
+  }
+  for (int i = 0; i < 3; i++) {
+    in->axisSet[i] = s_axisSet[i];
+    in->axis[i] = s_axis[i];
+  }
+  return 1;
+}
+
+/* The bring-up executable has no keyboard to merge with: the controls go
+ * to the board stand-ins directly, as port/gfx/video_aurora.c does it. */
+static void apply_direct(void) {
+  uint8_t sw[5] = {0, 0, 0, 0, 0};
+  Mkgp2pcControlInputs in;
+  if (!mkgp2pc_control_inputs(&in)) {
+    return;
+  }
+  float steer = in.axisSet[0] ? in.axis[0] : 0.0f;
+  steer += (in.button[MKGP2PC_CONTROL_RIGHT] ? 1.0f : 0.0f) - (in.button[MKGP2PC_CONTROL_LEFT] ? 1.0f : 0.0f);
+  steer = steer < -1.0f ? -1.0f : steer > 1.0f ? 1.0f : steer;
+  mkgp2pc_jvs_set_analog(0, (uint16_t)(0x8000 + (int)(steer * 0x7FFF)));
+  mkgp2pc_jvs_set_analog(1, in.button[MKGP2PC_CONTROL_ACCEL] ? 0xFFFF : (uint16_t)(in.axis[1] * 0xFFFF));
+  mkgp2pc_jvs_set_analog(2, in.button[MKGP2PC_CONTROL_BRAKE] ? 0xFFFF : (uint16_t)(in.axis[2] * 0xFFFF));
+  sw[2] = (uint8_t)((in.button[MKGP2PC_CONTROL_ITEM] ? 0x20 : 0) | (in.button[MKGP2PC_CONTROL_CANCEL] ? 0x02 : 0));
+  if (mkgp2pc_debug_on()) {
+    sw[2] |= (uint8_t)((in.button[MKGP2PC_CONTROL_DEVUP] ? 0x80 : 0) | (in.button[MKGP2PC_CONTROL_DEVDOWN] ? 0x40 : 0) |
+                       (in.button[MKGP2PC_CONTROL_DEVSUB] ? 0x10 : 0) | (in.button[MKGP2PC_CONTROL_DEVSTART] ? 0x02 : 0));
+  }
+  mkgp2pc_jvs_set_switches(sw, 5);
+  mkgp2pc_baseboard_set_operator_switches((uint8_t)((mkgp2pc_card_enabled() ? 0 : 0x01) |
+                                                    (in.button[MKGP2PC_CONTROL_TEST] ? 0x40 : 0) |
+                                                    (in.button[MKGP2PC_CONTROL_SERVICE] ? 0x80 : 0)));
+}
+
+static void start(void) {
+  const char* e = getenv("MKGP2PC_CONTROL");
+  int port = e != NULL ? atoi(e) : 0;
+  struct sockaddr_in a;
+  int on = 1;
+  s_state = -1;
+  if (e == NULL || *e == 0 || strcmp(e, "0") == 0) {
+    return;
+  }
+  if (port < 1024 || port > 65535) {
+    fprintf(stderr, "control: MKGP2PC_CONTROL=%s is not a port number (1024..65535); the control port stays closed\n", e);
+    return;
+  }
+#ifdef _WIN32
+  {
+    WSADATA data;
+    if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
+      return;
+    }
+  }
+#endif
+  s_listen = socket(AF_INET, SOCK_STREAM, 0);
+  if (s_listen == NO_SOCKET) {
+    return;
+  }
+#ifndef _WIN32
+  /* (on Windows the option would let a second copy take the same port) */
+  setsockopt(s_listen, SOL_SOCKET, SO_REUSEADDR, (const char*)&on, sizeof(on));
+#else
+  (void)on;
+#endif
+  memset(&a, 0, sizeof(a));
+  a.sin_family = AF_INET;
+  a.sin_port = htons((uint16_t)port);
+  a.sin_addr.s_addr = htonl(0x7F000001); /* this machine only */
+  if (bind(s_listen, (struct sockaddr*)&a, sizeof(a)) != 0 || listen(s_listen, MAX_CLIENTS) != 0) {
+    fprintf(stderr, "control: port %d on 127.0.0.1 cannot be opened (is another copy using it?)\n", port);
+    close_host(s_listen);
+    s_listen = NO_SOCKET;
+    return;
+  }
+  non_blocking(s_listen);
+  for (int i = 0; i < MAX_CLIENTS; i++) {
+    s_clients[i].s = NO_SOCKET;
+  }
+  s_state = 1;
+  fprintf(stderr, "control: development control port open on 127.0.0.1:%d (MKGP2PC_CONTROL)\n", port);
+}
+
+static void drop(Client* c) {
+  if (c->s != NO_SOCKET) {
+    close_host(c->s);
+  }
+  free(c->out);
+  memset(c, 0, sizeof(*c));
+  c->s = NO_SOCKET;
+}
+
+static void flush(Client* c) {
+  while (c->s != NO_SOCKET && c->outLen != 0) {
+    int n = (int)send(c->s, c->out, (int)c->outLen, 0);
+    if (n <= 0) {
+      if (!would_block()) {
+        drop(c);
+      }
+      return;
+    }
+    memmove(c->out, c->out + n, c->outLen - (size_t)n);
+    c->outLen -= (size_t)n;
+  }
+}
+
+static void say(Client* c, const char* fmt, ...) {
+  char line[1200];
+  va_list ap;
+  int n;
+  va_start(ap, fmt);
+  n = vsnprintf(line, sizeof(line) - 1, fmt, ap);
+  va_end(ap);
+  if (n < 0 || c->s == NO_SOCKET) {
+    return;
+  }
+  if (n > (int)sizeof(line) - 2) {
+    n = (int)sizeof(line) - 2;
+  }
+  line[n++] = '\n';
+  if (c->outLen + (size_t)n > OUT_MAX) { /* nobody reads: let go */
+    drop(c);
+    return;
+  }
+  if (c->out == NULL) {
+    c->out = (char*)malloc(OUT_MAX);
+    if (c->out == NULL) {
+      drop(c);
+      return;
+    }
+  }
+  memcpy(c->out + c->outLen, line, (size_t)n);
+  c->outLen += (size_t)n;
+}
+
+static int button_of(const char* name) {
+  for (int i = 0; i < MKGP2PC_CONTROL_BUTTONS; i++) {
+    if (strcmp(name, s_buttonNames[i]) == 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* "name", "name+0x10", "0x1234": an address in this process */
+static int address_of(const char* text, uintptr_t* addr) {
+  char name[128];
+  char* end;
+  const char* plus = strchr(text, '+');
+  size_t n = plus != NULL ? (size_t)(plus - text) : strlen(text);
+  unsigned long off = plus != NULL ? strtoul(plus + 1, NULL, 0) : 0;
+  if (n == 0 || n >= sizeof(name)) {
+    return 0;
+  }
+  memcpy(name, text, n);
+  name[n] = 0;
+  *addr = (uintptr_t)strtoul(name, &end, 0);
+  if (*end != 0) {
+    if (s_host == NULL || s_host->symbol == NULL || !s_host->symbol(name, addr)) {
+      return 0;
+    }
+  }
+  *addr += off;
+  return 1;
+}
+
+static int readable(uintptr_t addr, size_t size) {
+  return s_host != NULL && s_host->readable != NULL && s_host->readable(addr) >= size;
+}
+
+static void cmd_status(Client* c) {
+  say(c, "= retrace %u", (unsigned)s_at - 1);
+  say(c, "= paused %d", s_host != NULL && s_host->paused != NULL ? s_host->paused() : 0);
+  say(c, "= menu %d", s_host != NULL && s_host->menu_open != NULL ? s_host->menu_open() : 0);
+  say(c, "= flow %d", mkgp2pc_nav_current_flow());
+  say(c, "= scene %d", mkgp2pc_nav_current_scene());
+  say(c, "= cabinet %d", (int)(signed char)g_backupData[0x21]);
+  say(c, "= host %d", (int)g_isCommHost);
+  say(c, "= debug %d", mkgp2pc_debug_on());
+}
+
+static void cmd_karts(Client* c) {
+  for (int i = 0; i < 4; i++) {
+    void* car = g_carObjects[i];
+    if (car != NULL) {
+      const float* m = CarObject_GetTransformMatrix(car);
+      if (m != NULL) {
+        say(c, "= kart %d%s x %.3f y %.3f z %.3f", i, i == lbl_806CF140 ? " own" : "", (double)m[12], (double)m[13],
+            (double)m[14]);
+      }
+    }
+  }
+}
+
+static void cmd_read(Client* c, const char* where, unsigned count, int kind) {
+  uintptr_t addr;
+  static const unsigned width[] = {1, 4, 4, 2};
+  char line[1100];
+  if (s_host == NULL || s_host->readable == NULL) {
+    say(c, "error memory cannot be read in this executable");
+    return;
+  }
+  if (!address_of(where, &addr)) {
+    say(c, "error no such symbol or address: %s", where);
+    return;
+  }
+  if (count == 0 || count * width[kind] > 4096) {
+    say(c, "error at most 4096 bytes at a time");
+    return;
+  }
+  if (!readable(addr, (size_t)count * width[kind])) {
+    say(c, "error 0x%08lx is not readable memory", (unsigned long)addr);
+    return;
+  }
+  for (unsigned i = 0; i < count;) {
+    int n = snprintf(line, sizeof(line), "= %08lx:", (unsigned long)(addr + i * width[kind]));
+    for (unsigned k = 0; k < (kind == 0 ? 32u : 8u) && i < count; k++, i++) {
+      const uint8_t* p = (const uint8_t*)addr + i * width[kind];
+      uint32_t v32;
+      uint16_t v16;
+      float f;
+      switch (kind) {
+      case 0: n += snprintf(line + n, sizeof(line) - (size_t)n, "%s%02x", k % 4 == 0 ? " " : "", p[0]); break;
+      case 1: memcpy(&v32, p, 4); n += snprintf(line + n, sizeof(line) - (size_t)n, " %08x", (unsigned)v32); break;
+      case 2: memcpy(&f, p, 4); n += snprintf(line + n, sizeof(line) - (size_t)n, " %.6g", (double)f); break;
+      default: memcpy(&v16, p, 2); n += snprintf(line + n, sizeof(line) - (size_t)n, " %04x", (unsigned)v16); break;
+      }
+    }
+    say(c, "%s", line);
+  }
+  say(c, "ok");
+}
+
+static void command(Client* c, char* line) {
+  char word[64] = "", arg[512] = "";
+  double value = 0;
+  unsigned count = 0;
+  int fields = sscanf(line, " %63s %511[^\n]", word, arg);
+  int b;
+  if (fields < 1) {
+    return; /* empty line */
+  }
+  if (!c->greeted) {
+    if (strcmp(word, "mkgp2ctl") != 0) {
+      drop(c);
+      return;
+    }
+    c->greeted = 1;
+    say(c, "ok mkgp2-pc control 1");
+    return;
+  }
+  if (strcmp(word, "status") == 0) {
+    cmd_status(c);
+    say(c, "ok");
+  } else if (strcmp(word, "karts") == 0) {
+    cmd_karts(c);
+    say(c, "ok");
+  } else if (strcmp(word, "overlay") == 0) {
+    /* what the game's debug overlay says on the frame just made */
+    for (int i = 0;; i++) {
+      int layer, column, row;
+      const char* text;
+      if (!mkgp2pc_debug_overlay_get(i, &layer, &column, &row, &text)) {
+        break;
+      }
+      say(c, "= layer %d column %d row %d: %s", layer, column, row, text);
+    }
+    say(c, "ok");
+  } else if (strcmp(word, "press") == 0 || strcmp(word, "hold") == 0) {
+    char name[32] = "";
+    int frames = 6;
+    sscanf(arg, "%31s %d", name, &frames);
+    b = button_of(name);
+    if (b < 0) {
+      say(c, "error no such button: %s (left right accel brake item cancel test service devup devdown devstart devsub)", name);
+      return;
+    }
+    s_held[b] = word[0] == 'h' ? -1 : frames < 1 ? 1 : frames;
+    s_used = 1;
+    say(c, "ok");
+  } else if (strcmp(word, "release") == 0) {
+    b = button_of(arg);
+    if (strcmp(arg, "all") == 0 || arg[0] == 0) {
+      memset(s_held, 0, sizeof(s_held));
+      memset(s_axisSet, 0, sizeof(s_axisSet));
+      memset(s_axis, 0, sizeof(s_axis));
+    } else if (b >= 0) {
+      s_held[b] = 0;
+    } else {
+      say(c, "error no such button: %s", arg);
+      return;
+    }
+    say(c, "ok");
+  } else if (strcmp(word, "steer") == 0 || strcmp(word, "accel") == 0 || strcmp(word, "brake") == 0) {
+    int axis = word[0] == 's' ? 0 : word[0] == 'a' ? 1 : 2;
+    if (sscanf(arg, "%lf", &value) != 1 || !(value >= (axis == 0 ? -1.0 : 0.0) && value <= 1.0)) {
+      say(c, "error %s takes a number from %s to 1", word, axis == 0 ? "-1" : "0");
+      return;
+    }
+    s_axis[axis] = (float)value;
+    s_axisSet[axis] = 1;
+    s_used = 1;
+    say(c, "ok");
+  } else if (strcmp(word, "wait") == 0) {
+    count = (unsigned)strtoul(arg, NULL, 0);
+    c->waitUntil = s_at + (count > 0 ? count : 1); /* "ok" follows when that retrace has come */
+  } else if (strcmp(word, "pause") == 0 || strcmp(word, "resume") == 0) {
+    int want = word[0] == 'p';
+    if (s_host == NULL || s_host->paused == NULL) {
+      say(c, "error this executable cannot pause");
+    } else {
+      if (s_host->paused() != want) {
+        mkgp2pc_script_try("pause", s_at);
+      }
+      say(c, "ok");
+    }
+  } else if (strcmp(word, "shot") == 0) {
+    if (s_host == NULL || s_host->shot == NULL) {
+      say(c, "error this executable draws no picture");
+    } else if (arg[0] == 0) {
+      say(c, "error shot takes a file name (.png or .jpg)");
+    } else if (!s_host->shot(arg)) {
+      say(c, "error another picture is still being written");
+    } else {
+      c->waitShot = 1;
+    }
+  } else if (strcmp(word, "quit") == 0) {
+    say(c, "ok");
+    flush(c);
+    if (s_host != NULL && s_host->quit != NULL) {
+      s_host->quit();
+    }
+    exit(0);
+  } else if (strcmp(word, "sym") == 0) {
+    uintptr_t addr;
+    if (!address_of(arg, &addr)) {
+      say(c, "error no such symbol: %s", arg);
+    } else {
+      say(c, "= 0x%08lx", (unsigned long)addr);
+      say(c, "ok");
+    }
+  } else if (strcmp(word, "read") == 0 || strcmp(word, "u32") == 0 || strcmp(word, "f32") == 0 || strcmp(word, "u16") == 0) {
+    char where[160] = "";
+    int kind = word[0] == 'r' ? 0 : word[0] == 'f' ? 2 : word[1] == '3' ? 1 : 3;
+    count = kind == 0 ? 16 : 1;
+    sscanf(arg, "%159s %u", where, &count);
+    cmd_read(c, where, count, kind);
+  } else if (strcmp(word, "help") == 0) {
+    say(c, "= status karts overlay | press <button> [frames] hold <button> release <button|all>");
+    say(c, "= steer <-1..1> accel <0..1> brake <0..1> | wait <frames> pause resume step | shot <file>");
+    say(c, "= sym <name> read|u32|u16|f32 <name[+off]|addr> [count] | quit");
+    say(c, "= and the script commands: coin card back flow=<n>,<e> menu dump debug debugpage sw= an<ch>= op=");
+    say(c, "ok");
+  } else if (arg[0] == 0 && mkgp2pc_script_try(word, s_at)) {
+    /* everything a script line can say (port/nogfx/input_script.c) */
+    say(c, "ok");
+  } else {
+    say(c, "error unknown command: %s (try help)", word);
+  }
+}
+
+/* The complete lines a client has sent, until one of them makes it wait. */
+static void serve(Client* c) {
+  for (;;) {
+    char line[LINE_MAX_];
+    char* nl;
+    size_t n;
+    if (c->s == NO_SOCKET) {
+      return;
+    }
+    if (c->waitShot) {
+      int done = s_host != NULL && s_host->shot_state != NULL ? s_host->shot_state() : -1;
+      if (done == 0) {
+        return;
+      }
+      c->waitShot = 0;
+      say(c, done > 0 ? "ok" : "error the picture could not be read here");
+    }
+    if (c->waitUntil != 0) {
+      if (s_at < c->waitUntil) {
+        return;
+      }
+      c->waitUntil = 0;
+      say(c, "ok");
+    }
+    nl = (char*)memchr(c->in, '\n', c->inLen);
+    if (nl == NULL) {
+      if (c->inLen == sizeof(c->in)) { /* a line longer than any command */
+        drop(c);
+      }
+      return;
+    }
+    n = (size_t)(nl - c->in);
+    memcpy(line, c->in, n < sizeof(line) - 1 ? n : sizeof(line) - 1);
+    line[n < sizeof(line) - 1 ? n : sizeof(line) - 1] = 0;
+    if (n != 0 && line[n < sizeof(line) - 1 ? n - 1 : sizeof(line) - 2] == '\r') {
+      line[n < sizeof(line) - 1 ? n - 1 : sizeof(line) - 2] = 0;
+    }
+    memmove(c->in, nl + 1, c->inLen - n - 1);
+    c->inLen -= n + 1;
+    command(c, line);
+  }
+}
+
+void mkgp2pc_control_tick(uint32_t at, int counted) {
+  if (s_state == 0) {
+    start();
+  }
+  if (s_state != 1) {
+    return;
+  }
+  s_at = at;
+  if (counted) {
+    for (int i = 0; i < MKGP2PC_CONTROL_BUTTONS; i++) {
+      if (s_held[i] > 0) {
+        s_held[i]--;
+      }
+    }
+  }
+  for (;;) {
+    HostSocket s = accept(s_listen, NULL, NULL);
+    int on = 1, placed = 0;
+    if (s == NO_SOCKET) {
+      break;
+    }
+    non_blocking(s);
+    setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char*)&on, sizeof(on));
+    for (int i = 0; i < MAX_CLIENTS && !placed; i++) {
+      if (s_clients[i].s == NO_SOCKET) {
+        s_clients[i].s = s;
+        placed = 1;
+      }
+    }
+    if (!placed) {
+      close_host(s);
+    }
+  }
+  for (int i = 0; i < MAX_CLIENTS; i++) {
+    Client* c = &s_clients[i];
+    if (c->s == NO_SOCKET) {
+      continue;
+    }
+    if (c->inLen < sizeof(c->in)) {
+      int n = (int)recv(c->s, c->in + c->inLen, (int)(sizeof(c->in) - c->inLen), 0);
+      if (n == 0 || (n < 0 && !would_block())) {
+        drop(c);
+        continue;
+      }
+      if (n > 0) {
+        c->inLen += (size_t)n;
+      }
+    }
+    serve(c);
+    flush(c);
+  }
+  if (counted && (s_host == NULL || !s_host->mergesInputs)) {
+    apply_direct();
+  }
+}

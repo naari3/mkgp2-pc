@@ -195,6 +195,15 @@ static void exe_read(void) {
   if (f == NULL) {
     return;
   }
+  /* the base the link assumed (the loaded header holds the base in use) */
+  uint32_t linkBase = (uint32_t)nt->OptionalHeader.ImageBase;
+  {
+    IMAGE_NT_HEADERS* onDisk = (IMAGE_NT_HEADERS*)file_part(f, ((IMAGE_DOS_HEADER*)base)->e_lfanew, sizeof(IMAGE_NT_HEADERS));
+    if (onDisk != NULL) {
+      linkBase = (uint32_t)onDisk->OptionalHeader.ImageBase;
+      free(onDisk);
+    }
+  }
   const uint32_t symAt = nt->FileHeader.PointerToSymbolTable, symCount = nt->FileHeader.NumberOfSymbols;
   uint8_t* tab = symAt != 0 && symCount != 0 ? (uint8_t*)file_part(f, (long)symAt, (size_t)symCount * 18) : NULL;
   uint32_t strSize = 0;
@@ -232,7 +241,25 @@ static void exe_read(void) {
     memcpy(&value, e + 8, 4);
     memcpy(&secNo, e + 12, 2);
     const uint8_t storage = e[16], aux = e[17];
-    if (secNo > 0 && (unsigned)secNo <= count && (storage == 2 || storage == 3)) {
+    if (secNo == -1 && storage == 2) {
+      /* absolute: a place the link script gave (the game's zero-initialised
+       * objects), as an address of the image at the base the link assumed */
+      const uintptr_t at = (uintptr_t)base + (value - linkBase);
+      const Section* in = section_of(at);
+      const char* name = zero == 0 ? (strOff < strSize ? str + strOff : "") : NULL;
+      if (name == NULL) {
+        char* d = shortNames + (size_t)i * 9;
+        memcpy(d, e, 8);
+        d[8] = 0;
+        name = d;
+      }
+      if (in != NULL && !in->code && name[0] != 0 && name[0] != '.') {
+        Sym* s = &s_syms[s_symCount++];
+        s->addr = at;
+        s->name = name;
+        s->kind = 'D';
+      }
+    } else if (secNo > 0 && (unsigned)secNo <= count && (storage == 2 || storage == 3)) {
       const char* name;
       if (zero == 0) {
         name = strOff < strSize ? str + strOff : "";
@@ -308,6 +335,19 @@ static void exe_read(void) {
     }
     for (size_t k = 0; k < count; k++) {
       const unsigned type = ELF32_ST_TYPE(tab[k].st_info);
+      if (tab[k].st_shndx == SHN_ABS && tab[k].st_name != 0 && (type == STT_OBJECT || type == STT_NOTYPE)) {
+        /* The game's zero-initialised objects get their places from the
+         * link script (link_census.py) and are absolute symbols; those that
+         * lie in a data section are data like any other. */
+        const Section* at = section_of((uintptr_t)tab[k].st_value);
+        if (at != NULL && !at->code) {
+          Sym* s = &s_syms[s_symCount++];
+          s->addr = (uintptr_t)tab[k].st_value;
+          s->name = str + tab[k].st_name;
+          s->kind = 'D';
+        }
+        continue;
+      }
       if (tab[k].st_shndx == SHN_UNDEF || tab[k].st_shndx >= eh.e_shnum || tab[k].st_name == 0 ||
           (type != STT_FUNC && type != STT_OBJECT && type != STT_NOTYPE)) {
         continue;
@@ -981,6 +1021,25 @@ static bool write_minidump(const char* dir, EXCEPTION_POINTERS* info) {
 
 /* MKGP2PC_DUMP_MEMORY=0: no memory files (a dump is then a few hundred KB
  * smaller than the picture) */
+/* For the development control port (port/platform/debug/control.c): the
+ * address of a symbol of the executable by name, and how many bytes can be
+ * read from an address on. */
+int mkgp2pc_diag_symbol(const char* name, uintptr_t* addr) {
+  exe_need();
+  for (size_t i = 0; i < s_symCount; i++) {
+    const char* n = s_syms[i].name;
+    if (strcmp(n, name) == 0 || (n[0] == '_' && strcmp(n + 1, name) == 0)) {
+      *addr = s_syms[i].addr;
+      return 1;
+    }
+  }
+  return 0;
+}
+size_t mkgp2pc_diag_readable(uintptr_t addr) {
+  maps_read();
+  return mem_span(addr);
+}
+
 static bool memory_wanted(void) {
   const char* v = getenv("MKGP2PC_DUMP_MEMORY");
   return v == NULL || strcmp(v, "0") != 0;

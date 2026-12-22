@@ -105,7 +105,8 @@ static void parse(void) {
   }
 }
 
-static void run(const char* cmd) {
+/* 1: the command was known */
+static int run(const char* cmd) {
   unsigned a, b;
   int flow, entry;
   if (strcmp(cmd, "coin") == 0) {
@@ -129,24 +130,29 @@ static void run(const char* cmd) {
     }
     mkgp2pc_jvs_set_switches(bytes, 5);
   } else if (mkgp2pc_script_extra != NULL && mkgp2pc_script_extra(cmd)) {
-    return;
+    return 1;
   } else {
     fprintf(stderr, "nogfx: unknown script command '%s'\n", cmd);
-    return;
+    return 0;
   }
   if (mkgp2pc_script_record != NULL) {
     mkgp2pc_script_record(s_now, cmd);
   }
+  return 1;
 }
 
 /* One command from outside the script (a key, the port's menu), for the
- * frame `at`: applied now and recorded like the script's own. */
-void mkgp2pc_script_run(const char* cmd, uint32_t at) {
+ * development control port), for the frame `at`: applied now and recorded
+ * like the script's own. */
+int mkgp2pc_script_try(const char* cmd, uint32_t at) {
   uint32_t now = s_now;
+  int known;
   s_now = at;
-  run(cmd);
+  known = run(cmd);
   s_now = now;
+  return known;
 }
+void mkgp2pc_script_run(const char* cmd, uint32_t at) { mkgp2pc_script_try(cmd, at); }
 
 void mkgp2pc_script_tick(uint32_t retrace) {
   if (s_count < 0) {
