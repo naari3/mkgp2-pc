@@ -2034,3 +2034,67 @@ Why no crash record: the handler ran on the overflowed stack. See
 
 Verified on Linux only: the same two-copy run goes past the question into
 the next screens with both copies alive.
+
+## 46. Crash loading the Bowser cup's short course (2026-12-22)
+
+Report: Linux, main fc27234, solo Grand Prix, the cup three steps to the
+right of the first one (`g_cupId` 5), round 1: SIGSEGV while the course
+loads, three runs of three, in `Path_CountWaypointsAndSnapGround` called
+from `clLineManager::SetupLines`. Reproduced on main 95ca4de by replaying
+the recorded inputs.
+
+Cause: the course path table ("line" data: offsets to lists of waypoints)
+comes from a `*_line.bin` file of the disc for every course but one. For
+kp_castle short, forward direction, the program has the table built in
+(`CourseData_LoadPathTable_data_80412158`, 0x7C4C bytes, the same format as
+the files, kept as bytes in `clLineManager_kp_castle_short_line.inc`), and
+`clLineManager::LoadMemory` copies it instead of reading a file. The port
+converted the big-endian fields only on the file path
+(`PORT_DATA_LOADED(PORT_DATA_PATH_TABLE, ...)` in `LoadFileData`), so the
+copy of the built-in table kept big-endian offsets and the first list was
+read far outside the table. Every round with that course did this: rounds 1
+and 3 of the cup, and the cup's short course in versus and time attack.
+
+Fix: `port/patches/src/game/clLineManager.cpp.patch` gives `LoadMemory` the
+same conversion call, on the copy. The built-in bytes stay as they are.
+
+Since when: not established. The table was a byte array and the conversion
+was on the file path only before the upstream sync of 2026-12-03 as well.
+
+Checked afterwards, so that the next course does not surprise:
+`port/tools/round_sweep.sh` starts a solo Grand Prix through the menus (a
+coin, then the item button) and, with `port/tools/force_round.gdb`,
+replaces the cup and the round at the statement of `clFlowRound.c` that
+looks the round up, so the course comes from the game's own table of rounds
+and loads into the real race. 8 cups x 8 rounds (4 forward, 4 reverse), each
+to retrace 5200 with the accelerator held, which is the load, the start and
+the first seconds of the race.
+
+Result on the fixed build (rendering executable, Linux): 64 of 64 runs
+reach retrace 5200 without a signal. One run was checked by hand to load
+what the table says (cup 6, round 5: `CourseData_GetOrCreate(6, 1, 1)`,
+course 2 of the cup).
+
+`force_cup.gdb` and `cup_sweep.sh` (section 33) work again: the demo's
+statements moved to `clCSSceneAttract.cpp`, and the script now passes the
+libraries' real-time signals, so it runs the rendering executable too.
+`cup_sweep.sh` takes its list from the game's tables instead of trying
+courses that do not exist (run for cup 5 here: its eight combinations
+load). In an earlier run over the Mario cup, in the demo with the rendering
+executable, two forced courses crashed after loading, during the demo race (cup 1 long,
+course 0: `TransparentDraw_SortAndDispatch`; cup 1 long, course 1 reverse:
+`TransitionEffect_Tick` from `DemoRace_Tick`). The same courses run in the
+real race of the sweep above, and the demo never asks for another course
+than its own, so this was not followed up.
+
+Found on the way: 20 C++ units had no debug information in the executable
+(no source lines in gdb, none for their frames in crash dumps).
+`mwcc_cxx_abi.py` writes two calls into the deleting destructors of abstract
+classes, without a source position; LLVM then drops the debug information
+of the whole unit ("inlinable function call in a function with debug info
+must have a !dbg location"). The calls now take the position of the trap
+they replace.
+
+Verified on Linux only (32-bit rendering executable under Xvfb). Windows
+was not run; the fault does not depend on the system, so the crash is
+expected there too before the fix.
