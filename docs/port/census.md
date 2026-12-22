@@ -1886,3 +1886,41 @@ build and the build before it side by side (title, guide screen, attract
 race, own race at two points): the same screens and HUD, the karts' places
 in the races differ slightly (the race begins about 0.6 s apart and enemy
 data that was zero before is real now; not looked into further).
+
+## 43. Crash when the race time runs out (2026-12-22)
+
+Report: Windows, main f0bca635, three crashes with one stack right after
+"TIME UP", in a linked versus race (both copies) and alone:
+`clTimeupDisp::Finish`, the destructor of `clCTaskManager`,
+`TaskListBase_KillAll`, then address 0. The same on Linux: let the time of a
+race run out and the program dies when the race scene is torn down.
+
+Cause: `mwcc_cxx_abi.py` (section 13). A class with a virtual destructor has
+two destructor slots in the host's vtable and one in MWCC's, so every virtual
+call past the destructor moves down one slot; the pass learns where a class's
+destructor sits from the debug description, which it looked up by the class
+name spelled out from its parts. That spelling gave up on template instances.
+Since the class restoration (section 42) the task lists are
+`clYTaskManager<clCTaskInterface>` and `clYTaskManager<clMnTaskInterface>`;
+their `KillAll` (`TaskListBase_KillAll`, `MnTaskManager_KillAll`) calls the
+list's own virtual `Update` and `Draw` while tasks remain. Unmoved, those
+calls went to `Draw` and to the word after the table (null). `KillAll` on an
+empty list calls neither, and at the end of a race the HUD's list is normally
+empty, which is why finishing a race worked; when the time runs out the "TIME
+UP" task is still in it. The note file of the unit said so all along
+(`no debug info for _ZTS14clYTaskManagerI16clCTaskInterfaceE`).
+
+Fix: the pass takes the mangled type name the description itself carries
+(`identifier:`) and spells it out only where there is none. The rewritten IR
+of every C++ unit was compared before and after: only `clTimeupDisp.cpp` and
+`NamCamFlow.cpp` differ, in those calls. The other `no debug info` notes are
+local stand-in classes without a destructor (`InputPlayer` and the like),
+whose slots need no move.
+
+The November build (4af15097) should not have had it: there the list was the
+plain class `TaskListBase`, which the pass could name. Read from the source,
+not run.
+
+Beside it: two copies started from one folder that die in the same second
+used the same `dumps/crash_<date>_<time>/`; the second now takes
+`..._2` (`crash_dir` in `port/gfx/diag.c`).

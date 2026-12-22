@@ -55,6 +55,7 @@ def _class_dtor_slots(text):
     bases = {}   # class id -> [base id]
     alias = {}   # typedef id -> base type id
     base_off = {}  # (class id, base id) -> byte offset of the base
+    ident_of = {}  # class id -> its mangled type name (_ZTS...), where given
     for m in re.finditer(r"^(!\d+) = (?:distinct )?!(DICompositeType|DISubprogram|DIDerivedType|DINamespace)\((.*)\)$", text, re.M):
         ident, kind, body = m.groups()
         name = re.search(r'\bname: "([^"]*)"', body)
@@ -62,6 +63,9 @@ def _class_dtor_slots(text):
         if kind == "DICompositeType":
             if name:
                 comp[ident] = name.group(1)
+                tn = re.search(r'\bidentifier: "(_ZTS[^"]+)"', body)
+                if tn:
+                    ident_of[ident] = tn.group(1)
             if sc:
                 scope[ident] = sc.group(1)
         elif kind == "DINamespace":
@@ -108,6 +112,12 @@ def _class_dtor_slots(text):
         return k
 
     def mangled(c):
+        # The description of a class with linkage carries its type name as
+        # the compiler mangled it: the only way to name an instance of a
+        # template (clYTaskManager<clCTaskInterface>), which the walk below
+        # cannot spell.
+        if c in ident_of:
+            return ident_of[c]
         parts = []
         cur = c
         while cur is not None:
@@ -115,7 +125,7 @@ def _class_dtor_slots(text):
             if n is None:
                 break
             if not re.fullmatch(r"\w+", n):
-                return None   # templates and the like: not needed so far
+                return None   # no plain name (and no type name above)
             parts.append("%d%s" % (len(n), n))
             cur = scope.get(cur)
         parts.reverse()
@@ -203,7 +213,7 @@ def _class_dtor_slots(text):
         sp = split(c)
         if sp is not None:
             splits[key] = sp
-        if re.fullmatch(r"_ZTS\d+\w+", key):
+        if re.fullmatch(r"_ZTS\d+\w+", key) and re.fullmatch(r"\w+", comp[c]):
             ab = all_bases(c)
             if ab is not None and (key not in types or len(ab) > len(types[key][1])):
                 types[key] = (comp[c], ab)
