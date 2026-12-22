@@ -1925,7 +1925,63 @@ Beside it: two copies started from one folder that die in the same second
 used the same `dumps/crash_<date>_<time>/`; the second now takes
 `..._2` (`crash_dir` in `port/gfx/diag.c`).
 
-## 44. Both copies die when the card question runs out of time (2026-12-22)
+## 44. Crash in a solo race, in `GroupBonusRule_GetRadius` (2026-12-22)
+
+Report (Windows, main 0d8acdb8): one copy in a race, the kart standing
+still, died about 78 s after the start reading a bad address in
+`GroupBonusRule_GetRadius+0x25`, called from the AI's per-frame update. The
+build before it ran the same steps to the time-out.
+
+Cause: `src/game/ThinkBoxCreate.cpp` calls `GroupBonusRule_GetRadius()`
+without its argument, in `clEnemyThinkBoxGrandPrix::Update` and
+`clEnemyThinkBoxVSsvr::Update`. The definition takes the rule's index. On
+the console the index is still in r3 from the `GroupBonusRule_Find()` call
+just before, so the arcade program reads the right row; the PC callee reads
+whatever word the caller's stack holds at that place. It is the fault class
+of section 16 (upstream request 26), not the build cache and not the
+virtual-slot pass of section 43.
+
+Measured on Linux (unpatched build, breakpoint on the function, kart
+standing in a race): called every frame with index -2130498240 (0x81032140,
+a word left on the stack). A negative index takes the function's early
+return with the default radius, so Linux does not crash and the AI merely
+uses another radius than the rule's. With a positive stale word the row is
+far outside the table, which is the Windows crash. Which word is there
+depends on addresses and on the frame's layout, so it changes from build to
+build and with where Windows loads things: that is why one build crashed
+and the one before did not.
+
+Fix: `port/patches/src/game/ThinkBoxCreate.cpp.patch` passes the index
+(`mode`, `setting`). After it the breakpoint shows index 4 on the same
+steps.
+
+Why the checks after the December sync did not show it, and what else they
+show now:
+
+- `arg_order_census.py` read only `build/pc-census`; with the rendering
+  build's IR in `build/pc-gfx` it found no file and printed four zeros. It
+  now takes the newest of `build/pc-gfx`, `build/pc-gfx-win` and
+  `build/pc-census` (or the folder given) and stops when there is no IR.
+- Run on the real folder it also listed `CarObject_Init` in
+  `src/game/CoinChallenge.cpp`: declared and called with the three floats
+  last, defined (clCarObject's constructor) with them after the second
+  integer. `port/patches/src/game/CoinChallenge.cpp.patch` puts them in the
+  definition's order. Not run: the coin challenge was not played here.
+- `arity_census.py` compiled the unpatched sources and matched `static`
+  functions of the same name in different files (`Item_TickFallFade`). It
+  now compiles the patched copy and leaves file-local functions out. What
+  it still lists is `TornadoEffect_ApplyItemVisual_Primary`, called with two
+  arguments in five files; the third parameter is never read.
+- Left in the second list of `arg_order_census.py` (33 names): file-local
+  functions of the same name (`CmdSize`, `Item_Explode`, `Item_TickFall`,
+  `RankReached`, `StopStream`), the `TornadoEffect` function above, and
+  destructors called with one argument, which go through the bridges
+  (section 16).
+
+Both corrections are candidates for upstream if the matching build stays
+byte-identical with the argument written out (not tried).
+
+## 45. Both copies die when the card question runs out of time (2026-12-22)
 
 Report: Windows, main 0d8acdb8, linked versus race ended by time-out, three
 runs of three: when the countdown on 「マリオカードを作りますか?」 reaches 0
