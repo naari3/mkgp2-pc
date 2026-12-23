@@ -1510,7 +1510,7 @@ static void wide_census_frame() {
  * Where the race HUD sits in a wide picture (MKGP2PC_WIDE_HUD=edge, or the
  * settings page of the port menu through mkgp2pc_wide_hud_set): in its 4:3
  * place (the default) or moved out to the left and right edges of the
- * screen. The HUD is what the game draws inside HudManager_DrawMasked (the HUD
+ * screen. The HUD is what the game draws inside DrawMasked__10HudManagerFUi (the HUD
  * manager's draw, all layers) and ItemSelect_DrawUIHelperIfActive (the
  * item box); both are wrapped and counted in sHudDepth. Other 2D of a race
  * (marks that follow karts, effects) is drawn elsewhere and stays put.
@@ -1520,7 +1520,7 @@ static void wide_census_frame() {
  * screen does not jump.
  */
 extern "C" {
-void __real_HudManager_DrawMasked(void* hud, u32 layers);
+void __real_DrawMasked__10HudManagerFUi(void* hud, u32 layers);
 void __real_ItemSelect_DrawUIHelperIfActive(void* select);
 }
 namespace {
@@ -1544,9 +1544,9 @@ int mkgp2pc_wide_hud_get(void) {
   return sHudEdge;
 }
 void mkgp2pc_wide_hud_set(int edge) { sHudEdge = edge != 0; }
-void __wrap_HudManager_DrawMasked(void* hud, u32 layers) {
+void __wrap_DrawMasked__10HudManagerFUi(void* hud, u32 layers) {
   sHudDepth++;
-  __real_HudManager_DrawMasked(hud, layers);
+  __real_DrawMasked__10HudManagerFUi(hud, layers);
   sHudDepth--;
 }
 void __wrap_ItemSelect_DrawUIHelperIfActive(void* select) {

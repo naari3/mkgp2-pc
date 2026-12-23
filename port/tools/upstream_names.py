@@ -82,7 +82,9 @@ def main():
     if not gone:
         print("no symbol name of the old symbols.txt is gone")
         return 0
-    word = re.compile(r"(?<![\w.])(?:" + "|".join(sorted(map(re.escape, gone), key=len, reverse=True)) + r")(?![\w])")
+    # (also behind the linker's --wrap prefixes: `__wrap_HudManager_DrawMasked`
+    # in port/gfx stops wrapping anything, silently, when the name goes)
+    word = re.compile(r"(?:(?<![\w.])|(?<=__wrap_)|(?<=__real_))(?:" + "|".join(sorted(map(re.escape, gone), key=len, reverse=True)) + r")(?![\w]|\.(?:c|cpp|h|s|o)\b)")
     hits = collections.defaultdict(lambda: collections.defaultdict(list))
     for path in files(args.docs):
         if args.only and not path.replace(os.sep, "/").startswith(tuple(args.only)):
@@ -93,10 +95,21 @@ def main():
         if not found:
             continue
         for i, line in enumerate(text.split("\n"), 1):
+            if path.endswith(".patch") and (not line.startswith("+") or line.startswith("+++")):
+                continue
             for name in set(word.findall(line)):
                 hits[name][path].append(i)
         if args.apply:
-            new = word.sub(lambda m: gone[m.group(0)][0] if len(gone[m.group(0)]) == 1 else m.group(0), text)
+            repl = lambda m: gone[m.group(0)][0] if len(gone[m.group(0)]) == 1 else m.group(0)
+            if path.endswith(".patch"):
+                # only the lines a patch adds are the port's: the context and
+                # the removed lines have to stay what the source says (a
+                # comment upstream may still use the old name), and so do
+                # the file names in the header
+                new = "\n".join(word.sub(repl, l) if l.startswith("+") and not l.startswith("+++") else l
+                                for l in text.split("\n"))
+            else:
+                new = word.sub(repl, text)
             if new != text:
                 open(full, "w", encoding="utf-8", errors="surrogateescape").write(new)
     code_left = 0

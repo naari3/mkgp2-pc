@@ -1,6 +1,6 @@
 --- a/src/game/Backup.cpp
 +++ b/src/game/Backup.cpp
-@@ -722,6 +722,18 @@ extern "C" void GameBoot_Init() {
+@@ -720,6 +720,18 @@ extern "C" void GameBoot_Init() {
          g_backupWriteDelay = 4;
      } else CreditMgr_ResetState(0);
      SnapshotBootBackup();

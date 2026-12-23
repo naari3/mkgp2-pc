@@ -6,7 +6,7 @@
  *
  *   MainGameLoop          at the top of every frame: is another of the
  *                         top-level flows wanted (mkgp2pc_nav_flow_hook)
- *   MenuScene_Dispatch    after the current selection screen's update: is
+ *   Update__6clFlowFv    after the current selection screen's update: is
  *                         the screen before it wanted (mkgp2pc_nav_scene_hook)
  *
  * No game symbol is used here; what the game has to set for a request is
@@ -67,7 +67,7 @@ int mkgp2pc_nav_flow_hook(int current, int* entry) {
 
 /*
  * The selection screens between the coin and the race are children of one
- * flow ("kart2", MenuScene_Dispatch): each one's update returns -1 while it
+ * flow ("kart2", Update__6clFlowFv): each one's update returns -1 while it
  * stays and the number of the next screen when it is done; the dispatcher
  * deletes it and builds the next from that number. Every screen builds
  * itself from the choices made so far (they are globals), so going back is

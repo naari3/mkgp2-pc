@@ -1,6 +1,6 @@
 --- a/src/triforce/amsys.c
 +++ b/src/triforce/amsys.c
-@@ -432,7 +432,14 @@ void AmSys_StartNetThreads(void) {
+@@ -414,7 +414,14 @@ void AmSys_StartNetThreads(void) {
      OSCreateThread(&g_amSendThread.thread, (void* (*)(void*))AmSys_SendThread, sendQueue, sendQueue, 0x1000, 8, 1);
      OSResumeThread(&g_amSendThread.thread);
      Net_SetIrqHook(AmSys_QueueIrq);

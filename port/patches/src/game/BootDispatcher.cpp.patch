@@ -1,6 +1,6 @@
 --- a/src/game/BootDispatcher.cpp
 +++ b/src/game/BootDispatcher.cpp
-@@ -102,6 +102,10 @@ int BootNotice_CheckEnterCondition();
+@@ -101,6 +101,10 @@ int BootNotice_CheckEnterCondition();
  void DisplayContext_Flush(void *);
  void DisplayContext_Dtor(void *,int);
  extern void (*g_dvdLoadCallback)();
@@ -11,7 +11,7 @@
  
  extern BackupData g_backupData;
  
-@@ -590,6 +594,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -589,6 +593,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          DebugPrintf("no device check\n");
      } else g_bootDeviceCheck=1;
      SpriteHandle_InitSystem();
@@ -21,9 +21,9 @@
 +    mkgp2pc_boot_phase(1);
 +#endif
      if (g_bootDeviceCheck==1) {
-         int card=1, other=1;
+         unsigned char card=1, other=1;
          if (!g_serviceEnable || g_serviceValue==1) card=0;
-@@ -635,6 +644,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -634,6 +643,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          if (ServiceButton_Handler()==1) Game_Shutdown();
      }
      BootNotice_CheckEnterCondition();
@@ -36,7 +36,7 @@
      if (!g_backupData.debugDisplay) {
          SetSyncTarget(55);
          BootNotice notice;
-@@ -648,6 +663,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -647,6 +662,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
              Frame_UpdatePerFrameState();
          }
      }

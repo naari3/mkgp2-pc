@@ -1,6 +1,6 @@
 --- a/src/game/clItemBoxManager.cpp
 +++ b/src/game/clItemBoxManager.cpp
-@@ -169,3 +169,72 @@ clItemBoxManager::~clItemBoxManager()
+@@ -159,3 +159,72 @@ clItemBoxManager::~clItemBoxManager()
      clItemboxCheck_Destroy();
  }
  

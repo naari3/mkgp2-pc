@@ -8,7 +8,7 @@
  #include "game/types/SpriteAnimData.h"
  #include "game/types/SpriteAnim.h"
  #include "game/SpriteAnimTraversal_private.h"
-@@ -1019,6 +1020,7 @@ SpriteAnimData *SpriteAnimData_Load(const char *name, unsigned char preload, sho
+@@ -993,6 +994,7 @@ SpriteAnimData *SpriteAnimData_Load(const char *name, unsigned char preload, sho
      g_spriteAnimDataRefCount++;
      if (name == 0) return 0;
      d = DVDFile_LoadSync(name);

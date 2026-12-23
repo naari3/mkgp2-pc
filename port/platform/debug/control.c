@@ -65,7 +65,7 @@ int mkgp2pc_card_enabled(void);
 
 /* the game's own (read only) */
 extern void* g_carObjects[4];
-float* CarObject_GetTransformMatrix(void* car);
+float* GetTransformMatrix__11clCarObjectFv(void* car);
 extern int g_vsMyPcb; /* this cabinet's kart */
 extern unsigned char g_isCommHost;
 extern unsigned char g_raceEnded;
@@ -221,7 +221,7 @@ static void auto_tick(void) {
   float vx, vz, speed, hx, hz, tx = 0, tz = 0, distance = 0, angle, steer, accel, brake = 0;
   s_auto.active = 0;
   if (own < 0 || own > 3 || mkgp2pc_nav_current_flow() != MKGP2PC_FLOW_RACE || (car = g_carObjects[own]) == NULL ||
-      (m = CarObject_GetTransformMatrix(car)) == NULL || (manager = path_of(m, &entry)) == NULL) {
+      (m = GetTransformMatrix__11clCarObjectFv(car)) == NULL || (manager = path_of(m, &entry)) == NULL) {
     s_auto.haveLast = 0;
     auto_axes(0, 0, 0);
     return;
@@ -602,7 +602,7 @@ static void cmd_karts(Client* c) {
   for (int i = 0; i < 4; i++) {
     void* car = g_carObjects[i];
     if (car != NULL) {
-      const float* m = CarObject_GetTransformMatrix(car);
+      const float* m = GetTransformMatrix__11clCarObjectFv(car);
       if (m != NULL) {
         int entry = 0;
         void* manager = path_of(m, &entry);
@@ -782,7 +782,7 @@ static void command(Client* c, char* line) {
     /* the nodes of the course's path: "path" says how many, "path <first> [count]" lists them */
     int entry = 0, first = -1, count = 1, own = own_kart();
     void* car = own >= 0 && own < 4 ? g_carObjects[own] : NULL;
-    const float* m = car != NULL ? CarObject_GetTransformMatrix(car) : NULL;
+    const float* m = car != NULL ? GetTransformMatrix__11clCarObjectFv(car) : NULL;
     void* manager = m != NULL ? path_of(m, &entry) : NULL;
     int total = manager != NULL ? Path_GetTotalCount(manager) : 0;
     sscanf(arg, "%d %d", &first, &count);

@@ -5,8 +5,8 @@
  /* clGameTimeAttack (time-attack mode scene): one TU, 0x800A2B90..0x800A4578.
   * Built with -inline deferred, so functions are written in reverse address
   * order (ctor, dtor, FrameUpdate). Deferred codegen runs the class action
-@@ -335,6 +336,7 @@ clGameTimeAttack::clGameTimeAttack() {
-         g_taGhostHandle = RegisterGhost(matrix, CarObject_GetRenderObj(g_taGhostCar));
+@@ -327,6 +328,7 @@ clGameTimeAttack::clGameTimeAttack() {
+         g_taGhostHandle = RegisterGhost(matrix, g_taGhostCar->GetDriver());
          g_taGhostItemUses = 3;
          g_taGhostFileData = DVDFile_LoadSync(ghost.file);
 +        PORT_DATA_LOADED(PORT_DATA_GHOST, g_taGhostFileData, ghost.size);

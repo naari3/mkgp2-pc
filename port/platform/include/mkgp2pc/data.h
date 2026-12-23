@@ -15,10 +15,10 @@ enum {
   MKGP2PC_DATA_ARCHIVE_HEADER = 2, /* HSD archive: the 0x20-byte header alone */
   MKGP2PC_DATA_ARCHIVE = 3,        /* HSD archive body, before ArchiveRelocate */
   MKGP2PC_DATA_PATH_TABLE = 4,     /* clLineManager's constructor */
-  MKGP2PC_DATA_GHOST = 5,          /* TaMode_FrameUpdate */
+  MKGP2PC_DATA_GHOST = 5,          /* Update__16clGameTimeAttackFv */
   MKGP2PC_DATA_SPRITE_ANIM = 6,    /* ani_*.bin, before SprFile_Relocate relocates it; size 0 */
   MKGP2PC_DATA_COURSE_BGM = 7,     /* CourseBgm_Load; size 0 */
-  MKGP2PC_DATA_COLLISION = 8,      /* CollisionFile_Load, before the pointer fix-up */
+  MKGP2PC_DATA_COLLISION = 8,      /* __ct__13CollisionFileFPCc, before the pointer fix-up */
   MKGP2PC_DATA_DEMO_INPUT = 9,     /* Scene_80164614 */
   MKGP2PC_DATA_SOUND_FILE = 10,    /* MusyX pool / proj / sdir / samp */
   MKGP2PC_DATA_STREAM_HEADER = 11, /* 0x60-byte DSP header */

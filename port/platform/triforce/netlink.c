@@ -1479,13 +1479,13 @@ int mkgp2pc_netlink_poll(uint16_t command, const uint32_t* arg, uint32_t* result
  * Every client tells the host with each input how many of the host's frames
  * it holds unplayed ("queued"). The arcade program's host waits a retrace,
  * up to four per frame, whenever any client reports two or more
- * (src/game/VSMode_FrameUpdate.c). Between cabinets on one cable that count
+ * (src/game/clGameBattle.cpp). Between cabinets on one cable that count
  * only grows when a client is slower than the host. Over a longer way it
  * also jumps every time datagrams arrive bunched (jitter, a loss made up by
  * the next datagram), and the host's waiting then slows the race for
  * everybody while the count it reacts to is gone again.
  *
- * So the host asks here (port/patches/src/game/VSMode_FrameUpdate.c.patch).
+ * So the host asks here (port/patches/src/game/clGameBattle.cpp.patch).
  * A count only tells that the client is behind when it has stayed up without
  * a break: at 2 or more for two seconds, 3 for two thirds of a second, 4 for
  * a quarter, 6 for four frames. Then the host waits one retrace and the
@@ -1560,7 +1560,7 @@ int mkgp2pc_link_backlog(int kart, int queued) {
  * The part of the course (2026-12-22). Courses that carry the karts from
  * one part to another (the rainbow road's two jumps) keep, per kart, which
  * part it is on: a number that the kart's own step turns over each time it
- * finds the kart inside a jump's zone (CarObject_ProcessWarpAndDash,
+ * finds the kart inside a jump's zone (ProcessWarp__11clCarObjectFv,
  * RenderObj_ToggleLapSegment), and from whose changes the ranking takes the
  * kart's path node behind the jump (PathManager_UpdateAll). That only works
  * for a cabinet that steps the kart through the zone exactly once. The host
@@ -1577,7 +1577,7 @@ int mkgp2pc_link_backlog(int kart, int queued) {
  * (first of the five unused bytes after "queued", `tail` in
  * PCBCommBroadcast.c; the host overwrites it with its answer, above).
  *
- * Called from port/patches/src/game/VSMode_FrameUpdate.c.patch. */
+ * Called from port/patches/src/game/clGameBattle.cpp.patch. */
 extern int g_currentSceneState;
 extern unsigned char g_pcbBroadcastSlot[];
 
@@ -1782,7 +1782,7 @@ int mkgp2pc_link_kart_part(int kart, int host) {
  * Only for clients that drive their own karts; a cabinet that does not
  * (MKGP2PC_LINK_OWNKART=0) holds nothing. MKGP2PC_LINK_START=0: nobody
  * holds anything. Called every frame from the signal on, from
- * port/patches/src/game/VSMode_FrameUpdate.c.patch; 1: release now. */
+ * port/patches/src/game/clGameBattle.cpp.patch; 1: release now. */
 int mkgp2pc_link_start_due(int host, const char* ownSlot) {
   static int even = -1;
   uint64_t now;
@@ -1852,7 +1852,7 @@ static void own_kart_tick(void) {
 
 /* ---- MKGP2PC_LINK_PROBE=1: what a race over the link feels like -------------
  *
- * Once a second, from the game's own variables (src/game/VSMode_FrameUpdate.c,
+ * Once a second, from the game's own variables (src/game/clGameBattle.cpp,
  * PCBCheckRecv.c): how fast the race runs (seconds of race clock per second),
  * how many retraces passed, and how long this cabinet's pedals and wheel take
  * to reach the step of its kart (through the host's frame and back, unless

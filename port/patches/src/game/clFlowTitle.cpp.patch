@@ -1,6 +1,6 @@
 --- a/src/game/clFlowTitle.cpp
 +++ b/src/game/clFlowTitle.cpp
-@@ -69,7 +69,18 @@ int clAttract_Create(void);
+@@ -65,7 +65,18 @@ clJobRunner *clAttract_Create(void);
  #include "game/types/clFlowTitle.h"
  #include "game/SpriteHandle.h"
  
@@ -18,10 +18,10 @@
 +#endif
      g_flowTitleActive = 1;
      SetSyncTarget(2);
-     child = (SceneChild *)clAttract_Create();
-@@ -119,4 +130,9 @@ void clFlowTitle::Draw() {
+     child = clAttract_Create();
+@@ -113,4 +124,9 @@ void clFlowTitle::Draw() {
      if (child != 0) {
-         child->vC();
+         child->Draw();
      }
 +#ifndef __MWERKS__
 +    /* PC port: the question after the coin, queued with the game's sprites
