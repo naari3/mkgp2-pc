@@ -1646,7 +1646,9 @@ def main():
                 for n in sorted(pall):
                     if n in defined or n in undefined or n in weak:
                         continue   # spelled with __asm__ in the port source: already the game's name
-                    if n.startswith("_") and (n in pdef or n[1:] in defined or n[1:] in weak or stub_data(n[1:])):
+                    # (PORT_ALIASES: a game name that is wired to another definition at link time)
+                    if n.startswith("_") and (n in pdef or n[1:] in defined or n[1:] in weak or stub_data(n[1:])
+                                              or n[1:] in PORT_ALIASES):
                         f.write(f"{n} {n[1:]}\n")
             for o in port_objs:
                 subprocess.run(["llvm-objcopy", "--redefine-syms=" + table, o], check=True)
