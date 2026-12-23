@@ -8,17 +8,10 @@ extern unsigned char g_isCommHost;
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
 extern int g_multiItemByCount[13][3];
-extern void *CarObject_GetRenderObj(void *);
 extern int KartMovement_GetCurrentItemId(void *);
 extern unsigned char KartMovement_EquipItem(void *, int);
-extern unsigned char KartItem_IsJumping(void *);
-extern unsigned char Input_IsItemButtonPressed(void *);
-extern unsigned char ItemUse_Gateway(void *, int, float);
+extern unsigned char Input_IsItemButtonPressed(int buttons);
 extern void *StrPcb_GetInstance(void);
 extern void StrPcb_ClearStatusBits(void *, int);
 extern void StrPcb_SetStatusBits(void *, int, int);
-extern void ItemSelectChildSprite_Update(void *, int);
-extern void ItemSelectChildSprite_OnItemDecided(void *);
-extern void ItemSelectChildSprite_SetItem(void *, int, int);
-extern void KartItem_PlaySE_0x09(void *);
 #endif

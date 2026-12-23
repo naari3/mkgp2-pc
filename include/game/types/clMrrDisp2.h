@@ -7,12 +7,13 @@
 struct KartDriver;
 struct RivalPath;
 struct clMrrFace;
+struct RivalPosition;
 class clMrrDisp2 : public clCDispInterface {
 public:
     int layer;
     int state;
     unsigned char active;
-    VHolder<clFloatCounter> fade;
+    std::auto_ptr<clFloatCounter> fade;
     RivalPath *path;
     int order[8];
     KartDriver *karts[8];
@@ -22,12 +23,17 @@ public:
         for (int i=0; i<8; ++i) {
             order[i]=i; karts[i]=0; markers[i]=0;
         }
-        fade.p->Set(220.0f, 220.0f, 1);
+        fade->Set(220.0f, 220.0f, 1);
     }
     virtual ~clMrrDisp2();
     virtual void Update();
     virtual void Draw();
     virtual void Start(int delay);
+#ifdef __cplusplus
+public:
+    float CalcCenter(int index, const RivalPosition *position);
+    void UpdateFaces();
+#endif
 };
 
 #endif /* GAME_TYPES_CLMRRDISP2_H */

@@ -7,6 +7,7 @@
  */
 
 #include "game/voice/RaceVoice.h"
+#include "game/ItemTracker.h"
 #include "game/types/ItemObject.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/types/DrawEffect.h"
@@ -62,10 +63,6 @@ extern int ItemCollision_Check(void *self);
 extern void ItemHitRegistry_AddEntry(void *self, int phase);
 extern unsigned char ItemHitRegistry_RemoveEntry(void *self, int entryId, int mode);
 extern void ItemHit_Dispatch(void *self, int a, void *pos, int b);
-extern void ItemTracker_AcquireLock(void *self);
-extern char *ItemTracker_GetTargetKart(void *self);
-extern void ItemTracker_ReleaseLock(void *self);
-extern void ItemTracker_SetTrackPhase(void *self, int phase);
 extern void Item_BounceOffWall(float f1, float f2, void *self, Vec *normal, int a, int b);
 extern int Item_CheckWallCollision(void *self, Vec *outNormal, int mode);
 extern void Item_ComputeYawRelativeApproach(float *vel, void *kart, Vec *pos, Vec *prevVel);
@@ -158,7 +155,7 @@ static void PowItem_OrbitBack(ItemObject *self, PowWork *sub)
     if (code != 0) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        self->step = ITEM_STEP_SETUP;
     }
 }
 
@@ -181,7 +178,7 @@ static void PowItem_TetherToKart(ItemObject *self, PowWork *sub)
     if (code != 0) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        self->step = ITEM_STEP_SETUP;
     }
 }
 
@@ -219,7 +216,7 @@ void PowItem_TickHitResolve(ItemObject *self, PowWork *sub)
         if (self->sprite.alpha < 0.0f) {
             self->sprite.animated = 0;
             self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            self->step = ITEM_STEP_SETUP;
             return;
         }
     }
@@ -306,11 +303,11 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
     Vec posI;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         self->step++;
         self->subStep = 0;
         /* fall through */
-    case 1:
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
         case 0:
             sub->matrixEnabled = 0;
@@ -338,7 +335,7 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
                 sub->command = 0;
                 self->sprite.animated = 0;
                 self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                self->step = ITEM_STEP_SETUP;
                 break;
             }
             break;
@@ -368,16 +365,16 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
         hit = ItemCollision_Check(self);
         switch (hit) {
         case 1:
-            RaceVoice_OnItemHitKart(sub->driver, (struct KartDriver *)ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 0);
+            RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 0);
             /* fall through */
         case 2:
             if (hit == 2) {
-                RaceVoice_OnItemBlocked(sub->driver, (struct KartDriver *)ItemTracker_GetTargetKart(self));
+                RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
             }
             /* fall through */
         case 3:
             if (hit == 3) {
-                RaceVoice_OnItemResult3(sub->driver, (struct KartDriver *)ItemTracker_GetTargetKart(self));
+                RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
             }
             if (self->subStep != 4 && hit == 3) {
                 sub->homing = 0;
@@ -405,17 +402,17 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
             PowItem_SpawnHitFlash(&posC, owner);
             PowItem_DropChildren(sub);
             self->state = ITEM_STATE_REACT;
-            self->step = 0;
+            self->step = ITEM_STEP_SETUP;
             self->mode = 0;
             return;
         case 4:
-            RaceVoice_OnItemResult4(sub->driver, (struct KartDriver *)ItemTracker_GetTargetKart(self));
+            RaceVoice_OnItemResult4(sub->driver, ItemTracker_GetTargetKart(self));
             sub->target = ItemTracker_GetTargetKart(self);
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
             PowItem_DropChildren(sub);
             self->state = ITEM_STATE_REACT;
-            self->step = 0;
+            self->step = ITEM_STEP_SETUP;
             self->mode = 3;
             return;
         case 5:
@@ -429,21 +426,21 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
             hit2 = ItemCollision_Check(sub->child);
             switch (hit2) {
             case 1:
-                RaceVoice_OnItemHitKart(sub->driver, (struct KartDriver *)ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 1);
+                RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 1);
                 /* fall through */
             case 2:
                 if (hit2 == 2) {
-                    RaceVoice_OnItemBlocked(sub->driver, (struct KartDriver *)ItemTracker_GetTargetKart(self));
+                    RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
                 }
                 /* fall through */
             case 3:
                 if (hit2 == 3) {
-                    RaceVoice_OnItemResult3(sub->driver, (struct KartDriver *)ItemTracker_GetTargetKart(self));
+                    RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
                 }
                 /* fall through */
             case 4:
                 if (hit2 == 4) {
-                    RaceVoice_OnItemResult4(sub->driver, (struct KartDriver *)ItemTracker_GetTargetKart(self));
+                    RaceVoice_OnItemResult4(sub->driver, ItemTracker_GetTargetKart(self));
                 }
                 /* fall through */
             case 5:
@@ -494,7 +491,7 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
                     }
                 }
                 self->state = ITEM_STATE_REACT;
-                self->step = 0;
+                self->step = ITEM_STEP_SETUP;
                 self->mode = 4;
                 return;
             }
@@ -515,7 +512,7 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
                 }
             }
             self->state = ITEM_STATE_REACT;
-            self->step = 0;
+            self->step = ITEM_STEP_SETUP;
             self->mode = 6;
             return;
         }
@@ -598,7 +595,7 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
             self->hitState = 0;
             PowItem_DropChildren(sub);
             self->state = ITEM_STATE_REACT;
-            self->step = 0;
+            self->step = ITEM_STEP_SETUP;
             self->mode = 9;
             return;
         }
@@ -644,7 +641,7 @@ void PowItem_Update(ItemObject *self)
         self->hitPriority = 3;
         self->hitState = 0;
         self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        self->step = ITEM_STEP_SETUP;
         /* fallthrough */
     case ITEM_STATE_ACTIVE:
         PowItem_TickActive(self, sub);

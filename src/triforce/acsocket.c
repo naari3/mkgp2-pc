@@ -1,6 +1,8 @@
 /* Triforce media board socket API (ac* calls and their buffer helpers).
  * One unit again since 2026-12-03; it used to be 16 pieces. */
 #include "triforce/acsocket_private.h"
+/* A file setting: the unit is built with an unroll budget of 16 instructions. */
+#pragma opt_unroll_instr_count 16
 
 s32 acSocket(s32 domain, s32 type, s32 proto) {
     OSSemaphore* sem;
@@ -24,7 +26,7 @@ s32 acSocket(s32 domain, s32 type, s32 proto) {
     return k->result;
 }
 
-s32 acSetTimeOuts(s32 s, s32 a0, s32 a1, s32 a2) {
+s32 acSetTimeOuts(s32 s, s32 sendTimeout, s32 recvTimeout, s32 connectTimeout) {
     OSSemaphore* sem;
     AcSock* k = SOCK(s);
 
@@ -39,7 +41,7 @@ s32 acSetTimeOuts(s32 s, s32 a0, s32 a1, s32 a2) {
     memset(&k->addrOff, 0, 0x10);
     OSSignalSemaphore(sem);
     k->cmd = 16;
-    k->result = NetSock_SetTimeOuts(s, a0, a1, a2);
+    k->result = NetSock_SetTimeOuts(s, sendTimeout, recvTimeout, connectTimeout);
     OSWaitSemaphore(sem);
     k->ready = 1;
     OSSignalSemaphore(sem);
@@ -668,10 +670,10 @@ s32 AcSock_ReadRxBuf(u32 off, u8* dst, s32 len) {
 #pragma cplusplus on
 extern "C" {
 #endif
-u8 acsocket_nm7_bss_806992A0[0x4000] ATTRIBUTE_ALIGN(32);
-u8 acsocket_nm6_bss_8069D2A0[0x4000] ATTRIBUTE_ALIGN(32);
-u8 acsocket_nm7_bss_806A12A0[0x200] ATTRIBUTE_ALIGN(32);
-AcState acsocket_nm7_bss_806A14A0;
+u8 g_acSockRxBounce[0x4000] ATTRIBUTE_ALIGN(32);
+u8 g_acSockTxBounce[0x4000] ATTRIBUTE_ALIGN(32);
+u8 g_acSockBuf[0x200] ATTRIBUTE_ALIGN(32);
+AcState g_acSockState;
 #ifdef __MWERKS__
 }
 #endif
@@ -835,8 +837,7 @@ static inline s32 InitSockets(u32* cfg) {
 /* The 4x unroll is the compiler's (budget 16 instructions); the source loop is
  * one socket per iteration. Backend LICM (CodeMotion.c maymove) only hoists
  * the `li 1` / `li 63` constants while the loop body is <= 25 instructions,
- * i.e. before the unroll. */
-#pragma opt_unroll_instr_count 16
+ * i.e. before the unroll. The budget is the unit's setting, at the top. */
 s32 AcSock_Init(u32* cfg) {
     return InitSockets(cfg);
 }

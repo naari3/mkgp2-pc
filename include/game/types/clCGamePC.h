@@ -11,14 +11,14 @@ public:
     virtual int Update();
     virtual void Draw();
     virtual ~clCGamePC();
-    void *car;
+    struct clCarObject *car;
     LakituStart *lakitu;
     CourseEnvironment *environment;
     clCamera *scene;
     ChallengeGoalCamera *goalCamera;
     clShadow *shadow;
     HSD_LObj *lights;
-    void *hud;
+    struct HudManager *hud;
     unsigned char visible, brake, finished, success;
     int resultTimer;
     BiribiriObstacles *obstacles;

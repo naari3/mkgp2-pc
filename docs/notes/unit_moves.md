@@ -54,10 +54,47 @@ src/game/KartPreviewObj.c	src/game/KartPreviewObj.cpp
 src/game/StrPcbDevice.c	src/game/StrPcbDevice.cpp
 src/game/KartItem.c	src/game/KartItem.cpp
 src/game/zprobe/ZProbe.c	src/game/zprobe/ZProbe.cpp
+src/game/clFlowCup.c	src/game/clFlowCup.cpp
+src/game/clFlowRound.c	src/game/clFlowRound.cpp
+src/game/ConfettiField.c	src/game/ConfettiField.cpp
+src/game/ResultFxScene.c	src/game/ResultFxScene.cpp
+src/game/LogoAnim.c	src/game/LogoAnim.cpp
+src/game/PushPrompt.c	src/game/PushPrompt.cpp
+src/game/PodiumPose.c	src/game/PodiumPose.cpp
+src/game/CSPartsResultRank.c	src/game/CSPartsResultRank.cpp
+src/game/CSPartsResultStage.c	src/game/CSPartsResultStage.cpp
+src/game/CSPartsResultTimeNum.c	src/game/CSPartsResultTimeNum.cpp
+src/game/clCSPartsYNWindow.c	src/game/clCSPartsYNWindow.cpp
+src/game/ShadowTree.c	src/game/ShadowTree.cpp
+src/game/nokonoko/NokoNoko.c	src/game/nokonoko/NokoNoko.cpp
+src/game/BananaField.c	src/game/BananaField.cpp
+src/game/mapeffect/WeatherSystem.c	src/game/mapeffect/WeatherSystem.cpp
+src/game/clstream/ClStream.c	src/game/clstream/ClStream.cpp
+src/game/HomingTarget_Draw.c	src/game/HomingTarget_Draw.cpp
+src/game/SceneFog.c	src/game/SceneFog.cpp
+src/game/bitread/TaPassword.c	src/game/bitread/TaPassword.cpp
+src/game/kartmove/DebugOverlay_KartPhysics.c	src/game/kartmove/DebugOverlay_KartPhysics.cpp
+src/game/misc3d/Backup_Region.c	src/game/misc3d/Backup_Region.cpp
+src/game/nokonoko/BBox_HideAll.c	src/game/nokonoko/BBox_HideAll.cpp
+src/game/voice/RaceVoice.c	src/game/voice/RaceVoice.cpp
+src/game/auto_ONKARTHIT_block.c	src/game/car.cpp
+include/game/auto_ONKARTHIT_block.h	include/game/car.h
 ```
 
 ## Edits to files that have a mkgp2-pc patch (not moves)
 
+- Item_HigeMissile.c (12-23, lane 3): its spawned effect `e` is a DrawEffect * (members instead of byte offsets) and the file includes game/types/DrawEffect.h after its first include; the patched lines 20-27 are unchanged.
+- clCSScenePlayDemo.cpp (12-23, lane 3): the two raw KartDriver offsets (0x238, 0x2D0) became effectsEnabled and localPlayer through typed locals; outside the patch hunks.
+- KartItem.cpp (12-23, lane 3): the call RaceVoice_SetEntryItemSlot became RaceVoice_SetHomingTarget (outside the patch hunks).
+- Sci2Card_BuildRetryReceiptLine.c and clGame.c (12-23, lane 3, for lane 2's PlayerData members): compiled with `-lang=c++` now (names kept: their static initializers are __sinit_*_c). clGame.c's source is unchanged; Sci2Card got an extern "C" block and `extern const` titles.
+- KartMovement members (12-23, lane 3): car.cpp calls movement->CalcMaxSpeed/CalcCurrentSpeed/CalcSpeedWithCoinBonus/GetWheelDrop/SetPosition/SetTravelProgress/TryJump/SyncPrevMatrices; its eight `extern ... KartMovement_*(void *...)` prototypes went.
+- KartMovement.cpp and clFlow.cpp (12-23, lane 3): `#pragma cplusplus off` / `reset` became `extern "C" {` / `}`; KartMovement.cpp also lost seven duplicate `extern const float lbl_806D96D0/D4/DC` and `g_suspParams` declarations inside those blocks (clang: different language linkage). The two port patches may need their context refreshed.
+- RaceVoice.c -> RaceVoice.cpp (12-23, lane 3): the three `return;` in RaceVoice_OnItemUse now carry the port patch's `#ifdef __MWERKS__` / `return (int)(g_bgmStateTime >> 32)` form in the decomp source, so RaceVoice.c.patch can be dropped; ClStream.c.patch must move to ClStream.cpp.
+- RaceVoice.cpp (12-23 evening, lane 3): the six expanded `do { ... VoiceQueue_Push ... } while (0);` alternatives in the item-call voice code are `PUSH_ONE_OF_3` / `PUSH_ONE_OF_2` macro calls (defined just above that function); no other line changed.
+- WeatherSystem members (12-23, lane 3): the frame call is `g_weatherSystem->Update()` (or `((WeatherSystem *)g_weatherSystem)->Update()` where the file sees another type) in CoinChallenge.cpp, RivalRun.cpp, TaMode_FrameUpdate.cpp, clCSScenePlayDemo.cpp and clGameBattle.cpp, and RivalRun/BiribiriLand `delete` it; their local WeatherSystem_Dtor / _Update prototypes went.
+- src/game/nokonoko/NokoNoko.cpp (was NokoNoko.c, 12-23, lane 3): the
+  `#ifdef __MWERKS__` return of NokoNoko_CheckHitAndKill from the port's
+  NokoNoko.c.patch is in the source now, so that patch can go.
 - src/game/BootDispatcher.cpp (12-23, lane 1): `#pragma opt_propagation off`
   is now the first line of the file, and the `push` / `opt_propagation off` /
   `pop` lines and the fakematch comment around `BootDispatcher()` are gone. No
@@ -77,3 +114,14 @@ src/game/zprobe/ZProbe.c	src/game/zprobe/ZProbe.cpp
   `char *` names and `char **handleFiles`, and include/game/types/CourseData.h
   has `char *` for its file-name members. Port hunks whose context sits on
   these lines need it adjusted; some port fixes may no longer be needed.
+- car.cpp rename (12-23, lane 1): CoinChallenge.cpp, ThinkBoxCreate.cpp and
+  clGameBattle.cpp include "game/car.h" instead of
+  "game/auto_ONKARTHIT_block.h" (and a comment names car.cpp); a port hunk
+  on that line needs its context adjusted.
+- GameIds enums (12-23, lane 3): ThinkBoxCreate.cpp, clCSScenePlayDemo.cpp,
+  clFlow.cpp, clFlowItem.cpp, clFlowTitle_PollEntry.cpp and
+  objview/Item_MameBlock.c compare g_gameMode / g_ccClass / g_cupId /
+  g_characterId with GAMEMODE_/CCCLASS_/CUP_/CHARA_ names instead of numbers
+  and include "game/GameIds.h" after their first #include; a port hunk on
+  those lines needs its context adjusted. clFlow.cpp also passes
+  BGM_SYS_SLT to its clStream/ClSound calls instead of 1.

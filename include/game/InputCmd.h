@@ -17,7 +17,6 @@ typedef struct InputCmdSampleView {
 #ifdef __cplusplus
 extern "C"
 #endif
-InputCmdSampleView *InputCmdSampleView_ctor(InputCmdSampleView *self);
 
 /* The input command reader of a kart (cmd.cpp; owned by clCarObject and
  * clCGameKP). */
@@ -37,6 +36,14 @@ typedef struct InputCmd {
     unsigned char detected;
     unsigned char pad29[3];
     int cooldown;
+#ifdef __cplusplus
+    int DetectGesturePattern();
+    void ClearSamples();
+    void TickAndDetectAndClear();
+    void PushSample(int code, float x, float y, float z);
+    void SetCooldown(int cooldown);
+    unsigned char GetDetectedFlag();
+#endif
 } InputCmd;
 
 #endif

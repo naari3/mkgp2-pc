@@ -1,5 +1,7 @@
 /* ---- ItemObject_Tick.c ---- */
 #include "game/voice/RaceVoice.h"
+#include "game/ItemObjectManager.h"
+#include "game/MathLib.h"
 #include "game/GameIds.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
@@ -91,7 +93,6 @@ extern const FloatTriple g_hornHeldOffset;
 extern const FloatTriple g_hornHeldRotations;
 extern void SpriteSlot_InitNonLoop(void *slot, int animId);
 extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int en);
-extern void SpriteSlot_Container_Free(void *self);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
@@ -110,8 +111,6 @@ static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *self, Vec 
 extern void *memcpy(void *dst, const void *src, unsigned long n);
 extern void Item_PropagateHitToDriversInRadius(void *item, void *driver);
 extern float KartCharacterParam_GetKinopioBoostBonus(void *driver);
-extern void Matrix4_PreMultiplyRotY(float angle, float dst[4][4], float src[4][4]);
-extern void Mtx44_Scale_Uniform(float s, float dst[4][4], float src[4][4]);
 
 void ItemObject_TickHornBlastShockwave(ItemObject *self)
 {
@@ -256,9 +255,7 @@ extern void SpriteSlot_SetAnimFrameAndApplyScale(void *slot, int frame, float f)
 extern void SpriteSlot_SetScale(void *slot, float s);
 extern void Item_PropagateHitToAllDrivers(ItemObject *self, void *driver);
 extern void Effect_TwoChild_Res35_36_Init(unsigned char *self);
-extern void Vec3_Lerp(void *, Vec *a, Vec *b, float t);
 static inline void Vec3_Lerp_ByValue(void *dst, Vec a, Vec b, float t) { Vec3_Lerp(dst, &a, &b, t); }
-extern void Mtx44_TransformVec3(Vec *out, float m[4][4], Vec *in);
 /* by-value call sites; the parameter is laid out like the argument copy */
 static inline void Mtx44_TransformVec3_ByValue(Vec *out, float m[4][4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
 extern void SpriteSlot_SetPositionFromVec(void *slot, Vec *pos);
@@ -392,7 +389,6 @@ static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot,
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
 extern float KartFxParam_GetConst1p5(void *driver);
-extern float Vec3_HorizontalYawTo(Vec *a, Vec *b);
 
 void ItemObject_Tick_Kind28_BananaTrioChild(ItemObject *self)
 {
@@ -482,12 +478,7 @@ void ItemObject_Tick_Kind28_BananaTrioChild(ItemObject *self)
  * the three child bananas, and it retires itself after a full turn. The
  * offset radius and height blend toward kart-scaled targets as it turns. */
 
-extern float Vec3_ToYaw(const Vec *v);
-extern unsigned char * ItemObject_AllocFromPool(void *);
 extern float KartFxParam_GetConst1p5(void *kart);
-extern float Vec3_HorizontalMagnitude(const Vec *v);
-extern void Vec3_ScaleXZ(Vec *out, const Vec *in, float s);
-extern float Mtx44_GetYawOfPosZ_Padded(void *mtx);
 
 void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork *w)
 {
@@ -510,10 +501,10 @@ void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork
         if (w->u14.angle < 3.141592f) {
             int i;
             for (i = 0; i < 3; i++) {
-                unsigned char *child = (void *)ItemObject_AllocFromPool((void (*)())ItemObject_Tick_Kind28_BananaTrioChild);
+                ItemObject *child = (void *)ItemObject_AllocFromPool((void (*)())ItemObject_Tick_Kind28_BananaTrioChild);
                 if (child != 0) {
-                    *(unsigned int *)(child + 0x10) = (unsigned char)i;
-                    *(void **)(child + 0x184) = w->driver;
+                    child->variant = (unsigned char)i;
+                    child->common.driver = w->driver;
                 }
             }
             self->step++;
@@ -569,9 +560,6 @@ void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork
  * that dips lower on the last turn. It spawns an orbit spark at the start,
  * then fades out. */
 
-extern float FAbs_FloatAsDouble(float x);
-extern float Mtx44_GetYawOfPosZ(float m[4][4]);
-extern float AngleStepTowards_Shortest(float current, float target, float step);
 #include "game/DrawEffectHitFx.h"
 
 void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork *sub)
@@ -580,7 +568,7 @@ void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork *sub)
     Vec v;
     Vec local;
     float h;
-    unsigned char *e;
+    DrawEffect *e;
 
     switch (self->step) {
     case 0:
@@ -644,8 +632,8 @@ void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork *sub)
     if (sub->timers[0] == 0) {
         e = (void *)DrawEffect_SpawnDirect(Effect_KartOrbitSpark_Update);
         if (e != 0) {
-            Vec3_Copy((Vec *)(e + 0x8C), &self->position);
-            *(void **)(e + 0x11C) = sub->driver;
+            Vec3_Copy(&e->pos, &self->position);
+            e->driver = sub->driver;
         }
         sub->timers[0] = 2;
     }
@@ -700,7 +688,7 @@ static void SpinDrop_Tick(ItemObject *self, HandheldItemWork *sub)
 void ItemObject_Tick_Kind2426_FastDrop(ItemObject *self, HandheldItemWork *work)
 {
     float m[4][4];
-    unsigned char *spark;
+    DrawEffect *spark;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
@@ -741,10 +729,10 @@ void ItemObject_Tick_Kind2426_FastDrop(ItemObject *self, HandheldItemWork *work)
     }
 
     if (work->timers[1] == 0) {
-        spark = (unsigned char *)DrawEffect_SpawnDirect(Effect_KartOrbitSpark_Update);
+        spark = DrawEffect_SpawnDirect(Effect_KartOrbitSpark_Update);
         if (spark != 0) {
-            Vec3_Copy(V_(spark, 0x8C), &self->position);
-            *(void **)(spark + 0x11C) = work->driver;
+            Vec3_Copy(&spark->pos, &self->position);
+            spark->driver = work->driver;
         }
         work->timers[1] = 5;
     }
@@ -762,7 +750,6 @@ extern void Effect_SparkSprayCompound_Init(unsigned char *self);
 extern void Effect_BindRes25_Init(unsigned char *self);
 #endif
 extern double sin(double x);
-extern void Mtx44_Inverse_GaussJordan(float dst[4][4], float src[4][4]);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #endif
 extern void ItemObject_Tick_Kind2426_FastDrop(ItemObject *self, HandheldItemWork *sub);
@@ -770,15 +757,15 @@ extern void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork 
 extern void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork *sub);
 extern void ItemObject_Tick_Kind29_LightAttachment(ItemObject *self, HandheldItemWork *sub);
 #ifdef __MWERKS__
-extern void Effect_TwoChildPlace_AndForward_E4(unsigned char *e, Vec pos, float scale, float alpha);
+extern void Effect_TwoChildPlace_AndForward_E4(DrawEffect *e, Vec pos, float scale, float alpha);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Effect_TwoChildPlace_AndForward_E4(unsigned char *, Vec *, float, float);
+extern void Effect_TwoChildPlace_AndForward_E4(DrawEffect *, Vec *, float, float);
 static inline void Effect_TwoChildPlace_AndForward_E4_ByValue(unsigned char *e, Vec pos, float scale, float alpha) { Effect_TwoChildPlace_AndForward_E4(e, &pos, scale, alpha); }
 #define Effect_TwoChildPlace_AndForward_E4 Effect_TwoChildPlace_AndForward_E4_ByValue
 #endif
 #ifdef __MWERKS__
-extern void Effect_BuildYawPitchScaleMtx_48(unsigned char *e, Vec pos, float scale, float alpha);
+extern void Effect_BuildYawPitchScaleMtx_48(DrawEffect *e, Vec pos, float scale, float alpha);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 #include "game/DrawEffectCoinFx.h"
@@ -786,7 +773,7 @@ static inline void Effect_BuildYawPitchScaleMtx_48_ByValue(unsigned char *e, Vec
 #define Effect_BuildYawPitchScaleMtx_48 Effect_BuildYawPitchScaleMtx_48_ByValue
 #endif
 extern void JointByName_GetMatrix4x4Transposed(float dst[4][4], void *slot, const char *name);
-extern void Effect_ApplyParentToChildPair_DcDe(unsigned char *e, float m[4][4], float alpha);
+extern void Effect_ApplyParentToChildPair_DcDe(DrawEffect *e, float m[4][4], float alpha);
 
 static inline float sinf(float x)
 {
@@ -1018,10 +1005,10 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
 extern void SpriteSlot_InitLoop(void *slot, int id);
 extern void Effect_BindRes31or34_Init(unsigned char *self);
 #ifdef __MWERKS__
-extern void Effect_ApplyUvScrollAlong_E4(unsigned char *e, Vec pos, float scale, float alpha);
+extern void Effect_ApplyUvScrollAlong_E4(DrawEffect *e, Vec pos, float scale, float alpha);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Effect_ApplyUvScrollAlong_E4(unsigned char *, Vec *, float, float);
+extern void Effect_ApplyUvScrollAlong_E4(DrawEffect *, Vec *, float, float);
 static inline void Effect_ApplyUvScrollAlong_E4_ByValue(unsigned char *e, Vec pos, float scale, float alpha) { Effect_ApplyUvScrollAlong_E4(e, &pos, scale, alpha); }
 #define Effect_ApplyUvScrollAlong_E4 Effect_ApplyUvScrollAlong_E4_ByValue
 #endif
@@ -1091,7 +1078,7 @@ void ItemObject_Tick_Dispatch1eTo23(ItemObject *self)
         case ITEM_HANSYA_SHIELD:
             w->fx = (void *)DrawEffect_SpawnDirect(Effect_BindRes31or34_Init);
             if (w->fx != 0 && self->kind == ITEM_HANSYA_SHIELD) {
-                *(int *)(w->fx + 0x10) = 1;
+                w->fx->variant = 1;
             }
             break;
         }
@@ -1188,24 +1175,16 @@ extern CameraView g_drawEffectCamera;
 extern void SpriteSlot_SetTranslateDxDy(void *slot, float dx, float dy);
 extern void CoinJumpFx_SpawnSlots(unsigned char *self);
 extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-extern void Mtx44_Scale_PerAxis(float dst[4][4], float src[4][4], float x, float y, float z);
 extern void JointByName_GetWorldPosition(Vec *out, void *slot, const char *name);
 #ifdef __MWERKS__
-extern void CoinJumpFx_UpdateParticleGrid(unsigned char *e, Vec pos, float scale, float alpha);
+extern void CoinJumpFx_UpdateParticleGrid(DrawEffect *e, Vec pos, float scale, float alpha);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline void CoinJumpFx_UpdateParticleGrid_ByValue(unsigned char *e, Vec pos, float scale, float alpha) { CoinJumpFx_UpdateParticleGrid(e, &pos, scale, alpha); }
 #define CoinJumpFx_UpdateParticleGrid CoinJumpFx_UpdateParticleGrid_ByValue
 #endif
-extern void Mtx_Copy(void *dst, const void *src);
-#ifdef __MWERKS__
-extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec t);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec *);
 static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec t) { Mtx44_Translate(dst, src, &t); }
 #define Mtx44_Translate Mtx44_Translate_ByValue
-#endif
 
 void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
 {

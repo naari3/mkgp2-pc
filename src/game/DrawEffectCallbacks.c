@@ -1,26 +1,13 @@
 #include "game/DrawEffectAccess.h"
+#include "game/MathLib.h"
 #include "game/types/CameraView.h"
 #include "game/ItemObjectManager.h"
 
 extern CameraView g_drawEffectCamera;
 
-extern void Mtx44_TransformVec3(Vec *out, float m[4][4], Vec *in);
 
 extern int Item_AdvanceTrackedHomingState(void *item, Vec *offset, float k);
 
-extern float Vec3_DistanceSqrt(const Vec *a, const Vec *b);
-
-
-
-
-
-extern int Rand_RangeIntMax(int max);
-
-extern float Vec3_ToYaw(const Vec *v);
-
-extern int Rand_RangeInt(int lo, int hi);
-
-extern float FAbs_FloatAsDouble(float x);
 
 /* The three tiers share the TU's data-section base register. */
 Vec g_groundTint1 = { 1.0f, 1.0f, 1.0f };
@@ -47,18 +34,11 @@ static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float a, float
 #define Item_ProbeLateralGroundPitch Item_ProbeLateralGroundPitch_ByValue
 #endif
 
-#ifdef __MWERKS__
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
 #define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-#endif
 
 extern void DrawEffect_KartSpark_Update(DrawEffect *self);
 
-extern void Matrix4_PreMultiplyRotX(float a, float dst[4][4], float src[4][4]);
-
-extern void Matrix4_PreMultiplyRotZ(float a, float dst[4][4], float src[4][4]);
 
 #include "game/DrawEffectHitFx.h"
 
@@ -71,20 +51,10 @@ static inline void TransformVelocity(Vec *v, float m[4][4])
 
 extern void DrawEffect_HitFlash_Update(DrawEffect *effect);
 
-int Rand_RangeIntMax(int max);
 
-int Rand_RangeInt(int lo, int hi);
-
-extern void Matrix4_PreMultiplyRotX(float angle, float dst[4][4], float src[4][4]);
-
-extern void Matrix4_PreMultiplyRotZ(float angle, float dst[4][4], float src[4][4]);
-
-
-void DrawEffect_KartSpark_Update(DrawEffect *self);
 void DrawEffect_KartDustRing_Update(DrawEffect *self);
 void DrawEffect_SmokeRingTimed_Update(DrawEffect *self);
 void DrawEffect_KartSparkTier_Update(DrawEffect *self);
-void DrawEffect_HitFlash_Update(DrawEffect *self);
 void DrawEffect_ItemHitFx_Spawn(const Vec *at, int owner);
 void DrawEffect_ItemHitOriented_Spawn(Vec *pos, Vec *vel, signed char kind);
 void DrawEffect_ItemHitBurst_Spawn(Vec *pos, Vec *vel, signed char strength);

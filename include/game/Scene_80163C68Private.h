@@ -7,8 +7,8 @@
 #undef DebugDraw_ScreenFill
 
 extern "C" {
-extern void *g_carObjects[4];
-extern void *g_itemSelects[4];
+extern class clCarObject *g_carObjects[4];
+extern struct ItemSelect *g_itemSelects[4];
 extern void *g_itemBoxManager;
 extern void *g_screenEffect;
 extern int g_totalLaps;
@@ -18,16 +18,12 @@ void Object_RenderJObjIfWithinRange(void *);
 void Jyugemu_Flag_Render(void *);
 void Jyugemu_ReverseFlag_Render(void *);
 void LapBannerScene_RenderIfActive(void *);
-void CourseEnvironment_RenderObjects_Timed(void *);
-void CourseEnvironment_RenderSubsystemPass2_Timed(void *);
-void CourseEnvironment_RenderSubsystemPass4_Timed(void *);
 void AISystem_RenderAll(void *, int);
 void CollisionMgr_Render(void *);
 void SoundDirection_DebugDraw();
-void *GetKartSlotKartVariant(int);
-void KartItem_TriggerStateAction(void *);
-void KartItem_IsAtStartSlot(void *);
-void KartItem_RenderPipelinedWithEffects(void *, int);
+struct KartDriver *GetKartSlotKartVariant(int);
+void KartItem_TriggerStateAction(struct KartDriver *);
+int KartItem_IsAtStartSlot(struct KartDriver *);
 void CoinRows_DrawTimed();
 void clItemBoxManager_Draw(void *);
 void TransitionEffect_RenderPass(void *, int);

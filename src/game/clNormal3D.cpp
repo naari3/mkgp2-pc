@@ -37,11 +37,6 @@ extern "C" {
 typedef float Mtx[3][4];
 
 
-
-
-
-
-
 DObjView *HSD_JObjGetDObj(HSD_JObj *jobj);
 extern unsigned int HSD_JObjGetFlags(void *);
 TObjView *HSD_MObjGetTObj(MObjView *mobj);
@@ -133,7 +128,6 @@ void JObjTree_TranslateAndMul(clNormal3D *self, float x, float y, HSD_JObj *jobj
     }
 }
 
-void clNormal3D_SetFlags(clNormal3D *self, unsigned int flags, HSD_JObj *jobj);
 
 /* Third level: the target calls the out-of-line accessors here. */
 static inline void SetFlags_L3(clNormal3D *self, unsigned int flags, HSD_JObj *jobj)
@@ -147,10 +141,10 @@ static inline void SetFlags_L3(clNormal3D *self, unsigned int flags, HSD_JObj *j
         dobj->mobj->rendermode |= flags;
     }
     if (!(HSD_JObjGetFlags(jobj) & JOBJ_INSTANCE) && JObj_GetChild(jobj) != 0) {
-        clNormal3D_SetFlags(self, flags, JObj_GetChild(jobj));
+        self->SetFlags(flags, JObj_GetChild(jobj));
     }
     if (JObj_GetNext(jobj) != 0) {
-        clNormal3D_SetFlags(self, flags, JObj_GetNext(jobj));
+        self->SetFlags(flags, JObj_GetNext(jobj));
     }
 }
 
@@ -172,21 +166,21 @@ static inline void SetFlags_L2(clNormal3D *self, unsigned int flags, HSD_JObj *j
     }
 }
 
-void clNormal3D_SetFlags(clNormal3D *self, unsigned int flags, HSD_JObj *jobj)
+void clNormal3D::SetFlags(unsigned int flags, HSD_JObj *jobj)
 {
     DObjView *dobj;
 
     if (jobj == 0) {
-        jobj = self->root;
+        jobj = this->root;
     }
     for (dobj = HSD_JObjGetDObj(jobj); dobj != 0; dobj = dobj_next(dobj)) {
         dobj->mobj->rendermode |= flags;
     }
     if (!(HSD_JObjGetFlags(jobj) & JOBJ_INSTANCE) && jobj_child(jobj) != 0) {
-        SetFlags_L2(self, flags, jobj_child(jobj));
+        SetFlags_L2(this, flags, jobj_child(jobj));
     }
     if (jobj_next(jobj) != 0) {
-        SetFlags_L2(self, flags, jobj_next(jobj));
+        SetFlags_L2(this, flags, jobj_next(jobj));
     }
 }
 
@@ -222,7 +216,6 @@ void Object_SetColorAlphaOnly(clNormal3D *obj, float a, void *model) {
 
 
 extern void __assert(char *, int, char *);
-extern void HSD_JObjSetMtxDirtySub(HSD_JObj *);
 
 #include "game/JObjInline.h"
 void JObj_SetScale(void *object, HSD_JObj *jobj, float x, float y, float z) {
@@ -265,20 +258,17 @@ void JObj_Hide(void *unused, void *jobj, unsigned int flags) {
 /* Small Object wrappers around the HSD_JObj flag update helpers. */
 
 
-void Object_ClearJObjFlagsAll(clNormal3D *object, unsigned int flags) {
-    if (object->root != 0) {
-        HSD_JObjClearFlagsAll(object->root, flags);
+void clNormal3D::ClearJObjFlagsAll(unsigned int flags) {
+    if (this->root != 0) {
+        HSD_JObjClearFlagsAll(this->root, flags);
     }
 }
 
-void Object_SetJObjFlagsAll(clNormal3D *object, unsigned int flags) {
-    if (object->root != 0) {
-        HSD_JObjSetFlagsAll(object->root, flags);
+void clNormal3D::SetJObjFlagsAll(unsigned int flags) {
+    if (this->root != 0) {
+        HSD_JObjSetFlagsAll(this->root, flags);
     }
 }
-
-
-
 
 
 static inline void update_matrix(HSD_JObj *jobj) {
@@ -319,8 +309,6 @@ void JObj_SetRotationQuat(clNormal3D *object, float x, float y, float z) {
         }
     }
 }
-
-
 
 
 void Object_SetJObjRotationZ(clNormal3D *object, float rotation) {
@@ -403,8 +391,8 @@ void Object_SetJObjScaleXYZ(clNormal3D *object, float scale_x, float scale_y,
     }
 }
 
-void Object_SetJObjScaleVec(clNormal3D *object, float *scale) {
-    HSD_JObj *jobj = object->root;
+void clNormal3D::SetJObjScaleVec(float *scale) {
+    HSD_JObj *jobj = this->root;
 
     if (jobj != 0) {
         if (jobj == 0) {
@@ -425,8 +413,8 @@ void Object_SetJObjScaleVec(clNormal3D *object, float *scale) {
     }
 }
 
-void Object_SetJObjPositionZ(clNormal3D *object, float value) {
-    HSD_JObj *jobj = object->root;
+void clNormal3D::SetJObjPositionZ(float value) {
+    HSD_JObj *jobj = this->root;
 
     if (jobj != 0) {
         if (jobj == 0) {
@@ -442,8 +430,8 @@ void Object_SetJObjPositionZ(clNormal3D *object, float value) {
     }
 }
 
-void Object_SetJObjPositionY(clNormal3D *object, float position) {
-    HSD_JObj *jobj = object->root;
+void clNormal3D::SetJObjPositionY(float position) {
+    HSD_JObj *jobj = this->root;
 
     if (jobj != 0) {
         if (jobj == 0) {
@@ -459,8 +447,8 @@ void Object_SetJObjPositionY(clNormal3D *object, float position) {
     }
 }
 
-void Object_SetJObjPositionX(clNormal3D *object, float position) {
-    HSD_JObj *jobj = object->root;
+void clNormal3D::SetJObjPositionX(float position) {
+    HSD_JObj *jobj = this->root;
 
     if (jobj != 0) {
         if (jobj == 0) {
@@ -497,8 +485,6 @@ void Object_SetJObjPositionXYZ(clNormal3D *object, float position_x,
 }
 
 
-
-
 void Object_SetJObjPositionVec(clNormal3D *object, float *position) {
     HSD_JObj *jobj = object->root;
 
@@ -521,8 +507,8 @@ void Object_SetJObjPositionVec(clNormal3D *object, float *position) {
     }
 }
 
-float Object_GetJObjRotationZ(clNormal3D *object) {
-    HSD_JObj *jobj = object->root;
+float clNormal3D::GetJObjRotationZ() {
+    HSD_JObj *jobj = this->root;
 
     if (jobj == 0) {
         return 0.0f;
@@ -545,8 +531,8 @@ float Object_GetJObjRotationY(clNormal3D *object) {
     return jobj->rotate.y;
 }
 
-float Object_GetJObjRotationX(clNormal3D *object) {
-    HSD_JObj *jobj = object->root;
+float clNormal3D::GetJObjRotationX() {
+    HSD_JObj *jobj = this->root;
 
     if (jobj == 0) {
         return 0.0f;
@@ -558,15 +544,13 @@ float Object_GetJObjRotationX(clNormal3D *object) {
 }
 
 
-void Object_SetEnabled(clNormal3D *object, unsigned char value)
+void clNormal3D::SetEnabled(unsigned char value)
 {
-    object->enabled = value;
+    this->enabled = value;
 }
 
 
-
 extern void HSD_MtxGetTranslate(void *, float *);
-extern void HSD_JObjSetupMatrixSub(HSD_JObj *);
 
 int Object_GetJObjPositionVec(clNormal3D *object, float *position) {
     HSD_JObj *jobj = object->root;
@@ -590,14 +574,14 @@ int Object_GetJObjPositionVec(clNormal3D *object, float *position) {
     return 1;
 }
 
-void *Object_GetJObjLocalMatrix(clNormal3D *object) {
-    HSD_JObj *jobj = object->root;
+float (*clNormal3D::GetJObjLocalMatrix())[4] {
+    HSD_JObj *jobj = this->root;
 
     if (jobj == 0) {
         return 0;
     }
-    if (object->mtx != 0) {
-        return object->mtx;
+    if (this->mtx != 0) {
+        return this->mtx;
     }
     if (jobj == 0) {
         __assert("jobj.h", 0x47C, "jobj");
@@ -608,42 +592,42 @@ void *Object_GetJObjLocalMatrix(clNormal3D *object) {
     return jobj->mtx;
 }
 
-int Object_SetAnimSpeed(clNormal3D *object, float speed) {
-    if (object->root == 0) {
+int clNormal3D::SetAnimSpeed(float speed) {
+    if (this->root == 0) {
         return 0;
     }
-    if (object->frame < 0.0f) {
+    if (this->frame < 0.0f) {
         return 0;
     }
     if (speed < 0.0f) {
         return 0;
     }
-    object->speed = speed;
+    this->speed = speed;
     return 1;
 }
 
-int Object_SetAnimFrame(clNormal3D *object, float frame) {
-    if (object->root == 0) {
+int clNormal3D::SetAnimFrame(float frame) {
+    if (this->root == 0) {
         return 0;
     }
-    if (object->frame < 0.0f) {
+    if (this->frame < 0.0f) {
         return 0;
     }
     if (frame < 0.0f) {
         return 0;
     }
-    object->changed = 1;
-    object->frame = frame;
+    this->changed = 1;
+    this->frame = frame;
     return 1;
 }
 
-float Object_GetAnimFrame(clNormal3D *object) {
+float clNormal3D::GetAnimFrame() {
     float frame;
 
-    if (object->root == 0) {
+    if (this->root == 0) {
         return 0.0f;
     }
-    frame = object->frame;
+    frame = this->frame;
     if (frame < 0.0f) {
         return 0.0f;
     }
@@ -791,19 +775,18 @@ int clNormal3D_CountJObjs(clNormal3D *self, HSD_JObj *jobj, int count)
 }
 
 
-
 /* 0x80032A70: set three float fields if the object is bound and a >= min. */
-int Object_StartAnim(clNormal3D *obj, float a, float b, float c)
+int Object_StartAnim(clNormal3D *obj, float frame, float speed, float endFrame)
 {
     if (obj->root == 0) {
         return 0;
     }
-    if (a < 0.0f) {
+    if (frame < 0.0f) {
         return 0;
     }
-    obj->frame = a;
-    obj->speed = b;
-    obj->endFrame = c;
+    obj->frame = frame;
+    obj->speed = speed;
+    obj->endFrame = endFrame;
     return 1;
 }
 
@@ -862,7 +845,6 @@ extern "C" {
 #include "game/MemoryManager_Alloc.h"
 void HSD_JObjClearFlags(HSD_JObj *, unsigned int);
 void HSD_JObjSetFlags(HSD_JObj *, unsigned int);
-void HSD_JObjSetMtxDirtySub(HSD_JObj *);
 void EulerToQuat(Vec3 *, Quat *);
 void __assert(char *, int, char *);
 }
@@ -1085,11 +1067,16 @@ static inline void PrepareRotations(clNormal3D *self) {
     if (!self->savedRotation) {
         HSD_JObj *joint;
         int index;
-        /* fakematch (hand): clNormal3D_CountJObjs is recursive and defined
-         * above in this file; MWCC does not inline a function that calls it
-         * by name, and writing this block in Object_DriveAnimAndSkin itself
-         * gives the clear loop r28 where the target has r29. The call through
-         * a local pointer compiles to the same `bl`.
+        /* fakematch (hand): clNormal3D_CountJObjs expands itself eight levels
+         * deep, so its inline estimate is 521 against the limit of 512. It is
+         * never inlined, but a call by name still adds that estimate to this
+         * helper, and the helper is then refused in Object_DriveAnimAndSkin
+         * (inltrace: `<- PrepareRotations est=521 max=512 no`). The call
+         * through a local pointer compiles to the same `bl` and is not
+         * counted. With the count call in Object_DriveAnimAndSkin itself and
+         * the two halves in helpers of their own, the clear loop index gets
+         * r28 where the target has r29 (4 words; other splits 8 to 73 words,
+         * docs/thread_tips.md).
          * natural: self->jointCount = clNormal3D_CountJObjs(self, self->root, 0); */
         int (*count)(clNormal3D *, HSD_JObj *, int) = clNormal3D_CountJObjs;
         self->jointCount=count(self,self->root,0);
@@ -1148,35 +1135,35 @@ static inline void AnimateAllDrive(clNormal3D *self) {
         HSD_AObjInvokeCallBacks();
     }
 }
-extern "C" int Object_DriveAnimAndSkin(clNormal3D *self, float frame, float speed, clNormal3D *source)
+int clNormal3D::DriveAnimAndSkin(float frame, float speed, clNormal3D *source)
 {
-    if (!self->root) return 0;
-    PrepareRotations(self);
-    self->changed=1;
-    self->speed=speed;
+    if (!this->root) return 0;
+    PrepareRotations(this);
+    this->changed=1;
+    this->speed=speed;
     if (!source) {
-        if (frame>=0.0f) self->frame=frame;
-        { ScopedTimer timer(8); Attach(self,self->row); }
+        if (frame>=0.0f) this->frame=frame;
+        { ScopedTimer timer(8); Attach(this,this->row); }
         {
             ScopedTimer timer(11);
-            HSD_JObj **cursor = self->table;
-            RequestDrive(cursor, self->count, self->frame);
+            HSD_JObj **cursor = this->table;
+            RequestDrive(cursor, this->count, this->frame);
         }
     } else {
         if (frame>=0.0f) source->frame=frame;
-        { ScopedTimer timer(8); Attach(self,source->row); }
+        { ScopedTimer timer(8); Attach(this,source->row); }
         {
             ScopedTimer timer(11);
-            HSD_JObj **cursor = self->table;
-            RequestDrive(cursor, self->count, source->frame);
+            HSD_JObj **cursor = this->table;
+            RequestDrive(cursor, this->count, source->frame);
         }
     }
     {
         ScopedTimer timer(7);
-        AnimateAllDrive(self);
+        AnimateAllDrive(this);
     }
-    ConvertRotations(self);
-    self->flag_01=1;
+    ConvertRotations(this);
+    this->flag_01=1;
     return 1;
 }
 
@@ -1275,7 +1262,6 @@ extern "C" int clNormal3D_SetAnimLoop(clNormal3D *self, float frame,
 }
 
 
-
 #include "game/clRom.h"
 extern "C" void *HSD_ArchiveGetPublicAddress(void *archive, const char *name);
 extern "C" void *HSD_JObjFindByJoint(void *symbol, void *root, void *jobj);
@@ -1312,18 +1298,13 @@ extern "C" HSD_JObj *Archive_GetRootJObj(clNormal3D *archive) {
 
 /* Object JObj binding helpers, 0x80033F10..0x80034508: animation/matrix
  * source binding, JObj display, and the per-frame matrix drive (timed). */
-extern "C" {
-}
 
 
 extern "C" {
-void __assert(char *file, int line, char *cond);
-void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
 void HSD_JObjCheckDependAll(HSD_JObj *jobj);
 void HSD_JObjDispAll(HSD_JObj *jobj, void *mtx, int mode, int rendermode);
 void PSMTXCopy(float (*src)[4], float (*dst)[4]);
 }
-
 
 
 static inline unsigned char jobj_mtx_is_dirty(HSD_JObj *jobj)
@@ -1374,17 +1355,17 @@ extern "C" int Object_ClearAnimBinding(clNormal3D *self)
     return 1;
 }
 
-extern "C" int Object_SetAnimBinding(clNormal3D *self, float (*mtx)[4], HSD_JObj *jobj)
+int clNormal3D::SetAnimBinding(float (*mtx)[4], HSD_JObj *jobj)
 {
-    if (self->root == 0) {
+    if (this->root == 0) {
         return 0;
     }
-    if (self->boundJoint != 0) {
-        Object_ClearAnimBinding(self);
+    if (this->boundJoint != 0) {
+        Object_ClearAnimBinding(this);
     }
-    self->mtx = 0;
-    self->animMtx = mtx;
-    self->boundJoint = jobj == 0 ? self->root : jobj;
+    this->mtx = 0;
+    this->animMtx = mtx;
+    this->boundJoint = jobj == 0 ? this->root : jobj;
     return 1;
 }
 
@@ -1402,7 +1383,7 @@ extern "C" int Object_BindMatrixSource(clNormal3D *self, float (*mtx)[4], HSD_JO
     return 1;
 }
 
-extern "C" int Object_RenderJObjEx(clNormal3D *self, HSD_JObj *jobj, int mode)
+int clNormal3D::RenderJObjEx(HSD_JObj *jobj, int mode)
 {
     if (jobj == 0) {
         return 0;
@@ -1451,41 +1432,40 @@ static inline void* FirstAnimation(void** list)
     return list[0];
 }
 
-int clNormal3D_Load(clNormal3D* self, const char* path,
-                    int slot, unsigned char construct)
+int clNormal3D::Load(const char* path, int slot, unsigned char construct)
 {
     AnimRow** rows;
     AnimRow** cursor;
     int i;
     int flattened;
-    if (self->root != 0) return 0;
-    self->archive = FileLoader_Open(path);
-    if (self->archive == 0) return 0;
-    self->sceneData = (AnimRows*)HSD_ArchiveGetPublicAddress(
-        Archive_GetCurrent(self->archive), "scene_data");
-    rows = self->sceneData->rows;
+    if (this->root != 0) return 0;
+    this->archive = FileLoader_Open(path);
+    if (this->archive == 0) return 0;
+    this->sceneData = (AnimRows*)HSD_ArchiveGetPublicAddress(
+        Archive_GetCurrent(this->archive), "scene_data");
+    rows = this->sceneData->rows;
     if (rows == 0) return 0;
     for (cursor = rows, i = 0; i < slot; ++i, ++cursor) {
         if (*cursor == 0) return 0;
     }
-    self->row = rows[slot];
+    this->row = rows[slot];
     if (construct == 1) {
-        clModelM_Construct(self->row, &self->model, &self->root);
-        clNormal3D_SetFlags(self, 0x40000000, 0);
+        clModelM_Construct(this->row, &this->model, &this->root);
+        this->SetFlags(0x40000000, 0);
     } else {
-        self->root = HSD_JObjLoadJoint(self->row->descriptor);
+        this->root = HSD_JObjLoadJoint(this->row->descriptor);
     }
-    self->count = clNormal3D_CountJObjs(self, self->root, 0);
-    self->table = (HSD_JObj**)AllocArray(self->count * 4);
-    flattened = clNormal3D_FlattenJObjTree(self->root, self->table, 0);
-    if (flattened != self->count) {
+    this->count = clNormal3D_CountJObjs(this, this->root, 0);
+    this->table = (HSD_JObj**)AllocArray(this->count * 4);
+    flattened = clNormal3D_FlattenJObjTree(this->root, this->table, 0);
+    if (flattened != this->count) {
         DebugPrintf("clNormal3D::load::lGetJObjList is over member\n");
         for (;;) {}
     }
-    if (FirstAnimation(self->row->joint) != 0 ||
-        FirstAnimation(self->row->material) != 0 ||
-        FirstAnimation(self->row->shape) != 0) {
-        self->animated = 1;
+    if (FirstAnimation(this->row->joint) != 0 ||
+        FirstAnimation(this->row->material) != 0 ||
+        FirstAnimation(this->row->shape) != 0) {
+        this->animated = 1;
     }
     return 1;
 }
@@ -1496,28 +1476,23 @@ extern "C" {
 extern void GXDrawDone(void);
 extern void HSD_JObjUnref(void *);
 
-clNormal3D *Object_DtorWithGXSync(clNormal3D *self, short flags) {
-    if (self != 0) {
-        GXDrawDone();
-        if (self->archive != 0 || self->flag_39 == 1) {
-            if (self->model != 0) {
-                HSD_JObjUnref(self->model);
-            } else if (self->root != 0) {
-                HSD_JObjUnref(self->root);
-            }
-            if (self->archive != 0) {
-                clRom_Release(self->archive);
-            }
+/* Linked as Object_DtorWithGXSync. */
+extern "C++" clNormal3D::~clNormal3D() {
+    GXDrawDone();
+    if (archive != 0 || flag_39 == 1) {
+        if (model != 0) {
+            HSD_JObjUnref(model);
+        } else if (root != 0) {
+            HSD_JObjUnref(root);
         }
-        if (self->savedRotation != 0) {
-            MemoryManager_Free(self->savedRotation);
-        }
-        MemoryManager_Free(self->table);
-        if (flags > 0) {
-            MemoryManager_TimedFree(self);
+        if (archive != 0) {
+            clRom_Release(archive);
         }
     }
-    return self;
+    if (savedRotation != 0) {
+        MemoryManager_Free(savedRotation);
+    }
+    MemoryManager_Free(table);
 }
 }
 
@@ -1527,12 +1502,10 @@ extern "C" {
  * and Load tests its low byte. */
 
 
-
-
 clNormal3D::clNormal3D(const char *filename, unsigned char useSkinModel) {
     float defaultF = -1.0f;
 
-    archive    = (void *)0;
+    archive    = 0;
     sceneData  = 0;
     root       = 0;
     frame      = defaultF;
@@ -1542,7 +1515,7 @@ clNormal3D::clNormal3D(const char *filename, unsigned char useSkinModel) {
     savedRotation = 0;
     flag_01    = 0;
     root       = 0;   /* intentional double-store */
-    model      = (void *)0;
+    model      = 0;
     flag_38    = 0;
     flag_39    = 0;
     table      = 0;
@@ -1553,7 +1526,7 @@ clNormal3D::clNormal3D(const char *filename, unsigned char useSkinModel) {
     colorG   = defaultF;
     colorB   = defaultF;
     colorA   = defaultF;
-    clNormal3D_Load(this, filename, 0, useSkinModel);
+    this->Load(filename, 0, useSkinModel);
 }
 }
 
@@ -1578,10 +1551,10 @@ extern "C" {
 
 extern void Object_ReleaseAnimResource_Impl(void *anim_resource);
 
-void Object_ReleaseAnimResource(clNormal3D *object)
+void clNormal3D::ReleaseAnimResource()
 {
-    if (object->archive != 0) {
-        Object_ReleaseAnimResource_Impl(object->archive);
+    if (this->archive != 0) {
+        Object_ReleaseAnimResource_Impl(this->archive);
     }
 }
 }

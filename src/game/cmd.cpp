@@ -17,12 +17,12 @@ static int s_jumpMode = JUMP_INPUT_ACCEL_ADD_BRAKE;
 
 #include "game/WrapInRange.h"
 #include "game/Debug.h"
-int InputCmd_DetectGesturePattern(InputCmd *self);
 
-static void InputCmd_ClearSamples(InputCmd *self) {
+
+void InputCmd::ClearSamples() {
     int i;
-    for (i = self->capacity; i-- > 0;) {
-        InputCmdSampleView *sample = &self->samples[i];
+    for (i = this->capacity; i-- > 0;) {
+        InputCmdSampleView *sample = &this->samples[i];
         sample->x = 0.0f;
         sample->y = 0.0f;
         sample->z = 0.0f;
@@ -127,60 +127,51 @@ static int ScanAccelAndBrake(InputCmd *self)
     return 0;
 }
 
-int InputCmd_DetectGesturePattern(InputCmd *self)
-{
+int InputCmd::DetectGesturePattern() {
     int result;
-    switch (self->config) {
-    case JUMP_INPUT_ACCEL_AND_BRAKE: result = ScanAccelAndBrake(self); break;
-    case JUMP_INPUT_ACCEL_ADD_BRAKE: result = ScanAccelAddBrake(self); break;
-    case JUMP_INPUT_DOUBLE_ACCEL: result = ScanDoubleAccel(self); break;
+    switch (this->config) {
+    case JUMP_INPUT_ACCEL_AND_BRAKE: result = ScanAccelAndBrake(this); break;
+    case JUMP_INPUT_ACCEL_ADD_BRAKE: result = ScanAccelAddBrake(this); break;
+    case JUMP_INPUT_DOUBLE_ACCEL: result = ScanDoubleAccel(this); break;
     default:
         DebugPrintf("%s %d error type not found\n", "cmd.cpp", 0x8E);
-        result = ScanAccelAndBrake(self);
+        result = ScanAccelAndBrake(this);
         break;
     }
     return result;
 }
 
-void InputCmd_TickAndDetectAndClear(InputCmd *self) {
-    self->detected = 0;
-    if (self->cooldown > 0) {
-        self->cooldown--;
-        InputCmd_ClearSamples(self);
+void InputCmd::TickAndDetectAndClear() {
+    this->detected = 0;
+    if (this->cooldown > 0) {
+        this->cooldown--;
+        ClearSamples();
     } else {
-        self->detected = InputCmd_DetectGesturePattern(self);
-        if (self->detected == 1) {
-            InputCmd_ClearSamples(self);
+        this->detected = this->DetectGesturePattern();
+        if (this->detected == 1) {
+            ClearSamples();
         }
     }
 }
 
-void InputCmd_PushSample(InputCmd *self, int code, float x, float y, float z) {
-    InputCmdSampleView *sample = &self->samples[self->writeIndex];
+void InputCmd::PushSample(int code, float x, float y, float z) {
+    InputCmdSampleView *sample = &this->samples[this->writeIndex];
     sample->x = x;
     sample->y = y;
     sample->z = z;
     sample->code = code;
     sample->live = 1;
-    self->writeIndex = WrapInRange(self->writeIndex + 1, 0, self->capacity - 1);
-    if (self->writeIndex == self->readIndex) {
-        self->readIndex = WrapInRange(self->readIndex + 1, 0, self->capacity - 1);
+    this->writeIndex = WrapInRange(this->writeIndex + 1, 0, this->capacity - 1);
+    if (this->writeIndex == this->readIndex) {
+        this->readIndex = WrapInRange(this->readIndex + 1, 0, this->capacity - 1);
     }
 }
 }
 
-#pragma push
 #include "game/types/size_t.h"
 void *operator new[](size_t);
 void operator delete[](void *);
 void operator delete(void *);
-#ifndef __MWERKS__
-InputCmdSampleView::InputCmdSampleView()
-{
-    InputCmdSampleView_ctor(this);
-}
-#pragma pop
-#endif
 
 InputCmd::~InputCmd()
 {
@@ -200,14 +191,12 @@ InputCmd::InputCmd(int count)
 }
 
 extern "C" {
-void InputCmd_SetCooldown(InputCmd *self, int cooldown)
-{
-    self->cooldown = cooldown;
+void InputCmd::SetCooldown(int cooldown) {
+    this->cooldown = cooldown;
 }
 
-unsigned char InputCmd_GetDetectedFlag(InputCmd *self)
-{
-    return self->detected;
+unsigned char InputCmd::GetDetectedFlag() {
+    return this->detected;
 }
 
 int InputCmd_GetGlobalConfig(void)
@@ -220,10 +209,11 @@ void InputCmd_SetGlobalConfig(int jumpMode)
     s_jumpMode = jumpMode;
 }
 
-/* Preserve the unmangled external constructor bridge used by array lifetime. */
-InputCmdSampleView *InputCmdSampleView_ctor(InputCmdSampleView *self)
-{
-    self->live = 0;
-    return self;
 }
+
+/* Linked as InputCmdSampleView_ctor; `new InputCmdSampleView[n]` runs it for
+ * every sample. */
+InputCmdSampleView::InputCmdSampleView()
+{
+    live = 0;
 }

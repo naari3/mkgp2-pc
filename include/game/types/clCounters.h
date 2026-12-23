@@ -4,7 +4,7 @@
 /*
  * The frame counters of the menu and flow tasks: clCounterInterface (a
  * duration and the frames run so far) and its float / int tweens
- * (clFloatCounter: Tween_Set / Tween_GetValue, clIntCounter: TweenI_*).
+ * (clFloatCounter: Tween_Set / Tween_GetValue).
  *
  * The destructors and a `_key2` slot are declared out of line so that the
  * units including this emit no tables; the tables and weak copies come
@@ -14,7 +14,7 @@
  * game/NamCamCounters.h and types/clCounterInterface.h are the variants with
  * inline destructors, for the units that emit the tables.
  */
-/* Fade helper owned by clMnCardT0Interface+0x14 (dtor __dt__23VHolder<12clIntCounter>Fv). */
+/* Fade helper owned by clMnCardT0Interface+0x14 (dtor __dt__Q23std24auto_ptr<12clIntCounter>Fv). */
 struct clCounterInterface {
     virtual ~clCounterInterface();
     short duration; /* frames the tween runs */
@@ -58,8 +58,8 @@ struct clIntCounter : clCounterInterface {
     clIntCounter() : x(0), y(0), z(0) {}
 #endif
     virtual void _key2();
-    int Value();                         /* TweenI_GetValue */
-    void Set(int from, int to, short dur); /* TweenI_Set */
+    int Value();
+    void Set(int from, int to, short dur);
 };
 
 #endif /* GAME_TYPES_CLCOUNTERS_H */

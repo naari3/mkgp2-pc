@@ -2,23 +2,17 @@
  * the kart's joint 16. It grows over 20 frames, drives a bound ring effect
  * and pushes hits to drivers within its radius until its timer expires. */
 #include "game/types/ItemObject.h"
+#include "game/types/DrawEffect.h"
+#include "game/MathLib.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/DrawEffectAccess.h"
 #include "game/Item.h"
 #include "game/ItemObjectManager.h"
 
 extern void DrawEffect_Cb_KartVfx4B_StubInit(unsigned char *e);
-extern void Matrix4_Copy(void *dst, void *src);
-#ifdef __MWERKS__
-extern void Mtx44_TransformVec3(Vec *out, void *m, Vec v);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_TransformVec3(Vec *, void *, Vec *);
-static inline void Mtx44_TransformVec3_ByValue(Vec *out, void *m, Vec v) { Mtx44_TransformVec3(out, m, &v); }
+static inline void Mtx44_TransformVec3_ByValue(Vec *out, void *m, Vec v) { Mtx44_TransformVec3(out, (float (*)[4])m, &v); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-#endif
-extern void Mtx44_GetTranslation_ColMajor(Vec *out, void *m);
-extern void DrawEffect_KartImpactRing_SpawnFromVfx(void *e, float m[3][4]);
+extern void DrawEffect_KartImpactRing_SpawnFromVfx(DrawEffect *e, float m[3][4]);
 
 void KartImpactRingItem_Update(ItemObject *self)
 {
@@ -28,12 +22,12 @@ void KartImpactRingItem_Update(ItemObject *self)
         self->sprite.cls = 0x9B;
         w->u14.f = 0.0f;
         w->timers[0] = 1800;
-        w->fx = (unsigned char *)DrawEffect_SpawnDirect(DrawEffect_Cb_KartVfx4B_StubInit);
+        w->fx = DrawEffect_SpawnDirect(DrawEffect_Cb_KartVfx4B_StubInit);
         if (w->fx != 0) {
-            *(void **)(w->fx + 0x11C) = w->driver;
+            w->fx->driver = w->driver;
         }
         self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        self->step = ITEM_STEP_SETUP;
     case ITEM_STATE_ACTIVE: {
         float m[4][4];
         float m34[3][4];
@@ -57,7 +51,7 @@ void KartImpactRingItem_Update(ItemObject *self)
         }
         if (w->timers[0] == 0) {
             self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            self->step = ITEM_STEP_SETUP;
         }
         break;
     }

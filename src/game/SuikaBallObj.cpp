@@ -2,7 +2,7 @@
 /* SuikaBallObj_Render
  *
  * 0x801240B4 (size 0x30). Conditional tail-call wrapper around
- * Object_RenderJObjTree (Object_RenderJObjTree). Dereferences param_1 to get a JObj
+ * Object_RenderJObjTree (Object_RenderJObjTree). Dereferences its argument to get a JObj
  * pointer; if non-null, calls Object_RenderJObjTree(jobj, 7) and returns its
  * result. Otherwise returns 0 (the loaded null naturally lives in r3).
  *
@@ -10,12 +10,14 @@
  * #pragma exceptions on / reset.
  */
 
+#include "game/types/SuikaBallObj.h"
+#include "game/clNormal3D.h"
+
 extern "C" {
-extern int Object_RenderJObjTree(void *jobj, int flag);
 
 #pragma exceptions on
-int SuikaBallObj_Render(void **self) {
-    void *jobj = *self;
+int SuikaBallObj::Render() {
+    void *jobj = obj;
     if (jobj != 0) {
         return Object_RenderJObjTree(jobj, 7);
     }
@@ -67,34 +69,34 @@ void SuikaBallObj_UpdatePhysics(SuikaBallPhysics *ball, Mtx kart, Vec *kart_velo
    work.x=delta.x*radius; work.y=delta.y*radius; work.z=delta.z*radius;
    {
     float forward_dot = Vec3_Dot(&work,&forward);
-    if (!forward_dot) goto collision_done;
-    side=Vec3_Dot(&work,&right);
-    if (side<0.0f) side_abs=-side; else side_abs=side;
-    speed=Vec3_Magnitude(kart_velocity);
-    if (side_abs<=ball->radius*ball->inner) {
-     ball->velocity.x+=2.0f*(kart[0][2]*speed);
-     ball->velocity.y+=2.0f*(kart[1][2]*speed)+1.0f;
-     ball->velocity.z+=2.0f*(kart[2][2]*speed);
-     ball->spin=0.0f;
-    } else if (side_abs<=ball->radius*(ball->inner+ball->outer)) {
-     float ratio=(side_abs-ball->radius*ball->inner)/(ball->radius*ball->outer);
-     if(side<0.0f) ratio*=-1.0f;
-     PSMTXRotRad(kick_rotation,'Y',0.017453292f*(45.0f*ratio));
-     PSMTXConcat(kart,kick_rotation,kick_rotation);
-     ball->velocity.x+=1.5f*(kick_rotation[0][2]*speed);
-     ball->velocity.y+=1.5f*(kick_rotation[1][2]*speed)+1.0f;
-     ball->velocity.z+=1.5f*(kick_rotation[2][2]*speed);
-     ball->spin=0.0f;
-    } else {
-     ball->spin=speed;
-     if(side>0.0f) ball->spin_axis.y=1.0f; else ball->spin_axis.y=-1.0f;
-     ball->spin_axis.x=0.0f; ball->spin_axis.z=0.0f;
-     ball->velocity.x=0.0f; ball->velocity.z=0.0f;
+    if (forward_dot) {
+     side=Vec3_Dot(&work,&right);
+     if (side<0.0f) side_abs=-side; else side_abs=side;
+     speed=Vec3_Magnitude(kart_velocity);
+     if (side_abs<=ball->radius*ball->inner) {
+      ball->velocity.x+=2.0f*(kart[0][2]*speed);
+      ball->velocity.y+=2.0f*(kart[1][2]*speed)+1.0f;
+      ball->velocity.z+=2.0f*(kart[2][2]*speed);
+      ball->spin=0.0f;
+     } else if (side_abs<=ball->radius*(ball->inner+ball->outer)) {
+      float ratio=(side_abs-ball->radius*ball->inner)/(ball->radius*ball->outer);
+      if(side<0.0f) ratio*=-1.0f;
+      PSMTXRotRad(kick_rotation,'Y',0.017453292f*(45.0f*ratio));
+      PSMTXConcat(kart,kick_rotation,kick_rotation);
+      ball->velocity.x+=1.5f*(kick_rotation[0][2]*speed);
+      ball->velocity.y+=1.5f*(kick_rotation[1][2]*speed)+1.0f;
+      ball->velocity.z+=1.5f*(kick_rotation[2][2]*speed);
+      ball->spin=0.0f;
+     } else {
+      ball->spin=speed;
+      if(side>0.0f) ball->spin_axis.y=1.0f; else ball->spin_axis.y=-1.0f;
+      ball->spin_axis.x=0.0f; ball->spin_axis.z=0.0f;
+      ball->velocity.x=0.0f; ball->velocity.z=0.0f;
+     }
     }
    }
   }
  }
-collision_done:
  {
   float speed=Vec3_Magnitude(&ball->velocity);
   if(speed>10.0f) {
@@ -164,79 +166,68 @@ collision_done:
 }
 #pragma pop
 
-extern void Object_DtorWithGXSync(void *obj, int flag);
-#include "game/MemoryManager_Alloc.h"
-
-void *SuikaBallObj_Dtor(void **self, short flag)
-{
-    if (self != 0) {
-        if (*self != 0) {
-            Object_DtorWithGXSync(*self, 1);
-        }
-        *self = 0;
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
-        }
-    }
-    return self;
-}
-
 } /* extern "C" */
-/* SuikaBallObj_Init (0x80124984): loads the suika ball model and sizes it
- * from its bounding box. The bounds are copied as words like the target. */
 #include "game/types/size_t.h"
 void *operator new(size_t size);
+void operator delete(void *p);
 #include "game/types/Vec3.h"
 struct W3 { int a, b, c; };
 #include "game/types/clNormal3D.h"
+
+/* The destructor (0x8012491C) frees the model. */
+SuikaBallObj::~SuikaBallObj()
+{
+    if (obj != 0) {
+        delete obj;
+    }
+    obj = 0;
+}
+
+/* The constructor (0x80124984) loads the suika ball model and sizes it from
+ * its bounding box. The bounds are copied as words like the target. */
 extern "C" {
 
-#include "game/types/SuikaBallObj.h"
-
-extern void *Archive_GetRootJObj(void *obj);
 extern unsigned char JObjTree_GetBounds(void *jobj, Vec3 *min, Vec3 *max);
 extern void PSMTXIdentity(float m[3][4]);
-extern void Object_BindMatrixSource(void *obj, float m[3][4], int flag);
 
 extern const Vec3 g_suikaBallZeroMin;
 extern const Vec3 g_suikaBallZeroMax;
 }
 
-extern "C" SuikaBallObj *SuikaBallObj_Init(SuikaBallObj *self, void *res)
+SuikaBallObj::SuikaBallObj(const char *file)
 {
     Vec3 min;
     Vec3 max;
 
-    self->obj = 0;
-    self->pos.x = 0.0f;
-    self->pos.y = 0.0f;
-    self->pos.z = 0.0f;
-    self->f44[0] = 0.0f;
-    self->f44[1] = 0.0f;
-    self->f44[2] = 0.0f;
-    self->f44[4] = 0.0f;
-    self->f44[5] = 0.0f;
-    self->f44[6] = 0.0f;
-    self->scale = 5.0f;
-    self->f44[3] = 0.0f;
-    self->hit = 0;
-    self->goal = 0;
-    self->params[0] = 0.3f;
-    self->params[1] = 0.4f;
-    self->params[2] = 0.8f;
-    self->params[3] = 0.1f;
-    self->params[4] = 0.98f;
-    self->params[5] = 0.96f;
-    clNormal3D *p = new clNormal3D((const char *)res, 0);
-    self->obj = p;
+    obj = 0;
+    pos.x = 0.0f;
+    pos.y = 0.0f;
+    pos.z = 0.0f;
+    f44[0] = 0.0f;
+    f44[1] = 0.0f;
+    f44[2] = 0.0f;
+    f44[4] = 0.0f;
+    f44[5] = 0.0f;
+    f44[6] = 0.0f;
+    scale = 5.0f;
+    f44[3] = 0.0f;
+    hit = 0;
+    goal = 0;
+    params[0] = 0.3f;
+    params[1] = 0.4f;
+    params[2] = 0.8f;
+    params[3] = 0.1f;
+    params[4] = 0.98f;
+    params[5] = 0.96f;
+    clNormal3D *p = new clNormal3D(file, 0);
+    obj = p;
     if (p != 0) {
         *(W3 *)&min = *(const W3 *)&g_suikaBallZeroMin;
         *(W3 *)&max = *(const W3 *)&g_suikaBallZeroMax;
-        if (JObjTree_GetBounds(Archive_GetRootJObj(self->obj), &min, &max)) {
-            self->scale = 0.5f * (max.x - min.x);
+        if (JObjTree_GetBounds(Archive_GetRootJObj(obj), &min, &max)) {
+            scale = 0.5f * (max.x - min.x);
         }
-        PSMTXIdentity(self->mtx);
-        Object_BindMatrixSource(self->obj, self->mtx, 0);
+        PSMTXIdentity(mtx);
+        Object_BindMatrixSource(obj, mtx, 0);
     }
-    return self;
 }

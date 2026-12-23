@@ -1,7 +1,7 @@
 #include "game/sprite/Sprite.h"
 #include "game/Rumble.h"
 #include "game/misc3d/Draw2D.h"
-#include "game/types/SpriteNodeInfo.h"
+#include "game/types/SpriteAnimSample.h"
 #include "game/types/sjis_word.h"
 #include "game/types/size_t.h"
 #include "game/singleton.h"
@@ -18,8 +18,10 @@
 #include "game/types/nsMenuUtil.h"
 typedef nsMenuUtil::clMenuNode PanelItem;
 typedef nsMenuUtil::clSpriteNode PanelIcon;
-#include "game/types/MenuNodeVector.h"
-typedef PtrVector<PanelItem *> EntryVec;
+#include <string.h>
+#include <vector>
+#include <memory>
+typedef std::vector<PanelItem *> EntryVec;
 struct Sprite;
 struct Cursor {
     Cursor();
@@ -30,10 +32,11 @@ struct Cursor {
     char pad6[2];
     int timer;
 };
-typedef ScopedPtr<Cursor> CursorPtr;
+typedef std::auto_ptr<Cursor> CursorPtr;
 struct clCSPartsTARanking;
 typedef clCSPartsTARanking RankPanel;
-struct Pair { char pad[0xc]; float a, b; };
+#define FADETRACK_EXTERN_CTOR
+#include "game/types/FadeTrack.h"
 
 /* TOP-END */
 
@@ -44,10 +47,8 @@ extern int g_reverseRoundFlag;
 extern const float kTaRankingSlideX[2][3];
 extern int g_cupId;
 extern int g_longRoundFlag;
-extern void *g_rankLog;
+extern struct RankLog *g_rankLog;
 extern const short kTaRankingCourseAnims[][2];
-void clCSPartsTARanking_Show(RankPanel *self);
-void Tween_ctor(Pair *p);
 
 }
 
@@ -147,7 +148,6 @@ TaEntry *TaRecord_GetEntry_Current(int row);
 int Glyph_GetLargeResource(unsigned short part);
 int Glyph_GetNormalResource(unsigned short ch);
 #include "game/RankLog.h"
-void *memcpy(void *dst, const void *src, unsigned long n);
 #include "game/CourseUiTables.h"
 }
 
@@ -211,14 +211,10 @@ extern "C++" void clCSPartsTARanking::AdjustColumns()
     }
 }
 
-extern "C" void Tween_ctor(Pair *p)
-{
-    p->a = 0.0f;
-    p->b = 0.0f;
-}
+/* This unit's copy of the menu node track constructor (linked as Tween_ctor). */
+FadeTrack::FadeTrack() : speed(0.0f), t(0.0f) {}
 
-extern "C" void clCSPartsTARanking_Show(RankPanel *self)
-{
+void clCSPartsTARanking::Show() {
     float time;
     TaEntry *entry;
     int res;
@@ -226,11 +222,11 @@ extern "C" void clCSPartsTARanking_Show(RankPanel *self)
     int row;
     float y;
     int rank;
-    void *mgr;
+    struct RankLog *mgr;
 
-    if (self->visible == 1)
+    if (this->visible == 1)
         return;
-    self->visible = 1;
+    this->visible = 1;
     title = "";
     PanelItem *item = 0;
     mgr = SINGLETON_INSTANCE(g_rankLog);
@@ -239,11 +235,11 @@ extern "C" void clCSPartsTARanking_Show(RankPanel *self)
     for (row = 0; row < 10; row++) {
         time = TaRecord_GetTime_Current(row);
         entry = TaRecord_GetEntry_Current(row);
-        self->vec.push_back(new PanelIcon(960.0f + self->xs[0], y, 0x1cde + row, 7));
-        self->vec.push_back(new PanelIcon(960.0f + self->xs[1], y, Chara_GetIconId(entry->chara), 7));
+        this->vec.push_back(new PanelIcon(960.0f + this->xs[0], y, 0x1cde + row, 7));
+        this->vec.push_back(new PanelIcon(960.0f + this->xs[1], y, Chara_GetIconId(entry->chara), 7));
         for (int part = 0; part < 5; part++) {
             res = Glyph_GetLargeResource(entry->name[part]);
-            self->vec.push_back(new PanelIcon(960.0f + self->xs[2 + part], y, res, 7));
+            this->vec.push_back(new PanelIcon(960.0f + this->xs[2 + part], y, res, 7));
             PreloadResource(res);
         }
         if (mgr)
@@ -267,26 +263,26 @@ extern "C" void clCSPartsTARanking_Show(RankPanel *self)
                 ch = *c;
             pos++;
             res = Glyph_GetNormalResource(ch);
-            self->vec.push_back(new PanelIcon(960.0f + self->xs[7 + n], y, res, 7));
+            this->vec.push_back(new PanelIcon(960.0f + this->xs[7 + n], y, res, 7));
             PreloadResource(res);
         }
         for (; n < 0x16; n++)
-            self->vec.push_back(new PanelIcon(960.0f + self->xs[7 + n], y, 0x1ecd, 7));
+            this->vec.push_back(new PanelIcon(960.0f + this->xs[7 + n], y, 0x1ecd, 7));
         for (int d = 0; d < 9; d++) {
             int digit = Time_GetClockDigit(d, time);
-            self->vec.push_back(new PanelIcon(960.0f + self->xs[0x1d + d], y, 0x1ce8 + digit, 7));
+            this->vec.push_back(new PanelIcon(960.0f + this->xs[0x1d + d], y, 0x1ce8 + digit, 7));
         }
         y += 36.0f;
     }
 
     item = new PanelIcon(254.0f, 32.0f, kTaRankingCourseAnims[g_cupId - 1][g_longRoundFlag], 5);
     item->tracks[0].Set(0.0f, 1.0f, 0.06666667f);
-    self->vec.push_back(item);
+    this->vec.push_back(item);
 
     item = new PanelIcon(320.0f, 36.0f * rank + 90.0f, 0x1cf4, 3, 0x23, 1);
     item->tracks[0].Set(0.0f, 1.0f, 0.125f);
     item->tracks[1].Set(1.25f, 1.25f, 1.0e39f);
-    self->vec.push_back(item);
+    this->vec.push_back(item);
 
     Sprite *sprite = new Sprite(0x74, 1, 0);
     sprite->x = 286.0f;
@@ -294,16 +290,16 @@ extern "C" void clCSPartsTARanking_Show(RankPanel *self)
     SpriteAnim_SetFlag(sprite, 1);
     item = new PanelItem(sprite, 0x2d);
     item->tracks[0].Set(0.0f, 1.0f, 0.1f);
-    self->vec.push_back(item);
+    this->vec.push_back(item);
 
     item = new PanelIcon(345.0f, 450.0f, 0x1872, 7, 0x2d);
     item->tracks[0].Set(0.0f, 1.0f, 0.1f);
-    self->vec.push_back(item);
+    this->vec.push_back(item);
 
-    self->cursor->sprite->layer = 6;
+    this->cursor->sprite->layer = 6;
     float cursorX = Course_GetRecordCursorX(g_cupId, g_longRoundFlag);
-    self->cursor->sprite->x = cursorX;
-    self->cursor->sprite->y = 32.0f;
+    this->cursor->sprite->x = cursorX;
+    this->cursor->sprite->y = 32.0f;
     SetRumbleOutput(0, 1);
 }
 
@@ -322,13 +318,13 @@ extern "C++" void clCSPartsTARanking::Close() {
     self->state = 3;
     self->timer = 0.0f;
     PanelItem *e;
-    e = (PanelItem *)self->vec.at(0x17d);
+    e = self->vec.at(0x17d);
     e->tracks[0].SetAll(1.0f, 0.0f, 0.125f, 0.0f, 1.0f);
-    e = (PanelItem *)self->vec.at(0x17e);
+    e = self->vec.at(0x17e);
     e->tracks[0].SetAll(1.0f, 0.0f, 0.1f, 0.0f, 1.0f);
-    e = (PanelItem *)self->vec.at(0x17f);
+    e = self->vec.at(0x17f);
     e->tracks[0].SetAll(1.0f, 0.0f, 0.1f, 0.0f, 1.0f);
-    Cursor *c = self->cursor.p;
+    Cursor *c = self->cursor.get();
     if (c->on && c->state != 1) {
         c->state = 1;
         c->timer = 0;
@@ -345,7 +341,7 @@ extern "C++" void clCSPartsTARanking::Update() {
                 if ((int)self->timer == i * 2) {
                     int off = i * 0x26;
                     for (int k = 0; k < 0x26; k++) {
-                        ((PanelItem *)self->vec.at(off + k))->tracks[3].Set(self->xs[k] + kTaRankingSlideX[row][0], self->xs[k] + kTaRankingSlideX[row][1], 0.06666667f);
+                        (self->vec.at(off + k))->tracks[3].Set(self->xs[k] + kTaRankingSlideX[row][0], self->xs[k] + kTaRankingSlideX[row][1], 0.06666667f);
                     }
                     break;
                 }
@@ -354,7 +350,7 @@ extern "C++" void clCSPartsTARanking::Update() {
                 self->timer = 0.0f;
                 self->state = 2;
                 if (g_reverseRoundFlag == 1) {
-                    Cursor *c = self->cursor.p;
+                    Cursor *c = self->cursor.get();
                     if (c->on != 1 || c->state != 0) {
                         c->on = 1;
                         c->state = 0;
@@ -369,7 +365,7 @@ extern "C++" void clCSPartsTARanking::Update() {
                 if ((int)self->timer == i * 2) {
                     int off = i * 0x26;
                     for (int k = 0; k < 0x26; k++) {
-                        ((PanelItem *)self->vec.at(off + k))->tracks[3].Set(self->xs[k] + kTaRankingSlideX[row][1], self->xs[k] + kTaRankingSlideX[row][2], 0.06666667f);
+                        (self->vec.at(off + k))->tracks[3].Set(self->xs[k] + kTaRankingSlideX[row][1], self->xs[k] + kTaRankingSlideX[row][2], 0.06666667f);
                     }
                     break;
                 }
@@ -382,10 +378,10 @@ extern "C++" void clCSPartsTARanking::Update() {
             break;
         }
         self->timer += 1.0f;
-        for (PanelItem **it = self->vec.data; it != self->vec.data + self->vec.size; it++) {
+        for (PanelItem **it = self->vec.begin(); it != self->vec.end(); it++) {
             PanelItem_Tick(*it);
         }
-        Cursor *c = self->cursor.p;
+        Cursor *c = self->cursor.get();
         if (c->on) {
             if (c->timer <= 8) {
                 float a;
@@ -408,7 +404,7 @@ extern "C++" void clCSPartsTARanking::Update() {
 extern "C++" void clCSPartsTARanking::Draw() {
     RankPanel *self = this;
     if (self->state != 0 && self->visible) {
-        for (PanelItem **it = self->vec.data; it != self->vec.data + self->vec.size; it++) {
+        for (PanelItem **it = self->vec.begin(); it != self->vec.end(); it++) {
             DrawItem(*it);
         }
         if (self->cursor->on) {

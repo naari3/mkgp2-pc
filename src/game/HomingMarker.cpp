@@ -14,7 +14,7 @@ extern const char *g_homingMarkerTextures[2];
 }
 /* The homing marker .rodata 0x8036E8B0..0x8036E978 (texture names, slot
    table, colors, wobble offsets; the zero initializer of the screen position
-   follows from HomingTarget_Update). */
+   follows from EffectHandle::Update). */
 extern "C" const char *g_homingMarkerTextures[2] = { "homing_target.tpl", "target_line.tpl" };
 extern "C" const SlotDesc kMarkerSlots[4] = {
     {{1.0f, 1.0f, 78.0f, 78.0f}, 0},
@@ -31,35 +31,31 @@ extern "C" const Vec2f kWobbleAmplitude[3] = {
     {4.0f, 4.0f},
 };
 
-#include "game/types/EffectObj.h"
-#include "game/types/EffectSlot.h"
+#include "game/types/TPLHolder.h"
 
 
 extern "C" {
 extern const SlotDesc kMarkerSlots[4];
 extern const char *g_homingMarkerTextures[2];
-void G2DSprite_Init(EffectObj *, EffectSlot *);
-void G2DSprite_SelectTexture(EffectObj *, EffectSlot *, int);
-void SpriteTex_SetRect(EffectSlot *, const SlotDesc *, int, int);
 }
 
 struct SharedEffect {
-    EffectObj *objs[2];
-    EffectSlot slots[4];
+    TPLHolder *objs[2];
+    G2DSprite slots[4];
 
     SharedEffect() {
         int i;
 
         for (i = 0; i < 2; i++) {
-            objs[i] = new EffectObj(g_homingMarkerTextures[i]);
+            objs[i] = new TPLHolder(g_homingMarkerTextures[i]);
         }
         for (i = 0; i < 4; i++) {
             int obj = kMarkerSlots[i].obj;
 
             if (objs[obj]) {
-                G2DSprite_Init(objs[obj], &slots[i]);
-                G2DSprite_SelectTexture(objs[obj], &slots[i], 0);
-                SpriteTex_SetRect(&slots[i], &kMarkerSlots[i], 0, 0);
+                objs[obj]->InitSprite(&slots[i]);
+                objs[obj]->SelectTexture(&slots[i], 0);
+                slots[i].SetRect((G2DRect *)&kMarkerSlots[i].rect, 0, 0);
             }
         }
     }
@@ -76,7 +72,7 @@ struct SharedEffect {
 };
 
 
-/* ---- HomingTargetRef_Draw.cpp ---- */
+/* ---- SharedRef::Draw (was HomingTargetRef_Draw.cpp) ---- */
 /*
  * 0x801721B0..0x80172844: homing target marker draw: each active layer of
  * the marker is pushed to its shared sprite slot (position, scale, rotation,
@@ -96,31 +92,25 @@ int g_homingSharedEffectRefs;
 void GX_EndDraw(int);
 void GX_BeginDraw(void);
 float ClampFloat(float, float, float);
-void ScrollState_SetXY(EffectSlot *, float, float, float);
-void SpriteParams_SetScale(EffectSlot *, float, float);
-void Spinner_SetAngle(EffectSlot *, float);
-void SpriteParams_SetRGBA(EffectSlot *, int, int, int, int);
-void SpriteParams_SetPos(EffectSlot *, int, int);
-void G2DSprite_DrawAtZ(EffectObj *, EffectSlot *, float);
 }
 
-static inline void DrawLayerAt(SharedEffect *fx, RefSub *sub, int k, EffectSlot *slot, float x, float y, int mode,
+static inline void DrawLayerAt(SharedEffect *fx, RefSub *sub, int k, G2DSprite *slot, float x, float y, int mode,
                              int blend) {
     if (sub->on) {
         float rot = sub->rot;
         int o = kMarkerSlots[k].obj;
 
         if (fx->objs[o]) {
-            ScrollState_SetXY(slot, x, y, 1.0f);
-            SpriteParams_SetScale(slot, sub->sx / kMarkerSlots[k].params[2], sub->sy / kMarkerSlots[k].params[3]);
-            Spinner_SetAngle(slot, rot);
-            SpriteParams_SetRGBA(slot, (int)ClampFloat(255.0f * sub->color[0], 0.0f, 255.0f),
+            slot->SetPos(x, y, 1.0f);
+            slot->SetScale(sub->sx / kMarkerSlots[k].rect.width, sub->sy / kMarkerSlots[k].rect.height);
+            slot->SetAngle(rot);
+            slot->SetRGBA((int)ClampFloat(255.0f * sub->color[0], 0.0f, 255.0f),
                         (int)ClampFloat(255.0f * sub->color[1], 0.0f, 255.0f),
                         (int)ClampFloat(255.0f * sub->color[2], 0.0f, 255.0f),
                         (int)ClampFloat(255.0f * sub->color[3], 0.0f, 255.0f));
-            slot->mode = mode;
-            SpriteParams_SetPos(slot, 4, blend);
-            G2DSprite_DrawAtZ(fx->objs[o], slot, -1.0f);
+            slot->drawMode = mode;
+            slot->SetBlend(4, blend);
+            fx->objs[o]->DrawAtZ(slot, -1.0f);
         }
     }
 }
@@ -132,33 +122,33 @@ static inline void DrawLayer(SharedEffect *fx, RefSub *sub, int k, int si, float
         int o = kMarkerSlots[k].obj;
 
         if (fx->objs[o]) {
-            EffectSlot *slot = &fx->slots[si];
+            G2DSprite *slot = &fx->slots[si];
 
-            ScrollState_SetXY(slot, x, y, 1.0f);
-            SpriteParams_SetScale(slot, sub->sx / kMarkerSlots[k].params[2], sub->sy / kMarkerSlots[k].params[3]);
-            Spinner_SetAngle(slot, rot);
-            SpriteParams_SetRGBA(slot, (int)ClampFloat(255.0f * sub->color[0], 0.0f, 255.0f),
+            slot->SetPos(x, y, 1.0f);
+            slot->SetScale(sub->sx / kMarkerSlots[k].rect.width, sub->sy / kMarkerSlots[k].rect.height);
+            slot->SetAngle(rot);
+            slot->SetRGBA((int)ClampFloat(255.0f * sub->color[0], 0.0f, 255.0f),
                         (int)ClampFloat(255.0f * sub->color[1], 0.0f, 255.0f),
                         (int)ClampFloat(255.0f * sub->color[2], 0.0f, 255.0f),
                         (int)ClampFloat(255.0f * sub->color[3], 0.0f, 255.0f));
-            fx->slots[si].mode = mode;
-            SpriteParams_SetPos(slot, 4, blend);
-            G2DSprite_DrawAtZ(fx->objs[o], slot, -1.0f);
+            fx->slots[si].drawMode = mode;
+            slot->SetBlend(4, blend);
+            fx->objs[o]->DrawAtZ(slot, -1.0f);
         }
     }
 }
 
 extern "C" {
 
-void HomingTargetRef_Draw(SharedRef *self) {
+void SharedRef::Draw() {
     SharedEffect *fx;
     float x;
     float y;
 
-    if (self->id == -1) {
+    if (id == -1) {
         return;
     }
-    if (self->pos.z > 0.0f) {
+    if (pos.z > 0.0f) {
         return;
     }
     fx = g_homingSharedEffect;
@@ -166,13 +156,13 @@ void HomingTargetRef_Draw(SharedRef *self) {
         return;
     }
     GX_EndDraw(0);
-    y = self->pos.y;
-    x = self->pos.x;
-    DrawLayerAt(fx, &self->subs[0], 0, &fx->slots[0], x, y, 2, 5);
-    DrawLayer(fx, &self->subs[1], 1, 1, x, y, 2, 5);
-    DrawLayer(fx, &self->subs[2], 1, 1, x, y, 0, 1);
-    DrawLayer(fx, &self->subs[3], 2, 2, x, y, 2, 1);
-    DrawLayer(fx, &self->subs[4], 3, 3, x, y, 0, 1);
+    y = pos.y;
+    x = pos.x;
+    DrawLayerAt(fx, &subs[0], 0, &fx->slots[0], x, y, 2, 5);
+    DrawLayer(fx, &subs[1], 1, 1, x, y, 2, 5);
+    DrawLayer(fx, &subs[2], 1, 1, x, y, 0, 1);
+    DrawLayer(fx, &subs[3], 2, 2, x, y, 2, 1);
+    DrawLayer(fx, &subs[4], 3, 3, x, y, 0, 1);
     GX_BeginDraw();
 }
 
@@ -201,27 +191,26 @@ inline void SharedRef::SetPos(float x, float y, float z) {
 extern "C" {
 void *GetCourseScene3D(void);
 void CObj_ProjectPoint(void *, float *, float *, float *, float *, float, float, float);
-void HomingTargetRef_Update(SharedRef *);
 
-void HomingTarget_Update(EffectHandle *self) {
+void EffectHandle::Update() {
     void *scene;
     Vec3f screen = {0.0f, 0.0f, 0.0f};
     float depth;
 
     scene = GetCourseScene3D();
     if (scene) {
-        CObj_ProjectPoint(scene, &screen.x, &screen.y, &screen.z, &depth, self->anchor.x, self->anchor.y,
-                          self->anchor.z);
+        CObj_ProjectPoint(scene, &screen.x, &screen.y, &screen.z, &depth, anchor.x, anchor.y,
+                          anchor.z);
     }
-    self->blend += 0.033333335f;
-    if (self->blend > 1.0f) {
-        self->blend = 1.0f;
+    blend += 0.033333335f;
+    if (blend > 1.0f) {
+        blend = 1.0f;
     }
-    self->cur.x += self->blend * (screen.x - self->cur.x);
-    self->cur.y += self->blend * (screen.y - self->cur.y);
-    self->cur.z += self->blend * (screen.z - self->cur.z);
-    self->ref->SetPos(self->cur.x, self->cur.y, self->cur.z);
-    HomingTargetRef_Update(self->ref);
+    cur.x += blend * (screen.x - cur.x);
+    cur.y += blend * (screen.y - cur.y);
+    cur.z += blend * (screen.z - cur.z);
+    ref->SetPos(cur.x, cur.y, cur.z);
+    ref->Update();
 }
 
 }
@@ -296,107 +285,107 @@ static inline float Pulse(float v) {
     PulsePhase(v, v);
     return v;
 }
-extern "C" void HomingTargetRef_Update(SharedRef *self) {
-    if (self->id == -1) return;
-    switch (self->id) {
+void SharedRef::Update() {
+    if (id == -1) return;
+    switch (id) {
     case 0: {
-        if (self->t < 10.0f) {
-            float t = Clamp(self->t / 10.0f);
-            self->subs[0].Set(32.0f * t, 0.0f, kColorCyan, t);
-            self->subs[1].Set(-74.0f * t + 116.0f, 0.0f, kColorCyan, 1.0f);
-            self->subs[2].Set(-74.0f * t + 116.0f, 0.0f, kColorWhite, 1.0f);
+        if (this->t < 10.0f) {
+            float t = Clamp(this->t / 10.0f);
+            subs[0].Set(32.0f * t, 0.0f, kColorCyan, t);
+            subs[1].Set(-74.0f * t + 116.0f, 0.0f, kColorCyan, 1.0f);
+            subs[2].Set(-74.0f * t + 116.0f, 0.0f, kColorWhite, 1.0f);
         } else {
-            float t = Clamp((self->t - 10.0f) / 5.0f);
-            self->subs[0].Set(32.0f, 0.0f, kColorCyan, 1.0f - t);
-            self->subs[1].Set(42.0f, 0.0f, kColorCyan, 1.0f);
-            self->subs[2].Set(22.0f * t + 42.0f, 0.0f, kColorWhite, 1.0f - t);
+            float t = Clamp((this->t - 10.0f) / 5.0f);
+            subs[0].Set(32.0f, 0.0f, kColorCyan, 1.0f - t);
+            subs[1].Set(42.0f, 0.0f, kColorCyan, 1.0f);
+            subs[2].Set(22.0f * t + 42.0f, 0.0f, kColorWhite, 1.0f - t);
         }
-        self->subs[3].on = 0; self->subs[4].on = 0;
-        if (++self->t >= 15.0f) { self->t = 0.0f; self->id = 1; }
+        subs[3].on = 0; subs[4].on = 0;
+        if (++this->t >= 15.0f) { this->t = 0.0f; id = 1; }
         break;
     }
     case 1: {
-        float t = Pulse(self->t);
-        self->subs[0].Set(32.0f, 0.0f, kColorCyan, t);
-        self->subs[1].Set(42.0f, 0.0f, kColorCyan, 1.0f);
-        self->subs[2].on = 0; self->subs[3].on = 0; self->subs[4].on = 0;
-        if (++self->t >= 30.0f) { if (self->active) self->id = 2; self->t = 0.0f; }
+        float t = Pulse(this->t);
+        subs[0].Set(32.0f, 0.0f, kColorCyan, t);
+        subs[1].Set(42.0f, 0.0f, kColorCyan, 1.0f);
+        subs[2].on = 0; subs[3].on = 0; subs[4].on = 0;
+        if (++this->t >= 30.0f) { if (active) id = 2; this->t = 0.0f; }
         break;
     }
     case 2: {
-        if (self->t < 15.0f) {
-            float sample = WrapFloat(self->t, 0.0f, 10.0f);
+        if (this->t < 15.0f) {
+            float sample = WrapFloat(this->t, 0.0f, 10.0f);
             float t;
             PulsePhase(sample, t);
-            self->subs[0].Set(32.0f, 0.0f, kColorCyan, t);
-            self->subs[1].Set(42.0f, 0.0f, kColorCyan, t);
-            self->subs[2].on = 0;
+            subs[0].Set(32.0f, 0.0f, kColorCyan, t);
+            subs[1].Set(42.0f, 0.0f, kColorCyan, t);
+            subs[2].on = 0;
         } else {
-            float t = Clamp((self->t - 15.0f) / 10.0f);
-            self->subs[0].SetInterpolated(54.0f * t + 32.0f, 0.0f, kColorCyan, kColorWhite, t, 1.0f);
+            float t = Clamp((this->t - 15.0f) / 10.0f);
+            subs[0].SetInterpolated(54.0f * t + 32.0f, 0.0f, kColorCyan, kColorWhite, t, 1.0f);
             {
                 float alpha = Clamp(2.0f * (t - 0.5f));
-                self->subs[1].SetInterpolated(78.0f * t + 42.0f, 0.0f, kColorCyan, kColorRed, t, alpha);
+                subs[1].SetInterpolated(78.0f * t + 42.0f, 0.0f, kColorCyan, kColorRed, t, alpha);
             }
-            self->subs[2].on = 0;
+            subs[2].on = 0;
         }
-        if (self->t >= 13.0f) {
-            float t = Clamp((self->t - 13.0f) / 17.0f);
-            self->subs[3].SetRGBA(-244.0f * t + 300.0f, 0.7853982f * (1.0f - t), kColorRed);
-            self->subs[3].color[3] = Clamp((self->t - 13.0f) / 7.0f);
+        if (this->t >= 13.0f) {
+            float t = Clamp((this->t - 13.0f) / 17.0f);
+            subs[3].SetRGBA(-244.0f * t + 300.0f, 0.7853982f * (1.0f - t), kColorRed);
+            subs[3].color[3] = Clamp((this->t - 13.0f) / 7.0f);
         }
-        if (self->t >= 2.0f) {
-            float t = 1.0f - Clamp((self->t - 2.0f) / 20.0f);
-            if (t > 0.0f) self->subs[4].Set(800.0f * t, 0.7853982f * t, kColorRed, t);
-            else self->subs[4].on = 0;
+        if (this->t >= 2.0f) {
+            float t = 1.0f - Clamp((this->t - 2.0f) / 20.0f);
+            if (t > 0.0f) subs[4].Set(800.0f * t, 0.7853982f * t, kColorRed, t);
+            else subs[4].on = 0;
         }
-        if (++self->t >= 30.0f) { self->id = 3; self->t = 0.0f; }
+        if (++this->t >= 30.0f) { id = 3; this->t = 0.0f; }
         break;
     }
     case 3: {
-        float t = WrapFloat(self->t, 0.0f, 10.0f);
+        float t = WrapFloat(this->t, 0.0f, 10.0f);
         if (t < 5.0f) {
             t = Clamp(t / 5.0f);
-            self->subs[0].SetInterpolated(86.0f, 0.0f, kColorWhite, kColorRed, t, 1.0f);
+            subs[0].SetInterpolated(86.0f, 0.0f, kColorWhite, kColorRed, t, 1.0f);
         } else {
             t = Clamp((t - 5.0f) / 5.0f);
-            self->subs[0].SetInterpolated(86.0f, 0.0f, kColorRed, kColorWhite, t, 1.0f);
+            subs[0].SetInterpolated(86.0f, 0.0f, kColorRed, kColorWhite, t, 1.0f);
         }
-        self->subs[1].Set(120.0f, 0.0f, kColorRed, 1.0f);
-        t = WrapFloat(self->t, 0.0f, 15.0f);
-        self->subs[2].SetRGBA(-30.0f * Clamp(t / 10.0f) + 150.0f, 0.0f, kColorWhite);
-        if (t < 7.0f) self->subs[2].color[3] = 1.0f;
+        subs[1].Set(120.0f, 0.0f, kColorRed, 1.0f);
+        t = WrapFloat(this->t, 0.0f, 15.0f);
+        subs[2].SetRGBA(-30.0f * Clamp(t / 10.0f) + 150.0f, 0.0f, kColorWhite);
+        if (t < 7.0f) subs[2].color[3] = 1.0f;
         else {
             float phase = t - 7.0f;
             phase *= 0.5f;
-            self->subs[2].color[3] = 1.0f - Clamp(phase);
+            subs[2].color[3] = 1.0f - Clamp(phase);
         }
-        self->subs[3].on = 1;
-        self->subs[3].sy = 56.0f; self->subs[3].sx = 56.0f;
-        t = WrapFloat(self->t, 0.0f, 30.0f) / 30.0f;
-        self->subs[3].rot = 0.7853982f * t;
-        self->subs[3].color[0] = kColorRed[0]; self->subs[3].color[1] = kColorRed[1];
-        self->subs[3].color[2] = kColorRed[2]; self->subs[3].color[3] = kColorRed[3];
-        t = WrapFloat(self->t, 0.0f, 30.0f);
-        if (t < 15.0f) self->subs[3].color[3] = 1.0f - Clamp(t / 15.0f);
-        else self->subs[3].color[3] = Clamp((t - 15.0f) / 15.0f);
-        self->subs[4].on = 0;
-        if (++self->t >= 60.0f) self->t = 0.0f;
+        subs[3].on = 1;
+        subs[3].sy = 56.0f; subs[3].sx = 56.0f;
+        t = WrapFloat(this->t, 0.0f, 30.0f) / 30.0f;
+        subs[3].rot = 0.7853982f * t;
+        subs[3].color[0] = kColorRed[0]; subs[3].color[1] = kColorRed[1];
+        subs[3].color[2] = kColorRed[2]; subs[3].color[3] = kColorRed[3];
+        t = WrapFloat(this->t, 0.0f, 30.0f);
+        if (t < 15.0f) subs[3].color[3] = 1.0f - Clamp(t / 15.0f);
+        else subs[3].color[3] = Clamp((t - 15.0f) / 15.0f);
+        subs[4].on = 0;
+        if (++this->t >= 60.0f) this->t = 0.0f;
         break;
     }
     case 4: {
-        float t = Clamp(self->t / 10.0f);
-        self->subs[0].Blend(32.0f, 0.0f, kColorCyan, 1.0f, t);
-        self->subs[1].Blend(42.0f, 0.0f, kColorCyan, 1.0f, t);
-        self->subs[3].ApproachSize(300.0f, t);
-        self->subs[3].rot += (0.87266463f - self->subs[3].rot) * t;
-        self->subs[3].color[0] = kColorRed[0]; self->subs[3].color[1] = kColorRed[1];
-        self->subs[3].color[2] = kColorRed[2]; self->subs[3].color[3] = kColorRed[3];
-        self->subs[3].color[3] += -self->subs[3].color[3] * t;
-        t = Clamp(self->t / 5.0f);
-        self->subs[2].Fade(120.0f, 0.0f, kColorWhite, t);
-        self->subs[4].on = 0;
-        if (++self->t >= 10.0f) { self->id = 1; self->t = 0.0f; }
+        float t = Clamp(this->t / 10.0f);
+        subs[0].Blend(32.0f, 0.0f, kColorCyan, 1.0f, t);
+        subs[1].Blend(42.0f, 0.0f, kColorCyan, 1.0f, t);
+        subs[3].ApproachSize(300.0f, t);
+        subs[3].rot += (0.87266463f - subs[3].rot) * t;
+        subs[3].color[0] = kColorRed[0]; subs[3].color[1] = kColorRed[1];
+        subs[3].color[2] = kColorRed[2]; subs[3].color[3] = kColorRed[3];
+        subs[3].color[3] += -subs[3].color[3] * t;
+        t = Clamp(this->t / 5.0f);
+        subs[2].Fade(120.0f, 0.0f, kColorWhite, t);
+        subs[4].on = 0;
+        if (++this->t >= 10.0f) { id = 1; this->t = 0.0f; }
         break;
     }
     }
@@ -472,7 +461,6 @@ inline SharedRef::~SharedRef() {
 
 extern "C" {
 extern const Vec2f kWobbleAmplitude[];
-void HomingTargetRef_Draw(SharedRef *);
 void *GetCourseScene3D(void);
 float *KartDriver_GetKartRootMtx(void *);
 void CObj_ProjectPoint(void *, float *, float *, float *, float *, float, float, float);
@@ -481,30 +469,30 @@ void CObj_ProjectPoint(void *, float *, float *, float *, float *, float, float,
 extern "C" {
 
 /* Move the effect's anchor; the blend toward it starts again. */
-void PosCache_SetPosition(EffectHandle *self, Vec3f *pos) {
-    if (self->anchor.x != pos->x || self->anchor.y != pos->y || self->anchor.z != pos->z) {
-        self->anchor.x = pos->x;
-        self->anchor.y = pos->y;
-        self->anchor.z = pos->z;
-        self->blend = 0.0f;
+void EffectHandle::SetPosition(Vec3f *pos) {
+    if (anchor.x != pos->x || anchor.y != pos->y || anchor.z != pos->z) {
+        anchor.x = pos->x;
+        anchor.y = pos->y;
+        anchor.z = pos->z;
+        blend = 0.0f;
     }
 }
 
-void MarkerHandle_Reset(EffectHandle *self) {
-    if (self->ref->id != -1) {
-        self->ref->id = -1;
+void EffectHandle::Reset() {
+    if (ref->id != -1) {
+        ref->id = -1;
     }
 }
 
-int MarkerHandle_Arm(EffectHandle *self) {
-    SharedRef *st = self->ref;
+int EffectHandle::Arm() {
+    SharedRef *st = ref;
 
     if (st->id == -1) {
         st->id = 0;
         st->t = 0.0f;
         st->active = 0;
     }
-    self->blend = 1.0f;
+    blend = 1.0f;
     return 1;
 }
 
@@ -528,12 +516,8 @@ EffectHandle::EffectHandle() {
     blend = 0.0f;
 }
 
-extern "C" {
-
-void EffectHandle_Draw(EffectHandle *self) {
-    HomingTargetRef_Draw(self->ref);
-}
-
+void HomingMarker::Draw() {
+    ref->Draw();
 }
 
 void HomingMarker::Update() {
@@ -603,7 +587,7 @@ void HomingMarker::Update() {
         break;
     }
     this->ref->SetPos(this->cur.x, this->cur.y, this->cur.z);
-    HomingTargetRef_Update(this->ref);
+    this->ref->Update();
     if (this->driver->localPlayer) {
         if (state == 3) {
             if (!SoundMgr_IsActive(0x6B)) {

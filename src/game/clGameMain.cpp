@@ -1,4 +1,5 @@
 #include "game/objtable/ZoneTable.h"
+#include "game/types/clCarObject.h"
 /* clGameMain: the race game mode job (clJobRunner) and the race scene globals
  * around it. One original translation unit (0x800A07B4..0x800A0BE8): the
  * five former units GameModeBase_FrameUpdate2.cpp, GameModeBase.cpp,
@@ -32,7 +33,7 @@ struct GMPlayerRecord;
 extern "C" {
 extern void CardRegister_Session_Tick(void);
 extern void RankLog_UpdatePerFrame(void *);
-extern void *g_rankLog;
+extern struct RankLog *g_rankLog;
 struct clObjCollChecker *g_objCollChecker;
 #include "game/Backup.h"
 extern void HSD_FObjForceLinearInterp(int);
@@ -59,7 +60,7 @@ extern void *CourseData_GetDefaultPathKey(void *);
  * attnflags 0; the union member is the pointer to the shininess float. */
 float g_courseLightShininess = 16.0f;
 BuiltinWObjDesc g_courseLightWObj = {
-    0, { 0.0f, 1e+04f, 0.0f }, 0
+    0, { 0.0f, 10000.0f, 0.0f }, 0
 };
 BuiltinLightDesc g_courseDataInstance = {
     0,
@@ -77,7 +78,7 @@ int g_sceneTransitionTimer = -1;
 #include "game/types/clGameBattle.h"
 #include "game/types/clGameTimeAttack.h"
 #include "game/types/clGameSingle.h"
-#include "game/auto_ONKARTHIT_block.h"
+#include "game/car.h"
 #include "game/clGame.h"
 
 class clGameMain : public clJobRunner {
@@ -180,8 +181,8 @@ extern "C" void *GameMode_DispatchSceneInit(void) {
 /* Race scene per-player slot tables (car object, item select and slot id
  * for each of the 4 players). */
 extern "C" {
-void *g_carObjects[4];
-void *g_itemSelects[4];
+clCarObject *g_carObjects[4];
+struct ItemSelect *g_itemSelects[4];
 int g_carPathIds[4];
 }
 
@@ -190,7 +191,7 @@ extern "C" KartDriver *CarObjects_FindByEventType(int type, int *outIndex) {
 
     for (i = 0; i < 4; i++) {
         if (g_carObjects[i] != 0) {
-            KartDriver *render = CarObject_GetRenderObj(g_carObjects[i]);
+            KartDriver *render = g_carObjects[i]->GetDriver();
 
             if (type == render->slot) {
                 if (outIndex != 0) {
@@ -206,7 +207,7 @@ extern "C" KartDriver *CarObjects_FindByEventType(int type, int *outIndex) {
     return 0;
 }
 
-extern "C" void *GetPlayerCarBySlot(int slot) {
+extern "C" clCarObject *GetPlayerCarBySlot(int slot) {
     if (slot < 0 || slot >= 4) {
         return 0;
     }

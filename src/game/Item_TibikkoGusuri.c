@@ -1,4 +1,6 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/DrawEffect.h"
+#include "game/Item.h"
 #include "game/GameIds.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
@@ -10,20 +12,14 @@
 #include "game/MathLib.h"
 #include "game/clGame.h"
 
-extern void Item_PrepareHitRebound(ItemObject *self, void *a, void *b, void *c);
-extern void Vec3_AddNormalizedXZ(ItemObject *self, void *a, Vec *b);
-extern void ItemHit_Dispatch(ItemObject *self, int a, void *pos, void *b);
 #include "game/DrawEffectHitFx.h"
-extern unsigned char * DrawEffect_SpawnDirect(void *);
+extern DrawEffect *DrawEffect_SpawnDirect(void *);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int id, Vec *pos, int a);
 
 extern signed char ItemObject_GetGroundTypeAt(void *, float *outGroundY, int flag);
-extern int Item_AdvanceProjectileSimple(float k1, float k2, ItemObject *self, void *);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
 
 static void Item_TickGroundFade(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -75,7 +71,7 @@ void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub)
     Vec pos;
     int i;
     float r;
-    unsigned char *e;
+    DrawEffect *e;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
@@ -96,17 +92,17 @@ void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub)
         for (i = 0; i < 3; i++) {
             e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
             if (e) {
-                Vec3_Copy(e + 0x8C, &self->position);
+                Vec3_Copy(&e->pos, &self->position);
                 r = 0.6f * Rand_RangeFloat(0.7f, 1.3f);
-                GetSpawnPosition(e + 0xA4, 0.0f, 0.0f, r);
-                Vec2_RotateX(e + 0xA4, e + 0xA4, 0.017453289f * Rand_RangeFloat((-60.0f), 0.0f));
-                Vec2_RotateY(e + 0xA4, e + 0xA4, 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f));
-                e[0x190] = 1;
-                e[0x191] = 3;
-                *(void **)(e + 0x11C) = sub->target;
-                e[0x192] = 0;
-                GetSpawnPosition(e + 0x120, 0.5f, 1.0f, 1.0f);
-                e[0x193] = 1;
+                GetSpawnPosition(&e->vel, 0.0f, 0.0f, r);
+                Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat((-60.0f), 0.0f));
+                Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f));
+                e->flags[0] = 1;
+                e->flags[1] = 3;
+                e->driver = sub->target;
+                e->flags[2] = 0;
+                GetSpawnPosition(&e->offset, 0.5f, 1.0f, 1.0f);
+                e->flags[3] = 1;
             }
             pos = self->position;
             SoundMgr_PlaySE_Positional(0x87, &pos, 0);
@@ -118,14 +114,7 @@ void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub)
 }
 
 extern signed char ItemObject_GetGroundTypeAt(void *, float *outGroundY, int flag);
-extern void Item_HomingScanAndSteer(ItemObject *self, float *heading, int flag);
-extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void Item_ComputeYawRelativeApproach(float *vel, void *target, float *pos, float *outVel);
-extern int Item_CheckWallCollision(ItemObject *self, float *out, int flag);
-extern int Item_AdvanceProjectileSimple(float k1, float k2, ItemObject *self, void *);
 
 void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -183,9 +172,9 @@ void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub)
         sub->homing = 0;
         localVel = self->velocity;
         localPos = self->position;
-        Item_ComputeYawRelativeApproach(&self->velocity.x, ItemTracker_GetTargetKart(self),
-                                        (float *)&localPos, (float *)&localVel);
-        self->rotation.y = Vec3_ToYaw(&self->velocity.x);
+        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
+                                        &localPos, &localVel);
+        self->rotation.y = Vec3_ToYaw(&self->velocity);
         ItemTracker_SetTrackPhase(self, 0);
         sub->timers[1] = 5;
         break;
@@ -200,7 +189,7 @@ void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub)
         ItemTracker_ReleaseLock(self);
         self->hitState = 0;
         if ((int)self->hitSource == 1) {
-            GetSpawnPosition(&self->velocity.x, 0.0f, 0.0f, 0.0f);
+            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
             self->state = ITEM_STATE_REACT;
             self->step = 0;
             self->mode = 4;
@@ -211,10 +200,10 @@ void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub)
         self->mode = 6;
         return;
     }
-    if (Item_CheckWallCollision(self, (float *)&wallResult, 0) != 0) {
+    if (Item_CheckWallCollision(self, &wallResult, 0) != 0) {
         ItemTracker_ReleaseLock(self);
         self->hitState = 0;
-        GetSpawnPosition(&self->velocity.x, 0.0f, 0.0f, 0.0f);
+        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
         self->state = ITEM_STATE_REACT;
         self->step = 0;
         self->mode = 7;
@@ -238,37 +227,32 @@ void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub)
     self->mode = 5;
 }
 
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, ItemObject *self, int flag);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
 extern void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 extern void SpriteSlot_Container_Free(ItemObject *self);
 
 static inline void Item_Explode(ItemObject *self)
 {
     int i;
-    unsigned char *e;
+    DrawEffect *e;
     Vec snd;
 
     for (i = 0; i < 3; i++) {
         e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
         if (e != 0) {
-            Vec3_Copy(e + 0x8C, &self->position);
-            GetSpawnPosition(e + 0xA4, 0.0f, 0.0f,
+            Vec3_Copy(&e->pos, &self->position);
+            GetSpawnPosition(&e->vel, 0.0f, 0.0f,
                              0.6f * Rand_RangeFloat(0.7f, 1.3f));
-            Vec2_RotateX(e + 0xA4, e + 0xA4, 0.017453289f * Rand_RangeFloat(-60.0f, 0.0f));
-            Vec2_RotateY(e + 0xA4, e + 0xA4, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-            e[0x190] = 1;
-            e[0x191] = 3;
-            e[0x192] = 0;
-            GetSpawnPosition(e + 0x120, 0.5f, 1.0f, 1.0f);
-            e[0x193] = 1;
+            Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-60.0f, 0.0f));
+            Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
+            e->flags[0] = 1;
+            e->flags[1] = 3;
+            e->flags[2] = 0;
+            GetSpawnPosition(&e->offset, 0.5f, 1.0f, 1.0f);
+            e->flags[3] = 1;
         }
     }
     snd = self->position;
@@ -363,7 +347,7 @@ void Item_Tick_TibikkoGusuri(ItemObject *self)
     Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
     rot = self->rotation;
     pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, (float *)&pos, (float *)&rot, self->scale);
+    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
     ItemObject_TickTimer(&sub->timers[0]);
     ItemObject_TickTimer(&sub->timers[1]);
     ItemObject_TickTimer(&sub->timers[2]);

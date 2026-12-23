@@ -1,4 +1,6 @@
 #include "game/types/ItemObject.h"
+#include "game/types/DrawEffect.h"
+#include "game/Item.h"
 #include "game/ItemTimer.h"
 #include "game/types/OrbitItemWork.h"
 #include "game/types/c_region.h"
@@ -23,18 +25,11 @@ C_REGION_END
 extern "C" {
 
 #include "game/ItemHitRegistry.h"
-extern unsigned char * DrawEffect_SpawnDirect(void *);
+extern DrawEffect *DrawEffect_SpawnDirect(void *);
 extern void Effect_TwoChild_Res8F_Update(unsigned char *self);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void ItemHit_Dispatch(void *self, int kind, void *pos, void *kart);
-extern int Item_CheckWallCollision(ItemObject *self, Vec *normal, Vec *pos);
-extern int Item_AdvanceFallingDrop(ItemObject *self, float f, int *landed, float *groundY);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 extern double sin(double);
 extern double cos(double);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
 
 }
 
@@ -173,7 +168,7 @@ extern "C" void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWor
         self->hitState = 0;
         GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
         if (w->fx != 0) {
-            w->fx[0xC9] = 1;
+            w->fx->finished = 1;
         }
         w->fx = 0;
         ItemObject_DecrementCategoryBudget(self);
@@ -184,28 +179,23 @@ extern "C" void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWor
 #pragma cplusplus reset
 #endif
 
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *obj);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
 extern void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWork *w);
 #ifdef __MWERKS__
-extern void VfxEffect_UpdateTwoChildSpinAndSound_Helper(void *e, Vec pos, float a, float b);
+extern void VfxEffect_UpdateTwoChildSpinAndSound_Helper(DrawEffect *e, Vec pos, float a, float b);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void VfxEffect_UpdateTwoChildSpinAndSound_Helper(void *, Vec *, float, float);
-static inline void VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue(void *e, Vec pos, float a, float b) { VfxEffect_UpdateTwoChildSpinAndSound_Helper(e, &pos, a, b); }
+extern void VfxEffect_UpdateTwoChildSpinAndSound_Helper(DrawEffect *, Vec *, float, float);
+static inline void VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue(DrawEffect *e, Vec pos, float a, float b) { VfxEffect_UpdateTwoChildSpinAndSound_Helper(e, &pos, a, b); }
 #define VfxEffect_UpdateTwoChildSpinAndSound_Helper VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue
 #endif
-extern void Effect_Burst_Res8F_Update(void *e);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
+extern void Effect_Burst_Res8F_Update(DrawEffect *e);
 extern double sin(double);
 
 void Item_Tick_NezumiBakudan(ItemObject *self)
 {
     OrbitItemWork *sub = (OrbitItemWork *)self->work;
-    unsigned char *o;
+    ItemObject *o;
+    DrawEffect *fx;
     Vec wp;
     Vec pos;
     Vec rot;
@@ -266,9 +256,9 @@ void Item_Tick_NezumiBakudan(ItemObject *self)
         case 0:
             o = ItemObject_SpawnWithAlias(0x64, 0xFF);
             if (o) {
-                Vec3_Copy(o + 0xA0, &self->position);
-                *(int *)(o + 0x180) = (int)sub->owner;
-                *(int *)(o + 0x184) = (int)sub->driver;
+                Vec3_Copy(&o->position, &self->position);
+                o->common.owner = sub->owner;
+                o->common.driver = sub->driver;
             }
             self->sprite.animated = 0;
             self->state = ITEM_STATE_DONE;
@@ -277,9 +267,9 @@ void Item_Tick_NezumiBakudan(ItemObject *self)
         case 4:
             o = ItemObject_SpawnWithAlias(0x64, 0xFF);
             if (o) {
-                Vec3_Copy(o + 0xA0, &self->position);
-                *(int *)(o + 0x180) = (int)sub->owner;
-                *(int *)(o + 0x184) = (int)sub->driver;
+                Vec3_Copy(&o->position, &self->position);
+                o->common.owner = sub->owner;
+                o->common.driver = sub->driver;
             }
             self->sprite.animated = 0;
             self->state = ITEM_STATE_DONE;
@@ -291,9 +281,9 @@ void Item_Tick_NezumiBakudan(ItemObject *self)
         case 5:
             o = ItemObject_SpawnWithAlias(0x64, 0xFF);
             if (o) {
-                Vec3_Copy(o + 0xA0, &self->position);
-                *(int *)(o + 0x180) = (int)sub->owner;
-                *(int *)(o + 0x184) = (int)sub->driver;
+                Vec3_Copy(&o->position, &self->position);
+                o->common.owner = sub->owner;
+                o->common.driver = sub->driver;
             }
             self->sprite.animated = 0;
             self->state = ITEM_STATE_DONE;
@@ -303,7 +293,7 @@ void Item_Tick_NezumiBakudan(ItemObject *self)
         break;
     case ITEM_STATE_DONE:
         if (sub->fx) {
-            (sub->fx)[0xC9] = 1;
+            sub->fx->finished = 1;
         }
         sub->fx = 0;
         ItemObject_DecrementCategoryBudget(self);
@@ -313,14 +303,14 @@ void Item_Tick_NezumiBakudan(ItemObject *self)
     Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
     rot = self->rotation;
     pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, (float *)&pos, (float *)&rot, self->scale);
+    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
     SpriteSlot_TickAnim(&self->sprite);
     if (sub->fx) {
         JointByName_GetWorldPosition(&wp, &self->sprite, "item_spark_joint");
         VfxEffect_UpdateTwoChildSpinAndSound_Helper(sub->fx, wp, self->scale, self->sprite.alpha);
-        o = DrawEffect_SpawnDirect((void *)Effect_Burst_Res8F_Update);
-        Vec3_Copy(o + 0x8C, &wp);
-        Effect_Burst_Res8F_Update(o);
+        fx = DrawEffect_SpawnDirect((void *)Effect_Burst_Res8F_Update);
+        Vec3_Copy(&fx->pos, &wp);
+        Effect_Burst_Res8F_Update(fx);
     }
     ItemObject_TickTimer(&sub->timers[0]);
     ItemObject_TickTimer(&sub->timers[1]);

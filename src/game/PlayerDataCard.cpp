@@ -2,7 +2,7 @@
  * The player card record, 0x801D43C4..0x801D5C88: card_unpack, the card
  * version check and PlayerData_LoadFromCard, card_pack, and the cup rank
  * and streak accessors. They print from one message pool (PlayerData_GrantItem_rodata_8039C718,
- * defined in PlayerData_GrantItem.c), so this file and the PlayerData
+ * defined in PlayerData::GrantItem.c), so this file and the PlayerData
  * units after it are probably one file in the original;
  * PlayerData_AllCupsCleared3rd (GC/1.2.5n) sits between them.
  */
@@ -11,6 +11,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 
 #include "game/types/PlayerData.h"
+#include "game/GameIds.h"
 
 typedef struct ItemUnlockEntry {
     int pad0;
@@ -24,15 +25,11 @@ extern void DebugPrintf(const char *, ...);
 extern void *memset(void *, int, unsigned long);
 extern void bitpack_read_field_by_name(void *, const char *, unsigned int *, int);
 extern int isJapanese(void);
-extern void PlayerData_Reset(void *, u8);
 extern u16 CardChar_ToGlyphCode(u8);
-extern u8 NameCheck_CardName(const u16 *);
 extern void TitleDecode(void *, u8 *, u8 *, u8 *, u16, u8);
-extern void SetKartVariant(int);
 extern const char PlayerData_GrantItem_rodata_8039C718[];
 extern void *g_rankLog;
-extern int g_characterId;
-extern u8 g_allCupsComplete[3];
+#include "game/clGame.h"
 extern const char lbl_806DA0C0[8], lbl_806DA0C8[8], lbl_806DA0D0[7], lbl_806DA0D8[7];
 extern const char lbl_806DA0E0[5], lbl_806DA0E8[6], lbl_806DA0F0[7], lbl_806DA0F8[5];
 extern const char lbl_806DA100[5], lbl_806DA108[8];
@@ -63,8 +60,8 @@ static inline u8 RankReached(PlayerData *p, int cc, int cup, int round) {
 
 static inline u8 AllCupsCleared(PlayerData *p, int cc) {
     u8 ok = 1;
-    for (int cup = 1; cup < 9; cup++) {
-        if (cup == 6) {
+    for (int cup = CUP_MR; cup <= CUP_DN; cup++) {
+        if (cup == CUP_RB) {
             continue;
         }
         if (!RankReached(p, cc, cup, 3)) {
@@ -103,7 +100,7 @@ extern "C" u8 card_unpack(PlayerData *self, void *pack, u8 publish) {
     if (country != isJapanese()) {
         return 0;
     }
-    PlayerData_Reset(self, 0);
+    self->Reset(0);
     memset(self, 0, 12);
     for (int i = 0; i < 5; i++) {
         bitpack_read_field_by_name(pack, lbl_806DA0E0, &ch, i);
@@ -176,7 +173,7 @@ extern "C" u8 card_unpack(PlayerData *self, void *pack, u8 publish) {
         }
     }
     getItem = 0;
-    for (int i = 0; i < 0x69; i++) {
+    for (int i = 0; i < PLAYERDATA_EXTRA_COUNT; i++) {
         bitpack_read_field_by_name(pack, messages + 0x12DC, &getItem, i);
         self->extraFlags[i] = getItem != 0;
     }
@@ -228,11 +225,8 @@ typedef unsigned char u8;
 #include "game/types/PlayerData.h"
 #include "game/types/LegacyCardData.h"
 extern "C" {
-void bitpack_read_field_by_name(void *, const char *, unsigned int *, int);
 void bitpack_write_field(void *, unsigned int, const char *, int);
-void DebugPrintf(const char *, ...);
-extern const char PlayerData_GrantItem_rodata_8039C718[];
-extern u8 g_cardVersionBitFields[];
+extern BitpackEntry g_cardVersionBitFields[];
 extern signed char lbl_806DA110[4];
 extern const char lbl_806DA114[4], lbl_806DA118[4];
 }
@@ -247,7 +241,7 @@ extern "C" int PlayerData_ReadCardVersion(void *self, u8 *raw) {
     int j;
     int i;
     u8 *p;
-    bitpack_init(&pack, (struct BitpackEntry *)g_cardVersionBitFields, 3, raw, 0);
+    bitpack_init(&pack, g_cardVersionBitFields, 3, raw, 0);
     p = raw;
     checksum = 0;
     sum = 0;
@@ -278,7 +272,6 @@ extern "C" int PlayerData_ReadCardVersion(void *self, u8 *raw) {
 /* ---- PlayerData_LoadFromCard.cpp ---- */
 #pragma push
 extern "C" {
-void DebugPrintf(const char *, ...);
 void *memcpy(void *, const void *, unsigned long);
 int PlayerData_ReadCardVersion(void *, u8 *);
 int bitpack_get_used_bytes(void *);
@@ -286,11 +279,9 @@ int bitpack_get_used_bits(void *);
 u8 card_unpack(PlayerData *, void *, u8);
 void CardData_InitDefaults(LegacyCardData *, int);
 u8 card_unpack_legacy_dispatch(LegacyCardData *, const void *, u8);
-u8 PlayerData_FromLegacyCard(PlayerData *, LegacyCardData *);
+
 void MemoryManager_TimedFree(void *);
-void SetCardVolumeFlagByte(u8);
-extern u8 g_cardFieldLayout[];
-extern u8 g_cardHasUra;
+extern BitpackEntry g_cardFieldLayout[];
 }
 void *operator new(size_t);
 void operator delete(void *);
@@ -318,7 +309,7 @@ extern "C" u8 PlayerData_LoadFromCard(PlayerData *self, const void *raw, u8 publ
             CardData_InitDefaults(&legacy, 1);
             result = card_unpack_legacy_dispatch(&legacy, raw, 0);
             if (result == 0) DebugPrintf(messages + 0x19E0);
-            if (result == 1) result = PlayerData_FromLegacyCard(self, &legacy);
+            if (result == 1) result = self->FromLegacyCard(&legacy);
             if (result == 0) DebugPrintf(messages + 0x19FC);
             DebugPrintf(messages + 0x1A14);
         } else { DebugPrintf(messages + 0x1A20); return 0; }
@@ -350,20 +341,8 @@ typedef unsigned short u16;
 #include "game/types/Bitpack.h"
 
 extern "C" {
-extern void DebugPrintf(const char *, ...);
-extern void *memset(void *, int, unsigned long);
-extern void *memcpy(void *, const void *, unsigned long);
-extern int bitpack_get_used_bits(void *);
-extern int bitpack_get_used_bytes(void *);
-extern void bitpack_write_field(void *, unsigned int, const char *, int);
 extern unsigned short wchar_to_card_char(const unsigned short *);
 extern void calc_title_params(void *, u16 *, u8 *, u8, u8, u8);
-extern const char PlayerData_GrantItem_rodata_8039C718[];
-extern u8 g_cardFieldLayout[];
-extern void *g_rankLog;
-extern int g_ccClass;
-extern const char lbl_806DA0E0[5], lbl_806DA0E8[6], lbl_806DA0F0[7], lbl_806DA0F8[5];
-extern const char lbl_806DA100[5], lbl_806DA108[8];
 }
 
 static inline u8 CupCleared(PlayerData *p, int cc, int cup, int round) {
@@ -404,7 +383,7 @@ extern "C" int card_pack(PlayerData *self, u8 *out) {
         return 0;
     }
     memset(buf, 0, 0x45);
-    bitpack_init(&pack, (BitpackEntry *)g_cardFieldLayout, 0x49, buf, 1);
+    bitpack_init(&pack, g_cardFieldLayout, 0x49, buf, 1);
     DebugPrintf(messages + 0x1A80, bitpack_get_used_bytes(&pack), bitpack_get_used_bits(&pack));
     if (bitpack_get_used_bytes(&pack) > 0x45) {
         DebugPrintf(messages + 0x1AA0, bitpack_get_used_bytes(&pack));
@@ -435,7 +414,7 @@ extern "C" int card_pack(PlayerData *self, u8 *out) {
     bitpack_write_field(&pack, self->volume, lbl_806DA0F0, 0);
     bitpack_write_field(&pack, self->wins, lbl_806DA0F8, 0);
     bitpack_write_field(&pack, self->losses, lbl_806DA100, 0);
-    for (int i = 0; i < 0x69; i++) {
+    for (int i = 0; i < PLAYERDATA_EXTRA_COUNT; i++) {
         bitpack_write_field(&pack, self->extraFlags[i] == 1 ? 1 : 0, messages + 0x12DC, i);
     }
     bitpack_write_field(&pack, self->lastGetItem, messages + 0x12EC, 0);
@@ -503,24 +482,20 @@ extern "C" int card_pack(PlayerData *self, u8 *out) {
 extern "C" {
 #include "game/types/PlayerData.h"
 
-extern int g_roundIndex;
-extern int g_ccClass;
-extern int g_cupId;
 
 int PlayerData_GetStreak(PlayerData *p) {
     return p->streak;
 }
 #pragma pop
 
-void PlayerData_IncStreak(PlayerData *p) {
-    if (++p->streak > 31) {
-        p->streak = 31;
+void PlayerData::IncStreak() {
+    if (++this->streak > 31) {
+        this->streak = 31;
     }
 }
 
 
-
-int PlayerData_GetCupRank(PlayerData *p, int cc, int cup) {
+int PlayerData::GetCupRank(int cc, int cup) {
     if (cc < 0 || cc > 2) {
         return 0;
     }
@@ -532,11 +507,11 @@ int PlayerData_GetCupRank(PlayerData *p, int cc, int cup) {
     } else {
         cup -= 1;
     }
-    return p->cupRank[cc][cup];
+    return this->cupRank[cc][cup];
 }
 
 
-int PlayerData_IsCupCleared150(PlayerData *p, int cup, int flag) {
+unsigned char PlayerData::IsCupCleared150(int cup, int flag) {
     int round = 7;
     int need;
     if (flag == 0) {
@@ -554,7 +529,7 @@ int PlayerData_IsCupCleared150(PlayerData *p, int cup, int flag) {
     if (round >= 4) {
         need++;
     }
-    if (p->cupRank[2][cup] >= need) {
+    if (this->cupRank[2][cup] >= need) {
         return 1;
     }
     return 0;

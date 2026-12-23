@@ -11,6 +11,7 @@ C_REGION_BEGIN
  * "tornado.dat". */
 /* clNormal3D is a class: declared in C++ mode before the C views name it. */
 #pragma cplusplus on
+#include "game/types/Vec.h"
 #include "game/types/clNormal3D.h"
 #pragma cplusplus reset
 #include "game/ItemEffectBusPrivate.h"
@@ -40,11 +41,6 @@ C_REGION_END
 #include "game/types/TornadoEffect.h"
 #include "game/Item.h"
 #include "game/StrPcbDevice.h"
-/* The empty destructor shared by the game's vector classes (the linked copy
- * is Vec3c_Dtor). It belongs into TEVec3 itself; the other files that
- * read the header (clCGameKP.cpp, auto_ONKARTHIT_block.c, EnemyKartParts.h,
- * DemoKartScene.h) do not build to the target with it there yet. */
-inline TEVec3::~TEVec3() {}
 typedef struct TornadoEffect TornadoEffect;
 
 #pragma cplusplus off
@@ -93,7 +89,7 @@ extern void Object_GetJObjPositionVec(void *obj, Vec *out);
 extern void clDrawMan_AddSorted(void *mgr, void (*fn)(), void *obj,
                                 float x, float y, float z, float bias);
 extern unsigned int TornadoEffect_bss_806D10A8;
-extern void *g_drawManager;
+extern struct clDrawManager *g_drawManager;
 extern void DrawEffect_SetDrawSpecialEffect(void *fx, int on);
 extern void DrawEffect_SetAverageTireStrength(void *fx, float l, float r);
 extern void DrawEffect_SetPendingTireStrength(void *fx, float v);
@@ -1078,7 +1074,7 @@ C_REGION_END
 
 extern "C" void TornadoEffect_InitDetails(TornadoEffect *self, KartDriver *arg, float x, float y, float z);
 
-/* TornadoEffect_Ctor @ 0x80056EC0 (size 0x5C). The three TEVec3 members have
+/* TornadoEffect_Ctor @ 0x80056EC0 (size 0x5C). The three Vec3c members have
  * an empty destructor (the shared Vec3c_Dtor), which gives the exception
  * table its destroy-member actions. */
 TornadoEffect::TornadoEffect(unsigned char a, KartDriver *b, float x, float y, int c, unsigned char d, float z)
@@ -1165,5 +1161,5 @@ extern "C" void TornadoEffect_InitDetails(TornadoEffect *self, KartDriver *arg, 
 
 /* .sbss 0x806D10A8..0x806D10B0, last definition first (C unit). The draw
  * manager pointer stands in this file's data, 4 bytes behind the counter. */
-void *g_drawManager;
+struct clDrawManager *g_drawManager;
 unsigned int TornadoEffect_bss_806D10A8;

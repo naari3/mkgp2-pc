@@ -1,5 +1,9 @@
 /* ---- BananaTriple_StuckOnDriverTick.c ---- */
 #include "game/types/c_region.h"
+#include "game/ItemTracker.h"
+#include "game/KartItem.h"
+#include "game/ItemObjectManager.h"
+#include "game/MathLib.h"
 C_REGION_BEGIN
 #include "game/BananaTripleStuckPrivate.h"
 #include "game/GameIds.h"
@@ -45,25 +49,18 @@ const Vec g_enrakuHeldRotation[1] = {
     { 0.0f, 0.0f, -1.570796f }
 };
 const char g_enrakuEffectJointName[] = "enmaku_effect_joint";
-extern void *KartDriver_GetKartRootMtx(void *);
-extern void Mtx44_GetTranslation_RowMajor(Vec *, void *);
 extern void Item_PrepareHitRebound(ItemObject *, Vec *, Vec *, unsigned int *);
-extern void Vec3_Copy(Vec *, Vec *);
-void GetSpawnPosition(void *, float, float, float);
-extern void Vec3_Subtract_DestFirst(Vec *, Vec *, Vec *);
-void Vec3_Add_DestFirst(void *, void *, void *);
 #ifdef __MWERKS__
 extern void Vec3_AddNormalizedXZ(ItemObject *, Vec *, Vec);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void Vec3_AddNormalizedXZ(ItemObject *, Vec *, Vec *);
-static inline void Vec3_AddNormalizedXZ_ByValue(ItemObject *a0, Vec *a1, Vec a2) { Vec3_AddNormalizedXZ(a0, a1, &a2); }
+static inline void Vec3_AddNormalizedXZ_ByValue(ItemObject *owner, Vec *pos, Vec dir) { Vec3_AddNormalizedXZ(owner, pos, &dir); }
 #define Vec3_AddNormalizedXZ Vec3_AddNormalizedXZ_ByValue
 #endif
 extern void ItemHit_Dispatch(ItemObject *, int, Vec *, void *);
 extern void SpriteSlot_SetAnimFrameAndApplyScale(void *, int, float);
 extern void SpriteSlot_SetScale(void *, float);
-extern float BuildOrientationFromYaw(float);
 void Item_DecayVelocityScalar(void *, float);
 extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *);
 #include "game/BananaTripleDispatchPrivate.h"
@@ -83,7 +80,7 @@ static void BananaTriple_OrbitBack(ItemObject *item, BananaState *state)
     if (item->kind != ITEM_JUMBO_BANANA) Item_DecayVelocityScalar(item, 2.5f);
     else Item_DecayVelocityScalar(item, 8.0f);
     if (Item_OrbitAnchorKart(item, &state->delta, state->timer, 0.26179934f, 0.26179934f)) {
-        item->sprite.animated = 0; item->state = ITEM_STATE_DONE; item->step = 0;
+        item->sprite.animated = 0; item->state = ITEM_STATE_DONE; item->step = ITEM_STEP_SETUP;
     }
 }
 
@@ -100,7 +97,7 @@ static void BananaTriple_TetherToKart(ItemObject *item, BananaState *state)
     case ITEM_STEP_RUN: break;
     }
     if (Item_AdvanceTetherToJoint13(state->lift, 0.087266445f, 0.087266445f, item, &state->height)) {
-        item->sprite.animated = 0; item->state = ITEM_STATE_DONE; item->step = 0;
+        item->sprite.animated = 0; item->state = ITEM_STATE_DONE; item->step = ITEM_STEP_SETUP;
     }
 }
 
@@ -110,10 +107,10 @@ void BananaTriple_StuckOnDriverTick_32to36(ItemObject *item, BananaDriverState *
     Vec root;
     Mtx44_GetTranslation_RowMajor(&root, KartDriver_GetKartRootMtx(state->driver));
     switch (item->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         if (state->rebound) {
             Item_PrepareHitRebound(item, &state->offset, &state->delta, &state->timer);
-            item->step = 1;
+            item->step = ITEM_STEP_RUN;
             item->subStep = 0;
         } else {
             Vec3_Copy(&state->delta, &item->velocity);
@@ -123,7 +120,7 @@ void BananaTriple_StuckOnDriverTick_32to36(ItemObject *item, BananaDriverState *
             item->subStep = 0;
         }
         break;
-    case 1:
+    case ITEM_STEP_RUN:
         Vec3_AddNormalizedXZ(item, &state->offset, state->delta);
         if (state->timer == 0) {
             item->step = 2;
@@ -152,7 +149,7 @@ void BananaTriple_StuckOnDriverTick_32to36(ItemObject *item, BananaDriverState *
             if (item->sprite.alpha < 0.0f) {
                 item->sprite.animated = 0;
                 item->state = ITEM_STATE_DONE;
-                item->step = 0;
+                item->step = ITEM_STEP_SETUP;
                 return;
             }
         }
@@ -172,14 +169,8 @@ void BananaTriple_StuckOnDriverTick_32to36(ItemObject *item, BananaDriverState *
 #include "game/types/ItemObject.h"
 #include "game/types/ItemWorkCommon.h"
 
-#ifdef __MWERKS__
-extern signed char ItemObject_GetGroundTypeAt(Vec, float *, int);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern signed char ItemObject_GetGroundTypeAt(Vec *, float *, int);
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec a0, float *a1, int a2) { return ItemObject_GetGroundTypeAt(&a0, a1, a2); }
+static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec position, float *height, int hit) { return ItemObject_GetGroundTypeAt(&position, height, hit); }
 #define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-#endif
 
 void BananaTriple_OnImpactTick_32to36(ItemObject *item, ItemWorkCommon *state)
 {
@@ -203,7 +194,7 @@ void BananaTriple_OnImpactTick_32to36(ItemObject *item, ItemWorkCommon *state)
         if (item->sprite.alpha < 0.0f) {
             item->sprite.animated = 0;
             item->state = ITEM_STATE_DONE;
-            item->step = 0;
+            item->step = ITEM_STEP_SETUP;
             return;
         }
     }
@@ -239,8 +230,6 @@ extern "C" {
 #include "game/types/BananaWork.h"
 #include "game/types/Vec.h"
 
-extern float AngleStepTowards_Shortest(float cur, float target, float step);
-extern float BuildOrientationFromYaw(float yaw);
 #include "game/DrawEffectCallbacks.h"
 #ifdef __MWERKS__
 #else
@@ -248,15 +237,10 @@ extern float BuildOrientationFromYaw(float yaw);
 static inline void DrawEffect_ItemHitBurst_Spawn_ByValue(Vec pos, Vec vel, int kind) { DrawEffect_ItemHitBurst_Spawn(&pos, &vel, kind); }
 #define DrawEffect_ItemHitBurst_Spawn DrawEffect_ItemHitBurst_Spawn_ByValue
 #endif
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
 #include "game/ItemAlias.h"
 extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemHitRegistry.h"
 extern void ItemObject_DecrementCategoryBudget(void *self);
-extern void ItemTracker_AcquireLock(ItemObject *self);
-extern KartDriver *ItemTracker_GetTargetKart(ItemObject *self);
-extern void ItemTracker_ReleaseLock(ItemObject *self);
-extern void ItemTracker_SetTrackPhase(ItemObject *self, int phase);
 extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
 extern int Item_AdvanceFallingDrop(ItemObject *self, float gravity, int *landed, float *groundY);
 extern int Item_AdvanceProjectileSimple(float a, float b, ItemObject *self, void *groundY);
@@ -313,12 +297,7 @@ extern void KartDriver_TransformWorldToLocalY0(void *, Vec *, void *);
 static inline void KartDriver_TransformWorldToLocalY0_ByValue(void *dst, Vec src, void *kart) { KartDriver_TransformWorldToLocalY0(dst, &src, kart); }
 #define KartDriver_TransformWorldToLocalY0 KartDriver_TransformWorldToLocalY0_ByValue
 #endif
-extern void SpriteSlot_Container_Free(void *self);
-extern void SpriteSlot_SetAnimFrameAndApplyScale(void *slot, int frame, float scale);
 extern void SpriteSlot_SetJointVisibilityByName(void *slot, const char *name, int a, int visible);
-extern void SpriteSlot_SetScale(void *slot, float scale);
-extern float Vec3_ToPitch(void *v);
-extern float Vec3_ToYaw(void *v);
 
 #include "game/clGame.h"
 /* The joints each variant shows and hides: the two banana bodies and the
@@ -355,7 +334,7 @@ void BananaTriple_Tick_HeldAndHoming_32to36(ItemObject *self, BananaWork *w)
     ItemObject *chained;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         if (self->kind == 0x35 || self->kind == 0x36 || self->variant != 0) {
             if (self->kind == 0x35 || self->kind == 0x36) {
                 Item_SpawnGroundExplosionAndFX(self);
@@ -374,7 +353,7 @@ void BananaTriple_Tick_HeldAndHoming_32to36(ItemObject *self, BananaWork *w)
         self->step++;
         self->subStep = 0;
         /* fallthrough */
-    case 1:
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
         case 0:
             w->applyTransform = 0;
@@ -415,7 +394,7 @@ void BananaTriple_Tick_HeldAndHoming_32to36(ItemObject *self, BananaWork *w)
                 w->launch = 0;
                 self->sprite.animated = 0;
                 self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                self->step = ITEM_STEP_SETUP;
                 break;
             }
             break;
@@ -515,7 +494,7 @@ void BananaTriple_Tick_HeldAndHoming_32to36(ItemObject *self, BananaWork *w)
                 w->directHit = 0;
             }
             self->state = ITEM_STATE_REACT;
-            self->step = 0;
+            self->step = ITEM_STEP_SETUP;
             self->mode = 0;
             return;
         case 4:
@@ -525,7 +504,7 @@ void BananaTriple_Tick_HeldAndHoming_32to36(ItemObject *self, BananaWork *w)
             self->hitState = 0;
             BananaTriple_SetIdleAnim(self);
             self->state = ITEM_STATE_REACT;
-            self->step = 0;
+            self->step = ITEM_STEP_SETUP;
             self->mode = 3;
             return;
         case 5:
@@ -545,12 +524,12 @@ void BananaTriple_Tick_HeldAndHoming_32to36(ItemObject *self, BananaWork *w)
                 self->velocity.x *= 0.1f;
                 self->velocity.z *= 0.1f;
                 self->state = ITEM_STATE_REACT;
-                self->step = 0;
+                self->step = ITEM_STEP_SETUP;
                 self->mode = 4;
                 return;
             }
             self->state = ITEM_STATE_REACT;
-            self->step = 0;
+            self->step = ITEM_STEP_SETUP;
             self->mode = 6;
             return;
         }
@@ -602,7 +581,7 @@ void BananaTriple_Tick_HeldAndHoming_32to36(ItemObject *self, BananaWork *w)
             self->hitState = 0;
             BananaTriple_SetIdleAnim(self);
             self->state = ITEM_STATE_REACT;
-            self->step = 0;
+            self->step = ITEM_STEP_SETUP;
             self->mode = 9;
             return;
         }
@@ -660,9 +639,9 @@ void BananaTriple_Dispatch_32to36(ItemObject *item)
             item->hitPriority = 3; item->hitState = 0; break;
         }
         if (item->kind == ITEM_GOLD_BANANA) state->effect = (ItemObject *)DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Update);
-        item->state = ITEM_STATE_ACTIVE; item->step = 0;
+        item->state = ITEM_STATE_ACTIVE; item->step = ITEM_STEP_SETUP;
     case ITEM_STATE_ACTIVE:
-        BananaTriple_Tick_HeldAndHoming_32to36((ItemObject *)item, (BananaWork *)state);
+        BananaTriple_Tick_HeldAndHoming_32to36(item, (BananaWork *)state);
         break;
     case ITEM_STATE_REACT:
         switch (item->mode) {

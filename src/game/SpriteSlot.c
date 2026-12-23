@@ -1,6 +1,7 @@
 /* Classes: declared as C++. */
 #pragma cplusplus on
 #include "game/types/size_t.h"
+#include "game/MathLib.h"
 #include "game/types/clNormal3D.h"
 #pragma cplusplus reset
 #include "game/types/SpriteSlot.h"
@@ -172,20 +173,8 @@ int JointByName_GetWorldPosition(float *out, JointByNameView *holder, char *name
  * joint matrix, then apply a uniform scale. */
 
 extern void KartDriver_GetJointMatrix4x3(void *driver, int joint, float m[4][4]);
-extern void Matrix4_Identity(float m[4][4]);
-extern void Matrix4_PreMultiplyRotX(float a, float dst[4][4], float src[4][4]);
-extern void Matrix4_PreMultiplyRotY(float a, float dst[4][4], float src[4][4]);
-extern void Matrix4_PreMultiplyRotZ(float a, float dst[4][4], float src[4][4]);
-extern void Vec3_Scale(float scale, Vec *dst, const Vec *src);
-#ifdef __MWERKS__
-extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec t);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec *);
 static inline void Mtx44_Translate_ByValue__KartDriver_BuildJoint12EulerTransform(float dst[4][4], float src[4][4], Vec t) { Mtx44_Translate(dst, src, &t); }
 #define Mtx44_Translate Mtx44_Translate_ByValue__KartDriver_BuildJoint12EulerTransform
-#endif
-extern void Matrix4_Multiply(float a[4][4], float b[4][4], float dst[4][4]);
 #include "game/DbgScene_CopyMatrix3x4Transpose.h"
 extern void PSMTXScale(float m[3][4], float x, float y, float z);
 extern void PSMTXConcat(float a[3][4], float b[3][4], float ab[3][4]);
@@ -316,7 +305,6 @@ void SpriteSlot_SetTransform(SpriteSlot *slot, const Vec3 *position,
 
 /* ---- SpriteSlot_SetScaleXYZ.c ---- */
 
-extern void Object_SetJObjScaleXYZ(void *object, float x, float y, float z);
 
 void SpriteSlot_SetScaleUniform(SpriteSlot *slot, float scale)
 {
@@ -334,7 +322,6 @@ void SpriteSlot_SetScaleXYZ(SpriteSlot *slot, float x, float y, float z)
 
 /* ---- SpriteSlot_SetRotationQuatFromVec.c ---- */
 
-extern void JObj_SetRotationQuat(void *object, float x, float y, float z);
 
 static inline void SpriteSlot_SetRotationQuatFromVec_Apply__SpriteSlot_SetRotationQuatFromVec(void *object, float x, float y, float z)
 {
@@ -359,7 +346,6 @@ void SpriteSlot_SetRotationQuat(SpriteSlot *slot, float x, float y, float z)
 
 /* ---- SpriteSlot_SetPositionFromVec.c ---- */
 
-extern void Object_SetJObjPositionXYZ(void *object, float x, float y, float z);
 
 static inline void SpriteSlot_SetPositionFromVec_Apply__SpriteSlot_SetPositionFromVec(void *object, float x, float y, float z)
 {
@@ -390,7 +376,7 @@ void SpriteSlot_Destroy(SpriteSlot *self)
 /* Apply a visible sprite slot's colour and UV offset, then queue its
  * object for sorted drawing. Flag bits: 1 = no depth bias, 2 = hidden. */
 
-extern void *g_drawManager;
+extern struct clDrawManager *g_drawManager;
 extern void SpriteSlot_Render(void *object);
 extern void Object_SetColorRGBA(void *object, int joint, float r, float g, float b, float a);
 extern void JObjTree_TranslateAndMul(void *object, float u, float v, int joint);
@@ -518,8 +504,6 @@ struct SpriteSlotInit {
     Vec position;
 };
 extern "C" {
-void Object_SetJObjFlagsAll(clNormal3D*, unsigned int);
-void GetSpawnPosition(Vec*, float, float, float);
 
 static inline float SpriteSlotInit_GetFrame(SpriteSlotInit *slot)
 {
@@ -546,8 +530,8 @@ void SpriteSlot_InitLoop(SpriteSlotInit* self, unsigned char modelIndex)
     self->state = 0;
     self->modelIndex = modelIndex;
     self->object = new clNormal3D(g_itemDescriptorTable[modelIndex].model, 1);
-    Object_SetJObjFlagsAll(self->object, 0x800);
-    Object_SetAnimSpeed(self->object, 0.0f);
+    self->object->SetJObjFlagsAll(0x800);
+    self->object->SetAnimSpeed(0.0f);
     self->speed = 1.0f;
     self->looping = 1;
     self->scale = 1.0f;
@@ -557,7 +541,7 @@ void SpriteSlot_InitLoop(SpriteSlotInit* self, unsigned char modelIndex)
         float scaleFrame = SpriteSlotInit_GetFrame(self);
         clNormal3D_SetAnimLoop(self->object, scaleFrame, 0,
             1.0f, 0.0f, 0.0f);
-        Object_SetAnimSpeed(self->object, 0.0f);
+        self->object->SetAnimSpeed(0.0f);
     }
 }
 }
@@ -567,11 +551,8 @@ C_REGION_BEGIN
 /* Initialize the sprite slot and start the first model animation. */
 C_REGION_END
 
-void* operator new(size_t);
-void operator delete(void*);
 
 extern "C" {
-void GetSpawnPosition(Vec*, float, float, float);
 
 void SpriteSlot_InitNonLoop(SpriteSlotInit* self, unsigned char modelIndex)
 {
@@ -579,7 +560,7 @@ void SpriteSlot_InitNonLoop(SpriteSlotInit* self, unsigned char modelIndex)
     self->state = 1;
     self->modelIndex = modelIndex;
     self->object = new clNormal3D(g_itemDescriptorTable[modelIndex].model, 1);
-    Object_SetAnimSpeed(self->object, 0.0f);
+    self->object->SetAnimSpeed(0.0f);
     self->speed = 1.0f;
     self->looping = 1;
     self->scale = 1.0f;
@@ -589,7 +570,7 @@ void SpriteSlot_InitNonLoop(SpriteSlotInit* self, unsigned char modelIndex)
         float scaleFrame = SpriteSlotInit_GetFrame(self);
         clNormal3D_SetAnimLoop(self->object, scaleFrame, 0,
             1.0f, 0.0f, 0.0f);
-        Object_SetAnimSpeed(self->object, 0.0f);
+        self->object->SetAnimSpeed(0.0f);
     }
 }
 }

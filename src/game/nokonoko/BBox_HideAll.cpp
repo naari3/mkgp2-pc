@@ -1,0 +1,52 @@
+/* Shadow-tree visibility: Visible recurses into the children and hides a
+ * culled subtree with Hide, which clears every list with HideList. The calls are auto-inlined into each other: the TU is
+ * built with -inline deferred (which also emits the functions in reverse source
+ * order, giving the target's Hide, HideList, Visible).
+ *
+ * ASSUMED: HideList and Hide carry one compiled-out assertion
+ * each. Nothing of an assertion is left in a release build, but the inliner
+ * counts the empty statement, and that weight gives the expansion depth of
+ * both recursive functions (without it they expand one level deeper). What
+ * was asserted is not recoverable (docs/thread_tips.md, "Draw utility TU,
+ * solved"). */
+#include "game/types/BBox.h"
+extern "C" {
+extern unsigned char Cull_SphereInFrustum(Vec3 *, float);
+extern unsigned char Cull_SphereVisible(Vec3 *, float);
+}
+#define BBOX_ASSERT(cond) ((void)0)
+
+void BBox::Visible() {
+    if (Cull_SphereInFrustum(&center, radius)) {
+        {
+            ShadowEntry *l;
+            for (l = head; l; l = l->next) {
+                if (!(l->jobj->flags & 0x10)) {
+                    if (Cull_SphereVisible(&l->pos, l->radius)) l->dobj->flags &= ~1;
+                    else l->dobj->flags |= 1;
+                }
+            }
+        }
+        {
+            BBox *c;
+            for (c = child; c; c = c->next) c->Visible();
+        }
+    } else {
+        Hide();
+    }
+}
+
+void BBox::HideList() {
+    ShadowEntry *l;
+    BBOX_ASSERT(this);
+    for (l = head; l; l = l->next) l->dobj->flags |= 1;
+}
+
+void BBox::Hide() {
+    BBOX_ASSERT(this);
+    HideList();
+    {
+        BBox *c;
+        for (c = child; c; c = c->next) c->Hide();
+    }
+}

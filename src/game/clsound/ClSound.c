@@ -544,12 +544,9 @@ const lbl_8037CEC4_Pool ClSound_SetPosXYZ_rodata_8037CEC4 = {
 
 /* The sound system's heap hooks (ASSUMED a file-scope constant: the target
  * places this initializer ahead of every float constant of the file). */
-void SoundHeap_Free(void *ptr);
-void *SoundHeap_Alloc(unsigned long size);
 static const SND_HOOKS s_soundHooks = { SoundHeap_Alloc, SoundHeap_Free };
 
 extern SoundEvent g_soundQueue[37];
-extern unsigned char ClampU8(unsigned char v, unsigned char lo, unsigned char hi);
 
 unsigned int g_aramBlockLengths[2];
 unsigned char g_soundReverbOn;
@@ -1431,7 +1428,7 @@ void ClSound_SetReverb(unsigned char v) {
 
 /* WeatherSystem_PickVariant: forced id -1 consults the card flag and the
  * player data, 0..4 pick clear/cloudy/overcast/rain/thunder. */
-extern unsigned char Sci2Card_IsCardInReader(void);
+#include "game/Sci2CardRW.h"
 extern PlayerData g_playerData;
 
 unsigned char WeatherSystem_PickVariant(int forcedId) {

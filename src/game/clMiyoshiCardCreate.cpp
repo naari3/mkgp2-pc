@@ -97,8 +97,7 @@ extern "C" {
 unsigned char CardSave_Tick();
 void *GetInputManager();
 MiyoshiInput *InputMgr_GetPlayer(void *, int);
-void PlayerData_Construct(void *, int, int, int, int, unsigned char, unsigned char, unsigned char, int, int,
-                          unsigned char);
+
 int WrapInRange(int, int, int);
 void card_rw_kick_state_machine();
 unsigned char card_rw_state_machine();
@@ -107,11 +106,11 @@ extern PlayerData g_playerData;
 }
 extern "C" clMiyoshi *clMiyoshiCardCreate_Ctor() { return new clMiyoshi; }
 clMiyoshi::~clMiyoshi() {
-    MemoryManager_TimedFree((void *)g_miyoshiState);
+    MemoryManager_TimedFree(g_miyoshiState);
     g_miyoshiState = 0;
     /* Counterintuitive but authoritative: call when the pointer is NULL. */
     if (g_displayContext == 0) {
-        DisplayContext_Dtor((void *)g_displayContext, 1);
+        DisplayContext_Dtor(g_displayContext, 1);
         g_displayContext = 0;
     }
 }
@@ -163,7 +162,7 @@ int clMiyoshi::Update() {
                 } else {
                     points = state->points * 100 - 1;
                 }
-                PlayerData_Construct(&g_playerData, state->character, state->cc0, state->cc1, state->cc2, state->flag0,
+                g_playerData.Construct(state->character, state->cc0, state->cc1, state->cc2, state->flag0,
                                      state->flag1, state->flag2, sMiyWins[state->kart], points, state->flag3);
                 card_save_trigger(0);
                 state->status = 1;
@@ -185,7 +184,13 @@ int clMiyoshi::Update() {
     /* fakematch (hand): natural code is `return state->status == 3 ? -4 : -2;`.
      * Every plain form lets the peephole hoist `li r3, -2` above the compare;
      * the target keeps both `li` in their own blocks, which only the goto
-     * form (or `#pragma peephole off`, 3 lines) reproduces. */
+     * form (or `#pragma peephole off`, 3 lines) reproduces.
+     * Tried 12-23: `if (== 3) return -4; return -2;`, if/else, a result
+     * variable and `if (!= 3) return -2; return -4;` are all 4 bytes short
+     * (the hoist); `switch` forms are 4 bytes long. The unit as a whole is
+     * not built without the peephole pass: with it off this function still
+     * differs (`lwz r12, 0(r3)` for the target's forwarded `0(r31)`) and the
+     * constructor wrapper and the destructor grow by 4 and 8 bytes. */
     if (state->status != 3) {
         goto running;
     }

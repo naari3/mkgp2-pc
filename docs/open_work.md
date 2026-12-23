@@ -65,7 +65,37 @@ how each number is counted: `docs/notes/restoration.md`). Rules: `AGENTS.md`,
 - **Units parked with an unsolved order puzzle**: clCSSceneAttract
   (text order), KartMovement (extab order, three near misses in
   `docs/thread_tips.md`, "KartMovement without the size knob"),
-  auto_ONKARTHIT_block.c (= car.cpp; text, data and extab order),
+  car.cpp (text, data and extab order; since 12-23 the unit is car.cpp
+  again, C++ except CarObject_FrameUpdate and the tail, 62 of its 84
+  functions members; an MslObject using the real std::vector<bool> and
+  std::list, see docs/notes/msl_cpp.md. Six functions still carry a
+  hand-written extab entry (Collide, ApplyImpact, Tick, PerFrameStep,
+  MainUpdate, FrameUpdate); the ItemStateBlock group gets its tables from
+  the compiler since 12-23 (thread_tips "Hand-written extab back to the
+  compiler"). ApplyImpact's one Vec3c (sp+0x2c, the slot of `d`) is alive
+  only from the EffectState_HasContent return to StrPcb_StartPulse, so it
+  is a copy made inside that block; `Vec3c fwd(mtx[0..2])` there grows the
+  function by 12 bytes. Tick's Vec3c sits at sp+0x14 above the sqrtf
+  slot and the two terrain ints (sp+0x8..0x10): a block-scoped Vec3c gets
+  the right range but the lowest slot, a function-scope one the right slot
+  but a range to the end, and block-local ints go to registers. MainUpdate
+  gets the right range and slots with the quaternion as a local of an
+  inline that also makes the KartMovement_SetRotation call and the three
+  vectors in the `if` block, but its table lists the vectors in reverse
+  (target: axis 0x1c, colY 0x28, up 0x34, so axis is built last yet has
+  the lowest slot); nesting the declarations swaps the slots instead.
+  Doing it also means generating CmuQuat's destructor as Quat_Dtor.
+  Text order (lane 1, 12-23): compiled as is, 92 of 113 listed functions
+  are already in target order; what moves is the 14 AIOwn destructors and
+  teSingleton's (target: after StlList_InitEmpty, ours: right after
+  CarObject_Init, the first function that needs them), Quat_Dtor,
+  KartMovement_UpdateBoostVisualBlend, Bitset_MaxSize and the `@12@` thunks.
+  AIOwn has std::auto_ptr's members and throw() specs, but compiling
+  car.cpp with `std::auto_ptr` in its place leaves the destructors where
+  they were; `-inline deferred` reverses the whole unit.
+  ThinkBoxCreate keeps its own CarObject_GetRenderObj declaration: it
+  includes include/game/car.h only further down, and the line is context
+  in its port patch),
   clMnPopup (data order), DbgMenu, Sci2Card, CardCreate_Page and RivalRun
   (pool order fixed by their literals).
 
@@ -117,7 +147,7 @@ By kind, as the restoration page sorts them (approximate):
 | Function or data order | 16 | The reordered and extab-ordered units above. |
 | Uncalled function that only places strings | 10 | We recommend keeping them (the strings show dropped code); naari3 has not decided. A natural form that matches may replace one. |
 
-Files with the most marks: auto_ONKARTHIT_block.c 17 (parked), clEnemyRunInterface 6,
+Files with the most marks: car.cpp 12, clEnemyRunInterface 6,
 clEnemyThink 5, KartMovement 5 (parked), NamCamFlow 4, clFlowCourse 4, acsocket.c 4.
 
 Marks are allowed when no natural form matches, but each must say
@@ -128,6 +158,13 @@ intrinsics) and whether a mark stands beside each; mark any unmarked one that
 cannot be made natural. On 12-23 the unmarked ones were: 3 one-step loops, 6
 `do {} while (0)`, 4 `+ 0`, 1 `(void)`, 6 intrinsics and 57 volatiles, most of
 which are the natural MSL `sqrtf` idiom or hardware registers.
+
+## Units that need another compiler version (12-23)
+
+One game unit matches only with a compiler other than the game's GC/2.6:
+PlayerData_AllCupsCleared3rd.c (GC/1.2.5n). What was tried:
+docs/thread_tips.md "Unit settings the dropped weak copies give away".
+It carries no fakematch mark; a natural form under GC/2.6 is open work.
 
 ## Zero data still linked from auto objects (2026-12-18, count 12-23)
 
@@ -174,6 +211,16 @@ KartPreview. Left there, with the reason:
   clMnYesNoWindow's g_yesNoHideButtonText (0x806D14A0).
 - Shared singletons (g_drawManager, g_raceCamera, g_lakituStartAnimDone):
   several users, owner not decided.
+- DbgMenu .bss 0x80638068..0x80638300 (g_dbgParticleUsed, the akabei and
+  joutyuu PaletteSets): only DbgMenu uses it, but the two PaletteSets are
+  0x50 apart while the code reads only 0x14 bytes of the struct (pal,
+  count, rgb, ci, color), so the rest of the type is unknown (12-23).
+- NamCamFlow .sbss 0x806D1960 (g_namCamLoadDelay, guard byte at +4): a
+  function-local static with a run-time initialiser, but both a plain
+  `static int` (no guard) and a static object with a constructor (guard
+  emitted first, before the value) give another layout (12-23).
+- CupRoundTable and clYokome: a singleton pointer, 0x1C empty bytes, then
+  the storage, all used by the one unit; what fills the gap is open.
 Done for text 0x801D0000 and up (lane 2, 12-18): clMnSetting, clMnLabel,
 clMnPopup, clMnYesNoWindow, ItemDisplay, CardSession, CoinMilage (.sbss and
 .bss), CreditHud, clButtonLamp, EnemyItemTable, EnemyItemTableAux,
@@ -231,6 +278,96 @@ initializer the original does not have. g_itemBoxManager is the
 teSingleton<clItemBoxManager> instance (left with the template);
 DisplayContext.c does not use g_displayContext.
 
+## Card units: pool order and the PlayerData file (lane 2, 12-23)
+
+Tried on 12-23 evening; none landed. No stand-in functions or pragmas were
+used to force an order.
+
+- **PlayerData is one file.** PlayerData_FromLegacyCard.cpp (0x801D4118),
+  PlayerDataCard.cpp, PlayerData_AllCupsCleared3rd.c and PlayerData.cpp
+  have no data of their own except PlayerData.cpp, whose .rodata,
+  .data and the .sdata2 run 0x806DA080..0x806DA120 cover all four; the run
+  holds PlayerData's eight names first and PlayerDataCard's field names
+  (VERSION .. MISS-GP, "MKA", "%c", "\n") after them, the reverse of
+  their text order, which only one file explains. The merge waits on
+  AllCupsCleared3rd: under GC/2.6 the plain loop gives `lbz 442..449(r3)`;
+  the target (GC/1.2.5n) keeps `lbz 443(r3); addi r3,r3,1`. About 30 forms
+  were tried under GC/2.6 (C and C++, -inline deferred, every single
+  opt_* pragma off, -O3/-O2/size, index types, pointer walks, while/do,
+  the CupRank inline): the best is the plain loop, 9 instructions off.
+  The four units also differ in flags (-Cpp_exceptions, -rostr,
+  -inline deferred,noauto, -use_lmw_stmw), which a merged file has to
+  settle with the original's pragmas.
+- **PlayerDataCard's .sdata2 strings**: they are this pool's tail, so they
+  come with the merge above; as their own unit the order cannot match.
+- **clMnCardT01 (.sdata2 0x806DA7E4..0x806DA830)**: with the labels as
+  literals (-inline deferred, so functions are generated last-defined
+  first) the constructor's six prompt positions land at the end, in the
+  order 814 818 7EC 7E8 810 7E4. The target puts 7E4 7E8 7EC first and
+  810 814 818 just before the function at line 158's 81C, as if the two
+  halves of the prompt setup were two functions defined late in the file
+  (an inline of the prompt class?). Not found.
+- **CardPrintFlow (.sdata2 0x806DBF80..)**: the run starts with the eight
+  name-key page pointers (`g_nameKeys*Ptr`, const pointers with
+  initialisers in autodata sdata2_806DBF80.c), which own_pool does not
+  handle. Defined in the file they land first, but then 1.0 still comes
+  before DrawError's 640/480/320/240 (docs/thread_tips.md, "CardPrintFlow.cpp
+  (not landed)"). The run sits in link order right after clRnkDisp and
+  before CardSetupFlowDraw, which has no .sdata2 and defines the kana rows
+  the pointers point to: one more sign that CardSetupFlowDraw and
+  CardPrintFlow are one file (thread_tips, "CardSetupFlowDraw (+
+  CardPrintFlow)"); CardSetupFlowDraw reads no float, so the 1.0 is not
+  explained by the merge alone.
+- **CardCreditFlow**: the compiled pool is 0x58 bytes against a 0x2C run;
+  the extra literals come from inlines whose copies the linker drops.
+- **CardTaskManager_RenderOverlay strings**: "Device Check" and
+  "MK2100-1-NA-MPR0-A36" stand before the nsWakeup checkers' debug
+  strings, but MWCC emits literals after every named .rodata object, so
+  they become literals only if the checkers' strings do too. All of those
+  are used only by the nsWakeup headers this unit includes, but two of the
+  objects (`..._rodata_80312E40`, `..._rodata_80312E9C`) hold three
+  strings each that no code reads (dropped code), so they stay data, and
+  with them the two strings in front.
+- **Gotos below 0x80140000 that stay** (readability pass, 12-23; the
+  goto form is the one that matches): WarpDashMgr's zone search (a
+  `zone = -1; ... break;` loop changes code), CoinSystem_Init's error exit
+  and its byte-offset row walk (a `CoinRowAt(offset)` inline changes code),
+  Terrain_WallEdgeTest's `goto tested` (an inline helper per triangle
+  returning 1 changes code; the shape still looks like an inlined
+  function, so its exact form is open), clMnCardT01's `goto purchase`
+  (the block moved under its `if` with a `return` changes code),
+  csAnim/Cull_SphereInFrustum (loop escapes, natural), DVDLoad (error
+  path), ClRomTable_PurgeAll's `goto found_entry` (a find-by-path inline
+  returning the entry, over the local table or g_clRomTable, changes code). SuikaBallObj's goto went away (an `if` around the block).
+- **Hand-copied blocks left as they are** (12-23, lane 2): ShadowBillboard's
+  camera step computes the far distance and its fade twice (coin-jump
+  branch and the smoothed branch); an inline helper, with pointer outs or
+  returning the distance, changes code.
+- **void * tables left in lane 2's range** (12-23, after typing clGame.c's
+  spawn/finish/start tables, PlayerData's BitpackEntry layouts and the
+  card checker texts): clGame.c has none left (the 88-word
+  `g_kpCastleChallengeJointNames` was the 18 joint names plus an unreferenced
+  `CourseObject g_testCourseObjects[10]`, split in symbols.txt on 12-23).
+  CardCreate_Page's step tables cast only the two PostRace_StartScoreEntryFlow
+  functions now (they really return void; the other prototypes match their
+  unsigned char definitions since 12-23 evening). MiniGame.c's
+  g_nokoNokoCoinTables mixes step tables with plain int arrays (YI), so its
+  casts stay (g_miniGameCourseData lost the casts on its plain float
+  arrays; DK, KP and RB are other types). clGame.c's g_courseCoinTables is
+  `CoinSpawn *` and Sci2Card_ReceiptTables' g_printGlyphs `unsigned char *`
+  since 12-23 evening.
+  FlowDispatcher.cpp still prints its debug messages as `text + 0x42c` off
+  sSpeedCurves (the .rodata base) and kFlowDebugText: as literals they would
+  have to come out in kFlowDebugText's order ("application\n" first, which no
+  function before the inline constructor uses), not tried yet.
+- **Owner header prototypes that differ from their definitions** (12-23,
+  lane 2): `python3 -I tools/proto_mismatch.py` lists 130. Most are the
+  Vec / Vec3 / Vec3f / float * family or int vs unsigned char (the second
+  changes callers' code, so leave it); the ones with real type mix-ups are
+  few (Sci2Card_IsStatus1Zero `int *` vs `Sci2Card *`, ShellPile_Spawn
+  TaruState vs ItemWorkCommon, Tween_GetValue, TEXLoadPalette_Retry).
+  SpriteGroup_CreateOrInit's was fixed on 12-23.
+
 ## Local structs that copy a shared type (lane 2, 12-23)
 
 `python3 -I tools/partial_views.py --md` lists structs defined inside a .c/.cpp whose
@@ -257,12 +394,19 @@ view of +0x4C) and clRipple/clSea vertex attributes (VtxDesc).
 
 What the 35 left are:
 
-- Units owned elsewhere (13): auto_ONKARTHIT_block.c ×7 (CarObjectManager, KartDriverBusView,
+- Units owned elsewhere (13): car.cpp ×7 (CarObjectManager, KartDriverBusView,
   KartDriverHitView, CarHeadView, OnHitEvent → ItemObject, ItemStateBlock, ItemEffectLaneRun),
   DbgMenu.cpp ×2, clCGameKP.cpp ×2, clFlow.cpp, clCSSceneAttract.cpp (ListValueNode → clCSAnim).
 - 0x80140000-0x801D0000, third lane (9): clFlowChara CharaJoint (HSD_JObj), clFlowCourse,
   CourseMarker, DebrisBurst, SceneFog, clDKOstrich, MapEffectFA, clRBBubble, clWater.
+  Checked 12-23 (lane 3): the eight still listed are unrelated records that share offsets
+  (EffectKey is a five-word magic-stick key, not CSAnimKey; BubbleParticle is not Ember;
+  DKBirdMarker / JDCamera, Debris / KartTireFX, ArrowLayout / RivalAvoidanceCandidate,
+  WaterItem / ShadowEntry, Ostrich / clWarpAutoRun likewise), so nothing to fold.
 - SpriteSlot.c SpriteSlotInit: SpriteSlot typing belongs to the third lane.
+  Not a copy (12-23, lane 3): SpriteSlotInit keeps a scale at 0x18 and a position at 0x1C
+  where the merged SpriteSlot has alpha and r, g, b, and a completed flag at 0xA where it
+  has state; folding it needs the merged SpriteSlot split back by user first.
 - Kept, kartmove/KartMovement.cpp SpeedCurve / SpeedCurveTbl (MovementSettings /
   KartSpeedCurve): the file's views are tied to KartMovement_Dtor matching (see
   docs/thread_tips.md, the reverted KartMovement view unification); fold them together with that.

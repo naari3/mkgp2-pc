@@ -5,6 +5,7 @@
  * per-race item-list and speed tuning tables.
  */
 #include "game/types/size_t.h"
+#include "game/MathLib.h"
 #include "game/GameIds.h"
 #include "game/types/clEnemyParam.h"
 
@@ -187,12 +188,8 @@ int AI_RollItemUseProbability(int kart) {
 }
 
 extern ItemTargeting g_itemTargetingTable[];
-extern float Vec3_DistanceSqrt(void *from, void *to);
-extern float Vec3_HorizontalYawTo(void *from, void *to);
-extern float BuildOrientationFromYaw(float yaw);
-extern float FAbs_FloatAsDouble(float x);
 
-int AI_CheckTargetInRange(int item, void *from, void *to, float heading) {
+int AI_CheckTargetInRange(int item, const Vec *from, const Vec *to, float heading) {
     float diff;
 
     if (item < 0 || item > 0x115) {
@@ -319,7 +316,11 @@ float AI_CalcLapSpeedBonus(int kart, int lapsArg, int difference, int rankArg) {
          * does for this copy only; without it the offset is the load's
          * displacement (docs/regalloc_patterns.md section 135).
          * natural: unknown; probably the table's declared type differs from
-         * the parameter's, so that the call converts it. */
+         * the parameter's, so that the call converts it.
+         * Without the cast, 2 words off in every form tried 12-23: the plain
+         * name, `&x[0]`, `x + 0`, an inline getter, the table as `[1][5]`
+         * or unsized or `extern const`. Through a pointer constant or an
+         * array reference the function changes size. */
         if (!FindBonus(g_ccClass, (const AILapRule *)kAILapBonusRules_NonRaceCommon, round, kart, laps, difference, rank, &bonus)) {
             int course = cup - 1;
             FindBonus(g_ccClass, kAILapBonusRuleTable_NonRace[g_ccClass][course][round >= 4 ? round - 4 : round], round, kart, laps, difference, rank, &bonus);

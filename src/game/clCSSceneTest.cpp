@@ -30,17 +30,14 @@ void MemoryManager_Free(void *);
 void DebugPrintf(const char *, ...);
 extern PlayerData g_playerData;
 extern int g_characterId, g_ccClass, g_cupId;
-extern void *g_rankLog;
+extern struct RankLog *g_rankLog;
 void TaRecord_InsertResult(void *, int, int, int, int, float);
 unsigned char PlayerData_AllCupsCleared3rd(void *, int);
 void SetCourseParams(unsigned int, int, int, int);
-void SpriteHandle_DrawSingleLayer(int on);
-void clCSResultGP_DrawModels(void *d);
 void PreviewModel_RenderAll(void);
 void HSD_StateInvalidate(int state);
 char *get_title_name(void *, int, unsigned char, int, int);
 char *Chara_GetName(int, int);
-void ReleaseResource(int);
 void GXDrawDone();
 void PreviewModel_ClearLists();
 void *ItemRes_LookupByKey_Thunk(int);
@@ -54,12 +51,6 @@ char *Item_GetLocalizedVariantText(int, int);
 }
 struct clCSModel;
 extern "C" {
-void clCSModel_SetScreenScale(clCSModel *, float, float);
-void clCSModel_SetScreenPos(clCSModel *, float, float);
-void clCSModel_SetPos(clCSModel *, float, float, float);
-void clCSModel_SetRotation(clCSModel *, float, float, float);
-void clCSModel_SetScale(clCSModel *, float, float, float);
-void clCSModel_SetAlpha(clCSModel *, float);
 void PreviewModel_Queue(clCSModel *, int);
 }
 
@@ -81,6 +72,7 @@ void PreviewModel_Queue(clCSModel *, int);
 #include "game/types/clCSPartsYNWindow.h"
 #include "game/types/clCSPartsMsgWindow.h"
 #include "game/types/clCSPartsTARanking.h"
+extern "C" void *AllocArray(unsigned long n);
 
 #include "game/types/clCSModel.h"
 #include "game/SpriteHandle.h"
@@ -203,7 +195,7 @@ public:
         Draw2D_TextF1(layer, 40.0f, 140.0f, "ＣＨＡＲＡ ： %s", Chara_GetName(character, -1));
         Draw2D_TextF1(layer, 40.0f, 164.0f, "ＴＩＴＬＥ ： %d", title);
         Draw2D_TextF1(layer, 40.0f, 188.0f, "ＰＡＲＡＭ ： %d", variant);
-        void *db;
+        struct RankLog *db;
         if ((db = g_rankLog) == 0) db = 0;
         if (db) {
             char *name = get_title_name(db, title, variant, character, 0);
@@ -337,14 +329,14 @@ public:
         if (p->v[5] >= 360.0f) p->v[5] -= 360.0f;
         if (!model) {
             model = new clCSModel(ItemRes_LookupByKey_Thunk(item), 1);
-            clCSModel_SetScreenScale(model, 0.0f, 1.0f);
+            model->SetScreenScale(0.0f, 1.0f);
         }
         if (model) {
-            clCSModel_SetScreenPos(model, 114.0f, 358.0f);
-            clCSModel_SetPos(model, 0.02f * p->v[0], 0.02f * p->v[1], 0.02f * p->v[2]);
-            clCSModel_SetRotation(model, 0.017453292f * p->v[3], 0.017453292f * p->v[4], 0.017453292f * p->v[5]);
+            model->SetScreenPos(114.0f, 358.0f);
+            model->SetPos(0.02f * p->v[0], 0.02f * p->v[1], 0.02f * p->v[2]);
+            model->SetRotation(0.017453292f * p->v[3], 0.017453292f * p->v[4], 0.017453292f * p->v[5]);
             float scale = 0.02f * p->v[6];
-            clCSModel_SetScale(model, scale, scale, scale);
+            model->SetScale(scale, scale, scale);
             Draw2D_TextF1(layer, 70.0f, 24.0f * (cursor + 1) + 50.0f, ">");
             Draw2D_TextF1(layer, 100.0f, 50.0f, "アイテムＮＯ %03d", item);
             Draw2D_TextF1(layer, 100.0f, 74.0f, "ＴＸ：%f", p->v[0]);
@@ -376,7 +368,7 @@ public:
             Draw2D_TextF0RGBA(layer, 416.0f, 362.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 0));
             Draw2D_TextF0RGBA(layer, 416.0f, 382.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 1));
             Draw2D_TextF0RGBA(layer, 416.0f, 402.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 2));
-            clCSModel_SetAlpha(model, 1.0f);
+            model->SetAlpha(1.0f);
             PreviewModel_Queue(model, 0);
         }
     }
@@ -395,7 +387,7 @@ public:
     virtual void Finish() { delete this; }
     virtual ~clCSPartsRankTest() { SpriteHandle_ResetAll(); }
     virtual void Update() {
-        void *db;
+        struct RankLog *db;
 
         if (quit == 1) {
             finishState = 1;
@@ -592,7 +584,7 @@ void clCSSceneTest::Draw() {
         if (panel->CanDraw()) {
             panel->Draw();
             SpriteHandle_DrawSingleLayer(0);
-            clCSResultGP_DrawModels(panel);
+            ((clCSResultGP *)panel)->DrawModels();
             SpriteHandle_DrawSingleLayer(1);
         }
         break;

@@ -16,11 +16,10 @@ extern "C" {
 extern const RefillLayout ItemSelectState_rodata_803DC0C0;
 extern PlayerData g_playerData;
 extern int g_characterId;
-void RefillChoice_MoveCursor(RefillChoice *, int);
 int ItemUnlock_Get(int, int);
 int PlayerData_ResolveUnlockedIdByIndex(void *, int);
 int Item_GetIconSprite(int, void *);
-void SpriteAnimParamBlock_Reload(void *, int);
+
 void SpriteAnimParamBlock_SetAnimParamCached(void *, int, int);
 void SpriteHandle_SetActiveFlag(int, int);
 }

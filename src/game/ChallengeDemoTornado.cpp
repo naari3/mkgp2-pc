@@ -11,10 +11,9 @@ const char *g_challengeMapPLFile = "PL_challenge_map.dat";
 const char *g_challengeDemoPLPlayerJoint = "PL_challenge_player_set_joint";
 void TireEffect_ResetSpin(TornadoEffect *t, float a, float b);
 void TornadoEffect_SetTerrainTypes(TornadoEffect *t, int a, int b);
-void SetAnimSpin(DemoDriver *d);
+void SetAnimSpin(KartDriver *d);
 void TornadoEffect_SuppressTireEffect(TornadoEffect *t);
 void TornadoEffect_ResumeTireEffect(TornadoEffect *t, float f);
-void clNormal3D_SetFlags(clNormal3D *n, unsigned int flags, int b);
 }
 
 #include "game/types/clCGameDemoPC.h"
@@ -50,7 +49,7 @@ clCGameDemoPC::clCGameDemoPC() {
     ProcessSystemTick(0);
     obj = new clNormal3D("PL_challenge_obj.dat", 0);
     clNormal3D_SetAnimLoop(obj, 0.0f, 0, 1.0f, 0.0f, 0.0f);
-    clNormal3D_SetFlags(obj, 0x40000000, 0);
+    obj->SetFlags(0x40000000, 0);
     g_raceCamera = 0;
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
@@ -69,7 +68,7 @@ clCGameDemoPC::~clCGameDemoPC() {
     delete normal;
     delete obj;
     delete tornado;
-    KartDriver_Dtor(driver, 1);
+    delete driver;
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
     ClRomTable_PurgeAll();
@@ -88,7 +87,7 @@ int clCGameDemoPC::Update() {
             return 0xF;
         }
     }
-    Object_SetAnimFrame(normal, time);
+    normal->SetAnimFrame(time);
     clNormal3D_Exec(normal);
     {
         clACamera *s = scene;
@@ -99,7 +98,7 @@ int clCGameDemoPC::Update() {
         }
     }
     scene->Tick(-1.0f);
-    Object_SetAnimFrame(obj, time);
+    obj->SetAnimFrame(time);
     clNormal3D_Exec(obj);
     Vec prev;
     prev.x = matrix[0][3];
@@ -128,7 +127,7 @@ int clCGameDemoPC::Update() {
         PSVECCrossProduct(&d, &fwd, &c);
         angle = 4.0f * (float)asin(c.x + c.y + c.z);
     }
-    ItemEffectBus_SnapshotAndFullReset(((KartDriver *)driver)->itemBus);
+    ItemEffectBus_SnapshotAndFullReset(driver->itemBus);
     RenderObj_ItemStateMachine_Timed(driver, 0, angle, 0.06981111f * dist);
     TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
     if (150.0f == time) {
@@ -138,7 +137,7 @@ int clCGameDemoPC::Update() {
     if (190.0f == time) {
         TornadoEffect_ResumeTireEffect(tornado, 1.0f);
     }
-    ItemEffectBus_TickTornadoCooldown(((KartDriver *)driver)->itemBus);
+    ItemEffectBus_TickTornadoCooldown(driver->itemBus);
     Vec eye;
     Vec target;
     CObj_GetEyePosition(scene, &eye);
@@ -155,7 +154,7 @@ void clCGameDemoPC::Draw() {
     if (scene->Ready() == 1) {
         clDrawMan_Buckets_Reset(GetDrawMan());
         TransparentDraw_SortAndDispatch();
-        CObj_DebugVizPathFlush(scene);
+        scene->DebugFlush();
         SceneFog_Apply();
         Object_RenderJObjTree(normal, 7);
         KartDriver_RenderTimed(driver, 0, 1);

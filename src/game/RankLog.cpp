@@ -6,6 +6,9 @@
  *
  * -inline deferred: the functions are defined in reverse address order. */
 #include "game/mapeffect/clItemboxCheck.h"
+#include "game/GameIds.h"
+#include "game/KartItem.h"
+#include "game/types/clCarObject.h"
 #include "game/objtable/ZoneTable.h"
 #include "game/types/size_t.h"
 
@@ -91,7 +94,7 @@ extern int g_maxCoins;
 
 extern PlayerData g_playerData;
 PlayerData g_playerDataAtRaceStart;
-extern void PlayerData_IncPlayCount(PlayerData *p);
+
 extern RankEntry *RaceResult_GetRankEntry(int i);
 #include "game/Debug.h"
 void DetermineTitle(unsigned char arg);
@@ -265,44 +268,44 @@ static TargetCup sBattleTargets[8] = {
 /* The title names: their file names are literals, right after the speed
  * table, ahead of the title table and of the functions' data. */
 TitleName g_titleNames[38] = {
-    { (char *)"ルーキー", (char *)"Rookie" },
-    { (char *)"アタッカー", (char *)"Attacker" },
-    { (char *)"ドライバー", (char *)"Driver" },
-    { (char *)"レーサー", (char *)"Racer" },
-    { (char *)"リーダー", (char *)"Leader" },
-    { (char *)"エース", (char *)"Ace" },
-    { (char *)"スター", (char *)"Star" },
-    { (char *)"ファイター", (char *)"Fighter" },
-    { (char *)"マスター", (char *)"Master" },
-    { (char *)"チャンプ", (char *)"Champ" },
-    { (char *)"イナズマ", (char *)"Thunder" },
-    { (char *)"サムライ", (char *)"Samurai" },
-    { (char *)"ナイト", (char *)"Knight" },
-    { (char *)"ヒーロー", (char *)"Hero" },
-    { (char *)"ヒロイン", (char *)"Heroine" },
-    { (char *)"プリンス", (char *)"Prince" },
-    { (char *)"プリンセス", (char *)"Princess" },
-    { (char *)"キング", (char *)"King" },
-    { (char *)"クイーン", (char *)"Queen" },
-    { (char *)"カイザー", (char *)"Conqueror" },
-    { (char *)"マリカ名人", (char *)"Artist" },
-    { (char *)"走り屋", (char *)"Runner" },
-    { (char *)"一匹狼", (char *)"Lone Wolf" },
-    { (char *)"\226\\\202\352\224n", (char *)"Mustang" },
-    { (char *)"黒豹", (char *)"Panther" },
-    { (char *)"勝負師", (char *)"Duelist" },
-    { (char *)"戦闘機", (char *)"WarMachine" },
-    { (char *)"暴走列車", (char *)"TrainFleet" },
-    { (char *)"韋駄天", (char *)"Idaten" },
-    { (char *)"獅子王", (char *)"Lion King" },
-    { (char *)"撃墜王", (char *)"Blast King" },
-    { (char *)"爆走王", (char *)"Speed King" },
-    { (char *)"マリカ大王", (char *)"MK King" },
-    { (char *)"マリカ覇王", (char *)"MK Kaiser" },
-    { (char *)"マリカ帝王", (char *)"MK Emperor" },
-    { (char *)"マリカ魔王", (char *)"MK Demon" },
-    { (char *)"マリカ鬼神", (char *)"MK Lord" },
-    { (char *)"最強伝説", (char *)"Legendary" }
+    { "ルーキー", "Rookie" },
+    { "アタッカー", "Attacker" },
+    { "ドライバー", "Driver" },
+    { "レーサー", "Racer" },
+    { "リーダー", "Leader" },
+    { "エース", "Ace" },
+    { "スター", "Star" },
+    { "ファイター", "Fighter" },
+    { "マスター", "Master" },
+    { "チャンプ", "Champ" },
+    { "イナズマ", "Thunder" },
+    { "サムライ", "Samurai" },
+    { "ナイト", "Knight" },
+    { "ヒーロー", "Hero" },
+    { "ヒロイン", "Heroine" },
+    { "プリンス", "Prince" },
+    { "プリンセス", "Princess" },
+    { "キング", "King" },
+    { "クイーン", "Queen" },
+    { "カイザー", "Conqueror" },
+    { "マリカ名人", "Artist" },
+    { "走り屋", "Runner" },
+    { "一匹狼", "Lone Wolf" },
+    { "\226\\\202\352\224n", "Mustang" },
+    { "黒豹", "Panther" },
+    { "勝負師", "Duelist" },
+    { "戦闘機", "WarMachine" },
+    { "暴走列車", "TrainFleet" },
+    { "韋駄天", "Idaten" },
+    { "獅子王", "Lion King" },
+    { "撃墜王", "Blast King" },
+    { "爆走王", "Speed King" },
+    { "マリカ大王", "MK King" },
+    { "マリカ覇王", "MK Kaiser" },
+    { "マリカ帝王", "MK Emperor" },
+    { "マリカ魔王", "MK Demon" },
+    { "マリカ鬼神", "MK Lord" },
+    { "最強伝説", "Legendary" }
 };
 #include "src/game/RankLog_titles.inc"
 char *g_rankLogEmptyText = "";
@@ -325,7 +328,7 @@ unsigned char TitleCheck_AlwaysFalse(void);
 TitleCheckFn g_bonusCupTitleChecks[1] = { TitleCheck_AlwaysFalse };
 TitleCheckFn g_otherModeTitleChecks[1] = { TitleCheck_AlwaysFalse };
 extern unsigned char PlayerData_HasReachedRound(PlayerData *p, int a, int b, int c);
-extern unsigned char PlayerData_IsCupCleared150(PlayerData *p, int a, int b);
+
 int DetermineNameId(int score, int chara);
 unsigned char TitleCheck_NewClearedRecord_Race(void);
 unsigned char TaTitle_CheckAllCoursesRecorded(void);
@@ -348,7 +351,7 @@ static inline unsigned char IsLocalSlot(int slot)
     if (slot < 0 && slot > 3) {
         return 0;
     }
-    if (g_gameMode != 2) {
+    if (g_gameMode != GAMEMODE_VS) {
         return 1;
     }
     if (slot == GetDisplayBufferIndex()) {
@@ -436,7 +439,7 @@ static inline int CurrentNameScore(void)
 
         for (cup = 1; cup < 9; cup++) {
             for (variant = 0; variant < 2; variant++) {
-                if (PlayerData_IsCupCleared150(&g_playerData, cup, variant) == 1) {
+                if (g_playerData.IsCupCleared150(cup, variant) == 1) {
                     score += 4;
                 }
             }
@@ -497,16 +500,16 @@ static inline int TargetScore(void)
     int t;
     int n;
 
-    if (g_gameMode == 0) {
+    if (g_gameMode == GAMEMODE_GP) {
         t = LookupTarget((TargetCup *)g_targetCups);
-    } else if (g_gameMode == 1) {
+    } else if (g_gameMode == GAMEMODE_TA) {
         t = LookupTarget((TargetCup *)sBattleTargets);
-    } else if (g_gameMode == 2) {
+    } else if (g_gameMode == GAMEMODE_VS) {
         t = LookupTarget((TargetCup *)sTimeAttackTargets);
     } else {
         t = 0;
     }
-    n = clItemboxCheck_Get() != 0 ? *clItemboxCheck_Get() : 0;
+    n = clItemboxCheck_Get() != 0 ? clItemboxCheck_Get()->count : 0;
     return t * n;
 }
 
@@ -552,9 +555,7 @@ extern int g_airStateFrames;  /* frames since air-state change, -1 = unset */
 extern int g_rankLogStandstillFrames;  /* current standstill frames */
 extern int g_maxCoins;    /* longest standstill frames */
 extern int g_rankLogPrevZone;  /* previous hazard zone */
-extern float *KartDriver_GetKartRootMtx(void *driver);
 extern float KartItem_GetMaxSpeedWithBonus(void *car);
-extern float KartMovement_GetVelocityMagnitude(KartDriver *obj);
 
 
 }
@@ -649,8 +650,8 @@ void DetermineTitle(unsigned char mode)
         count = 1;
     } else {
         switch (g_gameMode) {
-        case 0:
-            if (g_cupId >= 9) {
+        case GAMEMODE_GP:
+            if (g_cupId >= CUP_MR_CHALLENGE) {
                 checks = g_bonusCupTitleChecks;
                 count = 1;
             } else {
@@ -659,12 +660,12 @@ void DetermineTitle(unsigned char mode)
                 pre = TitleCheck_NewClearedRecord_Race;
             }
             break;
-        case 1:
+        case GAMEMODE_TA:
             checks = RankLog_TaTitleChecks;
             count = 0x10;
             pre = TaTitle_CheckAllCoursesRecorded;
             break;
-        case 2:
+        case GAMEMODE_VS:
             checks = RankLog_BtTitleChecks;
             count = 0x28;
             break;
@@ -903,7 +904,7 @@ void TitleStats_CaptureRoundContext(void *self, int v, float f)
 
 void PlayerData_RefreshDerivedStats(void)
 {
-    PlayerData_IncPlayCount(&g_playerData);
+    g_playerData.IncPlayCount();
 }
 
 void RankLog_OnRoundComplete(void)
@@ -1094,7 +1095,7 @@ TitleCheckFn RankLog_BtTitleChecks[40] = {
  * in a file of its own so that under -sym on its .text follows the main
  * file's (docs/notes/rtti_classes.md). */
 #include "src/game/RankLog_singleton.inc"
-#include "game/auto_ONKARTHIT_block.h"
+#include "game/car.h"
 
 clRankLog::~clRankLog() {}
 
@@ -1103,10 +1104,11 @@ void RankLog_UpdatePerFrame(void)
 {
     int section;
     int air;
-    void *car;
+    clCarObject *car;
     float speed;
     float maxSpeed;
-    void *zones;
+    ZoneTable *zones;
+    clItemboxCheck *boxes;
 
     car = GetPlayerCarObject();
     if (car == 0) {
@@ -1118,14 +1120,14 @@ void RankLog_UpdatePerFrame(void)
     if (g_raceEnded != 0) {
         return;
     }
-    air = CarObject_GetRenderObj(car)->rank;
-    section = CarObject_GetRenderObj(car)->coins;
-    float *m = KartDriver_GetKartRootMtx(CarObject_GetRenderObj(car));
+    air = car->GetDriver()->rank;
+    section = car->GetDriver()->coins;
+    float *m = KartDriver_GetKartRootMtx(car->GetDriver());
     Vec pos = {0.0f, 0.0f, 0.0f};
     pos.x = m[3];
     pos.y = m[7];
     pos.z = m[11];
-    speed = KartItem_GetCurrentSpeedWithBonus(car);
+    speed = car->GetCurrentSpeed();
     maxSpeed = KartItem_GetMaxSpeedWithBonus(car);
     if (g_airStateFrames == -1) {
         g_rankLogPrevAir = air;
@@ -1137,7 +1139,7 @@ void RankLog_UpdatePerFrame(void)
             g_airStateFrames = 0;
         }
     }
-    if (0.0f == KartMovement_GetVelocityMagnitude(CarObject_GetRenderObj(car)) && air == 0) {
+    if (0.0f == KartMovement_GetVelocityMagnitude(car->GetDriver()) && air == 0) {
         g_rankLogStandstillFrames++;
         if (g_rankLogStandstillFrames > g_maxCoins) {
             g_maxCoins = g_rankLogStandstillFrames;
@@ -1157,7 +1159,7 @@ void RankLog_UpdatePerFrame(void)
     }
     zones = ZoneTable_Get();
     if (zones != 0) {
-        int idx = ZoneTable_FindContaining(zones, &pos);
+        int idx = zones->FindContaining((Vec3 *)&pos);
         if (idx >= 0) {
             if (speed < 0.5f * maxSpeed) {
                 g_hazardZonesTouched |= 1 << idx;
@@ -1168,9 +1170,9 @@ void RankLog_UpdatePerFrame(void)
         }
         g_rankLogPrevZone = idx;
     }
-    zones = clItemboxCheck_Get();
-    if (zones != 0 && g_itemboxHitPending != 0) {
-        int idx = clItemboxCheck_FindWithinRadiusXZ(zones, &pos);
+    boxes = clItemboxCheck_Get();
+    if (boxes != 0 && g_itemboxHitPending != 0) {
+        int idx = boxes->FindWithinRadiusXZ(&pos);
         if (idx >= 0 && !(g_itemboxesHitMask & (1 << idx))) {
             g_itemboxesHitMask |= 1 << idx;
             g_itemboxesHitCount++;

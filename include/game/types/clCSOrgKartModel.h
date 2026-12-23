@@ -5,7 +5,7 @@
  * clCSOrgKartModel (RTTI, 0x64 bytes): a kart, its tires and driver as a 3D
  * model on the 2D screens (character select, coin mileage items, result
  * screens). Code in game/clCSOrgKartModel.cpp; the setters are the
- * ObjGroup_* and clCSOrgKartModel_SetViewOffset functions there.
+ * ObjGroup_* and clCSOrgKartModel::SetViewOffset functions there.
  *
  * CLCSORGKARTMODEL_IMPL: the inline DrawPony, for the unit that sees the
  * complete clNormal3D and HSD_JObj.
@@ -29,8 +29,8 @@ struct clCSOrgKartModel : clCSModelInterface {
     int animSel;
     float animTime;
     float animEnd;
-    void *kartMtx;          /* the matrix the kart is bound to, 0 for its own (clFlowChara sets it) */
-    float viewX;            /* frustum shift (clCSOrgKartModel_SetViewOffset) */
+    float (*kartMtx)[4];    /* the matrix the kart is bound to, 0 for its own (clFlowChara sets it) */
+    float viewX;            /* frustum shift (clCSOrgKartModel::SetViewOffset) */
     float viewY;
     clCSOrgKartModel(int character_, int variant, unsigned char withDriver, unsigned char flag);
     virtual ~clCSOrgKartModel();
@@ -57,13 +57,14 @@ struct clCSOrgKartModel : clCSModelInterface {
             HSD_JObj *j = ponyJoint;
             if (j != 0) {
                 HSD_JObjSetupMatrix(j);
-                Object_SetAnimBinding(pony, j->mtx, 0);
+                pony->SetAnimBinding(j->mtx, 0);
                 Object_DriveAnimMatrix(pony);
                 Object_RenderJObjTree(pony, 7);
             }
         }
     }
 #endif
+    void SetViewOffset(float x, float y);
 };
 
 #endif /* GAME_TYPES_CLCSORGKARTMODEL_H */

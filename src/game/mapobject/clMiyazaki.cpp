@@ -238,7 +238,6 @@ void MapDebug_OnFileMenu();
 void MiyazakiConsole_OnCharacterMenu();
 void MiyazakiConsole_OpenVoicePlayer(unsigned int);
 void DMAChannelManager_Init();
-void PlayerData_Reset(void *,int);
 }
 /* Plain static helpers defined further down, each next to the handler it
  * installs: the deferred compile generates them there (their strings land
@@ -419,7 +418,7 @@ extern "C++" int clMiyazaki_MenuCallback(unsigned int msg,void *,int cursor,int,
 }
 
 namespace view7 {
-extern "C++" int MiyazakiConsole_VoicePlayerMenu(int, void *, int, int, unsigned int);
+extern "C++" int MiyazakiConsole_VoicePlayerMenu__5view7FiPviiUi(int, void *, int, int, unsigned int);
 extern "C++" {
 extern "C" unsigned int g_miyazakiFxHandle;
 extern "C" unsigned char g_miyazakiSoundVolume;
@@ -622,7 +621,7 @@ extern "C++" void MiyazakiConsole_OpenVoicePlayer(unsigned int kind) {
     case 12: sprintf(title, "Voice player : MAMETCH"); break;
     }
     Menu *menu = DbgMenu_Push(title);
-    DbgMenu_SetCallback(menu, (void *)MiyazakiConsole_VoicePlayerMenu);
+    DbgMenu_SetCallback(menu, (void *)MiyazakiConsole_VoicePlayerMenu__5view7FiPviiUi);
     for (unsigned int i=0; i<21; i++) DbgMenu_AddItem(menu, g_miyazakiVoiceMenuItems[i]);
     if (g_miyazakiVoiceCharacter==4) DbgMenu_AddItem(menu, "LAUGHING");
     g_miyazakiSoundVolume = (ClSound_GetDefaultVolume(consoleData_57C[g_miyazakiVoiceCharacter]) >> 1) & 0x7f;
@@ -630,7 +629,7 @@ extern "C++" void MiyazakiConsole_OpenVoicePlayer(unsigned int kind) {
     g_miyazakiSoundParamLine = 0;
 }
 
-extern "C++" int MiyazakiConsole_VoicePlayerMenu(int msg, void *, int arg, int, unsigned int sub) {
+extern "C++" int MiyazakiConsole_VoicePlayerMenu__5view7FiPviiUi(int msg, void *, int arg, int, unsigned int sub) {
     switch (msg) {
     case 0:
         switch (sub) {
@@ -781,7 +780,6 @@ extern "C" bool g_miyazakiViewerDrawNormals;
 void GXDrawDone(void);
 void SetCourseScene3D(clCamera *scene);
 void TransparentDraw_RemoveByOwner(int owner);
-void clNormal3D_SetFlags(clNormal3D *obj, unsigned int flags, int arg);
 int SceneDrawList_RegisterArchive(void *archive, int layer);
 void HSD_CObjSetEyePosition(HSDObj *cobj, Vec3f *pos);
 void HSD_CObjSetInterest(HSDObj *cobj, Vec3f *pos);
@@ -838,7 +836,7 @@ extern "C++" void MiyazakiConsole_LoadCamera(const char *name) {
     }
     g_miyazakiViewerCamera = new clCamera(name);
     g_miyazakiViewerModel = new clNormal3D(name, 0);
-    clNormal3D_SetFlags(g_miyazakiViewerModel, 0x40000000, 0);
+    g_miyazakiViewerModel->SetFlags(0x40000000, 0);
     if (g_miyazakiViewerCamera == 0 || g_miyazakiViewerModel == 0) {
         return;
     }
@@ -1073,7 +1071,6 @@ void MapDebug_UpdateEdit();
 void OverlayText(int,int,int,const char *,...);
 void DbgConsole_Printf(int,int,const char *,...);
 void TransparentDraw_SortAndDispatch();
-void CObj_DebugVizPathFlush(MapDebugCamera *);
 void clNormal3D_Exec(clNormal3D *);
 void Object_RenderJObjTree(clNormal3D *,int);
 void GXDrawDone();
@@ -1260,7 +1257,7 @@ extern "C++" int MapDebug_OnFileMenu(int event, int unused, unsigned int item, i
         }
         if (g_miyazakiViewerCamera && g_miyazakiViewerModel && g_miyazakiViewerCamera->Begin() == 1) {
             TransparentDraw_SortAndDispatch();
-            CObj_DebugVizPathFlush(g_miyazakiViewerCamera);
+            ((clCamera *)g_miyazakiViewerCamera)->DebugFlush();
             if (g_miyazakiViewerDrawNormals) clNormal3D_Exec(g_miyazakiViewerModel);
             Object_RenderJObjTree(g_miyazakiViewerModel, 7);
             if (g_miyazakiViewerTool == 2) {
@@ -1471,7 +1468,7 @@ static void OpenCharacterConsole(unsigned int sub,Menu *&m) {
     DbgMenu_AddItem(m,"TAWait");
     DbgMenu_AddItem(m,"BattleWait");
     DbgMenu_AddItem(m,"PartsTest");
-    PlayerData_Reset(&g_playerData,1);
+    g_playerData.Reset(1);
 }
 }
 namespace view0 {

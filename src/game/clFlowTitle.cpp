@@ -3,12 +3,7 @@
 
 #include "game/types/InputState.h"
 
-class SceneChild {
-public:
-    virtual void v8();
-    virtual void vC();
-    virtual ~SceneChild();
-};
+#include "game/types/clJobRunner.h"
 
 class InputOwner { public: virtual ~InputOwner(); };
 
@@ -63,7 +58,8 @@ void SetLocalPcbRole(int role);
 void SetSyncTarget(int target);
 void StrPcb_ResetCommands_NeutralDefault(void *pcb);
 void StrPcb_ResetCommands_Zero(void *pcb, int arg);
-int clAttract_Create(void);
+/* Returns the attract-mode clAttract (ZoneList_Attract.cpp), a clJobRunner. */
+clJobRunner *clAttract_Create(void);
 }
 
 #include "game/types/clFlowTitle.h"
@@ -72,7 +68,7 @@ int clAttract_Create(void);
 clFlowTitle::clFlowTitle() {
     g_flowTitleActive = 1;
     SetSyncTarget(2);
-    child = (SceneChild *)clAttract_Create();
+    child = clAttract_Create();
     next = -1;
     timer = 0xF;
     SetLocalPcbRole(0);
@@ -106,17 +102,15 @@ clFlowTitle::~clFlowTitle() {
     g_flowTitleActive = 0;
 }
 
-extern "C" int clFlowTitle_PollEntry(void *self);
-
 int clFlowTitle::Update() {
     if (child != 0) {
-        child->v8();
+        child->Update();
     }
-    return clFlowTitle_PollEntry(this);
+    return this->PollEntry();
 }
 
 void clFlowTitle::Draw() {
     if (child != 0) {
-        child->vC();
+        child->Draw();
     }
 }

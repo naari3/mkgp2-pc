@@ -33,20 +33,13 @@ extern const float lbl_806DA810;
 extern const float lbl_806DA7E4;
 int isJapanese(void);
 void clTimerDisp_SetTime(clTimerDisp *wnd, float t);
-void CoinCounter_dtor(CoinCounter *p, int flag);
 void CreditHud_SetActiveSlot(int mode);
 
 void SpritePairOwner_dtor(SpritePairOwner *p, int flag);
-void FlowPanel_Destroy(FlowPanel *p, int flag);
+
 void SpritePairOwner_Reset(SpritePairOwner *p);
 void SpritePairOwner_Tick(SpritePairOwner *p);
 }
-
-struct CoinWindowHolder {
-    FlowPanel *p;
-    CoinWindowHolder(FlowPanel *q) : p(q) {}
-    ~CoinWindowHolder() throw() { FlowPanel_Destroy(p, 1); }
-};
 
 #include "game/types/CoinPromptHolder.h"
 
@@ -67,7 +60,7 @@ struct clMnCardT01 : clMnCardT0Interface {
     int lightTimer;
     CoinCounter *counter;
     ChoicePanel *detail;
-    CoinWindowHolder window;
+    std::auto_ptr<FlowPanel> window;
     CoinPromptHolder prompt;
     clMnCardT01(int);
     virtual ~clMnCardT01();

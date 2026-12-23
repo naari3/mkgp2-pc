@@ -14,6 +14,7 @@
  * emits the class names, RTTI, base list and vtable.
  */
 #include "game/miyazakishare/DListUtil.h"
+#include "game/GameIds.h"
 #include "game/types/clWater.h"
 #include "game/types/clNormal3D.h"
 #include "game/types/Vec3.h"
@@ -32,7 +33,7 @@ unsigned char Cull_SphereVisible(Vec3 *pos, float radius);
 void HSD_JObjDispAll(HSD_JObj *jobj, void *a, int b, int c);
 unsigned char IsRaceStarted(void);
 float (*KartDriver_GetKartRootMtx(void *kart))[4];
-extern void *g_playerRenderObj;
+extern struct KartDriver *g_playerRenderObj;
 extern unsigned int g_cupId;
 extern int g_longRoundFlag;
 }
@@ -114,7 +115,7 @@ struct WaterGroup {
     clNormal3D *model;
     WaterItem *items;
 
-    WaterGroup(const WaterModelParams *p) {
+    WaterGroup(WaterModelParams *p) {
         int i;
         next = 0;
         items = 0;
@@ -202,13 +203,13 @@ clWater::clWater() {
     switch (g_cupId) {
     case 0:
         break;
-    case 1:
+    case CUP_MR:
         break;
-    case 3:
+    case CUP_WC:
         break;
-    case 4:
+    case CUP_PC:
         break;
-    case 2:
+    case CUP_DK:
         if (g_longRoundFlag == 0) {
             params = sPuddle;
             count = 1;
@@ -217,11 +218,11 @@ clWater::clWater() {
             count = 1;
         }
         break;
-    case 10:
+    case CUP_DK_CHALLENGE:
         params = sPuddle;
         count = 1;
         break;
-    case 8:
+    case CUP_DN:
         if (g_longRoundFlag == 1) {
             params = sDino;
             count = 1;
@@ -230,7 +231,7 @@ clWater::clWater() {
     }
     if (params == 0 || count == 0) return;
     for (i = 0; i < count; i++) {
-        WaterGroup *g = new WaterGroup(&params[i]);
+        WaterGroup *g = new WaterGroup((WaterModelParams *)&params[i]);
         if (groups) groups->Append(g);
         else groups = g;
     }
@@ -242,7 +243,7 @@ clWater::~clWater() {
 }
 
 void clWater::Update() {
-    void *kart;
+    struct KartDriver *kart;
     float (*m)[4];
     WaterGroup *g;
     WaterItem *e;

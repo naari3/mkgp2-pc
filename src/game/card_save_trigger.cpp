@@ -16,16 +16,15 @@ extern BackupData g_backupData;
 
 extern unsigned char g_cardCmdBusy, g_cardCmdResult, g_cardSaveMode, g_cardSaveCleaning;
 extern unsigned char g_abortReceiptPending, g_cardEjected, g_receiptSkipHeader;
-extern unsigned int g_cardSaveStartTick;
 extern int g_cardPrintErrorCode, g_cardCmdRetriesLeft, g_cardCmdStep, g_cardRwSubState;
 extern int g_cardSaveStep, g_cardCmdSubStep, g_receiptErrorSource;
 unsigned int OSGetTick(void);
-unsigned char card_rw_state_machine(void);
+#include "game/Sci2CardRW.h"
 void card_backup(void);
 void *Sci2Card_Singleton_Get(void);
 unsigned char Sci2Card_SendCmdCleaning(void *card);
 int rand(void);
-void PlayerData_GrantSpecialItems(PlayerData *pd, unsigned char a, unsigned char b, unsigned char c, int d);
+
 
 static inline void CaptureSnapshot(void)
 {
@@ -84,7 +83,7 @@ unsigned char card_save_trigger(unsigned char mode)
         if (a == 1 || b == 1 || c == 1) {
             SoundMgr_PlaySE(0xab);
         }
-        PlayerData_GrantSpecialItems(&g_playerData, a, b, c, 0);
+        g_playerData.GrantSpecialItems(a, b, c, 0);
         CaptureSnapshot();
     }
     g_receiptErrorSource = 3;

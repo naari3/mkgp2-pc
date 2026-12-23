@@ -11,7 +11,7 @@
 #include "game/NamCamFlow_missing_private.h"
 
 /* Vertex texture coordinates and positions of the photo quad (written by
- * NamCamImage_Draw), and the photo position and scale. */
+ * NamCamImage::Draw), and the photo position and scale. */
 /* FAKEMATCH: nine zero words at 0x804E529C, the size of this unit's three
  * weak counter tables (clCounterInterface, clFloatCounter, clIntCounter;
  * 3 words each). The original mwld zero-filled dropped weak tables in place
@@ -76,8 +76,8 @@ static inline void NamCamCopyCapture(NamCamFlow *self) {
     }
 }
 
-extern "C" void NamCamImage_Draw(NamCamImage *self) {
-    if (!self->ready) return;
+void NamCamImage::Draw() {
+    if (!this->ready) return;
     float width = g_backupData.namCamOffsetX;
     float height = g_backupData.namCamOffsetY;
     int left = (int)(16.0f - width);
@@ -103,11 +103,11 @@ extern "C" void NamCamImage_Draw(NamCamImage *self) {
     g_namCamTexCoords[2] = u1; g_namCamTexCoords[3] = v0;
     g_namCamTexCoords[4] = u1; g_namCamTexCoords[5] = v1;
     g_namCamTexCoords[6] = u0; g_namCamTexCoords[7] = v1;
-    NamCamTexture_ctor(self->display.p);
+    NamCamTexture_ctor(this->display.p);
     OverlayView_Setup(0);
     GXSetZCompLoc(0);
     GXSetZMode(0, 7, 1);
-    GXLoadTexObj(self->texture, 0);
+    GXLoadTexObj(this->texture, 0);
     GXSetNumTexGens(1);
     GXSetTexCoordGen2(0, 1, 4, 60, 0, 125);
     GXSetNumChans(0);
@@ -133,7 +133,7 @@ extern "C" void NamCamImage_Draw(NamCamImage *self) {
     NamCamPosition(xLeft, halfHeight + y); NamCamTexCoord(3);
     GXSetZCompLoc(1);
     GXSetZMode(1, 3, 1);
-    NamCamTexture_Restore(self->display.p);
+    NamCamTexture_Restore(this->display.p);
 }
 
 clEzNamCamCount::~clEzNamCamCount() {}
@@ -145,7 +145,7 @@ void clEzNamCamCount::Update() {
     rc.Show(self->x, self->y, lbl_806DA590);
     /* fakematch (intrinsic): __rlwimi keeps the alpha insert in one rlwimi.
      * natural: rc.SetColor(0xFFFFFF00 | (unsigned char)self->fade.p->Value()); */
-    rc.SetColor(__rlwimi(0xFFFFFF00, self->fade.p->Value(), 0, 24, 31));
+    rc.SetColor(__rlwimi(0xFFFFFF00, self->fade->Value(), 0, 24, 31));
     rc.SetScale(self->scale.p->Value());
     SpriteHandle_DrawOnce(&rc, self->layer);
     if (self->timer == 15)
@@ -154,8 +154,8 @@ void clEzNamCamCount::Update() {
         self->scale.p->Set(lbl_806DA590, lbl_806DA5D8, 5);
     else if (self->timer == 45)
         self->scale.p->Set(lbl_806DA5D8, lbl_806DA5DC, 15);
-    if (self->timer == 45) self->fade.p->Set(255, 0, 15);
-    self->fade.p->Step();
+    if (self->timer == 45) self->fade->Set(255, 0, 15);
+    self->fade->Step();
     self->scale.p->Step();
     self->timer++;
     if (self->timer > 60) self->finishState = 1;
@@ -493,7 +493,7 @@ void clEzNamCam2::Update() {
 void clEzNamCam2::Draw() {
     if (!done) {
         SpriteHandle_DrawSingleLayer(0);
-        if (camera == 1) NamCamImage_Draw(capture.p->image.p);
+        if (camera == 1) capture.p->image.p->Draw();
         SpriteHandle_DrawAllLayersThunk2();
     }
 }
@@ -513,5 +513,5 @@ clNamcamMenuInterface::clNamcamMenuInterface(int whichPlayer) : capture(new NamC
     if (!GetVBlankFlag()) timer = lbl_806DA850;
     else if (VBlankValue_Get() == 1) timer = lbl_806DA850;
     else timer = lbl_806DA84C;
-    fade.p->Set(255, 0, 22);
+    fade->Set(255, 0, 22);
 }

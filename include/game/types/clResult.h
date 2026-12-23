@@ -9,7 +9,7 @@
 extern "C" {
 extern unsigned char g_continueAsBattleGuest, g_continueAfterGpClear;
 void CupRoundTable_GetInstance(); void CardSession_Reset();
-void PlayerData_SetVariant(PlayerData *,int); void SetKartVariantOnPlayer(PlayerData *,int);
+void SetKartVariantOnPlayer(PlayerData *,int);
 }
 struct clResult : clJobRunner {
     virtual int Update();
@@ -22,9 +22,9 @@ struct clResult : clJobRunner {
         mode=0; scene=0;
         display=new CreditHud(0);
         CupRoundTable_GetInstance(); CardSession_Reset();
-        PlayerData_SetVariant(&g_playerData,g_characterId);
+        g_playerData.SetVariant(g_characterId);
         SetKartVariantOnPlayer(&g_playerData,g_kartVariant);
-        RoundResult_UpdateShowResult(RoundResult_GetInstance());
+        (RoundResult_GetInstance())->UpdateShowResult();
         g_continueChosen=0; g_continueAfterGpClear=0; g_continueAsBattleGuest=0;
         if(g_gameMode==GAMEMODE_GP) mode=0; else if(g_gameMode==GAMEMODE_TA) mode=1; else mode=2;
         int selected=mode;

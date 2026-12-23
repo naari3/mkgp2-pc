@@ -1,3 +1,4 @@
+#include "game/ItemDisplay.h"
 #include "game/types/clButtonLamp.h"
 #include "game/types/clRsContinueTask.h"
 extern "C" {
@@ -7,20 +8,20 @@ static inline void CounterDraw(CoinCounter *c, const char *base) {
     char buf[0x80];
     int idx;
     int credits = CreditMgr_GetCreditCount(c->slot);
-    FlowPanel_Update(c->window, GetInput()->held == 1);
+    c->window->Update(GetInput()->held == 1);
     if (c->done != 1) {
         idx = g_backupData.coin ? 1 : 0;
         if (isJapanese() == 0) {
             sprintf(buf, g_continueCreditFormats[idx], credits);
-            FlowPanel_SetText(c->window, buf, 1);
-            FlowPanel_SetText(c->window, base + 0x984, 2);
+            c->window->SetText(buf, 1);
+            c->window->SetText(base + 0x984, 2);
         } else {
             sprintf(buf, base + 0x998, credits);
-            FlowPanel_SetText(c->window, base + 0x768, 1);
-            FlowPanel_SetText(c->window, buf, 2);
+            c->window->SetText(base + 0x768, 1);
+            c->window->SetText(buf, 2);
         }
         if (credits <= 0 || c->window->state == 0) {
-            FlowPanel_Close(c->window);
+            c->window->Close();
             c->done = 1;
         }
     }
@@ -40,8 +41,8 @@ void clRsContinueTask::Update() {
     case -1: break;
     case 0: break;
     case 1:
-        this->fader.p->Step();
-        if (this->fader.p->Done()) {
+        this->fader->Step();
+        if (this->fader->Done()) {
             int coins = CreditMgr_GetCoinCount(0, -1);
             if (this->coins != coins) this->timer = g_continueTimerStart + 1;
             this->coins = coins;
@@ -61,10 +62,10 @@ void clRsContinueTask::Update() {
         this->prompt.p->FadeOut();
         ChoicePanel_Close(this->detail);
         this->state = 8;
-        ItemDisplay_Hide(ItemDisplay_GetOrCreate());
+        ItemDisplay_GetOrCreate()->Hide();
         break;
     case 8:
-        if (this->list.p->entries.count <= 0) {
+        if (this->list->entries.count <= 0) {
             if (detail->Closed() == 1) {
                 this->finishState = 1;
                 this->state = -1;
@@ -72,7 +73,7 @@ void clRsContinueTask::Update() {
         }
         break;
     }
-    this->list.p->Update();
+    this->list->Update();
     SpritePairOwner_Tick(this->prompt.p);
     if (this->detail) {
         if (this->state == 5) ChoicePanel_Update(this->detail, 0, 0);

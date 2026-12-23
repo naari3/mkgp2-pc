@@ -2,17 +2,7 @@
 #define GAME_PHYSICS_COLLISION_PRIVATE_H
 
 /* Private views recovered from the PhysicsState collision disassembly. */
-struct PhysicsPlainVec {
-    float x, y, z;
-    void set(float a, float b, float c) { x = a; y = b; z = c; }
-};
-struct PhysicsCollisionVec {
-    float x, y, z;
-    PhysicsCollisionVec() {}
-    PhysicsCollisionVec(const PhysicsCollisionVec &v) : x(v.x), y(v.y), z(v.z) {}
-    ~PhysicsCollisionVec() {}
-    void set(float a, float b, float c) { x = a; y = b; z = c; }
-};
+#include "game/types/PhysicsVec.h"
 #include "game/types/CollisionObject.h"
 struct PhysicsCollisionCar {
     virtual void Slot08();
@@ -48,8 +38,7 @@ struct PhysicsCollisionHit {
 };
 
 extern "C" {
-extern char clEnemyRunInterface_rodata_803BD920[];
-extern PhysicsCollisionVec clEnemyRunInterface_rodata_803BDD28[4];
+extern const PhysicsPlainVec g_enemyRunGroundCorners[4];
 extern void *Read_U32[];
 extern void *g_objCollChecker;
 extern float lbl_806DA42C, lbl_806DA444, lbl_806DA450;
@@ -60,8 +49,6 @@ extern float lbl_806DA49C, lbl_806DA4A0, lbl_806DA4A4;
 extern double lbl_806DA458, lbl_806DA460;
 void *KartController_GetRenderObj(void *);
 PhysicsCollisionCar *GetPlayerCarBySlot(int);
-float *CarObject_GetTransformMatrix(void *);
-void *CarObject_GetRenderObj(void *);
 void Mtx4x4_TransposeTo4x3(const void *, void *);
 void HSD_MtxGetRotation(const void *, void *);
 void CollisionObject_SetBox(CollisionObject *, PhysicsPlainVec *, PhysicsPlainVec *, float, float, float);

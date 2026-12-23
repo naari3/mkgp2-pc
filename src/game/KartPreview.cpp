@@ -27,7 +27,6 @@ extern int PreviewLight_Apply(RenderTargetHolder *h);
 extern void PreviewLight_Deactivate(RenderTargetHolder *h);
 extern RenderTargetHolder *PreviewLight_Get(void);
 extern int clNormal3D_Exec(void *obj);
-extern void clNormal3D_SetFlags(void *obj, unsigned int set, unsigned int clear);
 extern int clNormal3D_SetAnimLoop(void *obj, float frame, void *anim, float a, float b, float c);
 }
 
@@ -213,7 +212,7 @@ extern "C++" clCSModel::clCSModel(void *resource, unsigned char flag) {
     b = 1.0f;
     model = new clNormal3D((const char *)resource, flag);
     if (flag) {
-        clNormal3D_SetFlags(model, 0x40000000, 0);
+        model->SetFlags(0x40000000, 0);
     }
 }
 
@@ -225,20 +224,20 @@ clCSModel::~clCSModel() {
     PreviewLight_Release();
 }
 
-extern "C" int clCSModel_SetScreenScale(clCSModel *p, float sx, float sy) {
-    if (p->model == 0) {
+int clCSModel::SetScreenScale(float sx, float sy) {
+    if (this->model == 0) {
         return 0;
     } else {
-        return clNormal3D_SetAnimLoop(p->model, sx, 0, sy, 0.0f, 0.0f);
+        return clNormal3D_SetAnimLoop(this->model, sx, 0, sy, 0.0f, 0.0f);
     }
 }
 
-extern "C" int clCSModel_Exec(clCSModel *p) {
+int clCSModel::Exec() {
     int ret;
-    if (p->model == 0) {
+    if (this->model == 0) {
         ret = 0;
     } else {
-        ret = clNormal3D_Exec(p->model);
+        ret = clNormal3D_Exec(this->model);
     }
     return ret;
 }
@@ -246,59 +245,59 @@ extern "C" int clCSModel_Exec(clCSModel *p) {
 void clCSModel::Draw() {
     clCSModel *p = this;
     if (p->model && OrthoCam_GetView() && PreviewLight_Get()) {
-        CamView_ShiftFrustum(OrthoCam_GetView(), p->x, p->y);
-        if (CamView_Begin(OrthoCam_GetView())) {
+        OrthoCam_GetView()->ShiftFrustum(p->x, p->y);
+        if (OrthoCam_GetView()->Begin()) {
             PreviewLight_Apply(PreviewLight_Get());
-            CamView_SetupLights(OrthoCam_GetView());
+            OrthoCam_GetView()->SetupLights();
             Object_RenderJObjTree(p->model, 7);
-            CamView_End(OrthoCam_GetView());
+            OrthoCam_GetView()->End();
             PreviewLight_Deactivate(PreviewLight_Get());
         }
     }
 }
 
-extern "C" void clCSModel_SetScreenPos(clCSModel *p, float x, float y) {
-    p->x = x;
-    p->y = y;
+void clCSModel::SetScreenPos(float x, float y) {
+    this->x = x;
+    this->y = y;
 }
 
-extern "C" void clCSModel_SetPos(clCSModel *p, float x, float y, float z) {
-    if (p->model) {
-        Object_SetJObjPositionXYZ(p->model, x, y, z);
+void clCSModel::SetPos(float x, float y, float z) {
+    if (this->model) {
+        Object_SetJObjPositionXYZ(this->model, x, y, z);
     }
 }
 
-extern "C" void clCSModel_SetScale(clCSModel *p, float x, float y, float z) {
-    if (p->model) {
-        Object_SetJObjScaleXYZ(p->model, x, y, z);
+void clCSModel::SetScale(float x, float y, float z) {
+    if (this->model) {
+        Object_SetJObjScaleXYZ(this->model, x, y, z);
     }
 }
 
-extern "C" void clCSModel_SetRotation(clCSModel *p, float rx, float ry, float rz) {
-    if (p->model) {
-        Object_SetJObjRotationZ(p->model, rz);
-        Object_SetJObjRotationX(p->model, rx);
-        Object_SetJObjRotationY(p->model, ry);
+void clCSModel::SetRotation(float rx, float ry, float rz) {
+    if (this->model) {
+        Object_SetJObjRotationZ(this->model, rz);
+        Object_SetJObjRotationX(this->model, rx);
+        Object_SetJObjRotationY(this->model, ry);
     }
 }
 
-extern "C" void clCSModel_SetRotationY(clCSModel *p, float ry) {
-    if (p->model) {
-        Object_SetJObjRotationY(p->model, ry);
+void clCSModel::SetRotationY(float ry) {
+    if (this->model) {
+        Object_SetJObjRotationY(this->model, ry);
     }
 }
 
-extern "C" void clCSModel_SetColor(clCSModel *p, float r, float g, float b, float a) {
-    Object_SetColorRGBA(p->model, 0, r, g, b, a);
-    p->r = r;
-    p->g = g;
-    p->b = b;
-    p->a = a;
+void clCSModel::SetColor(float r, float g, float b, float a) {
+    Object_SetColorRGBA(this->model, 0, r, g, b, a);
+    this->r = r;
+    this->g = g;
+    this->b = b;
+    this->a = a;
 }
 
-extern "C" void clCSModel_SetAlpha(clCSModel *p, float a) {
-    Object_SetColorRGBA(p->model, 0, p->r, p->g, p->b, a);
-    p->a = a;
+void clCSModel::SetAlpha(float a) {
+    Object_SetColorRGBA(this->model, 0, this->r, this->g, this->b, a);
+    this->a = a;
 }
 
 #include "game/clCSModelInterface_impl.h"
@@ -337,7 +336,6 @@ extern void *HSD_LObjLoadDesc(void *desc);
 extern void Object_SetColorAlphaOnly(void *obj, float a, int);
 extern void __assert(char *file, int line, char *expr);
 extern void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
-extern void Object_SetAnimBinding(void *obj, void *anim, int);
 extern void Object_DriveAnimMatrix(void *obj);
 extern void *Archive_GetRootJObj(void *obj);
 extern void ObjectTree_BlendOrCopy_Timed(void *obj, void *a, void *b, float t, int);
@@ -346,13 +344,9 @@ extern void HSD_JObjClearFlags(HSD_JObj *jobj, int flags);
 extern void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
 extern void Object_DtorWithGXSync(void *obj, int flag);
 
-extern void PreviewLight_Release(void);
-extern int PreviewLight_Acquire(void);
 
 }
 
-void *operator new(size_t size);
-void operator delete(void *p);
 
 #include "game/types/clCSKartModel.h"
 
@@ -384,7 +378,7 @@ static inline void HSD_JObjSetupMatrix(HSD_JObj *jobj)
     }
 }
 
-static inline void *HSD_JObjGetMtxPtr(HSD_JObj *jobj)
+static inline float (*HSD_JObjGetMtxPtr(HSD_JObj *jobj))[4]
 {
     if (jobj == 0) {
         __assert("jobj.h", 0x47C, "jobj");
@@ -655,8 +649,8 @@ clCSKartModel::clCSKartModel(int ch, unsigned char flag) {
         clNormal3D_SetAnimLoop(bonePose, 30.0f, anims[0], 0.0f, 0.0f, 0.0f);
         ObjectTree_BlendOrCopy_Timed(driver, Archive_GetRootJObj(bonePose), Archive_GetRootJObj(driver), 0.0f, 0);
         if (flag) {
-            clNormal3D_SetFlags(kart, 0x40000000, 0);
-            clNormal3D_SetFlags(driver, 0x40000000, 0);
+            kart->SetFlags(0x40000000, 0);
+            driver->SetFlags(0x40000000, 0);
         }
     }
     return;
@@ -754,21 +748,21 @@ void clCSKartModel::Draw() {
     if (PreviewLight_Get() == 0) {
         return;
     }
-    CamView_ShiftFrustum(OrthoCam_GetView(), p->view_x, p->view_y);
-    if (!CamView_Begin(OrthoCam_GetView())) {
+    OrthoCam_GetView()->ShiftFrustum(p->view_x, p->view_y);
+    if (!OrthoCam_GetView()->Begin()) {
         return;
     }
     PreviewLight_Apply(PreviewLight_Get());
-    CamView_SetupLights(OrthoCam_GetView());
+    OrthoCam_GetView()->SetupLights();
     Object_RenderJObjTree(p->kart, 7);
     Object_RenderJObjTree(p->tires, 7);
     Object_RenderJObjTree(p->driver, 7);
     if (p->ponytail != 0 && p->ponytailJoint != 0) {
-        Object_SetAnimBinding(p->ponytail, HSD_JObjGetMtxPtr(p->ponytailJoint), 0);
+        p->ponytail->SetAnimBinding(HSD_JObjGetMtxPtr(p->ponytailJoint), 0);
         Object_DriveAnimMatrix(p->ponytail);
         Object_RenderJObjTree(p->ponytail, 7);
     }
-    CamView_End(OrthoCam_GetView());
+    OrthoCam_GetView()->End();
     PreviewLight_Deactivate(PreviewLight_Get());
 }
 

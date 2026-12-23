@@ -49,12 +49,15 @@ struct ShadowAreaEdge {
 
 typedef struct ShadowAreaMesh { u32 words[0x48]; } ShadowAreaMesh;
 
+struct ShadowAreaSrc;
 struct ShadowAreaEntry {
     u8 valid;
     u8 pad1[3];
     ShadowAreaMesh src;
     ShadowAreaEdge edges[6];
     ShadowAreaEntry();
+    u8 Contains(const Vec3f &p) const;
+    int ComputeEdgeNormals(struct ShadowAreaSrc *src);
 };
 
 
@@ -72,7 +75,6 @@ extern void MemoryManager_TimedFree(void *);
 extern void *Archive_GetRootJObj(void *);
 extern u8 DList_GetPObjWorldQuads(void *, void *, void *);
 extern void Object_DtorWithGXSync(void *, int);
-extern int ShadowAreaEntry_ComputeEdgeNormals(ShadowAreaEntry *self, ShadowAreaSrc *src);
 
 
 #ifdef __cplusplus
@@ -81,7 +83,9 @@ extern int ShadowAreaEntry_ComputeEdgeNormals(ShadowAreaEntry *self, ShadowAreaS
 
 #include "game/types/teSingleton.h"
 #include "game/types/clNormal3D.h"
-#include "game/types/VHolder.h"
+extern "C++" { /* includers may wrap this header in extern "C" */
+#include <memory>
+}
 class clShadowManager;
 
 /* clShadowManager: up to 0x40 convex shadow volumes of the course. */
@@ -92,6 +96,7 @@ public:
 
     clShadowManager(void *archive);
     virtual ~clShadowManager();
+    int BuildFromArchive(void *archive);
 };
 typedef clShadowManager ShadowAreaMgr;
 

@@ -20,9 +20,9 @@ extern void *g_itemBoxManager;
 extern unsigned char g_raceEnded;
 extern int g_ccClass;
 #ifdef __MWERKS__
-extern void *g_carObjects[];
+extern class clCarObject *g_carObjects[];
 #else /* this namespace sees g_carObjects with another type: a view of the same object */
-static void * *const g_carObjects = (void * *)::g_carObjects;
+static class clCarObject * *const g_carObjects = (class clCarObject * *)::g_carObjects;
 #endif
 extern PlayerData g_playerData;
 extern unsigned char g_rendererGateFlag;
@@ -54,24 +54,15 @@ void *GetRaceContextPtr(void);
 void ItemObjectManager_PerFrameUpdate(void *ctx);
 long long OSGetTime(void);
 unsigned char IsRaceStarted(void);
-#ifdef __MWERKS__
-::KartDriver *CarObject_GetRenderObj(void *car);
-#else /* this namespace declares CarObject_GetRenderObj with other types: a view of the same object */
-static inline ::KartDriver * CarObject_GetRenderObj(void * a0) { return ((::KartDriver * (*)(void *))&::CarObject_GetRenderObj)(a0); }
-#endif
 float CalcSoundDirection(void *render, void *path, float *steer, int flag);
-void CarObject_ApplyInput(void *car, float accel, float steer, float brake, unsigned char started);
 void CarObject_FrameUpdate(void *car, unsigned int held);
 int GetCoinMilage(PlayerData *playerData);
 void CoinJumpFlasher_Toggle(void *car);
 int GetDisplayBufferIndex(void);
-void KartItem_UpdateShadowBillboardAndViewport(void *car, void *scene, int flag);
 void PathManager_UpdateAll(void *path);
-unsigned char LakituStart_UpdateCountdown(void *lakitu);
 void Jyugemu_Flag_Tick(void *flag);
 void Jyugemu_ReverseFlag_Tick(void *flag);
 void LapBannerScene_UpdateAndDriveAnim(void *banner);
-void CourseEnvironment_UpdateAndCullZones_Timed(void *env);
 void CObj_GetEyePosition(void *scene, Vec *v);
 void CObj_GetInterest(void *scene, Vec *v);
 void ItemObjectManager_Update(void);
@@ -83,25 +74,11 @@ extern void VfxSlotMgr_Update(Vec *, Vec *);
 static inline void VfxSlotMgr_Update_ByValue(Vec a, Vec b) { VfxSlotMgr_Update(&a, &b); }
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
-void HudManager_ShowTimeUp(void *hud);
 void WeatherSystem_OnFinish(int flag);
 void Tachometer_RenderDigits(void);
-void HUD_SetCurrentLap(void *hud, int lap);
-void HudManager_SetSpeed(void *hud, float time);
-float CarObject_CalcSpeedRatio(void *car);
-void HudManager_SetSpeedPercent(void *hud, float v);
-float KartItem_GetCurrentSpeedWithBonus(void *car);
-void HudManager_SetKartSpeed(void *hud, float v);
-void HudManager_SetLapScale(void *hud, float v);
-void HudManager_SetBestLapTime(void *hud, float v);
-void HUD_SetRacePosition(void *hud, int pos);
-void HudManager_SetCoinCount(void *hud, int v);
 void TransitionEffect_Tick(void *fx);
-void HudManager_ShowFinalLap(void *hud);
-void KartItem_OnFallOffOrDeath(void *car);
 void CoinJumpFlasher_SetArmed(void *car, int armed);
 int GetKartSlotCharId(int slot);
-void HudManager_ShowFinish(void *hud);
 void CObj_SetMode(void *scene, int v);
 void Jyugemu_Flag_SetKartDriver(void *flag, void *render);
 void RankLog_SetRaceResult(void *stats, int display, int pos, int time);
@@ -109,10 +86,8 @@ void WeatherSystem_OnFinalLap(void);
 void LapBannerScene_TriggerBannerAnim(void *banner);
 void WeatherSystem_OnLap(void);
 void TitleTracker_ResetPerRound(void *stats, int display, int lap);
-void HUD_FrameUpdate(void *hud);
 void clItemBoxManager_Update(void *mgr);
 void CoinSystem_TimedUpdate(void);
-void WeatherSystem_Update(void *weather);
 }
 
 static inline void *TitleStats(void)
@@ -140,12 +115,13 @@ struct TaBookend { Vec eye, target; };
 extern "C" {
 struct TaRecord { int character; const char *name; int score; float time; };
 extern Vec g_taCamEye, g_taCamInterest;
+extern ::ItemSelectChildSprite *g_taSound;
 #ifdef __MWERKS__
-extern void *g_taSound, *g_taPathManager, *g_taGhostCar;
+extern void *g_taPathManager;
+extern class clCarObject *g_taGhostCar;
 #else /* this namespace sees them with another type: views of the same objects */
-static void * &g_taSound = *(void * *)&::g_taSound;
 static void * &g_taPathManager = *(void * *)&::g_taPathManager;
-static void * &g_taGhostCar = *(void * *)&::g_taGhostCar;
+static class clCarObject * &g_taGhostCar = *(class clCarObject * *)&::g_taGhostCar;
 #endif
 #ifdef __MWERKS__
 extern void *g_raceCamera;
@@ -174,18 +150,10 @@ static unsigned int &g_taIdleSinceLo = *(unsigned int *)&::g_taIdleSinceLo;
 extern int g_longRoundFlag, g_reverseRoundFlag;
 extern float g_taFinishTime;
 int __ptmf_test(const void *);
-void ItemSelectChildSprite_Update(void *, int);
 int KartMovement_GetCurrentItemId(::KartDriver *);
-unsigned char CarObject_IsInWarpZone(void *);
 unsigned char Input_IsItemButtonPressed(int buttons);
 unsigned char RenderObj_UseItem(::KartDriver *, int, int);
 void RankLog_OnPlayerVictory(void *, int, int);
-void CarObject_ApplyDriftBoost(void *, int, float);
-#ifdef __MWERKS__
-void ItemSelectChildSprite_SetItem(void *, int, int);
-#else /* this namespace declares ItemSelectChildSprite_SetItem with other types: a view of the same object */
-static inline void ItemSelectChildSprite_SetItem(void * a0, int a1, int a2) { ((void (*)(void *, int, int))&::ItemSelectChildSprite_SetItem)(a0, a1, a2); }
-#endif
 #ifdef __MWERKS__
 void KartMovement_EquipItem(::KartDriver *, int);
 #else /* this namespace declares KartMovement_EquipItem with other types: a view of the same object */
@@ -201,19 +169,11 @@ void Vec3_Subtract(const Vec *, const Vec *, Vec *);
 void Vec3_Normalize(const Vec *, Vec *);
 void CObj_LoadIntoGX(void *, Vec *);
 void CObj_ApplyViewport(void *, Vec *);
-#ifdef __MWERKS__
-float *CarObject_GetTransformMatrix(void *);
-#else /* this namespace declares CarObject_GetTransformMatrix with other types: a view of the same object */
-static inline float * CarObject_GetTransformMatrix(void * a0) { return ((float * (*)(void *))&::CarObject_GetTransformMatrix)(a0); }
-#endif
 void SceneRender_SetViewportRect(void *, float, float, float, float, float, float);
 int TaRecord_InsertResult(PlayerData *, int, int, int, int, float);
-void PlayerProgress_MarkCourseVisited(PlayerData *);
-void PlayerProgress_MarkCourseCompleted(PlayerData *);
-void PlayerData_IncStreak(PlayerData *);
+
 void PlayStats_IncTaBestRecord(void);
 void TitleStats_CaptureRoundContext(void *, int, float);
 void TitleStats_FinalizeRace_PlayCountThenTitle(void *);
-unsigned char HudManager_ResultOverlayDone(void *);
 }
 #endif

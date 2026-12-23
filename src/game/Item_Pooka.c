@@ -1,4 +1,7 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/DrawEffect.h"
+#include "game/ItemObjectManager.h"
+#include "game/Item.h"
 #include "game/GameIds.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
@@ -11,25 +14,12 @@
 #include "game/clGame.h"
 
 extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int enabled);
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, ItemObject *self, int flag);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
-extern char ItemObject_GetGroundTypeAt(Vec *pos, float *y, void *n);
-extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
 extern void SpriteSlot_SetAnimFrameAndApplyScale(void *slot, int frame, float scale);
 extern void SpriteSlot_SetScale(void *slot, float scale);
-extern void Item_HomingScanAndSteer(ItemObject *self, void *yaw, int flag);
-extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void Item_ComputeYawRelativeApproach(void *vel, void *target, Vec *pos, Vec *v);
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
-extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
-extern void Item_BounceOffWall(float k1, float k2, ItemObject *self, Vec *n, int a, int b);
-extern int Item_AdvanceProjectileSimple(float a, float b, ItemObject *self, void *y);
 
 
-extern int Item_AdvanceTetherToJoint13(float b, float c, float d, ItemObject *self, void *a);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
 
 static inline void Item_GrowScale(ItemObject *self, ItemWorkCommon *sub, float *k)
 {
@@ -314,19 +304,12 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
 
 extern void SpriteSlot_InitNonLoop(void *slot, int animId);
 extern void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
-extern void Item_PrepareHitRebound(ItemObject *self, void *a, void *b, void *c);
-extern void ItemHit_Dispatch(ItemObject *self, int a, void *pos, void *kart);
 extern void Effect_FourSpark_Res65_68_Update(void *e);
-extern unsigned char *DrawEffect_SpawnDirect(void (*cb)(void *));
+extern DrawEffect *DrawEffect_SpawnDirect(void (*cb)(void *));
 extern void JointByName_GetWorldPosition(void *out, void *slot, const char *name);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
-extern void Vec3_AddNormalizedXZ(ItemObject *self, void *a, Vec *b);
-extern int Item_AdvanceTetherToJoint13(float b, float c, float d, ItemObject *self, void *a);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
-extern void SpriteSlot_Container_Free(ItemObject *self);
 extern void SpriteSlot_SetTransform(void *slot, float *pos, float *rot, float scale);
 extern void SpriteSlot_SetJointScaleByName(void *slot, const char *name, float x, float y, float z);
 
@@ -370,14 +353,14 @@ void Item_Tick_Pooka(ItemObject *self)
                     ItemHit_Dispatch(self, 0, &self->position, sub->target);
                 }
                 {
-                    unsigned char *e;
+                    DrawEffect *e;
                     Vec snd;
 
                     e = DrawEffect_SpawnDirect(Effect_FourSpark_Res65_68_Update);
                     if (e != 0) {
-                        JointByName_GetWorldPosition(e + 0x8C, &self->sprite, "item_center_joint");
-                        *(float *)(e + 0xB0) = self->scale;
-                        *(void **)(e + 0x11C) = sub->target;
+                        JointByName_GetWorldPosition(&e->pos, &self->sprite, "item_center_joint");
+                        e->scale = self->scale;
+                        e->driver = sub->target;
                     }
                     snd = self->position;
                     SoundMgr_PlaySE_Positional(0xBB, &snd, 0);
@@ -399,14 +382,14 @@ void Item_Tick_Pooka(ItemObject *self)
             break;
         case 4:
             {
-                unsigned char *e;
+                DrawEffect *e;
                 Vec snd;
 
                 e = DrawEffect_SpawnDirect(Effect_FourSpark_Res65_68_Update);
                 if (e != 0) {
-                    JointByName_GetWorldPosition(e + 0x8C, &self->sprite, "item_center_joint");
-                    *(float *)(e + 0xB0) = self->scale;
-                    *(void **)(e + 0x11C) = sub->target;
+                    JointByName_GetWorldPosition(&e->pos, &self->sprite, "item_center_joint");
+                    e->scale = self->scale;
+                    e->driver = sub->target;
                 }
                 snd = self->position;
                 SoundMgr_PlaySE_Positional(0xBB, &snd, 0);
@@ -420,14 +403,14 @@ void Item_Tick_Pooka(ItemObject *self)
             break;
         case 7:
             {
-                unsigned char *e;
+                DrawEffect *e;
                 Vec snd;
 
                 e = DrawEffect_SpawnDirect(Effect_FourSpark_Res65_68_Update);
                 if (e != 0) {
-                    JointByName_GetWorldPosition(e + 0x8C, &self->sprite, "item_center_joint");
-                    *(float *)(e + 0xB0) = self->scale;
-                    *(void **)(e + 0x11C) = sub->target;
+                    JointByName_GetWorldPosition(&e->pos, &self->sprite, "item_center_joint");
+                    e->scale = self->scale;
+                    e->driver = sub->target;
                 }
                 snd = self->position;
                 SoundMgr_PlaySE_Positional(0xBB, &snd, 0);

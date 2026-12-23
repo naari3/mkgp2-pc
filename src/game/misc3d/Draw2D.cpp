@@ -1,6 +1,6 @@
 #include "game/misc3d/Draw2D.h"
 #include "game/types/text_word.h"
-#include "game/types/va_list.h"
+#include <stdarg.h>
 #include "game/types/Buf256.h"
 #include "game/types/TextManager.h"
 #include "game/types/ResCtrl.h"
@@ -13,9 +13,6 @@ int vsprintf(char *, const char *, va_list);
 int vswprintf(unsigned short *, unsigned int, const unsigned short *, va_list);
 void *TextRenderer_GetInstance(void);
 void TextRenderer_Draw(void *ctx, TextManager *tex, int layer);
-void TexMgr_SetPos(TextManager *tex, float x, float y);
-void TexMgr_SetScale(TextManager *tex, float x, float y);
-void TexMgr_SetTexture(TextManager *tex, const char *str, ...);
 void TexMgr_SetTextureW(TextManager *tex, const unsigned short *str, ...);
 void SpriteHandle_DrawOnce(ResCtrl *r, int layer);
 

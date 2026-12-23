@@ -1,4 +1,5 @@
 #include "game/types/ItemObject.h"
+#include "game/MathLib.h"
 #include "game/ItemTimer.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/ItemEffectBusPrivate.h"
@@ -18,18 +19,9 @@ extern int SoundMgr_CountActiveSEInstances(int se);
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch);
 extern void SoundMgr_PlaySE_WithChannel(int se, Vec *pos, int ch);
 extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
-extern float BuildOrientationFromYaw(float yaw);
-extern void GetSpawnPosition(void *out, float x, float y, float z);
-extern void Vec2_RotateY(void *dst, void *src, float a);
 #include "game/Mtx_TransposeToMtx44.h"
-#ifdef __MWERKS__
-extern void Mtx44_TransformVec3(void *out, float m[4][4], Vec v);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_TransformVec3(void *, float m[4][4], Vec *);
-static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
+static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3((Vec *)out, m, &v); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-#endif
 
 static inline void ApplyTransform(ItemObject *self)
 {
@@ -37,7 +29,7 @@ static inline void ApplyTransform(ItemObject *self)
     Vec pos;
     rot = self->rotation;
     pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, (float *)&pos, (float *)&rot, self->scale);
+    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
 }
 
 void Item_Tick_UniboAttached(ItemObject *self)
@@ -136,7 +128,7 @@ void Item_Tick_Unibo(ItemObject *self)
 {
     ItemWorkCommon *w = (ItemWorkCommon *)self->work;
     int i;
-    unsigned char *o;
+    ItemObject *o;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
@@ -157,9 +149,9 @@ void Item_Tick_Unibo(ItemObject *self)
             for (i = 0; i < 3; i++) {
                 o = ItemObject_SpawnWithAlias(0x8D, 0xFF);
                 if (o) {
-                    *(int *)(o + 0x10) = i;
-                    *(int *)(o + 0x180) = (int)w->owner;
-                    *(int *)(o + 0x184) = (int)w->driver;
+                    o->variant = i;
+                    o->common.owner = w->owner;
+                    o->common.driver = w->driver;
                 }
             }
         }

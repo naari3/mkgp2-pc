@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/Item.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
 #include "game/types/ItemWorkCommon.h"
@@ -8,23 +9,10 @@
 #include "game/MathLib.h"
 
 extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int enabled);
-extern void *ItemObject_AllocGabyou(void);
 extern void SpriteSlot_SetScale(void *slot, float scale);
-extern void Item_RenderFlyingFromKart(ItemObject *self, void *gabyou, int flag, float a, float b, float c);
 extern void SpriteSlot_SetAnimFrameAndApplyScale(void *slot, int frame, float scale);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
-extern void Item_HomingScanAndSteer(ItemObject *self, void *yaw, int flag);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void ItemHit_Dispatch(ItemObject *self, int kind, void *pos, void *kart);
-extern void Item_ComputeYawRelativeApproach(void *vel, void *target, Vec *pos, Vec *v);
-extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
-extern int Item_AdvanceFallingDrop(ItemObject *self, float k, int *landed, int flag);
 
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *offset, unsigned int timer, float a, float b);
 
 static void Item_KinokoNoKona_OrbitBack(ItemObject *self, ItemWorkCommon *w)
 {
@@ -67,18 +55,18 @@ static void Item_KinokoNoKona_TetherToKart(ItemObject *self, ItemWorkCommon *w)
 
 static void Item80100828_SpawnAndFade(ItemObject *self, ItemWorkCommon *w)
 {
-    unsigned char *p;
+    ItemObject *p;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
         p = ItemObject_SpawnWithAlias(0x66, 0xFF);
         if (p != 0) {
-            p[0x1DC] = w->aliased;
-            *(unsigned int *)(p + 0x1E0) = (unsigned int)w->aliasKind;
-            Vec3_Copy(p + 0xA0, &self->position);
-            Vec3_Copy(p + 0xB8, &self->velocity);
-            *(unsigned int *)(p + 0x180) = (unsigned int)w->owner;
-            *(unsigned int *)(p + 0x184) = (unsigned int)w->driver;
+            *(unsigned char *)&p->common.aliased = w->aliased; /* stored as a plain byte: the target reloads after it */
+            p->common.aliasKind = w->aliasKind;
+            Vec3_Copy(&p->position, &self->position);
+            Vec3_Copy(&p->velocity, &self->velocity);
+            p->common.owner = w->owner;
+            p->common.driver = w->driver;
         }
         self->step++;
     case ITEM_STEP_RUN:
@@ -286,9 +274,6 @@ void Item_KinokoNoKona_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
 
 extern void SpriteSlot_InitNonLoop(void *slot, int animId);
 extern void Item_KinokoNoKona_HeldThrown(ItemObject *self, ItemWorkCommon *w);
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *offset, unsigned int timer, float a, float b);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 #ifdef __MWERKS__
 extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale);
 #else

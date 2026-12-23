@@ -1,42 +1,16 @@
 #ifndef GAME_PATHFOLLOWERPRIVATE_H
 #define GAME_PATHFOLLOWERPRIVATE_H
 #include <game/PathCursor.h>
+#include "game/MathLib.h"
 
 #include "game/types/KartDriver.h"
-struct FollowerCursor : PathCursor {
-    FollowerCursor(void *);
-    ~FollowerCursor();
-};
-struct FollowerCursorOwner {
-    FollowerCursor *p;
-    FollowerCursorOwner() : p(0) {}
-    ~FollowerCursorOwner() throw() { delete p; }
-    void Assign(FollowerCursor *value) throw() {
-        if (p != value) {
-            delete p;
-            p = value;
-        }
-    }
-};
-struct PathFollower {
-    KartDriver *driver;
-    int index;
-    int path;
-    FollowerCursorOwner cursor;
-    int cooldown;
-    int selection;
-    int mode;
-    int requested;
-    PathFollower(KartDriver *, int);
-};
-
+#include "game/types/PathFollower.h"
 extern "C" {
 int PathVariant_Select(int);
 void *PathFollower_EnsureGlobalAlloc(void);
 void *PathData_GetByContext(void *, int);
 void PathCursor_ResetToPath(PathCursor *, void *);
 void *KartDriver_GetKartRootMtx(KartDriver *);
-void Mtx44_GetTranslation_RowMajor(Vec3 *, const void *);
 int Waypoint_FindNearest(PathCursor *, int, float, float, float, float);
 void PathCursor_SetIndex(PathCursor *, int);
 void Waypoint_Advance(PathCursor *);

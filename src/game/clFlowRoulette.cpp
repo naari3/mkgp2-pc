@@ -11,6 +11,7 @@
    defined below in reverse address order. The weak FlowChildOwner dtor
    (__dt__14FlowChildOwnerFv) is emitted right after the constructor, which needs it for
    its exception cleanup. */
+#include "game/ItemDisplay.h"
 #include "game/clFlow.h"
 #include "game/MenuInput.h"
 #include "game/GameIds.h"
@@ -20,7 +21,7 @@
 #include "game/types/PlayerData.h"
 #include "game/types/clFlowProcess.h"
 #include "game/types/InputState.h"
-#include "game/types/SpriteNodeInfo.h"
+#include "game/types/SpriteAnimSample.h"
 
 void operator delete(void *) throw();
 
@@ -41,20 +42,18 @@ extern int g_gameMode;
 extern PlayerData g_playerData;
 extern unsigned char g_roundItemChoices[4];
 void SetSyncTarget(int);
-void *ItemDisplay_GetOrCreate();
-void ItemDisplay_Start(void *, int);
-void ItemDisplay_Update(void *);
-void ItemDisplay_Stop(void *);
-void ItemDisplay_Destroy();
+
+
+
 unsigned char PreloadResource(int);
 void TexMgr_SetTexture(TextManager *, const char *, ...);
 void TexMgr_Apply(TextManager *);
 void TexMgr_ApplyAlign(TextManager *);
 void TexMgr_SetPos(TextManager *, float, float);
 void SpriteGroup_CreateOrInit(SpriteAnimHandle **, const int *, int, float, float);
-void SpriteAnimParamBlock_Reload(SpriteAnimHandle *, int);
+
 void SpriteAnimParamBlock_SetAnimParamCached(SpriteAnimHandle *, int, int);
-void SpriteAnimParamBlock_SetKey(SpriteAnimHandle *, int, int);
+
 void ResCtrl_Clear(ResCtrl *);
 int SpriteHandle_CreateDefault(ResCtrl *, int);
 void SpriteHandle_SetActiveFlag(int, int);
@@ -63,7 +62,7 @@ void SpriteHandle_RecomputeCull(int);
 void SpriteHandle_Destroy(int);
 void TextRenderer_Draw(void *, void *, int);
 void *TextRenderer_GetInstance(void);
-void ItemDisplay_Draw(void *);
+
 int ItemUnlock_Get(int, int);
 int PlayerData_ResolveUnlockedIdByIndex(void *, int);
 void SpritePairOwner_Tick(SpritePairOwner *);
@@ -179,7 +178,7 @@ clFlowRoulette::clFlowRoulette() : timeLeft((-1.0f))
     InitBGM();
     SetupBgSprites(1);
     ItemDisplay_GetOrCreate();
-    ItemDisplay_Start(ItemDisplay_GetOrCreate(), 0x1AE7);
+    ItemDisplay_GetOrCreate()->Start(0x1AE7);
     PreloadResource(0x17AB);
     ticks = 0;
     stage = 0;
@@ -268,7 +267,7 @@ clFlowRoulette::~clFlowRoulette()
 {
     DestroyRumbleController();
     FlowTimer_Set((-1.0f));
-    ItemDisplay_Stop(ItemDisplay_GetOrCreate());
+    ItemDisplay_GetOrCreate()->Stop();
     ItemDisplay_Destroy();
     for (int i = 0; i < 3; ++i) {
         for (int j = 0; j < 4; ++j) {
@@ -293,7 +292,7 @@ clFlowRoulette::~clFlowRoulette()
             groups[i] = 0;
         }
     }
-    for (int i = 0; i < 1; ++i) SpriteHandle_Destroy(sprite[i]);
+    for (int i = 0; i < SPRITE_COUNT; ++i) SpriteHandle_Destroy(sprite[i]);
     for (int i = 0; i < 3; ++i) {
         if (random[i]) {
             delete random[i];
@@ -327,7 +326,7 @@ int clFlowRoulette::Update() {
             self->groups[2]->sprite->alpha = alpha;
         }
         if (self->intro == 16) {
-            SpriteAnimParamBlock_Reload(self->groups[3], 70);
+            self->groups[3]->Reload(70);
             SpriteAnim_SetFlag(self->groups[3]->sprite, 1);
             if (self->stage == 0) {
                 SpriteGroup_CreateOrInit(&self->groups[4], &sRouletteResultId, 1, 320.0f, 210.0f);
@@ -356,11 +355,11 @@ int clFlowRoulette::Update() {
             roll->counter = 6;
         }
         item = cursor->random[0]->last;
-        SpriteAnimParamBlock_SetKey(cursor->groups[0], 0x13b9, Item_GetIconSprite(item, 0));
+        cursor->groups[0]->SetKey(0x13b9, Item_GetIconSprite(item, 0));
         value = Item_GetOverlayIcon(item);
-        SpriteAnimParamBlock_SetKey(cursor->groups[0], 0x1e1d, value < 0 ? -1 : value + 0x1e1d);
+        cursor->groups[0]->SetKey(0x1e1d, value < 0 ? -1 : value + 0x1e1d);
         value = Item_GetTier(item);
-        SpriteAnimParamBlock_SetKey(cursor->groups[0], 0x17a4, value < 0 ? -1 : value + 0x17a3);
+        cursor->groups[0]->SetKey(0x17a4, value < 0 ? -1 : value + 0x17a3);
     }
     clFlowRoulette *animCursor;
     for (i = 0, animCursor = self; i < 5; ++i, animCursor = (clFlowRoulette *)((char *)animCursor + 4)) {
@@ -374,7 +373,7 @@ int clFlowRoulette::Update() {
     } else self->timeLeft = (-1.0f);
     FlowTimer_Set(self->timeLeft);
     FlowTimer_UpdateDigits();
-    ItemDisplay_Update(ItemDisplay_GetOrCreate());
+    ItemDisplay_GetOrCreate()->Update();
     return self->Decide();
 }
 
@@ -394,7 +393,7 @@ void clFlowRoulette::Draw() {
         for (j = 0; j < 4; j++) TextRenderer_Draw(ctx, this->textures[i][j], 5);
     }
     this->child.payload->Draw();
-    ItemDisplay_Draw(ItemDisplay_GetOrCreate());
+    ItemDisplay_GetOrCreate()->Draw();
 }
 
 /* clFlowRoulette::Decide @ 0x801CB818: stop the reels one by one (button or
@@ -411,7 +410,7 @@ int clFlowRoulette::Decide() {
         ++self->stage;
         if(self->stage==1) {
             if(self->groups[4]) {
-                SpriteAnimParamBlock_Reload(self->groups[4],0x54);
+                self->groups[4]->Reload(0x54);
                 self->groups[4]->sprite->layer=6;
                 SpriteAnim_SetFlag(self->groups[4]->sprite,0);
             }
@@ -441,7 +440,7 @@ int clFlowRoulette::Decide() {
             self->textures[1][1]->color=0xFFFFFFFF;
             self->textures[1][2]->color=0xFFFFFFFF;
             self->textures[1][3]->color=0xFFFFFFFF;
-            SpriteAnimParamBlock_Reload(self->groups[3],0x45);
+            self->groups[3]->Reload(0x45);
             SpriteHandle_SetCornerAlpha(self->sprite[0],0);
         } else if(self->countdown==0) {
             SetRumbleOutput(0,0);
@@ -479,17 +478,17 @@ void clFlowRoulette::CommitSlotAnim(int slot, int item)
 {
     Sprite *sprite;
     float savedTime;
-    SpriteNodeInfo pos;
+    SpriteAnimSample pos;
     int n;
     int i;
 
-    SpriteAnimParamBlock_Reload(this->groups[slot], 0x53);
+    this->groups[slot]->Reload(0x53);
     SpriteAnim_Preload(this->groups[slot]->sprite);
-    SpriteAnimParamBlock_SetKey(this->groups[slot], 0x13B9, Item_GetIconSprite(item, 0));
+    this->groups[slot]->SetKey(0x13B9, Item_GetIconSprite(item, 0));
     n = Item_GetOverlayIcon(item);
-    SpriteAnimParamBlock_SetKey(this->groups[slot], 0x1E1D, n < 0 ? -1 : n + 0x1E1D);
+    this->groups[slot]->SetKey(0x1E1D, n < 0 ? -1 : n + 0x1E1D);
     n = Item_GetTier(item);
-    SpriteAnimParamBlock_SetKey(this->groups[slot], 0x17A4, n < 0 ? -1 : n + 0x17A3);
+    this->groups[slot]->SetKey(0x17A4, n < 0 ? -1 : n + 0x17A3);
 
     for (i = 0; i < 4; i++) {
         this->textures[slot][i]->color = 0xFFFFFF00;
@@ -500,13 +499,13 @@ void clFlowRoulette::CommitSlotAnim(int slot, int item)
     sprite = this->groups[slot]->sprite;
     Sprite_SetAnimTime(sprite, SpriteAnim_GetLength(sprite));
 
-    SpriteAnim_Sample(this->groups[slot]->sprite, 0x1ECD, (SpriteAnimSample *)(&pos));
+    SpriteAnim_Sample(this->groups[slot]->sprite, 0x1ECD, &pos);
     TexMgr_SetPos(this->textures[slot][0], pos.x, pos.y);
-    SpriteAnim_Sample(this->groups[slot]->sprite, 0x1ECF, (SpriteAnimSample *)(&pos));
+    SpriteAnim_Sample(this->groups[slot]->sprite, 0x1ECF, &pos);
     TexMgr_SetPos(this->textures[slot][1], pos.x, pos.y);
-    SpriteAnim_Sample(this->groups[slot]->sprite, 0x1ED1, (SpriteAnimSample *)(&pos));
+    SpriteAnim_Sample(this->groups[slot]->sprite, 0x1ED1, &pos);
     TexMgr_SetPos(this->textures[slot][2], pos.x, pos.y);
-    SpriteAnim_Sample(this->groups[slot]->sprite, 0x1ED3, (SpriteAnimSample *)(&pos));
+    SpriteAnim_Sample(this->groups[slot]->sprite, 0x1ED3, &pos);
     TexMgr_SetPos(this->textures[slot][3], pos.x, pos.y);
 
     Sprite_SetAnimTime(this->groups[slot]->sprite, savedTime);

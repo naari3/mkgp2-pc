@@ -6,6 +6,7 @@
  */
 
 #include "game/DemoKartScene.h"
+#include "game/Terrain.h"
 #include "game/types/clCGameDemo.h"
 /* The model file, the camera path joint and the coin joint prefix. */
 char *g_demoYIDatName = "challenge_demo_YI.dat";
@@ -31,8 +32,6 @@ void CoinSystem_TimedUpdate(void);
 void CoinSystem_Shutdown(void);
 void CoinRows_CollectAll(void);
 const char *GetCollisionFilename(void);
-void Collision_SetGlobalData(void *data, int arg);
-void CollisionFile_Destroy(CollisionFile *c, int del);
 void CoinSystem_Init(DemoCoinSet *coins, int arg);
 }
 
@@ -97,10 +96,10 @@ clCGameDemoYI::~clCGameDemoYI() {
     SetPlayerCarObject(0);
     SetCourseScene3D(0);
     delete scene;
-    CollisionFile_Destroy(collision, 1);
+    delete collision;
     delete normal;
     delete tornado;
-    KartDriver_Dtor(driver, 1);
+    delete driver;
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
     ClRomTable_PurgeAll();
@@ -119,7 +118,7 @@ int clCGameDemoYI::Update() {
             return 0xF;
         }
     }
-    Object_SetAnimFrame(normal, time);
+    normal->SetAnimFrame(time);
     clNormal3D_Exec(normal);
     {
         clACamera *s = scene;
@@ -173,7 +172,7 @@ void clCGameDemoYI::Draw() {
     if (scene->Ready() == 1) {
         clDrawMan_Buckets_Reset(GetDrawMan());
         TransparentDraw_SortAndDispatch();
-        CObj_DebugVizPathFlush(scene);
+        scene->DebugFlush();
         LineBuffer buf = *CObj_GetLineBufferPtr(scene);
         buf.rect[0] += 20.0f;
         buf.rect[1] += 20.0f;

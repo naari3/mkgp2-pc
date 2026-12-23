@@ -2,11 +2,24 @@
  * clHidaka and clHidaka_test01..13 own compiler-emitted vtables and RTTI.
  * The unconverted test00 scene keeps its existing external table. */
 
+#include <dolphin/gx/GXEnum.h>
 #include "game/sprite/Sprite.h"
+#include "game/GameIds.h"
+#include "game/InputButtons.h"
+#include "game/ItemTables.h"
+#include "game/clGame.h"
+#include "game/Debug.h"
+#include "game/MemoryManager_Alloc.h"
+#include "game/Scene3D.h"
+#include "game/SpriteHandle.h"
+#include "game/ItemObjectManager.h"
+#include "game/clNormal3D.h"
+#include "game/MathLib.h"
 #include "game/misc3d/Draw2D.h"
 #include "game/types/size_t.h"
 #include "game/ItemModelTables.h"
 #include "game/types/clNormal3D.h"
+#include "game/types/clCSModel.h"
 #include "game/types/clInputInterface.h"
 typedef clInputInterface InputPlayer;
 
@@ -116,48 +129,25 @@ typedef struct ScaleVec {
 } ScaleVec;
 
 extern "C" {
-extern void *Alloc(unsigned long size);
-extern void MemoryManager_TimedFree(void *p);
 extern void *GetInputManager(void);
 extern InputPlayer *InputMgr_GetPlayer(void *mgr, int idx);
 extern void OverlayText(int layer, int flag, int row, char *fmt, ...);
 extern void Frame_SetClearColor(int r, int g, int b, int a);
-extern void PreloadResource(int id);
-extern void ReleaseResource(int id);
 extern void DrawManager_GetOrCreate(void);
-extern void SpriteHandle_ResetAll(void);
 extern void DMAChannelManager_Init(void);
 extern void SoundChannels_ClearAll(void);
-extern void ItemObjectManager_Init(void);
 extern void CourseObjectManager_Init(void);
 extern void TEXLoadPalette_Retry(PaletteSet *set, char *name);
 extern PaletteEntry *TEXGetPaletteEntry(void *pal, int i);
 extern void TEXBindPaletteEntry_CI(void *pal, void *rgb, void *ci, int color, int i);
 extern void TEXBindPaletteEntry_RGB(void *pal, void *rgb, int i);
-extern void *AllocArray(unsigned long size);
-extern void ResCtrl_Clear(ResCtrl *r);
-extern int SpriteHandle_CreateDefault(ResCtrl *r, int type);
-extern void SpriteHandle_DrawOnce(ResCtrl *r, int type);
-extern void __ct__10clNormal3DFPCcUc(void *p, char *name, int a);
-extern void SpriteHandle_DrawAllLayersThunk2(void);
-extern void SetTimerModeEnabled(int on);
-extern void SetReverseRoundFlag(int on);
 extern void CardReward_Pick(int a, int b);
 extern int CardReward_GetItem(void);
 extern void PreviewModel_InitLists(void);
 extern void PreviewModel_FreeLists(void);
 extern ScaleVec *Item_GetDisplayXform(int item);
-extern void *ItemRes_LookupByKey_Thunk(int item);
-extern void __ct__9clCSModelFPvUc(void *p, void *res, int a);
-extern void clCSModel_SetScreenScale(DbgModel *p, float a, float b);
-extern void clCSModel_SetScreenPos(DbgModel *p, float a, float b);
-extern void clCSModel_SetPos(DbgModel *p, float x, float y, float z);
-extern void clCSModel_SetRotation(DbgModel *p, float x, float y, float z);
-extern void clCSModel_SetScale(DbgModel *p, float x, float y, float z);
-extern void clCSModel_SetAlpha(DbgModel *p, float t);
-extern void PreviewModel_Queue(DbgModel *p, int a);
+extern void PreviewModel_Queue(clCSModel *p, int a);
 extern void PreviewModel_RenderLayer(int a);
-extern int Item_GetIconSprite(int item, int a);
 extern void ItemShowcase_dtor(void *p, int flag);
 extern void ItemShowcase_Draw(void *p);
 extern unsigned char ItemShowcase_Update(void *p);
@@ -227,17 +217,9 @@ extern void GXLoadPosMtxImm(float m[3][4], int id);
 extern void GXSetCurrentMtx(int id);
 extern void GXSetAlphaCompare(int a, int b, int c, int d, int e);
 extern void GXSetChanCtrl(int a, int b, int c, int d, int e, int f, int g);
-extern void Object_SetColorRGBA(void *o, int a, float r, float g, float b, float al);
-extern void Object_SetJObjPositionXYZ(void *o, float x, float y, float z);
-extern void Object_SetJObjScaleXYZ(void *o, float x, float y, float z);
-extern void clNormal3D_Exec(void *o);
-extern void Object_DriveAnimMatrix(void *o);
-extern void Object_RenderJObjTree(void *o, int a);
 extern void DbgScene_DrawTexturedQuad(PaletteSet *set, ResCtrl *r, int a);
 extern void AnimState_Reset(void *anim, void *src);
 extern unsigned char AnimState_Step(void *anim);
-extern float Rand_RangeFloat(float lo, float hi);
-extern void SpriteHandle_Destroy(int h);
 extern void DbgScene_PreloadResourceTree(ResNode *tree);
 extern unsigned char g_dbgParticleResTree[];
 extern Particle g_dbgParticles[500];
@@ -300,44 +282,15 @@ extern "C" {
 extern char g_tplTestStageNames[];
 extern DbgModel *g_itemBoxManager;
 extern DbgModel *g_drawManager;
-extern void CourseEnvironment_Dtor(void *p, int flag);
-extern void Object_DtorWithGXSync(void *p, int flag);
-extern void ItemObjectManager_Reset(void);
 extern void VfxSlotMgr_Shutdown(void);
 extern void ClRomTable_PurgeAll(void);
 extern void SceneDrawList_Reset(void);
 extern void clDrawMan_Buckets_Reset(DbgModel *m);
 extern void clDrawMan_EndFrame_NoOp(DbgModel *m);
 extern void clDrawMan_Buckets_Dispatch(DbgModel *m);
-extern void CourseEnvironment_RenderObjects_Timed(void *e);
-extern void CourseEnvironment_RenderSubsystemPass2_Timed(void *e);
 extern void clItemBoxManager_Draw(DbgModel *m);
 extern void clItemBoxManager_Update(DbgModel *m);
-extern void Object_SetJObjFlagsAll(void *o, int flags);
-extern void Object_SetJObjPositionVec(void *o, Vec3 *v);
-extern void CourseEnvironment_Ctor(void *p);
-extern KartModelFiles *GetKartModelNameEntry(int charId, int variant);
-extern void GetStartPosition(int a, float *x, float *y, float *z);
-extern float GetCourseStartYaw(void);
-extern void GetSpawnPosition(Vec3 *out, float x, float y, float z);
-extern void Vec2_RotateX(Vec3 *dst, Vec3 *src, float a);
-extern void Vec2_RotateY(Vec3 *dst, Vec3 *src, float a);
-extern void Vec3_Add_DestFirst(Vec3 *dst, Vec3 *a, Vec3 *b);
-extern void Vec3_Subtract_DestFirst(Vec3 *dst, Vec3 *a, Vec3 *b);
-extern void Vec3_Copy(Vec3 *dst, Vec3 *src);
-extern void Vec3_Lerp(Vec3 *dst, Vec3 *a, Vec3 *b, float t);
-extern float Vec3_HorizontalYawTo(Vec3 *a, Vec3 *b);
-extern float Vec3_PitchTo(Vec3 *a, Vec3 *b);
-extern float Vec3_DistanceSqrt(Vec3 *a, Vec3 *b);
-extern float BuildOrientationFromYaw(float a);
-extern void *GetCourseBgmEntry(void);
 extern void SoundDriver_GetOrCreate(void *table);
-extern void DebugPrintf(char *fmt, ...);
-extern void CObj_LoadIntoGX(clCamera *s, Vec3 *v);
-extern void CObj_ApplyViewport(clCamera *s, Vec3 *v);
-extern void SetCourseScene3D(clCamera *s);
-extern void CourseEnvironment_UpdateAndCullZones_Timed(void *e);
-extern float FAbs_FloatAsDouble(float x);
 extern void DbgScene03_TplTest_PollInput(clHidaka_test02 *s);
 extern void DbgScene03_TplTest_SelectStage(clHidaka_test02 *s);
 extern void DbgScene03_TplTest_UpdateCamera(clHidaka_test02 *s);
@@ -371,16 +324,7 @@ class MenuJointView {
 public:
     MenuJointView(int, int);
 };
-class MenuInputManager {
-    char opaque[0x37C];
-public:
-    MenuInputManager();
-};
-class MenuItemModel {
-    char opaque[0x20];
-public:
-    MenuItemModel(void *, int);
-};
+#include "game/types/CourseEnvironment.h"
 
 class clHidaka_test00 : public clHidaka_base {
 public:
@@ -449,9 +393,9 @@ public:
     Vec3 a;
     Vec3 b;
     Vec3 c;
-    void *env;
+    CourseEnvironment *env;
     clCamera *scene;
-    void *obj;
+    clNormal3D *obj;
 public:
     clHidaka_test02() {
         DrawManager_GetOrCreate();
@@ -609,9 +553,9 @@ public:
 static inline void SetupRaceDefaults(void)
 {
     SetTimerModeEnabled(1);
-    g_gameMode = 0;
-    g_ccClass = 0;
-    g_cupId = 1;
+    g_gameMode = GAMEMODE_GP;
+    g_ccClass = CCCLASS_50;
+    g_cupId = CUP_MR;
     g_longRoundFlag = 0;
     SetReverseRoundFlag(0);
     g_courseVariantIdx = 0;
@@ -625,7 +569,7 @@ public:
     virtual void Draw();
     virtual ~clHidaka_test12();
     int item;
-    DbgModel *model;
+    clCSModel *model;
     int flags;
 public:
     clHidaka_test12() {
@@ -635,18 +579,16 @@ public:
         p->item = CardReward_GetItem();
         if (p->flags & 1) {
             ScaleVec *v;
-            void *m;
             PreviewModel_InitLists();
             v = Item_GetDisplayXform(p->item);
-            m = new MenuItemModel(ItemRes_LookupByKey_Thunk(p->item), 1);
-            p->model = (DbgModel *)m;
-            clCSModel_SetScreenScale(p->model, 0.0f, 1.0f);
-            clCSModel_SetScreenPos(p->model, 114.0f, 358.0f);
-            clCSModel_SetPos(p->model, 0.02f * v->a[0], 0.02f * v->a[1], 0.02f * v->a[2]);
-            clCSModel_SetRotation(p->model, 0.017453292f * v->b[0], 0.017453292f * v->b[1], 0.017453292f * v->b[2]);
+            p->model = new clCSModel(ItemRes_LookupByKey_Thunk(p->item), 1);
+            p->model->SetScreenScale(0.0f, 1.0f);
+            p->model->SetScreenPos(114.0f, 358.0f);
+            p->model->SetPos(0.02f * v->a[0], 0.02f * v->a[1], 0.02f * v->a[2]);
+            p->model->SetRotation(0.017453292f * v->b[0], 0.017453292f * v->b[1], 0.017453292f * v->b[2]);
             {
                 float s = 0.02f * v->c;
-                clCSModel_SetScale(p->model, s, s, s);
+                p->model->SetScale(s, s, s);
             }
             PreloadResource(0x14E2);
         }
@@ -697,11 +639,11 @@ static inline void DbgScene_Setup2D(void)
     float d;
 
     GXSetZCompLoc(0);
-    GXSetZMode(0, 7, 1);
-    GXSetCullMode(2);
+    GXSetZMode(0, GX_ALWAYS, 1);
+    GXSetCullMode(GX_CULL_BACK);
     GXSetViewport(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1.0f);
     C_MTXOrtho(proj, 240.0f, -240.0f, -320.0f, 320.0f, 100.0f, 1000.0f);
-    GXSetProjection(proj, 1);
+    GXSetProjection(proj, GX_ORTHOGRAPHIC);
     GXSetScissor(0, 0, 0x280, 0x1E0);
     up.x = 0.0f;
     up.y = -1.0f;
@@ -714,10 +656,10 @@ static inline void DbgScene_Setup2D(void)
     at.y = eye.y;
     at.z = up.x;
     C_MTXLookAt(view, &eye, &up, &at);
-    GXLoadPosMtxImm(view, 0);
-    GXSetCurrentMtx(0);
-    GXSetAlphaCompare(4, 0, 1, 4, 0);
-    GXSetChanCtrl(4, 0, 1, 1, 0, 0, 2);
+    GXLoadPosMtxImm(view, GX_PNMTX0);
+    GXSetCurrentMtx(GX_PNMTX0);
+    GXSetAlphaCompare(GX_GREATER, 0, GX_AOP_OR, GX_GREATER, 0);
+    GXSetChanCtrl(GX_COLOR0A0, 0, GX_SRC_VTX, GX_SRC_VTX, 0, GX_DF_NONE, GX_AF_NONE);
 }
 
 static inline void Particle_Reset(Particle *e, void *anim)
@@ -897,20 +839,20 @@ extern "C" void DbgScene_DrawTexturedQuad(PaletteSet *set, ResCtrl *r, int idx)
     float w;
     float h;
 
-    GXSetBlendMode(1, 4, 5, 0xF);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_SET);
     GXSetNumTexGens(1);
-    GXSetTexCoordGen2(0, 1, 4, 0x3C, 0, 0x7D);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
     GXSetNumChans(1);
     GXSetNumTevStages(1);
-    GXSetTevOrder(0, 0, 0, 4);
-    GXSetTevOp(0, 0);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GXSetTevOp(GX_TEVSTAGE0, GX_MODULATE);
     GXClearVtxDesc();
-    GXSetVtxDesc(9, 1);
-    GXSetVtxAttrFmt(0, 9, 0, 4, 0);
-    GXSetVtxDesc(0xB, 1);
-    GXSetVtxAttrFmt(0, 0xB, 1, 5, 0);
-    GXSetVtxDesc(0xD, 1);
-    GXSetVtxAttrFmt(0, 0xD, 1, 4, 0);
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_F32, 0);
+    GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+    GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
     e = (TexPalEntry *)TEXGetPaletteEntry(set->pal, idx);
     if (e->ci != 0) {
         int k;
@@ -923,15 +865,15 @@ extern "C" void DbgScene_DrawTexturedQuad(PaletteSet *set, ResCtrl *r, int idx)
             GXLoadTlut(set->ci + idx * 0xC, set->color);
             g_dbgLoadedTlut[k] = set->ci;
         }
-        GXLoadTexObj(set->rgb + idx * 0x20, 0);
+        GXLoadTexObj(set->rgb + idx * 0x20, GX_TEXMAP0);
     } else {
-        GXLoadTexObj(set->rgb + idx * 0x20, 0);
+        GXLoadTexObj(set->rgb + idx * 0x20, GX_TEXMAP0);
     }
     w = e->tex->width;
     h = e->tex->height;
     x = r->x;
     y = r->y;
-    GXBegin(0x80, 0, 4);
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     {
         float zero = 0.0f;
         float one = 1.0f;
@@ -990,11 +932,11 @@ unsigned char clHidaka_test00::Update()
         return 1;
     }
     prev = g_dbgSprMng2TestResId;
-    if (pad->IsPressed(0x20) || (pad->IsHeld(0x20) && pad->IsHeld(1))) {
+    if (pad->IsPressed(INPUT_STEER_PLUS) || (pad->IsHeld(INPUT_STEER_PLUS) && pad->IsHeld(1))) {
         if (++g_dbgSprMng2TestResId >= 0x2B00) {
             g_dbgSprMng2TestResId = 0;
         }
-    } else if (pad->IsPressed(0x10) || (pad->IsHeld(0x10) && pad->IsHeld(1))) {
+    } else if (pad->IsPressed(INPUT_STEER_MINUS) || (pad->IsHeld(INPUT_STEER_MINUS) && pad->IsHeld(1))) {
         if (--g_dbgSprMng2TestResId <= -1) {
             g_dbgSprMng2TestResId = 0x2AFF;
         }
@@ -1163,35 +1105,35 @@ extern "C" void DbgScene03_TplTest_PollInput(clHidaka_test02 *self)
         vp = 1.25f * (pos - 0.2f);
     }
     if (useZ) {
-        if (pad->IsPressed(0x10) == 1) {
+        if (pad->IsPressed(INPUT_STEER_MINUS) == 1) {
             self->b13 = 1;
         }
-        if (pad->IsPressed(0x20) == 1) {
+        if (pad->IsPressed(INPUT_STEER_PLUS) == 1) {
             self->b14 = 1;
         }
         self->zoomP = vn;
         self->zoomN = vp;
     } else if (useY) {
-        if (pad->IsPressed(0x10) == 1) {
+        if (pad->IsPressed(INPUT_STEER_MINUS) == 1) {
             self->b11 = 1;
         }
-        if (pad->IsPressed(0x20) == 1) {
+        if (pad->IsPressed(INPUT_STEER_PLUS) == 1) {
             self->b12 = 1;
         }
         self->pitchP = vn;
         self->pitchN = vp;
     } else {
-        if (pad->IsPressed(0x10) == 1) {
+        if (pad->IsPressed(INPUT_STEER_MINUS) == 1) {
             self->inc = 1;
         }
-        if (pad->IsPressed(0x20) == 1) {
+        if (pad->IsPressed(INPUT_STEER_PLUS) == 1) {
             self->dec = 1;
         }
         self->yawP = vn;
         self->yawN = vp;
     }
     if (pad->IsPressed(0x2000) == 1) {
-        if (pad->IsHeld(0x100) == 1 && pad->IsHeld(0x200) == 1) {
+        if (pad->IsHeld(INPUT_ACCEL) == 1 && pad->IsHeld(INPUT_BRAKE) == 1) {
             self->save = 1;
         } else {
             self->next = 1;
@@ -1248,28 +1190,28 @@ extern "C" void DbgScene03_TplTest_SelectStage(clHidaka_test02 *self)
     case 0:
         OverlayText(2, 2, row++, STR(0x618));
         break;
-    case 1:
+    case CUP_MR:
         OverlayText(2, 2, row++, STR(0x624));
         break;
-    case 2:
+    case CUP_DK:
         OverlayText(2, 2, row++, STR(0x638));
         break;
-    case 3:
+    case CUP_WC:
         OverlayText(2, 2, row++, STR(0x648));
         break;
-    case 4:
+    case CUP_PC:
         OverlayText(2, 2, row++, STR(0x658));
         break;
-    case 5:
+    case CUP_KP:
         OverlayText(2, 2, row++, STR(0x668));
         break;
-    case 6:
+    case CUP_RB:
         OverlayText(2, 2, row++, STR(0x678));
         break;
-    case 7:
+    case CUP_YI:
         OverlayText(2, 2, row++, STR(0x688));
         break;
-    case 8:
+    case CUP_DN:
         OverlayText(2, 2, row++, STR(0x698));
         break;
     }
@@ -1319,7 +1261,7 @@ extern "C" void DbgScene03_TplTest_UpdateCamera(clHidaka_test02 *self)
         g_longRoundFlag = self->lr;
         SetReverseRoundFlag(self->rev);
         g_courseVariantIdx = self->variant;
-        self->env = new MenuInputManager;
+        self->env = new CourseEnvironment;
         self->scene = new clCamera(GetKartModelNameEntry(0, -1)->full);
         GetStartPosition(0, &self->pos.x, &self->pos.y, &self->pos.z);
         self->pos.y += 20.0f;
@@ -1440,11 +1382,11 @@ extern "C" void DbgScene03_TplTest_UpdateCamera(clHidaka_test02 *self)
     CObj_ApplyViewport(self->scene, &self->target);
     SetCourseScene3D(self->scene);
     clItemBoxManager_Update(ItemBoxMan());
-    CourseEnvironment_UpdateAndCullZones_Timed(self->env);
+    self->env->UpdateAndCullZones_Timed();
     if (self->quit) {
         delete g_itemBoxManager;
         g_itemBoxManager = 0;
-        CourseEnvironment_Dtor(self->env, 1);
+        delete self->env;
         self->env = 0;
         delete self->scene;
         self->scene = 0;
@@ -1461,10 +1403,10 @@ void clHidaka_test02::Draw()
     if (self->scene != 0 && self->env != 0 && self->scene->Ready()) {
         clDrawMan_Buckets_Reset(DrawMan());
         self->scene->DebugFlush();
-        CourseEnvironment_RenderObjects_Timed(self->env);
-        CourseEnvironment_RenderSubsystemPass2_Timed(self->env);
+        self->env->RenderObjects_Timed();
+        self->env->RenderSubsystemPass2_Timed();
         clItemBoxManager_Draw(ItemBoxMan());
-        Object_SetJObjFlagsAll(self->obj, 0x800);
+        self->obj->SetJObjFlagsAll(0x800);
         Object_SetJObjPositionVec(self->obj, &self->target);
         Object_SetJObjScaleXYZ(self->obj, 1.0f, 1.0f, 1.0f);
         Object_DriveAnimMatrix(self->obj);
@@ -1481,7 +1423,7 @@ clHidaka_test02::~clHidaka_test02()
 {
     clHidaka_test02 *self = this;
     if (self->env != 0) {
-        CourseEnvironment_Dtor(self->env, 1);
+        delete self->env;
     }
     if (self->scene != 0) {
         delete self->scene;
@@ -1534,36 +1476,36 @@ void clHidaka_test03::Draw()
         SpriteHandle_DrawAllLayersThunk2();
     }
     DbgScene_Setup2D();
-    GXSetBlendMode(1, 4, 5, 0xF);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_SET);
     GXSetNumTexGens(2);
-    GXSetTexCoordGen2(0, 1, 4, 0x3C, 0, 0x7D);
-    GXSetTexCoordGen2(1, 1, 5, 0x3C, 0, 0x7D);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    GXSetTexCoordGen2(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX1, GX_IDENTITY, 0, GX_PTIDENTITY);
     GXSetNumChans(1);
     GXSetNumTevStages(2);
-    GXSetTevOrder(0, 0, 0, 4);
-    GXSetTevOrder(1, 1, 1, 0xFF);
-    GXSetTevOp(0, 0);
-    GXSetTevColorIn(1, 0, 0xF, 0xF, 0xF);
-    GXSetTevColorOp(1, 0, 0, 0, 1, 0);
-    GXSetTevAlphaIn(1, 7, 4, 0, 7);
-    GXSetTevAlphaOp(1, 0, 0, 0, 1, 0);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GXSetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP1, GX_COLOR_NULL);
+    GXSetTevOp(GX_TEVSTAGE0, GX_MODULATE);
+    GXSetTevColorIn(GX_TEVSTAGE1, GX_CC_CPREV, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
+    GXSetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    GXSetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV, GX_CA_ZERO);
+    GXSetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
     GXClearVtxDesc();
-    GXSetVtxDesc(9, 1);
-    GXSetVtxAttrFmt(0, 9, 0, 4, 0);
-    GXSetVtxDesc(0xB, 1);
-    GXSetVtxAttrFmt(0, 0xB, 1, 5, 0);
-    GXSetVtxDesc(0xD, 1);
-    GXSetVtxAttrFmt(0, 0xD, 1, 4, 0);
-    GXSetVtxDesc(0xE, 1);
-    GXSetVtxAttrFmt(0, 0xE, 1, 4, 0);
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_F32, 0);
+    GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+    GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+    GXSetVtxDesc(GX_VA_TEX1, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX1, GX_TEX_ST, GX_F32, 0);
     set = &g_dbgAkabeiPalette;
     e0 = (TexPalEntry *)TEXGetPaletteEntry(set->pal, 0);
     e1 = (TexPalEntry *)TEXGetPaletteEntry(g_dbgAkabeiPalette.pal, 1);
-    GXLoadTexObj(g_dbgAkabeiPalette.rgb, 0);
+    GXLoadTexObj(g_dbgAkabeiPalette.rgb, GX_TEXMAP0);
     if (e0->ci != 0) {
         GXLoadTlut(set->ci, 0);
     }
-    GXLoadTexObj(set->rgb + 0x20, 1);
+    GXLoadTexObj(set->rgb + 0x20, GX_TEXMAP1);
     if (e1->ci != 0) {
         GXLoadTlut(set->ci + 0xC, 1);
     }
@@ -1585,7 +1527,7 @@ void clHidaka_test03::Draw()
     uv[2][1] = 1.0f;
     uv[3][0] = 0.0f;
     uv[3][1] = 1.0f;
-    GXBegin(0x80, 0, 4);
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     for (i = 0; i < 4; i++) {
         Vtx(pos[i], uv[i]);
     }
@@ -1837,7 +1779,7 @@ unsigned char clHidaka_test12::Update()
     }
     if (self->flags & 1) {
         Draw2D_SpriteAlpha(0, 113.0f, 374.0f, 1.0f, 0x14E2, 0);
-        clCSModel_SetAlpha(self->model, 1.0f);
+        self->model->SetAlpha(1.0f);
         PreviewModel_Queue(self->model, 7);
     }
     if (self->flags & 2) {

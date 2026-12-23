@@ -3,9 +3,8 @@
 
 /*
  * DemoRace (0x5C bytes): the one-kart race the attract play demo runs, owned
- * by clCSScenePlayDemo (game/types/clCSScenePlayDemo.h). DemoRace_Init is its
- * constructor, DemoRace_Tick / Draw its frame, DemoRace_Destroy its
- * destructor (game/clCSScenePlayDemo.cpp). It replays recorded inputs from
+ * by clCSScenePlayDemo (game/types/clCSScenePlayDemo.h). Tick and Draw are
+ * its frame (game/clCSScenePlayDemo.cpp). It replays recorded inputs from
  * playlog*.bin, or records them when started in record mode.
  */
 struct HSD_LObj;
@@ -20,7 +19,7 @@ struct FinalLapBanner;
 struct clObjCollChecker;
 struct AISystem;
 
-/* One frame of recorded input; DemoRace_Destroy prints them as a table. */
+/* One frame of recorded input; the destructor prints them as a table. */
 struct DemoInput {
     float steer, pedal, brake;
     int buttons;
@@ -55,19 +54,11 @@ struct DemoRace {
     int heldItemFrames;       /* 0x54 */
     int pad58;
 #ifdef __cplusplus
-    DemoRace(void *desc, int record); /* DemoRace_Init */
-    ~DemoRace();                      /* DemoRace_Destroy */
+    DemoRace(void *desc, int record); /* desc is the demo entry index */
+    ~DemoRace();
+    unsigned char Tick();
+    void Draw();
 #endif
 };
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-DemoRace *DemoRace_Destroy(DemoRace *self, short flag);
-unsigned char DemoRace_Tick(DemoRace *self);
-void DemoRace_Draw(DemoRace *self);
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* GAME_TYPES_DEMORACE_H */

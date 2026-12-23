@@ -10,6 +10,7 @@
  */
 
 #include "game/types/text_word.h"
+#include "game/clGame.h"
 #include "game/CoinMilestone.h"
 #include "game/FadeLogo.h"
 #include "game/types/CoinTimeTable.h"
@@ -103,6 +104,7 @@ static const CoinTimeTable kTimesRev = {{
 extern "C" const char * g_coinTicketTexts[10][2] = { kTicketChonmage, "Special", kTicketWanted, "Special", "アフロ", "Special", kTicketGeisha, "Special", kTicketKaizoku, "Special", "かぶと", "Special", kTicketKumachan, "Special", kTicketNekomimi, "Special", kTicketMagician, "Special", kTicketKyouryuu, "Special" };
 } /* extern "C" */
 
+#include "game/types/PlayerData.h"
 extern "C" {
 
 /* The bonuses of the last race; -1 = not awarded. */
@@ -115,14 +117,11 @@ int g_coinMilestoneRewardPos;
 int g_earnedCoins;
 int baseCoins;
 int g_coinMilageBeforeRace;
-extern int g_characterId;
 
 extern int g_coinMilestoneRewards[57];
 
 int GetCoinMilage(void *playerData);
-void CardReward_PickForCategory(int character);
-int CardReward_GetPicked(void);
-void PlayerData_GrantItem(void *playerData, int id, int on);
+#include "game/CardReward.h"
 #include "game/Debug.h"
 
 void SetCoinCount(int n) {
@@ -188,7 +187,7 @@ static inline int FindMilestone(int mileage) {
     return -1;
 }
 
-void CheckCoinMilestones(void *playerData, int add) {
+void CheckCoinMilestones(PlayerData *playerData, int add) {
     int i;
     int count;
     int end;
@@ -217,7 +216,7 @@ void CheckCoinMilestones(void *playerData, int add) {
                     id = 0;
                     DebugPrintf("Get item error!! Milage coin is %d  - imamura/CoinMilage.cpp , %d\n", mileage, 323);
                 } else {
-                    PlayerData_GrantItem(playerData, id, 1);
+                    playerData->GrantItem(id, 1);
                 }
                 g_coinMilestoneRewards[count++] = id;
             }
@@ -230,7 +229,7 @@ void CheckCoinMilestones(void *playerData, int add) {
     g_coinMilestoneRewards[count] = -1;
 }
 
-void CheckEarnedCoinMilestones(void *playerData) {
+void CheckEarnedCoinMilestones(PlayerData *playerData) {
     CheckCoinMilestones(playerData, g_earnedCoins);
 }
 
@@ -264,17 +263,9 @@ extern int extraBattleBonus;
 extern int battleBonus;
 extern int positionBonus;
 extern int winBonus;
-extern int g_ccClass;
-extern int g_gameMode;
-extern int g_cupId;
-extern int g_longRoundFlag;
-extern int g_reverseRoundFlag;
-extern unsigned char g_raceEnded;
 extern float g_totalRaceTime;
 #include "game/RoundResult.h"
 
-int GetCoinMilage(void *playerData);
-RankSlot *RankSlot_GetByIndex(int i);
 
 static inline int TimeRank(float d) {
     if (d < 0.0f) {
@@ -383,19 +374,11 @@ int CalcEarnedCoins(void) {
 #include "game/types/CoinTimeTable.h"
 
 
-
-
 #include "game/types/RankSlot.h"
 
 #include "game/types/PlayerData.h"
 
 extern "C" {
-
-extern const int g_coinMilestoneCharas[13];
-extern const int g_coinMilestoneTickets[10];
-extern const int g_coinTicketAnimIds[10];
-
-extern int winBonus;
 
 
 int CoinTicket_GetAnimId(int i) {
