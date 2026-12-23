@@ -42,6 +42,11 @@ public:
     typedef iterator const_iterator;
 
     list() : size_(0) { end_.prev_ = end_.next_ = &end_; }
+    /* n copies of a value (the lap list of clRecDisp.cpp is made this way) */
+    explicit list(size_type n, const T &value = T()) : size_(0) {
+        end_.prev_ = end_.next_ = &end_;
+        for (size_type i = 0; i < n; i++) push_back(value);
+    }
     list(const list &o) : size_(0) {
         end_.prev_ = end_.next_ = &end_;
         for (iterator i = o.begin(); i != o.end(); ++i) push_back(*i);
