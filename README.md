@@ -29,6 +29,9 @@ git merge upstream/main        # merge, do not rebase: main here is shared
 git push origin main
 ```
 
+A sync is more than the merge (patches to carry over, names, checks that the
+game still plays): the procedure is [`docs/port/upstream_sync.md`](docs/port/upstream_sync.md).
+
 Port code lives under `port/` and `docs/port/`, which upstream never touches.
 Aurora is a git submodule (`port/extern/aurora`); the matching build does not
 need it.

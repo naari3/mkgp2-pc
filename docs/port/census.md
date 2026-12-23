@@ -2143,3 +2143,69 @@ they replace.
 Verified on Linux only (32-bit rendering executable under Xvfb). Windows
 was not run; the fault does not depend on the system, so the crash is
 expected there too before the fix.
+
+## 48. Following upstream after the data naming and the unit joins (2026-12-23)
+
+Upstream mkgp2-decomp f5ede4665 (base of the last sync: a73a38231). Since
+then upstream joined more units, converted `.c` units to C++, gave about a
+thousand data objects names, and moved data out of the generated
+`src/game/autodata` files into the units that own it. Procedure:
+[`upstream_sync.md`](upstream_sync.md). What broke, in the order it was met:
+
+- Merge: 31 conflicts, all in upstream's files (20 files upstream had
+  deleted, 11 edited on both sides); upstream's side taken.
+- Patches: 51 before. 18 moved with their code to another file, 7 dropped
+  because upstream now writes the real type or member there, 5 new (below);
+  49 now. Table: upstream_requests.md, "2026-12-23".
+- Six units did not compile for the host (a `Vec3` that is now `Vec`, a
+  renamed function, and four units upstream keeps out of its host check
+  because their prototypes disagree inside one file): patches.
+- Text in included files. `link_census.py` converts the Shift-JIS string
+  literals of a unit but stopped at literals in headers and `.inc` files,
+  which upstream now has: converted copies behind a clang file overlay
+  (`sjis_literals.py`, text_encoding.md).
+- Names: 14 names the port's own code uses were renamed upstream
+  (`port/tools/upstream_names.py`, new).
+- Linking: `link_census.py` learned that a namespace-scope `const` in a C++
+  unit is `_ZL<n>name` in the object, that MSL's vector destructor can be
+  the target of a rename only, and that a name with `<` in it cannot go
+  through `--defsym`. `Alloc`, `AllocArray`, `MemoryManager_Free` and
+  `MemoryManager_TimedFree` are the game's `operator new` and `delete` under
+  their C names now and had become stubs that return null.
+- Lost data (`stub_diff.py`, new): two class-name strings and a base list of
+  the type information, and the 0.0 and 1.0 of the identity matrix in
+  `MathLib.c` (a zero stub made every identity matrix all zeros). They are
+  compiler literals the matching build exports under a name:
+  `port/platform/runtime/exported_literals.c`. A glyph table defined
+  `static` in a header was dropped by the compiler as unused
+  (`-fkeep-persistent-storage-variables`).
+- Struct arguments (`arity_census.py`): five calls passed a `Vec` by value
+  to a definition that takes its address, or the reverse, after upstream
+  corrected one side (`DrawEffectCoinFx.c`, `Item_HigeMissile.c`,
+  `KartItem.cpp`): patches.
+- First run: crash before the first race, in `card_pack`. It takes the
+  card's field names from "PlayerData's first table plus 0x1298" and the
+  like. The link puts every data object `symbols.txt` names at its original
+  distance from the others, but only objects with a global, unique name had
+  been considered. Upstream's data is now often a namespace-scope constant
+  (file-local in C++), a constant inside a namespace, a `static` with the
+  same name in many units (`sSpeedCurves`, 63 of them), or a local name the
+  matching build renames afterwards. `mwcc_data_layout.py` places all four
+  kinds now (duplicates told apart by the unit's address range in
+  `splits.txt`): 4911 objects placed before, 6992 after. The 23 field names
+  themselves are plain string literals upstream: `exported_literals.c`,
+  `PLACED(...)`. `anchor_census.py` (new) lists such readers; it also found
+  the seven coin prompts of the yes/no window, which had been wrong since
+  before this sync.
+- Second run: the linked versus race died on the course name.
+  `TexMgr_SetTextureW` copies its format as 16-bit words up to a zero word
+  and is handed Shift-JIS char strings; the end it finds is the string's
+  zero byte plus one byte of MWCC's padding to 4 bytes. As a named object
+  the string had that padding here too; as a literal it did not. String
+  literals are aligned to 4 now (`mwcc_data_layout.py`).
+
+Checks (Linux, 32-bit): `port/tools/sync_smoke.py` (new) on the no-graphics
+executable: solo race to the goal, a race left to run out of time, and a
+linked versus race of two copies, each back to the attract loop with no
+input after the goal (the card question times out on the way). The same on
+the full executable under Xvfb. Not run: Windows.

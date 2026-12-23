@@ -630,3 +630,47 @@ context no longer matches stops the build.
 | `Debug.c`, `DebugTextOutput.c`, `main.c` | `OSReport` and `OSPanic` are empty, `OverlayText` formats a string and drops it, `main` starts scene 3 or 12 | the ends of the debug paths call `port/platform/debug/debug.c`: log, overlay drawing, `MKGP2PC_START_SCENE` (docs/port/debug.md) |
 | `SpriteHandlePool.c` | `fn_8011E31C` draws one sprite of the flat list, nothing tells which | it first writes the pool index and the resource id to `mkgp2pc_wide_sprite`, `mkgp2pc_wide_sprite_res` (port/platform/platform.c): the wide picture moves the corner parts of menu screens by resource id (docs/port/widescreen.md) |
 | 11 units with `PORT_DATA_LOADED` | the port's hook after a file is read, for byte order (removed upstream in 573f65a) | the calls and `port/compat/include/game/types/port_hooks.h` |
+
+### 2026-12-23: where the patches are after the sync with upstream f5ede4665
+
+The table above names the files as they were. Upstream joined and renamed
+units since; the patches moved with the code (49 files in `port/patches`).
+
+| before | now |
+|---|---|
+| `CollisionFile_Load.cpp` | `CollisionFile.cpp` |
+| `CourseBgm_Load.c` | `CalcSoundDirection.c` |
+| `DVDLoad_OpenAllocReadRelocSync.c` | `DVDLoad.c` |
+| `DebugTextOutput.c` | `Profiler.cpp` |
+| `Flow_TransitionTo.cpp`, `MainGameLoop.cpp` | `FlowDispatcher.cpp` |
+| `GabyouItemReturn.cpp` | `GabyouItem.cpp` |
+| `GameBoot_Init.cpp` | `Backup.cpp` |
+| `ItemHandler_Star.c` | `KartItem.cpp` |
+| `KartFxBoost.cpp` | `DrawEffectKartFx.c` |
+| `NokoNoko_CheckHitAndKill.c` | `nokonoko/NokoNoko.c` |
+| `PCBCheckRecv.c` | `PCBCheck.c` |
+| `SpriteHandlePool.c` | `SpriteHandle.cpp` |
+| `TEXLoadPalette.cpp` | `texPalette.cpp` |
+| `TexMgr_SetTextureW.cpp` | `TextRenderer_Draw.cpp` |
+| `clFlowEntry_Poll.cpp` | `clFlowEntry.cpp` (one patch with the one that was there) |
+| `clsound/ClSound_InitSoundSystem.c` | `clsound/ClSound.c` |
+| `sprite/SpriteAnimData_Load.c` | `sprite/Sprite.cpp` |
+| `objview/fn_80198ABC.c` | `objview/Item_MameBlock.c` |
+
+Dropped, upstream writes the real type or member there now:
+`misc3d/Draw2D_Sprite.cpp`, `misc3d/Draw2D_SpriteRotated.cpp`,
+`misc3d/Draw2D_SpriteScaled.cpp`, `mapobject/clModel_ListAppend.c`,
+`mapobject/fn_8017ACBC.c`, `mapobject/fn_8017AB28.cpp`,
+`mapobject/DistanceSwitchList_Destroy.c`.
+
+New:
+
+| patch | what the source does | on the PC |
+|---|---|---|
+| `CardCreate_Page.cpp`, `RivalRun.cpp`, `auto_ONKARTHIT_block.c`, `kartmove/KartMovement.cpp` | declare a function once with C and once with C++ linkage, or twice with different parameters, in one file (MWCC takes it; upstream keeps these four out of its host check) | the disagreeing declaration removed or put inside the C region |
+| `clItemBoxManager.cpp` | uses MSL's `DoublyLinkedList` helpers, which the matching build takes from the library | the four helpers written out (`#ifndef __MWERKS__`) |
+| `DrawEffectCoinFx.c` | declares three functions with a `Vec` by value whose definitions take its address | by-value wrappers that pass the address of the copy |
+| `Item_HigeMissile.c` | the first of the two joined files calls `SoundMgr_PlaySE_Positional` with an address before the `_ByAddress` define of the second | the define moved up |
+| `KartItem.cpp` | its PC branch still passed `ItemObject_SetDirection` an address; upstream's definition takes the vector by value now | the PC branch removed |
+| `CoinChallenge.cpp` (changed) | includes a header that declares `CarObject_Init` in another parameter order than the unit's own prototype | the header's declaration renamed out of the way |
+
