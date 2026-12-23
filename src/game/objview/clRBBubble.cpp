@@ -9,7 +9,7 @@
  * the definitions are in reverse address order. It owns .rodata
  * 0x80377F70..0x80378078, .data 0x80495E50..0x80495E80 and .sdata
  * 0x806CFC18..0x806CFC30; the compiler emits the class names, RTTI, base list
- * and __vt__9clCGameKP.
+ * and vtable.
  */
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clNormal3D.h"
@@ -23,40 +23,25 @@ typedef float Mtx[3][4];
 #pragma cplusplus off
 #include "game/types/c_region.h"
 C_REGION_BEGIN
-typedef struct Vec3 {
-    float x;
-    float y;
-    float z;
-} Vec3;
+#include "game/types/Vec3.h"
 C_REGION_END
 #pragma cplusplus on
+#include "game/mapeffect/WeatherSystem.h"
+#include "game/miyazakishare/DListUtil.h"
 struct HSD_JObj;
 struct HSD_MObj;
 struct HSD_CObj;
 
-/* The model joints as this unit reads them (HSD_JObj). */
-struct BubbleJoint {
-    char pad0[8];
-    BubbleJoint *next;
-    BubbleJoint *parent;
-    BubbleJoint *child;
-    unsigned int flags;
-    char pad18[0x20];
-    Vec3 pos;
-};
+#include "game/types/HSD_JObj.h"
 
-struct GXChannel {
-    GXChannel(HSD_JObj *jobj, HSD_DObj *dobj, unsigned int flags, int n);
-    ~GXChannel();
-    unsigned char pad[0x14];
-};
+#include "game/types/GXChannel.h"
 
 extern "C" {
 HSD_JObj *Archive_GetRootJObj(clNormal3D *model);
 HSD_JObj *ResolveJointByName(clNormal3D *model, const char *name);
 void HSD_JObjSetFlags(HSD_JObj *jobj, unsigned int flags);
 HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
-void fn_80182644(HSD_MObj *mobj, unsigned int flags);
+void MObj_SetRenderModeFlags(HSD_MObj *mobj, unsigned int flags);
 HSD_TObj *HSD_MObjGetTObj(HSD_MObj *mobj);
 void HSD_DObjSetFlags(HSD_DObj *dobj, unsigned int flags);
 void HSD_DObjClearFlags(HSD_DObj *dobj, unsigned int flags);
@@ -65,7 +50,6 @@ void Object_SetJObjScaleXYZ(clNormal3D *, float, float, float);
 void Object_RenderJObjTree(clNormal3D *, int);
 void PSMTXInverse(float (*src)[4], float (*dst)[4]);
 void PSMTXMultVec(float (*m)[4], Vec3 *src, Vec3 *dst);
-void TObjTranslate(HSD_TObj *tobj, float u, float v);
 HSD_CObj *HSD_CObjGetCurrent(void);
 Mtx *HSD_CObjGetInvViewingMtxPtr(HSD_CObj *cobj);
 void PSMTXCopy(const Mtx src, Mtx dst);
@@ -75,71 +59,44 @@ void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
 void Object_SetColorAlphaOnly(clNormal3D *model, float alpha, int idx);
 void GXChannel_PushTransform(GXChannel *ch, Mtx m);
 void *GetCourseScene3D(void);
-void CObj_LoadProjMatrix(void *, Vec3 *);
+void CObj_GetEyePosition(void *, Vec3 *);
 void Vec3_Subtract(const Vec3 *, const Vec3 *, Vec3 *);
 float PSVECSquareMag(const Vec3 *);
-float LUT_Sin12Bit(float);
 void __assert(char *, int, char *);
-unsigned char SoundMgr_IsActive(int);
-void SoundMgr_Stop(int);
-void SoundMgr_PlaySE(int);
-void SoundMgr_SetPos(int, const Vec3 *);
 void *AllocArray(unsigned long);
 void MemoryManager_Free(void *p);
 void DebugPrintf(const char *fmt, ...);
-extern const float lbl_806D93E8, lbl_806D93EC;
-extern const float lbl_806D93F0, lbl_806D93F4, lbl_806D93F8;
-extern const float lbl_806D940C, lbl_806D9410, lbl_806D9414, lbl_806D9418, lbl_806D941C;
-extern float lbl_80495994[64], lbl_80495A94[48];
-extern char lbl_806D93FC[7], lbl_806D9404[5];
+extern float g_randTable64[64], g_randTable48[48];
 }
 
 /* Bubble resources, particle parameters, and shared nearest-position origin. */
-static const char sSmallModel[18] = "bubbles_small.dat";
-static const char sMiddleModel[19] = "bubbles_middle.dat";
-static const char sLargeModel[18] = "bubbles_large.dat";
+static const char *sBubbleModels[3] = { "bubbles_small.dat", "bubbles_middle.dat", "bubbles_large.dat" };
 static const float scale[3] = {5.0f, 5.0f, 5.0f};
 static const float speed[3] = {1.6f, 1.3f, 1.0f};
 static const float frequency[3] = {20.0f, 14.0f, 10.0f};
 static const float amplitude[3] = {2.0f, 1.5f, 1.0f};
 static const float fadeStart[3] = {60.0f, 90.0f, 120.0f};
 static const float fadeEnd[3] = {90.0f, 120.0f, 150.0f};
-static const char sJointNameText[24] = "RB_road_rb_bubble_joint";
+static const char *sJointName = "RB_road_rb_bubble_joint";
 static const Vec3 origin = {0.0f, 0.0f, 0.0f};
 
-static const char *sBubbleModels[3] = { sSmallModel, sMiddleModel, sLargeModel };
-static const char *sJointName = sJointNameText;
-
-struct Emitter {
-    BubbleJoint *joint;
+struct BubbleEmitter {
+    HSD_JObj *joint;
     unsigned char delay, burst;
     char pad[2];
 };
 
-struct Particle {
+struct BubbleParticle {
     unsigned char type;
     char pad[3];
     Vec3 pos;
     float age, scale, speed, frequency, amplitude, offset, alpha;
 };
 
-class clRBBubble : public clMapEffectParts {
-public:
-    Emitter *emitters;
-    int count;
-    clNormal3D **models;
-    Particle *parts;
-    int rand64, rand48;
+#include "game/types/clRBBubble.h"
 
-    clRBBubble(clNormal3D *course);
-    virtual ~clRBBubble();
-    virtual void Update();
-    virtual void Draw();
-    virtual void Enable(bool on);
-};
-
-static inline BubbleJoint *child(BubbleJoint *p) { if (p == 0) return 0; return p->child; }
-static inline BubbleJoint *next(BubbleJoint *p) { if (p == 0) return 0; return p->next; }
+static inline HSD_JObj *child(HSD_JObj *p) { if (p == 0) return 0; return p->child; }
+static inline HSD_JObj *next(HSD_JObj *p) { if (p == 0) return 0; return p->next; }
 
 /* Definitions in reverse address order: -inline deferred emits them backwards. */
 
@@ -147,19 +104,19 @@ clRBBubble::clRBBubble(clNormal3D *root) {
     DebugPrintf(" CreateMapEffect : clRBBubble\n");
     emitters = 0; count = 0; models = 0; parts = 0; rand64 = 0; rand48 = 0;
     if (root == 0) return;
-    BubbleJoint *joint = (BubbleJoint *)ResolveJointByName(root, sJointName);
+    HSD_JObj *joint = (HSD_JObj *)ResolveJointByName(root, sJointName);
     if (joint == 0) return;
-    BubbleJoint *j;
+    HSD_JObj *j;
     for (j = child(joint); j; j = next(j)) count++;
     if (count == 0) return;
-    emitters = (Emitter *)AllocArray(count * sizeof(Emitter));
+    emitters = (BubbleEmitter *)AllocArray(count * sizeof(BubbleEmitter));
     int i;
     for (i = 0, j = child(joint); j && i < count; j = next(j), i++) {
         emitters[i].joint = j; emitters[i].delay = 0; emitters[i].burst = 0;
     }
     models = (clNormal3D **)AllocArray(3 * sizeof(clNormal3D *));
     for (i = 0; i < 3; i++) models[i] = new clNormal3D(sBubbleModels[i], 1);
-    parts = (Particle *)AllocArray(60 * sizeof(Particle));
+    parts = (BubbleParticle *)AllocArray(60 * sizeof(BubbleParticle));
     for (i = 0; i < 60; i++) parts[i].type = 3;
 }
 
@@ -183,13 +140,13 @@ void clRBBubble::Enable(bool on) {
     }
 }
 
-static inline Particle *FreeParticle(clRBBubble *o) {
+static inline BubbleParticle *FreeParticle(clRBBubble *o) {
     int i;
     for(i=0;i<60;i++) if(o->parts[i].type==3) return &o->parts[i];
     return 0;
 }
 static inline void UpdateParticles(clRBBubble *o) {
-    Particle *p;
+    BubbleParticle *p;
     int i;
     for(i=0;i<60;i++) {
         float start;
@@ -198,23 +155,22 @@ static inline void UpdateParticles(clRBBubble *o) {
         p->pos.y+=p->speed;
         p->offset=p->amplitude*LUT_Sin12Bit(p->age*p->frequency);
         start=fadeStart[p->type];
-        if(p->age<start) p->alpha=lbl_806D941C;
-        else p->alpha=lbl_806D941C-(p->age-start)/(fadeEnd[p->type]-start);
-        { float age=p->age+lbl_806D941C;
-        p->age=age;
+        if(p->age<start) p->alpha=1.0f;
+        else p->alpha=1.0f-(p->age-start)/(fadeEnd[p->type]-start);
+        { float age=(p->age+=1.0f);
         if(age>=fadeEnd[p->type]) p->type=3; }
     }
 }
-static inline BubbleJoint *GetJoint(Emitter *e) {
-    BubbleJoint *joint=e->joint;
-    if(!joint) __assert(lbl_806D93FC,0x3e4,lbl_806D9404);
+static inline HSD_JObj *GetJoint(BubbleEmitter *e) {
+    HSD_JObj *joint=e->joint;
+    if(!joint) __assert("jobj.h",0x3e4,"jobj");
     return joint;
 }
 /* The joint is read through two inline levels: its temp is then created
  * after UpdateParticles' locals (inlines expand level by level), so it is
  * coloured just before the final loop's offset IV and frees r26 for it. */
-static inline void CopyPos(Vec3 *pos, BubbleJoint *joint) {
-    pos->x=joint->pos.x; pos->y=joint->pos.y; pos->z=joint->pos.z;
+static inline void CopyPos(Vec3 *pos, HSD_JObj *joint) {
+    pos->x=joint->translate.x; pos->y=joint->translate.y; pos->z=joint->translate.z;
 }
 void clRBBubble::Update() {
     clRBBubble *o = this;
@@ -222,15 +178,15 @@ void clRBBubble::Update() {
     Vec3 eye, pos, delta, nearest;
     float zero, best, dist, r;
     int i;
-    Emitter *e;
-    Particle *p;
+    BubbleEmitter *e;
+    BubbleParticle *p;
     if (!o->count) return;
     camera=GetCourseScene3D();
     if (!camera) return;
-    CObj_LoadProjMatrix(camera,&eye);
+    CObj_GetEyePosition(camera,&eye);
     nearest=origin;
-    best=lbl_806D93F8;
-    zero=lbl_806D93F0;
+    best=(-1.0f);
+    zero=0.0f;
     for(i=0;i<o->count;i++) {
         e=&o->emitters[i];
         CopyPos(&pos, GetJoint(e));
@@ -238,21 +194,21 @@ void clRBBubble::Update() {
         dist=PSVECSquareMag(&delta);
         if(best<zero || dist<best) { best=dist; nearest.x=pos.x; nearest.y=pos.y; nearest.z=pos.z; }
         if(e->delay) { e->delay--; continue; }
-        if (!(dist<lbl_806D940C)) continue;
+        if (!(dist<2250000.0f)) continue;
         p=FreeParticle(o);
         if(!p) continue;
         if(++o->rand64>=64) o->rand64=0;
-        r=lbl_806D9410*lbl_80495994[o->rand64]-lbl_806D9414;
+        r=0.2f*g_randTable64[o->rand64]-0.1f;
         p->pos.x=pos.x; p->pos.y=pos.y; p->pos.z=pos.z;
         if(++o->rand48>=48) o->rand48=0;
-        p->type=(int)(lbl_806D9418*lbl_80495A94[o->rand48]);
-        p->age=lbl_806D93F0;
+        p->type=(int)(3.0f*g_randTable48[o->rand48]);
+        p->age=0.0f;
         p->scale=r*scale[p->type]+scale[p->type];
         p->speed=r*speed[p->type]+speed[p->type];
         p->frequency=frequency[p->type]-r*frequency[p->type];
         p->amplitude=amplitude[p->type]-r*amplitude[p->type];
-        p->offset=lbl_806D93F0;
-        p->alpha=lbl_806D941C;
+        p->offset=0.0f;
+        p->alpha=1.0f;
         e->burst++;
         if(e->burst>=15) { e->burst=0; e->delay=60; }
         else e->delay=10;
@@ -270,20 +226,20 @@ void clRBBubble::Draw() {
     Mtx sc;
     int i;
     int j;
-    Particle *p;
+    BubbleParticle *p;
 
     if (o->count == 0) return;
     cobj = HSD_CObjGetCurrent();
     if (cobj == 0) return;
     PSMTXCopy(*HSD_CObjGetInvViewingMtxPtr(cobj), inv);
-    inv[0][3] = lbl_806D93F0;
-    inv[1][3] = lbl_806D93F0;
-    inv[2][3] = lbl_806D93F0;
+    inv[0][3] = 0.0f;
+    inv[1][3] = 0.0f;
+    inv[2][3] = 0.0f;
     for (i = 0; i < 3; i++) {
         GXChannel ch(Archive_GetRootJObj(o->models[i]), HSD_JObjGetDObj(Archive_GetRootJObj(o->models[i])), 0x40000000, 1);
         for (j = 0; j < 60; j++) {
             p = &o->parts[j];
-            if (p->type == i && Cull_SphereVisible(&p->pos, lbl_806D93F4)) {
+            if (p->type == i && Cull_SphereVisible(&p->pos, 10.0f)) {
                 PSMTXScale(sc, p->scale, p->scale, p->scale);
                 PSMTXConcat(sc, inv, m);
                 m[0][3] = p->offset * inv[0][0] + p->pos.x;

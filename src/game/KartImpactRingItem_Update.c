@@ -4,14 +4,9 @@
 #include "game/types/ItemObject.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/DrawEffectAccess.h"
+#include "game/Item.h"
+#include "game/ItemObjectManager.h"
 
-extern const float lbl_806D60B0; /* 0.0 */
-extern const float lbl_806D60B4; /* 0.05 */
-extern const float lbl_806D60B8; /* 1.0 */
-extern const float lbl_806D60BC; /* 5.0 */
-extern const float lbl_806D60C0; /* 4.0 */
-extern const float lbl_806D60C4; /* 9.0 */
-extern const float lbl_806D60C8; /* 75.0 */
 extern void DrawEffect_Cb_KartVfx4B_StubInit(unsigned char *e);
 extern void Matrix4_Copy(void *dst, void *src);
 #ifdef __MWERKS__
@@ -24,35 +19,33 @@ static inline void Mtx44_TransformVec3_ByValue(Vec *out, void *m, Vec v) { Mtx44
 #endif
 extern void Mtx44_GetTranslation_ColMajor(Vec *out, void *m);
 extern void DrawEffect_KartImpactRing_SpawnFromVfx(void *e, float m[3][4]);
-extern void Item_PropagateHitToDriversInRadius(ItemObject *self, void *kart);
-extern void SpriteSlot_Container_Free(ItemObject *self);
 
 void KartImpactRingItem_Update(ItemObject *self)
 {
     ItemWorkCommon *w = (ItemWorkCommon *)self->work;
     switch (self->state) {
-    case 0:
+    case ITEM_STATE_SPAWN:
         self->sprite.cls = 0x9B;
         w->u14.f = 0.0f;
         w->timers[0] = 1800;
-        w->fx = DrawEffect_SpawnDirect(DrawEffect_Cb_KartVfx4B_StubInit);
+        w->fx = (unsigned char *)DrawEffect_SpawnDirect(DrawEffect_Cb_KartVfx4B_StubInit);
         if (w->fx != 0) {
             *(void **)(w->fx + 0x11C) = w->driver;
         }
-        self->state = 1;
+        self->state = ITEM_STATE_ACTIVE;
         self->step = 0;
-    case 1: {
+    case ITEM_STATE_ACTIVE: {
         float m[4][4];
         float m34[3][4];
 
         Mtx_TransposeToMtx44(m, KartDriver_GetJointByIdx(w->driver, 0x10));
         Matrix4_Copy(w->mtx, m);
-        w->u14.f += lbl_806D60B4;
+        w->u14.f += 0.05f;
         if (1.0f < w->u14.f) {
             w->u14.f = 1.0f;
         }
-        self->scale = lbl_806D60BC * (lbl_806D60C0 * (lbl_806D60C4 * w->u14.f));
-        GetSpawnPosition(&self->position, 0.0f, 0.0f, lbl_806D60C8);
+        self->scale = 5.0f * (4.0f * (9.0f * w->u14.f));
+        GetSpawnPosition(&self->position, 0.0f, 0.0f, 75.0f);
         Vec3_Scale(w->u14.f, &self->position, &self->position);
         Mtx44_TransformVec3(&self->position, w->mtx, self->position);
         Mtx44_GetTranslation_ColMajor(&w->anchor, w->mtx);
@@ -63,12 +56,12 @@ void KartImpactRingItem_Update(ItemObject *self)
             w->timers[0] = 0;
         }
         if (w->timers[0] == 0) {
-            self->state = 3;
+            self->state = ITEM_STATE_DONE;
             self->step = 0;
         }
         break;
     }
-    case 3:
+    case ITEM_STATE_DONE:
         DrawEffect_Free(w->fx);
         w->fx = 0;
         SpriteSlot_Container_Free(self);

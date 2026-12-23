@@ -1,7 +1,15 @@
 /* clGameSingle (0x800A0BE8..0x800A28D4): the race scene. The compiler emits
- * its __vt__9clCGameKP, base list and RTTI; deferred generation reverses method order. */
+ * its vtable, base list and RTTI; deferred generation reverses method order. */
+#include "game/SceneFog.h"
+#include "game/GameIds.h"
+#include "game/mapeffect/WeatherSystem.h"
+#include "game/voice/RaceVoice.h"
+#include "game/clsound/ClSound.h"
+#include "game/types/KartModelFiles.h"
+#include "game/HudPartMask.h"
 #include "game/types/PlayerData.h"
-/* RaceScene_Init (0x800A1D80): constructor of the race scene. Builds the
+#include "game/types/LakituStart.h"
+/* clGameSingle::clGameSingle (0x800A1D80): constructor of the race scene. Builds the
  * course, camera, player kart, path manager, Lakitu, HUD and the per-race
  * managers, logging the heap use after each step, then preloads the
  * effect and item resources the race can need.
@@ -11,37 +19,25 @@
 
 
 
-#include "game/types/EnvironmentMgr.h"
+#include "game/types/CourseEnvironment.h"
 
 #include "game/types/clShadow.h"
 #include "game/types/KartDriver.h"
 
-struct CarObject {
-    unsigned char data[0x104];
-    struct ItemSelect *itemSelect;
-    unsigned char data108[0x118 - 0x108];
-    CarObject (int displayIdx, int charId, float x, float y, float yaw, int ccClass, int variant, int human, int team, int local, int ghost);
-};
+#include "game/types/CarObject.h"
 
 #include "game/types/PathManager.h"
 
-struct LakituStart {
-    unsigned char data[0x58];
-    LakituStart(const char *name, int slot, float x, float y, float z);
-};
 
 #include "game/types/clCamera.h"
 
-struct JyugemuFlag {
-    unsigned char data[0xC];
-    JyugemuFlag(clCamera *scene);
-};
+#include "game/types/JyugemuFlag.h"
 
 #include "game/types/JyugemuReverseFlag.h"
 
 #include "game/types/FinalLapBanner.h"
 
-#include "game/types/ObjCollChecker.h"
+#include "game/types/clObjCollChecker.h"
 
 #include "game/types/AISystem.h"
 
@@ -51,139 +47,115 @@ struct JyugemuFlag {
 
 #include "game/types/RaceHud.h"
 
-#include "game/types/SceneOverlay.h"
+#include "game/types/ItemShowcase.h"
 
 
 
 
-#include "game/types/SceneCamera.h"
 #include "game/types/Vec.h"
 #include "game/types/reg_args.h"
 #include "game/singleton.h"
-struct Deletable { virtual ~Deletable(); };
+#include "game/types/Deletable.h"
 struct CarDeletable { virtual void v0(); virtual void Destroy(int); };
-struct HsdClass {
-    unsigned char pad0[0x30];
-    void (*release)(void *obj);
-    void (*destroy)(void *obj);
-};
-#include "game/types/HsdRefObj.h"
-struct HSD_LObj : HsdRefObj {};
+#include "game/types/HSD_LObj.h"
 #include "game/types/clInputInterface.h"
 typedef clInputInterface InputPlayer;
 extern "C" {
-extern const float RaceScene_rodata_803211D8[255] = {
-    1.0f, 0.7f, 0.9f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f,
-    83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f,
-    83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f,
-    83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f,
-    0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f,
-    83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f,
-    83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f,
-    83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f,
-    83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f,
-    83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f,
-    83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f
-};
-extern const Vec RaceScene_FrameUpdate_rodata_803215D4 = { 0.0f, 0.0f, 0.0f };
-extern const Vec RaceScene_FrameUpdate_rodata_803215E0 = { 0.0f, 0.0f, 0.0f };
+#include "game/speed_curves.h"
 
 }
 
-struct clGameWorld {
-    clGameWorld() {}
-    virtual ~clGameWorld() {}
-};
-class clGameSingle : public clGameWorld {
-public:
-    clGameSingle();
-    virtual ~clGameSingle();
-    virtual int Update();
-    virtual void Draw();
-    LakituStart *lakitu;
-    JyugemuFlag *jyugemuFlag;
-    JyugemuReverseFlag *jyugemuReverse;
-    FinalLapBanner *lapBanner;
-    EnvironmentMgr *environment;
-    void *pad18;
-    clCamera *scene;
-    void *pad20[2];
-    clShadow *camera;
-    RaceHud *hud;
-    void *pad30;
-    AISystem *ai;
-    ObjCollChecker *coll;
-    SceneOverlay *overlay;
-};
+#include "game/types/clGameSingle.h"
+#include "game/KartItem.h"
+#include "game/RankLog.h"
+#include "game/ItemTables.h"
+#include "game/ItemObjectManager.h"
+#include "game/BootDispatcher.h"
+#include "game/SpriteHandle.h"
+#include "game/HitMessageOverlay.h"
 
 extern "C" {
 
-extern const char lbl_806D4800[4];  /* "map" */
-extern const char lbl_806D4804[6];  /* "light" */
-extern const char lbl_806D480C[8];  /* "itembox" */
-extern const char lbl_806D4814[5];  /* "coin" */
-extern const char lbl_806D481C[7];  /* "center" */
-extern const char lbl_806D4828[8];  /* "sprite2" */
-extern const float lbl_806D47DC;
-extern const float lbl_806D47E0;
-extern const float lbl_806D47EC;
-extern const float lbl_806D47F4;
-extern const float lbl_806D4824;
-extern RaceParams kRaceParamsTable[][3][2];
+/* Laps, time limit and lap bonus by cup, cc class and round length
+ * (normal, long) (.data). */
+RaceParams kRaceParamsTable[8][3][2] = {
+    { /* CUP_MR */
+        { { 6, 120.0f, 15.0f }, { 4, 120.0f, 20.0f } },
+        { { 6, 120.0f, 15.0f }, { 4, 120.0f, 20.0f } },
+        { { 9, 90.0f, 15.0f }, { 6, 90.0f, 20.0f } },
+    },
+    { /* CUP_DK */
+        { { 8, 120.0f, 10.0f }, { 4, 120.0f, 20.0f } },
+        { { 8, 120.0f, 10.0f }, { 4, 120.0f, 20.0f } },
+        { { 9, 90.0f, 10.0f }, { 6, 90.0f, 20.0f } },
+    },
+    { /* CUP_WC */
+        { { 4, 120.0f, 20.0f }, { 4, 120.0f, 30.0f } },
+        { { 4, 120.0f, 20.0f }, { 4, 120.0f, 30.0f } },
+        { { 6, 90.0f, 20.0f }, { 5, 90.0f, 30.0f } },
+    },
+    { /* CUP_PC */
+        { { 3, 120.0f, 40.0f }, { 3, 120.0f, 50.0f } },
+        { { 3, 120.0f, 40.0f }, { 3, 120.0f, 50.0f } },
+        { { 4, 100.0f, 40.0f }, { 4, 100.0f, 50.0f } },
+    },
+    { /* CUP_KP */
+        { { 4, 120.0f, 30.0f }, { 4, 120.0f, 35.0f } },
+        { { 4, 120.0f, 30.0f }, { 4, 120.0f, 35.0f } },
+        { { 5, 100.0f, 30.0f }, { 5, 100.0f, 35.0f } },
+    },
+    { /* CUP_RB */
+        { { 2, 120.0f, 90.0f }, { 2, 120.0f, 100.0f } },
+        { { 2, 120.0f, 90.0f }, { 2, 120.0f, 100.0f } },
+        { { 3, 100.0f, 90.0f }, { 3, 100.0f, 100.0f } },
+    },
+    { /* CUP_YI */
+        { { 3, 120.0f, 90.0f }, { 2, 150.0f, 100.0f } },
+        { { 3, 120.0f, 90.0f }, { 2, 150.0f, 100.0f } },
+        { { 4, 100.0f, 90.0f }, { 3, 150.0f, 100.0f } },
+    },
+    { /* CUP_DN */
+        { { 4, 120.0f, 30.0f }, { 4, 120.0f, 30.0f } },
+        { { 4, 120.0f, 30.0f }, { 4, 120.0f, 30.0f } },
+        { { 5, 100.0f, 30.0f }, { 5, 100.0f, 30.0f } },
+    },
+};
 
 extern int *HSD_RandSeedPtr;
-extern int g_raceSceneContextSwitch;
-extern int lbl_806D1110;
+unsigned char g_rendererActivated;
+PathManager *g_pathManager;
+int g_raceEndExitTimer;
+int g_playerKartSlot;
+unsigned char g_lakituDropOrderIssued;
+HSD_LObj *g_raceRenderTarget;
+int g_raceSceneContextSwitch;
+unsigned char g_fullThrottleHoldFlag;
+unsigned int g_prevFrameTimestampHi;
+unsigned int g_prevFrameTimestampLo;
+extern int g_frameCounter;
 extern int g_gameMode;
 extern unsigned char g_isCommHost;
 extern int g_spawnedKartCount;
 extern unsigned char g_finalLapCoinJumpEnabled;
-extern int lbl_806D1050;
+extern int g_vsPeerLap;
 extern int g_cupId;
 extern int g_longRoundFlag;
 extern int g_reverseRoundFlag;
 extern int g_ccClass;
 extern int g_kartVariant;
-extern int g_playerKartSlot;
 extern int g_kartStartSlot;
-extern HSD_LObj *g_raceRenderTarget;
 extern clShadow *g_raceCamera;
 extern CarObject *g_carObjects[4];
 extern ItemSelect *g_itemSelects[4];
 extern PlayerData g_playerData;
 extern unsigned char g_namCamFlag;
 extern void *g_playerRenderObj;
-extern PathManager *g_pathManager;
-extern unsigned char g_lakituDropOrderIssued;
 extern unsigned char g_lakituStartAnimDone;
-extern ObjCollChecker *g_objCollChecker;
+extern clObjCollChecker *g_objCollChecker;
 extern int g_sceneTransitionTimer;
 extern int g_itemChoiceMode;
 extern unsigned char g_roundItemChoices[3];
 extern unsigned char g_raceEnded;
-extern int g_raceEndExitTimer;
-extern unsigned char g_rendererActivated;
 extern int g_finalRacePosition;
 extern float g_bestLapTime;
 extern float g_currentLapTime;
@@ -199,9 +171,6 @@ extern WeatherSystem *g_weatherSystem;
 extern int g_raceFrameCounterLo2digits;
 extern int g_roundIndex;
 extern RaceHud *g_raceHud;
-extern unsigned char g_fullThrottleHoldFlag;
-extern unsigned int g_prevFrameTimestampLo;
-extern unsigned int g_prevFrameTimestampHi;
 extern int g_humanPlayerCount;
 extern PathManager *g_raceRankingPathObject;
 
@@ -209,114 +178,79 @@ void SetSyncTarget(int target);
 void ItemUse_ResetAllKartUseSlots(void);
 void RaceScene_ClearPlayerSlotPointers(void);
 void ProcessSystemTick(const char *msg);
-void VoiceSystem_Init(void);
-void SetResourceLoadingFlag(int flag);
-void DMAChannelManager_Init(void);
-int HeapStats_DumpForTag(const char *tag, int prev);
-void TransitionEffect_GetOrCreate(void);
+#include "game/SceneDrawList.h"
+#include "game/TransitionEffect.h"
 void SoundChannels_ClearAll(void);
-void ItemObjectManager_Init(void);
 void CourseObjectManager_Init(void);
-void *CourseData_GetOrCreate(int cup, int longRound, int reverse);
+#include "game/clLineManager.h"
 void *GetCourseDataPtr(void);
 HSD_LObj *HSD_LObjLoadDesc(void *desc);
-void SetActiveCamera(int index, clShadow *cam);
 void *GetRaceContextPtr(void);
-void RankingTable_Init(void *ctx);
+#include "game/RaceContext.h"
 void *GetCourseBgmEntry(void);
 void SoundDriver_GetOrCreate(void *entry);
-void CoinSystem_Init(int a, int b);
 int GetDisplayBufferIndex(void);
 int GetKartStartSlot(int displayIdx);
 void GetStartPosition(int slot, float *x, int flag, float *y);
 float GetCourseStartYaw(void);
 int GetKartSlotCharId(int slot);
-void *CarObject_GetRenderObj(CarObject *car);
-void KartItem_SetShortArray34a(void *renderObj, unsigned char *playerData);
-void VoiceSystem_BindKartCarObject(int slot, CarObject *car);
-void KartItem_SetField358(void *renderObj, int displayIdx);
+#include "game/auto_ONKARTHIT_block.h"
 void SetPlayerCarObject(CarObject *car);
-float *CarObject_GetTransformMatrix(CarObject *car);
 void *CourseData_GetDefaultPathKey_Safe(void);
 void LakituStart_SetCountdownHoldFrames(LakituStart *lakitu, int frames);
-const char **GetKartModelNameEntry(int charId, int variant);
+KartModelFiles *GetKartModelNameEntry(int charId, int variant);
 void Scene3D_GetCameraPos(clCamera *scene, float *x, float *y);
 void Scene3D_SetupProjection(clCamera *scene, float x, float y);
 float RaceScene_GetPerspFovyForCup(void);
 void CObj_UpdatePerspParam(clCamera *scene, float fovy);
 unsigned char *GetKartSlotKartVariant(int slot);
-void ItemSelect_AddSlotItem(ItemSelect *sel, int item, int flag);
+#include "game/ItemSelect.h"
 void SetCourseScene3D(clCamera *scene);
 void CourseBgm_Load(void);
-void PreloadEffectResources(int set);
-int ItemSelect_GetSlotItemId(ItemSelect *sel, int slot);
-void PreloadItemResources(int item);
-int fn_8023DBEC(int item);
-void PreloadResource(int id);
-void *GetEnemyParam(void);
-void clEnemyParam_FillItemListIds(void *param, int mode, int cup, int round);
-int *AI_GetItemList(void *param, int mode, int cup, int round, int index);
+#include "game/PreloadEffectResources.h"
+#include "game/PreloadItemResources.h"
+#include "game/clEnemyParam.h"
 void PlayStats_OnRaceSceneInit_Stub(void);
-void DebugPrintf(const char *fmt, ...);
-void Tachometer_Init(void);
+#include "game/Debug.h"
+#include "game/Tachometer.h"
 void HitMessageOverlay_Init(void);
 void HUD_RegisterOverlay(RaceHud *hud, int id, int flag);
-void fn_80253EB8(RaceHud *hud, float scale);
+void HudManager_SetScale(RaceHud *hud, float scale);
 void HUD_SetTotalLaps(RaceHud *hud, int laps);
 long long OSGetTime(void);
 int TEXPalette_GetTotalLoadedSize(void);
 int CardReward_GetItem(void);
-void VoiceSystem_SetCheckpointsForTotalLaps(int laps);
-void VoiceQueue_Clear(int flag);
 
 extern int g_currentSceneState;
 extern void *g_rankLog;
-extern Deletable *lbl_806D109C;
+#include "game/types/clScreenEffect.h"
 extern Deletable *g_itemBoxManager;
-extern Vec RaceScene_FrameUpdate_bss_805D2B10;
-extern Vec RaceScene_FrameUpdate_bss_805D2B1C;
+Vec g_raceCamEye;
+Vec g_raceCamInterest;
 extern unsigned char g_rendererGateFlag;
 extern unsigned char g_nonFirstFinishFlag;
-extern unsigned char lbl_806CF270;
-extern unsigned char g_ezTopUseMenuSystem;
+#include "game/clEzTop.h"
 
-void Race_PerFrameTickAndAudio(void);
-unsigned char Live_IsConnectReady(void);
-unsigned char ItemShowcase_Update(void *overlay);
-void ItemShowcase_dtor(void *overlay, int flag);
+#include "game/ItemShowcase.h"
 int rand(void);
-void PathManager_RefreshFinishPositions(void *path);
+#include "game/PathManager.h"
 void TitleStats_FinalizeRace_WithRankSnapshot(void *stats);
 void *GetInputManager(void);
 InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
-void ItemObjectManager_PerFrameUpdate(void *ctx);
 unsigned char IsRaceStarted(void);
 float CalcSoundDirection(void *render, void *path, float *steer, int flag);
-void CarObject_ApplyInput(void *car, float accel, float steer, float brake, unsigned char started);
-void CarObject_FrameUpdate(void *car, unsigned int held);
-void ItemBox_ProcessPickup(void *sel, void *car, int a, unsigned int held, int b, float steer);
 int GetCoinMilage(PlayerData *playerData);
-void CoinJumpFlasher_Toggle(void *car);
-void RankingMgr_UpdatePositions(void *ai);
-float *Path_LookupCheckpointOffset(void *path, int a, int b);
-unsigned char JObj_IsForwardDotBelowThreshold(void *render, Vec *a, Vec *b);
+#include "game/ISESlot.h"
+#include "game/ThinkBoxCreate.h"
 void Jyugemu_ReverseFlag_SetState(void *flag, int state);
-void fn_801B3BC8(void *p);
-void fn_801B3B7C(void *p);
-void TitleStats_AccumDistanceCounter(void *stats, int display, int reverse);
-void CollisionMgr_Update(void *coll);
-void KartItem_UpdateShadowBillboardAndViewport(void *car, void *scene, int flag);
-void Fog_UpdateFromCourseScene3D(void);
-void PathManager_UpdateAll(void *path);
+#include "game/clObjCollChecker.h"
 unsigned char LakituStart_UpdateCountdown(void *lakitu);
-void LakituStart_Dtor(void *lakitu, int flag);
-void Jyugemu_Flag_Tick(void *flag);
+#include "game/JyugemuFlag.h"
 void Jyugemu_ReverseFlag_Tick(void *flag);
-void LapBannerScene_UpdateAndDriveAnim(void *banner);
-void CourseEnvironment_UpdateAndCullZones_Timed(void *env);
-void CObj_LoadProjMatrix(void *scene, Vec *v);
-void CObj_ApplyScissor(void *scene, Vec *v);
-void ItemObjectManager_Update(void);
+#include "game/LapBanner.h"
+#include "game/CourseEnvironment.h"
+void CObj_GetEyePosition(void *scene, Vec *v);
+void CObj_GetInterest(void *scene, Vec *v);
 #ifdef __MWERKS__
 void VfxSlotMgr_Update(Vec a, Vec b);
 #else
@@ -326,133 +260,61 @@ static inline void VfxSlotMgr_Update_ByValue(Vec a, Vec b) { VfxSlotMgr_Update(&
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
 void HudManager_ShowTimeUp(void *hud);
-void WeatherSystem_OnFinish(int flag);
-void VoiceSystem_StartGoalFanfare(void);
-void Tachometer_RenderDigits(void);
 void HitMessageOverlay_FrameUpdate(void);
 void HUD_SetCurrentLap(void *hud, int lap);
 void HudManager_SetSpeed(void *hud, float time);
-float CarObject_CalcSpeedRatio(void *car);
-void fn_80253EBC(void *hud, float v);
-float KartItem_GetCurrentSpeedWithBonus(void *car);
-void fn_80253EC0(void *hud, float v);
+void HudManager_SetSpeedPercent(void *hud, float v);
+void HudManager_SetKartSpeed(void *hud, float v);
 void HudManager_SetLapScale(void *hud, float v);
-void fn_80253F2C(void *hud, float v);
+void HudManager_SetBestLapTime(void *hud, float v);
 void HUD_SetRacePosition(void *hud, int pos);
 void HudManager_SetCoinCount(void *hud, int v);
-void TransitionEffect_Tick(void *fx);
-void fn_80253DF0(void *hud);
-void KartItem_OnFallOffOrDeath(void *car);
-void CoinJumpFlasher_SetArmed(void *car, int armed);
-void ItemSelect_Reset(void *sel, int flag);
+void HudManager_ShowFinalLap(void *hud);
 void RaceResult_StoreLatest(int charId, int pos, float best, float total);
 int RaceResult_InsertSortedRank(int charId, int pos, float best, float total);
 void SetRaceResultLatestPtr(REG_ARGS1(void *p));
 void PlayerData_RecordRoundClear(PlayerData *playerData, int cup, int round, int win);
 void PlayerData_SetMissGp(PlayerData *playerData);
 void HudManager_ShowFinish(void *hud);
-void Object_SetByte10_Return1(void *scene, int v);
-void Jyugemu_Flag_SetKartDriver(void *flag, void *render);
+#include "game/CObjLineBuffer.h"
 void PlayStats_OnRace1stPlace_Stub(void);
-void CoinEvent_PlayResultSE(void *car, int pos);
-void RankLog_SetRaceResult(void *stats, int display, int pos, int time);
-void WeatherSystem_OnFinalLap(void);
-void LapBannerScene_TriggerBannerAnim(void *banner);
-void WeatherSystem_OnLap(void);
-void TitleTracker_ResetPerRound(void *stats, int display, int lap);
 void HUD_FrameUpdate(void *hud);
 void clItemBoxManager_Update(void *mgr);
-void CoinSystem_TimedUpdate(void);
-void WeatherSystem_Update(void *weather);
+#include "game/CoinSystem.h"
 
-extern void *g_drawManager;
-extern unsigned int lbl_806DC178;
-extern unsigned int lbl_806DC17C;
-extern unsigned int lbl_806DC180;
-extern unsigned int lbl_806DC184;
-extern unsigned int lbl_806DC188;
-extern unsigned int lbl_806DC18C;
-extern unsigned int lbl_806DC190;
-extern unsigned int lbl_806DC194;
-extern unsigned int lbl_806DC198;
-extern unsigned int lbl_806DC19C;
-extern unsigned int lbl_806DC1A0;
-extern unsigned int lbl_806DC1A4;
-extern unsigned int lbl_806DC1A8;
-extern unsigned int lbl_806DC1AC;
-extern unsigned int lbl_806DC1B0;
-extern unsigned int lbl_806DC1B4;
-extern unsigned int lbl_806DC1B8;
+#include "game/types/clDrawManager.h"
 
-void clDrawMan_Buckets_Reset(void *mgr);
-void TransparentDraw_SortAndDispatch(void);
+#include "game/clDrawManager.h"
+#include "game/TransparentDraw.h"
 void CObj_DebugVizPathFlush(clCamera *scene);
-void SceneFog_Apply(void);
 void IsTimerModeEnabled(void);
-void Stub_NoOp_80030aec(clCamera *scene);
+void clCamera_DebugDraw(clCamera *scene);
 void Object_RenderJObjIfWithinRange(void *obj);
-void Jyugemu_Flag_Render(void *p);
 void Jyugemu_ReverseFlag_Render(void *p);
-void LapBannerScene_RenderIfActive(void *p);
-void CourseEnvironment_RenderObjects_Timed(void *p);
-void Subsystem36c_DispatchPass2_Timed(void *p);
-void Subsystem36c_DispatchPass4_Timed(void *p);
-void AISystem_RenderAll(void *p, int flag);
-void fn_80208E2C(void *p);
-void NoopRenderHook_Pending_80064d28(void);
-void ItemObjectManager_Render(void);
+void SoundDirection_DebugDraw(void);
 void DrawEffect_TickAndCull(void);
-void KartItem_TriggerStateAction(void *kart);
-void KartItem_IsAtStartSlot(void *kart);
-void KartItem_RenderPipelinedWithEffects(void *car, int flag);
-void CoinRows_DrawTimed(void);
 void clItemBoxManager_Draw(void *mgr);
-void clDrawMan_EndFrame_NoOp(void *mgr);
-void clDrawMan_Buckets_Dispatch(void *mgr);
-void TransitionEffect_RenderPass(void *fx, int pass);
 void HudManager_DrawMasked(void *hud, unsigned int layers);
-void ItemSelect_DrawUIHelperIfActive(void *sel);
-void ItemShowcase_Draw(void *p);
 void HSD_StateInvalidate(int mask);
 
 extern Deletable *g_courseData;
 
-void VoiceSystem_Shutdown(void);
-void WeatherSystem_Dtor(void *p, int flag);
 void AI_SystemDtor(void *p, int flag);
-void CollisionMgr_dtor(void *p, int flag);
 void ItemSelect_Dtor(void *p, int flag);
-void Tachometer_Destroy(void);
 void HitMessageOverlay_Destroy(void);
-void fn_80254134(void *p, int flag);
-void Jyugemu_Flag_Dtor(void *p, int flag);
-void Jyugemu_ReverseFlag_Dtor(void *p, int flag);
-void LapBannerScene_Dtor(void *p, int flag);
-void PathParticipantArray_Dtor(void *p, int flag);
-void CourseEnvironment_Dtor(void *p, int flag);
-void ItemObjectManager_Reset(void);
+void HudManager_dtor(void *p, int flag);
 void VfxSlotMgr_Shutdown(void);
-void ClRomTable_PurgeAll(void);
-void CoinSystem_Shutdown(void);
+#include "game/ClRomTable_PurgeAll.h"
 void CourseBgm_Free(void);
-void SceneDrawList_Reset(void);
-void clRom_PurgeAll(void);
-void MemoryManager_TimedFree(void *p);
+#include "game/clRom.h"
+#include "game/MemoryManager_Alloc.h"
 }
-#ifndef __MWERKS__
-extern "C" {
-extern const float lbl_806D47DC = 0.1f;
-extern const float lbl_806D47E0 = 1000.0f;
-extern const float lbl_806D47EC = 0.0f;
-extern const float lbl_806D47F4 = 100.0f;
-}
-#endif
 
 static inline void *DrawMan() { return SINGLETON_INSTANCE(g_drawManager); }
 
 static inline void *ItemBoxMgr() { return SINGLETON_INSTANCE(g_itemBoxManager); }
 
-static inline void *Transition() { return SINGLETON_INSTANCE(lbl_806D109C); }
+static inline void *Transition() { return SINGLETON_INSTANCE(g_screenEffect); }
 
 static inline void *TitleStats(void)
 {
@@ -514,7 +376,7 @@ static inline int RoundIndex_Get(void)
 static inline void PreloadItem(int item)
 {
     PreloadItemResources(item);
-    PreloadResource(fn_8023DBEC(item));
+    PreloadResource(Item_GetResourceId(item));
 }
 
 static inline void KartRender_SetItemSelect(void *render, ItemSelect *sel)
@@ -530,14 +392,14 @@ clGameSingle::clGameSingle()
     int i;
 
     HSD_RandSeedPtr = &g_raceSceneContextSwitch;
-    *HSD_RandSeedPtr = lbl_806D1110;
-    g_gameMode = 0;
+    *HSD_RandSeedPtr = g_frameCounter;
+    g_gameMode = GAMEMODE_GP;
     SetSyncTarget(0x2A);
     g_isCommHost = 0;
     g_spawnedKartCount = 6;
     ItemUse_ResetAllKartUseSlots();
     g_finalLapCoinJumpEnabled = 0;
-    lbl_806D1050 = 0;
+    g_vsPeerLap = 0;
     RaceScene_ClearPlayerSlotPointers();
     ProcessSystemTick("OK clGame::setting()");
     VoiceSystem_Init();
@@ -553,22 +415,22 @@ clGameSingle::clGameSingle()
     heap = HeapStats_DumpForTag("ObjectWorkInit()", heap);
     CourseObjectManager_Init();
     heap = HeapStats_DumpForTag("EffectWorkInit()", heap);
-    environment = new EnvironmentMgr;
-    heap = HeapStats_DumpForTag(lbl_806D4800, heap);
+    environment = new CourseEnvironment;
+    heap = HeapStats_DumpForTag("map", heap);
     CourseData_GetOrCreate(g_cupId, g_longRoundFlag, g_reverseRoundFlag);
     heap = HeapStats_DumpForTag("map manager", heap);
     g_raceRenderTarget = HSD_LObjLoadDesc(GetCourseDataPtr());
-    heap = HeapStats_DumpForTag(lbl_806D4804, heap);
-    camera = new clShadow(lbl_806D47E0, lbl_806D47DC, 0x200, 0x200, g_raceRenderTarget);
+    heap = HeapStats_DumpForTag("light", heap);
+    camera = new clShadow(1000.0f, 0.1f, 0x200, 0x200, g_raceRenderTarget);
     SetActiveCamera(0, camera);
     g_raceCamera = camera;
     heap = HeapStats_DumpForTag("clGame::shadow()", heap);
     ProcessSystemTick("OK shadow!");
     RankingTable_Init(GetRaceContextPtr());
     SoundDriver_GetOrCreate(GetCourseBgmEntry());
-    heap = HeapStats_DumpForTag(lbl_806D480C, heap);
+    heap = HeapStats_DumpForTag("itembox", heap);
     CoinSystem_Init(0, 2);
-    heap = HeapStats_DumpForTag(lbl_806D4814, heap);
+    heap = HeapStats_DumpForTag("coin", heap);
     g_playerKartSlot = GetKartStartSlot(GetDisplayBufferIndex());
     g_kartStartSlot = g_playerKartSlot;
     GetStartPosition(g_playerKartSlot, &startX, 0, &startY);
@@ -577,10 +439,10 @@ clGameSingle::clGameSingle()
         char *render = (char *)CarObject_GetRenderObj(g_carObjects[0]);
         *(int *)(render + 0x238) = 1;
     }
-    KartItem_SetShortArray34a(CarObject_GetRenderObj(g_carObjects[0]), (unsigned char *)&g_playerData);
+    KartItem_SetPlayerName(CarObject_GetRenderObj(g_carObjects[0]), (unsigned char *)&g_playerData);
     VoiceSystem_BindKartCarObject(g_playerKartSlot, g_carObjects[0]);
     if (g_namCamFlag) {
-        KartItem_SetField358(CarObject_GetRenderObj(g_carObjects[0]), GetDisplayBufferIndex());
+        KartItem_SetRankIcon(CarObject_GetRenderObj(g_carObjects[0]), GetDisplayBufferIndex());
     }
     g_playerRenderObj = CarObject_GetRenderObj(g_carObjects[0]);
     heap = HeapStats_DumpForTag("player car", heap);
@@ -591,10 +453,10 @@ clGameSingle::clGameSingle()
         g_pathManager = new PathManager(CourseData_GetDefaultPathKey_Safe(), g_carObjects[0],
                                         CarObject_GetRenderObj(g_carObjects[0]), &m[12], &m[13], &m[14]);
     }
-    heap = HeapStats_DumpForTag(lbl_806D481C, heap);
-    lakitu = new LakituStart("jyugemu_start.dat", g_playerKartSlot, lbl_806D47EC, lbl_806D47EC, lbl_806D47EC);
+    heap = HeapStats_DumpForTag("center", heap);
+    lakitu = new LakituStart("jyugemu_start.dat", g_playerKartSlot, 0.0f, 0.0f, 0.0f);
     LakituStart_SetCountdownHoldFrames(lakitu, 10000);
-    scene = new clCamera(*GetKartModelNameEntry(GetKartSlotCharId(g_playerKartSlot), -1));
+    scene = new clCamera(GetKartModelNameEntry(GetKartSlotCharId(g_playerKartSlot), -1)->full);
     jyugemuFlag = new JyugemuFlag(scene);
     jyugemuReverse = new JyugemuReverseFlag(CarObject_GetRenderObj(g_carObjects[0]));
     lapBanner = new FinalLapBanner(CarObject_GetRenderObj(g_carObjects[0]));
@@ -605,19 +467,19 @@ clGameSingle::clGameSingle()
         float x;
         float y;
         Scene3D_GetCameraPos(scene, &x, &y);
-        x += lbl_806D4824;
+        x += 10.0f;
         Scene3D_SetupProjection(scene, x, y);
     }
     CObj_UpdatePerspParam(scene, RaceScene_GetPerspFovyForCup());
     g_lakituStartAnimDone = 0;
-    coll = new ObjCollChecker;
+    coll = new clObjCollChecker;
     heap = HeapStats_DumpForTag("clObjCollChecker", heap);
     g_objCollChecker = coll;
     ai = new AISystem(g_pathManager, coll, 0);
     heap = HeapStats_DumpForTag("clEnemyThinkManager", heap);
     ProcessSystemTick("OK clEnemyThinkManager()!");
     g_sceneTransitionTimer = -1;
-    heap = HeapStats_DumpForTag(lbl_806D4828, heap);
+    heap = HeapStats_DumpForTag("sprite2", heap);
     g_itemSelects[0] = 0;
     g_itemSelects[1] = 0;
     g_itemSelects[2] = 0;
@@ -648,9 +510,9 @@ clGameSingle::clGameSingle()
         g_raceEndExitTimer = 0;
         g_rendererActivated = 0;
         g_finalRacePosition = 6;
-        g_bestLapTime = lbl_806D47EC;
-        g_currentLapTime = lbl_806D47EC;
-        g_totalRaceTime = lbl_806D47EC;
+        g_bestLapTime = 0.0f;
+        g_currentLapTime = 0.0f;
+        g_totalRaceTime = 0.0f;
         g_currentLap = 1;
         g_raceResultCode = -2;
         g_finalLapBannerShown = 0;
@@ -667,28 +529,28 @@ clGameSingle::clGameSingle()
     SetResourceLoadingFlag(1);
     g_raceFrameCounterLo2digits = 0;
     switch (g_cupId) {
-    case 1:
+    case CUP_MR:
         PreloadEffectResources(1);
         break;
-    case 2:
+    case CUP_DK:
         PreloadEffectResources(2);
         break;
-    case 3:
+    case CUP_WC:
         PreloadEffectResources(3);
         break;
-    case 4:
+    case CUP_PC:
         PreloadEffectResources(4);
         break;
-    case 5:
+    case CUP_KP:
         PreloadEffectResources(5);
         break;
-    case 6:
+    case CUP_RB:
         PreloadEffectResources(6);
         break;
-    case 7:
+    case CUP_YI:
         PreloadEffectResources(7);
         break;
-    case 8:
+    case CUP_DN:
         PreloadEffectResources(8);
         break;
     }
@@ -701,7 +563,7 @@ clGameSingle::clGameSingle()
         unsigned char item = ItemSelect_GetSlotItemId(g_itemSelects[0], i);
         if (item != 0) {
             PreloadItemResources(item);
-            PreloadResource(fn_8023DBEC(item));
+            PreloadResource(Item_GetResourceId(item));
         }
     }
     ProcessSystemTick("OK Player Item Model load!");
@@ -710,7 +572,7 @@ clGameSingle::clGameSingle()
         int *list = AI_GetItemList(GetEnemyParam(), GameMode_Get(), CupId_Get(), RoundIndex_Get(), i);
         while (*list != -1) {
             PreloadItemResources(*list);
-            PreloadResource(fn_8023DBEC(*list));
+            PreloadResource(Item_GetResourceId(*list));
             list++;
         }
     }
@@ -737,7 +599,7 @@ clGameSingle::clGameSingle()
     HUD_RegisterOverlay(hud, 0xE, 0);
     HUD_RegisterOverlay(hud, 4, 0);
     HUD_RegisterOverlay(hud, 0xD, 0);
-    fn_80253EB8(hud, lbl_806D47F4);
+    HudManager_SetScale(hud, 100.0f);
     HUD_RegisterOverlay(hud, 8, 0);
     HUD_RegisterOverlay(hud, 9, 0);
     HUD_SetTotalLaps(hud, g_totalLaps);
@@ -756,7 +618,7 @@ clGameSingle::clGameSingle()
     }
     ProcessSystemTick("OK live setting");
     g_humanPlayerCount = CardReward_GetItem();
-    overlay = new SceneOverlay(0x168);
+    overlay = new ItemShowcase(0x168);
     VoiceSystem_SetCheckpointsForTotalLaps(g_totalLaps);
     g_raceRankingPathObject = g_pathManager;
     VoiceQueue_Clear(0);
@@ -767,7 +629,7 @@ clGameSingle::~clGameSingle()
 
         VoiceSystem_Shutdown();
         if (g_weatherSystem != 0) {
-            WeatherSystem_Dtor(g_weatherSystem, 1);
+            delete g_weatherSystem;
             g_weatherSystem = 0;
         }
         SetActiveCamera(0, 0);
@@ -777,19 +639,19 @@ clGameSingle::~clGameSingle()
         }
         ProcessSystemTick("OK Prize free!");
         AI_SystemDtor(this->ai, 1);
-        CollisionMgr_dtor(this->coll, 1);
+        delete this->coll;
         ProcessSystemTick("coll free!");
         ItemSelect_Dtor(g_itemSelects[0], 1);
         Tachometer_Destroy();
         HitMessageOverlay_Destroy();
         ProcessSystemTick("citemsel tachometer hitface free!");
-        fn_80254134(this->hud, 1);
+        HudManager_dtor(this->hud, 1);
         delete this->scene;
-        LakituStart_Dtor(this->lakitu, 1);
-        Jyugemu_Flag_Dtor(this->jyugemuFlag, 1);
-        Jyugemu_ReverseFlag_Dtor(this->jyugemuReverse, 1);
-        LapBannerScene_Dtor(this->lapBanner, 1);
-        PathParticipantArray_Dtor(g_pathManager, 1);
+        delete this->lakitu;
+        delete this->jyugemuFlag;
+        delete this->jyugemuReverse;
+        delete this->lapBanner;
+        delete g_pathManager;
         ProcessSystemTick("car shadow free!");
         if (g_carObjects[0] != 0) {
             ((CarDeletable *)g_carObjects[0])->Destroy(1);
@@ -797,7 +659,7 @@ clGameSingle::~clGameSingle()
         if (this->camera != 0) {
             delete this->camera;
         }
-        CourseEnvironment_Dtor(this->environment, 1);
+        delete this->environment;
         ProcessSystemTick("car shadow map free!");
         if (g_raceRenderTarget != 0) {
             HsdRef_Unref(g_raceRenderTarget);
@@ -822,8 +684,8 @@ clGameSingle::~clGameSingle()
         g_raceCamera = 0;
         CourseBgm_Free();
         SceneDrawList_Reset();
-        delete lbl_806D109C;
-        lbl_806D109C = 0;
+        delete g_screenEffect;
+        g_screenEffect = 0;
         delete g_courseData;
         g_courseData = 0;
         ProcessSystemTick("effect autorun light free!");
@@ -883,7 +745,7 @@ int clGameSingle::Update()
 
         steer = QuantizeInput(pad->GetAccelerator());
         brake = QuantizeInput(pad->GetBrake());
-        if (g_ccClass != 2) {
+        if (g_ccClass != CCCLASS_150) {
             if (!IsRaceStarted()) {
                 g_prevFrameTimestampLo = (unsigned int)now;
                 g_prevFrameTimestampHi = (unsigned int)(now >> 32);
@@ -924,22 +786,22 @@ int clGameSingle::Update()
     if (IsRaceStarted() == 1) {
         float *cp0 = Path_LookupCheckpointOffset(g_pathManager, 0, 0);
         float *cp1 = Path_LookupCheckpointOffset(g_pathManager, 0, 1);
-        Vec a = RaceScene_FrameUpdate_rodata_803215D4;
+        Vec a = {0.0f, 0.0f, 0.0f};
         a.x = cp0[1];
         a.z = cp0[3];
-        Vec b = RaceScene_FrameUpdate_rodata_803215E0;
+        Vec b = {0.0f, 0.0f, 0.0f};
         b.x = cp1[1];
         b.z = cp1[3];
         if (JObj_IsForwardDotBelowThreshold(CarObject_GetRenderObj(g_carObjects[0]), &a, &b) == 1) {
             Jyugemu_ReverseFlag_SetState(this->jyugemuReverse, 1);
-            fn_801B3BC8(((KartDriver *)CarObject_GetRenderObj(g_carObjects[0]))->raceSlot);
+            RaceVoice_TickOvertakeTimer(((KartDriver *)CarObject_GetRenderObj(g_carObjects[0]))->raceSlot);
             void *stats = TitleStats();
             if (stats != 0) {
                 TitleStats_AccumDistanceCounter(stats, GetDisplayBufferIndex(), 1);
             }
         } else {
             Jyugemu_ReverseFlag_SetState(this->jyugemuReverse, 0);
-            fn_801B3B7C(((KartDriver *)CarObject_GetRenderObj(g_carObjects[0]))->raceSlot);
+            RaceVoice_ResetOvertakeCountdown(((KartDriver *)CarObject_GetRenderObj(g_carObjects[0]))->raceSlot);
             void *stats = TitleStats();
             if (stats != 0) {
                 TitleStats_AccumDistanceCounter(stats, GetDisplayBufferIndex(), 0);
@@ -955,17 +817,17 @@ int clGameSingle::Update()
     Fog_UpdateFromCourseScene3D();
     PathManager_UpdateAll(g_pathManager);
     if (this->lakitu != 0 && !LakituStart_UpdateCountdown(this->lakitu)) {
-        LakituStart_Dtor(this->lakitu, 1);
+        delete this->lakitu;
         this->lakitu = 0;
     }
     Jyugemu_Flag_Tick(this->jyugemuFlag);
     Jyugemu_ReverseFlag_Tick(this->jyugemuReverse);
     LapBannerScene_UpdateAndDriveAnim(this->lapBanner);
     CourseEnvironment_UpdateAndCullZones_Timed(this->environment);
-    CObj_LoadProjMatrix(this->scene, &RaceScene_FrameUpdate_bss_805D2B10);
-    CObj_ApplyScissor(this->scene, &RaceScene_FrameUpdate_bss_805D2B1C);
+    CObj_GetEyePosition(this->scene, &g_raceCamEye);
+    CObj_GetInterest(this->scene, &g_raceCamInterest);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(RaceScene_FrameUpdate_bss_805D2B10, RaceScene_FrameUpdate_bss_805D2B1C);
+    VfxSlotMgr_Update(g_raceCamEye, g_raceCamInterest);
 
     if (g_currentSceneState != 0x2D && g_rendererGateFlag == 1 && IsRaceStarted() == 1 &&
         g_raceTimeRemaining > 0.0f) {
@@ -986,16 +848,16 @@ int clGameSingle::Update()
     HitMessageOverlay_FrameUpdate();
     HUD_SetCurrentLap(this->hud, g_currentLap);
     HudManager_SetSpeed(this->hud, g_raceTimeRemaining);
-    fn_80253EBC(this->hud, 100.0f * CarObject_CalcSpeedRatio(g_carObjects[0]));
-    fn_80253EC0(this->hud, KartItem_GetCurrentSpeedWithBonus(g_carObjects[0]));
+    HudManager_SetSpeedPercent(this->hud, 100.0f * CarObject_CalcSpeedRatio(g_carObjects[0]));
+    HudManager_SetKartSpeed(this->hud, KartItem_GetCurrentSpeedWithBonus(g_carObjects[0]));
     HudManager_SetLapScale(this->hud, g_currentLapTime);
-    fn_80253F2C(this->hud, g_bestLapTime);
+    HudManager_SetBestLapTime(this->hud, g_bestLapTime);
     HUD_SetRacePosition(this->hud, g_finalRacePosition);
     HudManager_SetCoinCount(this->hud, ((KartDriver *)CarObject_GetRenderObj(g_carObjects[0]))->coins);
     TransitionEffect_Tick(Transition());
     if (!g_finalLapBannerShown && g_currentLap >= g_totalLaps) {
         g_finalLapBannerShown = 1;
-        fn_80253DF0(this->hud);
+        HudManager_ShowFinalLap(this->hud);
     }
 
     if (0.0f != g_raceTimeRemaining && g_raceResultCode == -2) {
@@ -1005,11 +867,11 @@ int clGameSingle::Update()
             if (g_finalLapCoinJumpEnabled == 1) {
                 CoinJumpFlasher_Toggle(g_carObjects[0]);
             }
-            lbl_806CF270 = 0;
+            g_hitMessageEnabled = 0;
             KartItem_OnFallOffOrDeath(g_carObjects[0]);
             CoinJumpFlasher_SetArmed(g_carObjects[0], 0);
             ItemSelect_Reset(g_itemSelects[0], 0);
-            g_finalRacePosition = ((KartDriver *)g_playerRenderObj)->airState;
+            g_finalRacePosition = ((KartDriver *)g_playerRenderObj)->rank;
             RaceResult_StoreLatest(GetKartSlotCharId(g_playerKartSlot), g_finalRacePosition, g_bestLapTime,
                                    g_totalRaceTime);
             g_raceResultCode = RaceResult_InsertSortedRank(GetKartSlotCharId(g_playerKartSlot),
@@ -1022,7 +884,7 @@ int clGameSingle::Update()
                 PlayerData_SetMissGp(&g_playerData);
             }
             HudManager_ShowFinish(this->hud);
-            Object_SetByte10_Return1(this->scene, 1);
+            CObj_SetMode(this->scene, 1);
             if (g_finalRacePosition == 0) {
                 Jyugemu_Flag_SetKartDriver(this->jyugemuFlag, CarObject_GetRenderObj(g_carObjects[0]));
                 WeatherSystem_OnFinish(1);
@@ -1087,7 +949,7 @@ void clGameSingle::Draw()
         if (g_cupId == 0) {
             IsTimerModeEnabled();
         }
-        Stub_NoOp_80030aec(this->scene);
+        clCamera_DebugDraw(this->scene);
         if (this->lakitu != 0) {
             Object_RenderJObjIfWithinRange(this->lakitu);
         }
@@ -1095,10 +957,10 @@ void clGameSingle::Draw()
         Jyugemu_ReverseFlag_Render(this->jyugemuReverse);
         LapBannerScene_RenderIfActive(this->lapBanner);
         CourseEnvironment_RenderObjects_Timed(this->environment);
-        Subsystem36c_DispatchPass2_Timed(this->environment);
+        CourseEnvironment_RenderSubsystemPass2_Timed(this->environment);
         AISystem_RenderAll(this->ai, 1);
-        fn_80208E2C(this->coll);
-        NoopRenderHook_Pending_80064d28();
+        CollisionMgr_Render(this->coll);
+        SoundDirection_DebugDraw();
         ItemObjectManager_Render();
         DrawEffect_TickAndCull();
         for (i = 0; i < 8; i++) {
@@ -1113,25 +975,25 @@ void clGameSingle::Draw()
         clItemBoxManager_Draw(ItemBoxMgr());
         clDrawMan_EndFrame_NoOp(DrawMan());
         clDrawMan_Buckets_Dispatch(DrawMan());
-        Subsystem36c_DispatchPass4_Timed(this->environment);
+        CourseEnvironment_RenderSubsystemPass4_Timed(this->environment);
         TransitionEffect_RenderPass(Transition(), 5);
         TransitionEffect_RenderPass(Transition(), 3);
         if (IsRaceStarted() == 1) {
-            HudManager_DrawMasked(this->hud, lbl_806DC178);
+            HudManager_DrawMasked(this->hud, g_hudPartMask0);
         }
-        HudManager_DrawMasked(this->hud, lbl_806DC190 | lbl_806DC188 | lbl_806DC18C | lbl_806DC184 | lbl_806DC198 | lbl_806DC19C);
+        HudManager_DrawMasked(this->hud, g_hudPartMask6 | g_hudPartMask4 | g_hudPartMask5 | g_hudPartMask3 | g_hudPartMask8 | g_hudPartMask9);
         if (g_currentLap < g_totalLaps + 1) {
             ItemSelect_DrawUIHelperIfActive(g_itemSelects[0]);
         }
-        HudManager_DrawMasked(this->hud, lbl_806DC180 | lbl_806DC17C | lbl_806DC1A0 | lbl_806DC1A4 | lbl_806DC1AC |
-                                   lbl_806DC194 | lbl_806DC1B0 | lbl_806DC1B4);
-        HudManager_DrawMasked(this->hud, lbl_806DC1A8);
+        HudManager_DrawMasked(this->hud, g_hudPartMask2 | g_hudPartMask1 | g_hudPartMask10 | g_hudPartMask11 | g_hudPartMask13 |
+                                   g_hudPartMask7 | g_hudPartMask14 | g_hudPartMask15);
+        HudManager_DrawMasked(this->hud, g_hudPartMask12);
         TransitionEffect_RenderPass(Transition(), 2);
         TransitionEffect_RenderPass(Transition(), 4);
         TransitionEffect_RenderPass(Transition(), 6);
         this->scene->Render();
     }
-    HudManager_DrawMasked(this->hud, lbl_806DC1B8);
+    HudManager_DrawMasked(this->hud, g_hudPartMask16);
     TransitionEffect_RenderPass(Transition(), 1);
     if (this->overlay != 0) {
         ItemShowcase_Draw(this->overlay);

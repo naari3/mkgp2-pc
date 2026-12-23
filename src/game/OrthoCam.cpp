@@ -1,0 +1,196 @@
+/* --- owned .data 0x8048E4E8..0x8048E548 (tools/own_data.py) --- */
+extern "C" {
+#include "game/types/size_t.h"
+#include "game/types/hsd_desc.h"
+BuiltinWObjDesc g_orthoCamEyeDesc = { 0, { 0.0f, 0.0f, 1.0f }, 0 };   /* eye */
+BuiltinWObjDesc g_orthoCamInterestDesc = { 0, { 0.0f, 0.0f, 0.0f }, 0 };   /* interest */
+BuiltinCObjDesc g_orthoCamDesc = {
+    0, 0, 1,
+    { 0, 640, 0, 480 },
+    { 0, 640, 0, 480 },
+    &g_orthoCamEyeDesc,
+    &g_orthoCamInterestDesc,
+    0.0f, 0,
+    0.1f, 32768.0f,
+    41.53944f, 1.18f
+};
+/*
+ * Orthographic HSD camera wrapper and its ref-counted singleton
+ * (0x8013BA90..0x8013BE98). HSD_CObjSetFrustum takes (cobj, top, bottom, left,
+ * right) like HSD_CObjSetOrtho.
+ */
+
+#include "game/types/HsdRefObj.h"
+
+typedef struct CamView {
+    unsigned char active;
+    void *cobj;
+    float a;
+    float b;
+    float c;
+    float d;
+} CamView;
+
+typedef struct CamHolder {
+    int pad0;
+    HsdRefObj *obj;
+} CamHolder;
+
+/* C++ lays .sbss out in reverse definition order. */
+unsigned int g_orthoCamRefCount;
+CamView *g_orthoCamView;
+
+extern float HSD_CObjGetNear(void *cobj);
+extern double atan(double);
+extern double tan(double);
+extern void HSD_CObjSetFrustum(void *cobj, float a, float b, float c, float d);
+extern void HSD_CObjGetPerspective(void *cobj, float *a, float *b);
+extern void *HSD_CObjLoadDesc(void *desc);
+extern void HSD_CObjEndCurrent(void);
+extern void HSD_LObjSetupInit(void *cobj);
+extern void HSD_CObjSetCurrent(void *cobj);
+#include "game/MemoryManager_Alloc.h"
+
+float CamView_GetFov(CamView *v) {
+    if (v->cobj == 0) {
+        return 0.0f;
+    }
+    return 2.0f * (float)atan(v->c / HSD_CObjGetNear(v->cobj));
+}
+
+float CamView_GetAspect(CamView *v) {
+    if (v->cobj == 0) {
+        return 0.0f;
+    }
+    return (v->a - v->b) / (v->d - v->c);
+}
+
+void CamView_ShiftFrustum(CamView *v, float x, float y) {
+    float dx;
+    float dy;
+    if (v->cobj) {
+        dx = ((x - 320.0f) / 640.0f) * (v->a - v->b);
+        dy = ((y - 240.0f) / 480.0f) * (v->c - v->d);
+        HSD_CObjSetFrustum(v->cobj, v->c + dy, v->d + dy, v->a + dx, v->b + dx);
+    }
+}
+
+void CamView_End(CamView *v) {
+    if (v->active) {
+        HSD_CObjEndCurrent();
+        if (v->cobj) {
+            HSD_CObjSetFrustum(v->cobj, v->c, v->d, v->a, v->b);
+        }
+        v->active = 0;
+    }
+}
+
+void CamView_SetupLights(CamView *v) {
+    if (v->cobj && v->active) {
+        HSD_LObjSetupInit(v->cobj);
+    }
+}
+
+int CamView_Begin(CamView *v) {
+    void *cobj = v->cobj;
+    if (cobj == 0) {
+        return 0;
+    }
+    if (v->active) {
+        return 1;
+    }
+    HSD_CObjSetCurrent(cobj);
+    v->active = 1;
+    return 1;
+}
+
+CamView *OrthoCam_GetView(void) {
+    return g_orthoCamView;
+}
+
+static inline int HSDObj_RefDec(HsdRefObj *o) {
+    unsigned char ret = o->ref == (unsigned short)-1;
+    if (ret) {
+        return ret;
+    }
+    return (unsigned char)(o->ref-- == 0);
+}
+
+static inline void HSDObj_Release(HsdRefObj *o) {
+    if (o) {
+        o->klass->release(o);
+        o->klass->destroy(o);
+    }
+}
+
+static inline void HSDObj_Unref(HsdRefObj *o) {
+    if (o == 0) {
+        return;
+    }
+    if (HSDObj_RefDec(o)) {
+        HSDObj_Release(o);
+    }
+}
+
+static inline void CamHolder_Free(CamHolder *h) {
+    if (h) {
+        if (h->obj) {
+            HSDObj_Unref(h->obj);
+        }
+        MemoryManager_TimedFree(h);
+    }
+}
+
+void OrthoCam_Release(void) {
+    if (g_orthoCamRefCount != 0) {
+        if (--g_orthoCamRefCount == 0) {
+            CamHolder_Free((CamHolder *)g_orthoCamView);
+            g_orthoCamView = 0;
+        }
+    }
+}
+
+} /* extern "C" */
+
+void *operator new(size_t size);
+void operator delete(void *p);
+
+struct OrthoCamObj {
+    unsigned char active;
+    void *cobj;
+    float a;
+    float b;
+    float c;
+    float d;
+
+    OrthoCamObj() {
+        float sx;
+        float sy;
+        float aspect;
+        active = 0;
+        cobj = HSD_CObjLoadDesc(&g_orthoCamDesc);
+        if (cobj) {
+            HSD_CObjGetPerspective(cobj, &sx, &sy);
+            aspect = HSD_CObjGetNear(cobj);
+            sx = tan(0.5f * (0.017453292f * sx));
+            b = aspect * (sx * sy);
+            c = aspect * sx;
+            a = -b;
+            d = -c;
+            HSD_CObjSetFrustum(cobj, c, d, a, b);
+        }
+    }
+};
+
+extern "C" int OrthoCam_Acquire(void) {
+    if (g_orthoCamRefCount == 0) {
+        OrthoCamObj *v = new OrthoCamObj;
+        g_orthoCamView = (CamView *)v;
+        if (v == 0) {
+            return 0;
+        }
+    }
+    g_orthoCamRefCount++;
+    return 1;
+}
+

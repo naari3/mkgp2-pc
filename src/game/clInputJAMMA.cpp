@@ -6,14 +6,14 @@
  * Compiled with `-inline deferred`: the class name strings lead `.rodata`
  * and the functions are generated in reverse source order, so the
  * definitions below run from the last function in the binary to the first.
- * The base class is defined in JvsInputStubs.c. */
+ * The base class is defined in clInputInterface.cpp. */
 #include "game/types/clInputInterface.h"
 #include "game/types/RawButtonMap.h"
 
 extern "C" {
-void DebugPrintf(const char *fmt, ...);
+#include "game/Debug.h"
 void *memset(void *dest, int value, unsigned long size);
-void MemoryManager_TimedFree(void *);
+#include "game/MemoryManager_Alloc.h"
 int AmJvs_GetBaseStatus(void);
 int AmJvs_GetNodeCount(void);
 int AmJvs_GetSwitchInfo(int node, unsigned char *players, unsigned char *width);
@@ -23,50 +23,19 @@ int AmJvs_GetSwitchByte(int node, unsigned char player, unsigned char byte);
 int AmJvs_GetAnalog(int node, unsigned char channel);
 int AmJvs_GetCoin(int node, unsigned char counter);
 int AmUart_Update(void);
-extern unsigned short g_jvsOperatorBits[16];
-extern volatile unsigned short g_jvsPlayerButtons[16];
+unsigned short g_jvsOperatorBits[16];
+volatile unsigned short g_jvsPlayerButtons[16];
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
-extern int g_steeringMaxRange;
-extern int g_steeringCenterRaw;
-extern int g_accelCenterRaw;
-extern int g_accelRange;
-extern int g_brakeCenterRaw;
-extern int g_brakeRange;
+int g_steeringMaxRange;
+int g_steeringCenterRaw;
+int g_accelCenterRaw;
+int g_accelRange;
+int g_brakeCenterRaw;
+int g_brakeRange;
 }
 
-class clInputJAMMA : public clInputInterface {
-public:
-    clInputJAMMA(int port);
-    virtual ~clInputJAMMA();
-    virtual float GetSteering();
-    virtual float GetAccelerator();
-    virtual float GetBrake();
-    virtual unsigned char IsPressed(unsigned int mask);
-    virtual unsigned char IsHeld(unsigned int mask);
-    virtual unsigned int GetPressed(unsigned int mask);
-    virtual unsigned int GetHeld(unsigned int mask);
-    virtual void Read();
-
-    static void SetBrakeCalibration(int raw);
-    static void SetAccelCalibration(int raw);
-    static void SetSteeringCalibration(int raw);
-    static void Tick();
-    static void Finalize();
-    static void Initialize();
-    static int Poll();
-    static void ClearBuffers();
-
-    int mPort;
-    unsigned int mPressed;     /* 0x08 */
-    unsigned int mHeld;        /* 0x0C */
-    unsigned int mPrev;        /* 0x10 */
-    int mRepeatA;              /* 0x14 */
-    int mRepeatB;              /* 0x18 */
-    float mSteering;           /* 0x1C */
-    float mAccelerator;        /* 0x20 */
-    float mBrake;              /* 0x24 */
-};
+#include "game/types/clInputJAMMA.h"
 
 RawButtonMap kRawGameMap_Raw0[5] = {
     { 0x200, 0x8400 },
@@ -102,8 +71,6 @@ static inline int ReleasedButtons(volatile unsigned short *p)
     return previous & ~current;
 }
 
-#pragma push
-#pragma use_lmw_stmw on
 int clInputJAMMA::Poll()
 {
     unsigned short *operatorEdges;
@@ -174,7 +141,6 @@ int clInputJAMMA::Poll()
     AmUart_Update();
     return 1;
 }
-#pragma pop
 
 /* Default analog calibration values. */
 void clInputJAMMA::Initialize()
@@ -288,7 +254,7 @@ void clInputJAMMA::Read()
         }
     }
 
-    if (g_backupData.itemButton2000 == 1) {
+    if (g_backupData.itemButtonBlue == 1) {
         if (mPrev & 0x4000) {
             mRepeatA = 0x12;
         } else if (mRepeatA != 0) {
@@ -301,7 +267,7 @@ void clInputJAMMA::Read()
         bits &= ~0x4000;
     }
 
-    if (g_backupData.itemButton400 == 1) {
+    if (g_backupData.itemButtonRed == 1) {
         if (mPrev & 0x8000) {
             mRepeatB = 0x12;
         } else if (mRepeatB != 0) {

@@ -6,23 +6,23 @@
 #include "game/FlowScene.h"
 #include "game/types/clMnTaskInterface.h"
 
-struct CcLObjList;
+struct LObjList;
 
-template <> struct VHolder<CcLObjList> {
-    CcLObjList *p;
+template <> struct VHolder<LObjList> {
+    LObjList *p;
     VHolder() : p(0) {}
-    VHolder(CcLObjList *q) : p(q) {}
+    VHolder(LObjList *q) : p(q) {}
     ~VHolder() throw();
-    void Reset(CcLObjList *q) throw();
+    void Reset(LObjList *q) throw();
 };
-struct CcScene;
+struct clCamera;
 
-template <> struct VHolder<CcScene> {
-    CcScene *p;
+template <> struct VHolder<clCamera> {
+    clCamera *p;
     VHolder() : p(0) {}
-    VHolder(CcScene *q) : p(q) {}
+    VHolder(clCamera *q) : p(q) {}
     ~VHolder() throw();
-    void Reset(CcScene *q) throw();
+    void Reset(clCamera *q) throw();
 };
 
 
@@ -44,8 +44,8 @@ extern const float lbl_806DA894;
 extern const float lbl_806DA898;
 extern const float lbl_806DA884;
 extern const float lbl_806DA888;
-extern int lbl_803C0200[10];
-extern int lbl_803C01C4[15];
+extern const int kCountdownDigitResIds[10];
+extern const int kCountdownLightResIds[15];
 void SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer);
 void PreloadResource(int id);
 #include "game/types/tween_set_order.h"
@@ -53,8 +53,8 @@ void Tween_Set(clCounterInterface *fader, int frames, float from, float to);
 void TweenI_Set(clCounterInterface *fader, int a, int b, int c);
 float Tween_GetValue(clCounterInterface *fader);
 int TweenI_GetValue(clCounterInterface *fader);
-extern float lbl_803C014C[15][2];
-extern float lbl_803C0228[2][2];
+extern const float kCountdownLightOffsets[15][2];
+extern const float kCountdownDigitOffsets[2][2];
 void ResCtrl_Clear(ResCtrl *ctrl);
 int Fraction_GetDigit(int value, int digit);
 }
@@ -65,7 +65,7 @@ struct clMnPedalFontRight {
     virtual ~clMnPedalFontRight();
     int type;
     int layer;
-    int field0C;
+    int unused0C;
     float x;
     float y;
     float mul;
@@ -73,7 +73,7 @@ struct clMnPedalFontRight {
     VHolder<clFloatCounter> scale;
     VHolder<clIntCounter> fade;
     clMnPedalFontRight(int type_, int layer_)
-        : layer(layer_), field0C(0), x(lbl_806DA880), y(lbl_806DA880), counter(0),
+        : layer(layer_), unused0C(0), x(lbl_806DA880), y(lbl_806DA880), counter(0),
           scale(new clFloatCounter(lbl_806DA880)), fade(new clIntCounter) {
         if (type_ <= -1 || type_ >= 6) {
             type = 0;
@@ -98,7 +98,7 @@ struct clMnPedalFontLeft {
     virtual ~clMnPedalFontLeft();
     int type;
     int layer;
-    int field0C;
+    int unused0C;
     float x;
     float y;
     float mul;
@@ -106,7 +106,7 @@ struct clMnPedalFontLeft {
     VHolder<clFloatCounter> scale;
     VHolder<clIntCounter> fade;
     clMnPedalFontLeft(int type_, int layer_)
-        : layer(layer_), field0C(0), x(lbl_806DA880), y(lbl_806DA880), counter(0),
+        : layer(layer_), unused0C(0), x(lbl_806DA880), y(lbl_806DA880), counter(0),
           scale(new clFloatCounter(lbl_806DA880)), fade(new clIntCounter) {
         if (type_ <= -1 || type_ >= 6) {
             type = 0;
@@ -128,7 +128,7 @@ struct clMnPedalFontLeft {
 #include "game/types/CountdownResStep.h"
 
 extern "C" {
-extern CountdownResStep lbl_803C00DC[14];
+extern const CountdownResStep kPedalAnimSteps[14];
 
 
 
@@ -157,5 +157,34 @@ struct clMnPedalSprTask : clMnTaskInterface {
     virtual void Update();
     virtual void Draw();
 };
+
+/* The steering-wheel prompt (vtable __vt__14clMnHandleTask); built by
+ * clMnHandleTask_Create, faded out by clMnHandleTask_Close. */
+struct clMnHandleTask : clMnTaskInterface {
+    int layer;
+    int state;
+    VHolder<clMnHandleFont> part;
+    VHolder<FlowSceneList> list;
+    VHolder<clFloatCounter> scale;
+    float x;
+    float y;
+    int counter;
+    void SetPos(float px, float py) {
+        x = px;
+        y = py;
+    }
+    clMnHandleTask(int layer_, int id);
+    ~clMnHandleTask();
+    virtual void Finish();
+    virtual void Update();
+    virtual void Draw();
+};
+
+extern "C" {
+clMnHandleTask *clMnHandleTask_Create(int layer, int id);
+void clMnHandleTask_Close(clMnHandleTask *self);
+clMnPedalSprTask *clMnPedalSprTask_Create(int type, int layer, int id);
+void clMnPedalSprTask_Close(clMnPedalSprTask *self);
+}
 
 #endif

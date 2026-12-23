@@ -1,9 +1,14 @@
 #ifndef GAME_SCENE_8016234C_PRIVATE_H
 #define GAME_SCENE_8016234C_PRIVATE_H
 
+#include "game/clCSPartsYNWindow.h"
+
+#include "game/Rumble.h"
+
+#include "game/misc3d/Draw2D.h"
+
 /* Declarations for clCSSceneNextRace.cpp (next-race scene and its credit panel). */
 extern "C" {
-void clCSPartsYNWindow_SetTimer(void *, int);
 int CreditMgr_GetCreditCount(int);
 int CreditMgr_GetCoinsPerCredit(int);
 void CreditMgr_SetActiveSlot(int);
@@ -20,19 +25,12 @@ extern const float lbl_806D88C0, lbl_806D88C4, lbl_806D88C8;
 int Cup_GetSpriteResource(int, int, int);
 const char *Course_GetName(int, int, int);
 const char *Round_GetName(int, int);
-int Item_GetDescriptorField8(int);
-int Item_GetDescriptorFieldC(int);
+int Item_GetTier(int);
+int Item_GetOverlayIcon(int);
 ItemTransform162 *ItemClass_GetColor(int);
-int Item_GetDescriptorField0(int, int);
+int Item_GetIconSprite(int, int);
 int GetTextureByIdAndLang(int, int);
-int Item_GetLocalizedName(int);
-void Draw2D_SpriteAlpha(int, float, float, float, int, int);
-void Draw2D_Sprite(int, float, float, int, int);
-void Draw2D_TextF1Alpha(int, const char *, float, float, float, ...);
-void Draw2D_TextF0Alpha(int, int, float, float, float, ...);
-void Draw2D_TextF0RGBA(int, int, float, float, float, float, float, float, ...);
-void SetRumbleOutput(int, int);
-void RumbleUpdate();
+const char *Item_GetLocalizedName(int);
 }
 
 #endif

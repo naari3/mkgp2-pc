@@ -16,10 +16,7 @@
  */
 #include "game/types/size_t.h"
 #include "game/MathInline.h"
-struct SpecialFaceSource {
-    Vec3f vertices[4];
-    int count;
-};
+#include "game/types/SpecialFaceSource.h"
 struct SpecialFaceVec {
     float x, y, z;
     SpecialFaceVec();
@@ -37,13 +34,9 @@ extern "C" void SpecialFace_BuildPlaneAndEdges(SpecialFaceNative *, const Specia
 #include "game/WarpZoneInsertPrivate.h"
 #include "game/singleton.h"
 
-void *operator new(size_t);
 void operator delete(void *) throw();
 
 extern "C" {
-extern const float lbl_806D2F78;
-extern const float lbl_806D2F7C;
-void PtrVec_Reserve(void *, unsigned int);
 void PtrVec_InsertFill(void *, SpecialFaceNative **, unsigned int, SpecialFaceNative **);
 }
 
@@ -52,7 +45,6 @@ void PtrVec_InsertFill(void *, SpecialFaceNative **, unsigned int, SpecialFaceNa
 class clPlaneHitManager;
 #include "game/types/teSingleton.h"
 
-struct FaceSourceGroup { SpecialFaceSource *data; int count; };
 
 class clPlaneHitManager : public teSingleton<clPlaneHitManager> {
 public:
@@ -75,11 +67,9 @@ unsigned char SpecialFaceMesh_Raycast(clPlaneHitManager *, const Vec3f *,
                                     const Vec3f *, Vec3f *, Vec3f *);
 }
 
-
-
 SpecialFaceVec::SpecialFaceVec() {}
 
-extern "C" void FUN_8007c56c(FaceSourceGroup *src, int extra) {
+extern "C" void clPlaneHitManager_Create(FaceSourceGroup *src, int extra) {
     clPlaneHitManager *mesh = SINGLETON_INSTANCE(teSingleton<clPlaneHitManager>::ms_instance);
     if (!mesh) new clPlaneHitManager(src, extra);
 }
@@ -183,22 +173,19 @@ extern "C" unsigned char SpecialFace_RaycastSegment(SpecialFaceNative *self,
 
     float ny, nx, nz;
     float dy, dx, dz;
-    /* fakematch: the plane dot samples each direction component separately
-     * from the displacement below, interleaved with the normal reads.
-     * natural: dot the normal with ray->delta using ordinary float loads. */
-    const volatile SpecialFaceVec &planeNormal = self->normal;
-    const volatile Vec3f &direction = ray->delta;
+    const SpecialFaceVec &planeNormal = self->normal;
+    const Vec3f &direction = ray->delta;
     nx = planeNormal.x;
-    dx = direction.x;
     ny = planeNormal.y;
+    nz = planeNormal.z;
+    dx = direction.x;
     dy = direction.y;
-    nz = self->normal.z;
     dz = direction.z;
     float xx = nx * dx, yy = ny * dy, zz = nz * dz;
     float denom = zz + (xx + yy);
     float offsetY, offsetZ, offsetX, reciprocal;
     reciprocal = denom;
-    if (denom != 0.0f) reciprocal = lbl_806D2F78 / denom;
+    if (denom != 0.0f) reciprocal = 1.0f / denom;
     Vec3f origin;
     origin.x = ray->endpoints[0].x;
     origin.y = ray->endpoints[0].y;
@@ -221,9 +208,9 @@ extern "C" unsigned char SpecialFace_RaycastSegment(SpecialFaceNative *self,
     out->y = origin.y + offset.y;
     out->z = origin.z + offset.z;
     NormalizeFaceVector(offset);
-    offset.x *= lbl_806D2F7C;
-    offset.y *= lbl_806D2F7C;
-    offset.z *= lbl_806D2F7C;
+    offset.x *= (-2.0f);
+    offset.y *= (-2.0f);
+    offset.z *= (-2.0f);
     out->x += offset.x;
     out->y += offset.y;
     out->z += offset.z;
@@ -374,9 +361,10 @@ clPlaneHitManager::clPlaneHitManager(FaceSourceGroup *__restrict src, int extra)
     }
 }
 
-
 /* opt_strength_reduction off: the target's byte offset into faces.data is
  * the frontend index temp, coloured above the hoisted dtor address. */
+/* fakematch (pragma): opt_strength_reduction off only around this function; the target
+ * does not come out without it. natural: the same code without the pragma. */
 #pragma opt_strength_reduction off
 clPlaneHitManager::~clPlaneHitManager() {
     for (unsigned int i = 0; i < faces.count; i++) {

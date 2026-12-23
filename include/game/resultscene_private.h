@@ -2,24 +2,9 @@
 #define GAME_RESULTSCENE_PRIVATE_H
 
 /* Private ABI views for resultscene.cpp constructor-owned objects. */
-struct ResultPopupSprite {
-    int field0, layer, pad_8;
-    float x, y, sx, sy, angle, alpha;
-    char pad24[0x30 - 0x24];
-    ResultPopupSprite(int resource, int mode, int flags);
-};
-struct ResultPopupText {
-    float x, y, cursorX, scaleX, scaleY, angle;
-    int font;
-    int pad_1c;
-    unsigned int color;
-    unsigned short glyphs[256];
-    float z;
-    int mode;
-    float advance;
-    ResultPopupText();
-    ~ResultPopupText() {}
-};
+#include "game/types/Sprite.h"
+/* The popup labels are TextManager lines. */
+#include "game/types/TextManager.h"
 
 
 #include "game/types/InputState.h"

@@ -19,14 +19,14 @@ typedef struct EffectModelRow {
     int lastFrame;
     signed char loop;  /* restart at the end of the animation */
     unsigned char pad0D[3];
-    int unk10;
+    int pad10;
 } EffectModelRow;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 extern ItemModelRow g_itemDescriptorTable[203];
-extern EffectModelRow lbl_8041BC00[152];
+extern EffectModelRow g_effectModelTable[152];
 #ifdef __cplusplus
 }
 #endif

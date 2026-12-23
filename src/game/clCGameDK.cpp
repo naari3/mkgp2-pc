@@ -1,0 +1,749 @@
+
+#include "game/SceneFog.h"
+#include "game/mapeffect/WeatherSystem.h"
+#include "game/miyazakishare/DListUtil.h"
+#include "game/clsound/ClSound.h"
+#include "game/nokonoko/NokoNoko.h"
+#include "game/types/size_t.h"
+#include "game/HudPartMask.h"
+#include "game/types/LakituStart.h"
+#include "game/types/ChallengeGoalCamera.h"
+#include "game/singleton.h"
+/* sdata symbols referenced from asm */
+/*
+ * 0x801287F8..0x8012A5AC: Noko Noko challenge and time trial scene.
+ */
+
+#include "game/types/Vec.h"
+void *operator new(size_t size);
+void operator delete(void *p);
+
+#include "game/types/Vec3.h"
+#define RESCTRL_EXTERN_DTOR
+#include "game/types/ResCtrl.h"
+#include "game/HudManager.h"
+#include "game/types/Trail.h"
+#include "game/types/Shot.h"
+#include "game/types/ShotSet.h"
+
+
+/* The kart object's vtable as the destructor uses it (slot 0x0C deletes);
+ * CarObject itself is declared without virtuals so that the PlayerCar
+ * constructor helper does not emit a vtable. */
+struct VObjSub {
+    virtual void Update();
+    virtual ~VObjSub();
+};
+
+struct VObj {
+    virtual ~VObj();
+    virtual unsigned char IsReady();
+    virtual void Draw();
+};
+
+
+#include "game/types/HsdObj.h"
+
+
+
+#include "game/types/clJobRunner.h"
+struct CarObject; struct LakituStart; struct CourseEnvironment; struct clCamera; struct ChallengeGoalCamera; struct clShadow; struct HUD; struct IconSet; struct clWater; struct clCGameDKCoin;
+#include "game/types/clCGame.h"
+
+
+#include "game/types/clCGameDK.h"
+
+
+/* TOP-END */
+
+extern "C" {
+
+#include "game/clGame.h"
+extern float g_raceTimeRemaining;
+struct WeatherSystem; extern WeatherSystem *g_weatherSystem;
+
+#include "game/clDrawManager.h"
+#include "game/clRom.h"
+#include "game/SceneDrawList.h"
+#include "game/TransitionEffect.h"
+void SoundChannels_ClearAll(void);
+void CourseObjectManager_Init(void);
+#include "game/clGameMain.h"
+HSD_LObj *HSD_LObjLoadDesc(void *desc);
+#include "game/clItemBoxManager.h"
+#include "game/auto_ONKARTHIT_block.h"
+void KartMovement_EquipItem(void *obj, int item);
+void Scene3D_GetCameraPos(void *scene, float *a, float *b);
+void Scene3D_SetupProjection(void *scene, float a, float b);
+void HUD_RegisterOverlay(void *hud, int id, int arg);
+#include "game/PreloadEffectResources.h"
+#include "game/SpriteHandle.h"
+void clNormal3D_SetFlags(void *o, unsigned int flags, int arg);
+void *Archive_GetRootJObj(void *o);
+void HSD_JObjSetFlags(void *jobj, unsigned int flags);
+void Object_SetJObjScaleXYZ(void *o, float x, float y, float z);
+
+void CObj_DebugVizPathFlush(void *scene);
+#include "game/CourseEnvironment.h"
+void DrawEffect_TickAndCull(void);
+void HSD_StateInvalidate(int mask);
+void Object_RenderJObjIfWithinRange(void *o);
+#include "game/TransparentDraw.h"
+void clDrawMan_SetMaxClipZ(void *dm, float z);
+void clItemBoxManager_Draw(void *m);
+void HudManager_DrawMasked(void *hud, unsigned int mask);
+#include "game/types/clScreenEffect.h"
+#include "game/types/clDrawManager.h"
+extern VObj *g_itemBoxManager;
+extern void Vec3c_Dtor();
+#include "game/ClRomTable_PurgeAll.h"
+#include "game/MemoryManager_Alloc.h"
+void VfxSlotMgr_Shutdown(void);
+void __destroy_arr(void *block, void *dtor, unsigned long size, unsigned long count);
+void HudManager_dtor(void *hud, int del);
+void __dt__7ResCtrlFv(void);
+extern void *__vt__9clCGameDK[];
+extern void WeatherSystem_Init();
+extern void __construct_array();
+extern unsigned int ResCtrl_Init[];
+extern void *__vt__15clCGameCoinBase[];
+extern void *__vt__13clCGameDKCoin[];
+extern void __dt__15clCGameCoinBaseFv();
+struct HSD_JObj *Object_GetFirstChildJObj(void *o, struct HSD_JObj *target);
+void Object_RenderJObjEx(void *o, void *node, int mask);
+void Object_RenderJObjTree(void *o, int mask);
+void Object_SetColorAlphaOnly(void *o, float a, int idx);
+void Object_SetJObjPositionVec(void *o, struct Vec3 *v);
+void Object_SetJObjRotationY(void *o, float r);
+unsigned char Terrain_GetGroundHeightWithPenetration(Vec3 *pos, float *out, int a, int b, float c);
+extern float g_randTable64[];
+extern float g_randTable48[];
+
+#pragma section R ".extab_user"
+
+
+
+
+
+
+
+#pragma section R ".extabindex_user"
+
+
+
+
+
+
+
+}
+
+
+
+
+
+/* .rodata 0x803561E8..0x80356708, owned by this TU (pool base of the mode ctor). */
+struct IconPos { float x, y; };
+
+#include "game/speed_curves.h"
+/* Three zero floats next to the table in .rodata. Nothing reads them
+ * (ASSUMED: one more unused static constant of a shared header). */
+static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+/* Ten consecutive ids (0x14BA..0x14C3) after them; no code in this file
+ * reads the array. */
+static const int sUnusedIds[10] = {
+    0x14BA, 0x14BB, 0x14BC, 0x14BD, 0x14BE, 0x14BF, 0x14C0, 0x14C1, 0x14C2, 0x14C3
+};
+static const IconPos s_iconPos[8] = {
+    { 520.0f, 421.25f }, { 450.0f, 419.25f }, { 485.0f, 421.25f }, { 515.0f, 419.25f },
+    { 545.0f, 419.25f }, { 565.0f, 426.25f }, { 580.0f, 433.25f }, { 598.0f, 433.25f },
+};
+/* ASSUMED, not in the target (matching_rules §0, dead-stripped user rule): an uncalled
+ * type check retains the original RTTI-name pool order. */
+
+
+
+
+
+/* NokoNokoChallenge_Update (0x801289B8): per-frame update of the Noko Noko
+ * challenge. Same frame shape as MiniGame_CoinChallenge_Update; adds the
+ * DK-coin shots fired at hit shells (CGameCoin.hpp inline), the defeated
+ * counter icons and the nearest-shell arrow. */
+struct NkVec { float x, y, z; };
+/* empty out-of-line dtor is Vec3c_Dtor (renamed in extab_user_renames.json) */
+struct NkVelVec { float x, y, z; ~NkVelVec() {} };
+#include "game/types/clInputInterface.h"
+#include "game/types/HSD_JObj.h"
+/* ISESlot (item at 0x18) and its ItemObject (sprite.object at 0x18). The
+ * real headers are not included: ItemObject.h brings KartDriver.h, whose
+ * Vec3c makes this unit emit a weak Vec3c_Dtor the binary does not have. */
+struct NkModel { char pad[0x18]; void *model; };
+struct NkSlot { char pad[0x18]; NkModel *obj; };
+struct IconSet {
+    ResCtrl icons[8];
+    unsigned char exiting;
+    float slide;
+    IconSet(int count, const IconPos *pos) {
+        PreloadResource(0x14B9);
+        PreloadResource(0x14C4);
+        PreloadResource(0x14BA);
+        icons[0].resId = 0x14B9;
+        icons[1].resId = 0x14C7;
+        icons[2].resId = 0x14C5;
+        icons[3].resId = 0x1ECD;
+        icons[4].resId = 0x14BA;
+        icons[5].resId = 0x14C4;
+        icons[6].resId = count / 10 + 0x14BA;
+        icons[7].resId = count % 10 + 0x14BA;
+        icons[5].scaleX = 0.8f;
+        icons[5].scaleY = 0.8f;
+        icons[6].scaleX = 0.6f;
+        icons[6].scaleY = 0.6f;
+        icons[7].scaleX = 0.6f;
+        icons[7].scaleY = 0.6f;
+        for (int i = 0; i < 8; i++) {
+            icons[i].Show(pos[i].x, pos[i].y, 1.0f);
+        }
+        exiting = 0;
+        slide = 0.0f;
+    }
+};
+
+extern "C" {
+Vec3 g_nokoNokoCamEye, g_nokoNokoCamInterest;
+#include "game/RaceContext.h"
+void *GetInputManager();
+clInputInterface *InputMgr_GetPlayer(void *, int);
+float (*KartDriver_GetKartRootMtx(void *))[4];
+#include "game/ChallengeGoalCamera.h"
+unsigned char KartMovement_CanReceiveItem(void *, int);
+void RenderObj_UseItem(void *, int, int);
+#include "game/LakituStart.h"
+void KartItem_GetCarVelocityVec3(void *car, NkVelVec *out);
+void Vec3_Normalize(void *in, void *out);
+#include "game/SpriteGroupCreate.h"
+#include "game/Debug.h"
+NkSlot *KartItem_GetCurrentISESlot(void *);
+HSD_JObj *ResolveJointByName(void *model, const char *name);
+void __assert(const char *file, int line, const char *expr);
+void HSD_JObjSetupMatrixSub(HSD_JObj *);
+void Vec3_Subtract(NkVec *a, NkVec *b, NkVec *out);
+float Vec3_Dot(NkVec *a, NkVec *b);
+int CObj_GetEyePosition(void *, Vec3 *);
+int CObj_GetInterest(void *, Vec3 *);
+#ifdef __MWERKS__
+void VfxSlotMgr_Update(Vec3, Vec3);
+#else
+/* The definition takes these structs by address; see docs/notes/port_abi.md. */
+extern void VfxSlotMgr_Update(Vec3 *, Vec3 *);
+static inline void VfxSlotMgr_Update_ByValue(Vec3 a0, Vec3 a1) { VfxSlotMgr_Update(&a0, &a1); }
+#define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
+#endif
+void HudManager_SetSpeed(void *, float);
+void HudManager_SetSpeedPercent(void *, float);
+void HudManager_SetKartSpeed(void *, float);
+void HUD_FrameUpdate(void *);
+#include "game/CoinMilage.h"
+void HudManager_ShowChallengeResult(void *, int, int, int);
+void KartMovement_ResetOnGoal(void *);
+void KartMovement_ResetOnTimeout(void *);
+#include "game/CObjLineBuffer.h"
+unsigned char HudManager_ResultOverlayDone(void *);
+}
+
+static inline KartDriver *NkGetRender(clCGameDK *self) {
+    return (KartDriver *)CarObject_GetRenderObj(self->car);
+}
+
+/* HSD joint accessors keep their own assertions when inlined by callers. */
+static inline unsigned int NkGetJointFlags(HSD_JObj *jobj) {
+    if (jobj == 0) {
+        __assert("jobj.h", 0x25D, "jobj");
+    }
+    return jobj->flags;
+}
+
+static inline void NkSetupMatrix(HSD_JObj *jobj) {
+    if (jobj == 0) {
+        __assert("jobj.h", 0x47C, "jobj");
+    }
+    if (jobj != 0) {
+        unsigned int flags = NkGetJointFlags(jobj);
+        unsigned char dirty = 0;
+        if (!(flags & 0x00800000) && (flags & 0x40)) {
+            dirty = 1;
+        }
+        if (dirty) {
+            HSD_JObjSetupMatrixSub(jobj);
+        }
+    }
+}
+
+static inline void NkSetCounter(IconSet *icons, int shown) {
+    if (shown > 99) shown = 99;
+    int ones = shown % 10;
+    int tens = (shown - ones) / 10;
+    ResCtrl_Clear(&icons->icons[3]);
+    ResCtrl_Clear(&icons->icons[4]);
+    icons->icons[3].resId = tens != 0 ? tens + 0x14BA : 0x1ECD;
+    icons->icons[4].resId = ones + 0x14BA;
+    icons->icons[3].Show(s_iconPos[3].x, s_iconPos[3].y, 1.0f);
+    icons->icons[4].Show(s_iconPos[4].x, s_iconPos[4].y, 1.0f);
+}
+
+static inline void NkUpdateIcons(IconSet *icons) {
+    int i;
+    if (icons->exiting != 0) {
+        if (icons->slide >= 1.0f) return;
+        icons->slide += 0.1f;
+        for (i = 0; i < 8; i++) {
+            icons->icons[i].Show(640.0f * icons->slide + s_iconPos[i].x, s_iconPos[i].y, 1.0f);
+        }
+    }
+    for (i = 0; i < 8; i++) {
+        SpriteHandle_DrawOnce(&icons->icons[i], 0);
+    }
+}
+
+static inline int NkShouldHoldBrake(float accel, float brake) {
+    int holding = 0;
+    if (accel < 0.1f && brake < 0.1f && IsRaceStarted()) {
+        holding = 1;
+    }
+    return holding;
+}
+
+
+
+
+
+
+/* clCGameDK::clCGameDK (0x80129938): constructor of the Noko Noko
+ * challenge mode, the same minigame-ctor shape as clCGameDN::clCGameDN.
+ * The TU owns .rodata 0x803561E8..0x80356708, so the icon table and the
+ * model file names are addressed off one pool base (r30). Mangled names
+ * are mapped in tools/extab_user_renames.json. */
+
+#include "game/types/KartDriver.h"
+
+#include "game/types/CourseEnvironment.h"
+#include "game/types/clShadow.h"
+#include "game/types/CarObject.h"
+static inline int GetChara() { return g_characterId; }
+#include "game/types/PlayerCar.h"
+#include "game/types/clCamera.h"
+#include "game/types/clMapEffectParts.h"
+#include "game/types/clWater.h"
+#include "game/types/HUD.h"
+#include "game/types/WeatherSystem.h"
+#include "game/types/clNormal3D.h"
+
+
+
+#include "game/types/ShotVec.h"
+inline void ShotVec::Zero() { x = y = z = 0.0f; }
+
+#define CGAMECOIN_DK
+#include "game/CGameCoin.hpp"
+#include "game/MiniGame.h"
+#include "game/ItemObjectManager.h"
+#include "game/BootDispatcher.h"
+#include "game/StrPcbDevice.h"
+
+
+/* ASSUMED, not in the target (matching_rules §0, dead-stripped user rule): parse-time
+ * RTTI type check preserves the original name pool. */
+
+
+
+
+
+static inline int NkFindFreeShot(clCGameCoinBase *s) {
+    int idx = 0;
+    for (int i = 0; i < 6; i++) {
+        if (s->shots[i].active == 0) {
+            idx = i;
+            break;
+        }
+    }
+    return idx;
+}
+
+static inline void NkFireShot(clCGameCoinBase *s, NkVec *pos, NkVec *dir) {
+    if (IsCardValid()) {
+        DebugPrintf("Start to DKCoin.  %s - %d\n", "CGameCoin.hpp", 0x386);
+        if (SoundMgr_IsActive(0xab) == 1) {
+            SoundMgr_Stop(0xab);
+        }
+        SoundMgr_PlaySE(0xab);
+        int i = NkFindFreeShot(s);
+        s->shots[i].active = 1;
+        s->shots[i].timer = 0;
+        s->shots[i].alpha = 0.0f;
+        s->shots[i].rot = 0.0f;
+        s->shots[i].pos.x = pos->x;
+        s->shots[i].pos.y = pos->y;
+        s->shots[i].pos.z = pos->z;
+        s->shots[i].vel.x = dir->x;
+        s->shots[i].vel.z = dir->z;
+        s->shots[i].vel.y = dir->y;
+    }
+}
+
+static inline void NkCheckHit(clCGameDK *self, NkVec *pos, float radius, NkVec &hit, NkVec &dir, NkVelVec &vel) {
+    if (NokoNoko_CheckHitAndKill(pos, &hit, radius) == 1) {
+        KartItem_GetCarVelocityVec3(self->car, &vel);
+        dir.x = hit.x - pos->x;
+        dir.y = 0.0f;
+        dir.z = hit.z - pos->z;
+        Vec3_Normalize(&dir, &dir);
+        dir.x = 0.42f * (0.4f * vel.x + dir.x);
+        dir.z = 0.42f * (0.4f * vel.z + dir.z);
+        dir.y = 2.0f;
+        clCGameCoinBase *shots = self->shots;
+        NkFireShot(shots, &hit, &dir);
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+clCGameDK::clCGameDK() {
+    float x, z;
+    float camA, camB;
+    float *course;
+    float speed;
+
+    DrawManager_GetOrCreate();
+    SetResourceLoadingFlag(0);
+    DMAChannelManager_Init();
+    TransitionEffect_GetOrCreate();
+    SoundChannels_ClearAll();
+    ItemObjectManager_Init();
+    CourseObjectManager_Init();
+    input = new CourseEnvironment;
+    lights = HSD_LObjLoadDesc(GetCourseDataPtr());
+    shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
+    SetActiveCamera(0, shadow);
+    g_raceCamera = shadow;
+    ProcessSystemTick(0);
+    RankingTable_Init(GetRaceContextPtr());
+    g_pcbSlotMode = 0;
+    SoundDriver_GetOrCreate(0);
+    GetStartPosition(0, &x, 0, &z);
+    car = new PlayerCar(&x, &z, GetChara(), 0, 1);
+    {
+        KartDriver *r = CarObject_GetRenderObj(car);
+        r->effectsEnabled = 1;
+    }
+    {
+        KartDriver *r = CarObject_GetRenderObj(car);
+        r->localPlayer = 1;
+    }
+    SetPlayerCarObject(car);
+    KartMovement_EquipItem(CarObject_GetRenderObj(car), 6);
+    lakitu = new LakituStart("jyugemu_start.dat", 0, 5.0f, 0.0f, 0.0f);
+    scene = new clCamera(*GetKartModelNameEntry(g_characterId, -1));
+    goalCam = new ChallengeGoalCamera;
+    water = new clWater;
+    ProcessSystemTick(0);
+    Scene3D_GetCameraPos(scene, &camA, &camB);
+    camA += 10.0f;
+    Scene3D_SetupProjection(scene, camA, camB);
+    hud = new HUD(0);
+    HUD_RegisterOverlay(hud, 6, 0);
+    HUD_RegisterOverlay(hud, 0x11, 0);
+    HUD_RegisterOverlay(hud, 0x12, 0);
+    HUD_RegisterOverlay(hud, 0xE, 0);
+    g_lakituStartAnimDone = 0;
+    SetCourseScene3D(scene);
+    g_raceEnded = 0;
+    x34 = 0;
+    x36 = 0;
+    x38 = 0;
+    x3C = 0;
+    g_raceTimeRemaining = MiniGame_GetTimerValue();
+    PreloadEffectResources(2);
+    PreloadEffectResources(9);
+    PreloadEffectResources(0xA);
+    course = MiniGame_GetCourseData();
+    count = 15;
+    speed = 1.0f;
+    if (course != 0) {
+        speed = course[0];
+        count = ((int *)course)[1];
+    }
+    NokoNoko_Init(speed);
+    icons = new IconSet(count, s_iconPos);
+    shots = new clCGameDKCoin("mario_coin.dat", "k_kira13.dat");
+    if (g_weatherSystem == 0) {
+        g_weatherSystem = new WeatherSystem(1);
+    }
+    SetResourceLoadingFlag(1);
+}
+
+clCGameDK::~clCGameDK()
+{
+        if (g_weatherSystem != 0) {
+            delete g_weatherSystem;
+            g_weatherSystem = 0;
+        }
+        SetActiveCamera(0, 0);
+        delete shots;
+        delete scene;
+        delete lakitu;
+        delete goalCam;
+        delete water;
+        SetPlayerCarObject(0);
+        delete (VObjSub *)car;
+        g_raceCamera = 0;
+        if (shadow != 0) {
+            delete shadow;
+        }
+        if (lights != 0) {
+            ObjUnref(lights);
+        }
+        delete input;
+        void *icons = this->icons;
+        if (icons != 0) {
+            SpriteHandle_ResetAll();
+            __destroy_arr(icons, (void *)__dt__7ResCtrlFv, 0x58, 8);
+            MemoryManager_TimedFree(icons);
+        }
+        HudManager_dtor(hud, 1);
+        NokoNoko_Shutdown();
+        ItemObjectManager_Reset();
+        VfxSlotMgr_Shutdown();
+        ClRomTable_PurgeAll();
+        RankingTable_Init(GetRaceContextPtr());
+        delete g_itemBoxManager;
+        g_itemBoxManager = 0;
+        SceneDrawList_Reset();
+        delete g_screenEffect;
+        g_screenEffect = 0;
+        SetResourceLoadingFlag(0);
+        clRom_PurgeAll();
+        delete g_drawManager;
+        g_drawManager = 0;
+}
+
+int clCGameDK::Update()
+{
+    clInputInterface *input;
+    float accel, brake;
+    float (*mtx)[4];
+    NkVec pos;
+    NkVec hit;
+    NkVec dir;
+    int defeated;
+
+    if (x34 == 0) {
+        x34 = 1;
+    }
+    ItemObjectManager_PerFrameUpdate(GetRaceContextPtr());
+    input = InputMgr_GetPlayer(GetInputManager(), 0);
+    if (g_raceEnded != 1) {
+        if (g_autoAccelerate == 0) {
+            accel = input->GetAccelerator();
+        } else {
+            accel = 0.8f;
+        }
+        brake = input->GetBrake();
+        int holding = NkShouldHoldBrake(accel, brake);
+        if (NokoNokoChallenge_HandleBrakeInput(this, holding) == 1) {
+            accel = 1.0f;
+        }
+        CarObject_ApplyInput(car, input->GetSteering(), accel, brake, IsRaceStarted());
+        CarObject_FrameUpdate(car, 0);
+        KartItem_UpdateShadowBillboardAndViewport(car, scene, 0);
+    } else {
+        CarObject_ApplyInput(car, 0.0f, 0.0f, 0.0f, 1);
+        KartMovement_SetSpeedScale(car, 0.2f);
+        CarObject_FrameUpdate(car, 0);
+        if (x38 > 0) {
+            KartItem_UpdateShadowBillboardAndViewport(car, scene, 0);
+        } else {
+            ChallengeGoalCamera_Update(goalCam, scene, KartDriver_GetKartRootMtx(CarObject_GetRenderObj(car)));
+        }
+    }
+    if (IsRaceStarted() == 1 && g_raceEnded != 1 && KartMovement_CanReceiveItem(CarObject_GetRenderObj(car), 1)) {
+        RenderObj_UseItem(CarObject_GetRenderObj(car), 0, 0);
+        NkGetRender(this)->itemResult = -1;
+    }
+    Fog_UpdateFromCourseScene3D();
+    LakituStart_UpdateCountdown(lakitu);
+    CourseEnvironment_UpdateAndCullZones_Timed(this->input);
+    water->Update();
+
+    mtx = KartDriver_GetKartRootMtx(CarObject_GetRenderObj(car));
+    pos.x = mtx[0][3];
+    pos.y = mtx[1][3];
+    pos.z = mtx[2][3];
+    NkVelVec vel;
+    NkVec target;
+    NkCheckHit(this, &pos, 12.0f, hit, dir, vel);
+
+    {
+        NkSlot *slot = KartItem_GetCurrentISESlot(CarObject_GetRenderObj(car));
+        NkModel *obj = slot != 0 ? slot->obj : 0;
+        if (obj != 0 && obj->model != 0) {
+            HSD_JObj *joint = ResolveJointByName(obj->model, "item_center_joint");
+            if (joint != 0) {
+                NkSetupMatrix(joint);
+                pos.x = joint->mtx[0][3];
+                pos.y = joint->mtx[1][3];
+                pos.z = joint->mtx[2][3];
+                NkCheckHit(this, &pos, 8.0f, hit, dir, vel);
+            }
+        }
+    }
+
+    NokoNoko_UpdateAll();
+    if (g_raceEnded != 1) {
+        defeated = NokoNoko_CountDefeated();
+        NkSetCounter(icons, Clamp_Int(defeated, 0, count));
+        if (defeated >= count) {
+            NokoNoko_StopAllAlive();
+            x36 = 1;
+            x38 = 30;
+            NkGetRender(this)->itemResult = 0;
+            g_raceEnded = 1;
+        } else {
+            mtx = KartDriver_GetKartRootMtx(CarObject_GetRenderObj(car));
+            pos.x = mtx[0][3];
+            pos.y = mtx[1][3];
+            pos.z = mtx[2][3];
+            if (NokoNoko_FindNearest(&pos, &target)) {
+                Vec3_Subtract(&target, &pos, &target);
+                Vec3_Normalize(&target, &target);
+                pos.x = mtx[0][2];
+                pos.y = mtx[1][2];
+                pos.z = mtx[2][2];
+                Vec3_Normalize(&pos, &pos);
+                float dot = Vec3_Dot(&target, &pos);
+                if (dot > 0.5f) {
+                    NkGetRender(this)->stageLength = 0.0f;
+                } else if (dot > -0.4f) {
+                    pos.x = mtx[0][0];
+                    pos.y = mtx[1][0];
+                    pos.z = mtx[2][0];
+                    Vec3_Normalize(&pos, &pos);
+                    if (Vec3_Dot(&target, &pos) > 0.0f) {
+                        NkGetRender(this)->stageLength = 1.0f;
+                    } else {
+                        NkGetRender(this)->stageLength = 2.0f;
+                    }
+                } else {
+                    NkGetRender(this)->stageLength = 0.0f;
+                }
+            }
+        }
+    }
+    shots->Update();
+    CObj_GetEyePosition(scene, &g_nokoNokoCamEye);
+    CObj_GetInterest(scene, &g_nokoNokoCamInterest);
+    ItemObjectManager_Update();
+    VfxSlotMgr_Update(g_nokoNokoCamEye, g_nokoNokoCamInterest);
+    if (IsRaceStarted() == 1 && g_raceEnded != 1) {
+        if (g_raceTimeRemaining >= 0.0f) {
+            g_raceTimeRemaining -= 0.016666668f;
+            if (g_raceTimeRemaining < 0.0f) {
+                g_raceTimeRemaining = 0.0f;
+                NokoNoko_StopAllAlive();
+                NkGetRender(this)->itemResult = 0;
+                g_raceEnded = 1;
+            }
+        }
+    }
+    HudManager_SetSpeed(hud, g_raceTimeRemaining);
+    HudManager_SetSpeedPercent(hud, 100.0f * CarObject_CalcSpeedRatio(car));
+    HudManager_SetKartSpeed(hud, KartItem_GetCurrentSpeedWithBonus(car));
+    HUD_FrameUpdate(hud);
+    NkUpdateIcons(icons);
+    TransitionEffect_Tick(SINGLETON_INSTANCE(g_screenEffect));
+    if (g_raceEnded == 1) {
+        if (x38 > 0) {
+            x38--;
+        } else {
+            if (x3C == 0) {
+                int coins = 0;
+                int *divisor = NokoNokoChallenge_GetCoinDivisor();
+                if (divisor != 0) {
+                    coins = NokoNoko_CountDefeated();
+                    if (coins > count) {
+                        coins = count;
+                    }
+                    coins /= *divisor;
+                    SetCoinCount(coins);
+                }
+                if (x36 != 0) {
+                    HudManager_ShowChallengeResult(hud, 1, NokoNokoChallenge_CalcResultText(this, 1, 0), Clamp_Int(NokoNoko_CountDefeated(), 0, count));
+                    icons->exiting = 1;
+                    KartMovement_ResetOnGoal(CarObject_GetRenderObj(car));
+                } else {
+                    HudManager_ShowChallengeResult(hud, 0, NokoNokoChallenge_CalcResultText(this, 0, 0), Clamp_Int(NokoNoko_CountDefeated(), 0, count));
+                    icons->exiting = 1;
+                    KartMovement_ResetOnTimeout(CarObject_GetRenderObj(car));
+                }
+                NokoNokoChallenge_SaveResult(this, coins, x36);
+                CObj_SetMode(scene, 1);
+                g_lakituStartAnimDone = 0;
+            } else if (HudManager_ResultOverlayDone(hud)) {
+                return NokoNokoChallenge_TransitionToResult(this);
+            }
+            x3C++;
+        }
+    }
+    if (g_weatherSystem != 0) {
+        WeatherSystem_Update(g_weatherSystem);
+    }
+    return -2;
+}
+
+void clCGameDK::Draw()
+{
+    if (x34 == 0) {
+        return;
+    }
+    if (scene->Ready() == 1) {
+        clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(g_drawManager));
+        clDrawMan_SetMaxClipZ(SINGLETON_INSTANCE(g_drawManager), 2000.0f);
+        TransparentDraw_SortAndDispatch();
+        CObj_DebugVizPathFlush(scene);
+        SceneFog_Apply();
+        KartItem_RenderPipelinedWithEffects(car, 0);
+        Object_RenderJObjIfWithinRange(lakitu);
+        CourseEnvironment_RenderObjects_Timed(input);
+        NokoNoko_Render();
+        shots->Draw();
+        clItemBoxManager_Draw(SINGLETON_INSTANCE(g_itemBoxManager));
+        CourseEnvironment_RenderSubsystemPass2_Timed(input);
+        ItemObjectManager_Render();
+        water->Draw();
+        DrawEffect_TickAndCull();
+        clDrawMan_EndFrame_NoOp(SINGLETON_INSTANCE(g_drawManager));
+        clDrawMan_Buckets_Dispatch(SINGLETON_INSTANCE(g_drawManager));
+        CourseEnvironment_RenderSubsystemPass4_Timed(input);
+        TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 2);
+        TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 4);
+        HudManager_DrawMasked(hud, g_hudPartMask14 | g_hudPartMask6);
+        SpriteHandle_DrawSingleLayer(1);
+        scene->Render();
+    }
+    HudManager_DrawMasked(hud, g_hudPartMask16);
+    ((HudManager *)hud)->DrawAll();
+    TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 1);
+    HSD_StateInvalidate(0x7f);
+}

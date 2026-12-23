@@ -13,11 +13,7 @@ struct PhysicsCollisionVec {
     ~PhysicsCollisionVec() {}
     void set(float a, float b, float c) { x = a; y = b; z = c; }
 };
-struct PhysicsCollisionShape {
-    char storage[0x58];
-    PhysicsCollisionShape(int, int);
-    ~PhysicsCollisionShape();
-};
+#include "game/types/CollisionObject.h"
 struct PhysicsCollisionCar {
     virtual void Slot08();
     virtual void Slot0C();
@@ -52,8 +48,8 @@ struct PhysicsCollisionHit {
 };
 
 extern "C" {
-extern char lbl_803BD920[];
-extern PhysicsCollisionVec lbl_803BDD28[4];
+extern char clEnemyRunInterface_rodata_803BD920[];
+extern PhysicsCollisionVec clEnemyRunInterface_rodata_803BDD28[4];
 extern void *Read_U32[];
 extern void *g_objCollChecker;
 extern float lbl_806DA42C, lbl_806DA444, lbl_806DA450;
@@ -68,12 +64,12 @@ float *CarObject_GetTransformMatrix(void *);
 void *CarObject_GetRenderObj(void *);
 void Mtx4x4_TransposeTo4x3(const void *, void *);
 void HSD_MtxGetRotation(const void *, void *);
-void fn_802090F0(PhysicsCollisionShape *, PhysicsPlainVec *, PhysicsPlainVec *, float, float, float);
-float CollisionTest_CalcPenetration(void *, PhysicsCollisionShape *, void *);
+void CollisionObject_SetBox(CollisionObject *, PhysicsPlainVec *, PhysicsPlainVec *, float, float, float);
+float CollisionTest_CalcPenetration(void *, CollisionObject *, void *);
 void Vec3_Subtract(const void *, const void *, void *);
 void Vec3_Normalize(const void *, void *);
 float Vec3_Distance(const void *, const void *);
-void fn_80057960(void *, float, float, float, float, float, float, float);
+void TornadoEffect_SpawnHitEffect(void *, float, float, float, float, float, float, float);
 double atan2(double, double);
 void KartReaction_Front(void *);
 void KartReaction_Side(void *);

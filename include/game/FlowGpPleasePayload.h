@@ -1,18 +1,14 @@
 #ifndef GAME_FLOWGPPLEASEPAYLOAD_H
 #define GAME_FLOWGPPLEASEPAYLOAD_H
 struct GpSpriteSlot {
-    void *sprite;
+    struct Sprite *sprite;
     ~GpSpriteSlot() throw() { Sprite_Destroy(sprite, 1); }
 };
-struct GpTextPayload {
-    int flags;
-    GpSpriteSlot slot;
-    char opaque[0x160 - 8];
-    GpTextPayload(int);
-};
+#define KARTINFOPANEL_SPRITE GpSpriteSlot
+#include "game/types/KartInfoPanel.h"
 struct GpPayloadHolder {
-    GpTextPayload *p;
-    GpPayloadHolder(GpTextPayload *q) : p(q) {}
+    KartInfoPanel *p;
+    GpPayloadHolder(KartInfoPanel *q) : p(q) {}
     ~GpPayloadHolder() throw() { delete p; }
 };
 

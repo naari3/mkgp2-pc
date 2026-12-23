@@ -1,69 +1,27 @@
 #include "game/DNFlash_private.h"
 
-extern const unsigned int DNFlash_tail_rodata_803D0390[0x102] = {
-    0x3F800000, 0x3F333333, 0x3F666666, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000,
-    0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000,
-    0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000,
-    0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000,
-    0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000,
-    0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000,
-    0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000,
-    0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000,
-    0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000,
-    0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000,
-    0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000,
-    0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000,
-    0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000,
-    0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000,
-    0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000,
-    0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000,
-    0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000,
-    0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000,
-    0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000,
-    0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000,
-    0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000,
-    0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000,
-    0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000,
-    0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000,
-    0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000,
-    0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000,
-    0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000,
-    0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000,
-    0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000,
-    0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000,
-    0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000,
-    0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000,
-    0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000,
-    0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000,
-    0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000,
-    0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000,
-    0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x00000000,
-};
-extern const float DNFlash_tail_rodata_803D0798[3] = {9.0f, 11.0f, 7.0f};
-extern const float lbl_803D07A4[3] = {2000.0f, 3300.0f, 10000.0f};
-extern const float lbl_803D07B0[3] = {-3700.0f, -5700.0f, -15000.0f};
-extern const TriggerBox DNFlash_tail_rodata_803D07BC[4] = {
+#include "game/speed_curves.h"
+/* Three zero floats next to the table in .rodata. Nothing reads them
+ * (ASSUMED: one more unused static constant of a shared header). */
+static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+extern const float g_dnFlashScales[3] = {9.0f, 11.0f, 7.0f};
+extern const float g_dnFlashAreaX[3] = {2000.0f, 3300.0f, 10000.0f};
+extern const float g_dnFlashAreaZ[3] = {-3700.0f, -5700.0f, -15000.0f};
+extern const TriggerBox g_dnFlashTriggerBoxes[4] = {
     {{4709.0f, 0.0f, -5895.0f}, {4493.0f, 0.0f, -5820.0f}},
     {{3515.0f, 0.0f, -7468.0f}, {3428.0f, 0.0f, -7700.0f}},
     {{4300.0f, 0.0f, -2580.0f}, {4265.0f, 0.0f, -2455.0f}},
     {{3150.0f, 0.0f, -3577.0f}, {3220.0f, 0.0f, -3683.0f}},
 };
 
-
 static inline int SpawnArea(const float *xLimits, const float *zLimits, float x, float z) {
     int ix = -1;
     int iz = ix;
     for (int i = 0; i < 3; i++) {
-        if (x < lbl_803D07A4[i]) { ix = i; break; }
+        if (x < g_dnFlashAreaX[i]) { ix = i; break; }
     }
     for (int i = 0; i < 3; i++) {
-        if (z > lbl_803D07B0[i]) { iz = i; break; }
+        if (z > g_dnFlashAreaZ[i]) { iz = i; break; }
     }
     if (ix < 0 || iz < 0) return -1;
     return ix + iz * 3;
@@ -74,9 +32,9 @@ static inline void StartPart(FlashPart *p, FlashPoint *pt) {
     p->owner = pt;
     p->active = 1;
     p->life = 8;
-    p->scale = DNFlash_tail_rodata_803D0798[rand() % 3];
-    p->dscale = lbl_806DB498;
-    p->alpha = lbl_806DB49C;
+    p->scale = g_dnFlashScales[rand() % 3];
+    p->dscale = 3.0f;
+    p->alpha = 1.0f;
 }
 
 /* Deferred code generation: the definitions below are in reverse address
@@ -86,16 +44,16 @@ template <class T> T Max(const T &a, const T &b) {
     return a > b ? a : b;
 }
 
-#define BOX(i) DNFlash_tail_rodata_803D07BC[i]
+#define BOX(i) g_dnFlashTriggerBoxes[i]
 /* Bounds of the trigger boxes. Dynamically initialized: the compiler's
  * static initializer is __sinit_clDNFlash_cpp, Min<float> / Max<float> follow it. */
-const Vec3f lbl_804EE008[4] = {
+const Vec3f g_dnFlashAreaMin[4] = {
     { Min(BOX(0).a.x, BOX(0).b.x), 0.0f, Min(BOX(0).a.z, BOX(0).b.z) },
     { Min(BOX(1).a.x, BOX(1).b.x), 0.0f, Min(BOX(1).a.z, BOX(1).b.z) },
     { Min(BOX(2).a.x, BOX(2).b.x), 0.0f, Min(BOX(2).a.z, BOX(2).b.z) },
     { Min(BOX(3).a.x, BOX(3).b.x), 0.0f, Min(BOX(3).a.z, BOX(3).b.z) },
 };
-const Vec3f lbl_804EE038[4] = {
+const Vec3f g_dnFlashAreaMax[4] = {
     { Max(BOX(0).a.x, BOX(0).b.x), 0.0f, Max(BOX(0).a.z, BOX(0).b.z) },
     { Max(BOX(1).a.x, BOX(1).b.x), 0.0f, Max(BOX(1).a.z, BOX(1).b.z) },
     { Max(BOX(2).a.x, BOX(2).b.x), 0.0f, Max(BOX(2).a.z, BOX(2).b.z) },
@@ -103,16 +61,16 @@ const Vec3f lbl_804EE038[4] = {
 };
 #undef BOX
 
-FlashPartObj::FlashPartObj() {
+static const int maxFlashCount = 50;
+
+void FlashPart::Init() {
     active = 0;
-    scale = lbl_806DB49C;
-    alpha = lbl_806DB490;
-    dscale = lbl_806DB490;
+    scale = 1.0f;
+    alpha = 0.0f;
+    dscale = 0.0f;
     life = 0;
     owner = 0;
 }
-
-
 
 void FlashPart::Start(FlashPoint *pt) {
     StartPart(this, pt);
@@ -130,11 +88,11 @@ void FlashPart::Tick() {
     }
     scale += dscale;
     if (life <= 5) {
-        alpha -= lbl_806DB4A0;
+        alpha -= 0.2f;
     }
 }
 
-clDNFlash::clDNFlash() {
+clDNFlash::clDNFlash(HSD_JObj *) {
     fx = 0;
     timer = 0;
     inside = 0;
@@ -212,7 +170,7 @@ void clDNFlash::Update() {
         } else {
             parts[i].scale += parts[i].dscale;
             if (parts[i].life <= 5) {
-                parts[i].alpha -= lbl_806DB4A0;
+                parts[i].alpha -= 0.2f;
             }
         }
     }
@@ -225,7 +183,7 @@ void clDNFlash::Spawn() {
         return;
     }
     const float *m = KartDriver_GetKartRootMtx(g_playerRenderObj);
-    int area = SpawnArea(lbl_803D07A4, lbl_803D07B0, m[3], m[11]);
+    int area = SpawnArea(g_dnFlashAreaX, g_dnFlashAreaZ, m[3], m[11]);
     if (area < 0) {
         return;
     }
@@ -247,7 +205,7 @@ void clDNFlash::Spawn() {
     int start = rand() % 5;
     for (int tries = 0; tries < 5; tries++) {
         int k = rand() % counts[list[start]];
-        int count = Min(counts[list[start]], lbl_806DB494);
+        int count = Min(counts[list[start]], maxFlashCount);
         for (int j = 0; j < count; j++) {
             if (k >= counts[list[start]]) {
                 k = 0;
@@ -277,12 +235,11 @@ void clDNFlash::Spawn() {
     }
 }
 
-
 unsigned char clDNFlash::Check() {
     if (burst > 0) {
         return 0;
     }
-    KartRender *k;
+    KartDriver *k;
     if ((k = g_playerRenderObj) == 0) {
         return 0;
     }
@@ -298,31 +255,30 @@ unsigned char clDNFlash::Check() {
     }
     unsigned char prev = inside;
     inside = 0;
-    float mnx = lbl_804EE008[t].x;
+    float mnx = g_dnFlashAreaMin[t].x;
     if (x < mnx) {
         return 0;
     }
-    if (x > lbl_804EE038[t].x) {
+    if (x > g_dnFlashAreaMax[t].x) {
         return 0;
     }
-    if (z < lbl_804EE008[t].z) {
+    if (z < g_dnFlashAreaMin[t].z) {
         return 0;
     }
-    if (z > lbl_804EE038[t].z) {
+    if (z > g_dnFlashAreaMax[t].z) {
         return 0;
     }
     float nx, nz;
-    float dx = DNFlash_tail_rodata_803D07BC[t].b.x - DNFlash_tail_rodata_803D07BC[t].a.x;
-    nz = DNFlash_tail_rodata_803D07BC[t].b.z - DNFlash_tail_rodata_803D07BC[t].a.z;
+    float dx = g_dnFlashTriggerBoxes[t].b.x - g_dnFlashTriggerBoxes[t].a.x;
+    nz = g_dnFlashTriggerBoxes[t].b.z - g_dnFlashTriggerBoxes[t].a.z;
     nx = -dx;
     nx *= KartMovement_GetVelocityPtr(k)[2];
-    if (nz * KartMovement_GetVelocityPtr(k)[0] + nx < lbl_806DB490) {
+    if (nz * KartMovement_GetVelocityPtr(k)[0] + nx < 0.0f) {
         return 0;
     }
     inside = 1;
     return prev != 1;
 }
-
 
 void clDNFlash::Draw() {
     Mtx m;

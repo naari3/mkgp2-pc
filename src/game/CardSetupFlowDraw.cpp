@@ -1,5 +1,70 @@
+#include "game/Rumble.h"
 #include "game/FlowScene.h"
 #include "game/types/clSceneInterface.h"
+#include "game/types/PrintErrorCaption.h"
+
+/* Name-entry keyboard pages, 60 two-byte Shift-JIS cells each: hiragana
+ * and katakana, each with a dakuten (voiced) and a handakuten page that
+ * hold only the cells that take the mark, then upper- and lower-case Latin
+ * with symbols. CardPrintFlow.cpp's __sinit puts them in g_nameKeyPages. */
+extern "C" const char g_nameKeysHiragana[0x78] = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよ゛°らりるれろわをんっ　ぁぃぅぇぉゃゅょー";
+extern "C" const char g_nameKeysHiraganaDakuten[0x78] = "　　　　　がぎぐげござじずぜぞだぢづでど　　　　　ばびぶべぼ　　　　　　　　　　　　　　　　　　　　　　　　　　　　　";
+extern "C" const char g_nameKeysHiraganaHandakuten[0x78] = "　　　　　　　　　　　　　　　　　　　　　　　　　ぱぴぷぺぽ　　　　　　　　　　　　　　　　　　　　　　　　　　　　　";
+extern "C" const char g_nameKeysKatakana[0x78] = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨ゛°ラリルレロワヲンッ　ァィゥェォャュョー";
+extern "C" const char g_nameKeysKatakanaDakuten[0x78] = "　　　　　ガギグゲゴザジズゼゾダヂヅデド　　　　　バビブベボ　　　　　　　　　　　　　　　　　　　　　　　　　　　　　";
+extern "C" const char g_nameKeysKatakanaHandakuten[0x78] = "　　　　　　　　　　　　　　　　　　　　　　　　　パピプペポ　　　　　　　　　　　　　　　　　　　　　　　　　　　　　";
+extern "C" const char g_nameKeysUpper[0x78] = "ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺ！？＆＠１２３４５６７８９０（）＜＞＾＋ー×÷＝／＼＿．・；：＊◇";
+extern "C" const char g_nameKeysLower[0x78] = "ａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ！？＆＠１２３４５６７８９０（）＜＞＾＋ー×÷＝／＼＿．・；：＊◇";
+
+/* Hand-built RTTI for the menu tasks this flow dynamic_casts: names here,
+ * {name, base list} pairs in .sdata, and base lists in .data as {type,
+ * offset} pairs ending in a zero word. */
+extern "C" const char g_rttiName_clMnTimeSprTask[] = "clMnTimeSprTask";
+extern "C" const char g_rttiName_clYTaskInterface[] = "clYTaskInterface";
+extern "C" const char g_rttiName_clMnTaskInterface[] = "clMnTaskInterface";
+extern "C" const char g_rttiName_clMnPedalSprTask[] = "clMnPedalSprTask";
+extern "C" const char g_rttiName_clMnHandleTask[] = "clMnHandleTask";
+extern "C" const PrintErrorCaption g_printErrorCaptions[7] = {
+    { 55, 156 },
+    { 51, 155 },
+    { 52, 157 },
+    { 0, 0 },
+    { 53, 154 },
+    { 54, 158 },
+    { 55, 156 }
+};
+extern "C" const char g_rttiName_clMnCardT01[] = "clMnCardT01";
+extern "C" const char g_rttiName_clMnCardT0Interface[] = "clMnCardT0Interface";
+extern "C" const char g_rttiName_clMnCardRenew[] = "clMnCardRenew";
+extern "C" const char g_rttiName_clSceneInterface[] = "clSceneInterface";
+extern "C" const char g_rsCardWaitPrinterMsg[] = "clRsCardT1::run Wait card printer\n";
+extern "C" const char g_rsCardPrinterOkMsg[] = "clRsCardT1::run Card printer is ok\n";
+extern "C" const char g_rttiName_clRsCard[] = "clRsCard";
+
+struct CardFlowTypeInfo { const char *name; const void *bases; };
+extern "C" {
+extern CardFlowTypeInfo __RTTI__16clYTaskInterface, __RTTI__17clMnTaskInterface, __RTTI__19clMnCardT0Interface;
+/* Set by CardPrintFlow.cpp's __sinit as four modes of three pages (base,
+ * dakuten, handakuten): hiragana, katakana, then upper- and lower-case Latin
+ * repeated three times. The grouping is a guess from the values; no code
+ * but that __sinit refers to it by address. */
+const char *g_nameKeyPages[12] = { 0 };
+const void *g_rttiBases_clMnTaskInterface[3] = { &__RTTI__16clYTaskInterface, 0, 0 };
+const void *g_rttiBases_clMnTimeSprTask[5] = { &__RTTI__16clYTaskInterface, 0, &__RTTI__17clMnTaskInterface, 0, 0 };
+const void *g_rttiBases_clMnPedalSprTask[5] = { &__RTTI__16clYTaskInterface, 0, &__RTTI__17clMnTaskInterface, 0, 0 };
+const void *g_rttiBases_clMnHandleTask[5] = { &__RTTI__16clYTaskInterface, 0, &__RTTI__17clMnTaskInterface, 0, 0 };
+const void *g_rttiBases_clMnCardT0Interface[5] = { &__RTTI__16clYTaskInterface, 0, &__RTTI__17clMnTaskInterface, 0, 0 };
+const void *g_rttiBases_clMnCardT01[7] = { &__RTTI__16clYTaskInterface, 0, &__RTTI__17clMnTaskInterface, 0, &__RTTI__19clMnCardT0Interface, 0, 0 };
+const void *g_rttiBases_clMnCardRenew[7] = { &__RTTI__16clYTaskInterface, 0, &__RTTI__17clMnTaskInterface, 0, &__RTTI__19clMnCardT0Interface, 0, 0 };
+CardFlowTypeInfo __RTTI__16clYTaskInterface = { g_rttiName_clYTaskInterface, 0 };
+CardFlowTypeInfo __RTTI__17clMnTaskInterface = { g_rttiName_clMnTaskInterface, g_rttiBases_clMnTaskInterface };
+CardFlowTypeInfo __RTTI__15clMnTimeSprTask = { g_rttiName_clMnTimeSprTask, g_rttiBases_clMnTimeSprTask };
+CardFlowTypeInfo __RTTI__16clMnPedalSprTask = { g_rttiName_clMnPedalSprTask, g_rttiBases_clMnPedalSprTask };
+CardFlowTypeInfo __RTTI__14clMnHandleTask = { g_rttiName_clMnHandleTask, g_rttiBases_clMnHandleTask };
+CardFlowTypeInfo __RTTI__19clMnCardT0Interface = { g_rttiName_clMnCardT0Interface, g_rttiBases_clMnCardT0Interface };
+CardFlowTypeInfo __RTTI__11clMnCardT01 = { g_rttiName_clMnCardT01, g_rttiBases_clMnCardT01 };
+CardFlowTypeInfo __RTTI__13clMnCardRenew = { g_rttiName_clMnCardRenew, g_rttiBases_clMnCardRenew };
+}
 struct SetupReceipt;
 
 #include "game/types/clRsCardT1.h"
@@ -48,7 +113,6 @@ struct SetupName {
 extern "C" {
 extern clTimerDisp *g_flowCardFader;
 extern const int g_cardFadeFrames;
-void SetRumbleOutput(int, int);
 }
 static inline void SetInput(unsigned char enabled) {
     InputState *in = GetInput();
@@ -88,10 +152,8 @@ struct clRsCard : clSceneInterface {
     void Initial();
 };
 struct SetupReceipt { int phase; char pad[0x1C]; unsigned char accepted; char tail[15]; SetupReceipt(int); unsigned char Done() { return phase == 5 ? true : false; } };
-struct clMnCardRenew : clMnTaskInterface { char pad[0x48]; clMnCardRenew(int, int); };
-struct SetupChoiceView { char pad[0x20]; int result; int selection; };
+#include "game/types/clMnCardRenew.h"
 extern "C" {
-extern char CardSetupFlowSelect_data_806D0920[8], lbl_806D0900[8], lbl_806D08F8[8], lbl_806D0910[8], lbl_806D0908[8];
 void *__dynamic_cast(void *, int, const void *, const void *, int);
 void clMnTimeSprTask_SetTimer(void *, int);
 void clMnHandleTask_Close(void *);
@@ -174,9 +236,9 @@ void clRsCard::Update() {
         case 12: Receipt(); break;
         case 13: {
             clMnTaskInterface *task = MnTaskManager_Find(this->list.p, 6);
-            if (task) clMnHandleTask_Close(__dynamic_cast(task, 0, lbl_806D0910, lbl_806D08F8, 0));
+            if (task) clMnHandleTask_Close(__dynamic_cast(task, 0, &__RTTI__14clMnHandleTask, &__RTTI__17clMnTaskInterface, 0));
             task = MnTaskManager_Find(this->list.p, 5);
-            if (task) clMnPedalSprTask_Close(__dynamic_cast(task, 0, lbl_806D0908, lbl_806D08F8, 0));
+            if (task) clMnPedalSprTask_Close(__dynamic_cast(task, 0, &__RTTI__16clMnPedalSprTask, &__RTTI__17clMnTaskInterface, 0));
             clMnTaskManager_Kill(this->list.p, 4);
             this->state = 14;
             ItemDisplay_Hide(ItemDisplay_GetOrCreate());
@@ -227,20 +289,20 @@ void clRsCard::Receipt() {
 
 
 #include "game/types/PlayerData.h"
-extern "C" { extern PlayerData g_playerData, SetCourseParams_bss_805D275C; extern char CardSetupFlowResult_data_806D0928[8]; }
+extern "C" { extern PlayerData g_playerData, g_playerDataBackup; }
 void clRsCard::Result() {
     clMnTaskInterface *task = MnTaskManager_Find(this->list.p, 2);
     if (task) {
-        this->selection = ((SetupChoiceView *)__dynamic_cast(task, 0, CardSetupFlowResult_data_806D0928, lbl_806D08F8, 0))->selection;
-        int result = ((SetupChoiceView *)__dynamic_cast(task, 0, CardSetupFlowResult_data_806D0928, lbl_806D08F8, 0))->result;
+        this->selection = ((clMnCardRenew *)__dynamic_cast(task, 0, &__RTTI__13clMnCardRenew, &__RTTI__17clMnTaskInterface, 0))->cursor;
+        int result = ((clMnCardRenew *)__dynamic_cast(task, 0, &__RTTI__13clMnCardRenew, &__RTTI__17clMnTaskInterface, 0))->timer;
         task = MnTaskManager_Find(this->list.p, 4);
-        if (task) clMnTimeSprTask_SetTimer(__dynamic_cast(task, 0, lbl_806D0900, lbl_806D08F8, 0), result);
+        if (task) clMnTimeSprTask_SetTimer(__dynamic_cast(task, 0, &__RTTI__15clMnTimeSprTask, &__RTTI__17clMnTaskInterface, 0), result);
     } else {
         task = MnTaskManager_Find(this->list.p, 6);
-        if (task) clMnHandleTask_Close(__dynamic_cast(task, 0, lbl_806D0910, lbl_806D08F8, 0));
+        if (task) clMnHandleTask_Close(__dynamic_cast(task, 0, &__RTTI__14clMnHandleTask, &__RTTI__17clMnTaskInterface, 0));
         clMnTaskManager_Kill(this->list.p, 4);
         task = MnTaskManager_Find(this->list.p, 5);
-        if (task) clMnPedalSprTask_Close(__dynamic_cast(task, 0, lbl_806D0908, lbl_806D08F8, 0));
+        if (task) clMnPedalSprTask_Close(__dynamic_cast(task, 0, &__RTTI__16clMnPedalSprTask, &__RTTI__17clMnTaskInterface, 0));
         if (this->selection == 0) {
             FlowSceneList *list = this->list.p;
             MnTaskManager_Add(list, (clMnTaskInterface *)new clRsCardT1, 0);
@@ -249,7 +311,7 @@ void clRsCard::Result() {
             this->state = 13;
         } else {
             PlayerData *player = &g_playerData;
-            *player = SetCourseParams_bss_805D275C;
+            *player = g_playerDataBackup;
             FlowSceneList *list = this->list.p;
             MnTaskManager_Add(list, (clMnTaskInterface *)new clRsCardT1, 0);
             this->state = 6;
@@ -272,16 +334,16 @@ void clRsCard::Name() {
 void clRsCard::Select() {
     clMnTaskInterface *task = MnTaskManager_Find(this->list.p, 1);
     if (task) {
-        this->selection = ((SetupChoiceView *)__dynamic_cast(task, 0, CardSetupFlowSelect_data_806D0920, lbl_806D08F8, 0))->selection;
-        int result = ((SetupChoiceView *)__dynamic_cast(task, 0, CardSetupFlowSelect_data_806D0920, lbl_806D08F8, 0))->result;
+        this->selection = ((clMnCardT0Interface *)__dynamic_cast(task, 0, &__RTTI__11clMnCardT01, &__RTTI__17clMnTaskInterface, 0))->cursor;
+        int result = ((clMnCardT0Interface *)__dynamic_cast(task, 0, &__RTTI__11clMnCardT01, &__RTTI__17clMnTaskInterface, 0))->timer;
         task = MnTaskManager_Find(this->list.p, 4);
-        if (task) clMnTimeSprTask_SetTimer(__dynamic_cast(task, 0, lbl_806D0900, lbl_806D08F8, 0), result);
+        if (task) clMnTimeSprTask_SetTimer(__dynamic_cast(task, 0, &__RTTI__15clMnTimeSprTask, &__RTTI__17clMnTaskInterface, 0), result);
     } else {
         task = MnTaskManager_Find(this->list.p, 6);
-        if (task) clMnHandleTask_Close(__dynamic_cast(task, 0, lbl_806D0910, lbl_806D08F8, 0));
+        if (task) clMnHandleTask_Close(__dynamic_cast(task, 0, &__RTTI__14clMnHandleTask, &__RTTI__17clMnTaskInterface, 0));
         clMnTaskManager_Kill(this->list.p, 4);
         task = MnTaskManager_Find(this->list.p, 5);
-        if (task) clMnPedalSprTask_Close(__dynamic_cast(task, 0, lbl_806D0908, lbl_806D08F8, 0));
+        if (task) clMnPedalSprTask_Close(__dynamic_cast(task, 0, &__RTTI__16clMnPedalSprTask, &__RTTI__17clMnTaskInterface, 0));
         clMnTaskManager_Kill(this->list.p, 1);
         PlayStats_AccumulatePlayTime(1);
         if (this->selection == 0) {
@@ -292,14 +354,14 @@ void clRsCard::Select() {
 }
 
 extern "C" {
-unsigned char Sci2Card_GetByteFlag1224();
+unsigned char Sci2Card_IsCardInReader();
 unsigned char ServiceValue_Get();
 
-extern int lbl_806D19B8;
+extern int g_cardMenuStep;
 clMnTaskInterface *clMnCardT01_Create(int);
 }
 void clRsCard::Initial() {
-    if (!Sci2Card_GetByteFlag1224()) {
+    if (!Sci2Card_IsCardInReader()) {
         if (ServiceValue_Get()) {
             this->state = 2;
             int duration = g_cardFadeFrames;
@@ -311,7 +373,7 @@ void clRsCard::Initial() {
             this->fader.p->Set(0, duration, (short)duration);
             clFlowKart_SetupTextLayout(this->kart.p, 7);
         } else {
-            lbl_806D19B8 = 5;
+            g_cardMenuStep = 5;
             FlowSceneList *list = this->list.p;
             MnTaskManager_Add(list, clMnCardT01_Create(1), 40);
             ItemDisplay_Start(ItemDisplay_GetOrCreate(), 0x1AD5);
@@ -357,14 +419,12 @@ void clRsCardT1::Draw() {
     FlowPanel_Draw(this->kart.p);
 }
 
-extern "C" { extern const char lbl_803EFDE8[], lbl_803EFE0C[]; }
-
 void clRsCardT1::Update() {
     InputState *input = GetInput();
     switch (this->phase) {
     case 0:
-        if (!CardSession_IsRwStarted()) DebugPrintf(lbl_803EFDE8);
-        else { DebugPrintf(lbl_803EFE0C); this->phase = 7; }
+        if (!CardSession_IsRwStarted()) DebugPrintf(g_rsCardWaitPrinterMsg);
+        else { DebugPrintf(g_rsCardPrinterOkMsg); this->phase = 7; }
         break;
     case 7: CheckErrors(); break;
     case 8:

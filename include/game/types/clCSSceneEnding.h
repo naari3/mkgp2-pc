@@ -8,7 +8,7 @@
  *   without a card: clStaffrollTask, then clMessageTask on even endings
  *                   when every cup was cleared in 3rd place or better.
  * The tasks live in game/resultscene/resultscene.cpp, Draw in
- * game/clCSSceneEnding_Draw.cpp.
+ * game/resultscene/resultscene.cpp.
  *
  * CLCSSCENEENDING_INLINE_CTOR: the inline scene constructor, for the unit
  * that declares g_cupId and DebugPrintf (resultscene_shared.h).
@@ -51,10 +51,20 @@ struct clCSSceneEnding : clSceneInterface {
 };
 
 struct clCSSceneEnding::clTaskInterface {
+#ifdef CLTASKINTERFACE_INLINE
+    /* The defining unit (resultscene.cpp): the destructor and IsFinished
+     * are the class body's, Update and Draw (the key function) are in the
+     * .cpp. Measured there; see docs/thread_tips.md. */
+    virtual ~clTaskInterface() {}
+    virtual void Update();
+    virtual void Draw();
+    virtual unsigned char IsFinished() { return 1; }
+#else
     virtual ~clTaskInterface();
     virtual void Update();
     virtual void Draw();
     virtual unsigned char IsFinished();
+#endif
 };
 
 /* The winner on the podium under falling confetti, then the accolade

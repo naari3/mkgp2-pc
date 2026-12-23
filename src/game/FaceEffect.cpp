@@ -1,5 +1,9 @@
+#include "game/mapeffect/WeatherSystem.h"
+#include "game/GameIds.h"
+#include "game/sprite/Sprite.h"
 #include "game/types/pcb_link.h"
 #include "game/types/bitfields.h"
+#include "game/types/PcbLinkSlot.h"
 /*
  * 0x80230644..0x80231D50: clFaceEffect, the reaction icon (tears, sweat,
  * pencil scribble, ...) drawn on a rival's face icon, plus the helper
@@ -19,22 +23,8 @@ extern "C" {
 void PSMTXIdentity(Mtx m);
 void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
 void PSMTXMultVec(const Mtx m, const Vec3 *src, Vec3 *dst);
-float Sinf_LUT_Wrap(float deg);
-float Cosf_LUT_Wrap(float deg);
-void PreloadResource(int id);
-void ReleaseResource(int id);
-void *PcbSlot_GetByIndex(int slot);
-unsigned char SoundMgr_IsActive(int id);
-void SoundMgr_Stop(int id);
-void SoundMgr_PlaySE(int id);
-void *GetCourseScene3D(void);
+#include "game/LUT_Trig.h"
 Mtx *CObj_GetProjMatrix_Cached(void *scene);
-unsigned char GetVBlankFlag(void);
-unsigned char VBlankValue_Get(void);
-extern int g_cupId;
-extern int g_roundIndex;
-extern int g_consecutiveWinsTier;
-extern unsigned char g_namCamFlag;
 }
 
 #include "game/types/PlayerData.h"
@@ -42,101 +32,42 @@ extern "C" PlayerData g_playerData;
 
 #include "game/types/ResCtrl.h"
 
-extern "C" {
-void SpriteHandle_DrawOnce(ResCtrl *r, int prio);
-void ResCtrl_Clear(ResCtrl *r);
-}
-
-struct PcbSlot {
-    unsigned char b0, b1, b2;
-    BITFIELDS3(unsigned char b3_0:2, unsigned char active:1, unsigned char b3_3:5)
-    unsigned char b4, b5;
-    /* the class bytes of the link slot (ClassHeader in PCBCommBroadcast.c); tier is its wins field */
-    BITFIELDS3(unsigned short h6_0:7, unsigned short tier:4, unsigned short h6_11:5)
-};
 
 #include "game/ItemEffectBusPrivate.h"
 
-struct ItemEffectBus;
+#include "game/types/KartDriver.h"
 
-/* Merged from 14 per-TU views by tools/struct_merge.py: members are
- * the ones some TU accesses; the size is the largest any view declared. */
-typedef struct KartRender KartRender;
-struct KartRender {
-    /* 0x000 */ unsigned char pad_000[0x1F4];
-    /* 0x1F4 */ int slot;
-    /* 0x1F8 */ int chara;
-    /* 0x1FC */ unsigned char pad_1FC[0x3C];
-    /* 0x238 */ int visible;
-    /* 0x23C */ unsigned char middle[0x90];
-    /* 0x2CC */ int coins;
-    /* 0x2D0 */ unsigned char special;  /* also: active */
-    /* 0x2D1 */ unsigned char pad_2D1[0x33];
-    /* 0x304 */ struct ItemEffectBus *status;
-};
-
-extern "C" int fn_8023D1B4(KartRender *kart);
+#include "game/KartVariantBindings.h"
 
 #include "game/types/Sprite.h"
 
-extern "C" {
-unsigned char SpriteAnim_IsPlaying(Sprite *s);
-void SpriteAnim_Draw(Sprite *s);
-void Sprite_SetAnimTime(Sprite *s, float t);
-unsigned char Sprite_AdvanceAnim(Sprite *s, float dt);
-}
 
 #include "game/types/clNormal3D.h"
 
 extern "C" {
-void Object_JObjUpdate_870(clNormal3D *o, int flags);
-void Object_SetJObjScaleXYZ(clNormal3D *o, float x, float y, float z);
-void Object_SetAnimBinding(clNormal3D *o, Mtx m, int flag);
-void Object_SetColorAlphaOnly(clNormal3D *o, float a, int idx);
-void Object_DriveAnimMatrix(clNormal3D *o);
-void Object_RenderJObjTree(clNormal3D *o, int mask);
+#include "game/clNormal3D.h"
 }
 
-
-/* element type read off the values (all floats), not from code */
-const float FaceEffect_rodata_803DAF98[267] = {
-    1.0f, 0.7f, 0.9f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f,
-    83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f,
-    83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f,
-    83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f,
-    0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f,
-    83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f,
-    83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f,
-    83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f,
-    83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f,
-    83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f,
-    83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f,
-    0.0f, -300.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0.0f, 0.0f, 0.0f
-};
+#include "game/speed_curves.h"
+#include "game/shared_unused_vecs.h"
+/* Three zero floats after them; nothing reads them either. */
+static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
 static const int kCpuNameRes[30] = {0x00000C49, 0x00000C4A, 0x00000C4B, 0x00000C4C, 0x00000C51, 0x00000C52, 0x00000C53, 0x00000C54, 0x00000C59, 0x00000C5A, 0x00000C5B, 0x00000C5C, 0x00000C5E, 0x00000C61, 0x00000C62, 0x00000C4D, 0x00000C4E, 0x00000C4F, 0x00000C50, 0x00000C55, 0x00000C56, 0x00000C57, 0x00000C58, 0x00000C5D, 0x00000C5A, 0x00000C5B, 0x00000C60, 0x00000C5F, 0x00000C61, 0x00000C62};
-static const int kNameRes[13] = {0x00000C32, 0x00000C33, 0x00000C3C, 0x00000C36, 0x00000C3E, 0x00000C3B, 0x00000C3D, 0x00000C37, 0x00000C34, 0x00000C3A, 0x00000C38, 0x00000C35, 0x00000C39};
+static const int kNameRes[13] = {
+    0x00000C32, /* CHARA_MARIO */
+    0x00000C33, /* CHARA_LUIGI */
+    0x00000C3C, /* CHARA_WARIO */
+    0x00000C36, /* CHARA_PEACH */
+    0x00000C3E, /* CHARA_BOWSER */
+    0x00000C3B, /* CHARA_TOAD */
+    0x00000C3D, /* CHARA_DK */
+    0x00000C37, /* CHARA_YOSHI */
+    0x00000C34, /* CHARA_PACMAN */
+    0x00000C3A, /* CHARA_MSPACMAN */
+    0x00000C38, /* CHARA_BLINKY */
+    0x00000C35, /* CHARA_WALUIGI */
+    0x00000C39 /* CHARA_MAMETCH */
+};
 static const int kFlagRes[4] = {0x00002B00, 0x00002B01, 0x00002B02, 0x00002B03};
 static const int kEmblemRes[4] = {0x00000C24, 0x00000C25, 0x00000C26, 0x00000C27};
 static const int kModeRes[10] = {0x00000C66, 0x00000C66, 0x00000C68, 0x00000C69, 0x00000C6B, 0x00000C6A, 0x00000C67, 0x00000C63, 0x00000C65, 0x00000C64};
@@ -153,8 +84,21 @@ const float lbl_803DB4B8[56] = {
 
 #include "game/types/Vec2.h"
 
-static const Vec2 kIconOffset[13] = {{0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 8.0f}, {0.0f, 0.0f}, {0.0f, 10.0f}, {0.0f, 0.0f}, {0.0f, -16.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 8.0f}};
-static const Vec3 sPenOrigin = {0.0f, 0.0f, -3.0f};
+static const Vec2 kIconOffset[13] = {
+    {0.0f, 0.0f}, /* CHARA_MARIO */
+    {0.0f, 0.0f}, /* CHARA_LUIGI */
+    {0.0f, 0.0f}, /* CHARA_WARIO */
+    {0.0f, 8.0f}, /* CHARA_PEACH */
+    {0.0f, 0.0f}, /* CHARA_BOWSER */
+    {0.0f, 10.0f}, /* CHARA_TOAD */
+    {0.0f, 0.0f}, /* CHARA_DK */
+    {0.0f, -16.0f}, /* CHARA_YOSHI */
+    {0.0f, 0.0f}, /* CHARA_PACMAN */
+    {0.0f, 0.0f}, /* CHARA_MSPACMAN */
+    {0.0f, 0.0f}, /* CHARA_BLINKY */
+    {0.0f, 0.0f}, /* CHARA_WALUIGI */
+    {0.0f, 8.0f} /* CHARA_MAMETCH */
+};
 
 struct EmblemRes {
     int score;
@@ -189,73 +133,12 @@ static RankKey sRankKeys[26] = {
     {0, 92}, {3, sRankKeys[26].value},
 };
 
-#ifdef __MWERKS__ /* two float literals of this unit (lbl_806DB6E0), named after compiling */
-extern const float kGlowOffset[2];
-#else
-#define kGlowOffset lbl_806DB6E0
 extern const float kGlowOffset[2] = {0.0f, 10.0f};
-#endif
 
-class clFaceEffect {
-public:
-    virtual ~clFaceEffect();
-    KartRender *kart;
-    int prio;
-    float x, y;
-    float scale;
-    Sprite *sprL;
-    Sprite *sprR;
-    unsigned char animOn;
-    int mode;
-    int timer;
-    int resId;
-    int state;
-    int counter;
-    float glow;
-    float glowSpeed;
-    int i40;
-    int sub;
-    clNormal3D *model;
-    float penX, penY, penAlpha, penRot;
-    float alpha;
-
-    clFaceEffect(KartRender *k, int p);
-    bool IsIdle();
-    void Hide();
-    void FadeOut();
-    void Request(int m);
-    void Force(int m);
-    void SetMode(int m);
-    void UpdateSpecial(unsigned char draw, float px, float py);
-    void Dummy();
-    void Update(unsigned char draw);
-    void UpdateIcon(unsigned char draw, float px, float py);
-
-    void UpdateSprites(unsigned char draw, float px, float py) {
-        ItemEffectBus *st = kart->status;
-        if (!SpriteAnim_IsPlaying(sprL)) {
-            animOn = 0;
-        }
-        unsigned long long b = st->mask;
-        b |= st->snapshot;
-        if (b & 0x10000) {
-            Sprite_SetAnimTime(sprL, 0.0f);
-            Sprite_SetAnimTime(sprR, 0.0f);
-            animOn = 1;
-        }
-        if (draw == 1) {
-            sprL->alpha = 1.0f;
-            sprR->alpha = 1.0f;
-        } else {
-            sprL->alpha = 0.0f;
-            sprR->alpha = 0.0f;
-        }
-        sprL->SetPos(px, py);
-        sprR->SetPos(px, py);
-        sprL->SetScale(scale, scale);
-        sprR->SetScale(-scale, scale);
-    }
-};
+#include "game/types/clFaceEffect.h"
+#include "game/SpriteHandle.h"
+#include "game/BootDispatcher.h"
+#include "game/clGame.h"
 
 static inline unsigned char TestBits(ItemEffectBus *st, unsigned long long mask) {
     unsigned char hit;
@@ -292,7 +175,7 @@ static inline unsigned char IsSlotActive(int slot) {
     unsigned char r;
     if (slot < 0 || slot > 3) {
         r = 0;
-    } else if (!((PcbSlot *)PcbSlot_GetByIndex(slot))->active) {
+    } else if (!PcbSlot_GetByIndex(slot)->hdr.bytes.status.confirmed) {
         r = 0;
     } else {
         r = 1;
@@ -326,7 +209,7 @@ static inline int NameResOf(int chara, int slot, unsigned char useSlot) {
         int res = kNameRes[chara];
         int tier;
         if (useSlot == 1) {
-            tier = PCB_SLOT_WINS((PcbSlot *)PcbSlot_GetByIndex(slot), tier);
+            tier = PCB_SLOT_WINS(PcbSlot_GetByIndex(slot), info.classes.half.wins);
         } else {
             tier = g_consecutiveWinsTier;
         }
@@ -335,7 +218,7 @@ static inline int NameResOf(int chara, int slot, unsigned char useSlot) {
         }
         return res;
     }
-    if (g_cupId == 14) {
+    if (g_cupId == CUP_RB_CHALLENGE) {
         if (g_roundIndex < 4) {
             chara = 13;
         } else {
@@ -367,7 +250,7 @@ int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlot) {
         res = kNameRes[chara];
         int tier;
         if (useSlot == 1) {
-            tier = PCB_SLOT_WINS((PcbSlot *)PcbSlot_GetByIndex(slot), tier);
+            tier = PCB_SLOT_WINS(PcbSlot_GetByIndex(slot), info.classes.half.wins);
         } else {
             tier = g_consecutiveWinsTier;
         }
@@ -376,7 +259,7 @@ int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlot) {
         }
         return res;
     }
-    if (g_cupId == 14) {
+    if (g_cupId == CUP_RB_CHALLENGE) {
         if (g_roundIndex < 4) {
             chara = 13;
         } else {
@@ -469,10 +352,10 @@ unsigned char FaceEffect_IsSlotActive(int slot) {
     if (slot < 0 || slot > 3) {
         return 0;
     }
-    return ((PcbSlot *)PcbSlot_GetByIndex(slot))->active != 0;
+    return PcbSlot_GetByIndex(slot)->hdr.bytes.status.confirmed != 0;
 }
 
-clFaceEffect::clFaceEffect(KartRender *k, int p) {
+clFaceEffect::clFaceEffect(KartDriver *k, int p) {
     kart = k;
     prio = p;
     x = 0.0f;
@@ -494,7 +377,7 @@ clFaceEffect::clFaceEffect(KartRender *k, int p) {
     PreloadResource(0xC31);
     PreloadResource(0xC6C);
     model = new clNormal3D("it_v_02_pencil.dat", 0);
-    Object_JObjUpdate_870(model, 0x200);
+    Object_SetJObjFlagsAll(model, 0x200);
     Object_SetJObjScaleXYZ(model, 0.05f, 0.05f, 0.05f);
     sprL = new Sprite(100, 0, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     sprR = new Sprite(100, 0, 0.0f, 0.0f, -1.0f, 1.0f, 0.0f, 1.0f);
@@ -522,7 +405,7 @@ clFaceEffect::~clFaceEffect() {
 }
 
 void clFaceEffect::UpdateIcon(unsigned char draw, float px, float py) {
-    ItemEffectBus *st = kart->status;
+    ItemEffectBus *st = kart->itemBus;
     int prev = mode;
     if (TestBits(st, 0x10000) == 1) {
         mode = -1;
@@ -542,7 +425,7 @@ void clFaceEffect::UpdateIcon(unsigned char draw, float px, float py) {
     } else if (st->mask & 0x80000000000ULL) {
         mode = 3;
     } else if (st->mask & 0x10000000000000ULL) {
-        int n = fn_8023D1B4(kart);
+        int n = KartSlot_GetHitFaceVariant(kart);
         if (n < 0) {
             mode = 7;
         } else {
@@ -573,10 +456,10 @@ void clFaceEffect::UpdateIcon(unsigned char draw, float px, float py) {
 }
 
 void clFaceEffect::Update(unsigned char draw) {
-    KartRender *k = kart;
+    KartDriver *k = kart;
     float px = scale * kIconOffset[k->chara].x + x;
     float py = scale * kIconOffset[k->chara].y + y;
-    if (k->special == 1) {
+    if (k->localPlayer == 1) {
         UpdateSpecial(draw, px, py);
     } else {
         UpdateSprites(draw, px, py);
@@ -590,7 +473,7 @@ void clFaceEffect::Update(unsigned char draw) {
     }
 }
 
-void clFaceEffect::Dummy() {}
+void clFaceEffect::Dummy(unsigned char) {}
 
 void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
     if (mode == -1) {
@@ -735,7 +618,7 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
             PSMTXIdentity(m);
             PSMTXIdentity(s);
             RotMtx(m, 0.0f, 0.0f, penRot);
-            Vec3 v = sPenOrigin;
+            Vec3 v = {0.0f, 0.0f, -3.0f};
             v.x = penX;
             v.y = penY;
             PSMTXMultVec(*CObj_GetProjMatrix_Cached(GetCourseScene3D()), &v, &v);

@@ -1,18 +1,13 @@
-/* Per-kart item use counters by item category, 0x80045EE8..0x800461F0. */
+/* Per-kart item use counters by item category, 0x80045EB8..0x800461F0. */
 
 #include "game/ItemClassTable.h"
 
-typedef struct ItemUseStats {
-    unsigned char pad_00[4];
-    int shell;
-    int banana;
-    int cat5_6_8;
-    int cat7_9;
-    unsigned char flag14;
-    unsigned char flag15;
-    unsigned char pad_16[2];
-    int itemId;
-} ItemUseStats;
+#include "game/types/ItemUseStats.h"
+
+ItemClassRow *GetItemDataEntry_Bounded(int id)
+{
+    return ItemClass_LookupBounded(id);
+}
 
 static inline void ItemUseStats_DecrementCategory(ItemUseStats *stats, int category)
 {
@@ -86,17 +81,17 @@ void ItemUseStats_Increment(ItemUseStats *stats, int category)
     ItemUseStats_IncrementCategory(stats, category);
 }
 
-int ItemUseStats_GetItemIdIfFlag15(ItemUseStats *stats)
+int ItemUseStats_GetEquippedItemId(ItemUseStats *stats)
 {
-    if (stats->flag15 == 1) {
+    if (stats->equipped == 1) {
         return stats->itemId;
     }
     return -1;
 }
 
-int ItemUseStats_GetItemIdIfFlag14(ItemUseStats *stats)
+int ItemUseStats_GetUsedItemId(ItemUseStats *stats)
 {
-    if (stats->flag14 == 1) {
+    if (stats->used == 1) {
         return stats->itemId;
     }
     return -1;
@@ -129,6 +124,6 @@ void ItemCategoryBudget_Decrement(ItemUseStats *stats, int itemId)
 
 void ItemUseStats_RegisterUse(ItemUseStats *stats)
 {
-    stats->flag14 = 1;
+    stats->used = 1;
     ItemUseStats_IncrementCategory(stats, ItemClass_LookupBounded(stats->itemId)->category);
 }

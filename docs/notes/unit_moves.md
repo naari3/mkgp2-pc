@@ -1,0 +1,79 @@
+# Unit moves (lane 2, from 12-23)
+
+Source files that were renamed (a C file that held C++ became `.cpp`) or
+joined into another unit. For merges into mkgp2-pc: a patch under
+`port/patches/src/game/` that names an old path has to move to the new one
+(and, for a join, its hunks go into the new file). One line per move, old path
+then new path, tab-separated, in the order they landed. None of the files below
+had a mkgp2-pc patch when it moved.
+
+The `.c` to `.cpp` moves keep every symbol name: the C parts now sit in
+`extern "C"` blocks. Where a hand-written mangled name went, the symbol is the
+same, only spelled as C++ now.
+
+```
+src/game/ItemModelSet.cpp	src/game/ModelBank.cpp
+src/game/ItemTables.c	src/game/ItemAliasSprite.c
+src/game/ISESlot.c	src/game/ISESlot.cpp
+src/game/KartItemRender.c	src/game/KartItemRender.cpp
+src/game/ObjGroup.c	src/game/clCSOrgKartModel.cpp
+src/game/ZoneList.c	src/game/ZoneList.cpp
+src/game/bbox/BBox.c	src/game/bbox/BBox.cpp
+src/game/ClRomTable_PurgeAll.c	src/game/ClRomTable_PurgeAll.cpp
+src/game/RenderTargetSingleton.c	src/game/RenderTargetSingleton.cpp
+src/game/KartPreview.c	src/game/KartPreview.cpp
+src/game/ItemSelect.c	src/game/ItemSelect.cpp
+src/game/BiribiriLand.c	src/game/BiribiriLand.cpp
+src/game/RivalRun.c	src/game/RivalRun.cpp
+src/game/FaceIcon_Reset.c	src/game/EName3D.cpp
+src/game/CObjLineBuffer.c	src/game/CObjLineBuffer.cpp
+src/game/InputMgr.c	src/game/InputMgr.cpp
+src/game/Metrics.c	src/game/Metrics.cpp
+src/game/clMiyoshiCardCreate.c	src/game/clMiyoshiCardCreate.cpp
+src/game/TransparentDraw.c	src/game/TransparentDraw.cpp
+src/game/PcbListener.c	src/game/PcbListener.cpp
+src/game/CardPrinterChecker_Draw.c	src/game/CardPrinterChecker_Draw.cpp
+src/game/CardSave_Tick_CaptureAndStart.c	src/game/CardSave_Tick_CaptureAndStart.cpp
+src/game/card_save_trigger.c	src/game/card_save_trigger.cpp
+src/game/RaceContext.c	src/game/RaceContext.cpp
+src/game/WarpDashMgr.c	src/game/WarpDashMgr.cpp
+src/game/ChallengeGoalCamera.c	src/game/ChallengeGoalCamera.cpp
+src/game/csAnim.c	src/game/csAnim.cpp
+src/game/csAnim_Reset.c	src/game/csAnim_Reset.cpp
+src/game/ResultFx.c	src/game/ResultFx.cpp
+src/game/FlowPanel.c	src/game/FlowPanel.cpp
+src/game/LampTester.c	src/game/LampTester.cpp
+src/game/OrthoCam.c	src/game/OrthoCam.cpp
+src/game/PcbConn.c	src/game/PcbConn.cpp
+src/game/Backup.c	src/game/Backup.cpp
+src/game/ItemObjectManager.c	src/game/ItemObjectManager.cpp
+src/game/SuikaBallObj.c	src/game/SuikaBallObj.cpp
+src/game/BtMode_RenderFrame.c	src/game/BtMode_RenderFrame.cpp
+src/game/ItemAliasSprite.c	src/game/ItemAliasSprite.cpp
+src/game/KartPreviewObj.c	src/game/KartPreviewObj.cpp
+src/game/StrPcbDevice.c	src/game/StrPcbDevice.cpp
+src/game/KartItem.c	src/game/KartItem.cpp
+src/game/zprobe/ZProbe.c	src/game/zprobe/ZProbe.cpp
+```
+
+## Edits to files that have a mkgp2-pc patch (not moves)
+
+- src/game/BootDispatcher.cpp (12-23, lane 1): `#pragma opt_propagation off`
+  is now the first line of the file, and the `push` / `opt_propagation off` /
+  `pop` lines and the fakematch comment around `BootDispatcher()` are gone. No
+  other line changed; a port hunk near either spot needs its context adjusted.
+- include/game/BootDispatcher_private.h (12-23, lane 1): BootState's
+  `unk11`, `unk16`, `unk5C` are `pad11`, `pad16`, `pad5C` (padding of
+  amsys.c's AmInfo).
+- Host compiler fixes (12-23, lane 1; docs/thread_tips.md "Host compiler
+  check before a push"): small edits in files that port/patches also patch.
+  GabyouItem.cpp and GabyouItemHeld.cpp lost a duplicated
+  `ItemObject_GetGroundTypeAt_ByValue` block and got `(void *)` casts on
+  `DrawEffect_SpawnDirect` arguments; Item.c one cast on
+  `ItemHoming_FindTarget`; PCBCheck.c two casts on `GetDisplayContext`;
+  Scene3D.c and SpriteHandle.cpp C_REGION markers moved to the top (and
+  SpriteHandle.cpp's `GXWGFifo` is `#ifdef __MWERKS__`); clGame.c's
+  string tables are `char *` with `0` for null, `CharacterDataRow` has
+  `char *` names and `char **handleFiles`, and include/game/types/CourseData.h
+  has `char *` for its file-name members. Port hunks whose context sits on
+  these lines need it adjusted; some port fixes may no longer be needed.

@@ -10,7 +10,6 @@ enum {
 #ifdef __cplusplus
 extern "C" {
 #endif
-extern int InputCmd_data_806CEE50[2];
 int InputCmd_GetGlobalConfig(void);
 void InputCmd_SetGlobalConfig(int jumpMode);
 #ifdef __cplusplus

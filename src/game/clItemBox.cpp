@@ -1,56 +1,49 @@
 #include "game/types/clItemBox.h"
-/* --- owned .rodata 0x802EDF20..0x802EDFD8 (tools/own_data.py) --- */
-#include "game/types/size_t.h"
-extern "C" const char clItemBox_Ctor_GroundSnap_rodata_802EDF20[184] = { 99, 108, 73, 116, 101, 109, 66, 111, 120, 58, 58, 115, 101, 116, 117, 112, 58, 58, 99, 108, 71, 114, 111, 117, 110, 100, 67, 111, 108, 108, 58, 58, 99, 104, 107, 80, 111, 105, 110, 116, 32, 110, 111, 32, 103, 114, 111, 117, 110, 100, 32, 115, 101, 97, 114, 99, 104, 10, 0, 0, 105, 116, 101, 109, 95, 98, 111, 120, 46, 100, 97, 116, 0, 0, 0, 0, 105, 116, 101, 109, 95, 98, 111, 120, 95, 104, 97, 104, 101, 110, 95, 110, 117, 108, 108, 49, 95, 106, 111, 105, 110, 116, 0, 0, 105, 116, 101, 109, 95, 98, 111, 120, 95, 98, 95, 98, 111, 120, 95, 106, 111, 105, 110, 116, 0, 0, 0, 0, 105, 116, 101, 109, 95, 98, 111, 120, 95, 97, 95, 98, 111, 120, 95, 106, 111, 105, 110, 116, 0, 0, 0, 0, 105, 116, 101, 109, 95, 98, 111, 120, 95, 105, 116, 101, 109, 95, 98, 111, 120, 95, 110, 117, 108, 108, 95, 106, 111, 105, 110, 116, 0, 0, 0, 0 };
 /*
- * clItemBox: item box objects and the manager's assets, 0x8005EA94..0x8005F5CC.
- * The parts below were separate split TUs. The .data at 0x803F9C60 holds the
+ * clItemBox: item box objects, the manager's assets and the debris burst with
+ * its responder, 0x8005D954..0x8005F5CC (GC/2.6). The .data at 0x803F9C60 holds the
  * compiler's member-function-pointer constants (&clItemBox::PopOut, ...): two
  * from the constructors, four from the step table initializer, which the
- * __sinit (clItemBoxManager_InitStateTable) copies into clItemBox_data_803F9CA8.
+ * __sinit (clItemBoxManager_InitStateTable) copies into g_itemBoxStepTable.
  * Built with -inline deferred, which emits functions in reverse source order,
- * so the source runs from the asset functions down to TransitionToDebris.
+ * so the source runs from the asset functions down to TransitionToDebris, the
+ * step functions and last the debris responder. The float pool
+ * (0x806D29A8..0x806D2A10) comes from the literals in that emission order.
  * The PMF temporaries are created at parse time, which puts the GroundSnap
  * constant (0x803F9C60) before the XYZ one (0x803F9C6C), as in the target.
  */
+#include "game/types/size_t.h"
 void *operator new(size_t);
 void operator delete(void *);
 
 extern "C" {
-extern const float lbl_806D29A8;
-void DebugPrintf(const char *, ...);
+#include "game/Debug.h"
 }
 
-class GXChannel {
-public:
-    GXChannel(void *jobj, void *texObj, int a, int b);
-    unsigned char data[0x14];
-};
+#include "game/types/GXChannel.h"
 
-extern "C" clItemBoxStep clItemBox_data_803F9CA8[4];
+extern "C" clItemBoxStep g_itemBoxStepTable[4];
 
 /*
  * clItemBoxManager channel binding and asset lifetime, 0x8005F194..0x8005F53C.
  */
 
-#include "game/types/Normal3D.h"
+#include "game/types/clNormal3D.h"
 
 extern "C" {
-extern int clItemBox_data_806CEEA0;
-extern GXChannel *clItemBox_bss_806D10B0;
-extern GXChannel *clItemBox_bss_806D10B4;
-extern GXChannel *clItemBox_bss_806D10B8;
-extern Normal3D *clItemBox_bss_806D10BC;
-extern void *clItemBox_bss_806D10C0;
-extern void *clItemBox_bss_806D10C4;
-extern Normal3D *clItemBox_bss_806D10C8;
-extern void *clItemBox_bss_806D10CC;
-extern char lbl_802EDEF8[];
-extern char lbl_802EDF14[];
+int g_itemBoxBoundChannel = -1; /* which of the three channels is bound, -1: none */
+GXChannel *g_itemBoxChannelB;
+GXChannel *g_itemBoxChannelA;
+GXChannel *g_itemBoxDebrisChannel;
+clNormal3D *g_itemBoxModel;
+void *g_itemBoxJointB;
+void *g_itemBoxJointA;
+clNormal3D *g_itemBoxDebrisModel;
+void *g_itemBoxDebrisJoint;
 
 void GXChannel_Bind(GXChannel *channel);
 void GXChannel_Unbind(GXChannel *channel);
-void dtor_8007D9C4(GXChannel *channel, int flag);
+void GXChannel_Dtor(GXChannel *channel, int flag);
 void Object_DtorWithGXSync(void *object, int flag);
 void *ResolveJointByName(void *object, const char *name);
 void JObj_Hide(void *object, void *jobj, int flags);
@@ -65,82 +58,80 @@ void clItemBoxManager_LoadAssets(void);
 
 static inline void clItemBoxManager_UnbindInline(void)
 {
-    switch (clItemBox_data_806CEEA0) {
+    switch (g_itemBoxBoundChannel) {
     case 0:
-        GXChannel_Unbind(clItemBox_bss_806D10B4);
+        GXChannel_Unbind(g_itemBoxChannelA);
         break;
     case 1:
-        GXChannel_Unbind(clItemBox_bss_806D10B0);
+        GXChannel_Unbind(g_itemBoxChannelB);
         break;
     case 2:
-        GXChannel_Unbind(clItemBox_bss_806D10B8);
+        GXChannel_Unbind(g_itemBoxDebrisChannel);
         break;
     default:
-        DebugPrintf(lbl_802EDF14);
+        DebugPrintf("error id\n");
         break;
     }
-    clItemBox_data_806CEEA0 = -1;
+    g_itemBoxBoundChannel = -1;
 }
 
 void clItemBoxManager_LoadAssets(void)
 {
-    char *strings = lbl_802EDEF8;
-
-    if (clItemBox_bss_806D10BC == 0) {
-        clItemBox_bss_806D10BC = new Normal3D(strings + 0x64, 1);
-        JObj_Hide(clItemBox_bss_806D10BC, ResolveJointByName(clItemBox_bss_806D10BC, strings + 0x74), 0x10);
-        clItemBox_bss_806D10C0 = ResolveJointByName(clItemBox_bss_806D10BC, strings + 0x90);
-        clItemBox_bss_806D10C4 = ResolveJointByName(clItemBox_bss_806D10BC, strings + 0xA8);
-        HSD_JObjSetFlags(clItemBox_bss_806D10C4, 0x400);
+    if (g_itemBoxModel == 0) {
+        g_itemBoxModel = new clNormal3D((const char *)"item_box.dat", 1);
+        JObj_Hide(g_itemBoxModel, ResolveJointByName(g_itemBoxModel, "item_box_hahen_null1_joint"), 0x10);
+        g_itemBoxJointB = ResolveJointByName(g_itemBoxModel, "item_box_b_box_joint");
+        g_itemBoxJointA = ResolveJointByName(g_itemBoxModel, "item_box_a_box_joint");
+        HSD_JObjSetFlags(g_itemBoxJointA, 0x400);
     }
-    if (clItemBox_bss_806D10C8 == 0) {
-        clItemBox_bss_806D10C8 = new Normal3D(strings + 0x64, 0);
-        JObj_Hide(clItemBox_bss_806D10C8, ResolveJointByName(clItemBox_bss_806D10C8, strings + 0xC0), 0x10);
-        clItemBox_bss_806D10CC = ResolveJointByName(clItemBox_bss_806D10C8, strings + 0x74);
+    if (g_itemBoxDebrisModel == 0) {
+        g_itemBoxDebrisModel = new clNormal3D((const char *)"item_box.dat", 0);
+        JObj_Hide(g_itemBoxDebrisModel, ResolveJointByName(g_itemBoxDebrisModel, "item_box_item_box_null_joint"), 0x10);
+        g_itemBoxDebrisJoint = ResolveJointByName(g_itemBoxDebrisModel, "item_box_hahen_null1_joint");
     }
-    clItemBox_bss_806D10B0 = new GXChannel(clItemBox_bss_806D10C0, HSD_JObjGetDObj(clItemBox_bss_806D10C0), 1, 0);
-    clItemBox_bss_806D10B4 = new GXChannel(clItemBox_bss_806D10C4, HSD_JObjGetDObj(clItemBox_bss_806D10C4), 1, 0);
-    clItemBox_bss_806D10B8 = new GXChannel(clItemBox_bss_806D10CC, HSD_JObjGetDObj(clItemBox_bss_806D10CC), 1, 0);
+    g_itemBoxChannelB = new GXChannel((HSD_JObj *)g_itemBoxJointB, (HSD_DObj *)HSD_JObjGetDObj(g_itemBoxJointB), 1, 0);
+    g_itemBoxChannelA = new GXChannel((HSD_JObj *)g_itemBoxJointA, (HSD_DObj *)HSD_JObjGetDObj(g_itemBoxJointA), 1, 0);
+    g_itemBoxDebrisChannel = new GXChannel((HSD_JObj *)g_itemBoxDebrisJoint, (HSD_DObj *)HSD_JObjGetDObj(g_itemBoxDebrisJoint), 1, 0);
 }
 
 void clItemBoxManager_TeardownAssets(void)
 {
-    dtor_8007D9C4(clItemBox_bss_806D10B0, 1);
-    clItemBox_bss_806D10B0 = 0;
-    dtor_8007D9C4(clItemBox_bss_806D10B4, 1);
-    clItemBox_bss_806D10B4 = 0;
-    dtor_8007D9C4(clItemBox_bss_806D10B8, 1);
-    clItemBox_bss_806D10B8 = 0;
-    Object_DtorWithGXSync(clItemBox_bss_806D10BC, 1);
-    clItemBox_bss_806D10BC = 0;
-    clItemBox_bss_806D10C0 = 0;
-    clItemBox_bss_806D10C4 = 0;
-    Object_DtorWithGXSync(clItemBox_bss_806D10C8, 1);
-    clItemBox_bss_806D10C8 = 0;
-    clItemBox_bss_806D10CC = 0;
+    GXChannel_Dtor(g_itemBoxChannelB, 1);
+    g_itemBoxChannelB = 0;
+    GXChannel_Dtor(g_itemBoxChannelA, 1);
+    g_itemBoxChannelA = 0;
+    GXChannel_Dtor(g_itemBoxDebrisChannel, 1);
+    g_itemBoxDebrisChannel = 0;
+    Object_DtorWithGXSync(g_itemBoxModel, 1);
+    g_itemBoxModel = 0;
+    g_itemBoxJointB = 0;
+    g_itemBoxJointA = 0;
+    Object_DtorWithGXSync(g_itemBoxDebrisModel, 1);
+    g_itemBoxDebrisModel = 0;
+    g_itemBoxDebrisJoint = 0;
 }
 
 void clItemBoxManager_Bind(int index)
 {
-    if (clItemBox_data_806CEEA0 != -1) {
-        DebugPrintf(lbl_802EDEF8);
+    if (g_itemBoxBoundChannel != -1) {
+        DebugPrintf("before bind is no unbind\n");
         clItemBoxManager_UnbindInline();
     }
     switch (index) {
     case 0:
-        GXChannel_Bind(clItemBox_bss_806D10B4);
+        GXChannel_Bind(g_itemBoxChannelA);
         break;
     case 1:
-        GXChannel_Bind(clItemBox_bss_806D10B0);
+        GXChannel_Bind(g_itemBoxChannelB);
         break;
     case 2:
-        GXChannel_Bind(clItemBox_bss_806D10B8);
+        GXChannel_Bind(g_itemBoxDebrisChannel);
         break;
     default:
-        DebugPrintf(lbl_802EDF14);
+        DebugPrintf("error id\n");
         break;
     }
-    clItemBox_data_806CEEA0 = index;
+    g_itemBoxBoundChannel = index;
 }
 
 void clItemBoxManager_UnbindCurrent(void)
@@ -151,13 +142,13 @@ void clItemBoxManager_UnbindCurrent(void)
 extern "C" unsigned char Terrain_GetGroundHeight(Vec3f *, float *, Vec3f *, unsigned int *);
 
 clItemBox::clItemBox(float x, float z)
-    : baseHeight(lbl_806D29A8), debris(0), position(x, lbl_806D29A8, z),
-      rotation(lbl_806D29A8), step(PMF_OF(&clItemBox::PopOut)), state(0),
-      phase(lbl_806D29A8), timer(lbl_806D29A8), scale(lbl_806D29A8)
+    : baseHeight(0.0f), debris(0), position(x, 0.0f, z),
+      rotation(0.0f), step(PMF_OF(&clItemBox::PopOut)), state(0),
+      phase(0.0f), timer(0.0f), scale(0.0f)
 {
     state = 0;
     if (!Terrain_GetGroundHeight(&position, &position.y, 0, 0)) {
-        DebugPrintf(clItemBox_Ctor_GroundSnap_rodata_802EDF20);
+        DebugPrintf("clItemBox::setup::clGroundColl::chkPoint no ground search\n");
     }
     baseHeight = position.y;
     if (!debris) {
@@ -166,9 +157,9 @@ clItemBox::clItemBox(float x, float z)
 }
 
 clItemBox::clItemBox(float x, float y, float z)
-    : baseHeight(lbl_806D29A8), debris(0), position(x, y, z),
-      rotation(lbl_806D29A8), step(PMF_OF(&clItemBox::PopOut)), state(0),
-      phase(lbl_806D29A8), timer(lbl_806D29A8), scale(lbl_806D29A8)
+    : baseHeight(0.0f), debris(0), position(x, y, z),
+      rotation(0.0f), step(PMF_OF(&clItemBox::PopOut)), state(0),
+      phase(0.0f), timer(0.0f), scale(0.0f)
 {
     state = 0;
     baseHeight = position.y;
@@ -189,7 +180,7 @@ clItemBox::~clItemBox()
 int clItemBox::Tick()
 {
     state = PMF_CALL(this, step)();
-    step = clItemBox_data_803F9CA8[state];
+    step = g_itemBoxStepTable[state];
     if (state == 1 || state == 0 || state == 3) {
         return 1;
     }
@@ -200,12 +191,7 @@ int clItemBox::Tick()
  * as the shared box model placed, spun and faded per box, when it is on
  * screen and in front of the camera. */
 extern "C" {
-extern const float lbl_806D29E0;
-extern const double lbl_806D29F0;
-extern const float lbl_806D2A04;
-extern const float lbl_806D2A08;
-extern const float lbl_806D2A0C;
-extern void clItemBoxResponder_DrawDebris(DebrisBurst *self);
+extern int clItemBoxResponder_DrawDebris(DebrisBurst *self);
 extern unsigned char Cull_SphereVisibleEx(const Vec3f *pos, Vec3f *out, float radius);
 extern void Object_SetColorAlphaOnly(void *object, float alpha, int joint);
 extern void Object_SetJObjPositionXYZ(void *object, float x, float y, float z);
@@ -216,13 +202,13 @@ extern void GXChannel_PushTransform(GXChannel *ch, void *mtx);
 
 static inline void clItemBox_DrawModel(clItemBox *self)
 {
-    Object_SetColorAlphaOnly(clItemBox_bss_806D10BC, self->scale, 0);
-    Object_SetJObjPositionXYZ(clItemBox_bss_806D10BC, self->position.x, lbl_806D2A0C + self->position.y, self->position.z);
-    Object_SetJObjRotationY(clItemBox_bss_806D10BC, lbl_806D29F0 * (lbl_806D29E0 * self->rotation));
-    if (clItemBox_data_806CEEA0 == 0) {
-        GXChannel_PushTransform(clItemBox_bss_806D10B4, Object_GetJObjLocalMatrix(clItemBox_bss_806D10BC));
+    Object_SetColorAlphaOnly(g_itemBoxModel, self->scale, 0);
+    Object_SetJObjPositionXYZ(g_itemBoxModel, self->position.x, 8.0f + self->position.y, self->position.z);
+    Object_SetJObjRotationY(g_itemBoxModel, 0.017453292519943295 * (360.0f * self->rotation));
+    if (g_itemBoxBoundChannel == 0) {
+        GXChannel_PushTransform(g_itemBoxChannelA, Object_GetJObjLocalMatrix(g_itemBoxModel));
     } else {
-        GXChannel_PushTransform(clItemBox_bss_806D10B0, Object_GetJObjLocalMatrix(clItemBox_bss_806D10BC));
+        GXChannel_PushTransform(g_itemBoxChannelB, Object_GetJObjLocalMatrix(g_itemBoxModel));
     }
 }
 
@@ -233,14 +219,14 @@ void clItemBox::Draw()
     if (state == 3) {
         return;
     }
-    if (clItemBox_data_806CEEA0 == 2) {
+    if (g_itemBoxBoundChannel == 2) {
         clItemBoxResponder_DrawDebris(debris);
         return;
     }
     if (debris->active == 1) {
         return;
     }
-    if (!Cull_SphereVisibleEx(&position, &view, lbl_806D2A04) || view.z < lbl_806D2A08) {
+    if (!Cull_SphereVisibleEx(&position, &view, 15.0f) || view.z < -2000.0f) {
         return;
     }
     clItemBox_DrawModel(this);
@@ -253,7 +239,7 @@ void clItemBox::Draw()
 
 extern "C" {
 extern float HSD_Randf(void);
-extern float Saturate_Double(float v, float lo, float hi);
+#include "game/StrPcbDevice.h"
 }
 
 static inline void DebrisBurst_Burst(DebrisBurst *debris, const Vec3f *pos, float dx, float dy, float dz)
@@ -291,16 +277,197 @@ static inline void DebrisBurst_Burst(DebrisBurst *debris, const Vec3f *pos, floa
 void clItemBox::TransitionToDebris(float hx, float hy, float hz)
 {
     state = 2;
-    step = clItemBox_data_803F9CA8[state];
+    step = g_itemBoxStepTable[state];
     timer = 0.0f;
     DebrisBurst_Burst(debris, &position, hx, hy, hz);
 }
 
 extern "C" {
-clItemBoxStep clItemBox_data_803F9CA8[4] = {
+clItemBoxStep g_itemBoxStepTable[4] = {
     PMF_OF(&clItemBox::PopOut),
     PMF_OF(&clItemBox::Bobbing),
     PMF_OF(&clItemBox::Debris),
     PMF_OF(&clItemBox::Idle),
 };
+}
+
+/* Step functions, debris burst and its responder (0x8005D954..0x8005EA94). */
+#include "game/ItemBoxDebrisUpdate.h"
+#include "game/types/DebrisResponder.h"
+
+extern "C" {
+double cos(double);
+double sin(double);
+#include "game/Mtx4x4_TransposeTo4x3.h"
+void clItemBoxResponder_DrawDebrisParticle(DebrisParticle *p);
+}
+
+extern "C" bool clItemBox_IsPickedUp(clItemBox *self)
+{
+    return self->state == 3;
+}
+
+extern "C" void clItemBox_ResetTimer(clItemBox *self)
+{
+    self->timer = 0.0f;
+}
+
+int clItemBox::PopOut()
+{
+    timer += 1.0f / 60.0f;
+    /* The animation converts degrees to float radians before calling sin. */
+    position.y = 3.0f * (float)sin((float)(0.017453292519943295 *
+                                          (90.0f * timer))) + baseHeight;
+    scale = timer;
+    rotation += 0.0125f;
+    if (timer >= 1.0f) {
+        scale = 1.0f;
+        return 1;
+    }
+    return 0;
+}
+
+int clItemBox::Bobbing()
+{
+    float wave;
+
+    phase += 0.01f;
+    wave = (float)sin((float)(0.017453292519943295 * (360.0f * phase)));
+    position.y = 3.0f + baseHeight;
+    position.y += 0.6f * (3.0f * wave);
+    if (phase >= 1.0f) {
+        phase -= 1.0f;
+    }
+    rotation += 1.0f / 60.0f;
+    return 1;
+}
+
+int clItemBox::Debris()
+{
+    int finished = DebrisBurst_Tick(debris) ? 0 : 1;
+    return 2 + finished;
+}
+
+int clItemBox::Idle()
+{
+    timer += (1.0f / 180.0f);
+    if (timer < 1.0f) {
+        timer = 1.0f;
+        return 3;
+    }
+    rotation = 0.0f;
+    phase = 0.0f;
+    timer = 0.0f;
+    scale = 0.0f;
+    state = 0;
+    return 0;
+}
+
+BoxParticle::BoxParticle() : age(0.0f)
+{
+}
+
+extern "C" {
+float HSD_Randf(void);
+}
+
+struct SpawnVec {
+    float x, y, z;
+    SpawnVec(float a, float b, float c) : x(a), y(b), z(c) {}
+    ~SpawnVec() {}
+};
+static inline void DebrisBurst_Start(DebrisBurst *b, const SpawnVec &pos, const DebrisVec &direction)
+{
+    unsigned int i;
+    float bz, by, bx, x, y, dz, dy, dx;
+    dz = direction.z;
+    dy = direction.y;
+    dx = direction.x;
+    b->active = 1;
+    bz = 1.5f * dz;
+    by = 1.5f * dy;
+    bx = 1.5f * dx;
+    for (i = 0; i < 15; ++i) {
+        BoxParticle &p = b->particles[i];
+        p.x = pos.x;
+        p.y = pos.y;
+        p.z = pos.z;
+        x = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
+        y = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
+        float z = 6.0f * (2.0f * (HSD_Randf() - 0.5f));
+        if (dx * x + dy * y + dz * z < 0.0f) {
+            x = -x;
+            y = -y;
+            z = -z;
+        }
+        p.vx = x + bx; p.vy = y + by; p.vz = z + bz;
+        p.acceleration = 0.75f;
+        p.scale = Saturate_Double(3.0f * HSD_Randf(), 0.2f, 3.0f);
+        p.rotation = 360.0f * HSD_Randf();
+        p.spin = 360.0f * HSD_Randf();
+        p.age = 0.3f;
+    }
+}
+DebrisResponder::DebrisResponder(DebrisVec position, DebrisVec direction)
+{
+    debris = new DebrisBurst;
+    SpawnVec pos(position.x, position.y, position.z);
+    DebrisBurst_Start(debris, pos, direction);
+}
+
+extern "C" unsigned char clItemBoxResponder_TickDebris(DebrisResponder *self)
+{
+    return DebrisBurst_Tick(self->debris) == 0;
+}
+
+#include "game/Matrix44Inline.h"
+
+extern "C" void clItemBoxResponder_DrawDebrisParticle(DebrisParticle *particle)
+{
+    float transform[3][4];
+    Matrix44 m;
+    Mtx44Identity(&m);
+    Mtx44RotateY(&m, &m, particle->rotation);
+    Mtx44RotateX(&m, &m, particle->spin);
+    Mtx44SetTranslation(&m, particle->x, particle->y, particle->z);
+    m.v[0] *= particle->scale; m.v[4] *= particle->scale; m.v[8] *= particle->scale;
+    m.v[1] *= particle->scale; m.v[5] *= particle->scale; m.v[9] *= particle->scale;
+    m.v[2] *= particle->scale; m.v[6] *= particle->scale; m.v[10] *= particle->scale;
+    Mtx4x4_TransposeTo4x3(&m, transform);
+    GXChannel_PushTransform(g_itemBoxDebrisChannel, transform);
+}
+
+extern "C" int clItemBoxResponder_DrawDebris(DebrisBurst *self)
+{
+    unsigned int i;
+
+    if (self->active == 0) {
+        return 0;
+    }
+    for (i = 0; i < 15; i++) {
+        clItemBoxResponder_DrawDebrisParticle(&self->particles[i]);
+    }
+    return 1;
+}
+
+extern "C" void clItemBoxResponder_Rebind(DebrisResponder *self)
+{
+    if (g_itemBoxBoundChannel != -1) {
+        DebugPrintf("before bind is no unbind\n");
+        clItemBoxManager_UnbindInline();
+    }
+    GXChannel_Bind(g_itemBoxDebrisChannel);
+    g_itemBoxBoundChannel = 2;
+    clItemBoxResponder_DrawDebris(self->debris);
+    clItemBoxManager_UnbindInline();
+}
+
+BoxParticle::~BoxParticle()
+{
+    age = 0.0f;
+}
+
+DebrisResponder::~DebrisResponder()
+{
+    delete debris;
 }

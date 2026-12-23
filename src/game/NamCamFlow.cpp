@@ -26,10 +26,7 @@ short g_namCamPhotoPosX = 305;
 short g_namCamPhotoPosY = 140;
 float g_namCamFrameScale = 1.0f;
 
-struct NamCamTexture {
-    char data[0x4C];
-    NamCamTexture();
-};
+#include "game/types/NamCamTexture.h"
 
 static inline void NamCamAddCountdown(clYTaskManager<clMnTaskInterface> *list, int id, int number) {
     list->Add(new clEzNamCamCount(id, number), 0);
@@ -42,8 +39,8 @@ static inline void NamCamDrawBorders() {
     rc.Show(lbl_806DA588, lbl_806DA58C, lbl_806DA590);
     rc.SetColor(0x1BFFFF);
     SpriteHandle_DrawOnce(&rc, 0);
-    const float (*a)[2] = NamCamFlow_rodata_803BE3C4;
-    const float (*b)[2] = NamCamFlow_rodata_803BE3E4;
+    const float (*a)[2] = kNamCamBorderA;
+    const float (*b)[2] = kNamCamBorderB;
     for (int i = 0; i < 4; ++i, ++a, ++b) {
         ResCtrl_Clear(&rc);
         rc.resId = 0x50B;
@@ -136,7 +133,7 @@ extern "C" void NamCamImage_Draw(NamCamImage *self) {
     NamCamPosition(xLeft, halfHeight + y); NamCamTexCoord(3);
     GXSetZCompLoc(1);
     GXSetZMode(1, 3, 1);
-    GXSavedState_Restore(self->display.p);
+    NamCamTexture_Restore(self->display.p);
 }
 
 clEzNamCamCount::~clEzNamCamCount() {}
@@ -146,6 +143,8 @@ void clEzNamCamCount::Update() {
     ResCtrl rc;
     rc.resId = self->resource + 0x68C;
     rc.Show(self->x, self->y, lbl_806DA590);
+    /* fakematch (intrinsic): __rlwimi keeps the alpha insert in one rlwimi.
+     * natural: rc.SetColor(0xFFFFFF00 | (unsigned char)self->fade.p->Value()); */
     rc.SetColor(__rlwimi(0xFFFFFF00, self->fade.p->Value(), 0, 24, 31));
     rc.SetScale(self->scale.p->Value());
     SpriteHandle_DrawOnce(&rc, self->layer);
@@ -188,7 +187,7 @@ clEzNamCam2::clEzNamCam2(int whichPlayer, int mode) : clNamcamMenuInterface(whic
     text = new NamCamText[3];
     text->font = 1;
     TexMgr_SetPos(text, lbl_806DA570[0], lbl_806DA570[1]);
-    if (Sci2Card_GetByteFlag1224()) TexMgr_SetTextureW(text, &g_playerData);
+    if (Sci2Card_IsCardInReader()) TexMgr_SetTextureW(text, &g_playerData);
     else TexMgr_SetTexture(text, lbl_806DA5AC);
     text[1].color = 0xFFFFFFBF;
     TexMgr_SetScale(text + 1, lbl_806DA5B0, lbl_806DA5B0);
@@ -232,7 +231,7 @@ clEzNamCam2::~clEzNamCam2() {
         ReleaseResource(kNamCamModes[player][1]);
         ReleaseResource(kNamCamIcons[player][1]);
     }
-    fn_801F8E54();
+    CardName_ReleaseTexture();
 }
 
 extern "C" NamCamFlow *clEzNamCam2_Create(int player, int mode) {
@@ -276,7 +275,7 @@ extern "C" void NamCam_DrawLabels(NamCamFlow *self) {
 extern "C" void NamCam_TickCountdown(NamCamFlow *self) {
     int time;
     int id;
-    NamCamPlayerInput *input = InputMgr_GetPlayer(GetInputManager(), 0);
+    clInputInterface *input = InputMgr_GetPlayer(GetInputManager(), 0);
     if (!self->camera) {
         if (--self->timer <= 0) {
             self->state = 2;
@@ -316,7 +315,7 @@ extern "C" void NamCam_TickCountdown(NamCamFlow *self) {
     int timer = (const volatile int &)self->timer;
     UiSE_TimeVoice(timer);
     bool finish = false;
-    if (self->capture->ready && self->timer <= lbl_806DA854 && input->Pressed(0x2000))
+    if (self->capture->ready && self->timer <= lbl_806DA854 && input->IsPressed(0x2000))
         finish = true;
     if (self->timer <= 0) finish = true;
     if (finish) {
@@ -331,7 +330,7 @@ extern "C" void NamCam_TickCountdown(NamCamFlow *self) {
 /* The photo position debug scene. Nothing in the game creates it, so the
  * linker drops its code, table and record; its coordinates, strings and
  * class name stay in the unit's .rodata (0x803BE5A4..0x803BE658). */
-extern "C" void OverlayText(int, int, int, const char *, ...);
+#include "game/Profiler.h"
 class clEzNamCamDebug : public clNamcamMenuInterface {
 public:
     clEzNamCamDebug(int player) : clNamcamMenuInterface(player) {}
@@ -345,15 +344,18 @@ void clEzNamCamDebug::Draw() {
     static const float kPos[4][2] = {
         {160.0f, 400.0f}, {170.0f, 420.0f}, {200.0f, 400.0f}, {207.5f, 420.0f},
     };
-    OverlayText((int)kPos[0][0], (int)kPos[0][1], 0, "PHOTO SCALE = %7.3f\201\223", g_namCamFrameScale);
+    OverlayText((int)kPos[0][0], (int)kPos[0][1], 0, "PHOTO SCALE = %7.3f％", g_namCamFrameScale);
     OverlayText((int)kPos[1][0], (int)kPos[1][1], 0, "PHOTO POS X = %d", g_namCamPhotoPosX);
     OverlayText((int)kPos[2][0], (int)kPos[2][1], 0, "PHOTO POS Y = %d", g_namCamPhotoPosY);
-    OverlayText((int)kPos[3][0], (int)kPos[3][1], 0, "FRAME SCALE = %7.3f\201\223", g_namCamFrameScale);
+    OverlayText((int)kPos[3][0], (int)kPos[3][1], 0, "FRAME SCALE = %7.3f％", g_namCamFrameScale);
 }
 
 void clEzNamCamDebug::Update() {}
 
-#pragma auto_inline off
+/* The two sprite requests are written out member by member: with them the
+ * function has 31 statements, one more than automatic inlining takes, so
+ * NamCamFlow::Draw calls it as the target does (docs/thread_tips.md, the 30
+ * statement rule). */
 extern "C" void NamCam_DrawPrompt(NamCamFlow *self) {
     ResCtrl rc;
     if (self->camera == 1) {
@@ -362,7 +364,10 @@ extern "C" void NamCam_DrawPrompt(NamCamFlow *self) {
         int resource = 0x1A8;
         if (!japanese) resource = 0x50E;
         rc.resId = resource;
-        rc.Show(kNamCamConfirm[0], kNamCamConfirm[1], lbl_806DA590);
+        rc.flag = 1;
+        rc.x = kNamCamConfirm[0];
+        rc.y = kNamCamConfirm[1];
+        rc.z = lbl_806DA590;
         SpriteHandle_DrawOnce(&rc, 1);
     }
     if (self->camera == 0) {
@@ -371,14 +376,16 @@ extern "C" void NamCam_DrawPrompt(NamCamFlow *self) {
         int resource = 0x1A7;
         if (!japanese) resource = 0x50D;
         rc.resId = resource;
-        rc.Show(lbl_806DA588, lbl_806DA594, lbl_806DA590);
+        rc.flag = 1;
+        rc.x = lbl_806DA588;
+        rc.y = lbl_806DA594;
+        rc.z = lbl_806DA590;
         SpriteHandle_DrawOnce(&rc, 1);
     } else if (self->timer <= lbl_806DA854) {
         TextRenderer_Draw(TextRenderer_GetInstance(), self->text + 1, 1);
         TextRenderer_Draw(TextRenderer_GetInstance(), self->text + 2, 1);
     }
 }
-#pragma auto_inline reset
 
 /* The body uses the plain view through a cast of this (a local alias
  * moves the first mr below the first load). */
@@ -386,12 +393,12 @@ extern "C" void NamCam_DrawPrompt(NamCamFlow *self) {
 void clEzNamCam2::Update() {
     NamCamImage *image;
     void *pixels;
-    NamCamCapture *capture;
+    NamCamSession *capture;
     NamCamBuffers *source;
     void *sourcePixels;
     NamCamBuffers *buffer;
     if (self->finished) return;
-    NamCamPlayerInput *input = InputMgr_GetPlayer(GetInputManager(), 0);
+    clInputInterface *input = InputMgr_GetPlayer(GetInputManager(), 0);
     clButtonLamp *sync;
     switch (self->state) {
     case 0:
@@ -417,7 +424,7 @@ void clEzNamCam2::Update() {
         sync = PcbLink_GetInstance();
         sync->mode[0] = 0;
         if (self->timer > 0) --self->timer;
-        if (input->Pressed(0x2500) || self->timer <= 0) {
+        if (input->IsPressed(0x2500) || self->timer <= 0) {
             SetSyncTarget(20);
             self->state = 4;
         }
@@ -498,10 +505,10 @@ NamCamBuffers::NamCamBuffers() : size(0x4B000), pixels(0) {
     pixels = AllocArray(size);
 }
 
-NamCamCapture::NamCamCapture() : image(new NamCamImage), buffers(new NamCamBuffers),
+NamCamSession::NamCamSession() : image(new NamCamImage), buffers(new NamCamBuffers),
     ready(0), pixels(AllocArray(0x4B000)) { NamCam_Init(); }
 
-clNamcamMenuInterface::clNamcamMenuInterface(int whichPlayer) : capture(new NamCamCapture),
+clNamcamMenuInterface::clNamcamMenuInterface(int whichPlayer) : capture(new NamCamSession),
     player(whichPlayer), fade(new clIntCounter), color(0) {
     if (!GetVBlankFlag()) timer = lbl_806DA850;
     else if (VBlankValue_Get() == 1) timer = lbl_806DA850;

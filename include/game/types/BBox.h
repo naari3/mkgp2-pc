@@ -17,9 +17,15 @@ typedef struct ShadowEntry {
 typedef struct BBox {
     Vec3 min, max, center;
     float radius;
-    int oct, parent;
+    int oct;
+    struct BBox *parent;
     struct BBox *next, *child;
     ShadowEntry *head;
     int cursor;
+#ifdef __cplusplus
+    BBox();     /* the root of a shadow set (Caster) */
+    BBox(Vec3 *min, Vec3 *max, BBox *parent, int oct); /* an octant child (BBox_EnsureChild) */
+    ~BBox();
+#endif
 } BBox;
 #endif

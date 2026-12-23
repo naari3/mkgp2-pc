@@ -6,6 +6,7 @@
  * through one hoisted base.
  */
 
+#include "game/miyazakishare/DListUtil.h"
 #include "game/types/Vec3f.h"
 
 #include "game/types/HSD_JObj.h"
@@ -32,32 +33,16 @@ struct DebrisSpawn {
 
 #include "game/types/clNormal3D.h"
 
-struct SoundEmitter {
-    SoundEmitter();
-    virtual ~SoundEmitter();
-    virtual void Update();
-    virtual void Draw();
-    char pad04[0x2970];
-};
+#include "game/types/clLavaSplash.h"
 
-struct DebrisBurst {
-    void *model;
-    DebrisGroup *groups;
-    SoundEmitter *sound;
-    int randIdx;
-
-    DebrisBurst();
-};
+#include "game/types/CastleDebris.h"
 
 extern "C" {
-extern float lbl_80495994[64];
-extern char lbl_806D8B70[7];
-extern char lbl_806D8B78[5];
+extern float g_randTable64[64];
 void __assert(char *, int, char *);
 void Object_RenderJObjTree(void *, int);
 void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
 void HSD_JObjSetMtxDirtySub(HSD_JObj *);
-void Spawn__12clLavaSplashFffff(SoundEmitter *, float, float, float, float);
 void HSD_JObjSetFlags(HSD_JObj *, int);
 void MemoryManager_Free(void *);
 void MemoryManager_TimedFree(void *);
@@ -69,8 +54,6 @@ void HSD_JObjSetFlagsAll(HSD_JObj *, int);
 void HSD_JObjClearFlags(HSD_JObj *, int);
 void Vec3_Subtract(Vec3f *, const Vec3f *, Vec3f *);
 float PSVECSquareMag(Vec3f *);
-float LUT_Sin12Bit(float);
-float LUT_CosineDeg(float);
 }
 
 static const DebrisSpawn sDebrisSpawn[4] = {
@@ -85,7 +68,7 @@ static const char sDebrisItemJoint[0x24] = "KP_castle_hahen_%02d_%02d_joint";
 
 static inline void HSD_JObjGetTranslation(HSD_JObj *jobj, Vec3f *out) {
     if (jobj == 0) {
-        __assert(lbl_806D8B70, 0x3E4, lbl_806D8B78);
+        __assert("jobj.h", 0x3E4, "jobj");
     }
     out->x = jobj->translate.x;
     out->y = jobj->translate.y;
@@ -97,7 +80,7 @@ static inline void HSD_JObjSetMtxDirty(HSD_JObj *jobj) {
     unsigned char clean;
 
     if (jobj == 0) {
-        __assert(lbl_806D8B70, 0x25D, lbl_806D8B78);
+        __assert("jobj.h", 0x25D, "jobj");
     }
     flags = jobj->flags;
     clean = 0;
@@ -111,7 +94,7 @@ static inline void HSD_JObjSetMtxDirty(HSD_JObj *jobj) {
 
 static inline void HSD_JObjSetTranslate(HSD_JObj *jobj, Vec3f *t) {
     if (jobj == 0) {
-        __assert(lbl_806D8B70, 0x3A9, lbl_806D8B78);
+        __assert("jobj.h", 0x3A9, "jobj");
     }
     jobj->translate.x = t->x;
     jobj->translate.y = t->y;
@@ -121,21 +104,21 @@ static inline void HSD_JObjSetTranslate(HSD_JObj *jobj, Vec3f *t) {
     }
 }
 
-static inline float DebrisBurst_Rand(DebrisBurst *self) {
+static inline float DebrisBurst_Rand(CastleDebris *self) {
     if (++self->randIdx >= 64) {
         self->randIdx = 0;
     }
-    return lbl_80495994[self->randIdx];
+    return g_randTable64[self->randIdx];
 }
 
 extern "C" {
 
-void DebrisBurst_Draw(DebrisBurst *self) {
+void DebrisBurst_Draw(CastleDebris *self) {
     Object_RenderJObjTree(self->model, 7);
-    self->sound->Draw();
+    self->splash->Draw();
 }
 
-void DebrisBurst_Update(DebrisBurst *self) {
+void DebrisBurst_Update(CastleDebris *self) {
     unsigned int g;
     int i;
     Vec3f pos;
@@ -151,7 +134,7 @@ void DebrisBurst_Update(DebrisBurst *self) {
                     PSVECAdd(&pos, &self->groups[g].items[i].vel, &pos);
                     HSD_JObjSetTranslate(self->groups[g].items[i].jobj, &pos);
                     if (pos.y < -110.0f) {
-                        Spawn__12clLavaSplashFffff(self->sound, pos.x, pos.y, pos.z, 2.5f);
+                        self->splash->Spawn(pos.x, pos.y, pos.z, 2.5f);
                         HSD_JObjSetFlags(self->groups[g].items[i].jobj, 0x10);
                         self->groups[g].items[i].alive = 0;
                     }
@@ -159,10 +142,10 @@ void DebrisBurst_Update(DebrisBurst *self) {
             }
         }
     }
-    self->sound->Update();
+    self->splash->Update();
 }
 
-int DebrisBurst_TriggerNear(DebrisBurst *self, Vec3f *at, float radius) {
+int DebrisBurst_TriggerNear(CastleDebris *self, Vec3f *at, float radius) {
     unsigned int g;
     int i;
     float range;
@@ -193,7 +176,7 @@ int DebrisBurst_TriggerNear(DebrisBurst *self, Vec3f *at, float radius) {
     return -1;
 }
 
-int DebrisBurst_CountActive(DebrisBurst *self) {
+int DebrisBurst_CountActive(CastleDebris *self) {
     int n = 0;
     unsigned int g;
 
@@ -205,7 +188,7 @@ int DebrisBurst_CountActive(DebrisBurst *self) {
     return n;
 }
 
-int DebrisBurst_AllActive(DebrisBurst *self) {
+int DebrisBurst_AllActive(CastleDebris *self) {
     unsigned int g;
 
     for (g = 0; g < 4; g++) {
@@ -216,26 +199,20 @@ int DebrisBurst_AllActive(DebrisBurst *self) {
     return 1;
 }
 
-DebrisBurst *DebrisBurst_Destroy(DebrisBurst *self, short flag) {
+}
+
+CastleDebris::~CastleDebris() {
     unsigned int g;
 
-    if (self) {
-        for (g = 0; g < 4; g++) {
-            MemoryManager_Free(self->groups[g].items);
-        }
-        MemoryManager_Free(self->groups);
-        Object_DtorWithGXSync(self->model, 1);
-        delete self->sound;
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
-        }
+    for (g = 0; g < 4; g++) {
+        MemoryManager_Free(groups[g].items);
     }
-    return self;
+    MemoryManager_Free(groups);
+    delete model;
+    delete splash;
 }
 
-}
-
-DebrisBurst::DebrisBurst() {
+CastleDebris::CastleDebris() {
     unsigned int g;
     int i;
     char name[0x100];
@@ -253,6 +230,6 @@ DebrisBurst::DebrisBurst() {
             HSD_JObjSetFlags(groups[g].items[i].jobj, 0x10);
         }
     }
-    sound = new SoundEmitter();
+    splash = new clLavaSplash();
     randIdx = 0;
 }

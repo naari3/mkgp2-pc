@@ -1,21 +1,22 @@
+/* ---- clCSSceneCardBrowse_Create.cpp ---- */
+/*
+ * 0x8015B6D0..0x8015B70C: factory for the card browse scene (clCSSceneCardBrowse).
+ * Real C++ new-expression for the DELETEPOINTER extab action; mangled
+ * names are bridged in tools/extab_user_renames.json.
+ */
+
+#include "game/Rumble.h"
+#include "game/GameIds.h"
+#include "game/misc3d/Draw2D.h"
+#include "game/types/clCSSceneCardBrowse.h"
+
+extern "C" clCSSceneCardBrowse *clCSSceneCardBrowse_Create(void) {
+    return new clCSSceneCardBrowse;
+}
+
+/* ---- clCSSceneCardBrowse.cpp ---- */
 
 /* Shared small-data constants used by the scene helpers. */
-extern unsigned char lbl_806D8574[4];
-extern unsigned char lbl_806D859C[4];
-extern unsigned char lbl_806D83D8[4];
-extern unsigned char lbl_806D83E4[5];
-extern unsigned char lbl_806D83F0[8];
-extern unsigned char lbl_806D8438[3];
-extern unsigned char lbl_806D8440[5];
-extern unsigned char lbl_806D8450[4];
-extern unsigned char lbl_806D8468[5];
-extern unsigned char lbl_806D8474[5];
-extern unsigned char lbl_806D847C[4];
-extern unsigned char lbl_806D8480[4];
-extern unsigned char lbl_806D8498[8];
-extern unsigned char lbl_806D84A4[8];
-extern unsigned char lbl_806D84AC[4];
-extern unsigned char lbl_806D84D8[4];
 /*
  * 0x80157EA8..0x8015B6D0: clCSSceneCardBrowse and its page helpers.
  * Deferred generation emits these definitions in reverse source order.
@@ -25,15 +26,6 @@ extern unsigned char lbl_806D84D8[4];
 
 #include "game/types/InputState.h"
 
-struct MenuTarget {
-    char pad0[0xc];
-    unsigned char sel;
-    char padD[0xa8 - 0xd];
-    unsigned char unlocked[60];
-    char padE4[0x19d - 0xe4];
-    unsigned char flag;
-};
-
 #include "game/types/clInputInterface.h"
 typedef clInputInterface InputPlayer;
 
@@ -42,80 +34,34 @@ typedef clInputInterface InputPlayer;
 /* TOP-END */
 
 extern "C" {
-void MemoryManager_TimedFree(void *p);
 void HSD_StateInvalidate(int state);
 void SpriteHandle_DrawSingleLayer(int i);
 void PreviewModel_RenderLayer(int i);
 void *GetInputManager(void);
 InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
-void RumbleUpdate(void);
-void SetRumbleMode(int a, int b, int c);
 void SetSyncTarget(int id);
 int WeatherSystem_PickVariant(int sel);
 void clStream_setVolume(int ch, int vol);
 void CardBrowse_DrawBasicData(clCSSceneCardBrowse *self, int layer, float x, float y, float alpha);
-void DrawScreenFill(int layer, float r, float g, float b, float a);
-void Draw2D_Sprite(int layer, float x, float y, int id, int flag);
 unsigned char clStream_IsPlaying(int ch);
 int ClSound_GetBgmVolume(void);
 void UiSE_CountdownTick(int t);
 void UiSE_Decide2(void);
 void UiSE_SelectChange(void);
 void clMnTimeSprTask_SetTimer(clMnTimeSprTask *obj, int t);
-extern const float lbl_806D8390;
-extern const float lbl_806D8394;
-extern const float lbl_806D8398;
-extern const float lbl_806D839C;
-extern const float lbl_806D83A0;
-extern const float lbl_806D83A4;
-extern const float lbl_806D83A8;
-extern const float lbl_806D83AC;
-extern const float lbl_806D83B0;
-extern const float lbl_806D83B4;
-extern const float lbl_806D83B8;
-extern const float lbl_806D83BC;
-extern const float lbl_806D83C0;
 void UiSE_CursorMove(void);
 extern struct InputState *g_pInputState;
-extern const float lbl_806D83C4;
-extern const float lbl_806D83C8;
 const char *GetTextureByIdAndLang(int id, int lang);
-int Time_GetClockDigit(int digit, float v);
-void Draw2D_TextF1Alpha(int layer, const void *s, float x, float y, float a, ...);
-void Draw2D_TextF0Alpha(int layer, const void *s, float x, float y, float a, ...);
-void Draw2D_SpriteScaledAlpha(int layer, float x, float y, float sx, float sy, float a, int id, int f);
-void Draw2D_SpriteAlpha(int layer, float x, float y, float a, int id, int f);
-int isJapanese(void);
-extern const float lbl_806D83CC;
-extern const float lbl_806D83D0;
-extern const float lbl_806D83D4;
-extern const float lbl_806D83DC;
-extern const float lbl_806D83E0;
-extern const float lbl_806D83EC;
-extern const float lbl_806D842C;
-void Draw2D_TextF1ScaledAlpha(int layer, const void *s, float x, float y, float sx, float sy, float a, ...);
-extern const float lbl_806D84B0;
-extern const float lbl_806D84B4;
-extern const float lbl_806D84B8;
-extern const float lbl_806D84BC;
-extern const float lbl_806D84C0;
-extern const float lbl_806D84C4;
-extern const float lbl_806D84C8;
-extern const float lbl_806D84CC;
-extern const float lbl_806D84D0;
-extern const float lbl_806D84D4;
-extern int Item_GetDescriptorField0(int, int);
-extern int Item_GetDescriptorField8(int);
-extern int Item_GetDescriptorFieldC(int);
+extern int Item_GetIconSprite(int, int);
+extern int Item_GetTier(int);
+extern int Item_GetOverlayIcon(int);
 extern unsigned char PlayerData_GetUnlockedItemIdByIndex_U8(int);
 struct ItemColor;
 extern ItemColor *ItemClass_GetColor(int);
-void Draw2D_TextF0RGBA(int layer, const void *s, float x, float y, float r, float g, float b, float a, ...);
-void Draw2D_SpriteScaledRGBA(int layer, float x, float y, float sx, float sy, float r, float g, float b, float a, int id, int f);
 extern const char *Item_GetLocalizedVariantText(int, int);
 extern const char *Item_GetLocalizedName(int);
 void CardBrowseList_Init(DoublyLinkedList *l);
-DataBuf *dtor_80157EC0(DataBuf *self, short flag);
+DataBuf *LGuard_dtor(DataBuf *self, short flag);
 void CardBrowse_UpdatePage(clCSSceneCardBrowse *self, int mode);
 void CardBrowse_DrawTimeAttackData(clCSSceneCardBrowse *self, int layer, float x, float y, float alpha);
 void CardBrowse_DrawVersusData(clCSSceneCardBrowse *self, int layer, float x, float y, float alpha);
@@ -124,7 +70,6 @@ void CardBrowse_DrawItemData(clCSSceneCardBrowse *self, int layer, float x, floa
 
 const char *Chara_GetName(int,int);
 void PreviewModel_Queue(void *,int);
-void Draw2D_WTextF1Alpha(int,const void *,float,float,float,...);
 struct RankLog;
 const char *get_title_name_global(RankLog *log);
 extern unsigned int g_rankLog;
@@ -133,48 +78,16 @@ extern unsigned int g_rankLog;
 
 /* ---- formerly OptionMenuDraw.cpp: the TU .rodata 0x803678D8..0x80367F68 ---- */
 // Shared curve, color and layout tables, followed by the scene text pool.
-extern "C" const float clCSSceneCardBrowse_rodata_803678D8[255] = {
-    1.0f, 0.699999988f, 0.899999976f, 0.0f, 0.0f, 500.0f, 66.6666718f, 1000.0f,
-    66.6666718f, 2000.0f, 66.6666718f, 3000.0f, 66.6666718f, 4000.0f, 66.6666718f, 5000.0f,
-    66.6666718f, 0.0f, 0.0f, 500.0f, 66.6666718f, 1000.0f, 66.6666718f, 2000.0f,
-    66.6666718f, 3000.0f, 66.6666718f, 4000.0f, 66.6666718f, 5000.0f, 66.6666718f, 0.0f,
-    0.0f, 500.0f, 66.6666718f, 1000.0f, 66.6666718f, 2000.0f, 66.6666718f, 3000.0f,
-    66.6666718f, 4000.0f, 66.6666718f, 5000.0f, 66.6666718f, 0.0f, 0.0f, 500.0f,
-    66.6666718f, 1000.0f, 66.6666718f, 2000.0f, 66.6666718f, 3000.0f, 66.6666718f, 4000.0f,
-    66.6666718f, 5000.0f, 66.6666718f, 0.0f, 0.0f, 500.0f, 66.6666718f, 1000.0f,
-    66.6666718f, 2000.0f, 66.6666718f, 3000.0f, 66.6666718f, 4000.0f, 66.6666718f, 5000.0f,
-    66.6666718f, 0.0f, 0.0f, 500.0f, 66.6666718f, 1000.0f, 66.6666718f, 2000.0f,
-    66.6666718f, 3000.0f, 66.6666718f, 4000.0f, 66.6666718f, 5000.0f, 66.6666718f, 0.0f,
-    0.0f, 500.0f, 66.6666718f, 1000.0f, 66.6666718f, 2000.0f, 66.6666718f, 3000.0f,
-    66.6666718f, 4000.0f, 66.6666718f, 5000.0f, 66.6666718f, 0.0f, 0.0f, 500.0f,
-    66.6666718f, 1000.0f, 66.6666718f, 2000.0f, 66.6666718f, 3000.0f, 66.6666718f, 4000.0f,
-    66.6666718f, 5000.0f, 66.6666718f, 0.0f, 0.0f, 500.0f, 66.6666718f, 1000.0f,
-    66.6666718f, 2000.0f, 66.6666718f, 3000.0f, 66.6666718f, 4000.0f, 66.6666718f, 5000.0f,
-    66.6666718f, 0.0f, 0.0f, 500.0f, 66.6666718f, 1000.0f, 66.6666718f, 2000.0f,
-    66.6666718f, 3000.0f, 66.6666718f, 4000.0f, 66.6666718f, 5000.0f, 66.6666718f, 0.0f,
-    0.0f, 500.0f, 66.6666718f, 1000.0f, 66.6666718f, 2000.0f, 66.6666718f, 3000.0f,
-    66.6666718f, 4000.0f, 66.6666718f, 5000.0f, 66.6666718f, 0.0f, 0.0f, 500.0f,
-    66.6666718f, 1000.0f, 66.6666718f, 2000.0f, 66.6666718f, 3000.0f, 66.6666718f, 4000.0f,
-    66.6666718f, 5000.0f, 66.6666718f, 0.0f, 0.0f, 500.0f, 83.3333359f, 1000.0f,
-    83.3333359f, 2000.0f, 83.3333359f, 3000.0f, 83.3333359f, 4000.0f, 83.3333359f, 5000.0f,
-    83.3333359f, 0.0f, 0.0f, 500.0f, 83.3333359f, 1000.0f, 83.3333359f, 2000.0f,
-    83.3333359f, 3000.0f, 83.3333359f, 4000.0f, 83.3333359f, 5000.0f, 83.3333359f, 0.0f,
-    0.0f, 500.0f, 83.3333359f, 1000.0f, 83.3333359f, 2000.0f, 83.3333359f, 3000.0f,
-    83.3333359f, 4000.0f, 83.3333359f, 5000.0f, 83.3333359f, 0.0f, 0.0f, 500.0f,
-    83.3333359f, 1000.0f, 83.3333359f, 2000.0f, 83.3333359f, 3000.0f, 83.3333359f, 4000.0f,
-    83.3333359f, 5000.0f, 83.3333359f, 0.0f, 0.0f, 500.0f, 83.3333359f, 1000.0f,
-    83.3333359f, 2000.0f, 83.3333359f, 3000.0f, 83.3333359f, 4000.0f, 83.3333359f, 5000.0f,
-    83.3333359f, 0.0f, 0.0f, 500.0f, 83.3333359f, 1000.0f, 83.3333359f, 2000.0f,
-    83.3333359f, 3000.0f, 83.3333359f, 4000.0f, 83.3333359f, 5000.0f, 83.3333359f,
-};
+#include "game/speed_curves.h"
+#include "game/SpriteHandle.h"
 
-static const unsigned int optionColors[42] = {
-    96, 255, 0, 200, 64, 0, 0, 96,
-    255, 0, 96, 255, 0, 96, 255, 0,
-    96, 255, 0, 96, 255, 0, 96, 255,
-    0, 96, 255, 0, 96, 255, 0, 96,
-    255, 0, 96, 255, 0, 96, 255, 0,
-    96, 255,
+/* RGB colours, three words each. */
+struct OptionColor { unsigned int r, g, b; };
+static const OptionColor optionColors[14] = {
+    { 96, 255, 0 }, { 200, 64, 0 }, { 0, 96, 255 }, { 0, 96, 255 },
+    { 0, 96, 255 }, { 0, 96, 255 }, { 0, 96, 255 }, { 0, 96, 255 },
+    { 0, 96, 255 }, { 0, 96, 255 }, { 0, 96, 255 }, { 0, 96, 255 },
+    { 0, 96, 255 }, { 0, 96, 255 },
 };
 
 static const float optionPositions[5] = {
@@ -195,14 +108,6 @@ static const int optionThresholds[17] = {
     100,
 };
 
-
-extern "C" void DebugPrintf(const char *, ...);
-
-/* fakematch: retain the original final pooled class-name string; this
- * diagnostic member is stripped by the linker, like clLineManager::PrintLines. */
-void clCSSceneCardBrowse::PrintPartsInterfaceName() {
-    DebugPrintf("clCSPartsInerface");
-}
 
 static inline InputState *input_state(void)
 {
@@ -281,54 +186,43 @@ static inline RankLog *GetRankLog() { RankLog **pp = (RankLog **)&g_rankLog; ret
 /* ---- formerly game/Scene_8015AE3C.cpp ---- */
 /*
  * 0x8015AE3C..0x8015AFCC: deleting destructor of the scene object built by
- * clCSSceneCardBrowse_ctor (__vt__9clCGameKP __vt__19clCSSceneCardBrowse, base __vt__9clCGameKP __vt__16clSceneInterface).
+ * clCSSceneCardBrowse_ctor (vtable __vt__19clCSSceneCardBrowse, base vtable __vt__16clSceneInterface).
  */
 
-
 extern "C" {
-extern void MemoryManager_TimedFree(void *);
-extern void SpriteHandle_ResetAll(void);
 extern void PreviewModel_FreeLists(void);
 extern unsigned char clStream_IsPlaying(int);
 extern int ClSound_GetBgmVolume(void);
 extern void clStream_setVolume(int, int);
-extern void SetRumbleOutput(int, int);
-extern void DestroyRumbleController(void);
-
 
 }
-
 
 /* ---- formerly game/Scene_8015AFCC.cpp ---- */
 
 extern "C" {
 extern PlayerData g_playerData;
-extern const float lbl_806D8394,lbl_806D8398,lbl_806D839C;
-extern const float lbl_806D85D0,lbl_806D85D4,lbl_806D85D8,lbl_806D85DC,lbl_806D85E0;
 void SpriteHandle_ResetAll(); void PreviewModel_InitLists();
 clMnTimeSprTask *clMnTimeSprTask_Create(int,int); void clMnTimeSprTask_SetPos(clMnTimeSprTask *,float,float);
-clMnPedalSprTask *clMnPedalSprTask_Create(int,int,int);
-void InitRumbleController(int); void SetRumbleOutput(int,int); void SetRumbleMode(int,int,int);
-void PreloadResource(int); int Item_GetDescriptorField0(int,int); int Item_GetDescriptorFieldC(int);
+
+void PreloadResource(int); int Item_GetIconSprite(int,int); int Item_GetOverlayIcon(int);
 unsigned char PlayerData_GetUnlockedItemIdByIndex_U8(int);
 unsigned char clStream_IsPlaying(int); int WeatherSystem_PickVariant(int); int ClSound_GetBgmVolume();
 void clStream_setVolume(int,int);
 }
-
 
 void clCSSceneCardBrowse::Destroy() { delete this; }
 
 clCSSceneCardBrowse::clCSSceneCardBrowse() {
     int i; int itemId; int extra;
     SpriteHandle_ResetAll(); PreviewModel_InitLists();
-    active = 0; state = 0; timer = lbl_806D8394; page = 0;
+    active = 0; state = 0; timer = 0.0f; page = 0;
     driver = 0; player = &g_playerData; stickHeld = 0; toggleEnabled = 0; timeout = 0x708;
     timeSpr = clMnTimeSprTask_Create(0,0);
-    clMnTimeSprTask_SetPos(timeSpr,lbl_806D85D0,lbl_806D85D4);
+    clMnTimeSprTask_SetPos(timeSpr,586.0f,55.0f);
     pedalSpr = clMnPedalSprTask_Create(2,0,0);
-    pedalSpr->SetPos(lbl_806D85D8,lbl_806D85DC);
+    pedalSpr->SetPos(315.0f,453.0f);
     badge = new clCSPartsPageChange;
-    badge->obj = 0; badge->SetPos(lbl_806D85E0,lbl_806D85DC);
+    badge->obj = 0; badge->SetPos(77.0f,453.0f);
     prompt = new clCSPartsPedal;
     item = new clCSPartsHandle(0);
     character = (signed char)player->variant;
@@ -348,7 +242,7 @@ clCSSceneCardBrowse::clCSSceneCardBrowse() {
     digitsB[1] = ((int)losses - digitsB[0]*100)/10;
     digitsB[2] = (int)losses - (unsigned char)digitsB[0]*100 - (unsigned char)digitsB[1]*10;
     for (int i=0;i<4;++i) {
-        time[i] = lbl_806D8394;
+        time[i] = 0.0f;
         course[i] = 0; mode[i] = 0; isNew[i] = 0; kind[i] = 0;
     }
     InitRumbleController(1);
@@ -356,11 +250,11 @@ clCSSceneCardBrowse::clCSSceneCardBrowse() {
     PreloadResource(0x63f); PreloadResource(0x640); PreloadResource(0x642);
     for(i=0;i<5;++i) { PreloadResource(i+0x676); PreloadResource(i+0x671); }
     PreloadResource(0x67f); PreloadResource(0x7cf);
-    PreloadResource(Item_GetDescriptorField0(0,0)); PreloadResource(0x7c5);
+    PreloadResource(Item_GetIconSprite(0,0)); PreloadResource(0x7c5);
     for(i=0;i<60;++i) {
         itemId = PlayerData_GetUnlockedItemIdByIndex_U8(i);
-        extra = Item_GetDescriptorFieldC(itemId);
-        PreloadResource(Item_GetDescriptorField0(itemId,0));
+        extra = Item_GetOverlayIcon(itemId);
+        PreloadResource(Item_GetIconSprite(itemId,0));
         if (extra >= 0) PreloadResource(extra+0x4f3);
     }
     PreloadResource(0x641); PreloadResource(0x665); PreloadResource(0x666);
@@ -377,15 +271,15 @@ clCSSceneCardBrowse::clCSSceneCardBrowse() {
     for(i=0;i<12;++i) PreloadResource(i+0x7e4);
     switch(page) {
     case 0:
-        blink = lbl_806D8394; fade50 = lbl_806D8398; fade54 = lbl_806D839C;
-        { i = volume; if(clStream_IsPlaying(1)) clStream_setVolume(1,WeatherSystem_PickVariant(i)); }
+        blink = 0.0f; fade50 = 60.0f; fade54 = 25.0f;
+        { i = volume; if(clStream_IsPlaying(BGM_SYS_SLT)) clStream_setVolume(BGM_SYS_SLT,WeatherSystem_PickVariant(i)); }
         break;
     case 1:
-        i=0; blink2=lbl_806D8394; selItem=i; count=i;
+        i=0; blink2=0.0f; selItem=i; count=i;
         for(;i<60;++i) {
             if(player->unlockFlags[i]) { ++count; if(selItem<0) selItem=i; }
         }
-        if(clStream_IsPlaying(1)) clStream_setVolume(1,ClSound_GetBgmVolume());
+        if(clStream_IsPlaying(BGM_SYS_SLT)) clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume());
         break;
     case 3: scroll=-1; scrollTimer=0; break;
     case 2: case 4: break;
@@ -395,8 +289,8 @@ clCSSceneCardBrowse::clCSSceneCardBrowse() {
 clCSSceneCardBrowse::~clCSSceneCardBrowse() {
     SpriteHandle_ResetAll();
     PreviewModel_FreeLists();
-    if (clStream_IsPlaying(1)) {
-        clStream_setVolume(1, ClSound_GetBgmVolume());
+    if (clStream_IsPlaying(BGM_SYS_SLT)) {
+        clStream_setVolume(BGM_SYS_SLT, ClSound_GetBgmVolume());
     }
     if (timeSpr) {
         timeSpr->Finish();
@@ -431,41 +325,41 @@ extern "C" void CardBrowse_DrawBasicData(clCSSceneCardBrowse *self, int layer, f
     int count, i;
     const char *title;
     if (isJapanese() == 1) {
-        Draw2D_TextF1Alpha(layer, (const char *)lbl_806D8574, 388.0f+x, 112.0f+y, alpha);
-        Draw2D_TextF0Alpha(layer, (const char *)lbl_806D83E4, 436.0f+x, 114.0f+y, alpha);
+        Draw2D_TextF1Alpha(layer, 388.0f+x, 112.0f+y, alpha, "1/5");
+        Draw2D_TextF0Alpha(layer, 436.0f+x, 114.0f+y, alpha, "page");
     } else {
-        Draw2D_TextF1Alpha(layer, "基本データ", 35.0f+x, rowOrigin.y=112.0f+y, alpha);
-        Draw2D_TextF1Alpha(layer, (const char *)lbl_806D8574, 366.0f+x, rowOrigin.y, alpha);
-        Draw2D_TextF0Alpha(layer, (const char *)lbl_806D83F0, 436.0f+x, 114.0f+y, alpha);
+        Draw2D_TextF1Alpha(layer, 35.0f+x, rowOrigin.y=112.0f+y, alpha, "基本データ");
+        Draw2D_TextF1Alpha(layer, 366.0f+x, rowOrigin.y, alpha, "1/5");
+        Draw2D_TextF0Alpha(layer, 436.0f+x, 114.0f+y, alpha, "ページ");
     }
     const char *texture = GetTextureByIdAndLang(0x46,-1);
-    Draw2D_TextF0Alpha(layer, texture, 30.0f+x, tp.y=156.0f+y, alpha);
+    Draw2D_TextF0Alpha(layer, 30.0f+x, tp.y=156.0f+y, alpha, texture);
     texture = Chara_GetName(self->character,-1);
-    Draw2D_TextF1Alpha(layer, texture, 34.0f+x, nameY=184.0f+y, alpha);
-    clCSKartModel_SetViewOffset(self->driver,140.0f+x,370.0f+y);
-    clCSKartModel_SetRotationY(self->driver,-0.13962634f);
-    clCSKartModel_SetRotationX(self->driver,0.17453292f);
-    clCSKartModel_SetScale(self->driver,0.018f,0.018f,0.018f);
-    clCSKartModel_SetAlpha(self->driver,alpha);
-    clCSKartModel_Animate(self->driver);
+    Draw2D_TextF1Alpha(layer, 34.0f+x, nameY=184.0f+y, alpha, texture);
+    self->driver->SetViewOffset(140.0f+x,370.0f+y);
+    self->driver->SetRotationY(-0.13962634f);
+    self->driver->SetRotationX(0.17453292f);
+    self->driver->SetScale(0.018f,0.018f,0.018f);
+    self->driver->SetAlpha(alpha);
+    self->driver->Animate();
     PreviewModel_Queue(self->driver,layer);
     texture=GetTextureByIdAndLang(0x44,-1);
     imageX=268.0f+x;
-    Draw2D_TextF0Alpha(layer,texture,imageX,tp.y,alpha);
+    Draw2D_TextF0Alpha(layer,imageX,tp.y,alpha,texture);
     nameX=388.0f+x;
-    Draw2D_WTextF1Alpha(layer,self->player->name,nameX,152.0f+y,alpha);
-    Draw2D_TextF0Alpha(layer,GetTextureByIdAndLang(0x45,-1),imageX,188.0f+y,alpha);
+    Draw2D_WTextF1Alpha(layer,nameX,152.0f+y,alpha,self->player->name);
+    Draw2D_TextF0Alpha(layer,imageX,188.0f+y,alpha,GetTextureByIdAndLang(0x45,-1));
     RankLog *global=GetRankLog();
-    title=(const char *)lbl_806D859C;
+    title="";
     if (global) title=get_title_name_global(global);
     if (isJapanese()==1)
-        Draw2D_TextF1ScaledAlpha(layer,title,nameX,nameY,1.0f,1.0f,alpha);
+        Draw2D_TextF1ScaledAlpha(layer,nameX,nameY,1.0f,1.0f,alpha,title);
     else
-        Draw2D_TextF1ScaledAlpha(layer,title,nameX,nameY,0.9f,1.0f,alpha);
-    Draw2D_TextF0Alpha(layer,GetTextureByIdAndLang(0x48,-1),imageX,220.0f+y,alpha);
+        Draw2D_TextF1ScaledAlpha(layer,nameX,nameY,0.9f,1.0f,alpha,title);
+    Draw2D_TextF0Alpha(layer,imageX,220.0f+y,alpha,GetTextureByIdAndLang(0x48,-1));
     count=self->player->playsLeft-1;
     count=count & (((unsigned int)count >> 31)-1);
-    Draw2D_TextF1Alpha(layer,GetTextureByIdAndLang(0x49,-1),nameX,216.0f+y,alpha,count);
+    Draw2D_TextF1Alpha(layer,nameX,216.0f+y,alpha,GetTextureByIdAndLang(0x49,-1),count);
     rowOrigin.x=435.0f+x;
     Draw2D_SpriteAlpha(layer, rowOrigin.x, 256.0f+y, alpha, 0x643, 0);
     if (self->camera) {
@@ -491,9 +385,9 @@ extern "C" void CardBrowse_DrawBasicData(clCSSceneCardBrowse *self, int layer, f
     }
     if(self->fade50<60.0f) {
         texture=GetTextureByIdAndLang(0x4B,-1);
-        Draw2D_TextF0RGBA(layer,texture,428.0f+x,rowY,1.0f,0.0f,0.0f,alpha);
+        Draw2D_TextF0RGBA(layer,428.0f+x,rowY,1.0f,0.0f,0.0f,alpha,texture);
     } else if(isJapanese()==0)
-        Draw2D_TextF0Alpha(layer,"音量を変更できます。",428.0f+x,rowY,alpha);
+        Draw2D_TextF0Alpha(layer,428.0f+x,rowY,alpha,"音量を変更できます。");
     self->item->SetLayer(layer);
     self->item->SetPos(526.0f+x, 388.0f+y);
     self->item->alpha=alpha;
@@ -529,14 +423,14 @@ extern "C" void CardBrowse_DrawItemData(clCSSceneCardBrowse *self, int layer, fl
     float rowY2;
 
     if (isJapanese() == 1) {
-        Draw2D_TextF0Alpha(layer, "Number of item(s) received %02d/%d", 35.0f + x, rowY = 112.0f + y, alpha, self->count, 0x3c);
-        Draw2D_TextF1Alpha(layer, lbl_806D84D8, 388.0f + x, rowY, alpha);
-        Draw2D_TextF0Alpha(layer, lbl_806D83E4, 436.0f + x, 114.0f + y, alpha);
+        Draw2D_TextF0Alpha(layer, 35.0f + x, rowY = 112.0f + y, alpha, "Number of item(s) received %02d/%d", self->count, 0x3c);
+        Draw2D_TextF1Alpha(layer, 388.0f + x, rowY, alpha, "2/5");
+        Draw2D_TextF0Alpha(layer, 436.0f + x, 114.0f + y, alpha, "page");
     } else {
-        Draw2D_TextF1Alpha(layer, "アイテム獲得数%02d", 35.0f + x, rowY = 112.0f + y, alpha, self->count);
-        Draw2D_TextF0Alpha(layer, "／%d個中", (280.0f + x) - 16.0f, rowY2 = 114.0f + y, alpha, 0x3c);
-        Draw2D_TextF1Alpha(layer, lbl_806D84D8, 366.0f + x, rowY, alpha);
-        Draw2D_TextF0Alpha(layer, lbl_806D83F0, 436.0f + x, rowY2, alpha);
+        Draw2D_TextF1Alpha(layer, 35.0f + x, rowY = 112.0f + y, alpha, "アイテム獲得数%02d", self->count);
+        Draw2D_TextF0Alpha(layer, (280.0f + x) - 16.0f, rowY2 = 114.0f + y, alpha, "／%d個中", 0x3c);
+        Draw2D_TextF1Alpha(layer, 366.0f + x, rowY, alpha, "2/5");
+        Draw2D_TextF0Alpha(layer, 436.0f + x, rowY2, alpha, "ページ");
     }
     int idx;
     int j;
@@ -554,22 +448,22 @@ extern "C" void CardBrowse_DrawItemData(clCSSceneCardBrowse *self, int layer, fl
             if (i == page) {
                 if (self->selItem != idx) {
                     if (self->player->unlockFlags[idx]) {
-                        Draw2D_SpriteScaledAlpha(layer, cx, cy, 0.75f, 0.75f, alpha, Item_GetDescriptorField0(id, 0), 0);
+                        Draw2D_SpriteScaledAlpha(layer, cx, cy, 0.75f, 0.75f, alpha, Item_GetIconSprite(id, 0), 0);
                         if (special) {
                             Draw2D_SpriteScaledAlpha(layer, 15.0f + cx, cy - 10.5f, 0.75f, 0.75f, alpha, 0x7c5, 0);
                         }
                     } else {
-                        Draw2D_SpriteScaledAlpha(layer, cx, cy, 0.75f, 0.75f, alpha, Item_GetDescriptorField0(0, 0), 0);
+                        Draw2D_SpriteScaledAlpha(layer, cx, cy, 0.75f, 0.75f, alpha, Item_GetIconSprite(0, 0), 0);
                     }
                 }
             } else {
                 if (self->player->unlockFlags[idx]) {
-                    Draw2D_SpriteScaledRGBA(layer, cx, cy, 0.75f, 0.75f, 0.5f, 0.5f, 0.5f, alpha, Item_GetDescriptorField0(id, 0), 0);
+                    Draw2D_SpriteScaledRGBA(layer, cx, cy, 0.75f, 0.75f, 0.5f, 0.5f, 0.5f, alpha, Item_GetIconSprite(id, 0), 0);
                     if (special) {
                         Draw2D_SpriteScaledRGBA(layer, 15.0f + cx, cy - 10.5f, 0.75f, 0.75f, 0.5f, 0.5f, 0.5f, alpha, 0x7c5, 0);
                     }
                 } else {
-                    Draw2D_SpriteScaledRGBA(layer, cx, cy, 0.75f, 0.75f, 0.5f, 0.5f, 0.5f, alpha, Item_GetDescriptorField0(0, 0), 0);
+                    Draw2D_SpriteScaledRGBA(layer, cx, cy, 0.75f, 0.75f, 0.5f, 0.5f, 0.5f, alpha, Item_GetIconSprite(0, 0), 0);
                 }
             }
         }
@@ -606,8 +500,8 @@ extern "C" void CardBrowse_DrawItemData(clCSSceneCardBrowse *self, int layer, fl
         special = Item_IsSpecial(id);
         selX = 46.0f * (self->selItem % 12) + 65.0f;
         selY = 34.0f * (self->selItem / 12) + 155.0f;
-        int nameId = Item_GetDescriptorFieldC(id);
-        int kind = Item_GetDescriptorField8(id);
+        int nameId = Item_GetOverlayIcon(id);
+        int kind = Item_GetTier(id);
         int spr = Item_NameSprite(nameId);
         ItemColor *col = ItemClass_GetColor(kind);
         self->extraItem->SetLayer(layer);
@@ -647,7 +541,7 @@ extern "C" void CardBrowse_DrawItemData(clCSSceneCardBrowse *self, int layer, fl
         cy2 = y + selY;
         Draw2D_SpriteScaledAlpha(layer, cx2, cy2, sx, sy, alpha, 0x7cf, 0);
         if (self->player->unlockFlags[self->selItem]) {
-            Draw2D_SpriteScaledAlpha(layer, cx2, cy2, sx, sy, alpha, Item_GetDescriptorField0(id, 0), 0);
+            Draw2D_SpriteScaledAlpha(layer, cx2, cy2, sx, sy, alpha, Item_GetIconSprite(id, 0), 0);
             if (special) {
                 Draw2D_SpriteScaledAlpha(layer, 20.0f * sx + cx2, cy2 - 14.0f * sy, sx, sy, alpha, 0x7c5, 0);
             }
@@ -655,20 +549,20 @@ extern "C" void CardBrowse_DrawItemData(clCSSceneCardBrowse *self, int layer, fl
                 Draw2D_SpriteScaledAlpha(layer, cx2, cy2, sx, sy, alpha, 0x7d3, 0);
             }
             Draw2D_SpriteAlpha(layer, px - 104.0f, 1.0f + py, alpha, spr, 0);
-            Draw2D_SpriteAlpha(layer, px - 40.0f, 8.0f + py, alpha, Item_GetDescriptorField0(id, 0), 0);
+            Draw2D_SpriteAlpha(layer, px - 40.0f, 8.0f + py, alpha, Item_GetIconSprite(id, 0), 0);
             if (special) {
                 Draw2D_SpriteAlpha(layer, px - 20.0f, py - 6.0f, alpha, 0x7c5, 0);
             }
             if (col) {
-                Draw2D_TextF0RGBA(layer, Item_GetLocalizedName(id), px - 192.0f, py - 29.0f, col->r, col->g, col->b, col->a * alpha);
+                Draw2D_TextF0RGBA(layer, px - 192.0f, py - 29.0f, col->r, col->g, col->b, col->a * alpha, Item_GetLocalizedName(id));
             } else {
-                Draw2D_TextF0Alpha(layer, Item_GetLocalizedName(id), px - 192.0f, py - 29.0f, alpha);
+                Draw2D_TextF0Alpha(layer, px - 192.0f, py - 29.0f, alpha, Item_GetLocalizedName(id));
             }
-            Draw2D_TextF0Alpha(layer, Item_GetLocalizedVariantText(id, 0), tx = 12.0f + px, py - 25.0f, alpha);
-            Draw2D_TextF0Alpha(layer, Item_GetLocalizedVariantText(id, 1), tx, py - 3.0f, alpha);
-            Draw2D_TextF0Alpha(layer, Item_GetLocalizedVariantText(id, 2), tx, 19.0f + py, alpha);
+            Draw2D_TextF0Alpha(layer, tx = 12.0f + px, py - 25.0f, alpha, Item_GetLocalizedVariantText(id, 0));
+            Draw2D_TextF0Alpha(layer, tx, py - 3.0f, alpha, Item_GetLocalizedVariantText(id, 1));
+            Draw2D_TextF0Alpha(layer, tx, 19.0f + py, alpha, Item_GetLocalizedVariantText(id, 2));
         } else {
-            Draw2D_SpriteScaledAlpha(layer, cx2, cy2, sx, sy, alpha, Item_GetDescriptorField0(0, 0), 0);
+            Draw2D_SpriteScaledAlpha(layer, cx2, cy2, sx, sy, alpha, Item_GetIconSprite(0, 0), 0);
         }
     }
 }
@@ -678,39 +572,41 @@ extern "C" void CardBrowse_DrawGrandPrixData(clCSSceneCardBrowse *self, int laye
     float rowY;
 
     if (isJapanese() == 1) {
-        Draw2D_TextF0Alpha(layer, "Grand Prix mode", lbl_806D83CC + x, rowY = lbl_806D83D0 + y, alpha);
-        Draw2D_TextF1Alpha(layer, lbl_806D84AC, lbl_806D83D4 + x, rowY, alpha);
-        Draw2D_TextF0Alpha(layer, lbl_806D83E4, lbl_806D83DC + x, lbl_806D83E0 + y, alpha);
+        Draw2D_TextF0Alpha(layer, 35.0f + x, rowY = 112.0f + y, alpha, "Grand Prix mode");
+        Draw2D_TextF1Alpha(layer, 388.0f + x, rowY, alpha, "3/5");
+        Draw2D_TextF0Alpha(layer, 436.0f + x, 114.0f + y, alpha, "page");
     } else {
-        Draw2D_TextF1Alpha(layer, "グランプリモード　データ", lbl_806D83CC + x, rowY = lbl_806D83D0 + y, alpha);
-        Draw2D_TextF1Alpha(layer, lbl_806D84AC, lbl_806D83EC + x, rowY, alpha);
-        Draw2D_TextF0Alpha(layer, lbl_806D83F0, lbl_806D83DC + x, lbl_806D83E0 + y, alpha);
+        Draw2D_TextF1Alpha(layer, 35.0f + x, rowY = 112.0f + y, alpha, "グランプリモード　データ");
+        Draw2D_TextF1Alpha(layer, 366.0f + x, rowY, alpha, "3/5");
+        Draw2D_TextF0Alpha(layer, 436.0f + x, 114.0f + y, alpha, "ページ");
     }
-    float colX = lbl_806D84B0 + x;
-    float baseY = lbl_806D84B4 + y;
     unsigned char allSet = 1;
     for (int i = 0; i < 6; i++) {
-        float lineY = lbl_806D842C * i + baseY;
+        /* computed in the loop: the compiler moves these two sums out, but
+         * not the sums that use them (300.0f + colX ...), which the target
+         * pools in source order */
+        float colX = 217.0f + x;
+        float lineY = 48.0f * i + (162.0f + y);
         if ((self->flags[i] & 0x1F) == 0x1F) {
             Draw2D_SpriteAlpha(layer, colX, lineY, alpha, 0x665, 0);
-            Draw2D_SpriteAlpha(layer, lbl_806D84B8 + colX, lineY, alpha, 0x666, 0);
+            Draw2D_SpriteAlpha(layer, 300.0f + colX, lineY, alpha, 0x666, 0);
         } else {
             if (i < 5 && (self->flags[i] & 0xF) != 0xF) {
                 allSet = 0;
             }
             Draw2D_SpriteAlpha(layer, colX, lineY, alpha, 0x667, 0);
-            Draw2D_SpriteAlpha(layer, lbl_806D84B8 + colX, lineY, alpha, 0x668, 0);
+            Draw2D_SpriteAlpha(layer, 300.0f + colX, lineY, alpha, 0x668, 0);
         }
         if (i == 5 && !allSet) {
-            Draw2D_SpriteAlpha(layer, colX - lbl_806D84BC, lineY - lbl_806D84C0, alpha, 0x66F, 0);
+            Draw2D_SpriteAlpha(layer, colX - 128.0f, lineY - 9.0f, alpha, 0x66F, 0);
         } else {
-            Draw2D_SpriteAlpha(layer, colX - lbl_806D84BC, lineY - lbl_806D84C0, alpha, i + 0x669, 0);
+            Draw2D_SpriteAlpha(layer, colX - 128.0f, lineY - 9.0f, alpha, i + 0x669, 0);
             if ((self->rule & 1) == 1) {
-                Draw2D_SpriteAlpha(layer, colX - lbl_806D84C4, lbl_806D84C8 + lineY, alpha, 0x670, 0);
+                Draw2D_SpriteAlpha(layer, colX - 92.0f, 4.0f + lineY, alpha, 0x670, 0);
             }
         }
-        float iconY = lbl_806D84CC + lineY;
-        float markY = lbl_806D84D0 + lineY;
+        float iconY = (-4.0f) + lineY;
+        float markY = (-9.0f) + lineY;
         for (int j = 0; j < 4; j++) {
             if (i == 5 && !allSet) {
                 Draw2D_SpriteAlpha(layer, colX + optionIconX[j], iconY, alpha, j + 0x65A, 0);
@@ -735,7 +631,7 @@ extern "C" void CardBrowse_DrawGrandPrixData(clCSSceneCardBrowse *self, int laye
                 Draw2D_SpriteAlpha(layer, colX + optionIconX[4], iconY, alpha, 0x65E, 0);
             }
         } else {
-            Draw2D_SpriteAlpha(layer, lbl_806D84D4 + colX, lineY, alpha, 0x680, 0);
+            Draw2D_SpriteAlpha(layer, 342.0f + colX, lineY, alpha, 0x680, 0);
         }
     }
 }
@@ -750,26 +646,26 @@ extern "C" void CardBrowse_DrawVersusData(clCSSceneCardBrowse *self, int layer, 
 
     if (isJapanese() == 1) {
         float rowY;
-        Draw2D_TextF0Alpha(layer, "Versus race result", 35.0f + x, rowY = 112.0f + y, alpha);
-        Draw2D_TextF1Alpha(layer, lbl_806D8450, 388.0f + x, rowY, alpha);
-        Draw2D_TextF0Alpha(layer, lbl_806D83E4, 436.0f + x, 114.0f + y, alpha);
+        Draw2D_TextF0Alpha(layer, 35.0f + x, rowY = 112.0f + y, alpha, "Versus race result");
+        Draw2D_TextF1Alpha(layer, 388.0f + x, rowY, alpha, "4/5");
+        Draw2D_TextF0Alpha(layer, 436.0f + x, 114.0f + y, alpha, "page");
     } else {
         float rowY;
-        Draw2D_TextF1Alpha(layer, "対戦成績　データ", 35.0f + x, rowY = 112.0f + y, alpha);
-        Draw2D_TextF1Alpha(layer, lbl_806D8450, 366.0f + x, rowY, alpha);
-        Draw2D_TextF0Alpha(layer, lbl_806D83F0, 436.0f + x, 114.0f + y, alpha);
+        Draw2D_TextF1Alpha(layer, 35.0f + x, rowY = 112.0f + y, alpha, "対戦成績　データ");
+        Draw2D_TextF1Alpha(layer, 366.0f + x, rowY, alpha, "4/5");
+        Draw2D_TextF0Alpha(layer, 436.0f + x, 114.0f + y, alpha, "ページ");
     }
     rowY = 184.0f + y;
     DrawDigits(layer, self->digitsA, 100.0f + x, rowY, alpha);
     DrawDigits(layer, self->digitsB, 388.0f + x, rowY, alpha);
     if (isJapanese() == 1) {
         float rowY;
-        Draw2D_TextF1Alpha(layer, lbl_806D8468, 272.0f + x, rowY = 204.0f + y, alpha);
-        Draw2D_TextF1Alpha(layer, lbl_806D8474, 560.0f + x, rowY, alpha);
+        Draw2D_TextF1Alpha(layer, 272.0f + x, rowY = 204.0f + y, alpha, "Wins");
+        Draw2D_TextF1Alpha(layer, 560.0f + x, rowY, alpha, "Lose");
     } else {
         float rowY;
-        Draw2D_TextF1Alpha(layer, lbl_806D847C, 272.0f + x, rowY = 204.0f + y, alpha);
-        Draw2D_TextF1Alpha(layer, lbl_806D8480, 560.0f + x, rowY, alpha);
+        Draw2D_TextF1Alpha(layer, 272.0f + x, rowY = 204.0f + y, alpha, "勝");
+        Draw2D_TextF1Alpha(layer, 560.0f + x, rowY, alpha, "敗");
     }
     colX = 35.0f + x;
     gridY = 232.0f + y;
@@ -807,18 +703,20 @@ extern "C" void CardBrowse_DrawVersusData(clCSSceneCardBrowse *self, int layer, 
     }
     if (isJapanese() == 1) {
         float rowY;
-        Draw2D_TextF1ScaledAlpha(layer, "Versus Race count %03d", 56.0f + x, rowY = 392.0f + y, 0.7f, 1.0f, alpha,
+        Draw2D_TextF1ScaledAlpha(layer, 56.0f + x, rowY = 392.0f + y, 0.7f, 1.0f, alpha, "Versus Race count %03d",
                     self->wins + self->losses);
-        Draw2D_TextF1ScaledAlpha(layer, "Number of Wins %03d", 368.0f + x, rowY, 0.7f, 1.0f, alpha, self->wins);
+        Draw2D_TextF1ScaledAlpha(layer, 368.0f + x, rowY, 0.7f, 1.0f, alpha, "Number of Wins %03d", self->wins);
     } else {
         float rowY;
-        Draw2D_TextF1Alpha(layer, "対戦レース数", 56.0f + x, rowY = 392.0f + y, alpha);
-        Draw2D_TextF1Alpha(layer, lbl_806D8498, 248.0f + x, rowY, alpha, self->wins + self->losses);
-        Draw2D_TextF1Alpha(layer, "優勝回数", 368.0f + x, rowY, alpha);
-        Draw2D_TextF1Alpha(layer, lbl_806D84A4, 512.0f + x, rowY, alpha, self->wins);
+        Draw2D_TextF1Alpha(layer, 56.0f + x, rowY = 392.0f + y, alpha, "対戦レース数");
+        Draw2D_TextF1Alpha(layer, 248.0f + x, rowY, alpha, "%03d戦", self->wins + self->losses);
+        Draw2D_TextF1Alpha(layer, 368.0f + x, rowY, alpha, "優勝回数");
+        Draw2D_TextF1Alpha(layer, 512.0f + x, rowY, alpha, "%03d勝", self->wins);
     }
 }
 
+/* fakematch (pragma): opt_loop_invariants off only around this function; the target
+ * does not come out without it. natural: the same code without the pragma. */
 #pragma push
 #pragma opt_loop_invariants off
 extern "C" void CardBrowse_DrawTimeAttackData(clCSSceneCardBrowse *self, int layer, float x, float y, float alpha)
@@ -832,14 +730,14 @@ extern "C" void CardBrowse_DrawTimeAttackData(clCSSceneCardBrowse *self, int lay
 
     if (isJapanese() == 1) {
         float rowY;
-        Draw2D_TextF0Alpha(layer, "Time attack record", 35.0f + x, rowY = 112.0f + y, alpha);
-        Draw2D_TextF1Alpha(layer, lbl_806D83D8, 388.0f + x, rowY, alpha);
-        Draw2D_TextF0Alpha(layer, lbl_806D83E4, 436.0f + x, 114.0f + y, alpha);
+        Draw2D_TextF0Alpha(layer, 35.0f + x, rowY = 112.0f + y, alpha, "Time attack record");
+        Draw2D_TextF1Alpha(layer, 388.0f + x, rowY, alpha, "5/5");
+        Draw2D_TextF0Alpha(layer, 436.0f + x, 114.0f + y, alpha, "page");
     } else {
         float rowY;
-        Draw2D_TextF1Alpha(layer, "タイムアタック　データ", 35.0f + x, rowY = 112.0f + y, alpha);
-        Draw2D_TextF1Alpha(layer, lbl_806D83D8, 366.0f + x, rowY, alpha);
-        Draw2D_TextF0Alpha(layer, lbl_806D83F0, 436.0f + x, 114.0f + y, alpha);
+        Draw2D_TextF1Alpha(layer, 35.0f + x, rowY = 112.0f + y, alpha, "タイムアタック　データ");
+        Draw2D_TextF1Alpha(layer, 366.0f + x, rowY, alpha, "5/5");
+        Draw2D_TextF0Alpha(layer, 436.0f + x, 114.0f + y, alpha, "ページ");
     }
     bx = 80.0f + x;
     by = 238.0f + y;
@@ -856,11 +754,13 @@ extern "C" void CardBrowse_DrawTimeAttackData(clCSSceneCardBrowse *self, int lay
             Draw2D_SpriteAlpha(layer, px - 1.0f, 15.0f + by, alpha, 0x7e4 + self->course[i] * 2 + self->mode[i], 0);
             if (self->isNew[i] != 0) {
                 if (isJapanese() == 1) {
-                    Draw2D_TextF0Alpha(layer, GetTextureByIdAndLang(0x39, -1), px - 28.0f, 32.0f + by,
-                                alpha);
+                    Draw2D_TextF0Alpha(layer, px - 28.0f, 32.0f + by,
+                                alpha,
+                                GetTextureByIdAndLang(0x39, -1));
                 } else {
-                    Draw2D_TextF0Alpha(layer, GetTextureByIdAndLang(0x39, -1), px - 10.0f, 32.0f + by,
-                                alpha);
+                    Draw2D_TextF0Alpha(layer, px - 10.0f, 32.0f + by,
+                                alpha,
+                                GetTextureByIdAndLang(0x39, -1));
                 }
             }
             dy = 48.0f + by;
@@ -869,8 +769,8 @@ extern "C" void CardBrowse_DrawTimeAttackData(clCSSceneCardBrowse *self, int lay
                 Draw2D_SpriteAlpha(layer, 10.0f * (float)j + px, dy, alpha, Time_GetClockDigit(7 - j, self->time[i]) + 0x1ecd, 0);
             }
         } else {
-            Draw2D_TextF0Alpha(layer, lbl_806D8438, px - 6.0f, by - 8.0f, alpha);
-            Draw2D_TextF0Alpha(layer, lbl_806D8440, px - 18.0f, 10.0f + by, alpha);
+            Draw2D_TextF0Alpha(layer, px - 6.0f, by - 8.0f, alpha, "NO");
+            Draw2D_TextF0Alpha(layer, px - 18.0f, 10.0f + by, alpha, "DATA");
         }
     }
 }
@@ -886,20 +786,20 @@ extern "C" void CardBrowse_UpdatePage(clCSSceneCardBrowse *self, int mode) {
                     UiSE_CursorMove();
                     self->volume++;
                     self->player->volume = self->volume;
-                    self->fade50 = lbl_806D8394;
-                    self->fade54 = lbl_806D8394;
+                    self->fade50 = 0.0f;
+                    self->fade54 = 0.0f;
                     unsigned char v = self->volume;
-                    if (clStream_IsPlaying(1)) clStream_setVolume(1, WeatherSystem_PickVariant(v));
+                    if (clStream_IsPlaying(BGM_SYS_SLT)) clStream_setVolume(BGM_SYS_SLT, WeatherSystem_PickVariant(v));
                 }
             } else if (dir == -1) {
                 if (self->volume != 0) {
                     UiSE_CursorMove();
                     self->volume--;
                     self->player->volume = self->volume;
-                    self->fade50 = lbl_806D8394;
-                    self->fade54 = lbl_806D8394;
+                    self->fade50 = 0.0f;
+                    self->fade54 = 0.0f;
                     unsigned char v = self->volume;
-                    if (clStream_IsPlaying(1)) clStream_setVolume(1, WeatherSystem_PickVariant(v));
+                    if (clStream_IsPlaying(BGM_SYS_SLT)) clStream_setVolume(BGM_SYS_SLT, WeatherSystem_PickVariant(v));
                 }
             }
         }
@@ -909,9 +809,9 @@ extern "C" void CardBrowse_UpdatePage(clCSSceneCardBrowse *self, int mode) {
             *(bool *)&self->camera = !self->camera;
             self->player->camera = self->camera;
         }
-        if (self->fade50 < lbl_806D8398) self->fade50 += lbl_806D83B0;
-        if (self->fade54 < lbl_806D839C) self->fade54 += lbl_806D83B0;
-        if ((self->blink += lbl_806D83B0) >= lbl_806D83C4) self->blink = lbl_806D8394;
+        if (self->fade50 < 60.0f) self->fade50 += 1.0f;
+        if (self->fade54 < 25.0f) self->fade54 += 1.0f;
+        if ((self->blink += 1.0f) >= 240.0f) self->blink = 0.0f;
         break;
     case 1:
         if (input_state()) {
@@ -920,15 +820,15 @@ extern "C" void CardBrowse_UpdatePage(clCSSceneCardBrowse *self, int mode) {
                 UiSE_CursorMove();
                 self->selItem++;
                 if (self->selItem >= 60) self->selItem = 0;
-                self->blink2 = lbl_806D8394;
+                self->blink2 = 0.0f;
             } else if (dir == -1) {
                 UiSE_CursorMove();
                 self->selItem--;
                 if (self->selItem < 0) self->selItem = 59;
-                self->blink2 = lbl_806D8394;
+                self->blink2 = 0.0f;
             }
         }
-        if ((self->blink2 += lbl_806D83B0) >= lbl_806D83C8) self->blink2 = lbl_806D8394;
+        if ((self->blink2 += 1.0f) >= 45.0f) self->blink2 = 0.0f;
         break;
     case 2:
         break;
@@ -958,7 +858,7 @@ void clCSSceneCardBrowse::Update()
     if (timeout != 0) {
         timeout--;
     }
-    if (player0()->GetBrake() > lbl_806D8390) {
+    if (player0()->GetBrake() > 0.7f) {
         if (stickHeld == 0) {
             stickHeld = 1;
             toggleEnabled = 1;
@@ -982,20 +882,20 @@ void clCSSceneCardBrowse::Update()
                 nextPage = 0;
             }
             state = 2;
-            timer = lbl_806D8394;
+            timer = 0.0f;
             switch (nextPage) {
             case 0: {
-                blink = lbl_806D8394;
-                fade50 = lbl_806D8398;
-                fade54 = lbl_806D839C;
+                blink = 0.0f;
+                fade50 = 60.0f;
+                fade54 = 25.0f;
                 unsigned char v = volume;
-                if (clStream_IsPlaying(1)) {
-                    clStream_setVolume(1, WeatherSystem_PickVariant(v));
+                if (clStream_IsPlaying(BGM_SYS_SLT)) {
+                    clStream_setVolume(BGM_SYS_SLT, WeatherSystem_PickVariant(v));
                 }
                 break;
             }
             case 1:
-                blink2 = lbl_806D8394;
+                blink2 = 0.0f;
                 int k;
                 count = selItem = k = 0;
                 for (; k < 60; k++) {
@@ -1006,8 +906,8 @@ void clCSSceneCardBrowse::Update()
                         }
                     }
                 }
-                if (clStream_IsPlaying(1)) {
-                    clStream_setVolume(1, ClSound_GetBgmVolume());
+                if (clStream_IsPlaying(BGM_SYS_SLT)) {
+                    clStream_setVolume(BGM_SYS_SLT, ClSound_GetBgmVolume());
                 }
                 break;
             case 2:
@@ -1021,8 +921,8 @@ void clCSSceneCardBrowse::Update()
             }
         }
     }
-    Draw2D_Sprite(0, lbl_806D83A0, lbl_806D83A4, 0x640, 0);
-    Draw2D_Sprite(0, lbl_806D83A8, lbl_806D83AC, 0x63f, 0);
+    Draw2D_Sprite(0, 500.0f, 105.0f, 0x640, 0);
+    Draw2D_Sprite(0, 318.0f, 262.0f, 0x63f, 0);
     timeSpr->Update();
     pedalSpr->Update();
     badge->Update();
@@ -1032,42 +932,42 @@ void clCSSceneCardBrowse::Update()
     extraItem->Update();
     switch (state) {
     case 0:
-        timer += lbl_806D83B0;
-        t = timer / lbl_806D83B4;
-        DrawPage(this, page, 1, lbl_806D8394, lbl_806D8394, lbl_806D83B0);
-        DrawScreenFill(2, lbl_806D8394, lbl_806D8394, lbl_806D8394, lbl_806D83B0 - t);
-        if (timer >= lbl_806D83B4) {
+        timer += 1.0f;
+        t = timer / 30.0f;
+        DrawPage(this, page, 1, 0.0f, 0.0f, 1.0f);
+        DrawScreenFill(2, 0.0f, 0.0f, 0.0f, 1.0f - t);
+        if (timer >= 30.0f) {
             state = 1;
-            timer = lbl_806D8394;
+            timer = 0.0f;
         }
         break;
     case 1:
         CardBrowse_UpdatePage(this, page);
-        DrawPage(this, page, 1, lbl_806D8394, lbl_806D8394, lbl_806D83B0);
+        DrawPage(this, page, 1, 0.0f, 0.0f, 1.0f);
         break;
     case 2:
-        timer += lbl_806D83B0;
-        t = timer / lbl_806D83B8;
-        DrawPage(this, nextPage, 1, lbl_806D8394, lbl_806D8394, t);
-        Draw2D_Sprite(1, lbl_806D83A8 - lbl_806D83BC * t, lbl_806D83AC, 0x63f, 0);
-        DrawPage(this, page, 2, lbl_806D83C0 * t, lbl_806D8394, lbl_806D83B0);
-        if (timer >= lbl_806D83B8) {
+        timer += 1.0f;
+        t = timer / 15.0f;
+        DrawPage(this, nextPage, 1, 0.0f, 0.0f, t);
+        Draw2D_Sprite(1, 318.0f - 640.0f * t, 262.0f, 0x63f, 0);
+        DrawPage(this, page, 2, (-640.0f) * t, 0.0f, 1.0f);
+        if (timer >= 15.0f) {
             page = nextPage;
             state = 1;
-            timer = lbl_806D8394;
+            timer = 0.0f;
         }
         break;
     case 8:
-        DrawPage(this, page, 1, lbl_806D8394, lbl_806D8394, lbl_806D83B0);
+        DrawPage(this, page, 1, 0.0f, 0.0f, 1.0f);
         state = 9;
-        timer = lbl_806D8394;
+        timer = 0.0f;
         break;
     case 9:
-        timer += lbl_806D83B0;
-        t = timer / lbl_806D83B4;
-        DrawPage(this, page, 1, lbl_806D8394, lbl_806D8394, lbl_806D83B0);
-        DrawScreenFill(2, lbl_806D8394, lbl_806D8394, lbl_806D8394, t);
-        if (timer >= lbl_806D83B4) {
+        timer += 1.0f;
+        t = timer / 30.0f;
+        DrawPage(this, page, 1, 0.0f, 0.0f, 1.0f);
+        DrawScreenFill(2, 0.0f, 0.0f, 0.0f, t);
+        if (timer >= 30.0f) {
             done = 1;
         }
         break;
@@ -1092,7 +992,7 @@ void clCSSceneCardBrowse::Draw()
     }
 }
 
-extern "C" DataBuf *dtor_80157EC0(DataBuf *self, short flag)
+extern "C" DataBuf *LGuard_dtor(DataBuf *self, short flag)
 {
     if (self) {
         if (self->data) {

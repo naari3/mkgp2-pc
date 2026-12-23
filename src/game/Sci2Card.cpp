@@ -1,7 +1,7 @@
 /*
  * Sci2Card: Triforce SCI2 (RS232C port #2) card reader link,
- * 0x8007660C..0x80076BBC. These functions and Sci2Card_Tick address one
- * string pool from its base, so the pool is defined here.
+ * 0x8007660C..0x8007723C (Sci2Card_Tick, the link state machine, is the
+ * last function; it was a unit of its own before).
  */
 
 extern "C" {
@@ -18,222 +18,22 @@ int AmUart_PutByte(int ch, unsigned char c);
 int AmUart_GetRxCount(int ch, int *count);
 unsigned char AmUart_GetByte(int ch);
 
+/* Two named doubles that Sci2Port's inline constructor converts to bytes at
+ * run time (lfd + fctiwz). They are declared here without a value so that
+ * the constructor cannot fold them; the definitions follow the singleton
+ * pointer, which is their place in this file's .sdata2. */
 extern const double lbl_806D2EC0;
 extern const double lbl_806D2EC8;
-extern const char lbl_806D2ED0[5];
-extern const char lbl_806D2ED8[5];
-extern const char lbl_806D2EE0[4];
-extern const char lbl_806D2EE4[7];
-extern const char lbl_806D2EEC[8];
 
-extern const char lbl_803114D0[19] = "USE RS232C PORT#2\n";
-extern const char lbl_803114E4[17] = "  DATA BITS: %d\n";
-extern const char lbl_803114F8[14] = "  PARITY: %s\n";
-extern const char lbl_80311508[17] = "  STOP BITS: %d\n";
-extern const char lbl_8031151C[11] = "  CTS: %s\n";
-extern const char lbl_80311528[13] = "  SPEED: %d\n";
-extern const char lbl_80311538[12] = "  SEND: %d\n";
-extern const char lbl_80311544[12] = "  RECV: %d\n";
-extern const char lbl_80311550[50] = "clTriforceSci2Device::open::acSciPortInit2 error\n";
-extern const char lbl_80311584[19] = "warning send size\n";
-extern const char lbl_80311598[11] = "sci2 open\n";
-extern const char lbl_803115A4[12] = "sci2 close\n";
-extern const char lbl_803115B0[13] = "no open sci\n";
-extern const char lbl_803115C0[22] = "sci send error.empty\n";
-extern const char lbl_803115D8[22] = "sci send other error\n";
 }
 
-#include "game/types/Sci2Port.h"
+#include "game/types/Sci2Card.h"
 
-class Sci2Card {
-public:
-    Sci2Card();
-
-    inline void ClearRx()
-    {
-        m_status[0] = 0;
-        m_status[1] = 0;
-        m_status[2] = 0;
-        memset(m_rxBuf, 0, 0x102);
-        m_rxLen = 0;
-    }
-
-    inline void SetState(int state)
-    {
-        m_state = state;
-        m_unk20 = 0;
-        m_unk24 = 120;
-    }
-
-    inline void Retry(int state)
-    {
-        m_state = state;
-        m_retry--;
-        m_unk20 = 0;
-        m_unk24 = 120;
-    }
-
-    inline int SendByte(unsigned char c)
-    {
-        if (m_port->m_open == 0) {
-            DebugPrintf(lbl_803115B0);
-            return 2;
-        }
-        switch (AmUart_PutByte(1, c)) {
-        case 0:
-            return 0;
-        case 2:
-            DebugPrintf(lbl_803115C0);
-            return 1;
-        case 1:
-        default:
-            DebugPrintf(lbl_803115D8);
-            return 4;
-        }
-    }
-
-    inline void SendBuffer(unsigned char *data, int len)
-    {
-        if (data == 0) {
-            data = m_txBuf;
-            len = m_txLen;
-        }
-        SendRaw(len, data);
-    }
-
-    inline void SendRaw(int n, unsigned char *p)
-    {
-        while (n > 0) {
-            if (SendByte(*p) == 0) {
-                p++;
-                n--;
-            }
-        }
-    }
-
-    inline int Available(int *count)
-    {
-        if (m_port->m_open == 0) {
-            return 2;
-        }
-        if (count == 0) {
-            return 3;
-        }
-        if (AmUart_GetRxCount(1, count) == 0) {
-            return 0;
-        }
-        return 4;
-    }
-
-    inline int RecvByte(unsigned char *c)
-    {
-        int count;
-        if (AmUart_GetRxCount(1, &count) == 0) {
-            if (count <= 0) {
-                return 5;
-            }
-            *c = AmUart_GetByte(1);
-            return 0;
-        }
-        return 1;
-    }
-
-    inline void SetStatus(unsigned char a, unsigned char b, unsigned char c)
-    {
-        m_status[0] = a;
-        m_status[1] = b;
-        m_status[2] = c;
-    }
-
-    inline int CheckFrame(unsigned char *rx, int rxLen)
-    {
-        int len;
-        unsigned char *q;
-        int sum;
-        int i;
-
-        if (rxLen < 2) {
-            return 1;
-        }
-        len = rx[1];
-        if (rxLen != len + 2) {
-            return 1;
-        }
-        sum = len;
-        q = rx + 2;
-        for (i = len - 1; i > 0; i--) {
-            sum ^= *q++;
-        }
-        if ((unsigned char)sum != rx[len + 1]) {
-            return 3;
-        }
-        return 2;
-    }
-
-    inline int Receive()
-    {
-        int count;
-        unsigned char c;
-        unsigned char *rx;
-        int r;
-        unsigned char *q;
-        int sum;
-        int len;
-        int i;
-
-        if (Available(&count) == 0 && count > 0) {
-            while (RecvByte(&c) == 0) {
-                m_rxBuf[m_rxLen] = c;
-                m_rxLen++;
-                if (m_rxLen > 0x102) {
-                    return 3;
-                }
-                rx = m_rxBuf;
-                if (m_rxLen < 2) {
-                    r = 1;
-                } else {
-                    len = rx[1];
-                    if (m_rxLen != len + 2) {
-                        r = 1;
-                    } else {
-                        sum = len;
-                        q = rx + 2;
-                        for (i = len - 1; i > 0; i--) {
-                            sum ^= *q++;
-                        }
-                        if ((unsigned char)sum != rx[len + 1]) {
-                            r = 3;
-                        } else {
-                            r = 2;
-                        }
-                    }
-                }
-                if (r == 3) {
-                    return 3;
-                }
-                if (r == 2) {
-                    SetStatus(rx[3], rx[4], rx[5]);
-                    return 2;
-                }
-                if (count <= 1) {
-                    return 1;
-                }
-            }
-        }
-        return 0;
-    }
-
-    int m_state;
-    unsigned char m_status[4];
-    unsigned char *m_txBuf;
-    int m_txLen;
-    unsigned char *m_rxBuf;
-    int m_rxLen;
-    Sci2Port *m_port;
-    int m_retry;
-    int m_unk20;
-    int m_unk24;
-};
+/* The singleton pointer opens this file's .sdata2: it is const (written
+ * through a cast, see s_card below). */
+extern "C" Sci2Card *const g_sci2CardInstance = 0;
+const double lbl_806D2EC0 = 106.921875;
+const double lbl_806D2EC8 = 0.41766357421875;
 
 extern "C" void Sci2Card_AllocAndOpenSci2(Sci2Card *card)
 {
@@ -243,7 +43,6 @@ extern "C" void Sci2Card_AllocAndOpenSci2(Sci2Card *card)
     port->Open();
 }
 
-#pragma dont_inline on
 Sci2Card::Sci2Card()
 {
     Sci2Card_AllocAndOpenSci2(this);
@@ -258,10 +57,9 @@ Sci2Card::Sci2Card()
     memset(m_rxBuf, 0, 0x102);
     m_rxLen = 0;
     m_state = 0;
-    m_unk20 = 0;
-    m_unk24 = 0;
+    m_sendDelay = 0;
+    m_replyTimeout = 0;
 }
-#pragma dont_inline reset
 
 /*
  * Frame: type, length, sub-command, three zero bytes, payload, ETX (3),
@@ -311,8 +109,8 @@ extern "C" unsigned char Sci2Card_BuildPacket(void *card, unsigned char *buf, in
 /* The singleton pointer lives in .sdata2. Declaring it const (and writing
  * through a cast) gives the load scheduling and no-reload-after-store
  * behaviour of the original code. */
-extern "C" Sci2Card *const lbl_806D2EB8;
-#define s_card (*(Sci2Card **)&lbl_806D2EB8)
+extern "C" Sci2Card *const g_sci2CardInstance;
+#define s_card (*(Sci2Card **)&g_sci2CardInstance)
 
 extern "C" void Sci2Card_Shutdown(void)
 {
@@ -342,3 +140,103 @@ extern "C" Sci2Card *Sci2Card_Singleton_Get(void)
 {
     return s_card;
 }
+
+/* 0x80076BBC: the link state machine. Sends the pending frame and ENQ,
+ * waits for the card reader, then receives and verifies its reply. */
+#ifdef __MWERKS__
+#pragma push
+#pragma opt_loop_invariants off
+#pragma opt_common_subs off
+#endif
+extern "C" void Sci2Card_Tick(Sci2Card *card)
+{
+    unsigned char *data;
+    unsigned char *p;
+    int len;
+    unsigned char c;
+    struct {
+        int available;
+        int ack;
+    } counts;
+    struct {
+        unsigned char enq;
+        int available;
+    } command;
+    int r;
+    int i;
+
+    const int state = card->m_state;
+    if (state == 0 || state == 5) {
+        return;
+    }
+    if (card->m_retry < 0) {
+        return;
+    }
+    switch (state) {
+    case 1:
+        if (card->m_sendDelay-- > 0) {
+            return;
+        }
+        card->ClearRx();
+        {
+            unsigned char *p = 0;
+            int size = 0;
+            card->ResolveTxBuffer(p, size);
+            card->SendRawRef(size, p);
+        }
+        card->SetState(2);
+        break;
+    case 2:
+        if (card->RecvByteCount(&c, counts.ack) == 0) {
+            if (c == 6) {
+                card->SetState(3);
+            } else {
+                card->SetState(1);
+                card->m_retry--;
+            }
+        } else {
+            if (card->m_replyTimeout-- > 0) {
+                return;
+            }
+            card->Retry(1);
+        }
+        break;
+    case 3:
+        if (card->m_sendDelay-- > 0) {
+            return;
+        }
+        card->ClearRx();
+        command.enq = 5;
+        data = &command.enq;
+        len = 1;
+        card->ResolveTxBuffer(data, len);
+        p = data;
+        card->SendRawRef(len, p);
+        card->SetState(4);
+        break;
+    case 4:
+        r = card->ReceiveRef(i, counts.available, command.available);
+        if (r == 2) {
+            if (!(card->m_status[1] == 0x30 && card->m_status[2] == 0x33)) {
+                card->SetState(0);
+            }
+        } else if (r == 1) {
+            if (card->m_replyTimeout-- > 0) {
+                return;
+            }
+            card->Retry(3);
+        } else if (r == 3) {
+            card->ClearRx();
+            card->Retry(3);
+        } else if (r == 0) {
+            if (card->m_replyTimeout-- > 0) {
+                return;
+            }
+            card->Retry(3);
+        }
+        break;
+    }
+}
+#ifdef __MWERKS__
+#pragma pop
+#endif

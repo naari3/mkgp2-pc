@@ -1,25 +1,10 @@
 /* Countdown HUD, retained after the result-popup class split. */
 #include "game/FadeLogo.h"
+#include "game/GameIds.h"
 
 extern "C" {
-extern const float lbl_806DAE88;
-extern const float lbl_806DAE8C;
-extern const float lbl_806DAE90;
-extern const float lbl_806DAE94;
-extern int g_countdownPhase;
-extern int g_gameMode;
-void PreloadResource(int res);
-void ReleaseResource(int res);
-int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
-void SpriteHandle_Destroy(int sprite);
-void SpriteHandle_SetActiveFlag(int sprite, int active);
-void SpriteHandle_RecomputeCull(int sprite);
-void SpriteLayer_SetResource(int sprite, int res);
-void SpriteHandle_SetPos(int sprite, float x, float y);
-void SpriteHandle_SetScale(int sprite, float sx, float sy);
-int Fraction_GetDigit(int value, int digit);
-void Tachometer_SetDisplaySpeedRef(float v);
-void Tachometer_SetMaxSpeedRef(float v);
+#include "game/clFloatCntScheduler.h"
+#include "game/Tachometer.h"
 }
 
 /* ---- start countdown ---- */
@@ -47,33 +32,21 @@ static const CountPos countPos[2][6] = {
     },
 };
 
-class clCoinDisp : public clCDispInterface {
-public:
-    int layer;
-    int sprites[6];
-    int state;
-    int value;
-    VHolder<clFloatCounter> slide;
-    VHolder<clFloatCounter> zoom;
-    clCoinDisp(int layer_);
-    virtual ~clCoinDisp();
-    virtual void Update();
-    virtual void Draw();
-    virtual void Start(int delay);
-    void SetValue(int v);
-};
+#include "game/types/clCoinDisp.h"
+#include "game/SpriteHandle.h"
+#include "game/clGame.h"
 
 /* Deferred code generation: definitions are in reverse address order. */
 clCoinDisp::clCoinDisp(int layer_)
-    : layer(layer_), state(-1), value(0), slide(new clFloatCounter(lbl_806DAE90)),
-      zoom(new clFloatCounter(lbl_806DAE90)) {
+    : layer(layer_), state(-1), value(0), slide(new clFloatCounter(0.0f)),
+      zoom(new clFloatCounter(0.0f)) {
     PreloadResource(0xB74);
     PreloadResource(0xB73);
     PreloadResource(0xBD4);
-    slide.p->Set(lbl_806DAE94, lbl_806DAE90, 7);
-    zoom.p->Set(lbl_806DAE88, lbl_806DAE88, 1);
+    slide.p->Set((-220.0f), 0.0f, 7);
+    zoom.p->Set(1.0f, 1.0f, 1);
     Tachometer_SetDisplaySpeedRef(slide.p->Value());
-    if (g_gameMode == 2) {
+    if (g_gameMode == GAMEMODE_VS) {
         {
             ResCtrl a;
             a.resId = 0xBD4;
@@ -150,12 +123,12 @@ void clCoinDisp::Update() {
         break;
     case 1:
         if (g_countdownPhase <= 2) {
-            zoom.p->Set(lbl_806DAE88, lbl_806DAE8C, 4);
+            zoom.p->Set(1.0f, 1.2f, 4);
             state = 2;
         }
         break;
     case 2:
-        if (zoom.p->Done() && lbl_806DAE88 == zoom.p->Value()) {
+        if (zoom.p->Done() && 1.0f == zoom.p->Value()) {
             state = 3;
         }
         break;
@@ -183,7 +156,7 @@ void clCoinDisp::Update() {
         if (id <= 0) {
             id = 0;
             state = 4;
-            slide.p->Set(lbl_806DAE90, lbl_806DAE94, 7);
+            slide.p->Set(0.0f, (-220.0f), 7);
         }
     }
     if (state >= 5) {
@@ -191,7 +164,7 @@ void clCoinDisp::Update() {
     }
     float off = slide.p->Value();
     int big = 0;
-    if (g_gameMode == 2) {
+    if (g_gameMode == GAMEMODE_VS) {
         big = 1;
     }
     SpriteLayer_SetResource(sprites[2], Fraction_GetDigit(value, 1) + 0xB69);
@@ -210,10 +183,10 @@ void clCoinDisp::Update() {
     zoom.p->Step();
     if (zoom.p->Done()) {
         float v = zoom.p->Value();
-        if (lbl_806DAE8C == v) {
-            zoom.p->Set(lbl_806DAE8C, lbl_806DAE88, 4);
-        } else if (lbl_806DAE88 == v) {
-            zoom.p->Set(lbl_806DAE88, lbl_806DAE88, 1);
+        if (1.2f == v) {
+            zoom.p->Set(1.2f, 1.0f, 4);
+        } else if (1.0f == v) {
+            zoom.p->Set(1.0f, 1.0f, 1);
         }
     }
 }

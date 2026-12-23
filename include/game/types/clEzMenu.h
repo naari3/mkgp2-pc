@@ -4,23 +4,22 @@
 #include "game/FlowScene.h"
 #include "game/TestMenuPage.h"
 
-struct MenuRect801F { float x, y, w, h; };
-struct MenuSprite801F {
-    char opaque[0x94];
-    ~MenuSprite801F();
-};
+struct EzMenuRect { float x, y, w, h; };
+/* The 0x94-byte sprite draw record (SpriteParams_SetColor; trivial
+ * destructor EffectSlot_dtor, as in HomingMarker.cpp). */
+#include "game/types/EffectSlot.h"
 #include "game/types/clSceneInterface.h"
 struct clEzMenu : clSceneInterface {
     virtual ~clEzMenu();
     virtual void Destroy();
     virtual void Update();
     virtual void Draw();
-    /* Three additional null __vt__9clCGameKP slots in the target; original names unknown. */
+    /* Three additional null vtable slots in the target; original names unknown. */
     virtual void Slot18() = 0;
     virtual void Slot1C() = 0;
     virtual void Slot20() = 0;
     void *context;
-    MenuSprite801F *sprites;
+    EffectSlot *sprites;
     VHolder<clIntCounter> fade;
     int pad_14;
     int selection;
@@ -58,24 +57,21 @@ void clEzMenu::Destroy() { delete this; }
 PMF_TYPE(clEzMenuMethod, clEzMenu, void, ());
 typedef clEzMenuMethod MenuMethod801F;
 extern "C" {
-extern const float lbl_806DA550, lbl_806DA554, lbl_806DA558;
-extern const float lbl_806DA55C, lbl_806DA560, lbl_806DA564;
-extern const float lbl_806DA568, lbl_806DA56C;
-extern char lbl_804E4C28[];
-extern char lbl_804E4D30[];
-extern clEzMenuMethod lbl_804E5050[], lbl_804E51A0[];
-void clCGameDemoWC_StubBlr_800adda0(clEzMenu *);
-void clCGameDemoWC_StubBlr_800adda4();
-void clCGameDemoWC_StubBlr_800adda8(int);
+extern char clEzMenu_data_804E4C28[];
+extern char clEzMenu_data_804E4D30[];
+extern clEzMenuMethod clEzMenu_data_804E5050[], clEzMenu_data_804E51A0[];
+void DebugHook_EzMenuDone(clEzMenu *);
+void DebugHook_Flush();
+void DebugHook_SetPhase(int);
 int TweenI_GetValue(clIntCounter *);
 void TweenI_Set(clIntCounter *, int, int, int);
-void SpriteParams_SetColor(MenuSprite801F *, unsigned int);
-void G2DSprite_DrawAtZ(void *, MenuSprite801F *, float);
-void SpriteTex_SetRect(MenuSprite801F *, void *, int, int);
-void TextureSprite_SetRect(MenuSprite801F *, void *, int, int);
-void ScrollState_SetPos(MenuSprite801F *, void *, float);
-void fn_801F6F7C(MenuSprite801F *, void *, float);
-void SpriteParams_SetScale(MenuSprite801F *, float, float);
+void SpriteParams_SetColor(EffectSlot *, unsigned int);
+void G2DSprite_DrawAtZ(void *, EffectSlot *, float);
+void SpriteTex_SetRect(EffectSlot *, void *, int, int);
+void TextureSprite_SetRect(EffectSlot *, void *, int, int);
+void ScrollState_SetPos(EffectSlot *, void *, float);
+void ScrollState_SetPosHalfVel(EffectSlot *, void *, float);
+void SpriteParams_SetScale(EffectSlot *, float, float);
 void TPLHolder_dtor(void *, int);
 void *StrPcb_GetInstance();
 void StrPcb_RunAndWaitIdle(void *);

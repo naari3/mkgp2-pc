@@ -2,26 +2,17 @@
 #define GAME_KARTMOVE_CAROBJECT_PRIVATE_H
 
 #include "game/KartMovement.h"
+#include "game/types/KartParamSet.h"
 
-struct CarElem {
-    CarElem();
-    ~CarElem();
-    char pad[0xc];
-};
-
-struct CarObject {
-    char pad[0x258];
-    CarElem elems[4];
-    ~CarObject();
-};
-
-struct CarTrivial {
+/* A Vec3 with an out-of-line constructor and destructor. Deriving from Vec3
+ * (rather than declaring x, y, z itself) keeps a copy of the kart a word copy
+ * (docs/thread_tips.md, KartMovement's implicit copy). */
+struct CarTrivial : Vec3 {
     CarTrivial();
-    float x, y, z;
     ~CarTrivial();
 };
 
-struct Matrix44 { float m[4][4]; };
+#include "game/types/Matrix44.h"
 
 struct InitVec : Vec3 {
     InitVec() {}
@@ -39,7 +30,7 @@ struct GroundHeight {
 };
 
 /* Where the member names come from:
- *   progress      KartMovement_SetTravelProgress writes it (KartMove.progress)
+ *   progress      KartMovement_SetTravelProgress writes it (KartMovement.progress)
  *   reverseSteer  KartMovement_SetReverse writes it together with `reverse`;
  *                 PhysicsStep flips the turn sign with it
  *   steerTurn     the quantized steering input PhysicsStep stores each step
@@ -47,29 +38,29 @@ struct GroundHeight {
  *   boostSpeed, boostAccel, boostGrip
  *                 added to the target speed, the acceleration factor and the
  *                 grip limit in PhysicsStep
- *   gripLimit     config + 0x28, the force limit before the kart slides
+ *   gripLimit     config->gripLimit, the force limit before the kart slides
  *   velocity, impulse
  *                 KartSpeedState.velocity and KartForceState.impulse
  *                 (speed_private.h) */
 struct MovementInit {
     void *owner;
-    unsigned char *config;
+    const KartParamSet *config;
     int speedClass;
-    float progress, field10, throttle, field18, field1c;
+    float progress, driveSpeed, throttle, brake, accelScale; /* brake, accelScale: SpeedCurve_UpdateSpeedCap */
     unsigned char capped, reverse;
     bool clamp;
     unsigned char field23;
-    int speedTable, field28;
+    int speedTable, numSpeedCurves;
     float wallDamping;
     unsigned char reverseSteer, pad31[7];
-    float gripLimit, field3c;
+    float gripLimit, responseScale;
     InitVec pos, prev;
     Matrix44 orientation, previous, matrixD8, matrix118;
-    InitVec v158, v164, v170, velocity, v188, v194, v1a0;
-    CarTrivial v1ac;
-    float field1b8, field1bc, field1c0, steerTurn, yaw;
+    InitVec heading, velocityDelta, desiredVelocity, velocity, previousVelocity, fallVelocity, groundNormal;
+    CarTrivial movementOffset;
+    float movementOffsetScale, movementOffsetDecay, field1c0, steerTurn, yaw;
     float yawDelta, prevYaw, pad1d4;
-    float response, damping, currentSpeed, field1e4, field1e8;
+    float response, damping, currentSpeed, wheelSpin, driveWheelSpin;  /* wheel angles: speed / param 0x88, drive speed / param 0x8C (PhysicsStep) */
     InitVec v1ec, impulse;
     Matrix44 matrix204;
     unsigned char hit, frontHit, rearHit, pad247;
@@ -78,17 +69,17 @@ struct MovementInit {
     unsigned char flags[4];
     CarElem elems[4];
     float wheelValues[4];
-    InitVec v298, v2a4, v2b0;
+    InitVec supportPoint, liftVelocity, supportNormal;
     unsigned char jumping, airborne, landed, pad2bf;
     int field2c0, flagsL, flagsR, pad2cc, pad2d0;
-    float field2d4, speedScale;
-    unsigned char field2dc, pad2dd[3];
-    float coinBonus, boostSpeed, boostAccel, boostGrip, mueScale, spdScale, field2f8;
-    unsigned char field2fc, field2fd, field2fe, pad2ff;
+    float maxFallSpeed, speedScale;
+    unsigned char yawThresholdExceeded, pad2dd[3];
+    float coinBonus, boostSpeed, boostAccel, boostGrip, mueScale, spdScale, gripScale;
+    unsigned char field2fc, field2fd, atTargetSpeed, pad2ff;
     float scale;
-    InitVec v304, v310;
+    InitVec v304, positionOffset;
     int pad31c;
-    void *field320;
+    void *audioChannel;
     MovementInit(void *, unsigned char *, void *, float, float, float);
 };
 

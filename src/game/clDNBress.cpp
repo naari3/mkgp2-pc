@@ -1,3 +1,6 @@
+#include "game/mapeffect/WeatherSystem.h"
+#include "game/GameIds.h"
+#include "game/miyazakishare/DListUtil.h"
 #include "game/types/pmf.h"
 /*
  * 0x80226954..0x802280F8: clDNBress (dnBress.cpp), the ice dinosaur's breath
@@ -22,174 +25,57 @@ typedef float Mtx[3][4];
 
 #include "game/types/Vec3f.h"
 
-struct HSD_JObj {
-    char pad00[0x14];
-    unsigned int flags;
-    char pad18[0x38 - 0x18];
-    Vec3f translate;
-    Mtx mtx;
-};
+#include "game/types/HSD_JObj.h"
 
 #include "game/types/clNormal3D.h"
 
-#include "game/types/AnimCtrl.h"
+#include "game/types/clMapAnimManager.h"
 
 #include "game/types/KartDriver.h"
 
 #include "game/types/GXChannel.h"
 
-#include "game/types/Particle.h"
+#include "game/types/BressParticle.h"
 
 #include "game/types/clMapEffectParts.h"
 
-struct clDNBress;
-PMF_TYPE(SpawnFn, clDNBress, void, ());
-PMF_TYPE(UpdFn, clDNBress, void, (Particle *p));
+#include "game/types/clDNBress.h"
 
 struct FireFuncs {
     SpawnFn spawn;
     UpdFn upd;
 };
 
-struct clDNBress : clMapEffectParts {
-    clNormal3D *model;
-    int type;
-    unsigned char xc;
-    AnimCtrl *anim;
-    clNormal3D *x14;
-    clNormal3D *fx;
-    HSD_JObj *joint;
-    float x20;
-    Vec3f pos;
-    Vec3f dir;
-    int randIdx;
-    unsigned char sePlaying;
-    int cooldown;
-    int state;
-    int x4c;
-    int timer;
-    float x54;
-    Vec3f x58;
-    unsigned char hidden;
-    int x68;
-    Particle parts[20];
-    Particle smoke[4];
-    Particle *freeSlot;
-    SpawnFn spawn;
-    UpdFn upd;
-
-    clDNBress();
-    virtual ~clDNBress();
-    virtual void Update();
-    virtual void Draw();
-    void Tick();
-    void UpdFire1(Particle *p);
-    void SpawnFire1();
-    void UpdFire2(Particle *p);
-    void SpawnFire2();
-    void Breathe();
-};
-
 extern "C" {
-extern int g_gameMode;
-extern int g_longRoundFlag;
-extern int g_reverseRoundFlag;
-extern KartDriver *g_playerRenderObj;
-extern const char lbl_806DB3F0[7];
-extern const char lbl_806DB3F8[5];
-extern const int lbl_806DB3E8[2];
-extern float lbl_80495A94[48];
-extern const float lbl_806DB400;
-extern const float lbl_806DB404;
-extern const float lbl_806DB408;
-extern const float lbl_806DB40C;
-extern const float lbl_806DB410;
-extern const float lbl_806DB414;
-extern const float lbl_806DB418;
-extern const float lbl_806DB41C;
-extern const float lbl_806DB420;
-extern const float lbl_806DB424;
-extern const float lbl_806DB428;
-extern const float lbl_806DB42C;
-extern const float lbl_806DB430;
-extern const float lbl_806DB434;
-extern const float lbl_806DB438;
-extern const float lbl_806DB43C;
-extern const float lbl_806DB440;
-extern const float lbl_806DB444;
-extern const float lbl_806DB448;
-extern const float lbl_806DB44C;
-extern const float lbl_806DB450;
-extern const float lbl_806DB454;
-extern const float lbl_806DB458;
-extern const float lbl_806DB45C;
-extern const float lbl_806DB460;
-extern const float lbl_806DB464;
-extern const float lbl_806DB468;
-extern const float lbl_806DB46C;
-extern const float lbl_806DB470;
-extern const float lbl_806DB474;
-extern const float lbl_806DB478;
-extern const float lbl_806DB47C;
-extern const float lbl_806DB480;
-extern const float lbl_806DB484;
+extern float g_randTable48[48];
 void __assert(const char *file, int line, const char *cond);
-HSD_JObj *LinkedNode_GetField10_OrFallback(clNormal3D *m, int idx);
+HSD_JObj *Object_GetFirstChildJObj(clNormal3D *m, int idx);
 void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
 void Object_RenderJObjTree(clNormal3D *m, int mask);
 HSD_JObj *Archive_GetRootJObj(clNormal3D *m);
-void *HSD_JObjGetDObj(HSD_JObj *jobj);
+HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
 void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXMultVecSR(Mtx m, Vec3f *src, Vec3f *dst);
 float PSVECSquareMag(Vec3f *v);
 void Object_SetColorRGBA(clNormal3D *m, int idx, float r, float g, float b, float a);
 void Object_DriveAnimMatrix(clNormal3D *m);
-void clNormal3D_SetScale(clNormal3D *m, float x, int idx, float y, float z, float w);
-KartDriver *GetKartSlotKartVariant(int slot);
-void *GetPlayerCarObject(void);
-KartDriver *CarObject_GetRenderObj(void *car);
+void clNormal3D_SetAnimLoop(clNormal3D *m, float x, int idx, float y, float z, float w);
 const float *KartDriver_GetKartRootMtx(KartDriver *k);
-void Update__8GateAnimFv(AnimCtrl *a);
-void fn_8023FE74(AnimCtrl *a, int b, int frame);
-void MapAnim_LoadGroup(AnimCtrl *a, const char *file, int b, clNormal3D *m, const char **names);
-void SoundMgr_PlaySE(int id);
-void SoundMgr_SetPos(int id, Vec3f *pos);
-void SoundMgr_SetVolumeScale(int id, float vol);
-void SoundMgr_Stop(int id);
-float LUT_Cosine(float a);
-float LUT_Sine(float a);
-void DebugPrintf(const char *fmt, ...);
+void TaskBucket_SeekMapAnims(clMapAnimManager *a, int b, int frame);
+void MapAnim_LoadGroup(clMapAnimManager *a, const char *file, int b, clNormal3D *m, const char **names);
+#include "game/LUT_Trig.h"
+#include "game/Debug.h"
 HSD_JObj *ResolveJointByName(clNormal3D *m, const char *name);
 void JObj_Hide(clNormal3D *m, HSD_JObj *jobj, int flags);
-void JObjTree_SetMObjBufferPreset(HSD_JObj *jobj, int on);
 }
 
 static inline HSD_JObj *GetJObj(clNormal3D *m) {
-    HSD_JObj *jobj = LinkedNode_GetField10_OrFallback(m, 0);
+    HSD_JObj *jobj = Object_GetFirstChildJObj(m, 0);
     if (jobj == 0) {
-        __assert(lbl_806DB3F0, 0x3E4, lbl_806DB3F8);
+        __assert("jobj.h", 0x3E4, "jobj");
     }
     return jobj;
-}
-
-static inline void SetupJointMatrix(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DB3F0, 0x47C, lbl_806DB3F8);
-    }
-    if (jobj != 0) {
-        if (jobj == 0) {
-            __assert(lbl_806DB3F0, 0x25D, lbl_806DB3F8);
-        }
-        unsigned int flags = jobj->flags;
-        unsigned char dirty = 0;
-        if (!(flags & 0x00800000) && (flags & 0x40)) {
-            dirty = 1;
-        }
-        if (dirty) {
-            HSD_JObjSetupMatrixSub(jobj);
-        }
-    }
 }
 
 static inline bool InRect(float x, float z, const float *r) {
@@ -210,18 +96,20 @@ static inline bool InRect(float x, float z, const float *r) {
 
 #pragma explicit_zero_data on
 #include "src/game/clDNBress_anim.inc"
+#include "game/auto_ONKARTHIT_block.h"
+#include "game/clGame.h"
+#include "game/JObjInline.h"
+/* After the animation tables: second in .sdata2, behind kYIA_waterfall_Names. */
+extern "C" const int lbl_806DB3E8[2] = {55, 10};
 
-static const char lbl_803D01BC[] = "DNA_dino_e.dat";
-static const char lbl_803D01CC[] = "DNA_dino_er.dat";
-static void *const lbl_803D01DC[12] = {
-    (void *)lbl_803D01BC, (void *)lbl_803CF9D4, 0, 0,
-    (void *)lbl_803D01CC, (void *)lbl_803CFD64, 0, 0,
-    0, 0, 0, 0
+static const DinoMotionFile kDinoEMotions[3] = {
+    { "DNA_dino_e.dat", kDNA_dino_e_Joints, 0, 0 },
+    { "DNA_dino_er.dat", kDNA_dino_er_Joints, 0, 0 },
+    { 0, 0, 0, 0 }
 };
-static const char lbl_803D020C[] = "DNA_startgate_a.dat";
-static void *const lbl_803D0220[8] = {
-    (void *)lbl_803D020C, (void *)lbl_803CFFF4, 0, 0,
-    0, 0, 0, 0
+static const DinoMotionFile kStartGateMotions[2] = {
+    { "DNA_startgate_a.dat", kDNA_startgate_a_Joints, 0, 0 },
+    { 0, 0, 0, 0 }
 };
 
 extern "C" {
@@ -231,83 +119,83 @@ extern "C" {
  * bounds across the initializer's stores, and the original does move them:
  * it did not know the lists' sizes here. These block-scope declarations hide
  * the bounds; how the original was written is unknown. */
-inline const Vec3f *BreathStart() { extern const Vec3f lbl_803D02A0[]; return lbl_803D02A0; }
-inline const Vec3f *BreathEnd() { extern const float DNBressInit_rodata_803D02B8[]; return (const Vec3f *)DNBressInit_rodata_803D02B8; }
+inline const Vec3f *BreathStart() { extern const Vec3f g_dnBressSpawnOrigin[]; return g_dnBressSpawnOrigin; }
+inline const Vec3f *BreathEnd() { extern const float g_dnBressSpawnEnd[]; return (const Vec3f *)g_dnBressSpawnEnd; }
 
-extern const int lbl_803D0240[4][2] = {
+extern const int g_dnBressPhaseFrames[4][2] = {
     { 130, 60 },
     { 150, 160 },
     { 60, 50 },
     { 120, 120 }
 };
-extern const float DNBress_tick_rodata_803D0260[3] = {
+extern const float g_dnBressTickColor[3] = {
     1.0f, 0.3f, 0.3f
 };
-extern const float lbl_803D026C[3] = {
+extern const float g_dnBressStartColor[3] = {
     1.0f, 1.0f, 1.0f
 };
-extern const float DNBress_breath_rodata_803D0278[10] = {
+extern const float g_dnBressTriggerRect[10] = {
     2e+03f, -4.2e+03f, 5e+03f, -2e+03f, 0.6f, 0.75f, 0.6f, 7e+01f,
     7e+01f, 7e+01f
 };
-extern const Vec3f lbl_803D02A0[2] = {
+extern const Vec3f g_dnBressSpawnOrigin[2] = {
     { 3670.0f, 150.0f, -3250.0f },
     { 3880.0f, 150.0f, -2846.0f }
 };
-extern const float DNBressInit_rodata_803D02B8[10] = {
+extern const float g_dnBressSpawnEnd[10] = {
     3.75e+03f, 2.3e+02f, -2971.0f, 4049.0f, 2.3e+02f, -2.8e+03f, 3122.0f, 4412.0f,
     -3.7e+03f, -2.39e+03f
 };
 
-float DNBressInit_data_806D0540 = 1e+03f;
-float DNBressInit_data_806D0544 = 1e+03f;
-float lbl_806D0548[2] = {
-    DNBressInit_data_806D0540 * DNBressInit_data_806D0540,
-    DNBressInit_data_806D0544 * DNBressInit_data_806D0544
+float g_dnBressTriggerDist0 = 1e+03f;
+float g_dnBressTriggerDist1 = 1e+03f;
+float g_dnBressTriggerDistSq[2] = {
+    g_dnBressTriggerDist0 * g_dnBressTriggerDist0,
+    g_dnBressTriggerDist1 * g_dnBressTriggerDist1
 };
-float DNBressInit_data_806D0550 = 8e+02f;
-float DNBressInit_data_806D0554 = 1.3e+03f;
-float DNBressInit_data_806D0558[2] = {
-    DNBressInit_data_806D0550 * DNBressInit_data_806D0550,
-    DNBressInit_data_806D0554 * DNBressInit_data_806D0554
+float g_dnBressRangeDist0 = 8e+02f;
+float g_dnBressRangeDist1 = 1.3e+03f;
+float g_dnBressRangeDistSq[2] = {
+    g_dnBressRangeDist0 * g_dnBressRangeDist0,
+    g_dnBressRangeDist1 * g_dnBressRangeDist1
 };
-float DNBressInit_data_806D0560 = 45.0f;
-float DNBressInit_data_806D0564 = 6e+01f;
-float DNBressInit_data_806D0568[2] = {
-    -(0.017453288659453392f * DNBressInit_data_806D0560),
-    -(0.017453288659453392f * DNBressInit_data_806D0564)
+float g_dnBressAngleA0 = 45.0f;
+float g_dnBressAngleA1 = 6e+01f;
+float g_dnBressAngleARad[2] = {
+    -(0.017453289f * g_dnBressAngleA0),
+    -(0.017453289f * g_dnBressAngleA1)
 };
-float DNBressInit_data_806D0570 = 15.0f;
-float DNBressInit_data_806D0574 = 135.0f;
-float DNBressInit_data_806D0578[2] = {
-    -(0.017453288659453392f * DNBressInit_data_806D0570),
-    -(0.017453288659453392f * DNBressInit_data_806D0574)
+float g_dnBressAngleB0 = 15.0f;
+float g_dnBressAngleB1 = 135.0f;
+float g_dnBressAngleBRad[2] = {
+    -(0.017453289f * g_dnBressAngleB0),
+    -(0.017453289f * g_dnBressAngleB1)
 };
-float DNBress_breath_data_806D0580 = 0.0f;
-float DNBress_breath_data_806D0584 = 0.0f;
-float DNBress_breath_data_806D0588 = -1.0f;
+float g_dnBressBreathDirX = 0.0f;
+float g_dnBressBreathDirY = 0.0f;
+float g_dnBressBreathDirZ = -1.0f;
 
-float DNBress_nm3_data_804EDF80[2][3] = {
+float g_dnBressSpawnSpread[2][3] = {
     { BreathEnd()[2].x - BreathStart()[2].x, BreathEnd()[2].y - BreathStart()[2].y, BreathEnd()[2].z - BreathStart()[2].z },
     { BreathEnd()[3].x - BreathStart()[3].x, BreathEnd()[3].y - BreathStart()[3].y, BreathEnd()[3].z - BreathStart()[3].z }
 };
 }
 
-clDNBress::clDNBress() {
+clDNBress::clDNBress(HSD_JObj *) {
     type = 0;
     xc = 0;
     anim = 0;
     x14 = 0;
     fx = 0;
     joint = 0;
-    x20 = lbl_806DB400;
+    x20 = 0.0f;
     randIdx = 0;
     sePlaying = 0;
     cooldown = 0;
     state = 0;
     x4c = 0;
     timer = 0;
-    x54 = lbl_806DB400;
+    x54 = 0.0f;
     hidden = 0;
     x68 = 0;
     freeSlot = 0;
@@ -319,16 +207,16 @@ clDNBress::clDNBress() {
     if (g_reverseRoundFlag == 1) {
         type++;
     }
-    anim = new AnimCtrl;
+    anim = new clMapAnimManager;
     if (type == 0) {
-        model = new clNormal3D(lbl_803D01BC, 0);
-        MapAnim_LoadGroup(anim, lbl_803D01BC, 0, model, (const char **)lbl_803D01DC);
+        model = new clNormal3D("DNA_dino_e.dat", 0);
+        MapAnim_LoadGroup(anim, "DNA_dino_e.dat", 0, model, (const char **)kDinoEMotions);
     } else {
-        model = new clNormal3D(lbl_803D01CC, 0);
-        MapAnim_LoadGroup(anim, lbl_803D01CC, 0, model, (const char **)lbl_803D01DC);
+        model = new clNormal3D("DNA_dino_er.dat", 0);
+        MapAnim_LoadGroup(anim, "DNA_dino_er.dat", 0, model, (const char **)kDinoEMotions);
     }
     if (model) {
-        clNormal3D_SetScale(model, lbl_806DB400, 0, lbl_806DB404, lbl_806DB400, lbl_806DB400);
+        clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     }
     if (model) {
         if (type == 0) {
@@ -349,17 +237,17 @@ clDNBress::clDNBress() {
     }
     for (int i = 0; i < 20; i++) {
         parts[i].active = 0;
-        parts[i].c[0] = parts[i].c[1] = parts[i].c[2] = lbl_806DB404;
+        parts[i].c[0] = parts[i].c[1] = parts[i].c[2] = 1.0f;
     }
     for (int i = 0; i < 4; i++) {
         smoke[i].active = 0;
         smoke[i].delay = i * 12 + 45;
-        smoke[i].c[0] = lbl_806DB404;
-        smoke[i].c[1] = smoke[i].c[2] = lbl_806DB484;
+        smoke[i].c[0] = 1.0f;
+        smoke[i].c[1] = smoke[i].c[2] = 0.6f;
     }
-    pos.x = pos.y = pos.z = lbl_806DB400;
-    dir.x = dir.y = dir.z = lbl_806DB400;
-    x58.x = x58.y = x58.z = lbl_806DB400;
+    pos.x = pos.y = pos.z = 0.0f;
+    dir.x = dir.y = dir.z = 0.0f;
+    x58.x = x58.y = x58.z = 0.0f;
     if (type == 1) {
         spawn = PMF_OF(&clDNBress::SpawnFire1);
         upd = PMF_OF(&clDNBress::UpdFire1);
@@ -391,16 +279,16 @@ clDNBress::~clDNBress() {
 }
 
 void clDNBress::Breathe() {
-    Update__8GateAnimFv(anim);
+    anim->Update();
     hidden = 1;
     KartDriver *k;
     if ((k = g_playerRenderObj) != 0) {
         float x = KartDriver_GetKartRootMtx(k)[3];
         float z = KartDriver_GetKartRootMtx(k)[11];
-        if (InRect(x, z, DNBress_breath_rodata_803D0278) == 1) {
+        if (InRect(x, z, g_dnBressTriggerRect) == 1) {
             hidden = 0;
             if (!sePlaying) {
-                if (g_gameMode != 2) {
+                if (g_gameMode != GAMEMODE_VS) {
                     SoundMgr_PlaySE(0x44);
                 }
                 sePlaying = 1;
@@ -415,11 +303,11 @@ void clDNBress::Breathe() {
         sePlaying = 0;
     }
     if (sePlaying == 1) {
-        dir.x = DNBress_breath_data_806D0580;
-        dir.y = DNBress_breath_data_806D0584;
-        dir.z = DNBress_breath_data_806D0588;
+        dir.x = g_dnBressBreathDirX;
+        dir.y = g_dnBressBreathDirY;
+        dir.z = g_dnBressBreathDirZ;
         HSD_JObj *jobj = joint;
-        SetupJointMatrix(jobj);
+        HSD_JObjSetupMatrix(jobj);
         float(*m)[4] = jobj->mtx;
         PSMTXMultVecSR(m, &dir, &dir);
         pos.x = m[0][3];
@@ -434,24 +322,23 @@ void clDNBress::Breathe() {
     if (cooldown != 0) {
         cooldown--;
     }
-    if (++x68 >= lbl_803D0240[1][type]) {
-        fn_8023FE74(anim, 0, lbl_803D0240[0][type]);
+    if (++x68 >= g_dnBressPhaseFrames[1][type]) {
+        TaskBucket_SeekMapAnims(anim, 0, g_dnBressPhaseFrames[0][type]);
         x68 = 0;
     }
-    if (++timer >= lbl_803D0240[1][type] * 4) {
-        x20 = lbl_806DB400;
+    if (++timer >= g_dnBressPhaseFrames[1][type] * 4) {
+        x20 = 0.0f;
         x68 = 0;
         timer = 0;
         sePlaying = 0;
         state = 3;
-        fn_8023FE74(anim, 0, lbl_803D0240[1][type] + lbl_803D0240[0][type]);
+        TaskBucket_SeekMapAnims(anim, 0, g_dnBressPhaseFrames[1][type] + g_dnBressPhaseFrames[0][type]);
         SoundMgr_Stop(0x44);
     }
 }
 
-
 void clDNBress::SpawnFire2() {
-    Particle *p = freeSlot;
+    BressParticle *p = freeSlot;
     if (p == 0) {
         return;
     }
@@ -463,11 +350,11 @@ void clDNBress::SpawnFire2() {
     freeSlot->pos.z = pos.z;
     freeSlot->scale = 3.0f;
     freeSlot->alpha = 1.0f;
-    freeSlot->speed = 0.4f * lbl_80495A94[randIdx] + 1.2f;
-    freeSlot->grow = 0.1f * lbl_80495A94[randIdx] + 0.1f;
+    freeSlot->speed = 0.4f * g_randTable48[randIdx] + 1.2f;
+    freeSlot->grow = 0.1f * g_randTable48[randIdx] + 0.1f;
     freeSlot->active = 1;
-    *(Vec3f*)freeSlot->c = *(const Vec3f*)lbl_803D026C;
-    float a = 3.141592025756836f * lbl_80495A94[randIdx] - 1.570796012878418f;
+    *(Vec3f*)freeSlot->c = *(const Vec3f*)g_dnBressStartColor;
+    float a = 3.141592f * g_randTable48[randIdx] - 1.570796f;
     freeSlot->dvx = dir.x * LUT_Cosine(a);
     freeSlot->dvz = dir.z * LUT_Sine(a);
     freeSlot->dvy = -0.015f;
@@ -479,7 +366,7 @@ void clDNBress::SpawnFire2() {
 }
 
 #define self this
-void clDNBress::UpdFire2(Particle *p) {
+void clDNBress::UpdFire2(BressParticle *p) {
     if (p == 0) {
         return;
     }
@@ -488,32 +375,32 @@ void clDNBress::UpdFire2(Particle *p) {
     p->pos.z = p->v.z * p->speed + p->pos.z;
     p->scale += p->grow;
     p->v.y += p->dvy;
-    if (p->v.y > lbl_806DB448) {
-        p->dvy = lbl_806DB400;
-    } else if (p->v.y > lbl_806DB45C) {
-        p->speed -= lbl_806DB460;
-        p->v.x *= lbl_806DB464;
-        p->v.z *= lbl_806DB464;
-        p->c[1] = p->c[2] -= lbl_806DB430;
-    } else if (p->v.y > lbl_806DB468) {
-        p->v.x *= lbl_806DB464;
-        p->v.z *= lbl_806DB464;
-        p->c[1] = p->c[2] -= lbl_806DB43C;
+    if (p->v.y > 0.05f) {
+        p->dvy = 0.0f;
+    } else if (p->v.y > (-0.15f)) {
+        p->speed -= 0.06f;
+        p->v.x *= 0.93f;
+        p->v.z *= 0.93f;
+        p->c[1] = p->c[2] -= 0.03f;
+    } else if (p->v.y > (-0.3f)) {
+        p->v.x *= 0.93f;
+        p->v.z *= 0.93f;
+        p->c[1] = p->c[2] -= 0.02f;
     }
     p->v.x += p->dvx;
     p->v.z += p->dvz;
-    p->c[1] = p->c[2] -= lbl_806DB46C;
-    p->speed -= lbl_806DB470;
+    p->c[1] = p->c[2] -= 0.008f;
+    p->speed -= 0.04f;
     if (p->speed <= 0.1f) {
         p->speed = 0.1f;
     }
-    p->alpha -= lbl_806DB43C;
+    p->alpha -= 0.02f;
 }
 #undef self
 
 #define self this
 void clDNBress::SpawnFire1() {
-    Particle *p = self->freeSlot;
+    BressParticle *p = self->freeSlot;
     if (p == 0) {
         return;
     }
@@ -525,15 +412,15 @@ void clDNBress::SpawnFire1() {
     self->freeSlot->pos.z = self->pos.z;
     self->freeSlot->scale = 5.0f;
     self->freeSlot->alpha = 1.0f;
-    self->freeSlot->speed = 0.4f * lbl_80495A94[self->randIdx] + 1.3f;
-    self->freeSlot->grow = 0.1f * lbl_80495A94[self->randIdx] + 0.1f;
+    self->freeSlot->speed = 0.4f * g_randTable48[self->randIdx] + 1.3f;
+    self->freeSlot->grow = 0.1f * g_randTable48[self->randIdx] + 0.1f;
     self->freeSlot->active = 1;
-    *(Vec3f*)self->freeSlot->c = *(const Vec3f*)lbl_803D026C;
-    self->freeSlot->dvx = self->dir.x * lbl_80495A94[self->randIdx];
+    *(Vec3f*)self->freeSlot->c = *(const Vec3f*)g_dnBressStartColor;
+    self->freeSlot->dvx = self->dir.x * g_randTable48[self->randIdx];
     if (++self->randIdx >= 48) {
         self->randIdx = 0;
     }
-    self->freeSlot->dvz = self->dir.z * lbl_80495A94[self->randIdx];
+    self->freeSlot->dvz = self->dir.z * g_randTable48[self->randIdx];
     self->freeSlot->dvy = 0.15f;
     if (++self->randIdx >= 48) {
         self->randIdx = 0;
@@ -544,7 +431,7 @@ void clDNBress::SpawnFire1() {
 #undef self
 
 #define self this
-void clDNBress::UpdFire1(Particle *p) {
+void clDNBress::UpdFire1(BressParticle *p) {
     if (p == 0) {
         return;
     }
@@ -553,25 +440,25 @@ void clDNBress::UpdFire1(Particle *p) {
     p->pos.z = p->v.z * p->speed + p->pos.z;
     p->scale += p->grow;
     p->v.y += p->dvy;
-    if (p->v.y > lbl_806DB424) {
-        p->v.x *= lbl_806DB428;
-        p->v.z *= lbl_806DB428;
-        p->v.y += lbl_806DB42C;
-        p->c[1] = p->c[2] -= lbl_806DB430;
-    } else if (p->v.y > lbl_806DB434) {
-        p->v.x *= lbl_806DB438;
-        p->v.z *= lbl_806DB438;
-        p->c[1] = p->c[2] -= lbl_806DB43C;
-        p->dvy *= lbl_806DB440;
+    if (p->v.y > 0.1f) {
+        p->v.x *= 0.96f;
+        p->v.z *= 0.96f;
+        p->v.y += 0.08f;
+        p->c[1] = p->c[2] -= 0.03f;
+    } else if (p->v.y > (-0.1f)) {
+        p->v.x *= 0.95f;
+        p->v.z *= 0.95f;
+        p->c[1] = p->c[2] -= 0.02f;
+        p->dvy *= 1.02f;
     }
     p->v.x += p->dvx;
     p->v.z += p->dvz;
-    p->c[1] = p->c[2] -= lbl_806DB444;
-    p->speed -= lbl_806DB448;
+    p->c[1] = p->c[2] -= 0.005f;
+    p->speed -= 0.05f;
     if (p->speed <= 0.1f) {
         p->speed = 0.1f;
     }
-    p->alpha -= lbl_806DB43C;
+    p->alpha -= 0.02f;
 }
 #undef self
 
@@ -581,43 +468,43 @@ void clDNBress::Tick() {
             freeSlot = &parts[i];
         } else {
             PMF_CALL(this, upd)(&parts[i]);
-            if (parts[i].alpha <= lbl_806DB400) {
+            if (parts[i].alpha <= 0.0f) {
                 parts[i].active = 0;
             }
         }
     }
-    if (g_gameMode == 2) {
+    if (g_gameMode == GAMEMODE_VS) {
         return;
     }
     for (int i = 0; i < 4; i++) {
-        Particle *p = &smoke[i];
+        BressParticle *p = &smoke[i];
         if (p->active == 1) {
             p->pos.y = p->v.y * p->speed + p->pos.y;
             p->scale += p->grow;
-            p->speed -= lbl_806DB40C;
-            p->alpha -= lbl_806DB40C;
-            p->c[1] = p->c[2] += lbl_806DB40C;
-            if (p->alpha < lbl_806DB400) {
+            p->speed -= 0.01f;
+            p->alpha -= 0.01f;
+            p->c[1] = p->c[2] += 0.01f;
+            if (p->alpha < 0.0f) {
                 p->active = 0;
             }
         } else if (p->delay > 0) {
             p->delay--;
         } else {
-            p->v.y = lbl_806DB414 * lbl_80495A94[randIdx] + lbl_806DB410;
-            p->pos.x = DNBress_nm3_data_804EDF80[type][0] * lbl_80495A94[randIdx] + lbl_803D02A0[type].x;
+            p->v.y = 0.4f * g_randTable48[randIdx] + 0.7f;
+            p->pos.x = g_dnBressSpawnSpread[type][0] * g_randTable48[randIdx] + g_dnBressSpawnOrigin[type].x;
             if (++randIdx >= 48) {
                 randIdx = 0;
             }
-            p->pos.y = lbl_803D02A0[type].y;
-            p->pos.z = DNBress_nm3_data_804EDF80[type][2] * lbl_80495A94[randIdx] + lbl_803D02A0[type].z;
-            p->scale = lbl_806DB418;
-            p->alpha = lbl_806DB41C;
-            p->speed = lbl_806DB41C * lbl_80495A94[randIdx] + lbl_806DB404;
-            p->grow = lbl_806DB424 * lbl_80495A94[randIdx] + lbl_806DB420;
+            p->pos.y = g_dnBressSpawnOrigin[type].y;
+            p->pos.z = g_dnBressSpawnSpread[type][2] * g_randTable48[randIdx] + g_dnBressSpawnOrigin[type].z;
+            p->scale = 3.0f;
+            p->alpha = 0.5f;
+            p->speed = 0.5f * g_randTable48[randIdx] + 1.0f;
+            p->grow = 0.1f * g_randTable48[randIdx] + 0.3f;
             p->active = 1;
-            p->c[0] = DNBress_tick_rodata_803D0260[0];
-            p->c[1] = DNBress_tick_rodata_803D0260[1];
-            p->c[2] = DNBress_tick_rodata_803D0260[2];
+            p->c[0] = g_dnBressTickColor[0];
+            p->c[1] = g_dnBressTickColor[1];
+            p->c[2] = g_dnBressTickColor[2];
             if (++randIdx >= 48) {
                 randIdx = 0;
             }
@@ -629,7 +516,7 @@ static inline KartDriver *FindActiveKart() {
     KartDriver *kart = 0;
     for (int i = 0; i < 8; i++) {
         KartDriver *k = GetKartSlotKartVariant(i);
-        if (k && k->airState == 0) {
+        if (k && k->rank == 0) {
             kart = k;
             break;
         }
@@ -654,38 +541,38 @@ void clDNBress::Update() {
             d.y = jobj->translate.y;
             d.z = jobj->translate.z;
             d.x = KartDriver_GetKartRootMtx(kart)[3] - d.x;
-            d.y = lbl_806DB400;
+            d.y = 0.0f;
             d.z = KartDriver_GetKartRootMtx(kart)[11] - d.z;
-            if (PSVECSquareMag(&d) < lbl_806D0548[type]) {
+            if (PSVECSquareMag(&d) < g_dnBressTriggerDistSq[type]) {
                 state = 1;
             }
         }
         break;
     }
     case 1:
-        Update__8GateAnimFv(anim);
+        anim->Update();
         Tick();
         if (timer == 0) {
             timer = 0;
             x4c = 0;
-            clNormal3D_SetScale(model, lbl_806DB400, 0, lbl_806DB404, lbl_806DB400, lbl_806DB400);
-            fn_8023FE74(anim, 0, 0);
+            clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+            TaskBucket_SeekMapAnims(anim, 0, 0);
         } else if (timer == lbl_806DB3E8[type]) {
             HSD_JObj *jobj = joint;
-            SetupJointMatrix(jobj);
+            HSD_JObjSetupMatrix(jobj);
             pos.x = jobj->mtx[0][3];
             pos.y = jobj->mtx[1][3];
             pos.z = jobj->mtx[2][3];
-            if (g_gameMode != 2) {
+            if (g_gameMode != GAMEMODE_VS) {
                 SoundMgr_PlaySE(0x3D);
                 SoundMgr_SetPos(0x3D, &pos);
-                SoundMgr_SetVolumeScale(0x3D, lbl_806DB408);
+                SoundMgr_SetVolumeScale(0x3D, 0.9f);
             }
-        } else if (timer >= lbl_803D0240[0][type]) {
+        } else if (timer >= g_dnBressPhaseFrames[0][type]) {
             state = 2;
             x4c = 1;
             timer = 0;
-            fn_8023FE74(anim, 0, lbl_803D0240[0][type]);
+            TaskBucket_SeekMapAnims(anim, 0, g_dnBressPhaseFrames[0][type]);
             break;
         }
         timer++;
@@ -694,11 +581,11 @@ void clDNBress::Update() {
         Breathe();
         break;
     case 3:
-        Update__8GateAnimFv(anim);
+        anim->Update();
         Tick();
         if (timer == 0) {
             x4c = 2;
-        } else if (timer >= lbl_803D0240[2][type]) {
+        } else if (timer >= g_dnBressPhaseFrames[2][type]) {
             state = 4;
             timer = 0;
             break;
@@ -707,7 +594,7 @@ void clDNBress::Update() {
         break;
     case 4:
         Tick();
-        if (timer != 0 && timer >= lbl_803D0240[3][type]) {
+        if (timer != 0 && timer >= g_dnBressPhaseFrames[3][type]) {
             state = 1;
             timer = 0;
             break;
@@ -745,7 +632,7 @@ void clDNBress::Draw() {
             ch.PushTransform(m);
         }
     }
-    if (g_gameMode == 2) {
+    if (g_gameMode == GAMEMODE_VS) {
         return;
     }
     for (int i = 0; i < 4; i++) {

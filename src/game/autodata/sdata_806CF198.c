@@ -26,19 +26,19 @@ extern char sdata_806CEFE0_data_8040E4C4[];
 extern char sdata_806CEFE0_data_8040E7B0[];
 extern char sdata_806CEFE0_data_8040EA10[];
 extern char sdata_806CEFE0_data_8040F0A4[];
-extern char lbl_806D3584[];
-extern char lbl_806D358C[];
+extern char g_receiptRetryTitleJa[];
+extern char g_receiptRetryTitleEn[];
 extern char lbl_806D46BC[];
 extern char lbl_806D46C4[];
 extern char lbl_806D4748[];
 
 
-int TaMode_FrameUpdate_data_806CF198 = 3;
-float TaMode_FrameUpdate_data_806CF19C = 1e+04f;
+int g_taGhostItemUses = 3;
+float g_taFinishTime = 1e+04f;
 const char *GameModeBase_RTTI_806CF1A0[2] = {
     (const char *)&lbl_80321FB0, 0
 };
-void *TaMode_RTTI_806CF1A8[2] = {
+void *__RTTI__16clGameTimeAttack[2] = {
     (void *)&lbl_80321F9C,
     (void *)&sdata_806CEFE0_data_8040F0A4
 };

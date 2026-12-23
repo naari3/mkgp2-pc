@@ -17,39 +17,6 @@ extern void ItemObject_NullTick(void);
 
 /* Thrown tornado. Three funnel sprites follow its flight, spin and fade. */
 #pragma exceptions on
-static inline void TornadoFlight_Shrink(ItemObject *self, TornadoFlightWork *sub)
-{
-    switch (self->step) {
-    case 0:
-        sub->scaleStep = 0.2f;
-        self->step = self->step + 1;
-        /* fall through */
-    case 1:
-        self->sprite.alpha = self->sprite.alpha - 0.05f;
-        if (self->sprite.alpha < 0.0f) {
-            self->sprite.alpha = 0.0f;
-            sub->common.timers[0] = 0x78;
-            self->step = self->step + 1;
-            break;
-        }
-        Vec3_Scale(0.9f, &self->velocity, &self->velocity);
-        if (Item_AdvanceFallingDrop(self, 0.0f, 0, 0) != 0) {
-            self->velocity.y += -0.6f;
-        } else {
-            self->velocity.y = 0.0f;
-        }
-        sub->scaleStep *= 0.8f;
-        sub->widthScale = sub->widthScale + sub->scaleStep;
-        break;
-    case 2:
-        if (sub->common.timers[0] == 0) {
-            self->state = 3;
-            self->step = 0;
-        }
-        break;
-    }
-}
-
 #pragma use_lmw_stmw on
 void Tornado_FlightTick(ItemObject *self)
 {
@@ -65,7 +32,7 @@ void Tornado_FlightTick(ItemObject *self)
 
     sub = TORNADO_WORK(self);
     switch (self->state) {
-    case 0:
+    case ITEM_STATE_SPAWN:
         self->kind = 0x4f;
         SpriteSlot_InitNonLoop(&self->sprite, 0x50);
         self->sprite.animated = 0;
@@ -91,36 +58,16 @@ void Tornado_FlightTick(ItemObject *self)
                 }
             }
         }
-        self->state = 1;
+        self->state = ITEM_STATE_ACTIVE;
         self->step = 0;
         /* fall through */
-    case 1:
+    case ITEM_STATE_ACTIVE:
         Tornado_LockOnHomingTick(self, &sub->common);
         break;
-    case 2:
+    case ITEM_STATE_REACT:
         switch (self->mode) {
         case 3:
-            switch (self->step) {
-            case 0:
-                GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-                sub->common.u14.tether = 0.0f;
-                sub->scaleStep = self->scale;
-                self->step = self->step + 1;
-                /* fall through */
-            case 1:
-                if (Item_AdvanceTetherToJoint13(sub->scaleStep, 0.0f, 0.0f, self, &sub->common.u14.tether) != 0) {
-                    self->sprite.alpha = 0.0f;
-                    sub->common.timers[0] = 0x78;
-                    self->step = self->step + 1;
-                }
-                break;
-            case 2:
-                if (sub->common.timers[0] == 0) {
-                    self->state = 3;
-                    self->step = 0;
-                }
-                break;
-            }
+            TornadoFlight_TetherToKart(self, sub);
             break;
         case 4:
             TornadoFlight_Shrink(self, sub);
@@ -136,7 +83,7 @@ void Tornado_FlightTick(ItemObject *self)
             break;
         }
         break;
-    case 3:
+    case ITEM_STATE_DONE:
 
         for (i = 0; i < 3; i++) {
             SpriteSlot_Container_Free(sub->children[i]);

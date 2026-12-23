@@ -6,7 +6,7 @@
 typedef struct AmCoinSlot {
     /* 0x0 */ u32 credits;
     /* 0x4 */ u32 bonus;
-    /* 0x8 */ u32 unk8;
+    /* 0x8 */ u32 pad8;
     /* 0xC */ u16 total;
     /* 0xE */ u16 service;
 } AmCoinSlot;
@@ -23,14 +23,14 @@ typedef struct AmNetCfg {
 
 typedef struct AmBackup {
     /* 0x000 */ u8 version;
-    /* 0x001 */ u8 unk01[5];
+    /* 0x001 */ u8 pad01[5];
     /* 0x006 */ u8 region[2];
     /* 0x008 */ u8 gameId[8];
     /* 0x010 */ u8 coinCfg[0x20];
     /* 0x030 */ AmCoinSlot slot[4];
     /* 0x070 */ u8 jvsCfg[0x40];
     /* 0x0B0 */ AmNetCfg netCfg;
-    /* 0x0C0 */ u8 unkC0[0x134];
+    /* 0x0C0 */ u8 padC0[0x134];
 } AmBackup;
 
 typedef struct AmInfo {
@@ -42,12 +42,12 @@ typedef struct AmInfo {
     /* 0x10 */ u8 commVer;
     /* 0x12 */ u16 boardId;
     /* 0x14 */ u8 netVer[2];
-    /* 0x16 */ u8 unk16[2];
+    /* 0x16 */ u8 pad16[2];
     /* 0x18 */ char serial[0x14];
     /* 0x2C */ char mbSerial[0x14];
     /* 0x40 */ u8 date[8];
     /* 0x48 */ char netSerial[0x14];
-    /* 0x5C */ u8 unk5C[0x84];
+    /* 0x5C */ u8 pad5C[0x84];
 } AmInfo;
 
 typedef struct AmFirm {
@@ -144,7 +144,6 @@ extern s32 g_amSysExiRefCount;
 
 static const AmBackupDesc BackupDesc = {"ACBU0001", 0x1F4, 0x83};
 static const AmNetCfg DefaultNetCfg = {0x20, 0x0E, 0x1A, 0xFF, 0xFF, 0xFF};
-static const char FirmPath[] = "firmware.asic";
 
 #define CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
 
@@ -446,7 +445,7 @@ s32 AmSys_LoadFirmware(u8 id) {
     }
     switch (id) {
     case 0x29:
-        entry = DVDConvertPathToEntrynum(FirmPath);
+        entry = DVDConvertPathToEntrynum("firmware.asic");
         if (entry < 0) {
             return 1;
         }

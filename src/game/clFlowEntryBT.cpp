@@ -3,10 +3,13 @@
  * the operator open the cleaning dialog and runs the card cleaning command.
  */
 
+#include "game/ChoicePanelClass.h"
+#include "game/GameIds.h"
+#include "game/ChoicePanel.h"
+#include "game/sprite/Sprite.h"
+#include "game/Rumble.h"
 #include "game/FlowScene.h"
 #include "game/os_time.h"
-
-#pragma auto_inline off
 
 #include "game/types/Sprite.h"
 
@@ -20,11 +23,11 @@ typedef clInputInterface InputPlayer;
 
 
 extern "C" {
-extern int g_localPcbRole;
-extern int g_gameMode;
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
-extern const int lbl_804ECA50[5];
+int g_entryBTPeerAnimIds[5] = {
+    6936, 6937, 6938, 6939, 7874
+};
 extern const float lbl_806DACA8;
 extern const float lbl_806DACAC;
 extern const float lbl_806DACB0;
@@ -38,61 +41,23 @@ extern const float lbl_806DACCC;
 extern const float lbl_806DACD0;
 void *GetInputManager(void);
 InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
-void SetRumbleMode(int a, int b, int c);
-void RumbleUpdate(void);
-void InitRumbleController(int arg);
 int PcbSync_CountPeersAtSyncTargetPair_0_or_1(void);
-unsigned char PCBComm_ConfirmHostBattle(void);
-int CountPeersInBattleWithRole(int role);
-float PcbSyncTable_GetMyValue(void);
-void SetSyncTarget(int target);
-void SetLocalPcbRole(int role);
-void SetTimerModeEnabled(int on);
-void SetPcbScratchFlag_806d11a4(void);
-void FlowTimer_Set(float v);
-void SetupBgSprites(int arg);
-unsigned char ServiceEnable_Get(void);
-unsigned char ServiceValue_Get(void);
 void card_cleaning_state_machine(void);
 void card_send_cleaning_cmd_init(void);
-void SetRumbleOutput(int a, int b);
-void DestroyRumbleController(void);
-void SpriteAnim_Draw(Sprite *sprite);
-unsigned char Sprite_AdvanceAnim(Sprite *sprite, float dt);
-void Sprite_SetAnimParam(Sprite *sprite, short id, short value);
-void Sprite_SetAnimTime(Sprite *sprite, float t);
-void Sprite_Destroy(Sprite *sprite, int del);
-void ChoicePanel_dtor(ChoicePanel *dlg, int del);
-void ChoicePanel_Choose(ChoicePanel *dlg, int a, int b);
-void ChoicePanel_Close(ChoicePanel *dlg);
-void ChoicePanel_Update(ChoicePanel *dlg, int dir, unsigned char edge);
-void ChoicePanel_Draw(ChoicePanel *dlg);
 }
 
-struct clFlowEntryBT : clFlowProcess {
-    int peerCount;
-    unsigned char waiting;
-    unsigned char active;
-    unsigned char finished;
-    unsigned char cleaning;
-    float sync;
-    OSTime startTime;
-    int state;
-    Sprite *icon;
-    Sprite *fade;
-    ChoicePanel *dialog;
-    clFlowEntryBT();
-    virtual ~clFlowEntryBT();
-    virtual int Update();
-    virtual void Draw();
-    int Step();
-};
+#include "game/types/clFlowEntryBT.h"
+#include "game/PCBCheck.h"
+#include "game/BootDispatcher.h"
+#include "game/clFlow.h"
+#include "game/clGame.h"
+#include "game/ChoicePanelInline.h"
 
 int clFlowEntryBT::Step() {
     SetSyncTarget(0x32);
     if (waiting) {
         if (PcbSync_CountPeersAtSyncTargetPair_0_or_1() == 0) {
-            ChoicePanel_dtor(dialog, 1);
+            delete dialog;
             waiting = 0;
             startTime = OSGetTime();
             active = 0;
@@ -103,10 +68,10 @@ int clFlowEntryBT::Step() {
         OSTime now = OSGetTime();
         if (OSTicksToMilliseconds(now - startTime) / lbl_806DACA8 >= lbl_806DACAC && PCBComm_ConfirmHostBattle()) {
             if (g_localPcbRole != 0) {
-                g_gameMode = 2;
+                g_gameMode = GAMEMODE_VS;
                 SetTimerModeEnabled(1);
             } else {
-                g_gameMode = 0;
+                g_gameMode = GAMEMODE_GP;
                 SetTimerModeEnabled(0);
             }
             state = 9;
@@ -138,7 +103,7 @@ int clFlowEntryBT::Update() {
     n = CountPeersInBattleWithRole(g_localPcbRole);
     if (peerCount != n) {
         if (icon != 0) {
-            Sprite_SetAnimParam(icon, lbl_804ECA50[peerCount], lbl_804ECA50[n]);
+            Sprite_SetAnimParam(icon, g_entryBTPeerAnimIds[peerCount], g_entryBTPeerAnimIds[n]);
         }
         peerCount = n;
     }
@@ -165,10 +130,10 @@ int clFlowEntryBT::Update() {
         if (st == -1) {
             if (active) {
                 int dir = 0;
-                unsigned char edge = 0;
+                bool edge = false;
                 if (finished) {
                     if (dialog != 0 && dialog->state == 6) {
-                        ChoicePanel_dtor(dialog, 1);
+                        delete dialog;
                         dialog = 0;
                         active = 0;
                     }
@@ -181,7 +146,7 @@ int clFlowEntryBT::Update() {
                 } else {
                     InputState *ip = GetInput();
                     if (ip != 0) {
-                        unsigned char e = ip->held == 1;
+                        bool e = ip->Decided();
                         dir = ip->dir;
                         edge = e;
                         if (e) {
@@ -198,7 +163,7 @@ int clFlowEntryBT::Update() {
                         } else if (dialog->Choice() == 0) {
                             ChoicePanel_Close(dialog);
                             finished = 1;
-                            g_gameMode = 0;
+                            g_gameMode = GAMEMODE_GP;
                             SetTimerModeEnabled(0);
                             SetLocalPcbRole(0);
                             state = 9;
@@ -223,7 +188,7 @@ int clFlowEntryBT::Update() {
     }
     if (sync > lbl_806DACCC && in->GetPressed(0x2000)) {
         SetRumbleMode(0, 1, 1);
-        SetPcbScratchFlag_806d11a4();
+        PCBComm_SetEntryPressed();
     }
     return -1;
 }
@@ -239,9 +204,9 @@ clFlowEntryBT::~clFlowEntryBT() {
         in->edge = 0;
     }
     if (icon != 0) {
-        Sprite_SetAnimParam(icon, lbl_804ECA50[peerCount], 0x1B18);
+        Sprite_SetAnimParam(icon, g_entryBTPeerAnimIds[peerCount], 0x1B18);
     }
-    ChoicePanel_dtor(dialog, 1);
+    delete dialog;
     Sprite_Destroy(icon, 1);
     Sprite_Destroy(fade, 1);
     FlowTimer_Set(lbl_806DACD0);
@@ -261,7 +226,7 @@ clFlowEntryBT::clFlowEntryBT() {
     fade = new Sprite(0x5B, 0, lbl_806DACB4, lbl_806DACB8, lbl_806DACBC, lbl_806DACBC, lbl_806DACCC, lbl_806DACBC);
     state = -1;
     cleaning = 1;
-    Sprite_SetAnimParam(icon, 0x1B18, lbl_804ECA50[peerCount]);
+    Sprite_SetAnimParam(icon, 0x1B18, g_entryBTPeerAnimIds[peerCount]);
     if (!ServiceEnable_Get() || ServiceValue_Get()) {
         cleaning = 0;
     } else if (!g_backupData.cardRwAvailable || !g_backupData.cardRw) {

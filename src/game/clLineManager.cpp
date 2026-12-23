@@ -3,13 +3,11 @@
 void *operator new(size_t);
 void operator delete(void *);
 extern "C" {
-void *AllocArray(unsigned long);
+#include "game/MemoryManager_Alloc.h"
 void *memcpy(void *, const void *, unsigned long);
-void DebugPrintf(const char *, ...);
+#include "game/Debug.h"
 int Path_CountWaypointsAndSnapGround(void *);
-unsigned long FUN_8007e344(const char *);
-void FUN_8007dfe4(const char *, void *, unsigned long, int, int);
-void MemoryManager_Free(void *);
+#include "game/DVDLoad.h"
 }
 #include "game/types/teSingleton.h"
 class clLineManager;
@@ -25,50 +23,19 @@ public:
 };
 struct CoursePathSource { const void *data; unsigned long size; };
 static const char pathFile0[] = "mr_highway_short_line.bin";
-static const char pathFile1[] = "mr_highway_short_b_line.bin";
-static const char pathFile2[] = "mr_highway_long_line.bin";
-static const char pathFile3[] = "mr_highway_long_b_line.bin";
-static const char pathFile4[] = "dk_jungle_short_line.bin";
-static const char pathFile5[] = "dk_jungle_short_b_line.bin";
-static const char pathFile6[] = "dk_jungle_long_line.bin";
-static const char pathFile7[] = "dk_jungle_long_b_line.bin";
-static const char pathFile8[] = "wc_dcity_short_line.bin";
-static const char pathFile9[] = "wc_dcity_short_b_line.bin";
-static const char pathFile10[] = "wc_dcity_long_line.bin";
-static const char pathFile11[] = "wc_dcity_long_b_line.bin";
-static const char pathFile12[] = "pc_land_short_line.bin";
-static const char pathFile13[] = "pc_land_short_b_line.bin";
-static const char pathFile14[] = "pc_land_long_line.bin";
-static const char pathFile15[] = "pc_land_long_b_line.bin";
-static const char pathFile16[] = "kp_castle_short_line.bin";
-static const char pathFile17[] = "kp_castle_short_b_line.bin";
-static const char pathFile18[] = "kp_castle_long_line.bin";
-static const char pathFile19[] = "kp_castle_long_b_line.bin";
-static const char pathFile20[] = "rb_road_short_line.bin";
-static const char pathFile21[] = "rb_road_short_b_line.bin";
-static const char pathFile22[] = "rb_road_long_line.bin";
-static const char pathFile23[] = "rb_road_long_b_line.bin";
-static const char pathFile24[] = "yi_land_short_line.bin";
-static const char pathFile25[] = "yi_land_short_b_line.bin";
-static const char pathFile26[] = "yi_land_long_line.bin";
-static const char pathFile27[] = "yi_land_long_b_line.bin";
-static const char pathFile28[] = "dn_stadium_short_line.bin";
-static const char pathFile29[] = "dn_stadium_short_b_line.bin";
-static const char pathFile30[] = "dn_stadium_long_line.bin";
-static const char pathFile31[] = "dn_stadium_long_b_line.bin";
 static const char *const pathFiles[9][2][2] = {
  {{0,0},{0,0}},
- {{pathFile0,pathFile1},{pathFile2,pathFile3}},
- {{pathFile4,pathFile5},{pathFile6,pathFile7}},
- {{pathFile8,pathFile9},{pathFile10,pathFile11}},
- {{pathFile12,pathFile13},{pathFile14,pathFile15}},
- {{pathFile16,pathFile17},{pathFile18,pathFile19}},
- {{pathFile20,pathFile21},{pathFile22,pathFile23}},
- {{pathFile24,pathFile25},{pathFile26,pathFile27}},
- {{pathFile28,pathFile29},{pathFile30,pathFile31}},
+ {{pathFile0,"mr_highway_short_b_line.bin"},{"mr_highway_long_line.bin","mr_highway_long_b_line.bin"}},
+ {{"dk_jungle_short_line.bin","dk_jungle_short_b_line.bin"},{"dk_jungle_long_line.bin","dk_jungle_long_b_line.bin"}},
+ {{"wc_dcity_short_line.bin","wc_dcity_short_b_line.bin"},{"wc_dcity_long_line.bin","wc_dcity_long_b_line.bin"}},
+ {{"pc_land_short_line.bin","pc_land_short_b_line.bin"},{"pc_land_long_line.bin","pc_land_long_b_line.bin"}},
+ {{"kp_castle_short_line.bin","kp_castle_short_b_line.bin"},{"kp_castle_long_line.bin","kp_castle_long_b_line.bin"}},
+ {{"rb_road_short_line.bin","rb_road_short_b_line.bin"},{"rb_road_long_line.bin","rb_road_long_b_line.bin"}},
+ {{"yi_land_short_line.bin","yi_land_short_b_line.bin"},{"yi_land_long_line.bin","yi_land_long_b_line.bin"}},
+ {{"dn_stadium_short_line.bin","dn_stadium_short_b_line.bin"},{"dn_stadium_long_line.bin","dn_stadium_long_b_line.bin"}},
 };
 /* Not const: the original keeps it in .data, and the loader copies it. */
-extern "C" { unsigned char CourseData_LoadPathTable_data_80412158[0x7C4C] = {
+extern "C" { unsigned char g_coursePathTableData[0x7C4C] = {
 #include "game/clLineManager_kp_castle_short_line.inc"
 }; }
 static const CoursePathSource pathSources[9][2][2] = {
@@ -77,7 +44,7 @@ static const CoursePathSource pathSources[9][2][2] = {
  {{{0,0x00000000},{0,0x00000000}},{{0,0x00000000},{0,0x00000000}}},
  {{{0,0x00000000},{0,0x00000000}},{{0,0x00000000},{0,0x00000000}}},
  {{{0,0x00000000},{0,0x00000000}},{{0,0x00000000},{0,0x00000000}}},
- {{{CourseData_LoadPathTable_data_80412158,0x00007C4C},{0,0x00000000}},{{0,0x00000000},{0,0x00000000}}},
+ {{{g_coursePathTableData,0x00007C4C},{0,0x00000000}},{{0,0x00000000},{0,0x00000000}}},
  {{{0,0x00000000},{0,0x00000000}},{{0,0x00000000},{0,0x00000000}}},
  {{{0,0x00000000},{0,0x00000000}},{{0,0x00000000},{0,0x00000000}}},
  {{{0,0x00000000},{0,0x00000000}},{{0,0x00000000},{0,0x00000000}}},
@@ -95,11 +62,7 @@ extern "C" void *CourseData_GetOrCreate(int first, int second, int third) {
 }
 
 extern "C" void *CourseData_GetPath(clLineManager *p, int idx) {
-    if (idx < 0) goto bad;
-    if (idx < 6) goto good;
-bad:
-    return 0;
-good:
+    if (idx < 0 || idx >= 6) return 0;
     return ((void **)p->keys)[idx];
 }
 
@@ -164,10 +127,10 @@ static inline void LoadFileTable(clLineManager *self, int course, int variant, i
 
 static inline void LoadFileData(clLineManager *self, const char *file, unsigned long &size) {
     if (file) {
-        size = (FUN_8007e344(file) + 31) & ~31;
+        size = (DVDLoad_GetFileLength(file) + 31) & ~31;
         self->keys = AllocArray(size);
         DebugPrintf("line data load file is %s size %d\n", file, size);
-        FUN_8007dfe4(file, self->keys, size, 0, 0);
+        DVDLoad_ReadFileTimed(file, self->keys, size, 0, 0);
         self->SetupLines();
     }
 }

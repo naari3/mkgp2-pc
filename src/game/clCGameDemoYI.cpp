@@ -1,46 +1,30 @@
 /*
  * 0x80210078..0x80210A50: clCGameDemoYI, the kart demo scene on a course
  * with collision and a line of coins. A real class like clCGameDemoDN
- * (anon_8020F44C.cpp): the unit emits its base lists, __vt__9clCGameKP, RTTI and
+ * (anon_8020F44C.cpp): the unit emits its base lists, vtable, RTTI and
  * names. -inline deferred, so the members are in reverse address order.
  */
 
-#include "game/types/clCGameDemoMR.h"
+#include "game/DemoKartScene.h"
+#include "game/types/clCGameDemo.h"
 /* The model file, the camera path joint and the coin joint prefix. */
-char *lbl_806D03B8 = "challenge_demo_YI.dat";
-char *lbl_806D03BC = "YI_challengete_player_set_joint";
-char *lbl_806D03C0 = "YI_challengete_coin";
+char *g_demoYIDatName = "challenge_demo_YI.dat";
+char *g_demoYIPlayerJointName = "YI_challengete_player_set_joint";
+char *g_demoYICoinJointPrefix = "YI_challengete_coin";
 struct LineBuffer {
     unsigned int words[12];
     float rect[4];
     unsigned int tail[2];
 };
 
-struct DemoCollision {
-    char pad[8];
-    void *data;
-    DemoCollision(const char *file);
-};
-
-struct CoinEntry {
-    float x;
-    float y;
-    float z;
-    int active;
-};
-
-struct CoinSet {
-    CoinEntry entries[50];
-    char pad320[0x32C - 0x320];
-    int mode;
-};
+#include "game/types/CollisionFile.h"
+#include "game/types/clCGameDemoYI.h"
+#include "game/JObjInline.h"
 
 extern "C" {
-extern char lbl_806DAD54[7];
-extern char lbl_806DAD5C[5];
 int sprintf(char *s, const char *format, ...);
-LineBuffer *CObj_GetLineBufferPtr(DemoSceneBase *scene);
-void *CObj_GetViewMatrix_Cached(DemoSceneBase *scene);
+LineBuffer *CObj_GetLineBufferPtr(clCamera *scene);
+void *CObj_GetViewMatrix_Cached(clCamera *scene);
 void Cull_BeginFrame(void *view, LineBuffer *buf);
 void CoinRows_DrawTimed(void);
 void CoinSystem_TimedUpdate(void);
@@ -48,67 +32,9 @@ void CoinSystem_Shutdown(void);
 void CoinRows_CollectAll(void);
 const char *GetCollisionFilename(void);
 void Collision_SetGlobalData(void *data, int arg);
-void HeapBuffer_Destroy(DemoCollision *c, int del);
-void CoinSystem_Init(CoinSet *coins, int arg);
+void CollisionFile_Destroy(CollisionFile *c, int del);
+void CoinSystem_Init(DemoCoinSet *coins, int arg);
 }
-
-static inline float HSD_JObjGetTranslationX(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DAD54, 0x3F1, lbl_806DAD5C);
-    }
-    return jobj->tx;
-}
-
-static inline float HSD_JObjGetTranslationY(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DAD54, 0x3FD, lbl_806DAD5C);
-    }
-    return jobj->ty;
-}
-
-static inline float HSD_JObjGetTranslationZ(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DAD54, 0x409, lbl_806DAD5C);
-    }
-    return jobj->tz;
-}
-
-static inline void SetupJointMatrix(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DAD54, 0x47C, lbl_806DAD5C);
-    }
-    if (jobj != 0) {
-        if (jobj == 0) {
-            __assert(lbl_806DAD54, 0x25D, lbl_806DAD5C);
-        }
-        unsigned int flags = jobj->flags;
-        unsigned char dirty = 0;
-        if (!(flags & 0x00800000) && (flags & 0x40)) {
-            dirty = 1;
-        }
-        if (dirty) {
-            HSD_JObjSetupMatrixSub(jobj);
-        }
-    }
-}
-
-struct clCGameDemoYI : clCGameDemo {
-    unsigned char first;
-    float time;
-    DemoScene *scene;
-    int drawHandle;
-    DemoNormal *normal;
-    DemoCollision *collision;
-    DemoDriver *driver;
-    DemoTornado *tornado;
-    Mtx matrix;
-    HSD_JObj *joint;
-    CoinSet coins;
-    clCGameDemoYI();
-    virtual int Update();
-    virtual void Draw();
-    virtual ~clCGameDemoYI();
-};
 
 clCGameDemoYI::clCGameDemoYI() {
     first = 1;
@@ -126,16 +52,16 @@ clCGameDemoYI::clCGameDemoYI() {
     SoundChannels_ClearAll();
     ItemObjectManager_Init();
     CourseObjectManager_Init();
-    scene = new DemoScene(lbl_806D03B8, -1.0f, 0.0f);
+    scene = new clACamera(g_demoYIDatName, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
-    normal = new DemoNormal(lbl_806D03B8, 0);
-    clNormal3D_SetScale(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    normal = new clNormal3D(g_demoYIDatName, 0);
+    clNormal3D_SetAnimLoop(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
-    collision = new DemoCollision(GetCollisionFilename());
-    Collision_SetGlobalData(collision->data, 0);
+    collision = new CollisionFile(GetCollisionFilename());
+    Collision_SetGlobalData(collision->collision, 0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new DemoTornado(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
-    joint = ResolveJointByName(normal, lbl_806D03BC);
+    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    joint = ResolveJointByName(normal, g_demoYIPlayerJointName);
     ProcessSystemTick(0);
     g_raceCamera = 0;
     g_lakituStartAnimDone = 0;
@@ -144,7 +70,7 @@ clCGameDemoYI::clCGameDemoYI() {
     SetResourceLoadingFlag(1);
     for (int i = 0; i < 50; i++) {
         char name[0x40];
-        sprintf(name, "%s_%d_joint", lbl_806D03C0, i);
+        sprintf(name, "%s_%d_joint", g_demoYICoinJointPrefix, i);
         HSD_JObj *jobj = ResolveJointByName(normal, name);
         if (jobj) {
             coins.entries[i].x = HSD_JObjGetTranslationX(jobj);
@@ -155,7 +81,7 @@ clCGameDemoYI::clCGameDemoYI() {
             coins.entries[i].y = 0.0f;
             coins.entries[i].z = 0.0f;
         }
-        coins.entries[i].active = 1;
+        coins.entries[i].flags = 1;
     }
     coins.mode = 2;
     CoinSystem_Init(&coins, 1);
@@ -171,9 +97,9 @@ clCGameDemoYI::~clCGameDemoYI() {
     SetPlayerCarObject(0);
     SetCourseScene3D(0);
     delete scene;
-    HeapBuffer_Destroy(collision, 1);
-    Object_DtorWithGXSync(normal, 1);
-    VisualEffectHolder_Dtor(tornado, 1);
+    CollisionFile_Destroy(collision, 1);
+    delete normal;
+    delete tornado;
     KartDriver_Dtor(driver, 1);
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
@@ -193,13 +119,13 @@ int clCGameDemoYI::Update() {
             return 0xF;
         }
     }
-    Object_SetField8_AndDirty(normal, time);
+    Object_SetAnimFrame(normal, time);
     clNormal3D_Exec(normal);
     {
-        DemoScene *s = scene;
+        clACamera *s = scene;
         float t = time;
         if (!(s->frame < 0.0f) && !(t < 0.0f)) {
-            s->active = 1;
+            s->restart = 1;
             s->frame = t;
         }
     }
@@ -210,7 +136,7 @@ int clCGameDemoYI::Update() {
     prev.z = matrix[2][3];
     PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
     HSD_JObj *j = joint;
-    SetupJointMatrix(j);
+    HSD_JObjSetupMatrix(j);
     PSMTXConcat(j->mtx, matrix, matrix);
     Vec cur;
     cur.x = matrix[0][3];
@@ -236,11 +162,11 @@ int clCGameDemoYI::Update() {
     CoinSystem_TimedUpdate();
     Vec eye;
     Vec target;
-    CObj_LoadProjMatrix(scene, &eye);
-    CObj_ApplyScissor(scene, &target);
+    CObj_GetEyePosition(scene, &eye);
+    CObj_GetInterest(scene, &target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(0x400) ? 0xF : -2;
+    return InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x400) ? 0xF : -2;
 }
 
 void clCGameDemoYI::Draw() {
@@ -271,7 +197,7 @@ void clCGameDemoYI::Draw() {
             alpha = 255.0f - 255.0f * DemoClamp((300.0f - t) / 30.0f, 0.0f, 1.0f);
         }
         if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 1.0f, 0, 0, alpha, 0);
+            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
         }
         scene->Render();
         HSD_StateInvalidate(0x7F);

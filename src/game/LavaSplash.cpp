@@ -9,25 +9,6 @@
 
 #include "game/types/Vec3f.h"
 
-struct Spark {
-    Vec3f pos;
-    Vec3f vel;
-    float drag;
-    float gravity;
-};
-
-struct SparkBurst {
-    unsigned char active;
-    char pad01[0x3];
-    float t;
-    Vec3f pos;
-    float size;
-    float scale;
-    unsigned char visible;
-    char pad1D[0x3];
-    Spark sparks[10];
-};
-
 #include "game/types/clNormal3D.h"
 
 typedef float Mtx[3][4];
@@ -36,25 +17,12 @@ typedef float Mtx[3][4];
 
 #include "game/types/clMapEffectParts.h"
 
-struct clLavaSplash : clMapEffectParts {
-    clNormal3D *modelA;
-    clNormal3D *modelB;
-    clNormal3D *modelC;
-    void *joints[8];
-    SparkBurst bursts[30];
-    int randIdx;
+#include "game/types/clLavaSplash.h"
 
-    clLavaSplash();
-    virtual ~clLavaSplash();
-    virtual void Update();
-    virtual void Draw();
-    int Spawn(float x, float y, float z, float size);
-    void UnusedResources();
-};
-
-extern const char LavaSplash_rodata_8036E728[0x18] = {0};
+/* Six zero floats nothing reads, ahead of the resource names. */
+static const float sUnusedZero[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 extern "C" {
-extern float lbl_80495994[64];
+extern float g_randTable64[64];
 void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
 double sin(double);
 double cos(double);
@@ -63,10 +31,10 @@ void MemoryManager_TimedFree(void *);
 void DebugPrintf(const char *, ...);
 int sprintf(char *, const char *, ...);
 void *ResolveJointByName(void *, char *);
-void *Archive_GetRootJObj(void *);
+HSD_JObj *Archive_GetRootJObj(void *);
 void HSD_JObjSetFlags(void *, int);
 void HSD_JObjClearFlags(void *, int);
-void *HSD_JObjGetDObj(void *);
+HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
 unsigned char Cull_SphereVisible(Vec3f *, float);
 void PSMTXScale(Mtx, float, float, float);
 void Object_SetJObjPositionVec(void *, Vec3f *);
@@ -107,9 +75,9 @@ clLavaSplash::clLavaSplash() {
 }
 
 clLavaSplash::~clLavaSplash() {
-    if (modelA) Object_DtorWithGXSync(modelA, 1);
-    if (modelB) Object_DtorWithGXSync(modelB, 1);
-    if (modelC) Object_DtorWithGXSync(modelC, 1);
+    if (modelA) delete modelA;
+    if (modelB) delete modelB;
+    if (modelC) delete modelC;
     DebugPrintf(" DeleteMapEffect : clLavaSplash\n");
 }
 
@@ -128,14 +96,14 @@ int clLavaSplash::Spawn(float x, float y, float z, float size) {
             bursts[i].pos.y = y;
             bursts[i].pos.z = z;
             for (j = 0; j < 10; j++) {
-                float angle = 6.2831855f * lbl_80495994[randIdx];
+                float angle = 6.2831855f * g_randTable64[randIdx];
                 randIdx++;
                 if (randIdx >= 64) {
                     randIdx = 0;
                 }
                 bursts[i].sparks[j].vel.x = size * (float)sin(angle);
                 bursts[i].sparks[j].vel.z = size * (float)cos(angle);
-                bursts[i].sparks[j].vel.y = size * (1.5f + lbl_80495994[randIdx]);
+                bursts[i].sparks[j].vel.y = size * (1.5f + g_randTable64[randIdx]);
                 bursts[i].sparks[j].pos.x = x;
                 bursts[i].sparks[j].pos.y = y;
                 bursts[i].sparks[j].pos.z = z;
@@ -180,7 +148,7 @@ void clLavaSplash::Update() {
 }
 
 void clLavaSplash::Draw() {
-    SparkBurst *b;
+    LavaSparkBurst *b;
     int i;
     Mtx m;
 

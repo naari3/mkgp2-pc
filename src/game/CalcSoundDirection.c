@@ -1,28 +1,42 @@
+/* Course BGM direction, 0x80064D28..0x80064F58: the pan and volume of the
+ * course's positional BGM from the kart's place on the path, and the load
+ * and release of the course BGM blob. */
 #include "game/types/PathEntry.h"
 
-typedef struct PathPoint {
-    unsigned char pad[4];
-    float x;
-    unsigned char pad_08[4];
-    float z;
-} PathPoint;
+#include "game/types/RivalWaypoint.h"
 
-extern int lbl_806CEEF8;
-extern int lbl_806CEEFC;
-extern PathPoint *lbl_806D10E4;
+int g_soundDirLookahead = 6;
+int g_soundDirLastSegment = -1;
+int *g_courseBgmSize;          /* .sbss 0x806D10EC: the same pointer again */
+int *g_courseBgm;              /* .sbss 0x806D10E8 */
+RivalWaypoint *g_soundDirPoint;    /* .sbss 0x806D10E4 */
+int g_courseBgmLeadingZeroWords;  /* .sbss: leading empty entries */
 extern PathEntry *PathManager_GetEntrySubStruct(void *path, int index);
-extern PathPoint *Path_LookupMaxProgressOffset(void *path, int index, int depth);
+extern RivalWaypoint *Path_LookupMaxProgressOffset(void *path, int index, int depth);
 extern float (*KartDriver_GetKartRootMtx(void *kart))[4];
 extern void PSMTXCopy(float (*src)[4], float (*dst)[4]);
 extern void PSMTXMultVec(float (*mtx)[4], float *src, float *dst);
 extern double atan2(double, double);
+#include "game/MemoryManager_Alloc.h"
+extern char *GetCourseBgmFilePath(void);
+#include "game/clRom.h"
+
+/* ASSUMED to be this file's first function: a global render hook without
+ * arguments, empty in this build, that the race scenes call each frame
+ * between the collision and item passes; it stands right before
+ * CalcSoundDirection (a debug drawing of the BGM direction would fit). The
+ * file before it ends with its header functions. No exception table entry. */
+#pragma push
+void SoundDirection_DebugDraw(void) {
+}
+#pragma pop
 
 float CalcSoundDirection(void *kart, void *path, float *outVolume, int index) {
     float out[3];
     float vec[3];
     float mtx[3][4];
     PathEntry *entry;
-    PathPoint *point;
+    RivalWaypoint *point;
     int segment;
     float pan;
 
@@ -31,12 +45,12 @@ float CalcSoundDirection(void *kart, void *path, float *outVolume, int index) {
     }
     entry = PathManager_GetEntrySubStruct(path, index);
     segment = entry->maxNode;
-    if (lbl_806CEEFC != -1 && segment != lbl_806CEEFC && lbl_806CEEF8 > 3) {
-        lbl_806CEEF8--;
+    if (g_soundDirLastSegment != -1 && segment != g_soundDirLastSegment && g_soundDirLookahead > 3) {
+        g_soundDirLookahead--;
     }
-    lbl_806CEEFC = segment;
-    point = Path_LookupMaxProgressOffset(path, index, lbl_806CEEF8);
-    lbl_806D10E4 = point;
+    g_soundDirLastSegment = segment;
+    point = Path_LookupMaxProgressOffset(path, index, g_soundDirLookahead);
+    g_soundDirPoint = point;
     vec[0] = point->x;
     vec[1] = 0.0f;
     vec[2] = point->z;
@@ -57,4 +71,34 @@ float CalcSoundDirection(void *kart, void *path, float *outVolume, int index) {
     }
     *outVolume = 0.9f - 0.6f * (float)__fabs(pan);
     return pan;
+}
+
+void CourseBgm_Free(void) {
+    MemoryManager_Free(g_courseBgm);
+    g_courseBgm = 0;
+    g_courseBgmSize = 0;
+}
+
+/* Load the course BGM blob and count its leading empty 16-byte entries;
+ * without a file the pointers are cleared. Resets the direction state. */
+void CourseBgm_Load(void) {
+    char *path;
+    int *p;
+
+    path = GetCourseBgmFilePath();
+    if (path != 0) {
+        g_courseBgm = DVDFile_LoadSync(path);
+        g_courseBgmSize = g_courseBgm;
+        g_courseBgmLeadingZeroWords = 0;
+        for (p = g_courseBgm; *p == 0; p += 4) {
+            g_courseBgmLeadingZeroWords = g_courseBgmLeadingZeroWords + 1;
+        }
+    } else {
+        g_courseBgm = 0;
+        g_courseBgmSize = 0;
+        g_courseBgmLeadingZeroWords = 0;
+    }
+    g_soundDirLookahead = 6;
+    g_soundDirLastSegment = -1;
+    g_soundDirPoint = 0;
 }

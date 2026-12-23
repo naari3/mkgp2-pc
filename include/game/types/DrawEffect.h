@@ -17,7 +17,7 @@ struct DrawEffect {
     /* 0x000 */ signed char active;
     /* 0x001 */ unsigned char pad_001[0x3];
     /* 0x004 */ void *callback;  /* void (*)(DrawEffect *) */
-    /* 0x008 */ int type;        /* index into the spawn table, lbl_80419FB8 */
+    /* 0x008 */ int type;        /* index into the spawn table, g_drawEffectTypeCallbacks */
     /* 0x00C */ unsigned char pad_00C[0x4];
     /* 0x010 */ int variant;     /* which joint / colour / part */
     /* 0x014 */ VfxSlot slot;
@@ -27,7 +27,10 @@ struct DrawEffect {
     /* 0x0B0 */ float scale;
     /* 0x0B4 */ signed char state;
     /* 0x0B5 */ signed char step;
-    /* 0x0B6 */ unsigned char pad_0B6[0x13];
+    /* 0x0B6 */ unsigned char pad_0B6[0x2];
+    /* 0x0B8 */ Vec cullCenter;  /* bounding sphere tested each frame */
+    /* 0x0C4 */ float cullRadius;
+    /* 0x0C8 */ signed char inView;  /* result of the test */
     /* 0x0C9 */ signed char finished;  /* set by the owner to end the effect */
     /* 0x0CA */ unsigned char pad_0CA[0x2];
     /* 0x0CC */ union {
@@ -37,9 +40,8 @@ struct DrawEffect {
     /* 0x0D4 */ unsigned char pad_0D4[0x8];
     /* 0x0DC */ union {
         unsigned char *child;   /* first effect this one spawned */
-        DrawEffect *children[2];
+        DrawEffect *children[16];  /* effects this one spawned */
     };
-    /* 0x0E4 */ unsigned char pad_0E4[0x38];
     /* 0x11C */ struct KartDriver *driver;  /* kart the effect belongs to */
     /* 0x120 */ Vec offset;   /* from the kart or the origin; also a velocity */
     /* 0x12C */ Vec origin;
@@ -55,6 +57,32 @@ struct DrawEffect {
     /* 0x180 */ unsigned int timers[4];
     /* 0x190 */ signed char flags[4];  /* per effect: phase, character, mode */
     /* 0x194 */ unsigned char pad_194[0x38];
+};
+
+/* The members from 0x0CC on as the callbacks that take their address see
+ * them: such a callback keeps `&self->target` in a register and reaches the
+ * effects it spawned, its parameters and its timers from there. */
+typedef struct DrawEffectLinks {
+    /* 0x00 */ void *target;
+    /* 0x04 */ unsigned char pad_04[0xC];
+    /* 0x10 */ DrawEffect *children[16];
+    /* 0x50 */ struct KartDriver *driver;
+    /* 0x54 */ Vec offset;
+    /* 0x60 */ Vec origin;
+    /* 0x6C */ Vec kartPos;
+    /* 0x78 */ unsigned char pad_78[0xC];
+    /* 0x84 */ float param[6];
+    /* 0x9C */ unsigned char pad_9C[0x18];
+    /* 0xB4 */ unsigned int timers[4];
+    /* 0xC4 */ signed char flags[4];
+} DrawEffectLinks;
+
+/* The first two values of DrawEffect::state (and step): the first case of an
+ * effect's `switch (state)` binds its resources and advances (falling
+ * through); the second only waits for the per-frame code after it. */
+enum DrawEffectStatePhase {
+    DRAWEFFECT_STATE_SETUP = 0,
+    DRAWEFFECT_STATE_RUN = 1
 };
 
 #endif /* GAME_TYPES_DRAWEFFECT_H */

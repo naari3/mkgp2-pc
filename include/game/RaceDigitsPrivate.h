@@ -3,29 +3,28 @@
 #define GAME_FLOWFADERF_DEFAULT_CTOR_OUT_OF_LINE
 #include "game/FlowScene.h"
 extern "C" {
-extern const float lbl_806DBF28, lbl_806DBF2C, lbl_806DBF30, lbl_806DBF34, lbl_806DBF3C;
 extern int g_gameMode, g_countdownPhase;
 extern int RaceDigits_data_806D0860[1];
-extern float lbl_804EE8F0[3][10][2];
+extern float g_recDigitOffsets[3][10][2];
 #include "game/types/DigitPosition.h"
-extern DigitPosition lbl_804EE9E0[2][10];
+extern DigitPosition g_recDigitPanelPositions[2][10];
 #include "game/types/DigitMap.h"
-extern const DigitMap RaceDigits_rodata_803EF800;
+extern const DigitMap g_raceDigitMap;
 void PreloadResource(int);
-void *SpriteHandle_CreateDefault(ResCtrl *, int);
-void SpriteHandle_Destroy(void *);
-void SpriteHandle_SetActiveFlag(void *, int);
-void SpriteHandle_RecomputeCull(void *);
-void SpriteLayer_SetResource(void *, int);
-void SpriteHandle_SetPos(void *, float, float);
-void SpriteHandle_SetScale(void *, float, float);
+int SpriteHandle_CreateDefault(ResCtrl *, int);
+void SpriteHandle_Destroy(int);
+void SpriteHandle_SetActiveFlag(int, int);
+void SpriteHandle_RecomputeCull(int);
+void SpriteLayer_SetResource(int, int);
+void SpriteHandle_SetPos(int, float, float);
+void SpriteHandle_SetScale(int, float, float);
 void ResCtrl_Clear(ResCtrl *);
 unsigned char IsRaceStarted();
 int RecTime_GetDigit(int, float);
 }
 struct DigitPanel {
     int layer;
-    void *sprites[10];
+    int sprites[10];
     int state;
     unsigned char variant;
     VHolder<clFloatCounter> slide;
@@ -74,11 +73,11 @@ struct DigitHudBase {
 };
 struct DigitHud : DigitHudBase {
     int layer;
-    void *sprites[4];
+    int sprites[4];
     int state, mode;
     float offset,scale;
     VHolder<clFloatCounter> slide;
-    int field30;
+    int pad30;
     DigitList list;
     DigitOwner main, others[5];
     DigitHud(int,int);

@@ -1,60 +1,42 @@
 /* clFlowEntry: Draw, Update, destructor and constructor, 0x801BA318..0x801BA9A0.
  * Deferred compilation emits the definitions below in reverse source order.
- * The compiler owns the __vt__9clCGameKP, base list, RTTI records and class-name pool;
+ * The compiler owns the vtable, base list, RTTI records and class-name pool;
  * per-TU symbol bridges retain the names used by the other flow units.
  */
+#include "game/ChoicePanelClass.h"
+#include "game/ChoicePanel.h"
+#include "game/sprite/Sprite.h"
+#include "game/Rumble.h"
 #include "game/FlowScene.h"
-class EntryPad {
-public:
-    virtual ~EntryPad();
-    virtual void v0C(); virtual void v10(); virtual void v14();
-    virtual void v18(); virtual void v1C(); virtual void v20(); virtual void v24();
-    virtual void *IsPressed(int);
-};
+#include "game/types/clInputInterface.h"
 #include "game/types/ChoicePanel.h"
 #include "game/types/clFlowProcess.h"
 #include "game/singleton.h"
-struct SpriteObj {
-    char pad0[0x30];
-    SpriteObj(int, float, float, int);
-    SpriteObj(int, int, float, float, float, float, float, float);
-};
-class clFlowEntry : public clFlowProcess {
-public:
-    virtual ~clFlowEntry();
-    virtual int Update();
-    virtual void Draw();
-    clFlowEntry();
-    unsigned char done, cardMode, cardDone, clean;
-    int peers; float timeLeft; int next;
-    void *sprite, *fade;
-    ChoicePanel *card;
-};
+#include "game/types/Sprite.h"
+#include "game/types/clFlowEntry.h"
+#include "game/ChoicePanelInline.h"
 extern "C" {
-extern int lbl_8049A858[];
+/* Entry-screen animation for 0..4 peers. */
+int g_entryPeerAnimIds[5] = {6936, 6937, 6938, 6939, 7874};
 extern const float lbl_806D9968, lbl_806D996C, lbl_806D9978, lbl_806D997C;
 extern int g_gameMode, g_localPcbRole;
-void RumbleUpdate(); void card_cleaning_state_machine(); int CountPeersWithRole(int);
+void card_cleaning_state_machine(); int CountPeersWithRole(int);
 
 float PcbSyncTable_GetMyValue(); void FlowTimer_Set(float);
-void Sprite_SetAnimTime(void *, float); void Sprite_AdvanceAnim(void *, float);
-void *GetInputManager(); EntryPad *InputMgr_GetPlayer(void *, int);
-void ChoicePanel_dtor(ChoicePanel *, int); void ChoicePanel_Choose(ChoicePanel *, int, int);
-void ChoicePanel_Close(ChoicePanel *); void SetRumbleMode(int, int, int);
-void ChoicePanel_Update(ChoicePanel *, int, int); int clFlowEntry_Poll(clFlowEntry *);
+
+void *GetInputManager(); clInputInterface *InputMgr_GetPlayer(void *, int);
+
+int clFlowEntry_Poll(clFlowEntry *);
 void SetSyncTarget(int); unsigned char PCBComm_ConfirmHostLobby(); void SetTimerModeEnabled(int);
 extern InputState *g_pInputState;
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
 extern const float lbl_806D9960, lbl_806D9964, lbl_806D9970, lbl_806D9974, lbl_806D9980;
-int CountPeersWithRole(int); void InitRumbleController(int);
+int CountPeersWithRole(int);
 unsigned char ServiceEnable_Get(); unsigned char ServiceValue_Get();
 void SetLocalPcbRole(int); int SetupBgSprites(unsigned char);
-void card_send_cleaning_cmd_init(); void SetRumbleOutput(int,int); void DestroyRumbleController();
-void Sprite_Destroy(void *, int);
-void SpriteAnim_Draw(void *); void ChoicePanel_Draw(void *);
+void card_send_cleaning_cmd_init();
 }
-extern "C" void Sprite_SetAnimParam(void *, int, int);
 static inline InputState *input_state() { return SINGLETON_INSTANCE(g_pInputState); }
 
 clFlowEntry::clFlowEntry() {
@@ -66,11 +48,11 @@ clFlowEntry::clFlowEntry() {
     card = 0;
     timeLeft = PcbSyncTable_GetMyValue();
     peers = CountPeersWithRole(1);
-    sprite = new SpriteObj(0x1E5, lbl_806D9960, lbl_806D9960, 1);
-    fade = new SpriteObj(0x5B, 0, lbl_806D9970, lbl_806D9974, lbl_806D9964, lbl_806D9964, lbl_806D9960, lbl_806D9964);
+    sprite = new Sprite(0x1E5, 1, lbl_806D9960, lbl_806D9960);
+    fade = new Sprite(0x5B, 0, lbl_806D9970, lbl_806D9974, lbl_806D9964, lbl_806D9964, lbl_806D9960, lbl_806D9964);
     next = -1;
     clean = 1;
-    Sprite_SetAnimParam(sprite, 0x1B18, (short)lbl_8049A858[peers]);
+    Sprite_SetAnimParam((Sprite *)sprite, 0x1B18, (short)g_entryPeerAnimIds[peers]);
     if (!ServiceEnable_Get() || ServiceValue_Get()) {
         clean = 0;
     } else if (!g_backupData.cardRwAvailable || !g_backupData.cardRw) {
@@ -89,7 +71,7 @@ clFlowEntry::clFlowEntry() {
     if (clean) {
         card_send_cleaning_cmd_init();
     } else {
-        Sprite_SetAnimParam(sprite, 0x1B21, 0x1B20);
+        Sprite_SetAnimParam((Sprite *)sprite, 0x1B21, 0x1B20);
     }
 }
 
@@ -101,10 +83,10 @@ clFlowEntry::~clFlowEntry() {
         InputState *input = input_state();
         input->enabled = 0; input->held = 0; input->edge = 0;
     }
-    if (sprite) Sprite_SetAnimParam(sprite, (short)lbl_8049A858[peers], 0x1B18);
-    ChoicePanel_dtor(card, 1);
-    Sprite_Destroy(sprite, 1);
-    Sprite_Destroy(fade, 1);
+    if (sprite) Sprite_SetAnimParam((Sprite *)sprite, (short)g_entryPeerAnimIds[peers], 0x1B18);
+    delete card;
+    Sprite_Destroy((Sprite *)sprite, 1);
+    Sprite_Destroy((Sprite *)fade, 1);
     FlowTimer_Set(lbl_806D9980);
 }
 
@@ -113,23 +95,23 @@ int clFlowEntry::Update() {
     if (this->clean) card_cleaning_state_machine();
     int peers = CountPeersWithRole(1);
     if (this->peers != peers) {
-        if (this->sprite) Sprite_SetAnimParam(this->sprite, (short)lbl_8049A858[this->peers], (short)lbl_8049A858[peers]);
+        if (this->sprite) Sprite_SetAnimParam((Sprite *)this->sprite, (short)g_entryPeerAnimIds[this->peers], (short)g_entryPeerAnimIds[peers]);
         this->peers = peers;
     }
     this->timeLeft = PcbSyncTable_GetMyValue();
     FlowTimer_Set(this->timeLeft);
     float timeLeft = this->timeLeft;
-    if (timeLeft < lbl_806D996C && this->fade) Sprite_SetAnimTime(this->fade, lbl_806D996C - timeLeft);
-    if (this->sprite) Sprite_AdvanceAnim(this->sprite, lbl_806D9968);
+    if (timeLeft < lbl_806D996C && this->fade) Sprite_SetAnimTime((Sprite *)this->fade, lbl_806D996C - timeLeft);
+    if (this->sprite) Sprite_AdvanceAnim((Sprite *)this->sprite, lbl_806D9968);
     if (this->next == -1) {
-        EntryPad *pad = InputMgr_GetPlayer(GetInputManager(), 0);
+        clInputInterface *pad = InputMgr_GetPlayer(GetInputManager(), 0);
         if (this->cardMode) {
             int dir = 0;
-            int held = 0;
+            bool held = false;
             if (this->cardDone) {
                 int finished = this->card->Closed();
                 if (finished) {
-                    ChoicePanel_dtor(this->card, 1);
+                    delete this->card;
                     this->card = 0;
                     this->cardMode = 0;
                 }
@@ -141,13 +123,13 @@ int clFlowEntry::Update() {
                 InputState *input = GetInput();
                 if (input) {
                     dir = input->dir;
-                    held = (unsigned char)(input->held == 1);
+                    held = input->Decided();
                     if (held) SetRumbleMode(0, 1, 1);
                 }
             }
             if (this->card) ChoicePanel_Update(this->card, dir, held);
         } else if (!this->done && this->timeLeft > lbl_806D997C) {
-            if (pad->IsPressed(0x400)) {
+            if (pad->GetPressed(0x400)) {
                 SetRumbleMode(1, 1, 1);
                 this->cardMode = 1;
                 this->card = new ChoicePanel(1, 0, 9);
@@ -174,7 +156,68 @@ int clFlowEntry::Update() {
     return -1;
 }
 void clFlowEntry::Draw() {
-    if (sprite) SpriteAnim_Draw(sprite);
-    if (timeLeft < 6.0f && fade) SpriteAnim_Draw(fade);
+    if (sprite) SpriteAnim_Draw((Sprite *)sprite);
+    if (timeLeft < 6.0f && fade) SpriteAnim_Draw((Sprite *)fade);
     if (card) ChoicePanel_Draw(card);
+}
+
+/* ---- clFlowEntry_Poll (first in .text: -inline deferred emits in reverse order) ---- */
+#include "game/types/reg_args.h"
+#include "game/PCBCheck.h"
+typedef clInputInterface InputPlayer;
+
+struct CardReader {
+    char pad00[0x10];
+    int stage;
+    char pad14[4];
+    int result;
+    int GetResult() {
+        if (stage < 2) {
+            return 2;
+        }
+        return result;
+    }
+};
+
+extern "C" {
+extern int g_gameMode;
+extern const float lbl_806D9960;
+void *GetInputManager(void);
+InputPlayer *InputMgr_GetPlayer(void *mgr, int idx);
+void SetTimerModeEnabled(int enable);
+void SetLocalPcbRole(int role);
+}
+
+/* Update calls this and does not inline it: the unit is built with
+ * -inline deferred,noauto, so only functions marked inline are inlined. */
+extern "C" int clFlowEntry_Poll(clFlowEntry *self) {
+    InputPlayer *pad;
+    int peers;
+
+    if (self->next != -1) {
+        return self->next;
+    }
+    pad = InputMgr_GetPlayer(GetInputManager(), 0);
+    peers = CountPeersWithRole(1);
+    if (PcbSync_CountJoinedPcbsAdvancedKarts() <= peers) {
+        self->done = 1;
+    } else if (PcbSyncTable_GetMyValue() <= lbl_806D9960) {
+        self->done = 1;
+    } else if (self->cardMode && !self->cardDone) {
+        if (((CardReader *)self->card)->GetResult() == 1) {
+            ChoicePanel_Close(self->card);
+            self->cardDone = 1;
+        } else if (((CardReader *)self->card)->GetResult() == 0) {
+            ChoicePanel_Close(self->card);
+            self->cardDone = 1;
+            g_gameMode = 0;
+            SetTimerModeEnabled(0);
+            SetLocalPcbRole(0);
+            self->next = 9;
+        }
+    } else if (pad->GetPressed(0x2000) != 0) {
+        SetRumbleMode(0, 1, 1);
+        PCBComm_SetEntryPressed();
+    }
+    return self->next;
 }

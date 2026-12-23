@@ -5,16 +5,7 @@
 #include "game/FlowScene.h"
 
 /* Virtual input view: axis slots 0x10/0x14 return floats here. */
-struct MapDebugInput {
-    virtual void v0();
-    virtual void v1();
-    virtual float AxisX();
-    virtual float AxisY();
-    virtual float Right();
-    virtual float Left();
-    virtual unsigned char Pressed(int);
-    virtual unsigned char Held(int);
-};
+#include "game/types/clInputInterface.h"
 
 struct MapDebugCamera : VObject {
     virtual ~MapDebugCamera();
@@ -23,41 +14,57 @@ struct MapDebugCamera : VObject {
     virtual void End();
 };
 
+/* One node of the map debug path editor (0x38 bytes): four control points,
+ * the selected one, and the next node. */
 struct clPathNode {
     Vec3f points[4];
     int index;
     clPathNode *next;
+
+    clPathNode() {
+        next = 0;
+        points[0].x = 0.0f;
+        points[0].y = 0.0f;
+        points[0].z = 0.0f;
+        points[1].x = 0.0f;
+        points[1].y = 0.0f;
+        points[1].z = 0.0f;
+        points[2].x = 0.0f;
+        points[2].y = 0.0f;
+        points[2].z = 0.0f;
+        points[3].x = 0.0f;
+        points[3].y = 0.0f;
+        points[3].z = 0.0f;
+        index = 0;
+    }
     ~clPathNode() {}
+    void Append(clPathNode *n); /* clPathNode_Append */
 };
 
 extern "C" {
-extern MapDebugCamera *lbl_806D1618;
-extern clNormal3D *lbl_806D1620;
-extern unsigned int lbl_806D1614;
-extern int lbl_806D1628, lbl_806D162C, lbl_806D1630;
-extern int lbl_806D1634, lbl_806D1638;
-extern clPathNode *lbl_806D163C, *lbl_806D1640;
-extern Vec3f lbl_80677D00, lbl_80677D0C;
-extern const char lbl_80376220[];
-extern bool lbl_806CFB84;
-extern unsigned char lbl_806CFB85, lbl_806CFBA1;
+extern MapDebugCamera *g_miyazakiViewerCamera;
+extern clNormal3D *g_miyazakiViewerModel;
+extern unsigned int g_miyazakiViewerMode;
+extern int g_miyazakiViewerTool, g_miyazakiViewerPopupKind, g_miyazakiViewerFilter;
+extern int g_miyazakiAccelHeldFrames, g_miyazakiBrakeHeldFrames;
+extern clPathNode *g_miyazakiPathHead, *g_miyazakiPathCurrent;
+extern Vec3f g_miyazakiViewerEye, g_miyazakiViewerDir;
+extern bool g_miyazakiViewerDrawNormals;
+extern unsigned char g_miyazakiViewerMenuShown, g_dbgMenuActive;
 void *GetInputManager();
-MapDebugInput *InputMgr_GetPlayer(void *, int);
-unsigned char fn_8017E6A8();
+clInputInterface *InputMgr_GetPlayer(void *, int);
+unsigned char MiyazakiConsole_AddPathNode();
 void HSD_CObjSetEyePosition(void *, const Vec3f *);
 void HSD_CObjSetInterest(void *, const Vec3f *);
-extern const float lbl_806D9188, lbl_806D918C, lbl_806D9190;
-extern const float lbl_806D91A8, lbl_806D91AC;
-extern const char lbl_806D9194[5], lbl_806D919C[6], lbl_806D91A4[4];
 }
 
 static inline void MapDebugRemoveNode(clPathNode *node) {
     if (node == 0) return;
-    clPathNode *prev = lbl_806D163C;
+    clPathNode *prev = g_miyazakiPathHead;
     if (node == prev) {
-        lbl_806D163C = node->next;
+        g_miyazakiPathHead = node->next;
         delete node;
-        lbl_806D1640 = lbl_806D163C;
+        g_miyazakiPathCurrent = g_miyazakiPathHead;
         return;
     }
     while (prev->next) {
@@ -66,7 +73,7 @@ static inline void MapDebugRemoveNode(clPathNode *node) {
             clPathNode *next = p->next;
             delete p;
             prev->next = next;
-            lbl_806D1640 = prev;
+            g_miyazakiPathCurrent = prev;
             return;
         }
         prev = p;
@@ -74,24 +81,24 @@ static inline void MapDebugRemoveNode(clPathNode *node) {
 }
 
 static inline void MapDebugSelectStart() {
-    clPathNode *node = lbl_806D1640;
+    clPathNode *node = g_miyazakiPathCurrent;
     if (node) {
         node->index = 0;
-        lbl_80677D00.x = node->points[0].x;
-        lbl_80677D00.z = node->points[0].z;
+        g_miyazakiViewerEye.x = node->points[0].x;
+        g_miyazakiViewerEye.z = node->points[0].z;
     }
 }
 
-static inline void MapDebugMoveCamera(MapDebugInput *input) {
-    float axis = input->AxisX();
-    if (axis > lbl_806D9188 || axis < lbl_806D918C) {
-        if (lbl_806D1614 == 1) lbl_80677D00.x += lbl_806D9190 * axis;
-        else lbl_80677D00.x += lbl_806D9190 * axis;
+static inline void MapDebugMoveCamera(clInputInterface *input) {
+    float axis = input->GetSteering();
+    if (axis > 0.2f || axis < (-0.2f)) {
+        if (g_miyazakiViewerMode == 1) g_miyazakiViewerEye.x += 20.0f * axis;
+        else g_miyazakiViewerEye.x += 20.0f * axis;
     }
-    axis = input->AxisY();
-    if (axis > lbl_806D9188 || axis < lbl_806D918C) {
-        if (lbl_806D1614 == 1) lbl_80677D00.z -= lbl_806D9190 * axis;
-        else lbl_80677D00.y += lbl_806D9190 * axis;
+    axis = input->GetDefaultFloat();
+    if (axis > 0.2f || axis < (-0.2f)) {
+        if (g_miyazakiViewerMode == 1) g_miyazakiViewerEye.z -= 20.0f * axis;
+        else g_miyazakiViewerEye.y += 20.0f * axis;
     }
 }
 

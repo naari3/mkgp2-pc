@@ -1,7 +1,7 @@
 #ifndef GAME_GROUNDED_MOVEMENT_PRIVATE_H
 #define GAME_GROUNDED_MOVEMENT_PRIVATE_H
 #include "game/PhysicsCollisionPrivate.h"
-#include "game/AIPairPrivate.h"
+#include "game/types/AIPairRecord.h"
 
 struct GroundedController {
     char reserved0[0x23c];
@@ -20,7 +20,7 @@ struct GroundedMovementState {
     PhysicsPlainVec previous;                // 058
     unsigned char enabled;                  // 064
     char reserved65[3];
-    float speed, minimumSpeed, targetYaw, maximumSpeed, targetPitch;
+    float speed, minimumSpeed, targetMinimumSpeed, maximumSpeed, targetMaximumSpeed;
     float yaw, slip, matrixYaw;              // 07c..084
     unsigned char steeringEnabled;          // 088
     char reserved89[3];

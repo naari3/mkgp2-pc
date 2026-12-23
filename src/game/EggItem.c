@@ -11,9 +11,15 @@
  * Work area sub = self->work (ItemWorkCommon; rollSeCh = SE 200 channel).
  */
 
+#include "game/voice/RaceVoice.h"
+#include "game/GameIds.h"
 #include "game/types/ItemObject.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/types/Vec.h"
+#include "game/SpriteSlot.h"
+#include "game/ItemTracker.h"
+#include "game/ItemObjectManager.h"
+#include "game/clGame.h"
 
 /* --- extern decls: callees --- */
 extern float AngleStepTowards_Shortest(float cur, float target, float step);
@@ -38,16 +44,11 @@ extern void GetSpawnPosition(float *, float, float, float);
 static inline void GetSpawnPosition_Reordered(float x, float y, float z, float *out) { GetSpawnPosition(out, x, y, z); }
 #define GetSpawnPosition GetSpawnPosition_Reordered
 #endif
-extern int ItemAlias_HitRemapLookup(int itemId);
+#include "game/ItemAlias.h"
 extern int ItemCollision_Check(ItemObject *self);
-extern void ItemTracker_AcquireLock(ItemObject *self);
-extern void *ItemTracker_GetTargetKart(ItemObject *self);
-extern void ItemTracker_ReleaseLock(ItemObject *self);
-extern void ItemTracker_SetTrackPhase(ItemObject *self, int enable);
 extern void Item_ComputeYawRelativeApproach(float *vel, void *target, float *pos, float *outVel);
 extern void Item_InitLaunchFromKart(float k1, float k2, void *self, float *vel);
-extern float *KartDriver_GetJointByIdx(void *kart, int idx);
-extern float *KartDriver_GetKartRootMtx(void *kart);
+#include "game/KartItem.h"
 extern void Mtx44_GetTranslation_RowMajor(float *out, float *mtx);
 extern int SoundMgr_CountActiveSEInstances(int se);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
@@ -56,50 +57,73 @@ extern int SoundMgr_CountActiveSEInstances(int se);
 extern void SoundMgr_PlaySE_Positional(int se, float *pos, int ch);
 extern void SoundMgr_PlaySE_WithChannel(int se, float *pos, int ch);
 extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int enabled);
-extern void fn_801B129C(float *pos);
-extern void fn_801B14B8(void *driver, void *target);
-extern void fn_801B158C(void *driver, void *target);
-extern void fn_801B1660(void *driver, void *target);
-extern void fn_801B1D5C(void *driver, void *target, int remap, int flag);
 extern void ItemHit_Dispatch(ItemObject *self, int a, float *pos, void *target);
 extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 extern int Item_AdvanceTetherToJoint13(float anchor, float k2, float k3, void *self, float *state);
 extern void Item_PrepareHitRebound(ItemObject *self, float *pos, float *vel, int *timer);
 extern void ShellPile_Spawn(void *self, void *sub);
-extern void SpriteSlot_Container_Free(void *self);
-extern void SpriteSlot_InitNonLoop(void *slot, int animId);
-extern void SpriteSlot_SetJointVisibilityByName(void *slot, const char *name, int a, int visible);
-extern void SpriteSlot_SetTransform(void *slot, float *pos, float *rot, float scale);
 extern void Vec3_AddNormalizedXZ(void *self, float *a, float *b);
 extern void Vec3_Add_DestFirst(float *dst, float *a, float *b);
 
 /* --- extern decls: sdata2 float tuning bank --- */
-extern const float lbl_806D5E28;
-extern const float lbl_806D5E2C;
-extern const float lbl_806D5E30;
-extern const float lbl_806D5E34;
-extern const float lbl_806D5E38;
-extern const float lbl_806D5E3C;
-extern const float lbl_806D5E40;
-extern const float lbl_806D5E44;
-extern const float lbl_806D5E48;
-extern const float lbl_806D5E4C;
-extern const float lbl_806D5E50;
-extern const float lbl_806D5E54;
-extern const float lbl_806D5E58;
-extern const float lbl_806D5E5C;
-extern const float lbl_806D5E60;
-extern const float lbl_806D5E64;
-extern const float lbl_806D5E68;
-extern const float lbl_806D5E6C;
-extern const float lbl_806D5E70;
-extern const float lbl_806D5E74;
 
 /* --- extern decls: other data --- */
-extern int g_ccClass;
-extern const char lbl_8032F480[]; /* "item_goro_egg" joint name */
-extern const char lbl_8032F494[]; /* "item_goro_egg_hahen" joint name */
+extern const char g_goroEggJointName[]; /* "item_goro_egg" joint name */
+extern const char g_goroEggShardJointName[]; /* "item_goro_egg_hahen" joint name */
+
+/* Plain static helpers of EggItem_Dispatch_3B3C, inlined there: defined
+ * here, their constants open the unit's pool. */
+static void EggItem_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
+{
+    int code;
+    switch (self->step) {
+    case 0:
+        GetSpawnPosition(0.0f, 0.0f, 0.0f, &self->velocity.x);
+        self->sprite.castShadow = 0;
+        sub->u14.f = 0.0f;
+        sub->u18.f = self->scale;
+        self->step = (unsigned char)self->step + 1;
+        /* fallthrough */
+    case 1:
+        break;
+    }
+    code = Item_AdvanceTetherToJoint13(sub->u18.f, 0.087266445f, 0.087266445f, self, &sub->u14.f);
+    if (code != 0) {
+        self->sprite.animated = 0;
+        self->state = ITEM_STATE_DONE;
+        self->step = 0;
+    }
+}
+
+static void EggItem_ReboundHit(ItemObject *self, ItemWorkCommon *sub)
+{
+    Vec kartPos;
+    Vec hitVel;
+    Mtx44_GetTranslation_RowMajor((float *)&kartPos, KartDriver_GetKartRootMtx(sub->target));
+    switch (self->step) {
+    case 0:
+        Item_PrepareHitRebound(self, &sub->vel.x, &sub->anchor.x, (int *)(&sub->timers[0]));
+        self->step = (unsigned char)self->step + 1;
+        /* fallthrough */
+    case 1:
+        break;
+    }
+    if (sub->timers[0] == 0) {
+        if (sub->u00.directHit != 0) {
+            ItemHit_Dispatch(self, 0, &self->position.x, sub->target);
+        }
+        ShellPile_Spawn(self, sub);
+        self->sprite.animated = 0;
+        self->state = ITEM_STATE_DONE;
+        self->step = 0;
+    } else {
+        hitVel = sub->anchor;
+        Vec3_AddNormalizedXZ(self, &sub->vel.x, (float *)&hitVel);
+        Vec3_Add_DestFirst(&self->position.x, (float *)&kartPos, &sub->vel.x);
+        Item_DecayVelocityScalar(self, 3.0f);
+        self->rotation.x = BuildOrientationFromYaw(0.26179934f + self->rotation.x);
+    }
+}
 
 void EggItem_OnGroundDriftTick_3B3C(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -125,39 +149,39 @@ void EggItem_OnGroundDriftTick_3B3C(ItemObject *self, ItemWorkCommon *sub)
         break;
     }
     if (sub->timers[0] == 0) {
-        self->sprite.alpha = self->sprite.alpha - lbl_806D5E38;
-        if (self->sprite.alpha < lbl_806D5E28) {
+        self->sprite.alpha = self->sprite.alpha - 0.05f;
+        if (self->sprite.alpha < 0.0f) {
             self->sprite.animated = 0;
-            self->state = 3;
+            self->state = ITEM_STATE_DONE;
             self->step = 0;
             return;
         }
     }
-    self->velocity.y = self->velocity.y + lbl_806D5E3C;
-    range = (g_ccClass == 0) ? lbl_806D5E40 : lbl_806D5E44;
-    speedCap = (g_ccClass == 0) ? lbl_806D5E48 : lbl_806D5E4C;
+    self->velocity.y += -0.2f;
+    range = (g_ccClass == CCCLASS_50) ? 1.0f : 2.0f;
+    speedCap = (g_ccClass == CCCLASS_50) ? 12.0f : 17.0f;
     Item_AccelClampVelocity(self, speedCap, range);
-    self->rotation.x = BuildOrientationFromYaw(lbl_806D5E34 + self->rotation.x);
+    self->rotation.x = BuildOrientationFromYaw(0.26179934f + self->rotation.x);
     self->rotation.y =
-        AngleStepTowards_Shortest(self->rotation.y, Vec3_ToYaw(&self->velocity.x), lbl_806D5E50);
-    Item_DecayVelocityScalar(self, lbl_806D5E30);
+        AngleStepTowards_Shortest(self->rotation.y, Vec3_ToYaw(&self->velocity.x), 0.17453289f);
+    Item_DecayVelocityScalar(self, 3.0f);
     if (Item_CheckWallCollision(self, (float *)&wallResult, 0) != 0) {
         wallVec = wallResult;
-        Item_BounceOffWall(lbl_806D5E54, lbl_806D5E28, self, (float *)&wallVec, 0, 0);
+        Item_BounceOffWall(0.5f, 0.0f, self, (float *)&wallVec, 0, 0);
     }
     FAbs_FloatAsDouble(BuildOrientationFromYaw(self->rotation.x));
-    if (Item_AdvanceFallingDrop(self, lbl_806D5E30, &landed, &groundY) != 0 && landed != 0) {
-        self->velocity.y = self->velocity.y * lbl_806D5E58;
+    if (Item_AdvanceFallingDrop(self, 3.0f, &landed, &groundY) != 0 && landed != 0) {
+        self->velocity.y *= -0.1f;
         probePos = self->position;
-        pitch = Item_ProbeLateralGroundPitch((float *)&probePos, self->rotation.y, lbl_806D5E5C,
+        pitch = Item_ProbeLateralGroundPitch((float *)&probePos, self->rotation.y, 5.0f,
                                              self->position.y - groundY);
-        if (lbl_806D5E34 < FAbs_FloatAsDouble(pitch)) {
-            if (lbl_806D5E28 < pitch) {
+        if (0.26179934f < FAbs_FloatAsDouble(pitch)) {
+            if (0.0f < pitch) {
                 Vec2_RotateY(&self->velocity.x, &self->velocity.x,
-                             lbl_806D5E60 * -(pitch - lbl_806D5E34));
+                             0.1f * -(pitch - 0.26179934f));
             } else {
                 Vec2_RotateY(&self->velocity.x, &self->velocity.x,
-                             lbl_806D5E60 * -(lbl_806D5E34 + pitch));
+                             0.1f * -(0.26179934f + pitch));
             }
         }
     }
@@ -201,11 +225,11 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
         case 0:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
             self->sprite.animated = 1;
-            self->sprite.alpha = lbl_806D5E28;
+            self->sprite.alpha = 0.0f;
             self->subStep = (unsigned char)self->subStep + 1;
             /* fallthrough */
         case 1:
-            GabyouItem_BuildLocalTransformFromHandJoint(lbl_806D5E30, lbl_806D5E28, lbl_806D5E64, self, 1);
+            GabyouItem_BuildLocalTransformFromHandJoint(3.0f, 0.0f, 1.2f, self, 1);
             if (FinalLapCoinJump_CheckActiveForObject(sub->driver) != 0) {
                 self->sprite.animated = 0;
             } else {
@@ -216,14 +240,14 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
                 self->sprite.animated = 1;
                 sub->launch = 0;
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(lbl_806D5E5C, lbl_806D5E68, self, &sub->anchor.x);
+                Item_InitLaunchFromKart(5.0f, (-0.17453289f), self, &sub->anchor.x);
                 self->step = (unsigned char)self->step + 1;
                 self->subStep = 0;
                 return;
             case 2:
                 sub->launch = 0;
                 self->sprite.animated = 0;
-                self->state = 3;
+                self->state = ITEM_STATE_DONE;
                 self->step = 0;
                 return;
             }
@@ -249,24 +273,24 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
         case 1:
             break;
         }
-        self->velocity.y = self->velocity.y + lbl_806D5E3C;
-        range = (g_ccClass == 0) ? lbl_806D5E40 : lbl_806D5E44;
-        speedCap = (g_ccClass == 0) ? lbl_806D5E48 : lbl_806D5E4C;
+        self->velocity.y += -0.2f;
+        range = (g_ccClass == CCCLASS_50) ? 1.0f : 2.0f;
+        speedCap = (g_ccClass == CCCLASS_50) ? 12.0f : 17.0f;
         Item_AccelClampVelocity(self, speedCap, range);
-        fn_801B129C(&self->position.x);
-        self->rotation.x = BuildOrientationFromYaw(lbl_806D5E34 + self->rotation.x);
+        RaceVoice_OnItemMove(&self->position.x);
+        self->rotation.x = BuildOrientationFromYaw(0.26179934f + self->rotation.x);
         self->rotation.y =
-            AngleStepTowards_Shortest(self->rotation.y, Vec3_ToYaw(&self->velocity.x), lbl_806D5E50);
-        Item_DecayVelocityScalar(self, lbl_806D5E30);
+            AngleStepTowards_Shortest(self->rotation.y, Vec3_ToYaw(&self->velocity.x), 0.17453289f);
+        Item_DecayVelocityScalar(self, 3.0f);
         collision = ItemCollision_Check(self);
         switch (collision) {
         case 1:
-            fn_801B1D5C(sub->driver, ItemTracker_GetTargetKart(self),
+            RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
                         (short)ItemAlias_HitRemapLookup(self->kind), 0);
             /* fallthrough */
         case 2:
             if (collision == 2) {
-                fn_801B1660(sub->driver, ItemTracker_GetTargetKart(self));
+                RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
             }
             sub->target = ItemTracker_GetTargetKart(self);
             ItemTracker_ReleaseLock(self);
@@ -277,12 +301,12 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
             } else {
                 sub->u00.directHit = 0;
             }
-            self->state = 2;
+            self->state = ITEM_STATE_REACT;
             self->step = 0;
             self->mode = 0;
             return;
         case 3:
-            fn_801B158C(sub->driver, ItemTracker_GetTargetKart(self));
+            RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
             localVel = self->velocity;
             localPos = self->position;
             Item_ComputeYawRelativeApproach(&self->velocity.x, ItemTracker_GetTargetKart(self),
@@ -292,12 +316,12 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
             sub->timers[2] = 5;
             break;
         case 4:
-            fn_801B14B8(sub->driver, ItemTracker_GetTargetKart(self));
+            RaceVoice_OnItemResult4(sub->driver, ItemTracker_GetTargetKart(self));
             sub->target = ItemTracker_GetTargetKart(self);
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
             EggItem_StopRollSE(sub);
-            self->state = 2;
+            self->state = ITEM_STATE_REACT;
             self->step = 0;
             self->mode = 3;
             return;
@@ -311,9 +335,9 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
         if ((int)self->hitState == 2) {
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
-            GetSpawnPosition(lbl_806D5E28, lbl_806D5E28, lbl_806D5E28, &self->velocity.x);
+            GetSpawnPosition(0.0f, 0.0f, 0.0f, &self->velocity.x);
             EggItem_StopRollSE(sub);
-            self->state = 2;
+            self->state = ITEM_STATE_REACT;
             self->step = 0;
             self->mode = 4;
             return;
@@ -324,21 +348,21 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
             }
             if (sub->u00.directHit != 0) {
                 wallVec = wallResult;
-                Item_BounceOffWall(lbl_806D5E54, lbl_806D5E28, self, (float *)&wallVec, 0xcb, 3);
+                Item_BounceOffWall(0.5f, 0.0f, self, (float *)&wallVec, 0xcb, 3);
             } else {
                 ItemTracker_ReleaseLock(self);
                 self->hitState = 0;
-                GetSpawnPosition(lbl_806D5E28, lbl_806D5E28, lbl_806D5E28, &self->velocity.x);
+                GetSpawnPosition(0.0f, 0.0f, 0.0f, &self->velocity.x);
                 EggItem_StopRollSE(sub);
-                self->state = 2;
+                self->state = ITEM_STATE_REACT;
                 self->step = 0;
                 self->mode = 7;
                 return;
             }
         }
-        ratio = FAbs_FloatAsDouble(BuildOrientationFromYaw(self->rotation.x)) / lbl_806D5E6C;
-        thr = lbl_806D5E74;
-        if (Item_AdvanceFallingDrop(self, (ratio < thr) ? lbl_806D5E30 : lbl_806D5E70 * ((ratio - thr) / thr) + lbl_806D5E30, &landed, &groundY) != 0) {
+        ratio = FAbs_FloatAsDouble(BuildOrientationFromYaw(self->rotation.x)) / 0.017453289f;
+        thr = 90.0f;
+        if (Item_AdvanceFallingDrop(self, (ratio < thr) ? 3.0f : 0.20000005f * ((ratio - thr) / thr) + 3.0f, &landed, &groundY) != 0) {
             if (landed != 0) {
                 if (sub->timers[1] == 0) {
                     burstVel = self->velocity;
@@ -346,17 +370,17 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
                     DrawEffect_ItemHitOriented_Spawn((float *)&burstPos, (float *)&burstVel, 3);
                     sub->timers[1] = 3;
                 }
-                self->velocity.y = self->velocity.y * lbl_806D5E58;
+                self->velocity.y *= -0.1f;
                 probePos = self->position;
-                pitch = Item_ProbeLateralGroundPitch((float *)&probePos, self->rotation.y, lbl_806D5E5C,
+                pitch = Item_ProbeLateralGroundPitch((float *)&probePos, self->rotation.y, 5.0f,
                                                      self->position.y - groundY);
-                if (lbl_806D5E34 < FAbs_FloatAsDouble(pitch)) {
-                    if (lbl_806D5E28 < pitch) {
+                if (0.26179934f < FAbs_FloatAsDouble(pitch)) {
+                    if (0.0f < pitch) {
                         Vec2_RotateY(&self->velocity.x, &self->velocity.x,
-                                     lbl_806D5E60 * -(pitch - lbl_806D5E34));
+                                     0.1f * -(pitch - 0.26179934f));
                     } else {
                         Vec2_RotateY(&self->velocity.x, &self->velocity.x,
-                                     lbl_806D5E60 * -(lbl_806D5E34 + pitch));
+                                     0.1f * -(0.26179934f + pitch));
                     }
                 }
                 if (sub->rollSeCh < 0) {
@@ -376,7 +400,7 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
             EggItem_StopRollSE(sub);
-            self->state = 2;
+            self->state = ITEM_STATE_REACT;
             self->step = 0;
             self->mode = 9;
             return;
@@ -387,7 +411,7 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
         ItemTracker_ReleaseLock(self);
         self->hitState = 0;
         EggItem_StopRollSE(sub);
-        self->state = 2;
+        self->state = ITEM_STATE_REACT;
         self->step = 0;
         self->mode = 5;
         return;
@@ -398,81 +422,39 @@ void EggItem_Dispatch_3B3C(ItemObject *self)
 {
     Vec pos;
     Vec rot;
-    Vec hitVel;
-    Vec kartPos;
     ItemWorkCommon *sub = (ItemWorkCommon *)self->work;
-    int code;
 
     switch (self->state) {
-    case 0:
+    case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x3c);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, lbl_8032F480, 0x10, 0);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, lbl_8032F494, 0x10, 1);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, g_goroEggJointName, 0x10, 0);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, g_goroEggShardJointName, 0x10, 1);
         self->hitPriority = 4;
         self->hitState = 0;
-        self->state = 1;
+        self->state = ITEM_STATE_ACTIVE;
         self->step = 0;
         /* fallthrough */
-    case 1:
+    case ITEM_STATE_ACTIVE:
         EggItem_Tick_HeldAndHoming_3B3C(self, sub);
         break;
-    case 2:
+    case ITEM_STATE_REACT:
         switch (self->mode) {
         case 0:
-            Mtx44_GetTranslation_RowMajor((float *)&kartPos, KartDriver_GetKartRootMtx(sub->target));
-            switch (self->step) {
-            case 0:
-                Item_PrepareHitRebound(self, &sub->vel.x, &sub->anchor.x, (int *)(&sub->timers[0]));
-                self->step = (unsigned char)self->step + 1;
-                /* fallthrough */
-            case 1:
-                break;
-            }
-            if (sub->timers[0] == 0) {
-                if (sub->u00.directHit != 0) {
-                    ItemHit_Dispatch(self, 0, &self->position.x, sub->target);
-                }
-                ShellPile_Spawn(self, sub);
-                self->sprite.animated = 0;
-                self->state = 3;
-                self->step = 0;
-            } else {
-                hitVel = sub->anchor;
-                Vec3_AddNormalizedXZ(self, &sub->vel.x, (float *)&hitVel);
-                Vec3_Add_DestFirst(&self->position.x, (float *)&kartPos, &sub->vel.x);
-                Item_DecayVelocityScalar(self, lbl_806D5E30);
-                self->rotation.x = BuildOrientationFromYaw(lbl_806D5E34 + self->rotation.x);
-            }
+            EggItem_ReboundHit(self, sub);
             break;
         case 3:
-            switch (self->step) {
-            case 0:
-                GetSpawnPosition(lbl_806D5E28, lbl_806D5E28, lbl_806D5E28, &self->velocity.x);
-                self->sprite.castShadow = 0;
-                sub->u14.f = lbl_806D5E28;
-                sub->u18.f = self->scale;
-                self->step = (unsigned char)self->step + 1;
-                /* fallthrough */
-            case 1:
-                break;
-            }
-            code = Item_AdvanceTetherToJoint13(sub->u18.f, lbl_806D5E2C, lbl_806D5E2C, self, &sub->u14.f);
-            if (code != 0) {
-                self->sprite.animated = 0;
-                self->state = 3;
-                self->step = 0;
-            }
+            EggItem_TetherToKart(self, sub);
             break;
         case 4:
             ShellPile_Spawn(self, sub);
             self->sprite.animated = 0;
-            self->state = 3;
+            self->state = ITEM_STATE_DONE;
             self->step = 0;
             break;
         case 7:
             ShellPile_Spawn(self, sub);
             self->sprite.animated = 0;
-            self->state = 3;
+            self->state = ITEM_STATE_DONE;
             self->step = 0;
             break;
         case 9:
@@ -483,7 +465,7 @@ void EggItem_Dispatch_3B3C(ItemObject *self)
             break;
         }
         break;
-    case 3:
+    case ITEM_STATE_DONE:
         ItemObject_DecrementCategoryBudget(self);
         SpriteSlot_Container_Free(self);
         return;

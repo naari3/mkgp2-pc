@@ -1,0 +1,79 @@
+#ifndef GAME_TYPES_TESTPAGE_H
+#define GAME_TYPES_TESTPAGE_H
+
+/* The operator test menu (clTestMode, 0x28C bytes) as its page handlers see
+ * it: UI_PageDispatcher calls Page(self, phase, -1) with the same object for
+ * every page (phase 0 enters, 1 handles input, 2 draws), and each page keeps
+ * its own state in the fields after 0x20. */
+
+#include "game/types/OSCalendarTime.h"
+#include "game/types/PlayerData.h"
+
+struct CardCreateState;
+
+/* One step of a card reader/writer sequence; returns 1 when done. */
+typedef unsigned char (*CardRWStepFn)(void);
+
+/* A named step of a card reader/writer test sequence. */
+struct CardRWStep {
+    CardRWStepFn run;
+    const char *name;
+};
+
+/* Menu text table entry, in 14x24 character cells; ends at text == 0. */
+typedef struct MenuItem {
+    int x;
+    int y;
+    const char *text;
+} MenuItem;
+
+typedef struct TestPage {
+    void *vtbl; /* 0x00 */
+    int isJapanese; /* 0x04 */
+    int blink; /* 0x08 frames left of the selection blink */
+    int ticks; /* 0x0C */
+    int next; /* 0x10 page to switch to */
+    int pageCursor; /* 0x14 */
+    int cursor; /* 0x18 */
+    int sub; /* 0x1C */
+    int timer; /* 0x20 */
+    unsigned char pad24[0x4];
+    int coins; /* 0x28 */
+    int step; /* 0x2C */
+    int initError; /* 0x30 */
+    int variant; /* 0x34 */
+    int state; /* 0x38 */
+    int flash; /* 0x3C */
+    unsigned int lastCoin; /* 0x40 */
+    int steer; /* 0x44 */
+    int brake; /* 0x48 */
+    int accel; /* 0x4C */
+    unsigned char openedByExtra; /* 0x50 (clTestMode's constructor) */
+    unsigned char itemLamp; /* 0x51 LAMP TEST: ITEM BUTTON lamp on (StrPcb status bit 4) */
+    unsigned char cancelLamp; /* 0x52 LAMP TEST: CANCEL BUTTON lamp on (status bit 8) */
+    unsigned char pad53[0x8];
+    unsigned char failed; /* 0x5B */
+    unsigned char ready; /* 0x5C */
+    unsigned char pad5D[0x3];
+    /* 0x60..0x270: BackupData 0x64..0x274 (the captured player record and
+     * the printer counters) as CardDataCheck_UI and CardRW_ReadWriteTest_Page
+     * keep it while their card sequence runs; written back when it ends. */
+    unsigned char keptCaptured; /* 0x60 */
+    unsigned char pad61[0x3];
+    OSCalendarTime keptSavedAt; /* 0x64 */
+    PlayerData keptPlayer; /* 0x8C */
+    int keptPrintCount; /* 0x268 */
+    unsigned char keptReceiptTest; /* 0x26C */
+    unsigned char pad26D[0x3];
+    void *text; /* 0x270 */
+    struct BackupData *data; /* 0x274: &g_backupData (clTestMode's constructor) */
+    void *lampTester; /* 0x278 */
+    CardRWStepFn tick; /* 0x27C */
+    struct CardCreateState *createState; /* 0x280 */
+    int error; /* 0x284 */
+    int status; /* 0x288 */
+} TestPage;
+
+typedef char TestPage_size_check[sizeof(TestPage) == 0x28C ? 1 : -1];
+
+#endif /* GAME_TYPES_TESTPAGE_H */

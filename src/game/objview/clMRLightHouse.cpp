@@ -3,19 +3,10 @@
 
 extern "C" {
 void DebugPrintf(const char *fmt, ...);
-void Object_SetJObjPositionXYZ(void *, float, float, float);
-void Object_SetJObjRotationY(void *, float);
-void Object_RenderJObjTree(void *, int);
 }
 
-struct clMRLightHouse : clMapEffectParts {
-    clNormal3D *jobj;
-    float rot;
-    clMRLightHouse();
-    virtual ~clMRLightHouse();
-    virtual void Update();
-    virtual void Draw();
-};
+#include "game/types/clMRLightHouse.h"
+#include "game/clNormal3D.h"
 
 clMRLightHouse::clMRLightHouse() {
     DebugPrintf(" CreateMapEffect : clMRLightHouse\n");

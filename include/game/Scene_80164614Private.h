@@ -2,19 +2,18 @@
 #define GAME_SCENE_80164614_PRIVATE_H
 #include "game/types/PlayerData.h"
 #include "game/Scene_80163EF4Private.h"
-struct Env163 { char opaque[0x37c]; Env163(); };
-struct Camera163 { char opaque[0x2c]; Camera163 (float, float, int, int, void *); };
-struct Car163 { char opaque[0x118]; Car163 (int, int, float, float, float, int, int, int, int, int, int); };
-struct Path163 { char opaque[0x4e8]; Path163(void *, void *, void *, void *, void *, void *); };
-struct Scene163 { char opaque[0x3084]; Scene163(const char *); };
-struct Lakitu163 { char opaque[0x58]; Lakitu163(const char *, int, float, float, float); };
-struct Flag163 { char opaque[0xc]; Flag163(DemoSceneBase *); };
-struct Reverse163 { char opaque[0x14]; Reverse163(void *); };
-struct Banner163 { char opaque[0x10]; Banner163(void *); };
-struct Collision163 { char opaque[0x18]; Collision163(); };
-struct AI163 { char opaque[0x4]; AI163(void *, void *, int); };
-struct Select163 { char opaque[0x88]; Select163(int, int); };
-struct LoaderInit163 : LoaderTick163 { int field58; };
+struct HSD_LObj;
+#include "game/types/CourseEnvironment.h"
+#include "game/types/CarObject.h"
+#include "game/types/PathManager.h"
+#include "game/types/clCamera.h"
+#include "game/types/LakituStart.h"
+#include "game/types/JyugemuFlag.h"
+#include "game/types/JyugemuReverseFlag.h"
+#include "game/types/FinalLapBanner.h"
+#include "game/types/clObjCollChecker.h"
+#include "game/types/AISystem.h"
+#include "game/types/ItemSelect.h"
 struct DVDFile163 { char pad0[0x30]; unsigned int start, length; char pad38[4]; };
 struct DemoEntry163 { int character, cup, round, variant, reverse; const char *file; };
 struct DemoRodata163 {
@@ -32,15 +31,14 @@ extern const float Scene_80164614_rodata_80369798[255];
 extern unsigned int *HSD_RandSeedPtr;
 extern int g_gameMode, g_ccClass, g_cupId, g_longRoundFlag, g_courseVariantIdx, g_roundIndex, g_reverseRoundFlag;
 extern unsigned char g_roundItemChoices[3], g_isCommHost;
-extern int __OSCurrHeap, g_itemChoiceMode, g_spawnedKartCount, lbl_806D1050, g_kartStartSlot, g_sceneTransitionTimer;
+extern int __OSCurrHeap, g_itemChoiceMode, g_spawnedKartCount, g_vsPeerLap, g_kartStartSlot, g_sceneTransitionTimer;
 extern void *g_objCollChecker;
 extern PlayerData g_playerData;
-extern const float lbl_806D8908, lbl_806D890C, lbl_806D8910;
-extern RaceLimits163 DEMO[6][6];
+extern RaceLimits163 DEMO[8][6];
 extern float g_currentLapTime, g_lapBonusTimeDelta;
 void SpriteHandle_ResetAll();
 #include "game/types/reg_args.h"
-void fn_801E93A0();
+void EnemyItemDegu_ResetItemCycle();
 void ReplayRandCursor_Reset(REG_ARGS1(void *)); /* the callee ignores its parameter */
 void srand(unsigned int);
 void Rand_SetSeedDebug(int);
@@ -68,7 +66,7 @@ void RaceScene_ClearPlayerSlotPointers();
 void TransitionEffect_GetOrCreate();
 void CourseData_GetOrCreate(int, int, int);
 void *GetCourseDataPtr();
-void *HSD_LObjLoadDesc(void *);
+HSD_LObj *HSD_LObjLoadDesc(void *);
 void RankingTable_Init(void *);
 int GetCourseBgmEntry();
 void SoundDriver_GetOrCreate(int);
@@ -76,15 +74,15 @@ void CoinSystem_Init(int, int);
 int GetKartStartSlot(int);
 void GetStartPosition(int, float *, int, float *);
 float GetCourseStartYaw();
-void KartItem_SetShortArray34a(void *, PlayerData *);
-char *CarObject_GetTransformMatrix(void *);
-void SceneFlow_SetFlag1048(unsigned char);
+void KartItem_SetPlayerName(void *, PlayerData *);
+float *CarObject_GetTransformMatrix(void *);
+void SceneFlow_SetPlayDemoActive(unsigned char);
 void *CourseData_GetDefaultPathKey_Safe();
 const char **GetKartModelNameEntry(int, int);
-void Scene3D_GetCameraPos(DemoSceneBase *, float *, float *);
-void Scene3D_SetupProjection(DemoSceneBase *, float, float);
+void Scene3D_GetCameraPos(clCamera *, float *, float *);
+void Scene3D_SetupProjection(clCamera *, float, float);
 float RaceScene_GetPerspFovyForCup();
-void CObj_UpdatePerspParam(DemoSceneBase *, float);
+void CObj_UpdatePerspParam(clCamera *, float);
 void LakituStart_SetCountdownHoldFrames(void *, int);
 void ItemSelect_AddSlotItem(void *, int, int);
 void CourseBgm_Load();

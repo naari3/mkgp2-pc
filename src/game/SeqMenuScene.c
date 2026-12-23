@@ -1,27 +1,9 @@
 /* clMenu: deferred generation, definitions in reverse target order. */
-typedef struct MenuEntry {
-    unsigned int field0;   /* 0x0 */
-    char *label;           /* 0x4 */
-    unsigned char pad8;    /* 0x8 */
-    unsigned char hidden;  /* 0x9 */
-} MenuEntry;
-
-#include "game/types/clJobRunner.h"
-
-struct clMenu : clJobRunner {
-    virtual int Update();
-    virtual void Draw();
-    virtual ~clMenu();
-    clMenu(MenuEntry *);
-    MenuEntry *entries;
-    int count;
-    int cursor;
-    int blink;
-};
+#include "game/types/clMenu.h"
 
 void operator delete(void *) throw();
 
-/* Input player object: virtual button-state query at __vt__9clCGameKP +0x20. */
+/* Input player object: virtual button-state query at vtable +0x20. */
 struct InputObject {
     virtual unsigned char vf08();
     virtual unsigned char vf0c();
@@ -34,17 +16,13 @@ struct InputObject {
 
 extern "C" {
 
-extern void DeadCounter_Set_806d0fb8(int);
-extern void OverlayText(int, int, int, const char *, ...);
+extern void DeadCounter_SetIfPositive(int);
+#include "game/Profiler.h"
 extern InputObject **GetInputManager(void);
 extern InputObject *InputMgr_GetPlayer(InputObject **mgr, unsigned int playerIdx);
-extern void GameMode_BaseInit(void *self);
-extern void *__dt__11clJobRunnerFv(void *self, short flag);
-extern void MemoryManager_TimedFree(void *);
+#include "game/ObjectBase.h"
+#include "game/MemoryManager_Alloc.h"
 
-
-extern const char lbl_806D22C8[8];   /* header string  @ .sdata2:0x806D22C8 */
-extern const char lbl_806D22D0[3];   /* cursor string  @ .sdata2:0x806D22D0 */
 
 } // extern "C"
 
@@ -52,7 +30,7 @@ clMenu::clMenu(MenuEntry *menuEntries) {
     this->entries = menuEntries;
     this->blink = 0;
     this->count = 0;
-    while (this->entries[this->count].field0 != 0) {
+    while (this->entries[this->count].create != 0) {
         this->count++;
     }
     this->cursor = 0;
@@ -107,17 +85,17 @@ void clMenu::Draw() {
     short row;
     int i;
 
-    DeadCounter_Set_806d0fb8(0x10);
-    OverlayText(2, 1, 0, lbl_806D22C8);
+    DeadCounter_SetIfPositive(0x10);
+    OverlayText(2, 1, 0, "SeqMenu");
     row = 6;
     for (i = 0; i < this->count; i++) {
         if (this->entries[i].hidden == 0) {
-            OverlayText(2, 3, row, this->entries[i].label);
+            OverlayText(2, 3, row, this->entries[i].name);
             if (this->blink < 0x18 && this->cursor == i) {
-                OverlayText(2, 1, row, lbl_806D22D0);
+                OverlayText(2, 1, row, "=>");
             }
             row++;
         }
     }
-    DeadCounter_Set_806d0fb8(0x10);
+    DeadCounter_SetIfPositive(0x10);
 }

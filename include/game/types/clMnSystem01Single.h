@@ -1,5 +1,7 @@
 #ifndef CLMNSYSTEM01SINGLE_H
 #define CLMNSYSTEM01SINGLE_H
+
+#include "game/clsound/ClSound.h"
 /*
  * 0x8020BD68..0x8020C650: grand prix menu scene (same menuFactory state
  * machine as the battle menu, plus the class / cup preselect).
@@ -7,8 +9,8 @@
 
 #include "game/FlowScene.h"
 
-/* Scene object with a done flag (base __vt__9clCGameKP __vt__16clSceneInterface). */
-#include "game/types/SceneBase.h"
+/* Scene object with a done flag (base vtable __vt__16clSceneInterface). */
+#include "game/types/clSceneInterface.h"
 #include "game/types/clSceneInterface.h"
 
 #include "game/types/clMnSetting.h"
@@ -24,14 +26,11 @@ extern PlayerData g_playerData;
 extern int g_ccClass;
 extern int g_gameMode;
 extern int g_cupId;
-extern int lbl_806D1A30;
+extern int g_cardMode;
 void card_force_backup_now(void);
 unsigned char PlayerData_AllCupsCleared3rd(PlayerData *pd, int ccClass);
 void clMnSetting_SetCup(clMnSetting *mgr, int cup);
 int clMnLabel_Select(int sel);
-void ClSound_PlayBgmStream(int slot, int id);
-int ClSound_GetBgmVolume(void);
-void clStream_setVolume(int slot, int vol);
 void clMnLabelManager_Update(void);
 void clMnLabelManager_Free(void);
 void clMnLabelManager_Load(int arg);
@@ -41,15 +40,14 @@ void clMnTaskManager_Kill(FlowSceneList *list, int id);
 int TweenI_GetValue(clIntCounter *t);
 void TweenI_Set(clIntCounter *t, int from, int to, short dur);
 clMnSetting *clMnSetting_GetInstance(void);
-void clMnCardInfo_CopyName(clMnSetting *mgr, PlayerData *pd);
-SceneBase *clMnCard_Create(void);
-SceneBase *clEzNamCam2_Create(int chara, int arg);
-SceneBase *clCSSceneCardBrowse_Create(void);
+clSceneInterface *clMnCard_Create(void);
+clSceneInterface *clEzNamCam2_Create(int chara, int arg);
+clSceneInterface *clCSSceneCardBrowse_Create(void);
 void SpriteHandle_DrawAllLayersThunk2(void);
 void SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer);
 unsigned char ServiceEnable_Get(void);
 unsigned char ServiceValue_Get(void);
-unsigned char Sci2Card_GetByteFlag1224(void);
+unsigned char Sci2Card_IsCardInReader(void);
 int Sci2Card_GetUnpackStatusCode(void);
 }
 
@@ -75,7 +73,7 @@ static inline void SetCup(int cup) {
 struct clMnSystem01Single : clSceneInterface {
     VHolder<FlowSceneList> list;
     VHolder<clIntCounter> fade;
-    SceneBase *task;
+    clSceneInterface *task;
     int state;
     int pad_18;
     clMnSystem01Single();

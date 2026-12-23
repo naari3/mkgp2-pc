@@ -2,12 +2,8 @@
 #include "game/types/ItemWorkCommon.h"
 #include "game/types/Vec.h"
 
-extern void SpriteSlot_InitNonLoop(void *slot, int animId);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int en);
+extern unsigned char *DrawEffect_SpawnDirect(void *fn);
 extern void TripleBladeRing_Update(void);
-extern unsigned char *DrawEffect_SpawnDirect(void (*fn)(void));
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *obj);
 extern float Vec3_PitchTo(void *a, void *b);
 extern float Vec3_HorizontalYawTo(void *a, void *b);
 extern void Matrix4_Identity(float *m);
@@ -17,29 +13,30 @@ extern void Matrix4_PreMultiplyRotY(float a, float *m, float *src);
 extern void Mtx44_Translate(float *m, float *src, Vec *v);
 extern void DbgScene_CopyMatrix3x4Transpose(void *dst, float *src);
 extern void TripleBladeRing_SetWorldYaw(unsigned char *e, void *mtx, float yaw);
-extern void SpriteSlot_Container_Free(ItemObject *self);
-extern unsigned char lbl_805DF3D0[];
-extern float lbl_806D6BF0;
-extern float lbl_806D6BF4;
+#include "game/types/CameraView.h"
+#include "game/Item.h"
+#include "game/SpriteSlot.h"
+#include "game/ItemObjectManager.h"
+extern CameraView g_drawEffectCamera;
 
 void Item_Tick_Magnet(ItemObject *self)
 {
     ItemWorkCommon *w = (ItemWorkCommon *)self->work;
     Vec pos;
     float m[16];
-    unsigned char *cam;
+    Vec *cam;
 
     switch (self->state) {
-    case 0:
+    case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x94);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
         self->sprite.animated = 1;
-        self->sprite.alpha = lbl_806D6BF0;
+        self->sprite.alpha = 0.0f;
         w->fx = DrawEffect_SpawnDirect(TripleBladeRing_Update);
-        self->state = 1;
-    case 1:
-        GabyouItem_BuildLocalTransformFromHandJoint(lbl_806D6BF4, lbl_806D6BF0, lbl_806D6BF4, self, 1);
-        cam = lbl_805DF3D0 + 0x80;
+        self->state = ITEM_STATE_ACTIVE;
+    case ITEM_STATE_ACTIVE:
+        GabyouItem_BuildLocalTransformFromHandJoint(1.0f, 0.0f, 1.0f, self, 1);
+        cam = &g_drawEffectCamera.eye;
         self->rotation.x = Vec3_PitchTo(cam, &self->position);
         self->rotation.y = Vec3_HorizontalYawTo(cam, &self->position);
         Matrix4_Identity(m);
@@ -58,7 +55,7 @@ void Item_Tick_Magnet(ItemObject *self)
             if (self->sprite.animated) {
                 TripleBladeRing_SetWorldYaw(w->fx, self->sprite.matrix, self->sprite.alpha);
             } else {
-                TripleBladeRing_SetWorldYaw(w->fx, self->sprite.matrix, lbl_806D6BF0);
+                TripleBladeRing_SetWorldYaw(w->fx, self->sprite.matrix, 0.0f);
             }
         }
         if (w->launch) {

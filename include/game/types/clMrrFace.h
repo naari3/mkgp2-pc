@@ -1,84 +1,65 @@
 #ifndef GAME_CLMRRFACE_H
 #define GAME_CLMRRFACE_H
 #include "game/FlowScene.h"
+#include "game/GameIds.h"
 
-struct RivalRender {
-    char pad000[0x1e8];
-    int active;
-    char pad1ec[8];
-    int slot, character;
-    char pad1fc[0x40];
-    int lap;
-};
-struct RivalPathEntry {
-    int field00, id;
-    char pad08[0x88];
-    RivalRender *kart;
-};
+#include "game/types/clFaceEffect.h"
+#include "game/types/PathEntry.h"
 struct RivalPath;
-/* The face mark (FaceEffect.cpp), seen whole. */
-struct clFaceEffect {
-    char opaque[0x60];
-    clFaceEffect(RivalRender *, int);
-};
 struct clMrrFace {
     virtual ~clMrrFace();
-    RivalRender *render;
+    KartDriver *render;
     int layer;
     unsigned char active;
     float x, y, scale;
     unsigned char flip;
     int resource, alias, variant, texture;
-    VObject *field30, *field34;
-    VObject *item;  /* clMrrItem */
-    VObject *mark;  /* clFaceEffect */
-    clMrrFace(RivalRender *, int);
+    struct clMrrCaution *caution; /* pulsing warning over the face (ItemPanel_DrawCaution) */
+    VObject *unusedObject;
+    struct clMrrItem *item;       /* the item the rival holds */
+    clFaceEffect *mark;
+    clMrrFace(KartDriver *, int);
 };
 struct RivalPosition { float x, y, z; };
-struct RivalWaypoint { int flags; float x, y, z; };
+#include "game/types/RivalWaypoint.h"
 extern "C" {
 int Path_GetTotalCount(RivalPath *);
 RivalWaypoint *Path_GetWaypointPtr(RivalPath *, int);
 int Waypoint_FindNearest(RivalPath *, int, float, float, float, float);
 void *GetPlayerCarObject();
 float *CarObject_GetTransformMatrix(void *);
-RivalRender *CarObject_GetRenderObj(void *);
-float *KartDriver_GetKartRootMtx(RivalRender *);
-extern const float lbl_806DBE80, lbl_806DBE84, lbl_806DBE88;
-extern const float lbl_806DBE8C, lbl_806DBE90, lbl_806DBE98;
-extern const float lbl_806DBE9C, lbl_806DBEA0, lbl_806DBEA4;
+KartDriver *CarObject_GetRenderObj(void *);
+float *KartDriver_GetKartRootMtx(KartDriver *);
 extern int g_countdownPhase, g_gameMode, g_roundIndex, g_cupId;
-extern const float lbl_806DBE60, lbl_806DBE64;
 #include "game/types/tween_set_order.h"
 void Tween_Set(clCounterInterface *, int, float, float);
 float Tween_GetValue(clCounterInterface *);
 void ReleaseResource(int);
-int fn_8023DBEC(int);
+int Item_GetResourceId(int);
 void *GetEnemyParam();
 int *AI_GetItemList(void *, int, int, int, int);
 }
 extern "C" {
-RivalPathEntry *PathManager_GetEntrySubStruct(RivalPath *, int);
+PathEntry *PathManager_GetEntrySubStruct(RivalPath *, int);
 int GetDisplayBufferIndex();
 unsigned char FaceEffect_GetRes(int *, int *, int *, int, int, unsigned char);
 unsigned char FaceEffect_GetSlotRes(int *, int *, int *, int, int);
 int FaceEffect_GetNameRes(int, int, int);
 unsigned char FaceEffect_IsEmblemId__Fi(int);
-extern const float lbl_806DBE94;
 }
-inline clMrrFace::clMrrFace(RivalRender *render_, int layer_) :
+inline clMrrFace::clMrrFace(KartDriver *render_, int layer_) :
     render(render_), layer(layer_), active(0),
-    x(lbl_806DBE64), y(lbl_806DBE64), scale(lbl_806DBE94),
-    field30(0), field34(0), item(0) {
-    mark = (VObject *)new clFaceEffect(render_, layer_);
+    x(0.0f), y(0.0f), scale(0.4f),
+    caution(0), unusedObject(0), item(0) {
+    mark = new clFaceEffect(render_, layer_);
     variant = render_->slot;
-    if (g_gameMode == 0) {
-        if (!FaceEffect_GetRes(&alias, &resource, &texture, variant, render_->character, 0)) {
-            resource = FaceEffect_GetNameRes(6, render_->character, 0);
+    if (g_gameMode == GAMEMODE_GP) {
+        if (!FaceEffect_GetRes(&alias, &resource, &texture, variant, render_->chara, 0)) {
+            resource = FaceEffect_GetNameRes(6, render_->chara, 0);
         }
-    } else if (g_gameMode == 2) {
-        if (!FaceEffect_GetSlotRes(&alias, &resource, &texture, variant, render_->character)) {
-            resource = FaceEffect_GetNameRes(6, render_->character, 0);
+    } else if (g_gameMode == GAMEMODE_VS) {
+        if (!FaceEffect_GetSlotRes(&alias, &resource, &texture, variant, render_->chara)) {
+            resource = FaceEffect_GetNameRes(6, render_->chara, 0);
         }
     }
     flip = FaceEffect_IsEmblemId__Fi(resource);

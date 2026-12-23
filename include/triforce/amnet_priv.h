@@ -16,12 +16,7 @@ typedef struct NetTrace {
     /* 0x10 */ u8 data[0x20];
 } NetTrace;
 
-typedef struct NetPacket {
-    /* 0x00 */ u8 id;
-    /* 0x01 */ u8 sub;
-    /* 0x02 */ u16 flags;
-    /* 0x04 */ u8 body[0x1C];
-} NetPacket;
+#include "triforce/net_packet.h"
 
 typedef struct NetChan {
     /* 0x00 */ NetPacket rx;
@@ -45,7 +40,7 @@ typedef struct NetState {
     /* 0x00 */ u32 numDev;
     /* 0x04 */ NetDev dev[2];
     /* 0x24 */ u32 param;
-    /* 0x28 */ u32 unk28;
+    /* 0x28 */ u32 pad28;
     /* 0x2C */ void* cb[4];
     /* 0x3C */ u8 pad3C[0x14];
     /* 0x50 */ u32 base[2];
@@ -60,7 +55,7 @@ typedef struct NetState {
     /* 0xB4 */ u32 txCount;
     /* 0xB8 */ NetSendHook sendHook;
     /* 0xBC */ OSSemaphore sem;
-    /* 0xC8 */ u32 unkC8;
+    /* 0xC8 */ u32 timeout;
     /* 0xCC */ OSSemaphore irqSem;
 } NetState;
 
@@ -89,16 +84,16 @@ extern BOOL AmExi_WriteControl(s32 chan, u32 dev, u16 data);
 extern void AmExi_SetExiCallback(s32 chan, EXICallback callback);
 extern void AmSrv_InitLinkA(u32* cfg);
 extern void AmSrv_InitLinkB(u32* cfg);
-extern void fn_80291098(u8 ch);
+extern void AmSrv_SetStateWords9And10(u8 ch);
 extern void AmSrv_WriteMemBlock(u8 ch);
 extern void AmSrv_ReadMemBlock(u8 ch);
 extern void AmSrv_ReadStateWord(u8 ch);
-extern void fn_802913CC(u8 ch);
+extern void AmSrv_SetStateWord7(u8 ch);
 extern void AmSrv_WriteMem32(u8 ch);
 extern void AmSrv_ReadMem32(u8 ch);
 extern void AmSrv_SetMemBase(u8 ch);
-extern void fn_80291690(u8 ch);
-extern void fn_802916E4(u8 ch);
+extern void AmSrv_SetStateFlags_Cmd3(u8 ch);
+extern void AmSrv_SetStateFlags_Cmd2(u8 ch);
 extern void AmSrv_Ack(u8 ch);
 extern void AcSock_Init(u32* cfg);
 extern BOOL AmSys_ExiRelease(s32);
@@ -121,10 +116,10 @@ extern u32 amnet_nm3_bss_806D1E40;
 extern u32 g_amNetTraceSeq;
 extern void (*g_amNetIrqHandlers[5])(void);
 extern void (*g_amNetAfterSendHandlers[5])(void);
-extern const u32 amnet_setup_nm_rodata_803F2798[10];
-extern const NetHandler amnet_setup_nm_rodata_803F2828[12];
-extern const NetHandler amnet_setup_nm_rodata_803F2858[4];
-extern const NetDispatch amnet_nm3_rodata_803F2868[3];
+extern const u32 kNetSockCfgKind1[10];
+extern const NetHandler kAmSrvHandlers0000[12];
+extern const NetHandler kAmSrvHandlers0300[4];
+extern const NetDispatch kAmSrvDispatch[3];
 extern const u8 lbl_806DC930[3];
 extern const char lbl_806DC934[5];
 
@@ -268,7 +263,7 @@ static inline void FreeChan(NetChan* c) {
 
 static inline NetHandler GetHandler(u16 cmd) {
     const NetDispatch* d;
-    for (d = amnet_nm3_rodata_803F2868; d->fns != NULL; d++) {
+    for (d = kAmSrvDispatch; d->fns != NULL; d++) {
         if ((cmd & 0x7F00) == d->key) {
             u8 idx = cmd;
             if (idx < d->count) {

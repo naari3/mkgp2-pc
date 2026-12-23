@@ -10,22 +10,22 @@ typedef struct SceneCleanupNode {
     char _pad8[0xC];
 } SceneCleanupNode;
 
-extern SceneCleanupNode SceneFlow_InitCleanupList_bss_805987B8;
-extern SceneCleanupNode SceneFlow_InitCleanupList_bss_805987CC;
-extern int SceneFlow_SetCleanupTag_bss_806D1040;
-extern unsigned char lbl_806D1048;
+SceneCleanupNode g_sceneCleanupTail;
+SceneCleanupNode g_sceneCleanupHead;
+int g_sceneFlowCleanupTag;
+extern unsigned char g_playDemoActive;
 
 int SceneFlow_DefaultGetZero(void) {
     return 0;
 }
 
 void SceneFlow_SetCleanupTag(int tag) {
-    SceneFlow_SetCleanupTag_bss_806D1040 = tag;
+    g_sceneFlowCleanupTag = tag;
 }
 
 void SceneFlow_InitCleanupList(void) {
-    SceneCleanupNode *first = &SceneFlow_InitCleanupList_bss_805987B8;
-    SceneCleanupNode *last = &SceneFlow_InitCleanupList_bss_805987CC;
+    SceneCleanupNode *first = &g_sceneCleanupHead;
+    SceneCleanupNode *last = &g_sceneCleanupTail;
 
     first->next = 0;
     first->prev = last;
@@ -33,6 +33,8 @@ void SceneFlow_InitCleanupList(void) {
     last->prev = 0;
 }
 
-void SceneFlow_SetFlag1048(unsigned char flag) {
-    lbl_806D1048 = flag;
+/* Set while clCSScenePlayDemo runs its attract race. PathManager then keeps
+ * re-ranking karts that have already reached the goal. */
+void SceneFlow_SetPlayDemoActive(unsigned char flag) {
+    g_playDemoActive = flag;
 }

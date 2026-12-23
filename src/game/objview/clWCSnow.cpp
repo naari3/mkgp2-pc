@@ -1,97 +1,59 @@
 // clWCSnow: compiler-emitted RTTI and virtual table, deferred function order.
+#include "game/miyazakishare/DListUtil.h"
 #include "game/objview/part_render_private.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/size_t.h"
 void *operator new(size_t);
 void operator delete(void *) throw();
-struct PartTable { void *data; PartTable(const void *, int); };
-struct ViewParticle {
-    unsigned char active;
-    unsigned char pad[3];
-    float x, y, depth, alpha;
-    float speed, amplitude, angle, angularSpeed;
-};
-struct clWCSnow : clMapEffectParts {
-    clNormal3D *model;
-    PartTable *table;
-    ViewParticle *particles;
-    int delay;
-    unsigned char reset, enabled;
-    unsigned char pad16[2];
-    Vec3f position;
-    int randomX, randomY, randomParam, randomDelay;
-    clWCSnow();
-    virtual ~clWCSnow();
-    virtual void Update();
-    virtual void Draw();
-};
+#include "game/types/ZoneVolume.h"
+#include "game/types/clWCSnow.h"
 extern "C" {
-void CObj_LoadProjMatrix(void *, Vec3f *);
-void CObj_ApplyScissor(void *, Vec3f *);
-unsigned char Contains__10ZoneVolumeFP5Vec3f(void *, Vec3f *);
-void Vec3_Subtract(const Vec3f *, const Vec3f *, Vec3f *);
+void CObj_GetEyePosition(void *, Vec3f *);
+void CObj_GetInterest(void *, Vec3f *);
 void Vec3_Normalize(const Vec3f *, Vec3f *);
 float Vec3_Dot(const Vec3f *, const Vec3f *);
-float LUT_Sin12Bit(float);
-extern float lbl_80495994[];
-extern float lbl_80495A94[];
+extern float g_randTable64[];
+extern float g_randTable48[];
 void Object_DtorWithGXSync(void *, int);
-void ZoneList_dtor(void *, int);
 void MemoryManager_Free(void *);
-extern const float lbl_806D95F0;
 void clNormal3D_SetFlags(clNormal3D *, unsigned int, int);
 void *AllocArray(unsigned long);
 }
-extern "C" const Vec3f lbl_8037DA90[2][5] = {
-  {
-    {154.16258239746094f, 0.0f, -3856.409423828125f},
-    {2851.61767578125f, 0.0f, -3856.40966796875f},
-    {2851.617431640625f, 0.0f, -2856.40966796875f},
-    {154.16261291503906f, 0.0f, -2856.409423828125f},
-    {0.0f, 0.0f, 0.0f}
-  },
-  {
-    {2431.533203125f, 0.0f, -3633.733642578125f},
-    {3803.733154296875f, 0.0f, -4088.46630859375f},
-    {4258.4658203125f, 0.0f, -2716.266357421875f},
-    {2886.265869140625f, 0.0f, -2261.53369140625f},
-    {0.0f, 0.0f, 0.0f}
-  }
+static const ZoneSrc sSnowZones[2] = {
+    {{{154.16258f, 0.0f, -3856.4094f}, {2851.6177f, 0.0f, -3856.4097f}, {2851.6174f, 0.0f, -2856.4097f}, {154.16261f, 0.0f, -2856.4094f}}, 0, 0.0f, 0.0f},
+    {{{2431.5332f, 0.0f, -3633.7336f}, {3803.7332f, 0.0f, -4088.4663f}, {4258.466f, 0.0f, -2716.2664f}, {2886.2659f, 0.0f, -2261.5337f}}, 0, 0.0f, 0.0f},
 };
-#define lbl_8037DB28 " DeleteMapEffect : clWCSnow\n"
-#define lbl_8037DB48 " CreateMapEffect : clWCSnow\n"
-#define lbl_8037DB68 "ef_snow.dat"
 clWCSnow::clWCSnow() {
     int i;
-    DebugPrintf(lbl_8037DB48);
+    DebugPrintf(" CreateMapEffect : clWCSnow\n");
     model = 0;
     table = 0;
     particles = 0;
     delay = 0;
     reset = 1;
     enabled = 0;
-    position.x = lbl_806D95F0;
-    position.y = lbl_806D95F0;
-    position.z = lbl_806D95F0;
+    position.x = 0.0f;
+    position.y = 0.0f;
+    position.z = 0.0f;
     randomX = 0;
     randomY = 0;
     randomParam = 0;
     randomDelay = 0;
-    model = new clNormal3D(lbl_8037DB68, 1);
+    model = new clNormal3D("ef_snow.dat", 1);
     clNormal3D_SetFlags(model, 0x40000000, 0);
-    table = new PartTable(lbl_8037DA90, 2);
-    particles = (ViewParticle *)AllocArray(50 * sizeof(ViewParticle));
+    table = new ZoneVolume(sSnowZones, 2);
+    particles = (SnowParticle *)AllocArray(50 * sizeof(SnowParticle));
     for (i = 0; i < 50; i++) {
         particles[i].active = 0;
     }
 }
 clWCSnow::~clWCSnow() {
-    Object_DtorWithGXSync(model, 1);
-    ZoneList_dtor(table, 1);
+    delete model;
+    delete table;
     MemoryManager_Free(particles);
-    DebugPrintf(lbl_8037DB28);
+    DebugPrintf(" DeleteMapEffect : clWCSnow\n");
 }
-static inline ViewParticle *FindFree(clWCSnow *o) {
+static inline SnowParticle *FindFree(clWCSnow *o) {
     int i;
     for (i = 0; i < 50; i++) {
         if (o->particles[i].active == 0) return &o->particles[i];
@@ -100,28 +62,28 @@ static inline ViewParticle *FindFree(clWCSnow *o) {
 }
 static inline float RandomX(clWCSnow *o, float lo, float hi) {
     if (o->randomX >= 64) o->randomX = 0;
-    return (hi - lo) * lbl_80495994[o->randomX++] + lo;
+    return (hi - lo) * g_randTable64[o->randomX++] + lo;
 }
 static inline float RandomY(clWCSnow *o, float lo, float hi) {
     if (o->randomY >= 48) o->randomY = 0;
-    return (hi - lo) * lbl_80495A94[o->randomY++] + lo;
+    return (hi - lo) * g_randTable48[o->randomY++] + lo;
 }
 static inline float RandomDelay(clWCSnow *o, float lo, float hi) {
     if (o->randomDelay >= 64) o->randomDelay = 0;
-    return (hi - lo) * lbl_80495994[o->randomDelay++] + lo;
+    return (hi - lo) * g_randTable64[o->randomDelay++] + lo;
 }
 static inline float RandomParam(clWCSnow *o, float lo, float hi) {
     if (o->randomParam >= 48) o->randomParam = 0;
-    return (hi - lo) * lbl_80495A94[o->randomParam++] + lo;
+    return (hi - lo) * g_randTable48[o->randomParam++] + lo;
 }
 
 static inline void UpdateParticles(clWCSnow *o, float motion) {
     {
         int j;
-        ViewParticle *q;
+        SnowParticle *q;
         int offset;
-        for (j = 0, offset = 0; j < 50; offset += sizeof(ViewParticle), j++) {
-            q = (ViewParticle *)((char *)o->particles + offset);
+        for (j = 0, offset = 0; j < 50; offset += sizeof(SnowParticle), j++) {
+            q = (SnowParticle *)((char *)o->particles + offset);
             if (q->active) {
                 float speed;
                 q->angle += q->angularSpeed;
@@ -155,7 +117,7 @@ static inline void UpdateParticles(clWCSnow *o, float motion) {
 void clWCSnow::Update() {
     clWCSnow *o = this;
     int i;
-    ViewParticle *p;
+    SnowParticle *p;
     unsigned char wasEnabled;
     void *scene;
     float motion = 0.0f;
@@ -163,19 +125,19 @@ void clWCSnow::Update() {
     scene = GetCourseScene3D();
     if (scene == 0) return;
     if (o->reset) {
-        CObj_LoadProjMatrix(scene, &o->position);
+        CObj_GetEyePosition(scene, &o->position);
         o->reset = 0;
     } else {
         Vec3f oldPosition;
         Vec3f eye;
         Vec3f delta;
         Vec3f direction;
-        o->enabled = Contains__10ZoneVolumeFP5Vec3f(o->table, &o->position);
+        o->enabled = o->table->Contains(&o->position);
         oldPosition.x = o->position.x;
         oldPosition.y = o->position.y;
         oldPosition.z = o->position.z;
-        CObj_LoadProjMatrix(scene, &o->position);
-        CObj_ApplyScissor(scene, &eye);
+        CObj_GetEyePosition(scene, &o->position);
+        CObj_GetInterest(scene, &eye);
         Vec3_Subtract(&o->position, &oldPosition, &delta);
         Vec3_Subtract(&eye, &o->position, &direction);
         if (delta.x != 0.0f || delta.y != 0.0f || delta.z != 0.0f) {
@@ -229,7 +191,7 @@ void clWCSnow::Update() {
 }
 void clWCSnow::Draw() {
     clWCSnow *o = this;
-    ViewParticle *p;
+    SnowParticle *p;
     void *scene;
     int i;
     Mtx *view;

@@ -1,5 +1,7 @@
 #ifndef DNFLASH_PRIVATE_H
 #define DNFLASH_PRIVATE_H
+
+#include "game/miyazakishare/DListUtil.h"
 #include "game/types/size_t.h"
 /*
  * 0x802280F8..0x80228FB0: clDNFlash (Dino Dino Jungle camera flashes),
@@ -13,107 +15,59 @@
  * initializer, Max<float> / Min<float> follow it).
  */
 
+extern "C++" {
 void *operator new(size_t size);
 void operator delete(void *p) throw();
+}
 
 typedef float Mtx[3][4];
 
 #include "game/types/Vec3f.h"
 
-struct HSD_JObj {
-    char pad00[8];
-    HSD_JObj *next;
-    HSD_JObj *parent;
-    HSD_JObj *child;
-    unsigned int flags;
-    char pad18[0x38 - 0x18];
-    Vec3f translate;
-};
+#include "game/types/HSD_JObj.h"
 
 #include "game/types/clNormal3D.h"
 
-struct KartRender;
+struct KartDriver;
 
 #include "game/types/GXChannel.h"
 
 #include "game/types/FlashPoint.h"
 
-struct FlashPart {
-    unsigned char active;
-    float scale;
-    float alpha;
-    float dscale;
-    int life;
-    FlashPoint *owner;
-    void Tick();
-    void Start(FlashPoint *pt);
-};
-
-struct FlashPartObj : FlashPart {
-    FlashPartObj();
-};
+#include "game/types/FlashPart.h"
 
 struct TriggerBox {
     Vec3f a;
     Vec3f b;
 };
 
-#include "game/types/clMapEffectParts.h"
-
-class clDNFlash : public clMapEffectParts {
-public:
-    clNormal3D *fx;
-    int timer;
-    unsigned char inside;
-    int burst;
-    int counts[9];
-    FlashPoint points[9][30];
-    FlashPart parts[20];
-    FlashPart *free[2];
-
-    clDNFlash();
-    virtual ~clDNFlash();
-    virtual void Update();
-    virtual void Draw();
-    unsigned char Check();
-    void Spawn();
-};
+#include "game/types/clDNFlash.h"
 
 extern "C" {
-extern KartRender *g_playerRenderObj;
+extern KartDriver *g_playerRenderObj;
 extern int g_longRoundFlag;
 extern int g_reverseRoundFlag;
-extern const char lbl_806DB4A4[7];
-extern const char lbl_806DB4AC[5];
-extern const float lbl_806DB490;
-extern const int lbl_806DB494;
-extern const float lbl_806DB498;
-extern const float lbl_806DB49C;
-extern const float lbl_806DB4A0;
-extern const Vec3f lbl_804EE008[4];
-extern const Vec3f lbl_804EE038[4];
+extern const Vec3f g_dnFlashAreaMin[4];
+extern const Vec3f g_dnFlashAreaMax[4];
 void __assert(const char *file, int line, const char *cond);
 HSD_JObj *Archive_GetRootJObj(clNormal3D *m);
-void *HSD_JObjGetDObj(HSD_JObj *jobj);
+HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
-void JObjTree_SetMObjBufferPreset(HSD_JObj *jobj, int on);
 float (*Object_GetJObjLocalMatrix(clNormal3D *m))[4];
 void Object_DtorWithGXSync(clNormal3D *m, int flag);
 void Object_SetColorAlphaOnly(clNormal3D *m, float alpha, int idx);
 void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXMultVec(float (*m)[4], Vec3f *src, Vec3f *dst);
-const float *KartDriver_GetKartRootMtx(KartRender *k);
-float *KartMovement_GetVelocityPtr(KartRender *k);
+const float *KartDriver_GetKartRootMtx(KartDriver *k);
+float *KartMovement_GetVelocityPtr(KartDriver *k);
 void DebugPrintf(const char *fmt, ...);
 int rand(void);
 }
 
-extern const unsigned int DNFlash_tail_rodata_803D0390[0x102];
-extern const float DNFlash_tail_rodata_803D0798[3];
-extern const float lbl_803D07A4[3];
-extern const float lbl_803D07B0[3];
-extern const TriggerBox DNFlash_tail_rodata_803D07BC[4];
-
+extern const float g_dnFlashScales[3];
+extern const float g_dnFlashAreaX[3];
+extern const float g_dnFlashAreaZ[3];
+extern const TriggerBox g_dnFlashTriggerBoxes[4];
 
 template <class T> T Min(const T &a, const T &b) {
     return a < b ? a : b;
@@ -123,13 +77,13 @@ static inline int AreaIndex(float x, float z) {
     int ix = -1;
     int iz = ix;
     for (int i = 0; i < 3; i++) {
-        if (x < lbl_803D07A4[i]) {
+        if (x < g_dnFlashAreaX[i]) {
             ix = i;
             break;
         }
     }
     for (int i = 0; i < 3; i++) {
-        if (z > lbl_803D07B0[i]) {
+        if (z > g_dnFlashAreaZ[i]) {
             iz = i;
             break;
         }
@@ -144,13 +98,13 @@ static inline int AreaIndexV(const Vec3f &p) {
     int ix = -1;
     int iz = ix;
     for (int i = 0; i < 3; i++) {
-        if (p.x < lbl_803D07A4[i]) {
+        if (p.x < g_dnFlashAreaX[i]) {
             ix = i;
             break;
         }
     }
     for (int i = 0; i < 3; i++) {
-        if (p.z > lbl_803D07B0[i]) {
+        if (p.z > g_dnFlashAreaZ[i]) {
             iz = i;
             break;
         }
@@ -163,7 +117,7 @@ static inline int AreaIndexV(const Vec3f &p) {
 
 static inline void GetTranslation(HSD_JObj *jobj, Vec3f *out) {
     if (jobj == 0) {
-        __assert(lbl_806DB4A4, 0x3E4, lbl_806DB4AC);
+        __assert("jobj.h", 0x3E4, "jobj");
     }
     *out = jobj->translate;
 }
@@ -181,6 +135,5 @@ static inline HSD_JObj *JObjChild(HSD_JObj *jobj) {
     }
     return jobj->child;
 }
-
 
 #endif

@@ -14,7 +14,7 @@
  * game/NamCamCounters.h and types/clCounterInterface.h are the variants with
  * inline destructors, for the units that emit the tables.
  */
-/* Fade helper owned by clMnCardT0Interface+0x14 (dtor dtor_801F2724). */
+/* Fade helper owned by clMnCardT0Interface+0x14 (dtor __dt__23VHolder<12clIntCounter>Fv). */
 struct clCounterInterface {
     virtual ~clCounterInterface();
     short duration; /* frames the tween runs */
@@ -32,7 +32,7 @@ struct clCounterInterface {
 
 extern "C" const float lbl_806DA880;
 
-/* Fade helper variant with three floats (__vt__9clCGameKP __vt__14clFloatCounter). */
+/* Fade helper variant with three floats (vtable __vt__14clFloatCounter). */
 struct clFloatCounter : clCounterInterface {
     float x;
     float y;

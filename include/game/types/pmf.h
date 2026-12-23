@@ -8,6 +8,7 @@
  *   PMF_OF(&Class::Method)                 the constant
  *   PMF_OF_AS(Type, &Derived::Method)      the constant as a PMF_TYPE of a base class
  *   PMF_IS_SET(pmf)                        (pmf) as a condition: not null
+ *   PMF_CLEAR(pmf)                         pmf = 0
  *
  * Under MWCC these are exactly the plain C++ forms. MWCC's pointer to member
  * function is 12 bytes:
@@ -31,6 +32,7 @@
 #define PMF_OF(method) (method)
 #define PMF_OF_AS(Type, method) ((Type)(method))
 #define PMF_IS_SET(pmf) (pmf)
+#define PMF_CLEAR(pmf) ((pmf) = 0)
 
 #else
 
@@ -39,7 +41,7 @@ struct PortPmfRaw {
     int vtableOffset; /* < 0: not virtual */
     union {
         void *func;      /* not virtual: the function */
-        int vptrOffset;  /* virtual: where the object keeps its __vt__9clCGameKP pointer */
+        int vptrOffset;  /* virtual: where the object keeps its vtable pointer */
     } u;
 };
 
@@ -81,7 +83,7 @@ template <class C, class R, class A1, class A2, class A3> struct PortPmfBound<R 
 };
 
 /* What MWCC's call sequence does: adjust `this`, then take the function from
- * the record or from the object's __vt__9clCGameKP (the port build keeps MWCC-layout
+ * the record or from the object's vtable (the port build keeps MWCC-layout
  * vtables whose entries are plain function addresses). The object pointer is
  * reinterpreted, not converted: the game often calls through a view struct
  * that is unrelated to the class in the pointer's type. */
@@ -92,8 +94,8 @@ template <class F> inline PortPmfBound<F> port_pmf_bind(void *obj, const PortPmf
     if (pmf.raw.vtableOffset < 0) {
         fn = pmf.raw.u.func;
     } else {
-        char *__vt__9clCGameKP = *(char **)(self + pmf.raw.u.vptrOffset);
-        fn = *(void **)(__vt__9clCGameKP + pmf.raw.vtableOffset);
+        char *vtable = *(char **)(self + pmf.raw.u.vptrOffset);
+        fn = *(void **)(vtable + pmf.raw.vtableOffset);
     }
     bound.fn = (typename PortPmfBound<F>::Fn)fn;
     bound.self = (typename PortPmfBound<F>::Class *)self;
@@ -101,9 +103,9 @@ template <class F> inline PortPmfBound<F> port_pmf_bind(void *obj, const PortPmf
 }
 
 /* A constant, built from the host's own representation. Only the Itanium
- * C++ ABI is understood ({ function or 1 + __vt__9clCGameKP offset, this adjustment });
+ * C++ ABI is understood ({ function or 1 + vtable offset, this adjustment });
  * a virtual function gets vptrOffset 0, which is right only for classes
- * whose __vt__9clCGameKP pointer comes first. */
+ * whose vtable pointer comes first. */
 template <class F> inline PortPmf<F> port_pmf_of(F method) {
     struct Host {
         void *ptr;
@@ -140,6 +142,7 @@ template <class T, class F> inline T port_pmf_as(F method) {
 #define PMF_OF_AS(Type, method) (port_pmf_as<Type>(method))
 /* MWCC's test (__ptmf_test): null is all three words zero. */
 #define PMF_IS_SET(pmf) ((pmf).raw.thisDelta != 0 || (pmf).raw.vtableOffset != 0 || (pmf).raw.u.func != 0)
+#define PMF_CLEAR(pmf) ((pmf).raw.thisDelta = 0, (pmf).raw.vtableOffset = 0, (pmf).raw.u.func = 0)
 
 #endif
 

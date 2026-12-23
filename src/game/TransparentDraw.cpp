@@ -1,0 +1,318 @@
+/*
+ * TransparentDraw @ 0x80065990..0x8006609C (.text)
+ *
+ * Transparent-draw entry registration / destruction / sort-and-dispatch.
+ * A global slot table (g_transparentDrawSlots, 32 slots of 0x14 bytes in .bss) holds
+ * registered entries; SortAndDispatch links their draw objects into a chain
+ * (head in g_transparentDrawHead) ordered by squared XZ camera distance.
+ *
+ * Functions:
+ *   0x80065990 TransparentDraw_InitEntry        (0x1E4)
+ *   0x80065B74 TransparentDraw_DestroyEntry     (0xE8)
+ *   0x80065C5C TransparentDraw_ResetEntry       (0x40)
+ *   0x80065C9C TransparentDraw_SortAndDispatch  (0x33C)
+ *   0x80065FD8 TransparentDraw_RemoveByOwner    (0xC4)
+ */
+
+extern "C" {
+#include "game/types/Vec3.h"
+
+#include "game/types/TDrawEntry.h"
+
+/* descriptor passed to InitEntry */
+typedef struct TDrawDesc {
+    unsigned char pad0[8];
+    unsigned short mode;  /* 0x08 */
+    unsigned short p0A;   /* 0x0A */
+    unsigned char r;      /* 0x0C */
+    unsigned char g;      /* 0x0D */
+    unsigned char b;      /* 0x0E */
+    unsigned char a;      /* 0x0F */
+    TDrawVecBlk *vecA;    /* 0x10 */
+    TDrawVecBlk *vecB;    /* 0x14 */
+    void *variant;        /* 0x18 */
+} TDrawDesc;
+
+typedef struct TDrawCase1 {
+    float f0;             /* 0x0 */
+} TDrawCase1;
+
+typedef struct TDrawCase2 {
+    float f0;             /* 0x0 */
+    float f1;             /* 0x4 */
+    unsigned int u2;      /* 0x8 */
+} TDrawCase2;
+
+typedef struct TDrawCase3 {
+    float f0;             /* 0x00 */
+    unsigned int u1;      /* 0x04 */
+    float f2;             /* 0x08 */
+    float f3;             /* 0x0C */
+    unsigned int u4;      /* 0x10 */
+} TDrawCase3;
+
+/* slot table row (0x14 bytes) */
+#include "game/types/TDrawSlot.h"
+
+extern unsigned char g_transparentDrawActive;  /* .sbss: transparent draw system active */
+extern TDrawObj *g_transparentDrawHead;      /* .sbss: draw chain head */
+extern TDrawSlot g_transparentDrawSlots[32];  /* .bss: slot table */
+
+extern TDrawObj *HSD_LObjLoadDesc(void *);
+#include "game/MemoryManager_Alloc.h"
+#include "game/clGame.h"
+extern void *CObj_GetViewMatrix_Cached(void *);
+extern void CObj_GetEyePosition(void *, Vec3 *);
+extern void PSMTXCopy(void *, float (*)[4]);
+extern void PSMTXMultVec(float (*)[4], Vec3 *, Vec3 *);
+extern void HSD_LObjDeleteCurrentAll(int);
+extern void HSD_LObjAddCurrent(TDrawObj *);
+
+#pragma exceptions on
+
+int TransparentDraw_InitEntry(TDrawEntry *self, TDrawDesc *desc) {
+    if (self->handle != 0) {
+        return 0;
+    }
+
+    self->p04 = 0;
+    self->p08 = 0;
+    self->mode = desc->mode;
+    self->p0E = desc->p0A;
+    self->r = desc->r;
+    self->g = desc->g;
+    self->b = desc->b;
+    self->a = desc->a;
+
+    if (desc->vecA != 0) {
+        self->vecA = &self->blkA;
+        self->blkA.head = 0;
+        self->blkA.x = desc->vecA->x;
+        self->blkA.y = desc->vecA->y;
+        self->blkA.z = desc->vecA->z;
+        self->blkA.tail = 0;
+    } else {
+        self->vecA = 0;
+    }
+
+    if (desc->vecB != 0) {
+        self->vecB = &self->blkB;
+        self->blkB.head = 0;
+        self->blkB.x = desc->vecB->x;
+        self->blkB.y = desc->vecB->y;
+        self->blkB.z = desc->vecB->z;
+        self->blkB.tail = 0;
+    } else {
+        self->vecB = 0;
+    }
+
+    switch (self->mode & 3) {
+    case 1:
+        self->variant = &self->c1_value;
+        self->c1_value = ((TDrawCase1 *)desc->variant)->f0;
+        break;
+    case 2:
+        self->variant = &self->c2_f0;
+        self->c2_f0 = ((TDrawCase2 *)desc->variant)->f0;
+        self->c2_f1 = ((TDrawCase2 *)desc->variant)->f1;
+        self->c2_u2 = ((TDrawCase2 *)desc->variant)->u2;
+        break;
+    case 3:
+        self->variant = &self->c3_f0;
+        self->c3_f0 = ((TDrawCase3 *)desc->variant)->f0;
+        self->c3_u1 = ((TDrawCase3 *)desc->variant)->u1;
+        self->c3_f2 = ((TDrawCase3 *)desc->variant)->f2;
+        self->c3_f3 = ((TDrawCase3 *)desc->variant)->f3;
+        self->c3_u4 = ((TDrawCase3 *)desc->variant)->u4;
+        break;
+    default:
+        self->variant = 0;
+        break;
+    }
+
+    self->handle = HSD_LObjLoadDesc(&self->p04);
+    return 1;
+}
+
+/* DestroyEntry is the CW deleting destructor of the entry (hidden short
+ * flag, `delete this` when flag > 0). The handle release mirrors the
+ * canonical HSD ref_DEC / hsdDelete inlines (object.h / class.h). The
+ * mangled names are bridged in tools/extab_user_renames.json:
+ * __dt__15TDrawEntryOwnerFv -> TransparentDraw_DestroyEntry.
+ */
+} /* extern "C" */
+
+static inline int TDraw_RefDec(TDrawObj *obj) {
+    unsigned char unreferenced;
+    if ((unreferenced = (obj->refcount == (unsigned short)0xFFFF))) {
+        return unreferenced;
+    }
+    return obj->refcount-- == 0;
+}
+
+static inline void TDraw_Delete(TDrawObj *obj) {
+    if (obj != 0) {
+        obj->vt->fn30(obj);
+        obj->vt->fn34(obj);
+    }
+}
+
+static inline void TDraw_Unref(TDrawObj *obj) {
+    if (obj != 0 && TDraw_RefDec(obj)) {
+        TDraw_Delete(obj);
+    }
+}
+
+struct TDrawEntryOwner {
+    TDrawObj *handle;
+    ~TDrawEntryOwner();
+};
+
+TDrawEntryOwner::~TDrawEntryOwner() {
+    if (handle != 0) {
+        handle->next = 0;
+        TDraw_Unref(handle);
+        handle = 0;
+    }
+}
+
+extern "C" {
+
+extern "C++" TDrawEntry::TDrawEntry() {
+    handle = 0;
+    p04 = 0;
+    p08 = 0;
+    mode = 0xD;
+    p0E = 0;
+    r = 0x7F;
+    g = 0x7F;
+    b = 0x7F;
+    a = 0;
+    vecA = 0;
+    vecB = 0;
+    variant = 0;
+}
+
+int TransparentDraw_SortAndDispatch(void) {
+    TDrawObj *chain;
+    int i;
+    float mtx[3][4];
+    Vec3 cam;
+    Vec3 v;
+
+    if (g_transparentDrawActive == 0) {
+        return 0;
+    }
+
+    g_transparentDrawHead = 0;
+
+    {
+        int n;
+        for (n = 0; n < 32; n++) {
+            if (g_transparentDrawSlots[n].owner != -1 && g_transparentDrawSlots[n].state == 0) {
+                g_transparentDrawHead = g_transparentDrawSlots[n].entry->handle;
+                chain = g_transparentDrawHead;
+                break;
+            }
+        }
+    }
+
+    HSD_LObjDeleteCurrentAll(0);
+
+    if (g_transparentDrawHead == 0) {
+        return 0;
+    }
+
+    PSMTXCopy(CObj_GetViewMatrix_Cached(GetCourseScene3D()), mtx);
+    mtx[2][3] = 0.0f;
+    mtx[1][3] = 0.0f;
+    mtx[0][3] = 0.0f;
+    CObj_GetEyePosition(GetCourseScene3D(), &cam);
+
+    for (i = 0; i < 32; i++) {
+        TDrawPos *pos;
+        if (g_transparentDrawSlots[i].owner != -1 && (pos = g_transparentDrawSlots[i].entry->handle->pos) != 0) {
+            v.x = pos->x - cam.x;
+            v.y = 0.0f;
+            v.z = pos->z - cam.z;
+            PSMTXMultVec(mtx, &v, &v);
+            g_transparentDrawSlots[i].dist = v.x * v.x + v.z * v.z;
+            g_transparentDrawSlots[i].rank = 0;
+        } else {
+            g_transparentDrawSlots[i].rank = -1;
+        }
+    }
+
+    {
+        int k;
+        for (k = 0; k < 31; k++) {
+            TDrawSlot *a = &g_transparentDrawSlots[k];
+            if (a->rank != -1) {
+                if (a->state == 2 || a->state == 3 || a->state == 4) {
+                    int j;
+                    for (j = k + 1; j < 32; j++) {
+                        if (g_transparentDrawSlots[j].rank != -1) {
+                            if (a->dist > g_transparentDrawSlots[j].dist) {
+                                a->rank = a->rank + 1;
+                            } else {
+                                g_transparentDrawSlots[j].rank = g_transparentDrawSlots[j].rank + 1;
+                            }
+                        }
+                    }
+                } else {
+                    a->rank = -1;
+                }
+            }
+        }
+    }
+
+    for (i = 0; i < 32; i++) {
+        if (g_transparentDrawSlots[i].owner != -1 && g_transparentDrawSlots[i].state == 1) {
+            chain->next = g_transparentDrawSlots[i].entry->handle;
+            chain = g_transparentDrawSlots[i].entry->handle;
+            break;
+        }
+    }
+
+    {
+        int count = 1;
+        int order;
+        for (order = 0; order < 7; order++) {
+            if (order >= count) {
+                break;
+            }
+            for (i = 0; i < 32; i++) {
+                if (g_transparentDrawSlots[i].owner != -1 && order == g_transparentDrawSlots[i].rank) {
+                    count++;
+                    chain->next = g_transparentDrawSlots[i].entry->handle;
+                    chain = g_transparentDrawSlots[i].entry->handle;
+                    break;
+                }
+            }
+        }
+    }
+
+    chain->next = 0;
+    HSD_LObjAddCurrent(g_transparentDrawHead);
+    return 1;
+}
+
+int TransparentDraw_RemoveByOwner(int owner) {
+    int i;
+
+    if (g_transparentDrawActive == 0) {
+        return 0;
+    }
+    if (owner == -1) {
+        return 0;
+    }
+
+    for (i = 0; i < 32; i++) {
+        if (owner == g_transparentDrawSlots[i].owner && g_transparentDrawSlots[i].owner != -1) {
+            g_transparentDrawSlots[i].owner = -1;
+            g_transparentDrawSlots[i].state = 5;
+        }
+    }
+    return 1;
+}
+} /* extern "C" */

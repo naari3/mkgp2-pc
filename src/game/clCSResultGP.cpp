@@ -1,36 +1,23 @@
 /* clCSResultGP: .text 0x801493B0..0x80149D90.
  * Split from RaceHud_80147470.cpp to keep this original file's distinct
- * clYTaskInterface/clCTaskInterface RTTI copies and compiler-emitted __vt__9clCGameKP.
+ * clYTaskInterface/clCTaskInterface RTTI copies and compiler-emitted vtable.
  * GC/2.6, non-deferred: static positions precede the RTTI names.
  */
 #include "game/types/RaceHud_support.h"
+#include "game/GameIds.h"
 #include "game/types/clResultTask.h"
 #include "game/CSParts.h"
 #include "game/types/clCSKartModel.h"
 
-
 /* clCSPartsGoal (types/clCSPartsGoal.h) under another name: this unit's
  * `new` must see no class operator delete, or the constructor's EH cleanup
  * calls a weak clCTaskInterface::operator delete the target does not have. */
-struct CountText {
-    char pad0[0x1C];
-    CountText(int layer, int flag);
-};
+#include "game/types/clCSPartsGoal.h"
 
-class clCSPartsResultRank : public clCSParts {
-public:
-    char pad1C[0xC];
-    clCSPartsResultRank();
-};
-
-struct clCSResultGPEntry {
-    int count;
-    float t;
-    clCSKartModel *obj; /* the kart on the podium step */
-};
+#include "game/types/clCSPartsResultRank.h"
 
 #include "game/types/clCSResultGP.h"
-
+#include "game/clCSResultGP_Finish.h"
 
 extern const float clCSResultChallenge_rodata_80362858[6] = {80.0f,176.0f,272.0f,368.0f,464.0f,560.0f};
 extern "C" void clCSResultGP_DrawModels(clCSResultGP *self) {
@@ -45,9 +32,9 @@ extern "C" void clCSResultGP_DrawModels(clCSResultGP *self) {
 }
 
 void clCSResultGP::Draw() {
-    if (((Countdown *)countText) != 0) {
-        if (Countdown_Tick(((Countdown *)countText))) {
-            ((VObjC *)((Countdown *)countText))->v14();
+    if (countText != 0) {
+        if (countText->CanDraw()) {
+            countText->Draw();
         }
     }
 }
@@ -61,23 +48,23 @@ void clCSResultGP::Update() {
     }
     if (this->on) {
         for (i = 0; i < 6; i++) {
-            HudRankSlot *slot = RankSlot_GetByIndex(i);
-            if (slot->kart >= 0 && this->e[i].count == 0) {
+            RankSlot *slot = RankSlot_GetByIndex(i);
+            if (slot->character >= 0 && this->e[i].count == 0) {
                 this->e[i].count = 1;
-                this->e[i].obj = new clCSKartModel(slot->kart, 1);
+                this->e[i].obj = new clCSKartModel(slot->character, 1);
                 if (slot->active) {
-                    clCSKartModel_SetScale(this->e[i].obj, 0.014f, 0.014f, 0.014f);
-                    clCSKartModel_SetColor(this->e[i].obj, 1.0f, 1.0f, 1.0f, 1.0f);
+                    this->e[i].obj->SetScale(0.014f, 0.014f, 0.014f);
+                    this->e[i].obj->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
                     this->highlight = i;
                 } else {
-                    clCSKartModel_SetScale(this->e[i].obj, 0.007f, 0.007f, 0.007f);
-                    clCSKartModel_SetColor(this->e[i].obj, 1.0f, 1.0f, 1.0f, 1.0f);
+                    this->e[i].obj->SetScale(0.007f, 0.007f, 0.007f);
+                    this->e[i].obj->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
                 }
             }
         }
         if (this->t > 300.0f) {
             for (i = 0; i < 6; i++) {
-                HudRankSlot *slot;
+                RankSlot *slot;
                 float x;
                 float y;
                 float sy;
@@ -87,7 +74,7 @@ void clCSResultGP::Update() {
                     continue;
                 }
                 slot = RankSlot_GetByIndex(i);
-                off = lbl_806D7CE8;
+                off = 0.0f;
                 if (i < this->highlight) {
                     off = -25.0f;
                 }
@@ -98,15 +85,15 @@ void clCSResultGP::Update() {
                 case 1:
                     if (i == 0) {
                         this->e[i].count++;
-                        this->e[i].t = lbl_806D7CE8;
+                        this->e[i].t = 0.0f;
                     } else if (this->e[i - 1].count == 2) {
                         if (-18.0f * this->e[i - 1].t + 718.0f < 510.0f) {
                             this->e[i].count++;
-                            this->e[i].t = lbl_806D7CE8;
+                            this->e[i].t = 0.0f;
                         }
                     } else if (this->e[i - 1].count > 2) {
                         this->e[i].count++;
-                        this->e[i].t = lbl_806D7CE8;
+                        this->e[i].t = 0.0f;
                     }
                     x = 718.0f;
                     y = 350.0f;
@@ -115,12 +102,12 @@ void clCSResultGP::Update() {
                     this->e[i].t += 1.0f;
                     x = -18.0f * this->e[i].t + 718.0f;
                     y = 350.0f + LUT_Sin12Bit(45.0f * this->e[i].t);
-                    sy = lbl_806D7CE8;
+                    sy = 0.0f;
                     sx = -1.570796f;
                     if (x < off + clCSResultChallenge_rodata_80362858[i]) {
                         x = off + clCSResultChallenge_rodata_80362858[i];
                         this->e[i].count++;
-                        this->e[i].t = lbl_806D7CE8;
+                        this->e[i].t = 0.0f;
                     }
                     break;
                 case 3: {
@@ -138,11 +125,11 @@ void clCSResultGP::Update() {
                     Draw2D_SpriteScaled(this->layer + 1, -20.0f + x, 380.0f, s, s, i + 0x96B, 0);
                     if (this->e[i].t >= 10.0f) {
                         this->e[i].count++;
-                        this->e[i].t = lbl_806D7CE8;
+                        this->e[i].t = 0.0f;
                         if (i == 0) {
-                            clCSKartModel_PlayWinAnim(this->e[i].obj);
+                            this->e[i].obj->PlayWinAnim();
                         } else {
-                            clCSKartModel_PlayPlacedAnim(this->e[i].obj);
+                            this->e[i].obj->PlayPlacedAnim();
                         }
                     }
                     break;
@@ -156,25 +143,25 @@ void clCSResultGP::Update() {
                     sx = -0.13962634f;
                     if (slot->icon >= 0) {
                         float ix = 10.0f + x;
-                        Draw2D_SpriteScaled(this->layer + 1, ix, 370.0f, 0.75f * lbl_806D6DE4, 0.75f * lbl_806D6DE8, slot->icon + 0x2B00, 0);
-                        Draw2D_SpriteScaled(this->layer + 1, ix, 370.0f, 0.75f, 0.75f, FaceEffect_GetNameRes(slot->chr, slot->kart, 0), 0);
+                        Draw2D_SpriteScaled(this->layer + 1, ix, 370.0f, 0.75f * g_faceIconScaleX, 0.75f * g_faceIconScaleY, slot->icon + 0x2B00, 0);
+                        Draw2D_SpriteScaled(this->layer + 1, ix, 370.0f, 0.75f, 0.75f, FaceEffect_GetNameRes(slot->slot, slot->character, 0), 0);
                     }
-                    Draw2D_WTextF0(this->layer + 1, slot->name, -30.0f + x, 408.0f);
+                    Draw2D_WTextF0(this->layer + 1, -30.0f + x, 408.0f, slot->name);
                     nx = -20.0f + x;
                     Draw2D_Sprite(this->layer + 1, nx, 380.0f, i + 0x96B, 0);
                     if (slot->active) {
-                        Draw2D_SpriteRGBA(this->layer + 1, nx, 380.0f, 1.0f, 1.0f, 1.0f, 0.8f * LUT_Sin12Bit(lbl_806D7D4C * this->e[i].t), i + 0x96B, 2);
+                        Draw2D_SpriteRGBA(this->layer + 1, nx, 380.0f, 1.0f, 1.0f, 1.0f, 0.8f * LUT_Sin12Bit(2.0f * this->e[i].t), i + 0x96B, 2);
                     }
-                    if (this->e[i].t >= lbl_806D7D50) {
-                        this->e[i].t = lbl_806D7CE8;
+                    if (this->e[i].t >= 90.0f) {
+                        this->e[i].t = 0.0f;
                     }
                     break;
                 }
                 }
-                clCSKartModel_SetViewOffset(this->e[i].obj, x, y);
-                clCSKartModel_SetRotationY(this->e[i].obj, sx);
-                clCSKartModel_SetRotationX(this->e[i].obj, sy);
-                clCSKartModel_Animate(this->e[i].obj);
+                this->e[i].obj->SetViewOffset(x, y);
+                this->e[i].obj->SetRotationY(sx);
+                this->e[i].obj->SetRotationX(sy);
+                this->e[i].obj->Animate();
             }
         }
     }
@@ -199,15 +186,15 @@ clCSResultGP::~clCSResultGP() {
 clCSResultGP::clCSResultGP(int ly, int id) : clCTaskInterface(id) {
     int i;
     layer = ly;
-    t = lbl_806D7CE8;
-    countText = (clCTaskInterface *)new CountText(ly, 0);
+    t = 0.0f;
+    countText = new clCSPartsGoal(ly, 0);
     gauge = new clCSPartsResultRank;
     gauge->SetLayer(ly);
     gauge->Start();
     f28 = 0;
     for (i = 0; i < 6; i++) {
         e[i].count = 0;
-        e[i].t = lbl_806D7CE8;
+        e[i].t = 0.0f;
         e[i].obj = 0;
     }
     highlight = 6;
@@ -215,13 +202,13 @@ clCSResultGP::clCSResultGP(int ly, int id) : clCTaskInterface(id) {
 }
 
 extern "C" void clCSResultGP_Load(void) {
-    if (g_gameMode == 2) {
+    if (g_gameMode == GAMEMODE_VS) {
         int i;
         for (i = 0; i < 8; i++) {
-            KartVariant *k = GetKartSlotKartVariant(i);
+            KartDriver *k = GetKartSlotKartVariant(i);
             if (k != 0) {
-                int kind = k->kind;
-                int sub = k->sub;
+                int kind = k->slot;
+                int sub = k->chara;
                 if (kind >= 0 && kind <= 3) {
                     PreloadResource(FaceEffect_GetNameRes(kind, sub, 0));
                 }

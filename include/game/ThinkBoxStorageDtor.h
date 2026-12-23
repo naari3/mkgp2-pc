@@ -1,10 +1,11 @@
 #ifndef GAME_THINKBOXSTORAGEDTOR_H
 #define GAME_THINKBOXSTORAGEDTOR_H
-extern "C"ThinkBoxStorage_p17 *dtor_801EC388(ThinkBoxStorage_p17 *self_p17, short deleting_p17) {
-if (self_p17) {
-MemoryManager_TimedFree_p17(self_p17->storage_p17);
-if (deleting_p17 > 0) MemoryManager_TimedFree_p17(self_p17);
+#include "game/types/AISystem.h"
+extern "C"AISystemBox *AISystemBox_Dtor(AISystemBox *self, short deleting) {
+if (self) {
+MemoryManager_TimedFree(self->p);
+if (deleting > 0) MemoryManager_TimedFree(self);
 }
-return self_p17;
+return self;
 }
 #endif

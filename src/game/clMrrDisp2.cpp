@@ -1,10 +1,259 @@
+/* clMrrDisp2 (the rival mirror: faces, item panel, caution) and clMrrItem
+ * (the item-use gauge), 0x80242DEC..0x80245700: one TU, they share one
+ * float pool. -inline deferred emits the functions in reverse source order,
+ * so clMrrItem (the later addresses) comes first. */
+#include "game/types/clMrrItem.h"
+#include "game/GameIds.h"
+
+/* The burst marker a clMrrItem spawns; only this file builds one. */
+struct clMrrItemEffect {
+    virtual ~clMrrItemEffect();
+    void *context;
+    float x,y,scale;
+    bool Draw(unsigned char);
+    void SetPosition(float px, float py) { x=px; y=py; }
+    VHolder<clFloatCounter> fade, size;
+    VHolder<clIntCounter> alpha;
+    clMrrItemEffect(void *c) : context(c), x(0.0f), y(0.0f), scale(1.0f),
+        fade(new clFloatCounter(0.0f)), size(new clFloatCounter(0.0f)), alpha(new clIntCounter) {
+        fade.p->Set(0.0f, 1.0f, 10);
+        size.p->Set(0.0f, 1.5707964f, 20);
+        alpha.p->Set(0,255,10);
+    }
+};
+extern "C" {
+#include "game/SpriteHandle.h"
+}
+inline void MrrTweenTick(clCounterInterface *t) { t->frame++; short limit=t->duration; if(t->frame>=limit) t->frame=limit; }
+static inline unsigned int MaskColor(int value) { int mask=-256; return value | mask; }
+clMrrItemEffect::~clMrrItemEffect() {}
+
+bool clMrrItemEffect::Draw(unsigned char draw) {
+    bool result=1;
+    ResCtrl c;
+    int layer=(int)this->context;
+    float scale=this->scale * this->fade.p->Value();
+    ResCtrl_Clear(&c);
+    c.resId=0x1CD3;
+    float x=this->x;
+    float y=this->y;
+    /* Written out, not c.Show(x,y,1.0f): the function then has 33 statements
+     * and automatic inlining (limit 30) leaves it out of line, as in the
+     * target. */
+    c.flag=1; c.x=x; c.y=y; c.z=1.0f;
+    c.SetScale(scale);
+    c.rotation=this->size.p->Value();
+    c.blendMode=1; c.blendSrc=1; c.blendDst=1;
+    unsigned int color=(unsigned char)this->alpha.p->Value();
+    c.SetColor((color<<24)|(color<<16)|(color<<8)|255);
+    if (draw) SpriteHandle_DrawOnce(&c,layer);
+    MrrTweenTick(this->fade.p);
+    MrrTweenTick(this->size.p);
+    MrrTweenTick(this->alpha.p);
+    if (this->fade.p->frame >= this->fade.p->duration) {
+        if (1.0f == this->fade.p->Value()) {
+            this->fade.p->Set(1.0f,0.0f,10);
+            this->alpha.p->Set(255,0,10);
+        } else result=1;
+    }
+    return result;
+}
+
+clMrrItem::clMrrItem(KartDriver *o, int id, void *c)
+ : owner(o), context(c), state(0), item(Item_GetResourceId(id)),
+ cat568(ItemUseStats_GetCountCat5_6_8(owner->itemStats)),
+ cat79(ItemUseStats_GetCountCat7_9(owner->itemStats)),
+ bananas(ItemUseStats_GetCountBanana(owner->itemStats)),
+ shells(ItemUseStats_GetCountShell(owner->itemStats)), category(0),
+ x(0.0f), y(0.0f), scale(1.0f), fade(new clFloatCounter(0.0f)),
+ alpha(new clIntCounter), size(new clFloatCounter(0.0f)), color(new clIntCounter),
+ flash(new clIntCounter), offset(new clFloatCounter(0.0f)), burst(0) {
+ fade.p->Set(0.0f, 1.5f,8);
+ alpha.p->Set(255,255,8);
+ size.p->Set(0.0f,1.5f,8);
+ color.p->Set(255,255,8);
+ flash.p->Set(0,0,1);
+ offset.p->Set(0.0f,0.0f,1);
+}
+
+clMrrItem::~clMrrItem() { delete burst; burst = 0; }
+
+void clMrrItem::Trigger() {
+ if (this->state < 5) {
+  ItemUseStats *s = this->owner->itemStats;
+  if (ItemUseStats_GetUsedItemId(s) > 0) {
+   int a = ItemUseStats_GetCountCat5_6_8(s);
+   int b = ItemUseStats_GetCountCat7_9(s);
+   int c = ItemUseStats_GetCountBanana(s);
+   int d = ItemUseStats_GetCountShell(s);
+   if (a > this->cat568) { this->category=1; this->cat568=a; }
+   if (b > this->cat79) { this->category=2; this->cat79=b; }
+   if (c > this->bananas) { this->category=3; this->bananas=c; }
+   if (d > this->shells) { this->category=3; this->shells=d; }
+   this->fade.p->Set(1.0f,1.5f,10);
+   this->alpha.p->Set(255,255,1);
+   this->size.p->Set(1.0f,2.0f,10);
+   this->color.p->Set(255,255,1);
+   if (!this->burst) this->burst = new clMrrItemEffect(this->context);
+   this->state=2;
+  }
+ }
+}
+
+void clMrrItem::Update() {
+ this->fade.p->Step(); this->alpha.p->Step(); this->size.p->Step();
+ this->color.p->Step(); this->flash.p->Step(); this->offset.p->Step();
+ if (this->fade.p->Done()) {
+  float v = this->fade.p->Value();
+  switch (this->state) {
+  case 0: {
+   float k = 1.5f;
+   if (k == v) {
+    this->fade.p->Set(k,1.0f,8);
+    this->size.p->Set(1.5f,1.0f,8);
+   } else {
+    this->fade.p->Set(1.0f,1.0f,1);
+    this->size.p->Set(1.0f,1.0f,1);
+    this->state=1;
+   }
+   break;
+  }
+  case 2: {
+   float k = 1.5f;
+   if (k == v) {
+    switch (this->category) {
+    case 1:
+     this->fade.p->Set(k,1.0f,10);
+     this->size.p->Set(2.0f,1.0f,10);
+     this->offset.p->Set(0.0f,(-59.0f),10);
+     break;
+    case 3:
+     this->fade.p->Set(k,1.0f,10);
+     this->size.p->Set(2.0f,1.0f,10);
+     break;
+    default:
+     this->fade.p->Set(1.5f,1.0f,10);
+     this->size.p->Set(2.0f,1.0f,10);
+     this->alpha.p->Set(255,255,17);
+     this->offset.p->Set(0.0f,32.0f,10);
+     break;
+    }
+   } else {
+    switch (this->category) {
+    case 1:
+     this->fade.p->Set(1.0f,1.2f,10);
+     this->size.p->Set(1.0f,1.2f,10);
+     this->flash.p->Set(0,255,10);
+     this->offset.p->Set((-59.0f),(-59.0f),1);
+     this->state=3;
+     break;
+    case 3:
+     this->fade.p->Set(1.0f,1.2f,10);
+     this->size.p->Set(1.0f,1.2f,10);
+     this->flash.p->Set(0,255,10);
+     this->state=3;
+     break;
+    default:
+     this->fade.p->Set(1.0f,1.0f,1);
+     this->size.p->Set(1.0f,1.0f,1);
+     this->alpha.p->Set(0,0,1);
+     this->offset.p->Set(32.0f,32.0f,1);
+     this->state=5;
+     break;
+    }
+   }
+   break;
+  }
+  case 4:
+  case 5:
+   break;
+  case 3:
+   if (1.2f == v) {
+    this->fade.p->Set(1.2f,1.0f,10);
+    this->size.p->Set(1.2f,1.0f,10);
+    this->flash.p->Set(255,0,10);
+   } else {
+    this->fade.p->Set(1.0f,1.2f,10);
+    this->size.p->Set(1.0f,1.2f,10);
+    this->flash.p->Set(0,255,10);
+   }
+   break;
+  }
+ }
+ if (this->alpha.p->Done()) {
+  int v = this->alpha.p->Value();
+  if (this->state==2 && this->category==2 && v==255)
+   this->alpha.p->Set(255,0,3);
+ }
+}
+
+void clMrrItem::Draw(unsigned char visible) {
+    Trigger();
+    if (this->state == 2 || this->state == 3) {
+        unsigned char changed=0;
+        ItemUseStats *stats=this->owner->itemStats;
+        int count=ItemUseStats_GetCountCat5_6_8(stats);
+        int banana=ItemUseStats_GetCountBanana(stats);
+        int shell=ItemUseStats_GetCountShell(stats);
+        switch(this->category) {
+        case 1:
+            if (count < this->cat568) { this->cat568=count; changed=1; }
+            break;
+        case 2:
+        default:
+            goto draw;
+        case 3:
+            if (banana < this->bananas) { changed=1; this->bananas=banana; }
+            if (shell < this->shells) { changed=1; this->shells=shell; }
+            break;
+        }
+        if (changed) {
+            this->category=4;
+            this->fade.p->Set(0.0f,0.0f,1);
+            this->size.p->Set(0.0f,0.0f,1);
+            this->flash.p->Set(0,0,1);
+            this->state=5;
+        }
+    }
+draw:
+    ResCtrl r;
+    int layer=(int)this->context;
+    float scale=this->scale;
+    float offset=this->offset.p->Value();
+    if (this->burst) {
+        this->burst->SetPosition(this->x,offset*scale+this->y);
+        this->burst->scale=scale;
+        if (!this->burst->Draw(visible)) { delete this->burst; this->burst=0; }
+    }
+    {
+        float size=scale*this->fade.p->Value();
+        ResCtrl_Clear(&r);
+        r.resId=0xc2d;
+        offset=offset*scale;
+        r.Show(this->x,this->y+offset,1.0f);
+        r.SetScale(size);
+        r.SetColor(MaskColor(this->alpha.p->Value()));
+        if (visible) SpriteHandle_DrawOnce(&r,layer);
+    }
+    {
+        float size=scale*this->size.p->Value();
+        ResCtrl_Clear(&r);
+        r.resId=this->item;
+        r.Show(this->x,this->y+offset,1.0f);
+        r.SetScale(size);
+        r.SetColor(MaskColor(this->color.p->Value()));
+        if (visible) SpriteHandle_DrawOnce(&r,layer);
+        r.mode=3;
+        r.SetColor(MaskColor(this->flash.p->Value()));
+        if (visible) SpriteHandle_DrawOnce(&r,layer);
+    }
+    Update();
+}
+
+/* ---- clMrrDisp2 ---- */
 #include "game/types/clMrrFace.h"
 
 extern "C" {
-extern void PreloadResource(int);
-extern void *GetEnemyParam(void);
-extern int *AI_GetItemList(void *, int, int, int, int);
-extern int fn_8023DBEC(int);
 extern int g_gameMode, g_cupId, g_roundIndex;
 
 }
@@ -14,53 +263,28 @@ extern int g_gameMode, g_cupId, g_roundIndex;
 #include "game/types/clCDispInterface.h"
 
 extern "C" {
-extern const float lbl_806DBE64, lbl_806DBE60;
-extern const double lbl_806DBE68;
-void DebugPrintf(const char *, ...);
+#include "game/Debug.h"
 double sin(double);
 double cos(double);
 double atan2(double, double);
-void Dummy__12clFaceEffectFv(void *, unsigned char);
 }
 
-/* Rival faces above the course bar ("clMrrDisp2::calcCenter error."). */
-class clMrrDisp2 : public clCDispInterface {
-public:
-    int layer;
-    int state;
-    unsigned char active;
-    VHolder<clFloatCounter> fade;
-    RivalPath *path;
-    int order[8];
-    RivalRender *karts[8];
-    clMrrFace *markers[8];
-    clMrrDisp2(int layer_) : layer(layer_), state(-1), active(1),
-        fade(new clFloatCounter(lbl_806DBE64)), path(0) {
-        for (int i=0; i<8; ++i) {
-            order[i]=i; karts[i]=0; markers[i]=0;
-        }
-        fade.p->Set(lbl_806DBE60, lbl_806DBE60, 1);
-    }
-    virtual ~clMrrDisp2();
-    virtual void Update();
-    virtual void Draw();
-    virtual void Start(int delay);
-};
+#include "game/types/clMrrDisp2.h"
 
 extern "C" {
 void clMrrDisp2_UpdateFaces(clMrrDisp2 *);
 float clMrrDisp2_CalcCenter(clMrrDisp2 *, int, const RivalPosition *);
 }
 
-
 #include "game/ItemPanelDrawPrivate.h"
-static inline void DrawPanelItem(ItemPanel *self,float x,float y,float scale) {
-    unsigned char visible=self->enabled;
-    int item=ItemUseStats_GetItemIdIfFlag15(self->kart->stats);
+static inline void DrawPanelItem(clMrrFace *self,float x,float y,float scale) {
+    unsigned char visible=self->active;
+    int item=ItemUseStats_GetEquippedItemId(self->render->itemStats);
     if (item>-1) {
         if (self->item) delete self->item;
-        self->item=new PanelItem(self->kart,item,self->layer);
-    } else if (KartMovement_GetCurrentItemId(self->kart)==-1) {
+        /* The layer goes in as the context. */
+        self->item=new clMrrItem(self->render,item,(void *)self->layer);
+    } else if (KartMovement_GetCurrentItemId(self->render)==-1) {
         delete self->item; self->item=0;
     }
     if (self->item) {
@@ -68,105 +292,99 @@ static inline void DrawPanelItem(ItemPanel *self,float x,float y,float scale) {
         else {
             self->item->SetPos(x,y);
             self->item->scale=scale;
-            Draw__9clMrrItemFUc(self->item,visible);
+            self->item->Draw(visible);
         }
     }
 }
 
 /* Offsets of the face parts, scaled with the face. */
-extern "C" const float ItemPanelDraw_rodata_803EF5B0[12] = {
+extern "C" const float g_itemPanelFacePartOffsets[12] = {
     0.0f, 0.0f, 0.0f, -49.0f, 0.0f, -49.0f, 0.0f, -49.0f,
     27.0f, -24.0f, 0.0f, -49.0f
 };
 
 #include "game/FlowScene.h"
-extern "C" void SpriteHandle_DrawOnce(ResCtrl *, int);
 #include "game/types/clMrrCaution.h"
-struct PulseOwner {
-    void *vt;
-    int kart, layer;
-    unsigned char visible, pad[0x23];
-    clMrrCaution *pulse;
-};
-extern "C" const float lbl_806DBEBC;
 
 clMrrCaution::~clMrrCaution() {}
 
 clMrrFace::~clMrrFace() {
-    if (item) { delete (VObject *)item; item = 0; }
-    if (mark) { delete (VObject *)mark; mark = 0; }
-    if (field34) { delete (VObject *)field34; field34 = 0; }
-    if (field30) { delete (VObject *)field30; field30 = 0; }
+    if (item) { delete item; item = 0; }
+    if (mark) { delete mark; mark = 0; }
+    if (unusedObject) { delete (VObject *)unusedObject; unusedObject = 0; }
+    if (caution) { delete caution; caution = 0; }
 }
 
-extern "C" void ItemPanel_DrawCaution(ItemPanel *owner, float x, float y, float scale) {
-    PulseOwner *self = (PulseOwner *)owner;
-    unsigned char visible = self->visible;
-    if (scale <= 1.0f && scale >= lbl_806DBEBC) {
-        if (!self->pulse) self->pulse = new clMrrCaution(self->kart,self->layer);
+extern "C" void ItemPanel_DrawCaution(clMrrFace *owner, float x, float y, float scale) {
+    clMrrFace *self = owner;
+    unsigned char visible = self->active;
+    if (scale <= 1.0f && scale >= 0.95f) {
+        if (!self->caution) self->caution = new clMrrCaution((int)self->render,self->layer);
     } else {
-        if (self->pulse) { delete (VObject *)self->pulse; self->pulse = 0; }
+        if (self->caution) { delete self->caution; self->caution = 0; }
     }
-    if (self->pulse) {
-        self->pulse->SetPosition(x,y);
-        self->pulse->scale=scale;
-        self->pulse->Draw(visible);
+    if (self->caution) {
+        self->caution->SetPosition(x,y);
+        self->caution->scale=scale;
+        self->caution->Draw(visible);
     }
 }
 
+/* fakematch (pragma): opt_lifetimes off only around this function; the target
+ * does not come out without it. natural: the same code without the pragma. */
 #pragma push
 #pragma opt_lifetimes off
-extern "C" void ItemPanel_Draw(ItemPanel *self) {
-    unsigned char saved=self->enabled;
+extern "C" void ItemPanel_Draw(clMrrFace *self) {
+    unsigned char saved=self->active;
     unsigned char visible=saved;
     float x=self->x, y=self->y, scale=self->scale;
-    if (PanelSuppressed(self->kart)==1) { self->enabled=0; visible=0; }
+    if (PanelSuppressed(self->render)==1) { self->active=0; visible=0; }
     ResCtrl rc;
     int layer=self->layer;
     ResCtrl_Clear(&rc);
     rc.resId=0xC2E;
-    rc.Show(ItemPanelDraw_rodata_803EF5B0[0]*scale+x,ItemPanelDraw_rodata_803EF5B0[1]*scale+y,lbl_806DBE90);
+    rc.Show(g_itemPanelFacePartOffsets[0]*scale+x,g_itemPanelFacePartOffsets[1]*scale+y,1.0f);
     rc.SetScale(scale);
     if (visible) SpriteHandle_DrawOnce(&rc,layer);
-    if (self->overlay!=-1) {
+    if (self->alias!=-1) {
         ResCtrl overlay;
         ResCtrl_Clear(&overlay);
-        overlay.resId=self->overlay;
-        overlay.Show(ItemPanelDraw_rodata_803EF5B0[2]*scale+x,ItemPanelDraw_rodata_803EF5B0[3]*scale+y,lbl_806DBE90);
-        overlay.SetScaleXY(scale*lbl_806D6DE4,scale*lbl_806D6DE8);
+        overlay.resId=self->alias;
+        overlay.Show(g_itemPanelFacePartOffsets[2]*scale+x,g_itemPanelFacePartOffsets[3]*scale+y,1.0f);
+        overlay.SetScaleXY(scale*g_faceIconScaleX,scale*g_faceIconScaleY);
         if (visible) SpriteHandle_DrawOnce(&overlay,layer);
     }
-    if (self->extra!=-1) {
+    if (self->texture!=-1) {
         ResCtrl extra;
-        extra.resId=self->extra;
-        extra.Show(ItemPanelDraw_rodata_803EF5B0[10]*scale+x,ItemPanelDraw_rodata_803EF5B0[11]*scale+y,lbl_806DBE90);
-        extra.SetScaleXY(lbl_806DBEB0*scale,lbl_806DBEB4*scale);
+        extra.resId=self->texture;
+        extra.Show(g_itemPanelFacePartOffsets[10]*scale+x,g_itemPanelFacePartOffsets[11]*scale+y,1.0f);
+        extra.SetScaleXY(0.7111111f*scale,0.7155963f*scale);
         if (visible) SpriteHandle_DrawOnce(&extra,self->layer);
     }
-    float px=ItemPanelDraw_rodata_803EF5B0[4]*self->scale+x;
-    float py=ItemPanelDraw_rodata_803EF5B0[5]*self->scale+y;
+    float px=g_itemPanelFacePartOffsets[4]*self->scale+x;
+    float py=g_itemPanelFacePartOffsets[5]*self->scale+y;
     float size;
-    if (self->overlay<0) size=self->scale;
-    else if (self->variant==0) {
-        size=lbl_806DBEB0*self->scale;
-        py-=lbl_806DBEB8*self->scale;
-    } else size=lbl_806DBEB0*self->scale;
+    if (self->alias<0) size=self->scale;
+    else if (self->flip==0) {
+        size=0.7111111f*self->scale;
+        py-=10.0f*self->scale;
+    } else size=0.7111111f*self->scale;
     ResCtrl_Clear(&rc);
-    rc.resId=self->icon;
-    rc.Show(px,py,lbl_806DBE90);
+    rc.resId=self->resource;
+    rc.Show(px,py,1.0f);
     rc.SetScale(size);
     if (visible) SpriteHandle_DrawOnce(&rc,self->layer);
-    ItemPanel_DrawCaution(self,ItemPanelDraw_rodata_803EF5B0[4]*scale+x,ItemPanelDraw_rodata_803EF5B0[5]*scale+y,scale);
-    ItemPanel_DrawCaution(self,ItemPanelDraw_rodata_803EF5B0[4]*scale+x,ItemPanelDraw_rodata_803EF5B0[5]*scale+y,scale);
-    float mx=ItemPanelDraw_rodata_803EF5B0[6]*scale+x;
-    float my=ItemPanelDraw_rodata_803EF5B0[7]*scale+y;
+    ItemPanel_DrawCaution(self,g_itemPanelFacePartOffsets[4]*scale+x,g_itemPanelFacePartOffsets[5]*scale+y,scale);
+    ItemPanel_DrawCaution(self,g_itemPanelFacePartOffsets[4]*scale+x,g_itemPanelFacePartOffsets[5]*scale+y,scale);
+    float mx=g_itemPanelFacePartOffsets[6]*scale+x;
+    float my=g_itemPanelFacePartOffsets[7]*scale+y;
     if (self->mark) {
-        DrawPanelMark(self,self->enabled,mx,my,scale);
+        DrawPanelMark(self,self->active,mx,my,scale);
     }
-    x=ItemPanelDraw_rodata_803EF5B0[8]*scale+x;
-    px=ItemPanelDraw_rodata_803EF5B0[9]*scale+y;
+    x=g_itemPanelFacePartOffsets[8]*scale+x;
+    px=g_itemPanelFacePartOffsets[9]*scale+y;
     DrawPanelItem(self,x,px,scale);
-    if (PanelSuppressed(self->kart)==1) self->enabled=saved;
+    if (PanelSuppressed(self->render)==1) self->active=saved;
 }
 #pragma pop
 
@@ -189,14 +407,14 @@ extern "C" void clMrrDisp2_Load(void) {
     PreloadResource(0x1CD3);
     PreloadResource(0x1CD4);
     PreloadResource(0x1CD6);
-    if (g_gameMode != 1) {
+    if (g_gameMode != GAMEMODE_TA) {
         for (i = 0; i < 5; ++i) {
             round = g_roundIndex;
             cup = g_cupId;
             mode = g_gameMode;
             items = AI_GetItemList(GetEnemyParam(), mode, cup, round, i);
             while (*items != -1) {
-                PreloadResource(fn_8023DBEC(*items));
+                PreloadResource(Item_GetResourceId(*items));
                 ++items;
             }
         }
@@ -206,16 +424,16 @@ extern "C" void clMrrDisp2_Load(void) {
 extern "C" void clMrrDisp2_SetPath(clMrrDisp2 *self, RivalPath *path) {
     if (path) {
         self->path = path;
-        RivalRender *kart;
+        KartDriver *kart;
         for (int i = 0; i < 8; ++i) {
-            RivalPathEntry *entry = PathManager_GetEntrySubStruct(path, i);
-            if (!entry || entry->id == -1) continue;
+            PathEntry *entry = PathManager_GetEntrySubStruct(path, i);
+            if (!entry || entry->node == -1) continue;
             kart = entry->kart;
             if (!kart) continue;
             int slot = kart->slot;
             if (slot == GetDisplayBufferIndex()) continue;
             self->karts[i] = kart;
-            if (kart->character > -1 && kart->character < 13) {
+            if (kart->chara > -1 && kart->chara < 13) {
                 self->markers[i] = new clMrrFace(kart, self->layer);
             }
         }
@@ -223,11 +441,6 @@ extern "C" void clMrrDisp2_SetPath(clMrrDisp2 *self, RivalPath *path) {
 }
 
 static inline void SetPosition(clMrrFace *p, float x, float y) { p->x = x; p->y = y; }
-
-static inline float AddOffset(float value, float offset) {
-    value = value + offset;
-    return value;
-}
 
 static inline float Complement(float value) {
     value = 1.0f - value;
@@ -243,8 +456,6 @@ static inline float ScaleFromOffset(float offset, float range, float factor, flo
 }
 
 extern "C" void clMrrDisp2_UpdateFaces(clMrrDisp2 *self) {
-    float value;
-    float offset;
     float fade = Tween_GetValue(self->fade.p);
     void *player = GetPlayerCarObject();
     if (player) {
@@ -255,10 +466,10 @@ extern "C" void clMrrDisp2_UpdateFaces(clMrrDisp2 *self) {
         position.z = matrix[14];
         RivalPath *path = self->path;
         int total = Path_GetTotalCount(path);
-        int nearest = Waypoint_FindNearest(path, 0, position.x, position.y, position.z, lbl_806DBE80);
+        int nearest = Waypoint_FindNearest(path, 0, position.x, position.y, position.z, 800.0f);
         float playerDistance = clMrrDisp2_CalcCenter(self, nearest, &position);
         int delta[8];
-        float y = lbl_806DBE84 + fade;
+        float y = 465.0f + fade;
         for (int i = 0; i < 8; ++i) {
             unsigned char active = 0;
             if (self->karts[i]) {
@@ -267,24 +478,19 @@ extern "C" void clMrrDisp2_UpdateFaces(clMrrDisp2 *self) {
                 other.x = m[3];
                 other.y = m[7];
                 other.z = m[11];
-                int otherNearest = Waypoint_FindNearest(path, 0, other.x, other.y, other.z, lbl_806DBE80);
+                int otherNearest = Waypoint_FindNearest(path, 0, other.x, other.y, other.z, 800.0f);
                 float otherDistance = clMrrDisp2_CalcCenter(self, otherNearest, &other);
                 delta[i] = nearest - otherNearest;
                 while (delta[i] >= total) delta[i] -= total;
                 while (delta[i] <= -total) delta[i] += total;
-                if (CarObject_GetRenderObj(player)->lap < self->karts[i]->lap && delta[i] < 0) delta[i] += total;
+                /* 0x23C (KartDriver::rank) compared as a lap count */
+                if (CarObject_GetRenderObj(player)->rank < self->karts[i]->rank && delta[i] < 0) delta[i] += total;
                 float ratio = (120.0f - (otherDistance - playerDistance)) / 120.0f;
-                float x = 261.0f * ratio;
                 float scale = ScaleFromOffset((float)(delta[i] - 1), 29.0f, 0.6f, 0.4f);
-                /* fakematch (leversweep inline-to-named-locals): natural code is
-                 * x = AddOffset(x, 46.0f); function-scope value/offset are named
-                 * locals, numbered below the frontend temps (regalloc_patterns 38). */
-                value = x;
-                offset = 46.0f;
-                value = value + offset;
-                x = value;
+                float x = 261.0f * ratio;
+                x += 46.0f;
                 self->markers[i]->scale = scale;
-                if (delta[i] <= 30 && delta[i] >= 1 && x >= 46.0f && x <= 568.0f && self->karts[i]->active != 0) active = 1;
+                if (delta[i] <= 30 && delta[i] >= 1 && x >= 46.0f && x <= 568.0f && self->karts[i]->visible != 0) active = 1;
                 SetPosition(self->markers[i], x, y);
                 if (!self->active) active = 0;
                 self->markers[i]->active = active;
@@ -366,7 +572,7 @@ extern "C" float clMrrDisp2_CalcCenter(clMrrDisp2 *self, int index, const RivalP
         DebugPrintf("clMrrDisp2::calcCenter error.\n");
         return 0.0f;
     }
-    float angle = RotatedAngle(a->x, a->z, b->x, b->z, lbl_806DBE68);
+    float angle = RotatedAngle(a->x, a->z, b->x, b->z, 0.0);
     float side = RotatedAngle(a->x, a->z, position->x, position->z, angle);
     RivalVector end(b->x, b->y, b->z);
     RivalVector start(a->x, a->y, a->z);
@@ -388,7 +594,7 @@ static inline void LoadRivalResources() {
     ReleaseResource(0x1cd3);
     ReleaseResource(0x1cd4);
     ReleaseResource(0x1cd6);
-    if (g_gameMode != 1) {
+    if (g_gameMode != GAMEMODE_TA) {
         int *p;
         int mode, cup, round, i;
         for (i = 0; i < 5; ++i) {
@@ -397,7 +603,7 @@ static inline void LoadRivalResources() {
             mode = g_gameMode;
             p = AI_GetItemList(GetEnemyParam(), mode, cup, round, i);
             while (*p != -1) {
-                ReleaseResource(fn_8023DBEC(*p));
+                ReleaseResource(Item_GetResourceId(*p));
                 ++p;
             }
         }
@@ -409,7 +615,7 @@ void clMrrDisp2::Update() {
     case -1:
         if (g_countdownPhase < 4) {
             state = 0;
-            Tween_Set(fade.p, 7, lbl_806DBE60, lbl_806DBE64);
+            Tween_Set(fade.p, 7, 220.0f, 0.0f);
         }
         break;
     case 0:
@@ -430,13 +636,13 @@ void clMrrDisp2::Update() {
         --id;
         if (id == 0) {
             state = 2;
-            Tween_Set(fade.p, 7, lbl_806DBE64, lbl_806DBE60);
+            Tween_Set(fade.p, 7, 0.0f, 220.0f);
         }
     }
     clMrrDisp2_UpdateFaces(this);
     for (int i = 0; i < 8; ++i) {
         clMrrFace *p = markers[order[i]];
-        if (p) ItemPanel_Draw((ItemPanel *)p);
+        if (p) ItemPanel_Draw(p);
     }
     fade.p->Step();
 }
@@ -446,9 +652,9 @@ void clMrrDisp2::Draw() {
     for (i = 0; i < 8; ++i) {
         clMrrFace *face = markers[order[i]];
         if (face) {
-            void *display = face->mark;
+            clFaceEffect *display = face->mark;
             unsigned char enabled = face->active;
-            if (display) Dummy__12clFaceEffectFv(display, enabled);
+            if (display) display->Dummy(enabled);
         }
     }
 }

@@ -16,83 +16,80 @@ extern "C" {
 /* --- extern decls: large-data refs (@ha/@l pairs) --- */
 /* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
 /* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
-extern unsigned char lbl_806D3290[], lbl_806D3294[], lbl_806D3298[], lbl_806D32A0[], lbl_806D32A4[];
 /* owned pool .rodata 0x80312850..0x80312DEC (tools/data2c.py) */
-extern const char Card_rodata_80312850[12] = "CHECKING...";
+extern const char kMsgChecking[12] = "CHECKING...";
 static const char *const g_cardTaskStateNames[6] = {
-    (const char *)lbl_806D3290, Card_rodata_80312850, (const char *)lbl_806D3294,
-    (const char *)lbl_806D3298, (const char *)lbl_806D3290, (const char *)lbl_806D3290
+    "NG", kMsgChecking, "OK", "Error", "NG", "NG"
 };
-extern const unsigned int data_803FE480_rodata_80312874[4] = { TEXT_WORD(0x97, '\\', 0x91, 'z'), TEXT_WORD(0x82, 0xB5, 0x82, 0xC8), TEXT_WORD(0x82, 0xA2, 0x97, 0xE1), TEXT_WORD(0x8A, 'O', 0, 0) };
-extern const char lbl_80312884[] = "Program error";
-extern const unsigned int data_803FE480_rodata_80312894[9] = { TEXT_WORD(0x83, 'n', 0x83, 0x93), TEXT_WORD(0x83, 'h', 0x83, 0x8B), TEXT_WORD(0x82, 0xC9, 0x8E, 0xE8), TEXT_WORD(0x82, 0xF0, 0x90, 'G'), TEXT_WORD(0x82, 0xEA, 0x82, 0xC8), TEXT_WORD(0x82, 0xA2, 0x82, 0xC5), TEXT_WORD(0x82, 0xAD, 0x82, 0xBE), TEXT_WORD(0x82, 0xB3, 0x82, 0xA2), 0x00000000 };
-extern const char lbl_803128B8[] = "Do not touch wheel";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_803128CC[6] = { TEXT_WORD(0x8C, 'W', 0x88, 0xF5), TEXT_WORD(0x82, 0xF0, 0x8C, 0xC4), TEXT_WORD(0x82, 0xF1, 0x82, 0xC5), TEXT_WORD(0x82, 0xAD, 0x82, 0xBE), TEXT_WORD(0x82, 0xB3, 0x82, 0xA2), 0x00000000 };
-extern const char lbl_803128E4[] = "Please call an attendant";
-extern const unsigned int data_803FE480_rodata_80312900[7] = { TEXT_WORD(0x83, 'n', 0x83, 0x93), TEXT_WORD(0x83, 'h', 0x83, 0x8B), TEXT_WORD(0x82, 0xC9, 0x88, 0xD9), TEXT_WORD(0x8F, 0xED, 0x82, 0xAA), TEXT_WORD(0x82, 0xA0, 0x82, 0xE8), TEXT_WORD(0x82, 0xDC, 0x82, 0xB7), 0x00000000 };
-extern const char lbl_8031291C[] = "Wheel error";
-extern const char lbl_80312928[] = "JVS I/O ERROR";
-extern const unsigned int data_803FE480_rodata_80312938[8] = { TEXT_WORD(0x83, 'A', 0x83, 'C'), TEXT_WORD(0x83, 'e', 0x83, 0x80), TEXT_WORD(0x83, '{', 0x83, '^'), TEXT_WORD(0x83, 0x93, 0x82, 0xC9), TEXT_WORD(0x88, 0xD9, 0x8F, 0xED), TEXT_WORD(0x82, 0xAA, 0x82, 0xA0), TEXT_WORD(0x82, 0xE8, 0x82, 0xDC), TEXT_WORD(0x82, 0xB7, 0, 0) };
-extern const char lbl_80312958[] = "Item button Error";
-extern const unsigned int data_803FE480_rodata_8031296C[10] = { TEXT_WORD(0x91, 0xCE, 0x90, 0xED), TEXT_WORD(0x83, 'L', 0x83, 0x83), TEXT_WORD(0x83, 0x93, 0x83, 'Z'), TEXT_WORD(0x83, 0x8B, 0x83, '{'), TEXT_WORD(0x83, '^', 0x83, 0x93), TEXT_WORD(0x82, 0xC9, 0x88, 0xD9), TEXT_WORD(0x8F, 0xED, 0x82, 0xAA), TEXT_WORD(0x82, 0xA0, 0x82, 0xE8), TEXT_WORD(0x82, 0xDC, 0x82, 0xB7), 0x00000000 };
-extern const char lbl_80312994[] = "Versus Cancel button Error";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_803129B0[7] = { TEXT_WORD(0x83, 'J', 0x81, '['), TEXT_WORD(0x83, 'h', 'R', 0x81), TEXT_WORD('^', 'W', 0x82, 0xCD), TEXT_WORD(0x8E, 'g', 0x97, 'p'), TEXT_WORD(0x82, 0xC5, 0x82, 0xAB), TEXT_WORD(0x82, 0xDC, 0x82, 0xB9), TEXT_WORD(0x82, 0xF1, 0, 0) };
-extern const char lbl_803129CC[] = "Card R/W is out of order";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_803129E8[15] = { TEXT_WORD(0x83, 'A', 0x83, 'C'), TEXT_WORD(0x83, 'e', 0x83, 0x80), TEXT_WORD(0x83, '{', 0x83, '^'), TEXT_WORD(0x83, 0x93, 0x82, 0xDC), TEXT_WORD(0x82, 0xBD, 0x82, 0xCD), TEXT_WORD(0x91, 0xCE, 0x90, 0xED), TEXT_WORD(0x83, 'L', 0x83, 0x83), TEXT_WORD(0x83, 0x93, 0x83, 'Z'), TEXT_WORD(0x83, 0x8B, 0x83, '{'), TEXT_WORD(0x83, '^', 0x83, 0x93), TEXT_WORD(0x82, 0xF0, 0x89, 0x9F), TEXT_WORD(0x82, 0xB5, 0x82, 0xC4), TEXT_WORD(0x82, 0xAD, 0x82, 0xBE), TEXT_WORD(0x82, 0xB3, 0x82, 0xA2), 0x00000000 };
-extern const char lbl_80312A24[] = "Press Item button or Versus Cancel button";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312A50[6] = { TEXT_WORD(0x83, 'J', 0x81, '['), TEXT_WORD(0x83, 'h', 0x82, 0xAA), TEXT_WORD(0x95, 0xA5, 0x82, 0xA2), TEXT_WORD(0x8F, 'o', 0x82, 0xB3), TEXT_WORD(0x82, 0xEA, 0x82, 0xDC), TEXT_WORD(0x82, 0xB7, 0, 0) };
-extern const char lbl_80312A68[] = "Card will be ejected";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312A80[6] = { TEXT_WORD(0x83, 'J', 0x81, '['), TEXT_WORD(0x83, 'h', 0x82, 0xF0), TEXT_WORD(0x82, 0xA8, 0x8E, 0xE6), TEXT_WORD(0x82, 0xE8, 0x82, 0xAD), TEXT_WORD(0x82, 0xBE, 0x82, 0xB3), TEXT_WORD(0x82, 0xA2, 0, 0) };
-extern const char lbl_80312A98[] = "Take card";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312AA4[9] = { TEXT_WORD(0x83, 'J', 0x81, '['), TEXT_WORD(0x83, 'h', 'R', 0x81), TEXT_WORD('^', 'W', 0x82, 0xCC), TEXT_WORD(0x83, 'N', 0x83, 0x8A), TEXT_WORD(0x81, '[', 0x83, 'j'), TEXT_WORD(0x83, 0x93, 0x83, 'O'), TEXT_WORD(0x8E, 0x9E, 0x8A, 0xFA), TEXT_WORD(0x82, 0xC5, 0x82, 0xB7), 0x00000000 };
-extern const char lbl_80312AC8[] = "Please clean the card R/W";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312AE4[11] = { TEXT_WORD(0x83, 'J', 0x81, '['), TEXT_WORD(0x83, 'h', 'R', 0x81), TEXT_WORD('^', 'W', 0x82, 0xCC), TEXT_WORD(0x83, 'N', 0x83, 0x8A), TEXT_WORD(0x81, '[', 0x83, 'j'), TEXT_WORD(0x83, 0x93, 0x83, 'O'), TEXT_WORD(0x82, 0xF0, 0x8E, 0xC0), TEXT_WORD(0x8D, 's', 0x82, 0xB5), TEXT_WORD(0x82, 0xC4, 0x82, 0xAD), TEXT_WORD(0x82, 0xBE, 0x82, 0xB3), TEXT_WORD(0x82, 0xA2, 0, 0) };
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312B10[8] = { TEXT_WORD(0x8B, 'N', 0x93, 0xAE), TEXT_WORD(0x8C, 0xE3, 0x82, 0xC9), TEXT_WORD(0x83, 'J', 0x81, '['), TEXT_WORD(0x83, 'h', 0x83, 'N'), TEXT_WORD(0x83, 0x8A, 0x81, '['), TEXT_WORD(0x83, 'j', 0x83, 0x93), TEXT_WORD(0x83, 'O', 0x82, 0xF0), 0x00000000 };
-extern const char lbl_80312B30[] = "          Skip";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312B40[3] = { TEXT_WORD(0x82, 0xB5, 0x82, 0xC4), TEXT_WORD(0x89, 0xBA, 0x82, 0xB3), TEXT_WORD(0x82, 0xA2, 0, 0) };
-extern const char lbl_80312B4C[] = "when activating";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312B5C[6] = { TEXT_WORD(0x83, 'J', 0x81, '['), TEXT_WORD(0x83, 'h', 0x83, 'N'), TEXT_WORD(0x83, 0x8A, 0x81, '['), TEXT_WORD(0x83, 'j', 0x83, 0x93), TEXT_WORD(0x83, 'O', 0x82, 0xF0), 0x00000000 };
-extern const char lbl_80312B74[] = "Card R/W will be cleaned";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312B90[3] = { TEXT_WORD(0x8E, 0xC0, 0x8D, 's'), TEXT_WORD(0x82, 0xB5, 0x82, 0xDC), TEXT_WORD(0x82, 0xB7, 0, 0) };
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312B9C[3] = { TEXT_WORD(0x83, 'X', 0x83, 'L'), TEXT_WORD(0x83, 'b', 0x83, 'v'), 0x00000000 };
+extern const char kMsgProgramErrorJa[16] = "予想しない例外";
+extern const char kMsgProgramError[] = "Program error";
+extern const char kMsgDoNotTouchWheelJa[36] = "ハンドルに手を触れないでください";
+extern const char kMsgDoNotTouchWheel[] = "Do not touch wheel";
+extern const char kMsgCallAttendantJa[24] = "係員を呼んでください";
+extern const char kMsgCallAttendant[] = "Please call an attendant";
+extern const char kMsgWheelErrorJa[28] = "ハンドルに異常があります";
+extern const char kMsgWheelError[] = "Wheel error";
+extern const char kMsgJvsIoError[] = "JVS I/O ERROR";
+extern const char kMsgItemButtonErrorJa[32] = "アイテムボタンに異常があります";
+extern const char kMsgItemButtonError[] = "Item button Error";
+extern const char kMsgVsCancelButtonErrorJa[40] = "対戦キャンセルボタンに異常があります";
+extern const char kMsgVsCancelButtonError[] = "Versus Cancel button Error";
+extern const char kMsgCardRwOutOfOrderJa[28] = "カードR／Wは使用できません";
+extern const char kMsgCardRwOutOfOrder[] = "Card R/W is out of order";
+extern const char kMsgPressItemOrCancelJa[60] = "アイテムボタンまたは対戦キャンセルボタンを押してください";
+extern const char kMsgPressItemOrCancel[] = "Press Item button or Versus Cancel button";
+extern const char kMsgCardEjectedJa[24] = "カードが払い出されます";
+extern const char kMsgCardEjected[] = "Card will be ejected";
+extern const char kMsgTakeCardJa[24] = "カードをお取りください";
+extern const char kMsgTakeCard[] = "Take card";
+extern const char kMsgCleanCardRwJa[36] = "カードR／Wのクリーニング時期です";
+extern const char kMsgCleanCardRw[] = "Please clean the card R/W";
+extern const char kMsgRunCardRwCleaningJa[44] = "カードR／Wのクリーニングを実行してください";
+extern const char kMsgCleanOnStartJa1[32] = "起動後にカードクリーニングを";
+extern const char kMsgSkipPadded[] = "          Skip";
+extern const char kMsgCleanOnStartJa2[12] = "して下さい";
+extern const char kMsgWhenActivating[] = "when activating";
+extern const char kMsgCleaningNowJa1[24] = "カードクリーニングを";
+extern const char kMsgCardRwWillBeCleaned[] = "Card R/W will be cleaned";
+extern const char kMsgCleaningNowJa2[12] = "実行します";
+extern const char kMsgSkipJa[12] = "スキップ";
 extern const void *const g_printerCheckerTexts[26] = {
-    (void *)&CardTaskManager_RenderOverlay_rodata_803128CC,
-    (void *)&lbl_803128E4,
-    (void *)&CardTaskManager_RenderOverlay_rodata_803129B0,
-    (void *)&lbl_803129CC,
-    (void *)&CardTaskManager_RenderOverlay_rodata_803129E8,
-    (void *)&lbl_80312A24,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312A50,
-    (void *)&lbl_80312A68,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312A80,
-    (void *)&lbl_80312A98,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312AA4,
-    (void *)&lbl_80312AC8,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312AE4,
-    (void *)&lbl_806D32A0,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312B10,
-    (void *)&lbl_80312B30,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312B40,
-    (void *)&lbl_80312AC8,
-    (void *)&lbl_806D32A0,
-    (void *)&lbl_80312B4C,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312B5C,
-    (void *)&lbl_80312B74,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312B90,
-    (void *)&lbl_806D32A0,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312B9C,
-    (void *)&lbl_806D32A4
+    (void *)&kMsgCallAttendantJa,
+    (void *)&kMsgCallAttendant,
+    (void *)&kMsgCardRwOutOfOrderJa,
+    (void *)&kMsgCardRwOutOfOrder,
+    (void *)&kMsgPressItemOrCancelJa,
+    (void *)&kMsgPressItemOrCancel,
+    (void *)&kMsgCardEjectedJa,
+    (void *)&kMsgCardEjected,
+    (void *)&kMsgTakeCardJa,
+    (void *)&kMsgTakeCard,
+    (void *)&kMsgCleanCardRwJa,
+    (void *)&kMsgCleanCardRw,
+    (void *)&kMsgRunCardRwCleaningJa,
+    "",
+    (void *)&kMsgCleanOnStartJa1,
+    (void *)&kMsgSkipPadded,
+    (void *)&kMsgCleanOnStartJa2,
+    (void *)&kMsgCleanCardRw,
+    "",
+    (void *)&kMsgWhenActivating,
+    (void *)&kMsgCleaningNowJa1,
+    (void *)&kMsgCardRwWillBeCleaned,
+    (void *)&kMsgCleaningNowJa2,
+    "",
+    (void *)&kMsgSkipJa,
+    "Skip"
 };
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312C10[6] = { TEXT_WORD(0x83, 'J', 0x83, 0x81), TEXT_WORD(0x83, 0x89, 0x82, 0xC9), TEXT_WORD(0x88, 0xD9, 0x8F, 0xED), TEXT_WORD(0x82, 0xAA, 0x82, 0xA0), TEXT_WORD(0x82, 0xE8, 0x82, 0xDC), TEXT_WORD(0x82, 0xB7, 0, 0) };
-extern const char lbl_80312C28[] = "CAMERA ERROR";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312C38[6] = { TEXT_WORD(0x83, 'J', 0x83, 0x81), TEXT_WORD(0x83, 0x89, 0x82, 0xCD), TEXT_WORD(0x8E, 'g', 0x97, 'p'), TEXT_WORD(0x82, 0xC5, 0x82, 0xAB), TEXT_WORD(0x82, 0xDC, 0x82, 0xB9), TEXT_WORD(0x82, 0xF1, 0, 0) };
-extern const char lbl_80312C50[] = "CAMERA DISABLED";
-extern const unsigned int CardTaskManager_RenderOverlay_rodata_80312C60[14] = { TEXT_WORD(0x83, 'A', 0x83, 'C'), TEXT_WORD(0x83, 'e', 0x83, 0x80), TEXT_WORD(0x83, '{', 0x83, '^'), TEXT_WORD(0x83, 0x93, 0x82, 0xDC), TEXT_WORD(0x82, 0xBD, 0x82, 0xCD), TEXT_WORD(0x91, 0xCE, 0x90, 0xED), TEXT_WORD(0x83, 'L', 0x83, 0x83), TEXT_WORD(0x83, 0x93, 0x83, 'Z'), TEXT_WORD(0x83, 0x8B, 0x83, '{'), TEXT_WORD(0x83, '^', 0x83, 0x93), TEXT_WORD(0x82, 0xF0, 0x89, 0x9F), TEXT_WORD(0x82, 0xB5, 0x82, 0xC4), TEXT_WORD(0x89, 0xBA, 0x82, 0xB3), TEXT_WORD(0x82, 0xA2, 0, 0) };
-extern const char lbl_80312C98[] = "Press Item button or Versus Cancel Button";
+extern const char kMsgCameraErrorJa[24] = "カメラに異常があります";
+extern const char kMsgCameraError[] = "CAMERA ERROR";
+extern const char kMsgCameraDisabledJa[24] = "カメラは使用できません";
+extern const char kMsgCameraDisabled[] = "CAMERA DISABLED";
+extern const char kMsgPressItemOrCancelJa2[56] = "アイテムボタンまたは対戦キャンセルボタンを押して下さい";
 extern const void *const g_cameraCheckerTexts[64] = {
     (void *)0x43540000,
     (void *)0x43800000,
-    (void *)&CardTaskManager_RenderOverlay_rodata_803128CC,
+    (void *)&kMsgCallAttendantJa,
     (void *)0x1,
     (void *)0xFF,
     (void *)0xFF,
@@ -100,7 +97,7 @@ extern const void *const g_cameraCheckerTexts[64] = {
     (void *)0xFF,
     (void *)0x42EE0000,
     (void *)0x43700000,
-    (void *)&lbl_803128E4,
+    (void *)&kMsgCallAttendant,
     (void *)0x1,
     (void *)0xFF,
     (void *)0xFF,
@@ -108,7 +105,7 @@ extern const void *const g_cameraCheckerTexts[64] = {
     (void *)0xFF,
     (void *)0x43700000,
     (void *)0x43960000,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312C10,
+    (void *)&kMsgCameraErrorJa,
     (void *)0x0,
     (void *)0xFF,
     (void *)0xFF,
@@ -116,7 +113,7 @@ extern const void *const g_cameraCheckerTexts[64] = {
     (void *)0xFF,
     (void *)0x43820000,
     (void *)0x43960000,
-    (void *)&lbl_80312C28,
+    (void *)&kMsgCameraError,
     (void *)0x0,
     (void *)0xFF,
     (void *)0xFF,
@@ -124,7 +121,7 @@ extern const void *const g_cameraCheckerTexts[64] = {
     (void *)0xFF,
     (void *)0x43480000,
     (void *)0x43800000,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312C38,
+    (void *)&kMsgCameraDisabledJa,
     (void *)0x1,
     (void *)0xFF,
     (void *)0xFF,
@@ -132,7 +129,7 @@ extern const void *const g_cameraCheckerTexts[64] = {
     (void *)0xFF,
     (void *)0x43480000,
     (void *)0x43800000,
-    (void *)&lbl_80312C50,
+    (void *)&kMsgCameraDisabled,
     (void *)0x1,
     (void *)0xFF,
     (void *)0xFF,
@@ -140,7 +137,7 @@ extern const void *const g_cameraCheckerTexts[64] = {
     (void *)0xFF,
     (void *)0x42C80000,
     (void *)0x43B40000,
-    (void *)&CardTaskManager_RenderOverlay_rodata_80312C60,
+    (void *)&kMsgPressItemOrCancelJa2,
     (void *)0x0,
     (void *)0xFF,
     (void *)0xFF,
@@ -148,7 +145,7 @@ extern const void *const g_cameraCheckerTexts[64] = {
     (void *)0xFF,
     (void *)0x43040000,
     (void *)0x43B40000,
-    (void *)&lbl_80312C98,
+    (void *)"Press Item button or Versus Cancel Button",
     (void *)0x0,
     (void *)0xFF,
     (void *)0xFF,
@@ -190,7 +187,9 @@ extern const char lbl_80312F14[] = "error exec mode %d\n";
 #include "game/types/CardTaskEntry.h"
 #include "game/types/CardTaskManager.h"
 #include "game/types/CardTaskFactory.h"
-extern "C" { void SpriteHandle_DrawSingleLayer(int); extern const char lbl_806D32CC[5],lbl_806D32DC[3],lbl_806D32E0[6]; extern const float lbl_806D32D4,lbl_806D32D8,lbl_806D32E8,lbl_806D32F0; extern float lbl_806D32F4; }
+extern "C" {
+void SpriteHandle_DrawSingleLayer(int);
+}
 /* One header per nsWakeup task class: states inline in the class body (the
  * compiler's pointer-to-member constants for them are this unit's .data from
  * 803FE5C0), virtuals inline after it. Built with -inline deferred and
@@ -202,12 +201,11 @@ extern "C" { void SpriteHandle_DrawSingleLayer(int); extern const char lbl_806D3
 #include "game/nsWakeup/clCardPrinterChecker.h"
 #include "game/nsWakeup/clCameraChecker.h"
 extern "C" {
-extern char lbl_806D32AC[], lbl_806D32B4[], lbl_806D32BC[], lbl_806D32C4[];
 CardTaskFactory g_cardTaskFactories[4] = {
-    { CardTaskWelcome_New, lbl_806D32AC },
-    { CardTaskWaitInput_New, lbl_806D32B4 },
-    { CardTaskPrintJob_New, lbl_806D32BC },
-    { CameraChecker_Alloc, lbl_806D32C4 },
+    { CardTaskWelcome_New, "HANDLE" },
+    { CardTaskWaitInput_New, "BUTTON" },
+    { CardTaskPrintJob_New, "CARD" },
+    { CameraChecker_Alloc, "CAMERA" },
 };
 }
 static inline void AddTask(CardTaskManager *self, clInterface *task, int kind)
@@ -220,10 +218,9 @@ static inline void Initialize(CardTaskManager *self)
 {
     self->count = 0;
     self->entries = (CardTaskEntry *)AllocArray(32);
-    self->entries[0].task = 0;
-    self->entries[1].task = 0;
-    self->entries[2].task = 0;
-    self->entries[3].task = 0;
+    for (int i = 0; i < 4; i++) {
+        self->entries[i].task = 0;
+    }
 }
 extern "C" CardTaskManager *card_task_manager_create(CardTaskManager *self,
     unsigned char welcome, unsigned char card, unsigned char other)
@@ -291,13 +288,13 @@ extern "C" int CardTaskManager_Tick(CardTaskManager *self)
 }
 inline unsigned char nsWakeup::clInterface::Ready() { return 0; }
 inline void nsWakeup::clInterface::Draw() {}
-#pragma use_lmw_stmw on
 extern "C" void CardTaskManager_RenderOverlay(CardTaskManager *m) {
+    static const char spinner[] = "|\\-/";
     if (m->current < m->count) {
         clInterface *t = m->entries[m->current].task;
         if (t != 0) {
-            TexMgr_DrawText_Format_Variant2(1, lbl_806D32D4, lbl_806D32D8, lbl_806D32DC,
-                                            lbl_806D32CC[(m->frame >> 4) % 4U]);
+            TexMgr_DrawText_Format_Variant2(1, 612.0f, 444.0f, "%c",
+                                            spinner[(m->frame >> 4) % 4U]);
             if (t->Ready() == 1) {
                 t->Draw();
                 for (int i = 0; i < 8; i++) {
@@ -314,12 +311,12 @@ extern "C" void CardTaskManager_RenderOverlay(CardTaskManager *m) {
         const char *desc = g_cardTaskFactories[e->kind].text;
         const char *name = g_cardTaskStateNames[t->state];
         if (i > m->current) {
-            name = lbl_806D32E0;
+            name = "CHECK";
         }
-        TexMgr_DrawText_Format_Variant2(1, lbl_806D32E8, 0x3C + i * 0x26, lbl_806D32EC, desc);
-        TexMgr_DrawText_Format_Variant2(1, lbl_806D32F0, 0x3C + i * 0x26, lbl_806D32EC, name);
-        TexMgr_DrawText_Format_Variant2(1, lbl_806D32F4, lbl_806D32F4, lbl_80312DC4);
-        TexMgr_DrawText_Format_Variant2(1, lbl_806D32F4, lbl_806D32D8, lbl_80312DD4);
+        TexMgr_DrawText_Format_Variant2(1, 60.0f, 0x3C + i * 0x26, "%s", desc);
+        TexMgr_DrawText_Format_Variant2(1, 250.0f, 0x3C + i * 0x26, "%s", name);
+        TexMgr_DrawText_Format_Variant2(1, 32.0f, 32.0f, lbl_80312DC4);
+        TexMgr_DrawText_Format_Variant2(1, 32.0f, 444.0f, lbl_80312DD4);
         if (i == m->current) {
             t->Draw();
         }

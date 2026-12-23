@@ -1,5 +1,5 @@
 /*
- * WarpZoneVector (0x800A9D84..0x800AA888): std::vector<WarpZoneValue>
+ * WarpZoneVector (0x800A9D84..0x800AA888): std::vector<WarpZone>
  * insert/reserve and their helpers in one TU, so the length_error
  * type string lbl_803284C0 has a single owner.
  * -inline noauto,deferred emits the functions in reverse source order,
@@ -7,60 +7,22 @@
  * helpers in the two included files are generated right after the function
  * that needs them; -sym on puts their .text after the main file's.
  */
-#include "game/types/size_t.h"
+#define WARPZONE_INSERT_UNIT
+#include "game/WarpZoneInsertPrivate.h"
+inline void *operator new(size_t, WarpZone *p) throw() { return p; }
+inline void operator delete(void *, WarpZone *) throw() {}
+
 extern "C" {
-unsigned long strlen(const char *);
-char *strcpy(char *, const char *);
-void *AllocArray(unsigned long);
-void *Alloc(unsigned long);
-void MemoryManager_TimedFree(void *);
-extern const char lbl_803284A4[];
-extern const char WarpZoneVector_Reserve_rodata_803284F8[];
-}
-inline void *operator new(size_t, void *p) { return p; }
-inline void operator delete(void *, void *) {}
-
-/* Four corners have nontrivial lifetime; the two remaining vectors are plain. */
-#include "game/types/WarpPlainVector.h"
-#include "game/types/WarpCorner.h"
-#include "game/types/WarpZoneValue.h"
-inline void *operator new(size_t, WarpZoneValue *p) throw() { return p; }
-inline void operator delete(void *, WarpZoneValue *) throw() {}
-
-#include "game/types/WarpErrorString.h"
-struct WarpString {
-    WarpErrorString storage;
-    ~WarpString();
-    WarpString(const char *s) : storage(AllocArray(strlen(s) + 1)) { strcpy(storage.ptr, s); }
-};
-namespace std {
-struct exception { exception() {} virtual ~exception(); };
-struct logic_error : exception {
-    WarpString message;
-    logic_error(const char *s) : message(s) {}
-    virtual ~logic_error();
-};
-struct length_error : logic_error {
-    length_error(const char *s) : logic_error(s) {}
-    virtual ~length_error();
-};
-}
-
-#include "game/types/WarpZoneVectorStorage.h"
-extern "C" {
-void WarpZoneVector_Clear(WarpZoneVectorStorage *);
-void WarpZoneArray_UninitFillN(WarpZoneValue *, unsigned long, const WarpZoneValue *);
-WarpZoneValue *WarpZoneArray_CopyBackward(WarpZoneValue *, WarpZoneValue *, WarpZoneValue *);
-WarpZoneValue *WarpZone_OperatorAssign_LinkerStub(WarpZoneValue *, const WarpZoneValue *);
-WarpZoneValue *WarpZoneArray_CopyBackwardImpl(WarpZoneValue *, WarpZoneValue *, WarpZoneValue *);
+WarpZone *WarpZone_OperatorAssign_LinkerStub(WarpZone *, const WarpZone *);
+WarpZone *WarpZoneArray_CopyBackwardImpl(WarpZone *, WarpZone *, WarpZone *);
 }
 
 #include "src/game/WarpZoneVector_assign.inc"
 #include "src/game/WarpZoneVector_algo.inc"
 extern "C" void WarpZoneVector_Clear(WarpZoneVectorStorage *s) {
-    WarpZoneValue *first = s->data;
-    WarpZoneValue *p = first + s->count;
-    while (p > first) (--p)->~WarpZoneValue();
+    WarpZone *first = s->data;
+    WarpZone *p = first + s->count;
+    while (p > first) (--p)->~WarpZone();
     s->count = 0;
 }
 #pragma auto_inline on
@@ -70,37 +32,37 @@ WarpZoneVectorStorage::~WarpZoneVectorStorage() {
 }
 extern "C" void WarpZoneVector_Reserve(WarpZoneVectorStorage *s, unsigned long n) {
     if (n > s->capacity) {
-        if (n > 0x03333333) throw std::length_error(WarpZoneVector_Reserve_rodata_803284F8);
+        if (n > 0x03333333) throw std::length_error("vector::reserve length error");
         WarpZoneVectorStorage temp;
-        temp.data = (WarpZoneValue *)Alloc(n * sizeof(WarpZoneValue));
+        temp.data = (WarpZone *)Alloc(n * sizeof(WarpZone));
         temp.capacity = n;
-        WarpZoneValue *end = s->data + s->count;
-        WarpZoneValue *out = temp.data;
-        for (WarpZoneValue *p = s->data; p < end; ++p, ++out, ++temp.count)
-            new (out) WarpZoneValue(*p);
+        WarpZone *end = s->data + s->count;
+        WarpZone *out = temp.data;
+        for (WarpZone *p = s->data; p < end; ++p, ++out, ++temp.count)
+            new (out) WarpZone(*p);
         temp.swap(*s);
     }
 }
-extern "C" void WarpZoneVector_Insert(WarpZoneVectorStorage *s, WarpZoneValue *position,
-                                      unsigned long n, const WarpZoneValue *value) {
+extern "C" void WarpZoneVector_Insert(WarpZoneVectorStorage *s, WarpZone *position,
+                                      unsigned long n, const WarpZone *value) {
     if (n != 0) {
         if (n > 0x03333333 || s->count > 0x03333333 - n)
-            throw std::length_error(lbl_803284A4);
+            throw std::length_error(g_warpVectorInsertLengthError);
         unsigned long newCount = s->count + n;
         if (newCount <= s->capacity) {
-            WarpZoneValue *end = s->data + s->count;
+            WarpZone *end = s->data + s->count;
             unsigned long tail = end - position;
             if (n > tail) {
-                WarpZoneValue *out = end;
+                WarpZone *out = end;
                 for (; n > tail; ++out, --n, ++s->count)
-                    new ((void *)out) WarpZoneValue(*value);
-                for (WarpZoneValue *p = position; p < end; ++p, ++out, ++s->count)
-                    new ((void *)out) WarpZoneValue(*p);
+                    new ((void *)out) WarpZone(*value);
+                for (WarpZone *p = position; p < end; ++p, ++out, ++s->count)
+                    new ((void *)out) WarpZone(*p);
             } else {
-                WarpZoneValue *p = end - n;
-                WarpZoneValue *out = end;
+                WarpZone *p = end - n;
+                WarpZone *out = end;
                 for (; p < end; ++p, ++out, ++s->count)
-                    new ((void *)out) WarpZoneValue(*p);
+                    new ((void *)out) WarpZone(*p);
                 if (end - (tail - n) <= value && value < end) value += n;
                 WarpZoneArray_CopyBackward(position, position + (tail - n), end);
             }
@@ -112,17 +74,17 @@ extern "C" void WarpZoneVector_Insert(WarpZoneVectorStorage *s, WarpZoneValue *p
                 if (capacity < 0x01999999) capacity *= 2;
                 else capacity = 0x03333333;
             }
-            temp.data = (WarpZoneValue *)Alloc(capacity * sizeof(WarpZoneValue));
+            temp.data = (WarpZone *)Alloc(capacity * sizeof(WarpZone));
             temp.capacity = capacity;
-            WarpZoneValue *end = s->data + s->count;
-            WarpZoneValue *out = temp.data;
-            WarpZoneValue *p = s->data;
+            WarpZone *end = s->data + s->count;
+            WarpZone *out = temp.data;
+            WarpZone *p = s->data;
             for (; p < position; ++p, ++out, ++temp.count)
-                new ((void *)out) WarpZoneValue(*p);
+                new ((void *)out) WarpZone(*p);
             for (; n != 0; ++out, --n, ++temp.count)
-                new ((void *)out) WarpZoneValue(*value);
+                new ((void *)out) WarpZone(*value);
             for (; p < end; ++p, ++out, ++temp.count)
-                new ((void *)out) WarpZoneValue(*p);
+                new ((void *)out) WarpZone(*p);
             temp.swap(*s);
         }
     }

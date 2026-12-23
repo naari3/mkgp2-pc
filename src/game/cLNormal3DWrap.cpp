@@ -5,9 +5,9 @@
  *
  * Built with -RTTI on, -inline noauto,deferred and -sym on. Deferred
  * inlining emits the functions in reverse source order, so they are written
- * here from the last address to the first. The base dtor (dtor_800897B8) is
+ * here from the last address to the first. The base dtor (__dt__31clNodeManager<Pc,P10clNormal3D>Fv) is
  * the inline template dtor from game/types/clNodeManager.h: generated right
- * after the ctor that first uses the base __vt__9clCGameKP, placed in the header's
+ * after the ctor that first uses the base vtable, placed in the header's
  * own .text after every function of this file.
  */
 
@@ -16,16 +16,12 @@
 #include "game/types/size_t.h"
 
 extern "C" {
-void *AllocArray(unsigned int size);
+#include "game/MemoryManager_Alloc.h"
 void *memset(void *dst, int val, size_t n);
 void PSMTXIdentity(float m[3][4]);
-void AssocTree_FreeAll(void *tree, void *node);
 
-extern const float lbl_806D3280; /* 1.0f */
-extern const float lbl_806D3284; /* 0.0f */
-extern const float lbl_806D3288; /* -1.0f */
-extern int cLNormal3DWrap_bss_806D11D8; /* active slot count */
-extern int cLNormal3DWrap_Mgr_bss_806D11DC; /* peak active slot count */
+int g_normal3DWrapActiveCount; /* active slot count */
+int g_normal3DWrapPeakCount; /* peak active slot count */
 
 void *ResolveJointByName(void *obj, const char *name);
 void HSD_MtxGetTranslate(void *src, float *out);
@@ -36,10 +32,10 @@ void Object_SetJObjPositionVec(void *obj, float *v);
 void Object_SetJObjScaleVec(void *obj, float *v);
 void JObj_SetRotationQuat(void *obj, float x, float y, float z);
 void Object_SetColorRGBA(void *obj, int arg, float r, float g, float b, float a);
-void Object_JObjUpdate_be4(void *obj, int flags);
-void Object_JObjUpdate_870(void *obj, int flags);
+void Object_ClearJObjFlagsAll(void *obj, int flags);
+void Object_SetJObjFlagsAll(void *obj, int flags);
 void HSD_TObjSetUVMtx(float (*m)[4]);
-void clNormal3D_SetScale(void *obj, float a, int arg, float b, float c, float d);
+void clNormal3D_SetAnimLoop(void *obj, float a, int arg, float b, float c, float d);
 void Object_RenderJObjTree(void *obj, int mask);
 void Object_RenderJObjEx(void *obj, void *joint, int mask);
 }
@@ -103,35 +99,35 @@ public:
     inline void Deactivate()
     {
         if (active) {
-            cLNormal3DWrap_bss_806D11D8--;
+            g_normal3DWrapActiveCount--;
             active = 0;
         }
     }
 
     inline void Activate(ModelHandle *h, int index)
     {
-        cLNormal3DWrap_bss_806D11D8++;
-        if (cLNormal3DWrap_bss_806D11D8 > cLNormal3DWrap_Mgr_bss_806D11DC) {
-            cLNormal3DWrap_Mgr_bss_806D11DC = cLNormal3DWrap_bss_806D11D8;
+        g_normal3DWrapActiveCount++;
+        if (g_normal3DWrapActiveCount > g_normal3DWrapPeakCount) {
+            g_normal3DWrapPeakCount = g_normal3DWrapActiveCount;
         }
         active = 1;
         uvMtxValid = 0;
         model = h;
         matrixSource = 0;
-        color[0] = lbl_806D3280;
-        color[1] = lbl_806D3280;
-        color[2] = lbl_806D3280;
-        color[3] = lbl_806D3280;
-        pos[0] = lbl_806D3284;
-        pos[1] = lbl_806D3284;
-        pos[2] = lbl_806D3284;
-        rot[0] = lbl_806D3284;
-        rot[1] = lbl_806D3284;
-        rot[2] = lbl_806D3284;
+        color[0] = 1.0f;
+        color[1] = 1.0f;
+        color[2] = 1.0f;
+        color[3] = 1.0f;
+        pos[0] = 0.0f;
+        pos[1] = 0.0f;
+        pos[2] = 0.0f;
+        rot[0] = 0.0f;
+        rot[1] = 0.0f;
+        rot[2] = 0.0f;
         renderFlags = 0;
         ScrollUV(0.0f, 0.0f);
-        animFrame = lbl_806D3284;
-        animSpeed = lbl_806D3280;
+        animFrame = 0.0f;
+        animSpeed = 1.0f;
         joint = 0;
         modelIndex = index;
     }
@@ -153,28 +149,7 @@ public:
     unsigned char active;
 };
 
-#include "game/types/clNodeManager.h"
-
-class clNormal3DNodeManager : public clNodeManager<char *, clNormal3D *> {
-public:
-    clNormal3DNodeManager();
-    virtual ~clNormal3DNodeManager();
-
-    inline cLNormal3DWrap_Slot *PopFreeSlot()
-    {
-        if (m_freeCount <= 0) {
-            return 0;
-        }
-        m_freeCount--;
-        return m_freeList[m_freeCount];
-    }
-
-    ModelHandle **m_handles;
-    cLNormal3DWrap_Slot *m_slots;
-    cLNormal3DWrap_Slot **m_freeList;
-    int m_freeCount;
-};
-
+#include "game/types/clNormal3DNodeManager.h"
 
 extern "C" void ModelHandle_SetInstance(ModelHandle *h, clNormal3D *instance)
 {
@@ -222,12 +197,12 @@ extern "C" void cLNormal3DWrap_Slot_Render(cLNormal3DWrap_Slot *slot)
         JObj_SetRotationQuat(obj, slot->rot[0], slot->rot[1], slot->rot[2]);
     }
     Object_SetColorRGBA(obj, 0, slot->color[0], slot->color[1], slot->color[2], slot->color[3]);
-    Object_JObjUpdate_be4(obj, 0x800);
-    Object_JObjUpdate_870(obj, slot->renderFlags);
+    Object_ClearJObjFlagsAll(obj, 0x800);
+    Object_SetJObjFlagsAll(obj, slot->renderFlags);
     if (slot->uvMtxValid == 1) {
         HSD_TObjSetUVMtx(slot->uvMtx);
     }
-    clNormal3D_SetScale(obj, slot->animFrame, 0, lbl_806D3280, lbl_806D3284, lbl_806D3284);
+    clNormal3D_SetAnimLoop(obj, slot->animFrame, 0, 1.0f, 0.0f, 0.0f);
     obj = ModelHandle_GetInstance(slot->model);
     if (slot->joint == 0) {
         Object_RenderJObjTree(obj, 7);
@@ -364,11 +339,11 @@ static inline const char *EffectArchiveForHandle(int index)
 {
 #ifndef __MWERKS__
     /* The final unused handle reads the zero following the 152 archive rows
-     * in the GameCube image (DbgMenu_data_8041C7E0[0]). */
+     * in the GameCube image (g_dbgPaletteColors[0]). */
     if (index == 0x98)
         return 0;
 #endif
-    return lbl_8041BC00[index].archive;
+    return g_effectModelTable[index].archive;
 }
 
 clNormal3DNodeManager::clNormal3DNodeManager()
@@ -397,7 +372,7 @@ clNormal3DNodeManager::~clNormal3DNodeManager()
     int i;
     clNormal3D *obj;
 
-    cLNormal3DWrap_bss_806D11D8 = 0;
+    g_normal3DWrapActiveCount = 0;
     for (i = 0; i < 0x99; i++) {
         if (m_handles[i] != 0) {
             obj = ModelHandle_GetInstance(m_handles[i]);
@@ -414,7 +389,7 @@ clNormal3DNodeManager::~clNormal3DNodeManager()
     delete[] m_handles;
 }
 
-extern "C" cLNormal3DWrap_Slot *cLNormal3DWrap_Mgr_AcquireSlot(clNormal3DNodeManager *mgr, int index, int flags)
+extern "C" cLNormal3DWrap_Slot *cLNormal3DWrap_Mgr_AcquireSlot(clNormal3DNodeManager *mgr, int index, unsigned char flags)
 {
     const char *archive;
     cLNormal3DWrap_Slot *slot;
@@ -422,7 +397,7 @@ extern "C" cLNormal3DWrap_Slot *cLNormal3DWrap_Mgr_AcquireSlot(clNormal3DNodeMan
     if (index < 0 || index >= 0x98) {
         return 0;
     }
-    archive = lbl_8041BC00[index].archive;
+    archive = g_effectModelTable[index].archive;
     if (ModelHandle_GetInstance(mgr->m_handles[index]) != 0) {
         slot = mgr->PopFreeSlot();
         if (slot == 0) {
@@ -451,4 +426,7 @@ extern "C" void cLNormal3DWrap_Mgr_ReleaseSlot(clNormal3DNodeManager *mgr, cLNor
     }
 }
 
-#pragma readonly_strings on
+extern "C" int cLNormal3DWrap_Mgr_GetPeakActiveCount(void)
+{
+    return g_normal3DWrapPeakCount;
+}

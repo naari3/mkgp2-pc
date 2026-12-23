@@ -1,4 +1,4 @@
-/* TextManager's out-of-line constructor (fn_80149214) is not emitted here. */
+/* TextManager's out-of-line constructor (TextManager::TextManager) is not emitted here. */
 #define TEXTMANAGER_EXTERN_CTOR
 /*
  * clCSSceneAccoladeTA: the time attack result scene (lap time, rank, record
@@ -13,12 +13,29 @@
  * generation order (two marked fakematch functions supply the literals of
  * functions the linker dropped).
  *
- * The four CoinContinue members are ordinary definitions here; the target's
- * exception table has their entries right after their first users (inline
- * exports), which tools/extab_order.json restores. FadeTrack's inline
- * constructor (0x8021ED0C) is emitted after them as in the target.
+ * CoinContinue's members are inline functions of game/CoinContinueInline.h
+ * and RecordBanner::Update is inline in this file; with `-sym on` each is
+ * generated right behind its first user, as in the target's exception
+ * table, and none is expanded because the yes/no panel's inline functions
+ * (game/ChoicePanelInline.h) put their estimates above the inline limit
+ * (docs/thread_tips.md, "Why a header function is generated behind its
+ * user and not expanded"). The copies of the panel's functions made here
+ * are dropped by the linker. FadeTrack's inline constructor (0x8021ED0C)
+ * is emitted after them as in the target.
  */
+#include <vector>
+/* The panel as the class it is: std::vector lists, owning sprite slots and
+ * the inline functions of game/ChoicePanelInline.h. */
+#define CHOICEPANEL_INLINE
+struct Sprite;
+struct TextManager;
+#define CHOICEPANEL_SPRITE_LIST std::vector<Sprite *>
+#define CHOICEPANEL_TEXT_LIST std::vector<TextManager *>
+#define RESULTSCENE_INLINE_SPRITE_HOLDER
+#include "game/types/SpriteHolder.h"
+#define CHOICEPANEL_PART SpriteHolder
 #include "game/anon_8021BC44Types.h"
+#include "game/ChoicePanelInline.h"
 
 // Integer and floating-point arguments occupy independent ABI register banks.
 void DrawResultSprite(int layer, float x, float y, float alpha, int resource, int flags);
@@ -29,11 +46,11 @@ void DrawResultSprite(int layer, float x, float y, float alpha, int resource, in
 extern "C" {
 extern const unsigned int lbl_806DB018, lbl_806DB01C, lbl_806DB020, lbl_806DB024;
 extern const unsigned int lbl_806DB028, lbl_806DB02C, lbl_806DB030, lbl_806DB034;
-unsigned int lbl_806D1A68 = lbl_806DB030;
-unsigned int lbl_806D1A6C = lbl_806DB030;
-unsigned int lbl_806D1A70 = lbl_806DB034;
-unsigned int lbl_806D1A74 = lbl_806DB034;
-unsigned int lbl_804EDD50[12] = {
+unsigned int clCSSceneAccoladeTA_bss_806D1A68 = lbl_806DB030;
+unsigned int clCSSceneAccoladeTA_bss_806D1A6C = lbl_806DB030;
+unsigned int clCSSceneAccoladeTA_bss_806D1A70 = lbl_806DB034;
+unsigned int clCSSceneAccoladeTA_bss_806D1A74 = lbl_806DB034;
+unsigned int clCSSceneAccoladeTA_data_804EDD50[12] = {
     lbl_806DB018, lbl_806DB01C, lbl_806DB020, lbl_806DB024, lbl_806DB028, lbl_806DB02C,
     lbl_806DB030, lbl_806DB030, lbl_806DB030, lbl_806DB034, lbl_806DB034, lbl_806DB034,
 };
@@ -69,128 +86,24 @@ static inline int TA_kart() { return g_kartVariant; }
 static inline int TA_chara() { return g_characterId; }
 
 /* fakematch: this function is never called and the linker strips it; it only
- * puts the last literals of the unit's string pool in place (generated last,
- * since the definitions are in reverse order).
- * natural: the original instantiated the nsMenuUtil node classes (FadeObj and
- * FadeText here) and MSL vector<FadeObj *> with its exceptions in this unit;
- * their weak tables and functions were dropped by the linker, their names and
- * texts stayed in the pool. */
+ * puts the start of the unit's string pool tail in place (generated last,
+ * since the definitions are in reverse order). The rest of the tail (the
+ * vector and exception texts) now comes from the real std::vector of
+ * CoinContinue.
+ * natural: the original instantiated the nsMenuUtil row classes with inline
+ * members (clSpriteNode, clStringNode = FadeText) here, and name_entry.hpp's
+ * inline NameEntry constructor (KeyboardGroups(5), whose vector init throws
+ * "vector length error"; see game/clFlowCard.cpp); their weak copies were
+ * dropped by the linker and only the pooled names and texts stayed. Needs
+ * name_entry.hpp shared with clFlowCard and inline row classes. */
 void AccoladeTA_PoolTail() {
     DebugPrintf("nsMenuUtil::clSpriteNode");
     DebugPrintf("nsMenuUtil::clMenuNode");
     DebugPrintf("nsMenuUtil::clStringNode");
-    DebugPrintf("vector length error");
-    DebugPrintf("!std::exception!!std::logic_error!!std::length_error!!");
-    DebugPrintf("vector::insert length error");
-    DebugPrintf("vector::at index out of range");
-    DebugPrintf("!std::exception!!std::logic_error!!std::out_of_range!!");
-    DebugPrintf("std::out_of_range");
-    DebugPrintf("std::exception");
-    DebugPrintf("std::logic_error");
-    DebugPrintf("std::length_error");
-    DebugPrintf("exception");
+    std::vector<FadeObj *> sized(5);
 }
 
-CoinContinue::CoinContinue()
-    : state(0), timer(lbl_806DB0FC), detail(new ChoicePanel(0, 1, 0xB)), prompt(new SpritePairOwner(0x74, 0x4A, 0x1874, 0x1875, 5)) {
-    SetInput(1);
-    ChoicePanel *popup = detail.p;
-    popup->SetRect(lbl_806DB100, lbl_806DB104, lbl_806DB108, lbl_806DB104);
-    ItemDisplay_Start(ItemDisplay_GetOrCreate(), 0x1AE8);
-    SpritePairOwner_SetFrontPos(prompt.p, lbl_806DB110, lbl_806DB090);
-    SpritePairOwner_SetFrontHandlePos(prompt.p, lbl_806DB0CC, lbl_806DB098);
-    SpritePairOwner_SetBackPos(prompt.p, lbl_806DB114, lbl_806DB098);
-    SpritePairOwner_SetBackHandlePos(prompt.p, lbl_806DB0C8, lbl_806DB098);
-    SpritePairOwner_Reset(prompt.p);
-    SpritePairOwner_FadeIn(prompt.p);
-    FadeObj *o = new FadeText((const unsigned short *)GetTextureByIdAndLang(0x75, -1), lbl_806DB118);
-    o->tracks[0].Set(lbl_806DB074, lbl_806DB07C, lbl_806DB0F4);
-    ((FadeText *)o)->layer = 5;
-    ((FadeText *)o)->scale = lbl_806DB11C;
-    ((FadeText *)o)->SetSpacing(lbl_806DB120);
-    PtrVec_InsertFill(&objs, objs.end(), 1, &o);
-    o = new FadeText((const char *)TaPassword_GetText(), lbl_806DB124);
-    o->tracks[0].Set(lbl_806DB074, lbl_806DB07C, lbl_806DB0F4);
-    ((FadeText *)o)->layer = 5;
-    ((FadeText *)o)->scale = lbl_806DB11C;
-    ((FadeText *)o)->SetSpacing(lbl_806DB120);
-    PtrVec_InsertFill(&objs, objs.end(), 1, &o);
-    TextSprite tmp;
-    tmp.visible = 1;
-    TexMgr_SetTexture(&tmp, (const char *)GetTextureByIdAndLang(0x75, -1));
-    TexMgr_Apply(&tmp);
-    TexMgr_SetTexture(&tmp, (const char *)TaPassword_GetText());
-    TexMgr_Apply(&tmp);
-}
-void CoinContinue::Select() {
-    int dir = GetInput()->dir;
-    InputState *in = GetInput();
-    ChoicePanel_Update(detail.p, dir, in->held == 1);
-    timer -= 0.016666668f;
-    if (timer < 0.0f) {
-        timer = 0.0f;
-    }
-    if (timer <= 0.0f) {
-        ChoicePanel_Choose(detail.p, 1, 0);
-        ChoicePanel_Close(detail.p);
-        state = 2;
-    }
-    if (detail.p->Choice() == 1) {
-        TaPassword_ClearSavedText();
-        state = 2;
-    } else if (detail.p->Choice() == 0) {
-        *(TaEntry *)&g_playerData.raceTime = lbl_80679C88;
-        state = 2;
-    }
-    if (state == 2) {
-        SpritePairOwner_FadeOut(prompt.p);
-        timer = -1.0f;
-    }
-}
-void CoinContinue::Update() {
-    switch (state) {
-    case 0:
-        if (detail.p->IsOpen() == 1) {
-            state = 1;
-        }
-        break;
-    case 1:
-        Select();
-        break;
-    case 2:
-        if (detail.p->state == 6) {
-            ItemDisplay_Hide(ItemDisplay_GetOrCreate());
-            FadeObj *o = *(FadeObj **)PtrVec_At(&objs, 0);
-            o->tracks[0].Set(lbl_806DB07C, lbl_806DB074, lbl_806DB0F4);
-            o = *(FadeObj **)PtrVec_At(&objs, 1);
-            o->tracks[0].Set(lbl_806DB07C, lbl_806DB074, lbl_806DB0F4);
-            state = 3;
-        }
-        break;
-    case 3:
-        break;
-    }
-    clTimerDisp_SetTime(ItemMsg_Get(), timer);
-    if (state != 1) {
-        ChoicePanel_Update(detail.p, 0, 0);
-    }
-    SpritePairOwner_Tick(prompt.p);
-    for (FadeObj **it = objs.begin(); it != objs.end(); it++) {
-        (*it)->Tick();
-    }
-}
-void CoinContinue::Draw() {
-    for (FadeObj **it = objs.begin(); it != objs.end(); it++) {
-        (*it)->Render();
-    }
-    SpritePairOwner_Draw(prompt.p);
-    ChoicePanel_Draw(detail.p);
-}
-CoinContinue::~CoinContinue() {
-    SetInput(0);
-    PtrVec<FadeObj *> &list = objs;
-    list.DeleteAll();
-}
+#include "game/CoinContinueInline.h"
 extern "C" clCSSceneAccoladeTA *clCSSceneAccoladeTA_Create(void) {
     return new clCSSceneAccoladeTA;
 }
@@ -218,45 +131,51 @@ void clCSSceneAccoladeTA::DrawResult(float alpha) {
     const float *vx = &lbl_806DB06C[isJapanese()];
     if (rank >= 0) {
         if (rank < 10) {
-            Draw2D_TextF1RGBA(1, GetTextureByIdAndLang(0x3A, -1), *lx, s_rowY[0], 1.0f, pulse, pulse,
-                        alpha);
-            Draw2D_TextF1RGBA(1, GetTextureByIdAndLang(0x3B, -1), *vx, s_rowY[0], 1.0f, pulse, pulse,
-                        alpha, rank + 1);
+            Draw2D_TextF1RGBA(1, *lx, s_rowY[0], 1.0f, pulse, pulse,
+                        alpha,
+                        (const char *)GetTextureByIdAndLang(0x3A, -1));
+            Draw2D_TextF1RGBA(1, *vx, s_rowY[0], 1.0f, pulse, pulse,
+                        alpha,
+                        (const char *)GetTextureByIdAndLang(0x3B, -1), rank + 1);
         } else {
-            Draw2D_TextF1RGBA(1, GetTextureByIdAndLang(0x3A, -1), *lx, s_rowY[0], 1.0f, 1.0f, 1.0f,
-                        alpha);
-            Draw2D_TextF1RGBA(1, GetTextureByIdAndLang(0x3B, -1), *vx, s_rowY[0], 1.0f, 1.0f, 1.0f,
-                        alpha, rank + 1);
+            Draw2D_TextF1RGBA(1, *lx, s_rowY[0], 1.0f, 1.0f, 1.0f,
+                        alpha,
+                        (const char *)GetTextureByIdAndLang(0x3A, -1));
+            Draw2D_TextF1RGBA(1, *vx, s_rowY[0], 1.0f, 1.0f, 1.0f,
+                        alpha,
+                        (const char *)GetTextureByIdAndLang(0x3B, -1), rank + 1);
         }
     }
     if (time < best || best < 0.0f) {
-        Draw2D_TextF1RGBA(1, GetTextureByIdAndLang(0x40, -1), *lx, s_rowY[1], 1.0f, pulse, pulse,
-                    alpha);
+        Draw2D_TextF1RGBA(1, *lx, s_rowY[1], 1.0f, pulse, pulse,
+                    alpha,
+                    (const char *)(GetTextureByIdAndLang(0x40, -1)));
         Draw2D_TimeRGBA(1, 0, *vx, s_rowY[1], 1.0f, pulse, pulse, alpha, time);
     } else {
-        Draw2D_TextF1RGBA(1, GetTextureByIdAndLang(0x40, -1), *lx, s_rowY[1], 1.0f, 1.0f, 1.0f,
-                    alpha);
+        Draw2D_TextF1RGBA(1, *lx, s_rowY[1], 1.0f, 1.0f, 1.0f,
+                    alpha,
+                    (const char *)(GetTextureByIdAndLang(0x40, -1)));
         Draw2D_TimeRGBA(1, 0, *vx, s_rowY[1], 1.0f, 1.0f, 1.0f, alpha, best);
     }
     if (g_ccClass != 0) {
         Saturate_Double((x10 - 125.0f) / 25.0f, 0.0f, 1.0f);
         if (rank == 0) {
             if (isJapanese() == 1) {
-                Draw2D_TextF1RGBA(1, GetTextureByIdAndLang(0x3C, -1), *lx, s_rowY[2], 1.0f, pulse,
-                            pulse, alpha);
+                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, pulse,
+                            pulse, alpha, (const char *)(GetTextureByIdAndLang(0x3C, -1)));
             } else {
-                Draw2D_TextF1RGBA(1, GetTextureByIdAndLang(0x3C, -1), *lx, s_rowY[2], 1.0f, pulse,
-                            pulse, alpha);
+                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, pulse,
+                            pulse, alpha, (const char *)(GetTextureByIdAndLang(0x3C, -1)));
             }
             Draw2D_TimeRGBA(1, 0, *vx, s_rowY[2], 1.0f, pulse, pulse, alpha,
                         TaRecord_GetTime_Current(0));
         } else {
             if (isJapanese() == 1) {
-                Draw2D_TextF1RGBA(1, GetTextureByIdAndLang(0x3C, -1), *lx, s_rowY[2], 1.0f, 1.0f,
-                            1.0f, alpha);
+                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, 1.0f,
+                            1.0f, alpha, (const char *)(GetTextureByIdAndLang(0x3C, -1)));
             } else {
-                Draw2D_TextF1RGBA(1, GetTextureByIdAndLang(0x3C, -1), *lx, s_rowY[2], 1.0f, 1.0f,
-                            1.0f, alpha);
+                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, 1.0f,
+                            1.0f, alpha, (const char *)(GetTextureByIdAndLang(0x3C, -1)));
             }
             Draw2D_TimeRGBA(1, 0, *vx, s_rowY[2], 1.0f, 1.0f, 1.0f, alpha,
                         TaRecord_GetTime_Current(0));
@@ -286,22 +205,18 @@ RecordBanner::RecordBanner() : flash(new Sprite(0x49, 1, 0)), glow(0), label(0),
         TextRow_SetAlpha(&rows[i], 0);
         TextRow_Layout(&rows[i]);
     }
-    flash.p->SetPos(lbl_806DB09C, lbl_806DB140);
-    flash.p->layer = 5;
+    flash->SetPos(lbl_806DB09C, lbl_806DB140);
+    flash->layer = 5;
     ResCtrl rc;
     rc.resId = 0x192A;
     rc.Show(lbl_806DB09C, lbl_806DB140, lbl_806DB07C);
     label = new SpriteBox(&rc, 6);
-    if (label->id >= 0) {
-        SpriteHandle_SetActiveFlag(label->id, 0);
-    }
+    label->SetActive(0);
     ResCtrl_Clear(&rc);
     rc.resId = 0x1D08;
     rc.Show(lbl_806DB144, lbl_806DB148, lbl_806DB07C);
     glow = new SpriteBox(&rc, 6);
-    if (glow->id >= 0) {
-        SpriteHandle_SetActiveFlag(glow->id, 0);
-    }
+    glow->SetActive(0);
     ResCtrl_Clear(&rc);
     rc.mode = 2;
     rc.SetSize(lbl_806DB0AC, lbl_806DB0B0);
@@ -309,7 +224,7 @@ RecordBanner::RecordBanner() : flash(new Sprite(0x49, 1, 0)), glow(0), label(0),
     rc.SetColor(0);
     back = new SpriteBox(&rc, 5);
 }
-void RecordBanner::Update() {
+inline void RecordBanner::Update() {
     InputState *in = GetInput();
     switch (state) {
     case 0: {
@@ -317,21 +232,13 @@ void RecordBanner::Update() {
         if (a >= 128) {
             a = 128;
         }
-        if (back->id >= 0) {
-            SpriteHandle_SetCornerAlpha(back->id, a);
-        }
-        if (!SpriteAnim_IsPlaying(flash.p)) {
+        back->SetAlpha(a);
+        if (!SpriteAnim_IsPlaying(flash.get())) {
             state++;
-            if (glow->id >= 0) {
-                SpriteHandle_SetActiveFlag(glow->id, 1);
-            }
-            if (label->id >= 0) {
-                SpriteHandle_SetActiveFlag(label->id, 1);
-            }
+            glow->SetActive(1);
+            label->SetActive(1);
             timer = 0;
-            if (back->id >= 0) {
-                SpriteHandle_SetCornerAlpha(back->id, 128);
-            }
+            back->SetAlpha(128);
         }
         break;
     }
@@ -344,13 +251,9 @@ void RecordBanner::Update() {
         if (in->held == 1 || timer >= 240) {
             state++;
             timer = 0;
-            if (glow->id >= 0) {
-                SpriteHandle_SetActiveFlag(glow->id, 0);
-            }
-            if (label->id >= 0) {
-                SpriteHandle_SetActiveFlag(label->id, 0);
-            }
-            Sprite_SetupAnim(flash.p, 0x48, 1, 0);
+            glow->SetActive(0);
+            label->SetActive(0);
+            Sprite_SetupAnim(flash.get(), 0x48, 1, 0);
         }
         break;
     case 2: {
@@ -363,10 +266,8 @@ void RecordBanner::Update() {
         if (a < 0) {
             a = 0;
         }
-        if (back->id >= 0) {
-            SpriteHandle_SetCornerAlpha(back->id, a);
-        }
-        if (!SpriteAnim_IsPlaying(flash.p)) {
+        back->SetAlpha(a);
+        if (!SpriteAnim_IsPlaying(flash.get())) {
             state++;
             timer = 0;
             done = 1;
@@ -376,16 +277,10 @@ void RecordBanner::Update() {
     case 3:
         return;
     }
-    if (label->id >= 0) {
-        SpriteHandle_RecomputeCull(label->id);
-    }
-    if (glow->id >= 0) {
-        SpriteHandle_RecomputeCull(glow->id);
-    }
-    if (back->id >= 0) {
-        SpriteHandle_RecomputeCull(back->id);
-    }
-    Sprite_AdvanceAnim(flash.p, lbl_806DB0E4);
+    label->Cull();
+    glow->Cull();
+    back->Cull();
+    Sprite_AdvanceAnim(flash.get(), lbl_806DB0E4);
     timer++;
 }
 /* fakematch: never called, stripped by the linker; generated right after
@@ -428,13 +323,13 @@ void clCSSceneAccoladeTA::Update() {
         if (timer >= lbl_806DB0D0) {
             timer = lbl_806DB074;
             state = 2;
-            SpritePairOwner_FadeIn(prompt.p);
+            prompt.p->FadeIn();
         }
         break;
     case 2:
         DrawResult(lbl_806DB07C);
         if (timer >= lbl_806DB0D4 || pressed) {
-            SpritePairOwner_FadeOut(prompt.p);
+            prompt.p->FadeOut();
             timer = lbl_806DB074;
             if (showBanner == 1) {
                 state = 4;
@@ -570,7 +465,7 @@ void clCSSceneAccoladeTA::Update() {
         } else {
             state = 22;
         }
-        FlashFx_Show(g_flashFx);
+        g_flashFx->Show();
         break;
     case 15:
         fade = lbl_806DB07C - timer / lbl_806DB0D0;
@@ -614,7 +509,7 @@ void clCSSceneAccoladeTA::Update() {
             }
             timer = lbl_806DB074;
             fade = lbl_806DB07C;
-            FlashFx_Show(g_flashFx);
+            g_flashFx->Show();
         }
         break;
     case 19:
@@ -658,7 +553,7 @@ void clCSSceneAccoladeTA::Update() {
         break;
     case 22:
         SetRumbleOutput(0, 0);
-        FlashFx_Hide(g_flashFx);
+        g_flashFx->Hide();
         state = 23;
         break;
     }
@@ -704,7 +599,7 @@ void clCSSceneAccoladeTA::Draw() {
             band.SetColor(c2);
             SpriteHandle_DrawOnce(&band, 0);
         }
-        SpritePairOwner_Draw(prompt.p);
+        prompt.p->Draw();
         if (banner != 0) {
             banner->Draw();
         }
@@ -732,8 +627,8 @@ clCSSceneAccoladeTA::clCSSceneAccoladeTA()
       credit(0), record(0), banner(0), title(0), coin(0), entry(0), prompt(new SpritePairOwner(0x74, -1, 0x1872, -1, 4)),
       course(new Sprite(0x14F, 0, 0)), blink(new Blink) {
     rank = TaRecord_GetLastInsertedRank();
-    noRecord = fn_80169DF0();
-    showBanner = RoundResult_GetInstance()->flag;
+    noRecord = Card_IsCardInReader();
+    showBanner = RoundResult_GetInstance()->firstClear;
     time = g_totalRaceTime;
     name.c[0] = 0;
     name.c[1] = 0;
@@ -742,7 +637,7 @@ clCSSceneAccoladeTA::clCSSceneAccoladeTA()
     name.c[4] = 0;
     name.c[5] = 0;
     best = time;
-    lbl_80679C88.Set(g_kartVariant, g_characterId, g_ccClass, TA_isReverse(), g_longRoundFlag, g_cupId, lbl_806DB084 * g_totalRaceTime);
+    g_taRaceRecord.Set(g_kartVariant, g_characterId, g_ccClass, TA_isReverse(), g_longRoundFlag, g_cupId, lbl_806DB084 * g_totalRaceTime);
     if (TaPassword_GetText() != 0) {
         DebugPrintf(lbl_806DB088, TaPassword_GetText());
         unsigned short buf[5];
@@ -758,7 +653,7 @@ clCSSceneAccoladeTA::clCSSceneAccoladeTA()
         DebugPrintf("record:%f \n", TaPassword_GetRecord());
     }
     if (noRecord == 0) {
-        *(TaEntry *)&g_playerData.raceTime = lbl_80679C88;
+        *(TaEntry *)&g_playerData.raceTime = g_taRaceRecord;
     }
     int res;
     TA_makeDigits(this, res);
@@ -766,10 +661,10 @@ clCSSceneAccoladeTA::clCSSceneAccoladeTA()
     record->obj = 1;
     record->Start();
     title = dynamic_cast<clCSSceneGetTitle *>(clCSSceneGetTitle_Create());
-    showBanner = RoundResult_GetInstance()->flag;
+    showBanner = RoundResult_GetInstance()->firstClear;
     SpritePairOwner_Reset(prompt.p);
-    SpritePairOwner_SetFrontPos(prompt.p, lbl_806DB08C, lbl_806DB090);
-    SpritePairOwner_SetFrontHandlePos(prompt.p, lbl_806DB094, lbl_806DB098);
+    prompt.p->SetFrontPos(lbl_806DB08C, lbl_806DB090);
+    prompt.p->SetFrontHandlePos(lbl_806DB094, lbl_806DB098);
     entry = 0;
     course.p->layer = 0;
     course.p->SetPos(lbl_806DB09C, lbl_806DB0A0);

@@ -3,6 +3,8 @@
 
 #include "game/types/PlayerData.h"
 #include "game/types/HiScoreName.h"
+#include "game/types/OSCalendarTime.h"
+#include "game/types/PlayStats.h"
 
 /* Opening hours for one weekday (ServiceMode_UpdateScheduleGate). */
 typedef struct BackupScheduleSlot {
@@ -17,7 +19,7 @@ typedef struct BackupScheduleSlot {
 typedef struct BackupData {
     /* 0x000 */ unsigned char version;
     unsigned char pad001[3];
-    /* 0x004 */ int id;
+    /* 0x004 */ int listenSocket; /* PcbListener's open socket, kept from its destructor to the next constructor; -1 for none */
     /* 0x008 */ int w08;
     /* 0x00C */ unsigned int coinsSeen;
     /* 0x010 */ unsigned int creditsSeen;
@@ -29,7 +31,7 @@ typedef struct BackupData {
     /* 0x023 */ unsigned char cardRwAvailable; /* PCB flag bit 4: the CARD R/W option can be set */
     /* 0x024 */ unsigned char cardRw; /* CARD R/W on */
     /* 0x025 */ unsigned char camera; /* CAMERA on (VBlankValue) */
-    /* 0x026 */ unsigned char b26;
+    /* 0x026 */ unsigned char speedKmh; /* GAME OPTIONS speed unit: KM/H when set, MPH when 0 (Tachometer's unit index) */
     /* 0x027 */ unsigned char coin; /* COIN */
     /* 0x028 */ unsigned char b28;
     /* 0x029 */ unsigned char vsBonus; /* VS BONUS (PCB flag bit 0) */
@@ -38,7 +40,7 @@ typedef struct BackupData {
     /* 0x02C */ unsigned char volume; /* 0..15, default 12 */
     /* 0x02D */ unsigned char effectsVolume; /* 0..15, default 8 */
     /* 0x02E */ unsigned char soundMode;
-    /* 0x02F */ unsigned char b2F;
+    /* 0x02F */ unsigned char seGain; /* default 0x55: x/128 gain on the category 0 and 1 sound effects (ClSound) */
     /* 0x030 */ unsigned char soundOption; /* default 0x3F; VoiceSystem_Init doubles it */
     /* 0x031 */ unsigned char streamVolume; /* low 7 bits, doubled */
     unsigned char pad032[2];
@@ -46,24 +48,24 @@ typedef struct BackupData {
     /* 0x038 */ int posCalib;
     /* 0x03C */ int brakeCalib;
     /* 0x040 */ int accelCalib;
-    /* 0x044 */ unsigned char itemButton2000; /* ITEM BUTTON */
-    /* 0x045 */ unsigned char itemButton400;
+    /* 0x044 */ unsigned char itemButtonBlue; /* ITEM BUTTON setting: BLUE, RED or BLUE&RED (status bit 4, JVS 0x2000) */
+    /* 0x045 */ unsigned char itemButtonRed;  /* status bit 8, JVS 0x400 */
     unsigned char pad046[2];
     /* 0x048 */ int namCamOffsetY; /* NamCam picture offsets, default 12 and -16 */
     /* 0x04C */ int namCamOffsetX;
-    /* 0x050 */ unsigned char freeVs2P;
-    /* 0x051 */ unsigned char freeVs3P;
-    /* 0x052 */ unsigned char freeVs4P;
+    /* 0x050 */ unsigned char freeCardBuy; /* CARD COST SETTING "BUY A CARD FREE"; credit slot 2 costs nothing */
+    /* 0x051 */ unsigned char freeCardRenew; /* "RENEW A CARD FREE"; credit slot 3 */
+    /* 0x052 */ unsigned char freeCardRewrite; /* the same for a card rewrite (credit slot 4); no test menu line sets it */
     /* 0x053 */ BackupScheduleSlot schedule[7]; /* per weekday (ServiceMode_UpdateScheduleGate) */
     unsigned char pad061[3];
     /* 0x064 */ unsigned char captured; /* the player record below is a capture */
     unsigned char pad065[3];
-    /* 0x068 */ int savedAt[10]; /* OSCalendarTime of the capture (card.c) */
+    /* 0x068 */ OSCalendarTime savedAt; /* when the player record was captured (Backup.cpp) */
     /* 0x090 */ PlayerData player;
     /* 0x26C */ int printCount; /* cards written since the last cleaning, capped at 200; the boot printer check asks for cleaning at 100 */
-    /* 0x270 */ unsigned char b270;
+    /* 0x270 */ unsigned char receiptTest; /* set when the printer cleaning or reset failed; boot turns the receipt test back on (g_cardReceiptTestFlag) */
     unsigned char pad271[3];
-    /* 0x274 */ unsigned char stats[0x26C]; /* PlayStats block (PlayStats_CopyStatsBlock) */
+    /* 0x274 */ PlayStats stats; /* g_playStats as last saved (PlayStats_CopyStatsBlock) */
     /* 0x4E0 */ HiScoreName names[2][9][2][2][10];
     /* 0x31E0 */ float times[2][9][2][2][50];
 } BackupData;

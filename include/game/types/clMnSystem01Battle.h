@@ -1,5 +1,7 @@
 #ifndef CLMNSYSTEM01BATTLE_H
 #define CLMNSYSTEM01BATTLE_H
+
+#include "game/clsound/ClSound.h"
 /*
  * 0x8020B4F8..0x8020BD68: battle menu scene (menuFactory state machine that
  * spawns the card / character select sub scenes and fades the screen).
@@ -7,8 +9,8 @@
 
 #include "game/FlowScene.h"
 
-/* Scene object with a done flag (base __vt__9clCGameKP __vt__16clSceneInterface). */
-#include "game/types/SceneBase.h"
+/* Scene object with a done flag (base vtable __vt__16clSceneInterface). */
+#include "game/types/clSceneInterface.h"
 #include "game/types/clSceneInterface.h"
 
 #include "game/types/clMnSetting.h"
@@ -21,15 +23,12 @@
 
 extern "C" {
 extern PlayerData g_playerData;
-extern void *lbl_803FDF28[];
-extern void *lbl_803FDF40[];
+extern void *clMenuInput_data_803FDF28[];
+extern void *clMenuInput_vtable_803FDF40[];
 void *Alloc(unsigned long size);
 void DebugPrintf(const char *fmt, ...);
 SyncSlot *SyncSlot_GetRecv(void);
 SyncSlot *SyncSlot_GetHostSend(void);
-void ClSound_PlayBgmStream(int slot, int id);
-int ClSound_GetBgmVolume(void);
-void clStream_setVolume(int slot, int vol);
 void clMnLabelManager_Update(void);
 void clMnLabelManager_Free(void);
 void clMnLabelManager_Load(int arg);
@@ -39,41 +38,22 @@ void clMnTaskManager_Kill(FlowSceneList *list, int id);
 int TweenI_GetValue(clIntCounter *t);
 void TweenI_Set(clIntCounter *t, int from, int to, short dur);
 clMnSetting *clMnSetting_GetInstance(void);
-void clMnCardInfo_CopyName(clMnSetting *mgr, PlayerData *pd);
-SceneBase *clMnCard_Create(void);
-SceneBase *clEzNamCam2_Create(int chara, int arg);
+clSceneInterface *clMnCard_Create(void);
+clSceneInterface *clEzNamCam2_Create(int chara, int arg);
 void SpriteHandle_DrawAllLayersThunk2(void);
 void SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer);
 unsigned char ServiceEnable_Get(void);
 unsigned char ServiceValue_Get(void);
-unsigned char Sci2Card_GetByteFlag1224(void);
+unsigned char Sci2Card_IsCardInReader(void);
 int Sci2Card_GetUnpackStatusCode(void);
 }
 
-static inline void CreateInputState() {
-    InputImpl *p = (InputImpl *)Alloc(0x28);
-    if (p != 0) {
-        p->vt = lbl_803FDF28;
-        g_pInputState = (InputState *)p;
-        p->vt = lbl_803FDF40;
-        p->enabled = 0;
-        p->flag5 = 1;
-        p->flag6 = 1;
-        p->fields[0] = 0;
-        p->fields[1] = 0;
-        p->fields[2] = 0;
-        p->fields[3] = 0;
-        p->fields[4] = 0;
-        p->fields[5] = 0;
-        p->fields[6] = 0;
-        p->fields[7] = 0;
-    }
-}
+/* CreateInputState comes from clMnSystem.h (same TU). */
 
 struct clMnSystem01Battle : clSceneInterface {
     VHolder<FlowSceneList> list;
     VHolder<clIntCounter> fade;
-    SceneBase *task;
+    clSceneInterface *task;
     int state;
     bool bgmStarted;
     clMnSystem01Battle();

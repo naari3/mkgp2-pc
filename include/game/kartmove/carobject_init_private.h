@@ -5,17 +5,17 @@
 
 struct MovementSettings {
     int speedClass;
-    float progress, field10, throttle, field18, field1c;
+    float progress, driveSpeed, throttle, brake, accelScale; /* brake, accelScale: SpeedCurve_UpdateSpeedCap */
     unsigned char capped, reverse;
     bool clamp;
     unsigned char pad_23;
-    int speedTable, field28;
+    int speedTable, numSpeedCurves;
     MovementSettings(int, int, bool);
 };
 
 struct MovementState {
     CarTrivial vector;
-    float scale, value;
+    float scale, decay;
     MovementState(float, float);
     ~MovementState();
 };
@@ -28,18 +28,18 @@ struct MovementVector : Vec3 {
 
 struct CarMovementInit {
     void *owner;
-    unsigned char *config;
+    const KartParamSet *config;
     MovementSettings settings;
     float wallDamping;
     unsigned char reverseSteer, pad31[7];
-    float gripLimit, field3c;
+    float gripLimit, responseScale;
     MovementVector pos, prev;
     Matrix44 orientation, previous, matrixD8, matrix118;
-    MovementVector v158, v164, v170, velocity, v188, v194, v1a0;
+    MovementVector heading, velocityDelta, desiredVelocity, velocity, previousVelocity, fallVelocity, groundNormal;
     MovementState state;
     float field1c0, steerTurn, yaw;
     float yawDelta, prevYaw, pad1d4;
-    float response, damping, currentSpeed, field1e4, field1e8;
+    float response, damping, currentSpeed, wheelSpin, driveWheelSpin;  /* wheel angles: speed / param 0x88, drive speed / param 0x8C (PhysicsStep) */
     MovementVector v1ec, impulse;
     Matrix44 matrix204;
     unsigned char hit, frontHit, rearHit, pad247;
@@ -48,17 +48,17 @@ struct CarMovementInit {
     unsigned char flags[4];
     CarElem elems[4];
     float wheelValues[4];
-    MovementVector v298, v2a4, v2b0;
+    MovementVector supportPoint, liftVelocity, supportNormal;
     unsigned char jumping, airborne, landed, pad2bf;
     int field2c0, flagsL, flagsR, pad2cc, pad2d0;
-    float field2d4, speedScale;
-    unsigned char field2dc, pad2dd[3];
-    float coinBonus, boostSpeed, boostAccel, boostGrip, mueScale, spdScale, field2f8;
-    unsigned char field2fc, field2fd, field2fe, pad2ff;
+    float maxFallSpeed, speedScale;
+    unsigned char yawThresholdExceeded, pad2dd[3];
+    float coinBonus, boostSpeed, boostAccel, boostGrip, mueScale, spdScale, gripScale;
+    unsigned char field2fc, field2fd, atTargetSpeed, pad2ff;
     float scale;
-    MovementVector v304, v310;
+    MovementVector v304, positionOffset;
     int pad31c;
-    void *field320;
+    void *audioChannel;
     CarMovementInit(void *, unsigned char *, void *, float, float, float);
 };
 

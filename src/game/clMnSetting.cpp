@@ -1,31 +1,28 @@
 /* clMnSetting and clMnCardInfo: original deferred card-settings unit. */
 #include "game/types/size_t.h"
 #include "game/singleton.h"
+#include "game/types/InputState.h"
 void *operator new(size_t);
 void operator delete(void *) throw();
 typedef unsigned char u8;
 extern "C" {
-void DebugPrintf(const char *, ...);
-unsigned char ServiceValue_Get(void);
-unsigned char ServiceEnable_Get(void);
-void CupRoundTable_GetInstance(void);
-void JobRunner_GetInstance(void);
-void CupRoundTable_Destroy(void);
+#include "game/CupRoundTable.h"
 void JobRunner_Destroy(void);
 void wcsncpy(void *, const void *, int);
 extern char *g_pInputState;
 }
 #include "game/types/clMnSetting.h"
+#include "game/BootDispatcher.h"
 
-extern "C" clMnSetting *g_mnSetting;
+extern "C" { clMnSetting *g_mnSetting; }
 extern "C" int MenuInput_GetDir(void) {
-    char *p;
-    p = SINGLETON_INSTANCE(g_pInputState);
-    return *(int *)(p + 0x14);
+    InputState *p;
+    p = (InputState *)SINGLETON_INSTANCE(g_pInputState);
+    return p->dir;
 }
 void clMnCardInfo::Init() {
     int i, j;
-    x4 = 0;
+    checkCount = 0;
     x8 = 0;
     xc = 0;
     for (i = 0; i < 6; i++) {
@@ -67,9 +64,9 @@ void clMnCardInfo::Init() {
     chara = 0;
 }
 void clMnCardInfo::IncCardCheckCount() {
-    int prev = x4;
-    x4 = prev + 1;
-    DebugPrintf("clMnCardInfo::incCardCheckCount() %d->%d\n", prev, x4);
+    int prev = checkCount;
+    checkCount = prev + 1;
+    DebugPrintf("clMnCardInfo::incCardCheckCount() %d->%d\n", prev, checkCount);
 }
 void clMnCardInfo::Reset() {}
 void clMnCardInfo::CopyName(void *dst) { wcsncpy(dst, name, 5); }

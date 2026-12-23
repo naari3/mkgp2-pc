@@ -1,14 +1,20 @@
+#include "game/ConfettiField.h"
+#include "game/GameIds.h"
+#include "game/sprite/Sprite.h"
+#include "game/Rumble.h"
+#include "game/clsound/ClSound.h"
+#include "game/misc3d/Draw2D.h"
 #include "game/types/text_word.h"
 #include "game/types/PlayerData.h"
+#include "game/types/RoundResult.h"
 /*
  * 0x8014ADB4..0x8014CE74: clCSSceneGetTitle (rank board / prize panel) result-screen
  * controller. Split out of RaceHud_80147470.cpp because this TU owns the pooled
- * .rodata 0x80362D90..0x80363D30 (anchor clCSSceneAccolade_rodata_80362D90).
+ * .rodata 0x80362D90..0x80363D30.
  */
 
 /* sdata symbols referenced from asm */
 #include "game/types/size_t.h"
-extern unsigned char lbl_806D7E8C[7];
 /*
  * 0x80147470..0x8014CE74: race HUD controllers (lap/record panels,
  * countdowns and their text holders).
@@ -16,14 +22,6 @@ extern unsigned char lbl_806D7E8C[7];
 
 #include "game/types/VObj.h"
 #include "game/types/clCSModel.h"
-
-#include "game/types/VObjC.h"
-
-#include "game/types/Pad14.h"
-
-#include "game/types/VObj14.h"
-
-#include "game/types/Countdown.h"
 
 #include "game/types/LapSlot.h"
 
@@ -33,145 +31,59 @@ extern unsigned char lbl_806D7E8C[7];
 
 #include "game/types/Spark.h"
 
-#include "game/types/StepHolder.h"
-
-#include "game/types/KartVariant.h"
-
-
-
-
-#include "game/types/CdHolder.h"
-
-
-inline bool Countdown_Tick(Countdown *c) {
-    if (c->delay > 0) {
-        c->delay--;
-        return 0;
-    }
-    if (c->state == 1) {
-        c->state = 2;
-    }
-    return c->state <= 0;
-}
-
 /* TOP-END */
 
 extern "C" {
-void MemoryManager_TimedFree(void *p);
 const char *GetTextureByIdAndLang(int id, int lang);
-void PreloadResource(int id);
-void TexMgr_Init(void *t);
 void TexMgr_SetTexture(struct TextManager *t, const char *s, ...);
 extern int g_cupId;
-extern unsigned int dtor_800869D0[];
+extern unsigned int TextManager_Dtor[];
 void *GetInputManager(void);
-class HudInput *InputMgr_GetPlayer(void *mgr, int idx);
-void SoundMgr_Play(int id);
+class clInputInterface *InputMgr_GetPlayer(void *mgr, int idx);
 void clCSModel_SetAlpha(void *model, float a);
 void clCSModel_SetScale(void *m, float x, float y, float z);
 void clCSModel_SetScreenPos(void *m, float x, float y);
-void ConfettiField_Draw(void *p);
 void TextRenderer_Draw(void *ctx, void *tm, int layer);
 void *TextRenderer_GetInstance(void);
-extern unsigned int dtor_80082960[];
-void ConfettiField_Update(void *p);
 void __destroy_arr(void *p, void *dtor, unsigned long size, unsigned long n);
-void ConfettiField_dtor(void *p, int flag);
 void clCSModel_SetPos(void *m, float x, float y, float z);
 void clCSModel_SetScreenScale(void *m, float a, float b);
 void TexMgr_SetPos(void *tm, float x, float y);
-int isJapanese(void);
-struct HudRankSlot *RankSlot_GetByIndex(int i);
-extern const float lbl_806D6DE4;
-extern const float lbl_806D6DE8;
+struct RankSlot *RankSlot_GetByIndex(int i);
+extern const float g_faceIconScaleX;
+extern const float g_faceIconScaleY;
 extern int g_gameMode;
-void RumbleUpdate(void);
-void DrawScreenFill(int layer, float r, float g, float b, float a);
 void SpritePairOwner_dtor(void *p, int flag);
-unsigned char *RoundResult_GetInstance(void);
 extern void HSD_StateInvalidate(int n);
-extern void SpriteHandle_DrawAllLayersThunk2(void);
 extern void PreviewModel_RenderLayer(int i);
-extern void Draw2D_WTextF0Alpha(int layer, const unsigned short *s, float x, float y, ...);
-void Draw2D_SpriteScaledAlpha(void *obj, float x, float y, float sx, float sy, float a, int id, int flag);
-extern void SpriteAnim_Draw(void *spr);
-extern unsigned char FaceEffect_GetSlotRes(int *a, int *b, int *c, int chr, int kart);
-extern unsigned char FaceEffect_GetRes(int *a, int *b, int *c, int chr, int kart, int special);
+extern unsigned char FaceEffect_GetSlotRes(int *a, int *b, int *c, int slot, int chara);
+extern unsigned char FaceEffect_GetRes(int *a, int *b, int *c, int slot, int chara, int special);
 extern unsigned char FaceEffect_IsEmblemId__Fi(int id);
-extern const float lbl_806D7E2C;
-extern const float lbl_806D7E30;
-extern unsigned int lbl_806D7E34;
-extern unsigned int lbl_806D7E38;
-extern unsigned int lbl_806D7E3C;
-extern const unsigned int clCSSceneAccolade_rodata_80362D90[];
-void ClSound_PlayBgmStream(int slot, int id);
-void SetRumbleMode(int a, int b, int c);
-unsigned char Sprite_AdvanceAnim(void *s, float step);
-void clStream_setVolume(int slot, int vol);
 unsigned char clCSPartsPlatform_IsDone(void *p);
-void SetRumbleOutput(int a, int b);
-unsigned char clStream_IsPlaying(int slot);
-unsigned char ClSound_IsActive(int id);
-void ClSound_FadeOut(int id, int a);
-int ClSound_GetBgmVolume(void);
-extern const float lbl_806D7E40;
-extern const float lbl_806D7E44;
-extern const float lbl_806D7E48;
-extern const float lbl_806D7E4C;
-extern const float lbl_806D7E50;
-int Item_GetDescriptorField0(int item, int a);
-int Item_GetDescriptorField8(int item);
+int Item_GetIconSprite(int item, int a);
+int Item_GetTier(int item);
 float *ItemClass_GetColor(int a);
 const char *Chara_GetName(int id, int lang);
-void Draw2D_TextF1RGBA(void *obj, const char *s, float x, float y, float r, float g, float b, float a, ...);
-void Draw2D_TextF1Alpha(void *obj, const char *s, float x, float y, float a, ...);
-void Draw2D_SpriteAlpha(void *obj, float x, float y, float a, int id, int flag);
 void TexMgr_SetScale(void *tm, float x, float y);
 const char *Item_GetLocalizedName(int item);
-extern const float lbl_806D7E58;
-extern unsigned int lbl_806D7E5C;
-extern unsigned int lbl_806D7E60;
-extern unsigned int lbl_806D7E64;
-extern unsigned int lbl_806D7E68;
-extern unsigned int lbl_806D7E6C;
-extern unsigned int lbl_806D7E70;
-extern unsigned int lbl_806D7E74;
-extern unsigned int lbl_806D7E78;
-extern unsigned int lbl_806D7E7C;
-extern unsigned int lbl_806D7E80;
-extern unsigned int lbl_806D7E84;
-extern unsigned int lbl_806D7E88;
-extern unsigned int lbl_806D7E94;
-extern unsigned int lbl_806D7E98;
-extern unsigned int g_accoladeWinnerText[];
-int Item_GetDescriptorFieldC(int item);
+extern const char *g_accoladeWinnerText[4];
+int Item_GetOverlayIcon(int item);
 void clCSModel_SetColor(void *model, float r, float g, float b, float a);
 void PreviewModel_Queue(void *model, int a);
-void Draw2D_TextF0RGBA(void *obj, const char *s, float x, float y, float r, float g, float b, float a, ...);
-void Draw2D_TextF0Alpha(void *obj, const char *s, float x, float y, float a, ...);
 const char *Item_GetLocalizedVariantText(int item, int line);
-extern float lbl_806D7EE4;
-void Sprite_Destroy(void *p, int flag);
-extern void clRom_PurgeAll();
+#include "game/clRom.h"
 extern void ResEntry_ReleaseAll();
-extern void SpriteHandle_ResetAll();
 extern void PreviewModel_FreeLists();
-extern void DestroyRumbleController();
 void CalcEarnedCoins(void);
-void InitRumbleController(int on);
 const char *ItemRes_LookupByKey_Thunk(int key);
 void PlayerData_ApplyItemUnlockById(int id);
 void ProcessSystemTick(int t);
-unsigned char ServiceEnable_Get(void);
-unsigned char ServiceValue_Get(void);
 struct GtSync *SyncSlot_GetRecv(void);
 struct GtItemPose *Item_GetDisplayXform(int id);
 void clCSModel_SetRotation(void *m, float x, float y, float z);
 void PreviewModel_InitLists(void);
-void clCSPartsPlatform_Spawn(void *self, int idx, int kart);
-void *clCSSceneGetTitle_Create(void);
-void clStream_stop(int slot);
-void SpriteAnim_SetFlag(void *sprite, int flag);
+struct clSceneInterface;
+clSceneInterface *clCSSceneGetTitle_Create(void);
 int PlayerData_GetCupRank(void *pd, int cc, int cup);
 void PlayerData_AllCupsCleared3rd(PlayerData *pd, int cc);
 unsigned char PlayerData_HasItem(PlayerData *pd, int item, int flag);
@@ -184,39 +96,12 @@ unsigned char has_title_changed(void);
 extern long g_ccClass;
 extern int g_roundIndex;
 extern unsigned char g_continueChosen;
-extern unsigned char lbl_806D17F2;
-extern const float lbl_806D7EF4;
+extern unsigned char g_continueAfterGpClear;
 extern PlayerData g_playerData;
 
 }
 
-#include "game/types/ResTrio.h"
-
-inline ResTrio *ResTrio_Destroy(ResTrio *self, short flag) {
-    if (self != 0) {
-        __destroy_arr(self, (void *)dtor_80082960, 0x58, 3);
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
-        }
-    }
-    return self;
-}
-
-#include "game/types/HudResSet.h"
-
-#include "game/types/HudResHolder.h"
-
 #include "game/types/PtrHolder.h"
-
-inline HudResHolder *HudResHolder_Destroy(HudResHolder *self, short flag) throw() {
-    if (self != 0) {
-        delete self->p;
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
-        }
-    }
-    return self;
-}
 
 inline PtrHolder *PtrHolder_Destroy(PtrHolder *self, short flag) throw() {
     if (self != 0) {
@@ -229,7 +114,7 @@ inline PtrHolder *PtrHolder_Destroy(PtrHolder *self, short flag) throw() {
 }
 
 struct ObjTrio {
-    int f0;
+    int layer;
     clCSModel *objs[3];
     ObjTrio();
     void SetColor(float a) {
@@ -241,7 +126,7 @@ struct ObjTrio {
     void Apply() {
         int i;
         for (i = 0; i < 3; i++) {
-            PreviewModel_Queue(objs[i], f0);
+            PreviewModel_Queue(objs[i], layer);
         }
     }
     ~ObjTrio() {
@@ -253,7 +138,7 @@ struct ObjTrio {
 };
 
 struct ObjPair {
-    int f0;
+    int layer;
     clCSModel *objs[2];
     ObjPair();
     void SetAlpha(float a) {
@@ -265,7 +150,7 @@ struct ObjPair {
     void Apply() {
         int i;
         for (i = 0; i < 2; i++) {
-            PreviewModel_Queue(objs[i], f0);
+            PreviewModel_Queue(objs[i], layer);
         }
     }
     ~ObjPair() {
@@ -276,82 +161,25 @@ struct ObjPair {
     }
 };
 
-struct ResultFader {
-    char pad0[0xC];
-    float x;
-    float y;
-    char pad14[0xC];
-    float alpha;
-    char pad24[0xC];
-    ResultFader(int id, int a, int b);
-    void SetPos(float px, float py) {
-        x = px;
-        y = py;
-    }
-};
+#include "game/types/Sprite.h"
 
-#include "game/types/Pad14F.h"
+#include "game/types/clInputInterface.h"
 
-#include "game/types/VObj14F.h"
-
-#include "game/types/VObjCF.h"
-
-#include "game/types/HudInput.h"
-
-
-#include "game/types/HudRankSlot.h"
-
-
+#include "game/types/RankSlot.h"
 
 struct GtVec {
     float x, y, z;
 };
 
-/* .rodata 0x80362D90..0x80363D30 (raw for now) */
+/* .rodata 0x80362D90..0x80363D30 */
 struct RankVec2 {
     float x, y;
 };
 
-extern "C" const unsigned int clCSSceneAccolade_rodata_80362D90[300] = {
-    0x00000060, 0x000000FF, 0x00000000, 0x000000C8, 0x00000040, 0x00000000, 0x00000000, 0x00000060,
-    0x000000FF, 0x00000000, 0x00000060, 0x000000FF, 0x00000000, 0x00000060, 0x000000FF, 0x00000000,
-    0x00000060, 0x000000FF, 0x00000000, 0x00000060, 0x000000FF, 0x00000000, 0x00000060, 0x000000FF,
-    0x00000000, 0x00000060, 0x000000FF, 0x00000000, 0x00000060, 0x000000FF, 0x00000000, 0x00000060,
-    0x000000FF, 0x00000000, 0x00000060, 0x000000FF, 0x00000000, 0x00000060, 0x000000FF, 0x00000000,
-    0x00000060, 0x000000FF, 0x3F800000, 0x3F333333, 0x3F666666, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000,
-    0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000,
-    0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000,
-    0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000,
-    0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000,
-    0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000,
-    0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000,
-    0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000,
-    0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000,
-    0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000,
-    0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000,
-    0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000,
-    0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000,
-    0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000,
-    0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000,
-    0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000,
-    0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000,
-    0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000,
-    0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000,
-    0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000,
-    0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000,
-    0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000,
-    0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000,
-    0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000,
-    0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000,
-    0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000,
-    0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000,
-    0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000,
-    0x42A6AAAB, 0x00000000, 0x00000000, 0x00000000,
-};
+#include "game/shared_param_table.h"
+#include "game/speed_curves.h"
+/* Three zero floats after the curves; nothing reads them either. */
+static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
 /* rank board layout per kart count (13) and slot (6) */
 /* only the asm functions read these for now */
 extern "C" const RankVec2 sRankPortraitPos[13][6] = {
@@ -433,38 +261,25 @@ static const GtVec sPumpPairPos[2] = {
 };
 extern "C" const float lbl_80363C78[3] = {0.0f, 0.0f, 0.0f};
 static const GtVec sPumpPairRot = {0.0f, 39.5f, 1.0f};
-/* Private mirror of clSceneInterface; explicit tail padding preserves MWCC layout
- * under the port ABI too. Its virtual methods follow the canonical interface. */
-#include "game/types/clSceneInterface.h"
-
-/* The title scene is another controller obtained through the scene interface.
- * This cast also places its RTTI names before the prize text pool. */
-struct clCSSceneGetTitle : public clSceneInterface {
-    virtual ~clCSSceneGetTitle();
-};
+/* The title scene, reached through dynamic_cast from the scene factory. The
+ * cast also places its RTTI names before the prize text pool. */
+#include "game/types/clCSSceneGetTitle.h"
 static inline clCSSceneGetTitle *GetTitleScene() {
-    return dynamic_cast<clCSSceneGetTitle *>((clSceneInterface *)clCSSceneGetTitle_Create());
+    return dynamic_cast<clCSSceneGetTitle *>(clCSSceneGetTitle_Create());
 }
-extern "C" const unsigned int lbl_80363CB8[4] = {
-    TEXT_WORD(' ', 'g', 'o', 't'), TEXT_WORD(' ', 'a', ' ', 'p'), TEXT_WORD('r', 'i', 'z', 'e'), TEXT_WORD(' ', '!', 0, 0),
-};
-extern "C" const unsigned int data_8048EEE8_rodata_80363CC8[3] = {
-    TEXT_WORD(0x97, 'D', 0x8F, 0x9F), TEXT_WORD(0x82, 0xB5, 0x82, 0xBD), 0x00000000,
-};
-extern "C" const unsigned int data_8048EEE8_rodata_80363CD4[7] = {
-    TEXT_WORD(0x82, 0xC9, 0x82, 0xCD), TEXT_WORD(0x8F, 0xDC, 0x95, 'i'), TEXT_WORD(0x82, 0xAA, 0x91, 0xA1), TEXT_WORD(0x82, 0xE7, 0x82, 0xEA), TEXT_WORD(0x82, 0xDC, 0x82, 0xB5), TEXT_WORD(0x82, 0xBD, 0x81, 'I'), 0x00000000,
+/* "Winner <name> got a prize !" and its Japanese form. */
+extern "C" const char *g_accoladeWinnerText[4] = {
+    "Winner ",
+    " got a prize !",
+    "\227D\217\237\202\265\202\275",
+    "\202\311\202\315\217\334\225i\202\252\221\241\202\347\202\352\202\334\202\265\202\275\201I",
 };
 #define SPR(obj, id, flag, x, y, sx, sy, a) Draw2D_SpriteScaledAlpha(obj, x, y, sx, sy, a, id, flag)
 
-
 #define FK(x) (*(const float *)&(x))
 
-/* 0x230-byte text drawer (ctor TexMgr_Init, inline dtor dtor_800869D0). */
+/* 0x230-byte text drawer (ctor TexMgr_Init, inline dtor TextManager_Dtor). */
 #include "game/types/TextManager.h"
-
-
-
-
 
 #define CLCSPARTS_EXTERN_DTOR /* the base destructor stays out of line (clCSPartsPedal.cpp) */
 #include "game/types/clCSPartsPlatform.h"
@@ -473,20 +288,8 @@ extern "C" const unsigned int data_8048EEE8_rodata_80363CD4[7] = {
 #include "game/types/ConfettiField.h"
 #include "game/types/clCSPartsChallenge.h"
 #include "game/types/clCSPartsConquer.h"
-struct GtFlowInfo {
-    unsigned char f0;
-    char pad1;
-    unsigned char f2;
-    char pad3;
-    int cup;
-    int round;
-    unsigned char fC;
-    void SetNext(int c, int r) {
-        f2 = 1;
-        cup = c;
-        round = r;
-    }
-};
+#include "game/SpriteHandle.h"
+#include "game/BootDispatcher.h"
 struct GtItemPose {
     float pos[3];
     float rot[3];
@@ -496,7 +299,6 @@ struct GtSync {
     int f0;
     int item;
 };
-
 
 /* pump trophy (item 0x9B): three stacked models */
 inline unsigned char IsCleared(int count, int round) {
@@ -521,7 +323,7 @@ inline ObjTrio::ObjTrio() {
     const GtVec *pos;
     const float *scale;
     int i;
-    f0 = 1;
+    layer = 1;
     scale = sPumpTrioScale;
     pos = sPumpTrioPos;
     rot = sPumpTrioRot;
@@ -542,7 +344,7 @@ inline ObjTrio::ObjTrio() {
 /* pump + stand (item 0x9D) */
 inline ObjPair::ObjPair() {
     int i;
-    f0 = 1;
+    layer = 1;
     objs[0] = new clCSModel((void *)"it_w_09_pump.dat", 1);
     objs[1] = new clCSModel((void *)"it_w_09_pump_dodai.dat", 1);
     for (i = 0; i < 2; i++) {
@@ -555,16 +357,9 @@ inline ObjPair::ObjPair() {
     }
 }
 
-
-
 /* ---- 0x8014CE74..0x8014D540: result-screen 3D part holders (was
  * game/CSPartsHolders.c, merged so PumpPair_Init reaches sPumpPair* /
  * "it_w_09_pump.dat" through the section anchor, docs/regalloc_patterns.md §13). */
-
-void *operator new(size_t);
-void operator delete(void *);
-
-
 
 
 struct PairHolder {
@@ -593,24 +388,17 @@ struct RunnerOwner {
     Runner *runner;
 };
 
-struct ResultScene {
-    char pad[0x50];
-    ResultScene();
-};
-
 extern "C" {
 TripleHolder *ItemTrio_Init(TripleHolder *h, int arg, float x, float y, float s);
 
 }
 
-struct PartVec { float x, y, z; };
 
 /* Three-model holder ctor body: one preview model per slot, placed from
  * this area's pooled layout tables (positions, rotations in degrees, scales).
  * fakematch (permuter): the slot cursor `c` walks the holder 4 bytes at a
  * time so that the parts pointer gets the target's register; the natural code
  * is `h->parts[i]` with i as the loop index. */
-
 
 class clCSSceneAccolade : public clSceneInterface {
 public:
@@ -634,7 +422,7 @@ public:
     /* 0x024 */ int state;
     /* 0x028 */ float t;
     unsigned char pad2C;
-    unsigned char f2D;
+    unsigned char service;  /* service mode on (ServiceEnable_Get, value != 1) */
     unsigned char pad2E[2];
     int kart;
     /* 0x034 */ unsigned char playerActive;
@@ -648,12 +436,12 @@ public:
     /* 0x04C */ unsigned char titleEarned;
     /* 0x04D */ unsigned char pad_04D[0x3];
     /* 0x050 */ clCSPartsConquer *titlePanel;
-    /* 0x054 */ struct VObjCF *titleScene;
+    /* 0x054 */ clCSSceneGetTitle *titleScene;
     /* 0x058 */ unsigned char titleSceneStarted;
     /* 0x059 */ unsigned char pad_059[0x3];
     /* 0x05C */ float titleFade;
     float portraitAlpha;
-    /* 0x064 */ struct ResultFader *itemFader;
+    /* 0x064 */ Sprite *itemFader;      /* the item name sprite */
     /* 0x068 */ struct ObjTrio *itemTrio;
     /* 0x06C */ struct ObjPair *pumpPair;
     /* 0x070 */ unsigned char titleChanged;
@@ -668,25 +456,24 @@ extern "C" void ModelView_Draw(RunnerOwner *o) {
     o->runner->m14();
     HSD_StateInvalidate(-1);
 }
-#pragma use_lmw_stmw on
 extern "C" TripleHolder *ItemTrio_Init(TripleHolder *h, int arg, float x, float y, float s) {
-    float *scale = (float *)((char *)clCSSceneAccolade_rodata_80362D90 + 0xEB8);
-    PartVec *pos = (PartVec *)((char *)clCSSceneAccolade_rodata_80362D90 + 0xE70);
-    PartVec *rot = (PartVec *)((char *)clCSSceneAccolade_rodata_80362D90 + 0xE94);
+    const float *scale = sPumpTrioScale;
+    const GtVec *pos = sPumpTrioPos;
+    const GtVec *rot = sPumpTrioRot;
     TripleHolder *c = h;
     float k;
     int i;
 
     h->arg = arg;
-    k = lbl_806D7EF4;
+    k = 0.017453292f;
     for (i = 0; i < 3; i++) {
         c->parts[0] = new clCSModel((void *)ItemRes_LookupByKey_Thunk(0x32), 1);
-        clCSModel_SetScreenScale(c->parts[0], lbl_806D7E30, lbl_806D7E2C);
+        clCSModel_SetScreenScale(c->parts[0], 0.0f, 1.0f);
         clCSModel_SetScreenPos(c->parts[0], x, y);
         clCSModel_SetPos(c->parts[0], pos->x * s, pos->y * s, pos->z * s);
         clCSModel_SetScale(c->parts[0], *scale * s, *scale * s, *scale * s);
         clCSModel_SetRotation(c->parts[0], k * rot->x, k * rot->y, k * rot->z);
-        clCSModel_SetColor(c->parts[0], lbl_806D7EE4, lbl_806D7EE4, lbl_806D7EE4, lbl_806D7E30);
+        clCSModel_SetColor(c->parts[0], 2.0f, 2.0f, 2.0f, 0.0f);
         scale++;
         pos++;
         rot++;
@@ -719,7 +506,7 @@ extern "C" void ItemTrio_SetAlpha(TripleHolder *h, float a) {
 }
 extern "C" ObjPair *PumpPair_Init(ObjPair *h, int arg, float x, float y, float s) {
     int i;
-    h->f0 = arg;
+    h->layer = arg;
     h->objs[0] = new clCSModel((void *)"it_w_09_pump.dat", 1);
     h->objs[1] = new clCSModel((void *)"it_w_09_pump_dodai.dat", 1);
     for (i = 0; i < 2; i++) {
@@ -766,7 +553,7 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
     int cup;
     unsigned char done;
     GtItemPose *pose;
-    HudRankSlot *slot;
+    RankSlot *slot;
     int cc;
     int n;
     int round;
@@ -776,14 +563,14 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
     PreviewModel_InitLists();
     InitRumbleController(1);
     platform = new clCSPartsPlatform(1);
-    f2D = 1;
+    service = 1;
     if (!ServiceEnable_Get() || ServiceValue_Get() == 1) {
-        f2D = 0;
+        service = 0;
     }
     for (i = 0; i < 6; i++) {
-        HudRankSlot *s = RankSlot_GetByIndex(i);
+        RankSlot *s = RankSlot_GetByIndex(i);
         if (s != 0) {
-            clCSPartsPlatform_Spawn(platform, i, s->kart);
+            platform->Spawn(i, s->character);
         }
     }
     ProcessSystemTick(0);
@@ -804,7 +591,7 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
     clearedCupLabel = -1;
     titleEarned = 0;
     titlePanel = 0;
-    titleScene = (VObjCF *)GetTitleScene();
+    titleScene = GetTitleScene();
     titleSceneStarted = 0;
     titleFade = 0.0f;
     portraitAlpha = 0.0f;
@@ -812,16 +599,16 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
     titleChanged = has_title_changed();
     ProcessSystemTick(0);
     slot = RankSlot_GetByIndex(0);
-    kart = slot->chr;
+    kart = slot->slot;
     playerActive = slot->active;
     cc = g_ccClass;
     cup = g_cupId;
     round = g_roundIndex;
     PlayerData_AllCupsCleared3rd(&g_playerData, cc);
     sync = 0;
-    if (slot->f28) {
+    if (slot->enabled) {
         switch (g_gameMode) {
-        case 0:
+        case GAMEMODE_GP:
             if (playerActive) {
                 if (cup >= 1 && cup <= 8 && round >= 0 && round <= 7) {
                     item = CardReward_GetItem();
@@ -833,7 +620,7 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
                     if (item != 0) {
                         PlayerData_ApplyItemUnlockById(item);
                     }
-                    lbl_806D17F2 = 1;
+                    g_continueAfterGpClear = 1;
                 }
                 done = 0;
                 n = PlayerData_GetCupRank(&g_playerData, cc, cup);
@@ -844,14 +631,14 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
                     cupCleared = 1;
                     clearedCupLabel = cup + 8;
                 }
-                if (done == 1 && *RoundResult_GetInstance() == 1) {
+                if (done == 1 && RoundResult_GetInstance()->rankImproved == 1) {
                     titleEarned = 1;
                 }
             } else {
                 SetTableVariant(1);
             }
             break;
-        case 2:
+        case GAMEMODE_VS:
             if (kart >= 0 && kart <= 3) {
                 item = SyncSlot_GetRecv()->item;
                 if (item <= 0 || item >= 0x115) {
@@ -871,15 +658,15 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
         CalcEarnedCoins();
     }
     if (sync == 1) {
-        ((GtFlowInfo *)RoundResult_GetInstance())->SetNext(g_cupId, g_roundIndex + 1);
+        RoundResult_GetInstance()->SetNext(g_cupId, g_roundIndex + 1);
         g_continueChosen = 1;
-        lbl_806D17F2 = 1;
+        g_continueAfterGpClear = 1;
         SetTableVariant(2);
     }
     if (cupCleared) {
         coinPanel = new clCSPartsChallenge;
-        GtFlowInfo *info = (GtFlowInfo *)RoundResult_GetInstance();
-        info->fC = 1;
+        RoundResult *info = RoundResult_GetInstance();
+        info->challengeShown = 1;
     }
     if (item != 0 && playerActive == 1) {
         pose = Item_GetDisplayXform(item);
@@ -907,17 +694,17 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
     itemFader = 0;
     if (item != 0) {
         if (playerActive == 1) {
-            itemFader = new ResultFader(0x40, 1, 0);
+            itemFader = new Sprite(0x40, 1, 0);
             itemFader->SetPos(113.0f, 374.0f);
         } else {
-            itemFader = new ResultFader(0x41, 1, 0);
+            itemFader = new Sprite(0x41, 1, 0);
             itemFader->SetPos(320.0f, 373.0f);
         }
         itemFader->alpha = 0.0f;
         SpriteAnim_SetFlag(itemFader, 1);
     }
-    if (clStream_IsPlaying(1)) {
-        clStream_stop(1);
+    if (clStream_IsPlaying(BGM_SYS_SLT)) {
+        clStream_stop(BGM_SYS_SLT);
     }
     if (titleEarned == 1) {
         titlePanel = new clCSPartsConquer;
@@ -966,7 +753,7 @@ clCSSceneAccolade::~clCSSceneAccolade() {
             delete self->titlePanel;
         }
         if (self->titleScene != 0) {
-            self->titleScene->vC();
+            self->titleScene->Destroy();
         }
         DestroyRumbleController();
         SpriteHandle_ResetAll();
@@ -977,8 +764,8 @@ clCSSceneAccolade::~clCSSceneAccolade() {
 void clCSSceneAccolade::DrawItem(float alpha) {
     clCSSceneAccolade *self = this;
     int item = self->item;
-    int a = Item_GetDescriptorField8(item);
-    int b = Item_GetDescriptorFieldC(item);
+    int a = Item_GetTier(item);
+    int b = Item_GetOverlayIcon(item);
     int idA;
     int idB;
     if (a >= 0) {
@@ -988,24 +775,24 @@ void clCSSceneAccolade::DrawItem(float alpha) {
     }
     idB = b >= 0 ? b + 0x1E1D : -1;
     float *col = ItemClass_GetColor(a);
-    Draw2D_SpriteScaledAlpha(0, lbl_806D7E58, 373.0f, 1.25f, lbl_806D7E2C, alpha, 0x14E5, 0);
+    Draw2D_SpriteScaledAlpha(0, 320.0f, 373.0f, 1.25f, 1.0f, alpha, 0x14E5, 0);
     Draw2D_SpriteAlpha(0, 204.0f, 394.0f, alpha, 0x14E7, 0);
-    Draw2D_SpriteScaledAlpha(0, 420.0f, 394.0f, 10.6f, lbl_806D7E2C, alpha, 0x14E8, 0);
+    Draw2D_SpriteScaledAlpha(0, 420.0f, 394.0f, 10.6f, 1.0f, alpha, 0x14E8, 0);
     Draw2D_SpriteAlpha(0, 113.0f, 374.0f, alpha, 0x14E2, 0);
-    Draw2D_SpriteScaledAlpha(0, 305.0f, 399.0f, lbl_806D7E2C, lbl_806D7E2C, alpha, 0x14EA, 0);
+    Draw2D_SpriteScaledAlpha(0, 305.0f, 399.0f, 1.0f, 1.0f, alpha, 0x14EA, 0);
     Draw2D_SpriteAlpha(0, 305.0f, 398.0f, alpha, idA, 0);
     Draw2D_SpriteAlpha(0, 305.0f, 398.0f, alpha, idB, 0);
-    Draw2D_SpriteAlpha(0, 365.0f, 402.0f, alpha, Item_GetDescriptorField0(item, 0), 0);
+    Draw2D_SpriteAlpha(0, 365.0f, 402.0f, alpha, Item_GetIconSprite(item, 0), 0);
     Draw2D_SpriteAlpha(0, 418.0f, 316.0f, alpha, 0x14E6, 0);
-    Draw2D_TextF1Alpha(0, GetTextureByIdAndLang(0x4D, -1), 228.0f, 316.0f, alpha);
+    Draw2D_TextF1Alpha(0, 228.0f, 316.0f, alpha, GetTextureByIdAndLang(0x4D, -1));
     if (col != 0) {
-        Draw2D_TextF0RGBA(0, Item_GetLocalizedName(item), 224.0f, 362.0f, col[0], col[1], col[2], col[3] * alpha);
+        Draw2D_TextF0RGBA(0, 224.0f, 362.0f, col[0], col[1], col[2], col[3] * alpha, Item_GetLocalizedName(item));
     } else {
-        Draw2D_TextF0Alpha(0, Item_GetLocalizedName(item), 224.0f, 362.0f, alpha);
+        Draw2D_TextF0Alpha(0, 224.0f, 362.0f, alpha, Item_GetLocalizedName(item));
     }
-    Draw2D_TextF0Alpha(0, Item_GetLocalizedVariantText(item, 0), 424.0f, 378.0f, alpha);
-    Draw2D_TextF0Alpha(0, Item_GetLocalizedVariantText(item, 1), 424.0f, 398.0f, alpha);
-    Draw2D_TextF0Alpha(0, Item_GetLocalizedVariantText(item, 2), 424.0f, 418.0f, alpha);
+    Draw2D_TextF0Alpha(0, 424.0f, 378.0f, alpha, Item_GetLocalizedVariantText(item, 0));
+    Draw2D_TextF0Alpha(0, 424.0f, 398.0f, alpha, Item_GetLocalizedVariantText(item, 1));
+    Draw2D_TextF0Alpha(0, 424.0f, 418.0f, alpha, Item_GetLocalizedVariantText(item, 2));
     if (self->itemTrio != 0) {
         self->itemTrio->SetColor(alpha);
         self->itemTrio->Apply();
@@ -1021,27 +808,27 @@ void clCSSceneAccolade::DrawItem(float alpha) {
 void clCSSceneAccolade::DrawPrize(float alpha) {
     clCSSceneAccolade *self = this;
     int item = self->item;
-    float *col = ItemClass_GetColor(Item_GetDescriptorField8(item));
+    float *col = ItemClass_GetColor(Item_GetTier(item));
     TextManager tm;
     void *ctx;
-    HudRankSlot *slot;
+    RankSlot *slot;
     unsigned short *name;
 
     ctx = TextRenderer_GetInstance();
-    Draw2D_SpriteScaledAlpha(0, lbl_806D7E58, FK(lbl_806D7E5C), FK(lbl_806D7E60), lbl_806D7E2C, alpha, 0x14E5, 0);
-    Draw2D_SpriteAlpha(0, FK(lbl_806D7E64), FK(lbl_806D7E68), alpha, 0x14E3, 0);
-    Draw2D_SpriteAlpha(0, FK(lbl_806D7E6C), FK(lbl_806D7E68), alpha, 0x14E4, 0);
-    Draw2D_SpriteAlpha(0, FK(lbl_806D7E70), FK(lbl_806D7E74), alpha, Item_GetDescriptorField0(item, 0), 0);
+    Draw2D_SpriteScaledAlpha(0, 320.0f, 373.0f, 1.25f, 1.0f, alpha, 0x14E5, 0);
+    Draw2D_SpriteAlpha(0, 287.0f, 392.0f, alpha, 0x14E3, 0);
+    Draw2D_SpriteAlpha(0, 495.0f, 392.0f, alpha, 0x14E4, 0);
+    Draw2D_SpriteAlpha(0, 185.0f, 390.0f, alpha, Item_GetIconSprite(item, 0), 0);
     if (!isJapanese()) {
         if (col != 0) {
-            Draw2D_TextF1RGBA(0, Item_GetLocalizedName(item), FK(lbl_806D7E64), FK(lbl_806D7E78), col[0], col[1], col[2], col[3] * alpha);
+            Draw2D_TextF1RGBA(0, 287.0f, 395.0f, col[0], col[1], col[2], col[3] * alpha, Item_GetLocalizedName(item));
         } else {
-            Draw2D_TextF1Alpha(0, Item_GetLocalizedName(item), FK(lbl_806D7E64), FK(lbl_806D7E78), alpha);
+            Draw2D_TextF1Alpha(0, 287.0f, 395.0f, alpha, Item_GetLocalizedName(item));
         }
     } else {
         TexMgr_SetTexture(&tm, Item_GetLocalizedName(item));
         if (col != 0) {
-            float k = FK(lbl_806D7E7C);
+            float k = 255.0f;
             unsigned char r = (int)(k * col[0]);
             unsigned char g = (int)(k * col[1]);
             unsigned char b = (int)(k * col[2]);
@@ -1049,31 +836,31 @@ void clCSSceneAccolade::DrawPrize(float alpha) {
             unsigned char a = (int)(ka * alpha);
             tm.color = ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF);
         } else {
-            float ka = FK(lbl_806D7E7C) * col[3];
-            tm.color = __rlwimi(-0x100, (unsigned char)(int)(ka * alpha), 0, 24, 31);
+            float ka = 255.0f * col[3];
+            tm.color = 0xFFFFFF00 | (unsigned char)(int)(ka * alpha);
         }
         tm.font = 1;
-        TexMgr_SetPos(&tm, FK(lbl_806D7E64), FK(lbl_806D7E78));
-        TexMgr_SetScale(&tm, FK(lbl_806D7E80), FK(lbl_806D7E80));
-        tm.advance = FK(lbl_806D7E84);
+        TexMgr_SetPos(&tm, 287.0f, 395.0f);
+        TexMgr_SetScale(&tm, 0.8f, 0.8f);
+        tm.advance = (-2.0f);
         TextRenderer_Draw(ctx, &tm, 0);
     }
-    Draw2D_SpriteScaledAlpha(0, lbl_806D7E58, FK(lbl_806D7E88), FK(lbl_806D7E60), lbl_806D7E2C, alpha, 0x14E9, 0);
+    Draw2D_SpriteScaledAlpha(0, 320.0f, 334.0f, 1.25f, 1.0f, alpha, 0x14E9, 0);
     slot = RankSlot_GetByIndex(0);
     name = slot->name;
     if (name[0] != 0) {
         TexMgr_Init(&tm);
         if (!isJapanese()) {
-            TexMgr_SetTexture(&tm, (const char *)lbl_806D7E8C, ((const char **)g_accoladeWinnerText)[2], name, ((const char **)g_accoladeWinnerText)[3]);
+            TexMgr_SetTexture(&tm, "%s%s%s", g_accoladeWinnerText[2], name, g_accoladeWinnerText[3]);
         } else {
-            TexMgr_SetTexture(&tm, (const char *)lbl_806D7E8C, ((const char **)g_accoladeWinnerText)[0], name, ((const char **)g_accoladeWinnerText)[1]);
+            TexMgr_SetTexture(&tm, "%s%s%s", g_accoladeWinnerText[0], name, g_accoladeWinnerText[1]);
         }
         tm.font = 1;
-        TexMgr_SetPos(&tm, FK(lbl_806D7E94), FK(lbl_806D7E98));
-        tm.color = __rlwimi(-0x100, (unsigned char)(int)(FK(lbl_806D7E7C) * alpha), 0, 24, 31);
+        TexMgr_SetPos(&tm, 44.0f, 325.0f);
+        tm.color = 0xFFFFFF00 | (unsigned char)(int)(255.0f * alpha);
         TextRenderer_Draw(ctx, &tm, 0);
     } else {
-        Draw2D_TextF1Alpha(0, GetTextureByIdAndLang(0x4E, -1), FK(lbl_806D7E94), FK(lbl_806D7E98), alpha, Chara_GetName(slot->kart, -1));
+        Draw2D_TextF1Alpha(0, 44.0f, 325.0f, alpha, GetTextureByIdAndLang(0x4E, -1), Chara_GetName(slot->character, -1));
     }
     self->itemFader->alpha = alpha;
 }
@@ -1088,8 +875,8 @@ void clCSSceneAccolade::Update() {
         self->done = 1;
         return;
     }
-    if (InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(0x100) ||
-        InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(0x2000)) {
+    if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x100) ||
+        InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x2000)) {
         SetRumbleMode(0, 1, 1);
         hit = 1;
     }
@@ -1099,10 +886,10 @@ void clCSSceneAccolade::Update() {
             SoundMgr_Play(0x1F);
             self->fanfareOn = 1;
         }
-        DrawScreenFill(6, lbl_806D7E30, lbl_806D7E30, lbl_806D7E30, lbl_806D7E2C - self->t / lbl_806D7E40);
-        if (self->t >= lbl_806D7E40) {
+        DrawScreenFill(6, 0.0f, 0.0f, 0.0f, 1.0f - self->t / 30.0f);
+        if (self->t >= 30.0f) {
             self->state = 1;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
             self->resultStage->Start();
             SetRumbleOutput(0, 1);
         }
@@ -1111,7 +898,7 @@ void clCSSceneAccolade::Update() {
         self->resultStage->Update();
         self->resultStage->Draw();
         self->platform->Start();
-        self->t = lbl_806D7E30;
+        self->t = 0.0f;
         self->state = 2;
         break;
     case 2:
@@ -1119,19 +906,19 @@ void clCSSceneAccolade::Update() {
         self->resultStage->Draw();
         if (clCSPartsPlatform_IsDone(self->platform) == 1) {
             self->state = 3;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 3:
         self->resultStage->Update();
         self->resultStage->Draw();
         self->state = 4;
-        self->t = lbl_806D7E30;
+        self->t = 0.0f;
         break;
     case 4:
         self->resultStage->Update();
         self->resultStage->Draw();
-        if (self->t >= lbl_806D7E44) {
+        if (self->t >= 120.0f) {
             if (self->item != 0) {
                 self->state = 5;
             } else if (self->titleEarned != 0) {
@@ -1143,19 +930,19 @@ void clCSSceneAccolade::Update() {
             } else {
                 self->state = 17;
             }
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 5:
         self->resultStage->Update();
         self->resultStage->Draw();
         if (self->playerActive != 0) {
-            self->DrawItem(self->t / lbl_806D7E40);
+            self->DrawItem(self->t / 30.0f);
         } else {
-            self->DrawPrize(self->t / lbl_806D7E40);
+            self->DrawPrize(self->t / 30.0f);
         }
-        if (self->t >= lbl_806D7E40) {
-            self->t = lbl_806D7E30;
+        if (self->t >= 30.0f) {
+            self->t = 0.0f;
             self->state = 6;
         }
         break;
@@ -1163,25 +950,25 @@ void clCSSceneAccolade::Update() {
         self->resultStage->Update();
         self->resultStage->Draw();
         if (self->playerActive != 0) {
-            self->DrawItem(lbl_806D7E2C);
+            self->DrawItem(1.0f);
         } else {
-            self->DrawPrize(lbl_806D7E2C);
+            self->DrawPrize(1.0f);
         }
-        if (self->t >= lbl_806D7E48 || hit) {
+        if (self->t >= 240.0f || hit) {
             self->state = 7;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 7:
         self->resultStage->Update();
         self->resultStage->Draw();
         if (self->playerActive != 0) {
-            self->DrawItem(lbl_806D7E2C - self->t / lbl_806D7E40);
+            self->DrawItem(1.0f - self->t / 30.0f);
         } else {
-            self->DrawPrize(lbl_806D7E2C - self->t / lbl_806D7E40);
+            self->DrawPrize(1.0f - self->t / 30.0f);
         }
-        if (self->t >= lbl_806D7E40) {
-            self->t = lbl_806D7E30;
+        if (self->t >= 30.0f) {
+            self->t = 0.0f;
             if (self->titleEarned != 0) {
                 self->state = 11;
             } else if (self->cupCleared != 0) {
@@ -1197,46 +984,46 @@ void clCSSceneAccolade::Update() {
         self->titleSceneStarted = 1;
         self->resultStage->Update();
         self->resultStage->Draw();
-        self->titleFade = lbl_806D7E4C * self->t / lbl_806D7E40;
-        self->titleScene->v10();
-        self->titleScene->v14();
-        if (self->t >= lbl_806D7E40) {
+        self->titleFade = 0.5f * self->t / 30.0f;
+        self->titleScene->Update();
+        self->titleScene->Draw();
+        if (self->t >= 30.0f) {
             self->state = 9;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 9:
         self->resultStage->Update();
         self->resultStage->Draw();
-        self->titleScene->v10();
-        self->titleScene->v14();
-        if (self->titleScene->f4 == 1) {
-            DrawScreenFill(7, lbl_806D7E30, lbl_806D7E30, lbl_806D7E30, lbl_806D7E2C);
+        self->titleScene->Update();
+        self->titleScene->Draw();
+        if (self->titleScene->done == 1) {
+            DrawScreenFill(7, 0.0f, 0.0f, 0.0f, 1.0f);
             self->state = 18;
             self->done = 1;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 10:
         self->resultStage->Update();
         self->resultStage->Draw();
-        self->titleScene->v10();
-        self->titleScene->v14();
-        if (self->t >= lbl_806D7E50) {
+        self->titleScene->Update();
+        self->titleScene->Draw();
+        if (self->t >= 20.0f) {
             self->state = 18;
             self->done = 1;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 11:
         self->resultStage->Update();
         self->resultStage->Draw();
-        if (self->titleFade < lbl_806D7E4C) {
-            self->titleFade = lbl_806D7E4C * self->t / lbl_806D7E40;
+        if (self->titleFade < 0.5f) {
+            self->titleFade = 0.5f * self->t / 30.0f;
         }
-        if (self->t >= lbl_806D7E40) {
+        if (self->t >= 30.0f) {
             self->state = 12;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 12:
@@ -1248,24 +1035,24 @@ void clCSSceneAccolade::Update() {
         }
         if (self->titlePanel != 0 && self->titlePanel->IsDone()) {
             self->state = 13;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 13:
         self->resultStage->Update();
         self->resultStage->Draw();
         self->state = 14;
-        self->t = lbl_806D7E30;
+        self->t = 0.0f;
         break;
     case 14:
         self->resultStage->Update();
         self->resultStage->Draw();
-        if (self->titleFade < lbl_806D7E4C) {
-            self->titleFade = lbl_806D7E4C * self->t / lbl_806D7E40;
+        if (self->titleFade < 0.5f) {
+            self->titleFade = 0.5f * self->t / 30.0f;
         }
-        if (self->t >= lbl_806D7E40) {
+        if (self->t >= 30.0f) {
             self->state = 15;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 15:
@@ -1274,19 +1061,19 @@ void clCSSceneAccolade::Update() {
         self->coinPanel->Update();
         if (self->coinPanel->finished != 0) {
             self->state = 16;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 16:
         self->resultStage->Update();
         self->resultStage->Draw();
         self->coinPanel->Update();
-        DrawScreenFill(7, lbl_806D7E30, lbl_806D7E30, lbl_806D7E30, self->t / lbl_806D7E40);
-        self->titleFade = self->t / lbl_806D7E40;
-        if (self->t >= lbl_806D7E40) {
+        DrawScreenFill(7, 0.0f, 0.0f, 0.0f, self->t / 30.0f);
+        self->titleFade = self->t / 30.0f;
+        if (self->t >= 30.0f) {
             self->state = 18;
             self->done = 1;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
         }
         break;
     case 17:
@@ -1297,14 +1084,14 @@ void clCSSceneAccolade::Update() {
         self->resultStage->Update();
         self->resultStage->Draw();
         if (self->titleSceneStarted != 0) {
-            self->titleScene->v10();
-            self->titleScene->v14();
+            self->titleScene->Update();
+            self->titleScene->Draw();
         }
-        DrawScreenFill(7, lbl_806D7E30, lbl_806D7E30, lbl_806D7E30, self->t / lbl_806D7E40);
-        if (self->t >= lbl_806D7E40) {
+        DrawScreenFill(7, 0.0f, 0.0f, 0.0f, self->t / 30.0f);
+        if (self->t >= 30.0f) {
             self->state = 18;
             self->done = 1;
-            self->t = lbl_806D7E30;
+            self->t = 0.0f;
             SetRumbleOutput(0, 0);
         }
         break;
@@ -1315,12 +1102,12 @@ void clCSSceneAccolade::Update() {
         Sprite_AdvanceAnim(self->itemFader, 0.0165f);
     }
     if (self->state <= 10 && self->state >= 5 && self->titleChanged == 1 && self->titleEarned == 0 && self->cupCleared == 0 &&
-        !ClSound_IsActive(0x1F) && !clStream_IsPlaying(1)) {
-        ClSound_PlayBgmStream(1, 0);
-        clStream_setVolume(1, ClSound_GetBgmVolume());
+        !ClSound_IsActive(0x1F) && !clStream_IsPlaying(BGM_SYS_SLT)) {
+        ClSound_PlayBgmStream(BGM_SYS_SLT, 0);
+        clStream_setVolume(BGM_SYS_SLT, ClSound_GetBgmVolume());
     }
     RumbleUpdate();
-    self->t += lbl_806D7E2C;
+    self->t += 1.0f;
     if (self->updated == 0) {
         self->updated = 1;
     }
@@ -1339,7 +1126,7 @@ void clCSSceneAccolade::Draw()
             self->portraitAlpha = 1.0f;
         }
         for (i = 0; i < 6; i++) {
-            HudRankSlot *slot;
+            RankSlot *slot;
             int kart;
             int portrait;
             int voice;
@@ -1350,48 +1137,48 @@ void clCSSceneAccolade::Draw()
             if (slot == 0) {
                 continue;
             }
-            kart = slot->kart;
+            kart = slot->character;
             if (kart < 0 || kart >= 13) {
                 continue;
             }
-            if (slot->chr < 0 || slot->chr > 3) {
+            if (slot->slot < 0 || slot->slot > 3) {
                 continue;
             }
             portrait = 0x2B00;
             voice = 0x1ECD;
-            if (g_gameMode == 0) {
-                ok = FaceEffect_GetRes(&portrait, &voice, &extra, slot->chr, slot->kart, 0);
+            if (g_gameMode == GAMEMODE_GP) {
+                ok = FaceEffect_GetRes(&portrait, &voice, &extra, slot->slot, slot->character, 0);
             } else {
-                ok = FaceEffect_GetSlotRes(&portrait, &voice, &extra, slot->chr, slot->kart);
+                ok = FaceEffect_GetSlotRes(&portrait, &voice, &extra, slot->slot, slot->character);
             }
             if (ok == 1) {
                 const RankVec2 *q;
                 float dy;
                 float yy;
 
-                SPR(0, portrait, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, lbl_806D6DE4, lbl_806D6DE8, self->portraitAlpha);
-                dy = lbl_806D7E30;
+                SPR(0, portrait, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, g_faceIconScaleX, g_faceIconScaleY, self->portraitAlpha);
+                dy = 0.0f;
                 if (!FaceEffect_IsEmblemId__Fi(voice)) {
-                    dy = *(float *)&lbl_806D7E34;
+                    dy = (-7.1428576f);
                 }
                 yy = sRankPortraitPos[kart][i].y;
                 yy = dy + yy;
-                SPR(0, voice, 0, sRankPortraitPos[kart][i].x, yy, *(float *)&lbl_806D7E38, *(float *)&lbl_806D7E38, self->portraitAlpha);
+                SPR(0, voice, 0, sRankPortraitPos[kart][i].x, yy, 0.71428573f, 0.71428573f, self->portraitAlpha);
                 if (i < 3) {
-                    SPR(0, i + 0x14DB, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, lbl_806D7E2C, lbl_806D7E2C, self->portraitAlpha);
+                    SPR(0, i + 0x14DB, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, 1.0f, 1.0f, self->portraitAlpha);
                 } else {
-                    SPR(0, 0x14DE, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, lbl_806D7E2C, lbl_806D7E2C, self->portraitAlpha);
-                    SPR(0, i + 0x14DC, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y - *(float *)&lbl_806D7E3C, lbl_806D7E2C, lbl_806D7E2C, self->portraitAlpha);
+                    SPR(0, 0x14DE, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, 1.0f, 1.0f, self->portraitAlpha);
+                    SPR(0, i + 0x14DC, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y - 40.0f, 1.0f, 1.0f, self->portraitAlpha);
                 }
                 q = &sRankNamePos[kart][i];
-                Draw2D_WTextF0Alpha(0, slot->name, q->x, q->y, self->portraitAlpha);
+                Draw2D_WTextF0Alpha(0, q->x, q->y, self->portraitAlpha, slot->name);
             } else {
                 const RankVec2 *q = &sRankNameOnlyPos[kart][i];
-                Draw2D_WTextF0Alpha(0, slot->name, q->x, q->y, self->portraitAlpha);
+                Draw2D_WTextF0Alpha(0, q->x, q->y, self->portraitAlpha, slot->name);
             }
         }
     }
-    DrawScreenFill(0, lbl_806D7E30, lbl_806D7E30, lbl_806D7E30, self->titleFade);
+    DrawScreenFill(0, 0.0f, 0.0f, 0.0f, self->titleFade);
     if (self->updated == 1) {
         self->platform->Render();
         ConfettiField_Draw(self->confetti);

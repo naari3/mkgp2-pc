@@ -7,57 +7,19 @@
 #include "game/types/clCGameDemo.h"
 
 extern "C" {
-static const char mapPath[] = "PL_challenge_map.dat";
-static const char jointName[] = "PL_challenge_player_set_joint";
-const char *ChallengeDemoTornado_data_806CF500 = mapPath;
-const char *ChallengeDemoTornado_data_806CF504 = jointName;
-void TireEffect_ResetSpin(DemoTornado *t, float a, float b);
-void TornadoEffect_SetColorPairC8CC(DemoTornado *t, int a, int b);
-void ItemEffectBus_TickTornadoCooldown(void *bus);
-void ItemEffectBus_SnapshotAndFullReset(void *bus);
+const char *g_challengeMapPLFile = "PL_challenge_map.dat";
+const char *g_challengeDemoPLPlayerJoint = "PL_challenge_player_set_joint";
+void TireEffect_ResetSpin(TornadoEffect *t, float a, float b);
+void TornadoEffect_SetTerrainTypes(TornadoEffect *t, int a, int b);
 void SetAnimSpin(DemoDriver *d);
-void TornadoEffect_SetFlagC0(DemoTornado *t);
-void TornadoEffect_ClearFlagC0AndSetC4(DemoTornado *t, float f);
-void clNormal3D_SetFlags(DemoNormal *n, unsigned int flags, int b);
-extern char lbl_806D6FE8[7];
-extern char lbl_806D6FF0[5];
+void TornadoEffect_SuppressTireEffect(TornadoEffect *t);
+void TornadoEffect_ResumeTireEffect(TornadoEffect *t, float f);
+void clNormal3D_SetFlags(clNormal3D *n, unsigned int flags, int b);
 }
 
-struct clCGameDemoPC : clCGameDemo {
-    unsigned char first;
-    float time;
-    DemoScene *scene;
-    int drawHandle;
-    DemoNormal *normal;
-    DemoNormal *obj;
-    DemoDriver *driver;
-    DemoTornado *tornado;
-    Mtx matrix;
-    HSD_JObj *joint;
-    clCGameDemoPC();
-    virtual int Update();
-    virtual void Draw();
-    virtual ~clCGameDemoPC();
-};
-
-static inline void SetupJointMatrix(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806D6FE8, 0x47C, lbl_806D6FF0);
-    }
-    if (jobj != 0) {
-        if (jobj == 0) {
-            __assert(lbl_806D6FE8, 0x25D, lbl_806D6FF0);
-        }
-        unsigned int flags = jobj->flags;
-        unsigned char dirty = 0;
-        if (!(flags & 0x00800000) && (flags & 0x40)) {
-            dirty = 1;
-        }
-        if (dirty) {
-            HSD_JObjSetupMatrixSub(jobj);
-        }
-    }
-}
+#include "game/types/clCGameDemoPC.h"
+#include "game/ItemEffectBus.h"
+#include "game/JObjInline.h"
 
 clCGameDemoPC::clCGameDemoPC() {
     first = 1;
@@ -75,19 +37,19 @@ clCGameDemoPC::clCGameDemoPC() {
     SoundChannels_ClearAll();
     ItemObjectManager_Init();
     CourseObjectManager_Init();
-    scene = new DemoScene(ChallengeDemoTornado_data_806CF500, -1.0f, 0.0f);
+    scene = new clACamera(g_challengeMapPLFile, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
-    normal = new DemoNormal(ChallengeDemoTornado_data_806CF500, 0);
-    clNormal3D_SetScale(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    normal = new clNormal3D(g_challengeMapPLFile, 0);
+    clNormal3D_SetAnimLoop(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new DemoTornado(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
+    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
     TireEffect_ResetSpin(tornado, 0.0f, 1.0f);
-    TornadoEffect_SetColorPairC8CC(tornado, 1, 1);
-    joint = ResolveJointByName(normal, ChallengeDemoTornado_data_806CF504);
+    TornadoEffect_SetTerrainTypes(tornado, 1, 1);
+    joint = ResolveJointByName(normal, g_challengeDemoPLPlayerJoint);
     ProcessSystemTick(0);
-    obj = new DemoNormal("PL_challenge_obj.dat", 0);
-    clNormal3D_SetScale(obj, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    obj = new clNormal3D("PL_challenge_obj.dat", 0);
+    clNormal3D_SetAnimLoop(obj, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     clNormal3D_SetFlags(obj, 0x40000000, 0);
     g_raceCamera = 0;
     g_lakituStartAnimDone = 0;
@@ -104,9 +66,9 @@ clCGameDemoPC::~clCGameDemoPC() {
     SetPlayerCarObject(0);
     SetCourseScene3D(0);
     delete scene;
-    Object_DtorWithGXSync(normal, 1);
-    Object_DtorWithGXSync(obj, 1);
-    VisualEffectHolder_Dtor(tornado, 1);
+    delete normal;
+    delete obj;
+    delete tornado;
     KartDriver_Dtor(driver, 1);
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
@@ -118,7 +80,6 @@ clCGameDemoPC::~clCGameDemoPC() {
     clRom_PurgeAll();
 }
 
-
 int clCGameDemoPC::Update() {
     if (first) {
         first = 0;
@@ -127,18 +88,18 @@ int clCGameDemoPC::Update() {
             return 0xF;
         }
     }
-    Object_SetField8_AndDirty(normal, time);
+    Object_SetAnimFrame(normal, time);
     clNormal3D_Exec(normal);
     {
-        DemoScene *s = scene;
+        clACamera *s = scene;
         float t = time;
         if (!(s->frame < 0.0f) && !(t < 0.0f)) {
-            s->active = 1;
+            s->restart = 1;
             s->frame = t;
         }
     }
     scene->Tick(-1.0f);
-    Object_SetField8_AndDirty(obj, time);
+    Object_SetAnimFrame(obj, time);
     clNormal3D_Exec(obj);
     Vec prev;
     prev.x = matrix[0][3];
@@ -147,7 +108,7 @@ int clCGameDemoPC::Update() {
     float angle = 0.0f;
     PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
     HSD_JObj *j = joint;
-    SetupJointMatrix(j);
+    HSD_JObjSetupMatrix(j);
     PSMTXConcat(j->mtx, matrix, matrix);
     Vec cur;
     cur.x = matrix[0][3];
@@ -172,24 +133,23 @@ int clCGameDemoPC::Update() {
     TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
     if (150.0f == time) {
         SetAnimSpin(driver);
-        TornadoEffect_SetFlagC0(tornado);
+        TornadoEffect_SuppressTireEffect(tornado);
     }
     if (190.0f == time) {
-        TornadoEffect_ClearFlagC0AndSetC4(tornado, 1.0f);
+        TornadoEffect_ResumeTireEffect(tornado, 1.0f);
     }
     ItemEffectBus_TickTornadoCooldown(((KartDriver *)driver)->itemBus);
     Vec eye;
     Vec target;
-    CObj_LoadProjMatrix(scene, &eye);
-    CObj_ApplyScissor(scene, &target);
+    CObj_GetEyePosition(scene, &eye);
+    CObj_GetInterest(scene, &target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    if (InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(0x400)) {
+    if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x400)) {
         return 0xF;
     }
     return -2;
 }
-
 
 void clCGameDemoPC::Draw() {
     if (scene->Ready() == 1) {
@@ -213,7 +173,7 @@ void clCGameDemoPC::Draw() {
             alpha = 255.0f - 255.0f * DemoClamp((300.0f - t) / 30.0f, 0.0f, 1.0f);
         }
         if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 1.0f, 0, 0, alpha, 0);
+            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
         }
         scene->Render();
         HSD_StateInvalidate(0x7F);

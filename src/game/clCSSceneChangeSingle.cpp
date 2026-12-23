@@ -1,7 +1,7 @@
 #include "game/types/size_t.h"
 #include "game/singleton.h"
 /*
- * 0x8021ED88..0x8021F088: clCSSceneChangeSingle (__vt__9clCGameKP __vt__21clCSSceneChangeSingle, base
+ * 0x8021ED88..0x8021F088: clCSSceneChangeSingle (vtable __vt__21clCSSceneChangeSingle, base
  * clSceneInterface __vt__16clSceneInterface). Shows one FlowPanel message, then drops
  * the local PCB role back to 0.
  */
@@ -14,14 +14,10 @@ void operator delete(void *p) throw();
 #include "game/types/FlowPanel.h"
 
 extern "C" {
-void FlowPanel_Draw(FlowPanel *self);
-void FlowPanel_Update(FlowPanel *self, int pressed);
-void FlowPanel_Destroy(FlowPanel *self, short flag);
-void clFlowKart_SetupTextLayout(FlowPanel *self, int layout);
-void SetLocalPcbRole(int role);
+#include "game/FlowPanel.h"
+#include "game/clGame.h"
 extern InputState *g_pInputState;
-extern unsigned char lbl_806D17F1;
-extern const float lbl_806DB188;
+extern unsigned char g_continueAsBattleGuest;
 }
 
 static inline InputState *GetInput() {
@@ -55,7 +51,7 @@ extern "C" clCSSceneChangeSingle *clCSSceneChangeSingle_Create(void) {
 }
 inline clCSSceneChangeSingle::clCSSceneChangeSingle() {
     state = 0;
-    xc = lbl_806DB188;
+    xc = 0.0f;
     x10 = 0;
     x14 = 1;
     panel = 0;
@@ -101,7 +97,7 @@ void clCSSceneChangeSingle::Update() {
         break;
     case 2:
         state = 3;
-        lbl_806D17F1 = 0;
+        g_continueAsBattleGuest = 0;
         SetLocalPcbRole(0);
         break;
     }

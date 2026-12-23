@@ -7,23 +7,9 @@
 #include "game/types/clNormal3D.h"
 #include "game/types/clMapEffectParts.h"
 
-struct MarkerSource {
-    char pad00[0x10];
-    HSD_JObj *chain;
-};
-
-struct clKPCandle : clMapEffectParts {
-    virtual ~clKPCandle();
-    virtual void Update();
-    virtual void Draw();
-    clNormal3D *model;
-    HSD_JObj *chain;
-    clKPCandle(MarkerSource *src);
-};
+#include "game/types/clKPCandle.h"
 
 extern "C" {
-extern char lbl_806D8B48[7];
-extern char lbl_806D8B50[5];
 void __assert(char *, int, char *);
 unsigned char Cull_SphereVisible(Vec3f *, float);
 void Object_SetJObjPositionVec(void *, Vec3f *);
@@ -33,20 +19,20 @@ void DebugPrintf(const char *, ...);
 HSD_JObj *Archive_GetRootJObj(clNormal3D *);
 void HSD_JObjClearFlagsAll(HSD_JObj *, int);
 void HSD_JObjSetFlagsAll(HSD_JObj *, int);
-void clNormal3D_SetScale(clNormal3D *, float, int, float, float, float);
+void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
 void Object_SetJObjScaleXYZ(clNormal3D *, float, float, float);
 }
 
 static inline void HSD_JObjGetTranslation(HSD_JObj *jobj, Vec3f *out) {
     if (jobj == 0) {
-        __assert(lbl_806D8B48, 0x3E4, lbl_806D8B50);
+        __assert("jobj.h", 0x3E4, "jobj");
     }
     out->x = jobj->translate.x;
     out->y = jobj->translate.y;
     out->z = jobj->translate.z;
 }
 
-clKPCandle::clKPCandle(MarkerSource *src) {
+clKPCandle::clKPCandle(HSD_JObj *src) {
     DebugPrintf(" CreateMapEffect : clKPCandle\n");
     model = 0;
     chain = 0;
@@ -56,11 +42,10 @@ clKPCandle::clKPCandle(MarkerSource *src) {
     }
     HSD_JObjClearFlagsAll(Archive_GetRootJObj(model), 0xE00);
     HSD_JObjSetFlagsAll(Archive_GetRootJObj(model), 0x400);
-    clNormal3D_SetScale(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     Object_SetJObjScaleXYZ(model, 1.5f, 1.5f, 1.5f);
-    chain = src == 0 ? 0 : src->chain;
+    chain = src == 0 ? 0 : src->child;
 }
-
 
 clKPCandle::~clKPCandle() {
     if (model) {

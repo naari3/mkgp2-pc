@@ -5,74 +5,9 @@
  * .rodata 0x802EB03C.. and .data 0x803F60B4.. follow them. */
 extern "C" {
 
-extern const char lbl_802EB03C[] = "YIA_doorway_s.dat";
-extern const char lbl_802EB050[] = "YI_land_YIA_anime_joint";
-extern const char lbl_802EB068[] = "YIA_doorway_l.dat";
-extern const char lbl_802EB07C[] = "YIA_start.dat";
-extern const char lbl_802EB08C[] = "YI_land_egg_in_joint";
-extern const char lbl_802EB0A4[] = "YIA_egg_a.dat";
-extern const char lbl_802EB0B4[] = "YIA_egg_b.dat";
-extern const char lbl_802EB0C4[] = "YIA_egg_c.dat";
-extern const char lbl_802EB0D4[] = "YI_land_cake_in_joint";
-extern const char lbl_802EB0EC[] = "YIA_cake.dat";
-extern const char lbl_802EB0FC[] = "YIA_gear.dat";
-extern const char lbl_802EB10C[] = "YI_land_ghost_in_joint";
-extern const char lbl_802EB124[] = "YIA_ghost.dat";
-extern const char lbl_802EB134[] = "YI_land_boo_in_joint";
-extern const char lbl_802EB14C[] = "YIA_boo.dat";
-extern const char lbl_802EB158[] = "YIA_world_s.dat";
-extern const char lbl_802EB168[] = "YIA_train_s.dat";
-extern const char lbl_802EB178[] = "YI_land_cake_out_joint";
-extern const char lbl_802EB190[] = "YIA_startB.dat";
-extern const char lbl_802EB1A0[] = "YIA_gearB.dat";
-extern const char lbl_802EB1B0[] = "YIA_eggB.dat";
-extern const char lbl_802EB1C0[] = "YIA_cakeB_b.dat";
-extern const char lbl_802EB1D0[] = "YIA_ghostB.dat";
-extern const char lbl_802EB1E0[] = "YIA_warp_n.dat";
-extern const char lbl_802EB1F0[] = "YIA_warp_r.dat";
-extern const char lbl_802EB200[] = "YIA_balloon.dat";
-extern const char lbl_802EB210[] = "YIA_kanransya.dat";
-extern const char lbl_802EB224[] = "YIA_viking.dat";
-extern const char lbl_802EB234[] = "YIA_circus_a.dat";
-extern const char lbl_802EB248[] = "YIA_circus_b.dat";
-extern const char lbl_802EB25C[] = "YIA_train_a.dat";
-extern const char lbl_802EB26C[] = "YIA_booB_a.dat";
-extern const char lbl_802EB27C[] = "YIA_cakeB_a.dat";
-extern const char lbl_802EB28C[] = "YIA_gearB_a.dat";
-extern const char lbl_802EB29C[] = "YIA_train_b.dat";
-extern const char lbl_802EB2AC[] = "YIA_waterfall.dat";
-extern const char lbl_802EB2C0[] = "YIA_gondola.dat";
-extern const char lbl_802EB2D0[] = "YIA_booB_b.dat";
-extern const char lbl_802EB2E0[] = "YIA_gearB_b.dat";
-extern const char lbl_802EB2F0[] = "YIA_booB_c.dat";
-extern const char lbl_802EB300[] = "DNA_waluigi_tv.dat";
-extern const char lbl_802EB314[] = "DN_stadium_DNA_all_joint";
-extern const char lbl_802EB330[] = "DNA_audience_all.dat";
-extern const char lbl_802EB348[] = "DNA_dino_f.dat";
-extern const char lbl_802EB358[] = "DNA_dino_fr.dat";
-extern const char lbl_802EB368[] = "DNA_dino_as.dat";
-extern const char lbl_802EB378[] = "DNA_dino_asr.dat";
-extern const char lbl_802EB38C[] = "DNA_spotlight_a.dat";
-extern const char lbl_802EB3A0[] = "DNA_dino_b.dat";
-extern const char lbl_802EB3B0[] = "DNA_dino_br.dat";
-extern const char lbl_802EB3C0[] = "DNA_airship_as.dat";
-extern const char lbl_802EB3D4[] = "DNA_dino_c.dat";
-extern const char lbl_802EB3E4[] = "DNA_dino_al.dat";
-extern const char lbl_802EB3F4[] = "DNA_dino_alr.dat";
-extern const char lbl_802EB408[] = "DNA_BtunnelA_a.dat";
-extern const char lbl_802EB41C[] = "DNA_dino_d.dat";
-extern const char lbl_802EB42C[] = "DNA_dino_d_ef.dat";
-/* text only: a string pool (strings back to back, the code points into it) */
-extern const char lbl_802EB440[144] =
-    "DNA_Rlamp_a.dat" "\0"
-    "  clOctree    :%d(%dbyte)\n" "\0"
-    "" "\0"
-    "  clOctreeObj :%d(%dbyte)\n" "\0"
-    "" "\0"
-    "ExtendInstance\n" "\0"
-    "  HSD_JObj    :%d(%dbyte)\n" "\0"
-    "" "\0"
-    "  HSD_DObj    :%d(%dbyte)\n";
+/* The file and joint names are literals in the tables below; this pool
+ * follows them (defined at the end of the file). */
+extern const char CourseEnvironment_rodata_802EB440[144];
 
 
 /* ZoneObject of include/game/CourseEnvironmentPrivate.h: one course part of a
@@ -82,112 +17,112 @@ typedef struct ZoneObjectRow {
     short slot;
     const void *filename, *jointName;
 } ZoneObjectRow;
-ZoneObjectRow lbl_803F60B4[2] = {
-    { 0, -1, -1, &lbl_802EB03C, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_doorway_s[2] = {
+    { 0, -1, -1, "YIA_doorway_s.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F60CC[2] = {
-    { 0, -1, -1, &lbl_802EB068, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_doorway_l[2] = {
+    { 0, -1, -1, "YIA_doorway_l.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F60E4[2] = {
-    { 0, -1, -1, &lbl_802EB07C, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_start[2] = {
+    { 0, -1, -1, "YIA_start.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F60FC[5] = {
-    { 1, -1, -1, 0, &lbl_802EB08C },
-    { 0, 1, -1, &lbl_802EB0A4, &lbl_802EB050 },
-    { 0, 2, -1, &lbl_802EB0B4, &lbl_802EB050 },
-    { 0, 3, -1, &lbl_802EB0C4, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_egg_a[5] = {
+    { 1, -1, -1, 0, "YI_land_egg_in_joint" },
+    { 0, 1, -1, "YIA_egg_a.dat", "YI_land_YIA_anime_joint" },
+    { 0, 2, -1, "YIA_egg_b.dat", "YI_land_YIA_anime_joint" },
+    { 0, 3, -1, "YIA_egg_c.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6138[3] = {
-    { 1, -1, -1, 0, &lbl_802EB0D4 },
-    { 0, -1, -1, &lbl_802EB0EC, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_cake[3] = {
+    { 1, -1, -1, 0, "YI_land_cake_in_joint" },
+    { 0, -1, -1, "YIA_cake.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F615C[2] = {
-    { 0, -1, -1, &lbl_802EB0FC, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_gear[2] = {
+    { 0, -1, -1, "YIA_gear.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6174[3] = {
-    { 1, -1, -1, 0, &lbl_802EB10C },
-    { 0, -1, -1, &lbl_802EB124, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_ghost[3] = {
+    { 1, -1, -1, 0, "YI_land_ghost_in_joint" },
+    { 0, -1, -1, "YIA_ghost.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6198[12] = {
-    { 1, -1, -1, 0, &lbl_802EB134 },
-    { 0, -1, -1, &lbl_802EB14C, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_boo[12] = {
+    { 1, -1, -1, 0, "YI_land_boo_in_joint" },
+    { 0, -1, -1, "YIA_boo.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 },
-    { 0, -1, -1, &lbl_802EB158, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB168, &lbl_802EB050 },
-    { 1, -1, -1, 0, &lbl_802EB178 },
-    { 0, -1, -1, &lbl_802EB190, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB1A0, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB1B0, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB1C0, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB1D0, &lbl_802EB050 },
+    { 0, -1, -1, "YIA_world_s.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_train_s.dat", "YI_land_YIA_anime_joint" },
+    { 1, -1, -1, 0, "YI_land_cake_out_joint" },
+    { 0, -1, -1, "YIA_startB.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_gearB.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_eggB.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_cakeB_b.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_ghostB.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6228[2] = {
-    { 0, -1, -1, &lbl_802EB1E0, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_warp_n[2] = {
+    { 0, -1, -1, "YIA_warp_n.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6240[2] = {
-    { 0, -1, -1, &lbl_802EB1F0, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_warp_r[2] = {
+    { 0, -1, -1, "YIA_warp_r.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6258[12] = {
-    { 0, -1, -1, &lbl_802EB200, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB210, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB224, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB234, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB248, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB25C, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB26C, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB27C, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB190, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB1B0, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB28C, &lbl_802EB050 },
+ZoneObjectRow g_zoneObjects_YIA_balloon_to_gearB_a[12] = {
+    { 0, -1, -1, "YIA_balloon.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_kanransya.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_viking.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_circus_a.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_circus_b.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_train_a.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_booB_a.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_cakeB_a.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_startB.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_eggB.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_gearB_a.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F62E8[11] = {
-    { 0, -1, -1, &lbl_802EB200, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB210, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB1B0, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB1C0, &lbl_802EB050 },
-    { 1, -1, -1, 0, &lbl_802EB178 },
-    { 0, -1, -1, &lbl_802EB29C, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB2AC, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB2C0, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB2D0, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB2E0, &lbl_802EB050 },
+ZoneObjectRow CourseEnvironment_data_803F62E8[11] = {
+    { 0, -1, -1, "YIA_balloon.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_kanransya.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_eggB.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_cakeB_b.dat", "YI_land_YIA_anime_joint" },
+    { 1, -1, -1, 0, "YI_land_cake_out_joint" },
+    { 0, -1, -1, "YIA_train_b.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_waterfall.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_gondola.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_booB_b.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_gearB_b.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F636C[11] = {
-    { 0, -1, -1, &lbl_802EB200, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB210, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB1B0, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB1C0, &lbl_802EB050 },
-    { 1, -1, -1, 0, &lbl_802EB178 },
-    { 0, -1, -1, &lbl_802EB29C, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB2AC, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB2C0, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB2D0, &lbl_802EB050 },
-    { 0, -1, -1, &lbl_802EB2E0, &lbl_802EB050 },
+ZoneObjectRow CourseEnvironment_data_803F636C[11] = {
+    { 0, -1, -1, "YIA_balloon.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_kanransya.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_eggB.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_cakeB_b.dat", "YI_land_YIA_anime_joint" },
+    { 1, -1, -1, 0, "YI_land_cake_out_joint" },
+    { 0, -1, -1, "YIA_train_b.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_waterfall.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_gondola.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_booB_b.dat", "YI_land_YIA_anime_joint" },
+    { 0, -1, -1, "YIA_gearB_b.dat", "YI_land_YIA_anime_joint" },
     { -1, -1, -1, 0, 0 }
 };
 /* ZoneObject lists (first word: kind, variant and the 16-bit slot) and CourseZone tables */
 void *lbl_803F63F0[550] = {
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB200,
-    (void *)&lbl_802EB050,
+    (void *)"YIA_balloon.dat",
+    (void *)"YI_land_YIA_anime_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB248,
-    (void *)&lbl_802EB050,
+    (void *)"YIA_circus_b.dat",
+    (void *)"YI_land_YIA_anime_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB2F0,
-    (void *)&lbl_802EB050,
+    (void *)"YIA_booB_c.dat",
+    (void *)"YI_land_YIA_anime_joint",
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -200,7 +135,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC605D59A,
     (void *)0xC536D800,
     (void *)0xC5F2DC00,
-    (void *)&lbl_803F6258,
+    (void *)&g_zoneObjects_YIA_balloon_to_gearB_a,
     (void *)0x1,
     (void *)0xC5A72CCD,
     (void *)0xC60E4CCD,
@@ -210,7 +145,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6848C66,
     (void *)0xC5B5D8CD,
     (void *)0xC68B9E9A,
-    (void *)&lbl_803F62E8,
+    (void *)&CourseEnvironment_data_803F62E8,
     (void *)0x1,
     (void *)0xC554B4CD,
     (void *)0x4456A000,
@@ -220,7 +155,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC605D59A,
     (void *)0xC536D800,
     (void *)0xC5F2DC00,
-    (void *)&lbl_803F6228,
+    (void *)&g_zoneObjects_YIA_warp_n,
     (void *)0x1,
     (void *)0xC5042333,
     (void *)0xC4155333,
@@ -230,7 +165,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC5B890CD,
     (void *)0xC4DCB666,
     (void *)0xC5A0399A,
-    (void *)&lbl_803F60E4,
+    (void *)&g_zoneObjects_YIA_start,
     (void *)0x1,
     (void *)0xC5478B33,
     (void *)0xC5986F33,
@@ -240,7 +175,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC65FCACD,
     (void *)0xC5B2199A,
     (void *)0xC6313B9A,
-    (void *)&lbl_803F60FC,
+    (void *)&g_zoneObjects_YIA_egg_a,
     (void *)0x1,
     (void *)0xC5B70333,
     (void *)0xC6800C33,
@@ -250,7 +185,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6B2FF33,
     (void *)0xC56DA666,
     (void *)0xC6B30BCD,
-    (void *)&lbl_803F6138,
+    (void *)&g_zoneObjects_YIA_cake,
     (void *)0x1,
     (void *)0xC5B70333,
     (void *)0xC6800C33,
@@ -260,7 +195,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6B2FF33,
     (void *)0xC56DA666,
     (void *)0xC6B30BCD,
-    (void *)&lbl_803F6228,
+    (void *)&g_zoneObjects_YIA_warp_n,
     0,
     0,
     0,
@@ -270,7 +205,7 @@ void *lbl_803F63F0[550] = {
     0,
     0,
     0,
-    (void *)&lbl_803F60B4,
+    (void *)&g_zoneObjects_YIA_doorway_s,
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -290,7 +225,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC605D59A,
     (void *)0xC536D800,
     (void *)0xC5F2DC00,
-    (void *)&lbl_803F6258,
+    (void *)&g_zoneObjects_YIA_balloon_to_gearB_a,
     (void *)0x1,
     (void *)0xC5A72CCD,
     (void *)0xC60E4CCD,
@@ -300,7 +235,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC68AFFCD,
     (void *)0xC5B17E66,
     (void *)0xC6921200,
-    (void *)&lbl_803F62E8,
+    (void *)&CourseEnvironment_data_803F62E8,
     (void *)0x1,
     (void *)0xC554B4CD,
     (void *)0x4456A000,
@@ -310,7 +245,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC605D59A,
     (void *)0xC536D800,
     (void *)0xC5F2DC00,
-    (void *)&lbl_803F6240,
+    (void *)&g_zoneObjects_YIA_warp_r,
     (void *)0x1,
     (void *)0xC5042333,
     (void *)0xC4155333,
@@ -320,7 +255,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC5B890CD,
     (void *)0xC4DCB666,
     (void *)0xC5A0399A,
-    (void *)&lbl_803F60E4,
+    (void *)&g_zoneObjects_YIA_start,
     (void *)0x1,
     (void *)0xC5478B33,
     (void *)0xC5986F33,
@@ -330,7 +265,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC65FCACD,
     (void *)0xC5B2199A,
     (void *)0xC6313B9A,
-    (void *)&lbl_803F60FC,
+    (void *)&g_zoneObjects_YIA_egg_a,
     (void *)0x1,
     (void *)0xC5B70333,
     (void *)0xC6800C33,
@@ -340,7 +275,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6B2FF33,
     (void *)0xC56DA666,
     (void *)0xC6B30BCD,
-    (void *)&lbl_803F6138,
+    (void *)&g_zoneObjects_YIA_cake,
     (void *)0x1,
     (void *)0xC5B70333,
     (void *)0xC6800C33,
@@ -350,7 +285,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6B2FF33,
     (void *)0xC56DA666,
     (void *)0xC6B30BCD,
-    (void *)&lbl_803F6240,
+    (void *)&g_zoneObjects_YIA_warp_r,
     0,
     0,
     0,
@@ -360,7 +295,7 @@ void *lbl_803F63F0[550] = {
     0,
     0,
     0,
-    (void *)&lbl_803F60B4,
+    (void *)&g_zoneObjects_YIA_doorway_s,
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -380,7 +315,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC607F8CD,
     (void *)0xC422ACCD,
     (void *)0xC607EC00,
-    (void *)&lbl_803F6258,
+    (void *)&g_zoneObjects_YIA_balloon_to_gearB_a,
     (void *)0x1,
     (void *)0xC4E0199A,
     (void *)0x44C43333,
@@ -390,7 +325,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC607F8CD,
     (void *)0xC422ACCD,
     (void *)0xC607EC00,
-    (void *)&lbl_803F6228,
+    (void *)&g_zoneObjects_YIA_warp_n,
     (void *)0x1,
     (void *)0xC448ECCD,
     (void *)0xC629FD33,
@@ -400,7 +335,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6855E9A,
     (void *)0xC50C7000,
     (void *)0xC6612E66,
-    (void *)&lbl_803F636C,
+    (void *)&CourseEnvironment_data_803F636C,
     (void *)0x1,
     (void *)0xC50C7000,
     (void *)0xC6612E66,
@@ -410,7 +345,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6522D33,
     (void *)0xC5B0B4CD,
     (void *)0xC641C400,
-    (void *)&lbl_803F636C,
+    (void *)&CourseEnvironment_data_803F636C,
     (void *)0x1,
     (void *)0xC54434CD,
     (void *)0xC61F279A,
@@ -440,7 +375,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC59F4E66,
     (void *)0xC4C9299A,
     (void *)0xC5C4E4CD,
-    (void *)&lbl_803F60E4,
+    (void *)&g_zoneObjects_YIA_start,
     (void *)0x1,
     (void *)0xC4158000,
     (void *)0xC5CDE59A,
@@ -450,7 +385,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC657E133,
     (void *)0xC4BD2333,
     (void *)0xC64B6ACD,
-    (void *)&lbl_803F615C,
+    (void *)&g_zoneObjects_YIA_gear,
     (void *)0x1,
     (void *)0xC58D2666,
     (void *)0xC64DDA00,
@@ -460,7 +395,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6379A00,
     (void *)0xC5B40CCD,
     (void *)0xC63AA99A,
-    (void *)&lbl_803F6174,
+    (void *)&g_zoneObjects_YIA_ghost,
     (void *)0x1,
     (void *)0xC5B40CCD,
     (void *)0xC63AA99A,
@@ -470,7 +405,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC5E8999A,
     (void *)0xC450E666,
     (void *)0xC6078B9A,
-    (void *)&lbl_803F6174,
+    (void *)&g_zoneObjects_YIA_ghost,
     (void *)0x1,
     (void *)0xC48F6666,
     (void *)0xC5BF0333,
@@ -480,7 +415,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC50BC000,
     (void *)0xC58E7333,
     (void *)0xC49F099A,
-    (void *)&lbl_803F6198,
+    (void *)&g_zoneObjects_YIA_boo,
     (void *)0x1,
     (void *)0xC48F6666,
     (void *)0xC5BF0333,
@@ -490,7 +425,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC50BC000,
     (void *)0xC58E7333,
     (void *)0xC49F099A,
-    (void *)&lbl_803F6228,
+    (void *)&g_zoneObjects_YIA_warp_n,
     0,
     0,
     0,
@@ -500,7 +435,7 @@ void *lbl_803F63F0[550] = {
     0,
     0,
     0,
-    (void *)&lbl_803F60CC,
+    (void *)&g_zoneObjects_YIA_doorway_l,
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -520,7 +455,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC607F8CD,
     (void *)0xC422ACCD,
     (void *)0xC607EC00,
-    (void *)&lbl_803F6258,
+    (void *)&g_zoneObjects_YIA_balloon_to_gearB_a,
     (void *)0x1,
     (void *)0xC4E0199A,
     (void *)0x44C43333,
@@ -530,7 +465,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC607F8CD,
     (void *)0xC422ACCD,
     (void *)0xC607EC00,
-    (void *)&lbl_803F6240,
+    (void *)&g_zoneObjects_YIA_warp_r,
     (void *)0x1,
     (void *)0xC448ECCD,
     (void *)0xC629FD33,
@@ -540,7 +475,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6855E9A,
     (void *)0xC50C7000,
     (void *)0xC6612E66,
-    (void *)&lbl_803F636C,
+    (void *)&CourseEnvironment_data_803F636C,
     (void *)0x1,
     (void *)0xC50C7000,
     (void *)0xC6612E66,
@@ -550,7 +485,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6522D33,
     (void *)0xC5B0B4CD,
     (void *)0xC641C400,
-    (void *)&lbl_803F636C,
+    (void *)&CourseEnvironment_data_803F636C,
     (void *)0x1,
     (void *)0xC54434CD,
     (void *)0xC61F279A,
@@ -580,7 +515,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC59F4E66,
     (void *)0xC4C9299A,
     (void *)0xC5C4E4CD,
-    (void *)&lbl_803F60E4,
+    (void *)&g_zoneObjects_YIA_start,
     (void *)0x1,
     (void *)0xC4158000,
     (void *)0xC5CDE59A,
@@ -590,7 +525,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC657E133,
     (void *)0xC4BD2333,
     (void *)0xC64B6ACD,
-    (void *)&lbl_803F615C,
+    (void *)&g_zoneObjects_YIA_gear,
     (void *)0x1,
     (void *)0xC58D2666,
     (void *)0xC64DDA00,
@@ -600,7 +535,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC6379A00,
     (void *)0xC5B40CCD,
     (void *)0xC63AA99A,
-    (void *)&lbl_803F6174,
+    (void *)&g_zoneObjects_YIA_ghost,
     (void *)0x1,
     (void *)0xC5B40CCD,
     (void *)0xC63AA99A,
@@ -610,7 +545,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC5E8999A,
     (void *)0xC450E666,
     (void *)0xC6078B9A,
-    (void *)&lbl_803F6174,
+    (void *)&g_zoneObjects_YIA_ghost,
     (void *)0x1,
     (void *)0xC48F6666,
     (void *)0xC5BF0333,
@@ -620,7 +555,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC50BC000,
     (void *)0xC58E7333,
     (void *)0xC49F099A,
-    (void *)&lbl_803F6198,
+    (void *)&g_zoneObjects_YIA_boo,
     (void *)0x1,
     (void *)0xC48F6666,
     (void *)0xC5BF0333,
@@ -630,7 +565,7 @@ void *lbl_803F63F0[550] = {
     (void *)0xC50BC000,
     (void *)0xC58E7333,
     (void *)0xC49F099A,
-    (void *)&lbl_803F6240,
+    (void *)&g_zoneObjects_YIA_warp_r,
     0,
     0,
     0,
@@ -640,7 +575,7 @@ void *lbl_803F63F0[550] = {
     0,
     0,
     0,
-    (void *)&lbl_803F60CC,
+    (void *)&g_zoneObjects_YIA_doorway_l,
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -652,205 +587,205 @@ void *lbl_803F63F0[550] = {
     0,
     0,
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB300,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_waluigi_tv.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB330,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_audience_all.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB348,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_f.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB358,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_fr.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB368,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_as.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB378,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_asr.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB38C,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_spotlight_a.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB3A0,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_b.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB3B0,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_br.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB3C0,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_airship_as.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)0xFFFFFFFF,
     0,
     0,
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB300,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_waluigi_tv.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB330,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_audience_all.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB348,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_f.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB358,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_fr.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB3D4,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_c.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB3E4,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_al.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB3F4,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_alr.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB38C,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_spotlight_a.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB3A0,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_b.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB3B0,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_br.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB408,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_BtunnelA_a.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB41C,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_d.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB42C,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_dino_d_ef.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB440,
-    (void *)&lbl_802EB314,
+    (void *)&CourseEnvironment_rodata_802EB440,
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)0xFFFFFFFF,
     0,
     0
 };
-ZoneObjectRow lbl_803F6C88[2] = {
-    { 0, -1, -1, &lbl_802EB348, &lbl_802EB314 },
+ZoneObjectRow g_zoneObjects_DNA_dino_f[2] = {
+    { 0, -1, -1, "DNA_dino_f.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6CA0[2] = {
-    { 0, -1, -1, &lbl_802EB358, &lbl_802EB314 },
+ZoneObjectRow g_zoneObjects_DNA_dino_fr[2] = {
+    { 0, -1, -1, "DNA_dino_fr.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6CB8[3] = {
-    { 0, -1, -1, &lbl_802EB348, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB3A0, &lbl_802EB314 },
+ZoneObjectRow g_zoneObjects_DNA_dino_f_to_dino_b[3] = {
+    { 0, -1, -1, "DNA_dino_f.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_b.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6CDC[3] = {
-    { 0, -1, -1, &lbl_802EB358, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB3B0, &lbl_802EB314 },
+ZoneObjectRow g_zoneObjects_DNA_dino_fr_to_dino_br[3] = {
+    { 0, -1, -1, "DNA_dino_fr.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_br.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6D00[6] = {
-    { 0, -1, -1, &lbl_802EB300, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB330, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB368, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB38C, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB3C0, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6D00[6] = {
+    { 0, -1, -1, "DNA_waluigi_tv.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_audience_all.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_as.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_spotlight_a.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_airship_as.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6D48[6] = {
-    { 0, -1, -1, &lbl_802EB300, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB330, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB378, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB38C, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB3C0, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6D48[6] = {
+    { 0, -1, -1, "DNA_waluigi_tv.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_audience_all.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_asr.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_spotlight_a.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_airship_as.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6D90[3] = {
-    { 0, -1, -1, &lbl_802EB3D4, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB348, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6D90[3] = {
+    { 0, -1, -1, "DNA_dino_c.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_f.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6DB4[3] = {
-    { 0, -1, -1, &lbl_802EB3D4, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB358, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6DB4[3] = {
+    { 0, -1, -1, "DNA_dino_c.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_fr.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6DD8[5] = {
-    { 0, -1, -1, &lbl_802EB408, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB41C, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB42C, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB440, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6DD8[5] = {
+    { 0, -1, -1, "DNA_BtunnelA_a.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_d.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_d_ef.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, &CourseEnvironment_rodata_802EB440, "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6E14[4] = {
-    { 0, -1, -1, &lbl_802EB3D4, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB348, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB3A0, &lbl_802EB314 },
+ZoneObjectRow g_zoneObjects_DNA_dino_c_to_dino_b[4] = {
+    { 0, -1, -1, "DNA_dino_c.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_f.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_b.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6E44[4] = {
-    { 0, -1, -1, &lbl_802EB3D4, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB358, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB3B0, &lbl_802EB314 },
+ZoneObjectRow g_zoneObjects_DNA_dino_c_to_dino_br[4] = {
+    { 0, -1, -1, "DNA_dino_c.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_fr.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_br.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6E74[5] = {
-    { 0, -1, -1, &lbl_802EB300, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB330, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB3E4, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB38C, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6E74[5] = {
+    { 0, -1, -1, "DNA_waluigi_tv.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_audience_all.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_al.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_spotlight_a.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6EB0[5] = {
-    { 0, -1, -1, &lbl_802EB300, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB330, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB3F4, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB38C, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6EB0[5] = {
+    { 0, -1, -1, "DNA_waluigi_tv.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_audience_all.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_alr.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_spotlight_a.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6EEC[3] = {
-    { 0, -1, -1, &lbl_802EB3D4, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB348, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6EEC[3] = {
+    { 0, -1, -1, "DNA_dino_c.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_f.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6F10[3] = {
-    { 0, -1, -1, &lbl_802EB3D4, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB358, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6F10[3] = {
+    { 0, -1, -1, "DNA_dino_c.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_fr.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6F34[5] = {
-    { 0, -1, -1, &lbl_802EB408, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB41C, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB42C, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB440, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6F34[5] = {
+    { 0, -1, -1, "DNA_BtunnelA_a.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_d.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_d_ef.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, &CourseEnvironment_rodata_802EB440, "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6F70[3] = {
-    { 0, -1, -1, &lbl_802EB3D4, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB348, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6F70[3] = {
+    { 0, -1, -1, "DNA_dino_c.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_f.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6F94[3] = {
-    { 0, -1, -1, &lbl_802EB3D4, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB358, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6F94[3] = {
+    { 0, -1, -1, "DNA_dino_c.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_dino_fr.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
-ZoneObjectRow lbl_803F6FB8[4] = {
-    { 0, -1, -1, &lbl_802EB300, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB330, &lbl_802EB314 },
-    { 0, -1, -1, &lbl_802EB38C, &lbl_802EB314 },
+ZoneObjectRow CourseEnvironment_data_803F6FB8[4] = {
+    { 0, -1, -1, "DNA_waluigi_tv.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_audience_all.dat", "DN_stadium_DNA_all_joint" },
+    { 0, -1, -1, "DNA_spotlight_a.dat", "DN_stadium_DNA_all_joint" },
     { -1, -1, -1, 0, 0 }
 };
 /* ZoneObject lists (first word: kind, variant and the 16-bit slot) and CourseZone tables */
 void *lbl_803F6FE8[299] = {
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB300,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_waluigi_tv.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB330,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_audience_all.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)TEXT_WORD(0, 255, 0xFF, 0xFF),
-    (void *)&lbl_802EB38C,
-    (void *)&lbl_802EB314,
+    (void *)"DNA_spotlight_a.dat",
+    (void *)"DN_stadium_DNA_all_joint",
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -863,7 +798,7 @@ void *lbl_803F6FE8[299] = {
     0,
     0,
     0,
-    (void *)&lbl_803F6D00,
+    (void *)&CourseEnvironment_data_803F6D00,
     (void *)0x1,
     0,
     (void *)0xC5FA0000,
@@ -873,7 +808,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x44BB8000,
     (void *)0xC5FA0000,
-    (void *)&lbl_803F6C88,
+    (void *)&g_zoneObjects_DNA_dino_f,
     (void *)0x1,
     0,
     (void *)0xC4BB8000,
@@ -883,7 +818,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x459C4000,
     (void *)0xC57A0000,
-    (void *)&lbl_803F6CB8,
+    (void *)&g_zoneObjects_DNA_dino_f_to_dino_b,
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -903,7 +838,7 @@ void *lbl_803F6FE8[299] = {
     0,
     0,
     0,
-    (void *)&lbl_803F6D48,
+    (void *)&CourseEnvironment_data_803F6D48,
     (void *)0x1,
     0,
     (void *)0xC5FA0000,
@@ -913,7 +848,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x44BB8000,
     (void *)0xC5FA0000,
-    (void *)&lbl_803F6CA0,
+    (void *)&g_zoneObjects_DNA_dino_fr,
     (void *)0x1,
     0,
     (void *)0xC4BB8000,
@@ -923,7 +858,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x459C4000,
     (void *)0xC57A0000,
-    (void *)&lbl_803F6CDC,
+    (void *)&g_zoneObjects_DNA_dino_fr_to_dino_br,
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -943,7 +878,7 @@ void *lbl_803F6FE8[299] = {
     0,
     0,
     0,
-    (void *)&lbl_803F6E74,
+    (void *)&CourseEnvironment_data_803F6E74,
     (void *)0x1,
     0,
     (void *)0xC5FA0000,
@@ -953,7 +888,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x44BB8000,
     (void *)0xC5FA0000,
-    (void *)&lbl_803F6D90,
+    (void *)&CourseEnvironment_data_803F6D90,
     (void *)0x1,
     (void *)0x44FA0000,
     (void *)0xC5FA0000,
@@ -963,7 +898,7 @@ void *lbl_803F6FE8[299] = {
     (void *)0xC4BB8000,
     (void *)0x459C4000,
     (void *)0xC5FA0000,
-    (void *)&lbl_803F6DD8,
+    (void *)&CourseEnvironment_data_803F6DD8,
     (void *)0x1,
     0,
     (void *)0xC4BB8000,
@@ -973,7 +908,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x459C4000,
     (void *)0xC53B8000,
-    (void *)&lbl_803F6E14,
+    (void *)&g_zoneObjects_DNA_dino_c_to_dino_b,
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -993,7 +928,7 @@ void *lbl_803F6FE8[299] = {
     0,
     0,
     0,
-    (void *)&lbl_803F6EB0,
+    (void *)&CourseEnvironment_data_803F6EB0,
     (void *)0x1,
     0,
     (void *)0xC5FA0000,
@@ -1003,7 +938,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x44BB8000,
     (void *)0xC5FA0000,
-    (void *)&lbl_803F6DB4,
+    (void *)&CourseEnvironment_data_803F6DB4,
     (void *)0x1,
     (void *)0x44FA0000,
     (void *)0xC5FA0000,
@@ -1013,7 +948,7 @@ void *lbl_803F6FE8[299] = {
     (void *)0xC4BB8000,
     (void *)0x459C4000,
     (void *)0xC5FA0000,
-    (void *)&lbl_803F6DD8,
+    (void *)&CourseEnvironment_data_803F6DD8,
     (void *)0x1,
     0,
     (void *)0xC4BB8000,
@@ -1023,7 +958,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x459C4000,
     (void *)0xC53B8000,
-    (void *)&lbl_803F6E44,
+    (void *)&g_zoneObjects_DNA_dino_c_to_dino_br,
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -1043,7 +978,7 @@ void *lbl_803F6FE8[299] = {
     0,
     0,
     0,
-    (void *)&lbl_803F6FB8,
+    (void *)&CourseEnvironment_data_803F6FB8,
     (void *)0x1,
     0,
     (void *)0xC5FA0000,
@@ -1053,7 +988,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x44BB8000,
     (void *)0xC5FA0000,
-    (void *)&lbl_803F6EEC,
+    (void *)&CourseEnvironment_data_803F6EEC,
     (void *)0x1,
     (void *)0x44FA0000,
     (void *)0xC5FA0000,
@@ -1063,7 +998,7 @@ void *lbl_803F6FE8[299] = {
     (void *)0xC4BB8000,
     (void *)0x459C4000,
     (void *)0xC5FA0000,
-    (void *)&lbl_803F6F34,
+    (void *)&CourseEnvironment_data_803F6F34,
     (void *)0x1,
     0,
     (void *)0xC4BB8000,
@@ -1073,7 +1008,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x459C4000,
     (void *)0xC53B8000,
-    (void *)&lbl_803F6F70,
+    (void *)&CourseEnvironment_data_803F6F70,
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -1103,7 +1038,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x44BB8000,
     (void *)0xC5FA0000,
-    (void *)&lbl_803F6F10,
+    (void *)&CourseEnvironment_data_803F6F10,
     (void *)0x1,
     (void *)0x44FA0000,
     (void *)0xC5FA0000,
@@ -1113,7 +1048,7 @@ void *lbl_803F6FE8[299] = {
     (void *)0xC4BB8000,
     (void *)0x459C4000,
     (void *)0xC5FA0000,
-    (void *)&lbl_803F6F34,
+    (void *)&CourseEnvironment_data_803F6F34,
     (void *)0x1,
     0,
     (void *)0xC4BB8000,
@@ -1123,7 +1058,7 @@ void *lbl_803F6FE8[299] = {
     0,
     (void *)0x459C4000,
     (void *)0xC53B8000,
-    (void *)&lbl_803F6F94,
+    (void *)&CourseEnvironment_data_803F6F94,
     (void *)0xFFFFFFFF,
     0,
     0,
@@ -1142,4 +1077,16 @@ void *lbl_803F6FE8[299] = {
     0,
     0
 };
+
+/* text only: a string pool (strings back to back, the code points into it) */
+extern const char CourseEnvironment_rodata_802EB440[144] =
+    "DNA_Rlamp_a.dat" "\0"
+    "  clOctree    :%d(%dbyte)\n" "\0"
+    "" "\0"
+    "  clOctreeObj :%d(%dbyte)\n" "\0"
+    "" "\0"
+    "ExtendInstance\n" "\0"
+    "  HSD_JObj    :%d(%dbyte)\n" "\0"
+    "" "\0"
+    "  HSD_DObj    :%d(%dbyte)\n";
 }

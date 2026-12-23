@@ -1,10 +1,15 @@
+#include "game/types/c_region.h"
+C_REGION_BEGIN
 /* === extracted from auto_03_800AB17C_text === */
 /* Copy into the TU between forward decls and function bodies; */
 /* keep emit order = target section layout (do not sort). */
 
 /* --- extern decls: sda21-referenced data --- */
-extern unsigned int FLOAT_806cf25c;
-extern unsigned int FLOAT_806d1474;
+/* .sdata: the speed the needle's full scale stands for, and the reference
+ * speed the game sets (also the digit scale). */
+float g_tachometer_maxDisplaySpeed = 1.0f;
+float g_tachometer_maxSpeedRef = 1.0f;
+extern unsigned int g_tachometer_slideX;
 extern unsigned int g_tachometer_coinCount;
 extern unsigned int g_tachometer_coinTier;
 extern unsigned char g_tachometer_isInitialized;
@@ -23,13 +28,13 @@ int Tachometer_SetCoinCount(int count);
 /* --- asm function bodies (.text order = fn address order) --- */
 int Tachometer_SetMaxSpeedRef(float value) { /* 0x800AB17C size:0x20 */
     if (!g_tachometer_isInitialized) return 0;
-    *(float *)&FLOAT_806cf25c = value;
+    g_tachometer_maxSpeedRef = value;
     return 1;
 }
 
 int Tachometer_SetDisplaySpeedRef(float value) { /* 0x800AB19C size:0x20 */
     if (!g_tachometer_isInitialized) return 0;
-    *(float *)&FLOAT_806d1474 = value;
+    *(float *)&g_tachometer_slideX = value;
     return 1;
 }
 
@@ -44,7 +49,49 @@ int Tachometer_SetCoinCount(int count) { /* 0x800AB1BC size:0x64 */
 }
 
 typedef struct TachGlyphPos { int id; float x; float y; } TachGlyphPos;
-unsigned int Tachometer_data_80411E20[76] = { 0xbcb, 0xbcb, 0x9f0, 0x9ca, 0xbba, 0xb68, 0x9f2, 0x9cc, 0x9f3, 0x9cd, 0x9f4, 0x9ce, 0x9f5, 0x9cf, 0x9f6, 0x9d0, 0x9f7, 0x9d1, 0x9f8, 0x9d2, 0x9f9, 0x9d3, 0x9fa, 0x9d4, 0x9fb, 0x9d5, 0x9fc, 0x9d6, 0x9fd, 0x9d7, 0x9fe, 0x9d8, 0x9ff, 0x9d9, 0xa00, 0x9da, 0xa01, 0x9db, 0xa02, 0x9dc, 0xa03, 0x9dd, 0xa04, 0x9de, 0xa05, 0x9df, 0xa06, 0x9e0, 0xa07, 0x9e1, 0xa08, 0x9e2, 0xa09, 0x9e3, 0xa0a, 0x9e4, 0xbb0, 0xb5e, 0xbb1, 0xb5f, 0xbb2, 0xb60, 0xbb3, 0xb61, 0xbb4, 0xb62, 0xbb5, 0xb63, 0xbb6, 0xb64, 0xbb7, 0xb65, 0xbb8, 0xb66, 0xbb9, 0xb67 };
+/* Tachometer sprite resources, one pair per glyph indexed by g_tachUnit (the
+ * digit glyphs by [glyph][unit]). Init and Destroy index the body from row 0,
+ * the needle from row 2 and the digit plate from row 28. */
+int g_tachGlyphRes[38][2] = {
+    {0xbcb, 0xbcb},
+    {0x9f0, 0x9ca},
+    {0xbba, 0xb68},
+    {0x9f2, 0x9cc},
+    {0x9f3, 0x9cd},
+    {0x9f4, 0x9ce},
+    {0x9f5, 0x9cf},
+    {0x9f6, 0x9d0},
+    {0x9f7, 0x9d1},
+    {0x9f8, 0x9d2},
+    {0x9f9, 0x9d3},
+    {0x9fa, 0x9d4},
+    {0x9fb, 0x9d5},
+    {0x9fc, 0x9d6},
+    {0x9fd, 0x9d7},
+    {0x9fe, 0x9d8},
+    {0x9ff, 0x9d9},
+    {0xa00, 0x9da},
+    {0xa01, 0x9db},
+    {0xa02, 0x9dc},
+    {0xa03, 0x9dd},
+    {0xa04, 0x9de},
+    {0xa05, 0x9df},
+    {0xa06, 0x9e0},
+    {0xa07, 0x9e1},
+    {0xa08, 0x9e2},
+    {0xa09, 0x9e3},
+    {0xa0a, 0x9e4},
+    {0xbb0, 0xb5e},
+    {0xbb1, 0xb5f},
+    {0xbb2, 0xb60},
+    {0xbb3, 0xb61},
+    {0xbb4, 0xb62},
+    {0xbb5, 0xb63},
+    {0xbb6, 0xb64},
+    {0xbb7, 0xb65},
+    {0xbb8, 0xb66},
+    {0xbb9, 0xb67},
+};
 static TachGlyphPos s_tachPos[40] = {
 { 27, 530.0f, 443.0f },
 { 27, 553.0f, 443.0f },
@@ -92,4 +139,18 @@ static int s_tachGlyph[10] = { 28, 29, 30, 31, 32, 33, 34, 35, 36, 37 };
 #include "Tachometer_UpdateDisplaySpeed.inc"
 #include "Tachometer_RenderDigits.inc"
 #include "Tachometer_Destroy.inc"
+C_REGION_END
 #include "Tachometer_Init.inc"
+
+/* Zero data, defined behind the last user: a C unit emits these last and
+ * in reverse, so highest address first. */
+unsigned int g_tachometer_slideX;
+unsigned int g_tachometer_displaySpeed;
+unsigned int g_tachometer_offsetY;
+unsigned int g_tachometer_offsetX;
+unsigned int g_tachometer_coinCount;
+unsigned int g_tachometer_coinTier;
+int g_tachometer_ccOffset;
+unsigned char g_tachUnit;
+unsigned char g_tachometer_isInitialized;
+unsigned int g_tachSprites[6];

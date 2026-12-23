@@ -8,30 +8,17 @@
  * the definitions are in reverse address order. It owns .rodata
  * 0x8036CA00..0x8036CF68, .data 0x80491048..0x80491070, .sdata
  * 0x806CFA00..0x806CFA18 and .sdata2 0x806D8A40..0x806D8A70; the compiler
- * emits the class names, RTTI, base list and __vt__9clCGameKP.
+ * emits the class names, RTTI, base list and vtable.
  */
+#include "game/miyazakishare/DListUtil.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clNormal3D.h"
 #include "game/types/Vec3f.h"
 
 /* The part of HSD_JObj this unit touches. */
-struct HSD_JObj {
-    char pad00[0x14];
-    unsigned int flags;
-    char pad18[0x4];
-    float rotX;
-    float rotY;
-    float rotZ;
-    char pad28[0x10];
-    Vec3f translate;
-};
+#include "game/types/HSD_JObj.h"
 
-/* An area of the course given by corner points (zone.c). */
-struct Zone16A {
-    void *data;
-    Zone16A(const void *corners, int count);
-    ~Zone16A();
-};
+#include "game/types/ZoneVolume.h"
 
 extern "C" {
 void __assert(char *file, int line, char *expr);
@@ -42,15 +29,13 @@ unsigned char Cull_SphereVisibleEx(Vec3f *pos, Vec3f *view, float radius);
 void Object_RenderJObjEx(clNormal3D *, HSD_JObj *, int);
 void *GetKartSlotKartVariant(int);
 float *KartDriver_GetKartRootMtx(void *);
-unsigned char Contains__10ZoneVolumeFP5Vec3f(Zone16A *, Vec3f *);
-float LUT_CosineDeg(float);
 void *GetCourseScene3D();
-void CObj_LoadProjMatrix(void *, Vec3f *);
+void CObj_GetEyePosition(void *, Vec3f *);
 float *CObj_GetViewMatrix_Cached(void *);
 float Vec3_Dot(const Vec3f *, const Vec3f *);
 void Vec3_Subtract(const Vec3f *, const Vec3f *, Vec3f *);
 void DebugPrintf(const char *fmt, ...);
-void clNormal3D_SetScale(clNormal3D *, float, int, float, float, float);
+void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
 HSD_JObj *ResolveJointByName(clNormal3D *, const char *);
 void MemoryManager_Free(void *);
 void *AllocArray(unsigned long);
@@ -75,7 +60,7 @@ static inline void JObjSetTranslate(HSD_JObj *j, const Vec3f *p) {
 static inline void JObjSetRotationY(HSD_JObj *j, float y) {
     if (!j) __assert("jobj.h", 0x2b8, "jobj");
     if (j->flags & 0x20000) __assert("jobj.h", 0x2b9, "!(jobj->flags & JOBJ_USE_QUATERNION)");
-    j->rotY = y;
+    j->rotate.y = y;
     if (!(j->flags & 0x2000000)) JObjSetMtxDirty(j);
 }
 
@@ -96,21 +81,9 @@ struct Ostrich {
     float rot;
 };
 
-class clDKOstrich : public clMapEffectParts {
-public:
-    clNormal3D *model;
-    Zone16A *zone;
-    Ostrich *birds;
+#include "game/types/clDKOstrich.h"
 
-    clDKOstrich();
-    virtual ~clDKOstrich();
-    virtual void Update();
-    virtual void Draw();
-};
-
-static const float sKartTable[255] = {
-    1.0f, 0.7f, 0.9f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f
-};
+#include "game/speed_curves.h"
 
 static const char *sModel = "DKA_ostrich.dat";
 /* The zone that starts the run: four corners. */
@@ -127,8 +100,8 @@ static const OstrichDesc sDescs[2] = {
 clDKOstrich::clDKOstrich() {
     DebugPrintf(" CreateMapEffect : clDKOstrich\n");
     model = new clNormal3D(sModel, 0);
-    clNormal3D_SetScale(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
-    zone = new Zone16A(sZone, 1);
+    clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    zone = new ZoneVolume((const ZoneSrc *)sZone, 1);
     birds = (Ostrich *)AllocArray(0x40);
     const OstrichDesc *desc = sDescs;
     for (int i = 0; i < 2; ++i) {
@@ -160,7 +133,7 @@ void clDKOstrich::Update() {
             p.x = KartDriver_GetKartRootMtx(kart)[3];
             p.y = KartDriver_GetKartRootMtx(kart)[7];
             p.z = KartDriver_GetKartRootMtx(kart)[11];
-            if (Contains__10ZoneVolumeFP5Vec3f(zone, &p)) hit = 1;
+            if (zone->Contains(&p)) hit = 1;
         }
     }
     for (i=0; i<2; ++i) {
@@ -185,7 +158,7 @@ void clDKOstrich::Update() {
                 void *cam = GetCourseScene3D();
                 if (cam) {
                     Vec3f p, dir;
-                    CObj_LoadProjMatrix(cam, &p);
+                    CObj_GetEyePosition(cam, &p);
                     Vec3_Subtract(&d->start, &p, &p);
                     dir.x = CObj_GetViewMatrix_Cached(cam)[2];
                     dir.y = CObj_GetViewMatrix_Cached(cam)[6];

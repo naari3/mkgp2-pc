@@ -162,7 +162,9 @@ MWCC schedules a block of up to 26 statements as one region.
   plus two words moved the region break to the target's place.
 - JumpDistanceMode_CopyKartMovement 98c46711: 209 field copies through two
   alternating temporaries per register class, in the target's load-ahead
-  order.
+  order. (12-22: superseded. It is KartMovement's compiler-generated copy
+  constructor, emitted in clCGameDN.cpp; that load-ahead pairing is simply
+  what GC/2.6 makes of a memberwise copy.)
 
 **Check:** a long run of loads and stores whose order matches except near one
 spot: count statements from the start of the block and change the grouping
@@ -1105,7 +1107,7 @@ No codegen pragmas, asm or fakematches were used (onmokoworks's workers are not 
 | `fn_8016FA50` | game/mapeffect/EffectFA_Ctor.cpp | 98.58 | Resolved: both loops had a three-way r26/r27/r28 identity cycle. Model loop target source walker r27, counter r28, destination walker r26; baseline... | H3: Retain model-loop helper; restore parts loop in constructor with its counter declared before MapEffectDef pointer. Counter takes target rank without helper scheduling changes: text 100%, 452 B; extab and index... | 2a9667a6 |
 | `Effect_KartJoint12_3Stage_Update` | game/EffectKartJoint12.cpp | 98.52 | Resolved: second-loop child/table r29/r28 versus target r28/r29, and fraction/alpha-base f1/f2 versus target f2/f1. Final residual none. | H5: Per-child updateChild(row,group,effect,i) inline helper, called by original indexed loop; 100%, 756B, restores table r29/child walker r28 without changing counter, schedule or EH. Retained. | 72b7c448 |
 | `fn_8023B318` | game/KartChoiceSelect.cpp | 98.52 | Eliminated: source flag initialized in volatile r5 and copied into dead status r31; target retains independent r28 from flag initialization through... | Small static inline ChoiceChanged(status, choice) owns BOTH TestChoiceFlag and conditional choice != -1 validation, then returns unsigned char: 100% text, extab and extabindex. This differs from c18 output-reference... | 7fc26664 |
-| `fn_802086AC` | game/anon_80207E3C_nm1.cpp | 98.50 | Resolved: baseline a/b=r28/r29 instead of target r30/r31 and pa/pb=r31/r30 instead of r29/r28; missing nested type lwz/cmpwi pairs at offsets 0x2DC/0x2E0... | {"idea": "Use a TU-local static inline int Col_GetType(const CollisionObject*) accessor for the generic Col_Support type check only.", "result_percent": 100.0, "result": "Restores both reload/compare pairs and all... | d55a1da8 |
+| `CollisionTest_TestPair` | game/CollisionTest_TestPair.cpp | 98.50 | Resolved: baseline a/b=r28/r29 instead of target r30/r31 and pa/pb=r31/r30 instead of r29/r28; missing nested type lwz/cmpwi pairs at offsets 0x2DC/0x2E0... | {"idea": "Use a TU-local static inline int Col_GetType(const CollisionObject*) accessor for the generic Col_Support type check only.", "result_percent": 100.0, "result": "Restores both reload/compare pairs and all... | d55a1da8 |
 | `Item_BendVelocityByGroundProbe` | game/Item_BendVelocityByGroundProbe.c | 98.15 | Resolved yaw-result precision/store: target frsp f0,f1 at +0x148 and stfs original f1 at +0x14C; original draft stored rounded f0 at +0x158. Inline... | H3: Keep ground queries in outer function and factor only final yaw-frame rotation into static inline BendInYawFrame(vel,pitch,&groundY). 100%, 432B; all stack slots, instructions and relocations exact; EH/index 100%. | 5c70d00c |
 | `Terrain_GetTractionFactor` | game/Terrain_FlagsToTypeId_nm1.c | 97.59 | None. | H2: move only factor selection into static inline Terrain_TractionForFlags after caller normalization: 100%, 116B. Restores andis. mask and all target homes. | 73eae11a |
 | `fn_802064D8` | game/anon_80205DCC_m2.cpp | 97.56 | Resolved: right-to-left Show argument evaluation, cached scale loads, and FP coordinate homes. | Scale-first multiply in axis helpers plus Japanese py-before-px declarations: 100.0. | 354e45b4 |
@@ -2497,7 +2499,7 @@ Target copies each `Vec3` start value with three loads then three stores
 float multiplies). Ours gave `lwz, lwz, stw, stw, lwz, stw` with two
 registers, and the multiplies were scheduled after it. Source was the same
 `half = cfg->halfA;` in both cases. Cause: `cfg` was a struct view laid over
-`lbl_802EBA18[255]` and the fields sat at +0x41c, past the end of that array
+`sSpeedCurves (car.cpp, 0x802EBA18)[255]` and the fields sat at +0x41c, past the end of that array
 (inside the next object). For a load the compiler cannot place inside the
 object, the stack stores become dependencies of the third load (mwtrace:
 `LWZ ... preds=2`), which fixes the pairwise order.
@@ -2505,7 +2507,7 @@ object, the stack stores become dependencies of the third load (mwtrace:
 Fix = the real data layout: the values are separate `static const Vec3`
 objects (symbols.txt split of the neighbouring float table), referenced by
 name. Four objects in one function are addressed from the pooled `.rodata`
-base, so the code still uses `lbl_802EBA18 + 0x41c..`, as the target does.
+base, so the code still uses `sSpeedCurves (car.cpp, 0x802EBA18) + 0x41c..`, as the target does.
 A `base + big offset` access in asm is usually this pooling, not a struct
 view of the first object.
 
@@ -2786,6 +2788,12 @@ Blind sweeps did not find this (24 declaration orders, 24 parameter orders, 40
 statement orders); each step came from reading which value had which vreg.
 
 ## 98. One saved register off for a late inline `this` temp: move two named locals of an earlier block into a level-1 inline (fn_801BE170 = NameEntry::Update, 23 -> 0 lines, fakematch, 11-10)
+
+**Resolved 12-23 without the helper**: the key-move block is written out in
+`NameEntry::Update` again and the stick direction and held button come from
+two inline getters with a local each (`InputDir`, `InputHeld` in
+game/clFlowCard.cpp). Their locals become early temporaries, which gives the
+target registers. The text below is the history.
 
 Symptom: the owner pointer of `(*it)->Tick()` at the end of the function sits
 in r28 where the target has r26; everything else is equal. `mwtrace`

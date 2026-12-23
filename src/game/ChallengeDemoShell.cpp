@@ -1,7 +1,7 @@
 /*
  * 0x80124F2C..0x80125948: challenge demo with the nokonoko shells. The kart
  * gets a shell item, fires it at frame 100 and hit effects spawn on the
- * frames listed in ChallengeDemoShell_rodata_803559CC.
+ * frames listed in sShellHitFrames.
  */
 #include "game/DemoKartScene.h"
 #include "game/types/KartDriver.h"
@@ -9,55 +9,18 @@
 
 extern "C" {
 
-
-
-extern const char *ChallengeDemoShell_data_806CF498;
-extern const char *ChallengeDemoShell_data_806CF49C;
-extern char lbl_806D6EDC[7];
-extern char lbl_806D6EE4[5];
+const char *g_challengeDemoDKFile = "challenge_demo_DK.dat";
+const char *g_challengeDemoDKPlayerJoint = "DK_challenge_demo_player_set_joint";
 int sprintf(char *s, const char *format, ...);
 void KartMovement_EquipItem(DemoDriver *driver, int item);
 unsigned char RenderObj_UseItem(DemoDriver *driver, unsigned char a, unsigned char b);
 void *DrawEffect_SpawnWithDescriptor(unsigned char type, const Vec *pos);
 }
 
-struct clCGameDemoDK : clCGameDemo {
-    unsigned char first;
-    float time;
-    DemoScene *scene;
-    int drawHandle;
-    DemoNormal *normal;
-    DemoNormal *shells;
-    DemoDriver *driver;
-    DemoTornado *tornado;
-    Mtx matrix;
-    HSD_JObj *joint;
-    clCGameDemoDK();
-    virtual int Update();
-    virtual void Draw();
-    virtual ~clCGameDemoDK();
-};
+#include "game/types/clCGameDemoDK.h"
+#include "game/JObjInline.h"
 
-static const float ChallengeDemoShell_rodata_803559CC[10] = {102.0f,120.0f,129.0f,151.0f,167.0f,170.0f,188.0f,210.0f,222.0f,228.0f};
-
-static inline void SetupJointMatrix(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806D6EDC, 0x47C, lbl_806D6EE4);
-    }
-    if (jobj != 0) {
-        if (jobj == 0) {
-            __assert(lbl_806D6EDC, 0x25D, lbl_806D6EE4);
-        }
-        unsigned int flags = jobj->flags;
-        unsigned char dirty = 0;
-        if (!(flags & 0x00800000) && (flags & 0x40)) {
-            dirty = 1;
-        }
-        if (dirty) {
-            HSD_JObjSetupMatrixSub(jobj);
-        }
-    }
-}
+static const float sShellHitFrames[10] = {102.0f,120.0f,129.0f,151.0f,167.0f,170.0f,188.0f,210.0f,222.0f,228.0f};
 
 clCGameDemoDK::clCGameDemoDK() {
     first = 1;
@@ -75,18 +38,18 @@ clCGameDemoDK::clCGameDemoDK() {
     SoundChannels_ClearAll();
     ItemObjectManager_Init();
     CourseObjectManager_Init();
-    scene = new DemoScene(ChallengeDemoShell_data_806CF498, -1.0f, 0.0f);
+    scene = new clACamera(g_challengeDemoDKFile, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
-    normal = new DemoNormal(ChallengeDemoShell_data_806CF498, 0);
-    clNormal3D_SetScale(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    normal = new clNormal3D(g_challengeDemoDKFile, 0);
+    clNormal3D_SetAnimLoop(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new DemoTornado(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
-    joint = ResolveJointByName(normal, ChallengeDemoShell_data_806CF49C);
+    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    joint = ResolveJointByName(normal, g_challengeDemoDKPlayerJoint);
     KartMovement_EquipItem(driver, 6);
     ProcessSystemTick(0);
-    shells = new DemoNormal("challenge_demo_nokonoko.dat", 0);
-    clNormal3D_SetScale(shells, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    shells = new clNormal3D("challenge_demo_nokonoko.dat", 0);
+    clNormal3D_SetAnimLoop(shells, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     g_raceCamera = 0;
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
@@ -102,9 +65,9 @@ clCGameDemoDK::~clCGameDemoDK() {
     SetPlayerCarObject(0);
     SetCourseScene3D(0);
     delete scene;
-    Object_DtorWithGXSync(normal, 1);
-    Object_DtorWithGXSync(shells, 1);
-    VisualEffectHolder_Dtor(tornado, 1);
+    delete normal;
+    delete shells;
+    delete tornado;
     KartDriver_Dtor(driver, 1);
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
@@ -116,7 +79,6 @@ clCGameDemoDK::~clCGameDemoDK() {
     clRom_PurgeAll();
 }
 
-
 int clCGameDemoDK::Update() {
     if (first) {
         first = 0;
@@ -125,18 +87,18 @@ int clCGameDemoDK::Update() {
             return 0xF;
         }
     }
-    Object_SetField8_AndDirty(normal, time);
+    Object_SetAnimFrame(normal, time);
     clNormal3D_Exec(normal);
     {
-        DemoScene *s = scene;
+        clACamera *s = scene;
         float t = time;
         if (!(s->frame < 0.0f) && !(t < 0.0f)) {
-            s->active = 1;
+            s->restart = 1;
             s->frame = t;
         }
     }
     scene->Tick(-1.0f);
-    Object_SetField8_AndDirty(shells, time);
+    Object_SetAnimFrame(shells, time);
     clNormal3D_Exec(shells);
     Vec prev;
     prev.x = matrix[0][3];
@@ -145,7 +107,7 @@ int clCGameDemoDK::Update() {
     float angle = 0.0f;
     PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
     HSD_JObj *j = joint;
-    SetupJointMatrix(j);
+    HSD_JObjSetupMatrix(j);
     PSMTXConcat(j->mtx, matrix, matrix);
     Vec cur;
     cur.x = matrix[0][3];
@@ -171,12 +133,12 @@ int clCGameDemoDK::Update() {
     Vec eye;
     Vec target;
     for (unsigned int i = 0; i < 10; i++) {
-        if (time == ChallengeDemoShell_rodata_803559CC[i]) {
+        if (time == sShellHitFrames[i]) {
             char name[0x100];
             sprintf(name, "challenge_demo_hit_%d_joint", i + 1);
             HSD_JObj *hj = ResolveJointByName(shells, name);
             if (hj != 0) {
-                SetupJointMatrix(hj);
+                HSD_JObjSetupMatrix(hj);
                 t.x = hj->mtx[0][3];
                 t.y = hj->mtx[1][3];
                 t.z = hj->mtx[2][3];
@@ -190,16 +152,15 @@ int clCGameDemoDK::Update() {
         RenderObj_UseItem(driver, 0, 0);
         ((KartDriver *)driver)->itemResult = -1;
     }
-    CObj_LoadProjMatrix(scene, &eye);
-    CObj_ApplyScissor(scene, &target);
+    CObj_GetEyePosition(scene, &eye);
+    CObj_GetInterest(scene, &target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    if (InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(0x400)) {
+    if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x400)) {
         return 0xF;
     }
     return -2;
 }
-
 
 void clCGameDemoDK::Draw() {
     if (scene->Ready() == 1) {
@@ -225,7 +186,7 @@ void clCGameDemoDK::Draw() {
             alpha = 255.0f - 255.0f * DemoClamp((260.0f - t) / 30.0f, 0.0f, 1.0f);
         }
         if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 1.0f, 0, 0, alpha, 0);
+            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
         }
         scene->Render();
         HSD_StateInvalidate(0x7F);

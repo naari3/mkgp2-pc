@@ -2,40 +2,38 @@
  * 0x80169E34..0x8016A2C0: the flock of birds on the DK course (three markers
  * that fly along a curve when a kart comes close), clDKBirdB, and the weak
  * copy of its base clMapEffectParts that mwld kept for every map effect
- * (other units' tables point at its Unk14 / Draw). One TU with its .rodata
+ * (other units' tables point at its Enable / Draw). One TU with its .rodata
  * (model name, paths, names, the two DebugPrintf texts), .data (base table,
  * base list, clDKBirdB table) and .sdata (model name pointer, two records).
  *
  * -inline deferred, so the definitions below are in reverse address order.
- * clMapEffectParts is declared in game/clMapEffectParts.h (inline dtor) and
+ * clMapEffectParts is declared in game/types/clMapEffectParts.h (inline dtor) and
  * its Update and Draw are defined in game/clMapEffectParts_impl.h, included
  * last: the key function Update is then seen last, its inline destructor is
  * generated first, and under -sym on the two headers' .text follows the
- * file's (Unk14, defined here first, is the file's last function).
+ * file's (Enable, defined here first, is the file's last function).
  */
 
+#include "game/miyazakishare/DListUtil.h"
 #include "game/types/Vec3f.h"
 
 #include "game/types/MarkerPath.h"
 
-typedef struct Marker {
+typedef struct DKBirdMarker {
     int state;
     float t;
     float frame;
     Vec3f pos;
     float rotY;
-} Marker;
+} DKBirdMarker;
 
 #include "game/types/KartDriver.h"
 
-struct clNormal3D {
-    char _opaque[0x5C];
-    clNormal3D(void *res, int flags);
-};
+#include "game/types/clNormal3D.h"
 
 extern "C" {
 extern unsigned char Cull_SphereVisible(Vec3f *, float);
-extern void Object_SetField8_AndDirty(clNormal3D *, float);
+extern void Object_SetAnimFrame(clNormal3D *, float);
 extern void clNormal3D_Exec(clNormal3D *);
 extern void Object_SetJObjPositionVec(clNormal3D *, Vec3f *);
 extern void Object_SetJObjRotationY(clNormal3D *, float);
@@ -44,13 +42,11 @@ extern KartDriver *GetKartSlotKartVariant(int);
 extern float *KartDriver_GetKartRootMtx(KartDriver *);
 extern void Vec3_Subtract(const Vec3f *, Vec3f *, Vec3f *);
 extern float PSVECSquareMag(Vec3f *);
-extern void Curve_SinArcPoint(const Vec3f *, const Vec3f *, const Vec3f *, Vec3f *, float);
 extern double atan2(double, double);
-extern void Object_DtorWithGXSync(clNormal3D *, int);
 extern void MemoryManager_Free(void *);
 extern void MemoryManager_TimedFree(void *);
 extern void DebugPrintf(const char *, ...);
-extern void clNormal3D_SetScale(clNormal3D *, float, int, float, float, float);
+extern void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
 extern void *AllocArray(int);
 }
 
@@ -65,34 +61,26 @@ static const MarkerPath sPaths[3] = {
     { { -386.827f, 219.7291f, -1117.14f }, { -44.8578f, 86.7647f, -1117.32f }, { 297.111f, 219.7291f, -1117.49f } }
 };
 
-#include "game/clMapEffectParts.h"
+#include "game/types/clMapEffectParts.h"
 
 /* The flock of birds on the DK course: three markers that fly along a curve
  * when a kart comes close. */
-class clDKBirdB : public clMapEffectParts {
-public:
-    clDKBirdB();
-    virtual ~clDKBirdB();
-    virtual void Update();
-    virtual void Draw();
-    clNormal3D *model;
-    Marker *markers;
-};
+#include "game/types/clDKBirdB.h"
 
-void clMapEffectParts::Unk14() {}
+void clMapEffectParts::Enable(bool) {}
 
 clDKBirdB::clDKBirdB() {
     DebugPrintf(" CreateMapEffect : clDKBirdB\n");
-    model = new clNormal3D((void *)sModelName, 0);
-    clNormal3D_SetScale(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
-    markers = (Marker *)AllocArray(sizeof(Marker) * 3);
+    model = new clNormal3D(sModelName, 0);
+    clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    markers = (DKBirdMarker *)AllocArray(sizeof(DKBirdMarker) * 3);
     markers[0].state = 0;
     markers[1].state = 0;
     markers[2].state = 0;
 }
 
 clDKBirdB::~clDKBirdB() {
-    Object_DtorWithGXSync(model, 1);
+    delete model;
     MemoryManager_Free(markers);
     DebugPrintf(" DeleteMapEffect : clDKBirdB\n");
 }
@@ -106,7 +94,7 @@ void clDKBirdB::Update() {
 
     for (i = 0; i < 8; i++) {
         kart = GetKartSlotKartVariant(i);
-        if (kart && kart->forceDraw) {
+        if (kart && kart->localPlayer) {
             kp.x = KartDriver_GetKartRootMtx(kart)[3];
             kp.y = KartDriver_GetKartRootMtx(kart)[7];
             kp.z = KartDriver_GetKartRootMtx(kart)[11];
@@ -148,13 +136,23 @@ void clDKBirdB::Draw() {
 
     for (i = 0; i < 3; i++) {
         if (markers[i].state == 1 && Cull_SphereVisible(&markers[i].pos, 30.0f)) {
-            Object_SetField8_AndDirty(model, markers[i].frame);
+            Object_SetAnimFrame(model, markers[i].frame);
             clNormal3D_Exec(model);
             Object_SetJObjPositionVec(model, &markers[i].pos);
             Object_SetJObjRotationY(model, markers[i].rotY);
             Object_RenderJObjTree(model, 7);
         }
     }
+}
+
+/* ASSUMED: a function the linker dropped. The pool starts with 1.0f and
+ * 0.0f, in that order, ahead of Draw's 30; under -inline deferred that is
+ * code written after Draw (generated first). Its name and body are not
+ * known; this one restarts a marker's flight. */
+void clDKBirdB_RestartMarker(DKBirdMarker *m) {
+    m->state = 1;
+    m->frame = 1.0f;
+    m->t = 0.0f;
 }
 
 #include "game/clMapEffectParts_impl.h"

@@ -8,7 +8,7 @@ char *strcpy(char *, const char *);
 void *AllocArray(unsigned long);
 void *Alloc(unsigned long);
 void MemoryManager_TimedFree(void *);
-extern const char lbl_803284A4[];
+extern const char g_warpVectorInsertLengthError[];
 }
 inline void *operator new(size_t, void *p) { return p; }
 inline void operator delete(void *, void *) {}
@@ -16,11 +16,17 @@ inline void operator delete(void *, void *) {}
 /* Four corners have nontrivial lifetime; the two remaining vectors are plain. */
 #include "game/types/WarpPlainVector.h"
 #include "game/types/WarpCorner.h"
-#include "game/types/WarpZoneValue.h"
+#include "game/types/WarpZone.h"
 
 #include "game/types/WarpErrorString.h"
 struct WarpString {
     WarpErrorString storage;
+#ifdef WARPZONE_INSERT_UNIT
+    /* WarpZoneVector_Insert (WARPZONE_INSERT_UNIT) declares the destructor,
+     * so it calls it instead of expanding it inline; that unit also owns the
+     * out-of-line ~WarpZoneVectorStorage below. */
+    ~WarpString();
+#endif
     WarpString(const char *s) : storage(AllocArray(strlen(s) + 1)) { strcpy(storage.ptr, s); }
 };
 namespace std {
@@ -39,12 +45,14 @@ struct length_error : logic_error {
 #include "game/types/WarpZoneVectorStorage.h"
 extern "C" {
 void WarpZoneVector_Clear(WarpZoneVectorStorage *);
-void WarpZoneArray_UninitFillN(WarpZoneValue *, unsigned long, const WarpZoneValue *);
-WarpZoneValue *WarpZoneArray_CopyBackward(WarpZoneValue *, WarpZoneValue *, WarpZoneValue *);
+void WarpZoneArray_UninitFillN(WarpZone *, unsigned long, const WarpZone *);
+WarpZone *WarpZoneArray_CopyBackward(WarpZone *, WarpZone *, WarpZone *);
 }
+#ifndef WARPZONE_INSERT_UNIT
 inline WarpZoneVectorStorage::~WarpZoneVectorStorage() {
     WarpZoneVector_Clear(this);
     if (data) MemoryManager_TimedFree(data);
 }
+#endif
 
 #endif

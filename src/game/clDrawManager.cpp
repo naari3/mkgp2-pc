@@ -5,128 +5,18 @@
 
 void *operator new(size_t);
 void *operator new[](size_t);
-void operator delete(void *);
 void operator delete[](void *);
 
 extern "C" {
-unsigned int OSGetTick(void);
-void Profiler_RecordFrame(int, float);
-void DebugPrintf(const char *, ...);
-int Clamp_Int(int, int, int);
-void *GetCourseScene3D(void);
+#include "game/Debug.h"
+#include "game/StrPcbDevice.h"
+#include "game/clGame.h"
 void CObj_UnprojectPoint(void *, float, float, float, float *, float *, float *);
-extern const float lbl_806D2F20, lbl_806D2F24, lbl_806D2F28, lbl_806D2F2C, lbl_806D2F30;
 }
 
-typedef void (*DrawCallback)(void *);
+#include "game/types/clDrawManager.h"
 
-struct DrawNode {
-    DrawCallback callback;
-    void *object;
-    float z;
-    DrawNode *prev, *next;
-    DrawNode();
-    ~DrawNode();
-    void Reset() {
-        callback = 0;
-        object = 0;
-        z = lbl_806D2F24;
-        prev = 0;
-        next = 0;
-    }
-};
-
-struct DrawBucket {
-    DrawNode head, tail;
-    DrawBucket();
-    ~DrawBucket();
-    void Dispatch();
-    void Reset() {
-        head.Reset();
-        tail.Reset();
-        head.z = lbl_806D2F20;
-        tail.z = lbl_806D2F24;
-        head.next = &tail;
-        tail.prev = &head;
-    }
-    int Insert(DrawNode *node) {
-        float z = node->z;
-        if (head.z <= z) {
-            head.next->prev = node;
-            node->prev = &head;
-            node->next = head.next;
-            head.next = node;
-            return 1;
-        }
-        DrawNode *cur = head.next;
-        DrawNode *end = &tail;
-        while (cur != end) {
-            if (cur->z <= z) {
-                cur->prev->next = node;
-                node->prev = cur->prev;
-                cur->prev = node;
-                node->next = cur;
-                return 1;
-            }
-            cur = cur->next;
-        }
-        tail.prev->next = node;
-        node->prev = tail.prev;
-        tail.prev = node;
-        node->next = end;
-        return 1;
-    }
-};
-
-class clDrawManager;
-typedef clDrawManager DrawManager;
-#include "game/types/teSingleton.h"
-
-class clDrawManager : public teSingleton<clDrawManager> {
-public:
-    DrawBucket *buckets;
-    DrawNode *nodes;
-    int bucketCount, nodeCapacity, nodeCount;
-    float maxClipZ, minClipZ, depthStep, inverseStep;
-    clDrawManager();
-    virtual ~clDrawManager();
-    void Reset() {
-        int i = bucketCount;
-        while (i-- > 0) buckets[i].Reset();
-        nodeCount = 0;
-    }
-    DrawNode *AllocateNode() {
-        if (nodeCount >= nodeCapacity) return 0;
-        DrawNode *node = &nodes[nodeCount];
-        ++nodeCount;
-        return node;
-    }
-    int Insert(DrawCallback callback, void *object, float z) {
-        DrawNode *node = AllocateNode();
-        if (!node) {
-            DebugPrintf("clDrawNode empty\n");
-            return 0;
-        }
-        z -= minClipZ;
-        node->callback = callback;
-        node->object = object;
-        node->z = z;
-        int bucket = Clamp_Int((int)(z * inverseStep), 0, bucketCount - 1);
-        return buckets[bucket].Insert(node);
-    }
-};
-
-class ScopedTimer {
-    unsigned int startTick;
-    volatile int slot;
-public:
-    ScopedTimer(int s) { slot = s; startTick = OSGetTick(); }
-    ~ScopedTimer() {
-        Profiler_RecordFrame(slot,
-            (float)(((OSGetTick() - startTick) * 8) /
-            ((*(unsigned int *)0x800000F8 / 4) / 125000)) / lbl_806D2F30);
-    }
-};
+#include "game/types/ScopedTimer.h"
 
 inline void DrawBucket::Dispatch()
 {
@@ -232,16 +122,28 @@ clDrawManager::clDrawManager() {
     buckets = new DrawBucket[bucketCount];
     nodeCapacity = 512;
     nodes = new DrawNode[nodeCapacity];
-    maxClipZ = lbl_806D2F20;
-    minClipZ = lbl_806D2F24;
-    depthStep = lbl_806D2F28;
-    inverseStep = lbl_806D2F2C / depthStep;
+    SetDefaultRange();
     Reset();
 }
 #pragma use_lmw_stmw off
 
 DrawBucket::DrawBucket() { Reset(); }
 DrawNode::DrawNode() { Reset(); }
+
+/* ASSUMED: the depth range the constructor sets is a function of its own.
+ * Deferred mode compiles the file from its end, and the float pool
+ * (0x806D2F20: 1000, 0, 10, 1, then 1e6) shows that something using these
+ * four values in this order was compiled before the DrawNode constructor
+ * (which would otherwise put 0 first). The constructor inlines it, nothing
+ * else calls it and the linker drops the copy. Name is a guess. */
+void clDrawManager::SetDefaultRange()
+{
+    maxClipZ = 1000.0f;
+    minClipZ = 0.0f;
+    depthStep = 10.0f;
+    inverseStep = 1.0f / depthStep;
+}
+
 DrawBucket::~DrawBucket() {}
 DrawNode::~DrawNode() {}
 

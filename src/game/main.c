@@ -1,4 +1,5 @@
 #include "game/types/reg_args.h"
+#include "game/BootDispatcher.h"
 /* main @ 0x800AC894 (size 0x68)
  *
  * Top-level game lifecycle wrapper (a.k.a. RunGameMain). Called from
@@ -7,7 +8,7 @@
  * Flow:
  *   1. BootDispatcher(bootScratch)          -- boot 4 段階; bootScratch[0] = test_mode flag
  *   2. DeadCounters_PostBootReset()                        -- post-boot 中間処理
- *   3. FlowDispatcher_Create(&main_rodata_80328C94, mode)     -- main scene allocation
+ *   3. FlowDispatcher_Create(&g_sceneDefs, mode)     -- main scene allocation
  *                                              mode default 3; if test mode -> 12
  *   4. MainGameLoop()                       -- per-frame game loop
  *   5. FlowDispatcher_Dtor(scene, 1)                -- scene shutdown
@@ -31,9 +32,8 @@ extern void DeadCounters_PostBootReset(void);
 extern void *FlowDispatcher_Create(void *p, int mode);
 extern void MainGameLoop(REG_ARGS1(void *scene));
 extern void FlowDispatcher_Dtor(void *scene, int flag);
-extern void Game_Shutdown(void);
 
-extern void *main_rodata_80328C94[];
+extern void *g_sceneDefs[];
 
 #pragma exceptions on
 void main(void) {
@@ -47,7 +47,7 @@ void main(void) {
     if (bootScratch[0] == 1) {
         mode = 12;
     }
-    scene = FlowDispatcher_Create(main_rodata_80328C94, mode);
+    scene = FlowDispatcher_Create(g_sceneDefs, mode);
     MainGameLoop(REG_ARGS1(scene)); /* r3 still holds scene */
     FlowDispatcher_Dtor(scene, 1);
     Game_Shutdown();

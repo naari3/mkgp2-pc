@@ -6,20 +6,44 @@ typedef struct ItemEffectBus {
     void *driver;
     unsigned char bonkPending;
     unsigned char pad05[3];
-    unsigned int eventFlags;
+    struct KartDriver *nextTarget; /* 0x08: the kart a held item (2E..31) moves on to; clEnemyThink::Collide stores the kart that pushed it */
     unsigned int pad0C;
     ItemEffectMask mask;
     ItemEffectMask snapshot;
     unsigned char positionPending;
     unsigned char pad21[3];
     float timer24;
-    float timer28;
+    float slipYawRate;     /* yaw turned per frame by a slip or spin (horn, attract demo, hit posture, traps); above 4 degrees the skid effect shows */
     int actionMode;
     float position[3];
     float bonkPosition[3];
     float timer48;
-    int field4C;
+    int heldItemType;      /* the held item (GabyouItemHeld); passed to the rub star while flag 0x08000000_00000000 is set (TornadoEffect) */
     int tornadoCooldown;
+#ifdef __cplusplus
+    /* Copied by value where the face effects test the hit bits (*kart->itemBus). */
+    ItemEffectBus(const ItemEffectBus &o) {
+        driver = o.driver;
+        bonkPending = o.bonkPending;
+        nextTarget = o.nextTarget;
+        mask = o.mask;
+        snapshot = o.snapshot;
+        positionPending = o.positionPending;
+        timer24 = o.timer24;
+        slipYawRate = o.slipYawRate;
+        actionMode = o.actionMode;
+        position[0] = o.position[0];
+        position[1] = o.position[1];
+        position[2] = o.position[2];
+        bonkPosition[0] = o.bonkPosition[0];
+        bonkPosition[1] = o.bonkPosition[1];
+        bonkPosition[2] = o.bonkPosition[2];
+        timer48 = o.timer48;
+        heldItemType = o.heldItemType;
+        tornadoCooldown = o.tornadoCooldown;
+    }
+    ~ItemEffectBus(); /* ItemEffectBus_Dtor */
+#endif
 } ItemEffectBus;
 
 #endif

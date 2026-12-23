@@ -1,7 +1,7 @@
 #include "libc/stddef.h"
 
 /* --- owned .rodata 0x80313048..0x803133E0 (tools/own_data.py) --- */
-const char OSCheckHeap_rodata_80313048[920] =
+const char kOSAllocMessages[920] =
     "\nOSDumpHeap(%d):\n\0\0\0"
     "--------Inactive\n\0\0\0"
     "addr\tsize\t\tend\tprev\tnext\n\0\0\0"
@@ -46,19 +46,14 @@ typedef struct HeapDesc {
 #define MINOBJSIZE (HEADERSIZE + ALIGNMENT)
 
 extern void *g_texPaletteTotalLoadedSize; /* TEXPalette total loaded size */
-extern HeapDesc *OSAlloc_Game_bss_806D1200; /* HeapArray */
-extern int OSAlloc_Game_bss_806D1204; /* NumHeaps */
-extern void *OSAlloc_Game_bss_806D1208; /* ArenaStart */
-extern void *OSAlloc_Game_bss_806D120C; /* ArenaEnd */
-extern volatile int __OSCurrHeap;
+extern HeapDesc *HeapArray;
+extern int NumHeaps;
+extern void *ArenaStart;
+extern void *ArenaEnd;
+volatile int __OSCurrHeap = -1;
 
-void DebugPrintf(const char *fmt, ...);
+#include "game/Debug.h"
 
-#define HeapArray OSAlloc_Game_bss_806D1200
-#define NumHeaps OSAlloc_Game_bss_806D1204
-#define ArenaStart OSAlloc_Game_bss_806D1208
-#define ArenaEnd OSAlloc_Game_bss_806D120C
-#define __OSCurrHeap __OSCurrHeap
 
 #define InRange(cell, arenaStart, arenaEnd) \
     ((size_t)arenaStart <= (size_t)cell) && ((size_t)cell < (size_t)arenaEnd)
@@ -96,7 +91,7 @@ long OSCheckHeap(int heap)
 {
     HeapDesc *hd;
     Cell *cell;
-    const char *strings = OSCheckHeap_rodata_80313048;
+    const char *strings = kOSAllocMessages;
     long total = 0;
     long free = 0;
 
@@ -319,7 +314,9 @@ void *OSAllocFromHeap(int heap, unsigned long size)
     return (unsigned char *)cell + HEADERSIZE;
 }
 
-int fn_8008F074(void)
-{
-    return 1;
-}
+/* The heap state, .sbss 0x806D1200..0x806D1210. A C unit lays its zero data
+ * out last definition first, so the definitions stand here in reverse. */
+void *ArenaEnd;
+void *ArenaStart;
+int NumHeaps;
+HeapDesc *HeapArray;

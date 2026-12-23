@@ -1,5 +1,13 @@
 #ifndef GAME_COURSE_ENVIRONMENT_PRIVATE_H
 #define GAME_COURSE_ENVIRONMENT_PRIVATE_H
+#include "game/types/clModelMgr.h"
+struct clMapAnimManager;
+#include "game/types/clRom.h"
+#include "game/types/CollisionFile.h"
+#include "game/types/ShadowCaster.h"
+#include "game/types/ZoneVisibility.h"
+struct clNormal3D;
+#include "game/types/SwitchList.h"
 
 #include "sysdolphin/baselib/jobj.h"
 
@@ -8,7 +16,7 @@ struct CourseObject {
     unsigned char mode;
     char reserved[3];
     float nearZ, farZ;
-    void *model;
+    clNormal3D *model;
     HSD_JObj *joint;
     const char *filename, *jointName;
 };
@@ -25,7 +33,7 @@ struct CourseZone {
 struct CourseZoneSlot {
     int references;
     const char *filename, *jointName;
-    void *model;
+    clNormal3D *model;
     HSD_JObj *joint;
 };
 class CourseSubsystem {
@@ -41,33 +49,27 @@ struct CourseEnvironmentView {
     HSD_JObj *joint28, *joint2C, *joint30, *joint34;
     HSD_JObj *joint38, *joint3C, *joint40, *joint44, *joint48;
     CourseObject *objects;
-    void *models[8];
-    void *secondaryModel;
+    clNormal3D *models[8];
+    clNormal3D *secondaryModel;
     float view[3][4];
     float projection[3];
-    void *collision;
+    CollisionFile *collision;
     void *archiveRegistration;
-    void *archive;
+    clRom *archive;
     CourseZone *zones;
     CourseZoneSlot slots[32];
-    void *renderers[8];
-    void *secondaryRenderer;
-    void *animationManager;
-    void *effects;
+    Caster *renderers[8];
+    Caster *secondaryRenderer;
+    ZoneVisibility *zoneVisibility;
+    clModelMgr *effects;
     CourseSubsystem *subsystem;
-    void *objectManager;
-    void *zoneManager;
-    unsigned char field378;
+    SwitchList *objectManager;
+    clMapAnimManager *zoneManager;
+    unsigned char unused378;
 };
 
 /* Each external constructor is bridged to its existing unmangled symbol. */
-struct CEModel { char data[0x5C]; CEModel(const char *, int); };
-struct CEArchive { char data[0x18]; CEArchive(const char *); };
-struct CEZoneManager { char data[0x180]; CEZoneManager(); };
-struct CECollision { char pad[8]; void *collisionData; CECollision(const char *); };
-struct CEAnimation { char data[0x10]; CEAnimation(void *); };
-struct CEEffects { char data[8]; CEEffects(void *); };
-struct CEObjectManager { char data[4]; CEObjectManager(void *); };
-struct CERenderer { char data[0x48]; CERenderer(void *, int); };
+#include "game/types/clNormal3D.h"
+#include "game/types/clMapAnimManager.h"
 
 #endif

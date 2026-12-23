@@ -1,4 +1,4 @@
-/* TextManager's out-of-line constructor (fn_80149214) is not emitted here. */
+/* TextManager's out-of-line constructor (TextManager::TextManager) is not emitted here. */
 #define TEXTMANAGER_EXTERN_CTOR
 /*
  * csSceneCoinMilage.cpp (0x8021F088..0x80224ECC): clCSSceneCoinMilage, the
@@ -8,18 +8,22 @@
  * address order. Class tables, base lists and RTTI come from the compiler;
  * FadeTrack's constructor is the .text of its own header, hence last.
  */
+#include "game/sprite/Sprite.h"
+#include "game/GameIds.h"
+#include "game/Rumble.h"
+#include "game/clsound/ClSound.h"
 #include <vector>
 #include "game/types/PlayerData.h"
 #include <memory>
 /*
  * 0x8021F088..0x80224ECC: csSceneCoinMilage.cpp, clCSSceneCoinMilage
- * (__vt__9clCGameKP __vt__19clCSSceneCoinMilage, base clSceneInterface __vt__16clSceneInterface).
+ * (vtable __vt__19clCSSceneCoinMilage, base clSceneInterface __vt__16clSceneInterface).
  *
  * After a race the scene rains coins, adds up the coins earned this game
  * into the coin mileage, then walks through every item the new mileage
  * unlocks and finally shows how many coins are left to the next one.
  *
- * The menu nodes it draws (nsMenuUtil::clMenuNode, __vt__9clCGameKP __vt__Q210nsMenuUtil10clMenuNode):
+ * The menu nodes it draws (nsMenuUtil::clMenuNode, vtable __vt__Q210nsMenuUtil10clMenuNode):
  * clGetCoinLine / clGetSumLine (one line of the coin breakdown),
  * clCoinPerfect (the "perfect" bonus) and clGetCoinSum (the mileage total).
  */
@@ -46,61 +50,15 @@ template <class T> struct Own {
     ~Own() throw() { delete p; }
 };
 
-template <class T> struct PtrVecData {
-    int cap;
-    int count;
-    T *data;
-    PtrVecData() : cap(0), count(0), data(0) {}
-    ~PtrVecData() {
-        if (data) {
-            operator delete(data);
-        }
-    }
-};
+#include "game/types/TextSprite.h"
 
-template <class T> struct PtrVecBase : PtrVecData<T> {
-    PtrVecBase() {}
-    ~PtrVecBase() {}
-};
-
-extern "C" {
-void PtrVec_InsertFill(void *v, void *pos, int n, const void *val);
-void **PtrVec_At(void *vec, int index);
-}
-
-template <class T> struct PtrVec : PtrVecBase<T> {
-    PtrVec() {}
-    ~PtrVec() {}
-    T *begin() { return this->data; }
-    T *end() { return this->data + this->count; }
-    void push_back(const T &v) { PtrVec_InsertFill(this, end(), 1, &v); }
-    T &at(int i) { return *(T *)PtrVec_At(this, i); }
-};
-
-/* 0x230-byte text sprite (ctor TexMgr_Init). */
-struct TextSprite {
-    char pad000[0x18];
-    int visible;
-    char pad01C[4];
-    unsigned int color;
-    char pad024[0x22C - 0x24];
-    float spacing;
-    TextSprite();
-    ~TextSprite() {}
-};
-
-/* 0x230-byte text manager (ctor fn_80149214, dtor dtor_800869D0). */
+/* 0x230-byte text manager (ctor __ct__11TextManagerFv, dtor TextManager_Dtor). */
 #include "game/types/TextManager.h"
 
 /* 0x20-byte 3D model (ctor __ct__9clCSModelFPvUc). */
 #include "game/types/clCSModel.h"
 
-/* 0x64-byte item model group (ctor __ct__16clCSOrgKartModelFiiUcUc). */
-struct clCSOrgKartModel {
-    virtual ~clCSOrgKartModel();
-    char pad04[0x60];
-    clCSOrgKartModel(int id, int a, int b, int c);
-};
+#include "game/types/clCSOrgKartModel.h"
 
 struct KartPose {
     float pos[3];
@@ -125,145 +83,20 @@ struct Int5 {
     int v[5];
 };
 
-struct ItemDisplay {
-    int x0;
-    int state;
-    int mode;
-};
+#include "game/ItemDisplay.h"
 
 extern "C" {
 extern InputState *g_pInputState;
-extern int g_gameMode;
-extern int g_cupId;
-extern int g_characterId;
 extern PlayerData g_playerData;
-extern void *g_flashFx;
-extern const float lbl_806DB190;
-extern const float lbl_806DB194;
-extern const float lbl_806DB198;
-extern const float lbl_806DB19C;
-extern const float lbl_806DB1A0;
-extern const float lbl_806DB1A4;
-extern const float lbl_806DB1A8;
-extern const float lbl_806DB1AC;
-extern const float lbl_806DB1B0;
-extern const float lbl_806DB1B4;
-extern const float lbl_806DB1B8;
-extern const float lbl_806DB1BC;
-extern const float lbl_806DB1C0;
-extern const float lbl_806DB1C4;
-extern const float lbl_806DB1C8;
-extern const float lbl_806DB1CC;
-extern const float lbl_806DB1D0;
-extern const float lbl_806DB1D4;
-extern const float lbl_806DB1D8;
-extern const float lbl_806DB1DC;
-extern const float lbl_806DB1E0;
-extern const float lbl_806DB1E4;
-extern const float lbl_806DB1E8;
-extern const float lbl_806DB1EC;
-extern const float lbl_806DB1F0;
-extern const float lbl_806DB1F4;
-extern const float lbl_806DB1F8;
-extern const float lbl_806DB1FC;
-extern const float lbl_806DB200;
-extern const float lbl_806DB204;
-extern const float lbl_806DB208;
-extern const float lbl_806DB20C;
-extern const char lbl_806DB210[4];
-extern const float lbl_806DB214;
-extern const float lbl_806DB218;
-extern const float lbl_806DB21C;
-extern const char lbl_806DB220[4];
-extern const float lbl_806DB224;
-extern const float lbl_806DB228;
-extern const float lbl_806DB22C;
-extern const float lbl_806DB230;
-extern const float lbl_806DB234;
-extern const float lbl_806DB238;
-extern const float lbl_806DB23C;
-extern const float lbl_806DB240;
-extern const float lbl_806DB244;
-extern const float lbl_806DB248;
-extern const float lbl_806DB24C;
-extern const float lbl_806DB250;
-extern const float lbl_806DB254;
-extern const float lbl_806DB258;
-extern const float lbl_806DB25C;
-extern const float lbl_806DB260;
-extern const float lbl_806DB264;
-extern const float lbl_806DB274;
-extern const float lbl_806DB278;
-extern const float lbl_806DB27C;
-extern const float lbl_806DB280;
-extern const float lbl_806DB284;
-extern const float lbl_806DB288;
-extern const float lbl_806DB28C;
-extern const float lbl_806DB290;
-extern const float lbl_806DB294;
-extern const float lbl_806DB298;
-extern const float lbl_806DB29C;
-extern const char lbl_806DB2A0[8];
-extern const float lbl_806DB2A8;
-extern const float lbl_806DB2AC;
-extern const float lbl_806DB2B0;
-extern const float lbl_806DB2B4;
-extern const float lbl_806DB2B8;
-extern const float lbl_806DB2BC;
-extern const float lbl_806DB2C0;
-extern const float lbl_806DB2C4;
-extern const float lbl_806DB2C8;
-extern const float lbl_806DB2CC;
-extern const float lbl_806DB2D0;
-extern const float lbl_806DB2D4;
-extern const float lbl_806DB2D8;
-extern const float lbl_806DB2E0;
-extern const float lbl_806DB2E4;
-extern const float lbl_806DB2E8;
-extern const float lbl_806DB2EC;
-extern const float lbl_806DB2F0;
-extern const float lbl_806DB2F4;
-extern const float lbl_806DB2F8;
-extern const float lbl_806DB2FC;
-extern const float lbl_806DB300;
-extern const float lbl_806DB304;
-extern const float lbl_806DB308;
-extern const float lbl_806DB30C;
-extern const float lbl_806DB310;
-extern const float lbl_806DB314;
-extern const float lbl_806DB318;
-extern const float lbl_806DB31C;
-int isJapanese(void);
+#include "game/types/FlashFx.h"
 int rand(void);
 double cos(double x);
 int sprintf(char *buf, const char *fmt, ...);
 char *strcpy(char *dst, const char *src);
-void DebugPrintf(const char *fmt, ...);
-void SpriteHandle_DrawSingleLayer(int a);
-void SpriteHandle_DrawAllLayersThunk2(void);
-void SpriteHandle_DrawOnce(ResCtrl *r, int layer);
-void ResCtrl_Clear(ResCtrl *r);
+#include "game/Debug.h"
+#include "game/SpriteHandle.h"
 void ItemClass_GetColor(int id);
 const char *Chara_GetName(int id, int lang);
-void clCSModel_SetAlpha(clCSModel *m, float a);
-void clCSModel_SetRotation(clCSModel *m, float x, float y, float z);
-void clCSModel_SetScale(clCSModel *m, float x, float y, float z);
-void clCSModel_SetPos(clCSModel *m, float x, float y, float z);
-void clCSModel_SetScreenPos(clCSModel *m, float x, float y);
-void clCSModel_SetScreenScale(clCSModel *m, float a, float b);
-void PreviewModel_Queue(clCSModel *m, int layer);
-void PreviewModel_InitLists(void);
-void SetRumbleOutput(int a, int b);
-void DestroyRumbleController(void);
-void ClSound_FadeOut(int id, int a);
-unsigned char SpriteAnim_IsPlaying(Sprite *s);
-void SpriteAnim_Sample(Sprite *s, int key, float *out);
-void SpriteAnim_Draw(Sprite *s);
-void SpriteAnim_Release(Sprite *s);
-void SprSlot_ClearAll(void);
-void Sprite_AdvanceAnim(Sprite *s, float step);
-void Sprite_SetupAnim(Sprite *s, int a, int b, int c);
-void Sprite_SetAnimTime(Sprite *s, float t);
 void *TextRenderer_GetInstance(void);
 void TextRenderer_Draw(void *mgr, void *t, int layer);
 void TexMgr_ApplyAlign(void *t);
@@ -272,7 +105,7 @@ void TexMgr_SetScale(void *t, float sx, float sy);
 void TexMgr_SetPos(void *t, float x, float y);
 void TexMgr_SetTexture(void *t, const char *s, ...);
 void TexMgr_Apply(void *t);
-const char *GetTextureByIdAndLang(int id, int lang);
+#include "game/GetTextureByIdAndLang.h"
 ItemDisplay *ItemDisplay_GetOrCreate(void);
 void ItemDisplay_Start(ItemDisplay *d, int id);
 void ItemDisplay_Stop(ItemDisplay *d);
@@ -294,26 +127,15 @@ int CoinMilestone_GetChara(int id);
 int CoinMilestone_GetTicket(int id);
 int CoinMilestone_FindIndex(int coins);
 MilageItem *CoinMilestone_Get(int index);
-void FlashFx_Hide(void *fx);
 void ObjGroup_SetAlpha(clCSOrgKartModel *m, float a);
 void ObjGroup_SetColor(clCSOrgKartModel *m, float r, float g, float b, float a);
 void ObjGroup_SetRotation(clCSOrgKartModel *m, float x, float y, float z);
 void ObjGroup_SetScale(clCSOrgKartModel *m, float x, float y, float z);
-void fn_8021A7BC(clCSOrgKartModel *m, float x, float y);
-int fn_8023D710(int id);
-const char *Item_GetLocalizedVariantText(int id, int idx);
-const char *Item_GetLocalizedName(int id);
-const void *ItemRes_LookupByKey_Thunk(int id);
-int Item_GetDescriptorField8(int id);
-int Item_GetDescriptorFieldC(int id);
-short Item_GetDescriptorField0(int id, int a);
-void SoundMgr_Play(int id);
-void SetSyncTarget(int id);
-unsigned char IsSyncReached(void);
-void SetRumbleMode(int a, int b, int c);
-void RumbleUpdate(void);
-void InitRumbleController(int a);
-unsigned char IsCardValid(void);
+void clCSOrgKartModel_SetViewOffset(clCSOrgKartModel *m, float x, float y);
+int ItemUnlockGrid_FindRow(int id);
+#include "game/ItemTables.h"
+#include "game/clGame.h"
+#include "game/SpriteGroupCreate.h"
 void AddCoinsFromExtraStage(void);
 void CalcEarnedCoins(void);
 int GetEarnedCoins(void);
@@ -324,42 +146,11 @@ void AddCoinMilage(PlayerData *pd, int coins);
 
 KartPose *Item_GetDisplayXform(int id);
 
-/* Coin mileage animation, display poses, and diagnostic resource pool. */
-static const float kCoinAnimation[258] = {
-    0.0f, 0.0f, 0.0f, 1.0f, 0.7f, 0.9f, 0.0f, 0.0f,
-    500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f,
-    4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f,
-    1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f,
-    5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f,
-    2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f,
-    0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f,
-    3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f,
-    500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f,
-    4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f,
-    1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f,
-    5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f,
-    2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f,
-    0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f,
-    3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f,
-    500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f,
-    4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f,
-    1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f,
-    5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f,
-    2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f,
-    0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f,
-    3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f,
-    500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f,
-    4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f,
-    1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f,
-    5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f,
-    2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f,
-    0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f,
-    3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f,
-    500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f,
-    4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f,
-    1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f,
-    5000.0f, 83.333336f,
-};
+/* Coin mileage display poses and diagnostic resource pool. */
+/* Three zero floats next to the table in .rodata. Nothing reads them
+ * (ASSUMED: one more unused static constant of a shared header). */
+static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/speed_curves.h"
 static const float kOrigin[3] = {
     0.0f, 0.0f, 0.0f,
 };
@@ -419,35 +210,22 @@ static inline unsigned int PackColor(int r, int g, int b, int a) {
 
 #include "game/CoinMilageFadeTrack.h"
 
-#define MENUNODE_FRAME_DT lbl_806DB280
+#define MENUNODE_FRAME_DT 0.0165f
 #include "game/types/clMenuNode.h"
 inline nsMenuUtil::clMenuNode::~clMenuNode() { delete sprite; }
 typedef nsMenuUtil::clMenuNode FadeObj;
 
-/* nsMenuUtil::clFilterNode: a full screen colour fill (__vt__9clCGameKP __vt__Q210nsMenuUtil12clFilterNode). */
-namespace nsMenuUtil {
-struct clFilterNode : FadeObj {
-    unsigned char r;
-    unsigned char g;
-    unsigned char b;
-    int layer;
-    clFilterNode() {
-        r = 0;
-        g = 0;
-        b = 0;
-        layer = 7;
-    }
-    ~clFilterNode() {}
-    void Draw() {
-        ResCtrl ctrl;
-        ctrl.mode = 2;
-        ctrl.width = lbl_806DB224;
-        ctrl.height = lbl_806DB274;
-        ctrl.Show(lbl_806DB1E8, lbl_806DB2AC, lbl_806DB194);
-        ctrl.SetColor(PackColor(r, g, b, (unsigned char)(lbl_806DB24C * tracks[0].value)));
-        SpriteHandle_DrawOnce(&ctrl, layer);
-    }
-};
+#include "game/types/nsMenuUtilNodes.h"
+/* nsMenuUtil::clFilterNode's inline members, with this unit's constants. */
+inline nsMenuUtil::clFilterNode::~clFilterNode() {}
+inline void nsMenuUtil::clFilterNode::Draw() {
+    ResCtrl ctrl;
+    ctrl.mode = 2;
+    ctrl.width = 640.0f;
+    ctrl.height = 480.0f;
+    ctrl.Show(320.0f, 240.0f, 1.0f);
+    ctrl.SetColor(PackColor(r, g, b, (unsigned char)(255.0f * tracks[0].value)));
+    SpriteHandle_DrawOnce(&ctrl, layer);
 }
 typedef nsMenuUtil::clFilterNode FilterNode;
 
@@ -493,19 +271,19 @@ struct clCoinPerfect : FadeObj {
     TextSprite text;
     ResCtrl r[3];
     clCoinPerfect(int n) {
-        tracks[0].Set(lbl_806DB190, lbl_806DB194, lbl_806DB1F8);
+        tracks[0].Set(0.0f, 1.0f, 0.2f);
         r[0].resId = (short)(n % 10 + 0x14BA);
-        r[0].Show(lbl_806DB1FC, lbl_806DB200, lbl_806DB194);
-        r[0].scaleX = lbl_806DB204;
-        r[0].scaleY = lbl_806DB204;
+        r[0].Show(584.5f, 138.0f, 1.0f);
+        r[0].scaleX = 0.6f;
+        r[0].scaleY = 0.6f;
         r[2].resId = 0x14C9;
-        r[2].Show(lbl_806DB208, lbl_806DB200, lbl_806DB194);
-        r[2].scaleX = lbl_806DB20C;
-        r[2].scaleY = lbl_806DB20C;
-        TexMgr_SetTexture(&text, lbl_806DB210, GetTextureByIdAndLang(0x72, -1));
-        text.visible = 1;
-        TexMgr_SetScale(&text, lbl_806DB214, lbl_806DB214);
-        TexMgr_SetPos(&text, lbl_806DB218, lbl_806DB200);
+        r[2].Show(560.5f, 138.0f, 1.0f);
+        r[2].scaleX = 0.4f;
+        r[2].scaleY = 0.4f;
+        TexMgr_SetTexture(&text, "%s ", GetTextureByIdAndLang(0x72, -1));
+        text.font = 1;
+        TexMgr_SetScale(&text, 0.833f, 0.833f);
+        TexMgr_SetPos(&text, 544.5f, 138.0f);
         TexMgr_SetAlign(&text, 2);
         TexMgr_ApplyAlign(&text);
         SoundMgr_Play(0x1B);
@@ -536,8 +314,6 @@ struct clGetCoinSum : FadeObj {
         timer = 0;
     }
 };
-
-
 
 /* Window that shows one unlocked item (0x1190). */
 struct ItemWnd {
@@ -649,7 +425,7 @@ struct NextWnd {
     }
 };
 
-struct Coin {
+struct MilageCoin {
     float x;
     float y;
     float z;
@@ -664,15 +440,15 @@ struct Coin {
 typedef clSceneInterface SceneBase;
 
 struct clCSSceneCoinMilage : SceneBase {
-    Coin coins[30];
+    MilageCoin coins[30];
     int numCoins;
     clCSModel *model;
-    int x3d0;
+    int startMilage;
     int milage;
     int earned;
     int bonus1;
     int bonus2;
-    int x3e4;
+    int pad3E4;
     int perfectCoins;
     unsigned char hasPerfect;
     unsigned char hasBonus1;
@@ -715,17 +491,17 @@ struct clCSSceneCoinMilage : SceneBase {
     }
 };
 
-
 #include "game/singleton.h"
-
-
+#include "game/PCBCheck.h"
+#include "game/BootDispatcher.h"
+#include "game/KartPreview.h"
 
 static inline void SetTicketText(ItemWnd *w, const char *name) {
     TexMgr_SetTexture(&w->texts[0], GetTextureByIdAndLang(0x5F, -1), name);
 }
 
 static inline void FormatItemNames(char *buf, int first, int second) {
-    sprintf(buf, lbl_806DB2A0, Chara_GetName(first, -1), Chara_GetName(second, -1));
+    sprintf(buf, "%s\201\225%s", Chara_GetName(first, -1), Chara_GetName(second, -1));
 }
 
 static inline void SetItemLabels(ItemWnd *w, unsigned int color) {
@@ -771,24 +547,24 @@ void clGetCoinSum::Layout() {
     } else if (d.v[1] != 0) {
         n = 2;
     }
-    float x = lbl_806DB200 + px;
-    float y = lbl_806DB314 + py;
+    float x = 138.0f + px;
+    float y = 8.5f + py;
     for (int i = 0; i < 5; i++) {
         ResCtrl_Clear(&digits[i]);
-        digits[i].Show(x, y, lbl_806DB194);
-        digits[i].scaleX = lbl_806DB318;
-        digits[i].scaleY = lbl_806DB318;
+        digits[i].Show(x, y, 1.0f);
+        digits[i].scaleX = 1.1f;
+        digits[i].scaleY = 1.1f;
         digits[i].resId = i >= n ? 0x1ECD : d.v[i] + 0x14BA;
-        x -= lbl_806DB31C;
+        x -= 42.0f;
     }
     if (flash == 1) {
         int a = 0;
         if (timer <= 20) {
             a = 0;
         } else if (timer <= 40) {
-            a = (int)(lbl_806DB260 * ((timer - 20) / lbl_806DB288));
+            a = (int)(300.0f * ((timer - 20) / 20.0f));
         } else if (timer <= 60) {
-            a = (int)(lbl_806DB260 * (lbl_806DB194 - (timer - 40) / lbl_806DB288));
+            a = (int)(300.0f * (1.0f - (timer - 40) / 20.0f));
         }
         if (a > 0xFF) {
             a = 0xFF;
@@ -809,14 +585,14 @@ void clGetCoinSum::Update() {
         float x = tracks[3].value;
         float y = tracks[4].value;
         if (isJapanese() == 0) {
-            r[0].Show(x - lbl_806DB304, y - lbl_806DB308, lbl_806DB194);
+            r[0].Show(x - 201.0f, y - 28.5f, 1.0f);
         } else {
-            TexMgr_SetPos(&text, x - lbl_806DB30C, y - lbl_806DB308);
+            TexMgr_SetPos(&text, x - 250.0f, y - 28.5f);
         }
-        r[1].Show(lbl_806DB310 + x, lbl_806DB314 + y, lbl_806DB194);
+        r[1].Show(215.0f + x, 8.5f + y, 1.0f);
         Layout();
         spr->SetPos(tracks[3].value, tracks[4].value);
-        Sprite_AdvanceAnim(spr.get(), lbl_806DB280);
+        Sprite_AdvanceAnim(spr.get(), 0.0165f);
         if (timer < 240) {
             timer++;
         }
@@ -829,7 +605,7 @@ void clCoinPerfect::Draw() {
         }
     }
 void clCoinPerfect::Update() {
-        int a = (int)(lbl_806DB24C * tracks[0].value);
+        int a = (int)(255.0f * tracks[0].value);
         text.color = PackColor(0xE0, 0x20, 0x20, a);
         unsigned int c = PackColor(0xFF, 0x55, 0x55, a);
         r[0].SetColor(c);
@@ -842,15 +618,15 @@ void clGetSumLine::Draw() {
         float y = tracks[4].value;
         clGetCoinLine::Draw();
         if (perfect) {
-            bar->SetPos(x - lbl_806DB288, y - lbl_806DB2F4);
+            bar->SetPos(x - 20.0f, y - 40.0f);
         } else {
-            bar->SetPos(x - lbl_806DB288, y - lbl_806DB2F8);
+            bar->SetPos(x - 20.0f, y - 30.0f);
         }
         SpriteAnim_Draw(bar.get());
         if (isJapanese() == 0) {
-            label.Show(lbl_806DB2FC + x, y - lbl_806DB194, lbl_806DB194);
+            label.Show(43.0f + x, y - 1.0f, 1.0f);
         } else {
-            label.Show(lbl_806DB300 + x, y - lbl_806DB194, lbl_806DB194);
+            label.Show(27.0f + x, y - 1.0f, 1.0f);
         }
         SpriteHandle_DrawOnce(&label, 1);
     }
@@ -862,10 +638,10 @@ void clGetCoinLine::Draw() {
         SpriteAnim_Draw(spr.get());
         SpriteHandle_DrawSingleLayer(1);
         if (model != 0) {
-            clCSModel_SetScreenPos(model, x - lbl_806DB2E0, lbl_806DB2E4 + y);
-            clCSModel_SetPos(model, lbl_806DB190, lbl_806DB190, lbl_806DB248);
-            clCSModel_SetRotation(model, lbl_806DB190, lbl_806DB1D8 * rot, lbl_806DB190);
-            clCSModel_SetScale(model, lbl_806DB2E8, lbl_806DB2E8, lbl_806DB2E8);
+            clCSModel_SetScreenPos(model, x - 285.0f, 23.0f + y);
+            clCSModel_SetPos(model, 0.0f, 0.0f, (-2.0f));
+            clCSModel_SetRotation(model, 0.0f, 0.017453292f * rot, 0.0f);
+            clCSModel_SetScale(model, 0.015f, 0.015f, 0.015f);
             model->Draw();
         }
         Layout(y);
@@ -878,7 +654,7 @@ void clGetCoinLine::Draw() {
             }
         }
         void *mgr = TextRenderer_GetInstance();
-        TexMgr_SetPos(&text, x - lbl_806DB2EC, y - lbl_806DB2F0);
+        TexMgr_SetPos(&text, x - 230.0f, y - 2.0f);
         TextRenderer_Draw(mgr, &text, 1);
     }
 void clGetCoinLine::Update() {
@@ -886,7 +662,7 @@ void clGetCoinLine::Update() {
         if (rot >= 360.0f) {
             rot -= 360.0f;
         }
-        Sprite_AdvanceAnim(spr.get(), lbl_806DB280);
+        Sprite_AdvanceAnim(spr.get(), 0.0165f);
         if (timer < 80) {
             timer++;
         }
@@ -903,67 +679,67 @@ ItemWnd::ItemWnd()
     spr[1] = 0;
     spr[2] = 0;
     spr[0] = new Sprite(0x192, 1, 0);
-    spr[0]->SetPos(lbl_806DB1E8, lbl_806DB290);
+    spr[0]->SetPos(320.0f, 260.0f);
     spr[0]->layer = 4;
-    spr[0]->alpha = lbl_806DB190;
+    spr[0]->alpha = 0.0f;
     label.resId = 0x1ECD;
     fade.mode = 2;
-    fade.width = lbl_806DB224;
-    fade.height = lbl_806DB274;
-    fade.Show(lbl_806DB1E8, lbl_806DB2AC, lbl_806DB194);
+    fade.width = 640.0f;
+    fade.height = 480.0f;
+    fade.Show(320.0f, 240.0f, 1.0f);
     fade.SetColor(0);
     for (int i = 0; i < 3; i++) {
-        texts[i].advance = lbl_806DB2A8;
+        texts[i].advance = (-3.0f);
         texts[i].font = 1;
         TexMgr_SetAlign(&texts[i], 1);
     }
     if (isJapanese() == 0) {
-        TexMgr_SetPos(&texts[0], lbl_806DB1E8, lbl_806DB2C8);
-        TexMgr_SetPos(&texts[1], lbl_806DB1E8, lbl_806DB2CC);
-        TexMgr_SetPos(&texts[2], lbl_806DB1E8, lbl_806DB2D0);
+        TexMgr_SetPos(&texts[0], 320.0f, 341.0f);
+        TexMgr_SetPos(&texts[1], 320.0f, 365.0f);
+        TexMgr_SetPos(&texts[2], 320.0f, 389.0f);
     } else {
-        TexMgr_SetPos(&texts[0], lbl_806DB2D4, lbl_806DB2C8);
-        TexMgr_SetPos(&texts[1], lbl_806DB2D4, lbl_806DB2CC);
-        TexMgr_SetPos(&texts[2], lbl_806DB2D4, lbl_806DB2D0);
+        TexMgr_SetPos(&texts[0], 350.0f, 341.0f);
+        TexMgr_SetPos(&texts[1], 350.0f, 365.0f);
+        TexMgr_SetPos(&texts[2], 350.0f, 389.0f);
     }
-    texts[3].advance = lbl_806DB2D8;
-    texts[4].advance = lbl_806DB2D8;
-    texts[5].advance = lbl_806DB2D8;
-    texts[6].advance = lbl_806DB2D8;
+    texts[3].advance = (-1.0f);
+    texts[4].advance = (-1.0f);
+    texts[5].advance = (-1.0f);
+    texts[6].advance = (-1.0f);
 }
 NextWnd::NextWnd() : value(0), state(0), timer(0) {
     spr[0] = 0;
     spr[1] = 0;
     spr[0] = new Sprite(0x12, 1, 0);
     spr[1] = new Sprite(0x149, 1, 0);
-    spr[0]->alpha = lbl_806DB190;
-    spr[1]->alpha = lbl_806DB190;
+    spr[0]->alpha = 0.0f;
+    spr[1]->alpha = 0.0f;
     spr[0]->layer = 4;
     spr[1]->layer = 5;
-    spr[0]->SetPos(lbl_806DB1E8, lbl_806DB290);
-    spr[1]->SetPos(lbl_806DB1E8, lbl_806DB2AC);
+    spr[0]->SetPos(320.0f, 260.0f);
+    spr[1]->SetPos(320.0f, 240.0f);
     spr[1]->SetAnimParam(0x1931, 0x1ECD);
     spr[1]->SetAnimParam(0x1932, 0x1ECD);
     back.mode = 2;
-    back.width = lbl_806DB224;
-    back.height = lbl_806DB274;
-    back.Show(lbl_806DB1E8, lbl_806DB2AC, lbl_806DB194);
+    back.width = 640.0f;
+    back.height = 480.0f;
+    back.Show(320.0f, 240.0f, 1.0f);
     back.SetColor(0);
-    label.Show(lbl_806DB1E8, lbl_806DB290, lbl_806DB194);
+    label.Show(320.0f, 260.0f, 1.0f);
     label.resId = 0x1E88;
     label.SetColor(0xFFFFFF00);
 }
 clCSSceneCoinMilage::clCSSceneCoinMilage()
-    : numCoins(0), model(new clCSModel((void *)"mario_coin.dat", 1)), x3d0(0), perfectCoins(0), hasPerfect(0), hasBonus1(0),
+    : numCoins(0), model(new clCSModel((void *)"mario_coin.dat", 1)), startMilage(0), perfectCoins(0), hasPerfect(0), hasBonus1(0),
       hasBonus2(0), counter(0), itemIndex(-1), state(0), sub(0), timer(0), wait(0), sum(0), wnd(0), next(0) {
     if (!IsCardValid()) {
         state = 8;
         done = 1;
         return;
     }
-    if (g_cupId >= 9) {
+    if (g_cupId >= CUP_MR_CHALLENGE) {
         AddCoinsFromExtraStage();
-    } else if (g_gameMode != 1) {
+    } else if (g_gameMode != GAMEMODE_TA) {
         CalcEarnedCoins();
     }
     CheckEarnedCoinMilestones(&g_playerData);
@@ -972,40 +748,39 @@ clCSSceneCoinMilage::clCSSceneCoinMilage()
     ItemDisplay_GetOrCreate();
     {
         ItemDisplay *d = ItemDisplay_GetOrCreate();
-        d->mode = 2;
+        d->styleId = 2;
     }
     PreviewModel_InitLists();
-    lines[0] = 0;
-    lines[1] = 0;
-    lines[2] = 0;
-    lines[3] = 0;
+    for (int i = 0; i < 4; i++) {
+        lines[i] = 0;
+    }
     perfect = 0;
     for (int i = 0; i < 30; i++) {
-        coins[i].x = (rand() % 6400) / lbl_806DB250;
-        coins[i].y = lbl_806DB2B4;
-        coins[i].z = (rand() % 500) / lbl_806DB2B8;
-        coins[i].vy = lbl_806DB2C0 * (rand() % 300) + lbl_806DB2BC;
+        coins[i].x = (rand() % 6400) / 10.0f;
+        coins[i].y = (-100.0f);
+        coins[i].z = (rand() % 500) / 1000.0f;
+        coins[i].vy = 0.01f * (rand() % 300) + 5.0f;
         coins[i].rot = rand() % 360;
         coins[i].bounced = 0;
-        coins[i].vx = lbl_806DB190;
-        float v = lbl_806DB2C0 * (rand() % 1600 - 800);
-        if (v >= lbl_806DB190) {
-            v += lbl_806DB194;
+        coins[i].vx = 0.0f;
+        float v = 0.01f * (rand() % 1600 - 800);
+        if (v >= 0.0f) {
+            v += 1.0f;
         } else {
-            v -= lbl_806DB194;
+            v -= 1.0f;
         }
         coins[i].vrot = v;
     }
     int c = GetCoinMilageBeforeRace();
     counter = c;
-    x3d0 = c;
+    startMilage = c;
     milage = GetCoinMilage(&g_playerData);
     perfectCoins = GetWinBonus();
     earned = GetBaseCoins();
-    if (g_gameMode == 1) {
+    if (g_gameMode == GAMEMODE_TA) {
         bonus1 = GetBattleBonus();
         bonus2 = GetExtraBattleBonus();
-    } else if (g_gameMode == 0) {
+    } else if (g_gameMode == GAMEMODE_GP) {
         bonus1 = GetPositionBonus();
         bonus2 = GetCoinCount();
     } else {
@@ -1021,23 +796,23 @@ clCSSceneCoinMilage::clCSSceneCoinMilage()
     if (perfectCoins > 0) {
         hasPerfect = 1;
     }
-    clCSModel_SetRotation(model, lbl_806DB1D8 * kOrigin[0], lbl_806DB1D8 * kOrigin[1], lbl_806DB1D8 * kOrigin[2]);
-    clCSModel_SetScale(model, lbl_806DB2C4, lbl_806DB2C4, lbl_806DB2C4);
-    clCSModel_SetAlpha(model, lbl_806DB194);
-    clCSModel_SetScreenScale(model, lbl_806DB190, lbl_806DB194);
+    clCSModel_SetRotation(model, 0.017453292f * kOrigin[0], 0.017453292f * kOrigin[1], 0.017453292f * kOrigin[2]);
+    clCSModel_SetScale(model, 0.005f, 0.005f, 0.005f);
+    clCSModel_SetAlpha(model, 1.0f);
+    clCSModel_SetScreenScale(model, 0.0f, 1.0f);
     FadeObj *fill = new FilterNode;
-    fill->tracks[0].Set(lbl_806DB194, lbl_806DB190, lbl_806DB198);
+    fill->tracks[0].Set(1.0f, 0.0f, 0.033333335f);
     nodes.push_back(fill);
-    itemIndex = CoinMilestone_FindIndex(x3d0);
+    itemIndex = CoinMilestone_FindIndex(startMilage);
     wnd = new ItemWnd;
     next = new NextWnd;
     TextSprite tmp;
-    tmp.visible = 1;
+    tmp.font = 1;
     TexMgr_SetTexture(&tmp, GetTextureByIdAndLang(0x6C, -1));
     TexMgr_Apply(&tmp);
     TexMgr_SetTexture(&tmp, GetTextureByIdAndLang(0x72, -1));
     TexMgr_Apply(&tmp);
-    if (g_gameMode == 1) {
+    if (g_gameMode == GAMEMODE_TA) {
         TexMgr_SetTexture(&tmp, GetTextureByIdAndLang(0x71, -1));
         TexMgr_Apply(&tmp);
         TexMgr_SetTexture(&tmp, GetTextureByIdAndLang(0x70, -1));
@@ -1062,7 +837,7 @@ clCSSceneCoinMilage::~clCSSceneCoinMilage() {
     delete model;
     SetInput(0);
     ItemDisplay_Destroy();
-    FlashFx_Hide(g_flashFx);
+    g_flashFx->Hide();
     SetRumbleOutput(0, 0);
     DestroyRumbleController();
 }
@@ -1075,20 +850,20 @@ void clCSSceneCoinMilage::Destroy() {
 void ItemWnd::Open() {
     switch (sub) {
     case 0: {
-        int a = (int)(lbl_806DB284 * (timer / lbl_806DB250));
+        int a = (int)(144.0f * (timer / 10.0f));
         fade.SetColor((unsigned char)a);
         if (timer >= 10) {
             sub++;
             timer = 0;
-            spr[0]->alpha = lbl_806DB194;
-            spr[0]->scaleX = lbl_806DB190;
-            spr[0]->scaleY = lbl_806DB190;
+            spr[0]->alpha = 1.0f;
+            spr[0]->scaleX = 0.0f;
+            spr[0]->scaleY = 0.0f;
         }
         return;
     }
     case 1: {
-        float f = timer / lbl_806DB294;
-        float c = lbl_806DB194 - (float)cos(lbl_806DB1D8 * (lbl_806DB28C * f));
+        float f = timer / 15.0f;
+        float c = 1.0f - (float)cos(0.017453292f * (90.0f * f));
         c = c * c;
         spr[0]->scaleX = c;
         spr[0]->scaleY = c;
@@ -1102,9 +877,9 @@ void ItemWnd::Open() {
                 spr[2] = 0;
             }
             spr[2] = new Sprite(0x14A, 1, 0);
-            spr[2]->SetPos(lbl_806DB1E8, lbl_806DB2AC);
+            spr[2]->SetPos(320.0f, 240.0f);
             spr[2]->layer = 5;
-            spr[2]->alpha = lbl_806DB190;
+            spr[2]->alpha = 0.0f;
             spr[2]->SetAnimParam(0x1931, 0x1ECD);
             spr[2]->SetAnimParam(0x1932, 0x1ECD);
             spr[2]->SetAnimParam(0x1933, 0x1ECD);
@@ -1138,7 +913,7 @@ void ItemWnd::Open() {
                 } else {
                     digits[i].resId = (short)(d[i] + 0x1931);
                 }
-                digits[i].Show(xs[i], lbl_806DB2B0, lbl_806DB194);
+                digits[i].Show(xs[i], 146.0f, 1.0f);
                 digits[i].SetColor(0xFFFFFF00);
             }
         }
@@ -1146,15 +921,17 @@ void ItemWnd::Open() {
     }
     }
 }
+/* fakematch (pragma): opt_propagation off opt_lifetimes off only around this function; the target
+ * does not come out without it. natural: the same code without the pragma. */
 #pragma opt_propagation off
 #pragma opt_lifetimes off
 void ItemWnd::ShowItem() {
-    float f = lbl_806DB190;
+    float f = 0.0f;
     bool pressed = SINGLETON_INSTANCE(g_pInputState)->held == 1;
     switch (sub) {
     case 0: {
-        int a = Item_GetDescriptorField8(itemId);
-        int b = Item_GetDescriptorFieldC(itemId);
+        int a = Item_GetTier(itemId);
+        int b = Item_GetOverlayIcon(itemId);
         short ra = a >= 0 ? a + 0x17A3 : -1;
         short rb = b >= 0 ? b + 0x1E1D : -1;
         ItemClass_GetColor(a);
@@ -1163,21 +940,21 @@ void ItemWnd::ShowItem() {
             spr[1] = 0;
         }
         spr[1] = new Sprite(0x19F, 1, 0);
-        spr[1]->SetPos(lbl_806DB298, lbl_806DB29C);
+        spr[1]->SetPos(386.0f, 256.0f);
         spr[1]->SetAnimParam(0x1E1D, rb);
         spr[1]->SetAnimParam(0x17A4, ra);
-        spr[1]->SetAnimParam(0x13B9, (short)Item_GetDescriptorField0(itemId, 0));
+        spr[1]->SetAnimParam(0x13B9, (short)Item_GetIconSprite(itemId, 0));
         spr[1]->layer = 5;
-        spr[1]->alpha = lbl_806DB190;
+        spr[1]->alpha = 0.0f;
         float pos[12];
         char buf[0x40]; // SpriteAnim_Sample writes a 0x30-byte sprite node record.
-        SpriteAnim_Sample(spr[1], 0x1ECD, pos);
+        SpriteAnim_Sample(spr[1], 0x1ECD, (SpriteAnimSample *)pos);
         TexMgr_SetPos(&texts[3], pos[0], pos[1]);
-        SpriteAnim_Sample(spr[1], 0x1ECF, pos);
+        SpriteAnim_Sample(spr[1], 0x1ECF, (SpriteAnimSample *)pos);
         TexMgr_SetPos(&texts[4], pos[0], pos[1]);
-        SpriteAnim_Sample(spr[1], 0x1ED1, pos);
+        SpriteAnim_Sample(spr[1], 0x1ED1, (SpriteAnimSample *)pos);
         TexMgr_SetPos(&texts[5], pos[0], pos[1]);
-        SpriteAnim_Sample(spr[1], 0x1ED3, pos);
+        SpriteAnim_Sample(spr[1], 0x1ED3, (SpriteAnimSample *)pos);
         TexMgr_SetPos(&texts[6], pos[0], pos[1]);
         TexMgr_SetTexture(&texts[3], Item_GetLocalizedName(itemId));
         TexMgr_SetTexture(&texts[4], Item_GetLocalizedVariantText(itemId, 0));
@@ -1185,7 +962,7 @@ void ItemWnd::ShowItem() {
         TexMgr_SetTexture(&texts[6], Item_GetLocalizedVariantText(itemId, 2));
         struct Buf40 { char c[0x40]; };
         *(struct Buf40 *)buf = *(const struct Buf40 *)kWork;
-        int kind = fn_8023D710(itemId);
+        int kind = ItemUnlockGrid_FindRow(itemId);
         switch (kind) {
         case -1:
             break;
@@ -1197,7 +974,7 @@ void ItemWnd::ShowItem() {
         case 8:
         case 9: {
             FormatItemNames(buf, 8, 9);
-            texts[1].advance = lbl_806DB1F4;
+            texts[1].advance = (-4.0f);
             break;
         }
         default:
@@ -1219,7 +996,7 @@ void ItemWnd::ShowItem() {
         texts[6].color = 0xFFFFFF00;
         ResCtrl_Clear(&label);
         label.resId = 0x1D5E;
-        label.Show(lbl_806DB1CC, lbl_806DB290, lbl_806DB194);
+        label.Show(200.0f, 260.0f, 1.0f);
         label.SetColor(0xFFFFFF00);
         labelLayer = 5;
         sub++;
@@ -1229,10 +1006,10 @@ void ItemWnd::ShowItem() {
     case 1: {
         unsigned int textColor, labelColor;
         labelColor = textColor = 0xFFFFFF00;
-        float alpha = timer / lbl_806DB294;
+        float alpha = timer / 15.0f;
         SetItemSprites(this, alpha);
         f = alpha;
-        int a = (int)(lbl_806DB24C * f);
+        int a = (int)(255.0f * f);
         texts[3].color = PackColor(0xE0, 0x20, 0x20, a);
         labelColor |= a & 0xFF;
         textColor = (textColor & 0xFFFFFF00u) | (a & 0xFF);
@@ -1241,15 +1018,15 @@ void ItemWnd::ShowItem() {
         texts[6].color = textColor;
         SetItemLabels(this, labelColor);
         if (timer >= 15) {
-            spr[2]->alpha = lbl_806DB194;
-            spr[1]->alpha = lbl_806DB194;
+            spr[2]->alpha = 1.0f;
+            spr[1]->alpha = 1.0f;
             timer = 0;
             sub++;
         }
         break;
     }
     case 2:
-        f = lbl_806DB194;
+        f = 1.0f;
         if (timer >= 200 || pressed) {
             sub++;
             timer = 0;
@@ -1258,10 +1035,10 @@ void ItemWnd::ShowItem() {
     case 3: {
         unsigned int textColor, labelColor;
         labelColor = textColor = 0xFFFFFF00;
-        float alpha = lbl_806DB194 - timer / lbl_806DB250;
+        float alpha = 1.0f - timer / 10.0f;
         SetItemSprites(this, alpha);
         f = alpha;
-        int a = (int)(lbl_806DB24C * f);
+        int a = (int)(255.0f * f);
         texts[3].color = PackColor(0xE0, 0x20, 0x20, a);
         labelColor |= a & 0xFF;
         textColor = (textColor & 0xFFFFFF00u) | (a & 0xFF);
@@ -1278,10 +1055,10 @@ void ItemWnd::ShowItem() {
                 delete spr[1];
                 spr[1] = 0;
             }
-            TexMgr_SetTexture(&texts[0], lbl_806DB220);
-            TexMgr_SetTexture(&texts[1], lbl_806DB220);
-            TexMgr_SetTexture(&texts[2], lbl_806DB220);
-            texts[1].advance = lbl_806DB2A8;
+            TexMgr_SetTexture(&texts[0], "");
+            TexMgr_SetTexture(&texts[1], "");
+            TexMgr_SetTexture(&texts[2], "");
+            texts[1].advance = (-3.0f);
         }
         break;
     }
@@ -1302,10 +1079,10 @@ void ItemWnd::ShowTicket() {
             spr[1] = 0;
         }
         spr[1] = new Sprite(0x1B3, 1, 0);
-        spr[1]->SetPos(lbl_806DB1E8, lbl_806DB1A4);
+        spr[1]->SetPos(320.0f, 258.0f);
         spr[1]->SetAnimParam(0xC3F, (short)CoinTicket_GetAnimId(CoinMilestone_GetTicket(entry->id)));
         spr[1]->layer = 5;
-        spr[1]->alpha = lbl_806DB190;
+        spr[1]->alpha = 0.0f;
         SetTicketText(this, CoinTicket_GetText(entry->id));
         TexMgr_ApplyAlign(&texts[0]);
         TexMgr_SetTexture(&texts[1], GetTextureByIdAndLang(0x60, -1));
@@ -1315,13 +1092,13 @@ void ItemWnd::ShowTicket() {
         break;
     }
     case 1: {
-        float f = timer / lbl_806DB294;
+        float f = timer / 15.0f;
         spr[1]->alpha = f;
         spr[2]->alpha = f;
-        SetTextAlpha(PackColor(0xFF, 0xFF, 0xFF, (int)(lbl_806DB24C * f)));
+        SetTextAlpha(PackColor(0xFF, 0xFF, 0xFF, (int)(255.0f * f)));
         if (timer >= 15) {
-            spr[2]->alpha = lbl_806DB194;
-            spr[1]->alpha = lbl_806DB194;
+            spr[2]->alpha = 1.0f;
+            spr[1]->alpha = 1.0f;
             SetTextAlpha(0xFFFFFFFF);
             timer = 0;
             sub++;
@@ -1335,10 +1112,10 @@ void ItemWnd::ShowTicket() {
         }
         break;
     case 3: {
-        float f = lbl_806DB194 - timer / lbl_806DB250;
+        float f = 1.0f - timer / 10.0f;
         spr[1]->alpha = f;
         spr[2]->alpha = f;
-        SetTextAlpha(PackColor(0xFF, 0xFF, 0xFF, (int)(lbl_806DB24C * f)));
+        SetTextAlpha(PackColor(0xFF, 0xFF, 0xFF, (int)(255.0f * f)));
         if (timer >= 10) {
             state = 3;
             sub = 0;
@@ -1348,9 +1125,9 @@ void ItemWnd::ShowTicket() {
                 spr[1] = 0;
             }
             SetTextAlpha(0xFFFFFF00);
-            TexMgr_SetTexture(&texts[0], lbl_806DB220);
-            TexMgr_SetTexture(&texts[1], lbl_806DB220);
-            TexMgr_SetTexture(&texts[2], lbl_806DB220);
+            TexMgr_SetTexture(&texts[0], "");
+            TexMgr_SetTexture(&texts[1], "");
+            TexMgr_SetTexture(&texts[2], "");
         }
         break;
     }
@@ -1379,49 +1156,49 @@ void ItemWnd::ShowOther() {
                 spr[1] = 0;
             }
             spr[1] = new Sprite(0x21, 1, 0);
-            spr[1]->SetPos(lbl_806DB1E8, lbl_806DB290);
+            spr[1]->SetPos(320.0f, 260.0f);
             spr[1]->layer = 6;
-            spr[1]->alpha = lbl_806DB194;
+            spr[1]->alpha = 1.0f;
         }
         if (item != 0) {
-            ObjGroup_SetColor(item, lbl_806DB194, lbl_806DB194, lbl_806DB194, lbl_806DB190);
+            ObjGroup_SetColor(item, 1.0f, 1.0f, 1.0f, 0.0f);
         }
         TexMgr_ApplyAlign(&texts[0]);
         TexMgr_ApplyAlign(&texts[1]);
         label.SetColor(0xFFFFFF00);
-        label.Show(lbl_806DB1E8, lbl_806DB290, lbl_806DB194);
+        label.Show(320.0f, 260.0f, 1.0f);
         labelLayer = 6;
         sub++;
         timer = 0;
         break;
     }
     case 1: {
-        float f = timer / lbl_806DB294;
+        float f = timer / 15.0f;
         spr[2]->alpha = f;
         if (item != 0) {
             ObjGroup_SetAlpha(item, f);
         }
-        SetTextAlpha(PackColor(0xFF, 0xFF, 0xFF, (int)(lbl_806DB24C * f)));
+        SetTextAlpha(PackColor(0xFF, 0xFF, 0xFF, (int)(255.0f * f)));
         if (timer >= 15) {
-            spr[2]->alpha = lbl_806DB194;
+            spr[2]->alpha = 1.0f;
             timer = 0;
             sub++;
             if (item != 0) {
-                ObjGroup_SetAlpha(item, lbl_806DB194);
+                ObjGroup_SetAlpha(item, 1.0f);
             }
         }
         break;
     }
     case 2: {
-        float s = lbl_806DB194;
-        float f = timer / lbl_806DB294;
+        float s = 1.0f;
+        float f = timer / 15.0f;
         if (entry->type == 4) {
-            s = s - lbl_806DB20C * f;
+            s = s - 0.4f * f;
         }
         if (item != 0) {
             ObjGroup_SetColor(item, s, s, s, 1.0f);
         }
-        label.SetColor(PackColor(0xFF, 0xFF, 0xFF, (int)(lbl_806DB24C * f)));
+        label.SetColor(PackColor(0xFF, 0xFF, 0xFF, (int)(255.0f * f)));
         if (timer >= 15) {
             label.SetColor(0xFFFFFFFF);
             timer = 0;
@@ -1436,16 +1213,16 @@ void ItemWnd::ShowOther() {
         }
         break;
     case 4: {
-        float f = lbl_806DB194 - timer / lbl_806DB250;
+        float f = 1.0f - timer / 10.0f;
         spr[2]->alpha = f;
-        unsigned int c = PackColor(0xFF, 0xFF, 0xFF, (int)(lbl_806DB24C * f));
+        unsigned int c = PackColor(0xFF, 0xFF, 0xFF, (int)(255.0f * f));
         label.SetColor(c);
         SetTextAlpha(c);
         if (item != 0) {
             if (entry->type == 4) {
-                ObjGroup_SetColor(item, lbl_806DB204, lbl_806DB204, lbl_806DB204, f);
+                ObjGroup_SetColor(item, 0.6f, 0.6f, 0.6f, f);
             } else {
-                ObjGroup_SetColor(item, lbl_806DB194, lbl_806DB194, lbl_806DB194, f);
+                ObjGroup_SetColor(item, 1.0f, 1.0f, 1.0f, f);
             }
         }
         if (timer >= 10) {
@@ -1453,9 +1230,9 @@ void ItemWnd::ShowOther() {
             sub = 0;
             label.SetColor(0xFFFFFF00);
             label.resId = 0x1ECD;
-            TexMgr_SetTexture(&texts[0], lbl_806DB220);
-            TexMgr_SetTexture(&texts[1], lbl_806DB220);
-            TexMgr_SetTexture(&texts[2], lbl_806DB220);
+            TexMgr_SetTexture(&texts[0], "");
+            TexMgr_SetTexture(&texts[1], "");
+            TexMgr_SetTexture(&texts[2], "");
             if (spr[1] != 0) {
                 delete spr[1];
                 spr[1] = 0;
@@ -1475,7 +1252,7 @@ void ItemWnd::ShowKart() {
         ResCtrl_Clear(&label);
         label.resId = 0x1D5D;
         label.SetColor(0xFFFFFF00);
-        label.Show(lbl_806DB1E8, lbl_806DB290, lbl_806DB194);
+        label.Show(320.0f, 260.0f, 1.0f);
         labelLayer = 5;
         TexMgr_SetTexture(&texts[0], GetTextureByIdAndLang(0x65, -1));
         TexMgr_ApplyAlign(&texts[0]);
@@ -1485,14 +1262,14 @@ void ItemWnd::ShowKart() {
         timer = 0;
         break;
     case 1: {
-        float f = timer / lbl_806DB294;
+        float f = timer / 15.0f;
         spr[2]->alpha = f;
-        unsigned int c = PackColor(0xFF, 0xFF, 0xFF, (int)(lbl_806DB24C * f));
+        unsigned int c = PackColor(0xFF, 0xFF, 0xFF, (int)(255.0f * f));
         label.SetColor(c);
         SetTextAlpha(c);
         if (timer >= 15) {
             label.SetColor(0xFFFFFFFF);
-            spr[2]->alpha = lbl_806DB194;
+            spr[2]->alpha = 1.0f;
             timer = 0;
             sub++;
         }
@@ -1505,16 +1282,16 @@ void ItemWnd::ShowKart() {
         }
         break;
     case 3: {
-        float f = lbl_806DB194 - timer / lbl_806DB250;
+        float f = 1.0f - timer / 10.0f;
         spr[2]->alpha = f;
-        unsigned int c = PackColor(0xFF, 0xFF, 0xFF, (int)(lbl_806DB24C * f));
+        unsigned int c = PackColor(0xFF, 0xFF, 0xFF, (int)(255.0f * f));
         label.SetColor(c);
         SetTextAlpha(c);
         if (timer >= 10) {
             state = 3;
             sub = 0;
-            TexMgr_SetTexture(&texts[0], lbl_806DB220);
-            TexMgr_SetTexture(&texts[1], lbl_806DB220);
+            TexMgr_SetTexture(&texts[0], "");
+            TexMgr_SetTexture(&texts[1], "");
             ResCtrl_Clear(&label);
             label.resId = 0x1ECD;
             label.SetColor(0xFFFFFF00);
@@ -1558,11 +1335,11 @@ void ItemWnd::Update() {
             }
             break;
         case 1: {
-            float f = lbl_806DB194 - timer / lbl_806DB288;
-            float a = lbl_806DB284 * (f * f);
+            float f = 1.0f - timer / 20.0f;
+            float a = 144.0f * (f * f);
             fade.SetColor((unsigned char)(int)a);
             spr[0]->alpha = f;
-            float c = lbl_806DB194 - (float)cos(lbl_806DB1D8 * (lbl_806DB28C * f));
+            float c = 1.0f - (float)cos(0.017453292f * (90.0f * f));
             c = c * c;
             spr[0]->scaleX = c;
             spr[0]->scaleY = c;
@@ -1579,30 +1356,30 @@ void ItemWnd::Update() {
     timer++;
     for (int i = 0; i < 3; i++) {
         if (spr[i] != 0) {
-            Sprite_AdvanceAnim(spr[i], lbl_806DB280);
+            Sprite_AdvanceAnim(spr[i], 0.0165f);
         }
     }
 }
 void NextWnd::Count() {
     bool pressed = GetInput()->held == 1;
     if (timer <= 10) {
-        float f = timer / lbl_806DB250;
+        float f = timer / 10.0f;
         spr[1]->alpha = f;
-        SetDigitColor(PackColor(0xFF, 0xFF, 0xFF, (int)(lbl_806DB24C * f)));
+        SetDigitColor(PackColor(0xFF, 0xFF, 0xFF, (int)(255.0f * f)));
     }
     if (timer > 10 && timer < 250 && pressed) {
         timer = 250;
     }
     if (timer >= 250 && timer >= 260) {
-        float f = lbl_806DB194 - timer / lbl_806DB250;
+        float f = 1.0f - timer / 10.0f;
         spr[1]->alpha = f;
-        SetDigitColor(PackColor(0xFF, 0xFF, 0xFF, (int)(lbl_806DB24C * f)));
+        SetDigitColor(PackColor(0xFF, 0xFF, 0xFF, (int)(255.0f * f)));
     }
     if (timer >= 260) {
         state = 4;
         timer = 0;
         Sprite_SetupAnim(spr[0], 0x11, 1, 0);
-        spr[1]->alpha = lbl_806DB190;
+        spr[1]->alpha = 0.0f;
         label.SetColor(0xFFFFFF00);
         SetDigitColor(0xFFFFFF00);
     }
@@ -1612,13 +1389,13 @@ void NextWnd::Update() {
     case 0:
         return;
     case 1: {
-        int a = (int)(lbl_806DB284 * (timer / lbl_806DB250));
+        int a = (int)(144.0f * (timer / 10.0f));
         back.SetColor((unsigned char)a);
         if (timer >= 10) {
             state = 2;
             timer = 0;
             Sprite_SetupAnim(spr[0], 0x12, 1, 0);
-            spr[0]->alpha = lbl_806DB194;
+            spr[0]->alpha = 1.0f;
         }
         break;
     }
@@ -1627,8 +1404,8 @@ void NextWnd::Update() {
             SpriteAnim_Release(spr[0]);
             state = 3;
             timer = 0;
-            Sprite_SetAnimTime(spr[1], lbl_806DB190);
-            spr[1]->alpha = lbl_806DB190;
+            Sprite_SetAnimTime(spr[1], 0.0f);
+            spr[1]->alpha = 0.0f;
             label.SetColor(0xFFFFFFFF);
         }
         break;
@@ -1639,11 +1416,11 @@ void NextWnd::Update() {
         if (SpriteAnim_IsPlaying(spr[0]) == 0) {
             timer = 0;
             state = 5;
-            spr[0]->alpha = lbl_806DB190;
+            spr[0]->alpha = 0.0f;
         }
         break;
     case 5: {
-        int a = (int)(lbl_806DB284 * (lbl_806DB194 - timer / lbl_806DB250));
+        int a = (int)(144.0f * (1.0f - timer / 10.0f));
         back.SetColor((unsigned char)a);
         if (timer >= 10) {
             state = 0;
@@ -1655,7 +1432,7 @@ void NextWnd::Update() {
     timer++;
     for (int i = 0; i < 2; i++) {
         if (spr[i] != 0) {
-            Sprite_AdvanceAnim(spr[i], lbl_806DB280);
+            Sprite_AdvanceAnim(spr[i], 0.0165f);
         }
     }
 }
@@ -1695,7 +1472,7 @@ void clCSSceneCoinMilage::Update() {
         break;
     case 7:
         if (timer == 90) {
-            nodes.at(0)->tracks[0].Set(lbl_806DB190, lbl_806DB194, lbl_806DB198);
+            nodes.at(0)->tracks[0].Set(0.0f, 1.0f, 0.033333335f);
         }
         if (timer >= 120) {
             timer = 0;
@@ -1703,7 +1480,7 @@ void clCSSceneCoinMilage::Update() {
             state = 8;
             done = 1;
             ItemDisplay_Stop(ItemDisplay_GetOrCreate());
-            FlashFx_Hide(g_flashFx);
+            g_flashFx->Hide();
         }
         break;
     case 8:
@@ -1742,7 +1519,7 @@ void clCSSceneCoinMilage::Draw() {
         for (int i = 0; i < numCoins; i++) {
             clCSModel_SetPos(model, 0.0f, 0.0f, coins[i].z);
             clCSModel_SetScreenPos(model, coins[i].x, coins[i].y);
-            clCSModel_SetRotation(model, 0.0f, lbl_806DB1D8 * coins[i].rot, 0.0f);
+            clCSModel_SetRotation(model, 0.0f, 0.017453292f * coins[i].rot, 0.0f);
             model->Draw();
         }
     }
@@ -1754,8 +1531,8 @@ void clCSSceneCoinMilage::StateCoins() {
     }
     int landed = 0;
     for (int i = 0; i < numCoins; i++) {
-        Coin *c = &coins[i];
-        if (c->y >= lbl_806DB224) {
+        MilageCoin *c = &coins[i];
+        if (c->y >= 640.0f) {
             landed++;
         } else {
             c->x += c->vx;
@@ -1765,13 +1542,13 @@ void clCSSceneCoinMilage::StateCoins() {
             if (c->rot > 360.0f) {
                 c->rot -= 360.0f;
             }
-            if (c->rot < lbl_806DB190) {
+            if (c->rot < 0.0f) {
                 c->rot += 360.0f;
             }
-            if (c->bounced == 0 && c->y >= lbl_806DB274) {
+            if (c->bounced == 0 && c->y >= 480.0f) {
                 c->bounced = 1;
-                c->vy = lbl_806DB20C * -c->vy;
-                c->vx = rand() % 2 ? lbl_806DB278 : lbl_806DB27C;
+                c->vy = 0.4f * -c->vy;
+                c->vx = rand() % 2 ? 1.5f : (-1.5f);
             }
         }
     }
@@ -1795,44 +1572,44 @@ void clCSSceneCoinMilage::StateCoins() {
         sub = 0;
         wait = 0;
         state = 2;
-        clCSModel_SetPos(model, lbl_806DB190, lbl_806DB190, lbl_806DB190);
-        clCSModel_SetRotation(model, lbl_806DB190, lbl_806DB190, lbl_806DB190);
+        clCSModel_SetPos(model, 0.0f, 0.0f, 0.0f);
+        clCSModel_SetRotation(model, 0.0f, 0.0f, 0.0f);
     }
 }
 void clGetCoinLine::Layout(float y) {
-    int a = (int)(lbl_806DB24C * ((timer - 70) / lbl_806DB250));
+    int a = (int)(255.0f * ((timer - 70) / 10.0f));
     if (timer < 70) {
         a = 0;
     }
     for (int i = 0; i < 3; i++) {
         ResCtrl_Clear(&digits[i]);
-        digits[i].scaleX = lbl_806DB1F0;
-        digits[i].scaleY = lbl_806DB1F0;
+        digits[i].scaleX = 0.8f;
+        digits[i].scaleY = 0.8f;
         digits[i].SetColor(PackColor(0xFF, 0xFF, 0xFF, a));
     }
     int h = value / 100 % 10;
     digits[2].resId = h != 0 ? (short)(h + 0x14BA) : 0x1ECD;
-    digits[2].Show(lbl_806DB254, y - lbl_806DB194, lbl_806DB194);
+    digits[2].Show(520.5f, y - 1.0f, 1.0f);
     int t = value / 10 % 10;
     unsigned char blank = 0;
     if (t == 0 && h == 0) {
         blank = 1;
     }
     digits[1].resId = !blank ? (short)(t + 0x14BA) : 0x1ECD;
-    digits[1].Show(lbl_806DB258, y - lbl_806DB194, lbl_806DB194);
+    digits[1].Show(552.5f, y - 1.0f, 1.0f);
     digits[0].resId = (short)(value % 10 + 0x14BA);
-    digits[0].Show(lbl_806DB1FC, y - lbl_806DB194, lbl_806DB194);
+    digits[0].Show(584.5f, y - 1.0f, 1.0f);
     if (flash == 1) {
         if (flashTimer < 12) {
             a = 0;
         } else if (flashTimer <= 19) {
-            float f = (flashTimer - 12) / lbl_806DB25C;
-            int v = (int)(lbl_806DB260 * f);
+            float f = (flashTimer - 12) / 7.0f;
+            int v = (int)(300.0f * f);
             if (v > 0xFF) {
                 v = 0xFF;
             }
             a = v & 255;
-            float s = lbl_806DB20C * f + lbl_806DB1F0;
+            float s = 0.4f * f + 0.8f;
             digits[0].scaleX = s;
             digits[0].scaleY = s;
             digits[1].scaleX = s;
@@ -1841,24 +1618,20 @@ void clGetCoinLine::Layout(float y) {
             digits[2].scaleY = s;
         } else if (flashTimer <= 23) {
             a = 0xFF;
-            digits[0].scaleX = lbl_806DB264;
-            digits[0].scaleY = lbl_806DB264;
-            digits[1].scaleX = lbl_806DB264;
-            digits[1].scaleY = lbl_806DB264;
-            digits[2].scaleX = lbl_806DB264;
-            digits[2].scaleY = lbl_806DB264;
+            digits[0].scaleX = 1.2f;
+            digits[0].scaleY = 1.2f;
+            digits[1].scaleX = 1.2f;
+            digits[1].scaleY = 1.2f;
+            digits[2].scaleX = 1.2f;
+            digits[2].scaleY = 1.2f;
         } else if (flashTimer <= 30) {
-            /* fakematch (permuter): natural code is
-             *   float f = lbl_806DB194 - (flashTimer - 23) / lbl_806DB25C;
-             *   int v = (int)(lbl_806DB260 * f);
-             * the assignment inside the cast gives the target's float regs. */
-            float f;
-            int v = (int)(lbl_806DB260 * (f = lbl_806DB194 - (flashTimer - 23) / lbl_806DB25C));
+            float f = (flashTimer - 23) / 7.0f;
+            int v = (int)(300.0f * (1.0f - f));
             if (v > 0xFF) {
                 v = 0xFF;
             }
             a = v & 255;
-            float s = lbl_806DB1F8 * f + lbl_806DB1F0;
+            float s = 0.2f * (1.0f - f) + 0.8f;
             digits[0].scaleX = s;
             digits[0].scaleY = s;
             digits[1].scaleX = s;
@@ -1881,30 +1654,30 @@ void clGetCoinLine::Layout(float y) {
     }
 }
 clGetCoinLine::clGetCoinLine(const char *label, int n, float y, clCSModel *m)
-    : value(n), add(0), model(m), rot(lbl_806DB190), spr(new Sprite(0x13E, 1, 0)) {
+    : value(n), add(0), model(m), rot(0.0f), spr(new Sprite(0x13E, 1, 0)) {
     timer = 0;
     flashTimer = 0;
     flash = 0;
-    tracks[4].Set(y, y, lbl_806DB1E0);
-    tracks[3].Set(lbl_806DB23C, lbl_806DB21C, lbl_806DB1EC);
-    spr->SetPos(lbl_806DB23C, y);
+    tracks[4].Set(y, y, 1.0e39f);
+    tracks[3].Set(980.0f, 340.0f, 0.05f);
+    spr->SetPos(980.0f, y);
     spr->layer = 1;
     TexMgr_SetTexture(&text, label);
-    text.visible = 1;
-    TexMgr_SetPos(&text, lbl_806DB240, lbl_806DB244 + y);
-    text.spacing = lbl_806DB248;
+    text.font = 1;
+    TexMgr_SetPos(&text, 101.0f, 0.5f + y);
+    text.advance = (-2.0f);
     Layout(y);
 }
 clGetSumLine::clGetSumLine(int n, unsigned char p, float y)
-    : clGetCoinLine(lbl_806DB220, n, y, 0), perfect(p), bar(new Sprite(0x140, 1, 0)) {
-    bar->SetPos(lbl_806DB224, lbl_806DB228);
+    : clGetCoinLine("", n, y, 0), perfect(p), bar(new Sprite(0x140, 1, 0)) {
+    bar->SetPos(640.0f, 269.5f);
     bar->layer = 1;
     ResCtrl_Clear(&label);
     label.resId = 0x16D7;
     if (isJapanese() == 0) {
-        label.Show(lbl_806DB22C, lbl_806DB230, lbl_806DB194);
+        label.Show(393.0f, 298.0f, 1.0f);
     } else {
-        label.Show(lbl_806DB234, lbl_806DB238, lbl_806DB194);
+        label.Show(377.0f, 284.0f, 1.0f);
     }
 }
 void clCSSceneCoinMilage::StateLines() {
@@ -1927,7 +1700,7 @@ void clCSSceneCoinMilage::StateLines() {
             lines[0]->Bump(perfectCoins);
         }
         if (timer == 75) {
-            perfect->tracks[0].Set(lbl_806DB194, lbl_806DB190, lbl_806DB1F8);
+            perfect->tracks[0].Set(1.0f, 0.0f, 0.2f);
         }
         if (timer >= 100) {
             timer = 0;
@@ -1941,7 +1714,7 @@ void clCSSceneCoinMilage::StateLines() {
                 sub = hasBonus2 == 1 ? 3 : 4;
                 break;
             }
-            const char *tex = g_gameMode == 1 ? GetTextureByIdAndLang(0x70, -1) : GetTextureByIdAndLang(0x6E, -1);
+            const char *tex = g_gameMode == GAMEMODE_TA ? GetTextureByIdAndLang(0x70, -1) : GetTextureByIdAndLang(0x6E, -1);
             lines[1] = new clGetCoinLine(tex, bonus1, kLineY[1], model);
             lines[1]->rot = ((clGetCoinLine *)nodes.at(1))->rot;
             nodes.push_back((FadeObj *&)lines[1]);
@@ -1953,7 +1726,7 @@ void clCSSceneCoinMilage::StateLines() {
         break;
     case 3:
         if (timer == 1) {
-            const char *tex = g_gameMode == 1 ? GetTextureByIdAndLang(0x71, -1) : GetTextureByIdAndLang(0x6F, -1);
+            const char *tex = g_gameMode == GAMEMODE_TA ? GetTextureByIdAndLang(0x71, -1) : GetTextureByIdAndLang(0x6F, -1);
             lines[2] = new clGetCoinLine(tex, bonus2, kLineY[2], model);
             lines[2]->rot = ((clGetCoinLine *)nodes.at(1))->rot;
             nodes.push_back((FadeObj *&)lines[2]);
@@ -1992,17 +1765,17 @@ void clCSSceneCoinMilage::StateLines() {
             if (perfect == 0) {
                 lines[0]->Bump(perfectCoins);
             } else {
-                perfect->tracks[0].Set(lbl_806DB190, lbl_806DB190, lbl_806DB194);
+                perfect->tracks[0].Set(0.0f, 0.0f, 1.0f);
             }
         }
         if (hasBonus1 == 1 && lines[1] == 0) {
-            const char *tex = g_gameMode == 1 ? GetTextureByIdAndLang(0x70, -1) : GetTextureByIdAndLang(0x6E, -1);
+            const char *tex = g_gameMode == GAMEMODE_TA ? GetTextureByIdAndLang(0x70, -1) : GetTextureByIdAndLang(0x6E, -1);
             lines[1] = new clGetCoinLine(tex, bonus1, kLineY[1], model);
             lines[1]->rot = lines[0]->rot;
             nodes.push_back((FadeObj *&)lines[1]);
         }
         if (hasBonus2 == 1 && lines[2] == 0) {
-            const char *tex = g_gameMode == 1 ? GetTextureByIdAndLang(0x71, -1) : GetTextureByIdAndLang(0x6F, -1);
+            const char *tex = g_gameMode == GAMEMODE_TA ? GetTextureByIdAndLang(0x71, -1) : GetTextureByIdAndLang(0x6F, -1);
             lines[2] = new clGetCoinLine(tex, bonus2, kLineY[2], model);
             lines[2]->rot = lines[0]->rot;
             nodes.push_back((FadeObj *&)lines[2]);
@@ -2017,7 +1790,7 @@ void clCSSceneCoinMilage::StateLines() {
         for (i = 0; i < 4; i++) {
             l = lines[i];
             if (l != 0) {
-                l->tracks[3].Set(lbl_806DB21C, lbl_806DB21C, lbl_806DB1E0);
+                l->tracks[3].Set(340.0f, 340.0f, 1.0e39f);
                 l->timer = 80;
                 l->value += l->add;
                 l->add = 0;
@@ -2035,25 +1808,23 @@ clGetCoinSum::clGetCoinSum() : value(0), spr(new Sprite(0x13F, 1, 0)) {
     done = 0;
     timer = 0;
     spr->layer = 1;
-    tracks[4].Set(lbl_806DB1DC, lbl_806DB1DC, lbl_806DB1E0);
-    tracks[3].Set(lbl_806DB1E4, lbl_806DB1E8, lbl_806DB1EC);
+    tracks[4].Set(379.5f, 379.5f, 1.0e39f);
+    tracks[3].Set(960.0f, 320.0f, 0.05f);
     r[0].resId = 0x16D6;
     if (isJapanese() == 0) {
         r[1].resId = 0x16D8;
     } else {
         r[1].resId = 0x1924;
-        r[1].scaleX = lbl_806DB1F0;
-        r[1].scaleY = lbl_806DB1F0;
+        r[1].scaleX = 0.8f;
+        r[1].scaleY = 0.8f;
     }
     TexMgr_SetTexture(&text, "Total MARIO  COIN");
-    text.visible = 1;
-    text.spacing = lbl_806DB1F4;
-    TexMgr_SetScale(&text, lbl_806DB1F0, lbl_806DB1F0);
-    glow[0].resId = 0x1ECD;
-    glow[1].resId = 0x1ECD;
-    glow[2].resId = 0x1ECD;
-    glow[3].resId = 0x1ECD;
-    glow[4].resId = 0x1ECD;
+    text.font = 1;
+    text.advance = (-4.0f);
+    TexMgr_SetScale(&text, 0.8f, 0.8f);
+    for (int i = 0; i < 5; i++) {
+        glow[i].resId = 0x1ECD;
+    }
 }
 void clCSSceneCoinMilage::StateSum() {
     bool pressed = GetInput()->held == 1;
@@ -2126,14 +1897,14 @@ void ItemWnd::Setup(int n, MilageItem *e) {
                 kart = 0;
             }
             kart = new clCSModel((void *)ItemRes_LookupByKey_Thunk(itemId), 1);
-            clCSModel_SetScreenScale(kart, lbl_806DB190, lbl_806DB194);
-            clCSModel_SetScreenPos(kart, lbl_806DB1CC, lbl_806DB1D0);
-            clCSModel_SetPos(kart, lbl_806DB1D4 * pose->pos[0], lbl_806DB1D4 * pose->pos[1], lbl_806DB1D4 * pose->pos[2]);
-            clCSModel_SetRotation(kart, lbl_806DB1D8 * pose->rot[0], lbl_806DB1D8 * pose->rot[1], lbl_806DB1D8 * pose->rot[2]);
-            float s = lbl_806DB1D4 * pose->scale;
+            clCSModel_SetScreenScale(kart, 0.0f, 1.0f);
+            clCSModel_SetScreenPos(kart, 200.0f, 262.0f);
+            clCSModel_SetPos(kart, 0.02f * pose->pos[0], 0.02f * pose->pos[1], 0.02f * pose->pos[2]);
+            clCSModel_SetRotation(kart, 0.017453292f * pose->rot[0], 0.017453292f * pose->rot[1], 0.017453292f * pose->rot[2]);
+            float s = 0.02f * pose->scale;
             clCSModel_SetScale(kart, s, s, s);
             TextSprite tmp;
-            tmp.visible = 0;
+            tmp.font = 0;
             TexMgr_SetTexture(&tmp, Item_GetLocalizedName(itemId));
             TexMgr_Apply(&tmp);
             TexMgr_SetTexture(&tmp, Item_GetLocalizedVariantText(itemId, 0));
@@ -2149,11 +1920,11 @@ void ItemWnd::Setup(int n, MilageItem *e) {
                 item = 0;
             }
             item = new clCSOrgKartModel(k, 2, 0, 1);
-            fn_8021A7BC(item, kItemPoses[k].x, kItemPoses[k].y);
-            ObjGroup_SetRotation(item, lbl_806DB1D8 * kItemPoses[k].rot[0], lbl_806DB1D8 * kItemPoses[k].rot[1],
-                        lbl_806DB1D8 * kItemPoses[k].rot[2]);
+            clCSOrgKartModel_SetViewOffset(item, kItemPoses[k].x, kItemPoses[k].y);
+            ObjGroup_SetRotation(item, 0.017453292f * kItemPoses[k].rot[0], 0.017453292f * kItemPoses[k].rot[1],
+                        0.017453292f * kItemPoses[k].rot[2]);
             ObjGroup_SetScale(item, kItemPoses[k].scale, kItemPoses[k].scale, kItemPoses[k].scale);
-            ObjGroup_SetAlpha(item, lbl_806DB190);
+            ObjGroup_SetAlpha(item, 0.0f);
         }
     }
 }
@@ -2179,7 +1950,7 @@ void clCSSceneCoinMilage::StateItems() {
             wait = 0;
             if (CoinMilestone_Get(CoinMilestone_FindIndex(milage)) == 0) {
                 int s = 7;
-                if (g_gameMode == 2) {
+                if (g_gameMode == GAMEMODE_VS) {
                     s = 6;
                 }
                 state = s;
@@ -2203,22 +1974,22 @@ void NextWnd::Start(int n) {
         digits[2].resId = value / 100 % 10 + 0x1931;
         if (value < 100) {
             if (isJapanese() == 0) {
-                digits[0].Show(lbl_806DB19C, lbl_806DB1A0, lbl_806DB194);
-                digits[1].Show(lbl_806DB1A4, lbl_806DB1A0, lbl_806DB194);
+                digits[0].Show(323.5f, 295.0f, 1.0f);
+                digits[1].Show(258.0f, 295.0f, 1.0f);
             } else {
-                digits[0].Show(lbl_806DB1A8, lbl_806DB1AC, lbl_806DB194);
-                digits[1].Show(lbl_806DB1B0, lbl_806DB1AC, lbl_806DB194);
+                digits[0].Show(282.5f, 198.0f, 1.0f);
+                digits[1].Show(217.5f, 198.0f, 1.0f);
             }
             ResCtrl_Clear(&digits[2]);
             digits[2].resId = 0x1ECD;
         } else if (isJapanese() == 0) {
-            digits[0].Show(lbl_806DB1B4, lbl_806DB1A0, lbl_806DB194);
-            digits[1].Show(lbl_806DB1B8, lbl_806DB1A0, lbl_806DB194);
-            digits[2].Show(lbl_806DB1BC, lbl_806DB1A0, lbl_806DB194);
+            digits[0].Show(344.5f, 295.0f, 1.0f);
+            digits[1].Show(289.5f, 295.0f, 1.0f);
+            digits[2].Show(234.5f, 295.0f, 1.0f);
         } else {
-            digits[0].Show(lbl_806DB1C0, lbl_806DB1AC, lbl_806DB194);
-            digits[1].Show(lbl_806DB1C4, lbl_806DB1AC, lbl_806DB194);
-            digits[2].Show(lbl_806DB1C8, lbl_806DB1AC, lbl_806DB194);
+            digits[0].Show(303.5f, 198.0f, 1.0f);
+            digits[1].Show(248.5f, 198.0f, 1.0f);
+            digits[2].Show(193.5f, 198.0f, 1.0f);
         }
     }
 }
@@ -2253,9 +2024,17 @@ void clCSSceneCoinMilage::StateNext() {
         int s = 7;
         timer = 0;
         wait = 0;
-        if (g_gameMode == 2) {
+        if (g_gameMode == GAMEMODE_VS) {
             s = 6;
         }
         state = s;
     }
+}
+
+/* FAKEMATCH: never called, the linker drops it. The pool opens with 0.0,
+ * 1.0 and 1/30 ahead of every literal of the scene, so something generated
+ * first used them (a fade start the original dropped); this stands in. */
+void CoinMilage_FadeInUnlinked(FadeTrack *track)
+{
+    track->Set(0.0f, 1.0f, 0.033333335f);
 }

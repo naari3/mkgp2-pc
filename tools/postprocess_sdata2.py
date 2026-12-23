@@ -32,6 +32,7 @@ from typing import Dict, List, Optional, Tuple
 
 
 R_PPC_EMB_SDA21 = 109
+R_PPC_ADDR32 = 1
 SHT_SYMTAB = 2
 SHT_RELA = 4
 STB_GLOBAL = 1
@@ -83,9 +84,19 @@ def text_functions(data: bytes, en: str, shdrs, symtab_idx: int, text_idx: Optio
         )
         if st_shndx != text_idx or (st_info & 0xF) != 2:
             continue
-        out.append((st_value, st_size, read_str(data, strtab_sh[4], strtab_sh[5], st_name)))
+        name = read_str(data, strtab_sh[4], strtab_sh[5], st_name)
+        if st_info >> 4 == 0:
+            LOCAL_FUNCS.add(name)
+        out.append((st_value, st_size, name))
     out.sort()
     return out
+
+
+# Local (static) functions of the object being processed. One the target does
+# not have is the out-of-line copy of a static helper that was inlined into
+# its callers (mwld strips it): its relocations say nothing about the target's
+# names, and its offsets must not be matched against the target's.
+LOCAL_FUNCS: set = set()
 
 
 def func_relative(funcs: List[Tuple[int, int, str]], r_off: int) -> Optional[Tuple[str, int]]:
@@ -168,6 +179,34 @@ def find_text_reloc_names(target_path: Path, owned: Optional[Dict] = None) -> Di
     return result
 
 
+def find_data_reloc_names(target_path: Path, sec: str) -> Dict[int, str]:
+    """Return offset_in_sec -> name for the target's R_PPC_ADDR32 relocations
+    in `sec` (e.g. .rodata) that point at undefined symbols: a table whose
+    pointers reach short texts another TU's .sdata2 pool holds."""
+    data = target_path.read_bytes()
+    en, e_shstrndx, shdrs = read_elf_meta(data)
+    names = [read_section_name(data, shdrs, e_shstrndx, sh) for sh in shdrs]
+    result: Dict[int, str] = {}
+    for sh in shdrs:
+        if sh[1] != SHT_RELA or names[shdrs.index(sh)] != ".rela" + sec:
+            continue
+        symtab_sh = shdrs[sh[6]]
+        strtab_sh = shdrs[symtab_sh[6]]
+        sym_entsize = symtab_sh[9] or 16
+        for i in range(sh[5] // 12):
+            r_off, r_info, _r_add = struct.unpack_from(en + "III", data, sh[4] + i * 12)
+            if r_info & 0xFF != R_PPC_ADDR32:
+                continue
+            sym_off = symtab_sh[4] + (r_info >> 8) * sym_entsize
+            st_name, _, _, _, _, st_shndx = struct.unpack_from(en + "IIIBBH", data, sym_off)
+            if st_shndx != SHN_UNDEF:
+                continue
+            name = read_str(data, strtab_sh[4], strtab_sh[5], st_name)
+            if name:
+                result[r_off] = name
+    return result
+
+
 def post_process(in_path: Path, out_path: Path, target_path: Path) -> bool:
     owned_relocs: Dict = {}
     target_relocs = find_text_reloc_names(target_path, owned_relocs)
@@ -239,8 +278,10 @@ def post_process(in_path: Path, out_path: Path, target_path: Path) -> bool:
         name = read_str(data, strtab_base, strtab_size, st_name)
         if not ANON_RE.match(name):
             continue
-        expected = target_relocs.get(r_off) if primary else None
         rel = func_relative(our_funcs, r_off)
+        if rel is not None and rel[0] in LOCAL_FUNCS and ("#func", rel[0]) not in target_relocs:
+            continue
+        expected = target_relocs.get(r_off) if primary else None
         if rel is not None and ("#func", rel[0]) in target_relocs:
             # the target has this function: match by position in it only
             expected = target_relocs.get(rel)  # type: ignore[arg-type]
@@ -278,6 +319,36 @@ def post_process(in_path: Path, out_path: Path, target_path: Path) -> bool:
         seen_sym_idxs.add(r_sym)
         sym_names[r_sym] = expected
         targets.append((r_sym, name, expected))
+
+    # Pointers in .rodata to the unit's own short literals (a static table's
+    # texts) that the target keeps in another TU's .sdata2 pool: name them
+    # after the target's relocation at the same .rodata offset.
+    rodata_relocs = find_data_reloc_names(target_path, ".rodata")
+    for i, sh in enumerate(shdrs):
+        if not (rodata_relocs and sh[1] == SHT_RELA and names[i] == ".rela.rodata"
+                and names[sh[7]] == ".rodata"):
+            continue
+        for k in range(sh[5] // 12):
+            off = sh[4] + k * 12
+            r_off, r_info, _r_add = struct.unpack_from(en + "III", data, off)
+            r_sym = r_info >> 8
+            if r_info & 0xFF != R_PPC_ADDR32 or r_off not in rodata_relocs:
+                continue
+            sym_off = symtab_sh[4] + r_sym * sym_entsize
+            st_name, _, _, st_info, _, st_shndx = struct.unpack_from(en + "IIIBBH", data, sym_off)
+            if st_info >> 4 != 0 or sdata2_idx is None or st_shndx != sdata2_idx:
+                continue
+            name = read_str(data, strtab_base, strtab_size, st_name)
+            if not ANON_RE.match(name):
+                continue
+            expected = rodata_relocs[r_off]
+            if r_sym in seen_sym_idxs:
+                if sym_names[r_sym] != expected:
+                    retarget.append((off, expected))
+                continue
+            seen_sym_idxs.add(r_sym)
+            sym_names[r_sym] = expected
+            targets.append((r_sym, name, expected))
 
     if not targets and not exports:
         if in_path != out_path:

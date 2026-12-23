@@ -1,3 +1,5 @@
+#include "game/voice/RaceVoice.h"
+#include "game/GameIds.h"
 extern float AngleStepTowards_Shortest(float, float, float);
 extern void DrawEffect_ItemHitBurst_Spawn();
 extern void GabyouItem_BuildLocalTransformFromHandJoint(float, float, float, void *, int);
@@ -28,38 +30,8 @@ extern void Vec3_Lerp(void *, void *, void *, float);
 extern float Vec3_Magnitude_Wrapper();
 extern float Vec3_ToPitch();
 extern float Vec3_ToYaw();
-extern void fn_801B129C();
-extern void fn_801B14B8();
-extern void fn_801B158C();
-extern void fn_801B1660();
-extern void fn_801B1D5C();
 
-extern unsigned int g_ccClass;
-extern const float lbl_806D61F0;
-extern const float lbl_806D61F4;
-extern const float lbl_806D61FC;
-extern const float lbl_806D6204;
-extern const float lbl_806D6208;
-extern const float lbl_806D620C;
-extern const float lbl_806D6210;
-extern const float lbl_806D6214;
-extern const float lbl_806D6218;
-extern const float lbl_806D621C;
-extern const float lbl_806D6220;
-extern const float lbl_806D6224;
-extern const float lbl_806D6228;
-extern const float lbl_806D622C;
-extern const float lbl_806D6230;
-extern const float lbl_806D6234;
-extern const float lbl_806D6238;
-extern const float lbl_806D623C;
-extern const float lbl_806D6240;
-extern const float lbl_806D6244;
-extern const float lbl_806D6248;
-extern const float lbl_806D624C;
-extern const float lbl_806D6250;
-extern const float lbl_806D6254;
-extern const float lbl_806D6258;
+#include "game/clGame.h"
 
 #pragma exceptions on
 void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
@@ -107,14 +79,14 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
         switch (self->subStep) {
         case 0:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, lbl_806D61F0);
-            SpriteSlot_SetScale(&self->sprite, lbl_806D6208);
+            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
+            SpriteSlot_SetScale(&self->sprite, 1.0f);
             self->sprite.animated = 1;
-            self->sprite.alpha = lbl_806D61F0;
+            self->sprite.alpha = 0.0f;
             self->subStep++;
             /* fall through */
         case 1:
-            GabyouItem_BuildLocalTransformFromHandJoint(lbl_806D620C, lbl_806D6210, lbl_806D6214, self, 1);
+            GabyouItem_BuildLocalTransformFromHandJoint((-2.0f), 0.5235987f, 0.2f, self, 1);
             if (FinalLapCoinJump_CheckActiveForObject(work->driver) != 0) {
                 self->sprite.animated = 0;
             } else {
@@ -125,14 +97,14 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
                 self->sprite.animated = 1;
                 work->launch = 0;
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(lbl_806D6218, lbl_806D61F0, self, &work->anchor);
+                Item_InitLaunchFromKart(5.0f, 0.0f, self, &work->anchor);
                 self->step++;
                 self->subStep = 0;
                 break;
             case 2:
                 work->launch = 0;
                 self->sprite.animated = 0;
-                self->state = 3;
+                self->state = ITEM_STATE_DONE;
                 self->step = 0;
                 break;
             default:
@@ -149,14 +121,14 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
             ItemTracker_SetTrackPhase(self, 1);
             self->hitState = 1;
             self->sprite.castShadow = 1;
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, lbl_806D61F0);
-            SpriteSlot_SetScale(&self->sprite, lbl_806D621C);
+            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
+            SpriteSlot_SetScale(&self->sprite, 0.5f);
             work->timers[0] = 600;
             work->timers[1] = 30;
             work->timers[2] = 0;
             work->timers[3] = 0;
             work->u14.angle = Vec3_ToYaw(&self->velocity);
-            work->u18.f = lbl_806D61F0;  /* blend toward the probed heading */
+            work->u18.f = 0.0f;  /* blend toward the probed heading */
             self->subStep++;
             /* fall through */
         case 1:
@@ -173,16 +145,16 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
         case 3:
             break;
         }
-        self->velocity.y = self->velocity.y + lbl_806D61FC;
-        Item_AccelClampVelocity(self, (int)g_ccClass == 0 ? lbl_806D6224 : lbl_806D6228,
-                                (int)g_ccClass == 0 ? lbl_806D6208 : lbl_806D6220);
-        fn_801B129C(&self->position);
-        self->rotation.y = AngleStepTowards_Shortest(self->rotation.y, work->u14.angle, lbl_806D61F4);
-        self->rotation.x = AngleStepTowards_Shortest(self->rotation.x, Vec3_ToPitch(&self->velocity), lbl_806D61F4);
-        Item_DecayVelocityScalar(self, lbl_806D6204);
+        Fall(self);
+        Item_AccelClampVelocity(self, g_ccClass == CCCLASS_50 ? 12.0f : 17.0f,
+                                g_ccClass == CCCLASS_50 ? 1.0f : 2.0f);
+        RaceVoice_OnItemMove(&self->position);
+        self->rotation.y = AngleStepTowards_Shortest(self->rotation.y, work->u14.angle, 0.087266445f);
+        self->rotation.x = AngleStepTowards_Shortest(self->rotation.x, Vec3_ToPitch(&self->velocity), 0.087266445f);
+        Item_DecayVelocityScalar(self, 1.5f);
         if (self->sprite.anim == 1 && self->sprite.state == 1) {
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, lbl_806D61F0);
-            SpriteSlot_SetScale(&self->sprite, lbl_806D6208);
+            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
+            SpriteSlot_SetScale(&self->sprite, 1.0f);
         }
         if (work->timers[3] == 0) {
             sePos = self->position;
@@ -196,11 +168,11 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
             if (work->timers[1] == 0) {
                 for (i = 0, p = probes; i < 2; i++, p++) {
                     if (i != 0) {
-                        ang = BuildOrientationFromYaw(lbl_806D622C + work->u14.angle);
+                        ang = BuildOrientationFromYaw((-0.785398f) + work->u14.angle);
                     } else {
-                        ang = BuildOrientationFromYaw(lbl_806D6230 + work->u14.angle);
+                        ang = BuildOrientationFromYaw(0.785398f + work->u14.angle);
                     }
-                    GetSpawnPosition(p, 0.0f, 0.0f, lbl_806D6234);
+                    GetSpawnPosition(p, 0.0f, 0.0f, 100.0f);
                     Vec2_RotateY(p, p, ang);
                     Vec3_Add_DestFirst(&p->x, &p->x, &self->position.x);
                     rayTo = *p;
@@ -212,9 +184,9 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
                 }
                 lerpB = probes[1];
                 lerpA = probes[0];
-                Vec3_Lerp(&mid, &lerpA, &lerpB, lbl_806D621C);
+                Vec3_Lerp(&mid, &lerpA, &lerpB, 0.5f);
                 work->u14.angle = Vec3_HorizontalYawTo(&self->position, &mid);
-                GetSpawnPosition(&ahead, 0.0f, 0.0f, lbl_806D6234);
+                GetSpawnPosition(&ahead, 0.0f, 0.0f, 100.0f);
                 Vec2_RotateY(&ahead, &ahead, work->u14.angle);
                 Vec3_Add_DestFirst(&ahead.x, &ahead.x, &self->position.x);
                 rayTo2 = ahead;
@@ -222,42 +194,42 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
                 if (ItemObject_RaycastWallStub(&rayFrom2, &rayTo2, &hit2, &hit2) != 0) {
                     for (i = 0; i < 2; i++) {
                         if (i != 0) {
-                            ang = BuildOrientationFromYaw(lbl_806D6238 + work->u14.angle);
+                            ang = BuildOrientationFromYaw((-1.570796f) + work->u14.angle);
                         } else {
-                            ang = BuildOrientationFromYaw(lbl_806D623C + work->u14.angle);
+                            ang = BuildOrientationFromYaw(1.570796f + work->u14.angle);
                         }
-                        GetSpawnPosition(&side, 0.0f, 0.0f, lbl_806D6234);
+                        GetSpawnPosition(&side, 0.0f, 0.0f, 100.0f);
                         Vec2_RotateY(&side, &side, ang);
                         Vec3_Add_DestFirst(&side.x, &side.x, &self->position.x);
                         rayTo3 = side;
                         rayFrom3 = self->position;
                         if (ItemObject_RaycastWallStub(&rayFrom3, &rayTo3, &hit2, &hit2) != 0) {
                             if (i == 0) {
-                                Vec2_RotateY(&self->velocity, &self->velocity, lbl_806D6240);
+                                Vec2_RotateY(&self->velocity, &self->velocity, (-0.17453289f));
                             } else {
-                                Vec2_RotateY(&self->velocity, &self->velocity, lbl_806D6244);
+                                Vec2_RotateY(&self->velocity, &self->velocity, 0.17453289f);
                             }
                         }
                     }
                 }
-                work->u18.f += lbl_806D6248;
+                work->u18.f += 0.033333335f;
                 if (1.0f < work->u18.f) {
                     work->u18.f = 1.0f;
                 }
                 Vec2_RotateY(&self->velocity, &self->velocity,
                              work->u18.f * BuildOrientationFromYaw(work->u14.angle - Vec3_ToYaw(&self->velocity)));
             } else {
-                work->u18.f = lbl_806D61F0;
+                work->u18.f = 0.0f;
             }
         }
         hit = ItemCollision_Check(self);
         switch (hit) {
         case 1:
-            fn_801B1D5C(work->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 0);
+            RaceVoice_OnItemHitKart(work->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 0);
             /* fall through */
         case 2:
             if (hit == 2) {
-                fn_801B1660(work->driver, ItemTracker_GetTargetKart(self));
+                RaceVoice_OnItemBlocked(work->driver, ItemTracker_GetTargetKart(self));
             }
             if (hit == 1) {
                 ItemHit_Dispatch(self, 0, 0, 0);
@@ -269,7 +241,7 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
             }
             break;
         case 3:
-            fn_801B158C(work->driver, ItemTracker_GetTargetKart(self));
+            RaceVoice_OnItemResult3(work->driver, ItemTracker_GetTargetKart(self));
             work->homing = 0;
             vel = self->velocity;
             pos = self->position;
@@ -281,11 +253,11 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
             work->timers[2] = 5;
             break;
         case 4:
-            fn_801B14B8(work->driver, ItemTracker_GetTargetKart(self));
+            RaceVoice_OnItemResult4(work->driver, ItemTracker_GetTargetKart(self));
             work->target = ItemTracker_GetTargetKart(self);
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
-            self->state = 2;
+            self->state = ITEM_STATE_REACT;
             self->step = 0;
             self->mode = 3;
             return;
@@ -302,34 +274,37 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
             sePos2 = self->position;
             SoundMgr_PlaySE_Positional(0xcb, &sePos2, 0);
             Vec3_Add_DestFirst(&self->velocity.x, &self->velocity.x, &self->hitImpulse.x);
-            self->velocity.y = lbl_806D6220;
-            self->velocity.x = self->velocity.x * lbl_806D6214;
-            self->velocity.z = self->velocity.z * lbl_806D6214;
-            self->rotation.y = BuildOrientationFromYaw(lbl_806D624C + Vec3_ToYaw(&self->velocity));
-            self->state = 2;
+            self->velocity.y = 2.0f;
+            {
+                float damp = 0.2f;
+                self->velocity.x = self->velocity.x * damp;
+                self->velocity.z = self->velocity.z * damp;
+            }
+            self->rotation.y = BuildOrientationFromYaw(3.141592f + Vec3_ToYaw(&self->velocity));
+            self->state = ITEM_STATE_REACT;
             self->step = 0;
             self->mode = 4;
             return;
         }
         if (Item_CheckWallCollision(self, &wallNormal, 0) != 0) {
             bounce = wallNormal;
-            Item_BounceOffWall(lbl_806D621C, lbl_806D61F0, self, &bounce, 0, 3);
+            Item_BounceOffWall(0.5f, 0.0f, self, &bounce, 0, 3);
             if (self->subStep == 1) {
                 self->rotation.y = Vec3_ToYaw(&self->velocity);
                 work->u14.angle = self->rotation.y;
                 work->timers[1] = 0;
                 return;
             }
-            self->velocity.y = lbl_806D6220;
-            self->rotation.y = BuildOrientationFromYaw(lbl_806D624C + Vec3_ToYaw(&self->velocity));
+            self->velocity.y = 2.0f;
+            self->rotation.y = BuildOrientationFromYaw(3.141592f + Vec3_ToYaw(&self->velocity));
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
-            self->state = 2;
+            self->state = ITEM_STATE_REACT;
             self->step = 0;
             self->mode = 7;
             return;
         }
-        if (Item_AdvanceFallingDrop(self, lbl_806D6250, &landed, 0) != 0) {
+        if (Item_AdvanceFallingDrop(self, (-3.0f), &landed, 0) != 0) {
             if (landed != 0) {
                 sePos3 = self->position;
                 SoundMgr_PlaySE_Positional(0xad, &sePos3, 0);
@@ -340,14 +315,14 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
                 DrawEffect_ItemHitBurst_Spawn(&burstPos, &burstVel, 3);
                 if (self->subStep != 3) {
                     bendPos = self->position;
-                    Item_BendVelocityByGroundProbe(&self->velocity, &bendPos, work->u14.angle, Vec3_Magnitude_Wrapper(&self->velocity), lbl_806D6254);
+                    Item_BendVelocityByGroundProbe(&self->velocity, &bendPos, work->u14.angle, Vec3_Magnitude_Wrapper(&self->velocity), (-0.26179934f));
                     return;
                 }
                 bendPos2 = self->position;
-                Item_BendVelocityByGroundProbe(&self->velocity, &bendPos2, Vec3_ToYaw(&self->velocity), Vec3_Magnitude_Wrapper(&self->velocity), lbl_806D6258);
+                Item_BendVelocityByGroundProbe(&self->velocity, &bendPos2, Vec3_ToYaw(&self->velocity), Vec3_Magnitude_Wrapper(&self->velocity), (-0.5235987f));
                 ItemTracker_ReleaseLock(self);
                 self->hitState = 0;
-                self->state = 2;
+                self->state = ITEM_STATE_REACT;
                 self->step = 0;
                 self->mode = 5;
                 return;
@@ -355,7 +330,7 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
         } else {
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
-            self->state = 2;
+            self->state = ITEM_STATE_REACT;
             self->step = 0;
             self->mode = 9;
         }

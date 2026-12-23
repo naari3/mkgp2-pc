@@ -2,20 +2,28 @@
  * (SH_LIST_PART 0..3) so that each lands in its generation slot; under -sym on
  * they share this file's .text section after the main file's. */
 #if SH_LIST_PART == 0
-extern "C" ProfTimer *dtor_80122068(ProfTimer *t, short flag) {
-    if (t != 0) {
-        lbl_80657208[t->slot] += (float)(((OSGetTick() - t->start) * 8) /
-            ((*(unsigned int *)0x800000F8 / 4) / 125000)) / lbl_806D6D9C;
-        if (flag > 0) {
-            MemoryManager_TimedFree(t);
-        }
+/* The profile accumulator. Its destructor is not inlined into the exception
+ * tables, so the weak out-of-line copy (0x80122068) is generated after the
+ * first function that uses the class and lands in this file's section. */
+class AccumTimer {
+public:
+    inline AccumTimer(int slot) {
+        m_slot = slot;
+        m_startTick = OSGetTick();
     }
-    return t;
-}
+    inline ~AccumTimer() {
+        g_spriteProfileTimes[m_slot] += (float)(((OSGetTick() - m_startTick) * 8) /
+            ((*(unsigned int *)0x800000F8 / 4) / 125000)) / 16666.666f;
+    }
+
+private:
+    volatile int m_slot;
+    unsigned int m_startTick;
+};
 
 #elif SH_LIST_PART == 1
 
-extern "C" void *dtor_80122120(void *self, short flag) {
+extern "C" void *EffectSlot_dtor(void *self, short flag) {
     if (self != 0) {
         if (flag > 0) {
             MemoryManager_TimedFree(self);
@@ -26,7 +34,7 @@ extern "C" void *dtor_80122120(void *self, short flag) {
 
 #elif SH_LIST_PART == 2
 
-extern "C" void fn_8012215C(LIter *ret, LListImp *l, LIter *it) {
+extern "C" void LListImp_Erase(LIter *ret, LListImp *l, LIter *it) {
     LNode *p = it->n;
     LNode *next = p->next;
     LNode *prev = p->prev;
@@ -42,16 +50,16 @@ extern "C" void fn_8012215C(LIter *ret, LListImp *l, LIter *it) {
 
 #else
 
-extern "C" LListImp *fn_801221D4(LListImp *l) {
+extern "C" LListImp *LListImp_Init(LListImp *l) {
     DoublyLinkedList_Init(l);
     return l;
 }
 
-extern "C" void fn_80122204(void) {
-    __destroy_arr(SpriteHandle_bss_80657234, (void *)fn_8012223C, 0xC, 8);
+extern "C" void LListArray8_Destroy(void) {
+    __destroy_arr(g_spriteLists, (void *)LList_Delete, 0xC, 8);
 }
 
-extern "C" LList *fn_8012223C(LList *l, short flag) {
+extern "C" LList *LList_Delete(LList *l, short flag) {
     if (l != 0) {
         l->~LList();
         if (flag > 0) {
@@ -61,12 +69,12 @@ extern "C" LList *fn_8012223C(LList *l, short flag) {
     return l;
 }
 
-extern "C" LListImp *fn_801222F0(LListImp *l) {
-    fn_80122320(l);
+extern "C" LListImp *LList_Init(LListImp *l) {
+    LListImp_Reset(l);
     return l;
 }
 
-extern "C" void fn_80122320(LListImp *l) {
+extern "C" void LListImp_Reset(LListImp *l) {
     LNode *e;
     l->count = 0;
     e = &l->end;

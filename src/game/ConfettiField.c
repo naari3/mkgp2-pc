@@ -9,14 +9,16 @@ C_REGION_END
 
 typedef float Mtx[3][4];
 #include "game/types/Vec3f.h"
+#include "game/types/text_word.h"
 
 extern "C" {
-extern unsigned int ConfettiField_rodata_80360520[];
-extern const float lbl_806D7868, lbl_806D786C, lbl_806D7870, lbl_806D7874, lbl_806D7878;
-extern const float lbl_806D787C, lbl_806D7880, lbl_806D7884, lbl_806D7888;
-extern const float lbl_806D788C, lbl_806D7890, lbl_806D7894, lbl_806D7898;
-extern float lbl_80495994[];
-extern float lbl_80495A94[];
+/* Piece colours, r, g, b, a (read as one word through ConfettiColor). */
+const unsigned int kConfettiColors[6] = {
+    TEXT_WORD(0xFF, 0xFF, 0xFF, 0xBF), TEXT_WORD(0xFF, 0, 0, 0xBF), TEXT_WORD(0, 0xFF, 0, 0xBF),
+    TEXT_WORD(0, 0, 0xFF, 0xBF), TEXT_WORD(0xFF, 0xFF, 0, 0xBF), TEXT_WORD(0xFF, 0, 0xFF, 0xBF)
+};
+extern float g_randTable64[];
+extern float g_randTable48[];
 extern void *OrthoCam_GetView(void);
 extern void *PreviewLight_Get(void);
 extern unsigned char CamView_Begin(void *rt);
@@ -46,7 +48,6 @@ extern void *AllocArray(unsigned long size);
 extern void MemoryManager_Free(void *p);
 }
 
-
 struct Confetti {
     unsigned char active;
     Mtx mtx;
@@ -66,34 +67,7 @@ union ConfettiColor {
     GXColorRGBA c;
 };
 
-union GXFifoPipe {
-    unsigned char u8;
-    unsigned short u16;
-    unsigned int u32;
-    unsigned long long u64;
-    signed char s8;
-    short s16;
-    int s32;
-    long long s64;
-    float f32;
-    double f64;
-};
-#include "game/types/at_address.h"
-volatile GXFifoPipe GXWGFifo AT_ADDRESS(0xCC008000);
-#define GXFIFO GXWGFifo
-
-static inline void GXPosition3f32(float x, float y, float z) {
-    GXFIFO.f32 = x;
-    GXFIFO.f32 = y;
-    GXFIFO.f32 = z;
-}
-
-static inline void GXColor4u8(unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
-    GXFIFO.u8 = r;
-    GXFIFO.u8 = g;
-    GXFIFO.u8 = b;
-    GXFIFO.u8 = a;
-}
+#include <dolphin/gx/GXVert.h>
 
 void ConfettiField::Draw() {
     Mtx view;
@@ -121,7 +95,7 @@ void ConfettiField::Draw() {
         if (pieces[i].active) {
             PSMTXConcat(view, pieces[i].mtx, m);
             GXLoadPosMtxImm(m, 0);
-            c.rgba = ConfettiField_rodata_80360520[pieces[i].color];
+            c.rgba = kConfettiColors[pieces[i].color];
             GXBegin(0x80, 0, 4);
             GXPosition3f32(-size, -size, z);
             GXColor4u8(c.c.r, c.c.g, c.c.b, c.c.a);
@@ -163,7 +137,7 @@ void ConfettiField::Update() {
     }
     rt = OrthoCam_GetView();
     aspect = CamView_GetAspect(rt);
-    t = tan(lbl_806D786C * CamView_GetFov(rt));
+    t = tan(0.5f * CamView_GetFov(rt));
     if (timer != 0) {
         timer--;
     }
@@ -177,14 +151,14 @@ void ConfettiField::Update() {
             PSMTXConcat(pieces[i].mtx, rot, pieces[i].mtx);
             PSMTXRotRad(rot, 'Z', spinSpeed * pieces[i].rot[2]);
             PSMTXConcat(pieces[i].mtx, rot, pieces[i].mtx);
-            up.x = lbl_806D7868;
-            up.y = lbl_806D7870;
-            up.z = lbl_806D7868;
+            up.x = 0.0f;
+            up.y = (-1.0f);
+            up.z = 0.0f;
             v.x = pieces[i].mtx[0][2];
             v.y = pieces[i].mtx[1][2];
             v.z = pieces[i].mtx[2][2];
             d = Vec3_Dot(&v, &up);
-            pieces[i].mtx[1][3] -= fallSpeed * (lbl_806D7874 + (lbl_806D7878 - (d < lbl_806D7868 ? -d : d)));
+            pieces[i].mtx[1][3] -= fallSpeed * (0.2f + (1.0f - (d < 0.0f ? -d : d)));
             v.x = pieces[i].mtx[0][0];
             v.y = pieces[i].mtx[1][0];
             v.z = pieces[i].mtx[2][0];
@@ -199,7 +173,7 @@ void ConfettiField::Update() {
         } else if (timer == 0) {
             pieces[i].active = 1;
             PSMTXIdentity(pieces[i].mtx);
-            pieces[i].mtx[2][3] = lbl_806D7880 * Rand48() + lbl_806D787C;
+            pieces[i].mtx[2][3] = 15.0f * Rand48() + (-25.0f);
             z = -pieces[i].mtx[2][3];
             x = z * tx;
             y = t * z;
@@ -208,10 +182,10 @@ void ConfettiField::Update() {
             r = Rand64();
             pieces[i].mtx[0][3] = range * r + lo;
             pieces[i].mtx[1][3] = y - size;
-            pieces[i].color = (int)(lbl_806D7884 * r) % 6;
-            pieces[i].rot[0] = lbl_806D7888 * Rand48() - lbl_806D7878;
-            pieces[i].rot[1] = lbl_806D7888 * Rand48() - lbl_806D7878;
-            pieces[i].rot[2] = lbl_806D7888 * Rand48() - lbl_806D7878;
+            pieces[i].color = (int)(100.0f * r) % 6;
+            pieces[i].rot[0] = 2.0f * Rand48() - 1.0f;
+            pieces[i].rot[1] = 2.0f * Rand48() - 1.0f;
+            pieces[i].rot[2] = 2.0f * Rand48() - 1.0f;
             timer = spawnInterval;
         }
     }
@@ -230,11 +204,11 @@ ConfettiField::ConfettiField() {
 
     OrthoCam_Acquire();
     PreviewLight_Acquire();
-    size = lbl_806D788C;
+    size = 0.18f;
     spawnInterval = 10;
-    spinSpeed = lbl_806D7890;
-    swaySpeed = lbl_806D7894;
-    fallSpeed = lbl_806D7898;
+    spinSpeed = 0.017453292f;
+    swaySpeed = 0.1f;
+    fallSpeed = 0.05f;
     pieces = (Confetti *)AllocArray(72 * sizeof(Confetti));
     for (i = 0; i < 72; i++) {
         pieces[i].active = 0;

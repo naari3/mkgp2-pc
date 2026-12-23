@@ -6,19 +6,16 @@
 #include "game/types/Vec3f.h"
 #include "game/types/GrowEntry.h"
 #include "game/types/KartDriver.h"
-struct DListQuadInfo { Vec3f vertex[4]; int flags; float value1, value2; };
+#include "game/types/DListQuadInfo.h"
+extern "C++" {
 void *operator new(size_t);
 void operator delete(void *);
-struct clNormal3D { char opaque[0x5C]; clNormal3D(void *, int); };
+}
+#include "game/types/clNormal3D.h"
 struct GrowDObj { char pad00[0xC]; void *pobj; };
 struct GrowFace { char data[0x34]; };
-struct GrowAnim { void *data; GrowAnim(DListQuadInfo *, int); };
-struct GrowSub {
-    Vec3f pos; float scale;
-    unsigned char started, done;
-    char rest[0xAA];
-    GrowSub();
-};
+#include "game/types/ZoneVolume.h"
+#include "game/types/MapEffectFA.h"
 struct clKPTrap : clMapEffectParts {
     virtual ~clKPTrap();
     virtual void Update();

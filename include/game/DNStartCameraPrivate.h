@@ -1,5 +1,7 @@
 #ifndef GAME_DNSTARTCAMERA_PRIVATE_H
 #define GAME_DNSTARTCAMERA_PRIVATE_H
+
+#include "game/miyazakishare/DListUtil.h"
 /*
  * 0x8022929C..0x80229998: clDNStartCamera (Dino Dino Jungle start-line
  * cameramen). Ten cameramen turn to face the player while the player is in
@@ -12,117 +14,69 @@ typedef float Mtx[3][4];
 
 #include "game/types/Vec3f.h"
 
-struct HSD_JObj {
-    char pad00[0x14];
-    unsigned int flags;
-    char pad18[0x1C - 0x18];
-    Vec3f rotate;
-    char pad28[0x38 - 0x28];
-    Vec3f translate;
-    Mtx mtx;
-};
+#include "game/types/HSD_JObj.h"
 
 #include "game/types/clNormal3D.h"
 
-struct KartRender;
+struct KartDriver;
 
 #include "game/types/GXChannel.h"
 
 #include "game/types/FlashPoint.h"
 
-struct FlashPart {
-    unsigned char active;
-    float scale;
-    float alpha;
-    float dscale;
-    int life;
-    FlashPoint *owner;
-    void Tick();
-    void Start(FlashPoint *pt);
-    void Init();
-};
-
-struct CamFlash {
-    FlashPoint pt;
-    FlashPart fp;
-    int timer;
-};
-
-#include "game/types/clMapEffectParts.h"
-
-class clDNStartCamera : public clMapEffectParts {
-public:
-    clNormal3D *flash;
-    clNormal3D *cam;
-    HSD_JObj *men[10];
-    HSD_JObj *flashJoints[6];
-    unsigned char hidden;
-    CamFlash flashes[6];
-
-    clDNStartCamera(HSD_JObj *at);
-    virtual ~clDNStartCamera();
-    virtual void Update();
-    virtual void Draw();
-};
+#include "game/types/clDNStartCamera.h"
 
 extern "C" {
-extern KartRender *g_playerRenderObj;
-extern const char lbl_806DB4E0[7];
-extern const char lbl_806DB4E8[5];
-extern const float lbl_806DB4F0;
-extern const float lbl_806DB4F4;
-extern const float lbl_806DB4F8;
+extern KartDriver *g_playerRenderObj;
 void __assert(const char *file, int line, const char *cond);
 HSD_JObj *Archive_GetRootJObj(clNormal3D *m);
-void *HSD_JObjGetDObj(HSD_JObj *jobj);
+HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
 void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
 void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
-void JObjTree_SetMObjBufferPreset(HSD_JObj *jobj, int on);
 void Object_DtorWithGXSync(clNormal3D *m, int flag);
 void Object_SetColorAlphaOnly(clNormal3D *m, float alpha, int idx);
 void Object_RenderJObjTree(clNormal3D *m, int flags);
 void Object_SetJObjPositionX(clNormal3D *m, float v);
 void Object_SetJObjPositionY(clNormal3D *m, float v);
-void Object_SetJObjField40(clNormal3D *m, float v);
-void clNormal3D_SetScale(clNormal3D *m, float t, int anim, float a, float b, float c);
+void Object_SetJObjPositionZ(clNormal3D *m, float v);
+void clNormal3D_SetAnimLoop(clNormal3D *m, float t, int anim, float a, float b, float c);
 void clNormal3D_Exec(clNormal3D *m);
 void Object_DriveAnimMatrix(clNormal3D *m);
 HSD_JObj *ResolveJointByName(clNormal3D *m, const char *name);
 void PSMTXScale(Mtx m, float x, float y, float z);
-const float *KartDriver_GetKartRootMtx(KartRender *k);
+const float *KartDriver_GetKartRootMtx(KartDriver *k);
 double atan2(double y, double x);
 int sprintf(char *buf, const char *fmt, ...);
 int rand(void);
 }
 
-extern const unsigned int DNStartCamera_m2_rodata_803D08F0[0x102];
-extern const float DNStartCamera_nm1_rodata_803D0CF8[4];
+extern const float g_dnStartCameraArea[4];
 
 static inline float JObjGetTranslationX(HSD_JObj *jobj) {
     if (jobj == 0) {
-        __assert(lbl_806DB4E0, 0x3F1, lbl_806DB4E8);
+        __assert("jobj.h", 0x3F1, "jobj");
     }
     return jobj->translate.x;
 }
 
 static inline float JObjGetTranslationY(HSD_JObj *jobj) {
     if (jobj == 0) {
-        __assert(lbl_806DB4E0, 0x3FD, lbl_806DB4E8);
+        __assert("jobj.h", 0x3FD, "jobj");
     }
     return jobj->translate.y;
 }
 
 static inline float JObjGetTranslationZ(HSD_JObj *jobj) {
     if (jobj == 0) {
-        __assert(lbl_806DB4E0, 0x409, lbl_806DB4E8);
+        __assert("jobj.h", 0x409, "jobj");
     }
     return jobj->translate.z;
 }
 
 static inline unsigned char JObjMtxIsDirty(HSD_JObj *jobj) {
     if (jobj == 0) {
-        __assert(lbl_806DB4E0, 0x25D, lbl_806DB4E8);
+        __assert("jobj.h", 0x25D, "jobj");
     }
     unsigned int flags = jobj->flags;
     unsigned char dirty = 0;
@@ -134,7 +88,7 @@ static inline unsigned char JObjMtxIsDirty(HSD_JObj *jobj) {
 
 static inline void JObjSetupMatrix(HSD_JObj *jobj) {
     if (jobj == 0) {
-        __assert(lbl_806DB4E0, 0x47C, lbl_806DB4E8);
+        __assert("jobj.h", 0x47C, "jobj");
     }
     if (jobj != 0) {
         if (JObjMtxIsDirty(jobj)) {
@@ -145,18 +99,17 @@ static inline void JObjSetupMatrix(HSD_JObj *jobj) {
 
 static inline void JObjSetRotationY(HSD_JObj *jobj, float y) {
     if (jobj == 0) {
-        __assert(lbl_806DB4E0, 0x2B8, lbl_806DB4E8);
+        __assert("jobj.h", 0x2B8, "jobj");
     }
-    if (jobj->flags & 0x20000) {
-        __assert(lbl_806DB4E0, 0x2B9, "!(jobj->flags & JOBJ_USE_QUATERNION)");
+    if (jobj->flags & JOBJ_USE_QUATERNION) {
+        __assert("jobj.h", 0x2B9, "!(jobj->flags & JOBJ_USE_QUATERNION)");
     }
     jobj->rotate.y = y;
-    if (!(jobj->flags & 0x02000000)) {
+    if (!(jobj->flags & JOBJ_MTX_INDEPEND_SRT)) {
         if (jobj != 0 && !JObjMtxIsDirty(jobj)) {
             HSD_JObjSetMtxDirtySub(jobj);
         }
     }
 }
-
 
 #endif

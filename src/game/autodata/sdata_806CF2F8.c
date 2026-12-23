@@ -29,7 +29,7 @@ extern char lbl_80328E88[];
 extern char lbl_80328E94[];
 extern char lbl_8032D04C[];
 extern char lbl_8032D058[];
-extern char lbl_8032D270[];
+extern char DbgMenu_rodata_8032D270[];
 extern char lbl_8032D290[];
 extern char lbl_8032D2A0[];
 extern char lbl_8032D2B0[];
@@ -111,14 +111,10 @@ extern char lbl_803608A8[];
 extern char lbl_803608BC[];
 extern char lbl_80360C1C[];
 extern char lbl_80360C30[];
-extern char sdata_806CF1C0_data_8040F168[];
-extern char sdata_806CF1C0_data_8041051C[];
-extern char sdata_806CF1C0_data_804108F8[];
-extern char sdata_806CF1C0_data_80410CD4[];
 extern char TitleTracker_data_80411DA8[];
 extern char sdata_806CF1C0_data_80411DF8[];
 extern char sdata_806CF1C0_data_80419DA4[];
-extern char lbl_80419DD4[];
+extern char HitMessageOverlay_data_80419DD4[];
 extern char sdata_806CF1C0_data_80419DF0[];
 extern char sdata_806CF1C0_data_80419E10[];
 extern char GameMode_Title_data_80419E30[];
@@ -142,7 +138,7 @@ extern char sdata_806CF1C0_data_8041CB28[];
 extern char sdata_806CF1C0_data_8041CB48[];
 extern char sdata_806CF1C0_data_8041CB68[];
 extern char sdata_806CF1C0_data_8041CB88[];
-extern char lbl_8048E138[];
+#include "game/MiniGame.h"
 extern char sdata_806CF1C0_data_8048E178[];
 extern char sdata_806CF1C0_data_8048E194[];
 extern char sdata_806CF1C0_data_8048E1C0[];
@@ -189,20 +185,20 @@ extern char lbl_806D7128[];
 extern char lbl_806D7278[];
 extern char lbl_806D7318[];
 extern char lbl_806D7378[];
-extern char lbl_806D74C0[];
+extern char g_emptyString[];
 
 
-unsigned int RisingTextSprite_Update_data_806CF2F8 = 0xF;
-float RisingTextSprite_Update_data_806CF2FC = -25.0f;
-float RisingTextSprite_Update_data_806CF300 = 2.0f;
-float RisingTextSprite_Update_data_806CF304 = 0.4f;
-float RisingTextSprite_Update_data_806CF308 = 1.5f;
-float RisingTextSprite_Update_data_806CF30C = 15.0f;
+unsigned int g_risingTextDuration = 0xF;
+float g_risingTextVelocityY = -25.0f;
+float g_risingTextBoostAccel = 2.0f;
+float g_risingTextAccel = 0.4f;
+float g_risingTextBoostGrowth = 1.5f;
+float g_risingTextMaxScale = 15.0f;
 unsigned char lbl_806CF310[] = "?@ABC";
 unsigned char lbl_806CF318[] = "DEFGH";
-int DbgScene01_SprMng2Test_InputCheck_data_806CF320 = 13;
+int g_sprMng2TestResStopCount = 13;
 float data_8041A4F8_data_806CF324[2] = {
     0.0f, 1.0f
 };
-int TestMenuScrollList_Update_data_806CF32C = 6;
+int g_scrollListCount = 6;
 

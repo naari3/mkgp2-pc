@@ -1,24 +1,21 @@
 /*
  * Result item banner @ 0x8024F618..0x802506F8.
  *
- * clRubDisp (__vt__9clCGameKP __vt__9clRubDisp) owns a clRubMark (__vt__9clCGameKP __vt__9clRubMark,
- * four sprites) and a clRubBack (__vt__9clCGameKP __vt__9clRubBack, one sprite).
+ * clRubDisp (vtable __vt__9clRubDisp) owns a clRubMark (vtable __vt__9clRubMark,
+ * four sprites) and a clRubBack (vtable __vt__9clRubBack, one sprite).
  */
 
 #include "game/FlowCountdown.h"
 
 extern "C" {
-extern const float lbl_806DC088;
-extern const float lbl_806DC08C;
-extern const float lbl_806DC090;
-extern const float lbl_806DC094;
-extern const float lbl_806DC098;
-extern const float lbl_806DC09C;
-extern const float lbl_806DC0A0;
-extern const float lbl_806DC0A4;
-extern const unsigned char lbl_806DCF70[2];
-extern int ItemBanner_rodata_803F0A70[][2];
-extern float ItemBanner_rodata_803F0A90[][2];
+extern const int kItemBannerResIds[4][2];
+extern const float kItemBannerOffsets[4][2];
+const int kItemBannerResIds[4][2] = {
+    { 5464, 3448 }, { 5465, 3449 }, { 5466, 3450 }, { 5467, 3451 },
+};
+const float kItemBannerOffsets[4][2] = {
+    { 81.0f, 9.0f }, { 84.0f, 10.0f }, { 81.0f, 16.0f }, { 86.0f, 4.0f },
+};
 void *SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
 void SpriteHandle_Destroy(void *sprite);
 void SpriteHandle_SetActiveFlag(void *sprite, int active);
@@ -43,9 +40,9 @@ struct clRubBack {
     VHolder<clFloatCounter> scale;
     VHolder<clIntCounter> fade;
     clRubBack()
-        : active(0), x(lbl_806DC090), y(lbl_806DC094), frame(0), loop(0), loops(6),
-          scale(new clFloatCounter(lbl_806DC088)), fade(new clIntCounter) {
-        Tween_Set(scale.p, 0xD, lbl_806DC088, lbl_806DC08C);
+        : active(0), x(320.0f), y(118.0f), frame(0), loop(0), loops(6),
+          scale(new clFloatCounter(0.0f)), fade(new clIntCounter) {
+        Tween_Set(scale.p, 0xD, 0.0f, 1.4f);
         TweenI_Set(fade.p, 0, 0xFF, 0xD);
         {
             ResCtrl rc;
@@ -75,20 +72,13 @@ struct clRubMark {
     void Show(int item);
 };
 
-struct clRubDisp {
-    virtual ~clRubDisp();
-    VHolder<clRubMark> icon;
-    VHolder<clRubBack> flash;
-    clRubDisp();
-    void Update();
-    void Show(int item);
-};
+#include "game/types/clRubDisp.h"
 
 clRubMark::clRubMark()
-    : active(0), x(lbl_806DC090), y(lbl_806DC094), item(0), kind(-1), frame(0), loop(0),
-      scale(new clFloatCounter(lbl_806DC088)), fade0(new clIntCounter), fade1(new clIntCounter) {
+    : active(0), x(320.0f), y(118.0f), item(0), kind(-1), frame(0), loop(0),
+      scale(new clFloatCounter(0.0f)), fade0(new clIntCounter), fade1(new clIntCounter) {
     int i;
-    Tween_Set(scale.p, 0xD, lbl_806DC0A4, lbl_806DC098);
+    Tween_Set(scale.p, 0xD, 3.5f, 1.0f);
     TweenI_Set(fade0.p, 0, 0xFF, 0xD);
     TweenI_Set(fade1.p, 0, 0, 9);
     {
@@ -129,7 +119,7 @@ void clRubMark::Show(int id) {
         item = src;
         frame = 0;
         loop = 0;
-        Tween_Set(scale.p, 0xD, lbl_806DC0A4, lbl_806DC098);
+        Tween_Set(scale.p, 0xD, 3.5f, 1.0f);
         TweenI_Set(fade0.p, 0, 0xFF, 0xD);
         TweenI_Set(fade1.p, 0, 0, 9);
         kind = -1;
@@ -164,8 +154,8 @@ void clRubMark::Show(int id) {
             int jp;
             vis = 1;
             jp = isJapanese() != 0;
-            SpriteLayer_SetResource(sprites[2], ItemBanner_rodata_803F0A70[kind][jp]);
-            SpriteLayer_SetResource(sprites[3], ItemBanner_rodata_803F0A70[kind][jp]);
+            SpriteLayer_SetResource(sprites[2], kItemBannerResIds[kind][jp]);
+            SpriteLayer_SetResource(sprites[3], kItemBannerResIds[kind][jp]);
         }
         SpriteHandle_SetActiveFlag(sprites[2], vis);
         SpriteHandle_SetActiveFlag(sprites[3], vis);
@@ -184,8 +174,8 @@ void clRubMark::Update() {
     {
         float py, px, t;
         t = Tween_GetValue(scale.p);
-        px = lbl_806DC09C * t + x;
-        py = lbl_806DC0A0 * t + y;
+        px = (-18.0f) * t + x;
+        py = (-2.0f) * t + y;
         unsigned char alpha[2] = {0, 0};
         alpha[0] = TweenI_GetValue(fade0.p);
         alpha[1] = TweenI_GetValue(fade1.p);
@@ -197,8 +187,8 @@ void clRubMark::Update() {
         }
         if (kind >= 0) {
             float qy, qx;
-            qx = t * ItemBanner_rodata_803F0A90[kind][0] + x;
-            qy = t * ItemBanner_rodata_803F0A90[kind][1] + y;
+            qx = t * kItemBannerOffsets[kind][0] + x;
+            qy = t * kItemBannerOffsets[kind][1] + y;
             for (i = 2; i <= 3; i++) {
                 SpriteHandle_SetPos(sprites[i], qx, qy);
                 SpriteHandle_SetScale(sprites[i], t, t);
@@ -260,7 +250,7 @@ void clRubBack::Update() {
         fade.p->Step();
         if (loop == 0) {
             if (frame == 0xD) {
-                Tween_Set(scale.p, 7, lbl_806DC08C, lbl_806DC098);
+                Tween_Set(scale.p, 7, 1.4f, 1.0f);
             } else if (frame == 0x14) {
                 TweenI_Set(fade.p, 0xFF, 0, 4);
             }
@@ -271,10 +261,10 @@ void clRubBack::Update() {
             }
         } else {
             if (frame == 0) {
-                Tween_Set(scale.p, 7, lbl_806DC098, lbl_806DC08C);
+                Tween_Set(scale.p, 7, 1.0f, 1.4f);
                 TweenI_Set(fade.p, 0, 0xFF, 7);
             } else if (frame == 7) {
-                Tween_Set(scale.p, 7, lbl_806DC08C, lbl_806DC098);
+                Tween_Set(scale.p, 7, 1.4f, 1.0f);
                 TweenI_Set(fade.p, 0xFF, 0, 4);
             }
             frame++;
@@ -320,7 +310,7 @@ void clRubDisp::Show(int id) {
             f->frame = 0;
             f->loop = 0;
             f->loops = 6;
-            Tween_Set(f->scale.p, 0xD, lbl_806DC088, lbl_806DC08C);
+            Tween_Set(f->scale.p, 0xD, 0.0f, 1.4f);
             TweenI_Set(f->fade.p, 0, 0xFF, 0xD);
         }
         SpriteHandle_SetActiveFlag(f->sprite, f->active);

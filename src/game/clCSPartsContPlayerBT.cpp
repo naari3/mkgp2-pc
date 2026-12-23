@@ -3,46 +3,31 @@
  * cabinet slot (was TeamIconRow). Update reads each slot's state from the
  * PCB sync table and switches the icon's sprite keys.
  *
- * One unit with its class data: base list and __vt__9clCGameKP in .data, the RTTI
- * names in .rodata after lbl_803C53C0, the typeinfos in .sdata. The base
+ * One unit with its class data: base list and vtable in .data, the RTTI
+ * names in .rodata after clCSPartsContPlayerBT_Update_rodata_803C53C0, the typeinfos in .sdata. The base
  * clCSPartsInerface is keyed in clCSPartsPedal.cpp.
  */
+#include "game/sprite/Sprite.h"
 #include "game/CSParts.h"
 
-struct AnimObj {
-    int x0;
-    int layer;
-    int pad_8;
-    float x, y;
-};
-
-struct SpriteAnim {
-    AnimObj *obj;
-    char pad04[0xCC - 0x4];
-    SpriteAnim(int res);
-    ~SpriteAnim();
-};
+#define SPRITE_HANDLE_OUTLINE
+#include "game/SpriteAnimHandle_private.h"
 
 extern "C" {
-extern int g_localPcbRole;
 unsigned char *PcbSyncTable_Ptr(void);
-int PcbSlot_GetCharIdByte(int slot);
-void SpriteAnimParamBlock_SetKey(SpriteAnim *s, int key, int value);
-void SpriteAnimParamBlock_SetAnimParamCached(SpriteAnim *s, int key, int value);
-void SpriteAnim_SetFlag(AnimObj *o, int loop);
-void SpriteAnim_Draw(AnimObj *o);
-void Sprite_AdvanceAnim(AnimObj *o, float step);
-void ReleaseResource(int res);
+int PcbSlot_GetSceneByIndex(int slot);
+void SpriteAnimParamBlock_SetKey(SpriteAnimHandle *s, int key, int value);
+void SpriteAnimParamBlock_SetAnimParamCached(SpriteAnimHandle *s, int key, int value);
 int GetDisplayBufferIndex(void);
 }
 
 /* Value of sprite key 0x157A per icon state. */
-extern "C" const int lbl_803C53C0[4] = {
+extern "C" const int clCSPartsContPlayerBT_Update_rodata_803C53C0[4] = {
     5499, 5498, 5497, 5498
 };
 
 struct TeamIcon {
-    SpriteAnim *anim;
+    SpriteAnimHandle *anim;
     int state;
     int slot;
     unsigned char isMe;
@@ -51,9 +36,9 @@ struct TeamIcon {
         if (s == GetDisplayBufferIndex()) {
             isMe = 1;
         }
-        anim = new SpriteAnim(0xC9);
+        anim = new SpriteAnimHandle(0xC9);
         SpriteAnimParamBlock_SetAnimParamCached(anim, 0x1567, s + 0x1567);
-        SpriteAnim_SetFlag(anim->obj, 1);
+        SpriteAnim_SetFlag(anim->sprite, 1);
         if (isMe == 1) {
             SpriteAnimParamBlock_SetAnimParamCached(anim, 0x156D, s + 0x1571);
         } else {
@@ -69,6 +54,8 @@ struct TeamIcon {
 };
 
 #include "game/types/clCSPartsContPlayerBT.h"
+#include "game/SpriteHandle.h"
+#include "game/clGame.h"
 
 int clCSPartsContPlayerBT::CountFlagged() {
     int n = 0;
@@ -88,15 +75,14 @@ void clCSPartsContPlayerBT::BeginClose() {
 }
 
 void clCSPartsContPlayerBT::SetLayer(int layer) {
-    icons[0]->anim->obj->layer = layer;
-    icons[1]->anim->obj->layer = layer;
-    icons[2]->anim->obj->layer = layer;
-    icons[3]->anim->obj->layer = layer;
+    for (int i = 0; i < 4; i++) {
+        icons[i]->anim->sprite->layer = layer;
+    }
 }
 
 void clCSPartsContPlayerBT::Draw() {
     for (int i = 0; i < 4; i++) {
-        SpriteAnim_Draw(icons[i]->anim->obj);
+        SpriteAnim_Draw(icons[i]->anim->sprite);
     }
 }
 
@@ -105,18 +91,18 @@ static inline int QuerySlotTeam(int i) {
     int t = 0;
     int syncRole = PcbSyncTable_Ptr()[i + 4];
     if (syncRole == role) {
-        if (PcbSlot_GetCharIdByte(i) == 0x2D || PcbSlot_GetCharIdByte(i) == 0x2E ||
-            PcbSlot_GetCharIdByte(i) == 0x2F) {
+        if (PcbSlot_GetSceneByIndex(i) == 0x2D || PcbSlot_GetSceneByIndex(i) == 0x2E ||
+            PcbSlot_GetSceneByIndex(i) == 0x2F) {
             t = 1;
         }
-        if (PcbSlot_GetCharIdByte(i) == 0x31) {
+        if (PcbSlot_GetSceneByIndex(i) == 0x31) {
             t = 1;
         }
-        if (PcbSlot_GetCharIdByte(i) == 0x32) {
+        if (PcbSlot_GetSceneByIndex(i) == 0x32) {
             t = 2;
         }
     }
-    if (PcbSlot_GetCharIdByte(i) == 0x30) {
+    if (PcbSlot_GetSceneByIndex(i) == 0x30) {
         t = 3;
     }
     return t;
@@ -168,7 +154,7 @@ void clCSPartsContPlayerBT::Update() {
             } else {
                 SpriteAnimParamBlock_SetKey(ic->anim, 0x156C, 0x156C);
             }
-            SpriteAnimParamBlock_SetKey(ic->anim, 0x157A, lbl_803C53C0[ic->state]);
+            SpriteAnimParamBlock_SetKey(ic->anim, 0x157A, clCSPartsContPlayerBT_Update_rodata_803C53C0[ic->state]);
         }
         break;
     }
@@ -181,7 +167,7 @@ void clCSPartsContPlayerBT::Update() {
     }
     frame++;
     for (int i = 0; i < 4; i++) {
-        Sprite_AdvanceAnim(icons[i]->anim->obj, 0.0165f);
+        Sprite_AdvanceAnim(icons[i]->anim->sprite, 0.0165f);
     }
 }
 
@@ -208,14 +194,12 @@ clCSPartsContPlayerBT::clCSPartsContPlayerBT() {
     frame = 0;
     timer = 0;
     closing = 0;
-    icons[0] = 0;
-    icons[1] = 0;
-    icons[2] = 0;
-    icons[3] = 0;
-    team[0] = 0;
-    team[1] = 0;
-    team[2] = 0;
-    team[3] = 0;
+    for (int i = 0; i < 4; i++) {
+        icons[i] = 0;
+    }
+    for (int i = 0; i < 4; i++) {
+        team[i] = 0;
+    }
     PreloadResource(0x157B);
     PreloadResource(0x1579);
     PreloadResource(0x157A);
@@ -226,7 +210,7 @@ clCSPartsContPlayerBT::clCSPartsContPlayerBT() {
     PreloadResource(0x1575);
     for (int i = 0; i < 4; i++) {
         icons[i] = new TeamIcon(i);
-        AnimObj *o = icons[i]->anim->obj;
+        Sprite *o = icons[i]->anim->sprite;
         o->x = 143.0f * i + 105.0f;
         o->y = 387.0f;
     }
