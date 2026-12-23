@@ -1,10 +1,16 @@
 /* PC stand-in for the MSL C++ <map>: std::map with insert, find, operator[]
- * and iteration, and std::pair / std::make_pair. The game's only map
- * (src/game/STLContainer.cpp, `g_stlMap`) is filled by one function that
- * nothing calls and read by nobody, so the layout is NOT the Metrowerks
- * tree's (a red-black tree with the colour in the parent pointer): this is
- * a plain binary search tree with parent links. A unit that starts to read
- * a map's members by offset needs the real layout here first. */
+ * and iteration, and std::pair / std::make_pair.
+ *
+ * The game's maps are `g_stlMap` (src/game/STLContainer.cpp, filled by one
+ * function that nothing calls) and the one inside clNodeManager
+ * (include/game/types/clNodeManager.h), which is only made and destroyed.
+ * So the object has the size of the Metrowerks one, 0x10 bytes (count,
+ * pointer to the header node, the comparator's byte, leftmost node), which
+ * keeps the classes around it at their sizes, but the tree behind it is
+ * NOT the Metrowerks red-black tree (colour in the parent pointer): it is
+ * a plain binary search tree with parent links, and the header node is
+ * only allocated by the first insert. A unit that starts to walk a map's
+ * nodes by offset needs the real tree here first. */
 #ifndef MKGP2PC_MAP
 #define MKGP2PC_MAP
 #include <stddef.h>
@@ -59,7 +65,8 @@ private:
         while (n->right_) n = n->right_;
         return n;
     }
-    /* the header node end_ is the root's parent; an empty map has no root */
+    /* the header node is the root's parent (the root hangs off its left
+     * side, so the header is the successor of the last element) */
     static node_base *next(node_base *n) {
         if (n->right_) return leftmost(n->right_);
         node_base *p = n->parent_;
@@ -99,12 +106,14 @@ public:
     };
     typedef iterator const_iterator;
 
-    map() : size_(0) { end_.left_ = end_.right_ = end_.parent_ = 0; }
-    map(const map &o) : size_(0) {
-        end_.left_ = end_.right_ = end_.parent_ = 0;
+    map() : size_(0), head_(0), leftmost_(0) {}
+    map(const map &o) : size_(0), head_(0), leftmost_(0) {
         for (iterator i = o.begin(); i != o.end(); ++i) insert(*i);
     }
-    ~map() { clear(); }
+    ~map() {
+        clear();
+        delete head_;
+    }
     map &operator=(const map &o) {
         if (this != &o) {
             clear();
@@ -113,17 +122,20 @@ public:
         return *this;
     }
 
-    /* (the root hangs off the header's left side, so that the header is the
-     * successor of the last element) */
-    iterator begin() const { return iterator(leftmost(const_cast<node_base *>(&end_))); }
-    iterator end() const { return iterator(const_cast<node_base *>(&end_)); }
+    /* (an empty map that never held anything has no header: both are null) */
+    iterator begin() const { return iterator(size_ ? leftmost_ : head_); }
+    iterator end() const { return iterator(head_); }
     size_type size() const { return size_; }
     bool empty() const { return size_ == 0; }
 
     pair<iterator, bool> insert(const value_type &v) {
-        node_base *p = &end_;
+        if (!head_) {
+            head_ = new node_base;
+            head_->left_ = head_->right_ = head_->parent_ = 0;
+        }
+        node_base *p = head_;
         bool left = true;
-        node_base *n = end_.left_;
+        node_base *n = head_->left_;
         while (n) {
             p = n;
             if (cmp_(v.first, static_cast<node *>(n)->data_.first)) {
@@ -141,11 +153,12 @@ public:
         m->parent_ = p;
         if (left) p->left_ = m; else p->right_ = m;
         size_++;
+        leftmost_ = leftmost(head_);
         return pair<iterator, bool>(iterator(m), true);
     }
     template <class U, class W> pair<iterator, bool> insert(const pair<U, W> &v) { return insert(value_type(v.first, v.second)); }
     iterator find(const K &k) const {
-        node_base *n = end_.left_;
+        node_base *n = head_ ? head_->left_ : 0;
         while (n) {
             if (cmp_(k, static_cast<node *>(n)->data_.first)) n = n->left_;
             else if (cmp_(static_cast<node *>(n)->data_.first, k)) n = n->right_;
@@ -157,7 +170,7 @@ public:
     V &operator[](const K &k) { return insert(value_type(k, V())).first->second; }
     void clear() {
         /* children first, without recursion: walk down, free on the way up */
-        node_base *n = end_.left_;
+        node_base *n = head_ ? head_->left_ : 0;
         while (n) {
             if (n->left_) {
                 n = n->left_;
@@ -167,16 +180,18 @@ public:
                 node_base *p = n->parent_;
                 if (p->left_ == n) p->left_ = 0; else p->right_ = 0;
                 delete static_cast<node *>(n);
-                n = p == &end_ ? end_.left_ : p;
+                n = p == head_ ? head_->left_ : p;
             }
         }
         size_ = 0;
+        leftmost_ = head_;
     }
 
 private:
-    node_base end_;
     size_type size_;
+    node_base *head_;
     C cmp_;
+    node_base *leftmost_;
 };
 
 } // namespace std
