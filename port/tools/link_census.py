@@ -423,6 +423,8 @@ def tools_key(target):
         if WIN:   # win_plain_names
             tools = "".join(subprocess.run([t, "--version"], capture_output=True, text=True).stdout for t in ("llvm-nm", "llvm-objcopy"))
         for part in (CACHE_FORMAT, version, tools, repr(k), cc.COMPAT, OUT, file_hash(SYMBOLS) or "",
+                     file_hash(os.path.join(ROOT, "config", "GNLJ82", "splits.txt")) or "",
+                     file_hash(os.path.join(ROOT, "tools", "extab_user_renames.json")) or "",
                      _WIN_LINKAGE.pattern, _WIN_COMDAT.pattern):
             h.update(part.encode() + b"\0")
         for mod in (cc, source_patches, sjis_literals, mwcc_cxx_abi, mwcc_byvalue, mwcc_data_layout,
@@ -712,7 +714,8 @@ def compile_unit(path, target, obj, dep, generated):
         if os.path.exists(obj[:-2] + ".abi-notes"):
             os.remove(obj[:-2] + ".abi-notes")
         text, _ = mwcc_cxx_abi.rewrite(open(ll, encoding="utf-8", errors="surrogateescape").read(), notes.append)
-        text, _ = mwcc_data_layout.rewrite(text, DATA_OBJECTS)
+        text, _ = mwcc_data_layout.rewrite(text, DATA_OBJECTS, mwcc_data_layout.unit_ranges(ROOT).get(path.replace(os.sep, "/"), ()),
+                                        mwcc_data_layout.unit_renames(ROOT, path.replace(os.sep, "/")))
         text, _ = mwcc_int_div.rewrite(text)
         text, _ = mwcc_struct_return.rewrite(text)
         text, _ = mwcc_byvalue.rewrite(text)
@@ -742,7 +745,9 @@ def compile_unit(path, target, obj, dep, generated):
         return path, None
     if os.path.exists(obj[:-2] + ".abi-error"):
         os.remove(obj[:-2] + ".abi-error")
-    text, n = mwcc_data_layout.rewrite(open(ll, encoding="utf-8", errors="surrogateescape").read(), DATA_OBJECTS)
+    text, n = mwcc_data_layout.rewrite(open(ll, encoding="utf-8", errors="surrogateescape").read(), DATA_OBJECTS,
+                                        mwcc_data_layout.unit_ranges(ROOT).get(path.replace(os.sep, "/"), ()),
+                                        mwcc_data_layout.unit_renames(ROOT, path.replace(os.sep, "/")))
     text, _ = mwcc_int_div.rewrite(text)
     text, _ = mwcc_struct_return.rewrite(text)
     text, _ = mwcc_byvalue.rewrite(text)
@@ -1883,7 +1888,8 @@ def main():
             f.write(tc.slashes("\n".join(objs) + "\n"))
         # original data layout (port/tools/mwcc_data_layout.py)
         inputs = collections.defaultdict(list)
-        for batch in tc.batches(objs):
+        # (the port's own objects too: port/platform/runtime/exported_literals.c)
+        for batch in tc.batches(port_objs + objs):
             if WIN:
                 rr = subprocess.run([tc.tool("objdump"), "-h"] + batch, capture_output=True, text=True)
                 for line in rr.stdout.splitlines():
