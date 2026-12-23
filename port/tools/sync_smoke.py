@@ -32,6 +32,8 @@ import argparse
 import os
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import time
@@ -55,6 +57,10 @@ class Copies:
     def __init__(self, args, name, count, linked):
         self.procs, self.cs, self.dirs = [], [], []
         gfx = "gfx" in os.path.basename(args.exe)
+        for k in range(count):   # a copy left over from another run would answer in the new one's place
+            with socket.socket() as probe:
+                if probe.connect_ex(("127.0.0.1", args.control + k)) == 0:
+                    raise RuntimeError(f"something listens on control port {args.control + k} already")
         for k in range(count):
             d = os.path.abspath(os.path.join(args.work, name, f"cab{k}"))
             shutil.rmtree(d, ignore_errors=True)
@@ -92,20 +98,27 @@ class Copies:
         return [status(c) for c in self.cs]
 
     def close(self):
-        import signal
-        for p in self.procs:
-            try:
-                os.killpg(p.pid, signal.SIGTERM)
-            except Exception:
-                pass
-        for p in self.procs:
-            try:
-                p.wait(5)
-            except Exception:
+        # The whole process group, and not politely for long: under xvfb-run
+        # the game is a grandchild, and the full executable takes SIGTERM as
+        # a request it may not get round to. A copy left behind keeps its
+        # control port, and the next check would talk to it.
+        for sig, grace in ((signal.SIGTERM, 3), (signal.SIGKILL, 5)):
+            for p in self.procs:
                 try:
-                    os.killpg(p.pid, signal.SIGKILL)
+                    os.killpg(p.pid, sig)
                 except Exception:
                     pass
+            end = time.time() + grace
+            while time.time() < end and any(group_alive(p.pid) for p in self.procs):
+                time.sleep(0.2)
+
+
+def group_alive(pgid):
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except Exception:
+        return False
 
 
 def crashed(copies):
