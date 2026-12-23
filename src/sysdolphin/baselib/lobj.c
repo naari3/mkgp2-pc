@@ -1,11 +1,36 @@
-/* ---- lobj.c ---- */
 #include "lobj_private.h"
 #undef __FILE__
 #define __FILE__ "lobj.c"
 
+u32 HSD_LObjGetFlags(HSD_LObj* lobj)
+{
+    return lobj ? lobj->flags : 0;
+}
+
+void HSD_LObjSetFlags(HSD_LObj* lobj, u32 flags)
+{
+    if (lobj == NULL) {
+        return;
+    }
+    lobj->flags |= flags;
+}
+
+void HSD_LObjClearFlags(HSD_LObj* lobj, u32 flags)
+{
+    if (lobj == NULL) {
+        return;
+    }
+    lobj->flags &= ~flags;
+}
+
 GXLightID HSD_LObjGetLightMaskDiffuse(void)
 {
     return lightmask_diffuse;
+}
+
+s32 HSD_LObjGetLightMaskAttnFunc(void)
+{
+    return lightmask_attnfunc;
 }
 
 s32 HSD_LObjGetLightMaskAlpha(void)
@@ -16,6 +41,27 @@ s32 HSD_LObjGetLightMaskAlpha(void)
 s32 HSD_LObjGetLightMaskSpecular(void)
 {
     return lightmask_specular;
+}
+
+u32 HSD_LObjGetType(HSD_LObj* lobj)
+{
+    return lobj->flags & LOBJ_TYPE_MASK;
+}
+
+void HSD_LObjSetActive(HSD_LObj* lobj)
+{
+    int idx;
+
+    if (HSD_LObjGetType(lobj) == LOBJ_AMBIENT) {
+        idx = MAX_GXLIGHT - 1;
+        if (active_lights[idx]) {
+            return;
+        }
+    } else {
+        idx = nb_active_lights++;
+    }
+    active_lights[idx] = lobj;
+    lobj->id = HSD_Index2LightID(idx);
 }
 
 s32 HSD_LObjGetNbActive(void)
@@ -42,12 +88,15 @@ HSD_LObj* HSD_LObjGetActiveByIndex(s32 idx)
     }
 }
 
-/* ---- lobj_nm1.c ---- */
-#include "lobj_private.h"
-#undef __FILE__
-#define __FILE__ "lobj.c"
+void HSD_LObjClearActive(void)
+{
+    int i;
 
-/* ---- lobj.c ---- */
+    for (i = 0; i < MAX_GXLIGHT; i++) {
+        active_lights[i] = NULL;
+    }
+    nb_active_lights = 0;
+}
 
 HSD_LObjInfo hsdLObj = { LObjInfoInit };
 
@@ -133,9 +182,6 @@ void LObjUpdateFunc(void* obj, enum_t type, HSD_ObjData* val)
     }
 }
 
-/* ---- lobj_vector_nm.c ---- */
-
-
 static inline int LObjNormalize(Vec3* src, Vec3* dst)
 {
     if (!src || !dst) {
@@ -169,18 +215,11 @@ void HSD_LObjGetLightVector(HSD_LObj* lobj, Vec3* dir)
     }
 }
 
-/* ---- lobj_setup.c ---- */
-
-static inline u32 LObjType(HSD_LObj* lobj)
-{
-    return lobj->flags & LOBJ_TYPE_MASK;
-}
-
 void HSD_LObjSetup(HSD_LObj* lobj, GXColor color, f32 shininess)
 {
     f32 k0 = shininess;
 
-    if (lobj->flags & LOBJ_HIDDEN || LObjType(lobj) == LOBJ_AMBIENT) {
+    if (lobj->flags & LOBJ_HIDDEN || HSD_LObjGetType(lobj) == LOBJ_AMBIENT) {
         return;
     }
 
@@ -215,24 +254,10 @@ void HSD_LObjSetup(HSD_LObj* lobj, GXColor color, f32 shininess)
     }
 }
 
-/* ---- lobj_init_nm.c ---- */
-
-#include "lobj_inline.h"
-#undef HSD_LObjGetPosition
-#undef HSD_LObjGetInterest
 extern int __float_epsilon[];
 #define LOBJ_FLT_EPSILON (*(float*) __float_epsilon)
 
 /* Shared assertion strings and constants from the original lobj TU. */
-char lbl_804FC3E4[9] = "object.h";
-char lbl_804FC3F0[39] = "HSD_OBJ(o)->ref_count != HSD_OBJ_NOREF";
-char lbl_806D0D20[7] = "lobj.c";
-char lbl_806D0D28[2] = "0";
-char lbl_806D0D2C[7] = "lobj.h";
-char lbl_806D0D34[5] = "lobj";
-char lbl_806D0D3C[4] = "new";
-char LObjLoad_data_806D0D40[1] = "";
-char lbl_806D0D44[3] = "*p";
 
 HSD_LObjInfo* lobj_default_class = NULL;
 
@@ -264,6 +289,9 @@ static inline int LObjNormalizeInit(Vec3* src, Vec3* dst)
     return LObjNormalizeNoCheck(src, dst);
 }
 
+/* These three stay as file-local copies: calling the real
+ * HSD_LObjGetActiveByIndex/ByID/GetNbActive instead (each tried alone,
+ * 12-23) changes HSD_LObjSetupInit's registers. */
 static inline HSD_LObj* LObjGetActiveByIndex(int idx)
 {
     if (0 <= idx && idx < MAX_GXLIGHT - 1) {
@@ -333,7 +361,7 @@ void HSD_LObjSetupSpecularInit(Mtx pmtx)
             break;
 
         default:
-            __assert(lbl_806D0D20, 634, lbl_806D0D28);
+            __assert("lobj.c", 634, "0");
         }
         if (LObjNormalizeNoCheck(&half, &half) != 0) {
             half.x = 0.0F;
@@ -346,7 +374,7 @@ void HSD_LObjSetupSpecularInit(Mtx pmtx)
     }
 }
 
-static inline void setup_diffuse_lightobj(HSD_LObj* lobj)
+static void setup_diffuse_lightobj(HSD_LObj* lobj)
 {
     GXInitLightColor(&lobj->lightobj, lobj->color);
     lobj->hw_color = lobj->color;
@@ -360,7 +388,7 @@ static inline void setup_diffuse_lightobj(HSD_LObj* lobj)
     case LOBJ_INFINITE:
         break;
     default:
-        __assert(lbl_806D0D20, 664, lbl_806D0D28);
+        __assert("lobj.c", 664, "0");
     }
 
     if (lobj->flags & LOBJ_DIFFUSE) {
@@ -371,16 +399,14 @@ static inline void setup_diffuse_lightobj(HSD_LObj* lobj)
     }
 }
 
-extern const f32 lbl_806DCBFC;
-
-static inline void setup_spec_lightobj(HSD_LObj* lobj, Mtx mtx, s32 spec_id)
+static void setup_spec_lightobj(HSD_LObj* lobj, Mtx mtx, s32 spec_id)
 {
     f32 x;
 
     lobj->spec_id = spec_id;
     if (spec_id != 0) {
         GXInitLightColor(&lobj->spec_lightobj, lobj->color);
-        lobj->shininess = lbl_806DCBFC;
+        lobj->shininess = 50.0F;
 
         x = lobj->shininess;
 
@@ -399,14 +425,14 @@ static inline void setup_spec_lightobj(HSD_LObj* lobj, Mtx mtx, s32 spec_id)
             VECNormalize(&lobj->lvec, &lobj->lvec);
             break;
         default:
-            __assert(lbl_806D0D20, 704, lbl_806D0D28);
+            __assert("lobj.c", 704, "0");
         }
         lobj->flags |= 0x100;
         lightmask_specular |= spec_id;
     }
 }
 
-static inline void setup_infinite_lightobj(HSD_LObj* lobj, MtxPtr vmtx)
+static void setup_infinite_lightobj(HSD_LObj* lobj, MtxPtr vmtx)
 {
     Vec3 lpos;
 
@@ -424,7 +450,7 @@ static inline void setup_infinite_lightobj(HSD_LObj* lobj, MtxPtr vmtx)
     }
 }
 
-static inline void setup_point_lightobj(HSD_LObj* lobj, Mtx mtx)
+static void setup_point_lightobj(HSD_LObj* lobj, Mtx mtx)
 {
     Vec3 lpos;
 
@@ -453,7 +479,7 @@ static inline void setup_point_lightobj(HSD_LObj* lobj, Mtx mtx)
     }
 }
 
-static inline void setup_spot_lightobj(HSD_LObj* lobj, Mtx mtx)
+static void setup_spot_lightobj(HSD_LObj* lobj, Mtx mtx)
 {
     Vec3 lpos;
     Vec3 ldir;
@@ -486,45 +512,6 @@ static inline void setup_spot_lightobj(HSD_LObj* lobj, Mtx mtx)
         GXInitLightDistAttn(&lobj->lightobj, ref_dist, ref_br, dist_func);
         GXInitLightDistAttn(&lobj->spec_lightobj, ref_dist, ref_br, dist_func);
         GXInitLightSpot(&lobj->lightobj, cutoff, spot_func);
-    }
-}
-
-static inline void LObjSetup(HSD_LObj* lobj, GXColor color, f32 shininess)
-{
-    f32 k0 = shininess;
-
-    if (lobj->flags & LOBJ_HIDDEN || HSD_LObjGetType(lobj) == LOBJ_AMBIENT) {
-        return;
-    }
-
-    if ((lobj->flags & (LOBJ_DIFFUSE | LOBJ_ALPHA)) != 0) {
-        if (lobj->hw_color.r != color.r || lobj->hw_color.g != color.g ||
-            lobj->hw_color.b != color.b || lobj->hw_color.a != color.a)
-        {
-            GXInitLightColor(&lobj->lightobj, color);
-            lobj->hw_color = color;
-            lobj->flags |= LOBJ_DIFF_DIRTY;
-        }
-
-        if (lobj->flags & LOBJ_DIFF_DIRTY) {
-            GXLoadLightObjImm(&lobj->lightobj, lobj->id);
-            lobj->flags &= ~LOBJ_DIFF_DIRTY;
-        }
-    }
-
-    if (lobj->spec_id != GX_LIGHT_NULL) {
-        if (lobj->shininess != shininess) {
-            lobj->shininess = shininess;
-            k0 *= 0.5F;
-            GXInitLightAttn(&lobj->spec_lightobj, 0.0F, 0.0F, 1.0F, k0, 0.0F,
-                            1.0F - k0);
-            lobj->flags |= LOBJ_SPEC_DIRTY;
-        }
-
-        if (lobj->flags & LOBJ_SPEC_DIRTY) {
-            GXLoadLightObjImm(&lobj->spec_lightobj, lobj->spec_id);
-            lobj->flags &= ~LOBJ_SPEC_DIRTY;
-        }
     }
 }
 
@@ -615,39 +602,23 @@ void HSD_LObjSetupInit(HSD_CObj* cobj)
     for (i = 0; i < num; i++) {
         HSD_LObj* lobj = LObjGetActiveByIndex(i);
         if (lobj != NULL) {
-            LObjSetup(lobj, lobj->color, lobj->shininess);
+            HSD_LObjSetup(lobj, lobj->color, lobj->shininess);
         }
     }
 }
-
-#undef HSD_LObjGetFlags
-#undef HSD_LObjSetFlags
-#undef HSD_LObjClearFlags
-#undef HSD_LObjGetType
-#undef HSD_LObjSetActive
-#undef HSD_LObjClearActive
-#undef HSD_LObjGetPosition
-#undef HSD_LObjGetInterest
-
-/* ---- lobj_current.c ---- */
-
-extern char lbl_804FC3E4[9];
-extern char lbl_804FC3F0[39];
-extern char lbl_806D0D2C[7];
-extern char lbl_806D0D34[5];
 
 static inline void PrivateRefINC(void* o)
 {
     if (o != NULL) {
         HSD_OBJ(o)->ref_count++;
         ((HSD_OBJ(o)->ref_count != HSD_OBJ_NOREF) ? ((void) 0) :
-         __assert(lbl_804FC3E4, 93, lbl_804FC3F0));
+         __assert("object.h", 93, "HSD_OBJ(o)->ref_count != HSD_OBJ_NOREF"));
     }
 }
 
 static inline u8 PrivatePriority(HSD_LObj* lobj)
 {
-    ((lobj) ? ((void) 0) : __assert(lbl_806D0D2C, 355, lbl_806D0D34));
+    ((lobj) ? ((void) 0) : __assert("lobj.h", 355, "lobj"));
     return lobj->priority;
 }
 
@@ -748,10 +719,6 @@ HSD_LObj* HSD_LObjGetCurrentByType(u16 flags)
     return NULL;
 }
 
-/* ---- lobj_id.c ---- */
-
-extern char lbl_806D0D20[7];
-extern char lbl_806D0D28[2];
 u32 HSD_LightID2Index(GXLightID id)
 {
     u32 index;
@@ -784,13 +751,11 @@ u32 HSD_LightID2Index(GXLightID id)
         index = 8;
         break;
     default:
-        __assert(lbl_806D0D20, 1192, lbl_806D0D28);
+        __assert("lobj.c", 1192, "0");
         break;
     }
     return index;
 }
-
-/* ---- lobj_index.c ---- */
 
 s32 HSD_Index2LightID(u32 index)
 {
@@ -818,35 +783,6 @@ s32 HSD_Index2LightID(u32 index)
     }
 }
 
-/* ---- lobj_position.c ---- */
-
-static inline void PrivateHSD_LObjUnrefThis(HSD_LObj* lobj)
-{
-    if (lobj != NULL && ref_DEC(lobj)) {
-        hsdDelete(lobj);
-    }
-}
-
-static inline void PrivateHSD_LObjDeleteCurrent(HSD_LObj* lobj)
-{
-    if (lobj != NULL) {
-        HSD_SList** p;
-        for (p = &current_lights; *p != NULL; p = &(*p)->next) {
-            if ((*p)->data == lobj) {
-                int i;
-                for (i = 0; i < MAX_GXLIGHT; i++) {
-                    if (lobj == active_lights[i]) {
-                        active_lights[i] = NULL;
-                    }
-                }
-                *p = HSD_SListRemove(*p);
-                PrivateHSD_LObjUnrefThis(lobj);
-                return;
-            }
-        }
-    }
-}
-
 void HSD_LObjRemoveAll(HSD_LObj* lobj)
 {
     HSD_LObj* next;
@@ -855,8 +791,8 @@ void HSD_LObjRemoveAll(HSD_LObj* lobj)
     cur = lobj;
     while (cur != NULL) {
         next = cur->next;
-        PrivateHSD_LObjDeleteCurrent(cur);
-        PrivateHSD_LObjUnrefThis(cur);
+        HSD_LObjDeleteCurrent(cur);
+        HSD_LObjUnrefThis(cur);
         cur = next;
     }
 }
@@ -879,33 +815,17 @@ bool HSD_LObjGetInterest(HSD_LObj* lobj, Vec3* interest)
     return false;
 }
 
-/* ---- lobj_load.c ---- */
-
-extern char lbl_806D0D20[7];
-extern char lbl_806D0D3C[4];
-extern char LObjLoad_data_806D0D40[1];
-extern char lbl_806D0D44[3];
-extern char lbl_804FC480[];
-
-static inline void PrivateHSD_LObjSetFlags(HSD_LObj* lobj, u32 flags)
-{
-    if (lobj == NULL) {
-        return;
-    }
-    lobj->flags |= flags;
-}
-
-static inline void PrivateHSD_LObjSetColor(HSD_LObj* lobj, GXColor color)
+void HSD_LObjSetColor(HSD_LObj* lobj, GXColor color)
 {
     lobj->color = color;
 }
 
-static inline void PrivateHSD_LObjGetColor(HSD_LObj* lobj, GXColor* color)
+void HSD_LObjGetColor(HSD_LObj* lobj, GXColor* color)
 {
     *color = lobj->color;
 }
 
-static inline void PrivateHSD_LObjSetSpot(HSD_LObj* lobj, f32 cutoff, s32 point_func)
+void HSD_LObjSetSpot(HSD_LObj* lobj, f32 cutoff, s32 point_func)
 {
     if (lobj != NULL) {
         lobj->u.point.cutoff = cutoff;
@@ -913,7 +833,7 @@ static inline void PrivateHSD_LObjSetSpot(HSD_LObj* lobj, f32 cutoff, s32 point_
     }
 }
 
-static inline void PrivateHSD_LObjSetDistAttn(HSD_LObj* lobj, f32 ref_dist, f32 ref_br,
+void HSD_LObjSetDistAttn(HSD_LObj* lobj, f32 ref_dist, f32 ref_br,
                          s32 dist_func)
 {
     if (lobj != NULL) {
@@ -923,7 +843,7 @@ static inline void PrivateHSD_LObjSetDistAttn(HSD_LObj* lobj, f32 ref_dist, f32 
     }
 }
 
-static inline void PrivateHSD_LObjSetAttnA(HSD_LObj* lobj, f32 a0, f32 a1, f32 a2)
+void HSD_LObjSetAttnA(HSD_LObj* lobj, f32 a0, f32 a1, f32 a2)
 {
     if (lobj == NULL) {
         return;
@@ -934,7 +854,7 @@ static inline void PrivateHSD_LObjSetAttnA(HSD_LObj* lobj, f32 a0, f32 a1, f32 a
     lobj->u.attn.a2 = a2;
 }
 
-static inline void PrivateHSD_LObjSetAttnK(HSD_LObj* lobj, f32 k0, f32 k1, f32 k2)
+void HSD_LObjSetAttnK(HSD_LObj* lobj, f32 k0, f32 k1, f32 k2)
 {
     if (lobj == NULL) {
         return;
@@ -945,26 +865,59 @@ static inline void PrivateHSD_LObjSetAttnK(HSD_LObj* lobj, f32 k0, f32 k1, f32 k
     lobj->u.attn.k2 = k2;
 }
 
-static inline void PrivateHSD_LObjSetAttn(HSD_LObj* lobj, f32 a0, f32 a1, f32 a2, f32 k0, f32 k1,
+void HSD_LObjSetAttn(HSD_LObj* lobj, f32 a0, f32 a1, f32 a2, f32 k0, f32 k1,
                      f32 k2)
 {
-    PrivateHSD_LObjSetAttnA(lobj, a0, a1, a2);
-    PrivateHSD_LObjSetAttnK(lobj, k0, k1, k2);
+    HSD_LObjSetAttnA(lobj, a0, a1, a2);
+    HSD_LObjSetAttnK(lobj, k0, k1, k2);
 }
 
-static inline HSD_LObjInfo* PrivateHSD_LObjGetDefaultClass(void)
+/* HSD_LObjSetPosition, HSD_LObjSetInterest and HSD_LObjSetDefaultClass have
+ * no caller in this game and the linker drops them; their asserts are the
+ * unit's "lobj->position", "lobj->interest" and "hsdIsDescendantOf" strings
+ * (line numbers: the melee source's plus 22, as for HSD_LObjAlloc). */
+void HSD_LObjSetPosition(HSD_LObj* lobj, Vec3* position)
+{
+    ((lobj) ? ((void) 0) : __assert("lobj.c", 1391, "lobj"));
+    if (lobj->position == NULL) {
+        lobj->position = HSD_WObjAlloc();
+        ((lobj->position) ? ((void) 0) : __assert("lobj.c", 1394, "lobj->position"));
+    }
+    HSD_WObjSetPosition(lobj->position, position);
+}
+
+void HSD_LObjSetInterest(HSD_LObj* lobj, Vec3* interest)
+{
+    ((lobj) ? ((void) 0) : __assert("lobj.c", 1427, "lobj"));
+    if (lobj->interest == NULL) {
+        lobj->interest = HSD_WObjAlloc();
+        ((lobj->interest) ? ((void) 0) : __assert("lobj.c", 1430, "lobj->interest"));
+    }
+    HSD_WObjSetPosition(lobj->interest, interest);
+}
+
+void HSD_LObjSetDefaultClass(HSD_LObjInfo* info)
+{
+    if (info != NULL) {
+        ((hsdIsDescendantOf(info, &hsdLObj)) ? ((void) 0)
+             : __assert("lobj.c", 1442, "hsdIsDescendantOf(info, &hsdLObj)"));
+    }
+    lobj_default_class = info;
+}
+
+HSD_LObjInfo* HSD_LObjGetDefaultClass(void)
 {
     return lobj_default_class ? lobj_default_class : &hsdLObj;
 }
 
-static inline HSD_LObj* PrivateHSD_LObjAlloc(void)
+HSD_LObj* HSD_LObjAlloc(void)
 {
-    HSD_LObj* new = hsdNew(&PrivateHSD_LObjGetDefaultClass()->parent.parent);
-    ((new) ? ((void) 0) : __assert(lbl_806D0D20, 1500, lbl_806D0D3C));
+    HSD_LObj* new = hsdNew(&HSD_LObjGetDefaultClass()->parent.parent);
+    ((new) ? ((void) 0) : __assert("lobj.c", 1500, "new"));
     return new;
 }
 
-static inline HSD_WObj* PrivateHSD_LObjGetPositionWObj(HSD_LObj* lobj)
+HSD_WObj* HSD_LObjGetPositionWObj(HSD_LObj* lobj)
 {
     if (lobj != NULL) {
         return lobj->position;
@@ -972,7 +925,7 @@ static inline HSD_WObj* PrivateHSD_LObjGetPositionWObj(HSD_LObj* lobj)
     return NULL;
 }
 
-static inline HSD_WObj* PrivateHSD_LObjGetInterestWObj(HSD_LObj* lobj)
+HSD_WObj* HSD_LObjGetInterestWObj(HSD_LObj* lobj)
 {
     if (lobj != NULL) {
         return lobj->interest;
@@ -980,7 +933,7 @@ static inline HSD_WObj* PrivateHSD_LObjGetInterestWObj(HSD_LObj* lobj)
     return NULL;
 }
 
-static inline void PrivateHSD_LObjSetPositionWObj(HSD_LObj* lobj, HSD_WObj* wobj)
+void HSD_LObjSetPositionWObj(HSD_LObj* lobj, HSD_WObj* wobj)
 {
     if (lobj == NULL) {
         return;
@@ -990,7 +943,7 @@ static inline void PrivateHSD_LObjSetPositionWObj(HSD_LObj* lobj, HSD_WObj* wobj
     lobj->position = wobj;
 }
 
-static inline void PrivateHSD_LObjSetInterestWObj(HSD_LObj* lobj, HSD_WObj* wobj)
+void HSD_LObjSetInterestWObj(HSD_LObj* lobj, HSD_WObj* wobj)
 {
     if (lobj == NULL) {
         return;
@@ -1002,45 +955,45 @@ static inline void PrivateHSD_LObjSetInterestWObj(HSD_LObj* lobj, HSD_WObj* wobj
 
 int LObjLoad(HSD_LObj* lobj, HSD_LightDesc* ldesc)
 {
-    PrivateHSD_LObjSetColor(lobj, ldesc->color);
-    PrivateHSD_LObjSetFlags(lobj, ldesc->flags);
+    HSD_LObjSetColor(lobj, ldesc->color);
+    HSD_LObjSetFlags(lobj, ldesc->flags);
     switch (ldesc->flags & LOBJ_TYPE_MASK) {
     case LOBJ_AMBIENT:
         break;
     case LOBJ_INFINITE:
-        PrivateHSD_LObjSetPositionWObj(lobj, HSD_WObjLoadDesc(ldesc->position));
+        HSD_LObjSetPositionWObj(lobj, HSD_WObjLoadDesc(ldesc->position));
         break;
     case LOBJ_POINT:
-        PrivateHSD_LObjSetPositionWObj(lobj, HSD_WObjLoadDesc(ldesc->position));
+        HSD_LObjSetPositionWObj(lobj, HSD_WObjLoadDesc(ldesc->position));
         if (ldesc->attnflags & LOBJ_LIGHT_ATTN) {
-            PrivateHSD_LObjSetFlags(lobj, LOBJ_RAW_PARAM);
-            PrivateHSD_LObjSetAttnK(lobj, ldesc->u.attn->k0, ldesc->u.attn->k1,
+            HSD_LObjSetFlags(lobj, LOBJ_RAW_PARAM);
+            HSD_LObjSetAttnK(lobj, ldesc->u.attn->k0, ldesc->u.attn->k1,
                              ldesc->u.attn->k2);
         } else {
-            PrivateHSD_LObjSetDistAttn(lobj, ldesc->u.point->ref_dist,
+            HSD_LObjSetDistAttn(lobj, ldesc->u.point->ref_dist,
                                 ldesc->u.point->ref_br,
                                 ldesc->u.point->dist_func);
         }
         break;
     case LOBJ_SPOT:
-        PrivateHSD_LObjSetPositionWObj(lobj, HSD_WObjLoadDesc(ldesc->position));
-        PrivateHSD_LObjSetInterestWObj(lobj, HSD_WObjLoadDesc(ldesc->interest));
+        HSD_LObjSetPositionWObj(lobj, HSD_WObjLoadDesc(ldesc->position));
+        HSD_LObjSetInterestWObj(lobj, HSD_WObjLoadDesc(ldesc->interest));
         if (ldesc->attnflags & LOBJ_LIGHT_ATTN) {
-            PrivateHSD_LObjSetFlags(lobj, LOBJ_RAW_PARAM);
-            PrivateHSD_LObjSetAttn(lobj, ldesc->u.attn->a0, ldesc->u.attn->a1,
+            HSD_LObjSetFlags(lobj, LOBJ_RAW_PARAM);
+            HSD_LObjSetAttn(lobj, ldesc->u.attn->a0, ldesc->u.attn->a1,
                             ldesc->u.attn->a2, ldesc->u.attn->k0,
                             ldesc->u.attn->k1, ldesc->u.attn->k2);
         } else {
-            PrivateHSD_LObjSetDistAttn(lobj, ldesc->u.spot->ref_dist,
+            HSD_LObjSetDistAttn(lobj, ldesc->u.spot->ref_dist,
                                 ldesc->u.spot->ref_br,
                                 ldesc->u.spot->dist_func);
-            PrivateHSD_LObjSetSpot(lobj, ldesc->u.spot->cutoff,
+            HSD_LObjSetSpot(lobj, ldesc->u.spot->cutoff,
                             ldesc->u.spot->spot_func);
         }
         break;
     default:
-        OSReport(lbl_804FC480, ldesc->flags);
-        HSD_Panic(lbl_806D0D20, 1632, LObjLoad_data_806D0D40);
+        OSReport("unexpected lightdesc flags (%x)\n", ldesc->flags);
+        HSD_Panic("lobj.c", 1632, "");
         break;
     }
     return 0;
@@ -1056,10 +1009,10 @@ HSD_LObj* HSD_LObjLoadDesc(HSD_LightDesc* ldesc)
         if (!ldesc->class_name ||
             !(info = hsdSearchClassInfo(ldesc->class_name)))
         {
-            *p = PrivateHSD_LObjAlloc();
+            *p = HSD_LObjAlloc();
         } else {
             *p = hsdNew(info);
-            ((*p) ? ((void) 0) : __assert(lbl_806D0D20, 1666, lbl_806D0D44));
+            ((*p) ? ((void) 0) : __assert("lobj.c", 1666, "*p"));
         }
         HSD_LOBJ_METHOD(*p)->load(*p, ldesc);
         p = &(*p)->next;
@@ -1076,8 +1029,8 @@ void LObjRelease(HSD_Class* o)
     u8 _[8];
 
     HSD_AObjRemove(lobj->aobj);
-    HSD_WObjUnref(PrivateHSD_LObjGetPositionWObj(lobj));
-    HSD_WObjUnref(PrivateHSD_LObjGetInterestWObj(lobj));
+    HSD_WObjUnref(HSD_LObjGetPositionWObj(lobj));
+    HSD_WObjUnref(HSD_LObjGetInterestWObj(lobj));
 
     HSD_OBJECT_PARENT_INFO(&hsdLObj)->release(o);
 }
@@ -1093,17 +1046,9 @@ void LObjAmnesia(HSD_ClassInfo* info)
     HSD_OBJECT_PARENT_INFO(&hsdLObj)->amnesia(info);
 }
 
-/* ---- lobj_load_nm.c ---- */
-
 extern int LObjLoad(HSD_LObj*, HSD_LightDesc*);
 extern void LObjRelease(HSD_Class*);
 extern void LObjAmnesia(HSD_ClassInfo*);
-/* Shared strings used by the light position, load and class routines. */
-char lbl_804FC43C[0x44] =
-    "lobj->position\0\0"
-    "lobj->interest\0\0"
-    "hsdIsDescendantOf(info, &hsdLObj)";
-char lbl_804FC480[33] = "unexpected lightdesc flags (%x)\n";
 
 void LObjInfoInit(void)
 {

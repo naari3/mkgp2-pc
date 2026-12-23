@@ -1,4 +1,5 @@
 #include "game/sprite/Sprite.h"
+#include "game/TCPConn.h"
 #include "game/clsound/ClSound.h"
 #include "game/FlowDispatcher_private.h"
 
@@ -119,7 +120,6 @@ int clRom_GetActiveCount();
 int cLNormal3DWrap_Mgr_GetPeakActiveCount();
 void MemoryHeap_GetStats(void *, int *, int *, int *);
 #include "game/OSAlloc_Game.h"
-extern const char *const lbl_806D2260;
 extern PlayerData g_playerData;
 void DebugOverlay_DumpPcbState();
 void DebugOverlay_KartPhysicsForLocalPlayer();
@@ -258,21 +258,15 @@ extern "C" void DebugOverlay_Dispatch(FlowDispatcher *self)
 
 #include "game/types/FlowDispatcher.h"
 
-/* 0x8002C554: deleting destructor of the flow dispatcher. */
-extern "C" FlowDispatcher *FlowDispatcher_Dtor(FlowDispatcher *self, short flag)
+/* 0x8002C554, linked as FlowDispatcher_Dtor (main.c calls it by that name). */
+FlowDispatcher::~FlowDispatcher()
 {
-    if (self != 0) {
-        if (self->current != 0) {
-            delete self->current;
-        }
-        if (self->menu != 0) {
-            delete self->menu;
-        }
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
-        }
+    if (current != 0) {
+        delete current;
     }
-    return self;
+    if (menu != 0) {
+        delete menu;
+    }
 }
 
 /* ---- MainGameLoop.cpp ---- */
@@ -292,7 +286,6 @@ int Vtable_CallSlot2(FlowObject *);
 void GXDrawDone();
 void Flow_TransitionTo(FlowDispatcher *, int);
 void DebugOverlay_Dispatch(FlowDispatcher *);
-void Timer_Decrement();
 #include "game/PCBCheck.h"
 unsigned char ServiceButton_Handler();
 void Profiler_ResetWriteIndex();

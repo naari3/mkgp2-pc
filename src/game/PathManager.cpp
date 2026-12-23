@@ -3,6 +3,7 @@
  * class layout; the constructor at the end is the class member. */
 extern "C" {
 #include "game/types/PathSlot.h"
+#include "game/types/clCarObject.h"
 #include "game/GameIds.h"
 #include "game/PathManager_UpdateAllPrivate.h"
 #include "game/types/PathParticipant.h"
@@ -180,10 +181,8 @@ void *PathManager_GetEntrySubStruct(void *self, int kartIndex) {
 /*
  * PathManager_RefreshFinishPositions @ 0x8003B668 (size 0x5C).
  *
- * 1-fn loop over the 8 player slots of a PathManager (per-slot stride 0x98).
- * For each slot whose field 0x14 (active flag, signed) is >= 0, fetches an
- * id from the KartItem at field 0xA0 via KartItem_GetOrAssignId (still named
- * KartItem_GetOrAssignId in symbols.txt) and stores it into field 0x68.
+ * For each of the 8 path entries that is on a node (node >= 0), stores
+ * KartItem_GetOrAssignId of its kart as the entry's rank.
  *
  * Singleton dtk reversed-extab group `auto_PathManager_RefreshF_text` — the
  * function has an extab/extabindex entry (Large Frame: Yes / Saved GPR
@@ -194,19 +193,15 @@ void *PathManager_GetEntrySubStruct(void *self, int kartIndex) {
 
 extern int KartItem_GetOrAssignId(void *kartItem);
 
-void PathManager_RefreshFinishPositions(int self) {
-    int cursor;
+void PathManager_RefreshFinishPositions(PathManager *self) {
     int playerIdx;
 
-    cursor = self;
     playerIdx = 0;
     do {
-        if (*(int *)(cursor + 0x14) >= 0) {
-            *(int *)(cursor + 0x68) =
-                KartItem_GetOrAssignId(*(void **)(cursor + 0xA0));
+        if (self->entries[playerIdx].node >= 0) {
+            self->entries[playerIdx].rank = KartItem_GetOrAssignId(self->entries[playerIdx].kart);
         }
         playerIdx++;
-        cursor += 0x98;
     } while (playerIdx < 8);
 }
 
@@ -261,7 +256,7 @@ static inline void UpdateRankFeedback(UpdateManager *self, PathEntry *own)
                         distance = ParticipantDistance(slot, (UpdateManager *)((char *)self + otherIndex*0x98));
                     }
                     if (distance > 800.0f) {
-                        CoinEvent_PlayAlternatingSE(feedbackEntry->item);
+                        feedbackEntry->item->PlayCoinSE();
                         feedbackEntry->rankImproved = 0;
                     }
                     break;
@@ -416,7 +411,7 @@ int PathManager_UpdateAll(UpdateManager *self)
                 if (e->lap+1 < 10) e->lapTimes[e->lap+1] = FRAME_TIME*(1.0f-t);
                 if (0.0f == e->bestLap || e->lapTimes[e->lap] < e->bestLap) {
                     e->bestLap = e->lapTimes[e->lap];
-                    if (e->item) CoinEvent_PlaySE_0x13(e->item);
+                    if (e->item) e->item->PlayCoinMissSE();
                 }
                 e->lap++;
                 if (g_gameMode == GAMEMODE_VS && g_isCommHost) CommBroadcast_SetKartLap(e->kart->raceSlot,(signed char)e->lap);
@@ -425,9 +420,9 @@ int PathManager_UpdateAll(UpdateManager *self)
                     if (e->kart->rank == 0) KartMovement_ResetOnGoal(e->kart);
                     else KartMovement_ResetOnTimeout(e->kart);
                     if (e->item && !e->kart->localPlayer) {
-                        KartItem_OnFallOffOrDeath(e->item);
+                        e->item->OnFallOff();
                         CoinJumpFlasher_SetArmed(e->item,0);
-                        CoinEvent_PlayResultSE(e->item,e->rank);
+                        e->item->PlayCoinResultSE(e->rank);
                     }
                     KartItem_SetGoalReached(e->kart,1);
                 } else if (e->kart->slot >= 0 && e->kart->slot <= 3 && e->lap-1 == self->bonusLap) {
@@ -560,24 +555,23 @@ void Path_ResetCursorForKart(PathManager *self, int kart)
     }
 }
 
-/* PathManager_RegisterCarObject @ 0x8003CF44: claim a path participant slot
+/* PathManager::RegisterCarObject @ 0x8003CF44: claim a path participant slot
  * (first free one when slot == -1) for a car and reset its progress.
  * The free-slot search is a plain loop; mwcc fully unrolls it. */
 
 void KartItem_SetParticipantIndex(void *kart, int slot);
 
-int PathManager_RegisterCarObject(PathManager *self, float *px, float *py, float *pz, void *obj,
-                                  void *kart, int slot)
+int PathManager::RegisterCarObject(float *px, float *py, float *pz, void *obj, void *kart, int slot)
 {
     PathEntry *e;
 
-    if (PathManager_HasPathLoaded(self) == 0) {
+    if (PathManager_HasPathLoaded(this) == 0) {
         return -1;
     }
     if (slot == -1) {
         int i;
         for (i = 0; i < 8; i++) {
-            if (self->entries[i].node < 0) {
+            if (this->entries[i].node < 0) {
                 slot = i;
                 break;
             }
@@ -586,9 +580,9 @@ int PathManager_RegisterCarObject(PathManager *self, float *px, float *py, float
     if (slot == -1) {
         return -1;
     }
-    e = &self->entries[slot];
-    self->bonusLap = 0;
-    e->node = Waypoint_FindBestAhead(self, 0, 0, 3, *px, *py, *pz, &e->distance);
+    e = &this->entries[slot];
+    this->bonusLap = 0;
+    e->node = Waypoint_FindBestAhead(this, 0, 0, 3, *px, *py, *pz, &e->distance);
     e->unused08 = 0;
     e->px = px;
     e->py = py;
@@ -602,7 +596,7 @@ int PathManager_RegisterCarObject(PathManager *self, float *px, float *py, float
     e->unused44 = 0;
     e->crossedEnd = 1;
     e->progress = 0;
-    e->maxProgress = Path_GetTotalCount(self);
+    e->maxProgress = Path_GetTotalCount(this);
     e->lap = -1;
     e->rank = -1;
     e->unused5C = -1;
@@ -612,7 +606,7 @@ int PathManager_RegisterCarObject(PathManager *self, float *px, float *py, float
     e->totalTime = 0.0f;
     e->unused78 = 0;
     e->pathVariant = 0;
-    e->item = obj;
+    e->item = (clCarObject *)obj;
     e->kart = (struct KartDriver *)kart;
     for (int i = 0; i < 10; i++) {
         e->lapTimes[i] = 0.0f;
@@ -637,7 +631,7 @@ PathManager::~PathManager()
  * manager embeds the path cursor at offset 0 (PathCursor_InitFromPath /
  * PathCursor_Free); types/PathManager.h has the layout. */
 
-PathManager::PathManager(void *pathKey, CarObject *car, void *driver, float *x, float *y, float *z) : cursor(0)
+PathManager::PathManager(void *pathKey, clCarObject *car, void *driver, float *x, float *y, float *z) : cursor(0)
 {
     DetachAll();
     DetachAll();

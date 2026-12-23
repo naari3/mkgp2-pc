@@ -12,15 +12,10 @@
 #include "game/types/size_t.h"
 
 /* A kart's item box pickup (clItemBoxResponder.cpp). */
-struct clItemBoxResponder;
+#include "game/types/clItemBoxResponder.h"
 
 extern "C" {
-bool clItemBox_IsPickedUp(clItemBox *box);
-void clItemBox_ResetTimer(clItemBox *box);
-float *clItemBoxResponder_GetBoundPosVec3(clItemBoxResponder *responder);
-unsigned char clItemBoxResponder_IsCmdSlotFree(clItemBoxResponder *responder);
 void clItemBoxResponder_CmdGetWorldPos(clItemBoxResponder *responder, float *x, float *y, float *z);
-void clItemBoxResponder_CmdSlotCountdown(clItemBoxResponder *responder);
 void clItemBoxManager_Bind(int index);
 void clItemBoxManager_UnbindCurrent(void);
 void clItemBoxManager_TeardownAssets(void);
@@ -41,16 +36,13 @@ public:
     std::list<clItemBoxResponder *> responders;
     std::list<clItemBox *> boxes;
     unsigned char active;
+
+    void Draw_Inner();
+    void Update_Inner();
 };
 
-extern "C" void clItemBoxManager_Update_Inner(clItemBoxManager *self);
-extern "C" void clItemBoxManager_Draw_Inner(clItemBoxManager *self);
 
-struct BoxVec3 {
-    float x, y, z;
-    BoxVec3(float a, float b, float c) : x(a), y(b), z(c) {}
-    ~BoxVec3() {}
-};
+#include "game/types/Vec3c.h"
 
 static inline clItemBoxManager *clItemBoxManager_Get(void)
 {
@@ -68,33 +60,32 @@ extern "C" clItemBoxManager *clItemBoxManager_GetOrCreate(void *table)
 extern "C" void clItemBoxManager_Update(clItemBoxManager *self)
 {
     ScopedTimer timer(0x24);
-    clItemBoxManager_Update_Inner(self);
+    self->Update_Inner();
 }
 
-extern "C" void clItemBoxManager_Update_Inner(clItemBoxManager *self)
-{
-    if (!self->active) {
+void clItemBoxManager::Update_Inner() {
+    if (!this->active) {
         return;
     }
-    if (self->boxes.empty()) {
+    if (this->boxes.empty()) {
         return;
     }
-    for (std::list<clItemBox *>::iterator it = self->boxes.begin(); it != self->boxes.end(); ++it) {
+    for (std::list<clItemBox *>::iterator it = this->boxes.begin(); it != this->boxes.end(); ++it) {
         clItemBox *box = *it;
         if (static_cast<unsigned char>(box->Tick()) != 1) {
             continue;
         }
-        for (std::list<clItemBoxResponder *>::iterator rt = self->responders.begin(); rt != self->responders.end(); ++rt) {
+        for (std::list<clItemBoxResponder *>::iterator rt = this->responders.begin(); rt != this->responders.end(); ++rt) {
             clItemBoxResponder *responder = *rt;
-            float *p = clItemBoxResponder_GetBoundPosVec3(responder);
-            BoxVec3 d(p[0], p[1], p[2]);
+            float *p = responder->GetBoundPosVec3();
+            Vec3c d(p[0], p[1], p[2]);
             d.x -= box->position.x;
             d.y -= box->position.y;
             d.z -= box->position.z;
             if (d.x * d.x + d.y * d.y + d.z * d.z < 225.0f) {
-                if (clItemBox_IsPickedUp(box) == 1) {
-                    clItemBox_ResetTimer(box);
-                } else if (clItemBoxResponder_IsCmdSlotFree(responder) == 1) {
+                if (box->IsPickedUp() == 1) {
+                    box->ResetTimer();
+                } else if (responder->IsCmdSlotFree() == 1) {
                     float x, y, z;
                     clItemBoxResponder_CmdGetWorldPos(responder, &x, &y, &z);
                     box->TransitionToDebris(x, y, z);
@@ -103,35 +94,34 @@ extern "C" void clItemBoxManager_Update_Inner(clItemBoxManager *self)
             }
         }
     }
-    for (std::list<clItemBoxResponder *>::iterator rt = self->responders.begin(); rt != self->responders.end(); ++rt) {
-        clItemBoxResponder_CmdSlotCountdown(*rt);
+    for (std::list<clItemBoxResponder *>::iterator rt = this->responders.begin(); rt != this->responders.end(); ++rt) {
+        (*rt)->CmdSlotCountdown();
     }
 }
 
 extern "C" void clItemBoxManager_Draw(clItemBoxManager *self)
 {
     ScopedTimer timer(0x24);
-    clItemBoxManager_Draw_Inner(self);
+    self->Draw_Inner();
 }
 
-extern "C" void clItemBoxManager_Draw_Inner(clItemBoxManager *self)
-{
-    if (self->boxes.empty()) {
+void clItemBoxManager::Draw_Inner() {
+    if (this->boxes.empty()) {
         return;
     }
-    std::list<clItemBox *>::iterator end = self->boxes.end();
+    std::list<clItemBox *>::iterator end = this->boxes.end();
     clItemBoxManager_Bind(0);
-    for (std::list<clItemBox *>::iterator it = self->boxes.begin(); it != end; ++it) {
+    for (std::list<clItemBox *>::iterator it = this->boxes.begin(); it != end; ++it) {
         (*it)->Draw();
     }
     clItemBoxManager_UnbindCurrent();
     clItemBoxManager_Bind(1);
-    for (std::list<clItemBox *>::iterator it = self->boxes.begin(); it != end; ++it) {
+    for (std::list<clItemBox *>::iterator it = this->boxes.begin(); it != end; ++it) {
         (*it)->Draw();
     }
     clItemBoxManager_UnbindCurrent();
     clItemBoxManager_Bind(2);
-    for (std::list<clItemBox *>::iterator it = self->boxes.begin(); it != end; ++it) {
+    for (std::list<clItemBox *>::iterator it = this->boxes.begin(); it != end; ++it) {
         (*it)->Draw();
     }
     clItemBoxManager_UnbindCurrent();

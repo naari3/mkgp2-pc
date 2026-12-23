@@ -1,6 +1,6 @@
 --- a/src/game/CardCreate_Page.cpp
 +++ b/src/game/CardCreate_Page.cpp
-@@ -1000,7 +1000,9 @@ unsigned char CardRW_ErrorDisplay(TestPage *self, unsigned char draw, unsigned c
+@@ -966,7 +966,9 @@ C_REGION_BEGIN
   * of the card pages has its pool slot right after CardRW_ErrorDisplay's
   * messages, ahead of every page that prints it, so a routine generated
   * between the two used it first; this one stands in for it. */
@@ -9,4 +9,4 @@
 +C_REGION_END
  
  /* ==== game/UI_PageDispatcher.c (0x800668fc) ==== */
- C_REGION_BEGIN
+ int BackupMemoryInitialize_Page(TestPage *, int, int);

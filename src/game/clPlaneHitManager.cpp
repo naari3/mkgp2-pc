@@ -9,52 +9,38 @@
  * -inline deferred: the definitions are in reverse address order. It owns
  * .rodata 0x80311BA8..0x80311C50, .data 0x803FE0A0..0x803FE0C8 and .sdata
  * 0x806CEF88..0x806CEF98; the compiler emits the class names, RTTI, base
- * list and both vtables. Under -sym on the header functions (FacePtrVec
- * and its helpers, ~teSingleton) follow the file's .text; the constructor
+ * list and both vtables. Under -sym on the header functions (Vec3c(),
+ * the vector's destructor, insert and reserve, ~teSingleton) follow the
+ * file's .text; the constructor
  * leaves its inline callees and cleanup destructors pending, and they are
  * flushed in reverse order of reference (docs/notes/rtti_classes.md).
  */
 #include "game/types/size_t.h"
 #include "game/MathInline.h"
 #include "game/types/SpecialFaceSource.h"
-struct SpecialFaceVec {
-    float x, y, z;
-    SpecialFaceVec();
-    ~SpecialFaceVec() {}
-};
+/* This unit holds the linked copy of Vec3c's empty constructor (0x8007C5DC):
+ * under -sym on it and the vector's destructor follow the unit's own
+ * functions, ahead of <vector>'s insert and reserve. */
+#include "game/types/Vec3c.h"
 struct SpecialFaceNative {
     SpecialFaceSource source;
-    SpecialFaceVec normal;
+    Vec3c normal;
     float distance;
-    SpecialFaceVec edges[4];
+    Vec3c edges[4];
     float minX, maxX, minZ, maxZ;
     SpecialFaceNative(const SpecialFaceSource *);
 };
 extern "C" void SpecialFace_BuildPlaneAndEdges(SpecialFaceNative *, const SpecialFaceSource *);
-#include "game/WarpZoneInsertPrivate.h"
+#include <vector>
 #include "game/singleton.h"
 
 void operator delete(void *) throw();
 
-extern "C" {
-void PtrVec_InsertFill(void *, SpecialFaceNative **, unsigned int, SpecialFaceNative **);
-}
 
-#include "game/FacePtrVec.h"
-
-class clPlaneHitManager;
-#include "game/types/teSingleton.h"
-
-
-class clPlaneHitManager : public teSingleton<clPlaneHitManager> {
-public:
-    FacePtrVec faces;
-    clPlaneHitManager(FaceSourceGroup *, int);
-    virtual ~clPlaneHitManager();
-};
+#include "game/types/clPlaneHitManager.h"
 
 struct FaceRaySegment {
-    SpecialFaceVec endpoints[2];
+    Vec3c endpoints[2];
     Vec3f delta;
     FaceRaySegment() {}
     ~FaceRaySegment();
@@ -67,7 +53,6 @@ unsigned char SpecialFaceMesh_Raycast(clPlaneHitManager *, const Vec3f *,
                                     const Vec3f *, Vec3f *, Vec3f *);
 }
 
-SpecialFaceVec::SpecialFaceVec() {}
 
 extern "C" void clPlaneHitManager_Create(FaceSourceGroup *src, int extra) {
     clPlaneHitManager *mesh = SINGLETON_INSTANCE(teSingleton<clPlaneHitManager>::ms_instance);
@@ -76,7 +61,7 @@ extern "C" void clPlaneHitManager_Create(FaceSourceGroup *src, int extra) {
 
 extern "C" unsigned char SpecialFaceMesh_AddFace(clPlaneHitManager *self, const SpecialFaceSource *src) {
     SpecialFaceNative *face = new SpecialFaceNative(src);
-    PtrVec_InsertFill(&self->faces, self->faces.data + self->faces.count, 1, &face);
+    self->faces.push_back(face);
     return 1;
 }
 
@@ -87,7 +72,7 @@ extern "C" unsigned char SpecialFaceMesh_RaycastThunk(clPlaneHitManager *self,
 
 FaceRaySegment::~FaceRaySegment() {}
 
-static inline void NormalizeFaceVector(SpecialFaceVec &v) {
+static inline void NormalizeFaceVector(Vec3c &v) {
     float yy = v.y * v.y;
     float xx = v.x * v.x;
     float zz = v.z * v.z;
@@ -103,7 +88,7 @@ static inline void NormalizeFaceVector(SpecialFaceVec &v) {
     }
 }
 
-static inline void CrossRayEdge(SpecialFaceVec &cross, const SpecialFaceVec &edge,
+static inline void CrossRayEdge(Vec3c &cross, const Vec3c &edge,
                                 float dx, float dy, float dz) {
     float edgeZ = edge.z, edgeY = edge.y;
     cross.x = edge.x;
@@ -126,7 +111,7 @@ extern "C" unsigned char SpecialFace_RaycastSegment(SpecialFaceNative *self,
     float normalX = self->normal.x, normalY = self->normal.y, normalZ = self->normal.z;
     if (normalX * ray->delta.x + normalY * ray->delta.y + normalZ * ray->delta.z > 0.0f) return 0;
     float startY = ray->endpoints[0].y, startZ = ray->endpoints[0].z;
-    SpecialFaceVec a;
+    Vec3c a;
     a.x = ray->endpoints[0].x;
     a.y = startY;
     a.z = startZ;
@@ -134,7 +119,7 @@ extern "C" unsigned char SpecialFace_RaycastSegment(SpecialFaceNative *self,
     a.y -= self->source.vertices[0].y;
     a.z -= self->source.vertices[0].z;
     float endY = ray->endpoints[1].y, endZ = ray->endpoints[1].z;
-    SpecialFaceVec b;
+    Vec3c b;
     b.x = ray->endpoints[1].x;
     b.y = endY;
     b.z = endZ;
@@ -157,10 +142,10 @@ extern "C" unsigned char SpecialFace_RaycastSegment(SpecialFaceNative *self,
         dirY = ray->delta.y;
         originZ = ray->endpoints[0].z;
         originY = ray->endpoints[0].y;
-        const SpecialFaceVec *edge = (const SpecialFaceVec *)((const char *)vertex + sizeof(SpecialFaceSource) + sizeof(SpecialFaceVec) + sizeof(float));
-        SpecialFaceVec cross;
+        const Vec3c *edge = (const Vec3c *)((const char *)vertex + sizeof(SpecialFaceSource) + sizeof(Vec3c) + sizeof(float));
+        Vec3c cross;
         CrossRayEdge(cross, *edge, dirX, dirY, dirZ);
-        SpecialFaceVec relative;
+        Vec3c relative;
         relative.x = ray->endpoints[0].x;
         relative.y = originY;
         relative.z = originZ;
@@ -173,7 +158,7 @@ extern "C" unsigned char SpecialFace_RaycastSegment(SpecialFaceNative *self,
 
     float ny, nx, nz;
     float dy, dx, dz;
-    const SpecialFaceVec &planeNormal = self->normal;
+    const Vec3c &planeNormal = self->normal;
     const Vec3f &direction = ray->delta;
     nx = planeNormal.x;
     ny = planeNormal.y;
@@ -194,7 +179,7 @@ extern "C" unsigned char SpecialFace_RaycastSegment(SpecialFaceNative *self,
     float planeY = ny * origin.y;
     float planeZ = nz * origin.z;
     reciprocal *= -(planeZ + (planeX + planeY) - self->distance);
-    SpecialFaceVec offset;
+    Vec3c offset;
     offsetY = ray->delta.y;
     offsetX = ray->delta.x;
     offsetZ = ray->delta.z;
@@ -226,7 +211,16 @@ extern "C" unsigned char SpecialFaceMesh_Raycast(clPlaneHitManager *self,
     float endY, endX, startZ, startY, startX, endZ;
     float directionStartZ, directionStartY, directionStartX;
     /* fakematch: preserve MWCC's separate reads for the stored start and ray direction.
-     * natural: copy the endpoints and subtract the two input vectors. */
+     * natural: copy the endpoints and subtract the two input vectors.
+     * The target reads `to` once and every component of `from` twice,
+     * and it keeps the dead `delta = to` stores: under GC/2.6 that is a
+     * const `to`, a non-const `from` and stores made through a pointer
+     * in between. Tried 12-23, sizes for 396: plain member-wise code with
+     * any mix of const, 384 (one read of `from`); the subtraction in an
+     * inline writing through a pointer, with exactly one of the inputs
+     * const, 396 but in another order (37 words); the same with the
+     * difference computed first into a temporary, 400; a helper filling
+     * the whole segment through a pointer, 384. */
     const volatile Vec3f &sampledEnd = *to;
     const volatile Vec3f &sampledStart = *from;
     endZ = to->z;
@@ -274,8 +268,8 @@ extern "C" unsigned char SpecialFaceMesh_Raycast(clPlaneHitManager *self,
     bounds.maxZ = maxZ;
     bounds.minX = minX;
     bounds.maxX = maxX;
-    SpecialFaceNative **p = self->faces.data;
-    int count = self->faces.count;
+    SpecialFaceNative **p = self->faces.begin();
+    int count = self->faces.size();
     while (count-- > 0) {
         if (*p && SpecialFace_RaycastSegment(*p, &bounds, &ray, out, normal) == 1) return 1;
         ++p;
@@ -283,16 +277,16 @@ extern "C" unsigned char SpecialFaceMesh_Raycast(clPlaneHitManager *self,
     return 0;
 }
 
-static inline void SetVector(SpecialFaceVec *v, float x, float y, float z) {
+static inline void SetVector(Vec3c *v, float x, float y, float z) {
     v->x = x; v->y = y; v->z = z;
 }
-static inline void CrossVector(SpecialFaceVec *out, const SpecialFaceVec *a, const SpecialFaceVec *b) {
+static inline void CrossVector(Vec3c *out, const Vec3c *a, const Vec3c *b) {
     float x = a->y * b->z - a->z * b->y;
     float y = a->z * b->x - a->x * b->z;
     float z = a->x * b->y - a->y * b->x;
     out->x = x; out->y = y; out->z = z;
 }
-static inline void Normalize(SpecialFaceVec *v) {
+static inline void Normalize(Vec3c *v) {
     float yy = v->y * v->y;
     float xx = v->x * v->x;
     float zz = v->z * v->z;
@@ -305,7 +299,7 @@ static inline void Normalize(SpecialFaceVec *v) {
     }
 }
 extern "C" inline void SpecialFace_BuildPlaneAndEdges(SpecialFaceNative *self, const SpecialFaceSource *src) {
-    SpecialFaceVec a, b;
+    Vec3c a, b;
     SetVector(&a,
         src->vertices[1].x - src->vertices[0].x,
         src->vertices[1].y - src->vertices[0].y,
@@ -345,8 +339,8 @@ inline SpecialFaceNative::SpecialFaceNative(const SpecialFaceSource *src) {
         if (maxZ < source.vertices[i].z) maxZ = source.vertices[i].z;
 }
 
-clPlaneHitManager::clPlaneHitManager(FaceSourceGroup *__restrict src, int extra) {
-    PtrVec_Reserve(&faces, src->count + extra);
+clPlaneHitManager::clPlaneHitManager(const FaceSourceGroup *src, int extra) {
+    faces.reserve(src->count + extra);
     int count;
     const unsigned char *data;
     int offset;
@@ -357,18 +351,13 @@ clPlaneHitManager::clPlaneHitManager(FaceSourceGroup *__restrict src, int extra)
     offset = 0;
     for (; i < count; offset += sizeof(SpecialFaceSource), i++) {
         SpecialFaceNative *face = new SpecialFaceNative((const SpecialFaceSource *)(data + offset));
-        PtrVec_InsertFill(&faces, faces.data + faces.count, 1, &face);
+        faces.push_back(face);
     }
 }
 
-/* opt_strength_reduction off: the target's byte offset into faces.data is
- * the frontend index temp, coloured above the hoisted dtor address. */
-/* fakematch (pragma): opt_strength_reduction off only around this function; the target
- * does not come out without it. natural: the same code without the pragma. */
-#pragma opt_strength_reduction off
+/* The counter is a plain int compared with size(). */
 clPlaneHitManager::~clPlaneHitManager() {
-    for (unsigned int i = 0; i < faces.count; i++) {
-        delete faces.data[i];
+    for (int i = 0; i < faces.size(); i++) {
+        delete faces[i];
     }
 }
-#pragma opt_strength_reduction reset

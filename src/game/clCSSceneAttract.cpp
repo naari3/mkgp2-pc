@@ -22,7 +22,7 @@
  * Notes: docs/notes/rtti_classes.md, "clCSSceneAttract".
  */
 #include "game/clstream/ClStream.h"
-#include "game/ConfettiField.h"
+#include "game/GameIds.h"
 #include "game/misc3d/Backup_Region.h"
 #include "game/HomingMarker.h"
 #include "game/clFlow.h"
@@ -86,6 +86,8 @@ struct ListPos {
 
 #include "game/types/ListHead.h"
 
+#include "game/types/G2DSprite.h"
+#include "game/types/TPLHolder.h"
 #include "game/types/VObj.h"
 
 extern "C" {
@@ -99,7 +101,6 @@ void *AllocArray(int size);
 extern void ItemObjectManager_Init();
 extern void KartDriver_Init(void *drv, int a, int kart, float (*mtx)[4], int slot, int b, int c);
 void MemoryManager_Free(void *p);
-void Object_ReleaseAnimResource(void *o);
 extern void PSMTXIdentity(float (*m)[4]);
 void PreloadEffectResources(int id);
 void PreloadItemResources(int id);
@@ -115,8 +116,8 @@ void SpriteHandle_ResetAll(void);
 void *SceneCache_AcquireNormal(void *spr, int phase);
 void *SceneCache_AcquireModel(void *spr, int phase);
 void *SceneCache_AcquireACamera(void *spr, int phase);
-extern void ObjList_Init(struct List *l);
-extern void CacheList_Init(struct List *l);
+extern void __ct__10SceneListAFv(struct List *l);
+extern void __ct__8SprListCFv(struct List *l);
 char *AmSys_GetInfo(void);
 int isJapanese(void);
 extern unsigned int g_kartStartSlot;
@@ -183,26 +184,20 @@ void TexMgr_SetScale(void *t, float sx, float sy);
 void TexMgr_SetPos(void *t, float x, float y);
 extern void JObj_Hide();
 void clNormal3D_Exec(void *o);
-void CourseEnvironment_Dtor(void *p, int flag);
 void KartDriver_Dtor(void *p, int flag);
 void SetActiveCamera(void *cam, int a);
 void TireEffect_ResetSpin(void *e, float a, float b);
 void VisualEffectHolder_Dtor(void *p, int flag);
-void clCSModel_SetAlpha(void *p, float a);
-void clCSModel_SetScreenScale(void *o, float a, float b);
 extern unsigned int g_playerRenderObj;
 extern void *g_raceCamera;
 void ClRomTable_PurgeAll(void);
 void ItemObjectManager_Reset(void);
-void LObjList_Destroy(void *p, int flag);
 void Object_DtorWithGXSync(void *o, int flag);
 void SceneDrawList_Reset(void);
 void SetCourseScene3D(void *s);
 void VfxSlotMgr_Shutdown(void);
 void PreviewModel_FreeLists(void);
 extern struct VObj *g_drawManager;
-void CObj_DebugVizPathFlush(void *c);
-void CourseEnvironment_RenderObjects_Timed(void *env);
 void DrawEffect_TickAndCull(void);
 void HSD_LObjDeleteCurrentAll(int a);
 void ItemObjectManager_Render(void);
@@ -213,7 +208,6 @@ void KartItem_EndRenderOverride(void *e);
 void KartItem_FlushRenderIfReady(void *e);
 void LObjList_ApplyForCObj(void *l);
 void Object_RenderJObjTree(void *j, int mask);
-void CourseEnvironment_RenderSubsystemPass2_Timed(void *env);
 void TornadoEffect_SubmitRender(void *e);
 void TransparentDraw_SortAndDispatch(void);
 void clDrawMan_Buckets_Dispatch(VObj *dm);
@@ -225,18 +219,15 @@ void HSD_TObjClearReflectionOffset(void);
 float BuildOrientationFromYaw(float yaw);
 void CObj_GetInterest(void *cam, void *out);
 void CObj_GetEyePosition(void *cam, void *out);
-void CourseEnvironment_UpdateAndCullZones_Timed(void *env);
 void *DrawEffect_SpawnByType(unsigned char type);
 void HSD_JObjSetupMatrixSub(void *jobj);
 void ItemEffectBus_SnapshotAndFullReset(void *bus);
 void ItemEffectBus_TickTornadoCooldown(void *bus);
 void ItemObjectManager_Update(void);
 void *KartDriver_GetJointByIdx(void *drv, int idx);
-void KartDriver_SetTirePitchAndPropeller(void *drv, float z);
 float Mtx44_GetPitchOfPosZ_Padded(void *m);
 void Mtx44_GetTranslation_RowMajor(void *out, void *m);
 float Mtx44_GetYawOfPosZ_Padded(void *m);
-void Object_SetAnimFrame(void *o, float v);
 void PSMTXCopy(const void *src, void *dst);
 unsigned char *PcbSyncTable_Ptr(void);
 void RenderObj_ItemStateMachine_Timed(void *o, int a, float b, float c);
@@ -257,11 +248,6 @@ extern void VfxSlotMgr_Update(struct VfxVec *, struct VfxVec *);
 #endif
 void __assert(char *file, int line, char *expr);
 float Vec3_DistanceSqrt(void *a, void *b);
-void clCSModel_SetRotation(void *p, float x, float y, float z);
-void clCSModel_SetScale(void *p, float x, float y, float z);
-void clCSModel_SetPos(void *p, float x, float y, float z);
-void clCSModel_SetScreenPos(void *p, float x, float y);
-void clCSModel_Exec(void *p);
 void PreviewModel_Queue(void *p, int layer);
 VoiceClip *VoiceClip_Get(int id);
 extern unsigned int g_pcbSyncReady;
@@ -274,7 +260,7 @@ extern void *HSD_LObjLoadDesc(void *desc);
 extern void PreviewModel_InitLists();
 extern unsigned int g_courseVariantIdx;
 extern unsigned int g_longRoundFlag;
-extern void C_MTXLookAt(float m[3][4], const struct Vec3 *eye, const struct Vec3 *up, const struct Vec3 *target);
+extern void C_MTXLookAt(float m[3][4], const struct Vec *eye, const struct Vec *up, const struct Vec *target);
 extern void C_MTXOrtho(float m[4][4], float t, float b, float l, float r, float n, float f);
 extern void GXBegin(int prim, int fmt, unsigned short n);
 extern void GXClearVtxDesc(void);
@@ -314,14 +300,6 @@ void TornadoEffect_ApplyItemVisual_Secondary(void *e, int item, int a);
 void TornadoEffect_ResumeTireEffect(void *e, float v);
 ListPos CacheList_Insert(List *l, const ListPos &pos, const struct ListValue &value);
 struct LPos LList_Insert(struct LList *l, const struct LPos &pos, const struct LValue &value);
-void SpriteTex_SetRect(void *d, void *name, int a, int b);
-void SpriteParams_SetPos(void *d, int a, int b);
-void SpriteParams_SetRGBA(void *d, int r, int g, int b, int a);
-void SpriteParams_SetScale(void *d, float sx, float sy);
-void Spinner_SetAngle(void *d, float rot);
-void ScrollState_SetXY(void *d, float x, float y, float z);
-void G2DSprite_SelectTexture(void *res, void *d, int a);
-void G2DSprite_Init(void *res, void *d);
 void G2DNodeDesc_ctor(void *d);
 void HSD_JObjClearFlagsAll(void *j, int flags);
 void HSD_JObjDispAll(void *j, int a, int b, int c);
@@ -365,14 +343,14 @@ struct VObjPair {
             int k;
             for (k = 0; k < 5; k++) {
                 if (on[k] && pos[k].x > 0.0f) {
-                    clCSModel_SetScreenPos(b, pos[k].x, pos[k].y);
-                    clCSModel_SetScale(b, scale[k].x, scale[k].y, scale[k].x);
+                    b->SetScreenPos(pos[k].x, pos[k].y);
+                    b->SetScale(scale[k].x, scale[k].y, scale[k].x);
                     b->Draw();
                 }
             }
             if (aOn) {
-                clCSModel_SetScreenPos(a, aPos.x, aPos.y);
-                clCSModel_SetScale(a, aScale.x, aScale.y, aScale.x);
+                a->SetScreenPos(aPos.x, aPos.y);
+                a->SetScale(aScale.x, aScale.y, aScale.x);
                 a->Draw();
             }
         }
@@ -438,7 +416,6 @@ struct SetSubList {
 
 extern "C" void GX_EndDraw(int a);
 extern "C" void GX_BeginDraw(void);
-extern "C" void G2DSprite_DrawAtZ(void *obj, void *data, float a);
 
 struct ObjListSet {
     char pad0[0x18];
@@ -450,7 +427,7 @@ struct ObjListSet {
             GX_EndDraw(0);
             e = sub[layer].end();
             for (n = sub[layer].begin(); n != e; n = n->next) {
-                G2DSprite_DrawAtZ(n->obj, n->data, -1.0f);
+                ((TPLHolder *)n->obj)->DrawAtZ((G2DSprite *)n->data, -1.0f);
             }
             GX_BeginDraw();
             sub[layer].clear();
@@ -521,9 +498,9 @@ extern "C" void RaceScene_LoadModeModel(clCSPartsSales2 *self, int mode);
 void DrawColoredQuad(int r, int g, int b, int a, float x, float y, float w, float h);
 struct ObjListSetFull;
 ObjListSetFull *ObjListSetFull_Destroy(ObjListSetFull *o, short flag);
-void *CardBrowseList_ctor(void *l);
-ListHead *SprListC_dtor(ListHead *self, short flag);
-ListHead *SceneListA_dtor(ListHead *self, short flag);
+void *__ct__9LayerListFv(void *l);
+ListHead *__dt__8SprListCFv(ListHead *self, short flag);
+ListHead *__dt__10SceneListAFv(ListHead *self, short flag);
 
 }
 
@@ -719,7 +696,7 @@ extern const char *g_attractKindNames[15] = {
 #include "game/types/ListNode.h"
 #include "game/types/ListIter.h"
 #include "game/types/List.h"
-extern "C" List *LayerList_dtor(List *self, short flag);
+extern "C" List *__dt__9LayerListFv(List *self, short flag);
 
 /* TOP-END */
 
@@ -735,7 +712,6 @@ void *clCSPartsPlayDemo_Create(void *);
 extern bool g_noCreditAtTitle;
 extern unsigned char g_playConfirmed;
 void CoinSystem_Init(const void *tbl, int n);
-void KartDriver_InitFull(void *k, int a, int id, void *mtx, int slot, int b, int c);
 void SoundDriver_GetOrCreate(const void *tbl);
 extern unsigned int g_kartStartSlot;
 void *clCSPartsExplain_Create(void);
@@ -779,12 +755,6 @@ struct clCSPartsNamcam : clCSSceneAttract::clTaskInterface {
             cam->Start();
         }
     }
-};
-
-class KartDrv {
-public:
-    char data[0x384];
-    KartDrv();
 };
 
 class TornadoFx {
@@ -869,7 +839,7 @@ class clCSPartsKart : public clItemBoxResponder {
 public:
     virtual ~clCSPartsKart();
     virtual int Respond(float *x, float *y, float *z);
-    KartDrv *robj;
+    KartDriver *robj;
     TornadoFx *effect;
     float mtx[3][4];
     float pos[3];
@@ -879,8 +849,8 @@ public:
         pos[0] = 0.0f;
         pos[1] = 0.0f;
         pos[2] = 0.0f;
-        robj = new KartDrv;
-        KartDriver_InitFull(robj, 0, id, mtx, slot, 0, 0);
+        robj = new KartDriver;
+        robj->InitFull(0, id, mtx, slot, 0, 0);
         effect = new TornadoFx(0, robj, 0.0f, 0.0f, id, 1, 0.0f);
     }
 };
@@ -1006,7 +976,7 @@ struct SceneCacheList {
 
 /* ---- formerly SceneCache_AcquireModel.c / SceneCache_AcquireACamera.c ---- */
 
-/* ---- formerly LayerList_dtor.cpp ---- */
+/* ---- formerly __dt__9LayerListFv.cpp ---- */
 /*
  * 0x8014E04C..0x8014E0C4: list holder dtor.
  */
@@ -1014,7 +984,7 @@ struct SceneCacheList {
 /* TOP-END */
 
 extern "C" {
-List *LayerList_dtor(List *self, short flag);
+List *__dt__9LayerListFv(List *self, short flag);
 
 }
 
@@ -1038,7 +1008,7 @@ public:
     int state;
     float t;
     float alpha;
-    void *stage;
+    clNormal3D *stage;
     clACamera *cam;
     void *lobjs;
     void *scene;
@@ -1048,7 +1018,7 @@ public:
     char pad2A[2];
     unsigned int keyIdx;
     float keyT;
-    KartDrv *drivers[6];
+    KartDriver *drivers[6];
     TornadoFx *effects[6];
     float mtx[6][3][4];
     void *jobjs[6];
@@ -1319,11 +1289,7 @@ static inline void CamAnim_Tick(CourseCamAnim *c) {
     }
 }
 
-class RaceInputManager {
-public:
-    char data[0x37C];
-    RaceInputManager();
-};
+#include "game/types/CourseEnvironment.h"
 
 class RaceCamera {
 public:
@@ -1347,13 +1313,13 @@ public:
     char pad12[2];
     int cardSlot;
     int scriptIdx;
-    void *env;
+    CourseEnvironment *env;
     VObj *camera;
     HsdObj *lights;
     RaceCam *objs[21];
     void *lists[21];
-    void *models[21];
-    KartDrv *drivers[11];
+    clNormal3D *models[21];
+    KartDriver *drivers[11];
     TornadoFx *effects[11];
     float mtx[11][3][4];
     unsigned char active[11];
@@ -1596,9 +1562,9 @@ extern "C" void *clCSSceneAttract_Create(void);
 extern "C" void RaceScene_ReleasePart(clCSPartsSales2 *self, int part, int arg);
 extern "C" void DrawColoredQuad(int r, int g, int b, int a, float x, float y, float w, float h);
 extern "C" ObjListSetFull *ObjListSetFull_Destroy(ObjListSetFull *o, short flag);
-extern "C" void *CardBrowseList_ctor(void *l);
-extern "C" ListHead *SprListC_dtor(ListHead *self, short flag);
-extern "C" ListHead *SceneListA_dtor(ListHead *self, short flag);
+extern "C" void *__ct__9LayerListFv(void *l);
+extern "C" ListHead *__dt__8SprListCFv(ListHead *self, short flag);
+extern "C" ListHead *__dt__10SceneListAFv(ListHead *self, short flag);
 
 inline SprInst::~SprInst() {}
 inline void clCSSceneAttract::clTaskInterface::Draw() {}
@@ -1606,7 +1572,7 @@ inline unsigned char clCSSceneAttract::clTaskInterface::IsDone() { return 1; }
 inline void clCSSceneAttract::clTaskInterface::Update() {}
 inline void clCSSceneAttract::clTaskInterface::Release() {}
 
-extern "C" ListHead *SceneListA_dtor(ListHead *self, short flag) {
+extern "C" ListHead *__dt__10SceneListAFv(ListHead *self, short flag) {
     if (self != 0) {
         if (self != 0) {
             if (self != 0) {
@@ -1624,7 +1590,7 @@ extern "C" ListHead *SceneListA_dtor(ListHead *self, short flag) {
     }
     return self;
 }
-extern "C" ListHead *SprListC_dtor(ListHead *self, short flag) {
+extern "C" ListHead *__dt__8SprListCFv(ListHead *self, short flag) {
     if (self != 0) {
         if (self != 0) {
             if (self != 0) {
@@ -1642,7 +1608,7 @@ extern "C" ListHead *SprListC_dtor(ListHead *self, short flag) {
     }
     return self;
 }
-extern "C" void *CardBrowseList_ctor(void *l) {
+extern "C" void *__ct__9LayerListFv(void *l) {
     CardBrowseList_Init(l);
     return l;
 }
@@ -1757,7 +1723,7 @@ inline void clCSPartsExplain::Draw() {
     if (this->cam->Ready()) {
         int j;
         LObjList_ApplyForCObj(this->lobjs);
-        CObj_DebugVizPathFlush(this->cam);
+        this->cam->DebugFlush();
         clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(g_drawManager));
         Object_RenderJObjTree(this->stage, 7);
         for (j = 0; j < 2; j++) {
@@ -1782,7 +1748,7 @@ inline void clCSPartsExplain::Draw() {
             CoinRows_DrawTimed();
         }
         if (this->t >= 300.0f && this->t < 600.0f) {
-            EffectHandle_Draw(this->marker);
+            ((HomingMarker *)this->marker)->Draw();
         }
         this->cam->Render();
     }
@@ -1834,13 +1800,13 @@ inline void clCSPartsExplain::Update() {
         CamAnim_Tick((CourseCamAnim *)this->cam);
     }
     if (this->scene != 0) {
-        Object_SetAnimFrame(this->scene, this->phaseT);
+        ((clNormal3D *)this->scene)->SetAnimFrame(this->phaseT);
         clNormal3D_Exec(this->scene);
     }
     SetCourseScene3D(this->cam);
 
     for (i = 0; i < 2; i++) {
-        ItemEffectBus_SnapshotAndFullReset(((KartDriver *)this->objs[i]->robj)->itemBus);
+        ItemEffectBus_SnapshotAndFullReset(this->objs[i]->robj->itemBus);
         this->jobjs[i] = ResolveJointByName(this->scene, (char *)g_dkDemoJointNames[i]);
         jobj = this->jobjs[i];
         if (jobj != 0) {
@@ -1860,7 +1826,7 @@ inline void clCSPartsExplain::Update() {
         }
         RenderObj_ItemStateMachine_Timed(this->objs[i]->robj, 0, 0.0f, 0.0f);
         TornadoEffect_Tick(this->objs[i]->effect, 0);
-        ItemEffectBus_TickTornadoCooldown(((KartDriver *)this->objs[i]->robj)->itemBus);
+        ItemEffectBus_TickTornadoCooldown(this->objs[i]->robj->itemBus);
     }
 
     t = this->t;
@@ -2102,7 +2068,7 @@ inline void clCSPartsSales::Draw() {
     if (this->active && this->cam->Ready()) {
         int j;
         LObjList_ApplyForCObj(this->lobjs);
-        CObj_DebugVizPathFlush(this->cam);
+        this->cam->DebugFlush();
         clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(g_drawManager));
         Object_RenderJObjTree(this->stage, 7);
         for (j = 0; j < 6; j++) {
@@ -2126,7 +2092,7 @@ inline void clCSPartsSales::Draw() {
         this->cam->Render();
     }
     if (this->confettiOn) {
-        ConfettiField_Draw(this->confetti);
+        this->confetti->Draw();
     }
     SpriteHandle_DrawSingleLayer(0);
     this->list->FlushAll();
@@ -2177,15 +2143,15 @@ void SprScene::Draw(unsigned int layer, unsigned int id, unsigned int flags, flo
         return;
     }
     SprInst inst(res);
-    G2DSprite_Init(res, &inst.d);
-    G2DSprite_SelectTexture(inst.res, &inst.d, 0);
-    SpriteTex_SetRect(&inst.d, &e->x, 0, 0);
-    ScrollState_SetXY(&inst.d, x, y, 1.0f);
-    SpriteParams_SetScale(&inst.d, sx, sy);
-    Spinner_SetAngle(&inst.d, rot);
-    SpriteParams_SetRGBA(&inst.d, (int)(255.0f * r), (int)(255.0f * g), (int)(255.0f * b), (int)(255.0f * a));
+    ((TPLHolder *)res)->InitSprite((G2DSprite *)&inst.d);
+    ((TPLHolder *)inst.res)->SelectTexture((G2DSprite *)&inst.d, 0);
+    ((G2DSprite *)&inst.d)->SetRect((G2DRect *)&e->x, 0, 0);
+    ((G2DSprite *)&inst.d)->SetPos(x, y, 1.0f);
+    ((G2DSprite *)&inst.d)->SetScale(sx, sy);
+    ((G2DSprite *)&inst.d)->SetAngle(rot);
+    ((G2DSprite *)&inst.d)->SetRGBA((int)(255.0f * r), (int)(255.0f * g), (int)(255.0f * b), (int)(255.0f * a));
     if (flags & 1) {
-        SpriteParams_SetPos(&inst.d, 4, 1);
+        ((G2DSprite *)&inst.d)->SetBlend(4, 1);
     }
     if (flags & 2) {
         inst.d.f2C = 1;
@@ -2228,13 +2194,13 @@ inline void clCSPartsSales::Update() {
         CamAnim_Tick((CourseCamAnim *)this->cam);
     }
     if (this->scene != 0) {
-        Object_SetAnimFrame(this->scene, this->keyT);
+        ((clNormal3D *)this->scene)->SetAnimFrame(this->keyT);
         clNormal3D_Exec(this->scene);
     }
     SetCourseScene3D(this->cam);
     CourseScene_UpdateJoints(this);
     for (n = 0; n < 6; n++) {
-        ItemEffectBus_SnapshotAndFullReset(((KartDriver *)this->drivers[n])->itemBus);
+        ItemEffectBus_SnapshotAndFullReset(this->drivers[n]->itemBus);
     }
     for (i = 0;; i++) {
         if (kDemoItemEvents[i].time < 0.0f) {
@@ -2242,16 +2208,16 @@ inline void clCSPartsSales::Update() {
         }
             if (this->t == kDemoItemEvents[i].time) {
                 if (kDemoItemEvents[i].set) {
-                    ItemEffectBus_ApplyItemEventSet(((KartDriver *)this->drivers[kDemoItemEvents[i].kart])->itemBus, kDemoItemEvents[i].item, 1);
+                    ItemEffectBus_ApplyItemEventSet(this->drivers[kDemoItemEvents[i].kart]->itemBus, kDemoItemEvents[i].item, 1);
                     TornadoEffect_ApplyItemVisual_Secondary(this->effects[kDemoItemEvents[i].kart], kDemoItemEvents[i].item, 1);
                     if (kDemoItemEvents[i].item == 50) {
-                        ((KartDriver *)this->drivers[kDemoItemEvents[i].kart])->itemBus->slipYawRate = 0.20943947f;
+                        this->drivers[kDemoItemEvents[i].kart]->itemBus->slipYawRate = 0.20943947f;
                     }
                 } else {
-                    ItemEffectBus_ApplyItemEventClear(((KartDriver *)this->drivers[kDemoItemEvents[i].kart])->itemBus, kDemoItemEvents[i].item);
+                    ItemEffectBus_ApplyItemEventClear(this->drivers[kDemoItemEvents[i].kart]->itemBus, kDemoItemEvents[i].item);
                     TornadoEffect_ApplyItemVisual_Primary(this->effects[kDemoItemEvents[i].kart], kDemoItemEvents[i].item);
                     if (kDemoItemEvents[i].item == 50) {
-                        ((KartDriver *)this->drivers[kDemoItemEvents[i].kart])->itemBus->slipYawRate = 0.0f;
+                        this->drivers[kDemoItemEvents[i].kart]->itemBus->slipYawRate = 0.0f;
                     }
                 }
             }
@@ -2285,7 +2251,7 @@ inline void clCSPartsSales::Update() {
         }
     }
     for (n = 0; n < 6; n++) {
-        ItemEffectBus_TickTornadoCooldown(((KartDriver *)this->drivers[n])->itemBus);
+        ItemEffectBus_TickTornadoCooldown(this->drivers[n]->itemBus);
     }
     for (i = 0; this->tracks[i].keys != 0; i++) {
         CourseSprKey *k = this->tracks[i].keys;
@@ -2321,7 +2287,7 @@ inline void clCSPartsSales::Update() {
         this->confettiOn = 0;
     }
     if (this->confettiOn) {
-        ConfettiField_Update(this->confetti);
+        this->confetti->Update();
     }
     if (this->t >= 1710.0f) {
         if (this->pair == 0) {
@@ -2417,7 +2383,7 @@ extern "C" ObjListSetFull *ObjListSetFull_Destroy(ObjListSetFull *o, short flag)
                     delete (VObj *)obj;
                     break;
                 case 3:
-                    LObjList_Destroy(obj, 1);
+                    delete (LObjList *)obj;
                     break;
                 default:
                     MemoryManager_TimedFree(obj);
@@ -2431,7 +2397,7 @@ extern "C" ObjListSetFull *ObjListSetFull_Destroy(ObjListSetFull *o, short flag)
                 ObjList_Erase(&r, &o->objs, &p);
             }
         }
-        __destroy_arr(o->sub, (void *)LayerList_dtor, 0xc, 2);
+        __destroy_arr(o->sub, (void *)__dt__9LayerListFv, 0xc, 2);
         ModelsDtor3(&o->models);
         ObjsDtor3(&o->objs);
         if (flag > 0) {
@@ -2460,7 +2426,7 @@ inline clCSPartsSales::~clCSPartsSales() {
         delete this->flare;
     }
     if (this->confetti != 0) {
-        ConfettiField_dtor(this->confetti, 1);
+        delete this->confetti;
     }
     if (this->pair != 0) {
         delete this->pair;
@@ -2960,10 +2926,10 @@ clCSPartsSales2::clCSPartsSales2(unsigned char card, int mode) {
     for (i = 0; i < 48; i++) {
         spriteOn[i] = 0;
     }
-    g_cupId = 8;
+    g_cupId = CUP_DN;
     g_longRoundFlag = 1;
     g_courseVariantIdx = 0;
-    env = new RaceInputManager;
+    env = new CourseEnvironment;
     lights = (HsdObj *)HSD_LObjLoadDesc(GetCourseDataPtr());
     camera = (VObj *)new RaceCamera (1000.0f, 0.1f, 0x200, 0x200, lights);
     SetActiveCamera(0, (int)camera);
@@ -2976,7 +2942,7 @@ clCSPartsSales2::clCSPartsSales2(unsigned char card, int mode) {
         uv[i].u = 0.0f;
         uv[i].v = 0.0f;
         if (g_salesKarts[i].enabled) {
-            drivers[i] = new KartDrv;
+            drivers[i] = new KartDriver;
             if (drivers[i] != 0) {
                 KartDriver_Init(drivers[i], 0, g_salesKarts[i].character, mtx[i], i, 0, 0);
             }
@@ -3039,7 +3005,7 @@ void clCSPartsSales2::Update() {
                         delete this->objs[k];
                     }
                     if (this->lists[k] != 0) {
-                        LObjList_Destroy(this->lists[k], 1);
+                        delete (LObjList *)this->lists[k];
                     }
                     if (this->models[k] != 0) {
                         Object_DtorWithGXSync(this->models[k], 1);
@@ -3083,7 +3049,7 @@ void clCSPartsSales2::Update() {
             CamAnim_Tick((CourseCamAnim *)this->objs[this->mode]);
         }
         if (this->models[this->mode] != 0) {
-            Object_SetAnimFrame(this->models[this->mode], (float)this->timer);
+            this->models[this->mode]->SetAnimFrame((float)this->timer);
             clNormal3D_Exec(this->models[this->mode]);
         }
         SetCourseScene3D(this->objs[this->mode]);
@@ -3187,7 +3153,7 @@ void clCSPartsSales2::Update() {
     }
     for (i = 0; i < 11; i++) {
         if (this->drivers[i] != 0) {
-            ItemEffectBus_SnapshotAndFullReset(((KartDriver *)this->drivers[i])->itemBus);
+            ItemEffectBus_SnapshotAndFullReset(this->drivers[i]->itemBus);
         }
     }
     {
@@ -3220,8 +3186,8 @@ void clCSPartsSales2::Update() {
                     TornadoEffect_SetFullTireStrength(this->effects[i], 0);
                     TornadoEffect_SetTerrainTypes(this->effects[i], col, col);
                     TornadoEffect_Tick(this->effects[i], 0);
-                    if (((KartDriver *)this->drivers[i])->chara == 10) {
-                        KartDriver_SetTirePitchAndPropeller(this->drivers[i], -Mtx44_GetPitchOfPosZ_Padded(KartDriver_GetJointByIdx(this->drivers[i], 0)));
+                    if (this->drivers[i]->chara == 10) {
+                        this->drivers[i]->SetTirePitchAndPropeller(-Mtx44_GetPitchOfPosZ_Padded(KartDriver_GetJointByIdx(this->drivers[i], 0)));
                     }
                     this->active[i] = 1;
                 } else {
@@ -3233,11 +3199,11 @@ void clCSPartsSales2::Update() {
     }
     for (i = 0; i < 11; i++) {
         if (this->drivers[i] != 0) {
-            ItemEffectBus_TickTornadoCooldown(((KartDriver *)this->drivers[i])->itemBus);
+            ItemEffectBus_TickTornadoCooldown(this->drivers[i]->itemBus);
         }
     }
     if (this->objs[this->mode] != 0 && this->env != 0) {
-        CourseEnvironment_UpdateAndCullZones_Timed(this->env);
+        this->env->UpdateAndCullZones_Timed();
     }
     {
         VfxVec eye = *(const VfxVec *)&kSales2CamEye;
@@ -3288,15 +3254,15 @@ void clCSPartsSales2::Update() {
             }
         }
         s *= 0.01f;
-        clCSModel_SetScreenPos(this->coin, x, y);
-        clCSModel_SetPos(this->coin, 0.0f, -0.16f, 0.0f);
-        clCSModel_SetRotation(this->coin, 0.0f, rot, 0.0f);
+        this->coin->SetScreenPos(x, y);
+        this->coin->SetPos(0.0f, -0.16f, 0.0f);
+        this->coin->SetRotation(0.0f, rot, 0.0f);
         {
             float k = 0.02f;
-            clCSModel_SetScale(this->coin, s * k, s * k, s * k);
+            this->coin->SetScale(s * k, s * k, s * k);
         }
-        clCSModel_SetAlpha(this->coin, 1.0f);
-        clCSModel_Exec(this->coin);
+        this->coin->SetAlpha(1.0f);
+        this->coin->Exec();
         PreviewModel_Queue(this->coin, 7);
     }
 }
@@ -3311,10 +3277,10 @@ void clCSPartsSales2::Draw() {
             if (g_salesPages[this->mode].transparent) {
                 TransparentDraw_SortAndDispatch();
             }
-            CObj_DebugVizPathFlush(this->objs[this->mode]);
+            ((clACamera *)this->objs[this->mode])->DebugFlush();
             if (this->env != 0 && g_salesPages[this->mode].env) {
-                CourseEnvironment_RenderObjects_Timed(this->env);
-                CourseEnvironment_RenderSubsystemPass2_Timed(this->env);
+                this->env->RenderObjects_Timed();
+                this->env->RenderSubsystemPass2_Timed();
             }
             wave = 0;
             if (this->mode == 0x11) {
@@ -3431,7 +3397,7 @@ clCSPartsSales2::~clCSPartsSales2() {
         clStream_stop(this->cardSlot);
     }
     if (this->env != 0) {
-        CourseEnvironment_Dtor(this->env, 1);
+        delete this->env;
     }
     g_raceCamera = 0;
     SetActiveCamera(0, 0);
@@ -3446,7 +3412,7 @@ clCSPartsSales2::~clCSPartsSales2() {
             delete this->objs[i];
         }
         if (this->lists[i] != 0) {
-            LObjList_Destroy(this->lists[i], 1);
+            delete (LObjList *)this->lists[i];
         }
         if (this->models[i] != 0) {
             Object_DtorWithGXSync(this->models[i], 1);
@@ -3502,7 +3468,7 @@ extern "C" void RaceScene_ReleasePart(clCSPartsSales2 *self, int part, int arg) 
         const RaceKartDescR *k = g_salesKarts;
         for (i = 0; i < 11; i++) {
             if (arg == (int)k[i].character) {
-                self->drivers[i] = new KartDrv;
+                self->drivers[i] = new KartDriver;
                 if (self->drivers[i] != 0) {
                     KartDriver_Init(self->drivers[i], 0, k[i].character, self->mtx[i], i, 0, 2);
                 }
@@ -3517,7 +3483,7 @@ extern "C" void RaceScene_ReleasePart(clCSPartsSales2 *self, int part, int arg) 
     }
     case 6:
         if (self->env != 0) {
-            CourseEnvironment_Dtor(self->env, 1);
+            delete self->env;
         }
         self->env = 0;
         g_raceCamera = 0;
@@ -3533,8 +3499,8 @@ extern "C" void RaceScene_ReleasePart(clCSPartsSales2 *self, int part, int arg) 
         break;
     case 7:
         self->coin = new clCSModel((void *)"mario_coin.dat", 0);
-        clCSModel_SetScreenScale(self->coin, 0.0f, 1.0f);
-        clCSModel_SetAlpha(self->coin, 0.0f);
+        self->coin->SetScreenScale(0.0f, 1.0f);
+        self->coin->SetAlpha(0.0f);
         break;
     case 8:
         if (self->sprites[arg] == 0) {
@@ -4205,7 +4171,7 @@ clCSPartsSales::clCSPartsSales(int a)
     g_kartStartSlot = -1;
     for (i = 0; i < 6; i++) {
         PSMTXIdentity(mtx[i]);
-        drivers[i] = new KartDrv;
+        drivers[i] = new KartDriver;
         KartDriver_Init(drivers[i], 0, g_opDemoCharacters[i], mtx[i], i, 0, 0);
         effects[i] = new TornadoFx(0, drivers[i], 0.0f, 0.0f, g_opDemoCharacters[i], 1, 0.0f);
         jobjs[i] = 0;
@@ -4215,7 +4181,7 @@ clCSPartsSales::clCSPartsSales(int a)
     color = 1;
     stage = new clNormal3D("MR_highway_DEMO_A.dat", 0);
     flare = (CourseFx *)new clLensFlare("halation.dat", (HSD_JObj *)ResolveJointByName(stage, (char *)"MR_highway_sun_joint"), 1.0f, 1.0f);
-    Object_ReleaseAnimResource(stage);
+    stage->ReleaseAnimResource();
     confettiOn = 0;
     confetti = new ConfettiField;
     confetti->spawnInterval = 3;
@@ -4251,7 +4217,7 @@ extern "C" void *clCSPartsSales_Create(int a) {
     Frame_UpdatePerFrameState();
     return new clCSPartsSales(a);
 }
-extern "C" List *LayerList_dtor(List *self, short flag)
+extern "C" List *__dt__9LayerListFv(List *self, short flag)
 {
     if (self) {
         if (self) {
@@ -4564,14 +4530,14 @@ extern "C" void ObjList_Erase(LIter *ret_, void *list, LIter *it_)
     ret->n = r;
 }
 
-extern "C" ListPos ObjList_Insert(List *l, const ListPos &pos, const ListValue &value)
+extern "C" ListPos insert__14SceneCacheListFRC14SceneCacheIterRC15SceneCacheEntry(List *l, const ListPos &pos, const ListValue &value)
 {
     ListNodeGuard guard(&l->head.prev, (ListValueNode *)Alloc(sizeof(ListValueNode)));
     new (&guard.node->value) ListValue(value);
     return InsertNode(l, pos.n, guard.Release());
 }
 
-extern "C" void ObjList_Init(List *l)
+extern "C" void __ct__10SceneListAFv(List *l)
 {
     ListNode *h = &l->head;
     l->size = 0;
@@ -4619,7 +4585,7 @@ extern "C" ListPos CacheList_Insert(List *l, const ListPos &pos, const ListValue
     return InsertNode(l, pos.n, guard.Release());
 }
 
-extern "C" void CacheList_Init(List *l)
+extern "C" void __ct__8SprListCFv(List *l)
 {
     ListNode *h = &l->head;
     l->size = 0;

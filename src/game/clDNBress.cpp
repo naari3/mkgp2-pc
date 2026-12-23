@@ -1,4 +1,7 @@
 #include "game/mapeffect/WeatherSystem.h"
+#include "game/KartItem.h"
+#include "game/clNormal3D.h"
+#include "game/types/clCarObject.h"
 #include "game/GameIds.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/pmf.h"
@@ -49,25 +52,15 @@ struct FireFuncs {
 extern "C" {
 extern float g_randTable48[48];
 void __assert(const char *file, int line, const char *cond);
-HSD_JObj *Object_GetFirstChildJObj(clNormal3D *m, int idx);
-void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
-void Object_RenderJObjTree(clNormal3D *m, int mask);
-HSD_JObj *Archive_GetRootJObj(clNormal3D *m);
 HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
 void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXMultVecSR(Mtx m, Vec3f *src, Vec3f *dst);
 float PSVECSquareMag(Vec3f *v);
-void Object_SetColorRGBA(clNormal3D *m, int idx, float r, float g, float b, float a);
-void Object_DriveAnimMatrix(clNormal3D *m);
-void clNormal3D_SetAnimLoop(clNormal3D *m, float x, int idx, float y, float z, float w);
-const float *KartDriver_GetKartRootMtx(KartDriver *k);
 void TaskBucket_SeekMapAnims(clMapAnimManager *a, int b, int frame);
 void MapAnim_LoadGroup(clMapAnimManager *a, const char *file, int b, clNormal3D *m, const char **names);
 #include "game/LUT_Trig.h"
 #include "game/Debug.h"
-HSD_JObj *ResolveJointByName(clNormal3D *m, const char *name);
-void JObj_Hide(clNormal3D *m, HSD_JObj *jobj, int flags);
 }
 
 static inline HSD_JObj *GetJObj(clNormal3D *m) {
@@ -96,7 +89,7 @@ static inline bool InRect(float x, float z, const float *r) {
 
 #pragma explicit_zero_data on
 #include "src/game/clDNBress_anim.inc"
-#include "game/auto_ONKARTHIT_block.h"
+#include "game/car.h"
 #include "game/clGame.h"
 #include "game/JObjInline.h"
 /* After the animation tables: second in .sdata2, behind kYIA_waterfall_Names. */
@@ -118,7 +111,13 @@ extern "C" {
  * and the next table). MWCC cannot move a read outside an object's known
  * bounds across the initializer's stores, and the original does move them:
  * it did not know the lists' sizes here. These block-scope declarations hide
- * the bounds; how the original was written is unknown. */
+ * the bounds; how the original was written is unknown.
+ * Tried 12-23 (target initializer 340 bytes): file-scope `extern const
+ * Vec3f x[];` with the two tables defined after the spread array 252 (the
+ * initializer is compiled at the end of the file, where the sizes are known
+ * again); the end points as Vec3f[2] with the rectangle as its own table
+ * 252; start, end and rectangle as one struct 316; as one float array read
+ * through a cast 348. */
 inline const Vec3f *BreathStart() { extern const Vec3f g_dnBressSpawnOrigin[]; return g_dnBressSpawnOrigin; }
 inline const Vec3f *BreathEnd() { extern const float g_dnBressSpawnEnd[]; return (const Vec3f *)g_dnBressSpawnEnd; }
 
@@ -532,7 +531,7 @@ void clDNBress::Update() {
     case 0: {
         KartDriver *kart = FindActiveKart();
         if (kart == 0 && GetPlayerCarObject()) {
-            kart = CarObject_GetRenderObj(GetPlayerCarObject());
+            kart = (GetPlayerCarObject())->GetDriver();
         }
         if (kart) {
             HSD_JObj *jobj = GetJObj(model);

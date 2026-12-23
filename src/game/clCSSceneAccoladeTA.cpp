@@ -23,6 +23,8 @@
  * are dropped by the linker. FadeTrack's inline constructor (0x8021ED0C)
  * is emitted after them as in the target.
  */
+#include "game/ItemDisplay.h"
+#include "game/GameIds.h"
 #include <vector>
 /* The panel as the class it is: std::vector lists, owning sprite slots and
  * the inline functions of game/ChoicePanelInline.h. */
@@ -55,6 +57,8 @@ unsigned int clCSSceneAccoladeTA_data_804EDD50[12] = {
     lbl_806DB030, lbl_806DB030, lbl_806DB030, lbl_806DB034, lbl_806DB034, lbl_806DB034,
 };
 }
+
+TaEntry g_taRaceRecord; /* the time attack run just finished */
 
 static inline int TA_isReverse() { return g_reverseRoundFlag == 1 ? 1 : 0; }
 /* The digit loop is an inline in the original: only then is the strength-
@@ -157,7 +161,7 @@ void clCSSceneAccoladeTA::DrawResult(float alpha) {
                     (const char *)(GetTextureByIdAndLang(0x40, -1)));
         Draw2D_TimeRGBA(1, 0, *vx, s_rowY[1], 1.0f, 1.0f, 1.0f, alpha, best);
     }
-    if (g_ccClass != 0) {
+    if (g_ccClass != CCCLASS_50) {
         Saturate_Double((x10 - 125.0f) / 25.0f, 0.0f, 1.0f);
         if (rank == 0) {
             if (isJapanese() == 1) {
@@ -394,7 +398,7 @@ void clCSSceneAccoladeTA::Update() {
         break;
     case 7:
         entry = new NameEntry(isJapanese() == 0);
-        ItemDisplay_Start(ItemDisplay_GetOrCreate(), 0x1AD8);
+        ItemDisplay_GetOrCreate()->Start(0x1AD8);
         state = 8;
         break;
     case 8:
@@ -411,7 +415,7 @@ void clCSSceneAccoladeTA::Update() {
             name.c[4] = buf[4];
             delete entry;
             entry = 0;
-            ItemDisplay_Hide(ItemDisplay_GetOrCreate());
+            ItemDisplay_GetOrCreate()->Hide();
             RecName *rec = TaRecord_GetEntry_Current(rank);
             rec->c[0] = name.c[0];
             rec->c[1] = name.c[1];
@@ -429,7 +433,7 @@ void clCSSceneAccoladeTA::Update() {
         state = 10;
         break;
     case 10:
-        clCSPartsTARanking_Show(record);
+        record->Show();
         timer = lbl_806DB074;
         state = 11;
         break;

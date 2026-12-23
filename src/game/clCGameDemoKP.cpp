@@ -10,7 +10,7 @@
  * the end of the pool as in the target. */
 #define DEMO_SCENE_INLINE_DTOR
 #include "game/miyazakishare/DListUtil.h"
-#include "game/DemoVfx.h"
+#include "game/types/DemoVfx.h"
 #include "game/GameIds.h"
 #include "game/clsound/ClSound.h"
 #include "game/ChallengeDemoPrivate.h"
@@ -40,7 +40,6 @@ extern "C" void JObjTree_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char alpha
 extern "C" {
 extern float g_demoKPEffectTexU;
 float g_demoKPEffectTexV;
-void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
 void HSD_JObjSetFlagsAll(HSD_JObj *jobj, unsigned int flags);
 void HSD_JObjClearFlagsAll(HSD_JObj *jobj, unsigned int flags);
 }
@@ -158,7 +157,7 @@ clCGameDemoKP::~clCGameDemoKP() {
     delete extra;
     delete effect;
     delete tornado;
-    KartDriver_Dtor(driver, 1);
+    delete driver;
     delete vfx;
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
@@ -182,7 +181,7 @@ int clCGameDemoKP::Update() {
     if (75.0f == time) {
         SoundMgr_Play(0xB5);
     }
-    Object_SetAnimFrame(normal, time);
+    normal->SetAnimFrame(time);
     clNormal3D_Exec(normal);
     {
         clACamera *s = scene;
@@ -193,9 +192,9 @@ int clCGameDemoKP::Update() {
         }
     }
     scene->Tick(-1.0f);
-    Object_SetAnimFrame(extra, time);
+    extra->SetAnimFrame(time);
     clNormal3D_Exec(extra);
-    Object_SetAnimFrame(effect, time);
+    effect->SetAnimFrame(time);
     clNormal3D_Exec(effect);
     if (effectJoints[0]) {
         if (time < 85.0f || time > 100.0f) {
@@ -295,7 +294,7 @@ int clCGameDemoKP::Update() {
     CObj_GetInterest(scene, &target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    DemoVfx_Update(vfx);
+    vfx->Update();
     if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x400)) {
         return 0xF;
     }
@@ -307,7 +306,7 @@ void clCGameDemoKP::Draw()
     if (scene->Ready() == 1) {
         clDrawMan_Buckets_Reset(GetDrawMan());
         TransparentDraw_SortAndDispatch();
-        CObj_DebugVizPathFlush(scene);
+        scene->DebugFlush();
         SceneFog_Apply();
         Object_RenderJObjTree(normal, 7);
         Object_RenderJObjTree(extra, 7);
@@ -315,7 +314,7 @@ void clCGameDemoKP::Draw()
         ItemObjectManager_Render();
         DrawEffect_TickAndCull();
         Object_RenderJObjTree(effect, 7);
-        DemoVfx_Draw(vfx);
+        vfx->Draw();
         clDrawMan_EndFrame_NoOp(GetDrawMan());
         clDrawMan_Buckets_Dispatch(GetDrawMan());
         unsigned char alpha = 0;

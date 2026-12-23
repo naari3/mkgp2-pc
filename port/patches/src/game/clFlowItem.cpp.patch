@@ -1,6 +1,6 @@
 --- a/src/game/clFlowItem.cpp
 +++ b/src/game/clFlowItem.cpp
-@@ -877,10 +877,16 @@ static inline void StoreSelection(PlayerData *p, const ItemSelectState::Slot *s)
+@@ -870,10 +870,16 @@ static inline void StoreSelection(PlayerData *p, const ItemSelectState::Slot *s)
  
  ItemSelectState::~ItemSelectState() {
      PlayerData *player=&g_playerData;
@@ -16,4 +16,4 @@
 +    }
      if(iconArray) {delete iconArray;iconArray=0;}
      if(auxBuffer) {delete auxBuffer;auxBuffer=0;}
-     for(int i=0;i<9;i++) if(groups[i]) {SpriteAnimHandle_Destroy(groups[i],1);groups[i]=0;}
+     for(int i=0;i<9;i++) if(groups[i]) {delete groups[i];groups[i]=0;}

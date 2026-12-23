@@ -10,6 +10,7 @@
  */
 
 #include "game/FlowScene.h"
+#include "game/TextRenderer_Draw.h"
 #include "game/types/clSceneInterface.h"
 
 #include "game/types/clCSModel.h"
@@ -37,8 +38,6 @@ float g_itemViewerColorB = 0.0f;
 void *GetInputManager(void);
 InputPlayer *InputMgr_GetPlayer(void *mgr, int idx);
 #include "game/Debug.h"
-void *TextRenderer_GetInstance(void);
-void TextRenderer_Draw(void *ctx, TextManager *text, int a);
 }
 #pragma pop
 
@@ -194,9 +193,9 @@ void clItemViewer::Update() {
     }
     if (model) {
         float s = 0.02f * scale;
-        clCSModel_SetPos(model, 0.02f * pos[0], 0.02f * pos[1], 0.02f * pos[2]);
-        clCSModel_SetRotation(model, 0.017453292f * rot[0], 0.017453292f * rot[1], 0.017453292f * rot[2]);
-        clCSModel_SetScale(model, s, s, s);
+        model->SetPos(0.02f * pos[0], 0.02f * pos[1], 0.02f * pos[2]);
+        model->SetRotation(0.017453292f * rot[0], 0.017453292f * rot[1], 0.017453292f * rot[2]);
+        model->SetScale(s, s, s);
     }
 }
 
@@ -269,11 +268,11 @@ void clItemViewer::LoadModel() {
         ShowXform *xf = Item_GetDisplayXform(item);
         s = 0.02f * xf->scale;
         model = new clCSModel(ItemRes_LookupByKey_Thunk(item), 0);
-        clCSModel_SetScreenScale(model, 0.0f, 1.0f);
-        clCSModel_SetScreenPos(model, 320.0f, 240.0f);
-        clCSModel_SetPos(model, 0.02f * xf->pos[0], 0.02f * xf->pos[1], 0.02f * xf->pos[2]);
-        clCSModel_SetRotation(model, 0.017453292f * xf->rot[0], 0.017453292f * xf->rot[1], 0.017453292f * xf->rot[2]);
-        clCSModel_SetScale(model, s, s, s);
+        model->SetScreenScale(0.0f, 1.0f);
+        model->SetScreenPos(320.0f, 240.0f);
+        model->SetPos(0.02f * xf->pos[0], 0.02f * xf->pos[1], 0.02f * xf->pos[2]);
+        model->SetRotation(0.017453292f * xf->rot[0], 0.017453292f * xf->rot[1], 0.017453292f * xf->rot[2]);
+        model->SetScale(s, s, s);
         pos[0] = xf->pos[0];
         pos[1] = xf->pos[1];
         pos[2] = xf->pos[2];
@@ -285,11 +284,11 @@ void clItemViewer::LoadModel() {
         const ViewerEntry *e = &g_itemViewerEntries[item - 0x9F];
         s = 0.02f * e->xf.scale;
         model = new clCSModel((void *)e->file, 0);
-        clCSModel_SetScreenScale(model, 0.0f, 1.0f);
-        clCSModel_SetScreenPos(model, 320.0f, 240.0f);
-        clCSModel_SetPos(model, 0.02f * e->xf.pos[0], 0.02f * e->xf.pos[1], 0.02f * e->xf.pos[2]);
-        clCSModel_SetRotation(model, 0.017453292f * e->xf.rot[0], 0.017453292f * e->xf.rot[1], 0.017453292f * e->xf.rot[2]);
-        clCSModel_SetScale(model, s, s, s);
+        model->SetScreenScale(0.0f, 1.0f);
+        model->SetScreenPos(320.0f, 240.0f);
+        model->SetPos(0.02f * e->xf.pos[0], 0.02f * e->xf.pos[1], 0.02f * e->xf.pos[2]);
+        model->SetRotation(0.017453292f * e->xf.rot[0], 0.017453292f * e->xf.rot[1], 0.017453292f * e->xf.rot[2]);
+        model->SetScale(s, s, s);
         pos[0] = e->xf.pos[0];
         pos[1] = e->xf.pos[1];
         pos[2] = e->xf.pos[2];

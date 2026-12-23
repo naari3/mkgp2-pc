@@ -37,7 +37,7 @@ void operator delete(void *);
 
 #include "game/types/WeatherSystem.h"
 
-#include "game/types/RaceHud.h"
+#include "game/HudManager.h"
 
 #include "game/types/ItemShowcase.h"
 
@@ -66,7 +66,7 @@ extern int g_playerKartSlot;
 extern int g_kartStartSlot;
 extern void *g_raceRenderTarget;
 extern clShadow *g_raceCamera;
-extern CarObject *g_carObjects[4];
+extern class clCarObject *g_carObjects[4];
 extern ItemSelect *g_itemSelects[4];
 extern PlayerData g_playerData;
 extern unsigned char g_namCamFlag;
@@ -95,7 +95,7 @@ extern float g_lapBonusTimeDelta;
 extern WeatherSystem *g_weatherSystem;
 extern int g_raceFrameCounterLo2digits;
 extern int g_roundIndex;
-extern RaceHud *g_raceHud;
+extern HudManager *g_raceHud;
 extern unsigned char g_fullThrottleHoldFlag;
 extern unsigned int g_prevFrameTimestampLo;
 extern unsigned int g_prevFrameTimestampHi;
@@ -127,11 +127,9 @@ int GetKartStartSlot(int displayIdx);
 void GetStartPosition(int slot, float *x, int flag, float *y);
 float GetCourseStartYaw(void);
 int GetKartSlotCharId(int slot);
-void *CarObject_GetRenderObj(CarObject *car);
 void KartItem_SetPlayerName(void *renderObj, PlayerData *playerData);
 void KartItem_SetRankIcon(void *renderObj, int displayIdx);
-void SetPlayerCarObject(CarObject *car);
-float *CarObject_GetTransformMatrix(CarObject *car);
+void SetPlayerCarObject(struct clCarObject *car);
 void *CourseData_GetDefaultPathKey_Safe(void);
 void LakituStart_SetCountdownHoldFrames(LakituStart *lakitu, int frames);
 const char **GetKartModelNameEntry(int charId, int variant);
@@ -140,11 +138,11 @@ void Scene3D_SetupProjection(clCamera *scene, float x, float y);
 float RaceScene_GetPerspFovyForCup(void);
 void CObj_UpdatePerspParam(clCamera *scene, float fovy);
 unsigned char *GetKartSlotKartVariant(int slot);
-void ItemSelect_AddSlotItem(ItemSelect *sel, int item, int flag);
+
 void SetCourseScene3D(clCamera *scene);
 void CourseBgm_Load(void);
 void PreloadEffectResources(int set);
-unsigned char ItemSelect_GetSlotItemId(ItemSelect *sel, int slot);
+
 void PreloadItemResources(int item);
 int Item_GetResourceId(int item);
 void PreloadResource(int id);
@@ -155,12 +153,9 @@ void PlayStats_OnRaceSceneInit_Stub(void);
 void DebugPrintf(const char *fmt, ...);
 void Tachometer_Init(void);
 void HitMessageOverlay_Init(void);
-void HUD_RegisterOverlay(RaceHud *hud, int id, int flag);
-void HudManager_SetScale(RaceHud *hud, float scale);
-void HUD_SetTotalLaps(RaceHud *hud, int laps);
 long long OSGetTime(void);
 int TEXPalette_GetTotalLoadedSize(void);
-int CardReward_GetItem(void);
+#include "game/CardReward.h"
 }
 
 #include "game/ItemSelectChildSprite.h"
@@ -168,7 +163,7 @@ struct TaGhostSource { int character; const char *file; unsigned long size; int 
 extern "C" {
 extern int g_taRandSeed, g_characterId, g_taKartSlot, g_taGhostFrame, g_taGhostHandle, g_taGhostItemUses, g_taBoostItemsLeft, g_taItemUseCooldown;
 extern unsigned char g_taGhostEnabled, g_taFirstFrameDone, g_taAutoAccel;
-extern CarObject *g_taGhostCar;
+extern class clCarObject *g_taGhostCar;
 extern PathManager *g_taPathManager;
 extern void *g_taGhostFileData, *g_taGhostCursor;
 extern HSD_LObj *g_taShadowLight;
@@ -180,10 +175,8 @@ void RaceSlot_ResetAll();
 void RaceSlot_InitSlot(int, int, int, int, int);
 unsigned char GetVBlankFlag();
 void *DVDFile_LoadSync(const char *);
-int PathManager_RegisterCarObject(PathManager *, float *, float *, float *, CarObject *, void *, int);
 void KartMovement_EquipItem(void *, int);
 void ItemEffectBus_OrMask(void *, unsigned long long);
-void ItemSelectChildSprite_SetItem(ItemSelectChildSprite *, int, int);
 void *StrPcb_GetInstance();
 void StrPcb_SetStatusBits(void *, int, int);
 int IsTimerModeEnabled();

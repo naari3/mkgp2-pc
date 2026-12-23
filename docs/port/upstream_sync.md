@@ -45,6 +45,10 @@ sync; the checks below do.
    maps every name that left `symbols.txt` to the name now at its address
    and rewrites the port's sources. `--docs` covers `docs/port` as well;
    without `--apply` it only lists.
+   In a patch only the added lines are rewritten, file names are left
+   alone, and names behind the linker's `__wrap_` / `__real_` prefixes are
+   found too. Read the diff afterwards all the same: a comment that names a
+   file by a function's old name is now wrong in a new way.
 
 4. **Patches.** `port/patches/<source path>.patch` name upstream files.
    Upstream's `docs/notes/unit_moves.md` and `function_renames.md` say where
@@ -76,12 +80,15 @@ sync; the checks below do.
    program under MWCC (a missing `extern "C"`, a prototype that disagrees
    with its definition) belongs upstream, and upstream checks for these
    before each push now (`tools/host_check.py` there). What only the PC
-   needs is a patch here. The link stops on constructor or destructor
+   needs is a patch here. The link stops on a unit that does not compile
+   (`NOT BUILT` in the output, the compiler's text in the unit's
+   `.abi-error` file in the build folder) and on constructor or destructor
    bridges with nothing behind them; those are named in its output.
 
 6. **What the merge lost.** A link that succeeds proves little: every name
    nothing defines is filled with a stub. Four comparisons, all of which
-   found faults in the 2026-12-23 sync:
+   found faults in the 2026-12-23 sync (and `stub_diff.py` again a day
+   later, [`census.md`](census.md) section 49):
 
    ```
    python3 port/tools/stub_diff.py ../pc-base/build/pc-census/stubs.c

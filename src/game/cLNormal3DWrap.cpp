@@ -23,21 +23,17 @@ void PSMTXIdentity(float m[3][4]);
 int g_normal3DWrapActiveCount; /* active slot count */
 int g_normal3DWrapPeakCount; /* peak active slot count */
 
-void *ResolveJointByName(void *obj, const char *name);
+HSD_JObj *ResolveJointByName(void *obj, const char *name);
 void HSD_MtxGetTranslate(void *src, float *out);
 void Object_BindMatrixSource(void *obj, void *src, int arg);
 void Object_DriveAnimMatrix(void *obj);
 void Object_ClearAnimBinding(void *obj);
 void Object_SetJObjPositionVec(void *obj, float *v);
-void Object_SetJObjScaleVec(void *obj, float *v);
 void JObj_SetRotationQuat(void *obj, float x, float y, float z);
 void Object_SetColorRGBA(void *obj, int arg, float r, float g, float b, float a);
-void Object_ClearJObjFlagsAll(void *obj, int flags);
-void Object_SetJObjFlagsAll(void *obj, int flags);
 void HSD_TObjSetUVMtx(float (*m)[4]);
 void clNormal3D_SetAnimLoop(void *obj, float a, int arg, float b, float c, float d);
 void Object_RenderJObjTree(void *obj, int mask);
-void Object_RenderJObjEx(void *obj, void *joint, int mask);
 }
 
 class ModelHandle {
@@ -48,14 +44,14 @@ public:
     const char *m_archive;
     clNormal3D *m_instance;
     int m_refcount;
+    void SetInstance(clNormal3D *instance);
+    int DecRefcountToZero();
+    void IncRefcount();
+    clNormal3D * GetInstance();
+    const char * GetArchive();
 };
 
 extern "C" {
-const char *ModelHandle_GetArchive(ModelHandle *h);
-clNormal3D *ModelHandle_GetInstance(ModelHandle *h);
-void ModelHandle_IncRefcount(ModelHandle *h);
-int ModelHandle_DecRefcountToZero(ModelHandle *h);
-void ModelHandle_SetInstance(ModelHandle *h, clNormal3D *instance);
 }
 
 class cLNormal3DWrap_Slot {
@@ -144,16 +140,15 @@ public:
     float uvMtx[3][4];
     float animFrame;
     float animSpeed;
-    void *joint;
+    HSD_JObj *joint;
     int modelIndex;
     unsigned char active;
 };
 
 #include "game/types/clNormal3DNodeManager.h"
 
-extern "C" void ModelHandle_SetInstance(ModelHandle *h, clNormal3D *instance)
-{
-    h->m_instance = instance;
+void ModelHandle::SetInstance(clNormal3D *instance) {
+    this->m_instance = instance;
 }
 
 ModelHandle::ModelHandle(const char *archive, clNormal3D *instance)
@@ -163,29 +158,23 @@ ModelHandle::ModelHandle(const char *archive, clNormal3D *instance)
     m_refcount = 1;
 }
 
-extern "C" int ModelHandle_DecRefcountToZero(ModelHandle *h)
-{
-    return --h->m_refcount <= 0 ? 1 : 0;
+int ModelHandle::DecRefcountToZero() {
+    return --this->m_refcount <= 0 ? 1 : 0;
 }
 
-extern "C" void ModelHandle_IncRefcount(ModelHandle *h)
-{
-    h->m_refcount++;
+void ModelHandle::IncRefcount() {
+    this->m_refcount++;
 }
-
-clNormal3D *ModelHandle_GetInstance(ModelHandle *h)
-{
-    return h->m_instance;
+clNormal3D * ModelHandle::GetInstance() {
+    return this->m_instance;
 }
-
-const char *ModelHandle_GetArchive(ModelHandle *h)
-{
-    return h->m_archive;
+const char * ModelHandle::GetArchive() {
+    return this->m_archive;
 }
 
 extern "C" void cLNormal3DWrap_Slot_Render(cLNormal3DWrap_Slot *slot)
 {
-    clNormal3D *obj = ModelHandle_GetInstance(slot->model);
+    clNormal3D *obj = slot->model->GetInstance();
 
     if (slot->matrixSource != 0) {
         Object_BindMatrixSource(obj, slot->matrixSource, 0);
@@ -193,21 +182,21 @@ extern "C" void cLNormal3DWrap_Slot_Render(cLNormal3DWrap_Slot *slot)
     } else {
         Object_ClearAnimBinding(obj);
         Object_SetJObjPositionVec(obj, slot->pos);
-        Object_SetJObjScaleVec(obj, slot->scale);
+        obj->SetJObjScaleVec(slot->scale);
         JObj_SetRotationQuat(obj, slot->rot[0], slot->rot[1], slot->rot[2]);
     }
     Object_SetColorRGBA(obj, 0, slot->color[0], slot->color[1], slot->color[2], slot->color[3]);
-    Object_ClearJObjFlagsAll(obj, 0x800);
-    Object_SetJObjFlagsAll(obj, slot->renderFlags);
+    obj->ClearJObjFlagsAll(0x800);
+    obj->SetJObjFlagsAll(slot->renderFlags);
     if (slot->uvMtxValid == 1) {
         HSD_TObjSetUVMtx(slot->uvMtx);
     }
     clNormal3D_SetAnimLoop(obj, slot->animFrame, 0, 1.0f, 0.0f, 0.0f);
-    obj = ModelHandle_GetInstance(slot->model);
+    obj = slot->model->GetInstance();
     if (slot->joint == 0) {
         Object_RenderJObjTree(obj, 7);
     } else {
-        Object_RenderJObjEx(obj, slot->joint, 7);
+        obj->RenderJObjEx(slot->joint, 7);
     }
     HSD_TObjSetUVMtx(0);
 }
@@ -322,7 +311,7 @@ extern "C" void cLNormal3DWrap_Slot_SetAnimSpeed(cLNormal3DWrap_Slot *slot, floa
 
 extern "C" void cLNormal3DWrap_Slot_ResolveJoint(cLNormal3DWrap_Slot *slot, const char *name)
 {
-    slot->joint = ResolveJointByName(ModelHandle_GetInstance(slot->model), name);
+    slot->joint = ResolveJointByName(slot->model->GetInstance(), name);
 }
 
 cLNormal3DWrap_Slot::cLNormal3DWrap_Slot()
@@ -362,7 +351,7 @@ clNormal3DNodeManager::clNormal3DNodeManager()
     for (j = 0; j < 0x99; j++) {
         m_handles[j] = new ModelHandle(EffectArchiveForHandle(j), 0);
         if (m_handles[j] != 0) {
-            ModelHandle_DecRefcountToZero(m_handles[j]);
+            m_handles[j]->DecRefcountToZero();
         }
     }
 }
@@ -375,11 +364,11 @@ clNormal3DNodeManager::~clNormal3DNodeManager()
     g_normal3DWrapActiveCount = 0;
     for (i = 0; i < 0x99; i++) {
         if (m_handles[i] != 0) {
-            obj = ModelHandle_GetInstance(m_handles[i]);
+            obj = m_handles[i]->GetInstance();
             if (obj != 0) {
                 delete obj;
             }
-            ModelHandle_SetInstance(m_handles[i], 0);
+            m_handles[i]->SetInstance(0);
             delete m_handles[i];
             m_handles[i] = 0;
         }
@@ -398,17 +387,17 @@ extern "C" cLNormal3DWrap_Slot *cLNormal3DWrap_Mgr_AcquireSlot(clNormal3DNodeMan
         return 0;
     }
     archive = g_effectModelTable[index].archive;
-    if (ModelHandle_GetInstance(mgr->m_handles[index]) != 0) {
+    if (mgr->m_handles[index]->GetInstance() != 0) {
         slot = mgr->PopFreeSlot();
         if (slot == 0) {
             return 0;
         }
-        ModelHandle_IncRefcount(mgr->m_handles[index]);
+        mgr->m_handles[index]->IncRefcount();
         slot->Activate(mgr->m_handles[index], index);
         return slot;
     }
-    ModelHandle_SetInstance(mgr->m_handles[index], new clNormal3D(archive, flags));
-    ModelHandle_IncRefcount(mgr->m_handles[index]);
+    mgr->m_handles[index]->SetInstance(new clNormal3D(archive, flags));
+    mgr->m_handles[index]->IncRefcount();
     slot = mgr->PopFreeSlot();
     slot->Activate(mgr->m_handles[index], index);
     return slot;
@@ -417,7 +406,7 @@ extern "C" cLNormal3DWrap_Slot *cLNormal3DWrap_Mgr_AcquireSlot(clNormal3DNodeMan
 extern "C" void cLNormal3DWrap_Mgr_ReleaseSlot(clNormal3DNodeManager *mgr, cLNormal3DWrap_Slot *slot)
 {
     if (slot != 0) {
-        ModelHandle_GetArchive(slot->model);
+        slot->model->GetArchive();
         slot->Deactivate();
         if (mgr->m_freeCount < 0x200) {
             mgr->m_freeList[mgr->m_freeCount] = slot;

@@ -1,22 +1,6 @@
 --- a/src/game/KartItem.cpp
 +++ b/src/game/KartItem.cpp
-@@ -194,14 +194,8 @@ extern void ItemObject_WritePositionTo(void *, Vec3 *);
- static inline void ItemObject_WritePositionTo_ByValue(void *obj, Vec3 v) { ItemObject_WritePositionTo(obj, &v); }
- #define ItemObject_WritePositionTo ItemObject_WritePositionTo_ByValue
- #endif
--#ifdef __MWERKS__
-+/* PC port: the definition (ItemTracker.c) takes the vector by value now. */
- extern void ItemObject_SetDirection(void *obj, Vec3 v);
--#else
--/* The definition takes these structs by address; see docs/notes/port_abi.md. */
--extern void ItemObject_SetDirection(void *, Vec3 *);
--static inline void ItemObject_WriteVec3At0x190To_ByValue(void *obj, Vec3 v) { ItemObject_SetDirection(obj, &v); }
--#define ItemObject_SetDirection ItemObject_WriteVec3At0x190To_ByValue
--#endif
- extern void ItemObject_SetOwner(void *obj, int a, KartDriver *kart);
- extern void ItemObject_SetHomingTarget(void *obj, KartDriver *kart);
- #include "game/types/ItemPick.h"
-@@ -376,7 +370,11 @@ int ItemHandler_Star(KartDriver *kart, void *input)
+@@ -369,7 +369,11 @@ int ItemHandler_Star(KartDriver *kart, void *input)
      KARTITEM_ASSERT(kart->itemResult >= 0);
      KARTITEM_ASSERT(kart->starLocked <= 1);
      if (kart->starLocked == 1) {

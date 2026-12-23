@@ -135,7 +135,7 @@ ResultMessageRecord g_resultMessageRecords[99] = {
 };
 #undef STAFF
 /* First sprite of the 13-frame ending picture set per cup half. */
-extern const short lbl_806D8664[4] = {7572, 7546, 7559, 0};
+extern const short g_resultFrameAnimBase[4] = {7572, 7546, 7559, 0};
 extern const int EndingIntroSpriteIds[6] = {
     0x79, 0x7D, 0x77, 0x7B, 0x78, 0x7C,
 };
@@ -210,10 +210,10 @@ void clAccoladeTask::Draw() {
     int i;
     if (drawPending) {
         platform->Render();
-        ConfettiField_Draw(confetti);
+        confetti->Draw();
         SpriteHandle_DrawOnce(&dim, 0);
         SpriteHandle_DrawOnce(&fade, 7);
-        if (stage >= 3) SpriteAnim_Draw((Sprite *)sprite);
+        if (stage >= 3) SpriteAnim_Draw(sprite);
         for (i = 0; i < 8; i++) SpriteHandle_DrawSingleLayer(i);
         HSD_StateInvalidate(-1);
         drawPending = 0;
@@ -248,12 +248,12 @@ void clAccoladeTask::Update() {
         if (timer >= 30.0f) {
             timer = 0.0f;
             stage = 3;
-            Sprite_SetAnimTime((Sprite *)sprite, 0.0f);
+            Sprite_SetAnimTime(sprite, 0.0f);
         }
         break;
     }
     case 3:
-        if (!SpriteAnim_IsPlaying((Sprite *)sprite)) {
+        if (!SpriteAnim_IsPlaying(sprite)) {
             timer = 0.0f;
             stage = 4;
         }
@@ -276,8 +276,8 @@ void clAccoladeTask::Update() {
     }
     timer += 1.0f;
     platform->Update();
-    ConfettiField_Update(confetti);
-    if (stage >= 3) Sprite_AdvanceAnim((Sprite *)sprite, 0.0165f);
+    confetti->Update();
+    if (stage >= 3) Sprite_AdvanceAnim(sprite, 0.0165f);
     if (!drawPending) drawPending = 1;
 }
 
@@ -286,8 +286,8 @@ unsigned char clAccoladeTask::IsFinished() {
 }
 
 clAccoladeTask::~clAccoladeTask() {
-    Sprite_Destroy((Sprite *)sprite, 1);
-    ConfettiField_dtor(confetti, 1);
+    Sprite_Destroy(sprite, 1);
+    delete confetti;
     delete platform;
     SpriteHandle_ResetAll();
 }
@@ -306,35 +306,35 @@ void clStaffrollTask::Draw() {
 }
 
 extern "C" {
-void ResultFlakes_Update(ResultFlakes *p) {
-    if (!p->stopped) {
-        if (++p->timer >= p->interval) {
-            ResultFlakes_Spawn(p);
-            p->timer = 0;
-            p->interval = rand() % 100 + 60;
+void ResultFlakes::Update() {
+    if (!this->stopped) {
+        if (++this->timer >= this->interval) {
+            ResultFlakes_Spawn(this);
+            this->timer = 0;
+            this->interval = rand() % 100 + 60;
         }
     }
     for (int i = 0; i < 3; ++i) {
-        if (p->e[i].on >= 0) {
-            p->e[i].vy += 0.1f;
-            p->e[i].x += p->e[i].vx;
-            p->e[i].y += p->e[i].vy;
-            p->e[i].on++;
-            if ((p->e[i].on & 3) == 0) {
-                ResultStar *entry = &p->e[i];
+        if (this->e[i].on >= 0) {
+            this->e[i].vy += 0.1f;
+            this->e[i].x += this->e[i].vx;
+            this->e[i].y += this->e[i].vy;
+            this->e[i].on++;
+            if ((this->e[i].on & 3) == 0) {
+                ResultStar *entry = &this->e[i];
                 for (int j = 0; j < 10; ++j) {
                     ResultSparkle *sub = &entry->subs[j];
                     if (sub->n < 0) {
                         sub->n = 0;
-                        sub->x = (0.1f * (float)(rand() % 70) + p->e[i].x) + 0.5f;
-                        sub->y = (p->e[i].y - 0.1f * (float)(rand() % 150)) - 5.0f;
-                        sub->z = p->e[i].z;
+                        sub->x = (0.1f * (float)(rand() % 70) + this->e[i].x) + 0.5f;
+                        sub->y = (this->e[i].y - 0.1f * (float)(rand() % 150)) - 5.0f;
+                        sub->z = this->e[i].z;
                         break;
                     }
                 }
             }
-            ResultStar_AdvanceSparkles(&p->e[i]);
-            if (p->e[i].y >= 550.0f) ResultStar_Reset(&p->e[i]);
+            ResultStar_AdvanceSparkles(&this->e[i]);
+            if (this->e[i].y >= 550.0f) ResultStar_Reset(&this->e[i]);
         }
     }
 }
@@ -405,7 +405,7 @@ void clStaffrollTask::Update() {
     if (2575.0f == timer) karts->on2 = 1;
     KartSet_Update(karts);
     if (2842.0f == timer) flakes->stopped = 1;
-    ResultFlakes_Update(flakes);
+    flakes->Update();
     {
         float base = 1.2785f * (timer - 20.0f) + -332.0f;
         for (i = 0;; i++) {
@@ -514,7 +514,7 @@ clStaffrollTask::clStaffrollTask(int n) {
     fadeQuad.z = 1.0f;
     fadeQuad.SetColor(0);
     int i;
-    for (i = 0; i < 13; i++) PreloadResource(lbl_806D8664[half] + i);
+    for (i = 0; i < 13; i++) PreloadResource(g_resultFrameAnimBase[half] + i);
     for (i = 0x1da1; i <= 0x1de9; i++) PreloadResource(i);
     if (region == 2) {
         PreloadResource(0x358);

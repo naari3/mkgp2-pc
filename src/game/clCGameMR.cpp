@@ -5,6 +5,11 @@
  */
 
 #include "game/SceneFog.h"
+#include "game/ClRomTable_PurgeAll.h"
+#include "game/Scene3D.h"
+#include "game/ItemObjectManager.h"
+#include "game/clNormal3D.h"
+#include "game/types/clCarObject.h"
 #include "game/HudManager.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/mapeffect/WeatherSystem.h"
@@ -55,7 +60,6 @@ typedef clCGameMR SuikaBall;
 /* TOP-END */
 
 extern "C" {
-extern void CObj_DebugVizPathFlush(void *cobj);
 #include "game/CourseEnvironment.h"
 extern void DrawEffect_TickAndCull(void);
 extern void GXBegin(int type, int fmt, unsigned short n);
@@ -75,31 +79,22 @@ extern void GXSetVtxDesc(int attr, int type);
 extern void GXSetZMode(unsigned char compare, int func, unsigned char update);
 extern void *HSD_CObjGetCurrent(void);
 extern void *HSD_CObjGetViewingMtxPtr(void *cobj);
-extern void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
 extern void HSD_StateInvalidate(int state);
 #include "game/SpriteGroupCreate.h"
-extern void ItemObjectManager_Render(void);
-#include "game/auto_ONKARTHIT_block.h"
-void Object_RenderJObjEx(void *o, void *node, int mask);
+#include "game/car.h"
 #include "game/LakituStart.h"
-extern void SuikaBallObj_Render(void *o);
 #include "game/TransitionEffect.h"
 #include "game/TransparentDraw.h"
 extern void __assert(const char *file, int line, const char *cond);
 #include "game/clDrawManager.h"
-extern void HudManager_DrawMasked(void *hud, unsigned int flags);
 #include "game/types/clScreenEffect.h"
 #include "game/types/clDrawManager.h"
 extern const Vec3 g_suikaBallFenceEdges[4][2];
-extern void CObj_GetInterest(void *cobj, Vec3 *v);
-extern void CObj_GetEyePosition(void *cobj, Vec3 *v);
 #include "game/ChallengeGoalCamera.h"
 #include "game/Debug.h"
 extern void *GetInputManager(void);
-extern void HUD_FrameUpdate(void *hud);
 extern InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
 #include "game/RaceContext.h"
-extern void ItemObjectManager_Update(void);
 extern float (*KartDriver_GetKartRootMtx(void *drv))[4];
 extern void KartMovement_ResetOnGoal(void *drv);
 extern void KartMovement_ResetOnTimeout(void *drv);
@@ -112,7 +107,6 @@ extern int NokoNokoChallenge_TransitionToResult(void *self);
 #include "game/CObjLineBuffer.h"
 #include "game/CoinMilage.h"
 extern void SuikaBallObj_UpdatePhysics(SuikaBallObj *ball, float (*mtx)[4], Vec3 *delta, float radius);
-extern void TransitionEffect_Tick(void *te);
 extern float Vec3_Dot(Vec3 *a, Vec3 *b);
 extern void Vec3_Subtract(Vec3 *a, Vec3 *b, Vec3 *out);
 #ifdef __MWERKS__
@@ -124,13 +118,8 @@ static inline void VfxSlotMgr_Update_ByValue(Vec3 eye, Vec3 at) { VfxSlotMgr_Upd
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
 extern double atan2(double y, double x);
-extern void clNormal3D_Exec(void *o);
-extern unsigned char HudManager_ResultOverlayDone(void *hud);
-extern void HudManager_ShowChallengeResult(void *hud, int goal, int text, int flag);
-extern void HudManager_SetSpeedPercent(void *hud, float v);
-extern void HudManager_SetKartSpeed(void *hud, float v);
-extern void HudManager_SetSpeed(void *hud, float t);
 #include "game/clGame.h"
+#include "game/types/KartModelFiles.h"
 extern float g_raceTimeRemaining;
 struct WeatherSystem; extern WeatherSystem *g_weatherSystem;
 extern unsigned int lbl_806D72E0;
@@ -138,46 +127,25 @@ extern unsigned int lbl_806D72E4;
 extern unsigned int lbl_806D72E8;
 Vec3 g_suikaCamEye;
 Vec3 g_suikaCamInterest;
-extern void ClRomTable_PurgeAll();
-extern void ItemObjectManager_Reset();
-void MemoryManager_Free(void *p);
 #include "game/MemoryManager_Alloc.h"
-void RankingTable_Init(void *ctx);
 #include "game/SceneDrawList.h"
 #include "game/clRom.h"
 extern void VfxSlotMgr_Shutdown();
 void __dt__7clCGameFv(void *p, int flag);
-void SuikaBallObj_Dtor(void *p, int flag);
-void HudManager_dtor(void *p, int flag);
 extern Deletable *g_itemBoxManager;
 extern char __vt__9clCGameMR[];
 void SoundChannels_ClearAll(void);
-void ItemObjectManager_Init(void);
 void CourseObjectManager_Init(void);
 #include "game/clGameMain.h"
 HSD_LObj *HSD_LObjLoadDesc(void *desc);
 #include "game/clItemBoxManager.h"
-void Scene3D_GetCameraPos(void *scene, float *a, float *b);
-void Scene3D_SetupProjection(void *scene, float a, float b);
-void HUD_RegisterOverlay(void *hud, int id, int arg);
 int MiniGame_GetTimerValue(void);
 #include "game/PreloadEffectResources.h"
 float *MiniGame_GetCourseData(void);
-void clNormal3D_SetFlags(void *o, unsigned int flags, int arg);
-void *Archive_GetRootJObj(void *o);
 void HSD_JObjSetFlags(void *jobj, unsigned int flags);
-void clNormal3D_SetAnimLoop(void *obj, float a, int arg, float b, float c, float d);
-void *AllocArray(unsigned long size);
-void *ResolveJointByName(void *obj, const char *name);
 void Vec3_Normalize(Vec3 *src, Vec3 *dst);
 extern void *__vt__15clCGameCoinBase[];
 extern void *__vt__13clCGameMRCoin[];
-struct HSD_JObj *Object_GetFirstChildJObj(void *o, struct HSD_JObj *target);
-void Object_RenderJObjTree(void *o, int mask);
-void Object_SetColorAlphaOnly(void *o, float a, int idx);
-void Object_SetJObjPositionVec(void *o, struct Vec3 *v);
-void Object_SetJObjRotationY(void *o, float r);
-void Object_SetJObjScaleXYZ(void *o, float x, float y, float z);
 unsigned char Terrain_GetGroundHeightWithPenetration(Vec3 *pos, float *height, void *a, void *b, float r);
 extern float g_randTable64[];
 extern float g_randTable48[];
@@ -217,13 +185,34 @@ struct JointSetDesc {
  * (ASSUMED: one more unused static constant of a shared header). */
 static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
 extern "C" const char *const g_kinopioJointNames[20] = {
-    "MH_challenge_kino_a_joint", "MH_challenge_kino_set_a1_joint", "MH_challenge_kino_a_joint", "MH_challenge_kino_set_a2_joint", "MH_challenge_kino_a_joint", "MH_challenge_kino_set_a3_joint", "MH_challenge_kino_b_joint", "MH_challenge_kino_set_b1_joint", "MH_challenge_kino_b_joint", "MH_challenge_kino_set_b2_joint", "MH_challenge_kino_b_joint", "MH_challenge_kino_set_b3_joint", "MH_challenge_kino_c_joint", "MH_challenge_kino_set_c1_joint", "MH_challenge_kino_c_joint", "MH_challenge_kino_set_c2_joint", "MH_challenge_kino_d_joint", "MH_challenge_kino_set_d1_joint", "MH_challenge_kino_d_joint", "MH_challenge_kino_set_d2_joint",
+    "MH_challenge_kino_a_joint", "MH_challenge_kino_set_a1_joint",
+    "MH_challenge_kino_a_joint", "MH_challenge_kino_set_a2_joint",
+    "MH_challenge_kino_a_joint", "MH_challenge_kino_set_a3_joint",
+    "MH_challenge_kino_b_joint", "MH_challenge_kino_set_b1_joint",
+    "MH_challenge_kino_b_joint", "MH_challenge_kino_set_b2_joint",
+    "MH_challenge_kino_b_joint", "MH_challenge_kino_set_b3_joint",
+    "MH_challenge_kino_c_joint", "MH_challenge_kino_set_c1_joint",
+    "MH_challenge_kino_c_joint", "MH_challenge_kino_set_c2_joint",
+    "MH_challenge_kino_d_joint", "MH_challenge_kino_set_d1_joint",
+    "MH_challenge_kino_d_joint", "MH_challenge_kino_set_d2_joint",
 };
 extern "C" const char *const g_monteJointNames[12] = {
-    "MH_challenge_monte_a_joint", "MH_challenge_monte_set_a1_joint", "MH_challenge_monte_a_joint", "MH_challenge_monte_set_a2_joint", "MH_challenge_monte_a_joint", "MH_challenge_monte_set_a3_joint", "MH_challenge_monte_b_joint", "MH_challenge_monte_set_b1_joint", "MH_challenge_monte_b_joint", "MH_challenge_monte_set_b2_joint", "MH_challenge_monte_b_joint", "MH_challenge_monte_set_b3_joint",
+    "MH_challenge_monte_a_joint", "MH_challenge_monte_set_a1_joint",
+    "MH_challenge_monte_a_joint", "MH_challenge_monte_set_a2_joint",
+    "MH_challenge_monte_a_joint", "MH_challenge_monte_set_a3_joint",
+    "MH_challenge_monte_b_joint", "MH_challenge_monte_set_b1_joint",
+    "MH_challenge_monte_b_joint", "MH_challenge_monte_set_b2_joint",
+    "MH_challenge_monte_b_joint", "MH_challenge_monte_set_b3_joint",
 };
 extern "C" const char *const g_poihanaJointNames[16] = {
-    "MH_challenge_poihana_a_joint", "MH_challenge_poihana_set_a1_joint", "MH_challenge_poihana_a_joint", "MH_challenge_poihana_set_a2_joint", "MH_challenge_poihana_a_joint", "MH_challenge_poihana_set_a3_joint", "MH_challenge_poihana_b_joint", "MH_challenge_poihana_set_b1_joint", "MH_challenge_poihana_c_joint", "MH_challenge_poihana_set_c1_joint", "MH_challenge_poihana_d_joint", "MH_challenge_poihana_set_d1_joint", "MH_challenge_poihana_d_joint", "MH_challenge_poihana_set_d2_joint", "MH_challenge_poihana_d_joint", "MH_challenge_poihana_set_d3_joint",
+    "MH_challenge_poihana_a_joint", "MH_challenge_poihana_set_a1_joint",
+    "MH_challenge_poihana_a_joint", "MH_challenge_poihana_set_a2_joint",
+    "MH_challenge_poihana_a_joint", "MH_challenge_poihana_set_a3_joint",
+    "MH_challenge_poihana_b_joint", "MH_challenge_poihana_set_b1_joint",
+    "MH_challenge_poihana_c_joint", "MH_challenge_poihana_set_c1_joint",
+    "MH_challenge_poihana_d_joint", "MH_challenge_poihana_set_d1_joint",
+    "MH_challenge_poihana_d_joint", "MH_challenge_poihana_set_d2_joint",
+    "MH_challenge_poihana_d_joint", "MH_challenge_poihana_set_d3_joint",
 };
 static const JointSetDesc s_jointSets[3] = {
     { "MH_challenge_kinopio.dat", "MH_challenge_kinopio_set.dat", g_kinopioJointNames, 10 },
@@ -259,28 +248,28 @@ static inline void DrawCardWalls(void)
     int i;
 
     GXClearVtxDesc();
-    GXSetVtxDesc(9, 1);
-    GXSetVtxAttrFmt(0, 9, 1, 4, 0);
-    GXSetVtxDesc(0xb, 1);
-    GXSetVtxAttrFmt(0, 0xb, 1, 5, 0);
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+    GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
     GXSetNumChans(1);
-    GXSetChanCtrl(4, 0, 1, 1, 0, 0, 2);
+    GXSetChanCtrl(GX_COLOR0A0, 0, GX_SRC_VTX, GX_SRC_VTX, 0, GX_DF_NONE, GX_AF_NONE);
     GXSetNumTexGens(0);
     GXSetNumTevStages(1);
-    GXSetTevOrder(0, 0xff, 0xff, 4);
-    GXSetTevOp(0, 4);
-    GXSetZMode(1, 3, 1);
-    GXSetBlendMode(1, 4, 5, 0);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GXSetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+    GXSetZMode(1, GX_LEQUAL, 1);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
     cobj = HSD_CObjGetCurrent();
     if (cobj != 0) {
-        GXSetCurrentMtx(0);
-        GXLoadPosMtxImm(HSD_CObjGetViewingMtxPtr(cobj), 0);
-        GXSetCullMode(0);
+        GXSetCurrentMtx(GX_PNMTX0);
+        GXLoadPosMtxImm(HSD_CObjGetViewingMtxPtr(cobj), GX_PNMTX0);
+        GXSetCullMode(GX_CULL_NONE);
     }
     top = -180.0f;
     bottom = -200.0f;
     for (i = 0; i < 4; i++) {
-        GXBegin(0x80, 0, 4);
+        GXBegin(GX_QUADS, GX_VTXFMT0, 4);
         GXPosition3f32(g_suikaBallFenceEdges[i][1].x, top, g_suikaBallFenceEdges[i][1].z);
         GXColor1u32(0xE0202000);
         GXPosition3f32(g_suikaBallFenceEdges[i][0].x, top, g_suikaBallFenceEdges[i][0].z);
@@ -290,7 +279,7 @@ static inline void DrawCardWalls(void)
         GXPosition3f32(g_suikaBallFenceEdges[i][1].x, bottom, g_suikaBallFenceEdges[i][1].z);
         GXColor1u32(0xE0202080);
     }
-    GXSetCullMode(2);
+    GXSetCullMode(GX_CULL_BACK);
     HSD_StateInvalidate(0x7e);
 }
 
@@ -402,7 +391,7 @@ static inline void FreeBufs(SuikaBall *self)
 static inline int GetChara() { return g_characterId; }
 #include "game/types/PlayerCar.h"
 #include "game/types/clCamera.h"
-#include "game/types/HUD.h"
+#include "game/HudManager.h"
 #include "game/types/WeatherSystem.h"
 #include "game/types/clNormal3D.h"
 
@@ -515,25 +504,25 @@ clCGameMR::clCGameMR() {
     g_pcbSlotMode = 0;
     SoundDriver_GetOrCreate(0);
     GetStartPosition(0, &pos.x, &pos.y, &pos.z);
-    car = (Destroyable *)new PlayerCar(&pos.x, &pos.z, GetChara(), 0, 0);
-    CarObject_SetPosition(car, &pos);
+    car = (clCarObject *)new PlayerCar(&pos.x, &pos.z, GetChara(), 0, 0);
+    car->SetPosition(&pos);
     {
-        KartDriver *r = (KartDriver *)CarObject_GetRenderObj(car);
+        KartDriver *r = car->GetDriver();
         r->effectsEnabled = 1;
     }
     SetPlayerCarObject(car);
     lakitu = new LakituStart("jyugemu_start.dat", 0, 0.0f, 0.0f, 0.0f);
-    scene = new clCamera(*GetKartModelNameEntry(g_characterId, -1));
+    scene = new clCamera(GetKartModelNameEntry(g_characterId, -1)->full);
     goalCamera = new ChallengeGoalCamera;
     ProcessSystemTick(0);
     Scene3D_GetCameraPos(scene, &camA, &camB);
     camA += 10.0f;
     Scene3D_SetupProjection(scene, camA, camB);
-    hud = new HUD(0);
-    HUD_RegisterOverlay(hud, 6, 0);
-    HUD_RegisterOverlay(hud, 0x11, 0);
-    HUD_RegisterOverlay(hud, 0x12, 0);
-    HUD_RegisterOverlay(hud, 0xE, 0);
+    hud = new HudManager(0);
+    hud->RegisterOverlay(6, 0);
+    hud->RegisterOverlay(0x11, 0);
+    hud->RegisterOverlay(0x12, 0);
+    hud->RegisterOverlay(0xE, 0);
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
     g_raceEnded = 0;
@@ -599,9 +588,7 @@ clCGameMR::~clCGameMR()
         delete self->lakitu;
         delete self->goalCamera;
         SetPlayerCarObject(0);
-        if (self->car != 0) {
-            self->car->Destroy(1);
-        }
+        delete self->car;
         g_raceCamera = 0;
         if (self->shadow != 0) {
             delete self->shadow;
@@ -610,8 +597,8 @@ clCGameMR::~clCGameMR()
             HsdRef_Unref(self->lights);
         }
         delete self->environment;
-        HudManager_dtor(self->hud, 1);
-        SuikaBallObj_Dtor(self->suikaBall, 1);
+        delete self->hud;
+        delete self->suikaBall;
         if (self->goalLine != 0) {
             MemoryManager_TimedFree(self->goalLine);
         }
@@ -691,25 +678,25 @@ int clCGameMR::Update()
         if (NokoNokoChallenge_HandleBrakeInput(self, braking) == 1) {
             accel = 1.0f;
         }
-        CarObject_ApplyInput(self->car, pad->GetSteering(), accel, brake, IsRaceStarted());
+        self->car->ApplyInput(pad->GetSteering(), accel, brake, IsRaceStarted());
         CarObject_FrameUpdate(self->car, 0);
-        KartItem_UpdateShadowBillboardAndViewport(self->car, self->scene, 0);
+        self->car->UpdateCamera(self->scene, 0);
     } else if (self->state < 0) {
-        CarObject_ApplyInput(self->car, 0.0f, 0.0f, 0.0f, 1);
-        KartMovement_SetSpeedScale(self->car, 0.5f);
+        self->car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
+        self->car->SetSpeedScale(0.5f);
         CarObject_FrameUpdate(self->car, 0);
-        KartItem_UpdateShadowBillboardAndViewport(self->car, self->scene, 0);
+        self->car->UpdateCamera(self->scene, 0);
     } else {
-        CarObject_ApplyInput(self->car, 0.0f, 0.0f, 0.0f, 1);
-        KartMovement_SetSpeedScale(self->car, 0.5f);
+        self->car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
+        self->car->SetSpeedScale(0.5f);
         CarObject_FrameUpdate(self->car, 0);
-        ChallengeGoalCamera_Update(self->goalCamera, self->scene, KartDriver_GetKartRootMtx(CarObject_GetRenderObj(self->car)));
+        ChallengeGoalCamera_Update(self->goalCamera, self->scene, KartDriver_GetKartRootMtx(self->car->GetDriver()));
     }
     Fog_UpdateFromCourseScene3D();
-    LakituStart_UpdateCountdown(self->lakitu);
-    CourseEnvironment_UpdateAndCullZones_Timed(self->environment);
+    self->lakitu->UpdateCountdown();
+    self->environment->UpdateAndCullZones_Timed();
 
-    mtx = KartDriver_GetKartRootMtx(CarObject_GetRenderObj(self->car));
+    mtx = KartDriver_GetKartRootMtx(self->car->GetDriver());
     pos.x = mtx[0][3];
     pos.y = mtx[1][3];
     pos.z = mtx[2][3];
@@ -719,7 +706,7 @@ int clCGameMR::Update()
     self->prevPos.z = pos.z;
     SuikaBallObj_UpdatePhysics(self->suikaBall, mtx, &delta, 12.0f);
     if (self->suikaBall->hit) {
-        KartReaction_Rear(CarObject_GetRenderObj(self->car));
+        KartReaction_Rear(self->car->GetDriver());
         SoundMgr_PlaySE(0x5d);
         self->speedScale = 0.3f;
     } else {
@@ -728,7 +715,7 @@ int clCGameMR::Update()
             self->speedScale = 1.0f;
         }
     }
-    KartMovement_SetSpeedScale(self->car, self->speedScale);
+    self->car->SetSpeedScale(self->speedScale);
     self->sea->Update();
     self->ripple->Update();
 
@@ -736,7 +723,7 @@ int clCGameMR::Update()
         float kx;
         float kz;
 
-        mtx = KartDriver_GetKartRootMtx(CarObject_GetRenderObj(self->car));
+        mtx = KartDriver_GetKartRootMtx(self->car->GetDriver());
         kx = mtx[0][3];
         kz = mtx[2][3];
         pos.x = self->suikaBall->pos.x;
@@ -784,37 +771,37 @@ int clCGameMR::Update()
         if (g_raceTimeRemaining < 0.0f) {
             g_raceTimeRemaining = 0.0f;
             self->finished = 1;
-            KartMovement_ResetOnTimeout(CarObject_GetRenderObj(self->car));
+            KartMovement_ResetOnTimeout(self->car->GetDriver());
         }
     }
-    HudManager_SetSpeed(self->hud, g_raceTimeRemaining);
-    HudManager_SetSpeedPercent(self->hud, 100.0f * CarObject_CalcSpeedRatio(self->car));
-    HudManager_SetKartSpeed(self->hud, KartItem_GetCurrentSpeedWithBonus(self->car));
-    HUD_FrameUpdate(self->hud);
+    self->hud->SetSpeed(g_raceTimeRemaining);
+    self->hud->SetSpeedPercent(100.0f * self->car->GetSpeedRatio());
+    self->hud->SetKartSpeed(self->car->GetCurrentSpeed());
+    self->hud->FrameUpdate();
     TransitionEffect_Tick(SINGLETON_INSTANCE(g_screenEffect));
     if (self->finished != 0) {
         if (self->state == 0) {
             SetCoinCount(self->coins);
             ClSound_FadeOut(0xd5, 2);
             if (self->goalReached != 0) {
-                KartMovement_ResetOnGoal(CarObject_GetRenderObj(self->car));
-                HudManager_ShowChallengeResult(self->hud, 1, NokoNokoChallenge_CalcResultText(self, 1, 0), 0);
+                KartMovement_ResetOnGoal(self->car->GetDriver());
+                self->hud->ShowChallengeResult(1, NokoNokoChallenge_CalcResultText(self, 1, 0), 0);
                 CObj_SetMode(self->scene, 1);
                 SoundMgr_Play(0xd6);
             } else {
-                HudManager_ShowChallengeResult(self->hud, 0, NokoNokoChallenge_CalcResultText(self, 0, 0), 0);
+                self->hud->ShowChallengeResult(0, NokoNokoChallenge_CalcResultText(self, 0, 0), 0);
                 CObj_SetMode(self->scene, 1);
             }
             NokoNokoChallenge_SaveResult(self, self->coins, self->goalReached);
             g_raceEnded = 1;
             g_lakituStartAnimDone = 0;
-        } else if (self->state > 0 && HudManager_ResultOverlayDone(self->hud)) {
+        } else if (self->state > 0 && self->hud->ResultOverlayDone()) {
             return NokoNokoChallenge_TransitionToResult(self);
         }
         self->state++;
     }
     if (g_weatherSystem != 0) {
-        WeatherSystem_Update(g_weatherSystem);
+        g_weatherSystem->Update();
     }
     return -2;
 }
@@ -828,14 +815,14 @@ void clCGameMR::Draw()
     if (self->scene->Ready() == 1) {
         clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(g_drawManager));
         TransparentDraw_SortAndDispatch();
-        CObj_DebugVizPathFlush(self->scene);
+        self->scene->DebugFlush();
         SceneFog_Apply();
-        KartItem_RenderPipelinedWithEffects(self->car, 0);
+        self->car->Render(0);
         Object_RenderJObjIfWithinRange(self->lakitu);
-        CourseEnvironment_RenderObjects_Timed(self->environment);
-        CourseEnvironment_RenderSubsystemPass2_Timed(self->environment);
+        self->environment->RenderObjects_Timed();
+        self->environment->RenderSubsystemPass2_Timed();
         ItemObjectManager_Render();
-        SuikaBallObj_Render(self->suikaBall);
+        self->suikaBall->Render();
         self->sea->Draw();
         self->ripple->Draw();
         for (unsigned int i = 0; i < 3; i++) {
@@ -850,11 +837,11 @@ void clCGameMR::Draw()
                     HSD_JObjSetRotation(slot->bufA[j], &q);
                     HSD_JObjGetScale(slot->bufB[j], &v);
                     HSD_JObjSetScale(slot->bufA[j], &v);
-                    Object_RenderJObjEx(slot->objA, slot->bufA[j], 7);
+                    slot->objA->RenderJObjEx(slot->bufA[j], 7);
                 }
             }
         }
-        HudManager_DrawMasked(self->hud, g_hudPartMask6);
+        self->hud->DrawMasked(g_hudPartMask6);
         DrawEffect_TickAndCull();
         if (IsCardValid()) {
             DrawCardWalls();
@@ -862,13 +849,13 @@ void clCGameMR::Draw()
         self->coinBurst->Draw();
         clDrawMan_EndFrame_NoOp(SINGLETON_INSTANCE(g_drawManager));
         clDrawMan_Buckets_Dispatch(SINGLETON_INSTANCE(g_drawManager));
-        CourseEnvironment_RenderSubsystemPass4_Timed(self->environment);
+        self->environment->RenderSubsystemPass4_Timed();
         TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 2);
         TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 4);
-        HudManager_DrawMasked(self->hud, g_hudPartMask14 | g_hudPartMask6);
+        self->hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
         self->scene->Render();
     }
-    HudManager_DrawMasked(self->hud, g_hudPartMask16);
+    self->hud->DrawMasked(g_hudPartMask16);
     ((HudManager *)self->hud)->DrawAll();
     TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 1);
     HSD_StateInvalidate(0x7f);

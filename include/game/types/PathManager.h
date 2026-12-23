@@ -2,7 +2,7 @@
 #define GAME_TYPES_PATHMANAGER_H
 
 /* The race path manager: a cursor over the course path and one entry per
- * kart (PathManager_RegisterCarObject fills them, PathManager_UpdateAll
+ * kart (RegisterCarObject fills them, PathManager_UpdateAll
  * advances them). PathManager_Init (PathManager_Init.cpp) is its
  * constructor. The destructor keeps the symbol name
  * PathParticipantArray_Dtor: RivalRun calls it as a plain function with
@@ -11,6 +11,7 @@
 #include "game/types/PathEntry.h"
 
 struct CarObject;
+struct clCarObject;
 typedef struct PathManager PathManager;
 struct PathManager {
     /* 0x000 */ PathCursor cursor;
@@ -19,10 +20,9 @@ struct PathManager {
     /* 0x4D4 */ unsigned char active[8];
     /* 0x4DC */ unsigned char pad_4DC[0x4E8 - 0x4DC];
 #ifdef __cplusplus
-    PathManager(void *pathKey, CarObject *car, void *driver, float *x, float *y, float *z);
+    PathManager(void *pathKey, clCarObject *car, void *driver, float *x, float *y, float *z);
     ~PathManager();
-    /* PathManager_RegisterCarObject (PathManager.c) */
-    void RegisterCarObject(float *x, float *y, float *z, CarObject *car, void *driver, int slot);
+    int RegisterCarObject(float *x, float *y, float *z, void *car, void *driver, int slot);
 
     void DetachAll()
     {

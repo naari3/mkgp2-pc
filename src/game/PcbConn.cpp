@@ -5,6 +5,8 @@
 
 /* Declared in C++ mode so that class PcbConn below can derive from TCPConn. */
 #include "game/types/PcbLinkSlot.h"
+#include "triforce/acsocket.h"
+#include "game/Backup.h"
 extern "C" {
 
 /* ---- PcbConn_GetStateName.c ---- */
@@ -23,12 +25,6 @@ const char *PcbConn_GetStateName(TCPConn *self)
 typedef struct RecvTimeout { unsigned int seconds, micros; } RecvTimeout;
 extern unsigned int lbl_806DCF10;
 extern unsigned int lbl_806DCF14;
-extern int acPollResponse(int socket);
-extern int acReadResponse(int socket);
-extern int AcSock_ReadRxBuf(const void *source, void *destination, int length);
-extern int acSelect(int count, void *readSet, void *writeSet, void *exceptSet,
-                    RecvTimeout *timeout);
-extern int acRecv(int socket, void *destination, int length, int flags);
 extern int TCPConn_LogError(int result, int socket, const char *operation);
 extern void *memcpy(void *destination, const void *source, unsigned long length);
 extern void *memset(void *destination, int fill, unsigned long length);
@@ -41,7 +37,7 @@ int TCPConn_PollRecvComplete(TCPConn *self)
     while (acPollResponse(self->socket) != 1) {}
     received = acReadResponse(self->socket);
     if (received > 0) {
-        AcSock_ReadRxBuf(self->ioBuffer, self->buffer + self->recvWritePosition, received);
+        AcSock_ReadRxBuf((unsigned int)self->ioBuffer, self->buffer + self->recvWritePosition, received);
     }
     if (received == 0) {
         self->state = 0;
@@ -112,7 +108,7 @@ int TCPConn_PollRecv(TCPConn *self)
         if (++self->recvRetries >= 180) self->state = 0;
         return 0;
     }
-    result = acRecv(self->socket, self->ioBuffer,
+    result = acRecv(self->socket, (unsigned int)self->ioBuffer,
                     self->bufferSize - self->recvWritePosition, 0);
     self->recvPending = 1;
     return result;
@@ -120,13 +116,6 @@ int TCPConn_PollRecv(TCPConn *self)
 #pragma pop
 
 /* ---- TCPConnPoll.c: steps ---- */
-extern int acClosesocket(int socket);
-extern int acSocket(int family, int type, int protocol);
-extern int acSetTimeOuts(int socket, int send, int receive, int connect);
-extern int acConnect(int socket, const void* address, int length);
-extern int acPollResponse(int socket);
-extern int acReadResponse(int socket);
-extern int TCPConn_LogError(int result, int socket, const char* message);
 
 
 /* The three steps of TCPConn_Poll, in the order of their error strings in
@@ -220,10 +209,6 @@ static unsigned char TCPConn_PollOpen(TCPConn* self)
 /* Wait for and consume a pending TCP acknowledgement, 0x80086CCC..0x80086D6C. */
 
 
-extern int acPollResponse(int socket);
-extern int acReadResponse(int socket);
-extern int TCPConn_LogError(int result, int socket, const char *message);
-
 int PcbConn_TryReceiveAck(TCPConn *conn)
 {
     int tries;
@@ -253,12 +238,6 @@ int PcbConn_TryReceiveAck(TCPConn *conn)
 #pragma use_lmw_stmw on
 /* Only fields observed by the send path are modeled. */
 
-extern unsigned int lbl_806DCF10;
-extern unsigned int lbl_806DCF14;
-extern int acSend(int socket, const void *source, int length, int flags);
-extern int AcSock_WriteTxBuf(const void *source, void *destination, int length);
-extern int TCPConn_LogError(int result, int socket, const char *operation);
-extern void *memset(void *destination, int fill, unsigned long length);
 
 static inline unsigned int TCPConn_SendMask(unsigned int bit)
 {
@@ -315,8 +294,8 @@ int TCPConn_PollSend(TCPConn *self)
     }
     self->headerActive = 0;
     if (TCPConn_Writable(self->socket) == 0) return 0;
-    AcSock_WriteTxBuf(self->buffer, self->ioBuffer, self->sendWritePosition);
-    acSend(self->socket, self->ioBuffer, self->sendWritePosition, 0);
+    AcSock_WriteTxBuf(self->buffer, (unsigned int)self->ioBuffer, self->sendWritePosition);
+    acSend(self->socket, (unsigned int)self->ioBuffer, self->sendWritePosition, 0);
     self->sendWritePosition = 0;
     self->headerPosition = 0;
     self->sendPending = 1;
@@ -397,7 +376,6 @@ unsigned short TCPConn_PeekRxMessage(TCPConn *conn, unsigned short *out_msgType,
 #pragma pop
 
 /* ---- TCPConnEnqueue.c ---- */
-extern void* memcpy(void* destination, const void* source, unsigned long length);
 
 /* Only fields observed by the enqueue routine. */
 
@@ -513,17 +491,12 @@ unsigned char TCPConn_Poll(TCPConn* self, unsigned char tick)
 }
 
 /* ---- TCPConnCloseInit.c ---- */
-extern void* memset(void* destination, int value, unsigned long size);
 
 /* Observed TCP connection fields, not a complete runtime class declaration. */
 
-extern int acClosesocket(int socket);
-extern int acSetTimeOuts(int socket, int send, int receive, int connect);
-extern int TCPConn_LogError(int result, int socket, const char* message);
 extern int TCPConn_FreeTxBuffer(void* buffer);
 extern void* TCPConn_AllocTxBuffer(int* size);
 extern void *TCPConn_GetChannelDest(int channel, int mode);
-extern unsigned int PcbIdToIp_GetCached(int channel);
 
 static inline void TCPConn_CloseSocket(TCPConn* self)
 {
@@ -608,11 +581,6 @@ void TCPConn_Init(TCPConn* self, int channel, int socket, int mode)
 } /* extern "C" */
 /* TCP connection destructor, 0x80087760..0x80087880. */
 
-extern "C" {
-int acClosesocket(int socket);
-int TCPConn_LogError(int result, int socket, const char *message);
-int TCPConn_FreeTxBuffer(void *buffer);
-}
 
 /* The C functions above see the same object as TCPConn. */
 class PcbConn : public TCPConn {

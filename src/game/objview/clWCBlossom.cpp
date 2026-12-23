@@ -30,7 +30,6 @@ BlossomEmitter kEmitters[7] = {
 
 extern "C" {
 extern int g_courseVariantIdx;
-extern void clNormal3D_SetFlags(clNormal3D *, unsigned int, int);
 extern void *AllocArray(unsigned long);
 extern void Vec3_Normalize(const Vec3f *, Vec3f *);
 }
@@ -51,7 +50,7 @@ clWCBlossom::clWCBlossom() {
     case 2: model = new clNormal3D("ef_cherryblossom_dawn.dat", 1); break;
     default: model = new clNormal3D("ef_cherryblossom.dat", 1); break;
     }
-    clNormal3D_SetFlags(model, 0x40000000, 0);
+    model->SetFlags(0x40000000, 0);
     directions = (BlossomWind *)AllocArray(0x70);
     particles = (BlossomPetal *)AllocArray(0x13B0);
     for (i = 0; i < 7; i++) {
@@ -177,7 +176,6 @@ extern HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 extern unsigned char Cull_SphereVisible(Vec3f *pos, float radius);
 extern void PSMTXScale(Mtx m, float x, float y, float z);
 extern void Object_SetColorAlphaOnly(void *model, float alpha, int idx);
-extern void GXChannel_PushTransform(GXChannel *ch, Mtx m);
 }
 
 void clWCBlossom::Draw() {
@@ -200,7 +198,7 @@ void clWCBlossom::Draw() {
             m[1][3] = e->position.y;
             m[2][3] = e->position.z;
             Object_SetColorAlphaOnly(o->model, e->alpha, 0);
-            GXChannel_PushTransform(&ch, m);
+            ch.PushTransform(m);
         }
     }
 }

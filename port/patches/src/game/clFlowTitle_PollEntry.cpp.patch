@@ -1,6 +1,6 @@
 --- a/src/game/clFlowTitle_PollEntry.cpp
 +++ b/src/game/clFlowTitle_PollEntry.cpp
-@@ -17,6 +17,84 @@ extern signed char g_playConfirmed;
+@@ -18,6 +18,84 @@ extern signed char g_playConfirmed;
  
  #include "game/types/clFlowTitle.h"
  
@@ -82,23 +82,23 @@
 +    }
 +}
 +#endif
- extern "C" int clFlowTitle_PollEntry(clFlowTitle *self) {
+ int clFlowTitle::PollEntry() {
      unsigned char ready;
      InputPlayer *player;
-@@ -30,6 +108,12 @@ extern "C" int clFlowTitle_PollEntry(clFlowTitle *self) {
+@@ -31,6 +109,12 @@ int clFlowTitle::PollEntry() {
          ready = 1;
      }
      player = InputMgr_GetPlayer(GetInputManager(), 0);
 +#ifndef __MWERKS__
 +    if (mkgp2pc_linkflow_choosing()) {
-+        PortApplyChoice(self, mkgp2pc_linkflow_choose(player->IsPressed(0x10), player->IsPressed(0x20), player->IsPressed(0x2100)));
-+        return self->next;
++        PortApplyChoice(this, mkgp2pc_linkflow_choose(player->IsPressed(0x10), player->IsPressed(0x20), player->IsPressed(0x2100)));
++        return this->next;
 +    }
 +#endif
      confirmed = 0;
      if (g_noCreditAtTitle == 1) {
          if (player->IsPressed(0x2100) && CreditMgr_TryConfirmPlay(0)) {
-@@ -40,6 +124,16 @@ extern "C" int clFlowTitle_PollEntry(clFlowTitle *self) {
+@@ -41,6 +125,16 @@ int clFlowTitle::PollEntry() {
      }
      if (confirmed) {
          g_playConfirmed = 1;
@@ -108,10 +108,10 @@
 +             * the question on the screen. */
 +            int preset = mkgp2pc_linkflow_preset();
 +            if (preset == 0) mkgp2pc_linkflow_ask();
-+            else PortApplyChoice(self, preset);
-+            return self->next;
++            else PortApplyChoice(this, preset);
++            return this->next;
 +        }
 +#endif
          if (player->IsHeld(0x400) || PcbSync_CountJoinedPcbsAdvancedKarts() == 1) {
-             g_gameMode = 0;
+             g_gameMode = GAMEMODE_GP;
              SetTimerModeEnabled(0);

@@ -1,4 +1,8 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/DrawEffect.h"
+#include "game/ItemObjectManager.h"
+#include "game/Item.h"
+#include "game/MathLib.h"
 #include "game/GameIds.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
@@ -13,29 +17,9 @@
 
 typedef float Mtx44[4][4];
 
-extern void GetSpawnPosition(void *out, float x, float y, float z);
-extern unsigned char *DrawEffect_SpawnDirect(void *fn);
+extern DrawEffect *DrawEffect_SpawnDirect(void *fn);
 extern void Effect_SeC2_PositionalUpdate(void);
-extern void Vec3_Copy(void *dst, void *src);
-extern void Mtx44_GetTranslation_RowMajor(void *dst, void *mtx);
-extern void Vec3_Lerp(void *dst, Vec *a, Vec *b, float t);
-extern float AngleStepTowards_Shortest(float cur, float target, float step);
-extern float Vec3_HorizontalYawTo(void *from, void *to);
-extern float KartFxParam_GetConst1p5(void *kart);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern void Vec3_Subtract_DestFirst(void *dst, void *a, void *b);
-extern float BuildOrientationFromYaw(float yaw);
-extern void Vec2_RotateY(void *dst, void *src, float a);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
-extern void Matrix4_Identity(Mtx44 m);
-extern void Matrix4_PreMultiplyRotX(float a, Mtx44 dst, Mtx44 src);
-extern void Matrix4_PreMultiplyRotY(float a, Mtx44 dst, Mtx44 src);
-extern void Matrix4_PreMultiplyRotZ(float a, Mtx44 dst, Mtx44 src);
-extern void Matrix4_PreMultiplyTranslation(float x, float y, float z, Mtx44 dst, Mtx44 src);
-extern void Mtx44_Scale_Uniform(float s, Mtx44 dst, Mtx44 src);
-extern void Mtx44_Translate(Mtx44 dst, Mtx44 src, Vec *v);
-extern void Effect_BindRes5Aor5B_AnimSpeed(void *e, Mtx44 m, float speed);
-extern void Vec3_Add_DestFirst(void *dst, void *a, void *b);
+extern void Effect_BindRes5Aor5B_AnimSpeed(DrawEffect *e, Mtx44 m, float speed);
 
 extern CameraView g_drawEffectCamera;
 
@@ -54,8 +38,6 @@ static inline unsigned char Kart_IsFlag200(void *kart)
 
 /* State 2, mode 0: fly from the anchor to the target kart (lerped by u14),
  * then hand over to the hit; mode 1 is Item_BossGaraga_StickAndFade. */
-extern int Item_AdvanceTetherToJoint13(float b, float c, float d, ItemObject *self, void *a);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
 
 static void Item_BossGaraga_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -159,7 +141,7 @@ void Item_BossGaraga_SeekTarget(ItemObject *self, ItemWorkCommon *sub)
                 self->sprite.alpha = self->sprite.alpha - 0.05f;
                 if (self->sprite.alpha < 0.0f) {
                     if (sub->fx) {
-                        (sub->fx)[0xC9] = 1;
+                        sub->fx->finished = 1;
                     }
                     sub->fx = 0;
                     self->sprite.animated = 0;
@@ -192,7 +174,7 @@ void Item_BossGaraga_SeekTarget(ItemObject *self, ItemWorkCommon *sub)
             }
             if (fl->mask & 0x10000ULL) {
                 if (sub->fx) {
-                    (sub->fx)[0xC9] = 1;
+                    sub->fx->finished = 1;
                 }
                 sub->fx = 0;
                 Mtx44_GetTranslation_RowMajor(&t3, KartDriver_GetKartRootMtx(sub->target));
@@ -245,8 +227,6 @@ void Item_BossGaraga_SeekTarget(ItemObject *self, ItemWorkCommon *sub)
 }
 
 extern signed char ItemObject_GetGroundTypeAt(Vec *pos, float *outY, int a);
-extern void Mtx44_GetTranslation_RowMajor(void *dst, void *src);
-extern float BuildOrientationFromYaw(float a);
 
 void Item_BossGaraga_StickAndFade(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -319,23 +299,12 @@ void Item_BossGaraga_StickAndFade(ItemObject *self, ItemWorkCommon *sub)
     Item_DecayVelocityScalar(self, 3.0f);
 }
 
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, ItemObject *self, int flag);
-extern void Item_InitLaunchFromKart(float a, float b, ItemObject *self, void *pos);
-extern void Item_AccelClampVelocity(ItemObject *self, float speedCap, float range);
-extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void Item_ComputeYawRelativeApproach(void *vel, void *target, Vec *pos, Vec *v);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
-extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
-extern void Item_BounceOffWall(float k1, float k2, ItemObject *self, Vec *n, int a, int b);
-extern int Item_AdvanceProjectileSimple(float a, float b, ItemObject *self, void *y);
 
-extern void Item_RenderHandheldByCharacter(ItemObject *self, Vec *a, Vec *b, int n, float k);
-extern void ItemHit_Dispatch(ItemObject *self, int a, void *pos, void *b);
-extern float Vec3_ToYaw(void *v);
 extern const Vec g_bossGaragaHeldOffset;
 extern const Vec g_bossGaragaHeldRotation;
 
@@ -520,10 +489,6 @@ void Item_BossGaraga_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
 extern void Item_BossGaraga_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_BossGaraga_SeekTarget(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_BossGaraga_StickAndFade(ItemObject *self, ItemWorkCommon *sub);
-extern int Item_AdvanceTetherToJoint13(float b, float c, float d, ItemObject *self, void *a);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
-extern void SpriteSlot_Container_Free(ItemObject *self);
 
 void Item_Tick_BossGaraga(ItemObject *self)
 {
@@ -577,7 +542,7 @@ void Item_Tick_BossGaraga(ItemObject *self)
     Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
     rot = self->rotation;
     pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, (float *)&pos, (float *)&rot, self->scale);
+    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
     ItemObject_TickTimer(&sub->timers[0]);
     ItemObject_TickTimer(&sub->timers[1]);
     ItemObject_TickTimer(&sub->timers[2]);

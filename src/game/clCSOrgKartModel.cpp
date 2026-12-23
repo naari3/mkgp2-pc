@@ -23,8 +23,6 @@ void operator delete(void *p) throw();
 
 extern "C" {
 void __assert(const char *file, int line, const char *expr);
-void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
-void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
 void HSD_JObjSetFlags(HSD_JObj *jobj, unsigned int flags);
 void HSD_JObjSetFlagsAll(HSD_JObj *jobj, unsigned int flags);
 #include "game/OrthoCam.h"
@@ -41,11 +39,9 @@ void Object_SetJObjRotationY(clNormal3D *obj, float v);
 void Object_SetJObjRotationZ(clNormal3D *obj, float v);
 void Object_SetJObjScaleXYZ(clNormal3D *obj, float x, float y, float z);
 void Object_SetJObjPositionXYZ(clNormal3D *obj, float x, float y, float z);
-void Object_SetAnimBinding(clNormal3D *n, void *anim, int a);
 void Object_DriveAnimMatrix(clNormal3D *n);
 void clNormal3D_Exec(clNormal3D *n);
 void clNormal3D_SetAnimLoop(clNormal3D *n, float t, void *anim, float a, float b, float c);
-void clNormal3D_SetFlags(clNormal3D *n, unsigned int flags, int a);
 HSD_JObj *Archive_GetRootJObj(clNormal3D *n);
 void ObjectTree_BlendOrCopy_Timed(clNormal3D *n, HSD_JObj *src, HSD_JObj *dst, float t, int a);
 HSD_JObj *ResolveJointByName(clNormal3D *n, const char *name);
@@ -171,8 +167,8 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
         clNormal3D_SetAnimLoop(driverAnim, 30.0f, anims[0], 0.0f, 0.0f, 0.0f);
         ObjectTree_BlendOrCopy_Timed(driver, Archive_GetRootJObj(driverAnim), Archive_GetRootJObj(driver), 0.0f, 0);
         if (flag) {
-            clNormal3D_SetFlags(kart, 0x40000000, 0);
-            clNormal3D_SetFlags(driver, 0x40000000, 0);
+            kart->SetFlags(0x40000000, 0);
+            driver->SetFlags(0x40000000, 0);
         }
     }
 }
@@ -206,7 +202,7 @@ clCSOrgKartModel::~clCSOrgKartModel() {
 
 void clCSOrgKartModel::Update() {
     if (kartMtx != 0) {
-        Object_SetAnimBinding(kart, kartMtx, 0);
+        kart->SetAnimBinding(kartMtx, 0);
     }
     if (driver != 0) {
         clNormal3D *a;
@@ -242,17 +238,17 @@ void clCSOrgKartModel::Draw() {
             }
             DrawPony();
         } else {
-            CamView_ShiftFrustum(OrthoCam_GetView(), viewX, viewY);
-            if (CamView_Begin(OrthoCam_GetView())) {
+            OrthoCam_GetView()->ShiftFrustum(viewX, viewY);
+            if (OrthoCam_GetView()->Begin()) {
                 PreviewLight_Apply(PreviewLight_Get());
-                CamView_SetupLights(OrthoCam_GetView());
+                OrthoCam_GetView()->SetupLights();
                 Object_RenderJObjTree(kart, 7);
                 Object_RenderJObjTree(tires, 7);
                 if (driver != 0) {
                     Object_RenderJObjTree(driver, 7);
                 }
                 DrawPony();
-                CamView_End(OrthoCam_GetView());
+                OrthoCam_GetView()->End();
                 PreviewLight_Deactivate(PreviewLight_Get());
             }
         }
@@ -260,9 +256,9 @@ void clCSOrgKartModel::Draw() {
 }
 
 
-extern "C" void clCSOrgKartModel_SetViewOffset(clCSOrgKartModel *m, float x, float y) {
-    m->viewX = x;
-    m->viewY = y;
+void clCSOrgKartModel::SetViewOffset(float x, float y) {
+    this->viewX = x;
+    this->viewY = y;
 }
 
 /* ---- was ObjGroup.c (0x8021A430..0x8021A7BC): the setters that apply a

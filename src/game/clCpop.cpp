@@ -7,6 +7,7 @@
  */
 #define GAME_FLOWFADERI_CTOR_OUT_OF_LINE
 #include "game/CoinMilestone.h"
+#include "game/TextRenderer_Draw.h"
 #include "game/GameIds.h"
 #include "game/FadeLogo.h"
 #include "game/types/TextManager.h"
@@ -22,8 +23,6 @@
 
 
 extern "C" {
-void *TextRenderer_GetInstance(void);
-void TextRenderer_Draw(void *list, TextManager *t, int layer);
 /* The TextRow part reads its own pool (.sdata2 0x806DAEC0..0x806DAED8,
  * padded to 8, with its own 0.0 and 1.0): it looks like a unit of its own,
  * so its constants stay in autodata while the rest of the file pools its
@@ -110,12 +109,12 @@ static inline int PromptRes() {
 /* Card logo bouncing in (vtable __vt__11clCpopFail1). */
 struct clCpopFail1 : clCTaskInterface {
     int layer;
-    VHolder<clFloatCntSchedule> key1;
-    VHolder<clFloatCntScheduler> seq1;
-    VHolder<clFloatCntSchedule> key2;
-    VHolder<clFloatCntScheduler> seq2;
-    VHolder<clFloatCntSchedule> key3;
-    VHolder<clFloatCntScheduler> seq3;
+    std::auto_ptr<clFloatCntSchedule> key1;
+    std::auto_ptr<clFloatCntScheduler> seq1;
+    std::auto_ptr<clFloatCntSchedule> key2;
+    std::auto_ptr<clFloatCntScheduler> seq2;
+    std::auto_ptr<clFloatCntSchedule> key3;
+    std::auto_ptr<clFloatCntScheduler> seq3;
     clCpopFail1(int layer_, int id_);
     ~clCpopFail1();
     void Finish();
@@ -128,21 +127,21 @@ struct clCpopFail1 : clCTaskInterface {
 
 
 clCpopFail1::clCpopFail1(int layer_, int id_) : clCTaskInterface(id_), layer(layer_) {
-    key1.Reset(new clFloatCntSchedule(11, -5.0f, 310.0f));
-    key1.p->Append(8, 280.0f);
-    key1.p->Append(7, 310.0f);
-    key1.p->Append(0x5A, 310.0f);
-    key2.Reset(new clFloatCntSchedule(11, 1.0f, 1.2f));
-    key2.p->Append(8, 0.8f);
-    key2.p->Append(7, 1.0f);
-    key2.p->Append(0x5A, 1.0f);
-    key3.Reset(new clFloatCntSchedule(11, 1.0f, 0.6f));
-    key3.p->Append(8, 1.25f);
-    key3.p->Append(7, 1.0f);
-    key3.p->Append(0x5A, 1.0f);
-    seq1.Reset(new clFloatCntScheduler(key1.p, false));
-    seq2.Reset(new clFloatCntScheduler(key2.p, false));
-    seq3.Reset(new clFloatCntScheduler(key3.p, false));
+    key1.reset(new clFloatCntSchedule(11, -5.0f, 310.0f));
+    key1->Append(8, 280.0f);
+    key1->Append(7, 310.0f);
+    key1->Append(0x5A, 310.0f);
+    key2.reset(new clFloatCntSchedule(11, 1.0f, 1.2f));
+    key2->Append(8, 0.8f);
+    key2->Append(7, 1.0f);
+    key2->Append(0x5A, 1.0f);
+    key3.reset(new clFloatCntSchedule(11, 1.0f, 0.6f));
+    key3->Append(8, 1.25f);
+    key3->Append(7, 1.0f);
+    key3->Append(0x5A, 1.0f);
+    seq1.reset(new clFloatCntScheduler(key1.get(), false));
+    seq2.reset(new clFloatCntScheduler(key2.get(), false));
+    seq3.reset(new clFloatCntScheduler(key3.get(), false));
 }
 
 clCpopFail1::~clCpopFail1() {
@@ -161,13 +160,13 @@ void clCpopFail1::Update() {
     } else {
         rc.resId = 0xCD8;
     }
-    rc.Show(320.0f, seq1.p->tween.p->Value(), 1.0f);
-    rc.SetScaleXY(seq2.p->tween.p->Value(), seq3.p->tween.p->Value());
+    rc.Show(320.0f, seq1->tween->Value(), 1.0f);
+    rc.SetScaleXY(seq2->tween->Value(), seq3->tween->Value());
     SpriteHandle_DrawOnce(&rc, layer);
-    seq1.p->Update();
-    seq2.p->Update();
-    seq3.p->Update();
-    if (seq1.p->Done()) {
+    seq1->Update();
+    seq2->Update();
+    seq3->Update();
+    if (seq1->Done()) {
         finishState = 1;
     }
 }
@@ -176,7 +175,7 @@ void clCpopFail1::Draw() {
 }
 
 clCpopFail::clCpopFail(int layer_, int id_) : clCTaskInterface(id_), list(new TaskListImpl) {
-    TaskListImpl *l = list.p;
+    TaskListImpl *l = list.get();
     l->Add(new clCpopFail1(layer_, 0), 0);
 }
 
@@ -194,11 +193,11 @@ extern "C" void clCpopFail_Preload(void) {
 }
 
 void clCpopFail::Update() {
-    if (list.p->entries.count <= 0) {
+    if (list->entries.count <= 0) {
         finishState = 1;
     }
-    list.p->Update();
-    list.p->Draw();
+    list->Update();
+    list->Draw();
 }
 
 void clCpopFail::Draw() {
@@ -366,18 +365,14 @@ void clCpopSuccess::Update() {
 void clCpopSuccess::Draw() {
 }
 
-extern "C" TextRow *TextRow_ctor(TextRow *row) {
-    row->sprites.cap = 0;
-    row->sprites.count = 0;
-    row->sprites.data = 0;
-    row->layer = 6;
-    row->align = 0;
-    row->font = 1;
-    row->alpha = 0xFF;
-    row->dirty = 0;
-    row->x = row->y = lbl_806DAEC0;
-    row->sx = row->sy = lbl_806DAED0;
-    return row;
+TextRow::TextRow() {
+    layer = 6;
+    align = 0;
+    font = 1;
+    alpha = 0xFF;
+    dirty = 0;
+    x = y = lbl_806DAEC0;
+    sx = sy = lbl_806DAED0;
 }
 
 #include "src/game/clCpop_successfinish.inc"

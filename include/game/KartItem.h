@@ -4,11 +4,10 @@
 /* Declarations of this unit's functions that other units call (written
  * by tools/owner_header.py from the callers' own declarations). */
 
-struct DemoDriver;
+struct KartDriver;
 struct ISESlot;
 struct KartDriver;
 struct Vec;
-struct Vec3;
 
 #ifdef __cplusplus
 extern "C" {
@@ -18,20 +17,19 @@ unsigned char JObj_IsForwardDotBelowThreshold(void *render, struct Vec *a, struc
 void KartDriver_Dtor(void *, int);
 void *KartDriver_GetJObjRootIfReady(void *);
 void *KartDriver_GetJointByIdx(void *kart, int idx);
-void KartDriver_GetJointPosition(struct KartDriver *, int, struct Vec3 *);
-void *KartDriver_GetKartRootMtx(void *kart);
+void KartDriver_GetJointPosition(struct KartDriver *, int, struct Vec *);
+float *KartDriver_GetKartRootMtx(void *kart);
 void KartDriver_RenderTimed(void *, int, int);
-void KartDriver_SetTirePitchAndPropeller(void *, float);
 void KartItem_CancelAndQueueDefault(struct KartDriver *kart);
-void KartItem_CancelIfNotForced(void *render);
+int KartItem_CancelIfNotForced(void *render);
 struct ISESlot *KartItem_GetCurrentISESlot(void *obj);
 void KartItem_IsAtStartSlot(void *kart);
 void KartItem_SetParticipantIndex(void *kart, int slot);
 void KartItem_SetRankIcon(void *renderObj, int displayIdx);
-void KartItem_SetPlayerName(void *renderObj, unsigned char *playerData);
+void KartItem_SetPlayerName(void *renderObj, unsigned short *name);
 void KartItem_TriggerStateAction(void *kart);
 unsigned char KartMovement_CanReceiveItem(void *, int);
-void KartMovement_EquipItem(void *obj, int item);
+unsigned char KartMovement_EquipItem(void *obj, int item);
 int KartMovement_GetCurrentItemId(void *kart);
 float KartMovement_GetVelocityMagnitude(struct KartDriver *kart);
 struct Vec *KartMovement_GetVelocityPtr(struct KartDriver *kart);
@@ -39,8 +37,8 @@ void KartMovement_ResetOnGoal(void *);
 void KartMovement_ResetOnTimeout(void *);
 void KartReaction_Rear(void *obj);
 void RenderObj_ItemStateMachine_Timed(void *, void *, float, float);
-unsigned char RenderObj_UseItem(struct DemoDriver *driver, unsigned char a, unsigned char b);
-void SetAnimSpin(struct DemoDriver *d);
+unsigned char RenderObj_UseItem(struct KartDriver *driver, unsigned char a, unsigned char b);
+void SetAnimSpin(struct KartDriver *d);
 void SetAnimWallHitA(struct KartDriver *);
 void SetAnimWallHitB(struct KartDriver *);
 

@@ -53,32 +53,32 @@ extern const char kMsgCleaningNowJa1[24] = "カードクリーニングを";
 extern const char kMsgCardRwWillBeCleaned[] = "Card R/W will be cleaned";
 extern const char kMsgCleaningNowJa2[12] = "実行します";
 extern const char kMsgSkipJa[12] = "スキップ";
-extern const void *const g_printerCheckerTexts[26] = {
-    (void *)&kMsgCallAttendantJa,
-    (void *)&kMsgCallAttendant,
-    (void *)&kMsgCardRwOutOfOrderJa,
-    (void *)&kMsgCardRwOutOfOrder,
-    (void *)&kMsgPressItemOrCancelJa,
-    (void *)&kMsgPressItemOrCancel,
-    (void *)&kMsgCardEjectedJa,
-    (void *)&kMsgCardEjected,
-    (void *)&kMsgTakeCardJa,
-    (void *)&kMsgTakeCard,
-    (void *)&kMsgCleanCardRwJa,
-    (void *)&kMsgCleanCardRw,
-    (void *)&kMsgRunCardRwCleaningJa,
+extern const char *const g_printerCheckerTexts[26] = {
+    kMsgCallAttendantJa,
+    kMsgCallAttendant,
+    kMsgCardRwOutOfOrderJa,
+    kMsgCardRwOutOfOrder,
+    kMsgPressItemOrCancelJa,
+    kMsgPressItemOrCancel,
+    kMsgCardEjectedJa,
+    kMsgCardEjected,
+    kMsgTakeCardJa,
+    kMsgTakeCard,
+    kMsgCleanCardRwJa,
+    kMsgCleanCardRw,
+    kMsgRunCardRwCleaningJa,
     "",
-    (void *)&kMsgCleanOnStartJa1,
-    (void *)&kMsgSkipPadded,
-    (void *)&kMsgCleanOnStartJa2,
-    (void *)&kMsgCleanCardRw,
+    kMsgCleanOnStartJa1,
+    kMsgSkipPadded,
+    kMsgCleanOnStartJa2,
+    kMsgCleanCardRw,
     "",
-    (void *)&kMsgWhenActivating,
-    (void *)&kMsgCleaningNowJa1,
-    (void *)&kMsgCardRwWillBeCleaned,
-    (void *)&kMsgCleaningNowJa2,
+    kMsgWhenActivating,
+    kMsgCleaningNowJa1,
+    kMsgCardRwWillBeCleaned,
+    kMsgCleaningNowJa2,
     "",
-    (void *)&kMsgSkipJa,
+    kMsgSkipJa,
     "Skip"
 };
 extern const char kMsgCameraErrorJa[24] = "カメラに異常があります";
@@ -86,71 +86,15 @@ extern const char kMsgCameraError[] = "CAMERA ERROR";
 extern const char kMsgCameraDisabledJa[24] = "カメラは使用できません";
 extern const char kMsgCameraDisabled[] = "CAMERA DISABLED";
 extern const char kMsgPressItemOrCancelJa2[56] = "アイテムボタンまたは対戦キャンセルボタンを押して下さい";
-extern const void *const g_cameraCheckerTexts[64] = {
-    (void *)0x43540000,
-    (void *)0x43800000,
-    (void *)&kMsgCallAttendantJa,
-    (void *)0x1,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0x42EE0000,
-    (void *)0x43700000,
-    (void *)&kMsgCallAttendant,
-    (void *)0x1,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0x43700000,
-    (void *)0x43960000,
-    (void *)&kMsgCameraErrorJa,
-    (void *)0x0,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0x43820000,
-    (void *)0x43960000,
-    (void *)&kMsgCameraError,
-    (void *)0x0,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0x43480000,
-    (void *)0x43800000,
-    (void *)&kMsgCameraDisabledJa,
-    (void *)0x1,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0x43480000,
-    (void *)0x43800000,
-    (void *)&kMsgCameraDisabled,
-    (void *)0x1,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0x42C80000,
-    (void *)0x43B40000,
-    (void *)&kMsgPressItemOrCancelJa2,
-    (void *)0x0,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0x43040000,
-    (void *)0x43B40000,
-    (void *)"Press Item button or Versus Cancel Button",
-    (void *)0x0,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF,
-    (void *)0xFF
+extern const CardTextLine g_cameraCheckerTexts[8] = {
+    { 212.0f, 256.0f, kMsgCallAttendantJa, 1, 255, 255, 255, 255 },
+    { 119.0f, 240.0f, kMsgCallAttendant, 1, 255, 255, 255, 255 },
+    { 240.0f, 300.0f, kMsgCameraErrorJa, 0, 255, 255, 255, 255 },
+    { 260.0f, 300.0f, kMsgCameraError, 0, 255, 255, 255, 255 },
+    { 200.0f, 256.0f, kMsgCameraDisabledJa, 1, 255, 255, 255, 255 },
+    { 200.0f, 256.0f, kMsgCameraDisabled, 1, 255, 255, 255, 255 },
+    { 100.0f, 360.0f, kMsgPressItemOrCancelJa2, 0, 255, 255, 255, 255 },
+    { 132.0f, 360.0f, "Press Item button or Versus Cancel Button", 0, 255, 255, 255, 255 },
 };
 static const char lbl_80312DC4[] = "Device Check";
 static const char lbl_80312DD4[] = "MK2100-1-NA-MPR0-A36";
@@ -222,55 +166,44 @@ static inline void Initialize(CardTaskManager *self)
         self->entries[i].task = 0;
     }
 }
-extern "C" CardTaskManager *card_task_manager_create(CardTaskManager *self,
-    unsigned char welcome, unsigned char card, unsigned char other)
+CardTaskManager::CardTaskManager(unsigned char welcome, unsigned char card, unsigned char other)
 {
-    self->entries = 0;
-    self->count = 0;
-    self->current = 0;
-    self->frame = 0;
-    self->linger = 60;
-    Initialize(self);
-    if (welcome == 1) AddTask(self, g_cardTaskFactories[0].create(), 0);
-    AddTask(self, g_cardTaskFactories[1].create(), 1);
-    if (card == 1) AddTask(self, g_cardTaskFactories[2].create(), 2);
-    if (other == 1) AddTask(self, g_cardTaskFactories[3].create(), 3);
-    self->entries[self->current].task->Init();
-    return self;
+    entries = 0;
+    count = 0;
+    current = 0;
+    frame = 0;
+    linger = 60;
+    Initialize(this);
+    if (welcome == 1) AddTask(this, g_cardTaskFactories[0].create(), 0);
+    AddTask(this, g_cardTaskFactories[1].create(), 1);
+    if (card == 1) AddTask(this, g_cardTaskFactories[2].create(), 2);
+    if (other == 1) AddTask(this, g_cardTaskFactories[3].create(), 3);
+    entries[current].task->Init();
 }
 inline nsWakeup::clInterface::~clInterface() {}
-namespace ManagerABI {
-extern "C" CardTaskManager *DestroyCardTaskManager(CardTaskManager *self, short flag)
+CardTaskManager::~CardTaskManager()
 {
     int i;
 
-    if (self != 0) {
-        if (self->entries != 0) {
-            for (i = 0; i < self->count; i++) {
-                delete self->entries[i].task;
-            }
-        }
-        MemoryManager_Free(self->entries);
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
+    if (entries != 0) {
+        for (i = 0; i < count; i++) {
+            delete entries[i].task;
         }
     }
-    return self;
-}
+    MemoryManager_Free(entries);
 }
 inline void nsWakeup::clInterface::After() {}
 inline void nsWakeup::clInterface::Init() {}
-extern "C" int CardTaskManager_Tick(CardTaskManager *self)
-{
+int CardTaskManager::Tick() {
     int state;
     clInterface *task;
 
-    self->frame++;
-    if (self->current >= self->count) {
-        self->linger--;
-        return self->linger <= 0 ? 0 : 2;
+    this->frame++;
+    if (this->current >= this->count) {
+        this->linger--;
+        return this->linger <= 0 ? 0 : 2;
     }
-    task = self->entries[self->current].task;
+    task = this->entries[this->current].task;
     task->state = task->Tick();
     state = task->state;
     if (state == 2 || state == 4 || state == 5) {
@@ -279,22 +212,22 @@ extern "C" int CardTaskManager_Tick(CardTaskManager *self)
         if (state == 5) {
             return 3;
         }
-        self->current++;
-        if (self->current < self->count) {
-            self->entries[self->current].task->Init();
+        this->current++;
+        if (this->current < this->count) {
+            this->entries[this->current].task->Init();
         }
     }
     return 2;
 }
 inline unsigned char nsWakeup::clInterface::Ready() { return 0; }
 inline void nsWakeup::clInterface::Draw() {}
-extern "C" void CardTaskManager_RenderOverlay(CardTaskManager *m) {
+void CardTaskManager::RenderOverlay() {
     static const char spinner[] = "|\\-/";
-    if (m->current < m->count) {
-        clInterface *t = m->entries[m->current].task;
+    if (this->current < this->count) {
+        clInterface *t = this->entries[this->current].task;
         if (t != 0) {
             TexMgr_DrawText_Format_Variant2(1, 612.0f, 444.0f, "%c",
-                                            spinner[(m->frame >> 4) % 4U]);
+                                            spinner[(this->frame >> 4) % 4U]);
             if (t->Ready() == 1) {
                 t->Draw();
                 for (int i = 0; i < 8; i++) {
@@ -305,19 +238,19 @@ extern "C" void CardTaskManager_RenderOverlay(CardTaskManager *m) {
         }
     }
 
-    for (int i = 0; i < m->count; i++) {
-        CardTaskEntry *e = &m->entries[i];
+    for (int i = 0; i < this->count; i++) {
+        CardTaskEntry *e = &this->entries[i];
         clInterface *t = e->task;
         const char *desc = g_cardTaskFactories[e->kind].text;
         const char *name = g_cardTaskStateNames[t->state];
-        if (i > m->current) {
+        if (i > this->current) {
             name = "CHECK";
         }
         TexMgr_DrawText_Format_Variant2(1, 60.0f, 0x3C + i * 0x26, "%s", desc);
         TexMgr_DrawText_Format_Variant2(1, 250.0f, 0x3C + i * 0x26, "%s", name);
         TexMgr_DrawText_Format_Variant2(1, 32.0f, 32.0f, lbl_80312DC4);
         TexMgr_DrawText_Format_Variant2(1, 32.0f, 444.0f, lbl_80312DD4);
-        if (i == m->current) {
+        if (i == this->current) {
             t->Draw();
         }
         for (int j = 0; j < 8; j++) {

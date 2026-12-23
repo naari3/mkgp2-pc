@@ -13,6 +13,7 @@
  */
 #define FLOWSCENE_NO_TASKMANAGER /* clMnTaskManager below */
 #include "game/FlowScene.h"
+#include "game/TextRenderer_Draw.h"
 #include "game/types/clMnTaskInterface.h"
 #include "game/types/clYTaskManager.h"
 #include "game/types/MsgPopupState.h"
@@ -42,8 +43,6 @@ const char *MsgPopup_GetText(int msg, int line);
 int MsgPopup_GetBadge(int msg);
 #include "game/types/tween_set_order.h"
 #include "game/clFloatCntScheduler.h"
-void *TextRenderer_GetInstance(void);
-void TextRenderer_Draw(void *a, TextManager *tm, int layer);
 #include "game/Debug.h"
 class clMnTaskManager;
 extern "C" {
@@ -83,10 +82,10 @@ public:
     int msgId;
     int layer;
     int counter;
-    VHolder<clIntCounter> fade;
-    VHolder<clFloatCounter> scaleX;
-    VHolder<clFloatCounter> scaleY;
-    VHolder<clFloatCounter> scale;
+    std::auto_ptr<clIntCounter> fade;
+    std::auto_ptr<clFloatCounter> scaleX;
+    std::auto_ptr<clFloatCounter> scaleY;
+    std::auto_ptr<clFloatCounter> scale;
     ResCtrl *ctrls;
     int state;
     float x;
@@ -597,9 +596,9 @@ static inline int CloseMsgPopup() {
     if (t) {
         clMnPopup *p = dynamic_cast<clMnPopup *>(t);
         if (p->state < 4) {
-            Tween_Set(p->scaleX.p, 5, lbl_806DAA9C, lbl_806DAA98);
-            Tween_Set(p->scaleY.p, 5, lbl_806DAAA4, lbl_806DAAA0);
-            Tween_Set(p->scale.p, 5, lbl_806DAAAC, lbl_806DAAA8);
+            Tween_Set(p->scaleX.get(), 5, lbl_806DAA9C, lbl_806DAA98);
+            Tween_Set(p->scaleY.get(), 5, lbl_806DAAA4, lbl_806DAAA0);
+            Tween_Set(p->scale.get(), 5, lbl_806DAAAC, lbl_806DAAA8);
             p->state = 4;
         }
         return 1;
@@ -616,9 +615,9 @@ static inline int CloseMsgPopupQueued() {
     if (t) {
         clMnPopup *p = dynamic_cast<clMnPopup *>(t);
         if (p->state < 4) {
-            Tween_Set(p->scaleX.p, 5, lbl_806DAA9C, lbl_806DAA98);
-            Tween_Set(p->scaleY.p, 5, lbl_806DAAA4, lbl_806DAAA0);
-            Tween_Set(p->scale.p, 5, lbl_806DAAAC, lbl_806DAAA8);
+            Tween_Set(p->scaleX.get(), 5, lbl_806DAA9C, lbl_806DAA98);
+            Tween_Set(p->scaleY.get(), 5, lbl_806DAAA4, lbl_806DAAA0);
+            Tween_Set(p->scale.get(), 5, lbl_806DAAAC, lbl_806DAAA8);
             p->state = 4;
         }
         return 1;
@@ -860,10 +859,10 @@ clMnPopup::clMnPopup(int msg, int layer_, int id)
       scale(new clFloatCounter(lbl_806DAADC)), state(0), x(lbl_806DAADC), y(lbl_806DAADC),
       badge(MsgPopup_GetBadge(msg)) {
     int i;
-    TweenI_Set(fade.p, 0, 0x7F, 0xA);
-    Tween_Set(scaleX.p, 0xA, lbl_806DAAA8, lbl_806DAA98);
-    Tween_Set(scaleY.p, 0xA, lbl_806DAAB4, lbl_806DAAA0);
-    Tween_Set(scale.p, 0xA, lbl_806DAAB8, lbl_806DAAA8);
+    fade->Set(0, 0x7F, 0xA);
+    Tween_Set(scaleX.get(), 0xA, lbl_806DAAA8, lbl_806DAA98);
+    Tween_Set(scaleY.get(), 0xA, lbl_806DAAB4, lbl_806DAAA0);
+    Tween_Set(scale.get(), 0xA, lbl_806DAAB8, lbl_806DAAA8);
     ctrls = new ResCtrl[4];
     ctrls[0].mode = 2;
     ctrls[0].SetSize(lbl_806DAAE0, lbl_806DAAE4);
@@ -883,7 +882,7 @@ void clMnPopup::Finish() {
 
 void clMnPopup::UpdateBadge() {
     ResCtrl unused;
-    float s = Tween_GetValue(scale.p);
+    float s = Tween_GetValue(scale.get());
     int b = badge;
     if (msgId != 0x18) {
         if (b != 0) {
@@ -922,16 +921,16 @@ void clMnPopup::Update() {
         state = 1;
         break;
     case 1:
-        if (fade.p->Done()) {
+        if (fade->Done()) {
             state = 2;
         }
         break;
     case 2:
-        if (scaleX.p->Done()) {
-            if (lbl_806DAA98 == Tween_GetValue(scaleX.p)) {
-                Tween_Set(scaleX.p, 5, lbl_806DAA98, lbl_806DAA9C);
-                Tween_Set(scaleY.p, 5, lbl_806DAAA0, lbl_806DAAA4);
-                Tween_Set(scale.p, 5, lbl_806DAAA8, lbl_806DAAAC);
+        if (scaleX->Done()) {
+            if (lbl_806DAA98 == Tween_GetValue(scaleX.get())) {
+                Tween_Set(scaleX.get(), 5, lbl_806DAA98, lbl_806DAA9C);
+                Tween_Set(scaleY.get(), 5, lbl_806DAAA0, lbl_806DAAA4);
+                Tween_Set(scale.get(), 5, lbl_806DAAA8, lbl_806DAAAC);
             } else {
                 state = 3;
             }
@@ -940,19 +939,19 @@ void clMnPopup::Update() {
     case 3:
         break;
     case 4:
-        if (scaleX.p->Done()) {
-            if (lbl_806DAA98 == Tween_GetValue(scaleX.p)) {
-                Tween_Set(scaleX.p, 0xA, lbl_806DAA98, lbl_806DAAB0);
-                Tween_Set(scaleY.p, 0xA, lbl_806DAAA0, lbl_806DAAB4);
-                Tween_Set(scale.p, 0xA, lbl_806DAAA8, lbl_806DAAB8);
+        if (scaleX->Done()) {
+            if (lbl_806DAA98 == Tween_GetValue(scaleX.get())) {
+                Tween_Set(scaleX.get(), 0xA, lbl_806DAA98, lbl_806DAAB0);
+                Tween_Set(scaleY.get(), 0xA, lbl_806DAAA0, lbl_806DAAB4);
+                Tween_Set(scale.get(), 0xA, lbl_806DAAA8, lbl_806DAAB8);
             } else {
-                TweenI_Set(fade.p, 0x7F, 0, 0xA);
+                fade->Set(0x7F, 0, 0xA);
                 state = 5;
             }
         }
         break;
     case 5:
-        if (fade.p->Done()) {
+        if (fade->Done()) {
             state = 6;
         }
         break;
@@ -962,11 +961,11 @@ void clMnPopup::Update() {
         break;
     }
     float s;
-    float sx = Tween_GetValue(scaleX.p);
-    float sy = Tween_GetValue(scaleY.p);
-    s = Tween_GetValue(scale.p);
+    float sx = Tween_GetValue(scaleX.get());
+    float sy = Tween_GetValue(scaleY.get());
+    s = Tween_GetValue(scale.get());
     ResCtrl unused;
-    ctrls[0].SetColor(TweenI_GetValue(fade.p));
+    ctrls[0].SetColor(fade->Value());
     float off = lbl_806DAABC * s;
     ctrls[1].SetScaleXY(sx, sy);
     {
@@ -982,10 +981,10 @@ void clMnPopup::Update() {
     }
     UpdateBadge();
     LayoutPopupTexts(this, s, line);
-    fade.p->Step();
-    scaleX.p->Step();
-    scaleY.p->Step();
-    scale.p->Step();
+    fade->Step();
+    scaleX->Step();
+    scaleY->Step();
+    scale->Step();
 }
 
 void clMnPopup::Draw() {

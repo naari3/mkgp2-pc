@@ -1,4 +1,5 @@
 #include "game/KartMovement.h"
+#include "game/KartItem.h"
 #include "game/ItemEffectBusPrivate.h"
 #include "game/types/KartDriver.h"
 #include "game/types/pmf.h"
@@ -13,30 +14,13 @@
  * (the compiler writes them in the order the function names them). */
 
 extern "C" {
-float *KartDriver_GetKartRootMtx(KartDriver *);
-void KartDriver_GetJointPosition(KartDriver *, int, Vec3 *);
 float Vec3_Magnitude(Vec3 *);
 void Vec3_Normalize(Vec3 *, Vec3 *);
 float Vec3_Dot(Vec3 *, Vec3 *);
-void SetAnimWallHitA(KartDriver *);
-void SetAnimWallHitB(KartDriver *);
 #include "game/clGame.h"
 }
 
-struct RearTarget {
-    KartDriver *kart;
-    float distance;
-    int side;   /* 0 behind, 1 right, 2 left; -1 none */
-    int repeat; /* frames the same kart was picked */
-
-    void Reset()
-    {
-        kart = 0;
-        distance = 99999.9f;
-        side = -1;
-        repeat = 0;
-    }
-};
+#include "game/types/RearTarget.h"
 
 struct RearTargetPicker;
 PMF_TYPE(RearTargetTest, RearTargetPicker, int, (KartDriver *target, RearTarget *result));
@@ -238,7 +222,7 @@ extern "C" int ItemEffectMgr_TickPickLowestTimer(RearTargetPicker *self)
 }
 
 /* 0x8007B74C: the constructor. */
-extern "C" void ItemEffectState_DefaultInit(RearTargetPicker *self, KartDriver *kart)
+extern "C" void __ct__11EffectStateFP10KartDriver(RearTargetPicker *self, KartDriver *kart)
 {
     self->kart = kart;
     self->type = -1;

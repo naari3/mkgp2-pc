@@ -1,6 +1,6 @@
 --- a/src/game/GabyouItem.cpp
 +++ b/src/game/GabyouItem.cpp
-@@ -247,7 +247,9 @@ void GabyouItem_ReturnToHandTick(ItemObject *item, ItemWorkCommon *context)
+@@ -203,7 +203,9 @@ void GabyouItem_ReturnToHandTick(ItemObject *item, ItemWorkCommon *context)
  {
      GabyouReturnMatrix world;
      GabyouReturnMatrix inverse;
@@ -10,4 +10,4 @@
 +    GabyouReturnTable &radius = radius_.table;
      Vec hand;
      float yaw;
-     Mtx_TransposeToMtx44(&world, KartDriver_GetJointByIdx(context->target, 15));
+     Mtx_TransposeToMtx44(world.m, KartDriver_GetJointByIdx(context->target, 15));

@@ -67,16 +67,6 @@ const MapEffectDef g_magicEffectDefs[6] = {
     { 2, "ef_magic_white_joint", (void *)g_magicWhiteFadeKeys }
 };
 const Vec3f g_magicEffectOrigin = {0.0f, 0.0f, 0.0f};
-/* An HSD_JObj assert string and the Kamek model/joint names. */
-const char EffectFA_Draw_rodata_8036E054[84] = {
-    33, 40, 106, 111, 98, 106, 45, 62, 102, 108, 97, 103,
-    115, 32, 38, 32, 74, 79, 66, 74, 95, 85, 83, 69,
-    95, 81, 85, 65, 84, 69, 82, 78, 73, 79, 78, 41,
-    0, 0, 0, 0, 75, 80, 67, 95, 107, 97, 109, 101,
-    99, 107, 46, 100, 97, 116, 0, 0, 75, 80, 67, 95,
-    99, 104, 97, 114, 97, 95, 115, 116, 105, 99, 107, 95,
-    110, 117, 108, 108, 95, 106, 111, 105, 110, 116, 0, 0
-};
 }
 static inline void InitModels() {
     for (int i = 0; i < 3; i++) {
@@ -87,11 +77,10 @@ static inline void InitModels() {
 }
 
 MapEffectFA::MapEffectFA() {
-    const char *data = EffectFA_Ctor_rodata_8036D960;
     if (g_mapEffectFARefCount == 0) {
-        g_mapEffectFASharedModel = new clNormal3D(data + 0x71c, 1);
+        g_mapEffectFASharedModel = new clNormal3D("KPC_kameck.dat", 1);
         clNormal3D_SetAnimLoop(g_mapEffectFASharedModel, 0.0f, 0, 1.0f, 0.0f, 0.0f);
-        g_mapEffectFASharedJoint = ResolveJointByName(g_mapEffectFASharedModel, data + 0x72c);
+        g_mapEffectFASharedJoint = ResolveJointByName(g_mapEffectFASharedModel, "KPC_chara_stick_null_joint");
         MObjDefaultClass_Override();
         InitModels();
         MObjDefaultClass_Restore();
@@ -107,7 +96,7 @@ MapEffectFA::MapEffectFA() {
     phase = 0.0f;
     yaw = 0.0f;
     int i;
-    MapEffectDef *defs = (MapEffectDef *)(data + 0x6a0);
+    const MapEffectDef *defs = g_magicEffectDefs;
     for (i = 0; i < 6; i++) {
         parts[i].joint = ResolveJointByName(g_mapEffectFAModels[defs[i].model], defs[i].joint);
         parts[i].frame = -1;
@@ -151,51 +140,51 @@ void *GetCourseScene3D();
 void CObj_GetEyePosition(void *, Vec3f *);
 unsigned char SoundMgr_PlaySE(int);
 
-void MapEffectFA_Update(MapEffectFA *self) {
+void MapEffectFA::Update() {
     if (g_mapEffectFASharedModel == 0) return;
-    switch (self->state) {
+    switch (this->state) {
     case 0:
-        if (!self->active) return;
-        self->state = 1;
-        self->phase = 0.0f;
-        self->timer = 0.0f;
-        self->alpha = 0.0f;
+        if (!this->active) return;
+        this->state = 1;
+        this->phase = 0.0f;
+        this->timer = 0.0f;
+        this->alpha = 0.0f;
         break;
     case 1:
-        self->timer += 1.0f;
-        self->alpha = LUT_Sin12Bit(3.0f * self->timer);
-        self->phase = 80.0f * self->alpha;
-        if (self->timer >= 30.0f) {
-            self->state = 3;
-            self->phase = 161.0f;
-            self->alpha = 1.0f;
+        this->timer += 1.0f;
+        this->alpha = LUT_Sin12Bit(3.0f * this->timer);
+        this->phase = 80.0f * this->alpha;
+        if (this->timer >= 30.0f) {
+            this->state = 3;
+            this->phase = 161.0f;
+            this->alpha = 1.0f;
             for (int i = 0; i < 6; i++) {
-                self->parts[i].frame = 0;
+                this->parts[i].frame = 0;
             }
         }
         break;
     case 2:
-        self->phase += 1.0f;
-        if (self->phase > 160.0f) self->phase = 81.0f;
+        this->phase += 1.0f;
+        if (this->phase > 160.0f) this->phase = 81.0f;
         break;
     case 3:
-        self->phase += 1.0f;
-        if (self->phase <= 240.0f) {
-            if (self->active && self->phase >= 210.0f) {
-                self->released = 1;
-                self->active = 0;
+        this->phase += 1.0f;
+        if (this->phase <= 240.0f) {
+            if (this->active && this->phase >= 210.0f) {
+                this->released = 1;
+                this->active = 0;
             }
         } else {
-            self->state = 4;
-            self->phase = 241.0f;
+            this->state = 4;
+            this->phase = 241.0f;
         }
         break;
     case 4:
-        self->phase += 1.0f;
-        self->alpha = 1.0f - LUT_Sin12Bit(1.8367347f * (self->phase - 241.0f));
-        if (self->phase > 290.0f) {
-            self->state = 0;
-            self->alpha = 0.0f;
+        this->phase += 1.0f;
+        this->alpha = 1.0f - LUT_Sin12Bit(1.8367347f * (this->phase - 241.0f));
+        if (this->phase > 290.0f) {
+            this->state = 0;
+            this->alpha = 0.0f;
         }
         break;
     }
@@ -204,16 +193,16 @@ void MapEffectFA_Update(MapEffectFA *self) {
     if (scene) {
         Vec3f camera;
         CObj_GetEyePosition(scene, &camera);
-        Vec3_Subtract(&camera, &self->position, &delta);
-        self->yaw = atan2(delta.x, delta.z);
+        Vec3_Subtract(&camera, &this->position, &delta);
+        this->yaw = atan2(delta.x, delta.z);
     }
-    if (self->state == 3 && self->phase > 30.0f && !self->soundPlayed) {
+    if (this->state == 3 && this->phase > 30.0f && !this->soundPlayed) {
         if (delta.x * delta.x + delta.z * delta.z <= 1280000.0f) {
-            if (SoundMgr_PlaySE(0x35)) self->soundPlayed = 1;
+            if (SoundMgr_PlaySE(0x35)) this->soundPlayed = 1;
         }
     }
     for (int i = 0; i < 6; i++) {
-        MapEffectPart *p = &self->parts[i];
+        MapEffectPart *p = &this->parts[i];
         if (p->frame >= 0) {
             for (;;) {
                 EffectKey *k = (EffectKey *)g_magicEffectDefs[i].animation + p->frame;
@@ -242,7 +231,7 @@ void MapEffectFA_Update(MapEffectFA *self) {
         }
         if (p->frame < 0) {
             if (i == 0) {
-                p->x = 0.1f * LUT_Sin12Bit(45.0f * self->phase) + 0.9f;
+                p->x = 0.1f * LUT_Sin12Bit(45.0f * this->phase) + 0.9f;
                 p->scale = 0.5f;
             } else {
                 p->x = 0.0f;
@@ -253,12 +242,10 @@ void MapEffectFA_Update(MapEffectFA *self) {
 }
 
 extern "C" {
-extern const char EffectFA_Draw_rodata_8036E054[];
 void Object_SetJObjPositionVec(clNormal3D *, Vec3f *);
 void Object_SetJObjRotationY(clNormal3D *, float);
 void Object_SetJObjScaleXYZ(clNormal3D *, float, float, float);
 void Object_SetColorAlphaOnly(clNormal3D *, float, int);
-void Object_SetAnimFrame(clNormal3D *, float);
 void clNormal3D_Exec(clNormal3D *);
 void Object_RenderJObjTree(clNormal3D *, int);
 void HSD_JObjSetupMatrixSub(HSD_JObj *);
@@ -303,17 +290,17 @@ static inline void SetScaleZ(HSD_JObj *j, float f) {
 }
 static inline void SetRotationZ(HSD_JObj *j, float f) {
     if (!j) __assert("jobj.h", 0x2cc, "jobj");
-    if (j->flags & 0x20000) __assert("jobj.h", 0x2cd, (char *)EffectFA_Draw_rodata_8036E054);
+    if (j->flags & 0x20000) __assert("jobj.h", 0x2cd, "!(jobj->flags & JOBJ_USE_QUATERNION)");
     j->rotate.z = f;
     if (!(j->flags & 0x2000000)) Dirty(j);
 }
-extern "C" void MapEffectFA_Draw(MapEffectFA *self) {
-    if (self->state == 0) return;
-    Object_SetJObjPositionVec(g_mapEffectFASharedModel, &self->position);
-    Object_SetJObjRotationY(g_mapEffectFASharedModel, self->yaw);
-    Object_SetJObjScaleXYZ(g_mapEffectFASharedModel, self->radius, self->radius, self->radius);
-    Object_SetColorAlphaOnly(g_mapEffectFASharedModel, self->alpha, 0);
-    Object_SetAnimFrame(g_mapEffectFASharedModel, self->phase);
+void MapEffectFA::Draw() {
+    if (this->state == 0) return;
+    Object_SetJObjPositionVec(g_mapEffectFASharedModel, &this->position);
+    Object_SetJObjRotationY(g_mapEffectFASharedModel, this->yaw);
+    Object_SetJObjScaleXYZ(g_mapEffectFASharedModel, this->radius, this->radius, this->radius);
+    Object_SetColorAlphaOnly(g_mapEffectFASharedModel, this->alpha, 0);
+    g_mapEffectFASharedModel->SetAnimFrame(this->phase);
     clNormal3D_Exec(g_mapEffectFASharedModel);
     Object_RenderJObjTree(g_mapEffectFASharedModel, 7);
     float (*matrix)[4] = GetMatrix(g_mapEffectFASharedJoint);
@@ -322,12 +309,12 @@ extern "C" void MapEffectFA_Draw(MapEffectFA *self) {
     position.y = matrix[1][3];
     position.z = matrix[2][3];
     for (int i = 0; i < 6; i++) {
-        MapEffectPart *p = &self->parts[i];
+        MapEffectPart *p = &this->parts[i];
         if (p->joint && !(p->x <= 0.0f)) {
-            float alphaFactor = self->alpha;
+            float alphaFactor = this->alpha;
             float partAlpha = 255.0f * p->x;
             int alpha = partAlpha * alphaFactor;
-            float scale = self->radius * p->scale;
+            float scale = this->radius * p->scale;
             SetPosition(p->joint, &position);
             SetScaleX(p->joint, scale);
             SetScaleY(p->joint, scale);

@@ -10,11 +10,10 @@ void operator delete(void *p) throw();
 
 #include "game/types/clCSModel.h"
 
-#include "game/types/ShowShellA.h"
+#include "game/types/ItemHolders.h"
 
-#include "game/types/ShowShellB.h"
 
-#include "game/types/ShowAnim.h"
+#include "game/types/clCSAnim.h"
 
 struct ShowAnimSet {
     char a[0x18C];
@@ -26,17 +25,9 @@ struct ShowAnimSet {
 
 extern "C" {
 
-void ItemTrio_SetAlpha(ShowShellA *s, float alpha);
-void ItemTrio_Queue(ShowShellA *s);
-void ItemTrio_Update(ShowShellA *s);
-void PumpPair_SetAlpha(ShowShellB *s, float alpha);
-void PumpPair_Queue(ShowShellB *s);
-void PumpPair_Update(ShowShellB *s);
-void CSAnim_DrawTrack(ShowAnim *a, int layer, int frame);
-void clCSAnim_update(ShowAnim *a, float x, float y, float alpha);
-void CSAnim_ResetTrack(ShowAnim *a, int frame);
+
 #include "game/csAnim.h"
-void CSAnim_Append(ShowAnim *a, ShowAnim *next);
+
 }
 
 #include "game/types/ItemShowcase.h"
@@ -74,16 +65,16 @@ void ItemShowcase::Draw() {
             PreviewModel_RenderLayer(7);
         }
         if (shellA != 0) {
-            ItemTrio_Queue(shellA);
+            shellA->Queue();
             PreviewModel_RenderLayer(7);
         }
         if (shellB != 0) {
-            PumpPair_Queue(shellB);
+            shellB->Queue();
             PreviewModel_RenderLayer(7);
         }
         PreviewModel_RenderAll();
         if (anim != 0) {
-            CSAnim_DrawTrack(anim, 4, -1);
+            anim->DrawTrack(4, -1);
         }
         SpriteHandle_DrawAllLayersThunk2();
     }
@@ -95,7 +86,7 @@ int ItemShowcase::Update() {
     }
     timer--;
     if (timer < 20.0f) {
-        CSAnim_ResetTrack(anim, -1);
+        anim->ResetTrack(-1);
         glow -= 0.05f;
         if (glow < 0.0f) {
             glow = 0.0f;
@@ -118,19 +109,19 @@ int ItemShowcase::Update() {
         Draw2D_SpriteScaledAlpha(0, 320.0f, 166.0f, 0.9f, 0.9f, glow, 0xBFF, 0);
     }
     if (model != 0) {
-        clCSModel_SetAlpha(model, alpha);
+        model->SetAlpha(alpha);
         PreviewModel_Queue(model, 7);
     }
     if (shellA != 0) {
-        ItemTrio_SetAlpha(shellA, alpha);
-        ItemTrio_Update(shellA);
+        shellA->SetAlpha(alpha);
+        shellA->Update();
     }
     if (shellB != 0) {
-        PumpPair_SetAlpha(shellB, alpha);
-        PumpPair_Update(shellB);
+        shellB->SetAlpha(alpha);
+        shellB->Update();
     }
     if (anim != 0) {
-        clCSAnim_update(anim, 0.0f, 0.0f, alpha);
+        anim->update(0.0f, 0.0f, alpha);
     }
     return 0;
 }
@@ -145,16 +136,7 @@ void operator delete(void *p) throw();
 extern "C" {
 
 #include "game/CourseTables.h"
-void ItemTrio_SetAlpha(ShowShellA *s, float alpha);
-void ItemTrio_Queue(ShowShellA *s);
-void ItemTrio_Update(ShowShellA *s);
-void PumpPair_SetAlpha(ShowShellB *s, float alpha);
-void PumpPair_Queue(ShowShellB *s);
-void PumpPair_Update(ShowShellB *s);
-void CSAnim_DrawTrack(ShowAnim *a, int layer, int frame);
-void clCSAnim_update(ShowAnim *a, float x, float y, float alpha);
-void CSAnim_ResetTrack(ShowAnim *a, int frame);
-void CSAnim_Append(ShowAnim *a, ShowAnim *next);
+
 }
 
 struct ShowAnimCommand {
@@ -230,32 +212,32 @@ ItemShowcase::ItemShowcase(int t) {
     PreviewModel_InitLists();
     int id = itemId;
     if (id == 0x9B) {
-        shellA = new ShowShellA(7, 320.0f, 150.0f, 0.028f);
-        ItemTrio_SetAlpha(shellA, alpha);
+        shellA = new TripleHolder(7, 320.0f, 150.0f, 0.028f);
+        shellA->SetAlpha(alpha);
     } else if (id == 0x9D) {
-        shellB = new ShowShellB(7, 320.0f, 150.0f, 0.028f);
-        PumpPair_SetAlpha(shellB, alpha);
+        shellB = new PairHolder(7, 320.0f, 150.0f, 0.028f);
+        shellB->SetAlpha(alpha);
     } else {
         ShowXform *xf = Item_GetDisplayXform(id);
         model = new clCSModel(ItemRes_LookupByKey_Thunk(itemId), 1);
-        clCSModel_SetScreenScale(model, 0.0f, 1.0f);
-        clCSModel_SetScreenPos(model, 320.0f, 150.0f);
-        clCSModel_SetPos(model, 0.028f * xf->pos[0], 0.028f * xf->pos[1], 0.028f * xf->pos[2]);
-        clCSModel_SetRotation(model, 0.017453292f * xf->rot[0], 0.017453292f * xf->rot[1], 0.017453292f * xf->rot[2]);
+        model->SetScreenScale(0.0f, 1.0f);
+        model->SetScreenPos(320.0f, 150.0f);
+        model->SetPos(0.028f * xf->pos[0], 0.028f * xf->pos[1], 0.028f * xf->pos[2]);
+        model->SetRotation(0.017453292f * xf->rot[0], 0.017453292f * xf->rot[1], 0.017453292f * xf->rot[2]);
         float s = 0.028f * xf->scale;
-        clCSModel_SetScale(model, s, s, s);
+        model->SetScale(s, s, s);
         if (itemId == 0x81) {
-            clCSModel_SetColor(model, 1.3f, 1.3f, 1.3f, alpha);
+            model->SetColor(1.3f, 1.3f, 1.3f, alpha);
         } else {
-            clCSModel_SetAlpha(model, alpha);
+            model->SetAlpha(alpha);
         }
     }
     PreloadResource(0xBFF);
     loaded = true;
     PreloadResource(0x96A);
-    anim = new ShowAnim(0x96A, 0, 1, sparkleA, 0);
-    CSAnim_Append(anim, new ShowAnim(0x96A, 0, 1, sparkleB, 0));
-    CSAnim_Append(anim, new ShowAnim(0x96A, 0, 1, sparkleC, 0));
-    CSAnim_PlayTrack(anim, -1);
+    anim = new clCSAnim(0x96A, 0, 1, sparkleA, 0);
+    anim->Append(new clCSAnim(0x96A, 0, 1, sparkleB, 0));
+    anim->Append(new clCSAnim(0x96A, 0, 1, sparkleC, 0));
+    anim->PlayTrack(-1);
 }
 

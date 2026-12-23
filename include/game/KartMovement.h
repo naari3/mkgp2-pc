@@ -35,11 +35,7 @@ typedef struct KartMoveParams {
 
 #ifdef __cplusplus
 struct KartAudioChannel;
-struct CarElem {
-    CarElem();
-    ~CarElem();
-    char pad[0xc];
-};
+#include "game/types/Vec3c.h"
 #endif
 typedef struct KartMovement {
     /* +0x000 */ void *owner;
@@ -98,7 +94,7 @@ typedef struct KartMovement {
     /* +0x250 */ float unk250;
     /* +0x254 */ unsigned char wheelFlags[4]; /* KartMovement_UpdateGroundContact: 0 when a wheel is past its suspension limit */
 #ifdef __cplusplus
-    /* +0x258 */ CarElem elems[4]; /* the only members with a destructor; they make the copy constructor memberwise */
+    /* +0x258 */ Vec3c elems[4]; /* the only members with a destructor; they make the copy constructor memberwise */
 #else
     /* +0x258 */ unsigned char elems[4][0xC];
 #endif
@@ -115,7 +111,7 @@ typedef struct KartMovement {
     /* +0x2CC */ float unk2CC;
     /* +0x2D0 */ unsigned char unk2D0;
     /* +0x2D4 */ float maxFallSpeed; /* caps fallVelocity; 35 at rest, 80 for a jump (clCGameDN, car.cpp) */
-    /* +0x2D8 */ float speedScale;   /* KartMovement_SetSpeedScale */
+    /* +0x2D8 */ float speedScale;   /* SetSpeedScale__11clCarObjectFf */
     /* +0x2DC */ unsigned char yawThresholdExceeded;
     /* +0x2E0 */ float coinBonus;
     /* +0x2E4 */ float boostSpeed;   /* added to the target speed (PhysicsStep) */
@@ -134,10 +130,23 @@ typedef struct KartMovement {
     /* +0x320 */ struct KartAudioChannel *audioChannel;
 #ifdef __cplusplus
     /* No copy constructor of its own: clCGameDN's jump-distance mode copies
-     * the kart with the compiler-generated one (JumpDistanceMode_CopyKartMovement). */
+     * the kart with the compiler-generated one (__ct__12KartMovementFRC12KartMovement, emitted in clCGameDN.cpp). */
     /* KartMovement_Init (car.cpp creates one per kart). */
     KartMovement(int, void *, struct KartAudioChannel *, float, float, float);
     ~KartMovement();
+#endif
+#ifdef __cplusplus
+    float CalcMaxSpeed(int);  /* the callers pass 1 */
+    float CalcCurrentSpeed(int) const;
+    float CalcSpeedWithCoinBonus(unsigned char bonus) const;
+    void SetPosition(Vec3 *pos, unsigned char flag);
+    float GetWheelDrop(int i);
+    void SetTravelProgress(float p);
+    unsigned char TryJump(float f);
+    void SyncPrevMatrices();
+    void SetMatrix(float *m);
+    void SetRotation(float *m);
+    void OrientFromCorners();
 #endif
 } KartMovement;
 

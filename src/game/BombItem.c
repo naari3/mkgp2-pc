@@ -5,6 +5,7 @@
  * explosion item (0x67) in front of the kart once the countdown runs out and
  * frees the bomb.  All four item timers tick down every frame. */
 #include "game/types/Vec.h"
+#include "game/MathLib.h"
 
 #include "game/types/DrawEffect.h"
 
@@ -16,14 +17,8 @@ const Vec g_bombBlastOffset = { 0.0f, 10.0f, -10.0f };
 
 #include "game/SoundMgr_SE.h"
 extern ItemObject *ItemObject_SpawnWithAlias(int id, int alias);
-#ifdef __MWERKS__
-extern void Mtx44_TransformVec3(Vec *out, float m[4][4], Vec in);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_TransformVec3(Vec *, float m[4][4], Vec *);
 static inline void Mtx44_TransformVec3_ByValue(Vec *out, float m[4][4], Vec in) { Mtx44_TransformVec3(out, m, &in); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-#endif
 extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 extern void SpriteSlot_Container_Free(ItemObject *self);
 
@@ -96,13 +91,8 @@ void BombItem_DropAndSpawnExplosionTick(ItemObject *self)
  * centre, a wall splash where a wall cuts the reach short, and two ground
  * shockwave rings, each tilted to the ground and faded with the distance. */
 
-extern void Mtx44_GetTranslation_ColMajor(Vec *out, float m[4][4]);
-extern float Mtx44_GetYawOfPosZ(float m[4][4]);
-extern float Mtx44_GetPitchOfPosZ(float m[4][4]);
 extern float KartFxParam_GetConst1p5(void *driver);
 extern void Item_PropagateHitToDriversInRadius(ItemObject *self, void *kart);
-extern void Mtx_Copy(void *dst, const void *src);
-extern float Vec3_HorizontalDistance(const Vec *a, const void *b);
 #ifdef __MWERKS__
 extern unsigned char ItemObject_RaycastWallStub(Vec from, Vec to, Vec *hit, Vec *normal);
 #else
@@ -111,22 +101,9 @@ extern unsigned char ItemObject_RaycastWallStub(Vec *, Vec *, Vec *, Vec *);
 static inline unsigned char ItemObject_RaycastWallStub_ByValue(Vec from, Vec to, Vec *hit, Vec *normal) { return ItemObject_RaycastWallStub(&from, &to, hit, normal); }
 #define ItemObject_RaycastWallStub ItemObject_RaycastWallStub_ByValue
 #endif
-extern void Vec3_ScaleXZ(Vec *out, const Vec *in, float s);
-extern float Vec3_ToYaw(const Vec *v);
-extern float FAbs_FloatAsDouble(float x);
 extern double atan2(double y, double x);
-extern void Mtx44_Scale_PerAxis(float dst[4][4], float src[4][4], float x, float y, float z);
-extern void Matrix4_PreMultiplyRotX(float a, float dst[4][4], float src[4][4]);
-extern void Matrix4_PreMultiplyRotY(float a, float dst[4][4], float src[4][4]);
-extern void Matrix4_PreMultiplyRotZ(float a, float dst[4][4], float src[4][4]);
-#ifdef __MWERKS__
-extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec t);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec *);
 static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec t) { Mtx44_Translate(dst, src, &t); }
 #define Mtx44_Translate Mtx44_Translate_ByValue
-#endif
 #ifdef __MWERKS__
 extern signed char ItemObject_GetGroundTypeAt(Vec pos, float *outGroundY, int mode);
 #else
@@ -200,7 +177,7 @@ void BombExplosion_UpdateShockwaveVfx(ItemObject *self, void *mtx)
     self->scale = 15.0f * Bomb_Scale(self);
     Item_PropagateHitToDriversInRadius(self, w->driver);
 
-    e = (DrawEffect *)w->fx[0];
+    e = w->fx[0];
     if (e != 0) {
         Mtx_Copy(e->slot.mtx, mtx);
         Mtx44_GetTranslation_RowMajor(&e->pos, e->slot.mtx);
@@ -228,7 +205,7 @@ void BombExplosion_UpdateShockwaveVfx(ItemObject *self, void *mtx)
         reach = Vec3_HorizontalDistance(&ctr, &hit);
     }
 
-    e = (DrawEffect *)w->fx[1];
+    e = w->fx[1];
     if (e != 0) {
         if (blocked) {
             Vec3_Copy(&e->pos, &hit);
@@ -262,7 +239,7 @@ void BombExplosion_UpdateShockwaveVfx(ItemObject *self, void *mtx)
         }
     }
 
-    e = (DrawEffect *)w->fx[2];
+    e = w->fx[2];
     if (e != 0) {
         if (ItemObject_GetGroundTypeAt(hit, &gy, 0)) {
             t = reach / dist;
@@ -308,7 +285,7 @@ void BombExplosion_UpdateShockwaveVfx(ItemObject *self, void *mtx)
         }
     }
 
-    e = (DrawEffect *)w->fx[3];
+    e = w->fx[3];
     if (e != 0) {
         r = reach - 5.0f;
         if (0.0f < r) {
@@ -363,7 +340,6 @@ void BombExplosion_UpdateShockwaveVfx(ItemObject *self, void *mtx)
 }
 
 extern void DrawEffect_NoopUpdate(unsigned char *self);
-extern void SpriteSlot_Container_Free(ItemObject *self);
 
 void BombExplosion_InitOrDestroy(ItemObject *self)
 {
@@ -375,21 +351,21 @@ void BombExplosion_InitOrDestroy(ItemObject *self)
         self->released = 0;
         self->kind = 0x53;
         self->sprite.cls = 0x9B;
-        work->fx[0] = (unsigned char *)DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
+        work->fx[0] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
         if (work->fx[0] != 0) {
-            VfxSlot_BindResource(SLOT(work->fx[0]), 0x4F);
-            VfxSlot_SetMatrixSourceEnabled(SLOT(work->fx[0]), 1);
-            work->fx[0][0x14] = 4;
-            VfxSlot_SetAnimSpeed(SLOT(work->fx[0]), 0.3f);
-            work->fx[0][0x28] = 0;
+            VfxSlot_BindResource(&work->fx[0]->slot, 0x4F);
+            VfxSlot_SetMatrixSourceEnabled(&work->fx[0]->slot, 1);
+            work->fx[0]->slot.active = 4;
+            VfxSlot_SetAnimSpeed(&work->fx[0]->slot, 0.3f);
+            work->fx[0]->slot.visible = 0;
         }
         for (i = 1; i < 4; i++) {
-            work->fx[i] = (unsigned char *)DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
+            work->fx[i] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
             if (work->fx[i] != 0) {
-                VfxSlot_BindResource(SLOT(work->fx[i]), 0x8A);
-                VfxSlot_SetMatrixSourceEnabled(SLOT(work->fx[i]), 1);
-                work->fx[i][0x14] = 4;
-                work->fx[i][0x28] = 0;
+                VfxSlot_BindResource(&work->fx[i]->slot, 0x8A);
+                VfxSlot_SetMatrixSourceEnabled(&work->fx[i]->slot, 1);
+                work->fx[i]->slot.active = 4;
+                work->fx[i]->slot.visible = 0;
             }
         }
         self->state = ITEM_STATE_ACTIVE;
@@ -421,8 +397,6 @@ typedef float Mtx34[3][4];
 extern void BombExplosion_InitOrDestroy(ItemObject *self);
 extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, ItemObject *self, int flag);
 extern ItemObject *ItemObject_AllocFromPool(void (*fn)(ItemObject *));
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
-extern void Mtx44_Scale_Uniform(float s, Mtx44 *dst, Mtx44 *src);
 extern void Mtx_Lerp(Mtx34 *dst, Mtx34 *a, Mtx34 *b, float t);
 
 void BombItem_Tick(ItemObject *self)
@@ -437,13 +411,13 @@ void BombItem_Tick(ItemObject *self)
         SpriteSlot_InitNonLoop(&self->sprite, 0x52);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
         self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        self->step = ITEM_STEP_SETUP;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             self->sprite.alpha = 0.0f;
             self->step++;
-        case 1:
+        case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(2.0f, 2.356194f, 1.2f, self, 1);
             if (FinalLapCoinJump_CheckActiveForObject(self->common.driver)) {
                 self->sprite.animated = 0;
@@ -462,7 +436,7 @@ void BombItem_Tick(ItemObject *self)
                 self->common.launch = 0;
                 self->sprite.animated = 0;
                 self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                self->step = ITEM_STEP_SETUP;
                 break;
             }
             break;
@@ -508,7 +482,7 @@ void BombItem_Tick(ItemObject *self)
                 if (self->sprite.alpha < 0.0f) {
                     self->sprite.animated = 0;
                     self->state = ITEM_STATE_DONE;
-                    self->step = 0;
+                    self->step = ITEM_STEP_SETUP;
                 }
                 break;
             }
@@ -523,7 +497,7 @@ void BombItem_Tick(ItemObject *self)
             Matrix4_PreMultiplyTranslation(0.0f, 3.0f, 10.0f, local, local);
             Matrix4_Multiply(m, local, root);
             Matrix4_Identity(local);
-            Mtx44_Scale_Uniform(1.5f, &local, &local);
+            Mtx44_Scale_Uniform(1.5f, local, local);
             Matrix4_Multiply(m, local, m);
             DbgScene_CopyMatrix3x4Transpose(&m34, m);
             Mtx_Lerp((Mtx34 *)self->sprite.matrix, &m34, (Mtx34 *)self->sprite.matrix, self->common.u14.tether);

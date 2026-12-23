@@ -8,6 +8,7 @@
  * through their part's view type.
  */
 #include "game/sprite/Sprite.h"
+#include "game/GameIds.h"
 #include "game/clsound/ClSound.h"
 #include "game/types/c_region.h"
 #include "game/types/PlayerData.h"
@@ -84,7 +85,7 @@ extern "C" clFlow *clFlow_Create(void) {
     return new clFlow;
 }
 
-#pragma cplusplus off
+extern "C" {
 #include "game/types/CourseSelectEntry.h"
 
 #include "game/types/CupCourseEntry.h"
@@ -100,21 +101,21 @@ CupCourseEntry *CupCourse_GetRoundEntry(int round) {
     if (round == -1) {
         round = g_roundIndex;
     }
-    if (g_cupId == 7) {
+    if (g_cupId == CUP_YI) {
         cup = 0;
-    } else if (g_cupId == 1) {
+    } else if (g_cupId == CUP_MR) {
         cup = 1;
-    } else if (g_cupId == 8) {
+    } else if (g_cupId == CUP_DN) {
         cup = 2;
-    } else if (g_cupId == 2) {
+    } else if (g_cupId == CUP_DK) {
         cup = 3;
-    } else if (g_cupId == 3) {
+    } else if (g_cupId == CUP_WC) {
         cup = 4;
-    } else if (g_cupId == 4) {
+    } else if (g_cupId == CUP_PC) {
         cup = 5;
-    } else if (g_cupId == 5) {
+    } else if (g_cupId == CUP_KP) {
         cup = 6;
-    } else if (g_cupId == 6) {
+    } else if (g_cupId == CUP_RB) {
         cup = 7;
     } else {
         cup = 0;
@@ -132,7 +133,7 @@ CourseSelectEntry *GetCourseSelectEntry(int idx) {
     return &g_courseSelectEntries[idx];
 }
 
-#pragma cplusplus reset
+} /* extern "C" */
 
 /* ==== game/fn_801B9928.cpp (0x801b9928) ==== */
 C_REGION_END
@@ -148,7 +149,6 @@ clSceneInterface *clMnSystem_Create();
 MenuModeBase *__dynamic_cast(clSceneInterface *, int, char *, char *, int);
 void CupRoundTable_GetInstance(); void JobRunner_GetInstance();
 void CreditHud_Draw(CreditHud *); void CreditHud_Update(CreditHud *);
-void CreditHud_dtor(CreditHud *, int);
 void SetTimerModeEnabled(int); void SetCourseParams(int,int,int,int);
 int VSMode_SeedRandomItemSequence(int,int,int);
 int GetDisplayBufferIndex();
@@ -161,8 +161,9 @@ void __dt__11clJobRunnerFv(void *, int);
 #include "game/FlowScene.h"
 /* The flow scenes (each defined in its own unit), seen here only to be
  * created; the constructors are in those units. */
-/* The flow scenes this file creates. clFlowGpPlease is still a size-only
- * stand-in: it holds a std::list, and with <list> (MSL C++ headers) this
+/* The flow scenes this file creates. clFlowGpPlease and clFlowBtPlease
+ * are size-only stand-ins: each holds a std::list, and with <list> (MSL
+ * C++ headers) this
  * unit emits std::sqrtf's weak _half/_three statics. clFlow links before
  * every other unit that has them, so its copy would be the one kept, while
  * the target keeps them behind it (tried 12-22: .sdata2 16 bytes long). */
@@ -183,7 +184,7 @@ void __dt__11clJobRunnerFv(void *, int);
 #include "game/types/clFlowItem.h"
 struct clFlowGpPlease : clFlowProcess { char state[0x1c - 4]; clFlowGpPlease(); int Update(); void Draw(); };
 #include "game/types/clFlowTaPlease.h"
-#include "game/types/clFlowBtPlease.h"
+struct clFlowBtPlease : clFlowProcess { char state[0x3c - 4]; clFlowBtPlease(); int Update(); void Draw(); };
 
 extern "C"{
 extern "C" { extern Sprite *g_flowTimerDigitSprites[3]; extern Sprite *g_flowTimerRingSprites[4]; extern short *g_flowTimerDigitParams[5]; }
@@ -309,10 +310,10 @@ ProcessSystemTick(0);
 if (g_continueChosen) {
 if (g_continueAsBattleGuest) {
 CourseEnsureInput();
-if (CountPeersWithRole(-1)==1) { SetLocalPcbRole(0); g_gameMode=0; SetTimerModeEnabled(0); }
+if (CountPeersWithRole(-1)==1) { SetLocalPcbRole(0); g_gameMode=GAMEMODE_GP; SetTimerModeEnabled(0); }
 child=new clFlowClass;
-} else if (g_gameMode==2) {
-CourseEnsureInput(); g_gameMode=0;
+} else if (g_gameMode==GAMEMODE_VS) {
+CourseEnsureInput(); g_gameMode=GAMEMODE_GP;
 child=new clFlowClass;
 } else if (g_continueAfterGpClear) {
 CourseEnsureInput();
@@ -359,8 +360,8 @@ ReleaseResource(0x1873);
 ReleaseResource(0x1874);
 ReleaseResource(0x1875);
 if (g_flowBgmStarted) {
-if (clStream_IsPlaying(1)) {
-clStream_stop(1);
+if (clStream_IsPlaying(BGM_SYS_SLT)) {
+clStream_stop(BGM_SYS_SLT);
 }
 clStream_StopAll();
 g_flowBgmStarted = 0;
@@ -398,7 +399,7 @@ clRom_PurgeAll();
 }
 C_REGION_BEGIN
 
-/* ==== game/MenuScene_Dispatch.cpp (0x801b8ec0) ==== */
+/* ==== game/Update__6clFlowFv.cpp (0x801b8ec0) ==== */
 C_REGION_END
 #include "game/FlowScene.h"
 #include "game/SpritePairOwner.h"
@@ -708,13 +709,13 @@ return 0;
 if (enable) {
 g_flowBannerState = 0;
 switch (g_gameMode) {
-case 1:
+case GAMEMODE_TA:
 g_flowBgSprite = new Sprite(0x199, 1, 0);
 break;
-case 2:
+case GAMEMODE_VS:
 g_flowBgSprite = new Sprite(0x198, 1, 0);
 break;
-case 0:
+case GAMEMODE_GP:
 default:
 g_flowBgSprite = new Sprite(0x197, 1, 0);
 break;
@@ -732,7 +733,7 @@ return 1;
 C_REGION_BEGIN
 
 /* ==== game/FlowModeBanner_SetAnim.c (0x801b89c8) ==== */
-#pragma cplusplus off
+extern "C" {
 extern struct Sprite *g_flowBgSprite;
 extern struct Sprite *g_flowBannerSprite;
 extern int g_gameMode;
@@ -745,13 +746,13 @@ if (flag) {
 Sprite_SetupAnim((struct Sprite *)sprite, 0x1E2, 1, 0);
 } else {
 switch (g_gameMode) {
-case 1:
+case GAMEMODE_TA:
 Sprite_SetupAnim(g_flowBgSprite, 0x199, 1, 0);
 break;
-case 2:
+case GAMEMODE_VS:
 Sprite_SetupAnim(g_flowBgSprite, 0x198, 1, 0);
 break;
-case 0:
+case GAMEMODE_GP:
 default:
 Sprite_SetupAnim(g_flowBgSprite, 0x197, 1, 0);
 break;
@@ -759,7 +760,7 @@ break;
 }
 return 1;
 }
-#pragma cplusplus reset
+} /* extern "C" */
 
 /* ==== game/FlowGuide_Open.cpp (0x801b8918) ==== */
 C_REGION_END
@@ -789,7 +790,7 @@ return 1;
 C_REGION_BEGIN
 
 /* ==== game/FlowGuide_SetText.c (0x801b8874) ==== */
-#pragma cplusplus off
+extern "C" {
 extern struct Sprite *g_flowGuideSprite;
 extern int g_flowGuideMsgId;
 extern int g_flowGuideState;
@@ -811,10 +812,10 @@ SpriteObj_SetPos(g_flowGuideSprite, (-26.0f), 45.0f);
 SpriteAnim_SetFlag(g_flowGuideSprite, 1);
 return 1;
 }
-#pragma cplusplus reset
+} /* extern "C" */
 
 /* ==== game/FlowGuide_Close.c (0x801b87d8) ==== */
-#pragma cplusplus off
+extern "C" {
 extern struct Sprite *g_flowGuideSprite;
 extern int g_flowGuideMsgId;
 extern int g_flowGuideState;
@@ -846,7 +847,7 @@ return 1;
 }
 return g_flowGuideState != 0;
 }
-#pragma cplusplus reset
+} /* extern "C" */
 
 /* ==== game/FlowCaption_Open.cpp (0x801b85dc) ==== */
 C_REGION_END
@@ -900,7 +901,7 @@ return 1;
 C_REGION_BEGIN
 
 /* ==== game/FlowCaption_Decide.c (0x801b8540) ==== */
-#pragma cplusplus off
+extern "C" {
 extern struct Sprite *g_flowCaptionSprite;
 extern int g_flowCaptionTimer;
 extern int g_flowCaptionKind;
@@ -991,8 +992,8 @@ if (g_flowBgmStarted != 0) {
 return 0;
 }
 clStream_StopAll();
-ClSound_PlayBgmStream(1, 0);
-clStream_setVolume(1, ClSound_GetBgmVolume());
+ClSound_PlayBgmStream(BGM_SYS_SLT, 0);
+clStream_setVolume(BGM_SYS_SLT, ClSound_GetBgmVolume());
 g_flowBgmStarted = 1;
 return 1;
 }
@@ -1089,7 +1090,7 @@ g_flowTimerShown = g_flowTimerValue;
 return 1;
 }
 
-#pragma cplusplus reset
+} /* extern "C" */
 
 C_REGION_END
 
@@ -1154,7 +1155,7 @@ extern "C" void FlowCoinDisplay_Show(int player) {
     }
 }
 
-#pragma cplusplus off
+extern "C" {
 
 void PlaySelectChangeSE(void) {
     SoundMgr_Play(5);
@@ -1259,3 +1260,4 @@ void EndScreenFade(unsigned char reset) {
         g_screenFadeOut = 1;
     }
 }
+} /* extern "C" */

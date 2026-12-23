@@ -135,7 +135,7 @@ void VfxSlot_Release(VfxSlot *self)
 /* Queue a visible VFX slot for sorted drawing at its joint (or fixed)
  * position. Flag bits: 1 = no depth bias, 2 = hidden, 8 = fixed position. */
 
-extern void *g_drawManager;
+extern struct clDrawManager *g_drawManager;
 void VfxSlot_Render(VfxSlot *self);
 extern void cLNormal3DWrap_Slot_GetOrLoadJointTransform(void *slot, Vec *out);
 extern void clDrawMan_AddSorted_DepthRange(void *man, void (*draw)(void *), void *obj,
@@ -250,7 +250,7 @@ void VfxSlot_BindResource(VfxSlot *self, int resource)
     self->scale = 1.0f;
     self->visible = 1;
     self->alpha = 1.0f;
-    GetSpawnPosition(&self->color.x, 1.0f, 1.0f, 1.0f);
+    GetSpawnPosition(&self->color, 1.0f, 1.0f, 1.0f);
     if (self->slot != 0) {
         self->animDone = 0;
         self->animFrame = 0.0f;
@@ -283,7 +283,7 @@ void VfxSlot_BindResourceEx(VfxSlot *self, int resource, int lit)
     self->scale = 1.0f;
     self->visible = 1;
     self->alpha = 1.0f;
-    GetSpawnPosition(&self->color.x, 1.0f, 1.0f, 1.0f);
+    GetSpawnPosition(&self->color, 1.0f, 1.0f, 1.0f);
     if (self->slot != 0) {
         self->animDone = 0;
         self->animFrame = 0.0f;

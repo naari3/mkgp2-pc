@@ -27,7 +27,7 @@ struct KartDriver {
     /* 0x020 */ struct clNormal3D *ponytail;  /* Peach only: sPeachPonytailModel */
     /* 0x024 */ struct clNormal3D *parts[49];  /* also: slots */
     /* 0x0E8 */ struct HSD_JObj *wheel[4];  /* also: tires */
-    /* 0x0F8 */ void *ground[4];
+    /* 0x0F8 */ struct HSD_JObj *ground[4];
     /* 0x108 */ struct HSD_JObj *barJoint;  /* Mametchi kart bar joint (modes 2/3) */
     /* 0x10C */ struct HSD_JObj *engine;
     /* 0x110 */ struct HSD_JObj *body;
@@ -139,7 +139,7 @@ struct KartDriver {
     /* 0x358 */ int rankIcon;  /* RankSlot icon: the display buffer index or the camera peer */
     /* 0x35C */ struct KartHelper *fAllDisp;  /* clFAllDisp (localPlayer == 1 only) */
     /* 0x360 */ struct KartHelper *mslDisp;  /* clMslDisp (localPlayer == 1 only) */
-    /* 0x364 */ void *itemSelect;  /* the kart's ItemSelect */
+    /* 0x364 */ struct ItemSelect *itemSelect;  /* the kart's ItemSelect */
     /* 0x368 */ unsigned char freezeAnim;
     /* 0x36C */ float spinAngle;  /* AnimState_UpdateEquipped spins the held item */
     /* 0x370 */ int spinFrame;
@@ -149,12 +149,28 @@ struct KartDriver {
     /* 0x380 */ struct KartHelper *rubStar;  /* clRubStar */
 #ifdef __cplusplus
     /* KartDriver_New_Full; start is the start matrix. */
-    KartDriver(int disp, int chara, void *start, int a, int b, int c);
+    KartDriver(int disp, int chara, void *start, int slot, int a22C, int mode);
     KartDriver(); /* KartDriver_New_Empty */
     void Init();  /* DisplayStruct_Init: clears the members */
-    ~KartDriver(); /* KartDriver_Dtor */
+    ~KartDriver(); /* link name KartDriver_Dtor */
+    inline void DetachModel();
     int GetSlot() const { return slot; }
     float GetSpeed() const { return speed; }  /* clCGameDN jump gauge */
+    int AddTirePitch(float value);
+    int AddTireSpin(float value);
+    unsigned char IsHidden();
+    int Render(int mode);
+    int SetEulerY_4Joints_LastMirrored(float y);
+    int TriggerSlotC3Action(float value);
+#endif
+#ifdef __cplusplus
+    int SetWheel0TranslateY(float y);
+    int SetWheel1TranslateY(float y);
+    int SetWheel2TranslateY(float y);
+    int SetWheel3TranslateY(float y);
+    int SetTireYaw(float value);
+    int SetTirePitchAndPropeller(float pitch);
+    int InitFull(int id,int characterId,float (*matrix)[4],int slot,int a22C,int mode);
 #endif
 };
 

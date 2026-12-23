@@ -1,22 +1,19 @@
 #include "game/DrawEffectAccess.h"
+#include "game/MathLib.h"
 #include "game/types/CameraView.h"
 #include "game/VfxSlot.h"
 #include "game/ItemObjectManager.h"
 
 extern CameraView g_drawEffectCamera;
 
-extern void Mtx44_Inverse_GaussJordan(float dst[4][4], float src[4][4]);
 
-extern void Mtx44_TransformVec3(Vec *out, float m[4][4], Vec *in);
 
-extern float Vec3_DistanceSqrt(const Vec *a, const Vec *b);
 
 
 
 extern double atan2(double, double);
 
 
-extern void Matrix4_PreMultiplyRotY(float angle, float dst[4][4], float src[4][4]);
 
 
 extern void DrawEffect_NoopUpdate(DrawEffect *self);
@@ -24,41 +21,20 @@ extern void DrawEffect_NoopUpdate(DrawEffect *self);
 
 
 
-extern int Rand_RangeIntMax(int max);
 
 
-extern int Rand_RangeInt(int lo, int hi);
 
-#ifdef __MWERKS__
-extern float Item_ProbeForwardGroundPitch(Vec pos, float a, float b, float c);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
+/* The definitions take the position by address (see the wrappers below). */
 #include "game/Item.h"
 static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float a, float b, float c) { return Item_ProbeForwardGroundPitch(&pos, a, b, c); }
-#define Item_ProbeForwardGroundPitch Item_ProbeForwardGroundPitch_ByValue
-#endif
-
-#ifdef __MWERKS__
-extern float Item_ProbeLateralGroundPitch(Vec pos, float a, float b, float c);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float a, float b, float c) { return Item_ProbeLateralGroundPitch(&pos, a, b, c); }
-#define Item_ProbeLateralGroundPitch Item_ProbeLateralGroundPitch_ByValue
-#endif
 
-#ifdef __MWERKS__
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
 #define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-#endif
-
-extern void Matrix4_PreMultiplyRotX(float a, float dst[4][4], float src[4][4]);
-
-extern void Matrix4_PreMultiplyRotZ(float a, float dst[4][4], float src[4][4]);
 
 
-int Rand_RangeIntMax(int max);
+
+
 
 double atan2(double, double);
 
@@ -68,11 +44,8 @@ static inline void VfxSlot_SetPositionFromVec_ByValue(void *slot, Vec pos) { Vfx
 
 extern unsigned char lbl_806CF310[6], lbl_806CF318[6];
 
-int Rand_RangeInt(int lo, int hi);
 
-extern void Mtx44_GetTranslation_ColMajor(Vec *out, float m[4][4]);
 
-extern float Mtx44_GetZAxisScale(float m[4][4]);
 
 
 
@@ -84,19 +57,18 @@ extern void SoundMgr_PlaySE_WithChannel(int sound, Vec position, int channel);
 
 void SoundMgr_StopSE_OrSpecial(int id, int handle);
 
-extern float Vec3_HorizontalYawTo(const Vec *from, const Vec *to);
 
-extern void Mtx44_Scale_Uniform(float s, float dst[4][4], float src[4][4]);
 
-extern void Matrix4_PreMultiplyRotX(float angle, float dst[4][4], float src[4][4]);
 
-extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec v);
+/* The definitions take these structs by address: an MWCC by-value argument
+ * is the address of a copy, which the wrappers make explicit. */
+static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
 
-extern void Effect_SparkSpray_PlaceChildren(DrawEffect *effect, Vec position, float scale, float alpha);
+extern void Effect_SparkSpray_PlaceChildren(DrawEffect *effect, const Vec *position, float scale, float alpha);
+static inline void Effect_SparkSpray_PlaceChildren_ByValue(DrawEffect *effect, Vec position, float scale, float alpha) { Effect_SparkSpray_PlaceChildren(effect, &position, scale, alpha); }
 
 extern void Effect_SparkSprayCompound_Update(DrawEffect *effect);
 
-extern void Matrix4_PreMultiplyRotZ(float angle, float dst[4][4], float src[4][4]);
 
 
 void Effect_DustScatter_Update(DrawEffect *effect);
@@ -267,8 +239,8 @@ void Effect_KartTrailRes3A_Update(DrawEffect *effect) {
  }
  Mtx44_TransformVec3_ByValue(&effect->pos,root,effect->offset);
  if(ItemObject_GetGroundTypeAt(effect->pos,&effect->pos.y,0)) {
-  effect->rot.x=Item_ProbeForwardGroundPitch(effect->pos,0.0f,10.0f,0.0f);
-  effect->rot.z=Item_ProbeLateralGroundPitch(effect->pos,0.0f,10.0f,0.0f);
+  effect->rot.x=Item_ProbeForwardGroundPitch_ByValue(effect->pos,0.0f,10.0f,0.0f);
+  effect->rot.z=Item_ProbeLateralGroundPitch_ByValue(effect->pos,0.0f,10.0f,0.0f);
   effect->pos.y+=5.0f;
  }
  effect->param[0]+=0.1f;
@@ -278,7 +250,7 @@ void Effect_KartTrailRes3A_Update(DrawEffect *effect) {
  Mtx44_Scale_Uniform(effect->scale, matrix, matrix);
  Matrix4_PreMultiplyRotZ(effect->rot.z, matrix, matrix);
  Matrix4_PreMultiplyRotX(effect->rot.x, matrix, matrix);
- Mtx44_Translate(matrix,matrix,effect->pos);
+ Mtx44_Translate_ByValue(matrix,matrix,effect->pos);
  DbgScene_CopyMatrix3x4Transpose(effect->slot.mtx,matrix);
  if(FinalLapCoinJump_CheckActiveForObject(effect->driver)) effect->slot.visible=0;
  else effect->slot.visible=1;
@@ -438,7 +410,7 @@ void Effect_TwoChildPlace_AndForward_E4(DrawEffect *effect, const Vec *position,
                 group->children[i]->slot.visible = 1;
             }
         } }
-        Effect_SparkSpray_PlaceChildren(group->children[2], *position, scale, alpha);
+        Effect_SparkSpray_PlaceChildren_ByValue(group->children[2], *position, scale, alpha);
     }
 }
 
@@ -480,7 +452,7 @@ void Effect_BuildYawPitchScaleMtx_48(DrawEffect *effect, const Vec *position, fl
         Matrix4_PreMultiplyRotY(effect->param[0], matrix, matrix);
         Matrix4_PreMultiplyRotX(0.5235987f, matrix, matrix);
         Matrix4_PreMultiplyRotY(yaw, matrix, matrix);
-        Mtx44_Translate(matrix, matrix, effect->pos);
+        Mtx44_Translate_ByValue(matrix, matrix, effect->pos);
         DbgScene_CopyMatrix3x4Transpose(effect->slot.mtx, matrix);
     }
 }

@@ -1,9 +1,11 @@
 #ifndef GAME_TYPES_CLCAROBJECT_H
 #define GAME_TYPES_CLCAROBJECT_H
 
-/* A race kart (car.cpp, auto_ONKARTHIT_block.c). The scenes create it with
- * CarObject_Init (the constructor) and delete it through the primary table
- * (Respond, then the deleting destructor).
+/* A race kart (car.cpp). The scenes create it with `new clCarObject`
+ * (the constructor keeps its name CarObject_Init through the scenes' rename
+ * keys) and hold it as clCarObject * (g_carObjects, GetPlayerCarObject).
+ * The challenge scenes build it through PlayerCar helpers derived from the
+ * view below and keep it as clCarObject * after one cast.
  *
  * types/CarObject.h is the same object with the same member names and
  * offsets, for C code and for the PlayerCar construction helpers: C cannot
@@ -20,16 +22,17 @@ struct KartMovement;
 struct KartDriver;
 struct InputCmd;
 struct TornadoEffect;
-struct PlayCamera;
+struct clPlayCamera;
 struct KartEffectFadeTransit;
-struct CarSubOwned;
+struct ItemStateBlock;
 struct EffectSteering;
-struct EffectSpeed;
-struct CarBlend4c;
-struct CarState50;
-struct WarpAutoRun;
+struct SpeedInitOwner;
+struct ItemEffectTable;
+struct ItemSecondaryLane;
+struct clWarpAutoRun;
 struct CollisionObject;
 struct ItemObject;
+struct ObstacleHitEvent;
 
 class clCarObject : public clItemBoxResponder, clHitReaction {
 public:
@@ -44,14 +47,14 @@ public:
     AIOwn<KartDriver> driver;              /* 0x2c */
     AIOwn<InputCmd> input;               /* 0x30 */
     AIOwn<TornadoEffect> tornado;             /* 0x34 */
-    AIOwn<PlayCamera> camera;              /* 0x38 */
+    AIOwn<clPlayCamera> camera;              /* 0x38 */
     AIOwn<KartEffectFadeTransit> fade;                /* 0x3c */
-    AIOwn<CarSubOwned> stateBlock;             /* 0x40 */
+    AIOwn<ItemStateBlock> stateBlock;             /* 0x40 */
     AIOwn<EffectSteering> steering;            /* 0x44 */
-    AIOwn<EffectSpeed> speed;               /* 0x48 */
-    AIOwn<CarBlend4c> effectTable;            /* 0x4c */
-    AIOwn<CarState50> secondary;            /* 0x50 */
-    AIOwn<WarpAutoRun> autoRun;             /* 0x54 */
+    AIOwn<SpeedInitOwner> speed;            /* 0x48: ef_speed.cpp */
+    AIOwn<ItemEffectTable> effectTable;            /* 0x4c */
+    AIOwn<ItemSecondaryLane> secondary;            /* 0x50 */
+    AIOwn<clWarpAutoRun> autoRun;             /* 0x54 */
     CollisionObject *probe58;                  /* 0x58 */
     CollisionObject *probe5c;                  /* 0x5c */
     float worldMatrix[12];                   /* 0x60 */
@@ -74,18 +77,63 @@ public:
     int rumbleCooldown;                            /* 0xf8 */
     unsigned char fellOff, coinSePending, coinBonusEnabled, coinJumpEnabled;   /* 0xfc */
     int unk100;                           /* 0x100 */
-    int itemSelect;                           /* 0x104 */
+    struct ItemSelect *itemSelect;            /* 0x104: the kart's ItemSelect */
     bool autoDrive;
     unsigned char resultSePlayed;     /* 0x108 */
     float engineVolume, postFxU, postFxV;             /* 0x10c */
     unsigned char autoRunMode(int pathId) const;  /* car.cpp */
-    clCarObject(int slot, int character, float x, float y, float z, int a18, int a1c, unsigned char isPlayer, int pathId, int camArg, unsigned char keepWheelState);
+    float GetCurrentSpeed() const;
+    float *GetTransformMatrix();
+    KartMovement *GetMovement();
+    TornadoEffect *GetTornado();
+    KartDriver *GetDriver();
+    unsigned char IsInWarpZone();
+    unsigned char IsAirborne();
+    unsigned char IsJumping();
+    void ResetWheel();
+    void SetWheelPosition(float speed);
+    void SetWheelVibration(float value);
+    void SetWheelDamper(float value);
+    void SetWheelForce(float value);
+    int GetBoostLevel() const;
+    float GetSpeedRatio();
+    void SetGripScale(float v);
+    void SetSpeedScale(float v);
+    void SetVelocity(Vec3 *v);
+    void SetTireColorY(float y);
+    unsigned char TryHop(unsigned char spin);
+    void SetMaxFallSpeed(float v);
+    void SetYaw(float v);
+    void SetPosition(void *pos);
+    void SetMatrix(float *mtx) const;
+    void SetRotation(float *m) const;
+    unsigned char UseItem(int item, float distance);
+    void ApplyImpact(int mode, float x, float y, float z);
+    void Tick();
+    void PerFrameStep(void *arg);
+    void MainUpdate(void *arg);
+    void SetReverse(int v);
+    void PlayCoinResultSE(int result);
+    void PlayCoinSE();
+    void PlayCoinMissSE();
+    void PlaySE09();
+    int CancelEffects();
+    unsigned char ApplyBoost(int id, float amount);
+    void OnFallOff();
+    void UpdateCamera(void *scene, int arg3);
+    void ApplyInputAI(unsigned char active, float in1, float in2, float in3, float in4);
+    void ApplyInput(float in1, float in2, float in3, unsigned char active);
+    void Render(int);
+    void UpdateCoinBonus();
+    void ProcessWarp();
+    int HandleObstacleHit(ObstacleHitEvent *evt);
+    void GetVelocity(Vec3 *out);
+    clCarObject(int slot, int character, float x, float y, float z, int a18, int a1c, unsigned char isPlayer, int pathId, unsigned char camArg, unsigned char keepWheelState);
     /* ApplyIncomingItem is the key function (first declared, defined here
      * as a member, so the vtable, the RTTI and the `this -= 12` thunks are
      * generated in this unit). The declaration order also gives the order of
      * the overriders appended to the primary table. PlayHitSE is a member
-     * too; the others are the C view functions below, renamed in
-     * tools/extab_user_renames.json. */
+     * too. */
     virtual unsigned char ApplyIncomingItem(ItemObject *item, int id);
     virtual void PlayHitSE(KartDriver *victim, int channel);
     virtual int Respond(float *x, float *y, float *z);

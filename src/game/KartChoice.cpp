@@ -3,6 +3,7 @@
  * in reverse source order: KartChoiceOwner_UpdateChoice, the first in
  * .text, is the last function of the file. */
 #include "game/types/clFRnkDisp.h"
+#include "game/types/clCarObject.h"
 #include "game/GameIds.h"
 #include "game/KartChoiceOwnerPrivate.h"
 
@@ -110,13 +111,13 @@ clFRnkDisp::clFRnkDisp(int layer_)
     PreloadResource(0xc2f);
     PreloadResource(0xc30);
     PreloadResource(0xc31);
-    fade.p->Set(440.0f, 0.0f, 7);
-    scale.p->Set(1.0f, 1.0f, 1);
+    fade->Set(440.0f, 0.0f, 7);
+    scale->Set(1.0f, 1.0f, 1);
     if (ServiceEnable_Get() && !ServiceValue_Get() && Sci2Card_IsCardInReader())
         choice = 0;
-    void *car = GetPlayerCarObject();
+    clCarObject *car = GetPlayerCarObject();
     if (car) {
-        render = CarObject_GetRenderObj(car);
+        render = car->GetDriver();
         child = new clFaceRank(render, layer_);
         other = new clFaceEffect(render, layer_);
     }
@@ -144,20 +145,20 @@ void clFRnkDisp::Update() {
         if (g_countdownPhase <= 3) this->phase = 0;
         break;
     case 0:
-        this->fade.p->Step();
-        if (this->fade.p->Done()) {
+        this->fade->Step();
+        if (this->fade->Done()) {
             this->phase = 1;
-            this->fade.p->Set(0.0f, 0.0f, 1);
+            this->fade->Set(0.0f, 0.0f, 1);
         }
         break;
     case 1:
         if (g_countdownPhase <= 2) {
-            this->scale.p->Set(1.0f, 1.2f, 4);
+            this->scale->Set(1.0f, 1.2f, 4);
             this->phase = 2;
         }
         break;
     case 2:
-        if (this->scale.p->Done() && 1.0f == this->scale.p->Value()) this->phase = 3;
+        if (this->scale->Done() && 1.0f == this->scale->Value()) this->phase = 3;
         break;
     case 3: break;
     case 4: {
@@ -177,16 +178,16 @@ void clFRnkDisp::Update() {
         if (this->id <= 0) {
             this->id = 0;
             this->phase = 4;
-            this->fade.p->Set(0.0f, 440.0f, 7);
+            this->fade->Set(0.0f, 440.0f, 7);
         }
     }
-    float value = this->fade.p->Value();
+    float value = this->fade->Value();
     float x, y;
     y = g_kartChoicePos[this->choice][1];
     x = g_kartChoicePos[this->choice][0] - value;
     KartChoiceOwner_UpdateChoice(this);
     if (this->state != 0) {
-        value = this->fade.p->Value();
+        value = this->fade->Value();
         y = this->y;
         x = this->x - value;
     }
@@ -194,7 +195,7 @@ void clFRnkDisp::Update() {
         clFaceRank *child = this->child;
         child->x = x;
         child->y = y;
-        this->child->scale = this->scale.p->Value();
+        this->child->scale = this->scale->Value();
         ChoiceChild_Draw(this->child);
     }
     if (this->other) {
@@ -204,13 +205,13 @@ void clFRnkDisp::Update() {
         this->other->scale = 1.4f;
         this->other->Update(1);
     }
-    this->scale.p->Step();
-    if (this->scale.p->Done()) {
-        value = this->scale.p->Value();
+    this->scale->Step();
+    if (this->scale->Done()) {
+        value = this->scale->Value();
         if (1.2f == value)
-            this->scale.p->Set(1.2f, 1.0f, 4);
+            this->scale->Set(1.2f, 1.0f, 4);
         else if (1.0f == value)
-            this->scale.p->Set(1.0f, 1.0f, 1);
+            this->scale->Set(1.0f, 1.0f, 1);
     }
 }
 

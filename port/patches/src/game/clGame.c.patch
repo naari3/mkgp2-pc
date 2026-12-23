@@ -1,6 +1,6 @@
 --- a/src/game/clGame.c
 +++ b/src/game/clGame.c
-@@ -5667,6 +5667,15 @@ void *GetKartModelNameEntry(int chara, int kart)
+@@ -6255,6 +6255,15 @@ void *GetKartModelNameEntry(int chara, int kart)
      if (kart == 3) {
          k = 2;
      }

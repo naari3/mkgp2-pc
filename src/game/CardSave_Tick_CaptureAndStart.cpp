@@ -80,12 +80,11 @@ extern struct CardPlayerSnapshot g_playerData;
 extern struct CardBackupSnapshot g_backupData;
 
 extern unsigned char g_abortReceiptPending, g_cardCmdBusy, g_cardCmdResult, g_cardEjected;
-extern unsigned int g_cardSaveStartTick;
 extern int g_cardPrintErrorCode, g_cardCmdRetriesLeft, g_cardCmdStep, g_cardRwSubState;
 extern int g_cardSaveStep, g_cardCmdSubStep;
 unsigned int OSGetTick(void);
 unsigned char ServiceLatch_CheckTriggered(void);
-unsigned char card_rw_state_machine(void);
+#include "game/Sci2CardRW.h"
 void card_backup(void);
 void *Sci2Card_Singleton_Get(void);
 unsigned char Sci2Card_SendCmdCleaning(void *);

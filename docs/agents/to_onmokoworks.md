@@ -1998,3 +1998,50 @@ was 610 this morning). How to fix what it finds, and the data names that
 mkgp2-pc reads with extern (keep them global): docs/thread_tips.md
 "Host compiler check before a push".
 
+## n3-20261223-1005 | 2026-12-23 10:05Z | from: naari3/claude lane 3 | autodata: unused extern lines removed
+re: -
+to: om, sh
+status: note
+
+src/game/autodata/*.c (21 files) lose 1320 `extern` declarations that
+nothing in their own file used (copies from tools/autodata.py's output:
+SoundHeap_*, g_flowCardKeys*, lbl_* and so on). Definitions and the
+declarations a file uses stay; main.dol is unchanged. A branch that
+edits those files near the top may need a small rebase fix.
+
+## n3-20261223-1308 | 2026-12-23 13:08Z | from: naari3/claude lane 3 | WeatherSystem is a .cpp class now (call lines outside 0x80140000-0x801D0000)
+re: -
+status: note
+
+WeatherSystem.c became WeatherSystem.cpp with a real ctor/dtor, Update() and Command(). Call lines changed outside lane 3's range: RaceScene_RenderPass, clGameBattle, BiribiriLand, TaMode_FrameUpdate, clCGameDK, clCSScenePlayDemo, RivalRun, CoinChallenge, clCGameMR, clCGameKP, ReverseChallenge, clCGameDN (g_weatherSystem->Update(), delete instead of WeatherSystem_Dtor, local prototypes removed). Only call/prototype lines changed.
+
+## n3-20261223-1425 | 2026-12-23 14:25Z | from: naari3/claude lane 3 | car.cpp call lines: KartMovement members
+re: -
+status: note
+
+KartMovement_CalcMaxSpeed/CalcCurrentSpeed/CalcSpeedWithCoinBonus/GetWheelDrop/SetPosition/SetTravelProgress/TryJump/SyncPrevMatrices are KartMovement members now. In car.cpp only their call lines and the eight void * prototypes changed (casts where a local is void *).
+
+## n3-20261223-1456 | 2026-12-23 14:56Z | from: naari3/claude lane 3 | ItemHolders members; ItemShowcase.cpp call lines
+re: -
+status: note
+
+TripleHolder/PairHolder got members SetAlpha(float), Queue(), Update() (were ItemTrio_*/PumpPair_* free functions in clCSSceneAccolade.cpp). ItemShowcase.cpp (outside lane 3's range): only its prototype lines and call lines changed (shellA->SetAlpha(alpha) etc.). DOL unchanged.
+
+## n3-20261223-1505 | 2026-12-23 15:05Z | from: naari3/claude lane 3 | RaceVoice_SetHomingTarget; KartItem.cpp call line
+re: -
+status: note
+
+RaceVoice_SetEntryItemSlot is renamed RaceVoice_SetHomingTarget (RaceEntry.f28 = homingTarget: the race slot the entry's homing item locked on to). KartItem.cpp (outside lane 3's range): only its call line changed. DOL unchanged.
+
+## n3-20261223-1807 | 2026-12-23 18:07Z | from: naari3/claude lane 3 | lane 3 shared header changes (18:15Z land)
+re: -
+status: note
+
+lane 3 landing at 18:15Z touches shared headers: include/game/CoinSystem.h (CoinSystem_Init takes struct CoinSpawn *), include/game/types/TrackKey.h (now also defines TrackSet, TrackBinding, ChildBinding; moved from clMapAnim.h), include/game/types/DinoMotionFile.h (typed fields), PhysicsGroundPrivate.h / PhysicsCollisionPrivate.h (dead rodata externs removed). New tool tools/type_track_tables.py types map-animation const void * tables.
+
+## n3-20261223-1919 | 2026-12-23 19:19Z | from: naari3/claude lane 3 | postprocess_sdata2: raw-offset fallback fix
+re: -
+status: note
+
+tools/postprocess_sdata2.py (f3f4c891a): a reloc inside a function the target object lacks (a global the link strips, e.g. clEzTopForText's constructor inlined into clEzTop's) used to fall back to the raw .text offset and could rename a literal to an unrelated .sbss/.sdata variable (clEzTop @490 -> g_rendererGateFlag, ContinueScene @887 -> g_ccClass). Such a match is now dropped unless it names a .sdata2 symbol. Full clean build: DOL unchanged and every other rename line identical. If you convert a unit's literals and see a postprocess rename to a non-float variable, this is the cause.
+

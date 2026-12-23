@@ -1,4 +1,5 @@
 #include "game/types/c_region.h"
+#include "game/MathLib.h"
 C_REGION_BEGIN
 /*
  * playcamera.cpp of the original (the name in its own strings):
@@ -17,7 +18,7 @@ C_REGION_BEGIN
  */
 
 /* .rodata 0x802EE320..0x802EE50B: play camera tables */
-extern const float ShadowBillboard_rodata_802EE320[13][2][4] = {
+extern const float g_shadowBillboardCamTable[13][2][4] = {
     {{18.0f, 25.0f, 50.0f, 10.0f}, {18.0f, 30.0f, 57.0f, 10.0f}},
     {{18.0f, 25.0f, 50.0f, 10.0f}, {18.0f, 30.0f, 57.0f, 10.0f}},
     {{18.0f, 25.0f, 50.0f, 10.0f}, {18.0f, 30.0f, 57.0f, 10.0f}},
@@ -34,7 +35,6 @@ extern const float ShadowBillboard_rodata_802EE320[13][2][4] = {
 };
 extern const float lbl_802EE4C0[3] = {1.0f, 0.7f, 0.9f};
 extern const float ShadowBillboard_LerpMtx4x4_rodata_802EE4CC[3] = {0.075f, 0.075f, 0.075f};
-#define sCamTable ShadowBillboard_rodata_802EE320
 
 #include "game/MathInline.h"
 
@@ -46,25 +46,8 @@ extern const float ShadowBillboard_LerpMtx4x4_rodata_802EE4CC[3] = {0.075f, 0.07
 #include "game/clGame.h"
 
 #pragma cplusplus on
-struct PCSpin {
-    unsigned char on;
-    float b0;
-    float b4;
-    PCSpin() : on(0), b0(0.0f), b4(0.0f) {}
-    ~PCSpin();
-};
-
-struct PCShake {
-    int timer;
-    int unusedBC;
-    Vec3f offset;
-    PCShake() : timer(0), unusedBC(0) {
-        offset.x = 0.0f;
-        offset.y = 0.0f;
-        offset.z = 0.0f;
-    }
-    ~PCShake();
-};
+#define VEC3C_PLAIN /* Vec3 is a C struct here; it cannot be the base class of types/Vec3c.h */
+#include "game/types/clPlayCamera.h"
 
 #pragma exceptions on
 PCShake::~PCShake() {}
@@ -204,9 +187,8 @@ void ShadowBillboard_SetFixedPosition(ShadowBillboard *sb, const Vec3f *v)
 
 #include "game/types/PlayCamera.h"
 
-extern void *g_screenEffect; /* camera effect singleton */
+extern struct clScreenEffect *g_screenEffect; /* camera effect singleton */
 
-void CObj_GetEyePosition(void *scene, Vec3f *out);
 #include "game/TransitionEffect.h"
 #include "game/MemoryManager_Alloc.h"
 
@@ -214,18 +196,14 @@ void CObj_GetEyePosition(void *scene, Vec3f *out);
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
 void CObj_ApplyViewport(void *cobj, Vec3f *pos);
-float *CObj_GetViewMatrix_Cached(void *scene);
 void CObj_LinePath_Step(void *cobj, float (*m)[4], float a, float b, float c);
 void CObj_LoadIntoGX(void *cobj, Vec3f *pos);
 void CObj_SetWorldMatrix(void *cobj, float (*m)[4]);
-float FAbs_FloatAsDouble(float x);
 #include "game/Mtx4x4_TransposeTo4x3.h"
 unsigned int PSMTXInverse(float (*src)[4], float (*dst)[4]);
 void PSMTXMultVec(float (*m)[4], Vec3f *src, Vec3f *dst);
 void ShadowBillboard_LerpMtx4x4(struct ShadowBillboard *sb, const float *target, float t);
 unsigned char Terrain_GetGroundHeightWithPenetration(Vec3f *pos, float *out, void *a, void *b, float range);
-void Vec3_Copy(Vec3f *dst, const Vec3f *src);
-void Vec3_Lerp(Vec3f *out, const Vec3f *a, const Vec3f *b, float t);
 void __assert(const char *file, int line, const char *expr);
 double cos(double x);
 double sin(double x);
@@ -328,7 +306,6 @@ struct LineCam;
 void ShadowBillboard_Tick(struct ShadowBillboard *sb, struct LineCam *lineCam, void *worldObj);
 void ShadowBillboard_StepSimple(struct ShadowBillboard *sb, void *lineCam, void *worldObj);
 void Camera_RotateByYaw(PlayCamera *cam, float yaw);
-void Mtx34_Orthonormalize(float (*m)[4]);
 #include "game/types/Mtx34Orthonormalize.h"
 
 /* --- function bodies --- */
@@ -608,10 +585,10 @@ void ShadowBillboard_Tick(ShadowBillboard *sb, LineCam *lineCam, void *worldObj)
             if (sb->groundBump > 0.0f) {
                 sb->groundBump *= 0.8f;
             }
-            x = 0.8333333f * sCamTable[sb->mode][sb->level][0];
-            y = 0.8333333f * sCamTable[sb->mode][sb->level][1] - sb->heightOffset;
-            lo = 0.8333333f * sCamTable[sb->mode][sb->level][2] + 0.8333333f * (15.0f * sb->saturation);
-            hi = 0.8333333f * sCamTable[sb->mode][sb->level][3] + lo;
+            x = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][0];
+            y = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][1] - sb->heightOffset;
+            lo = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][2] + 0.8333333f * (15.0f * sb->saturation);
+            hi = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][3] + lo;
             if (sb->fadeMode == 0) {
                 hi = lo;
             } else {
@@ -715,10 +692,10 @@ void ShadowBillboard_Tick(ShadowBillboard *sb, LineCam *lineCam, void *worldObj)
                     out[1][0] += sh.y;
                     out[2][0] += sh.z;
                 }
-                x = 0.8333333f * sCamTable[sb->mode][sb->level][0];
-                y = 0.8333333f * sCamTable[sb->mode][sb->level][1] - sb->heightOffset;
-                lo = 0.8333333f * sCamTable[sb->mode][sb->level][2] + 0.8333333f * (15.0f * sb->saturation);
-                hi = 0.8333333f * sCamTable[sb->mode][sb->level][3] + lo;
+                x = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][0];
+                y = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][1] - sb->heightOffset;
+                lo = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][2] + 0.8333333f * (15.0f * sb->saturation);
+                hi = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][3] + lo;
                 if (sb->fadeMode == 0) {
                     hi = lo;
                 } else {
@@ -775,10 +752,10 @@ void ShadowBillboard_StepSimple(ShadowBillboard *sb, void *lineCam, void *worldO
     }
 
     if (lineCam != 0) {
-        y = 0.8333333f * sCamTable[sb->mode][sb->level][0] + sb->heightOffset;
-        x = 0.8333333f * sCamTable[sb->mode][sb->level][1];
-        lo = 0.8333333f * sCamTable[sb->mode][sb->level][2];
-        hi = 0.8333333f * sCamTable[sb->mode][sb->level][3] + lo;
+        y = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][0] + sb->heightOffset;
+        x = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][1];
+        lo = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][2];
+        hi = 0.8333333f * g_shadowBillboardCamTable[sb->mode][sb->level][3] + lo;
         src = sb->src;
         if (sb->holdMode == 0) {
             Vec3f sh = SBShake_GetOffset(&sb->shake);
@@ -952,69 +929,28 @@ static inline void Mtx44_Identity(float *m) {
     m[0] = m[5] = m[10] = m[15] = 1.0f;
 }
 
-struct PCVec3 {
-    float x, y, z;
-    PCVec3() {}
-    ~PCVec3();
-};
+inline void clPlayCamera::RotateByYaw(float yaw) {
+    Mtx44S rot;
+    Mtx44S *dst = (Mtx44S *)view.m;
+    float c;
+    float s;
+    int i;
 
-#include "game/types/PCMtxBuf.h"
-
-
-struct clPlayCamera {
-    unsigned char active;
-    void *owner;
-    int viewIndex;
-    int multiView;
-    void *scene;
-    void *src;
-    unsigned char coinJumpEnabled;
-    unsigned char snapNext;
-    float mtx[16];
-    PCMtxBuf view;
-    float fade;
-    float fadeStep;
-    int fadeMode;
-    int holdMode;
-    PCVec3 fixedPosition;
-    PCVec3 camPos;
-    PCVec3 axis;
-    float unused94;
-    float targetSaturation;
-    float saturation;
-    float introFade;
-    float heightOffset;
-    float groundBump;
-    PCSpin spin;
-    PCShake shake;
-    int courseCam;
-    float courseCamWeight;
-
-    clPlayCamera(void *owner, int viewIndex, void *scene, void *src, unsigned char active,
-                 unsigned char isPlayer, unsigned char coinJumpEnabled, float yaw);
-    void RotateByYaw(float yaw) {
-        Mtx44S rot;
-        Mtx44S *dst = (Mtx44S *)view.m;
-        float c;
-        float s;
-        int i;
-
-        for (i = 0; i < 16; i++) {
-            rot.v[i] = 0.0f;
-        }
-        rot.v[0] = rot.v[5] = rot.v[10] = rot.v[15] = 1.0f;
-        c = cosf(0.017453292519943295 * yaw);
-        s = sinf(0.017453292519943295 * yaw);
-        rot.v[0] = c;
-        rot.v[8] = s;
-        rot.v[10] = c;
-        rot.v[2] = -s;
-        Mtx44S_Mul(&rot, &rot, dst);
-        *dst = rot;
+    for (i = 0; i < 16; i++) {
+        rot.v[i] = 0.0f;
     }
-};
+    rot.v[0] = rot.v[5] = rot.v[10] = rot.v[15] = 1.0f;
+    c = cosf(0.017453292519943295 * yaw);
+    s = sinf(0.017453292519943295 * yaw);
+    rot.v[0] = c;
+    rot.v[8] = s;
+    rot.v[10] = c;
+    rot.v[2] = -s;
+    Mtx44S_Mul(&rot, &rot, dst);
+    *dst = rot;
+}
 
-clPlayCamera::clPlayCamera(void *owner_, int viewIndex_, void *scene_, void *src_, unsigned char active_,
+clPlayCamera::clPlayCamera(int owner_, int viewIndex_, int scene_, KartMovement *src_, unsigned char active_,
                            unsigned char isPlayer, unsigned char coinJumpEnabled_, float yaw)
     : active(active_), owner(owner_), viewIndex(viewIndex_), multiView(viewIndex_ > 1), scene(scene_),
       src(src_), coinJumpEnabled(coinJumpEnabled_), snapNext(1),

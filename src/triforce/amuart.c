@@ -1,6 +1,7 @@
 /* Triforce JVS-side serial channels: two receive rings filled by the JVS
  * I/O layer, drained into a scratch buffer and forwarded each frame. */
 #include <dolphin.h>
+#include "triforce/amuart.h"
 #include <string.h>
 
 #include <triforce/amuart_private.h>
@@ -323,3 +324,7 @@ s32 AmUart_Init(void) {
     OSInitSemaphore(&g_amUart.sem, 1);
     return 0;
 }
+
+/* Defined after their last use: CW emits such definitions in reverse order. */
+UartState g_amUart;
+u8 g_amUartRxBuffer[0x80];

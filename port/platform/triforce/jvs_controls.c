@@ -5,7 +5,7 @@
  * The game does not take the channels' whole 16 bits as the travel. It
  * keeps a centre and a range per channel (set from the calibration in its
  * settings record, JvsInput_Set*Calibration in src/game/
- * JvsInput_Calibration.c) and InputObj_ReadRawInput turns a reading into
+ * JvsInput_Calibration.c) and Read__12clInputJAMMAFv turns a reading into
  *     wheel   (raw - centre) / range       held to -1 .. 1, range 0x5000
  *     pedal   (raw - centre) / range       held to  0 .. 1, range 0x4000,
  *                                          centre = released reading + 0x800

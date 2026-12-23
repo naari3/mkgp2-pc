@@ -1,4 +1,5 @@
 #include <triforce/amnet_priv.h>
+#include "triforce/amnet.h"
 
 s32 Net_SendChannel(u8 ch) {
     OSSemaphore* sem = &g_amNet.sem;
@@ -11,7 +12,7 @@ s32 Net_SendChannel(u8 ch) {
 }
 
 NetTrace g_amNetTrace[8];
-u32 amnet_nm3_bss_80693940[0x1000];
+u32 g_amNetLog[0x1000];
 NetChan g_amNetChans[64];
 NetState g_amNet;
 
@@ -36,18 +37,18 @@ const NetDispatch kAmSrvDispatch[3] = {
     {0, 0, NULL},
 };
 
-const u8 lbl_806DC930[] = {0x21, 0x29, 0};
+const u8 kAmMediaBoardIds[] = {0x21, 0x29, 0};
 
 /* Debug helper stripped from the final link; fixes the order of the statics. */
 void NetResetTrace(void) {
     g_amNetTrace[0].flags = 0;
-    amnet_nm3_bss_80693940[0] = 0;
+    g_amNetLog[0] = 0;
     g_amNetChans[0].dev = 0;
     g_amNet.numDev = 0;
 }
 
 u32 g_amNetTraceSeq;
-u32 amnet_nm3_bss_806D1E40;
+u32 g_amNetLogPos;
 
 /* Net_HandleIrqImpl calls g_amNetIrqHandlers[kind] with the kind it decoded
  * from the IRQ status bits (and Net_Init calls entry 4 once); Net_SendChannelImpl
@@ -444,15 +445,15 @@ u32 Net_GetTimeout(void) {
     return g_amNet.timeout;
 }
 
-u32* Net_GetResetState(void) {
-    return &g_amNet.param;
+NetResetState* Net_GetResetState(void) {
+    return &g_amNet.rs;
 }
 
 s32 Net_SetCallback(u32 idx, void* cb) {
     if (idx > 3) {
         return 1;
     }
-    g_amNet.cb[idx] = cb;
+    g_amNet.rs.cb[idx] = cb;
     return 0;
 }
 
@@ -480,7 +481,7 @@ s32 Net_SetBase(s32 idx, u32 base) {
 #define NET_WANT(m) (((m) | 1) & 0x7FFFFFFF)
 
 s32 Net_FindDeviceOfKind(s32 mask, u8 kind, u8* out) {
-    s32 rev = mask & 0x80000000;
+    s32 rev = mask & NET_FIND_REVERSE;
     NetDev* dev;
     u32 i;
 
@@ -502,7 +503,7 @@ s32 Net_FindDeviceOfKind(s32 mask, u8 kind, u8* out) {
 
 s32 Net_FindDevice(s32 mask, u8* out) {
     u32 want = (mask | 1) & 0x7FFFFFFF;
-    s32 rev = mask & 0x80000000;
+    s32 rev = mask & NET_FIND_REVERSE;
     NetDev* dev;
     u32 i;
 
@@ -819,6 +820,8 @@ static inline void ResetDevAddress(u32* address, NetDev* dev) {
     }
 }
 
+/* fakematch (pragma): opt_dead_assignments off around this function only; as a
+ * file setting it breaks other functions (tried 12-23). natural: no pragma. */
 #pragma push
 #pragma opt_dead_assignments off
 s32 Net_ResetDevice(u8 id) {
@@ -865,7 +868,7 @@ u8 Net_DetectMediaBoard(void) {
     memset(&block, 0, sizeof(block));
     v = DVDCmd65Sync(&block);
     id = BSWAP32(v);
-    for (p = lbl_806DC930; *p != 0;) {
+    for (p = kAmMediaBoardIds; *p != 0;) {
         if (*p++ == id) {
             if (FindDev(id) == NULL && g_amNet.numDev < 2) {
                 g_amNet.dev[g_amNet.numDev++].id = id;
@@ -894,7 +897,7 @@ s32 Net_Init(u32 param) {
     u16 v;
 
     memset(&g_amNet, 0, sizeof(NetState));
-    g_amNet.param = param;
+    g_amNet.rs.status = param;
     g_amNet.timeout = 0x01000000;
     OSInitSemaphore(&g_amNet.sem, 1);
     memset(g_amNetChans, 0, sizeof(g_amNetChans));

@@ -1,6 +1,6 @@
 --- a/src/game/clGameBattle.cpp
 +++ b/src/game/clGameBattle.cpp
-@@ -671,6 +671,14 @@ void *GetPlayerCarObject(void);
+@@ -656,6 +656,14 @@ struct clCarObject *GetPlayerCarObject(void);
  CommKartSlot *RingBuffer_GetKartSlot(int kart);
  void VIWaitForRetrace(void);
  #include "game/TCPConn.h"
@@ -14,8 +14,8 @@
 +#endif
  void PCBComm_Process(int a, int b);
  unsigned char CommBroadcast_ScanForMySyncMatch(void);
- unsigned char *SyncSlot_GetHostSend(void);
-@@ -834,9 +842,24 @@ int clGameBattle::Update()
+ #include "game/ItemShowcase.h"
+@@ -797,9 +805,24 @@ int clGameBattle::Update()
                  if (g_carObjects[i] != 0) {
                      CommKartSlot *slot = RingBuffer_GetKartSlot(i);
                      held[i] |= slot->held;
@@ -40,7 +40,7 @@
                  }
              }
              if (lag < 2) {
-@@ -883,7 +906,16 @@ int clGameBattle::Update()
+@@ -846,7 +869,16 @@ int clGameBattle::Update()
              ((VsSyncBits *)SyncSlot_GetHostSend())->ready = 1;
          }
      }
@@ -57,7 +57,7 @@
          if (lakitu != 0) {
              LakituStart_SetCountdownHoldFrames(lakitu, -1);
          }
-@@ -999,6 +1031,16 @@ int clGameBattle::Update()
+@@ -962,6 +994,16 @@ int clGameBattle::Update()
          if (g_carObjects[i] == 0) {
              continue;
          }
@@ -69,44 +69,44 @@
 +         * 1: this cabinet's kart, it stays where it is (and the frame's
 +         * pedals and wheel for it have been replaced by this cabinet's),
 +         * 2: host, the kart of a cabinet that reports its position. */
-+        int placing = mkgp2pc_link_kart(i, i == g_vsMyPcb, g_isCommHost == 1, slot, CarObject_GetTransformMatrix(g_carObjects[i]));
++        int placing = mkgp2pc_link_kart(i, i == g_vsMyPcb, g_isCommHost == 1, slot, g_carObjects[i]->GetTransformMatrix());
 +#endif
          if (g_vsNoInputFrames > 0) {
              /* first frames after the start sync: no input */
              g_vsNoInputFrames--;
-@@ -1047,13 +1089,23 @@ int clGameBattle::Update()
+@@ -1010,13 +1052,23 @@ int clGameBattle::Update()
          }
  
          if (g_isCommHost == 1) {
 +#ifndef __MWERKS__
 +            if (placing == 2) {
-+                CarObject_SetPosition(g_carObjects[i], slot->pos);
-+                KartItem_SetYaw(g_carObjects[i], slot->yaw);
++                g_carObjects[i]->SetPosition(slot->pos);
++                g_carObjects[i]->SetYaw(slot->yaw);
 +            }
 +#endif
-             float *m = CarObject_GetTransformMatrix(g_carObjects[i]);
+             float *m = g_carObjects[i]->GetTransformMatrix();
              slot->held = h;
              slot->pos[0] = m[12];
              slot->pos[1] = m[13];
              slot->pos[2] = m[14];
-             slot->yaw = ((CarObject *)g_carObjects[i])->movement->yaw;
+             slot->yaw = (g_carObjects[i])->movement->yaw;
 -        } else {
 +        } else
 +#ifndef __MWERKS__
 +        if (placing != 1)
 +#endif
 +        {
-             CarObject_SetPosition(g_carObjects[i], slot->pos);
-             KartItem_SetYaw(g_carObjects[i], slot->yaw);
+             g_carObjects[i]->SetPosition(slot->pos);
+             g_carObjects[i]->SetYaw(slot->yaw);
          }
-@@ -1064,6 +1116,24 @@ int clGameBattle::Update()
-             CarObject_ApplyInput_AI(g_carObjects[i], started, accel, accel, steer, brake);
+@@ -1027,6 +1079,24 @@ int clGameBattle::Update()
+             g_carObjects[i]->ApplyInputAI(started, accel, accel, steer, brake);
          }
          CarObject_FrameUpdate(g_carObjects[i], h);
 +#ifndef __MWERKS__
 +        if (i == g_vsMyPcb && !g_isCommHost) {
-+            mkgp2pc_link_kart_done(CarObject_GetTransformMatrix(g_carObjects[i]), ((CarObject *)g_carObjects[i])->movement->yaw,
-+                                   CarObject_GetRenderObj(g_carObjects[i])->lapSegment);
++            mkgp2pc_link_kart_done(g_carObjects[i]->GetTransformMatrix(), g_carObjects[i]->movement->yaw,
++                                   g_carObjects[i]->GetDriver()->lapSegment);
 +        }
 +        {
 +            /* PC port: on which part of a course with jumps a kart is (the
@@ -117,7 +117,7 @@
 +             * number is taken; "The part of the course" in netlink.c. */
 +            int part = mkgp2pc_link_kart_part(i, g_isCommHost == 1);
 +            if (part >= 0) {
-+                CarObject_GetRenderObj(g_carObjects[i])->lapSegment = part;
++                g_carObjects[i]->GetDriver()->lapSegment = part;
 +            }
 +        }
 +#endif

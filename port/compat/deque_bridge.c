@@ -3,7 +3,7 @@
  *
  * In the original the waypoint queue of the drive behaviour is one MSL C++
  * std::deque instantiation (0x801E2BD0..0x801E4524, see
- * src/game/SteerMgr_ClearItem.cpp). Units written as C, and C++ units that model
+ * src/game/clEnemyHitPosture.cpp). Units written as C, and C++ units that model
  * the queue as an opaque member, call those member functions as fn_801Exxxx.
  * On the host the instantiation comes from port/compat/include/deque under
  * its Itanium names, so nothing defines the address names; as stubs they
@@ -106,4 +106,44 @@ DriveStep** PtrCDeque_at(DriveRing* ring, unsigned i) {
   unsigned at = ring->head + i;
   if (ring->capacity != 0 && at >= ring->capacity) at -= ring->capacity;
   return &ring->data[at];
+}
+
+/* The game's vector of 4-byte elements (MSL std::__vector_pod<unsigned long>,
+ * 0x80146000 at() and 0x8007C644 insert(pos, n, value)), for the units that
+ * reach those two members by their C names (include/game/types/PtrVec.h,
+ * resultscene_shared.h, ChoicePanelInline.h, clObjCollChecker.cpp).
+ *
+ * Until the sync of 2026-12-24 one host unit still instantiated the real
+ * std::vector<unsigned long> and the renames table gave its members these
+ * names; since then every unit that holds such a vector either names its own
+ * element type (vector<TextManager *>::at, a different host function) or
+ * calls the C name, so nothing defined them and the stubs returned 0: a null
+ * element pointer for every label and sprite of the result popups.
+ * Layout as port/compat/include/vector: capacity, size, data. */
+typedef struct PtrVecRaw {
+  unsigned capacity;
+  unsigned size;
+  void** data;
+} PtrVecRaw;
+
+void** PtrVec_At(PtrVecRaw* v, unsigned i) {
+  if (i >= v->size) __builtin_trap(); /* MSL throws std::out_of_range */
+  return v->data + i;
+}
+
+void PtrVec_InsertFill(PtrVecRaw* v, void** pos, unsigned n, void* const* val) {
+  unsigned at = (unsigned)(pos - v->data);
+  void* value = *val; /* may live in this vector */
+  if (n == 0) return;
+  if (v->size + n > v->capacity) {
+    unsigned cap = v->capacity * 2 > v->size + n ? v->capacity * 2 : v->size + n;
+    void** d = (void**)mkgp2pc_new(cap * sizeof(void*));
+    for (unsigned i = 0; i < v->size; i++) d[i] = v->data[i];
+    if (v->data) mkgp2pc_delete(v->data);
+    v->data = d;
+    v->capacity = cap;
+  }
+  for (unsigned i = v->size; i > at; i--) v->data[i - 1 + n] = v->data[i - 1];
+  for (unsigned i = 0; i < n; i++) v->data[at + i] = value;
+  v->size += n;
 }

@@ -14,15 +14,10 @@ extern "C" {
 extern int g_cardErrorCode;
 extern int g_cardErrorAction;
 extern PlayerData g_playerData;
-void PlayerData_Reset(PlayerData *data, int mode);
 extern const char clCardErrCheck_rodata_803BFEF8[];
 void DebugPrintf(const char *fmt, ...);
 void card_save_trigger(int mode);
-void card_eject_init(void);
-void card_send_read_cmd_init(void);
-void card_send_ping_cmd_init(void);
-void card_send_cleaning_cmd_init(void);
-int Sci2Card_GetUnpackStatusCode(void);
+#include "game/Sci2CardRW.h"
 int Sci2Card_GetPrintErrorCode(void);
 }
 
@@ -41,7 +36,7 @@ extern "C" void FlowSceneHost_UpdateScenes(FlowController *self) {
     if (!active) {
         if (g_cardErrorAction == 7) {
             card_eject_init();
-            PlayerData_Reset(&g_playerData, 1);
+            g_playerData.Reset(1);
             FlowSceneList *owner = self->owner;
             MnTaskManager_Add(owner, new clMnCardErr(100), 0);
         } else if (g_cardErrorAction == 6 || g_cardErrorAction == 5) {
@@ -57,7 +52,7 @@ extern "C" bool FlowSceneHost_HasEjectTask(FlowController *self) {
 }
 
 clCardErrCheck::~clCardErrCheck() {
-    MnTaskManager_KillAll(list.p);
+    MnTaskManager_KillAll(list.get());
 }
 
 clCardErrCheck::clCardErrCheck() : list(new clMnTaskManager) {

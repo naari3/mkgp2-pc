@@ -17,7 +17,7 @@ struct ChallengeGoalCamera;
 struct ItemSelectChildSprite;
 struct clShadow;
 struct HSD_LObj;
-struct HUD;
+struct HudManager;
 struct KartMovement;
 struct SpriteHandle;
 struct clCSModel;
@@ -58,6 +58,7 @@ struct JumpGauge {
     ~JumpGauge();
     void Set(int n);
     JumpGauge();
+    void Update(clCarObject *car);
 };
 
 struct GridSlot { int age; float x,y; int pad; };
@@ -78,6 +79,7 @@ struct LandingGrid {
     GridCell cells[15];
     GridCell cells2[15];
     LandingGrid(const char *m0, const char *m1, const Vec3 *pos, const float *xs, const float *ys);
+    void Update();
 };
 
 struct clCGameDN : clCGame {
@@ -89,7 +91,7 @@ struct clCGameDN : clCGame {
     struct ItemSelectChildSprite *itemSlot;
     clShadow *shadow;
     HSD_LObj *lights;
-    HUD *hud;
+    HudManager *hud;
     TimerDisplay *timer;
     GoalLine *lines[3];
     JumpGauge *gauge;
@@ -115,6 +117,9 @@ struct clCGameDN : clCGame {
     clCGameDN();
     virtual void Draw();
     virtual ~clCGameDN();
+    void HandlePhysics();
+    void UpdateGameplay();
+    void PredictLanding();
 };
 
 #endif /* GAME_TYPES_CLCGAMEDN_H */

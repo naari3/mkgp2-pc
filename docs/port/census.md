@@ -2209,3 +2209,51 @@ executable: solo race to the goal, a race left to run out of time, and a
 linked versus race of two copies, each back to the attract loop with no
 input after the goal (the card question times out on the way). The same on
 the full executable under Xvfb. Not run: Windows.
+
+## 49. Second sync with upstream, one day later (2026-12-24)
+
+Upstream `cfd9cce87`, 551 commits after the one of section 48 (917 files;
+`auto_ONKARTHIT_block.c` is `car.cpp`, three more `.c` units are C++, the
+holders are `std::auto_ptr`, many free functions are members). No merge
+conflict; the work was again on the port's side of the names.
+
+- Patches: 49 before, 44 after. Five are in upstream's source now
+  (`upstream_requests.md`, "2026-12-24"). Thirteen needed their edit made
+  again on changed text (members instead of free functions:
+  `g_carObjects[i]->GetTransformMatrix()`, `clFlowEntry::Poll()`).
+- Two units did not compile after the first round of patches and the link
+  went on with their objects of the day before (the tool only printed
+  `NOT BUILT`). The bridge check caught it by accident (a constructor the
+  old object did not have). `link_census.py --link` stops on a unit that
+  does not compile now.
+- `PlayCamera_Dtor`: a C function to which the renames table gives a
+  destructor's name (`__dt__12clPlayCameraFv`), now called from C++ as the
+  destructor. Such an entry was skipped (the value does not start with a
+  letter): bridge with nothing behind it. Renamed like any other now.
+- `stub_diff.py`: LOST CODE `PtrVec_At`, `PtrVec_InsertFill`. They are MSL's
+  `std::vector<unsigned long>::at` and `insert`; until this sync one host
+  unit instantiated that vector and the renames table gave its members the
+  names. Now every user either holds a vector of its own element type or
+  calls the C name: as stubs every label and sprite of the result popups
+  would have been a null pointer. Written out in
+  `port/compat/deque_bridge.c`.
+- `stub_diff.py`, "other": `KartDriver_Render`,
+  `KartDriver_SetEulerY_4Joints_LastMirrored`. The table names them with a
+  part suffix (`KartDriver_Render_p26` -> `Render__10KartDriverFi`) and the
+  objects have lost the suffix by then: the plain renames try the name
+  without it too.
+- `upstream_names.py --apply` broke three things, all fixed in the tool: it
+  rewrote the file names in two patch headers and a context line of a third
+  (only added lines are the port's), file names in comments
+  (`VSMode_FrameUpdate.c`), and it did not see `__wrap_HudManager_DrawMasked`
+  in `port/gfx/gx_shim.cpp`. The last one links without complaint and
+  silently stops wrapping: the HUD of a 16:9 picture would have lost its
+  placement.
+- Full executable only: `clCGameMR.cpp` writes `GX_VA_POS` and includes just
+  `<dolphin/gx/GXVert.h>`, whose SDK version brings in `<dolphin/os.h>`. The
+  port's replacement of that header (Aurora's declarations) did not.
+
+Checks (Linux, 32-bit): `stub_diff.py` nothing lost, `anchor_census.py` 0
+missing, `arity_census.py` only the known `TornadoEffect_ApplyItemVisual_Primary`,
+`sync_smoke.py` on the no-graphics and on the full executable (solo, time
+out, linked versus). Not run: Windows.

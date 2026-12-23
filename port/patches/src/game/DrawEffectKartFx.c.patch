@@ -1,6 +1,6 @@
 --- a/src/game/DrawEffectKartFx.c
 +++ b/src/game/DrawEffectKartFx.c
-@@ -3784,7 +3784,8 @@ void KartFx_Slot5C_TripleStreakTick(DrawEffect *effect) {
+@@ -3780,7 +3780,8 @@ void KartFx_Slot5C_TripleStreakTick(DrawEffect *effect) {
      for (childIndex = 0; childIndex < 3; ++childIndex) {
          Vec yaw = { 0.0f, 2.0943947f, 4.1887894f };
          Vec pitch = { -0.17453289f, 0.0f, 0.17453289f };
@@ -10,7 +10,7 @@
              { 0.0f, 5.0f, 4.0f },
              { 0.0f, 5.0f, 4.0f },
              { 0.0f, 3.0f, 5.0f },
-@@ -3796,11 +3797,12 @@ void KartFx_Slot5C_TripleStreakTick(DrawEffect *effect) {
+@@ -3792,11 +3793,12 @@ void KartFx_Slot5C_TripleStreakTick(DrawEffect *effect) {
              { 0.0f, 5.0f, 4.0f },
              { 0.0f, 5.0f, 4.0f },
              { 0.0f, 3.0f, 4.0f }

@@ -1,5 +1,6 @@
 #ifndef GAME_RACEHUDSCENECTORPRIVATE_H
 #define GAME_RACEHUDSCENECTORPRIVATE_H
+#include "game/ItemDisplay.h"
 #include "game/types/clButtonLamp.h"
 #include "game/FlowScene.h"
 #include "game/types/clSceneInterface.h"
@@ -7,7 +8,7 @@ struct FlowSceneHost {
     virtual ~FlowSceneHost();
     virtual void HostUpdate()=0;
     virtual void HostDraw()=0;
-    VHolder<FlowSceneList> list;
+    std::auto_ptr<FlowSceneList> list;
     FlowSceneHost();
 };
 struct RaceHudScene : clSceneInterface, FlowSceneHost {
@@ -21,7 +22,7 @@ extern "C" {
 extern void *clMenuInput_data_803FDF28[],*clMenuInput_vtable_803FDF40[];
 void *Alloc(unsigned long);
 void FlashFx_GetInstance();
-void *ItemDisplay_GetOrCreate();
+
 extern clTimerDisp *g_flowCardFader;
 }
 static inline void CreateHudInput() {

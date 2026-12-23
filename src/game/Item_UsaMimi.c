@@ -1,4 +1,6 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/DrawEffect.h"
+#include "game/Item.h"
 #include "game/GameIds.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
@@ -11,9 +13,7 @@
 #include "game/clGame.h"
 
 extern signed char ItemObject_GetGroundTypeAt(void *, float *outY, int a);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
 
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
 
 static void Item_UsaMimi_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -83,17 +83,14 @@ void Item_UsaMimi_DropAndFade(ItemObject *self, ItemWorkCommon *sub)
     Item_DecayVelocityScalar(self, 2.0f);
 }
 
-extern void Item_PrepareHitRebound(ItemObject *self, void *a, void *b, void *c);
-extern void ItemHit_Dispatch(ItemObject *self, int a, void *pos, void *b);
 extern void CarrotItemEffect_Update(void);
-extern unsigned char *ItemObject_AllocFromPool(void (*fn)(void));
+extern ItemObject *ItemObject_AllocFromPool(void (*fn)(void));
 #include "game/DrawEffectHitFx.h"
-extern unsigned char *DrawEffect_SpawnDirect(void (*fn)(void));
+extern DrawEffect *DrawEffect_SpawnDirect(void (*fn)(void));
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int id, void *, int a);
-extern void Vec3_AddNormalizedXZ(ItemObject *self, void *a, Vec *b);
 
 static inline void SetForward(void *p, float z)
 {
@@ -107,7 +104,8 @@ void Item_UsaMimi_HitRebound(ItemObject *self, ItemWorkCommon *sub)
     Vec pos;
     Vec dir;
     int i;
-    unsigned char *e;
+    ItemObject *carrot;
+    DrawEffect *e;
 
     Mtx44_GetTranslation_RowMajor(&root, KartDriver_GetKartRootMtx(sub->target));
     switch (self->step) {
@@ -118,23 +116,23 @@ void Item_UsaMimi_HitRebound(ItemObject *self, ItemWorkCommon *sub)
         if (sub->timers[0] == 0) {
             if (sub->u00.directHit) {
                 ItemHit_Dispatch(self, 0, &self->position, sub->target);
-                e = ItemObject_AllocFromPool(CarrotItemEffect_Update);
-                *(void **)(e + 0x188) = sub->target;
+                carrot = ItemObject_AllocFromPool(CarrotItemEffect_Update);
+                carrot->common.target = sub->target;
             }
             Mtx44_GetTranslation_RowMajor(&hand, KartDriver_GetJointByIdx(sub->target, 0xF));
             for (i = 0; i < 5; i++) {
                 e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
                 if (e) {
-                    Vec3_Copy(e + 0x8C, &hand);
-                    SetForward(e + 0xA4, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
-                    Vec2_RotateX(e + 0xA4, e + 0xA4, 0.017453289f * Rand_RangeFloat((-60.0f), 0.0f));
-                    Vec2_RotateY(e + 0xA4, e + 0xA4, 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f));
-                    e[0x190] = 0;
-                    e[0x191] = 1;
-                    *(void **)(e + 0x11C) = sub->target;
-                    e[0x192] = 1;
-                    GetSpawnPosition(e + 0x120, 1.0f, 1.0f, 1.0f);
-                    e[0x193] = 1;
+                    Vec3_Copy(&e->pos, &hand);
+                    SetForward(&e->vel, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
+                    Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat((-60.0f), 0.0f));
+                    Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f));
+                    e->flags[0] = 0;
+                    e->flags[1] = 1;
+                    e->driver = sub->target;
+                    e->flags[2] = 1;
+                    GetSpawnPosition(&e->offset, 1.0f, 1.0f, 1.0f);
+                    e->flags[3] = 1;
                 }
             }
             pos = self->position;
@@ -158,16 +156,9 @@ void Item_UsaMimi_HitRebound(ItemObject *self, ItemWorkCommon *sub)
     Item_DecayVelocityScalar(self, 2.0f);
 }
 
-extern void Item_HomingScanAndSteer(ItemObject *self, float *heading, int flag);
-extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
-extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void Item_ComputeYawRelativeApproach(float *vel, void *target, float *pos, float *outVel);
-extern int Item_CheckWallCollision(ItemObject *self, float *out, int flag);
-extern int Item_AdvanceProjectileSimple(float k1, float k2, ItemObject *self, float *anchor);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #endif
-extern void Item_BounceOffWall(float k1, float k2, ItemObject *self, float *normal, int se, int flag);
 
 void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -239,9 +230,9 @@ void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *sub)
         sub->homing = 0;
         localVel = self->velocity;
         localPos = self->position;
-        Item_ComputeYawRelativeApproach(&self->velocity.x, ItemTracker_GetTargetKart(self),
-                                        (float *)&localPos, (float *)&localVel);
-        self->rotation.y = Vec3_ToYaw(&self->velocity.x);
+        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
+                                        &localPos, &localVel);
+        self->rotation.y = Vec3_ToYaw(&self->velocity);
         ItemTracker_SetTrackPhase(self, 0);
         sub->timers[1] = 5;
         break;
@@ -256,7 +247,7 @@ void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *sub)
         ItemTracker_ReleaseLock(self);
         self->hitState = 0;
         if ((int)self->hitSource == 1) {
-            Vec3_Add_DestFirst(&self->velocity.x, &self->velocity.x, &self->hitImpulse.x);
+            Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
             self->velocity.y = 2.0f;
             self->velocity.x *= 0.1f;
             self->velocity.z *= 0.1f;
@@ -272,12 +263,12 @@ void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *sub)
         self->mode = 6;
         return;
     }
-    if (Item_CheckWallCollision(self, (float *)&wallResult, 0) != 0) {
+    if (Item_CheckWallCollision(self, &wallResult, 0) != 0) {
         ItemTracker_ReleaseLock(self);
         self->hitState = 0;
         wallVec = wallResult;
-        Item_BounceOffWall(0.1f, 2.0f, self, (float *)&wallVec, 0xcb, 2);
-        self->rotation.y = Vec3_ToYaw(&self->velocity.x);
+        Item_BounceOffWall(0.1f, 2.0f, self, &wallVec, 0xcb, 2);
+        self->rotation.y = Vec3_ToYaw(&self->velocity);
         self->state = ITEM_STATE_REACT;
         self->step = 0;
         self->mode = 7;
@@ -304,14 +295,9 @@ void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *sub)
     self->mode = 5;
 }
 
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *obj);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
 extern void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_UsaMimi_HitRebound(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_UsaMimi_DropAndFade(ItemObject *self, ItemWorkCommon *sub);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 extern void SpriteSlot_Container_Free(ItemObject *self);
 
 void Item_Tick_UsaMimi(ItemObject *self)
@@ -399,7 +385,7 @@ void Item_Tick_UsaMimi(ItemObject *self)
     Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
     rot = self->rotation;
     pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, (float *)&pos, (float *)&rot, self->scale);
+    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
     ItemObject_TickTimer(&sub->timers[0]);
     ItemObject_TickTimer(&sub->timers[1]);
     ItemObject_TickTimer(&sub->timers[2]);

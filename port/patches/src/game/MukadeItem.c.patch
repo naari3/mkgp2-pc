@@ -1,6 +1,6 @@
 --- a/src/game/MukadeItem.c
 +++ b/src/game/MukadeItem.c
-@@ -87,7 +87,10 @@ static void MukadeItem_OrbitBack(ItemObject *item, ItemWorkCommon *state)
+@@ -60,7 +60,10 @@ static void MukadeItem_OrbitBack(ItemObject *item, ItemWorkCommon *state)
  
  void MukadeItem_Tick_HeldAndHoming_3839(ItemObject *item, ItemWorkCommon *state)
  {
@@ -12,7 +12,7 @@
      Vec root, joint;
      Mtx44_GetTranslation_RowMajor(&root, KartDriver_GetKartRootMtx(state->target));
      if (FinalLapCoinJump_CheckActiveForObject(state->target)) item->sprite.animated = 0;
-@@ -124,7 +127,7 @@ void MukadeItem_Tick_HeldAndHoming_3839(ItemObject *item, ItemWorkCommon *state)
+@@ -97,7 +100,7 @@ void MukadeItem_Tick_HeldAndHoming_3839(ItemObject *item, ItemWorkCommon *state)
              state->u18.lift += state->u1C.gravity;
              if (state->u18.lift <= zero) state->u18.lift = zero;
          }

@@ -21,14 +21,7 @@ struct GXRenderModeObj {
     unsigned short xfbHeight;
 };
 
-struct ProjParams {
-    float x0;
-    float pad04;
-    float x8;
-    char pad0C[0x18];
-    float x24;
-    float x28;
-};
+#include "game/types/CameraFrustum.h"
 
 #include "game/types/clNormal3D.h"
 
@@ -39,7 +32,6 @@ extern GXRenderModeObj HSD_VIData;
 void __assert(char *, int, char *);
 void DebugPrintf(const char *, ...);
 void Object_DtorWithGXSync(void *, int);
-void MemoryManager_TimedFree(void *);
 void *Archive_GetRootJObj(void *);
 HSD_DObj *HSD_JObjGetDObj(void *);
 void MObj_SetRenderModeFlags(void *, unsigned int);
@@ -52,7 +44,7 @@ void Object_SetJObjRotationZ(void *, float);
 void *GetCourseScene3D(void);
 void *CObj_GetViewMatrix_Cached(void *);
 void *CObj_GetProjMatrix_Cached(void *);
-ProjParams *CObj_GetLineBufferPtr(void *);
+CameraFrustum *CObj_GetLineBufferPtr(void *);
 void PSMTXMultVec(void *, Vec3f *, Vec3f *);
 void Vec3_Subtract(Vec3f *, Vec3f *, Vec3f *);
 double atan2(double, double);
@@ -189,7 +181,7 @@ void clLensFlare::Update() {
     void *scene;
     void *view;
     void *proj;
-    ProjParams *pp;
+    CameraFrustum *pp;
     Vec3f v;
     float halfW;
     float halfH;
@@ -215,10 +207,10 @@ void clLensFlare::Update() {
         alpha = a < 0 ? 0 : (a > 0xFF ? 0xFF : a);
         return;
     }
-    halfW = -v.z * pp->x8 / pp->x0;
-    halfH = -v.z * pp->x28 / pp->x24;
-    edge.x = pp->x8 / pp->x0 * (v.x / halfW);
-    edge.y = pp->x28 / pp->x24 * (v.y / halfH);
+    halfW = -v.z * pp->right.z / pp->right.x;
+    halfH = -v.z * pp->bottom.z / pp->bottom.y;
+    edge.x = pp->right.z / pp->right.x * (v.x / halfW);
+    edge.y = pp->bottom.z / pp->bottom.y * (v.y / halfH);
     edge.z = -1.0f;
     edgeNeg.x = -edge.x;
     edgeNeg.y = -edge.y;

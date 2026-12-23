@@ -1,4 +1,7 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/DrawEffect.h"
+#include "game/ItemObjectManager.h"
+#include "game/Item.h"
 #include "game/GameIds.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
@@ -23,13 +26,10 @@ extern void SpriteSlot_SetScale(void *slot, float s);
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *driver);
 extern void JointByName_GetWorldPosition(Vec *out, void *slot, const char *name);
-extern unsigned char *DrawEffect_SpawnDirect(void (*callback)(unsigned char *));
+extern DrawEffect *DrawEffect_SpawnDirect(void (*callback)(unsigned char *));
 extern void Effect_ExplosionPiece_Update(unsigned char *self);
 #include "game/Mtx_TransposeToMtx44.h"
-extern float KartFxParam_GetConst1p5(void *driver);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
 
 static inline unsigned char has_flag(ItemEffectBus *st, unsigned long long mask)
 {
@@ -43,30 +43,28 @@ static inline unsigned char has_flag(ItemEffectBus *st, unsigned long long mask)
     return result;
 }
 
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
 
 static void Teresa_Burst(ItemObject *self, TeresaWork *sub)
 {
     Vec jpos;
     Vec se;
-    unsigned char *e;
+    DrawEffect *e;
     int i;
 
     JointByName_GetWorldPosition(&jpos, &self->sprite, lbl_8032E630);
     for (i = 0; i < 6; i++) {
         e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
         if (e != 0) {
-            Vec3_Copy((Vec *)(e + 0x8C), &jpos);
-            GetSpawnPosition((Vec *)(e + 0xA4), 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
-            Vec2_RotateX((Vec *)(e + 0xA4), (Vec *)(e + 0xA4), 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-            Vec2_RotateY((Vec *)(e + 0xA4), (Vec *)(e + 0xA4), 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-            e[0x190] = 1;
-            e[0x191] = 2;
-            e[0x192] = 1;
-            *(void **)(e + 0x11C) = sub->target;
-            GetSpawnPosition((Vec *)(e + 0x120), 1.0f, 1.0f, 1.0f);
-            e[0x193] = 1;
+            Vec3_Copy(&e->pos, &jpos);
+            GetSpawnPosition(&e->vel, 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
+            Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
+            Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
+            e->flags[0] = 1;
+            e->flags[1] = 2;
+            e->flags[2] = 1;
+            e->driver = sub->target;
+            GetSpawnPosition(&e->offset, 1.0f, 1.0f, 1.0f);
+            e->flags[3] = 1;
         }
     }
     se = self->position;
@@ -130,7 +128,7 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
     Vec local;
     Vec se3;
     Vec jpos;
-    unsigned char *e;
+    DrawEffect *e;
     int i;
 
     switch (self->step) {
@@ -184,16 +182,16 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
             for (i = 0; i < 6; i++) {
                 e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
                 if (e != 0) {
-                    Vec3_Copy((Vec *)(e + 0x8C), &jpos);
-                    GetSpawnPosition((Vec *)(e + 0xA4), 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
-                    Vec2_RotateX((Vec *)(e + 0xA4), (Vec *)(e + 0xA4), 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-                    Vec2_RotateY((Vec *)(e + 0xA4), (Vec *)(e + 0xA4), 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-                    e[0x190] = 1;
-                    e[0x191] = 2;
-                    e[0x192] = 1;
-                    *(void **)(e + 0x11C) = sub->target;
-                    GetSpawnPosition((Vec *)(e + 0x120), 1.0f, 1.0f, 1.0f);
-                    e[0x193] = 1;
+                    Vec3_Copy(&e->pos, &jpos);
+                    GetSpawnPosition(&e->vel, 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
+                    Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
+                    Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
+                    e->flags[0] = 1;
+                    e->flags[1] = 2;
+                    e->flags[2] = 1;
+                    e->driver = sub->target;
+                    GetSpawnPosition(&e->offset, 1.0f, 1.0f, 1.0f);
+                    e->flags[3] = 1;
                 }
             }
             se3 = self->position;
@@ -235,17 +233,8 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
  * hits, landing and timeouts end it with their own end codes in mode. */
 
 extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int en);
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
 extern signed char ItemObject_GetGroundTypeAt(Vec *pos, float *outGroundY, int mode);
-extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
-extern void Item_HomingScanAndSteer(ItemObject *self, float *yaw, int mode);
-extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void ItemHit_Dispatch(ItemObject *self, int a, Vec *pos, int b);
-extern void Item_ComputeYawRelativeApproach(Vec *vel, void *kart, Vec *pos, Vec *prevVel);
-extern int Item_CheckWallCollision(ItemObject *self, Vec *outNormal, int mode);
-extern int Item_AdvanceProjectileSimple(float k1, float k2, ItemObject *self, float *anchor);
 
 static void Teresa_Fade(ItemObject *self, TeresaWork *sub)
 {
@@ -463,14 +452,10 @@ extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
-extern void SpriteSlot_Container_Free(void *self);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 extern void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub);
 extern void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #endif
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
 
 void ItemObject_Tick_Kind2b_Teresa(ItemObject *self)
 {

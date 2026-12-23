@@ -25,12 +25,16 @@ static inline void SetHidden(void *dobj, int hidden) {
 }
 
 /* fakematch (pragma): opt_propagation off only around this function; the target
- * does not come out without it. natural: the same code without the pragma. */
+ * does not come out without it. natural: the same code without the pragma.
+ * The target really compares two zeros it has loaded into registers
+ * (`li r0,0 ... li r4,0; cmpw r4,r0; bne`) and leaves Draw altogether when
+ * the display object is null. Tried 12-23: the unit's SetHidden inline with
+ * a literal 0 folds the test away (136 bytes for 164). */
 #pragma opt_propagation off
-/* RainScreen_Draw: draws the visible rain overlay at its place and size. */
-void RainScreen_Draw(RainScreen *self) {
-    if (self->model != 0 && self->visible != 0) {
-        struct HSD_DObj *dobj = self->dobjs[0];
+/* Draw: draws the visible rain overlay at its place and size. */
+void RainScreen::Draw() {
+    if (this->model != 0 && this->visible != 0) {
+        struct HSD_DObj *dobj = this->dobjs[0];
         int hidden = 0;
         if (dobj == 0) return;
         {
@@ -38,20 +42,15 @@ void RainScreen_Draw(RainScreen *self) {
             if (z == hidden) HSD_DObjClearFlags(dobj, 1);
             else HSD_DObjSetFlags(dobj, 1);
         }
-        Object_SetJObjPositionXYZ(self->model, self->pos.x, self->pos.y, self->pos.z);
-        Object_SetJObjScaleXYZ(self->model, self->scale, self->scale, self->scale);
-        Object_RenderJObjTree(self->model, 7);
+        Object_SetJObjPositionXYZ(this->model, this->pos.x, this->pos.y, this->pos.z);
+        Object_SetJObjScaleXYZ(this->model, this->scale, this->scale, this->scale);
+        Object_RenderJObjTree(this->model, 7);
     }
 }
 #pragma opt_propagation reset
 
 
-typedef struct Cam {
-    unsigned char pad[0x10];
-    float a;
-    unsigned char pad14[4];
-    float b;
-} Cam;
+#include "game/types/CameraFrustum.h"
 
 /* The two rain layers: distance, texture repeat and scroll. */
 TexWrap g_rainScreenParams[2] = {
@@ -69,25 +68,25 @@ static inline void *GetMObj(HSD_DObj *h) {
     return 0;
 }
 
-/* RainScreen_Update: puts the overlay on the camera's view axis at the
+/* Update: puts the overlay on the camera's view axis at the
  * distance g_rainScreenParams[0], sizes it to the view and scrolls the drops. */
-void RainScreen_Update(RainScreen *o, Cam *cam, float (*m)[4]) {
+void RainScreen::Update(CameraFrustum *frustum, float (*m)[4]) {
     float inv[3][4];
     float *R;
-    if (cam == 0 || m == 0) {
+    if (frustum == 0 || m == 0) {
         return;
     }
     PSMTXInverse(m, inv);
     R = (float *)g_rainScreenParams;
-    if (o->dobjs[0] == 0) {
+    if (this->dobjs[0] == 0) {
         return;
     }
-    o->pos.x = 0.0f;
-    o->pos.y = 0.0f;
-    o->pos.z = R[0];
-    PSMTXMultVec(inv, &o->pos, &o->pos);
-    o->scale = cam->b * -R[0] / cam->a / 5.0f;
-    TObjTranslate(HSD_MObjGetTObj((HSD_MObj *)GetMObj(o->dobjs[0])), R[2], R[3]);
+    this->pos.x = 0.0f;
+    this->pos.y = 0.0f;
+    this->pos.z = R[0];
+    PSMTXMultVec(inv, &this->pos, &this->pos);
+    this->scale = frustum->left.z * -R[0] / frustum->left.x / 5.0f;
+    TObjTranslate(HSD_MObjGetTObj((HSD_MObj *)GetMObj(this->dobjs[0])), R[2], R[3]);
 }
 
 

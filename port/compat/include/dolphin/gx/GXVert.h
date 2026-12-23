@@ -22,6 +22,10 @@
 #ifndef _DOLPHIN_GX_GXVERT_H_
 #define _DOLPHIN_GX_GXVERT_H_
 #endif
+/* the SDK header also brings in <dolphin/os.h> (and with it the GX
+ * structures and enumerations): a unit that includes only this header and
+ * writes GX_VA_POS relies on that (clCGameMR.cpp since 2026-12-23) */
+#include <dolphin/os.h>
 #else
 #include_next <dolphin/gx/GXVert.h>
 #endif

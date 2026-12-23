@@ -1,4 +1,8 @@
 #include "mkgp2_names.h"
+/* A file setting (this unit's build option in the original): with it the six
+ * function-local inline_max_size pragmas (600, one 550) are not needed; the
+ * default size, 300, 400, 512 and 1000 do not match (12-23). */
+#pragma inline_max_size(600)
 /* mkgp2's HSD 1.3 jobj.h has non-static inlines: their outlined copies are
  * weak and the linker keeps the global ones from the jobj*.c TUs above. */
 #define HSD_JObjMtxIsDirty jobj_header_mtx_is_dirty
@@ -69,8 +73,6 @@ void HSD_JObjCheckDepend(HSD_JObj* jobj)
     }
 }
 
-#pragma push
-#pragma inline_max_size(600)
 void HSD_JObjCheckDependAll(HSD_JObj* jobj)
 {
     HSD_JObj* child;
@@ -85,7 +87,6 @@ void HSD_JObjCheckDependAll(HSD_JObj* jobj)
         }
     }
 }
-#pragma pop
 
 double acos(double);
 
@@ -308,8 +309,6 @@ void HSD_JObjReqAnimByFlags(HSD_JObj* jobj, u32 flags, f32 frame)
 
 /* The child walk is inlined five levels deep in the target, which needs a
  * larger auto-inline size budget than the default. */
-#pragma push
-#pragma inline_max_size(600)
 void HSD_JObjReqAnimAllByFlags(HSD_JObj* jobj, u32 flags, f32 frame)
 {
     HSD_JObj* child;
@@ -324,7 +323,6 @@ void HSD_JObjReqAnimAllByFlags(HSD_JObj* jobj, u32 flags, f32 frame)
         }
     }
 }
-#pragma pop
 
 void HSD_JObjReqAnimAll(HSD_JObj* jobj, f32 frame)
 {
@@ -407,6 +405,9 @@ void HSD_JObjAddAnimAll(HSD_JObj* jobj, HSD_AnimJoint* ajoint,
 }
 
 typedef void (*ufc_callback)(HSD_JObj*, u32, f32);
+
+/* Two inline helpers melee does not have: with melee's in-place PATH code
+ * and callback loops (while or for), JObjUpdateFunc swaps r27/r28 (12-23). */
 
 static inline void JObjGetPathPoint(HSD_JObj* jobj, HSD_ObjData* val,
                                     Vec3* p)
@@ -758,8 +759,6 @@ s32 JObjLoad(HSD_JObj* jobj, HSD_Joint* joint, HSD_JObj* parent)
 }
 
 /* mkgp2: find the jobj built from `joint` in a tree loaded from joint_root. */
-#pragma push
-#pragma inline_max_size(600)
 HSD_JObj* HSD_JObjFindByJoint(HSD_Joint* joint, HSD_Joint* joint_root,
                       HSD_JObj* jobj_root)
 {
@@ -790,12 +789,11 @@ HSD_JObj* HSD_JObjFindByJoint(HSD_Joint* joint, HSD_Joint* joint_root,
     }
     return NULL;
 }
-#pragma pop
 
-HSD_JObj* HSD_JObjLoadJoint(HSD_Joint* arg0)
+HSD_JObj* HSD_JObjLoadJoint(HSD_Joint* joint)
 {
-    HSD_JObj* jobj = JObjLoadJointSub(arg0, 0);
-    HSD_JObjResolveRefsAll(jobj, arg0);
+    HSD_JObj* jobj = JObjLoadJointSub(joint, 0);
+    HSD_JObjResolveRefsAll(jobj, joint);
     return jobj;
 }
 
@@ -1120,8 +1118,6 @@ void HSD_JObjSetFlags(HSD_JObj* jobj, u32 flags)
     }
 }
 
-#pragma push
-#pragma inline_max_size(550)
 void HSD_JObjSetFlagsAll(HSD_JObj* jobj, u32 flags)
 {
     if (jobj != NULL) {
@@ -1134,20 +1130,17 @@ void HSD_JObjSetFlagsAll(HSD_JObj* jobj, u32 flags)
         }
     }
 }
-#pragma pop
 
-void HSD_JObjClearFlags(HSD_JObj* jobj, u32 arg1)
+void HSD_JObjClearFlags(HSD_JObj* jobj, u32 mask)
 {
     if (jobj != NULL) {
-        if ((jobj->flags ^ arg1) & JOBJ_CLASSICAL_SCALE) {
+        if ((jobj->flags ^ mask) & JOBJ_CLASSICAL_SCALE) {
             (HSD_JObjSetMtxDirty)(jobj);
         }
-        jobj->flags &= ~arg1;
+        jobj->flags &= ~mask;
     }
 }
 
-#pragma push
-#pragma inline_max_size(600)
 void HSD_JObjClearFlagsAll(HSD_JObj* jobj, u32 flags)
 {
     if (jobj != NULL) {
@@ -1160,7 +1153,6 @@ void HSD_JObjClearFlagsAll(HSD_JObj* jobj, u32 flags)
         }
     }
 }
-#pragma pop
 
 /* mkgp2: destroys the object through its class without releasing it first. */
 void HSD_JObjDestroy(HSD_JObj* jobj)
@@ -1241,7 +1233,7 @@ void resolveIKJoint1(HSD_JObj* jobj)
     f32 len1Sq;
     f32 alongSq;
     Vec3 scale = { 1.0F, 1.0F, 1.0F };
-    static const Vec3 HSD_JObj_803B94C4 = { 0.0F, 0.0F, 0.0F };
+    static const Vec3 zero_vec = { 0.0F, 0.0F, 0.0F };
     f32 along;
     f32 len2;
     f32 height;
@@ -1256,7 +1248,7 @@ void resolveIKJoint1(HSD_JObj* jobj)
 
     f32 alongInvLen;
     f32 xInvLen;
-    f32 var_f5;
+    f32 k;
     s32 flip;
     HSD_RObj* robj;
     Vec3 xAxis;
@@ -1272,9 +1264,9 @@ void resolveIKJoint1(HSD_JObj* jobj)
     flip = 0;
     len2 = 0.0F;
     joint2 = jobj_get_joint2(jobj->child);
-    origin = HSD_JObj_803B94C4;
+    origin = zero_vec;
     scl = jobj->scl;
-    var_f5 = 1e-8F;
+    k = 1e-8F;
     if (scl != NULL) {
         scale = *scl;
     }
@@ -1312,7 +1304,7 @@ void resolveIKJoint1(HSD_JObj* jobj)
         VECSubtract(&effector->translate, &origin, &toEffector);
         distSq = VECDotProduct(&toEffector, &toEffector);
 
-        if (distSq > var_f5) {
+        if (distSq > k) {
             dir = toEffector;
             if (HSD_RObjGetGlobalPosition(jobj->robj, 3, &up)) {
                 VECSubtract(&up, &origin, &up);
@@ -1344,8 +1336,8 @@ void resolveIKJoint1(HSD_JObj* jobj)
             alongSq = (len1Sq - hSq) / distSq;
             alongInvLen = sqrtf(1.0F / (1e-10F + alongSq));
             along = alongSq * alongInvLen;
-            var_f5 = sqrtf(1.0F / (1e-10F + hSq));
-            height = hSq * var_f5;
+            k = sqrtf(1.0F / (1e-10F + hSq));
+            height = hSq * k;
         } else {
             along = 0.0F;
             height = len1;
@@ -1378,7 +1370,7 @@ void resolveIKJoint1(HSD_JObj* jobj)
     }
 }
 
-static const Vec3 HSD_JObj_803B94D0 = { 1.0F, 1.0F, 1.0F };
+static const Vec3 unit_scale = { 1.0F, 1.0F, 1.0F };
 
 void resolveIKJoint2(HSD_JObj* jobj)
 {
@@ -1408,7 +1400,7 @@ void resolveIKJoint2(HSD_JObj* jobj)
     HSD_RObj* robj;
 
     parentScaleX = 1.0F;
-    scale = HSD_JObj_803B94D0;
+    scale = unit_scale;
     effector = jobj_get_effector_checked(jobj->child);
     if (effector == NULL || jobj->parent == NULL) {
         return;
@@ -1570,8 +1562,6 @@ void HSD_JObjSetupMatrixSub(HSD_JObj* jobj)
     }
 }
 
-#pragma push
-#pragma inline_max_size(600)
 void HSD_JObjSetMtxDirtySub(HSD_JObj* jobj)
 {
     jobj->flags |= 0x40;
@@ -1587,7 +1577,6 @@ void HSD_JObjSetMtxDirtySub(HSD_JObj* jobj)
         }
     }
 }
-#pragma pop
 
 void HSD_JObjSetDPtclCallback(DPCtlCallback cb)
 {

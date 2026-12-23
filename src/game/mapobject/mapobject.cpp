@@ -1,5 +1,6 @@
 #define CLMODELGROUP_DTOR
 #include "game/mapobject/mapobject.h"
+#include "game/GameIds.h"
 #include "game/types/ModelParam.h"
 #include "game/types/ZoneVisibility.h"
 #include "game/types/clModelMgr.h"
@@ -340,14 +341,14 @@ static inline void GroupDraw(clModelGroup *g, int mask) {
     }
 }
 
-extern "C" void clModelMgr_Draw(clModelMgr *mgr) {
+void clModelMgr::Draw() {
     int mask;
-    if (mgr->zones != 0 && mgr->zones->cur >= 0) {
-        mask = 1 << mgr->zones->cur;
+    if (this->zones != 0 && this->zones->cur >= 0) {
+        mask = 1 << this->zones->cur;
     } else {
         mask = -1;
     }
-    for (clModelGroup *g = mgr->groups; g != 0; g = g->next) {
+    for (clModelGroup *g = this->groups; g != 0; g = g->next) {
         GroupDraw(g, mask);
     }
 }
@@ -385,8 +386,8 @@ void clModel::Draw() {
 
 /* The course's model groups (mapobject.h): updates each group's models. */
 
-extern "C" void clModelMgr_Update(clModelMgr *mgr) {
-    for (clModelGroup *g = mgr->groups; g != 0; g = g->next) {
+void clModelMgr::Update() {
+    for (clModelGroup *g = this->groups; g != 0; g = g->next) {
         GroupUpdate(g);
     }
 }
@@ -396,25 +397,8 @@ void clModel::Update() {
     UpdateFrame();
 }
 
-typedef struct Inner Inner;
-extern "C" void __dt__12clModelGroupFv(Inner *p, short flag);
-extern "C" void MemoryManager_TimedFree(void *p);
-
-typedef struct Outer {
-    void *x0;
-    Inner *inner;
-} Outer;
-
-extern "C" Outer *clModelMgr_Delete(Outer *self, short flag) {
-    if (self) {
-        if (self->inner) {
-            __dt__12clModelGroupFv(self->inner, 1);
-        }
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
-        }
-    }
-    return self;
+clModelMgr::~clModelMgr() {
+    if (groups) delete groups;
 }
 
 inline clModel::~clModel() {
@@ -1526,7 +1510,7 @@ clModelMgr::clModelMgr(void *arg) {
     e = 0;
     scale = -50.0f;
     switch (g_cupId) {
-    case 1:
+    case CUP_MR:
         switch (g_courseVariantIdx) {
         case 0:
             if (g_longRoundFlag == 0) {
@@ -1551,14 +1535,14 @@ clModelMgr::clModelMgr(void *arg) {
             break;
         }
         break;
-    case 2:
+    case CUP_DK:
         if (g_longRoundFlag == 0) {
             e = sCup2Short;
         } else {
             e = sCup2Long;
         }
         break;
-    case 3:
+    case CUP_WC:
         switch (g_courseVariantIdx) {
         case 0:
             if (g_longRoundFlag == 0) {
@@ -1583,8 +1567,8 @@ clModelMgr::clModelMgr(void *arg) {
             break;
         }
         break;
-    case 4:
-        if (g_gameMode != 0) {
+    case CUP_PC:
+        if (g_gameMode != GAMEMODE_GP) {
             if (g_longRoundFlag == 0) {
                 e = sCup4ModeShort;
             } else if (g_reverseRoundFlag == 0) {
@@ -1633,7 +1617,7 @@ clModelMgr::clModelMgr(void *arg) {
             }
         }
         break;
-    case 5:
+    case CUP_KP:
         if (g_longRoundFlag == 0) {
             if (g_reverseRoundFlag == 0) {
                 e = sCup5Short;
@@ -1648,7 +1632,7 @@ clModelMgr::clModelMgr(void *arg) {
             }
         }
         break;
-    case 6:
+    case CUP_RB:
         switch (g_courseVariantIdx) {
         case 0:
             if (g_longRoundFlag == 0) {
@@ -1713,14 +1697,14 @@ clModelMgr::clModelMgr(void *arg) {
         }
         scale = -20.0f;
         break;
-    case 14:
+    case CUP_RB_CHALLENGE:
         e = sCup6Course2Short;
         break;
     }
     if (e == 0) {
         return;
     }
-    const ModelEntry *p = e;
+    ModelEntry *p = (ModelEntry *)e;
     while (1) {
         if (p->desc == 0 && p->defs == 0) {
             break;
@@ -1748,7 +1732,7 @@ void clModelGroup::Append(clModelGroup *node) {
 
 extern "C" void clModel_ListAppend(clModel *, clModel *);
 
-clModelGroup::clModelGroup(const ModelEntry *entry) {
+clModelGroup::clModelGroup(ModelEntry *entry) {
     next = 0;
     models = 0;
     obj = 0;

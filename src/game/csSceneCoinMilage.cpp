@@ -29,7 +29,6 @@
  */
 
 #include "game/types/size_t.h"
-void *operator new(size_t size);
 void operator delete(void *p) throw();
 
 #include "game/types/InputState.h"
@@ -106,13 +105,13 @@ void TexMgr_SetPos(void *t, float x, float y);
 void TexMgr_SetTexture(void *t, const char *s, ...);
 void TexMgr_Apply(void *t);
 #include "game/GetTextureByIdAndLang.h"
-ItemDisplay *ItemDisplay_GetOrCreate(void);
-void ItemDisplay_Start(ItemDisplay *d, int id);
-void ItemDisplay_Stop(ItemDisplay *d);
-void ItemDisplay_Destroy(void);
+
+
+
+
 void CardSession_Start(int a);
 void CardSession_AbortForService(void);
-int CardReward_PickForCategory(int chara);
+#include "game/CardReward.h"
 int GetCoinMilageBeforeRace(void);
 int GetExtraBattleBonus(void);
 int GetBattleBonus(void);
@@ -131,7 +130,6 @@ void ObjGroup_SetAlpha(clCSOrgKartModel *m, float a);
 void ObjGroup_SetColor(clCSOrgKartModel *m, float r, float g, float b, float a);
 void ObjGroup_SetRotation(clCSOrgKartModel *m, float x, float y, float z);
 void ObjGroup_SetScale(clCSOrgKartModel *m, float x, float y, float z);
-void clCSOrgKartModel_SetViewOffset(clCSOrgKartModel *m, float x, float y);
 int ItemUnlockGrid_FindRow(int id);
 #include "game/ItemTables.h"
 #include "game/clGame.h"
@@ -224,7 +222,8 @@ inline void nsMenuUtil::clFilterNode::Draw() {
     ctrl.width = 640.0f;
     ctrl.height = 480.0f;
     ctrl.Show(320.0f, 240.0f, 1.0f);
-    ctrl.SetColor(PackColor(r, g, b, (unsigned char)(255.0f * tracks[0].value)));
+    unsigned char a = (unsigned char)(255.0f * tracks[0].value);
+    ctrl.SetColor((r << 24) | (g << 16) | (b << 8) | a);
     SpriteHandle_DrawOnce(&ctrl, layer);
 }
 typedef nsMenuUtil::clFilterNode FilterNode;
@@ -638,10 +637,10 @@ void clGetCoinLine::Draw() {
         SpriteAnim_Draw(spr.get());
         SpriteHandle_DrawSingleLayer(1);
         if (model != 0) {
-            clCSModel_SetScreenPos(model, x - 285.0f, 23.0f + y);
-            clCSModel_SetPos(model, 0.0f, 0.0f, (-2.0f));
-            clCSModel_SetRotation(model, 0.0f, 0.017453292f * rot, 0.0f);
-            clCSModel_SetScale(model, 0.015f, 0.015f, 0.015f);
+            model->SetScreenPos(x - 285.0f, 23.0f + y);
+            model->SetPos(0.0f, 0.0f, (-2.0f));
+            model->SetRotation(0.0f, 0.017453292f * rot, 0.0f);
+            model->SetScale(0.015f, 0.015f, 0.015f);
             model->Draw();
         }
         Layout(y);
@@ -796,10 +795,10 @@ clCSSceneCoinMilage::clCSSceneCoinMilage()
     if (perfectCoins > 0) {
         hasPerfect = 1;
     }
-    clCSModel_SetRotation(model, 0.017453292f * kOrigin[0], 0.017453292f * kOrigin[1], 0.017453292f * kOrigin[2]);
-    clCSModel_SetScale(model, 0.005f, 0.005f, 0.005f);
-    clCSModel_SetAlpha(model, 1.0f);
-    clCSModel_SetScreenScale(model, 0.0f, 1.0f);
+    model->SetRotation(0.017453292f * kOrigin[0], 0.017453292f * kOrigin[1], 0.017453292f * kOrigin[2]);
+    model->SetScale(0.005f, 0.005f, 0.005f);
+    model->SetAlpha(1.0f);
+    model->SetScreenScale(0.0f, 1.0f);
     FadeObj *fill = new FilterNode;
     fill->tracks[0].Set(1.0f, 0.0f, 0.033333335f);
     nodes.push_back(fill);
@@ -1064,7 +1063,7 @@ void ItemWnd::ShowItem() {
     }
     }
     if (kart != 0) {
-        clCSModel_SetAlpha(kart, f);
+        kart->SetAlpha(f);
         PreviewModel_Queue(kart, 5);
     }
 }
@@ -1440,7 +1439,7 @@ void clCSSceneCoinMilage::Update() {
     switch (state) {
     case 0:
         if (timer == 30) {
-            ItemDisplay_Start(ItemDisplay_GetOrCreate(), 0x1ADB);
+            ItemDisplay_GetOrCreate()->Start(0x1ADB);
         }
         if (ItemDisplay_GetOrCreate()->state == 2) {
             timer = 0;
@@ -1479,7 +1478,7 @@ void clCSSceneCoinMilage::Update() {
             wait = 0;
             state = 8;
             done = 1;
-            ItemDisplay_Stop(ItemDisplay_GetOrCreate());
+            ItemDisplay_GetOrCreate()->Stop();
             g_flashFx->Hide();
         }
         break;
@@ -1517,9 +1516,9 @@ void clCSSceneCoinMilage::Draw() {
     }
     if (state == 1) {
         for (int i = 0; i < numCoins; i++) {
-            clCSModel_SetPos(model, 0.0f, 0.0f, coins[i].z);
-            clCSModel_SetScreenPos(model, coins[i].x, coins[i].y);
-            clCSModel_SetRotation(model, 0.0f, 0.017453292f * coins[i].rot, 0.0f);
+            model->SetPos(0.0f, 0.0f, coins[i].z);
+            model->SetScreenPos(coins[i].x, coins[i].y);
+            model->SetRotation(0.0f, 0.017453292f * coins[i].rot, 0.0f);
             model->Draw();
         }
     }
@@ -1572,8 +1571,8 @@ void clCSSceneCoinMilage::StateCoins() {
         sub = 0;
         wait = 0;
         state = 2;
-        clCSModel_SetPos(model, 0.0f, 0.0f, 0.0f);
-        clCSModel_SetRotation(model, 0.0f, 0.0f, 0.0f);
+        model->SetPos(0.0f, 0.0f, 0.0f);
+        model->SetRotation(0.0f, 0.0f, 0.0f);
     }
 }
 void clGetCoinLine::Layout(float y) {
@@ -1897,12 +1896,12 @@ void ItemWnd::Setup(int n, MilageItem *e) {
                 kart = 0;
             }
             kart = new clCSModel((void *)ItemRes_LookupByKey_Thunk(itemId), 1);
-            clCSModel_SetScreenScale(kart, 0.0f, 1.0f);
-            clCSModel_SetScreenPos(kart, 200.0f, 262.0f);
-            clCSModel_SetPos(kart, 0.02f * pose->pos[0], 0.02f * pose->pos[1], 0.02f * pose->pos[2]);
-            clCSModel_SetRotation(kart, 0.017453292f * pose->rot[0], 0.017453292f * pose->rot[1], 0.017453292f * pose->rot[2]);
+            kart->SetScreenScale(0.0f, 1.0f);
+            kart->SetScreenPos(200.0f, 262.0f);
+            kart->SetPos(0.02f * pose->pos[0], 0.02f * pose->pos[1], 0.02f * pose->pos[2]);
+            kart->SetRotation(0.017453292f * pose->rot[0], 0.017453292f * pose->rot[1], 0.017453292f * pose->rot[2]);
             float s = 0.02f * pose->scale;
-            clCSModel_SetScale(kart, s, s, s);
+            kart->SetScale(s, s, s);
             TextSprite tmp;
             tmp.font = 0;
             TexMgr_SetTexture(&tmp, Item_GetLocalizedName(itemId));
@@ -1920,7 +1919,7 @@ void ItemWnd::Setup(int n, MilageItem *e) {
                 item = 0;
             }
             item = new clCSOrgKartModel(k, 2, 0, 1);
-            clCSOrgKartModel_SetViewOffset(item, kItemPoses[k].x, kItemPoses[k].y);
+            item->SetViewOffset(kItemPoses[k].x, kItemPoses[k].y);
             ObjGroup_SetRotation(item, 0.017453292f * kItemPoses[k].rot[0], 0.017453292f * kItemPoses[k].rot[1],
                         0.017453292f * kItemPoses[k].rot[2]);
             ObjGroup_SetScale(item, kItemPoses[k].scale, kItemPoses[k].scale, kItemPoses[k].scale);

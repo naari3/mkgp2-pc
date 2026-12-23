@@ -1,3 +1,4 @@
+#include "game/ItemDisplay.h"
 #include "game/types/clRsCardT1.h"
 #include "game/types/PlayerData.h"
 #include "game/types/clRsContinue.h"
@@ -8,8 +9,8 @@ extern unsigned char g_continueChosen, g_continueAsBattleGuest, g_continueAfterG
 extern PlayerData g_playerData;
 void card_force_backup_now();
 void CardSession_AbortForService();
-void *ItemDisplay_GetOrCreate();
-void ItemDisplay_Hide(void *);
+
+
 #include "game/BootDispatcher.h"
 clSceneInterface *clCSSceneNextRaceBT_Create();
 clSceneInterface *clRsContinue00_Create();
@@ -17,7 +18,7 @@ clSceneInterface *clCSSceneChangeSingle_Create();
 clSceneInterface *clRsCard_Create();
 clSceneInterface *clCSSceneNextRaceGP_Create();
 #include "game/clGame.h"
-void PlayerData_RefreshAllCupsComplete(void *);
+
 void HSD_StateInvalidate(unsigned int);
 #include "game/clMnPopup.h"
 }
@@ -29,7 +30,7 @@ inline clRsContinue::clRsContinue()
     PreloadResource(0x734);
     PreloadResource(0x730);
     if ((0.0f == g_flashFx->alpha) == 1)
-        fader.p->Set(255, 0, 15);
+        fader->Set(255, 0, 15);
     card_force_backup_now();
     CardSession_AbortForService();
 }
@@ -38,9 +39,9 @@ inline clRsContinueBT::clRsContinueBT() {
     else route = ROUTE_CONTINUE;
     Start(route);
 }
-inline clRsContinueTA::clRsContinueTA() { fader.p->Set(255, 0, 15); route = ROUTE_CONTINUE; Start(route); }
+inline clRsContinueTA::clRsContinueTA() { fader->Set(255, 0, 15); route = ROUTE_CONTINUE; Start(route); }
 inline clRsContinueGP::clRsContinueGP() {
-    PlayerData_RefreshAllCupsComplete(&g_playerData);
+    g_playerData.RefreshAllCupsComplete();
     if (g_continueAfterGpClear && g_continueChosen)
         route = ROUTE_NEXT_RACE;
     else
@@ -50,20 +51,20 @@ inline clRsContinueGP::clRsContinueGP() {
 
 /* Deferred generation: reverse target order. */
 clRsContinue::~clRsContinue() {
-    MnTaskManager_KillAll(list.p);
-    ItemDisplay_Hide(ItemDisplay_GetOrCreate());
+    MnTaskManager_KillAll(list.get());
+    ItemDisplay_GetOrCreate()->Hide();
     ReleaseResource(0x72F);
     ReleaseResource(0x734);
     ReleaseResource(0x730);
 }
 
 void clRsContinue::Update() {
-    list.p->Update();
+    list->Update();
     if (!child) {
         if (route == ROUTE_FADE_OUT) {
             g_flashFx->FadeOut();
-            if (0.0f == g_flashFx->alpha && fader.p->Value() == 255) {
-                clMnTaskManager_Kill(list.p, 0);
+            if (0.0f == g_flashFx->alpha && fader->Value() == 255) {
+                clMnTaskManager_Kill(list.get(), 0);
                 done = 1;
             }
         } else Start(route);
@@ -73,18 +74,18 @@ void clRsContinue::Update() {
         else Finish(route);
     }
     ResCtrl ctrl;
-    unsigned char color = fader.p->Value();
+    unsigned char color = fader->Value();
     ctrl.mode = 2;
     ctrl.SetSize(640.0f, 480.0f);
     ctrl.Show(320.0f, 240.0f, 1.0f);
     ctrl.SetColor(color);
     SpriteHandle_DrawOnce(&ctrl, 7);
-    fader.p->Step();
+    fader->Step();
 }
 
 void clRsContinue::Draw() {
     if (!done) {
-        list.p->Draw();
+        list->Draw();
         if (child)
             child->Draw();
         HSD_StateInvalidate(~0U);
@@ -102,7 +103,7 @@ void clRsContinueGP::Start(int route) {
         switch (route) {
         case ROUTE_NEXT_RACE: child = clCSSceneNextRaceGP_Create(); break;
         case ROUTE_CONTINUE:
-            fader.p->Set(255, 0, 15);
+            fader->Set(255, 0, 15);
             child = clRsContinue00_Create(); break;
         case ROUTE_CARD: child = clRsCard_Create(); break;
         default: child = 0; break;
@@ -114,23 +115,23 @@ void clRsContinueGP::Finish(int route) {
     if (child) {
         switch (route) {
         case ROUTE_NEXT_RACE:
-            fader.p->Set(0, 255, 15);
+            fader->Set(0, 255, 15);
             this->route = ROUTE_FADE_OUT;
             break;
         case ROUTE_CONTINUE:
             if (g_continueChosen) {
-                fader.p->Set(0, 255, 15);
+                fader->Set(0, 255, 15);
                 this->route = ROUTE_FADE_OUT;
             } else {
                 if (ServiceEnable_Get() && !ServiceValue_Get()) this->route = ROUTE_CARD;
                 else {
-                    fader.p->Set(0, 255, 15);
+                    fader->Set(0, 255, 15);
                     this->route = ROUTE_FADE_OUT;
                 }
             }
             break;
         case ROUTE_CARD:
-            fader.p->Set(0, 255, 15);
+            fader->Set(0, 255, 15);
             this->route = ROUTE_FADE_OUT;
             break;
         }
@@ -163,18 +164,18 @@ void clRsContinueTA::Finish(int route) {
         switch (route) {
         case ROUTE_CONTINUE:
             if (g_continueChosen) {
-                fader.p->Set(0, 255, 15);
+                fader->Set(0, 255, 15);
                 this->route = ROUTE_FADE_OUT;
             } else if (ServiceEnable_Get() && !ServiceValue_Get()) {
                 this->route = ROUTE_CARD;
             } else {
-                fader.p->Set(0, 255, 15);
+                fader->Set(0, 255, 15);
                 this->route = ROUTE_FADE_OUT;
             }
             break;
         case ROUTE_CHANGE_SINGLE: break;
         case ROUTE_CARD:
-            fader.p->Set(0, 255, 15);
+            fader->Set(0, 255, 15);
             this->route = ROUTE_FADE_OUT;
             break;
         }
@@ -212,31 +213,31 @@ void clRsContinueBT::Finish(int route) {
         switch (route) {
         case ROUTE_NEXT_RACE:
             if (g_continueAsBattleGuest) {
-                fader.p->Set(0, 255, 15);
+                fader->Set(0, 255, 15);
                 this->route = ROUTE_FADE_OUT;
             } else this->route = ROUTE_CHANGE_SINGLE;
             break;
         case ROUTE_CONTINUE:
             if (g_continueChosen) {
                 if (g_continueAsBattleGuest) {
-                    fader.p->Set(0, 255, 15);
+                    fader->Set(0, 255, 15);
                     this->route = ROUTE_FADE_OUT;
                 } else this->route = ROUTE_CHANGE_SINGLE;
             } else {
                 if (ServiceEnable_Get() && !ServiceValue_Get()) {
                     this->route = ROUTE_CARD;
                 } else {
-                    fader.p->Set(0, 255, 15);
+                    fader->Set(0, 255, 15);
                     this->route = ROUTE_FADE_OUT;
                 }
             }
             break;
         case ROUTE_CHANGE_SINGLE:
-            fader.p->Set(0, 255, 15);
+            fader->Set(0, 255, 15);
             this->route = ROUTE_FADE_OUT;
             break;
         case ROUTE_CARD:
-            fader.p->Set(0, 255, 15);
+            fader->Set(0, 255, 15);
             this->route = ROUTE_FADE_OUT;
             break;
         }

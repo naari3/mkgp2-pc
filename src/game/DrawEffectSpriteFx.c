@@ -1,4 +1,6 @@
 #include "game/types/c_region.h"
+#include "game/ItemObjectManager.h"
+#include "game/clNormal3D.h"
 C_REGION_BEGIN
 /* Classes with constructors: declared as C++. */
 
@@ -150,7 +152,6 @@ void CelebPop17_Update(CelebPopFx *e);
 static inline void VfxSlot_SetPositionFromVec_ByValue__CelebPop17Update(void*a0, Vec a1) { VfxSlot_SetPositionFromVec(a0, &a1); }
 #endif
 /* ---- CharaPop12_SpawnAll.c ---- */
-extern ItemObject *ItemObject_AllocFromPool(void (*update)(ItemObject *));
 #ifdef __MWERKS__
 extern void CharaPop12_Update();
 #else
@@ -160,9 +161,8 @@ void CharaPop12_Update(ItemObject *self);
 #ifdef __MWERKS__
 #define SpriteSlot_SetTransform_ByValue__CharaPop12_Update(arg0_, arg1_, arg2_, arg3_) { extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale); SpriteSlot_SetTransform(arg0_, arg1_, arg2_, arg3_); }
 #else
-static inline void SpriteSlot_SetTransform_ByValue__CharaPop12_Update(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, (float *)&pos, (float *)&rot, scale); }
+static inline void SpriteSlot_SetTransform_ByValue__CharaPop12_Update(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #endif
-extern void SpriteSlot_Container_Free(ItemObject *self);
 extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec *);
 /* The callee takes the struct by value here: block-scope prototype. */
 #ifdef __MWERKS__
@@ -176,7 +176,7 @@ extern void Matrix4_PreMultiplyRotY(float a, float dst[4][4], float src[4][4]);
 #ifdef __MWERKS__
 #define SpriteSlot_SetTransform_ByValue__KartAttachedSpin_Update(arg0_, arg1_, arg2_, arg3_) { extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale); SpriteSlot_SetTransform(arg0_, arg1_, arg2_, arg3_); }
 #else
-static inline void SpriteSlot_SetTransform_ByValue__KartAttachedSpin_Update(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, (float *)&pos, (float *)&rot, scale); }
+static inline void SpriteSlot_SetTransform_ByValue__KartAttachedSpin_Update(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #endif
 /* ---- TwinSpriteOverlay.c ---- */
 /*
@@ -220,7 +220,7 @@ extern void AnimStatePool_Free(void *anim);
 extern int AnimState_Step(AnimState *anim);
 extern void DrawEffect_NoopUpdate(void);
 extern void *g_courseScene3D;
-extern void *g_drawManager;
+extern struct clDrawManager *g_drawManager;
 extern CameraView g_drawEffectCamera;
 extern int Rand_RangeInt(int lo, int hi);
 /* ---- KartBurstShard_SpawnSet.c ---- */
@@ -268,9 +268,6 @@ extern void Matrix4_PreMultiplyRotY(float angle, float dst[4][4], float src[4][4
 #else
 static inline void Mtx44_Translate_ByValue__CarrotItemEffect_Render(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
 #endif
-extern void Object_BindMatrixSource(void *obj, float m[3][4], int flag);
-extern void Object_DriveAnimMatrix(void *obj);
-extern void Object_RenderJObjTree(void *obj, int flags);
 #include "game/FaceEffect.h"
 extern unsigned char Resource_LoadTexUV(int id, float uv[2][2], int flags);
 /* The callee takes the struct by value here: block-scope prototype. */
@@ -412,7 +409,7 @@ typedef struct RibbonTexIds { int id[4]; } RibbonTexIds;
 /* callees */
 extern void Matrix4_PreMultiplyRotZ(float angle, float *dst, float *src);
 /* data */
-extern void *g_drawManager;               /* draw manager instance */
+extern struct clDrawManager *g_drawManager;               /* draw manager instance */
 /* sdata2 literal pool constants */
 extern double sin(double x); /* sin */
 extern void DrawEffect_NoopUpdate(void); /* draw-effect factory descriptor */
@@ -482,7 +479,7 @@ float g_risingTextGrowth;        /* growth after the boost (zero: .sbss, never s
 #ifdef __MWERKS__
 #define SpriteSlot_SetTransform_ByValue__RisingTextSprite_Update(arg0_, arg1_, arg2_, arg3_) { extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale); SpriteSlot_SetTransform(arg0_, arg1_, arg2_, arg3_); }
 #else
-static inline void SpriteSlot_SetTransform_ByValue__RisingTextSprite_Update(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, (float *)&pos, (float *)&rot, scale); }
+static inline void SpriteSlot_SetTransform_ByValue__RisingTextSprite_Update(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #endif
 extern void *CObj_GetProjMatrix_Cached(void *scene);
 static inline void ScreenToWorld(Vec *out, Vec screen)
@@ -497,7 +494,7 @@ static inline void ScreenToWorld(Vec *out, Vec screen)
 extern void clItemBoxResponder_Rebind(void *responder);
 /* ---- DebrisArrayDraw.c ---- */
 /* Narrow layout from target access and existing DrawForward ABI. */
-extern void *g_drawManager;
+extern struct clDrawManager *g_drawManager;
 void DebrisArray_DrawForward(DebrisArray*);
 unsigned char clItemBoxResponder_TickDebris(DebrisResponder*);
 void clItemBoxResponder_DebrisArray_Dtor(DebrisResponder*,int);
@@ -557,7 +554,7 @@ void KartPair3ArmUpdate(ItemObject *self);
 
 void EffectActor_BindKartTargetPair(ItemObject *self, KartDriver *kart, KartDriver *target);
 
-void KartShellRibbonDraw(unsigned char *self);
+void KartShellRibbonDraw(DrawEffect *self);
 
 void KartShellRibbon_DrawCb(DrawEffect *self);
 
@@ -866,9 +863,6 @@ void TripleBladeRing_Update(TripleBladeRing *self)
     }
 }
 
-/* fakematch (pragma): opt_common_subs off only around these two functions; the target
- * does not come out without it. natural: the same code without the pragma. */
-#pragma opt_common_subs off
 /* ---- TripleBladeRing_SetWorldYaw.c ---- */
 /*
  * TripleBladeRing_SetWorldYaw (0x800B3ED4 size:0x1C0)
@@ -878,10 +872,9 @@ void TripleBladeRing_Update(TripleBladeRing *self)
  * phase + sin phase + 3 staggered per-arm blade phases (wrap-normalize
  * against sdata2 limits, staggers from rodata (*(TBRVec3 *)g_tripleBladeRingStagger)).
  *
- * The constants are read directly (no named locals) and the function is
- * built with opt_common_subs off: the target's FPR homes come from the
- * backend's constant temps, not from frontend CSE temps
- * (regalloc_patterns §29).
+ * The master phase is advanced with `++`: written `+= 1.0f` the 1.0 and
+ * the 90.0 of the wrap test swap their registers (f0 / f1), which used to
+ * be worked around with `#pragma opt_common_subs off`.
  */
 void TripleBladeRing_SetWorldYaw(TripleBladeRing *self, void *worldMtx, float yaw)
 {
@@ -892,9 +885,9 @@ void TripleBladeRing_SetWorldYaw(TripleBladeRing *self, void *worldMtx, float ya
         self->angle = yaw;
         Mtx44_GetTranslation_ColMajor((Vec *)&self->pos, (float (*)[4])self->mtx);
 
-        self->masterPhase += 1.0f;
+        self->masterPhase++;
         if (90.0f < self->masterPhase) {
-            self->masterPhase = self->masterPhase - 90.0f;
+            self->masterPhase -= 90.0f;
         }
 
         self->phaseSin = self->masterPhase;
@@ -918,7 +911,6 @@ void TripleBladeRing_SetWorldYaw(TripleBladeRing *self, void *worldMtx, float ya
         }
     }
 }
-#pragma opt_common_subs reset
 
 void TripleBladeRing_DrawCb(TripleBladeRing *self)
 {
@@ -1096,7 +1088,7 @@ static const RibbonUvIdx sRibbonUvIdx = {{{0, 1}, {1, 1}, {1, 0}, {0, 0}}};
  *
  * The stretched-ribbon loop shares its half-scale value with the width
  * calculation. */
-void KartShellRibbonDraw(unsigned char *self)
+void KartShellRibbonDraw(DrawEffect *self)
 {
     if (SpriteFx_SetupGX()) {
         int color;
@@ -1114,8 +1106,8 @@ void KartShellRibbonDraw(unsigned char *self)
         int i;
 
         /* 64-bit mask: GC/1.3.2 then loads -0x100 and ORs it (li, or) instead of oris/ori. */
-        color = (int)(__cvt_fp2unsigned(255.0f * *(float *)(self + 0x2C)) | 0xFFFFFFFFFFFFFF00LL);
-        Mtx_TransposeToMtx44(m, self + 0x48);
+        color = (int)(__cvt_fp2unsigned(255.0f * self->slot.alpha) | 0xFFFFFFFFFFFFFF00LL);
+        Mtx_TransposeToMtx44(m, self->slot.mtx);
         *(RibbonPts *)pts = sRibbonPts;
         *(RibbonSigns *)signs = sRibbonSigns;
         *(RibbonF4 *)dims = sRibbonDims;
@@ -1130,8 +1122,8 @@ void KartShellRibbonDraw(unsigned char *self)
         ctr[3] = (pts[5].y + pts[6].y) / 2.0f;
         *(RibbonUvIdx *)uvIdx = sRibbonUvIdx;
 
-        if (*(int *)(self + 0x174) != -1) {
-            if (!Resource_LoadTexUV(*(int *)(self + 0x174), uv0, 0)) {
+        if (self->handle[1].id != -1) {
+            if (!Resource_LoadTexUV(self->handle[1].id, uv0, 0)) {
                 return;
             }
             GXBegin(0x80, 0, 4);
@@ -1146,8 +1138,8 @@ void KartShellRibbonDraw(unsigned char *self)
             }
         }
 
-        if (*(int *)(self + 0x170) != -1) {
-            int id = *(int *)(self + 0x170);
+        if (self->handle[0].id != -1) {
+            int id = self->handle[0].id;
             int kind = Ribbon_GetKind(id);
 
             if (kind == 0) {
@@ -1192,7 +1184,7 @@ void KartShellRibbonDraw(unsigned char *self)
                 }
             }
 
-            if (!Resource_LoadTexUV(*(int *)(self + 0x170), uv1, 0)) {
+            if (!Resource_LoadTexUV(self->handle[0].id, uv1, 0)) {
                 return;
             }
             GXBegin(0x80, 0, 4);
@@ -1893,14 +1885,14 @@ void CourseInteractMover_Update(ItemObject *self)
     case 1:
         break;
     }
-    if (Item_OrbitAnchorKart(self, &w->anchor.x, w->timers[0], 0.26179934f, 0.26179934f)) {
+    if (Item_OrbitAnchorKart(self, &w->anchor, w->timers[0], 0.26179934f, 0.26179934f)) {
         SpriteSlot_Container_Free(self);
         return;
     }
     Vec3_Add_DestFirst((Vec *)&self->position.x, (const Vec *)&self->position.x, (const Vec *)&self->velocity.x);
     rot = self->rotation;
     pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, (float *)(float *)&pos, (float *)&rot, self->scale);
+    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
     ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
     ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
     ItemObject_TickTimer((unsigned int *)(&w->timers[2]));

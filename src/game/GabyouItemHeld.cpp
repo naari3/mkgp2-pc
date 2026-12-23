@@ -1,4 +1,9 @@
 #include "game/voice/RaceVoice.h"
+#include "game/GameIds.h"
+#include "game/SoundMgr_SE.h"
+#include "game/ItemTracker.h"
+#include "game/Item.h"
+#include "game/MathLib.h"
 #include "game/speed_curves.h"
 #include "game/types/DrawEffect.h"
 #include "game/types/ItemObject.h"
@@ -16,14 +21,6 @@ extern "C" {
 ItemObject *ItemObject_SpawnWithAlias(int, int);
 void * DrawEffect_SpawnDirect(void *);
 #include "game/DrawEffectHitFx.h"
-void Vec3_Copy(Vec *, const Vec *);
-void GetSpawnPosition(void *, float, float, float);
-void Vec2_RotateX(Vec *, const Vec *, float);
-void Vec2_RotateY(Vec *, const Vec *, float);
-float Rand_RangeFloat(float, float);
-void SoundMgr_PlaySE_Positional(int, Vec, int);
-int KartItem_QueryEffectStateFromIse(void *);
-void ItemHit_Dispatch(void *, void *, const Vec *, void *);
 #include "game/DrawEffectPool.h"
 
 extern "C" /* Local ABI views, recovered from the complete dispatch disassembly. */
@@ -40,31 +37,20 @@ void SpriteSlot_SetTransform(void *, Vec, Vec, float);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
-static inline void SpriteSlot_SetTransform_ByValue(void *a0, Vec a1, Vec a2, float a3) { SpriteSlot_SetTransform(a0, &a1, &a2, a3); }
+static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec position, Vec rotation, float scale) { SpriteSlot_SetTransform(slot, &position, &rotation, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
 void SpriteSlot_TickAnim(void *);
-void Vec3_Add_DestFirst(Vec *, const Vec *, const Vec *);
-void Vec3_Subtract_DestFirst(Vec *, const Vec *, const Vec *);
-void Vec3_Copy(Vec *, const Vec *);
-float Vec3_Magnitude_Wrapper(Vec *);
-void Vec3_Scale(float, Vec *, const Vec *);
-int Item_AdvanceTetherToJoint13(float, float, float, ItemObject *, float *);
-int Item_OrbitAnchorKart(ItemObject *, Vec *, unsigned int, float, float);
-void ItemObject_DecrementCategoryBudget(ItemObject *);
 void JointByName_GetMatrix4x4Transposed(Matrix4 *, void *, const char *);
 void JointByName_GetLocalMatrix4x3(float *, void *, const char *);
 void JointByName_GetWorldPosition(Vec *, void *, const char *);
-void Matrix4_Identity(Matrix4 *);
-void Matrix4_PreMultiplyRotY(float, Matrix4 *, const Matrix4 *);
-void Matrix4_Multiply(Matrix4 *, const Matrix4 *, const Matrix4 *);
 void DbgScene_CopyMatrix3x4Transpose(float *, const Matrix4 *);
 #ifdef __MWERKS__
 void VfxEffect_UpdateTwoChildSpinAndSound_Helper(DrawEffect *, Vec, float, float);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void VfxEffect_UpdateTwoChildSpinAndSound_Helper(DrawEffect *, Vec *, float, float);
-static inline void VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue(DrawEffect *a0, Vec a1, float a2, float a3) { VfxEffect_UpdateTwoChildSpinAndSound_Helper(a0, &a1, a2, a3); }
+static inline void VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue(DrawEffect *self, Vec position, float scale, float alpha) { VfxEffect_UpdateTwoChildSpinAndSound_Helper(self, &position, scale, alpha); }
 #define VfxEffect_UpdateTwoChildSpinAndSound_Helper VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue
 #endif
 #ifdef __MWERKS__
@@ -72,29 +58,28 @@ void Effect_TwoChildRotate_FromPhase150(DrawEffect *, Vec, float, float);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void Effect_TwoChildRotate_FromPhase150(DrawEffect *, Vec *, float, float);
-static inline void Effect_TwoChildRotate_FromPhase150_ByValue(DrawEffect *a0, Vec a1, float a2, float a3) { Effect_TwoChildRotate_FromPhase150(a0, &a1, a2, a3); }
+static inline void Effect_TwoChildRotate_FromPhase150_ByValue(DrawEffect *effect, Vec position, float scale, float alpha) { Effect_TwoChildRotate_FromPhase150(effect, &position, scale, alpha); }
 #define Effect_TwoChildRotate_FromPhase150 Effect_TwoChildRotate_FromPhase150_ByValue
 #endif
 
 static inline void Finish(ItemObject *item) {
     item->sprite.animated = 0;
-    item->state = 3;
-    item->step = 0;
+    item->state = ITEM_STATE_DONE;
+    item->step = ITEM_STEP_SETUP;
 }
 
-void Item_DecayVelocityScalar(void *, float);
 
 static void GabyouItem_OrbitBack(ItemObject *item, ItemWorkCommon *context)
 {
     switch (item->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
         item->sprite.castShadow = 0;
         Vec3_Subtract_DestFirst(&context->anchor, &item->position, &item->hitBy->position);
         context->timers[0] = 30;
         ++item->step;
         break;
-    case 1: break;
+    case ITEM_STEP_RUN: break;
     }
     Item_DecayVelocityScalar(item, 1.0f);
     if (Item_OrbitAnchorKart(item, &context->anchor, context->timers[0], 0.26179934f, 0.26179934f)) {
@@ -102,24 +87,24 @@ static void GabyouItem_OrbitBack(ItemObject *item, ItemWorkCommon *context)
         return;
     }
     switch (item->kind) {
-    case 0x2E: Item_DecayVelocityScalar(item, 1.0f); break;
-    case 0x2F: Item_DecayVelocityScalar(item, 1.0f); break;
-    case 0x30: Item_DecayVelocityScalar(item, 0.6f); break;
-    case 0x31: Item_DecayVelocityScalar(item, 0.6f); break;
+    case ITEM_JIGEN_BAKUDAN_SMALL: Item_DecayVelocityScalar(item, 1.0f); break;
+    case ITEM_JIGEN_BAKUDAN_BIG: Item_DecayVelocityScalar(item, 1.0f); break;
+    case ITEM_HANDLE_KIN: Item_DecayVelocityScalar(item, 0.6f); break;
+    case ITEM_MEMAI_KIN: Item_DecayVelocityScalar(item, 0.6f); break;
     }
 }
 
 static void GabyouItem_TetherToKart(ItemObject *item, ItemWorkCommon *context)
 {
     switch (item->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
         item->sprite.castShadow = 0;
         context->u14.angle = 0.0f;
         context->u18.f = item->scale;
         ++item->step;
         break;
-    case 1: break;
+    case ITEM_STEP_RUN: break;
     }
     if (Item_AdvanceTetherToJoint13(context->u18.f, 0.087266445f, 0.087266445f, item, &context->u14.angle))
         Finish(item);
@@ -128,7 +113,7 @@ static void GabyouItem_TetherToKart(ItemObject *item, ItemWorkCommon *context)
 void GabyouItem_OnHitFlush_2Eto31(ItemObject *item, ItemWorkCommon *context)
 {
     switch (item->kind) {
-    case 0x2E: {
+    case ITEM_JIGEN_BAKUDAN_SMALL: {
         ItemObject *spawn = ItemObject_SpawnWithAlias(0x64, 0xFF);
         if (spawn) {
             Vec3_Copy(&spawn->position, &item->position);
@@ -137,7 +122,7 @@ void GabyouItem_OnHitFlush_2Eto31(ItemObject *item, ItemWorkCommon *context)
         }
         break;
     }
-    case 0x2F: {
+    case ITEM_JIGEN_BAKUDAN_BIG: {
         ItemObject *spawn = ItemObject_SpawnWithAlias(0x63, 0xFF);
         if (spawn) {
             spawn->common.aliased = context->aliased;
@@ -148,7 +133,7 @@ void GabyouItem_OnHitFlush_2Eto31(ItemObject *item, ItemWorkCommon *context)
         }
         break;
     }
-    case 0x30: case 0x31:
+    case ITEM_HANDLE_KIN: case ITEM_MEMAI_KIN:
         if (context->aliased == 0) {
             for (int i = 0; i < 3; ++i) {
                 DrawEffect *effect = (DrawEffect *)DrawEffect_SpawnDirect((void *)Effect_ExplosionPiece_Update);
@@ -186,8 +171,8 @@ void GabyouItem_OnHitFlush_2Eto31(ItemObject *item, ItemWorkCommon *context)
         break;
     }
     item->sprite.animated = 0;
-    item->state = 3;
-    item->step = 0;
+    item->state = ITEM_STATE_DONE;
+    item->step = ITEM_STEP_SETUP;
 }
 }
 
@@ -205,15 +190,10 @@ signed char ItemObject_GetGroundTypeAt(Vec, float *, int);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern signed char ItemObject_GetGroundTypeAt(Vec *, float *, int);
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec a0, float *a1, int a2) { return ItemObject_GetGroundTypeAt(&a0, a1, a2); }
+static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec position, float *height, int hit) { return ItemObject_GetGroundTypeAt(&position, height, hit); }
 #define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
 #endif
 #include "game/KartItem.h"
-void Mtx44_GetTranslation_RowMajor(Vec *, const void *);
-void Vec3_Subtract_DestFirst(Vec *, const Vec *, const Vec *);
-void Vec3_Add_DestFirst(Vec *, const Vec *, const Vec *);
-float BuildOrientationFromYaw(float);
-void Item_DecayVelocityScalar(void *, float);
 
 static inline void InitializeImpactScale(ItemObject *item, ItemWorkCommon *context, float scale)
 {
@@ -228,7 +208,7 @@ void GabyouItem_OnImpactTick_2Eto31(ItemObject *item, ItemWorkCommon *context)
     float groundY;
     float zero, decrement, lifetime;
     switch (item->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         ItemObject_GetGroundTypeAt(item->position, &context->u14.groundY, 0);
         if ((int)item->mode != 5) context->timers[1] = 10;
         else context->timers[1] = 0;
@@ -243,7 +223,7 @@ void GabyouItem_OnImpactTick_2Eto31(ItemObject *item, ItemWorkCommon *context)
         InitializeImpactScale(item, context, 1.0f);
         ++item->step;
         break;
-    case 1:
+    case ITEM_STEP_RUN:
     default:
         break;
     }
@@ -254,8 +234,8 @@ void GabyouItem_OnImpactTick_2Eto31(ItemObject *item, ItemWorkCommon *context)
         item->sprite.alpha = lifetime - decrement;
         if (item->sprite.alpha < zero) {
             item->sprite.animated = 0;
-            item->state = 3;
-            item->step = 0;
+            item->state = ITEM_STATE_DONE;
+            item->step = ITEM_STEP_SETUP;
             return;
         }
     }
@@ -278,10 +258,10 @@ void GabyouItem_OnImpactTick_2Eto31(ItemObject *item, ItemWorkCommon *context)
     case 5: default: break;
     }
     switch (item->kind) {
-    case 0x2e: Item_DecayVelocityScalar(item, 1.0f); break;
-    case 0x2f: Item_DecayVelocityScalar(item, 1.0f); break;
-    case 0x30: Item_DecayVelocityScalar(item, 0.6f); break;
-    case 0x31: Item_DecayVelocityScalar(item, 0.6f); break;
+    case ITEM_JIGEN_BAKUDAN_SMALL: Item_DecayVelocityScalar(item, 1.0f); break;
+    case ITEM_JIGEN_BAKUDAN_BIG: Item_DecayVelocityScalar(item, 1.0f); break;
+    case ITEM_HANDLE_KIN: Item_DecayVelocityScalar(item, 0.6f); break;
+    case ITEM_MEMAI_KIN: Item_DecayVelocityScalar(item, 0.6f); break;
     }
 }
 }
@@ -298,49 +278,20 @@ extern "C" {
 void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *, int);
 void SpriteSlot_SetAnimFrameAndApplyScale(void *, signed char, float);
 void SpriteSlot_SetScale(SpriteSlot *, float);
-void GabyouItem_BuildLocalTransformFromHandJoint(float, float, float, ItemObject *, int);
-unsigned char FinalLapCoinJump_CheckActiveForObject(KartDriver *);
-void Item_InitLaunchFromKart(float, float, ItemObject *, const Vec *);
-void Mtx44_GetTranslation_RowMajor(Vec *, const void *);
-float Mtx44_GetYawOfPosZ_Padded(const void *);
-void ItemTracker_AcquireLock(ItemObject *);
-void ItemTracker_SetTrackPhase(ItemObject *, int);
-void ItemTracker_ReleaseLock(ItemObject *);
-KartDriver *ItemTracker_GetTargetKart(ItemObject *);
 #ifdef __MWERKS__
 signed char ItemObject_GetGroundTypeAt(Vec, float *, int);
 #else
 #endif
-void Item_AccelClampVelocity(ItemObject *, float, float);
-void Item_HomingScanAndSteer(ItemObject *, float *, int);
-int ItemCollision_Check(ItemObject *);
 int ItemAlias_HitRemapLookup(int);
-#ifdef __MWERKS__
-void Item_ComputeYawRelativeApproach(Vec *, KartDriver *, Vec, Vec);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_ComputeYawRelativeApproach(Vec *, KartDriver *, Vec *, Vec *);
-static inline void Item_ComputeYawRelativeApproach_ByValue(Vec *a0, KartDriver *a1, Vec a2, Vec a3) { Item_ComputeYawRelativeApproach(a0, a1, &a2, &a3); }
+static inline void Item_ComputeYawRelativeApproach_ByValue(Vec *out, KartDriver *kart, Vec position, Vec direction) { Item_ComputeYawRelativeApproach(out, kart, &position, &direction); }
 #define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
-#endif
-float Vec3_ToYaw(const Vec *);
-int Item_CheckWallCollision(ItemObject *, void *, void *);
-int Item_AdvanceProjectileSimple(float, float, ItemObject *, float *);
-int KartCharacterParam_GetIdentityIndex(KartDriver *);
-float KartFxParam_GetConst1p5(KartDriver *);
-void Vec3_Subtract_DestFirst(Vec *, const Vec *, const Vec *);
-void Vec3_Add_DestFirst(Vec *, const Vec *, const Vec *);
-void Vec3_Scale(float, Vec *, const Vec *);
-float Vec3_HorizontalYawTo(const Vec *, const Vec *);
-float BuildOrientationFromYaw(float);
-float AngleStepTowards_Shortest(float, float, float);
 void Effect_TwoChild_Res8F_Update(void *);
 void ItemObject_TargetFirstHomingMatch(ItemObject *, KartDriver *);
 
 static inline void Recover(ItemObject *item, int kind)
 {
-    item->state = 2;
-    item->step = 0;
+    item->state = ITEM_STATE_REACT;
+    item->step = ITEM_STEP_SETUP;
     item->mode = kind;
 }
 
@@ -348,10 +299,10 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
 {
     int collision;
     switch (item->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         ++item->step;
         item->subStep = 0;
-    case 1:
+    case ITEM_STEP_RUN:
         switch (item->subStep) {
         case 0:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 1);
@@ -359,18 +310,18 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
             SpriteSlot_SetScale(&item->sprite, 1.0f);
             item->sprite.animated = 1;
             item->sprite.alpha = 0.0f;
-            if (item->kind == 0x31 && context->effect) context->effect->flags[0] = 1;
+            if (item->kind == ITEM_MEMAI_KIN && context->effect) context->effect->flags[0] = 1;
             context->timers[0] = 0;
             ++item->subStep;
         case 1:
             switch (item->kind) {
-            case 0x2E:
+            case ITEM_JIGEN_BAKUDAN_SMALL:
                 GabyouItem_BuildLocalTransformFromHandJoint(0.0f, -0.26179934f, 1.0f, item, 1); break;
-            case 0x2F:
+            case ITEM_JIGEN_BAKUDAN_BIG:
                 GabyouItem_BuildLocalTransformFromHandJoint(0.0f, -0.26179934f, 1.0f, item, 1); break;
-            case 0x30:
+            case ITEM_HANDLE_KIN:
                 GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.8797927f, 0.6f, item, 1); break;
-            case 0x31:
+            case ITEM_MEMAI_KIN:
                 GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.8797927f, 0.6f, item, 1); break;
             }
             if (FinalLapCoinJump_CheckActiveForObject(context->driver)) item->sprite.animated = 0;
@@ -381,7 +332,7 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
                 context->launch = 0;
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 0);
                 item->sprite.alpha = 1.0f;
-                if (item->kind == 0x31 && context->effect) context->effect->flags[0] = 0;
+                if (item->kind == ITEM_MEMAI_KIN && context->effect) context->effect->flags[0] = 0;
                 Item_InitLaunchFromKart(5.0f, 0.0f, item, &context->anchor);
                 ++item->step;
                 item->subStep = 0;
@@ -389,7 +340,7 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
             case 2:
                 context->launch = 0;
                 item->sprite.animated = 0;
-                item->state = 3;
+                item->state = ITEM_STATE_DONE;
                 return;
             }
             Mtx44_GetTranslation_RowMajor(&context->anchor, KartDriver_GetJointByIdx(context->driver, 12));
@@ -414,16 +365,16 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
             break;
         case 1: break;
         }
-        Item_AccelClampVelocity(item, g_ccClass == 0 ? 17.0f : 22.0f,
-            g_ccClass == 0 ? 1.0f : 2.0f);
+        Item_AccelClampVelocity(item, g_ccClass == CCCLASS_50 ? 17.0f : 22.0f,
+            g_ccClass == CCCLASS_50 ? 1.0f : 2.0f);
         RaceVoice_OnItemMove(&item->position);
         Item_HomingScanAndSteer(item, &item->rotation.y, 0);
         Item_DecayVelocityScalar(item, 1.0f);
         switch (item->kind) {
-        case 0x2E: Item_DecayVelocityScalar(item, 1.0f); break;
-        case 0x2F: Item_DecayVelocityScalar(item, 1.0f); break;
-        case 0x30: Item_DecayVelocityScalar(item, 0.6f); break;
-        case 0x31: Item_DecayVelocityScalar(item, 0.6f); break;
+        case ITEM_JIGEN_BAKUDAN_SMALL: Item_DecayVelocityScalar(item, 1.0f); break;
+        case ITEM_JIGEN_BAKUDAN_BIG: Item_DecayVelocityScalar(item, 1.0f); break;
+        case ITEM_HANDLE_KIN: Item_DecayVelocityScalar(item, 0.6f); break;
+        case ITEM_MEMAI_KIN: Item_DecayVelocityScalar(item, 0.6f); break;
         }
         collision = ItemCollision_Check(item);
         switch (collision) {
@@ -514,13 +465,13 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
             initialPosition.y = ownerScale * radius + initialPosition.y;
             Vec3_Subtract_DestFirst(&context->anchor, &item->position, &initialPosition);
             switch (item->kind) {
-            case 0x2E: context->timers[0] = 900; break;
-            case 0x2F: context->timers[0] = 900; break;
-            case 0x30: context->timers[0] = 900; break;
-            case 0x31: context->timers[0] = 900; break;
+            case ITEM_JIGEN_BAKUDAN_SMALL: context->timers[0] = 900; break;
+            case ITEM_JIGEN_BAKUDAN_BIG: context->timers[0] = 900; break;
+            case ITEM_HANDLE_KIN: context->timers[0] = 900; break;
+            case ITEM_MEMAI_KIN: context->timers[0] = 900; break;
             }
             context->timers[1] = 10;
-            if (item->kind == 0x2E || item->kind == 0x2F)
+            if (item->kind == ITEM_JIGEN_BAKUDAN_SMALL || item->kind == ITEM_JIGEN_BAKUDAN_BIG)
                 context->effect = (DrawEffect *)DrawEffect_SpawnDirect((void *)Effect_TwoChild_Res8F_Update);
             SoundMgr_PlaySE_Positional(0x98, item->position, 0);
             ++item->subStep;
@@ -528,10 +479,10 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
         }
         case 1: {
             switch (item->kind) {
-            case 0x2E: Item_DecayVelocityScalar(item, 0.7f * KartFxParam_GetConst1p5(context->target)); break;
-            case 0x2F: Item_DecayVelocityScalar(item, 0.7f * KartFxParam_GetConst1p5(context->target)); break;
-            case 0x30: Item_DecayVelocityScalar(item, 0.5f * KartFxParam_GetConst1p5(context->target)); break;
-            case 0x31: Item_DecayVelocityScalar(item, 0.5f * KartFxParam_GetConst1p5(context->target)); break;
+            case ITEM_JIGEN_BAKUDAN_SMALL: Item_DecayVelocityScalar(item, 0.7f * KartFxParam_GetConst1p5(context->target)); break;
+            case ITEM_JIGEN_BAKUDAN_BIG: Item_DecayVelocityScalar(item, 0.7f * KartFxParam_GetConst1p5(context->target)); break;
+            case ITEM_HANDLE_KIN: Item_DecayVelocityScalar(item, 0.5f * KartFxParam_GetConst1p5(context->target)); break;
+            case ITEM_MEMAI_KIN: Item_DecayVelocityScalar(item, 0.5f * KartFxParam_GetConst1p5(context->target)); break;
             }
             if ((int)item->sprite.anim == 1) context->u14.t += 0.016666668f;
             else context->u14.t += 0.033333335f;
@@ -548,10 +499,10 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
             float progress;
             if (0.9f < (progress = context->u14.t)) {
                 switch (item->kind) {
-                case 0x2E: targetValue = Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target)); break;
-                case 0x2F: targetValue = Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target)); break;
-                case 0x30: targetValue = BuildOrientationFromYaw(3.141592f + Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target))); break;
-                case 0x31: targetValue = BuildOrientationFromYaw(3.141592f + Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target))); break;
+                case ITEM_JIGEN_BAKUDAN_SMALL: targetValue = Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target)); break;
+                case ITEM_JIGEN_BAKUDAN_BIG: targetValue = Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target)); break;
+                case ITEM_HANDLE_KIN: targetValue = BuildOrientationFromYaw(3.141592f + Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target))); break;
+                case ITEM_MEMAI_KIN: targetValue = BuildOrientationFromYaw(3.141592f + Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target))); break;
                 }
                 item->rotation.y = AngleStepTowards_Shortest(item->rotation.y, targetValue, 0.087266445f);
             } else {
@@ -573,20 +524,20 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
                 if (context->launch != 0) {
                     context->launch = 0;
                     ItemEffectBus *bus = context->target->itemBus;
-                    if (item->kind == 0x31) ItemEffectBus_ClearMask(bus, 0x1000000000000000ULL);
-                    if (item->kind == 0x30) ItemEffectBus_ClearMask(bus, 0x2000000000000000ULL);
+                    if (item->kind == ITEM_MEMAI_KIN) ItemEffectBus_ClearMask(bus, 0x1000000000000000ULL);
+                    if (item->kind == ITEM_HANDLE_KIN) ItemEffectBus_ClearMask(bus, 0x2000000000000000ULL);
                     ItemEffectBus_ClearMask(bus, 0x0800000000000000ULL);
                     Recover(item, 0);
                     context->u00.attached = 1;
                     return;
                 }
                 ItemEffectBus *bus = context->target->itemBus;
-                if (item->kind == 0x31) ItemEffectBus_OrMask(bus, 0x1000000000000000ULL);
-                if (item->kind == 0x30) ItemEffectBus_OrMask(bus, 0x2000000000000000ULL);
+                if (item->kind == ITEM_MEMAI_KIN) ItemEffectBus_OrMask(bus, 0x1000000000000000ULL);
+                if (item->kind == ITEM_HANDLE_KIN) ItemEffectBus_OrMask(bus, 0x2000000000000000ULL);
                 ItemEffectBus_OrMask(bus, 0x0800000000000000ULL);
                 bus->heldItemType = item->kind;
                 KartDriver *effectTarget = context->target;
-                if (item->kind == 0x2E || item->kind == 0x2F) {
+                if (item->kind == ITEM_JIGEN_BAKUDAN_SMALL || item->kind == ITEM_JIGEN_BAKUDAN_BIG) {
                     if (KartItem_QueryEffectStateFromIse(effectTarget) == 2)
                         RaceVoice_SetSpeaker(context->target, context->timers[0], 1);
                     else if (KartItem_QueryEffectStateFromIse(context->target) == 4)
@@ -596,13 +547,13 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
                     else RaceVoice_SetSpeaker(context->target, context->timers[0], 0);
                 }
                 if (context->timers[0] == 0) {
-                    if (item->kind == 0x2E || item->kind == 0x2F) {
+                    if (item->kind == ITEM_JIGEN_BAKUDAN_SMALL || item->kind == ITEM_JIGEN_BAKUDAN_BIG) {
                         int state = KartItem_QueryEffectStateFromIse(context->target);
                         if (state == 1 || state == 2) ItemHit_Dispatch(item, 0, &item->position, context->target);
                     }
                     bus = context->target->itemBus;
-                    if (item->kind == 0x31) ItemEffectBus_ClearMask(bus, 0x1000000000000000ULL);
-                    if (item->kind == 0x30) ItemEffectBus_ClearMask(bus, 0x2000000000000000ULL);
+                    if (item->kind == ITEM_MEMAI_KIN) ItemEffectBus_ClearMask(bus, 0x1000000000000000ULL);
+                    if (item->kind == ITEM_HANDLE_KIN) ItemEffectBus_ClearMask(bus, 0x2000000000000000ULL);
                     ItemEffectBus_ClearMask(bus, 0x0800000000000000ULL);
                     Recover(item, 0);
                     context->u00.attached = 0;
@@ -614,8 +565,8 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
                     /* regalloc_patterns 76: the cast keeps this from being a plain copy of
                      * the CSE temp, so the named local survives (`mr r27,r3` in this block). */
                     ItemEffectBus *previousBus = (ItemEffectBus *)(void *)context->target->itemBus;
-                    if (item->kind == 0x31) ItemEffectBus_ClearMask(previousBus, 0x1000000000000000ULL);
-                    if (item->kind == 0x30) ItemEffectBus_ClearMask(previousBus, 0x2000000000000000ULL);
+                    if (item->kind == ITEM_MEMAI_KIN) ItemEffectBus_ClearMask(previousBus, 0x1000000000000000ULL);
+                    if (item->kind == ITEM_HANDLE_KIN) ItemEffectBus_ClearMask(previousBus, 0x2000000000000000ULL);
                     ItemEffectBus_ClearMask(previousBus, 0x0800000000000000ULL);
                     context->target = nextTarget;
                     context->u14.t = 0.0f;
@@ -642,7 +593,7 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
                     SpriteSlot_SetScale(&item->sprite, 1.0f);
                 }
             }
-            if ((item->kind == 0x2E || item->kind == 0x2F) && context->timers[0] < 300) {
+            if ((item->kind == ITEM_JIGEN_BAKUDAN_SMALL || item->kind == ITEM_JIGEN_BAKUDAN_BIG) && context->timers[0] < 300) {
                 unsigned int interval = (context->timers[0] / 60) * 3 + 3;
                 if (context->timers[0] % interval < 2)
                     GetSpawnPosition((Vec *)&item->sprite.r, 2.0f, 1.0f, 1.0f);
@@ -667,17 +618,17 @@ void GabyouItem_Dispatch_2Eto31(ItemObject *item)
     Matrix4 jointMatrix, rotationMatrix;
     Vec effectPosition, cameraEffectPosition, cameraOffset;
     switch (item->state) {
-    case 0:
+    case ITEM_STATE_SPAWN:
         switch (item->kind) {
-        case 0x2E: SpriteSlot_InitNonLoop(&item->sprite, 0x30); break;
-        case 0x2F: SpriteSlot_InitNonLoop(&item->sprite, 0x32); break;
-        case 0x30: SpriteSlot_InitNonLoop(&item->sprite, 0x34); break;
-        case 0x31: SpriteSlot_InitNonLoop(&item->sprite, 0x36); break;
+        case ITEM_JIGEN_BAKUDAN_SMALL: SpriteSlot_InitNonLoop(&item->sprite, 0x30); break;
+        case ITEM_JIGEN_BAKUDAN_BIG: SpriteSlot_InitNonLoop(&item->sprite, 0x32); break;
+        case ITEM_HANDLE_KIN: SpriteSlot_InitNonLoop(&item->sprite, 0x34); break;
+        case ITEM_MEMAI_KIN: SpriteSlot_InitNonLoop(&item->sprite, 0x36); break;
         }
         item->sprite.flags = 4;
         switch (item->kind) {
-        case 0x2E:
-        case 0x2F:
+        case ITEM_JIGEN_BAKUDAN_SMALL:
+        case ITEM_JIGEN_BAKUDAN_BIG:
             for (int i = 0; i < 2; ++i) {
                 context->children[i] = ItemObject_AllocFromPool(ItemObject_NullTick);
                 if (context->children[i]) {
@@ -687,7 +638,7 @@ void GabyouItem_Dispatch_2Eto31(ItemObject *item)
                 }
             }
             break;
-        case 0x30:
+        case ITEM_HANDLE_KIN:
             context->children[0] = ItemObject_AllocFromPool(ItemObject_NullTick);
             if (context->children[0]) {
                 SpriteSlot_InitNonLoop(&context->children[0]->sprite, 0x35);
@@ -695,41 +646,41 @@ void GabyouItem_Dispatch_2Eto31(ItemObject *item)
                 context->children[0]->sprite.flags = 4;
             }
             break;
-        case 0x31:
+        case ITEM_MEMAI_KIN:
             context->effect = (DrawEffect *)DrawEffect_SpawnDirect((void *)Effect_TwoChild_Res3C_3D_Init);
             if (context->effect) Effect_TwoChild_Res3C_3D_Init(context->effect);
             break;
         }
         item->hitPriority = 3;
         item->hitState = 0;
-        item->state = 1;
-        item->step = 0;
-    case 1:
-        GabyouItem_Tick_HeldAndHoming_2Eto31(item, (ItemWorkCommon *)context);
+        item->state = ITEM_STATE_ACTIVE;
+        item->step = ITEM_STEP_SETUP;
+    case ITEM_STATE_ACTIVE:
+        GabyouItem_Tick_HeldAndHoming_2Eto31(item, context);
         break;
-    case 2:
+    case ITEM_STATE_REACT:
         switch (item->mode) {
-        case 1: GabyouItem_OnHitFlush_2Eto31(item, (ItemWorkCommon *)context); break;
+        case 1: GabyouItem_OnHitFlush_2Eto31(item, context); break;
         case 3: GabyouItem_TetherToKart(item, context); break;
-        case 4: GabyouItem_OnHitFlush_2Eto31(item, (ItemWorkCommon *)context); break;
+        case 4: GabyouItem_OnHitFlush_2Eto31(item, context); break;
         case 6: GabyouItem_OrbitBack(item, context); break;
-        case 7: GabyouItem_OnHitFlush_2Eto31(item, (ItemWorkCommon *)context); break;
-        case 9: GabyouItem_OnImpactTick_2Eto31(item, (ItemWorkCommon *)context); break;
-        case 5: GabyouItem_OnImpactTick_2Eto31(item, (ItemWorkCommon *)context); break;
+        case 7: GabyouItem_OnHitFlush_2Eto31(item, context); break;
+        case 9: GabyouItem_OnImpactTick_2Eto31(item, context); break;
+        case 5: GabyouItem_OnImpactTick_2Eto31(item, context); break;
         case 0:
-            if (!context->u00.impactReady) GabyouItem_OnHitFlush_2Eto31(item, (ItemWorkCommon *)context);
-            else if (item->kind == 0x2E || item->kind == 0x2F)
-                GabyouItem_OnImpactTick_2Eto31(item, (ItemWorkCommon *)context);
-            else GabyouItem_OnHitFlush_2Eto31(item, (ItemWorkCommon *)context);
+            if (!context->u00.impactReady) GabyouItem_OnHitFlush_2Eto31(item, context);
+            else if (item->kind == ITEM_JIGEN_BAKUDAN_SMALL || item->kind == ITEM_JIGEN_BAKUDAN_BIG)
+                GabyouItem_OnImpactTick_2Eto31(item, context);
+            else GabyouItem_OnHitFlush_2Eto31(item, context);
             break;
         case 2: break;
         case 8: break;
         }
         break;
-    case 3:
+    case ITEM_STATE_DONE:
         switch (item->kind) {
-        case 0x2E:
-        case 0x2F:
+        case ITEM_JIGEN_BAKUDAN_SMALL:
+        case ITEM_JIGEN_BAKUDAN_BIG:
             SpriteSlot_Container_Free(context->children[0]);
             SpriteSlot_Container_Free(context->children[1]);
             context->children[0] = 0;
@@ -737,11 +688,11 @@ void GabyouItem_Dispatch_2Eto31(ItemObject *item)
             if (context->effect) context->effect->finished = 1;
             context->effect = 0;
             break;
-        case 0x30:
+        case ITEM_HANDLE_KIN:
             SpriteSlot_Container_Free(context->children[0]);
             context->children[0] = 0;
             break;
-        case 0x31:
+        case ITEM_MEMAI_KIN:
             if (context->effect) context->effect->finished = 1;
             context->effect = 0;
             break;
@@ -754,8 +705,8 @@ void GabyouItem_Dispatch_2Eto31(ItemObject *item)
     SpriteSlot_SetTransform(&item->sprite, item->position, item->rotation, item->scale);
     SpriteSlot_TickAnim(&item->sprite);
     switch (item->kind) {
-    case 0x2E:
-    case 0x2F: {
+    case ITEM_JIGEN_BAKUDAN_SMALL:
+    case ITEM_JIGEN_BAKUDAN_BIG: {
         unsigned int seconds = context->timers[0] / 60;
         if (context->timers[0] != 0) ++seconds;
         ones = seconds % 10;
@@ -763,16 +714,16 @@ void GabyouItem_Dispatch_2Eto31(ItemObject *item)
         for (childIndex = 0; childIndex < 2; ++childIndex) {
             int i = childIndex;
             if (context->children[i]) {
-                if (item->kind == 0x2E) {
+                if (item->kind == ITEM_JIGEN_BAKUDAN_SMALL) {
                     if (i == 0) JointByName_GetMatrix4x4Transposed(&jointMatrix, &item->sprite, "bom_small2_right_time_joint");
                     else JointByName_GetMatrix4x4Transposed(&jointMatrix, &item->sprite, "bom_small2_left_time_joint");
                 } else {
                     if (i == 0) JointByName_GetMatrix4x4Transposed(&jointMatrix, &item->sprite, "item_right_time_joint");
                     else JointByName_GetMatrix4x4Transposed(&jointMatrix, &item->sprite, "item_left_time_joint");
                 }
-                Matrix4_Identity(&rotationMatrix);
-                Matrix4_PreMultiplyRotY(3.141592f, &rotationMatrix, &rotationMatrix);
-                Matrix4_Multiply(&jointMatrix, &rotationMatrix, &jointMatrix);
+                Matrix4_Identity(rotationMatrix.m);
+                Matrix4_PreMultiplyRotY(3.141592f, rotationMatrix.m, rotationMatrix.m);
+                Matrix4_Multiply(jointMatrix.m, rotationMatrix.m, jointMatrix.m);
                 DbgScene_CopyMatrix3x4Transpose(context->children[i]->sprite.matrix, &jointMatrix);
                 unsigned int digit = ones;
                 if (i != 0) digit = tens;
@@ -788,14 +739,14 @@ void GabyouItem_Dispatch_2Eto31(ItemObject *item)
             }
         }
         if (context->effect) {
-            if (item->kind == 0x2E) JointByName_GetWorldPosition(&effectPosition, &item->sprite, "bom_small2_effect_joint");
+            if (item->kind == ITEM_JIGEN_BAKUDAN_SMALL) JointByName_GetWorldPosition(&effectPosition, &item->sprite, "bom_small2_effect_joint");
             else JointByName_GetWorldPosition(&effectPosition, &item->sprite, "item_null2_joint");
             if (item->sprite.animated) VfxEffect_UpdateTwoChildSpinAndSound_Helper(context->effect, effectPosition, item->scale, item->sprite.alpha);
             else VfxEffect_UpdateTwoChildSpinAndSound_Helper(context->effect, effectPosition, item->scale, 0.0f);
         }
         break;
     }
-    case 0x30:
+    case ITEM_HANDLE_KIN:
         if (context->children[0]) {
             JointByName_GetLocalMatrix4x3(context->children[0]->sprite.matrix, &item->sprite, "item_handle_joint");
             Vec3_Copy(&context->children[0]->position, &item->position);
@@ -805,7 +756,7 @@ void GabyouItem_Dispatch_2Eto31(ItemObject *item)
             SpriteSlot_TickAnim(&context->children[0]->sprite);
         }
         break;
-    case 0x31:
+    case ITEM_MEMAI_KIN:
         if (context->effect) {
             JointByName_GetWorldPosition(&cameraEffectPosition, &item->sprite, "item_center_joint");
             Vec3_Subtract_DestFirst(&cameraOffset, &cameraEffectPosition, (Vec *)(&g_drawEffectCamera.eye));

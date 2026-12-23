@@ -12,9 +12,10 @@ void *AllocArray(unsigned long);
 extern "C" {
 #include "game/speed_curves.h"
 }
-extern "C" const char kPacnflowerModelFile[0x13] = "MRA_pacnflower.dat";
+/* The two model files the ctor picks from by cup (.sdata). */
+extern "C" const char *g_pacnflowerModelName = "MRA_pacnflower.dat";
 extern "C" const Vec sPacnflowerPos[2] = {{1864.099f, -209.3f, -4210.87f}, {1405.807f, -209.3f, -3928.47f}};
-extern "C" const char kPacnModelFile[0xD] = "DKA_pacn.dat";
+extern "C" const char *g_pacnModelName = "DKA_pacn.dat";
 extern "C" const float sPacnflowerRot[2] = {0.0f, 3.1415927f};
 extern "C" const Vec sPacnPos[5] = {
     {41.6475f, 125.9721f, -2110.49f},
@@ -24,9 +25,6 @@ extern "C" const Vec sPacnPos[5] = {
     {205.2887f, 1.6334f, -1755.09f},
 };
 extern "C" const float sPacnRot[5] = {0.6200003f, 0.069999926f, -0.6099996f, 2.8231854f, -2.219989f};
-/* The two model files the ctor picks from by cup (.sdata). */
-extern "C" void *g_pacnflowerModelName = (void *)kPacnflowerModelFile;
-extern "C" void *g_pacnModelName = (void *)kPacnModelFile;
 
 
 extern "C" {
@@ -36,7 +34,7 @@ void MemoryManager_TimedFree(void *p);
 }
 
 clPacnflower::clPacnflower() {
-    void *resource;
+    const char *resource;
     DebugPrintf(" CreateMapEffect : clPacnflower\n");
     model = 0;
     radius = 0.0f;
@@ -67,7 +65,7 @@ clPacnflower::clPacnflower() {
         break;
     }
     if (!resource || !pos || !rot || count == 0) return;
-    model = new clNormal3D((const char *)resource,0);
+    model = new clNormal3D(resource,0);
     clNormal3D_SetAnimLoop(model,0.0f,0,1.0f,0.0f,0.0f);
     frames = (ObjViewFrame *)AllocArray(count * sizeof(ObjViewFrame));
     for (int i=0; i<count; i++) {
@@ -162,7 +160,6 @@ void clPacnflower::Update() {
 
 extern "C" {
 extern unsigned char Cull_SphereVisible(Vec *p, float radius);
-extern void Object_SetAnimFrame(void *model, float v);
 extern void clNormal3D_Exec(void *model);
 extern void Object_SetJObjPositionVec(void *model, Vec *p);
 extern void Object_SetJObjRotationY(void *model, float r);
@@ -182,7 +179,7 @@ void clPacnflower::Draw() {
         p.z = src->z;
         p.y = p.y + yoff;
         if (Cull_SphereVisible(&p, radius)) {
-            Object_SetAnimFrame(model, frames[i].time);
+            model->SetAnimFrame(frames[i].time);
             clNormal3D_Exec(model);
             Object_SetJObjPositionVec(model, &pos[i]);
             Object_SetJObjRotationY(model, rot[i]);

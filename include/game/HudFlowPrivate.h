@@ -1,7 +1,9 @@
 #ifndef GAME_HUDFLOWPRIVATE_H
 #define GAME_HUDFLOWPRIVATE_H
+#include "game/ItemDisplay.h"
 
 #include "game/clsound/ClSound.h"
+#include "game/GameIds.h"
 struct HudDeleteView { virtual ~HudDeleteView(); };
 #include "game/types/clSceneInterface.h"
 struct HudRoot {
@@ -19,10 +21,20 @@ extern "C" {
 extern int g_cupId, g_roundIndex;
 extern unsigned char g_raceEnded, g_continueChosen;
 #include "game/types/FlashFx.h"
-void *ItemDisplay_GetOrCreate(); void ItemDisplay_Stop(void *);
+
 clSceneInterface *clCSSceneAccolade_Create(); clSceneInterface *clCSSceneGetTitle_Create(); clSceneInterface *clCSSceneCoinMilage_Create(); clSceneInterface *clCSSceneGetRace_Create(); clSceneInterface *clRsContinueGP_Create(); clSceneInterface *clCSSceneEnding_Create(int);
 void SetTableVariant(int); unsigned char has_title_changed();
 void MemoryManager_TimedFree(void *);
 }
+/* The result screens' music: the system-select stream, started at its
+ * configured volume, unless it is already playing. */
+static inline void ResultBgm_Play() {
+    ClSound_PlayBgmStream(BGM_SYS_SLT, 0);
+    clStream_setVolume(BGM_SYS_SLT, ClSound_GetBgmVolume());
+}
+static inline void ResultBgm_Ensure() {
+    if (!clStream_IsPlaying(BGM_SYS_SLT)) ResultBgm_Play();
+}
+
 #endif
 

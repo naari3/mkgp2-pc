@@ -11,7 +11,7 @@ struct clCGameMR : clCGame {
     virtual void Draw();
     virtual ~clCGameMR();
     float *courseData;
-    Destroyable *car;
+    struct clCarObject *car;
     LakituStart *lakitu;
     CourseEnvironment *environment;
     clCamera *scene;
@@ -19,7 +19,7 @@ struct clCGameMR : clCGame {
     clShadow *shadow;
     HSD_LObj *lights;
     int x28;
-    void *hud;
+    struct HudManager *hud;
     unsigned char active, bgmOn, finished, goalReached;
     int state, x38;
     SuikaBallObj *suikaBall;

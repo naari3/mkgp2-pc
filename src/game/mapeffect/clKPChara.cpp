@@ -12,6 +12,7 @@
  * lists and vtables.
  */
 #include "game/types/clMapEffectParts.h"
+#include "game/GameIds.h"
 #include "game/types/clNormal3D.h"
 #include "game/types/clKPCharaData.h"
 #include "game/types/CoursePropResource.h"
@@ -23,7 +24,6 @@ typedef float Mtx[3][4];
 
 extern "C" {
 unsigned char Cull_SphereVisible(Vec3f *, float);
-void Object_SetAnimFrame(void *, float);
 void clNormal3D_Exec(void *);
 void Object_SetJObjPositionVec(void *, const Vec3f *);
 void Object_SetJObjRotationY(void *, float);
@@ -94,7 +94,7 @@ inline void clKPCharaData_NokoPata::Update() {
     float nt;
     for (i = 0; i < 8; i++) {
         k = GetKartSlotKartVariant(i);
-        if (k != 0 && k->chara == 4) {
+        if (k != 0 && k->chara == CHARA_BOWSER) {
             v.x = (*KartDriver_GetKartRootMtx(k))[0][3];
             v.y = (*KartDriver_GetKartRootMtx(k))[1][3];
             v.z = (*KartDriver_GetKartRootMtx(k))[2][3];
@@ -214,7 +214,7 @@ void clKPChara::Draw() {
         pos.z = d->position.z;
         pos.y = pos.y + sKinds[d->kind].height;
         if (Cull_SphereVisible(&pos, sKinds[d->kind].radius)) {
-            Object_SetAnimFrame(models[d->kind], node->frame);
+            models[d->kind]->SetAnimFrame(node->frame);
             clNormal3D_Exec(models[d->kind]);
             Object_SetJObjPositionVec(models[d->kind], &d->position);
             Object_SetJObjRotationY(models[d->kind], d->yaw);

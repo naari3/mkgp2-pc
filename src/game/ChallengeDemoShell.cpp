@@ -12,8 +12,8 @@ extern "C" {
 const char *g_challengeDemoDKFile = "challenge_demo_DK.dat";
 const char *g_challengeDemoDKPlayerJoint = "DK_challenge_demo_player_set_joint";
 int sprintf(char *s, const char *format, ...);
-void KartMovement_EquipItem(DemoDriver *driver, int item);
-unsigned char RenderObj_UseItem(DemoDriver *driver, unsigned char a, unsigned char b);
+void KartMovement_EquipItem(KartDriver *driver, int item);
+unsigned char RenderObj_UseItem(KartDriver *driver, unsigned char a, unsigned char b);
 void *DrawEffect_SpawnWithDescriptor(unsigned char type, const Vec *pos);
 }
 
@@ -68,7 +68,7 @@ clCGameDemoDK::~clCGameDemoDK() {
     delete normal;
     delete shells;
     delete tornado;
-    KartDriver_Dtor(driver, 1);
+    delete driver;
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
     ClRomTable_PurgeAll();
@@ -87,7 +87,7 @@ int clCGameDemoDK::Update() {
             return 0xF;
         }
     }
-    Object_SetAnimFrame(normal, time);
+    normal->SetAnimFrame(time);
     clNormal3D_Exec(normal);
     {
         clACamera *s = scene;
@@ -98,7 +98,7 @@ int clCGameDemoDK::Update() {
         }
     }
     scene->Tick(-1.0f);
-    Object_SetAnimFrame(shells, time);
+    shells->SetAnimFrame(time);
     clNormal3D_Exec(shells);
     Vec prev;
     prev.x = matrix[0][3];
@@ -150,7 +150,7 @@ int clCGameDemoDK::Update() {
     }
     if (100.0f == time) {
         RenderObj_UseItem(driver, 0, 0);
-        ((KartDriver *)driver)->itemResult = -1;
+        driver->itemResult = -1;
     }
     CObj_GetEyePosition(scene, &eye);
     CObj_GetInterest(scene, &target);
@@ -166,7 +166,7 @@ void clCGameDemoDK::Draw() {
     if (scene->Ready() == 1) {
         clDrawMan_Buckets_Reset(GetDrawMan());
         TransparentDraw_SortAndDispatch();
-        CObj_DebugVizPathFlush(scene);
+        scene->DebugFlush();
         SceneFog_Apply();
         Object_RenderJObjTree(normal, 7);
         Object_RenderJObjTree(shells, 7);

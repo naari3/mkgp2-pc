@@ -1,4 +1,5 @@
 #define STRIPPED_HEADER_FUNCTION HudFlow_StrippedHeaderFunction
+#include "game/ItemDisplay.h"
 #include "game/types/StrippedHeaderFunction.h"
 #include "game/GameIds.h"
 #include "game/types/clResultType00.h"
@@ -17,22 +18,22 @@ clResultType00::~clResultType00() {}
 void clResultType00::Enter(unsigned int state) {
     clResultType00 *self=this;
     if (!self->child) {
-        RoundResult_UpdateShowResult(RoundResult_GetInstance());
+        (RoundResult_GetInstance())->UpdateShowResult();
         switch (state) {
         case RESULT_ACCOLADE:
-            if (!clStream_IsPlaying(BGM_SYS_SLT)) { ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); }
+            ResultBgm_Ensure();
             self->child=clCSSceneAccolade_Create(); break;
         case RESULT_GET_TITLE:
-            if (!clStream_IsPlaying(BGM_SYS_SLT)) { ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); }
+            ResultBgm_Ensure();
             g_flashFx->Show(); self->child=clCSSceneGetTitle_Create(); break;
         case RESULT_COIN_MILAGE:
-            if (!clStream_IsPlaying(BGM_SYS_SLT)) { ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); }
+            ResultBgm_Ensure();
             g_flashFx->Show(); self->child=clCSSceneCoinMilage_Create(); break;
         case RESULT_GET_RACE:
-            if (!clStream_IsPlaying(BGM_SYS_SLT)) { ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); }
+            ResultBgm_Ensure();
             self->child=clCSSceneGetRace_Create(); break;
         case RESULT_CONTINUE:
-            if (!clStream_IsPlaying(BGM_SYS_SLT)) { ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); }
+            ResultBgm_Ensure();
             g_flashFx->Restart(); self->child=clRsContinueGP_Create(); break;
         case RESULT_ENDING: self->child=clCSSceneEnding_Create(RoundResult_GetInstance()->ending); break;
         case RESULT_GAME_OVER:
@@ -60,10 +61,10 @@ void clResultType00::Leave(unsigned int state) {
             g_flashFx->Hide(); break;
         case RESULT_GET_RACE: self->state=RESULT_CONTINUE; g_flashFx->Show(); break;
         case RESULT_CONTINUE:
-            g_flashFx->FadeOut(); ItemDisplay_Stop(ItemDisplay_GetOrCreate());
+            g_flashFx->FadeOut(); ItemDisplay_GetOrCreate()->Stop();
             if (!g_continueChosen) self->state=RESULT_GAME_OVER; else self->state=RESULT_NONE; break;
         case RESULT_ENDING:
-            ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); self->state=RESULT_CONTINUE; break;
+            ResultBgm_Play(); self->state=RESULT_CONTINUE; break;
         case RESULT_GAME_OVER: self->state=RESULT_NONE; break;
         }
         if (self->state == RESULT_NONE && clStream_IsPlaying(BGM_SYS_SLT)) clStream_stop(BGM_SYS_SLT);

@@ -3,7 +3,7 @@
 
 /*
  * clCSPartsPlatform (RTTI): the podium of the award ceremony with up to six
- * posing drivers (game/PodiumPose.c). 0x48 bytes. The accolade scene and
+ * posing drivers (game/PodiumPose.cpp). 0x48 bytes. The accolade scene and
  * the ending's clAccoladeTask build one and place the drivers with
  * Spawn().
  */
@@ -11,13 +11,13 @@
 
 struct clNormal3D;
 struct clCamera;
-struct SceneModel;
+struct LObjList;
 struct PoseChar;
 
 struct clCSPartsPlatform : clCSPartsInerface {
     clNormal3D *stage;
     clCamera *cam;
-    SceneModel *lights;
+    LObjList *lights;
     PoseChar *chars[6];
     int timer;
     int state;              /* 5 when the ceremony is over (IsDone) */
@@ -28,7 +28,7 @@ struct clCSPartsPlatform : clCSPartsInerface {
     virtual void Start();
     virtual void Update();
     virtual void Render();
-    int IsDone();
+    bool IsDone();
     unsigned char Spawn(int slot, int kind);
 };
 

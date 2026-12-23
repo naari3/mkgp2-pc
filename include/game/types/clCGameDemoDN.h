@@ -5,13 +5,13 @@
 
 struct clACamera;
 struct clNormal3D;
-struct DemoDriver;
+struct KartDriver;
 struct TornadoEffect;
 struct HSD_JObj;
 typedef float Mtx[3][4];
 
 
-#include "game/types/PtrVec.h"
+#include <vector>
 
 #define CLMAPEFFECTPARTS_DTOR_EXTERN
 #include "game/types/clMapEffectParts.h"
@@ -23,12 +23,12 @@ struct clCGameDemoDN : clCGameDemo {
     clACamera *scene;
     int drawHandle;
     clNormal3D *normal;
-    DemoDriver *driver;
+    KartDriver *driver;
     TornadoEffect *tornado;
     Mtx matrix;
     HSD_JObj *joint;
-    PtrVec<clMapEffectParts *> objs; /* clDNFlash, clDNLensflare, clDNStartCamera */
-    PtrVec<clNormal3D *> models;
+    std::vector<clMapEffectParts *> objs; /* clDNFlash, clDNLensflare, clDNStartCamera */
+    std::vector<clNormal3D *> models;
     clCGameDemoDN();
     virtual int Update();
     virtual void Draw();

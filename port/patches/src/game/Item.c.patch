@@ -1,6 +1,6 @@
 --- a/src/game/Item.c
 +++ b/src/game/Item.c
-@@ -240,7 +240,11 @@ int Item_OrbitAnchorKart(ItemObject *self, Vec *off, void *keep, float dYaw, flo
+@@ -220,7 +220,11 @@ int Item_OrbitAnchorKart(ItemObject *self, Vec *off, void *keep, float dYaw, flo
  ItemObject *anchor;
  int lost;
  if (self == 0) {

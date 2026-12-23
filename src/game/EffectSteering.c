@@ -278,12 +278,7 @@ static inline void ESSetVibration(EffectSteering *s, float v)
 }
 
 
-
 #include "game/Debug.h"
-extern "C" void KartItem_ResetStrPcbToIdle(void *owner);
-extern "C" float StrPcb_GetIntensityScale(void *pcb);
-extern "C" void KartItem_SetStrPcbForceLevel(void *kart, float value);
-extern "C" void KartItem_SetStrPcbDamperLevel(void *kart, float value);
 
 /* --- extern decls: sda21-referenced data --- */
 
@@ -335,7 +330,6 @@ void clActionDelay::Reset() { /* 0x8005B43C size:0x54 */
 }
 
 
-
 extern "C" int EffectSteering_InitForScale(EffectSteering *self, float duration, float value) {
     if (!EffectSteering_InitStandard(self, 8, duration)) return 0;
     self->scale.p->scale = value;
@@ -353,10 +347,6 @@ extern "C" int EffectSteering_InitForShake(EffectSteering *self, float duration,
     shake->counter.Restart(shake->period / 2);
     return 1;
 }
-
-
-
-
 
 
 void clActionShake::Reset() { /* 0x8005B880 size:0x4C */
@@ -384,10 +374,6 @@ extern "C" int EffectSteering_InitForSplit(EffectSteering *self, int value, floa
 }
 
 
-
-
-
-
 void clActionSplit::Reset() { /* 0x8005BAB0 size:0x50 */
     EffectSteering *s = owner;
     KartItem_ResetStrPcbToIdle(s->owner);
@@ -395,8 +381,6 @@ void clActionSplit::Reset() { /* 0x8005BAB0 size:0x50 */
     value = 0;
     timer = 0;
 }
-
-
 
 
 extern "C" void EffectSteering_SetInputViscosityTarget(EffectSteering *self, float value) {
@@ -454,15 +438,11 @@ extern "C" int EffectSteering_InitForVibrate_Sub(EffectSteering *self, float dur
 }
 
 
-
-
-
 void clActionVibrate::Reset() { /* 0x8005C0C4 size:0x38 */
     EffectSteering *s = owner;
     KartItem_ResetStrPcbToIdle(s->owner);
     s->force = 0.0f;
 }
-
 
 
 extern "C" int EffectSteering_InitForVibrate(EffectSteering *self, float duration,
@@ -535,7 +515,8 @@ inline unsigned char clActionSplit::SetValue(int v)
 void clActionDelay::Step() {
     /* fakematch (volatile): a volatile out keeps the 0.0f store and the popped
      * value on the stack; plain, the inlined Pop keeps out in a register.
-     * natural: float out = 0.0f; ring.Pop(&out); */
+     * natural: float out = 0.0f; ring.Pop(&out);
+     * (260 bytes for 280; the same with `Pop(float &out)`, tried 12-23.) */
     volatile float out = 0.0f;
 
     ring.Pop((float *)&out);

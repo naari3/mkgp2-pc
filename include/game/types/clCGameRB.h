@@ -3,14 +3,14 @@
 
 #include "game/types/clCGame.h"
 
-struct CarObject; struct ChallengeGoalCamera; struct CourseEnvironment; struct HSD_LObj; struct LakituStart; struct clObjCollChecker; struct PathManager; struct RIRival; struct RaceHud; struct clCamera; struct clJobRunner; struct clShadow;
+struct clCarObject; struct ChallengeGoalCamera; struct CourseEnvironment; struct HSD_LObj; struct LakituStart; struct clObjCollChecker; struct PathManager; struct RIRival; struct HudManager; struct clCamera; struct clJobRunner; struct clShadow;
 
 /* The RB rival-run challenge (src/game/RivalRun.cpp). */
 struct clCGameRB : clCGame {
     virtual int Update();
     virtual void Draw();
     virtual ~clCGameRB();
-    CarObject *car;           /* 0x08 */
+    clCarObject *car;         /* 0x08 */
     LakituStart *lakitu;      /* 0x0C */
     CourseEnvironment *environment; /* 0x10 */
     clCamera *scene;            /* 0x14 */
@@ -18,7 +18,7 @@ struct clCGameRB : clCGame {
     clShadow *shadow;           /* 0x1C */
     HSD_LObj *lights;           /* 0x20 */
     PathManager *participants; /* 0x24 */
-    RaceHud *hud;                 /* 0x28 */
+    HudManager *hud;                 /* 0x28 */
     clObjCollChecker *collision;   /* 0x2C */
     RIRival *rival;             /* 0x30 */
     unsigned char active;       /* 0x34 */

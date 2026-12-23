@@ -1,5 +1,10 @@
 extern "C" {
 #include "game/misc3d/Draw2D.h"
+#include "game/SpriteGroupCreate.h"
+#include "game/CourseTables.h"
+#include "game/GetTextureByIdAndLang.h"
+#include "game/TextRenderer_Draw.h"
+#include "game/MiniGame.h"
 #include "game/GameIds.h"
 /* --- owned .rodata 0x80360498..0x803604F8 (tools/own_data.py) --- */
 extern const int g_resultCupModelRes[8][2] = { 2720, 2721, 2692, 2693, 2678, 2679, 2734, 2735, 2706, 2707, 2752, 2753, 2772, 2773, 2762, 2763 };
@@ -20,18 +25,10 @@ typedef float Mtx[3][4];
 #include "game/types/TextManager.h"
 
 extern "C" {
-extern int g_cupId;
+#include "game/clGame.h"
 extern void PreloadResource(int resId);
 extern void ReleaseResource(int resId);
-extern void SpriteAnimHandle_Destroy(void *h, int flag);
 extern void SpriteHandle_Destroy(int h);
-extern void SpriteGroup_CreateOrInit(void *out, const char *name, int mode, float a, float b);
-extern void TexMgr_SetTexture(void *self, const char *fmt, ...);
-extern void TexMgr_Apply(void *self);
-extern const char *GetTextureByIdAndLang(int id, int lang);
-extern int Cup_GetName(int id, int lang);
-extern void *TextRenderer_GetInstance(void);
-extern void TextRenderer_Draw(void *p, void *tm, int n);
 }
 
 #include "game/types/InputPlayer.h"
@@ -43,16 +40,9 @@ inline ResCtrl::~ResCtrl() {}
 extern "C" {
 extern void SpriteHandle_DrawOnce(void *res, int n);
 extern const char *Course_GetTexture(int cup, int line, int lang);
-extern unsigned char IsCardValid(void);
-extern int MiniGame_GetTimerValue(void);
-extern const float *MiniGame_GetCourseData(void);
-extern void TexMgr_SetPos(void *tm, float x, float y);
-extern void TexMgr_SetAlign(void *tm, int on);
-extern void TexMgr_SetScale(void *tm, float sx, float sy);
-extern void TexMgr_ApplyAlign(void *tm);
 extern int sprintf(char *buf, const char *fmt, ...);
 extern unsigned long strlen(const char *s);
-extern void SpriteAnimParamBlock_Reload(void *p, int id);
+
 extern void clMnPedalSprTask_Close(void *h);
 extern void SpriteAnimHandle_Flush(void *p);
 extern void SpriteAnimParamBlock_SetAnimParamCached(void *p, int id, int v);
@@ -67,7 +57,7 @@ extern BackupData g_backupData;
 extern const float g_pedalPromptX, g_pedalPromptY;
 }
 
-/* Sprite group ids of the trophy and its two halves (ResultFxScene.c reads
+/* Sprite group ids of the trophy and its two halves (ResultFxScene.cpp reads
  * them too). */
 extern "C" {
 int sResultFxGroup0Id = 126;
@@ -97,8 +87,10 @@ extern "C" HandleF *clMnPedalSprTask_Create(int a, int obj, int b);
 #include "game/types/SpriteRef.h"
 
 /* The cup trophy shown on the result screen. */
+#include "game/SpriteAnimHandle_private.h"
 #include "game/types/clCSPartsChallenge.h"
 #include "game/BootDispatcher.h"
+#include "game/InputButtons.h"
 
 /* Deferred unit: the definitions run from the last function in the binary
  * (the constructor) to the first (Draw). */
@@ -125,9 +117,9 @@ clCSPartsChallenge::clCSPartsChallenge() {
     PreloadResource(0x14F5);
     PreloadResource(0x1CDA);
     PreloadResource(0x1CDD);
-    SpriteGroup_CreateOrInit(&anims[0], (const char *)&sResultFxGroup0Id, 0, 320.0f, 120.0f);
-    SpriteGroup_CreateOrInit(&anims[2], (const char *)&sResultFxGroup2Id, 1, 302.0f, 120.0f);
-    ((SpriteRef *)anims[2])->spr->alpha = 0.0f;
+    SpriteGroup_CreateOrInit(&anims[0], &sResultFxGroup0Id, 0, 320.0f, 120.0f);
+    SpriteGroup_CreateOrInit(&anims[2], &sResultFxGroup2Id, 1, 302.0f, 120.0f);
+    anims[2]->sprite->alpha = 0.0f;
     sprite = 0;
     PreloadResource(0x14E5);
     PreloadResource(0x1CDA);
@@ -152,7 +144,7 @@ clCSPartsChallenge::~clCSPartsChallenge() {
     }
     for (i = 0; i < 3; i++) {
         if (anims[i]) {
-            SpriteAnimHandle_Destroy(anims[i], 1);
+            delete anims[i];
             anims[i] = 0;
         }
     }
@@ -177,7 +169,7 @@ void clCSPartsChallenge::Update() {
     }
     pressed = 0;
     if (state == 1 || state == 6) {
-        if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x100) ||
+        if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(INPUT_ACCEL) ||
             InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x2000)) {
             SetRumbleMode(0, 1, 1);
             pressed = 1;
@@ -191,7 +183,7 @@ void clCSPartsChallenge::Update() {
     case 0:
         u = t / 15.0f;
         done = (int)(128.0f * u);
-        ((SpriteRef *)anims[2])->spr->alpha = u;
+        anims[2]->sprite->alpha = u;
         if ((t += 1.0f) > 15.0f) {
             state++;
             t = 0.0f;
@@ -199,7 +191,7 @@ void clCSPartsChallenge::Update() {
         break;
     case 1:
         if (0.0f == t) {
-            SpriteAnimParamBlock_Reload(anims[0], 0x1BC);
+            anims[0]->Reload(0x1BC);
             if (handle) {
                 handle->Stop();
             }
@@ -227,7 +219,7 @@ void clCSPartsChallenge::Update() {
             done = 0;
             state++;
             t = 0.0f;
-            SpriteGroup_CreateOrInit(&anims[1], (const char *)&sResultFxGroup1Id, 0, 320.0f, 240.0f);
+            SpriteGroup_CreateOrInit(&anims[1], &sResultFxGroup1Id, 0, 320.0f, 240.0f);
             SoundMgr_Play(0x1A);
             int idx = cup - 1;
             SpriteAnimParamBlock_SetAnimParamCached(anims[1], 0xA9C, g_resultCupModelRes[idx][0]);
@@ -274,7 +266,7 @@ void clCSPartsChallenge::Update() {
     t3 += 1.0f;
     for (i = 0; i < 3; i++) {
         if (anims[i]) {
-            Sprite_AdvanceAnim((Sprite *)(*(void **)anims[i]), 0.0165f);
+            Sprite_AdvanceAnim(anims[i]->sprite, 0.0165f);
         }
     }
     SpriteHandle_RecomputeCull(sprite);
@@ -402,18 +394,18 @@ void clCSPartsChallenge::DrawCaption(float a) {
         s *= 0.85f;
     } else {
         switch (g_cupId) {
-        case 1:
-        case 3:
+        case CUP_MR:
+        case CUP_WC:
             TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1));
             TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1));
             TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1), MiniGame_GetTimerValue());
             break;
-        case 4:
+        case CUP_PC:
             TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1));
             TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1), MiniGame_GetTimerValue());
             TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1));
             break;
-        case 2: {
+        case CUP_DK: {
             const float *cd = MiniGame_GetCourseData();
             if (cd) {
                 n = ((const int *)cd)[1];
@@ -425,7 +417,7 @@ void clCSPartsChallenge::DrawCaption(float a) {
             TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1), MiniGame_GetTimerValue());
             break;
         }
-        case 7: {
+        case CUP_YI: {
             const float *cd = MiniGame_GetCourseData();
             if (cd) {
                 f = cd[0];
@@ -437,7 +429,7 @@ void clCSPartsChallenge::DrawCaption(float a) {
             TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1));
             break;
         }
-        case 8: {
+        case CUP_DN: {
             const float *cd = MiniGame_GetCourseData();
             if (cd) {
                 f = cd[0];
@@ -449,8 +441,8 @@ void clCSPartsChallenge::DrawCaption(float a) {
             TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1));
             break;
         }
-        case 5:
-        case 6:
+        case CUP_KP:
+        case CUP_RB:
             TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1));
             TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1));
             TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1));
@@ -514,7 +506,7 @@ void clCSPartsChallenge::Render() {
     int i;
     for (i = 0; i < 3; i++) {
         if (anims[i]) {
-            SpriteAnim_Draw((Sprite *)(*(void **)anims[i]));
+            SpriteAnim_Draw(anims[i]->sprite);
         }
     }
 }

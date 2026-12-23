@@ -5,7 +5,6 @@
  * countdowns and their text holders).
  */
 
-#include "game/ConfettiField.h"
 #include "game/GameIds.h"
 #include "game/clsound/ClSound.h"
 #include "game/types/VObj.h"
@@ -31,26 +30,15 @@ extern int g_cupId;
 void *GetInputManager(void);
 class clInputInterface *InputMgr_GetPlayer(void *mgr, int idx);
 #include "game/SpriteGroupCreate.h"
-void clCSModel_SetAlpha(void *model, float a);
-void clCSModel_SetRotationY(void *m, float a);
-void clCSModel_SetScale(void *m, float x, float y, float z);
-void clCSModel_SetScreenPos(void *m, float x, float y);
 #include "game/LUT_Trig.h"
 int rand(void);
 extern void CardName_ReleaseTexture();
 #include "game/StrPcbDevice.h"
 int GetCoinCount(void);
-void clCSModel_SetPos(void *m, float x, float y, float z);
-void clCSModel_SetScreenScale(void *m, float a, float b);
 extern "C" void DebugPrintf(const char *, ...);
 extern unsigned long strlen(const char *);
-void clCSModel_SetColor(void *model, float r, float g, float b, float a);
 void PreviewModel_Queue(void *model, int a);
 void clCSResultChallenge_Load(void);
-void clCSResultChallenge_TickHud(class clCSResultChallenge *self);
-extern "C" void ChallengeResultHud_Update(HudResSet *set);
-void ChallengeResultHud_AnimResult(struct HudResSet *o);
-void ChallengeResultHud_AnimExtra(struct HudResSet *o);
 
 }
 
@@ -147,16 +135,16 @@ static inline void HudTail_SetScale(HudResSet *o, float sx, float sy) {
     }
 }
 
-inline void ResTrio_Draw(ResTrio *t, int layer) {
-    SpriteHandle_DrawOnce(&t->res[0], layer);
-    SpriteHandle_DrawOnce(&t->res[1], layer);
-    SpriteHandle_DrawOnce(&t->res[2], layer);
+inline void ResTrio::Draw(int layer) {
+    SpriteHandle_DrawOnce(&this->res[0], layer);
+    SpriteHandle_DrawOnce(&this->res[1], layer);
+    SpriteHandle_DrawOnce(&this->res[2], layer);
 }
 
 inline void HudResSet_Draw(HudResSet *res) {
     int i;
     void *ctx = TextRenderer_GetInstance();
-    ResTrio_Draw(&res->tail, res->layer);
+    (&res->tail)->Draw(res->layer);
     for (i = 0; i < 3; i++) {
         TextRenderer_Draw(ctx, &res->texts[i], res->layer);
     }
@@ -170,10 +158,10 @@ inline void Record_DrawSparks(clCSResultChallenge *self) {
     for (i = 0; i < 5; i++) {
         if (self->sparks[i].life >= 0) {
             float a = 1.0f - self->sparks[i].life / 10.0f;
-            clCSModel_SetScreenPos((self->sparkModel.p), self->sparks[i].x, self->sparks[i].y);
-            clCSModel_SetAlpha((self->sparkModel.p), a);
+            ((self->sparkModel.p))->SetScreenPos(self->sparks[i].x, self->sparks[i].y);
+            ((self->sparkModel.p))->SetAlpha(a);
             float sc = 0.1f * a;
-            clCSModel_SetScale((self->sparkModel.p), sc, sc, sc);
+            ((self->sparkModel.p))->SetScale(sc, sc, sc);
             self->sparkModel.p->Draw();
         }
     }
@@ -181,7 +169,7 @@ inline void Record_DrawSparks(clCSResultChallenge *self) {
 
 /* ASSUMED function boundaries: the steps of Update. The float pool starts
  * with 90 and the int-to-float constant (Record_SpawnSpark), then 180, 0
- * (Record_WaitExit) and 160 (Record_WaitIntro), in front of the HUD
+ * (Record_WaitExit) and 160 (Record_WaitIntro), in front of the HudManager
  * functions' literals; the rise's 60 200 550 30 70 108 0.75 138 stand
  * between ChallengeResultHud_AnimExtra's and Draw's. -inline deferred
  * compiles the file from the bottom up, so these were ordinary functions at
@@ -317,12 +305,12 @@ clCSResultChallenge::clCSResultChallenge(int ly, unsigned char act, int md, int 
     } else {
         counter = CreateCpopFail(layer);
     }
-    clCSModel_SetScreenScale(coinModel.p, 0.0f, 1.0f);
-    clCSModel_SetScale(coinModel.p, 0.1f, 0.1f, 0.1f);
-    clCSModel_SetPos(coinModel.p, sRecordModelPos[0], sRecordModelPos[1], sRecordModelPos[2]);
-    clCSModel_SetScreenScale(sparkModel.p, 0.0f, 1.0f);
-    clCSModel_SetScale(sparkModel.p, 0.1f, 0.1f, 0.1f);
-    clCSModel_SetPos(sparkModel.p, sRecordModelPos[0], sRecordModelPos[1], sRecordModelPos[2]);
+    coinModel.p->SetScreenScale(0.0f, 1.0f);
+    coinModel.p->SetScale(0.1f, 0.1f, 0.1f);
+    coinModel.p->SetPos(sRecordModelPos[0], sRecordModelPos[1], sRecordModelPos[2]);
+    sparkModel.p->SetScreenScale(0.0f, 1.0f);
+    sparkModel.p->SetScale(0.1f, 0.1f, 0.1f);
+    sparkModel.p->SetPos(sRecordModelPos[0], sRecordModelPos[1], sRecordModelPos[2]);
     cx = 320.0f;
     cy = 700.0f;
     rot = 0.0f;
@@ -333,7 +321,7 @@ clCSResultChallenge::clCSResultChallenge(int ly, unsigned char act, int md, int 
 }
 
 clCSResultChallenge::~clCSResultChallenge() {
-    ConfettiField_dtor(confetti, 1);
+    delete confetti;
     counter->Finish();
     CardName_ReleaseTexture();
     ReleaseResource(0x16D8);
@@ -367,7 +355,7 @@ void clCSResultChallenge::Update() {
         Record_Rise(this);
         break;
     case 2:
-        clCSResultChallenge_TickHud(this);
+        TickHud();
         break;
     case 4:
         Record_WaitExit(this);
@@ -389,7 +377,7 @@ void clCSResultChallenge::Update() {
         }
     }
     if (this->active == 1) {
-        ConfettiField_Update(this->confetti);
+        this->confetti->Update();
     }
     this->t += 1.0f;
 }
@@ -406,11 +394,11 @@ void clCSResultChallenge::Draw() {
         this->counter->Draw();
     }
     if (IsCardValid() == 1 && this->active == 1) {
-        ConfettiField_Draw(this->confetti);
+        this->confetti->Draw();
     }
     HudResSet_Draw(this->step.p);
-    clCSModel_SetScreenPos((this->coinModel.p), this->cx, this->cy);
-    clCSModel_SetRotationY((this->coinModel.p), 0.017453292f * this->rot);
+    ((this->coinModel.p))->SetScreenPos(this->cx, this->cy);
+    ((this->coinModel.p))->SetRotationY(0.017453292f * this->rot);
     this->coinModel.p->Draw();
     Record_DrawSparks(this);
 }
@@ -438,8 +426,8 @@ static void Record_Rise(clCSResultChallenge *self) {
     }
 }
 
-extern "C" void ChallengeResultHud_AnimExtra(HudResSet *set) {
-    HudResSet *o = set;
+void HudResSet::AnimExtra() {
+    HudResSet *o = this;
 
     if (o->timer < 20) {
         float t = o->timer / 20.0f;
@@ -478,8 +466,8 @@ extern "C" void ChallengeResultHud_AnimExtra(HudResSet *set) {
     }
 }
 
-extern "C" void ChallengeResultHud_AnimResult(HudResSet *set) {
-    HudResSet *o = set;
+void HudResSet::AnimResult() {
+    HudResSet *o = this;
 
     if (1 == o->timer) {
         SoundMgr_Play(0x71);
@@ -523,8 +511,8 @@ extern "C" void ChallengeResultHud_AnimResult(HudResSet *set) {
     }
 }
 
-extern "C" void ChallengeResultHud_Update(HudResSet *set) {
-    HudResSet *o = set;
+void HudResSet::Update() {
+    HudResSet *o = this;
 
     switch (o->state) {
     case 0:
@@ -552,10 +540,10 @@ extern "C" void ChallengeResultHud_Update(HudResSet *set) {
         }
         break;
     case 2:
-        ChallengeResultHud_AnimExtra(set);
+        this->AnimExtra();
         break;
     case 3:
-        ChallengeResultHud_AnimResult(set);
+        this->AnimResult();
         break;
     case 4: {
         clInputInterface *in = InputMgr_GetPlayer(GetInputManager(), 0);
@@ -579,11 +567,11 @@ extern "C" void ChallengeResultHud_Update(HudResSet *set) {
  * the class destructor (368 bytes instead of 456), or, declared inline, it is
  * generated behind the constructor and not last (docs/thread_tips.md). */
 #pragma auto_inline off
-extern "C" void clCSResultChallenge_TickHud(clCSResultChallenge *self) {
-    ChallengeResultHud_Update(self->step.p);
-    if (self->step.p->state == 5) {
-        self->t = 0.0f;
-        self->state = 4;
+void clCSResultChallenge::TickHud() {
+    this->step.p->Update();
+    if (this->step.p->state == 5) {
+        this->t = 0.0f;
+        this->state = 4;
     }
 }
 #pragma auto_inline reset

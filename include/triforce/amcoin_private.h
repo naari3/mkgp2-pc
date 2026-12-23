@@ -72,8 +72,6 @@ extern CoinEvent Event;
 extern CoinState Coin;
 extern const CoinConfig DefaultConfig;
 extern const CoinTableEntry CoinTable[11];
-extern const char lbl_806DC920[6];
-extern const char lbl_806DC928[8];
 
 char* AmCoin_GetCreditString(u32 slot);
 BOOL AmCoin_PushEvent(u32 type, u32 chute, u32 index, u32 value);

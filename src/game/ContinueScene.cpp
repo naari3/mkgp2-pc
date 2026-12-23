@@ -11,6 +11,7 @@
  * as well and are still ContinueSceneTick.cpp and ContinueSceneDraw.cpp: see
  * docs/thread_tips.md, "RsContinue00.cpp".
  */
+#include "game/ItemDisplay.h"
 #include "game/ChoicePanelClass.h"
 #include "game/GameIds.h"
 #include "game/types/clButtonLamp.h"
@@ -37,22 +38,22 @@ CoinCounter::CoinCounter(int s) : slot(s), timer(0), done(1), window(0) {
 
 CoinCounter::~CoinCounter() {
     if (window) {
-        FlowPanel_Destroy(window, 1);
+        delete window;
     }
 }
 
 void CoinCounter::Show() {
-    MsgParam param;
+    FlowPanelEntry param;
     timer = 0xB4;
     done = 0;
-    param.a = -1;
-    param.b = 0x1CFE;
-    param.c = lbl_806DC020;
-    param.d = ContinueScene_rodata_803F0848;
-    param.e = lbl_806DC020;
-    param.f = 0;
-    param.g = 0;
-    FlowPanel_Open(window, &param);
+    param.resource[0] = -1;
+    param.resource[1] = 0x1CFE;
+    param.text[0] = lbl_806DC020;
+    param.text[1] = ContinueScene_rodata_803F0848;
+    param.text[2] = lbl_806DC020;
+    param.mode = 0;
+    param.state = 0;
+    window->Open(&param);
 }
 
 void CoinCounter::Draw() {
@@ -60,27 +61,27 @@ void CoinCounter::Draw() {
     char buf[0x80];
     int idx;
     int credits = CreditMgr_GetCreditCount(slot);
-    FlowPanel_Update(window, GetInput()->held == 1);
+    window->Update(GetInput()->held == 1);
     if (done != 1) {
         idx = g_backupData.coin ? 1 : 0;
         if (isJapanese() == 0) {
             sprintf(buf, g_continueCreditFormats[idx], credits);
-            FlowPanel_SetText(window, buf, 1);
-            FlowPanel_SetText(window, base + 0x984, 2);
+            window->SetText(buf, 1);
+            window->SetText(base + 0x984, 2);
         } else {
             sprintf(buf, base + 0x998, credits);
-            FlowPanel_SetText(window, base + 0x768, 1);
-            FlowPanel_SetText(window, buf, 2);
+            window->SetText(base + 0x768, 1);
+            window->SetText(buf, 2);
         }
         if (credits <= 0 || window->state == 0) {
-            FlowPanel_Close(window);
+            window->Close();
             done = 1;
         }
     }
 }
 
 void CoinCounter::Update() {
-    FlowPanel_Draw(window);
+    window->Draw();
     if (done == 1) {
         return;
     }
@@ -92,7 +93,7 @@ clRsContinueTask::clRsContinueTask(int id)
     state = 0;
     timer = g_continueTimerStart + 1;
     detail = new ChoicePanel(0, 0, 7);
-    TweenI_Set(fader.p, 0, 0x1E, 0x1E);
+    fader->Set(0, 0x1E, 0x1E);
     state = 1;
     CreditMgr_SetActiveSlot(1);
     counter = new CoinCounter(1);
@@ -148,7 +149,7 @@ void clRsContinueTask::Select() {
     clTimerDisp_SetTime(ItemMsg_Get(), (float)timer / lbl_806DC024);
     UiSE_CountdownTick(timer);
     if (noCred && noCredit != noCred && !started && cursor > 0) {
-        TweenI_Set(fader.p, 0, 0xF, 0xF);
+        fader->Set(0, 0xF, 0xF);
         started = 1;
         state = 3;
     }
@@ -184,7 +185,7 @@ void clRsContinueTask::Select() {
     if (timer <= 0) {
         g_continueChosen = 0;
         if (cursor == 0) {
-            TweenI_Set(fader.p, 0, 0xF, 0xF);
+            fader->Set(0, 0xF, 0xF);
             state = 4;
         } else {
             state = 7;
@@ -237,13 +238,13 @@ confirmed:
             TitleStats_ResetRaceStagingState(log);
         }
     }
-    ItemDisplay_Hide(ItemDisplay_GetOrCreate());
+    ItemDisplay_GetOrCreate()->Hide();
 }
 
 void clRsContinueTask::Cancel() {
     ChoicePanel_Choose(detail, 0, 0);
-    fader.p->Step();
-    if (fader.p->Done()) {
+    fader->Step();
+    if (fader->Done()) {
         cursor = 0;
         state = 2;
     }
@@ -252,10 +253,10 @@ void clRsContinueTask::Cancel() {
 void clRsContinueTask::Confirm() {
     ChoicePanel_Choose(detail, 1, 0);
     ChoicePanel_Close(detail);
-    fader.p->Step();
-    if (fader.p->Done()) {
+    fader->Step();
+    if (fader->Done()) {
         cursor = 1;
         state = 7;
     }
-    ItemDisplay_Hide(ItemDisplay_GetOrCreate());
+    ItemDisplay_GetOrCreate()->Hide();
 }

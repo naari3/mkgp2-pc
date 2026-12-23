@@ -1,18 +1,13 @@
 #include "game/types/ItemObject.h"
+#include "game/types/DrawEffect.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/types/Vec.h"
 
-extern unsigned char *DrawEffect_SpawnDirect(void *fn);
+extern DrawEffect *DrawEffect_SpawnDirect(void *fn);
 extern void TripleBladeRing_Update(void);
-extern float Vec3_PitchTo(void *a, void *b);
-extern float Vec3_HorizontalYawTo(void *a, void *b);
-extern void Matrix4_Identity(float *m);
-extern void Mtx44_Scale_Uniform(float s, float *m, float *src);
-extern void Matrix4_PreMultiplyRotX(float a, float *m, float *src);
-extern void Matrix4_PreMultiplyRotY(float a, float *m, float *src);
-extern void Mtx44_Translate(float *m, float *src, Vec *v);
+#include "game/MathLib.h"
 extern void DbgScene_CopyMatrix3x4Transpose(void *dst, float *src);
-extern void TripleBladeRing_SetWorldYaw(unsigned char *e, void *mtx, float yaw);
+extern void TripleBladeRing_SetWorldYaw(DrawEffect *e, void *mtx, float yaw);
 #include "game/types/CameraView.h"
 #include "game/Item.h"
 #include "game/SpriteSlot.h"
@@ -23,7 +18,7 @@ void Item_Tick_Magnet(ItemObject *self)
 {
     ItemWorkCommon *w = (ItemWorkCommon *)self->work;
     Vec pos;
-    float m[16];
+    float m[4][4];
     Vec *cam;
 
     switch (self->state) {
@@ -45,7 +40,7 @@ void Item_Tick_Magnet(ItemObject *self)
         Matrix4_PreMultiplyRotY(self->rotation.y, m, m);
         pos = self->position;
         Mtx44_Translate(m, m, &pos);
-        DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m);
+        DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m[0]);
         if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
             self->sprite.animated = 0;
         } else {
@@ -60,7 +55,7 @@ void Item_Tick_Magnet(ItemObject *self)
         }
         if (w->launch) {
             if (w->fx) {
-                (w->fx)[0xC9] = 1;
+                w->fx->finished = 1;
             }
             SpriteSlot_Container_Free(self);
         }

@@ -1,4 +1,5 @@
 #include "game/types/clItemBox.h"
+#include "game/clNormal3D.h"
 /*
  * clItemBox: item box objects, the manager's assets and the debris burst with
  * its responder, 0x8005D954..0x8005F5CC (GC/2.6). The .data at 0x803F9C60 holds the
@@ -41,12 +42,6 @@ void *g_itemBoxJointA;
 clNormal3D *g_itemBoxDebrisModel;
 void *g_itemBoxDebrisJoint;
 
-void GXChannel_Bind(GXChannel *channel);
-void GXChannel_Unbind(GXChannel *channel);
-void GXChannel_Dtor(GXChannel *channel, int flag);
-void Object_DtorWithGXSync(void *object, int flag);
-void *ResolveJointByName(void *object, const char *name);
-void JObj_Hide(void *object, void *jobj, int flags);
 void HSD_JObjSetFlags(void *jobj, int flags);
 void *HSD_JObjGetDObj(void *jobj);
 
@@ -60,13 +55,13 @@ static inline void clItemBoxManager_UnbindInline(void)
 {
     switch (g_itemBoxBoundChannel) {
     case 0:
-        GXChannel_Unbind(g_itemBoxChannelA);
+        g_itemBoxChannelA->Unbind();
         break;
     case 1:
-        GXChannel_Unbind(g_itemBoxChannelB);
+        g_itemBoxChannelB->Unbind();
         break;
     case 2:
-        GXChannel_Unbind(g_itemBoxDebrisChannel);
+        g_itemBoxDebrisChannel->Unbind();
         break;
     default:
         DebugPrintf("error id\n");
@@ -96,11 +91,11 @@ void clItemBoxManager_LoadAssets(void)
 
 void clItemBoxManager_TeardownAssets(void)
 {
-    GXChannel_Dtor(g_itemBoxChannelB, 1);
+    delete g_itemBoxChannelB;
     g_itemBoxChannelB = 0;
-    GXChannel_Dtor(g_itemBoxChannelA, 1);
+    delete g_itemBoxChannelA;
     g_itemBoxChannelA = 0;
-    GXChannel_Dtor(g_itemBoxDebrisChannel, 1);
+    delete g_itemBoxDebrisChannel;
     g_itemBoxDebrisChannel = 0;
     Object_DtorWithGXSync(g_itemBoxModel, 1);
     g_itemBoxModel = 0;
@@ -119,13 +114,13 @@ void clItemBoxManager_Bind(int index)
     }
     switch (index) {
     case 0:
-        GXChannel_Bind(g_itemBoxChannelA);
+        g_itemBoxChannelA->Bind();
         break;
     case 1:
-        GXChannel_Bind(g_itemBoxChannelB);
+        g_itemBoxChannelB->Bind();
         break;
     case 2:
-        GXChannel_Bind(g_itemBoxDebrisChannel);
+        g_itemBoxDebrisChannel->Bind();
         break;
     default:
         DebugPrintf("error id\n");
@@ -193,22 +188,16 @@ int clItemBox::Tick()
 extern "C" {
 extern int clItemBoxResponder_DrawDebris(DebrisBurst *self);
 extern unsigned char Cull_SphereVisibleEx(const Vec3f *pos, Vec3f *out, float radius);
-extern void Object_SetColorAlphaOnly(void *object, float alpha, int joint);
-extern void Object_SetJObjPositionXYZ(void *object, float x, float y, float z);
-extern void Object_SetJObjRotationY(void *object, float y);
-extern void *Object_GetJObjLocalMatrix(void *object);
-extern void GXChannel_PushTransform(GXChannel *ch, void *mtx);
 }
 
-static inline void clItemBox_DrawModel(clItemBox *self)
-{
-    Object_SetColorAlphaOnly(g_itemBoxModel, self->scale, 0);
-    Object_SetJObjPositionXYZ(g_itemBoxModel, self->position.x, 8.0f + self->position.y, self->position.z);
-    Object_SetJObjRotationY(g_itemBoxModel, 0.017453292519943295 * (360.0f * self->rotation));
+inline void clItemBox::DrawModel() {
+    Object_SetColorAlphaOnly(g_itemBoxModel, this->scale, 0);
+    Object_SetJObjPositionXYZ(g_itemBoxModel, this->position.x, 8.0f + this->position.y, this->position.z);
+    Object_SetJObjRotationY(g_itemBoxModel, 0.017453292519943295 * (360.0f * this->rotation));
     if (g_itemBoxBoundChannel == 0) {
-        GXChannel_PushTransform(g_itemBoxChannelA, Object_GetJObjLocalMatrix(g_itemBoxModel));
+        g_itemBoxChannelA->PushTransform(g_itemBoxModel->GetJObjLocalMatrix());
     } else {
-        GXChannel_PushTransform(g_itemBoxChannelB, Object_GetJObjLocalMatrix(g_itemBoxModel));
+        g_itemBoxChannelB->PushTransform(g_itemBoxModel->GetJObjLocalMatrix());
     }
 }
 
@@ -229,7 +218,7 @@ void clItemBox::Draw()
     if (!Cull_SphereVisibleEx(&position, &view, 15.0f) || view.z < -2000.0f) {
         return;
     }
-    clItemBox_DrawModel(this);
+    DrawModel();
 }
 
 /* clItemBox_TransitionToDebris (0x8005EA94): the item box was hit.  Switch to
@@ -242,16 +231,15 @@ extern float HSD_Randf(void);
 #include "game/StrPcbDevice.h"
 }
 
-static inline void DebrisBurst_Burst(DebrisBurst *debris, const Vec3f *pos, float dx, float dy, float dz)
-{
+inline void DebrisBurst::Burst(const Vec3 *pos, float dx, float dy, float dz) {
     unsigned int i;
     float rx;
     float ry;
     float rz;
 
-    debris->active = 1;
+    this->active = 1;
     for (i = 0; i < 15; i++) {
-        BoxParticle &particle = debris->particles[i];
+        BoxParticle &particle = this->particles[i];
         particle.x = pos->x;
         particle.y = pos->y;
         particle.z = pos->z;
@@ -279,7 +267,7 @@ void clItemBox::TransitionToDebris(float hx, float hy, float hz)
     state = 2;
     step = g_itemBoxStepTable[state];
     timer = 0.0f;
-    DebrisBurst_Burst(debris, &position, hx, hy, hz);
+    debris->Burst(&position, hx, hy, hz);
 }
 
 extern "C" {
@@ -302,14 +290,12 @@ double sin(double);
 void clItemBoxResponder_DrawDebrisParticle(DebrisParticle *p);
 }
 
-extern "C" bool clItemBox_IsPickedUp(clItemBox *self)
-{
-    return self->state == 3;
+bool clItemBox::IsPickedUp() {
+    return this->state == 3;
 }
 
-extern "C" void clItemBox_ResetTimer(clItemBox *self)
-{
-    self->timer = 0.0f;
+void clItemBox::ResetTimer() {
+    this->timer = 0.0f;
 }
 
 int clItemBox::PopOut()
@@ -371,24 +357,19 @@ extern "C" {
 float HSD_Randf(void);
 }
 
-struct SpawnVec {
-    float x, y, z;
-    SpawnVec(float a, float b, float c) : x(a), y(b), z(c) {}
-    ~SpawnVec() {}
-};
-static inline void DebrisBurst_Start(DebrisBurst *b, const SpawnVec &pos, const DebrisVec &direction)
-{
+#include "game/types/Vec3c.h"
+inline void DebrisBurst::Start(const Vec3c &pos, const DebrisVec &direction) {
     unsigned int i;
     float bz, by, bx, x, y, dz, dy, dx;
     dz = direction.z;
     dy = direction.y;
     dx = direction.x;
-    b->active = 1;
+    this->active = 1;
     bz = 1.5f * dz;
     by = 1.5f * dy;
     bx = 1.5f * dx;
     for (i = 0; i < 15; ++i) {
-        BoxParticle &p = b->particles[i];
+        BoxParticle &p = this->particles[i];
         p.x = pos.x;
         p.y = pos.y;
         p.z = pos.z;
@@ -411,8 +392,8 @@ static inline void DebrisBurst_Start(DebrisBurst *b, const SpawnVec &pos, const 
 DebrisResponder::DebrisResponder(DebrisVec position, DebrisVec direction)
 {
     debris = new DebrisBurst;
-    SpawnVec pos(position.x, position.y, position.z);
-    DebrisBurst_Start(debris, pos, direction);
+    Vec3c pos(position.x, position.y, position.z);
+    debris->Start(pos, direction);
 }
 
 extern "C" unsigned char clItemBoxResponder_TickDebris(DebrisResponder *self)
@@ -434,7 +415,7 @@ extern "C" void clItemBoxResponder_DrawDebrisParticle(DebrisParticle *particle)
     m.v[1] *= particle->scale; m.v[5] *= particle->scale; m.v[9] *= particle->scale;
     m.v[2] *= particle->scale; m.v[6] *= particle->scale; m.v[10] *= particle->scale;
     Mtx4x4_TransposeTo4x3(&m, transform);
-    GXChannel_PushTransform(g_itemBoxDebrisChannel, transform);
+    g_itemBoxDebrisChannel->PushTransform(transform);
 }
 
 extern "C" int clItemBoxResponder_DrawDebris(DebrisBurst *self)
@@ -456,7 +437,7 @@ extern "C" void clItemBoxResponder_Rebind(DebrisResponder *self)
         DebugPrintf("before bind is no unbind\n");
         clItemBoxManager_UnbindInline();
     }
-    GXChannel_Bind(g_itemBoxDebrisChannel);
+    g_itemBoxDebrisChannel->Bind();
     g_itemBoxBoundChannel = 2;
     clItemBoxResponder_DrawDebris(self->debris);
     clItemBoxManager_UnbindInline();

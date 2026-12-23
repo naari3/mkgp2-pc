@@ -6,9 +6,9 @@
 extern "C" {
 const char *g_challengeMapWCFile = "WC_challenge_map.dat";
 const char *g_challengeDemoWCPlayerJoint = "challenge_demo_player_set_joint";
-void KartItem_CancelAndQueueDefault(DemoDriver *);
-void SetAnimWallHitA(DemoDriver *);
-void SetAnimWallHitB(DemoDriver *);
+void KartItem_CancelAndQueueDefault(KartDriver *);
+void SetAnimWallHitA(KartDriver *);
+void SetAnimWallHitB(KartDriver *);
 }
 #include "game/types/clWCBlossom.h"
 #include "game/types/clCGameDemoWC.h"
@@ -68,7 +68,7 @@ int clCGameDemoWC::Update()
     else {
         if (270.0f <= (this->frame += 1.0f)) return 15;
     }
-    Object_SetAnimFrame(this->normal, this->frame);
+    this->normal->SetAnimFrame(this->frame);
     clNormal3D_Exec(this->normal);
     SceneSetFrame(this->scene, this->frame);
     this->scene->Tick((-1.0f));
@@ -86,7 +86,7 @@ int clCGameDemoWC::Update()
     Vec3_Subtract(&current, &previous, &delta);
     distance = (-1.0f) * Vec3_Magnitude(&delta);
     if (0.0f <= g_demoWCEventFrames[this->event] && g_demoWCEventFrames[this->event] <= this->frame) {
-        DemoDriver *driver = this->driver;
+        KartDriver *driver = this->driver;
         switch (g_demoWCEventActions[this->event]) {
         case 0: KartItem_CancelAndQueueDefault(driver); break;
         case 1: SetAnimWallHitB(driver); break;
@@ -117,7 +117,7 @@ void clCGameDemoWC::Draw()
     if (this->scene->Ready() == 1) {
         clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(g_drawManager));
         TransparentDraw_SortAndDispatch();
-        CObj_DebugVizPathFlush(this->scene);
+        this->scene->DebugFlush();
         SceneFog_Apply();
         Object_RenderJObjTree(this->normal, 7);
         KartDriver_RenderTimed(this->driver, 0, 1);
@@ -148,7 +148,7 @@ clCGameDemoWC::~clCGameDemoWC()
     Object_DtorWithGXSync(normal, 1);
     delete blossom;
     delete tornado;
-    KartDriver_Dtor(driver, 1);
+    delete driver;
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
     ClRomTable_PurgeAll();

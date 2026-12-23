@@ -290,7 +290,7 @@ int Rand_RangeIntMax(int max);
 static inline void VfxSlot_SetPositionFromVec_ByValue(void *slot, Vec pos) { VfxSlot_SetPositionFromVec(slot, &pos); }
 
 
-extern void *g_screenEffect;
+extern struct clScreenEffect *g_screenEffect;
 
 #include "game/TransitionEffect.h"
 
@@ -541,12 +541,8 @@ static inline void Vec3_Lerp_ByValue(Vec *a0, Vec a1, Vec a2, float a3) { Vec3_L
 #define Vec3_Lerp Vec3_Lerp_ByValue
 #endif
 
-#ifdef __MWERKS__
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec a0, float *a1, int a2) { return ItemObject_GetGroundTypeAt(&a0, a1, a2); }
 #define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-#endif
 
 #ifdef __MWERKS__
 extern float Item_ProbeForwardGroundPitch(Vec, float, float, float);
@@ -885,7 +881,7 @@ void EffectVfx83_ItemWingBurst_Tick(DrawEffect *);
 
 void EffectVfx55_HornBlastTrio_Tick(DrawEffect *);
 
-extern void *g_drawManager;
+extern struct clDrawManager *g_drawManager;
 
 #include "game/cLNormal3DWrap.h"
 
@@ -4374,7 +4370,7 @@ void DrawEffect_Cb_KartWheel_DualSpawn(DrawEffect *self)
         return;
     }
     {
-        ItemEffectBus *st = *(ItemEffectBus **)(d->driver + 0x304);
+        ItemEffectBus *st = d->driver->itemBus;
         int active = 0;
         if (has_flag(st, 8ULL)) {
             active = 1;

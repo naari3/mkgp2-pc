@@ -28,7 +28,7 @@ enum {
   MKGP2PC_ENTRY_CHARACTER = 3, /* character selection */
 };
 
-/* The selection screens, by the numbers MenuScene_Dispatch switches on. */
+/* The selection screens, by the numbers Update__6clFlowFv switches on. */
 enum {
   MKGP2PC_SCENE_ENTRY = 2,
   MKGP2PC_SCENE_CLASS = 11,

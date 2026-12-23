@@ -1,5 +1,9 @@
 #pragma cplusplus on
 #include "game/mapeffect/WeatherSystem.h"
+#include "game/Cull_SphereInFrustum.h"
+#include "game/Scene3D.h"
+#include "game/KartItem.h"
+#include "game/clNormal3D.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/voice/RaceVoice.h"
 #pragma push
@@ -29,14 +33,10 @@ int g_coinSparkAngleIdx;
 int g_coinSparkYIdx;
 
 HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
-HSD_JObj *Archive_GetRootJObj(void *model);
-HSD_JObj *Object_GetFirstChildJObj(void *model, int idx);
 #include "game/Mtx4x4_TransposeTo4x3.h"
-void Object_SetColorAlphaOnly(void *model, float alpha, int idx);
 void PSVECAdd(const Vec *a, const Vec *b, Vec *ab);
 double cos(double);
 double sin(double);
-unsigned char Cull_SphereVisibleEx(const Vec *p, Vec *out, float r);
 void CourseObjects_Activate(void);
 void CoinRows_CollectAll(void);
 void CoinRows_Draw(void);
@@ -47,7 +47,6 @@ void CoinRows_DrawTimed(void);
 
 #include "game/types/GXChannel.h"
 
-#include "game/extlib.h"
 
 #include "game/JObjNav.h"
 /* 4x4 matrix helpers, compiled as C. */
@@ -125,7 +124,7 @@ extern "C" void CoinRows_Draw(void)
         for (o = g_coinRows; o < g_coinRows + g_coinRowCount; o++) {
             if (o->visible && o->mode == 1) {
                 Object_SetColorAlphaOnly(g_itemCoinModel, o->scale, 0);
-                GXChannel_PushTransform(&ch, o->mtx);
+                ch.PushTransform(o->mtx);
             }
         }
     }
@@ -135,7 +134,7 @@ extern "C" void CoinRows_Draw(void)
         for (o = g_coinRows; o < g_coinRows + g_coinRowCount; o++) {
             if (o->visible && o->mode == 2) {
                 Object_SetColorAlphaOnly(g_marioCoinModel, o->scale, 0);
-                GXChannel_PushTransform(&ch, o->mtx);
+                ch.PushTransform(o->mtx);
             }
         }
     }
@@ -145,7 +144,7 @@ extern "C" void CoinRows_Draw(void)
         for (o = g_coinRows; o < g_coinRows + g_coinRowCount; o++) {
             if (o->visible && o->mode == 2) {
                 Object_SetColorAlphaOnly(g_marioCoinModel, o->scale, 0);
-                GXChannel_PushTransform(&ch, o->mtx);
+                ch.PushTransform(o->mtx);
             }
         }
     }
@@ -174,7 +173,7 @@ extern "C" void CoinRows_Draw(void)
                         Mtx44SetTranslation(&m, pos.x, pos.y, pos.z);
                         Mtx4x4_TransposeTo4x3(&m, mtx);
                         Object_SetColorAlphaOnly(g_coinSparkleModel, alpha, 0);
-                        GXChannel_PushTransform(&ch, mtx);
+                        ch.PushTransform(mtx);
                     }
                 }
             }
@@ -211,17 +210,11 @@ int g_coinsCollectedBySlot[4];
 extern float g_randTable64[64];
 extern float g_randTable48[48];
 
-extern float *KartDriver_GetKartRootMtx(KartDriver *kart);
-extern Vec *KartMovement_GetVelocityPtr(KartDriver *kart);
-extern float KartMovement_GetVelocityMagnitude(KartDriver *kart);
-extern void CObj_GetEyePosition(void *scene, Vec *v);
-extern void CObj_GetInterest(void *scene, Vec *v);
 extern void Vec3_Subtract(Vec *a, Vec *b, Vec *dst);
 extern void Vec3_Normalize(Vec *src, Vec *dst);
 extern void PSMTXRotRad(Mtx m, char axis, float rad);
 extern void PSMTXMultVec(Mtx m, Vec *src, Vec *dst);
 extern void PSVECScale(Vec *src, Vec *dst, float scale);
-extern void PSVECAdd(const Vec *a, const Vec *b, Vec *dst);
 extern float PSVECSquareMag(Vec *v);
 
 #define COIN_HOMING_BIT 0x400000000000ULL
@@ -675,7 +668,6 @@ extern int g_coinsCollectedBySlot[4];
 CoinSpawn *GetCoinSpawnTable(void);
 unsigned char IsSpawnTableTerminator(const CoinSpawn *);
 #include "game/MemoryManager_Alloc.h"
-void clNormal3D_SetFlags(clNormal3D *, unsigned int, void *);
 void HSD_JObjSetFlags(void *, unsigned int);
 void RankLog_UpdateTechnicalFlag(void *, int);
 unsigned char Terrain_GetGroundHeight(float *, float *, float *, unsigned int *);
@@ -730,12 +722,12 @@ extern "C" int CoinSystem_Init(CoinSpawn *table, int mode)
     g_coinChallengeBonusPending[0] = 0;
     g_coinsCollectedBySlot[0] = 0; g_coinsCollectedBySlot[1] = 0;
     g_coinsCollectedBySlot[2] = 0; g_coinsCollectedBySlot[3] = 0;
-    g_itemCoinModel = new clNormal3D((char *)"item_coin.dat", 1);
-    g_marioCoinModel = new clNormal3D((char *)"mario_coin.dat", 1);
-    g_coinSparkleModel = new clNormal3D((char *)"k_kira13.dat", 1);
+    g_itemCoinModel = new clNormal3D("item_coin.dat", 1);
+    g_marioCoinModel = new clNormal3D("mario_coin.dat", 1);
+    g_coinSparkleModel = new clNormal3D("k_kira13.dat", 1);
     if (!g_itemCoinModel || !g_marioCoinModel || !g_coinSparkleModel) goto fail;
-    clNormal3D_SetFlags(g_itemCoinModel, 0x40000000, 0);
-    clNormal3D_SetFlags(g_marioCoinModel, 0x40000000, 0);
+    g_itemCoinModel->SetFlags(0x40000000, 0);
+    g_marioCoinModel->SetFlags(0x40000000, 0);
     HSD_JObjSetFlags(Archive_GetRootJObj(g_coinSparkleModel), 0x200);
     if (!table) table = GetCoinSpawnTable();
     if (!table) goto fail;

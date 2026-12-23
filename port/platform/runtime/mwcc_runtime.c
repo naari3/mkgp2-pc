@@ -156,7 +156,7 @@ uint64_t __mod2u(uint64_t a, uint64_t b) { return b != 0 ? a % b : 0; }
  * the base list an array of { type_info, offset } ended by a null entry
  * that lists every base class of the type. One class can have several
  * type_info objects in the image (MinimapHud's table points at one, the
- * cast in HUD_RegisterOverlay names another, both called "clCrsDisp"), so
+ * cast in RegisterOverlay__10HudManagerFiUc names another, both called "clCrsDisp"), so
  * types are the same when their names are.
  *
  * Classes compiled here carry no type_info (built with -fno-rtti, slot 0 of

@@ -1,4 +1,11 @@
 #include "game/voice/RaceVoice.h"
+#include "game/GameIds.h"
+#include "game/SoundMgr_SE.h"
+#include "game/ItemTracker.h"
+#include "game/SpriteSlot.h"
+#include "game/ItemObjectManager.h"
+#include "game/DbgScene_CopyMatrix3x4Transpose.h"
+#include "game/MathLib.h"
 #include "game/speed_curves.h"
 #include "game/types/ItemObject.h"
 #include "game/types/Vec.h"
@@ -12,14 +19,9 @@ extern "C" {
 void GabyouItem_BuildLocalTransformFromHandJoint(float, float, float, ItemObject *, int);
 unsigned char FinalLapCoinJump_CheckActiveForObject(void *);
 void Item_InitLaunchFromKart(float, float, ItemObject *, const Vec *);
-void ItemTracker_AcquireLock(ItemObject *);
-void ItemTracker_SetTrackPhase(ItemObject *, int);
-void ItemTracker_ReleaseLock(ItemObject *);
-KartDriver *ItemTracker_GetTargetKart(ItemObject *);
 int ItemHitRegistry_AddEntry(ItemObject *);
 unsigned char ItemHitRegistry_RemoveEntry(ItemObject *, unsigned int, int *);
 void Item_HomingScanAndSteer(ItemObject *, float *, int);
-int JointByName_GetWorldPosition(Vec *, void *, const char *);
 void Item_DecayVelocityScalar(void *, float);
 int ItemCollision_Check(ItemObject *);
 short ItemAlias_HitRemapLookup(int);
@@ -28,19 +30,17 @@ void Item_ComputeYawRelativeApproach(Vec *, void *, Vec, Vec);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void Item_ComputeYawRelativeApproach(Vec *, void *, Vec *, Vec *);
-static inline void Item_ComputeYawRelativeApproach_ByValue(Vec *a0, void *a1, Vec a2, Vec a3) { Item_ComputeYawRelativeApproach(a0, a1, &a2, &a3); }
+static inline void Item_ComputeYawRelativeApproach_ByValue(Vec *out, void *kart, Vec position, Vec direction) { Item_ComputeYawRelativeApproach(out, kart, &position, &direction); }
 #define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
 #endif
-float Vec3_ToYaw(const Vec *);
 void ItemHit_Dispatch(ItemObject *, void *, int, int);
-void Vec3_Add_DestFirst(Vec *, const Vec *, const Vec *);
 int Item_CheckWallCollision(ItemObject *, Vec *, Vec *);
 #ifdef __MWERKS__
 void Item_BounceOffWall(float, float, ItemObject *, Vec, unsigned int, signed char);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void Item_BounceOffWall(float, float, ItemObject *, Vec *, unsigned int, signed char);
-static inline void Item_BounceOffWall_ByValue(float a4, float a5, ItemObject *a0, Vec a1, unsigned int a2, signed char a3) { Item_BounceOffWall(a4, a5, a0, &a1, a2, a3); }
+static inline void Item_BounceOffWall_ByValue(float horizontalScale, float verticalVelocity, ItemObject *item, Vec normal, unsigned int sound, signed char effect) { Item_BounceOffWall(horizontalScale, verticalVelocity, item, &normal, sound, effect); }
 #define Item_BounceOffWall Item_BounceOffWall_ByValue
 #endif
 int Item_AdvanceFallingDrop(ItemObject *, float, int *, float *);
@@ -49,17 +49,15 @@ void DrawEffect_ItemHitBurst_Spawn(Vec, Vec, signed char);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void DrawEffect_ItemHitBurst_Spawn(Vec *, Vec *, signed char);
-static inline void DrawEffect_ItemHitBurst_Spawn_ByValue(Vec a0, Vec a1, signed char a2) { DrawEffect_ItemHitBurst_Spawn(&a0, &a1, a2); }
+static inline void DrawEffect_ItemHitBurst_Spawn_ByValue(Vec pos, Vec vel, signed char strength) { DrawEffect_ItemHitBurst_Spawn(&pos, &vel, strength); }
 #define DrawEffect_ItemHitBurst_Spawn DrawEffect_ItemHitBurst_Spawn_ByValue
 #endif
-void SoundMgr_PlaySE_Positional(unsigned int, Vec, int);
-void GetSpawnPosition(Vec *, float, float, float);
 #ifdef __MWERKS__
 float Item_ProbeForwardGroundPitch(Vec, float, float, float);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern float Item_ProbeForwardGroundPitch(Vec *, float, float, float);
-static inline float Item_ProbeForwardGroundPitch_ByValue(Vec a0, float a1, float a2, float a3) { return Item_ProbeForwardGroundPitch(&a0, a1, a2, a3); }
+static inline float Item_ProbeForwardGroundPitch_ByValue(Vec origin, float yaw, float distance, float heightAdjustment) { return Item_ProbeForwardGroundPitch(&origin, yaw, distance, heightAdjustment); }
 #define Item_ProbeForwardGroundPitch Item_ProbeForwardGroundPitch_ByValue
 #endif
 #ifdef __MWERKS__
@@ -67,24 +65,20 @@ float Item_ProbeLateralGroundPitch(Vec, float, float, float);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern float Item_ProbeLateralGroundPitch(Vec *, float, float, float);
-static inline float Item_ProbeLateralGroundPitch_ByValue(Vec a0, float a1, float a2, float a3) { return Item_ProbeLateralGroundPitch(&a0, a1, a2, a3); }
+static inline float Item_ProbeLateralGroundPitch_ByValue(Vec origin, float yaw, float distance, float heightAdjustment) { return Item_ProbeLateralGroundPitch(&origin, yaw, distance, heightAdjustment); }
 #define Item_ProbeLateralGroundPitch Item_ProbeLateralGroundPitch_ByValue
 #endif
-float AngleStepTowards_Shortest(float, float, float);
 void ItemObject_DecrementCategoryBudget(void *);
-void SpriteSlot_Container_Free(void *);
 
 }
 /* Observed Gabyou item fields; no unobserved layout is asserted. */
 extern "C" {
-void GetSpawnPosition(Vec *, float, float, float);
 int Item_AdvanceTetherToJoint13(float, float, float, ItemObject *, float *);
-float BuildOrientationFromYaw(float);
 static inline void Retire(ItemObject *item)
 {
     item->sprite.animated = 0;
-    item->state = 3;
-    item->step = 0;
+    item->state = ITEM_STATE_DONE;
+    item->step = ITEM_STEP_SETUP;
 }
 static inline bool DecayLifetime(ItemObject *item, float decay)
 {
@@ -104,14 +98,14 @@ static inline void ApplyGravityAndTurn(ItemObject *item, float turn)
 static void TetherToKart(ItemObject *item, ItemWorkCommon *context)
 {
     switch (item->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
         item->sprite.castShadow = 0;
         context->u14.tether = 0.0f;
         context->u18.tetherScale = item->scale;
         ++item->step;
         break;
-    case 1:
+    case ITEM_STEP_RUN:
         break;
     }
     if (Item_AdvanceTetherToJoint13(context->u18.tetherScale, 0.087266445f, 0.087266445f, item, &context->u14.tether) != 0)
@@ -120,14 +114,14 @@ static void TetherToKart(ItemObject *item, ItemWorkCommon *context)
 static void TickExpiry(ItemObject *item, ItemWorkCommon *context, int kind)
 {
     switch (item->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         if (kind != 5)
             context->timers[0] = 10;
         else
             context->timers[0] = 0;
         ++item->step;
         break;
-    case 1:
+    case ITEM_STEP_RUN:
         break;
     }
     if (context->timers[0] == 0) {
@@ -153,11 +147,11 @@ void GabyouItem_TickActive(ItemObject *item, ItemWorkCommon *context)
     float groundPitch;
     float lateralPitch;
     switch (item->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         ++item->step;
         item->subStep = 0;
         /* Initialization continues through the holding state. */
-    case 1:
+    case ITEM_STEP_RUN:
         switch (item->subStep) {
         case 0:
             context->u00.launched = 0;
@@ -182,8 +176,8 @@ void GabyouItem_TickActive(ItemObject *item, ItemWorkCommon *context)
             case 2:
                 context->launch = 0;
                 item->sprite.animated = 0;
-                item->state = 3;
-                item->step = 0;
+                item->state = ITEM_STATE_DONE;
+                item->step = ITEM_STEP_SETUP;
                 break;
             }
             break;
@@ -208,7 +202,7 @@ void GabyouItem_TickActive(ItemObject *item, ItemWorkCommon *context)
         default:
             break;
         }
-        if (item->kind == 0x43)
+        if (item->kind == ITEM_BLOCK_L)
             JointByName_GetWorldPosition(&jointPosition, &item->sprite, "item2_l_center_joint");
         else
             JointByName_GetWorldPosition(&jointPosition, &item->sprite, "item_m_center_joint");
@@ -217,15 +211,15 @@ void GabyouItem_TickActive(ItemObject *item, ItemWorkCommon *context)
         collision = ItemCollision_Check(item);
         switch (collision) {
         case 1: {
-            RaceVoice_OnItemHitKart((KartDriver *)context->driver, (KartDriver *)(ItemTracker_GetTargetKart(item)),
+            RaceVoice_OnItemHitKart(context->driver, ItemTracker_GetTargetKart(item),
                 (short)ItemAlias_HitRemapLookup(item->kind), 0);
         }
         case 2:
             if (collision == 2)
-                RaceVoice_OnItemBlocked((KartDriver *)context->driver, (KartDriver *)(ItemTracker_GetTargetKart(item)));
+                RaceVoice_OnItemBlocked(context->driver, ItemTracker_GetTargetKart(item));
         case 3:
             if (collision == 3)
-                RaceVoice_OnItemResult3((KartDriver *)context->driver, (KartDriver *)(ItemTracker_GetTargetKart(item)));
+                RaceVoice_OnItemResult3(context->driver, ItemTracker_GetTargetKart(item));
             if ((int)(unsigned char)item->subStep == 1 && collision == 3) {
                 context->counter = 0;
                 Item_ComputeYawRelativeApproach(&item->velocity,
@@ -240,18 +234,18 @@ void GabyouItem_TickActive(ItemObject *item, ItemWorkCommon *context)
                 context->target = ItemTracker_GetTargetKart(item);
                 ItemTracker_ReleaseLock(item);
                 item->hitState = 0;
-                item->state = 2;
-                item->step = 0;
+                item->state = ITEM_STATE_REACT;
+                item->step = ITEM_STEP_SETUP;
                 item->mode = 0;
                 return;
             }
         case 4:
-            RaceVoice_OnItemResult4((KartDriver *)context->driver, (KartDriver *)(ItemTracker_GetTargetKart(item)));
+            RaceVoice_OnItemResult4(context->driver, ItemTracker_GetTargetKart(item));
             context->target = ItemTracker_GetTargetKart(item);
             ItemTracker_ReleaseLock(item);
             item->hitState = 0;
-            item->state = 2;
-            item->step = 0;
+            item->state = ITEM_STATE_REACT;
+            item->step = ITEM_STEP_SETUP;
             item->mode = 3;
             return;
         case 5:
@@ -267,8 +261,8 @@ void GabyouItem_TickActive(ItemObject *item, ItemWorkCommon *context)
             item->velocity.y = 2.0f;
             item->velocity.x *= 0.2f;
             item->velocity.z *= 0.2f;
-            item->state = 2;
-            item->step = 0;
+            item->state = ITEM_STATE_REACT;
+            item->step = ITEM_STEP_SETUP;
             item->mode = 4;
             return;
         }
@@ -290,8 +284,8 @@ void GabyouItem_TickActive(ItemObject *item, ItemWorkCommon *context)
         } else {
             ItemTracker_ReleaseLock(item);
             item->hitState = 0;
-            item->state = 2;
-            item->step = 0;
+            item->state = ITEM_STATE_REACT;
+            item->step = ITEM_STEP_SETUP;
             item->mode = 9;
             return;
         }
@@ -309,36 +303,22 @@ void GabyouItem_TickActive(ItemObject *item, ItemWorkCommon *context)
 /* ---- GabyouItemUpdate.cpp ---- */
 /* --- owned .rodata 0x8032F598..0x8032F994 (tools/own_data.py) --- */
 extern "C" {
-void SpriteSlot_InitNonLoop(void *, int);
-void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *, int);
-void SpriteSlot_SetJointVisibilityByName(void *, const char *, int, int);
 void ShellPile_Spawn(ItemObject *, ItemWorkCommon *);
-void GetSpawnPosition(Vec *, float, float, float);
-int Item_AdvanceTetherToJoint13(float, float, float, ItemObject *, float *);
-float BuildOrientationFromYaw(float);
-void Vec3_Add_DestFirst(Vec *, const Vec *, const Vec *);
-void Matrix4_Identity(float *);
-void Mtx44_Scale_Uniform(float, float *, const float *);
-void Matrix4_PreMultiplyRotZ(float, float *, const float *);
-void Matrix4_PreMultiplyRotX(float, float *, const float *);
-void Matrix4_PreMultiplyRotY(float, float *, const float *);
-void Mtx44_Translate(float *, const float *, const Vec *);
-void DbgScene_CopyMatrix3x4Transpose(float *, const float *);
 
 void GabyouItem_Update(ItemObject *item)
 {
     ItemWorkCommon *context = (ItemWorkCommon *)item->work;
-    float matrix[16];
+    float matrix[4][4];
     switch (item->state) {
-    case 0:
+    case ITEM_STATE_SPAWN:
         context->active = 1;
-        if (item->kind == 0x43)
+        if (item->kind == ITEM_BLOCK_L)
             SpriteSlot_InitNonLoop(&item->sprite, 0x47);
         else
             SpriteSlot_InitNonLoop(&item->sprite, 0x48);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 1);
         context->u00.matrixEnabled = 1;
-        if (item->kind == 0x43) {
+        if (item->kind == ITEM_BLOCK_L) {
             SpriteSlot_SetJointVisibilityByName(&item->sprite, "item2_l_block_joint", 0x10, 0);
             SpriteSlot_SetJointVisibilityByName(&item->sprite, "item2_hahen_joint", 0x10, 1);
         } else {
@@ -347,13 +327,13 @@ void GabyouItem_Update(ItemObject *item)
         }
         item->hitPriority = 4;
         item->hitState = 0;
-        item->state = 1;
-        item->step = 0;
+        item->state = ITEM_STATE_ACTIVE;
+        item->step = ITEM_STEP_SETUP;
         /* fall through */
-    case 1:
-        GabyouItem_TickActive((ItemObject *)item, (ItemWorkCommon *)context);
+    case ITEM_STATE_ACTIVE:
+        GabyouItem_TickActive(item, context);
         break;
-    case 2:
+    case ITEM_STATE_REACT:
         switch ((signed char)item->mode) {
         case 0:
             ShellPile_Spawn(item, context);
@@ -376,7 +356,7 @@ void GabyouItem_Update(ItemObject *item)
             break;
         }
         break;
-    case 3:
+    case ITEM_STATE_DONE:
         ItemObject_DecrementCategoryBudget(item);
         SpriteSlot_Container_Free(item);
         return;

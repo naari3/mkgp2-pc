@@ -1,7 +1,7 @@
 --- a/src/game/FlowDispatcher.cpp
 +++ b/src/game/FlowDispatcher.cpp
-@@ -1,6 +1,23 @@
- #include "game/sprite/Sprite.h"
+@@ -2,6 +2,23 @@
+ #include "game/TCPConn.h"
  #include "game/clsound/ClSound.h"
  #include "game/FlowDispatcher_private.h"
 +#include "port/platform/include/mkgp2pc/nav.h"
@@ -24,7 +24,7 @@
  
  /* .rodata 0x802E89A0..0x802E8F38: a float table, the build stamp and the
   * dispatcher's debug messages (read as offsets from sSpeedCurves, the copy of the
-@@ -81,6 +98,17 @@ extern "C" void Flow_TransitionTo(FlowDispatcher *self, int index)
+@@ -82,6 +99,17 @@ extern "C" void Flow_TransitionTo(FlowDispatcher *self, int index)
      SceneFlow_InitCleanupList();
      ++self->cleanupTag;
      SceneFlow_SetCleanupTag(self->cleanupTag);
@@ -42,7 +42,7 @@
      if (index == -4) {
          DebugPrintf(text + 0x42c);
          self->currentIndex = -4;
-@@ -307,6 +335,14 @@ void DrawLinkErrorOverlay();
+@@ -300,6 +328,14 @@ void DrawLinkErrorOverlay();
  void CardTaskWelcome_DrawStatus(REG_ARGS1(void *unused));
  void CreditHud_Draw(CreditHud *);
  #include "game/SpriteHandle.h"
@@ -57,7 +57,7 @@
  }
  #include "game/types/clInputInterface.h"
  extern "C" clInputInterface *InputMgr_GetPlayer(void *, unsigned int);
-@@ -316,6 +352,25 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
+@@ -309,6 +345,25 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
      const char *text = (const char *)sSpeedCurves;
      unsigned char error = 0;
      while (!error) {

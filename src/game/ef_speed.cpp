@@ -1,13 +1,12 @@
 #include "game/types/nsEffectSpeed.h"
+#include "game/types/clCarObject.h"
 #include "game/types/KartDriver.h"
 
 extern "C" {
-void KartMovement_SetMueScale(void *kart, float scale);
-void KartMovement_SetSpeedScale(void *kart, float scale);
+#include "game/car.h"
 void MemoryManager_TimedFree(void *p);
 }
 
-void operator delete(void *p);
 extern "C" void MediaBoard_SendAndCheck(SpeedInitOwner *o);
 
 
@@ -61,14 +60,14 @@ static inline bool Start(SpeedInitOwner *o, int mode, SpeedInitAction *const *ho
 
 /* 0x80065688 */
 bool nsEffectSpeed::clActionSpeedScale::Process() {
-    KartMovement_SetSpeedScale(owner->kart, value);
+    owner->kart->SetSpeedScale(value);
     return true;
 }
 
 
 /* 0x80065658 */
 bool nsEffectSpeed::clActionMueScale::Process() {
-    KartMovement_SetMueScale(owner->kart, value);
+    owner->kart->SetGripScale(value);
     return true;
 }
 
@@ -114,7 +113,7 @@ extern "C" void MediaBoard_SendAndCheck(SpeedInitOwner *o) {
     if (o->active) o->active->Reset();
     o->active = 0;
     o->mode = 0;
-    void *render = CarObject_GetRenderObj(o->kart);
+    void *render = o->kart->GetDriver();
     ItemEffectBus_ClearMask(((KartDriver *)render)->itemBus, 0ULL);
 }
 
@@ -125,7 +124,7 @@ nsEffectSpeed::clAction::~clAction() {}
 
 /* 0x8006524C */
 void nsEffectSpeed::clActionSpeedScale::Reset() {
-    KartMovement_SetSpeedScale(owner->kart, 1.0f);
+    owner->kart->SetSpeedScale(1.0f);
     value = 0.0f;
 }
 
@@ -134,20 +133,20 @@ void nsEffectSpeed::clActionSpeedScale::Reset() {
 
 /* 0x8006520C */
 void nsEffectSpeed::clActionMueScale::Reset() {
-    KartMovement_SetMueScale(owner->kart, 1.0f);
+    owner->kart->SetGripScale(1.0f);
     value = 0.0f;
 }
 
 
 
-SpeedInitOwner::SpeedInitOwner(void *p)
+SpeedInitOwner::SpeedInitOwner(clCarObject *p)
  : kart(p), startFrame(0), endFrame(0), step(0), running(0), mode(0), active(0),
    scale(new(lbl_802EE510,0x95) SpeedInitScale(this)),
    mue(new(lbl_802EE510,0x96) SpeedInitMue(this)) {
     if (active) active->Reset();
     active=0;
     mode=0;
-    void *render=CarObject_GetRenderObj(kart);
+    void *render=kart->GetDriver();
     ItemEffectBus_ClearMask(((KartDriver *)render)->itemBus, 0ULL);
 }
 

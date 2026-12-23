@@ -30,6 +30,7 @@ public:
     Spark sparks[5];
     ConfettiField *confetti;
     clCTaskInterface *counter;
+    /* std::auto_ptr here colours Draw differently (docs/thread_tips.md). */
     VHolder<HudResSet> step;
     unsigned char glow;
     clCSResultChallenge(int layer, unsigned char active, int mode, int id);
@@ -37,6 +38,7 @@ public:
     virtual void Finish() { delete this; }
     virtual void Update();
     virtual void Draw();
+    void TickHud();
 };
 
 #endif /* GAME_TYPES_CLCSRESULTCHALLENGE_H */

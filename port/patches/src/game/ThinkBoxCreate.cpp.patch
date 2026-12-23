@@ -1,6 +1,6 @@
 --- a/src/game/ThinkBoxCreate.cpp
 +++ b/src/game/ThinkBoxCreate.cpp
-@@ -500,7 +500,8 @@ void *clEnemyParam4Player_Get();
+@@ -489,7 +489,8 @@ void *clEnemyParam4Player_Get();
  float clEnemyParam4Player_GetLeadGap();
  float clEnemyParam4Player_GetTrailGap();
  int GroupBonusRule_Find();
@@ -10,7 +10,7 @@
  int GroupBonusRule_GetMinCount(int);
  float GroupBonusRule_GetBonus(int);
  }
-@@ -652,7 +653,7 @@ this->useBrake = 1;
+@@ -641,7 +642,7 @@ this->useBrake = 1;
  int mode=GroupBonusRule_Find();
  if (mode >= 0) {
  int count=0;
@@ -19,7 +19,7 @@
  float radius2=radius*radius;
  int state[8];
  for (int i=0;i<8;++i) {
-@@ -1083,7 +1084,7 @@ extern const Vec3 kThinkBoxZero;
+@@ -1069,7 +1070,7 @@ extern const Vec3 kThinkBoxZero;
  /* With the zero vector defined here, Update matches only with this. */
  extern int Waypoint_FindNearest(void *, int, float, float, float, float);
  extern int GroupBonusRule_Find(void);
@@ -28,7 +28,7 @@
  extern int GroupBonusRule_GetMinCount(int);
  extern float GroupBonusRule_GetBonus(int);
  static inline void UpdateRecord(AIPairRecord *record, AIPairRecord *base, Vec3 *player, float pz) {
-@@ -1154,7 +1155,7 @@ record->speedBonus = bonus;
+@@ -1140,7 +1141,7 @@ record->speedBonus = bonus;
  UpdateRecord(record, base, position, pz);
  }
  }
@@ -37,7 +37,7 @@
  }
  void clEnemyThinkBoxVSsvr::Update() {
  clEnemyThinkBoxVSsvr *self = this;
-@@ -1181,7 +1182,7 @@ int setting = GroupBonusRule_Find();
+@@ -1167,7 +1168,7 @@ int setting = GroupBonusRule_Find();
  if (setting >= 0) {
  int states[8];
  int count = 0;

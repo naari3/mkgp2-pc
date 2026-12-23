@@ -1,14 +1,14 @@
 --- a/src/game/SpriteHandle.cpp
 +++ b/src/game/SpriteHandle.cpp
-@@ -414,6 +414,7 @@ void SpriteHandle_Begin2D(unsigned char a);
+@@ -418,6 +418,7 @@ void SpriteHandle_Begin2D(unsigned char a);
  void HSD_StateInvalidate(int state);
  extern SavedGXState g_spriteSavedGXState;
  void SpriteHandle_DrawDefault(SpriteHandle *h);
 +extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res; /* port: pool index and resource of the sprite being drawn (wide picture, port/platform/platform.c) */
  }
  
- extern "C" void SpriteHandle_Draw(SpriteHandle *h) {
-@@ -450,6 +451,8 @@ extern "C" void SpriteHandle_DrawDefault(SpriteHandle *h) {
+ void SpriteHandle::Draw() {
+@@ -454,6 +455,8 @@ extern "C" void SpriteHandle_DrawDefault(SpriteHandle *h) {
      int coord;
      int map;
  

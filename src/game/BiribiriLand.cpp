@@ -1,5 +1,11 @@
 /* clNormal3D is a class (constructed further down); declare it in C++ mode
  * before the item headers name it. */
+#include "game/types/WeatherSystem.h"
+#include "game/LakituStart.h"
+#include "game/ClRomTable_PurgeAll.h"
+#include "game/Scene3D.h"
+#include "game/clNormal3D.h"
+#include "game/types/clCarObject.h"
 #include "game/types/clNormal3D.h"
 #include "game/HudManager.h"
 #include "game/types/VObj.h"
@@ -19,23 +25,14 @@ extern "C" {
 
 #include "game/singleton.h"
 
-void CObj_DebugVizPathFlush(void *scene);
 #include "game/CourseEnvironment.h"
 void DrawEffect_TickAndCull(void);
 #include "game/ItemObjectManager.h"
 #include "game/types/ItemObject.h"
-void KartItem_RenderPipelinedWithEffects(void *car, int arg);
-void Object_RenderJObjIfWithinRange(void *o);
-void Object_RenderJObjTree(void *o, int mask);
-void Object_SetJObjPositionZ(void *o, float v);
-void Object_SetJObjPositionVec(void *o, Vec *v);
-void Object_SetJObjPositionX(void *o, float v);
-void Object_SetJObjPositionY(void *o, float v);
-void Object_SetJObjRotationY(void *o, float r);
+#include "game/car.h"
 #include "game/TransitionEffect.h"
 #include "game/TransparentDraw.h"
 #include "game/clDrawManager.h"
-void HudManager_DrawMasked(void *hud, unsigned int mask);
 void HSD_StateInvalidate(int mask);
 
 float g_biribiriGlowYOffset = -20.0f;
@@ -105,9 +102,9 @@ static inline void BiribiriDrawObstacles(BiribiriObstacles *obs)
         Object_SetJObjRotationY(obs->model[model], yaw);
         Object_RenderJObjTree(obs->model[model], 7);
         if (g_biribiriObstacles[i].glow) {
-            Object_SetJObjPositionX(obs->model[5], obs->obstacles[i].a.x);
-            Object_SetJObjPositionY(obs->model[5], obs->obstacles[i].a.y + g_biribiriGlowYOffset);
-            Object_SetJObjPositionZ(obs->model[5], obs->obstacles[i].a.z);
+            obs->model[5]->SetJObjPositionX(obs->obstacles[i].a.x);
+            obs->model[5]->SetJObjPositionY(obs->obstacles[i].a.y + g_biribiriGlowYOffset);
+            obs->model[5]->SetJObjPositionZ(obs->obstacles[i].a.z);
             Object_SetJObjRotationY(obs->model[5], yaw);
             Object_RenderJObjTree(obs->model[5], 7);
         }
@@ -115,9 +112,9 @@ static inline void BiribiriDrawObstacles(BiribiriObstacles *obs)
         Object_SetJObjRotationY(obs->model[model], yaw);
         Object_RenderJObjTree(obs->model[model], 7);
         if (g_biribiriObstacles[i].glow) {
-            Object_SetJObjPositionX(obs->model[5], obs->obstacles[i].b.x);
-            Object_SetJObjPositionY(obs->model[5], obs->obstacles[i].b.y + g_biribiriGlowYOffset);
-            Object_SetJObjPositionZ(obs->model[5], obs->obstacles[i].b.z);
+            obs->model[5]->SetJObjPositionX(obs->obstacles[i].b.x);
+            obs->model[5]->SetJObjPositionY(obs->obstacles[i].b.y + g_biribiriGlowYOffset);
+            obs->model[5]->SetJObjPositionZ(obs->obstacles[i].b.z);
             Object_SetJObjRotationY(obs->model[5], yaw);
             Object_RenderJObjTree(obs->model[5], 7);
         }
@@ -140,23 +137,23 @@ void clCGamePC::Draw()
     if (self->scene->Ready() == 1) {
         clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(g_drawManager));
         TransparentDraw_SortAndDispatch();
-        CObj_DebugVizPathFlush(self->scene);
+        self->scene->DebugFlush();
         SceneFog_Apply();
-        KartItem_RenderPipelinedWithEffects(self->car, 0);
+        self->car->Render(0);
         Object_RenderJObjIfWithinRange(self->lakitu);
-        CourseEnvironment_RenderObjects_Timed(self->environment);
-        CourseEnvironment_RenderSubsystemPass2_Timed(self->environment);
+        self->environment->RenderObjects_Timed();
+        self->environment->RenderSubsystemPass2_Timed();
         BiribiriDrawObstacles(self->obstacles);
         ItemObjectManager_Render();
         DrawEffect_TickAndCull();
         clDrawMan_EndFrame_NoOp(SINGLETON_INSTANCE(g_drawManager));
         clDrawMan_Buckets_Dispatch(SINGLETON_INSTANCE(g_drawManager));
-        CourseEnvironment_RenderSubsystemPass4_Timed(self->environment);
+        self->environment->RenderSubsystemPass4_Timed();
         TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 2);
         TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 4);
         self->scene->Render();
     }
-    HudManager_DrawMasked(self->hud, g_hudPartMask16);
+    self->hud->DrawMasked(g_hudPartMask16);
     ((HudManager *)self->hud)->DrawAll();
     TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 1);
     HSD_StateInvalidate(0x7f);
@@ -170,7 +167,6 @@ extern void BiribiriLand_UpdateObstacles(BiribiriObstacles *obs);
 #include "game/types/clInputInterface.h"
 
 
-
 typedef struct BiribiriCoinRank {
     int time;
     int coins;
@@ -179,27 +175,14 @@ typedef struct BiribiriCoinRank {
 typedef float BiribiriMtx[3][4];
 
 extern "C" {
-void CObj_GetInterest(void *scene, Vec *v);
-void CObj_GetEyePosition(void *scene, Vec *v);
-void CarObject_ApplyInput(void *car, float steering, float accelerator, float brake, unsigned char started);
-float CarObject_CalcSpeedRatio(void *car);
-void CarObject_FrameUpdate(void *car, int arg);
-void *CarObject_GetRenderObj(void *car);
-void CarObject_HandleObstacleHit(void *car, ItemObject *info);
 #include "game/ChallengeGoalCamera.h"
 void *GetInputManager(void);
-void HUD_FrameUpdate(void *hud);
 clInputInterface *InputMgr_GetPlayer(void *mgr, int idx);
 #include "game/RaceContext.h"
 BiribiriMtx *KartDriver_GetKartRootMtx(void *obj);
-void KartItem_CancelActiveEffect(void *car);
-float KartItem_GetCurrentSpeedWithBonus(void *car);
-void KartItem_UpdateShadowBillboardAndViewport(void *car, void *scene, int arg);
 void KartMovement_ResetOnGoal(void *obj);
 void KartMovement_ResetOnTimeout(void *obj);
-void KartMovement_SetSpeedScale(void *car, float scale);
 void KartReaction_Rear(void *obj);
-void LakituStart_UpdateCountdown(void *lakitu);
 int MiniGame_GetTimerValue(void);
 int NokoNokoChallenge_CalcResultText(void *self, int success, int arg);
 BiribiriCoinRank **NokoNokoChallenge_GetCoinDivisor(void);
@@ -219,15 +202,11 @@ extern void VfxSlotMgr_Update(Vec *, Vec *);
 static inline void VfxSlotMgr_Update_ByValue(Vec a, Vec b) { VfxSlotMgr_Update(&a, &b); }
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
-unsigned char HudManager_ResultOverlayDone(void *hud);
-void HudManager_ShowChallengeResult(void *hud, int success, int text, int time);
-void HudManager_SetSpeedPercent(void *hud, float v);
-void HudManager_SetKartSpeed(void *hud, float v);
-void HudManager_SetSpeed(void *hud, float v);
 void *memset(void *p, int c, unsigned long n);
 
 extern unsigned int g_weatherSystem;
 #include "game/clGame.h"
+#include "game/types/KartModelFiles.h"
 extern float g_raceTimeRemaining;
 extern const float lbl_806D7324;
 extern const float lbl_806D7328;
@@ -313,40 +292,40 @@ int clCGamePC::Update()
         if (NokoNokoChallenge_HandleBrakeInput(self, accelerator < lbl_806D732C && brake < lbl_806D732C && IsRaceStarted()) == 1) {
             accelerator = lbl_806D7328;
         }
-        CarObject_ApplyInput(self->car, input->GetSteering(), accelerator, brake, IsRaceStarted());
+        self->car->ApplyInput(input->GetSteering(), accelerator, brake, IsRaceStarted());
         CarObject_FrameUpdate(self->car, 0);
-        KartItem_UpdateShadowBillboardAndViewport(self->car, self->scene, 0);
+        self->car->UpdateCamera(self->scene, 0);
     } else {
-        CarObject_ApplyInput(self->car, lbl_806D7330, lbl_806D7330, lbl_806D7330, 1);
-        KartMovement_SetSpeedScale(self->car, lbl_806D7334);
+        self->car->ApplyInput(lbl_806D7330, lbl_806D7330, lbl_806D7330, 1);
+        self->car->SetSpeedScale(lbl_806D7334);
         CarObject_FrameUpdate(self->car, 0);
-        ChallengeGoalCamera_Update(self->goalCamera, self->scene, KartDriver_GetKartRootMtx(CarObject_GetRenderObj(self->car)));
+        ChallengeGoalCamera_Update(self->goalCamera, self->scene, KartDriver_GetKartRootMtx(self->car->GetDriver()));
     }
     Fog_UpdateFromCourseScene3D();
-    LakituStart_UpdateCountdown(self->lakitu);
-    CourseEnvironment_UpdateAndCullZones_Timed(self->environment);
+    self->lakitu->UpdateCountdown();
+    self->environment->UpdateAndCullZones_Timed();
     BiribiriLand_UpdateObstacles(self->obstacles);
     if (self->finished == 0) {
         Vec pos;
-        BiribiriMtx *mtx = KartDriver_GetKartRootMtx(CarObject_GetRenderObj(self->car));
+        BiribiriMtx *mtx = KartDriver_GetKartRootMtx(self->car->GetDriver());
         pos.x = (*mtx)[0][3];
         pos.y = (*mtx)[1][3];
         pos.z = (*mtx)[2][3];
         if (BiribiriCheckObstacleHit(self->obstacles, &pos)) {
             ItemObject info;
-            KartReaction_Rear(CarObject_GetRenderObj(self->car));
+            KartReaction_Rear(self->car->GetDriver());
             memset(&info, 0, sizeof(info));
             info.position.x = pos.x;
             info.position.y = pos.y;
             info.position.z = pos.z;
             info.kind = 8;
-            CarObject_HandleObstacleHit(self->car, &info);
+            self->car->HandleObstacleHit((ObstacleHitEvent *)&info); /* an ItemObject: car.cpp copies it through a full-size view */
         }
         if (BiribiriCheckGoal(self->goal, &pos)) {
             self->success = 1;
             self->finished = 1;
-            KartItem_CancelActiveEffect(self->car);
-            KartMovement_ResetOnGoal(CarObject_GetRenderObj(self->car));
+            self->car->CancelEffects();
+            KartMovement_ResetOnGoal(self->car->GetDriver());
         }
     }
     CObj_GetEyePosition(self->scene, &g_biribiriCamEye);
@@ -358,14 +337,14 @@ int clCGamePC::Update()
         if (g_raceTimeRemaining < 0.0f) {
             g_raceTimeRemaining = 0.0f;
             self->finished = 1;
-            KartItem_CancelActiveEffect(self->car);
-            KartMovement_ResetOnTimeout(CarObject_GetRenderObj(self->car));
+            self->car->CancelEffects();
+            KartMovement_ResetOnTimeout(self->car->GetDriver());
         }
     }
-    HudManager_SetSpeed(self->hud, g_raceTimeRemaining);
-    HudManager_SetSpeedPercent(self->hud, lbl_806D7344 * CarObject_CalcSpeedRatio(self->car));
-    HudManager_SetKartSpeed(self->hud, KartItem_GetCurrentSpeedWithBonus(self->car));
-    HUD_FrameUpdate(self->hud);
+    self->hud->SetSpeed(g_raceTimeRemaining);
+    self->hud->SetSpeedPercent(lbl_806D7344 * self->car->GetSpeedRatio());
+    self->hud->SetKartSpeed(self->car->GetCurrentSpeed());
+    self->hud->FrameUpdate();
     TransitionEffect_Tick(SINGLETON_INSTANCE(g_screenEffect));
     if (self->finished) {
         if (self->resultTimer == 0) {
@@ -385,22 +364,22 @@ int clCGamePC::Update()
             }
             SetCoinCount(coins);
             if (self->success) {
-                HudManager_ShowChallengeResult(self->hud, 1, NokoNokoChallenge_CalcResultText(self, 1, 0), (int)g_raceTimeRemaining);
+                self->hud->ShowChallengeResult(1, NokoNokoChallenge_CalcResultText(self, 1, 0), (int)g_raceTimeRemaining);
                 CObj_SetMode(self->scene, 1);
             } else {
-                HudManager_ShowChallengeResult(self->hud, 0, NokoNokoChallenge_CalcResultText(self, 0, 0), (int)g_raceTimeRemaining);
+                self->hud->ShowChallengeResult(0, NokoNokoChallenge_CalcResultText(self, 0, 0), (int)g_raceTimeRemaining);
                 CObj_SetMode(self->scene, 1);
             }
             NokoNokoChallenge_SaveResult(self, coins, self->success);
             g_raceEnded = 1;
             g_lakituStartAnimDone = 0;
-        } else if (HudManager_ResultOverlayDone(self->hud)) {
+        } else if (self->hud->ResultOverlayDone()) {
             return NokoNokoChallenge_TransitionToResult(self);
         }
         self->resultTimer++;
     }
     if (g_weatherSystem) {
-        WeatherSystem_Update((WeatherSystem *)((void *)g_weatherSystem));
+        ((WeatherSystem *)g_weatherSystem)->Update();
     }
     return -2;
 }
@@ -408,7 +387,6 @@ extern "C" {
 
 
 /* === BiribiriLand_UpdateObstacles === */
-void clNormal3D_Exec(void *o);
 float PSVECSquareMag(Vec *v);
 extern const float lbl_806D7350;
 extern const float lbl_806D7354;
@@ -491,7 +469,6 @@ extern "C" {
 /* --- Lakitu archive (tail of the scene's .rodata) --- */
 
 
-
 /* === extracted from auto_BiribiriLand_Destroy_text === */
 /* Copy into the TU between forward decls and function bodies; */
 /* keep emit order = target section layout (do not sort). */
@@ -499,18 +476,13 @@ extern "C" {
 /* --- extern decls: branch callees (bl/b targets) --- */
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
-extern void ClRomTable_PurgeAll();
 #include "game/MemoryManager_Alloc.h"
-extern void Object_DtorWithGXSync(void *, int);
 #include "game/SceneDrawList.h"
 #include "game/BootDispatcher.h"
 #include "game/clRom.h"
 extern void VfxSlotMgr_Shutdown();
-extern void WeatherSystem_Dtor(void *, int);
-extern void HudManager_dtor(void *, int);
 
 /* --- extern decls: sda21-referenced data --- */
-extern unsigned int g_weatherSystem;
 
 /* --- extern decls: large-data refs (@ha/@l pairs) --- */
 
@@ -521,7 +493,6 @@ extern unsigned int g_weatherSystem;
 /* --- forward decls --- */
 
 } /* extern "C" */
-void operator delete(void *);
 
 /* ref_DEC follows the canonical HSD object.h inline. */
 /* The car is deleted through its second virtual slot. */
@@ -569,7 +540,7 @@ clCGamePC::~clCGamePC()
     clCGamePC *self = this;
     {
         if (g_weatherSystem) {
-            WeatherSystem_Dtor((void *)g_weatherSystem, 1);
+            delete (WeatherSystem *)g_weatherSystem;
             g_weatherSystem = 0;
         }
         SetActiveCamera(0, 0);
@@ -583,7 +554,7 @@ clCGamePC::~clCGamePC()
         if (self->lights)
             BiribiriLightUnref(self->lights);
         delete self->environment;
-        HudManager_dtor(self->hud, 1);
+        delete self->hud;
         BiribiriDestroyObstacles(self->obstacles);
         if (self->goal)
             MemoryManager_TimedFree(self->goal);
@@ -605,8 +576,6 @@ clCGamePC::~clCGamePC()
 
 
 /* === clCGamePC::clCGamePC: C++ ctor (same template as clCGameWC::clCGameWC / clCGameRB::clCGameRB) === */
-void *operator new(size_t size);
-void operator delete(void *p);
 
 extern "C" {
 void SoundChannels_ClearAll(void);
@@ -614,14 +583,7 @@ void CourseObjectManager_Init(void);
 #include "game/clGameMain.h"
 struct HSD_LObj *HSD_LObjLoadDesc(void *desc);
 #include "game/clItemBoxManager.h"
-void CarObject_SetPosition(void *car, Vec *pos);
-void Vec3_Normalize(Vec *src, Vec *dst);
-void Scene3D_GetCameraPos(void *scene, float *a, float *b);
-void Scene3D_SetupProjection(void *scene, float a, float b);
-void HUD_RegisterOverlay(void *hud, int id, int arg);
 #include "game/PreloadEffectResources.h"
-void Object_SetJObjScaleXYZ(void *obj, float x, float y, float z);
-void clNormal3D_SetAnimLoop(void *obj, float a, int arg, float b, float c, float d);
 extern const char *g_biribiriObjFiles[];
 }
 
@@ -631,7 +593,7 @@ struct BLPlayerCar : CarObject {
         : CarObject(GetDisplayBufferIndex(), chara, pos->x, pos->z, GetCourseStartYaw(), 0, 0, 1, 3, 0, 0) {}
 };
 #include "game/types/KartDriver.h"
-#include "game/types/HUD.h"
+#include "game/HudManager.h"
 #include "game/types/WeatherSystem.h"
 #include "game/types/clNormal3D.h"
 
@@ -673,7 +635,6 @@ struct BLObstacles {
 };
 
 
-
 clCGamePC::clCGamePC() {
     Vec pos;
     float camA, camB;
@@ -713,25 +674,25 @@ clCGamePC::clCGamePC() {
     g_pcbSlotMode = 0;
     SoundDriver_GetOrCreate(0);
     GetStartPosition(0, &pos.x, &pos.y, &pos.z);
-    car = new BLPlayerCar(&pos, g_characterId);
-    CarObject_SetPosition(car, &pos);
+    car = (clCarObject *)new BLPlayerCar(&pos, g_characterId);
+    car->SetPosition(&pos);
     {
-        KartDriver *r = (KartDriver *)CarObject_GetRenderObj(car);
+        KartDriver *r = car->GetDriver();
         r->effectsEnabled = 1;
     }
     SetPlayerCarObject(car);
     lakitu = new LakituStart("jyugemu_start.dat", 0, 0.0f, 0.0f, 0.0f);
-    scene = new clCamera(*GetKartModelNameEntry(g_characterId, -1));
+    scene = new clCamera(GetKartModelNameEntry(g_characterId, -1)->full);
     goalCamera = new ChallengeGoalCamera;
     ProcessSystemTick(0);
     Scene3D_GetCameraPos(scene, &camA, &camB);
     camA += 10.0f;
     Scene3D_SetupProjection(scene, camA, camB);
-    hud = new HUD(0);
-    HUD_RegisterOverlay(hud, 6, 0);
-    HUD_RegisterOverlay(hud, 0x11, 0);
-    HUD_RegisterOverlay(hud, 0x12, 0);
-    HUD_RegisterOverlay(hud, 0xE, 0);
+    hud = new HudManager(0);
+    hud->RegisterOverlay(6, 0);
+    hud->RegisterOverlay(0x11, 0);
+    hud->RegisterOverlay(0x12, 0);
+    hud->RegisterOverlay(0xE, 0);
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
     g_raceEnded = 0;
