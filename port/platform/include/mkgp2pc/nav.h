@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 /* The game's top-level flows, by their place in its table
- * (main_rodata_80328C94; the names in quotes are the game's own). */
+ * (g_sceneDefs; the names in quotes are the game's own). */
 enum {
   MKGP2PC_FLOW_MENU = 3,       /* "kart2": attract loop, coin, the selection screens */
   MKGP2PC_FLOW_RACE = 4,       /* "GameMain": the race of the current choices */

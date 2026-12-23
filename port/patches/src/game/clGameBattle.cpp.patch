@@ -81,7 +81,7 @@
 +#ifndef __MWERKS__
 +            if (placing == 2) {
 +                CarObject_SetPosition(g_carObjects[i], slot->pos);
-+                KartItem_SetCarObjectField1c8Float(g_carObjects[i], slot->yaw);
++                KartItem_SetYaw(g_carObjects[i], slot->yaw);
 +            }
 +#endif
              float *m = CarObject_GetTransformMatrix(g_carObjects[i]);

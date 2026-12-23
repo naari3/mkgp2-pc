@@ -15,8 +15,9 @@ else stay as they are, and no line moves.
     python3 port/tools/sjis_literals.py --check-dol <main.dol or the disc image>
     python3 port/tools/sjis_literals.py -c src/game/x.cpp   # print the converted file
 
-link_census.py calls convert() on each unit and on the headers it includes
-(docs/port/text_encoding.md).
+link_census.py compiles each unit from a converted copy, and gives the
+compiler converted copies of the included files (headers, .inc files) with
+such text through a VFS overlay (docs/port/text_encoding.md).
 """
 import argparse
 import os
@@ -134,6 +135,37 @@ def included_literals():
         convert(text.decode("utf-8", "replace"), path, found)
         out += [f"{path}:{line}" for line, _, wide, _ in found]
     return out
+
+
+def included_overlay(out_dir):
+    """Converted copies of the included files (headers, .inc files) that
+    carry text outside ASCII in their literals, and a clang VFS overlay
+    (-ivfsoverlay) that puts each copy in the place of its original, so
+    that every unit that includes one reads the Shift-JIS bytes whatever
+    way the #include names it. Lines do not move and diagnostics keep the
+    original names. Returns the overlay's path, or None when no included
+    file needs it."""
+    import json
+    names = sorted({where.rsplit(":", 1)[0] for where in included_literals()})
+    if not names or os.environ.get("MKGP2PC_UTF8_LITERALS") == "1":
+        return None
+    roots = []
+    for path in names:
+        src = os.path.join(ROOT, path)
+        text, _ = convert(open(src, encoding="utf-8", errors="surrogateescape").read(), path)
+        copy = os.path.join(out_dir, "sjis-included", path)
+        os.makedirs(os.path.dirname(copy), exist_ok=True)
+        old = open(copy, encoding="utf-8", errors="surrogateescape").read() if os.path.exists(copy) else None
+        if old != text:
+            with open(copy, "w", encoding="utf-8", errors="surrogateescape") as f:
+                f.write(text)
+        roots.append({"type": "file", "name": src.replace("\\", "/"), "external-contents": copy.replace("\\", "/")})
+    overlay = os.path.join(out_dir, "sjis-included", "overlay.yaml")
+    text = json.dumps({"version": 0, "case-sensitive": os.sep == "/", "use-external-names": False, "roots": roots}, indent=1)
+    if not os.path.exists(overlay) or open(overlay).read() != text:
+        with open(overlay, "w") as f:
+            f.write(text)
+    return overlay
 
 
 def source_files(tops=("src", "include", "libs", "port/patches")):

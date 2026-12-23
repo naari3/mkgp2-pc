@@ -1579,7 +1579,7 @@ int mkgp2pc_link_backlog(int kart, int queued) {
  *
  * Called from port/patches/src/game/VSMode_FrameUpdate.c.patch. */
 extern int g_currentSceneState;
-extern unsigned char PCBComm_BuildBroadcastSlot_bss_805A60C4[];
+extern unsigned char g_pcbBroadcastSlot[];
 
 enum { KART_CAN = 0x5A, KART_DOES = 0xA5, KART_PART = 0xB0 };
 enum { START_TURN = 50, START_SETTLE = 1000, START_MOST = 500 }; /* ms */
@@ -1729,7 +1729,7 @@ int mkgp2pc_link_kart(int kart, int own, int host, char* slot, const float* matr
   if (!s_driving) {
     return 0;
   }
-  memcpy(slot, PCBComm_BuildBroadcastSlot_bss_805A60C4 + 0x2C, 12);
+  memcpy(slot, g_pcbBroadcastSlot + 0x2C, 12);
   if (s_probe) {
     probe_used(slot, now_ms());
   }
@@ -1739,7 +1739,7 @@ int mkgp2pc_link_kart(int kart, int own, int host, char* slot, const float* matr
 /* Client, after the step of its own kart: where it is now and on which part
  * of the course (0 or 1), for the host. */
 void mkgp2pc_link_kart_done(const float* matrix, float value, int part) {
-  uint8_t* pad = PCBComm_BuildBroadcastSlot_bss_805A60C4 + 0x2C + 0x10;
+  uint8_t* pad = g_pcbBroadcastSlot + 0x2C + 0x10;
   if (!own_kart()) {
     return;
   }
@@ -1837,8 +1837,8 @@ static void own_kart_tick(void) {
     TRACE("scene 0x%X", scene);
   }
   if (own_kart() && (g_currentSceneState < 0x2B || g_currentSceneState > 0x2D)) {
-    memset(PCBComm_BuildBroadcastSlot_bss_805A60C4 + 0x2C + 0x10, 0, 0x12);
-    PCBComm_BuildBroadcastSlot_bss_805A60C4[0x2C + 0x23] = 0;
+    memset(g_pcbBroadcastSlot + 0x2C + 0x10, 0, 0x12);
+    g_pcbBroadcastSlot[0x2C + 0x23] = 0;
     s_driving = 0;
     s_startArmed = 0;
     s_startFirst = 0;
@@ -1860,7 +1860,7 @@ static void own_kart_tick(void) {
  * delay is measured whenever the local input changes. */
 extern float g_raceTimeRemaining;
 extern unsigned char g_isCommHost;
-extern int lbl_806CF140; /* this cabinet's kart */
+extern int g_vsMyPcb; /* this cabinet's kart */
 void* RingBuffer_GetKartSlot(int kart);
 
 static void probe_tick(uint64_t now) {
@@ -1868,14 +1868,14 @@ static void probe_tick(uint64_t now) {
   static float clockThen;
   static int retraces, still;
   static float clockLast;
-  float* mine = (float*)(PCBComm_BuildBroadcastSlot_bss_805A60C4 + 0x2C);
+  float* mine = (float*)(g_pcbBroadcastSlot + 0x2C);
   retraces++;
   if (g_raceTimeRemaining == clockLast) {
     still++; /* a retrace in which the race did not move: the host waited, or this client had no frame */
   }
   clockLast = g_raceTimeRemaining;
-  if (g_currentSceneState == 0x2C && lbl_806CF140 >= 0 && lbl_806CF140 < 4) {
-    float* back = (float*)RingBuffer_GetKartSlot(lbl_806CF140);
+  if (g_currentSceneState == 0x2C && g_vsMyPcb >= 0 && g_vsMyPcb < 4) {
+    float* back = (float*)RingBuffer_GetKartSlot(g_vsMyPcb);
     if (memcmp(s_probeLocal, mine, sizeof(s_probeLocal)) != 0) {
       memcpy(s_probeLocal, mine, sizeof(s_probeLocal));
       s_probeChanged = now;
