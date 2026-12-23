@@ -1,7 +1,7 @@
 --- a/src/game/Item.c
 +++ b/src/game/Item.c
-@@ -258,7 +258,11 @@ int Item_OrbitAnchorKart(unsigned char *self, Vec *off, void *keep, float dYaw,
- unsigned char *anchor;
+@@ -240,7 +240,11 @@ int Item_OrbitAnchorKart(ItemObject *self, Vec *off, void *keep, float dYaw, flo
+ ItemObject *anchor;
  int lost;
  if (self == 0) {
 +#ifdef __MWERKS__
@@ -10,5 +10,5 @@
 +return 0;
 +#endif
  }
- anchor = (unsigned char *)(*(unsigned char **)(self + (0x9C))) ;
+ anchor = self->hitBy;
  if (anchor == 0 || off == 0) {

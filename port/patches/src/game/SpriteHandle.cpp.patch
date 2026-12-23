@@ -1,19 +1,19 @@
---- a/src/game/SpriteHandlePool.c
-+++ b/src/game/SpriteHandlePool.c
-@@ -173,6 +173,7 @@ extern signed char lbl_806D14FC;
- extern const SpriteUVTable SpriteHandlePool_rodata_803325D0;
- extern SavedGXState SpriteHandle_bss_806573A0;
+--- a/src/game/SpriteHandle.cpp
++++ b/src/game/SpriteHandle.cpp
+@@ -414,6 +414,7 @@ void SpriteHandle_Begin2D(unsigned char a);
+ void HSD_StateInvalidate(int state);
+ extern SavedGXState g_spriteSavedGXState;
  void SpriteHandle_DrawDefault(SpriteHandle *h);
 +extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res; /* port: pool index and resource of the sprite being drawn (wide picture, port/platform/platform.c) */
  }
  
- 
-@@ -209,6 +210,8 @@ extern "C" void SpriteHandle_DrawDefault(SpriteHandle *h) {
+ extern "C" void SpriteHandle_Draw(SpriteHandle *h) {
+@@ -450,6 +451,8 @@ extern "C" void SpriteHandle_DrawDefault(SpriteHandle *h) {
      int coord;
      int map;
  
 +    mkgp2pc_wide_sprite = (int)(h - g_SpriteHandlePool);
 +    mkgp2pc_wide_sprite_res = *(const int *)((const char *)h + 0x10); /* the resource id (SpriteHandle.cpp) */
-     if (lbl_806D14F0 != h->posMode) {
+     if (g_spriteCachedPosMode != h->posMode) {
          modeChanged = 1;
      }

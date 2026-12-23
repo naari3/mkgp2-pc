@@ -1,7 +1,7 @@
---- a/src/game/GameBoot_Init.cpp
-+++ b/src/game/GameBoot_Init.cpp
-@@ -59,6 +59,18 @@ extern "C" void GameBoot_Init() {
-         lbl_806D1124 = 4;
+--- a/src/game/Backup.cpp
++++ b/src/game/Backup.cpp
+@@ -722,6 +722,18 @@ extern "C" void GameBoot_Init() {
+         g_backupWriteDelay = 4;
      } else CreditMgr_ResetState(0);
      SnapshotBootBackup();
 +#ifndef __MWERKS__
@@ -16,6 +16,6 @@
 +        mkgp2pc_linkflow_boot();
 +    }
 +#endif
-     if (lbl_806D1120) ConfigureBootIP(&g_backupData, messages);
+     PcbIdToIpAndModify(0);
      FinishBootBackup((char *)&g_backupData);
-     lbl_806D1118 = messages + 0x6c8;
+     /* __TIME__ and __DATE__ of the original build. */

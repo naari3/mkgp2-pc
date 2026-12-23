@@ -1,8 +1,8 @@
 --- a/src/game/clFlowTitle.cpp
 +++ b/src/game/clFlowTitle.cpp
-@@ -79,7 +79,18 @@ public:
-     SceneChild *child;
- };
+@@ -69,7 +69,18 @@ int clAttract_Create(void);
+ #include "game/types/clFlowTitle.h"
+ #include "game/SpriteHandle.h"
  
 +#ifndef __MWERKS__
 +extern "C" {
@@ -19,7 +19,7 @@
      g_flowTitleActive = 1;
      SetSyncTarget(2);
      child = (SceneChild *)clAttract_Create();
-@@ -129,4 +140,9 @@ void clFlowTitle::Draw() {
+@@ -119,4 +130,9 @@ void clFlowTitle::Draw() {
      if (child != 0) {
          child->vC();
      }

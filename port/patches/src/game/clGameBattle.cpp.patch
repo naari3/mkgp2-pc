@@ -1,9 +1,9 @@
 --- a/src/game/clGameBattle.cpp
 +++ b/src/game/clGameBattle.cpp
-@@ -773,6 +773,14 @@ void *GetPlayerCarObject(void);
- void CoinJumpFlasher_Toggle(void *car);
+@@ -671,6 +671,14 @@ void *GetPlayerCarObject(void);
  CommKartSlot *RingBuffer_GetKartSlot(int kart);
  void VIWaitForRetrace(void);
+ #include "game/TCPConn.h"
 +#ifndef __MWERKS__
 +/* PC port, port/platform/triforce/netlink.c */
 +int mkgp2pc_link_backlog(int kart, int queued);
@@ -12,10 +12,10 @@
 +int mkgp2pc_link_kart_part(int kart, int host);
 +int mkgp2pc_link_start_due(int host, const CommKartSlot *ownSlot);
 +#endif
- void Frame_UpdatePerFrameState(void);
- void Timer_Decrement(void);
  void PCBComm_Process(int a, int b);
-@@ -971,9 +979,24 @@ int clGameBattle::Update()
+ unsigned char CommBroadcast_ScanForMySyncMatch(void);
+ unsigned char *SyncSlot_GetHostSend(void);
+@@ -834,9 +842,24 @@ int clGameBattle::Update()
                  if (g_carObjects[i] != 0) {
                      CommKartSlot *slot = RingBuffer_GetKartSlot(i);
                      held[i] |= slot->held;
@@ -40,7 +40,7 @@
                  }
              }
              if (lag < 2) {
-@@ -1020,7 +1043,16 @@ int clGameBattle::Update()
+@@ -883,7 +906,16 @@ int clGameBattle::Update()
              ((VsSyncBits *)SyncSlot_GetHostSend())->ready = 1;
          }
      }
@@ -49,15 +49,15 @@
 +     * their karts' positions take different times back to the host. Each
 +     * cabinet holds its countdown a little longer, so that on the host all
 +     * karts leave together ("The start" in netlink.c). */
-+    if (VSMode_FrameUpdate_bss_806D1319 && ((VsSyncBits *)SyncSlot_GetRecv())->ready == 1 &&
-+        mkgp2pc_link_start_due(g_isCommHost == 1, RingBuffer_GetKartSlot(lbl_806CF140))) {
++    if (g_vsWaitingForReady && ((VsSyncBits *)SyncSlot_GetRecv())->ready == 1 &&
++        mkgp2pc_link_start_due(g_isCommHost == 1, RingBuffer_GetKartSlot(g_vsMyPcb))) {
 +#else
-     if (VSMode_FrameUpdate_bss_806D1319 && ((VsSyncBits *)SyncSlot_GetRecv())->ready == 1) {
+     if (g_vsWaitingForReady && ((VsSyncBits *)SyncSlot_GetRecv())->ready == 1) {
 +#endif
          if (lakitu != 0) {
              LakituStart_SetCountdownHoldFrames(lakitu, -1);
          }
-@@ -1136,6 +1168,16 @@ int clGameBattle::Update()
+@@ -999,6 +1031,16 @@ int clGameBattle::Update()
          if (g_carObjects[i] == 0) {
              continue;
          }
@@ -69,12 +69,12 @@
 +         * 1: this cabinet's kart, it stays where it is (and the frame's
 +         * pedals and wheel for it have been replaced by this cabinet's),
 +         * 2: host, the kart of a cabinet that reports its position. */
-+        int placing = mkgp2pc_link_kart(i, i == lbl_806CF140, g_isCommHost == 1, slot, CarObject_GetTransformMatrix(g_carObjects[i]));
++        int placing = mkgp2pc_link_kart(i, i == g_vsMyPcb, g_isCommHost == 1, slot, CarObject_GetTransformMatrix(g_carObjects[i]));
 +#endif
-         if (VSMode_FrameUpdate_bss_806D1310 > 0) {
+         if (g_vsNoInputFrames > 0) {
              /* first frames after the start sync: no input */
-             VSMode_FrameUpdate_bss_806D1310--;
-@@ -1184,13 +1226,23 @@ int clGameBattle::Update()
+             g_vsNoInputFrames--;
+@@ -1047,13 +1089,23 @@ int clGameBattle::Update()
          }
  
          if (g_isCommHost == 1) {
@@ -89,7 +89,7 @@
              slot->pos[0] = m[12];
              slot->pos[1] = m[13];
              slot->pos[2] = m[14];
-             slot->yaw = g_carObjects[i]->move->yaw;
+             slot->yaw = ((CarObject *)g_carObjects[i])->movement->yaw;
 -        } else {
 +        } else
 +#ifndef __MWERKS__
@@ -97,16 +97,16 @@
 +#endif
 +        {
              CarObject_SetPosition(g_carObjects[i], slot->pos);
-             KartItem_SetCarObjectField1c8Float(g_carObjects[i], slot->yaw);
+             KartItem_SetYaw(g_carObjects[i], slot->yaw);
          }
-@@ -1201,6 +1253,24 @@ int clGameBattle::Update()
+@@ -1064,6 +1116,24 @@ int clGameBattle::Update()
              CarObject_ApplyInput_AI(g_carObjects[i], started, accel, accel, steer, brake);
          }
          CarObject_FrameUpdate(g_carObjects[i], h);
 +#ifndef __MWERKS__
-+        if (i == lbl_806CF140 && !g_isCommHost) {
-+            mkgp2pc_link_kart_done(CarObject_GetTransformMatrix(g_carObjects[i]), g_carObjects[i]->move->yaw,
-+                                   CarObject_GetRenderObj(g_carObjects[i])->a24C);
++        if (i == g_vsMyPcb && !g_isCommHost) {
++            mkgp2pc_link_kart_done(CarObject_GetTransformMatrix(g_carObjects[i]), ((CarObject *)g_carObjects[i])->movement->yaw,
++                                   CarObject_GetRenderObj(g_carObjects[i])->lapSegment);
 +        }
 +        {
 +            /* PC port: on which part of a course with jumps a kart is (the
@@ -117,10 +117,10 @@
 +             * number is taken; "The part of the course" in netlink.c. */
 +            int part = mkgp2pc_link_kart_part(i, g_isCommHost == 1);
 +            if (part >= 0) {
-+                CarObject_GetRenderObj(g_carObjects[i])->a24C = part;
++                CarObject_GetRenderObj(g_carObjects[i])->lapSegment = part;
 +            }
 +        }
 +#endif
-         if (i == lbl_806CF140) {
+         if (i == g_vsMyPcb) {
              ItemBox_ProcessPickup(g_itemSelects[i], g_carObjects[i], 0, h, 1, steer);
          } else {

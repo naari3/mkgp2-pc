@@ -1,8 +1,8 @@
 --- a/src/game/DrawNamCamImage.c
 +++ b/src/game/DrawNamCamImage.c
-@@ -49,6 +49,10 @@
+@@ -49,6 +49,10 @@ void DrawNamCamImage(void *dst, void *src, unsigned short width, unsigned short
      GXSetBlendMode(1, 4, 5, 0);
-     PSMTXScale(model, lbl_806D2F88, lbl_806D2F88, lbl_806D2F88);
+     PSMTXScale(model, 1.0f, 1.0f, 1.0f);
      GXLoadPosMtxImm(model, 0);
 +    /* The quad is transformed by matrix 0, which the function loads but
 +     * does not select. On the PC another matrix is current here and the

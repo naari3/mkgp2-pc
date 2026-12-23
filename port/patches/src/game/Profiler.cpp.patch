@@ -1,0 +1,20 @@
+--- a/src/game/Profiler.cpp
++++ b/src/game/Profiler.cpp
+@@ -38,6 +38,9 @@ void DebugTextOutput(int channel, const char *fmt, ...) {
+     }
+ }
+ 
++/* port: the drawing the retail build lost (port/platform/debug/debug.c) */
++extern void mkgp2pc_debug_overlay_text(int layer, int column, int row, const char *text);
++
+ void OverlayText(int layer, int x, int y, const char *fmt, ...) {
+     va_list args;
+     int enabled;
+@@ -48,6 +51,7 @@ void OverlayText(int layer, int x, int y, const char *fmt, ...) {
+         vsprintf(g_debugTextBuffer, fmt, args);
+         va_end(args);
+         OSRestoreInterrupts(enabled);
++        mkgp2pc_debug_overlay_text(layer, x, y, g_debugTextBuffer);
+     }
+ }
+ 

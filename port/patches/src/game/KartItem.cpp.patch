@@ -1,8 +1,8 @@
---- a/src/game/ItemHandler_Star.c
-+++ b/src/game/ItemHandler_Star.c
-@@ -75,7 +75,11 @@ void RenderObj_UseItem(ItemKart *kart, int a, int b);
- int ItemHandler_Star(ItemKart *kart, void *input)
- {
+--- a/src/game/KartItem.cpp
++++ b/src/game/KartItem.cpp
+@@ -376,7 +376,11 @@ int ItemHandler_Star(KartDriver *kart, void *input)
+     KARTITEM_ASSERT(kart->itemResult >= 0);
+     KARTITEM_ASSERT(kart->starLocked <= 1);
      if (kart->starLocked == 1) {
 +#ifdef __MWERKS__
          return;

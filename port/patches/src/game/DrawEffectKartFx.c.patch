@@ -1,0 +1,27 @@
+--- a/src/game/DrawEffectKartFx.c
++++ b/src/game/DrawEffectKartFx.c
+@@ -3784,7 +3784,8 @@ void KartFx_Slot5C_TripleStreakTick(DrawEffect *effect) {
+     for (childIndex = 0; childIndex < 3; ++childIndex) {
+         Vec yaw = { 0.0f, 2.0943947f, 4.1887894f };
+         Vec pitch = { -0.17453289f, 0.0f, 0.17453289f };
+-        BoostOffsets offsets = { {
++        /* PC port: 11 entries, index 0..12 (KartCharacterParam_GetIdentityIndex); the arcade program reads stale stack words for the last two characters. Here they are zero. */
++        struct { BoostOffsets table; Vec past_end[2]; } offsets_ = { { {
+             { 0.0f, 5.0f, 4.0f },
+             { 0.0f, 5.0f, 4.0f },
+             { 0.0f, 3.0f, 5.0f },
+@@ -3796,11 +3797,12 @@ void KartFx_Slot5C_TripleStreakTick(DrawEffect *effect) {
+             { 0.0f, 5.0f, 4.0f },
+             { 0.0f, 5.0f, 4.0f },
+             { 0.0f, 3.0f, 4.0f }
+-        } };
++        } } };
++        BoostOffsets *offsets_p = &offsets_.table;
+         Vec offset;
+         Vec position;
+         float matrix[4][4];
+-        Vec3_Copy(&offset, &offsets.entries[KartCharacterParam_GetIdentityIndex(payload->driver)]);
++        Vec3_Copy(&offset, &offsets_p->entries[KartCharacterParam_GetIdentityIndex(payload->driver)]);
+         GetSpawnPosition(&position, 0.0f, 0.0f, offset.z);
+         Vec3_Scale(effect->scale, &position, &position);
+         Vec2_RotateY(&position, &position,

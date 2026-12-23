@@ -1,24 +1,24 @@
---- a/src/game/PCBCheckRecv.c
-+++ b/src/game/PCBCheckRecv.c
-@@ -720,6 +720,14 @@ int PCBComm_UpdateSyncPhase1(void)
-             PCBCheckRecv_bss_806D11C0[0] -= lbl_806D3164;
-             if (truncate) PCBCheckRecv_bss_806D11C0[0] = (int)PCBCheckRecv_bss_806D11C0[0];
-             if (reset) PCBCheckRecv_bss_806D11C0[0] = lbl_806D316C;
+--- a/src/game/PCBCheck.c
++++ b/src/game/PCBCheck.c
+@@ -903,6 +903,14 @@ int PCBComm_UpdateSyncPhase1(void)
+             g_pcbSyncPhaseTimers[0] -= 0.016666668f;
+             if (truncate) g_pcbSyncPhaseTimers[0] = (int)g_pcbSyncPhaseTimers[0];
+             if (reset) g_pcbSyncPhaseTimers[0] = 15.0f;
 +#ifndef __MWERKS__
 +            /* PC port: a network game's entry screen stays open until the
 +             * button (port/platform/triforce/linkflow.c). */
 +            {
 +                extern float mkgp2pc_linkflow_lobby_timer(float timer, int pressed);
-+                PCBCheckRecv_bss_806D11C0[0] = mkgp2pc_linkflow_lobby_timer(PCBCheckRecv_bss_806D11C0[0], truncate);
++                g_pcbSyncPhaseTimers[0] = mkgp2pc_linkflow_lobby_timer(g_pcbSyncPhaseTimers[0], truncate);
 +            }
 +#endif
-             timer = PCBCheckRecv_bss_806D11C0[0];
+             timer = g_pcbSyncPhaseTimers[0];
              {
                  unsigned char *out = g_pcbSyncTable;
-@@ -733,6 +741,12 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -916,6 +924,12 @@ int PCBComm_UpdateSyncPhase1(void)
              }
          }
-         if (idle) PCBCheckRecv_bss_806D11C0[0] = lbl_806D316C;
+         if (idle) g_pcbSyncPhaseTimers[0] = 15.0f;
 +#ifndef __MWERKS__
 +        if (idle) {
 +            extern void mkgp2pc_linkflow_lobby_empty(void);
@@ -28,16 +28,16 @@
      }
      return 1;
  }
-@@ -1045,6 +1059,14 @@ extern "C" int BootPCBCheck_Init(void) {
+@@ -1180,6 +1194,14 @@ extern "C" int BootPCBCheck_Init(void) {
      SetSyncTarget(0x36);
      PCBCheck_StateSet(g_pcbListener);
-     PCBCheckRecv_bss_806D11BC = 0xE10;
+     g_bootPcbCheckFrames = 0xE10;
 +#ifndef __MWERKS__
 +    /* PC port: the 60 second screen that waits for the other boards is
 +     * skipped unless asked for (port/platform/triforce/linkflow.c). */
 +    {
 +        extern int mkgp2pc_boot_check_frames(int arcade);
-+        PCBCheckRecv_bss_806D11BC = mkgp2pc_boot_check_frames(0xE10);
++        g_bootPcbCheckFrames = mkgp2pc_boot_check_frames(0xE10);
 +    }
 +#endif
      return 1;

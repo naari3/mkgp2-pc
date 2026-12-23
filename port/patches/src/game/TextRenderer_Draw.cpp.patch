@@ -1,8 +1,8 @@
---- a/src/game/TexMgr_SetTextureW.cpp
-+++ b/src/game/TexMgr_SetTextureW.cpp
-@@ -6,11 +6,61 @@ extern "C" void OSRestoreInterrupts(int);
- extern "C" unsigned short *wcscpy(unsigned short *, const unsigned short *);
- extern "C" int vsprintf(char *, const char *, va_list);
+--- a/src/game/TextRenderer_Draw.cpp
++++ b/src/game/TextRenderer_Draw.cpp
+@@ -1081,11 +1081,61 @@ void TexMgr_SetMode(TextManager *text, int mode) {
+ 
+ }
  
 -static inline unsigned short LookupWide(const char *cursor) {
 +/* PC: this function is given two kinds of text. Card names are 16-bit codes
@@ -64,7 +64,7 @@
              glyph = g_glyphTable[i].card;
              break;
          }
-@@ -33,9 +83,10 @@ static inline unsigned short LookupNarrow(const char *cursor) {
+@@ -1108,9 +1158,10 @@ static inline unsigned short LookupNarrow(const char *cursor) {
  static inline void DecodeText(TextManager *self, char *cursor) {
      unsigned short *out = self->glyphs;
      int count = 0;

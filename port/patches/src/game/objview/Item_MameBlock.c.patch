@@ -1,0 +1,13 @@
+--- a/src/game/objview/Item_MameBlock.c
++++ b/src/game/objview/Item_MameBlock.c
+@@ -158,7 +158,9 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
+             if (state->u18.lift <= zero) state->u18.lift = zero;
+         }
+         Mtx44_GetTranslation_RowMajor(&joint, KartDriver_GetJointByIdx(state->target, 15));
+-        joint.y += self->scale + (state->u18.lift + kMameBlockCharacterLift[KartCharacterParam_GetIdentityIndex(state->target)]);
++        joint.y += self->scale + (state->u18.lift +
++            /* PC port: 12 entries, index 0..12; on the console entry 12 is the float after the table, DebugOverlay_KartPhysics_rodata_8037DD78[0] = 1.0f */
++            (KartCharacterParam_GetIdentityIndex(state->target) == 12 ? 1.0f : kMameBlockCharacterLift[KartCharacterParam_GetIdentityIndex(state->target)]));
+         Vec3_Lerp(&self->position, joint, self->position, state->u14.groundY);
+         if (state->u18.lift <= 0.0f) {
+             result = KartItem_QueryEffectStateFromIse(state->target);

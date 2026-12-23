@@ -1,0 +1,18 @@
+--- a/src/game/texPalette.cpp
++++ b/src/game/texPalette.cpp
+@@ -4,6 +4,7 @@
+  * Palettes are read through the game's DVD loader, optionally compressed,
+  * into the heap g_texPaletteHeap names.
+  */
++#include "game/types/port_hooks.h"
+ #include "game/types/le.h"
+ #include "game/types/DVDFileInfo.h"
+ #include "game/types/TEXHeader.h"
+@@ -185,6 +186,7 @@ void TEXLoadPalette(TEXPalette **pal, const char *path)
+         OSFreeToHeap(__OSCurrHeap, compressed);
+     }
+     if (g_texPaletteCompressed == 0) DVDClose(&file);
++    PORT_DATA_LOADED(PORT_DATA_TPL, *pal, size);
+     UnpackTexPalette(*pal);
+ }
+ 
