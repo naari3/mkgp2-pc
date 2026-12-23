@@ -1,14 +1,16 @@
+#define STRIPPED_HEADER_FUNCTION HudFlow_StrippedHeaderFunction
+#include "game/types/StrippedHeaderFunction.h"
+#include "game/GameIds.h"
 #include "game/types/clResultType00.h"
-void clResultType00::Destroy() { delete this; }
 clResultType00::clResultType00() {
     int cup=g_cupId;
     SetTableVariant(0);
-    if (cup >= 9) {
-        if (has_title_changed() == 1) state=1; else state=2;
+    if (cup >= CUP_MR_CHALLENGE) {
+        if (has_title_changed() == 1) state=RESULT_GET_TITLE; else state=RESULT_COIN_MILAGE;
     } else if (!g_raceEnded) {
-        if (has_title_changed() == 1) state=1; else state=2;
+        if (has_title_changed() == 1) state=RESULT_GET_TITLE; else state=RESULT_COIN_MILAGE;
         SetTableVariant(1);
-    } else state=0;
+    } else state=RESULT_ACCOLADE;
     Enter(state);
 }
 clResultType00::~clResultType00() {}
@@ -17,25 +19,25 @@ void clResultType00::Enter(unsigned int state) {
     if (!self->child) {
         RoundResult_UpdateShowResult(RoundResult_GetInstance());
         switch (state) {
-        case 0:
-            if (!clStream_IsPlaying(1)) { ClSound_PlayBgmStream(1,0); clStream_setVolume(1,ClSound_GetBgmVolume()); }
+        case RESULT_ACCOLADE:
+            if (!clStream_IsPlaying(BGM_SYS_SLT)) { ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); }
             self->child=clCSSceneAccolade_Create(); break;
-        case 1:
-            if (!clStream_IsPlaying(1)) { ClSound_PlayBgmStream(1,0); clStream_setVolume(1,ClSound_GetBgmVolume()); }
-            FlashFx_Show(g_flashFx); self->child=clCSSceneGetTitle_Create(); break;
-        case 2:
-            if (!clStream_IsPlaying(1)) { ClSound_PlayBgmStream(1,0); clStream_setVolume(1,ClSound_GetBgmVolume()); }
-            FlashFx_Show(g_flashFx); self->child=clCSSceneCoinMilage_Create(); break;
-        case 3:
-            if (!clStream_IsPlaying(1)) { ClSound_PlayBgmStream(1,0); clStream_setVolume(1,ClSound_GetBgmVolume()); }
+        case RESULT_GET_TITLE:
+            if (!clStream_IsPlaying(BGM_SYS_SLT)) { ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); }
+            g_flashFx->Show(); self->child=clCSSceneGetTitle_Create(); break;
+        case RESULT_COIN_MILAGE:
+            if (!clStream_IsPlaying(BGM_SYS_SLT)) { ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); }
+            g_flashFx->Show(); self->child=clCSSceneCoinMilage_Create(); break;
+        case RESULT_GET_RACE:
+            if (!clStream_IsPlaying(BGM_SYS_SLT)) { ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); }
             self->child=clCSSceneGetRace_Create(); break;
-        case 4:
-            if (!clStream_IsPlaying(1)) { ClSound_PlayBgmStream(1,0); clStream_setVolume(1,ClSound_GetBgmVolume()); }
-            FlashFx_Restart(g_flashFx); self->child=clRsContinueGP_Create(); break;
-        case 5: self->child=clCSSceneEnding_Create(RoundResult_GetInstance()->index); break;
-        case 6:
-            if (clStream_IsPlaying(1)) clStream_stop(1);
-            RoundResult_Destroy(); self->child=(HudChild *)new clGameOver; break;
+        case RESULT_CONTINUE:
+            if (!clStream_IsPlaying(BGM_SYS_SLT)) { ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); }
+            g_flashFx->Restart(); self->child=clRsContinueGP_Create(); break;
+        case RESULT_ENDING: self->child=clCSSceneEnding_Create(RoundResult_GetInstance()->ending); break;
+        case RESULT_GAME_OVER:
+            if (clStream_IsPlaying(BGM_SYS_SLT)) clStream_stop(BGM_SYS_SLT);
+            RoundResult_Destroy(); self->child=new clGameOver; break;
         default: self->child=0; break;
         }
     }
@@ -44,27 +46,27 @@ void clResultType00::Leave(unsigned int state) {
     clResultType00 *self=this;
     if (self->child) {
         switch (state) {
-        case 0: if (RoundResult_GetInstance()->flag) self->state=-1; else self->state=2; break;
-        case 1: self->state=2; break;
-        case 2:
-            self->state=4;
-            if (RoundResult_GetInstance()->mode == 1 && g_roundIndex != 3 && g_roundIndex != 7 && g_cupId < 9) {
-                FlashFx_FadeOut(g_flashFx); self->state=3;
+        case RESULT_ACCOLADE: if (RoundResult_GetInstance()->challengeShown) self->state=RESULT_NONE; else self->state=RESULT_COIN_MILAGE; break;
+        case RESULT_GET_TITLE: self->state=RESULT_COIN_MILAGE; break;
+        case RESULT_COIN_MILAGE:
+            self->state=RESULT_CONTINUE;
+            if (RoundResult_GetInstance()->rankImproved == 1 && g_roundIndex != 3 && g_roundIndex != 7 && g_cupId < CUP_MR_CHALLENGE) {
+                g_flashFx->FadeOut(); self->state=RESULT_GET_RACE;
             }
-            if ((unsigned char)(RoundResult_GetInstance()->index >= 0) == 1) {
-                if (clStream_IsPlaying(1)) clStream_stop(1);
-                self->state=5;
+            if ((unsigned char)(RoundResult_GetInstance()->ending >= 0) == 1) {
+                if (clStream_IsPlaying(BGM_SYS_SLT)) clStream_stop(BGM_SYS_SLT);
+                self->state=RESULT_ENDING;
             }
-            FlashFx_Hide(g_flashFx); break;
-        case 3: self->state=4; FlashFx_Show(g_flashFx); break;
-        case 4:
-            FlashFx_FadeOut(g_flashFx); ItemDisplay_Stop(ItemDisplay_GetOrCreate());
-            if (!g_continueChosen) self->state=6; else self->state=-1; break;
-        case 5:
-            ClSound_PlayBgmStream(1,0); clStream_setVolume(1,ClSound_GetBgmVolume()); self->state=4; break;
-        case 6: self->state=-1; break;
+            g_flashFx->Hide(); break;
+        case RESULT_GET_RACE: self->state=RESULT_CONTINUE; g_flashFx->Show(); break;
+        case RESULT_CONTINUE:
+            g_flashFx->FadeOut(); ItemDisplay_Stop(ItemDisplay_GetOrCreate());
+            if (!g_continueChosen) self->state=RESULT_GAME_OVER; else self->state=RESULT_NONE; break;
+        case RESULT_ENDING:
+            ClSound_PlayBgmStream(BGM_SYS_SLT,0); clStream_setVolume(BGM_SYS_SLT,ClSound_GetBgmVolume()); self->state=RESULT_CONTINUE; break;
+        case RESULT_GAME_OVER: self->state=RESULT_NONE; break;
         }
-        if (self->state == -1 && clStream_IsPlaying(1)) clStream_stop(1);
-        if (self->child) { self->child->Stop(); self->child=0; }
+        if (self->state == RESULT_NONE && clStream_IsPlaying(BGM_SYS_SLT)) clStream_stop(BGM_SYS_SLT);
+        if (self->child) { self->child->Destroy(); self->child=0; }
     }
 }

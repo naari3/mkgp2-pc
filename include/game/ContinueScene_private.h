@@ -1,15 +1,18 @@
 #ifndef CONTINUE_SCENE_PRIVATE_H
 #define CONTINUE_SCENE_PRIVATE_H
+
+#include "game/ChoicePanel.h"
 /*
  * Continue (insert coin) flow scene @ 0x8024D764..0x8024E338.
  *
- * ContinueScene derives from clMnCardT0Interface (__vt__9clCGameKP __vt__16clRsContinueTask). CoinCounter
+ * ContinueScene derives from clMnCardT0Interface (vtable __vt__16clRsContinueTask). CoinCounter
  * (0x10 bytes) is defined first so CW auto-inlines its methods into the
  * scene; its out-of-line copies are the functions at the end of the range.
  */
 
 #include "game/FlowScene.h"
 #include "game/types/PlayerData.h"
+#include "game/types/RoundResult.h"
 
 #include "game/types/FlowPanel.h"
 
@@ -29,26 +32,17 @@ struct MsgParam {
     int g;
 };
 
-struct RoundResult {
-    unsigned char pad00[2];
-    unsigned char pending;
-    unsigned char pad03;
-    int cup;
-    int round;
-    char pad0C[8];
-    unsigned char done;
-};
 
 struct ItemDisplay;
 struct RankLog;
 
 extern "C" {
 extern clTimerDisp *g_flowCardFader;
-extern const int lbl_806D1AB8;
+extern const int g_continueTimerStart;
 extern unsigned char g_continueChosen;
-extern unsigned char lbl_806D17F1;
-extern unsigned char lbl_806D17F2;
-extern int lbl_806D12C0;
+extern unsigned char g_continueAsBattleGuest;
+extern unsigned char g_continueAfterGpClear;
+extern int g_raceCounter;
 extern RankLog *g_rankLog;
 extern int g_gameMode;
 extern int g_cupId;
@@ -56,10 +50,10 @@ extern int g_ccClass;
 extern int g_roundIndex;
 extern PlayerData g_playerData;
 extern const char lbl_806DC020[4];
-extern const char lbl_803F0848[];
+extern const char ContinueScene_rodata_803F0848[];
 extern const char ContinueScene_rodata_803F0860[];
 extern const char lbl_803EFEA0[];
-extern const char *lbl_806D0970[2];
+extern const char *g_continueCreditFormats[2];
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
 extern const float lbl_806DC024;
@@ -80,21 +74,13 @@ void FlowPanel_Close(FlowPanel *p);
 void FlowPanel_Open(FlowPanel *p, MsgParam *param);
 void SpritePairOwner_dtor(SpritePairOwner *p, int flag);
 void SpritePairOwner_Reset(SpritePairOwner *p);
-void SpritePairOwner_SetFrontPos(SpritePairOwner *p, float a, float b);
-void SpritePairOwner_SetFrontHandlePos(SpritePairOwner *p, float a, float b);
-void SpritePairOwner_SetBackPos(SpritePairOwner *p, float a, float b);
-void SpritePairOwner_SetBackHandlePos(SpritePairOwner *p, float a, float b);
 void clTimerDisp_SetTime(clTimerDisp *wnd, float t);
-void ChoicePanel_Choose(ChoicePanel *p, int a, int b);
-void ChoicePanel_dtor(ChoicePanel *p, int flag);
-void ChoicePanel_Close(ChoicePanel *p);
 void TweenI_Set(clIntCounter *f, int a, int b, int c);
 ItemDisplay *ItemDisplay_GetOrCreate(void);
 void ItemDisplay_Hide(ItemDisplay *d);
 void UiSE_CountdownTick(int t);
 void TitleStats_ResetRaceStagingState(RankLog *log);
 void RankLog_OnRoundComplete(RankLog *log);
-RoundResult *RoundResult_GetInstance(void);
 void DebugPrintf(const char *fmt, ...);
 int sprintf(char *buf, const char *fmt, ...);
 unsigned char PlayerData_AllCupsCleared3rd(PlayerData *data, int cc);

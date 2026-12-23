@@ -1,8 +1,8 @@
 --- a/src/game/EnemyItemTable.c
 +++ b/src/game/EnemyItemTable.c
-@@ -2,11 +2,27 @@
- 
- extern TableEntry_8049BC30 g_enemyItemTable[];
+@@ -164,14 +164,30 @@ TableEntry_8049BC30 g_enemyItemTable[159] = {
+     { 1, 300, 60, 0.8f, 0, 3, 13, 29 }
+ };
  
 -int EnemyItemTable_GetEffectKind(void *self, int idx) { return g_enemyItemTable[idx].effectKind; }
 -int EnemyItemTable_HasPushBack(void *self, int idx) { return g_enemyItemTable[idx].pushBack; }
@@ -36,3 +36,6 @@
 +int EnemyItemTable_GetCooldown(void *self, int idx) { return g_enemyItemTable_AT(idx).cooldown; }
 +int EnemyItemTable_GetPosture(void *self, int idx) { return g_enemyItemTable_AT(idx).posture; }
 +int EnemyItemTable_GetDuration(void *self, int idx) { return g_enemyItemTable_AT(idx).duration; }
+ 
+ /* ---- EnemyItemTable_Release.c ---- */
+ #pragma push

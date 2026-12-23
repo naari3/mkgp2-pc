@@ -45,7 +45,7 @@ all of these.
 
 | Function | TU | % | What is left | Tried / WIP |
 | --- | --- | --- | --- | --- |
-| all 28 fns (cLNormal3DWrap) | game/cLNormal3DWrap | 100 (TU NonMatching) | layout only. Real virtual dtors + `-RTTI on` + `#pragma readonly_strings on` at the end, `-inline noauto,deferred`, functions written in reverse address order, owning .rodata 0x80312810..50 / .data 0x803FE458..80 / .sdata 0x806CEFD0..E0: all sizes and data/rodata/sdata order match. Left: the weak template base dtor copy (dtor_800897B8) is emitted right after the ctor instead of last (10 bl bytes off). Defining it out of class after Mgr_Dtor moves it last but then Mgr_Dtor stops inlining it; dtk refuses a separate split for it ("reversed extab group") | thread B: wip/cLNormal3DWrap_rtti_deferred_wip.cpp + .patch, TIPS.md |
+| all 28 fns (cLNormal3DWrap) | game/cLNormal3DWrap | 100 (TU NonMatching) | layout only. Real virtual dtors + `-RTTI on` + `#pragma readonly_strings on` at the end, `-inline noauto,deferred`, functions written in reverse address order, owning .rodata 0x80312810..50 / .data 0x803FE458..80 / .sdata 0x806CEFD0..E0: all sizes and data/rodata/sdata order match. Left: the weak template base dtor copy (__dt__31clNodeManager<Pc,P10clNormal3D>Fv) is emitted right after the ctor instead of last (10 bl bytes off). Defining it out of class after Mgr_Dtor moves it last but then Mgr_Dtor stops inlining it; dtk refuses a separate split for it ("reversed extab group") | thread B: wip/cLNormal3DWrap_rtti_deferred_wip.cpp + .patch, TIPS.md |
 | all 7 fns (WarpZoneVector_Reserve) | game/WarpZoneVector_Reserve | 100 (TU NonMatching) | over-split from WarpZoneVector_Insert: the throw type string `!std::exception!!std::logic_error!!std::length_error!!` is lbl_803284C0, owned by Insert (-rostr). Flipping alone emits a second copy in .data. A merged TU needs Reserve's functions before Insert in source (reverse emission), the Insert header's placement new without `throw()` vs Reserve's with it, and the Storage dtor not inlining Clear (Reserve uses a renamed ClearCall) | thread B: tried a straight concatenation, Insert 21 / Reserve 19 lines off |
 
 ## onmokoworks Codex near misses (>= 99%)
@@ -185,7 +185,7 @@ the remaining candidates (~175 KB in Matching TUs). What blocked the rest:
 
 | Unit(s) | Range | Blocker / next step |
 |---|---|---|
-| ItemLocalizedAsset.c + ItemAliasLocalizedVariant.c + ItemLocalizedName.c | .rodata 0x803DD9A0..0x803E56B0 | interleaved ranges -> link-order cycle; merge into one TU |
+| ItemLocalizedAsset.c + ItemAliasLocalizedVariant.c + ItemLocalizedName.c (now one TU, ItemTables.c) | .rodata 0x803DD9A0..0x803E56B0 | interleaved ranges -> link-order cycle; merged 12-04, ownership still to do |
 | TitleNameHud_nm1.cpp, zlib/crc32.c, misc3d fn_8016xxxx family, test-menu *_Page.cpp | various | link-order cycles vs neighbours (merge needed) |
 | OperationTime_Page.cpp, clsound/fn_80190A70.c, mobjclass/fn_8018219C.c, Backup_ClearHiScores, TwinSpriteOverlay, TaskBucketsCast, Frame, StrPcb_Tick | small | new section gets sh_addralign 8 at a 4-aligned address (main.dol shifts); needs the data split so the first object is 4-aligned-only (e.g. no double/8-aligned object first) |
 | main.c | .rodata 0x80328C08 | scene table must be `const void *const`, but a declaration elsewhere is non-const; fix the decl then re-apply |

@@ -1,6 +1,6 @@
 --- a/src/triforce/amnet.c
 +++ b/src/triforce/amnet.c
-@@ -287,7 +287,15 @@ void Net_OnExiIrq(void) {
+@@ -286,7 +286,15 @@ void Net_OnExiIrq(void) {
  BOOL NetChan_HasReply(u8 id) {
      NetChan* c = FindChan(id);
      if (c != NULL) {

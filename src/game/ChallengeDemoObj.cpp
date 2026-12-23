@@ -4,33 +4,11 @@
  */
 #include "game/DemoKartScene.h"
 #include "game/types/clCGameDemoMR.h"
+#include "game/JObjInline.h"
 
 extern "C" {
-extern const char lbl_80356070[21] = "MH_challenge_map.dat";
-extern const char lbl_80356088[35] = "MH_challenge_demo_player_set_joint";
-extern const char *ChallengeDemoObj_data_806CF4E0;
-extern const char *ChallengeDemoObj_data_806CF4E4;
-extern char lbl_806D6FB0[7];
-extern char lbl_806D6FB8[5];
-}
-
-static inline void SetupJointMatrix(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806D6FB0, 0x47C, lbl_806D6FB8);
-    }
-    if (jobj != 0) {
-        if (jobj == 0) {
-            __assert(lbl_806D6FB0, 0x25D, lbl_806D6FB8);
-        }
-        unsigned int flags = jobj->flags;
-        unsigned char dirty = 0;
-        if (!(flags & 0x00800000) && (flags & 0x40)) {
-            dirty = 1;
-        }
-        if (dirty) {
-            HSD_JObjSetupMatrixSub(jobj);
-        }
-    }
+const char *g_challengeMapMHFile = "MH_challenge_map.dat";
+const char *g_challengeDemoMHPlayerJoint = "MH_challenge_demo_player_set_joint";
 }
 
 clCGameDemoMR::clCGameDemoMR() {
@@ -49,17 +27,17 @@ clCGameDemoMR::clCGameDemoMR() {
     SoundChannels_ClearAll();
     ItemObjectManager_Init();
     CourseObjectManager_Init();
-    scene = new DemoScene(ChallengeDemoObj_data_806CF4E0, -1.0f, 0.0f);
+    scene = new clACamera(g_challengeMapMHFile, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
-    normal = new DemoNormal(ChallengeDemoObj_data_806CF4E0, 0);
-    clNormal3D_SetScale(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    normal = new clNormal3D(g_challengeMapMHFile, 0);
+    clNormal3D_SetAnimLoop(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new DemoTornado(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
-    joint = ResolveJointByName(normal, ChallengeDemoObj_data_806CF4E4);
+    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    joint = ResolveJointByName(normal, g_challengeDemoMHPlayerJoint);
     ProcessSystemTick(0);
-    obj = new DemoNormal("MH_challenge_obj.dat", 0);
-    clNormal3D_SetScale(obj, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    obj = new clNormal3D("MH_challenge_obj.dat", 0);
+    clNormal3D_SetAnimLoop(obj, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     g_raceCamera = 0;
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
@@ -75,9 +53,9 @@ clCGameDemoMR::~clCGameDemoMR() {
     SetPlayerCarObject(0);
     SetCourseScene3D(0);
     delete scene;
-    Object_DtorWithGXSync(normal, 1);
-    Object_DtorWithGXSync(obj, 1);
-    VisualEffectHolder_Dtor(tornado, 1);
+    delete normal;
+    delete obj;
+    delete tornado;
     KartDriver_Dtor(driver, 1);
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
@@ -97,18 +75,18 @@ int clCGameDemoMR::Update() {
             return 0xF;
         }
     }
-    Object_SetField8_AndDirty(normal, time);
+    Object_SetAnimFrame(normal, time);
     clNormal3D_Exec(normal);
     {
-        DemoScene *s = scene;
+        clACamera *s = scene;
         float t = time;
         if (!(s->frame < 0.0f) && !(t < 0.0f)) {
-            s->active = 1;
+            s->restart = 1;
             s->frame = t;
         }
     }
     scene->Tick(-1.0f);
-    Object_SetField8_AndDirty(obj, time);
+    Object_SetAnimFrame(obj, time);
     clNormal3D_Exec(obj);
     Vec prev;
     prev.x = matrix[0][3];
@@ -117,7 +95,7 @@ int clCGameDemoMR::Update() {
     float angle = 0.0f;
     PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
     HSD_JObj *j = joint;
-    SetupJointMatrix(j);
+    HSD_JObjSetupMatrix(j);
     PSMTXConcat(j->mtx, matrix, matrix);
     Vec cur;
     cur.x = matrix[0][3];
@@ -141,11 +119,11 @@ int clCGameDemoMR::Update() {
     TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
     Vec eye;
     Vec target;
-    CObj_LoadProjMatrix(scene, &eye);
-    CObj_ApplyScissor(scene, &target);
+    CObj_GetEyePosition(scene, &eye);
+    CObj_GetInterest(scene, &target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(0x400) ? 0xF : -2;
+    return InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x400) ? 0xF : -2;
 }
 
 void clCGameDemoMR::Draw() {
@@ -170,7 +148,7 @@ void clCGameDemoMR::Draw() {
             alpha = 255.0f - 255.0f * DemoClamp((260.0f - t) / 30.0f, 0.0f, 1.0f);
         }
         if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 1.0f, 0, 0, alpha, 0);
+            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
         }
         scene->Render();
         HSD_StateInvalidate(0x7F);

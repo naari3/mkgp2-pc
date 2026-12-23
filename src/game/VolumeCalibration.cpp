@@ -3,48 +3,40 @@
  * the min/max excursion of each, and on teardown publishes the calibration
  * to the JVS input layer and the backup shadow block.
  *
- * Built with RTTI: the clJobRunner / clCab type_info objects, the __vt__9clCGameKP
+ * Built with RTTI: the clJobRunner / clCab type_info objects, the vtable
  * and the TU's string pool (pedal names, "clJobRunner", overlay formats)
  * are all owned here. */
 
-struct JvsOperatorInput {
-    unsigned char pad_0x00[0x8];
-    unsigned short steer; /* 0x08 */
-    unsigned short accel; /* 0x0A */
-    unsigned short brake; /* 0x0C */
-};
 
 /* backup shadow block @ g_backupData, calibration slice */
 
 #include "game/types/InputPlayer.h"
 
 extern "C" {
-void OverlayText(int layer, int flag, int row, const char *fmt, ...);
+#include "game/Profiler.h"
 void *GetInputManager(void);
 InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
-void *StrPcb_GetInstance(void);
-int StrPcb_GetReceivedPosData(void *pcb);
-void StrPcb_SetStatusBits(void *pcb, int bits, int arg);
-void StrPcb_SetPositionTarget(void *pcb, short target);
 void JvsInput_SetSteeringCalibration(int value);
 void JvsInput_SetAccelCalibration(int value);
 void JvsInput_SetBrakeCalibration(int value);
-void Backup_PublishShadowCopy_Inline(void);
+#include "game/Backup.h"
 
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
-extern JvsOperatorInput g_jvsOperatorBits;
+/* g_jvsOperatorBits: the operator inputs; 4 = steering, 5 = accel, 6 = brake. */
+#include "game/clInputJAMMA.h"
 }
 
 static const char *const s_pedalNames[2] = { "RIGHT PEDAL", "LEFT  PEDAL" };
 static const char *const s_jobRunnerName = "clJobRunner";
 
 #include "game/types/clJobRunner.h"
+#include "game/StrPcbDevice.h"
 
 struct clCab : clJobRunner {
     int steer;     /* 0x04 */
     int posData;   /* 0x08 */
-    int field_0c;  /* 0x0C */
+    int unused0C;  /* 0x0C */
     int steerMin;  /* 0x10 */
     int steerMax;  /* 0x14 */
     int accelMin;  /* 0x18 */
@@ -60,9 +52,9 @@ struct clCab : clJobRunner {
         posData = 0x1FF;
         steerMin = 0x7A3F;
         steerMax = 0x7A41;
-        field_0c = 1;
-        brake = g_jvsOperatorBits.brake;
-        accel = g_jvsOperatorBits.accel;
+        unused0C = 1;
+        brake = g_jvsOperatorBits[6];
+        accel = g_jvsOperatorBits[5];
         accelMin = accel;
         accelMax = accel;
         brakeMin = brake;
@@ -118,9 +110,9 @@ int clCab::Update()
     int i;
     int s;
 
-    v[0] = g_jvsOperatorBits.accel;
-    v[1] = g_jvsOperatorBits.brake;
-    s = g_jvsOperatorBits.steer;
+    v[0] = g_jvsOperatorBits[5];
+    v[1] = g_jvsOperatorBits[6];
+    s = g_jvsOperatorBits[4];
     steer = s;
     if (steerMin > s) {
         steerMin = s;

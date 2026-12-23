@@ -5,26 +5,16 @@
 // The remaining renderer units retain their existing private views.
 
 #include "game/types/size_t.h"
+extern "C++" {
 void *operator new(size_t size);
 void operator delete(void *p) throw();
+}
 
 typedef float Mtx[3][4];
 
-struct TPLClut;
-struct TPLDescriptor {
-    void *image;
-    TPLClut *clut;
-};
-struct TPLPalette {
-    unsigned int version;
-    unsigned int count;
-    TPLDescriptor *descriptors;
-};
-
-union WGPipe {
-    float f32;
-    unsigned int u32;
-};
+#include "game/types/TPLDescriptor.h"
+#include "game/types/TPLPalette.h"
+#include "game/types/WGPipe.h"
 #define GXFIFO (*(volatile WGPipe *)0xCC008000)
 
 struct Vec3c {
@@ -36,139 +26,26 @@ struct Vec3c {
 
 #include "game/types/Vec3f.h"
 
-#include "game/types/KartFlags.h"
 
-struct KartRender {
-    char pad0[0x1E8];
-    int active;
-    char pad1EC[0x1F4 - 0x1EC];
-    int slot;
-    int course;
-    char pad1FC[0x304 - 0x1FC];
-    KartFlags *flags;
-    int GetSlot() const { return slot; }
-};
+#include "game/types/KartDriver.h"
+#include "game/ItemEffectBusPrivate.h"
 
-struct PathEntry {
-    char pad0[4];
-    int id;
-    char pad8[0x90 - 8];
-    KartRender *kart;
-};
 
 #include "game/types/TireSprite.h"
 
 #include "game/types/FaceSprite.h"
 
-struct FaceIcon : FaceSprite {
-    char iconState[0x10];
-    virtual ~FaceIcon();
-    FaceIcon(KartRender *kart, int param);
-    void Reset();
-    void Place(Vec3c *screen);
-    void Update();
-};
-
-struct FaceRing : FaceSprite {
-    char ringState[0xC];
-    virtual ~FaceRing();
-    FaceRing(KartRender *kart, int param);
-    void Reset();
-    void Place(Vec3c *screen);
-    void Update();
-};
-
-#include "game/types/FaceModelSub.h"
-
-struct clNormal3D;
-
-struct clEFaceModel {
-    virtual ~clEFaceModel();
-    char pad04[0x14 - 4];
-    float x, y, z;
-    float scale;
-    char pad24[0x2C - 0x24];
-    FaceModelSub *sub;
-    clNormal3D *models[2];
-    int state;
-
-    clEFaceModel(KartRender *kart, int a, int b, int c);
-    void Draw();
-    void Update();
-    void Trigger(int arg);
-};
+#include "game/EnemyFaceClasses.h"
 
 extern "C" {
-extern int g_gameMode;
-unsigned char FaceEffect_GetSlotRes(int *, int *, int *, int, int);
-int FaceEffect_GetNameRes(int, int, int);
-}
-
-struct clEFace3D {
-    virtual ~clEFace3D();
-    KartRender *kart;
-    Vec3c position;
-    float scale;
-    int param;
-    int slot;
-    int a, b, c;
-    clEFaceModel *model;
-
-    clEFace3D(KartRender *k, int p) : kart(k), scale(1.0f), param(p), c(-1) {
-        slot = kart->GetSlot();
-        c = -1;
-        a = -1;
-        b = -1;
-        if (g_gameMode == 2 && !FaceEffect_GetSlotRes(&b, &a, &c, slot, k->course)) {
-            a = FaceEffect_GetNameRes(6, k->course, 0);
-        }
-        model = new clEFaceModel(k, a, b, c);
-    }
-};
-
-#include "game/types/FaceHolder.h"
-
-#include "game/types/clCDispInterface.h"
-
-struct clEnemyFace : clCDispInterface {
-    virtual void Update();
-    int state;
-    int param;
-    FaceHolder holder;
-    FaceIcon *icons[8];
-    FaceRing *rings[8];
-    clEFace3D *faces[8];
-    KartRender *karts[8];
-    Vec3c screen[8];
-    float dist[8];
-    int order[8];
-    float iconScale[8];
-    Vec3c world[8];
-    float faceScale[8];
-    char pad1D4[0x1DC - 0x1D4];
-
-    clEnemyFace(void *path, int param);
-    virtual ~clEnemyFace();
-    virtual void Draw();
-    virtual void Enable(int on);
-    void Sort();
-};
-
-struct FaceRequest {
-    KartRender *kart;
-    int arg;
-};
-
-extern "C" {
-extern void *lbl_806D05F0[2];
-extern TPLPalette *lbl_806D05F8[2];
-extern void *lbl_806D0600[2];
-extern const int lbl_806DB590[2];
+extern void *g_tireSpriteTextures[2];
+extern TPLPalette *g_tireSpritePalettes[2];
+extern void *g_tireSpriteTluts[2];
 
 extern void *g_drawManager;
-extern FaceRequest lbl_80679CA0[4];
+extern FaceRequest g_enemyFaceRequests[4];
 extern int g_gameMode;
-extern KartRender *g_playerRenderObj;
+extern KartDriver *g_playerRenderObj;
 void DebugPrintf(const char *fmt, ...);
 const char *ResourceTable_GetFilePathPtr(int id);
 void TEXLoadPalette_Retry(TPLPalette **out, const char *path);
@@ -205,15 +82,15 @@ float HSD_CObjGetNear(void *cobj);
 float HSD_CObjGetFar(void *cobj);
 struct clCamera;
 clCamera *GetCourseScene3D(void);
-void CObj_LoadProjMatrix(void *cobj, Vec3c *pos);
+void CObj_GetEyePosition(void *cobj, Vec3c *pos);
 void CObj_ProjectPoint(void *cobj, float *x, float *y, float *w, float *z, float fx, float fy, float fz);
-void clNormal3D_SetScale(clNormal3D *m, float t, int anim, float a, float b, float c);
+void clNormal3D_SetAnimLoop(clNormal3D *m, float t, int anim, float a, float b, float c);
 void clDrawMan_AddSorted_DepthRange(void *man, void (*fn)(TireSprite *), TireSprite *obj, float x, float y, float z, float bias);
 unsigned char IsRaceStarted(void);
-const float *KartDriver_GetKartRootMtx(KartRender *k);
+const float *KartDriver_GetKartRootMtx(KartDriver *k);
 void PreloadResource(int id);
 PathEntry *PathManager_GetEntrySubStruct(void *path, int idx);
-int GetDisplayBufferIndex(KartRender *k);
+int GetDisplayBufferIndex(KartDriver *k);
 unsigned char FaceEffect_GetSlotRes(int *b, int *a, int *c, int slot, int course);
 int FaceEffect_GetNameRes(int kind, int course, int z);
 }

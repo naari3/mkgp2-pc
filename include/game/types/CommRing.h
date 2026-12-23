@@ -2,7 +2,7 @@
 #define GAME_TYPES_COMMRING_H
 
 /* One entry of the PCB communication ring (0xDC bytes; see
- * RingBuffer_Getters in src/game/PCBCheckRecv.c). The host writes entry 0,
+ * RingBuffer_Getters in src/game/PCBCheck.c). The host writes entry 0,
  * the clients read the entry at g_ringReadIdx. */
 
 /* one human kart's inputs and published state (0x28 bytes) */
@@ -20,7 +20,7 @@ typedef struct CommKartSlot {
     /* 0x26 */ unsigned char pad26[2];
 } CommKartSlot;
 
-/* one CPU kart's state, copied from lbl_806792D8 (0x18 bytes) */
+/* one CPU kart's state, copied from g_aiItemSlots (0x18 bytes) */
 typedef struct CommCpuSlot {
     /* 0x00 */ float pos[3];
     /* 0x0C */ float speed;

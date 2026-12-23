@@ -23,29 +23,19 @@ typedef float Mtx[3][4];
 
 extern "C" {
 unsigned char Cull_SphereVisible(Vec3f *, float);
-void Object_SetField8_AndDirty(void *, float);
+void Object_SetAnimFrame(void *, float);
 void clNormal3D_Exec(void *);
 void Object_SetJObjPositionVec(void *, const Vec3f *);
 void Object_SetJObjRotationY(void *, float);
 void Object_SetJObjScaleXYZ(void *, float, float, float);
 void Object_RenderJObjTree(void *, int);
-void clNormal3D_SetScale(clNormal3D *, float, int, float, float, float);
+void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
 void DebugPrintf(const char *, ...);
 KartDriver *GetKartSlotKartVariant(int slot);
 Mtx *KartDriver_GetKartRootMtx(KartDriver *k);
 void Vec3_Subtract(const Vec3 *a, const Vec3 *b, Vec3 *out);
 float PSVECSquareMag(const Vec3 *v);
 extern int g_longRoundFlag, g_reverseRoundFlag;
-extern const float lbl_806D8BA8;
-extern const float lbl_806D8BAC;
-extern const float lbl_806D8BB0;
-extern const float lbl_806D8BB4;
-extern const float lbl_806D8BB8;
-extern const float lbl_806D8BBC;
-extern const float lbl_806D8BC0;
-extern const float lbl_806D8BC4;
-extern const float lbl_806D8BC8;
-extern const float lbl_806D8BCC;
 }
 
 /* Model, culling radius, height and scale of each kind. */
@@ -78,16 +68,7 @@ static const CoursePropData *sReverseProps[7] = {
 static const CoursePropData *sLongProps[3] = { &sNokoPata0Long, &sNokoPata1Long, 0 };
 static const CoursePropData *sLongReverseProps[3] = { &sNokoPata0LongRev, &sNokoPata1LongRev, 0 };
 
-class clKPChara : public clMapEffectParts {
-public:
-    clNormal3D *models[3];
-    clKPCharaData *nodes;
-
-    clKPChara();
-    virtual ~clKPChara();
-    virtual void Update();
-    virtual void Draw();
-};
+#include "game/types/clKPChara.h"
 
 /* Definitions in reverse address order: -inline deferred emits them backwards.
  * The three clKPCharaData Update functions are inline (weak), so their tables
@@ -118,7 +99,7 @@ inline void clKPCharaData_NokoPata::Update() {
             v.y = (*KartDriver_GetKartRootMtx(k))[1][3];
             v.z = (*KartDriver_GetKartRootMtx(k))[2][3];
             Vec3_Subtract(&v, (const Vec3 *)data, &v);
-            if (PSVECSquareMag(&v) < lbl_806D8BB4) near = 1;
+            if (PSVECSquareMag(&v) < 250000.0f) near = 1;
             break;
         }
     }
@@ -126,47 +107,46 @@ inline void clKPCharaData_NokoPata::Update() {
     case 0:
         if (near) {
             reserved = 1;
-            frame = lbl_806D8BB8;
+            frame = 41.0f;
         } else {
-            nt = frame + lbl_806D8BAC; frame = nt;
-            if (nt > lbl_806D8BBC) frame = lbl_806D8BA8;
+            nt = (frame += 1.0f);
+            if (nt > 40.0f) frame = 0.0f;
         }
         break;
     case 1:
-        nt = frame + lbl_806D8BAC; frame = nt;
-        if (nt > lbl_806D8BB0) {
+        nt = (frame += 1.0f);
+        if (nt > 59.0f) {
             reserved = 2;
-            frame = lbl_806D8BC0;
+            frame = 60.0f;
         }
         break;
     case 2:
         if (!near) {
             reserved = 3;
-            frame = lbl_806D8BC4;
+            frame = 101.0f;
         } else {
-            nt = frame + lbl_806D8BAC; frame = nt;
-            if (nt > lbl_806D8BC8) frame = lbl_806D8BC0;
+            nt = (frame += 1.0f);
+            if (nt > 100.0f) frame = 60.0f;
         }
         break;
     case 3:
-        nt = frame + lbl_806D8BAC; frame = nt;
-        if (nt > lbl_806D8BCC) {
+        nt = (frame += 1.0f);
+        if (nt > 120.0f) {
             reserved = 0;
-            frame = lbl_806D8BA8;
+            frame = 0.0f;
         }
         break;
     default:
         reserved = 0;
-        frame = lbl_806D8BA8;
+        frame = 0.0f;
         break;
     }
 }
 
 inline void clKPCharaData_MKoopa::Update() {
-    float t = frame + lbl_806D8BAC;
-    frame = t;
-    if (t > lbl_806D8BB0) {
-        frame = lbl_806D8BA8;
+    float t = (frame += 1.0f);
+    if (t > 59.0f) {
+        frame = 0.0f;
     }
 }
 
@@ -182,7 +162,7 @@ clKPChara::clKPChara() {
     DebugPrintf(" CreateMapEffect : clKPChara\n");
     for (int i = 0; i < 3; i++) {
         models[i] = new clNormal3D(sKinds[i].resource, 0);
-        clNormal3D_SetScale(models[i], 0.0f, 0, lbl_806D8BAC, 0.0f, 0.0f);
+        clNormal3D_SetAnimLoop(models[i], 0.0f, 0, 1.0f, 0.0f, 0.0f);
     }
     nodes = 0;
     const CoursePropData **items = SelectCourseProps();
@@ -234,7 +214,7 @@ void clKPChara::Draw() {
         pos.z = d->position.z;
         pos.y = pos.y + sKinds[d->kind].height;
         if (Cull_SphereVisible(&pos, sKinds[d->kind].radius)) {
-            Object_SetField8_AndDirty(models[d->kind], node->frame);
+            Object_SetAnimFrame(models[d->kind], node->frame);
             clNormal3D_Exec(models[d->kind]);
             Object_SetJObjPositionVec(models[d->kind], &d->position);
             Object_SetJObjRotationY(models[d->kind], d->yaw);

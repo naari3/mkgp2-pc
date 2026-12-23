@@ -39,7 +39,9 @@ struct NamCamBuffers {
         if (pixels) { MemoryManager_Free(pixels); pixels = 0; }
     }
 };
-struct NamCamCapture {
+/* The clEzNamCam2 camera session: image and buffer owners plus the pixel
+ * buffer (not the attract/photo-flow NamCamCapture in types/). */
+struct NamCamSession {
     /* These two ordinary owning wrappers intentionally have no throw spec. */
     struct ImageOwner {
         NamCamImage *p;
@@ -54,13 +56,13 @@ struct NamCamCapture {
     unsigned char ready;
     char pad09[3];
     void *pixels;
-    NamCamCapture();
-    ~NamCamCapture() { NamCam_End(); MemoryManager_Free(pixels); }
+    NamCamSession();
+    ~NamCamSession() { NamCam_End(); MemoryManager_Free(pixels); }
 };
-struct NamCamCaptureHolder {
-    NamCamCapture *p;
-    NamCamCaptureHolder(NamCamCapture *q) : p(q) {}
-    ~NamCamCaptureHolder() throw() { delete p; }
+struct NamCamSessionHolder {
+    NamCamSession *p;
+    NamCamSessionHolder(NamCamSession *q) : p(q) {}
+    ~NamCamSessionHolder() throw() { delete p; }
 };
 
 #include "game/NamCamCounters.h"
@@ -70,7 +72,7 @@ struct NamCamFlow {
     void *vptr;
     unsigned char finished;
     char pad05[3];
-    NamCamCapture *capture;
+    NamCamSession *capture;
     int player;
     clIntCounter *fade;
     int color;
@@ -89,15 +91,9 @@ struct NamCamScaleHolder {
 };
 
 #include "game/NamCamCountTask.h"
-/* The scene list the camera scene owns (keyed in the popup unit; its
- * destructor __dt__15clMnTaskManagerFv is defined here, in NamCamFlow_mntask.inc). */
-class clMnTaskManager : public clYTaskManager<clMnTaskInterface> {
-public:
-    clMnTaskManager() {}
-    virtual void Update();
-    virtual void Draw();
-    virtual ~clMnTaskManager();
-};
+/* The scene list the camera scene owns (its destructor is defined here, in
+ * NamCamFlow_mntask.inc). */
+#include "game/types/clMnTaskManagerY.h"
 
 struct NamCamListHolder {
     clMnTaskManager *p;
@@ -108,7 +104,7 @@ struct NamCamListHolder {
 /* The camera scenes' base: capture, fade and the countdown timer. */
 class clNamcamMenuInterface : public clSceneInterface {
 public:
-    NamCamCaptureHolder capture;
+    NamCamSessionHolder capture;
     int player;
     VHolder<clIntCounter> fade;
     int color;
@@ -161,30 +157,21 @@ struct NamCamLayout {
     int icons[11][4];
     int modeLabels[11][2];
 };
-struct NamCamPlayerInput {
-    virtual void key0();
-    virtual void key1();
-    virtual void key2();
-    virtual void key3();
-    virtual void key4();
-    virtual void key5();
-    virtual unsigned char Pressed(int mask);
-};
+#include "game/types/clInputInterface.h"
 void *GetInputManager();
-NamCamPlayerInput *InputMgr_GetPlayer(void *, int);
+clInputInterface *InputMgr_GetPlayer(void *, int);
 void UiSE_TimeVoice(int);
 void UiSE_NamCamDone();
 extern const float lbl_806DA5CC, lbl_806DA5D0, lbl_806DA5D4;
 extern const int lbl_806DA858;
 void ReleaseResource(int);
-void fn_801F8E54();
-extern const int NamCamFlow_rodata_803BE4F4[][2], NamCamFlow_rodata_803BE444[][4];
+void CardName_ReleaseTexture();
 void *AllocArray(unsigned long);
 void NamCam_Init();
 unsigned char GetVBlankFlag();
 unsigned char VBlankValue_Get();
 void SetSyncTarget(int);
-unsigned char Sci2Card_GetByteFlag1224();
+unsigned char Sci2Card_IsCardInReader();
 void TexMgr_SetTextureW(TextManager *, const void *, ...);
 void TexMgr_SetScale(TextManager *, float, float);
 extern PlayerData g_playerData;
@@ -192,6 +179,5 @@ extern const char lbl_806DA5AC[1];
 extern const float lbl_806DA570[2], lbl_806DA5B0;
 extern const int lbl_806DA850, lbl_806DA84C;
 extern const char *lbl_806DA94C[], *lbl_806DA9EC[];
-extern const float lbl_803BE54C[4], lbl_803BE55C[4];
 }
 #endif

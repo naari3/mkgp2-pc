@@ -1,14 +1,14 @@
 --- a/src/game/clstream/ClStream.c
 +++ b/src/game/clstream/ClStream.c
-@@ -41,6 +41,7 @@ int ClStream_FillCallback(int unused0, unsigned int avail, int unused2, unsigned
+@@ -30,6 +30,7 @@ int ClStream_FillCallback(int unused0, unsigned int avail, int unused2, unsigned
+     return freed;
+ }
  
- #pragma push
- #pragma use_lmw_stmw on
 +#include "game/types/port_hooks.h"
- #pragma readonly_strings on
+ #include "game/clsound/ClSound.h"
  #include "game/clsound_s25_private.h"
  #include "game/types/StreamInfo.h"
-@@ -101,6 +102,7 @@ void ClStream_UpdateAll(void) {
+@@ -95,6 +96,7 @@ void ClStream_UpdateAll(void) {
              switch (s->state) {
              case 1:
                  if ((unsigned int)DVDReadPrio(&s->file, g_clStreamReadBuffer, 0x60, 0, 2) != 0x60) break;

@@ -1,0 +1,85 @@
+--- a/src/game/FlowDispatcher.cpp
++++ b/src/game/FlowDispatcher.cpp
+@@ -1,6 +1,23 @@
+ #include "game/sprite/Sprite.h"
+ #include "game/clsound/ClSound.h"
+ #include "game/FlowDispatcher_private.h"
++#include "port/platform/include/mkgp2pc/nav.h"
++
++/* PC port: a race flow (entry 4) needs the player's kart slot and class set
++ * up. The selection-screen flow clears them when it begins, and the
++ * developers' scene list offers "GameMain" all the same (an entry hidden on
++ * the cabinet): the kart's constructor then reads a table with index -1.
++ * Asked here, after the flow that is left has been deleted: the developers'
++ * set-up page writes the race's settings in its destructor. The normal flow
++ * (entry 3) is started instead. */
++extern "C" {
++int GetDisplayBufferIndex(void);
++int GetKartStartSlot(int);
++int GetKartSlotCharId(int);
++extern int g_ccClass;
++extern int g_gameMode;
++void mkgp2pc_nav_refused(int flow, int character, int ccClass);
++}
+ 
+ /* .rodata 0x802E89A0..0x802E8F38: a float table, the build stamp and the
+  * dispatcher's debug messages (read as offsets from sSpeedCurves, the copy of the
+@@ -81,6 +98,17 @@ extern "C" void Flow_TransitionTo(FlowDispatcher *self, int index)
+     SceneFlow_InitCleanupList();
+     ++self->cleanupTag;
+     SceneFlow_SetCleanupTag(self->cleanupTag);
++    if (index == MKGP2PC_FLOW_RACE) { /* PC port */
++        int character = GetKartSlotCharId(GetKartStartSlot(GetDisplayBufferIndex()));
++        /* VSMode_Init builds the kart slots from the peer records after the
++         * selection flow has finished. A developer jump has no such grid. */
++        bool versusGridPending = self->currentIndex == MKGP2PC_FLOW_MENU &&
++                                 g_gameMode == 2 && mkgp2pc_nav_current_scene() == MKGP2PC_SCENE_DONE;
++        if ((!versusGridPending && (character < 0 || character >= 13)) || g_ccClass < 0 || g_ccClass >= 3) {
++            mkgp2pc_nav_refused(index, character, g_ccClass);
++            index = 3;
++        }
++    }
+     if (index == -4) {
+         DebugPrintf(text + 0x42c);
+         self->currentIndex = -4;
+@@ -307,6 +335,14 @@ void DrawLinkErrorOverlay();
+ void CardTaskWelcome_DrawStatus(REG_ARGS1(void *unused));
+ void CreditHud_Draw(CreditHud *);
+ #include "game/SpriteHandle.h"
++/* PC port: the port's menu may ask for another flow (port/platform/nav/nav.c).
++ * The three flags are the game's own "continue" switches, read once by the
++ * menu flow's constructor to choose its first screen. */
++int mkgp2pc_nav_flow_hook(int current, int *entry);
++extern unsigned char g_continueChosen, g_continueAsBattleGuest, g_continueAfterGpClear;
++/* PC port: the port's menu drawn with the game's fonts
++ * (port/platform/ui/gamemenu.c); one call is one frame of a stopped game. */
++int mkgp2pc_gamemenu_frame(void);
+ }
+ #include "game/types/clInputInterface.h"
+ extern "C" clInputInterface *InputMgr_GetPlayer(void *, unsigned int);
+@@ -316,6 +352,25 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
+     const char *text = (const char *)sSpeedCurves;
+     unsigned char error = 0;
+     while (!error) {
++        /* PC port: while the port's menu is open the game stands still
++         * here, between two frames. */
++        while (mkgp2pc_gamemenu_frame()) {
++        }
++        {
++            /* PC port: before anything of the frame is drawn, so that no
++             * drawing command still refers to the flow that is deleted. */
++            int entry;
++            int wanted = mkgp2pc_nav_flow_hook(self->currentIndex, &entry);
++            if (wanted != -2) {
++                if (entry >= 0) {
++                    g_continueChosen = entry != 0;
++                    g_continueAsBattleGuest = entry == 1;
++                    g_continueAfterGpClear = entry == 2;
++                }
++                GXDrawDone();
++                Flow_TransitionTo(self, wanted);
++            }
++        }
+         DebugOverlay_Dispatch(self);
+         MetricsTable_ResetAll();
+         Sci2Card_PollAndAdvanceState();

@@ -19,7 +19,7 @@
 extern "C" {
 extern int g_cupId, g_roundIndex, g_characterId, g_itemChoiceMode;
 extern unsigned char g_roundItemChoices[3];
-extern unsigned char g_lakituStartAnimDone, lbl_806D1290, g_rendererGateFlag;
+extern unsigned char g_lakituStartAnimDone, g_autoAccelerate, g_rendererGateFlag;
 extern PlayerData g_playerData;
 extern const float lbl_806D9E20, lbl_806D9E24, lbl_806D9E28, lbl_806D9E2C;
 extern const float lbl_806D9E30, lbl_806D9E34, lbl_806D9E38, lbl_806D9E3C;
@@ -28,27 +28,23 @@ extern const float lbl_806D9E50, lbl_806D9E54, lbl_806D9E58, lbl_806D9E5C;
 extern const float lbl_806D9E60, lbl_806D9E64, lbl_806D9E68;
 extern const float lbl_806D9E78, lbl_806D9E7C, lbl_806D9E80;
 void SetSyncTarget(int);
-void SetupBgSprites(int);
 int Course_GetPreviewAnimId(int, int, int);
-void Sprite_SetAnimParam(CourseSprite *, int, int);
-void Sprite_AdvanceAnim(CourseSprite *, float);
+void Sprite_SetAnimParam(Sprite *, int, int);
+void Sprite_AdvanceAnim(Sprite *, float);
 void Sprite_Destroy(void *, int);
-void SpriteAnim_Preload(CourseSprite *);
+void SpriteAnim_Preload(Sprite *);
 void SpriteAnim_Draw(void *);
 int Round_GetLabelAnimId(int);
-int Cup_GetPanelSpriteId(int);
+short Cup_GetPanelSpriteId(int);
 void CardReward_RollRandomItem();
 void CardReward_Pick(int, int);
-void FKDrawView_SetPos(void *, float, float);
+void KartInfoPanel_SetPos(void *, float, float);
 void ItemInfoPanel_SetItem(void *, int, int);
-void FKDrawView_SetLayerAndSprite(void *, int);
-void FKDrawView_SetLayer(void *, int);
-void FKDrawView_SetAlpha(void *, float);
+void KartInfoPanel_SetLayerAndSprite(void *, int);
+void KartInfoPanel_SetLayer(void *, int);
+void KartInfoPanel_SetAlpha(void *, float);
 void KartInfoPanel_Draw(void *);
-void SpriteHandle_DrawOnce(ResCtrl *, int);
-void SpriteHandle_DrawAllLayersThunk2(void);
 int VSMode_SeedRandomItemSequence(int, int, int);
-void FlowCoinDisplay_Show(int);
 void SetTimerModeEnabled(int);
 int GetDisplayBufferIndex();
 void RaceSlot_InitSlot(int, int, int, int, int);
@@ -58,9 +54,11 @@ void RaceSlot_SetItemSlotByte(int, int, unsigned char);
 #include "game/FlowGpPleaseNodes.h"
 #include "game/FlowGpPleasePayload.h"
 #include "game/FlowGpPleaseItemInfo.h"
+#include "game/SpriteHandle.h"
+#include "game/clFlow.h"
 
 inline void nsFlowGpPlease::clItemInfoNode::Draw() {
-    FKDrawView_SetAlpha(holder.p, tracks[0].value);
+    KartInfoPanel_SetAlpha(holder.p, tracks[0].value);
     KartInfoPanel_Draw(holder.p);
 }
 
@@ -86,7 +84,7 @@ clFlowGpPlease::clFlowGpPlease() {
     SetupBgSprites(0);
     InputState *input = SINGLETON_INSTANCE(g_pInputState);
     input->enabled = 1; input->held = 0; input->edge = 0;
-    CourseSprite *sprite = new CourseSprite(0x14f, 0, 0);
+    Sprite *sprite = new Sprite(0x14f, 0, 0);
     sprite->x = lbl_806D9E30; sprite->y = lbl_806D9E34;
     Sprite_SetAnimParam(sprite, 0xa9c, Course_GetPreviewAnimId(g_cupId, g_roundIndex, 0));
     Sprite_SetAnimParam(sprite, 0xa9d, Course_GetPreviewAnimId(g_cupId, g_roundIndex, 1));
@@ -94,7 +92,7 @@ clFlowGpPlease::clFlowGpPlease() {
     sprite->layer = 0;
     nsMenuUtil::clMenuNode *panel = new nsMenuUtil::clMenuNode(sprite, 0);
     list.push_back(panel);
-    sprite = new CourseSprite(0x193, 1, 0);
+    sprite = new Sprite(0x193, 1, 0);
     sprite->x = lbl_806D9E30; sprite->y = lbl_806D9E38;
     panel = new nsMenuUtil::clMenuNode(sprite, 10);
     FadeNodeIn(panel);
@@ -102,30 +100,30 @@ clFlowGpPlease::clFlowGpPlease() {
     for (int i = 0; i < 3; i++) {
         panel = new nsFlowGpPlease::clItemInfoNode(g_roundItemChoices[i], 118 + i * 202);
         FadeNodeIn(panel);
-        FKDrawView_SetLayerAndSprite(((nsFlowGpPlease::clItemInfoNode *)panel)->holder.p, 5);
-        FKDrawView_SetLayer(((nsFlowGpPlease::clItemInfoNode *)panel)->holder.p, 6);
+        KartInfoPanel_SetLayerAndSprite(((nsFlowGpPlease::clItemInfoNode *)panel)->holder.p, 5);
+        KartInfoPanel_SetLayer(((nsFlowGpPlease::clItemInfoNode *)panel)->holder.p, 6);
         list.push_back(panel);
     }
-    sprite = new CourseSprite(0x195, 1, 0);
+    sprite = new Sprite(0x195, 1, 0);
     sprite->x = lbl_806D9E30; sprite->y = lbl_806D9E44;
     Sprite_SetAnimParam(sprite, 0x1732, Round_GetLabelAnimId(g_roundIndex));
     panel = new nsMenuUtil::clMenuNode(sprite, 20);
     list.push_back(panel);
-    sprite = new CourseSprite(0x194, 1, 0);
+    sprite = new Sprite(0x194, 1, 0);
     sprite->x = lbl_806D9E30; sprite->y = lbl_806D9E48;
     sprite->scaleX = lbl_806D9E4C; sprite->scaleY = lbl_806D9E24;
     panel = new nsMenuUtil::clMenuNode(sprite, 20);
     list.push_back(panel);
-    panel = new nsMenuUtil::clSpriteNode(0x17ae, lbl_806D9E30, lbl_806D9E50);
+    panel = new nsMenuUtil::clSpriteNode(lbl_806D9E30, lbl_806D9E50, 0x17ae, 7, 20);
     panel->tracks[1].SetAll(lbl_806D9E20, lbl_806D9E4C, lbl_806D9E54, lbl_806D9E20, lbl_806D9E20);
     FadeNodeIn(panel);
     list.push_back(panel);
-    panel = new nsMenuUtil::clSpriteNode(Cup_GetPanelSpriteId(g_cupId), lbl_806D9E30, lbl_806D9E58);
+    panel = new nsMenuUtil::clSpriteNode(lbl_806D9E30, lbl_806D9E58, Cup_GetPanelSpriteId(g_cupId), 7, 20);
     FadeNodeIn(panel);
     list.push_back(panel);
     if (g_roundIndex >= 4) {
         panel->tracks[3].SetAll(lbl_806D9E5C, lbl_806D9E5C, lbl_806D9E60, lbl_806D9E20, lbl_806D9E5C);
-        panel = new nsMenuUtil::clSpriteNode(0x15f4, lbl_806D9E64, lbl_806D9E58);
+        panel = new nsMenuUtil::clSpriteNode(lbl_806D9E64, lbl_806D9E58, 0x15f4, 7, 20);
         FadeNodeIn(panel);
         list.push_back(panel);
     }
@@ -212,7 +210,7 @@ int clFlowGpPlease::Poll() {
     if (active == 1 && timer > 31) {
         slot = VSMode_SeedRandomItemSequence(0, g_characterId, 5);
         FlowCoinDisplay_Show(-1); SetTimerModeEnabled(1);
-        g_lakituStartAnimDone = 0; lbl_806D1290 = 0;
+        g_lakituStartAnimDone = 0; g_autoAccelerate = 0;
         character = g_characterId;
         RaceSlot_InitSlot(slot, GetDisplayBufferIndex(), character, 1, 0);
         g_itemChoiceMode = 1;

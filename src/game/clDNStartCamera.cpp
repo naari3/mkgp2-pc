@@ -1,51 +1,10 @@
 #include "game/DNStartCameraPrivate.h"
 
-extern const unsigned int DNStartCamera_m2_rodata_803D08F0[0x102] = {
-    0x00000000, 0x00000000, 0x00000000, 0x3F800000, 0x3F333333, 0x3F666666,
-    0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556,
-    0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556,
-    0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556,
-    0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556,
-    0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000,
-    0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556,
-    0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556,
-    0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556,
-    0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556,
-    0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556,
-    0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556,
-    0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000,
-    0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556,
-    0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556,
-    0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556,
-    0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556,
-    0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556,
-    0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556,
-    0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000,
-    0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556,
-    0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556,
-    0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556,
-    0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556,
-    0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556,
-    0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556,
-    0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000,
-    0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556,
-    0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556,
-    0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB,
-    0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB,
-    0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB,
-    0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB,
-    0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000,
-    0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB,
-    0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB,
-    0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB,
-    0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB,
-    0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB,
-    0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB,
-    0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000,
-    0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB,
-    0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB,
-};
-extern const float DNStartCamera_nm1_rodata_803D0CF8[4] = {300.0f, -7900.0f, 1500.0f, -300.0f};
+/* Three zero floats next to the table in .rodata. Nothing reads them
+ * (ASSUMED: one more unused static constant of a shared header). */
+static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/speed_curves.h"
+extern const float g_dnStartCameraArea[4] = {300.0f, -7900.0f, 1500.0f, -300.0f};
 
 /* Deferred code generation: the definitions below are in reverse address
  * order (docs/notes/rtti_classes.md, clDNFlash). */
@@ -60,11 +19,11 @@ clDNStartCamera::clDNStartCamera(HSD_JObj *at) {
     flash = new clNormal3D("ef_camflash.dat", 1);
     JObjTree_SetMObjBufferPreset(Archive_GetRootJObj(flash), 1);
     HSD_JObjSetFlags(Archive_GetRootJObj(flash), 0x200);
-    clNormal3D_SetScale(cam, lbl_806DB4F4, 0, lbl_806DB4F8, lbl_806DB4F4, lbl_806DB4F4);
+    clNormal3D_SetAnimLoop(cam, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     if (at) {
         Object_SetJObjPositionX(cam, JObjGetTranslationX(at));
         Object_SetJObjPositionY(cam, JObjGetTranslationY(at));
-        Object_SetJObjField40(cam, JObjGetTranslationZ(at));
+        Object_SetJObjPositionZ(cam, JObjGetTranslationZ(at));
     }
     char c = 'a';
     for (int i = 0; i < 10; i++) {
@@ -83,11 +42,11 @@ clDNStartCamera::clDNStartCamera(HSD_JObj *at) {
 
 clDNStartCamera::~clDNStartCamera() {
     if (cam) {
-        Object_DtorWithGXSync(cam, 1);
+        delete cam;
         cam = 0;
     }
     if (flash) {
-        Object_DtorWithGXSync(flash, 1);
+        delete flash;
         flash = 0;
     }
 }
@@ -117,7 +76,7 @@ static inline void UpdateFlash(clDNStartCamera *self, int i) {
 }
 
 void clDNStartCamera::Update() {
-    KartRender *k;
+    KartDriver *k;
     if ((k = g_playerRenderObj) == 0) {
         hidden = 0;
         return;
@@ -127,12 +86,12 @@ void clDNStartCamera::Update() {
     float a;
     float x = m[3];
     float z = m[11];
-    if (x >= DNStartCamera_nm1_rodata_803D0CF8[0] && x <= DNStartCamera_nm1_rodata_803D0CF8[2] && z >= DNStartCamera_nm1_rodata_803D0CF8[1] && z <= DNStartCamera_nm1_rodata_803D0CF8[3]) {
+    if (x >= g_dnStartCameraArea[0] && x <= g_dnStartCameraArea[2] && z >= g_dnStartCameraArea[1] && z <= g_dnStartCameraArea[3]) {
         hidden = 0;
         for (int i = 0; i < 10; i++) {
             a = JObjGetTranslationX(men[i]) - x;
             a = atan2(a, JObjGetTranslationZ(men[i]) - z);
-            JObjSetRotationY(men[i], lbl_806DB4F0 + a);
+            JObjSetRotationY(men[i], 3.141592f + a);
         }
     }
     for (int i = 0; i < 6; i++) {

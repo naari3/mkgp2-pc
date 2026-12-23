@@ -1,181 +1,206 @@
+#include "game/sprite/Sprite.h"
+#include "game/Rumble.h"
+#include "game/misc3d/Draw2D.h"
 #include "game/types/clFlowTaPlease.h"
+
+/* Private to this file: prototypes as this unit calls them, and the
+ * inline constructors of the badge sprite. */
+extern "C" {
+extern C8Input *g_pInputState;
+extern int g_cupId,g_longRoundFlag,g_reverseRoundFlag;
+void SetSyncTarget(int);
+const char *Item_GetLocalizedName(int);
+const char *Item_GetLocalizedAsset(int,int);
+
+float TaRecord_GetTime_Current(int);
+float Course_GetRecordCursorX(int,int);
+}
+inline C8Input *C8GetInput() { return SINGLETON_INSTANCE(g_pInputState); }
+inline C8ParamSprite::C8ParamSprite(int resource,int mode) {
+    float pos=394.0f;
+    float scale=1.0f;
+    float alpha=0.0f;
+    Sprite_CreateWithParams((Sprite *)this,resource,mode,pos,pos,scale,scale,alpha,alpha);
+}
+inline C8SpriteBox::C8SpriteBox() {
+    enabled=0; mode=0; timer=0;
+    sprite=new C8ParamSprite(0x9E,1);
+}
 #include "game/types/PlayerData.h"
 #include "game/GpPleaseUpdate_private.h"
+#include "game/clFlow.h"
 extern "C" {
-void SpriteAnim_Draw(void *);
-void SpritePairOwner_Draw(void *);
 void *TextRenderer_GetInstance();
 void TextRenderer_Draw(void *, void *, int);
 void SpriteHandle_DrawOnce(ResCtrl *, int);
-void DestroyRumbleController();
 void PcbSlot_ResetScratchAreas();
 void CommBroadcast_ClearTable();
 }
 
 // Shared scale, graph-coordinate, and animation-id tables.
-static const float taScales[3] = {1.0f, 0.699999988079071f, 0.8999999761581421f};
+static const float taScales[3] = {1.0f, 0.7f, 0.9f};
 static const float taGraph[18][7][2] = {
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 66.66667175292969f},
-{1000.0f, 66.66667175292969f},
-{2000.0f, 66.66667175292969f},
-{3000.0f, 66.66667175292969f},
-{4000.0f, 66.66667175292969f},
-{5000.0f, 66.66667175292969f}
+{500.0f, 66.66667f},
+{1000.0f, 66.66667f},
+{2000.0f, 66.66667f},
+{3000.0f, 66.66667f},
+{4000.0f, 66.66667f},
+{5000.0f, 66.66667f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 83.33333587646484f},
-{1000.0f, 83.33333587646484f},
-{2000.0f, 83.33333587646484f},
-{3000.0f, 83.33333587646484f},
-{4000.0f, 83.33333587646484f},
-{5000.0f, 83.33333587646484f}
+{500.0f, 83.333336f},
+{1000.0f, 83.333336f},
+{2000.0f, 83.333336f},
+{3000.0f, 83.333336f},
+{4000.0f, 83.333336f},
+{5000.0f, 83.333336f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 83.33333587646484f},
-{1000.0f, 83.33333587646484f},
-{2000.0f, 83.33333587646484f},
-{3000.0f, 83.33333587646484f},
-{4000.0f, 83.33333587646484f},
-{5000.0f, 83.33333587646484f}
+{500.0f, 83.333336f},
+{1000.0f, 83.333336f},
+{2000.0f, 83.333336f},
+{3000.0f, 83.333336f},
+{4000.0f, 83.333336f},
+{5000.0f, 83.333336f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 83.33333587646484f},
-{1000.0f, 83.33333587646484f},
-{2000.0f, 83.33333587646484f},
-{3000.0f, 83.33333587646484f},
-{4000.0f, 83.33333587646484f},
-{5000.0f, 83.33333587646484f}
+{500.0f, 83.333336f},
+{1000.0f, 83.333336f},
+{2000.0f, 83.333336f},
+{3000.0f, 83.333336f},
+{4000.0f, 83.333336f},
+{5000.0f, 83.333336f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 83.33333587646484f},
-{1000.0f, 83.33333587646484f},
-{2000.0f, 83.33333587646484f},
-{3000.0f, 83.33333587646484f},
-{4000.0f, 83.33333587646484f},
-{5000.0f, 83.33333587646484f}
+{500.0f, 83.333336f},
+{1000.0f, 83.333336f},
+{2000.0f, 83.333336f},
+{3000.0f, 83.333336f},
+{4000.0f, 83.333336f},
+{5000.0f, 83.333336f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 83.33333587646484f},
-{1000.0f, 83.33333587646484f},
-{2000.0f, 83.33333587646484f},
-{3000.0f, 83.33333587646484f},
-{4000.0f, 83.33333587646484f},
-{5000.0f, 83.33333587646484f}
+{500.0f, 83.333336f},
+{1000.0f, 83.333336f},
+{2000.0f, 83.333336f},
+{3000.0f, 83.333336f},
+{4000.0f, 83.333336f},
+{5000.0f, 83.333336f}
 },
 {
 {0.0f, 0.0f},
-{500.0f, 83.33333587646484f},
-{1000.0f, 83.33333587646484f},
-{2000.0f, 83.33333587646484f},
-{3000.0f, 83.33333587646484f},
-{4000.0f, 83.33333587646484f},
-{5000.0f, 83.33333587646484f}
+{500.0f, 83.333336f},
+{1000.0f, 83.333336f},
+{2000.0f, 83.333336f},
+{3000.0f, 83.333336f},
+{4000.0f, 83.333336f},
+{5000.0f, 83.333336f}
 }
 };
 static const int taLabels[8][2][2] = {
@@ -238,12 +263,12 @@ static inline void SetTrackLabels(clFlowTaPlease *self, unsigned int round, int 
     Sprite_SetAnimParam(self->sprite,0x1E5B,(short)taRounds[cup][round]);
     Sprite_SetAnimParam(self->sprite,0x1AB4,(short)taSymbols[cup][round]);
 }
-inline void C8SetDigit(AnimSprite *s, int value, short *digit) { Sprite_SetAnimParam(s,*digit,(short)(value+0x1A9A)); }
+inline void C8SetDigit(Sprite *s, int value, short *digit) { Sprite_SetAnimParam(s,*digit,(short)(value+0x1A9A)); }
 clFlowTaPlease::clFlowTaPlease() : prompt(new SpritePairOwner(0x74,-1,0x1872,-1,5)), box(new C8SpriteBox) {
     SetSyncTarget(0x26);
     C8Input *input=C8GetInput();
     input->enabled=1; input->held=0; input->edge=0;
-    sprite=new AnimSprite(0x9F,0,0);
+    sprite=new Sprite(0x9F,0,0);
     flag=0; state=0; selection=-1;
     SetupBgSprites(0);
     text=new C8Text;
@@ -277,13 +302,13 @@ clFlowTaPlease::clFlowTaPlease() : prompt(new SpritePairOwner(0x74,-1,0x1872,-1,
     Sprite_SetAnimParam(sprite,0x1E1D,0x1E20);
     Sprite_SetAnimParam(sprite,0x17A4,0x17A6);
     SpriteAnim_Preload(sprite);
-    SpritePairOwner_SetFrontPos(prompt.p,lbl_806D9EC0,lbl_806D9EC4);
-    SpritePairOwner_SetFrontHandlePos(prompt.p,lbl_806D9EC8,lbl_806D9ECC);
+    prompt.p->SetFrontPos(256.0f,454.0f);
+    prompt.p->SetFrontHandlePos(345.0f,450.0f);
     if(g_reverseRoundFlag==1) {
         box.p->sprite->layer=5;
         float x=Course_GetRecordCursorX(g_cupId,g_longRoundFlag);
         box.p->sprite->x=x;
-        box.p->sprite->y=lbl_806D9ED0;
+        box.p->sprite->y=45.0f;
         C8SpriteBox *p=box.p;
         if(p->enabled!=1 || p->mode!=0) { p->enabled=1;p->mode=0;p->timer=0; }
     }
@@ -312,20 +337,14 @@ clFlowTaPlease::~clFlowTaPlease() {
 }
 
 extern "C" {
-void RumbleUpdate();
-void SpriteAnim_Sample(void *, int, float *);
-void Sprite_AdvanceAnim(void *, float);
 void SpritePairOwner_Tick(void *);
-void SetRumbleOutput(int, int);
 int VSMode_SeedRandomItemSequence(int, int, int);
 void SetTimerModeEnabled(int);
 int GetDisplayBufferIndex();
 void RaceSlot_InitSlot(int, int, int, int, int);
-void FlowCoinDisplay_Show(int);
 extern int g_characterId;
-extern unsigned char g_lakituStartAnimDone, lbl_806D1290, g_rendererGateFlag;
+extern unsigned char g_lakituStartAnimDone, g_autoAccelerate, g_rendererGateFlag;
 extern PlayerData g_playerData;
-extern const float lbl_806D9E88, lbl_806D9EA8, lbl_806D9EB0, lbl_806D9EB4;
 static inline PlayerCharacterView *GetPlayerCharacter() { return (PlayerCharacterView *)&g_playerData; }
 static inline void InitPlayerSlot(int seed, int character) {
     RaceSlot_InitSlot(seed, GetDisplayBufferIndex(), character, 1, 0);
@@ -333,7 +352,7 @@ static inline void InitPlayerSlot(int seed, int character) {
 static inline void EnterRace(int seed) {
     SetTimerModeEnabled(1);
     g_lakituStartAnimDone = 0;
-    lbl_806D1290 = 0;
+    g_autoAccelerate = 0;
     InitPlayerSlot(seed, g_characterId);
     g_rendererGateFlag = 1;
     GetPlayerCharacter()->SetCharacter(g_characterId);
@@ -354,38 +373,40 @@ int clFlowTaPlease::Update() {
     clFlowTaPlease *self = this;
     float pos[12]; // Complete 0x30-byte sprite node record.
     RumbleUpdate();
-    SpriteAnim_Sample(self->sprite, *self->params[0], pos);
+    SpriteAnim_Sample(self->sprite, (int)(*self->params[0]), (SpriteAnimSample *)pos);
     TexMgr_SetPos(self->text, pos[0], pos[1]);
-    SpriteAnim_Sample(self->sprite, *self->params[1], pos);
+    SpriteAnim_Sample(self->sprite, (int)(*self->params[1]), (SpriteAnimSample *)pos);
     TexMgr_SetPos(self->texts[0], pos[0], pos[1]);
-    SpriteAnim_Sample(self->sprite, *self->params[2], pos);
+    SpriteAnim_Sample(self->sprite, (int)(*self->params[2]), (SpriteAnimSample *)pos);
     TexMgr_SetPos(self->texts[1], pos[0], pos[1]);
-    SpriteAnim_Sample(self->sprite, *self->params[3], pos);
+    SpriteAnim_Sample(self->sprite, (int)(*self->params[3]), (SpriteAnimSample *)pos);
     TexMgr_SetPos(self->texts[2], pos[0], pos[1]);
-    Sprite_AdvanceAnim(self->sprite, lbl_806D9EB0);
+    Sprite_AdvanceAnim(self->sprite, 0.0165f);
     SpritePairOwner_Tick(self->prompt.p);
     C8SpriteBox *badge = self->box.p;
     if (badge->enabled) {
         if (badge->timer <= 8) {
             float scale;
-            if (badge->mode == 0) scale = badge->timer * lbl_806D9EB4;
-            else scale = lbl_806D9EA8 - badge->timer * lbl_806D9EB4;
-            badge->sprite->scale = scale;
+            if (badge->mode == 0) scale = badge->timer / 8.0f;
+            else scale = 1.0f - badge->timer / 8.0f;
+            badge->sprite->alpha = scale;
             if (badge->timer++ == 8 && badge->mode) {
                 badge->enabled = 0;
                 badge->mode = 0;
             }
         }
-        Sprite_AdvanceAnim(badge->sprite, lbl_806D9EB0);
+        Sprite_AdvanceAnim((Sprite *)badge->sprite, 0.0165f);
     }
     if (self->selection != -1) return self->selection;
     UpdateFade(self);
-    if (self->flag == 1 && self->state > lbl_806D9E88) {
+    if (self->flag == 1 && self->state > 30.0f) {
         EnterRace(VSMode_SeedRandomItemSequence(0, g_characterId, 0));
         self->selection = 42;
     }
     return self->selection;
 }
+
+static float FadeRatio(clFlowTaPlease *self);
 
 void clFlowTaPlease::Draw()
 {
@@ -394,9 +415,9 @@ void clFlowTaPlease::Draw()
     int i;
 
     SpriteAnim_Draw(self->sprite);
-    SpritePairOwner_Draw(self->prompt.p);
+    self->prompt.p->Draw();
     if (self->box.p->enabled) {
-        SpriteAnim_Draw(self->box.p->sprite);
+        SpriteAnim_Draw((Sprite *)self->box.p->sprite);
     }
     mgr = TextRenderer_GetInstance();
     TextRenderer_Draw(mgr, self->text, 5);
@@ -408,7 +429,15 @@ void clFlowTaPlease::Draw()
         ctrl.mode = 2;
         ctrl.SetSize(640.0f, 480.0f);
         ctrl.Show(320.0f, 240.0f, 1.0f);
-        ctrl.SetColor((unsigned char)(255.0f * (self->state / 30.0f)));
+        ctrl.SetColor((unsigned char)(255.0f * FadeRatio(self)));
         SpriteHandle_DrawOnce(&ctrl, 7);
     }
+}
+
+/* ASSUMED: the fade-out ratio is a static function written after Draw.
+ * Draw expands it, but under -inline deferred its stand-alone copy is
+ * generated first (and dropped by the linker), which is why the pool starts
+ * with 30 and the int-to-float double ahead of Draw's 640. */
+static float FadeRatio(clFlowTaPlease *self) {
+    return self->state / 30.0f;
 }

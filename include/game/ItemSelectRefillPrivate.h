@@ -2,16 +2,10 @@
 #define GAME_ITEMSELECTREFILLPRIVATE_H
 #include "game/ItemSelectState.h"
 #include "game/types/PlayerData.h"
-#include "game/types/RefillSprite.h"
-#include "game/types/RefillGroup.h"
-struct RefillChoice {
-    RefillGroup *groups[4];
-    TextManager *text[4];
-    int phase, timer, row, column;
-    unsigned char active, selected, done, pad33;
-    int resource, count;
-    int slots[3][2];
-};
+#include "game/types/Sprite.h"
+#define SPRITE_HANDLE_OUTLINE
+#include "game/SpriteAnimHandle_private.h"
+#include "game/types/RefillChoice.h"
 struct RefillLayout {
     char pad00[0xc0];
     int items[6][10];
@@ -25,7 +19,7 @@ extern int g_characterId;
 void RefillChoice_MoveCursor(RefillChoice *, int);
 int ItemUnlock_Get(int, int);
 int PlayerData_ResolveUnlockedIdByIndex(void *, int);
-int Item_GetDescriptorField0(int, void *);
+int Item_GetIconSprite(int, void *);
 void SpriteAnimParamBlock_Reload(void *, int);
 void SpriteAnimParamBlock_SetAnimParamCached(void *, int, int);
 void SpriteHandle_SetActiveFlag(int, int);

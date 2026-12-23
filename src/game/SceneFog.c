@@ -2,29 +2,26 @@
  * 0x8016B0A0..0x8016B32C: the scene's HSD fog object, kept in g_sceneFog
  * (apply/disable, start/end/type/colour setters, release, (re)create).
  */
+#include "game/SceneFog.h"
 
-typedef struct HSDObjMethods {
-    char pad[0x30];
-    void (*release)(void *);
-    void (*destroy)(void *);
-} HSDObjMethods;
+#include "game/types/HSD_ClassInfo.h"
 
-typedef struct HSDObj {
-    HSDObjMethods *methods;
+typedef struct HsdFog {
+    HSD_ClassInfo *methods;
     unsigned short ref_count;
     char pad06[2];
     int type;
     char pad0C[4];
     float start;
     float end;
-} HSDObj;
+} HsdFog;
 
-extern HSDObj *g_sceneFog;
-extern void HSD_FogSet(HSDObj *);
-extern HSDObj *HSD_FogLoadDesc(void *);
-extern HSDObj *HSD_FogAlloc(void);
+HsdFog *g_sceneFog;
+extern void HSD_FogSet(HsdFog *);
+extern HsdFog *HSD_FogLoadDesc(void *);
+extern HsdFog *HSD_FogAlloc(void);
 
-static inline int ref_DEC(HSDObj *o) {
+static inline int ref_DEC(HsdFog *o) {
     unsigned char ret = o->ref_count == (unsigned short)-1;
     if (ret) {
         return ret;
@@ -33,14 +30,14 @@ static inline int ref_DEC(HSDObj *o) {
     return ret;
 }
 
-static inline void HSDObj_Destroy(HSDObj *o) {
+static inline void HSDObj_Destroy(HsdFog *o) {
     if (o) {
         o->methods->release(o);
         o->methods->destroy(o);
     }
 }
 
-static inline void HSDObj_Release(HSDObj *o) {
+static inline void HSDObj_Release(HsdFog *o) {
     if (o) {
         if (ref_DEC(o)) {
             HSDObj_Destroy(o);
@@ -56,19 +53,19 @@ static inline void Holder_Release(void) {
     g_sceneFog = 0;
 }
 
-static inline void Fog_SetEnd(HSDObj *o, float v) {
+static inline void Fog_SetEnd(HsdFog *o, float v) {
     if (o) {
         o->end = v;
     }
 }
 
-static inline void Fog_SetStart(HSDObj *o, float v) {
+static inline void Fog_SetStart(HsdFog *o, float v) {
     if (o) {
         o->start = v;
     }
 }
 
-static inline void Fog_SetType(HSDObj *o, int v) {
+static inline void Fog_SetType(HsdFog *o, int v) {
     if (o) {
         o->type = v;
     }
@@ -89,17 +86,7 @@ typedef struct RGBA8 {
     unsigned char r, g, b, a;
 } RGBA8;
 
-extern const RGBA8 lbl_806DCF40;
-
-static inline RGBA8 RGBA8_Make(unsigned char r, unsigned char g, unsigned char b) {
-    RGBA8 c = lbl_806DCF40;
-    c.r = r;
-    c.g = g;
-    c.b = b;
-    return c;
-}
-
-static inline void Holder_SetColor(HSDObj *o, RGBA8 c) {
+static inline void Holder_SetColor(HsdFog *o, RGBA8 c) {
     if (o) {
         RGBA8 *dst = (RGBA8 *)((char *)o + 0x18);
         dst->r = c.r;
@@ -110,9 +97,9 @@ static inline void Holder_SetColor(HSDObj *o, RGBA8 c) {
 }
 
 void SceneFog_SetColor(unsigned char r, unsigned char g, unsigned char b) {
-    HSDObj *o = g_sceneFog;
+    HsdFog *o = g_sceneFog;
     if (o) {
-        RGBA8 c = lbl_806DCF40;
+        RGBA8 c = { 0 };
         c.r = r;
         c.g = g;
         c.b = b;

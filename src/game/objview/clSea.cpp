@@ -8,8 +8,9 @@
  * address order. It owns .rodata 0x80378528..0x803785F8, .data
  * 0x80495EF8..0x80495F20, .sdata 0x806CFC78..0x806CFCA0 and .sdata2
  * 0x806D94C0..0x806D94F0; the compiler emits the class name, RTTI, base list
- * and __vt__9clCGameKP.
+ * and vtable.
  */
+#include "game/miyazakishare/DListUtil.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clNormal3D.h"
 #include "game/types/UV.h"
@@ -17,43 +18,24 @@
 
 struct HSD_JObj;
 
-/* A display object's vertex attribute list (HSD_VtxDescList). */
-struct VtxAttr {
-    int attr;
-    int unused;
-    int type;
-    int format;
-    unsigned short unknown, stride;
-    void *data;
-};
-struct VtxHandle {
-    char pad[8];
-    VtxAttr *attrs;
-};
-struct DObj {
-    char pad[8];
-    void *mobj;
-    VtxHandle *handle;
-};
+#include "game/types/VtxDesc.h"
+#include "game/types/HSD_DObj.h"
+#include "game/types/HSD_PObj.h"
 
 extern "C" {
-DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
+HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 void *HSD_MemAlloc(unsigned int size);
 void HSD_Free(void *p);
 void *memcpy(void *dst, const void *src, unsigned int n);
-int DList_CountVertices(VtxHandle *h);
-unsigned char DList_GetIndices(VtxHandle *h, int attr, void *out, int count);
-unsigned char DList_SetSequentialIndices(VtxHandle *h, int attr);
-void DList_SetIndices(VtxHandle *h, int attr, void *indices, int count);
+int DList_CountVertices(HSD_PObj *h);
+unsigned char DList_GetIndices(HSD_PObj *h, int attr, void *out, int count);
+unsigned char DList_SetSequentialIndices(HSD_PObj *h, int attr);
+void DList_SetIndices(HSD_PObj *h, int attr, void *indices, int count);
 void *HSD_MObjGetTObj(void *mobj);
-void TObjTranslate(void *tobj, float u, float v);
-float LUT_CosineDeg(float a);
-float LUT_Sin12Bit(float a);
 void DCFlushRange(void *p, unsigned int n);
 void Object_RenderJObjTree(clNormal3D *model, int mask);
 HSD_JObj *Archive_GetRootJObj(clNormal3D *model);
 HSD_JObj *ResolveJointByName(clNormal3D *model, const char *name);
-void JObjTree_SetMObjBufferPreset(HSD_JObj *jobj, int flag);
 void DebugPrintf(const char *fmt, ...);
 extern int g_cupId;
 extern int g_courseVariantIdx;
@@ -65,9 +47,9 @@ struct WaveTex {
     float scaleU, scaleV;
     float ampU, ampV;
     float freqU, freqV;
-    DObj *node;
-    VtxHandle *handle;
-    VtxAttr *copy, *original;
+    HSD_DObj *node;
+    HSD_PObj *handle;
+    VtxDesc *copy, *original;
     int attrIndex, count;
     unsigned short *indices;
     UV *output, *input;
@@ -77,7 +59,7 @@ struct WaveTex {
     ~WaveTex() {
         if (handle != 0) {
             DList_SetIndices(handle, 13, indices, count);
-            handle->attrs = original;
+            handle->verts = original;
         }
         if (copy != 0) HSD_Free(copy);
         if (indices != 0) HSD_Free(indices);
@@ -120,16 +102,7 @@ struct WaveTex {
     }
 };
 
-class clSea : public clMapEffectParts {
-public:
-    clNormal3D *model;
-    WaveTex *wave;
-
-    clSea();
-    virtual ~clSea();
-    virtual void Update();
-    virtual void Draw();
-};
+#include "game/types/clSea.h"
 
 static const char *sDayModel = "sea_day.dat";
 static const char *sDayJoint = "MR_highway_kaimen_joint";
@@ -144,21 +117,21 @@ WaveTex::WaveTex(HSD_JObj *joint) {
     int i, bytes, attr;
     Reset();
     node = HSD_JObjGetDObj(joint);
-    handle = node ? node->handle : 0;
+    handle = node ? (HSD_PObj *)node->pobj : 0;
     if (!handle) goto fail;
-    original = handle->attrs;
+    original = handle->verts;
     for (i = 0; (attr = original[i].attr) != 255; i++) {
-        VtxAttr *a = &original[i];
+        VtxDesc *a = &original[i];
         if (attr == 13) {
-            if (a->type != 1) goto fail;
+            if (a->count != 1) goto fail;
             if (a->format != 4) goto fail;
             attrIndex = i;
-            input = (UV *)original[i].data;
+            input = (UV *)original[i].array;
         }
     }
     if (i <= 0 || attrIndex < 0) goto fail;
     bytes = (i + 1) * 24;
-    copy = (VtxAttr *)HSD_MemAlloc(bytes);
+    copy = (VtxDesc *)HSD_MemAlloc(bytes);
     if (!copy) goto fail;
     memcpy(copy, original, bytes);
     count = DList_CountVertices(handle);
@@ -169,8 +142,8 @@ WaveTex::WaveTex(HSD_JObj *joint) {
     if (!output) goto fail;
     if (!DList_GetIndices(handle, 13, indices, count)) goto fail;
     if (!DList_SetSequentialIndices(handle, 13)) goto fail;
-    handle->attrs = copy;
-    copy[attrIndex].data = output;
+    handle->verts = copy;
+    copy[attrIndex].array = (float *)output;
     return;
 fail:
     if (copy) HSD_Free(copy);
@@ -236,7 +209,7 @@ void clSea::Update() {
         if (w->phaseU >= 360.0f) w->phaseU -= 360.0f;
         w->phaseV += w->speedV;
         if (w->phaseV >= 360.0f) w->phaseV -= 360.0f;
-        TObjTranslate(HSD_MObjGetTObj(w->node ? w->node->mobj : 0), w->scaleU, w->scaleV);
+        TObjTranslate((HSD_TObj *)(HSD_MObjGetTObj(w->node ? w->node->mobj : 0)), w->scaleU, w->scaleV);
         w->UpdateUV();
         DCFlushRange(w->output, w->count * 8);
     }

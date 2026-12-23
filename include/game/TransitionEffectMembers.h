@@ -5,8 +5,13 @@
  * their out-of-line destructors go to this header's .text. */
 extern "C" void Object_DtorWithGXSync(void *, int);
 
+extern "C++" { /* includers wrap this header in extern "C" */
+
 /* The model owner is constructed only after its nested new expression
- * completes. */
+ * completes. It acts like VHolder<clNormal3D>, but VHolder.h gives the
+ * destructor its own .text section under -sym on, while the target has it
+ * inside this header's section (between the RenderState and Owner
+ * destructors), so the owner template stays here. */
 template <class T> struct TransitionModelOwnerT {
     void *object;
     TransitionModelOwnerT() : object(new T) {}
@@ -28,5 +33,7 @@ template <class T> struct TransitionRenderState {
     TransitionRenderState() { NamCamTexture_ctor(this); }
     ~TransitionRenderState() {}
 };
+
+} /* extern "C++" */
 
 #endif

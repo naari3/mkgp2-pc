@@ -1,9 +1,10 @@
 /* Acquire, phase and release an item's slot in the race contact registry. */
 #include "game/types/ItemObject.h"
+#include "game/GameIds.h"
 #include "game/types/RaceContextSlot.h"
 
-extern RaceContextSlot *GetRaceContextPtr(void);
-extern RaceContextSlot *RaceContextSlot_GetIfAlive(RaceContextSlot *slots, int index);
+#include "game/clGame.h"
+#include "game/RaceContext.h"
 extern int RaceContextSlot_Free(RaceContextSlot *slots, int index);
 extern int RaceContextSlot_AllocItem(RaceContextSlot *slots, int id, ItemObject *item,
                                     int ownerIndex, KartDriver *ownerKart);
@@ -81,7 +82,7 @@ void ItemTracker_AcquireLock(ItemObject *self) {
         return;
     }
     switch (self->kind) {
-    case 0x2B:
+    case ITEM_TERESA:
         self->common.contactSlot = RaceContextSlot_AllocItem(
             GetRaceContextPtr(), 0xE, self, self->common.ownerSlot, self->common.driver);
         break;
@@ -98,3 +99,80 @@ void ItemTracker_AcquireLock(ItemObject *self) {
     self->common.contactState = 1;
 }
 
+#pragma push
+#include "game/ItemObjectAccess.h"
+#include "game/types/ItemObject.h"
+
+unsigned char ItemObject_GetWorkByte(ItemObject *item, int index) {
+    if (item == 0) {
+        return 0;
+    }
+    if (index < 0 || index > 3) {
+        return 0;
+    }
+    return item->work[index];
+}
+#pragma pop
+
+void ItemObject_SetWorkByte(ItemObject *item, int index, unsigned char value) {
+    if (item == 0) {
+        return;
+    }
+    if (index < 0 || index > 3) {
+        return;
+    }
+    item->work[index] = value;
+}
+
+void ItemObject_SetHomingTarget(ItemObject *item, KartDriver *target) {
+    if (item != 0) {
+        item->common.homing = target;
+    }
+}
+
+void ItemObject_SetOwner(ItemObject *item, int ownerSlot, KartDriver *owner) {
+    if (item != 0) {
+        item->common.ownerSlot = ownerSlot;
+        item->common.driver = owner;
+    }
+}
+
+float *ItemObject_GetPositionPtr(ItemObject *item) {
+    if (item != 0) {
+        return &item->position.x;
+    }
+    return 0;
+}
+
+#include "game/ItemObjectAccess.h"
+#include "game/types/ItemObject.h"
+
+extern void Vec3_Copy(Vec *dst, const Vec *src);
+
+void ItemObject_WritePositionTo(ItemObject *item, const Vec *position)
+{
+    if (item != 0) {
+        Vec3_Copy(&item->position, position);
+    }
+}
+
+void ItemObject_SetDirection(ItemObject *item, Vec direction)
+{
+    if (item != 0) {
+        Vec3_Copy(&item->common.dir, &direction);
+    }
+}
+
+#pragma push
+#include "game/ItemObjectAccess.h"
+#include "game/types/ItemObject.h"
+
+/* Item kinds interpret this launch state as armed or pending release. */
+void ItemObject_SetLaunch(ItemObject *item, int value)
+{
+    if (item == 0) {
+        return;
+    }
+    item->common.launch = value;
+}
+#pragma pop

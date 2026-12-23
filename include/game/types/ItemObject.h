@@ -29,7 +29,7 @@ struct ItemObject {
     /* 0x080 */ unsigned char pad_080[0xC];
     /* 0x08C */ signed char hitPriority;  /* the lower one is pushed away */
     /* 0x08D */ signed char hitState;  /* 2 = hit this frame */
-    /* 0x08E */ unsigned char hitSource;  /* 1 = another item, 2 = a kart */
+    /* 0x08E */ char hitSource;  /* 1 = another item, 2 = a kart */
     /* 0x08F */ unsigned char pad_08F[0x1];
     /* 0x090 */ Vec hitImpulse;
     /* 0x09C */ ItemObject *hitBy;
@@ -58,6 +58,25 @@ struct ItemObject {
             float radiusScale;  /* scales both ends of the kart collision cone */
         } kartCollision;
     };
+};
+
+/* ItemObject::state, as every item's tick dispatches it: 0 binds the sprite
+ * and moves to 1; 1 runs the item's own behaviour (held, thrown, placed);
+ * 2 runs the reaction that `mode` selects, set by the hit handlers; 3 is
+ * set with sprite.animated = 0 when the item is finished, and is not ticked. */
+enum ItemState {
+    ITEM_STATE_SPAWN = 0,
+    ITEM_STATE_ACTIVE = 1,
+    ITEM_STATE_REACT = 2,
+    ITEM_STATE_DONE = 3
+};
+
+/* The first two values of an item's step and subStep: most item ticks open
+ * with `switch (step)` where the first case sets the item up and advances
+ * (falling through), and the second only waits for the code after it. */
+enum ItemStepPhase {
+    ITEM_STEP_SETUP = 0,
+    ITEM_STEP_RUN = 1
 };
 
 #endif /* GAME_TYPES_ITEMOBJECT_H */

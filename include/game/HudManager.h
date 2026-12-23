@@ -8,22 +8,18 @@
 
 #include "game/FlowScene.h"
 
-struct HudPart {
-    virtual ~HudPart();
-    virtual void Update();
-    virtual void Draw();
-    virtual void SetDelay(int n);
-};
+#include "game/types/HudPart.h"
 
 struct HudManager {
     VHolder<FlowSceneList> list;
     int phase;
     int warnSecond;
-    int mode;
+    struct PathManager *path; /* HUD_Init's argument; the course and mirror
+                               * displays are pointed at it */
     HudPart *parts[23];
     int lap;
     float timeLeft;
-    float pad_74;
+    float bestLapTime; /* HudManager_SetBestLapTime; no reader in this build */
     float lapScale;
     int style;
     HudPart *CreatePart(int idx, unsigned char force);

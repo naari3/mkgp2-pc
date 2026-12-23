@@ -5,7 +5,7 @@
  * clCSPartsPlatform (RTTI): the podium of the award ceremony with up to six
  * posing drivers (game/PodiumPose.c). 0x48 bytes. The accolade scene and
  * the ending's clAccoladeTask build one and place the drivers with
- * clCSPartsPlatform_Spawn (the C name of Spawn).
+ * Spawn().
  */
 #include "game/types/clCSPartsInerface.h"
 
@@ -29,7 +29,6 @@ struct clCSPartsPlatform : clCSPartsInerface {
     virtual void Update();
     virtual void Render();
     int IsDone();
-    void PoolNames();
     unsigned char Spawn(int slot, int kind);
 };
 

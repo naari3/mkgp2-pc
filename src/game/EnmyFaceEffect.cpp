@@ -4,7 +4,7 @@
  * Source file name from the rodata strings: imamura/EnmyFaceEffect.cpp.
  * The TU owns .rodata 0x803DAB54..0x803DAE88 and .bss 0x80679CE0..0x80679DE8.
  *
- * Built with -inline deferred -RTTI on -rostr: each __vt__9clCGameKP and RTTI name is
+ * Built with -inline deferred -RTTI on -rostr: each vtable and RTTI name is
  * emitted with its class's destructor, which puts __vt__11clEFacePoly before
  * the switch tables and __vt__17clEFacePolyEffect after them, as in the
  * target. The real TU probably starts earlier (EnemyFaceDraw at 0x8022BFA8
@@ -27,19 +27,15 @@ void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
 void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXTrans(Mtx m, float x, float y, float z);
 void PSMTXRotRad(Mtx m, char axis, float rad);
-float Sinf_LUT_Wrap(float deg);
-float Cosf_LUT_Wrap(float deg);
+#include "game/LUT_Trig.h"
 int rand(void);
 void PreloadResource(int id);
 void ReleaseResource(int id);
-void TEXReleasePalette(void *pal);
-void MemoryManager_Free(void *p);
+#include "game/texPalette.h"
+#include "game/MemoryManager_Alloc.h"
 int EnemyItemTable_Get(void);
 int EnemyItemTable_GetPosture(int ctx, int item);
 }
-
-extern const float lbl_806DB668;
-extern const float lbl_806DB66C;
 
 #include "game/types/Vec3.h"
 
@@ -52,40 +48,27 @@ struct Vec3c : Vec3 {
     void RotationMatrix(Mtx rot);
 };
 
-struct KartStatus {
-    int i0;
-    unsigned char b4;
-    int i8;
-    unsigned long long bits;
-    unsigned long long bits2;
-    unsigned char b20;
-    float f24;
-    float f28;
-    int i2C;
-    float f30, f34, f38, f3C, f40, f44, f48;
-    int i4C;
-    int i50;
-    KartStatus(const KartStatus &o)
-        : i0(o.i0), b4(o.b4), i8(o.i8), bits(o.bits), bits2(o.bits2), b20(o.b20), f24(o.f24), f28(o.f28),
-          i2C(o.i2C), f30(o.f30), f34(o.f34), f38(o.f38), f3C(o.f3C), f40(o.f40), f44(o.f44), f48(o.f48),
-          i4C(o.i4C), i50(o.i50) {}
-    ~KartStatus();
-};
+#include "game/types/KartDriver.h"
+#include "game/ItemEffectBusPrivate.h"
 
-struct KartRender {
-    char pad0[0x304];
-    KartStatus *status;
-};
-
-int fn_8023D1B4(KartRender *kart);
-unsigned char FaceEffect_IsEmblemId__Fi(int id);
+#include "game/KartVariantBindings.h"
+#include "game/FaceEffect.h"
 int FaceEffect_EmblemIndex__Fi(int id);
 
 #include "game/types/clNormal3D.h"
 
 /* Shared float table of a common header: every TU that includes it carries a
  * copy at the start of its .rodata (here 0x803DA710, never referenced). */
-extern const unsigned int EnmyFaceEffect_rodata_803DA710[0x111] = {0x00000000, 0x00000000, 0x00000000, 0x3F800000, 0x3F333333, 0x3F666666, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x4119999A, 0x4119999A, 0x41400000, 0x40E66667, 0x00000000, 0x4119999A, 0xC0E66667, 0x00000000, 0x4119999A, 0x40E66667, 0x00000000, 0xC119999A, 0xC0E66667, 0x00000000, 0xC119999A};
+/* Three zero floats next to the table in .rodata. Nothing reads them
+ * (ASSUMED: one more unused static constant of a shared header). */
+static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/speed_curves.h"
+/* A size and four corner offsets after the table; no code in this file
+ * reads them. */
+static const float sUnusedSize[3] = { 9.6f, 9.6f, 12.0f };
+static const float sUnusedCorners[4][3] = {
+    { 7.2000003f, 0.0f, 9.6f }, { -7.2000003f, 0.0f, 9.6f }, { 7.2000003f, 0.0f, -9.6f }, { -7.2000003f, 0.0f, -9.6f }
+};
 
 /* Sprite ids: [0..8] item faces, [9] 0xC28, [10] 0xC49, [11] 0xC32. */
 static const int sFaceSprites[24] = {0xC68, 0xC69, 0xC66, 0xC67, 0xC63, 0xC65, 0xC64, 0xC6A, 0xC6B, 0xC28, 0xC49, 0xC32, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0};
@@ -144,7 +127,6 @@ static const Vec3 sQuadTop[4] = {
     {31.0f, 61.0f, 0.0f},
     {-31.0f, 61.0f, 0.0f}
 };
-
 
 struct PalSlot {
     unsigned char free;
@@ -260,9 +242,9 @@ public:
     float alpha;
     int anim;
     Vec3c vF0;
-    KartRender *owner;
+    KartDriver *owner;
 
-    clEFacePolyEffect(KartRender *o) : timer(0), state(0), type(0), sub(0) {
+    clEFacePolyEffect(KartDriver *o) : timer(0), state(0), type(0), sub(0) {
         speed = 0.0f;
         scale = 1.0f;
         scale2 = 1.0f;
@@ -331,11 +313,11 @@ public:
     Vec3c v14;
     float f20;
     int palIdx;
-    KartRender *owner;
+    KartDriver *owner;
     clEFacePolyEffect *effect;
     clNormal3D *models[2];
 
-    clEFacePoly(KartRender *o, int a, int b, int c);
+    clEFacePoly(KartDriver *o, int a, int b, int c);
     void Update();
 };
 
@@ -368,11 +350,10 @@ static inline void ReleaseFacePalettes() {
     }
 }
 
-extern "C" void OSReport(const char *fmt, ...);
+#include "game/Debug.h"
 
 /* Built with -inline deferred: functions are emitted in reverse source order. */
 clEFacePolyEffect::~clEFacePolyEffect() {}
-
 
 void clEFacePolyEffect::Start(int item) {
     Clear();
@@ -412,8 +393,8 @@ void clEFacePolyEffect::Start(int item) {
         break;
     }
     unsigned char hit;
-    KartStatus ks = *owner->status;
-    if ((ks.bits & 4) == 0) {
+    ItemEffectBus ks = *owner->itemBus;
+    if ((ks.mask & 4) == 0) {
         hit = 0;
     } else {
         hit = 1;
@@ -443,7 +424,7 @@ void clEFacePolyEffect::Start(int item) {
         break;
     case 0x93: {
         type = 13;
-        int n = fn_8023D1B4(owner);
+        int n = KartSlot_GetHitFaceVariant(owner);
         if (n < 0) {
             anim = 4;
         } else {
@@ -453,6 +434,12 @@ void clEFacePolyEffect::Start(int item) {
     }
     }
 }
+
+static void FadeOutSlow(clEFacePolyEffect *e);
+static void FadeOutFast(clEFacePolyEffect *e);
+static void FadeIn(clEFacePolyEffect *e);
+static void RiseStep(Vec3c &v);
+static void RiseStart(Vec3c &v);
 
 void clEFacePolyEffect::Update() {
     switch (type) {
@@ -499,7 +486,7 @@ void clEFacePolyEffect::Update() {
             }
             break;
         case 3:
-            alpha -= 0.033333335f;
+            FadeOutSlow(this);
             if (alpha < 0.0f) {
                 alpha = 0.0f;
                 Clear();
@@ -528,7 +515,7 @@ void clEFacePolyEffect::Update() {
             }
             break;
         case 3:
-            alpha -= 0.04f;
+            FadeOutFast(this);
             if (alpha < 0.0f) {
                 alpha = 0.0f;
                 Clear();
@@ -543,16 +530,14 @@ void clEFacePolyEffect::Update() {
     case 13:
         switch (state) {
         case 0:
-            vF0.z = 10.0f;
-            vF0.y = -30.0f;
+            RiseStart(vF0);
             vF0.x = 0.0f;
             alpha = 1.0f;
             state = 1;
             timer = 0;
             break;
         case 1:
-            vF0.z += -0.25f;
-            vF0.y += 0.75f;
+            RiseStep(vF0);
             if (++timer >= 40) {
                 state = 2;
                 timer = 0;
@@ -578,15 +563,13 @@ void clEFacePolyEffect::Update() {
         }
         switch (state) {
         case 10:
-            pos2.z = 10.0f;
-            pos2.y = -30.0f;
+            RiseStart(pos2);
             anim = 7;
             state = 11;
             break;
         case 11:
-            pos2.z += -0.25f;
-            pos2.y += 0.75f;
-            alpha += 0.025f;
+            RiseStep(pos2);
+            FadeIn(this);
             if (alpha >= 1.0f) {
                 alpha = 1.0f;
                 state = 12;
@@ -771,8 +754,8 @@ void clEFacePolyEffect::UpdSquash() {
         if (rot.z >= 360.0f) {
             rot.z -= 360.0f;
         }
-        KartStatus ks = *owner->status;
-        if ((ks.bits & 4) == 0 && rot.z <= 8.0f) {
+        ItemEffectBus ks = *owner->itemBus;
+        if ((ks.mask & 4) == 0 && rot.z <= 8.0f) {
             Clear();
         }
         return;
@@ -801,8 +784,8 @@ void clEFacePolyEffect::UpdStar() {
         break;
     case 1:
         pos.y += speed;
-        speed -= lbl_806DB668;
-        if (pos.y < lbl_806DB66C) {
+        speed -= 0.4f;
+        if (pos.y < 1.2f) {
             speed = -speed;
         }
         if (--timer < 0) {
@@ -934,6 +917,17 @@ void clEFacePolyEffect::UpdWobble() {
     MakeMtx(mtxA, scale, pos, rot);
 }
 
+/* Plain static helpers: generated where they are defined (in reverse,
+ * under -inline deferred), so their constants are pooled here, then
+ * inlined into Update. */
+static void FadeOutSlow(clEFacePolyEffect *e) {
+    e->alpha -= 0.033333335f;
+}
+
+static void FadeOutFast(clEFacePolyEffect *e) {
+    e->alpha -= 0.04f;
+}
+
 void clEFacePolyEffect::UpdSlide() {
     switch (state) {
     case 0:
@@ -1000,7 +994,21 @@ void clEFacePolyEffect::UpdSlide() {
     }
 }
 
-clEFacePoly::clEFacePoly(KartRender *o, int a, int b, int c) {
+static void FadeIn(clEFacePolyEffect *e) {
+    e->alpha += 0.025f;
+}
+
+static void RiseStep(Vec3c &v) {
+    v.z += -0.25f;
+    v.y += 0.75f;
+}
+
+static void RiseStart(Vec3c &v) {
+    v.z = 10.0f;
+    v.y = -30.0f;
+}
+
+clEFacePoly::clEFacePoly(KartDriver *o, int a, int b, int c) {
     hasPal = 0;
     resId = a;
     resId2 = b;
@@ -1075,7 +1083,6 @@ struct FaceVecView {
     FaceVecView() {}
     ~FaceVecView() {}
 };
-#include "game/types/FaceDrawKart.h"
 struct FaceDrawSub {
     char pad00[0x40];
     FaceMtx m[2];
@@ -1094,8 +1101,7 @@ union FaceDrawPipe { float f32; unsigned int u32; };
 volatile FaceDrawPipe GXWGFifo AT_ADDRESS(0xCC008000);
 #define FIFO GXWGFifo
 extern "C" {
-extern const float lbl_806D6DE4, lbl_806D6DE8;
-extern const float lbl_806DB5E0, lbl_806DB5E8, lbl_806DB5EC, lbl_806DB5F0, lbl_806DB5F4;
+extern const float g_faceIconScaleX, g_faceIconScaleY;
 void GXSetCullMode(int); void GXClearVtxDesc();
 void GXSetVtxDesc(int,int); void GXSetVtxAttrFmt(int,int,int,int,int);
 void GXSetNumChans(int); void GXSetChanCtrl(int,int,int,int,int,int,int);
@@ -1106,16 +1112,15 @@ void GXSetCurrentMtx(int); void GXLoadPosMtxImm(FaceMtx,int);
 void GXBegin(int,int,int); void HSD_StateInvalidate(int);
 clCamera *GetCourseScene3D(); void HSD_CObjGetViewingMtx(void *,FaceMtx);
 float (*CObj_GetProjMatrix_Cached(void *))[4];
-void CObj_LoadProjMatrix(void *,FaceDrawVec *);
+void CObj_GetEyePosition(void *,FaceDrawVec *);
 void PSMTXScale(FaceMtx,float,float,float); void PSMTXTrans(FaceMtx,float,float,float);
 void PSMTXCopy(const float (*)[4],FaceMtx);
 void PSMTXConcat(const float (*)[4],const float (*)[4],FaceMtx);
 void PSMTXMultVec(const float (*)[4],const FaceDrawVec *,FaceDrawVec *);
 void Vec3_Normalize(FaceDrawVec *,FaceDrawVec *);
 unsigned char Resource_LoadTexUV(int,float *,float *);
-void DebugPrintf(const char *,...);
 void Object_SetAnimBinding(void *,FaceMtx,int);
-void Object_SetField8_AndDirty(void *,float);
+void Object_SetAnimFrame(void *,float);
 void clNormal3D_Exec(void *); void Object_DriveAnimMatrix(void *);
 void Object_RenderJObjTree(void *,int);
 }
@@ -1156,7 +1161,7 @@ static inline void TransformQuads(FaceDrawVec *vertices, const FaceDrawVec *quad
     }
 }
 static inline void FillFaceUV(float *uv, const float *rect) {
-    float mid = lbl_806DB5EC * (rect[3] - rect[1]) + rect[1];
+    float mid = 0.5f * (rect[3] - rect[1]) + rect[1];
     uv[0]=rect[0]; uv[1]=mid; uv[2]=rect[2]; uv[3]=mid;
     uv[4]=rect[2]; uv[5]=rect[1]; uv[6]=rect[0]; uv[7]=rect[1];
     uv[8]=rect[0]; uv[9]=rect[3]; uv[10]=rect[2]; uv[11]=rect[3];
@@ -1167,7 +1172,7 @@ static inline void FillFaceUVExpanded(float *uv, const float *rect) {
     float bottom, left, right, top, factor, mid, difference;
     top=rect[1]; bottom=rect[3]; left=rect[0];
     difference=bottom-top;
-    factor=lbl_806DB5EC;
+    factor=0.5f;
     mid=factor*difference+top;
     right=rect[2];
     uv[0]=left; uv[1]=mid; uv[2]=right; uv[3]=mid;
@@ -1180,7 +1185,7 @@ static inline void FillDisplacedFaceUV(float *uv, const float *rect, FaceDrawVec
     float bottom, left, mid, top, factor, right, difference;
     top=rect[1]; bottom=rect[3]; left=rect[0];
     difference=bottom-top;
-    factor=lbl_806DB5EC;
+    factor=0.5f;
     mid=factor*difference+top;
     right=rect[2];
     uv[0]=left; uv[1]=mid; uv[2]=right; uv[3]=mid;
@@ -1297,6 +1302,8 @@ extern "C" void Draw__12clEFaceModelFv(FaceDrawModel *self) {
    one register per variable (v f0, u f1, f f2, x f3, z f4 = declaration order
    z, x, f, u, v), with the next u/v loaded right after the previous one is
    stored: live ranges are not split and the copies are not propagated. */
+/* fakematch (pragma): opt_lifetimes off opt_propagation off only around this function; the target
+ * does not come out without it. natural: the same code without the pragma. */
 #pragma push
 #pragma opt_lifetimes off
 #pragma opt_propagation off
@@ -1308,7 +1315,7 @@ extern "C" void FaceDrawModel_Draw(FaceDrawModel *self) {
     float rect[4];
     FaceDrawVec offset, eye;
     if (!self->kart) return;
-    if (self->scale <= lbl_806DB5E0) {
+    if (self->scale <= 0.0f) {
         if (self->sub->anim == 0) {
             if (++self->timer >= 160) self->sub->finished=1;
         } else if (self->sub->anim == 1) {
@@ -1327,22 +1334,22 @@ extern "C" void FaceDrawModel_Draw(FaceDrawModel *self) {
     GXSetCurrentMtx(0);
     HSD_CObjGetViewingMtx(GetCourseScene3D()->cobj,view);
     GXLoadPosMtxImm(view,0);
-    PSMTXScale(scale,self->scale*lbl_806D6DE4,self->scale*lbl_806D6DE8,self->scale);
+    PSMTXScale(scale,self->scale*g_faceIconScaleX,self->scale*g_faceIconScaleY,self->scale);
     PSMTXTrans(translation,self->x,self->y,self->z);
     PSMTXCopy(CObj_GetProjMatrix_Cached(GetCourseScene3D()),projection);
-    projection[2][3]=lbl_806DB5E0; projection[1][3]=lbl_806DB5E0; projection[0][3]=lbl_806DB5E0;
+    projection[2][3]=0.0f; projection[1][3]=0.0f; projection[0][3]=0.0f;
     PSMTXConcat(projection,scale,scale);
     PSMTXConcat(scale,self->sub->m[0],world[0]);
     PSMTXConcat(translation,world[0],world[0]);
     PSMTXConcat(scale,self->sub->m[1],world[1]);
     PSMTXConcat(translation,world[1],world[1]);
-    offset.z=lbl_806DB5E0; offset.y=lbl_806DB5E0; offset.x=lbl_806DB5E0;
+    offset.z=0.0f; offset.y=0.0f; offset.x=0.0f;
     clCamera *scene=GetCourseScene3D();
     if (scene) {
-        CObj_LoadProjMatrix(scene,&eye);
+        CObj_GetEyePosition(scene,&eye);
         offset.x=eye.x-self->x; offset.z=eye.z-self->z;
         Vec3_Normalize(&offset,&offset);
-        offset.x*=lbl_806DB5E8; offset.z*=lbl_806DB5E8;
+        offset.x*=0.1f; offset.z*=0.1f;
     }
     if (self->left>0) {
         FaceDrawVec *draw=vertices;
@@ -1375,7 +1382,7 @@ extern "C" void FaceDrawModel_Draw(FaceDrawModel *self) {
         float *tex=uvBase;
         for (int i=0;i<2;++i) { DrawFaceQuad(draw,tex,&offset,0xffffffff); tex+=8; draw+=4; }
     }
-    if (self->kart->state==0) {
+    if (self->kart->rank==0) {
         FaceDrawVec *q=vertexBase;
         const FaceDrawVec *p=sQuadTop;
         for (int i=0;i<4;++i) { PSMTXMultVec(world[0],p,q); ++q; ++p; }
@@ -1391,18 +1398,18 @@ extern "C" void FaceDrawModel_Draw(FaceDrawModel *self) {
         offset.x+=offset.x; offset.z+=offset.z;
         FillFaceUVExpanded(uvBase,rect);
         unsigned int color=0xffffff00;
-        color=(color&~0xff)|((int)(lbl_806DB5F0*self->sub->alpha)&0xff);
+        color=(color&~0xff)|((int)(255.0f*self->sub->alpha)&0xff);
         DrawCachedQuads(vertexBase,uvBase,&offset,color);
     }
     HSD_StateInvalidate(0x7e); GXSetCullMode(2);
     kind=self->sub->anim;
     if (kind!=-1) {
         float frame=++self->timer;
-        if (kind==0) frame+=lbl_806DB5F4;
+        if (kind==0) frame+=360.0f;
         PSMTXConcat(projection,self->sub->animMtx,temporary);
         PSMTXConcat(translation,temporary,temporary);
         Object_SetAnimBinding(self->models[kind],temporary,0);
-        Object_SetField8_AndDirty(self->models[kind],frame);
+        Object_SetAnimFrame(self->models[kind],frame);
         if (kind==0) {
             clNormal3D_Exec(self->models[kind]);
             if (self->timer>=160) self->sub->finished=1;
@@ -1424,4 +1431,16 @@ extern "C" void FaceDrawModel_Draw(FaceDrawModel *self) {
  */
 static void ReportLoadErrors(int line) {
     OSReport("Can't Load File!! - EnmyFaceEffect.cpp,&d\n", line);
+}
+
+/* clEFaceModel::Trigger (0x8022BF2C): start the item reaction on the face
+ * polygon and reset both models. Last in the source, first in the text. */
+extern "C" void clNormal3D_SetAnimLoop(void *model, float a, int b, float c, float d, float e);
+
+extern "C" void Trigger__12clEFaceModelFi(FaceDrawModel *self, int arg) {
+    ((clEFacePolyEffect *)self->sub)->Start(arg);
+    for (int i = 0; i < 2; i++) {
+        clNormal3D_SetAnimLoop(self->models[i], 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    }
+    self->timer = 0;
 }

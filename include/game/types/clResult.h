@@ -1,16 +1,13 @@
 #ifndef GAME_TYPES_CLRESULT_H
 #define GAME_TYPES_CLRESULT_H
 #include "game/types/clJobRunner.h"
+#include "game/GameIds.h"
 #include "game/MenuModeLane_private.h"
 #include "game/HudFlowPrivate.h"
-/* The three result flows (types/clResultType0N.h). Seen opaque here: the
- * full headers give clResultInterface two different private bases and cannot
- * be included together. */
-struct clResultType00 { char opaque[0x18]; clResultType00(); };
-struct clResultType01 { char opaque[0x18]; clResultType01(); };
-struct clResultType02 { char opaque[0x18]; clResultType02(); };
+#include "game/types/clResultType00.h"
+#include "game/types/clResultType02.h"
 extern "C" {
-extern unsigned char lbl_806D17F1, lbl_806D17F2;
+extern unsigned char g_continueAsBattleGuest, g_continueAfterGpClear;
 void CupRoundTable_GetInstance(); void CardSession_Reset();
 void PlayerData_SetVariant(PlayerData *,int); void SetKartVariantOnPlayer(PlayerData *,int);
 }
@@ -19,7 +16,7 @@ struct clResult : clJobRunner {
     virtual void Draw();
     virtual ~clResult();
     int mode;
-    SceneBase *scene;
+    clSceneInterface *scene;
     CreditHud *display;
     clResult() {
         mode=0; scene=0;
@@ -28,13 +25,13 @@ struct clResult : clJobRunner {
         PlayerData_SetVariant(&g_playerData,g_characterId);
         SetKartVariantOnPlayer(&g_playerData,g_kartVariant);
         RoundResult_UpdateShowResult(RoundResult_GetInstance());
-        g_continueChosen=0; lbl_806D17F2=0; lbl_806D17F1=0;
-        if(g_gameMode==0) mode=0; else if(g_gameMode==1) mode=1; else mode=2;
+        g_continueChosen=0; g_continueAfterGpClear=0; g_continueAsBattleGuest=0;
+        if(g_gameMode==GAMEMODE_GP) mode=0; else if(g_gameMode==GAMEMODE_TA) mode=1; else mode=2;
         int selected=mode;
         if(!scene) switch(selected) {
-        case 0: scene=(SceneBase *)new clResultType00; break;
-        case 1: scene=(SceneBase *)new clResultType01; break;
-        case 2: scene=(SceneBase *)new clResultType02; break;
+        case 0: scene=new clResultType00; break;
+        case 1: scene=new clResultType01; break;
+        case 2: scene=new clResultType02; break;
         }
     }
 };

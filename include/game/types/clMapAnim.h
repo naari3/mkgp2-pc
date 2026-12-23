@@ -1,5 +1,6 @@
 #ifndef GAME_TYPES_CL_MAP_ANIM_H
 #define GAME_TYPES_CL_MAP_ANIM_H
+#include <vector>
 #include "game/types/size_t.h"
 
 extern "C" {
@@ -26,18 +27,15 @@ void HSD_JObjAnim(HSD_JObj *);
 extern int g_cupId;
 }
 
+extern "C++" {
 void *operator new(size_t);
 void operator delete(void *);
+}
 
 // The canonical JObj header leaves the transform portion opaque.
-struct JointTransform {
-    float rotation[4];
-    float scale[3];
-    float translation[3];
-    float matrix[3][4];
-};
+#include "game/types/JointTransform.h"
 static inline JointTransform *Transform(HSD_JObj *j) {
-    return (JointTransform *)j->_pad_1c;
+    return (JointTransform *)&j->rotate;
 }
 static inline unsigned char NeedsMatrix(HSD_JObj *j) {
     if (!j) __assert(lbl_806DBDE4, 0x25D, lbl_806DBDEC);
@@ -58,7 +56,7 @@ static inline void SetMatrix(HSD_JObj *j, float (*m)[4]) {
     if (!j) __assert(lbl_806DBDE4, 0x495, lbl_806DBDEC);
     if (!m) __assert(lbl_806DBDE4, 0x496, lbl_806DBDF4);
     PSMTXCopy(m, Transform(j)->matrix);
-    j->flags |= 0x03800000;
+    j->flags |= (JOBJ_USER_DEFINED_MTX | JOBJ_MTX_INDEPEND_PARNT | JOBJ_MTX_INDEPEND_SRT);
     DirtyMatrix(j);
 }
 
@@ -66,7 +64,7 @@ static inline void SetMatrix(HSD_JObj *j, float (*m)[4]) {
 struct TrackSet { const TrackKey *channels[9]; };
 struct TrackState { int key, frame; };
 struct clMapAnimBase {
-    virtual ~clMapAnimBase();
+    virtual ~clMapAnimBase() {}
     virtual void Update() = 0;
     virtual void Draw() = 0;
     HSD_JObj *joint;
@@ -77,24 +75,12 @@ struct MatrixChild {
     float matrix[3][4];
     MatrixChild(HSD_JObj *parent, HSD_JObj *source) : joint(0) {
         joint = HSD_JObjAlloc();
-        HSD_JObjSetFlags(joint, 0x1000);
+        HSD_JObjSetFlags(joint, JOBJ_INSTANCE);
         joint->child = parent;
         PSMTXCopy(Matrix(source), matrix);
         SetMatrix(joint, matrix);
     }
     ~MatrixChild() { HSD_JObjDestroy(joint); }
-};
-// The three vector storage layers account for the nested destructor guards.
-struct ChildVectorData {
-    void *allocation;
-    unsigned int count;
-    MatrixChild **start;
-    ~ChildVectorData() { if (start) operator delete(start); }
-};
-struct ChildVectorBase : ChildVectorData { ~ChildVectorBase() {} };
-struct ChildVector : ChildVectorBase {
-    ~ChildVector() {}
-    MatrixChild **End() { return start + count; }
 };
 struct clMapAnim : clMapAnimBase {
     virtual ~clMapAnim();
@@ -103,10 +89,8 @@ struct clMapAnim : clMapAnimBase {
     void Seek(int frame);
     const TrackSet *tracks;
     TrackState state[9];
-    ChildVector children;
-    clMapAnim(HSD_JObj *j, const TrackSet *t) : clMapAnimBase(j) {
-        tracks = t;
-        children.allocation = 0; children.count = 0; children.start = 0;
+    std::vector<MatrixChild *> children;
+    clMapAnim(HSD_JObj *j, const TrackSet *t) : clMapAnimBase(j), tracks(t) {
         state[0].frame = 0; state[0].key = 0;
         state[1].frame = 0; state[1].key = 0;
         state[2].frame = 0; state[2].key = 0;
@@ -127,13 +111,10 @@ struct clMapAnimHSD : clMapAnimBase {
         HSD_JObjReqAnim(joint, lbl_806DBDE0);
     }
 };
-struct DispatchTask { virtual ~DispatchTask(); };
-struct TaskBucket {
-    void *allocation;
-    unsigned int count;
-    DispatchTask **start;
-    DispatchTask **End() { return start + count; }
-};
+/* One bucket of the map animation manager: the animations of a group. */
+typedef std::vector<clMapAnimBase *> TaskBucket;
+#define CLMAPANIMMANAGER_BUCKETS TaskBucket
+#include "game/types/clMapAnimManager.h"
 struct TrackBinding { const char *name; const TrackSet *tracks; };
 struct ChildBinding { const char *name; const char **children; };
 struct TrackGroup {
@@ -143,21 +124,7 @@ struct TrackGroup {
     const char **animated;
 };
 extern "C" {
-void PtrVec_InsertFill(void *, void *, unsigned int, const void *);
-void __destroy_arr(void *, void *, unsigned int, unsigned int);
-void __construct_array(void *, void *, void *, unsigned int, unsigned int);
-void *fn_80240764(TaskBucket *, short);
-void *fn_80241C08(TaskBucket *);
-void MapAnim_AddInstances(TaskBucket *, const ChildBinding *, int, void *);
-int MapAnim_LoadGroup(TaskBucket *, const char *, int, void *, const TrackGroup *);
-}
-static inline void Append(TaskBucket *b, clMapAnim *&p) {
-    PtrVec_InsertFill(b, b->End(), 1, &p);
-}
-static inline void Append(TaskBucket *b, clMapAnimHSD *&p) {
-    PtrVec_InsertFill(b, b->End(), 1, &p);
-}
-static inline void AppendChild(ChildVector *b, MatrixChild *p) {
-    PtrVec_InsertFill(b, b->End(), 1, &p);
+void MapAnim_AddInstances(clMapAnimManager *, const ChildBinding *, int, void *);
+int MapAnim_LoadGroup(clMapAnimManager *, const char *, int, void *, const TrackGroup *);
 }
 #endif

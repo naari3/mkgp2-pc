@@ -4,8 +4,8 @@
 /*
  * clButtonLamp (its constructor prints "clButtonLamp _ct"): the two cabinet
  * button lamps, a singleton behind PcbLink_GetInstance
- * (game/PcbLink_GetInstance.cpp). Each frame StatusOutput_Update
- * (game/StatusOutput_Update.c) turns mode[] into on/off states and sends
+ * (game/clButtonLamp.cpp). Each frame StatusOutput_Update
+ * (game/clButtonLamp.cpp) turns mode[] into on/off states and sends
  * them to the PCB through StrPcb_SetStatusBits / StrPcb_ClearStatusBits.
  * 0x14 bytes.
  *
@@ -14,7 +14,7 @@
  * the rumble code also set lamp 1.
  *
  * CLBUTTONLAMP_CTOR: the inline constructor, for the unit that declares
- * DebugPrintf and the "clButtonLamp _ct\n" string lbl_8039FD04.
+ * DebugPrintf (clButtonLamp.cpp).
  */
 
 /* mode[] values */
@@ -49,7 +49,7 @@ struct clButtonLamp {
         out[0] = 0;
         out[1] = 0;
         status = 0;
-        DebugPrintf(lbl_8039FD04);
+        DebugPrintf("clButtonLamp _ct\n");
     }
 #endif
 };

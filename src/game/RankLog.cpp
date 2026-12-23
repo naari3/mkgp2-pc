@@ -5,9 +5,10 @@
  * (unused) and a display slot that must be the local player's.
  *
  * -inline deferred: the functions are defined in reverse address order. */
+#include "game/mapeffect/clItemboxCheck.h"
+#include "game/objtable/ZoneTable.h"
 #include "game/types/size_t.h"
 
-void *operator new(size_t);
 void operator delete(void *) throw();
 class clRankLog;
 
@@ -28,92 +29,78 @@ extern "C" {
  * The name lookups share the read-only table of 187 bilingual titles.
  */
 
-#include "game/types/RoundInfo.h"
+#include "game/types/RoundResult.h"
+#include "game/types/KartDriver.h"
 
-typedef struct KartResult {
-    unsigned char pad0[0x1F8];
-    int kind;
-} KartResult;
 
-extern int g_gameMode;
-extern int GetDisplayBufferIndex(void);
-extern RoundInfo *RoundResult_GetInstance(void);
+#include "game/clGame.h"
 
-extern int RankLog_bss_806D13EC;
-extern int RankLog_bss_806D13F0;
+unsigned char g_titleResultDetermined;
+int g_stagingTitleId;
+int g_titleParam;
+int g_nameId;
+int g_totalScore;
+int g_totalRaces;
+unsigned char g_allCoursesCleared;
+int g_technicalSection;
+int g_rankLogPrevSection;
+int g_totalDistance;
+int g_matchCount;
+int g_undefeatedStreak;
+int g_defeatCount;
+int g_titleRoundCup;
+int g_titleRoundLong;
+int g_titleRoundReverse;
+int g_gpWinCount;
+int g_gpLossCount;
+int g_specificDefeatCount;
+int g_ghostDefeatCount;
+unsigned char g_itemboxHitPending;
+int g_itemboxesHitCount;
+unsigned int g_itemboxesHitMask;
+int g_currentRaceScore;
+int g_prevRaceScore;
+int g_opponentDefeatCount;
+int g_perfectCount;
+int g_roundCount;
+int g_consecutiveWins;
+int g_hitCount;
+unsigned char g_titleStagingFlag0;
+unsigned char g_titleStagingFlag1;
+unsigned char g_rankLogRaceFlag;
+int g_scoreThreshold;
+unsigned int g_hazardZonesTouched;
+int g_hazardPassCount;
 extern int g_technicalTitleGrade;
 extern int g_raceResult;
-extern int g_totalScore;
-extern unsigned int lbl_806D1428;
-extern unsigned int lbl_806D1450;
-extern int g_totalDistance;
-extern int g_defeatCount;
-extern int g_matchCount;
-extern int g_undefeatedStreak;
-extern int g_hitCount;
-extern int g_perfectCount;
-extern int RankLog_bss_806D1434;
-extern int g_gpLossCount;
-extern int g_specificDefeatCount;
-extern int g_ghostDefeatCount;
-extern int g_prevRaceScore;
-extern int g_gpWinCount;
-extern int g_currentRaceScore;
-extern unsigned char lbl_806D1420;
-extern unsigned char g_allCoursesCleared;
-extern int g_totalRaces;
-extern const float lbl_806D4DD0;
-extern int g_roundCount;
 extern int g_prevRaceResult;
 extern int g_prevPrevRaceResult;
-extern int g_cupId;
-extern int g_longRoundFlag;
-extern int g_reverseRoundFlag;
-extern int RankLog_data_806CF204;
-extern float RankLog_data_806CF208;
-extern int RankLog_bss_806D1404;
-extern int RankLog_bss_806D1408;
-extern int RankLog_bss_806D140C;
-extern int g_consecutiveWins;
-extern int g_scoreThreshold;
+extern int g_titleRoundRank;
+extern float g_titleRoundTime;
 extern int g_playCount;
-extern unsigned char RankLog_bss_806D13D0;
-extern int g_stagingTitleId;
-extern int g_titleParam;
-extern int g_nameId;
 extern int g_rankingPosition;
-extern unsigned char RankLog_bss_806D1448;
-extern unsigned char RankLog_bss_806D1449;
-extern unsigned char RankLog_InitStartRace_bss_806D144A;
-extern int RankLog_data_806CF1F4;
-extern int lbl_806CF1F8;
-extern int RankLog_bss_806D1424;
-extern int RankLog_data_806CF21C;
-extern int g_hazardPassCount;
-extern int RankLog_data_806CF20C;
+extern int g_rankLogPrevAir;
+extern int g_airStateFrames;
+extern int g_rankLogPrevZone;
+extern int g_rankLogStandstillFrames;
 extern int g_maxCoins;
-extern const float lbl_806D4DD4;
 
 #include "game/types/PlayerData.h"
 
 #include "game/types/RankEntry.h"
 
 extern PlayerData g_playerData;
-extern PlayerData RankLog_bss_805D2F40;
+PlayerData g_playerDataAtRaceStart;
 extern void PlayerData_IncPlayCount(PlayerData *p);
 extern RankEntry *RaceResult_GetRankEntry(int i);
-extern void DebugPrintf(const char *fmt, ...);
+#include "game/Debug.h"
 void DetermineTitle(unsigned char arg);
-extern char *RankLog_data_806CF1E8;
-extern char lbl_806D4A44[4];
-extern char lbl_806D4DD8[5];
-extern char lbl_806D4DE0[7];
-extern char RankLog_bss_805D311C[0x200];
-extern int isJapanese(void);
+extern char *g_rankLogEmptyText;
+char g_titleTextBuf[0x200];
+#include "game/BootDispatcher.h"
 extern int sprintf(char *buf, const char *fmt, ...);
 extern void *memset(void *p, int c, unsigned long n);
-extern void *Alloc(unsigned long size);
-extern void *g_rankLog;
+#include "game/MemoryManager_Alloc.h"
 
 typedef struct TitleEntry {
     int type;
@@ -123,10 +110,10 @@ typedef struct TitleEntry {
 
 #include "src/game/RankLog_rodata.inc"
 
-#include "game/types/NameEntry.h"
+#include "game/types/TitleName.h"
 
 
-extern NameEntry RankLog_data_80411B18[38];
+extern TitleName g_titleNames[38];
 
 typedef unsigned char (*TitleCheckFn)(void);
 extern TitleCheckFn RankLog_GpTitleChecks[32];
@@ -147,7 +134,7 @@ typedef struct TitleTarget {
 
 typedef TitleTarget TargetCup[3][2];
 
-TargetCup RankLog_data_80411458[8] = {
+TargetCup g_targetCups[8] = {
     {
         { { 6, 120.0f, 15.0f }, { 4, 120.0f, 20.0f } },
         { { 6, 120.0f, 15.0f }, { 4, 120.0f, 20.0f } },
@@ -275,9 +262,68 @@ static TargetCup sBattleTargets[8] = {
         { { 5, 100.0f, 30.0f }, { 5, 100.0f, 30.0f } },
     },
 };
-extern TitleCheckFn DetermineTitle_data_806CF220[1];
-extern TitleCheckFn DetermineTitle_data_806CF224[1];
-extern int g_characterId;
+/* The title names: their file names are literals, right after the speed
+ * table, ahead of the title table and of the functions' data. */
+TitleName g_titleNames[38] = {
+    { (char *)"ルーキー", (char *)"Rookie" },
+    { (char *)"アタッカー", (char *)"Attacker" },
+    { (char *)"ドライバー", (char *)"Driver" },
+    { (char *)"レーサー", (char *)"Racer" },
+    { (char *)"リーダー", (char *)"Leader" },
+    { (char *)"エース", (char *)"Ace" },
+    { (char *)"スター", (char *)"Star" },
+    { (char *)"ファイター", (char *)"Fighter" },
+    { (char *)"マスター", (char *)"Master" },
+    { (char *)"チャンプ", (char *)"Champ" },
+    { (char *)"イナズマ", (char *)"Thunder" },
+    { (char *)"サムライ", (char *)"Samurai" },
+    { (char *)"ナイト", (char *)"Knight" },
+    { (char *)"ヒーロー", (char *)"Hero" },
+    { (char *)"ヒロイン", (char *)"Heroine" },
+    { (char *)"プリンス", (char *)"Prince" },
+    { (char *)"プリンセス", (char *)"Princess" },
+    { (char *)"キング", (char *)"King" },
+    { (char *)"クイーン", (char *)"Queen" },
+    { (char *)"カイザー", (char *)"Conqueror" },
+    { (char *)"マリカ名人", (char *)"Artist" },
+    { (char *)"走り屋", (char *)"Runner" },
+    { (char *)"一匹狼", (char *)"Lone Wolf" },
+    { (char *)"\226\\\202\352\224n", (char *)"Mustang" },
+    { (char *)"黒豹", (char *)"Panther" },
+    { (char *)"勝負師", (char *)"Duelist" },
+    { (char *)"戦闘機", (char *)"WarMachine" },
+    { (char *)"暴走列車", (char *)"TrainFleet" },
+    { (char *)"韋駄天", (char *)"Idaten" },
+    { (char *)"獅子王", (char *)"Lion King" },
+    { (char *)"撃墜王", (char *)"Blast King" },
+    { (char *)"爆走王", (char *)"Speed King" },
+    { (char *)"マリカ大王", (char *)"MK King" },
+    { (char *)"マリカ覇王", (char *)"MK Kaiser" },
+    { (char *)"マリカ帝王", (char *)"MK Emperor" },
+    { (char *)"マリカ魔王", (char *)"MK Demon" },
+    { (char *)"マリカ鬼神", (char *)"MK Lord" },
+    { (char *)"最強伝説", (char *)"Legendary" }
+};
+#include "src/game/RankLog_titles.inc"
+char *g_rankLogEmptyText = "";
+int g_rankingPosition = -1;
+int g_raceResult = -1;
+int g_rankLogPrevAir = -1;
+int g_airStateFrames = -1;
+int g_technicalTitleGrade = -1;
+int g_playCount = -1;
+int g_titleRoundRank = -1;
+float g_titleRoundTime = -1.0f;
+int g_rankLogStandstillFrames = -1;
+int g_maxCoins = -1;
+int g_prevRaceResult = -1;
+int g_prevPrevRaceResult = -1;
+int g_rankLogPrevZone = -1;
+extern TitleCheckFn g_bonusCupTitleChecks[1];
+extern TitleCheckFn g_otherModeTitleChecks[1];
+unsigned char TitleCheck_AlwaysFalse(void);
+TitleCheckFn g_bonusCupTitleChecks[1] = { TitleCheck_AlwaysFalse };
+TitleCheckFn g_otherModeTitleChecks[1] = { TitleCheck_AlwaysFalse };
 extern unsigned char PlayerData_HasReachedRound(PlayerData *p, int a, int b, int c);
 extern unsigned char PlayerData_IsCupCleared150(PlayerData *p, int a, int b);
 int DetermineNameId(int score, int chara);
@@ -285,12 +331,8 @@ unsigned char TitleCheck_NewClearedRecord_Race(void);
 unsigned char TaTitle_CheckAllCoursesRecorded(void);
 extern long long OSGetTime(void);
 extern void OSTicksToCalendarTime(long long t, OSCalendarTime *td);
-extern void MemoryManager_TimedFree(void *p);
-extern void *TaRecord_GetEntry_Indexed(int a, int b, int c, int d, int e);
+#include "game/Backup.h"
 extern int wcscmp(const void *a, const void *b);
-extern int g_roundIndex;
-extern int g_ccClass;
-extern int g_consecutiveWinsTier;
 
 void RankLog_InitStartRace(void *self);
 int DateTitle_GetMonthSeasonIndex(void);
@@ -345,19 +387,19 @@ static inline unsigned char IsLocalSlot(int slot)
 static inline char *NameStr(int name)
 {
     if (name < 0 || name >= 0x26) {
-        return RankLog_data_806CF1E8;
+        return g_rankLogEmptyText;
     }
     if (isJapanese() == 0) {
-        return RankLog_data_80411B18[name].en;
+        return g_titleNames[name].en;
     }
-    return RankLog_data_80411B18[name].jp;
+    return g_titleNames[name].jp;
 }
 
 
 static inline char *TitleStr(int title)
 {
     if (title < 0 || title >= 0xBB) {
-        return RankLog_data_806CF1E8;
+        return g_rankLogEmptyText;
     }
     if (isJapanese() == 0) {
         return RankLog_titleEntries[title].en;
@@ -420,7 +462,7 @@ static inline int CupSlot(int cup)
     int i;
 
     for (i = 0; i < 8; i++) {
-        if (cup == TitleCheck_CupCleared_rodata_803269AC[i]) {
+        if (cup == g_cupSlotOrder[i]) {
             return i;
         }
     }
@@ -436,8 +478,6 @@ static inline int CupSlot(int cup)
 
 
 extern int g_coinsCollectedBySlot[4];
-extern int *fn_8016CB44(void);
-extern int g_kartVariant;
 extern int GetCoinMilage(PlayerData *p);
 extern signed char PlayerData_GetStreak(PlayerData *p);
 
@@ -458,7 +498,7 @@ static inline int TargetScore(void)
     int n;
 
     if (g_gameMode == 0) {
-        t = LookupTarget((TargetCup *)RankLog_data_80411458);
+        t = LookupTarget((TargetCup *)g_targetCups);
     } else if (g_gameMode == 1) {
         t = LookupTarget((TargetCup *)sBattleTargets);
     } else if (g_gameMode == 2) {
@@ -466,7 +506,7 @@ static inline int TargetScore(void)
     } else {
         t = 0;
     }
-    n = fn_8016CB44() != 0 ? *fn_8016CB44() : 0;
+    n = clItemboxCheck_Get() != 0 ? *clItemboxCheck_Get() : 0;
     return t * n;
 }
 
@@ -507,26 +547,14 @@ static inline int TargetScore(void)
 
 #include "game/types/KartDriver.h"
 
-extern const float lbl_806D4DC8; /* 0.0 */
-extern const float lbl_806D4DCC; /* 0.5 */
-extern unsigned char g_raceEnded;
-extern int RankLog_data_806CF1F4;  /* previous air state */
-extern int lbl_806CF1F8;  /* frames since air-state change, -1 = unset */
-extern int RankLog_data_806CF20C;  /* current standstill frames */
+extern int g_rankLogPrevAir;  /* previous air state */
+extern int g_airStateFrames;  /* frames since air-state change, -1 = unset */
+extern int g_rankLogStandstillFrames;  /* current standstill frames */
 extern int g_maxCoins;    /* longest standstill frames */
-extern int RankLog_bss_806D13F0;  /* previous section */
-extern unsigned int lbl_806D1450; /* hazard zones touched */
-extern int RankLog_data_806CF21C;  /* previous hazard zone */
-extern void *GetPlayerCarObject(void);
-extern unsigned char IsRaceStarted(void);
-extern KartDriver *CarObject_GetRenderObj(void *car);
+extern int g_rankLogPrevZone;  /* previous hazard zone */
 extern float *KartDriver_GetKartRootMtx(void *driver);
-extern float KartItem_GetCurrentSpeedWithBonus(void *car);
 extern float KartItem_GetMaxSpeedWithBonus(void *car);
 extern float KartMovement_GetVelocityMagnitude(KartDriver *obj);
-extern void *fn_80190658(void);
-extern int ZoneTable_FindContaining(void *zones, Vec *pos);
-extern int PointList_FindWithinRadiusXZ(void *zones, Vec *pos);
 
 
 }
@@ -534,23 +562,15 @@ extern int PointList_FindWithinRadiusXZ(void *zones, Vec *pos);
 /* clRankLog : teSingleton<clRankLog> (names from the game's RTTI,
  * tools/rtti_classes.py). The compiler emits both vtables, the base list,
  * the RTTI records and the class-name strings. */
-template <class T> class teSingleton {
-public:
-    teSingleton();
-    virtual ~teSingleton();
-};
-extern "C" void *g_rankLog;
-template <class T> inline teSingleton<T>::teSingleton() { g_rankLog = this; }
+#define TESINGLETON_DTOR_SPECIALIZED
+#include "game/types/teSingleton.h"
 template <> teSingleton<clRankLog>::~teSingleton();
 
-class clRankLog : public teSingleton<clRankLog> {
-public:
-    virtual ~clRankLog();
-};
+#include "game/types/clRankLog.h"
 
 static inline clRankLog *tracker(void)
 {
-    return (clRankLog *)SINGLETON_INSTANCE(g_rankLog);
+    return SINGLETON_INSTANCE(teSingleton<clRankLog>::ms_instance);
 }
 
 extern "C" {
@@ -625,13 +645,13 @@ void DetermineTitle(unsigned char mode)
         return;
     }
     if (mode != 0) {
-        checks = DetermineTitle_data_806CF224;
+        checks = g_otherModeTitleChecks;
         count = 1;
     } else {
         switch (g_gameMode) {
         case 0:
             if (g_cupId >= 9) {
-                checks = DetermineTitle_data_806CF220;
+                checks = g_bonusCupTitleChecks;
                 count = 1;
             } else {
                 checks = RankLog_GpTitleChecks;
@@ -683,9 +703,9 @@ clRankLog *TitleTracker_GetOrCreateSingleton(void)
 
 int get_title_result(void *self, int *title, int *param, int *name)
 {
-    if (RankLog_bss_806D13D0 == 0) {
+    if (g_titleResultDetermined == 0) {
         DetermineTitle(1);
-        RankLog_bss_806D13D0 = 1;
+        g_titleResultDetermined = 1;
     }
     if (g_stagingTitleId > 0) {
         *title = g_stagingTitleId;
@@ -718,31 +738,31 @@ char *get_title_name(void *self, int title, unsigned char count, int unused, int
 
     if (title < 0 || title >= 0xBB) {
         DebugPrintf("TitleID error %d - game/ranklog.cpp Line.719\n", title);
-        return lbl_806D4A44;
+        return "";
     }
     if (name < 0 || name >= 0x26) {
         DebugPrintf("NameID error %d - game/ranklog.cpp Line.723\n", name);
-        return lbl_806D4A44;
+        return "";
     }
     tbl = RankLog_titleEntries;
     off = title * (int)sizeof(TitleEntry);
     tstr = TitleStr(title);
     switch (((const TitleEntry *)((const char *)tbl + off))->type) {
     case 0:
-        sprintf(RankLog_bss_805D311C, lbl_806D4DD8, tstr, NameStr(name));
+        sprintf(g_titleTextBuf, "%s%s", tstr, NameStr(name));
         break;
     case 1:
-        sprintf(RankLog_bss_805D311C, tstr);
+        sprintf(g_titleTextBuf, tstr);
         break;
     case 2:
-        sprintf(RankLog_bss_805D311C, lbl_806D4DE0, count, tstr, NameStr(name));
+        sprintf(g_titleTextBuf, "%d%s%s", count, tstr, NameStr(name));
         break;
     default:
-        memset(RankLog_bss_805D311C, 0, 0x200);
+        memset(g_titleTextBuf, 0, 0x200);
         DebugPrintf("title name error %d %d %d\n", title, count, name);
         break;
     }
-    return RankLog_bss_805D311C;
+    return g_titleTextBuf;
 }
 #pragma auto_inline reset
 
@@ -752,42 +772,42 @@ void RankLog_InitStartRace(void *self)
     g_raceResult = -1;
     g_totalScore = 0;
     g_playCount = -1;
-    RankLog_data_806CF1F4 = -1;
-    lbl_806CF1F8 = -1;
+    g_rankLogPrevAir = -1;
+    g_airStateFrames = -1;
     g_totalRaces = 0;
     g_allCoursesCleared = 0;
-    RankLog_bss_806D13EC = 0;
-    RankLog_bss_806D13F0 = 0;
+    g_technicalSection = 0;
+    g_rankLogPrevSection = 0;
     g_technicalTitleGrade = -1;
     g_totalDistance = 0;
     g_matchCount = 0;
     g_undefeatedStreak = 0;
     g_defeatCount = 0;
-    RankLog_data_806CF204 = -1;
-    RankLog_data_806CF208 = lbl_806D4DD4;
-    RankLog_bss_806D1404 = 0;
-    RankLog_bss_806D1408 = 0;
-    RankLog_bss_806D140C = 0;
-    lbl_806D1420 = 0;
-    RankLog_bss_806D1424 = 0;
-    lbl_806D1428 = 0;
+    g_titleRoundRank = -1;
+    g_titleRoundTime = -1.0f;
+    g_titleRoundCup = 0;
+    g_titleRoundLong = 0;
+    g_titleRoundReverse = 0;
+    g_itemboxHitPending = 0;
+    g_itemboxesHitCount = 0;
+    g_itemboxesHitMask = 0;
     g_currentRaceScore = 0;
     g_prevRaceScore = 0;
-    RankLog_bss_806D1434 = 0;
+    g_opponentDefeatCount = 0;
     g_perfectCount = 0;
     g_gpWinCount = 0;
     g_gpLossCount = 0;
     g_specificDefeatCount = 0;
     g_ghostDefeatCount = 0;
-    RankLog_data_806CF21C = -1;
-    lbl_806D1450 = 0;
+    g_rankLogPrevZone = -1;
+    g_hazardZonesTouched = 0;
     g_hazardPassCount = 0;
-    RankLog_data_806CF20C = -1;
+    g_rankLogStandstillFrames = -1;
     g_maxCoins = -1;
     g_scoreThreshold = -1;
-    RankLog_InitStartRace_bss_806D144A = 0;
+    g_rankLogRaceFlag = 0;
     g_hitCount = 0;
-    RankLog_bss_805D2F40 = g_playerData;
+    g_playerDataAtRaceStart = g_playerData;
 }
 
 void RankLog_Reset(void *self)
@@ -798,25 +818,25 @@ void RankLog_Reset(void *self)
     g_prevPrevRaceResult = 0;
     g_raceResult = -1;
     g_consecutiveWins = 0;
-    RankLog_bss_806D13D0 = 0;
+    g_titleResultDetermined = 0;
     g_stagingTitleId = 0;
     g_titleParam = 0;
     g_nameId = 0;
     g_rankingPosition = -1;
-    RankLog_bss_806D1448 = 0;
-    RankLog_bss_806D1449 = 0;
+    g_titleStagingFlag0 = 0;
+    g_titleStagingFlag1 = 0;
     RankLog_InitStartRace(self);
 }
 
 void TitleStats_ResetRaceStagingState(void *self)
 {
-    RankLog_bss_806D13D0 = 0;
+    g_titleResultDetermined = 0;
     g_stagingTitleId = 0;
     g_titleParam = 0;
     g_nameId = 0;
     g_rankingPosition = -1;
-    RankLog_bss_806D1448 = 0;
-    RankLog_bss_806D1449 = 0;
+    g_titleStagingFlag0 = 0;
+    g_titleStagingFlag1 = 0;
     RankLog_InitStartRace(self);
 }
 
@@ -874,11 +894,11 @@ void Empty_NokoNokoHook(void)
 
 void TitleStats_CaptureRoundContext(void *self, int v, float f)
 {
-    RankLog_data_806CF204 = v;
-    RankLog_data_806CF208 = f;
-    RankLog_bss_806D1404 = g_cupId - 1;
-    RankLog_bss_806D1408 = g_longRoundFlag;
-    RankLog_bss_806D140C = g_reverseRoundFlag;
+    g_titleRoundRank = v;
+    g_titleRoundTime = f;
+    g_titleRoundCup = g_cupId - 1;
+    g_titleRoundLong = g_longRoundFlag;
+    g_titleRoundReverse = g_reverseRoundFlag;
 }
 
 void PlayerData_RefreshDerivedStats(void)
@@ -903,16 +923,16 @@ void TitleStats_IncTotalRaces(void *self, int slot)
 void TitleStats_MarkAllCoursesClearedIfDistance(void *self, int slot, float dist)
 {
     if (IsLocalSlot(slot) == 1) {
-        if (dist >= lbl_806D4DD0) {
+        if (dist >= 5.0f) {
             g_allCoursesCleared = 1;
         }
     }
 }
 
-void TitleStats_SetEventFlag_806d1420(void *self, int slot)
+void TitleStats_OnItemBoxHit(void *self, int slot)
 {
     if (IsLocalSlot(slot) == 1) {
-        lbl_806D1420 = 1;
+        g_itemboxHitPending = 1;
     }
 }
 
@@ -936,7 +956,7 @@ void RankLog_OnPlayerVictory(void *self, int slot, int kind)
 void RankLog_OnOpponentDefeated(void *self, int slot, int kind)
 {
     if (IsLocalSlot(slot) == 1) {
-        RankLog_bss_806D1434++;
+        g_opponentDefeatCount++;
         if (kind == 5) {
             g_gpLossCount++;
         } else if (kind == 4) {
@@ -961,14 +981,14 @@ void RankLog_OnHit(void *self, int slot)
     }
 }
 
-void RankLog_OnMatchEnd(void *self, int slot, const KartResult *a, const KartResult *b)
+void RankLog_OnMatchEnd(void *self, int slot, const KartDriver *a, const KartDriver *b)
 {
     if (IsLocalSlot(slot) == 1) {
         int ka;
         int kb;
         g_matchCount++;
-        ka = a->kind;
-        kb = b->kind;
+        ka = a->chara;
+        kb = b->chara;
         if (ka != 3 && ka != 9 && (kb == 3 || kb == 9)) {
             g_undefeatedStreak++;
         }
@@ -997,7 +1017,7 @@ void TitleStats_AccumDistanceCounter(void *self, int slot, unsigned char moving)
 
 void RankLog_UpdateTechnicalFlag(void *self, int v)
 {
-    RankLog_bss_806D13EC = v;
+    g_technicalSection = v;
     if (v > 0) {
         g_technicalTitleGrade = 2;
     }
@@ -1006,20 +1026,20 @@ void RankLog_UpdateTechnicalFlag(void *self, int v)
 void TitleTracker_ResetPerRound(void *self, int slot, int newRound)
 {
     if (IsLocalSlot(slot) == 1) {
-        if (newRound == 1 && RankLog_bss_806D13EC > 0) {
-            if (RoundResult_GetInstance()->lapB == RoundResult_GetInstance()->lapA) {
+        if (newRound == 1 && g_technicalSection > 0) {
+            if (RoundResult_GetInstance()->coinGoal == RoundResult_GetInstance()->coins) {
                 g_technicalTitleGrade = 0;
             }
         }
-        lbl_806D1428 = 0;
-        lbl_806D1450 = 0;
+        g_itemboxesHitMask = 0;
+        g_hazardZonesTouched = 0;
     }
 }
 
 void RankLog_SetRaceResult(void *self, int slot, void *result, int score)
 {
     if (IsLocalSlot(slot) == 1) {
-        if (RankLog_bss_806D13EC > 0 && RankLog_bss_806D13EC == RankLog_bss_806D13F0) {
+        if (g_technicalSection > 0 && g_technicalSection == g_rankLogPrevSection) {
             g_technicalTitleGrade = 1;
         }
         g_raceResult = (int)result;
@@ -1032,97 +1052,17 @@ void TitleTracker_OnAttract_Stub(void) {}
 void TitleTracker_OnRaceStart_Stub(void) {}
 }
 
-/* Title-name and title-check table; defined last so that it follows the
+/* Title-check tables; defined last so that they follow the
  * other .data objects of the unit. */
 extern "C" {
-extern char lbl_806CF228[];
-extern char TitleTracker_data_806CF230[];
+extern char RankLog_data_806CF228[];
 extern char __RTTI__13clHitReaction[];
-extern char lbl_806CF248[];
+extern char ShadowAreaMgr_data_806CF248[];
 extern char __RTTI__15clShadowManager[];
-extern char lbl_806D4910[];
-extern char lbl_806D4918[];
-extern char lbl_806D4920[];
-extern char lbl_806D4928[];
-extern char lbl_806D4930[];
-extern char lbl_806D4938[];
-extern char lbl_806D493C[];
-extern char lbl_806D4944[];
-extern char lbl_806D494C[];
-extern char lbl_806D4954[];
-extern char lbl_806D495C[];
-extern char lbl_806D4964[];
-extern char lbl_806D496C[];
-extern char lbl_806D4974[];
-extern char lbl_806D497C[];
-extern char lbl_806D4984[];
-extern char lbl_806D498C[];
-extern char lbl_806D4994[];
-extern char lbl_806D499C[];
-extern char lbl_806D49A4[];
-extern char lbl_806D49AC[];
-extern char lbl_806D49B4[];
-extern char lbl_806D49BC[];
-extern char lbl_806D49C4[];
-extern char lbl_806D49CC[];
-extern char lbl_806D49D4[];
-extern char lbl_806D49DC[];
-extern char lbl_806D49E4[];
-extern char lbl_806D49EC[];
-extern char lbl_806D49F4[];
-extern char lbl_806D49FC[];
-extern char lbl_806D4A04[];
-extern char lbl_806D4A0C[];
-extern char lbl_806D4A14[];
-extern char lbl_806D4A1C[];
-extern char lbl_806D4A24[];
-extern char lbl_806D4A2C[];
-extern char lbl_806D4A34[];
-extern char lbl_806D4A3C[];
-NameEntry RankLog_data_80411B18[38] = {
-    { (char *)&data_80411B18_rodata_80324F94, (char *)&lbl_806D4910 },
-    { (char *)&data_80411B18_rodata_80324FA0, (char *)&lbl_80324FAC },
-    { (char *)&data_80411B18_rodata_80324FB8, (char *)&lbl_806D4918 },
-    { (char *)&data_80411B18_rodata_80324FC4, (char *)&lbl_806D4920 },
-    { (char *)&data_80411B18_rodata_80324FD0, (char *)&lbl_806D4928 },
-    { (char *)&lbl_806D4930, (char *)&lbl_806D4938 },
-    { (char *)&lbl_806D493C, (char *)&lbl_806D4944 },
-    { (char *)&data_80411B18_rodata_80324FDC, (char *)&lbl_806D494C },
-    { (char *)&data_80411B18_rodata_80324FE8, (char *)&lbl_806D4954 },
-    { (char *)&data_80411B18_rodata_80324FF4, (char *)&lbl_806D495C },
-    { (char *)&data_80411B18_rodata_80325000, (char *)&lbl_806D4964 },
-    { (char *)&data_80411B18_rodata_8032500C, (char *)&lbl_806D496C },
-    { (char *)&lbl_806D4974, (char *)&lbl_806D497C },
-    { (char *)&data_80411B18_rodata_80325018, (char *)&lbl_806D4984 },
-    { (char *)&data_80411B18_rodata_80325024, (char *)&lbl_806D498C },
-    { (char *)&data_80411B18_rodata_80325030, (char *)&lbl_806D4994 },
-    { (char *)&data_80411B18_rodata_8032503C, (char *)&lbl_80325048 },
-    { (char *)&lbl_806D499C, (char *)&lbl_806D49A4 },
-    { (char *)&data_80411B18_rodata_80325054, (char *)&lbl_806D49AC },
-    { (char *)&data_80411B18_rodata_80325060, (char *)&lbl_8032506C },
-    { (char *)&data_80411B18_rodata_80325078, (char *)&lbl_806D49B4 },
-    { (char *)&lbl_806D49BC, (char *)&lbl_806D49C4 },
-    { (char *)&lbl_806D49CC, (char *)&lbl_80325084 },
-    { (char *)&lbl_806D49D4, (char *)&lbl_806D49DC },
-    { (char *)&lbl_806D49E4, (char *)&lbl_806D49EC },
-    { (char *)&lbl_806D49F4, (char *)&lbl_806D49FC },
-    { (char *)&lbl_806D4A04, (char *)&lbl_80325090 },
-    { (char *)&data_80411B18_rodata_8032509C, (char *)&lbl_803250A8 },
-    { (char *)&lbl_806D4A0C, (char *)&lbl_806D4A14 },
-    { (char *)&lbl_806D4A1C, (char *)&lbl_803250B4 },
-    { (char *)&lbl_806D4A24, (char *)&lbl_803250C0 },
-    { (char *)&lbl_806D4A2C, (char *)&lbl_803250CC },
-    { (char *)&data_80411B18_rodata_803250D8, (char *)&lbl_806D4A34 },
-    { (char *)&data_80411B18_rodata_803250E4, (char *)&lbl_803250F0 },
-    { (char *)&data_80411B18_rodata_803250FC, (char *)&lbl_80325108 },
-    { (char *)&data_80411B18_rodata_80325114, (char *)&lbl_80325120 },
-    { (char *)&data_80411B18_rodata_8032512C, (char *)&lbl_806D4A3C },
-    { (char *)&data_80411B18_rodata_80325138, (char *)&lbl_80325144 }
-};
 /* The title checks DetermineTitle runs, per game mode. */
 TitleCheckFn RankLog_GpTitleChecks[32] = {
     TitleCheck_FirstPlayEver, CheckTitle_OriginalKartCoinMilage, TitleCheck_BattleWinsMilestone, TitleCheck_UndefeatedStreak15,
-    fn_800A8438, TitleCheck_ThreePerfects, TitleCheck_HazardPasses, TitleCheck_AllCoursesCleared,
+    TitleCheck_ResultRightAfterJump, TitleCheck_ThreePerfects, TitleCheck_HazardPasses, TitleCheck_AllCoursesCleared,
     TitleCheck_SecondPlay, TitleCheck_FiftyRaces, TitleCheck_PrevScoreZero, TitleCheck_SixSpecificDefeats,
     TitleCheck_NoMatchesNoDefeats, TitleCheck_Distance900, TitleCheck_TenGpWinsNoLoss, TitleCheck_SixGhostDefeats,
     TitleCheck_HeavyLossWithWin, TitleCheck_Coins180, TitleCheck_WinAfterNonWin, TitleCheck_ScoreUpLowRank,
@@ -1139,7 +1079,7 @@ TitleCheckFn RankLog_TaTitleChecks[16] = {
 TitleCheckFn RankLog_BtTitleChecks[40] = {
     TitleCheck_FirstPlayEver, TitleCheck_ThreeWinsNoLoss, TitleCheck_NewLossWithTitle2E, TitleCheck_WinsMilestone,
     TitleCheck_ConsecutiveWins, TitleCheck_WinAfterTwoNonWins, TitleCheck_TotalPlaysMilestone, CheckTitle_OriginalKartCoinMilage,
-    TitleCheck_BattleWinsMilestone, TitleCheck_UndefeatedStreak15, fn_800A8438, TitleCheck_ThreePerfects,
+    TitleCheck_BattleWinsMilestone, TitleCheck_UndefeatedStreak15, TitleCheck_ResultRightAfterJump, TitleCheck_ThreePerfects,
     TitleCheck_HazardPasses, TitleCheck_AllCoursesCleared, TitleCheck_SecondPlay, TitleCheck_FiftyRaces,
     TitleCheck_PrevScoreZero, TitleCheck_SixSpecificDefeats, TitleCheck_NoMatchesNoDefeats, TitleCheck_Distance900,
     TitleCheck_TenGpWinsNoLoss, TitleCheck_SixGhostDefeats, TitleCheck_HeavyLossWithWin, TitleCheck_Coins180,
@@ -1154,6 +1094,7 @@ TitleCheckFn RankLog_BtTitleChecks[40] = {
  * in a file of its own so that under -sym on its .text follows the main
  * file's (docs/notes/rtti_classes.md). */
 #include "src/game/RankLog_singleton.inc"
+#include "game/auto_ONKARTHIT_block.h"
 
 clRankLog::~clRankLog() {}
 
@@ -1177,7 +1118,7 @@ void RankLog_UpdatePerFrame(void)
     if (g_raceEnded != 0) {
         return;
     }
-    air = CarObject_GetRenderObj(car)->airState;
+    air = CarObject_GetRenderObj(car)->rank;
     section = CarObject_GetRenderObj(car)->coins;
     float *m = KartDriver_GetKartRootMtx(CarObject_GetRenderObj(car));
     Vec pos = {0.0f, 0.0f, 0.0f};
@@ -1186,55 +1127,55 @@ void RankLog_UpdatePerFrame(void)
     pos.z = m[11];
     speed = KartItem_GetCurrentSpeedWithBonus(car);
     maxSpeed = KartItem_GetMaxSpeedWithBonus(car);
-    if (lbl_806CF1F8 == -1) {
-        RankLog_data_806CF1F4 = air;
-        lbl_806CF1F8 = 0;
+    if (g_airStateFrames == -1) {
+        g_rankLogPrevAir = air;
+        g_airStateFrames = 0;
         return;
     }
-    if (RankLog_data_806CF1F4 != air) {
-        if ((RankLog_data_806CF1F4 != 0 && air == 0) || (RankLog_data_806CF1F4 == 0 && air != 0)) {
-            lbl_806CF1F8 = 0;
+    if (g_rankLogPrevAir != air) {
+        if ((g_rankLogPrevAir != 0 && air == 0) || (g_rankLogPrevAir == 0 && air != 0)) {
+            g_airStateFrames = 0;
         }
     }
-    if (lbl_806D4DC8 == KartMovement_GetVelocityMagnitude(CarObject_GetRenderObj(car)) && air == 0) {
-        RankLog_data_806CF20C++;
-        if (RankLog_data_806CF20C > g_maxCoins) {
-            g_maxCoins = RankLog_data_806CF20C;
+    if (0.0f == KartMovement_GetVelocityMagnitude(CarObject_GetRenderObj(car)) && air == 0) {
+        g_rankLogStandstillFrames++;
+        if (g_rankLogStandstillFrames > g_maxCoins) {
+            g_maxCoins = g_rankLogStandstillFrames;
         }
     } else {
-        RankLog_data_806CF20C = 0;
+        g_rankLogStandstillFrames = 0;
     }
-    RankLog_data_806CF1F4 = air;
-    if (lbl_806CF1F8 < 60) {
-        lbl_806CF1F8++;
+    g_rankLogPrevAir = air;
+    if (g_airStateFrames < 60) {
+        g_airStateFrames++;
     }
-    if (RankLog_bss_806D13F0 != section) {
+    if (g_rankLogPrevSection != section) {
         if (g_technicalTitleGrade == 2) {
             g_technicalTitleGrade = -1;
         }
-        RankLog_bss_806D13F0 = section;
+        g_rankLogPrevSection = section;
     }
-    zones = fn_80190658();
+    zones = ZoneTable_Get();
     if (zones != 0) {
         int idx = ZoneTable_FindContaining(zones, &pos);
         if (idx >= 0) {
-            if (speed < lbl_806D4DCC * maxSpeed) {
-                lbl_806D1450 |= 1 << idx;
+            if (speed < 0.5f * maxSpeed) {
+                g_hazardZonesTouched |= 1 << idx;
             }
-        } else if (RankLog_data_806CF21C >= 0 && !(lbl_806D1450 & (1 << RankLog_data_806CF21C))) {
-            lbl_806D1450 |= 1 << RankLog_data_806CF21C;
+        } else if (g_rankLogPrevZone >= 0 && !(g_hazardZonesTouched & (1 << g_rankLogPrevZone))) {
+            g_hazardZonesTouched |= 1 << g_rankLogPrevZone;
             g_hazardPassCount++;
         }
-        RankLog_data_806CF21C = idx;
+        g_rankLogPrevZone = idx;
     }
-    zones = fn_8016CB44();
-    if (zones != 0 && lbl_806D1420 != 0) {
-        int idx = PointList_FindWithinRadiusXZ(zones, &pos);
-        if (idx >= 0 && !(lbl_806D1428 & (1 << idx))) {
-            lbl_806D1428 |= 1 << idx;
-            RankLog_bss_806D1424++;
+    zones = clItemboxCheck_Get();
+    if (zones != 0 && g_itemboxHitPending != 0) {
+        int idx = clItemboxCheck_FindWithinRadiusXZ(zones, &pos);
+        if (idx >= 0 && !(g_itemboxesHitMask & (1 << idx))) {
+            g_itemboxesHitMask |= 1 << idx;
+            g_itemboxesHitCount++;
         }
-        lbl_806D1420 = 0;
+        g_itemboxHitPending = 0;
     }
 }
 }

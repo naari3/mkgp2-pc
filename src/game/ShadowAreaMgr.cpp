@@ -11,7 +11,7 @@
 #include "game/ShadowAreaMgr_private.h"
 #include "libc/stddef.h"
 
-extern "C" void DebugPrintf(const char *, ...);
+#include "game/Debug.h"
 
 ShadowAreaEntry::ShadowAreaEntry() : valid(0)
 {
@@ -139,15 +139,15 @@ extern "C" int ShadowAreaMgr_BuildFromArchive(ShadowAreaMgr *self, void *archive
     if (archive == 0) {
         return 0;
     }
-    SAArchiveOwner model(new SAArchiveModel(archive, 0));
-    root = (HSD_JObj *)Archive_GetRootJObj(model.object);
+    VHolder<clNormal3D> model(new clNormal3D((const char *)archive, 0));
+    root = (HSD_JObj *)Archive_GetRootJObj(model.p);
     count = 0;
     while (root != 0) {
         node = HSD_JObjGetDObj(root);
         while (node != 0) {
             it = DObjGetPObj(node);
             while (it != 0) {
-                if (fn_80184928(root, it, buf) == 1) {
+                if (DList_GetPObjWorldQuads(root, it, buf) == 1) {
                     ShadowAreaEntry_ComputeEdgeNormals(&self->entries[count], (ShadowAreaSrc *)buf);
                     it = PObjNext(it);
                     count++;

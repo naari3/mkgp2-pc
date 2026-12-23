@@ -407,6 +407,9 @@ def file_hash(path):
         return None
 
 
+SJIS_OVERLAY = None
+
+
 def tools_key(target):
     """Everything that decides a unit's object besides the unit: the
     compiler, the target, the modules that prepare the source and rewrite
@@ -420,6 +423,8 @@ def tools_key(target):
         if WIN:   # win_plain_names
             tools = "".join(subprocess.run([t, "--version"], capture_output=True, text=True).stdout for t in ("llvm-nm", "llvm-objcopy"))
         for part in (CACHE_FORMAT, version, tools, repr(k), cc.COMPAT, OUT, file_hash(SYMBOLS) or "",
+                     file_hash(os.path.join(ROOT, "config", "GNLJ82", "splits.txt")) or "",
+                     file_hash(os.path.join(ROOT, "tools", "extab_user_renames.json")) or "",
                      _WIN_LINKAGE.pattern, _WIN_COMDAT.pattern):
             h.update(part.encode() + b"\0")
         for mod in (cc, source_patches, sjis_literals, mwcc_cxx_abi, mwcc_byvalue, mwcc_data_layout,
@@ -626,13 +631,20 @@ def compile_unit(path, target, obj, dep, generated):
     # inline function its own unit does not use (clang has no
     # -fkeep-inline-functions), so the unit is compiled through a wrapper
     # that takes their addresses.
+    # -fkeep-persistent-storage-variables: MWCC emits a static object nothing
+    # in the unit uses, and the matching build can give it a global name
+    # (`sGlyphTable` of include/game/GlyphTable.h is `g_glyphTable` in
+    # TextRenderer_Draw.cpp, which other units read); a host compiler drops
+    # it without this.
     # -fno-auto-import (Windows): without it every reference to data defined
     # in another unit goes through a `.refptr.<name>` pointer, a COMDAT the
     # linker keeps once per name. The name is the one the compiler saw, so
     # after the per-unit renames two different classes called DemoScene
     # shared one `.refptr.__ZTV9DemoScene` and one of them was constructed
     # with the other's vtable (census section 26).
-    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar", "-fkeep-static-consts"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:]
+    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar", "-fkeep-static-consts", "-fkeep-persistent-storage-variables"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:]
+    if SJIS_OVERLAY:
+        cmd += ["-ivfsoverlay", SJIS_OVERLAY]
     # port-side corrections (port/tools/source_patches.py): the unit is
     # compiled from a patched copy; its own folder stays on the include path
     src_abs = os.path.join(ROOT, path)
@@ -702,7 +714,8 @@ def compile_unit(path, target, obj, dep, generated):
         if os.path.exists(obj[:-2] + ".abi-notes"):
             os.remove(obj[:-2] + ".abi-notes")
         text, _ = mwcc_cxx_abi.rewrite(open(ll, encoding="utf-8", errors="surrogateescape").read(), notes.append)
-        text, _ = mwcc_data_layout.rewrite(text, DATA_OBJECTS)
+        text, _ = mwcc_data_layout.rewrite(text, DATA_OBJECTS, mwcc_data_layout.unit_ranges(ROOT).get(path.replace(os.sep, "/"), ()),
+                                        mwcc_data_layout.unit_renames(ROOT, path.replace(os.sep, "/")))
         text, _ = mwcc_int_div.rewrite(text)
         text, _ = mwcc_struct_return.rewrite(text)
         text, _ = mwcc_byvalue.rewrite(text)
@@ -732,7 +745,9 @@ def compile_unit(path, target, obj, dep, generated):
         return path, None
     if os.path.exists(obj[:-2] + ".abi-error"):
         os.remove(obj[:-2] + ".abi-error")
-    text, n = mwcc_data_layout.rewrite(open(ll, encoding="utf-8", errors="surrogateescape").read(), DATA_OBJECTS)
+    text, n = mwcc_data_layout.rewrite(open(ll, encoding="utf-8", errors="surrogateescape").read(), DATA_OBJECTS,
+                                        mwcc_data_layout.unit_ranges(ROOT).get(path.replace(os.sep, "/"), ()),
+                                        mwcc_data_layout.unit_renames(ROOT, path.replace(os.sep, "/")))
     text, _ = mwcc_int_div.rewrite(text)
     text, _ = mwcc_struct_return.rewrite(text)
     text, _ = mwcc_byvalue.rewrite(text)
@@ -897,6 +912,15 @@ PORT_ALIASES = {
     # (src/game/SetCourseParams.c); the unit's second view of the class
     # calls it as a constructor
     "_ZN11RaceContextC1Ev": "RaceContext_InitDefaults",
+    # The game's allocator is its global operator new / delete
+    # (src/game/MemoryManager_Alloc.cpp, written as the operators since the
+    # 2026-12 sync). The matching build gives them these names
+    # (tools/extab_user_renames.json), which C code calls; here the
+    # operators already have the names of GAME_NEW_DELETE below.
+    "Alloc": "mkgp2pc_game_new",
+    "AllocArray": "mkgp2pc_game_new_array",
+    "MemoryManager_TimedFree": "mkgp2pc_game_delete",
+    "MemoryManager_Free": "mkgp2pc_game_delete_array",
 }
 
 GAME_NEW_DELETE = {
@@ -1000,6 +1024,7 @@ def cxx_renames(built):
         return 0, 0
     table = collections.defaultdict(dict)
     plain_table = collections.defaultdict(dict)
+    plain_global = collections.defaultdict(set)
     for unit, entries in json.load(open(path), object_pairs_hook=lambda p: p):
         if not isinstance(entries, list):
             continue
@@ -1035,7 +1060,26 @@ def cxx_renames(built):
                 # a C-linkage function or object the unit writes under a
                 # descriptive name (`SceneListInsert` -> `MnTaskManager_Add`)
                 plain_table[unit][k] = v.split(":")[-1]
+                if v.startswith("global:"):
+                    plain_global[unit].add(k)
                 table[unit]  # (the unit takes part even with no C++ entry)
+    # The same destructor where the table only names it as a target: a unit
+    # that models the vector as a plain struct maps its struct's destructor
+    # to the MWCC name of the storage base's (`__dt__12PrintKeyDataFv` ->
+    # `__dt__Q23std56__vector_deleter<8KeyGroup,...>Fv`), and the unit that
+    # holds the real std::vector has no entry, because under MWCC the name
+    # is the natural one. Every unit's vector destructor for that element
+    # type gets the name.
+    vector_dtors = {}
+    for unit, t in table.items():
+        for v in t.values():
+            c = mwcc_names.canon_mwcc(v) if v.startswith("__dt__") else None
+            m = c and re.fullmatch(r"std::__vector_deleter<(.+),std::allocator<\1>>::~__vector_deleter<.*>\(\)", c)
+            if m:
+                vector_dtors["std::vector<%s>::~vector()" % m.group(1)] = v
+    for unit, t in table.items():
+        for c, v in vector_dtors.items():
+            t.setdefault(c, v)
     # Upstream writes a few constructors with ARGS_ORDER (the MWCC order in
     # the table key, the definition's order on the host), so a second lookup
     # ignores the order of the parameters.
@@ -1083,6 +1127,24 @@ def cxx_renames(built):
     # classes share names (`InputManager` is the course environment in the
     # scenes and the real input manager in InputMgr.c, which defines it).
     elsewhere = {c: v for c, v in elsewhere.items() if v and c not in natural}
+    # The same for plain names: a shared header's inline function calls
+    # `SpriteHandle_DrawOnce_r`, and only some of the units that include it
+    # have the entry that says it is `SpriteHandle_DrawOnce` (under MWCC the
+    # other units' copies of the inline function are dropped at link time
+    # with their reference). Used for a name the unit leaves undefined.
+    plain_elsewhere = {}
+    for pt in plain_table.values():
+        for k, v in pt.items():
+            plain_elsewhere[k] = v if plain_elsewhere.get(k, v) == v else None
+    plain_elsewhere = {k: v for k, v in plain_elsewhere.items() if v and v != k}
+    defined_anywhere = set()
+    if plain_elsewhere:
+        all_objs = [o for o in built.values() if o]
+        for batch in tc.batches(all_objs):
+            for line in subprocess.run(["llvm-nm", "-g", "--defined-only", "--format=posix"] + batch, capture_output=True, text=True).stdout.splitlines():
+                f = line.split()
+                if len(f) >= 2 and f[0] in plain_elsewhere:
+                    defined_anywhere.add(f[0])
     jobs = [(u, o) for u, o in sorted(built.items()) if o]
     done = [0, 0]
 
@@ -1096,23 +1158,40 @@ def cxx_renames(built):
 
         def rename(lines):
             """Apply this unit's lines, or take the object an earlier run made with the same ones."""
-            lh = hashlib.sha256("".join(lines).encode()).hexdigest()
+            lh = hashlib.sha256(("".join(lines) + "\0" + " ".join(to_global)).encode()).hexdigest()
             if memo and st["pending"] and memo.get("lines") == lh:
                 shutil.copyfile(obj + ".post", obj)
                 st["pending"] = False
                 st["made"] = {"nm": out, "dem": dem_text, "lines": lh, "copy": False}
                 return
             ensure_unsuffixed(obj)
-            if lines:
+            if lines or to_global:
                 f = obj + ".cxxsyms"
                 open(f, "w").writelines(lines)
-                subprocess.run(["llvm-objcopy", "--redefine-syms=" + f, obj], check=True)
+                # (matched against the names before the rename; llvm-objcopy
+                # cannot make a COFF symbol global, binutils can)
+                subprocess.run([tc.tool("objcopy") if WIN and to_global else "llvm-objcopy", "--redefine-syms=" + f]
+                               + ["--globalize-symbol=" + g for g in to_global] + [obj], check=True)
             if st:
                 st["made"] = {"nm": out, "dem": dem_text, "lines": lh, "copy": True}
         syms = sorted({l.split()[0] for l in out.splitlines() if l.startswith("_Z")})
         undefined = {l.split()[0] for l in out.splitlines() if l.split()[1:2] == ["U"]}
         plain_lines = [f"{k} {v}\n" for k, v in sorted(plain_table[unit].items())
-                       if re.search(r"^%s [A-Za-z] " % re.escape(k), out, re.M) and not re.search(r"^%s [A-Za-z] " % re.escape(v), out, re.M)]
+                       if re.search(r"^%s [A-Za-z] " % re.escape(k), out, re.M) and not re.search(r"^%s [A-TV-Za-z] " % re.escape(v), out, re.M)]
+        # a file-scope static of a C++ unit is `_ZL<length><name>` in the object
+        to_global = []
+        for k, v in sorted(plain_table[unit].items()):
+            local = "_ZL%d%s" % (len(k), k)
+            # (the unit may also refer to the object under its global name:
+            # the reference then meets the renamed definition at link time)
+            if re.search(r"^%s [a-z] " % re.escape(local), out, re.M) and not re.search(r"^%s [A-TV-Za-z] " % re.escape(v), out, re.M):
+                plain_lines.append(f"{local} {v}\n")
+                if k in plain_global[unit]:
+                    to_global.append(local)
+            elif k in plain_global[unit] and re.search(r"^%s [a-z] " % re.escape(k), out, re.M):
+                to_global.append(k)
+        plain_lines += [f"{k} {v}\n" for k, v in sorted(plain_elsewhere.items())
+                        if k in undefined and k not in plain_table[unit] and k not in defined_anywhere]
         if not syms:
             rename(plain_lines)
             return len(plain_lines), len(table[unit])
@@ -1218,6 +1297,18 @@ def cxx_thunks(defined, weak, undefined, path):
         if m:
             names[m.group(2)].add(m.group(1))
     out = ["/* generated by port/tools/link_census.py: C++ constructor / destructor bridges */\n"]
+    # A name the matching build keeps in its MWCC spelling can hold template
+    # brackets (`__dt__13AIOwn<5AIAux>Fv`): the C identifier is a spelling
+    # without them, the symbol keeps the name through the asm label.
+    cid = lambda s: s if re.fullmatch(r"\w+", s) else "mkgp2pc_id_" + re.sub(r"\W", lambda m: "_%02x" % ord(m.group(0)), s)
+    # ld reads --defsym as an expression and stops at a bracket: such a name
+    # gets a jump instead of an alias.
+    def alias(sym, to):
+        if re.fullmatch(r"[\w.$]+", sym) and re.fullmatch(r"[\w.$]+", to):
+            defsyms.append(f"-Wl,--defsym={sym}={to}")
+        else:
+            out.append(f'__asm__(".text\\n.globl {q(asm_name(sym))}\\n{q(asm_name(sym))}:\\n jmp {q(asm_name(to))}\\n");\n')
+    q = lambda s: s if re.fullmatch(r"[\w.$]+", s) else '\\"%s\\"' % s
     defsyms, defs, uses = [], set(), set()
     for n in sorted(names):
         kinds = names[n]
@@ -1225,14 +1316,14 @@ def cxx_thunks(defined, weak, undefined, path):
         if kinds & {"ct", "ct2"}:
             if ct and not have(n):
                 # copy 64 bytes of arguments, call, return `this`
-                out.append(f'__asm__(".text\\n.globl {asm_name(n)}\\n{asm_name(n)}:\\n push %ebp\\n mov %esp,%ebp\\n push %esi\\n push %edi\\n'
+                out.append(f'__asm__(".text\\n.globl {q(asm_name(n))}\\n{q(asm_name(n))}:\\n push %ebp\\n mov %esp,%ebp\\n push %esi\\n push %edi\\n'
                            f' sub $72,%esp\\n lea 8(%ebp),%esi\\n mov %esp,%edi\\n mov $16,%ecx\\n rep movsl\\n'
-                           f' call mkgp2pc_{ct[0]}__{n}\\n mov 8(%ebp),%eax\\n add $72,%esp\\n pop %edi\\n pop %esi\\n pop %ebp\\n ret\\n");\n')
+                           f' call {q("mkgp2pc_" + ct[0] + "__" + n)}\\n mov 8(%ebp),%eax\\n add $72,%esp\\n pop %edi\\n pop %esi\\n pop %ebp\\n ret\\n");\n')
                 defs.add(n)
             for k in ("ct", "ct2"):
                 sym = f"mkgp2pc_{k}__{n}"
                 if sym in undefined and not have(sym):
-                    defsyms.append(f"-Wl,--defsym={sym}={'mkgp2pc_' + ct[0] + '__' + n if ct else n}")
+                    alias(sym, 'mkgp2pc_' + ct[0] + '__' + n if ct else n)
                     defs.add(sym)
                     if not ct:
                         uses.add(n)
@@ -1241,28 +1332,28 @@ def cxx_thunks(defined, weak, undefined, path):
             if dts:
                 pick = lambda want: next(k for k in want if k in dts)
                 for k in dts:
-                    out.append(f'extern void mkgp2pc_{k}__{n}(void*) __asm__("mkgp2pc_{k}__{n}");\n')
+                    out.append(f'extern void {cid("mkgp2pc_" + k + "__" + n)}(void*) __asm__("mkgp2pc_{k}__{n}");\n')
                 if not have(n):
-                    out.append(f'void* {n}(void* self, short flag) __asm__("{asm_name(n)}");\n')
-                    out.append(f"void* {n}(void* self, short flag) {{ if (self) {{ if (flag > 0) "
-                               f"mkgp2pc_{pick(('dt0', 'dt1', 'dt2'))}__{n}(self); else if (flag == 0) "
-                               f"mkgp2pc_{pick(('dt2', 'dt1', 'dt0'))}__{n}(self); else "
-                               f"mkgp2pc_{pick(('dt1', 'dt2', 'dt0'))}__{n}(self); }} return self; }}\n")
+                    out.append(f'void* {cid(n)}(void* self, short flag) __asm__("{asm_name(n)}");\n')
+                    out.append(f"void* {cid(n)}(void* self, short flag) {{ if (self) {{ if (flag > 0) "
+                               f"{cid('mkgp2pc_' + pick(('dt0', 'dt1', 'dt2')) + '__' + n)}(self); else if (flag == 0) "
+                               f"{cid('mkgp2pc_' + pick(('dt2', 'dt1', 'dt0')) + '__' + n)}(self); else "
+                               f"{cid('mkgp2pc_' + pick(('dt1', 'dt2', 'dt0')) + '__' + n)}(self); }} return self; }}\n")
                     defs.add(n)
                 for k in ("dt0", "dt1", "dt2"):
                     sym = f"mkgp2pc_{k}__{n}"
                     if sym in undefined and not have(sym):
                         order = {"dt0": ("dt1", "dt2"), "dt1": ("dt2", "dt0"), "dt2": ("dt1", "dt0")}[k]
-                        defsyms.append(f"-Wl,--defsym={sym}=mkgp2pc_{pick(order)}__{n}")
+                        alias(sym, f"mkgp2pc_{pick(order)}__{n}")
                         defs.add(sym)
             else:
-                out.append(f'extern void* {n}(void*, short) __asm__("{asm_name(n)}");\n')
+                out.append(f'extern void* {cid(n)}(void*, short) __asm__("{asm_name(n)}");\n')
                 uses.add(n)
                 for k, flag in (("dt0", 1), ("dt1", -1), ("dt2", 0)):
                     sym = f"mkgp2pc_{k}__{n}"
                     if sym in undefined:
-                        out.append(f'void {sym}(void* self) __asm__("{sym}");\n')
-                        out.append(f"void {sym}(void* self) {{ {n}(self, {flag}); }}\n")
+                        out.append(f'void {cid(sym)}(void* self) __asm__("{sym}");\n')
+                        out.append(f"void {cid(sym)}(void* self) {{ {cid(n)}(self, {flag}); }}\n")
                         defs.add(sym)
     open(path, "w").writelines(out)
     return defsyms, defs, uses
@@ -1304,12 +1395,10 @@ def main():
         OUT = os.path.join(ROOT, "build", "pc-gfx-win" if GFX else "pc-census-win")
     os.makedirs(OUT, exist_ok=True)
 
-    # only the units themselves are converted; text in a header would stay
-    # UTF-8 without anyone noticing
-    stray = sjis_literals.included_literals()
-    if stray:
-        raise SystemExit("text outside ASCII in the literals of an included file; port/tools/sjis_literals.py "
-                         "converts units only (docs/port/text_encoding.md):\n  " + "\n  ".join(stray))
+    # literals of included files (headers, .inc files): converted copies
+    # take their place through a VFS overlay (sjis_literals.included_overlay)
+    global SJIS_OVERLAY
+    SJIS_OVERLAY = sjis_literals.included_overlay(OUT)
 
     files = []
     for d in args.dirs:
@@ -1351,7 +1440,10 @@ def main():
             elif f[1].isupper():
                 seen_def.add(f[0])
             elif f[1] in "rd":
-                m = re.search(r"^_ZN.*L(\d+)([A-Za-z_]\w*)E$", f[0])
+                # (in a namespace, or at file scope: `const float
+                # g_mukadeHeadHeights[12]` in the C part of a unit the host
+                # compiles as C++, `_ZL19g_mukadeHeadHeights`)
+                m = re.search(r"^_ZN.*L(\d+)([A-Za-z_]\w*)E$", f[0]) or re.search(r"^_ZL(\d+)([A-Za-z_]\w*)$", f[0])
                 if m and len(m.group(2)) == int(m.group(1)):
                     local_def[m.group(2)].append((cur, f[0]))
                 elif re.fullmatch(r"[A-Za-z_]\w*", f[0]) and not f[0].startswith("_Z"):
@@ -1554,7 +1646,9 @@ def main():
                 for n in sorted(pall):
                     if n in defined or n in undefined or n in weak:
                         continue   # spelled with __asm__ in the port source: already the game's name
-                    if n.startswith("_") and (n in pdef or n[1:] in defined or n[1:] in weak or stub_data(n[1:])):
+                    # (PORT_ALIASES: a game name that is wired to another definition at link time)
+                    if n.startswith("_") and (n in pdef or n[1:] in defined or n[1:] in weak or stub_data(n[1:])
+                                              or n[1:] in PORT_ALIASES):
                         f.write(f"{n} {n[1:]}\n")
             for o in port_objs:
                 subprocess.run(["llvm-objcopy", "--redefine-syms=" + table, o], check=True)
@@ -1596,6 +1690,25 @@ def main():
                 alias[n] = t
                 maths += 1
         print(f"paired-single maths names wired to Aurora's C functions: {maths}")
+        # The same names asked for with C++ linkage: a `.c` unit that switches
+        # to C++ with `#pragma cplusplus on` for part of the file is compiled
+        # as C++ as a whole here, so its C prototypes come out mangled. Wired
+        # to the port's (or the C library's) C function of that name.
+        LIBC = {"atan2", "sin", "cos", "sqrt", "tan", "acos", "asin", "atan", "fabs", "floor", "ceil", "pow",
+                "memcpy", "memset", "strlen", "strcpy", "strcmp", "sprintf", "printf"}
+        mangled_c = 0
+        for n in sorted(missing):
+            m = re.match(r"_Z(\d+)", n)
+            if not m or n in alias:
+                continue
+            base = n[m.end():m.end() + int(m.group(1))]
+            if not re.fullmatch(r"\w+", base) or len(base) != int(m.group(1)):
+                continue
+            t = base if (base in ours or base in LIBC) else alias.get(base) if base in missing else None
+            if t:
+                alias[n] = t
+                mangled_c += 1
+        print(f"C functions asked for under a C++ name, wired to the port's or the C library's: {mangled_c}")
         replaced = sorted(n for n in missing if n in ours)
         missing = {n: u for n, u in missing.items() if n not in ours}
         # the host C++ runtime (linked for the units that throw) has these
@@ -1777,7 +1890,8 @@ def main():
             f.write(tc.slashes("\n".join(objs) + "\n"))
         # original data layout (port/tools/mwcc_data_layout.py)
         inputs = collections.defaultdict(list)
-        for batch in tc.batches(objs):
+        # (the port's own objects too: port/platform/runtime/exported_literals.c)
+        for batch in tc.batches(port_objs + objs):
             if WIN:
                 rr = subprocess.run([tc.tool("objdump"), "-h"] + batch, capture_output=True, text=True)
                 for line in rr.stdout.splitlines():

@@ -38,38 +38,22 @@ float EnemyItemTable_GetDriveParam(void *tbl, int idx);
 int EnemyItemTable_GetPosture(void *tbl, int item);
 int EnemyItemTable_GetDuration(void *tbl, int item);
 
-extern const float lbl_806DA2D0, lbl_806DA2D4, lbl_806DA2DC;
-extern const float lbl_806DA30C;
-
 /* Tuning values, set up by the static initializer at the end of the file. */
-extern const float lbl_806D18C8, lbl_806D18CC, lbl_806D18D0, lbl_806D18D4, lbl_806D18D8;
-extern const float lbl_806D18DC, lbl_806D18E0, lbl_806D18E4, lbl_806D18E8, lbl_806D18EC;
-extern const float lbl_806D18F0, lbl_806D18F4, lbl_806D18F8, lbl_806D18FC, lbl_806D1900;
+extern const float g_enemyHitSmallAngle, g_enemyHitMediumAngle, g_enemyHitLargeAngle, g_enemyHitFuttobiAngle, clEnemyHitPosture_bss_806D18D8;
+extern const float g_enemyHitGaragaScale, g_enemyHitSlipAngle, g_enemyWeaveLimit, g_enemyWeaveStep, clEnemyHitPosture_bss_806D18EC;
+extern const float clEnemyHitPosture_bss_806D18F0, g_enemyDriveType5Speed, g_enemyDriveType6Speed, g_enemyDriveType34Accel, clEnemyHitPosture_bss_806D1900;
 }
 
 /* ------------------------------------------------------------------------ */
 /* Hit postures                                                             */
 /* ------------------------------------------------------------------------ */
 
-typedef struct ItemBus {
-    char pad0[0x28];
-    float speedScale;
-} ItemBus;
-
-typedef struct KartRef {
-    char pad0[0x304];
-    ItemBus *bus;
-} KartRef;
+#include "game/ItemEffectBusPrivate.h"
+#include "game/types/KartDriver.h"
 
 extern "C" {
-void ItemEffectBus_ApplyItemEventClear(ItemBus *bus, int item);
-void ItemEffectBus_ApplyItemEventSet(ItemBus *bus, int item, int arg);
-void ItemEffectBus_ClearMask(ItemBus *bus, unsigned long long mask);
-void ItemEffectBus_OrMask(ItemBus *bus, unsigned long long mask);
-void TornadoEffect_ApplyItemVisual_Primary(void *effect, int item);
-void TornadoEffect_ApplyItemVisual_Secondary(void *effect, int item, int on);
 
-extern const float lbl_803BD0F0[3] = {9.6f, 9.6f, 12.0f};
+extern const float kEnemyKartExtent[3] = {9.6f, 9.6f, 12.0f};
 }
 
 struct Mtx44f {
@@ -172,6 +156,32 @@ public:
     int arg;
     int timer;
     float scale;
+
+protected:
+    /* Raise the kart by its rolled height: |h sin(ang)| while it leans less
+     * than 90 degrees either way, the full height otherwise. The wrapped
+     * angle n is computed but not used, in all three hit postures. */
+    void LiftForRoll(float ang) {
+        float n = ang;
+        float h;
+        while (6.2831855f <= n) {
+            n -= 6.2831855f;
+        }
+        while (n < 0.0f) {
+            n += 6.2831855f;
+        }
+        h = kEnemyKartExtent[1];
+        if (ang < 1.5707964f || 4.712389f < ang) {
+            float sv = sin(ang);
+            trans.m[3][0] = 0.0f;
+            trans.m[3][1] = __fabs(h * sv);
+            trans.m[3][2] = 0.0f;
+        } else {
+            trans.m[3][0] = 0.0f;
+            trans.m[3][1] = h;
+            trans.m[3][2] = 0.0f;
+        }
+    }
 };
 
 #define ENEMY_HIT_POSTURE(name)               \
@@ -210,13 +220,15 @@ public:
 ENEMY_HIT_POSTURE(clEnemyHitJump)
 
 #include "game/SteerPtr.h"
+#include "game/ItemEffectBus.h"
+#include "game/TornadoEffect.h"
 
 class SteerMgr {
 public:
-    SteerMgr(KartRef *kart, void *effect);
+    SteerMgr(KartDriver *kart, void *effect);
     ~SteerMgr();
 
-    KartRef *kart;
+    KartDriver *kart;
     void *effect;
     int pad08;
     int state;
@@ -299,31 +311,11 @@ void clEnemyHitSmall::Update() {
     } else {
         f = (15.0f - (x - 15.0f)) / 15.0f;
     }
-    ang = lbl_806D18C8 * f;
+    ang = g_enemyHitSmallAngle * f;
     m.RotX(ang);
     m.Mul(this->rot);
     this->rot = m;
-    {
-        float n = ang;
-        float h;
-        while (6.2831855f <= n) {
-            n -= 6.2831855f;
-        }
-        while (n < 0.0f) {
-            n += 6.2831855f;
-        }
-        h = lbl_803BD0F0[1];
-        if (ang < 1.5707964f || 4.712389f < ang) {
-            float sv = sin(ang);
-            this->trans.m[3][0] = 0.0f;
-            this->trans.m[3][1] = __fabs(h * sv);
-            this->trans.m[3][2] = 0.0f;
-        } else {
-            this->trans.m[3][0] = 0.0f;
-            this->trans.m[3][1] = h;
-            this->trans.m[3][2] = 0.0f;
-        }
-    }
+    LiftForRoll(ang);
 }
 
 clEnemyHitMedium::~clEnemyHitMedium() {}
@@ -339,31 +331,11 @@ int clEnemyHitMedium::IsDone() { return 0; }
 
 void clEnemyHitMedium::Update() {
     Mtx44f m;
-    float ang = lbl_806D18CC * ((float)(60 - this->timer) / 60.0f);
+    float ang = g_enemyHitMediumAngle * ((float)(60 - this->timer) / 60.0f);
     m.RotX(ang);
     m.Mul(this->rot);
     this->rot = m;
-    {
-        float n = ang;
-        float h;
-        while (6.2831855f <= n) {
-            n -= 6.2831855f;
-        }
-        while (n < 0.0f) {
-            n += 6.2831855f;
-        }
-        h = lbl_803BD0F0[1];
-        if (ang < 1.5707964f || 4.712389f < ang) {
-            float sv = sin(ang);
-            this->trans.m[3][0] = 0.0f;
-            this->trans.m[3][1] = __fabs(h * sv);
-            this->trans.m[3][2] = 0.0f;
-        } else {
-            this->trans.m[3][0] = 0.0f;
-            this->trans.m[3][1] = h;
-            this->trans.m[3][2] = 0.0f;
-        }
-    }
+    LiftForRoll(ang);
 }
 
 clEnemyHitLarge::~clEnemyHitLarge() {}
@@ -379,31 +351,11 @@ int clEnemyHitLarge::IsDone() { return 0; }
 
 void clEnemyHitLarge::Update() {
     Mtx44f m;
-    float ang = lbl_806D18D0 * ((float)(90 - this->timer) / 90.0f);
+    float ang = g_enemyHitLargeAngle * ((float)(90 - this->timer) / 90.0f);
     m.RotX(ang);
     m.Mul(this->rot);
     this->rot = m;
-    {
-        float n = ang;
-        float h;
-        while (6.2831855f <= n) {
-            n -= 6.2831855f;
-        }
-        while (n < 0.0f) {
-            n += 6.2831855f;
-        }
-        h = lbl_803BD0F0[1];
-        if (ang < 1.5707964f || 4.712389f < ang) {
-            float sv = sin(ang);
-            this->trans.m[3][0] = 0.0f;
-            this->trans.m[3][1] = __fabs(h * sv);
-            this->trans.m[3][2] = 0.0f;
-        } else {
-            this->trans.m[3][0] = 0.0f;
-            this->trans.m[3][1] = h;
-            this->trans.m[3][2] = 0.0f;
-        }
-    }
+    LiftForRoll(ang);
 }
 
 clEnemyHitFuttobi::~clEnemyHitFuttobi() {}
@@ -421,7 +373,7 @@ void clEnemyHitFuttobi::Update() {
     Mtx44f m;
     float angle;
     float f;
-    angle = lbl_806D18D4;
+    angle = g_enemyHitFuttobiAngle;
     f = (1.0f / 60.0f) * (float)(60 - this->timer);
     m.RotX(angle * f);
     m.Mul(this->rot);
@@ -445,7 +397,7 @@ int clEnemyHitGaraga::IsBlocking() { return 1; }
 int clEnemyHitGaraga::IsDone() { return 0; }
 
 void clEnemyHitGaraga::Update() {
-    float k = lbl_806D18DC;
+    float k = g_enemyHitGaragaScale;
     int d = EnemyItemTable_GetDuration(EnemyItemTable_Get(), this->arg);
     int e = d - this->timer;
     float scale = 1.0f;
@@ -534,7 +486,7 @@ int clEnemyHitSlip::IsDone() { return 1; }
 
 void clEnemyHitSlip::Update() {
     Mtx44f m;
-    m.RotY((1.0f / 60.0f) * (lbl_806D18E0 * (float)(60 - this->timer)));
+    m.RotY((1.0f / 60.0f) * (g_enemyHitSlipAngle * (float)(60 - this->timer)));
     m.Mul(this->rot);
     this->rot = m;
 }
@@ -563,7 +515,7 @@ void clEnemyHitTornado::Update() {
         f = (float)e / 90.0f;
         a = 3.1415927f;
         a *= f;
-        spin = lbl_806DA30C;
+        spin = 37.699112f;
         spin *= f;
         r = 20.0f * (float)sin(a);
         sn = sin(spin);
@@ -623,7 +575,7 @@ void clEnemyHitJump::Update() {
     this->trans.SetTrans(0.0f, Scaled(s, 5.0f), 0.0f);
 }
 
-SteerMgr::SteerMgr(KartRef *kart, void *effect) {
+SteerMgr::SteerMgr(KartDriver *kart, void *effect) {
     int i;
     EnemyItemTable_Get();
     this->kart = kart;
@@ -703,7 +655,7 @@ void SteerMgr_Update(SteerMgr *self) {
         self->rot.Copy(self->cur->rot);
         self->trans.Copy(self->cur->trans);
         if (!(unsigned char)active) {
-            self->kart->bus->speedScale = 0.0f;
+            self->kart->itemBus->slipYawRate = 0.0f;
             self->cur = 0;
             self->state = 0;
         }
@@ -755,16 +707,16 @@ float *SteerMgr_GetPush(SteerMgr *self) {
 }
 
 static inline void ForceAction(SteerMgr *self, int state) {
-    ItemBus *bus;
+    ItemEffectBus *bus;
     int t;
     if (self->item == 0) {
-            bus = self->kart->bus;
+            bus = self->kart->itemBus;
             EnemyItemTable_Get();
             self->state = state;
             self->cur = self->actions[state];
             t = self->cur->Start(self->item);
             if (state == 8) {
-                bus->speedScale = lbl_806D18E0 / 60.0f;
+                bus->slipYawRate = g_enemyHitSlipAngle / 60.0f;
             }
             self->item = 2;
             self->timer = t;
@@ -779,7 +731,7 @@ void SteerMgr_ForcePosture(SteerMgr *self, int state) {
 }
 
 void SteerMgr_ApplyItemHit(SteerMgr *self, int item, char *other) {
-    ItemBus *bus;
+    ItemEffectBus *bus;
     void *tbl;
     int st;
     int t;
@@ -794,7 +746,7 @@ void SteerMgr_ApplyItemHit(SteerMgr *self, int item, char *other) {
         self->item = 0;
         return;
     }
-    bus = self->kart->bus;
+    bus = self->kart->itemBus;
     ItemEffectBus_ApplyItemEventSet(bus, self->item, 0);
     TornadoEffect_ApplyItemVisual_Secondary(self->effect, self->item, 1);
     if (item == 0x6b || item == 0x102) {
@@ -823,7 +775,7 @@ void SteerMgr_ApplyItemHit(SteerMgr *self, int item, char *other) {
     self->cur = self->actions[st];
     t = self->cur->Start(self->item);
     if (st == 8) {
-        bus->speedScale = lbl_806D18E0 / 60.0f;
+        bus->slipYawRate = g_enemyHitSlipAngle / 60.0f;
     }
     self->timer = EnemyItemTable_GetDuration(tbl, self->item);
     if (self->item != 0x6b && self->item != 0x102) {
@@ -836,7 +788,7 @@ void SteerMgr_SetHold(SteerMgr *self, unsigned char hold) {
 }
 
 void SteerMgr_ClearItem(SteerMgr *self) {
-    ItemBus *bus = self->kart->bus;
+    ItemEffectBus *bus = self->kart->itemBus;
     ItemEffectBus_ApplyItemEventClear(bus, self->item);
     TornadoEffect_ApplyItemVisual_Primary(self->effect, self->item);
     self->item = 0;
@@ -860,14 +812,14 @@ struct DriveMtx {
     float m[4][4];
 
     void Identity() {
-        m[0][0] = lbl_806DA2D0; m[0][1] = lbl_806DA2D0; m[0][2] = lbl_806DA2D0; m[0][3] = lbl_806DA2D0;
-        m[1][0] = lbl_806DA2D0; m[1][1] = lbl_806DA2D0; m[1][2] = lbl_806DA2D0; m[1][3] = lbl_806DA2D0;
-        m[2][0] = lbl_806DA2D0; m[2][1] = lbl_806DA2D0; m[2][2] = lbl_806DA2D0; m[2][3] = lbl_806DA2D0;
-        m[3][0] = lbl_806DA2D0; m[3][1] = lbl_806DA2D0; m[3][2] = lbl_806DA2D0; m[3][3] = lbl_806DA2D0;
-        m[3][3] = lbl_806DA2DC;
-        m[2][2] = lbl_806DA2DC;
-        m[1][1] = lbl_806DA2DC;
-        m[0][0] = lbl_806DA2DC;
+        m[0][0] = 0.0f; m[0][1] = 0.0f; m[0][2] = 0.0f; m[0][3] = 0.0f;
+        m[1][0] = 0.0f; m[1][1] = 0.0f; m[1][2] = 0.0f; m[1][3] = 0.0f;
+        m[2][0] = 0.0f; m[2][1] = 0.0f; m[2][2] = 0.0f; m[2][3] = 0.0f;
+        m[3][0] = 0.0f; m[3][1] = 0.0f; m[3][2] = 0.0f; m[3][3] = 0.0f;
+        m[3][3] = 1.0f;
+        m[2][2] = 1.0f;
+        m[1][1] = 1.0f;
+        m[0][0] = 1.0f;
     }
 };
 
@@ -885,7 +837,7 @@ public:
     unsigned char flag15;
     float speedScale;
     float acceleration;
-    float parameter20;
+    float speedFactor;
     float phase;
     unsigned char flag28;
     unsigned char pad29[7];
@@ -894,7 +846,7 @@ public:
 };
 
 extern "C" {
-extern const int lbl_803BD0FC[11] = {0, 30, 60, 90, 60, 0, 30, 0, 1, 120, 0};
+extern const int kEnemyPostureDurations[11] = {0, 30, 60, 90, 60, 0, 30, 0, 1, 120, 0};
 void DriveBehavior_HandleWpType(DriveBehavior *self, int waypoint);
 }
 
@@ -905,9 +857,9 @@ DriveBehavior::DriveBehavior(void *owner, void *path) : queue(1) {
     direction = 0;
     itemLocked = 0;
     flag15 = 0;
-    speedScale = lbl_806DA2D0;
-    parameter20 = lbl_806DA2DC;
-    acceleration = lbl_806D18FC;
+    speedScale = 0.0f;
+    speedFactor = 1.0f;
+    acceleration = g_enemyDriveType34Accel;
     waypoint = 0;
     remaining = 0;
     mtx.Identity();
@@ -934,13 +886,13 @@ extern "C" void DriveBehavior_Update(DriveBehavior *self) {
                 case 3:
                 case 4:
                     self->direction = 1;
-                    self->speedScale = lbl_806DA2D0;
-                    self->acceleration = lbl_806D18FC;
+                    self->speedScale = 0.0f;
+                    self->acceleration = g_enemyDriveType34Accel;
                     break;
-                case 5: self->speedScale = lbl_806D18F4; break;
-                case 6: self->speedScale = lbl_806D18F8; break;
+                case 5: self->speedScale = g_enemyDriveType5Speed; break;
+                case 6: self->speedScale = g_enemyDriveType6Speed; break;
                 case 10: break;
-                case 11: self->phase = lbl_806DA2D0; break;
+                case 11: self->phase = 0.0f; break;
                 }
             }
         }
@@ -955,7 +907,7 @@ extern "C" unsigned char PathFollower_IsItemLocked(DriveBehavior *self) {
     return self->itemLocked;
 }
 
-extern "C" unsigned char fn_801DEC5C(DriveBehavior *self) {
+extern "C" unsigned char DriveBehavior_GetWpType9Flag(DriveBehavior *self) {
     return self->flag15;
 }
 
@@ -967,8 +919,8 @@ extern "C" float DriveBehavior_GetAcceleration(DriveBehavior *self) {
     return self->acceleration;
 }
 
-extern "C" float fn_801DEC44(DriveBehavior *self) {
-    return self->parameter20;
+extern "C" float DriveBehavior_GetSpeedFactor(DriveBehavior *self) {
+    return self->speedFactor;
 }
 
 extern "C" unsigned char DriveBehavior_ShouldSpin(DriveBehavior *self) {
@@ -990,13 +942,13 @@ extern "C" void DriveBehavior_QueueItemReaction(DriveBehavior *self, int wp) {
         case 4:
             self->direction = 1;
             self->speedScale = 0.0f;
-            self->acceleration = lbl_806D18FC;
+            self->acceleration = g_enemyDriveType34Accel;
             break;
         case 5:
-            self->speedScale = lbl_806D18F4;
+            self->speedScale = g_enemyDriveType5Speed;
             break;
         case 6:
-            self->speedScale = lbl_806D18F8;
+            self->speedScale = g_enemyDriveType6Speed;
             break;
         case 11:
             self->phase = 0.0f;
@@ -1007,7 +959,7 @@ extern "C" void DriveBehavior_QueueItemReaction(DriveBehavior *self, int wp) {
         p.duration = EnemyItemTable_GetDuration(EnemyItemTable_Get(), wp);
         p.waypoint = wp;
         self->queue.push_front(p);
-        q.duration = lbl_803BD0FC[EnemyItemTable_GetPosture(EnemyItemTable_Get(), wp)];
+        q.duration = kEnemyPostureDurations[EnemyItemTable_GetPosture(EnemyItemTable_Get(), wp)];
         q.waypoint = 0;
         self->queue.push_front(q);
         self->remaining = q.duration;
@@ -1016,7 +968,7 @@ extern "C" void DriveBehavior_QueueItemReaction(DriveBehavior *self, int wp) {
 }
 
 static inline float DriveWave(float phase) {
-    return sin(3.1415927410125732f * phase);
+    return sin(3.1415927f * phase);
 }
 
 extern "C" void DriveBehavior_HandleWpType(DriveBehavior *self, int waypoint) {
@@ -1024,10 +976,10 @@ extern "C" void DriveBehavior_HandleWpType(DriveBehavior *self, int waypoint) {
     float acceleration;
     float limit;
     float step;
-    acceleration = lbl_806D18FC;
-    speed = lbl_806DA2D0;
-    limit = lbl_806D18E4;
-    step = lbl_806D18E8;
+    acceleration = g_enemyDriveType34Accel;
+    speed = 0.0f;
+    limit = g_enemyWeaveLimit;
+    step = g_enemyWeaveStep;
     switch (EnemyItemTable_GetDriveType(EnemyItemTable_Get(), waypoint)) {
     case 3: {
         float current = self->speedScale;
@@ -1043,8 +995,8 @@ extern "C" void DriveBehavior_HandleWpType(DriveBehavior *self, int waypoint) {
         speed = step * self->direction + self->speedScale;
         break;
     }
-    case 5: speed = lbl_806D18F4; break;
-    case 6: speed = lbl_806D18F8; break;
+    case 5: speed = g_enemyDriveType5Speed; break;
+    case 6: speed = g_enemyDriveType6Speed; break;
     case 7: {
         float current = self->speedScale;
         if (current > limit) self->direction = -1;
@@ -1055,14 +1007,14 @@ extern "C" void DriveBehavior_HandleWpType(DriveBehavior *self, int waypoint) {
     case 8: self->itemLocked = 1; break;
     case 9: self->flag15 = 1; break;
     case 10:
-        self->mtx.m[0][0] = lbl_806DA2D4;
-        self->mtx.m[1][1] = lbl_806DA2D4;
-        self->mtx.m[2][2] = lbl_806DA2D4;
+        self->mtx.m[0][0] = 0.75f;
+        self->mtx.m[1][1] = 0.75f;
+        self->mtx.m[2][2] = 0.75f;
         break;
     case 11: {
         float wave;
         float first;
-        self->phase += 0.008333333767950535f;
+        self->phase += 0.008333334f;
         if (self->phase > 1.0f) self->phase -= 1.0f;
         wave = DriveWave(self->phase);
         first = 1.1f * wave + 0.1f;
@@ -1079,47 +1031,38 @@ extern "C" void DriveBehavior_HandleWpType(DriveBehavior *self, int waypoint) {
         self->direction = 0;
         self->itemLocked = 0;
         self->flag15 = 0;
-        self->speedScale = lbl_806DA2D0;
-        self->acceleration = lbl_806D18FC;
+        self->speedScale = 0.0f;
+        self->acceleration = g_enemyDriveType34Accel;
         if (self->flag28) self->flag28 = 0;
         break;
     }
     self->speedScale = speed;
     self->acceleration = acceleration;
-    self->parameter20 = EnemyItemTable_GetDriveParam(EnemyItemTable_Get(), waypoint);
+    self->speedFactor = EnemyItemTable_GetDriveParam(EnemyItemTable_Get(), waypoint);
 }
 
 
 /* ------------------------------------------------------------------------ */
-/* Tuning values (__sinit). Reading the constants through a pointer keeps    */
-/* their loads in first-use order.                                          */
+/* Tuning values, initialised at run time by __sinit.                       */
 /* ------------------------------------------------------------------------ */
 
-extern "C" {
-extern const float lbl_806DA358;
-extern const float lbl_806DA364;
-extern const float lbl_806DA368;
-extern const float lbl_806DA36C;
-extern const float lbl_806DA370;
-extern const float lbl_806DA374;
-extern const float lbl_806DA378;
-extern const float lbl_806DA37C;
-extern const float lbl_806DA380;
-extern const float lbl_806DA384;
+static inline float Tuned(float v) { return v; }
 
-extern const float lbl_806D18C8 = *(const float *)&lbl_806DA364;
-extern const float lbl_806D18CC = *(const float *)&lbl_806DA358;
-extern const float lbl_806D18D0 = *(const float *)&lbl_806DA368;
-extern const float lbl_806D18D4 = *(const float *)&lbl_806DA358;
-extern const float lbl_806D18D8 = *(const float *)&lbl_806DA358;
-extern const float lbl_806D18DC = *(const float *)&lbl_806DA36C;
-extern const float lbl_806D18E0 = *(const float *)&lbl_806DA368;
-extern const float lbl_806D18E4 = *(const float *)&lbl_806DA370;
-extern const float lbl_806D18E8 = *(const float *)&lbl_806DA374;
-extern const float lbl_806D18EC = *(const float *)&lbl_806DA378;
-extern const float lbl_806D18F0 = *(const float *)&lbl_806DA374;
-extern const float lbl_806D18F4 = *(const float *)&lbl_806DA37C;
-extern const float lbl_806D18F8 = *(const float *)&lbl_806DA380;
-extern const float lbl_806D18FC = *(const float *)&lbl_806DA2D0;
-extern const float lbl_806D1900 = *(const float *)&lbl_806DA384;
+extern "C" {
+
+extern const float g_enemyHitSmallAngle = Tuned(0.7853982f);
+extern const float g_enemyHitMediumAngle = Tuned(6.2831855f);
+extern const float g_enemyHitLargeAngle = Tuned(12.566371f);
+extern const float g_enemyHitFuttobiAngle = Tuned(6.2831855f);
+extern const float clEnemyHitPosture_bss_806D18D8 = Tuned(6.2831855f);
+extern const float g_enemyHitGaragaScale = Tuned(25.132742f);
+extern const float g_enemyHitSlipAngle = Tuned(12.566371f);
+extern const float g_enemyWeaveLimit = Tuned(0.2617994f);
+extern const float g_enemyWeaveStep = Tuned(0.013962634f);
+extern const float clEnemyHitPosture_bss_806D18EC = Tuned(0.13962634f);
+extern const float clEnemyHitPosture_bss_806D18F0 = Tuned(0.013962634f);
+extern const float g_enemyDriveType5Speed = Tuned(0.34906584f);
+extern const float g_enemyDriveType6Speed = Tuned(0.6981317f);
+extern const float g_enemyDriveType34Accel = Tuned(0.0f);
+extern const float clEnemyHitPosture_bss_806D1900 = Tuned(0.08726646f);
 }

@@ -15,7 +15,7 @@ void JobRunner_GetInstance(void);
 
 struct clMnCardInfo {
     virtual ~clMnCardInfo() {}
-    int x4;
+    int checkCount;
     int x8;
     u8 xc;
     u8 a1[6]; u8 b1[6]; u8 e1[6]; u8 c1[6][4]; u8 d1[6][4]; u8 f1[6][4];
@@ -42,11 +42,11 @@ struct clMnSetting : clMnCardInfo {
     int variant;
     int pad184;
     int items[3];
-    unsigned char flag194;  /* clMnSystem skips the link and runs alone */
+    unsigned char standalone;  /* clMnSystem skips the link and runs as role 0 */
     unsigned char flag195;
     unsigned char flag196;
     unsigned char classChosen; /* the GP menu took the class from the card */
-    clMnSetting() : flag194(0), flag195(0), flag196(0), classChosen(0) {
+    clMnSetting() : standalone(0), flag195(0), flag196(0), classChosen(0) {
         DebugPrintf("clMnSetting _ct\n");
         CupRoundTable_GetInstance();
         JobRunner_GetInstance();

@@ -1,6 +1,6 @@
 --- a/src/game/clFlowEntry.cpp
 +++ b/src/game/clFlowEntry.cpp
-@@ -93,7 +93,14 @@ clFlowEntry::clFlowEntry() {
+@@ -75,7 +75,14 @@ clFlowEntry::clFlowEntry() {
      }
  }
  
@@ -15,7 +15,7 @@
      SetRumbleOutput(0, 0);
      SetRumbleOutput(1, 0);
      DestroyRumbleController();
-@@ -108,6 +115,9 @@ clFlowEntry::~clFlowEntry() {
+@@ -90,6 +97,9 @@ clFlowEntry::~clFlowEntry() {
      FlowTimer_Set(lbl_806D9980);
  }
  
@@ -25,7 +25,7 @@
  int clFlowEntry::Update() {
      RumbleUpdate();
      if (this->clean) card_cleaning_state_machine();
-@@ -166,15 +176,30 @@ int clFlowEntry::Update() {
+@@ -148,17 +158,32 @@ int clFlowEntry::Update() {
          SetSyncTarget(8);
          if (PCBComm_ConfirmHostLobby() == 1) {
              if (g_localPcbRole) { g_gameMode = 2; SetTimerModeEnabled(1); }
@@ -50,10 +50,57 @@
 +extern "C" void mkgp2pc_linkflow_lobby_draw(void);
 +#endif
  void clFlowEntry::Draw() {
-     if (sprite) SpriteAnim_Draw(sprite);
-     if (timeLeft < 6.0f && fade) SpriteAnim_Draw(fade);
+     if (sprite) SpriteAnim_Draw((Sprite *)sprite);
+     if (timeLeft < 6.0f && fade) SpriteAnim_Draw((Sprite *)fade);
      if (card) ChoicePanel_Draw(card);
 +#ifndef __MWERKS__
 +    mkgp2pc_linkflow_lobby_draw();
 +#endif
  }
+ 
+ /* ---- clFlowEntry_Poll (first in .text: -inline deferred emits in reverse order) ---- */
+@@ -190,6 +215,11 @@ void SetLocalPcbRole(int role);
+ 
+ /* Update calls this and does not inline it: the unit is built with
+  * -inline deferred,noauto, so only functions marked inline are inlined. */
++#ifndef __MWERKS__
++extern "C" int mkgp2pc_linkflow_network(void);
++extern "C" int mkgp2pc_linkflow_lobby_over(float timer);
++extern "C" int mkgp2pc_linkflow_lobby_button(void);
++#endif
+ extern "C" int clFlowEntry_Poll(clFlowEntry *self) {
+     InputPlayer *pad;
+     int peers;
+@@ -199,9 +229,20 @@ extern "C" int clFlowEntry_Poll(clFlowEntry *self) {
+     }
+     pad = InputMgr_GetPlayer(GetInputManager(), 0);
+     peers = CountPeersWithRole(1);
++#ifndef __MWERKS__
++    /* PC port: in a network game the entry screen does not close because
++     * everybody connected has entered; it waits for the button
++     * (mkgp2pc_linkflow_lobby_timer). */
++    if (!mkgp2pc_linkflow_network() && PcbSync_CountJoinedPcbsAdvancedKarts() <= peers) {
++#else
+     if (PcbSync_CountJoinedPcbsAdvancedKarts() <= peers) {
++#endif
+         self->done = 1;
++#ifndef __MWERKS__
++    } else if (mkgp2pc_linkflow_lobby_over(PcbSyncTable_GetMyValue())) {
++#else
+     } else if (PcbSyncTable_GetMyValue() <= lbl_806D9960) {
++#endif
+         self->done = 1;
+     } else if (self->cardMode && !self->cardDone) {
+         if (((CardReader *)self->card)->GetResult() == 1) {
+@@ -215,7 +256,11 @@ extern "C" int clFlowEntry_Poll(clFlowEntry *self) {
+             SetLocalPcbRole(0);
+             self->next = 9;
+         }
++#ifndef __MWERKS__
++    } else if (pad->IsPressed(0x2000) != 0 && mkgp2pc_linkflow_lobby_button()) {
++#else
+     } else if (pad->GetPressed(0x2000) != 0) {
++#endif
+         SetRumbleMode(0, 1, 1);
+         PCBComm_SetEntryPressed();
+     }

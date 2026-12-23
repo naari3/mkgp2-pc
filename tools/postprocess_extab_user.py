@@ -23,7 +23,7 @@ Two steps via llvm-objcopy:
    Mappings are read from a sibling json file `tools/extab_user_renames.json`
    (one entry per TU). Format:
      {
-       "src/game/HeapStats.c": {
+       "src/game/BootDispatcher.cpp": {
          "extab_dtor_8002F910":          "@etb_80005858",
          ...
          "extabindex_fn_8002F640":       "@eti_8001F490",
@@ -52,81 +52,6 @@ LLVM_OBJCOPY_CANDIDATES = [
 ]
 
 RENAMES_JSON = Path(__file__).resolve().parent / "extab_user_renames.json"
-
-
-def patch_memorymanager_timedfree_extab(obj: Path) -> None:
-    """Patch CW's auto extab flag for MemoryManager_TimedFree.
-
-    The target extab has 0x101A0000 while mwcceppc GC/1.3.2 emits
-    0x10180000 for the otherwise byte-identical entry. Keep this scoped to the
-    one object that defines MemoryManager_TimedFree.
-    """
-    data = bytearray(obj.read_bytes())
-    if data[:4] != b"\x7fELF" or data[5] != 2:
-        return
-
-    def u16(off: int) -> int:
-        return int.from_bytes(data[off:off + 2], "big")
-
-    def u32(off: int) -> int:
-        return int.from_bytes(data[off:off + 4], "big")
-
-    shoff = u32(0x20)
-    shentsize = u16(0x2E)
-    shnum = u16(0x30)
-    shstrndx = u16(0x32)
-    if shoff == 0 or shentsize == 0 or shstrndx >= shnum:
-        return
-
-    sections: list[dict[str, int | str]] = []
-    shstr_hdr = shoff + shstrndx * shentsize
-    shstr_off = u32(shstr_hdr + 0x10)
-    shstr_size = u32(shstr_hdr + 0x14)
-    shstr = data[shstr_off:shstr_off + shstr_size]
-
-    def cstr(buf: bytes | bytearray, off: int) -> str:
-        end = off
-        while end < len(buf) and buf[end] != 0:
-            end += 1
-        return bytes(buf[off:end]).decode("ascii", errors="replace")
-
-    for i in range(shnum):
-        hdr = shoff + i * shentsize
-        sections.append({
-            "name": cstr(shstr, u32(hdr)),
-            "type": u32(hdr + 0x04),
-            "off": u32(hdr + 0x10),
-            "size": u32(hdr + 0x14),
-            "link": u32(hdr + 0x18),
-            "entsize": u32(hdr + 0x24),
-        })
-
-    extab = next((s for s in sections if s["name"] == "extab"), None)
-    symtab = next((s for s in sections if s["type"] == 2), None)
-    if extab is None or symtab is None:
-        return
-
-    strtab_index = int(symtab["link"])
-    if strtab_index >= len(sections):
-        return
-    strtab_sec = sections[strtab_index]
-    strtab = data[int(strtab_sec["off"]):int(strtab_sec["off"]) + int(strtab_sec["size"])]
-    sym_off = int(symtab["off"])
-    sym_size = int(symtab["size"])
-    sym_entsize = int(symtab["entsize"]) or 16
-    has_timed_free = False
-    for off in range(sym_off, sym_off + sym_size, sym_entsize):
-        name = cstr(strtab, u32(off))
-        if name == "MemoryManager_TimedFree":
-            has_timed_free = True
-            break
-    if not has_timed_free:
-        return
-
-    extab_off = int(extab["off"])
-    if data[extab_off:extab_off + 4] == bytes.fromhex("10180000"):
-        data[extab_off:extab_off + 4] = bytes.fromhex("101A0000")
-        obj.write_bytes(data)
 
 
 def find_llvm_objcopy() -> str:
@@ -178,8 +103,9 @@ def load_tu_renames(obj: Path) -> dict[str, str]:
 
 def make_undefined(obj: Path, names: list[str]) -> None:
     """Turn the named defined symbols into undefined globals. A data section
-    left with no defined symbols is emptied (size 0), so the object no longer
-    contributes those bytes to the link."""
+    left with no defined symbols is emptied (size 0), and one whose remaining
+    objects all end before the undefined ones is cut back to them, so the
+    object no longer contributes those bytes to the link."""
     d = bytearray(obj.read_bytes())
     shoff = struct.unpack_from(">I", d, 0x20)[0]
     shentsize, shnum, shstrndx = struct.unpack_from(">HHH", d, 0x2E)
@@ -191,21 +117,24 @@ def make_undefined(obj: Path, names: list[str]) -> None:
         base = strtab[4]
         return d[base + off:d.index(b"\0", base + off)].decode()
 
-    touched = set()
+    touched = {}
     for i in range(symtab[5] // 16):
         off = symtab[4] + i * 16
-        st_name, _, _, st_info, st_other, shndx = struct.unpack_from(">IIIBBH", d, off)
+        st_name, st_value, _, st_info, st_other, shndx = struct.unpack_from(">IIIBBH", d, off)
         if st_name and sname(st_name) in names and shndx != 0:
-            touched.add(shndx)
+            touched[shndx] = min(touched.get(shndx, st_value), st_value)
             struct.pack_into(">IIIBBH", d, off, st_name, 0, 0, (1 << 4) | 0, st_other, 0)
-    for idx in touched:
-        still = False
+    for idx, first in touched.items():
+        end = 0
         for i in range(symtab[5] // 16):
-            _, _, _, st_info, _, shndx = struct.unpack_from(">IIIBBH", d, symtab[4] + i * 16)
+            _, value, size, st_info, _, shndx = struct.unpack_from(">IIIBBH", d, symtab[4] + i * 16)
             if shndx == idx and (st_info & 0xF) != 3:  # ignore the STT_SECTION symbol
-                still = True
-        if not still:
-            struct.pack_into(">I", d, shoff + idx * shentsize + 0x14, 0)
+                end = max(end, value + size)
+        # A section left with no defined symbols is emptied; one whose other
+        # objects all end before the first undefined one is cut back to
+        # there, so the extern objects' bytes at its tail leave the link.
+        if end <= first:
+            struct.pack_into(">I", d, shoff + idx * shentsize + 0x14, end)
     obj.write_bytes(d)
 
 
@@ -314,10 +243,11 @@ def main() -> int:
         # "extern:<name>" renames a TU-local object (e.g. an RTTI type-name
         # string) and turns it into an undefined reference: the target keeps
         # that object in another TU's section.
+        # The object is undefined under its own name before the rename, so
+        # an explicit definition of <name> in the same TU stays defined.
         if dst.startswith("extern:"):
             dst = dst[len("extern:"):]
-            externs.append(dst)
-            cmd.append(f"--globalize-symbol={src}")
+            externs.append(src)
             cmd.append(f"--redefine-sym={src}={dst}")
             continue
         # "global:<name>" also gives the renamed symbol global binding, for
@@ -336,6 +266,8 @@ def main() -> int:
         rsp = obj.with_name(obj.name + ".objcopy.rsp")
         rsp.write_text("\n".join(cmd[1:]) + "\n", encoding="utf-8")
         cmd = [cmd[0], f"@{rsp}"]
+    if externs:
+        make_undefined(obj, externs)
     try:
         subprocess.check_call(cmd)
     finally:
@@ -343,8 +275,6 @@ def main() -> int:
             rsp.unlink(missing_ok=True)
     if records is not None:
         restore_mw_symbol_attributes(obj, records)
-    if externs:
-        make_undefined(obj, externs)
     if actives:
         force_active(obj, actives)
     # "extab:syms" also pins the object symbols in the section (MWCC sometimes
@@ -356,7 +286,6 @@ def main() -> int:
             str(Path(__file__).resolve().parent / "postprocess_data_align4_keep_comment.py"),
             str(obj), section,
         ] + ([syms] if syms else []))
-    patch_memorymanager_timedfree_extab(obj)
     # Fakematch: functions moved into a declared .text order (tools/text_order.json,
     # tools/reorder_text.py). Runs before reorder_extab so the extab entries are
     # keyed by the final function names.

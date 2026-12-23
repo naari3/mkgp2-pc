@@ -6,11 +6,7 @@
 extern unsigned int g_tachometer_coinCount;
 extern unsigned int g_tachometer_displaySpeed;
 extern unsigned char g_tachometer_isInitialized;
-extern unsigned int g_tachometer_maxDisplaySpeed;
-extern unsigned int lbl_806D4E60;
-extern unsigned int lbl_806D4E64;
-extern unsigned int lbl_806D4E68;
-extern unsigned int lbl_806D4E70;
+extern float g_tachometer_maxDisplaySpeed;
 
 /* --- function index (1 fns, .text 0x800AB220..0x800AB324) ---
  * [  0] 0x800AB220 size:0x104   global Tachometer_UpdateDisplaySpeed
@@ -29,7 +25,6 @@ static inline int Tachometer_CoinSteps(void) {
     return (int)g_tachometer_coinCount > 15 ? 15 : (int)g_tachometer_coinCount;
 }
 #pragma exceptions on
-#pragma auto_inline off
 int Tachometer_UpdateDisplaySpeed(float speed, float maxSpeed) {
     float step;
     float display;
@@ -41,20 +36,19 @@ int Tachometer_UpdateDisplaySpeed(float speed, float maxSpeed) {
     if (maxSpeed > 0.0f && g_tachometer_isInitialized) {
         maxSpeed = step * (float)Tachometer_CoinSteps() + maxSpeed;
         if (maxSpeed > 0.0f) {
-            TACH_F(g_tachometer_maxDisplaySpeed) = maxSpeed;
+            g_tachometer_maxDisplaySpeed = maxSpeed;
         }
     }
     if (speed <= 0.0f) {
         TACH_F(g_tachometer_displaySpeed) = 0.0f;
     } else if (display <= 0.0f) {
         TACH_F(g_tachometer_displaySpeed) = 0.0f;
-    } else if (display >= TACH_F(g_tachometer_maxDisplaySpeed)) {
-        TACH_F(g_tachometer_displaySpeed) = TACH_F(g_tachometer_maxDisplaySpeed);
+    } else if (display >= g_tachometer_maxDisplaySpeed) {
+        TACH_F(g_tachometer_displaySpeed) = g_tachometer_maxDisplaySpeed;
     } else {
         TACH_F(g_tachometer_displaySpeed) = display;
     }
     return 1;
 }
-#pragma auto_inline reset
 #pragma exceptions reset
 

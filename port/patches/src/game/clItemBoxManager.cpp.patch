@@ -1,0 +1,75 @@
+--- a/src/game/clItemBoxManager.cpp
++++ b/src/game/clItemBoxManager.cpp
+@@ -169,3 +169,72 @@ clItemBoxManager::~clItemBoxManager()
+     clItemboxCheck_Destroy();
+ }
+ 
++#ifndef __MWERKS__
++/* PC port: MSL keeps one copy of the list code for every list of pointers
++ * (std::__list_deleter<const void *>), and the arcade program's other units
++ * call that copy by the names below, on their own list structs of the same
++ * layout (size, then the end node's prev and next; a node is prev, next,
++ * value). The port's <list> (port/compat/include/list) has no such shared
++ * part, so the four functions are written out here, in the unit that owns
++ * them in the arcade program, with the conventions the callers use after
++ * the build's rewrites: a struct result through a hidden first pointer, an
++ * iterator argument as the address of a copy. */
++extern "C" {
++void *Alloc(unsigned long size);
++void MemoryManager_TimedFree(void *p);
++struct PortListNode { PortListNode *prev, *next; const void *value; };
++struct PortList { unsigned long size; PortListNode *prev, *next; };
++struct PortListIter { PortListNode *node; };
++static PortListNode *PortListEnd(PortList *list) { return (PortListNode *)&list->prev; }
++
++void *DoublyLinkedList_Init(PortList *list)
++{
++    list->size = 0;
++    list->prev = list->next = PortListEnd(list);
++    return list;
++}
++
++void DoublyLinkedList_PushBefore(PortListIter *result, PortList *list, const PortListIter *pos, const void *const *value)
++{
++    PortListNode *n = (PortListNode *)Alloc(sizeof(PortListNode));
++    n->value = *value;
++    n->next = pos->node;
++    n->prev = pos->node->prev;
++    pos->node->prev->next = n;
++    pos->node->prev = n;
++    list->size++;
++    result->node = n;
++}
++
++void DoublyLinkedList_EraseRange(PortListIter *result, PortList *list, const PortListIter *first, const PortListIter *last)
++{
++    PortListNode *n = first->node;
++    PortListNode *end = last->node;
++    while (n != end) {
++        PortListNode *next = n->next;
++        n->prev->next = n->next;
++        n->next->prev = n->prev;
++        MemoryManager_TimedFree(n);
++        list->size--;
++        n = next;
++    }
++    result->node = end;
++}
++
++struct PortListKey { char op; const void *value; };
++void DoublyLinkedList_RemoveByKey(PortList *list, const PortListKey *key)
++{
++    PortListNode *n = list->next;
++    while (n != PortListEnd(list)) {
++        PortListNode *next = n->next;
++        if (n->value == key->value) {
++            n->prev->next = n->next;
++            n->next->prev = n->prev;
++            MemoryManager_TimedFree(n);
++            list->size--;
++        }
++        n = next;
++    }
++}
++}
++#endif

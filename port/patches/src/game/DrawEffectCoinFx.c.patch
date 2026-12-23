@@ -1,0 +1,31 @@
+--- a/src/game/DrawEffectCoinFx.c
++++ b/src/game/DrawEffectCoinFx.c
+@@ -80,7 +80,11 @@ extern int SoundMgr_CountActiveSEInstances(int sound);
+ 
+ extern void SoundMgr_PlaySE_Positional(int id, Vec pos, int a);
+ 
+-extern void SoundMgr_PlaySE_WithChannel(int sound, Vec position, int channel);
++/* PC port: the definition takes the position by address (MWCC passes a
++ * struct argument that way, so the two spellings are one call there). */
++extern void SoundMgr_PlaySE_WithChannel(int sound, const Vec *position, int channel);
++static inline void SoundMgr_PlaySE_WithChannel_ByValue(int sound, Vec position, int channel) { SoundMgr_PlaySE_WithChannel(sound, &position, channel); }
++#define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByValue
+ 
+ void SoundMgr_StopSE_OrSpecial(int id, int handle);
+ 
+@@ -90,9 +94,13 @@ extern void Mtx44_Scale_Uniform(float s, float dst[4][4], float src[4][4]);
+ 
+ extern void Matrix4_PreMultiplyRotX(float angle, float dst[4][4], float src[4][4]);
+ 
+-extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec v);
++extern void Mtx44_Translate(float dst[4][4], float src[4][4], const Vec *v);
++static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
++#define Mtx44_Translate Mtx44_Translate_ByValue
+ 
+-extern void Effect_SparkSpray_PlaceChildren(DrawEffect *effect, Vec position, float scale, float alpha);
++extern void Effect_SparkSpray_PlaceChildren(DrawEffect *effect, const Vec *position, float scale, float alpha);
++static inline void Effect_SparkSpray_PlaceChildren_ByValue(DrawEffect *effect, Vec position, float scale, float alpha) { Effect_SparkSpray_PlaceChildren(effect, &position, scale, alpha); }
++#define Effect_SparkSpray_PlaceChildren Effect_SparkSpray_PlaceChildren_ByValue
+ 
+ extern void Effect_SparkSprayCompound_Update(DrawEffect *effect);
+ 

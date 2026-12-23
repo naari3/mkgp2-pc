@@ -15,12 +15,13 @@
  * emits, so the units differ:
  *   CLCSPARTS_INLINE_SLOTS  the slots have inline empty bodies: the unit
  *                           emits the vtable and the slots weak
- *                           (clCSPartsPedal.cpp, clCSSceneTest.cpp).
+ *                           (clCSPartsPedal.cpp, clCSSceneTest.cpp,
+ *                           clCSSceneCardBrowse.cpp).
  *   CLCSPARTS_EXTERN_DTOR   the destructor is out of line, so the unit
  *                           emits neither the vtable nor the dtor
  *                           (anon_8021BC44Types.h users).
  *   CLCSPARTS_NO_CTOR       no inline constructor; the unit defines its own
- *                           (ResultFx.c builds it from its .sdata2 labels).
+ *                           (ResultFx.cpp builds it from its .sdata2 labels).
  */
 struct clCSPartsInerface {
     int obj;                 /* sprite layer (SetLayer) */

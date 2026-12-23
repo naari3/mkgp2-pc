@@ -1,54 +1,15 @@
 #include "game/types/RaceHud_support.h"
-extern "C" {
-extern const float taRankCurve[263] = {
-    1.0f, 0.7f, 0.9f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f,
-    83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f,
-    83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f,
-    83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f,
-    0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f,
-    83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f,
-    83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f,
-    83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f,
-    83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f,
-    83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f,
-    83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 37.0f,
-    75.0f, 113.0f, 151.0f, 189.0f, 227.0f, 265.0f, 303.0f
-};
-}
+#include "game/speed_curves.h"
+/* Eight row heights nothing reads (38 apart). */
+static const float sUnusedRowY[8] = { 37.0f, 75.0f, 113.0f, 151.0f, 189.0f, 227.0f, 265.0f, 303.0f };
 #include "game/CSParts.h"
-
 
 #include "game/types/clResultTask.h"
 
 /* clCSPartsGoal (types/clCSPartsGoal.h) under another name: this unit's
  * `new` must see no class operator delete, or the constructor's EH cleanup
  * calls a weak clCTaskInterface::operator delete the target does not have. */
-struct CountText {
-    char pad0[0x1C];
-    CountText(int layer, int flag);
-};
-
+#include "game/types/clCSPartsGoal.h"
 
 #include "game/types/clCSPartsMsgWindow.h"
 struct clCSPartsAppearGhost;
@@ -61,20 +22,18 @@ struct clCSPartsAppearGhost;
 
 struct clCSPartsAppearGhost : clCSPartsMsgWindow {
     clCSPartsAppearGhost() : clCSPartsMsgWindow() {}
-    virtual void m20();
-    virtual ~clCSPartsAppearGhost();
-    void PrintClassNames();
-};
-
-
-
-
-inline bool Countdown_IsDone(Countdown *c) {
-    if (c->delay > 0) {
-        return 0;
+    virtual void DrawMessage() {
+        Put(0x580, 0, 134.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+        if (isJapanese() == 1) {
+            Print(-212.0f, -52.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, "Staff ghost car");
+            Print(-212.0f, -22.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, "     is available !");
+        } else {
+            Print(-212.0f, -52.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, "スタッフゴーストが出現");
+            Print(-212.0f, -22.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, "するようになりました！");
+        }
     }
-    return c->state <= 0;
-}
+    virtual ~clCSPartsAppearGhost();
+};
 
 #include "game/types/TaEntry.h"
 
@@ -86,7 +45,7 @@ inline void *StrTitle_GetInstance() {
 }
 
 inline unsigned char clCSResultTA_Pressed(int mask) {
-    return InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(mask);
+    return InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(mask);
 }
 
 inline void clCSResultTA_DrawRank(clCSResultTA *self, float a) {
@@ -94,8 +53,8 @@ inline void clCSResultTA_DrawRank(clCSResultTA *self, float a) {
     float t;
     LUT_Sin12Bit(3.0f * self->blinkT);
     if (self->slideT > 10.0f) {
-        t = Saturate_Double((self->slideT - 10.0f) / 25.0f, 0.0f, 1.0f);
-        Draw2D_SpriteRGBA(self->layer, 173.0f - 320.0f * (1.0f - t), 112.0f, 1.0f, 1.0f, 1.0f, a, 0x9A4, 0);
+        t = 1.0f - Saturate_Double((self->slideT - 10.0f) / 25.0f, 0.0f, 1.0f);
+        Draw2D_SpriteRGBA(self->layer, 173.0f - 320.0f * t, 112.0f, 1.0f, 1.0f, 1.0f, a, 0x9A4, 0);
     }
     for (i = 0; i < 9; i++) {
         if (!(self->slideT < 10.0f + 2.0f * (float)i)) {
@@ -119,56 +78,19 @@ inline void clCSResultTA_DrawRank(clCSResultTA *self, float a) {
     self->gauge->Draw();
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-void clCSPartsAppearGhost::m20() {
-    Put(0x580, 0, 134.0f, lbl_806D7D68, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60);
-    if (isJapanese() == 1) {
-        Print(-212.0f, -52.0f, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, "Staff ghost car");
-        Print(-212.0f, -22.0f, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, "     is available !");
-    } else {
-        Print(-212.0f, -52.0f, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, "スタッフゴーストが出現");
-        Print(-212.0f, -22.0f, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, lbl_806D7D60, "するようになりました！");
-    }
-}
-
-/* fakematch: uncalled diagnostic member places the shared class-name pool,
- * following clLineManager::PrintLines. */
-extern "C" int printf(const char *, ...);
-void clCSPartsAppearGhost::PrintClassNames() {
-    printf("clCSPartsAppearGhost");
-    printf("clCSPartsInerface");
-    printf("clCSPartsMsgWindow");
-}
-
 #pragma use_lmw_stmw on
 clCSResultTA::clCSResultTA(int ly, int id) : clCTaskInterface(id) {
     int i;
     layer = ly;
-    timer = lbl_806D7D68;
-    slideT = lbl_806D7D68;
-    blinkT = lbl_806D7D68;
+    timer = 0.0f;
+    slideT = 0.0f;
+    blinkT = 0.0f;
     state = 0;
     time = g_totalRaceTime;
-    f30 = lbl_806D7E00;
+    f30 = (-1.0f);
     rank = TaRecord_GetLastInsertedRank();
-    noRecord = fn_80169DF0();
-    ghostAppeared = RoundResult_GetInstance()[1];
+    noRecord = Card_IsCardInReader();
+    ghostAppeared = RoundResult_GetInstance()->firstClear;
     ghostMsg = 0;
     for (i = 0; i < 6; i++) {
         name[i] = 0;
@@ -179,14 +101,14 @@ clCSResultTA::clCSResultTA(int ly, int id) : clCTaskInterface(id) {
         digits[i]->SetLayer(ly);
         digits[i]->Start();
     }
-    text = new CountText(ly, 0);
+    text = new clCSPartsGoal(ly, 0);
     gauge = new clCSPartsResultStage;
     f64 = 0;
     gauge->SetLayer(ly);
     box = new SpritePairOwner(0x74, -1, 0x1872, -1, 4);
     SpritePairOwner_Reset(box);
-    SpritePairOwner_SetFrontPos(box, 286.0f, 454.0f);
-    SpritePairOwner_SetFrontHandlePos(box, 345.0f, 450.0f);
+    box->SetFrontPos(286.0f, 454.0f);
+    box->SetFrontHandlePos(345.0f, 450.0f);
     f6C = 0;
     StrPcb_ClearStatusBits(StrPcb_GetInstance(), 4);
     StrPcb_ClearStatusBits(StrPcb_GetInstance(), 8);
@@ -196,7 +118,7 @@ clCSResultTA::clCSResultTA(int ly, int id) : clCTaskInterface(id) {
 clCSResultTA::~clCSResultTA() {
     int i;
     StrPcb_ClearStatusBits(StrPcb_GetInstance(), 4);
-    if (text != 0) ((VObjC *)text)->vC();
+    if (text != 0) text->Finish();
     delete gauge;
     SpritePairOwner_dtor(box, 1);
     if (ghostMsg != 0) delete ghostMsg;
@@ -218,10 +140,10 @@ void clCSResultTA::Update() {
         clCSResultTA_DrawRank(self, 1.0f);
         if (145.0f == self->timer) {
             StrPcb_SetStatusBits(StrPcb_GetInstance(), 4, 0);
-            SpritePairOwner_FadeIn(self->box);
+            self->box->FadeIn();
         }
         if ((self->timer += 1.0f) >= 450.0f || (self->timer > 145.0f && (clCSResultTA_Pressed(0x100) || clCSResultTA_Pressed(0x2000)))) {
-            SpritePairOwner_FadeOut(self->box);
+            self->box->FadeOut();
             self->timer = 0.0f;
             self->finishState = 1;
             self->state = 5;
@@ -292,8 +214,8 @@ void clCSResultTA::Update() {
             int ra;
             int rb;
             if (get_title_result(p, &ra, &rb, 0)) {
-                e->titleA = ra;
-                e->titleB = rb;
+                e->title = ra;
+                e->titleCount = rb;
             }
         }
         self->state = 4;
@@ -335,8 +257,8 @@ void clCSResultTA::Update() {
     }
     SpritePairOwner_Tick(self->box);
     if (self->text != 0) {
-        if (Countdown_IsDone((Countdown *)self->text)) {
-            ((VObjC *)self->text)->v10();
+        if (self->text->CanUpdate()) {
+            self->text->Update();
         }
     }
     if (self->ghostMsg != 0) {
@@ -346,10 +268,10 @@ void clCSResultTA::Update() {
 }
 
 void clCSResultTA::Draw() {
-    SpritePairOwner_Draw(box);
+    box->Draw();
     if (text != 0) {
-        if (Countdown_Tick((Countdown *)text)) {
-            ((VObjC *)text)->v14();
+        if (text->CanDraw()) {
+            text->Draw();
         }
     }
     if (ghostMsg != 0) {

@@ -3,17 +3,17 @@
 #include "game/KartChoiceOwnerPrivate.h"
 #include "game/types/clCDispInterface.h"
 
-/* Face-rank display. Legacy callers still use KartChoiceOwner's layout view. */
+/* Face-rank display: the player's face icon with its rank / reaction mark. */
 struct clFRnkDisp : clCDispInterface {
     virtual ~clFRnkDisp();
     virtual void Update();
     virtual void Draw();
     virtual void Request();
     int layer, phase, choice;
-    ChoiceChild *child;
-    ChoiceOther *other;
+    clFaceRank *child;
+    clFaceEffect *other;
     VHolder<clFloatCounter> fade, scale;
-    ChoiceRender *render;
+    KartDriver *render;
     int state, selected;
     float x, y, vx, vy;
     clFRnkDisp(int);

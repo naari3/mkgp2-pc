@@ -4,31 +4,24 @@ C_REGION_BEGIN
  * 0x8014219C..0x8014388C: podium pose effect. A camera fly-in over a stage
  * model with up to six posed character models (PoseChar). Vtable
  * clCSPartsPlatform uses the canonical CSParts base. The compiler emits its
- * __vt__9clCGameKP (__vt__17clCSPartsPlatform), base list and RTTI. Two shared
- * prop models (s_propA/s_propB) are reference-counted across PoseChars and
+ * vtable (__vt__17clCSPartsPlatform), base list and RTTI. Two shared
+ * prop models (g_podiumPropA/g_podiumPropB) are reference-counted across PoseChars and
  * have their matrices copied from character joints each frame.
+ * Built with -inline deferred, so the functions stand in reverse text order:
+ * the RTTI names are made when the first member function is read, before the
+ * file names the constructor and Spawn pool when they are generated.
  */
 #include "game/types/size_t.h"
 C_REGION_END
 #pragma cplusplus on
+#include "game/miyazakishare/DListUtil.h"
 
 typedef float Mtx[3][4];
 typedef float (*MtxPtr)[4];
 
 #include "game/types/Vec3.h"
 
-struct JObj {
-    unsigned char pad0[0x8];
-    JObj *next;
-    JObj *parent;
-    JObj *child;
-    unsigned int flags;
-    unsigned char pad18[4];
-    float rotX, rotY, rotZ, rotW;
-    float scaleX, scaleY, scaleZ;
-    Vec3 translate;
-    Mtx mtx;
-};
+#include "game/types/HSD_JObj.h"
 
 #include "game/types/clNormal3D.h"
 
@@ -40,47 +33,92 @@ struct SceneModel {
 };
 
 
-void *operator new(size_t);
-void operator delete(void *);
 
 extern "C" {
-extern const char *PodiumPose_data_8048ED58[6];
-extern const char *PodiumPose_data_8048ED70[13];
-extern const char *PodiumPose_data_8048EDA4[13];
-extern clNormal3D *PodiumPose_bss_806D1568;
-extern clNormal3D *PodiumPose_bss_806D156C;
-extern JObj *PodiumPose_bss_806D1570;
-extern JObj *PodiumPose_bss_806D1574;
-extern int PodiumPose_bss_806D1578;
+extern const char lbl_806D7A18[];
+extern const char lbl_806D7A20[];
+extern const char lbl_806D7A28[];
+extern const char lbl_806D7A30[];
+extern const char lbl_806D7A38[];
+extern const char lbl_806D7A40[];
+extern const char lbl_806D7A48[];
+extern const char lbl_806D7A50[];
+extern const char lbl_806D7A58[];
+extern const char lbl_806D7A60[];
+extern const char lbl_806D7A68[];
+extern const char lbl_806D7A70[];
+extern const char lbl_80360BB4[0x9];
+const char *g_ceremonyJointNames[6] = {
+    "ceremony_take2_1_joint",
+    "ceremony_take2_2_joint",
+    "ceremony_take2_3_joint",
+    "ceremony_take2_4_joint",
+    "ceremony_take2_5_joint",
+    "ceremony_take2_6_joint",
+};
+const char *g_podiumSetModelFiles[13] = {
+    "mario_set.dat",
+    "luigi_set.dat",
+    "wario_set.dat",
+    "peach_set.dat",
+    "koopa_set.dat",
+    "kinopio_set.dat",
+    "donkey_set.dat",
+    "yoshi_set.dat",
+    "pacman_set.dat",
+    "mspacman_set.dat",
+    "monster_set.dat",
+    "waluigi_set.dat",
+    "mametch_set.dat",
+};
+const char *g_podiumCharacterNames[13] = {
+    lbl_806D7A18,
+    lbl_806D7A20,
+    lbl_806D7A28,
+    lbl_806D7A30,
+    lbl_806D7A38,
+    lbl_806D7A40,
+    lbl_806D7A48,
+    lbl_806D7A50,
+    lbl_806D7A58,
+    lbl_80360BB4,
+    lbl_806D7A60,
+    lbl_806D7A68,
+    lbl_806D7A70,
+};
+clNormal3D *g_podiumPropA;
+clNormal3D *g_podiumPropB;
+HSD_JObj *g_podiumPropJointA;
+HSD_JObj *g_podiumPropJointB;
+int g_podiumPropRefs;
 
 extern const char lbl_806D7AA0[7]; /* lbl_806D7AA0 */
 extern const char lbl_806D7AA8[5]; /* "jobj" */
 extern const char lbl_806D7AC0[4]; /* "mtx" */
 extern void __assert(const char *file, int line, const char *expr);
-extern void HSD_JObjSetupMatrixSub(JObj *jobj);
-extern void HSD_JObjSetMtxDirtySub(JObj *jobj);
-extern void HSD_JObjSetFlagsAll(JObj *jobj, unsigned int flags);
-extern JObj *ResolveJointByName(void *model, const char *name);
-extern JObj *Archive_GetRootJObj(void *model);
+extern void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
+extern void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
+extern void HSD_JObjSetFlagsAll(HSD_JObj *jobj, unsigned int flags);
+extern HSD_JObj *ResolveJointByName(void *model, const char *name);
+extern HSD_JObj *Archive_GetRootJObj(void *model);
 extern void Object_RenderJObjTree(void *model, int mask);
-extern void Object_RenderJObjEx(void *model, JObj *jobj, int mask);
+extern void Object_RenderJObjEx(void *model, HSD_JObj *jobj, int mask);
 extern void Object_DtorWithGXSync(void *model, int flag);
 extern void Object_SetJObjScaleXYZ(void *model, float x, float y, float z);
 extern void Object_SetJObjPositionVec(void *model, Vec3 *pos);
 extern void JObj_SetRotationQuat(void *model, float x, float y, float z);
-extern void Object_SetField8_AndDirty(void *model, float frame);
-extern void Object_JObjUpdate_be4(void *model, int flags);
+extern void Object_SetAnimFrame(void *model, float frame);
+extern void Object_ClearJObjFlagsAll(void *model, int flags);
 extern void clNormal3D_Exec(void *model);
 extern void clNormal3D_SetFlags(void *model, unsigned int set, unsigned int clear);
-extern void clNormal3D_SetScale(void *model, float b, int a, float c, float d, float e);
+extern void clNormal3D_SetAnimLoop(void *model, float b, int a, float c, float d, float e);
 extern void LObjList_ApplyForCObj(SceneModel *list);
 extern void LObjList_Destroy(SceneModel *list, int flag);
 extern void CObj_DebugVizPathFlush(clCamera *cam);
-extern void CObj_LoadProjMatrix(clCamera *cam, Vec3 *v);
-extern void CObj_ApplyScissor(clCamera *cam, Vec3 *v);
+extern void CObj_GetEyePosition(clCamera *cam, Vec3 *v);
+extern void CObj_GetInterest(clCamera *cam, Vec3 *v);
 extern void CObj_LoadIntoGX(clCamera *cam, Vec3 *v);
 extern void CObj_ApplyViewport(clCamera *cam, Vec3 *v);
-extern void Curve_SinArcPoint(Vec3 *a, Vec3 *b, Vec3 *c, Vec3 *out, float t);
 extern float Sinf_LUT_Wrap(float deg);
 extern int sprintf(char *buf, const char *fmt, ...);
 extern void PSMTXCopy(const Mtx src, Mtx dst);
@@ -89,15 +127,9 @@ extern void PSMTXScale(Mtx m, float x, float y, float z);
 extern void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
 }
 
-#define s_propA PodiumPose_bss_806D1568
-#define s_propB PodiumPose_bss_806D156C
-#define s_jointA PodiumPose_bss_806D1570
-#define s_jointB PodiumPose_bss_806D1574
-#define s_propRef PodiumPose_bss_806D1578
 
-extern "C" const volatile float lbl_806D7A88;
 
-static inline unsigned char JObjMtxIsDirty(JObj *jobj) {
+static inline unsigned char JObjMtxIsDirty(HSD_JObj *jobj) {
     unsigned char result;
     if (!jobj) {
         __assert(lbl_806D7AA0, 0x25D, lbl_806D7AA8);
@@ -109,7 +141,7 @@ static inline unsigned char JObjMtxIsDirty(JObj *jobj) {
     return result;
 }
 
-static inline void JObjSetupMatrix(JObj *jobj) {
+static inline void JObjSetupMatrix(HSD_JObj *jobj) {
     if (!jobj) {
         return;
     }
@@ -118,7 +150,7 @@ static inline void JObjSetupMatrix(JObj *jobj) {
     }
 }
 
-static inline MtxPtr JObjGetMtxPtr(JObj *jobj) {
+static inline MtxPtr JObjGetMtxPtr(HSD_JObj *jobj) {
     if (!jobj) {
         __assert(lbl_806D7AA0, 0x47C, lbl_806D7AA8);
     }
@@ -126,13 +158,13 @@ static inline MtxPtr JObjGetMtxPtr(JObj *jobj) {
     return jobj->mtx;
 }
 
-static inline void JObjSetMtxDirty(JObj *jobj) {
+static inline void JObjSetMtxDirty(HSD_JObj *jobj) {
     if (jobj && !JObjMtxIsDirty(jobj)) {
         HSD_JObjSetMtxDirtySub(jobj);
     }
 }
 
-static inline void JObjCopyMtx(JObj *jobj, MtxPtr mtx) {
+static inline void JObjCopyMtx(HSD_JObj *jobj, MtxPtr mtx) {
     if (!jobj) {
         __assert(lbl_806D7AA0, 0x495, lbl_806D7AA8);
     }
@@ -144,47 +176,47 @@ static inline void JObjCopyMtx(JObj *jobj, MtxPtr mtx) {
     JObjSetMtxDirty(jobj);
 }
 
-static inline float JObjGetScaleX(JObj *jobj) {
+static inline float JObjGetScaleX(HSD_JObj *jobj) {
     if (!jobj) {
         __assert(lbl_806D7AA0, 0x383, lbl_806D7AA8);
     }
-    return jobj->scaleX;
+    return jobj->scale.x;
 }
 
-static inline float JObjGetScaleY(JObj *jobj) {
+static inline float JObjGetScaleY(HSD_JObj *jobj) {
     if (!jobj) {
         __assert(lbl_806D7AA0, 0x38F, lbl_806D7AA8);
     }
-    return jobj->scaleY;
+    return jobj->scale.y;
 }
 
-static inline float JObjGetScaleZ(JObj *jobj) {
+static inline float JObjGetScaleZ(HSD_JObj *jobj) {
     if (!jobj) {
         __assert(lbl_806D7AA0, 0x39B, lbl_806D7AA8);
     }
-    return jobj->scaleZ;
+    return jobj->scale.z;
 }
 
-static inline JObj *JObjGetParent(JObj *jobj) {
+static inline HSD_JObj *JObjGetParent(HSD_JObj *jobj) {
     return !jobj ? 0 : jobj->parent;
 }
 
-static inline void JObjGetTranslation(JObj *jobj, Vec3 *t) {
+static inline void JObjGetTranslation(HSD_JObj *jobj, Vec3 *t) {
     if (!jobj) {
         __assert(lbl_806D7AA0, 0x3E4, lbl_806D7AA8);
     }
     *t = jobj->translate;
 }
 
-static inline float JObjGetRotationY(JObj *jobj) {
+static inline float JObjGetRotationY(HSD_JObj *jobj) {
     if (!jobj) {
         __assert(lbl_806D7AA0, 0x2FA, lbl_806D7AA8);
     }
-    return jobj->rotY;
+    return jobj->rotate.y;
 }
 
 /* Inverse of the accumulated joint scale, so a prop keeps its own size. */
-static inline void InvWorldScale(JObj *jobj, Mtx m) {
+static inline void InvWorldScale(HSD_JObj *jobj, Mtx m) {
     if (jobj) {
         float sx, sy, sz;
         sx = sy = sz = 1.0f;
@@ -207,52 +239,17 @@ static inline void InvWorldScale(JObj *jobj, Mtx m) {
  * scale table (+0x164), the joint-name format table (+0x2B4) and the two
  * prop file names (+0x384/+0x394) from the section start, so they are statics.
  * A C ctor draft that is 13 FPR instructions off is in the gave_up notes. */
-extern "C" {
-extern const char lbl_803608D0[0x17] = "ceremony_take2_1_joint";
-extern const char lbl_803608E8[0x17] = "ceremony_take2_2_joint";
-extern const char lbl_80360900[0x17] = "ceremony_take2_3_joint";
-extern const char lbl_80360918[0x17] = "ceremony_take2_4_joint";
-extern const char lbl_80360930[0x17] = "ceremony_take2_5_joint";
-extern const char lbl_80360948[0x17] = "ceremony_take2_6_joint";
-extern const char lbl_80360960[0xE] = "mario_set.dat";
-extern const char lbl_80360970[0xE] = "luigi_set.dat";
-extern const char lbl_80360980[0xE] = "wario_set.dat";
-extern const char lbl_80360990[0xE] = "peach_set.dat";
-extern const char lbl_803609A0[0xE] = "koopa_set.dat";
-extern const char lbl_803609B0[0x10] = "kinopio_set.dat";
-extern const char lbl_803609C0[0xF] = "donkey_set.dat";
-extern const char lbl_803609D0[0xE] = "yoshi_set.dat";
-extern const char lbl_803609E0[0xF] = "pacman_set.dat";
-extern const char lbl_803609F0[0x11] = "mspacman_set.dat";
-extern const char lbl_80360A04[0x10] = "monster_set.dat";
-extern const char lbl_80360A14[0x10] = "waluigi_set.dat";
-extern const char lbl_80360A24[0x10] = "mametch_set.dat";
-}
 static const float sPoseScale[13] = {
     0.9f, 0.9f, 0.9f, 0.9f, 1.0f, 1.0f, 1.0f, 0.9f, 0.9f, 0.9f, 1.0f, 0.87f, 1.0f,
 };
-extern "C" {
-extern const char lbl_80360A68[0x13] = "chara_%s_1st_joint";
-extern const char lbl_80360A7C[0x13] = "chara_%s_2st_joint";
-extern const char lbl_80360A90[0x13] = "chara_%s_3st_joint";
-extern const char lbl_80360AA4[0x15] = "chara_%s_other_joint";
-extern const char lbl_80360ABC[0x17] = "chara_1st_l_hand_joint";
-extern const char lbl_80360AD4[0x17] = "chara_1st_r_hand_joint";
-extern const char lbl_80360AEC[0x17] = "chara_2st_l_hand_joint";
-extern const char lbl_80360B04[0x17] = "chara_2st_r_hand_joint";
-extern const char lbl_80360B1C[0x17] = "chara_3st_l_hand_joint";
-extern const char lbl_80360B34[0x17] = "chara_3st_r_hand_joint";
-extern const char lbl_80360B4C[0x19] = "chara_other_l_hand_joint";
-extern const char lbl_80360B68[0x19] = "chara_other_r_hand_joint";
-}
 static const char *const sPoseJointFmt[12] = {
-    lbl_80360A68, lbl_80360A7C, lbl_80360A90, lbl_80360AA4,
-    lbl_80360ABC, lbl_80360AD4, lbl_80360AEC, lbl_80360B04,
-    lbl_80360B1C, lbl_80360B34, lbl_80360B4C, lbl_80360B68,
+    "chara_%s_1st_joint", "chara_%s_2st_joint", "chara_%s_3st_joint", "chara_%s_other_joint",
+    "chara_1st_l_hand_joint", "chara_1st_r_hand_joint", "chara_2st_l_hand_joint", "chara_2st_r_hand_joint",
+    "chara_3st_l_hand_joint", "chara_3st_r_hand_joint", "chara_other_l_hand_joint", "chara_other_r_hand_joint",
 };
 extern "C" {
 extern const char lbl_80360BB4[0x9] = "mspacman";
-extern const Vec3 PodiumPose_rodata_80360BC0[6] = {
+extern const Vec3 g_podiumCamEyeAt[6] = {
     {0.0f, 20.0f, 36.5f},
     {0.0f, 13.0f, -28.0f},
     {-0.0f, 4.197254f, 43.202705f},
@@ -260,7 +257,43 @@ extern const Vec3 PodiumPose_rodata_80360BC0[6] = {
     {0.0f, 3.0f, 64.57f},
     {0.0f, 13.0f, -28.0f},
 };
-extern const int PodiumPose_rodata_80360C08[5] = {40, 140, 0, 40, 10};
+extern const int g_podiumCamPhaseFrames[5] = {40, 140, 0, 40, 10};
+}
+
+/* The trophy and flower props are shared by every posed character. */
+static inline void PodiumProps_Acquire(void) {
+    if (g_podiumPropRefs == 0) {
+        g_podiumPropA = 0;
+        g_podiumPropB = 0;
+        g_podiumPropJointA = 0;
+        g_podiumPropJointB = 0;
+        g_podiumPropA = new clNormal3D("trpy_hanyou.dat", 0);
+        g_podiumPropB = new clNormal3D("flower.dat", 0);
+        if (g_podiumPropA) {
+            g_podiumPropJointA = Archive_GetRootJObj(g_podiumPropA);
+        }
+        if (g_podiumPropB) {
+            g_podiumPropJointB = Archive_GetRootJObj(g_podiumPropB);
+        }
+    }
+    ++g_podiumPropRefs;
+}
+
+static inline void PodiumProps_Release(void) {
+    if (g_podiumPropRefs > 0) {
+        if (--g_podiumPropRefs == 0) {
+            if (g_podiumPropA) {
+                Object_DtorWithGXSync(g_podiumPropA, 1);
+            }
+            if (g_podiumPropB) {
+                Object_DtorWithGXSync(g_podiumPropB, 1);
+            }
+            g_podiumPropA = 0;
+            g_podiumPropB = 0;
+            g_podiumPropJointA = 0;
+            g_podiumPropJointB = 0;
+        }
+    }
 }
 
 struct PoseChar {
@@ -269,30 +302,17 @@ struct PoseChar {
     Vec3 pos;
     Vec3 rot;
     clNormal3D *model;
-    JObj *head;
-    JObj *propJointB;
-    JObj *propJointA;
+    HSD_JObj *head;
+    HSD_JObj *propJointB;
+    HSD_JObj *propJointA;
     float frame;
 
-    PoseChar(int kind, int mode, const Vec3 *pos, Vec3 *rot, float *scale);
+    PoseChar(int kind, int mode, const Vec3 *pos, const Vec3 *rot, float *scale);
     ~PoseChar() {
         if (model) {
             Object_DtorWithGXSync(model, 1);
         }
-        if (s_propRef > 0) {
-            if (--s_propRef == 0) {
-                if (s_propA) {
-                    Object_DtorWithGXSync(s_propA, 1);
-                }
-                if (s_propB) {
-                    Object_DtorWithGXSync(s_propB, 1);
-                }
-                s_propA = 0;
-                s_propB = 0;
-                s_jointA = 0;
-                s_jointB = 0;
-            }
-        }
+        PodiumProps_Release();
     }
     void DrawScaled();
     void Draw();
@@ -300,43 +320,229 @@ struct PoseChar {
 
 #include "game/types/clCSPartsPlatform.h"
 
-/* fakematch (pool order): this uncalled diagnostic member places RTTI names and
- * resource filenames in the original shared string pool (clLineManager precedent). */
-extern "C" void DebugPrintf(const char *, ...);
-void clCSPartsPlatform::PoolNames() {
-    DebugPrintf("clCSPartsPlatform");
-    DebugPrintf("clCSPartsInerface");
-    DebugPrintf("ceremony.dat");
-    DebugPrintf("trpy_hanyou.dat");
-    DebugPrintf("flower.dat");
+void clCSPartsPlatform::Start() {
+    started = 1;
 }
 
-int clCSPartsPlatform::IsDone() {
-    return (state == 5) ? 1 : 0;
+PoseChar::PoseChar(int kind, int mode, const Vec3 *pos, const Vec3 *rot, float *scale)
+{
+    char nameA[32];
+    char nameB[32];
+    char nameC[32];
+    char nameD[32];
+    float s;
+
+    PodiumProps_Acquire();
+    this->kind = kind;
+    this->mode = mode;
+    this->pos.x = pos->x;
+    this->pos.y = pos->y;
+    this->pos.z = pos->z;
+    this->rot.x = rot->x;
+    this->rot.y = rot->y;
+    this->rot.z = rot->z;
+    model = 0;
+    head = 0;
+    propJointB = 0;
+    propJointA = 0;
+    frame = 0.0f;
+    if (this->kind < 0 || this->kind >= 13) {
+        return;
+    }
+    s = *scale * sPoseScale[this->kind];
+    model = new clNormal3D(g_podiumSetModelFiles[this->kind], 0);
+    Object_SetJObjScaleXYZ(model, s, s, s);
+    clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    sprintf(nameA, sPoseJointFmt[0], g_podiumCharacterNames[kind]);
+    sprintf(nameB, sPoseJointFmt[2], g_podiumCharacterNames[kind]);
+    sprintf(nameC, sPoseJointFmt[1], g_podiumCharacterNames[kind]);
+    sprintf(nameD, sPoseJointFmt[3], g_podiumCharacterNames[kind]);
+    if (this->mode == 0) {
+        head = ResolveJointByName(model, nameA);
+        propJointB = ResolveJointByName(model, sPoseJointFmt[4]);
+        propJointA = ResolveJointByName(model, sPoseJointFmt[5]);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameB), 0x10);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameC), 0x10);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameD), 0x10);
+    } else if (this->mode == 1) {
+        head = ResolveJointByName(model, nameB);
+        propJointB = ResolveJointByName(model, sPoseJointFmt[8]);
+        propJointA = ResolveJointByName(model, sPoseJointFmt[9]);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameA), 0x10);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameC), 0x10);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameD), 0x10);
+    } else if (this->mode == 2) {
+        head = ResolveJointByName(model, nameC);
+        propJointB = ResolveJointByName(model, sPoseJointFmt[6]);
+        propJointA = ResolveJointByName(model, sPoseJointFmt[7]);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameA), 0x10);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameB), 0x10);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameD), 0x10);
+    } else {
+        head = ResolveJointByName(model, nameD);
+        propJointB = ResolveJointByName(model, sPoseJointFmt[10]);
+        propJointA = ResolveJointByName(model, sPoseJointFmt[11]);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameA), 0x10);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameB), 0x10);
+        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameC), 0x10);
+    }
 }
 
-void clCSPartsPlatform::Render() {
-    JObj *root;
-    JObj *front;
-    JObj *back;
+void PoseChar::Draw() {
+    Mtx m;
+    Mtx s;
+
+    if (kind < 0 || kind >= 13) {
+        return;
+    }
+    if (kind == 12) {
+        DrawScaled();
+        return;
+    }
+    Object_RenderJObjTree(model, 7);
+    if (mode == 0 && g_podiumPropJointA && propJointA) {
+        PSMTXCopy(JObjGetMtxPtr(propJointA), m);
+        if (kind == 5) {
+            PSMTXIdentity(s);
+            PSMTXScale(s, 0.7f, 0.7f, 0.7f);
+            PSMTXConcat(m, s, m);
+        }
+        JObjCopyMtx(g_podiumPropJointA, m);
+        Object_RenderJObjTree(g_podiumPropA, 7);
+    }
+    if (mode == 1 && g_podiumPropJointB && propJointA) {
+        JObjCopyMtx(g_podiumPropJointB, JObjGetMtxPtr(propJointA));
+        Object_RenderJObjTree(g_podiumPropB, 7);
+    }
+    if ((mode == 0 || mode == 2) && g_podiumPropJointB && propJointB) {
+        JObjCopyMtx(g_podiumPropJointB, JObjGetMtxPtr(propJointB));
+        Object_RenderJObjTree(g_podiumPropB, 7);
+    }
+}
+
+void PoseChar::DrawScaled() {
+    Mtx a;
+    Mtx b;
+
+    Object_RenderJObjTree(model, 7);
+    if ((mode == 0 || mode == 1) && propJointA) {
+        InvWorldScale(propJointA, a);
+        a[0][0] *= 0.7f;
+        a[1][1] *= 0.7f;
+        a[2][2] *= 0.7f;
+        PSMTXConcat(JObjGetMtxPtr(propJointA), a, a);
+    }
+    if ((mode == 0 || mode == 2) && propJointB) {
+        InvWorldScale(propJointB, b);
+        b[0][0] *= 0.7f;
+        b[1][1] *= 0.7f;
+        b[2][2] *= 0.7f;
+        PSMTXConcat(JObjGetMtxPtr(propJointB), b, b);
+    }
+    if (mode == 0 && g_podiumPropJointA && propJointA) {
+        JObjCopyMtx(g_podiumPropJointA, a);
+        Object_RenderJObjTree(g_podiumPropA, 7);
+    }
+    if (mode == 1 && g_podiumPropJointB && propJointA) {
+        JObjCopyMtx(g_podiumPropJointB, a);
+        Object_RenderJObjTree(g_podiumPropB, 7);
+    }
+    if ((mode == 0 || mode == 2) && g_podiumPropJointB && propJointB) {
+        JObjCopyMtx(g_podiumPropJointB, b);
+        Object_RenderJObjTree(g_podiumPropB, 7);
+    }
+}
+
+clCSPartsPlatform::clCSPartsPlatform(unsigned char setCam) {
+    started = 0;
+    timer = 0;
+    state = 0;
+    stage = 0;
+    cam = 0;
+    lights = 0;
+    chars[0] = 0;
+    chars[1] = 0;
+    chars[2] = 0;
+    chars[3] = 0;
+    chars[4] = 0;
+    chars[5] = 0;
+    stage = new clNormal3D("ceremony.dat", 0);
+    Object_ClearJObjFlagsAll(stage, 0x10);
+    clNormal3D_SetFlags(stage, 0x40000000, 0);
+    clNormal3D_SetAnimLoop(stage, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    cam = new clCamera("ceremony.dat");
+    lights = new SceneModel("ceremony.dat", 1);
+    if (setCam == 1) {
+        Vec3 v;
+        v.x = g_podiumCamEyeAt[0].x;
+        v.y = g_podiumCamEyeAt[0].y;
+        v.z = g_podiumCamEyeAt[0].z;
+        CObj_LoadIntoGX(cam, &v);
+        v.x = g_podiumCamEyeAt[1].x;
+        v.y = g_podiumCamEyeAt[1].y;
+        v.z = g_podiumCamEyeAt[1].z;
+        CObj_ApplyViewport(cam, &v);
+    }
+}
+
+clCSPartsPlatform::~clCSPartsPlatform() {
     int i;
 
-    if (cam->Ready()) {
-        LObjList_ApplyForCObj(lights);
-        CObj_DebugVizPathFlush(cam);
-        root = Archive_GetRootJObj(stage);
-        front = !root ? 0 : root->child;
-        back = !front ? 0 : front->next;
-        Object_RenderJObjTree(stage, 1);
-        Object_RenderJObjEx(stage, back, 6);
-        for (i = 5; i >= 0; i--) {
-            if (chars[i]) {
-                chars[i]->Draw();
-            }
+    Object_DtorWithGXSync(stage, 1);
+    delete cam;
+    LObjList_Destroy(lights, 1);
+    for (i = 0; i < 6; i++) {
+        if (chars[i]) {
+            delete chars[i];
         }
-        Object_RenderJObjEx(stage, front, 6);
-        cam->Render();
     }
+}
+
+static inline int SlotMode(int slot) { return slot < 3 ? slot : -1; }
+static inline int SlotMode2(int slot) { int m = -1; if (slot < 3) m = slot; return m; }
+
+unsigned char clCSPartsPlatform::Spawn(int slot, int kind) {
+    float scale;
+    Vec3 pos;
+    Vec3 rot;
+    int mode;
+    HSD_JObj *joint;
+
+    if (slot < 0 || slot >= 6) {
+        return 0;
+    }
+    if (kind < 0 || kind >= 13) {
+        return 0;
+    }
+    if (chars[slot]) {
+        return 0;
+    }
+    scale = 1.0f;
+    if (slot < 3) {
+        mode = slot;
+    } else {
+        mode = -1;
+    }
+    joint = ResolveJointByName(stage, g_ceremonyJointNames[slot]);
+    JObjGetTranslation(joint, &pos);
+    joint = ResolveJointByName(stage, g_ceremonyJointNames[slot]);
+    rot.x = 0.0f;
+    rot.y = 0.0f;
+    rot.z = 0.0f;
+    if (mode == 0) {
+        pos.z += 2.0f;
+    }
+    if (mode == 1) {
+        scale = 0.9f;
+    }
+    if (mode == 2) {
+        scale = 0.9f;
+    }
+    if (mode == -1) {
+        rot.y = JObjGetRotationY(joint) - 3.1415927f;
+    }
+    chars[slot] = new PoseChar(kind, mode, &pos, &rot, &scale);
+    return 1;
 }
 
 void clCSPartsPlatform::Update() {
@@ -369,52 +575,52 @@ void clCSPartsPlatform::Update() {
             }
             Object_SetJObjPositionVec(c->model, &c->pos);
             JObj_SetRotationQuat(c->model, c->rot.x, c->rot.y, c->rot.z);
-            Object_SetField8_AndDirty(c->model, c->frame);
+            Object_SetAnimFrame(c->model, c->frame);
             clNormal3D_Exec(c->model);
         }
     }
     if (started) {
-        CObj_LoadProjMatrix(cam, &eye);
-        CObj_ApplyScissor(cam, &viewport);
+        CObj_GetEyePosition(cam, &eye);
+        CObj_GetInterest(cam, &viewport);
         switch (state) {
         case 0:
-            if (timer >= PodiumPose_rodata_80360C08[0]) {
+            if (timer >= g_podiumCamPhaseFrames[0]) {
                 timer = 0;
                 state = 1;
             }
             break;
         case 1: {
-            t = 0.5f * Sinf_LUT_Wrap(180.0f * (1.0f - (float)timer / (float)PodiumPose_rodata_80360C08[1])) + 0.5f;
-            p0 = PodiumPose_rodata_80360BC0[0];
-            p1 = PodiumPose_rodata_80360BC0[2];
-            p2 = PodiumPose_rodata_80360BC0[4];
+            t = 0.5f * Sinf_LUT_Wrap(180.0f * (1.0f - (float)timer / (float)g_podiumCamPhaseFrames[1])) + 0.5f;
+            p0 = g_podiumCamEyeAt[0];
+            p1 = g_podiumCamEyeAt[2];
+            p2 = g_podiumCamEyeAt[4];
             Curve_SinArcPoint(&p0, &p1, &p2, &eye, t);
-            if (timer >= PodiumPose_rodata_80360C08[1]) {
+            if (timer >= g_podiumCamPhaseFrames[1]) {
                 timer = 0;
                 state = 4;
             }
             break;
         }
         case 2:
-            if (timer >= PodiumPose_rodata_80360C08[2]) {
+            if (timer >= g_podiumCamPhaseFrames[2]) {
                 timer = 0;
                 state = 3;
             }
             break;
         case 3: {
-            t = 0.5f * ((float)timer / (float)PodiumPose_rodata_80360C08[3]) + 0.5f;
-            p0 = PodiumPose_rodata_80360BC0[0];
-            p1 = PodiumPose_rodata_80360BC0[2];
-            p2 = PodiumPose_rodata_80360BC0[4];
+            t = 0.5f * ((float)timer / (float)g_podiumCamPhaseFrames[3]) + 0.5f;
+            p0 = g_podiumCamEyeAt[0];
+            p1 = g_podiumCamEyeAt[2];
+            p2 = g_podiumCamEyeAt[4];
             Curve_SinArcPoint(&p0, &p1, &p2, &eye, t);
-            if (timer >= PodiumPose_rodata_80360C08[3]) {
+            if (timer >= g_podiumCamPhaseFrames[3]) {
                 timer = 0;
                 state = 4;
             }
             break;
         }
         case 4:
-            if (timer >= PodiumPose_rodata_80360C08[4]) {
+            if (timer >= g_podiumCamPhaseFrames[4]) {
                 timer = 0;
                 state = 5;
             }
@@ -426,253 +632,31 @@ void clCSPartsPlatform::Update() {
     }
 }
 
-static inline int SlotMode(int slot) { return slot < 3 ? slot : -1; }
-static inline int SlotMode2(int slot) { int m = -1; if (slot < 3) m = slot; return m; }
-
-unsigned char clCSPartsPlatform::Spawn(int slot, int kind) {
-    float scale;
-    Vec3 pos;
-    Vec3 rot;
-    int mode;
-    JObj *joint;
-
-    if (slot < 0 || slot >= 6) {
-        return 0;
-    }
-    if (kind < 0 || kind >= 13) {
-        return 0;
-    }
-    if (chars[slot]) {
-        return 0;
-    }
-    scale = 1.0f;
-    if (slot < 3) {
-        mode = slot;
-    } else {
-        mode = -1;
-    }
-    joint = ResolveJointByName(stage, PodiumPose_data_8048ED58[slot]);
-    JObjGetTranslation(joint, &pos);
-    joint = ResolveJointByName(stage, PodiumPose_data_8048ED58[slot]);
-    rot.x = 0.0f;
-    rot.y = 0.0f;
-    rot.z = 0.0f;
-    if (mode == 0) {
-        pos.z += 2.0f;
-    }
-    if (mode == 1) {
-        scale = 0.9f;
-    }
-    if (mode == 2) {
-        scale = 0.9f;
-    }
-    if (mode == -1) {
-        rot.y = JObjGetRotationY(joint) - 3.1415927f;
-    }
-    chars[slot] = new PoseChar(kind, mode, &pos, &rot, &scale);
-    return 1;
-}
-
-clCSPartsPlatform::~clCSPartsPlatform() {
+void clCSPartsPlatform::Render() {
+    HSD_JObj *root;
+    HSD_JObj *front;
+    HSD_JObj *back;
     int i;
 
-    Object_DtorWithGXSync(stage, 1);
-    delete cam;
-    LObjList_Destroy(lights, 1);
-    for (i = 0; i < 6; i++) {
-        if (chars[i]) {
-            delete chars[i];
+    if (cam->Ready()) {
+        LObjList_ApplyForCObj(lights);
+        CObj_DebugVizPathFlush(cam);
+        root = Archive_GetRootJObj(stage);
+        front = !root ? 0 : root->child;
+        back = !front ? 0 : front->next;
+        Object_RenderJObjTree(stage, 1);
+        Object_RenderJObjEx(stage, back, 6);
+        for (i = 5; i >= 0; i--) {
+            if (chars[i]) {
+                chars[i]->Draw();
+            }
         }
+        Object_RenderJObjEx(stage, front, 6);
+        cam->Render();
     }
 }
 
-clCSPartsPlatform::clCSPartsPlatform(unsigned char setCam) {
-    started = 0;
-    timer = 0;
-    state = 0;
-    stage = 0;
-    cam = 0;
-    lights = 0;
-    chars[0] = 0;
-    chars[1] = 0;
-    chars[2] = 0;
-    chars[3] = 0;
-    chars[4] = 0;
-    chars[5] = 0;
-    stage = new clNormal3D("ceremony.dat", 0);
-    Object_JObjUpdate_be4(stage, 0x10);
-    clNormal3D_SetFlags(stage, 0x40000000, 0);
-    clNormal3D_SetScale(stage, 0.0f, 0, 1.0f, 0.0f, 0.0f);
-    cam = new clCamera("ceremony.dat");
-    lights = new SceneModel("ceremony.dat", 1);
-    if (setCam == 1) {
-        Vec3 v;
-        v.x = PodiumPose_rodata_80360BC0[0].x;
-        v.y = PodiumPose_rodata_80360BC0[0].y;
-        v.z = PodiumPose_rodata_80360BC0[0].z;
-        CObj_LoadIntoGX(cam, &v);
-        v.x = PodiumPose_rodata_80360BC0[1].x;
-        v.y = PodiumPose_rodata_80360BC0[1].y;
-        v.z = PodiumPose_rodata_80360BC0[1].z;
-        CObj_ApplyViewport(cam, &v);
-    }
+int clCSPartsPlatform::IsDone() {
+    return (state == 5) ? 1 : 0;
 }
 
-void PoseChar::DrawScaled() {
-    Mtx a;
-    Mtx b;
-
-    Object_RenderJObjTree(model, 7);
-    if ((mode == 0 || mode == 1) && propJointA) {
-        InvWorldScale(propJointA, a);
-        a[0][0] *= 0.7f;
-        a[1][1] *= 0.7f;
-        a[2][2] *= 0.7f;
-        PSMTXConcat(JObjGetMtxPtr(propJointA), a, a);
-    }
-    if ((mode == 0 || mode == 2) && propJointB) {
-        InvWorldScale(propJointB, b);
-        b[0][0] *= 0.7f;
-        b[1][1] *= 0.7f;
-        b[2][2] *= 0.7f;
-        PSMTXConcat(JObjGetMtxPtr(propJointB), b, b);
-    }
-    if (mode == 0 && s_jointA && propJointA) {
-        JObjCopyMtx(s_jointA, a);
-        Object_RenderJObjTree(s_propA, 7);
-    }
-    if (mode == 1 && s_jointB && propJointA) {
-        JObjCopyMtx(s_jointB, a);
-        Object_RenderJObjTree(s_propB, 7);
-    }
-    if ((mode == 0 || mode == 2) && s_jointB && propJointB) {
-        JObjCopyMtx(s_jointB, b);
-        Object_RenderJObjTree(s_propB, 7);
-    }
-}
-
-void PoseChar::Draw() {
-    Mtx m;
-    Mtx s;
-
-    if (kind < 0 || kind >= 13) {
-        return;
-    }
-    if (kind == 12) {
-        DrawScaled();
-        return;
-    }
-    Object_RenderJObjTree(model, 7);
-    if (mode == 0 && s_jointA && propJointA) {
-        PSMTXCopy(JObjGetMtxPtr(propJointA), m);
-        if (kind == 5) {
-            PSMTXIdentity(s);
-            PSMTXScale(s, 0.7f, 0.7f, 0.7f);
-            PSMTXConcat(m, s, m);
-        }
-        JObjCopyMtx(s_jointA, m);
-        Object_RenderJObjTree(s_propA, 7);
-    }
-    if (mode == 1 && s_jointB && propJointA) {
-        JObjCopyMtx(s_jointB, JObjGetMtxPtr(propJointA));
-        Object_RenderJObjTree(s_propB, 7);
-    }
-    if ((mode == 0 || mode == 2) && s_jointB && propJointB) {
-        JObjCopyMtx(s_jointB, JObjGetMtxPtr(propJointB));
-        Object_RenderJObjTree(s_propB, 7);
-    }
-}
-
-PoseChar::PoseChar(int kind, int mode, const Vec3 *pos, Vec3 *rot, float *scale) {
-    char nameA[32];
-    char nameB[32];
-    char nameC[32];
-    char nameD[32];
-    float s;
-
-    if (s_propRef == 0) {
-        s_propA = 0;
-        s_propB = 0;
-        s_jointA = 0;
-        s_jointB = 0;
-        s_propA = new clNormal3D("trpy_hanyou.dat", 0);
-        s_propB = new clNormal3D("flower.dat", 0);
-        if (s_propA) {
-            s_jointA = Archive_GetRootJObj(s_propA);
-        }
-        if (s_propB) {
-            s_jointB = Archive_GetRootJObj(s_propB);
-        }
-    }
-    {
-        /* fakematch (permuter): the independent position input and ordered Y
-         * store let CW reuse the same register for position Y and frame zero.
-         * natural: copy both vectors and initialize the frame to zero. */
-        float py, zero, px, rz, ry, rx, pz;
-        px = pos->x;
-        ++s_propRef;
-        py = pos->y;
-        pz = pos->z;
-        this->kind = kind;
-        rx = rot->x;
-        this->mode = mode;
-        ry = rot->y;
-        this->pos.x = px;
-        rz = rot->z;
-        *(volatile float *)&this->pos.y = py;
-        zero = lbl_806D7A88;
-        this->pos.z = pz;
-        this->rot.x = rx;
-        this->rot.y = ry;
-        this->rot.z = rz;
-        model = 0;
-        head = 0;
-        propJointB = 0;
-        propJointA = 0;
-        frame = zero;
-    }
-    if (this->kind < 0 || this->kind >= 13) {
-        return;
-    }
-    s = *scale * sPoseScale[this->kind];
-    model = new clNormal3D(PodiumPose_data_8048ED70[this->kind], 0);
-    Object_SetJObjScaleXYZ(model, s, s, s);
-    clNormal3D_SetScale(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
-    sprintf(nameA, sPoseJointFmt[0], PodiumPose_data_8048EDA4[kind]);
-    sprintf(nameB, sPoseJointFmt[2], PodiumPose_data_8048EDA4[kind]);
-    sprintf(nameC, sPoseJointFmt[1], PodiumPose_data_8048EDA4[kind]);
-    sprintf(nameD, sPoseJointFmt[3], PodiumPose_data_8048EDA4[kind]);
-    if (this->mode == 0) {
-        head = ResolveJointByName(model, nameA);
-        propJointB = ResolveJointByName(model, sPoseJointFmt[4]);
-        propJointA = ResolveJointByName(model, sPoseJointFmt[5]);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameB), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameC), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameD), 0x10);
-    } else if (this->mode == 1) {
-        head = ResolveJointByName(model, nameB);
-        propJointB = ResolveJointByName(model, sPoseJointFmt[8]);
-        propJointA = ResolveJointByName(model, sPoseJointFmt[9]);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameA), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameC), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameD), 0x10);
-    } else if (this->mode == 2) {
-        head = ResolveJointByName(model, nameC);
-        propJointB = ResolveJointByName(model, sPoseJointFmt[6]);
-        propJointA = ResolveJointByName(model, sPoseJointFmt[7]);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameA), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameB), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameD), 0x10);
-    } else {
-        head = ResolveJointByName(model, nameD);
-        propJointB = ResolveJointByName(model, sPoseJointFmt[10]);
-        propJointA = ResolveJointByName(model, sPoseJointFmt[11]);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameA), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameB), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(model, nameC), 0x10);
-    }
-}
-
-void clCSPartsPlatform::Start() {
-    started = 1;
-}

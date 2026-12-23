@@ -8,8 +8,9 @@ when the objects of a unit sit at the same distances as in the original.
 First seen in Scene3D_Init: the name of the archive's public symbol is read
 relative to an unrelated object and came out six bytes off.
 
-Scalars keep their natural alignment, as under MWCC. Objects the compiler
-made itself (string literals, private constants) are left alone.
+Scalars keep their natural alignment, as under MWCC. String literals get
+the 4 bytes as well (_LITERAL below); other objects the compiler made itself
+(private constants) are left alone.
 """
 import re
 
@@ -18,21 +19,120 @@ _GLOBAL = re.compile(
     r'(?:\[|%struct\.|%class\.|%union\.|\{|<\{)[^\n]*?, align )([12])\b', re.M)
 
 
+# String literals. MWCC starts each on a 4-byte boundary and fills up with
+# zeros; the host puts them back to back. TexMgr_SetTextureW copies its
+# format as 16-bit words up to a zero word and is handed plain Shift-JIS
+# strings: after an even number of bytes the end mark it finds is the
+# string's zero byte plus one byte of that padding. Without the padding the
+# copy runs into the next literal and off the end of its buffer (the versus
+# course name, once upstream had turned the named strings of the generated
+# data files into literals).
+_LITERAL = re.compile(r'^(@\.str[\w.]* = private unnamed_addr constant \[\d+ x i(?:8|16)\] [^\n]*, align )[12]((?:, !dbg !\d+)?)$', re.M)
+
 _DEF = re.compile(
     r'^(@([\w.$]+) = (?!private |internal |external |extern_weak |linkonce|weak|available_externally )[^\n]*?)\b(?:common )?(global|constant) ([^\n]*?), align (\d+)', re.M)
+
+# The same for an object that is local to its file: `static` in C, or a
+# namespace-scope `const` in C++ (internal linkage there, `_ZL<length><name>`
+# in the object). Upstream moves data out of the generated autodata files
+# into the units that own it, often as such constants, and the code goes on
+# reading the neighbours through one anchor (card_pack takes its field names
+# from a pointer table 0x18F0 bytes after PlayerData's first table).
+_DEF_LOCAL = re.compile(
+    r'^(@([\w.$]+) = internal (?:unnamed_addr )?)(global|constant) ([^\n]*?), align (\d+)', re.M)
+
+
+def plain_name(sym):
+    """The source name of a data symbol: itself, or the last part of a C++
+    name (`_ZL12lbl_8039DFD8`, a namespace-scope constant; `_ZN16unit_fn_
+    801ECA14L35clEnemyRunInterface_rodata_803BD920E`, the same inside a
+    namespace, which is how units joined from several files keep their
+    constants apart)."""
+    if not sym.startswith("_Z") or sym.startswith(("_ZT", "_ZG")):   # (not vtables, type information, guards)
+        return sym
+    for m in re.finditer(r"L?(\d+)", sym):
+        k = int(m.group(1))
+        rest = sym[m.end():]
+        if len(rest) in (k, k + 1) and re.fullmatch(r"\w+", rest[:k]) and rest[k:] in ("", "E") and not rest[:1].isdigit():
+            return rest[:k]
+    return sym
 
 SECTIONS = ("rodata", "data", "sdata", "sdata2")
 
 
 def original_objects(root):
-    """name -> (section, address) for the initialised data of symbols.txt."""
+    """name -> (section, address) for the initialised data of symbols.txt.
+
+    A name symbols.txt has more than once (file-local objects: 63 units call
+    their speed-curve table `sSpeedCurves`) is listed once per address under
+    `<name>__at_<ADDRESS>`; unit_objects() says which of them a unit's own
+    definition is."""
     import os
-    out = {}
+    seen = {}
     for line in open(os.path.join(root, "config", "GNLJ82", "symbols.txt"), encoding="utf-8"):
         m = re.match(r"(\w+) = \.(\w+):0x([0-9A-Fa-f]+);.*type:object", line)
         if m and m.group(2) in SECTIONS:
-            out[m.group(1)] = (m.group(2), int(m.group(3), 16))
+            seen.setdefault(m.group(1), []).append((m.group(2), int(m.group(3), 16)))
+    out = {}
+    for name, places in seen.items():
+        if len(places) == 1:
+            out[name] = places[0]
+        else:
+            for sec, addr in places:
+                out["%s__at_%08X" % (name, addr)] = (sec, addr)
     return out
+
+
+_UNIT_RANGES = {}
+
+
+def unit_ranges(root):
+    """source path -> [(start, end), ...]: the address ranges splits.txt
+    gives the unit."""
+    import os
+    if root not in _UNIT_RANGES:
+        out, cur = {}, None
+        for line in open(os.path.join(root, "config", "GNLJ82", "splits.txt"), encoding="utf-8"):
+            m = re.match(r"(\S+):\s*$", line)
+            if m:
+                cur = out.setdefault("src/" + m.group(1), [])
+                continue
+            m = re.match(r"\s+\S+\s+start:0x([0-9A-Fa-f]+) end:0x([0-9A-Fa-f]+)", line)
+            if m and cur is not None:
+                cur.append((int(m.group(1), 16), int(m.group(2), 16)))
+        _UNIT_RANGES[root] = out
+    return _UNIT_RANGES[root]
+
+
+_UNIT_RENAMES = {}
+
+
+def unit_renames(root, path):
+    """name in the unit's source -> name in symbols.txt, for the data the
+    matching build renames after the compile (tools/extab_user_renames.json:
+    `"cameraOrigin": "global:CObj_GlobalProjPushFrame_rodata_802E96B8"`).
+    link_census.py renames the symbol in the object file later; the section
+    that places the object has to carry the final name."""
+    import json
+    import os
+    if root not in _UNIT_RENAMES:
+        with open(os.path.join(root, "tools", "extab_user_renames.json"), encoding="utf-8") as f:
+            _UNIT_RENAMES[root] = json.load(f)
+    table = _UNIT_RENAMES[root].get(path)
+    if not isinstance(table, dict):
+        return {}
+    return {k: v.replace("global:", "") for k, v in table.items()
+            if isinstance(v, str) and re.fullmatch(r"\w+", k) and re.fullmatch(r"(?:global:)?\w+", v)}
+
+
+def unit_objects(objects, ranges):
+    """The table for one unit: the names symbols.txt has more than once
+    stand for the object inside the unit's own address ranges."""
+    own = {}
+    for key, (sec, addr) in objects.items():
+        if "__at_" in key and any(a <= addr < b for a, b in ranges):
+            own[key.split("__at_")[0]] = key
+    return own
 
 
 BSS = ("bss", "sbss", "sbss2")
@@ -80,20 +180,37 @@ def bss_script(bss, host_sizes, notes, noload=True):
     return "\n".join(out)
 
 
-def rewrite(text, objects=None):
+def rewrite(text, objects=None, ranges=(), renames=None):
     """objects (from original_objects): every object of that table the unit
     defines goes into an input section of its own, `mw.<section>.<name>`, so
     that the link can put it at its original distance from the others (see
     linker_script). Read-only objects become writable on the way, which lets
     one output section hold them all."""
     text, n = _GLOBAL.subn(lambda m: m.group(1) + "4", text)
+    text = _LITERAL.sub(lambda m: m.group(1) + "4" + m.group(2), text)
     if objects:
+        own = unit_objects(objects, ranges) if ranges else {}
+        renames = renames or {}
+
         def place(m):
-            o = objects.get(m.group(2))
+            name = plain_name(m.group(2))
+            name = renames.get(name, name)
+            key = own.get(name, name)
+            o = objects.get(key)
             if o is None or "section " in m.group(0) or "comdat" in m.group(0) or "thread_local" in m.group(0):
                 return m.group(0)
-            return '%sglobal %s, section "mw.%s.%s", align %s' % (m.group(1), m.group(4), o[0], m.group(2), m.group(5))
+            return '%sglobal %s, section "mw.%s.%s", align %s' % (m.group(1), m.group(4), o[0], key, m.group(5))
         text = _DEF.sub(place, text)
+
+        def place_local(m):
+            name = plain_name(m.group(2))
+            name = renames.get(name, name)
+            key = own.get(name, name)
+            o = objects.get(key)
+            if o is None or "section " in m.group(0) or "comdat" in m.group(0) or "thread_local" in m.group(0):
+                return m.group(0)
+            return '%sglobal %s, section "mw.%s.%s", align %s' % (m.group(1), m.group(4), o[0], key, m.group(5))
+        text = _DEF_LOCAL.sub(place_local, text)
     return text, n
 
 

@@ -2,14 +2,14 @@
  * with -sym on: each mode is its own .text, its inline virtuals are
  * generated after every create function, last mode first).
  * Nondeferred generation emits class data in reverse. */
+#include "game/sprite/Sprite.h"
 #include "game/singleton.h"
 
-struct VObj {
-    virtual ~VObj();
-    virtual void Vf0C();
-    virtual void Update();
-    virtual void Draw();
-    unsigned char done;
+#include "game/types/clSceneInterface.h"
+
+/* g_pInputState is deleted through its virtual destructor. */
+struct InputStateObject {
+    virtual ~InputStateObject();
 };
 
 #include "game/types/InputState.h"
@@ -20,17 +20,13 @@ void *operator new(size_t);
 void operator delete(void *);
 
 extern "C" {
-extern void *Alloc(unsigned long size);
+#include "game/MemoryManager_Alloc.h"
 extern void DEMOPuts(int x, int y, int color, const char *text);
-extern VObj *clCSSceneEnding_Create(int arg);
-extern void SprSlot_ClearAll(void);
-extern void SpriteHandle_DrawAllLayersThunk2(void);
-extern char lbl_80328DC8[];
-extern char lbl_80328DB8[];
-extern void *lbl_803FDF28[];
-extern void *lbl_803FDF40[];
+extern clSceneInterface *clCSSceneEnding_Create(int arg);
+#include "game/SpriteHandle.h"
+#include "game/clMenuInput.h"
 extern InputState *g_pInputState;
-extern int g_characterId;
+#include "game/clGame.h"
 }
 
 static inline InputState *input_state(void)
@@ -42,9 +38,9 @@ static inline void CreateInputState(void)
 {
     InputState *p = (InputState *)Alloc(0x28);
     if (p != 0) {
-        p->__vt__9clCGameKP = lbl_803FDF28;
+        p->vtable = clMenuInput_data_803FDF28;
         g_pInputState = p;
-        p->__vt__9clCGameKP = lbl_803FDF40;
+        p->vtable = clMenuInput_vtable_803FDF40;
         p->enabled = 0;
         p->flag5 = 1;
         p->flag6 = 1;

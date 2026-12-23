@@ -2,16 +2,16 @@
 #define GAME_NSWAKEUP_CLSTEERCHECKER_H
 extern "C" {
 CardTextLine CardTaskChecks_data_803FE480[5][2] = {
-    { { 232.0f, 300.0f, (const char *)data_803FE480_rodata_80312874, 1, 255, 255, 255, 255 },
-      { 212.0f, 300.0f, (const char *)lbl_80312884, 1, 255, 255, 255, 255 } },
-    { { 144.0f, 348.0f, (const char *)data_803FE480_rodata_80312894, 1, 255, 0, 0, 255 },
-      { 184.0f, 348.0f, (const char *)lbl_803128B8, 1, 255, 0, 0, 255 } },
-    { { 212.0f, 256.0f, (const char *)CardTaskManager_RenderOverlay_rodata_803128CC, 1, 255, 255, 255, 255 },
-      { 119.0f, 240.0f, (const char *)lbl_803128E4, 1, 255, 255, 255, 255 } },
-    { { 188.0f, 325.0f, (const char *)data_803FE480_rodata_80312900, 1, 255, 255, 255, 255 },
-      { 232.0f, 332.0f, (const char *)lbl_8031291C, 1, 255, 255, 255, 255 } },
-    { { 208.0f, 332.0f, (const char *)lbl_80312928, 1, 255, 255, 255, 255 },
-      { 208.0f, 332.0f, (const char *)lbl_80312928, 1, 255, 255, 255, 255 } }
+    { { 232.0f, 300.0f, (const char *)kMsgProgramErrorJa, 1, 255, 255, 255, 255 },
+      { 212.0f, 300.0f, (const char *)kMsgProgramError, 1, 255, 255, 255, 255 } },
+    { { 144.0f, 348.0f, (const char *)kMsgDoNotTouchWheelJa, 1, 255, 0, 0, 255 },
+      { 184.0f, 348.0f, (const char *)kMsgDoNotTouchWheel, 1, 255, 0, 0, 255 } },
+    { { 212.0f, 256.0f, (const char *)kMsgCallAttendantJa, 1, 255, 255, 255, 255 },
+      { 119.0f, 240.0f, (const char *)kMsgCallAttendant, 1, 255, 255, 255, 255 } },
+    { { 188.0f, 325.0f, (const char *)kMsgWheelErrorJa, 1, 255, 255, 255, 255 },
+      { 232.0f, 332.0f, (const char *)kMsgWheelError, 1, 255, 255, 255, 255 } },
+    { { 208.0f, 332.0f, (const char *)kMsgJvsIoError, 1, 255, 255, 255, 255 },
+      { 208.0f, 332.0f, (const char *)kMsgJvsIoError, 1, 255, 255, 255, 255 } }
 };
 }
 extern "C" void CardTaskWelcome_DrawStatus(WelcomeObject *) {
@@ -20,7 +20,7 @@ extern "C" void CardTaskWelcome_DrawStatus(WelcomeObject *) {
     if (!StrPcb_GetCommErrorFlag(pcb)) {
         CardDrawWelcome(0xC0);
         const char *error = StrPcb_GetErrorCodeString(pcb);
-        TexMgr_DrawText_Format_Variant2(0, 308.0f, 296.0f, lbl_806D3338,
+        TexMgr_DrawText_Format_Variant2(0, 308.0f, 296.0f, "%c%c%c",
             error[0], error[1], error[2]);
     } else CardDrawWelcome(0x100);
     CardDrawFrame();
@@ -28,7 +28,7 @@ extern "C" void CardTaskWelcome_DrawStatus(WelcomeObject *) {
 namespace nsWakeup {
 struct clSteerChecker : clInterface {
     CardStep step; int result, counter;
-    clSteerChecker() : step(lbl_803F1C68), result(0) {}
+    clSteerChecker() : step(__ptmf_null), result(0) {}
     int StepStatus() {
         WelcomeObject *self=this;
         switch (int status = StrPcb_TimerTick(StrPcb_GetInstance())) {
@@ -97,7 +97,7 @@ inline void nsWakeup::clSteerChecker::Draw() {
             if (!StrPcb_GetCommErrorFlag(pcb)) {
                 CardDrawWelcome(0xC0);
                 const char *error = StrPcb_GetErrorCodeString(pcb);
-                TexMgr_DrawText_Format_Variant2(0,308.0f,296.0f,lbl_806D3338,
+                TexMgr_DrawText_Format_Variant2(0,308.0f,296.0f,"%c%c%c",
                     error[0],error[1],error[2]);
             } else CardDrawWelcome(0x100);
             CardDrawFrame();

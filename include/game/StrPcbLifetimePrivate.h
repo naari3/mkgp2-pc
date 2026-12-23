@@ -14,39 +14,31 @@ void Frame_UpdatePerFrameState(void);
 void AmUart_Open0(u8 *tx, int txSize, u8 *rx, int rxSize, void *owner);
 void AmUart_Close0(void);
 int AmUart_GetRxCount(int chan, int *count);
-void AmUart_GetByte(int chan);
+unsigned char AmUart_GetByte(int chan);
 
-extern const float StrPcb_rodata_802E9848[3];
-extern const float lbl_806D23E0;
-extern const float lbl_806D23E4;
-extern const float lbl_806D2400;
-extern const float lbl_806D2410;
-extern u8 StrPcb_bss_806D1000[3];
-extern int StrPcb_bss_806D1004;
+extern u8 g_strPcbRespBuf[3];
+extern int g_strPcbRespLen;
 }
 
+extern "C++" {
 void *operator new(size_t size);
 void operator delete(void *ptr);
+}
 
-class Stopwatch {
-public:
-    Stopwatch() {}
-    void Start() { m_start = OSGetTick(); }
-    ~Stopwatch() {}
-    float ElapsedMs()
-    {
-        return (float)(((OSGetTick() - m_start) << 3) / ((*(volatile unsigned int *)0x800000F8 >> 2) / 125000)) / lbl_806D23E4;
-    }
-
-private:
-    unsigned int m_start;
-};
+#include "game/types/Stopwatch.h"
 
 struct StrPcbBuffer {
     int *p;
 
     StrPcbBuffer(int *q) : p(q) {}
-    ~StrPcbBuffer();
+    /* Inline: StrPcb_Shutdown expands it, and the copy the constructor's
+     * exception table needs (__dt__12StrPcbBufferFv) comes out after the TU's own text. */
+    ~StrPcbBuffer()
+    {
+        if (p != 0) {
+            delete p;
+        }
+    }
 };
 
 struct StrPcbFlags {
@@ -62,38 +54,38 @@ public:
     float intensityScale;
     int intensityMode;
     int positionTarget;
-    int position10;
-    int counter14;
-    u8 dirty18;
+    int position;
+    int positionOffset;
+    u8 dirty;
     u8 pad_19[7];
-    int state20;
-    u8 status24;
-    u8 statusSent25;
-    u8 commError26;
-    u8 positionAck27;
-    int position28;
+    int linkState;
+    u8 status;
+    u8 statusSent;
+    u8 commError;
+    u8 positionAck;
+    int committedPosition;
     u8 pad_2C;
-    u8 command2D;
-    u8 command2E;
-    u8 command2F;
-    u8 timer30;
+    u8 forceLevel;
+    u8 damperLevel;
+    u8 vibrationLevel;
+    u8 shakeLevel;
     u8 pad_31[3];
-    int value34;
-    int value38;
-    u8 timer3C;
+    int shakeFrames;
+    int shakePeriod;
+    u8 pulseLevel;
     u8 pad_3D[3];
-    int value40;
+    int pulseFrames;
     int receivedPosData;
-    float value48;
-    float value4C;
-    int value50;
-    int value54;
+    float gain;
+    float gainStep;
+    int neutralDone;
+    int neutralTimeout;
     u8 errorCode[3];
     u8 pad_5B;
-    u8 stickyError5C;
+    u8 stickyError;
     u8 pad_5D[3];
-    int state60;
-    float effectTimer64;
+    int effectState;
+    float effectTimer;
     StrPcbBuffer buffer;
     u8 effectId;
 
@@ -102,29 +94,29 @@ public:
 
 };
 
-extern "C" StrPcb *StrPcb_bss_806D1010;
+extern "C" StrPcb *g_strPcbInstance;
 
 static inline void StrPcb_ClearTransient(StrPcb *pcb)
 {
-    pcb->timer30 = 0;
-    pcb->value34 = 0;
-    pcb->value38 = 0;
-    pcb->timer3C = 0;
-    pcb->value40 = 0;
+    pcb->shakeLevel = 0;
+    pcb->shakeFrames = 0;
+    pcb->shakePeriod = 0;
+    pcb->pulseLevel = 0;
+    pcb->pulseFrames = 0;
 }
 
 static inline void StrPcb_SetNeutralCommands(StrPcb *pcb)
 {
-    pcb->dirty18 = 1; pcb->command2D = 0x2D;
-    pcb->dirty18 = 1; pcb->command2E = 0x14;
-    pcb->dirty18 = 1; pcb->command2F = 0;
-    pcb->dirty18 = 1; pcb->counter14 = 0;
+    pcb->dirty = 1; pcb->forceLevel = 0x2D;
+    pcb->dirty = 1; pcb->damperLevel = 0x14;
+    pcb->dirty = 1; pcb->vibrationLevel = 0;
+    pcb->dirty = 1; pcb->positionOffset = 0;
     StrPcb_ClearTransient(pcb);
 }
 
 static inline void StrPcb_ResetNeutralDefault(StrPcb *pcb)
 {
-    pcb->value4C = lbl_806D2410;
+    pcb->gainStep = (-0.016666668f);
     StrPcb_SetNeutralCommands(pcb);
 }
 
@@ -135,8 +127,7 @@ static inline u8 StrPcb_HasErrorInline(StrPcb *pcb)
             return 1;
         }
     }
-    return pcb->stickyError5C;
+    return pcb->stickyError;
 }
-
 
 #endif

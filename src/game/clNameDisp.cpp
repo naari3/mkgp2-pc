@@ -19,115 +19,53 @@
  * included headers is spelled FlowFader here so the two do not collide. */
 #define clCounterInterface FlowFader
 #include "game/RaceDigitGapPrivate.h"
+#include "game/GameIds.h"
 #include "game/types/PlayerData.h"
 #include "game/types/clCDispInterface.h"
 #include "game/types/HudPosition.h"
 #include "game/types/HudSelectionPosition.h"
+#include "game/SpriteHandle.h"
+#include "game/clGame.h"
 #undef clCounterInterface
 
 extern "C" {
-extern const float lbl_806DBF18, lbl_806DBF1C, lbl_806DBF20, lbl_806DBF24;
 extern PlayerData g_playerData;
-extern int g_characterId;
-void fn_801F8E54();
-void MemoryManager_TimedFree(void *);
+void CardName_ReleaseTexture();
 int TextRenderer_GetInstance();
 void TexMgr_SetTextureW(TextManager *, const char *, ...);
-void TexMgr_SetScale(TextManager *, float, float);
 void TextRenderer_Draw(int, TextManager *, int);
 void TexMgr_Apply(TextManager *);
-void ReleaseResource(int);
-void SpriteHandle_SetScale(void *, float, float);
-void SpriteHandle_SetPos(void *, float, float);
+}
 
-/* Short labels sit in .sdata2. */
-extern const char lbl_806DBEE0[], lbl_806DBEE8[], lbl_806DBEF0[], lbl_806DBEF8[];
-extern const char lbl_806DBF00[], lbl_806DBF08[], lbl_806DBF10[];
+static const char *internationalLabels[13] = {
+    "マリオ", "ルイージ", "ワリオ", "ピーチ",
+    "クッパ", "キノピオ", "ドンキー",
+    "ヨッシー", "パックマン",
+    "ミズパック", "アカベイ",
+    "ワルイージ", "まめっち"
+};
+static const char *japaneseLabels[13] = {
+    "ＭＡＲＩＯ", "ＬＵＩＧＩ",
+    "ＷＡＲＩＯ", "ＰＥＡＣＨ",
+    "ＫＩＮＧ", "ＴＯＡＤ", "ＤＫ",
+    "ＹＯＳＨＩ", "ＰＡＣ", "Ｍｓ．Ｐ",
+    "ＲＥＤ", "ＷＡＬＵ", "ＭＡＭＥ"
+};
 
-/* .rodata 0x803EF668..: the character names (Shift-JIS), then the panel positions. */
-extern const char HudSelectionUpdate_rodata_803EF668[12] __attribute__((aligned(8))) = {
-    -125, -117, -125, 67, -127, 91, -125, 87, 0, 0, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF674[12] = {
-    -125, 76, -125, 109, -125, 115, -125, 73, 0, 0, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF680[12] = {
-    -125, 104, -125, -109, -125, 76, -127, 91, 0, 0, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF68C[12] = {
-    -125, -120, -125, 98, -125, 86, -127, 91, 0, 0, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF698[12] = {
-    -125, 112, -125, 98, -125, 78, -125, 125, -125, -109, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF6A4[12] = {
-    -125, 126, -125, 89, -125, 112, -125, 98, -125, 78, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF6B0[12] = {
-    -125, 65, -125, 74, -125, 120, -125, 67, 0, 0, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF6BC[12] = {
-    -125, -113, -125, -117, -125, 67, -127, 91, -125, 87, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF6C8[12] = {
-    -126, -36, -126, -33, -126, -63, -126, -65, 0, 0, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF6D4[12] = {
-    -126, 108, -126, 96, -126, 113, -126, 104, -126, 110, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF6E0[12] = {
-    -126, 107, -126, 116, -126, 104, -126, 102, -126, 104, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF6EC[12] = {
-    -126, 118, -126, 96, -126, 113, -126, 104, -126, 110, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF6F8[12] = {
-    -126, 111, -126, 100, -126, 96, -126, 98, -126, 103, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF704[12] = {
-    -126, 106, -126, 104, -126, 109, -126, 102, 0, 0, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF710[12] = {
-    -126, 115, -126, 110, -126, 96, -126, 99, 0, 0, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF71C[12] = {
-    -126, 120, -126, 110, -126, 114, -126, 103, -126, 104, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF728[12] = {
-    -126, 108, -126, -109, -127, 68, -126, 111, 0, 0, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF734[12] = {
-    -126, 118, -126, 96, -126, 107, -126, 116, 0, 0, 0, 0
-};
-extern const char HudSelectionUpdate_rodata_803EF740[12] = {
-    -126, 108, -126, 96, -126, 108, -126, 100, 0, 0, 0, 0
-};
-extern const HudPosition HudFlow20Update_rodata_803EF74C[2] = {
+/* .rodata 0x803EF668..: the character name literals of the two tables
+ * above (Shift-JIS; the short ones in .sdata2), then the panel positions. */
+extern "C" {
+extern const HudPosition g_nameDispPlatePos[2] = {
     { 20.0f, 303.6f },
     { 20.0f, 339.0f }
 };
-extern const HudSelectionPosition HudSelectionUpdate_rodata_803EF75C[4] = {
+extern const HudSelectionPosition g_nameDispTextPos[4] = {
     { 64.399994f, 303.6f },
     { 64.399994f, 339.0f },
     { 48.0f, 303.6f },
     { 48.0f, 339.0f }
 };
 }
-
-static const char *internationalLabels[13] = {
-    lbl_806DBEE0, HudSelectionUpdate_rodata_803EF668, lbl_806DBEE8, lbl_806DBEF0,
-    lbl_806DBEF8, HudSelectionUpdate_rodata_803EF674, HudSelectionUpdate_rodata_803EF680,
-    HudSelectionUpdate_rodata_803EF68C, HudSelectionUpdate_rodata_803EF698,
-    HudSelectionUpdate_rodata_803EF6A4, HudSelectionUpdate_rodata_803EF6B0,
-    HudSelectionUpdate_rodata_803EF6BC, HudSelectionUpdate_rodata_803EF6C8
-};
-static const char *japaneseLabels[13] = {
-    HudSelectionUpdate_rodata_803EF6D4, HudSelectionUpdate_rodata_803EF6E0,
-    HudSelectionUpdate_rodata_803EF6EC, HudSelectionUpdate_rodata_803EF6F8,
-    HudSelectionUpdate_rodata_803EF704, HudSelectionUpdate_rodata_803EF710, lbl_806DBF00,
-    HudSelectionUpdate_rodata_803EF71C, lbl_806DBF08, HudSelectionUpdate_rodata_803EF728,
-    lbl_806DBF10, HudSelectionUpdate_rodata_803EF734, HudSelectionUpdate_rodata_803EF740
-};
 
 /* A counter interface with ten pure virtual functions. Nothing in the
  * target uses it; its weak table (0x804EE898, slots all zero), record and
@@ -167,7 +105,7 @@ public:
 class clNoDisp : public clCDispInterface {
 public:
     int layer;
-    void *sprite;
+    int sprite;
     int state;
     int index;
     VHolder<clFloatCounter> slide;
@@ -181,21 +119,21 @@ public:
 
 clNoDisp::clNoDisp(int layer_)
     : layer(layer_), sprite(0), state(-1), index(1),
-      slide(new clFloatCounter(lbl_806DBF18)), scale(new clFloatCounter(lbl_806DBF18)) {
+      slide(new clFloatCounter(0.0f)), scale(new clFloatCounter(0.0f)) {
     PreloadResource(0xC29);
-    slide.p->Set(lbl_806DBF24, lbl_806DBF18, 7);
-    scale.p->Set(lbl_806DBF1C, lbl_806DBF1C, 1);
+    slide.p->Set(220.0f, 0.0f, 7);
+    scale.p->Set(1.0f, 1.0f, 1);
     int resource = 0xC29;
     int idx = GetDisplayBufferIndex();
     if (idx >= 0 && idx <= 3) resource = idx + 0xC29;
     else state = 5;
-    if (ServiceEnable_Get() && !ServiceValue_Get() && Sci2Card_GetByteFlag1224()) index = 0;
+    if (ServiceEnable_Get() && !ServiceValue_Get() && Sci2Card_IsCardInReader()) index = 0;
     ResCtrl ctrl;
     ctrl.resId = resource;
     sprite = SpriteHandle_CreateDefault(&ctrl, layer);
     SpriteHandle_SetActiveFlag(sprite, 0);
     SpriteHandle_RecomputeCull(sprite);
-    if (g_gameMode != 2) state = 5;
+    if (g_gameMode != GAMEMODE_VS) state = 5;
 }
 
 clNoDisp::~clNoDisp() {
@@ -217,17 +155,17 @@ void clNoDisp::Update() {
         slide.p->Step();
         if (slide.p->Done()) {
             state = 1;
-            slide.p->Set(lbl_806DBF18, lbl_806DBF18, 1);
+            slide.p->Set(0.0f, 0.0f, 1);
         }
         break;
     case 1:
         if (g_countdownPhase <= 2) {
-            scale.p->Set(lbl_806DBF1C, lbl_806DBF20, 4);
+            scale.p->Set(1.0f, 1.2f, 4);
             state = 2;
         }
         break;
     case 2:
-        if (scale.p->Done() && scale.p->Value() == lbl_806DBF1C)
+        if (scale.p->Done() && scale.p->Value() == 1.0f)
             state = 3;
         break;
     case 3: break;
@@ -246,25 +184,25 @@ void clNoDisp::Update() {
     if (id > 0 && --id <= 0) {
         id = 0;
         state = 4;
-        slide.p->Set(lbl_806DBF18, lbl_806DBF24, 7);
+        slide.p->Set(0.0f, 220.0f, 7);
     }
     /* fakematch (permuter): the redundant sign-bit mask triggers a second
      * schedule of the table-address and Y-fader loads.
      * natural: index the two positions directly with index. */
-    float offset = HudFlow20Update_rodata_803EF74C[(unsigned)index & 0x7FFFFFFFu].x
+    float offset = g_nameDispPlatePos[(unsigned)index & 0x7FFFFFFFu].x
                  - slide.p->Value();
     clFloatCounter *y = scale.p;
     SpriteHandle_SetScale(sprite, y->Value(), y->Value());
-    SpriteHandle_SetPos(sprite, offset, HudFlow20Update_rodata_803EF74C[index].y);
+    SpriteHandle_SetPos(sprite, offset, g_nameDispPlatePos[index].y);
     SpriteHandle_SetActiveFlag(sprite, 1);
     SpriteHandle_RecomputeCull(sprite);
     scale.p->Step();
     if (scale.p->Done()) {
         float value = scale.p->Value();
-        if (lbl_806DBF20 == value)
-            scale.p->Set(lbl_806DBF20, lbl_806DBF1C, 4);
-        else if (lbl_806DBF1C == value)
-            scale.p->Set(lbl_806DBF1C, lbl_806DBF1C, 1);
+        if (1.2f == value)
+            scale.p->Set(1.2f, 1.0f, 4);
+        else if (1.0f == value)
+            scale.p->Set(1.0f, 1.0f, 1);
     }
 }
 
@@ -275,36 +213,36 @@ void clNoDisp::Start(int delay) {
 }
 
 clNameDisp::clNameDisp(int layer_)
-    : layer(layer_), state(-1), index(1), slide(new clFloatCounter(lbl_806DBF18)),
-      fade(new clFloatCounter(lbl_806DBF18)) {
+    : layer(layer_), state(-1), index(1), slide(new clFloatCounter(0.0f)),
+      fade(new clFloatCounter(0.0f)) {
     text = new TextManager;
     context = TextRenderer_GetInstance();
-    slide.p->Set(lbl_806DBF24, lbl_806DBF18, 7);
-    fade.p->Set(lbl_806DBF1C, lbl_806DBF1C, 1);
-    if (Sci2Card_GetByteFlag1224() == 1) {
+    slide.p->Set(220.0f, 0.0f, 7);
+    fade.p->Set(1.0f, 1.0f, 1);
+    if (Sci2Card_IsCardInReader() == 1) {
         TexMgr_SetTextureW(text, (const char *)&g_playerData);
     } else {
         int character = g_characterId;
         const char *s = isJapanese() == 0 ? internationalLabels[character] : japaneseLabels[character];
         TexMgr_SetTexture(text, s);
     }
-    if (ServiceEnable_Get() && !ServiceValue_Get() && Sci2Card_GetByteFlag1224())
+    if (ServiceEnable_Get() && !ServiceValue_Get() && Sci2Card_IsCardInReader())
         index = 0;
-    if (g_gameMode == 2) {
+    if (g_gameMode == GAMEMODE_VS) {
         index += 2;
         TexMgr_SetAlign(text, 0);
     } else {
         TexMgr_SetAlign(text, 1);
     }
     text->font = 0;
-    TexMgr_SetScale(text, lbl_806DBF1C, lbl_806DBF1C);
+    TexMgr_SetScale(text, 1.0f, 1.0f);
     TexMgr_ApplyAlign(text);
     TexMgr_Apply(text);
 }
 
 clNameDisp::~clNameDisp() {
     if (text) MemoryManager_TimedFree(text);
-    fn_801F8E54();
+    CardName_ReleaseTexture();
     context = 0;
 }
 
@@ -319,17 +257,17 @@ void clNameDisp::Update() {
         slide.p->Step();
         if (slide.p->Done()) {
             state = 1;
-            slide.p->Set(lbl_806DBF18, lbl_806DBF18, 1);
+            slide.p->Set(0.0f, 0.0f, 1);
         }
         break;
     case 1:
         if (g_countdownPhase <= 2) {
-            fade.p->Set(lbl_806DBF1C, lbl_806DBF20, 4);
+            fade.p->Set(1.0f, 1.2f, 4);
             state = 2;
         }
         break;
     case 2:
-        if (fade.p->Done() && fade.p->Value() == lbl_806DBF1C) state = 3;
+        if (fade.p->Done() && fade.p->Value() == 1.0f) state = 3;
         break;
     case 4:
         slide.p->Step();
@@ -349,20 +287,20 @@ void clNameDisp::Update() {
         if (--id <= 0) {
             id = 0;
             state = 4;
-            slide.p->Set(lbl_806DBF18, lbl_806DBF24, 7);
+            slide.p->Set(0.0f, 220.0f, 7);
         }
     }
     float value = slide.p->Value();
-    TexMgr_SetPos(text, HudSelectionUpdate_rodata_803EF75C[index].x - value,
-                HudSelectionUpdate_rodata_803EF75C[index].y);
+    TexMgr_SetPos(text, g_nameDispTextPos[index].x - value,
+                g_nameDispTextPos[index].y);
     float alpha = fade.p->Value();
     TexMgr_SetScale(text, alpha, alpha);
     TextRenderer_Draw(context, text, layer);
     fade.p->Step();
     if (fade.p->Done()) {
         float v = fade.p->Value();
-        if (lbl_806DBF20 == v) fade.p->Set(lbl_806DBF20, lbl_806DBF1C, 4);
-        else if (lbl_806DBF1C == v) fade.p->Set(lbl_806DBF1C, lbl_806DBF1C, 1);
+        if (1.2f == v) fade.p->Set(1.2f, 1.0f, 4);
+        else if (1.0f == v) fade.p->Set(1.0f, 1.0f, 1);
     }
 }
 

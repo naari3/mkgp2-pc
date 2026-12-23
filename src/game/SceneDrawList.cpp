@@ -1,32 +1,39 @@
-#include "game/types/DrawNode.h"
-struct DrawRoot { DrawNode* nodes; };
+/* Transparent draw list, 0x8006609C..0x80066350: the slot pool and the
+ * registration of an archive's draw nodes. */
+#include "game/types/SceneDrawNode.h"
+#include "game/types/TDrawEntry.h"
+struct DrawRoot { SceneDrawNode* nodes; };
 struct DrawArchive { void* a; void* b; DrawRoot** roots; };
-struct DrawSlot { int id; int a; int b; int mode; void* entry; };
+#include "game/types/TDrawSlot.h"
 extern "C" {
-extern DrawSlot g_transparentDrawSlots[32];
-extern unsigned char lbl_806D10F0;
-extern int g_sceneDrawListNextId, lbl_806D10F8;
-extern char lbl_8030E588[];
-void* Archive_GetCurrent(void*);
+/* The list's zero data: .sbss 0x806D10F0 and the slot table at .bss
+ * 0x805987E0. TransparentDraw.cpp (the entry class and the sort) uses the
+ * table, the flag and the chain head from here. */
+unsigned char g_transparentDrawActive;
+int g_sceneDrawListNextId;
+struct TDrawObj *g_transparentDrawHead;
+TDrawSlot g_transparentDrawSlots[32];
+unsigned int DMAChannelManager_Init_data_806CEF20 = 8;
+#include "game/clRom.h"
 DrawArchive* HSD_ArchiveGetPublicAddress(void*, const char*);
-void TransparentDraw_InitEntry(void*, DrawNode*);
+void TransparentDraw_InitEntry(void*, SceneDrawNode*);
 void TransparentDraw_DestroyEntry(void*, int);
 }
-static inline DrawSlot* FindSlot() {
+static inline TDrawSlot* FindSlot() {
     for (int i=0;i<32;i++) {
-        if (g_transparentDrawSlots[i].id == -1 && g_transparentDrawSlots[i].entry)
+        if (g_transparentDrawSlots[i].owner == -1 && g_transparentDrawSlots[i].entry)
             return &g_transparentDrawSlots[i];
     }
     return 0;
 }
 extern "C" int SceneDrawList_RegisterArchive(void* archive, int mode) {
     if (!archive) return -1;
-    DrawArchive* desc=HSD_ArchiveGetPublicAddress(Archive_GetCurrent(archive),lbl_8030E588);
+    DrawArchive* desc=HSD_ArchiveGetPublicAddress(Archive_GetCurrent(archive),"scene_data");
     if (!desc) return -1;
     if (!desc->roots) return -1;
     int count=0;
     for (int i=0;desc->roots[i];i++) {
-        for (DrawNode* node=desc->roots[i]->nodes;node;node=node->next) {
+        for (SceneDrawNode* node=desc->roots[i]->nodes;node;node=node->next) {
             int selected;
             if (mode==4) {
                 if (!(node->flags&3)) selected=0;
@@ -36,14 +43,14 @@ extern "C" int SceneDrawList_RegisterArchive(void* archive, int mode) {
                 else selected=mode;
             }
             if (selected!=5) {
-                DrawSlot* slot=FindSlot();
+                TDrawSlot* slot=FindSlot();
                 if (!slot) {
                     if (count) return g_sceneDrawListNextId++;
                     return -1;
                 }
                 TransparentDraw_InitEntry(slot->entry,node);
-                slot->id=g_sceneDrawListNextId;
-                slot->mode=selected;
+                slot->owner=g_sceneDrawListNextId;
+                slot->state=selected;
                 count++;
             }
         }
@@ -51,15 +58,37 @@ extern "C" int SceneDrawList_RegisterArchive(void* archive, int mode) {
     return g_sceneDrawListNextId++;
 }
 extern "C" void SceneDrawList_Reset() {
-    if (lbl_806D10F0) {
+    if (g_transparentDrawActive) {
         for (int i=0;i<32;i++) {
-            DrawSlot* slot=&g_transparentDrawSlots[i];
-            if (slot->id!=-1) { slot->id=-1; slot->mode=5; }
+            TDrawSlot* slot=&g_transparentDrawSlots[i];
+            if (slot->owner!=-1) { slot->owner=-1; slot->state=5; }
             if (slot->entry) TransparentDraw_DestroyEntry(slot->entry,1);
             slot->entry=0;
         }
         g_sceneDrawListNextId=0;
-        lbl_806D10F8=0;
-        lbl_806D10F0=0;
+        g_transparentDrawHead=0;
+        g_transparentDrawActive=0;
     }
+}
+
+/* Set up the 32 transparent-draw slots (stride 0x14): each gets a
+ * `new TDrawEntry` (operator new = Alloc, constructor =
+ * TransparentDraw_ResetEntry through tools/extab_user_renames.json). */
+extern "C" void DMAChannelManager_Init(void) {
+    int i;
+
+    if (g_transparentDrawActive == 1) {
+        return;
+    }
+    for (i = 0; i < 0x20; i++) {
+        if (g_transparentDrawSlots[i].owner != -1) {
+            g_transparentDrawSlots[i].owner = -1;
+            g_transparentDrawSlots[i].state = 5;
+        }
+        g_transparentDrawSlots[i].entry = new TDrawEntry;
+    }
+    DMAChannelManager_Init_data_806CEF20 = 8;
+    g_sceneDrawListNextId = 0;
+    g_transparentDrawHead = 0;
+    g_transparentDrawActive = 1;
 }

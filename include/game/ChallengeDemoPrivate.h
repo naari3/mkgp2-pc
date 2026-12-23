@@ -8,17 +8,17 @@ struct DemoDeleteView {
     virtual void Destroy(int);
 };
 struct DemoMode {
-    void *__vt__9clCGameKP;
+    void *vtable;
     unsigned char first;
     unsigned char pad[3];
     float frame;
-    DemoScene *camera;
+    clACamera *camera;
     int owner;
-    DemoNormal *world, *extra, *effect;
+    clNormal3D *world, *extra, *effect;
     HSD_JObj *joint;
     HSD_JObj *joints[5];
     DemoDriver *driver;
-    DemoTornado *tornado;
+    TornadoEffect *tornado;
     Mtx matrix;
     HSD_JObj *anchor;
     void *vfx;

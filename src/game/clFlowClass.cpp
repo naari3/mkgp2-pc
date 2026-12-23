@@ -1,79 +1,27 @@
 /* clFlowClass: deferred original unit, definitions follow reverse text order. */
-#include "game/ClassUpdatePrivate.h"
-#include "game/types/clFlowProcess.h"
+#include "game/clFlow.h"
+#include "game/GameIds.h"
+#include "game/sprite/Sprite.h"
+#include "game/Rumble.h"
+#include "game/types/size_t.h"
+#include "game/types/clFlowClass.h"
+#include "game/types/clInputInterface.h"
+#include "game/types/AnimIds.h"
 #include "game/singleton.h"
 
-class clFlowClass : public clFlowProcess {
-public:
-    clFlowClass();
-    virtual ~clFlowClass();
-    virtual int Update();
-    virtual void Draw();
-
-    unsigned char advance, mode, fading, pad7;
-    int count, selection, unknown10, state, selectedSpecial, indicatorStarted;
-    float timeLeft, elapsed;
-    int result;
-    ClassSprite *indicator, *sprites[3], *extra;
-    int unknown40;
-    ClassSprite *left, *right;
-    int ticks; float startX,startY;
-};
-
 #include "game/types/InputState.h"
-struct clFlowClass_Update_rodata_8039A5A0_Pool { float f_000[255]; int i_3FC[27]; };
-/* The update reads the shared animation pool through a mutable byte view.
- * Keep that view separate from its native constant definition. */
-namespace flow_data {
-extern "C" {
-extern const clFlowClass_Update_rodata_8039A5A0_Pool clFlowClass_Update_rodata_8039A5A0 = {
-    { 1.0f, 0.7f, 0.9f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f },
-    { 333, 2, 332, 333, 331, 332, 12, 2, 7, 11, 1, 6, 12, 2, 7, 13, 3, 8, 10, 0, 5, 12, 2, 7, 11, 1, 6 }
-};
-}
-}
-#if defined(__MWERKS__) && !defined(__clang__)
-#define classAnimationPool clFlowClass_Update_rodata_8039A5A0
-extern "C" unsigned char clFlowClass_Update_rodata_8039A5A0[];
-#else
-static unsigned char *const classAnimationPool = (unsigned char *)&flow_data::clFlowClass_Update_rodata_8039A5A0;
-#endif
-extern "C" const ClassAnims lbl_8039AA08[1] = {
-    { { 13, 3, 8 } }
-};
-extern "C" const ClassAnims lbl_8039AA14[1] = {
-    { { 10, 0, 5 } }
-};
+#include "game/speed_curves.h"
 
 extern "C" {
 extern int g_gameMode, g_currentSceneState, g_ccClass;
 extern InputState *g_pInputState;
 extern signed char g_flowHintFade,g_flowHintVariant;
-extern const float lbl_806D9AF4,lbl_806D9AF8,lbl_806D9AFC;
-extern const float lbl_806D9B08,lbl_806D9B0C,lbl_806D9B10,lbl_806D9B14,lbl_806D9B18,lbl_806D9B1C,lbl_806D9B20;
-extern const float lbl_806D9B24,lbl_806D9B28,lbl_806D9B2C,lbl_806D9B30,lbl_806D9B34,lbl_806D9B38,lbl_806D9B3C;
-extern const float lbl_806D9B40,lbl_806D9B44,lbl_806D9B48,lbl_806D9B4C;
-void RumbleUpdate();
-unsigned char Sprite_AdvanceAnim(ClassSprite*,float);
-void Sprite_SetupAnim(ClassSprite*,int,int,int);
-void SpriteAnim_SetFlag(ClassSprite*,int);
-void Sprite_Destroy(ClassSprite*,short);
-void FlowTimer_Set(float);
-void SetRumbleOutput(int,int);
 void *GetInputManager();
-ClassPlayer *InputMgr_GetPlayer(void*,int);
-void SetRumbleMode(int,int,int);
-void FlowGuide_SetText(int);
-void FlowModeBanner_SetAnim(int);
-void PlaySelectChangeSE();
+clInputInterface *InputMgr_GetPlayer(void*,int);
 int clFlowClass_TickConfirm(clFlowClass*);
-void FlowGuide_Close();
-unsigned char FlowGuide_IsActive();
 void SetSyncTarget(int);
-void StartScreenFade(float);
 unsigned char IsSyncReached();
 unsigned char *SyncSlot_GetRecv();
-void EndScreenFade(int);
 }
 static inline InputState *input() { return SINGLETON_INSTANCE(g_pInputState); }
 static inline float interpolate(float start, float end, int frame, float duration) {
@@ -81,27 +29,12 @@ static inline float interpolate(float start, float end, int frame, float duratio
     return step * frame + start;
 }
 static inline int selection(const clFlowClass *self) { return self->selection; }
-static inline void SetPos(ClassSprite *s, float x, float y) { s->x=x; s->y=y; }
+static inline void SetPos(Sprite *s, float x, float y) { s->x=x; s->y=y; }
 extern "C" {
 extern InputState *g_pInputState;
 extern int g_gameMode;
-extern const float lbl_806D9AF4;
-extern const float lbl_806D9AF8;
-extern const float lbl_806D9AFC;
-extern const float lbl_806D9B04;
-extern const float lbl_806D9B10;
-extern const float lbl_806D9B14;
-extern const float lbl_806D9B48;
-extern const float lbl_806D9B4C;
-void InitBGM(void);
-void InitRumbleController(int arg);
 void PreloadResource(int id);
-void FlowTimer_Set(float level);
 void SetSyncTarget(int target);
-int SetupBgSprites(unsigned char enable);
-void SpriteSystem_EnsureInit(void);
-int FlowGuide_Open(int value);
-void EndScreenFade(int arg);
 }
 
 clFlowClass::clFlowClass() {
@@ -114,40 +47,40 @@ clFlowClass::clFlowClass() {
     PreloadResource(0x1ADF);
     PreloadResource(0x1AE0);
     PreloadResource(0x166F);
-    sprites[0] = new ClassSprite(0xE, 1, 0);
-    if (g_gameMode == 2) {
-        SetPos(sprites[0], lbl_806D9B48, lbl_806D9B10);
+    sprites[0] = new Sprite(0xE, 1, 0);
+    if (g_gameMode == GAMEMODE_VS) {
+        SetPos(sprites[0], 148.0f, 230.0f);
     } else {
-        SetPos(sprites[0], lbl_806D9B48, lbl_806D9B14);
+        SetPos(sprites[0], 148.0f, 204.0f);
     }
     sprites[1] = 0;
     sprites[2] = 0;
     selectedSpecial = 0;
     indicatorStarted = 0;
     indicator = 0;
-    elapsed = lbl_806D9AF4;
+    elapsed = 0.0f;
     state = 0;
     unknown40 = 0;
     advance = 0;
     selection = 1;
     result = -1;
     mode = 0;
-    timeLeft = lbl_806D9B4C;
+    timeLeft = 20.0f;
     left = 0;
     right = 0;
     ticks = 0;
-    startX = lbl_806D9AF4;
-    startY = lbl_806D9AF4;
+    startX = 0.0f;
+    startY = 0.0f;
     fading = 0;
-    if (g_gameMode != 2) {
-        extra = new ClassSprite(0x47, 1, 0);
+    if (g_gameMode != GAMEMODE_VS) {
+        extra = new Sprite(0x47, 1, 0);
         count = 4;
     } else {
         extra = 0;
         count = 3;
     }
     if (extra != 0) {
-        SetPos(extra, lbl_806D9AFC, lbl_806D9B04);
+        SetPos(extra, 320.0f, 374.0f);
     }
     if (input()) {
         InputState *in = input();
@@ -157,9 +90,9 @@ clFlowClass::clFlowClass() {
     }
     InitBGM();
     SetupBgSprites(1);
-    FlowTimer_Set(lbl_806D9AF8);
+    FlowTimer_Set((-1.0f));
     InitRumbleController(1);
-    if (g_gameMode == 2) {
+    if (g_gameMode == GAMEMODE_VS) {
         FlowGuide_Open(0x1ADE);
     } else {
         FlowGuide_Open(0x1ADF);
@@ -172,15 +105,10 @@ extern "C" {
 extern int g_ccClass;
 extern int g_gameMode;
 
-extern const float lbl_806D9AF8;
-extern void FlowTimer_Set(float level);
 
 extern unsigned char *SyncSlot_GetRecv(void);
 
 extern void ReleaseResource(int id);
-extern void DestroyRumbleController(void);
-extern void SpriteSystem_ReleaseResources(void);
-extern void EndScreenFade(int arg);
 
 }
 clFlowClass::~clFlowClass() {
@@ -192,7 +120,7 @@ clFlowClass::~clFlowClass() {
             in->held = 0;
             in->edge = 0;
         }
-        FlowTimer_Set(lbl_806D9AF8);
+        FlowTimer_Set((-1.0f));
         DestroyRumbleController();
         ReleaseResource(0x166F);
         ReleaseResource(0x1AE0);
@@ -206,63 +134,62 @@ clFlowClass::~clFlowClass() {
         Sprite_Destroy(self->sprites[0], 1);
         Sprite_Destroy(self->indicator, 1);
         SpriteSystem_ReleaseResources();
-        if (g_gameMode == 2) {
+        if (g_gameMode == GAMEMODE_VS) {
             g_ccClass = (SyncSlot_GetRecv()[1] >> 1) & 3;
         }
 }
 
 int clFlowClass::Update() {
     clFlowClass *self = this;
-    unsigned char *data = classAnimationPool;
     RumbleUpdate();
     if (self->advance) { ++self->state; self->advance=0; }
-    self->elapsed += lbl_806D9B08;
+    self->elapsed += 1.0f;
     switch (self->state) {
     case 0: {
-        if (!self->sprites[1] && self->elapsed > lbl_806D9B0C) {
-            self->sprites[1] = new ClassSprite(4,1,0);
-            if (g_gameMode == 2) self->sprites[1]->pos(lbl_806D9AFC,lbl_806D9B10);
-            else self->sprites[1]->pos(lbl_806D9AFC,lbl_806D9B14);
+        if (!self->sprites[1] && self->elapsed > 3.0f) {
+            self->sprites[1] = new Sprite(4,1,0);
+            if (g_gameMode == GAMEMODE_VS) self->sprites[1]->SetPos(320.0f,230.0f);
+            else self->sprites[1]->SetPos(320.0f,204.0f);
         }
-        if (!self->sprites[2] && self->elapsed > lbl_806D9B18) {
-            self->sprites[2] = new ClassSprite(9,1,0);
-            if (g_gameMode == 2) self->sprites[2]->pos(lbl_806D9B1C,lbl_806D9B10);
-            else self->sprites[2]->pos(lbl_806D9B1C,lbl_806D9B14);
+        if (!self->sprites[2] && self->elapsed > 5.0f) {
+            self->sprites[2] = new Sprite(9,1,0);
+            if (g_gameMode == GAMEMODE_VS) self->sprites[2]->SetPos(491.0f,230.0f);
+            else self->sprites[2]->SetPos(491.0f,204.0f);
         }
-        if (g_gameMode != 2 && !self->indicatorStarted && self->elapsed > lbl_806D9B20) {
+        if (g_gameMode != GAMEMODE_VS && !self->indicatorStarted && self->elapsed > 10.0f) {
             self->indicatorStarted=1;
-            self->indicator = new ClassSprite(0x14, lbl_806D9B24, lbl_806D9B28, (unsigned char)1);
+            self->indicator = new Sprite(0x14, 1, 314.0f, 360.0f);
         }
         for (int i=0;i<3;++i) {
-            ClassAnims anims = *(const ClassAnims*)(data+0x3FC);
-            if (self->sprites[i] && !Sprite_AdvanceAnim(self->sprites[i],lbl_806D9B2C)) {
-                Sprite_SetupAnim(self->sprites[i],anims.ids[i],1,0);
+            AnimIds anims = {{ 333, 2, 332 }};
+            if (self->sprites[i] && !Sprite_AdvanceAnim(self->sprites[i],0.0165f)) {
+                Sprite_SetupAnim(self->sprites[i],anims.values[i],1,0);
                 SpriteAnim_SetFlag(self->sprites[i],1);
                 --self->count;
             }
         }
-        if (self->extra && !Sprite_AdvanceAnim(self->extra,lbl_806D9B2C)) {
+        if (self->extra && !Sprite_AdvanceAnim(self->extra,0.0165f)) {
             Sprite_SetupAnim(self->extra,0x46,1,0); SpriteAnim_SetFlag(self->extra,1); --self->count;
         }
-        if (self->count==0 && self->elapsed > lbl_806D9B30) {
+        if (self->count==0 && self->elapsed > 15.0f) {
             g_flowHintFade=1; g_flowHintVariant=0;
             FlowTimer_Set(self->timeLeft);
-            self->left = new ClassSprite(0x9C, lbl_806D9B34, lbl_806D9B38, (unsigned char)1);
-            self->right = new ClassSprite(0x9C, lbl_806D9B3C, lbl_806D9B38, (unsigned char)1);
-            SetRumbleOutput(0,1); if (g_gameMode != 2) SetRumbleOutput(1,1);
+            self->left = new Sprite(0x9C, 1, 233.0f, 240.0f);
+            self->right = new Sprite(0x9C, 1, 405.0f, 240.0f);
+            SetRumbleOutput(0,1); if (g_gameMode != GAMEMODE_VS) SetRumbleOutput(1,1);
             self->advance=1;
         }
         break;
     }
     case 1: {
-        ClassPlayer *player = InputMgr_GetPlayer(GetInputManager(),0);
-        if (g_gameMode != 2) {
-            if (player->Check(0x400)) {
+        clInputInterface *player = InputMgr_GetPlayer(GetInputManager(),0);
+        if (g_gameMode != GAMEMODE_VS) {
+            if (player->GetHeld(0x400)) {
                 SetRumbleMode(1,1,1);
                 if (!self->mode) {
-                    self->sprites[1]->pos(lbl_806D9B40,lbl_806D9B14);
-                    self->sprites[2]->pos(lbl_806D9B44,lbl_806D9B14);
-                    g_gameMode=1; FlowGuide_SetText(0x1AE0); FlowModeBanner_SetAnim(0); self->mode=1;
+                    self->sprites[1]->SetPos(208.0f,204.0f);
+                    self->sprites[2]->SetPos(431.0f,204.0f);
+                    g_gameMode=GAMEMODE_TA; FlowGuide_SetText(0x1AE0); FlowModeBanner_SetAnim(0); self->mode=1;
                     if (self->selection==0) {
                         Sprite_SetupAnim(self->sprites[0],0x14D,1,0); SpriteAnim_SetFlag(self->sprites[0],1);
                         Sprite_SetupAnim(self->sprites[1],2,1,0); SpriteAnim_SetFlag(self->sprites[1],1);
@@ -270,10 +197,10 @@ int clFlowClass::Update() {
                     }
                 }
             } else if (self->mode==1) {
-                self->sprites[0]->pos(lbl_806D9B48,lbl_806D9B14);
-                self->sprites[1]->pos(lbl_806D9AFC,lbl_806D9B14);
-                self->sprites[2]->pos(lbl_806D9B1C,lbl_806D9B14);
-                g_gameMode=0; FlowGuide_SetText(0x1ADF); FlowModeBanner_SetAnim(0); self->mode=0;
+                self->sprites[0]->SetPos(148.0f,204.0f);
+                self->sprites[1]->SetPos(320.0f,204.0f);
+                self->sprites[2]->SetPos(491.0f,204.0f);
+                g_gameMode=GAMEMODE_GP; FlowGuide_SetText(0x1ADF); FlowModeBanner_SetAnim(0); self->mode=0;
             }
         }
         if (input()) {
@@ -289,36 +216,36 @@ int clFlowClass::Update() {
             }
             if (self->selection==2) self->selectedSpecial=1; else self->selectedSpecial=0;
             if (old != self->selection) {
-                ClassAnims leave = *(const ClassAnims*)(data+0x408);
-                ClassAnims enter = *(const ClassAnims*)(data+0x414);
-                Sprite_SetupAnim(self->sprites[old],leave.ids[old],1,0); SpriteAnim_SetFlag(self->sprites[old],1);
-                Sprite_SetupAnim(self->sprites[self->selection],enter.ids[self->selection],1,0); SpriteAnim_SetFlag(self->sprites[self->selection],1);
+                AnimIds leave = {{ 333, 331, 332 }};
+                AnimIds enter = {{ 12, 2, 7 }};
+                Sprite_SetupAnim(self->sprites[old],leave.values[old],1,0); SpriteAnim_SetFlag(self->sprites[old],1);
+                Sprite_SetupAnim(self->sprites[self->selection],enter.values[self->selection],1,0); SpriteAnim_SetFlag(self->sprites[self->selection],1);
                 PlaySelectChangeSE();
             }
         }
         if (!self->mode) {
-            self->left->pos(lbl_806D9B34,lbl_806D9B38);
+            self->left->SetPos(233.0f,240.0f);
             if (self->selection==0) {
-                if (self->left) self->left->scale(lbl_806D9B08,lbl_806D9B08);
-                if (self->right) self->right->scale(lbl_806D9AF4,lbl_806D9B08);
+                if (self->left) self->left->SetScale(1.0f,1.0f);
+                if (self->right) self->right->SetScale(0.0f,1.0f);
             } else if (self->selection==1) {
-                if (self->left) self->left->scale(lbl_806D9AF8,lbl_806D9B08);
-                if (self->right) self->right->scale(lbl_806D9B08,lbl_806D9B08);
+                if (self->left) self->left->SetScale((-1.0f),1.0f);
+                if (self->right) self->right->SetScale(1.0f,1.0f);
             } else if (self->selection==2) {
-                if (self->left) self->left->scale(lbl_806D9AF4,lbl_806D9B08);
-                if (self->right) self->right->scale(lbl_806D9AF8,lbl_806D9B08);
+                if (self->left) self->left->SetScale(0.0f,1.0f);
+                if (self->right) self->right->SetScale((-1.0f),1.0f);
             }
         } else {
-            self->left->pos(lbl_806D9AFC,lbl_806D9B38);
-            self->right->scale(lbl_806D9AF4,lbl_806D9AF4);
-            if (self->selection==1) { if (self->left) self->left->scale(lbl_806D9B08,lbl_806D9B08); }
-            else if (self->selection==2) { if (self->left) self->left->scale(lbl_806D9AF8,lbl_806D9B08); }
+            self->left->SetPos(320.0f,240.0f);
+            self->right->SetScale(0.0f,0.0f);
+            if (self->selection==1) { if (self->left) self->left->SetScale(1.0f,1.0f); }
+            else if (self->selection==2) { if (self->left) self->left->SetScale((-1.0f),1.0f); }
         }
-        if (self->left) Sprite_AdvanceAnim(self->left,lbl_806D9B2C);
-        if (self->right) Sprite_AdvanceAnim(self->right,lbl_806D9B2C);
-        for (int i=0;i<3;++i) if (self->sprites[i]) Sprite_AdvanceAnim(self->sprites[i],lbl_806D9B2C);
-        if (self->indicator) Sprite_AdvanceAnim(self->indicator,lbl_806D9B2C);
-        if (self->extra) Sprite_AdvanceAnim(self->extra,lbl_806D9B2C);
+        if (self->left) Sprite_AdvanceAnim(self->left,0.0165f);
+        if (self->right) Sprite_AdvanceAnim(self->right,0.0165f);
+        for (int i=0;i<3;++i) if (self->sprites[i]) Sprite_AdvanceAnim(self->sprites[i],0.0165f);
+        if (self->indicator) Sprite_AdvanceAnim(self->indicator,0.0165f);
+        if (self->extra) Sprite_AdvanceAnim(self->extra,0.0165f);
         if (clFlowClass_TickConfirm(self) != -1) {
             Sprite_Destroy(self->left,1); Sprite_Destroy(self->right,1);
             self->left=0; self->right=0; self->advance=1;
@@ -327,32 +254,32 @@ int clFlowClass::Update() {
     }
     case 2:
         for (int i=0;i<3;++i) {
-            if (self->sprites[i] && !Sprite_AdvanceAnim(self->sprites[i],lbl_806D9B2C) && i != self->selection) {
+            if (self->sprites[i] && !Sprite_AdvanceAnim(self->sprites[i],0.0165f) && i != self->selection) {
                 Sprite_Destroy(self->sprites[i],1); self->sprites[i]=0; --self->count;
             }
         }
-        if (self->extra && !Sprite_AdvanceAnim(self->extra,lbl_806D9B2C)) { Sprite_Destroy(self->extra,1); self->extra=0; --self->count; }
+        if (self->extra && !Sprite_AdvanceAnim(self->extra,0.0165f)) { Sprite_Destroy(self->extra,1); self->extra=0; --self->count; }
         if (self->count==0) self->advance=1;
         break;
     case 3: {
-        ClassAnims anims = *(const ClassAnims*)(data+0x420);
-        Sprite_SetupAnim(self->sprites[self->selection],anims.ids[self->selection],1,0);
-        Sprite_AdvanceAnim(self->sprites[self->selection],lbl_806D9B2C);
+        AnimIds anims = {{ 11, 1, 6 }};
+        Sprite_SetupAnim(self->sprites[self->selection],anims.values[self->selection],1,0);
+        Sprite_AdvanceAnim(self->sprites[self->selection],0.0165f);
         FlowGuide_Close(); SetRumbleOutput(0,0); SetRumbleOutput(1,0); self->advance=1;
         break;
     }
     case 4:
-        if (!Sprite_AdvanceAnim(self->sprites[self->selection],lbl_806D9B2C) && !FlowGuide_IsActive()) return self->result;
+        if (!Sprite_AdvanceAnim(self->sprites[self->selection],0.0165f) && !FlowGuide_IsActive()) return self->result;
         break;
     case 10:
         for (int i=0;i<3;++i) {
-            if (self->sprites[i] && !Sprite_AdvanceAnim(self->sprites[i],lbl_806D9B2C)) {
-                ClassAnims anims = *(const ClassAnims*)(data+0x42C);
-                Sprite_SetupAnim(self->sprites[i],anims.ids[i],1,0); SpriteAnim_SetFlag(self->sprites[i],1);
-                SetSyncTarget(12); self->fading=1; StartScreenFade(lbl_806D9AF4);
+            if (self->sprites[i] && !Sprite_AdvanceAnim(self->sprites[i],0.0165f)) {
+                AnimIds anims = {{ 12, 2, 7 }};
+                Sprite_SetupAnim(self->sprites[i],anims.values[i],1,0); SpriteAnim_SetFlag(self->sprites[i],1);
+                SetSyncTarget(12); self->fading=1; StartScreenFade(0.0f);
             }
         }
-        if (self->extra) Sprite_AdvanceAnim(self->extra,lbl_806D9B2C);
+        if (self->extra) Sprite_AdvanceAnim(self->extra,0.0165f);
         if (g_currentSceneState==12) {
             SetSyncTarget(12);
             if (IsSyncReached()) { g_ccClass=(SyncSlot_GetRecv()[1] >> 1) & 3; self->result=13; }
@@ -361,13 +288,13 @@ int clFlowClass::Update() {
                 self->selection=g_ccClass; self->advance=1; self->ticks=0; self->fading=0;
                 EndScreenFade(0);
                 for (int i=0;i<3;++i) {
-                    ClassAnims chosen = *(const ClassAnims*)(data+0x438);
-                    ClassAnims other = *(const ClassAnims*)(data+0x444);
+                    AnimIds chosen = {{ 13, 3, 8 }};
+                    AnimIds other = {{ 10, 0, 5 }};
                     if (self->sprites[i]) {
                         if (i==self->selection) {
-                            Sprite_SetupAnim(self->sprites[i],chosen.ids[i],1,0);
+                            Sprite_SetupAnim(self->sprites[i],chosen.values[i],1,0);
                             self->startX=self->sprites[i]->x; self->startY=self->sprites[i]->y;
-                        } else Sprite_SetupAnim(self->sprites[i],other.ids[i],1,0);
+                        } else Sprite_SetupAnim(self->sprites[i],other.values[i],1,0);
                     }
                 }
             }
@@ -375,26 +302,26 @@ int clFlowClass::Update() {
         break;
     case 11:
         for (int i=0;i<3;++i) {
-            if (self->sprites[i] && !Sprite_AdvanceAnim(self->sprites[i],lbl_806D9B2C)) {
+            if (self->sprites[i] && !Sprite_AdvanceAnim(self->sprites[i],0.0165f)) {
                 if (i==self->selection) {
-                    ClassAnims anims = *(const ClassAnims*)(data+0x450);
-                    Sprite_SetupAnim(self->sprites[i],anims.ids[i],1,0); SpriteAnim_SetFlag(self->sprites[i],1);
+                    AnimIds anims = {{ 12, 2, 7 }};
+                    Sprite_SetupAnim(self->sprites[i],anims.values[i],1,0); SpriteAnim_SetFlag(self->sprites[i],1);
                 } else { Sprite_Destroy(self->sprites[i],1); self->sprites[i]=0; }
             }
         }
         ++self->ticks;
         if (self->ticks>=20 && self->ticks<=39) {
-            self->sprites[self->selection]->x = interpolate(self->startX,lbl_806D9AFC,self->ticks-20,lbl_806D9B4C);
-            self->sprites[self->selection]->y = interpolate(self->startY,lbl_806D9B10,self->ticks-20,lbl_806D9B4C);
+            self->sprites[self->selection]->x = interpolate(self->startX,320.0f,self->ticks-20,20.0f);
+            self->sprites[self->selection]->y = interpolate(self->startY,230.0f,self->ticks-20,20.0f);
         }
         if (self->ticks>110) {
-            ClassAnims anims = *(const ClassAnims*)(data+0x45C);
-            Sprite_SetupAnim(self->sprites[self->selection],anims.ids[self->selection],1,0);
+            AnimIds anims = {{ 11, 1, 6 }};
+            Sprite_SetupAnim(self->sprites[self->selection],anims.values[self->selection],1,0);
             self->advance=1; self->count=1; FlowGuide_Close();
         }
         break;
     case 12:
-        if (self->sprites[self->selection] && !Sprite_AdvanceAnim(self->sprites[self->selection],lbl_806D9B2C)) {
+        if (self->sprites[self->selection] && !Sprite_AdvanceAnim(self->sprites[self->selection],0.0165f)) {
             Sprite_Destroy(self->sprites[self->selection],1); self->sprites[self->selection]=0; --self->count;
         }
         if (self->count==0) return self->result;
@@ -403,14 +330,6 @@ int clFlowClass::Update() {
     return -1;
 }
 
-
-extern "C" {
-extern void SpriteAnim_Draw(ClassSprite *label);
-extern void SprSlot_Create(int id, int a, int b, int c, int d);
-extern void SprSlot_SetPos(float x, float y);
-extern void SprSlot_Commit(void);
-
-}
 void clFlowClass::Draw() {
     clFlowClass *self = this;
     if (self->extra != 0) {
@@ -454,4 +373,62 @@ void clFlowClass::Draw() {
     if (self->extra != 0) {
         SetPos(self->extra, 320.0f, 374.0f);
     }
+}
+
+/* ---- clFlowClass_TickConfirm (first in .text: -inline deferred emits in reverse order) ---- */
+#include "game/FlowScene.h"
+extern "C" {
+extern int g_ccClass, g_gameMode;
+extern signed char g_flowHintFade;
+void SpriteHandle_Destroy(int);
+int clFlowClass_TickConfirm(clFlowClass *self) {
+    AnimIds selected = {{13, 3, 8}};
+    AnimIds normal = {{10, 0, 5}};
+    if (self->result != -1) return self->result;
+    self->timeLeft -= 0.016666668f;
+    InputMgr_GetPlayer(GetInputManager(), 0);
+    if (GetInput()->held == 1 || self->timeLeft < 0.0f) {
+        SetRumbleMode(0, 1, 1);
+        if (GetInput()) {
+            InputState *input = GetInput();
+            input->enabled = 0;
+            input->held = 0;
+            input->edge = 0;
+        }
+        if (self->selection == 0) g_ccClass = CCCLASS_50;
+        if (self->selection == 1) g_ccClass = CCCLASS_100;
+        if (self->selection == 2) g_ccClass = CCCLASS_150;
+        if (g_gameMode != GAMEMODE_VS) {
+            g_gameMode = self->mode != 0;
+            self->result = 13;
+            self->count = 3;
+            for (int i = 0; i < 3; i++) {
+                if (self->sprites[i]) {
+                    if (i == self->selection) Sprite_SetupAnim(self->sprites[i], selected.values[i], 1, 0);
+                    else Sprite_SetupAnim(self->sprites[i], normal.values[i], 1, 0);
+                }
+            }
+        } else {
+            self->result = 12;
+            self->state = 9;
+            for (int i = 0; i < 3; i++) {
+                if (self->sprites[i] && i == self->selection) Sprite_SetupAnim(self->sprites[i], selected.values[i], 1, 0);
+            }
+        }
+        /* Releases 0x18 and 0x1C as sprite handles, although Update keeps
+         * flags there: this tick is from another version of the flow. */
+        if (self->selectedSpecial) SpriteHandle_Destroy(self->selectedSpecial);
+        if (self->indicatorStarted) SpriteHandle_Destroy(self->indicatorStarted);
+        if (self->extra) Sprite_SetupAnim(self->extra, 0x45, 1, 0);
+        Sprite_Destroy(self->indicator, 1);
+        self->indicator = 0;
+        self->selectedSpecial = 0;
+        self->indicatorStarted = 0;
+        self->timeLeft = (-1.0f);
+        g_flowHintFade = -1;
+        PlayDecideSE();
+    }
+    FlowTimer_Set(self->timeLeft);
+    return self->result;
+}
 }

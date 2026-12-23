@@ -66,7 +66,7 @@ int mkgp2pc_card_enabled(void);
 /* the game's own (read only) */
 extern void* g_carObjects[4];
 float* CarObject_GetTransformMatrix(void* car);
-extern int lbl_806CF140; /* this cabinet's kart */
+extern int g_vsMyPcb; /* this cabinet's kart */
 extern unsigned char g_isCommHost;
 extern unsigned char g_raceEnded;
 extern float g_raceTimeRemaining; /* the race's TIME, seconds */
@@ -75,8 +75,8 @@ unsigned char IsRaceStarted(void);
  * versus, time attack); each is set while its race runs. Eight entries of
  * 0x98 bytes from +0x10 on, one per kart that follows the path. */
 extern void* g_pathManager;
-extern void* VSMode_FrameUpdate_bss_806D12F4;
-extern void* TaMode_FrameUpdate_bss_806D13A4;
+extern void* g_vsPathManager;
+extern void* g_taPathManager;
 int Path_GetTotalCount(void* manager);
 float* Path_GetWaypointPtr(void* manager, int node); /* a node: [1] x, [2] y, [3] z */
 extern unsigned char g_backupData[]; /* +0x21: the cabinet's number in a link (GameBoot_Init) */
@@ -126,7 +126,7 @@ typedef struct {
  * transform matrix is `m`: found by the entry's pointer into that matrix,
  * so a manager left over from an earlier race is never taken. */
 static void* path_of(const float* m, int* entry) {
-  void* const managers[3] = {VSMode_FrameUpdate_bss_806D12F4, g_pathManager, TaMode_FrameUpdate_bss_806D13A4};
+  void* const managers[3] = {g_vsPathManager, g_pathManager, g_taPathManager};
   for (int k = 0; k < 3; k++) {
     if (managers[k] == NULL) {
       continue;
@@ -144,8 +144,8 @@ static void* path_of(const float* m, int* entry) {
 /* The kart this copy drives: in a linked race the game says which, in the
  * other races it is the first. */
 static int own_kart(void) {
-  int own = lbl_806CF140;
-  return VSMode_FrameUpdate_bss_806D12F4 != NULL && own >= 0 && own < 4 ? own : 0;
+  int own = g_vsMyPcb;
+  return g_vsPathManager != NULL && own >= 0 && own < 4 ? own : 0;
 }
 static const PathEntryView* path_entry(void* manager, int entry) {
   return (const PathEntryView*)((const char*)manager + 0x10 + entry * 0x98);

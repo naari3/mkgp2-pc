@@ -1,3 +1,4 @@
+#include "game/misc3d/Draw2D.h"
 #include "game/types/c_region.h"
 C_REGION_BEGIN
 /*
@@ -8,26 +9,8 @@ C_REGION_END
 #include "libc/stdarg.h"
 
 #include "game/types/InputPlayer.h"
-#include "game/types/VObjC.h"
-#include "game/types/Countdown.h"
+#include "game/types/clMnTimeSprTask.h"
 #include "game/types/SelSlot.h"
-
-struct XfSlot {
-    float ox, oy, scx, scy;   /* offset and scale of everything drawn in the slot */
-    float red, green, blue, alpha; /* colour multipliers */
-    float sel;
-    float t;
-    void Reset() {
-        ox = 0.0f;
-        oy = 0.0f;
-        scx = 1.0f;
-        scy = 1.0f;
-        red = 1.0f;
-        green = 1.0f;
-        blue = 1.0f;
-        alpha = 1.0f;
-    }
-};
 
 /* TOP-END */
 
@@ -37,38 +20,28 @@ void **GetInputManager(void);
 InputPlayer *InputMgr_GetPlayer(void **mgr, int idx);
 void UiSE_CountdownTick(int n);
 void UiSE_SelectChange(void);
-extern const float lbl_806D7B58;
-extern const float lbl_806D7B5C;
-void fn_801674AC(void *p);
-extern void fn_801675A4(void *p);
-void Draw2D_SpriteScaledRGBA(int ctx, float x, float y, float sx, float sy, float c0, float c1, float c2, float c3, int a, int b);
-extern void clMnTimeSprTask_SetTimer(struct Countdown *c, int timer);
+extern void clMnTimeSprTask_SetTimer(clMnTimeSprTask *c, int timer);
 extern void CSParts_PlayTrack1(LapItem *p);
 extern void CSParts_PlayTrack0(LapItem *p);
-extern void fn_80167310(void *p);
-extern void fn_8016733C(void *p);
-extern void fn_801673A8(void *p);
-extern void fn_801673D4(void *p);
 extern void UiSE_Decide2(void);
-extern void clMnTimeSprTask_SetPos(struct Countdown *c, float x, float y);
-extern struct Countdown *clMnTimeSprTask_Create(int a, int b);
+extern void clMnTimeSprTask_SetPos(clMnTimeSprTask *c, float x, float y);
+extern clMnTimeSprTask *clMnTimeSprTask_Create(int a, int b);
 /* The yes and no buttons: where they rest, their colours when picked and
  * not, and how far each rests from the middle of the window (320, 262),
  * which is where they fly in from. The last table is computed: the unit's
  * static initializer fills it. */
-extern const float lbl_80362620[2][2] = {
+extern const float g_ynWindowButtonOffsets[2][2] = {
     { 178.0f, 306.0f },
     { 478.0f, 306.0f }
 };
-extern const float clCSPartsYNWindow_rodata_80362630[2][4] = {
+extern const float kYNWindowButtonTint[2][4] = {
     { 1.0f, 1.0f, 1.0f, 1.0f },
     { 0.5f, 0.5f, 1.0f, 1.0f }
 };
-extern const float lbl_8048EFB8[2][2] = {
-    { 320.0f - lbl_80362620[0][0], 262.0f - lbl_80362620[0][1] },
-    { 320.0f - lbl_80362620[1][0], 262.0f - lbl_80362620[1][1] }
+extern const float g_ynWindowBurstDirs[2][2] = {
+    { 320.0f - g_ynWindowButtonOffsets[0][0], 262.0f - g_ynWindowButtonOffsets[0][1] },
+    { 320.0f - g_ynWindowButtonOffsets[1][0], 262.0f - g_ynWindowButtonOffsets[1][1] }
 };
-void Draw2D_TextF1ScaledRGBA(int ctx, const char *fmt, ...);
 int vsprintf(char *buf, const char *fmt, va_list ap);
 class clCSPartsYNWindow;
 void clCSPartsYNWindow_DrawText(clCSPartsYNWindow *self, int idx, const char *fmt, float x, float y, float sx, float sy, float c0, float c1, float c2, float c3, ...);
@@ -76,45 +49,11 @@ void clCSPartsYNWindow_DrawSprite(clCSPartsYNWindow *self, int idx, int a, int b
 
 }
 
-inline bool Countdown_Tick(Countdown *c) {
-    if (c->delay > 0) {
-        c->delay--;
-        return 0;
-    }
-    if (c->state == 1) {
-        c->state = 2;
-    }
-    return c->state <= 0;
-}
-
-
-
-
-
 #include "game/CSParts.h"
-#include "game/types/VObj14.h"
 extern "C" void YnSelectSound(void *);
-extern "C" void fn_801676AC(void *, int);
-struct LapHudText { int f0, f4, f8; LapHudText(int); };
+#include "game/types/MnPromptPair.h"
 #include "game/types/clCSPartsWindowArrow.h"
-class clCSPartsYNWindow : public clCSPartsInerface {
-public:
-    int mode;
-    float modeTimer;
-    int cur;
-    XfSlot slots[2];
-    int timer;
-    Countdown *cd;
-    LapHudText *text;
-    clCSPartsWindowArrow *arrow;
-    clCSPartsYNWindow(int n);
-    virtual ~clCSPartsYNWindow();
-    virtual void Update();
-    virtual void Draw();
-    virtual void Render();
-    virtual bool IsReady();
-    virtual void DrawExtra();
-};
+#include "game/types/clCSPartsYNWindow.h"
 inline bool TickTimer(clCSPartsYNWindow *self) {
     if (self->timer > 0) {
         self->timer--;
@@ -125,11 +64,11 @@ inline bool TickTimer(clCSPartsYNWindow *self) {
 }
 inline void Select(clCSPartsYNWindow *self, int idx) {
     if (self->mode == 1 && self->cur != idx) {
-        if (self->slots[self->cur].t >= lbl_806D7B58) {
-            self->slots[self->cur].t = lbl_806D7B5C;
+        if (self->slots[self->cur].t >= 0.0f) {
+            self->slots[self->cur].t = (-1.0f);
         }
         self->cur = idx;
-        self->modeTimer = lbl_806D7B58;
+        self->modeTimer = 0.0f;
         UiSE_SelectChange();
     }
 }
@@ -156,10 +95,10 @@ bool clCSPartsYNWindow::IsReady()
 void clCSPartsYNWindow::Render()
 {
     clCSPartsYNWindow *self = this;
-    fn_801674AC(self->text);
+    MnPromptPair_Draw(self->prompts);
     if (self->cd) {
-        if (Countdown_Tick(self->cd)) {
-            ((VObjC *)self->cd)->v14();
+        if (self->cd->CanDraw()) {
+            self->cd->Draw();
         }
     }
 }
@@ -177,13 +116,6 @@ public:
     virtual void Update();
     virtual void Draw();
 };
-
-inline bool Countdown_Done(Countdown *c) {
-    if (c->delay > 0) {
-        return 0;
-    }
-    return c->state <= 0;
-}
 
 void clCSPartsYNWindow::Draw()
 {
@@ -232,11 +164,11 @@ void clCSPartsYNWindow::Draw()
     self->DrawExtra();
     Draw2D_SpriteScaledRGBA(self->obj, self->slots[0].ox - 12.0f * self->slots[0].scx, self->slots[0].oy - 88.0f * self->slots[0].scy, self->slots[0].scx, self->slots[0].scy, self->slots[0].red, self->slots[0].green, self->slots[0].blue, self->slots[0].alpha, 0x8ca, 0);
     Draw2D_SpriteScaledRGBA(self->obj, self->slots[1].ox - 12.0f * self->slots[1].scx, self->slots[1].oy - 88.0f * self->slots[1].scy, self->slots[1].scx, self->slots[1].scy, self->slots[1].red, self->slots[1].green, self->slots[1].blue, self->slots[1].alpha, 0x8cb, 0);
-    if (self->cd && Countdown_Done(self->cd)) {
+    if (self->cd && self->cd->CanUpdate()) {
         clMnTimeSprTask_SetTimer(self->cd, self->timer);
-        ((VObjC *)self->cd)->v10();
+        self->cd->Update();
     }
-    fn_801675A4(self->text);
+    MnPromptPair_Update(self->prompts);
     ((LapItem *)self->arrow)->Update();
     ((LapItem *)self->arrow)->Draw();
 }
@@ -263,8 +195,8 @@ void clCSPartsYNWindow::Update()
         if ((self->modeTimer += 1.0f) >= 15.0f) {
             self->mode = 1;
             self->modeTimer = 0.0f;
-            fn_801673D4(self->text);
-            fn_8016733C(self->text);
+            MnPromptPair_ShowPedal(self->prompts);
+            MnPromptPair_ShowHandle(self->prompts);
             if (self->cd == 0) {
                 self->cd = clMnTimeSprTask_Create(0, 0);
                 clMnTimeSprTask_SetPos(self->cd, 586.0f, 55.0f);
@@ -341,8 +273,8 @@ void clCSPartsYNWindow::Update()
                 self->mode = 4;
             }
             self->modeTimer = 0.0f;
-            fn_801673A8(self->text);
-            fn_80167310(self->text);
+            MnPromptPair_ClosePedal(self->prompts);
+            MnPromptPair_CloseHandle(self->prompts);
             UiSE_Decide2();
         }
         break;
@@ -377,8 +309,8 @@ void clCSPartsYNWindow::Update()
                     s->scy = s->scx;
                 } else if (t <= 25.0f) {
                     float k = 0.06666667f * (t - 10.0f);
-                    s->ox = k * lbl_8048EFB8[i][0];
-                    s->oy = k * lbl_8048EFB8[i][1];
+                    s->ox = k * g_ynWindowBurstDirs[i][0];
+                    s->oy = k * g_ynWindowBurstDirs[i][1];
                     s->scx = 1.75f * k + 0.75f;
                     s->scy = s->scx;
                 }
@@ -428,8 +360,8 @@ void clCSPartsYNWindow::Update()
                 }
             }
         }
-        s->ox += lbl_80362620[i][0];
-        s->oy += lbl_80362620[i][1];
+        s->ox += g_ynWindowButtonOffsets[i][0];
+        s->oy += g_ynWindowButtonOffsets[i][1];
         float k;
         if (s->sel < 5.0f) {
             k = 0.75f - 0.08f * (0.2f * s->sel);
@@ -441,15 +373,15 @@ void clCSPartsYNWindow::Update()
         s->scx *= k;
         s->scy *= k;
         if (i == self->cur) {
-            s->red *= clCSPartsYNWindow_rodata_80362630[0][0];
-            s->green *= clCSPartsYNWindow_rodata_80362630[0][1];
-            s->blue *= clCSPartsYNWindow_rodata_80362630[0][2];
-            s->alpha *= clCSPartsYNWindow_rodata_80362630[0][3];
+            s->red *= kYNWindowButtonTint[0][0];
+            s->green *= kYNWindowButtonTint[0][1];
+            s->blue *= kYNWindowButtonTint[0][2];
+            s->alpha *= kYNWindowButtonTint[0][3];
         } else {
-            s->red *= clCSPartsYNWindow_rodata_80362630[1][0];
-            s->green *= clCSPartsYNWindow_rodata_80362630[1][1];
-            s->blue *= clCSPartsYNWindow_rodata_80362630[1][2];
-            s->alpha *= clCSPartsYNWindow_rodata_80362630[1][3];
+            s->red *= kYNWindowButtonTint[1][0];
+            s->green *= kYNWindowButtonTint[1][1];
+            s->blue *= kYNWindowButtonTint[1][2];
+            s->alpha *= kYNWindowButtonTint[1][3];
         }
         if (s->t >= 0.0f) {
             s->t += 1.0f;
@@ -474,7 +406,7 @@ extern "C" void clCSPartsYNWindow_DrawText(clCSPartsYNWindow *self, int idx, con
     va_start(ap, c3);
     vsprintf(buf, fmt, ap);
     va_end(ap);
-    Draw2D_TextF1ScaledRGBA(self->obj, buf, x * self->slots[idx].scx + self->slots[idx].ox, y * self->slots[idx].scy + self->slots[idx].oy, sx * self->slots[idx].scx, sy * self->slots[idx].scy, c0 * self->slots[idx].red, c1 * self->slots[idx].green, c2 * self->slots[idx].blue, c3 * self->slots[idx].alpha);
+    Draw2D_TextF1ScaledRGBA(self->obj, x * self->slots[idx].scx + self->slots[idx].ox, y * self->slots[idx].scy + self->slots[idx].oy, sx * self->slots[idx].scx, sy * self->slots[idx].scy, c0 * self->slots[idx].red, c1 * self->slots[idx].green, c2 * self->slots[idx].blue, c3 * self->slots[idx].alpha, buf);
 }
 
 extern "C" void clCSPartsYNWindow_DrawSprite(clCSPartsYNWindow *self, int idx, int a, int b, float x, float y, float sx, float sy, float c0, float c1, float c2, float c3)
@@ -484,7 +416,6 @@ extern "C" void clCSPartsYNWindow_DrawSprite(clCSPartsYNWindow *self, int idx, i
     }
     Draw2D_SpriteScaledRGBA(self->obj, x * self->slots[idx].scx + self->slots[idx].ox, y * self->slots[idx].scy + self->slots[idx].oy, sx * self->slots[idx].scx, sy * self->slots[idx].scy, c0 * self->slots[idx].red, c1 * self->slots[idx].green, c2 * self->slots[idx].blue, c3 * self->slots[idx].alpha, a, b);
 }
-
 
 extern "C" int clCSPartsYNWindow_GetCursor(clCSPartsYNWindow *self) {
     return self->cur;
@@ -534,8 +465,8 @@ extern "C" void clCSPartsYNWindow_SetTimer(clCSPartsYNWindow *self, int v) {
 }
 
 clCSPartsYNWindow::~clCSPartsYNWindow() {
-    if (cd != 0) ((VObjC *)cd)->vC();
-    fn_801676AC(text, 1);
+    if (cd != 0) cd->Finish();
+    MnPromptPair_dtor(prompts, 1);
     delete arrow;
 }
 clCSPartsYNWindow::clCSPartsYNWindow(int n) {
@@ -545,7 +476,7 @@ clCSPartsYNWindow::clCSPartsYNWindow(int n) {
     cur = n;
     timer = 1200;
     cd = 0;
-    text = new LapHudText(0);
+    prompts = new MnPromptPair(0);
     arrow = new clCSPartsWindowArrow;
     arrow->SetLayer(obj);
     for (i = 0; i < 2; i++) {

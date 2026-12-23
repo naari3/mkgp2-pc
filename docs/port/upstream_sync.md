@@ -1,0 +1,138 @@
+# Following mkgp2-decomp
+
+mkgp2-pc is mkgp2-decomp plus `port/` and `docs/port/`. The decompilation
+keeps moving (units are joined and renamed, data gets names and types,
+classes come back), and the port follows by merging it. This page is the
+procedure; what each sync ran into is in [`census.md`](census.md)
+(sections 42 and 48).
+
+The rule for the result: the merged build gets through everything the build
+before the merge got through. CI in this repository builds the port's own
+code only and never links the game, so a green CI says nothing about a
+sync; the checks below do.
+
+## Steps
+
+1. **Pin one upstream commit.** Upstream's main moves several times an hour.
+   Fetch, note the commit, merge that one; later commits wait for the next
+   sync.
+
+   ```
+   git fetch upstream main
+   git merge <commit>
+   ```
+
+   Conflicts are almost all in files this repository does not change on
+   purpose (`src/`, `include/`, `config/`, `tools/`, `docs/` outside
+   `docs/port`): take upstream's side, and delete what upstream deleted.
+   After the merge `git diff <commit> -- src include config tools` must be
+   empty. Files of the port (`port/`, `docs/port/`, the notes at the top of
+   `README.md`, `AGENTS.md` and `CLAUDE.md`, the `if:` in
+   `.github/workflows/build.yml`) keep this repository's side.
+
+2. **Build the commit before the merge in a second worktree**
+   (`git worktree add ../pc-base <old main>`, then the no-graphics link of
+   step 5 there). Its `build/pc-census/stubs.c` is what step 6 compares
+   with.
+
+3. **Names the port uses.** `port/` names game functions and data
+   (`g_vsMyPcb`, `MainGameLoop`). What upstream renamed since the last sync:
+
+   ```
+   python3 port/tools/upstream_names.py <old main> --apply
+   ```
+
+   maps every name that left `symbols.txt` to the name now at its address
+   and rewrites the port's sources. `--docs` covers `docs/port` as well;
+   without `--apply` it only lists.
+
+4. **Patches.** `port/patches/<source path>.patch` name upstream files.
+   Upstream's `docs/notes/unit_moves.md` and `function_renames.md` say where
+   code went.
+
+   ```
+   python3 port/tools/patch_edit.py apply
+   ```
+
+   lists the patches that no longer apply. For each: find the code's new
+   place, make the same edit there by hand (or see that upstream has made
+   the patch unnecessary and drop it), then
+
+   ```
+   python3 port/tools/patch_edit.py save
+   ```
+
+   turns the edits back into patch files and restores the tree. Update the
+   table in [`upstream_requests.md`](upstream_requests.md), "Port-side
+   source patches".
+
+5. **Compile and link without graphics.**
+
+   ```
+   python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --link
+   ```
+
+   Units that no longer compile for the host: a correction that is the same
+   program under MWCC (a missing `extern "C"`, a prototype that disagrees
+   with its definition) belongs upstream, and upstream checks for these
+   before each push now (`tools/host_check.py` there). What only the PC
+   needs is a patch here. The link stops on constructor or destructor
+   bridges with nothing behind them; those are named in its output.
+
+6. **What the merge lost.** A link that succeeds proves little: every name
+   nothing defines is filled with a stub. Four comparisons, all of which
+   found faults in the 2026-12-23 sync:
+
+   ```
+   python3 port/tools/stub_diff.py ../pc-base/build/pc-census/stubs.c
+   python3 port/tools/anchor_census.py
+   python3 -I port/tools/arity_census.py
+   python3 -I port/tools/arg_order_census.py
+   ```
+
+   - `stub_diff.py`: LOST DATA and LOST CODE must be empty. Lost data is
+     usually a compiler literal the matching build exports under a name;
+     write it into `port/platform/runtime/exported_literals.c` with the
+     image's value.
+   - `anchor_census.py`: readers that go from one data object to its
+     neighbours ("the string 0x1298 bytes after this table"). Lines marked
+     MISSING are neighbours this build does not define; `PLACED(...)` lines
+     in `exported_literals.c` put them there.
+   - `arity_census.py`: calls with fewer arguments than the definition
+     takes. New entries are mostly a struct passed by value on one side and
+     by address on the other (the same call under MWCC, two different ones
+     here): a patch with a `_ByValue` or `_ByAddress` wrapper.
+   - `arg_order_census.py`: compare its list with the old worktree's and
+     read the new entries that are not destructors.
+
+   Also read `build/pc-census/data_layout.notes`: objects that could not be
+   put at their original distance from their neighbours, and why.
+
+7. **Play.** The disc image is needed from here on.
+
+   ```
+   python3 port/tools/sync_smoke.py --iso <image>
+   ```
+
+   runs a solo race to the goal, a race left to run out of time and a linked
+   versus race of two copies, each to the attract loop with no input after
+   the goal (which passes the card question and its time-out), on the
+   no-graphics executable in a few minutes. Then build the full executable
+   (`port/docker/build-linux32.sh`, [`build.md`](build.md)) and run the same
+   with `--exe build/pc-gfx/cmake/mkgp2-gfx`. A crash is debugged fastest on
+   the no-graphics one: start it under `gdb` with `MKGP2PC_CONTROL` set and
+   drive it with `port/tools/mkgp2ctl.py`.
+
+8. **Pull request, CI, merge.** Say in the pull request what was run and on
+   which system; the Windows build is only known to compile if it was built.
+
+## What to tell upstream
+
+Files that carried a port patch are awkward for upstream to rename or join:
+the next sync has to carry the patch over by hand. After a sync, tell the
+decompilation's threads which patches were dropped (those files are free
+again) and which files carry one now; the list is the directory listing of
+`port/patches`.
+
+Corrections that belong upstream (host-neutral, same objects under MWCC) go
+there as a pull request, not into `port/patches`.

@@ -1,9 +1,10 @@
+/* ---- Rand.c ---- */
 extern unsigned short rand(void);
 extern void srand(int seed);
-extern void DebugPrintf(const char *fmt, ...);
+#include "game/Debug.h"
 
-extern unsigned char g_randSeedDebugEnable;
-extern char lbl_80321178[];
+/* Rand_SetSeedDebug reseeds only while this is set (.sdata). */
+unsigned char g_randSeedDebugEnable = 1;
 
 #pragma exceptions on
 unsigned short Rand15(void) {
@@ -13,6 +14,34 @@ unsigned short Rand15(void) {
 void Rand_SetSeedDebug(int seed) {
     if (g_randSeedDebugEnable != 0) {
         srand(seed);
-        DebugPrintf(lbl_80321178, seed);
+        DebugPrintf("***** RandSeed( %d ) *****\n", seed);
     }
+}
+
+/* ---- RandSeedDebug_SetEnable.c ---- */
+extern unsigned char g_randSeedDebugEnable;
+
+unsigned char RandSeedDebug_SetEnable(unsigned char enable) {
+    unsigned char prev = g_randSeedDebugEnable;
+
+    if (enable != prev) {
+        g_randSeedDebugEnable = enable;
+        DebugPrintf("***** SetRandSeedEnable( %d ) *****\n", enable);
+    }
+    return prev;
+}
+
+/* ---- ReplayRandCursor.c ---- */
+#pragma push
+unsigned int g_replayRandCursor;
+
+unsigned int ReplayRandCursor_Advance(void* self, unsigned int bound) {
+    unsigned int result = g_replayRandCursor % bound;
+    ++g_replayRandCursor;
+    return result;
+}
+#pragma pop
+
+void ReplayRandCursor_Reset(void* self) {
+    g_replayRandCursor = 0;
 }

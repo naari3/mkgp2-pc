@@ -1,7 +1,8 @@
 #ifndef GAME_TYPES_CLMAPEFFECTWC_H
 #define GAME_TYPES_CLMAPEFFECTWC_H
 
-#include "game/types/JObj.h"
+#include "game/types/HSD_JObj.h"
+struct clNormal3D;
 #include "game/types/PartsList.h"
 #include "game/types/clMapEffect.h"
 
@@ -13,7 +14,7 @@ struct clMapEffectWC : clMapEffect {
     virtual void Update();
     virtual void Draw(int mask);
 
-    clMapEffectWC(JObj *root, int arg);
+    clMapEffectWC(clNormal3D *root, int arg);
 };
 
 #endif /* GAME_TYPES_CLMAPEFFECTWC_H */

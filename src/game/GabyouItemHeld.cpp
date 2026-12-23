@@ -1,152 +1,369 @@
-/* Held/launch/homing/attached-effect phases, reconstructed from the target
- * 800E6F78..800E7EC4. These local views describe only observed fields. */
-#include "game/types/Vec3.h"
-struct HeldKart;
-struct HeldEffectBus {
-    unsigned char pad00[8];
-    HeldKart *nextTarget;
-    unsigned char pad0C[0x40];
-    int itemType;
-};
-struct HeldKart {
-    unsigned char pad00[0x304];
-    HeldEffectBus *effects;
-};
-struct HeldEffect {
-    unsigned char pad00[0x190];
-    unsigned char held;
-};
-struct HeldSprite {
-    unsigned char pad00[9];
-    unsigned char advancing, completed;
-    unsigned char pad0B[9];
-};
-struct HeldItem {
-    unsigned char pad00[8];
-    int type;
-    unsigned char pad0C[8];
-    HeldSprite sprite;
-    unsigned char active;
-    unsigned char pad29[3];
-    float lifetime;
-    Vec3 displayScale;
-    unsigned char collisionEnabled;
-    unsigned char pad3D[0x50];
-    unsigned char trackPhase, surface;
-    unsigned char pad8F[0x11];
-    Vec3 position, rotation, velocity;
-    float scale;
-    signed char state, phase, subphase, kind;
-};
-struct HeldContext {
-    unsigned char attached;
-    unsigned char pad01[3];
-    unsigned int timer, timer8, timerC;
-    unsigned char pad10[4];
-    float progress;
-    unsigned char pad18[0x1C];
-    Vec3 offset;
-    unsigned char pad40[0xC];
-    HeldEffect *effect;
-    unsigned char pad50[0x2C];
-    unsigned int homing;
-    unsigned char pad80[0x18];
-    HeldKart *owner, *target;
-    signed char command;
-};
-struct HeldRadii { Vec3 entry[11]; };
+#include "game/voice/RaceVoice.h"
+#include "game/speed_curves.h"
+#include "game/types/DrawEffect.h"
+#include "game/types/ItemObject.h"
+#include "game/types/Vec.h"
+#include "game/types/CameraView.h"
+
+/* ---- GabyouItemHit.cpp ---- */
+/* ASM-derived partial views; no Ghidra type access was available.
+ * Matches (0.0f literals in the spray GetSpawnPosition).
+ * The sole residual is the first velocity setup's scratch FP scheduling:
+ * target multiplies the speed then loads zero in f1/copies f1 to f2;
+ * CW loads zero in f2 before the multiply/copies f2 to f1.
+ * No inline ASM or manually emitted EH is used. */
 extern "C" {
-extern const HeldRadii GabyouItem_Tick_HeldAndHoming_2Eto31_rodata_8032EEAC;
-extern int g_ccClass;
-void SpriteSlot_SetMatrixSourceEnabled_WithReseed(HeldSprite *, int);
-void SpriteSlot_SetAnimFrameAndApplyScale(HeldSprite *, int, float);
-void SpriteSlot_SetScale(HeldSprite *, float);
-void GabyouItem_BuildLocalTransformFromHandJoint(float, float, float, HeldItem *, int);
-unsigned char FinalLapCoinJump_CheckActiveForObject(HeldKart *);
-void Item_InitLaunchFromKart(float, float, HeldItem *, const Vec3 *);
-void *KartDriver_GetJointByIdx(HeldKart *, int);
-void *KartDriver_GetKartRootMtx(HeldKart *);
-void Mtx44_GetTranslation_RowMajor(Vec3 *, const void *);
-float Mtx44_GetYawOfPosZ_Padded(const void *);
-void ItemTracker_AcquireLock(HeldItem *);
-void ItemTracker_SetTrackPhase(HeldItem *, int);
-void ItemTracker_ReleaseLock(HeldItem *);
-HeldKart *ItemTracker_GetTargetKart(HeldItem *);
+ItemObject *ItemObject_SpawnWithAlias(int, int);
+void * DrawEffect_SpawnDirect(void *);
+#include "game/DrawEffectHitFx.h"
+void Vec3_Copy(Vec *, const Vec *);
+void GetSpawnPosition(void *, float, float, float);
+void Vec2_RotateX(Vec *, const Vec *, float);
+void Vec2_RotateY(Vec *, const Vec *, float);
+float Rand_RangeFloat(float, float);
+void SoundMgr_PlaySE_Positional(int, Vec, int);
+int KartItem_QueryEffectStateFromIse(void *);
+void ItemHit_Dispatch(void *, void *, const Vec *, void *);
+#include "game/DrawEffectPool.h"
+
+extern "C" /* Local ABI views, recovered from the complete dispatch disassembly. */
+struct Matrix4 { float m[4][4]; };
+extern "C" {
+extern CameraView g_drawEffectCamera;
+void ItemObject_NullTick(ItemObject *);
+ItemObject *ItemObject_AllocFromPool(void (*)(ItemObject *));
+void Effect_TwoChild_Res3C_3D_Init(DrawEffect *);
+void SpriteSlot_InitNonLoop(void *, int);
+void SpriteSlot_Container_Free(ItemObject *);
 #ifdef __MWERKS__
-signed char ItemObject_GetGroundTypeAt(Vec3, float *, int);
+void SpriteSlot_SetTransform(void *, Vec, Vec, float);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern signed char ItemObject_GetGroundTypeAt(Vec3 *, float *, int);
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec3 a0, float *a1, int a2) { return ItemObject_GetGroundTypeAt(&a0, a1, a2); }
+extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
+static inline void SpriteSlot_SetTransform_ByValue(void *a0, Vec a1, Vec a2, float a3) { SpriteSlot_SetTransform(a0, &a1, &a2, a3); }
+#define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
+#endif
+void SpriteSlot_TickAnim(void *);
+void Vec3_Add_DestFirst(Vec *, const Vec *, const Vec *);
+void Vec3_Subtract_DestFirst(Vec *, const Vec *, const Vec *);
+void Vec3_Copy(Vec *, const Vec *);
+float Vec3_Magnitude_Wrapper(Vec *);
+void Vec3_Scale(float, Vec *, const Vec *);
+int Item_AdvanceTetherToJoint13(float, float, float, ItemObject *, float *);
+int Item_OrbitAnchorKart(ItemObject *, Vec *, unsigned int, float, float);
+void ItemObject_DecrementCategoryBudget(ItemObject *);
+void JointByName_GetMatrix4x4Transposed(Matrix4 *, void *, const char *);
+void JointByName_GetLocalMatrix4x3(float *, void *, const char *);
+void JointByName_GetWorldPosition(Vec *, void *, const char *);
+void Matrix4_Identity(Matrix4 *);
+void Matrix4_PreMultiplyRotY(float, Matrix4 *, const Matrix4 *);
+void Matrix4_Multiply(Matrix4 *, const Matrix4 *, const Matrix4 *);
+void DbgScene_CopyMatrix3x4Transpose(float *, const Matrix4 *);
+#ifdef __MWERKS__
+void VfxEffect_UpdateTwoChildSpinAndSound_Helper(DrawEffect *, Vec, float, float);
+#else
+/* The definition takes these structs by address; see docs/notes/port_abi.md. */
+extern void VfxEffect_UpdateTwoChildSpinAndSound_Helper(DrawEffect *, Vec *, float, float);
+static inline void VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue(DrawEffect *a0, Vec a1, float a2, float a3) { VfxEffect_UpdateTwoChildSpinAndSound_Helper(a0, &a1, a2, a3); }
+#define VfxEffect_UpdateTwoChildSpinAndSound_Helper VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue
+#endif
+#ifdef __MWERKS__
+void Effect_TwoChildRotate_FromPhase150(DrawEffect *, Vec, float, float);
+#else
+/* The definition takes these structs by address; see docs/notes/port_abi.md. */
+extern void Effect_TwoChildRotate_FromPhase150(DrawEffect *, Vec *, float, float);
+static inline void Effect_TwoChildRotate_FromPhase150_ByValue(DrawEffect *a0, Vec a1, float a2, float a3) { Effect_TwoChildRotate_FromPhase150(a0, &a1, a2, a3); }
+#define Effect_TwoChildRotate_FromPhase150 Effect_TwoChildRotate_FromPhase150_ByValue
+#endif
+
+static inline void Finish(ItemObject *item) {
+    item->sprite.animated = 0;
+    item->state = 3;
+    item->step = 0;
+}
+
+void Item_DecayVelocityScalar(void *, float);
+
+static void GabyouItem_OrbitBack(ItemObject *item, ItemWorkCommon *context)
+{
+    switch (item->step) {
+    case 0:
+        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
+        item->sprite.castShadow = 0;
+        Vec3_Subtract_DestFirst(&context->anchor, &item->position, &item->hitBy->position);
+        context->timers[0] = 30;
+        ++item->step;
+        break;
+    case 1: break;
+    }
+    Item_DecayVelocityScalar(item, 1.0f);
+    if (Item_OrbitAnchorKart(item, &context->anchor, context->timers[0], 0.26179934f, 0.26179934f)) {
+        Finish(item);
+        return;
+    }
+    switch (item->kind) {
+    case 0x2E: Item_DecayVelocityScalar(item, 1.0f); break;
+    case 0x2F: Item_DecayVelocityScalar(item, 1.0f); break;
+    case 0x30: Item_DecayVelocityScalar(item, 0.6f); break;
+    case 0x31: Item_DecayVelocityScalar(item, 0.6f); break;
+    }
+}
+
+static void GabyouItem_TetherToKart(ItemObject *item, ItemWorkCommon *context)
+{
+    switch (item->step) {
+    case 0:
+        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
+        item->sprite.castShadow = 0;
+        context->u14.angle = 0.0f;
+        context->u18.f = item->scale;
+        ++item->step;
+        break;
+    case 1: break;
+    }
+    if (Item_AdvanceTetherToJoint13(context->u18.f, 0.087266445f, 0.087266445f, item, &context->u14.angle))
+        Finish(item);
+}
+
+void GabyouItem_OnHitFlush_2Eto31(ItemObject *item, ItemWorkCommon *context)
+{
+    switch (item->kind) {
+    case 0x2E: {
+        ItemObject *spawn = ItemObject_SpawnWithAlias(0x64, 0xFF);
+        if (spawn) {
+            Vec3_Copy(&spawn->position, &item->position);
+            spawn->common.owner = context->owner;
+            spawn->common.driver = context->driver;
+        }
+        break;
+    }
+    case 0x2F: {
+        ItemObject *spawn = ItemObject_SpawnWithAlias(0x63, 0xFF);
+        if (spawn) {
+            spawn->common.aliased = context->aliased;
+            spawn->common.aliasKind = context->aliasKind;
+            Vec3_Copy(&spawn->position, &item->position);
+            spawn->common.owner = context->owner;
+            spawn->common.driver = context->driver;
+        }
+        break;
+    }
+    case 0x30: case 0x31:
+        if (context->aliased == 0) {
+            for (int i = 0; i < 3; ++i) {
+                DrawEffect *effect = (DrawEffect *)DrawEffect_SpawnDirect((void *)Effect_ExplosionPiece_Update);
+                if (effect) {
+                    Vec3_Copy(&effect->pos, &item->position);
+                    GetSpawnPosition(&effect->vel, 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
+                    Vec2_RotateX(&effect->vel, &effect->vel,
+                        0.017453289f * Rand_RangeFloat((-60.0f), 0.0f));
+                    Vec2_RotateY(&effect->vel, &effect->vel,
+                        0.017453289f * Rand_RangeFloat((-180.0f), 180.0f));
+                    effect->flags[0] = 1;
+                    effect->flags[1] = 1;
+                    effect->flags[2] = 1;
+                    effect->driver = context->target;
+                    GetSpawnPosition(&effect->offset, 0.5f, 0.5f, 1.0f);
+                    effect->flags[3] = 1;
+                }
+            }
+            SoundMgr_PlaySE_Positional(0x87, item->position, 0);
+        } else {
+            ItemObject *spawn = ItemObject_SpawnWithAlias(0x64, 0xFF);
+            if (spawn) {
+                Vec3_Copy(&spawn->position, &item->position);
+                spawn->common.owner = context->owner;
+                spawn->common.driver = context->driver;
+            }
+            if (context->target && KartItem_QueryEffectStateFromIse(context->target) == 1) {
+                ItemObject hit;
+                memset(&hit, 0, sizeof(hit));
+                hit.kind = 0x2E;
+                hit.common.driver = context->driver;
+                ItemHit_Dispatch(&hit, 0, &item->position, context->target);
+            }
+        }
+        break;
+    }
+    item->sprite.animated = 0;
+    item->state = 3;
+    item->step = 0;
+}
+}
+
+/* ---- GabyouItemImpact.cpp ---- */
+/* Impact state for item types 0x2e..0x31. Views contain only observed fields.
+ * Target and callees audited from disassembly; Ghidra was unavailable.
+ * Ground/audio positions are copied by-value in the observed ABI. Literal
+ * zero in the expiry calculation is required for the native FP web; the
+ * existing shared-pool postprocessor maps it to 0.0f.
+ * The 1.0f scale literal (1.0f) fixes the counter store schedule.
+ * Native text is 816 bytes; automatic extab/extabindex are exact. */
+extern "C" {
+#ifdef __MWERKS__
+signed char ItemObject_GetGroundTypeAt(Vec, float *, int);
+#else
+/* The definition takes these structs by address; see docs/notes/port_abi.md. */
+extern signed char ItemObject_GetGroundTypeAt(Vec *, float *, int);
+static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec a0, float *a1, int a2) { return ItemObject_GetGroundTypeAt(&a0, a1, a2); }
 #define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
 #endif
-void Item_AccelClampVelocity(HeldItem *, float, float);
-void fn_801B129C(const Vec3 *);
-void Item_HomingScanAndSteer(HeldItem *, float *, int);
-void Item_DecayVelocityScalar(HeldItem *, float);
-int ItemCollision_Check(HeldItem *);
-int ItemAlias_HitRemapLookup(int);
-int fn_801B1D5C(HeldKart *, HeldKart *, short, int);
-void fn_801B1660(HeldKart *, HeldKart *);
-void fn_801B14B8(HeldKart *, HeldKart *);
-void fn_801B158C(HeldKart *, HeldKart *);
+#include "game/KartItem.h"
+void Mtx44_GetTranslation_RowMajor(Vec *, const void *);
+void Vec3_Subtract_DestFirst(Vec *, const Vec *, const Vec *);
+void Vec3_Add_DestFirst(Vec *, const Vec *, const Vec *);
+float BuildOrientationFromYaw(float);
+void Item_DecayVelocityScalar(void *, float);
+
+static inline void InitializeImpactScale(ItemObject *item, ItemWorkCommon *context, float scale)
+{
+    context->timers[0] = 0;
+    GetSpawnPosition((Vec *)&item->sprite.r, scale, scale, scale);
+}
+
+void GabyouItem_OnImpactTick_2Eto31(ItemObject *item, ItemWorkCommon *context)
+{
+    Vec initialTranslation;
+    Vec currentTranslation;
+    float groundY;
+    float zero, decrement, lifetime;
+    switch (item->step) {
+    case 0:
+        ItemObject_GetGroundTypeAt(item->position, &context->u14.groundY, 0);
+        if ((int)item->mode != 5) context->timers[1] = 10;
+        else context->timers[1] = 0;
+        if ((int)item->mode == 5) item->velocity.y = 0.0f;
+        if (context->target) {
+            GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
+            Mtx44_GetTranslation_RowMajor(&initialTranslation, KartDriver_GetKartRootMtx(context->target));
+            Vec3_Subtract_DestFirst(&context->anchor, &item->position, &initialTranslation);
+            GetSpawnPosition(&context->vel, 0.0f, 2.0f, 0.0f);
+            SoundMgr_PlaySE_Positional(0xcb, item->position, 0);
+        }
+        InitializeImpactScale(item, context, 1.0f);
+        ++item->step;
+        break;
+    case 1:
+    default:
+        break;
+    }
+    if (context->timers[1] == 0) {
+        lifetime = item->sprite.alpha;
+        decrement = 0.05f;
+        zero = 0.0f;
+        item->sprite.alpha = lifetime - decrement;
+        if (item->sprite.alpha < zero) {
+            item->sprite.animated = 0;
+            item->state = 3;
+            item->step = 0;
+            return;
+        }
+    }
+    if (!context->target) {
+        if ((int)item->mode != 5) item->velocity.y += (-0.1f);
+        if (ItemObject_GetGroundTypeAt(item->position, &groundY, 0)) {
+            item->position.y += groundY - context->u14.groundY;
+            context->u14.groundY = groundY;
+        }
+    } else {
+        context->vel.y += (-0.1f);
+        Vec3_Add_DestFirst(&context->anchor, &context->anchor, &context->vel);
+        Mtx44_GetTranslation_RowMajor(&currentTranslation, KartDriver_GetKartRootMtx(context->target));
+        Vec3_Add_DestFirst(&item->position, &currentTranslation, &context->anchor);
+    }
+    item->rotation.x = BuildOrientationFromYaw((-0.052359864f) + item->rotation.x);
+    switch ((signed char)item->mode) {
+    case 9: item->rotation.x = BuildOrientationFromYaw(0.052359864f + item->rotation.x); break;
+    case 0: item->rotation.x = BuildOrientationFromYaw(item->rotation.x - 0.052359864f); break;
+    case 5: default: break;
+    }
+    switch (item->kind) {
+    case 0x2e: Item_DecayVelocityScalar(item, 1.0f); break;
+    case 0x2f: Item_DecayVelocityScalar(item, 1.0f); break;
+    case 0x30: Item_DecayVelocityScalar(item, 0.6f); break;
+    case 0x31: Item_DecayVelocityScalar(item, 0.6f); break;
+    }
+}
+}
+
+/* ---- GabyouItemHeld.cpp ---- */
+/* Held/launch/homing/attached-effect phases, reconstructed from the target
+ * 800E6F78..800E7EC4. These local views describe only observed fields. */
+#include "game/types/KartDriver.h"
+#include "game/ItemEffectBusPrivate.h"
+#include "game/ItemEffectBus.h"
+#include "game/clGame.h"
+struct HeldRadii { Vec entry[11]; };
+extern "C" {
+void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *, int);
+void SpriteSlot_SetAnimFrameAndApplyScale(void *, signed char, float);
+void SpriteSlot_SetScale(SpriteSlot *, float);
+void GabyouItem_BuildLocalTransformFromHandJoint(float, float, float, ItemObject *, int);
+unsigned char FinalLapCoinJump_CheckActiveForObject(KartDriver *);
+void Item_InitLaunchFromKart(float, float, ItemObject *, const Vec *);
+void Mtx44_GetTranslation_RowMajor(Vec *, const void *);
+float Mtx44_GetYawOfPosZ_Padded(const void *);
+void ItemTracker_AcquireLock(ItemObject *);
+void ItemTracker_SetTrackPhase(ItemObject *, int);
+void ItemTracker_ReleaseLock(ItemObject *);
+KartDriver *ItemTracker_GetTargetKart(ItemObject *);
 #ifdef __MWERKS__
-void Item_ComputeYawRelativeApproach(Vec3 *, HeldKart *, Vec3, Vec3);
+signed char ItemObject_GetGroundTypeAt(Vec, float *, int);
+#else
+#endif
+void Item_AccelClampVelocity(ItemObject *, float, float);
+void Item_HomingScanAndSteer(ItemObject *, float *, int);
+int ItemCollision_Check(ItemObject *);
+int ItemAlias_HitRemapLookup(int);
+#ifdef __MWERKS__
+void Item_ComputeYawRelativeApproach(Vec *, KartDriver *, Vec, Vec);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_ComputeYawRelativeApproach(Vec3 *, HeldKart *, Vec3 *, Vec3 *);
-static inline void Item_ComputeYawRelativeApproach_ByValue(Vec3 *a0, HeldKart *a1, Vec3 a2, Vec3 a3) { Item_ComputeYawRelativeApproach(a0, a1, &a2, &a3); }
+extern void Item_ComputeYawRelativeApproach(Vec *, KartDriver *, Vec *, Vec *);
+static inline void Item_ComputeYawRelativeApproach_ByValue(Vec *a0, KartDriver *a1, Vec a2, Vec a3) { Item_ComputeYawRelativeApproach(a0, a1, &a2, &a3); }
 #define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
 #endif
-float Vec3_ToYaw(const Vec3 *);
-void GetSpawnPosition(Vec3 *, float, float, float);
-int Item_CheckWallCollision(HeldItem *, void *, void *);
-int Item_AdvanceProjectileSimple(float, float, HeldItem *, float *);
-int KartCharacterParam_GetIdentityIndex(HeldKart *);
-float KartFxParam_GetConst1p5(HeldKart *);
-void Vec3_Subtract_DestFirst(Vec3 *, const Vec3 *, const Vec3 *);
-void Vec3_Add_DestFirst(Vec3 *, const Vec3 *, const Vec3 *);
-void Vec3_Scale(float, Vec3 *, const Vec3 *);
-float Vec3_HorizontalYawTo(const Vec3 *, const Vec3 *);
+float Vec3_ToYaw(const Vec *);
+int Item_CheckWallCollision(ItemObject *, void *, void *);
+int Item_AdvanceProjectileSimple(float, float, ItemObject *, float *);
+int KartCharacterParam_GetIdentityIndex(KartDriver *);
+float KartFxParam_GetConst1p5(KartDriver *);
+void Vec3_Subtract_DestFirst(Vec *, const Vec *, const Vec *);
+void Vec3_Add_DestFirst(Vec *, const Vec *, const Vec *);
+void Vec3_Scale(float, Vec *, const Vec *);
+float Vec3_HorizontalYawTo(const Vec *, const Vec *);
 float BuildOrientationFromYaw(float);
 float AngleStepTowards_Shortest(float, float, float);
 void Effect_TwoChild_Res8F_Update(void *);
-HeldEffect *DrawEffect_SpawnDirect(void (*)(void *));
-void SoundMgr_PlaySE_Positional(unsigned int, Vec3, int);
-void ItemObject_TargetFirstHomingMatch(HeldItem *, HeldKart *);
-void ItemEffectBus_ClearMask(HeldEffectBus *, unsigned long long);
-void ItemEffectBus_OrMask(HeldEffectBus *, unsigned long long);
-int KartItem_QueryEffectStateFromIse(HeldKart *);
-int RaceVoice_SetSpeaker(HeldKart *, unsigned int, unsigned char);
-void ItemHit_Dispatch(HeldItem *, HeldItem *, const Vec3 *, HeldKart *);
+void ItemObject_TargetFirstHomingMatch(ItemObject *, KartDriver *);
 
-static inline void Recover(HeldItem *item, int kind)
+static inline void Recover(ItemObject *item, int kind)
 {
     item->state = 2;
-    item->phase = 0;
-    item->kind = kind;
+    item->step = 0;
+    item->mode = kind;
 }
 
-void GabyouItem_Tick_HeldAndHoming_2Eto31(HeldItem *item, HeldContext *context)
+void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *context)
 {
     int collision;
-    switch (item->phase) {
+    switch (item->step) {
     case 0:
-        ++item->phase;
-        item->subphase = 0;
+        ++item->step;
+        item->subStep = 0;
     case 1:
-        switch (item->subphase) {
+        switch (item->subStep) {
         case 0:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 1);
             SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
             SpriteSlot_SetScale(&item->sprite, 1.0f);
-            item->active = 1;
-            item->lifetime = 0.0f;
-            if (item->type == 0x31 && context->effect) context->effect->held = 1;
-            context->timer = 0;
-            ++item->subphase;
+            item->sprite.animated = 1;
+            item->sprite.alpha = 0.0f;
+            if (item->kind == 0x31 && context->effect) context->effect->flags[0] = 1;
+            context->timers[0] = 0;
+            ++item->subStep;
         case 1:
-            switch (item->type) {
+            switch (item->kind) {
             case 0x2E:
                 GabyouItem_BuildLocalTransformFromHandJoint(0.0f, -0.26179934f, 1.0f, item, 1); break;
             case 0x2F:
@@ -156,53 +373,53 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(HeldItem *item, HeldContext *context)
             case 0x31:
                 GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.8797927f, 0.6f, item, 1); break;
             }
-            if (FinalLapCoinJump_CheckActiveForObject(context->owner)) item->active = 0;
-            else item->active = 1;
-            switch (context->command) {
+            if (FinalLapCoinJump_CheckActiveForObject(context->driver)) item->sprite.animated = 0;
+            else item->sprite.animated = 1;
+            switch (context->launch) {
             case 1:
-                item->active = 1;
-                context->command = 0;
+                item->sprite.animated = 1;
+                context->launch = 0;
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 0);
-                item->lifetime = 1.0f;
-                if (item->type == 0x31 && context->effect) context->effect->held = 0;
-                Item_InitLaunchFromKart(5.0f, 0.0f, item, &context->offset);
-                ++item->phase;
-                item->subphase = 0;
+                item->sprite.alpha = 1.0f;
+                if (item->kind == 0x31 && context->effect) context->effect->flags[0] = 0;
+                Item_InitLaunchFromKart(5.0f, 0.0f, item, &context->anchor);
+                ++item->step;
+                item->subStep = 0;
                 break;
             case 2:
-                context->command = 0;
-                item->active = 0;
+                context->launch = 0;
+                item->sprite.animated = 0;
                 item->state = 3;
                 return;
             }
-            Mtx44_GetTranslation_RowMajor(&context->offset, KartDriver_GetJointByIdx(context->owner, 12));
+            Mtx44_GetTranslation_RowMajor(&context->anchor, KartDriver_GetJointByIdx(context->driver, 12));
             break;
         }
         break;
     case 2: {
-        switch (item->subphase) {
+        switch (item->subStep) {
         case 0:
             ItemTracker_AcquireLock(item);
             ItemTracker_SetTrackPhase(item, 1);
-            item->trackPhase = 1;
-            item->collisionEnabled = 1;
+            item->hitState = 1;
+            item->sprite.castShadow = 1;
             SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 5, 0.0f);
             SpriteSlot_SetScale(&item->sprite, 1.0f);
-            ItemObject_GetGroundTypeAt(item->position, &context->progress, 0);
-            context->progress = item->position.y - context->progress;
-            context->timer = 0;
-            context->timer8 = 300;
-            context->timerC = 0;
-            ++item->subphase;
+            ItemObject_GetGroundTypeAt(item->position, &context->u14.t, 0);
+            context->u14.t = item->position.y - context->u14.t;
+            context->timers[0] = 0;
+            context->timers[1] = 300;
+            context->timers[2] = 0;
+            ++item->subStep;
             break;
         case 1: break;
         }
         Item_AccelClampVelocity(item, g_ccClass == 0 ? 17.0f : 22.0f,
             g_ccClass == 0 ? 1.0f : 2.0f);
-        fn_801B129C(&item->position);
+        RaceVoice_OnItemMove(&item->position);
         Item_HomingScanAndSteer(item, &item->rotation.y, 0);
         Item_DecayVelocityScalar(item, 1.0f);
-        switch (item->type) {
+        switch (item->kind) {
         case 0x2E: Item_DecayVelocityScalar(item, 1.0f); break;
         case 0x2F: Item_DecayVelocityScalar(item, 1.0f); break;
         case 0x30: Item_DecayVelocityScalar(item, 0.6f); break;
@@ -211,36 +428,36 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(HeldItem *item, HeldContext *context)
         collision = ItemCollision_Check(item);
         switch (collision) {
         case 1: {
-            fn_801B1D5C(context->owner, ItemTracker_GetTargetKart(item),
-                (short)ItemAlias_HitRemapLookup(item->type), 0);
+            RaceVoice_OnItemHitKart(context->driver, ItemTracker_GetTargetKart(item),
+                (short)ItemAlias_HitRemapLookup(item->kind), 0);
         }
         case 2:
-            if (collision == 2) fn_801B1660(context->owner, ItemTracker_GetTargetKart(item));
+            if (collision == 2) RaceVoice_OnItemBlocked(context->driver, ItemTracker_GetTargetKart(item));
         case 4:
-            if (collision == 4) fn_801B14B8(context->owner, ItemTracker_GetTargetKart(item));
+            if (collision == 4) RaceVoice_OnItemResult4(context->driver, ItemTracker_GetTargetKart(item));
             context->target = ItemTracker_GetTargetKart(item);
             ItemTracker_ReleaseLock(item);
-            item->trackPhase = 0;
-            if (collision == 1) { item->phase = 3; item->subphase = 0; return; }
+            item->hitState = 0;
+            if (collision == 1) { item->step = 3; item->subStep = 0; return; }
             if (collision == 2) { Recover(item, 1); return; }
             Recover(item, 3);
             return;
         case 3: {
-            fn_801B158C(context->owner, ItemTracker_GetTargetKart(item));
+            RaceVoice_OnItemResult3(context->driver, ItemTracker_GetTargetKart(item));
             context->homing = 0;
             Item_ComputeYawRelativeApproach(&item->velocity, ItemTracker_GetTargetKart(item), item->position, item->velocity);
             item->rotation.y = Vec3_ToYaw(&item->velocity);
             ItemTracker_SetTrackPhase(item, 0);
-            context->timerC = 5;
+            context->timers[2] = 5;
             break;
         }
         case 5: ItemTracker_SetTrackPhase(item, 1); break;
         }
-        if (context->timerC == 0) ItemTracker_SetTrackPhase(item, 1);
-        if ((int)item->trackPhase == 2) {
+        if (context->timers[2] == 0) ItemTracker_SetTrackPhase(item, 1);
+        if ((int)item->hitState == 2) {
             ItemTracker_ReleaseLock(item);
-            item->trackPhase = 0;
-            if ((int)item->surface == 1) {
+            item->hitState = 0;
+            if ((int)item->hitSource == 1) {
                 GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
                 Recover(item, 4);
                 return;
@@ -250,76 +467,87 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(HeldItem *item, HeldContext *context)
         }
         if (Item_CheckWallCollision(item, 0, 0)) {
             ItemTracker_ReleaseLock(item);
-            item->trackPhase = 0;
+            item->hitState = 0;
             GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
             Recover(item, 7);
             return;
         }
-        if (!Item_AdvanceProjectileSimple(7.0f, 7.0f, item, &context->progress)) {
+        if (!Item_AdvanceProjectileSimple(7.0f, 7.0f, item, &context->u14.t)) {
             ItemTracker_ReleaseLock(item);
-            item->trackPhase = 0;
+            item->hitState = 0;
             Recover(item, 9);
             return;
         }
-        if (context->timer8 == 0) {
+        if (context->timers[1] == 0) {
             ItemTracker_ReleaseLock(item);
-            item->trackPhase = 0;
+            item->hitState = 0;
             Recover(item, 5);
         }
         break;
     }
     case 3: {
-        /* The target performs a 132-byte aggregate copy before subphase dispatch.
-         * Its table remains externally owned; no surrounding rodata is claimed. */
-        HeldRadii radii = GabyouItem_Tick_HeldAndHoming_2Eto31_rodata_8032EEAC;
-        switch (item->subphase) {
+        /* Copied whole (132 bytes) before the subphase dispatch. */
+        HeldRadii radii = { {
+            { 0.0f, 2.5f, 0.0f },
+            { 0.0f, 3.0f, 0.0f },
+            { 0.0f, 1.5f, 0.0f },
+            { 0.0f, 2.0f, 0.0f },
+            { 0.0f, 0.5f, 0.0f },
+            { 0.0f, 2.0f, 0.0f },
+            { 0.0f, 1.0f, 0.0f },
+            { 0.0f, 2.0f, 0.0f },
+            { 0.0f, 3.0f, 0.0f },
+            { 0.0f, 3.0f, 0.0f },
+            { 0.0f, 1.0f, 0.0f },
+        } };
+        switch (item->subStep) {
         case 0: {
             GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
             SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 1, 0.0f);
             SpriteSlot_SetScale(&item->sprite, 1.0f);
-            context->progress = 0.0f;
-            context->attached = 0;
-            Vec3 initialPosition;
+            context->u14.t = 0.0f;
+            context->u00.attached = 0;
+            Vec initialPosition;
             Mtx44_GetTranslation_RowMajor(&initialPosition, KartDriver_GetJointByIdx(context->target, 15));
             float radius = radii.entry[KartCharacterParam_GetIdentityIndex(context->target)].y;
-            float ownerScale = KartFxParam_GetConst1p5(context->owner);
+            float ownerScale = KartFxParam_GetConst1p5(context->driver);
             initialPosition.y = ownerScale * radius + initialPosition.y;
-            Vec3_Subtract_DestFirst(&context->offset, &item->position, &initialPosition);
-            switch (item->type) {
-            case 0x2E: context->timer = 900; break;
-            case 0x2F: context->timer = 900; break;
-            case 0x30: context->timer = 900; break;
-            case 0x31: context->timer = 900; break;
+            Vec3_Subtract_DestFirst(&context->anchor, &item->position, &initialPosition);
+            switch (item->kind) {
+            case 0x2E: context->timers[0] = 900; break;
+            case 0x2F: context->timers[0] = 900; break;
+            case 0x30: context->timers[0] = 900; break;
+            case 0x31: context->timers[0] = 900; break;
             }
-            context->timer8 = 10;
-            if (item->type == 0x2E || item->type == 0x2F)
-                context->effect = DrawEffect_SpawnDirect(Effect_TwoChild_Res8F_Update);
+            context->timers[1] = 10;
+            if (item->kind == 0x2E || item->kind == 0x2F)
+                context->effect = (DrawEffect *)DrawEffect_SpawnDirect((void *)Effect_TwoChild_Res8F_Update);
             SoundMgr_PlaySE_Positional(0x98, item->position, 0);
-            ++item->subphase;
-            item->kind = 0;
+            ++item->subStep;
+            item->mode = 0;
         }
         case 1: {
-            switch (item->type) {
+            switch (item->kind) {
             case 0x2E: Item_DecayVelocityScalar(item, 0.7f * KartFxParam_GetConst1p5(context->target)); break;
             case 0x2F: Item_DecayVelocityScalar(item, 0.7f * KartFxParam_GetConst1p5(context->target)); break;
             case 0x30: Item_DecayVelocityScalar(item, 0.5f * KartFxParam_GetConst1p5(context->target)); break;
             case 0x31: Item_DecayVelocityScalar(item, 0.5f * KartFxParam_GetConst1p5(context->target)); break;
             }
-            if ((int)item->sprite.advancing == 1) context->progress += 0.016666668f;
-            else context->progress += 0.033333335f;
-            if (1.0f < context->progress) context->progress = 1.0f;
-            Vec3 targetPosition;
+            if ((int)item->sprite.anim == 1) context->u14.t += 0.016666668f;
+            else context->u14.t += 0.033333335f;
+            if (1.0f < context->u14.t) context->u14.t = 1.0f;
+            Vec targetPosition;
             Mtx44_GetTranslation_RowMajor(&targetPosition, KartDriver_GetJointByIdx(context->target, 15));
             float radius = radii.entry[KartCharacterParam_GetIdentityIndex(context->target)].y;
-            float ownerScale = KartFxParam_GetConst1p5(context->owner);
+            float ownerScale = KartFxParam_GetConst1p5(context->driver);
             targetPosition.y = ownerScale * radius + targetPosition.y;
-            Vec3 scaledOffset;
-            Vec3_Scale(1.0f - context->progress, &scaledOffset, &context->offset);
+            Vec scaledOffset;
+            Vec3_Scale(1.0f - context->u14.t, &scaledOffset, &context->anchor);
             Vec3_Add_DestFirst(&item->position, &targetPosition, &scaledOffset);
             float targetValue;
             float progress;
-            if (0.9f < (progress = context->progress)) {
-                switch (item->type) {
+            if (0.9f < (progress = context->u14.t)) {
+                switch (item->kind) {
                 case 0x2E: targetValue = Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target)); break;
                 case 0x2F: targetValue = Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target)); break;
                 case 0x30: targetValue = BuildOrientationFromYaw(3.141592f + Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(context->target))); break;
@@ -333,71 +561,71 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(HeldItem *item, HeldContext *context)
                 progress = progress * item->rotation.y + yaw;
                 item->rotation.y = BuildOrientationFromYaw(progress);
             }
-            if (1.0f == context->progress) {
-                if (FinalLapCoinJump_CheckActiveForObject(context->target)) item->active = 0;
-                else item->active = 1;
-            } else item->active = 1;
-            if (1.0f == context->progress) {
-                if (context->attached == 0) {
-                    context->attached = 1;
+            if (1.0f == context->u14.t) {
+                if (FinalLapCoinJump_CheckActiveForObject(context->target)) item->sprite.animated = 0;
+                else item->sprite.animated = 1;
+            } else item->sprite.animated = 1;
+            if (1.0f == context->u14.t) {
+                if (context->u00.attached == 0) {
+                    context->u00.attached = 1;
                     ItemObject_TargetFirstHomingMatch(item, context->target);
                 }
-                if (context->command != 0) {
-                    context->command = 0;
-                    HeldEffectBus *bus = context->target->effects;
-                    if (item->type == 0x31) ItemEffectBus_ClearMask(bus, 0x1000000000000000ULL);
-                    if (item->type == 0x30) ItemEffectBus_ClearMask(bus, 0x2000000000000000ULL);
+                if (context->launch != 0) {
+                    context->launch = 0;
+                    ItemEffectBus *bus = context->target->itemBus;
+                    if (item->kind == 0x31) ItemEffectBus_ClearMask(bus, 0x1000000000000000ULL);
+                    if (item->kind == 0x30) ItemEffectBus_ClearMask(bus, 0x2000000000000000ULL);
                     ItemEffectBus_ClearMask(bus, 0x0800000000000000ULL);
                     Recover(item, 0);
-                    context->attached = 1;
+                    context->u00.attached = 1;
                     return;
                 }
-                HeldEffectBus *bus = context->target->effects;
-                if (item->type == 0x31) ItemEffectBus_OrMask(bus, 0x1000000000000000ULL);
-                if (item->type == 0x30) ItemEffectBus_OrMask(bus, 0x2000000000000000ULL);
+                ItemEffectBus *bus = context->target->itemBus;
+                if (item->kind == 0x31) ItemEffectBus_OrMask(bus, 0x1000000000000000ULL);
+                if (item->kind == 0x30) ItemEffectBus_OrMask(bus, 0x2000000000000000ULL);
                 ItemEffectBus_OrMask(bus, 0x0800000000000000ULL);
-                bus->itemType = item->type;
-                HeldKart *effectTarget = context->target;
-                if (item->type == 0x2E || item->type == 0x2F) {
+                bus->heldItemType = item->kind;
+                KartDriver *effectTarget = context->target;
+                if (item->kind == 0x2E || item->kind == 0x2F) {
                     if (KartItem_QueryEffectStateFromIse(effectTarget) == 2)
-                        RaceVoice_SetSpeaker(context->target, context->timer, 1);
+                        RaceVoice_SetSpeaker(context->target, context->timers[0], 1);
                     else if (KartItem_QueryEffectStateFromIse(context->target) == 4)
-                        RaceVoice_SetSpeaker(context->target, context->timer, 1);
+                        RaceVoice_SetSpeaker(context->target, context->timers[0], 1);
                     else if (KartItem_QueryEffectStateFromIse(context->target) == 3)
-                        RaceVoice_SetSpeaker(context->target, context->timer, 1);
-                    else RaceVoice_SetSpeaker(context->target, context->timer, 0);
+                        RaceVoice_SetSpeaker(context->target, context->timers[0], 1);
+                    else RaceVoice_SetSpeaker(context->target, context->timers[0], 0);
                 }
-                if (context->timer == 0) {
-                    if (item->type == 0x2E || item->type == 0x2F) {
+                if (context->timers[0] == 0) {
+                    if (item->kind == 0x2E || item->kind == 0x2F) {
                         int state = KartItem_QueryEffectStateFromIse(context->target);
                         if (state == 1 || state == 2) ItemHit_Dispatch(item, 0, &item->position, context->target);
                     }
-                    bus = context->target->effects;
-                    if (item->type == 0x31) ItemEffectBus_ClearMask(bus, 0x1000000000000000ULL);
-                    if (item->type == 0x30) ItemEffectBus_ClearMask(bus, 0x2000000000000000ULL);
+                    bus = context->target->itemBus;
+                    if (item->kind == 0x31) ItemEffectBus_ClearMask(bus, 0x1000000000000000ULL);
+                    if (item->kind == 0x30) ItemEffectBus_ClearMask(bus, 0x2000000000000000ULL);
                     ItemEffectBus_ClearMask(bus, 0x0800000000000000ULL);
                     Recover(item, 0);
-                    context->attached = 0;
+                    context->u00.attached = 0;
                     return;
                 }
-                HeldKart *nextTarget;
-                nextTarget = context->target->effects->nextTarget;
+                KartDriver *nextTarget;
+                nextTarget = context->target->itemBus->nextTarget;
                 if (nextTarget) {
                     /* regalloc_patterns 76: the cast keeps this from being a plain copy of
                      * the CSE temp, so the named local survives (`mr r27,r3` in this block). */
-                    HeldEffectBus *previousBus = (HeldEffectBus *)(void *)context->target->effects;
-                    if (item->type == 0x31) ItemEffectBus_ClearMask(previousBus, 0x1000000000000000ULL);
-                    if (item->type == 0x30) ItemEffectBus_ClearMask(previousBus, 0x2000000000000000ULL);
+                    ItemEffectBus *previousBus = (ItemEffectBus *)(void *)context->target->itemBus;
+                    if (item->kind == 0x31) ItemEffectBus_ClearMask(previousBus, 0x1000000000000000ULL);
+                    if (item->kind == 0x30) ItemEffectBus_ClearMask(previousBus, 0x2000000000000000ULL);
                     ItemEffectBus_ClearMask(previousBus, 0x0800000000000000ULL);
                     context->target = nextTarget;
-                    context->progress = 0.0f;
-                    context->attached = 0;
-                    Vec3 newPosition;
+                    context->u14.t = 0.0f;
+                    context->u00.attached = 0;
+                    Vec newPosition;
                     Mtx44_GetTranslation_RowMajor(&newPosition, KartDriver_GetJointByIdx(context->target, 15));
                     targetValue = radii.entry[KartCharacterParam_GetIdentityIndex(context->target)].y;
-                    float nextScale = KartFxParam_GetConst1p5(context->owner);
+                    float nextScale = KartFxParam_GetConst1p5(context->driver);
                     newPosition.y = nextScale * targetValue + newPosition.y;
-                    Vec3_Subtract_DestFirst(&context->offset, &item->position, &newPosition);
+                    Vec3_Subtract_DestFirst(&context->anchor, &item->position, &newPosition);
                     Mtx44_GetTranslation_RowMajor(&newPosition, KartDriver_GetKartRootMtx(context->target));
                     float difference = BuildOrientationFromYaw(Vec3_HorizontalYawTo(&item->position, &newPosition) - item->rotation.y);
                     if (0.0f < difference) {
@@ -409,16 +637,16 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(HeldItem *item, HeldContext *context)
                     }
                     SoundMgr_PlaySE_Positional(0x98, item->position, 0);
                 }
-                if ((int)item->sprite.completed == 1) {
+                if ((int)item->sprite.state == 1) {
                     SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 2, 0.0f);
                     SpriteSlot_SetScale(&item->sprite, 1.0f);
                 }
             }
-            if ((item->type == 0x2E || item->type == 0x2F) && context->timer < 300) {
-                unsigned int interval = (context->timer / 60) * 3 + 3;
-                if (context->timer % interval < 2)
-                    GetSpawnPosition(&item->displayScale, 2.0f, 1.0f, 1.0f);
-                else GetSpawnPosition(&item->displayScale, 1.0f, 1.0f, 1.0f);
+            if ((item->kind == 0x2E || item->kind == 0x2F) && context->timers[0] < 300) {
+                unsigned int interval = (context->timers[0] / 60) * 3 + 3;
+                if (context->timers[0] % interval < 2)
+                    GetSpawnPosition((Vec *)&item->sprite.r, 2.0f, 1.0f, 1.0f);
+                else GetSpawnPosition((Vec *)&item->sprite.r, 1.0f, 1.0f, 1.0f);
             }
             break;
         }
@@ -428,3 +656,174 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(HeldItem *item, HeldContext *context)
     }
 }
 }
+
+/* ---- GabyouItemDispatch.cpp ---- */
+/* --- owned .rodata 0x8032EAB0..0x8032EEAC (tools/own_data.py) --- */
+void GabyouItem_Dispatch_2Eto31(ItemObject *item)
+{
+    unsigned int ones, tens;
+    int childIndex;
+    ItemWorkCommon *context = (ItemWorkCommon *)item->work;
+    Matrix4 jointMatrix, rotationMatrix;
+    Vec effectPosition, cameraEffectPosition, cameraOffset;
+    switch (item->state) {
+    case 0:
+        switch (item->kind) {
+        case 0x2E: SpriteSlot_InitNonLoop(&item->sprite, 0x30); break;
+        case 0x2F: SpriteSlot_InitNonLoop(&item->sprite, 0x32); break;
+        case 0x30: SpriteSlot_InitNonLoop(&item->sprite, 0x34); break;
+        case 0x31: SpriteSlot_InitNonLoop(&item->sprite, 0x36); break;
+        }
+        item->sprite.flags = 4;
+        switch (item->kind) {
+        case 0x2E:
+        case 0x2F:
+            for (int i = 0; i < 2; ++i) {
+                context->children[i] = ItemObject_AllocFromPool(ItemObject_NullTick);
+                if (context->children[i]) {
+                    SpriteSlot_InitNonLoop(&context->children[i]->sprite, 0x31);
+                    SpriteSlot_SetMatrixSourceEnabled_WithReseed(&context->children[i]->sprite, 1);
+                    context->children[i]->sprite.flags = 4;
+                }
+            }
+            break;
+        case 0x30:
+            context->children[0] = ItemObject_AllocFromPool(ItemObject_NullTick);
+            if (context->children[0]) {
+                SpriteSlot_InitNonLoop(&context->children[0]->sprite, 0x35);
+                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&context->children[0]->sprite, 1);
+                context->children[0]->sprite.flags = 4;
+            }
+            break;
+        case 0x31:
+            context->effect = (DrawEffect *)DrawEffect_SpawnDirect((void *)Effect_TwoChild_Res3C_3D_Init);
+            if (context->effect) Effect_TwoChild_Res3C_3D_Init(context->effect);
+            break;
+        }
+        item->hitPriority = 3;
+        item->hitState = 0;
+        item->state = 1;
+        item->step = 0;
+    case 1:
+        GabyouItem_Tick_HeldAndHoming_2Eto31(item, (ItemWorkCommon *)context);
+        break;
+    case 2:
+        switch (item->mode) {
+        case 1: GabyouItem_OnHitFlush_2Eto31(item, (ItemWorkCommon *)context); break;
+        case 3: GabyouItem_TetherToKart(item, context); break;
+        case 4: GabyouItem_OnHitFlush_2Eto31(item, (ItemWorkCommon *)context); break;
+        case 6: GabyouItem_OrbitBack(item, context); break;
+        case 7: GabyouItem_OnHitFlush_2Eto31(item, (ItemWorkCommon *)context); break;
+        case 9: GabyouItem_OnImpactTick_2Eto31(item, (ItemWorkCommon *)context); break;
+        case 5: GabyouItem_OnImpactTick_2Eto31(item, (ItemWorkCommon *)context); break;
+        case 0:
+            if (!context->u00.impactReady) GabyouItem_OnHitFlush_2Eto31(item, (ItemWorkCommon *)context);
+            else if (item->kind == 0x2E || item->kind == 0x2F)
+                GabyouItem_OnImpactTick_2Eto31(item, (ItemWorkCommon *)context);
+            else GabyouItem_OnHitFlush_2Eto31(item, (ItemWorkCommon *)context);
+            break;
+        case 2: break;
+        case 8: break;
+        }
+        break;
+    case 3:
+        switch (item->kind) {
+        case 0x2E:
+        case 0x2F:
+            SpriteSlot_Container_Free(context->children[0]);
+            SpriteSlot_Container_Free(context->children[1]);
+            context->children[0] = 0;
+            context->children[1] = 0;
+            if (context->effect) context->effect->finished = 1;
+            context->effect = 0;
+            break;
+        case 0x30:
+            SpriteSlot_Container_Free(context->children[0]);
+            context->children[0] = 0;
+            break;
+        case 0x31:
+            if (context->effect) context->effect->finished = 1;
+            context->effect = 0;
+            break;
+        }
+        ItemObject_DecrementCategoryBudget(item);
+        SpriteSlot_Container_Free(item);
+        return;
+    }
+    Vec3_Add_DestFirst(&item->position, &item->position, &item->velocity);
+    SpriteSlot_SetTransform(&item->sprite, item->position, item->rotation, item->scale);
+    SpriteSlot_TickAnim(&item->sprite);
+    switch (item->kind) {
+    case 0x2E:
+    case 0x2F: {
+        unsigned int seconds = context->timers[0] / 60;
+        if (context->timers[0] != 0) ++seconds;
+        ones = seconds % 10;
+        tens = seconds / 10;
+        for (childIndex = 0; childIndex < 2; ++childIndex) {
+            int i = childIndex;
+            if (context->children[i]) {
+                if (item->kind == 0x2E) {
+                    if (i == 0) JointByName_GetMatrix4x4Transposed(&jointMatrix, &item->sprite, "bom_small2_right_time_joint");
+                    else JointByName_GetMatrix4x4Transposed(&jointMatrix, &item->sprite, "bom_small2_left_time_joint");
+                } else {
+                    if (i == 0) JointByName_GetMatrix4x4Transposed(&jointMatrix, &item->sprite, "item_right_time_joint");
+                    else JointByName_GetMatrix4x4Transposed(&jointMatrix, &item->sprite, "item_left_time_joint");
+                }
+                Matrix4_Identity(&rotationMatrix);
+                Matrix4_PreMultiplyRotY(3.141592f, &rotationMatrix, &rotationMatrix);
+                Matrix4_Multiply(&jointMatrix, &rotationMatrix, &jointMatrix);
+                DbgScene_CopyMatrix3x4Transpose(context->children[i]->sprite.matrix, &jointMatrix);
+                unsigned int digit = ones;
+                if (i != 0) digit = tens;
+                if ((unsigned int)context->children[i]->sprite.anim != digit) {
+                    SpriteSlot_SetAnimFrameAndApplyScale(&context->children[i]->sprite, (signed char)digit, 0.0f);
+                    if (i == 0) SoundMgr_PlaySE_Positional(0x97, item->position, 0);
+                }
+                Vec3_Copy(&context->children[i]->position, &item->position);
+                context->children[i]->scale = item->scale;
+                context->children[i]->sprite.alpha = item->sprite.alpha;
+                context->children[i]->sprite.animated = item->sprite.animated;
+                SpriteSlot_TickAnim(&context->children[i]->sprite);
+            }
+        }
+        if (context->effect) {
+            if (item->kind == 0x2E) JointByName_GetWorldPosition(&effectPosition, &item->sprite, "bom_small2_effect_joint");
+            else JointByName_GetWorldPosition(&effectPosition, &item->sprite, "item_null2_joint");
+            if (item->sprite.animated) VfxEffect_UpdateTwoChildSpinAndSound_Helper(context->effect, effectPosition, item->scale, item->sprite.alpha);
+            else VfxEffect_UpdateTwoChildSpinAndSound_Helper(context->effect, effectPosition, item->scale, 0.0f);
+        }
+        break;
+    }
+    case 0x30:
+        if (context->children[0]) {
+            JointByName_GetLocalMatrix4x3(context->children[0]->sprite.matrix, &item->sprite, "item_handle_joint");
+            Vec3_Copy(&context->children[0]->position, &item->position);
+            context->children[0]->scale = item->scale;
+            context->children[0]->sprite.alpha = item->sprite.alpha;
+            context->children[0]->sprite.animated = item->sprite.animated;
+            SpriteSlot_TickAnim(&context->children[0]->sprite);
+        }
+        break;
+    case 0x31:
+        if (context->effect) {
+            JointByName_GetWorldPosition(&cameraEffectPosition, &item->sprite, "item_center_joint");
+            Vec3_Subtract_DestFirst(&cameraOffset, &cameraEffectPosition, (Vec *)(&g_drawEffectCamera.eye));
+            float magnitude = Vec3_Magnitude_Wrapper(&cameraOffset);
+            magnitude = 1.0f / magnitude;
+            magnitude = 2.0f * magnitude;
+            magnitude = item->scale * magnitude;
+            Vec3_Scale(magnitude, &cameraOffset, &cameraOffset);
+            Vec3_Add_DestFirst(&cameraEffectPosition, &cameraEffectPosition, &cameraOffset);
+            if (item->sprite.animated) Effect_TwoChildRotate_FromPhase150(context->effect, cameraEffectPosition, 1.2f * item->scale, item->sprite.alpha);
+            else Effect_TwoChildRotate_FromPhase150(context->effect, cameraEffectPosition, 1.2f * item->scale, 0.0f);
+        }
+        break;
+    }
+    if (context->timers[0]) --context->timers[0];
+    if (context->timers[1]) --context->timers[1];
+    if (context->timers[2]) --context->timers[2];
+    if (context->timers[3]) --context->timers[3];
+}
+}
+

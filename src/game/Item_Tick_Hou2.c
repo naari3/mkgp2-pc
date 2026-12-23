@@ -1,7 +1,7 @@
 #include "game/types/ItemObject.h"
 #include "game/types/ItemWorkCommon.h"
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
-extern void SpriteSlot_Container_Free(ItemObject *self);
+#include "game/Item.h"
+#include "game/ItemObjectManager.h"
 
 void Item_Tick_Hou2(ItemObject *self)
 {

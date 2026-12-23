@@ -14,8 +14,8 @@ class InputOwner { public: virtual ~InputOwner(); };
 
 extern "C" {
 extern InputState *g_pInputState;
-extern void *lbl_803FDF28[];
-extern void *lbl_803FDF40[];
+extern void *clMenuInput_data_803FDF28[];
+extern void *clMenuInput_vtable_803FDF40[];
 extern unsigned char g_flowTitleActive;
 void *Alloc(unsigned long size);
 void RaceFlow_ResetState_FullColdInit(void);
@@ -23,7 +23,6 @@ void RaceSlot_ResetAll(void);
 void *StrPcb_GetInstance(void);
 void StrPcb_ForceRun_Neutral(void *pcb);
 void StrPcb_ResetCommands_Neutral(void *pcb, int arg);
-void SpriteHandle_ResetAll(void);
 }
 
 static inline InputState *input_state() {
@@ -33,9 +32,9 @@ static inline InputState *input_state() {
 static inline void CreateInputState() {
     InputState *p = (InputState *)Alloc(0x28);
     if (p != 0) {
-        p->__vt__9clCGameKP = lbl_803FDF28;
+        p->vtable = clMenuInput_data_803FDF28;
         g_pInputState = p;
-        p->__vt__9clCGameKP = lbl_803FDF40;
+        p->vtable = clMenuInput_vtable_803FDF40;
         p->enabled = 0;
         p->flag5 = 1;
         p->flag6 = 1;
@@ -55,8 +54,8 @@ extern unsigned char g_noCreditAtTitle;
 extern unsigned char g_flowTitleActive;
 extern unsigned char g_playConfirmed;
 extern unsigned char g_continueChosen;
-extern unsigned char lbl_806D17F1;
-extern unsigned char lbl_806D17F2;
+extern unsigned char g_continueAsBattleGuest;
+extern unsigned char g_continueAfterGpClear;
 int CreditMgr_GetCreditCount(int arg);
 void PlayerData_ResetForFlow(void);
 void SetCardVolumeFlagByte(int arg);
@@ -67,17 +66,8 @@ void StrPcb_ResetCommands_Zero(void *pcb, int arg);
 int clAttract_Create(void);
 }
 
-class clFlowTitle : public clFlowProcess {
-public:
-    clFlowTitle();
-    virtual ~clFlowTitle();
-    virtual int Update();
-    virtual void Draw();
-    int timer;
-    int next;
-    char pad_C[4];
-    SceneChild *child;
-};
+#include "game/types/clFlowTitle.h"
+#include "game/SpriteHandle.h"
 
 clFlowTitle::clFlowTitle() {
     g_flowTitleActive = 1;
@@ -90,8 +80,8 @@ clFlowTitle::clFlowTitle() {
     PlayerData_ResetForFlow();
     SetCardVolumeFlagByte(0);
     g_continueChosen = 0;
-    lbl_806D17F1 = 0;
-    lbl_806D17F2 = 0;
+    g_continueAsBattleGuest = 0;
+    g_continueAfterGpClear = 0;
     g_noCreditAtTitle = CreditMgr_GetCreditCount(0) <= 0;
     if (input_state()) {
         StrPcb_ResetCommands_Zero(StrPcb_GetInstance(), 1);

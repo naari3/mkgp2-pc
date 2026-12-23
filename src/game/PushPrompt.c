@@ -1,3 +1,4 @@
+#include "game/misc3d/Draw2D.h"
 #include "game/types/c_region.h"
 C_REGION_BEGIN
 /* clCSPartsMsgWindow: real six-slot sprite-parts descendant with the
@@ -6,6 +7,7 @@ C_REGION_BEGIN
  * in reverse address order. */
 C_REGION_END
 #pragma cplusplus on
+#include "game/Rumble.h"
 
 typedef struct { char c[256]; } TextBuf;
 #ifdef __MWERKS__
@@ -24,28 +26,7 @@ extern "C" void *__va_arg(va_list v_list, int type);
 #endif
 
 extern "C" {
-extern char __vt__17clCSPartsInerface[];
-extern char __vt__18clCSPartsMsgWindow[];
-extern const TextBuf PushPrompt_rodata_803607A8 = { {0} };
-extern const float lbl_806D7998, lbl_806D799C, lbl_806D79A0, lbl_806D79A4;
-extern const float lbl_806D79A8, lbl_806D79AC, lbl_806D79B0, lbl_806D79B4;
-extern const float lbl_806D79B8, lbl_806D79BC, lbl_806D79C0, lbl_806D79C4;
-extern const float lbl_806D79C8, lbl_806D79CC, lbl_806D79D0, lbl_806D79D4;
-extern const float lbl_806D79D8, lbl_806D79DC, lbl_806D79E0, lbl_806D79E4;
-extern const float lbl_806D79E8, lbl_806D79EC, lbl_806D79F0, lbl_806D79F4;
-extern const float lbl_806D79F8, lbl_806D79FC, lbl_806D7A00, lbl_806D7A04;
-extern const float lbl_806D7A08, lbl_806D7A0C, lbl_806D7A10;
-extern void Draw2D_SpriteScaledRGBA(void *obj, float x, float y, float sx, float sy, float r, float g, float b, float a, int id, int flag);
-extern void Draw2D_SpriteScaledAlpha(void *obj, float x, float y, float sx, float sy, float a, int id, int flag);
-extern void Draw2D_TextF1ScaledRGBA(void *obj, const char *text, float x, float y, float sx, float sy, float r, float g, float b, float a, ...);
 extern int vsprintf(char *buf, const char *fmt, va_list args);
-extern void fn_80167440(void *p);
-extern void fn_801673A8(void *p);
-extern void fn_801674AC(void *p);
-extern void fn_801675A4(void *p);
-extern void fn_801676AC(void *p, int flag);
-extern void ReleaseResource(int id);
-extern void SetRumbleMode(unsigned int ch, unsigned int mode, int duration);
 }
 
 #include "game/types/InputPlayer.h"
@@ -57,22 +38,21 @@ extern InputPlayer *InputMgr_GetPlayer(void *, int);
 
 struct clCSPartsMsgWindow;
 
-
-
 #include "game/types/clCSPartsMsgWindow.h"
+#include "game/SpriteHandle.h"
 
 #define LERP(a, b, t) ((a) + ((b) - (a)) * (t))
 
 clCSPartsMsgWindow::clCSPartsMsgWindow() {
     state = 0;
     t = 0.0f;
-    anim = new SpriteAnim(0);
-    px = lbl_806D7A0C;
-    py = lbl_806D7A10;
+    prompts = new MnPromptPair(0);
+    px = 320.0f;
+    py = 262.0f;
     sx = 0.0f;
     sy = 0.0f;
-    px2 = lbl_806D7A0C;
-    py2 = lbl_806D7A10;
+    px2 = 320.0f;
+    py2 = 262.0f;
     sx2 = 0.0f;
     sy2 = 0.0f;
     fade = 0.0f;
@@ -80,19 +60,19 @@ clCSPartsMsgWindow::clCSPartsMsgWindow() {
 
 clCSPartsMsgWindow::~clCSPartsMsgWindow() {
     ReleaseResource(0x57F);
-    fn_801676AC(anim, 1);
+    MnPromptPair_dtor(prompts, 1);
 }
 
 void clCSPartsMsgWindow::Put(int id, int flag, float x, float y, float w, float h, float r, float g, float b, float a) {
-    Draw2D_SpriteScaledRGBA((void *)obj, x * sx + px, y * sy + py, w * sy, h * sy, r, g, b, a * fade, id, flag);
+    Draw2D_SpriteScaledRGBA(obj, x * sx + px, y * sy + py, w * sy, h * sy, r, g, b, a * fade, id, flag);
 }
 
 void clCSPartsMsgWindow::Print(float x, float y, float w, float h, float r, float g, float b, float a, const char *fmt, ...) {
     va_list args;
-    TextBuf buf = PushPrompt_rodata_803607A8;
+    TextBuf buf = {{0}};
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
-    Draw2D_TextF1ScaledRGBA((void *)obj, buf.c, x * sx + px, y * sy + py, w * sy, h * sy, r, g, b, a * fade);
+    Draw2D_TextF1ScaledRGBA(obj, x * sx + px, y * sy + py, w * sy, h * sy, r, g, b, a * fade, buf.c);
 }
 
 void clCSPartsMsgWindow::Update()
@@ -131,7 +111,7 @@ void clCSPartsMsgWindow::Update()
         if (self->t >= 15.0f) {
             self->state = 1;
             self->t = 0.0f;
-            fn_80167440(self->anim);
+            MnPromptPair_ShowPedalAlt(self->prompts);
         }
         break;
     case 1:
@@ -148,7 +128,7 @@ void clCSPartsMsgWindow::Update()
             InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x2000)) {
             self->state = 2;
             self->t = 0.0f;
-            fn_801673A8(self->anim);
+            MnPromptPair_ClosePedal(self->prompts);
             SetRumbleMode(0, 1, 1);
         }
         break;
@@ -190,15 +170,15 @@ void clCSPartsMsgWindow::Update()
 
 void clCSPartsMsgWindow::Draw() {
     if (state != 3) {
-        Draw2D_SpriteScaledAlpha((void *)obj, px, py, sx, sy, fade, 0x57F, 0);
-        m20();
-        fn_801675A4(anim);
+        Draw2D_SpriteScaledAlpha(obj, px, py, sx, sy, fade, 0x57F, 0);
+        DrawMessage();
+        MnPromptPair_Update(prompts);
     }
 }
 
 void clCSPartsMsgWindow::Render() {
-    fn_801674AC(anim);
+    MnPromptPair_Draw(prompts);
 }
 
-void clCSPartsMsgWindow::m20() {
+void clCSPartsMsgWindow::DrawMessage() {
 }

@@ -624,7 +624,7 @@ static void caption_pulse(int t, float* scale, unsigned int* alpha) {
 
 /* The steering wheel turning left and right with the caption "選択" beside
  * it, as on the game's selection screens (clMnHandleTask; frames from its
- * table lbl_803C0074). `t` counts frames. */
+ * table kHandleAnimSteps). `t` counts frames. */
 void mkgp2pc_gameui_hint_select(float x, float y, int t) {
   static const Step wheel[] = {{0, 0x89D},  {24, 0x89E}, {28, 0x89F},  {32, 0x8A0},  {45, 0x89F},
                                {50, 0x89E}, {58, 0x89D}, {84, 0x89C},  {88, 0x89B},  {92, 0x8A1},
@@ -637,7 +637,7 @@ void mkgp2pc_gameui_hint_select(float x, float y, int t) {
 }
 
 /* The pedals with the right one going down and the caption "決定"
- * (clMnPedalSprTask type 0, frames from lbl_803C00DC). */
+ * (clMnPedalSprTask type 0, frames from kPedalAnimSteps). */
 void mkgp2pc_gameui_hint_decide(float x, float y, int t) {
   static const Step pedal[] = {{0, 0x883}, {10, 0x887}, {14, 0x888}, {18, 0x889}, {40, 0x888}, {44, 0x887}, {50, 0x883}};
   float s;
@@ -854,7 +854,7 @@ typedef struct SpriteList {
   int capacity, count;
   void *nodes, *freeHead, *freeTail, *head, *tail;
 } SpriteList;
-extern SpriteList* lbl_806D1500;
+extern SpriteList* g_spriteList;
 void SpriteHandle_DrawSingleLayer(int layer);      /* draw one layer of the queue now */
 void SpriteHandlePool_GC(void);   /* empty the queue */
 
@@ -870,9 +870,9 @@ void mkgp2pc_gameui_overlay_begin(void) {
     return;
   }
   s_overlay = 1;
-  s_keptHead = lbl_806D1500->head;
-  s_keptTail = lbl_806D1500->tail;
-  lbl_806D1500->head = lbl_806D1500->tail = NULL;
+  s_keptHead = g_spriteList->head;
+  s_keptTail = g_spriteList->tail;
+  g_spriteList->head = g_spriteList->tail = NULL;
   s_state = &s_states[1];
   mkgp2pc_gameui_begin(7);
 }
@@ -891,7 +891,7 @@ void mkgp2pc_gameui_overlay_end(void) {
   SpriteHandlePool_GC();
   mkgp2pc_gameui_end();
   s_state = &s_states[0];
-  lbl_806D1500->head = s_keptHead;
-  lbl_806D1500->tail = s_keptTail;
+  g_spriteList->head = s_keptHead;
+  g_spriteList->tail = s_keptTail;
   s_overlay = 0;
 }

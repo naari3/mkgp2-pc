@@ -1,34 +1,30 @@
 /* clEnemyItemDegu's original file, 0x801E8CB8..0x801E93AC.
  * Deferred generation requires reverse method definitions. The item-selection
- * table precedes the compiler-emitted base list and __vt__9clCGameKP in .data. */
+ * table precedes the compiler-emitted base list and vtable in .data. */
 #include "game/types/clEnemyItemInterface.h"
+#include "game/GameIds.h"
 #include "game/types/Vec3.h"
 #include "game/types/RaceSlot.h"
 #include "game/types/KartDriver.h"
 #include "game/types/size_t.h"
 void operator delete(void *) throw();
 extern "C" {
-void *GetRaceContextPtr();
 RaceSlot *RaceContextSlot_GetIfAlive(void *, int);
-extern int g_gameMode;
-extern unsigned char g_isCommHost;
-extern int lbl_806D1918;
-void AIItemSlot_SetItemTarget(void *, int);
-int AIItemSlot_GetItemTarget(void *);
+int g_deguItemIndex;
 int GetAnimState(void *);
 unsigned char RenderObj_UseItem(void *, int, int);
 void *KartDriver_GetJObjRootIfReady(void *);
-void Object_GetJObjPositionVec(void *, Vec3 *);
 float Vec3_Distance(Vec3 *, Vec3 *);
 unsigned char KartMovement_CanReceiveItem(int, int);
 unsigned char KartMovement_EquipItem(int, int);
-unsigned char IsRaceStarted();
 int KartItem_CancelAndQueueDefault(int);
 int KartItem_CancelIfNotForced(int);
 }
-extern const float lbl_806DA3D8;
-static int ItemHolder_SetItem_data_804E4B10[10] = {6, 2, 3, 1, 5, 4, 2, 4, 1, 5};
+static int g_deguItemCooldownSecs[10] = {6, 2, 3, 1, 5, 4, 2, 4, 1, 5};
 #include "game/types/clEnemyItemDegu.h"
+#include "game/clNormal3D.h"
+#include "game/AIItemSlot.h"
+#include "game/clGame.h"
 inline clEnemyItemInterface::clEnemyItemInterface(unsigned int o, int a, int b, int c) {
     kart = (KartDriver *)o; x8=a; xC=b; x10=c;
     targetId=-1; pendingItem=0; state=0; grantedItem=0; cooldown=0;
@@ -37,7 +33,7 @@ inline clEnemyItemInterface::clEnemyItemInterface(unsigned int o, int a, int b, 
         if (p != 0 && (unsigned int)p->driver==o) { selfId=i; break; }
     }
 }
-extern "C" void fn_801E93A0() { lbl_806D1918=0; }
+extern "C" void EnemyItemDegu_ResetItemCycle() { g_deguItemIndex=0; }
 
 void clEnemyItemDegu::Tick() {
     RaceSlot *obj;
@@ -61,7 +57,7 @@ void clEnemyItemDegu::Tick() {
                     }
                 }
                 obj->targetId = -1;
-                obj->distance = lbl_806DA3D8;
+                obj->distance = 0.0f;
                 obj->target = 0;
                 obj->targetDriver = 0;
                 targetId = -1;
@@ -76,15 +72,15 @@ void clEnemyItemDegu::Tick() {
 unsigned char clEnemyItemDegu::IsIdle() { return state==0; }
 
 void clEnemyItemDegu::SetItem(int item, int arg) {
-    if (g_gameMode == 2 && g_isCommHost == 0) {
+    if (g_gameMode == GAMEMODE_VS && g_isCommHost == 0) {
         RaceSlot *obj = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), selfId);
         pendingItem = item;
         obj->targetId = 0;
         if (KartMovement_EquipItem((int)kart, item)) {
             state = 1;
-            lbl_806D1918++;
-            lbl_806D1918 %= 10;
-            cooldown = ItemHolder_SetItem_data_804E4B10[lbl_806D1918] * 60 + 120;
+            g_deguItemIndex++;
+            g_deguItemIndex %= 10;
+            cooldown = g_deguItemCooldownSecs[g_deguItemIndex] * 60 + 120;
             cooldown = 60;
         }
         obj->targetId = -1;
@@ -103,9 +99,9 @@ inline void clEnemyItemDegu::Equip(int item) {
     obj->targetId = 0;
     if (KartMovement_EquipItem((int)kart, item)) {
         state = 1;
-        lbl_806D1918++;
-        lbl_806D1918 %= 10;
-        cooldown = ItemHolder_SetItem_data_804E4B10[lbl_806D1918] * 60 + 120;
+        g_deguItemIndex++;
+        g_deguItemIndex %= 10;
+        cooldown = g_deguItemCooldownSecs[g_deguItemIndex] * 60 + 120;
         cooldown = 60;
     }
     obj->targetId = -1;
@@ -117,9 +113,9 @@ unsigned int clEnemyItemDegu::GetEffectCategory() { return grantedItem; }
 
 unsigned int clEnemyItemDegu::HasItem() { return state==1 ? 1 : 0; }
 
-unsigned int clEnemyItemDegu::GetItemType() { return pendingItem; }
+int clEnemyItemDegu::GetItemType() { return pendingItem; }
 
-clEnemyItemDegu::clEnemyItemDegu(AIDriver *o,AITornado *a,int b,int c) : clEnemyItemInterface((unsigned int)o,(int)a,b,c) {}
+clEnemyItemDegu::clEnemyItemDegu(KartDriver *o,TornadoEffect *a,int b,int c) : clEnemyItemInterface((unsigned int)o,(int)a,b,c) {}
 
 clEnemyItemDegu::~clEnemyItemDegu() {}
 
@@ -128,12 +124,12 @@ void clEnemyItemDegu::Update()
     RaceSlot *src;
     RaceSlot *dst;
     void *dstDriver;
-    void *link;
+    int link;
     int target;
     KartDriver *k;
     k = kart;
     link = k->raceSlot;
-    if (g_gameMode == 2) {
+    if (g_gameMode == GAMEMODE_VS) {
         if (g_isCommHost == 1) {
             AIItemSlot_SetItemTarget(link, -1);
             if (CanUse() && GetAnimState(k) == 0 && targetId >= 0 && RenderObj_UseItem(k, 0, 0)) {

@@ -1,9 +1,7 @@
 #include "game/types/clButtonLamp.h"
 #include "game/types/clRsContinueTask.h"
 extern "C" {
-void SpritePairOwner_FadeIn(SpritePairOwner *);
-void SpritePairOwner_FadeOut(SpritePairOwner *);
-void SpritePairOwner_Tick(SpritePairOwner *);
+#include "game/SpritePairOwner.h"
 void ChoicePanel_Update(ChoicePanel *, int, int);
 static inline void CounterDraw(CoinCounter *c, const char *base) {
     char buf[0x80];
@@ -13,7 +11,7 @@ static inline void CounterDraw(CoinCounter *c, const char *base) {
     if (c->done != 1) {
         idx = g_backupData.coin ? 1 : 0;
         if (isJapanese() == 0) {
-            sprintf(buf, lbl_806D0970[idx], credits);
+            sprintf(buf, g_continueCreditFormats[idx], credits);
             FlowPanel_SetText(c->window, buf, 1);
             FlowPanel_SetText(c->window, base + 0x984, 2);
         } else {
@@ -45,11 +43,11 @@ void clRsContinueTask::Update() {
         this->fader.p->Step();
         if (this->fader.p->Done()) {
             int coins = CreditMgr_GetCoinCount(0, -1);
-            if (this->coins != coins) this->timer = lbl_806D1AB8 + 1;
+            if (this->coins != coins) this->timer = g_continueTimerStart + 1;
             this->coins = coins;
             this->noCredit = IsNoCredit();
             this->state = 2;
-            SpritePairOwner_FadeIn(this->prompt.p);
+            this->prompt.p->FadeIn();
         }
         break;
     case 2: Select(); break;
@@ -60,7 +58,7 @@ void clRsContinueTask::Update() {
         break;
     case 7:
         ItemMsg_Get()->Reset();
-        SpritePairOwner_FadeOut(this->prompt.p);
+        this->prompt.p->FadeOut();
         ChoicePanel_Close(this->detail);
         this->state = 8;
         ItemDisplay_Hide(ItemDisplay_GetOrCreate());

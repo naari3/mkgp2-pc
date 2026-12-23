@@ -1,8 +1,8 @@
 --- a/src/game/clFlowTitle_PollEntry.cpp
 +++ b/src/game/clFlowTitle_PollEntry.cpp
-@@ -22,6 +22,84 @@ struct EntryWait {
-     int next;
- };
+@@ -17,6 +17,84 @@ extern signed char g_playConfirmed;
+ 
+ #include "game/types/clFlowTitle.h"
  
 +#ifndef __MWERKS__
 +/* PC port: network versus on demand (port/platform/triforce/linkflow.c). */
@@ -70,7 +70,7 @@
 +}
 +/* 1: on alone, as the arcade program does with no cabinet connected.
 + * 2: network versus, the entry screen. 0: not decided yet. */
-+static void PortApplyChoice(EntryWait *self, int choice) {
++static void PortApplyChoice(clFlowTitle *self, int choice) {
 +    if (choice == 2 && PortStartNetwork()) {
 +        SetSyncTarget(7);
 +        SetLocalPcbRole(1);
@@ -82,10 +82,10 @@
 +    }
 +}
 +#endif
- extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
+ extern "C" int clFlowTitle_PollEntry(clFlowTitle *self) {
      unsigned char ready;
      InputPlayer *player;
-@@ -35,6 +113,12 @@ extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
+@@ -30,6 +108,12 @@ extern "C" int clFlowTitle_PollEntry(clFlowTitle *self) {
          ready = 1;
      }
      player = InputMgr_GetPlayer(GetInputManager(), 0);
@@ -98,7 +98,7 @@
      confirmed = 0;
      if (g_noCreditAtTitle == 1) {
          if (player->IsPressed(0x2100) && CreditMgr_TryConfirmPlay(0)) {
-@@ -45,6 +129,16 @@ extern "C" int clFlowTitle_PollEntry(EntryWait *self) {
+@@ -40,6 +124,16 @@ extern "C" int clFlowTitle_PollEntry(clFlowTitle *self) {
      }
      if (confirmed) {
          g_playConfirmed = 1;

@@ -1,10 +1,12 @@
+#include "game/ChoicePanelClass.h"
+#include "game/ChoicePanel.h"
 #include "game/singleton.h"
 #include "game/types/clButtonLamp.h"
 /*
  * Network battle continue scene @ 0x8024E344..0x8024F400.
  *
  * clRsContinueTaskBT derives from clMnCardT0Interface. The compiler emits
- * its __vt__9clCGameKP (bridged to __vt__18clRsContinueTaskBT) and RTTI. It
+ * its vtable (bridged to __vt__18clRsContinueTaskBT) and RTTI. It
  * reuses CoinCounter from ContinueScene.cpp out of line and waits for the
  * host PCB through a clCSPartsContPlayerBT.
  */
@@ -35,16 +37,25 @@ typedef clInputInterface InputPlayer;
 #include "game/types/CourseBanner.h"
 
 
+/* The countdown length constant (see ContinueScene.cpp, g_continueTimerStart):
+ * a dynamic const, so the file ends with its static initializer. Nothing in
+ * this file reads its copy and the original kept it all the same (probably a
+ * constant of a header both continue screens include). */
+extern "C" {
+extern const int lbl_806DA85C;
+#pragma force_active on
+extern const int g_battleContinueCountdownFrames = lbl_806DA85C;
+#pragma force_active reset
+}
+
 struct ItemDisplay;
 struct RankLog;
 
 extern "C" {
 extern clTimerDisp *g_flowCardFader;
 extern unsigned char g_continueChosen;
-extern unsigned char lbl_806D17F1;
-extern int lbl_806D11A8;
+extern unsigned char g_continueAsBattleGuest;
 extern RankLog *g_rankLog;
-extern int g_localPcbRole;
 extern const float lbl_806DC038;
 extern const float lbl_806DC03C;
 extern const float lbl_806DC040;
@@ -64,46 +75,21 @@ extern const float lbl_806DC074;
 extern const float lbl_806DC078;
 extern const float lbl_806DC07C;
 extern const float lbl_806DC080;
-int CreditMgr_GetPlayState(int slot);
-int CreditMgr_GetCreditCount(int slot);
-int CreditMgr_GetCoinsPerCredit(int slot);
-bool CreditMgr_TryConfirmPlay(int slot);
+#include "game/CreditMgr.h"
 void SpritePairOwner_dtor(SpritePairOwner *p, int flag);
 void SpritePairOwner_Reset(SpritePairOwner *p);
-void SpritePairOwner_SetFrontPos(SpritePairOwner *p, float a, float b);
-void SpritePairOwner_SetFrontHandlePos(SpritePairOwner *p, float a, float b);
-void SpritePairOwner_SetBackPos(SpritePairOwner *p, float a, float b);
-void SpritePairOwner_SetBackHandlePos(SpritePairOwner *p, float a, float b);
-void SpritePairOwner_Draw(SpritePairOwner *p);
 void SpritePairOwner_Tick(SpritePairOwner *p);
-void SpritePairOwner_FadeIn(SpritePairOwner *p);
-void SpritePairOwner_FadeOut(SpritePairOwner *p);
-void clTimerDisp_SetTime(clTimerDisp *wnd, float t);
-void ChoicePanel_Choose(ChoicePanel *p, int a, int b);
-void ChoicePanel_Close(ChoicePanel *p);
-void ChoicePanel_dtor(ChoicePanel *p, int flag);
-void ChoicePanel_Draw(ChoicePanel *p);
-void ChoicePanel_Update(ChoicePanel *p, int dir, int b);
+#include "game/TimerDisp.h"
 void **PtrVec_At(void *list, int index);
-void TweenI_Set(clIntCounter *f, int a, int b, int c);
+#include "game/clFloatCntScheduler.h"
 ItemDisplay *ItemDisplay_GetOrCreate(void);
 void ItemDisplay_Hide(ItemDisplay *d);
-void UiSE_CountdownTick(int t);
-void UiSE_Decide2(void);
-void TitleStats_ResetRaceStagingState(RankLog *log);
-void RankLog_OnRoundComplete(RankLog *log);
-void DebugPrintf(const char *fmt, ...);
+#include "game/UISeHelpers.h"
+#include "game/Debug.h"
 void CoinCounter_dtor(CoinCounter *p, int flag);
-void CoinCounter_Draw(CoinCounter *p);
-void CoinCounter_Update(CoinCounter *p);
-void CoinCounter_Show(CoinCounter *p);
+#include "game/ContinueScene.h"
 void CourseBanner_Update(CourseBanner *b);
-void SpriteHandle_DrawOnce(ResCtrl *r, int mode);
-void SetLocalPcbRole(int role);
-void SetSyncTarget(int target);
 float PcbSyncTable_LookupValueByState(int state);
-void SetPcbScratchFlag_806d11a4(void);
-unsigned char PCBComm_ConfirmHostBattle(void);
 void *GetInputManager(void);
 InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
 }
@@ -136,6 +122,10 @@ static inline float ElapsedMs(OSTime start) {
 }
 
 #include "game/types/CoinPromptHolder.h"
+#include "game/PCBCheck.h"
+#include "game/RankLog.h"
+#include "game/SpriteHandle.h"
+#include "game/clGame.h"
 
 inline CourseBanner::CourseBanner() : state(3), timer(0) {
     main.mode = 2;
@@ -155,29 +145,17 @@ static inline void SetXY(Sprite *s, float x, float y) {
     s->y = y;
 }
 
-inline void ChoicePanel::SetRect(float x0, float y0, float x1, float y1) {
-    ax = x0;
-    ay = y0;
-    bx = x1;
-    by = y1;
-    SetXY((Sprite *)*PtrVec_At(&sprites, 0), ax, ay);
-    SetXY((Sprite *)*PtrVec_At(&sprites, 1), bx, by);
-    TexMgr_SetPos((TextManager *)*PtrVec_At(&labels, 0), ax + offs[0][0], ay + offs[0][1]);
-    TexMgr_SetPos((TextManager *)*PtrVec_At(&labels, 1), ax + offs[1][0], ay + offs[1][1]);
-    TexMgr_SetPos((TextManager *)*PtrVec_At(&labels, 2), bx + offs[2][0], by + offs[2][1]);
-    TexMgr_SetPos((TextManager *)*PtrVec_At(&labels, 3), bx + offs[3][0], by + offs[3][1]);
-    SetXY(cursor, 0.5f * (bx - ax) + ax, 0.5f * (by - ay) + ay);
-}
+#include "game/ChoicePanelInline.h"
 
 
 
 struct clRsContinueTaskBT : clMnCardT0Interface {
     float timeLeft;
-    int field2C;
+    int unused2C;
     int coins;
     unsigned char noCredit;
     unsigned char started;
-    int field38;
+    int unused38;
     int waiting;
     unsigned char autoQuit;
     OSTime waitStart;
@@ -200,8 +178,8 @@ struct clRsContinueTaskBT : clMnCardT0Interface {
 /* Deferred generation: definitions in reverse target order. */
 
 clRsContinueTaskBT::clRsContinueTaskBT(int id)
-    : clMnCardT0Interface(id), field2C(0), coins(CreditMgr_GetCoinCount(0, -1)), noCredit(0), started(0),
-      field38(0), waiting(0), autoQuit(0), confirmed(0), waiter(0), counter(0), detail(0),
+    : clMnCardT0Interface(id), unused2C(0), coins(CreditMgr_GetCoinCount(0, -1)), noCredit(0), started(0),
+      unused38(0), waiting(0), autoQuit(0), confirmed(0), waiter(0), counter(0), detail(0),
       prompt(new SpritePairOwner(0x74, 0x4A, 0x1874, 0x1875, 3)), panel(new CourseBanner) {
     SetLocalPcbRole(5);
     cursor = 0;
@@ -215,10 +193,10 @@ clRsContinueTaskBT::clRsContinueTaskBT(int id)
     CreditMgr_SetActiveSlot(1);
     waiter = new clCSPartsContPlayerBT;
     counter = new CoinCounter(1);
-    SpritePairOwner_SetFrontPos(prompt.p, lbl_806DC078, lbl_806DC07C);
-    SpritePairOwner_SetFrontHandlePos(prompt.p, lbl_806DC054, lbl_806DC050);
-    SpritePairOwner_SetBackPos(prompt.p, lbl_806DC080, lbl_806DC050);
-    SpritePairOwner_SetBackHandlePos(prompt.p, lbl_806DC04C, lbl_806DC050);
+    prompt.p->SetFrontPos(lbl_806DC078, lbl_806DC07C);
+    prompt.p->SetFrontHandlePos(lbl_806DC054, lbl_806DC050);
+    prompt.p->SetBackPos(lbl_806DC080, lbl_806DC050);
+    prompt.p->SetBackHandlePos(lbl_806DC04C, lbl_806DC050);
     SpritePairOwner_Reset(prompt.p);
 }
 
@@ -226,7 +204,7 @@ clRsContinueTaskBT::~clRsContinueTaskBT() {
     SetPcbMode(1);
     CreditMgr_SetActiveSlot(0);
     if (detail) {
-        ChoicePanel_dtor(detail, 1);
+        delete detail;
         detail = 0;
     }
     if (waiter) {
@@ -273,7 +251,7 @@ void clRsContinueTaskBT::Select() {
         c = CreditMgr_GetCoinCount(0, -1);
         if (coins != c) {
             if (coins < CreditMgr_GetCoinsPerCredit(-1)) {
-                lbl_806D11A8 = 1;
+                g_pcbCreditChanged = 1;
             }
             if (coins == CreditMgr_GetCoinsPerCredit(-1) - 1) {
                 ChoicePanel_Update(detail, 0, 0);
@@ -359,7 +337,6 @@ confirmed_:
 }
 
 
-#pragma auto_inline off
 void clRsContinueTaskBT::Cancel() {
     ChoicePanel_Choose(detail, 0, 0);
     fader.p->Step();
@@ -368,10 +345,8 @@ void clRsContinueTaskBT::Cancel() {
         state = 2;
     }
 }
-#pragma auto_inline reset
 
 
-#pragma auto_inline off
 void clRsContinueTaskBT::Confirm() {
     ChoicePanel_Choose(detail, 1, 0);
     ChoicePanel_Close(detail);
@@ -382,7 +357,6 @@ void clRsContinueTaskBT::Confirm() {
         state = 9;
     }
 }
-#pragma auto_inline reset
 
 
 void clRsContinueTaskBT::Update() {
@@ -399,7 +373,7 @@ void clRsContinueTaskBT::Update() {
             coins = CreditMgr_GetCoinCount(0, -1);
             noCredit = IsNoCredit();
             state = 2;
-            SpritePairOwner_FadeIn(prompt.p);
+            prompt.p->FadeIn();
         }
         break;
     case 2:
@@ -407,14 +381,14 @@ void clRsContinueTaskBT::Update() {
         break;
     case 3:
         if (InputMgr_GetPlayer(GetInputManager(), 0)->GetPressed(0x2000)) {
-            SetPcbScratchFlag_806d11a4();
+            PCBComm_SetEntryPressed();
         }
         timeLeft = PcbSyncTable_LookupValueByState(g_localPcbRole);
         UiSE_CountdownTick((int)timeLeft);
         clTimerDisp_SetTime(ItemMsg_Get(), timeLeft);
         if (waiter->CountFlagged() == 0 && waiting == 0) {
             waiting = 1;
-            field38 = 0;
+            unused38 = 0;
             waitStart = OSGetTime();
             waiter->BeginClose();
         }
@@ -428,7 +402,7 @@ void clRsContinueTaskBT::Update() {
                     }
                     g_continueChosen = 1;
                     UiSE_Decide2();
-                    lbl_806D17F1 = g_localPcbRole != 0;
+                    g_continueAsBattleGuest = g_localPcbRole != 0;
                     state = 8;
                     waitStart = OSGetTime();
                     {
@@ -462,7 +436,7 @@ void clRsContinueTaskBT::Update() {
         break;
     case 9:
         ChoicePanel_Close(detail);
-        SpritePairOwner_FadeOut(prompt.p);
+        prompt.p->FadeOut();
         ItemMsg_Get()->Reset();
         ItemDisplay_Hide(ItemDisplay_GetOrCreate());
         state = 10;
@@ -496,7 +470,7 @@ void clRsContinueTaskBT::Update() {
 void clRsContinueTaskBT::Draw() {
     waiter->Draw();
     list.p->Draw();
-    SpritePairOwner_Draw(prompt.p);
+    prompt.p->Draw();
     if (detail) {
         ChoicePanel_Draw(detail);
     }

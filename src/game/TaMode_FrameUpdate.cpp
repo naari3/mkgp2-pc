@@ -1,109 +1,35 @@
 /* clGameTimeAttack (time-attack mode scene): one TU, 0x800A2B90..0x800A4578.
  * Built with -inline deferred, so functions are written in reverse address
  * order (ctor, dtor, FrameUpdate). Deferred codegen runs the class action
- * (__vt__9clCGameKP + RTTI base list) before the ctor is generated, so the ctor reaches
- * the __vt__9clCGameKP through the .data section anchor (target: anchor+0x658).
+ * (vtable + RTTI base list) before the ctor is generated, so the ctor reaches
+ * the vtable through the .data section anchor (target: anchor+0x658).
  * Render is BtMode_RenderFrame (own TU). */
 /* These class names appear in the original RTTI string pool. */
-#define GameModeBase clGameWorld
-#define TaMode clGameTimeAttack
+#include "game/voice/RaceVoice.h"
 #include "game/TaModeInitPrivate.h"
+#include "game/types/LakituStart.h"
 #include "game/types/KartDriver.h"
 
 static inline int CcClass_Get() { return g_ccClass; }
 static inline int KartVariant_Get() { return g_kartVariant; }
-static inline void Render_SetReady(void *p) { ((KartDriver *)p)->visible_238 = 1; }
+static inline void Render_SetReady(void *p) { ((KartDriver *)p)->effectsEnabled = 1; }
 
 static inline int RegisterGhost(float *matrix, void *render) {
-    return PathManager_RegisterCarObject(TaMode_FrameUpdate_bss_806D13A4, matrix + 12, matrix + 13, matrix + 14, g_taGhostCar, render, 1);
+    return PathManager_RegisterCarObject(g_taPathManager, matrix + 12, matrix + 13, matrix + 14, g_taGhostCar, render, 1);
 }
 
-/* Shared time-attack curve constants, ghost filenames and loading messages. */
-struct TaModeCurvePool { float scale[3]; float curves[18][7][2]; };
+/* The shared speed table opens .rodata; the ghost file names (literals in
+ * the record tables below) and the loading messages follow. */
+#include "game/speed_curves.h"
 extern "C" {
-extern const TaModeCurvePool taModeCurves = {
-    { 1.0f, 0.699999988079071f, 0.8999999761581421f },
-    {
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 66.66667175292969f }, { 1000.0f, 66.66667175292969f }, { 2000.0f, 66.66667175292969f }, { 3000.0f, 66.66667175292969f }, { 4000.0f, 66.66667175292969f }, { 5000.0f, 66.66667175292969f } },
-        { { 0.0f, 0.0f }, { 500.0f, 83.33333587646484f }, { 1000.0f, 83.33333587646484f }, { 2000.0f, 83.33333587646484f }, { 3000.0f, 83.33333587646484f }, { 4000.0f, 83.33333587646484f }, { 5000.0f, 83.33333587646484f } },
-        { { 0.0f, 0.0f }, { 500.0f, 83.33333587646484f }, { 1000.0f, 83.33333587646484f }, { 2000.0f, 83.33333587646484f }, { 3000.0f, 83.33333587646484f }, { 4000.0f, 83.33333587646484f }, { 5000.0f, 83.33333587646484f } },
-        { { 0.0f, 0.0f }, { 500.0f, 83.33333587646484f }, { 1000.0f, 83.33333587646484f }, { 2000.0f, 83.33333587646484f }, { 3000.0f, 83.33333587646484f }, { 4000.0f, 83.33333587646484f }, { 5000.0f, 83.33333587646484f } },
-        { { 0.0f, 0.0f }, { 500.0f, 83.33333587646484f }, { 1000.0f, 83.33333587646484f }, { 2000.0f, 83.33333587646484f }, { 3000.0f, 83.33333587646484f }, { 4000.0f, 83.33333587646484f }, { 5000.0f, 83.33333587646484f } },
-        { { 0.0f, 0.0f }, { 500.0f, 83.33333587646484f }, { 1000.0f, 83.33333587646484f }, { 2000.0f, 83.33333587646484f }, { 3000.0f, 83.33333587646484f }, { 4000.0f, 83.33333587646484f }, { 5000.0f, 83.33333587646484f } },
-        { { 0.0f, 0.0f }, { 500.0f, 83.33333587646484f }, { 1000.0f, 83.33333587646484f }, { 2000.0f, 83.33333587646484f }, { 3000.0f, 83.33333587646484f }, { 4000.0f, 83.33333587646484f }, { 5000.0f, 83.33333587646484f } },
-    }
-};
-extern const char lbl_80321D7C[0x10] = "ta_mr_short.bin";
-extern const char lbl_80321D8C[0xF] = "ta_mr_long.bin";
-extern const char lbl_80321D9C[0x10] = "ta_dk_short.bin";
-extern const char lbl_80321DAC[0xF] = "ta_dk_long.bin";
-extern const char lbl_80321DBC[0x10] = "ta_wc_short.bin";
-extern const char lbl_80321DCC[0xF] = "ta_wc_long.bin";
-extern const char lbl_80321DDC[0x10] = "ta_pc_short.bin";
-extern const char lbl_80321DEC[0xF] = "ta_pc_long.bin";
-extern const char lbl_80321DFC[0x10] = "ta_kp_short.bin";
-extern const char lbl_80321E0C[0xF] = "ta_kp_long.bin";
-extern const char lbl_80321E1C[0x10] = "ta_rb_short.bin";
-extern const char lbl_80321E2C[0xF] = "ta_rb_long.bin";
-extern const char lbl_80321E3C[0x10] = "ta_yi_short.bin";
-extern const char lbl_80321E4C[0xF] = "ta_yi_long.bin";
-extern const char lbl_80321E5C[0x10] = "ta_dn_short.bin";
-extern const char lbl_80321E6C[0xF] = "ta_dn_long.bin";
-extern const char lbl_80321E7C[0x11] = "ta_mr_shortR.bin";
-extern const char lbl_80321E90[0x10] = "ta_mr_longR.bin";
-extern const char lbl_80321EA0[0x11] = "ta_dk_shortR.bin";
-extern const char lbl_80321EB4[0x10] = "ta_dk_longR.bin";
-extern const char lbl_80321EC4[0x11] = "ta_wc_shortR.bin";
-extern const char lbl_80321ED8[0x10] = "ta_wc_longR.bin";
-extern const char lbl_80321EE8[0x11] = "ta_pc_shortR.bin";
-extern const char lbl_80321EFC[0x10] = "ta_pc_longR.bin";
-extern const char lbl_80321F0C[0x11] = "ta_kp_shortR.bin";
-extern const char lbl_80321F20[0x10] = "ta_kp_longR.bin";
-extern const char lbl_80321F30[0x11] = "ta_rb_shortR.bin";
-extern const char lbl_80321F44[0x10] = "ta_rb_longR.bin";
-extern const char lbl_80321F54[0x11] = "ta_yi_shortR.bin";
-extern const char lbl_80321F68[0x10] = "ta_yi_longR.bin";
-extern const char lbl_80321F78[0x11] = "ta_dn_shortR.bin";
-extern const char lbl_80321F8C[0x10] = "ta_dn_longR.bin";
 #ifndef __MWERKS__
 /* The console compiler emits these symbols in the RTTI and message pool. */
-extern const char lbl_80321F9C[0x11] = "clGameTimeAttack";
-extern const char lbl_80321FB0[0xC] = "clGameWorld";
-extern const char lbl_80321FBC[0xA] = "OK ghost!";
-extern const char lbl_80321FC8[0x1B] = "camera jugemu shadow free!";
-extern const char lbl_80321FE4[0xA] = "map free!";
-extern const char lbl_80321FF0[0x1B] = "effect autorun light free!";
-extern const char lbl_8032200C[0x15] = "OK clGame::setting()";
-extern const char lbl_80322024[0x23] = "OK ObjectWorkInit & EffectWorkInit";
-extern const char lbl_80322048[0xB] = "OK shadow!";
-extern const char lbl_80322054[0xE] = "OK Player car";
-extern const char lbl_80322064[0xB] = "OK ghost!!";
-extern const char lbl_80322070[0x12] = "jyugemu_start.dat";
-extern const char lbl_80322084[0x12] = "OK jugemu & etc!!";
-extern const char lbl_80322098[0x12] = "OK sprite cdisp()";
-extern const char lbl_803220AC[0x11] = "OK TIME setting!";
-extern const char lbl_803220C0[0x1A] = "OK ENEMY Item Model load!";
-extern const char lbl_803220DC[0xF] = "OK effect load";
-extern const char lbl_803220EC[0x32] = "---RACE ----------------------------------------\n";
 #endif
 
 }
 namespace tafu {
 /* Time-attack update, 0x800A2B90..0x800A38F8. */
 #include "game/TaMode_FrameUpdate_private.h"
-
-
 
 /* Shared BATTLE prefix, followed by the time-attack record tables. */
 struct TaBattlePrefix {
@@ -154,53 +80,53 @@ extern "C" TaBattlePrefix BATTLE = {
         },
     },
     {
-        { 0, lbl_80321D7C, 7128, 117.0f },
-        { 1, lbl_80321D8C, 7192, 118.0f },
-        { 6, lbl_80321D9C, 6653, 111.0f },
-        { 6, lbl_80321DAC, 6976, 120.0f },
-        { 2, lbl_80321DBC, 7052, 119.0f },
-        { 2, lbl_80321DCC, 8605, 144.0f },
-        { 8, lbl_80321DDC, 7793, 127.0f },
-        { 8, lbl_80321DEC, 8983, 150.0f },
-        { 4, lbl_80321DFC, 7730, 130.0f },
-        { 4, lbl_80321E0C, 7086, 119.0f },
-        { 3, lbl_80321E1C, 8575, 140.0f },
-        { 10, lbl_80321E2C, 8784, 147.0f },
-        { 3, lbl_80321E3C, 8575, 140.0f },
-        { 10, lbl_80321E2C, 8784, 147.0f },
-        { 3, lbl_80321E1C, 8575, 140.0f },
-        { 10, lbl_80321E2C, 8784, 147.0f },
+        { 0, "ta_mr_short.bin", 7128, 117.0f },
+        { 1, "ta_mr_long.bin", 7192, 118.0f },
+        { 6, "ta_dk_short.bin", 6653, 111.0f },
+        { 6, "ta_dk_long.bin", 6976, 120.0f },
+        { 2, "ta_wc_short.bin", 7052, 119.0f },
+        { 2, "ta_wc_long.bin", 8605, 144.0f },
+        { 8, "ta_pc_short.bin", 7793, 127.0f },
+        { 8, "ta_pc_long.bin", 8983, 150.0f },
+        { 4, "ta_kp_short.bin", 7730, 130.0f },
+        { 4, "ta_kp_long.bin", 7086, 119.0f },
+        { 3, "ta_rb_short.bin", 8575, 140.0f },
+        { 10, "ta_rb_long.bin", 8784, 147.0f },
+        { 3, "ta_yi_short.bin", 8575, 140.0f },
+        { 10, "ta_rb_long.bin", 8784, 147.0f },
+        { 3, "ta_rb_short.bin", 8575, 140.0f },
+        { 10, "ta_rb_long.bin", 8784, 147.0f },
     }
 };
 
 static TaRecord taNormalRecords[16][2] = {
-    { { 0, lbl_80321D7C, 7443, 122.0999984741211f }, { 1, lbl_80321D8C, 7714, 126.5f } },
-    { { 10, lbl_80321D9C, 6472, 105.9000015258789f }, { 8, lbl_80321DAC, 7686, 126.0999984741211f } },
-    { { 2, lbl_80321DBC, 7847, 128.6999969482422f }, { 12, lbl_80321DCC, 7876, 129.1999969482422f } },
-    { { 8, lbl_80321DDC, 7373, 120.80000305175781f }, { 9, lbl_80321DEC, 8542, 140.3000030517578f } },
-    { { 7, lbl_80321DFC, 7400, 121.30000305175781f }, { 3, lbl_80321E0C, 8932, 146.8000030517578f } },
-    { { 11, lbl_80321E1C, 9052, 148.8000030517578f }, { 5, lbl_80321E2C, 9548, 154.10000610351562f } },
-    { { 4, lbl_80321E3C, 7528, 123.4000015258789f }, { 2, lbl_80321E4C, 8170, 132.0f } },
-    { { 0, lbl_80321E5C, 7746, 127.0999984741211f }, { 4, lbl_80321E6C, 7580, 125.30000305175781f } },
-    { { 0, lbl_80321E7C, 7146, 117.5f }, { 1, lbl_80321E90, 7316, 118.5f } },
-    { { 6, lbl_80321EA0, 6748, 112.0f }, { 6, lbl_80321EB4, 7067, 119.5f } },
-    { { 2, lbl_80321EC4, 7143, 118.5f }, { 2, lbl_80321ED8, 8652, 142.0f } },
-    { { 8, lbl_80321EE8, 7727, 127.0f }, { 8, lbl_80321EFC, 9021, 152.0f } },
-    { { 4, lbl_80321F0C, 7880, 130.5f }, { 4, lbl_80321F20, 7216, 118.5f } },
-    { { 7, lbl_80321F30, 8577, 138.5f }, { 5, lbl_80321F44, 8829, 146.5f } },
-    { { 7, lbl_80321F30, 8577, 138.5f }, { 5, lbl_80321F44, 8829, 146.5f } },
-    { { 7, lbl_80321F30, 8577, 138.5f }, { 5, lbl_80321F44, 8829, 146.5f } },
+    { { 0, "ta_mr_short.bin", 7443, 122.0999984741211f }, { 1, "ta_mr_long.bin", 7714, 126.5f } },
+    { { 10, "ta_dk_short.bin", 6472, 105.9000015258789f }, { 8, "ta_dk_long.bin", 7686, 126.0999984741211f } },
+    { { 2, "ta_wc_short.bin", 7847, 128.6999969482422f }, { 12, "ta_wc_long.bin", 7876, 129.1999969482422f } },
+    { { 8, "ta_pc_short.bin", 7373, 120.80000305175781f }, { 9, "ta_pc_long.bin", 8542, 140.3000030517578f } },
+    { { 7, "ta_kp_short.bin", 7400, 121.30000305175781f }, { 3, "ta_kp_long.bin", 8932, 146.8000030517578f } },
+    { { 11, "ta_rb_short.bin", 9052, 148.8000030517578f }, { 5, "ta_rb_long.bin", 9548, 154.10000610351562f } },
+    { { 4, "ta_yi_short.bin", 7528, 123.4000015258789f }, { 2, "ta_yi_long.bin", 8170, 132.0f } },
+    { { 0, "ta_dn_short.bin", 7746, 127.0999984741211f }, { 4, "ta_dn_long.bin", 7580, 125.30000305175781f } },
+    { { 0, "ta_mr_shortR.bin", 7146, 117.5f }, { 1, "ta_mr_longR.bin", 7316, 118.5f } },
+    { { 6, "ta_dk_shortR.bin", 6748, 112.0f }, { 6, "ta_dk_longR.bin", 7067, 119.5f } },
+    { { 2, "ta_wc_shortR.bin", 7143, 118.5f }, { 2, "ta_wc_longR.bin", 8652, 142.0f } },
+    { { 8, "ta_pc_shortR.bin", 7727, 127.0f }, { 8, "ta_pc_longR.bin", 9021, 152.0f } },
+    { { 4, "ta_kp_shortR.bin", 7880, 130.5f }, { 4, "ta_kp_longR.bin", 7216, 118.5f } },
+    { { 7, "ta_rb_shortR.bin", 8577, 138.5f }, { 5, "ta_rb_longR.bin", 8829, 146.5f } },
+    { { 7, "ta_rb_shortR.bin", 8577, 138.5f }, { 5, "ta_rb_longR.bin", 8829, 146.5f } },
+    { { 7, "ta_rb_shortR.bin", 8577, 138.5f }, { 5, "ta_rb_longR.bin", 8829, 146.5f } },
 };
 
 static TaRecord taReverseRecords[8][2] = {
-    { { 6, lbl_80321E7C, 7503, 123.0999984741211f }, { 1, lbl_80321E90, 7627, 125.0999984741211f } },
-    { { 7, lbl_80321EA0, 6487, 106.0999984741211f }, { 12, lbl_80321EB4, 7626, 125.0999984741211f } },
-    { { 6, lbl_80321EC4, 7929, 130.10000610351562f }, { 5, lbl_80321ED8, 7818, 131.3000030517578f } },
-    { { 3, lbl_80321EE8, 7526, 123.4000015258789f }, { 10, lbl_80321EFC, 8630, 141.8000030517578f } },
-    { { 10, lbl_80321F0C, 7372, 120.80000305175781f }, { 12, lbl_80321F20, 8836, 145.1999969482422f } },
-    { { 9, lbl_80321F30, 9018, 148.1999969482422f }, { 7, lbl_80321F44, 9888, 162.6999969482422f } },
-    { { 2, lbl_80321F54, 7558, 123.9000015258789f }, { 4, lbl_80321F68, 8199, 134.60000610351562f } },
-    { { 11, lbl_80321F78, 7708, 126.4000015258789f }, { 0, lbl_80321F8C, 7687, 126.0999984741211f } },
+    { { 6, "ta_mr_shortR.bin", 7503, 123.0999984741211f }, { 1, "ta_mr_longR.bin", 7627, 125.0999984741211f } },
+    { { 7, "ta_dk_shortR.bin", 6487, 106.0999984741211f }, { 12, "ta_dk_longR.bin", 7626, 125.0999984741211f } },
+    { { 6, "ta_wc_shortR.bin", 7929, 130.10000610351562f }, { 5, "ta_wc_longR.bin", 7818, 131.3000030517578f } },
+    { { 3, "ta_pc_shortR.bin", 7526, 123.4000015258789f }, { 10, "ta_pc_longR.bin", 8630, 141.8000030517578f } },
+    { { 10, "ta_kp_shortR.bin", 7372, 120.80000305175781f }, { 12, "ta_kp_longR.bin", 8836, 145.1999969482422f } },
+    { { 9, "ta_rb_shortR.bin", 9018, 148.1999969482422f }, { 7, "ta_rb_longR.bin", 9888, 162.6999969482422f } },
+    { { 2, "ta_yi_shortR.bin", 7558, 123.9000015258789f }, { 4, "ta_yi_longR.bin", 8199, 134.60000610351562f } },
+    { { 11, "ta_dn_shortR.bin", 7708, 126.4000015258789f }, { 0, "ta_dn_longR.bin", 7687, 126.0999984741211f } },
 };
 
 static unsigned int taMemberFunction[3] = { 0, 16, 0 };
@@ -210,44 +136,19 @@ static inline void SelectTaRecord(TaRecord *&record, int reversed, int cup)
     record = !reversed ? &taNormalRecords[cup - 1][g_longRoundFlag] : &taReverseRecords[cup - 1][g_longRoundFlag];
 }
 
-
 }
+#include "game/types/clCarObject.h"
 namespace tadtor {
-/* TaMode_Dtor (0x800A38F8): deleting destructor of the time-attack mode
- * scene; the time-attack counterpart of RaceScene_Dtor (ghost kart, ghost
+/* clGameTimeAttack::~clGameTimeAttack (0x800A38F8): deleting destructor of the time-attack mode
+ * scene; the time-attack counterpart of ~clGameSingle (ghost kart, ghost
  * buffer and TA HUD instead of the AI and item HUD). */
 
-struct Deletable {
-    virtual ~Deletable();
-};
+#include "game/types/Deletable.h"
 
-struct CarObject {
-    virtual void v0();
-    virtual void Destroy(int flag);
-};
 
-struct HsdClass {
-    unsigned char pad0[0x30];
-    void (*release)(void *obj);
-    void (*destroy)(void *obj);
-};
-
-struct HsdObj {
-    HsdClass *klass;
-    unsigned short pad4;
-};
-
-struct HsdRefObj {
-    HsdClass *klass;
-    unsigned short ref;
-};
+#include "game/types/HsdRefObj.h"
 
 extern "C" {
-#ifdef __MWERKS__
-extern char TaMode_FrameUpdate_rodata_80321980[];
-#else /* this namespace sees TaMode_FrameUpdate_rodata_80321980 with another type: a view of the same object */
-static char *const TaMode_FrameUpdate_rodata_80321980 = (char *)::TaMode_FrameUpdate_rodata_80321980;
-#endif
 extern char __vt__11clGameWorld[];
 #ifdef __MWERKS__
 extern void *g_weatherSystem;
@@ -255,9 +156,9 @@ extern void *g_weatherSystem;
 static void * &g_weatherSystem = *(void * *)&::g_weatherSystem;
 #endif
 #ifdef __MWERKS__
-extern CarObject *g_carObjects[];
+extern clCarObject *g_carObjects[];
 #else /* this namespace sees g_carObjects with another type: a view of the same object */
-static CarObject * *const g_carObjects = (CarObject * *)::g_carObjects;
+static clCarObject * *const g_carObjects = (clCarObject * *)::g_carObjects;
 #endif
 #ifdef __MWERKS__
 extern void *g_itemSelects[];
@@ -265,25 +166,25 @@ extern void *g_itemSelects[];
 static void * *const g_itemSelects = (void * *)::g_itemSelects;
 #endif
 #ifdef __MWERKS__
-extern void *TaMode_FrameUpdate_bss_806D13A4;
-#else /* this namespace sees TaMode_FrameUpdate_bss_806D13A4 with another type: a view of the same object */
-static void * &TaMode_FrameUpdate_bss_806D13A4 = *(void * *)&::TaMode_FrameUpdate_bss_806D13A4;
+extern void *g_taPathManager;
+#else /* this namespace sees g_taPathManager with another type: a view of the same object */
+static void * &g_taPathManager = *(void * *)&::g_taPathManager;
 #endif
 #ifdef __MWERKS__
-extern CarObject *g_taGhostCar;
+extern clCarObject *g_taGhostCar;
 #else /* this namespace sees g_taGhostCar with another type: a view of the same object */
-static CarObject * &g_taGhostCar = *(CarObject * *)&::g_taGhostCar;
+static clCarObject * &g_taGhostCar = *(clCarObject * *)&::g_taGhostCar;
 #endif
-extern void *TaMode_FrameUpdate_bss_806D1390;
+extern void *g_taGhostFileData;
 #ifdef __MWERKS__
 extern void *g_taSound;
 #else /* this namespace sees g_taSound with another type: a view of the same object */
 static void * &g_taSound = *(void * *)&::g_taSound;
 #endif
 #ifdef __MWERKS__
-extern HsdRefObj *TaMode_FrameUpdate_bss_806D13C8;
-#else /* this namespace sees TaMode_FrameUpdate_bss_806D13C8 with another type: a view of the same object */
-static HsdRefObj * &TaMode_FrameUpdate_bss_806D13C8 = *(HsdRefObj * *)&::TaMode_FrameUpdate_bss_806D13C8;
+extern HsdRefObj *g_taShadowLight;
+#else /* this namespace sees g_taShadowLight with another type: a view of the same object */
+static HsdRefObj * &g_taShadowLight = *(HsdRefObj * *)&::g_taShadowLight;
 #endif
 #ifdef __MWERKS__
 extern Deletable *g_itemBoxManager;
@@ -291,9 +192,9 @@ extern Deletable *g_itemBoxManager;
 static Deletable * &g_itemBoxManager = *(Deletable * *)&tafu::g_itemBoxManager;
 #endif
 #ifdef __MWERKS__
-extern Deletable *lbl_806D109C;
-#else /* this namespace sees lbl_806D109C with another type: a view of the same object */
-static Deletable * &lbl_806D109C = *(Deletable * *)&tafu::lbl_806D109C;
+extern Deletable *g_screenEffect;
+#else /* this namespace sees g_screenEffect with another type: a view of the same object */
+static Deletable * &g_screenEffect = *(Deletable * *)&tafu::g_screenEffect;
 #endif
 extern Deletable *g_courseData;
 #ifdef __MWERKS__
@@ -302,8 +203,6 @@ extern void *g_raceCamera;
 static void * &g_raceCamera = *(void * *)&::g_raceCamera;
 #endif
 
-void VoiceSystem_Shutdown(void);
-void WeatherSystem_Dtor(void *p, int flag);
 #ifdef __MWERKS__
 void SetActiveCamera(void *cam, int flag);
 #else /* this namespace declares SetActiveCamera with other types: a view of the same object */
@@ -316,13 +215,7 @@ void CollisionMgr_dtor(void *p, int flag);
 void ItemSelect_Dtor(void *p, int flag);
 void Tachometer_Destroy(void);
 void HitMessageOverlay_Destroy(void);
-void fn_80254134(void *p, int flag);
-void LakituStart_Dtor(void *p, int flag);
-void Jyugemu_Flag_Dtor(void *p, int flag);
-void Jyugemu_ReverseFlag_Dtor(void *p, int flag);
-void LapBannerScene_Dtor(void *p, int flag);
-void PathParticipantArray_Dtor(void *p, int flag);
-void CourseEnvironment_Dtor(void *p, int flag);
+void HudManager_dtor(void *p, int flag);
 void ItemObjectManager_Reset(void);
 void VfxSlotMgr_Shutdown(void);
 void *GetRaceContextPtr(void);
@@ -345,7 +238,7 @@ static inline void SetCourseScene3D(void * a0) { ((void (*)(void *))&::SetCourse
 #endif
 void MemoryManager_TimedFree(void *p);
 void MemoryManager_Free(void *p);
-void fn_8023E808(void *p, int flag);
+void __dt__21ItemSelectChildSpriteFv(void *p, int flag);
 }
 
 static inline int HsdRef_Dec(HsdRefObj *o)
@@ -370,7 +263,6 @@ static inline void HsdRef_Unref(HsdRefObj *o)
     }
 }
 
-
 }
 static inline void ApplyTimeAttackRaceParams() {
     const RaceParams (*table)[3][2] = tafu::BATTLE.params;
@@ -379,10 +271,10 @@ static inline void ApplyTimeAttackRaceParams() {
     g_lapBonusTimeDelta = table[g_cupId - 1][g_ccClass][g_longRoundFlag].lapBonus;
 }
 
-TaMode::TaMode() {
+clGameTimeAttack::clGameTimeAttack() {
     float startX, startY;
-    HSD_RandSeedPtr = &TaMode_Init_bss_806D13CC;
-    *HSD_RandSeedPtr = lbl_806D1110;
+    HSD_RandSeedPtr = &g_taRandSeed;
+    *HSD_RandSeedPtr = g_frameCounter;
     g_gameMode = 1;
     SetSyncTarget(0x2a);
     g_isCommHost = 0;
@@ -391,7 +283,7 @@ TaMode::TaMode() {
     RaceSlot_ResetAll();
     g_spawnedKartCount = 1;
     int character = g_characterId;
-    lbl_806D1050 = 0;
+    g_vsPeerLap = 0;
     RaceSlot_InitSlot(0, GetDisplayBufferIndex(), character, 1, 0);
     g_finalLapCoinJumpEnabled = 0;
     ProcessSystemTick("OK clGame::setting()");
@@ -402,67 +294,67 @@ TaMode::TaMode() {
     ItemObjectManager_Init();
     CourseObjectManager_Init();
     ProcessSystemTick("OK ObjectWorkInit & EffectWorkInit");
-    environment = new EnvironmentMgr;
+    environment = new CourseEnvironment;
     CourseData_GetOrCreate(g_cupId, g_longRoundFlag, g_reverseRoundFlag);
-    TaMode_FrameUpdate_bss_806D13C8 = HSD_LObjLoadDesc(GetCourseDataPtr());
-    camera = new clShadow(lbl_806D483C, lbl_806D4838, 0x200, 0x200, TaMode_FrameUpdate_bss_806D13C8);
+    g_taShadowLight = HSD_LObjLoadDesc(GetCourseDataPtr());
+    camera = new clShadow(1000.0f, 0.1f, 0x200, 0x200, g_taShadowLight);
     SetActiveCamera(0, camera);
     g_raceCamera = camera;
     ProcessSystemTick("OK shadow!");
     RankingTable_Init(GetRaceContextPtr());
     SoundDriver_GetOrCreate(0);
     CoinSystem_Init(0, 2);
-    TaMode_FrameUpdate_bss_806D13A8 = GetKartStartSlot(GetDisplayBufferIndex());
-    g_kartStartSlot = TaMode_FrameUpdate_bss_806D13A8;
-    GetStartPosition(TaMode_FrameUpdate_bss_806D13A8, &startX, 0, &startY);
-    g_carObjects[0] = new CarObject (GetDisplayBufferIndex(), GetKartSlotCharId(TaMode_FrameUpdate_bss_806D13A8), startX, startY, GetCourseStartYaw(), CcClass_Get(), KartVariant_Get(), 1, -1, 0, 0);
+    g_taKartSlot = GetKartStartSlot(GetDisplayBufferIndex());
+    g_kartStartSlot = g_taKartSlot;
+    GetStartPosition(g_taKartSlot, &startX, 0, &startY);
+    g_carObjects[0] = new CarObject (GetDisplayBufferIndex(), GetKartSlotCharId(g_taKartSlot), startX, startY, GetCourseStartYaw(), CcClass_Get(), KartVariant_Get(), 1, -1, 0, 0);
     Render_SetReady(CarObject_GetRenderObj(g_carObjects[0]));
-    KartItem_SetShortArray34a(CarObject_GetRenderObj(g_carObjects[0]), &g_playerData);
-    if (GetVBlankFlag() && !g_playerData.camera) KartItem_SetField358(CarObject_GetRenderObj(g_carObjects[0]), 0);
+    KartItem_SetPlayerName(CarObject_GetRenderObj(g_carObjects[0]), &g_playerData);
+    if (GetVBlankFlag() && !g_playerData.camera) KartItem_SetRankIcon(CarObject_GetRenderObj(g_carObjects[0]), 0);
     g_playerRenderObj = CarObject_GetRenderObj(g_carObjects[0]);
     ProcessSystemTick("OK Player car");
     SetPlayerCarObject(g_carObjects[0]);
     {
     float *matrix = CarObject_GetTransformMatrix(g_carObjects[0]);
-    TaMode_FrameUpdate_bss_806D13A4 = new PathManager(CourseData_GetDefaultPathKey_Safe(), g_carObjects[0], CarObject_GetRenderObj(g_carObjects[0]), matrix + 12, matrix + 13, matrix + 14);
+    g_taPathManager = new PathManager(CourseData_GetDefaultPathKey_Safe(), g_carObjects[0], CarObject_GetRenderObj(g_carObjects[0]), matrix + 12, matrix + 13, matrix + 14);
     }
     int cup = g_cupId - 1;
     int round = g_longRoundFlag;
     int index = round + cup * 4 + g_reverseRoundFlag * 2;
     if (g_ccClass == 2) {
-        if ((&g_playerData.completed[1][0][0])[index] == 1) TaMode_FrameUpdate_bss_806D13A0 = 1;
-        else TaMode_FrameUpdate_bss_806D13A0 = 0;
+        if ((&g_playerData.completed[1][0][0])[index] == 1) g_taGhostEnabled = 1;
+        else g_taGhostEnabled = 0;
     }
-    TaMode_FrameUpdate_bss_806D1394 = 0;
-    if (g_ccClass == 2 && TaMode_FrameUpdate_bss_806D13A0) {
+    g_taGhostFrame = 0;
+    if (g_ccClass == 2 && g_taGhostEnabled) {
         const TaGhostSource &ghost = !g_reverseRoundFlag
             ? *(const TaGhostSource *)&tafu::taNormalRecords[cup][g_longRoundFlag]
             : *(const TaGhostSource *)&tafu::taReverseRecords[cup][g_longRoundFlag];
         g_taGhostCar = new CarObject (4, ghost.character, startX, startY, GetCourseStartYaw(), 2, 3, 0, -1, 0, 0);
         float *matrix = CarObject_GetTransformMatrix(g_taGhostCar);
-        TaMode_FrameUpdate_bss_806D139C = RegisterGhost(matrix, CarObject_GetRenderObj(g_taGhostCar));
-        TaMode_FrameUpdate_data_806CF198 = 3;
-        TaMode_FrameUpdate_bss_806D1390 = DVDFile_LoadSync(ghost.file);
-        TaMode_FrameUpdate_bss_806D1388 = TaMode_FrameUpdate_bss_806D1390;
-        TaMode_FrameUpdate_bss_806D138C = ghost.size;
+        g_taGhostHandle = RegisterGhost(matrix, CarObject_GetRenderObj(g_taGhostCar));
+        g_taGhostItemUses = 3;
+        g_taGhostFileData = DVDFile_LoadSync(ghost.file);
+        g_taGhostCursor = g_taGhostFileData;
+        g_taGhostFrameCount = ghost.size;
         if (g_taGhostCar) {
             KartMovement_EquipItem(CarObject_GetRenderObj(g_taGhostCar), 0x17);
             ItemEffectBus_OrMask(((KartDriver *)CarObject_GetRenderObj(g_taGhostCar))->itemBus, 0x8000000000ULL);
         }
-    } else { g_taGhostCar = 0; TaMode_FrameUpdate_bss_806D1390 = 0; }
+    } else { g_taGhostCar = 0; g_taGhostFileData = 0; }
     ProcessSystemTick("OK ghost!!");
-    lakitu = new LakituStart("jyugemu_start.dat", TaMode_FrameUpdate_bss_806D13A8, lbl_806D4830, lbl_806D4830, lbl_806D4830);
-    scene = new clCamera(*GetKartModelNameEntry(GetKartSlotCharId(TaMode_FrameUpdate_bss_806D13A8), -1));
+    lakitu = new LakituStart("jyugemu_start.dat", g_taKartSlot, 0.0f, 0.0f, 0.0f);
+    scene = new clCamera(*GetKartModelNameEntry(GetKartSlotCharId(g_taKartSlot), -1));
     jyugemuFlag = new JyugemuFlag(scene);
     jyugemuReverse = new JyugemuReverseFlag(CarObject_GetRenderObj(g_carObjects[0]));
     lapBanner = new FinalLapBanner(CarObject_GetRenderObj(g_carObjects[0]));
     ProcessSystemTick("OK jugemu & etc!!");
     float cameraX, cameraY;
     Scene3D_GetCameraPos(scene, &cameraX, &cameraY);
-    cameraX += lbl_806D4860;
+    cameraX += 10.0f;
     Scene3D_SetupProjection(scene, cameraX, cameraY);
     Tachometer_Init();
-    hud = new RaceHud(TaMode_FrameUpdate_bss_806D13A4);
+    hud = new RaceHud(g_taPathManager);
     g_raceHud = hud;
     HUD_RegisterOverlay(hud, 6, 0);
     HUD_RegisterOverlay(hud, 3, 0);
@@ -477,7 +369,7 @@ TaMode::TaMode() {
     HUD_RegisterOverlay(hud, 14, 0);
     if (IsTimerModeEnabled() == 1) HUD_RegisterOverlay(hud, 4, 0);
     HUD_RegisterOverlay(hud, 13, 0);
-    fn_80253EB8(hud, lbl_806D484C);
+    HudManager_SetScale(hud, 100.0f);
     HUD_RegisterOverlay(hud, 8, 0);
     HUD_RegisterOverlay(hud, 9, 0);
     HUD_RegisterOverlay(hud, 21, 0);
@@ -488,27 +380,27 @@ TaMode::TaMode() {
     g_raceEnded = 0;
     finishFrames = 0;
     demoCamera = 0;
-    g_bestLapTime = lbl_806D4830;
-    g_currentLapTime = lbl_806D4830;
-    g_totalRaceTime = lbl_806D4830;
-    lbl_806D13A1 = 0;
+    g_bestLapTime = 0.0f;
+    g_currentLapTime = 0.0f;
+    g_totalRaceTime = 0.0f;
+    g_taFirstFrameDone = 0;
     g_finalRacePosition = 0;
     g_currentLap = 1;
     g_raceResultCode = -2;
     g_finalLapBannerShown = 0;
     g_lapChangePending = 0;
     ApplyTimeAttackRaceParams();
-    TaMode_FrameUpdate_data_806CF19C = lbl_806D4834;
+    g_taFinishTime = 10000.0f;
     HUD_SetTotalLaps(hud, g_totalLaps);
     ProcessSystemTick("OK TIME setting!");
     CourseBgm_Load();
     if (!g_weatherSystem) g_weatherSystem = new WeatherSystem(1);
-    TaMode_FrameUpdate_bss_806D13B0 = 0;
-    TaMode_FrameUpdate_bss_806D13AC = 3;
+    g_taItemUseCooldown = 0;
+    g_taBoostItemsLeft = 3;
     PreloadItemResources(0x17);
     KartMovement_EquipItem(CarObject_GetRenderObj(g_carObjects[0]), 0x17);
-    g_taSound = new TaSound(0);
-    if (g_taSound) fn_8023E1E4(g_taSound, 0x117, 0);
+    g_taSound = new ItemSelectChildSprite(0);
+    if (g_taSound) ItemSelectChildSprite_SetItem(g_taSound, 0x117, 0);
     StrPcb_SetStatusBits(StrPcb_GetInstance(), 4, 0);
     StrPcb_SetStatusBits(StrPcb_GetInstance(), 8, 0);
     ProcessSystemTick("OK ENEMY Item Model load!");
@@ -527,52 +419,48 @@ TaMode::TaMode() {
     PreloadEffectResources(9);
     PreloadEffectResources(10);
     ProcessSystemTick("OK effect load");
-    TaMode_FrameUpdate_bss_806D13B8 = 0;
+    g_taAutoAccel = 0;
     long long timestamp = OSGetTime();
-    TaMode_FrameUpdate_bss_806D13C0 = (unsigned long)(timestamp >> 32);
-    TaMode_FrameUpdate_bss_806D13C4 = (unsigned long)timestamp;
+    g_taIdleSinceHi = (unsigned long)(timestamp >> 32);
+    g_taIdleSinceLo = (unsigned long)timestamp;
     SetSyncTarget(0x2c);
     PlayStats_IncTaPlay();
     DebugPrintf("---RACE ----------------------------------------\n");
 }
 
-TaMode::~TaMode()
+clGameTimeAttack::~clGameTimeAttack()
 {
     using namespace tadtor;
 
     if (tadtor::g_weatherSystem != 0) {
-        WeatherSystem_Dtor(tadtor::g_weatherSystem, 1);
+        delete (WeatherSystem *)tadtor::g_weatherSystem;
         tadtor::g_weatherSystem = 0;
     }
     tadtor::SetActiveCamera(0, 0);
-    if (tadtor::g_taGhostCar != 0) {
-        tadtor::g_taGhostCar->Destroy(1);
-    }
-    MemoryManager_Free(tadtor::TaMode_FrameUpdate_bss_806D1390);
+    delete tadtor::g_taGhostCar;
+    MemoryManager_Free(tadtor::g_taGhostFileData);
     tadtor::g_taGhostCar = 0;
-    tadtor::TaMode_FrameUpdate_bss_806D1390 = 0;
+    tadtor::g_taGhostFileData = 0;
     tadtor::ProcessSystemTick("OK ghost!");
     Tachometer_Destroy();
-    fn_80254134(hud, 1);
+    HudManager_dtor(hud, 1);
     delete scene;
-    LakituStart_Dtor(lakitu, 1);
-    Jyugemu_Flag_Dtor(jyugemuFlag, 1);
-    Jyugemu_ReverseFlag_Dtor(jyugemuReverse, 1);
-    LapBannerScene_Dtor(lapBanner, 1);
-    PathParticipantArray_Dtor(tadtor::TaMode_FrameUpdate_bss_806D13A4, 1);
-    if (tadtor::g_carObjects[0] != 0) {
-        tadtor::g_carObjects[0]->Destroy(1);
-    }
+    delete (LakituStart *)lakitu;
+    delete jyugemuFlag;
+    delete jyugemuReverse;
+    delete lapBanner;
+    delete (PathManager *)tadtor::g_taPathManager;
+    delete tadtor::g_carObjects[0];
     if (camera != 0) {
         delete camera;
     }
     tadtor::ProcessSystemTick("camera jugemu shadow free!");
-    CourseEnvironment_Dtor(environment, 1);
-    fn_8023E808(tadtor::g_taSound, 1);
+    delete environment;
+    __dt__21ItemSelectChildSpriteFv(tadtor::g_taSound, 1);
     tadtor::ProcessSystemTick("map free!");
-    if (tadtor::TaMode_FrameUpdate_bss_806D13C8 != 0) {
-        HsdRef_Unref(tadtor::TaMode_FrameUpdate_bss_806D13C8);
-        tadtor::TaMode_FrameUpdate_bss_806D13C8 = 0;
+    if (tadtor::g_taShadowLight != 0) {
+        HsdRef_Unref(tadtor::g_taShadowLight);
+        tadtor::g_taShadowLight = 0;
     }
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
@@ -583,7 +471,7 @@ TaMode::~TaMode()
     jyugemuReverse = 0;
     lapBanner = 0;
     tadtor::g_carObjects[0] = 0;
-    tadtor::TaMode_FrameUpdate_bss_806D13A4 = 0;
+    tadtor::g_taPathManager = 0;
     scene = 0;
     environment = 0;
     tadtor::g_taSound = 0;
@@ -594,8 +482,8 @@ TaMode::~TaMode()
     tadtor::g_raceCamera = 0;
     CourseBgm_Free();
     SceneDrawList_Reset();
-    delete lbl_806D109C;
-    lbl_806D109C = 0;
+    delete g_screenEffect;
+    g_screenEffect = 0;
     delete g_courseData;
     g_courseData = 0;
     tadtor::ProcessSystemTick("effect autorun light free!");
@@ -604,128 +492,127 @@ TaMode::~TaMode()
     tadtor::SetCourseScene3D(0);
 }
 
-int TaMode::FrameUpdate()
+int clGameTimeAttack::Update()
 {
     using namespace tafu;
     using tafu::CarObject_GetRenderObj;
     using tafu::CarObject_GetTransformMatrix;
-    using tafu::fn_8023E1E4;
-    InputPlayer *pad = InputMgr_GetPlayer(GetInputManager(), 0);
+    using tafu::ItemSelectChildSprite_SetItem;
+    clInputInterface *pad = InputMgr_GetPlayer(GetInputManager(), 0);
     if (tafu::g_sceneTransitionTimer > 0 && --tafu::g_sceneTransitionTimer == 0) {
         tafu::SetSyncTarget(0x2d);
         void *stats = TitleStats();
         if (stats) TitleStats_FinalizeRace_PlayCountThenTitle(stats);
         return 13;
     }
-    float steer = 0.0f;
-    float accel, brake;
+    float accel = 0.0f;
+    float steer, brake;
     signed char coins;
     void *camera;
     signed char started;
     ItemObjectManager_PerFrameUpdate(tafu::GetRaceContextPtr());
-    if (tafu::g_taSound) fn_8023E324(tafu::g_taSound, __ptmf_test(taMemberFunction) != 0);
+    if (tafu::g_taSound) ItemSelectChildSprite_Update(tafu::g_taSound, __ptmf_test(taMemberFunction) != 0);
     if (tafu::g_raceEnded != 1) {
         unsigned long long now = tafu::OSGetTime();
-        steer = QuantizeInput(pad->Steer());
-        accel = QuantizeInput(pad->Brake());
-        brake = accel;
+        accel = QuantizeInput(pad->GetAccelerator());
+        brake = QuantizeInput(pad->GetBrake());
         if (tafu::g_ccClass != 2) {
             if (!IsRaceStarted()) {
-                tafu::TaMode_FrameUpdate_bss_806D13C4 = (unsigned int)now;
-                tafu::TaMode_FrameUpdate_bss_806D13C0 = (unsigned int)(now >> 32);
-            } else if (steer < 0.1f && accel < 0.1f) {
-                if (!tafu::TaMode_FrameUpdate_bss_806D13B8) {
-                    long long prev = ((long long)tafu::TaMode_FrameUpdate_bss_806D13C0 << 32) | tafu::TaMode_FrameUpdate_bss_806D13C4;
+                tafu::g_taIdleSinceLo = (unsigned int)now;
+                tafu::g_taIdleSinceHi = (unsigned int)(now >> 32);
+            } else if (accel < 0.1f && brake < 0.1f) {
+                if (!tafu::g_taAutoAccel) {
+                    long long prev = ((long long)tafu::g_taIdleSinceHi << 32) | tafu::g_taIdleSinceLo;
                     long long ms = (long long)(now - prev) / ((*(unsigned int *)0x800000f8 / 4) / 1000);
-                    if ((float)ms / 1000.0f >= 4.0f) tafu::TaMode_FrameUpdate_bss_806D13B8 = 1;
+                    if ((float)ms / 1000.0f >= 4.0f) tafu::g_taAutoAccel = 1;
                 }
-                if (tafu::TaMode_FrameUpdate_bss_806D13B8) steer = 1.0f;
+                if (tafu::g_taAutoAccel) accel = 1.0f;
             } else {
-                tafu::TaMode_FrameUpdate_bss_806D13C4 = (unsigned int)now;
-                tafu::TaMode_FrameUpdate_bss_806D13B8 = 0;
-                tafu::TaMode_FrameUpdate_bss_806D13C0 = (unsigned int)(now >> 32);
+                tafu::g_taIdleSinceLo = (unsigned int)now;
+                tafu::g_taAutoAccel = 0;
+                tafu::g_taIdleSinceHi = (unsigned int)(now >> 32);
             }
         }
-        accel = QuantizeInput(pad->Accel());
+        steer = QuantizeInput(pad->GetSteering());
         started = IsRaceStarted();
-        if (IsRaceStarted() == 1 && tafu::TaMode_FrameUpdate_bss_806D13AC > 0) {
-            TaRender *render = CarObject_GetRenderObj(tafu::g_carObjects[0]);
+        if (IsRaceStarted() == 1 && tafu::g_taBoostItemsLeft > 0) {
+            ::KartDriver *render = CarObject_GetRenderObj(tafu::g_carObjects[0]);
             if (KartMovement_GetCurrentItemId(render) != -1) {
-                if (!KartItem_GetByte_f4(tafu::g_carObjects[0])) {
-                    if (Input_IsItemButtonPressed(pad->Held(0xe3ff)) && RenderObj_UseItem(render, 0, 0)) {
+                if (!CarObject_IsInWarpZone(tafu::g_carObjects[0])) {
+                    if (Input_IsItemButtonPressed(pad->GetPressed(0xe3ff)) && RenderObj_UseItem(render, 0, 0)) {
                         void *stats = TitleStats();
                         if (stats) RankLog_OnPlayerVictory(stats, tafu::GetDisplayBufferIndex(), 0);
                         CarObject_ApplyDriftBoost(tafu::g_carObjects[0], 5, 3.0f);
-                        --tafu::TaMode_FrameUpdate_bss_806D13AC;
+                        --tafu::g_taBoostItemsLeft;
                         if (tafu::g_taSound) {
-                            if (tafu::TaMode_FrameUpdate_bss_806D13AC == 2) fn_8023E1E4(tafu::g_taSound, 0x116, 0);
-                            if (tafu::TaMode_FrameUpdate_bss_806D13AC == 1) fn_8023E1E4(tafu::g_taSound, 0x17, 0);
-                            if (tafu::TaMode_FrameUpdate_bss_806D13AC == 0) fn_8023E1E4(tafu::g_taSound, -1, 0);
+                            if (tafu::g_taBoostItemsLeft == 2) ItemSelectChildSprite_SetItem(tafu::g_taSound, 0x116, 0);
+                            if (tafu::g_taBoostItemsLeft == 1) ItemSelectChildSprite_SetItem(tafu::g_taSound, 0x17, 0);
+                            if (tafu::g_taBoostItemsLeft == 0) ItemSelectChildSprite_SetItem(tafu::g_taSound, -1, 0);
                         }
-                        tafu::TaMode_FrameUpdate_bss_806D13B0 = 30;
+                        tafu::g_taItemUseCooldown = 30;
                     }
                 }
             } else KartMovement_EquipItem(render, 0x17);
         }
     } else {
-        accel = CalcSoundDirection(CarObject_GetRenderObj(tafu::g_carObjects[0]), tafu::TaMode_FrameUpdate_bss_806D13A4, &steer, 0);
+        steer = CalcSoundDirection(CarObject_GetRenderObj(tafu::g_carObjects[0]), tafu::g_taPathManager, &accel, 0);
         brake = 0.0f;
         started = 1;
     }
-    CarObject_ApplyInput(tafu::g_carObjects[0], accel, steer, brake, started != 0);
+    CarObject_ApplyInput(tafu::g_carObjects[0], steer, accel, brake, started != 0);
     CarObject_FrameUpdate(tafu::g_carObjects[0], 0);
-    if (!tafu::g_raceEnded && pad->Held(0x400) && GetCoinMilage(&tafu::g_playerData) >= 4000)
+    if (!tafu::g_raceEnded && pad->GetPressed(0x400) && GetCoinMilage(&tafu::g_playerData) >= 4000)
         CoinJumpFlasher_Toggle(tafu::g_carObjects[0]);
     CoinSystem_TimedUpdate();
-    if (tafu::TaMode_FrameUpdate_bss_806D13A0) {
+    if (tafu::g_taGhostEnabled) {
         coins = 0;
-        if (tafu::TaMode_FrameUpdate_bss_806D1394 < tafu::TaMode_FrameUpdate_bss_806D138C) {
-            accel = ((float *)tafu::TaMode_FrameUpdate_bss_806D1388)[tafu::TaMode_FrameUpdate_bss_806D1394 * 4];
-            TaGhostFrame *frame = &tafu::TaMode_FrameUpdate_bss_806D1388[tafu::TaMode_FrameUpdate_bss_806D1394];
-            steer = frame->steer;
+        if (tafu::g_taGhostFrame < tafu::g_taGhostFrameCount) {
+            steer = ((float *)tafu::g_taGhostCursor)[tafu::g_taGhostFrame * 4];
+            TaGhostFrame *frame = &tafu::g_taGhostCursor[tafu::g_taGhostFrame];
+            accel = frame->accel;
             brake = frame->brake;
             started = frame->started;
             signed char item = frame->item;
             coins = frame->coins;
-            ++tafu::TaMode_FrameUpdate_bss_806D1394;
-            if (tafu::g_taGhostCar && tafu::TaMode_FrameUpdate_data_806CF198 > 0) {
-                TaRender *render = CarObject_GetRenderObj(tafu::g_taGhostCar);
+            ++tafu::g_taGhostFrame;
+            if (tafu::g_taGhostCar && tafu::g_taGhostItemUses > 0) {
+                ::KartDriver *render = CarObject_GetRenderObj(tafu::g_taGhostCar);
                 if (KartMovement_GetCurrentItemId(render) != -1) {
                     if (item == 1) {
                         RenderObj_UseItem(render, 0, 0);
                         CarObject_ApplyDriftBoost(tafu::g_taGhostCar, 5, 3.0f);
-                        --tafu::TaMode_FrameUpdate_data_806CF198;
+                        --tafu::g_taGhostItemUses;
                     }
                 } else KartMovement_EquipItem(render, 0x17);
             }
         } else if (tafu::g_taGhostCar) {
-            accel = CalcSoundDirection(CarObject_GetRenderObj(tafu::g_taGhostCar), tafu::TaMode_FrameUpdate_bss_806D13A4, &steer, tafu::TaMode_FrameUpdate_bss_806D139C);
+            steer = CalcSoundDirection(CarObject_GetRenderObj(tafu::g_taGhostCar), tafu::g_taPathManager, &accel, tafu::g_taGhostHandle);
             brake = 0.0f;
             started = IsRaceStarted();
         }
         if (tafu::g_taGhostCar) {
             if (IsRaceStarted() == 1) {
                 void *bus = CarObject_GetRenderObj(tafu::g_taGhostCar)->itemBus;
-                if (!CarObject_GetRenderObj(tafu::g_taGhostCar)->effectActive)
+                if (!CarObject_GetRenderObj(tafu::g_taGhostCar)->goalReached)
                     ItemEffectBus_ClearMask(bus, 0x8000000000ULL);
                 else tafu::ItemEffectBus_OrMask(bus, 0x8000000000ULL);
             }
-            CarObject_ApplyInput(tafu::g_taGhostCar, accel, steer, brake, started != 0);
+            CarObject_ApplyInput(tafu::g_taGhostCar, steer, accel, brake, started != 0);
             CarObject_FrameUpdate(tafu::g_taGhostCar, 0);
-            TaRender *render = CarObject_GetRenderObj(tafu::g_taGhostCar);
+            ::KartDriver *render = CarObject_GetRenderObj(tafu::g_taGhostCar);
             render->coins += coins;
         }
     }
-    if (tafu::TaMode_FrameUpdate_bss_806D13B0 != 0) {
-        if (--tafu::TaMode_FrameUpdate_bss_806D13B0 == 0) {
-            if (tafu::TaMode_FrameUpdate_bss_806D13AC != 0) {
+    if (tafu::g_taItemUseCooldown != 0) {
+        if (--tafu::g_taItemUseCooldown == 0) {
+            if (tafu::g_taBoostItemsLeft != 0) {
                 tafu::StrPcb_SetStatusBits(tafu::StrPcb_GetInstance(), 4, 0);
                 tafu::StrPcb_SetStatusBits(tafu::StrPcb_GetInstance(), 8, 0);
             } else {
                 StrPcb_ClearStatusBits(tafu::StrPcb_GetInstance(), 4);
                 StrPcb_ClearStatusBits(tafu::StrPcb_GetInstance(), 8);
             }
-        } else if (!(tafu::TaMode_FrameUpdate_bss_806D13B0 & 1)) {
+        } else if (!(tafu::g_taItemUseCooldown & 1)) {
             tafu::StrPcb_SetStatusBits(tafu::StrPcb_GetInstance(), 4, 0);
             tafu::StrPcb_SetStatusBits(tafu::StrPcb_GetInstance(), 8, 0);
         } else {
@@ -733,9 +620,9 @@ int TaMode::FrameUpdate()
             StrPcb_ClearStatusBits(tafu::StrPcb_GetInstance(), 8);
         }
     }
-    if (!tafu::lbl_806D13A1) tafu::lbl_806D13A1 = 1;
+    if (!tafu::g_taFirstFrameDone) tafu::g_taFirstFrameDone = 1;
     if (demoCamera) {
-        Object_SetByte10_Return1(scene, 0);
+        CObj_SetMode(scene, 0);
         TaBookend *book = TaMode_GetDemoCameraBookend();
         if (book) {
             Vec direction;
@@ -757,16 +644,16 @@ int TaMode::FrameUpdate()
             CarObject_GetTransformMatrix(tafu::g_carObjects[0])[10]);
     } else KartItem_UpdateShadowBillboardAndViewport(tafu::g_carObjects[0], scene, 0);
     Fog_UpdateFromCourseScene3D();
-    PathManager_UpdateAll(tafu::TaMode_FrameUpdate_bss_806D13A4);
+    PathManager_UpdateAll(tafu::g_taPathManager);
     LakituStart_UpdateCountdown(lakitu);
     Jyugemu_Flag_Tick(jyugemuFlag);
     Jyugemu_ReverseFlag_Tick(jyugemuReverse);
     LapBannerScene_UpdateAndDriveAnim(lapBanner);
     CourseEnvironment_UpdateAndCullZones_Timed(environment);
-    CObj_LoadProjMatrix(scene, &TaMode_FrameUpdate_bss_805D2B28);
-    CObj_ApplyScissor(scene, &TaMode_FrameUpdate_bss_805D2B34);
+    CObj_GetEyePosition(scene, &g_taCamEye);
+    CObj_GetInterest(scene, &g_taCamInterest);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(TaMode_FrameUpdate_bss_805D2B28, TaMode_FrameUpdate_bss_805D2B34);
+    VfxSlotMgr_Update(g_taCamEye, g_taCamInterest);
     if (g_rendererGateFlag == 1 && IsRaceStarted() == 1 && !tafu::g_raceEnded && tafu::g_raceTimeRemaining > 0.0f) {
         tafu::g_raceTimeRemaining -= 0.016666668f;
         if (tafu::g_raceTimeRemaining <= 0.0f) {
@@ -779,28 +666,28 @@ int TaMode::FrameUpdate()
     Tachometer_RenderDigits();
     HUD_SetCurrentLap(hud, tafu::g_currentLap);
     HudManager_SetSpeed(hud, tafu::g_raceTimeRemaining);
-    fn_80253EBC(hud, 100.0f * CarObject_CalcSpeedRatio(tafu::g_carObjects[0]));
-    fn_80253EC0(hud, KartItem_GetCurrentSpeedWithBonus(tafu::g_carObjects[0]));
+    HudManager_SetSpeedPercent(hud, 100.0f * CarObject_CalcSpeedRatio(tafu::g_carObjects[0]));
+    HudManager_SetKartSpeed(hud, KartItem_GetCurrentSpeedWithBonus(tafu::g_carObjects[0]));
     HudManager_SetLapScale(hud, tafu::g_currentLapTime);
-    fn_80253F2C(hud, tafu::g_bestLapTime);
+    HudManager_SetBestLapTime(hud, tafu::g_bestLapTime);
     HUD_SetRacePosition(hud, tafu::g_finalRacePosition);
     HudManager_SetCoinCount(hud, CarObject_GetRenderObj(tafu::g_carObjects[0])->coins);
     TransitionEffect_Tick(Transition());
     if (!tafu::g_finalLapBannerShown && tafu::g_currentLap >= tafu::g_totalLaps) {
         tafu::g_finalLapBannerShown = 1;
-        fn_80253DF0(hud);
+        HudManager_ShowFinalLap(hud);
     }
     if (0.0f != tafu::g_raceTimeRemaining && tafu::g_raceResultCode == -2) {
         if (tafu::g_currentLap >= tafu::g_totalLaps + 1) {
             if (tafu::g_finalLapCoinJumpEnabled == 1) CoinJumpFlasher_Toggle(tafu::g_carObjects[0]);
             KartItem_OnFallOffOrDeath(tafu::g_carObjects[0]);
             CoinJumpFlasher_SetArmed(tafu::g_carObjects[0], 0);
-            tafu::g_finalRacePosition = ((TaRender *)tafu::g_playerRenderObj)->position;
+            tafu::g_finalRacePosition = ((::KartDriver *)tafu::g_playerRenderObj)->rank;
             tafu::g_raceResultCode = -1;
-            int rank = TaRecord_InsertResult(&tafu::g_playerData, tafu::g_playerData.title, tafu::g_playerData.titleParam, tafu::g_playerData.titleName, tafu::GetKartSlotCharId(tafu::TaMode_FrameUpdate_bss_806D13A8), tafu::g_totalRaceTime);
+            int rank = TaRecord_InsertResult(&tafu::g_playerData, tafu::g_playerData.title, tafu::g_playerData.titleParam, tafu::g_playerData.titleName, tafu::GetKartSlotCharId(tafu::g_taKartSlot), tafu::g_totalRaceTime);
             Jyugemu_Flag_SetKartDriver(jyugemuFlag, CarObject_GetRenderObj(tafu::g_carObjects[0]));
             if (tafu::g_ccClass == 2) {
-                if (tafu::TaMode_FrameUpdate_bss_806D13A0) {
+                if (tafu::g_taGhostEnabled) {
                     if (tafu::g_finalRacePosition == 0) PlayerProgress_MarkCourseVisited(&tafu::g_playerData);
                 } else {
                     float time = tafu::g_totalRaceTime;
@@ -819,12 +706,12 @@ int TaMode::FrameUpdate()
                 TitleStats_FinalizeRace_PlayCountThenTitle(stats);
             }
             HudManager_ShowFinish(hud);
-            Object_SetByte10_Return1(scene, 1);
+            CObj_SetMode(scene, 1);
             WeatherSystem_OnFinish(1);
             tafu::g_raceEnded = 1;
             tafu::g_lakituStartAnimDone = 0;
             ++finishFrames;
-            tafu::TaMode_FrameUpdate_data_806CF19C = tafu::g_totalRaceTime;
+            tafu::g_taFinishTime = tafu::g_totalRaceTime;
         } else if (tafu::g_lapChangePending) {
             if (tafu::g_finalLapBannerShown) {
                 WeatherSystem_OnFinalLap();
@@ -844,9 +731,11 @@ int TaMode::FrameUpdate()
     HUD_FrameUpdate(hud);
     clItemBoxManager_Update(ItemBoxMgr());
     if (tafu::g_weatherSystem) WeatherSystem_Update(tafu::g_weatherSystem);
-    if (!g_ezTopUseMenuSystem && pad->Pressed(0x400) == 1) return 2;
+    if (!g_ezTopUseMenuSystem && pad->IsPressed(0x400) == 1) return 2;
     return -2;
 }
 
-
-#pragma readonly_strings on
+extern "C" {
+tafu::Vec g_taCamEye;
+tafu::Vec g_taCamInterest;
+}

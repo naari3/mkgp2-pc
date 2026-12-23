@@ -1,7 +1,7 @@
 --- a/src/game/BootDispatcher.cpp
 +++ b/src/game/BootDispatcher.cpp
-@@ -108,6 +108,10 @@ void DisplayContext_Flush(void *);
- void SpriteHandle_DrawSingleLayer(int);
+@@ -102,6 +102,10 @@ int BootNotice_CheckEnterCondition();
+ void DisplayContext_Flush(void *);
  void DisplayContext_Dtor(void *,int);
  extern void (*g_dvdLoadCallback)();
 +#ifndef __MWERKS__
@@ -9,22 +9,22 @@
 +int mkgp2pc_boot_skip(void);
 +#endif
  
- extern BootState g_bootState;
  extern BackupData g_backupData;
-@@ -466,6 +470,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
-         DebugPrintf(lbl_802E95AC);
-     } else Boot_bss_806D0FA0=1;
+ 
+@@ -590,6 +594,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+         DebugPrintf("no device check\n");
+     } else g_bootDeviceCheck=1;
      SpriteHandle_InitSystem();
 +#ifndef __MWERKS__
 +    /* PC port: MKGP2PC_BOOT_SKIP runs the device check without the frame
 +     * limit and leaves the NOTICE out (port/platform/runtime/boot_skip.c). */
 +    mkgp2pc_boot_phase(1);
 +#endif
-     if (Boot_bss_806D0FA0==1) {
+     if (g_bootDeviceCheck==1) {
          int card=1, other=1;
          if (!g_serviceEnable || g_serviceValue==1) card=0;
-@@ -515,6 +524,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
-         if (ServiceButton_Handler()==1) Shutdown();
+@@ -635,6 +644,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+         if (ServiceButton_Handler()==1) Game_Shutdown();
      }
      BootNotice_CheckEnterCondition();
 +#ifndef __MWERKS__
@@ -36,12 +36,13 @@
      if (!g_backupData.debugDisplay) {
          SetSyncTarget(55);
          BootNotice notice;
-@@ -530,5 +545,8 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
-             FinishFrame();
+@@ -648,6 +663,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+             Frame_UpdatePerFrameState();
          }
      }
 +#ifndef __MWERKS__
 +    mkgp2pc_boot_phase(0);
 +#endif
  }
- #pragma pop
+ 
+ /* Keep this block here: a declaration behind BootDispatcher makes the

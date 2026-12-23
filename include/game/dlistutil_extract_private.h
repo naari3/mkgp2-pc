@@ -5,53 +5,28 @@
 #include <sysdolphin/baselib/jobj.h>
 
 /* dolphin/mtx.h pulls in libc headers unavailable to this game flag recipe. */
-typedef struct DListVec { float x, y, z; } Vec;
-typedef float (*MtxPtr)[4];
+#include "game/types/DListVec.h"
+typedef DListVec Vec;
 extern void PSMTXMultVec(MtxPtr, const Vec *, Vec *);
 
 /* Private views of the display-list descriptors used by these extractors. */
-typedef struct DListVtxDesc {
-    int attr;
-    int type;
-    int count;
-    int format;
-    unsigned char frac;
-    unsigned char unused;
-    unsigned short stride;
-    float *array;
-} DListVtxDesc;
+#include "game/types/DListVtxDesc.h"
 
-typedef struct DListVtxEntry {
-    DListVtxDesc *desc;
-    unsigned int offset;
-} DListVtxEntry;
+#include "game/types/VtxAttrEntry.h"
+typedef VtxAttrEntry DListVtxEntry;
 
-typedef struct DListPObj {
-    unsigned char pad[8];
-    DListVtxDesc *verts;
-    unsigned short flags;
-    unsigned short n_display;
-    unsigned char *display;
-} DListPObj;
+#include "game/types/DListPObj.h"
 
 typedef struct DListQuad {
     Vec vertex[4];
 } DListQuad;
 
-typedef struct DListQuadInfo {
-    Vec vertex[4];
-    int flags;
-    float value1;
-    float value2;
-} DListQuadInfo;
+#include "game/types/DListQuadInfo.h"
 
 extern DListVtxEntry g_dlistVtxAttrs[22];
 extern unsigned int g_dlistVtxSize;
 extern const char lbl_80376F9C[];
 extern const char lbl_80376FB0[];
-extern const char lbl_806D9280[7];
-extern const char lbl_806D9288[5];
-extern const float lbl_806D927C;
 extern void DList_SetupVtxLayout(DListVtxDesc *);
 extern void OSPanic(const char *, int, const char *, ...);
 extern void __assert(const char *, int, const char *);
@@ -99,22 +74,16 @@ static inline unsigned char DListGetPosition(unsigned char *p, Vec *out) {
 
 static inline unsigned char DListMatrixDirty(HSD_JObj *jobj) {
     int dirty;
-    if (!jobj) __assert(lbl_806D9280, 0x25d, lbl_806D9288);
+    if (!jobj) __assert("jobj.h", 0x25d, "jobj");
     dirty = 0;
-    if (!(jobj->flags & 0x800000) && (jobj->flags & 0x40)) dirty = 1;
+    if (!(jobj->flags & JOBJ_USER_DEFINED_MTX) && (jobj->flags & JOBJ_MTX_DIRTY)) dirty = 1;
     return dirty;
 }
 
-typedef struct DListJObjMatrixView {
-    unsigned char pad[0x44];
-    float matrix[3][4];
-} DListJObjMatrixView;
-
 static inline MtxPtr DListGetMatrix(HSD_JObj *jobj) {
-    if (!jobj) __assert(lbl_806D9280, 0x47c, lbl_806D9288);
+    if (!jobj) __assert("jobj.h", 0x47c, "jobj");
     if (jobj && DListMatrixDirty(jobj)) HSD_JObjSetupMatrixSub(jobj);
-    /* The canonical partial HSD_JObj header leaves the matrix inside _pad_1c. */
-    return ((DListJObjMatrixView *)jobj)->matrix;
+    return jobj->mtx;
 }
 
 #endif

@@ -2,8 +2,7 @@
 extern "C" {
 extern const int g_itemGridIds[6][10];
 const char *Item_GetLocalizedAsset(int, int);
-void TexMgr_SetTexture(TextManager *, const char *, ...);
-void TexMgr_Apply(TextManager *);
+#include "game/TextRenderer_Draw.h"
 }
 static inline int ChoiceCharacter() {
     int character = g_characterId;
@@ -11,7 +10,7 @@ static inline int ChoiceCharacter() {
     if (character >= 13) character = 0;
     return character;
 }
-extern "C" RefillChoice *fn_8023B1A8(RefillChoice *self) {
+extern "C" RefillChoice *RefillChoice_ctor(RefillChoice *self) {
     self->phase = 0;
     self->timer = 0;
     self->row = 0;
@@ -21,20 +20,18 @@ extern "C" RefillChoice *fn_8023B1A8(RefillChoice *self) {
     self->done = 1;
     self->resource = 0x13b9;
     self->count = 0;
-    self->groups[0] = 0;
-    self->groups[1] = 0;
-    self->groups[2] = 0;
-    self->groups[3] = 0;
+    for (int i = 0; i < 4; i++) {
+        self->groups[i] = 0;
+    }
     self->slots[0][0] = -1;
     self->slots[0][1] = -1;
     self->slots[1][0] = -1;
     self->slots[1][1] = -1;
     self->slots[2][0] = -1;
     self->slots[2][1] = -1;
-    self->text[0] = 0;
-    self->text[1] = 0;
-    self->text[2] = 0;
-    self->text[3] = 0;
+    for (int i = 0; i < 4; i++) {
+        self->text[i] = 0;
+    }
     TextManager text;
     PlayerData *player = &g_playerData;
     int row;

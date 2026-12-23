@@ -8,26 +8,14 @@
  * patched through the short pointers returned by SpriteAnim_FindParam.
  */
 
+extern "C++" {
 void *operator new(size_t size);
 void operator delete(void *p) throw();
+}
 
-struct AnimSprite {
-    int x0;
-    int layer;
-    int x8;
-    float x;
-    float y;
-    char pad14[0x20 - 0x14];
-    float alpha;
-    char pad24[0x30 - 0x24];
-    AnimSprite(int res, int a, int b);
-    void SetPos(float px, float py) {
-        x = px;
-        y = py;
-    }
-    ~AnimSprite();
-};
+#include "game/types/Sprite.h"
 
+extern "C++" { /* includers may wrap this header in extern "C" */
 template <class T> struct OwnPtr {
     T *p;
     OwnPtr() {}
@@ -35,10 +23,11 @@ template <class T> struct OwnPtr {
     void operator=(T *q) { p = q; }
     ~OwnPtr() throw() { delete p; }
 };
+}
 
 struct CreditHud {
     int x0;
-    OwnPtr<AnimSprite> sprite;
+    OwnPtr<Sprite> sprite;
     short *coin10;
     short *coin1;
     short *per10;
@@ -48,5 +37,20 @@ struct CreditHud {
     ~CreditHud();
     void Update();
 };
+
+/* Declarations of this unit's functions that other units call (written
+ * by tools/owner_header.py from the callers' own declarations). */
+
+struct CreditHud;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void CreditHud_dtor(struct CreditHud *, int);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

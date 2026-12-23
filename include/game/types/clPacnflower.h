@@ -3,13 +3,11 @@
 #include "game/types/size_t.h"
 #include "game/types/Vec.h"
 #include "game/types/clMapEffectParts.h"
+extern "C++" {
 void *operator new(size_t);
 void operator delete(void *);
-struct clNormal3D {
-    char opaque[0x5C];
-    clNormal3D(void *, int);
-    ~clNormal3D();
-};
+}
+#include "game/types/clNormal3D.h"
 struct ObjViewFrame { int active; float time; };
 struct clPacnflower : clMapEffectParts {
     virtual ~clPacnflower();

@@ -3,7 +3,7 @@
  * stick edits the selected field (position, rotation, scale, light color, or
  * the item number itself), Y toggles the field list and B leaves.
  *
- * A real class: the compiler emits its base list, __vt__9clCGameKP (804F211C), RTTI
+ * A real class: the compiler emits its base list, vtable (804F211C), RTTI
  * records and names. The base clSceneInterface keeps its table elsewhere
  * (__vt__16clSceneInterface). Built with -inline deferred, so the functions are written
  * in reverse address order (docs/notes/rtti_classes.md, "clItemViewer").
@@ -12,13 +12,7 @@
 #include "game/FlowScene.h"
 #include "game/types/clSceneInterface.h"
 
-struct ShowModel {
-    ShowModel(void *res, int flag);
-    virtual ~ShowModel();
-    virtual void Render();
-    virtual void _keyM();
-    char pad[0x20 - 0x4];
-};
+#include "game/types/clCSModel.h"
 
 #include "game/types/ShowXform.h"
 
@@ -27,38 +21,32 @@ struct ShowModel {
 #include "game/types/InputPlayer.h"
 
 #include "game/types/TextManager.h"
+#include "game/SpriteHandle.h"
+#include "game/KartPreview.h"
+#include "game/ItemTables.h"
 /* An included header sets TEXTMANAGER_EXTERN_DTOR; this unit emits the destructor. */
 inline TextManager::~TextManager() {}
 
 extern "C" {
-extern float ItemViewer_data_806D0A70;
-extern float ItemViewer_data_806D0A74;
-extern float ItemViewer_data_806D0A78;
-extern const char lbl_806DC1E8[2];
-extern const char lbl_806DC218[8];
-void *ItemRes_LookupByKey_Thunk(int key);
-ShowXform *Item_GetDisplayXform(int item);
-void clCSModel_SetRotation(ShowModel *m, float x, float y, float z);
-void clCSModel_SetScale(ShowModel *m, float x, float y, float z);
-void clCSModel_SetPos(ShowModel *m, float x, float y, float z);
-void clCSModel_SetScreenPos(ShowModel *m, float x, float y);
-void clCSModel_SetScreenScale(ShowModel *m, float a, float b);
+#pragma push
+#pragma explicit_zero_data on
+float g_itemViewerColorR = 0.0f;
+float g_itemViewerColorG = 0.0f;
+float g_itemViewerColorB = 0.0f;
+#include "game/CourseTables.h"
 void *GetInputManager(void);
 InputPlayer *InputMgr_GetPlayer(void *mgr, int idx);
-const char *Item_GetLocalizedName(int item);
-void DebugPrintf(const char *fmt, ...);
-void SpriteHandle_DrawOnce(ResCtrl *rc, int a);
-void SpriteHandle_DrawSingleLayer(int mode);
-void SpriteHandle_DrawAllLayersThunk2(void);
+#include "game/Debug.h"
 void *TextRenderer_GetInstance(void);
 void TextRenderer_Draw(void *ctx, TextManager *text, int a);
 }
+#pragma pop
 
 /* Leading zero object of the unit's .rodata; nothing in the unit reads it. */
 extern "C" const char ItemViewer_rodata_803F1208[12] = { 0 };
 
 /* The two coin models after the 0x9F item models. */
-extern "C" const ViewerEntry ItemViewer_rodata_803F1234[2] = {
+extern "C" const ViewerEntry g_itemViewerEntries[2] = {
     { "item_coin.dat", { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f } },
     { "mario_coin.dat", { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1.0f } }
 };
@@ -66,7 +54,7 @@ extern "C" const ViewerEntry ItemViewer_rodata_803F1234[2] = {
 class clItemViewer : public clSceneInterface {
 public:
     int item;
-    ShowModel *model;
+    clCSModel *model;
     int field;
     unsigned char showInfo;
     int printWait;
@@ -76,9 +64,9 @@ public:
     float color[3];
 
     clItemViewer() : item(1), model(0), field(0), showInfo(1), printWait(0) {
-        color[0] = ItemViewer_data_806D0A70;
-        color[1] = ItemViewer_data_806D0A74;
-        color[2] = ItemViewer_data_806D0A78;
+        color[0] = g_itemViewerColorR;
+        color[1] = g_itemViewerColorG;
+        color[2] = g_itemViewerColorB;
         LoadModel();
     }
     ~clItemViewer();
@@ -225,14 +213,14 @@ void clItemViewer::Draw() {
     SpriteHandle_DrawOnce(&rc, 0);
     SpriteHandle_DrawSingleLayer(0);
     if (model) {
-        model->Render();
+        model->Draw();
     }
     if (showInfo == 1) {
         void *ctx = TextRenderer_GetInstance();
         TextManager text;
         text.color = 0xFFFFFFFF;
         TexMgr_SetPos(&text, 20.0f, 20.0f * field + 50.0f);
-        TexMgr_SetTexture(&text, lbl_806DC218);
+        TexMgr_SetTexture(&text, "ここ"); /* "ここ" */
         TextRenderer_Draw(ctx, &text, 7);
         TexMgr_SetPos(&text, 50.0f, 50.0f);
         TexMgr_SetTexture(&text, "Pos   x=%3.1f", pos[0]);
@@ -280,7 +268,7 @@ void clItemViewer::LoadModel() {
     if (item < 0x9F) {
         ShowXform *xf = Item_GetDisplayXform(item);
         s = 0.02f * xf->scale;
-        model = new ShowModel(ItemRes_LookupByKey_Thunk(item), 0);
+        model = new clCSModel(ItemRes_LookupByKey_Thunk(item), 0);
         clCSModel_SetScreenScale(model, 0.0f, 1.0f);
         clCSModel_SetScreenPos(model, 320.0f, 240.0f);
         clCSModel_SetPos(model, 0.02f * xf->pos[0], 0.02f * xf->pos[1], 0.02f * xf->pos[2]);
@@ -294,9 +282,9 @@ void clItemViewer::LoadModel() {
         rot[2] = xf->rot[2];
         scale = xf->scale;
     } else {
-        const ViewerEntry *e = &ItemViewer_rodata_803F1234[item - 0x9F];
+        const ViewerEntry *e = &g_itemViewerEntries[item - 0x9F];
         s = 0.02f * e->xf.scale;
-        model = new ShowModel((void *)e->file, 0);
+        model = new clCSModel((void *)e->file, 0);
         clCSModel_SetScreenScale(model, 0.0f, 1.0f);
         clCSModel_SetScreenPos(model, 320.0f, 240.0f);
         clCSModel_SetPos(model, 0.02f * e->xf.pos[0], 0.02f * e->xf.pos[1], 0.02f * e->xf.pos[2]);
@@ -317,7 +305,7 @@ void clItemViewer::LoadModel() {
  * file under -inline deferred), which is why its strings start the pool
  * ahead of Draw's. An inference from the string order, not a fakematch. */
 void clItemViewer::PrintTrans() {
-    DebugPrintf(lbl_806DC1E8);
+    DebugPrintf("\n");
     DebugPrintf("[ItemTrans]\n");
     DebugPrintf("ItemName = %s\n", Item_GetLocalizedName(item));
     DebugPrintf("Pos.x = %f\n", pos[0]);

@@ -3,11 +3,11 @@ struct AliasRow { int source; int ownedIndex; int result; };
 #include "game/types/PlayerData.h"
 #include "game/types/LegacyCardData.h"
 extern "C" {
-extern int Items_rodata_803159B8[60];
-extern AliasRow Items_rodata_80315AA8[104];
-extern int *Items_data_803FED28[6];
+extern int g_cardSlotItems[60];
+extern AliasRow g_ownedItemAliasRows[104];
+extern int *g_variantItemTables[6];
 extern PlayerData g_playerData;
-int ItemAlias_DestToSource(int, unsigned char*);
+#include "game/ItemAlias.h"
 }
 static inline int OwnedAlias(LegacyCardData* self, const AliasRow* row, int item) {
     if (row->source == item && self->getItemList[row->ownedIndex] == 1) return row->result;
@@ -16,13 +16,13 @@ static inline int OwnedAlias(LegacyCardData* self, const AliasRow* row, int item
 static inline int Resolve(LegacyCardData* self, int slot) {
     if (slot < 0 || (unsigned int)slot >= 60) return 0;
     const AliasRow* row;
-    int item = Items_rodata_803159B8[slot];
+    int item = g_cardSlotItems[slot];
     int i;
     if (item >= 0x115 && item <= 0x11A) {
         item -= 0x115;
-        item = Items_data_803FED28[item][g_playerData.variant];
+        item = g_variantItemTables[item][g_playerData.variant];
     }
-    row = Items_rodata_80315AA8;
+    row = g_ownedItemAliasRows;
     for (i = 0; i < 104; ++i) {
         int alias = OwnedAlias(self, row, item);
         if (alias >= 0) { item = alias; break; }
@@ -32,14 +32,14 @@ static inline int Resolve(LegacyCardData* self, int slot) {
 }
 extern "C" int Items_ResolveOwnedAlias(LegacyCardData* self, int slot) {
     if (slot < 0 || (unsigned int)slot >= 60) return 0;
-    int item = Items_rodata_803159B8[slot];
+    int item = g_cardSlotItems[slot];
     int i;
     if (item >= 0x115 && item <= 0x11A) {
         item -= 0x115;
-        item = Items_data_803FED28[item][g_playerData.variant];
+        item = g_variantItemTables[item][g_playerData.variant];
     }
     for (i = 0; i < 104; ++i) {
-        int alias = OwnedAlias(self, &Items_rodata_80315AA8[i], item);
+        int alias = OwnedAlias(self, &g_ownedItemAliasRows[i], item);
         if (alias >= 0) { item = alias; break; }
     }
     return item;

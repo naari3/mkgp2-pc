@@ -2,7 +2,7 @@
 #define GAME_TYPES_CLTITLEDISP2_H
 
 /*
- * Player title name HUD part @ 0x802529C8..0x80253294 (__vt__9clCGameKP __vt__12clTitleDisp2).
+ * Player title name HUD part @ 0x802529C8..0x80253294 (vtable __vt__12clTitleDisp2).
  *
  * Shows a badge (resource 0xBC7, or 0xBC7 + display buffer in mode 2)
  * followed by one glyph sprite per character of the player's title name.
@@ -14,7 +14,6 @@
 
 #include "game/types/Vec2.h"
 
-#include "game/types/GlyphInfo.h"
 
 /* FlowScene.h sees the TextManager destructor out of line; the stack
  * TextManager in TitleNameHud_Update emits it. */
@@ -23,15 +22,6 @@ inline TextManager::~TextManager() {}
 struct RankLog;
 
 extern "C" {
-extern const Vec2 lbl_806DC140;
-extern const float lbl_806DC148[2];
-extern const float lbl_806DC150[2];
-extern const float lbl_806DC158;
-extern const float lbl_806DC15C;
-extern const float lbl_806DC160;
-extern const float lbl_806DC164;
-extern const float lbl_806DC168;
-extern const GlyphInfo TitleNameHud_nm1_data_804EF1F0[];
 extern PlayerData g_playerData;
 extern RankLog *g_rankLog;
 extern int g_countdownPhase;

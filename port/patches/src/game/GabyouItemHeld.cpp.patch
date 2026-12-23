@@ -1,13 +1,22 @@
 --- a/src/game/GabyouItemHeld.cpp
 +++ b/src/game/GabyouItemHeld.cpp
-@@ -271,7 +271,9 @@
+@@ -487,7 +487,8 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
+     }
      case 3: {
-         /* The target performs a 132-byte aggregate copy before subphase dispatch.
-          * Its table remains externally owned; no surrounding rodata is claimed. */
--        HeldRadii radii = GabyouItem_Tick_HeldAndHoming_2Eto31_rodata_8032EEAC;
+         /* Copied whole (132 bytes) before the subphase dispatch. */
+-        HeldRadii radii = { {
 +        /* PC port: 11 entries, index 0..12 (KartCharacterParam_GetIdentityIndex); the arcade program reads stale stack words for the last two characters. Here they are zero. */
-+        struct { HeldRadii table; Vec3 past_end[2]; } radii_ = { GabyouItem_Tick_HeldAndHoming_2Eto31_rodata_8032EEAC };
++        struct { HeldRadii table; Vec past_end[2]; } radii_ = { { {
+             { 0.0f, 2.5f, 0.0f },
+             { 0.0f, 3.0f, 0.0f },
+             { 0.0f, 1.5f, 0.0f },
+@@ -499,7 +500,8 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
+             { 0.0f, 3.0f, 0.0f },
+             { 0.0f, 3.0f, 0.0f },
+             { 0.0f, 1.0f, 0.0f },
+-        } };
++        } } };
 +        HeldRadii &radii = radii_.table;
-         switch (item->subphase) {
+         switch (item->subStep) {
          case 0: {
              GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);

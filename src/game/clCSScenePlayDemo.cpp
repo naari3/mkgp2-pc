@@ -1,12 +1,13 @@
+#define CLSCENEINTERFACE_WEAK_TABLE
 #include "game/Scene_80164614Private.h"
+#include "game/types/LakituStart.h"
 #include "game/types/KartDriver.h"
-#include "game/types/CarObjectView.h"
+#include "game/types/CarObject.h"
+#include "game/types/DemoRace.h"
+#include "game/types/clShadow.h"
 namespace DeleteView {
 #include "game/types/clCSPlayDemoDeleteView.h"
-extern "C" LoaderDelete162 *DemoRace_Destroy(LoaderDelete162 *, short);
 }
-extern "C" int DemoRace_Tick(LoaderTick163 *);
-extern "C" void DemoRace_Draw(LoaderDraw *);
 
 // Course demo speed curves, followed by the replay configuration pool.
 extern "C" const float Scene_80164614_rodata_80369798[255] = {
@@ -31,20 +32,16 @@ extern "C" const float Scene_80164614_rodata_80369798[255] = {
     83.3333359f, 5000.0f, 83.3333359f,
 };
 
-extern "C" const char lbl_80369B94[0x13] = "playlog7_short.bin";
-extern "C" const char lbl_80369BA8[0x13] = "playlog8_short.bin";
-extern "C" const char lbl_80369BBC[0x12] = "playlog7_long.bin";
-extern "C" const char lbl_80369BD0[0x12] = "playlog8_long.bin";
 static const DemoEntry163 demoEntries[4] = {
-    {12, 7, 0, 0, 0, lbl_80369B94},
-    {11, 8, 0, 0, 0, lbl_80369BA8},
-    {12, 7, 1, 0, 0, lbl_80369BBC},
-    {11, 8, 1, 0, 0, lbl_80369BD0},
+    {12, 7, 0, 0, 0, "playlog7_short.bin"},
+    {11, 8, 0, 0, 0, "playlog8_short.bin"},
+    {12, 7, 1, 0, 0, "playlog7_long.bin"},
+    {11, 8, 1, 0, 0, "playlog8_long.bin"},
 };
 #include "game/types/shared_data.h"
 #ifndef __MWERKS__ /* the names other units use (tools/alias_census.py) */
-#define demoZero1 Scene_80163EF4_rodata_80369C44
-#define demoZero2 Scene_80163EF4_rodata_80369C50
+#define demoZero1 demoZero1
+#define demoZero2 demoZero2
 #endif
 extern "C" const Vec demoZero1 = {0.0f, 0.0f, 0.0f};
 extern "C" const Vec demoZero2 = {0.0f, 0.0f, 0.0f};
@@ -79,23 +76,23 @@ static inline void CapTime(float limit, float &value) { if (value > limit) value
 /* The scene and loader share one original file; definitions follow target order. */
 #include "game/types/clCSScenePlayDemo.h"
 
-/* fakematch: an uncalled diagnostic preserves the pooled base-name order,
- * following clLineManager::PrintLines. */
-void clCSScenePlayDemo::PrintClassName() { DebugPrintf("clSceneInterface"); }
+/* The demo camera's eye and interest, handed to the effects every frame. */
+Vec g_playDemoEye;
+Vec g_playDemoInterest;
 
 void clCSScenePlayDemo::Draw() {
-    if (!done && loader) DemoRace_Draw((LoaderDraw *)loader);
+    if (!done && loader) DemoRace_Draw(loader);
 }
 
 void clCSScenePlayDemo::Update() {
     if (!done && loader) {
-        if ((unsigned char)DemoRace_Tick((LoaderTick163 *)loader) == 1) done = 1;
+        if (DemoRace_Tick(loader) == 1) done = 1;
     }
 }
 
 clCSScenePlayDemo::~clCSScenePlayDemo() {
     SetCourseScene3D(0);
-    if (loader) DeleteView::DemoRace_Destroy((DeleteView::LoaderDelete162 *)loader, 1);
+    if (loader) DemoRace_Destroy(loader, 1);
 }
 
 void clCSScenePlayDemo::Destroy() { delete this; }
@@ -105,45 +102,45 @@ extern "C" clCSScenePlayDemo *clCSScenePlayDemo_Create(void *desc, void *arg) {
 }
 
 namespace DeleteView {
-extern "C" LoaderDelete162 *DemoRace_Destroy(LoaderDelete162 *s, short flag) {
+extern "C" DemoRace *DemoRace_Destroy(DemoRace *s, short flag) {
     if (s) {
-        if (s->trace == 1 && s->traceTime <= lbl_806D88F0) {
+        if (s->recording == 1 && s->time <= 0.0f) {
             DebugPrintf(lbl_80369C94);
             for (int i = 0; i < 2700; i++) {
-                Trace162 *p = &s->positions[i];
-                DebugPrintf(lbl_80369CCC, p->x, p->y, p->z, p->n);
+                DemoInput *p = &s->inputs[i];
+                DebugPrintf(lbl_80369CCC, p->steer, p->pedal, p->brake, p->buttons);
             }
             DebugPrintf(lbl_80369C94);
         }
-        MemoryManager_Free(s->positions);
+        MemoryManager_Free(s->inputs);
         ProcessSystemTick(0);
         SetActiveCamera(0, 0);
         AI_SystemDtor(s->ai, 1);
-        CollisionMgr_dtor(s->system, 1);
+        delete s->collision;
         ItemSelect_Dtor(g_itemSelects[0], 1);
         SetCourseScene3D(0);
         delete s->scene;
-        LakituStart_Dtor(s->object, 1);
-        Jyugemu_Flag_Dtor(s->flag, 1);
-        Jyugemu_ReverseFlag_Dtor(s->reverseFlag, 1);
-        LapBannerScene_Dtor(s->banner, 1);
-        PathParticipantArray_Dtor(s->paths, 1);
-        SceneFlow_SetFlag1048(0);
+        delete s->lakitu;
+        delete s->flag;
+        delete s->reverseFlag;
+        delete s->banner;
+        delete s->paths;
+        SceneFlow_SetPlayDemoActive(0);
         ProcessSystemTick(0);
         delete (DeleteCar162 *)g_carObjects[0];
-        if (s->child) delete s->child;
-        CourseEnvironment_Dtor(s->environment, 1);
+        if (s->shadow) delete s->shadow;
+        delete s->environment;
         ProcessSystemTick(0);
-        if (s->resource) {
-            Release(s->resource);
-            s->resource = 0;
+        if (s->lights) {
+            Release((RefObject162 *)s->lights);
+            s->lights = 0;
         }
         ItemObjectManager_Reset();
         VfxSlotMgr_Shutdown();
         RankingTable_Init(GetRaceContextPtr());
         ClRomTable_PurgeAll();
         ProcessSystemTick(0);
-        s->object = 0;
+        s->lakitu = 0;
         s->flag = 0;
         s->reverseFlag = 0;
         s->banner = 0;
@@ -159,15 +156,15 @@ extern "C" LoaderDelete162 *DemoRace_Destroy(LoaderDelete162 *s, short flag) {
         ProcessSystemTick(0);
         CourseBgm_Free();
         SceneDrawList_Reset();
-        delete (DeleteObject162 *)lbl_806D109C;
-        lbl_806D109C = 0;
+        delete (DeleteObject162 *)g_screenEffect;
+        g_screenEffect = 0;
         delete g_courseData[0];
         g_courseData[0] = 0;
         ProcessSystemTick(0);
         SetResourceLoadingFlag(0);
         HSD_FObjForceLinearInterp(0);
         HSD_RandSeedPtr = (unsigned int *)s->seed;
-        RandSeedDebug_SetEnable(s->randDebug);
+        RandSeedDebug_SetEnable(s->random);
         ProcessSystemTick(0);
         delete g_drawManager;
         g_drawManager = 0;
@@ -180,23 +177,23 @@ extern "C" LoaderDelete162 *DemoRace_Destroy(LoaderDelete162 *s, short flag) {
 }
 }
 
-extern "C" void DemoRace_Draw(LoaderDraw *s) {
+extern "C" void DemoRace_Draw(DemoRace *s) {
     if (s->done != 1 && s->ready) {
         if (s->scene->Ready() == 1) {
             clDrawMan_Buckets_Reset(GetDrawMan());
             TransparentDraw_SortAndDispatch();
             CObj_DebugVizPathFlush(s->scene);
             SceneFog_Apply();
-            Stub_NoOp_80030aec(s->scene);
-            Object_RenderJObjIfWithinRange(s->object);
+            clCamera_DebugDraw(s->scene);
+            Object_RenderJObjIfWithinRange(s->lakitu);
             Jyugemu_Flag_Render(s->flag);
             Jyugemu_ReverseFlag_Render(s->reverseFlag);
             LapBannerScene_RenderIfActive(s->banner);
             CourseEnvironment_RenderObjects_Timed(s->environment);
-            Subsystem36c_DispatchPass2_Timed(s->environment);
+            CourseEnvironment_RenderSubsystemPass2_Timed(s->environment);
             AISystem_RenderAll(s->ai, 1);
-            fn_80208E2C(s->system);
-            NoopRenderHook_Pending_80064d28();
+            CollisionMgr_Render(s->collision);
+            SoundDirection_DebugDraw();
             ItemObjectManager_Render();
             DrawEffect_TickAndCull();
             for (int i = 0; i < 8; i++) {
@@ -211,7 +208,7 @@ extern "C" void DemoRace_Draw(LoaderDraw *s) {
             clItemBoxManager_Draw(BoxManager());
             clDrawMan_EndFrame_NoOp(GetDrawMan());
             clDrawMan_Buckets_Dispatch(GetDrawMan());
-            Subsystem36c_DispatchPass4_Timed(s->environment);
+            CourseEnvironment_RenderSubsystemPass4_Timed(s->environment);
             TransitionEffect_RenderPass(Transition(), 5);
             TransitionEffect_RenderPass(Transition(), 3);
             if (g_currentLap < g_totalLaps + 1) ItemSelect_DrawUIHelperIfActive(g_itemSelects[0]);
@@ -222,14 +219,14 @@ extern "C" void DemoRace_Draw(LoaderDraw *s) {
             HSD_LObjDeleteCurrentAll(0);
         }
         TransitionEffect_RenderPass(Transition(), 1);
-        if (s->fade > lbl_806D88F0) {
-            DebugDraw_ScreenFill(s->scene, 0, lbl_806D88F8, 0, 0, (int)(lbl_806D88F4 * s->fade), 0);
+        if (s->fade > 0.0f) {
+            DebugDraw_ScreenFill(s->scene, 0, 0, 0, (int)(255.0f * s->fade), 0, 1.0f);
         }
         HSD_StateInvalidate(0x7f);
     }
 }
 
-extern "C" int DemoRace_Tick(LoaderTick163 *s) {
+extern "C" unsigned char DemoRace_Tick(DemoRace *s) {
     if (s->done || s->time <= 0.0f) {
         s->done = 1;
         return 1;
@@ -243,11 +240,11 @@ extern "C" int DemoRace_Tick(LoaderTick163 *s) {
         s->heldItemFrames++;
     else s->heldItemFrames = 0;
     if (s->recording == 1) {
-        RecordedPlayer163 *p = (RecordedPlayer163 *)InputMgr_GetPlayer(GetInputManager(), 0);
-        s->inputs[s->inputIndex].steer = p->Steering();
-        s->inputs[s->inputIndex].pedal = p->Pedal();
-        s->inputs[s->inputIndex].brake = p->Brake();
-        s->inputs[s->inputIndex].buttons = p->Buttons(0xe3ff);
+        InputPlayer *p = InputMgr_GetPlayer(GetInputManager(), 0);
+        s->inputs[s->inputIndex].steer = p->GetSteering();
+        s->inputs[s->inputIndex].pedal = p->GetAccelerator();
+        s->inputs[s->inputIndex].brake = p->GetBrake();
+        s->inputs[s->inputIndex].buttons = p->GetPressed(0xe3ff);
     }
     float steer = s->inputs[s->inputIndex].steer;
     pedal = s->inputs[s->inputIndex].pedal;
@@ -266,30 +263,30 @@ extern "C" int DemoRace_Tick(LoaderTick163 *s) {
     if ((unsigned char)IsRaceStarted() == 1) {
         Checkpoint163 *a = Path_LookupCheckpointOffset(s->paths, 0, 0);
         Checkpoint163 *b = Path_LookupCheckpointOffset(s->paths, 0, 1);
-        Vec v = Scene_80163EF4_rodata_80369C44;
+        Vec v = demoZero1;
         v.x = a->x;
         v.z = a->z;
-        Vec w = Scene_80163EF4_rodata_80369C50;
+        Vec w = demoZero2;
         w.x = b->x;
         w.z = b->z;
         if (JObj_IsForwardDotBelowThreshold(CarObject_GetRenderObj(g_carObjects[0]), &v, &w) == 1)
             Jyugemu_ReverseFlag_SetState(s->reverseFlag, 1);
         else Jyugemu_ReverseFlag_SetState(s->reverseFlag, 0);
     }
-    CollisionMgr_Update(s->system);
+    CollisionMgr_Update(s->collision);
     if (!s->ready) s->ready = 1;
     KartItem_UpdateShadowBillboardAndViewport(g_carObjects[0], s->scene, 0);
     Fog_UpdateFromCourseScene3D();
     PathManager_UpdateAll(s->paths);
-    LakituStart_UpdateCountdown(s->object);
+    LakituStart_UpdateCountdown(s->lakitu);
     Jyugemu_Flag_Tick(s->flag);
     Jyugemu_ReverseFlag_Tick(s->reverseFlag);
     LapBannerScene_UpdateAndDriveAnim(s->banner);
     CourseEnvironment_UpdateAndCullZones_Timed(s->environment);
-    CObj_LoadProjMatrix(s->scene, &g_playDemoProjMtx);
-    CObj_ApplyScissor(s->scene, &g_playDemoScissor);
+    CObj_GetEyePosition(s->scene, &g_playDemoEye);
+    CObj_GetInterest(s->scene, &g_playDemoInterest);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(g_playDemoProjMtx, g_playDemoScissor);
+    VfxSlotMgr_Update(g_playDemoEye, g_playDemoInterest);
     if (g_rendererGateFlag == 1 && (unsigned char)IsRaceStarted() == 1 && !g_raceEnded) {
         float zero = 0.0f;
         float raceTime = g_raceTimeRemaining;
@@ -308,11 +305,11 @@ extern "C" int DemoRace_Tick(LoaderTick163 *s) {
             KartItem_OnFallOffOrDeath(g_carObjects[0]);
             CoinJumpFlasher_SetArmed(g_carObjects[0], 0);
             ItemSelect_Reset(g_itemSelects[0], 0);
-            g_finalRacePosition = ((ResultKart163 *)g_playerRenderObj)->position;
+            g_finalRacePosition = ((KartDriver *)g_playerRenderObj)->rank;
             RaceResult_StoreLatest(GetKartSlotCharId(s->slot), g_finalRacePosition, g_bestLapTime, g_totalRaceTime);
             g_raceResultCode = RaceResult_InsertSortedRank(GetKartSlotCharId(s->slot), g_finalRacePosition, g_bestLapTime, g_totalRaceTime);
             SetRaceResultLatestPtr(REG_ARGS1((void *)g_raceResultCode)); /* r3 still holds the rank just stored */
-            Object_SetByte10_Return1(s->scene, 1);
+            CObj_SetMode(s->scene, 1);
             if (g_finalRacePosition == 0) {
                 Jyugemu_Flag_SetKartDriver(s->flag, CarObject_GetRenderObj(g_carObjects[0]));
                 KartMovement_ResetOnGoal(CarObject_GetRenderObj(g_carObjects[0]));
@@ -334,10 +331,10 @@ extern "C" int DemoRace_Tick(LoaderTick163 *s) {
     }
     clItemBoxManager_Update(BoxManager());
     CoinSystem_TimedUpdate();
-    if (g_weatherSystem) WeatherSystem_Update(g_weatherSystem);
+    if (g_weatherSystem) WeatherSystem_Update((WeatherSystem *)g_weatherSystem);
     if (s->time > 0.0f) s->time -= 1.0f;
-    float duration = lbl_806D8060;
-    float threshold = lbl_806D8904 - duration;
+    float duration = g_attractFadeFrames;
+    float threshold = 2700.0f - duration;
     float remaining = s->time;
     if (remaining > threshold)
         s->fade = Saturate_Double((remaining - threshold) / duration, 0.0f, 1.0f);
@@ -347,10 +344,10 @@ extern "C" int DemoRace_Tick(LoaderTick163 *s) {
     return 0;
 }
 
-extern "C" LoaderInit163 *DemoRace_Init(LoaderInit163 *s, int index, int record) {
+extern "C" DemoRace *DemoRace_Init(DemoRace *s, int index, int record) {
     SpriteHandle_ResetAll();
     DrawManager_GetOrCreate();
-    fn_801E93A0();
+    EnemyItemDegu_ResetItemCycle();
     ReplayRandCursor_Reset(REG_ARGS1(0));
     ProcessSystemTick(0);
     unsigned int *seed = HSD_RandSeedPtr;
@@ -374,7 +371,7 @@ extern "C" LoaderInit163 *DemoRace_Init(LoaderInit163 *s, int index, int record)
     s->recording = record;
     ProcessSystemTick(0);
     DebugPrintf(demoSizeFormat, 43200);
-    s->inputs = (TraceInput163 *)AllocArray(43200);
+    s->inputs = (DemoInput *)AllocArray(43200);
     memset(s->inputs, 0, 43200);
     if (!s->recording) {
         DVDFile163 file;
@@ -411,7 +408,7 @@ extern "C" LoaderInit163 *DemoRace_Init(LoaderInit163 *s, int index, int record)
     g_isCommHost = 0;
     g_spawnedKartCount = 6;
     ItemUse_ResetAllKartUseSlots();
-    lbl_806D1050 = 0;
+    g_vsPeerLap = 0;
     RaceScene_ClearPlayerSlotPointers();
     SetResourceLoadingFlag(0);
     DMAChannelManager_Init();
@@ -423,13 +420,13 @@ extern "C" LoaderInit163 *DemoRace_Init(LoaderInit163 *s, int index, int record)
     ProcessSystemTick(0);
     CourseObjectManager_Init();
     ProcessSystemTick(0);
-    s->environment = new Env163;
+    s->environment = new CourseEnvironment;
     ProcessSystemTick(0);
     CourseData_GetOrCreate(g_cupId, g_longRoundFlag, g_reverseRoundFlag);
-    s->resource = HSD_LObjLoadDesc(GetCourseDataPtr());
-    s->child = new Camera163 (lbl_806D8908, lbl_806D890C, 512, 512, s->resource);
-    SetActiveCamera(0, (int)s->child);
-    g_raceCamera = s->child;
+    s->lights = HSD_LObjLoadDesc(GetCourseDataPtr());
+    s->shadow = new clShadow(1000.0f, 0.1f, 512, 512, s->lights);
+    SetActiveCamera(0, (int)s->shadow);
+    g_raceCamera = s->shadow;
     RankingTable_Init(GetRaceContextPtr());
     ProcessSystemTick(0);
     if (g_cupId == 6 && g_roundIndex == 0) SoundDriver_GetOrCreate(0);
@@ -442,36 +439,36 @@ extern "C" LoaderInit163 *DemoRace_Init(LoaderInit163 *s, int index, int record)
     float x, z;
     GetStartPosition(s->slot, &x, 0, &z);
     if (s->recording == 1)
-        g_carObjects[0] = new Car163 (0, GetKartSlotCharId(s->slot), x, z, GetCourseStartYaw(), 0, 0, 1, -1, 0, 0);
+        g_carObjects[0] = new CarObject (0, GetKartSlotCharId(s->slot), x, z, GetCourseStartYaw(), 0, 0, 1, -1, 0, 0);
     else
-        g_carObjects[0] = new Car163 (0, GetKartSlotCharId(s->slot), x, z, GetCourseStartYaw(), 0, 0, 0, -1, 0, 1);
+        g_carObjects[0] = new CarObject (0, GetKartSlotCharId(s->slot), x, z, GetCourseStartYaw(), 0, 0, 0, -1, 0, 1);
     char *render = (char *)CarObject_GetRenderObj(g_carObjects[0]);
     *(int *)(render + 0x238) = 1;
-    KartItem_SetShortArray34a(CarObject_GetRenderObj(g_carObjects[0]), &g_playerData);
+    KartItem_SetPlayerName(CarObject_GetRenderObj(g_carObjects[0]), &g_playerData);
     g_playerRenderObj = CarObject_GetRenderObj(g_carObjects[0]);
     SetPlayerCarObject(g_carObjects[0]);
     ProcessSystemTick(0);
-    char *matrix = CarObject_GetTransformMatrix(g_carObjects[0]);
-    SceneFlow_SetFlag1048(1);
-    s->paths = new Path163(CourseData_GetDefaultPathKey_Safe(), g_carObjects[0], CarObject_GetRenderObj(g_carObjects[0]), matrix + 0x30, matrix + 0x34, matrix + 0x38);
-    s->scene = (DemoSceneBase *)new Scene163(*GetKartModelNameEntry(GetKartSlotCharId(s->slot), -1));
+    float *matrix = CarObject_GetTransformMatrix(g_carObjects[0]);
+    SceneFlow_SetPlayDemoActive(1);
+    s->paths = new PathManager(CourseData_GetDefaultPathKey_Safe(), (CarObject *)g_carObjects[0], CarObject_GetRenderObj(g_carObjects[0]), matrix + 12, matrix + 13, matrix + 14);
+    s->scene = new clCamera((const char *)*GetKartModelNameEntry(GetKartSlotCharId(s->slot), -1));
     float nearPlane, farPlane;
     Scene3D_GetCameraPos(s->scene, &nearPlane, &farPlane);
-    Scene3D_SetupProjection(s->scene, lbl_806D8910 + nearPlane, farPlane);
+    Scene3D_SetupProjection(s->scene, 10.0f + nearPlane, farPlane);
     CObj_UpdatePerspParam(s->scene, RaceScene_GetPerspFovyForCup());
     SetCourseScene3D(s->scene);
     ProcessSystemTick(0);
-    s->object = new Lakitu163(demoLakituName, s->slot, lbl_806D88F0, lbl_806D88F0, lbl_806D88F0);
-    LakituStart_SetCountdownHoldFrames(s->object, 320);
-    s->flag = new Flag163(s->scene);
-    s->reverseFlag = new Reverse163(CarObject_GetRenderObj(g_carObjects[0]));
-    s->banner = new Banner163(CarObject_GetRenderObj(g_carObjects[0]));
+    s->lakitu = new LakituStart(demoLakituName, s->slot, 0.0f, 0.0f, 0.0f);
+    LakituStart_SetCountdownHoldFrames(s->lakitu, 320);
+    s->flag = new JyugemuFlag(s->scene);
+    s->reverseFlag = new JyugemuReverseFlag(CarObject_GetRenderObj(g_carObjects[0]));
+    s->banner = new FinalLapBanner(CarObject_GetRenderObj(g_carObjects[0]));
     ProcessSystemTick(0);
     g_lakituStartAnimDone = 0;
-    s->system = new Collision163;
-    g_objCollChecker = s->system;
+    s->collision = new clObjCollChecker;
+    g_objCollChecker = s->collision;
     ProcessSystemTick(0);
-    s->ai = new AI163(s->paths, s->system, 0);
+    s->ai = new AISystem(s->paths, s->collision, 0);
     ProcessSystemTick(0);
     g_sceneTransitionTimer = -1;
     g_itemSelects[0] = 0;
@@ -480,9 +477,9 @@ extern "C" LoaderInit163 *DemoRace_Init(LoaderInit163 *s, int index, int record)
     g_itemSelects[3] = 0;
     char *variant = (char *)GetKartSlotKartVariant(s->slot);
     variant[0x2d0] = 1;
-    void *select = new Select163(s->slot, 0);
+    void *select = new ItemSelect(s->slot, 0);
     g_itemSelects[0] = select;
-    ((CarObjectView *)g_carObjects[0])->itemSelect = select;
+    ((CarObject *)g_carObjects[0])->itemSelect = select;
     ((KartDriver *)CarObject_GetRenderObj(g_carObjects[0]))->itemSelect = g_itemSelects[0];
     if (g_itemChoiceMode == 1) {
         ItemSelect_AddSlotItem(g_itemSelects[0], g_roundItemChoices[0], 1);
@@ -495,9 +492,9 @@ extern "C" LoaderInit163 *DemoRace_Init(LoaderInit163 *s, int index, int record)
     }
     g_raceEnded = 0;
     g_finalRacePosition = 6;
-    g_bestLapTime = lbl_806D88F0;
-    g_currentLapTime = lbl_806D88F0;
-    g_totalRaceTime = lbl_806D88F0;
+    g_bestLapTime = 0.0f;
+    g_currentLapTime = 0.0f;
+    g_totalRaceTime = 0.0f;
     g_currentLap = 1;
     g_raceResultCode = -2;
     g_finalLapBannerShown = 0;
@@ -533,9 +530,9 @@ extern "C" LoaderInit163 *DemoRace_Init(LoaderInit163 *s, int index, int record)
     ProcessSystemTick(0);
     s->done = 0;
     s->ready = 0;
-    s->time = lbl_806D8904;
-    s->fade = lbl_806D88F0;
+    s->time = 2700.0f;
+    s->fade = 0.0f;
     s->heldItemFrames = 0;
-    s->field58 = 0;
+    s->pad58 = 0;
     return s;
 }

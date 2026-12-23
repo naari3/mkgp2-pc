@@ -1,37 +1,37 @@
 --- a/src/game/voice/RaceVoice.c
 +++ b/src/game/voice/RaceVoice.c
-@@ -5713,7 +5713,11 @@ g_bgmStateTimeHi_p47 = (unsigned long long)now >> 32;
- lbl_806CFD34 = ItemVoice_BaseItem(item);
- lbl_806D1775 = g_taMinLapPlayerIndex;
- lbl_806D1776 = nearest;
+@@ -4327,7 +4327,11 @@ g_bgmStateTime = now;
+ g_itemCallItem = ItemVoice_BaseItem(item);
+ g_itemCallAttacker = g_taMinLapPlayerIndex;
+ g_itemCallTarget = nearest;
 +#ifdef __MWERKS__
  return;
 +#else /* C++ needs a value: r3 still holds the high word of OSGetTime() (matching_rules 54) */
-+return (int)g_bgmStateTimeHi_p47;
++return (int)((unsigned long long)g_bgmStateTime >> 32);
 +#endif
  }
  }
  }
-@@ -5744,7 +5748,11 @@ lbl_806D1777 = g_raceEntryArray[(signed char)(unsigned char)kart].player;
- lbl_806D1778 = g_raceEntryArray[(signed char)(unsigned char)kart].distance;
- lbl_806D1776 = -1;
- lbl_806D177C = -1;
+@@ -4357,7 +4361,11 @@ g_itemCallAttackerPlayer = g_raceEntryArray[(signed char)(unsigned char)kart].pl
+ g_itemCallAttackerDistance = g_raceEntryArray[(signed char)(unsigned char)kart].distance;
+ g_itemCallTarget = -1;
+ g_itemCallTargetPlayer = -1;
 +#ifdef __MWERKS__
  return;
 +#else /* C++ needs a value: r3 still holds the high word of OSGetTime() (matching_rules 54) */
-+return (int)g_bgmStateTimeHi_p47;
++return (int)((unsigned long long)g_bgmStateTime >> 32);
 +#endif
  }
  }
  }
-@@ -5794,7 +5802,11 @@ g_bgmStateTimeLo = (unsigned int)now;
- g_bgmStateTimeHi_p47 = (unsigned long long)now >> 32;
- lbl_806D1776 = -1;
- lbl_806D177C = -1;
+@@ -4406,7 +4414,11 @@ now = OSGetTime();
+ g_bgmStateTime = now;
+ g_itemCallTarget = -1;
+ g_itemCallTargetPlayer = -1;
 +#ifdef __MWERKS__
  return;
 +#else /* C++ needs a value: r3 still holds the high word of OSGetTime() (matching_rules 54) */
-+return (int)g_bgmStateTimeHi_p47;
++return (int)((unsigned long long)g_bgmStateTime >> 32);
 +#endif
  }
  }

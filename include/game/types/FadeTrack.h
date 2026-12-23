@@ -7,15 +7,15 @@
  * 0x18 bytes; a node has five.
  *
  * Every unit that builds menu nodes has its own copy of the constructor
- * (json-renamed: fn_801C0050, RankingTween_ctor, GpTween_ctor ...) and
+ * (json-renamed: FadeTrack_ctor, RankingTween_ctor, GpTween_ctor ...) and
  * reads 0.0f / 1.0f from the shared .sdata2 labels it was matched with, so
  * a unit may define before the include:
  *   FADETRACK_ZERO, FADETRACK_ONE  the two constants (default literals);
  *   FADETRACK_EXTERN_CTOR          declare the constructor only. The unit
- *                                  defines it out of line (clFlowCard), or
- *                                  inline in its own header when -sym on must
- *                                  place it in that header's .text
- *                                  (FlowGpPleaseNodes.h).
+ *                                  defines it inline in its own header when
+ *                                  -sym on must place it in that header's
+ *                                  .text (FlowGpPleaseNodes.h,
+ *                                  flowcard/name_entry.hpp).
  */
 #ifndef FADETRACK_ZERO
 #define FADETRACK_ZERO 0.0f

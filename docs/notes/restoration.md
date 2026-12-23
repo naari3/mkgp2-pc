@@ -1,19 +1,19 @@
 # Source restoration numbers
 
-Written 2026-11-12. The Pages site has two pages:
+Written 2026-11-12, checked against the tools 2026-12-23. The Pages site has two pages:
 
 | Page | Says | Made by |
 | --- | --- | --- |
 | [index.html](https://naari3.github.io/mkgp2-decomp/) "Matching" | the compiled bytes are the original ones | `tools/gen_progress_page.py` from `report.json` |
 | [restoration.html](https://naari3.github.io/mkgp2-decomp/restoration.html) "Source restoration" | how far the sources are from the form the game was written in | `tools/gen_restoration_page.py` from `tools/restoration.py` |
 
-The matched percentage does not move when a hand-written __vt__9clCGameKP becomes a
+The matched percentage does not move when a hand-written vtable becomes a
 class, a struct gets one definition or a function gets a name. The second
 page is where that work shows.
 
 ```
 python3 tools/restoration.py              # table, about 5 s, no build needed
-python3 tools/restoration.py --json       # everything, with one row per __vt__9clCGameKP
+python3 tools/restoration.py --json       # everything, with one row per vtable
 python3 tools/restoration.py --summary    # the flat numbers of one history row
 python3 tools/gen_restoration_page.py --out-dir site   # the page alone
 ```
@@ -27,10 +27,10 @@ the committed `docs/notes/rtti_classes.tsv` when there is no dol).
 
 | Number | History key | How |
 | --- | --- | --- |
-| Vtables emitted by the compiler | `vt_real` / `vt_total` | One row per __vt__9clCGameKP the RTTI names. **hand** when the table sits in a data-only unit (`src/game/autodata`), in no unit, or is an initialised array in a normal unit (`Foo_vtable[] = {`, `__vt__3Foo[] = {`). Otherwise the compiler emits it from a class definition: **real**. |
+| Vtables emitted by the compiler | `vt_real` / `vt_total` | One row per vtable the RTTI names. **hand** when the table sits in a data-only unit (`src/game/autodata`), in no unit, or is an initialised array in a normal unit (`Foo_vtable[] = {`, `__vt__3Foo[] = {`). Otherwise the compiler emits it from a class definition: **real**. |
 | ... with the original name | `vt_named` | A real table whose `__vt__` name in `extab_user_renames.json` (or whose symbol) carries the class name the RTTI record gives. The rest are real classes under an invented name. |
 | Type names with one definition | `type_names`, `type_dup_names`, `type_extra_copies` | `struct` / `union` / `class` definitions at file scope; a name defined in more than one file is a duplicate. Same rule as `tools/port_readiness.py`. |
-| Members without a name | `unk_members` | Member declarations called `unk_10`, `unk10`, `field_0x10`. |
+| Members without a name | `unk_members` | Member declarations called `unk_10`, `unk10`, `field_0x10`, in every tracked source and header (SDK, MSL and libc headers too: 22 of the 33 on 12-23). |
 | Initialised data by owner | `data_in_tu`, `data_typed`, `data_unk`, `data_no_c`, `data_total` | Bytes of `.rodata/.data/.sdata/.sdata2` objects: in the unit that uses them, in a data-only unit with a type, in a data-only unit as `unk`, or in no unit. |
 | Symbols with a name | `fn_named` / `fn_total`, `dsym_named` / `dsym_total` | symbols.txt names that are not `fn_`, `lbl_`, `..._80xxxxxx` and the like. |
 | Accesses by byte offset | `offset_accesses` | `*(T *)((char *)p + 0x10)` written out, and uses of the per-file macros that wrap it (`F(o)`, `P(o)`). Same patterns as mkgp2-pc `port/tools/pointer_width_census.py`. |
@@ -53,6 +53,48 @@ C. They only fall once that has stopped.
 
 Pointer-to-integer casts are not here: counting them needs clang over every
 file (mkgp2-pc `pointer_width_census.py`, about 10 minutes).
+
+## Merging duplicate types
+
+Most names still counted in `type_dup_names` are views that differ on purpose,
+because the code only matches with them:
+
+- a constructor declared with other parameter types (`clNormal3D(const char *, unsigned char)`
+  against the real `FPCci`), or an opaque `char pad[N]` view next to the full layout;
+- signedness or `volatile` on one member (`ScopedTimer::m_slot`, `SpriteHandle::posMode`);
+- a destructor declared in one unit and implicit in another. A per-unit switch in the
+  shared header covers this case: `SCOPEDTIMER_OUTOFLINE_DTOR`, `WARPZONE_INSERT_UNIT`.
+
+Including a fuller header can change units that never touch the new members:
+`ResCtrl.h` brings inline code with float literals, so giving `CSParts.h` the
+full `clCSAnim` (with its `ResCtrl res`) moved `.sdata2` constants in 11 units and
+was reverted. After a header change, touch every unit that includes it (the
+build has no header dependencies) and snapshot all of them with
+`tools/at_label_remap.py` before the edit.
+
+## Merging float pool groups by hand
+
+`tools/hand_merge.py` covers pieces with equal flags and no
+`tools/extab_user_renames.json` entries. Lane 2's merges of 12-03/04
+(RivalRun, clPCGrass + Float_Abs, clMrrDisp2 + clMrrItem,
+ItemObjectManager) needed more:
+
+- Under `-inline deferred` MWCC emits the functions in reverse source order,
+  so the merged file starts with the piece at the highest address. A small
+  function defined before its caller then gets inlined; keep it out of line
+  with `#pragma push` / `dont_inline on` / `pop` (Float_Abs).
+- A flag that only one piece needs goes in a push/pop around that piece
+  (`use_lmw_stmw on`); a compiler version can sometimes be raised first and
+  checked alone (clMrrDisp2 builds byte-identical under GC/2.6).
+- When a C part and a C++ part both see a tag (clNormal3D), declare the C++
+  header first under `#pragma cplusplus on` / `reset`, so the C headers find
+  it already defined.
+- Rename blocks: `tools/merge_renames.py` (base, compile, at) rebuilds the
+  merged block; extab labels are matched per function, so weak inline copies
+  the merged TU adds do not shift them.
+
+Groups that stayed split, with the reason, are in docs/notes/open_work_history.md
+(the logs moved out of docs/open_work.md on 12-23).
 
 ## History
 

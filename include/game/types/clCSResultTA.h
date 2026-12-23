@@ -1,9 +1,12 @@
 #ifndef GAME_TYPES_CLCSRESULTTA_H
 #define GAME_TYPES_CLCSRESULTTA_H
 
-#include "game/types/RaceHud_support.h"
-#include "game/types/clResultTask.h"
-#include "game/types/clCSPartsMsgWindow.h"
+/* The time attack result board (game/RaceHudResultTA.cpp). */
+#include "game/types/clYTaskInterface.h"
+
+struct clCSParts;
+struct clCSPartsAppearGhost;
+struct SpritePairOwner;
 
 class clCSResultTA : public clCTaskInterface {
 public:
@@ -13,11 +16,11 @@ public:
     float blinkT;
     int state;
     int rank;
-    unsigned char noRecord;   /* fn_80169DF0 (card flag): skip the name entry */
+    unsigned char noRecord;   /* Card_IsCardInReader (card flag): skip the name entry */
     unsigned char ghostAppeared;
     float time;
     float f30;
-    CountText *text;
+    clCTaskInterface *text; /* the goal logo, clCSPartsGoal */
     clCSParts *gauge;      /* clCSPartsResultStage */
     clCSParts *digits[9];  /* clCSPartsResultTimeNum */
     clCSPartsAppearGhost *ghostMsg;

@@ -1,10 +1,11 @@
 #include "game/types/size_t.h"
+#include "game/GameIds.h"
 #include "game/singleton.h"
 /*
- * 0x80226670..0x80226954: single-play join message scene (__vt__9clCGameKP
+ * 0x80226670..0x80226954: single-play join message scene (vtable
  * __vt__19clCSSceneNextRaceGP, base clSceneInterface __vt__16clSceneInterface). Shows one FlowPanel
  * message and counts the join. RTTI names: clCSSceneNextRaceGP : clSceneInterface.
- * The TU owns the __vt__9clCGameKP and RTTI (0x804EDF58..0x804EDF80, .sdata 0x806D0530).
+ * The TU owns the vtable and RTTI (0x804EDF58..0x804EDF80, .sdata 0x806D0530).
  */
 
 void *operator new(size_t size);
@@ -19,19 +20,9 @@ struct RankLog;
 extern "C" {
 extern InputState *g_pInputState;
 extern RankLog *g_rankLog;
-extern int lbl_806D12C0;
-extern int lbl_806D1ACC;
-extern int g_ccClass;
-extern const float lbl_806DB3D0;
-extern const float lbl_806DB3D4;
-extern const float lbl_806DB3D8;
-void FlowPanel_Update(FlowPanel *self, int pressed);
-void FlowPanel_Destroy(FlowPanel *self, short flag);
-void clFlowKart_SetupTextLayout(FlowPanel *self, int layout);
-void RankLog_OnRoundComplete(RankLog *log);
-void TitleStats_ResetRaceStagingState(RankLog *log);
-void PlayStats_IncSinglePlayJoin(void);
-void FlowPanel_Draw(FlowPanel *panel);
+#include "game/RoundResult.h"
+#include "game/FlowPanel.h"
+#include "game/PlayStats.h"
 }
 
 static inline InputState *GetInput() {
@@ -43,6 +34,8 @@ static inline RankLog *GetRankLog() {
 }
 
 #include "game/types/clSceneInterface.h"
+#include "game/RankLog.h"
+#include "game/clGame.h"
 
 struct clCSSceneNextRaceGP : clSceneInterface {
     int state;
@@ -59,6 +52,11 @@ void clCSSceneNextRaceGP::Draw() {
     FlowPanel_Draw(panel);
 }
 
+static void NextRaceGP_CountFrame(float *time)
+{
+    *time += 1.0f;
+}
+
 void clCSSceneNextRaceGP::Update() {
     int pressed = GetInput()->held == 1 ? 1 : 0;
     if (done == 1) {
@@ -70,26 +68,26 @@ void clCSSceneNextRaceGP::Update() {
     }
     switch (state) {
     case 0:
-        if (time >= lbl_806DB3D4) {
-            time = lbl_806DB3D8;
+        if (time >= 30.0f) {
+            time = 0.0f;
             state = 1;
             clFlowKart_SetupTextLayout(panel, 0xD);
         }
         break;
     case 1:
         if (panel->state == 0) {
-            time = lbl_806DB3D8;
+            time = 0.0f;
             state = 2;
         }
         break;
     case 2:
-        if (time >= lbl_806DB3D4) {
-            time = lbl_806DB3D8;
+        if (time >= 30.0f) {
+            time = 0.0f;
             state = 3;
         }
         break;
     }
-    time += lbl_806DB3D0;
+    NextRaceGP_CountFrame(&time);
     FlowPanel_Update(panel, pressed);
 }
 
@@ -106,18 +104,18 @@ void clCSSceneNextRaceGP::Destroy() {
 
 inline clCSSceneNextRaceGP::clCSSceneNextRaceGP() {
     state = 0;
-    time = lbl_806DB3D8;
+    time = 0.0f;
     panel = 0;
     panel = new FlowPanel;
-    lbl_806D12C0++;
-    if (g_ccClass == 2) {
-        lbl_806D1ACC++;
+    g_raceCounter++;
+    if (g_ccClass == CCCLASS_150) {
+        g_cc150RaceCount++;
     }
     if (GetRankLog()) {
         RankLog_OnRoundComplete(GetRankLog());
         TitleStats_ResetRaceStagingState(GetRankLog());
     }
-    PlayStats_IncSinglePlayJoin();
+    PlayStats_IncPlayCount();
 }
 
 extern "C" clCSSceneNextRaceGP *clCSSceneNextRaceGP_Create(void) {

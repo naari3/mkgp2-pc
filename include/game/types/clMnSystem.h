@@ -1,5 +1,7 @@
 #ifndef GAME_TYPES_CLMNSYSTEM_H
 #define GAME_TYPES_CLMNSYSTEM_H
+
+#include "game/clsound/ClSound.h"
 /*
  * 0x8020C974..0x8020D1C0: card mode root scene. Runs the card attract /
  * entry / menu tasks in turn and writes the chosen race settings back to the
@@ -10,7 +12,7 @@
 
 #include "game/types/clMnSetting.h"
 
-#include "game/types/CardConfig.h"
+#include "game/types/RoundResult.h"
 
 #include "game/types/clButtonLamp.h"
 
@@ -29,15 +31,13 @@ extern int g_roundIndex;
 extern int g_ccClass;
 extern unsigned char g_playConfirmed;
 extern unsigned char g_roundItemChoices[3];
-extern int lbl_806D1A30;
-extern void *lbl_803FDF28[];
-extern void *lbl_803FDF40[];
+extern int g_cardMode;
+extern void *clMenuInput_data_803FDF28[];
+extern void *clMenuInput_vtable_803FDF40[];
 void *Alloc(unsigned long size);
 clMnSetting *clMnSetting_GetInstance(void);
-void clMnCardInfo_Reset(clMnSetting *mgr);
-CardConfig *RoundResult_GetInstance(clMnSetting *mgr);
 void SpriteHandle_DrawAllLayersThunk2(void);
-void fn_8011F86C(void);
+void SpriteHandle_TeardownHook(void);
 void SpriteHandle_ResetAll(void);
 void CreditHud_Load(void);
 void ServiceMode_UpdateScheduleGate(void);
@@ -55,19 +55,14 @@ clMnSystem01 *clMnSystem01_Create(void);
 void CGameCoin_ProcessInput(InputState *in);
 void SetReverseRoundFlag(int flag);
 void clRom_DumpListOverlay(void);
-unsigned char clStream_IsPlaying(int slot);
-void clStream_stop(int slot);
-void ClSound_PlayBgmStream(int slot, int id);
-int ClSound_GetBgmVolume(void);
-void clStream_setVolume(int slot, int vol);
 }
 
 static inline void CreateInputState() {
     InputImpl *p = (InputImpl *)Alloc(0x28);
     if (p != 0) {
-        p->vt = lbl_803FDF28;
+        p->vt = clMenuInput_data_803FDF28;
         g_pInputState = (InputState *)p;
-        p->vt = lbl_803FDF40;
+        p->vt = clMenuInput_vtable_803FDF40;
         p->enabled = 0;
         p->flag5 = 1;
         p->flag6 = 1;

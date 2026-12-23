@@ -9,25 +9,23 @@
  * Sound_8016730C.cpp and the autodata they read), compiled with
  * -inline deferred: the scene's members are in reverse address order. The
  * page classes are written entirely inside their class bodies, so they have
- * no key function: each page's __vt__9clCGameKP is emitted when the scene constructor
+ * no key function: each page's vtable is emitted when the scene constructor
  * first takes its address, and its inline members right after it, which
  * gives the original's name/vtable/code interleaving one page at a time
  * (docs/notes/rtti_classes.md, "the test-mode scene").
  */
+#include "game/misc3d/Draw2D.h"
 #include "game/TestMenuPage.h"
 #include "game/types/PlayerData.h"
 #include "game/types/size_t.h"
 
-void *operator new(size_t);
 void operator delete(void *) throw();
 
 extern "C" {
-void SpriteHandle_ResetAll(void);
 void clTitleDisp2_Load(void);
 void clTitleDisp2_Unload(void);
 void PreviewModel_InitLists(void);
 void PreviewModel_FreeLists(void);
-void *AllocArray(unsigned long);
 void MemoryManager_Free(void *);
 void DebugPrintf(const char *, ...);
 extern PlayerData g_playerData;
@@ -39,30 +37,20 @@ void SetCourseParams(unsigned int, int, int, int);
 void SpriteHandle_DrawSingleLayer(int on);
 void clCSResultGP_DrawModels(void *d);
 void PreviewModel_RenderAll(void);
-void SpriteHandle_DrawAllLayersThunk2(void);
 void HSD_StateInvalidate(int state);
 char *get_title_name(void *, int, unsigned char, int, int);
-void Draw2D_TextF1(void *, const char *, float, float, ...);
 char *Chara_GetName(int, int);
 void ReleaseResource(int);
-void Draw2D_Sprite(void *, float, float, int, unsigned int);
-void Draw2D_TextF0(void *, const char *, float, float, ...);
 void GXDrawDone();
 void PreviewModel_ClearLists();
 void *ItemRes_LookupByKey_Thunk(int);
-unsigned int Item_GetDescriptorField8(unsigned int);
-unsigned int Item_GetDescriptorFieldC(unsigned int);
+unsigned int Item_GetTier(unsigned int);
+unsigned int Item_GetOverlayIcon(unsigned int);
 float *ItemClass_GetColor(int);
 int Cup_GetModelResource(int, int);
-int Item_GetDescriptorField0(int, int);
+int Item_GetIconSprite(int, int);
 char *Item_GetLocalizedName(int);
 char *Item_GetLocalizedVariantText(int, int);
-void Draw2D_SpriteScaledRGBA(void *, float, float, float, float, float, float, float, float, int, int);
-void Draw2D_SpriteRGBA(void *, float, float, float, float, float, float, int, int);
-void Draw2D_TextF1RGBA(void *, const char *, float, float, float, float, float, float, ...);
-void Draw2D_TextF1ScaledRGBA(void *, const char *, float, float, float, float, ...);
-void Draw2D_TextF0RGBA(void *, const char *, float, float, float, float, float, float, ...);
-extern const float lbl_806D8918;
 }
 struct clCSModel;
 extern "C" {
@@ -75,20 +63,10 @@ void clCSModel_SetAlpha(clCSModel *, float);
 void PreviewModel_Queue(clCSModel *, int);
 }
 
-/* The shared 255-float table that starts many units' .rodata; nothing reads
- * it, but the unit's string pool is addressed from it. */
-extern "C" const unsigned int Scene_801661FC_rodata_80369D78[255] = { 0x3F800000, 0x3F333333, 0x3F666666, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42855556, 0x447A0000, 0x42855556, 0x44FA0000, 0x42855556, 0x453B8000, 0x42855556, 0x457A0000, 0x42855556, 0x459C4000, 0x42855556, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB, 0x00000000, 0x00000000, 0x43FA0000, 0x42A6AAAB, 0x447A0000, 0x42A6AAAB, 0x44FA0000, 0x42A6AAAB, 0x453B8000, 0x42A6AAAB, 0x457A0000, 0x42A6AAAB, 0x459C4000, 0x42A6AAAB };
+#include "game/speed_curves.h"
 
-class clSceneInterface {
-public:
-    virtual ~clSceneInterface() {}
-    virtual void Release() = 0;
-    virtual void Update() = 0;
-    virtual void Draw() = 0;
-    unsigned char done;
-    unsigned char pad5[3]; /* tail padding, named so a derived class cannot use it */
-    clSceneInterface() { done = 0; }
-};
+#define CLSCENEINTERFACE_WEAK_TABLE
+#include "game/types/clSceneInterface.h"
 
 #include "game/types/clYTaskInterface.h"
 
@@ -96,15 +74,16 @@ public:
  * units), and the model page's parts. */
 #define CLCSPARTS_INLINE_SLOTS
 #include "game/types/clCSPartsInerface.h"
-struct clCSResultGP : clCTaskInterface { char bytes[0x78 - 0x10]; clCSResultGP(int, int); virtual void Finish(); virtual void Update(); virtual void Draw(); };
-struct clCSResultTA : clCTaskInterface { char bytes[0x7c - 0x10]; clCSResultTA(int, int); virtual void Finish(); virtual void Update(); virtual void Draw(); };
-struct clCSResultChallenge : clCTaskInterface { char bytes[0xa0 - 0x10]; clCSResultChallenge(int, unsigned char, int, int); virtual void Finish(); virtual void Update(); virtual void Draw(); };
+#include "game/types/clCSResultGP.h"
+#include "game/types/clCSResultTA.h"
+#include "game/types/clCSResultChallenge.h"
 #include "game/types/clCSPartsChallenge.h"
-struct clCSPartsYNWindow : clCSPartsInerface { char bytes[0x84 - 0x18]; clCSPartsYNWindow(int); };
+#include "game/types/clCSPartsYNWindow.h"
 #include "game/types/clCSPartsMsgWindow.h"
-struct clCSPartsTARanking : clCSPartsInerface { char bytes[0xd0 - 0x18]; clCSPartsTARanking(int, int, int); };
+#include "game/types/clCSPartsTARanking.h"
 
 #include "game/types/clCSModel.h"
+#include "game/SpriteHandle.h"
 struct ParamValues { float v[7]; };
 struct ParamPair {
     int a, b;
@@ -123,16 +102,16 @@ struct TitlePreview {
     virtual void Update();
     virtual void Draw();
 };
-extern "C" TitlePreview *clTitleDisp2_Create(void *);
+extern "C" TitlePreview *clTitleDisp2_Create(int layer);
 
 /* Sprite/sound id viewer (scene 3). */
 class clCSPartsSpriteTest : public clCTaskInterface {
 public:
     unsigned char quit;
-    void *text;
+    int layer; /* sprite layer the test screens draw to */
     int soundId;
     int repeat;
-    clCSPartsSpriteTest() : clCTaskInterface(0) { quit = 0; text = 0; soundId = 0x32e; repeat = 0; SpriteHandle_ResetAll(); }
+    clCSPartsSpriteTest() : clCTaskInterface(0) { quit = 0; layer = 0; soundId = 0x32e; repeat = 0; SpriteHandle_ResetAll(); }
     virtual void Finish() { delete this; }
     virtual ~clCSPartsSpriteTest() { SpriteHandle_ResetAll(); }
     virtual void Update() {
@@ -158,8 +137,8 @@ public:
         if (soundId <= -1) soundId = 0x2aff;
         if (soundId >= 0x2b00) soundId = 0;
         if (old != soundId) ReleaseResource(old);
-        Draw2D_Sprite(text, 320.0f, 240.0f, soundId, 0);
-        Draw2D_TextF0(text, "スプライトID %04d", 20.0f, 20.0f, soundId);
+        Draw2D_Sprite(layer, 320.0f, 240.0f, soundId, 0);
+        Draw2D_TextF0(layer, 20.0f, 20.0f, "スプライトID %04d", soundId);
     }
     virtual void Draw() {}
 };
@@ -167,7 +146,7 @@ public:
 /* Title preview: character, title and variant (scene 4). */
 class clCSPartsTitleTest : public clCTaskInterface {
 public:
-    void *text;
+    int layer; /* sprite layer the test screens draw to */
     int cursor;
     int repeat;
     int character;
@@ -175,7 +154,7 @@ public:
     int variant;
     TitlePreview *preview;
     clCSPartsTitleTest() : clCTaskInterface(0) {
-        text = 0; cursor = 0; repeat = 0; character = 0; title = 0; variant = 0; preview = 0;
+        layer = 0; cursor = 0; repeat = 0; character = 0; title = 0; variant = 0; preview = 0;
         SpriteHandle_ResetAll();
         clTitleDisp2_Load();
     }
@@ -220,15 +199,15 @@ public:
                 break;
             }
         }
-        Draw2D_TextF1(text, "＞", 20.0f, 24.0f * cursor + 140.0f);
-        Draw2D_TextF1(text, "ＣＨＡＲＡ ： %s", 40.0f, 140.0f, Chara_GetName(character, -1));
-        Draw2D_TextF1(text, "ＴＩＴＬＥ ： %d", 40.0f, 164.0f, title);
-        Draw2D_TextF1(text, "ＰＡＲＡＭ ： %d", 40.0f, 188.0f, variant);
+        Draw2D_TextF1(layer, 20.0f, 24.0f * cursor + 140.0f, "＞");
+        Draw2D_TextF1(layer, 40.0f, 140.0f, "ＣＨＡＲＡ ： %s", Chara_GetName(character, -1));
+        Draw2D_TextF1(layer, 40.0f, 164.0f, "ＴＩＴＬＥ ： %d", title);
+        Draw2D_TextF1(layer, 40.0f, 188.0f, "ＰＡＲＡＭ ： %d", variant);
         void *db;
         if ((db = g_rankLog) == 0) db = 0;
         if (db) {
             char *name = get_title_name(db, title, variant, character, 0);
-            Draw2D_TextF1(text, "称号「 %s 」", 40.0f, 236.0f, name);
+            Draw2D_TextF1(layer, 40.0f, 236.0f, "称号「 %s 」", name);
         }
         if (changed) {
             if (preview) {
@@ -240,7 +219,7 @@ public:
             g_playerData.variant = character;
             g_playerData.title = title;
             g_playerData.titleParam = variant;
-            preview = clTitleDisp2_Create(text);
+            preview = clTitleDisp2_Create(layer);
             if (!preview) return;
         }
         preview->Update();
@@ -257,7 +236,7 @@ public:
 class clCSPartsGetItemTest : public clCTaskInterface {
 public:
     unsigned char quit;
-    void *text;
+    int layer; /* sprite layer the test screens draw to */
     int item;
     clCSModel *model;
     int repeat;
@@ -266,7 +245,7 @@ public:
     ParamEntry *table;
     clCSPartsGetItemTest() : clCTaskInterface(0) {
         PreviewModel_InitLists();
-        quit = 0; text = 0; item = 1; model = 0;
+        quit = 0; layer = 0; item = 1; model = 0;
         table = (ParamEntry *)AllocArray(0x1e4c);
         cursor = 0; editRepeat = 0;
         for (int i = 0; i < 277; i++) table[i] = *Item_GetDisplayXform(i);
@@ -289,7 +268,7 @@ public:
         ParamValues *p;
         int next;
         int tier;
-        int fieldC;
+        int overlay;
         int icon8;
         int iconC;
         float *params;
@@ -366,37 +345,37 @@ public:
             clCSModel_SetRotation(model, 0.017453292f * p->v[3], 0.017453292f * p->v[4], 0.017453292f * p->v[5]);
             float scale = 0.02f * p->v[6];
             clCSModel_SetScale(model, scale, scale, scale);
-            Draw2D_TextF1(text, ">", 70.0f, 24.0f * (cursor + 1) + 50.0f);
-            Draw2D_TextF1(text, "アイテムＮＯ %03d", 100.0f, 50.0f, item);
-            Draw2D_TextF1(text, "ＴＸ：%f", 100.0f, 74.0f, p->v[0]);
-            Draw2D_TextF1(text, "ＴＹ：%f", 100.0f, 98.0f, p->v[1]);
-            Draw2D_TextF1(text, "ＴＺ：%f", 100.0f, 122.0f, p->v[2]);
-            Draw2D_TextF1(text, "ＲＸ：%f", 100.0f, 146.0f, p->v[3]);
-            Draw2D_TextF1(text, "ＲＹ：%f", 100.0f, 170.0f, p->v[4]);
-            Draw2D_TextF1(text, "ＲＺ：%f", 100.0f, 194.0f, p->v[5]);
-            Draw2D_TextF1(text, "Ｓ　：%f", 100.0f, 218.0f, p->v[6]);
-            tier = Item_GetDescriptorField8(item);
-            fieldC = Item_GetDescriptorFieldC(item);
+            Draw2D_TextF1(layer, 70.0f, 24.0f * (cursor + 1) + 50.0f, ">");
+            Draw2D_TextF1(layer, 100.0f, 50.0f, "アイテムＮＯ %03d", item);
+            Draw2D_TextF1(layer, 100.0f, 74.0f, "ＴＸ：%f", p->v[0]);
+            Draw2D_TextF1(layer, 100.0f, 98.0f, "ＴＹ：%f", p->v[1]);
+            Draw2D_TextF1(layer, 100.0f, 122.0f, "ＴＺ：%f", p->v[2]);
+            Draw2D_TextF1(layer, 100.0f, 146.0f, "ＲＸ：%f", p->v[3]);
+            Draw2D_TextF1(layer, 100.0f, 170.0f, "ＲＹ：%f", p->v[4]);
+            Draw2D_TextF1(layer, 100.0f, 194.0f, "ＲＺ：%f", p->v[5]);
+            Draw2D_TextF1(layer, 100.0f, 218.0f, "Ｓ　：%f", p->v[6]);
+            tier = Item_GetTier(item);
+            overlay = Item_GetOverlayIcon(item);
             if (tier < 0) icon8 = -1;
             else icon8 = tier + 0x503;
-            iconC = fieldC < 0 ? -1 : fieldC + 0x4f3;
+            iconC = overlay < 0 ? -1 : overlay + 0x4f3;
             params = ItemClass_GetColor(tier);
-            Draw2D_SpriteScaledRGBA(text, 320.0f, 373.0f, 1.1f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0x8c7, 0);
-            Draw2D_SpriteRGBA(text, 114.0f, 373.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0x8c9, 0);
+            Draw2D_SpriteScaledRGBA(layer, 320.0f, 373.0f, 1.1f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0x8c7, 0);
+            Draw2D_SpriteRGBA(layer, 114.0f, 373.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0x8c9, 0);
             int icon = Cup_GetModelResource(g_cupId, 0);
-            Draw2D_SpriteRGBA((char *)text + 1, 114.0f, 418.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon, 0);
-            Draw2D_SpriteRGBA(text, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon8, 0);
-            Draw2D_SpriteRGBA(text, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, iconC, 0);
-            icon = Item_GetDescriptorField0(item, 0);
-            Draw2D_SpriteRGBA(text, 377.0f, 395.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon, 0);
-            Draw2D_TextF1RGBA(text, "新しいアイテムを獲得しました！！", 206.0f, 319.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+            Draw2D_SpriteRGBA(layer + 1, 114.0f, 418.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon, 0);
+            Draw2D_SpriteRGBA(layer, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon8, 0);
+            Draw2D_SpriteRGBA(layer, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, iconC, 0);
+            icon = Item_GetIconSprite(item, 0);
+            Draw2D_SpriteRGBA(layer, 377.0f, 395.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon, 0);
+            Draw2D_TextF1RGBA(layer, 206.0f, 319.0f, 1.0f, 1.0f, 1.0f, 1.0f, "新しいアイテムを獲得しました！！");
             if (params) {
                 char *name = Item_GetLocalizedName(item);
-                Draw2D_TextF1ScaledRGBA(text, name, 224.0f, 362.0f, 0.66f, 0.66f, params[0], params[1], params[2], params[3]);
+                Draw2D_TextF1ScaledRGBA(layer, 224.0f, 362.0f, 0.66f, 0.66f, params[0], params[1], params[2], params[3], name);
             }
-            Draw2D_TextF0RGBA(text, Item_GetLocalizedVariantText(item, 0), 416.0f, 362.0f, 1.0f, 1.0f, 1.0f, 1.0f);
-            Draw2D_TextF0RGBA(text, Item_GetLocalizedVariantText(item, 1), 416.0f, 382.0f, 1.0f, 1.0f, 1.0f, 1.0f);
-            Draw2D_TextF0RGBA(text, Item_GetLocalizedVariantText(item, 2), 416.0f, 402.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+            Draw2D_TextF0RGBA(layer, 416.0f, 362.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 0));
+            Draw2D_TextF0RGBA(layer, 416.0f, 382.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 1));
+            Draw2D_TextF0RGBA(layer, 416.0f, 402.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 2));
             clCSModel_SetAlpha(model, 1.0f);
             PreviewModel_Queue(model, 0);
         }
@@ -408,11 +387,11 @@ public:
 class clCSPartsRankTest : public clCTaskInterface {
 public:
     unsigned char quit;
-    void *text;
+    int layer; /* sprite layer the test screens draw to */
     int titleId;
     int variant;
     int repeat;
-    clCSPartsRankTest() : clCTaskInterface(0) { quit = 0; text = 0; titleId = 0; variant = 0; repeat = 0; SpriteHandle_ResetAll(); }
+    clCSPartsRankTest() : clCTaskInterface(0) { quit = 0; layer = 0; titleId = 0; variant = 0; repeat = 0; SpriteHandle_ResetAll(); }
     virtual void Finish() { delete this; }
     virtual ~clCSPartsRankTest() { SpriteHandle_ResetAll(); }
     virtual void Update() {
@@ -465,7 +444,7 @@ public:
             db = 0;
         }
         if (db) {
-            Draw2D_TextF1(text, get_title_name(db, titleId, variant, 0, 0), 20.0f, 20.0f);
+            Draw2D_TextF1(layer, 20.0f, 20.0f, get_title_name(db, titleId, variant, 0, 0));
         }
     }
     virtual void Draw() {}
@@ -516,7 +495,7 @@ public:
     clCTaskInterface *panel;
     clCSSceneTest(unsigned int id, unsigned int value);
     virtual ~clCSSceneTest();
-    virtual void Release();
+    virtual void Destroy();
     virtual void Update();
     virtual void Draw();
 };
@@ -525,7 +504,7 @@ extern "C" clCSSceneTest *clCSSceneTest_Create(unsigned int id, unsigned int val
     return new clCSSceneTest(id, value);
 }
 
-void clCSSceneTest::Release() {
+void clCSSceneTest::Destroy() {
     delete this;
 }
 
@@ -539,7 +518,7 @@ clCSSceneTest::clCSSceneTest(unsigned int id, unsigned int value) {
         panel = new clCSResultGP(0, 0);
         break;
     case 1:
-        TaRecord_InsertResult(&g_playerData, 0, 0, 0, g_characterId, lbl_806D8918);
+        TaRecord_InsertResult(&g_playerData, 0, 0, 0, g_characterId, 0.0f);
         panel = new clCSResultTA(0, 0);
         break;
     case 2:

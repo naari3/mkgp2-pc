@@ -8,8 +8,8 @@ struct clNormal3D;
 #ifdef __cplusplus
 extern "C" {
 #endif
-int clNormal3D_SetScale(struct clNormal3D *, float, struct clNormal3D *, float, float, float);
-int Object_SetField14_IfValid(struct clNormal3D *, float);
+int clNormal3D_SetAnimLoop(struct clNormal3D *, float, struct clNormal3D *, float, float, float);
+int Object_SetAnimSpeed(struct clNormal3D *, float);
 #ifdef __cplusplus
 }
 #endif
@@ -23,6 +23,11 @@ static inline float SpriteSlot_GetFrame(SpriteSlot *slot)
 {
     SpriteAnimEntry *e = SpriteSlot_GetAnim(slot);
     return e->start + slot->frame;
+}
+
+static void SpriteSlot_ClearField14(SpriteSlot *slot)
+{
+    Object_SetAnimSpeed((struct clNormal3D *)slot->object, 0.0f);
 }
 
 static inline void SpriteSlot_SetAnimFrame(SpriteSlot *slot, signed char anim, float frame)
@@ -39,9 +44,9 @@ static inline void SpriteSlot_SetAnimFrame(SpriteSlot *slot, signed char anim, f
     }
     slot->state = 0;
     slot->frame = t - g_itemDescriptorTable[slot->cls].anims[slot->anim].start;
-    clNormal3D_SetScale((struct clNormal3D *)slot->object, SpriteSlot_GetFrame(slot), 0, 1.0f, 0.0f,
+    clNormal3D_SetAnimLoop((struct clNormal3D *)slot->object, SpriteSlot_GetFrame(slot), 0, 1.0f, 0.0f,
                         0.0f);
-    Object_SetField14_IfValid((struct clNormal3D *)slot->object, 0.0f);
+    SpriteSlot_ClearField14(slot);
 }
 
 #endif /* GAME_SPRITESLOTANIM_H */

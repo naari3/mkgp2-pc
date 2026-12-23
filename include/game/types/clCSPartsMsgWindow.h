@@ -1,12 +1,7 @@
 #ifndef GAME_TYPES_CSCSPARTSMSGWINDOW_H
 #define GAME_TYPES_CSCSPARTSMSGWINDOW_H
 #include "game/CSParts.h"
-struct SpriteAnim {
-    void *data;
-    int f4;
-    int f8;
-    SpriteAnim(int a);
-};
+#include "game/types/MnPromptPair.h"
 
 
 struct clCSPartsMsgWindow : clCSPartsInerface {
@@ -17,14 +12,16 @@ struct clCSPartsMsgWindow : clCSPartsInerface {
     float px2, py2;
     float sx2, sy2;
     float fade;
-    SpriteAnim *anim;
+    MnPromptPair *prompts;  /* pedal and wheel prompts */
 
     clCSPartsMsgWindow();
     virtual ~clCSPartsMsgWindow();
     virtual void Update();
     virtual void Draw();
     virtual void Render();
-    virtual void m20();
+    /* Called from Draw after the window sprite: draws the message itself
+     * (empty here; clCSPartsAppearGhost puts its icon and two text lines). */
+    virtual void DrawMessage();
     void Print(float x, float y, float w, float h, float r, float g, float b, float a, const char *fmt, ...);
     void Put(int id, int flag, float x, float y, float w, float h, float r, float g, float b, float a);
 };

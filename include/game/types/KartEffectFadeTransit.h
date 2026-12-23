@@ -1,18 +1,27 @@
 #ifndef GAME_TYPES_KARTEFFECTFADETRANSIT_H
 #define GAME_TYPES_KARTEFFECTFADETRANSIT_H
 
-/* Merged from 3 per-TU views by tools/struct_merge.py: members are
- * the ones some TU accesses; the size is the largest any view declared. */
+/* A kart's speed boost (SpeedBoost_Apply starts it, KartEffectFadeTransit_Tick
+ * runs it down and puts the kart back in speed class 0). */
 typedef struct KartEffectFadeTransit KartEffectFadeTransit;
+struct KartMovement;
+#ifdef __cplusplus
+struct TornadoEffect;
+struct PlayCamera;
+#endif
 struct KartEffectFadeTransit {
-    /* 0x000 */ unsigned char active;
+#ifdef __cplusplus
+    KartEffectFadeTransit(struct KartMovement *, struct TornadoEffect *, struct PlayCamera *, unsigned char);
+    ~KartEffectFadeTransit();
+#endif
+    /* 0x000 */ unsigned char isPlayer;  /* also shakes the camera */
     /* 0x001 */ unsigned char pad_001[0x3];
-    /* 0x004 */ void *owner;
-    /* 0x008 */ void *effect;  /* also: kartBody */
-    /* 0x00C */ void *camera;  /* also: shadowBillboard */
-    /* 0x010 */ float value;
-    /* 0x014 */ float target;
-    /* 0x018 */ unsigned int timer;
+    /* 0x004 */ struct KartMovement *kart;
+    /* 0x008 */ void *body;
+    /* 0x00C */ void *shadow;    /* ShadowBillboard */
+    /* 0x010 */ float duration;  /* seconds */
+    /* 0x014 */ float elapsed;
+    /* 0x018 */ int level;       /* speed class while boosted, 0 = idle */
 };
 
 #endif /* GAME_TYPES_KARTEFFECTFADETRANSIT_H */

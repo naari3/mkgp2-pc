@@ -1,21 +1,21 @@
 #include "game/types/c_region.h"
+#include "game/GameIds.h"
 C_REGION_BEGIN
 /* Tachometer_Init @ 0x800AB77C (size 0x1DC): C++ island. The three ResCtrl
- * locals have an empty inline dtor (dtor_80082960), which gives the extab
+ * locals have an empty inline dtor (__dt__7ResCtrlFv), which gives the extab
  * its destroy-local actions. */
 
 extern void PreloadResource(int id);
-extern unsigned int g_ccClass;
-extern int Tachometer_Init_bss_806D145C;
+#include "game/clGame.h"
+extern int g_tachometer_ccOffset;
 extern const float lbl_806D4E78;
 extern const float lbl_806D4E7C;
 extern const float lbl_806D4E80;
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
-#define TACH_IDX (*(unsigned char *)&Tachometer_bss_806D1459)
-typedef struct TachResTable { int body[4]; int needle[4]; char pad20[0xE0 - 0x20]; int digit[4]; } TachResTable;
-#define TACH_RES (*(TachResTable *)Tachometer_data_80411E20)
-#define TACH_ZERO (*(const float *)&lbl_806D4E68)
+#define TACH_IDX g_tachUnit
+extern const float lbl_806D4E68;
+#define TACH_ZERO lbl_806D4E68
 
 C_REGION_END
 #pragma cplusplus on
@@ -34,42 +34,42 @@ extern "C" int Tachometer_Init(void)
         return 0;
     }
     g_tachometer_isInitialized = 1;
-    TACH_IDX = g_backupData.b26;
-    Tachometer_Init_bss_806D145C = (g_ccClass == 0) ? 0 : 6;
+    TACH_IDX = g_backupData.speedKmh;
+    g_tachometer_ccOffset = (g_ccClass == CCCLASS_50) ? 0 : 6;
     g_tachometer_coinTier = 0;
     g_tachometer_coinCount = 0;
-    *(float *)&FLOAT_806d1468 = TACH_ZERO;
-    *(float *)&FLOAT_806d146c = TACH_ZERO;
-    *(float *)&g_tachometer_maxDisplaySpeed = lbl_806D4E78;
+    *(float *)&g_tachometer_offsetX = TACH_ZERO;
+    *(float *)&g_tachometer_offsetY = TACH_ZERO;
+    g_tachometer_maxDisplaySpeed = lbl_806D4E78;
     *(float *)&g_tachometer_displaySpeed = TACH_ZERO;
-    *(float *)&FLOAT_806d1474 = TACH_ZERO;
-    *(float *)&FLOAT_806cf25c = lbl_806D4E7C;
+    *(float *)&g_tachometer_slideX = TACH_ZERO;
+    g_tachometer_maxSpeedRef = lbl_806D4E7C;
     Tachometer_UpdateDisplaySpeed(TACH_ZERO, lbl_806D4E80);
-    PreloadResource(TACH_RES.body[TACH_IDX]);
-    needle = TACH_RES.needle;
+    PreloadResource(g_tachGlyphRes[0][TACH_IDX]);
+    needle = g_tachGlyphRes[2];
     PreloadResource(needle[TACH_IDX]);
-    digit = TACH_RES.digit;
+    digit = g_tachGlyphRes[28];
     PreloadResource(digit[TACH_IDX]);
     {
         ResCtrl rc;
-        rc.resId = TACH_RES.body[TACH_IDX];
-        Tachometer_bss_805D3320[1] = (unsigned int)SpriteHandle_CreateDefault(&rc, 4);
+        rc.resId = g_tachGlyphRes[0][TACH_IDX];
+        g_tachSprites[1] = (unsigned int)SpriteHandle_CreateDefault(&rc, 4);
     }
     {
         ResCtrl rc;
         rc.resId = needle[TACH_IDX];
-        Tachometer_bss_805D3320[0] = (unsigned int)SpriteHandle_CreateDefault(&rc, 4);
+        g_tachSprites[0] = (unsigned int)SpriteHandle_CreateDefault(&rc, 4);
     }
     {
         ResCtrl rc;
         rc.resId = digit[TACH_IDX];
         for (i = 2; i < 5; i++) {
-            Tachometer_bss_805D3320[i] = (unsigned int)SpriteHandle_CreateDefault(&rc, 4);
+            g_tachSprites[i] = (unsigned int)SpriteHandle_CreateDefault(&rc, 4);
         }
     }
     for (i = 0; i < 5; i++) {
-        SpriteHandle_SetActiveFlag(Tachometer_bss_805D3320[i], 0);
-        SpriteHandle_RecomputeCull(Tachometer_bss_805D3320[i]);
+        SpriteHandle_SetActiveFlag(g_tachSprites[i], 0);
+        SpriteHandle_RecomputeCull(g_tachSprites[i]);
     }
     return 1;
 }

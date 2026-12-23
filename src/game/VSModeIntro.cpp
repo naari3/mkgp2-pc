@@ -5,10 +5,9 @@
  * -inline deferred the functions are written in reverse .text order. */
 
 extern "C" {
-void SetCourseParams(int course, int type, int param3, int flag);
-void RaceSlot_InitSlot(int a, int b, int c, int d, int e);
-int WrapInRange(int v, int lo, int hi);
-void OverlayText(int a, int b, int line, const char *fmt, ...);
+#include "game/clGame.h"
+#include "game/WrapInRange.h"
+#include "game/Profiler.h"
 }
 
 #include "game/types/InputPlayer.h"

@@ -1,12 +1,15 @@
+#include "game/objtable/ZoneTable.h"
 /* clGameMain: the race game mode job (clJobRunner) and the race scene globals
  * around it. One original translation unit (0x800A07B4..0x800A0BE8): the
  * five former units GameModeBase_FrameUpdate2.cpp, GameModeBase.cpp,
  * GameMode_DispatchSceneInit.c, CarObjects_FindByEventType.c,
  * RaceScene_PlayerSlots.c, CourseData_GetDefaultPathKey_Safe.c and
  * CourseData.c, in address order (normal mode). It owns the built-in light
- * GetCourseDataPtr() returns, the clGameMain __vt__9clCGameKP and the per-player slot
- * tables. kRaceParamsTable comes right after the __vt__9clCGameKP in .data, so it is
- * not this unit's (RaceScene_RenderPass.cpp, the next unit, reads it). */
+ * GetCourseDataPtr() returns, the clGameMain vtable and the per-player slot
+ * tables. kRaceParamsTable comes right after the vtable in .data, so it is
+ * not this unit's (RaceScene_RenderPass.cpp, the next unit, defines it). */
+#include "game/sprite/Sprite.h"
+#include "game/GameIds.h"
 #include "game/types/size_t.h"
 #include "game/singleton.h"
 #include "game/GameModeBase_private.h"
@@ -14,9 +17,10 @@
 #include "game/types/hsd_desc.h"
 #include "game/types/KartDriver.h"
 
-void *operator new(size_t);
-void operator delete(void *);
 
+/* The race world (clGameWorld) seen through its vtable: Destroy is the
+ * deleting destructor. A delete on a clGameWorld * here emits clGameWorld's
+ * weak destructor and a second null test, which the target does not have. */
 struct Scene {
     virtual void Destroy(int);
     virtual int Update();
@@ -27,41 +31,34 @@ struct GMPlayerRecord;
 
 extern "C" {
 extern void CardRegister_Session_Tick(void);
-extern void SprSlot_ClearAll(void);
 extern void RankLog_UpdatePerFrame(void *);
 extern void *g_rankLog;
-extern int g_objCollChecker;
-extern void Backup_PublishShadowCopy_Inline(void);
-extern void fn_80190660(void);
+struct clObjCollChecker *g_objCollChecker;
+#include "game/Backup.h"
 extern void HSD_FObjForceLinearInterp(int);
-extern GameModePlayerData g_playerData;
-extern int g_cupId;
-extern int g_gameMode;
-extern int lbl_806D134C;
-extern int lbl_806D1350;
-extern void RoundResult_Destroy(void);
-extern void RoundResult_GetInstance(void);
-extern void *fn_80124DF8(void);
+extern PlayerData g_playerData;
+extern int g_tamagoPickCursor;
+extern int g_vsSharedSeed;
+#include "game/types/RoundResult.h"
+extern void *ChallengeDemo_Create(void);
 extern void RankLog_InitStartRace(GMPlayerRecord *rec);
 extern void PlayerData_RefreshDerivedStats(GMPlayerRecord *rec);
 extern void card_force_backup_now(void);
-extern void *DrawManager_GetOrCreate(void);
+#include "game/clDrawManager.h"
 extern void PlayStats_AccumulateCcClassPlay(void);
-extern void PlayStats_AccumulatePlayTime(int);
-extern void fn_80190720(void);
-extern KartDriver *CarObject_GetRenderObj(void *);
-extern void *g_courseData;
+#include "game/PlayStats.h"
+#include "game/PathCursor.h"
 extern void *CourseData_GetDefaultPathKey(void *);
 }
 
-extern Scene *g_drawManager;
+#include "game/types/clDrawManager.h"
 
 /* The built-in light GetCourseDataPtr() returns and HSD_LObjLoadDesc() reads:
  * an HSD_WObjDesc for its position and an HSD_LightDesc (layouts as in
  * libs/melee/src/sysdolphin/baselib/wobj.h and lobj.h). flags 0x000D with
  * attnflags 0; the union member is the pointer to the shininess float. */
-float data_8040E780_data_806CF168 = 16.0f;
-BuiltinWObjDesc data_8040E780_data_8040E780 = {
+float g_courseLightShininess = 16.0f;
+BuiltinWObjDesc g_courseLightWObj = {
     0, { 0.0f, 1e+04f, 0.0f }, 0
 };
 BuiltinLightDesc g_courseDataInstance = {
@@ -70,16 +67,18 @@ BuiltinLightDesc g_courseDataInstance = {
     0x000D,
     0,
     { 0x7F, 0x7F, 0x7F, 0x00 },
-    &data_8040E780_data_8040E780,
+    &g_courseLightWObj,
     0,
-    (void *)&data_8040E780_data_806CF168
+    (void *)&g_courseLightShininess
 };
 int g_raceResultCode = -2;
 int g_sceneTransitionTimer = -1;
 
-struct GMBtMode { unsigned char opaque[0x38]; GMBtMode(); };
-struct GMTaMode { unsigned char opaque[0x40]; GMTaMode(); };
-struct GMRaceScene { unsigned char opaque[0x40]; GMRaceScene(); };
+#include "game/types/clGameBattle.h"
+#include "game/types/clGameTimeAttack.h"
+#include "game/types/clGameSingle.h"
+#include "game/auto_ONKARTHIT_block.h"
+#include "game/clGame.h"
 
 class clGameMain : public clJobRunner {
 public:
@@ -92,15 +91,15 @@ public:
         PlayStats_AccumulateCcClassPlay();
         PlayStats_AccumulatePlayTime(0);
         Backup_PublishShadowCopy_Inline();
-        fn_80190720();
-        lbl_806D134C = 0;
-        lbl_806D1350 = 0;
-        if (g_gameMode == 2) {
-            scene = (Scene *)new GMBtMode;
-        } else if (g_gameMode == 1) {
-            scene = (Scene *)new GMTaMode;
+        ZoneTable_Create();
+        g_tamagoPickCursor = 0;
+        g_vsSharedSeed = 0;
+        if (g_gameMode == GAMEMODE_VS) {
+            scene = (Scene *)new clGameBattle;
+        } else if (g_gameMode == GAMEMODE_TA) {
+            scene = (Scene *)new clGameTimeAttack;
         } else {
-            scene = (Scene *)new GMRaceScene;
+            scene = (Scene *)new clGameSingle;
         }
     }
     virtual int Update();
@@ -141,14 +140,12 @@ clGameMain::~clGameMain() {
     }
     scene = 0;
     g_objCollChecker = 0;
-    fn_80190660();
+    ZoneTable_Destroy();
     Backup_PublishShadowCopy_Inline();
-    if (g_drawManager != 0) {
-        g_drawManager->Destroy(1);
-    }
+    delete g_drawManager;
     g_drawManager = 0;
     HSD_FObjForceLinearInterp(0);
-    g_playerData.DecrementRemaining();
+    PlayerData_UsePlay(&g_playerData);
 }
 
 
@@ -162,15 +159,15 @@ extern "C" void *GameMode_DispatchSceneInit(void) {
     RoundResult_Destroy();
     RoundResult_GetInstance();
     switch (g_cupId) {
-    case 9:
-    case 10:
-    case 11:
-    case 12:
-    case 13:
-    case 14:
-    case 15:
-    case 16:
-        return fn_80124DF8();
+    case CUP_MR_CHALLENGE:
+    case CUP_DK_CHALLENGE:
+    case CUP_WC_CHALLENGE:
+    case CUP_PC_CHALLENGE:
+    case CUP_KP_CHALLENGE:
+    case CUP_RB_CHALLENGE:
+    case CUP_YI_CHALLENGE:
+    case CUP_DN_CHALLENGE:
+        return ChallengeDemo_Create();
     }
     rec = SINGLETON_INSTANCE((GMPlayerRecord *)g_rankLog);
     if (rec != 0) {
@@ -185,7 +182,7 @@ extern "C" void *GameMode_DispatchSceneInit(void) {
 extern "C" {
 void *g_carObjects[4];
 void *g_itemSelects[4];
-int RaceScene_PlayerSlots_bss_805D2B00[4];
+int g_carPathIds[4];
 }
 
 extern "C" KartDriver *CarObjects_FindByEventType(int type, int *outIndex) {
@@ -197,7 +194,7 @@ extern "C" KartDriver *CarObjects_FindByEventType(int type, int *outIndex) {
 
             if (type == render->slot) {
                 if (outIndex != 0) {
-                    *outIndex = RaceScene_PlayerSlots_bss_805D2B00[i];
+                    *outIndex = g_carPathIds[i];
                 }
                 return render;
             }
@@ -222,7 +219,7 @@ extern "C" void RaceScene_ClearPlayerSlotPointers(void) {
     for (i = 0; i < 4; i++) {
         g_carObjects[i] = 0;
         g_itemSelects[i] = 0;
-        RaceScene_PlayerSlots_bss_805D2B00[i] = 0;
+        g_carPathIds[i] = 0;
     }
 }
 

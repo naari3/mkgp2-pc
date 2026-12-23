@@ -28,7 +28,7 @@
 
 /* the game's backup settings and its flow dispatcher (FlowDispatcher_private.h) */
 extern unsigned char g_backupData[];
-extern void* FlowDispatcher_Create_bss_806D0F80;
+extern void* g_flowDispatcher;
 #define DEBUG_DISPLAY_BYTE 0x2A
 #define DISPATCHER_OVERLAY 5 /* int index of FlowDispatcher::overlay */
 #define OVERLAY_PAGES 14
@@ -58,7 +58,7 @@ void mkgp2pc_debug_frame(void) {
 }
 
 void mkgp2pc_debug_page(int step) {
-  int* dispatcher = (int*)FlowDispatcher_Create_bss_806D0F80;
+  int* dispatcher = (int*)g_flowDispatcher;
   if (dispatcher == NULL) {
     return;
   }

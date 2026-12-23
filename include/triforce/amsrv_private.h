@@ -5,13 +5,7 @@
 #include <dolphin.h>
 #include <string.h>
 
-typedef struct NetPacket {
-    /* 0x00 */ u8 id;
-    /* 0x01 */ u8 sub;
-    /* 0x02 */ u16 flags;
-    /* 0x04 */ u32 result;
-    /* 0x08 */ u32 arg[6];
-} NetPacket;
+#include "triforce/net_packet.h"
 
 typedef struct NetLinkA {
     /* 0x00 */ u32 cfg[6];
@@ -29,12 +23,12 @@ typedef struct NetLinkA {
 typedef struct NetLinkB {
     /* 0x00 */ u32 cfg0;
     /* 0x04 */ u32 cfg1;
-    /* 0x08 */ u32 unk08;
+    /* 0x08 */ u32 pad08;
     /* 0x0C */ u32 cfg2;
     /* 0x10 */ u32 cfg3;
     /* 0x14 */ OSSemaphore sem;
     /* 0x20 */ s32 ready;
-    /* 0x24 */ u32 unk24[2];
+    /* 0x24 */ u32 pad24[2];
     /* 0x2C */ u32 cfg0b;
     /* 0x30 */ u8 pad30[0x10];
 } NetLinkB;
@@ -43,7 +37,7 @@ extern NetPacket* NetChan_TxPacketByIndex(u8 ch);
 extern NetPacket* NetChan_RxPacketByIndex(u8 ch);
 extern s32 NetChan_Reply(u8 ch);
 extern u32* Net_GetResetState(void);
-extern s32 fn_8028F45C(void);
+extern s32 NetSys_Request106(void);
 
 #define BSWAP16(v) ((((v) << 8) & 0xFF00) | (((v) >> 8) & 0xFF))
 #define BSWAP32(v) (((v) << 24) | (((v) << 8) & 0xFF0000) | (((v) >> 8) & 0xFF00) | ((v) >> 24))

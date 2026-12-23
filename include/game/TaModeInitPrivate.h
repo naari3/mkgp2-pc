@@ -1,112 +1,62 @@
 #ifndef GAME_TA_MODE_INIT_PRIVATE_H
 #define GAME_TA_MODE_INIT_PRIVATE_H
+
+#include "game/voice/RaceVoice.h"
 #include "game/types/PlayerData.h"
 #include "game/types/size_t.h"
+extern "C++" {
 void *operator new(size_t);
 void operator delete(void *);
+}
 #include "game/types/RaceParams.h"
 
-struct GameModeBase {
-    GameModeBase() {}
-    virtual ~GameModeBase() {}
-#ifdef __MWERKS__
-    /* The base __vt__9clCGameKP is owned by the VS mode unit. A key function declared
-     * out of line prevents CodeWarrior from appending a weak copy here. */
-    virtual int FrameUpdate();
-#else
-    virtual int FrameUpdate() = 0;
-#endif
-    virtual void Render() = 0;
-};
+#define CLGAMEWORLD_VTABLE_ELSEWHERE
+#include "game/types/clGameWorld.h"
 
-#include "game/types/EnvironmentMgr.h"
+#include "game/types/CourseEnvironment.h"
 
 #include "game/types/clShadow.h"
 
-struct CarObject {
-    unsigned char data[0x118];
-    CarObject (int displayIdx, int charId, float x, float y, float yaw, int ccClass, int variant, int human, int team, int local, int ghost);
-};
+#include "game/types/CarObject.h"
 
 #include "game/types/PathManager.h"
 
-struct LakituStart {
-    unsigned char data[0x58];
-    LakituStart(const char *name, int slot, float x, float y, float z);
-};
+#include "game/types/LakituStart.h"
 
 #include "game/types/clCamera.h"
 
-struct JyugemuFlag {
-    unsigned char data[0xC];
-    JyugemuFlag(clCamera *scene);
-};
+#include "game/types/JyugemuFlag.h"
 
 #include "game/types/JyugemuReverseFlag.h"
 
 #include "game/types/FinalLapBanner.h"
 
-#include "game/types/ObjCollChecker.h"
-
+#include "game/types/clObjCollChecker.h"
 
 #include "game/types/ItemSelect.h"
 
-struct WeatherSystem {
-    unsigned char data[0x1B4];
-    WeatherSystem(int flag);
-};
+#include "game/types/WeatherSystem.h"
 
 #include "game/types/RaceHud.h"
 
-#include "game/types/SceneOverlay.h"
+#include "game/types/ItemShowcase.h"
 
-struct TaMode : GameModeBase {
-    LakituStart *lakitu;           /* 0x04 */
-    JyugemuFlag *jyugemuFlag;      /* 0x08 */
-    JyugemuReverseFlag *jyugemuReverse; /* 0x0C */
-    FinalLapBanner *lapBanner;     /* 0x10 */
-    EnvironmentMgr *environment;   /* 0x14 */
-    void *pad18;
-    clCamera *scene;                /* 0x1C */
-    void *pad20[2];
-    clShadow *camera;            /* 0x28 */
-    RaceHud *hud;                  /* 0x2C */
-    void *pad30;
-    int finishFrames;              /* 0x34 */
-    unsigned char demoCamera;      /* 0x38 */
-    SceneOverlay *overlay;         /* 0x3C */
-
-    TaMode();
-    virtual ~TaMode();
-    virtual int FrameUpdate();
-    virtual void Render();
-};
+#include "game/types/clGameTimeAttack.h"
 
 extern "C" {
-extern char RaceScene_rodata_803211D8[];
-extern const char lbl_806D4800[4];  /* "map" */
-extern const char lbl_806D4804[6];  /* "light" */
-extern const char lbl_806D480C[8];  /* "itembox" */
-extern const char lbl_806D4814[5];  /* "coin" */
-extern const char lbl_806D481C[7];  /* "center" */
-extern const char lbl_806D4828[8];  /* "sprite2" */
 extern const float lbl_806D47DC;
 extern const float lbl_806D47E0;
 extern const float lbl_806D47EC;
 extern const float lbl_806D47F4;
-extern const float lbl_806D4824;
-
-extern const char TaMode_FrameUpdate_rodata_80321980[];
-extern const float lbl_806D4830, lbl_806D4834, lbl_806D4838, lbl_806D483C, lbl_806D484C, lbl_806D4860;
 
 extern int *HSD_RandSeedPtr;
 extern int g_raceSceneContextSwitch;
-extern int lbl_806D1110;
+extern int g_frameCounter;
 extern int g_gameMode;
 extern unsigned char g_isCommHost;
 extern int g_spawnedKartCount;
 extern unsigned char g_finalLapCoinJumpEnabled;
-extern int lbl_806D1050;
+extern int g_vsPeerLap;
 extern int g_cupId;
 extern int g_longRoundFlag;
 extern int g_reverseRoundFlag;
@@ -124,7 +74,7 @@ extern void *g_playerRenderObj;
 extern PathManager *g_pathManager;
 extern unsigned char g_lakituDropOrderIssued;
 extern unsigned char g_lakituStartAnimDone;
-extern ObjCollChecker *g_objCollChecker;
+extern clObjCollChecker *g_objCollChecker;
 extern int g_sceneTransitionTimer;
 extern int g_itemChoiceMode;
 extern unsigned char g_roundItemChoices[3];
@@ -156,7 +106,6 @@ void SetSyncTarget(int target);
 void ItemUse_ResetAllKartUseSlots(void);
 void RaceScene_ClearPlayerSlotPointers(void);
 void ProcessSystemTick(const char *msg);
-void VoiceSystem_Init(void);
 void SetResourceLoadingFlag(int flag);
 void DMAChannelManager_Init(void);
 int HeapStats_DumpForTag(const char *tag, int prev);
@@ -179,9 +128,8 @@ void GetStartPosition(int slot, float *x, int flag, float *y);
 float GetCourseStartYaw(void);
 int GetKartSlotCharId(int slot);
 void *CarObject_GetRenderObj(CarObject *car);
-void KartItem_SetShortArray34a(void *renderObj, PlayerData *playerData);
-void VoiceSystem_BindKartCarObject(int slot, CarObject *car);
-void KartItem_SetField358(void *renderObj, int displayIdx);
+void KartItem_SetPlayerName(void *renderObj, PlayerData *playerData);
+void KartItem_SetRankIcon(void *renderObj, int displayIdx);
 void SetPlayerCarObject(CarObject *car);
 float *CarObject_GetTransformMatrix(CarObject *car);
 void *CourseData_GetDefaultPathKey_Safe(void);
@@ -198,7 +146,7 @@ void CourseBgm_Load(void);
 void PreloadEffectResources(int set);
 unsigned char ItemSelect_GetSlotItemId(ItemSelect *sel, int slot);
 void PreloadItemResources(int item);
-int fn_8023DBEC(int item);
+int Item_GetResourceId(int item);
 void PreloadResource(int id);
 void *GetEnemyParam(void);
 void clEnemyParam_FillItemListIds(void *param, int mode, int cup, int round);
@@ -208,29 +156,26 @@ void DebugPrintf(const char *fmt, ...);
 void Tachometer_Init(void);
 void HitMessageOverlay_Init(void);
 void HUD_RegisterOverlay(RaceHud *hud, int id, int flag);
-void fn_80253EB8(RaceHud *hud, float scale);
+void HudManager_SetScale(RaceHud *hud, float scale);
 void HUD_SetTotalLaps(RaceHud *hud, int laps);
 long long OSGetTime(void);
 int TEXPalette_GetTotalLoadedSize(void);
 int CardReward_GetItem(void);
-void VoiceSystem_SetCheckpointsForTotalLaps(int laps);
-void VoiceQueue_Clear(int flag);
 }
 
-
-struct TaSound { char data[0x44]; TaSound(int); };
+#include "game/ItemSelectChildSprite.h"
 struct TaGhostSource { int character; const char *file; unsigned long size; int unused; };
 extern "C" {
-extern int TaMode_Init_bss_806D13CC, g_characterId, TaMode_FrameUpdate_bss_806D13A8, TaMode_FrameUpdate_bss_806D1394, TaMode_FrameUpdate_bss_806D139C, TaMode_FrameUpdate_data_806CF198, TaMode_FrameUpdate_bss_806D13AC, TaMode_FrameUpdate_bss_806D13B0;
-extern unsigned char TaMode_FrameUpdate_bss_806D13A0, lbl_806D13A1, TaMode_FrameUpdate_bss_806D13B8;
+extern int g_taRandSeed, g_characterId, g_taKartSlot, g_taGhostFrame, g_taGhostHandle, g_taGhostItemUses, g_taBoostItemsLeft, g_taItemUseCooldown;
+extern unsigned char g_taGhostEnabled, g_taFirstFrameDone, g_taAutoAccel;
 extern CarObject *g_taGhostCar;
-extern PathManager *TaMode_FrameUpdate_bss_806D13A4;
-extern void *TaMode_FrameUpdate_bss_806D1390, *TaMode_FrameUpdate_bss_806D1388;
-extern HSD_LObj *TaMode_FrameUpdate_bss_806D13C8;
-extern unsigned long TaMode_FrameUpdate_bss_806D138C;
-extern TaSound *g_taSound;
-extern float TaMode_FrameUpdate_data_806CF19C;
-extern unsigned long TaMode_FrameUpdate_bss_806D13C0, TaMode_FrameUpdate_bss_806D13C4;
+extern PathManager *g_taPathManager;
+extern void *g_taGhostFileData, *g_taGhostCursor;
+extern HSD_LObj *g_taShadowLight;
+extern unsigned long g_taGhostFrameCount;
+extern ItemSelectChildSprite *g_taSound;
+extern float g_taFinishTime;
+extern unsigned long g_taIdleSinceHi, g_taIdleSinceLo;
 void RaceSlot_ResetAll();
 void RaceSlot_InitSlot(int, int, int, int, int);
 unsigned char GetVBlankFlag();
@@ -238,7 +183,7 @@ void *DVDFile_LoadSync(const char *);
 int PathManager_RegisterCarObject(PathManager *, float *, float *, float *, CarObject *, void *, int);
 void KartMovement_EquipItem(void *, int);
 void ItemEffectBus_OrMask(void *, unsigned long long);
-void fn_8023E1E4(TaSound *, int, int);
+void ItemSelectChildSprite_SetItem(ItemSelectChildSprite *, int, int);
 void *StrPcb_GetInstance();
 void StrPcb_SetStatusBits(void *, int, int);
 int IsTimerModeEnabled();

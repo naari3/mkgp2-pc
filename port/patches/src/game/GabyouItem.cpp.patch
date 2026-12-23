@@ -1,0 +1,13 @@
+--- a/src/game/GabyouItem.cpp
++++ b/src/game/GabyouItem.cpp
+@@ -247,7 +247,9 @@ void GabyouItem_ReturnToHandTick(ItemObject *item, ItemWorkCommon *context)
+ {
+     GabyouReturnMatrix world;
+     GabyouReturnMatrix inverse;
+-    GabyouReturnTable radius;
++    /* PC port: 11 entries, index 0..12 (KartCharacterParam_GetIdentityIndex); the arcade program reads stale stack words for the last two characters. Here they are zero. */
++    struct { GabyouReturnTable table; float past_end[2]; } radius_ = {};
++    GabyouReturnTable &radius = radius_.table;
+     Vec hand;
+     float yaw;
+     Mtx_TransposeToMtx44(&world, KartDriver_GetJointByIdx(context->target, 15));

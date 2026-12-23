@@ -1,9 +1,8 @@
-typedef struct Obj {
-    int f_0;
-} Obj;
+#include "game/HomingMarker.h"
+#include "game/types/EffectHandle.h"
 
-extern void HomingTargetRef_Draw(int);
 
-void HomingTarget_Draw(void *p0) {
-    HomingTargetRef_Draw(((Obj *)p0)->f_0);
+/* Same body as EffectHandle_Draw (HomingMarker.cpp), kept by the coin game. */
+void HomingTarget_Draw(EffectHandle *self) {
+    HomingTargetRef_Draw(self->ref);
 }

@@ -1,0 +1,109 @@
+#ifndef GAME_CLGAME_H
+#define GAME_CLGAME_H
+
+#include "game/types/reg_args.h"
+
+/* Declarations of this unit's functions that other units call (written
+ * by tools/owner_header.py from the callers' own declarations). */
+
+struct CharacterDataEntry;
+struct KartDriver;
+struct RaceContextSlot;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+struct CharacterDataEntry *GetCharacterDataEntry(int id);
+const char *GetCollisionFilename(void);
+void *GetCourseBgmEntry(void);
+void *GetCourseScene3D(void);
+float GetCourseStartYaw(void);
+int GetDisplayBufferIndex(void);
+void *GetDisplayContext(int);
+const char **GetKartModelNameEntry(int chara, int arg);
+int GetKartSlotCharId(int slot);
+struct KartDriver *GetKartSlotKartVariant(int slot);
+int GetKartStartSlot(int);
+void *GetPlayerCarObject(void);
+struct RaceContextSlot *GetRaceContextPtr(void);
+void GetStartPosition(int idx, float *x, float *y, float *z);
+unsigned char Input_IsItemButtonPressed(void *input);
+unsigned char IsRaceStarted(void);
+void IsTimerModeEnabled(void);
+void ItemUse_ResetAllKartUseSlots(void);
+unsigned char NameCheck_CardName(unsigned short *);
+void PlayerData_ResetForFlow(void);
+void ProcessSystemTick(int arg);
+void RaceFlow_ResetState_FullColdInit(void);
+int RaceResult_InsertSortedRank(int charId, int pos, float best, float total);
+void RaceResult_StoreLatest(int charId, int pos, float best, float total);
+float RaceScene_GetPerspFovyForCup(void);
+int RaceSlot_GetDriverId(int);
+void RaceSlot_InitSlot(int, int, int, int, int);
+void RaceSlot_ResetAll(void);
+int RaceSlot_SetItemSlotByte(int, int, unsigned char);
+unsigned char *RankSlot_GetByIndex(int i);
+void SetCardVolumeFlagByte(unsigned char);
+void SetCourseParams(int course, int a, int b, int c);
+void SetCourseScene3D(void *scene);
+void SetKartVariant(int);
+void SetLocalPcbRole(int role);
+void SetPlayerCarObject(void *car);
+void SetRaceResultLatestPtr(REG_ARGS1(void *p));
+void SetReverseRoundFlag(int on);
+void SetSyncTarget(int);
+void SetTimerModeEnabled(int);
+int VSMode_SeedRandomItemSequence(int, int, int);
+
+#ifdef __cplusplus
+}
+#endif
+
+/* Data of this unit that other units use (tools/data_header.py, from the
+ * users' own declarations). */
+#ifdef __cplusplus
+extern "C" {
+#endif
+struct KartDriver;
+struct RaceContextSlot;
+extern unsigned char g_allCupsComplete[3];
+extern unsigned char g_autoAccelerate;
+extern unsigned char g_cardHasUra;
+extern int g_ccClass;
+extern int g_characterId;
+extern int g_consecutiveWinsTier;
+extern int g_countdownPhase;
+extern int g_courseVariantIdx;
+extern int g_cupId;
+extern int g_currentSceneState;
+extern unsigned char g_finalLapCoinJumpEnabled;
+extern int g_gameMode;
+extern unsigned char g_gameOverReturned;
+extern int g_humanPlayerCount;
+extern unsigned char g_isCommHost;
+extern int g_itemChoiceMode;
+extern int g_kartStartSlot;
+extern int g_kartVariant;
+extern unsigned char g_lakituStartAnimDone;
+extern int g_localPcbRole;
+extern int g_longRoundFlag;
+extern unsigned char g_namCamFlag;
+extern unsigned char g_nonFirstFinishFlag;
+extern int g_pcbSlotMode;
+extern unsigned char g_playConfirmed;
+extern struct KartDriver *g_playerRenderObj;
+extern void *g_raceCamera;
+extern int g_raceCounter;
+extern unsigned char g_raceEnded;
+extern unsigned char g_rendererGateFlag;
+extern int g_reverseRoundFlag;
+extern int g_roundIndex;
+extern unsigned char g_roundItemChoices[3];
+extern int g_spawnedKartCount;
+extern unsigned int g_syncCupId;
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GAME_CLGAME_H */

@@ -40,13 +40,12 @@ struct ItemSelectChildSprite {
     ~ItemSelectChildSprite();
 };
 extern "C" {
-extern const float lbl_806DBDA8, lbl_806DBDB0, lbl_806DBDB4;
 float Tween_GetValue(clCounterInterface *);
 #include "game/types/tween_set_order.h"
 void Tween_Set(clCounterInterface *, int, float, float);
 void TweenI_Set(clCounterInterface *, int, int, int);
-void fn_8023D458(ItemAliasSprite *, int);
-void fn_8023D2B4(ItemAliasSprite *);
+void ItemAliasSprite_SetItem(ItemAliasSprite *, int);
+void ItemAliasSprite_Render(ItemAliasSprite *);
 void SpriteHandle_DrawSingleLayer(int);
 }
 #endif

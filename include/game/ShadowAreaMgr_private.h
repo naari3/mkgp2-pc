@@ -47,10 +47,7 @@ struct ShadowAreaEdge {
     Vec3f normal;
 };
 
-/* The archive mesh is a C aggregate. MWCC emits its assignment in place. */
-#pragma cplusplus off
 typedef struct ShadowAreaMesh { u32 words[0x48]; } ShadowAreaMesh;
-#pragma cplusplus on
 
 struct ShadowAreaEntry {
     u8 valid;
@@ -73,7 +70,7 @@ extern "C" {
 #endif
 extern void MemoryManager_TimedFree(void *);
 extern void *Archive_GetRootJObj(void *);
-extern u8 fn_80184928(void *, void *, void *);
+extern u8 DList_GetPObjWorldQuads(void *, void *, void *);
 extern void Object_DtorWithGXSync(void *, int);
 extern int ShadowAreaEntry_ComputeEdgeNormals(ShadowAreaEntry *self, ShadowAreaSrc *src);
 
@@ -83,6 +80,8 @@ extern int ShadowAreaEntry_ComputeEdgeNormals(ShadowAreaEntry *self, ShadowAreaS
 #endif
 
 #include "game/types/teSingleton.h"
+#include "game/types/clNormal3D.h"
+#include "game/types/VHolder.h"
 class clShadowManager;
 
 /* clShadowManager: up to 0x40 convex shadow volumes of the course. */
@@ -96,25 +95,12 @@ public:
 };
 typedef clShadowManager ShadowAreaMgr;
 
-/* PObj has no public layout header yet; only its next link is used here. */
-struct HSD_PObj {
-    void *class_info;
-    HSD_PObj *next;
-};
+#include "game/types/HSD_PObj.h"
 
 static inline HSD_PObj *DObjGetPObj(HSD_DObj *p) { return p ? p->pobj : 0; }
 static inline HSD_DObj *DObjNext(HSD_DObj *p) { return p ? p->next : 0; }
 static inline HSD_PObj *PObjNext(HSD_PObj *p) { return p ? p->next : 0; }
 
-struct SAArchiveModel {
-    char opaque[0x5c];
-    SAArchiveModel(void *archive, int flags);
-};
-struct SAArchiveOwner {
-    SAArchiveModel *object;
-    SAArchiveOwner(SAArchiveModel *p) : object(p) {}
-    ~SAArchiveOwner() throw() { Object_DtorWithGXSync(object, 1); }
-};
 extern "C" HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
 
 #endif

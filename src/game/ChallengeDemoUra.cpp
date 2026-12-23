@@ -7,65 +7,25 @@
 #include "game/types/clCGameDemo.h"
 
 extern "C" {
-extern const char *ChallengeDemoUra_data_806CF528;
-extern const char *ChallengeDemoUra_data_806CF52C;
-int IsUraCourseFromSubMode(void);
-extern const char *ChallengeDemoUra_data_806CF520;
-extern const char *ChallengeDemoUra_data_806CF524;
-void TireEffect_ResetSpin(DemoTornado *t, float a, float b);
-void TornadoEffect_SetColorPairC8CC(DemoTornado *t, int a, int b);
-void ItemEffectBus_TickTornadoCooldown(void *bus);
-void ItemEffectBus_SnapshotAndFullReset(void *bus);
-extern char lbl_806D7028[7];
-extern char lbl_806D7030[5];
+extern const char *g_roboMarioBFile;
+extern const char *g_roboMarioWFile;
+extern const char *g_challengeMapFile;
+extern const char *g_challengeDemoRLPlayerJoint;
+void TireEffect_ResetSpin(TornadoEffect *t, float a, float b);
+void TornadoEffect_SetTerrainTypes(TornadoEffect *t, int a, int b);
 }
 
 extern "C" {
-extern const char lbl_80356168[] = "RL_challenge_map.dat";
-extern const char lbl_80356180[] = "RL_demo_plyer_set_joint";
-extern const char lbl_80356198[] = "robo_mario_b.dat";
-extern const char lbl_803561AC[] = "robo_mario_w.dat";
-const char *ChallengeDemoUra_data_806CF520 = lbl_80356168;
-const char *ChallengeDemoUra_data_806CF524 = lbl_80356180;
-const char *ChallengeDemoUra_data_806CF528 = lbl_80356198;
-const char *ChallengeDemoUra_data_806CF52C = lbl_803561AC;
+const char *g_challengeMapFile = "RL_challenge_map.dat";
+const char *g_challengeDemoRLPlayerJoint = "RL_demo_plyer_set_joint";
+const char *g_roboMarioBFile = "robo_mario_b.dat";
+const char *g_roboMarioWFile = "robo_mario_w.dat";
 }
 
-struct clCGameDemoRB : clCGameDemo {
-    unsigned char first;
-    float time;
-    DemoScene *scene;
-    int drawHandle;
-    DemoNormal *normal;
-    DemoNormal *obj;
-    DemoDriver *driver;
-    DemoTornado *tornado;
-    Mtx matrix;
-    HSD_JObj *joint;
-    clCGameDemoRB();
-    virtual int Update();
-    virtual void Draw();
-    virtual ~clCGameDemoRB();
-};
-
-static inline void SetupJointMatrix(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806D7028, 0x47C, lbl_806D7030);
-    }
-    if (jobj != 0) {
-        if (jobj == 0) {
-            __assert(lbl_806D7028, 0x25D, lbl_806D7030);
-        }
-        unsigned int flags = jobj->flags;
-        unsigned char dirty = 0;
-        if (!(flags & 0x00800000) && (flags & 0x40)) {
-            dirty = 1;
-        }
-        if (dirty) {
-            HSD_JObjSetupMatrixSub(jobj);
-        }
-    }
-}
+#include "game/types/clCGameDemoRB.h"
+#include "game/MiniGame.h"
+#include "game/ItemEffectBus.h"
+#include "game/JObjInline.h"
 
 clCGameDemoRB::clCGameDemoRB() {
     first = 1;
@@ -84,23 +44,23 @@ clCGameDemoRB::clCGameDemoRB() {
     SoundChannels_ClearAll();
     ItemObjectManager_Init();
     CourseObjectManager_Init();
-    scene = new DemoScene(ChallengeDemoUra_data_806CF520, -1.0f, 0.0f);
+    scene = new clACamera(g_challengeMapFile, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
-    normal = new DemoNormal(ChallengeDemoUra_data_806CF520, 0);
-    clNormal3D_SetScale(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    normal = new clNormal3D(g_challengeMapFile, 0);
+    clNormal3D_SetAnimLoop(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new DemoTornado(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
+    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
     TireEffect_ResetSpin(tornado, 0.0f, 1.0f);
-    TornadoEffect_SetColorPairC8CC(tornado, 1, 1);
-    joint = ResolveJointByName(normal, ChallengeDemoUra_data_806CF524);
+    TornadoEffect_SetTerrainTypes(tornado, 1, 1);
+    joint = ResolveJointByName(normal, g_challengeDemoRLPlayerJoint);
     ProcessSystemTick(0);
     if (IsUraCourseFromSubMode() == 0) {
-        obj = new DemoNormal(ChallengeDemoUra_data_806CF528, 0);
+        obj = new clNormal3D(g_roboMarioBFile, 0);
     } else {
-        obj = new DemoNormal(ChallengeDemoUra_data_806CF52C, 0);
+        obj = new clNormal3D(g_roboMarioWFile, 0);
     }
-    clNormal3D_SetScale(obj, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    clNormal3D_SetAnimLoop(obj, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     g_raceCamera = 0;
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
@@ -116,9 +76,9 @@ clCGameDemoRB::~clCGameDemoRB() {
     SetPlayerCarObject(0);
     SetCourseScene3D(0);
     delete scene;
-    Object_DtorWithGXSync(normal, 1);
-    Object_DtorWithGXSync(obj, 1);
-    VisualEffectHolder_Dtor(tornado, 1);
+    delete normal;
+    delete obj;
+    delete tornado;
     KartDriver_Dtor(driver, 1);
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
@@ -130,7 +90,6 @@ clCGameDemoRB::~clCGameDemoRB() {
     clRom_PurgeAll();
 }
 
-
 int clCGameDemoRB::Update() {
     if (first) {
         first = 0;
@@ -139,18 +98,18 @@ int clCGameDemoRB::Update() {
             return 0xF;
         }
     }
-    Object_SetField8_AndDirty(normal, time);
+    Object_SetAnimFrame(normal, time);
     clNormal3D_Exec(normal);
     {
-        DemoScene *s = scene;
+        clACamera *s = scene;
         float t = time;
         if (!(s->frame < 0.0f) && !(t < 0.0f)) {
-            s->active = 1;
+            s->restart = 1;
             s->frame = t;
         }
     }
     scene->Tick(-1.0f);
-    Object_SetField8_AndDirty(obj, time);
+    Object_SetAnimFrame(obj, time);
     clNormal3D_Exec(obj);
     Vec prev;
     prev.x = matrix[0][3];
@@ -159,7 +118,7 @@ int clCGameDemoRB::Update() {
     float angle = 0.0f;
     PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
     HSD_JObj *j = joint;
-    SetupJointMatrix(j);
+    HSD_JObjSetupMatrix(j);
     PSMTXConcat(j->mtx, matrix, matrix);
     Vec cur;
     cur.x = matrix[0][3];
@@ -185,13 +144,12 @@ int clCGameDemoRB::Update() {
     ItemEffectBus_TickTornadoCooldown(((KartDriver *)driver)->itemBus);
     Vec eye;
     Vec target;
-    CObj_LoadProjMatrix(scene, &eye);
-    CObj_ApplyScissor(scene, &target);
+    CObj_GetEyePosition(scene, &eye);
+    CObj_GetInterest(scene, &target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(0x400) ? 0xF : -2;
+    return InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x400) ? 0xF : -2;
 }
-
 
 void clCGameDemoRB::Draw() {
     if (scene->Ready() == 1) {
@@ -215,7 +173,7 @@ void clCGameDemoRB::Draw() {
             alpha = 255.0f - 255.0f * DemoClamp((490.0f - t) / 30.0f, 0.0f, 1.0f);
         }
         if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 1.0f, 0, 0, alpha, 0);
+            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
         }
         scene->Render();
         HSD_StateInvalidate(0x7F);

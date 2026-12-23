@@ -1,3 +1,4 @@
+#include "game/GameIds.h"
 #ifndef GAME_TYPES_CLSEQENDING_H
 #define GAME_TYPES_CLSEQENDING_H
 
@@ -8,7 +9,7 @@
 struct clSeqEnding : clJobRunner {
     virtual ~clSeqEnding()
     {
-        delete (VObj *)g_pInputState;
+        delete (InputStateObject *)g_pInputState;
         g_pInputState = 0;
         delete scene;
     }
@@ -36,12 +37,12 @@ struct clSeqEnding : clJobRunner {
         SpriteHandle_DrawAllLayersThunk2();
     }
     int state;
-    VObj *scene;
+    clSceneInterface *scene;
     clSeqEnding() {
         state = 0;
         scene = 0;
         if (input_state() == 0) CreateInputState();
-        g_characterId = 0;
+        g_characterId = CHARA_MARIO;
         scene = clCSSceneEnding_Create(0);
     }
 };

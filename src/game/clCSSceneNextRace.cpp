@@ -5,97 +5,43 @@
  * `-inline deferred`: ordinary definitions in reverse address order. The
  * scene's key function (its destructor) is defined last, so its class action
  * comes first (base list, table, names), then all ordinary code, then the
- * panel's class action. The panel's Poll and SetLabels are inline in the
+ * panel's class action. The panel's IsReady and DrawExtra are inline in the
  * class: they are only generated for its table, i.e. after its names, which
  * is why the label strings follow "clCSPartsYNWindow" in `.rodata` and the
  * two functions are the last code of the unit (0x80162D90, 0x8016303C).
  */
+#include "game/clCSPartsYNWindow.h"
+#include "game/MenuInput.h"
+#include "game/Rumble.h"
 #include "game/types/clSceneInterface.h"
 #include "game/CSParts.h"
 #include "game/DemoKartScene.h"
 #include "game/singleton.h"
 #include "game/Scene_8016234CPrivate.h"
 
-/* The 255-float table every unit including this header family starts its
- * .rodata with (the section anchor; see clYokome in docs/notes/rtti_classes.md). */
-static const float sHeaderFloats[255] = {
-    1.0f, 0.7f, 0.9f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f,
-    66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f,
-    66.66667f, 0.0f, 0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f,
-    66.66667f, 3000.0f, 66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f,
-    0.0f, 500.0f, 66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f,
-    66.66667f, 4000.0f, 66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f,
-    66.66667f, 1000.0f, 66.66667f, 2000.0f, 66.66667f, 3000.0f, 66.66667f, 4000.0f,
-    66.66667f, 5000.0f, 66.66667f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f,
-    83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f,
-    83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f,
-    83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f,
-    0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f,
-    83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f,
-    83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f,
-    83.333336f, 5000.0f, 83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f,
-    83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f,
-    83.333336f, 0.0f, 0.0f, 500.0f, 83.333336f, 1000.0f, 83.333336f, 2000.0f,
-    83.333336f, 3000.0f, 83.333336f, 4000.0f, 83.333336f, 5000.0f, 83.333336f
-};
+#include "game/speed_curves.h"
 
 
 #include "game/types/InputState.h"
 
 extern "C" {
-extern InputState *g_pInputState;
 extern void *g_rankLog;
 extern unsigned char g_continueChosen;
 unsigned char CreditMgr_TryConfirmPlay(int);
-unsigned char clCSPartsYNWindow_TickTimer(void *);
-void clCSPartsYNWindow_SetCursor(void *, int);
-int clCSPartsYNWindow_GetCursor(void *);
-void clCSPartsYNWindow_StartSlotAnim(void *, int);
-void SetRumbleMode(int, int, int);
 void TitleStats_ResetRaceStagingState(void *);
 void RankLog_OnRoundComplete(void *);
-extern const char lbl_806D88DC[8];
-extern const float lbl_806D8890;
-extern const float lbl_806D88CC, lbl_806D88D0, lbl_806D88D4;
-extern const float lbl_806D88D8, lbl_806D88E4, lbl_806D88E8;
 int isJapanese();
-void clCSPartsYNWindow_DrawSprite(void *, int, int, int, float, float, float, float, float, float, float, float);
-void clCSPartsYNWindow_DrawText(void *, int, const char *, float, float, float, float, float, float, float, float, ...);
 }
 
-static inline InputState *GetInputState() { return SINGLETON_INSTANCE(g_pInputState); }
 static inline void *TitleTracker() { return SINGLETON_INSTANCE(g_rankLog); }
 
-#define LABEL(p, slot, text, y) clCSPartsYNWindow_DrawText(p, slot, text, lbl_806D88D4, y, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f)
-#define COUNT_LABEL(p, text, y) clCSPartsYNWindow_DrawText(p, 0, text, lbl_806D88D4, y, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, p->credits)
-#define TEXTURE(p, slot, text, x) clCSPartsYNWindow_DrawText(p, slot, text, x, lbl_806D8890, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f)
+#define LABEL(p, slot, text, y) clCSPartsYNWindow_DrawText(p, slot, text, -105.0f, y, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f)
+#define COUNT_LABEL(p, text, y) clCSPartsYNWindow_DrawText(p, 0, text, -105.0f, y, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, p->credits)
+#define TEXTURE(p, slot, text, x) clCSPartsYNWindow_DrawText(p, slot, text, x, 46.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f)
 
-/* Yes/no window (clCSPartsYNWindow.c, table 0x8048EFD4). Poll and SetLabels are
- * its last two slots, overridden by the credit panel. */
-struct clCSPartsYNWindow : clCSPartsInerface {
-    clCSPartsYNWindow(int mode);
-    virtual ~clCSPartsYNWindow();
-    virtual void Update();
-    virtual void Draw();
-    virtual void Render();
-    virtual int Poll();
-    virtual void SetLabels();
-    char pad18[0x84 - 0x18];
-};
+/* Yes/no window (table 0x8048EFD4). IsReady and DrawExtra are its last two
+ * slots, overridden by the credit panel. */
+#include "game/types/clCSPartsYNWindow.h"
 
 struct clCSPartsYNWindowNR;
 static inline unsigned char HasNoCredits(const clCSPartsYNWindowNR *panel);
@@ -116,7 +62,7 @@ struct clCSPartsYNWindowNR : clCSPartsYNWindow {
         CreditMgr_SetActiveSlot(1);
     }
     virtual ~clCSPartsYNWindowNR();
-    virtual int Poll() {
+    virtual bool IsReady() {
         clCSPartsYNWindowNR *s = this;
     int oldCredits = s->credits;
     s->credits = CreditMgr_GetCreditCount(1);
@@ -127,9 +73,9 @@ struct clCSPartsYNWindowNR : clCSPartsYNWindow {
     unsigned char noCredits = HasNoCredits(s);
     int state = 0;
     unsigned char pressed = 0;
-    if (GetInputState()) state = GetInputState()->dir;
-    if (InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(0x100) ||
-        InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(0x2000)) pressed = 1;
+    if (MenuInput_Get()) state = MenuInput_Get()->dir;
+    if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x100) ||
+        InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x2000)) pressed = 1;
     if (!clCSPartsYNWindow_TickTimer(s)) {
         clCSPartsYNWindow_SetCursor(s, 1);
     } else {
@@ -178,47 +124,47 @@ finish:
     }
     return 1;
 }
-    virtual void SetLabels() {
+    virtual void DrawExtra() {
         clCSPartsYNWindowNR *s = this;
-    clCSPartsYNWindow_DrawSprite(s, 0, 0x737, 0, lbl_806D88CC, lbl_806D88D0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+    clCSPartsYNWindow_DrawSprite(s, 0, 0x737, 0, 4.0f, -29.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
     if (s->credits > 0) {
         if (isJapanese() == 1) {
             if (s->changed) {
-                LABEL(s, 0, "Please insert", lbl_806D8890);
-                COUNT_LABEL(s, "　　more %d coin(s)", lbl_806D88D8);
+                LABEL(s, 0, "Please insert", 46.0f);
+                COUNT_LABEL(s, "　　more %d coin(s)", 76.0f);
             } else {
-                LABEL(s, 0, "Please insert", lbl_806D8890);
-                COUNT_LABEL(s, "　　　　　　 %d coin(s)", lbl_806D88D8);
+                LABEL(s, 0, "Please insert", 46.0f);
+                COUNT_LABEL(s, "　　　　　　 %d coin(s)", 76.0f);
             }
         } else if (s->multiple) {
             if (s->changed) {
-                COUNT_LABEL(s, "あと%d00円", lbl_806D8890);
-                LABEL(s, 0, "　　入れてください", lbl_806D88D8);
+                COUNT_LABEL(s, "あと%d00円", 46.0f);
+                LABEL(s, 0, "　　入れてください", 76.0f);
             } else {
-                COUNT_LABEL(s, lbl_806D88DC, lbl_806D8890);
-                LABEL(s, 0, "　　入れてください", lbl_806D88D8);
+                COUNT_LABEL(s, "%d00円", 46.0f);
+                LABEL(s, 0, "　　入れてください", 76.0f);
             }
         } else {
             if (s->changed) {
-                COUNT_LABEL(s, "コインをあと%d枚", lbl_806D8890);
-                LABEL(s, 0, "　　入れてください", lbl_806D88D8);
+                COUNT_LABEL(s, "コインをあと%d枚", 46.0f);
+                LABEL(s, 0, "　　入れてください", 76.0f);
             } else {
-                COUNT_LABEL(s, "コインを%d枚", lbl_806D8890);
-                LABEL(s, 0, "　　入れてください", lbl_806D88D8);
+                COUNT_LABEL(s, "コインを%d枚", 46.0f);
+                LABEL(s, 0, "　　入れてください", 76.0f);
             }
         }
     } else {
         if (isJapanese() == 1) {
             if (s->credits < 0) {
-                LABEL(s, 0, "Step on gas pedal", lbl_806D8890);
-                LABEL(s, 0, "　　　　　　to start", lbl_806D88D8);
+                LABEL(s, 0, "Step on gas pedal", 46.0f);
+                LABEL(s, 0, "　　　　　　to start", 76.0f);
             }
         } else {
-            TEXTURE(s, 0, (const char *)GetTextureByIdAndLang(0x4f, -1), lbl_806D88E4);
+            TEXTURE(s, 0, (const char *)GetTextureByIdAndLang(0x4f, -1), -45.0f);
         }
     }
-    clCSPartsYNWindow_DrawSprite(s, 1, 0x73d, 0, lbl_806D88CC, lbl_806D88D0, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
-    TEXTURE(s, 1, (const char *)GetTextureByIdAndLang(0x50, -1), lbl_806D88E8);
+    clCSPartsYNWindow_DrawSprite(s, 1, 0x73d, 0, 4.0f, -29.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+    TEXTURE(s, 1, (const char *)GetTextureByIdAndLang(0x50, -1), -57.0f);
 }
 };
 
@@ -244,19 +190,17 @@ struct clCSSceneNextRace : clSceneInterface {
 };
 extern "C" {
 void SpriteHandle_DrawSingleLayer(int); void HSD_StateInvalidate(int);
-void SpriteHandle_ResetAll(); void DestroyRumbleController();
+void SpriteHandle_ResetAll();
 }
 extern "C" {
-extern const float lbl_806D8894;
 unsigned char ServiceEnable_Get(void);
 unsigned char ServiceValue_Get(void);
-int *RoundResult_GetInstance(void);
+#include "game/types/RoundResult.h"
 void *CupRoundTable_GetInstance(void);
 int CupRoundTable_GetCourse(void *p, int a, int b);
 int CupRoundTable_GetVariant(void *p, int a, int b);
 int CardReward_Pick(int a, int b);
 void CupRoundTable_Destroy(void);
-void InitRumbleController(int on);
 }
 
 extern "C" clCSSceneNextRace *clCSSceneNextRace_Create() { return new clCSSceneNextRace; }
@@ -265,11 +209,11 @@ inline clCSSceneNextRace::clCSSceneNextRace() {
     panel = 0;
     active = 0;
     phase = 0;
-    timer = lbl_806D8894;
+    timer = 0.0f;
     service = 1;
     if (!ServiceEnable_Get() || ServiceValue_Get() == 1) service = 0;
-    a = RoundResult_GetInstance()[1];
-    b = RoundResult_GetInstance()[2];
+    a = RoundResult_GetInstance()->nextCup;
+    b = RoundResult_GetInstance()->nextRound;
     c = -1;
     d = -1;
     item = 0;
@@ -299,21 +243,19 @@ clCSSceneNextRace::~clCSSceneNextRace() {
 }
 static inline void DrawCredit162(clCSSceneNextRace *s, float alpha) {
     Draw2D_SpriteAlpha(0, 104.0f, 113.0f, alpha, Cup_GetSpriteResource(s->a, s->c, s->d), 0);
-    const char *first = Course_GetName(s->a, s->c, -1);
-    const char *second = Round_GetName(s->b, -1);
-    Draw2D_TextF1Alpha(0, lbl_806D88A8, 185.0f, 93.0f, alpha, second, first);
+    Draw2D_TextF1Alpha(0, 185.0f, 93.0f, alpha, "%s　%s", Round_GetName(s->b, -1), Course_GetName(s->a, s->c, -1));
     if (s->service && s->item != 0) {
         int special = (s->item >= 159) ? 1 : 0;
-        int descriptor = Item_GetDescriptorField8(s->item);
-        Item_GetDescriptorFieldC(s->item);
+        int descriptor = Item_GetTier(s->item);
+        Item_GetOverlayIcon(s->item);
         ItemTransform162 *transform = ItemClass_GetColor(descriptor);
-        Draw2D_SpriteAlpha(0, 281.0f, 134.0f, alpha, Item_GetDescriptorField0(s->item, 0), 0);
+        Draw2D_SpriteAlpha(0, 281.0f, 134.0f, alpha, Item_GetIconSprite(s->item, 0), 0);
         if (special) Draw2D_SpriteAlpha(0, 301.0f, 120.0f, alpha, 0x7c5, 0);
-        Draw2D_TextF0Alpha(0, GetTextureByIdAndLang(0x4c, -1), 332.0f, 121.0f, alpha);
+        Draw2D_TextF0Alpha(0, 332.0f, 121.0f, alpha, (const char *)GetTextureByIdAndLang(0x4c, -1));
         if (transform) {
-            Draw2D_TextF0RGBA(0, Item_GetLocalizedName(s->item), 332.0f, 141.0f, transform->x, transform->y, transform->z, transform->scale * alpha);
+            Draw2D_TextF0RGBA(0, 332.0f, 141.0f, transform->x, transform->y, transform->z, transform->scale * alpha, Item_GetLocalizedName(s->item));
         } else {
-            Draw2D_TextF0Alpha(0, Item_GetLocalizedName(s->item), 332.0f, 141.0f, alpha);
+            Draw2D_TextF0Alpha(0, 332.0f, 141.0f, alpha, Item_GetLocalizedName(s->item));
         }
     }
 }
@@ -345,7 +287,7 @@ void clCSSceneNextRace::Update() {
         break;
     case 2:
         {
-            DrawCredit162(s, lbl_806D8888);
+            DrawCredit162(s, 1.0f);
         }
         Draw2D_Sprite(0, 284.0f, 46.0f, 0x8a9, 0);
         if (s->panel) {

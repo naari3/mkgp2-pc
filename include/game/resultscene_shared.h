@@ -1,35 +1,34 @@
 #ifndef GAME_RESULTSCENE_SHARED_H
 #define GAME_RESULTSCENE_SHARED_H
 
+#include "game/ConfettiField.h"
+#include "game/misc3d/Backup_Region.h"
+
+#include "game/sprite/Sprite.h"
+
+#include "game/Rumble.h"
+
+#include "game/clsound/ClSound.h"
+
+#include "game/misc3d/Draw2D.h"
+
 #include "game/resultscene_private.h"
+#include "game/TexMgr.h"
+#include "game/types/BackupData.h"
+#include "game/TextRenderer.h"
 #include "game/types/PlayerData.h"
 #include "game/singleton.h"
 
-typedef struct {
-    int pad0;
-    int pad4;
-    int anim8;
-    int animC;
-    int anim10;
-    int anim14;
-    int anim18;
-} PopupAnim;
+#include "game/types/PopupInfo.h"
 
 /* This TU owns its rodata (0x803682B0..0x80369238). Code reaches it through
  * the section anchor, which is what schedules the pool address early in the
  * clStaffrollTask ctor. */
 extern "C" {
-extern const char lbl_806D8798[];
-extern const char lbl_806D879C[];
-extern const char lbl_806D87A4[];
-extern const char lbl_806D87AC[];
-extern const char lbl_806D87B4[];
-extern const char lbl_806D87BC[];
-extern const unsigned char resultscene_rodata_803682B0[0x408];
-extern const int lbl_803686B8[13];
-extern const float lbl_803686EC[3];
-extern const float lbl_803686F8[3];
-extern const float resultscene_rodata_80368704[3][4];
+extern const int kResultKartOrder[13];
+extern const float kResultModelPosA[3];
+extern const float kResultModelPosB[3];
+extern const float kStaffRollColors[3][4];
 extern const char lbl_80368734[];
 extern const char lbl_80368748[];
 extern const char lbl_8036875C[];
@@ -112,26 +111,7 @@ extern const char lbl_80368C50[];
 extern const char lbl_80368C60[];
 extern const char lbl_80368C74[];
 extern const int EndingIntroSpriteIds[6];
-extern const PopupAnim resultscene_nm1_rodata_80368D80[4] __attribute__((aligned(8)));
-extern const unsigned char resultscene_rodata_80368DF0[0xC];
-extern const unsigned char resultscene_rodata_80368DFC[0x10];
-extern const unsigned char resultscene_rodata_80368E0C[0x10];
-extern const unsigned char resultscene_rodata_80368E1C[0x10];
-extern const unsigned char resultscene_rodata_80368E2C[0xC];
-extern const unsigned char resultscene_rodata_80368E38[0xC];
-extern const unsigned char resultscene_rodata_80368E44[0xC];
-extern const unsigned char resultscene_rodata_80368E50[0xC];
-extern const unsigned char resultscene_rodata_80368E5C[0x10];
-extern const unsigned char resultscene_rodata_80368E6C[0x10];
-extern const unsigned char resultscene_rodata_80368E7C[0xC];
-extern const unsigned char resultscene_rodata_80368E88[0xC];
-extern const unsigned char resultscene_rodata_80368E94[0xC];
-extern const unsigned char resultscene_rodata_80368EA0[0xC];
-extern const void *const sdata_806CF750_rodata_80368EAC[96];
-extern const char lbl_8036902C[];
-extern const char lbl_80369038[];
-extern const char lbl_80369048[];
-extern const void *const sdata_806CF750_rodata_80369054[96];
+extern const PopupAnim g_titlePopupAnims[4] __attribute__((aligned(8)));
 
 }
 
@@ -149,15 +129,10 @@ extern void HSD_StateInvalidate(int state);
 
 #include "game/types/clSceneInterface.h"
 
-extern "C" {
-extern unsigned char clStream_IsPlaying(int id);
-extern int clStream_stop(int id);
-}
 
 extern "C" {
 extern int g_cupId;
 extern void DebugPrintf(const char *fmt, ...);
-extern void ConfettiField_Draw(void *p);
 extern void SpriteHandle_DrawSingleLayer(int i);
 }
 
@@ -166,7 +141,7 @@ extern void SpriteHandle_DrawSingleLayer(int i);
 
 extern "C" {
 extern void PtrVector_ConstructFill(void *, int, void *);
-extern char resultscene_nm1_data_806CF910[4];
+extern void *g_resultBufFill;
 }
 
 struct ResultBuf {
@@ -175,9 +150,11 @@ struct ResultBuf {
     void **data;
     ResultBuf(int count) {
         a = 0; b = 0; data = 0;
-        PtrVector_ConstructFill(this, count, resultscene_nm1_data_806CF910);
+        PtrVector_ConstructFill(this, count, &g_resultBufFill);
     }
     ~ResultBuf() { if (data) delete data; }
+    void **begin() { return data; }
+    void **end() { return data + b; }
 };
 
 struct ResultBufMid : ResultBuf {
@@ -196,12 +173,9 @@ struct ResultBuf2 : ResultBufMid {
 };
 
 extern "C" {
-extern void Sprite_Destroy(void *s, int flag);
-extern void ConfettiField_dtor(void *p, int flag);
 extern void SpriteHandle_ResetAll(void);
 }
 
-extern "C" void ClSound_Stop(int id);
 
 #include "game/types/SpriteHolder.h"
 
@@ -231,8 +205,12 @@ struct PtrVec : PtrVecMid {
     ~PtrVec() {}
 };
 
+/* The unit that holds the panel (resultscene_nm1.cpp) defines the two lists
+ * as the std::vector they are; the other units see them through ResultBuf. */
+#ifndef CHOICEPANEL_SPRITE_LIST
 #define CHOICEPANEL_SPRITE_LIST ResultBuf2
 #define CHOICEPANEL_TEXT_LIST ResultBuf1
+#endif
 #define CHOICEPANEL_PART SpriteHolder
 #include "game/types/ChoicePanel.h"
 
@@ -241,8 +219,6 @@ extern clTimerDisp *g_flowCardFader;
 extern void clTimerDisp_SetTime(clTimerDisp *wnd, float t);
 extern void SpriteAnimHandle_Destroy(void *h, int flag);
 extern void SpriteHandle_Destroy(void *h);
-extern void SetRumbleOutput(int a, int b);
-extern void DestroyRumbleController(void);
 extern void ReleaseResource(int id);
 }
 
@@ -272,7 +248,7 @@ struct clCSPartsGetTitle : clCTaskInterface {
     char pad2e[2];
     int title, rank, character;
     void *sprite;
-    ResultPopupText *texts[2];
+    TextManager *texts[2];
     void *anims[3];
     SpritePairOwner *prompt;
     ChoicePanel *detail;
@@ -285,37 +261,18 @@ typedef clInputInterface InputPlayer;
 extern "C" {
 extern void *GetInputManager(void);
 extern InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
-extern void Sprite_AdvanceAnim(void *s, float dt);
-extern const float lbl_806D86A4;
-extern const float lbl_806D86E8;
-extern const float lbl_806D8674;
-extern const float lbl_806D878C;
-extern const float lbl_806D8790;
 
 }
 
-struct clCSSceneGetTitle : clSceneInterface {
-    clCSSceneGetTitle() {
-        started = 0;
-        sub = new clCSPartsGetTitle(0, 0);
-    }
-    virtual ~clCSSceneGetTitle();
-    virtual void Destroy();
-    virtual void Update();
-    virtual void Draw();
-    unsigned char started;
-    clCSPartsGetTitle *sub;
-};
+#define CLCSSCENEGETTITLE_INLINE_CTOR
+#include "game/types/clCSSceneGetTitle.h"
 
 extern "C" {
 
 extern void MemoryManager_TimedFree(void *p);
 extern void SpriteHandle_DrawOnce(void *p, int n);
-extern void SpriteAnim_Draw(void *p);
-extern void ChoicePanel_Update(void *self, int n, bool confirm);
+extern void ChoicePanel_Update(ChoicePanel *o, int n, bool confirm);
 extern void ChoicePanel_StartConfirm(ChoicePanel *self);
-extern const float lbl_806D86A4;
-extern const float lbl_806D86D8;
 
 int ChoicePanel_Choose(ChoicePanel *o, int v, bool unused);
 
@@ -325,13 +282,7 @@ clSceneInterface *clCSSceneGetTitle_Create(void) ;
 
 clSceneInterface *clCSSceneEnding_Create(int cup) ;
 
-extern void SpritePairOwner_Draw(void *p);
-extern void SpriteAnim_Sample(void *obj, int id, float *out);
-extern void TexMgr_SetPos(void *t, float x, float y);
-extern void *TextRenderer_GetInstance(void);
-extern void TextRenderer_Draw(void *a, void *b, int c);
 extern void ChoicePanel_Draw(ChoicePanel *p);
-extern void DrawScreenFill(int mode, float r, float g, float b, float a);
 
 extern void ResCtrl_Clear(ResCtrl *r);
 extern void SpriteHandle_DrawOnce_r(ResCtrl *r, int n);
@@ -347,27 +298,15 @@ extern const float lbl_806D87EC;
 
 void ChoicePanel_Draw(ChoicePanel *o) ;
 
-typedef struct {
-    int a;
-    int a4;
-    const char *textA;
-    const char *textB;
-    int b;
-    int b14;
-    const char *textC;
-    const char *textD;
-} PopupInfo;
 
-extern PopupInfo *resultscene_nm1_data_806CF908[2];
-extern const PopupAnim resultscene_nm1_rodata_80368D80[];
+extern PopupInfo *g_popupInfoByLang[2];
+extern const PopupAnim g_titlePopupAnims[];
 extern int isJapanese(void);
 extern void **PtrVec_At(void *v, int i);
-extern unsigned char SpriteAnim_IsPlaying2(void *s);
-extern void Sprite_SetupAnim(void *sprite, int anim, int loop, int arg);
 extern void ChoicePanel_RefreshLayout(ChoicePanel *o);
 
 static inline PopupInfo *PopupInfo_Get(int k) {
-    return &resultscene_nm1_data_806CF908[isJapanese()][k];
+    return &g_popupInfoByLang[isJapanese()][k];
 }
 
 void ChoicePanel_TickHide(ChoicePanel *o) ;
@@ -375,42 +314,36 @@ void ChoicePanel_TickHide(ChoicePanel *o) ;
 void ChoicePanel_StartConfirm(ChoicePanel *o) ;
 
 extern void UiSE_Decide2(void);
-extern void SpriteAnim_Release(void *s);
-extern void TexMgr_SetTexture(void *tm, const char *fmt, ...);
 extern const char lbl_806D884C[4];
 
 void ChoicePanel_TickConfirm(ChoicePanel *o) ;
 
-extern void Sprite_SetAnimParam(void *spr, short from, short to);
-extern unsigned char g_backupData[0x2a];
+extern BackupData g_backupData;
 extern void ChoicePanel_PlaceTexts(ChoicePanel *o);
 
-static inline void PopupSprite_SetPos(ResultPopupSprite *s, float x, float y) {
+static inline void PopupSprite_SetPos(Sprite *s, float x, float y) {
     s->x = x;
     s->y = y;
 }
 
-static inline void PopupSprite_SetScale(ResultPopupSprite *s, float k) {
-    s->sx = k;
-    s->sy = k;
+static inline void PopupSprite_SetScale(Sprite *s, float k) {
+    s->scaleX = k;
+    s->scaleY = k;
 }
 
-static inline void PopupText_SetCol(ResultPopupText *t, unsigned int c) {
+static inline void PopupText_SetCol(TextManager *t, unsigned int c) {
     t->color = c;
 }
 
-#define POPUP_SPR(o, i) ((ResultPopupSprite *)*PtrVec_At(&(o)->sprites, (i)))
-#define POPUP_TXT(o, i) ((ResultPopupText *)*PtrVec_At(&(o)->labels, (i)))
+#define POPUP_SPR(o, i) ((Sprite *)*PtrVec_At(&(o)->sprites, (i)))
+#define POPUP_TXT(o, i) ((TextManager *)*PtrVec_At(&(o)->labels, (i)))
 
 void ChoicePanel_RefreshLayout(ChoicePanel *o) ;
 
 }
 
-struct ResultScene3D {
-    virtual ~ResultScene3D();
-    virtual unsigned char v0C();
-    virtual void v10();
-};
+#include "game/types/clCamera.h"
+#include "game/types/LObjList.h"
 
 struct ResultSparkle {
     int n;
@@ -450,14 +383,13 @@ struct ResultFlakes {
 
 extern "C" {
 extern void clCSModel_SetScreenPos(clCSModel *p, float x, float y);
-extern const float lbl_806D8760, lbl_806D86B8, lbl_806D86B4;
 extern void clCSModel_SetAlpha(clCSModel *p, float a);
 extern void clCSModel_SetScale(clCSModel *p, float x, float y, float z);
 extern void clCSModel_SetRotation(clCSModel *p, float x, float y, float z);
 extern void SpriteHandle_DrawAllLayersThunk2(void);
-extern void SetCourseScene3D(ResultScene3D *s);
+extern void SetCourseScene3D(clCamera *s);
 extern void LObjList_ApplyForCObj(void *l);
-extern void CObj_DebugVizPathFlush(ResultScene3D *s);
+extern void CObj_DebugVizPathFlush(clCamera *s);
 extern void KartDriver_RenderTimed(void *d, int a, int b);
 
 static inline void ResultStar_Draw(ResultFlakes *p, ResultStar *e) {
@@ -507,8 +439,6 @@ extern const float lbl_806D87C8;
 extern const float lbl_806D87C4;
 extern const float lbl_806D8848;
 extern const float lbl_806D87F4;
-extern void TexMgr_SetScale(void *t, float sx, float sy);
-extern void TexMgr_SetAngle(void *t, float angle);
 
 void ChoicePanel_PlaceTexts(ChoicePanel *o) ;
 }
@@ -516,8 +446,6 @@ void ChoicePanel_PlaceTexts(ChoicePanel *o) ;
 extern "C" {
 extern int CreditMgr_GetCreditCount(int slot);
 extern int CreditMgr_GetCoinsPerCredit(int slot);
-extern void TexMgr_ApplyAlign(void *text);
-extern void SpriteAnim_SetFlag(void *sprite, int enabled);
 extern InputState *g_pInputState;
 
 static inline InputState *PopupInput_Get() {
@@ -543,65 +471,43 @@ extern void UiSE_SelectChange(void);
 static inline int Popup_CountIdle(ChoicePanel *o) {
     int cnt = 0;
     void **it;
-    for (it = o->sprites.data; it != o->sprites.data + o->sprites.b; ++it) {
-        if (!SpriteAnim_IsPlaying2(*it)) cnt++;
+    for (it = (void **)o->sprites.begin(); it != (void **)o->sprites.end(); ++it) {
+        if (!SpriteAnim_IsPlaying2((struct Sprite *)*it)) cnt++;
     }
     return cnt;
 }
 
-void ChoicePanel_Update(void *self, int step, bool confirm) ;
+void ChoicePanel_Update(ChoicePanel *o, int step, bool confirm) ;
 }
 
-extern "C" {
-extern unsigned char SoundMgr_Play(int id);
-extern void Sprite_SetAnimTime(void *s, float time);
-extern unsigned char SpriteAnim_IsPlaying(void *s);
-extern void ConfettiField_Update(void *p);
-extern const float lbl_806D8678;
-extern const float lbl_806D8784;
-extern const float lbl_806D86F0;
-extern const float lbl_806D8788;
-
-}
 
 extern "C" {
 extern const float lbl_806D8818, lbl_806D881C, lbl_806D8850, lbl_806D8854;
 extern const float lbl_806D8804, lbl_806D87FC, lbl_806D8800;
-extern void TexMgr_SetAlign(void *text, int mode);
 }
 
 extern "C" {
-extern unsigned char fn_80169DF0(void);
-extern void InitRumbleController(int on);
 extern void PreloadResource(int id);
 extern const float lbl_806D8828, lbl_806D8858, lbl_806D885C;
 extern const float lbl_806D8860, lbl_806D8864, lbl_806D8868, lbl_806D886C, lbl_806D8870;
 extern const float lbl_806D8874, lbl_806D8878;
-extern const char resultscene_nm1_data_806CF914[4], resultscene_nm1_data_806CF918[4], resultscene_nm1_data_806CF91C[4];
+extern int g_titleResultGroup0Id[1], g_titleResultGroup1Id[1], g_titleResultGroup2Id[1];
 extern int g_characterId;
 extern const char *get_title_name(void *, int, unsigned char, int, int);
 extern const char *get_title_name_global(void *);
-extern void SpriteGroup_CreateOrInit(void **, const char *, int, float, float);
+extern void SpriteGroup_CreateOrInit(void **, const int *, int, float, float);
 extern void SpriteAnimParamBlock_SetAnimParamCached(void *, int, int);
 extern void *SpriteHandle_CreateDefault(ResCtrl *, int);
 extern void SpriteHandle_SetActiveFlag(void *, int);
 extern void SpriteHandle_SetPos(void *, float, float);
 extern void SpriteHandle_RecomputeCull(void *);
-extern void SpritePairOwner_SetFrontPos(SpritePairOwner *, float, float);
-extern void SpritePairOwner_SetFrontHandlePos(SpritePairOwner *, float, float);
-extern void SpritePairOwner_SetFrontHandleActive(SpritePairOwner *, int);
 }
 
 extern "C" {
-extern void SetRumbleMode(int a, int b, int c);
-extern void RumbleUpdate(void);
 extern void SpriteAnimParamBlock_Reload(void *, int);
 extern void SpriteHandle_SetCornerAlpha(void *, int);
-extern void SpritePairOwner_SetBackPos(SpritePairOwner *, float, float);
-extern void SpritePairOwner_SetBackHandlePos(SpritePairOwner *, float, float);
 extern void SpritePairOwner_Tick(SpritePairOwner *);
-extern void FlashFx_Hide(void *);
-extern void *g_flashFx;
+#include "game/types/FlashFx.h"
 extern const float lbl_806D87F8, lbl_806D8808, lbl_806D8810, lbl_806D8814;
 extern const float lbl_806D8820, lbl_806D8824, lbl_806D882C;
 
@@ -624,14 +530,14 @@ static inline void RSDetail_Layout(ChoicePanel *d) {
         float dx = (const volatile float &)d->offs[0][0];
         float y = (const volatile float &)d->ay;
         float dy = (const volatile float &)d->offs[0][1];
-        TexMgr_SetPos(label, x + dx, y + dy);
+        TexMgr_SetPos((TextManager *)label, x + dx, y + dy);
     }
-    TexMgr_SetPos(*PtrVec_At(&d->labels, 1), d->ax + d->offs[1][0], d->ay + d->offs[1][1]);
-    TexMgr_SetPos(*PtrVec_At(&d->labels, 2), d->bx + d->offs[2][0], d->by + d->offs[2][1]);
-    TexMgr_SetPos(*PtrVec_At(&d->labels, 3), d->bx + d->offs[3][0], d->by + d->offs[3][1]);
+    TexMgr_SetPos(POPUP_TXT(d, 1), d->ax + d->offs[1][0], d->ay + d->offs[1][1]);
+    TexMgr_SetPos(POPUP_TXT(d, 2), d->bx + d->offs[2][0], d->by + d->offs[2][1]);
+    TexMgr_SetPos(POPUP_TXT(d, 3), d->bx + d->offs[3][0], d->by + d->offs[3][1]);
     {
         float k = lbl_806D8820;
-        PopupSprite_SetPos((ResultPopupSprite *)d->cursor.s, k * (d->bx - d->ax) + d->ax, k * (d->by - d->ay) + d->ay);
+        PopupSprite_SetPos((Sprite *)d->cursor.s, k * (d->bx - d->ax) + d->ax, k * (d->by - d->ay) + d->ay);
     }
 }
 
@@ -678,19 +584,18 @@ int ChoicePanel_Choose(ChoicePanel *o, int v, bool unused) ;
 
 extern "C" {
 extern int rand(void);
-extern const float lbl_806D86EC, lbl_806D8770, lbl_806D8774, lbl_806D8778, lbl_806D877C, lbl_806D8780;
 
 static inline void ResultSparkle_Reset(ResultSparkle *sub) {
     sub->n = -1;
-    sub->x = sub->y = sub->z = lbl_806D8678;
+    sub->x = sub->y = sub->z = 0.0f;
 }
 
 static inline void ResultStar_Reset(ResultStar *entry) {
     entry->on = -1;
-    entry->x = entry->y = entry->z = lbl_806D8678;
-    entry->rx = entry->ry = entry->rz = lbl_806D8678;
-    entry->vx = entry->vy = entry->vz = lbl_806D8678;
-    entry->scale = lbl_806D8674;
+    entry->x = entry->y = entry->z = 0.0f;
+    entry->rx = entry->ry = entry->rz = 0.0f;
+    entry->vx = entry->vy = entry->vz = 0.0f;
+    entry->scale = 1.0f;
     for (int j = 0; j < 10; ++j) ResultSparkle_Reset(&entry->subs[j]);
 }
 
@@ -707,11 +612,11 @@ static inline void ResultFlakes_Spawn(ResultFlakes *p) {
     for (int i = 0; i < 3; ++i) {
         if (p->e[i].on < 0) {
             p->e[i].on = 0;
-            p->e[i].vx = lbl_806D86EC * (float)-(rand() % 20 + 40);
-            p->e[i].vy = lbl_806D8678;
-            p->e[i].vz = lbl_806D8678;
-            p->e[i].x = lbl_806D8770 + (float)(rand() % 600);
-            p->e[i].y = lbl_806D8774;
+            p->e[i].vx = 0.1f * (float)-(rand() % 20 + 40);
+            p->e[i].vy = 0.0f;
+            p->e[i].vz = 0.0f;
+            p->e[i].x = 400.0f + (float)(rand() % 600);
+            p->e[i].y = -20.0f;
             break;
         }
     }
@@ -722,15 +627,13 @@ void ResultFlakes_Update(ResultFlakes *p) ;
 
 extern "C" {
 extern unsigned long strlen(const char *text);
-extern ResultMessageRecord lbl_80490080[98];
+extern ResultMessageRecord g_resultMessageRecords[99];
 
 /* Initialize cached lengths for the existing result-message records. */
 }
 
 extern "C" {
-extern const float resultscene_rodata_80368704[][4];
-extern const float lbl_806D8758, lbl_806D875C, lbl_806D8760;
-extern void Draw2D_SpriteRGBA(int mode, float x, float y, float r, float g, float b, float alpha, int resource, int flags);
+extern const float kStaffRollColors[][4];
 
 void EndingText_Draw(void *unused, float x, float y, int color, const char *text) ;
 }
@@ -743,24 +646,14 @@ extern void PSMTXIdentity(float m[3][4]);
 extern void PSMTXConcat(float a[3][4], float b[3][4], float ab[3][4]);
 extern void PSMTXRotRad(float m[3][4], char axis, float rad);
 extern void PSMTXTrans(float m[3][4], float x, float y, float z);
-extern void CObj_LoadIntoGX(ResultScene3D *cam, ResultVec *v);
-extern void CObj_ApplyViewport(ResultScene3D *cam, ResultVec *v);
+extern void CObj_LoadIntoGX(clCamera *cam, ResultVec *v);
+extern void CObj_ApplyViewport(clCamera *cam, ResultVec *v);
 extern void ProcessSystemTick(int);
-extern int Backup_GetRegion(void);
 extern void clCSModel_SetScreenScale(clCSModel *f, float a, float b);
 extern void clCSModel_SetPos(clCSModel *f, float x, float y, float z);
-extern void ClSound_PlayBgmStream(int ch, int n);
-extern unsigned char ClSound_GetBgmVolume(void);
-extern void clStream_setVolume(int ch, unsigned char vol);
 extern const short lbl_806D8664[4];
-extern const float lbl_806D866C, lbl_806D8670, lbl_806D867C, lbl_806D8680, lbl_806D8684, lbl_806D8688;
-extern const float lbl_806D868C, lbl_806D8690, lbl_806D8694, lbl_806D8698, lbl_806D869C, lbl_806D86A0;
-extern const float lbl_806D86A8, lbl_806D86AC, lbl_806D86B0, lbl_806D86B4, lbl_806D86B8, lbl_806D86BC;
-extern const float lbl_806D86C0, lbl_806D86C4, lbl_806D86C8;
 }
 
-struct ResultCam { char d[0x3084]; ResultCam(const char *path); };
-struct ResultModel { char d[0x28]; ResultModel(const char *path, unsigned char flag); };
 struct ResultDriver { char d[0x384]; ResultDriver(int a, int id, float *mtx, int b, int c, int d); };
 
 struct ResultKartSlot {
@@ -770,16 +663,16 @@ struct ResultKartSlot {
         float r[3][4];
         driver = new ResultDriver(6, n, &out[0][0], 0, 0, 0);
         id = n;
-        x = lbl_806D868C;
+        x = -1000.0f;
         KartMovement_ResetOnGoal(driver);
-        PSMTXScale(s, lbl_806D8674, lbl_806D8674, lbl_806D8674);
+        PSMTXScale(s, 1.0f, 1.0f, 1.0f);
         PSMTXIdentity(m);
         PSMTXConcat(s, m, m);
-        PSMTXRotRad(r, 'Z', lbl_806D8690);
+        PSMTXRotRad(r, 'Z', 0.08726646f);
         PSMTXConcat(r, m, m);
-        PSMTXRotRad(r, 'Y', lbl_806D8694);
+        PSMTXRotRad(r, 'Y', -1.570796f);
         PSMTXConcat(r, m, m);
-        PSMTXTrans(t, lbl_806D8698, lbl_806D8698, lbl_806D869C);
+        PSMTXTrans(t, -100.0f, -100.0f, -40.0f);
         PSMTXConcat(t, m, out);
     }
     ~ResultKartSlot() { KartDriver_Dtor(driver, 1); }
@@ -792,41 +685,41 @@ struct ResultKartSlot {
 
 static inline void KartSlot_Place(ResultKartSlot *k, int i) {
     float t[3][4];
-    k->x = lbl_806D86A4 * (float)i + lbl_806D86A0;
-    PSMTXTrans(t, k->x, lbl_806D86A8, lbl_806D869C);
+    k->x = 30.0f * (float)i + 70.0f;
+    PSMTXTrans(t, k->x, -33.0f, -40.0f);
     PSMTXConcat(t, k->m, k->out);
 }
 static inline void KartSlot_Init(ResultKartSlot **slot, int id, int i) {
     float t[3][4];
     ResultKartSlot *k;
     *slot = new ResultKartSlot(id);
-    (*slot)->x = lbl_806D86A4 * (float)i + lbl_806D86A0;
+    (*slot)->x = 30.0f * (float)i + 70.0f;
     k = *slot;
-    PSMTXTrans(t, k->x, lbl_806D86A8, lbl_806D869C);
+    PSMTXTrans(t, k->x, -33.0f, -40.0f);
     PSMTXConcat(t, k->m, k->out);
 }
 static inline void KartSlot_Init2(ResultKartSlot **karts, int i) {
     float t[3][4];
     ResultKartSlot *k;
-    karts[i] = new ResultKartSlot(lbl_803686B8[i]);
-    karts[i]->x = lbl_806D86A4 * (float)i + lbl_806D86A0;
+    karts[i] = new ResultKartSlot(kResultKartOrder[i]);
+    karts[i]->x = 30.0f * (float)i + 70.0f;
     k = karts[i];
-    PSMTXTrans(t, k->x, lbl_806D86A8, lbl_806D869C);
+    PSMTXTrans(t, k->x, -33.0f, -40.0f);
     PSMTXConcat(t, k->m, k->out);
 }
 struct ResultKartSet {
     ResultKartSet() {
         int i;
         ResultVec v;
-        cam = (ResultScene3D *)new ResultCam("cone.dat");
-        model = new ResultModel("cone.dat", 0);
+        cam = new clCamera("cone.dat");
+        model = new LObjList("cone.dat", 0);
         on = 0;
         on2 = 0;
-        v.x = lbl_806D8678;
-        v.y = lbl_806D8678;
-        v.z = lbl_806D8688;
+        v.x = 0.0f;
+        v.y = 0.0f;
+        v.z = 50.0f;
         CObj_LoadIntoGX(cam, &v);
-        v.z = lbl_806D8678;
+        v.z = 0.0f;
         CObj_ApplyViewport(cam, &v);
         for (i = 0; i < 13; i++) {
             KartSlot_Init2(karts, i);
@@ -839,8 +732,8 @@ struct ResultKartSet {
         LObjList_Destroy(model, 1);
         for (i = 0; i < 13; i++) delete karts[i];
     }
-    ResultScene3D *cam;
-    void *model;
+    clCamera *cam;
+    LObjList *model;
     ResultKartSlot *karts[13];
     unsigned char on;   /* draw the karts */
     unsigned char on2;  /* stop wrapping them round */
@@ -848,7 +741,7 @@ struct ResultKartSet {
 static inline void KartSet_Draw(ResultKartSet *k) {
     if (k->on) {
         SetCourseScene3D(k->cam);
-        if (k->cam->v0C()) {
+        if (k->cam->Ready()) {
             int i;
             LObjList_ApplyForCObj(k->model);
             CObj_DebugVizPathFlush(k->cam);
@@ -858,7 +751,7 @@ static inline void KartSet_Draw(ResultKartSet *k) {
                     KartDriver_RenderTimed(kt->driver, 0, 1);
                 }
             }
-            k->cam->v10();
+            k->cam->Render();
         }
         SetCourseScene3D(0);
     }
@@ -871,17 +764,17 @@ struct ResultFade {
         step = 0;
         half = h;
         a.flag = 1;
-        a.x = lbl_806D86AC;
-        a.y = lbl_806D86B0;
-        a.z = lbl_806D8674;
+        a.x = 139.0f;
+        a.y = 171.0f;
+        a.z = 1.0f;
         a.colors[0] = -0x100;
         a.colors[1] = -0x100;
         a.colors[2] = -0x100;
         a.colors[3] = -0x100;
         b.flag = 1;
-        b.x = lbl_806D86AC;
-        b.y = lbl_806D86B0;
-        b.z = lbl_806D8674;
+        b.x = 139.0f;
+        b.y = 171.0f;
+        b.z = 1.0f;
         b.colors[0] = -0x100;
         b.colors[1] = -0x100;
         b.colors[2] = -0x100;
@@ -911,66 +804,58 @@ inline ResultFlakes::ResultFlakes() {
     interval = 0x78;
     a = new clCSModel((void *)"it_l_00_star.dat", 1);
     b = new clCSModel((void *)"k_kira13.dat", 1);
-    clCSModel_SetScreenScale(a, lbl_806D8678, lbl_806D8674);
-    { const ResultVec *v = (const ResultVec *)lbl_803686EC; clCSModel_SetPos(a, lbl_803686EC[0], v->y, v->z); }
-    clCSModel_SetScale(a, lbl_806D86B4, lbl_806D86B4, lbl_806D86B4);
-    clCSModel_SetScreenScale(b, lbl_806D8678, lbl_806D8674);
-    { const ResultVec *v = (const ResultVec *)lbl_803686F8; clCSModel_SetPos(b, lbl_803686F8[0], v->y, v->z); }
-    clCSModel_SetScale(b, lbl_806D86B8, lbl_806D86B8, lbl_806D86B8);
+    clCSModel_SetScreenScale(a, 0.0f, 1.0f);
+    { const ResultVec *v = (const ResultVec *)kResultModelPosA; clCSModel_SetPos(a, kResultModelPosA[0], v->y, v->z); }
+    clCSModel_SetScale(a, 0.05f, 0.05f, 0.05f);
+    clCSModel_SetScreenScale(b, 0.0f, 1.0f);
+    { const ResultVec *v = (const ResultVec *)kResultModelPosB; clCSModel_SetPos(b, kResultModelPosB[0], v->y, v->z); }
+    clCSModel_SetScale(b, 0.035f, 0.035f, 0.035f);
     for (i = 0; i < 3; i++) ResultStar_Reset(&e[i]);
 }
 
 extern "C" {
 extern void KartDriver_TriggerSlotC3Action(ResultDriver *d, float t);
-extern void KartDriver_TickAction_79234(ResultDriver *d, float t);
+extern void KartDriver_AddTirePitch(ResultDriver *d, float t);
 extern void RenderObj_ItemStateMachine_Timed(ResultDriver *d, int n, float a, float b);
 extern float Saturate_Double(float v, float lo, float hi);
-extern void Draw2D_SpriteAlpha(int obj, float x, float y, float a, int id, int flag);
-extern void Draw2D_SpriteScaledAlpha(int obj, float x, float y, float z, float a, float b, int id, int flag);
-extern void clStream_fade(int a, int b);
-extern const float lbl_806D86DC, lbl_806D86E0, lbl_806D86E4, lbl_806D86F4, lbl_806D86F8, lbl_806D86FC;
-extern const float lbl_806D8700, lbl_806D8704, lbl_806D8708, lbl_806D870C, lbl_806D8710, lbl_806D8714;
-extern const float lbl_806D8718, lbl_806D871C, lbl_806D8720, lbl_806D8724, lbl_806D8728, lbl_806D872C;
-extern const float lbl_806D8730, lbl_806D8734, lbl_806D8738, lbl_806D873C, lbl_806D8740, lbl_806D8744;
-extern const float lbl_806D8748, lbl_806D874C, lbl_806D8750, lbl_806D8754;
 
 static inline void Slot_ResetPose(ResultKartSlot *k) {
     float s[3][4];
     float r[3][4];
-    PSMTXScale(s, lbl_806D8674, lbl_806D8674, lbl_806D8674);
+    PSMTXScale(s, 1.0f, 1.0f, 1.0f);
     PSMTXIdentity(k->m);
     PSMTXConcat(s, k->m, k->m);
-    PSMTXRotRad(r, 'Z', lbl_806D8690);
+    PSMTXRotRad(r, 'Z', 0.08726646f);
     PSMTXConcat(r, k->m, k->m);
-    PSMTXRotRad(r, 'Y', lbl_806D8694);
+    PSMTXRotRad(r, 'Y', -1.570796f);
     PSMTXConcat(r, k->m, k->m);
 }
 
 static inline void Slot_Tilt(ResultKartSlot *k) {
     float x = k->x;
-    if (x < lbl_806D86A0) {
+    if (x < 70.0f) {
         float s[3][4];
         float r[3][4];
-        PSMTXScale(s, lbl_806D8674, lbl_806D8674, lbl_806D8674);
+        PSMTXScale(s, 1.0f, 1.0f, 1.0f);
         PSMTXIdentity(k->m);
         PSMTXConcat(s, k->m, k->m);
-        PSMTXRotRad(r, 'Z', lbl_806D8690);
+        PSMTXRotRad(r, 'Z', 0.08726646f);
         PSMTXConcat(r, k->m, k->m);
-        PSMTXRotRad(r, 'Y', lbl_806D8700 * (lbl_806D8704 * (lbl_806D8674 - (x - lbl_806D86FC) / lbl_806D8708)) + lbl_806D8694);
+        PSMTXRotRad(r, 'Y', 0.017453292f * (10.0f * (1.0f - (x - -70.0f) / 140.0f)) + -1.570796f);
         PSMTXConcat(r, k->m, k->m);
     }
 }
 
 static inline void Slot_Place(ResultKartSlot *k) {
     float t[3][4];
-    PSMTXTrans(t, k->x, lbl_806D86A8, lbl_806D869C);
+    PSMTXTrans(t, k->x, -33.0f, -40.0f);
     PSMTXConcat(t, k->m, k->out);
 }
 
 static inline void Slot_Tick(ResultKartSlot *k) {
-    KartDriver_TriggerSlotC3Action(k->driver, lbl_806D870C);
-    KartDriver_TickAction_79234(k->driver, lbl_806D870C);
-    RenderObj_ItemStateMachine_Timed(k->driver, 0, lbl_806D8678, lbl_806D8678);
+    KartDriver_TriggerSlotC3Action(k->driver, 0.15f);
+    KartDriver_AddTirePitch(k->driver, 0.15f);
+    RenderObj_ItemStateMachine_Timed(k->driver, 0, 0.0f, 0.0f);
 }
 
 static inline void KartSet_Update(ResultKartSet *ks) {
@@ -978,13 +863,13 @@ static inline void KartSet_Update(ResultKartSet *ks) {
     if (ks->on) {
         for (i = 0; i < 13; i++) {
             ResultKartSlot *k;
-            if (ks->on2 == 1 && ks->karts[i]->x >= lbl_806D86A0) continue;
-            ks->karts[i]->x -= lbl_806D86F8;
+            if (ks->on2 == 1 && ks->karts[i]->x >= 70.0f) continue;
+            ks->karts[i]->x -= 0.3f;
             k = ks->karts[i];
-            if (k->x < lbl_806D86FC && ks->on2 == 0) {
+            if (k->x < -70.0f && ks->on2 == 0) {
                 int j = i - 1;
                 if (j < 0) j = 12;
-                k->x = lbl_806D86A4 + ks->karts[j]->x;
+                k->x = 30.0f + ks->karts[j]->x;
                 Slot_ResetPose(ks->karts[i]);
             }
             Slot_Tilt(ks->karts[i]);
@@ -1024,14 +909,14 @@ static inline void Col_SetAlpha(unsigned int *col, int a) {
 
 static inline void Fade_Update(ResultFade *f) {
     if (f->state == 1) {
-        float t = (float)f->timer / lbl_806D86A4;
-        int a = (int)(lbl_806D86E8 * t);
-        float sc = lbl_806D86EC * (lbl_806D8674 - t) + lbl_806D8674;
+        float t = (float)f->timer / 30.0f;
+        int a = (int)(255.0f * t);
+        float sc = 0.1f * (1.0f - t) + 1.0f;
         f->a.scaleX = sc;
         f->a.scaleY = sc;
         Col_SetAlpha(f->a.colors, a);
         Col_SetAlpha(f->b.colors, 0xff - a);
-        if ((float)f->timer >= lbl_806D86A4) f->state = 2;
+        if ((float)f->timer >= 30.0f) f->state = 2;
         f->timer++;
     }
 }
@@ -1042,7 +927,7 @@ static inline void Fade_Update(ResultFade *f) {
  * this body available for the original member-destructor inline expansion. */
 #ifdef RESULTSCENE_INLINE_SPRITE_HOLDER
 inline SpriteHolder::~SpriteHolder() throw() {
-    Sprite_Destroy(s, 1);
+    Sprite_Destroy((Sprite *)s, 1);
 }
 #endif
 

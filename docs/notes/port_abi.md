@@ -183,7 +183,7 @@ the same object under MWCC, so no macro was needed:
 | `TCPConn_LogError` | `acGetLastError(socket)` when result is -1, otherwise `result` |
 | `Vtable_CallSlot2` | result of the virtual call |
 | `ModelView_UpdateDone` | result of `runner->m18()` |
-| `fn_80169DF0` | result of `Sci2Card_GetByteFlag1224` (`unsigned char`; the two callers that declared `int` now declare `unsigned char`) |
+| `Card_IsCardInReader` | result of `Sci2Card_IsCardInReader` (`unsigned char`; the two callers that declared `int` now declare `unsigned char`) |
 | `fn_801E6594` | result of `IsIdle__15clEnemyItemDeguFv` (`unsigned char`) |
 | `fn_80241C08` | its argument (it is a constructor passed to `__construct_array`) |
 
@@ -355,7 +355,7 @@ under MWCC and keep the 12-byte layout elsewhere:
 | macro | MWCC | elsewhere |
 |---|---|---|
 | `PMF_TYPE(Name, Class, Ret, Args);` | `typedef Ret (Class::*Name) Args;` | `typedef PortPmf<Ret (Class::*) Args> Name;` (12-byte struct) |
-| `PMF_CALL(obj, pmf)(args)` | `((obj)->*(pmf))(args)` | adds `thisDelta`, takes `func` or the __vt__9clCGameKP entry at `*(this + vptrOffset) + vtableOffset`, calls it with `this` first |
+| `PMF_CALL(obj, pmf)(args)` | `((obj)->*(pmf))(args)` | adds `thisDelta`, takes `func` or the vtable entry at `*(this + vptrOffset) + vtableOffset`, calls it with `this` first |
 | `PMF_OF(&Class::Method)` | the constant | built at run time from the host's `{ ptr, adj }` (Itanium ABI; a virtual function gets `vptrOffset` 0) |
 | `PMF_IS_SET(pmf)` | `(pmf)` | any of the three words non-zero |
 
@@ -375,12 +375,12 @@ MSVC `thiscall`).
 
 ## Vtable pointer position (measured by the port thread, 2026-11-10)
 
-MWCC GC/1.3.2 puts the __vt__9clCGameKP pointer where the first virtual function is
+MWCC GC/1.3.2 puts the vtable pointer where the first virtual function is
 declared, not at the start of the class: `struct { int a; virtual void f();
 int b; }` has it at +4 and `b` at +8; at +0 when the virtual comes first;
 after a non-polymorphic base when there is one. A virtual destructor takes
-one __vt__9clCGameKP slot. Itanium-ABI compilers always put the pointer first and use
-two destructor slots. The port rewrites clang's output for the __vt__9clCGameKP target
+one vtable slot. Itanium-ABI compilers always put the pointer first and use
+two destructor slots. The port rewrites clang's output for the vtable target
 and the destructor slot (mkgp2-pc `port/tools/mwcc_cxx_abi.py`); the pointer
 position is not handled there yet and affects base-less classes with data
 members before the first virtual (about 12 in `src`, 5 in `include`:
@@ -397,7 +397,7 @@ integers. Every run of bit-fields is declared per storage unit with
 rewrites direct declarations and `--check` lists them (0 now; 235 members in
 22 files were rewritten).
 
-Left open: a view made of `u8` bit-fields over a `u16`/`u32` (PCBCheckRecv.c
+Left open: a view made of `u8` bit-fields over a `u16`/`u32` (PCBCheck.c
 `union SlotFlags` member `bits`, `union PacketHead`). Each byte's bits are
 right now, but on a little-endian host the bytes themselves trade places.
 That is byte order, and stays with the port.
@@ -454,10 +454,9 @@ values written as numbers of that type (MWCC output unchanged):
 
 - `lbl_806D97E8`: `const short[3]`.
 - twelve one-entry sprite resource lists passed to `SpriteGroup_CreateOrInit`
-  (`int *resource`), e.g. `ResultFx_data_806CF688`: `int[1]`.
-- twelve float-and-count records in autodata/rodata_80355078.c
-  (`lbl_803551C8`.., `NokoNokoChallenge_GetCoinDivisor_rodata_80355630`..):
-  `Rodata80355078_FloatInt`; two five-word records there: `Rodata80355078_Row5`.
+  (`int *resource`), e.g. `sResultFxGroup0Id`: `int[1]`.
+- twelve float-and-count records in MiniGame.c (`g_mgCardDK`, `g_mgCourseDK`):
+  `MiniGameDKParams`; the five-word records there: `MiniGameKPParams`.
 - `EndingIntroSpriteIds`: `const int[6]`.
 
 `python3 tools/port_abi/data_width.py --content` finds them: definitions with a
@@ -465,7 +464,7 @@ values written as numbers of that type (MWCC output unchanged):
 use a wider type, and byte arrays whose bytes look like big-endian words. It
 reports 0 now. It does not see a byte pool that is read through a local
 pointer plus offset (`strings + 0x4E8`) when the bytes at that offset look
-like text. `lbl_802EB4E0` (declared `NamCamPool` by one user) is all text
+like text. `NamCam_rodata_802EB4E0` (declared `NamCamPool` by one user) is all text
 bytes and stays `char`.
 
 ## Prototypes whose return class differs from the definition
@@ -625,10 +624,10 @@ through include/game/types/pcb_link.h, the plain expressions by default
 
 | field | bytes | macros | used in |
 |---|---|---|---|
-| scene | header 1-2 | `PCB_HDR_SCENE(w)`, `PCB_HDR_SET_SCENE(h, v)` | PCBCheckRecv.c (13 reads), fn_801D1890.cpp, PCBCommBroadcast.c (write) |
-| wins | class 0-1 (slot 6-7) | `PCB_CLASS_SET_WINS(c, v)`, `PCB_SLOT_WINS(s, field)` | PCBCommBroadcast.c, FaceEffect.cpp |
-| track | choice 0-1 | `PCB_CHOICE_SET_TRACK(c, v)` | PCBCheckRecv.c |
-| id | flags 0-1 | `PCB_FLAGS_ID(f, view)`, `PCB_FLAGS_SET_ID(f, view, v)`, `PCB_FLAGS16_ID(h)` | PCBCheckRecv.c, PCBCheckProcess.c |
+| scene | header 1-2 | `PCB_HDR_SCENE(w)`, `PCB_HDR_SET_SCENE(h, v)` | PCBCheck.c (13 reads), fn_801D1890.cpp, PCBCheck.c (write) |
+| wins | class 0-1 (slot 6-7) | `PCB_CLASS_SET_WINS(c, v)`, `PCB_SLOT_WINS(s, field)` | PCBCheck.c, FaceEffect.cpp |
+| track | choice 0-1 | `PCB_CHOICE_SET_TRACK(c, v)` | PCBCheck.c |
+| id | flags 0-1 | `PCB_FLAGS_ID(f, view)`, `PCB_FLAGS_SET_ID(f, view, v)`, `PCB_FLAGS16_ID(h)` | PCBCheck.c |
 
 The other bit-field units wider than a byte have no byte view next to them:
 the sound slot flags in clsound/fn_801913B0.c are only read as the same word,
@@ -670,7 +669,7 @@ include/game/types/AnimEntry.h, read by `AnimState_InitEntries`): six tables,
 found and rewritten by `tools/port_abi/anim_tables.py`: `lbl_80422064`
 (fn_80116DD0.c), `lbl_80421E34`, `lbl_80421EE8` (fn_801152B0.c),
 `TwinSpriteOverlay_Update_data_8041A0E0` / `_8041A14C`
-(autodata/data_80419FB8.c), `DbgMenu_data_8041C8A0` (autodata/data_8041A4F8.c).
+(DrawEffectSpriteFx.c since 12-22), `DbgMenu_data_8041C8A0` (autodata/data_8041A4F8.c).
 
 `g_itemClassTable` (autodata/data_8041C9D4.c) was `void *[1390]` with words
 like `(void *)0x1050000`; it is `ItemClassRow[278]` now (function pointer,
@@ -699,14 +698,14 @@ Changed, object files unchanged unless noted:
 | flash material of KartItem_FlushRender.c: image, image desc, TObj desc, two materials, two MObj descs | words | `Builtin*Desc` of hsd_desc.h; the 128x128 CMPR image is `unsigned char[0x2000]` |
 | `lbl_80499F84`, `lbl_8049A010`, `lbl_8049A038` (sprite/fn_801A1798.c) | `unsigned int[]` | `lbl_80499F98_Row[]` like their neighbour |
 | `lbl_80498158` (same file), `ParticleBurst_Draw_rodata_803292B4` | `unsigned int[5]` | `unsigned char[20]` |
-| `s_defaultCourse` (CGameCoin_8012BF5C.cpp) | `unsigned int[5]` | a struct, `loseShellOnHit` is a byte |
+| `s_defaultCourse` (clCGameKP.cpp) | `unsigned int[5]` | a struct, `loseShellOnHit` is a byte |
 | `g_cardRwTopSteps` (CardCreate_Page.cpp) | `void *[16]` | `CardRWTopStep[8]` |
 | `CarObject_HandleItemEffect_data_803F75D0` | `unsigned int[7]` | `short[14]` |
-| `lbl_80399E9C` (autodata/rodata_80399830.c) | `unk32[35]` | rows with the layout of `KeyGroup` |
+| `NameEntry_ctor_rodata_80399E9C` (autodata/rodata_80399830.c) | `unk32[35]` | rows with the layout of `KeyGroup` |
 | receipt text and 24x24 printer bitmaps in Sci2Card_BuildRetryReceiptLine.c (72 arrays) | `unsigned int[]` | `unsigned char[]` |
 | 3 arrays and 14 single words of Shift-JIS text in autodata/sdata2_806D3060.c, sdata2_806D5658.c, sdata2_806DB6E0.c | `unk32` / `unsigned int` | `unsigned char[]` |
-| `CourseScene_Load_data_803F5CE8` (CourseEnvironment.cpp) | kind/variant bytes as `(void *)0x1010000` | `(void *)TEXT_WORD(1, 1, 0, 0)` |
-| "name    : " in autodata/rodata_8039D9A4.c | raw words | `TEXT_WORD` |
+| `g_courseZoneObjectLists` (CourseEnvironment.cpp) | kind/variant bytes as `(void *)0x1010000` | `(void *)TEXT_WORD(1, 1, 0, 0)` |
+| "name    : " in PlayerData.c (ex autodata/rodata_8039D9A4.c) | raw words | `TEXT_WORD` |
 | `lbl_8041BC00` (autodata/data_8041A4F8.c), the effect model table | `char *[760]`, `mode` and `loop` as `(char *)0x1000000` | `EffectModelRow[152]`, both are bytes (2026-11-12: missed before because `byte_words.py` did not look at `char *` tables; on the PC every play-once effect, the swing of a thrown item for one, read mode 0 and never ended) |
 
 The image in KartItem_FlushRender.c held one word, 0x80606060, written as
@@ -717,7 +716,7 @@ difference in the object file; main.dol is the same).
 Left as they are, with the reason:
 
 - Floats and whole numbers stored in `void *` tables (most of the hits in
-  autodata/rodata_80383CF8.c): a word is a word on both machines.
+  autodata/rodata_80383CF8.c, now src/game/KartParamSets.c): a word is a word on both machines.
 - `main_rodata_80328C94` (scene table, third word 0x10000 / 0x1000000),
   `RaceScene_GetPerspFovyForCup_data_8040B7AC` (0x01000000 in 7-word rows),
   `lbl_8041FF60` / `lbl_804203B4` (0xB0000): no C reader of those words, so the
@@ -747,7 +746,7 @@ Changed (objects unchanged):
 | 22 `ItemEffectMask` constants `lbl_806D34B8`..`lbl_806D3570` (sdata2_806D3060.c) | `int[2]`, `short[4]`, `unk32[2]` | `unsigned long long`, the type ItemEffectBus.c reads |
 | 7 `GXColor` constants `lbl_806D28A8`..`lbl_806D28C4` (sdata2_806D2490.c) | `unsigned int` | `unsigned char[4]` |
 | `KartDriver_InitFull_data_803F5928` | `unsigned int[30]` | `unsigned char[120]` |
-| `clFlowKart_UpdateDisplay_data_8049BB30` | `short[60]` | `unsigned char[120]` (reader: `signed char[][13][3]`) |
+| `g_kartSelectStatTable` | `short[60]` | `unsigned char[120]` (reader: `signed char[][13][3]`) |
 | `lbl_80495988` (12 bytes copied into an HSD pixel-engine block) | `short[6]` | `unsigned char[12]` |
 | `lbl_8039E9F8` | `short[12]` | a struct with the layout of `KartInfoEntry` (`int res` first) |
 
@@ -768,7 +767,7 @@ constant offset and land in the objects that follow it (strings, tables):
 `GabyouItem_BuildOrUpdateAttachTransform_rodata_8032D9C8`,
 `ItemObject_Tick_rodata_8032E060`, `KartAlertPanel_rodata_803F0AD8`,
 `KartFxExhaustRay_rodata_80329E20`, `RaceScene_rodata_803211D8`,
-`RankLog_rodata_80324B98`, `lbl_803311D0`, `lbl_8039C718`. That is the
+`RankLog_rodata_80324B98`, `lbl_803311D0`, `PlayerData_GrantItem_rodata_8039C718`. That is the
 "object addressed from another object's name plus an offset" case of
 shared_data.md: right only while the objects keep the original order and
 spacing.
@@ -828,9 +827,9 @@ Changed, all byte-identical under MWCC:
   written as `(void *)TEXT_WORD(kind, variant, 0xFF, 0xFF)`; the terminator
   word stays `0xFFFFFFFF` and the CourseZone `int` kinds stay plain numbers.
   All of them are still writable data.
-- `src/game/autodata/data_8041EEC0.c`: shell pile configuration blocks
-  (readers `ShellPile_Spawn.c`, `ShellPilePiece_Tick.c` take a name string at
-  +1 and bytes at +0x80..0x82): 12 words to `TEXT_WORD`.
+- Shell pile configuration blocks (ex `src/game/autodata/data_8041EEC0.c`):
+  now typed `ShellPilePieceDef` / `ShellPileConfig` statics in
+  `src/game/ShellPile.c`, read by name, so nothing is word-packed any more.
 - `JointTracks_rodata_803EB3DC`, `DNStartDino_tail_rodata_803D6850`: nine
   track pointers followed by six inline keys. The key frames are 16-bit, so
   they use the new `HALF_WORDS(a, b)` in `include/game/types/text_word.h`

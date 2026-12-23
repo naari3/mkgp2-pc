@@ -44,10 +44,15 @@ option does this. The build converts the text itself:
   from the converted copy (`build/<kind>/<unit>.sjis.cpp`), made after the
   port's source patches are applied. The copy starts with a `#line` so that
   diagnostics and debug information keep naming the file under `src/`.
-- Only the units are converted. If a header, an `.inc` file or a file under
-  `port/compat` ever gets a literal with Japanese text, `link_census.py`
-  stops with a list of the places (`included_literals()`); today there is
-  none.
+- Included files (headers, `.inc` files, files under `port/compat`) with
+  Japanese text in a literal: the unit that includes one is not copied, so
+  the compiler is given a converted copy of each such file in the place of
+  the original, through a VFS overlay (`-ivfsoverlay
+  build/<kind>/sjis-included/overlay.yaml`, written by
+  `sjis_literals.included_overlay()`). Upstream has such files since the
+  2026-12 sync (`ItemAliasSprite_tables.inc`, `RankLog_titles.inc`,
+  `resultscene_gettitle_rodata.inc`, `include/game/popup_tables.h`); before,
+  `link_census.py` stopped with a list of the places.
 - A character with no Shift-JIS code stops the build with its place.
 - Wide literals (`L"..."`) are left alone; the game has none with text
   outside ASCII.

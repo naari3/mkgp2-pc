@@ -13,6 +13,8 @@
 #include "game/types/RaceContextSlot.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/types/Vec.h"
+#include "game/KartItem.h"
+#include "game/ItemObjectManager.h"
 
 typedef float Mtx44[4][4];
 typedef float Mtx34[3][4];
@@ -22,7 +24,7 @@ extern DrawEffect *DrawEffect_SpawnDirect(void *callback);
 extern void Effect_CompoundRing_PlaceChildren(unsigned char *ring, Mtx34 *m, float yaw, float scale, float alpha);
 extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
 extern double sin(double x);
-extern RaceContextSlot *GetRaceContextPtr(void);
+#include "game/clGame.h"
 extern void Item_DecayVelocityScalar(ItemObject *item, float k);
 #ifdef __MWERKS__
 extern void Item_RenderHandheldByCharacter(ItemObject *item, Vec ofs, Vec rot, int flag, float scale);
@@ -32,10 +34,8 @@ extern void Item_RenderHandheldByCharacter(ItemObject *, Vec *, Vec *, int, floa
 static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *item, Vec ofs, Vec rot, int flag, float scale) { Item_RenderHandheldByCharacter(item, &ofs, &rot, flag, scale); }
 #define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
 #endif
-extern void ItemObject_DispatchVtable18_GetState(void *kart);
+extern void KartDriver_CancelItem(void *kart);
 extern void JointByName_GetLocalMatrix4x3(Mtx34 *out, void *slot, const char *name);
-extern void *KartDriver_GetKartRootMtx(void *kart);
-extern int KartMovement_GetCurrentItemId(void *kart);
 extern void Mtx_TransposeToMtx44(Mtx44 *dst, void *src);
 extern float Mtx44_GetYawOfPosZ(Mtx44 *m);
 extern float Mtx44_GetYawOfPosZ_Padded(void *m);
@@ -48,8 +48,7 @@ extern void Mtx44_TransformVec3(void *, Mtx44, Vec *);
 static inline void Mtx44_TransformVec3_ByValue(void *out, Mtx44 m, Vec v) { Mtx44_TransformVec3(out, m, &v); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
 #endif
-extern RaceContextSlot *RaceContextSlot_GetIfAlive(RaceContextSlot *sub, int idx);
-extern void SpriteSlot_Container_Free(ItemObject *item);
+#include "game/RaceContext.h"
 extern void SpriteSlot_InitNonLoop(void *slot, unsigned char id);
 extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int enable);
 #ifdef __MWERKS__
@@ -64,27 +63,16 @@ extern void SpriteSlot_TickAnim(void *slot);
 extern void Effect_KartAuraCompound_Update(char *self);
 extern void Effect_KartGlow_Update(DrawEffect *self);
 
-extern const char lbl_8032F580[];
-extern Vec HeartCompoundItem_TickCarryPhase_data_804216F8;
-extern Vec HeartCompoundItem_TickCarryPhase_data_80421704;
-extern int HeartCompoundItem_Update_data_806CF3C8;
-extern float HeartCompoundItem_TickCarryPhase_data_806CF3CC;
-extern float HeartCompoundItem_TickCarryPhase_data_806CF3D0;
-extern float HeartCompoundItem_TickCarryPhase_data_806CF3D4;
-extern float HeartCompoundItem_TickCarryPhase_data_806CF3D8;
-extern const float lbl_806D6060;
-extern const float lbl_806D6064;
-extern const float lbl_806D6068;
-extern const float lbl_806D606C;
-extern const float lbl_806D6070;
-extern const float lbl_806D6074;
-extern const float lbl_806D6080;
-extern const float lbl_806D6084;
-
-extern const double lbl_806D6078;
+/* Where the held heart sits on the kart, and its turn (165 degrees). */
+Vec g_heartCarryOffset = { 0.0f, 1.0f, 0.0f };
+Vec g_heartCarryRot = { 0.0f, 2.8797927f, 0.0f };
+extern int g_heartCompoundAnimId;
+extern float g_heartCarryScale;
+extern float g_heartCarryPhaseStep;
+extern float g_heartCarryRollAmp;
+extern float g_heartCarryBobAmp;
 
 #pragma exceptions on
-#pragma use_lmw_stmw on
 
 void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
     Mtx44 m;
@@ -95,9 +83,9 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
 
     switch (self->subStep) {
     case 0:
-        self->velocity.y = lbl_806D6060;
-        sub->u14.f = lbl_806D6060;
-        sub->u18.f = lbl_806D6060;
+        self->velocity.y = 0.0f;
+        sub->u14.f = 0.0f;
+        sub->u18.f = 0.0f;
         sub->timers[0] = 10;
         sub->timers[1] = 20;
         if (sub->fx != 0) {
@@ -112,7 +100,7 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
 
                     for (j = 0; j < 6; j++) {
                         eff = DrawEffect_SpawnDirect(Effect_KartGlow_Update);
-                        eff->param[0] = lbl_806D6064 * j;
+                        eff->param[0] = 1.0471973f * j;
                         eff->timers[0] = 0x28;
                         eff->driver = kart;
                     }
@@ -128,7 +116,7 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
                     KartDriver *other = slot->ownerKart;
 
                     if (sub->driver != other && KartMovement_GetCurrentItemId(other) != -1) {
-                        ItemObject_DispatchVtable18_GetState(other);
+                        KartDriver_CancelItem(other);
                     }
                 }
             }
@@ -145,20 +133,20 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
         self->sprite.animated = 1;
     }
     if (sub->timers[0] == 0) {
-        self->velocity.y += lbl_806D6068;
+        self->velocity.y += 0.08f;
     }
     sub->u14.f += self->velocity.y;
-    sub->u18.f += lbl_806D606C;
+    sub->u18.f += 0.69813156f;
     if (sub->timers[1] == 0) {
-        self->sprite.alpha -= lbl_806D6070;
-        if (self->sprite.alpha < lbl_806D6060) {
+        self->sprite.alpha -= 0.1f;
+        if (self->sprite.alpha < 0.0f) {
             self->sprite.animated = 0;
-            self->state = 3;
+            self->state = ITEM_STATE_DONE;
             self->step = 0;
             return;
         }
     }
-    Item_DecayVelocityScalar(self, lbl_806D6074);
+    Item_DecayVelocityScalar(self, 0.8f);
     if (sub->driver != 0) {
         Mtx_TransposeToMtx44(&m, KartDriver_GetKartRootMtx(sub->driver));
         Mtx44_TransformVec3(&self->position, m, sub->anchor);
@@ -166,8 +154,6 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
         self->rotation.y = BuildOrientationFromYaw(sub->u18.f + Mtx44_GetYawOfPosZ(&m));
     }
 }
-
-
 
 void HeartCompoundItem_TickCarryPhase(ItemObject *self, ItemWorkCommon *sub) {
     Mtx44 m;
@@ -179,19 +165,19 @@ void HeartCompoundItem_TickCarryPhase(ItemObject *self, ItemWorkCommon *sub) {
     case 0:
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
         self->sprite.animated = 1;
-        self->sprite.alpha = lbl_806D6060;
-        sub->u14.f = lbl_806D6060;
+        self->sprite.alpha = 0.0f;
+        sub->u14.f = 0.0f;
         self->subStep++;
     case 1:
-        sub->u14.f = BuildOrientationFromYaw(sub->u14.f + HeartCompoundItem_TickCarryPhase_data_806CF3D0);
-        rot.x = HeartCompoundItem_TickCarryPhase_data_80421704.x;
-        rot.y = HeartCompoundItem_TickCarryPhase_data_80421704.y;
-        rot.z = HeartCompoundItem_TickCarryPhase_data_806CF3D4 * (float)sin(sub->u14.f) + HeartCompoundItem_TickCarryPhase_data_80421704.z;
-        ofs.x = HeartCompoundItem_TickCarryPhase_data_804216F8.x;
-        s = sin(lbl_806D6080 * sub->u14.f);
-        ofs.y = HeartCompoundItem_TickCarryPhase_data_804216F8.y + (HeartCompoundItem_TickCarryPhase_data_806CF3D8 * (float)s + HeartCompoundItem_TickCarryPhase_data_806CF3D8);
-        ofs.z = HeartCompoundItem_TickCarryPhase_data_804216F8.z;
-        Item_RenderHandheldByCharacter(self, ofs, rot, 1, HeartCompoundItem_TickCarryPhase_data_806CF3CC);
+        sub->u14.f = BuildOrientationFromYaw(sub->u14.f + g_heartCarryPhaseStep);
+        rot.x = g_heartCarryRot.x;
+        rot.y = g_heartCarryRot.y;
+        rot.z = g_heartCarryRollAmp * (float)sin(sub->u14.f) + g_heartCarryRot.z;
+        ofs.x = g_heartCarryOffset.x;
+        s = sin(2.0f * sub->u14.f);
+        ofs.y = g_heartCarryOffset.y + (g_heartCarryBobAmp * (float)s + g_heartCarryBobAmp);
+        ofs.z = g_heartCarryOffset.z;
+        Item_RenderHandheldByCharacter(self, ofs, rot, 1, g_heartCarryScale);
         self->rotation.y = Mtx44_GetYawOfPosZ_Padded(self->sprite.matrix);
         if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
             self->sprite.animated = 0;
@@ -203,7 +189,7 @@ void HeartCompoundItem_TickCarryPhase(ItemObject *self, ItemWorkCommon *sub) {
         case 1:
             sub->launch = 0;
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-            self->sprite.alpha = lbl_806D6084;
+            self->sprite.alpha = 1.0f;
             if (sub->driver != 0) {
                 Mtx_TransposeToMtx44(&m, KartDriver_GetKartRootMtx(sub->driver));
                 Mtx44_Inverse_GaussJordan(&m, &m);
@@ -215,7 +201,7 @@ void HeartCompoundItem_TickCarryPhase(ItemObject *self, ItemWorkCommon *sub) {
         case 2:
             sub->launch = 0;
             self->sprite.animated = 0;
-            self->state = 3;
+            self->state = ITEM_STATE_DONE;
             self->step = 0;
             break;
         }
@@ -228,14 +214,14 @@ void HeartCompoundItem_Update(ItemObject *self) {
     ItemWorkCommon *sub = &self->common;
 
     switch (self->state) {
-    case 0:
-        SpriteSlot_InitNonLoop(&self->sprite, HeartCompoundItem_Update_data_806CF3C8);
+    case ITEM_STATE_SPAWN:
+        SpriteSlot_InitNonLoop(&self->sprite, g_heartCompoundAnimId);
         self->sprite.flags = 4;
         sub->fx = (unsigned char *)DrawEffect_SpawnDirect(Effect_KartAuraCompound_Update);
-        self->state = 1;
+        self->state = ITEM_STATE_ACTIVE;
         self->step = 0;
         self->subStep = 0;
-    case 1:
+    case ITEM_STATE_ACTIVE:
         switch (self->step) {
         case 0:
             HeartCompoundItem_TickCarryPhase(self, sub);
@@ -245,9 +231,9 @@ void HeartCompoundItem_Update(ItemObject *self) {
             break;
         }
         break;
-    case 2:
+    case ITEM_STATE_REACT:
         break;
-    case 3:
+    case ITEM_STATE_DONE:
         if (sub->fx != 0) {
             ((DrawEffect *)sub->fx)->finished = 2;
         }
@@ -261,13 +247,13 @@ void HeartCompoundItem_Update(ItemObject *self) {
                             self->scale);
     SpriteSlot_TickAnim(&self->sprite);
     if (sub->fx != 0) {
-        JointByName_GetLocalMatrix4x3(&jm, &self->sprite, lbl_8032F580);
+        JointByName_GetLocalMatrix4x3(&jm, &self->sprite, "heart_k_center_joint");
         if (self->sprite.animated) {
             Effect_CompoundRing_PlaceChildren(sub->fx, &jm, self->rotation.y,
                                               self->scale, self->sprite.alpha);
         } else {
             Effect_CompoundRing_PlaceChildren(sub->fx, &jm, self->rotation.y,
-                                              self->scale, lbl_806D6060);
+                                              self->scale, 0.0f);
         }
     }
     if (sub->timers[0] != 0) {
@@ -283,4 +269,3 @@ void HeartCompoundItem_Update(ItemObject *self) {
         (sub->timers[3])--;
     }
 }
-

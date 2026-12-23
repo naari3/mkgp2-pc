@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Play-through checks for a build, driven through the control port.
+
+Made for the upstream sync (docs/port/upstream_sync.md): after a merge of
+mkgp2-decomp the game has to get through the same things the build before
+the merge got through. Each check starts fresh copies of the game, plays
+with the automatic driver (docs/port/control.md) and passes when every copy
+is back in the attract loop and still alive.
+
+    python3 port/tools/sync_smoke.py --iso /path/to/the.iso [check...]
+
+Checks (all of them when none is named):
+
+  solo      one copy: coin, default choices, the automatic driver to the
+            goal, then no input until the attract loop is back. The screens
+            after the goal include the card question ("make a card?"), which
+            is left to time out.
+  timeout   one copy: the same start, then nothing: the kart stands on the
+            grid until TIME runs out, and the game goes back by itself.
+  versus    two linked copies (MKGP2PC_LINK_MODE=network): both join, both
+            drive to the goal, no input afterwards.
+
+The no-graphics executable (build/pc-census/mkgp2-nogfx) is the default and
+takes a few minutes for everything; --exe build/pc-gfx/cmake/mkgp2-gfx runs
+the full one, each copy in its own Xvfb display (xvfb-run), which is several
+times slower.
+
+Each copy runs in its own folder under --work and logs to log.txt there.
+Exit status 0 when every check passed.
+"""
+import argparse
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mkgp2ctl import Control  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def say(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def status(c):
+    text = " ".join(c.send("status")[1])
+    return {m.group(1): m.group(2) for m in re.finditer(r"(\w+) (-?[\d.]+)", text)}, text
+
+
+class Copies:
+    def __init__(self, args, name, count, linked):
+        self.procs, self.cs, self.dirs = [], [], []
+        gfx = "gfx" in os.path.basename(args.exe)
+        for k in range(count):   # a copy left over from another run would answer in the new one's place
+            with socket.socket() as probe:
+                if probe.connect_ex(("127.0.0.1", args.control + k)) == 0:
+                    raise RuntimeError(f"something listens on control port {args.control + k} already")
+        for k in range(count):
+            d = os.path.abspath(os.path.join(args.work, name, f"cab{k}"))
+            shutil.rmtree(d, ignore_errors=True)
+            os.makedirs(d)
+            self.dirs.append(d)
+            env = dict(os.environ, MKGP2_ISO=os.path.abspath(args.iso), MKGP2PC_CONTROL=str(args.control + k),
+                       MKGP2PC_CARD="0", SDL_AUDIODRIVER="dummy", MKGP2PC_FAST="1")
+            if linked:
+                env.update(MKGP2PC_LINK_MODE="network", MKGP2PC_LINK_PORT=str(args.link_port), MKGP2PC_TRACE_LINK="1")
+            else:
+                env.update(MKGP2PC_LINK="0")
+            cmd = (["xvfb-run", "-a"] if gfx else []) + [os.path.abspath(args.exe)]
+            log = open(os.path.join(d, "log.txt"), "w")
+            self.procs.append(subprocess.Popen(cmd, cwd=d, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                               start_new_session=True))
+        for k in range(count):
+            for _ in range(240):
+                try:
+                    self.cs.append(Control(port=args.control + k, timeout=600.0))
+                    break
+                except Exception:
+                    if self.procs[k].poll() is not None:
+                        raise RuntimeError(f"copy {k + 1} ended before its control port opened (see {self.dirs[k]}/log.txt)")
+                    time.sleep(0.5)
+            else:
+                raise RuntimeError(f"copy {k + 1} does not answer on its control port")
+
+    def alive(self):
+        return all(p.poll() is None for p in self.procs)
+
+    def all(self, command):
+        return [c.send(command) for c in self.cs]
+
+    def states(self):
+        return [status(c) for c in self.cs]
+
+    def close(self):
+        # The whole process group, and not politely for long: under xvfb-run
+        # the game is a grandchild, and the full executable takes SIGTERM as
+        # a request it may not get round to. A copy left behind keeps its
+        # control port, and the next check would talk to it.
+        for sig, grace in ((signal.SIGTERM, 3), (signal.SIGKILL, 5)):
+            for p in self.procs:
+                try:
+                    os.killpg(p.pid, sig)
+                except Exception:
+                    pass
+            end = time.time() + grace
+            while time.time() < end and any(group_alive(p.pid) for p in self.procs):
+                time.sleep(0.2)
+
+
+def group_alive(pgid):
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except Exception:
+        return False
+
+
+def crashed(copies):
+    """What the logs say when a copy is gone."""
+    out = []
+    for k, d in enumerate(copies.dirs):
+        if copies.procs[k].poll() is not None:
+            tail = open(os.path.join(d, "log.txt"), errors="replace").read().splitlines()[-12:]
+            out.append(f"copy {k + 1} ended (status {copies.procs[k].returncode}):\n    " + "\n    ".join(tail))
+    return "\n".join(out)
+
+
+def run(args, name, count, drive):
+    linked = count > 1
+    copies = Copies(args, name, count, linked)
+    try:
+        copies.all("wait 600")  # the attract loop
+        copies.all("coin")
+        if not linked:
+            copies.all("coin")
+        copies.cs[0].send("wait 600" if linked else "wait 300")   # (linked copies find each other meanwhile)
+        start = time.time()
+        while True:
+            copies.all("press item 4")
+            copies.cs[0].send("wait 40")
+            if not copies.alive():
+                return False, "ended on the way to the race\n" + crashed(copies)
+            st = copies.states()
+            if all(s.get("flow") == "4" and s.get("race_started", "1") != "0" for s, _ in st):
+                break
+            if time.time() - start > args.limit:
+                return False, "the race did not start: " + "; ".join(t for _, t in st)
+        say(f"{name}: in the race ({time.time() - start:.0f} s)")
+        if linked:
+            copies.cs[0].send("wait 300")
+            karts = [len([line for line in c.send("karts")[1] if "node" in line]) for c in copies.cs]
+            if karts != [count] * count:
+                return False, f"the copies do not race each other: karts {karts}"
+        if drive:
+            copies.all("autodrive on")
+        start = time.time()
+        ended = False
+        while time.time() - start < args.limit * 12:
+            time.sleep(2)
+            if not copies.alive():
+                return False, "ended during or after the race\n" + crashed(copies)
+            st = copies.states()
+            if not ended and all(s.get("race_ended") == "1" for s, _ in st):
+                ended = True
+                ranks = [" ".join(line for line in c.send("karts")[1] if "own" in line)[:100] for c in copies.cs]
+                say(f"{name}: race over ({time.time() - start:.0f} s): {ranks}")
+            if all(s.get("flow") == "3" and s.get("scene") == "2" for s, _ in st):
+                if drive and not ended:
+                    return False, "back in the attract loop without the race having ended"
+                copies.cs[0].send("wait 300")
+                if not copies.alive():
+                    return False, "ended in the attract loop\n" + crashed(copies)
+                return True, f"back in the attract loop after {time.time() - start:.0f} s"
+        return False, "not back in the attract loop: " + "; ".join(t for _, t in copies.states())
+    finally:
+        copies.close()
+
+
+CHECKS = {"solo": (1, True), "timeout": (1, False), "versus": (2, True)}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("checks", nargs="*", choices=[[]] + list(CHECKS), help="default: all")
+    ap.add_argument("--exe", default=os.path.join(ROOT, "build", "pc-census", "mkgp2-nogfx"))
+    ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO"), help="disc image (default: MKGP2_ISO)")
+    ap.add_argument("--work", default=os.path.join(ROOT, "build", "sync_smoke"))
+    ap.add_argument("--control", type=int, default=29711, help="control port of the first copy")
+    ap.add_argument("--link-port", type=int, default=29520)
+    ap.add_argument("--limit", type=float, default=150, help="seconds the way to the race may take (the rest: 12 times that)")
+    args = ap.parse_args()
+    if not args.iso:
+        ap.error("no disc image: --iso or MKGP2_ISO")
+    bad = 0
+    for name in args.checks or list(CHECKS):
+        count, drive = CHECKS[name]
+        try:
+            ok, text = run(args, name, count, drive)
+        except Exception as e:  # a copy that never came up, a dropped connection
+            ok, text = False, f"{type(e).__name__}: {e}"
+        say(f"{name}: {'PASS' if ok else 'FAIL'}: {text}")
+        bad += not ok
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,21 @@
+--- a/src/game/Backup.cpp
++++ b/src/game/Backup.cpp
+@@ -722,6 +722,18 @@ extern "C" void GameBoot_Init() {
+         g_backupWriteDelay = 4;
+     } else CreditMgr_ResetState(0);
+     SnapshotBootBackup();
++#ifndef __MWERKS__
++    /* PC port: the cabinet number (test menu, PCB ID) can also be given at
++     * start-up, over the one in the backup memory
++     * (port/platform/triforce/netlink.c). Without one the link sleeps until
++     * the player asks for network versus (port/platform/triforce/linkflow.c). */
++    {
++        extern void mkgp2pc_boot_cabinet(signed char *id);
++        extern void mkgp2pc_linkflow_boot(void);
++        mkgp2pc_boot_cabinet((signed char *)&g_backupData + 0x21);
++        mkgp2pc_linkflow_boot();
++    }
++#endif
+     PcbIdToIpAndModify(0);
+     FinishBootBackup((char *)&g_backupData);
+     /* __TIME__ and __DATE__ of the original build. */

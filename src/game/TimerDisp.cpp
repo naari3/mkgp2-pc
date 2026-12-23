@@ -4,19 +4,14 @@
  * card / continue screens.
  */
 
+#include "game/sprite/Sprite.h"
+#include "game/clsound/ClSound.h"
 #include "game/types/size_t.h"
 void *operator new(size_t size);
 void operator delete(void *p) throw();
 
 #include "game/types/Sprite.h"
 
-extern "C" {
-void SpriteAnim_Draw(Sprite *s);
-void SpriteAnim_SetFlag(Sprite *s, int on);
-short *SpriteAnim_FindParam(Sprite *s, int ch);
-void Sprite_SetAnimTime(Sprite *s, float t);
-void SoundMgr_Play(int id);
-}
 
 #include "game/types/clTimerDisp.h"
 
@@ -125,10 +120,9 @@ clTimerDisp::clTimerDisp() {
     digitSpr[2] = new Sprite(0xA0, 1, 0);
     SpriteAnim_SetFlag(rings[1], 1);
     SpriteAnim_SetFlag(rings[3], 1);
-    rings[0]->SetPos(x, y);
-    rings[1]->SetPos(x, y);
-    rings[2]->SetPos(x, y);
-    rings[3]->SetPos(x, y);
+    for (int i = 0; i < 4; i++) {
+        rings[i]->SetPos(x, y);
+    }
     digitSpr[0]->SetPos(x, 8.0f + y);
     digits[0][0] = 0;
     digits[0][1] = 0;

@@ -11,13 +11,7 @@
 #include <dolphin.h>
 #include <string.h>
 
-typedef struct NetPacket {
-    /* 0x00 */ u8 id;
-    /* 0x01 */ u8 sub;
-    /* 0x02 */ u16 flags;
-    /* 0x04 */ u32 result;
-    /* 0x08 */ u32 arg[6];
-} NetPacket;
+#include "triforce/net_packet.h"
 
 extern BOOL NetChan_HasReply(u8 id);
 extern s32 NetChan_SetDevice(u8 id, u8 dev);
@@ -87,7 +81,7 @@ static inline u8 NetRequest0(s32 mask, u16 cmd) {
     return id;
 }
 
-s32 fn_8028F45C(void) {
+s32 NetSys_Request106(void) {
     volatile s32 timeout = Net_GetTimeout();
     u8 id = NetRequest0(8, 0x106);
 

@@ -7,24 +7,14 @@
 #include "game/types/Vec2.h"
 
 extern "C" {
-extern const Vec2 lbl_806DC0F8;
-extern const float lbl_806DC100;
-extern const float lbl_806DC110;
-extern const float lbl_806DC114;
-int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
-void SpriteHandle_Destroy(int sprite);
-void SpriteHandle_SetActiveFlag(int sprite, int active);
-void SpriteHandle_RecomputeCull(int sprite);
-void SpriteHandle_SetCornerAlpha(int sprite, unsigned char alpha);
-void SpriteHandle_SetPos(int sprite, float x, float y);
-void SpriteHandle_SetScale(int sprite, float sx, float sy);
-void TweenI_Set(clCounterInterface *fader, int a, int b, int c);
-int TweenI_GetValue(clCounterInterface *fader);
-void PreloadResource(int id);
-void ReleaseResource(int id);
+#include "game/SpriteHandle.h"
+#include "game/clFloatCntScheduler.h"
 }
 
 #include "game/types/clYTaskInterface.h"
+
+/* Screen centre of the countdown sprites (the unit's first .sdata2 entry). */
+static const Vec2 sStartCenter = {320.0f, 198.0f};
 
 #include "game/types/clStartNum.h"
 clStartGo::clStartGo(int layer_, int id_)
@@ -35,7 +25,7 @@ clStartGo::clStartGo(int layer_, int id_)
     {
         ResCtrl rc;
         rc.resId = 0x13A6;
-        rc.Show(lbl_806DC0F8.x, lbl_806DC0F8.y, lbl_806DC114);
+        rc.Show(sStartCenter.x, sStartCenter.y, 1.0f);
         sprites[0] = SpriteHandle_CreateDefault(&rc, layer);
         rc.mode = 3;
         sprites[1] = SpriteHandle_CreateDefault(&rc, layer);
@@ -68,7 +58,7 @@ void clStartGo::Update() {
     switch (state) {
     case 0: {
         float s = (float)TweenI_GetValue(scale.p);
-        s *= lbl_806DC110;
+        s *= 3.90625e-05f;
         SpriteHandle_SetScale(sprites[0], s, s);
         SpriteHandle_SetActiveFlag(sprites[0], 1);
         SpriteHandle_SetActiveFlag(sprites[1], 0);
@@ -93,7 +83,7 @@ void clStartGo::Update() {
         break;
     case 2: {
         float s = (float)TweenI_GetValue(scale.p);
-        s *= lbl_806DC110;
+        s *= 3.90625e-05f;
         SpriteHandle_SetCornerAlpha(sprites[0], TweenI_GetValue(fade2.p));
         SpriteHandle_SetScale(sprites[0], s, s);
         SpriteHandle_SetActiveFlag(sprites[0], 1);
@@ -141,8 +131,8 @@ extern "C" void clStartNum_Unload(void) {
 }
 
 void clStartNum::Update() {
-    float cx = lbl_806DC0F8.x;
-    float cy = lbl_806DC0F8.y;
+    float cx = sStartCenter.x;
+    float cy = sStartCenter.y;
     int i;
     switch (state) {
     case 0: {
@@ -179,7 +169,7 @@ void clStartNum::Update() {
         break;
     case 3: {
         float s = (float)TweenI_GetValue(scale.p);
-        s *= lbl_806DC100;
+        s *= 0.00390625f;
         SpriteHandle_SetCornerAlpha(sprites[0], TweenI_GetValue(fade.p));
         SpriteHandle_SetScale(sprites[0], s, s);
         SpriteHandle_SetActiveFlag(sprites[2], 0);

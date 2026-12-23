@@ -3,113 +3,24 @@
  * three background models.
  */
 
-#include "game/types/clCGameDemoMR.h"
+#include "game/DemoKartScene.h"
+#include "game/types/clCGameDemoDN.h"
 
-extern "C" void PtrVec_InsertFill(void *v, void *pos, int n, const void *val);
-
-template <class T> struct PtrVecData {
-    int cap;
-    int count;
-    T *data;
-    PtrVecData() : cap(0), count(0), data(0) {}
-    ~PtrVecData() {
-        if (data) {
-            operator delete(data);
-        }
-    }
-};
-
-template <class T> struct PtrVecBase : PtrVecData<T> {
-    PtrVecBase() {}
-    ~PtrVecBase() {}
-};
-
-template <class T> struct PtrVec : PtrVecBase<T> {
-    PtrVec() {}
-    ~PtrVec() {}
-    T *begin() { return this->data; }
-    T *end() { return this->data + this->count; }
-    void push_back(const T &v) { PtrVec_InsertFill(this, end(), 1, &v); }
-};
-
-struct DemoObj {
-    virtual ~DemoObj();
-    virtual void Update();
-    virtual void Draw();
-};
-
-struct DemoObjA : DemoObj {
-    char pad[0x1300 - 4];
-    DemoObjA(HSD_JObj *joint);
-};
-
-struct DemoObjB : DemoObj {
-    char pad[0x14 - 4];
-    DemoObjB();
-};
-
-struct DemoObjC : DemoObj {
-    char pad[0x158 - 4];
-    DemoObjC(HSD_JObj *joint);
-};
+#include "game/types/clDNFlash.h"
+#include "game/types/clDNLensflare.h"
+#include "game/types/clDNStartCamera.h"
+#include "game/JObjInline.h"
 
 extern "C" {
-extern const char lbl_803C36A8[] = "challenge_demo_dn.dat";
-extern const char lbl_803C36C0[] = "DN_stadium_waluigi_null_joint";
-extern const char lbl_803C36E0[] = "DNA_waluigi_tv.dat";
-extern const char lbl_803C36F4[] = "DNA_audience_all.dat";
-extern const char lbl_803C370C[] = "DNA_dino_f.dat";
-extern const char lbl_803C371C[] = "DNA_dino_as.dat";
-extern const char lbl_803C372C[] = "DNA_dino_a_walk.dat";
-extern const char lbl_803C3740[] = "DNA_spotlight_a.dat";
-extern const char lbl_803C3754[] = "DNA_dino_b.dat";
-extern const char lbl_803C3764[] = "DNA_airship_as.dat";
-extern const char lbl_803C3778[] = "DNA_startgate_challenge.dat";
-const char *lbl_804ECB58[9] = {lbl_803C36E0, lbl_803C36F4, lbl_803C370C, lbl_803C371C, lbl_803C372C, lbl_803C3740, lbl_803C3754, lbl_803C3764, lbl_803C3778};
-extern const char *lbl_806D0398;
-extern const char *lbl_806D039C;
-
-
-extern char lbl_806DAD1C[7];
-extern char lbl_806DAD24[5];
-}
-
-
-struct clCGameDemoDN : clCGameDemo {
-    unsigned char first;
-    float time;
-    DemoScene *scene;
-    int drawHandle;
-    DemoNormal *normal;
-    DemoDriver *driver;
-    DemoTornado *tornado;
-    Mtx matrix;
-    HSD_JObj *joint;
-    PtrVec<DemoObj *> objs;
-    PtrVec<DemoNormal *> models;
-    clCGameDemoDN();
-    virtual int Update();
-    virtual void Draw();
-    virtual ~clCGameDemoDN();
+/* The demo scene's model file and the joint the Waluigi TV hangs from. */
+const char *g_demoDNDatName = "challenge_demo_dn.dat";
+const char *g_demoDNWaluigiJointName = "DN_stadium_waluigi_null_joint";
+/* The stadium props loaded with the scene. */
+const char *g_demoDNStadiumModels[9] = {
+    "DNA_waluigi_tv.dat", "DNA_audience_all.dat", "DNA_dino_f.dat",
+    "DNA_dino_as.dat", "DNA_dino_a_walk.dat", "DNA_spotlight_a.dat",
+    "DNA_dino_b.dat", "DNA_airship_as.dat", "DNA_startgate_challenge.dat",
 };
-
-static inline void SetupJointMatrix(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DAD1C, 0x47C, lbl_806DAD24);
-    }
-    if (jobj != 0) {
-        if (jobj == 0) {
-            __assert(lbl_806DAD1C, 0x25D, lbl_806DAD24);
-        }
-        unsigned int flags = jobj->flags;
-        unsigned char dirty = 0;
-        if (!(flags & 0x00800000) && (flags & 0x40)) {
-            dirty = 1;
-        }
-        if (dirty) {
-            HSD_JObjSetupMatrixSub(jobj);
-        }
-    }
 }
 
 clCGameDemoDN::clCGameDemoDN() {
@@ -128,23 +39,23 @@ clCGameDemoDN::clCGameDemoDN() {
     SoundChannels_ClearAll();
     ItemObjectManager_Init();
     CourseObjectManager_Init();
-    scene = new DemoScene(lbl_806D0398, -1.0f, 0.0f);
+    scene = new clACamera(g_demoDNDatName, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
-    normal = new DemoNormal(lbl_806D0398, 0);
-    clNormal3D_SetScale(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    normal = new clNormal3D(g_demoDNDatName, 0);
+    clNormal3D_SetAnimLoop(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new DemoTornado(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
-    joint = ResolveJointByName(normal, lbl_806D039C);
+    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    joint = ResolveJointByName(normal, g_demoDNWaluigiJointName);
     g_playerRenderObj = driver;
-    objs.push_back(new DemoObjA(ResolveJointByName(normal, "DN_stadium_DNA_all_joint")));
-    objs.push_back(new DemoObjB);
-    objs.push_back(new DemoObjC(ResolveJointByName(normal, "DN_stadium_DNA_all_joint")));
+    objs.push_back(new clDNFlash(ResolveJointByName(normal, "DN_stadium_DNA_all_joint")));
+    objs.push_back(new clDNLensflare);
+    objs.push_back(new clDNStartCamera(ResolveJointByName(normal, "DN_stadium_DNA_all_joint")));
     ProcessSystemTick(0);
-    DemoNormal *m = 0;
+    clNormal3D *m = 0;
     for (int i = 0; i < 3; i++) {
-        m = new DemoNormal(lbl_804ECB58[i], 0);
-        clNormal3D_SetScale(m, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+        m = new clNormal3D(g_demoDNStadiumModels[i], 0);
+        clNormal3D_SetAnimLoop(m, 0.0f, 0, 1.0f, 0.0f, 0.0f);
         models.push_back(m);
     }
     g_raceCamera = 0;
@@ -161,15 +72,15 @@ clCGameDemoDN::~clCGameDemoDN() {
     }
     SetPlayerCarObject(0);
     SetCourseScene3D(0);
-    for (DemoObj **o = objs.begin(); o != objs.end(); o++) {
+    for (clMapEffectParts **o = objs.begin(); o != objs.end(); o++) {
         delete *o;
     }
-    for (DemoNormal **m = models.begin(); m != models.end(); m++) {
-        Object_DtorWithGXSync(*m, 1);
+    for (clNormal3D **m = models.begin(); m != models.end(); m++) {
+        delete *m;
     }
     delete scene;
-    Object_DtorWithGXSync(normal, 1);
-    VisualEffectHolder_Dtor(tornado, 1);
+    delete normal;
+    delete tornado;
     KartDriver_Dtor(driver, 1);
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
@@ -189,13 +100,13 @@ int clCGameDemoDN::Update() {
             return 0xF;
         }
     }
-    Object_SetField8_AndDirty(normal, time);
+    Object_SetAnimFrame(normal, time);
     clNormal3D_Exec(normal);
     {
-        DemoScene *s = scene;
+        clACamera *s = scene;
         float t = time;
         if (!(s->frame < 0.0f) && !(t < 0.0f)) {
-            s->active = 1;
+            s->restart = 1;
             s->frame = t;
         }
     }
@@ -206,7 +117,7 @@ int clCGameDemoDN::Update() {
     prev.z = matrix[2][3];
     PSMTXScale(matrix, 1.0f, 1.0f, 1.0f);
     HSD_JObj *j = joint;
-    SetupJointMatrix(j);
+    HSD_JObjSetupMatrix(j);
     PSMTXConcat(j->mtx, matrix, matrix);
     Vec cur;
     cur.x = matrix[0][3];
@@ -231,18 +142,18 @@ int clCGameDemoDN::Update() {
     TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
     Vec eye;
     Vec target;
-    CObj_LoadProjMatrix(scene, &eye);
-    CObj_ApplyScissor(scene, &target);
+    CObj_GetEyePosition(scene, &eye);
+    CObj_GetInterest(scene, &target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    for (DemoNormal **m = models.begin(); m != models.end(); m++) {
+    for (clNormal3D **m = models.begin(); m != models.end(); m++) {
         clNormal3D_Exec(*m);
         Object_DriveAnimMatrix(*m);
     }
-    for (DemoObj **o = objs.begin(); o != objs.end(); o++) {
+    for (clMapEffectParts **o = objs.begin(); o != objs.end(); o++) {
         (*o)->Update();
     }
-    return InputMgr_GetPlayer(GetInputManager(), 0)->Pressed(0x400) ? 0xF : -2;
+    return InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x400) ? 0xF : -2;
 }
 
 void clCGameDemoDN::Draw() {
@@ -252,10 +163,10 @@ void clCGameDemoDN::Draw() {
         CObj_DebugVizPathFlush(scene);
         SceneFog_Apply();
         Object_RenderJObjTree(normal, 7);
-        for (DemoNormal **m = models.begin(); m != models.end(); m++) {
+        for (clNormal3D **m = models.begin(); m != models.end(); m++) {
             Object_RenderJObjTree(*m, 7);
         }
-        for (DemoObj **o = objs.begin(); o != objs.end(); o++) {
+        for (clMapEffectParts **o = objs.begin(); o != objs.end(); o++) {
             (*o)->Draw();
         }
         KartDriver_RenderTimed(driver, 0, 1);
@@ -272,7 +183,7 @@ void clCGameDemoDN::Draw() {
             alpha = 255.0f - 255.0f * DemoClamp((270.0f - t) / 30.0f, 0.0f, 1.0f);
         }
         if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 1.0f, 0, 0, alpha, 0);
+            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
         }
         scene->Render();
         HSD_StateInvalidate(0x7F);
