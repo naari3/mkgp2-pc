@@ -674,3 +674,23 @@ New:
 | `KartItem.cpp` | its PC branch still passed `ItemObject_SetDirection` an address; upstream's definition takes the vector by value now | the PC branch removed |
 | `CoinChallenge.cpp` (changed) | includes a header that declares `CarObject_Init` in another parameter order than the unit's own prototype | the header's declaration renamed out of the way |
 
+### 2026-12-24: after the sync with upstream cfd9cce87
+
+44 files in `port/patches`.
+
+Dropped, the source says it now: `RivalRun.cpp`, `kartmove/KartMovement.cpp`
+(linkage), `auto_ONKARTHIT_block.c` (the file is `car.cpp` and declares the
+three destructors with their parameters), `nokonoko/NokoNoko.c` and
+`voice/RaceVoice.c` (the `#ifdef __MWERKS__` result for the host compiler is
+in upstream's `NokoNoko.cpp` and `RaceVoice.cpp`).
+
+Moved: `clstream/ClStream.c` -> `clstream/ClStream.cpp`.
+
+Smaller: `DrawEffectCoinFx.c` (only the `SoundMgr_PlaySE_WithChannel`
+wrapper is left), `KartItem.cpp`.
+
+Same edit on new text: `clGameBattle.cpp`, `clFlowEntry.cpp`,
+`clFlowTitle_PollEntry.cpp` (the functions are members; the port's lines
+say `this`), `CoinChallenge.cpp` (the header is `game/car.h`), `clFlow.cpp`,
+`clCSScenePlayDemo.cpp`, `CollisionFile.cpp`, `Item_HigeMissile.c`,
+`BootDispatcher.cpp`, `FlowDispatcher.cpp`, `ThinkBoxCreate.cpp`.

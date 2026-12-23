@@ -1589,6 +1589,10 @@ def main():
                 first = [l for l in open(err, encoding="utf-8", errors="replace") if "error:" in l][:1]
                 if first:
                     print("        " + first[0].strip()[:300])
+    if args.link and any(not built.get(f) for f in files):
+        # (a link without them "works": the unit's functions are stubs, or an
+        # object of an earlier run is quietly not replaced)
+        raise SystemExit("units that did not compile (NOT BUILT above); no link made")
     print(f"C++ symbols renamed as the matching build does: {cxx_done} "
           f"(table entries with no counterpart in the object: {cxx_unmatched}); bridges: {len(thunk_defs)}")
     print(f"external symbols defined: {len(defined)}; defined more than once: {len(dups)}")
