@@ -629,13 +629,18 @@ def compile_unit(path, target, obj, dep, generated):
     # inline function its own unit does not use (clang has no
     # -fkeep-inline-functions), so the unit is compiled through a wrapper
     # that takes their addresses.
+    # -fkeep-persistent-storage-variables: MWCC emits a static object nothing
+    # in the unit uses, and the matching build can give it a global name
+    # (`sGlyphTable` of include/game/GlyphTable.h is `g_glyphTable` in
+    # TextRenderer_Draw.cpp, which other units read); a host compiler drops
+    # it without this.
     # -fno-auto-import (Windows): without it every reference to data defined
     # in another unit goes through a `.refptr.<name>` pointer, a COMDAT the
     # linker keeps once per name. The name is the one the compiler saw, so
     # after the per-unit renames two different classes called DemoScene
     # shared one `.refptr.__ZTV9DemoScene` and one of them was constructed
     # with the other's vtable (census section 26).
-    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar", "-fkeep-static-consts"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:]
+    cmd = ["clang", "-target", target, "-c", "-O0", "-g", "-fno-exceptions", "-fno-rtti", "-fcommon", "-fshort-wchar", "-fkeep-static-consts", "-fkeep-persistent-storage-variables"] + (["-mno-ms-bitfields", "-fpcc-struct-return", "-fno-auto-import"] if WIN else ["-malign-double"]) + (["-DMKGP2PC_GFX"] if GFX else []) + cc.base_flags(path)[1:]
     if SJIS_OVERLAY:
         cmd += ["-ivfsoverlay", SJIS_OVERLAY]
     # port-side corrections (port/tools/source_patches.py): the unit is
@@ -902,6 +907,15 @@ PORT_ALIASES = {
     # (src/game/SetCourseParams.c); the unit's second view of the class
     # calls it as a constructor
     "_ZN11RaceContextC1Ev": "RaceContext_InitDefaults",
+    # The game's allocator is its global operator new / delete
+    # (src/game/MemoryManager_Alloc.cpp, written as the operators since the
+    # 2026-12 sync). The matching build gives them these names
+    # (tools/extab_user_renames.json), which C code calls; here the
+    # operators already have the names of GAME_NEW_DELETE below.
+    "Alloc": "mkgp2pc_game_new",
+    "AllocArray": "mkgp2pc_game_new_array",
+    "MemoryManager_TimedFree": "mkgp2pc_game_delete",
+    "MemoryManager_Free": "mkgp2pc_game_delete_array",
 }
 
 GAME_NEW_DELETE = {
@@ -1005,6 +1019,7 @@ def cxx_renames(built):
         return 0, 0
     table = collections.defaultdict(dict)
     plain_table = collections.defaultdict(dict)
+    plain_global = collections.defaultdict(set)
     for unit, entries in json.load(open(path), object_pairs_hook=lambda p: p):
         if not isinstance(entries, list):
             continue
@@ -1040,6 +1055,8 @@ def cxx_renames(built):
                 # a C-linkage function or object the unit writes under a
                 # descriptive name (`SceneListInsert` -> `MnTaskManager_Add`)
                 plain_table[unit][k] = v.split(":")[-1]
+                if v.startswith("global:"):
+                    plain_global[unit].add(k)
                 table[unit]  # (the unit takes part even with no C++ entry)
     # The same destructor where the table only names it as a target: a unit
     # that models the vector as a plain struct maps its struct's destructor
@@ -1105,6 +1122,24 @@ def cxx_renames(built):
     # classes share names (`InputManager` is the course environment in the
     # scenes and the real input manager in InputMgr.c, which defines it).
     elsewhere = {c: v for c, v in elsewhere.items() if v and c not in natural}
+    # The same for plain names: a shared header's inline function calls
+    # `SpriteHandle_DrawOnce_r`, and only some of the units that include it
+    # have the entry that says it is `SpriteHandle_DrawOnce` (under MWCC the
+    # other units' copies of the inline function are dropped at link time
+    # with their reference). Used for a name the unit leaves undefined.
+    plain_elsewhere = {}
+    for pt in plain_table.values():
+        for k, v in pt.items():
+            plain_elsewhere[k] = v if plain_elsewhere.get(k, v) == v else None
+    plain_elsewhere = {k: v for k, v in plain_elsewhere.items() if v and v != k}
+    defined_anywhere = set()
+    if plain_elsewhere:
+        all_objs = [o for o in built.values() if o]
+        for batch in tc.batches(all_objs):
+            for line in subprocess.run(["llvm-nm", "-g", "--defined-only", "--format=posix"] + batch, capture_output=True, text=True).stdout.splitlines():
+                f = line.split()
+                if len(f) >= 2 and f[0] in plain_elsewhere:
+                    defined_anywhere.add(f[0])
     jobs = [(u, o) for u, o in sorted(built.items()) if o]
     done = [0, 0]
 
@@ -1118,23 +1153,40 @@ def cxx_renames(built):
 
         def rename(lines):
             """Apply this unit's lines, or take the object an earlier run made with the same ones."""
-            lh = hashlib.sha256("".join(lines).encode()).hexdigest()
+            lh = hashlib.sha256(("".join(lines) + "\0" + " ".join(to_global)).encode()).hexdigest()
             if memo and st["pending"] and memo.get("lines") == lh:
                 shutil.copyfile(obj + ".post", obj)
                 st["pending"] = False
                 st["made"] = {"nm": out, "dem": dem_text, "lines": lh, "copy": False}
                 return
             ensure_unsuffixed(obj)
-            if lines:
+            if lines or to_global:
                 f = obj + ".cxxsyms"
                 open(f, "w").writelines(lines)
-                subprocess.run(["llvm-objcopy", "--redefine-syms=" + f, obj], check=True)
+                # (matched against the names before the rename; llvm-objcopy
+                # cannot make a COFF symbol global, binutils can)
+                subprocess.run([tc.tool("objcopy") if WIN and to_global else "llvm-objcopy", "--redefine-syms=" + f]
+                               + ["--globalize-symbol=" + g for g in to_global] + [obj], check=True)
             if st:
                 st["made"] = {"nm": out, "dem": dem_text, "lines": lh, "copy": True}
         syms = sorted({l.split()[0] for l in out.splitlines() if l.startswith("_Z")})
         undefined = {l.split()[0] for l in out.splitlines() if l.split()[1:2] == ["U"]}
         plain_lines = [f"{k} {v}\n" for k, v in sorted(plain_table[unit].items())
-                       if re.search(r"^%s [A-Za-z] " % re.escape(k), out, re.M) and not re.search(r"^%s [A-Za-z] " % re.escape(v), out, re.M)]
+                       if re.search(r"^%s [A-Za-z] " % re.escape(k), out, re.M) and not re.search(r"^%s [A-TV-Za-z] " % re.escape(v), out, re.M)]
+        # a file-scope static of a C++ unit is `_ZL<length><name>` in the object
+        to_global = []
+        for k, v in sorted(plain_table[unit].items()):
+            local = "_ZL%d%s" % (len(k), k)
+            # (the unit may also refer to the object under its global name:
+            # the reference then meets the renamed definition at link time)
+            if re.search(r"^%s [a-z] " % re.escape(local), out, re.M) and not re.search(r"^%s [A-TV-Za-z] " % re.escape(v), out, re.M):
+                plain_lines.append(f"{local} {v}\n")
+                if k in plain_global[unit]:
+                    to_global.append(local)
+            elif k in plain_global[unit] and re.search(r"^%s [a-z] " % re.escape(k), out, re.M):
+                to_global.append(k)
+        plain_lines += [f"{k} {v}\n" for k, v in sorted(plain_elsewhere.items())
+                        if k in undefined and k not in plain_table[unit] and k not in defined_anywhere]
         if not syms:
             rename(plain_lines)
             return len(plain_lines), len(table[unit])
@@ -1383,7 +1435,10 @@ def main():
             elif f[1].isupper():
                 seen_def.add(f[0])
             elif f[1] in "rd":
-                m = re.search(r"^_ZN.*L(\d+)([A-Za-z_]\w*)E$", f[0])
+                # (in a namespace, or at file scope: `const float
+                # g_mukadeHeadHeights[12]` in the C part of a unit the host
+                # compiles as C++, `_ZL19g_mukadeHeadHeights`)
+                m = re.search(r"^_ZN.*L(\d+)([A-Za-z_]\w*)E$", f[0]) or re.search(r"^_ZL(\d+)([A-Za-z_]\w*)$", f[0])
                 if m and len(m.group(2)) == int(m.group(1)):
                     local_def[m.group(2)].append((cur, f[0]))
                 elif re.fullmatch(r"[A-Za-z_]\w*", f[0]) and not f[0].startswith("_Z"):
@@ -1628,6 +1683,25 @@ def main():
                 alias[n] = t
                 maths += 1
         print(f"paired-single maths names wired to Aurora's C functions: {maths}")
+        # The same names asked for with C++ linkage: a `.c` unit that switches
+        # to C++ with `#pragma cplusplus on` for part of the file is compiled
+        # as C++ as a whole here, so its C prototypes come out mangled. Wired
+        # to the port's (or the C library's) C function of that name.
+        LIBC = {"atan2", "sin", "cos", "sqrt", "tan", "acos", "asin", "atan", "fabs", "floor", "ceil", "pow",
+                "memcpy", "memset", "strlen", "strcpy", "strcmp", "sprintf", "printf"}
+        mangled_c = 0
+        for n in sorted(missing):
+            m = re.match(r"_Z(\d+)", n)
+            if not m or n in alias:
+                continue
+            base = n[m.end():m.end() + int(m.group(1))]
+            if not re.fullmatch(r"\w+", base) or len(base) != int(m.group(1)):
+                continue
+            t = base if (base in ours or base in LIBC) else alias.get(base) if base in missing else None
+            if t:
+                alias[n] = t
+                mangled_c += 1
+        print(f"C functions asked for under a C++ name, wired to the port's or the C library's: {mangled_c}")
         replaced = sorted(n for n in missing if n in ours)
         missing = {n: u for n, u in missing.items() if n not in ours}
         # the host C++ runtime (linked for the units that throw) has these

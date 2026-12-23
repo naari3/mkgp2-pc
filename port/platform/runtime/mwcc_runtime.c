@@ -142,22 +142,12 @@ int64_t __mod2i(int64_t a, int64_t b) { return b != 0 ? a % b : 0; }
 uint64_t __div2u(uint64_t a, uint64_t b) { return b != 0 ? a / b : 0; }
 uint64_t __mod2u(uint64_t a, uint64_t b) { return b != 0 ? a % b : 0; }
 
-/* The game's global operator delete / delete[] / new[], under the names
- * port/tools/link_census.py gives the game's uses of them (GAME_NEW_DELETE). */
-void mkgp2pc_operator_delete(void* p) __asm__("mkgp2pc_game_delete");
-void mkgp2pc_operator_delete(void* p) {
-  if (p != NULL) {
-    MemoryManager_TimedFree(p);
-  }
-}
-void mkgp2pc_operator_delete_array(void* p) __asm__("mkgp2pc_game_delete_array");
-void mkgp2pc_operator_delete_array(void* p) {
-  if (p != NULL) {
-    MemoryManager_TimedFree(p);
-  }
-}
-void* mkgp2pc_operator_new_array(unsigned int n) __asm__("mkgp2pc_game_new_array");
-void* mkgp2pc_operator_new_array(unsigned int n) { return Alloc(n); }
+/* The game's global operator new / delete are the game's own now
+ * (src/game/MemoryManager_Alloc.cpp); port/tools/link_census.py gives them
+ * the names mkgp2pc_game_new, _new_array, _delete and _delete_array
+ * (GAME_NEW_DELETE) and wires Alloc, AllocArray, MemoryManager_TimedFree
+ * and MemoryManager_Free to them (PORT_ALIASES). Until the 2026-12 sync
+ * three of the four were stand-ins written here. */
 
 /*
  * __dynamic_cast of the MWCC runtime (0x80271340 in the image, unnamed in

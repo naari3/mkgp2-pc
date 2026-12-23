@@ -1,0 +1,11 @@
+--- a/src/game/Item_HigeMissile.c
++++ b/src/game/Item_HigeMissile.c
+@@ -20,6 +20,8 @@ extern void * DrawEffect_SpawnDirect(void *);
+ #include "game/DrawEffectItemFx.h"
+ 
+ extern float Rand_RangeFloat(float lo, float hi);
++/* PC port: see the note further down (the joined unit calls it before that point too). */
++#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
+ extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
+ extern void Vec2_RotateX(void *dst, void *src, float a);
+ extern void Vec2_RotateY(void *dst, void *src, float a);
