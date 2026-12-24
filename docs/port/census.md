@@ -2483,7 +2483,7 @@ are explained by source reading and by the same sites dying on Linux with
 the settings named above; which settings were on the page on 2026-11-12 is
 not recorded.
 
-## 50. Third sync with upstream (2026-12-24, daily run)
+## 53. Third sync with upstream (2026-12-24, daily run)
 
 Upstream `014ccf8ae`, 897 commits after section 49's (941 files: units
 joined into `ContinueScene.cpp`, `Item.c`, `clEnemyParam.cpp`,
@@ -2515,3 +2515,27 @@ the units that read them; three files re-indented; real `std::map` and
   `anchor_census.py` finds no reader left without its neighbour.
 
 Checks (Linux, 32-bit): as in section 49. Not run: Windows.
+
+The versus race of `sync_smoke.py` on the rendering executable failed four
+times in a row ("back in the attract loop without the race having ended"),
+while the executable without graphics passed seven of seven. Not the sync:
+
+- The winner was at the goal each time; the other kart was on the last lap,
+  20 to 30 path nodes short, when TIME reached zero. The game cuts TIME to
+  15 seconds when the first kart is at the goal.
+- Traces of both copies (`autodrive trace`): each copy steps its own kart
+  once per frame of its own, and under the software renderer the two do not
+  get the same number of frames. Per second of the race clock (60 steps of
+  the host) the client made 49 frames in the failed run, 57 to 59 in runs
+  that passed. Both processes had a full processor each; which copy gets
+  fewer frames differs from run to run.
+- The executable built from main before the sync, run alone, failed the
+  same way (client 29 seconds behind in the second lap). Both builds side
+  by side on the same machine, four processes, both passed.
+
+So the test was asking for something the machine decides. It now tells the
+two cases apart (`out_of_time` in `sync_smoke.py`): a race that is over
+with one kart at the goal, TIME at zero and every other kart on the lap the
+winner finished passes, with a note; a kart whose laps were not counted
+(the fault of 2026-12-22, `cabinet_link.md`, "the part of the course") still fails. Open, not looked into: why the copies of
+one executable on one machine get different frame counts at all.
