@@ -1,4 +1,8 @@
+#include "game/LUT_Trig.h"
+#include "game/types/KartModelFiles.h"
 #include "game/SceneFog.h"
+#include "game/types/clItemBoxManager.h"
+#include "game/Scene3D.h"
 #include "game/GameIds.h"
 #include "game/HudManager.h"
 #include "game/mapeffect/WeatherSystem.h"
@@ -14,6 +18,7 @@
 #include "game/types/size_t.h"
 #include "game/types/Vec3.h"
 #include "game/types/XZ.h"
+#include "game/MiniGame.h"
 #include "game/types/Rect.h"
 #include "game/types/clInputInterface.h"
 #include "game/types/ResCtrl.h"
@@ -50,44 +55,26 @@ extern const Rect g_jumpDistanceStartZone = { 300.0f, -7500.0f, 1000.0f, -800.0f
 extern const float g_jumpDistanceGoalZone[7] = { 1900.0f, -7800.0f, 2100.0f, -7400.0f, 0.0f, 0.0f, 0.0f };
 
 
-extern int g_ccClass;
-extern int g_characterId;
-extern int g_kartStartSlot;
-extern unsigned char g_lakituStartAnimDone;
-extern struct KartDriver *g_playerRenderObj;
 extern class clShadow *g_raceCamera;
-extern unsigned char g_raceEnded;
 extern float g_raceTimeRemaining;
-extern int g_reverseRoundFlag;
-extern struct WeatherSystem *g_weatherSystem;
-extern int g_pcbSlotMode;
 
 #include "game/clDrawManager.h"
 #include "game/clRom.h"
 #include "game/SceneDrawList.h"
 #include "game/TransitionEffect.h"
 void SoundChannels_ClearAll(void);
-void CourseObjectManager_Init(void);
+#include "game/DrawEffectPoolFns.h"
 #include "game/clGameMain.h"
-struct HSD_LObj *HSD_LObjLoadDesc(void *desc);
-void ProcessSystemTick(int arg);
-void *GetRaceContextPtr(void);
+#include "sysdolphin/baselib/lobj.h"
+#include "game/clGame.h"
 #include "game/RaceContext.h"
 #include "game/clItemBoxManager.h"
-int GetKartStartSlot(int);
-void GetStartPosition(int idx, float *x, float *y, float *z);
 #include "game/car.h"
-void KartMovement_EquipItem(void *obj, int item);
-void SetPlayerCarObject(struct clCarObject *car);
-const char **GetKartModelNameEntry(int chara, int arg);
+void KartMovement_EquipItem(KartDriver *driver, int item);
 void Vec3_Subtract(const Vec *a, const Vec *b, Vec *out);
 void Vec3_Normalize(Vec *src, Vec *dst);
-void Scene3D_GetCameraPos(void *scene, float *a, float *b);
-void Scene3D_SetupProjection(void *scene, float a, float b);
-void SetCourseScene3D(void *scene);
-int MiniGame_GetTimerValue(void);
+struct clCamera;
 #include "game/PreloadEffectResources.h"
-float *MiniGame_GetCourseData(void);
 }
 
 #include "game/types/KartDriver.h"
@@ -97,7 +84,8 @@ float *MiniGame_GetCourseData(void);
 #include "game/types/clCarObject.h"
 static inline int GetCC() { return g_ccClass; }
 static inline int GetChara() { return g_characterId; }
-#include "game/types/PlayerCar.h"
+extern "C" {
+}
 #include "game/ItemSelectChildSprite.h"
 #include "game/types/LakituStart.h"
 #include "game/types/clCamera.h"
@@ -111,7 +99,7 @@ inline TimerDisplay::~TimerDisplay() { for (int i=0;i<7;i++) SpriteHandle_Destro
 #include "game/types/WeatherSystem.h"
 #include "game/types/clCSModel.h"
 
-inline JDCamera::JDCamera(void *s) {
+inline JDCamera::JDCamera(clCamera *s) {
     state = 0;
     cobj = s;
     pos.x = pos.y = pos.z = t = 0.0f;
@@ -189,13 +177,9 @@ inline LandingGrid::LandingGrid(const char *m0, const char *m1, const Vec *pos, 
 
 extern "C" {
 extern class clShadow *g_raceCamera;
-extern VObj *g_itemBoxManager;
 #include "game/types/clScreenEffect.h"
 #include "game/types/clDrawManager.h"
-void SetPlayerCarObject(struct clCarObject *car);
-void VfxSlotMgr_Shutdown(void);
 #include "game/ClRomTable_PurgeAll.h"
-void *GetRaceContextPtr(void);
 void SpriteHandle_ResetAll(void);
 }
 
@@ -273,7 +257,7 @@ inline TimerDisplay::TimerDisplay(int input) {
 clCGameDN::clCGameDN() {
     Vec pos;
     float camA, camB;
-    float *course;
+    const float *course;
 
     car = 0;
     lakitu = 0;
@@ -319,10 +303,10 @@ clCGameDN::clCGameDN() {
     ProcessSystemTick(0);
     RankingTable_Init(GetRaceContextPtr());
     g_pcbSlotMode = 0;
-    SoundDriver_GetOrCreate(0);
+    clItemBoxManager_GetOrCreate(0);
     g_kartStartSlot = GetKartStartSlot(GetDisplayBufferIndex());
     GetStartPosition(0, &pos.x, &pos.y, &pos.z);
-    car = (clCarObject *)new PlayerCar(&pos.x, &pos.z, GetChara(), GetCC(), 7);
+    car = new clCarObject(GetDisplayBufferIndex(), GetChara(), pos.x, pos.z, GetCourseStartYaw(), GetCC(), 0, 1, 7, 0, 0);
     car->SetPosition(&pos);
     {
         KartDriver *r = car->GetDriver();
@@ -338,7 +322,7 @@ clCGameDN::clCGameDN() {
     SetPlayerCarObject(car);
     g_playerRenderObj = car->GetDriver();
     lakitu = new LakituStart("jyugemu_start.dat", 0, 0.0f, 0.0f, 0.0f);
-    scene = new clCamera(*GetKartModelNameEntry(g_characterId, -1));
+    scene = new clCamera(GetKartModelNameEntry(g_characterId, -1)->full);
     goalCam = new ChallengeGoalCamera;
     sim = new KartMovement(*car->GetMovement());
     introCam = new JDCamera(scene);
@@ -443,7 +427,7 @@ clCGameDN::~clCGameDN() {
 
 extern "C" {
 
-float *KartDriver_GetKartRootMtx(void *r);
+float *KartDriver_GetKartRootMtx(KartDriver *driver);
 
 }
 
@@ -500,7 +484,7 @@ void JumpGauge::Update(clCarObject *car) {
             float h = TornadoEffect_GetSpinAngle(car->GetTornado());
             memcpy(this->mtx, car->GetTransformMatrix(), 0x40);
             car->physicsOn = 1;
-            CarObject_FrameUpdate(car, 0);
+            car->FrameUpdate(0);
             car->physicsOn = 0;
             if (!car->IsAirborne()) {
                 if (SoundMgr_IsActive(0x42) == 1) {
@@ -547,8 +531,6 @@ void JumpGauge::Update(clCarObject *car) {
 extern "C" {
 void *memcpy(void *dst, const void *src, unsigned long n);
 #include "game/SpriteGroupCreate.h"
-float Cosf_LUT_Wrap(float x);
-extern const float g_randTable64[64];
 }
 
 static inline void TickSlot(GridSlot *s, float rise) {
@@ -625,18 +607,11 @@ void LandingGrid::Update() {
 
 
 extern "C" {
-extern unsigned char g_raceEnded, g_lakituStartAnimDone;
 extern float g_raceTimeRemaining;
-extern WeatherSystem *g_weatherSystem;
 extern const float g_jumpDistanceHudPos[14];
-void *GetRaceContextPtr();
 
-int CObj_GetInterest(void *, Vec3 *);
-int CObj_GetEyePosition(void *, Vec3 *);
-int CObj_LoadIntoGX(void *, Vec3 *);
 void Vec3_Subtract(const Vec3 *, const Vec3 *, Vec3 *);
-#include "game/LUT_Trig.h"
-unsigned char Terrain_RaycastWall(Vec3 *, Vec3 *, Vec3 *, Vec3 *);
+#include "game/Terrain.h"
 #include "game/LakituStart.h"
 #ifdef __MWERKS__
 void VfxSlotMgr_Update(Vec3, Vec3);
@@ -646,33 +621,18 @@ extern void VfxSlotMgr_Update(Vec3 *, Vec3 *);
 static inline void VfxSlotMgr_Update_ByValue(Vec3 a0, Vec3 a1) { VfxSlotMgr_Update(&a0, &a1); }
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
-unsigned char IsRaceStarted();
 
 #include "game/CoinMilage.h"
 int MiniGame_GetTargetDistance();
-int NokoNokoChallenge_CalcResultText(void *, int, int);
 
-void KartMovement_ResetOnGoal(void *);
-void KartMovement_ResetOnTimeout(void *);
-void NokoNokoChallenge_SaveResult(void *, int, unsigned char);
+void KartMovement_ResetOnGoal(KartDriver *driver);
+void KartMovement_ResetOnTimeout(KartDriver *driver);
 #include "game/CObjLineBuffer.h"
-int NokoNokoChallenge_TransitionToResult(void *);
 }
 
-static inline float JD_sqrtf(float x) {
-    volatile float y;
-    if (x > 0.0f) {
-        double guess = __frsqrte(x);
-        guess = 0.5 * guess * (3.0 - x * (guess * guess));
-        guess = 0.5 * guess * (3.0 - x * (guess * guess));
-        guess = 0.5 * guess * (3.0 - x * (guess * guess));
-        y = (float)(x * guess);
-        return y;
-    }
-    return x;
-}
+#include "game/MathInline.h"
 
-static inline void *getTransition() {
+static inline clScreenEffect *getTransition() {
     return SINGLETON_INSTANCE(g_screenEffect);
 }
 
@@ -680,7 +640,16 @@ static inline float Wave(const JDCamera *c) {
     return LUT_Sine(0.017453292f * c->t);
 }
 
-/* Multiplying through an inline keeps the two squares from fusing into fmadds. */
+/* fakematch (register allocation): the two squares of the intro camera's
+ * horizontal length go through this two-parameter inline; that puts x * x
+ * in f1 and z * z in f2 as in the target.
+ * natural: MathInline_sqrtf(d.x * d.x + d.z * d.z).
+ * Measured 12-24: nothing is fused either way (two fmuls and an fadds in
+ * both). The plain expression, the squares in locals, a one-parameter
+ * square helper and a length helper taking the vector by reference or by
+ * pointer all give the same 6 bytes off (z in f1, x * x in f2); the terms
+ * the other way round 8; x and z copied to locals first or passed by value
+ * to a length helper shortens the function by one instruction. */
 static inline float JD_mul(float a, float b) { return a * b; }
 
 static inline void UpdateIntroCamera(JDCamera *cam) {
@@ -696,7 +665,7 @@ static inline void UpdateIntroCamera(JDCamera *cam) {
         CObj_GetInterest(cam->cobj, &eye);
         CObj_GetEyePosition(cam->cobj, &at);
         Vec3_Subtract(&eye, &at, &d);
-        len = JD_sqrtf(JD_mul(d.x, d.x) + JD_mul(d.z, d.z));
+        len = MathInline_sqrtf(JD_mul(d.x, d.x) + JD_mul(d.z, d.z));
         r = 1.4f * len;
         pos.x = r * LUT_Cosine(1.570796f) + eye.x;
         pos.z = r * LUT_Sine(1.570796f) + eye.z;
@@ -826,13 +795,13 @@ int clCGameDN::Update() {
                 distance = this->distance;
                 ok = distance >= (float)ok;
                 if (reached != 0) {
-                    hud->ShowChallengeResult(1, NokoNokoChallenge_CalcResultText(this, 1, ok), (int)distance);
+                    hud->ShowChallengeResult(1, CalcResultText(1, ok), (int)distance);
                     KartMovement_ResetOnGoal(car->GetDriver());
                 } else {
-                    hud->ShowChallengeResult(0, NokoNokoChallenge_CalcResultText(this, 0, ok), (int)distance);
+                    hud->ShowChallengeResult(0, CalcResultText(0, ok), (int)distance);
                     KartMovement_ResetOnTimeout(car->GetDriver());
                 }
-                NokoNokoChallenge_SaveResult(this, coinCount, reached);
+                SaveResult(coinCount, reached);
                 {
                     TimerDisplay *t = timer;
                     t->slide = 0.0f;
@@ -841,7 +810,7 @@ int clCGameDN::Update() {
                 CObj_SetMode(scene, 1);
                 g_lakituStartAnimDone = 0;
             } else if (hud->ResultOverlayDone()) {
-                return NokoNokoChallenge_TransitionToResult(this);
+                return TransitionToResult();
             }
             resultFrames++;
         }
@@ -857,10 +826,8 @@ struct TransitionEffect;
 struct ItemBoxManager;
 
 extern "C" {
-extern VObj *g_itemBoxManager;
 #include "game/TransparentDraw.h"
 #include "game/CourseEnvironment.h"
-void DrawEffect_TickAndCull(void);
 void HSD_StateInvalidate(int state);
 }
 
@@ -872,7 +839,7 @@ static inline clScreenEffect *GetTransition() {
     return SINGLETON_INSTANCE(g_screenEffect);
 }
 
-static inline VObj *GetItemBoxMan() {
+static inline clItemBoxManager *GetItemBoxMan() {
     return SINGLETON_INSTANCE(g_itemBoxManager);
 }
 
@@ -938,22 +905,16 @@ void clCGameDN::Draw() {
 /* Per-frame physics (0x80211550), gameplay state machine (0x80210CD4) and
  * landing prediction (0x80210A50). */
 extern "C" {
-extern unsigned char g_autoAccelerate;
 extern const XZ lbl_806DCF60, lbl_806DCF68;
-void *GetInputManager(void);
-clInputInterface *InputMgr_GetPlayer(void *mgr, int idx);
-unsigned char NokoNokoChallenge_HandleBrakeInput(clCGameDN *self, int brake);
-unsigned char Input_IsItemButtonPressed(int buttons);
-unsigned char RenderObj_UseItem(void *ro, int a, int b);
-float KartMovement_GetVelocityMagnitude(void *ro);
-float *KartMovement_GetVelocityPtr(void *ro);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
+unsigned char RenderObj_UseItem(KartDriver *driver, int a, int b);
+float KartMovement_GetVelocityMagnitude(KartDriver *driver);
+float *KartMovement_GetVelocityPtr(KartDriver *driver);
 float Vec3_Dot(const void *a, const Vec3 *b);
 #include "game/ChallengeGoalCamera.h"
-unsigned char Terrain_GetGroundHeight(Vec3 *pos, float *height, int a, int b);
-struct CoinStep { int threshold; int coins; };
-struct CoinTable { CoinStep *steps; };
-CoinTable *NokoNokoChallenge_GetCoinDivisor(void);
-void KartMovement_PhysicsStep(void *km, float a, float b, float c, int flag);
+void KartMovement_PhysicsStep(KartMovement *km, float a, float b, float c, int flag);
 }
 
 static inline float WrapAngle(float a) {
@@ -993,7 +954,7 @@ static inline unsigned char InRect(const Rect *r, const XZ &p) {
 }
 
 void clCGameDN::HandlePhysics() {
-    int braking;
+    bool braking;
     int buttons;
     GoalLine *goal;
     clInputInterface *pad;
@@ -1012,11 +973,11 @@ void clCGameDN::HandlePhysics() {
         } else {
             accel = 0.8f;
         }
-        braking = 0;
+        braking = false;
         if (accel < 0.1f && brake < 0.1f && IsRaceStarted()) {
-            braking = 1;
+            braking = true;
         }
-        if (NokoNokoChallenge_HandleBrakeInput(this, braking) == 1) {
+        if (HandleBrakeInput(braking) == 1) {
             accel = 1.0f;
         }
         this->car->ApplyInput(steer, accel, brake, IsRaceStarted());
@@ -1030,11 +991,11 @@ void clCGameDN::HandlePhysics() {
                 SetRumbleOutput(1, 0);
             }
         }
-        CarObject_FrameUpdate(this->car, buttons);
+        this->car->FrameUpdate(buttons);
         this->car->UpdateCamera(this->scene, 0);
     } else if (this->state == 1 || this->state == 2) {
         this->car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
-        CarObject_FrameUpdate(this->car, 0);
+        this->car->FrameUpdate(0);
         this->car->UpdateCamera(this->scene, 0);
     } else if (this->state == 3) {
         float heading;
@@ -1059,13 +1020,13 @@ void clCGameDN::HandlePhysics() {
             }
         }
         this->car->ApplyInput(steer, this->speed, 0.0f, 1);
-        CarObject_FrameUpdate(this->car, 0);
+        this->car->FrameUpdate(0);
         this->car->UpdateCamera(this->scene, 0);
         if (this->speed < 0.8f) {
             this->speed += 0.02f;
         }
     } else if (this->state == 4) {
-        void *ro;
+        KartDriver *ro;
 
         goalSteer = 0.0f;
         ro = this->car->GetDriver();
@@ -1084,14 +1045,14 @@ void clCGameDN::HandlePhysics() {
             }
         }
         this->car->ApplyInput(goalSteer, this->speed > 0.8f ? 0.8f : this->speed, 0.0f, 1);
-        CarObject_FrameUpdate(this->car, 0);
+        this->car->FrameUpdate(0);
         this->car->UpdateCamera(this->scene, 0);
         if (this->speed > 0.0f) {
             this->speed -= 0.02f;
         }
     } else {
         this->car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
-        CarObject_FrameUpdate(this->car, 0);
+        this->car->FrameUpdate(0);
         ChallengeGoalCamera_Update(this->goalCam, this->scene, KartDriver_GetKartRootMtx(this->car->GetDriver()));
     }
     mtx = KartDriver_GetKartRootMtx(this->car->GetDriver());
@@ -1115,14 +1076,14 @@ static inline unsigned char InStartZone(float *mtx) {
 }
 
 static inline unsigned char IsLeaving(clCGameDN *self) {
-    void *ro = self->car->GetDriver();
+    KartDriver *ro = self->car->GetDriver();
     GoalLine *goal = self->lines[0];
 
     return InStartZone(KartDriver_GetKartRootMtx(ro)) == 0 ? 1 : (Vec3_Dot(KartMovement_GetVelocityPtr(ro), &goal->normal) < 0.0f ? 1 : 0);
 }
 
 static inline void CheckTakeoff(clCGameDN *self) {
-    void *ro;
+    KartDriver *ro;
     GoalLine *goal;
 
     if (self->pastGoal == 0) {
@@ -1173,7 +1134,7 @@ void clCGameDN::UpdateGameplay() {
             }
         } else {
             {
-            void *ro;
+            KartDriver *ro;
             GoalLine *goal;
         
             if (this->pastGoal == 0) {
@@ -1200,7 +1161,7 @@ void clCGameDN::UpdateGameplay() {
             this->state = 0;
         }
         {
-    void *ro;
+    KartDriver *ro;
     GoalLine *goal;
 
     if (this->pastGoal == 0) {
@@ -1226,7 +1187,7 @@ void clCGameDN::UpdateGameplay() {
         AddDistance(this);
         break;
     case 3: {
-        void *ro = this->car->GetDriver();
+        KartDriver *ro = this->car->GetDriver();
         GoalLine *goal = this->lines[1];
 
         if (IsInFront(goal, KartDriver_GetKartRootMtx(ro)) == 1) {
@@ -1252,7 +1213,7 @@ void clCGameDN::UpdateGameplay() {
 }
 
 static inline float DistXZ(const Vec3 *a, const Vec3 *b) {
-    return JD_sqrtf((a->x - b->x) * (a->x - b->x) + (a->z - b->z) * (a->z - b->z));
+    return MathInline_sqrtf((a->x - b->x) * (a->x - b->x) + (a->z - b->z) * (a->z - b->z));
 }
 
 /* Expanded in both places of UpdateGameplay that call it; the

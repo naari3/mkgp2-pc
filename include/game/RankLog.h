@@ -4,20 +4,26 @@
 /* Declarations of this unit's functions that other units call (written
  * by tools/owner_header.py from the callers' own declarations). */
 
-struct RankLog;
+class clRankLog;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void RankLog_OnRoundComplete(struct RankLog *log);
-void RankLog_Reset(void *);
-void RankLog_SetRaceResult(void *stats, int display, int pos, int time);
-void TitleStats_AccumDistanceCounter(void *stats, int display, int reverse);
-void TitleStats_ResetRaceStagingState(struct RankLog *log);
-void TitleTracker_ResetPerRound(void *stats, int display, int lap);
-const char *get_title_name(void *mgr, int a, int b, int chara, int c);
-char *get_title_name_global(void *);
+#ifndef RANKLOG_OWNER /* the callers' view; RankLog.cpp defines it as `void RankLog_OnRoundComplete(void)` */
+void RankLog_OnRoundComplete(clRankLog *log);
+#endif
+void RankLog_Reset(clRankLog *);
+void RankLog_SetRaceResult(clRankLog *stats, int display, int pos, int time);
+#ifndef RANKLOG_OWNER /* the callers' view; RankLog.cpp defines it as `void TitleStats_AccumDistanceCounter(clRankLog *self, int slot, unsigned char moving)` */
+void TitleStats_AccumDistanceCounter(clRankLog *stats, int display, int reverse);
+#endif
+void TitleStats_ResetRaceStagingState(clRankLog *log);
+void TitleTracker_ResetPerRound(clRankLog *stats, int display, int lap);
+#ifndef RANKLOG_OWNER /* the callers' view; RankLog.cpp defines it as `char *get_title_name(clRankLog *self, int title, unsigned char count, int unused, int name)` */
+const char *get_title_name(clRankLog *mgr, int a, int b, int chara, int c);
+#endif
+char *get_title_name_global(clRankLog *);
 
 #ifdef __cplusplus
 }

@@ -26,11 +26,7 @@ void __assert(const char *file, int line, const char *expr);
 void HSD_JObjSetFlags(HSD_JObj *jobj, unsigned int flags);
 void HSD_JObjSetFlagsAll(HSD_JObj *jobj, unsigned int flags);
 #include "game/OrthoCam.h"
-void *PreviewLight_Get(void);
-void PreviewLight_Apply(void *l);
-void PreviewLight_Deactivate(void *l);
-void PreviewLight_Release(void);
-void PreviewLight_Acquire(void);
+#include "game/PreviewLight.h"
 void Object_RenderJObjTree(clNormal3D *n, int mask);
 void Object_SetColorAlphaOnly(clNormal3D *obj, float a, int mode);
 void Object_SetColorRGBA(clNormal3D *obj, int mode, float r, float g, float b, float a);
@@ -41,7 +37,7 @@ void Object_SetJObjScaleXYZ(clNormal3D *obj, float x, float y, float z);
 void Object_SetJObjPositionXYZ(clNormal3D *obj, float x, float y, float z);
 void Object_DriveAnimMatrix(clNormal3D *n);
 void clNormal3D_Exec(clNormal3D *n);
-void clNormal3D_SetAnimLoop(clNormal3D *n, float t, void *anim, float a, float b, float c);
+void clNormal3D_SetAnimLoop(clNormal3D *n, float t, struct clNormal3D *anim, float a, float b, float c);
 HSD_JObj *Archive_GetRootJObj(clNormal3D *n);
 void ObjectTree_BlendOrCopy_Timed(clNormal3D *n, HSD_JObj *src, HSD_JObj *dst, float t, int a);
 HSD_JObj *ResolveJointByName(clNormal3D *n, const char *name);
@@ -59,9 +55,6 @@ static const int animIds[4] = {0, 5, 42, 43};
 static const char *drivers[13] = {"mario", "luigi", "wario", "peach", "koopa", "kinopio", "donkey", "yoshi", "pacman", "mspacman", "monster", "waluigi", "mametch"};
 static const char *tireFiles[13] = {"sp_tire_set_mario.dat", "sp_tire_set_luigi.dat", "sp_tire_set_wario.dat", "sp_tire_set_peach.dat", "sp_tire_set_koopa.dat", "sp_tire_set_kinopio.dat", "sp_tire_set_donkey.dat", "sp_tire_set_yoshi.dat", "sp_tire_set_pacman.dat", "sp_tire_set_mspacman.dat", "sp_tire_set_monster.dat", "sp_tire_set_waluigi.dat", "sp_tire_set_mametch.dat"};
 
-
-#pragma push
-#pragma optimize_for_size on
 clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char withDriver, unsigned char flag) {
     OrthoCam_Acquire();
     PreviewLight_Acquire();
@@ -160,9 +153,8 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
     HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_snow_tire_rl_joint"), 0x10);
     HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_snow_tire_rr_joint"), 0x10);
     if (withDriver == 1) {
-        const int *id = animIds;
-        for (int i = 0; i < 4; id++, i++) {
-            anims[i] = new clNormal3D(cd->anims[*id], 0);
+        for (int i = 0; i < 4; i++) {
+            anims[i] = new clNormal3D(cd->anims[animIds[i]], 0);
         }
         clNormal3D_SetAnimLoop(driverAnim, 30.0f, anims[0], 0.0f, 0.0f, 0.0f);
         ObjectTree_BlendOrCopy_Timed(driver, Archive_GetRootJObj(driverAnim), Archive_GetRootJObj(driver), 0.0f, 0);
@@ -172,8 +164,6 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
         }
     }
 }
-
-#pragma pop
 
 clCSOrgKartModel::~clCSOrgKartModel() {
     if (kart != 0) {

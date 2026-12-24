@@ -131,6 +131,36 @@ def crashed(copies):
     return "\n".join(out)
 
 
+def out_of_time(last):
+    """A linked race that is over without every kart at the goal: was that
+    the game's own rule and nothing else? TIME is cut to 15 seconds when the
+    first kart is at the goal, and a kart further behind than that is timed
+    out. The copies of a linked race each step their own kart once per frame
+    of their own, so under a software renderer, where the copies do not get
+    the same number of frames, one kart falls behind however it is driven
+    (measured 2026-12-24, census section 53: the client 49 frames to the
+    host's 60 on the build after the sync, and as far behind on the build
+    before it). That is not a fault of the game. What would be one is a kart
+    whose laps are not counted (the fault of 2026-12-22), so: yes only if a
+    kart is at the goal, TIME is at zero, and every other kart is on the lap
+    the winner finished. Returns the note for the report, or None."""
+    karts = []
+    for line in last:
+        m = re.search(r"node (-?\d+) lap (-?\d+) rank (\d+) time ([\d.]+) ended (\d)", line)
+        if m is None:
+            return None
+        karts.append((int(m.group(1)), int(m.group(2)), float(m.group(4)), m.group(5) == "1"))
+    done = [k for k in karts if k[3]]
+    rest = [k for k in karts if not k[3]]
+    if not done or not rest or any(k[2] > 0 for k in karts):
+        return None
+    laps = max(k[1] for k in done)
+    if any(k[1] != laps - 1 for k in rest):
+        return None
+    return "TIME ran out for %d of %d karts after the first goal, on the last lap at node %s (laps counted)" % (
+        len(rest), len(karts), ", ".join(str(k[0]) for k in rest))
+
+
 def run(args, name, count, drive):
     linked = count > 1
     copies = Copies(args, name, count, linked)
@@ -161,22 +191,33 @@ def run(args, name, count, drive):
             copies.all("autodrive on")
         start = time.time()
         ended = False
+        last = []
+        note = ""
         while time.time() - start < args.limit * 12:
             time.sleep(2)
             if not copies.alive():
                 return False, "ended during or after the race\n" + crashed(copies)
             st = copies.states()
+            if drive and not ended and all(s.get("flow") == "4" for s, _ in st):
+                # (for the report when the race is over without a goal: where
+                # the karts were and what the clock said, last seen)
+                last = ["%s time %s ended %s" % (" ".join(line for line in c.send("karts")[1] if "own" in line)[:100],
+                                                  s.get("time", "?"), s.get("race_ended", "?"))
+                        for c, (s, _) in zip(copies.cs, st)]
             if not ended and all(s.get("race_ended") == "1" for s, _ in st):
                 ended = True
                 ranks = [" ".join(line for line in c.send("karts")[1] if "own" in line)[:100] for c in copies.cs]
                 say(f"{name}: race over ({time.time() - start:.0f} s): {ranks}")
             if all(s.get("flow") == "3" and s.get("scene") == "2" for s, _ in st):
                 if drive and not ended:
-                    return False, "back in the attract loop without the race having ended"
+                    late = out_of_time(last)
+                    if late is None:
+                        return False, "back in the attract loop without the race having ended; last seen in the race: %s" % last
+                    note = "; " + late
                 copies.cs[0].send("wait 300")
                 if not copies.alive():
                     return False, "ended in the attract loop\n" + crashed(copies)
-                return True, f"back in the attract loop after {time.time() - start:.0f} s"
+                return True, f"back in the attract loop after {time.time() - start:.0f} s{note}"
         return False, "not back in the attract loop: " + "; ".join(t for _, t in copies.states())
     finally:
         copies.close()

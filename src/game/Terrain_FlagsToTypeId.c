@@ -1,4 +1,5 @@
 /* ---- Terrain_FlagsToTypeId.c ---- */
+#include "game/Terrain_FlagsToTypeId.h"
 #include "game/types/RaceContextSlot.h"
 #include "game/GameIds.h"
 #include "game/types/TerrainTypeEntry.h"
@@ -15,20 +16,6 @@ TerrainTypeEntry g_terrainTypeTable[9] = {
     { 0x800, 1 },
     { 0x1000, 1 }
 };
-
-void RaceContextSlot_Init(RaceContextSlot *slot)
-{
-    slot->type = -1;
-    slot->id = -1;
-    slot->phase = 0;
-    slot->modeTimer = 0;
-    slot->driver = 0;
-    slot->driverIndex = 0;
-    slot->word88 = 0;
-    slot->word8C = 0;
-    slot->target = -1;
-    slot->index94 = -1;
-}
 
 static inline unsigned int Terrain_TestMask(unsigned int mask, unsigned int flags)
 {
@@ -137,8 +124,6 @@ float Terrain_GetSlipFactor(unsigned int flags)
 }
 
 /* ---- Terrain_FlagsToDebugString.c ---- */
-#pragma push
-#pragma exceptions on
 /* Terrain_FlagsToDebugString (0x800A5384): debug name for a terrain flag
  * word ("ROAD_ISIDATAMI_..."). In cup 2 a bit-0x80 surface reads as 0x40
  * and the slip bits are remapped. */
@@ -192,4 +177,3 @@ char *Terrain_FlagsToDebugString(unsigned int flags)
     if (f & 0x800000) strcat(buf, "_SLIP2");
     return buf;
 }
-#pragma pop

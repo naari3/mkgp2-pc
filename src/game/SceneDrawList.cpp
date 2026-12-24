@@ -1,5 +1,6 @@
 /* Transparent draw list, 0x8006609C..0x80066350: the slot pool and the
  * registration of an archive's draw nodes. */
+#include "game/SceneDrawList.h"
 #include "game/types/SceneDrawNode.h"
 #include "game/types/TDrawEntry.h"
 struct DrawRoot { SceneDrawNode* nodes; };
@@ -15,8 +16,9 @@ struct TDrawObj *g_transparentDrawHead;
 TDrawSlot g_transparentDrawSlots[32];
 unsigned int DMAChannelManager_Init_data_806CEF20 = 8;
 #include "game/clRom.h"
+#include "game/types/clRom.h"
 DrawArchive* HSD_ArchiveGetPublicAddress(void*, const char*);
-void TransparentDraw_InitEntry(void*, SceneDrawNode*);
+void TransparentDraw_InitEntry(TDrawEntry *, SceneDrawNode *);
 void TransparentDraw_DestroyEntry(void*, int);
 }
 static inline TDrawSlot* FindSlot() {
@@ -26,9 +28,9 @@ static inline TDrawSlot* FindSlot() {
     }
     return 0;
 }
-extern "C" int SceneDrawList_RegisterArchive(void* archive, int mode) {
+extern "C" int SceneDrawList_RegisterArchive(struct clRom *archive, int mode) {
     if (!archive) return -1;
-    DrawArchive* desc=HSD_ArchiveGetPublicAddress(Archive_GetCurrent(archive),"scene_data");
+    DrawArchive* desc=HSD_ArchiveGetPublicAddress(archive->GetCurrent(),"scene_data");
     if (!desc) return -1;
     if (!desc->roots) return -1;
     int count=0;

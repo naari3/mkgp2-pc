@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/HSD_JObj.h"
 #include "game/Item.h"
 #include "game/GameIds.h"
 #include "game/types/ItemObject.h"
@@ -14,9 +15,14 @@
 
 #include "game/ItemHitRegistry.h"
 #include "game/ItemAlias.h"
+static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
+#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
+static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
+#define Item_BounceOffWall Item_BounceOffWall_ByValue
 extern void DrawEffect_ItemHitBurst_Spawn(Vec *pos, Vec *vel, int kind);
+static inline void DrawEffect_ItemHitBurst_Spawn_ByValue(Vec pos, Vec vel, int kind) { DrawEffect_ItemHitBurst_Spawn(&pos, &vel, kind); }
+#define DrawEffect_ItemHitBurst_Spawn DrawEffect_ItemHitBurst_Spawn_ByValue
 
-typedef struct ItemPickTable { unsigned char b[9]; } ItemPickTable;
 
 extern void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
 
@@ -95,11 +101,6 @@ static void Item_TickFall(ItemObject *self, ItemWorkCommon *sub)
 void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec n;
-    Vec apPos;
-    Vec apVel;
-    Vec wall;
-    Vec bpos;
-    Vec bvel;
     int landed;
     int hit;
 
@@ -183,9 +184,7 @@ void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             }
             if (hit == 3 && self->subStep == 1) {
                 sub->homing = 0;
-                apVel = self->velocity;
-                apPos = self->position;
-                Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), &apPos, &apVel);
+                Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
                 self->rotation.y = Vec3_ToYaw(&self->velocity);
                 ItemTracker_SetTrackPhase(self, 0);
                 sub->timers[1] = 5;
@@ -233,15 +232,12 @@ void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         }
         if (self->subStep == 1) {
             if (Item_CheckWallCollision(self, &n, 0)) {
-                wall = n;
-                Item_BounceOffWall(0.2f, 0.0f, self, &wall, 0xCB, 2);
+                Item_BounceOffWall(0.2f, 0.0f, self, n, 0xCB, 2);
                 self->rotation.y = Vec3_ToYaw(&self->velocity);
             }
             if (Item_AdvanceFallingDrop(self, 4.0f, &landed, 0)) {
                 if (landed != 0) {
-                    bvel = self->velocity;
-                    bpos = self->position;
-                    DrawEffect_ItemHitBurst_Spawn(&bpos, &bvel, 2);
+                    DrawEffect_ItemHitBurst_Spawn(self->position, self->velocity, 2);
                     GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
                     self->subStep = 2;
                 }
@@ -272,10 +268,10 @@ static inline void Item_ResolveHit(ItemObject *self, ItemWorkCommon *sub)
         ItemHit_Dispatch(self, 0, &self->position, sub->target);
         switch (sub->u00.directHit) {
         case 0:
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_mystery_egg_top_joint", 0x10, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_mystery_egg_top_joint", JOBJ_HIDDEN, 1);
             break;
         case 1:
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_mystery_egg_top_joint", 0x10, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_mystery_egg_top_joint", JOBJ_HIDDEN, 1);
             e = ItemObject_SpawnWithAlias(0x2B, 0xFF);
             if (e != 0) {
                 e->variant = 1;
@@ -297,7 +293,7 @@ static inline void Item_ResolveHit(ItemObject *self, ItemWorkCommon *sub)
             break;
         }
     } else {
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_mystery_egg_top_joint", 0x10, 1);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_mystery_egg_top_joint", JOBJ_HIDDEN, 1);
     }
     self->sprite.animated = 0;
     self->state = ITEM_STATE_DONE;
@@ -313,17 +309,17 @@ void Item_Tick_NazoNoTamago(ItemObject *self)
     case ITEM_STATE_SPAWN:
         sub->active = 1;
         SpriteSlot_InitNonLoop(&self->sprite, 0x72);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_mystery_egg_top_joint", 0x10, 0);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_hahen_joint", 0x10, 1);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_mystery_egg_top_joint", JOBJ_HIDDEN, 0);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_hahen_joint", JOBJ_HIDDEN, 1);
         self->hitPriority = 3;
         self->hitState = 0;
         {
             /* Outcome of the egg (0 = direct hit, 1 = hit and explosion,
              * 2 = item): in battle the fixed sequence, in turn. */
-            ItemPickTable tbl = { { 0, 2, 1, 2, 0, 1, 2, 0, 1 } };
+            unsigned char tbl[9] = { 0, 2, 1, 2, 0, 1, 2, 0, 1 };
 
             if (g_gameMode == GAMEMODE_VS) {
-                sub->u00.directHit = tbl.b[g_tamagoPickCursor++ % 9];
+                sub->u00.directHit = tbl[g_tamagoPickCursor++ % 9];
             } else {
                 sub->u00.directHit = Rand_RangeIntMax(15) % 3;
             }

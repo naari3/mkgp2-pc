@@ -1,15 +1,14 @@
 /* clWCBlossom: deferred generation, definitions in reverse address order.
  * The compiler emits the vtable, base list, RTTI records and class names. */
 #include "game/miyazakishare/DListUtil.h"
+#include "game/Scene3D.h"
 #include "game/mapobject/mapobject.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clWCBlossom.h"
 extern "C" {
 extern struct BlossomEmitter kBlossomEmitters[7];
-extern float g_randTable64[64];
-extern float g_randTable48[49];
-void Object_DtorWithGXSync(void *, int);
-void MemoryManager_Free(void *);
+#include "game/clNormal3D.h"
+#include "game/MemoryManager_Alloc.h"
 }
 #ifndef __MWERKS__ /* the names other units use (tools/alias_census.py) */
 #define kEmitters kBlossomEmitters
@@ -71,8 +70,7 @@ clWCBlossom::~clWCBlossom() {
 }
 
 extern "C" {
-void *GetCourseScene3D();
-void CObj_GetEyePosition(void *, Vec3f *);
+struct clCamera *GetCourseScene3D(void);
 float PSVECSquareMag(const Vec3f *);
 float Vec3_Dot(const Vec3f *, const Vec3f *);
 void PSMTXMultVec(const Mtx, const Vec3f *, Vec3f *);
@@ -106,50 +104,49 @@ static inline float PhaseRandom(clWCBlossom *self, float scale, float base) {
 }
 
 void clWCBlossom::Update() {
-    clWCBlossom *self = this;
-    void *scene = GetCourseScene3D();
+    clCamera *scene = GetCourseScene3D();
     if (scene == 0) return;
     Vec3f camera;
     Vec3f delta;
     Mtx rotation;
     CObj_GetEyePosition(scene, &camera);
     for (int i = 0; i < 7; i++) {
-        if (self->directions[i].cooldown > 0) {
-            self->directions[i].cooldown--;
+        if (this->directions[i].cooldown > 0) {
+            this->directions[i].cooldown--;
             continue;
         }
         Vec3_Subtract(&camera, &kBlossomEmitters[i].start, &delta);
         float distance = PSVECSquareMag(&delta);
-        float facing = Vec3_Dot(&delta, &self->directions[i].direction);
+        float facing = Vec3_Dot(&delta, &this->directions[i].direction);
         if (distance < 9000000.0f && facing >= 0.0f) {
-            BlossomPetal *p = FindFreeParticle(self);
+            BlossomPetal *p = FindFreeParticle(this);
             if (p != 0) {
                 p->age = 0.0f;
-                p->position.x = PositionRandom(self, 50.0f, -25.0f) + kBlossomEmitters[i].start.x;
-                p->position.y = PositionRandom(self, 40.0f, -20.0f) + kBlossomEmitters[i].start.y;
-                p->position.z = PositionRandom(self, 50.0f, -25.0f) + kBlossomEmitters[i].start.z;
+                p->position.x = PositionRandom(this, 50.0f, -25.0f) + kBlossomEmitters[i].start.x;
+                p->position.y = PositionRandom(this, 40.0f, -20.0f) + kBlossomEmitters[i].start.y;
+                p->position.z = PositionRandom(this, 50.0f, -25.0f) + kBlossomEmitters[i].start.z;
                 p->rotation.x = 0.0f;
                 p->rotation.y = 0.0f;
                 p->rotation.z = 0.0f;
                 p->alpha = 1.0f;
-                p->ageStep = VelocityRandom(self, 1.5f, 1.5f);
-                p->velocity.x = p->ageStep * self->directions[i].direction.x;
-                p->velocity.y = p->ageStep * self->directions[i].direction.y;
-                p->velocity.z = p->ageStep * self->directions[i].direction.z;
-                PSMTXRotRad(rotation, 'Y', VelocityRandom(self, 1.0f, -0.5f));
+                p->ageStep = VelocityRandom(this, 1.5f, 1.5f);
+                p->velocity.x = p->ageStep * this->directions[i].direction.x;
+                p->velocity.y = p->ageStep * this->directions[i].direction.y;
+                p->velocity.z = p->ageStep * this->directions[i].direction.z;
+                PSMTXRotRad(rotation, 'Y', VelocityRandom(this, 1.0f, -0.5f));
                 PSMTXMultVec(rotation, &p->velocity, &p->velocity);
-                p->spin.x = SpinRandom(self, 0.2f, -0.1f);
-                p->spin.y = SpinRandom(self, 0.2f, -0.1f);
-                p->spin.z = SpinRandom(self, 0.2f, -0.1f);
-                p->sway = PhaseRandom(self, 1.0f, 0.0f);
-                p->phase = PhaseRandom(self, 360.0f, 0.0f);
-                p->phaseStep = PhaseRandom(self, 5.0f, 3.0f);
+                p->spin.x = SpinRandom(this, 0.2f, -0.1f);
+                p->spin.y = SpinRandom(this, 0.2f, -0.1f);
+                p->spin.z = SpinRandom(this, 0.2f, -0.1f);
+                p->sway = PhaseRandom(this, 1.0f, 0.0f);
+                p->phase = PhaseRandom(this, 360.0f, 0.0f);
+                p->phaseStep = PhaseRandom(this, 5.0f, 3.0f);
             }
-            if (self->cooldownRandom >= 64) self->cooldownRandom = 0;
-            self->directions[i].cooldown = (int)(3.0f * g_randTable64[self->cooldownRandom++] + 7.0f);
+            if (this->cooldownRandom >= 64) this->cooldownRandom = 0;
+            this->directions[i].cooldown = (int)(3.0f * g_randTable64[this->cooldownRandom++] + 7.0f);
         }
     }
-    for (BlossomPetal *p = self->particles; p < self->particles + 70; p++) {
+    for (BlossomPetal *p = this->particles; p < this->particles + 70; p++) {
         if (-1.0f != p->age) {
             PSVECAdd(&p->position, &p->velocity, &p->position);
             PSVECAdd(&p->rotation, &p->spin, &p->rotation);
@@ -175,7 +172,8 @@ extern "C" {
 extern HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 extern unsigned char Cull_SphereVisible(Vec3f *pos, float radius);
 extern void PSMTXScale(Mtx m, float x, float y, float z);
-extern void Object_SetColorAlphaOnly(void *model, float alpha, int idx);
+struct clNormal3D;
+extern void Object_SetColorAlphaOnly(struct clNormal3D *model, float alpha, int idx);
 }
 
 void clWCBlossom::Draw() {

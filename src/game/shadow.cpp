@@ -7,6 +7,7 @@
 struct SRSList { SRSList *next; struct HSD_JObj *data; };
 struct HSD_CObj;
 
+#include "game/shadow.h"
 #include "game/types/HSD_LObj.h"
 #include "game/types/HSD_JObj.h"
 
@@ -51,34 +52,33 @@ static inline void HSD_ShadowSetFlags80(HSD_Shadow *shadow)
 
 extern "C" {
 typedef struct SRViewingRect {
-    SRVec3 origin, up_v, right_v, eye_v, eye_vn;
+    Vec origin, up_v, right_v, eye_v, eye_vn;
     float distance;
     float top, bottom, left, right;
     int bits;
 } SRViewingRect;
-void HSD_CObjSetInterest(void *cobj, SRVec3 *interest);
-void HSD_CObjGetEyePosition(void *cobj, SRVec3 *out);
-void HSD_CObjGetUpVector(void *cobj, SRVec3 *out);
+#include "sysdolphin/baselib/cobj.h"
+void HSD_CObjGetUpVector(HSD_CObj *cobj, Vec *out);
 void HSD_StartRender(int pass);
 void HSD_EndRender(void);
-void HSD_MtxGetTranslate(void *mtx, SRVec3 *out);
+void HSD_MtxGetTranslate(void *mtx, Vec *out);
 void HSD_ShadowInit(HSD_Shadow *shadow);
 void HSD_ShadowStartRender(HSD_Shadow *shadow);
 void HSD_ShadowEndRender(HSD_Shadow *shadow);
 void HSD_ShadowSetEyeFromLight(HSD_Shadow *shadow, HSD_LObj *lobj, float f);
 void HSD_ShadowSetViewingRect(HSD_Shadow *shadow, float top, float bottom, float left, float right);
-void HSD_ViewingRectInit(SRViewingRect *rect, SRVec3 *position, SRVec3 *interest, SRVec3 *up, int perspective);
+void HSD_ViewingRectInit(SRViewingRect *rect, Vec *position, Vec *interest, Vec *up, int perspective);
 int HSD_ViewingRectCheck(SRViewingRect *rect);
-void HSD_ViewingRectAddSphere(SRViewingRect *rect, SRVec3 *position, float radius);
+void HSD_ViewingRectAddSphere(SRViewingRect *rect, Vec *position, float radius);
 }
 
 #include "game/types/ScopedTimer.h"
 
 
 extern "C" {
-void HSD_ShadowRemove(void *);
-void HSD_ShadowDeleteObject(void *, void *);
-void HSD_ShadowAddObject(void *, void *);
+void HSD_ShadowRemove(HSD_Shadow *);
+void HSD_ShadowDeleteObject(HSD_Shadow *, void *);
+void HSD_ShadowAddObject(HSD_Shadow *, void *);
 }
 
 clShadow::clShadow(float far, float near, int width, int height, HSD_LObj *lobj)
@@ -154,8 +154,8 @@ void clShadow::SetLight(HSD_LObj *lobj) {
  * linker because nothing calls it. */
 void clShadow::Render() {
     SRViewingRect rect;
-    SRVec3 pos;
-    SRVec3 up;
+    Vec pos;
+    Vec up;
     SRSList *node;
 
     HSD_CObjSetInterest(m_shadow->cobj, &interest);

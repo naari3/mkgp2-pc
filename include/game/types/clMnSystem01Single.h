@@ -23,9 +23,7 @@
 
 extern "C" {
 extern PlayerData g_playerData;
-extern int g_ccClass;
-extern int g_gameMode;
-extern int g_cupId;
+#include "game/clGame.h"
 extern int g_cardMode;
 void card_force_backup_now(void);
 unsigned char PlayerData_AllCupsCleared3rd(PlayerData *pd, int ccClass);
@@ -37,14 +35,12 @@ void clMnLabelManager_Load(int arg);
 int clMnLabel_Add(int cur);
 clMnTaskInterface *clMnBackTask_Create(int arg);
 void clMnTaskManager_Kill(FlowSceneList *list, int id);
-clMnSetting *clMnSetting_GetInstance(void);
+#include "game/clMnSetting.h"
 clSceneInterface *clMnCard_Create(void);
 clSceneInterface *clEzNamCam2_Create(int chara, int arg);
 clSceneInterface *clCSSceneCardBrowse_Create(void);
-void SpriteHandle_DrawAllLayersThunk2(void);
-void SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer);
-unsigned char ServiceEnable_Get(void);
-unsigned char ServiceValue_Get(void);
+#include "game/SpriteHandle.h"
+#include "game/BootDispatcher.h"
 unsigned char Sci2Card_IsCardInReader(void);
 int Sci2Card_GetUnpackStatusCode(void);
 }

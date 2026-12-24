@@ -16,6 +16,7 @@
 
 
 #include "game/SceneFog.h"
+#include "game/Scene3D.h"
 #include "game/GameIds.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/clsound/ClSound.h"
@@ -28,14 +29,10 @@ struct clNormal3D;
 struct DrawEffect;
 
 extern "C" {
-extern int g_longRoundFlag;
-extern int g_courseVariantIdx;
-extern int g_gameMode;
-extern int g_cupId;
 void DebugPrintf(const char *, ...);
-HSD_JObj *ResolveJointByName(clNormal3D *, const char *);
+#include "game/clNormal3D.h"
 void __assert(const char *, int, const char *);
-void HSD_JObjSetupMatrixSub(HSD_JObj *);
+#include "sysdolphin/baselib/jobj.h"
 DrawEffect *DrawEffect_SpawnWithMatrix(int id, float (*mtx)[4]);
 void DrawEffect_SetFlagsByte(DrawEffect *, unsigned char);
 unsigned char SoundMgr_PlaySE(int id);
@@ -45,12 +42,7 @@ unsigned char SoundMgr_FadeOut(int id, int mode);
 void SoundMgr_SetVolume(int id, int vol);
 void SoundMgr_SetPan(int id, int pan);
 void SoundMgr_SetVolumeScale(int id, float vol);
-unsigned char IsRaceStarted(void);
-void *GetCourseScene3D(void);
-void CObj_GetEyePosition(void *cobj, struct Vec *pos);
-void HSD_JObjSetMtxDirtySub(HSD_JObj *);
-extern const float g_randTable64[];
-extern const float g_randTable48[];
+#include "game/clGame.h"
 }
 
 #include "game/speed_curves.h"

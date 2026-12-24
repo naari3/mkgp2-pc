@@ -8,7 +8,7 @@
  #include "game/types/le.h"
  #include "game/types/DVDFileInfo.h"
  #include "game/types/TEXHeader.h"
-@@ -185,6 +186,7 @@ void TEXLoadPalette(TEXPalette **pal, const char *path)
+@@ -180,6 +181,7 @@ void TEXLoadPalette(TEXPalette **pal, const char *path)
          OSFreeToHeap(__OSCurrHeap, compressed);
      }
      if (g_texPaletteCompressed == 0) DVDClose(&file);

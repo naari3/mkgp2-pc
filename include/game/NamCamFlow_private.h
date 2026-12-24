@@ -3,7 +3,6 @@
 #include "game/types/PlayerData.h"
 #include "game/types/size_t.h"
 #define FLOWSCENE_NO_COUNTERS /* game/NamCamCounters.h below */
-#define FLOWSCENE_NO_TASKMANAGER /* clMnTaskManager below */
 #include "game/FlowScene.h"
 #define CLSCENEINTERFACE_WEAK_TABLE
 #include "game/types/clSceneInterface.h"
@@ -13,7 +12,7 @@ extern "C" const float lbl_806DA59C, lbl_806DA5C4, lbl_806DA5C8;
 extern "C" void PreloadResource(int);
 
 /* Private views of the camera capture flow, inferred from target accesses. */
-extern "C" void MemoryManager_Free(void *);
+#include "game/MemoryManager_Alloc.h"
 extern "C" void NamCam_End();
 
 struct NamCamByteHolder {
@@ -94,7 +93,7 @@ struct NamCamScaleHolder {
 #include "game/NamCamCountTask.h"
 /* The scene list the camera scene owns (its destructor is defined here, in
  * NamCamFlow_mntask.inc). */
-#include "game/types/clMnTaskManagerY.h"
+#include "game/types/clMnTaskManager.h"
 
 struct NamCamListHolder {
     clMnTaskManager *p;
@@ -139,7 +138,7 @@ extern "C" {
 void SpriteHandle_DrawSingleLayer(int);
 void SpriteHandle_DrawAllLayersThunk2();
 void ResCtrl_Clear(ResCtrl *);
-void SpriteHandle_DrawOnce(ResCtrl *, int);
+unsigned char SpriteHandle_DrawOnce(ResCtrl *, int);
 void *TextRenderer_GetInstance();
 void TextRenderer_Draw(void *, TextManager *, int);
 extern const float lbl_806DA588, lbl_806DA590, lbl_806DA594;
@@ -147,7 +146,7 @@ extern const float lbl_806DA5C8, lbl_806DA5D8, lbl_806DA5DC;
 extern const int lbl_806DA854;
 int GetDisplayBufferIndex();
 void *SyncSlot_GetRecv();
-extern int g_localPcbRole;
+#include "game/clGame.h"
 extern const float lbl_806DA598, lbl_806DA5A8;
 extern const float lbl_806DA578[2];
 struct NamCamLayout {
@@ -158,15 +157,15 @@ struct NamCamLayout {
     int modeLabels[11][2];
 };
 #include "game/types/clInputInterface.h"
-void *GetInputManager();
-clInputInterface *InputMgr_GetPlayer(void *, int);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 void UiSE_TimeVoice(int);
 void UiSE_NamCamDone();
 extern const float lbl_806DA5CC, lbl_806DA5D0, lbl_806DA5D4;
 extern const int lbl_806DA858;
-void ReleaseResource(int);
+int ReleaseResource(int);
 void CardName_ReleaseTexture();
-void *AllocArray(unsigned long);
 void NamCam_Init();
 unsigned char GetVBlankFlag();
 unsigned char VBlankValue_Get();
@@ -178,6 +177,6 @@ extern PlayerData g_playerData;
 extern const char lbl_806DA5AC[1];
 extern const float lbl_806DA570[2], lbl_806DA5B0;
 extern const int lbl_806DA850, lbl_806DA84C;
-extern const char *lbl_806DA94C[], *lbl_806DA9EC[];
+extern const char *const g_namCamHintJp[], *const g_namCamHintEn[]; /* clMnPopup.cpp */
 }
 #endif

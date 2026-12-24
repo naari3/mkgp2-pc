@@ -18,9 +18,8 @@ extern PlayerData g_playerData;
 extern void *__vt__14clEzTopForText[], *__vt__16clEzTopInterface[], *__vt__16clSceneInterface[], *__vt__7clEzTop[];
 void JobRunner_Destroy(); void CupRoundTable_Destroy();
 void CupRoundTable_GetInstance(); void JobRunner_GetInstance();
-void CreditHud_Draw(CreditHud *); void CreditHud_Update(CreditHud *);
 void SpriteHandle_ResetAll(); void clRom_PurgeAll();
-void MemoryManager_TimedFree(void *);
+#include "game/MemoryManager_Alloc.h"
 void __dt__11clJobRunnerFv(void *, int);
 }
 #endif

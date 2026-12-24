@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/JointByName.h"
 #include "game/types/DrawEffect.h"
 #include "game/ItemObjectManager.h"
 #include "game/Item.h"
@@ -19,16 +20,15 @@
  * flag 0x10000) it bursts into six pieces and vanishes; while the target
  * is not in the stolen state its lifetime is cut short. */
 
-extern const char lbl_8032E630[];
-extern void SpriteSlot_SetAnimFrameAndApplyScale(void *slot, int frame, float f);
-extern void SpriteSlot_SetScale(void *slot, float s);
+struct SpriteSlot;
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float f);
+extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float s);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch);
-extern void JointByName_GetWorldPosition(Vec *out, void *slot, const char *name);
-extern DrawEffect *DrawEffect_SpawnDirect(void (*callback)(unsigned char *));
-extern void Effect_ExplosionPiece_Update(unsigned char *self);
+#include "game/DrawEffectSpawn.h"
+extern void Effect_ExplosionPiece_Update(struct DrawEffect *);
 #include "game/Mtx_TransposeToMtx44.h"
 
 static inline unsigned char has_flag(ItemEffectBus *st, unsigned long long mask)
@@ -51,7 +51,7 @@ static void Teresa_Burst(ItemObject *self, TeresaWork *sub)
     DrawEffect *e;
     int i;
 
-    JointByName_GetWorldPosition(&jpos, &self->sprite, lbl_8032E630);
+    JointByName_GetWorldPosition(&jpos, &self->sprite, "teresa_4_center_joint");
     for (i = 0; i < 6; i++) {
         e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
         if (e != 0) {
@@ -178,7 +178,7 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
     if (sub->target != 0 && sub->timers[2] == 0) {
         ItemEffectBus *st = sub->target->itemBus;
         if (has_flag(st, 0x10000ULL)) {
-            JointByName_GetWorldPosition(&jpos, &self->sprite, lbl_8032E630);
+            JointByName_GetWorldPosition(&jpos, &self->sprite, "teresa_4_center_joint");
             for (i = 0; i < 6; i++) {
                 e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
                 if (e != 0) {
@@ -232,9 +232,12 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
  * result picks the outcome) and switches to the track-to-kart state. Wall
  * hits, landing and timeouts end it with their own end codes in mode. */
 
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int en);
-extern signed char ItemObject_GetGroundTypeAt(Vec *pos, float *outGroundY, int mode);
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
 #include "game/ItemAlias.h"
+static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
+#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
+static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
+#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
 
 static void Teresa_Fade(ItemObject *self, TeresaWork *sub)
 {
@@ -262,9 +265,6 @@ static void Teresa_Fade(ItemObject *self, TeresaWork *sub)
 void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
 {
     Vec kartPos;
-    Vec ground;
-    Vec pos;
-    Vec prevVel;
     int alias;
 
     switch (self->step) {
@@ -326,8 +326,7 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
             self->sprite.castShadow = 1;
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
             SpriteSlot_SetScale(&self->sprite, 1.5f);
-            ground = self->position;
-            ItemObject_GetGroundTypeAt(&ground, &sub->u14.groundY, 0);
+            ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
             sub->u14.groundY = self->position.y - sub->u14.groundY;
             sub->timers[0] = 300;
             sub->timers[1] = 0;
@@ -371,9 +370,7 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
         case 3:
             RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
             sub->approach = 0;
-            prevVel = self->velocity;
-            pos = self->position;
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), &pos, &prevVel);
+            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
             self->rotation.y = Vec3_ToYaw(&self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
             sub->timers[1] = 5;
@@ -443,12 +440,12 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
  * robbed kart, burst into pieces, tether back to the owner, orbit the kart
  * or fade away. */
 
-extern void SpriteSlot_InitNonLoop(void *slot, int animId);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
 #ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif

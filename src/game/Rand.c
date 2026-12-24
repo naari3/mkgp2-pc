@@ -6,7 +6,6 @@ extern void srand(int seed);
 /* Rand_SetSeedDebug reseeds only while this is set (.sdata). */
 unsigned char g_randSeedDebugEnable = 1;
 
-#pragma exceptions on
 unsigned short Rand15(void) {
     return rand();
 }
@@ -32,7 +31,6 @@ unsigned char RandSeedDebug_SetEnable(unsigned char enable) {
 }
 
 /* ---- ReplayRandCursor.c ---- */
-#pragma push
 unsigned int g_replayRandCursor;
 
 unsigned int ReplayRandCursor_Advance(void* self, unsigned int bound) {
@@ -40,7 +38,6 @@ unsigned int ReplayRandCursor_Advance(void* self, unsigned int bound) {
     ++g_replayRandCursor;
     return result;
 }
-#pragma pop
 
 void ReplayRandCursor_Reset(void* self) {
     g_replayRandCursor = 0;

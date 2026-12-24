@@ -1,6 +1,7 @@
 /* --- owned .data 0x804220C8..0x80422188 (tools/own_data.py) --- */
 char g_bananaTrainJointNames[3][64] = { 105, 116, 101, 109, 95, 98, 97, 110, 97, 110, 97, 95, 121, 117, 114, 97, 51, 95, 106, 111, 105, 110, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 105, 116, 101, 109, 95, 98, 97, 110, 97, 110, 97, 95, 121, 117, 114, 97, 50, 95, 106, 111, 105, 110, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 105, 116, 101, 109, 95, 98, 97, 110, 97, 110, 97, 95, 121, 117, 114, 97, 49, 95, 106, 111, 105, 110, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 #include "game/voice/RaceVoice.h"
+#include "game/types/HSD_JObj.h"
 #include "game/types/GabyouTripleWork.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/ItemEffectBusPrivate.h"
@@ -11,27 +12,30 @@ char g_bananaTrainJointNames[3][64] = { 105, 116, 101, 109, 95, 98, 97, 110, 97,
 typedef float Mtx44[4][4];
 
 #include "game/MathLib.h"
-extern void Item_DecayVelocityScalar(void *, float k);
-extern int ItemCollision_Check(void *self);
-extern int Item_AdvanceFallingDrop(void *self, float f, void *a, float *out);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
+struct ItemObject;
+extern void Item_DecayVelocityScalar(struct ItemObject *, float k);
+extern int ItemCollision_Check(struct ItemObject *self);
+extern int Item_AdvanceFallingDrop(struct ItemObject *self, float f, void *a, float *out);
+struct KartDriver;
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *kart);
 #include "game/ItemAlias.h"
-extern void ItemHit_Dispatch(ItemObject *self, int kind, void *pos, void *kart);
+struct Vec;
+extern void ItemHit_Dispatch(ItemObject *self, int kind, struct Vec *pos, struct KartDriver *kart);
 extern ItemObject *ItemObject_AllocFromPool(void *update);
 #include "game/Mtx_TransposeToMtx44.h"
 extern unsigned int CourseInteractMover_Update[];
 extern unsigned int KartAttachedSpin_Update[];
 extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, ItemObject *self, int flag);
 #ifdef __MWERKS__
-extern void Item_BendVelocityByGroundProbe(void *vel, Vec pos, float yaw, float a, float b);
+extern void Item_BendVelocityByGroundProbe(struct Vec *vel, Vec pos, float yaw, float a, float b);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_BendVelocityByGroundProbe(void *, Vec *, float, float, float);
-static inline void Item_BendVelocityByGroundProbe_ByValue(void *vel, Vec pos, float yaw, float a, float b) { Item_BendVelocityByGroundProbe(vel, &pos, yaw, a, b); }
+extern void Item_BendVelocityByGroundProbe(struct Vec *, Vec *, float, float, float);
+static inline void Item_BendVelocityByGroundProbe_ByValue(struct Vec *vel, Vec pos, float yaw, float a, float b) { Item_BendVelocityByGroundProbe(vel, &pos, yaw, a, b); }
 #define Item_BendVelocityByGroundProbe Item_BendVelocityByGroundProbe_ByValue
 #endif
 extern ItemObject *ItemObject_SpawnWithAlias(int kind, int alias);
-extern void SpriteSlot_Container_Free(void *self);
+extern void SpriteSlot_Container_Free(struct ItemObject *self);
 
 #define ITEM(sub, i) ((sub)->items[i])
 #define WORK(o) ((ItemWorkCommon *)(o)->work)
@@ -238,7 +242,7 @@ void Item_BananaTrain_Held(ItemObject *self, GabyouTripleWork *sub)
             if (ITEM(sub, i) != 0) {
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&ITEM(sub, i)->sprite, 1);
                 if (i != 0) {
-                    SpriteSlot_SetJointVisibilityByName(&ITEM(sub, i)->sprite, "item_banana_head_joint", 0x10, 1);
+                    SpriteSlot_SetJointVisibilityByName(&ITEM(sub, i)->sprite, "item_banana_head_joint", JOBJ_HIDDEN, 1);
                 }
             }
         }
@@ -255,7 +259,7 @@ void Item_BananaTrain_Held(ItemObject *self, GabyouTripleWork *sub)
         }
         for (i = 0; i < 3; i++) {
             if (ITEM(sub, i) != 0) {
-                JointByName_GetLocalMatrix4x3(ITEM(sub, i)->sprite.matrix, &self->sprite, g_bananaTrainJointNames[i]);
+                JointByName_GetLocalMatrix4x3((float (*)[4])ITEM(sub, i)->sprite.matrix, &self->sprite, g_bananaTrainJointNames[i]);
                 Mtx44_GetTranslation_RowMajor(&ITEM(sub, i)->position, ITEM(sub, i)->sprite.matrix);
                 ITEM(sub, i)->sprite.alpha = self->sprite.alpha;
                 ITEM(sub, i)->sprite.animated = self->sprite.animated;
@@ -268,7 +272,7 @@ void Item_BananaTrain_Held(ItemObject *self, GabyouTripleWork *sub)
             for (i = 0; i < 3; i++) {
                 if (ITEM(sub, i) != 0) {
                     SpriteSlot_SetMatrixSourceEnabled_WithReseed(&ITEM(sub, i)->sprite, 0);
-                    SpriteSlot_SetJointVisibilityByName(&ITEM(sub, i)->sprite, "item_banana_head_joint", 0x10, 0);
+                    SpriteSlot_SetJointVisibilityByName(&ITEM(sub, i)->sprite, "item_banana_head_joint", JOBJ_HIDDEN, 0);
                     ITEM(sub, i)->sprite.alpha = 1.0f;
                     Mtx_TransposeToMtx44(m, ITEM(sub, i)->sprite.matrix);
                     ITEM(sub, i)->rotation.y = Mtx44_GetYawOfPosZ(m);

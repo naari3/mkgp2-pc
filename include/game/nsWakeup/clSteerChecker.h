@@ -1,7 +1,7 @@
 #ifndef GAME_NSWAKEUP_CLSTEERCHECKER_H
 #define GAME_NSWAKEUP_CLSTEERCHECKER_H
 extern "C" {
-CardTextLine CardTaskChecks_data_803FE480[5][2] = {
+CardTextLine g_steerCheckerLines[5][2] = {
     { { 232.0f, 300.0f, (const char *)kMsgProgramErrorJa, 1, 255, 255, 255, 255 },
       { 212.0f, 300.0f, (const char *)kMsgProgramError, 1, 255, 255, 255, 255 } },
     { { 144.0f, 348.0f, (const char *)kMsgDoNotTouchWheelJa, 1, 255, 0, 0, 255 },
@@ -16,7 +16,7 @@ CardTextLine CardTaskChecks_data_803FE480[5][2] = {
 }
 extern "C" void CardTaskWelcome_DrawStatus(WelcomeObject *) {
     CardDrawWelcome(0x80);
-    void *pcb = StrPcb_GetInstance();
+    StrPcb *pcb = StrPcb_GetInstance();
     if (!StrPcb_GetCommErrorFlag(pcb)) {
         CardDrawWelcome(0xC0);
         const char *error = StrPcb_GetErrorCodeString(pcb);
@@ -36,13 +36,13 @@ struct clSteerChecker : clInterface {
         case 1: self->step = PMF_OF_AS(CardStep, &clSteerChecker::StepCommCheck); self->result = 0; return 2;
         case 2: self->step = PMF_OF_AS(CardStep, &clSteerChecker::StepInputCheck); self->result = 2; return 3;
         default:
-            DebugPrintf(lbl_80312F14, status);
+            DebugPrintf(g_printerExecModeErrorMsg, status);
             self->step = PMF_OF_AS(CardStep, &clSteerChecker::StepInputCheck); self->result = 3; return 3;
         }
     }
     int StepCommCheck() {
         WelcomeObject *self=this;
-        void *pcb = StrPcb_GetInstance();
+        StrPcb *pcb = StrPcb_GetInstance();
         StrPcb_GetErrorCodeString(pcb);
         if (StrPcb_HasError(pcb) == 1 || StrPcb_GetCommErrorFlag(pcb) == 1) {
             self->step = PMF_OF_AS(CardStep, &clSteerChecker::StepInputCheck); self->result = 2; return 3;
@@ -93,7 +93,7 @@ inline void nsWakeup::clSteerChecker::Draw() {
     case 2:
         CardDrawWelcome(0x80);
         {
-            void *pcb = StrPcb_GetInstance();
+            StrPcb *pcb = StrPcb_GetInstance();
             if (!StrPcb_GetCommErrorFlag(pcb)) {
                 CardDrawWelcome(0xC0);
                 const char *error = StrPcb_GetErrorCodeString(pcb);

@@ -108,9 +108,8 @@ void clMrrItem::Update() {
   float v = this->fade->Value();
   switch (this->state) {
   case 0: {
-   float k = 1.5f;
-   if (k == v) {
-    this->fade->Set(k,1.0f,8);
+   if (1.5f == v) {
+    this->fade->Set(1.5f,1.0f,8);
     this->size->Set(1.5f,1.0f,8);
    } else {
     this->fade->Set(1.0f,1.0f,1);
@@ -120,16 +119,15 @@ void clMrrItem::Update() {
    break;
   }
   case 2: {
-   float k = 1.5f;
-   if (k == v) {
+   if (1.5f == v) {
     switch (this->category) {
     case 1:
-     this->fade->Set(k,1.0f,10);
+     this->fade->Set(1.5f,1.0f,10);
      this->size->Set(2.0f,1.0f,10);
      this->offset->Set(0.0f,(-59.0f),10);
      break;
     case 3:
-     this->fade->Set(k,1.0f,10);
+     this->fade->Set(1.5f,1.0f,10);
      this->size->Set(2.0f,1.0f,10);
      break;
     default:
@@ -331,14 +329,11 @@ extern "C" void ItemPanel_DrawCaution(clMrrFace *owner, float x, float y, float 
     }
 }
 
-/* fakematch (pragma): opt_lifetimes off only around this function; the target
- * does not come out without it. natural: the same code without the pragma. */
-#pragma push
-#pragma opt_lifetimes off
 extern "C" void ItemPanel_Draw(clMrrFace *self) {
     unsigned char saved=self->active;
     unsigned char visible=saved;
     float x=self->x, y=self->y, scale=self->scale;
+    float itemX, px, itemY, py, size;
     if (PanelSuppressed(self->render)==1) { self->active=0; visible=0; }
     ResCtrl rc;
     int layer=self->layer;
@@ -362,9 +357,8 @@ extern "C" void ItemPanel_Draw(clMrrFace *self) {
         extra.SetScaleXY(0.7111111f*scale,0.7155963f*scale);
         if (visible) SpriteHandle_DrawOnce(&extra,self->layer);
     }
-    float px=g_itemPanelFacePartOffsets[4]*self->scale+x;
-    float py=g_itemPanelFacePartOffsets[5]*self->scale+y;
-    float size;
+    px=g_itemPanelFacePartOffsets[4]*self->scale+x;
+    py=g_itemPanelFacePartOffsets[5]*self->scale+y;
     if (self->alias<0) size=self->scale;
     else if (self->flip==0) {
         size=0.7111111f*self->scale;
@@ -382,12 +376,11 @@ extern "C" void ItemPanel_Draw(clMrrFace *self) {
     if (self->mark) {
         DrawPanelMark(self,self->active,mx,my,scale);
     }
-    x=g_itemPanelFacePartOffsets[8]*scale+x;
-    px=g_itemPanelFacePartOffsets[9]*scale+y;
-    DrawPanelItem(self,x,px,scale);
+    itemX=g_itemPanelFacePartOffsets[8]*scale+x;
+    itemY=g_itemPanelFacePartOffsets[9]*scale+y;
+    DrawPanelItem(self,itemX,itemY,scale);
     if (PanelSuppressed(self->render)==1) self->active=saved;
 }
-#pragma pop
 
 clMrrDisp2::~clMrrDisp2() {
     for (int i=7; i>=0; --i) {
@@ -422,9 +415,9 @@ extern "C" void clMrrDisp2_Load(void) {
     }
 }
 
-extern "C" void clMrrDisp2_SetPath(clMrrDisp2 *self, RivalPath *path) {
+void clMrrDisp2::SetPath(PathManager *path) {
     if (path) {
-        self->path = path;
+        this->path = path;
         KartDriver *kart;
         for (int i = 0; i < 8; ++i) {
             PathEntry *entry = PathManager_GetEntrySubStruct(path, i);
@@ -433,9 +426,9 @@ extern "C" void clMrrDisp2_SetPath(clMrrDisp2 *self, RivalPath *path) {
             if (!kart) continue;
             int slot = kart->slot;
             if (slot == GetDisplayBufferIndex()) continue;
-            self->karts[i] = kart;
+            this->karts[i] = kart;
             if (kart->chara > -1 && kart->chara < 13) {
-                self->markers[i] = new clMrrFace(kart, self->layer);
+                this->markers[i] = new clMrrFace(kart, this->layer);
             }
         }
     }
@@ -465,7 +458,7 @@ void clMrrDisp2::UpdateFaces() {
         position.x = matrix[12];
         position.y = matrix[13];
         position.z = matrix[14];
-        RivalPath *path = this->path;
+        PathManager *path = this->path;
         int total = Path_GetTotalCount(path);
         int nearest = Waypoint_FindNearest(path, 0, position.x, position.y, position.z, 800.0f);
         float playerDistance = CalcCenter(nearest, &position);
@@ -521,24 +514,26 @@ void clMrrDisp2::UpdateFaces() {
     }
 }
 
-static inline float Root(float x) {
-    if (x > 0.0f) {
-        double guess = __frsqrte(x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        volatile float result = (float)(x * guess);
-        x = result;
-    }
-    return x;
-}
+#include "game/MathInline.h"
 struct RivalVector {
     float x,y,z;
     RivalVector(float a, float b, float c) : x(a), y(b), z(c) {}
     RivalVector(const RivalVector &v) : x(v.x), y(v.y), z(v.z) {}
     /* fakematch (projection copy): keeping the inputs live through the copy
      * gives GC/1.3.2 the target load order and FPRs for the scaled vector.
-     * natural: copy end, then scale its components in place. */
+     * natural: copy end, then scale its components in place.
+     * 12-24 (lane 1, colouring trace): `RivalVector projection(end);
+     * projection.Scale(amount);` (x *= s ...) differs only in end.y and
+     * end.z trading f6/f7 (12 diff lines); as `= end`, with x = x * s, with the
+     * products in locals or with a 3-float ctor, the same. The target needs
+     * the copy's loads created x, z, y: member assigns in that order give
+     * every register (6 lines left: the x load is scheduled first and the
+     * y/z stores follow the assigns). Other assign orders give 16 to 20.
+     * Same shape as KartMovement_PhysicsStep (docs/wip/
+     * kartmovement_header_trial) and the CarBodyDamage arm copy.
+     * Also 12 lines: a by-value or const float & three-argument Set (from
+     * the default ctor or inside the copy ctor); `offset = offset - end *
+     * amount` through temporaries drops the stored copy (333). */
     RivalVector(float a, float b, float c, float scale) : x(a), y(b), z(c) {
         x = a * scale;
         y = b * scale;
@@ -546,7 +541,7 @@ struct RivalVector {
     }
     ~RivalVector() {}
     void Sub(const RivalVector &v) { x -= v.x; y -= v.y; z -= v.z; }
-    float Length() const { float xx=x*x; float yy=y*y; float zz=z*z; float xy=xx+yy; return Root(zz+xy); }
+    float Length() const { float xx=x*x; float yy=y*y; float zz=z*z; float xy=xx+yy; return MathInline_sqrtf(zz+xy); }
     float Dot(const RivalVector &v) const { float xx=x*v.x; float yy=y*v.y; float zz=z*v.z; float xy=xx+yy; return zz+xy; }
 };
 static inline float AngleSin(double angle) { return (float)sin(angle); }
@@ -558,9 +553,9 @@ static inline float RotatedAngle(float ax, float az, float bx, float bz, double 
     float c = AngleCos(angle);
     return (float)atan2(x*c-z*s, x*s+z*c);
 }
-static inline RivalPath *PathOf(clMrrDisp2 *self) { return self->path; }
+static inline PathManager *PathOf(clMrrDisp2 *self) { return self->path; }
 float clMrrDisp2::CalcCenter(int index, const RivalPosition *position) {
-    RivalPath *path = PathOf(this);
+    PathManager *path = PathOf(this);
     int total = Path_GetTotalCount(path);
     /* `long`: the advanced index becomes its own temp numbered above `position`
        (regalloc_patterns 95); with `int` it stays the parameter and r28/r29 swap. */

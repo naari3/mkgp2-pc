@@ -1,4 +1,5 @@
 #include "game/clstream/ClStream.h"
+#include "game/StrPcbDevice.h"
 #include "game/sprite/Sprite.h"
 #include "game/types/bitfields.h"
 /* 13 TUs merged by tools/merge_tus.py, .text 0x800668fc..0x8006b32c; CardRW_ErrorDisplay
@@ -136,23 +137,10 @@ const float lbl_8030E618[264] = {
     83.333336f, 1000.0f, 83.333336f, 2000.0f, 83.333336f, 3000.0f, 83.333336f, 4000.0f,
     83.333336f, 5000.0f, 83.333336f
 };
+/* The "WINS" figure the card debug page shows for each rank. */
 static int s_cardCreateWins[16] = {
-    (int)0x0,
-    (int)0x4,
-    (int)0x9,
-    (int)0xE,
-    (int)0x13,
-    (int)0x18,
-    (int)0x1D,
-    (int)0x22,
-    (int)0x27,
-    (int)0x2C,
-    (int)0x31,
-    (int)0x3B,
-    (int)0x45,
-    (int)0x4F,
-    (int)0x59,
-    (int)0x63,
+    0, 4, 9, 14, 19, 24, 29, 34,
+    39, 44, 49, 59, 69, 79, 89, 99,
 };
 
 
@@ -800,41 +788,23 @@ struct MenuItem g_backupInitItems[4] = {
     {3, 18, "        AND PRESS TEST BUTTON   "},
     {0, 0, 0},
 };
-struct RenewStep { CardRWStepFn tick; unsigned char checkError; unsigned char pad[3]; };
-struct ReprintStep { CardRWStepFn tick; unsigned char checkError; unsigned char pad[3]; };
-struct CardStep {
-    unsigned char (*fn)(void);
-    unsigned char checkError;
-};
-struct CardCheckStep {
-    unsigned char (*fn)(void);
-    unsigned char checkError;
-};
-struct PrintStep { CardRWStepFn tick; unsigned char checkError; unsigned char pad[3]; };
-struct DispenseStep { CardRWStepFn tick; unsigned char checkError; unsigned char pad[3]; };
-struct ReadWriteStep { CardRWStepFn tick; unsigned char checkError; unsigned char pad[3]; };
-struct CleaningStep {
+/* One state of a card reader test or flow: the function to run and whether
+ * a reader error ends the flow. Every step table below has this shape. */
+typedef struct CardFlowStep {
     CardRWStepFn tick;
     unsigned char checkError;
-    unsigned char pad[3];
+} CardFlowStep;
+CardFlowStep g_cardRwTopSteps[8] = {
+    { 0, 0 },
+    { CardSavedata_LoadShadow_TriggerUnused, 0 },
+    { CardSession_PollFsmStatus, 1 },
+    { (CardRWStepFn)PostRace_StartScoreEntryFlow, 0 },
+    { Sci2Card_PrintReceipt_PollState, 0 },
+    { card_eject_init, 0 },
+    { card_eject_state_machine, 0 },
+    { 0, 0 }
 };
-/* run function and "check the reader error" byte of each state */
-typedef struct CardRWTopStep {
-    CardRWStepFn run;
-    unsigned char checkError;
-    unsigned char pad[3];
-} CardRWTopStep;
-CardRWTopStep g_cardRwTopSteps[8] = {
-    { 0, 0, { 0, 0, 0 } },
-    { CardSavedata_LoadShadow_TriggerUnused, 0, { 0, 0, 0 } },
-    { CardSession_PollFsmStatus, 1, { 0, 0, 0 } },
-    { (CardRWStepFn)PostRace_StartScoreEntryFlow, 0, { 0, 0, 0 } },
-    { Sci2Card_PrintReceipt_PollState, 0, { 0, 0, 0 } },
-    { card_eject_init, 0, { 0, 0, 0 } },
-    { card_eject_state_machine, 0, { 0, 0, 0 } },
-    { 0, 0, { 0, 0, 0 } }
-};
-struct CleaningStep g_cleaningTestSteps[8] = {
+CardFlowStep g_cleaningTestSteps[8] = {
     { 0, 0 },
     { card_send_cleaning_cmd_init, 0 },
     { card_cleaning_state_machine, 1 },
@@ -844,7 +814,7 @@ struct CleaningStep g_cleaningTestSteps[8] = {
     { card_eject_state_machine, 1 },
     { 0, 0 }
 };
-struct ReadWriteStep g_readWriteTestSteps[10] = {
+CardFlowStep g_readWriteTestSteps[10] = {
     { 0, 0 },
     { Sci2Card_BeginCleaning, 0 },
     { Sci2Card_WaitResetComplete, 1 },
@@ -856,7 +826,7 @@ struct ReadWriteStep g_readWriteTestSteps[10] = {
     { card_eject_state_machine, 1 },
     { 0, 0 }
 };
-struct DispenseStep g_dispenseTestSteps[6] = {
+CardFlowStep g_dispenseTestSteps[6] = {
     { 0, 0 },
     { Sci2Card_BeginCleaning, 0 },
     { Sci2Card_WaitResetComplete, 1 },
@@ -864,7 +834,7 @@ struct DispenseStep g_dispenseTestSteps[6] = {
     { card_eject_state_machine, 1 },
     { 0, 0 }
 };
-struct PrintStep g_printTestSteps[8] = {
+CardFlowStep g_printTestSteps[8] = {
     { 0, 0 },
     { Sci2Card_BeginCleaning, 0 },
     { Sci2Card_WaitResetComplete, 1 },
@@ -874,7 +844,7 @@ struct PrintStep g_printTestSteps[8] = {
     { card_eject_state_machine, 1 },
     { 0, 0 }
 };
-struct CardCheckStep g_cardCheckSteps[8] = {
+CardFlowStep g_cardCheckSteps[8] = {
     { 0, 0 },
     { card_send_cleaning_cmd_init, 0 },
     { card_cleaning_state_machine, 0 },
@@ -884,7 +854,7 @@ struct CardCheckStep g_cardCheckSteps[8] = {
     { card_eject_state_machine, 0 },
     { 0, 0 }
 };
-struct CardStep g_cardTransferSteps[20] = {
+CardFlowStep g_cardTransferSteps[20] = {
     { 0, 0 },
     { card_send_cleaning_cmd_init, 0 },
     { card_cleaning_state_machine, 0 },
@@ -906,7 +876,7 @@ struct CardStep g_cardTransferSteps[20] = {
     { card_eject_state_machine, 0 },
     { 0, 0 }
 };
-struct ReprintStep g_dataRepairSteps[10] = {
+CardFlowStep g_dataRepairSteps[10] = {
     { 0, 0 },
     { card_send_cleaning_cmd_init, 0 },
     { card_cleaning_state_machine, 0 },
@@ -918,7 +888,7 @@ struct ReprintStep g_dataRepairSteps[10] = {
     { card_eject_state_machine, 0 },
     { 0, 0 }
 };
-struct ReprintStep g_reprintSteps[10] = {
+CardFlowStep g_reprintSteps[10] = {
     { 0, 0 },
     { card_send_cleaning_cmd_init, 0 },
     { card_cleaning_state_machine, 0 },
@@ -930,7 +900,7 @@ struct ReprintStep g_reprintSteps[10] = {
     { card_eject_state_machine, 0 },
     { 0, 0 }
 };
-struct RenewStep g_renewSteps[16] = {
+CardFlowStep g_renewSteps[16] = {
     { 0, 0 },
     { card_send_cleaning_cmd_init, 0 },
     { card_cleaning_state_machine, 0 },
@@ -956,17 +926,15 @@ C_REGION_END
 #include "game/clsound/ClSound.h"
 
 extern "C" {
-void DrawText(void *ctx, int x, int y, int color, float scale, const char *fmt, ...);
+#include "game/DisplayContext.h"
 unsigned char CardRW_ErrorDisplay(TestPage *self, unsigned char draw, unsigned char retry, unsigned char recover);
 }
 #pragma cplusplus off
 C_REGION_BEGIN
 
-/* FAKEMATCH: never called, the linker drops it. The card R/W status line
- * of the card pages has its pool slot right after CardRW_ErrorDisplay's
- * messages, ahead of every page that prints it, so a routine generated
- * between the two used it first; this one stands in for it. */
-void CardRwStatus_DrawUnlinked(TestPage *self, int a, int b, int c);
+/* The card R/W status line that ten card pages print (defined below,
+ * behind the pages; see the mark there). */
+void CardRwStatus_Draw(TestPage *self, int a, int b, int c);
 
 /* ==== game/UI_PageDispatcher.c (0x800668fc) ==== */
 int BackupMemoryInitialize_Page(TestPage *, int, int);
@@ -1012,8 +980,9 @@ C_REGION_END
 #include "game/types/clInputInterface.h"
 typedef clInputInterface InputPlayer;
 extern "C"{
-void *GetInputManager(void);
-InputPlayer *InputMgr_GetPlayer(void *, int);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 }
 static inline void TestPage_DrawItems(TestPage *self, MenuItem *it, int sel)
 {
@@ -1029,8 +998,8 @@ static inline void TestPage_DrawItems(TestPage *self, MenuItem *it, int sel)
 #include <dolphin/os.h>
 extern "C"{
 
-extern int g_buildTime;
-extern int g_buildDate;
+extern const char *g_buildTime;
+extern const char *g_buildDate;
 void *BootStateStruct_Get(void);
 }
 
@@ -1051,7 +1020,6 @@ void Backup_PublishShadowCopy_Inline(void);
 /* ==== game/NetDiag_CounterPage.c (0x80067f74) ==== */
 
 
-#pragma use_lmw_stmw on
 
 extern "C"{
 
@@ -1150,13 +1118,13 @@ extern "C"{
 
 int Sci2Card_GetPrintErrorCode();
 unsigned char Sci2Card_IsCardInReader();
-void *Sci2Card_Singleton_Get();
+struct Sci2Card *Sci2Card_Singleton_Get();
 #include "game/Sci2Card_Status.h"
 }
 static inline int Renew_CheckError()
 {
     int error = 1;
-    void *card = Sci2Card_Singleton_Get();
+    struct Sci2Card *card = Sci2Card_Singleton_Get();
     if (Sci2Card_IsRetryExhausted(card) == 1)
         error = 101;
     else if (Sci2Card_IsStatus2Two(card) == 1)
@@ -1226,7 +1194,7 @@ static inline void HardwareInit_DrawItems(TestPage *self, MenuItem *it, int sel)
 static inline int Reprint_CheckError()
 {
     int error = 1;
-    void *card = Sci2Card_Singleton_Get();
+    struct Sci2Card *card = Sci2Card_Singleton_Get();
     if (Sci2Card_IsRetryExhausted(card) == 1)
         error = 101;
     else if (Sci2Card_IsStatus2Two(card) == 1)
@@ -1332,11 +1300,11 @@ static inline unsigned char CardDataTransfer_IsError(TestPage *self)
 }
 static inline int CardDataTransfer_Begin(TestPage *self, int st)
 {
-    void *card;
+    struct Sci2Card *card;
     self->sub = 0x64;
     self->step = st;
     self->blink = 0;
-    self->tick = g_cardTransferSteps[self->step].fn;
+    self->tick = g_cardTransferSteps[self->step].tick;
     self->error = st;
     self->failed = 0;
     card = Sci2Card_Singleton_Get();
@@ -1443,7 +1411,7 @@ struct PlayerDataImage { unsigned int words[sizeof(PlayerData) / 4]; };
 static inline int Print_CheckError()
 {
     int error = 1;
-    void *card = Sci2Card_Singleton_Get();
+    struct Sci2Card *card = Sci2Card_Singleton_Get();
     if (Sci2Card_IsRetryExhausted(card) == 1)
         error = 101;
     else if (Sci2Card_IsStatus2Two(card) == 1)
@@ -1476,7 +1444,7 @@ static inline void Print_DrawItems(TestPage *self, MenuItem *it, int sel)
 static inline int Dispense_CheckError()
 {
     int error = 1;
-    void *card = Sci2Card_Singleton_Get();
+    struct Sci2Card *card = Sci2Card_Singleton_Get();
     if (Sci2Card_IsRetryExhausted(card) == 1)
         error = 101;
     else if (Sci2Card_IsStatus2Two(card) == 1)
@@ -1509,7 +1477,7 @@ static inline void Dispense_DrawItems(TestPage *self, MenuItem *it, int sel)
 static inline int ReadWrite_CheckError()
 {
     int error = 1;
-    void *card = Sci2Card_Singleton_Get();
+    struct Sci2Card *card = Sci2Card_Singleton_Get();
     if (Sci2Card_IsRetryExhausted(card) == 1)
         error = 101;
     else if (Sci2Card_IsStatus2Two(card) == 1)
@@ -1589,13 +1557,8 @@ extern "C"{
 extern Sprite *g_testModeSprite;
 void MemoryManager_Free(void *p);
 void *AllocArray(int size);
-unsigned char GetVBlankFlag(void);
-void NamCam_Init(void);
-void NamCam_End(void);
-int NamCam_GetImageHandle(void *out, int arg);
-void NamCam_LoadImage(void *handle, void *buf, void *out);
-void *StrPcb_GetInstance(void);
-unsigned char StrPcb_IsInErrorState(void *pcb);
+#include "game/BootDispatcher.h"
+#include "game/NamCam.h"
 void SpriteHandle_DrawAllLayersThunk1(void);
 }
 class CameraImage {
@@ -1673,8 +1636,6 @@ C_REGION_END
 #pragma cplusplus on
 extern "C"{
 
-void StrPcb_SetStatusBits(void *pcb, int bits, int on);
-void StrPcb_ClearStatusBits(void *pcb, int bits);
 }
 
 
@@ -1696,26 +1657,13 @@ static inline void SwitchTest_DrawItems(TestPage *self, MenuItem *it, int sel)
 }
 
 
-/* fakematch (permuter): propagation off and the accelerator reading kept in
- * `phase`. natural: a separate local with propagation on; that reorders the
- * register use of the three pedal readings. */
-#pragma push
-#pragma opt_propagation off
-
-#pragma pop
 
 
 /* ==== game/HandleInitialize_Page.cpp (0x80071ae0) ==== */
 extern "C"{
 
-void StrPcb_BeginTimedNeutral(void *pcb);
-int StrPcb_TimerTick(void *pcb);
-int StrPcb_GetReceivedPosData(void *pcb);
-void StrPcb_SetPositionTarget(void *pcb, short pos);
-void JvsInput_SetSteeringCalibration(int raw);
-void JvsInput_SetAccelCalibration(int raw);
-void JvsInput_SetBrakeCalibration(int raw);
 }
+#include "game/types/clInputJAMMA.h"
 
 
 /* ==== game/MonitorTest_Page.cpp (0x80071e1c) ==== */
@@ -1741,7 +1689,6 @@ unsigned char PcbSlot_IsReadyByIndex(int);
 int PcbSync_CountJoinedPcbs(void);
 void VBlankValue_Set(int);
 void ServiceEnable_Set(int);
-void ServiceValue_Set(int);
 }
 static inline unsigned char GameSetting_Pressed(InputPlayer *pl, int mask)
 {
@@ -1749,8 +1696,6 @@ static inline unsigned char GameSetting_Pressed(InputPlayer *pl, int mask)
 }
 typedef struct TestPage TestPage;
 
-#pragma cplusplus off
-C_REGION_BEGIN
 
 static inline unsigned int GameSetting_Flag(unsigned int value)
 {
@@ -1758,14 +1703,11 @@ static inline unsigned int GameSetting_Flag(unsigned int value)
 }
 
 
-C_REGION_END
 
 /* ==== game/GameTestTopMenu_Page.cpp (0x80073878) ==== */
-#pragma cplusplus on
 extern "C"{
 
 
-void Game_Shutdown(void);
 static inline void DrawStandardItems(TestPage *self, MenuItem *items)
 {
     int i;
@@ -1789,18 +1731,13 @@ static inline void DrawStandardItems(TestPage *self, MenuItem *items)
 /* ==== game/ServiceMenu_Page.c (0x80073b00) ==== */
 #include "game/types/clJobRunner.h"
 extern "C"{
-extern void DisplayContext_Flush(void *ctx);
-extern void ReleaseResource(int resId);
-extern void DisplayContext_Dtor(void *ctx, int flag);
+extern int ReleaseResource(int resId);
 extern void PcbComm_Shutdown(void);
 extern void FreeMediaBuffers(void);
 extern void InitGlobalTimer(void);
 extern void PCBComm_Init(void);
-extern void Frame_SetClearColor(int, int, int, int);
-extern int isJapanese(void);
 extern unsigned int AmJvs_GetBaseStatus(void);
-extern void PreloadResource(int resId);
-extern void StrPcb_ResetCommands_NeutralDefault(void *self);
+extern unsigned char PreloadResource(int resId);
 
 extern BackupData g_backupData;
 extern unsigned char g_testModeActive;
@@ -1876,8 +1813,8 @@ clTestMode::clTestMode(int pageId_)
 }
 clTestMode::~clTestMode()
 {
-    void *ctx;
-    Sprite_Destroy(g_testModeSprite, 1);
+    DisplayContext *ctx;
+    delete g_testModeSprite;
     g_testModeSprite = 0;
     SpriteSystem_End(0);
     SpriteSystem_EnsureInit();
@@ -1887,7 +1824,7 @@ clTestMode::~clTestMode()
     }
     ctx = g_displayContext;
     if (ctx == 0) {
-        DisplayContext_Dtor(ctx, 1);
+        delete ctx;
         g_displayContext = 0;
     }
     PcbComm_Shutdown();
@@ -2510,9 +2447,9 @@ extern "C" int HandleInitialize_Page(TestPage *self, int phase, int arg)
             self->accel = accel;
             self->data->brakeCalib = brake;
             self->brake = brake;
-            JvsInput_SetSteeringCalibration(self->steer);
-            JvsInput_SetAccelCalibration(self->accel);
-            JvsInput_SetBrakeCalibration(self->brake);
+            clInputJAMMA::SetSteeringCalibration(self->steer);
+            clInputJAMMA::SetAccelCalibration(self->accel);
+            clInputJAMMA::SetBrakeCalibration(self->brake);
             self->data->posCalib = StrPcb_GetReceivedPosData(StrPcb_GetInstance());
             StrPcb_SetPositionTarget(StrPcb_GetInstance(), self->data->posCalib);
             Backup_PublishShadowCopy_Inline();
@@ -2550,9 +2487,12 @@ extern "C" int HandleInitialize_Page(TestPage *self, int phase, int arg)
     }
     return 1;
 }
+/* fakematch (permuter): propagation off and the accelerator reading kept in
+ * `phase`. natural: a separate local with propagation on; that reorders the
+ * register use of the three pedal readings. */
 #pragma push
 #pragma opt_propagation off
-
+/* docs/thread_tips.md, "Register-allocation marks": forms tried. */
 
 extern "C" int SwitchTest_Page(TestPage *self, int phase, int arg)
 {
@@ -2710,8 +2650,6 @@ extern "C" int LampTestIndiv_Page(TestPage *self, int phase, int arg)
     }
     return 1;
 }
-#pragma cplusplus off
-C_REGION_BEGIN
 
 
 void FlashFadeOverlay_Draw(struct FlashOverlay *self, float x0, float y0, float x1, float y1, float u, float v)
@@ -2785,8 +2723,6 @@ void FlashFadeOverlay_Draw(struct FlashOverlay *self, float x0, float y0, float 
         HSD_StateInvalidate(0x7F);
     }
 }
-C_REGION_END
-#pragma cplusplus on
 
 
 extern "C" int CameraTest_Page(TestPage *self, int phase, int arg)
@@ -3216,14 +3152,14 @@ int CardRW_TestTopMenu_Page(TestPage *self, int phase, int arg)
                 self->state = -2;
             else {
                 self->state = 5;
-                self->tick = g_cardRwTopSteps[self->state].run;
+                self->tick = g_cardRwTopSteps[self->state].tick;
             }
             return 1;
         }
         if (self->state >= 1) {
             if (self->tick() == 1) {
                 ++self->state;
-                self->tick = g_cardRwTopSteps[self->state].run;
+                self->tick = g_cardRwTopSteps[self->state].tick;
                 if (self->tick == 0) self->state = -2;
             }
             return 1;
@@ -3317,7 +3253,7 @@ extern "C" int CardRW_CleaningTest_Page(TestPage *self, int phase, int arg)
         if (self->text != 0) {
             unsigned char c, b, a;
             Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &a, &b, &c);
-            DrawText(self->text, 168, 72, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
+            CardRwStatus_Draw(self, a, b, c);
         }
         if (!CardRW_ErrorDisplay(self, 1, 1, 0) && self->text != 0) {
             switch (self->step) {
@@ -3413,7 +3349,7 @@ extern "C" int CardRW_ReadWriteTest_Page(TestPage *self, int phase, int arg)
         if (self->text != 0) {
             unsigned char c, b, a;
             Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &a, &b, &c);
-            DrawText(self->text, 168, 72, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
+            CardRwStatus_Draw(self, a, b, c);
         }
         if (!CardRW_ErrorDisplay(self, 1, 1, 0) && self->text != 0) {
             switch (self->step) {
@@ -3498,7 +3434,7 @@ extern "C" int CardRW_DispenseTest_Page(TestPage *self, int phase, int arg)
         if (self->text != 0) {
             unsigned char c, b, a;
             Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &a, &b, &c);
-            DrawText(self->text, 168, 72, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
+            CardRwStatus_Draw(self, a, b, c);
         }
         if (!CardRW_ErrorDisplay(self, 1, 1, 0) && self->text != 0) {
             switch (self->step) {
@@ -3575,7 +3511,7 @@ extern "C" int CardRW_PrintTest_Page(TestPage *self, int phase, int arg)
         if (self->text != 0) {
             unsigned char c, b, a;
             Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &a, &b, &c);
-            DrawText(self->text, 168, 72, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
+            CardRwStatus_Draw(self, a, b, c);
         }
         if (!CardRW_ErrorDisplay(self, 1, 1, 0) && self->text != 0) {
             switch (self->step) {
@@ -3631,11 +3567,11 @@ extern "C" int CardDataCheck_UI(TestPage *self, int phase, int arg)
             if (pl->IsPressed(0x1000)) {
                 if (self->sub == 0) {
                     int st;
-                    void *card;
+                    struct Sci2Card *card;
                     self->sub = 0x64;
                     self->step = 1;
                     self->blink = 0;
-                    self->tick = g_cardCheckSteps[self->step].fn;
+                    self->tick = g_cardCheckSteps[self->step].tick;
                     self->error = 1;
                     g_playerData.Reset(1);
                     st = 1;
@@ -3673,7 +3609,7 @@ extern "C" int CardDataCheck_UI(TestPage *self, int phase, int arg)
                     self->step = 0;
                 }
                 self->step++;
-                self->tick = g_cardCheckSteps[self->step].fn;
+                self->tick = g_cardCheckSteps[self->step].tick;
             }
         } else {
             unsigned char done = 1;
@@ -3700,7 +3636,7 @@ extern "C" int CardDataCheck_UI(TestPage *self, int phase, int arg)
             unsigned char b;
             unsigned char a;
             Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &a, &b, &c);
-            DrawText(self->text, 0xA8, 0x48, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
+            CardRwStatus_Draw(self, a, b, c);
         }
         if (!CardRW_ErrorDisplay(self, 1, 1, 1) && self->text != 0) {
             switch (self->step) {
@@ -3799,7 +3735,7 @@ extern "C" int CardDataTransfer_UI(TestPage *self, int phase, int arg)
                     g_playerData.update = 0;
                 }
                 self->step++;
-                self->tick = g_cardTransferSteps[self->step].fn;
+                self->tick = g_cardTransferSteps[self->step].tick;
             }
             if (self->failed && CardDataTransfer_IsError(self)) {
                 self->blink = 0x1F;
@@ -3822,7 +3758,7 @@ extern "C" int CardDataTransfer_UI(TestPage *self, int phase, int arg)
             unsigned char b;
             unsigned char a;
             Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &a, &b, &c);
-            DrawText(self->text, 0xA8, 0x48, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
+            CardRwStatus_Draw(self, a, b, c);
         }
         if (!CardRW_ErrorDisplay(self, 1, 1, 1) && self->text != 0) {
             DrawText(self->text, 0x2A, 0x60, 4, 1.0f, "             !!!CAUTION!!!      ");
@@ -3959,7 +3895,7 @@ extern "C" int CardRW_DataRepair_Page(TestPage *self, int phase, int arg)
         if (self->text != 0) {
             unsigned char c, b, a;
             Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &a, &b, &c);
-            DrawText(self->text, 168, 72, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
+            CardRwStatus_Draw(self, a, b, c);
         }
         if (self->text != 0) {
             BackupData *backup = Repair_GetBackup(self);
@@ -4074,7 +4010,7 @@ extern "C" int CardRW_Reprint_Page(TestPage *self, int phase, int arg)
         if (self->text != 0) {
             unsigned char c, b, a;
             Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &a, &b, &c);
-            DrawText(self->text, 168, 72, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
+            CardRwStatus_Draw(self, a, b, c);
         }
         if (!CardRW_ErrorDisplay(self, 1, 1, 1) && self->text != 0) {
             switch (self->step) {
@@ -4140,7 +4076,7 @@ extern "C" int CardRW_HardwareInit_Page(TestPage *self, int phase, int arg)
             Sci2Card_SendCmdRetry(Sci2Card_Singleton_Get(), 1);
             ++self->step;
         } else if (self->step == 2) {
-            void *card = Sci2Card_Singleton_Get();
+            struct Sci2Card *card = Sci2Card_Singleton_Get();
             if (Sci2Card_IsIdleOrExhausted(card) == 1) {
                 if (Sci2Card_IsStatusOkNonTerm(card))
                     ++self->step;
@@ -4177,7 +4113,7 @@ extern "C" int CardRW_HardwareInit_Page(TestPage *self, int phase, int arg)
         if (self->text != 0) {
             unsigned char c, b, a;
             Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &a, &b, &c);
-            DrawText(self->text, 168, 72, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
+            CardRwStatus_Draw(self, a, b, c);
         }
         if (!CardRW_ErrorDisplay(self, 1, 1, 0) && self->text != 0) {
             if (self->step == 1 || self->step == 2 || self->step == 3 || self->step == 4) {
@@ -4283,7 +4219,7 @@ extern "C" int CardRW_Renew_Page(TestPage *self, int phase, int arg)
         if (self->text != 0) {
             unsigned char c, b, a;
             Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &a, &b, &c);
-            DrawText(self->text, 168, 72, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
+            CardRwStatus_Draw(self, a, b, c);
         }
         if (!CardRW_ErrorDisplay(self, 1, 1, 1) && self->text != 0) {
             switch (self->step) {
@@ -4336,7 +4272,7 @@ extern "C" int CardCreate_Page(TestPage *self, int phase, int arg)
     InputPlayer *pl;
     unsigned char up;
     unsigned char ok;
-    void *text;
+    DisplayContext *text;
     int coins;
     int y;
     if (phase == 0) {
@@ -5027,7 +4963,6 @@ int Bookkeeping_StaffGhostPage(TestPage *self, int mode, int arg)
     return 1;
 }
 }
-#pragma use_lmw_stmw off
 extern "C" {
 
 int Bookkeeping_CharacterPage(TestPage *self, int phase, int arg)
@@ -5280,8 +5215,6 @@ extern "C" int SystemInfo_UI(TestPage *self, int phase, int arg)
     }
     return 1;
 }
-#pragma cplusplus off
-C_REGION_BEGIN
 
 
 int UI_PageDispatcher(TestPage *self, int phase)
@@ -5395,12 +5328,23 @@ int UI_PageDispatcher(TestPage *self, int phase)
     return 0;
 }
 
-void CardRwStatus_DrawUnlinked(TestPage *self, int a, int b, int c)
+/* fakematch (pragma): auto_inline on for this one helper. Its format string
+ * has its pool slot right after CardRW_ErrorDisplay's messages, ahead of
+ * every page that prints it: an ordinary function defined here has its own
+ * turn there under -inline deferred (docs/thread_tips.md, "Literals out of
+ * order inside one function"), and the ten pages expand it. The unit is
+ * -inline deferred,noauto, which leaves the calls as `bl`; `inline` expands
+ * them but numbers the string inside each page; the whole unit with
+ * auto inlining does not match (12-24, lane 2). This replaces an uncalled
+ * stand-in that only held the string.
+ * natural: the same function without the pragma. */
+#pragma push
+#pragma auto_inline on
+void CardRwStatus_Draw(TestPage *self, int a, int b, int c)
 {
     DrawText(self->text, 168, 72, 7, 1.0f, "   %02d   %02d   %02d", a, b, c);
 }
-C_REGION_END
-#pragma cplusplus on
+#pragma pop
 extern "C" {
 
 

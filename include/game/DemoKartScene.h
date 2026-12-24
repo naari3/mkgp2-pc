@@ -2,6 +2,7 @@
 #define GAME_DEMOKARTSCENE_H
 
 #include "game/SceneFog.h"
+#include "game/Scene3D.h"
 
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/size_t.h"
@@ -40,7 +41,7 @@ typedef float Mtx[3][4];
 #include "game/types/KartDriver.h"
 #include "game/types/TornadoEffect.h"
 
-extern "C" int GetDisplayBufferIndex(void);
+#include "game/clGame.h"
 
 /* The demo's kart: a KartDriver built at the display buffer in use. */
 struct DemoDriver : KartDriver {
@@ -68,13 +69,11 @@ struct DrawMan {
 
 extern "C" {
 extern DrawMan *g_drawManager;
-extern int g_characterId;
-extern unsigned char g_lakituStartAnimDone;
-extern void *g_raceCamera;
-extern void *g_playerRenderObj;
+extern class clShadow *g_raceCamera;
 void __assert(char *file, int line, char *expr);
-void *GetInputManager(void);
-InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 void PSMTXIdentity(Mtx m);
 void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
@@ -83,36 +82,29 @@ void Vec3_Subtract(const Vec *a, const Vec *b, Vec *out);
 float Vec3_Magnitude(const Vec *v);
 void Vec3_Normalize(const Vec *v, Vec *out);
 double asin(double x);
-void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
+#include "sysdolphin/baselib/jobj.h"
 void HSD_StateInvalidate(int state);
 void SetResourceLoadingFlag(unsigned char on);
 DrawMan *DrawManager_GetOrCreate(void);
 void DMAChannelManager_Init(void);
 void SoundChannels_ClearAll(void);
-void ItemObjectManager_Init(void);
-void ItemObjectManager_Update(void);
-void ItemObjectManager_Render(void);
-void ItemObjectManager_Reset(void);
+#include "game/ItemObjectManager.h"
 void CourseObjectManager_Init(void);
-void ProcessSystemTick(int arg);
-unsigned char clNormal3D_SetAnimLoop(clNormal3D *n, float x, void *a, float y, float z, float w);
+unsigned char clNormal3D_SetAnimLoop(clNormal3D *n, float x, struct clNormal3D *a, float y, float z, float w);
 void clNormal3D_Exec(clNormal3D *n);
 void Object_RenderJObjTree(clNormal3D *n, int mask);
 void Object_DriveAnimMatrix(clNormal3D *n);
 void Object_DtorWithGXSync(clNormal3D *n, int del);
 HSD_JObj *ResolveJointByName(clNormal3D *n, const char *name);
-void SetCourseScene3D(clCamera *scene);
-int SceneDrawList_RegisterArchive(void *archive, int layer);
+struct clRom;
+int SceneDrawList_RegisterArchive(struct clRom *archive, int layer);
 void SceneDrawList_Reset(void);
 void TransparentDraw_RemoveByOwner(int handle);
 void TransparentDraw_SortAndDispatch(void);
-void SetActiveCamera(int a, int b);
-void SetPlayerCarObject(struct clCarObject *car);
+#include "game/BootDispatcher.h"
 void clDrawMan_Buckets_Reset(DrawMan *dm);
 void clDrawMan_EndFrame_NoOp(DrawMan *dm);
 void clDrawMan_Buckets_Dispatch(DrawMan *dm);
-void CObj_GetEyePosition(clCamera *scene, Vec *out);
-void CObj_GetInterest(clCamera *scene, Vec *out);
 void KartDriver_RenderTimed(KartDriver *driver, int a, int b);
 void RenderObj_ItemStateMachine_Timed(KartDriver *driver, int a, float b, float c);
 void TornadoEffect_Tick(TornadoEffect *t, int disp);

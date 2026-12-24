@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/HSD_JObj.h"
 #include "game/ItemObjectManager.h"
 #include "game/Item.h"
 #include "game/GameIds.h"
@@ -44,13 +45,13 @@ static void PetitMonster_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_SETUP:
         GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
         self->sprite.castShadow = 0;
-        sub->u14.f = 0.0f;
+        sub->u14.tether = 0.0f;
         sub->u18.tetherScale = self->scale;
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
-    if (Item_AdvanceTetherToJoint13(sub->u18.tetherScale, 0.0f, 0.34906578f, self, &sub->u14.f)) {
+    if (Item_AdvanceTetherToJoint13(sub->u18.tetherScale, 0.0f, 0.34906578f, self, &sub->u14.tether)) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
         self->step = 0;
@@ -116,6 +117,8 @@ void Item_PetitMonster_HitRebound(ItemObject *self, ItemWorkCommon *sub)
 }
 
 #include "game/ItemAlias.h"
+static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
+#define Item_BounceOffWall Item_BounceOffWall_ByValue
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
@@ -128,7 +131,6 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
     Vec apPos;
     Vec apVel;
     Vec se;
-    Vec wall;
     float range;
     float speedCap;
     int hit;
@@ -260,8 +262,7 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             return;
         }
         if (Item_CheckWallCollision(self, &n, 0)) {
-            wall = n;
-            Item_BounceOffWall(0.1f, 2.0f, self, &wall, 0xCB, 2);
+            Item_BounceOffWall(0.1f, 2.0f, self, n, 0xCB, 2);
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
             self->state = ITEM_STATE_REACT;
@@ -291,8 +292,8 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
 extern void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_PetitMonster_HitRebound(ItemObject *self, ItemWorkCommon *sub);
 
-extern const char lbl_80331648[];
-extern const char lbl_80331658[];
+extern const char g_itemEye1JointName[];
+extern const char g_itemEye2JointName[];
 
 static inline void Item_TickFallFade(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -303,7 +304,7 @@ static inline void Item_TickFallFade(ItemObject *self, ItemWorkCommon *sub)
     switch (self->step) {
     case ITEM_STEP_SETUP:
         g1 = self->position;
-        ItemObject_GetGroundTypeAt(&g1, &sub->u14.f, 0);
+        ItemObject_GetGroundTypeAt(&g1, &sub->u14.groundY, 0);
         if (self->mode != 5) {
             sub->timers[1] = 10;
         } else {
@@ -330,8 +331,8 @@ static inline void Item_TickFallFade(ItemObject *self, ItemWorkCommon *sub)
     }
     g2 = self->position;
     if (ItemObject_GetGroundTypeAt(&g2, &gy, 0)) {
-        self->position.y = self->position.y + (gy - sub->u14.f);
-        sub->u14.f = gy;
+        self->position.y = self->position.y + (gy - sub->u14.groundY);
+        sub->u14.groundY = gy;
     }
     self->rotation.y = BuildOrientationFromYaw(0.34906578f + self->rotation.y);
     Item_DecayVelocityScalar(self, 5.0f);
@@ -389,11 +390,11 @@ void Item_Tick_PetitMonster(ItemObject *self)
     if (sub->timers[0] == 0) {
         sub->u00.directHit ^= 1;
         if (sub->u00.directHit) {
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, lbl_80331648, 0x10, 0);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, lbl_80331658, 0x10, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, g_itemEye1JointName, JOBJ_HIDDEN, 0);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, g_itemEye2JointName, JOBJ_HIDDEN, 1);
         } else {
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, lbl_80331648, 0x10, 1);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, lbl_80331658, 0x10, 0);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, g_itemEye1JointName, JOBJ_HIDDEN, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, g_itemEye2JointName, JOBJ_HIDDEN, 0);
         }
         sub->timers[0] = 30;
     }

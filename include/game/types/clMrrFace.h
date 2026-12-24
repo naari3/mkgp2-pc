@@ -1,11 +1,12 @@
 #ifndef GAME_CLMRRFACE_H
 #define GAME_CLMRRFACE_H
 #include "game/FlowScene.h"
+#include "game/clEnemyParam.h"
 #include "game/GameIds.h"
 
 #include "game/types/clFaceEffect.h"
 #include "game/types/PathEntry.h"
-struct RivalPath;
+struct PathManager;
 struct clMrrFace {
     virtual ~clMrrFace();
     KartDriver *render;
@@ -23,22 +24,19 @@ struct clMrrFace {
 struct RivalPosition { float x, y, z; };
 #include "game/types/RivalWaypoint.h"
 extern "C" {
-int Path_GetTotalCount(RivalPath *);
-RivalWaypoint *Path_GetWaypointPtr(RivalPath *, int);
-int Waypoint_FindNearest(RivalPath *, int, float, float, float, float);
-struct clCarObject *GetPlayerCarObject(void);
-float *KartDriver_GetKartRootMtx(KartDriver *);
-extern int g_countdownPhase, g_gameMode, g_roundIndex, g_cupId;
+int Path_GetTotalCount(PathManager *);
+RivalWaypoint *Path_GetWaypointPtr(PathManager *, int);
+int Waypoint_FindNearest(PathManager *, int, float, float, float, float);
+#include "game/clGame.h"
+#include "game/KartItem.h"
 #include "game/types/tween_set_order.h"
 void Tween_Set(clCounterInterface *, int, float, float);
 float Tween_GetValue(clCounterInterface *);
-void ReleaseResource(int);
+int ReleaseResource(int);
 int Item_GetResourceId(int);
-void *GetEnemyParam();
-int *AI_GetItemList(void *, int, int, int, int);
 }
 extern "C" {
-PathEntry *PathManager_GetEntrySubStruct(RivalPath *, int);
+PathEntry *PathManager_GetEntrySubStruct(PathManager *, int);
 int GetDisplayBufferIndex();
 unsigned char FaceEffect_GetRes(int *, int *, int *, int, int, unsigned char);
 unsigned char FaceEffect_GetSlotRes(int *, int *, int *, int, int);

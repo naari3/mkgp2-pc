@@ -1,5 +1,6 @@
 #include "game/types/clItemBox.h"
 #include "game/clNormal3D.h"
+#include "game/types/HSD_JObj.h"
 /*
  * clItemBox: item box objects, the manager's assets and the debris burst with
  * its responder, 0x8005D954..0x8005F5CC (GC/2.6). The .data at 0x803F9C60 holds the
@@ -37,13 +38,13 @@ GXChannel *g_itemBoxChannelB;
 GXChannel *g_itemBoxChannelA;
 GXChannel *g_itemBoxDebrisChannel;
 clNormal3D *g_itemBoxModel;
-void *g_itemBoxJointB;
-void *g_itemBoxJointA;
+HSD_JObj *g_itemBoxJointB;
+HSD_JObj *g_itemBoxJointA;
 clNormal3D *g_itemBoxDebrisModel;
-void *g_itemBoxDebrisJoint;
+HSD_JObj *g_itemBoxDebrisJoint;
 
-void HSD_JObjSetFlags(void *jobj, int flags);
-void *HSD_JObjGetDObj(void *jobj);
+void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
+HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 
 void clItemBoxManager_UnbindCurrent(void);
 void clItemBoxManager_Bind(int index);
@@ -74,19 +75,19 @@ void clItemBoxManager_LoadAssets(void)
 {
     if (g_itemBoxModel == 0) {
         g_itemBoxModel = new clNormal3D((const char *)"item_box.dat", 1);
-        JObj_Hide(g_itemBoxModel, ResolveJointByName(g_itemBoxModel, "item_box_hahen_null1_joint"), 0x10);
+        JObj_Hide(g_itemBoxModel, ResolveJointByName(g_itemBoxModel, "item_box_hahen_null1_joint"), JOBJ_HIDDEN);
         g_itemBoxJointB = ResolveJointByName(g_itemBoxModel, "item_box_b_box_joint");
         g_itemBoxJointA = ResolveJointByName(g_itemBoxModel, "item_box_a_box_joint");
         HSD_JObjSetFlags(g_itemBoxJointA, 0x400);
     }
     if (g_itemBoxDebrisModel == 0) {
         g_itemBoxDebrisModel = new clNormal3D((const char *)"item_box.dat", 0);
-        JObj_Hide(g_itemBoxDebrisModel, ResolveJointByName(g_itemBoxDebrisModel, "item_box_item_box_null_joint"), 0x10);
+        JObj_Hide(g_itemBoxDebrisModel, ResolveJointByName(g_itemBoxDebrisModel, "item_box_item_box_null_joint"), JOBJ_HIDDEN);
         g_itemBoxDebrisJoint = ResolveJointByName(g_itemBoxDebrisModel, "item_box_hahen_null1_joint");
     }
-    g_itemBoxChannelB = new GXChannel((HSD_JObj *)g_itemBoxJointB, (HSD_DObj *)HSD_JObjGetDObj(g_itemBoxJointB), 1, 0);
-    g_itemBoxChannelA = new GXChannel((HSD_JObj *)g_itemBoxJointA, (HSD_DObj *)HSD_JObjGetDObj(g_itemBoxJointA), 1, 0);
-    g_itemBoxDebrisChannel = new GXChannel((HSD_JObj *)g_itemBoxDebrisJoint, (HSD_DObj *)HSD_JObjGetDObj(g_itemBoxDebrisJoint), 1, 0);
+    g_itemBoxChannelB = new GXChannel(g_itemBoxJointB, HSD_JObjGetDObj(g_itemBoxJointB), 1, 0);
+    g_itemBoxChannelA = new GXChannel(g_itemBoxJointA, HSD_JObjGetDObj(g_itemBoxJointA), 1, 0);
+    g_itemBoxDebrisChannel = new GXChannel(g_itemBoxDebrisJoint, HSD_JObjGetDObj(g_itemBoxDebrisJoint), 1, 0);
 }
 
 void clItemBoxManager_TeardownAssets(void)
@@ -97,11 +98,11 @@ void clItemBoxManager_TeardownAssets(void)
     g_itemBoxChannelA = 0;
     delete g_itemBoxDebrisChannel;
     g_itemBoxDebrisChannel = 0;
-    Object_DtorWithGXSync(g_itemBoxModel, 1);
+    delete g_itemBoxModel;
     g_itemBoxModel = 0;
     g_itemBoxJointB = 0;
     g_itemBoxJointA = 0;
-    Object_DtorWithGXSync(g_itemBoxDebrisModel, 1);
+    delete g_itemBoxDebrisModel;
     g_itemBoxDebrisModel = 0;
     g_itemBoxDebrisJoint = 0;
 }
@@ -134,7 +135,7 @@ void clItemBoxManager_UnbindCurrent(void)
     clItemBoxManager_UnbindInline();
 }
 
-extern "C" unsigned char Terrain_GetGroundHeight(Vec3f *, float *, Vec3f *, unsigned int *);
+#include "game/Terrain.h"
 
 clItemBox::clItemBox(float x, float z)
     : baseHeight(0.0f), debris(0), position(x, 0.0f, z),
@@ -187,7 +188,7 @@ int clItemBox::Tick()
  * screen and in front of the camera. */
 extern "C" {
 extern int clItemBoxResponder_DrawDebris(DebrisBurst *self);
-extern unsigned char Cull_SphereVisibleEx(const Vec3f *pos, Vec3f *out, float radius);
+#include "game/Cull_SphereInFrustum.h"
 }
 
 inline void clItemBox::DrawModel() {
@@ -358,7 +359,7 @@ float HSD_Randf(void);
 }
 
 #include "game/types/Vec3c.h"
-inline void DebrisBurst::Start(const Vec3c &pos, const DebrisVec &direction) {
+inline void DebrisBurst::Start(const Vec3c &pos, const Vec &direction) {
     unsigned int i;
     float bz, by, bx, x, y, dz, dy, dx;
     dz = direction.z;
@@ -389,7 +390,7 @@ inline void DebrisBurst::Start(const Vec3c &pos, const DebrisVec &direction) {
         p.age = 0.3f;
     }
 }
-DebrisResponder::DebrisResponder(DebrisVec position, DebrisVec direction)
+DebrisResponder::DebrisResponder(Vec position, Vec direction)
 {
     debris = new DebrisBurst;
     Vec3c pos(position.x, position.y, position.z);

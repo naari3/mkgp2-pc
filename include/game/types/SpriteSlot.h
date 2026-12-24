@@ -3,11 +3,13 @@
 
 /* Merged from 14 per-TU views by tools/struct_merge.py: members are
  * the ones some TU accesses; the size is the largest any view declared. */
+struct clNormal3D;
 typedef struct SpriteSlot SpriteSlot;
 struct SpriteSlot {
     /* 0x000 */ unsigned char flags;
-    /* 0x001 */ unsigned char pad_001[0x3];
-    /* 0x004 */ void *object;  /* also: joint, model */
+    /* 0x001 */ unsigned char mode;  /* 0 = SpriteSlot_InitLoop, 1 = SpriteSlot_InitNonLoop */
+    /* 0x002 */ unsigned char pad_002[0x2];
+    /* 0x004 */ struct clNormal3D *object;  /* the model */
     /* 0x008 */ unsigned char cls;
     /* 0x009 */ signed char anim;
     /* 0x00A */ signed char state;

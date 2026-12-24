@@ -10,18 +10,21 @@
 #include "game/KartItem.h"
 #include "game/ItemTracker.h"
 
-extern void SpriteSlot_InitLoop(void *slot, int id);
+extern void SpriteSlot_InitLoop(struct SpriteSlot *slot, int id);
 #include "game/ItemHitRegistry.h"
 #include "game/SoundMgr_SE.h"
 #include "game/ItemAlias.h"
 extern void SpriteSlot_Container_Free(ItemObject *self);
-extern DrawEffect *DrawEffect_SpawnDirect(void (*callback)(unsigned char *));
-extern void DrawEffect_Cb_RalySmokeSpawner_4Wheel(unsigned char *e);
+#include "game/DrawEffectSpawn.h"
+static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *item, Vec ofs, Vec rot, int flag, float scale) { Item_RenderHandheldByCharacter(item, &ofs, &rot, flag, scale); }
+#define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
+extern void DrawEffect_Cb_RalySmokeSpawner_4Wheel(struct DrawEffect *);
 #ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale);
+struct SpriteSlot;
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
@@ -201,8 +204,8 @@ void Item_Tick_RarryXSmoke(ItemObject *self)
     ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
 }
 
-extern void SpriteSlot_InitNonLoop(void *slot, int animId);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int en);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
 extern ItemObject *ItemObject_AllocFromPool(void (*fn)(void));
 static inline void Vec3_Lerp_ByValue(void *dst, Vec a, Vec b, float t) { Vec3_Lerp(dst, &a, &b, t); }
 #define Vec3_Lerp Vec3_Lerp_ByValue
@@ -211,11 +214,7 @@ extern Vec g_rarryXHeldRotation;
 
 static inline void RenderHeld(ItemObject *self)
 {
-    Vec a;
-    Vec b;
-    b = g_rarryXHeldRotation;
-    a = g_rarryXHeldOffset;
-    Item_RenderHandheldByCharacter(self, &a, &b, 2, 0.8f);
+    Item_RenderHandheldByCharacter(self, g_rarryXHeldOffset, g_rarryXHeldRotation, 2, 0.8f);
 }
 
 void Item_Tick_RarryX(ItemObject *self)
@@ -239,11 +238,7 @@ void Item_Tick_RarryX(ItemObject *self)
         switch (self->step) {
         case 0:
             {
-                Vec a;
-                Vec b;
-                b = g_rarryXHeldRotation;
-                a = g_rarryXHeldOffset;
-                Item_RenderHandheldByCharacter(self, &a, &b, 2, 0.8f);
+                Item_RenderHandheldByCharacter(self, g_rarryXHeldOffset, g_rarryXHeldRotation, 2, 0.8f);
             }
             if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
                 self->sprite.animated = 0;

@@ -1,3 +1,4 @@
+#include "game/GetTextureByIdAndLang.h"
 #include "game/BootDispatcher.h"
 /*
  * GetTextureByIdAndLang @ 0x8013C2D4 (size 0x60).
@@ -17,12 +18,12 @@
 extern void *g_langTextFallback;
 extern const char *g_langTexts[0xA0][2];
 
-void *GetTextureByIdAndLang(unsigned int id, int lang) {
+const char *GetTextureByIdAndLang(unsigned int id, int lang) {
     if (id >= 0xA0) {
         return g_langTextFallback;
     }
     if (lang < 0) {
         lang = isJapanese();
     }
-    return (void *)g_langTexts[id][lang];
+    return g_langTexts[id][lang];
 }

@@ -10,11 +10,10 @@
 #include "game/types/clLavaSplash.h"
 extern "C" {
 void DebugPrintf(const char *, ...);
-void *AllocArray(int);
-void Object_SetJObjScaleXYZ(void *,float,float,float);
-HSD_JObj *Archive_GetRootJObj(void *);
-void HSD_JObjSetFlags(HSD_JObj *,unsigned int);
-HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
+#include "game/MemoryManager_Alloc.h"
+void Object_SetJObjScaleXYZ(struct clNormal3D *,float,float,float);
+HSD_JObj *Archive_GetRootJObj(struct clNormal3D *);
+#include "sysdolphin/baselib/jobj.h"
 void HSD_DObjSetFlags(HSD_DObj *,int);
 void __assert(char *,int,char *);
 }
@@ -24,24 +23,21 @@ void operator delete(void *);
 typedef float Mtx[3][4];
 #include "game/types/GXChannel.h"
 extern "C" {
-extern const float g_randTable48[];
 void Vec3_Subtract(Vec3f *, Vec3f *, Vec3f *);
 void PSVECScale(Vec3f *, Vec3f *, float);
 void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
 double atan2(double, double);
 void Object_DtorWithGXSync(void *, int);
-void MemoryManager_Free(void *);
-void MemoryManager_TimedFree(void *);
 void DebugPrintf(const char *, ...);
 
 void HSD_DObjClearFlags(HSD_DObj *, int);
 
-unsigned char Cull_SphereVisible(Vec3f *, float);
-void Object_SetJObjPositionVec(void *, Vec3f *);
-void Object_SetJObjRotationX(void *, float);
-void Object_SetJObjRotationY(void *, float);
-void Object_SetJObjRotationZ(void *, float);
-void Object_RenderJObjTree(void *, int);
+#include "game/Cull_SphereInFrustum.h"
+void Object_SetJObjPositionVec(struct clNormal3D *, Vec3f *);
+void Object_SetJObjRotationX(struct clNormal3D *, float);
+void Object_SetJObjRotationY(struct clNormal3D *, float);
+void Object_SetJObjRotationZ(struct clNormal3D *, float);
+void Object_RenderJObjTree(struct clNormal3D *, int);
 
 void PSMTXScale(Mtx, float, float, float);
 
@@ -62,7 +58,7 @@ clKPBubble::clKPBubble(HSD_JObj *root) {
     if (!modelA || !modelB || !archive) return;
     Object_SetJObjScaleXYZ(modelA,3.0f,3.0f,3.0f);
     Object_SetJObjScaleXYZ(modelB,3.0f,3.0f,3.0f);
-    HSD_JObjSetFlags(Archive_GetRootJObj(archive),0x200);
+    HSD_JObjSetFlags(Archive_GetRootJObj(archive), JOBJ_BILLBOARD);
     nodes = HSD_JObjGetDObj(Archive_GetRootJObj(modelB));
     for (d = nodes; d; d = d->next) HSD_DObjSetFlags(d,1);
     for (HSD_JObj *j = (root == 0 ? 0 : root->child); j; j = j->next) ++count;
@@ -89,7 +85,7 @@ clKPBubble::clKPBubble(HSD_JObj *root) {
         slots[i].pos.z = 0.0f;
         slots[i].rx = 0.0f;
         slots[i].ry = 0.0f;
-        slots[i].unknown = 0.0f;
+        slots[i].rz = 0.0f;
         slots[i].t = 0.0f;
         slots[i].delay = (i % 3) * 60;
         slots[i].cooldown = 0;
@@ -216,7 +212,7 @@ void clKPBubble::Draw() {
             Object_SetJObjPositionVec(modelA, &it->pos);
             Object_SetJObjRotationX(modelA, it->rx);
             Object_SetJObjRotationY(modelA, it->ry);
-            Object_SetJObjRotationZ(modelA, it->unknown);
+            Object_SetJObjRotationZ(modelA, it->rz);
             Object_RenderJObjTree(modelA, 7);
         }
     }
@@ -226,7 +222,7 @@ void clKPBubble::Draw() {
             Object_SetJObjPositionVec(modelB, &it->pos);
             Object_SetJObjRotationX(modelB, it->rx);
             Object_SetJObjRotationY(modelB, it->ry);
-            Object_SetJObjRotationZ(modelB, it->unknown);
+            Object_SetJObjRotationZ(modelB, it->rz);
             Object_RenderJObjTree(modelB, 7);
         }
     }

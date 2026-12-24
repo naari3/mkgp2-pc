@@ -22,18 +22,19 @@
  *
  * -sym on: the four weak C7Owner destructors are the .text of
  * game/C7ItemOwnersPrivate.h, so they land behind the Tick functions. */
-#include "game/types/CarObject.h"
 #include "game/types/clCarObject.h"
 #include "game/types/KartDriver.h"
 #include "game/C7ItemOwnersPrivate.h"
+#include "game/types/Vec3f.h"
 #include "game/MathInline.h"
 #include "game/C7ItemCtorPrivate.h"
 
 extern "C" {
 #include "game/StrPcbDevice.h"
 #include "game/car.h"
-unsigned char SpecialFaceMesh_RaycastThunk(void *mesh, Vec3f *from, Vec3f *to, Vec3f *hit, Vec3f *normal);
-extern void *g_specialFaceMesh;
+class clPlaneHitManager;
+unsigned char SpecialFaceMesh_RaycastThunk(clPlaneHitManager *mesh, Vec3f *from, Vec3f *to, Vec3f *hit, Vec3f *normal);
+extern clPlaneHitManager *g_specialFaceMesh;
 double cos(double);
 double sin(double);
 }
@@ -47,46 +48,12 @@ typedef Matrix44 FxMatrix;
 extern "C" {
 }
 
-namespace nsCarBodyDamage {
-class clDamageAction;
-class clDamage;
-class clTornadoDamage;
-class clFlyDamage;
-class clSlipDamage;
-class clTractorBeamDamage;
-}
-
-/* The car body's damage actions: one of each, owned through C7Owner. */
-struct C7ItemOwners {
-    clCarObject *kart;
-    C7Owner<nsCarBodyDamage::clDamage> impact;
-    C7Owner<nsCarBodyDamage::clTornadoDamage> quake;
-    C7Owner<nsCarBodyDamage::clFlyDamage> jump;
-    C7Owner<nsCarBodyDamage::clSlipDamage> damp;
-    C7Owner<nsCarBodyDamage::clTractorBeamDamage> spin;
-    nsCarBodyDamage::clDamageAction *active; /* the running action, 0 when none */
-    C7ItemOwners(clCarObject *);
-    ~C7ItemOwners();
-
-    bool IsLanded() {
-        if (kart->IsAirborne() == 1 || kart->IsJumping() == 1) {
-            return true;
-        }
-        return false;
-    }
-};
+#include "game/types/C7ItemOwners.h"
+#include "game/types/clDamageAction.h"
 
 namespace nsCarBodyDamage {
 
-/* Init and Tick are pure, so the base table (0x803F7738) has zero slots. */
-class clDamageAction {
-public:
-    virtual void Init() = 0;
-    virtual bool Tick() = 0;
-    virtual ~clDamageAction() {}
-    void SetKartPos(float x, float y, float z);
-    C7ItemOwners *owner;
-};
+inline clDamageAction::~clDamageAction() {}
 
 /* Spin (tractor beam). */
 class clTractorBeamDamage : public clDamageAction {
@@ -192,7 +159,7 @@ inline void nsCarBodyDamage::clTornadoDamage::Work() {
     start.v[12] = amp * Mtx44Cos(angle) + base.x;
     start.v[13] += axis.y;
     start.v[14] = amp * Mtx44Sin(angle) + base.z;
-    void *mesh;
+    clPlaneHitManager *mesh;
     if ((mesh = g_specialFaceMesh) == 0) {
         mesh = 0;
     }
@@ -216,7 +183,7 @@ inline void nsCarBodyDamage::clTornadoDamage::Work() {
 }
 
 inline void nsCarBodyDamage::clFlyDamage::Snap() {
-    void *mesh;
+    clPlaneHitManager *mesh;
     if ((mesh = g_specialFaceMesh) == 0) {
         mesh = 0;
     }
@@ -242,7 +209,7 @@ inline void nsCarBodyDamage::clTractorBeamDamage::Work() {
     start.v[12] = pos.x;
     start.v[13] = pos.y * (1.0f - t) + (17.0f + pos.y) * t;
     start.v[14] = pos.z;
-    void *mesh;
+    clPlaneHitManager *mesh;
     if ((mesh = g_specialFaceMesh) == 0) {
         mesh = 0;
     }
@@ -334,14 +301,12 @@ static inline void KeyframeMtx_Identity(FxMatrix *m, float zero, float one)
 void nsCarBodyDamage::clTractorBeamDamage::Init()
 {
     using namespace unit_ItemState_InitKeyframeBufferAndArm;
-    float one = 1.0f;
-    float zero = 0.0f;
 
-    pos.x = zero;
-    pos.y = zero;
-    pos.z = zero;
-    KeyframeMtx_Identity(&start, zero, one);
-    KeyframeMtx_Identity(&mtx, zero, one);
+    pos.x = 0.0f;
+    pos.y = 0.0f;
+    pos.z = 0.0f;
+    KeyframeMtx_Identity(&start, 0.0f, 1.0f);
+    KeyframeMtx_Identity(&mtx, 0.0f, 1.0f);
     timer = 0;
     owner->kart->SetMaxFallSpeed(35.0f);
     owner->kart->physicsOn = 1;
@@ -375,20 +340,8 @@ extern double sin(double);
 extern double cos(double);
 }
 struct C7Quat { float x,y,z,w; ~C7Quat() {} };
-static inline float PositiveRoot(float squared) {
-    double guess = __frsqrte(squared);
-    guess = 0.5 * guess * (3.0 - squared * (guess * guess));
-    guess = 0.5 * guess * (3.0 - squared * (guess * guess));
-    guess = 0.5 * guess * (3.0 - squared * (guess * guess));
-    volatile float result = (float)(squared * guess);
-    return result;
-}
-static inline void Root(float &squared) {
-    if (squared > 0.0f) squared = PositiveRoot(squared);
-}
 static inline void Normalize(Vec3c* v) {
-    float length=v->z*v->z+(v->x*v->x+v->y*v->y);
-    Root(length);
+    float length=MathInline_sqrtf(v->z*v->z+(v->x*v->x+v->y*v->y));
     if(length<=0.0f) { v->z=0.0f; v->y=0.0f; v->x=0.0f; }
     else { float inv=1.0f/length; v->x*=inv; v->y*=inv; v->z*=inv; }
 }
@@ -403,14 +356,9 @@ static inline void NormalizeCopy(Vec3c* v, const Vec3c* src) {
     float z=src->z;
     float y=src->y;
     *v=*src;
-    float length=LengthSquared(src->x,y,z);
-    Root(length);
+    float length=MathInline_sqrtf(LengthSquared(src->x,y,z));
     if(length<=0.0f) {v->z=0.0f;v->y=0.0f;v->x=0.0f;}
     else {float inv=1.0f/length;v->x*=inv;v->y*=inv;v->z*=inv;}
-}
-static inline float RowRoot(float squared) {
-    if (squared > 0.0f) return PositiveRoot(squared);
-    return squared;
 }
 static inline void NormalizeRow(Vec3c *v, const float (&row)[4]) {
     float z = row[2];
@@ -418,7 +366,7 @@ static inline void NormalizeRow(Vec3c *v, const float (&row)[4]) {
     v->x = row[0];
     v->y = y;
     v->z = z;
-    float length = RowRoot(LengthSquared(row[0], y, z));
+    float length = MathInline_sqrtf(LengthSquared(row[0], y, z));
     if (length <= 0.0f) {
         v->z = 0.0f;
         v->y = 0.0f;
@@ -552,18 +500,16 @@ static inline void JumpMtx_Identity(FxMatrix *m, float zero, float one)
 void nsCarBodyDamage::clFlyDamage::Init()
 {
     using namespace unit_ItemEffectJump_Init;
-    float one = 1.0f;
-    float zero = 0.0f;
 
-    vel.x = zero;
-    vel.y = zero;
-    vel.z = zero;
-    JumpMtx_Identity(&start, zero, one);
-    JumpMtx_Identity(&mtx, zero, one);
-    JumpMtx_Identity(&rot, zero, one);
-    spin.x = zero;
-    spin.y = zero;
-    spin.z = zero;
+    vel.x = 0.0f;
+    vel.y = 0.0f;
+    vel.z = 0.0f;
+    JumpMtx_Identity(&start, 0.0f, 1.0f);
+    JumpMtx_Identity(&mtx, 0.0f, 1.0f);
+    JumpMtx_Identity(&rot, 0.0f, 1.0f);
+    spin.x = 0.0f;
+    spin.y = 0.0f;
+    spin.z = 0.0f;
     timer = 0x22;
     owner->kart->SetMaxFallSpeed(35.0f);
 }
@@ -643,17 +589,15 @@ static inline void QuakeMtx_Identity(FxMatrix *m, float zero, float one)
 void nsCarBodyDamage::clTornadoDamage::Init()
 {
     using namespace unit_ItemEffectQuake_Init;
-    float one = 1.0f;
-    float zero = 0.0f;
 
-    base.x = zero;
-    base.y = zero;
-    base.z = zero;
-    axis.x = zero;
-    axis.y = zero;
-    axis.z = zero;
-    QuakeMtx_Identity(&start, zero, one);
-    QuakeMtx_Identity(&mtx, zero, one);
+    base.x = 0.0f;
+    base.y = 0.0f;
+    base.z = 0.0f;
+    axis.x = 0.0f;
+    axis.y = 0.0f;
+    axis.z = 0.0f;
+    QuakeMtx_Identity(&start, 0.0f, 1.0f);
+    QuakeMtx_Identity(&mtx, 0.0f, 1.0f);
     timer = 0;
     owner->kart->SetMaxFallSpeed(35.0f);
     owner->kart->physicsOn = 1;
@@ -733,25 +677,15 @@ static inline float ArmLengthSquared(float x, float y, float z) {
 static inline void ArmNormalizeCopy(Vec3c* v, const Vec3c* src) {
     float squared=ArmLengthSquared(src->x,src->y,src->z);
     *v=*src;
-    float length=Root(squared);
+    float length=MathInline_sqrtf(squared);
     if(length<=0.0f) {v->z=0.0f;v->y=0.0f;v->x=0.0f;}
     else {float inv=1.0f/length;v->x*=inv;v->y*=inv;v->z*=inv;}
 }
 
 // Axis normalization uses zero consistently for the degenerate-vector checks.
-static inline float ArmAxisRoot(float x) {
-    volatile float y;
-    if(x>0.0f) {
-        double guess=__frsqrte(x);
-        guess=0.5*guess*(3.0-x*(guess*guess));
-        guess=0.5*guess*(3.0-x*(guess*guess));
-        guess=0.5*guess*(3.0-x*(guess*guess));
-        y=(float)(x*guess); return y;
-    }
-    return x;
-}
+#include "game/MathInline.h"
 static inline void ArmAxisNormalize(Vec3c* v) {
-    float length=ArmAxisRoot(v->z*v->z+(v->x*v->x+v->y*v->y));
+    float length=MathInline_sqrtf(v->z*v->z+(v->x*v->x+v->y*v->y));
     if(length<=0.0f) { v->z=0.0f; v->y=0.0f; v->x=0.0f; }
     else { float inv=1.0f/length; v->x*=inv; v->y*=inv; v->z*=inv; }
 }
@@ -761,7 +695,14 @@ static inline void ArmAxisNormalize(Vec3c* v) {
  * Vec3c's base Vec3 (through Vec3c itself the results are forwarded into the stores).
  * natural: Vec3c axis = up; Cross(&axis, &v);  (a = b x a, as Car_Vec3CrossInPlace in carobject.cpp;
  * 99.72% also with the base-class Vec3c, x and z of the copy swap f5/f7).
- * See docs/regalloc_patterns.md section 105. */
+ * See docs/regalloc_patterns.md section 105.
+ * Colouring trace 12-24 (thread_tips "Reading the colouring trace"), with the natural
+ * `ArmCross(&axis, &v)` (a = b x a): the target creates the copy's loads z, y, x (z gets
+ * the lowest number, is coloured last and takes f7 because the x result already holds f4)
+ * but stores them x, y, z, so up.x dies early and the z result reuses its f5.
+ * `Vec3c axis = up` copies words (51 lines); `Vec3c axis(up.x, up.y, up.z)`, member
+ * assignments x, y, z or `ArmSet(&axis, ...)` create and store x, y, z (32); member
+ * assignments z, y, x create and store z, y, x (32). */
 static inline void ArmCrossCopy(Vec3* out, const Vec3* o, const Vec3* src) {
     float tx, ty, tz;
     float z=src->z; float y=src->y; float x=src->x;
@@ -871,20 +812,18 @@ static inline void ImpactMtx_Identity(FxMatrix *m, float zero, float one)
 void nsCarBodyDamage::clDamage::Init()
 {
     using namespace unit_ItemEffectImpact_Init;
-    float one = 1.0f;
-    float zero = 0.0f;
 
-    vel.x = zero;
-    vel.y = zero;
-    vel.z = zero;
-    ImpactMtx_Identity(&start, zero, one);
-    ImpactMtx_Identity(&mtx, zero, one);
-    ImpactMtx_Identity(&rot, zero, one);
-    axis.x = zero;
-    axis.y = zero;
-    axis.z = zero;
+    vel.x = 0.0f;
+    vel.y = 0.0f;
+    vel.z = 0.0f;
+    ImpactMtx_Identity(&start, 0.0f, 1.0f);
+    ImpactMtx_Identity(&mtx, 0.0f, 1.0f);
+    ImpactMtx_Identity(&rot, 0.0f, 1.0f);
+    axis.x = 0.0f;
+    axis.y = 0.0f;
+    axis.z = 0.0f;
     timer = 0;
-    angle = zero;
+    angle = 0.0f;
     count = 0;
 }
 

@@ -12,7 +12,7 @@
 extern "C" {
 unsigned char g_jyugemuReverseFlagEnabled = 1;
 void __assert(const char *, int, const char *);
-float (*KartDriver_GetKartRootMtx(void *))[4];
+float (*KartDriver_GetKartRootMtx(struct KartDriver *))[4];
 #include "game/clGame.h"
 void Vec3_Subtract(Vec3 *, Vec3 *, Vec3 *);
 void Vec3_Normalize(Vec3 *, Vec3 *);
@@ -26,8 +26,6 @@ double atan2(double, double);
 #include "game/types/JointTransform.h"
 static inline JointTransform *Transform(HSD_JObj *j) { return (JointTransform *)&j->rotate; }
 #include "game/JObjInline.h"
-/* Add the animated vertical displacement to the kart-relative height. */
-static inline float FlagHeight(float y, float bob) { return y + bob; }
 
 void JyugemuReverseFlag::SetEnable(unsigned char enable) {
     g_jyugemuReverseFlagEnabled = enable;
@@ -45,7 +43,7 @@ JyugemuReverseFlag::JyugemuReverseFlag(void *driver_) {
     clNormal3D_SetAnimLoop(this->model, 0.0f, 0, 1.0f, 0.0f, 100.0f);
     Vec3 scale = { 0.75f, 0.75f, 0.75f };
     HSD_JObjSetScale(Archive_GetRootJObj(this->model), &scale);
-    this->driver = driver_;
+    this->driver = (KartDriver *)driver_; /* the constructor takes a void * (FPv) */
 }
 
 JyugemuReverseFlag::~JyugemuReverseFlag() {
@@ -56,15 +54,14 @@ JyugemuReverseFlag::~JyugemuReverseFlag() {
 int JyugemuReverseFlag::Tick() {
     float bob;
     float (*matrix)[4];
-    void *camera;
+    clCamera *camera;
     Vec3 target, eye, direction;
     if (!this->model) return 0;
     if (!this->driver) return 0;
     if (!g_jyugemuReverseFlagEnabled) return 0;
     if (this->state == 1) {
         if (this->phase > 0.0f) {
-            float step = 0.018f;
-            float phase = this->phase - step;
+            float phase = this->phase - 0.018f;
             this->phase = phase;
             if (phase < 0.0f) this->phase = 0.0f;
         }
@@ -79,7 +76,7 @@ int JyugemuReverseFlag::Tick() {
     bob = 40.0f * (float)sin(this->phase);
     matrix = KartDriver_GetKartRootMtx(this->driver);
     HSD_JObjSetTranslateX(Archive_GetRootJObj(this->model), matrix[0][3]);
-    HSD_JObjSetTranslateY(Archive_GetRootJObj(this->model), FlagHeight(28.0f + matrix[1][3], bob));
+    HSD_JObjSetTranslateY(Archive_GetRootJObj(this->model), 28.0f + matrix[1][3] + bob);
     HSD_JObjSetTranslateZ(Archive_GetRootJObj(this->model), matrix[2][3]);
     camera = GetCourseScene3D();
     if (camera) {

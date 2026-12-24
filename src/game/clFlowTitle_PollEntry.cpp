@@ -2,19 +2,16 @@
 #include "game/GameIds.h"
 typedef clInputInterface InputPlayer;
 
-extern "C" unsigned char CreditMgr_TryConfirmPlay(int);
-extern "C" void *GetInputManager(void);
-extern "C" InputPlayer *InputMgr_GetPlayer(void *mgr, int idx);
+struct InputManager;
+extern "C" struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 extern "C" float PcbSyncTable_GetMyValue(void);
 extern "C" unsigned char PcbSync_AnyJoinedPcbHasReadyFlagBit1(void);
 extern "C" int PcbSync_AnyPeerAtState5(void);
 extern "C" int PcbSync_CountJoinedPcbsAdvancedKarts(void);
 extern "C" void SetLocalPcbRole(int);
-extern "C" void SetSyncTarget(int);
-extern "C" void SetTimerModeEnabled(int);
-extern int g_gameMode;
-extern unsigned char g_noCreditAtTitle;
-extern signed char g_playConfirmed;
+#include "game/clGame.h"
+#include "game/CreditMgr.h"
 
 #include "game/types/clFlowTitle.h"
 

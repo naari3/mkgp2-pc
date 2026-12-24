@@ -9,24 +9,26 @@
 #define V_(e, o) ((Vec *)((e) + (o)))
 #define SLOT(e) ((e) + 0x14)
 
-extern DrawEffect *DrawEffect_SpawnDirect(void *callback);  /* void (*)(DrawEffect *) */
-extern void DrawEffect_Free(void *e);
-extern void VfxSlot_BindResource(void *slot, int res);
-extern void VfxSlot_BindResourceEx(void *slot, unsigned int res, int flags);
-extern void VfxSlot_SetMatrixSourceEnabled(void *slot, int enabled);
-extern void VfxSlot_SetPositionFromVec(void *slot, const Vec *pos);
-extern void VfxSlot_SetRotationZ(float angle, void *slot);
-extern void VfxSlot_SetRotationXYZFromVec(void *slot, const Vec *rot);
-extern void VfxSlot_SetRotationXYZ(void *slot, float x, float y, float z);
+#include "game/DrawEffectSpawn.h"
+extern void DrawEffect_Free(struct DrawEffect *e);
+struct VfxSlot;
+extern void VfxSlot_BindResource(struct VfxSlot *slot, int res);
+extern void VfxSlot_BindResourceEx(struct VfxSlot *slot, unsigned int res, int flags);
+extern void VfxSlot_SetMatrixSourceEnabled(struct VfxSlot *slot, int enabled);
+extern void VfxSlot_SetPositionFromVec(struct VfxSlot *slot, const Vec *pos);
+extern void VfxSlot_SetRotationZ(float angle, struct VfxSlot *slot);
+extern void VfxSlot_SetRotationXYZFromVec(struct VfxSlot *slot, const Vec *rot);
+extern void VfxSlot_SetRotationXYZ(struct VfxSlot *slot, float x, float y, float z);
 extern float BuildOrientationFromYaw(float yaw);
 extern void Mtx_TransposeToMtx44(float dst[4][4], const void *src);
 extern void Matrix4_Identity(float m[4][4]);
 extern void Matrix4_PreMultiplyTranslation(float x, float y, float z, float dst[4][4], float src[4][4]);
 extern void Matrix4_Multiply(float a[4][4], float b[4][4], float out[4][4]);
 extern void DbgScene_CopyMatrix3x4Transpose(void *dst, float src[4][4]);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *driver);
-extern void VfxSlot_SetScaleUniform(float scale, void *slot);
-extern void *KartDriver_GetKartRootMtx(void *driver);
+struct KartDriver;
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *driver);
+extern void VfxSlot_SetScaleUniform(float scale, struct VfxSlot *slot);
+extern void *KartDriver_GetKartRootMtx(struct KartDriver *driver);
 extern void Mtx44_GetTranslation_RowMajor(Vec *out, void *mtx);
 extern void Vec3_Copy(Vec *dst, const Vec *src);
 extern void Vec3_Add_DestFirst(Vec *dst, const Vec *a, const Vec *b);

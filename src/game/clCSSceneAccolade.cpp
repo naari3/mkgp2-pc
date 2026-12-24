@@ -1,4 +1,6 @@
 #include "game/GameIds.h"
+#include "game/KartPreview.h"
+#include "game/TextRenderer_Draw.h"
 #include "game/sprite/Sprite.h"
 #include "game/Rumble.h"
 #include "game/clsound/ClSound.h"
@@ -34,22 +36,18 @@
 
 extern "C" {
 const char *GetTextureByIdAndLang(int id, int lang);
-void TexMgr_SetTexture(struct TextManager *t, const char *s, ...);
 extern int g_cupId;
 extern unsigned int TextManager_Dtor[];
-void *GetInputManager(void);
-class clInputInterface *InputMgr_GetPlayer(void *mgr, int idx);
-void TextRenderer_Draw(void *ctx, void *tm, int layer);
-void *TextRenderer_GetInstance(void);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 void __destroy_arr(void *p, void *dtor, unsigned long size, unsigned long n);
-void TexMgr_SetPos(void *tm, float x, float y);
 struct RankSlot *RankSlot_GetByIndex(int i);
 extern const float g_faceIconScaleX;
 extern const float g_faceIconScaleY;
 extern int g_gameMode;
 void SpritePairOwner_dtor(struct SpritePairOwner *p, int flag);
 extern void HSD_StateInvalidate(int n);
-extern void PreviewModel_RenderLayer(int i);
 extern unsigned char FaceEffect_GetSlotRes(int *a, int *b, int *c, int slot, int chara);
 extern unsigned char FaceEffect_GetRes(int *a, int *b, int *c, int slot, int chara, int special);
 extern unsigned char FaceEffect_IsEmblemId__Fi(int id);
@@ -57,22 +55,18 @@ int Item_GetIconSprite(int item, int a);
 int Item_GetTier(int item);
 float *ItemClass_GetColor(int a);
 const char *Chara_GetName(int id, int lang);
-void TexMgr_SetScale(void *tm, float x, float y);
 const char *Item_GetLocalizedName(int item);
 extern const char *g_accoladeWinnerText[4];
 int Item_GetOverlayIcon(int item);
-void PreviewModel_Queue(void *model, int a);
 const char *Item_GetLocalizedVariantText(int item, int line);
 #include "game/clRom.h"
 extern void ResEntry_ReleaseAll();
-extern void PreviewModel_FreeLists();
-void CalcEarnedCoins(void);
+#include "game/CoinMilage.h"
 const char *ItemRes_LookupByKey_Thunk(int key);
 void PlayerData_ApplyItemUnlockById(int id);
-void ProcessSystemTick(int t);
+void ProcessSystemTick(const char *msg);
 struct GtSync *SyncSlot_GetRecv(void);
 struct GtItemPose *Item_GetDisplayXform(int id);
-void PreviewModel_InitLists(void);
 struct clSceneInterface;
 clSceneInterface *clCSSceneGetTitle_Create(void);
 
@@ -86,8 +80,7 @@ unsigned char has_title_changed(void);
  * straight into its callee-saved register. */
 extern long g_ccClass;
 extern int g_roundIndex;
-extern unsigned char g_continueChosen;
-extern unsigned char g_continueAfterGpClear;
+#include "game/clFlow.h"
 extern PlayerData g_playerData;
 
 }
@@ -381,7 +374,16 @@ struct RunnerOwner {
  * this area's pooled layout tables (positions, rotations in degrees, scales).
  * fakematch (permuter): the slot cursor `c` walks the holder 4 bytes at a
  * time so that the parts pointer gets the target's register; the natural code
- * is `h->parts[i]` with i as the loop index. */
+ * is `h->parts[i]` with i as the loop index.
+ * Tried 12-24: `parts[i]` (also through a holder local, a `clCSModel **`
+ * local indexed by i, or a reference to the slot) gives the target's
+ * instructions with the same cursor (base = this, offset 4, stepped by 4);
+ * only the registers are permuted. The compiler's own cursor takes r31 ahead
+ * of the three declared table pointers (r30..r28), the target has the
+ * tables in r31..r29 and the cursor in r28, which is what a variable declared
+ * after them gets. With all three tables indexed too the registers follow
+ * the first use in the loop (parts, pos, scale, rot). `clCSModel **p =
+ * parts; *p ...; p++` has the right registers and the base this + 4. */
 
 class clCSSceneAccolade : public clSceneInterface {
 public:
@@ -707,34 +709,33 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
     }
 }
 clCSSceneAccolade::~clCSSceneAccolade() {
-    clCSSceneAccolade *self = this;
         PreviewModel_FreeLists();
-        if (self->itemFader != 0) {
-            Sprite_Destroy(self->itemFader, 1);
-            self->itemFader = 0;
+        if (this->itemFader != 0) {
+            Sprite_Destroy(this->itemFader, 1);
+            this->itemFader = 0;
         }
-        delete self->platform;
-        delete self->resultStage;
-        delete self->windowArrow;
-        delete self->confetti;
-        SpritePairOwner_dtor(self->prompt, 1);
-        if (self->itemTrio != 0) {
-            delete self->itemTrio;
+        delete this->platform;
+        delete this->resultStage;
+        delete this->windowArrow;
+        delete this->confetti;
+        SpritePairOwner_dtor(this->prompt, 1);
+        if (this->itemTrio != 0) {
+            delete this->itemTrio;
         }
-        if (self->pumpPair != 0) {
-            delete self->pumpPair;
+        if (this->pumpPair != 0) {
+            delete this->pumpPair;
         }
-        if (self->itemModel != 0) {
-            delete self->itemModel;
+        if (this->itemModel != 0) {
+            delete this->itemModel;
         }
-        if (self->coinPanel != 0) {
-            delete self->coinPanel;
+        if (this->coinPanel != 0) {
+            delete this->coinPanel;
         }
-        if (self->titlePanel != 0) {
-            delete self->titlePanel;
+        if (this->titlePanel != 0) {
+            delete this->titlePanel;
         }
-        if (self->titleScene != 0) {
-            self->titleScene->Destroy();
+        if (this->titleScene != 0) {
+            this->titleScene->Destroy();
         }
         DestroyRumbleController();
         SpriteHandle_ResetAll();
@@ -743,8 +744,7 @@ clCSSceneAccolade::~clCSSceneAccolade() {
 
 }
 void clCSSceneAccolade::DrawItem(float alpha) {
-    clCSSceneAccolade *self = this;
-    int item = self->item;
+    int item = this->item;
     int a = Item_GetTier(item);
     int b = Item_GetOverlayIcon(item);
     int idA;
@@ -774,21 +774,20 @@ void clCSSceneAccolade::DrawItem(float alpha) {
     Draw2D_TextF0Alpha(0, 424.0f, 378.0f, alpha, Item_GetLocalizedVariantText(item, 0));
     Draw2D_TextF0Alpha(0, 424.0f, 398.0f, alpha, Item_GetLocalizedVariantText(item, 1));
     Draw2D_TextF0Alpha(0, 424.0f, 418.0f, alpha, Item_GetLocalizedVariantText(item, 2));
-    if (self->itemTrio != 0) {
-        self->itemTrio->SetColor(alpha);
-        self->itemTrio->Apply();
-    } else if (self->pumpPair != 0) {
-        self->pumpPair->SetAlpha(alpha);
-        self->pumpPair->Apply();
+    if (this->itemTrio != 0) {
+        this->itemTrio->SetColor(alpha);
+        this->itemTrio->Apply();
+    } else if (this->pumpPair != 0) {
+        this->pumpPair->SetAlpha(alpha);
+        this->pumpPair->Apply();
     } else {
-        self->itemModel->SetAlpha(alpha);
-        PreviewModel_Queue(self->itemModel, 1);
+        this->itemModel->SetAlpha(alpha);
+        PreviewModel_Queue(this->itemModel, 1);
     }
-    self->itemFader->alpha = alpha;
+    this->itemFader->alpha = alpha;
 }
 void clCSSceneAccolade::DrawPrize(float alpha) {
-    clCSSceneAccolade *self = this;
-    int item = self->item;
+    int item = this->item;
     float *col = ItemClass_GetColor(Item_GetTier(item));
     TextManager tm;
     void *ctx;
@@ -809,11 +808,10 @@ void clCSSceneAccolade::DrawPrize(float alpha) {
     } else {
         TexMgr_SetTexture(&tm, Item_GetLocalizedName(item));
         if (col != 0) {
-            float k = 255.0f;
-            unsigned char r = (int)(k * col[0]);
-            unsigned char g = (int)(k * col[1]);
-            unsigned char b = (int)(k * col[2]);
-            float ka = k * col[3];
+            unsigned char r = (int)(255.0f * col[0]);
+            unsigned char g = (int)(255.0f * col[1]);
+            unsigned char b = (int)(255.0f * col[2]);
+            float ka = 255.0f * col[3];
             unsigned char a = (int)(ka * alpha);
             tm.color = ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF);
         } else {
@@ -843,17 +841,16 @@ void clCSSceneAccolade::DrawPrize(float alpha) {
     } else {
         Draw2D_TextF1Alpha(0, 44.0f, 325.0f, alpha, GetTextureByIdAndLang(0x4E, -1), Chara_GetName(slot->character, -1));
     }
-    self->itemFader->alpha = alpha;
+    this->itemFader->alpha = alpha;
 }
 void clCSSceneAccolade::Update() {
-    clCSSceneAccolade *self = this;
     unsigned char hit;
-    if (self->done != 0) {
+    if (this->done != 0) {
         return;
     }
     hit = 0;
-    if (self->state == 18) {
-        self->done = 1;
+    if (this->state == 18) {
+        this->done = 1;
         return;
     }
     if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x100) ||
@@ -861,250 +858,249 @@ void clCSSceneAccolade::Update() {
         SetRumbleMode(0, 1, 1);
         hit = 1;
     }
-    switch (self->state) {
+    switch (this->state) {
     case 0:
-        if (self->fanfareOn == 0) {
+        if (this->fanfareOn == 0) {
             SoundMgr_Play(0x1F);
-            self->fanfareOn = 1;
+            this->fanfareOn = 1;
         }
-        DrawScreenFill(6, 0.0f, 0.0f, 0.0f, 1.0f - self->t / 30.0f);
-        if (self->t >= 30.0f) {
-            self->state = 1;
-            self->t = 0.0f;
-            self->resultStage->Start();
+        DrawScreenFill(6, 0.0f, 0.0f, 0.0f, 1.0f - this->t / 30.0f);
+        if (this->t >= 30.0f) {
+            this->state = 1;
+            this->t = 0.0f;
+            this->resultStage->Start();
             SetRumbleOutput(0, 1);
         }
         break;
     case 1:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        self->platform->Start();
-        self->t = 0.0f;
-        self->state = 2;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        this->platform->Start();
+        this->t = 0.0f;
+        this->state = 2;
         break;
     case 2:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        if (self->platform->IsDone() == 1) {
-            self->state = 3;
-            self->t = 0.0f;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        if (this->platform->IsDone() == 1) {
+            this->state = 3;
+            this->t = 0.0f;
         }
         break;
     case 3:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        self->state = 4;
-        self->t = 0.0f;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        this->state = 4;
+        this->t = 0.0f;
         break;
     case 4:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        if (self->t >= 120.0f) {
-            if (self->item != 0) {
-                self->state = 5;
-            } else if (self->titleEarned != 0) {
-                self->state = 11;
-            } else if (self->cupCleared != 0) {
-                self->state = 14;
-            } else if (self->titleChanged != 0) {
-                self->state = 8;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        if (this->t >= 120.0f) {
+            if (this->item != 0) {
+                this->state = 5;
+            } else if (this->titleEarned != 0) {
+                this->state = 11;
+            } else if (this->cupCleared != 0) {
+                this->state = 14;
+            } else if (this->titleChanged != 0) {
+                this->state = 8;
             } else {
-                self->state = 17;
+                this->state = 17;
             }
-            self->t = 0.0f;
+            this->t = 0.0f;
         }
         break;
     case 5:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        if (self->playerActive != 0) {
-            self->DrawItem(self->t / 30.0f);
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        if (this->playerActive != 0) {
+            this->DrawItem(this->t / 30.0f);
         } else {
-            self->DrawPrize(self->t / 30.0f);
+            this->DrawPrize(this->t / 30.0f);
         }
-        if (self->t >= 30.0f) {
-            self->t = 0.0f;
-            self->state = 6;
+        if (this->t >= 30.0f) {
+            this->t = 0.0f;
+            this->state = 6;
         }
         break;
     case 6:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        if (self->playerActive != 0) {
-            self->DrawItem(1.0f);
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        if (this->playerActive != 0) {
+            this->DrawItem(1.0f);
         } else {
-            self->DrawPrize(1.0f);
+            this->DrawPrize(1.0f);
         }
-        if (self->t >= 240.0f || hit) {
-            self->state = 7;
-            self->t = 0.0f;
+        if (this->t >= 240.0f || hit) {
+            this->state = 7;
+            this->t = 0.0f;
         }
         break;
     case 7:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        if (self->playerActive != 0) {
-            self->DrawItem(1.0f - self->t / 30.0f);
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        if (this->playerActive != 0) {
+            this->DrawItem(1.0f - this->t / 30.0f);
         } else {
-            self->DrawPrize(1.0f - self->t / 30.0f);
+            this->DrawPrize(1.0f - this->t / 30.0f);
         }
-        if (self->t >= 30.0f) {
-            self->t = 0.0f;
-            if (self->titleEarned != 0) {
-                self->state = 11;
-            } else if (self->cupCleared != 0) {
-                self->state = 14;
-            } else if (self->titleChanged != 0) {
-                self->state = 8;
+        if (this->t >= 30.0f) {
+            this->t = 0.0f;
+            if (this->titleEarned != 0) {
+                this->state = 11;
+            } else if (this->cupCleared != 0) {
+                this->state = 14;
+            } else if (this->titleChanged != 0) {
+                this->state = 8;
             } else {
-                self->state = 17;
+                this->state = 17;
             }
         }
         break;
     case 8:
-        self->titleSceneStarted = 1;
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        self->titleFade = 0.5f * self->t / 30.0f;
-        self->titleScene->Update();
-        self->titleScene->Draw();
-        if (self->t >= 30.0f) {
-            self->state = 9;
-            self->t = 0.0f;
+        this->titleSceneStarted = 1;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        this->titleFade = 0.5f * this->t / 30.0f;
+        this->titleScene->Update();
+        this->titleScene->Draw();
+        if (this->t >= 30.0f) {
+            this->state = 9;
+            this->t = 0.0f;
         }
         break;
     case 9:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        self->titleScene->Update();
-        self->titleScene->Draw();
-        if (self->titleScene->done == 1) {
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        this->titleScene->Update();
+        this->titleScene->Draw();
+        if (this->titleScene->done == 1) {
             DrawScreenFill(7, 0.0f, 0.0f, 0.0f, 1.0f);
-            self->state = 18;
-            self->done = 1;
-            self->t = 0.0f;
+            this->state = 18;
+            this->done = 1;
+            this->t = 0.0f;
         }
         break;
     case 10:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        self->titleScene->Update();
-        self->titleScene->Draw();
-        if (self->t >= 20.0f) {
-            self->state = 18;
-            self->done = 1;
-            self->t = 0.0f;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        this->titleScene->Update();
+        this->titleScene->Draw();
+        if (this->t >= 20.0f) {
+            this->state = 18;
+            this->done = 1;
+            this->t = 0.0f;
         }
         break;
     case 11:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        if (self->titleFade < 0.5f) {
-            self->titleFade = 0.5f * self->t / 30.0f;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        if (this->titleFade < 0.5f) {
+            this->titleFade = 0.5f * this->t / 30.0f;
         }
-        if (self->t >= 30.0f) {
-            self->state = 12;
-            self->t = 0.0f;
+        if (this->t >= 30.0f) {
+            this->state = 12;
+            this->t = 0.0f;
         }
         break;
     case 12:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        if (self->titlePanel != 0) {
-            self->titlePanel->Update();
-            self->titlePanel->Draw();
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        if (this->titlePanel != 0) {
+            this->titlePanel->Update();
+            this->titlePanel->Draw();
         }
-        if (self->titlePanel != 0 && self->titlePanel->IsDone()) {
-            self->state = 13;
-            self->t = 0.0f;
+        if (this->titlePanel != 0 && this->titlePanel->IsDone()) {
+            this->state = 13;
+            this->t = 0.0f;
         }
         break;
     case 13:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        self->state = 14;
-        self->t = 0.0f;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        this->state = 14;
+        this->t = 0.0f;
         break;
     case 14:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        if (self->titleFade < 0.5f) {
-            self->titleFade = 0.5f * self->t / 30.0f;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        if (this->titleFade < 0.5f) {
+            this->titleFade = 0.5f * this->t / 30.0f;
         }
-        if (self->t >= 30.0f) {
-            self->state = 15;
-            self->t = 0.0f;
+        if (this->t >= 30.0f) {
+            this->state = 15;
+            this->t = 0.0f;
         }
         break;
     case 15:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        self->coinPanel->Update();
-        if (self->coinPanel->finished != 0) {
-            self->state = 16;
-            self->t = 0.0f;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        this->coinPanel->Update();
+        if (this->coinPanel->finished != 0) {
+            this->state = 16;
+            this->t = 0.0f;
         }
         break;
     case 16:
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        self->coinPanel->Update();
-        DrawScreenFill(7, 0.0f, 0.0f, 0.0f, self->t / 30.0f);
-        self->titleFade = self->t / 30.0f;
-        if (self->t >= 30.0f) {
-            self->state = 18;
-            self->done = 1;
-            self->t = 0.0f;
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        this->coinPanel->Update();
+        DrawScreenFill(7, 0.0f, 0.0f, 0.0f, this->t / 30.0f);
+        this->titleFade = this->t / 30.0f;
+        if (this->t >= 30.0f) {
+            this->state = 18;
+            this->done = 1;
+            this->t = 0.0f;
         }
         break;
     case 17:
-        if (self->fanfareOn != 0) {
+        if (this->fanfareOn != 0) {
             ClSound_FadeOut(0x1F, 5);
-            self->fanfareOn = 0;
+            this->fanfareOn = 0;
         }
-        self->resultStage->Update();
-        self->resultStage->Draw();
-        if (self->titleSceneStarted != 0) {
-            self->titleScene->Update();
-            self->titleScene->Draw();
+        this->resultStage->Update();
+        this->resultStage->Draw();
+        if (this->titleSceneStarted != 0) {
+            this->titleScene->Update();
+            this->titleScene->Draw();
         }
-        DrawScreenFill(7, 0.0f, 0.0f, 0.0f, self->t / 30.0f);
-        if (self->t >= 30.0f) {
-            self->state = 18;
-            self->done = 1;
-            self->t = 0.0f;
+        DrawScreenFill(7, 0.0f, 0.0f, 0.0f, this->t / 30.0f);
+        if (this->t >= 30.0f) {
+            this->state = 18;
+            this->done = 1;
+            this->t = 0.0f;
             SetRumbleOutput(0, 0);
         }
         break;
     }
-    self->platform->Update();
-    self->confetti->Update();
-    if (self->itemFader != 0) {
-        Sprite_AdvanceAnim(self->itemFader, 0.0165f);
+    this->platform->Update();
+    this->confetti->Update();
+    if (this->itemFader != 0) {
+        Sprite_AdvanceAnim(this->itemFader, 0.0165f);
     }
-    if (self->state <= 10 && self->state >= 5 && self->titleChanged == 1 && self->titleEarned == 0 && self->cupCleared == 0 &&
+    if (this->state <= 10 && this->state >= 5 && this->titleChanged == 1 && this->titleEarned == 0 && this->cupCleared == 0 &&
         !ClSound_IsActive(0x1F) && !clStream_IsPlaying(BGM_SYS_SLT)) {
         ClSound_PlayBgmStream(BGM_SYS_SLT, 0);
         clStream_setVolume(BGM_SYS_SLT, ClSound_GetBgmVolume());
     }
     RumbleUpdate();
-    self->t += 1.0f;
-    if (self->updated == 0) {
-        self->updated = 1;
+    this->t += 1.0f;
+    if (this->updated == 0) {
+        this->updated = 1;
     }
 }
 void clCSSceneAccolade::Draw()
 {
-    clCSSceneAccolade *self = this;
     int i;
 
-    if (self->done) {
+    if (this->done) {
         return;
     }
-    if (self->state > 3) {
-        self->portraitAlpha += 0.05f;
-        if (self->portraitAlpha > 1.0f) {
-            self->portraitAlpha = 1.0f;
+    if (this->state > 3) {
+        this->portraitAlpha += 0.05f;
+        if (this->portraitAlpha > 1.0f) {
+            this->portraitAlpha = 1.0f;
         }
         for (i = 0; i < 6; i++) {
             RankSlot *slot;
@@ -1137,44 +1133,44 @@ void clCSSceneAccolade::Draw()
                 float dy;
                 float yy;
 
-                SPR(0, portrait, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, g_faceIconScaleX, g_faceIconScaleY, self->portraitAlpha);
+                SPR(0, portrait, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, g_faceIconScaleX, g_faceIconScaleY, this->portraitAlpha);
                 dy = 0.0f;
                 if (!FaceEffect_IsEmblemId__Fi(voice)) {
                     dy = (-7.1428576f);
                 }
                 yy = sRankPortraitPos[kart][i].y;
                 yy = dy + yy;
-                SPR(0, voice, 0, sRankPortraitPos[kart][i].x, yy, 0.71428573f, 0.71428573f, self->portraitAlpha);
+                SPR(0, voice, 0, sRankPortraitPos[kart][i].x, yy, 0.71428573f, 0.71428573f, this->portraitAlpha);
                 if (i < 3) {
-                    SPR(0, i + 0x14DB, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, 1.0f, 1.0f, self->portraitAlpha);
+                    SPR(0, i + 0x14DB, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, 1.0f, 1.0f, this->portraitAlpha);
                 } else {
-                    SPR(0, 0x14DE, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, 1.0f, 1.0f, self->portraitAlpha);
-                    SPR(0, i + 0x14DC, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y - 40.0f, 1.0f, 1.0f, self->portraitAlpha);
+                    SPR(0, 0x14DE, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y, 1.0f, 1.0f, this->portraitAlpha);
+                    SPR(0, i + 0x14DC, 0, sRankPortraitPos[kart][i].x, sRankPortraitPos[kart][i].y - 40.0f, 1.0f, 1.0f, this->portraitAlpha);
                 }
                 q = &sRankNamePos[kart][i];
-                Draw2D_WTextF0Alpha(0, q->x, q->y, self->portraitAlpha, slot->name);
+                Draw2D_WTextF0Alpha(0, q->x, q->y, this->portraitAlpha, slot->name);
             } else {
                 const RankVec2 *q = &sRankNameOnlyPos[kart][i];
-                Draw2D_WTextF0Alpha(0, q->x, q->y, self->portraitAlpha, slot->name);
+                Draw2D_WTextF0Alpha(0, q->x, q->y, this->portraitAlpha, slot->name);
             }
         }
     }
-    DrawScreenFill(0, 0.0f, 0.0f, 0.0f, self->titleFade);
-    if (self->updated == 1) {
-        self->platform->Render();
-        self->confetti->Draw();
-        if (self->state >= 11 && self->state <= 13 && self->titlePanel != 0) {
-            self->titlePanel->Stop();
+    DrawScreenFill(0, 0.0f, 0.0f, 0.0f, this->titleFade);
+    if (this->updated == 1) {
+        this->platform->Render();
+        this->confetti->Draw();
+        if (this->state >= 11 && this->state <= 13 && this->titlePanel != 0) {
+            this->titlePanel->Stop();
         }
-        if (self->state >= 5 && self->state <= 7) {
+        if (this->state >= 5 && this->state <= 7) {
             SpriteHandle_DrawAllLayersThunk2();
         }
-        if (self->state >= 14 && self->state <= 16) {
-            self->coinPanel->Draw();
-            self->coinPanel->Render();
+        if (this->state >= 14 && this->state <= 16) {
+            this->coinPanel->Draw();
+            this->coinPanel->Render();
         }
-        if (self->itemFader != 0) {
-            SpriteAnim_Draw(self->itemFader);
+        if (this->itemFader != 0) {
+            SpriteAnim_Draw(this->itemFader);
         }
         for (i = 0; i < 8; i++) {
             PreviewModel_RenderLayer(i);

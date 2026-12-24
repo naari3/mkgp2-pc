@@ -9,7 +9,9 @@
 extern "C" {
 #endif
 
-void EffectActor_BindKartTargetPair(void *o, void *a, void *b);
+struct KartDriver;
+struct ItemObject;
+void EffectActor_BindKartTargetPair(struct ItemObject *o, struct KartDriver *a, struct KartDriver *b);
 void KartPair3ArmUpdate(void);
 
 #ifdef __cplusplus

@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/JointByName.h"
 #include "game/ItemTracker.h"
 #include "game/ItemObjectManager.h"
 #include "game/Item.h"
@@ -18,10 +19,9 @@
 
 
 extern float BuildOrientationFromYaw(float);
-extern void DrawEffect_Free(DrawEffect *);
-extern DrawEffect *DrawEffect_SpawnDirect(void *);
+#include "game/DrawEffectPool.h"
+#include "game/DrawEffectSpawn.h"
 extern void GetSpawnPosition(Vec *, float, float, float);
-extern void JointByName_GetWorldPosition(Vec *, void *, const char *);
 extern void Mtx44_GetTranslation_ColMajor(Vec *, float (*)[4]);
 extern void Mtx44_GetTranslation_RowMajor(Vec *, void *);
 #ifdef __MWERKS__
@@ -33,8 +33,10 @@ static inline void Mtx44_TransformVec3_ByValue(Vec *a0, float (*a1)[4], Vec a2) 
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
 #endif
 #include "game/Mtx_TransposeToMtx44.h"
-extern void SpriteSlot_SetAnimFrameAndApplyScale(void *, int, float);
-extern void SpriteSlot_SetScale(void *, float);
+#include "game/SoundMgr_SE.h"
+struct SpriteSlot;
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *, int, float);
+extern void SpriteSlot_SetScale(struct SpriteSlot *, float);
 extern void Vec2_RotateY(Vec *, Vec *, float);
 extern void Vec3_Add_DestFirst(Vec *, Vec *, Vec *);
 extern float Vec3_HorizontalYawTo(Vec *, Vec *);
@@ -54,7 +56,6 @@ extern void DrawEffect_Cb_UVScroll_Tick();
 extern const Vec g_onchiSpeakerKartOffset;
 extern const char g_onchiSpeakerJointName[];
 
-#pragma exceptions on
 
 static void OnchiSpeaker_OrbitBack(ItemObject *item, OnchiSpeakerTickState *state)
 {
@@ -126,7 +127,7 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
             GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
             item->sprite.castShadow = 0;
             state->u14.t = 0.0f;
-            state->u18.f = 0.0f;
+            state->u18.angle = 0.0f;
             state->timers[0] = 1800;
             state->timers[1] = 10;
             state->timers[2] = 0;
@@ -168,11 +169,11 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
         if (1.0f < state->u14.t) {
             state->u14.t = 1.0f;
         }
-        state->u18.f = BuildOrientationFromYaw(0.034906577f + state->u18.f);
+        state->u18.angle = BuildOrientationFromYaw(0.034906577f + state->u18.angle);
         Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(state->target));
         Mtx44_GetTranslation_ColMajor(&root, m);
         local = g_onchiSpeakerKartOffset;
-        Vec2_RotateY(&local, &local, 1.0471973f * (float)sin(state->u18.f));
+        Vec2_RotateY(&local, &local, 1.0471973f * (float)sin(state->u18.angle));
         Mtx44_TransformVec3(&local, m, local);
         yaw = Vec3_HorizontalYawTo(&item->position, &root);
         Vec3_Lerp(&item->position, local, item->position, state->u14.t);
@@ -287,10 +288,9 @@ void OnchiSpeaker_State2_Flight(ItemObject *item, OnchiFlightState *state)
 
 /* Held/launch/homing state for the Onchi Speaker item. */
 
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *, int);
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *, int);
 extern int ItemAlias_HitRemapLookup(int);
 extern float Vec3_ToYaw(Vec *);
-extern void SoundMgr_PlaySE_Positional(int, Vec, int);
 static inline void Item_BounceOffWall_ByValue(float a4, float a5, ItemObject *a0, Vec a1, int a2, int a3) { Item_BounceOffWall(a4, a5, a0, &a1, a2, a3); }
 #define Item_BounceOffWall Item_BounceOffWall_ByValue
 
@@ -475,23 +475,24 @@ void OnchiSpeaker_State1_Held(ItemObject *item, ItemWorkCommon *state)
 }
 
 #ifdef __MWERKS__
-extern void DrawEffect_KartImpactRing_AdvanceByVfxDelta(void *, Vec, float, float);
+struct DrawEffect;
+extern void DrawEffect_KartImpactRing_AdvanceByVfxDelta(struct DrawEffect *, Vec, float, float);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void DrawEffect_KartImpactRing_AdvanceByVfxDelta(void *, Vec *, float, float);
-static inline void DrawEffect_KartImpactRing_AdvanceByVfxDelta_ByValue(void *a0, Vec a1, float a2, float a3) { DrawEffect_KartImpactRing_AdvanceByVfxDelta(a0, &a1, a2, a3); }
+extern void DrawEffect_KartImpactRing_AdvanceByVfxDelta(struct DrawEffect *, Vec *, float, float);
+static inline void DrawEffect_KartImpactRing_AdvanceByVfxDelta_ByValue(struct DrawEffect *a0, Vec a1, float a2, float a3) { DrawEffect_KartImpactRing_AdvanceByVfxDelta(a0, &a1, a2, a3); }
 #define DrawEffect_KartImpactRing_AdvanceByVfxDelta DrawEffect_KartImpactRing_AdvanceByVfxDelta_ByValue
 #endif
-extern void SpriteSlot_InitNonLoop(void *, int);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *, int);
 #ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(void *, Vec, Vec, float);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec, Vec, float);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *a0, Vec a1, Vec a2, float a3) { SpriteSlot_SetTransform(a0, &a1, &a2, a3); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
-extern void SpriteSlot_TickAnim(void *);
+extern void SpriteSlot_TickAnim(struct SpriteSlot *);
 void ItemObject_Tick_Kind3c_OnchiSpeaker(ItemObject *item)
 {
     OnchiSpeakerTickState *state = (OnchiSpeakerTickState *)item->work;

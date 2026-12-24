@@ -1,19 +1,21 @@
 /* LObjList, 0x80076370..0x8007660C: a scene archive's lights. */
+#include "game/LObjList.h"
 #include "game/types/LObjList.h"
 extern "C" {
-void HSD_LObjDeleteCurrentAll(void*);
-void HSD_LObjAddCurrent(void*);
-void HSD_LObjRemoveAll(void*);
+void HSD_LObjDeleteCurrentAll(struct HSD_LObj *);
+void HSD_LObjAddCurrent(struct HSD_LObj *);
+void HSD_LObjRemoveAll(struct HSD_LObj *);
 #include "game/clRom.h"
+#include "game/types/clRom.h"
 #include "game/MemoryManager_Alloc.h"
 /* The head of the scene's light list (.sbss 0x806D1130). */
-void *g_sceneLights;
+struct HSD_LObj *g_sceneLights;
 
-int LObjList_ApplyForCObj(LObjList* self) {
-    if (!self->archive) return 0;
+int LObjList::ApplyForCObj() {
+    if (!this->archive) return 0;
     HSD_LObjDeleteCurrentAll(0);
     for (int i = 0; i < 8; ++i) {
-        if (self->lights[i]) HSD_LObjAddCurrent(self->lights[i]);
+        if (this->lights[i]) HSD_LObjAddCurrent(this->lights[i]);
     }
     return 1;
 }
@@ -65,7 +67,7 @@ BuiltinLightDesc g_sceneDefaultLightDesc = {
 };
 extern "C" {
 void* HSD_ArchiveGetPublicAddress(void*, const char*);
-void* HSD_LObjLoadDesc(void*);
+struct HSD_LObj *HSD_LObjLoadDesc(void *);
 
 static inline void LoadSeparateLights(LObjList* self) {
     int i;
@@ -99,7 +101,7 @@ extern "C++" LObjList::LObjList(const char* path, unsigned char chainLights) {
     for (i = 0; i < 8; ++i) lights[i] = 0;
     archive = FileLoader_Open(path);
     if (archive) {
-        scene = (LObjScene*)HSD_ArchiveGetPublicAddress(Archive_GetCurrent(archive), "scene_data");
+        scene = (LObjScene*)HSD_ArchiveGetPublicAddress(archive->GetCurrent(), "scene_data");
         LoadSceneLights(this, chainLights);
     }
 }

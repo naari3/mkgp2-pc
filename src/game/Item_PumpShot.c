@@ -11,31 +11,33 @@
 #include "game/ItemEffectBusPrivate.h"
 
 #include "game/ItemTracker.h"
-extern void Item_BendVelocityByGroundProbe(void *vel, float *pos, float yaw, float k1, float k2);
-extern signed char ItemObject_GetGroundTypeAt(void *, float *outGroundY, int flag);
+struct Vec;
+extern void Item_BendVelocityByGroundProbe(struct Vec *vel, float *pos, float yaw, float k1, float k2);
+#include "game/ItemObjectManager.h"
 extern void Item_HomingScanAndSteer(ItemObject *self, float *heading, int flag);
 extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
 extern void Item_DecayVelocityScalar(ItemObject *self, float k);
 extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void ItemHit_Dispatch(ItemObject *self, int a, void *pos, void *b);
-extern DrawEffect *DrawEffect_SpawnDirect(void *);
-extern void TwinSpriteOverlay_Update(void);
+struct KartDriver;
+extern void ItemHit_Dispatch(ItemObject *self, int a, struct Vec *pos, struct KartDriver *b);
+#include "game/DrawEffectSpawn.h"
+extern void TwinSpriteOverlay_Update(struct DrawEffect *);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, float *pos, int flag);
 static inline void SoundMgr_PlaySE_Positional_ByValue(int se, Vec pos, int flag) { SoundMgr_PlaySE_Positional(se, (float *)&pos, flag); }
-extern void Item_ComputeYawRelativeApproach(float *vel, void *target, float *pos, float *outVel);
-extern int Item_CheckWallCollision(ItemObject *self, void *out, void *out2);
+extern void Item_ComputeYawRelativeApproach(float *vel, struct KartDriver *target, float *pos, float *outVel);
+extern int Item_CheckWallCollision(ItemObject *self, struct Vec *out, struct Vec *out2);
 extern int Item_AdvanceProjectileSimple(float k1, float k2, ItemObject *self, void *);
 #include "game/clGame.h"
 
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
+extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *off, unsigned int t, float a, float b);
 
 #include "game/DrawEffectCoinFx.h"
 #include "game/DrawEffectHitFx.h"
-extern void EffectVfx82_FieldItemDropPuff_Tick(void);
+extern void EffectVfx82_FieldItemDropPuff_Tick(struct DrawEffect *);
 
 static void Item_PumpShot_GroundFade(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -161,7 +163,7 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub)
         self->hitState = 1;
         self->sprite.castShadow = 1;
         posCopy = self->position;
-        ItemObject_GetGroundTypeAt((float *)&posCopy, &sub->u14.groundY, 0);
+        ItemObject_GetGroundTypeAt(&posCopy, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         sub->timers[0] = 300;
         sub->timers[1] = 0;
@@ -267,8 +269,7 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub)
 
 #include "game/SpriteSlot.h"
 extern void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *off, unsigned int t, float a, float b);
-extern void SpriteSlot_Container_Free(ItemObject *self);
+extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *off, unsigned int t, float a, float b);
 
 void Item_Tick_PumpShot(ItemObject *self)
 {
@@ -322,10 +323,9 @@ void Item_Tick_PumpShot(ItemObject *self)
 
 /* Triple-item throw phase: swing the held item, aim at the nearest kart and release it. */
 
-extern void AnimState_SetEnabledTimers(void *anim, float t);
 #include "game/AnimState.h"
 extern void DbgScene_CopyMatrix3x4Transpose(void *dst, void *);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *kart);
 #ifdef __MWERKS__
 extern void *FindNearestDriverWithinConeAndRadius(Vec pos, void *kart, int flag, float yaw, float cone, float radius);
 #else
@@ -334,9 +334,8 @@ extern void * FindNearestDriverWithinConeAndRadius(Vec *, void *, int, float, fl
 static inline void * FindNearestDriverWithinConeAndRadius_ByValue(Vec pos, void *kart, int flag, float yaw, float cone, float radius) { return FindNearestDriverWithinConeAndRadius(&pos, kart, flag, yaw, cone, radius); }
 #define FindNearestDriverWithinConeAndRadius FindNearestDriverWithinConeAndRadius_ByValue
 #endif
-extern ItemObject *ItemObject_SpawnWithAlias(int id, int alias);
-extern void KartBurstShard_SpawnSet(unsigned char *fx);
-extern int KartCharacterParam_GetIdentityIndex(void *kart);
+extern void KartBurstShard_SpawnSet(struct DrawEffect *);
+extern int KartCharacterParam_GetIdentityIndex(struct KartDriver *kart);
 #include "game/KartItem.h"
 extern void Mtx44_Lerp(float dst[4][4], float a[4][4], float b[4][4], float t);
 static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3((Vec *)out, m, &v); }
@@ -345,10 +344,16 @@ static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec
 #define Mtx44_Translate Mtx44_Translate_ByValue
 extern void Mtx_TransposeToMtx44(void *, void *src);
 
-extern float g_pumpSwingStep; /* swing speed */
-extern float g_pumpSwingMax; /* swing limit */
-extern float g_pumpAimRadius; /* aim radius */
-extern float g_pumpAimCone; /* aim cone */
+/* The unit's initialised small data (.sdata 0x806CF400..0x806CF428). */
+int g_pumpSpriteClass = 151;
+float g_pumpHandHeight = 1.0f;
+float g_pumpHandYaw = -2.6179934f;
+float g_pumpHandScale = 0.8f;
+float g_pumpSwingStep = 0.069813155f;
+float g_pumpSwingMax = 1.0471973f;
+float g_pumpAimRadius = 1e+02f;
+float g_pumpAimCone = 0.26179934f;
+int g_pumpChildSpriteClass = 152;
 extern Vec g_pumpMountOffsets[13];
 
 #define KART_FLAGS(k) ((k)->itemBus->mask)
@@ -536,7 +541,7 @@ void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub)
             it = (ItemObject *)DrawEffect_SpawnDirect(KartBurstShard_SpawnSet);
             PlaceAtNozzle((unsigned char *)it, self);
             ((DrawEffect *)it)->driver = sub->driver;
-            KartBurstShard_SpawnSet((unsigned char *)it);
+            KartBurstShard_SpawnSet((DrawEffect *)it);
         }
         SoundMgr_PlaySE_Positional_ByValue(0xD0, self->position, 0);
         sub->fire = 0;
@@ -544,10 +549,7 @@ void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub)
 }
 
 extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *obj);
-extern const float g_pumpHandHeight;
-extern const float g_pumpHandYaw;
-extern const float g_pumpHandScale;
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *obj);
 
 void Item_Pump_Held(ItemObject *self, LauncherItemWork *sub)
 {
@@ -599,7 +601,6 @@ void Item_Pump_Held(ItemObject *self, LauncherItemWork *sub)
 }
 
 /* ---- Item_Tick_Pump.c ---- */
-#pragma push
 #include "game/types/ItemObject.h"
 #include "game/types/LauncherItemWork.h"
 #include "game/types/AnimEntry.h"
@@ -619,7 +620,6 @@ AnimEntry g_pumpAnimA[7] = {
     { 10, { 0, 0, 0 }, &g_pumpAnimACh10Values },
     { 13, { 0, 0, 0 }, 0 }
 };
-#pragma pop
 int g_pumpAnimBCh8Keys[5] = { 0, 4, 9, 15, -2 };
 float g_pumpAnimBCh8Values[4] = { 1.0f, 1.1f, 1.55f, 1.0f };
 int g_pumpAnimBCh9Keys[6] = { 0, 5, 10, 12, 15, -2 };
@@ -635,11 +635,8 @@ AnimEntry g_pumpAnimB[7] = {
     { 10, { 0, 0, 0 }, &g_pumpAnimBCh10Values },
     { 13, { 0, 0, 0 }, 0 }
 };
-extern ItemObject *ItemObject_AllocFromPool(void (*fn)(ItemObject *));
 extern void Item_Pump_Held(ItemObject *self, LauncherItemWork *sub);
 extern void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub);
-extern int g_pumpSpriteClass;
-extern int g_pumpChildSpriteClass;
 
 void Item_Tick_Pump(ItemObject *self)
 {

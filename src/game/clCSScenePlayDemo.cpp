@@ -1,11 +1,11 @@
 #define CLSCENEINTERFACE_WEAK_TABLE
+#include "game/types/KartModelFiles.h"
 #include "game/types/WeatherSystem.h"
 #include "game/GameIds.h"
 #include "game/types/clCarObject.h"
 #include "game/Scene_80164614Private.h"
 #include "game/types/LakituStart.h"
 #include "game/types/KartDriver.h"
-#include "game/types/CarObject.h"
 #include "game/types/DemoRace.h"
 #include "game/types/clShadow.h"
 #include "game/types/clCSPlayDemoDeleteView.h"
@@ -66,7 +66,6 @@ static inline int *GetDemoItemList() {
 
 #include "game/types/reg_args.h"
 
-static inline void CapTime(float limit, float &value) { if (value > limit) value = limit; }
 
 /* The scene and loader share one original file; definitions follow target order. */
 #include "game/types/clCSScenePlayDemo.h"
@@ -142,7 +141,7 @@ DemoRace::~DemoRace() {
     scene = 0;
     environment = 0;
     SetPlayerCarObject(0);
-    delete (DeleteObject162 *)g_itemBoxManager;
+    delete g_itemBoxManager;
     g_itemBoxManager = 0;
     CoinSystem_Shutdown();
     g_raceCamera = 0;
@@ -186,7 +185,7 @@ void DemoRace::Draw() {
             ItemObjectManager_Render();
             DrawEffect_TickAndCull();
             for (int i = 0; i < 8; i++) {
-                KartDriver *kart = GetKartSlotKartVariant(i);
+                KartDriver *kart = RaceSlot_GetDriverPtr(i);
                 if (kart) {
                     KartItem_TriggerStateAction(kart);
                     KartItem_IsAtStartSlot(kart);
@@ -200,7 +199,7 @@ void DemoRace::Draw() {
             this->environment->RenderSubsystemPass4_Timed();
             TransitionEffect_RenderPass(Transition(), 5);
             TransitionEffect_RenderPass(Transition(), 3);
-            if (g_currentLap < g_totalLaps + 1) ItemSelect_DrawUIHelperIfActive(g_itemSelects[0]);
+            if (g_currentLap < g_totalLaps + 1) g_itemSelects[0]->DrawUIHelperIfActive();
             TransitionEffect_RenderPass(Transition(), 2);
             TransitionEffect_RenderPass(Transition(), 4);
             TransitionEffect_RenderPass(Transition(), 6);
@@ -246,8 +245,8 @@ unsigned char DemoRace::Tick() {
         buttons = 0;
     }
     g_carObjects[0]->ApplyInput(steer, pedal, brake, IsRaceStarted());
-    CarObject_FrameUpdate(g_carObjects[0], 0);
-    ItemBox_ProcessPickup(g_itemSelects[0], g_carObjects[0], 0, buttons, 0, brake);
+    g_carObjects[0]->FrameUpdate(0);
+    g_itemSelects[0]->ProcessPickup(g_carObjects[0], 0, buttons, 0, brake);
     RankingMgr_UpdatePositions(this->ai);
     if ((unsigned char)IsRaceStarted() == 1) {
         Checkpoint163 *a = Path_LookupCheckpointOffset(this->paths, 0, 0);
@@ -277,13 +276,12 @@ unsigned char DemoRace::Tick() {
     ItemObjectManager_Update();
     VfxSlotMgr_Update(g_playDemoEye, g_playDemoInterest);
     if (g_rendererGateFlag == 1 && (unsigned char)IsRaceStarted() == 1 && !g_raceEnded) {
-        float zero = 0.0f;
         float raceTime = g_raceTimeRemaining;
-        if (raceTime > zero) {
+        if (raceTime > 0.0f) {
             g_raceTimeRemaining -= (1.0f / 60.0f);
             if (g_raceTimeRemaining < 0.0f) {
                 g_raceTimeRemaining = 0.0f;
-                CapTime(60.0f, this->time);
+                if (this->time > 60.0f) this->time = 60.0f;
             }
         }
     }
@@ -309,7 +307,7 @@ unsigned char DemoRace::Tick() {
             }
             g_raceEnded = 1;
             g_lakituStartAnimDone = 0;
-            CapTime(60.0f, this->time);
+            if (this->time > 60.0f) this->time = 60.0f;
         } else if (g_lapChangePending) {
             if (g_finalLapBannerShown) {
                 WeatherSystem_OnFinalLap();
@@ -320,7 +318,7 @@ unsigned char DemoRace::Tick() {
     }
     clItemBoxManager_Update(BoxManager());
     CoinSystem_TimedUpdate();
-    if (g_weatherSystem) ((WeatherSystem *)g_weatherSystem)->Update();
+    if (g_weatherSystem) g_weatherSystem->Update();
     if (this->time > 0.0f) this->time -= 1.0f;
     float duration = g_attractFadeFrames;
     float threshold = 2700.0f - duration;
@@ -415,12 +413,12 @@ DemoRace::DemoRace(void *desc, int record) {
     CourseData_GetOrCreate(g_cupId, g_longRoundFlag, g_reverseRoundFlag);
     lights = HSD_LObjLoadDesc(GetCourseDataPtr());
     shadow = new clShadow(1000.0f, 0.1f, 512, 512, lights);
-    SetActiveCamera(0, (int)shadow);
+    SetActiveCamera(0, shadow);
     g_raceCamera = shadow;
     RankingTable_Init(GetRaceContextPtr());
     ProcessSystemTick(0);
-    if (g_cupId == CUP_RB && g_roundIndex == 0) SoundDriver_GetOrCreate(0);
-    else SoundDriver_GetOrCreate(GetCourseBgmEntry());
+    if (g_cupId == CUP_RB && g_roundIndex == 0) clItemBoxManager_GetOrCreate(0);
+    else clItemBoxManager_GetOrCreate(GetCourseBgmEntry());
     ProcessSystemTick(0);
     CoinSystem_Init(0, 2);
     ProcessSystemTick(0);
@@ -441,7 +439,7 @@ DemoRace::DemoRace(void *desc, int record) {
     float *matrix = g_carObjects[0]->GetTransformMatrix();
     SceneFlow_SetPlayDemoActive(1);
     paths = new PathManager(CourseData_GetDefaultPathKey_Safe(), g_carObjects[0], g_carObjects[0]->GetDriver(), matrix + 12, matrix + 13, matrix + 14);
-    scene = new clCamera((const char *)*GetKartModelNameEntry(GetKartSlotCharId(slot), -1));
+    scene = new clCamera(GetKartModelNameEntry(GetKartSlotCharId(slot), -1)->full);
     float nearPlane, farPlane;
     Scene3D_GetCameraPos(scene, &nearPlane, &farPlane);
     Scene3D_SetupProjection(scene, 10.0f + nearPlane, farPlane);
@@ -465,7 +463,7 @@ DemoRace::DemoRace(void *desc, int record) {
     g_itemSelects[1] = 0;
     g_itemSelects[2] = 0;
     g_itemSelects[3] = 0;
-    KartDriver *variant = GetKartSlotKartVariant(slot);
+    KartDriver *variant = RaceSlot_GetDriverPtr(slot);
     variant->localPlayer = 1;
     ItemSelect *select = new ItemSelect(slot, 0);
     g_itemSelects[0] = select;

@@ -1,6 +1,6 @@
 --- a/src/game/clFlowTitle.cpp
 +++ b/src/game/clFlowTitle.cpp
-@@ -65,7 +65,18 @@ clJobRunner *clAttract_Create(void);
+@@ -53,7 +53,18 @@ clJobRunner *clAttract_Create(void);
  #include "game/types/clFlowTitle.h"
  #include "game/SpriteHandle.h"
  
@@ -19,7 +19,7 @@
      g_flowTitleActive = 1;
      SetSyncTarget(2);
      child = clAttract_Create();
-@@ -113,4 +124,9 @@ void clFlowTitle::Draw() {
+@@ -101,4 +112,9 @@ void clFlowTitle::Draw() {
      if (child != 0) {
          child->Draw();
      }

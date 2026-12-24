@@ -1,20 +1,11 @@
 #pragma cplusplus on
-#pragma push
-#pragma use_lmw_stmw on
+#define PCBCHECK_OWNER
+#include "game/PCBCheck.h"
 #include "game/clFlow.h"
+#include "game/GameIds.h"
 #include "game/types/pcb_link.h"
 #include "game/types/bitfields.h"
-struct BroadcastInput {
-    virtual ~BroadcastInput();
-    virtual void Update();
-    virtual float Steering();
-    virtual float DefaultFloat();
-    virtual float Accelerator();
-    virtual float Brake();
-    virtual int IsPressed(unsigned int);
-    virtual int IsHeld(unsigned int);
-    virtual unsigned int PressedMasked(unsigned int);
-};
+#include "game/types/clInputInterface.h"
 struct HeaderByte {
     BITFIELDS5(unsigned char active:1, unsigned char role:3, unsigned char host:1, unsigned char flag2:1, unsigned char low:2)
 };
@@ -72,7 +63,8 @@ unsigned int g_pcbCreditChanged;
 unsigned char g_pcbCommUnusedFlag;     /* only cleared, by PCBComm_Init */
 unsigned char *g_localDisplayContext;
 PcbListener *g_pcbListener;
-void *g_bootPcbCheckDisplay;
+#include "game/DisplayContext.h"
+DisplayContext *g_bootPcbCheckDisplay;
 int g_bootPcbCheckFrames;              /* boot check countdown, 3600 frames */
 float g_pcbSyncPhaseTimers[2];         /* seconds left: [0] phase 1 (15 s), [1] phase 5 (20 s) */
 long long g_pcbSyncPhaseStartTime;     /* OSGetTime when phase 5 began counting */
@@ -82,15 +74,12 @@ extern PlayerData g_playerData;
 extern BackupData g_backupData;
 extern unsigned char g_isCommHost, PCBComm_BuildBroadcastSlot_bss_806D12A0, g_cardUse;
 extern unsigned char g_raceEnded, PCBComm_BuildBroadcastSlot_bss_806D12C4, clGame_bss_806D12AE, g_isPcbHost;
-extern unsigned char g_roundItemChoices[3];
 extern int g_localPcbRole, g_battleLoadDone, g_currentSceneState;
-extern unsigned int g_syncCupId;
-extern int g_pcbSlotMode;
 extern int g_reverseRoundFlag, g_characterId, g_ccClass, g_kartVariant;
-extern int g_consecutiveWinsTier;
 extern float PCBComm_BuildBroadcastSlot_bss_806D12A8;
-extern BroadcastInput** GetInputManager(void);
-extern BroadcastInput* InputMgr_GetPlayer(BroadcastInput**, unsigned int);
+struct InputManager;
+extern struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 extern unsigned char GetVBlankFlag(void), VBlankValue_Get(void);
 #include "game/clGame.h"
 extern int PlayerData_AllCupsCleared3rd(PlayerData *, int);
@@ -103,7 +92,7 @@ static inline float QuantizeBroadcastInput(float value)
 void PCBComm_BuildBroadcastSlot(void)
 {
     BroadcastSlot* slot = &g_pcbBroadcastSlot;
-    BroadcastInput* input = InputMgr_GetPlayer(GetInputManager(), 0);
+    clInputInterface *input = InputMgr_GetPlayer(GetInputManager(), 0);
     int card = 1;
     int confirmed = 1;
     if (g_playerData.camera == 0) card = 0;
@@ -146,10 +135,10 @@ void PCBComm_BuildBroadcastSlot(void)
     slot->titles[1] = g_playerData.titleParam;
     slot->titles[2] = g_playerData.titleName;
     for (int i = 0; i < 6; ++i) slot->name[i] = g_playerData.name[i];
-    slot->steering = QuantizeBroadcastInput(input->Steering());
-    slot->accelerator = QuantizeBroadcastInput(input->Accelerator());
-    slot->brake = QuantizeBroadcastInput(input->Brake());
-    slot->buttons = input->PressedMasked(0xE7FF);
+    slot->steering = QuantizeBroadcastInput(input->GetSteering());
+    slot->accelerator = QuantizeBroadcastInput(input->GetAccelerator());
+    slot->brake = QuantizeBroadcastInput(input->GetBrake());
+    slot->buttons = input->GetPressed(0xE7FF);
     unsigned char count = 0;
     int read = g_ringReadIdx;
     int write = g_ringWriteIdx;
@@ -157,26 +146,23 @@ void PCBComm_BuildBroadcastSlot(void)
     slot->queued = count;
 }
 }
-#pragma pop
 #pragma cplusplus reset
 #ifdef __MWERKS__
 #pragma cplusplus reset
 #endif
 
 #pragma push
-#pragma use_lmw_stmw on
 #include "game/types/c_region.h"
 C_REGION_BEGIN
 /* Observed link-slot storage only; no foreign data is owned by this TU. */
 #include "game/types/PcbLinkSlot.h"
 extern TCPConn* g_pcbOutgoingConns[];
-extern int g_localPcbRole;
 #include "game/TCPListenPoll.h"
 extern unsigned char TCPConn_Poll(TCPConn*, unsigned char);
 extern void TCPConn_Close(TCPConn*);
 extern int TCPConn_Reset(TCPConn*);
 extern void TCPConn_Init(TCPConn*, int, int, unsigned int);
-extern int PCBCheck_StateSet(void*);
+extern int PCBCheck_StateSet(TCPListenState *);
 
 static inline void PCBCheck_ClearSlotData(PcbLinkSlot* slot, int index)
 {
@@ -273,7 +259,16 @@ static inline void PCBCheck_InitSlot(PcbLinkSlot* slot, int i)
  * opt_dead_assignments off splits base's live range and fixes the saved
  * register numbering.
  * natural: no dead def and no pragma (base is only assigned after the
- * g_pcbCommEnabled check). */
+ * g_pcbCommEnabled check).
+ * Measured 12-24: the natural form differs in one instruction pair only:
+ * the address of g_pcbLinkSlots is formed in the walking pointer's register
+ * and copied to base (`addi r28; mr r27,r28`), the target forms it in base's
+ * and copies it (`addi r27; mr r28,r27`). The colouring is the same in both
+ * (base r27, walking pointer r28); what differs is which of the two receives
+ * the addi. All 120 declaration orders of slot, base, candidate, i and
+ * recover give that; base initialised at its declaration hoists the load
+ * above the check, base in a block after the check is 97 lines, the loop
+ * stepping slot from base 89, no base at all 183. */
 #pragma push
 #pragma opt_dead_assignments off
 int PCBCheck_ProcessLinks(void)
@@ -328,7 +323,6 @@ int PCBCheck_ProcessLinks(void)
 #pragma pop
 
 #pragma push
-#pragma use_lmw_stmw on
 #include "game/types/reg_args.h"
 /* PCB link communication unit, .text 0x80083348..0x80086A0C: receive / send /
  * sync-state, sync phases, ring-buffer and slot accessors, boot PCB check,
@@ -364,12 +358,11 @@ unsigned char g_ringBufferBase[64][0xDC];
 unsigned char g_pcbHostSnapshots[2][0x1C];
 #pragma cplusplus reset
 C_REGION_BEGIN
-extern unsigned char g_isCommHost;
 extern void* memcpy(void*, const void*, unsigned long);
-extern int TCPConn_PollRecvComplete(void*);
-extern unsigned short TCPConn_PeekRxMessage(void*, unsigned short*, unsigned char**);
-extern unsigned char TCPConn_ConsumeRxMessage(void*);
-extern int TCPConn_PollRecv(void*);
+extern int TCPConn_PollRecvComplete(TCPConn*);
+extern unsigned short TCPConn_PeekRxMessage(TCPConn*, unsigned short*, unsigned char**);
+extern unsigned char TCPConn_ConsumeRxMessage(TCPConn*);
+extern int TCPConn_PollRecv(TCPConn*);
 
 static inline void PCBCheck_NextPeer(PcbLinkSlot** slot,
                                      unsigned char** output,
@@ -478,13 +471,11 @@ int PCBCheck_RecvLinkData(unsigned char advanceRead)
     return 1;
 }
 
-extern int g_currentSceneState;
-extern int g_localPcbRole;
 extern void PCBComm_BuildBroadcastSlot(void);
-extern int PcbConn_TryReceiveAck(void *connection);
-extern int TCPConn_EnqueueMessage(void *connection, unsigned short type,
+extern int PcbConn_TryReceiveAck(TCPConn *connection);
+extern int TCPConn_EnqueueMessage(TCPConn *connection, unsigned short type,
                                  unsigned short length, const void *data);
-extern int TCPConn_PollSend(void *connection);
+extern int TCPConn_PollSend(TCPConn *connection);
 
 static inline unsigned char *Payload(unsigned char *packet, unsigned long headerSize)
 {
@@ -505,7 +496,7 @@ int PCBComm_SendToAllPeers(void)
     scene = g_currentSceneState;
     peer = g_pcbLinkSlots;
     for (i = 0; i < 4; i++, peer++) {
-        void *connection = peer->primary;
+        TCPConn *connection = peer->primary;
         if (connection == 0) continue;
         if (scene != 6 && scene != 7 && scene != 8 &&
             scene != 48 && scene != 49 && scene != 50) {
@@ -564,7 +555,6 @@ typedef struct CommStorage {
     PcbSyncSnapshot output[2];
 } CommStorage;
 
-extern int g_localPcbRole, g_currentSceneState;
 /* Clear until the first packet is taken: the sequence number starts
  * counting from the second one. */
 /* 1: the next built packet takes the next sequence number. */
@@ -939,7 +929,6 @@ typedef struct CommEntry {
     unsigned char padDA[2];
 } CommEntry;
 
-extern unsigned char g_isCommHost;
 
 static inline CommEntry *CommBroadcast_CurrentEntry(void)
 {
@@ -1023,8 +1012,6 @@ struct BootInput {
 extern "C" {
 
 
-void DrawText(void *ctx, int x, int y, int color, float scale, const char *fmt, ...);
-void DisplayContext_Flush(void *ctx);
 }
 
 extern "C" int BootPCBCheck_Display(void)
@@ -1164,7 +1151,6 @@ C_REGION_END
  * it (operator delete = MemoryManager_TimedFree) if the constructor throws. */
 #include "game/types/size_t.h"
 void *operator new(size_t size);
-#include "game/types/DisplayContext.h"
 
 extern "C" int BootPCBCheck_Init(void) {
     if (g_bootPcbCheckDisplay != 0) {
@@ -1173,7 +1159,7 @@ extern "C" int BootPCBCheck_Init(void) {
     if (g_displayContext == 0) {
         g_displayContext = (unsigned int)new DisplayContext;
     }
-    g_bootPcbCheckDisplay = (void *)g_displayContext;
+    g_bootPcbCheckDisplay = (DisplayContext *)g_displayContext;
     if (g_displayContext == 0) {
         return 0;
     }
@@ -1193,12 +1179,10 @@ void PCBComm_SetEntryPressed(void) {
 
 /* ==== PCBCommSnapshot.c ==== */
 
-extern int g_localPcbRole;
-extern unsigned char g_isCommHost;
 extern PlayerData g_playerData;
 
 /* The caller supplies an extra mode argument; the observed callee ignores it. */
-extern void* card_pack(void* source, void* destination, int mode);
+#include "game/PlayerDataCard.h"
 
 int PCBComm_PackAndTriggerCardSnapshot(void)
 {
@@ -1220,7 +1204,6 @@ int PCBComm_PackAndTriggerCardSnapshot(void)
 /* ==== ResetIOPorts.c ==== */
 /* ResetIOPorts @ 0x80084FF0, 192 bytes. */
 
-extern int g_localPcbRole;
 
 int ResetIOPorts(void) {
     int role;
@@ -1242,7 +1225,7 @@ int ResetIOPorts(void) {
 }
 
 /* ==== PcbSyncTable_Ptr.c ==== */
-void *PcbSyncTable_Ptr(void)
+unsigned char *PcbSyncTable_Ptr(void)
 {
     return g_pcbSyncTable;
 }
@@ -1256,20 +1239,18 @@ void *PcbSyncTable_Ptr(void)
  * g_pcbHostSnapshots + 0x1C (host send).
  */
 
-extern unsigned char g_isCommHost;
-extern int g_localPcbRole;
 
 
-void *SyncSlot_GetHostSend(void) {
+unsigned char *SyncSlot_GetHostSend(void) {
     unsigned char *p;
-    if (g_isCommHost == 0) return (void *)0;
+    if (g_isCommHost == 0) return 0;
     p = &g_pcbHostSnapshots[0x1c];
     if (g_localPcbRole != 0) return p;
-    return (void *)0;
+    return 0;
 }
 
-void *SyncSlot_GetRecv(void) {
-    return g_pcbHostSnapshots;
+struct PcbSyncSnapshot *SyncSlot_GetRecv(void) {
+    return (struct PcbSyncSnapshot *)g_pcbHostSnapshots;
 }
 
 void SyncSlot_Reset(void) {
@@ -1338,7 +1319,6 @@ void PcbSlot_ResetScratchAreas(void)
  * Clients index into a 16-entry ring at g_ringBufferBase + g_ringReadIdx * 0xdc.
  */
 
-extern unsigned char g_isCommHost;
 
 void *RingBuffer_GetRankSlot(int kartIdx) {
     if (kartIdx < 0 || kartIdx >= 4) {
@@ -1424,10 +1404,8 @@ int PcbSyncTable_MyFlagIsSet(void)
 /* ==== PCBCommHostConfirm.c ==== */
 /* Only the observed sync bytes are viewed here; globals retain their ownership. */
 
-extern int g_currentSceneState;
-extern unsigned char g_isCommHost;
 
-int PCBComm_ConfirmHostBattle(void)
+unsigned char PCBComm_ConfirmHostBattle(void)
 {
     int scene = g_currentSceneState;
     unsigned char *slot = g_pcbSyncTable + g_myPcbId;
@@ -1496,8 +1474,6 @@ int PCBComm_PromoteToClientConfirmed(void) {
 #define g_pcbHostSnapshots ((signed char *)g_pcbHostSnapshots)
 /* PCB sync-table and link-slot peer counters, 0x800856F4..0x80085DD8. */
 
-extern int g_localPcbRole;
-extern int g_currentSceneState;
 
 #define PCB_SLOT_SCENE(s) PCB_HDR_SCENE((s)->hdr.word)
 
@@ -1672,7 +1648,6 @@ int PcbSync_AlwaysZero_Stub(void)
  *   as halfword-aligned storage to reproduce the target's lhz/lbz access mix.
  */
 
-extern unsigned int g_syncCupId;
 
 
 int SyncSlot_ApplyCourseChoice(void) {
@@ -1839,8 +1814,6 @@ struct Sync {
 };
 extern "C" {
 extern BackupData g_backupData;
-extern u8 g_isCommHost;
-extern int g_gameMode;
 long long OSGetTime(void);
 u8 TCPListen_Poll(TCPListenState *, u8);
 #include "game/Backup.h"
@@ -1899,12 +1872,6 @@ static inline void CopySyncHeader(Sync *sync, const PcbLinkSlot *slots, int inde
     sync->roles[index] = slots[index].hdr.bytes.head.role;
 }
 
-static inline void CopyHostSnapshot(u8 *snapshots, int next) {
-    u8 *src = snapshots;
-    u8 *dst = src;
-    src += next * 0x1C;
-    memcpy(dst, src, 0x1C);
-}
 #undef g_in
 #undef g_out
 #undef g_pcbSyncTable
@@ -1928,7 +1895,7 @@ extern "C" int PCBComm_Process(u8 receive, u8 send)
     int i;
     u8 update = 0;
     u32 tick = OSGetTick();
-    if (g_gameMode == 2 ||
+    if (g_gameMode == GAMEMODE_VS ||
         (tick - g_pcbLastUpdateTick) / ((*(u32 *)0x800000F8 / 4) / 1000) >= 15) {
         update = 1;
         g_pcbLastUpdateTick = tick;
@@ -1969,7 +1936,16 @@ extern "C" int PCBComm_Process(u8 receive, u8 send)
             sync = &g_pcbSyncTable;
             CopySyncHeader(sync, slots, 0);
             /* fakematch (schedule): materialize zero before the phase-table address.
-             * natural: initialize phases once and loop from slot zero. */
+             * natural: initialize phases once and loop from slot zero.
+             * Tried 12-24: the loop is unrolled either way and the first
+             * zero goes through the global itself. The loop from zero with
+             * the pointer set before it (before or after slots and sync, in
+             * the for initializer, with `i = 0` outside) is 2 lines off:
+             * `lbz r0, 0(r30)` comes before `li r8, 0` instead of after it.
+             * Slot zero outside the loop with `phases[0] = 0` or the global
+             * stored first: 3 lines. The store before the copy, the global
+             * indexed in the loop, a walking pointer and the pointer set
+             * after the loop are all further off (22 to 172). */
             *(phases = g_pcbSyncPhasePerPcb) = 0;
             for (i = 1; i < 4; ++i) {
                 CopySyncHeader(sync, slots, i);
@@ -2004,7 +1980,8 @@ extern "C" int PCBComm_Process(u8 receive, u8 send)
     }
     PCBCheck_RecvLinkData(receive);
     if (update && g_isCommHost == 1) {
-        for (int n = 0; n < 1; n++) CopyHostSnapshot(g_snaps[0], n + 1);
+        /* The newer snapshot moves down one place (two are kept). */
+        for (int n = 0; n < 1; n++) memcpy(g_snaps[n], g_snaps[n + 1], sizeof(g_snaps[n]));
     }
     return 1;
 }

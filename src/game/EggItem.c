@@ -12,6 +12,7 @@
  */
 
 #include "game/voice/RaceVoice.h"
+#include "game/types/HSD_JObj.h"
 #include "game/Item.h"
 #include "game/MathLib.h"
 #include "game/GameIds.h"
@@ -29,14 +30,11 @@ static inline void GetSpawnPosition_Reordered(float x, float y, float z, float *
 #define GetSpawnPosition GetSpawnPosition_Reordered
 #include "game/ItemAlias.h"
 #include "game/KartItem.h"
-extern int SoundMgr_CountActiveSEInstances(int se);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SoundMgr_PlaySE_Positional(int se, float *pos, int ch);
-extern void SoundMgr_PlaySE_WithChannel(int se, float *pos, int ch);
-extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
-extern void ShellPile_Spawn(void *self, void *sub);
+#include "game/SoundMgr_SE.h"
+static inline void Vec3_AddNormalizedXZ_ByValue(ItemObject *self, void *a, Vec b) { Vec3_AddNormalizedXZ(self, a, &b); }
+#define Vec3_AddNormalizedXZ Vec3_AddNormalizedXZ_ByValue
+struct ItemWorkCommon;
+extern void ShellPile_Spawn(struct ItemObject *self, struct ItemWorkCommon *sub);
 
 /* --- extern decls: sdata2 float tuning bank --- */
 
@@ -53,14 +51,14 @@ static void EggItem_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_SETUP:
         GetSpawnPosition(0.0f, 0.0f, 0.0f, &self->velocity.x);
         self->sprite.castShadow = 0;
-        sub->u14.f = 0.0f;
-        sub->u18.f = self->scale;
+        sub->u14.tether = 0.0f;
+        sub->u18.tetherScale = self->scale;
         self->step = (unsigned char)self->step + 1;
         /* fallthrough */
     case ITEM_STEP_RUN:
         break;
     }
-    code = Item_AdvanceTetherToJoint13(sub->u18.f, 0.087266445f, 0.087266445f, self, &sub->u14.f);
+    code = Item_AdvanceTetherToJoint13(sub->u18.tetherScale, 0.087266445f, 0.087266445f, self, &sub->u14.tether);
     if (code != 0) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
@@ -71,7 +69,6 @@ static void EggItem_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
 static void EggItem_ReboundHit(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec kartPos;
-    Vec hitVel;
     Mtx44_GetTranslation_RowMajor(&kartPos, KartDriver_GetKartRootMtx(sub->target));
     switch (self->step) {
     case ITEM_STEP_SETUP:
@@ -90,8 +87,7 @@ static void EggItem_ReboundHit(ItemObject *self, ItemWorkCommon *sub)
         self->state = ITEM_STATE_DONE;
         self->step = ITEM_STEP_SETUP;
     } else {
-        hitVel = sub->anchor;
-        Vec3_AddNormalizedXZ(self, &sub->vel, &hitVel);
+        Vec3_AddNormalizedXZ(self, &sub->vel, sub->anchor);
         Vec3_Add_DestFirst(&self->position, &kartPos, &sub->vel);
         Item_DecayVelocityScalar(self, 3.0f);
         self->rotation.x = BuildOrientationFromYaw(0.26179934f + self->rotation.x);
@@ -177,8 +173,6 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
     Vec burstPos;
     Vec burstVel;
     Vec probePos;
-    Vec sePos1;
-    Vec sePos2;
     int landed;
     float groundY;
     int collision;
@@ -359,12 +353,10 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
                 if (sub->rollSeCh < 0) {
                     sub->rollSeCh = SoundMgr_CountActiveSEInstances(200);
                     if (sub->rollSeCh >= 0) {
-                        sePos1 = self->position;
-                        SoundMgr_PlaySE_Positional(200, (float *)&sePos1, sub->rollSeCh);
+                        SoundMgr_PlaySE_Positional(200, self->position, sub->rollSeCh);
                     }
                 } else {
-                    sePos2 = self->position;
-                    SoundMgr_PlaySE_WithChannel(200, (float *)&sePos2, sub->rollSeCh);
+                    SoundMgr_PlaySE_WithChannel(200, self->position, sub->rollSeCh);
                 }
             } else {
                 EggItem_StopRollSE(sub);
@@ -400,8 +392,8 @@ void EggItem_Dispatch_3B3C(ItemObject *self)
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x3c);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, g_goroEggJointName, 0x10, 0);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, g_goroEggShardJointName, 0x10, 1);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, g_goroEggJointName, JOBJ_HIDDEN, 0);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, g_goroEggShardJointName, JOBJ_HIDDEN, 1);
         self->hitPriority = 4;
         self->hitState = 0;
         self->state = ITEM_STATE_ACTIVE;

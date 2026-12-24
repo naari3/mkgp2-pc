@@ -7,11 +7,11 @@ extern "C" {
 
 /* BananaField::Render (0x80196AA0): draws idle bananas, then the bouncing/fading hit ones. */
 
-extern void Object_SetJObjRotationX(void *obj, float v);
-extern void Object_SetJObjRotationZ(void *obj, float v);
-extern void Object_SetColorAlphaOnly(void *obj, float a, int idx);
-extern void Object_SetJObjPositionXYZ(void *obj, float x, float y, float z);
-extern void Object_RenderJObjTree(void *obj, int flags);
+extern void Object_SetJObjRotationX(struct clNormal3D *obj, float v);
+extern void Object_SetJObjRotationZ(struct clNormal3D *obj, float v);
+extern void Object_SetColorAlphaOnly(struct clNormal3D *obj, float a, int idx);
+extern void Object_SetJObjPositionXYZ(struct clNormal3D *obj, float x, float y, float z);
+extern void Object_RenderJObjTree(struct clNormal3D *obj, int flags);
 
 void BananaField::Render() {
     Banana *b;
@@ -27,13 +27,13 @@ void BananaField::Render() {
     yofs = (-5.0f);
     for (; b < this->items + this->count; b++) {
         if (b->state == 0) {
-            Object_SetJObjPositionXYZ(this->model, b->x, yofs + b->y, b->z);
+            Object_SetJObjPositionXYZ(this->model, b->pos.x, yofs + b->pos.y, b->pos.z);
             Object_RenderJObjTree(this->model, 7);
         }
     }
     for (b = this->items; b < this->items + this->count; b++) {
         if (b->state == 1) {
-            Object_SetJObjPositionXYZ(this->model, b->x, 10.0f * LUT_Sin12Bit(4.5f * b->timer) + b->y, b->z);
+            Object_SetJObjPositionXYZ(this->model, b->pos.x, 10.0f * LUT_Sin12Bit(4.5f * b->timer) + b->pos.y, b->pos.z);
             Object_SetJObjRotationX(this->model, 0.017453292f * (5.0f * b->timer) * LookupCos(b->angle));
             Object_SetJObjRotationZ(this->model, 0.017453292f * (5.0f * b->timer) * LookupSin(b->angle));
             Object_SetColorAlphaOnly(this->model, 1.0f - 0.05f * b->timer, 0);
@@ -62,14 +62,14 @@ void BananaField::CheckCollision(float (*kart)[4], Vec3 *delta) {
     this->hit = 0;
     for (b = this->items; b < this->items + this->count; b++) {
         if (b->state == 0) {
-            pos.x = b->x;
-            pos.y = 5.0f + b->y;
-            pos.z = b->z;
+            pos.x = b->pos.x;
+            pos.y = 5.0f + b->pos.y;
+            pos.z = b->pos.z;
             if (BananaField_TestHitBox(g_characterId, kart, &pos, 5.0f)) {
                 this->hit = 1;
                 b->state = 1;
                 b->timer = 0.0f;
-                b->angle = atan2(kart[0][3] - b->x, kart[2][3] - b->z);
+                b->angle = atan2(kart[0][3] - b->pos.x, kart[2][3] - b->pos.z);
             }
         } else if (b->state == 1) {
             b->timer += 1.0f;
@@ -83,12 +83,11 @@ void BananaField::CheckCollision(float (*kart)[4], Vec3 *delta) {
 } /* extern "C" */
 extern "C" {
 void *AllocArray(int size);
-void Object_SetJObjScaleXYZ(void *, float, float, float);
-void Object_SetJObjRotationY(void *, float);
-void clNormal3D_SetAnimLoop(void *, float, int, float, float, float);
-void clNormal3D_Exec(void *);
-unsigned char IsSpawnTableTerminator(void *);
-unsigned char Terrain_GetGroundHeight(float *pos, float *height, int, int);
+void Object_SetJObjScaleXYZ(struct clNormal3D *, float, float, float);
+void Object_SetJObjRotationY(struct clNormal3D *, float);
+void clNormal3D_SetAnimLoop(struct clNormal3D *, float, int, float, float, float);
+void clNormal3D_Exec(struct clNormal3D *);
+#include "game/Terrain.h"
 /* .rodata: per-character half extents of the kart box BananaField_TestHitBox
  * tests against, then the banana model. */
 const Vec g_bananaKartHalfExtents[13] = {
@@ -108,82 +107,79 @@ const Vec g_bananaKartHalfExtents[13] = {
 };
 }
 
-struct SpawnEntry {
-    float pos[3];
-    int extra;
-};
+#include "game/ItemBoxSpawn.h"
 
 /* Where the bananas lie on the two courses that have them (.data); a row
- * with extra 2 ends a table. */
-SpawnEntry g_bananaSpawnsCourse0[20] = {
-    { { -46.62106f, 0.0f, -2422.17f }, 1 },
-    { { 39.06827f, 0.0f, -2382.391f }, 1 },
-    { { -4.229088f, 0.0f, -2535.397f }, 1 },
-    { { 28.59892f, 0.0f, -2656.881f }, 1 },
-    { { -67.62709f, 0.0f, -2282.911f }, 1 },
-    { { -78.65156f, 0.0f, -2263.719f }, 1 },
-    { { 11.86289f, 0.0f, -2284.306f }, 1 },
-    { { -91.92374f, 0.0f, -1547.553f }, 1 },
-    { { -78.2883f, 0.0f, -2135.666f }, 1 },
-    { { -25.51591f, 0.0f, -2134.271f }, 1 },
-    { { -163.3534f, 0.0f, -1848.975f }, 1 },
-    { { -99.36007f, 0.0f, -1868.872f }, 1 },
-    { { -117.2477f, 0.0f, -1683.208f }, 1 },
-    { { -90.90722f, 0.0f, -2004.623f }, 1 },
-    { { -176.5966f, 0.0f, -1999.797f }, 1 },
-    { { -65.98882f, 0.0f, -2576.571f }, 1 },
-    { { -38.54005f, 0.0f, -2652.055f }, 1 },
-    { { -234.1125f, 0.0f, -1787.418f }, 1 },
-    { { -151.7663f, 0.0f, -2120.235f }, 1 },
-    { { 0.0f, 0.0f, 0.0f }, 2 },
+ * with flags 2 ends a table (IsSpawnTableTerminator). */
+ItemBoxSpawnEntry g_bananaSpawnsCourse0[20] = {
+    { -46.62106f, 0.0f, -2422.17f, 1 },
+    { 39.06827f, 0.0f, -2382.391f, 1 },
+    { -4.229088f, 0.0f, -2535.397f, 1 },
+    { 28.59892f, 0.0f, -2656.881f, 1 },
+    { -67.62709f, 0.0f, -2282.911f, 1 },
+    { -78.65156f, 0.0f, -2263.719f, 1 },
+    { 11.86289f, 0.0f, -2284.306f, 1 },
+    { -91.92374f, 0.0f, -1547.553f, 1 },
+    { -78.2883f, 0.0f, -2135.666f, 1 },
+    { -25.51591f, 0.0f, -2134.271f, 1 },
+    { -163.3534f, 0.0f, -1848.975f, 1 },
+    { -99.36007f, 0.0f, -1868.872f, 1 },
+    { -117.2477f, 0.0f, -1683.208f, 1 },
+    { -90.90722f, 0.0f, -2004.623f, 1 },
+    { -176.5966f, 0.0f, -1999.797f, 1 },
+    { -65.98882f, 0.0f, -2576.571f, 1 },
+    { -38.54005f, 0.0f, -2652.055f, 1 },
+    { -234.1125f, 0.0f, -1787.418f, 1 },
+    { -151.7663f, 0.0f, -2120.235f, 1 },
+    { 0.0f, 0.0f, 0.0f, 2 },
 };
-SpawnEntry g_bananaSpawnsCourse1[39] = {
-    { { -2.016814f, 0.0f, -2278.063f }, 1 },
-    { { 42.49937f, 0.0f, -2245.146f }, 1 },
-    { { -38.54005f, 0.0f, -2302.083f }, 1 },
-    { { -70.90288f, 0.0f, -2601.985f }, 1 },
-    { { -139.6801f, 0.0f, -2159.39f }, 1 },
-    { { -82.08266f, 0.0f, -2160.786f }, 1 },
-    { { -77.3456f, 0.0f, -2102.457f }, 1 },
-    { { -64.47495f, 0.0f, -1499.517f }, 1 },
-    { { -160.6346f, 0.0f, -1998.422f }, 1 },
-    { { -111.2933f, 0.0f, -2027.907f }, 1 },
-    { { -183.9399f, 0.0f, -1800.939f }, 1 },
-    { { -133.671f, 0.0f, -1769.37f }, 1 },
-    { { -161.8519f, 0.0f, -1686.64f }, 1 },
-    { { -69.41991f, 0.0f, -2545.69f }, 1 },
-    { { 33.51297f, 0.0f, -2326.099f }, 1 },
-    { { -186.0772f, 0.0f, -1742.813f }, 1 },
-    { { -172.3528f, 0.0f, -2044.75f }, 1 },
-    { { -224.7199f, 0.0f, -1939.432f }, 1 },
-    { { -200.6142f, 0.0f, -1986.072f }, 1 },
-    { { -49.3842f, 0.0f, -1303.285f }, 1 },
-    { { -28.88561f, 0.0f, -1229.196f }, 1 },
-    { { -96.60686f, 0.0f, -1344.809f }, 1 },
-    { { -113.7622f, 0.0f, -1663.898f }, 1 },
-    { { -62.2958f, 0.0f, -2501.085f }, 1 },
-    { { -31.4161f, 0.0f, -2525.104f }, 1 },
-    { { -55.22604f, 0.0f, -1576.844f }, 1 },
-    { { -54.49401f, 0.0f, -1186.084f }, 1 },
-    { { -139.0738f, 0.0f, -1378.916f }, 1 },
-    { { -80.1516f, 0.0f, -2096.529f }, 1 },
-    { { -132.924f, 0.0f, -2097.923f }, 1 },
-    { { -115.6797f, 0.0f, -1557.846f }, 1 },
-    { { 1.83135f, 0.0f, -2620.555f }, 1 },
-    { { -78.38966f, 0.0f, -1268.701f }, 1 },
-    { { 42.42979f, 0.0f, -2629.452f }, 1 },
-    { { 70.03373f, 0.0f, -2420.134f }, 1 },
-    { { 13.18811f, 0.0f, -2401.583f }, 1 },
-    { { -18.99855f, 0.0f, -2365.236f }, 1 },
-    { { 5.107139f, 0.0f, -2569.708f }, 1 },
-    { { 0.0f, 0.0f, 0.0f }, 2 },
+ItemBoxSpawnEntry g_bananaSpawnsCourse1[39] = {
+    { -2.016814f, 0.0f, -2278.063f, 1 },
+    { 42.49937f, 0.0f, -2245.146f, 1 },
+    { -38.54005f, 0.0f, -2302.083f, 1 },
+    { -70.90288f, 0.0f, -2601.985f, 1 },
+    { -139.6801f, 0.0f, -2159.39f, 1 },
+    { -82.08266f, 0.0f, -2160.786f, 1 },
+    { -77.3456f, 0.0f, -2102.457f, 1 },
+    { -64.47495f, 0.0f, -1499.517f, 1 },
+    { -160.6346f, 0.0f, -1998.422f, 1 },
+    { -111.2933f, 0.0f, -2027.907f, 1 },
+    { -183.9399f, 0.0f, -1800.939f, 1 },
+    { -133.671f, 0.0f, -1769.37f, 1 },
+    { -161.8519f, 0.0f, -1686.64f, 1 },
+    { -69.41991f, 0.0f, -2545.69f, 1 },
+    { 33.51297f, 0.0f, -2326.099f, 1 },
+    { -186.0772f, 0.0f, -1742.813f, 1 },
+    { -172.3528f, 0.0f, -2044.75f, 1 },
+    { -224.7199f, 0.0f, -1939.432f, 1 },
+    { -200.6142f, 0.0f, -1986.072f, 1 },
+    { -49.3842f, 0.0f, -1303.285f, 1 },
+    { -28.88561f, 0.0f, -1229.196f, 1 },
+    { -96.60686f, 0.0f, -1344.809f, 1 },
+    { -113.7622f, 0.0f, -1663.898f, 1 },
+    { -62.2958f, 0.0f, -2501.085f, 1 },
+    { -31.4161f, 0.0f, -2525.104f, 1 },
+    { -55.22604f, 0.0f, -1576.844f, 1 },
+    { -54.49401f, 0.0f, -1186.084f, 1 },
+    { -139.0738f, 0.0f, -1378.916f, 1 },
+    { -80.1516f, 0.0f, -2096.529f, 1 },
+    { -132.924f, 0.0f, -2097.923f, 1 },
+    { -115.6797f, 0.0f, -1557.846f, 1 },
+    { 1.83135f, 0.0f, -2620.555f, 1 },
+    { -78.38966f, 0.0f, -1268.701f, 1 },
+    { 42.42979f, 0.0f, -2629.452f, 1 },
+    { 70.03373f, 0.0f, -2420.134f, 1 },
+    { 13.18811f, 0.0f, -2401.583f, 1 },
+    { -18.99855f, 0.0f, -2365.236f, 1 },
+    { 5.107139f, 0.0f, -2569.708f, 1 },
+    { 0.0f, 0.0f, 0.0f, 2 },
 };
 
 /* .sdata */
-SpawnEntry *g_bananaSpawnTables[2] = { g_bananaSpawnsCourse0, g_bananaSpawnsCourse1 };
+ItemBoxSpawnEntry *g_bananaSpawnTables[2] = { g_bananaSpawnsCourse0, g_bananaSpawnsCourse1 };
 
 BananaField::BananaField(int course) {
-    SpawnEntry *spawn;
+    ItemBoxSpawnEntry *spawn;
     int i;
     float height;
 
@@ -212,11 +208,11 @@ BananaField::BananaField(int course) {
     items = (Banana *)AllocArray(count * sizeof(Banana));
     for (i = 0; i < count; i++) {
         items[i].state = 0;
-        items[i].x = spawn[i].pos[0];
-        items[i].y = spawn[i].pos[1];
-        items[i].z = spawn[i].pos[2];
-        if (Terrain_GetGroundHeight(&items[i].x, &height, 0, 0)) {
-            items[i].y = height;
+        items[i].pos.x = spawn[i].x;
+        items[i].pos.y = spawn[i].y;
+        items[i].pos.z = spawn[i].z;
+        if (Terrain_GetGroundHeight(&items[i].pos, &height, 0, 0)) {
+            items[i].pos.y = height;
         }
     }
 }

@@ -1,5 +1,6 @@
 #define MATHLIB_VEC3_LERP_BY_VALUE
 #include "game/voice/RaceVoice.h"
+#include "game/ItemEffectBus.h"
 #include "game/ItemObjectManager.h"
 #include "game/Item.h"
 #include "game/GameIds.h"
@@ -18,7 +19,7 @@
 #include "game/clGame.h"
 
 #include "game/DrawEffectHitFx.h"
-extern DrawEffect *DrawEffect_SpawnDirect(void *);
+#include "game/DrawEffectSpawn.h"
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
@@ -103,17 +104,10 @@ void Item_Kumo_Burst(ItemObject *self, CloudItemWork *sub)
  * scales its joints along keyframe curves. */
 
 
-extern void DrawEffect_Free(void *effect);
-extern void ItemEffectBus_OrMask(void *bus, ItemEffectMask mask);
+struct DrawEffect;
+#include "game/DrawEffectPool.h"
 extern int SoundMgr_CountActiveSEInstances(int se);
-#ifdef __MWERKS__
 extern void SoundMgr_PlaySE_WithChannel(int se, Vec pos, int ch);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SoundMgr_PlaySE_WithChannel(int, Vec *, int);
-static inline void SoundMgr_PlaySE_WithChannel_ByValue(int se, Vec pos, int ch) { SoundMgr_PlaySE_WithChannel(se, &pos, ch); }
-#define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByValue
-#endif
 extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
 #ifdef __MWERKS__
 #else
@@ -121,8 +115,8 @@ extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
 static inline void Vec3_Lerp_ByValue(void *dst, Vec a, Vec b, float t) { Vec3_Lerp(dst, &a, &b, t); }
 #define Vec3_Lerp Vec3_Lerp_ByValue
 #endif
-extern void Effect_Res5F_Init(unsigned char *effect);
-extern void Effect_Res7Eor62_Variant_Init(unsigned char *effect);
+extern void Effect_Res5F_Init(struct DrawEffect *);
+extern void Effect_Res7Eor62_Variant_Init(struct DrawEffect *);
 
 extern CameraView g_drawEffectCamera;
 
@@ -442,18 +436,19 @@ void Item_Kumo_FollowKart(ItemObject *self, CloudItemWork *sub)
 }
 
 #include "game/ItemAlias.h"
+static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
+#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
+static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
+#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
 
 
 static void Item_TickFallFade(ItemObject *self, CloudItemWork *sub)
 {
-    Vec g1;
-    Vec g2;
     float gy;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        g1 = self->position;
-        ItemObject_GetGroundTypeAt(&g1, &sub->u14.grow, 0);
+        ItemObject_GetGroundTypeAt(self->position, &sub->u14.grow, 0);
         if (self->mode != 5) {
             sub->timers[0] = 10;
         } else {
@@ -478,8 +473,7 @@ static void Item_TickFallFade(ItemObject *self, CloudItemWork *sub)
     if (self->mode != 5) {
         self->velocity.y += -0.1f;
     }
-    g2 = self->position;
-    if (ItemObject_GetGroundTypeAt(&g2, &gy, 0)) {
+    if (ItemObject_GetGroundTypeAt(self->position, &gy, 0)) {
         self->position.y = self->position.y + (gy - sub->u14.grow);
         sub->u14.grow = gy;
     }
@@ -488,9 +482,6 @@ static void Item_TickFallFade(ItemObject *self, CloudItemWork *sub)
 
 void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub)
 {
-    Vec g;
-    Vec apPos;
-    Vec apVel;
     float range;
     float speedCap;
     int hit;
@@ -546,8 +537,7 @@ void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub)
             self->sprite.castShadow = 1;
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
             SpriteSlot_SetScale(&self->sprite, 1.0f);
-            g = self->position;
-            ItemObject_GetGroundTypeAt(&g, &sub->u14.grow, 0);
+            ItemObject_GetGroundTypeAt(self->position, &sub->u14.grow, 0);
             sub->u14.grow = self->position.y - sub->u14.grow;
             sub->timers[0] = 300;
             sub->timers[1] = 0;
@@ -604,9 +594,7 @@ void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub)
         case 3:
             RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
             sub->approach = 0;
-            apVel = self->velocity;
-            apPos = self->position;
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), &apPos, &apVel);
+            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
             self->rotation.y = Vec3_ToYaw(&self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
             sub->timers[1] = 5;
@@ -664,8 +652,8 @@ void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub)
 
 extern void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub);
 extern void Item_Kumo_FollowKart(ItemObject *self, CloudItemWork *sub);
-extern void VfxEffect_UpdateChildPosScaleAlpha_Helper(void *e, Vec *pos, float scale, float alpha);
-extern void VfxEffect_UpdateChildVisScale_Helper(void *e, Vec *pos, float scale, float alpha);
+extern void VfxEffect_UpdateChildPosScaleAlpha_Helper(struct DrawEffect *e, Vec *pos, float scale, float alpha);
+extern void VfxEffect_UpdateChildVisScale_Helper(struct DrawEffect *e, Vec *pos, float scale, float alpha);
 
 void Item_Tick_Kumo(ItemObject *self)
 {

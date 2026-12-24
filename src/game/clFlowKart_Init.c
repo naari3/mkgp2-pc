@@ -1,4 +1,5 @@
 #include "game/clFlow.h"
+#include "game/TextRenderer_Draw.h"
 #include "game/Scene3D.h"
 #include "game/GameIds.h"
 #include "game/sprite/Sprite.h"
@@ -14,7 +15,7 @@
 void* operator new(size_t);
 void operator delete(void*);
 #include "game/types/clCamera.h"
-struct FKDriver;
+#include "game/types/KartDriver.h"
 #define TEXTMANAGER_EXTERN_CTOR
 #include "game/types/TextManager.h"
 #include "game/types/LObjList.h"
@@ -49,50 +50,45 @@ const int lbl_8039E9A0[3] = {
     0x00000000, 0x00000000, 0x00000000,
 };
 }
-static const FKVec s_position = { 10.0f, -5.5f, 3.0f };
+static const Vec s_position = { 10.0f, -5.5f, 3.0f };
 
 #include "game/types/clFlowProcess.h"
 #include "game/types/InputState.h"
 #include "game/types/Sprite.h"
 #include "game/types/ResCtrl.h"
-struct FKDriver { unsigned char opaque[0x384]; FKDriver(int, int, float*, int, int, int); };
 
 extern "C" {
 #include "game/clGame.h"
 extern InputState* g_pInputState;
 extern PlayerData g_playerData;
-extern signed char g_flowHintFade, g_flowHintVariant;
-unsigned char PreloadResource(int);
+#include "game/SpriteHandle.h"
 void PSMTXScale(float*, float, float, float);
 void PSMTXTrans(float*, float, float, float);
 void PSMTXIdentity(float*);
 void PSMTXConcat(const float*, const float*, float*);
 void PSMTXRotRad(float*, int, float);
-unsigned char RenderObj_ItemStateMachine_Timed(FKDriver*, int, float, float);
+unsigned char RenderObj_ItemStateMachine_Timed(KartDriver*, int, float, float);
 #include "game/GetTextureByIdAndLang.h"
-void TexMgr_SetTexture(TextManager*, const char*, ...);
-void TexMgr_SetPos(TextManager*, float, float);
 #include "game/BootDispatcher.h"
 int GetCoinMilage(PlayerData *);
-void* GetInputManager();
-void InputMgr_GetPlayer(void*, int);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 #include "game/SpriteGroupCreate.h"
 
 
 void SpriteHandle_DrawAllLayersThunk2();
-void SetCourseScene3D(void*); void LObjList_ApplyForCObj(void*);
-void KartDriver_RenderTimed(void*,int,int);
-
-void* TextRenderer_GetInstance(); void TextRenderer_Draw(void*,void*,int); void SpriteHandle_DrawOnce(void*,int);
+int LObjList_ApplyForCObj(struct LObjList *);
+void KartDriver_RenderTimed(KartDriver*,int,int);
 
 
-void KartMovement_ResetOnGoal(void*); void* KartDriver_Dtor(void*,short);
 
-void MemoryManager_TimedFree(void*); void ReleaseResource(int);
+void KartMovement_ResetOnGoal(KartDriver*); void* KartDriver_Dtor(KartDriver*,short);
+
+void MemoryManager_TimedFree(void*); int ReleaseResource(int);
 }
 static inline InputState* input() { return SINGLETON_INSTANCE(g_pInputState); }
-static inline int indexed_value(const int* table, unsigned int index) { return table[index]; }
-static inline void copy_position(FKVec* destination, const FKVec* source) { *destination = *source; }
+static inline void copy_position(Vec* destination, const Vec* source) { *destination = *source; }
 static inline void ApplyFlowInput(clFlowKart* self, InputState* state) { self->selection += state->dir; }
 struct FKParams { int v[5]; };
 
@@ -151,11 +147,10 @@ short g_kartSelectCharaSprites[14] = {
 
 }
 
-static void SetupDrivers(clFlowKart *self, int character);
 
 clFlowKart::clFlowKart() {
-    FKVec vector;
-    float z, zero, initialScale;
+    Vec vector;
+    float z, initialScale;
     int character;
     SetSyncTarget(15);
     PreloadResource(0x167f);
@@ -168,7 +163,6 @@ clFlowKart::clFlowKart() {
     scene = new clCamera("cone.dat");
     model = new LObjList("cone.dat", 0);
     initialScale = 20.0f;
-    zero = 0.0f;
     z = 50.0f;
     sprites[0] = 0;
     sprites[1] = 0;
@@ -178,8 +172,8 @@ clFlowKart::clFlowKart() {
     sprites[3] = 0;
     sprites[4] = 0;
     sprites[5] = 0;
-    vector.x = zero;
-    vector.y = zero;
+    vector.x = 0.0f;
+    vector.y = 0.0f;
     vector.z = z;
     CObj_LoadIntoGX(scene, &vector);
     vector.x = 0.0f;
@@ -187,7 +181,7 @@ clFlowKart::clFlowKart() {
     vector.z = 0.0f;
     CObj_ApplyViewport(scene, &vector);
     character = g_characterId;
-    SetupDrivers(this, character);
+    SetupDrivers(character);
     if (input()) {
         InputState* controller = input();
         controller->enabled = 1;
@@ -197,7 +191,7 @@ clFlowKart::clFlowKart() {
     FlowTimer_Set((-1.0f));
     FlowGuide_Open(0x1ae2);
     texture = new TextManager;
-    TexMgr_SetTexture(texture, GetTextureByIdAndLang(indexed_value(g_characterKartTextureIndex, g_characterId) + 0x95, -1));
+    TexMgr_SetTexture(texture, GetTextureByIdAndLang(g_characterKartTextureIndex[g_characterId] + 0x95, -1));
     TexMgr_SetPos(texture, 80.0f, 347.0f);
     texture->advance = !isJapanese() ? (-2.0f) : (-2.5f);
     resource.resId = 0x1d5c;
@@ -431,26 +425,26 @@ int clFlowKart::HandleConfirm() {
     return result;
 }
 
-/* The two drivers' pose: a plain static helper, so it is generated (and its
+/* The two drivers' pose: an ordinary member, so it is generated (and its
  * constants pooled) between UpdateDisplay and HandleConfirm, then inlined
  * into the ctor and stripped. */
-static void SetupDrivers(clFlowKart *self, int character) {
+void clFlowKart::SetupDrivers(int character) {
     float scaling[12], rotation[12], translation[12];
 
     PSMTXScale(scaling, 0.85f, 0.85f, 0.85f);
-    copy_position(&self->position, &s_position);
-    PSMTXTrans(translation, self->position.x, self->position.y, self->position.z);
-    PSMTXIdentity(self->matrix);
-    PSMTXConcat(scaling, self->matrix, self->matrix);
+    copy_position(&this->position, &s_position);
+    PSMTXTrans(translation, this->position.x, this->position.y, this->position.z);
+    PSMTXIdentity(this->matrix);
+    PSMTXConcat(scaling, this->matrix, this->matrix);
     PSMTXRotRad(rotation, 'x', 0.17453292f);
-    PSMTXConcat(rotation, self->matrix, self->matrix);
+    PSMTXConcat(rotation, this->matrix, this->matrix);
     PSMTXRotRad(rotation, 'y', 5.5850534f);
-    PSMTXConcat(rotation, self->matrix, self->matrix);
-    PSMTXConcat(translation, self->matrix, self->matrix);
-    self->drivers[0] = new FKDriver(6, character, self->matrix, 0, 0, 0);
-    self->drivers[1] = new FKDriver(6, character, self->matrix, 0, 0, 2);
-    if (self->drivers[0]) RenderObj_ItemStateMachine_Timed(self->drivers[0], 0, 0.0f, 0.0f);
-    if (self->drivers[1]) RenderObj_ItemStateMachine_Timed(self->drivers[1], 0, 0.0f, 0.0f);
+    PSMTXConcat(rotation, this->matrix, this->matrix);
+    PSMTXConcat(translation, this->matrix, this->matrix);
+    this->drivers[0] = new KartDriver(6, character, this->matrix, 0, 0, 0);
+    this->drivers[1] = new KartDriver(6, character, this->matrix, 0, 0, 2);
+    if (this->drivers[0]) RenderObj_ItemStateMachine_Timed(this->drivers[0], 0, 0.0f, 0.0f);
+    if (this->drivers[1]) RenderObj_ItemStateMachine_Timed(this->drivers[1], 0, 0.0f, 0.0f);
 }
 
 void clFlowKart::UpdateDisplay(int kart) {

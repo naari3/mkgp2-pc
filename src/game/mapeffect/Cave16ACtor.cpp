@@ -24,12 +24,13 @@ extern "C" {
 #ifdef __MWERKS__
 extern void Object_SetColorAlphaOnly(void *, int);
 #else /* the definition's order (src/game/Object_Color.c) */
-extern void Object_SetColorAlphaOnly(void *, float a, int);
+struct clNormal3D;
+extern void Object_SetColorAlphaOnly(struct clNormal3D *, float a, int);
 #endif
-extern void Object_RenderJObjTree(void *, int);
-extern void *CObj_GetLineBufferPtr(void *);
+extern void Object_RenderJObjTree(struct clNormal3D *, int);
+#include "game/CObjLineBuffer.h"
 extern void Object_DtorWithGXSync(void *, int);
-extern void MemoryManager_TimedFree(void *);
+#include "game/MemoryManager_Alloc.h"
 
 }
 
@@ -63,14 +64,14 @@ clDKRain::~clDKRain() {
 }
 
 void clDKRain::Update() {
-    void *cam;
+    clCamera *cam;
     float *view;
     Vec3f p;
 
     cam = GetCourseScene3D();
     if (cam) {
         CObj_GetEyePosition(cam, &p);
-        view = CObj_GetViewMatrix_Cached(cam);
+        view = CObj_GetViewMatrix_Cached(cam)[0];
         p.x = 30.0f * view[2] + p.x;
         p.y = 30.0f * view[6] + p.y;
         p.z = 30.0f * view[10] + p.z;
@@ -85,7 +86,7 @@ void clDKRain::Update() {
                 SoundMgr_PlaySE(0x3A);
             }
             SoundMgr_SetVolume(0x3A, 0x64);
-            model->Update((CameraFrustum *)CObj_GetLineBufferPtr(cam), (float (*)[4])view);
+            model->Update(CObj_GetLineBufferPtr(cam), (float (*)[4])view);
         }
     }
     if (archive) {

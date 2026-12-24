@@ -12,9 +12,9 @@
      Vec root, joint;
      Mtx44_GetTranslation_RowMajor(&root, KartDriver_GetKartRootMtx(state->target));
      if (FinalLapCoinJump_CheckActiveForObject(state->target)) item->sprite.animated = 0;
-@@ -97,7 +100,7 @@ void MukadeItem_Tick_HeldAndHoming_3839(ItemObject *item, ItemWorkCommon *state)
+@@ -96,7 +99,7 @@ void MukadeItem_Tick_HeldAndHoming_3839(ItemObject *item, ItemWorkCommon *state)
              state->u18.lift += state->u1C.gravity;
-             if (state->u18.lift <= zero) state->u18.lift = zero;
+             if (state->u18.lift <= 0.0f) state->u18.lift = 0.0f;
          }
 -        heights = *(const struct Heights *)g_mukadeHeadHeights;
 +        __builtin_memcpy(heights.values, g_mukadeHeadHeights, sizeof heights.values);

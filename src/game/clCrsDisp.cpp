@@ -94,11 +94,6 @@ clCrsDisp::clCrsDisp(int unused, int layer_)
     }
 }
 
-/* fakematch (pragma): opt_common_subs off only around this function; the target
- * does not come out without it. natural: the same code without the pragma.
- * Retried 12-23 with the auto_ptr members: still one register off throughout. */
-#pragma push
-#pragma opt_common_subs off
 clCrsDisp::~clCrsDisp() {
     for (int i = 0; i < 11; i++) {
         SpriteHandle_Destroy(sprites[i]);
@@ -120,7 +115,6 @@ clCrsDisp::~clCrsDisp() {
         ReleaseResource(j + 0xBCD);
     }
 }
-#pragma pop
 
 extern "C" clCrsDisp *clCrsDisp_Create(int unused, int layer) {
     return new clCrsDisp(unused, layer);
@@ -395,11 +389,10 @@ void clCrsDisp::Update() {
         SpriteHandle_SetScale(sprites[i], z, z);
         SpriteHandle_RecomputeCull(sprites[i]);
     }
-    float k = 0.7f;
     for (int i = 3; i < 11; i++) {
         float s;
         if (others[i - 3] == 1) {
-            s = k * zoom->Value();
+            s = 0.7f * zoom->Value();
         } else {
             s = zoom->Value();
         }
@@ -418,7 +411,7 @@ void clCrsDisp::Start(int n) {
 }
 
 extern "C" {
-const float clCrsDisp_rodata_803C4BF8[3][2] = {
+const float g_crsDispPosByMode[3][2] = {
     { 561.0f, 2.6e+02f },
     { 561.0f, 2.6e+02f },
     { 561.0f, 2.6e+02f }

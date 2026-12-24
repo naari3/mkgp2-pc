@@ -1,8 +1,12 @@
-#pragma push
 /* TextManager's out-of-line constructor (TextManager::TextManager) is not emitted here. */
 #define TEXTMANAGER_EXTERN_CTOR
 /* Its tables leave Finish/Update/Draw pure (null slots). */
 #define CLYTASK_EMIT_VTABLES
+/* The counters with the header's inline destructors: the unit constructs
+ * them and so carries weak copies of their tables. The linker keeps another
+ * unit's; the type names ("clFloatCounter", "clCounterInterface",
+ * "clIntCounter") stay behind in this unit's .rodata. */
+#define CLCOUNTERS_INLINE_DTORS
 #include "game/types/clMnYesNo.h"
 #include "game/TextRenderer_Draw.h"
 /* The window's default position and the two button offset pairs: named
@@ -10,16 +14,8 @@
 const YesNoPos lbl_806DAAF8 = { 314.0f, 242.0f };
 const float lbl_806DAB00[2] = { 10.0f, 0.0f };
 const float lbl_806DAB08[2] = { 10.0f, 0.0f };
+#include "game/shared_param_table.h"
 extern "C" {
-extern const int clMnSelYes_DrawCredits_rodata_803C25A8[42]  = {
-    96, 255, 0, 200, 64, 0, 0, 96,
-    255, 0, 96, 255, 0, 96, 255, 0,
-    96, 255, 0, 96, 255, 0, 96, 255,
-    0, 96, 255, 0, 96, 255, 0, 96,
-    255, 0, 96, 255, 0, 96, 255, 0,
-    96, 255
-};
-#pragma pop
 }
 static inline clMnYesNoWindow *CastYesNoTask(clMnTaskInterface *task) {
     return dynamic_cast<clMnYesNoWindow *>(task);
@@ -66,7 +62,7 @@ extern unsigned char YesNoCursor_RTTI_806D02B8[8];
 }
 
 static inline void SpawnSpark(FlowSceneList *l, int id, int layer, float x, float y, unsigned char flag) {
-    MnTaskManager_Add(l, new clMnCdAllowDraw(id, layer, x, y, flag), 0);
+    l->Add(new clMnCdAllowDraw(id, layer, x, y, flag), 0);
 }
 
 /*
@@ -167,7 +163,6 @@ static inline float TextRow(float row, float origin) {
 #include "game/CreditMgr.h"
 extern "C" {
 extern BackupData g_backupData;
-extern const int clMnSelYes_DrawCredits_rodata_803C25A8[42];
 extern const float lbl_806DAB00[2];
 extern const float lbl_806DAB08[2];
 extern const float kYesLabelOffsetX[3];
@@ -214,7 +209,6 @@ static inline void DrawBackground(clMnSelYes *button) {
  */
 
 extern "C" {
-extern const int clMnSelYes_DrawCredits_rodata_803C25A8[42];
 extern const float lbl_806DAB00[2];
 extern const float lbl_806DAB08[2];
 extern const float kYesLabelOffsetX[3];
@@ -323,7 +317,7 @@ int YesNo_SetChoice(int choice) {
     if (g_yesNoTasks == 0) {
         return 0;
     }
-    clMnTaskInterface *t = MnTaskManager_Find(g_yesNoTasks, 0);
+    clMnTaskInterface *t = g_yesNoTasks->Find(0);
     if (t) {
         CastYesNoTask(t)->choice = choice;
         return 1;
@@ -335,7 +329,7 @@ unsigned char YesNo_GetPromptActive(void) {
     if (g_yesNoTasks == 0) {
         return 0;
     }
-    clMnTaskInterface *t = MnTaskManager_Find(g_yesNoTasks, 0);
+    clMnTaskInterface *t = g_yesNoTasks->Find(0);
     if (t) {
         return CastYesNoTask(t)->promptActive;
     }
@@ -348,11 +342,11 @@ int YesNo_SetPromptActive(unsigned char v) {
     if (g_yesNoTasks == 0) {
         return 0;
     }
-    clMnTaskInterface *t = MnTaskManager_Find(g_yesNoTasks, 0);
+    clMnTaskInterface *t = g_yesNoTasks->Find(0);
     if (t) {
         clMnYesNoWindow *task = CastYesNoTask(t);
         task->promptActive = v;
-        clMnSelYes *l = CastYesNoButtonL(MnTaskManager_Find(task->list.get(), 0));
+        clMnSelYes *l = CastYesNoButtonL(task->list->Find(0));
         if (l) {
             if (l->promptActive != v) {
                 SetButtonPrompt(l, v);
@@ -368,16 +362,16 @@ int YesNo_Open(int kind, unsigned char defYes) {
     if (g_yesNoTasks == 0) {
         return 0;
     }
-    MnTaskManager_Add(g_yesNoTasks, clMnYesNoWindow_Create(kind, defYes, g_yesNoLayer, 0), 0);
+    g_yesNoTasks->Add(clMnYesNoWindow_Create(kind, defYes, g_yesNoLayer, 0), 0);
     return 1;
 }
 
 int YesNo_Close(void) {
-    clMnTaskInterface *t = MnTaskManager_Find(g_yesNoTasks, 0);
+    clMnTaskInterface *t = g_yesNoTasks->Find(0);
     if (t) {
         clMnYesNoWindow *task = CastYesNoTask(t);
-        clMnSelYes *l = CastYesNoButtonL(MnTaskManager_Find(task->list.get(), 0));
-        clMnSelNo *r = CastYesNoButtonR(MnTaskManager_Find(task->list.get(), 1));
+        clMnSelYes *l = CastYesNoButtonL(task->list->Find(0));
+        clMnSelNo *r = CastYesNoButtonR(task->list->Find(1));
         CloseButton(l);
         CloseButton(r);
         ((clMnTaskManager *)task->list.get())->Kill(0xA);
@@ -387,7 +381,7 @@ int YesNo_Close(void) {
 }
 
 int YesNo_Finish(void) {
-    clMnTaskInterface *t = MnTaskManager_Find(g_yesNoTasks, 0);
+    clMnTaskInterface *t = g_yesNoTasks->Find(0);
     if (t) {
         t->finishState = 1;
         return 1;
@@ -396,7 +390,7 @@ int YesNo_Finish(void) {
 }
 
 int YesNo_IsOpen(void) {
-    return MnTaskManager_Find(g_yesNoTasks, 0) != 0;
+    return g_yesNoTasks->Find(0) != 0;
 }
 
 void clMnYesNoManager_Update(void) {
@@ -412,11 +406,11 @@ void clMnYesNoManager_Draw(void) {
 }
 
 void YesNo_ShowButtonText(bool show) {
-    clMnTaskInterface *t = MnTaskManager_Find(g_yesNoTasks, 0);
+    clMnTaskInterface *t = g_yesNoTasks->Find(0);
     if (t) {
         clMnYesNoWindow *task = CastYesNoTask(t);
-        clMnSelYes *l = CastYesNoButtonL(MnTaskManager_Find(task->list.get(), 0));
-        clMnSelNo *r = CastYesNoButtonR(MnTaskManager_Find(task->list.get(), 1));
+        clMnSelYes *l = CastYesNoButtonL(task->list->Find(0));
+        clMnSelNo *r = CastYesNoButtonR(task->list->Find(1));
         l->showText = show;
         r->showText = show;
     }
@@ -613,8 +607,8 @@ void clMnSelYes::DrawLabel() {
     SpriteHandle_DrawOnce(&c, lay);
 }
 
+
 void clMnSelYes::DrawCredits() {
-    const char *pool = (const char *)clMnSelYes_DrawCredits_rodata_803C25A8;
     int lay = layer;
     float oy;
     float f = -Tween_GetValue(fade.get());
@@ -662,19 +656,19 @@ void clMnSelYes::DrawCredits() {
             if (!isJapanese()) {
                 if (g_backupData.coin == 0) {
                     if (CreditMgr_GetCoinCount(0, -1) == 0) {
-                        TexMgr_SetTexture(&texts[0], pool + 0x148, credits);
+                        TexMgr_SetTexture(&texts[0], "　コインを%d枚", credits);
                     } else {
-                        TexMgr_SetTexture(&texts[0], pool + 0x158, credits);
+                        TexMgr_SetTexture(&texts[0], "　コインをあと%d枚", credits);
                     }
                 } else if (CreditMgr_GetCoinCount(0, -1) == 0) {
-                    TexMgr_SetTexture(&texts[0], pool + 0x16C, credits);
+                    TexMgr_SetTexture(&texts[0], "　%d00円", credits);
                 } else {
-                    TexMgr_SetTexture(&texts[0], pool + 0x178, credits);
+                    TexMgr_SetTexture(&texts[0], "　あと%d00円", credits);
                 }
-                TexMgr_SetTexture(&texts[1], pool + 0x188);
+                TexMgr_SetTexture(&texts[1], "　 入れてください");
             } else {
-                TexMgr_SetTexture(&texts[0], pool + 0x19C);
-                TexMgr_SetTexture(&texts[1], pool + 0x1AC, credits);
+                TexMgr_SetTexture(&texts[0], "　Please insert");
+                TexMgr_SetTexture(&texts[1], "　 %d coin(s)", credits);
             }
         } else {
             TexMgr_SetTexture(&texts[0], text0);
@@ -834,7 +828,7 @@ void clMnCdAllowDraw::Update() {
 void clMnCdAllowDraw::Draw() {}
 
 clMnCdAllow::~clMnCdAllow() {
-    MnTaskManager_KillAll(list.get());
+    list->KillAll();
     ReleaseResource(0x8A3);
 }
 
@@ -856,7 +850,7 @@ void clMnCdAllow::Update() {
         f = visible;
         py = y;
         px = x;
-        MnTaskManager_Add(l, new clMnCdAllowDraw(id, lay, px, py, f), 0);
+        l->Add(new clMnCdAllowDraw(id, lay, px, py, f), 0);
     }
     list->Update();
     timer->Step();
@@ -873,14 +867,14 @@ clMnYesNoWindow::clMnYesNoWindow(int kind_, unsigned char defYes, int layer_, in
     : clMnTaskInterface(id), list(new clMnTaskManager), layer(layer_), kind(kind_), choice(defYes ? 0 : 1), promptActive(0) {
     {
         FlowSceneList *l = list.get();
-        MnTaskManager_Add(l, new clMnSelYes(kind_, layer_), 0);
+        l->Add(new clMnSelYes(kind_, layer_), 0);
     }
     {
         FlowSceneList *l = list.get();
-        MnTaskManager_Add(l, new clMnSelNo(kind_, layer_), 0);
+        l->Add(new clMnSelNo(kind_, layer_), 0);
     }
     {
-        clMnYesNoInterface *b = CastYesNoButton(MnTaskManager_Find(list.get(), 0));
+        clMnYesNoInterface *b = CastYesNoButton(list->Find(0));
         if (b) {
             if (kind_ == 0xD) {
                 b->x = 216.0f;
@@ -893,7 +887,7 @@ clMnYesNoWindow::clMnYesNoWindow(int kind_, unsigned char defYes, int layer_, in
         }
     }
     {
-        clMnYesNoInterface *b = CastYesNoButton(MnTaskManager_Find(list.get(), 1));
+        clMnYesNoInterface *b = CastYesNoButton(list->Find(1));
         if (b) {
             if (kind_ == 0xD) {
                 b->x = 442.0f;
@@ -907,9 +901,9 @@ clMnYesNoWindow::clMnYesNoWindow(int kind_, unsigned char defYes, int layer_, in
     }
     {
         FlowSceneList *l = list.get();
-        MnTaskManager_Add(l, new clMnCdAllow(layer_), 0x14);
+        l->Add(new clMnCdAllow(layer_), 0x14);
     }
-    clMnTaskInterface *c = MnTaskManager_Find(list.get(), 0xA);
+    clMnTaskInterface *c = list->Find(0xA);
     if (c) {
         bool v = choice == 0;
         CastYesNoCursor(c)->visible = v;
@@ -936,7 +930,13 @@ static void SetButtonPrompt(clMnSelYes *l, unsigned char v) {
 clMnYesNoWindow::~clMnYesNoWindow() {}
 
 /* fakematch (pragma): YesNo_Open calls this, the deferred inliner would inline it.
- * natural: no pragma; the joined unit then inlines the call (YesNo_Open 0x94 bytes). */
+ * natural: no pragma; the joined unit then inlines the call (YesNo_Open 0x94 bytes).
+ * Tried 12-24: with the constructor declared `inline` (too large to
+ * expand) this function is no longer expanded in YesNo_Open and no pragma
+ * is needed, but the constructor is then written right behind this
+ * function, ahead of the destructor and SetButtonPrompt, and its literals
+ * move ahead of SetButtonPrompt's. Under -inline deferred,noauto the unit
+ * is 0x438 bytes short (other expansions are lost). */
 #pragma push
 #pragma auto_inline off
 extern "C" clMnYesNoWindow *clMnYesNoWindow_Create(int kind, unsigned char defYes, int layer, int id) {
@@ -949,21 +949,21 @@ void clMnYesNoWindow::Finish() {
 }
 
 void clMnYesNoWindow::Update() {
-    clMnTaskInterface *t0 = MnTaskManager_Find(list.get(), 0);
+    clMnTaskInterface *t0 = list->Find(0);
     clMnSelYes *l = CastYesNoButtonL(t0);
-    clMnTaskInterface *t1 = MnTaskManager_Find(list.get(), 1);
+    clMnTaskInterface *t1 = list->Find(1);
     clMnSelNo *r = CastYesNoButtonR(t1);
     int sel = choice;
     if (l && r) {
         YESNO_SET_SELECTED(l, sel == 0);
         YESNO_SET_SELECTED(r, sel != 0);
     }
-    clMnTaskInterface *c = MnTaskManager_Find(list.get(), 0xA);
+    clMnTaskInterface *c = list->Find(0xA);
     if (c) {
         clMnCdAllow *cur = CastYesNoCursor(c);
         cur->visible = sel == 0;
     }
-    if (list->entries.count <= 0) {
+    if (list->Count() <= 0) {
         finishState = 1;
     }
     list->Update();
@@ -973,20 +973,3 @@ void clMnYesNoWindow::Draw() {
     list->Draw();
 }
 
-/* Uncalled pool-order member, as clLineManager::PrintLines (layout fakematch).
- * These are the original selector formats and inline helper RTTI names. */
-void clMnYesNoWindow::PrintPoolStrings() {
-    DebugPrintf("　コインを%d枚");
-    DebugPrintf("　コインをあと%d枚");
-    DebugPrintf("　%d00円");
-    DebugPrintf("　あと%d00円");
-    DebugPrintf("　 入れてください");
-    DebugPrintf("　Please insert");
-    DebugPrintf("　 %d coin(s)");
-    DebugPrintf("clMnYesNoManager::free()\n");
-    DebugPrintf("clMnYesNoManager::load()\n");
-    DebugPrintf("clFloatCounter");
-    DebugPrintf("clCounterInterface");
-    DebugPrintf("clIntCounter");
-    DebugPrintf("clYTaskManager<clMnTaskInterface>");
-}

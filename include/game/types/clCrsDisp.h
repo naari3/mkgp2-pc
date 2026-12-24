@@ -25,32 +25,23 @@ struct PathManager;
 #include "game/types/MapInfo.h"
 
 extern "C" {
-extern const float clCrsDisp_rodata_803C4BF8[3][2];
+extern const float g_crsDispPosByMode[3][2];
 extern const MapInfo kCourseMapInfo[][3];
-extern int g_countdownPhase;
-extern int g_gameMode;
-extern int g_cupId;
-extern int g_longRoundFlag;
-void PreloadResource(int res);
-void ReleaseResource(int res);
+unsigned char PreloadResource(int res);
+int ReleaseResource(int res);
 void SpriteHandle_GetResourceSize(int res, float *w, float *h);
-int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
-void SpriteHandle_Destroy(int sprite);
-void SpriteHandle_SetActiveFlag(int sprite, int active);
-void SpriteHandle_RecomputeCull(int sprite);
+#include "game/SpriteHandle.h"
 void SpriteHandle_SetCornerAlpha(int sprite, unsigned char a);
 void SpriteLayer_SetResource(int sprite, int res);
-void SpriteHandle_SetPos(int sprite, float x, float y);
-void SpriteHandle_SetScale(int sprite, float sx, float sy);
 void SpriteHandle_SetRot(int sprite, float s);
-int GetDisplayBufferIndex(void);
+#include "game/clGame.h"
 PathEntry *PathManager_GetEntrySubStruct(PathManager *pm, int i);
-float *KartDriver_GetKartRootMtx(KartDriver *kart);
+#include "game/KartItem.h"
 }
 
 static inline int CupIndex() {
-    int cup = g_cupId;
-    if (cup >= 9) {
+    int cup;
+    if ((cup = g_cupId) >= 9) {
         cup -= 8;
     }
     return cup;
@@ -87,8 +78,8 @@ struct clCrsDisp : clCDispInterface {
         } else if (g_gameMode == GAMEMODE_VS) {
             m = 2;
         }
-        x = clCrsDisp_rodata_803C4BF8[m][0];
-        y = clCrsDisp_rodata_803C4BF8[m][1];
+        x = g_crsDispPosByMode[m][0];
+        y = g_crsDispPosByMode[m][1];
         scale = 0.0f;
         float w, h;
         SpriteHandle_GetResourceSize(resId, &w, &h);

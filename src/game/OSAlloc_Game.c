@@ -45,7 +45,7 @@ typedef struct HeapDesc {
 #define HEADERSIZE ROUND_UP(sizeof(Cell))
 #define MINOBJSIZE (HEADERSIZE + ALIGNMENT)
 
-extern void *g_texPaletteTotalLoadedSize; /* TEXPalette total loaded size */
+extern unsigned int g_texPaletteTotalLoadedSize; /* TEXPalette total loaded size */
 extern HeapDesc *HeapArray;
 extern int NumHeaps;
 extern void *ArenaStart;
@@ -62,7 +62,7 @@ volatile int __OSCurrHeap = -1;
 #define ASSERTREPORT(line, msg, cond) \
     if (!(cond)) { DebugPrintf(strings + (msg), line); return -1; }
 
-void *TEXPalette_GetTotalLoadedSize(void)
+unsigned int TEXPalette_GetTotalLoadedSize(void)
 {
     return g_texPaletteTotalLoadedSize;
 }
@@ -86,7 +86,6 @@ void MemoryHeap_GetStats(int heap, long *total, long *largest, long *count)
     *count = n;
 }
 
-#pragma exceptions on
 long OSCheckHeap(int heap)
 {
     HeapDesc *hd;

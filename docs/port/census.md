@@ -2482,3 +2482,60 @@ dying settings among them), all alive. Not run on Windows. The Windows logs
 are explained by source reading and by the same sites dying on Linux with
 the settings named above; which settings were on the page on 2026-11-12 is
 not recorded.
+
+## 53. Third sync with upstream (2026-12-24, daily run)
+
+Upstream `014ccf8ae`, 897 commits after section 49's (941 files: units
+joined into `ContinueScene.cpp`, `Item.c`, `clEnemyParam.cpp`,
+`clRecDisp.cpp`; about twenty autodata files gone, their objects defined by
+the units that read them; three files re-indented; real `std::map` and
+`std::list` in a few units). No merge conflict.
+
+- Patches: 46 before (other work had added five since section 49), 41
+  after. Upstream took five (`upstream_requests.md`, "2026-12-24, second
+  sync"). 23 did not apply; `port/tools/patch_retarget.py` (new, the
+  scripts of the two syncs before made into a tool) merged six without
+  help, settled eight more where the patch only added lines, and left four
+  files to edit by hand: `clFlow.cpp` (re-indented: the nine port lines put
+  back one by one), `DrawEffectKartFx.c` and `GabyouItemHeld.cpp` (the
+  wrapped tables are plain arrays upstream; the port's two extra zero
+  entries are `[13]` instead of `[11]` now), `voice/RaceVoice.cpp`.
+- Link: `exported_literals.c` still wrote out the type information of
+  `clGameTimeAttack` by hand and named `GameModeBase_RTTI_806CF1A0`, which
+  is the compiler's own object upstream now and has no user on the host.
+  Removed.
+- `stub_diff.py`, "other": `cosf(float)` and `sinf(float)` under C++ names
+  (`DrawEffectSpriteFx.c`), stubs that return 0. The rule that sends such
+  names to the C library knew `cos` and `sin` only; the float forms added.
+  One new type_info stub (`clMnCardT0Interface`, a class whose virtual
+  functions have no body in the unit that casts to it): the port's cast
+  goes by the class name and does not read it.
+- The link reports 6212 objects placed where section 49 had 6862: the
+  objects of the removed autodata files are literals or unit-owned now;
+  `anchor_census.py` finds no reader left without its neighbour.
+
+Checks (Linux, 32-bit): as in section 49. Not run: Windows.
+
+The versus race of `sync_smoke.py` on the rendering executable failed four
+times in a row ("back in the attract loop without the race having ended"),
+while the executable without graphics passed seven of seven. Not the sync:
+
+- The winner was at the goal each time; the other kart was on the last lap,
+  20 to 30 path nodes short, when TIME reached zero. The game cuts TIME to
+  15 seconds when the first kart is at the goal.
+- Traces of both copies (`autodrive trace`): each copy steps its own kart
+  once per frame of its own, and under the software renderer the two do not
+  get the same number of frames. Per second of the race clock (60 steps of
+  the host) the client made 49 frames in the failed run, 57 to 59 in runs
+  that passed. Both processes had a full processor each; which copy gets
+  fewer frames differs from run to run.
+- The executable built from main before the sync, run alone, failed the
+  same way (client 29 seconds behind in the second lap). Both builds side
+  by side on the same machine, four processes, both passed.
+
+So the test was asking for something the machine decides. It now tells the
+two cases apart (`out_of_time` in `sync_smoke.py`): a race that is over
+with one kart at the goal, TIME at zero and every other kart on the lap the
+winner finished passes, with a note; a kart whose laps were not counted
+(the fault of 2026-12-22, `cabinet_link.md`, "the part of the course") still fails. Open, not looked into: why the copies of
+one executable on one machine get different frame counts at all.

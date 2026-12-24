@@ -1,4 +1,10 @@
 #include "game/types/WeatherSystem.h"
+#include "game/types/clItemBoxManager.h"
+#include "game/clItemBoxManager.h"
+#include "game/WarpZoneQuery.h"
+#include "game/RaceContext.h"
+#include "game/LakituStart.h"
+#include "game/types/RaceContextSlot.h"
 #include "game/GameIds.h"
 #include "game/Scene3D.h"
 #include "game/KartItem.h"
@@ -8,7 +14,6 @@
 #include "game/HudManager.h"
 #include "game/types/clDrawManager.h"
 #include "game/types/clScreenEffect.h"
-extern VObj *g_itemBoxManager;
 extern "C" {
 #include "game/HudPartMask.h"
 /* Exact asm_fn implementation for the remaining RivalRun unit members. */
@@ -41,13 +46,13 @@ class clCarObject;
 struct RIRival {
     RIRivalInfo *info;         /* 0x00 */
     clCarObject *car;          /* 0x04 */
-    RRVec3 pos;                /* 0x08 */
+    Vec pos;                /* 0x08 */
     PathManager *path;         /* 0x14 */
     int pathSlot;              /* 0x18 */
     int raceSlot;              /* 0x1C */
     RRPathFollower *follower;  /* 0x20 */
     int laneCooldown;          /* 0x24 */
-    RRVec3 aim;                /* 0x28 */
+    Vec aim;                /* 0x28 */
     int driftDir;              /* 0x34 */
     unsigned char fast;        /* 0x38 */
     int holdFrames;            /* 0x3C */
@@ -55,7 +60,7 @@ struct RIRival {
     int item;                  /* 0x44 */
     int aimFrames;             /* 0x48 */
     float accelScale;          /* 0x4C */
-    void *render;              /* 0x50: the player's kart */
+    KartDriver *render;        /* 0x50: the player's kart */
     RIRival(PathManager *path, int startSlot, void *course);
     void Update();
     void Tactics();
@@ -627,14 +632,14 @@ extern const float g_rivalRoute2b[684] = {
     5244.836f, -4410.186f, -199.0002f, 5243.756f
 };
 typedef struct RRPathRoute {
-    RRVec3 *pts;
+    Vec *pts;
     int count;
 } RRPathRoute;
 /* Per lane: the two routes (points, point count) RRPathFollower follows. */
 extern const RRPathRoute g_rivalRoutes[3][2] = {
-    { { (RRVec3 *)g_rivalRoute0a, 207 }, { (RRVec3 *)g_rivalRoute0b, 319 } },
-    { { (RRVec3 *)g_rivalRoute1a, 191 }, { (RRVec3 *)g_rivalRoute1b, 255 } },
-    { { (RRVec3 *)g_rivalRoute2a, 185 }, { (RRVec3 *)g_rivalRoute2b, 228 } },
+    { { (Vec *)g_rivalRoute0a, 207 }, { (Vec *)g_rivalRoute0b, 319 } },
+    { { (Vec *)g_rivalRoute1a, 191 }, { (Vec *)g_rivalRoute1b, 255 } },
+    { { (Vec *)g_rivalRoute2a, 185 }, { (Vec *)g_rivalRoute2b, 228 } },
 };
 /* RIRival::Update tuning (.sdata, ahead of the RTTI records) */
 float g_rivalAiSteerGain = 5.0f;
@@ -660,11 +665,9 @@ extern const char g_lakituStartFile[] = "jyugemu_start.dat";
 #include "game/CourseEnvironment.h"
 extern void DrawEffect_TickAndCull();
 #include "game/car.h"
-extern void Object_RenderJObjIfWithinRange(void *);
-extern void TransitionEffect_RenderPass(void *, int);
+#include "game/TransitionEffect.h"
 #include "game/TransparentDraw.h"
 #include "game/clDrawManager.h"
-extern void clItemBoxManager_Draw(void *);
 extern void HSD_StateInvalidate(int);
 
 /* --- extern decls: sda21-referenced data --- */
@@ -719,33 +722,26 @@ extern "C" {
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
 #include "game/ChallengeGoalCamera.h"
-extern void *GetInputManager(void);
-extern void *InputMgr_GetPlayer(void *mgr, int idx);
-extern void ItemObjectManager_PerFrameUpdate(void *);
-#include "game/LakituStart.h"
-extern int NokoNokoChallenge_CalcResultText(void *self, int success, int arg);
-extern int *NokoNokoChallenge_GetCoinDivisor(void);
-extern unsigned char NokoNokoChallenge_HandleBrakeInput(void *self, unsigned char brake);
-extern void NokoNokoChallenge_SaveResult(void *, int, int);
-extern int NokoNokoChallenge_TransitionToResult(void *self);
-extern void PathManager_UpdateAll(void *);
+struct InputManager;
+extern struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
+#include "game/MiniGame.h"
+extern void PathManager_UpdateAll(PathManager *);
 #include "game/CoinMilage.h"
 #include "game/TransitionEffect.h"
 #ifdef __MWERKS__
-extern void VfxSlotMgr_Update(RRVec3 a, RRVec3 b);
+extern void VfxSlotMgr_Update(Vec a, Vec b);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void VfxSlotMgr_Update(RRVec3 *, RRVec3 *);
-static inline void VfxSlotMgr_Update_ByValue(RRVec3 a, RRVec3 b) { VfxSlotMgr_Update(&a, &b); }
+extern void VfxSlotMgr_Update(Vec *, Vec *);
+static inline void VfxSlotMgr_Update_ByValue(Vec a, Vec b) { VfxSlotMgr_Update(&a, &b); }
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
-extern void clItemBoxManager_Update(void *);
 
 /* --- extern decls: sda21-referenced data --- */
 #include "game/clGame.h"
 #include "game/types/KartModelFiles.h"
 extern float g_raceTimeRemaining;
-extern WeatherSystem *g_weatherSystem;
 
 /* --- extern decls: large-data refs (@ha/@l pairs) --- */
 /* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
@@ -778,7 +774,7 @@ int clCGameRB::Update()
     }
     ItemObjectManager_PerFrameUpdate(GetRaceContextPtr());
     {
-    unsigned char flag;
+    bool flag;
     clInputInterface *input = (clInputInterface *)InputMgr_GetPlayer(GetInputManager(), 0);
     if (g_raceEnded != 1) {
         float accelerator;
@@ -789,20 +785,20 @@ int clCGameRB::Update()
             accelerator = 0.8f;
         }
         brake = input->GetBrake();
-        flag = 0;
+        flag = false;
         if (IsIdleInput(accelerator, brake) && IsRaceStarted()) {
-            flag = 1;
+            flag = true;
         }
-        if (NokoNokoChallenge_HandleBrakeInput(this, flag) == 1) {
+        if (HandleBrakeInput(flag) == 1) {
             accelerator = 1.0f;
         }
         car->ApplyInput(input->GetSteering(), accelerator, brake, IsRaceStarted());
-        CarObject_FrameUpdate(car, 0);
+        car->FrameUpdate(0);
         car->UpdateCamera(scene, 0);
     } else {
         car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
         car->SetSpeedScale(0.5f);
-        CarObject_FrameUpdate(car, 0);
+        car->FrameUpdate(0);
         ChallengeGoalCamera_Update(goalCamera, scene, KartDriver_GetKartRootMtx(car->GetDriver()));
     }
     }
@@ -814,7 +810,7 @@ int clCGameRB::Update()
     CObj_GetEyePosition(scene, g_rivalRunCamEye);
     CObj_GetInterest(scene, g_rivalRunCamInterest);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(*(RRVec3 *)g_rivalRunCamEye, *(RRVec3 *)g_rivalRunCamInterest);
+    VfxSlotMgr_Update(*(Vec *)g_rivalRunCamEye, *(Vec *)g_rivalRunCamInterest);
     if (IsRaceStarted() && finished == 0 && g_raceTimeRemaining >= 0.0f) {
         mine = car->GetDriver()->lap;
         rival = this->rival->car->GetDriver()->lap;
@@ -841,19 +837,19 @@ int clCGameRB::Update()
     if (finished) {
         if (resultFrames == 0) {
             if (won) {
-                SetCoinCount(*NokoNokoChallenge_GetCoinDivisor());
-                hud->ShowChallengeResult(1, NokoNokoChallenge_CalcResultText(this, 1, 0), 15);
+                SetCoinCount(NokoNokoChallenge_GetCoinDivisor()->divisor);
+                hud->ShowChallengeResult(1, CalcResultText(1, 0), 15);
                 WeatherSystem_OnFinish(1);
             } else {
                 SetCoinCount(0);
-                hud->ShowChallengeResult(0, NokoNokoChallenge_CalcResultText(this, 0, 0), 0);
+                hud->ShowChallengeResult(0, CalcResultText(0, 0), 0);
                 WeatherSystem_OnFinish(0);
             }
-            NokoNokoChallenge_SaveResult(this, won ? 15 : 0, won);
+            SaveResult(won ? 15 : 0, won);
             g_raceEnded = 1;
             g_lakituStartAnimDone = 0;
         } else if (hud->ResultOverlayDone()) {
-            return NokoNokoChallenge_TransitionToResult(this);
+            return TransitionToResult();
         }
         resultFrames++;
     }
@@ -878,11 +874,9 @@ extern "C" {
 #endif
 #include "game/ItemEffectBus.h"
 #include "game/StrPcbDevice.h"
-extern float Vec3_Dot(const RRVec3 *a, const RRVec3 *b);
-extern void Vec3_Normalize(const RRVec3 *v, RRVec3 *out);
-extern void Vec3_Subtract(const RRVec3 *a, const RRVec3 *b, RRVec3 *out);
-extern void *WarpDashMgr_GetInstance(int create);
-extern int WarpZone_FindContaining(void *mgr, float x, float y, float z);
+extern float Vec3_Dot(const Vec *a, const Vec *b);
+extern void Vec3_Normalize(const Vec *v, Vec *out);
+extern void Vec3_Subtract(const Vec *a, const Vec *b, Vec *out);
 
 /* The g_rivalAi* tuning floats are defined above (C++ linkage). */
 
@@ -897,9 +891,9 @@ extern "C++" void RIRival::Update() {
     float speed;
     float side;
     float t;
-    RRVec3 toAim;
-    RRVec3 fwd;
-    RRVec3 right;
+    Vec toAim;
+    Vec fwd;
+    Vec right;
 
     accel = steer = 0.0f;
 
@@ -967,7 +961,7 @@ extern "C++" void RIRival::Update() {
     } else {
         this->car->ApplyInput(steer, accel, 0.0f, IsRaceStarted());
     }
-    CarObject_FrameUpdate(this->car, 0);
+    this->car->FrameUpdate(0);
     ItemEffectBus_OrMask(this->car->GetDriver()->itemBus, 0x0080000000000000ULL);
     this->pos.x = mtx[3];
     this->pos.y = mtx[7];
@@ -991,7 +985,7 @@ extern "C++" void RIRival::Update() {
 /* --- extern decls: branch callees (bl/b targets) --- */
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
-extern float PSVECSquareMag(const RRVec3 *v);
+extern float PSVECSquareMag(const Vec *v);
 
 /* --- extern decls: sda21-referenced data --- */
 
@@ -1000,7 +994,7 @@ extern float PSVECSquareMag(const RRVec3 *v);
 /* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
 
 /* --- function index (1 fns, .text 0x80135EFC..0x80136148) ---
- * [  0] 0x80135EFC size:0x24C   global Update__14RRPathFollowerFPC6RRVec3
+ * [  0] 0x80135EFC size:0x24C   global Update__14RRPathFollowerFPC3Vec
  */
 
 /* --- forward decls --- */
@@ -1023,7 +1017,7 @@ static inline const RRPathRoute *RR_Routes(int lane) {
  * a parameter so the caller can write `dist = K` inside the argument
  * (`lfs f31,K; fmr f27,f31`). The natural code is two RR_FindNearest calls
  * after `dist = K;`. */
-static inline int RR_FindNearest2(RRVec3 *pts, int count, const RRVec3 *pos, float init) {
+static inline int RR_FindNearest2(Vec *pts, int count, const Vec *pos, float init) {
     int best;
     int i;
     float bestDist;
@@ -1035,7 +1029,7 @@ static inline int RR_FindNearest2(RRVec3 *pts, int count, const RRVec3 *pos, flo
     py = pos->y;
     pz = pos->z;
     for (i = 0; i < count; i++) {
-        RRVec3 d;
+        Vec d;
         float m;
         d.x = pts[i].x - px;
         d.y = pts[i].y - py;
@@ -1049,7 +1043,7 @@ static inline int RR_FindNearest2(RRVec3 *pts, int count, const RRVec3 *pos, flo
     return best;
 }
 
-static inline int RR_FindNearest3(RRVec3 *pts, int count, const RRVec3 *pos, float init) {
+static inline int RR_FindNearest3(Vec *pts, int count, const Vec *pos, float init) {
     int best;
     int i;
     float pz;
@@ -1063,7 +1057,7 @@ static inline int RR_FindNearest3(RRVec3 *pts, int count, const RRVec3 *pos, flo
     py = pos->y;
     pz = pos->z;
     for (i = 0; i < count; i++) {
-        RRVec3 d;
+        Vec d;
         float m;
         d.x = pts[i].x - px;
         d.y = pts[i].y - py;
@@ -1077,8 +1071,8 @@ static inline int RR_FindNearest3(RRVec3 *pts, int count, const RRVec3 *pos, flo
     return best;
 }
 
-static inline int RR_FindNearest(RRVec3 *pts, int count, const RRVec3 *pos) {
-    RRVec3 *p;
+static inline int RR_FindNearest(Vec *pts, int count, const Vec *pos) {
+    Vec *p;
     int best;
     int i;
     float bestDist;
@@ -1090,7 +1084,7 @@ static inline int RR_FindNearest(RRVec3 *pts, int count, const RRVec3 *pos) {
     py = pos->y;
     pz = pos->z;
     for (i = 0, p = pts; i < count; p++, i++) {
-        RRVec3 d;
+        Vec d;
         float m;
         d.x = p->x - px;
         d.y = p->y - py;
@@ -1104,42 +1098,35 @@ static inline int RR_FindNearest(RRVec3 *pts, int count, const RRVec3 *pos) {
     return best;
 }
 
-/* These two zero/150 loads and RIRival's zero stay reads of the pool
- * labels: as literals MWCC schedules the loads earlier, so the pool stays
- * in autodata (sdata2_806D7380.c). */
+/* RIRival's constructor still reads the pool's zero through its label (see
+ * the mark there), so the pool stays in autodata (sdata2_806D7380.c). */
 extern const float lbl_806D738C;
-extern unsigned int lbl_806D73A0;
 
-static inline void RR_Follow(RRPathFollower *pf, RRVec3 *pts, int last, const RRVec3 *pos, RRVec3 *relp) {
-    float px;
-    float zero;
-    float pz;
-    float one;
-
-    px = pos->x;
-    zero = lbl_806D738C;
-    pz = pos->z;
-    one = *(const float *)&lbl_806D73A0;
+static inline void RR_Follow(RRPathFollower *pf, Vec *pts, int last, const Vec *pos, Vec *relp) {
+    /* The position and the two constants are read inside the loop: the
+     * compiler moves all four in front of it, in the target's order (x,
+     * 0.0f, z, 150.0f). Locals for them in front of the loop come out as
+     * x, z and then the constants, in other registers. */
     for (;;) {
         float dot;
         pf->target.x = pts[pf->seg].x;
-        pf->target.y = zero;
+        pf->target.y = 0.0f;
         pf->target.z = pts[pf->seg].z;
         if (pf->seg == last) {
-            RRVec3 *c = &pts[pf->seg];
+            Vec *c = &pts[pf->seg];
             pf->dir.x = c[0].x - c[-1].x;
-            pf->dir.y = zero;
+            pf->dir.y = 0.0f;
             pf->dir.z = c[0].z - c[-1].z;
         } else {
-            RRVec3 *c = &pts[pf->seg];
+            Vec *c = &pts[pf->seg];
             pf->dir.x = c[1].x - c[0].x;
-            pf->dir.y = zero;
+            pf->dir.y = 0.0f;
             pf->dir.z = c[1].z - c[0].z;
         }
         Vec3_Normalize(&pf->dir, &pf->dir);
-        relp->x = pf->target.x - px;
-        relp->y = zero;
-        relp->z = pf->target.z - pz;
+        relp->x = pf->target.x - pos->x;
+        relp->y = 0.0f;
+        relp->z = pf->target.z - pos->z;
         dot = Vec3_Dot(relp, &pf->dir);
         if (pf->seg == last) {
             if (dot < pf->endDist) {
@@ -1149,7 +1136,7 @@ static inline void RR_Follow(RRPathFollower *pf, RRVec3 *pts, int last, const RR
             }
             return;
         }
-        if (dot < one) {
+        if (dot < 150.0f) {
             pf->seg++;
         } else {
             return;
@@ -1157,10 +1144,10 @@ static inline void RR_Follow(RRPathFollower *pf, RRVec3 *pts, int last, const RR
     }
 }
 
-extern "C++" void RRPathFollower::Update(const RRVec3 *pos) {
-    RRVec3 *pts = RR_Routes(this->lane)[this->route].pts;
+extern "C++" void RRPathFollower::Update(const Vec *pos) {
+    Vec *pts = RR_Routes(this->lane)[this->route].pts;
     int count = RR_Routes(this->lane)[this->route].count;
-    RRVec3 rel;
+    Vec rel;
 
     if (this->needsSearch) {
         this->needsSearch = 0;
@@ -1177,15 +1164,14 @@ extern "C++" void RRPathFollower::Update(const RRVec3 *pos) {
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
 extern unsigned long OSGetTick(void);
-extern char *RaceContextSlot_GetIfAlive(void *ctx, int slot);
-extern unsigned char Terrain_RaycastWall(RRVec3 *from, RRVec3 *to, RRVec3 *hit, RRVec3 *nrm);
+#include "game/Terrain.h"
 
 /* --- extern decls: sda21-referenced data --- */
 
 /* --- extern decls: large-data refs (@ha/@l pairs) --- */
 /* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
 /* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
-extern float g_randTable64[64];
+#include "game/miyazakishare/DListUtil.h"
 
 /* --- function index (1 fns, .text 0x80136148..0x801367F4) ---
  * [  0] 0x80136148 size:0x6AC   global Tactics__7RIRivalFv
@@ -1199,7 +1185,7 @@ static inline int RR_Lap(void *r) {
 }
 
 
-static inline void RivalRun_CopyVec(RRVec3 *dst, RRVec3 *src) {
+static inline void RivalRun_CopyVec(Vec *dst, Vec *src) {
     dst->x = src->x;
     dst->y = src->y;
     dst->z = src->z;
@@ -1223,14 +1209,14 @@ static inline float RivalRun_RandF(void) {
 }
 
 extern "C++" void RIRival::Tactics() {
-    RRVec3 other;
-    RRVec3 me;
-    RRVec3 side;
-    RRVec3 dir;
-    RRVec3 n;
-    RRVec3 fwd;
-    RRVec3 hit;
-    RRVec3 nrm;
+    Vec other;
+    Vec me;
+    Vec side;
+    Vec dir;
+    Vec n;
+    Vec fwd;
+    Vec hit;
+    Vec nrm;
     float *mtx;
     float dist;
     float dot;
@@ -1349,8 +1335,8 @@ extern "C++" void RIRival::Tactics() {
         }
         if (this->item != 0) {
             {
-                char *slot = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), this->raceSlot);
-                *(int *)(slot + 0x90) = 0;
+                RaceContextSlot *slot = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), this->raceSlot);
+                slot->target = 0;
             }
             if (KartMovement_EquipItem(this->car->GetDriver(), this->item)) {
                 this->aimFrames = this->info->aimFrames;
@@ -1391,7 +1377,7 @@ extern "C++" void RIRival::Tactics() {
 /* --- extern decls: branch callees (bl/b targets) --- */
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
-extern float Vec3_Magnitude(const RRVec3 *v);
+extern float Vec3_Magnitude(const Vec *v);
 
 /* --- extern decls: sda21-referenced data --- */
 
@@ -1400,16 +1386,16 @@ extern float Vec3_Magnitude(const RRVec3 *v);
 /* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
 
 /* --- function index (1 fns, .text 0x801367F4..0x80136BA8) ---
- * [  0] 0x801367F4 size:0x3B4   global CalcDistance__14RRPathFollowerFP6RRVec3P6RRVec3
+ * [  0] 0x801367F4 size:0x3B4   global CalcDistance__14RRPathFollowerFP3VecP3Vec
  */
 
 
 /* --- asm function bodies (.text order = fn address order) --- */
-extern "C++" float RRPathFollower::CalcDistance(RRVec3 *from, RRVec3 *to) {
-    RRVec3 *pts = RR_Routes(this->lane)[this->route].pts;
+extern "C++" float RRPathFollower::CalcDistance(Vec *from, Vec *to) {
+    Vec *pts = RR_Routes(this->lane)[this->route].pts;
     int count = RR_Routes(this->lane)[this->route].count;
-    RRVec3 rel;
-    RRVec3 dir;
+    Vec rel;
+    Vec dir;
     float dist;
     int a;
     int b;
@@ -1478,16 +1464,15 @@ extern void ClRomTable_PurgeAll();
 #include "game/types/PathManager.h"
 #include "game/types/clObjCollChecker.h"
 #include "game/MemoryManager_Alloc.h"
-extern void Path_ResetCursorForKart(void *, int);
-extern void RankingTable_Init(void *);
+extern void Path_ResetCursorForKart(PathManager *, int);
 #include "game/SceneDrawList.h"
 #include "game/BootDispatcher.h"
 #include "game/clRom.h"
 extern void VfxSlotMgr_Shutdown();
 
 /* --- extern decls: sda21-referenced data --- */
-extern unsigned int g_courseData;
-extern unsigned int g_objCollChecker;
+extern void *g_courseData;
+extern clObjCollChecker *g_objCollChecker;
 
 /* --- extern decls: large-data refs (@ha/@l pairs) --- */
 /* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
@@ -1596,14 +1581,10 @@ extern "C" {
 #include "game/clGameMain.h"
 #include "game/clLineManager.h"
 extern void CourseObjectManager_Init();
-extern void *MiniGame_GetCourseData(void);
-extern int MiniGame_GetTimerValue(void);
 #include "game/PreloadEffectResources.h"
 #include "game/PreloadItemResources.h"
-extern struct HSD_LObj *HSD_LObjLoadDesc(void *desc);
+#include "sysdolphin/baselib/lobj.h"
 extern void SoundChannels_ClearAll();
-#include "game/clItemBoxManager.h"
-extern void TransitionEffect_GetOrCreate();
 
 /* --- extern decls: sda21-referenced data --- */
 extern unsigned int g_totalLaps;
@@ -1614,7 +1595,6 @@ extern unsigned int g_totalLaps;
 
 /* --- native C++ ctor (same shape as clCGameWC::clCGameWC / clCGameDN::clCGameDN) --- */
 } /* extern "C" */
-void *operator new(size_t size);
 
 #include "game/types/CourseEnvironment.h"
 static inline int RIGetCC() { return (int)g_ccClass; }
@@ -1626,7 +1606,7 @@ static inline int RIGetChara() { return (int)g_characterId; }
 #include "game/types/WeatherSystem.h"
 
 clCGameRB::clCGameRB() {
-    RRVec3 pos;
+    Vec pos;
     float camA, camB;
     void *course;
     float *mtx;
@@ -1647,7 +1627,7 @@ clCGameRB::clCGameRB() {
     finished = 0;
     won = 0;
     resultFrames = 0;
-    course = MiniGame_GetCourseData();
+    course = (void *)MiniGame_GetCourseData();
     DrawManager_GetOrCreate();
     SetResourceLoadingFlag(0);
     DMAChannelManager_Init();
@@ -1665,7 +1645,7 @@ clCGameRB::clCGameRB() {
     ProcessSystemTick(0);
     RankingTable_Init(GetRaceContextPtr());
     g_pcbSlotMode = 0;
-    SoundDriver_GetOrCreate(0);
+    clItemBoxManager_GetOrCreate(0);
     g_kartStartSlot = 0;
     GetStartPosition(0, &pos.x, &pos.y, &pos.z);
     car = new clCarObject(GetDisplayBufferIndex(), RIGetChara(), pos.x, pos.z, GetCourseStartYaw(), RIGetCC(), 0, 1, -1, 0, 0);
@@ -1679,7 +1659,7 @@ clCGameRB::clCGameRB() {
     mtx = car->GetTransformMatrix();
     participants = new PathManager(CourseData_GetDefaultPathKey_Safe(), car, car->GetDriver(), &mtx[12], &mtx[13], &mtx[14]);
     collision = new clObjCollChecker;
-    *(clObjCollChecker **)&g_objCollChecker = collision;
+    g_objCollChecker = collision;
     rival = new RIRival(participants, 1, course);
     rival->render = car->GetDriver();
     lakitu = new LakituStart(g_lakituStartFile, 0, 0.0f, 0.0f, 0.0f);
@@ -1745,8 +1725,8 @@ RIRival::RIRival(PathManager *p, int startSlot, void *course) {
     accelScale = 0.0f;
     render = 0;
     for (i = 0; i < 0x80; i++) {
-        char *slot = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), i);
-        if (slot != 0 && *(void **)(slot + 0xB4) == car->GetDriver()) {
+        RaceContextSlot *slot = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), i);
+        if (slot != 0 && slot->ownerKart == car->GetDriver()) {
             raceSlot = i;
             break;
         }
@@ -1756,7 +1736,22 @@ RIRival::RIRival(PathManager *p, int startSlot, void *course) {
          * load and store, then reads the zero constant for the comparison.
          * natural: copy the two timers and test course speed against zero.
          * Retried 2026-12-04 under GC/2.6: the natural form loads the speed
-         * after the hold store, as before. */
+         * after the hold store, as before.
+         * Measured 12-24 (mwtrace SNODE/SPICK): the hold load and the speed
+         * load are both critical with the same height, so the one that
+         * comes first in the block is issued first; the target has the hold
+         * load first and its store after the speed load. A local for the
+         * hold value, const or not, is folded into the store statement, so
+         * with the speed read ahead of it the speed load leads (6 lines),
+         * and with the speed read after it the load waits behind the store
+         * (5 lines). Wanted: a form that reads the hold value, then the
+         * speed, then stores, without the volatile read.
+         * 12-24, the zero: as a literal (`speed > 0.0f`, or `zero = 0.0f`)
+         * its load is issued before the hold store and the compare before
+         * the reload of `info` (4 lines); the target has both after. With
+         * the literal and no volatile, plain statements give hold, zero,
+         * store, ..., speed, compare; an inline taking (hold, boost) or
+         * (boost, hold) loads the speed first. */
         float zero, speed;
         int hold = *(const volatile int *)&info->holdFrames;
         speed = courseInfo->driftBoost;
@@ -1781,7 +1776,7 @@ extern "C" {
  * end distance on the same frame. Returns the follower for chained init.
  */
 
-extern "C++" RRPathFollower::RRPathFollower(const RRVec3 *pos) {
+extern "C++" RRPathFollower::RRPathFollower(const Vec *pos) {
     needsSearch = 1;
     lane = 0;
     route = 0;

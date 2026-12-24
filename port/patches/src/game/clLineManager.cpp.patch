@@ -5,7 +5,7 @@
  /* Course path-table constructor; memory-table and file loading paths. */
  #include "game/types/size_t.h"
  void *operator new(size_t);
-@@ -131,6 +132,7 @@ static inline void LoadFileData(clLineManager *self, const char *file, unsigned
+@@ -116,6 +117,7 @@ static inline void LoadFileData(clLineManager *self, const char *file, unsigned
          self->keys = AllocArray(size);
          DebugPrintf("line data load file is %s size %d\n", file, size);
          DVDLoad_ReadFileTimed(file, self->keys, size, 0, 0);
@@ -13,7 +13,7 @@
          self->SetupLines();
      }
  }
-@@ -154,6 +156,10 @@ inline unsigned char clLineManager::LoadMemory(const void *source, unsigned long
+@@ -139,6 +141,10 @@ inline unsigned char clLineManager::LoadMemory(const void *source, unsigned long
      if (!source) return 0;
      keys = AllocArray(size);
      memcpy(keys, source, size);

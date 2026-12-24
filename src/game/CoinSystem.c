@@ -1,4 +1,5 @@
 #pragma cplusplus on
+#include "game/CoinSystem.h"
 #include "game/mapeffect/WeatherSystem.h"
 #include "game/Cull_SphereInFrustum.h"
 #include "game/Scene3D.h"
@@ -7,7 +8,6 @@
 #include "game/miyazakishare/DListUtil.h"
 #include "game/voice/RaceVoice.h"
 #pragma push
-#pragma use_lmw_stmw on
 /*
  * 0x80138CE4..0x80139898: course object activation and the per-frame update/draw.
  *
@@ -32,7 +32,7 @@ int g_coinSparkDelay;
 int g_coinSparkAngleIdx;
 int g_coinSparkYIdx;
 
-HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
+#include "sysdolphin/baselib/jobj.h"
 #include "game/Mtx4x4_TransposeTo4x3.h"
 void PSVECAdd(const Vec *a, const Vec *b, Vec *ab);
 double cos(double);
@@ -204,11 +204,9 @@ typedef float Mtx[3][4];
 
 #include "game/types/RoundResult.h"
 
-extern unsigned char g_coinChallengeBonusPending[8];
+unsigned char g_coinChallengeBonusPending[8];
 #include "game/clGame.h"
 int g_coinsCollectedBySlot[4];
-extern float g_randTable64[64];
-extern float g_randTable48[48];
 
 extern void Vec3_Subtract(Vec *a, Vec *b, Vec *dst);
 extern void Vec3_Normalize(Vec *src, Vec *dst);
@@ -253,7 +251,7 @@ void CoinSystem_UpdateAll(void)
     }
 
     for (i = 0; i < 8; i++) {
-        kart = GetKartSlotKartVariant(i);
+        kart = RaceSlot_GetDriverPtr(i);
         if (kart == 0 || kart->slot < 0 || kart->slot > 3) {
             continue;
         }
@@ -639,8 +637,6 @@ extern "C" void CoinSystem_Shutdown(void)
     g_coinRowCount = 0;
 }
 
-#pragma push
-#pragma use_lmw_stmw on
 C_REGION_BEGIN
 #include "game/types/size_t.h"
 #include "game/singleton.h"
@@ -662,15 +658,15 @@ C_REGION_END
 extern "C" {
 extern clNormal3D *g_itemCoinModel, *g_marioCoinModel, *g_coinSparkleModel;
 extern int g_coinRowCount, g_coinSparkDelay, g_coinSparkAngleIdx, g_coinSparkYIdx;
-extern void *g_rankLog;
+struct clRankLog;
+extern struct clRankLog *g_rankLog;
 extern int g_coinsCollectedBySlot[4];
 #include "game/SpriteGroupCreate.h"
 CoinSpawn *GetCoinSpawnTable(void);
 unsigned char IsSpawnTableTerminator(const CoinSpawn *);
 #include "game/MemoryManager_Alloc.h"
-void HSD_JObjSetFlags(void *, unsigned int);
-void RankLog_UpdateTechnicalFlag(void *, int);
-unsigned char Terrain_GetGroundHeight(float *, float *, float *, unsigned int *);
+void RankLog_UpdateTechnicalFlag(struct clRankLog *, int);
+#include "game/Terrain.h"
 }
 static inline void CoinCleanup()
 {
@@ -678,10 +674,13 @@ static inline void CoinCleanup()
     if (g_marioCoinModel) delete g_marioCoinModel;
     if (g_coinSparkleModel) delete g_coinSparkleModel;
     if (g_coinRows) MemoryManager_Free(g_coinRows);
-    g_itemCoinModel = 0; g_marioCoinModel = 0; g_coinSparkleModel = 0;
-    g_coinRows = 0; g_coinRowCount = 0;
+    g_itemCoinModel = 0;
+    g_marioCoinModel = 0;
+    g_coinSparkleModel = 0;
+    g_coinRows = 0;
+    g_coinRowCount = 0;
 }
-static inline void *CoinRankLog()
+static inline struct clRankLog *CoinRankLog()
 {
     return SINGLETON_INSTANCE(g_rankLog);
 }
@@ -706,7 +705,7 @@ static inline void CoinFill(CoinSpawn *table, int mode)
             ((Coin *)((unsigned char *)g_coinRows + offset))->timer = 0.0f;
             ((Coin *)((unsigned char *)g_coinRows + offset))->scale = 0.0f;
             if ((cursor->flags & 1) && Terrain_GetGroundHeight(
-                &((Coin *)((unsigned char *)g_coinRows + offset))->pos.x, &height, 0, 0)) {
+                &((Coin *)((unsigned char *)g_coinRows + offset))->pos, &height, 0, 0)) {
                 ((Coin *)((unsigned char *)g_coinRows + offset))->pos.y = height;
             }
             for (k = 0; k < 5; k++) {
@@ -720,8 +719,10 @@ extern "C" int CoinSystem_Init(CoinSpawn *table, int mode)
     if (mode == 0) goto fail;
     if (!IsCardValid()) mode = 1;
     g_coinChallengeBonusPending[0] = 0;
-    g_coinsCollectedBySlot[0] = 0; g_coinsCollectedBySlot[1] = 0;
-    g_coinsCollectedBySlot[2] = 0; g_coinsCollectedBySlot[3] = 0;
+    g_coinsCollectedBySlot[0] = 0;
+    g_coinsCollectedBySlot[1] = 0;
+    g_coinsCollectedBySlot[2] = 0;
+    g_coinsCollectedBySlot[3] = 0;
     g_itemCoinModel = new clNormal3D("item_coin.dat", 1);
     g_marioCoinModel = new clNormal3D("mario_coin.dat", 1);
     g_coinSparkleModel = new clNormal3D("k_kira13.dat", 1);
@@ -741,13 +742,15 @@ extern "C" int CoinSystem_Init(CoinSpawn *table, int mode)
     }
     if (g_coinRowCount == 0) goto fail;
     {
-        void *log = CoinRankLog();
+        struct clRankLog *log = CoinRankLog();
         if (log) RankLog_UpdateTechnicalFlag(log, g_coinRowCount);
     }
     g_coinRows = (Coin *)AllocArray(g_coinRowCount * sizeof(Coin));
     if (!g_coinRows) goto fail;
     CoinFill(table, mode);
-    g_coinSparkDelay = 0; g_coinSparkAngleIdx = 0; g_coinSparkYIdx = 0;
+    g_coinSparkDelay = 0;
+    g_coinSparkAngleIdx = 0;
+    g_coinSparkYIdx = 0;
     {
         RoundResult *progress = RoundResult_GetInstance();
         progress->coinGoal = 0;
@@ -760,5 +763,4 @@ fail:
     CoinCleanup();
     return 0;
 }
-#pragma pop
 

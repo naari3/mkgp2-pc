@@ -30,7 +30,16 @@ static inline void DrawPrimarySprite(ItemAliasSprite *self) {
 }
 
 /* fakematch (register allocation): drawing a one-element range makes the
- * receiver survive the primary draw in r31. Natural: DrawPrimarySprite(this). */
+ * receiver survive the primary draw in r31. Natural: DrawPrimarySprite(this).
+ * Tried 12-24 (target: this r31, colour r30, show r29): every natural form
+ * keeps the instructions and gives this r29, with colour and show in r31 and
+ * r30 either way round. Forms: the helper on this before or after a local
+ * alias, no alias at all, the primary draw written in the body (colour
+ * shared, in its own block, show declared first or last, bool), the whole
+ * body or only the alias half in an inline taking the receiver, and the
+ * primary draw as a member of another type reached by a cast. The receiver
+ * needs to be a value made after the two locals, as the range helper's
+ * `last` is. */
 static inline ItemAliasSprite *DrawPrimarySprites(ItemAliasSprite *sprites, int count) {
     ItemAliasSprite *last = 0;
     while (count-- > 0) {
@@ -120,7 +129,6 @@ extern "C" {
 /* ---- ItemTables.c ---- */
 #pragma push
 #pragma exceptions on
-#pragma use_lmw_stmw on
 /*
  * Item table accessors @ 0x8023D6D4..0x8023DCEC, one unit: the item class
  * flag byte, the unlock grid, the resource .dat path, the localized texts
@@ -142,7 +150,7 @@ int GetCourseSectionType(int idx) {
 #include "game/types/PlayerData.h"
 /* Find a table row by the player-resolved ID. The special ID 0x24 has no row. */
 extern PlayerData g_playerData;
-extern int PlayerData_ResolveUnlockedIdByIndex(PlayerData *playerData, int index);
+#include "game/PlayerData.h"
 
 int ItemUnlockGrid_FindRow(int id)
 {
@@ -221,9 +229,9 @@ const char *Item_GetLocalizedVariantText(int id, int variant) {
         variant = 0;
     }
     if (isJapanese() == 0) {
-        return ItemAliasLocalizedVariant_rodata_803DFF74[index][variant];
+        return g_itemDescTextJp[index][variant];
     } else {
-        return ItemAliasLocalizedVariant_rodata_803E3868[index][variant];
+        return g_itemDescTextEn[index][variant];
     }
 }
 
@@ -255,8 +263,8 @@ const char *Item_GetLocalizedName(int id) {
     int index;
     if (id < 0 || id >= 0x147) index = 0x146;
     else index = g_itemIdToIndexTable[id];
-    if (isJapanese() == 0) return ItemLocalizedName_rodata_803DE9AC[index];
-    else return ItemLocalizedName_rodata_803E2914[index];
+    if (isJapanese() == 0) return g_itemNameTextJp[index];
+    else return g_itemNameTextEn[index];
 }
 
 /*

@@ -4,35 +4,35 @@
 // This caller passes the full integer alpha, before the callee narrows it.
 #define DebugDraw_ScreenFill fn_80181790_ByteAlphaDeclaration
 #include "game/DemoKartScene.h"
+#include "game/clItemBoxManager.h"
+#include "game/types/clItemBoxManager.h"
+#include "game/LakituStart.h"
+#include "game/LapBanner.h"
+#include "game/Scene3D.h"
 #undef DebugDraw_ScreenFill
 
 extern "C" {
 extern class clCarObject *g_carObjects[4];
 extern struct ItemSelect *g_itemSelects[4];
-extern void *g_itemBoxManager;
-extern void *g_screenEffect;
+extern struct clScreenEffect *g_screenEffect;
 extern int g_totalLaps;
 extern int g_currentLap;
-void clCamera_DebugDraw(clCamera *);
-void Object_RenderJObjIfWithinRange(void *);
 void Jyugemu_Flag_Render(void *);
 void Jyugemu_ReverseFlag_Render(void *);
-void LapBannerScene_RenderIfActive(void *);
 void AISystem_RenderAll(void *, int);
 void CollisionMgr_Render(void *);
 void SoundDirection_DebugDraw();
-struct KartDriver *GetKartSlotKartVariant(int);
+struct KartDriver *RaceSlot_GetDriverPtr(int);
 void KartItem_TriggerStateAction(struct KartDriver *);
 int KartItem_IsAtStartSlot(struct KartDriver *);
 void CoinRows_DrawTimed();
-void clItemBoxManager_Draw(void *);
-void TransitionEffect_RenderPass(void *, int);
-void ItemSelect_DrawUIHelperIfActive(void *);
-void HSD_LObjDeleteCurrentAll(int);
+#include "game/TransitionEffect.h"
+#include "game/ItemSelect.h"
+#include "sysdolphin/baselib/lobj.h"
 void DebugDraw_ScreenFill(clCamera *, int, int, int, int, int, float);
 }
 
-static inline void *BoxManager() { return g_itemBoxManager == 0 ? 0 : g_itemBoxManager; }
-static inline void *Transition() { return g_screenEffect == 0 ? 0 : g_screenEffect; }
+static inline clItemBoxManager *BoxManager() { return g_itemBoxManager == 0 ? 0 : g_itemBoxManager; }
+static inline struct clScreenEffect *Transition() { return g_screenEffect == 0 ? 0 : g_screenEffect; }
 
 #endif

@@ -1,6 +1,6 @@
 --- a/src/game/KartItem.cpp
 +++ b/src/game/KartItem.cpp
-@@ -369,7 +369,11 @@ int ItemHandler_Star(KartDriver *kart, void *input)
+@@ -370,7 +370,11 @@ int ItemHandler_Star(KartDriver *kart, void *input)
      KARTITEM_ASSERT(kart->itemResult >= 0);
      KARTITEM_ASSERT(kart->starLocked <= 1);
      if (kart->starLocked == 1) {

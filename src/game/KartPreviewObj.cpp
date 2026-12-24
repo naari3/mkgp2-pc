@@ -13,8 +13,8 @@ extern "C" {
 
 
 extern void __assert(const char *file, int line, const char *expr);
-extern void Object_RenderJObjTree(void *obj, int mask);
-extern void Object_DriveAnimMatrix(void *obj);
+extern void Object_RenderJObjTree(struct clNormal3D *obj, int mask);
+extern void Object_DriveAnimMatrix(struct clNormal3D *obj);
 
 #include "game/JObjInline.h"
 void KartPreview::Draw() {
@@ -46,17 +46,18 @@ void KartPreview::Draw() {
 #include "game/types/HSD_JObj.h"
 
 #include "game/types/CharacterData.h"
-#include "game/types/CharacterDataEntry.h"
 
 
 extern "C" {
-void *Archive_GetRootJObj(void *obj);
-void JObj_Hide(void *obj, void *part, int flag);
-void JObj_Show(void *obj, void *part, int flag);
-void ObjectTree_BlendOrCopy_Timed(void *obj, void *a, void *b, float t, void *c);
-void Object_StartAnim(void *obj, float a, float b, float c);
+struct HSD_JObj;
+struct HSD_JObj *Archive_GetRootJObj(struct clNormal3D *obj);
+struct HSD_JObj;
+void JObj_Hide(struct clNormal3D *obj, struct HSD_JObj *part, int flag);
+void JObj_Show(struct clNormal3D *obj, struct HSD_JObj *part, int flag);
+void ObjectTree_BlendOrCopy_Timed(struct clNormal3D *obj, struct HSD_JObj *a, struct HSD_JObj *b, float t, struct HSD_JObj *c);
+void Object_StartAnim(struct clNormal3D *obj, float a, float b, float c);
 float Vec3_Magnitude(float *v);
-void clNormal3D_Exec(void *obj);
+void clNormal3D_Exec(struct clNormal3D *obj);
 extern float g_kartSteerStep;
 }
 
@@ -108,9 +109,9 @@ int KartPreview::Update(float target) {
         this->hand->DriveAnimAndSkin(this->frame, 0.0f, this->parts[action]);
         ObjectTree_BlendOrCopy_Timed(this->body, Archive_GetRootJObj(this->hand), Archive_GetRootJObj(this->body), 0.0f, 0);
         if (this->animNext == 0x2a) {
-            end = ((CharacterData *)GetCharacterDataEntry(this->characterId))->winAnimEnd;
+            end = GetCharacterDataEntry(this->characterId)->winAnimEnd;
         } else {
-            end = ((CharacterData *)GetCharacterDataEntry(this->characterId))->placedAnimEnd;
+            end = GetCharacterDataEntry(this->characterId)->placedAnimEnd;
         }
         if ((this->frame += this->speed) >= end) {
             this->frame = 0.0f;
@@ -206,33 +207,33 @@ int KartPreview::Update(float target) {
     Object_DriveAnimMatrix(this->body);
     if (this->pose == 2) {
         if (this->handGoo != 0) {
-            JObj_Hide(this->body, this->handGoo, 0x10);
+            JObj_Hide(this->body, this->handGoo, JOBJ_HIDDEN);
         }
         if (this->handPa != 0) {
-            JObj_Hide(this->body, this->handPa, 0x10);
+            JObj_Hide(this->body, this->handPa, JOBJ_HIDDEN);
         }
         if (this->handFin != 0) {
-            JObj_Show(this->body, this->handFin, 0x10);
+            JObj_Show(this->body, this->handFin, JOBJ_HIDDEN);
         }
     } else if (this->pose == 1) {
         if (this->handGoo != 0) {
-            JObj_Hide(this->body, this->handGoo, 0x10);
+            JObj_Hide(this->body, this->handGoo, JOBJ_HIDDEN);
         }
         if (this->handPa != 0) {
-            JObj_Show(this->body, this->handPa, 0x10);
+            JObj_Show(this->body, this->handPa, JOBJ_HIDDEN);
         }
         if (this->handFin != 0) {
-            JObj_Hide(this->body, this->handFin, 0x10);
+            JObj_Hide(this->body, this->handFin, JOBJ_HIDDEN);
         }
     } else {
         if (this->handGoo != 0) {
-            JObj_Show(this->body, this->handGoo, 0x10);
+            JObj_Show(this->body, this->handGoo, JOBJ_HIDDEN);
         }
         if (this->handPa != 0) {
-            JObj_Hide(this->body, this->handPa, 0x10);
+            JObj_Hide(this->body, this->handPa, JOBJ_HIDDEN);
         }
         if (this->handFin != 0) {
-            JObj_Hide(this->body, this->handFin, 0x10);
+            JObj_Hide(this->body, this->handFin, JOBJ_HIDDEN);
         }
     }
 
@@ -350,26 +351,26 @@ static inline float JObjGetWorldY(HSD_JObj *jobj) {
 
 KartPreview::KartPreview(int id, void *anim) {
     KartModelFiles *files;
-    CharacterDataEntry *chara;
+    CharacterData *chara;
     int i;
 
     Clear();
     characterId = id;
-    if (characterId < 0 || characterId >= 13) {
+    if (characterId < 0 || characterId >= CHARA_COUNT) {
         return;
     }
     files = GetKartModelNameEntry(characterId, -1);
     chara = GetCharacterDataEntry(characterId);
     kart = new clNormal3D(files->full, 0);
-    body = new clNormal3D(chara->body, 0);
-    hand = new clNormal3D(chara->hand, 0);
-    effect = new clNormal3D(chara->effect, 0);
+    body = new clNormal3D(chara->driver_model, 0);
+    hand = new clNormal3D(chara->bone_model, 0);
+    effect = new clNormal3D(chara->bone_b_model, 0);
     kart->SetAnimBinding((float (*)[4])anim, 0);
     body->SetAnimBinding((float (*)[4])anim, 0);
     body->DriveAnimAndSkin(0.0f, 1.0f, 0);
     for (i = 0; i < 0x31; i++) {
-        if (chara->parts[i] != 0) {
-            parts[i] = new clNormal3D(chara->parts[i], 0);
+        if (chara->anims[i] != 0) {
+            parts[i] = new clNormal3D(chara->anims[i], 0);
         } else {
             parts[i] = 0;
         }

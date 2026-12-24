@@ -1,3 +1,7 @@
+/* CardSaveData_Parser.cpp: one file with what were Items.cpp and
+ * CardData_InitDefaults.c (12-24): adjacent in every section, Items reads
+ * this unit's .rodata tables and has no data of its own. The blocks keep
+ * the settings the former units were matched with. */
 /* Legacy card unpacking: the parameter tables (.rodata 0x80315378..),
  * the record schemas and their field names, the two decoders (v0 records
  * through card_unpack_v1, v1 through CardSaveData_Parser), the checksum
@@ -5,6 +9,7 @@
  * this unit's .rodata base, and the schemas' names share one string pool
  * (-rostr; the names of 8 bytes or less are this unit's .sdata2). The
  * decoders and the checksum keep C linkage. */
+#include "game/GameIds.h"
 #include "game/types/size_t.h"
 #include "game/types/PlayerData.h"
 #include "game/types/LegacyCardData.h"
@@ -194,8 +199,10 @@ static inline void StoreCardRaceResult(u8 *row, u8 *flags,
     u32 progress = 2;
     *(u32 *)row = *rank;
     flags[0] = *wins;
-    flag = *cleared; flags[4] = flag != 0;
-    flag = *visited; flags[8] = flag != 0;
+    flag = *cleared;
+    flags[4] = flag != 0;
+    flag = *visited;
+    flags[8] = flag != 0;
     if (*award == 0) progress = 0;
     *(u32 *)(row + 0x1C) = progress;
 }
@@ -208,8 +215,10 @@ static inline void StoreCardTotalResult(u8 *row,
     u32 progress = 2;
     *(u32 *)row = *rank;
     row[4] = *wins;
-    flag = *cleared; row[5] = flag != 0;
-    flag = *visited; row[6] = flag != 0;
+    flag = *cleared;
+    row[5] = flag != 0;
+    flag = *visited;
+    row[6] = flag != 0;
     if (*award == 0) progress = 0;
     *(u32 *)(row + 8) = progress;
 }
@@ -245,18 +254,30 @@ u8 CardSaveData_Parser(LegacyCardData *dest, void *pack, u8 publish)
         DebugPrintf("bad name string\n");
         return 0;
     }
-    bitpack_read_field_by_name(pack, "CHARA", &value, 0); dest->chara = value;
-    bitpack_read_field_by_name(pack, "TITLE", &value, 0); dest->title = value;
-    bitpack_read_field_by_name(pack, "TITLE-PARAM", &value, 0); dest->titleParam = value;
-    bitpack_read_field_by_name(pack, "TITLE-PARAM2", &value, 0); dest->titleParam |= (value << 3) & 8;
-    bitpack_read_field_by_name(pack, "VOLUME", &value, 0); dest->volume = value;
-    bitpack_read_field_by_name(pack, "LAST-GET-ITEM", &value, 0); dest->lastGetItem = value;
-    bitpack_read_field_by_name(pack, "URA", &value, 0); dest->ura = value;
-    bitpack_read_field_by_name(pack, "WINS", &value, 0); dest->wins = value;
-    bitpack_read_field_by_name(pack, "LOSE", &value, 0); dest->losses = value;
-    bitpack_read_field_by_name(pack, "REMAIN", &value, 0); dest->remain = value;
-    bitpack_read_field_by_name(pack, "UPDATE", &value, 0); dest->update = value != 0;
-    bitpack_read_field_by_name(pack, "CAMERA-TAG", &value, 0); dest->camera = value != 0;
+    bitpack_read_field_by_name(pack, "CHARA", &value, 0);
+    dest->chara = value;
+    bitpack_read_field_by_name(pack, "TITLE", &value, 0);
+    dest->title = value;
+    bitpack_read_field_by_name(pack, "TITLE-PARAM", &value, 0);
+    dest->titleParam = value;
+    bitpack_read_field_by_name(pack, "TITLE-PARAM2", &value, 0);
+    dest->titleParam |= (value << 3) & 8;
+    bitpack_read_field_by_name(pack, "VOLUME", &value, 0);
+    dest->volume = value;
+    bitpack_read_field_by_name(pack, "LAST-GET-ITEM", &value, 0);
+    dest->lastGetItem = value;
+    bitpack_read_field_by_name(pack, "URA", &value, 0);
+    dest->ura = value;
+    bitpack_read_field_by_name(pack, "WINS", &value, 0);
+    dest->wins = value;
+    bitpack_read_field_by_name(pack, "LOSE", &value, 0);
+    dest->losses = value;
+    bitpack_read_field_by_name(pack, "REMAIN", &value, 0);
+    dest->remain = value;
+    bitpack_read_field_by_name(pack, "UPDATE", &value, 0);
+    dest->update = value != 0;
+    bitpack_read_field_by_name(pack, "CAMERA-TAG", &value, 0);
+    dest->camera = value != 0;
     cupRow = (u8 *)dest;
     cupFields = kCupResultFields;
     for (cupGroup = 0; cupGroup < 6; cupRow += 4, cupGroup++, cupFields++) {
@@ -325,7 +346,7 @@ u8 CardSaveData_Parser(LegacyCardData *dest, void *pack, u8 publish)
         dest->getItemList[unlockIndex] = unlock != 0;
     }
     }
-    rule = (const CardUnlockRule *)lbl_803160C0;
+    rule = sCardUnlockTable.rules;
     for (i = 0; i < 203; i++, rule++) {
         if (rule->savedFlag >= 0 && dest->getItemList[rule->savedFlag] == 1 && rule->category >= 0)
             dest->items[rule->category] = 1;
@@ -355,7 +376,8 @@ u8 CardSaveData_Parser(LegacyCardData *dest, void *pack, u8 publish)
     unsigned int group;
     fields = kBattleTagFields;
     for (group = 0; group < 6; group++, fields += 2) {
-        selection = 0; selectedFlag = 0;
+        selection = 0;
+        selectedFlag = 0;
         bitpack_read_field_by_name(pack, fields[0], &selection, 0);
         bitpack_read_field_by_name(pack, fields[1], &selectedFlag, 0);
         dest->battleWin[group] = selection;
@@ -363,11 +385,14 @@ u8 CardSaveData_Parser(LegacyCardData *dest, void *pack, u8 publish)
     }
     }
     mileage = 0;
-    bitpack_read_field_by_name(pack, "PLAYCOUNT-TAG", &mileage, 0); dest->playCount = mileage;
-    bitpack_read_field_by_name(pack, "PLAY-SUNDAYCOUNT-TAG", &mileage, 0); dest->playSundayCount = mileage;
+    bitpack_read_field_by_name(pack, "PLAYCOUNT-TAG", &mileage, 0);
+    dest->playCount = mileage;
+    bitpack_read_field_by_name(pack, "PLAY-SUNDAYCOUNT-TAG", &mileage, 0);
+    dest->playSundayCount = mileage;
     dest->playTotal = dest->playSundayCount + dest->playCount;
     total = 0;
-    bitpack_read_field_by_name(pack, "ITEMPACK-LAST-TAG", &total, 0); dest->itemPackLast = total;
+    bitpack_read_field_by_name(pack, "ITEMPACK-LAST-TAG", &total, 0);
+    dest->itemPackLast = total;
     if (publish == 1) g_characterId = dest->chara;
     return 1;
 }
@@ -443,7 +468,7 @@ u8 card_unpack_v1(LegacyCardData *dest, void *pack, u8 publish_character)
 }
 
 /* Packed card integrity check; the first argument is unused by this format. */
-extern void bitpack_write_field(void *, u32, const char *, int);
+extern void bitpack_write_field(Bitpack *, u32, const char *, int);
 
 int Card_VerifyChecksum(void *unused, u8 *raw)
 {
@@ -490,7 +515,7 @@ extern "C" {
 void *memcpy(void *, const void *, unsigned long);
 int bitpack_get_used_bytes(void *);
 int bitpack_get_used_bits(void *);
-void MemoryManager_TimedFree(void *);
+#include "game/MemoryManager_Alloc.h"
 extern PlayerData g_playerData;
 }
 void *operator new(size_t);
@@ -560,3 +585,157 @@ extern "C" const struct CardPackMessages {
     "over card memory %d\n",
     "chara id error\n",
 };
+
+/* ---- Items.cpp ---- */
+// Ownership-dependent item aliases, read from the tables at the top of this file.
+struct AliasRow { int source; int ownedIndex; int result; };
+#include "game/types/PlayerData.h"
+#include "game/types/LegacyCardData.h"
+extern "C" {
+extern const int *g_variantItemTables[6];
+extern PlayerData g_playerData;
+#include "game/ItemAlias.h"
+}
+static inline int OwnedAlias(LegacyCardData* self, const AliasRow* row, int item) {
+    if (row->source == item && self->getItemList[row->ownedIndex] == 1) return row->result;
+    return -1;
+}
+static inline int Resolve(LegacyCardData* self, int slot) {
+    if (slot < 0 || (unsigned int)slot >= 60) return 0;
+    const AliasRow* row;
+    int item = g_cardSlotItems[slot];
+    int i;
+    if (item >= 0x115 && item <= 0x11A) {
+        item -= 0x115;
+        item = g_variantItemTables[item][g_playerData.variant];
+    }
+    row = (const AliasRow *)g_ownedItemAliasRows;
+    for (i = 0; i < 104; ++i) {
+        int alias = OwnedAlias(self, row, item);
+        if (alias >= 0) { item = alias; break; }
+        ++row;
+    }
+    return item;
+}
+extern "C" int Items_ResolveOwnedAlias(LegacyCardData* self, int slot) {
+    if (slot < 0 || (unsigned int)slot >= 60) return 0;
+    int item = g_cardSlotItems[slot];
+    int i;
+    if (item >= 0x115 && item <= 0x11A) {
+        item -= 0x115;
+        item = g_variantItemTables[item][g_playerData.variant];
+    }
+    for (i = 0; i < 104; ++i) {
+        int alias = OwnedAlias(self, &((const AliasRow *)g_ownedItemAliasRows)[i], item);
+        if (alias >= 0) { item = alias; break; }
+    }
+    return item;
+}
+extern "C" unsigned char Items_PlayerOwnsAnyAlias(LegacyCardData* self, int wanted, unsigned char aliasMode) {
+    signed char wantedFlag = 0;
+    int wantedSource = ItemAlias_DestToSource((unsigned char)wanted, (unsigned char*)&wantedFlag);
+    for (int i = 0; i < 60; ++i) {
+        if (self->items[i] == 1) {
+            int resolved = Resolve(self, i);
+            unsigned char found = 0;
+            if (0 == aliasMode) { if (wanted == resolved) found = 1; }
+            else {
+                signed char resolvedFlag = 0;
+                int source = ItemAlias_DestToSource((unsigned char)resolved, (unsigned char*)&resolvedFlag);
+                if (source == wantedSource) {
+                    if (1 == resolvedFlag && (signed char)wantedFlag == 0) found = 1;
+                    else if ((signed char)resolvedFlag == 0 && (signed char)0 == wantedFlag) found = 1;
+                    else if ((signed char)1 == resolvedFlag && wantedFlag == 1) found = 1;
+                }
+                if (0x3F == wanted && 0x3D == source) found = 1;
+                if (0x3A == wanted && source == 0x39) found = 1;
+                if (0x33 == wanted && 0x32 == source) found = 1;
+            }
+            if (found == 1) return 1;
+        }
+    }
+    return 0;
+}
+
+/* ---- CardData_InitDefaults.c ---- */
+extern "C" {
+/*
+ * CardData_InitDefaults, 0x80090C88..0x80090FF0: resets the in-memory
+ * card save image to a fresh card.
+ *
+ * The record type and its field names are in LegacyCardData.h.
+ */
+
+#include "game/types/LegacyCardData.h"
+
+#include "game/clGame.h"
+
+
+void CardData_InitDefaults(LegacyCardData *data, unsigned char applyVolume)
+{
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        data->name[i] = 0;
+    }
+    for (i = 0; i < 0x3C; i++) {
+        data->items[i] = 0;
+    }
+    {
+        int j;
+        for (j = 0; j < 0x64; j++) {
+            data->getItemList[j] = 0;
+        }
+    }
+    data->language = isJapanese();
+    data->chara = -1;
+    data->remain = 50;
+    data->update = 0;
+    data->volume = 2;
+    memset(data, 0, 0xC);
+    data->ura = 0;
+    data->camera = 1;
+    data->items[0] = 1;
+    data->items[1] = 1;
+    data->items[2] = 1;
+    data->items[3] = 1;
+    data->items[4] = 1;
+    data->items[5] = 1;
+    data->items[6] = 1;
+    data->items[7] = 1;
+    data->items[8] = 1;
+    data->items[9] = 1;
+    data->items[10] = 1;
+    data->items[11] = 1;
+    data->items[23] = 1;
+    data->items[22] = 1;
+    data->lastGetItem = 0xFF;
+    data->title = 0;
+    data->titleParam = 0xFF;
+    data->volumeFlag = 0;
+    if (applyVolume == 1) {
+        SetCardVolumeFlagByte(data->volumeFlag);
+    }
+    for (i = 0; i < 0x30; i++) {
+        data->gpResult[0][i] = 0;
+    }
+    data->playSundayCount = 0;
+    data->playCount = 0;
+    data->playTotal = 0;
+    data->byte184 = 0;
+    data->uraReset = data->ura;
+    data->byte198 = 0;
+    data->byte17F = 0;
+    /* fakematch: testing the unrolled loop's final count makes MWCC
+     * reschedule the restores and load LR before r31 and r30.
+     * natural: fall through after clearing byte17F.
+     * Tried 12-24 (lane 2), none loads LR first (two keep the natural order,
+     * two move more): `unsigned int i`, an explicit `return;`, byte17F
+     * cleared before byte198, the 0x30 loop through an `unsigned char *` cast;
+     * returning the gpResult pointer (PlayerData::Reset's form) makes the
+     * zero r4 and still restores before LR. */
+    if (i == sizeof(data->gpResult) * 2) {
+        return;
+    }
+}
+}

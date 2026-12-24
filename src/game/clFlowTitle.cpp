@@ -1,4 +1,5 @@
 #include "game/types/clFlowProcess.h"
+#include "game/StrPcbDevice.h"
 #include "game/singleton.h"
 
 #include "game/types/InputState.h"
@@ -12,12 +13,8 @@ extern InputState *g_pInputState;
 extern void *clMenuInput_data_803FDF28[];
 extern void *clMenuInput_vtable_803FDF40[];
 extern unsigned char g_flowTitleActive;
-void *Alloc(unsigned long size);
-void RaceFlow_ResetState_FullColdInit(void);
-void RaceSlot_ResetAll(void);
-void *StrPcb_GetInstance(void);
-void StrPcb_ForceRun_Neutral(void *pcb);
-void StrPcb_ResetCommands_Neutral(void *pcb, int arg);
+#include "game/MemoryManager_Alloc.h"
+#include "game/clGame.h"
 }
 
 static inline InputState *input_state() {
@@ -36,7 +33,7 @@ static inline void CreateInputState() {
         p->words08[0] = 0;
         p->words08[1] = 0;
         p->words08[2] = 0;
-        p->dir = 0;
+        p->dir = INPUT_STEP_NONE;
         p->held = 0;
         p->edge = 0;
         p->words20[0] = 0;
@@ -45,19 +42,10 @@ static inline void CreateInputState() {
 }
 
 extern "C" {
-extern unsigned char g_noCreditAtTitle;
+#include "game/CreditMgr.h"
 extern unsigned char g_flowTitleActive;
-extern unsigned char g_playConfirmed;
-extern unsigned char g_continueChosen;
-extern unsigned char g_continueAsBattleGuest;
-extern unsigned char g_continueAfterGpClear;
-int CreditMgr_GetCreditCount(int arg);
-void PlayerData_ResetForFlow(void);
-void SetCardVolumeFlagByte(int arg);
-void SetLocalPcbRole(int role);
+#include "game/clFlow.h"
 void SetSyncTarget(int target);
-void StrPcb_ResetCommands_NeutralDefault(void *pcb);
-void StrPcb_ResetCommands_Zero(void *pcb, int arg);
 /* Returns the attract-mode clAttract (ZoneList_Attract.cpp), a clJobRunner. */
 clJobRunner *clAttract_Create(void);
 }

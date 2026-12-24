@@ -2,6 +2,7 @@
 #define MAPFX16A_PRIVATE_H
 
 #include "game/miyazakishare/DListUtil.h"
+#include "game/Scene3D.h"
 #include "game/mapobject/mapobject.h"
 
 struct MapPart16A {
@@ -30,14 +31,12 @@ struct Cave16A : MapPart16A {
 };
 extern "C" {
 extern int g_longRoundFlag;
-void *AllocArray(unsigned long);
+#include "game/MemoryManager_Alloc.h"
 DObj16A *HSD_JObjGetDObj(HSD_JObj *);
 TObj16A *HSD_MObjGetTObj(void *);
-void *GetKartSlotKartVariant(int);
-float *KartDriver_GetKartRootMtx(void *);
-void *GetCourseScene3D();
-void CObj_GetEyePosition(void *, Vec3f *);
-float *CObj_GetViewMatrix_Cached(void *);
+struct KartDriver *RaceSlot_GetDriverPtr(int);
+#include "game/KartItem.h"
+struct clCamera *GetCourseScene3D(void);
 float Vec3_Dot(const Vec3f *, const Vec3f *);
 }
 #endif

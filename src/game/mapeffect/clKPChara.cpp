@@ -11,6 +11,9 @@
  * 0x806CFA50..0x806CFA78; the compiler emits the class names, RTTI, base
  * lists and vtables.
  */
+/* The base class has only inline virtuals here: its weak table is the
+ * six zero words behind the clKPCharaData table (.data 0x80491200). */
+#define CLMAPEFFECTPARTS_WEAK_TABLE
 #include "game/types/clMapEffectParts.h"
 #include "game/GameIds.h"
 #include "game/types/clNormal3D.h"
@@ -23,19 +26,18 @@
 typedef float Mtx[3][4];
 
 extern "C" {
-unsigned char Cull_SphereVisible(Vec3f *, float);
-void clNormal3D_Exec(void *);
-void Object_SetJObjPositionVec(void *, const Vec3f *);
-void Object_SetJObjRotationY(void *, float);
-void Object_SetJObjScaleXYZ(void *, float, float, float);
-void Object_RenderJObjTree(void *, int);
+#include "game/Cull_SphereInFrustum.h"
+void clNormal3D_Exec(struct clNormal3D *);
+void Object_SetJObjPositionVec(struct clNormal3D *, const Vec3f *);
+void Object_SetJObjRotationY(struct clNormal3D *, float);
+void Object_SetJObjScaleXYZ(struct clNormal3D *, float, float, float);
+void Object_RenderJObjTree(struct clNormal3D *, int);
 void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
 void DebugPrintf(const char *, ...);
-KartDriver *GetKartSlotKartVariant(int slot);
+#include "game/clGame.h"
 Mtx *KartDriver_GetKartRootMtx(KartDriver *k);
 void Vec3_Subtract(const Vec3 *a, const Vec3 *b, Vec3 *out);
 float PSVECSquareMag(const Vec3 *v);
-extern int g_longRoundFlag, g_reverseRoundFlag;
 }
 
 /* Model, culling radius, height and scale of each kind. */
@@ -93,7 +95,7 @@ inline void clKPCharaData_NokoPata::Update() {
     Vec3 v;
     float nt;
     for (i = 0; i < 8; i++) {
-        k = GetKartSlotKartVariant(i);
+        k = RaceSlot_GetDriverPtr(i);
         if (k != 0 && k->chara == CHARA_BOWSER) {
             v.x = (*KartDriver_GetKartRootMtx(k))[0][3];
             v.y = (*KartDriver_GetKartRootMtx(k))[1][3];

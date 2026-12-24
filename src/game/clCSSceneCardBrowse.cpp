@@ -23,7 +23,6 @@ extern "C" clCSSceneCardBrowse *clCSSceneCardBrowse_Create(void) {
  * Deferred generation emits these definitions in reverse source order.
  */
 
-#include "game/types/DataBuf.h"
 
 #include "game/types/InputState.h"
 
@@ -37,8 +36,9 @@ typedef clInputInterface InputPlayer;
 extern "C" {
 void HSD_StateInvalidate(int state);
 void PreviewModel_RenderLayer(int i);
-void *GetInputManager(void);
-InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 void SetSyncTarget(int id);
 int WeatherSystem_PickVariant(int sel);
 void clStream_setVolume(int ch, int vol);
@@ -50,22 +50,16 @@ void UiSE_SelectChange(void);
 void clMnTimeSprTask_SetTimer(clMnTimeSprTask *obj, int t);
 void UiSE_CursorMove(void);
 const char *GetTextureByIdAndLang(int id, int lang);
-extern int Item_GetIconSprite(int, int);
-extern int Item_GetTier(int);
-extern int Item_GetOverlayIcon(int);
+#include "game/ItemTables.h"
 extern unsigned char PlayerData_GetUnlockedItemIdByIndex_U8(int);
 struct ItemColor;
 extern ItemColor *ItemClass_GetColor(int);
-extern const char *Item_GetLocalizedVariantText(int, int);
-extern const char *Item_GetLocalizedName(int);
-void CardBrowseList_Init(DoublyLinkedList *l);
-DataBuf *LGuard_dtor(DataBuf *self, short flag);
 
 const char *Chara_GetName(int,int);
 void PreviewModel_Queue(void *,int);
-struct RankLog;
-const char *get_title_name_global(RankLog *log);
-extern unsigned int g_rankLog;
+class clRankLog;
+const char *get_title_name_global(clRankLog *log);
+extern clRankLog *g_rankLog;
 
 }
 
@@ -167,7 +161,6 @@ static inline unsigned int Item_NameSprite(int n)
 
 /* ---- formerly OptionMenuDraw.cpp ---- */
 struct OptionDrawPoint { float x, y; };
-static inline RankLog *GetRankLog() { RankLog **pp = (RankLog **)&g_rankLog; return (*pp == 0 ? 0 : *pp); }
 
 /* ---- formerly game/Scene_8015AE3C.cpp ---- */
 /*
@@ -187,29 +180,40 @@ extern PlayerData g_playerData;
 void SpriteHandle_ResetAll(); void PreviewModel_InitLists();
 clMnTimeSprTask *clMnTimeSprTask_Create(int,int); void clMnTimeSprTask_SetPos(clMnTimeSprTask *,float,float);
 
-void PreloadResource(int); int Item_GetIconSprite(int,int); int Item_GetOverlayIcon(int);
+unsigned char PreloadResource(int); int Item_GetIconSprite(int,int); int Item_GetOverlayIcon(int);
 unsigned char clStream_IsPlaying(int); int WeatherSystem_PickVariant(int); int ClSound_GetBgmVolume();
 }
 
 void clCSSceneCardBrowse::Destroy() { delete this; }
 
 clCSSceneCardBrowse::clCSSceneCardBrowse() {
-    int i; int itemId; int extra;
-    SpriteHandle_ResetAll(); PreviewModel_InitLists();
-    active = 0; state = STATE_FADE_IN; timer = 0.0f; page = PAGE_BASIC;
-    driver = 0; player = &g_playerData; stickHeld = 0; toggleEnabled = 0; timeout = 0x708;
+    int i;
+    int itemId;
+    int extra;
+    SpriteHandle_ResetAll();
+    PreviewModel_InitLists();
+    active = 0;
+    state = STATE_FADE_IN;
+    timer = 0.0f;
+    page = PAGE_BASIC;
+    driver = 0;
+    player = &g_playerData;
+    stickHeld = 0;
+    toggleEnabled = 0;
+    timeout = 0x708;
     timeSpr = clMnTimeSprTask_Create(0,0);
     clMnTimeSprTask_SetPos(timeSpr,586.0f,55.0f);
     pedalSpr = clMnPedalSprTask_Create(2,0,0);
     pedalSpr->SetPos(315.0f,453.0f);
     badge = new clCSPartsPageChange;
-    badge->obj = 0; badge->SetPos(77.0f,453.0f);
+    badge->obj = 0;
+    badge->SetPos(77.0f,453.0f);
     prompt = new clCSPartsPedal;
     item = new clCSPartsHandle(0);
     character = (signed char)player->variant;
     camera = player->camera;
     volume = player->volume;
-    if (character >= 13) character = 0;
+    if (character >= CHARA_COUNT) character = 0;
     if (character < 0) character = 0;
     driver = new clCSKartModel(character,1);
     extraItem = new clCSPartsHandle(1);
@@ -224,39 +228,59 @@ clCSSceneCardBrowse::clCSSceneCardBrowse() {
     digitsB[2] = (int)losses - (unsigned char)digitsB[0]*100 - (unsigned char)digitsB[1]*10;
     for (int i=0;i<4;++i) {
         time[i] = 0.0f;
-        course[i] = 0; mode[i] = 0; isNew[i] = 0; kind[i] = 0;
+        course[i] = 0;
+        mode[i] = 0;
+        isNew[i] = 0;
+        kind[i] = 0;
     }
     InitRumbleController(1);
-    SetRumbleOutput(0,1); SetRumbleOutput(1,1); SetRumbleMode(1,2,-1);
-    PreloadResource(0x63f); PreloadResource(0x640); PreloadResource(0x642);
+    SetRumbleOutput(0,1);
+    SetRumbleOutput(1,1);
+    SetRumbleMode(1,2,-1);
+    PreloadResource(0x63f);
+    PreloadResource(0x640);
+    PreloadResource(0x642);
     for(i=0;i<5;++i) { PreloadResource(i+0x676); PreloadResource(i+0x671); }
-    PreloadResource(0x67f); PreloadResource(0x7cf);
-    PreloadResource(Item_GetIconSprite(0,0)); PreloadResource(0x7c5);
+    PreloadResource(0x67f);
+    PreloadResource(0x7cf);
+    PreloadResource(Item_GetIconSprite(0,0));
+    PreloadResource(0x7c5);
     for(i=0;i<60;++i) {
         itemId = PlayerData_GetUnlockedItemIdByIndex_U8(i);
         extra = Item_GetOverlayIcon(itemId);
         PreloadResource(Item_GetIconSprite(itemId,0));
         if (extra >= 0) PreloadResource(extra+0x4f3);
     }
-    PreloadResource(0x641); PreloadResource(0x665); PreloadResource(0x666);
-    PreloadResource(0x667); PreloadResource(0x668);
+    PreloadResource(0x641);
+    PreloadResource(0x665);
+    PreloadResource(0x666);
+    PreloadResource(0x667);
+    PreloadResource(0x668);
     for(i=0;i<7;++i) PreloadResource(i+0x669);
     PreloadResource(0x670);
     for(i=0;i<5;++i) { PreloadResource(i+0x65f); PreloadResource(i+0x65a); }
     PreloadResource(0x664);
     for(i=0;i<10;++i) PreloadResource(i+0x3f7);
-    PreloadResource(0x645); PreloadResource(0x644); PreloadResource(0x7db);
-    PreloadResource(0x7dc); PreloadResource(0x7f0);
+    PreloadResource(0x645);
+    PreloadResource(0x644);
+    PreloadResource(0x7db);
+    PreloadResource(0x7dc);
+    PreloadResource(0x7f0);
     for(i=0;i<6;++i) PreloadResource(i+0x7dd);
     for(i=0;i<6;++i) PreloadResource(i+0x76c);
     for(i=0;i<12;++i) PreloadResource(i+0x7e4);
     switch(page) {
     case PAGE_BASIC:
-        blink = 0.0f; fade50 = 60.0f; fade54 = 25.0f;
+        blink = 0.0f;
+        fade50 = 60.0f;
+        fade54 = 25.0f;
         { i = volume; if(clStream_IsPlaying(BGM_SYS_SLT)) clStream_setVolume(BGM_SYS_SLT,WeatherSystem_PickVariant(i)); }
         break;
     case PAGE_ITEM:
-        i=0; blink2=0.0f; selItem=i; count=i;
+        i=0;
+        blink2=0.0f;
+        selItem=i;
+        count=i;
         for(;i<60;++i) {
             if(player->unlockFlags[i]) { ++count; if(selItem<0) selItem=i; }
         }
@@ -300,7 +324,8 @@ clCSSceneCardBrowse::~clCSSceneCardBrowse() {
 
 void clCSSceneCardBrowse::DrawBasicData(int layer, float x, float y, float alpha) {
     OptionDrawPoint rowOrigin;
-    float nameX, rowY, imageX, nameY, titleY; OptionDrawPoint tp;
+    float nameX, rowY, imageX, nameY, titleY;
+    OptionDrawPoint tp;
     float pulseScale, pulseAlpha;
     const float *positions;
     int count, i;
@@ -330,7 +355,7 @@ void clCSSceneCardBrowse::DrawBasicData(int layer, float x, float y, float alpha
     nameX=388.0f+x;
     Draw2D_WTextF1Alpha(layer,nameX,152.0f+y,alpha,this->player->name);
     Draw2D_TextF0Alpha(layer,imageX,188.0f+y,alpha,GetTextureByIdAndLang(0x45,-1));
-    RankLog *global=GetRankLog();
+    clRankLog *global=g_rankLog == 0 ? 0 : g_rankLog;
     title="";
     if (global) title=get_title_name_global(global);
     if (isJapanese()==1)
@@ -696,17 +721,15 @@ void clCSSceneCardBrowse::DrawVersusData(int layer, float x, float y, float alph
     }
 }
 
-/* fakematch (pragma): opt_loop_invariants off only around this function; the target
- * does not come out without it. natural: the same code without the pragma.
- * Without it (12-23) every `by - 52.0f`, `15.0f + by` and the like is moved
- * out of the loop into saved registers f20..f31 (1200 bytes for 1144); the
- * target keeps only 60.0, 120.0 and the conversion constant there and
- * computes the row offsets again for each column. */
-#pragma push
-#pragma opt_loop_invariants off
+/* The column's position is worked out inside the loop: `by` is assigned
+ * there, so the compiler moves `238.0f + y` and `80.0f + x` in front of the
+ * loop but not the row offsets taken from `by` (`by - 52.0f`, `15.0f + by`),
+ * which the target computes again for each column. With both sums written
+ * in front of the loop every offset is moved out as well (1200 bytes for
+ * 1144); that form was held by `#pragma opt_loop_invariants off` until
+ * 12-24. */
 void clCSSceneCardBrowse::DrawTimeAttackData(int layer, float x, float y, float alpha)
 {
-    float bx;
     float by;
     float px;
     float dy;
@@ -724,10 +747,9 @@ void clCSSceneCardBrowse::DrawTimeAttackData(int layer, float x, float y, float 
         Draw2D_TextF1Alpha(layer, 366.0f + x, rowY, alpha, "5/5");
         Draw2D_TextF0Alpha(layer, 436.0f + x, 114.0f + y, alpha, "ページ");
     }
-    bx = 80.0f + x;
-    by = 238.0f + y;
     for (i = 0; i < 4; i++) {
-        px = 60.0f + (120.0f * (float)i + bx);
+        px = 60.0f + (120.0f * (float)i + (80.0f + x));
+        by = 238.0f + y;
         DrawSpriteScaled(layer, 0x7db, px, by, 0.85f, alpha);
         if (this->time[i] > 0.0f) {
             Draw2D_SpriteAlpha(layer, px - 14.0f, by - 52.0f, alpha, 0x7dc, 0);
@@ -759,7 +781,6 @@ void clCSSceneCardBrowse::DrawTimeAttackData(int layer, float x, float y, float 
         }
     }
 }
-#pragma pop
 
 void clCSSceneCardBrowse::UpdatePage(int mode) {
     switch (mode) {
@@ -975,25 +996,4 @@ void clCSSceneCardBrowse::Draw()
         }
         HSD_StateInvalidate(-1);
     }
-}
-
-extern "C" DataBuf *LGuard_dtor(DataBuf *self, short flag)
-{
-    if (self) {
-        if (self->data) {
-            MemoryManager_TimedFree(self->data);
-        }
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
-        }
-    }
-    return self;
-}
-
-extern "C" void CardBrowseList_Init(DoublyLinkedList *l)
-{
-    ListNode *h = l->End();
-    l->count = 0;
-    h->next = h;
-    h->prev = h;
 }

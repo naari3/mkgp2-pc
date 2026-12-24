@@ -2,6 +2,7 @@
  * and voice sounds of one kart (eight split units joined). The file's tables stand at its top, in
  * .rodata order. */
 #include "game/types/KartAudioChannel.h"
+#include "game/KartAudioChannel.h"
 #include "game/types/SoundSource.h"
 #include "game/types/Vec3.h"
 #include "game/BootDispatcher.h"
@@ -543,7 +544,6 @@ void KartAudioChannel_PlayJumpSE(KartAudioChannel *self, int kind)
     }
 }
 
-#pragma push
 
 int IsAudioMutedItem(void *self, int id) {
     const int *p = kUnvoicedItems;
@@ -556,7 +556,6 @@ int IsAudioMutedItem(void *self, int id) {
     }
     return 1;
 }
-#pragma pop
 
 /*
  * KartItemAudio item-SE dispatchers.

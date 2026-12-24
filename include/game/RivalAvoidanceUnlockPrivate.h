@@ -4,11 +4,10 @@
 #include "game/types/AIPairRecord.h"
 #include "game/types/PathEntry.h"
 #include "game/types/RivalWaypoint.h"
-extern "C" float lbl_806DA4D8, lbl_806DA4DC;
 struct RivalAvoidanceCandidate {
     int id;
     float distance, angle;
-    PhysicsPlainVec position;
+    Vec3 position;
     RivalAvoidanceCandidate() {
         id=-1;
         distance=1200000000.0f;

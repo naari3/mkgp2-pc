@@ -12,14 +12,16 @@ extern "C" {
 void SpriteHandle_ResetAll();
 void GXDrawDone();
 void Object_DtorWithGXSync(void *, int);
-void Object_RenderJObjTree(void *, int);
+void Object_RenderJObjTree(struct clNormal3D *, int);
 void SpriteHandle_DrawAllLayersThunk2();
 void HSD_StateInvalidate(int);
 }
 #include "game/Scene_8015B790_private.h"
 
 extern "C" {
-void *GetInputManager(); clInputInterface *InputMgr_GetPlayer(void *, int);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 clCamera *g_adjViewerScene;
 clNormal3D *g_adjViewerModel;
 float g_courseAdjFov;
@@ -115,7 +117,6 @@ clCSSceneCourceAdj::~clCSSceneCourceAdj() {
     SpriteHandle_ResetAll();
 }
 
-static inline float ViewerMul(float a, float b) { return a * b; }
 void clCSSceneCourceAdj::Update() {
     if (InputMgr_GetPlayer(GetInputManager(),0)->GetAccelerator() > 0.7f) {
         if (g_adjCourseRepeat < 0) g_adjCourseRepeat = 0;
@@ -150,7 +151,7 @@ void clCSSceneCourceAdj::Update() {
     float step = 0.0f;
     if (g_adjValueRepeat == 1 || g_adjValueRepeat == 20) { const float *steps = viewerSteps; step = steps[g_adjAxis]; }
     if (g_adjValueRepeat == -1 || g_adjValueRepeat == -20) { const float *steps = viewerSteps; step = -steps[g_adjAxis]; }
-    if (InputMgr_GetPlayer(GetInputManager(),0)->IsHeld(0x2000)) step = ViewerMul(step, 10.0f);
+    if (InputMgr_GetPlayer(GetInputManager(),0)->IsHeld(0x2000)) step *= 10.0f;
     if (0.0f != step) {
         switch (g_adjAxis) {
         case 0: g_adjModelX += step; break;
@@ -174,7 +175,10 @@ void clCSSceneCourceAdj::Update() {
            base in r4; 4 words): the pointer as above, a reference, the table
            through a local `models`, the index through a local, direct
            `g_adjCourseModels[g_adjCourse].x` three times, `entry = table;
-           entry += index;` and `index + table`. */
+           entry += index;` and `index + table`.
+           12-24 (lane 3), same swap: `models` declared once at the top of
+           Update and assigned in both blocks, two inline accessors
+           (table, then &table[i]), `entry` declared at the top. */
         int off = g_adjCourse * 36;
         off += (int)g_adjCourseModels;
         const CourseAdjModelEntry *entry = (const CourseAdjModelEntry *)off;

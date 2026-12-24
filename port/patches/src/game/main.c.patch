@@ -1,14 +1,14 @@
 --- a/src/game/main.c
 +++ b/src/game/main.c
-@@ -34,6 +34,7 @@ extern void MainGameLoop(REG_ARGS1(void *scene));
+@@ -35,6 +35,7 @@ extern void MainGameLoop(REG_ARGS1(void *scene));
  extern void FlowDispatcher_Dtor(void *scene, int flag);
  
- extern void *g_sceneDefs[];
+ extern const FlowEntry g_sceneDefs[];
 +extern int mkgp2pc_debug_start_scene(int mode); /* port: MKGP2PC_START_SCENE */
  
  #pragma exceptions on
  void main(void) {
-@@ -47,6 +48,7 @@ void main(void) {
+@@ -48,6 +49,7 @@ void main(void) {
      if (bootScratch[0] == 1) {
          mode = 12;
      }

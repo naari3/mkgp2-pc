@@ -4,11 +4,10 @@
 #include "game/types/clMRAirShip_inlines.h"
 #include "game/types/clMapEffectParts.h"
 extern "C" {
-extern int g_courseVariantIdx;
-unsigned char Cull_SphereVisible(Vec3f *, float);
-void *AllocArray(unsigned long);
-void Object_DtorWithGXSync(void *, int);
-void MemoryManager_Free(void *);
+#include "game/clGame.h"
+#include "game/Cull_SphereInFrustum.h"
+#include "game/MemoryManager_Alloc.h"
+#include "game/clNormal3D.h"
 }
 #include "game/types/clMRAirShip.h"
 struct Path186Def {

@@ -1,6 +1,7 @@
 /* ---- RaceContextSlotGet.c ---- */
 /* Observed slot view; the complete runtime class is not yet established. */
 extern "C" {
+#include "game/RaceContext.h"
 #include "game/types/RaceContextSlot.h"
 
 static inline unsigned char Slot_IsAlive(RaceContextSlot* slot)
@@ -22,7 +23,6 @@ RaceContextSlot* RaceContextSlot_GetIfAlive(RaceContextSlot* slots, int index)
 }
 
 /* ---- RaceContext.c ---- */
-#pragma push
 /* ---- ItemObjectManager_PerFrameUpdate.c ---- */
 /* ItemObjectManager_PerFrameUpdate (0x800A45B8): per-frame pass over the
  * race-context slot array. The first loop refreshes every live slot's
@@ -32,6 +32,7 @@ RaceContextSlot* RaceContextSlot_GetIfAlive(RaceContextSlot* slots, int index)
  * objects try to acquire each other as targets, and a type-7 slot either
  * counts down its lock on its own target or locks onto a kart/type-6 slot
  * that comes within its hit radius. */
+#include "game/types/Vec3f.h"
 #include "game/MathInline.h"
 #include "game/types/ItemObject.h"
 #include "game/types/RaceContextSlot.h"
@@ -53,7 +54,6 @@ static inline float Vec_Distance(Vec *a, Vec *b)
     float dz = b->z - a->z;
     return MathInline_sqrtf(dx * dx + dy * dy + dz * dz);
 }
-#pragma pop
 
 static inline void Slot_TryLock(RaceContextSlot *self, int index, RaceContextSlot *other, float radius)
 {
@@ -290,8 +290,8 @@ void RankingTable_Init(RaceContextSlot* slots)
 /* ---- the slot array ---- */
 /* The 128 slots are one object, g_raceContexts (clGame.c). Its destructor
  * and constructor are linked under their old names RaceContextArray_Dtor
- * and RaceContextArray_Init, the slot's under RaceContextSlot_Init
- * (Terrain_FlagsToTypeId.c) and RaceContextSlot_Dtor (below);
+ * and RaceContextArray_Init, the slot's under RaceContextSlot_Init and
+ * RaceContextSlot_Dtor (both at the end of this file);
  * tools/extab_user_renames.json. */
 #include "game/types/RaceContextArray.h"
 #include "game/MemoryManager_Alloc.h"
@@ -386,8 +386,23 @@ int ItemObject_TryAcquireTarget(RaceContextSlot *self, float maxDist, float half
 }
 
 /* ---- RaceContextSlot_Dtor.c ---- */
-#pragma push
 
 extern "C++" RaceContextSlot::~RaceContextSlot() {}
-#pragma pop
+
+/* The constructor follows the destructor (it opened the next unit,
+ * Terrain_FlagsToTypeId.c, before: RaceContextArray's constructor calls it
+ * as __ct__15RaceContextSlotFv, linked under RaceContextSlot_Init). */
+extern "C++" RaceContextSlot::RaceContextSlot()
+{
+    type = -1;
+    id = -1;
+    phase = 0;
+    modeTimer = 0;
+    driver = 0;
+    driverIndex = 0;
+    word88 = 0;
+    word8C = 0;
+    target = -1;
+    index94 = -1;
+}
 } /* extern "C" */

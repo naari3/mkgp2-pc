@@ -5,6 +5,8 @@
  * by tools/owner_header.py from the callers' own declarations). */
 
 
+struct clCallback;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -12,16 +14,24 @@ extern "C" {
 void Frame_Begin(void);
 void Frame_PostDrawOverlay(void);
 void Frame_PostDraw_BackupBuffer(void);
+#ifndef BOOTDISPATCHER_OWNER /* the callers' view; BootDispatcher.cpp defines it differently */
 void Frame_SetClearColor(int, int, int, int);
+#endif
 void Frame_UpdatePerFrameState(void);
 void Game_Shutdown(void);
 unsigned char GetVBlankFlag(void);
+#ifndef BOOTDISPATCHER_OWNER /* the callers' view; BootDispatcher.cpp defines it differently */
 int HeapStats_DumpForTag(const char *,int);
+#endif
 unsigned char ServiceEnable_Get(void);
+#ifndef BOOTDISPATCHER_OWNER /* the callers' view; BootDispatcher.cpp defines it differently */
 unsigned char ServiceLatch_CheckTriggered(void);
+#endif
 unsigned char ServiceValue_Get(void);
+#ifndef BOOTDISPATCHER_OWNER /* the callers' view; BootDispatcher.cpp defines it differently */
 void ServiceValue_Set(int);
-void SetActiveCamera(int, void *);
+#endif
+struct clCallback *SetActiveCamera(int idx, struct clCallback *hook);
 unsigned char VBlankValue_Get(void);
 int isJapanese(void);
 

@@ -1,3 +1,5 @@
+#include "game/types/clYTaskManager.h"
+#include "game/types/clItemBoxManager.h"
 extern "C" {
 #include "game/HudPartMask.h"
 #include "game/types/clCarObject.h"
@@ -24,7 +26,6 @@ extern unsigned char g_taFirstFrameDone;
 extern class clCarObject *g_taGhostCar;
 extern struct ItemSelectChildSprite *g_taSound;
 extern struct clDrawManager *g_drawManager;
-extern void *g_itemBoxManager;
 extern struct clScreenEffect *g_screenEffect;
 
 #include "game/clDrawManager.h"
@@ -37,15 +38,15 @@ extern struct clScreenEffect *g_screenEffect;
 void Jyugemu_ReverseFlag_Render(void *p);
 #include "game/LapBanner.h"
 #include "game/CourseEnvironment.h"
-void SoundDirection_DebugDraw(void);
-void DrawEffect_TickAndCull(void);
+#include "game/CalcSoundDirection.h"
+#include "game/DrawEffectPoolFns.h"
 #include "game/CoinSystem.h"
 #include "game/clItemBoxManager.h"
 #include "game/TransitionEffect.h"
 void HSD_StateInvalidate(int mask);
 }
 
-static inline void *DrawMan(void)
+static inline struct clDrawManager *DrawMan(void)
 {
     if (g_drawManager == 0) {
         return 0;
@@ -53,7 +54,7 @@ static inline void *DrawMan(void)
     return g_drawManager;
 }
 
-static inline void *ItemBoxMgr(void)
+static inline clItemBoxManager *ItemBoxMgr(void)
 {
     if (g_itemBoxManager == 0) {
         return 0;
@@ -61,7 +62,7 @@ static inline void *ItemBoxMgr(void)
     return g_itemBoxManager;
 }
 
-static inline void *Transition(void)
+static inline struct clScreenEffect *Transition(void)
 {
     if (g_screenEffect == 0) {
         return 0;
@@ -116,7 +117,7 @@ extern "C" void BtMode_RenderFrame(clGameTimeAttack *self)
             self->hud->DrawMasked(g_hudPartMask2 | g_hudPartMask1 | g_hudPartMask10 | g_hudPartMask11 | g_hudPartMask13 |
                                        g_hudPartMask7 | g_hudPartMask14 | g_hudPartMask15 | g_hudPartMask16);
             for (i = 0; i < 8; i++) {
-                void *kart = GetKartSlotKartVariant(i);
+                KartDriver *kart = RaceSlot_GetDriverPtr(i);
                 if (kart != 0) {
                     KartItem_TriggerStateAction(kart);
                     KartItem_IsAtStartSlot(kart);

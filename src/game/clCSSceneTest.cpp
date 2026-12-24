@@ -15,6 +15,8 @@
  * (docs/notes/rtti_classes.md, "the test-mode scene").
  */
 #include "game/misc3d/Draw2D.h"
+#include "game/KartPreview.h"
+#include "game/GameIds.h"
 #include "game/TestMenuPage.h"
 #include "game/types/PlayerData.h"
 #include "game/types/size_t.h"
@@ -24,19 +26,19 @@ void operator delete(void *) throw();
 extern "C" {
 void clTitleDisp2_Load(void);
 void clTitleDisp2_Unload(void);
-void PreviewModel_InitLists(void);
-void PreviewModel_FreeLists(void);
-void MemoryManager_Free(void *);
+#include "game/MemoryManager_Alloc.h"
 void DebugPrintf(const char *, ...);
 extern PlayerData g_playerData;
 extern int g_characterId, g_ccClass, g_cupId;
-extern struct RankLog *g_rankLog;
-void TaRecord_InsertResult(void *, int, int, int, int, float);
-unsigned char PlayerData_AllCupsCleared3rd(void *, int);
+class clRankLog;
+extern clRankLog *g_rankLog;
+/* Backup.cpp takes the four entries as unsigned char; with that prototype
+ * this call would truncate g_characterId, which the target does not. */
+void TaRecord_InsertResult(unsigned short *name, int, int, int, int, float);
+unsigned char PlayerData_AllCupsCleared3rd(PlayerData *, int);
 void SetCourseParams(unsigned int, int, int, int);
-void PreviewModel_RenderAll(void);
 void HSD_StateInvalidate(int state);
-char *get_title_name(void *, int, unsigned char, int, int);
+char *get_title_name(clRankLog *, int, unsigned char, int, int);
 char *Chara_GetName(int, int);
 void GXDrawDone();
 void PreviewModel_ClearLists();
@@ -51,7 +53,6 @@ char *Item_GetLocalizedVariantText(int, int);
 }
 struct clCSModel;
 extern "C" {
-void PreviewModel_Queue(clCSModel *, int);
 }
 
 #include "game/speed_curves.h"
@@ -72,7 +73,6 @@ void PreviewModel_Queue(clCSModel *, int);
 #include "game/types/clCSPartsYNWindow.h"
 #include "game/types/clCSPartsMsgWindow.h"
 #include "game/types/clCSPartsTARanking.h"
-extern "C" void *AllocArray(unsigned long n);
 
 #include "game/types/clCSModel.h"
 #include "game/SpriteHandle.h"
@@ -146,7 +146,7 @@ public:
     int variant;
     TitlePreview *preview;
     clCSPartsTitleTest() : clCTaskInterface(0) {
-        layer = 0; cursor = 0; repeat = 0; character = 0; title = 0; variant = 0; preview = 0;
+        layer = 0; cursor = 0; repeat = 0; character = CHARA_MARIO; title = 0; variant = 0; preview = 0;
         SpriteHandle_ResetAll();
         clTitleDisp2_Load();
     }
@@ -175,8 +175,8 @@ public:
             switch (cursor) {
             case 0:
                 character += step;
-                if (character < 0) character = 10;
-                if (character > 10) character = 0;
+                if (character < 0) character = CHARA_BLINKY;
+                if (character > CHARA_BLINKY) character = CHARA_MARIO;
                 break;
             case 1:
                 title += step;
@@ -195,7 +195,7 @@ public:
         Draw2D_TextF1(layer, 40.0f, 140.0f, "ＣＨＡＲＡ ： %s", Chara_GetName(character, -1));
         Draw2D_TextF1(layer, 40.0f, 164.0f, "ＴＩＴＬＥ ： %d", title);
         Draw2D_TextF1(layer, 40.0f, 188.0f, "ＰＡＲＡＭ ： %d", variant);
-        struct RankLog *db;
+        clRankLog *db;
         if ((db = g_rankLog) == 0) db = 0;
         if (db) {
             char *name = get_title_name(db, title, variant, character, 0);
@@ -387,7 +387,7 @@ public:
     virtual void Finish() { delete this; }
     virtual ~clCSPartsRankTest() { SpriteHandle_ResetAll(); }
     virtual void Update() {
-        struct RankLog *db;
+        clRankLog *db;
 
         if (quit == 1) {
             finishState = 1;
@@ -510,7 +510,7 @@ clCSSceneTest::clCSSceneTest(unsigned int id, unsigned int value) {
         panel = new clCSResultGP(0, 0);
         break;
     case 1:
-        TaRecord_InsertResult(&g_playerData, 0, 0, 0, g_characterId, 0.0f);
+        TaRecord_InsertResult(g_playerData.name, 0, 0, 0, g_characterId, 0.0f);
         panel = new clCSResultTA(0, 0);
         break;
     case 2:

@@ -9,22 +9,22 @@
 #include "game/types/ItemWorkCommon.h"
 #include "game/clGame.h"
 
-extern DrawEffect *DrawEffect_SpawnDirect();
+#include "game/DrawEffectSpawn.h"
 #include "game/ItemAlias.h"
 #include "game/KartItem.h"
+static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
+#define Item_BounceOffWall Item_BounceOffWall_ByValue
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional();
 extern double sin(double);
-extern unsigned int Effect_KartJoint15_Res7B_Update[];
+extern void Effect_KartJoint15_Res7B_Update(struct DrawEffect *);
 extern const float g_mukadeHeadHeights[];
 extern signed char ItemObject_GetGroundTypeAt();
 #ifdef __MWERKS__
-extern void Item_RenderCharacterScaledFromJoint12(void *item, const void *offset, const void *euler, int mode, float scale);
 #else /* this unit passes the two vectors as addresses of its own copies (ItemCharacterRender.c) */
 #define Item_RenderCharacterScaledFromJoint12 Item_RenderCharacterScaledFromJoint12_ByAddress
-extern void Item_RenderCharacterScaledFromJoint12(void *item, const void *offset, const void *euler, int mode, float scale);
 #endif
 extern const Vec g_mukadeBindOffset;
 extern const Vec g_mukadeBindRotation;
@@ -93,9 +93,8 @@ void MukadeItem_Tick_HeldAndHoming_3839(ItemObject *item, ItemWorkCommon *state)
             break;
         }
         {
-            float zero = 0.0f;
             state->u18.lift += state->u1C.gravity;
-            if (state->u18.lift <= zero) state->u18.lift = zero;
+            if (state->u18.lift <= 0.0f) state->u18.lift = 0.0f;
         }
         heights = *(const struct Heights *)g_mukadeHeadHeights;
         Mtx44_GetTranslation_RowMajor(&joint, KartDriver_GetJointByIdx(state->target, 15));
@@ -326,10 +325,8 @@ void MukadeItem_TickHeldOrSnake_3839(ItemObject *item, ItemWorkCommon *state)
             break;
         }
         if (Item_CheckWallCollision(item, &wall, 0)) {
-            Vec normal;
             item->hitState = 0;
-            normal = wall;
-            Item_BounceOffWall(0.2f, 2.0f, item, &normal, 0x86, 2);
+            Item_BounceOffWall(0.2f, 2.0f, item, wall, 0x86, 2);
             item->rotation.x = BuildOrientationFromYaw(0.17453289f + item->rotation.x);
             item->state = ITEM_STATE_REACT;
             item->step = ITEM_STEP_SETUP;

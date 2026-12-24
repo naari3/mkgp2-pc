@@ -30,19 +30,20 @@ static inline void GetSpawnPosition_Reordered(float x, float y, float z, float *
 #define GetSpawnPosition GetSpawnPosition_Reordered
 #endif
 extern float BuildOrientationFromYaw(float yaw);
-extern void Item_DecayVelocityScalar(void *item, float scalar);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
-extern int Item_AdvanceTetherToJoint13(float anchor, float k2, float k3, void *self, float *state);
+extern void Item_DecayVelocityScalar(struct ItemObject *item, float scalar);
+struct KartDriver;
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *kart);
+extern int Item_AdvanceTetherToJoint13(float anchor, float k2, float k3, struct ItemObject *self, float *state);
 #ifdef __MWERKS__
 extern int Item_OrbitAnchorKart(float k1, float k2, void *self, float *offset, int timer);
 #else
 /* The definition orders its int and float parameters differently; see docs/notes/port_abi.md. */
-extern int Item_OrbitAnchorKart(void *, float *, int, float, float);
+extern int Item_OrbitAnchorKart(struct ItemObject *, float *, int, float, float);
 static inline int Item_OrbitAnchorKart_Reordered(float k1, float k2, void *self, float *offset, int timer) { return Item_OrbitAnchorKart(self, offset, timer, k1, k2); }
 #define Item_OrbitAnchorKart Item_OrbitAnchorKart_Reordered
 #endif
-extern void ItemObject_DecrementCategoryBudget(void *self);
-extern void SpriteSlot_Container_Free(void *self);
+extern void ItemObject_DecrementCategoryBudget(struct ItemObject *self);
+extern void SpriteSlot_Container_Free(struct ItemObject *self);
 extern void Matrix4_Identity(float *mtx);
 extern void Mtx44_Scale_Uniform(float scale, float *mtx, float *dst);
 extern void Matrix4_PreMultiplyRotZ(float angle, float *mtx, float *dst);
@@ -53,21 +54,23 @@ extern void DbgScene_CopyMatrix3x4Transpose(float *dst, float *src);
 
 /* --- extern decls: callees used only by TickActive --- */
 extern float AngleStepForward_OrSnap(float current, float target, float step);
-extern void DrawEffect_Free(void *effect);
+struct DrawEffect;
+#include "game/DrawEffectPool.h"
 #include "game/DrawEffectCallbacks.h"
-extern DrawEffect *DrawEffect_SpawnDirect(void *factory);
+#include "game/DrawEffectSpawn.h"
 extern float FAbs_FloatAsDouble(float x);
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, void *self, int mode);
+extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, struct ItemObject *self, int mode);
 #include "game/ItemAlias.h"
-extern int ItemCollision_Check(void *self);
+extern int ItemCollision_Check(struct ItemObject *self);
 extern void ItemHitRegistry_AddEntry(void *self, int phase);
 extern unsigned char ItemHitRegistry_RemoveEntry(void *self, int entryId, int mode);
-extern void ItemHit_Dispatch(void *self, int a, void *pos, int b);
-extern void Item_BounceOffWall(float f1, float f2, void *self, Vec *normal, int a, int b);
-extern int Item_CheckWallCollision(void *self, Vec *outNormal, int mode);
-extern void Item_ComputeYawRelativeApproach(float *vel, void *kart, Vec *pos, Vec *prevVel);
-extern void Item_HomingScanAndSteer(void *self, float *yaw, int mode);
-extern void Item_InitLaunchFromKart(float a, float b, void *self, int mode);
+struct Vec;
+extern void ItemHit_Dispatch(struct ItemObject *self, int a, struct Vec *pos, int b);
+extern void Item_BounceOffWall(float f1, float f2, struct ItemObject *self, Vec *normal, int a, int b);
+extern int Item_CheckWallCollision(struct ItemObject *self, Vec *outNormal, int mode);
+extern void Item_ComputeYawRelativeApproach(float *vel, struct KartDriver *kart, Vec *pos, Vec *prevVel);
+extern void Item_HomingScanAndSteer(struct ItemObject *self, float *yaw, int mode);
+extern void Item_InitLaunchFromKart(float a, float b, struct ItemObject *self, int mode);
 extern float Item_ProbeForwardGroundPitch(Vec *pos, float yaw, float a, float b);
 extern float Rand_RangeFloat(float lo, float hi);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
@@ -84,30 +87,11 @@ extern float Vec3_ToYaw(float *v);
 /* --- extern decls: sdata2 float tuning bank --- */
 
 /* --- extern decls: large-data refs (@ha/@l pairs, asm_fn body only) --- */
-extern void EffectVfx4E_TextSplash_Tick(void);
+extern void EffectVfx4E_TextSplash_Tick(struct DrawEffect *);
 #include "game/DrawEffectHitFx.h"
 
-/* The hit, launch and orbit phases reuse the same countdown and ground height. */
-typedef struct PowWork {
-    unsigned char matrixEnabled;
-    unsigned char pad01[3];
-    unsigned int timer, effectTimer, trackingTimer, timer10;
-    float groundY, tetherScale;
-    unsigned char pad1C[0x34 - 0x1C];
-    Vec anchorOffset, anchorVelocity;
-    DrawEffect *effect;
-    unsigned char pad50[0x5C - 0x50];
-    ItemObject *child;
-    unsigned char pad60[0x7C - 0x60];
-    int homing;
-    unsigned char pad80[0x90 - 0x80];
-    unsigned char active;
-    unsigned char pad91[3];
-    void *owner, *driver, *target;
-    signed char command;
-    unsigned char padA1[0xF0 - 0xA1];
-    unsigned char alias;
-} PowWork;
+/* The hit, launch and orbit phases reuse the same countdown (timers[0]) and
+ * ground height (u14.groundY). */
 
 static inline void PowItem_Fall(float *v, float g)
 {
@@ -133,7 +117,7 @@ static void PowItem_SpawnHitFlash(Vec *pos, void *owner)
     }
 }
 
-static void PowItem_OrbitBack(ItemObject *self, PowWork *sub)
+static void PowItem_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 {
     int code;
 
@@ -141,17 +125,17 @@ static void PowItem_OrbitBack(ItemObject *self, PowWork *sub)
     case ITEM_STEP_SETUP:
         GetSpawnPosition(0.0f, 0.0f, 0.0f, &self->velocity.x);
         self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchorOffset.x, &self->position.x,
+        Vec3_Subtract_DestFirst(&sub->anchor.x, &self->position.x,
                                 &self->hitBy->position.x);
-        sub->timer = 0x1e;
+        sub->timers[0] = 0x1e;
         self->step++;
         break;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 3.0f);
-    code = Item_OrbitAnchorKart(0.26179934f, 0.26179934f, self, &sub->anchorOffset.x,
-                                sub->timer);
+    code = Item_OrbitAnchorKart(0.26179934f, 0.26179934f, self, &sub->anchor.x,
+                                sub->timers[0]);
     if (code != 0) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
@@ -159,7 +143,7 @@ static void PowItem_OrbitBack(ItemObject *self, PowWork *sub)
     }
 }
 
-static void PowItem_TetherToKart(ItemObject *self, PowWork *sub)
+static void PowItem_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
 {
     int code;
 
@@ -167,14 +151,14 @@ static void PowItem_TetherToKart(ItemObject *self, PowWork *sub)
     case ITEM_STEP_SETUP:
         GetSpawnPosition(0.0f, 0.0f, 0.0f, &self->velocity.x);
         self->sprite.castShadow = 0;
-        sub->groundY = 0.0f;
-        sub->tetherScale = self->scale;
+        sub->u14.groundY = 0.0f;
+        sub->u18.tetherScale = self->scale;
         self->step++;
         break;
     case ITEM_STEP_RUN:
         break;
     }
-    code = Item_AdvanceTetherToJoint13(sub->tetherScale, 0.087266445f, 0.087266445f, self, &sub->groundY);
+    code = Item_AdvanceTetherToJoint13(sub->u18.tetherScale, 0.087266445f, 0.087266445f, self, &sub->u14.groundY);
     if (code != 0) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
@@ -182,7 +166,7 @@ static void PowItem_TetherToKart(ItemObject *self, PowWork *sub)
     }
 }
 
-void PowItem_TickHitResolve(ItemObject *self, PowWork *sub)
+void PowItem_TickHitResolve(ItemObject *self, ItemWorkCommon *sub)
 {
     float groundY;
     Vec kartTrans;
@@ -193,17 +177,17 @@ void PowItem_TickHitResolve(ItemObject *self, PowWork *sub)
     switch (self->step) {
     case ITEM_STEP_SETUP:
         posCopy = self->position;
-        ItemObject_GetGroundTypeAt((float *)&posCopy, &sub->groundY, 0);
+        ItemObject_GetGroundTypeAt((float *)&posCopy, &sub->u14.groundY, 0);
         if ((int)(unsigned char)self->mode != 5) {
-            sub->timer = 10;
+            sub->timers[0] = 10;
         } else {
-            sub->timer = 0;
+            sub->timers[0] = 0;
         }
         if (sub->target != 0) {
             Mtx44_GetTranslation_RowMajor((float *)&kartTrans,
                                           KartDriver_GetKartRootMtx(sub->target));
-            Vec3_Subtract_DestFirst(&sub->anchorOffset.x, &self->position.x, (float *)&kartTrans);
-            Vec3_Copy(&sub->anchorVelocity.x, &self->velocity.x);
+            Vec3_Subtract_DestFirst(&sub->anchor.x, &self->position.x, (float *)&kartTrans);
+            Vec3_Copy(&sub->vel.x, &self->velocity.x);
             GetSpawnPosition(0.0f, 0.0f, 0.0f, &self->velocity.x);
         }
         self->step++;
@@ -211,7 +195,7 @@ void PowItem_TickHitResolve(ItemObject *self, PowWork *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    if (sub->timer == 0) {
+    if (sub->timers[0] == 0) {
         self->sprite.alpha = self->sprite.alpha - 0.05f;
         if (self->sprite.alpha < 0.0f) {
             self->sprite.animated = 0;
@@ -240,15 +224,15 @@ void PowItem_TickHitResolve(ItemObject *self, PowWork *sub)
         }
         probePos = self->position;
         if (ItemObject_GetGroundTypeAt((float *)&probePos, &groundY, 0) != 0) {
-            self->position.y = self->position.y + (groundY - sub->groundY);
-            sub->groundY = groundY;
+            self->position.y = self->position.y + (groundY - sub->u14.groundY);
+            sub->u14.groundY = groundY;
         }
     } else {
-        PowItem_Fall(&sub->anchorVelocity.y, -0.1f);
-        Vec3_Add_DestFirst(&sub->anchorOffset.x, &sub->anchorOffset.x, &sub->anchorVelocity.x);
+        PowItem_Fall(&sub->vel.y, -0.1f);
+        Vec3_Add_DestFirst(&sub->anchor.x, &sub->anchor.x, &sub->vel.x);
         Mtx44_GetTranslation_RowMajor((float *)&anchorTrans,
                                       KartDriver_GetKartRootMtx(sub->target));
-        Vec3_Add_DestFirst(&self->position.x, (float *)&anchorTrans, &sub->anchorOffset.x);
+        Vec3_Add_DestFirst(&self->position.x, (float *)&anchorTrans, &sub->anchor.x);
     }
     if (FinalLapCoinJump_CheckActiveForObject(sub->target) != 0) {
         self->sprite.animated = 0;
@@ -257,7 +241,7 @@ void PowItem_TickHitResolve(ItemObject *self, PowWork *sub)
     }
 }
 
-static inline void PowItem_DropChildren(PowWork *sub)
+static inline void PowItem_DropChildren(ItemWorkCommon *sub)
 {
     DrawEffect *fx = sub->effect;
     if (fx != 0) {
@@ -269,9 +253,7 @@ static inline void PowItem_DropChildren(PowWork *sub)
     sub->child = 0;
 }
 
-#pragma push
-#pragma use_lmw_stmw on
-void PowItem_TickActive(ItemObject *self, PowWork *sub)
+void PowItem_TickActive(ItemObject *self, ItemWorkCommon *sub)
 {
     int hit;
     int hit2;
@@ -310,7 +292,7 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
     case ITEM_STEP_RUN:
         switch (self->subStep) {
         case 0:
-            sub->matrixEnabled = 0;
+            sub->u00.matrixEnabled = 0;
             self->sprite.animated = 1;
             self->sprite.alpha = 0.0f;
             self->subStep++;
@@ -322,17 +304,17 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
             } else {
                 self->sprite.animated = 1;
             }
-            switch (sub->command) {
+            switch (sub->launch) {
             case 1:
                 self->sprite.animated = 1;
-                sub->command = 0;
-                sub->matrixEnabled = 1;
+                sub->launch = 0;
+                sub->u00.matrixEnabled = 1;
                 Item_InitLaunchFromKart(1.0f, 0.0f, self, 0);
                 self->step++;
                 self->subStep = 0;
                 break;
             case 2:
-                sub->command = 0;
+                sub->launch = 0;
                 self->sprite.animated = 0;
                 self->state = ITEM_STATE_DONE;
                 self->step = ITEM_STEP_SETUP;
@@ -348,9 +330,9 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
             ItemTracker_SetTrackPhase(self, 1);
             self->hitState = 1;
             self->sprite.castShadow = 1;
-            sub->timer = 0x384;
-            sub->effectTimer = 0;
-            sub->trackingTimer = 0;
+            sub->timers[0] = 0x384;
+            sub->timers[1] = 0;
+            sub->timers[2] = 0;
             ItemHitRegistry_AddEntry(self, (unsigned char)self->subStep++);
             /* fall through */
         case 1:
@@ -383,7 +365,7 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
                 Item_ComputeYawRelativeApproach(&self->velocity.x, ItemTracker_GetTargetKart(self), &posA, &velA);
                 self->rotation.y = Vec3_ToYaw(&self->velocity.x);
                 ItemTracker_SetTrackPhase(self, 0);
-                sub->trackingTimer = 5;
+                sub->timers[2] = 5;
                 break;
             }
             if (hit == 1) {
@@ -419,7 +401,7 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        if (sub->trackingTimer == 0) {
+        if (sub->timers[2] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
         if (sub->child != 0) {
@@ -448,10 +430,10 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
                     ItemHit_Dispatch(sub->child, 0, &self->position, 0);
                 }
                 ItemTracker_SetTrackPhase(sub->child, 0);
-                ((PowWork *)sub->child->work)->timer = 5;
+                ((ItemWorkCommon *)sub->child->work)->timers[0] = 5;
                 break;
             }
-            if (((PowWork *)sub->child->work)->timer == 0) {
+            if (((ItemWorkCommon *)sub->child->work)->timers[0] == 0) {
                 ItemTracker_SetTrackPhase(sub->child, 1);
             }
         }
@@ -468,7 +450,11 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
             /* fakematch: natural code is `sub->child = 0;` with
              * `for (j = 0; ...)` below; the chained store makes the zero
              * share j's register, as in the target. Retried 2026-12-04 under
-             * GC/2.6: the natural form still loads the zero into r0. */
+             * GC/2.6: the natural form still loads the zero into r0.
+             * Measured 12-24: `sub->child = 0;` with `j = 0;` right before or
+             * after it costs only that extra `li r0,0` (the store then uses
+             * r0, not j's r26); with `for (j = 0; ...)` below and `int j` at
+             * each of the 28 declaration positions it is 61 lines or more. */
             sub->child = (ItemObject *)(long)(j = 0);
             if (self->hitSource == 1) {
                 Vec3_Add_DestFirst(&self->velocity.x, &self->velocity.x, &self->hitImpulse.x);
@@ -537,12 +523,12 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
                     Vec3_Copy(&sub->effect->pos.x, &self->position.x);
                 }
                 if (sub->child != 0) {
-                    ((PowWork *)sub->child->work)->alias = sub->alias;
+                    ((ItemWorkCommon *)sub->child->work)->aliased = sub->aliased;
                     sub->child->kind = 0x4b;
                     sub->child->sprite.cls = 0x9b;
-                    ((PowWork *)sub->child->work)->active = 1;
-                    ((PowWork *)sub->child->work)->owner = sub->owner;
-                    ((PowWork *)sub->child->work)->driver = sub->driver;
+                    ((ItemWorkCommon *)sub->child->work)->active = 1;
+                    ((ItemWorkCommon *)sub->child->work)->owner = sub->owner;
+                    ((ItemWorkCommon *)sub->child->work)->driver = sub->driver;
                     ItemTracker_AcquireLock(sub->child);
                     ItemTracker_SetTrackPhase(sub->child, 1);
                     sub->child->scale = 25.0f;
@@ -551,11 +537,11 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
             }
             break;
         case 2:
-            if (sub->effectTimer == 0) {
+            if (sub->timers[1] == 0) {
                 fxVel = self->velocity;
                 fxPos = self->position;
                 DrawEffect_ItemHitOriented_Spawn(&fxPos, &fxVel, 2);
-                sub->effectTimer = 3;
+                sub->timers[1] = 3;
             }
             self->position.y = 1.2f * self->scale + groundY;
             if (sub->effect != 0) {
@@ -569,11 +555,11 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
             }
             break;
         case 3:
-            if (sub->effectTimer == 0) {
+            if (sub->timers[1] == 0) {
                 fxVel2 = self->velocity;
                 fxPos2 = self->position;
                 DrawEffect_ItemHitOriented_Spawn(&fxPos2, &fxVel2, 2);
-                sub->effectTimer = 3;
+                sub->timers[1] = 3;
             }
             self->position.y = 1.2f * self->scale + groundY;
             posI = self->position;
@@ -599,7 +585,7 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
             self->mode = 9;
             return;
         }
-        if (ItemHitRegistry_RemoveEntry(self, sub->timer, 0) != 0) {
+        if (ItemHitRegistry_RemoveEntry(self, sub->timers[0], 0) != 0) {
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
             if (sub->effect != 0) {
@@ -615,8 +601,8 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
         }
         child = sub->child;
         if (child != 0) {
-            if (((PowWork *)child->work)->timer != 0) {
-                ((PowWork *)child->work)->timer = ((PowWork *)child->work)->timer - 1;
+            if (((ItemWorkCommon *)child->work)->timers[0] != 0) {
+                ((ItemWorkCommon *)child->work)->timers[0] = ((ItemWorkCommon *)child->work)->timers[0] - 1;
             }
             Vec3_Copy(&sub->child->position.x, &self->position.x);
             sub->child->position.y = sub->child->position.y - 1.2f * self->scale;
@@ -624,20 +610,19 @@ void PowItem_TickActive(ItemObject *self, PowWork *sub)
         break;
     }
 }
-#pragma pop
 
 void PowItem_Update(ItemObject *self)
 {
     Vec posCopy;
     float mtx[16];
-    PowWork *sub = (PowWork *)self->work;
+    ItemWorkCommon *sub = (ItemWorkCommon *)self->work;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         sub->active = 1;
         SpriteSlot_InitNonLoop(&self->sprite, 0x4c);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-        sub->matrixEnabled = 1;
+        sub->u00.matrixEnabled = 1;
         self->hitPriority = 3;
         self->hitState = 0;
         self->state = ITEM_STATE_ACTIVE;
@@ -674,7 +659,7 @@ void PowItem_Update(ItemObject *self)
         return;
     }
     Vec3_Add_DestFirst(&self->position.x, &self->position.x, &self->velocity.x);
-    if (sub->matrixEnabled != 0) {
+    if (sub->u00.matrixEnabled != 0) {
         Matrix4_Identity(mtx);
         Mtx44_Scale_Uniform(self->scale, mtx, mtx);
         Matrix4_PreMultiplyRotZ(self->rotation.z, mtx, mtx);
@@ -684,16 +669,16 @@ void PowItem_Update(ItemObject *self)
         Mtx44_Translate(mtx, mtx, (float *)&posCopy);
         DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, mtx);
     }
-    if (sub->timer != 0) {
-        sub->timer = sub->timer - 1;
+    if (sub->timers[0] != 0) {
+        sub->timers[0] = sub->timers[0] - 1;
     }
-    if (sub->effectTimer != 0) {
-        sub->effectTimer = sub->effectTimer - 1;
+    if (sub->timers[1] != 0) {
+        sub->timers[1] = sub->timers[1] - 1;
     }
-    if (sub->trackingTimer != 0) {
-        sub->trackingTimer = sub->trackingTimer - 1;
+    if (sub->timers[2] != 0) {
+        sub->timers[2] = sub->timers[2] - 1;
     }
-    if (sub->timer10 != 0) {
-        sub->timer10 = sub->timer10 - 1;
+    if (sub->timers[3] != 0) {
+        sub->timers[3] = sub->timers[3] - 1;
     }
 }

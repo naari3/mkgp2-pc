@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/JointByName.h"
 #include "game/Item.h"
 #include "game/MathLib.h"
 #include "game/GameIds.h"
@@ -13,9 +14,10 @@
 #include "game/ItemObjectManager.h"
 #include "game/clGame.h"
 
-extern void VfxLaughInner_Tick(unsigned char *self);
-extern void SpriteSlot_SetAnimFrameAndApplyScale(void *slot, int frame, float scale);
-extern void SpriteSlot_SetScale(void *slot, float scale);
+extern void VfxLaughInner_Tick(struct DrawEffect *);
+struct SpriteSlot;
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float scale);
+extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float scale);
 static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3((Vec *)out, m, &v); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
 #include "game/SoundMgr_SE.h"
@@ -31,12 +33,12 @@ static const char sChain6Joint[16] = "item_chn6_joint";
 static const char sEffectJoint[28] = "item_warai_effect_joint";
 const Vec g_rarryXHeldOffset = { 0.0f, 1.0f, 0.0f };
 const Vec g_rarryXHeldRotation = { 0.26179934f, 2.530727f, 0.0f };
-const char lbl_80331628[] = "kansaku_motion_80f_purple_joint";
-const char lbl_80331648[] = "item_eye1_joint";
-const char lbl_80331658[] = "item_eye2_joint";
+const char g_kansakuPurpleJointName[] = "kansaku_motion_80f_purple_joint";
+const char g_itemEye1JointName[] = "item_eye1_joint";
+const char g_itemEye2JointName[] = "item_eye2_joint";
 const Vec g_bossGaragaHeldOffset = { 0.0f, 2.0f, 0.0f };
 const Vec g_bossGaragaHeldRotation = { 0.785398f, 2.356194f, 0.0f };
-const char lbl_80331680[] = "item_center_joint";
+const char g_itemCenterJointName[] = "item_center_joint";
 
 /* Scale keyframes of the two laugh-bag animations (.data, ahead of the
  * jump tables of the functions below). */
@@ -378,7 +380,7 @@ void Item_WaraiBukuro_SettleOnGround(ItemObject *self, StickyItemWork *w)
     }
 }
 
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int enabled);
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int enabled);
 #include "game/ItemAlias.h"
 static inline void Item_ComputeYawRelativeApproach_ByValue(void *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
 #define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
@@ -552,28 +554,28 @@ void Item_WaraiBukuro_HeldThrown(ItemObject *self, StickyItemWork *w)
     }
 }
 
-extern void SpriteSlot_InitNonLoop(void *slot, int animId);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
 extern void Item_WaraiBukuro_HeldThrown(ItemObject *self, StickyItemWork *w);
 extern void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w);
 extern void Item_WaraiBukuro_SettleOnGround(ItemObject *self, StickyItemWork *w);
 #ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
 
-extern void SpriteSlot_SetJointScaleByName(void *slot, const unsigned char *name, float x, float y, float z);
-extern void SpriteSlot_TickAnim(void *slot);
-extern void JointByName_GetWorldPosition(Vec *out, void *slot, const unsigned char *name);
+extern void SpriteSlot_SetJointScaleByName(struct SpriteSlot *slot, const unsigned char *name, float x, float y, float z);
+extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
 #ifdef __MWERKS__
-extern void VfxLaugh_Tick(void *e, Vec pos, unsigned char visible, float scale, float alpha);
+struct DrawEffect;
+extern void VfxLaugh_Tick(struct DrawEffect *e, Vec pos, unsigned char visible, float scale, float alpha);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void VfxLaugh_Tick(void *, Vec *, unsigned char, float, float);
-static inline void VfxLaugh_Tick_ByValue(void *e, Vec pos, unsigned char visible, float scale, float alpha) { VfxLaugh_Tick(e, &pos, visible, scale, alpha); }
+extern void VfxLaugh_Tick(struct DrawEffect *, Vec *, unsigned char, float, float);
+static inline void VfxLaugh_Tick_ByValue(struct DrawEffect *e, Vec pos, unsigned char visible, float scale, float alpha) { VfxLaugh_Tick(e, &pos, visible, scale, alpha); }
 #define VfxLaugh_Tick VfxLaugh_Tick_ByValue
 #endif
 
@@ -656,7 +658,7 @@ void Item_Tick_WaraiBukuro(ItemObject *self)
     SpriteSlot_SetJointScaleByName(&self->sprite, (const unsigned char *)sChain6Joint, scale.x, scale.y, scale.z);
     SpriteSlot_TickAnim(&self->sprite);
     if (w->fx != 0) {
-        JointByName_GetWorldPosition(&jp, &self->sprite, (const unsigned char *)sEffectJoint);
+        JointByName_GetWorldPosition(&jp, &self->sprite, sEffectJoint);
         if (self->sprite.anim == 2 || self->sprite.anim == 3) {
             vis = self->sprite.animated;
         } else {

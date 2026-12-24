@@ -9,37 +9,30 @@ void operator delete(void *) throw();
 #include "game/types/clMnCardT00.h"
 extern "C" {
 extern unsigned char g_yesNoHideButtonText;
-void YesNo_Open(int, int);
+#include "game/clMnYesNoWindow.h"
 void YesNo_ShowButtonText(int);
-int Sci2Card_GetPrintErrorCode();
 int CardErr_CheckCleaning(int, int);
-void YesNo_SetChoice(int);
-void UiSE_Decide2();
 void MsgPopup_Finish();
 void YesNo_Finish();
 int CardErr_CheckPing();
 void YesNo_Close();
 unsigned char YesNo_IsOpen();
 int Sci2Card_PollResponseStatusTri();
-void UiSE_CountdownTick(int);
-extern const int lbl_806DA860;
-extern const int g_cardMenuRetryTimeouts[];
+extern const int g_mnProceedButtons;
+#include "game/UISeHelpers.h"
 extern PlayerData g_playerData;
-void *GetInputManager(void);
-InputPlayer *InputMgr_GetPlayer(void *mgr, int idx);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 #include "game/Sci2CardRW.h"
 void MsgPopup_Close(void);
 void CardRegister_KickoffArm(void);
-int MsgPopup_GetCurrent(void);
 int CardErr_CheckRead(int code);
 int CardErr_CheckEject(int code);
 clMnSetting *clMnSetting_GetInstance(void);
 #include "game/clGame.h"
-void MsgPopup_Open(int id);
-unsigned char YesNo_GetPromptActive(void);
+#include "game/clMnPopup.h"
 int MenuInput_GetDir(InputPlayer *input);
-void YesNo_SetPromptActive(int arg);
-void UiSE_SelectChange(void);
 }
 
 clMnCardT00::~clMnCardT00() {}
@@ -65,7 +58,7 @@ void clMnCardT00::CleanCard() {
     }
     YesNo_SetChoice(this->cursor);
     done = card_cleaning_state_machine();
-    if (input->IsPressed(lbl_806DA860)) {
+    if (input->IsPressed(g_mnProceedButtons)) {
         if (this->cursor == 1) {
             this->state = 3;
             done = 0;
@@ -93,7 +86,7 @@ void clMnCardT00::CleanCard() {
             break;
         case 6:
         case 7:
-            MnTaskManager_KillAll(this->list.get());
+            this->list->KillAll();
             MsgPopup_Finish();
             YesNo_Finish();
             this->state = -1;
@@ -159,7 +152,7 @@ void clMnCardT00::PrintCard() {
             break;
         case 6:
         case 7:
-            MnTaskManager_KillAll(this->list.get());
+            this->list->KillAll();
             MsgPopup_Finish();
             YesNo_Finish();
             this->state = -1;
@@ -184,7 +177,7 @@ void clMnCardT00::PrintCard() {
         break;
     case 2:
         this->fader->Step();
-        if (input->IsPressed(lbl_806DA860) || this->fader->Done()) {
+        if (input->IsPressed(g_mnProceedButtons) || this->fader->Done()) {
             card_eject_init();
             g_playerData.Reset(1);
             MsgPopup_Open(1);
@@ -202,7 +195,7 @@ void clMnCardT00::PrintCard() {
             break;
         case 6:
         case 7:
-            MnTaskManager_KillAll(this->list.get());
+            this->list->KillAll();
             MsgPopup_Finish();
             YesNo_Finish();
             this->state = -1;
@@ -215,7 +208,7 @@ void clMnCardT00::PrintCard() {
         break;
     case 4:
         this->fader->Step();
-        if (input->IsPressed(lbl_806DA860) || this->fader->Done()) {
+        if (input->IsPressed(g_mnProceedButtons) || this->fader->Done()) {
             MsgPopup_Close();
             Sci2Card_ResetRetryAndStatus();
             if (clMnSetting_GetInstance()->checkCount < 3 && this->timer > 1) {
@@ -249,10 +242,11 @@ void clMnCardT00::Update() {
     InputPlayer *input = InputMgr_GetPlayer(GetInputManager(), 0);
     int state = this->state;
     if (state != 7 && state != 8) {
-        if (input->IsPressed(lbl_806DA860)) this->flash = 10;
+        if (input->IsPressed(g_mnProceedButtons)) this->flash = 10;
         if (this->flash > 0) {
             this->flash--;
-            clButtonLamp *m = PcbLink_GetInstance(); m->mode[0] = 4;
+            clButtonLamp *m = PcbLink_GetInstance();
+            m->mode[0] = 4;
         } else { clButtonLamp *m = PcbLink_GetInstance(); m->mode[0] = 1; }
     }
     switch (state) {
@@ -273,14 +267,21 @@ void clMnCardT00::Update() {
         if (card_cleaning_state_machine() == 1) {
             switch (CardErr_CheckCleaning(Sci2Card_GetPrintErrorCode(), 0)) {
             case 0:
-                MsgPopup_Close(); YesNo_SetChoice(0); this->cursor = 0;
-                UiSE_Decide2(); this->state = 7;
+                MsgPopup_Close();
+                YesNo_SetChoice(0);
+                this->cursor = 0;
+                UiSE_Decide2();
+                this->state = 7;
                 break;
             case 6: case 7:
-                MnTaskManager_KillAll(this->list.get()); MsgPopup_Finish(); YesNo_Finish(); this->state = -1;
+                this->list->KillAll();
+                MsgPopup_Finish();
+                YesNo_Finish();
+                this->state = -1;
                 break;
             case 9:
-                card_send_ping_cmd_init(); this->state = 4;
+                card_send_ping_cmd_init();
+                this->state = 4;
                 break;
             case 8: break;
             }
@@ -290,19 +291,31 @@ void clMnCardT00::Update() {
         if (card_ping_state_machine()) {
             switch (CardErr_CheckPing()) {
             default:
-                YesNo_SetChoice(0); this->cursor = 0; MsgPopup_Close();
-                Sci2Card_ResetRetryAndStatus(); this->state = 8; this->subState = 0;
+                YesNo_SetChoice(0);
+                this->cursor = 0;
+                MsgPopup_Close();
+                Sci2Card_ResetRetryAndStatus();
+                this->state = 8;
+                this->subState = 0;
                 break;
             case 0:
                 if (!Sci2Card_IsCardInReader()) {
                     if (this->cursor == 0) { YesNo_SetChoice(1); this->cursor = 1; }
-                    UiSE_Decide2(); MsgPopup_Close(); this->state = 9;
+                    UiSE_Decide2();
+                    MsgPopup_Close();
+                    this->state = 9;
                 } else {
-                    YesNo_SetChoice(0); this->cursor = 0; MsgPopup_Close(); this->state = 7;
+                    YesNo_SetChoice(0);
+                    this->cursor = 0;
+                    MsgPopup_Close();
+                    this->state = 7;
                 }
                 break;
             case 6: case 7:
-                MnTaskManager_KillAll(this->list.get()); MsgPopup_Finish(); YesNo_Finish(); this->state = -1;
+                this->list->KillAll();
+                MsgPopup_Finish();
+                YesNo_Finish();
+                this->state = -1;
                 break;
             }
         }
@@ -311,25 +324,32 @@ void clMnCardT00::Update() {
         YesNo_SetChoice(0);
         this->fader->Step();
         if (this->fader->frame >= this->fader->duration) {
-            this->cursor = 0; UiSE_Decide2(); this->state = this->kind;
+            this->cursor = 0;
+            UiSE_Decide2();
+            this->state = this->kind;
         }
         break;
     case 6:
         YesNo_SetChoice(1);
         this->fader->Step();
         if (this->fader->frame >= this->fader->duration) {
-            this->cursor = 1; UiSE_Decide2(); this->state = this->kind;
+            this->cursor = 1;
+            UiSE_Decide2();
+            this->state = this->kind;
         }
         break;
     case 7:
         if (MsgPopup_GetCurrent() == -1) { clButtonLamp *m = PcbLink_GetInstance(); m->mode[0] = 4; }
         else { clButtonLamp *m = PcbLink_GetInstance(); m->mode[0] = 0; }
-        this->reading = 1; card_send_read_cmd_init(); this->state = 8; this->subState = 0;
+        this->reading = 1;
+        card_send_read_cmd_init();
+        this->state = 8;
+        this->subState = 0;
         break;
     case 8: PrintCard(); break;
     case 9: YesNo_Close(); this->state = 10; break;
     case 10:
-        if (this->list->entries.count <= 0 && !YesNo_IsOpen()) { this->finishState = 1; this->state = -1; }
+        if (this->list->Count() <= 0 && !YesNo_IsOpen()) { this->finishState = 1; this->state = -1; }
         break;
     }
     if (this->state >= 2 && this->timer > 0 && !this->reading) this->timer--;

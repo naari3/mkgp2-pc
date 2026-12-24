@@ -393,7 +393,7 @@ Caster_Setup	Setup__6CasterFP8HSD_JObjUc
 NokoNoko_Update	Update__8NokoNokoFv
 NokoNoko_InitEntity	__ct__8NokoNokoFP3Vec
 ZoneTable_FindContaining	FindContaining__9ZoneTableFP4Vec3
-clItemboxCheck_FindWithinRadiusXZ	FindWithinRadiusXZ__14clItemboxCheckFP3Vec
+clItemboxCheck_FindWithinRadiusXZ	FindWithinRadiusXZ__14clItemboxCheckFPC3Vec
 EffectHandle_Draw	Draw__12HomingMarkerFv
 clCSPartsPlatform_IsDone	IsDone__17clCSPartsPlatformFv
 WeatherSystem_Init	__ct__13WeatherSystemFUc
@@ -1401,6 +1401,588 @@ DigitOwner stays as a typedef of `std::auto_ptr<DigitPanel>`; FollowerCursorOwne
 GpPayloadHolder, C8PromptHolder and C8BoxHolder are gone (their members are
 `std::auto_ptr<T>`).
 
+## WarpDashMgr uses std::vector<WarpZone> (12-23, fable thread)
+
+`src/game/WarpZoneVector_Insert.cpp`, its two `.inc` files,
+`include/game/WarpZoneInsertPrivate.h`, `types/WarpZoneVectorStorage.h`,
+`types/WarpErrorString.h` and `src/game/autodata/rodata_803284F8.c` are
+removed; their code and data are now what `std::vector<WarpZone>`
+instantiates in `src/game/WarpDashMgr.cpp` (0x800A8D34..0x800AA888, .rodata
+up to 0x80328560). `WarpZoneSet` is a typedef of `std::vector<WarpZone>`
+(`zones.count` is `zones.size()`, `WarpZoneVector_Reserve/Insert` are
+`reserve`/`push_back`). The unit's message strings are literals again
+(`g_noDashIdMsg`, `g_noWarpIdMsg`, `g_warpAutoRunParamErrorMsg`,
+`g_warpVectorInsertLengthError`, `warpFmt`, `dashFmt` no longer exist as
+objects in the source). `WarpZone_GetOBBSpeed` is an ordinary function now.
+
+| old symbol | new symbol |
+|---|---|
+| `__dt__11WarpZoneSetFv` | `__dt__Q23std46vector<8WarpZone,Q23std20allocator<8WarpZone>>Fv` |
+| `WarpZoneVector_Insert` | `insert__Q23std54__vector_imp<8WarpZone,Q23std20allocator<8WarpZone>,0>FP8WarpZoneUlRC8WarpZone` |
+| `WarpZoneVector_Reserve` | `reserve__Q23std54__vector_imp<8WarpZone,Q23std20allocator<8WarpZone>,0>FUl` |
+| `__dt__21WarpZoneVectorStorageFv` | `__dt__Q23std56__vector_deleter<8WarpZone,Q23std20allocator<8WarpZone>>Fv` |
+| `WarpZoneVector_Clear` | `clear__Q23std56__vector_deleter<8WarpZone,Q23std20allocator<8WarpZone>>Fv` |
+| `WarpZoneArray_UninitFillN` | `fill_n<P8WarpZone,Ul,8WarpZone>__3stdFP8WarpZoneUlRC8WarpZone` |
+| `WarpZoneArray_CopyBackward` | `copy_backward<8WarpZone>__3stdFP8WarpZoneP8WarpZoneP8WarpZone` |
+| `WarpZoneArray_CopyBackwardImpl` | `copy_backward__Q23std30__copy_backward<8WarpZone,0,0>FP8WarpZoneP8WarpZoneP8WarpZone` |
+| `WarpZone_OperatorAssign_LinkerStub` | `__as__8WarpZoneFRC8WarpZone` |
+
+A port patch that touches the removed files has nothing to apply to; the
+host build gets the same behaviour from its own `std::vector`.
+`WarpZone::operator=` is declared (it calls itself in the image and is never
+reached); host code must not assign WarpZone objects.
+
+## STLContainer is a std::map (12-23, fable thread)
+
+`src/game/NoOpStubs_38f54.c`, `src/game/Allocator_Deallocate.cpp`,
+`src/game/Stub_NoOp_38f80.c` and `include/game/STLContainerPrivate.h` are
+removed; `src/game/STLContainer.cpp` (0x80038824..0x80038F84) is now a global
+`std::map<int, int> g_stlMap` and one function that inserts into it (the
+function is not in the image). No function symbol changed its name: the
+image names (`STLContainer_*`, `Stub_NoOp_38dd0/38f54/38f58/38f80`,
+`Allocator_Deallocate`, `ClStrPcb_Dtor`, `SharedPtr_Init`) are kept and
+mapped from the MSL names in tools/extab_user_renames.json. One data symbol
+did: `STLContainer_GlobalInit_854_bss_80598554` is `g_stlMap`.
+
+For the port: the unit includes `<map>`, which port/compat/include does not
+have yet (tools/host_check.py reports "'map' file not found" until it does).
+Nothing in the game uses the map, so a minimal `std::map` with `insert` and
+`std::make_pair` is enough.
+
+## cLNormal3DWrap's map is a std::map (12-23, fable thread)
+
+`src/game/AssocTree.c` and `include/game/AssocTreeFreeAll.h` are removed;
+its eight functions are template instances of `src/game/cLNormal3DWrap.cpp`
+now (0x80088C7C..0x80089C58). No symbol changed its name: `AssocTree_*` and
+`Allocator_*_Noop` / `Allocator_Identity_VoidVoid` are mapped from the MSL
+names in tools/extab_user_renames.json. `clNodeManager<K, V>`
+(include/game/types/clNodeManager.h) has a `std::map<K, V> m_map` member in
+place of `unsigned char m_map[0x10]`; clNodeTree, clNodeMap, clNodeKeyCmp
+and clNodeAlloc no longer exist. `src/game/DrawEffectPool.cpp` includes the
+header and is built with the MSL include path.
+
+For the port: both units need `<map>` in port/compat/include
+(tools/host_check_baseline.txt lists them until it exists). The game only
+constructs and destroys this map; the object must be 0x10 bytes
+(count, header pointer, comparator byte, leftmost... see AssocTree's old
+layout: 4 words) so that clNormal3DNodeManager keeps its 0x24 bytes.
+
+## clObjCollChecker and TextRow use std::vector (12-23, fable thread)
+
+`include/game/types/clObjCollChecker.h` no longer defines PtrVecData,
+PtrVecBase and PtrVec; `clObjCollChecker::lists` is
+`std::vector<CollisionObject *> lists[2]`. `include/game/types/TextRow.h`
+has `std::vector<TextManager *> sprites` (was `PtrVec<TextManager *>`).
+Both headers include `<vector>`. No symbol changed: `__dt__6PtrVecFv`,
+`__ct__6PtrVecFv` and `erase__6PtrVecFPP15CollisionObject` keep their
+names in symbols.txt and are mapped from the std names in
+tools/extab_user_renames.json. clObjCollChecker.cpp and
+clCSScenePlayDemo.cpp are built with the MSL include path now.
+
+## SpriteHandle.cpp is C++ throughout (12-23, fable thread)
+
+`src/game/SpriteHandle.cpp` is built without `-lang=c`; its C regions
+(`C_REGION_BEGIN` / `C_REGION_END`, `#pragma cplusplus on` / `reset`) are
+plain `extern "C" { }` blocks. No symbol changed.
+
+## SpriteHandle.cpp lists are std::list (12-23, fable thread)
+
+`src/game/SpriteHandle_sinit.inc` is gone and `SpriteHandle_lists.inc` keeps
+only the timer class and EffectSlot_dtor. The unit includes `<list>` (it is an
+MSL unit now). In the source these are no longer written functions; the names
+in symbols.txt stay and are given by tools/extab_user_renames.json:
+
+| symbol | source |
+| --- | --- |
+| ResourceSlot_Clear | `ResourceSlot::ResourceSlot()` |
+| LListImpArray16_Destroy | `SpriteListHolder::~SpriteListHolder()` |
+| LListImp_Init / LListImp_Delete | `std::list<void *>` constructor / destructor |
+| LList_Init / LList_Delete | `std::list<int>` constructor / destructor |
+| LListArray8_Destroy | array destructor of `g_spriteLists` |
+| LListImp_Reset | `std::__list_deleter<int>` constructor |
+| LListImp_Erase | `std::__list_deleter<const void *>::erase(iterator)` |
+| `__sinit_SpriteHandle_cpp` | generated by the compiler |
+
+`g_spriteLists` is `std::list<int>[8]`, `g_spriteListHolder` a
+`SpriteListHolder` (16 `std::list<void *>`). New, assumed functions that the
+linker drops: SpriteLists_Add, SpriteListHolder_Add, SpriteListHolder_Remove,
+SpriteLists_Clear.
+
+## AISystem's box is std::auto_ptr (12-23, fable thread)
+
+`struct AISystemBox` (include/game/types/AISystem.h) is gone; `AISystem::box`
+is `std::auto_ptr<clEnemyThinkBoxInterface>` and the header includes
+`<memory>`. `box.p` is `box.get()` / `box->`. include/game/ThinkBoxStorageDtor.h
+is removed. AISystemBox_Dtor in symbols.txt is the auto_ptr destructor.
+
+## RaceDigitList.cpp merged into clRecDisp.cpp (12-23, fable thread)
+
+`src/game/RaceDigitList.cpp`, `include/game/RaceDigitListPrivate.h` and
+`include/game/RaceFloatListPrivate.h` are gone; `game/clRecDisp.cpp` now runs
+to 0x80248028 and owns the `.ctors` entry and `.sdata2` 0x806DBF40..58. The
+lap list is `std::list<float>` (RaceDigitsPrivate.h includes `<list>`);
+DigitNode, DigitIter, DigitListBase, DigitListMid, DigitList, LapNode,
+RaceDigitNode, RaceDigitIterator, RaceDigitList, RaceFloatList are removed.
+Names kept in symbols.txt and given by tools/extab_user_renames.json:
+
+| symbol | source |
+| --- | --- |
+| `__dt__9DigitListFv` | `std::list<float>` destructor |
+| `__dt__13DigitListBaseFv` / `__ct__13DigitListBaseFv` | `std::__list_deleter<float>` destructor / constructor |
+| DigitListBase_Erase | `__list_deleter<float>::erase(iterator, iterator)` |
+| RaceDigitList_Insert | `__list_deleter<float>::insert(iterator, const float &)` |
+| `Init__12DigitListMidFiPCi` | `__list_imp<float>::init(size_type, const float &)` |
+| RaceDigits_BuildPositions | the unit's static initializer |
+
+## HudManager uses clCTaskManager (12-23, fable thread)
+
+`HudManager::list` is `std::auto_ptr<clCTaskManager>` (was
+`std::auto_ptr<FlowSceneList>`); include/game/HudManager.h includes
+types/clCTaskManager.h. `clYTaskManager<T>` has a new member
+`bool Contains(int id)`. In HudManager.cpp the calls are members now:
+TaskList_Add is `Add`, FlowSceneList_Contains `Contains`, FlowSceneList_Find
+`Find`, TaskListBase_KillAll `KillAll` (the symbols keep their names through
+tools/extab_user_renames.json). HUDInitView, HUDList, HUDListBase and
+HUDListOwner are removed.
+
+## ChoicePanel list destructors (12-24)
+
+The panel's lists are std::vector in every unit, so the view names go:
+
+| old | new |
+| --- | --- |
+| `__dt__10ResultBuf1Fv` | `TextManagerVector_Dtor` (`std::vector<TextManager *>::~vector`) |
+| `__dt__10ResultBuf2Fv` | `SpriteVector_Dtor` (`std::vector<Sprite *>::~vector`) |
+
+`ResultBuf`, `ResultBufMid`, `ResultBuf1`, `ResultBuf2`, `ChoicePanelList`,
+`PtrVector_ConstructFill` and `g_resultBufFill` no longer exist;
+`CHOICEPANEL_SPRITE_LIST` / `CHOICEPANEL_TEXT_LIST` are gone
+(include/game/types/ChoicePanel.h names the vectors itself).
+
+## Task manager template instances (12-24)
+
+The menus' task list is the real `clYTaskManager<clMnTaskInterface>` in
+every unit (`FlowSceneList` is a typedef of it, include/game/types/
+FlowSceneList.h), so the instances carry their own names and the C-style
+calls are member calls (`list->Add(task, 0)`, `list->Find(id)`,
+`list->KillAll()`, `list->Count()` for the old `entries.count`):
+
+| old | new |
+| --- | --- |
+| `MnTaskManager_Add` | `Add__35clYTaskManager<17clMnTaskInterface>FP17clMnTaskInterfacei` |
+| `MnTaskManager_Find` | `Find__35clYTaskManager<17clMnTaskInterface>Fi` |
+| `MnTaskManager_KillAll` | `KillAll__35clYTaskManager<17clMnTaskInterface>Fv` |
+| `clYTaskManager_Dtor` | `__dt__35clYTaskManager<17clMnTaskInterface>Fv` |
+| `FlowSceneList_vtable_804E533C` | `__vt__35clYTaskManager<17clMnTaskInterface>` |
+| `__dt__Q23std25auto_ptr<13FlowSceneList>Fv` | `__dt__Q23std47auto_ptr<35clYTaskManager<17clMnTaskInterface>>Fv` |
+| `TaskList_Add` | `Add__34clYTaskManager<16clCTaskInterface>FP16clCTaskInterfacei` |
+| `TaskListBase_KillAll` | `KillAll__34clYTaskManager<16clCTaskInterface>Fv` |
+| `FlowSceneList_Find` | `Find__34clYTaskManager<16clCTaskInterface>Fi` |
+| `FlowSceneList_Contains` | `Contains__34clYTaskManager<16clCTaskInterface>Fi` |
+| `__dt__12TaskListBaseFv` | `__dt__34clYTaskManager<16clCTaskInterface>Fv` |
+| `clTimeupDisp_data_804ECAC0` | `__vt__34clYTaskManager<16clCTaskInterface>` |
+
+Gone: the hand-written `struct FlowSceneList` with its `ListNode` /
+`ListIter` / `DoublyLinkedList` (the card browser keeps a local copy of the
+last two for its own list), the C prototypes `MnTaskManager_Find/Add/
+KillAll`, `include/game/types/clMnTaskManagerY.h` (merged into
+`clMnTaskManager.h`), and the switches `CLYTASKMANAGER_MEMBERS`,
+`CLCTASKMANAGER_MEMBERS`, `FLOWSCENE_NO_TASKMANAGER`.
+
+clCpopFail's list is a `clCTaskManager` too, so `include/game/FadeLogo.h`
+(`TaskListBase`, `TaskListImpl`, `TaskEntries*`, `FadeLogoScene`) and
+`include/game/types/TaskNode.h`, `TaskIter.h`, `TaskEntriesMid.h` are gone.
+
+## Attract scene list instances (12-24, fable thread)
+
+Two functions moved from `src/game/clCSSceneCardBrowse.cpp` (hand-written C
+copies, removed) to `src/game/clCSSceneAttract.cpp`, where the unit's own
+`std::list<SprInst>` instances are now the linked ones. The unit boundary
+moved from 0x80157EA8 to 0x80157F1C.
+
+| address | old name | new name |
+|---|---|---|
+| 0x80157EA8 | `CardBrowseList_Init` | `__ct__Q23std52__list_deleter<7SprInst,Q23std19allocator<7SprInst>>Fv` |
+| 0x80157EC0 | `LGuard_dtor` | `__dt__Q210Metrowerks191alloc_ptr<Q33std52__list_deleter<7SprInst,Q23std19allocator<7SprInst>>4node,RQ23std76allocator<Q33std52__list_deleter<7SprInst,Q23std19allocator<7SprInst>>4node>,Q210Metrowerks12number<Ul,1>>Fv` |
+
+The local `ListNode` / `DoublyLinkedList` views of clCSSceneCardBrowse.cpp
+and its `game/types/DataBuf.h` include went with them.
+
+## clMiyazaki.cpp without PrintPool (12-24, fable thread)
+
+- `clMiyazaki::PrintPool` (uncalled, marked) is gone.
+- `CreateNumberMenu(const char *)` is `CreateNumberMenu()`; the title is
+  inside it.
+- New static `OpenFxPlayer(unsigned int sub)` (ASSUMED name) holds the code
+  of clMiyazaki_MenuCallback's "effect bank chosen" case.
+- The unit no longer defines CLMENUINPUT_DTOR_DEFINED and
+  TESINGLETON_DTOR_SPECIALIZED and defines CLSCENEINTERFACE_WEAK_TABLE: it
+  emits weak copies of clMenuInput's and clSceneInterface's destructors and
+  tables (dropped at link).
+
+## clMnYesNoWindow.cpp without PrintPoolStrings (12-24, fable thread)
+
+- `clMnYesNoWindow::PrintPoolStrings` (uncalled, marked) is gone, also from
+  include/game/types/clMnYesNo.h.
+- The unit defines CLCOUNTERS_INLINE_DTORS: clFloatCounter, clIntCounter
+  and clCounterInterface have inline destructors here and the unit emits
+  weak copies of their tables and destructors (dropped at link).
+
+## Wall normals passed by value (12-24 19:05Z, fable thread)
+
+No renames. MukadeItem.c (the port has a patch for it) lost the local
+`Vec normal` in the wall bounce of its thrown state: the call is now
+`Item_BounceOffWall(0.2f, 2.0f, item, wall, 0x86, 2)` through the
+file-local `Item_BounceOffWall_ByValue` inline added after the includes.
+Item_HigeMissile.c (patched by the port) lost `Vec localPos; Vec localVel;`
+in the same way: `Item_ComputeYawRelativeApproach(&self->velocity,
+ItemTracker_GetTargetKart(self), self->position, self->velocity)`.
+The same edit in Item_PrincessBird.c, Item_UsaMimi.c,
+Item_ItemFuuinMisile.c, Item_PetitMonster.c and Item_BossGaraga.c, and in
+GabyouTriple.c `Mtx44_Translate` takes `self->position` by value.
+
+## Local arrays and literals where the PC port has patches (12-24 18:45Z, fable thread)
+
+No function or symbol was renamed; these are source shapes in files that
+mkgp2-pc patches, listed so the patches can be remade at the next sync.
+- src/game/DrawEffectKartFx.c: `BoostOffsets offsets = { { ... } };` is
+  `Vec offsets[11] = { ... };` (same eleven entries in the same order,
+  `offsets.entries[i]` is `offsets[i]`); `RingAngles angles = { 0.0f x 8 };`
+  is `float angles[8] = { ... };` (`angles.value[i]` is `angles[i]`). The
+  typedefs BoostOffsets and RingAngles are gone. `const Vec
+  g_kartTrailOffset` is gone: `Vec off = { 0.0f, 0.0f, 0.0f };` at its
+  one use.
+- src/game/GabyouItemHeld.cpp: `HeldRadii radii = { { ... } };` is
+  `Vec radii[11] = { ... };` (same entries and order, `radii.entry[i]` is
+  `radii[i]`); struct HeldRadii is gone. `float zero` in the held tick is
+  the literal 0.0f.
+- src/game/MukadeItem.c: `float zero = 0.0f;` is the literal.
+- src/game/objview/Item_MameBlock.c: `limit` (1.0f) and `zero` (0.0f) are
+  the literals.
+- Earlier the same day, in files with patches that still applied:
+  src/game/KartItem.cpp and src/game/GabyouItem.cpp (literal locals
+  `limit`, `step`, `minimum`), src/game/clGameBattle.cpp
+  (`g_raceTimeRemaining -= 0.016666668f;` without a temporary).
+
+## clEzMenu.cpp: stand-in classes removed, a constructor added (12-24, fable thread)
+
+- include/game/types/clIntCounter801F.h is deleted. `Holder801F2724`,
+  `Owned801F2724` and the CLINTCOUNTER_DTOR_KEY switch of
+  types/clCounters.h no longer exist. clEzMenu.cpp defines
+  CLCOUNTERS_INLINE_DTORS instead, so `~clIntCounter` and
+  `~clCounterInterface` are inline there and
+  `std::auto_ptr<clIntCounter>::~auto_ptr` is the real template's.
+- `clEzMenu::clEzMenu()` is new (declared in types/clEzMenu.h, defined at
+  the end of clEzMenu.cpp, empty body). The linker drops it from the
+  image; a host build keeps it.
+- No function was renamed or moved; the addresses of the unit are
+  unchanged.
+
+## NamCamFlow's zero array removed; clEzMenu gets a weak clSceneInterface table (12-24, fable thread)
+
+- `NamCamFlow_droppedWeakTables` (.data 0x804E529C, 0x24 bytes) no longer
+  exists. NamCamFlow.cpp's .data starts at 0x804E52C0;
+  `g_namCamTexCoords` and `g_namCamQuadPos` are
+  `__attribute__((aligned(32)))`.
+- clEzMenu.cpp defines CLSCENEINTERFACE_WEAK_TABLE before its includes,
+  so `clSceneInterface` there has the pure virtuals Destroy/Update/Draw
+  (include/game/types/clSceneInterface.h); its .data ends at 0x804E52B4.
+- No function was renamed or moved.
+
+## KartItemRender.cpp's image is 32-aligned (12-24, fable thread)
+
+- src/game/autodata/data_803F776C.c and lbl_803F776C are gone; nothing
+  was renamed. g_kartItemFlashImage carries `aligned(32)`.
+
+## ItemSelectChoiceInit.cpp is the head of clFlowItem.cpp (12-24, fable thread)
+
+- src/game/ItemSelectChoiceInit.cpp is gone: `RefillChoice::RefillChoice()`
+  (0x8023B1A8) is the first definition of src/game/clFlowItem.cpp, whose
+  .text now ends at 0x8023B318. No name changed.
+
+## clFlowBtPlease.cpp writes its own weak tables (12-24, fable thread)
+
+- src/game/autodata/data_8049B550.c and rodata_8039C600.c are gone, and
+  lbl_8039C600 with them; clFlowBtPlease.cpp's .data now ends at
+  0x8049B5C8 and its .rodata at 0x8039C658. No function changed.
+- include/game/types/clMenuNode.h: new switch MENUNODE_WEAK_TABLE
+  (Update and Draw declared inline), set by clFlowBtPlease.cpp only.
+- src/game/autodata/data_80491200.c is gone: clKPChara.cpp's .data ends
+  at 0x80491218 (CLMAPEFFECTPARTS_WEAK_TABLE, new switch in
+  include/game/types/clMapEffectParts.h).
+- src/game/autodata/rodata_803F1048.c is gone, lbl_803F1048 and
+  lbl_803F105C with it: KartAlertPanel.cpp defines
+  CLCOUNTERS_INLINE_DTORS and its .rodata ends at 0x803F1070.
+
+
+- src/game/autodata/sdata_806CF198.c is gone: g_taGhostItemUses and
+  g_taFinishTime are defined in src/game/TaMode_FrameUpdate.cpp, and the
+  two RTTI records (GameModeBase_RTTI_806CF1A0,
+  __RTTI__16clGameTimeAttack) are the ones the compiler writes for the
+  unit. No name changed.
+- src/game/autodata/sdata_806D09C8.c is gone: g_pendingEnding is an
+  `int` defined in src/game/RoundResult.cpp (it was `int[2]`, the second
+  word being padding).
+
+## AI_GetHitCooldown.c and PathRule.c are the head of clEnemyParam.cpp (12-24, fable thread)
+
+- src/game/AI_GetHitCooldown.c and src/game/PathRule.c are gone; their
+  functions (AI_GetHitCooldown, PathRule_GetPath, PathRule_GetKind,
+  PathRule_FindNext) open src/game/clEnemyParam.cpp (.text from
+  0x801DC888). No name changed; PathRule's copy of the inline
+  KartCond_MatchesRace is the file's one.
+- src/game/autodata/sdata_806CFEF0.c is gone: the twelve `g_*Count`
+  objects are defined in clEnemyParam.cpp behind their tables as
+  sizeof quotients.
+
+## DrawEffectSpriteFx, DrawEffectCoinFx and DbgMenu define their small data (12-24, fable thread)
+
+src/game/autodata/sdata_806CF2F8.c is gone. Same names, now defined in
+DrawEffectSpriteFx.c (g_risingText*), DrawEffectCoinFx.c
+(g_spinBurstResIdsA/B) and DbgMenu.cpp (g_sprMng2TestResStopCount,
+data_8041A4F8_data_806CF324 as `float[2]`, g_scrollListCount; DbgMenu's
+.sdata now starts at 0x806CF320).
+
+## The item units define their own small data (12-24, fable thread)
+
+src/game/autodata/sdata_806CF3C0.c is gone. Same names, now defined in:
+BananaTriple.c (g_bananaTripleSpriteAnims), HeartCompoundItem.c
+(g_heartCompoundAnimId, g_heartCarry*), Item_KannsyakuDama.c
+(g_kannsyakuDamaSpriteAnims), Item_SuperStar.c (g_superStar*),
+Item_PumpShot.c (g_pump*), Item_Tick_EiyoDrink.c (g_eiyoDrink*),
+Item_Tick_MameDrink.c (g_mameDrink*), ResourceTable_GetFlagsByte.c
+(gResTableCacheKey, gResTableCacheIdx). g_heartCarryBobAmp,
+g_pumpChildSpriteClass and g_mameDrinkFxScale are scalars (were 8 bytes
+with padding).
+
+## ItemHitRegistry.c is the head of Item.c (12-24, fable thread)
+
+- src/game/ItemHitRegistry.c is gone; its three functions, g_itemHitRegistry
+  and the four counters are in src/game/Item.c (.text from 0x800D8840,
+  .bss 0x80656F08, .sbss 0x806D14D8), no name changed.
+- In Item.c the constant tables (ItemHoming_GetProbeTables,
+  s_gabyouAttachPos/Rot, s_hitPropagateOffset, g_itemHitKinds) moved to the
+  top of the file, in front of the registry.
+
+## CardPrintFlow.cpp owns its float pool (12-24, fable thread)
+
+- lbl_806DBFA0..lbl_806DBFC0 are literals in src/game/CardPrintFlow.cpp
+  (the unit is built `-rostr`, "E%d" is its string);
+  src/game/autodata/sdata2_806DBFA0.c is gone.
+- New `void ShowFullSize(ResCtrl &, float, float)` in front of
+  clRsCardT1::DrawError (ASSUMED name); the linker drops its copy.
+
+## clFlowGpPlease.cpp owns its float pool (12-24, fable thread)
+
+- lbl_806D9E20..lbl_806D9E80 are literals in src/game/clFlowGpPlease.cpp,
+  include/game/FlowGpPleaseNodes.h and FlowGpPleaseItemInfo.h;
+  src/game/autodata/sdata2_806D9E20.c is gone (.sdata2
+  0x806D9E20..0x806D9E88 is the unit's).
+- New `unsigned char FilterAlpha(float)` at the end of
+  FlowGpPleaseNodes.h (ASSUMED name), called by clFilterNode::Draw.
+
+## clEzTop.cpp: kEzBrakeThreshold is a literal in EzBrakePressed (12-24, fable thread)
+
+- `kEzBrakeThreshold` (named const float, data order mark) is gone.
+- New `bool EzBrakePressed(InputPlayer *)` at the end of the file (ASSUMED
+  name); clEzTopForText::Update calls it three times. The linker drops the
+  out-of-line copy.
+
+## clFlowCourse.cpp without FlowCourse_DroppedRoutine (12-24, fable thread)
+
+- `FlowCourse_DroppedRoutine` (uncalled, marked) is gone.
+- `course_update::UpdateRemoteIcons` was `static inline` ahead of Update;
+  it is an ordinary function at the end of the file (forward declared).
+- New `TickDecision(clFlowCourse *)` behind Update holds Update's
+  `case -1` countdown. Both names ASSUMED; the linker drops both copies.
+
+## LavaSplash.cpp: clLavaFalls and clLavaLake (12-24, fable thread)
+
+- `clLavaSplash::UnusedResources` is gone (also from clLavaSplash.h).
+- New in the file: `struct clLavaFalls` and `struct clLavaLake`
+  (clMapEffectParts, one `clNormal3D *model`, constructor and destructor;
+  members ASSUMED, still marked). The linker drops all of it.
+
+## clLineManager.cpp without PrintLines (12-24, fable thread)
+
+- `clLineManager::PrintLines` (uncalled, guessed body) is gone.
+- `clLineManager::SetupLines` is an ordinary member (was `inline`): the
+  object has a `SetupLines__13clLineManagerFv` that the linker drops.
+
+## Scene3D.c is in source order reversed; FlowDispatcher.cpp writes its texts (12-24, fable thread)
+
+- src/game/Scene3D.c: same functions, same names, defined in the reverse
+  order (the unit is built `-inline deferred`). Gone: the uncalled
+  `clCamera::PrintTypeName` (also from include/game/types/clCamera.h),
+  g_cobjErrorRule, g_cobjNotPerspectiveMsg, g_lineDumpHeader,
+  g_lineDumpPoint, g_lineDumpEnd (string literals now), cameraOrigin and
+  CObj_GlobalProjPushFrame_rodata_802E96B8 (one static `s_cameraOrigin`).
+- src/game/FlowDispatcher.cpp: kFlowDebugText (a 380-byte block read by
+  offset) is gone; the texts are string literals and "application\n" is the
+  static `s_applicationLabel`. The inline copy of the speed curve table is
+  `#include "game/speed_curves.h"`.
+
+## The item units own their tables and joint names (12-24, fable thread)
+
+- `src/game/autodata/rodata_8032D9C8.c` is gone. New header
+  `include/game/types/ItemKindDef.h` (the row type and the declaration of
+  `g_itemHitKinds`, which Item.c defines; `pad[0x14]` became `int params[5]`).
+- No longer source names: GabyouItem_BuildOrUpdateAttachTransform_rodata_8032D9C8
+  and g_itemTickSpeedCurves (the units' copies of speed_curves.h, and the
+  `base + offset` reads off them), g_homingProbeDistances and
+  g_homingTurnFactors (locals of the inline ItemHoming_GetProbeTables),
+  g_hitPropagateZero (static `s_hitPropagateOffset`, the value is {0, 5, 0}),
+  g_lightAttachmentRestOffset, g_hornHeldOffset, g_hornHeldRotations (static
+  `s_` objects of ItemObject_Tick.c, typed Vec), ItemObject_Tick_DispatchcTo15_rodata_8032E5EC,
+  lbl_8032E618 and g_teresaCenterJointName (string literals).
+- Item.c, ItemObject_Tick.c and ItemObject_Teresa.c are built with `-rostr`.
+
+## The continue screen is one unit, ContinueScene.cpp (12-24, fable thread)
+
+- `src/game/SceneRoleRender.cpp` (clRsContinue00), `ContinueSceneDraw.cpp`
+  and `ContinueSceneTick.cpp` (clRsContinueTask::Draw, ::Update) are gone;
+  their functions are in `src/game/ContinueScene.cpp` with the same names.
+  The struct clRsContinue00 is declared in that file.
+- `src/game/autodata/rodata_803EFEA0.c`, `rodata_803F0824.c`,
+  `rodata_803F08B4.c`, `sdata_806D0970.c` and `sdata2_806DBFE0.c` are gone.
+  `g_continueCreditFormats` is defined in ContinueScene.cpp (`const char *[2]`).
+- No longer source names: lbl_803EFEA0 and the `base + offset` reads,
+  lbl_806DC00C..lbl_806DC030, ContinueScene_rodata_803F0848/_803F0860
+  (string and float literals now), the static inline CounterDraw of
+  ContinueSceneTick.cpp (it was CoinCounter::Draw).
+
+## The rest of the debug menu's data is defined in DbgMenu.cpp (12-24, fable thread)
+
+- `src/game/autodata/data_8041C7E0.c`, `rodata_8032CB38.c` and
+  `rodata_8032D098.c` are gone; `rodata_8032D270.c` (class names) is new.
+- Defined in DbgMenu.cpp now, same names: g_dbgPaletteColors,
+  g_dbgLoadedTlut, g_sprMng2TestResStops, data_8041A4F8_data_8041C894,
+  g_dbgParticleResTree (an `AnimEntry[4]`; was declared `unsigned char[]`
+  by its reader), g_scrollListEntries.
+- No longer source names: g_tplTestStageNames (the ten strings are the
+  initialisers of the static `s_testCourseJointNames`), g_jointBrowserTable
+  (a local initialiser of clHidaka_test07's Update), g_atrTestStrings and
+  the `STR(offset)` reads (string literals), lbl_8032D064, lbl_8032D084.
+
+## g_dbgSceneEntries is defined in DbgMenu.cpp (12-24, fable thread)
+
+No symbol changes. The debug menu's scene list moved from
+`src/game/autodata/data_8041C7E0.c` to the end of `src/game/DbgMenu.cpp`,
+with its fourteen labels ("00:Spr Viewer" .. "13:Prx Test2") as string
+literals; lbl_8032CF94..lbl_8032D03C and lbl_806D5868 are no longer source
+names, `sdata2_806D5868.c` is gone and the two other autodata files are
+shorter (data to 0x8041C920, rodata to 0x8032CF94).
+
+## Item class and model names are string literals of their tables (12-24, fable thread)
+
+The 34 labels lbl_806D5978..lbl_806D5A78 (ItemClassTable.c) and
+lbl_806D5850, lbl_806D5858, lbl_806D5860 (ItemModelTables.c) no longer
+exist as source names: the tables hold "test", "harisen", ..., "no_bone",
+"bb.dat", "rub.dat" directly. `sdata2_806D5978.c` is gone and
+`sdata2_806D5850.c` is `sdata2_806D5868.c` (one string).
+
+## The keyboard page pointers are defined in CardSetupFlowDraw.cpp (12-24, fable thread)
+
+No symbol changes. g_nameKeysHiraganaPtr .. g_nameKeysLowerPtr (eight
+`const char *const`, 0x806DBF80..0x806DBFA0) moved from
+`src/game/autodata/sdata2_806DBF80.c` into `src/game/CardSetupFlowDraw.cpp`,
+behind the tables they point at; the rest of the autodata file is
+`sdata2_806DBFA0.c`.
+
+## CoinInputConst.cpp, and lbl_806D7270 is g_kpPedalThreshold (12-24, fable thread)
+
+- New unit `src/game/CoinInputConst.cpp` (data only, .sdata2
+  0x806D7268..0x806D7278): defines g_kpHeldButtonBit, g_kpAccelButtonBit and
+  g_kpPedalThreshold. A port's build has to list it.
+- `lbl_806D7270` -> `g_kpPedalThreshold`, now a `const float` (was read as
+  `*(float *)&lbl_806D7270`, an `unsigned int`).
+- `src/game/autodata/sdata2_806D7130.c` is gone: clCGameKP.cpp and
+  types/CoinInput.h write their constants as literals.
+
+## The lamp status bits are defined in clAdjustment.cpp (12-24, fable thread)
+
+No symbol changes. g_lamp0StatusBit and g_lamp1StatusBit moved from
+`src/game/autodata/sdata2_806DA260.c` to `extern "C" const unsigned char`
+definitions in `src/game/clAdjustment.cpp`; the rest of that autodata file
+is `sdata2_806DA268.c` (DisplayContext.c's constants). DisplayContext.c
+gained prototypes for C_MTXOrtho, GXSetViewport and PSMTXScale.
+
+## The menu constants at 0x806DA848 are defined in clMnSetting.cpp (12-24, fable thread)
+
+No symbol changes. `src/game/autodata/sdata2_806DA848.c` is gone; its eleven
+objects (g_mnFadeFrames, lbl_806DA84C..lbl_806DA858, g_countdownFrames,
+g_mnProceedButtons, g_handlePromptX/Y, g_pedalPromptX/Y) are now
+`extern const` definitions at the top of `src/game/clMnSetting.cpp`, with the
+same names, types and values. A port that listed the autodata file in its
+build drops it; the users' `extern` declarations are unchanged.
+
+## clCGameMR: GoalSegment gets a six-float constructor (12-24, fable thread)
+
+No symbol changes (everything is inline). `src/game/clCGameMR.cpp`:
+`GoalSegment(float ax, float ay, float az, float bx, float by, float bz)`
+is new and builds the goal line; the file-local `MkVec` helper is gone. The
+unit's labels are literals and `src/game/autodata/sdata2_806D7300.c` is
+removed.
+
+## TextRow.cpp is cut from clCpop.cpp (12-24, fable thread)
+
+No name changes. `TextRow::TextRow`, `TextRow::~TextRow`, `TextRow_Draw`,
+`TextRow_AddText`, `TextRow_Layout` and `TextRow_SetAlpha` (0x802170F0..
+0x802174F4) moved from `src/game/clCpop.cpp` to the new
+`src/game/TextRow.cpp`, with the five small inline helpers only they used
+(SetText, SetPos, SetAlign, PackColor, Advance) and the inline
+`TextManager::~TextManager`. The unit has clCpop.cpp's flags. Its float
+constants are literals; `src/game/autodata/sdata2_806DAEC0.c` is removed.
+BiribiriLand.cpp in the same landing: `BiribiriLand_UpdateObstacles` is now
+`inline` and defined ahead of `clCGamePC::Draw` (same name, same code), the
+unit's labels are literals and `src/game/autodata/sdata2_806D7320.c` is
+removed.
+
+## clItemboxCheck::FindWithinRadiusXZ takes a pointer to const (12-24, fable thread)
+
+- `FindWithinRadiusXZ__14clItemboxCheckFP3Vec` ->
+  `FindWithinRadiusXZ__14clItemboxCheckFPC3Vec` (`int FindWithinRadiusXZ(const
+  Vec *pos)`; the code only matches naturally with the const).
+- `src/game/autodata/sdata2_806D8B00.c` is gone: clItemboxCheck.cpp writes
+  0.0f and 250000.0f (were `lbl_806D8B00`, `lbl_806D8B04`) as literals.
+- RivalRun.cpp no longer reads `lbl_806D73A0`; `lbl_806D738C` is still read by
+  RIRival's constructor.
+
+## clEnemyRunInterface owns its float pool (12-24, fable thread)
+
+- `src/game/autodata/sdata2_806DA428.c` is gone: clEnemyRunInterface.cpp
+  writes the constants 0x806DA428..0x806DA54C as literals. The labels
+  `lbl_806DA428` .. `lbl_806DA548` no longer exist as source names (the
+  declarations in PhysicsCollisionPrivate.h, PhysicsGroundPrivate.h and
+  RivalAvoidanceUnlockPrivate.h were removed with them).
+- `groundedTravel` / `groundedTravelSqrt` / `smoothingSqrt` (static
+  inlines) became one `static void TravelForward(clEnemyRunInterface *)`
+  with `TravelSqrt`, called from KartPhysics_GroundedMovement and
+  KartPhysics_UpdateSmoothing. `groundedSetWaypoint` and
+  `groundedWaypointComponent` are gone (the read is written at the call).
+- KartPhysics_GroundedMovement no longer has `#pragma opt_common_subs off`.
+
+## Card check pages: SlideIn and SlideOut take no argument (12-24, fable thread)
+
+`clFlowCCInterface::SlideIn(int)` and `SlideOut(int)` and their overrides in
+clFlowCCDate, clFlowCCItem, clFlowCCCharaItem, clFlowCCGP and clFlowCCBattle
+are now `SlideIn()` and `SlideOut()`; the eight symbols end in `Fv` instead
+of `Fi`. The int was a guess from the `li r4, 18` ahead of the call in
+clFlowCardCheck::Update; no body reads it, and with a real argument the
+compiler loads the 18 twice. `include/game/FlowCardCheckUnlock_private.h`
+(a second copy of the interface) is gone; include
+`game/FlowCardCheckInterface.h`.
+
+## Menu input direction (12-24, fable thread)
+
+| What | Before | After |
+|---|---|---|
+| `InputState::dir` (include/game/types/InputState.h) | `int dir` | `InputStep dir` (`INPUT_STEP_PREV` -1, `INPUT_STEP_NONE` 0, `INPUT_STEP_NEXT` 1) |
+
+No symbol changes. Code that stores a number in the field needs the
+enumerator (`p->dir = INPUT_STEP_NONE;` in GameMode_TitleSelect.cpp and
+clFlowTitle.cpp); reading it into an `int` is unchanged.
+
 ## Result screen data (12-23, lane 3)
 
 - clCSResultGP.cpp: clCSResultChallenge_rodata_80362858 -> g_resultGPSlotX
@@ -1791,3 +2373,423 @@ GpPayloadHolder, C8PromptHolder and C8BoxHolder are gone (their members are
 - 2026-12-23 lane 1: sysdolphin/baselib/state_render.c, state_color.c and state_cache.c (and state_private.h) are joined into state.c in that order; the unit builds with GC/2.7 (all of it matches there). splits: state.c .text 0x802C0938-0x802C1518 plus .sbss 0x806D20D0-0x806D2110 and .sdata2 0x806DCBB8-0x806DCBC8.
 - 2026-12-23 lane 2: clGame.c `g_courseCoinTables` is `CoinSpawn *[8][2][2][2]` and `GetCoinSpawnTable` returns `CoinSpawn *` (CoinSystem.c already declared it so). include/game/types/PlayerData.h gains `enum PlayerDataSize` (PLAYERDATA_ITEM_COUNT 0x79, PLAYERDATA_EXTRA_COUNT 0x69, PLAYERDATA_NO_LAST_ITEM 0x7F) for the array sizes. KartItemRender.cpp and DbgMenu.cpp include dolphin/gx/GXEnum.h and get `-i include/libc` in configure.py; SpriteHandle.cpp drops its own memset declaration. No symbol names changed.
 - 2026-12-23 lane 2: clGame.c `g_courseCoinTables` is `CoinSpawn *[8][2][2][2]` and `GetCoinSpawnTable` returns `CoinSpawn *` (CoinSystem.c already declared it so). include/game/types/PlayerData.h gains `enum PlayerDataSize` (PLAYERDATA_ITEM_COUNT 0x79, PLAYERDATA_EXTRA_COUNT 0x69, PLAYERDATA_NO_LAST_ITEM 0x7F) for the array sizes. KartItemRender.cpp and DbgMenu.cpp include dolphin/gx/GXEnum.h and get `-i include/libc` in configure.py; SpriteHandle.cpp drops its own memset declaration. clGame.c defines `g_playerRenderObj` as `struct KartDriver *`, as clGame.h declares it. No symbol names changed.
+- 2026-12-23 lane 1: src/init/__exception.s moved to src/TRK_MINNOW_DOLPHIN/__exception.s (MetroTRK file; still listed in the init_sdk lib of configure.py because it sits in .init).
+- 2026-12-23 lane 1: clMnPopup.cpp: its .sdata2 pool (game/autodata/sdata2_806DA910.c and sdata2_806DAAD8.c, removed) is literals again; clMnPopup .sdata2 0x806DA910-0x806DAAF8. New names: g_namCamHintJp (was lbl_806DA94C) and g_namCamHintEn (lbl_806DA9EC), the NamCamFlow shutter hint tables defined in clMnPopup.cpp; their lines kNamCamHintJpLine1/2 (clMnPopup_rodata_803C0784/07A8), kNamCamHintEnLine1/2 (lbl_803C10E4/10FC); kPopupBlank (lbl_806DAA80, a named " "). The clMnPopup @N keys in tools/extab_user_renames.json moved.
+- 2026-12-23 lane 1: clFlowBtPlease.cpp: game/autodata/sdata2_806D9F70.c (its short character names) is literals again; the clFlowBtPlease @N keys in tools/extab_user_renames.json moved.
+- 2026-12-23 lane 2: signature and member types only, no symbol names changed: CourseTables.c's Course_GetName/Cup_GetName/Round_GetName/Chara_GetName and GetTextureByIdAndLang return `const char *` (CourseTables.h's Cup_GetName said int); Terrain.h's Terrain_GetGroundHeight takes `float *outNormal, unsigned int *outAttr`; clNormal3D.h's JObjTree_TranslateAndMul and ObjectTree_BlendOrCopy_Timed take `HSD_JObj *` joints; KartDriver::ground[4] and clCGameKP's lavaJointA..C are `HSD_JObj *`; CardCreate_Page's g_testModeSprite is `Sprite *`; RivalRun declares g_weatherSystem as `WeatherSystem *`. clGame.c defines g_playerDataBackup as `PlayerData` (was `unsigned char[0x1DC]`); TEXPalette_GetTotalLoadedSize returns `unsigned int`.
+- 2026-12-23 lane 1: names for three shared .sdata2 constants (game/autodata/sdata2_806DA848.c): lbl_806DA848 -> g_mnFadeFrames (120), lbl_806DA85C -> g_countdownFrames (1200), lbl_806DA860 -> g_mnProceedButtons (0x2100 mask).
+- 2026-12-23 lane 1: KartInfoPanel.cpp owns its .sdata2 (0x806DA190-0x806DA1A8, autodata sdata2_806DA190.c removed); new static helper ResetAlpha (expanded into the constructor).
+- 2026-12-23 lane 1: clTPLLoad.cpp owns its .sdata2 (0x806DA6B0-0x806DA710; autodata sdata2_806DA6B0.c and sdata2_806DA708.c removed). New: extern "C" G2DSprite_GetScreenSize (uncalled twin of G2DSprite_GetWrapSize, dropped at link) and static InvSize (expanded into the clTPLLoad constructor).
+- 2026-12-23 lane 1: clMnBackTask.cpp owns its .sdata2 (0x806DA878-0x806DA8C8; cut from autodata sdata2_806DA848.c, which keeps only the named ints and prompt positions). lbl_806DA878..lbl_806DA8C0 are literals now, also in clCounters.h, clMnTimeSprTask.h, clMnPedalTasks.h and FlowCountdown.h (only clMnBackTask and the weak clFloatCounter ctor in clCpop expanded them).
+- 2026-12-23 lane 1: MapAnim.cpp owns .sdata2 0x806DBDD8-0x806DBE08 (autodata sdata2_806DBDD8.c removed; sdata2_806DBE00.c is now sdata2_806DBE08.c). lbl_806DBDD8 -> kAnim_YIA_waterfall_Animated (defined in MapAnim.cpp); the jobj.h assert strings, 0.0f and 0.017453292f are literals (also in clMapAnim.h); StepTrack is an ordinary static after clMapAnim::Update.
+- 2026-12-23 lane 2: type only, no symbol names changed: lbl_803160C0 (CardChecksumPoolPrivate.h) is `struct CardUnlockTable { CardUnlockRule rules[203]; char names[8][12]; }` (was `int[1039]`); the names are eight Shift-JIS character names no code reads.
+- 2026-12-23 lane 2: signature only (extern "C", no symbol names changed): the title-tracker functions defined in RankLog.cpp (get_title_result, get_title_name, RankLog_Reset, TitleStats_*, RankLog_On*, TitleTracker_ResetPerRound, RankLog_SetRaceResult and the rest) take `clRankLog *self` (was `void *`, unused by most); RankLog_SetRaceResult takes `int result` (was `void *`, stored as an int). Callers still declare `void *` locally.
+- 2026-12-23 lane 2: types only, no symbol names changed: card_send_track_data takes `Sci2Card *` (its partial view CardRW is gone; the fields are m_state, m_status, m_txBuf/m_txLen, m_rxBuf, m_rxLen, m_retry); Sci2Card_BuildRetryReceiptLine.c declares Sci2Card_Singleton_Get and the Sci2Card_* / card_eject / card_send_track_data calls with `Sci2Card *`. CardSave_Tick_CaptureAndStart, Sci2Card_BeginCleaning, Sci2Card_BeginReset, card_save_trigger and CardPrinterChecker_States declare them the same way.
+- 2026-12-23 lane 2: CardCreate_Page.cpp: the nine step-table structs (RenewStep, ReprintStep, CardStep, CardCheckStep, PrintStep, DispenseStep, ReadWriteStep, CleaningStep, CardRWTopStep) are one `CardFlowStep { CardRWStepFn tick; unsigned char checkError; }` (members run/fn are tick); no symbol names changed. TestPage.h already had a different CardRWStep (run, name).
+- 2026-12-23 lane 2: return types only, no symbol names changed: clGame.c's DebugOverlay_GetCupLabel/GetLongRoundLabel/GetDaytimeLabel, GetCharacterName, GetCollisionBinFilename, GetCollisionFilename and GetCourseModelFilename return `const char *` (were `void *`; the callers already declared `const char *`).
+- 2026-12-23 lane 2: types only, no symbol names changed: CourseData.h's CourseDir::finishLine is `float *`, objectTable `CourseObject *[4]`, itemBoxes `ItemBoxSpawnEntry *[4]`, CourseData::jointNames `char **[4]` (were `void *`); clGame.c's GetFinishLineSegment returns `float *`, GetJointNameTable `char **`, GetCourseObjectTable `CourseObject *`.
+- 2026-12-23 lane 1: lbl_806DA260 -> g_lamp0StatusBit (0x4), lbl_806DA261 -> g_lamp1StatusBit (0x8): the StrPcb status bits StatusOutput_Update sets for the two button lamps (autodata sdata2_806DA260.c).
+- 2026-12-23 lane 1: data names: lbl_803E863C -> kMapAnim_waterfallUvJoint, lbl_803D3AB0 -> kDNStartDino_waterfallUvJoint, lbl_806DB500 -> kDNStartDino_waterfallAnimated (clDNStartDino's copy of the waterfall joint list, still in autodata sdata2_806DB500.c), lbl_803F0A40 -> kRoundResultDtorLog, lbl_803F0A58 -> kRoundResultCtorLog (RoundResult.h).
+- 2026-12-23 lane 2: types only, no symbol names changed: TaruItem.c uses ItemWorkCommon for the barrel work area; its views TaruState (include/game/TaruItemDispatch25Private.h, removed) and TaruTimers are gone (render = u00.matrixEnabled, hit = directHit, timer..timer4 = timers[0..3], height/lift = u14.tether/u18.tetherScale, velocity = anchor, offset = vel, driver = target, linger = timers[0]). ShellPile.h declares ShellPile_Spawn with `ItemWorkCommon *` like its definition.
+- 2026-12-23 lane 2: PowItem.c uses ItemWorkCommon for its work area; the local view PowWork is gone (timer/effectTimer/trackingTimer/timer10 = timers[0..3], groundY/tetherScale = u14/u18, anchorOffset/anchorVelocity = anchor/vel, command = launch, alias = aliased).
+- 2026-12-23 lane 2: CardChecksumPoolPrivate.h item pools named (CardSaveData_Parser.cpp and symbols.txt too): CardSaveData_Parser_rodata_80315774 -> sItemPoolNormal, _80315868 -> sItemPoolNamco, _80315944 -> sItemPoolTripleA, _8031595C -> sItemPoolTripleB, lbl_80315974 -> sItemPoolLists (its first member is gold[3], the three gold item ids), lbl_803160C0 -> sCardUnlockTable. _8031587C and _8031592C keep their names (ids above the item range).
+- 2026-12-23 lane 2: Sci2Card_BuildRetryReceiptLine.c score receipt formats named (symbols.txt too): lbl_80317D50 -> sScoreReceiptCaptionFormat, lbl_80317D64 -> sScoreReceiptRetryFormat, lbl_80317D7C -> sScoreReceiptCountFormat, lbl_80317D90 -> sScoreReceiptWinsFormat, lbl_80317D9C -> sScoreReceiptRowFormat.
+- 2026-12-23 lane 2: PlayerData.cpp item pools and tag tables named (PlayerData_GrantItemPrivate.h and symbols.txt too): PlayerData_GrantItem_rodata_8039CB14 -> g_grantItemPoolNormal, _8039CC08 -> g_grantItemPoolNamco, _8039CCE4 -> g_grantItemPoolTripleA, _8039CCFC -> g_grantItemPoolTripleB, lbl_8039CD14 -> g_grantItemPoolLists (UnlockCategories.first is now gold, written with ITEM_GOLD_ names), lbl_8039DE0C -> g_cardCourseTags, lbl_8039DE64 -> g_cardItemPack2Tag, lbl_8039DED0 -> g_cardChallengeResultTags, lbl_8039DFD8 -> g_cardBattleResultTags (mkgp2-pc port/tools/mwcc_data_layout.py names the old one in an example).
+- 2026-12-23 lane 2: data named (symbols.txt too): KartDriver_InitFull_rodata_802EADBC -> sJObjNoQuatAssert (KartItem.cpp), LUT_Sine_rodata_802EE580 -> g_sineTable (LUT_Trig.c), clCardErrCheck_rodata_803BFEF8 -> g_mnCardSysSourceFile (clCardErrCheck.cpp, autodata rodata_803BFEF8.c, now written as strings), ShadowBillboard_LerpMtx4x4_rodata_802EE4CC -> sShadowLerpRates (ShadowBillboard.c).
+- 2026-12-23 lane 2: car.cpp includes game/GameIds.h; its item id tables use ITEM_ names (321 and 322 stay numbers), and KartItem_ApplyImpactReflectAndDampVelocity_rodata_802ED9E4 -> sNoReflectItems (symbols.txt too).
+- 2026-12-23 lane 2: local prototypes whose void * parameters the definitions type now carry those types (car.cpp, clNormal3D.cpp, shadow.cpp, KartItem.cpp, CourseEnvironment.cpp, LObjList.cpp, clFlowCard.cpp, Sci2Card_BuildRetryReceiptLine.c, NamCam.c, CardPrinterChecker_Draw.cpp, SceneDrawList.cpp, PlayerDataCard.cpp, KartEffectFadeTransit.c, CardPrintJob_TickFontTransfer.c, extlib.cpp, clMnCardT01.cpp, PathCursor.c, CardSave_Tick_PollCleaningResult.c, CardSaveData_Parser.cpp). Prototypes whose callers pass void * keep it. KartEffectFadeTransit.c @N keys in tools/extab_user_renames.json renumbered. No symbol names changed.
+- 2026-12-23 lane 2: KartItem.cpp local strings named: lbl_802EAD0C -> sBazookaModelFile, lbl_802EAD20 -> sBazookaItemJoint, lbl_802EAD44 -> sBazookaBananaJoint, lbl_802EAD60 -> sBazookaPoisonBananaJoint, lbl_802EAD80 -> sBazookaDashMushroomJoint, lbl_802EADA0 -> sBazookaKillerJoint (symbols.txt too; all scope:local).
+- 2026-12-23 lane 2: Scene3D.c strings named: lbl_802E96D0 -> g_cobjErrorRule, lbl_802E96FC -> g_cobjNotPerspectiveMsg, lbl_802E9728 -> g_lineDumpHeader, lbl_802E9740 -> g_lineDumpPoint, lbl_802E9764 -> g_lineDumpEnd (the last three: the line-path dump strings, no code reads them).
+- 2026-12-23 lane 2: BootDispatcher.cpp strings named: lbl_802E950C -> sBackupBufferAlignError, lbl_802E9538 -> sBackupBufferSizeError (symbols.txt too).
+- 2026-12-23 lane 2: data named (symbols.txt too): lbl_806DCF00/lbl_806DCF08 -> g_namCamSendTimeout/g_namCamRecvTimeout (NamCam.c), lbl_802EE510 -> g_efSpeedSourceFile (ef_speed.cpp, nsEffectSpeed.h), lbl_802EE138 -> g_miyCardCommandNames, lbl_802EE1E0 -> g_miyCardTestWords (clMiyoshiCardCreate.cpp), lbl_802EE4E4/lbl_802EE4F0 -> sShadowZeroOffset/sShakeZeroOffset (ShadowBillboard.c).
+- 2026-12-23 lane 2: BootDispatcher.cpp includes dolphin/gx/GXEnum.h (configure.py: -i include/libc) for GX names; its local memset declaration is gone; its @N keys in tools/extab_user_renames.json moved by 26.
+- 2026-12-23 lane 2: Terrain.c and car.cpp read some .sdata2 pool constants as float literals (Terrain: 0.0f, 1.0f, 1e6f, -1e5f; car.cpp: -1.0f, 8.0f, 0.2f, 0.78f, 3.6f, 0.7f) where main.dol stays identical; the rest stay reads of the lbl_806D23xx/26xx objects, since a literal there changes the code. No symbol names changed. Their @N keys in tools/extab_user_renames.json moved (Terrain 4, car.cpp 2).
+- 2026-12-23 lane 2: FlowDispatcher.cpp data named: lbl_806D2260 -> g_buildStampLabel (the pointer to g_buildStamp), lbl_806D2264 -> g_emptyLabel (the "" tag; FlowDispatcher_private.h too; symbols.txt too).
+- 2026-12-23 lane 2: the 0x10 passed to JObj_Hide/JObj_Show is JOBJ_HIDDEN in KartItem.cpp, LakituStart.cpp, CourseEnvironment.cpp, clItemBox.cpp (now includes game/types/HSD_JObj.h) and KartTireFX.cpp. No symbol names changed.
+- 2026-12-23 lane 2: clFlowCard caption strings in .sdata2 named (autodata sdata2_806D9960.c and symbols.txt too): lbl_806D9988 -> g_cardCaptionBlank (" "), lbl_806D998C -> g_cardCaptionPrice ("%d00円"), lbl_806D9994 -> g_cardCaptionMake ("作る"), lbl_806D999C -> g_cardCaptionYes ("する"), lbl_806D99A4 -> g_cardCaptionNo ("しない"), lbl_806D99AC -> g_cardCaptionPlease ("Please"). Its float pool constants stay labels: each one as a literal changes main.dol.
+- 2026-12-23 lane 2: card field tag strings in .sdata2 named (autodata sdata2_806DA080.c, PlayerData.cpp, PlayerDataCard.cpp, symbols.txt): lbl_806DA0C0..108 -> g_cardTagVersion, g_cardTagCountry, g_cardTagRemain, g_cardTagUpdate, g_cardTagName, g_cardTagTitle, g_cardTagVolume, g_cardTagWins, g_cardTagLose, g_cardTagMissGp; lbl_806DA110 -> g_cardAppCode ("MKA"), lbl_806DA114 -> g_cardAppCodeCharFormat ("%c"), lbl_806DA118 -> g_cardAppCodeEnd ("\n", now written as strings).
+- 2026-12-23 lane 2: Sci2Card_BuildRetryReceiptLine.c: the ItemGet receipt line buffer lbl_805AC5A4_p19 (symbol Sci2Card_BuildItemGetReceiptLine_bss_805AC5A4) is g_itemGetReceiptText in source and symbols.txt; its tools/extab_user_renames.json entry is gone (line removed by hand). lbl_803FFDF0_p19 keeps its suffix: another part of the merged unit declares g_receiptDigitGlyphs with 26 entries.
+- 2026-12-23 lane 2: CardTaskManager_RenderOverlay.cpp strings named (nsWakeup.h, clCameraChecker.h, clCardPrinterChecker.h, clSteerChecker.h and symbols.txt too): lbl_80312DC4 -> sDeviceCheckTitle, lbl_80312DD4 -> sGameVersionCode, lbl_80312DEC -> g_cameraCheckTimeoutMsg, lbl_80312DFC -> g_cameraCheckRetryMsg, lbl_80312E1C -> g_printerFontTransferMsg, CardTaskPrintJob_StepNoCardPrinter_rodata_80312E40 -> g_printerJobMsgs, CardPrinterChecker_State_WaitStatus_rodata_80312E9C -> g_printerCheckerMsgs (both now written as strings), lbl_80312EF4 -> g_printerCleaningMsg, lbl_80312F04 -> g_printerCleaningErrorMsg, lbl_80312F14 -> g_printerExecModeErrorMsg.
+- 2026-12-23 lane 3: data named (symbols.txt and tools/data_names_map.tsv too): ItemEffectBus.c's per-item masks lbl_806D3508..lbl_806D3568 -> kItemConfirmMask_<Item> (KyuusyuuKinoko, Shield, NurunuruKinoko, Klaxon, OnchiSpeaker, HansyaShield, HighBeam, HeavyKinoko, BananaTrain, SuperStar, Magnet, Unibo, Pump; ApplyItemConfirm ORs each in for that item), lbl_806D3570 -> kTornadoCooldownClearMask; joint names lbl_80331628 -> g_kansakuPurpleJointName, lbl_80331648/58 -> g_itemEye1JointName/g_itemEye2JointName, lbl_80331680 -> g_itemCenterJointName (Item_WaraiBukuro.c), lbl_8032E630 -> g_teresaCenterJointName (autodata rodata_8032D9C8.c); lbl_806CF310/18 -> g_spinBurstResIdsA/B (autodata sdata_806CF2F8.c, Effect_SpinBurst_Update's resource ids).
+- 2026-12-23 lane 3: types only: BananaTriple.c uses BananaWork for every banana state; the views BananaState (BananaTripleDispatchPrivate.h) and BananaDriverState (BananaTripleStuckPrivate.h) are gone (matrixEnabled = applyTransform, timer..timer10 = timers[0..3], lift = u18.lift, effect = chained, dispatchHit = directHit, the stuck state's driver = target; BananaWork gained rebound (union with landed), delta, offset and active).
+- 2026-12-23 lane 3: types only: StarItem.c uses ItemWorkCommon for its work area; StarWork (include/game/StarItemPrivate.h, removed) is gone (timer..timer4 = timers[0..3], delta/velocity = anchor/vel, owner = driver, action = launch, contact = counter; height = u14.angle / u14.tether / u14.t / u14.groundY by state, lift = u18.spin / u18.tetherScale / u18.step). ItemWorkCommon's u18 gained spin and step.
+- 2026-12-23 lane 1: clCSSceneAttract.cpp uses real MSL lists (MslObject now): its scene/sprite set is `class SprScene { std::list<SceneCacheEntry> scenes; std::list<SprCacheVal> cache; std::list<SprInst> layers[2]; }` (the views SprSceneC, ObjListSet, ObjListSetFull, SprList/SprNode/SprIter, SceneListA, SprListC, LayerList, SetSubList/SetLNode, SceneCacheList and the SceneLists.cpp list code at the end of the file are gone). Symbol names did not change: the template instances keep their old names through tools/extab_user_renames.json (ObjList_*/insert__14SceneCacheList.../__ct__10SceneListAFv = `__list_deleter<SceneCacheEntry>` erase/insert/ctor, CacheList_*/__ct__8SprListCFv = `<SprCacheVal>`, SetSubList_EraseRange/LList_Insert/CardBrowseList_Init/LGuard_dtor = `<SprInst>`, __dt__9LayerListFv/__ct__9LayerListFv/__dt__8SprListCFv/__dt__10SceneListAFv = the `list<T>` ctor/dtors, ObjListSetFull_Destroy = `SprScene::~SprScene`). SceneCache_Acquire* take a SprScene and are inline (never expanded, too big); SprScene::Draw is inline. For the port: nothing outside the unit called these.
+- 2026-12-24 lane 2: `__ct__11EffectStateFP10KartDriver` -> `__ct__16RearTargetPickerFP10KartDriver` (symbols.txt too). KartDriver::effectState is the rear target picker of ItemEffectState.cpp; its struct moved to include/game/types/RearTargetPicker.h, the constructor is a real member, and KartItem.cpp news a RearTargetPicker instead of the opaque EffectState view. KartDriver::rubDisp/rubStar/mslDisp are typed clRubDisp/clRubStar/clMslDisp (were KartHelper; mslDisp's `active` is clMslDisp::flag).
+- 2026-12-24 lane 1: `clMrrDisp2_SetPath` -> `SetPath__10clMrrDisp2FP11PathManager` (symbols.txt too): a member of clMrrDisp2 taking the PathManager (HudManager calls `AsMrrDisp2(part)->SetPath(path)`). The RivalPath stand-in in types/clMrrDisp2.h and types/clMrrFace.h is PathManager (clMrrDisp2::path; Path_GetTotalCount, Path_GetWaypointPtr, Waypoint_FindNearest, PathManager_GetEntrySubStruct take PathManager *).
+- 2026-12-24 lane 1: `CollisionObject_SetBox` -> `SetBox__15CollisionObjectFPC3VecPC3Vecfff`, `CollisionObject_SetPosAndBounds` -> `SetPosAndBounds__15CollisionObjectFPC3VecPC3Vecfff` (symbols.txt too): members of CollisionObject (types/CollisionObject.h) taking `const Vec *`. clEnemyThink.cpp's local KCVec is Vec; clEnemyRunInterface's two box vectors are Vec (were PhysicsPlainVec).
+- 2026-12-24 lane 2: unit `game/PathCursor.c` -> `game/PathCursor.cpp` (C++ now). `PathCursor_InitFromPath`, `PathCursor_Free` and `PathCursor_ResetToPath` keep their symbol names but are written as `PathCursor::PathCursor(Waypoint *)`, `PathCursor::~PathCursor()` and `PathCursor::ResetToPath(Waypoint *)` (json keys map the mangled names). `g_courseData` is `struct clLineManager *` in game/PathCursor.h.
+- 2026-12-24 lane 1: the ChoicePanel pool labels are gone (literals now): lbl_806D8798..lbl_806D887C (resultscene_nm1.cpp owns .sdata2 0x806D8798..0x806D8880), lbl_806DA7E0.. (clMnCardT01), lbl_806DBE08.. (CardCreditFlow), and the pools of clFlowEntry, clFlowEntryBT, BattleContinueScene. New inline members: `ResCtrl::Draw(int layer)` (game/ChoicePanelInline.h) and `SpriteHolder::get()`. No function symbol changed.
+
+## clMnPopup message tables named by their text (12-24, lane 3)
+
+Every table's strings say what it holds; the language is in the name
+(MsgPopup_GetText and YesNo_GetText pick the Jp table when isJapanese() is 0).
+msgTable_803C03EC/0430/0D48/0DD4 -> g_charNameTextJp, g_charShortNameTextJp,
+g_charNameTextEn, g_charShortNameTextEn; 04CC/04F8/0E78/0EAC ->
+g_faceRaceEntryMsgJp, g_noFaceRaceEntryMsgJp, g_faceRaceEntryMsgEn,
+g_noFaceRaceEntryMsgEn; 0604/0FA8 -> g_playModeDescJp/En; 0728/1078 ->
+g_cardSaveHintsJp/En (the Jp one ends with the three kart stat labels);
+10B8 -> g_kartStatLabelsEn; 07CC/1140 -> g_difficultyNameTextJp/En; 0814/11BC
+-> g_challengeRoundHintJp/En; 0954/1280/1590 -> g_courseConditionTextJp/En,
+g_courseConditionShortTextEn; 0B20/13B8 -> g_itemPackHintJp/En; 0BBC/1444 ->
+g_cupNameTextJp/En; 0CBC/1510 -> g_courseNameTextJp/En; 1A30/1EF4 ->
+g_popupTextJp/En; 21BC/2390 -> g_yesNoTextJp/En; 22D0/2444 ->
+g_yesNoAltTextJp/En; 24B4 -> g_popupFallbackText.
+MsgPopup_GetBadge_rodata_803C1650 -> g_popupBadgeRes,
+YesNo_GetButtonRes_rodata_803C20D4 -> g_yesNoButtonRes,
+YesNo_GetButtonResAlt_rodata_803C210C -> g_yesNoButtonResAlt (resource ids
+returned by those functions).
+
+## Data named from their readers, second batch (12-24, lane 3)
+
+- car.cpp: CarObject_HandleItemEffect_rodata_802ED94C -> sHandledEffectItems
+  (the items HandleItemEffect takes on).
+- ItemAliasSprite: ItemLocalizedName_rodata_803DE9AC/803E2914 ->
+  g_itemNameTextJp/En; ItemAliasLocalizedVariant_rodata_803DFF74/803E3868 ->
+  g_itemDescTextJp/En (three description lines per item).
+- nsWakeup: CardTaskChecks_data_803FE480 -> g_steerCheckerLines,
+  CardTaskWaitInput_DrawByButtons_data_803FE5FC -> g_buttonCheckerLines.
+- clCrsDisp_rodata_803C4BF8 -> g_crsDispPosByMode (x, y for GP, TA, VS).
+- clCSPartsContPlayerBT_Update_rodata_803C53C0 -> g_contPlayerIconKeyByState.
+- cobj.c: HSD_CObjSetCurrent_data_806D0D48/4C -> ref_width/ref_height (the
+  names cobj.c already defines; cobj_private.h's aliases are gone).
+- clCSSceneAccoladeTA's copies of the name-entry keyboard pages (its .rodata
+  0x803C5A60..): -> g_accoladeKeysHiragana, ...HiraganaDakuten,
+  ...HiraganaHandakuten, ...Katakana, ...KatakanaDakuten,
+  ...KatakanaHandakuten, ...Upper, ...Lower (the same text as clFlowCard's
+  g_flowCardKeys*).
+## KartEffectFadeTransit as a C++ unit with methods (lane 2, 12-24)
+
+src/game/KartEffectFadeTransit.c -> src/game/KartEffectFadeTransit.cpp.
+KartEffectFadeTransit_Tick -> Tick__21KartEffectFadeTransitFv,
+SpeedBoost_Apply -> Apply__21KartEffectFadeTransitFif,
+KartEffectFadeTransit_GetLevel -> GetLevel__21KartEffectFadeTransitFv,
+KartEffectFadeTransit_IsActive -> IsActive__21KartEffectFadeTransitFv.
+The hand-written __ct__/__dt__21KartEffectFadeTransit definitions are now
+the real constructor and destructor (same symbols). The dropped
+KartEffectFadeTransit_Reset is KartEffectFadeTransit::Reset (not linked).
+
+## RsContinue00 type info moved to SceneRoleRender.cpp (12-24, lane 3)
+
+Data objects now defined by SceneRoleRender.cpp (were in autodata):
+lbl_806D0978 -> RsContinue00_RTTI_clYTaskInterface,
+clRsContinue00_Update_data_806D0980 -> RsContinue00_RTTI_clMnTaskInterface,
+clRsContinue00_Update_data_806D0988 -> RsContinue00_RTTI_clMnCardT0Interface,
+clRsContinue00_Update_data_804EEF78 -> RsContinue00_bases_clMnTaskInterface,
+clRsContinue00_Update_data_804EEF84 -> RsContinue00_bases_clMnCardT0Interface,
+lbl_803F07C4 -> RsContinue00_name_clMnCardT0Interface,
+lbl_803F07D8 -> RsContinue00_name_clYTaskInterface,
+lbl_803F07EC -> RsContinue00_name_clMnTaskInterface.
+src/game/autodata/data_804EEF78.c is removed.
+
+2026-12-24 (lane 2): JyugemuFlag::SetKartDriver takes a KartDriver *, so its json key is now
+SetKartDriver__11JyugemuFlagFP10KartDriver (C name Jyugemu_Flag_SetKartDriver unchanged).
+The kart functions in include/game/KartItem.h take struct KartDriver * (13 of them).
+2026-12-24 (lane 3): SteerMgr's constructor takes the kart's TornadoEffect *, so its symbol is now
+__ct__8SteerMgrFP10KartDriverP13TornadoEffect (was __ct__8SteerMgrFP10KartDriverPv). The
+functions in include/game/ItemEffectBus.h and include/game/TornadoEffect.h take
+struct ItemEffectBus * and struct TornadoEffect * instead of void *.
+2026-12-24 (lane 1): include/game/Scene3D.h declares Scene3D.c's camera functions as defined
+(struct clCamera *, int results); about 40 local redeclarations now include it. All are C
+linkage, so no symbol changes. CObj_GetProjMatrix_Cached / CObj_GetViewMatrix_Cached return
+float (*)[4] (the HSD matrix) instead of float *; clCamera_DebugDraw takes the clCamera *
+its callers pass; ChallengeGoalCamera_Update and DebugDraw_ScreenFill take struct clCamera *.
+Left with their own declarations: ShadowBillboard.c (passes its LineCam view),
+clCSSceneAttract.cpp (RaceCam view), DrawEffectSpriteFx.c (reads g_courseScene3D, still
+void * in clGame.c), and CObj_LinePath_Step (only ShadowBillboard calls it).
+2026-12-24 (lane 1): include/game/StrPcbDevice.h declares all of StrPcbDevice.cpp's functions
+as defined; the local redeclarations in 17 files include it (C linkage, no symbol changes).
+Three definitions now take what their callers' prototypes said, which the target's call
+sites need (byte-identical in StrPcbDevice.cpp): StrPcb_SetPositionTarget takes a short
+(callers sign-extend), StrPcb_HasError returns unsigned char (callers mask the result),
+StrPcb_DrainInputBuffer takes the (unread) StrPcb *. clButtonLamp's lamp masks are
+unsigned char (the u8 parameters of the status-bit setters). clCGameKP.cpp keeps its own
+declarations: it passes the CoinStrPcb view.
+2026-12-24 (lane 1): include/game/TextRenderer_Draw.h declares the text renderer's functions
+as TextRenderer_Draw.cpp defines them (TexMgr_SetMode/SetAngle/SetPosZ/Init added); 18 files
+include it instead of their own declarations (C linkage, no symbol changes). Left with their
+own declarations, because they pass another view of the text object or a different string
+type through the C-linkage name (an include would be an illegal overload): TexMgr.h and
+TextRenderer.h (included by those users), PCBCheck.c (TexMgr), clCSSceneAttract.cpp (raw
+offset), clFlowChara.cpp (void * format), NamCamFlow.cpp/_private.h (NamCamText, PlayerData
+as the wide string), csSceneCoinMilage.cpp and clCSSceneAccoladeTA.cpp via
+anon_8021BC44Types.h (TextSprite), clFlowCard/clFlowBtPlease/clNameDisp and
+nsMenuUtilStringNode.h (wide strings typed const char *), FlowCardCheckPages_private.h.
+CardChar_ToGlyphCode is not in the header: its callers declare u8 and int parameters.
+2026-12-24 (lane 1): JointByName_GetLocalMatrix4x3 / GetMatrix4x4Transposed / GetWorldPosition
+(SpriteSlot.c, originally JointByName.c) take the SpriteSlot their callers pass instead of the
+local JointByNameView (gone; its model at +4 is SpriteSlot.object), a const char * name, a
+float[4][4] for the transposed matrix and a Vec * for the position. New owner header
+include/game/JointByName.h (SpriteSlot.h includes it); 15 files include it instead of their
+own declarations. Kept: BombItem_Active.c (declares the struct-return form) and Item.c (its own
+SpriteSlot). SpriteSlot.matrix is float[12] although it is a 3x4 matrix (115 uses), so two
+callers cast it to float (*)[4].
+2026-12-24 (lane 1): KartItemRender.h: the four KartItem_* render functions take the
+TornadoEffect * they are defined with. TornadoEffect redeclarations left: clCSSceneAttract.cpp
+passes its TornadoFx view; car.cpp's TornadoEffect_ComposeRenderMatrix (TEMtx is local to
+TornadoEffect.c); TornadoEffect.h's KartBody_SetWarpTransitFlag / SetFullTireStrength /
+SetTerrainTypes keep int parameters (the definitions take unsigned char / unsigned int; the
+callers' codegen follows the header) and its Tick / ApplyItemVisual_Primary arities differ
+from the definitions (open since November, see the mkgp2-pc notes).
+2026-12-24 (lane 1): RaceContext.h: ItemObjectManager_PerFrameUpdate and RankingTable_Init take
+the RaceContextSlot * they are defined with; 10 files include it instead of their own
+declarations, and the void * redeclarations of GetRaceContextPtr say struct RaceContextSlot *
+like clGame.h (including clGame.h itself clashes with those files' other declarations).
+RivalRun.cpp reads RaceContextSlot target / ownerKart instead of byte offsets. Kept: Item.c,
+clEnemyItemDegu.cpp (RaceSlot view), TaMode_FrameUpdate.cpp and its private header
+(declarations inside namespaces tafu / tadtor).
+2026-12-24 (lane 1): AnimState.h declares AnimState.c's functions as defined (struct AnimState *;
+AnimState_Step returns int); DrawEffectSpriteFx.c, ItemObjectManager.cpp, Item_PumpShot.c
+include it. Item_GunyaGummi.c's held-anim local is a struct AnimState * (with the typed
+prototypes a void * local takes the other register order). DbgMenu.cpp keeps its own
+declarations: DbgParticle.anim is unsigned char[0xE8] while the merged AnimState type is 0xF8
+(its d[8] tail is probably d[4]; not checked).
+PathCursor (PathCursor.cpp) not done: its callers pass g_pathSystem and RivalWaypoint views,
+and ThinkBoxCreate.cpp carries a mkgp2-pc patch.
+2026-12-24 (lane 1): TaMode_FrameUpdate_private.h no longer declares StrPcb_GetInstance /
+SetStatusBits / ClearStatusBits, GetRaceContextPtr or ItemObjectManager_PerFrameUpdate inside
+namespace tafu (they clashed with StrPcbDevice.h / RaceContext.h, which TaModeInitPrivate.h
+includes first, in the host build); TaMode_FrameUpdate.cpp calls the global ones.
+2026-12-24 (lane 1): ItemEffectBus mask functions: Item_Kumo.c, nsEffectSpeed.h,
+TaModeInitPrivate.h and TaMode_FrameUpdate(_private) use ItemEffectBus.h instead of void *
+copies. Left: clCSSceneAttract.cpp (its own effect views), and ItemEffectBus.h's
+ArmTornadoAndQuery still says what callers saw (u8, two arguments; the definition returns int
+and takes one). Not done, views on both sides: TransitionEffect (the definitions take
+TransitionEffectView, a view of clScreenEffect), texPalette (PaletteView / PaletteEntry),
+clItemBoxManager (the class is defined only in clItemBoxManager.cpp, callers hold VObj /
+Deletable views to delete it), clCarObject arrays held as void * in some callers.
+2026-12-24 (lane 1): LapBanner.h declares the four LapBannerScene_* functions as defined
+(struct FinalLapBanner *, which LapBanner.c calls LapBannerScene; RenderIfActive and
+UpdateAndDriveAnim return int, Dtor added); the Scene_* private headers use it.
+TaMode_FrameUpdate_private.h keeps its void * copies (inside namespace tafu, where
+FinalLapBanner would be tafu::FinalLapBanner).
+2026-12-24 (lane 1): new owner header include/game/SpriteAnimParamBlock.h for the two
+C-linkage SpriteAnimHandle functions (SetAnimParamCached, Flush); 8 files use it instead of
+void * copies. ResultFxScene.cpp keeps its own (passes its SpriteRef view).
+2026-12-24 (lane 1): KartAudioChannel.h declares the six exported KartAudioChannel.c functions as
+defined (struct KartAudioChannel *; AudioChannel_DtorWithSeStop takes a short and returns the
+channel, SoundObj_PlaySE_Direct an unsigned int mask); KartAudioChannel.c, clCGameKP.cpp and
+clEnemyThink.cpp include it.
+2026-12-24 (lane 1): LakituStart.h: Object_RenderJObjIfWithinRange takes the LakituStart * and
+returns int as defined; six files use the header instead of void * copies.
+2026-12-24 (lane 1): new header include/game/WarpZoneQuery.h with WarpDashMgr.cpp's C-linkage
+WarpDashMgr_GetInstance (unsigned char id) and WarpZone_FindContaining / CalcExitPosition /
+FindContainingOBB as defined (struct WarpDashMgr *), for C callers that cannot include the C++
+WarpDashMgr.h; WarpDashMgr.cpp, Item.c, RivalRun.cpp and car.cpp use it. clEnemyThink.cpp
+(postponed type) keeps its void * copies.
+2026-12-24 (lane 2): SpriteSlot.object is a struct clNormal3D * (the slot model).
+2026-12-24 (lane 1): clDrawManager.h: the four clDrawMan_* bucket functions take the
+clDrawManager * they are defined with (DrawManager is clDrawManager's typedef). The DrawMan()
+inlines of RaceScene_RenderFrame / BtMode_RenderFrame / RaceScene_RenderPass return
+clDrawManager *, and CoinChallenge.cpp has a clDrawManager overload of PresentOrNull.
+clCSSceneAttract.cpp keeps its VObj declarations.
+2026-12-24 (lane 1): KartPreview.h: PreviewModel_Queue takes struct clCSModel * and
+PreviewModel_InitLists returns int, as defined; five files include it instead of their own
+copies. clCSSceneCardBrowse.cpp keeps its own: it queues a clCSKartModel, which derives from
+clCSModelInterface, not clCSModel. clCSSceneAttract.cpp keeps its void * copy.
+2026-12-24 (lane 1): TaModeInitPrivate.h, Scene_80164614Private.h and types/clMrrFace.h use
+clEnemyParam.h for GetEnemyParam / AI_GetItemList / clEnemyParam_FillItemListIds instead of
+void * copies.
+2026-12-24 (lane 1): LObjList.h: LObjList_ApplyForCObj takes struct LObjList * and returns int
+as defined; resultscene_shared.h, PodiumPose.cpp and clFlowChara.cpp include it.
+2026-12-24 (lane 1): class clItemBoxManager moved from clItemBoxManager.cpp to
+include/game/types/clItemBoxManager.h (with `extern "C" clItemBoxManager *g_itemBoxManager`,
+teSingleton's renamed ms_instance). RivalRun, clCGameDK, BiribiriLand, RaceScene_RenderPass,
+RaceScene_RenderFrame and the Scene_801638B4 / Scene_80163C68 private headers take
+g_itemBoxManager from it instead of VObj / Deletable / DeleteObject162 / void * views;
+clCSScenePlayDemo.cpp deletes it without the cast (its @N keys renumbered). Still on views:
+clCSSceneAttract.cpp, DbgMenu.cpp, TaMode_FrameUpdate(_private). clItemBoxManager.h's
+Draw/Update keep void * because its includers' SoundDriver_GetOrCreate (another name of
+clItemBoxManager_GetOrCreate) declarations disagree (int, void *, const void *).
+2026-12-24 (lane 1): SoundDriver_GetOrCreate (0x8005FC48) is clItemBoxManager_GetOrCreate again:
+symbols.txt names it so and the extab_user_renames.json entry that renamed the compiled
+name is gone. clItemBoxManager.h declares it (struct clItemBoxManager *, void *table) and
+Draw/Update as defined; every caller uses the new name. The ItemBoxMgr / BoxManager /
+GetItemBoxMan / PresentOrNull helpers return clItemBoxManager *, TaMode_FrameUpdate's
+namespaces use the global g_itemBoxManager, Scene_80164614Private.h's GetCourseBgmEntry
+returns void * like clGame.h. DbgMenu.cpp and clCSSceneAttract.cpp keep their own
+declarations (DbgModel / VObj views) under the new name.
+mkgp2-pc: callers of SoundDriver_GetOrCreate in port patches need the new name.
+
+2026-12-24 (lane 2): InputMgr_GetPlayer takes the InputManager * (was InputObject ** / void *) and returns its clInputJAMMA *; GetInputManager is declared returning struct InputManager * everywhere. clMiyazaki json key: InputMgr_GetPlayer__6view10FP12InputManageri.
+2026-12-24 (lane 3): TransitionEffectView (TransitionEffectPrivate.h) is gone; the transition
+functions in include/game/TransitionEffect.h take and return struct clScreenEffect *, and
+clScreenEffect::Create returns clScreenEffect *. The Transition()/getTransition() helpers
+and the g_screenEffect declarations in Scene_801638B4Private.h, Scene_80163C68Private.h
+and TaMode_FrameUpdate_private.h use clScreenEffect *.
+2026-12-24 (lane 1): clGameMain.h: GetCourseDataPtr returns the struct BuiltinLightDesc * it is
+defined with; RaceScene_RenderPass.cpp, TaModeInitPrivate.h and Scene_80164614Private.h include
+it instead of void * copies (clCSSceneAttract.cpp keeps its own).
+2026-12-24 (lane 1): CupRoundTable.h declares CupRoundTable_GetInstance (struct CupRoundTable *);
+clEzTop.cpp, clCSSceneNextRace.cpp and types/clMnSetting.h use it instead of void / void *
+copies. Item_MameBlock.c takes ItemTracker_GetTargetKart from ItemTracker.h.
+2026-12-24 (lane 1): DVDLoad.h declares DVDLoad_OpenAllocReadRelocSync (struct Archive *) as
+defined. clRom.cpp keeps its own DVDLoad declarations: its DVDLoad_GetFileLength returns int
+and that changes DVDFile_LoadSync with the header's unsigned long (2 words).
+2026-12-24 (lane 1): TaMode_FrameUpdate_private.h no longer declares the LapBannerScene_*
+functions inside namespace tafu; TaModeInitPrivate.h includes LapBanner.h at global scope.
+Not done: CarObject (types/CarObject.h) is a second view of clCarObject with its own
+constructor (__ct__9CarObject..., renamed to CarObject_Init per unit in
+extab_user_renames.json); PlayerCar, BLPlayerCar and RCPlayerCar derive from it. Its
+constructor's parameters (float x, z, yaw; int camArg) differ from clCarObject's (float x,
+y, z; unsigned char camArg), so unifying them changes call sites; CarObject_FrameUpdate's
+callers stay void *.
+2026-12-24 (lane 1): ISESlot.h declares CoinJumpFlasher_SetArmed(struct clCarObject *, unsigned char) and CoinJumpFlasher_Toggle(struct clCarObject *) as defined; the void * copies in three private headers are gone.
+2026-12-24 (lane 1): clRom.h declares `struct clRom *FileLoader_Open(const char *path)`; clFlowChara.cpp includes clRom.h and clFlow.cpp StrPcbDevice.h instead of local void * copies (clFlow.cpp carries a mkgp2-pc patch: one declaration line gone near line 246). clCSSceneAttract.cpp keeps `void *clCSPartsPlayDemo_Create`: including types/clCSPartsPlayDemo.h there changes the DOL (the header's DemoRace includes emit more data).
+2026-12-24 (lane 1): CObjLineBuffer.h takes `struct clCamera *` (CObj_SetMode's value is unsigned char, as defined); two private copies replaced by the include. Not done: the NokoNokoChallenge_* functions (MiniGame.h): each challenge unit declares them with its own parameter and return types (bool/int/unsigned char brake, four coin-table return types), so including MiniGame.h fails with illegal function overloading until those views are unified.
+2026-12-24 (lane 1): ItemBox_ProcessPickup's fourth parameter is `unsigned int buttons` (was `void *input`, only ever cast to int); ItemSelect.h declares it and ItemSelect_DrawUIHelperIfActive with ItemSelect / clCarObject pointers, ItemSelect.cpp includes it, and three void * copies are gone.
+2026-12-24 (lane 1): TornadoEffect.h declares KartBody_SetWarpTransitFlag(struct TornadoEffect *, unsigned char) as defined.
+2026-12-24 (lane 1): the DK, DN and MR challenge scenes build their kart with `new clCarObject(GetDisplayBufferIndex(), GetChara(), x, z, GetCourseStartYaw(), cc, 0, 1, pathId, 0, 0)`; types/PlayerCar.h (struct PlayerCar : CarObject) is gone and those units' rename key is `__ct__11clCarObjectFiifffiiUciUcUc` -> CarObject_Init. BiribiriLand and ReverseChallenge keep BLPlayerCar / RCPlayerCar on the CarObject view: their targets load g_characterId before calling GetDisplayBufferIndex (a helper parameter), which the direct new-expression does not do (26 lines in clCGamePC's constructor).
+2026-12-24 (lane 1): the kart's per-frame argument is the button mask: CarObject_FrameUpdate(struct clCarObject *self, unsigned int buttons) (car.h; was (CarObject *, void *) in car.cpp and (void *, int) for callers), clCarObject::MainUpdate(unsigned int) and PerFrameStep(unsigned int), passed on to RenderObj_ItemStateMachine_Timed's int. Mangled names: MainUpdate__11clCarObjectFPv -> MainUpdate__11clCarObjectFUi, PerFrameStep__11clCarObjectFPv -> PerFrameStep__11clCarObjectFUi (symbols.txt, extab_order.json, car.cpp's hand-written extab table).
+2026-12-24 (lane 1): NokoNoko.h takes Vec pointers; clCGameDK's NkVec view is Vec. The two functions keep an unsigned char return in the header although NokoNoko.cpp defines them returning int: the caller's target masks the result (int there drops 8 bytes from clCGameDK::Update, unsigned char in the definition changes NokoNoko.cpp).
+
+2026-12-24 (lane 2): SpriteSlot_InitLoop / SpriteSlot_InitNonLoop take the SpriteSlot * (the SpriteSlotInit view is gone); SpriteSlot byte 0x001 is mode (0 = InitLoop, 1 = InitNonLoop).
+2026-12-24 (lane 1): Terrain_GetGroundHeight and Terrain_GetGroundHeightWithPenetration take `Vec3 *pos` and `Vec3 *outNormal` (were float *; the bodies read pos->x/y/z; a const pos changes the code). Terrain.h declares them so; ShadowBillboard, clItemBox, ItemObjectManager (ItemObject_RaycastWallStub now takes Vec *), clCGameDK, clCGameDN, clCGameMR, NokoNoko, ItemGroundProbe.h, PathCursor.h, LakituStartPrivate.h and SuikaBallObjPhysicsPrivate.h include it. Still on their own views: KartMovement.cpp / clEnemyRunInterface.cpp (collision_private.h, PhysicsPlainVec, int terrain flags), RivalRun (RRVec3), CoinSystem.c and BananaField.cpp (pass &obj->x of a struct with loose x, y, z), clEnemyThink.
+2026-12-24 (lane 1): RivalRun's RRVec3 is Vec (types/RRPathFollower.h): RRPathFollower::Update/CalcDistance/constructor mangle with 3Vec now (symbols.txt: Update__14RRPathFollowerFPC3Vec, CalcDistance__14RRPathFollowerFP3VecP3Vec, __ct__14RRPathFollowerFPC3Vec); RivalRun includes Terrain.h.
+2026-12-24 (lane 1): g_courseScene3D, GetCourseScene3D and SetCourseScene3D use `struct clCamera *` in clGame.c and clGame.h (were void *); DrawEffectSpriteFx.c takes the CObj_* functions from Scene3D.h. ShadowBillboard.c keeps its own CObj_* lines: it is C and calls them with its LineCam view of clCamera (a class with virtuals C cannot see).
+2026-12-24 (lane 1): ThinkBoxCreate.h declares RankingMgr_UpdatePositions(struct AISystem *self) as defined; Scene_80163EF4Private.h includes it.
+2026-12-24 (lane 1): Banana (types/Banana.h) holds its position as Vec pos; BananaField.cpp includes Terrain.h.
+2026-12-24 (lane 1): CollisionTest_CalcPenetration, Col_SphereBox and CollisionTest_TestPair take struct clObjCollChecker *self (unused; was void *); clObjCollChecker.h declares CollisionTest_CalcPenetration, car.cpp and PhysicsCollisionPrivate.h include it, and PhysicsCollisionPrivate.h's g_objCollChecker is clObjCollChecker *.
+2026-12-24 (lane 3): DebrisResponder's constructor takes two Vec by value (the DebrisVec copy of Vec goes): `__ct__15DebrisResponderF9DebrisVec9DebrisVec` is now `__ct__15DebrisResponderF3Vec3Vec` (0x8005E46C, symbols.txt). DebrisArray_Update / DrawCb / DrawForward take the DrawEffect they are spawned as (DrawEffect.responder at 0xCC); types/DebrisArray.h and DebrisVec.h are gone.
+2026-12-24 (lane 1): the frame hooks are clCallback objects: BootDispatcher_private.h's `struct BootHook { virtual void unused(); virtual void Tick(); }` is gone, g_frameHooks holds clCallback * and BootDispatcher calls Exec() (the same vtable slot 0x0C). SetActiveCamera is `struct clCallback *SetActiveCamera(int idx, struct clCallback *hook)` in BootDispatcher.h; TaModeInitPrivate.h, DemoKartScene.h and TaMode_FrameUpdate.cpp use it (clShadow derives from clCallback). clCSSceneAttract keeps its own line.
+2026-12-24 (lane 1): clCSSceneAttract's TornadoFx view is TornadoEffect (types/TornadoEffect.h); its rename key __ct__9TornadoFxFiPvffiif is gone from extab_user_renames.json, and the TornadoEffect_* / KartItem_* render calls come from TornadoEffect.h and KartItemRender.h.
+2026-12-24 (lane 1): clCSSceneAttract's VfxVec is Vec; it takes the MathLib functions from MathLib.h.
+2026-12-24 (lane 1): vector aliases replaced by Vec (types/Vec.h): Vec16B (WeatherSystem.cpp), MorphVec (clRipple.cpp), GVec (clCGameMR.cpp), FKVec (types/clFlowKart.h, clFlowKart_Init.c), SRVec3 (types/clShadow.h, shadow.cpp), ResultVec (resultscene_shared.h), ChainVec (ObjectChainRenderPrivate.h, CourseEnvironment.cpp). Left: ClSoundVec (ClSound.h pulling types/Vec.h clashes with the dolphin Vec typedef in one unit), PhysicsPlainVec / PhysicsCollisionVec (member functions), TBRVec3 / DebrisVec / PBVec3 (lane 2/3 views).
+2026-12-24 (lane 1): DbgMenu.cpp takes AnimState_New / AnimState_Reset / AnimState_Step from AnimState.h (casts of Particle::anim to struct AnimState *); the local void * / unsigned char declarations are gone.
+2026-12-24 (lane 1): GetCoinMilage is declared with PlayerData * in clFlowNamcam.cpp, clFlowChara.cpp and FlowCardCheckPages_private.h; clCSSceneTest.cpp declares PlayerData_AllCupsCleared3rd(PlayerData *, int).
+2026-12-24 (lane 1): RivalRun.cpp declares Path_ResetCursorForKart(PathManager *, int); clGameBattle.cpp declares PathManager_RefreshFinishPositions(PathManager *).
+2026-12-24 (lane 1): car.cpp declares ItemObject_GetWorkByte as defined (unsigned char, struct ItemObject *); its two callers cast the void * itemObj.
+2026-12-24 (lane 1): clCSSceneAttract.cpp declares CoinSystem_Init(struct CoinSpawn *, int) returning int and get_title_name(clRankLog *, ...); the void * db local stays (measured in its comment) and is cast at the two calls.
+2026-12-24 (lane 1): LensFlare.cpp takes CObj_GetLineBufferPtr from CObjLineBuffer.h.
+2026-12-24 (lane 1): MiniGame.c declares RoundCupIsCompleted and PlayerData_RecordCupClear with PlayerData *.
+2026-12-24 (lane 1): TaMode_FrameUpdate_private.h: g_taPathManager is ::PathManager * on both compilers (host-view wrapper gone) and CalcSoundDirection takes ::PathManager *; clGameBattle.cpp declares CalcSoundDirection with PathManager *.
+2026-12-24 (lane 1): TaMode_FrameUpdate: g_carObjects and g_taGhostCar are ::clCarObject * in the tafu and tadtor namespaces on both compilers (a global class clCarObject; before namespace tafu); their host-view wrappers are gone.
+2026-12-24 (lane 1): TaMode_FrameUpdate: g_weatherSystem is ::WeatherSystem * in tafu and tadtor (casts at the delete and the Update call dropped); host-view wrappers gone.
+2026-12-24 (lane 1): TaMode_FrameUpdate: g_raceCamera is ::clShadow * in tafu and tadtor; host-view wrappers gone.
+2026-12-24 (lane 1): ChallengeGoalCamera.cpp calls g_raceCamera->SetViewport (clShadow *, types/clShadow.h) in place of SceneRender_SetViewportRect(void *, ...); its extab_user_renames section maps SetViewport__8clShadowFffffff to SceneRender_SetViewportRect. DemoKartScene.h declares g_raceCamera as class clShadow *.
+2026-12-24 (lane 1): TaMode_FrameUpdate.cpp calls camera->SetViewport (clShadow *camera) in place of SceneRender_SetViewportRect; its extab_user_renames section maps SetViewport__8clShadowFffffff to SceneRender_SetViewportRect; the private declaration is gone.
+2026-12-24 (lane 3): clEnemyRunInterface's PhysicsPlainVec and PhysicsCollisionVec views are Vec3 and Vec3c (types/PhysicsVec.h is gone; the plain vectors' set() calls are the file's set_vector helper). KartMovement.cpp, clEnemyRunInterface.cpp and clEnemyThink.cpp take Terrain_* from Terrain.h (collision_private.h includes it; the attribute out-parameter is unsigned int).
+2026-12-24 (lane 1): PlayerData * in clFlowCup.cpp (PlayerData_HasReachedRound) and ResultFxScene.cpp (PlayerData_AllCupsCleared3rd); RaceScene_RenderPass.cpp declares CalcSoundDirection with PathManager *.
+2026-12-24 (lane 1): PathManager_UpdateAll and CalcSoundDirection are declared with PathManager * (as PathManager.h) in clGameBattle.cpp, RivalRun.cpp, Scene_80163EF4Private.h and TaMode_FrameUpdate_private.h. PathManager.cpp's definition keeps its UpdateManager view.
+2026-12-24 (lane 1): clCSSceneAttract.cpp: the clNormal3D functions (ResolveJointByName, clNormal3D_SetAnimLoop, clNormal3D_Exec, Object_RenderJObjTree) are declared with clNormal3D * as clNormal3D.h; the two scene members and the SceneCache_AcquireNormal locals are clNormal3D *.
+2026-12-24 (lane 1): clCSSceneAttract.cpp declares CObj_GetInterest / CObj_GetEyePosition as Scene3D.h (clCamera *, int return); the RaceCam view objs[] is cast at the calls.
+2026-12-24 (lane 1): clCSSceneAttract.cpp: SetCourseScene3D declared with clCamera * (RaceCam view cast at the calls); lists[] and the two lobjs members are LObjList * and LObjList_ApplyForCObj takes it (casts at the deletes dropped).
+2026-12-24 (lane 1): clCSSceneAttract.cpp: SceneCache_AcquireNormal / AcquireModel / AcquireACamera take (SprScene *set, int id) in place of (void *, int).
+2026-12-24 (lane 1): clCSSceneAttract.cpp declares TexMgr_SetTexture / SetScale / SetPos and TextRenderer_Draw with struct TextManager *; the second text of arr is &arr[1] in place of (char *)arr + 0x230.
+2026-12-24 (lane 1): clFlowChara.cpp declares GetTextureByIdAndLang returning const char * and TexMgr_SetTexture(struct TextManager *, const char *, ...).
+2026-12-24 (lane 1): clFlowKart_Init.c declares LObjList_ApplyForCObj(struct LObjList *) returning int, as LObjList.h.
+2026-12-24 (lane 1): PlayerData * in CoinMilage.cpp (GetCoinMilage), clFlow.cpp (PlayerData_IsCurrentCupStageCleared) and ContinueScene_private.h (PlayerData_HasReachedRound); Cave16ACtor.cpp takes CObj_GetLineBufferPtr from CObjLineBuffer.h (the CameraFrustum * cast at the call is gone).
+2026-12-24 (lane 1): BananaField.cpp's SpawnEntry { float pos[3]; int extra; } is ItemBoxSpawnEntry (types/ItemBoxSpawnEntry.h, x/y/z/flags); IsSpawnTableTerminator comes from ItemBoxSpawn.h.
+2026-12-24 (lane 1): ShadowBillboard.h declares ShadowBillboard_SetHeightOffset with struct ShadowBillboard * as defined (no unit includes it; car.cpp keeps its clPlayCamera view).
+2026-12-24 (lane 3): miyazakishare/DListUtil.h declares DList_CountFaces, DList_GetPObjWorldQuads, DList_GetWorldQuads and DList_GetWorldFaces with struct HSD_PObj * (the PObjView copy of HSD_PObj is gone). DList_GetPObjWorldQuads returns unsigned char (was int; ShadowAreaMgr's caller masks the result, the definition's code is the same). A face is SpecialFaceSource (DListFace and clKPTrap's GrowFace go); clKPTrap's GrowDObj is HSD_DObj.
+2026-12-24 (lane 3): CourseSel_SetCourse takes the clFlowCourse * (the CourseSel view of its mapIdA / mapIdB / preview fields is gone) and uses preview.Show; clFlowCourse.cpp declares ResCtrl_Clear(ResCtrl *) once at file scope instead of per namespace.
+2026-12-24 (lane 1): types/clEnemyFace.h declares PathManager_GetEntrySubStruct(struct PathManager *, int); clEnemyFace's constructor keeps its void * path (mangled name) and casts at the call.
+2026-12-24 (lane 1): clEnemyFace's constructor and EnemyFace_Create take PathManager * (were void *): __ct__11clEnemyFaceFPvi -> __ct__11clEnemyFaceFP11PathManageri in symbols.txt, extab_user_renames key EnemyFace_Create__FPvi -> EnemyFace_Create__FP11PathManageri.
+2026-12-24 (lane 1): clCGameDK.cpp: NkModel::model is struct clNormal3D * and ResolveJointByName is declared with it. MapAnim.cpp, DistanceSwitch.cpp (SwitchList ctor) and ModelBank / mapobject callers still pass void * through member parameters (mangled names), so clMapAnim.h, mapobject.h and MapSwitchBoundsPrivate.h keep void *.
+2026-12-24 (lane 1): MapAnim.cpp: MapAnim_LoadCupGroup, MapAnim_LoadGroup, MapAnim_AddInstances and the static AddTracks / AddAnimated take clNormal3D *model (extern "C", names unchanged); types/clMapAnim.h and CourseEnvironment.cpp declare them so, and clMapAnim.h's ResolveJointByName takes struct clNormal3D *.
+2026-12-24 (lane 1): SwitchList's constructor takes clNormal3D *root (was void *): __ct__10SwitchListFPv -> __ct__10SwitchListFP10clNormal3D in symbols.txt; mapobject.h and MapSwitchBoundsPrivate.h declare ResolveJointByName with struct clNormal3D *.
+2026-12-24 (lane 1): CourseEnvironment.cpp: ObjectChain_RenderInZRange takes struct clNormal3D *obj, and ObjectChainRenderPrivate.h declares Object_DriveAnimMatrix / Object_RenderJObjTree / Object_GetFirstChildJObj with it. The function sits in the file's C region (#pragma cplusplus off): a forward 'struct clNormal3D;' ahead of the pragma lets the C region use the C++ type; declared only inside the region, MWCC reports the later definition as a redefinition.
+2026-12-24 (lane 1): PCBCheck.c declares PCBCheck_StateSet(TCPListenState *) as defined; g_pcbListener (PcbListener, derived from TCPListenState) converts implicitly.
+2026-12-24 (lane 1): TaMode_FrameUpdate_private.h: g_taGhostFrameCount and g_taIdleSinceHi / Lo are unsigned long (as TaModeInitPrivate.h) on both compilers; their host-view wrappers are gone.
+2026-12-24 (lane 1): TaGhostFrame is a global struct (defined in TaMode_FrameUpdate.cpp ahead of namespace tafu, out of TaMode_FrameUpdate_private.h); g_taGhostCursor is struct TaGhostFrame * in TaModeInitPrivate.h and tafu, its host-view wrapper is gone.
+2026-12-24 (lane 1): TaMode_FrameUpdate_private.h: g_taGhostFrame is int (as TaModeInitPrivate.h), host-view wrapper gone; the comparison with the unsigned long count converts it either way.
+2026-12-24 (lane 1): clGame.h declares g_raceCamera as struct clShadow * (as clGame.c defines it). clCGameMR::AddBallToCamera takes clShadow * (no cast inside); with the void * parameter the typed global costs the ctor a register swap (r26 vs r23).
+2026-12-24 (lane 1): clGame.h declares GetStartPosition and RaceSlot_InitSlot returning int (as defined); clGameBattle.cpp takes ten clGame.c functions from clGame.h (owner_header.py use).
+2026-12-24 (lane 1): 26 more files (mapeffect, RaceVoice, clFlowRound/Entry/Class, clMnSystem.h, clCrsDisp.h, RaceHud_support.h, PathManager_UpdateAllPrivate.h and others) take clGame.c functions from clGame.h instead of declaring them by hand (owner_header.py use). Files left and why: docs/open_work.md.
+2026-12-24 (lane 1): every declaration of ProcessSystemTick is (const char *msg) (callers pass a message or 0), GetStartPosition is int (int, float *, float *, float *) (callers that said (int, float *, int, float *) pass 0 for y), RaceSlot_InitSlot and RaceSlot_SetItemSlotByte return int, g_playerRenderObj is KartDriver * in the private headers; clFlow, clFlowGpPlease, clFlowTaPlease and clCGameDemoYI then take clGame.h.
+2026-12-24 (lane 1): g_kartModelFileNames is KartModelFiles [3][13] and GetKartModelNameEntry returns KartModelFiles * (was void *); every declaration says so, and callers that read *GetKartModelNameEntry(...) read ->full.
+2026-12-24 (lane 1): RaceScene_RenderPass, clCGameDN, clFlowChara, DemoKartScene.h, Scene_80163EF4Private.h, Scene_80164614Private.h and clCSPlayDemoDeleteView.h take clGame.h; IsTimerModeEnabled is int in RaceScene_RenderPass.
+2026-12-24 (lane 1): PreloadResource returns unsigned char and ReleaseResource int, as SpriteHandle.cpp defines them; SpriteHandle.h and every hand-written declaration (40 files) say so.
+2026-12-24 (lane 1): 18 files (clCSSceneAttract, clFlowClass, clTitleDisp2.h, clCrsDisp.h, anon_8021BC44Types.h, the clMnSystem headers and others) take SpriteHandle.cpp functions from SpriteHandle.h (owner_header.py use).
+2026-12-24 (lane 1): 44 files take functions from TextRenderer_Draw.h, PCBCheck.h, BootDispatcher.h and MemoryManager_Alloc.h instead of declaring them by hand (owner_header.py use).
+2026-12-24 (lane 1): AllocArray is (unsigned long) in every game declaration outside the card and item units (one of those changes code with it); eight more files take MemoryManager_Alloc.h.
+2026-12-24 (lane 1): CSPartsResultRank, clMnSystem.h and clCSSceneAttract take CourseTables.h, Backup.h and CoinSystem.h.
+2026-12-24 (lane 1): CoinChallenge and clFlowTitle take clGame.h (SetReverseRoundFlag(int), SetCardVolumeFlagByte(unsigned char) as defined; both callers pass 0).
+2026-12-24 (lane 1): clCSPartsContPlayerBT takes GetDisplayBufferIndex from clGame.h.
+2026-12-24 (lane 3): DListUtil.h also declares DList_CountVertices (returns int; was unsigned int in DListUtil.c, the callers' int), DList_GetIndices and DList_SetSequentialIndices (return unsigned char, the callers' view; the definitions compile the same) and DList_SetIndices; clRipple and clSea take them from it. FlowCardCheckPages_private.h, Scene_8016234CPrivate.h, clCSSceneCardBrowse and clFlowTaPlease take the Item_* names from ItemTables.h.
+2026-12-24 (lane 1): g_syncCupId is int in clGame.h and PCBCheck.c (as defined), SetCourseParams returns int (as defined) in every declaration; car, clWater, clFlowCourse, clFlowCup, clFlowRoulette and clFlowTitle_PollEntry take clGame.h with the data types clGame.c gives (g_gameMode/g_cupId int, g_allCupsComplete/g_roundItemChoices [3], g_playConfirmed unsigned char); clCSSceneAttract's g_playerRenderObj is KartDriver * and g_currentSceneState int.
+2026-12-24 (lane 1): resultscene_shared.h takes clGame.h.
+2026-12-24 (lane 1): clCGameKP takes clGame.h (Input_IsItemButtonPressed(int), g_raceCamera clShadow *).
+2026-12-24 (lane 1): CoinChallenge and clCGameDN drop local declarations their headers already give (dup_decls.py --apply; clCGameDN includes LUT_Trig.h first). KartAlertPanel, clCSOrgKartModel, clFlowBtPlease, clDNBress, EnmyFaceEffect and BattleContinueScene keep theirs: the header that gives them is included after the first use, and moving it up breaks the unit.
+2026-12-24 (lane 1): 52 files drop their own extern lines for clGame.c data and take them from clGame.h (data_header.py use): PCBCheck, RaceScene_RenderPass, clGameBattle, clCGameDN/KP, DbgMenu, the clFlow* units, mapeffect, mapobject, objview water/sea/ripple, clMnSystem headers and others.
+2026-12-24 (lane 1): clFlow, RaceVoice and resultscene_shared.h take clGame.c data from clGame.h (included near the top).
+2026-12-24 (lane 1): car, PCBCheck, TaMode_FrameUpdate and RankLog_titlecheck.inc compare g_gameMode, g_ccClass, g_cupId and g_characterId with GameIds.h names (tools/enum_apply.py); car drops its (int) casts (g_gameMode is int now).
+2026-12-24 (lane 1): TaMode_FrameUpdate.cpp has no tafu / tadtor namespaces any more: one global declaration per name; local statics taNormalRecords, taReverseRecords and taMemberFunction lose their __4tafu suffix (symbols.txt and extab_user_renames.json); TaModeInitPrivate.h and TaMode_FrameUpdate_private.h take clGame.h; the @N keys were placed again with fix_at_keys.py --rank HEAD.
+2026-12-24 (lane 1): clCSSceneAttract's RaceCamera view is gone: clCSPartsSales2::camera is a clShadow * built with new clShadow and set up with clShadow::SetViewport (json key SetViewport__8clShadowFffffff in its block replaces the RaceCamera ctor key); g_raceCamera is clShadow * there too.
+2026-12-24 (lane 1): clCSSceneAttract takes SetActiveCamera from BootDispatcher.h (passes the clShadow) and the clItemBoxManager functions and g_itemBoxManager from clItemBoxManager.h / types/clItemBoxManager.h instead of its void * and VObj * views.
+
+2026-12-24 (lane 2): src/game/Items.cpp and src/game/CardData_InitDefaults.c are joined into src/game/CardSaveData_Parser.cpp (no renames; Items_ResolveOwnedAlias, its helpers and CardData_InitDefaults keep their names and C linkage). mkgp2-pc has no patch for the three files; its unit lists follow the decomp splits. src/game/autodata/rodata_803BFF40.c is removed: g_cardMenuTimeouts and g_cardMenuRetryTimeouts are defined in src/game/UISeHelpers.c.
+2026-12-24 (lane 2): RaceScene_RenderPass.cpp and clGameBattle.cpp call JyugemuReverseFlag's Tick, Render and SetState as members (the `void *` C declarations Jyugemu_ReverseFlag_* are gone; their rename blocks map the mangled names to the same C names). CalcSoundDirection, CourseBgm_Load/Free and SoundDirection_DebugDraw are declared in the new include/game/CalcSoundDirection.h. include/game/Sci2CardRW.h: card_eject_init and card_send_cleaning_cmd_init return unsigned char (as defined) and Sci2Card_GetPrintErrorCode is declared there.
+
+2026-12-24 (lane 1): GetKartSlotKartVariant (0x8009C900) is RaceSlot_GetDriverPtr and returns struct KartDriver * (every caller already used it so): RaceKartSlot +0x10 is the driver pointer that RaceSlot_SetDriverPtr (now `int (int, struct KartDriver *)`, declared in clGame.h) stores, not a kart variant. The field is RaceKartSlot::driver. Renamed in symbols.txt and all callers.
+
+2026-12-24 (lane 1): IsRaceStarted and Input_IsItemButtonPressed (clGame.c) are defined returning `unsigned char`, as clGame.h and every caller declare them (no rename).
+
+2026-12-24 (lane 1): clGame.c includes clGame.h (with `#define CLGAME_OWNER`, which hides the REG_ARGS view of SetRaceResultLatestPtr). To agree with the definitions: ProcessSystemTick is defined `(const char *msg)`, SetTimerModeEnabled is declared `int` (clEzTop, clFlowEntry, clFlow too). Types: include/game/types/CharacterEntry.h and CharacterDataEntry.h are gone; every user takes types/CharacterData.h, now the full 0x2C row of g_characterDataTable (clGame.c's CharacterDataRow is gone too): name, driver_model (was file/body), bone_model (anim/hand), bone_b_model (other/effect), lod_model, mirror_model, anims (motion/parts/handleFiles), winAnimEnd (endFrame42), goalPose (goalAnim/flag20), placedAnimEnd (endFrame43), pose (timeoutAnim/x28). The *_handle_dat tables are `const char *[49]`. GetCharacterDataEntry returns `struct CharacterData *`.
+
+2026-12-24 (lane 1): 13 files that include clGame.h drop clGame.c data names from their multi-name `extern int a, b;` lines (data_header.py only reads one-name lines). No renames; RaceVoice.cpp, clGameBattle.cpp, clFlow.cpp and others lose those lines (context for port patches only).
+
+2026-12-24 (lane 1): SpriteHandle.cpp includes SpriteHandle.h (with `#define SPRITEHANDLE_OWNER`, which hides the callers' `(int, int)` view of SpriteHandle_SetActiveFlag; the definition takes `unsigned char`). To agree: SpriteHandle_CreateDefault and SpriteHandle_DrawOnce are defined `(struct ResCtrl *ctrl, int layer)`; SpriteHandle_DrawOnce returns `unsigned char` in the header and in the 11 headers / files that declared it `void`; Resource_LoadTexUV is `unsigned char (int id, float *uv, float *uv2)` in the header and the definition. No renames.
+
+2026-12-24 (lane 1): PCBCheck.c includes PCBCheck.h (with `#define PCBCHECK_OWNER`, which hides the callers' views that differ from the definitions: PcbSlot_GetByIndex as `unsigned char *`, PCBComm_Process as `(int, int)`, and IsSyncReached / PcbSlot_IsReadyByIndex / PcbSync_AnyPeerAtState5 returning a byte; defined as `int` they keep the target's code, which `unsigned char` / `signed char` do not). To agree: PcbSyncTable_Ptr and SyncSlot_GetHostSend are defined returning `unsigned char *`, SyncSlot_GetRecv `struct PcbSyncSnapshot *`; PCBComm_Init, PCBComm_PackAndTriggerCardSnapshot, PcbComm_Shutdown and SyncSlot_ApplyCourseChoice are declared `int` (as defined; callers ignore it); PCBComm_ConfirmHostBattle is defined `unsigned char`; g_pcbCreditChanged is `unsigned int` in PCBCheck.h and clFlowFigure.cpp. No renames.
+
+2026-12-24 (lane 1): MemoryManager_Alloc.cpp, CoinSystem.c, Backup.cpp, CourseTables.c and BootDispatcher.cpp include their own headers. Where the callers' declaration differs from the definition in a way that changes code (Backup_PublishShadowCopy's register argument, Frame_SetClearColor / ServiceValue_Set int vs unsigned char, ServiceLatch_CheckTriggered's byte return, HeapStats_DumpForTag's second argument, CourseTables' ItemClass_GetColor / Item_GetDisplayXform return types) the header line is hidden in the owner by BACKUP_OWNER / COURSETABLES_OWNER / BOOTDISPATCHER_OWNER. Backup.h now says `int Backup_PublishShadowCopy_Inline(void)` and `unsigned int PcbIdToIp_GetCached(int id)`, as defined. No renames.
+2026-12-24 (lane 2): CardCreate_Page.cpp: CardRwStatus_DrawUnlinked -> CardRwStatus_Draw (local, dropped by the linker; no symbol in main.dol). The ten card pages call it in place of their own DrawText of "   %02d   %02d   %02d". mkgp2-pc port/patches/src/game/CardCreate_Page.cpp.patch wraps the old declaration line in a C region; the declaration now reads `void CardRwStatus_Draw(TestPage *self, int a, int b, int c);` under a new comment.
+
+2026-12-24 (lane 2): csSceneCoinMilage.cpp: CoinMilage_FadeInUnlinked -> CoinMilage_FadeIn (dropped by the linker; no symbol in main.dol). Update's case 7 calls it in place of `nodes.at(0)->tracks[0].Set(0.0f, 1.0f, 0.033333335f)`.
+
+2026-12-24 (lane 2): clCardErrCheck.cpp: g_mnCardSysSourceFile is gone; its two DebugPrintf calls pass the literal "MnCardSys.cpp", and the template type name after it is the compiler's (kept by an active: key). Autodata rodata_803BFEF8.c removed; clCardErrCheck owns .rodata from 0x803BFEF8. symbols.txt still names 0x803BFEF8 g_mnCardSysSourceFile (size 0x34).
+
+2026-12-24 (lane 1): 35 more units below 0x80140000 and from 0x801D0000 include their own header first (one `#include "game/<Unit>.h"` line above their first include; header and definitions already agreed): WrapInRange, ObjectBase, Profiler, InputMgr, clInputJAMMA, shadow, CourseEnvironment, ISESlot, car, KartItemRender, cmd, clItemBoxManager, ShadowBillboard, LUT_Trig, SceneDrawList, clMenuInput, LObjList, TransitionEffect, JyugemuFlag, TCPConn, clGameMain, RaceContext, HitMessageOverlay, AnimState, SoundMgr_SE, ZoneList, csAnim, FlowPanel, DisplayContext, clEzTop, CupRoundTable, UISeHelpers, KartVariantBindings, ContinueScene, RoundResult. mkgp2-pc: Profiler.cpp and clItemBoxManager.cpp carry port patches (one line added at the top); clFlowEntry.cpp's two SetTimerModeEnabled prototypes say `int` since 14:45Z.
+
+2026-12-24 (lane 1): DVDLoad, CreditMgr, PlayStats, Terrain_FlagsToTypeId, VfxSlot, MiniGame, GetTextureByIdAndLang and CourseUiTables include their own header. GetTextureByIdAndLang.h and Terrain_FlagsToTypeId.h now carry the definitions' signatures; the other caller views that differ from the definitions are hidden in the owner by `<UNIT>_OWNER` with the definition's signature in the comment. No renames.
+
+2026-12-24 (lane 1): CObjLineBuffer, clRom, ClRomTable_PurgeAll, PathManager, TransparentDraw, clDrawManager, cLNormal3DWrap, RankLog, clTPLLoad, G2DLoad, clObjCollChecker, FaceEffect and TitleNameHudUpdate include their own header (same scheme: ClRomTable_PurgeAll.h, TransparentDraw.h and G2DLoad.h take one definition's signature; the other differing caller views are hidden in the owner by `<UNIT>_OWNER`). No renames.
+
+2026-12-24 (lane 1): private headers take the owner's header instead of their own copy of a declaration: NetJoin_private.h (GetTextureByIdAndLang.h), TaMode_FrameUpdate_private.h (CalcSoundDirection.h), anon_80224ECC_private.h (CreditMgr.h); types/clMnSystem01Battle.h, clMnSystem01Single.h and clMnYesNo.h drop a SpriteHandle_DrawOnce line that SpriteHandle.h already gives them. No renames.
+
+2026-12-24 (lane 1): CarObject_FrameUpdate is the member function clCarObject::FrameUpdate(unsigned int buttons) (FrameUpdate__11clCarObjectFUi, symbols.txt and tools/extab_order.json renamed); its 25 callers in 11 files say `car->FrameUpdate(buttons)` and car.h no longer declares it. mkgp2-pc: clGameBattle.cpp.patch has `CarObject_FrameUpdate(g_carObjects[i], h);` as a context line (hunk at line 1027), which now reads `g_carObjects[i]->FrameUpdate(h);`.
+
+2026-12-24 (lane 2): CardPrinterChecker_States.c, CardTaskPrintJob_IsRunning_Thunk.cpp, CardTaskPrintJob_IsSuccess.c, CardPrinterChecker_StartCleaning.c and CardTaskPrintJob_InitStateVector.c are one C++ file, src/game/PrintState.cpp, with the class PrintState (include/game/types/PrintState.h). The symbols in main.dol keep their names: tools/extab_user_renames.json renames the methods back (StateFinished__10PrintStateFv -> CardPrinterChecker_State_Finished, StateCardEjectWait -> CardPrinterChecker_State_CardEjectWait, StateCleaningWait -> CardPrinterChecker_State_CleaningWait, StateCardResetWait -> CardPrinterChecker_State_CardResetWait, DrawErrorOverlay -> CardPrinterChecker_DrawErrorOverlay, IsRunning -> CardTaskPrintJob_IsRunning_Thunk, IsSuccess -> CardTaskPrintJob_IsSuccess, StartCleaning -> CardPrinterChecker_StartCleaningJob; __ct__/__dt__10PrintStateFv unchanged), in PrintState.cpp and in its caller CardTaskManager_RenderOverlay.cpp. The method names are guesses from the old C names. The five state constants (g_printerStateCardResetWait, ..CleaningWait, ..CardEjectWait, ..Finished, g_printerCheckerStates) are the compiler's pointer-to-member constants, named by json keys. CardPrinterChecker_DrawTitle is DrawTitle (a global the linker drops; no symbol in main.dol). The headers CardTaskPrintJob.h, CardPrinterChecker.h and CardPrinterStatePtr.h are gone (no users left); nsWakeup.h includes PrintState.h in place of its stand-in.
+
+2026-12-24 (lane 2): Sci2Card_SendCmds.c, card_send_track_data.c, Sci2Card_GetResponsePayload.c, Sci2Card_ForceFail.c, card_eject.c and Sci2Card_Status.c are joined into src/game/Sci2Card.cpp as Sci2Card methods. The symbols in main.dol keep their names: tools/extab_user_renames.json renames each method back (SendCmdPing__8Sci2CardFv -> Sci2Card_SendCmdPing, and the same for SendCmdPrint, SendCmdReset, SendCmdLedSet, SendCmdRegister, GetResponsePayload, ForceFailState, SendCmdOptions, SendCmdCleaning, SendCmdSpace, SendCmdRetry, GetResponseStatus, the IsStatus* tests, IsRetryExhausted, IsStatusOk02, IsStatusOkNonTerm, ResetRetryCount and IsIdleOrExhausted; SendTrackData -> card_send_track_data, Eject -> card_eject). Sci2Card_BuildPacket and Sci2Card_Tick are the methods BuildPacket and Tick (same json renames). The method names are guesses from the C names. New inline Sci2Card::StartCommand (no symbol).
+2026-12-24 (lane 1): clEnemyThink.cpp and clEnemyRunInterface.cpp write their four angle tunables in degrees through `DegToRad` (6.5, 60, 16 and 5 degrees; same bits, as in clEnemyHitPosture.cpp). 833.3334 is 3000 / 3.6 but 333.33337 is one ULP above 1200 / 3.6, so the speed limits stay as written. No renames.
+
+
+2026-12-24 (lane 2): RaceContextSlot_Init moves from Terrain_FlagsToTypeId.c to the end of RaceContext.cpp as RaceContextSlot's constructor (after its destructor; the json key __ct__15RaceContextSlotFv -> RaceContextSlot_Init keeps the name). splits: RaceContext.cpp .text now ends 0x800A51F8, Terrain_FlagsToTypeId.c starts there.
+
+2026-12-24 (lane 2): kartmove/KartMovement_SetReverse.c is joined into kartmove/KartMovement.cpp as KartMovement::SetReverse, its first function (json key SetReverse__12KartMovementFUc -> KartMovement_SetReverse; car.cpp keeps calling the C name).
+
+2026-12-24 (lane 2): ShadowBillboard.c: Camera_RotateByYaw and PlayCamera_Dtor (both C) are clPlayCamera::RotateByYaw and clPlayCamera::~clPlayCamera in the C++ part of the file, right before the constructor (json: RotateByYaw__12clPlayCameraFf -> Camera_RotateByYaw, in ShadowBillboard.c and car.cpp; the destructor keeps its symbol __dt__12clPlayCameraFv; the old key PlayCamera_Dtor -> __dt__12clPlayCameraFv is gone). The inline copy of RotateByYaw is gone: the constructor inlines the out-of-line method. car.cpp calls camera->RotateByYaw. The view header types/PlayCamera.h is gone.
+
+2026-12-24 (lane 1): clFlowKart_Init.c's static SetupDrivers is the member clFlowKart::SetupDrivers(int). MiniGame.c's NokoNokoChallenge_HandleBrakeInput / _SaveResult / _CalcResultText / _TransitionToResult are clCGame members: HandleBrakeInput__7clCGameFb (the brake flag is a bool; the callers' flags in clCGameDK, RivalRun, CoinChallenge, clCGameMR, ReverseChallenge and clCGameDN are bool too), SaveResult__7clCGameFiUi, CalcResultText__7clCGameFUci, TransitionToResult__7clCGameFv; callers say `HandleBrakeInput(flag)` etc. inside the mini-game methods, and MiniGame.h no longer declares them. MiniGame.c's end is no longer `#pragma cplusplus off`. mkgp2-pc: CoinChallenge.cpp.patch does not touch these lines (checked); no other patch names them.
+
+2026-12-24 (lane 2): ItemUseStats.c is joined into the end of KartItem.cpp (its .data starts four-byte aligned right behind KartItem.cpp's, so it was the same file; the DATA_ALIGN4_TUS entry in configure.py is gone). The functions are ItemUseStats methods, linked under their C names (json, KartItem.cpp section): Decrement, Increment, GetEquippedItemId, GetUsedItemId, GetCountBanana, GetCountCat7_9, GetCountShell, GetCountCat5_6_8, RegisterUse -> ItemUseStats_*; DecrementForItem -> ItemCategoryBudget_Decrement. The inline helpers ItemUseStats_DecrementCategory / _IncrementCategory are the inline members DecrementCategory / IncrementCategory. GetItemDataEntry_Bounded stays extern "C". Method names are guesses.
+
+2026-12-24 (lane 2): Scene3D.c: the 13 C functions after clCamera::Render are clCamera members, linked under their C names (json, Scene3D.c section): GetViewMatrix_Cached, GetProjMatrix_Cached, GetEyePosition, GetInterest, LinePath_Step, SetWorldMatrix, LoadIntoGX, ApplyViewport, UnprojectPoint, ProjectPoint, UpdatePerspParam -> CObj_*; SetupProjection -> Scene3D_SetupProjection; GetCameraPos -> Scene3D_GetCameraPos. The method names are guesses from the C names. clCamera_DebugDraw stays extern "C".
+2026-12-24 (lane 1): DisplayContext.c defines DisplayContext::DisplayContext() and ~DisplayContext() (symbols stay DisplayContext_Init / DisplayContext_Dtor through tools/extab_user_renames.json); the unit is compiled as C++ with its C functions (TextRenderer_DrawEntry, DisplayContext_Flush, DrawText) in `extern "C"`, and configure.py adds `extab_padding=b""` to its Object so the rename step runs. No mkgp2-pc patch names this file.
+
+
+2026-12-24 (lane 2): clObjCollChecker.cpp: the three box/sphere tests that take the checker are members, linked under their C names (json): CollisionTest_CalcPenetration -> CalcPenetration__16clObjCollCheckerFP15CollisionObjectP15CollisionObject (also keyed in car.cpp and clEnemyRunInterface.cpp, which call `g_objCollChecker->CalcPenetration(...)`), Col_SphereBox -> SphereBox__..., CollisionTest_TestPair -> TestPair__... CollisionMgr_Render stays a C function: callers declare it with a `void *` argument the definition lacks.
+
+2026-12-24 (lane 2): clPlaneHitManager.cpp: SpecialFaceMesh_Raycast -> Raycast__17clPlaneHitManagerFPC3VecPC3VecP3VecP3Vec and SpecialFace_RaycastSegment -> RaycastSegment__17SpecialFaceNativeFPC13FaceRayBoundsPC14FaceRaySegmentP3VecP3Vec are members under their C names (json). SpecialFaceMesh_RaycastThunk, the C wrapper the other units call, calls the member; it, SpecialFaceMesh_AddFace and clPlaneHitManager_Create stay C.
+
+2026-12-24 (lane 2): MapAnim.cpp: the clMapAnimManager functions are members under their C names (json, keyed also in clDNStartDino, clDNBress and CourseEnvironment): MapAnim_LoadCupGroup -> LoadCupGroup__16clMapAnimManagerFPCciP10clNormal3D, MapAnim_LoadGroup -> LoadGroup__16clMapAnimManagerFPCciP10clNormal3DPC10TrackGroup (replaces clDNStartDino's `Load__...PCv` view), MapAnim_AddInstances -> AddInstances__16clMapAnimManagerFPC12ChildBindingiP10clNormal3D, TaskBucket_UpdateGroup -> UpdateGroup__16clMapAnimManagerFi (returns unsigned char, as CourseEnvironment tested it), TaskBucket_DrawGroup -> DrawGroup__16clMapAnimManagerFi, TaskBucket_SeekMapAnims -> SeekMapAnims__16clMapAnimManagerFii. types/DinoMotionFile.h is types/TrackGroup.h (same four fields; the field names are MapAnim's).
+
+2026-12-24 (lane 2): clFlowCourse.cpp: CourseSel_SetCourse -> SetCourse__12clFlowCourseFi (json), the member clFlowCourse::SetCourse(int); nothing calls it. Its course_sel namespace keeps only the CupNames view of g_cupMapIds and the GetCourseShortIdByCupAndMirror declaration it reads.
+
+2026-12-24 (lane 2): CreditHud.cpp: CreditHud_Draw -> Draw__9CreditHudFv, the member CreditHud::Draw beside Update (json in CreditHud.cpp, RaceHudTransition.cpp, clEzTop.cpp, FlowDispatcher.cpp). Those callers call display->Draw() / ->Update(); the hand-written CreditHud_Draw / CreditHud_Update declarations in clEzTop, FlowDispatcher, clFlow and MenuModeLane_private.h are gone. Port patch files touched: FlowDispatcher.cpp, clFlow.cpp (dry run unchanged).
+
+2026-12-24 (lane 2): KartInfoPanel.cpp: ItemInfoPanel_SetItem -> SetItem__13KartInfoPanelFiUc, the member KartInfoPanel::SetItem between SetPos and SetLayer (json there and in clFlowGpPlease.cpp; FlowGpPleaseItemInfo.h calls holder->SetItem). mapobject/DistanceSwitch.cpp: DistanceSwitchList_Update -> Update__10SwitchListFv, SwitchList::Update beside its constructor and destructor (json there and in CourseEnvironment.cpp).
+
+2026-12-24 (lane 2): ItemSelect.cpp: ItemSelect_DrawUIHelperIfActive -> DrawUIHelperIfActive__10ItemSelectFv and ItemBox_ProcessPickup -> ProcessPickup__10ItemSelectFP11clCarObjectiUiif are members among ItemSelect's own (json there and in RaceScene_RenderPass, clGameBattle, RaceScene_RenderFrame, clCSScenePlayDemo, which call g_itemSelects[i]->...). RaceScene_RenderFrame.cpp now has extab_padding=b"" in configure.py so its json renames run (its two extab keys were unused before). Port patch files touched: clCSScenePlayDemo.cpp, clGameBattle.cpp (dry run unchanged).
+
+2026-12-24 (lane 2): SpriteAnimParamBlock.cpp: SpriteAnimParamBlock_SetAnimParamCached -> SetAnimParamCached__16SpriteAnimHandleFii, the member SpriteAnimHandle::SetAnimParamCached between SetKey and Reload (json there and in clFlowItem, FlowCardCheck, ResultFxScene, clCSPartsContPlayerBT, resultscene_nm1, clFlowRoulette, ResultFx, whose 98 calls are `handle->SetAnimParamCached(old, new)`). SpriteAnimHandle_Flush stays as it is: the header's Flush is an inline member that most callers expand, while this out-of-line copy is a strong C function in the unit. Port patch file touched: clFlowItem.cpp (dry run unchanged).
+
+2026-12-24 (lane 2): clCGameKP.cpp: clCGameKP_DrawRace -> DrawRace__9clCGameKPFv and CGameCoin_InitFields -> InitFields__9clCGameKPFv are members (Draw and the constructor call them on this; json).
+
+2026-12-24 (lane 2): LObjList.cpp: LObjList_ApplyForCObj -> ApplyForCObj__8LObjListFv, the member LObjList::ApplyForCObj (json there and in clFlowChara, clMnBackTask, PodiumPose, clFlowBtPlease, resultscene, resultscene_nm1, which call it as a member). clCSSceneAttract.cpp (avoided for now) and clFlowKart_Init.c keep calling the C name, which game/LObjList.h still declares.
+
+2026-12-24 (lane 2): clRom.cpp: Archive_GetCurrent -> GetCurrent__5clRomFv, the member clRom::GetCurrent just before the destructor (json there and in SceneDrawList, clNormal3D, LObjList, which call archive->GetCurrent()). Scene3D.c and clMiyazaki.cpp (its `void *` views) keep the C name, which game/clRom.h still declares.
+
+2026-12-24 (lane 2): DbgMenu.cpp: DbgScene03_TplTest_PollInput / _SelectStage / _UpdateCamera -> PollInput / SelectStage / UpdateCamera__15clHidaka_test02Fv, members that clHidaka_test02::Update calls (json).

@@ -47,9 +47,9 @@
 +    return 0;
 +}
  
- /* .rodata 0x802E89A0..0x802E8F38: a float table, the build stamp and the
-  * dispatcher's debug messages (read as offsets from sSpeedCurves, the copy of the
-@@ -82,6 +124,24 @@ extern "C" void Flow_TransitionTo(FlowDispatcher *self, int index)
+ /* .rodata 0x802E89A0..0x802E8F38: the shared speed curve table, the build
+  * stamp, the label the constructor prints, then the string literals of the
+@@ -29,6 +71,24 @@ extern "C" void Flow_TransitionTo(FlowDispatcher *self, int index)
      SceneFlow_InitCleanupList();
      ++self->cleanupTag;
      SceneFlow_SetCleanupTag(self->cleanupTag);
@@ -72,11 +72,11 @@
 +        }
 +    }
      if (index == -4) {
-         DebugPrintf(text + 0x42c);
+         DebugPrintf("return main menu\n");
          self->currentIndex = -4;
-@@ -300,6 +360,14 @@ void DrawLinkErrorOverlay();
+@@ -241,6 +301,14 @@ unsigned char BootConfigFlag_Get();
+ void DrawLinkErrorOverlay();
  void CardTaskWelcome_DrawStatus(REG_ARGS1(void *unused));
- void CreditHud_Draw(CreditHud *);
  #include "game/SpriteHandle.h"
 +/* PC port: the port's menu may ask for another flow (port/platform/nav/nav.c).
 + * The three flags are the game's own "continue" switches, read once by the
@@ -88,9 +88,9 @@
 +int mkgp2pc_gamemenu_frame(void);
  }
  #include "game/types/clInputInterface.h"
- extern "C" clInputInterface *InputMgr_GetPlayer(void *, unsigned int);
-@@ -309,6 +377,25 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
-     const char *text = (const char *)sSpeedCurves;
+ #include "game/InputMgr.h"
+@@ -249,6 +317,25 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
+ {
      unsigned char error = 0;
      while (!error) {
 +        /* PC port: while the port's menu is open the game stands still

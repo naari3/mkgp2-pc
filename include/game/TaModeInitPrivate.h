@@ -2,6 +2,20 @@
 #define GAME_TA_MODE_INIT_PRIVATE_H
 
 #include "game/voice/RaceVoice.h"
+#include "game/clGameMain.h"
+#include "game/clEnemyParam.h"
+#include "game/LakituStart.h"
+#include "game/LapBanner.h"
+#include "game/ISESlot.h"
+#include "game/CObjLineBuffer.h"
+#include "game/car.h"
+#include "game/BootDispatcher.h"
+#include "game/ItemEffectBus.h"
+#include "game/RaceContext.h"
+#include "game/clItemBoxManager.h"
+#include "game/types/clItemBoxManager.h"
+#include "game/StrPcbDevice.h"
+#include "game/Scene3D.h"
 #include "game/types/PlayerData.h"
 #include "game/types/size_t.h"
 extern "C++" {
@@ -16,8 +30,8 @@ void operator delete(void *);
 #include "game/types/CourseEnvironment.h"
 
 #include "game/types/clShadow.h"
+#include "game/types/Vec3.h"
 
-#include "game/types/CarObject.h"
 
 #include "game/types/PathManager.h"
 
@@ -52,33 +66,16 @@ extern const float lbl_806D47F4;
 extern int *HSD_RandSeedPtr;
 extern int g_raceSceneContextSwitch;
 extern int g_frameCounter;
-extern int g_gameMode;
-extern unsigned char g_isCommHost;
-extern int g_spawnedKartCount;
-extern unsigned char g_finalLapCoinJumpEnabled;
 extern int g_vsPeerLap;
-extern int g_cupId;
-extern int g_longRoundFlag;
-extern int g_reverseRoundFlag;
-extern int g_ccClass;
-extern int g_kartVariant;
 extern int g_playerKartSlot;
-extern int g_kartStartSlot;
 extern void *g_raceRenderTarget;
-extern clShadow *g_raceCamera;
 extern class clCarObject *g_carObjects[4];
 extern ItemSelect *g_itemSelects[4];
 extern PlayerData g_playerData;
-extern unsigned char g_namCamFlag;
-extern void *g_playerRenderObj;
 extern PathManager *g_pathManager;
 extern unsigned char g_lakituDropOrderIssued;
-extern unsigned char g_lakituStartAnimDone;
 extern clObjCollChecker *g_objCollChecker;
 extern int g_sceneTransitionTimer;
-extern int g_itemChoiceMode;
-extern unsigned char g_roundItemChoices[3];
-extern unsigned char g_raceEnded;
 extern int g_raceEndExitTimer;
 extern unsigned char g_rendererActivated;
 extern int g_finalRacePosition;
@@ -94,61 +91,37 @@ extern float g_raceTimeRemaining;
 extern float g_lapBonusTimeDelta;
 extern WeatherSystem *g_weatherSystem;
 extern int g_raceFrameCounterLo2digits;
-extern int g_roundIndex;
 extern HudManager *g_raceHud;
 extern unsigned char g_fullThrottleHoldFlag;
 extern unsigned int g_prevFrameTimestampLo;
 extern unsigned int g_prevFrameTimestampHi;
-extern int g_humanPlayerCount;
 extern PathManager *g_raceRankingPathObject;
 
 void SetSyncTarget(int target);
-void ItemUse_ResetAllKartUseSlots(void);
+#include "game/clGame.h"
 void RaceScene_ClearPlayerSlotPointers(void);
-void ProcessSystemTick(const char *msg);
 void SetResourceLoadingFlag(int flag);
 void DMAChannelManager_Init(void);
-int HeapStats_DumpForTag(const char *tag, int prev);
-void TransitionEffect_GetOrCreate(void);
+#include "game/TransitionEffect.h"
 void SoundChannels_ClearAll(void);
 void ItemObjectManager_Init(void);
 void CourseObjectManager_Init(void);
 void *CourseData_GetOrCreate(int cup, int longRound, int reverse);
-void *GetCourseDataPtr(void);
-HSD_LObj *HSD_LObjLoadDesc(void *desc);
-void SetActiveCamera(int index, clShadow *cam);
-void *GetRaceContextPtr(void);
-void RankingTable_Init(void *ctx);
-void *GetCourseBgmEntry(void);
-void SoundDriver_GetOrCreate(void *entry);
+#include "sysdolphin/baselib/lobj.h"
 void CoinSystem_Init(int a, int b);
-int GetDisplayBufferIndex(void);
 int GetKartStartSlot(int displayIdx);
-void GetStartPosition(int slot, float *x, int flag, float *y);
-float GetCourseStartYaw(void);
-int GetKartSlotCharId(int slot);
-void KartItem_SetPlayerName(void *renderObj, PlayerData *playerData);
-void KartItem_SetRankIcon(void *renderObj, int displayIdx);
-void SetPlayerCarObject(struct clCarObject *car);
+struct KartDriver;
+void KartItem_SetPlayerName(struct KartDriver *renderObj, PlayerData *playerData);
+void KartItem_SetRankIcon(struct KartDriver *renderObj, int displayIdx);
 void *CourseData_GetDefaultPathKey_Safe(void);
-void LakituStart_SetCountdownHoldFrames(LakituStart *lakitu, int frames);
-const char **GetKartModelNameEntry(int charId, int variant);
-void Scene3D_GetCameraPos(clCamera *scene, float *x, float *y);
-void Scene3D_SetupProjection(clCamera *scene, float x, float y);
-float RaceScene_GetPerspFovyForCup(void);
-void CObj_UpdatePerspParam(clCamera *scene, float fovy);
-unsigned char *GetKartSlotKartVariant(int slot);
+struct KartModelFiles *GetKartModelNameEntry(int charId, int variant);
 
-void SetCourseScene3D(clCamera *scene);
 void CourseBgm_Load(void);
 void PreloadEffectResources(int set);
 
 void PreloadItemResources(int item);
 int Item_GetResourceId(int item);
-void PreloadResource(int id);
-void *GetEnemyParam(void);
-void clEnemyParam_FillItemListIds(void *param, int mode, int cup, int round);
-int *AI_GetItemList(void *param, int mode, int cup, int round, int index);
+unsigned char PreloadResource(int id);
 void PlayStats_OnRaceSceneInit_Stub(void);
 void DebugPrintf(const char *fmt, ...);
 void Tachometer_Init(void);
@@ -161,24 +134,21 @@ int TEXPalette_GetTotalLoadedSize(void);
 #include "game/ItemSelectChildSprite.h"
 struct TaGhostSource { int character; const char *file; unsigned long size; int unused; };
 extern "C" {
-extern int g_taRandSeed, g_characterId, g_taKartSlot, g_taGhostFrame, g_taGhostHandle, g_taGhostItemUses, g_taBoostItemsLeft, g_taItemUseCooldown;
+extern int g_taRandSeed, g_taKartSlot, g_taGhostFrame, g_taGhostHandle, g_taGhostItemUses, g_taBoostItemsLeft, g_taItemUseCooldown;
 extern unsigned char g_taGhostEnabled, g_taFirstFrameDone, g_taAutoAccel;
 extern class clCarObject *g_taGhostCar;
 extern PathManager *g_taPathManager;
-extern void *g_taGhostFileData, *g_taGhostCursor;
+extern void *g_taGhostFileData;
+extern struct TaGhostFrame *g_taGhostCursor;
 extern HSD_LObj *g_taShadowLight;
 extern unsigned long g_taGhostFrameCount;
 extern ItemSelectChildSprite *g_taSound;
 extern float g_taFinishTime;
 extern unsigned long g_taIdleSinceHi, g_taIdleSinceLo;
 void RaceSlot_ResetAll();
-void RaceSlot_InitSlot(int, int, int, int, int);
 unsigned char GetVBlankFlag();
 void *DVDFile_LoadSync(const char *);
-void KartMovement_EquipItem(void *, int);
-void ItemEffectBus_OrMask(void *, unsigned long long);
-void *StrPcb_GetInstance();
-void StrPcb_SetStatusBits(void *, int, int);
+void KartMovement_EquipItem(struct KartDriver *, int);
 int IsTimerModeEnabled();
 void PlayStats_IncTaPlay();
 }

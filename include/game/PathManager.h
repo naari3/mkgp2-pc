@@ -5,16 +5,21 @@
  * by tools/owner_header.py from the callers' own declarations). */
 
 struct KartDriver;
+struct PathManager;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void PathManager_RefreshFinishPositions(void *path);
-void PathManager_UpdateAll(void *path);
-float *Path_LookupCheckpointOffset(void *path, int a, int b);
-void Path_ResetCursorForKart(void *, int);
-int Race_CompareKartProgress(void *path, int a, int b);
+void PathManager_RefreshFinishPositions(struct PathManager *path);
+#ifndef PATHMANAGER_OWNER /* the callers' view; PathManager.cpp defines it as `int PathManager_UpdateAll(UpdateManager *self)` */
+int PathManager_UpdateAll(struct PathManager *path);
+#endif
+#ifndef PATHMANAGER_OWNER /* the callers' view; PathManager.cpp defines it as `void *Path_LookupCheckpointOffset(PathManager *self, int kartIndex, int offsetDelta)` */
+float *Path_LookupCheckpointOffset(struct PathManager *path, int a, int b);
+#endif
+void Path_ResetCursorForKart(struct PathManager *path, int kart);
+int Race_CompareKartProgress(struct PathManager *path, int a, int b);
 
 #ifdef __cplusplus
 }

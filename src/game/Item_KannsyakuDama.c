@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/HSD_JObj.h"
 #include "game/types/DrawEffect.h"
 #include "game/Item.h"
 #include "game/GameIds.h"
@@ -14,10 +15,12 @@
 
 #include "game/ItemHitRegistry.h"
 #include "game/ItemAlias.h"
-extern void Item_ComputeBiasedTargetPos(void *dst, Vec *pos, void *target);
+struct KartDriver;
+struct Vec;
+extern void Item_ComputeBiasedTargetPos(struct Vec *dst, Vec *pos, struct KartDriver *target);
 extern char ItemObject_GetGroundTypeAt(Vec *pos, float *y, Vec *n);
-extern void Vec3_OrthoProjectThenScaleByLen(void *dst, Vec *v, Vec *n);
-extern void SpriteSlot_Container_Free(void *);
+extern void Vec3_OrthoProjectThenScaleByLen(struct Vec *dst, Vec *v, Vec *n);
+extern void SpriteSlot_Container_Free(struct ItemObject *);
 
 ItemBendParam g_kannsyakuDamaPieceBends[7] = {
     { -0.12217302f, 0.20943946f, 0.0f },
@@ -262,21 +265,17 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub)
 }
 
 extern void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
-extern DrawEffect *DrawEffect_SpawnDirect(void *fn);
-extern void Effect_KartAttach_Res59_Update(void);
-extern unsigned char g_kannsyakuDamaSpriteAnims[4];
+#include "game/DrawEffectSpawn.h"
+#include "game/SoundMgr_SE.h"
+extern void Effect_KartAttach_Res59_Update(struct DrawEffect *);
+/* The unit's initialised small data (.sdata 0x806CF3E0..0x806CF3E8). */
+unsigned char g_kannsyakuDamaSpriteAnims[] = "cdefgh";
 
 void Item_KannsyakuDama_PieceTick(ItemObject *self)
 {
     ItemWorkCommon *sub = (ItemWorkCommon *)self->work;
     Vec pos;
     Vec rot;
-    Vec se0;
-    Vec se4;
     DrawEffect *e;
     int cb;
 
@@ -295,8 +294,7 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self)
     case ITEM_STATE_REACT:
         switch (cb = (signed char)self->mode) {
         case 0:
-            se0 = self->position;
-            SoundMgr_PlaySE_Positional(0x94, &se0, 0);
+            SoundMgr_PlaySE_Positional(0x94, self->position, 0);
             e = DrawEffect_SpawnDirect(Effect_KartAttach_Res59_Update);
             if (e) {
                 Vec3_Copy(&e->pos, &self->position);
@@ -313,8 +311,7 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self)
             Item_KannsyakuDama_TetherToKart(self, sub);
             break;
         case 4:
-            se4 = self->position;
-            SoundMgr_PlaySE_Positional(0x94, &se4, 0);
+            SoundMgr_PlaySE_Positional(0x94, self->position, 0);
             e = DrawEffect_SpawnDirect(Effect_KartAttach_Res59_Update);
             if (e) {
                 Vec3_Copy(&e->pos, &self->position);
@@ -356,7 +353,7 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self)
 }
 
 extern ItemObject *ItemObject_AllocFromPool(void (*fn)(void));
-extern char lbl_80331628[];
+extern char g_kansakuPurpleJointName[];
 
 void Item_Tick_KannsyakuDama(ItemObject *self)
 {
@@ -370,7 +367,7 @@ void Item_Tick_KannsyakuDama(ItemObject *self)
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x62);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, lbl_80331628, 0x10, 1);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, g_kansakuPurpleJointName, JOBJ_HIDDEN, 1);
         self->sprite.animated = 1;
         self->sprite.alpha = 0.0f;
         SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);

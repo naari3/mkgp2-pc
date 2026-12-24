@@ -2,6 +2,9 @@
 #define GAME_SCENE_801638B4_PRIVATE_H
 
 #include "game/types/SceneRefObject.h"
+#include "game/types/clItemBoxManager.h"
+#include "game/LapBanner.h"
+#include "game/RaceContext.h"
 struct Trace162 { float x, y, z; int n; };
 struct LoaderDelete162 {
     int pad0;
@@ -30,16 +33,12 @@ struct LoaderDelete162 {
 
 extern "C" {
 extern const char lbl_80369C94[], lbl_80369CCC[];
-extern DeleteObject162 *g_itemBoxManager;
-extern DeleteObject162 *g_screenEffect;
+extern struct clScreenEffect *g_screenEffect;
 extern DeleteObject162 *g_courseData[2];
 void DebugPrintf(const char *, ...);
-void MemoryManager_Free(void *);
-void MemoryManager_TimedFree(void *);
-void LapBannerScene_Dtor(void *, int);
+#include "game/MemoryManager_Alloc.h"
 void SceneFlow_SetPlayDemoActive(unsigned char);
-void *GetRaceContextPtr();
-void RankingTable_Init(void *);
+#include "game/clGame.h"
 void CoinSystem_Shutdown();
 void CourseBgm_Free();
 void HSD_FObjForceLinearInterp(int);

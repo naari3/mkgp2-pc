@@ -2,43 +2,44 @@
  * panel, the error checks, the destructor and the static initializer of
  * the print message pointers that closes the file. */
 #include "CardPrintFlowView.h"
+#include "game/TextRenderer_Draw.h"
 inline TextManager::~TextManager() {}
 extern "C" {
-extern const float lbl_806DBFA0, lbl_806DBFA4, lbl_806DBFA8, lbl_806DBFAC;
-extern const float lbl_806DBFB0, lbl_806DBFB4, lbl_806DBFB8, lbl_806DBFBC;
-extern const char lbl_806DBFC0[4];
 #include "game/types/PrintErrorCaption.h"
 #include "game/SpriteHandle.h"
 extern PrintErrorCaption g_printErrorCaptions[];
 const char *GetTextureByIdAndLang(int, int);
-void *TextRenderer_GetInstance();
-void TextRenderer_Draw(void *, TextManager *, int);
 }
+/* Shows a control at full size. An ordinary function in front of DrawError:
+ * its 1.0 is numbered ahead of DrawError's literals, as in the target;
+ * the call is inlined and the linker drops this copy. ASSUMED name. */
+void ShowFullSize(ResCtrl &ctrl, float x, float y) { ctrl.Show(x, y, 1.0f); }
+
 void clRsCardT1::DrawError() {
     int error = this->error - 100;
     if (error < 0) error = 0;
     if (error > 6) error = 0;
     ResCtrl ctrl;
     ctrl.mode = 2;
-    ctrl.SetSize(lbl_806DBFA4, lbl_806DBFA8);
-    ctrl.Show(lbl_806DBFAC, lbl_806DBFB0, lbl_806DBFA0);
+    ctrl.SetSize(640.0f, 480.0f);
+    ShowFullSize(ctrl, 320.0f, 240.0f);
     ctrl.SetColor(255);
     SpriteHandle_DrawOnce(&ctrl, 6);
     TextManager text;
     TexMgr_SetAlign(&text, 1);
     text.font = 1;
-    text.advance = lbl_806DBFB4;
+    text.advance = (-2.0f);
     text.color = ~0U;
-    TexMgr_SetPos(&text, lbl_806DBFAC, lbl_806DBFB0);
+    TexMgr_SetPos(&text, 320.0f, 240.0f);
     TexMgr_SetTexture(&text, GetTextureByIdAndLang(153, -1));
     TexMgr_ApplyAlign(&text);
     TextRenderer_Draw(TextRenderer_GetInstance(), &text, 7);
-    TexMgr_SetPos(&text, lbl_806DBFAC, lbl_806DBFB8);
+    TexMgr_SetPos(&text, 320.0f, 270.0f);
     TexMgr_SetTexture(&text, GetTextureByIdAndLang(g_printErrorCaptions[error].texture, -1));
     TexMgr_ApplyAlign(&text);
     TextRenderer_Draw(TextRenderer_GetInstance(), &text, 7);
-    TexMgr_SetPos(&text, lbl_806DBFAC, lbl_806DBFBC);
-    TexMgr_SetTexture(&text, lbl_806DBFC0, g_printErrorCaptions[error].code);
+    TexMgr_SetPos(&text, 320.0f, 300.0f);
+    TexMgr_SetTexture(&text, "E%d", g_printErrorCaptions[error].code);
     TexMgr_ApplyAlign(&text);
     TextRenderer_Draw(TextRenderer_GetInstance(), &text, 7);
 }
@@ -82,7 +83,7 @@ void clRsCardT1::CheckErrors() {
 }
 
 clRsCardT1::~clRsCardT1() {
-    MnTaskManager_KillAll(list.get());
+    list->KillAll();
 }
 
 /* Dynamic initialization of the print message/configuration pointers.
@@ -96,7 +97,7 @@ extern const char *const g_nameKeysHiraganaPtr, *const g_nameKeysHiraganaDakuten
 extern const char *const g_nameKeysHiraganaHandakutenPtr, *const g_nameKeysKatakanaPtr;
 extern const char *const g_nameKeysKatakanaDakutenPtr, *const g_nameKeysKatakanaHandakutenPtr;
 extern const char *const g_nameKeysUpperPtr, *const g_nameKeysLowerPtr;
-extern const int lbl_806DA848;
+#include "game/clMnSetting.h"
 const char *g_nameKeyLatinPageA, *g_nameKeyLatinPageB;
 const char *g_nameKeyLatinPageC, *g_nameKeyLatinPageD;
 extern const char *g_nameKeyPages[12];
@@ -125,6 +126,6 @@ struct CardPrintConfigInit {
 };
 static CardPrintConfigInit printConfigInit;
 /* A const with a dynamic initialiser: zero data set by __sinit. */
-extern "C" const int g_cardFadeFrames = lbl_806DA848;
+extern "C" const int g_cardFadeFrames = g_mnFadeFrames;
 /* MWCC emits __sinit after the source; retain its startup side effects. */
 #pragma force_active on

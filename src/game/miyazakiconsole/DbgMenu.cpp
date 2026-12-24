@@ -21,8 +21,9 @@ int g_dbgMenuX;
 int g_dbgMenuY;
 char *strncat(char *, const char *, unsigned long);
 void DbgConsole_Printf(int, int, const char *, ...);
-void *GetInputManager();
-clInputInterface *InputMgr_GetPlayer(void *, int);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 
 }
 
@@ -244,8 +245,6 @@ extern "C" void DbgMenu_DrawAll(void) {
     }
 }
 
-#pragma push
-#pragma use_lmw_stmw on
 static inline void DrawBorderFrame(int x, int y, int lines) {
     TextBuffer buf = {0};
     int col;
@@ -367,7 +366,6 @@ void Menu::Clear() {
 
 MenuItem::~MenuItem() {}
 
-#pragma push
 void Menu::DeleteChildren() {
     if (this->child != 0) {
         this->child->DeleteChildren();

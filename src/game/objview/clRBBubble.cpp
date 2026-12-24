@@ -12,6 +12,7 @@
  * and vtable.
  */
 #include "game/types/clMapEffectParts.h"
+#include "game/Scene3D.h"
 #include "game/types/clNormal3D.h"
 #include "game/types/HSD_TObj.h"
 #include "game/types/HSD_DObj.h"
@@ -39,10 +40,9 @@ struct HSD_CObj;
 extern "C" {
 HSD_JObj *Archive_GetRootJObj(clNormal3D *model);
 HSD_JObj *ResolveJointByName(clNormal3D *model, const char *name);
-void HSD_JObjSetFlags(HSD_JObj *jobj, unsigned int flags);
-HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
+#include "sysdolphin/baselib/jobj.h"
 void MObj_SetRenderModeFlags(HSD_MObj *mobj, unsigned int flags);
-HSD_TObj *HSD_MObjGetTObj(HSD_MObj *mobj);
+#include "sysdolphin/baselib/mobj.h"
 void HSD_DObjSetFlags(HSD_DObj *dobj, unsigned int flags);
 void HSD_DObjClearFlags(HSD_DObj *dobj, unsigned int flags);
 void Object_SetJObjPositionXYZ(clNormal3D *, float, float, float);
@@ -53,19 +53,16 @@ void PSMTXMultVec(float (*m)[4], Vec3 *src, Vec3 *dst);
 HSD_CObj *HSD_CObjGetCurrent(void);
 Mtx *HSD_CObjGetInvViewingMtxPtr(HSD_CObj *cobj);
 void PSMTXCopy(const Mtx src, Mtx dst);
-unsigned char Cull_SphereVisible(Vec3 *pos, float radius);
+#include "game/Cull_SphereInFrustum.h"
 void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
 void Object_SetColorAlphaOnly(clNormal3D *model, float alpha, int idx);
-void *GetCourseScene3D(void);
-void CObj_GetEyePosition(void *, Vec3 *);
+#include "game/clGame.h"
 void Vec3_Subtract(const Vec3 *, const Vec3 *, Vec3 *);
 float PSVECSquareMag(const Vec3 *);
 void __assert(char *, int, char *);
-void *AllocArray(unsigned long);
-void MemoryManager_Free(void *p);
+#include "game/MemoryManager_Alloc.h"
 void DebugPrintf(const char *fmt, ...);
-extern float g_randTable64[64], g_randTable48[48];
 }
 
 /* Bubble resources, particle parameters, and shared nearest-position origin. */
@@ -173,9 +170,9 @@ static inline void CopyPos(Vec3 *pos, HSD_JObj *joint) {
 }
 void clRBBubble::Update() {
     clRBBubble *o = this;
-    void *camera;
+    clCamera *camera;
     Vec3 eye, pos, delta, nearest;
-    float zero, best, dist, r;
+    float best, dist, r;
     int i;
     BubbleEmitter *e;
     BubbleParticle *p;
@@ -185,13 +182,12 @@ void clRBBubble::Update() {
     CObj_GetEyePosition(camera,&eye);
     nearest=origin;
     best=(-1.0f);
-    zero=0.0f;
     for(i=0;i<o->count;i++) {
         e=&o->emitters[i];
         CopyPos(&pos, GetJoint(e));
         Vec3_Subtract(&pos,&eye,&delta);
         dist=PSVECSquareMag(&delta);
-        if(best<zero || dist<best) { best=dist; nearest.x=pos.x; nearest.y=pos.y; nearest.z=pos.z; }
+        if(best<0.0f || dist<best) { best=dist; nearest.x=pos.x; nearest.y=pos.y; nearest.z=pos.z; }
         if(e->delay) { e->delay--; continue; }
         if (!(dist<2250000.0f)) continue;
         p=FreeParticle(o);

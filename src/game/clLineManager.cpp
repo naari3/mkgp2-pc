@@ -10,15 +10,15 @@ int Path_CountWaypointsAndSnapGround(void *);
 #include "game/DVDLoad.h"
 }
 #include "game/types/teSingleton.h"
-class clLineManager;
+#include "game/types/PathCursor.h"
+#include "game/clLineManager.h"
 class clLineManager : public teSingleton<clLineManager> {
 public:
     void *keys;
     int *values;
     clLineManager(int, int, int);
     virtual ~clLineManager();
-    inline void SetupLines();
-    void PrintLines();
+    void SetupLines();
     inline unsigned char LoadMemory(const void *, unsigned long, const char *);
 };
 struct CoursePathSource { const void *data; unsigned long size; };
@@ -61,20 +61,20 @@ extern "C" void *CourseData_GetOrCreate(int first, int second, int third) {
     return CourseData_Current();
 }
 
-extern "C" void *CourseData_GetPath(clLineManager *p, int idx) {
+extern "C" Waypoint *CourseData_GetPath(clLineManager *p, int idx) {
     if (idx < 0 || idx >= 6) return 0;
-    return ((void **)p->keys)[idx];
+    return ((Waypoint **)p->keys)[idx];
 }
 
 extern "C" void *CourseData_GetDefaultPathKey(clLineManager *p) {
     return ((void **)p->keys)[6];
 }
 
-extern "C" int CourseData_ResolveByKey(clLineManager *p, unsigned int key) {
-    unsigned int *keys = (unsigned int *)p->keys;
+extern "C" int CourseData_ResolveByKey(clLineManager *p, const Waypoint *path) {
+    Waypoint **keys = (Waypoint **)p->keys;
     int i = 0;
     while (*keys != 0) {
-        if (*keys == key) {
+        if (*keys == path) {
             return p->values[i];
         }
         keys++;
@@ -98,21 +98,6 @@ clLineManager::clLineManager(int course, int variant, int alternate) : keys(0) {
     if (LoadMemoryTable(this, course, variant, alternate, pool) != 1) {
         LoadFileTable(this, course, variant, alternate, pool);
     }
-}
-
-/* Nothing calls this and the linker drops it, as it must have dropped
- * something like it from the original: the string pool has "line %08x" and
- * the member count text before the two load messages, and under deferred
- * code generation only a function defined after the constructor can put
- * them there (docs/notes/rtti_classes.md). The body is a guess. */
-void clLineManager::PrintLines() {
-    unsigned long *base = (unsigned long *)keys;
-    int count = 0;
-    while (base[count]) {
-        DebugPrintf("line %08x\n", base[count]);
-        ++count;
-    }
-    DebugPrintf("------------------------------------------- line data member %d\n", count);
 }
 
 static inline void LoadFileTable(clLineManager *self, int course, int variant, int alternate, const char *pool) {
@@ -159,7 +144,7 @@ inline unsigned char clLineManager::LoadMemory(const void *source, unsigned long
     return 1;
 }
 
-inline void clLineManager::SetupLines() {
+void clLineManager::SetupLines() {
     unsigned long *base = (unsigned long *)keys;
     int count = 0;
     while (base[count]) {

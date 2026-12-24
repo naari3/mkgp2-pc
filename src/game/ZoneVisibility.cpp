@@ -1,21 +1,20 @@
 /* ---- ZoneVisibilityUpdate.cpp ---- */
 #include "game/mapobject/mapobject.h"
+#include "game/Scene3D.h"
 #include "game/GameIds.h"
 
 #include "game/types/ZoneVolume.h"
 #include "game/types/ZoneVisibility.h"
 extern "C" {
-void *GetCourseScene3D();
-void CObj_GetEyePosition(void *, Vec3f *);
-void HSD_JObjClearFlagsAll(HSD_JObj *, unsigned int);
-void HSD_JObjSetFlagsAll(HSD_JObj *, unsigned int);
+#include "game/clGame.h"
+#include "sysdolphin/baselib/jobj.h"
 
 void ZoneVisibility::Update() {
     Vec3f pos;
     unsigned int mask;
     Zone *zone;
     if (!this->zones) return;
-    void *scene = GetCourseScene3D();
+    clCamera *scene = GetCourseScene3D();
     if (!scene) return;
     CObj_GetEyePosition(scene, &pos);
     this->cur = -1;
@@ -28,8 +27,8 @@ void ZoneVisibility::Update() {
             for (int i = 0; i < this->count; i++) {
                 HSD_JObj *joint = this->joints[i];
                 if (joint) {
-                    if (mask & (1 << i)) HSD_JObjClearFlagsAll(joint, 0x10);
-                    else HSD_JObjSetFlagsAll(joint, 0x10);
+                    if (mask & (1 << i)) HSD_JObjClearFlagsAll(joint, JOBJ_HIDDEN);
+                    else HSD_JObjSetFlagsAll(joint, JOBJ_HIDDEN);
                 }
             }
             this->cur = zone->id;
@@ -351,9 +350,6 @@ inline void Zone::Append(Zone *zone) {
 
 
 extern "C" {
-extern int g_cupId;
-extern int g_longRoundFlag;
-extern int g_reverseRoundFlag;
 }
 
 

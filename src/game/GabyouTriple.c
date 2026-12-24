@@ -27,27 +27,28 @@ typedef float Mtx44[4][4];
 
 
 
-extern signed char ItemObject_GetGroundTypeAt(Vec *pos, float *outGroundY, int mode);
-extern void Mtx44_GetTranslation_RowMajor(void *, void *);
+extern void Mtx44_GetTranslation_RowMajor(struct Vec *, void *);
 extern void Vec3_Subtract_DestFirst(Vec *dst, const Vec *a, const Vec *b);
 extern void Vec3_Add_DestFirst(Vec *dst, const Vec *a, const Vec *b);
 extern void Vec3_Copy(void *, void *);
 extern void Vec3_Scale(float scale, Vec *dst, const Vec *src);
 extern float Vec3_ToYaw(const Vec *v);
 extern void GetSpawnPosition(Vec *v, float x, float y, float z);
-extern void Item_DecayVelocityScalar(void *item, float scalar);
+struct ItemObject;
+extern void Item_DecayVelocityScalar(struct ItemObject *item, float scalar);
 extern float BuildOrientationFromYaw(float yaw);
 extern float FAbs_FloatAsDouble(float x);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *object);
+struct KartDriver;
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *object);
 extern void ItemHitRegistry_AddEntry(void *self, int phase);
 extern unsigned char ItemHitRegistry_RemoveEntry(void *self, int entryId, int mode);
-extern void Item_HomingScanAndSteer(void *self, float *yaw, int mode);
-extern int ItemCollision_Check(void *self);
+extern void Item_HomingScanAndSteer(struct ItemObject *self, float *yaw, int mode);
+extern int ItemCollision_Check(struct ItemObject *self);
 #include "game/ItemAlias.h"
-extern void Item_ComputeYawRelativeApproach(Vec *vel, void *kart, Vec *pos, Vec *prevVel);
-extern void ItemHit_Dispatch(void *self, int a, Vec *pos, int b);
-extern int Item_CheckWallCollision(void *self, Vec *outNormal, int mode);
-extern void Item_BounceOffWall(float f1, float f2, void *self, Vec *normal, int a, int b);
+extern void Item_ComputeYawRelativeApproach(Vec *vel, struct KartDriver *kart, Vec *pos, Vec *prevVel);
+extern void ItemHit_Dispatch(struct ItemObject *self, int a, Vec *pos, int b);
+extern int Item_CheckWallCollision(struct ItemObject *self, Vec *outNormal, int mode);
+extern void Item_BounceOffWall(float f1, float f2, struct ItemObject *self, Vec *normal, int a, int b);
 extern float Item_ProbeForwardGroundPitch(Vec *pos, float yaw, float a, float b);
 extern float Item_ProbeLateralGroundPitch(Vec *pos, float yaw, float a, float b);
 extern float AngleStepForward_OrSnap(float current, float target, float step);
@@ -62,16 +63,17 @@ extern float AngleStepTowards_Shortest(float current, float target, float step);
 extern double atan(double x);
 extern double sin(double x);
 extern void DrawEffect_ItemHitOriented_Spawn(Vec *pos, Vec *vel, int mode);
-extern void *DrawEffect_SpawnDirect(void *factory);
-extern void DrawEffect_Free(void *effect);
-extern void EffectVfx7F_PulseFan_Tick(void);
-extern void ItemObject_DecrementCategoryBudget(void *self);
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, void *self, float *time);
+#include "game/DrawEffectSpawn.h"
+struct DrawEffect;
+#include "game/DrawEffectPool.h"
+extern void EffectVfx7F_PulseFan_Tick(struct DrawEffect *);
+extern void ItemObject_DecrementCategoryBudget(struct ItemObject *self);
+extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, struct ItemObject *self, float *time);
 #ifdef __MWERKS__
-extern int Item_OrbitAnchorKart(void *self, Vec *anchor, float a, float b, int timer);
+extern int Item_OrbitAnchorKart(struct ItemObject *self, Vec *anchor, float a, float b, int timer);
 #else
 /* The definition orders its int and float parameters differently; see docs/notes/port_abi.md. */
-extern int Item_OrbitAnchorKart(void *, Vec *, int, float, float);
+extern int Item_OrbitAnchorKart(struct ItemObject *, Vec *, int, float, float);
 static inline int Item_OrbitAnchorKart_Reordered(void *self, Vec *anchor, float a, float b, int timer) { return Item_OrbitAnchorKart(self, anchor, timer, a, b); }
 #define Item_OrbitAnchorKart Item_OrbitAnchorKart_Reordered
 #endif
@@ -81,6 +83,8 @@ extern void Matrix4_PreMultiplyRotZ(float angle, Mtx44 dst, const Mtx44 src);
 extern void Matrix4_PreMultiplyRotX(float angle, Mtx44 dst, const Mtx44 src);
 extern void Matrix4_PreMultiplyRotY(float angle, Mtx44 dst, const Mtx44 src);
 extern void Mtx44_Translate(Mtx44 dst, const Mtx44 src, const Vec *offset);
+static inline void Mtx44_Translate_ByValue(Mtx44 dst, const Mtx44 src, Vec offset) { Mtx44_Translate(dst, src, &offset); }
+#define Mtx44_Translate Mtx44_Translate_ByValue
 extern void DbgScene_CopyMatrix3x4Transpose(float *dst, const Mtx44 src);
 extern void Mtx_TransposeToMtx44(Mtx44 dst, const float *src);
 #ifdef __MWERKS__
@@ -110,8 +114,9 @@ extern ItemObject *ItemObject_AllocGabyou(void);
 extern void Item_RenderFlyingFromKart(ItemObject *self, ItemObject *obj, int a, float x, float y, float z);
 extern void Mtx_Copy(void *dst, void *src);
 #define WORK(o) ((ItemWorkCommon *)(o)->work)
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
-extern void Vec2_RotateY(void *dst, void *src, float a);
+struct Vec;
+extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, struct Vec *pos);
+extern void Vec2_RotateY(struct Vec *dst, struct Vec *src, float a);
 
 void GabyouTripleParent_Update(ItemObject *self)
 {
@@ -195,15 +200,12 @@ void GabyouTripleParent_Update(ItemObject *self)
 
 /* Where a flying shell's trail ends, in its own space (after the parent's
  * launch tables: deferred inlining emits those first). */
-static const Vec sTrailEnd = { 0.0f, 4.0f, 0.0f };
 
 void GabyouTripleChild_Update(ItemObject *self)
 {
     ItemWorkCommon *sub;
     Mtx44 m44;
     Mtx44 m44b;
-    Vec trail;
-    Vec pos;
 
     sub = (ItemWorkCommon *)self->work;
     switch (self->state) {
@@ -259,12 +261,11 @@ void GabyouTripleChild_Update(ItemObject *self)
         Matrix4_PreMultiplyRotZ(self->rotation.z, m44, m44);
         Matrix4_PreMultiplyRotX(self->rotation.x, m44, m44);
         Matrix4_PreMultiplyRotY(self->rotation.y, m44, m44);
-        pos = self->position;
-        Mtx44_Translate(m44, m44, &pos);
+        Mtx44_Translate(m44, m44, self->position);
         DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m44);
     }
     if (sub->fx != 0) {
-        trail = sTrailEnd;
+        Vec trail = { 0.0f, 4.0f, 0.0f };
         Mtx_TransposeToMtx44(m44b, self->sprite.matrix);
         Mtx44_TransformVec3(&sub->fx->pos, m44b, trail);
         sub->fx->scale = self->scale;
@@ -505,7 +506,7 @@ void GabyouTripleChild_TickHitResolve(ItemObject *self, ItemWorkCommon *sub)
     switch (self->step) {
     case ITEM_STEP_SETUP:
         pos = self->position;
-        ItemObject_GetGroundTypeAt(&pos, &sub->u14.f, 0);
+        ItemObject_GetGroundTypeAt(&pos, &sub->u14.groundY, 0);
         if (self->mode != 5) {
             sub->timers[0] = 10;
         } else {
@@ -556,8 +557,8 @@ void GabyouTripleChild_TickHitResolve(ItemObject *self, ItemWorkCommon *sub)
         }
         pos2 = self->position;
         if (ItemObject_GetGroundTypeAt(&pos2, &groundY, 0) != 0) {
-            self->position.y = self->position.y + (groundY - sub->u14.f);
-            sub->u14.f = groundY;
+            self->position.y = self->position.y + (groundY - sub->u14.groundY);
+            sub->u14.groundY = groundY;
         }
     } else {
         sub->vel.y += (-0.1f);
@@ -573,14 +574,14 @@ static void GabyouTriple_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_SETUP:
         GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
         self->sprite.castShadow = 0;
-        sub->u14.f = 0.0f;
-        sub->u18.f = self->scale;
+        sub->u14.tether = 0.0f;
+        sub->u18.tetherScale = self->scale;
         self->step = self->step + 1;
         break;
     case ITEM_STEP_RUN:
         break;
     }
-    if (Item_AdvanceTetherToJoint13(sub->u18.f, 0.087266445f, 0.087266445f, self, &sub->u14.f) != 0) {
+    if (Item_AdvanceTetherToJoint13(sub->u18.tetherScale, 0.087266445f, 0.087266445f, self, &sub->u14.tether) != 0) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
         self->step = ITEM_STEP_SETUP;

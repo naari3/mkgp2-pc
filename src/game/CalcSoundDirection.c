@@ -1,6 +1,7 @@
 /* Course BGM direction, 0x80064D28..0x80064F58: the pan and volume of the
  * course's positional BGM from the kart's place on the path, and the load
  * and release of the course BGM blob. */
+#include "game/CalcSoundDirection.h"
 #include "game/types/PathEntry.h"
 
 #include "game/types/RivalWaypoint.h"
@@ -11,9 +12,9 @@ int *g_courseBgmSize;          /* .sbss 0x806D10EC: the same pointer again */
 int *g_courseBgm;              /* .sbss 0x806D10E8 */
 RivalWaypoint *g_soundDirPoint;    /* .sbss 0x806D10E4 */
 int g_courseBgmLeadingZeroWords;  /* .sbss: leading empty entries */
-extern PathEntry *PathManager_GetEntrySubStruct(void *path, int index);
-extern RivalWaypoint *Path_LookupMaxProgressOffset(void *path, int index, int depth);
-extern float (*KartDriver_GetKartRootMtx(void *kart))[4];
+extern PathEntry *PathManager_GetEntrySubStruct(struct PathManager *path, int index);
+extern RivalWaypoint *Path_LookupMaxProgressOffset(struct PathManager *path, int index, int depth);
+extern float (*KartDriver_GetKartRootMtx(struct KartDriver *kart))[4];
 extern void PSMTXCopy(float (*src)[4], float (*dst)[4]);
 extern void PSMTXMultVec(float (*mtx)[4], float *src, float *dst);
 extern double atan2(double, double);
@@ -26,12 +27,10 @@ extern char *GetCourseBgmFilePath(void);
  * between the collision and item passes; it stands right before
  * CalcSoundDirection (a debug drawing of the BGM direction would fit). The
  * file before it ends with its header functions. No exception table entry. */
-#pragma push
 void SoundDirection_DebugDraw(void) {
 }
-#pragma pop
 
-float CalcSoundDirection(void *kart, void *path, float *outVolume, int index) {
+float CalcSoundDirection(struct KartDriver *kart, struct PathManager *path, float *outVolume, int index) {
     float out[3];
     float vec[3];
     float mtx[3][4];

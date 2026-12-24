@@ -21,6 +21,7 @@
  * G2DSprite::SetCenter, G2DSprite::SetPos) take a NON-const pointer: under 2.5+ a
  * pointer-to-const parameter gets its own alias set and its loads would be
  * hoisted above the stack stores before them. */
+#include "game/G2DLoad.h"
 #include "game/types/size_t.h"
 #include "game/types/Vec2f.h"
 #include "game/types/G2DSprite.h"
@@ -65,7 +66,7 @@ void HSD_StateInvalidate(unsigned int);
 
 #include "game/types/TPLHolder.h"
 #include "game/types/TEXDescriptor.h"
-extern "C" TEXDescriptor *TEXGetPaletteEntry(void *, unsigned int);
+#include "game/texPalette.h"
 
 /* ---- GX vertex descriptor and attribute format tables (0x803BEDC0) ---- */
 /* Vertex descriptions and attribute formats: position and colour, position
@@ -221,9 +222,8 @@ struct DrawQuad7F50 {
         double height = __fabs(d->height * d->scaleY);
         w = width;
         h = height;
-        float zero = 0.0f;
-        if (zero == d->angle) {
-            dx = zero;
+        if (0.0f == d->angle) {
+            dx = 0.0f;
             sinPart = dx;
             cosPart = -0.5f;
         } else {
@@ -786,28 +786,24 @@ static inline float TextureScaleCoordinate(float coordinate, float inverseSize) 
     return coordinate * inverseSize;
 }
 void G2DSprite::SetRect(G2DRectEntry *rect, unsigned char flipX, unsigned char flipY) {
-    float half;
     float invHeight;
-    float one;
     float invWidth;
     float y;
     float x;
     float height;
     float width;
-    one = 1.0f;
-    half = 0.5f;
-    invWidth = one / this->texWidth;
-    invHeight = one / this->texHeight;
+    invWidth = 1.0f / this->texWidth;
+    invHeight = 1.0f / this->texHeight;
     height = rect->height;
     y = rect->y;
     x = rect->x;
     width = rect->width;
     this->width = width;
     this->height = height;
-    float left = TextureScaleCoordinate(half + x, invWidth);
-    float right = invWidth * ((x + width) - half);
-    float top = TextureScaleCoordinate(half + y, invHeight);
-    float bottom = invHeight * ((y + height) - half);
+    float left = TextureScaleCoordinate(0.5f + x, invWidth);
+    float right = invWidth * ((x + width) - 0.5f);
+    float top = TextureScaleCoordinate(0.5f + y, invHeight);
+    float bottom = invHeight * ((y + height) - 0.5f);
     if (flipX) { this->u0 = right; this->u1 = left; }
     else { this->u0 = left; this->u1 = right; }
     if (flipY) { this->v1 = bottom; this->v0 = top; }

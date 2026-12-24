@@ -1,7 +1,9 @@
 /*
  * clNormal3DNodeManager (cLNormal3DWrap): pool of 0x200 render slots over
  * 0x99 shared model handles, 0x80088C84..0x80089834.
- * The base is clNodeManager<char *, clNormal3D *> (an std::map at +4).
+ * The base is clNodeManager<char *, clNormal3D *> (a std::map at +4); the
+ * map's tree functions (0x80089834..0x80089C58) are this unit's template
+ * instances and follow the header's destructor.
  *
  * Built with -RTTI on, -inline noauto,deferred and -sym on. Deferred
  * inlining emits the functions in reverse source order, so they are written
@@ -11,6 +13,8 @@
  * own .text after every function of this file.
  */
 
+#define CLNORMAL3DWRAP_OWNER
+#include "game/cLNormal3DWrap.h"
 #include "game/ItemModelTables.h"
 #include "game/types/clNormal3D.h"
 #include "game/types/size_t.h"
@@ -23,17 +27,17 @@ void PSMTXIdentity(float m[3][4]);
 int g_normal3DWrapActiveCount; /* active slot count */
 int g_normal3DWrapPeakCount; /* peak active slot count */
 
-HSD_JObj *ResolveJointByName(void *obj, const char *name);
+HSD_JObj *ResolveJointByName(struct clNormal3D *obj, const char *name);
 void HSD_MtxGetTranslate(void *src, float *out);
 void Object_BindMatrixSource(void *obj, void *src, int arg);
-void Object_DriveAnimMatrix(void *obj);
-void Object_ClearAnimBinding(void *obj);
-void Object_SetJObjPositionVec(void *obj, float *v);
-void JObj_SetRotationQuat(void *obj, float x, float y, float z);
-void Object_SetColorRGBA(void *obj, int arg, float r, float g, float b, float a);
+void Object_DriveAnimMatrix(struct clNormal3D *obj);
+void Object_ClearAnimBinding(struct clNormal3D *obj);
+void Object_SetJObjPositionVec(struct clNormal3D *obj, float *v);
+void JObj_SetRotationQuat(struct clNormal3D *obj, float x, float y, float z);
+void Object_SetColorRGBA(struct clNormal3D *obj, int arg, float r, float g, float b, float a);
 void HSD_TObjSetUVMtx(float (*m)[4]);
-void clNormal3D_SetAnimLoop(void *obj, float a, int arg, float b, float c, float d);
-void Object_RenderJObjTree(void *obj, int mask);
+void clNormal3D_SetAnimLoop(struct clNormal3D *obj, float a, int arg, float b, float c, float d);
+void Object_RenderJObjTree(struct clNormal3D *obj, int mask);
 }
 
 class ModelHandle {
@@ -419,3 +423,10 @@ extern "C" int cLNormal3DWrap_Mgr_GetPeakActiveCount(void)
 {
     return g_normal3DWrapPeakCount;
 }
+
+/* fakematch (pragma): the members of the map's tree are instantiated at the
+ * end of the unit, and the image has them built with automatic inlining
+ * (__tree::destroy expands itself three levels deep, 0x3C8 bytes), while no
+ * function of this file is inlined automatically (-inline noauto). How the
+ * original build had both is not known. natural: no pragma. */
+#pragma auto_inline on

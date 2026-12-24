@@ -5,7 +5,7 @@
  /* Course BGM direction, 0x80064D28..0x80064F58: the pan and volume of the
   * course's positional BGM from the kart's place on the path, and the load
   * and release of the course BGM blob. */
-@@ -88,6 +89,7 @@ void CourseBgm_Load(void) {
+@@ -87,6 +88,7 @@ void CourseBgm_Load(void) {
      path = GetCourseBgmFilePath();
      if (path != 0) {
          g_courseBgm = DVDFile_LoadSync(path);

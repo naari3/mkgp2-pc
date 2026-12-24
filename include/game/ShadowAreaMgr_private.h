@@ -71,10 +71,9 @@ typedef struct ShadowAreaSrc {
 #ifdef __cplusplus
 extern "C" {
 #endif
-extern void MemoryManager_TimedFree(void *);
-extern void *Archive_GetRootJObj(void *);
-extern u8 DList_GetPObjWorldQuads(void *, void *, void *);
-extern void Object_DtorWithGXSync(void *, int);
+#include "game/MemoryManager_Alloc.h"
+struct HSD_JObj;
+#include "game/clNormal3D.h"
 
 
 #ifdef __cplusplus
@@ -106,6 +105,5 @@ static inline HSD_PObj *DObjGetPObj(HSD_DObj *p) { return p ? p->pobj : 0; }
 static inline HSD_DObj *DObjNext(HSD_DObj *p) { return p ? p->next : 0; }
 static inline HSD_PObj *PObjNext(HSD_PObj *p) { return p ? p->next : 0; }
 
-extern "C" HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
 
 #endif

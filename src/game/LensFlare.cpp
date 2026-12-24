@@ -8,6 +8,8 @@
  */
 
 #include "game/miyazakishare/DListUtil.h"
+#include "game/Scene3D.h"
+#include "game/CObjLineBuffer.h"
 #include "game/types/Vec3f.h"
 
 #include "game/types/HSD_JObj.h"
@@ -32,19 +34,16 @@ extern GXRenderModeObj HSD_VIData;
 void __assert(char *, int, char *);
 void DebugPrintf(const char *, ...);
 void Object_DtorWithGXSync(void *, int);
-void *Archive_GetRootJObj(void *);
-HSD_DObj *HSD_JObjGetDObj(void *);
+HSD_JObj *Archive_GetRootJObj(struct clNormal3D *);
+#include "sysdolphin/baselib/jobj.h"
 void MObj_SetRenderModeFlags(void *, unsigned int);
 void HSD_DObjSetFlags(HSD_DObj *, int);
 void HSD_DObjClearFlags(HSD_DObj *, int);
-void Object_SetJObjScaleXYZ(void *, float, float, float);
-void Object_SetJObjPositionXYZ(void *, float, float, float);
-void Object_RenderJObjTree(void *, int);
-void Object_SetJObjRotationZ(void *, float);
-void *GetCourseScene3D(void);
-void *CObj_GetViewMatrix_Cached(void *);
-void *CObj_GetProjMatrix_Cached(void *);
-CameraFrustum *CObj_GetLineBufferPtr(void *);
+void Object_SetJObjScaleXYZ(struct clNormal3D *, float, float, float);
+void Object_SetJObjPositionXYZ(struct clNormal3D *, float, float, float);
+void Object_RenderJObjTree(struct clNormal3D *, int);
+void Object_SetJObjRotationZ(struct clNormal3D *, float);
+#include "game/clGame.h"
 void PSMTXMultVec(void *, Vec3f *, Vec3f *);
 void Vec3_Subtract(Vec3f *, Vec3f *, Vec3f *);
 double atan2(double, double);
@@ -178,7 +177,7 @@ clLensFlare::~clLensFlare() {
 }
 
 void clLensFlare::Update() {
-    void *scene;
+    clCamera *scene;
     void *view;
     void *proj;
     CameraFrustum *pp;

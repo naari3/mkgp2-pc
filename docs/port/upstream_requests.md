@@ -708,3 +708,17 @@ before the string in the source. Under MWCC the float goes to f1 and the
 pointer to r5 in either order, so the object code may well stay the same;
 if it does, the port's branch can go.
 
+### 2026-12-24, second sync: after upstream 014ccf8ae
+
+41 files in `port/patches`.
+
+Dropped, the source says it now (upstream's `docs/open_work.md`, "mkgp2-pc
+patches made unnecessary from here"): `CoinChallenge.cpp` (`car.h` declares
+`CarObject_Init` in the constructor's order), `ThinkBoxCreate.cpp`
+(`GroupBonusRule_GetRadius(int)` gets its argument), `DrawEffectCoinFx.c`,
+`Item_HigeMissile.c`, `CardCreate_Page.cpp`.
+
+Same edit on new text: `clFlow.cpp`, `clFlowEntry.cpp`,
+`DrawEffectKartFx.c`, `GabyouItemHeld.cpp`, `voice/RaceVoice.cpp`,
+`EnemyItemTable.c`, `CollisionFile.cpp`, `TaMode_FrameUpdate.cpp`,
+`PathManager.cpp`, `clGame.c`, `clGameBattle.cpp`, `main.c`.

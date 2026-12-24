@@ -11,7 +11,10 @@
  * anon_80214B3C.cpp and CoinChallengeInit.cpp; 2026-12-03 ScoreDisplay.cpp
  * (CoinIcons::CoinIcons, last in .text, 0x802151C8..0x80215508).
  */
+#include "game/types/KartModelFiles.h"
 #include "game/SceneFog.h"
+#include "game/types/clItemBoxManager.h"
+#include "game/Scene3D.h"
 #include "game/HudManager.h"
 #include "game/mapeffect/WeatherSystem.h"
 #include "game/clsound/ClSound.h"
@@ -284,12 +287,10 @@ typedef clInputInterface InputPlayer;
 
 extern "C" {
 #include "game/types/clDrawManager.h"
-extern VObj *g_itemBoxManager;
 #include "game/types/clScreenEffect.h"
 extern unsigned char g_raceEnded, g_lakituStartAnimDone, g_autoAccelerate;
 extern unsigned char g_coinChallengeBonusPending[8];
 extern float g_raceTimeRemaining;
-extern WeatherSystem *g_weatherSystem;
 extern class clShadow *g_raceCamera;
 extern int g_characterId, g_roundIndex, g_ccClass, g_pcbSlotMode, g_courseObjectLap;
 
@@ -299,24 +300,21 @@ extern int g_characterId, g_roundIndex, g_ccClass, g_pcbSlotMode, g_courseObject
 #include "game/car.h"
 #include "game/CourseEnvironment.h"
 #include "game/clItemBoxManager.h"
-void DrawEffect_TickAndCull();
-void TransitionEffect_RenderPass(void*, int);
+#include "game/TransitionEffect.h"
 void SpriteHandle_DrawSingleLayer(int);
 void HSD_StateInvalidate(int);
 
 /* Update */
-void *GetRaceContextPtr();
+#include "game/clGame.h"
 #include "game/RaceContext.h"
-void *GetInputManager();
-InputPlayer *InputMgr_GetPlayer(void *, int);
-unsigned char IsRaceStarted();
-unsigned char NokoNokoChallenge_HandleBrakeInput(void *, int);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
+#include "game/MiniGame.h"
 #include "game/ChallengeGoalCamera.h"
 #include "game/LakituStart.h"
 void SpriteLayer_SetResource(void *, int);
 #include "game/SpriteGroupCreate.h"
-int CObj_GetEyePosition(void *, Vec3 *);
-int CObj_GetInterest(void *, Vec3 *);
 #ifdef __MWERKS__
 void VfxSlotMgr_Update(Vec3, Vec3);
 #else
@@ -327,39 +325,27 @@ static inline void VfxSlotMgr_Update_ByValue(Vec3 a0, Vec3 a1) { VfxSlotMgr_Upda
 #endif
 void SpriteHandle_SetPos(void *, float, float);
 void SpriteHandle_RecomputeCull(void *);
-void TransitionEffect_Tick(void *);
 #include "game/CoinMilage.h"
-int NokoNokoChallenge_CalcResultText(void *, int, int);
-void NokoNokoChallenge_SaveResult(void *, int, unsigned int);
 #include "game/CObjLineBuffer.h"
-int NokoNokoChallenge_TransitionToResult(void *);
 
 /* destructor */
 #include "game/BootDispatcher.h"
-void SetPlayerCarObject(struct clCarObject *car);
 void SpriteHandle_Destroy(SpriteHandle *h);
 #include "game/CoinSystem.h"
-void VfxSlotMgr_Shutdown(void);
+#include "game/DrawEffectPoolFns.h"
 #include "game/ClRomTable_PurgeAll.h"
 #include "game/SceneDrawList.h"
 void SpriteHandle_ResetAll(void);
 #include "game/clRom.h"
 
 /* constructor */
-void DMAChannelManager_Init(); void* TransitionEffect_GetOrCreate();
 void SoundChannels_ClearAll(); void ItemObjectManager_Init();
-void CourseObjectManager_Init(); void SetReverseRoundFlag(unsigned char);
+void CourseObjectManager_Init(); void SetReverseRoundFlag(int on);
 void* GetCourseDataPtr(); HSD_LObj* HSD_LObjLoadDesc(void*);
-void ProcessSystemTick(int);
 int GetStartPosition(int,float*,float*,float*); float GetCourseStartYaw();
-int GetDisplayBufferIndex();
 struct CICar;
-const char** GetKartModelNameEntry(int,int);
-void Scene3D_GetCameraPos(clCamera*,float*,float*);
-int Scene3D_SetupProjection(clCamera*,float,float);
-void SetCourseScene3D(clCamera*);
 int MiniGame_GetTimerValue(); void PreloadEffectResources(int);
-const float* MiniGame_GetCourseData(); int* NokoNokoChallenge_GetCoinDivisor();
+
 void CourseObjects_Activate();
 }
 
@@ -371,7 +357,7 @@ struct CICar {
         int character=g_characterId;
         float yaw=GetCourseStartYaw();
         int display=GetDisplayBufferIndex();
-        CarObject_Init(this,display,character,0,0,1,6,0,0,*x,*z,yaw);
+        CarObject_Init(this,display,character,*x,*z,yaw,0,0,1,6,0,0);
     }
 };
 
@@ -405,7 +391,7 @@ extern const float g_coinChallengeHudPos[18] = {
 #include "game/StrPcbDevice.h"
 #include "game/ItemObjectManager.h"
 extern "C" {
-void PreloadResource(int res);
+unsigned char PreloadResource(int res);
 int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
 void ResCtrl_Clear(ResCtrl *ctrl);
 }
@@ -459,7 +445,15 @@ CoinIcons::CoinIcons(int n) {
     slide = 0.0f;
 }
 
-static inline void* PresentOrNull(void* p) {
+template <class T> static inline T *PresentOrNull(T *p) {
+    if (!p) p = 0;
+    return p;
+}
+static inline clDrawManager *PresentOrNull(clDrawManager *p) {
+    if (!p) p = 0;
+    return p;
+}
+static inline clItemBoxManager *PresentOrNull(clItemBoxManager *p) {
     if (!p) p = 0;
     return p;
 }
@@ -473,14 +467,14 @@ clCGameYI::clCGameYI() {
     lights=HSD_LObjLoadDesc(GetCourseDataPtr());
     shadow=new clShadow(1000.0f, 0.1f, 256, 256, lights);
     SetActiveCamera(0,shadow); g_raceCamera=shadow; ProcessSystemTick(0);
-    RankingTable_Init(GetRaceContextPtr()); g_pcbSlotMode=0; SoundDriver_GetOrCreate(0);
+    RankingTable_Init(GetRaceContextPtr()); g_pcbSlotMode=0; clItemBoxManager_GetOrCreate(0);
     float x,z; GetStartPosition(0,&x,0,&z);
     car=(clCarObject*)new CICar(&x,&z); car->coinSePending=0; car->coinBonusEnabled=0;
     {KartDriver*r=car->GetDriver(); r->effectsEnabled=1;}
     {KartDriver*r=car->GetDriver(); r->localPlayer=1;}
     SetPlayerCarObject(car);
     lakitu=new LakituStart("jyugemu_start.dat",0,0.0f,0.0f,0.0f);
-    scene=new clCamera(*GetKartModelNameEntry(g_characterId,-1)); goalCam=new ChallengeGoalCamera; ProcessSystemTick(0);
+    scene=new clCamera(GetKartModelNameEntry(g_characterId,-1)->full); goalCam=new ChallengeGoalCamera; ProcessSystemTick(0);
     float projectionX,projectionZ;
     Scene3D_GetCameraPos(scene,&projectionX,&projectionZ);
     projectionX+=10.0f; Scene3D_SetupProjection(scene,projectionX,projectionZ);
@@ -495,7 +489,7 @@ clCGameYI::clCGameYI() {
     CoinIcons* display=icons;
     SpriteLayer_SetResource(display->icons[5],0x14BA);
     SpriteLayer_SetResource(display->icons[4],0x1ECD);
-    awards=0; divisor=*NokoNokoChallenge_GetCoinDivisor();
+    awards=0; divisor=NokoNokoChallenge_GetCoinDivisor()->divisor;
     int highRound=(g_roundIndex>=4) ? 1 : 0;
     CoinSystem_Init(g_coinChallengeCoinSets[g_ccClass][highRound],1);
     CourseObjects_Activate();
@@ -540,7 +534,7 @@ clCGameYI::~clCGameYI() {
     g_drawManager = 0;
 }
 
-static inline void *getTransition() {
+static inline clScreenEffect *getTransition() {
     return SINGLETON_INSTANCE(g_screenEffect);
 }
 
@@ -590,16 +584,16 @@ int clCGameYI::Update() {
         if (g_autoAccelerate == 0) accelerator = input->GetAccelerator();
         else accelerator = 0.8f;
         brake = input->GetBrake();
-        int holding = 0;
-        if (IsIdleInput(accelerator, brake) && IsRaceStarted()) holding = 1;
-        if (NokoNokoChallenge_HandleBrakeInput(this, holding) == 1) accelerator = 1.0f;
+        bool holding = false;
+        if (IsIdleInput(accelerator, brake) && IsRaceStarted()) holding = true;
+        if (HandleBrakeInput(holding) == 1) accelerator = 1.0f;
         car->ApplyInput(input->GetSteering(), accelerator, brake, IsRaceStarted());
-        CarObject_FrameUpdate(car, 0);
+        car->FrameUpdate(0);
         car->UpdateCamera(scene, 0);
     } else {
         car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
         car->SetSpeedScale(0.2f);
-        CarObject_FrameUpdate(car, 0);
+        car->FrameUpdate(0);
         if (endDelay > 0) car->UpdateCamera(scene, 0);
         else ChallengeGoalCamera_Update(goalCam, scene, KartDriver_GetKartRootMtx(car->GetDriver()));
     }
@@ -626,14 +620,12 @@ int clCGameYI::Update() {
     ItemObjectManager_Update();
     VfxSlotMgr_Update(projection, scissor);
     if (IsRaceStarted() == 1 && g_raceEnded != 1) {
-        float zero;
         float remaining;
         remaining = g_raceTimeRemaining;
-        zero = 0.0f;
-        if (remaining >= zero) {
+        if (remaining >= 0.0f) {
             g_raceTimeRemaining = remaining - 0.016666668f;
-            if (g_raceTimeRemaining < zero) {
-                g_raceTimeRemaining = zero;
+            if (g_raceTimeRemaining < 0.0f) {
+                g_raceTimeRemaining = 0.0f;
                 g_raceEnded = 1;
             }
         }
@@ -651,18 +643,18 @@ int clCGameYI::Update() {
                 SetCoinCount(awards);
                 if (won != 0) {
                     KartDriver *render = car->GetDriver();
-                    hud->ShowChallengeResult(1, NokoNokoChallenge_CalcResultText(this, 1, 0), render->coins);
+                    hud->ShowChallengeResult(1, CalcResultText(1, 0), render->coins);
                     KartMovement_ResetOnGoal(car->GetDriver());
                 } else {
                     KartDriver *render = car->GetDriver();
-                    hud->ShowChallengeResult(0, NokoNokoChallenge_CalcResultText(this, 0, 0), render->coins);
+                    hud->ShowChallengeResult(0, CalcResultText(0, 0), render->coins);
                     KartMovement_ResetOnTimeout(car->GetDriver());
                 }
-                NokoNokoChallenge_SaveResult(this, awards, won);
+                SaveResult(awards, won);
                 icons->exiting = 1;
                 CObj_SetMode(scene, 1);
                 g_lakituStartAnimDone = 0;
-            } else if (hud->ResultOverlayDone()) return NokoNokoChallenge_TransitionToResult(this);
+            } else if (hud->ResultOverlayDone()) return TransitionToResult();
             ++resultFrames;
         }
     }

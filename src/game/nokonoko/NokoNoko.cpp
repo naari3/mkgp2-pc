@@ -99,8 +99,7 @@ struct clNormal3D *g_nokonokoModels[4];
 Vec g_nokonokoHitPos;
 
 extern void PSVECAdd(Vec *a, Vec *b, Vec *out);
-extern unsigned char Terrain_GetGroundHeight(Vec *pos, float *height, int a, int b);
-extern unsigned char Terrain_RaycastWall(Vec *from, Vec *to, Vec *hit, Vec *normal);
+#include "game/Terrain.h"
 extern float Vec3_Dot(Vec *a, Vec *b);
 extern float Vec3_Magnitude(Vec *v);
 extern void Vec3_Normalize(Vec *src, Vec *dst);
@@ -125,14 +124,15 @@ inline void NokoNoko::TurnBack() {
 }
 
 extern struct clNormal3D *g_nokonokoModels[];
-extern unsigned char Cull_SphereVisible(Vec *pos, float r);
-extern void clNormal3D_Exec(void *obj);
-extern void *Archive_GetRootJObj(void *obj);
-extern void ObjectTree_BlendOrCopy_Timed(void *obj, void *src, void *dst, float t, void *base);
-extern void Object_SetColorAlphaOnly(void *obj, float a, int idx);
-extern void Object_SetJObjPositionVec(void *obj, Vec *pos);
-extern void Object_SetJObjRotationY(void *obj, float v);
-extern void Object_RenderJObjTree(void *obj, int flags);
+#include "game/Cull_SphereInFrustum.h"
+extern void clNormal3D_Exec(struct clNormal3D *obj);
+struct HSD_JObj;
+extern struct HSD_JObj *Archive_GetRootJObj(struct clNormal3D *obj);
+extern void ObjectTree_BlendOrCopy_Timed(struct clNormal3D *obj, struct HSD_JObj *src, struct HSD_JObj *dst, float t, struct HSD_JObj *base);
+extern void Object_SetColorAlphaOnly(struct clNormal3D *obj, float a, int idx);
+extern void Object_SetJObjPositionVec(struct clNormal3D *obj, Vec *pos);
+extern void Object_SetJObjRotationY(struct clNormal3D *obj, float v);
+extern void Object_RenderJObjTree(struct clNormal3D *obj, int flags);
 
 /* ASSUMED: one NokoNoko is drawn by a static function that NokoNoko_Render
  * expands; its stand-alone copy is generated first and dropped by the
@@ -309,7 +309,6 @@ void NokoNoko::Update() {
  * kind from the shared random table and faces it along the nearest path
  * segment. */
 
-extern float g_randTable64[];
 extern float PSVECSquareMag(const Vec *v);
 extern double atan2(double y, double x);
 
@@ -568,7 +567,7 @@ void NokoNoko_UpdateAll(void) {
 
 extern struct clNormal3D *g_nokonokoModels[4];
 extern unsigned int OSGetTick(void);
-extern void MemoryManager_TimedFree(void *p);
+#include "game/MemoryManager_Alloc.h"
 extern void Object_DtorWithGXSync(void *obj, int flag);
 
 void NokoNoko_Shutdown(void) {

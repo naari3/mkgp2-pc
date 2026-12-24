@@ -8,6 +8,7 @@
  */
 
 #include "game/types/Vec3f.h"
+#include "game/types/HSD_JObj.h"
 
 #include "game/types/clNormal3D.h"
 
@@ -22,33 +23,52 @@ typedef float Mtx[3][4];
 /* Six zero floats nothing reads, ahead of the resource names. */
 static const float sUnusedZero[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 extern "C" {
-extern float g_randTable64[64];
+#include "game/miyazakishare/DListUtil.h"
 void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
 double sin(double);
 double cos(double);
 void Object_DtorWithGXSync(void *, int);
-void MemoryManager_TimedFree(void *);
+#include "game/MemoryManager_Alloc.h"
 void DebugPrintf(const char *, ...);
 int sprintf(char *, const char *, ...);
-void *ResolveJointByName(void *, char *);
-HSD_JObj *Archive_GetRootJObj(void *);
+struct HSD_JObj *ResolveJointByName(struct clNormal3D *, char *);
+HSD_JObj *Archive_GetRootJObj(struct clNormal3D *);
 void HSD_JObjSetFlags(void *, int);
 void HSD_JObjClearFlags(void *, int);
 HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
-unsigned char Cull_SphereVisible(Vec3f *, float);
+#include "game/Cull_SphereInFrustum.h"
 void PSMTXScale(Mtx, float, float, float);
-void Object_SetJObjPositionVec(void *, Vec3f *);
-void Object_SetJObjScaleXYZ(void *, float, float, float);
-void Object_RenderJObjTree(void *, int);
+void Object_SetJObjPositionVec(struct clNormal3D *, Vec3f *);
+void Object_SetJObjScaleXYZ(struct clNormal3D *, float, float, float);
+void Object_RenderJObjTree(struct clNormal3D *, int);
 }
 
-/* Uncalled pool owner, as clLineManager::PrintLines (fakematch). */
-void clLavaSplash::UnusedResources() {
-    DebugPrintf("KP_yougan_yuka.dat");
-    DebugPrintf("KP_yougan_taki.dat");
-    DebugPrintf("clLavaLake");
-    DebugPrintf("clLavaFalls");
+/* fakematch (stand-in classes): the lava falls and the lava lake. Nothing
+ * creates them and the linker drops their code and tables; what stays is
+ * their resource names and type names at the end of the unit's .rodata, in
+ * the places these definitions give (functions ahead of clLavaSplash's,
+ * which -inline deferred generates last; tables written after the code).
+ * The classes and the two files are the target's, the members are guesses.
+ * natural: the original classes. */
+struct clLavaFalls : clMapEffectParts {
+    clNormal3D *model;
+    clLavaFalls();
+    virtual ~clLavaFalls();
+};
+clLavaFalls::clLavaFalls() {
+    model = new clNormal3D("KP_yougan_taki.dat", 0);
 }
+clLavaFalls::~clLavaFalls() {}
+
+struct clLavaLake : clMapEffectParts {
+    clNormal3D *model;
+    clLavaLake();
+    virtual ~clLavaLake();
+};
+clLavaLake::clLavaLake() {
+    model = new clNormal3D("KP_yougan_yuka.dat", 0);
+}
+clLavaLake::~clLavaLake() {}
 
 
 clLavaSplash::clLavaSplash() {
@@ -69,7 +89,7 @@ clLavaSplash::clLavaSplash() {
         }
     }
     if (modelC) {
-        HSD_JObjSetFlags(Archive_GetRootJObj(modelC), 0x200);
+        HSD_JObjSetFlags(Archive_GetRootJObj(modelC), JOBJ_BILLBOARD);
     }
     randIdx = 0;
 }
@@ -177,9 +197,9 @@ void clLavaSplash::Draw() {
     for (b = bursts; b <= &bursts[29]; b++) {
         if (b->visible && b->t <= 15.0f) {
             for (i = 0; i < 8; i++) {
-                HSD_JObjSetFlags(joints[i], 0x10);
+                HSD_JObjSetFlags(joints[i], JOBJ_HIDDEN);
             }
-            HSD_JObjClearFlags(joints[(int)(b->t / 2.0f)], 0x10);
+            HSD_JObjClearFlags(joints[(int)(b->t / 2.0f)], JOBJ_HIDDEN);
             Object_SetJObjPositionVec(modelB, &b->pos);
             Object_SetJObjScaleXYZ(modelB, b->size, b->size, b->size);
             Object_RenderJObjTree(modelB, 7);

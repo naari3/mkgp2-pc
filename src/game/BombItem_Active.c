@@ -13,11 +13,11 @@
 
 static const Vec sHeldOffset = { 0.0f, -1.0f, -2.5f };
 static const Vec sHeldRotation = { -0.5235987f, 2.8797927f, 0.0f };
-static const char sEffectJoint[] = "item_effect_joint";
 #include "game/DrawEffectItemFx.h"
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int en);
-extern void SpriteSlot_SetAnimFrameAndApplyScale(void *slot, int anim, float frame);
-extern struct DrawEffect *DrawEffect_SpawnDirect(void (*callback)(unsigned char *));
+struct SpriteSlot;
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int anim, float frame);
+#include "game/DrawEffectSpawn.h"
 #ifdef __MWERKS__
 extern void Item_RenderHandheldByCharacter(ItemObject *self, Vec ofs, Vec rot, int c, float scale);
 #else
@@ -26,20 +26,22 @@ extern void Item_RenderHandheldByCharacter(ItemObject *, Vec *, Vec *, int, floa
 static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *self, Vec ofs, Vec rot, int c, float scale) { Item_RenderHandheldByCharacter(self, &ofs, &rot, c, scale); }
 #define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
 #endif
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *driver);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
+struct KartDriver;
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *driver);
+struct Vec;
+extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, struct Vec *pos);
 #include "game/ItemHitRegistry.h"
 extern void Item_HomingScanAndSteer(ItemObject *self, void *yaw, int flag);
 extern void Item_DecayVelocityScalar(ItemObject *self, float k);
 extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void ItemHit_Dispatch(ItemObject *self, int a, void *pos, int b);
+extern void ItemHit_Dispatch(ItemObject *self, int a, struct Vec *pos, int b);
 #ifdef __MWERKS__
-extern void Item_ComputeYawRelativeApproach(void *vel, void *target, Vec pos, Vec v);
+extern void Item_ComputeYawRelativeApproach(struct Vec *vel, struct KartDriver *target, Vec pos, Vec v);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_ComputeYawRelativeApproach(void *, void *, Vec *, Vec *);
-static inline void Item_ComputeYawRelativeApproach_ByValue(void *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
+extern void Item_ComputeYawRelativeApproach(struct Vec *, struct KartDriver *, Vec *, Vec *);
+static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
 #define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
 #endif
 extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
@@ -60,23 +62,22 @@ static inline void DrawEffect_ItemHitBurst_Spawn_ByValue(Vec pos, Vec vel, int k
 #define DrawEffect_ItemHitBurst_Spawn DrawEffect_ItemHitBurst_Spawn_ByValue
 #endif
 extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
-extern void SpriteSlot_Container_Free(ItemObject *self);
+#include "game/ItemObjectManager.h"
 
 extern void BombItem_TickActive(ItemObject *, BombWork *);
-extern ItemObject *ItemObject_SpawnWithAlias(int, int);
 extern int Item_AdvanceTetherToJoint13(float, float, float, ItemObject *, float *);
 extern int Item_OrbitAnchorKart(ItemObject *, Vec *, unsigned int, float, float);
 #ifdef __MWERKS__
 extern Vec JointByName_GetWorldPosition(void *, const char *);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void JointByName_GetWorldPosition(Vec *, void *, const char *);
+extern void JointByName_GetWorldPosition(Vec *, struct SpriteSlot *, const char *);
 static inline Vec JointByName_GetWorldPosition_ByValue(void *holder, const char *name) { Vec port_ret; JointByName_GetWorldPosition(&port_ret, holder, name); return port_ret; }
 #define JointByName_GetWorldPosition JointByName_GetWorldPosition_ByValue
 #endif
-extern void SpriteSlot_InitNonLoop(void *, int);
-extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
-extern void SpriteSlot_TickAnim(void *);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *, int);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
+extern void SpriteSlot_TickAnim(struct SpriteSlot *);
 
 /* Plain static helpers of BombItem_Update, inlined there: defined here, their
  * constants open the unit's pool. */
@@ -385,7 +386,7 @@ void BombItem_Update(ItemObject *item)
     position = item->position;
     SpriteSlot_SetTransform(&item->sprite, &position, &rotation, item->scale);
     SpriteSlot_TickAnim(&item->sprite);
-    joint = JointByName_GetWorldPosition(&item->sprite, (char *)sEffectJoint);
+    joint = JointByName_GetWorldPosition(&item->sprite, (char *)"item_effect_joint");
     effectPosition = joint;
     VfxEffect_UpdateTwoChildSpinAndSound_Helper(work->fx, &effectPosition, item->scale, item->sprite.alpha);
     if (work->timers[0]) work->timers[0]--;

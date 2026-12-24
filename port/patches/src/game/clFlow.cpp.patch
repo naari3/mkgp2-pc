@@ -1,8 +1,8 @@
 --- a/src/game/clFlow.cpp
 +++ b/src/game/clFlow.cpp
-@@ -273,6 +273,11 @@ p->fields[4]=0; p->fields[5]=0; p->fields[6]=0; p->fields[7]=0;
- StrPcb_ForceRun_Neutral(StrPcb_GetInstance());
- StrPcb_ResetCommands_Neutral(StrPcb_GetInstance(), 1);
+@@ -276,6 +276,11 @@ inline void CourseEnsureInput() {
+     StrPcb_ForceRun_Neutral(StrPcb_GetInstance());
+     StrPcb_ResetCommands_Neutral(StrPcb_GetInstance(), 1);
  }
 +/* PC port (port/platform/nav/nav.c): one screen back on request; which
 + * screen the flow begins with (the numbers are those clFlow::Update
@@ -10,38 +10,48 @@
 +extern "C"int mkgp2pc_nav_scene_hook(int next);
 +extern "C"void mkgp2pc_nav_scene_begin(int scene);
  clFlow::clFlow() {
- Frame_SetClearColor(0,0,0,0);
- delete (VObject *)g_pInputState;
-@@ -312,17 +317,20 @@ if (g_continueAsBattleGuest) {
- CourseEnsureInput();
- if (CountPeersWithRole(-1)==1) { SetLocalPcbRole(0); g_gameMode=GAMEMODE_GP; SetTimerModeEnabled(0); }
- child=new clFlowClass;
-+mkgp2pc_nav_scene_begin(11);
- } else if (g_gameMode==GAMEMODE_VS) {
- CourseEnsureInput(); g_gameMode=GAMEMODE_GP;
- child=new clFlowClass;
-+mkgp2pc_nav_scene_begin(11);
- } else if (g_continueAfterGpClear) {
- CourseEnsureInput();
--if (PlayerData_IsCurrentCupStageCleared(&g_playerData)) child=new clFlowCup;
--else child=new clFlowRound;
-+if (PlayerData_IsCurrentCupStageCleared(&g_playerData)) { child=new clFlowCup; mkgp2pc_nav_scene_begin(21); }
-+else { child=new clFlowRound; mkgp2pc_nav_scene_begin(27); }
- } else {
- CourseEnsureInput(); child=new clFlowChara;
-+mkgp2pc_nav_scene_begin(13);
- }
--} else child=new clFlowTitle;
-+} else { child=new clFlowTitle; mkgp2pc_nav_scene_begin(2); }
- g_continueChosen=0; g_continueAsBattleGuest=0; g_continueAfterGpClear=0;
- FlowCoinDisplay_Show(0);
- PcbLink_GetInstance()->SetEnabled(1);
-@@ -439,6 +447,8 @@ CardSession_Step();
- StatusOutput_Update(PcbLink_GetInstance());
- int next = -1;
- if (child) next = child->Update();
-+/* PC port: one screen back on request (port/platform/nav/nav.c) */
-+next = mkgp2pc_nav_scene_hook(next);
- if (next != -1) {
- GXDrawDone();
- delete child;
+     Frame_SetClearColor(0, 0, 0, 0);
+     delete (VObject *)g_pInputState;
+@@ -346,22 +351,30 @@ clFlow::clFlow() {
+                 SetTimerModeEnabled(0);
+             }
+             child = new clFlowClass;
++            mkgp2pc_nav_scene_begin(11);
+         } else if (g_gameMode == GAMEMODE_VS) {
+             CourseEnsureInput();
+             g_gameMode = GAMEMODE_GP;
+             child = new clFlowClass;
++            mkgp2pc_nav_scene_begin(11);
+         } else if (g_continueAfterGpClear) {
+             CourseEnsureInput();
+-            if (PlayerData_IsCurrentCupStageCleared(&g_playerData))
++            if (PlayerData_IsCurrentCupStageCleared(&g_playerData)) {
+                 child = new clFlowCup;
+-            else
++                mkgp2pc_nav_scene_begin(21);
++            } else {
+                 child = new clFlowRound;
++                mkgp2pc_nav_scene_begin(27);
++            }
+         } else {
+             CourseEnsureInput();
+             child = new clFlowChara;
++            mkgp2pc_nav_scene_begin(13);
+         }
+-    } else
++    } else {
+         child = new clFlowTitle;
++        mkgp2pc_nav_scene_begin(2);
++    }
+     g_continueChosen = 0;
+     g_continueAsBattleGuest = 0;
+     g_continueAfterGpClear = 0;
+@@ -478,6 +491,8 @@ int clFlow::Update() {
+     StatusOutput_Update(PcbLink_GetInstance());
+     int next = -1;
+     if (child) next = child->Update();
++    /* PC port: one screen back on request (port/platform/nav/nav.c) */
++    next = mkgp2pc_nav_scene_hook(next);
+     if (next != -1) {
+         GXDrawDone();
+         delete child;

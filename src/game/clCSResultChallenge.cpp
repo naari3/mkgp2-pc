@@ -6,6 +6,7 @@
  */
 
 #include "game/GameIds.h"
+#include "game/KartPreview.h"
 #include "game/clsound/ClSound.h"
 #include "game/types/VObj.h"
 #include "game/types/PlayerData.h"
@@ -26,18 +27,18 @@ extern "C" {
 const char *GetTextureByIdAndLang(int id, int lang);
 #include "game/SpriteHandle.h"
 #include "game/TextRenderer_Draw.h"
-extern int g_cupId;
-void *GetInputManager(void);
-class clInputInterface *InputMgr_GetPlayer(void *mgr, int idx);
+#include "game/clGame.h"
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 #include "game/SpriteGroupCreate.h"
 #include "game/LUT_Trig.h"
 int rand(void);
 extern void CardName_ReleaseTexture();
 #include "game/StrPcbDevice.h"
-int GetCoinCount(void);
+#include "game/CoinMilage.h"
 extern "C" void DebugPrintf(const char *, ...);
 extern unsigned long strlen(const char *);
-void PreviewModel_Queue(void *model, int a);
 void clCSResultChallenge_Load(void);
 
 }
@@ -212,27 +213,27 @@ HudResSet::HudResSet(int coins, int param, int ly) : HudResState(ly) {
     res[1].Show(400.0f, 375.0f, 1.0f);
     res[3].resId = v;
     res[3].Show(400.0f, 375.0f, 1.0f);
-    res[3].mode = 3;
+    res[3].mode = RESCTRL_TEV_TINT;
     v = coins % 10 + 0x14BA;
     res[2].resId = v;
     res[2].Show(450.0f, 375.0f, 1.0f);
     res[4].resId = v;
     res[4].Show(450.0f, 375.0f, 1.0f);
-    res[4].mode = 3;
+    res[4].mode = RESCTRL_TEV_TINT;
     t = sRecordDigitTex[param / 100];
     if (param / 100 == 0) t = 0x1ECD;
     res[5].resId = (short)t;
     res[8].resId = (short)t;
-    res[8].mode = 3;
+    res[8].mode = RESCTRL_TEV_TINT;
     t = sRecordDigitTex[(param / 10) % 10];
     if (param / 10 == 0) t = 0x1ECD;
     res[6].resId = (short)t;
     res[9].resId = (short)t;
-    res[9].mode = 3;
+    res[9].mode = RESCTRL_TEV_TINT;
     t = sRecordDigitTex[param % 10];
     res[7].resId = t;
     res[10].resId = t;
-    res[10].mode = 3;
+    res[10].mode = RESCTRL_TEV_TINT;
     for (i = 0; i < 11; i++) {
         HudRes_FillColors(&res[i], 0xFFFFFF00);
     }
@@ -385,7 +386,7 @@ void clCSResultChallenge::Update() {
 void clCSResultChallenge::Draw() {
     ResCtrl rc;
     rc.SetColor(this->glow);
-    rc.mode = 2;
+    rc.mode = RESCTRL_TEV_COLOR;
     rc.SetSize(640.0f, 480.0f);
     rc.Show(320.0f, 240.0f, 1.0f);
     SpriteHandle_DrawOnce(&rc, this->layer);
@@ -565,7 +566,11 @@ void HudResSet::Update() {
  * unknown. A local, a helper, an early return and a switch were tried; with
  * -inline deferred,noauto instead, PtrHolder's destructor is not expanded in
  * the class destructor (368 bytes instead of 456), or, declared inline, it is
- * generated behind the constructor and not last (docs/thread_tips.md). */
+ * generated behind the constructor and not last (docs/thread_tips.md).
+ * 12-24 (lane 3): the unit is one TU (one .sdata2 pool, 0.0f once), so no
+ * boundary separates TickHud from Update. With `step` a std::auto_ptr (two
+ * inline accessors deep) and no pragma, TickHud is still expanded in Update
+ * (36 bytes longer) and Draw takes r28 for r29. */
 #pragma auto_inline off
 void clCSResultChallenge::TickHud() {
     this->step.p->Update();

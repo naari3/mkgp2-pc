@@ -2,6 +2,7 @@
 #define GAME_FLOW_CARD_CHECK_PAGES_PRIVATE_H
 
 #include "game/clFlow.h"
+#include "game/SpriteAnimParamBlock.h"
 
 #include "game/sprite/Sprite.h"
 
@@ -36,8 +37,9 @@ typedef clInputInterface InputPlayer;
 extern "C" {
 extern PlayerData g_playerData;
 extern InputState *g_pInputState;
-void *GetInputManager(void);
-InputPlayer *InputMgr_GetPlayer(void *mgr, int idx);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 int ItemUnlock_Get(int group, int slot);
 const char *Item_GetLocalizedName(int item);
 const char *Item_GetLocalizedVariantText(int item, int kind);
@@ -46,10 +48,10 @@ void UiSE_Decide2(void);
 void UiSE_CursorMove(void);
 void SpritePairOwner_Tick(SpritePairOwner *ind);
 int PlayerData_ResolveUnlockedIdByIndex(PlayerData *pd, int idx);
-int Item_GetIconSprite(int item, int a);
+#include "game/ItemTables.h"
 int Item_GetOverlayIcon(int item);
-void ReleaseResource(int id);
-void PreloadResource(int id);
+int ReleaseResource(int id);
+unsigned char PreloadResource(int id);
 void SetSyncTarget(int target);
 void *TextRenderer_GetInstance(void);
 void TextRenderer_Draw(void *list, TextManager *tm, int prio);
@@ -59,7 +61,7 @@ void TextDraw_ReleaseNormalGlyphs(TextManager *tm);
 void TexMgr_ApplyAlign(TextManager *tm);
 void TexMgr_SetTexture(TextManager *tm, const char *fmt, ...);
 const char *GetTextureByIdAndLang(int id, int lang);
-int isJapanese(void);
+#include "game/BootDispatcher.h"
 extern unsigned char g_allCupsComplete[4];
 unsigned char PlayerData_AllCupsCleared3rd(PlayerData *pd, int cc);
 
@@ -71,10 +73,16 @@ void SpriteHandle_DrawAllLayersThunk2(void);
 void SpriteHandle_RecomputeCull(int h);
 void SpriteHandle_SetPos(int h, float x, float y);
 void SpriteGroup_CreateOrInit(SpriteAnimHandle **slot, const int *ids, int flag, float x, float y);
-void SpriteAnimParamBlock_SetAnimParamCached(SpriteAnimHandle *h, int oldParam, int newParam);
 }
 
-#include "game/FlowCardCheckUnlock_private.h"
+#include "game/FlowCardCheckInterface.h"
+
+inline clFlowCCInterface::~clFlowCCInterface() {}
+
+struct SpritePairOwner;
+#include "game/types/clFlowProcess.h"
+
+#include "game/types/clFlowCardCheck.h"
 
 
 extern "C" const Vec2 g_cardCheckTitlePos;
@@ -84,9 +92,10 @@ void ResCtrl_Clear(ResCtrl *ctrl);
 void SpritePairOwner_Reset(SpritePairOwner *ind);
 void TexMgr_SetTextureW(TextManager *text, const void *data, ...);
 void TexMgr_SetScale(TextManager *text, float sx, float sy);
-int GetCoinMilage(void *pd);
-const char *get_title_name_global(void *mgr);
-extern void *g_rankLog;
+int GetCoinMilage(PlayerData *pd);
+class clRankLog;
+const char *get_title_name_global(clRankLog *mgr);
+extern clRankLog *g_rankLog;
 }
 
 class clFlowCCBattle;

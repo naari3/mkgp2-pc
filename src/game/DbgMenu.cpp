@@ -2,7 +2,9 @@
  * clHidaka and clHidaka_test01..13 own compiler-emitted vtables and RTTI.
  * The unconverted test00 scene keeps its existing external table. */
 
+#include "game/AnimState.h"
 #include <dolphin/gx/GXEnum.h>
+#include "game/KartPreview.h"
 #include "game/sprite/Sprite.h"
 #include "game/GameIds.h"
 #include "game/InputButtons.h"
@@ -38,7 +40,7 @@ public:
 
 typedef struct SceneObj {
     void *vt;
-    void *obj;
+    struct clNormal3D *obj;
 } SceneObj;
 
 
@@ -64,10 +66,6 @@ typedef struct PaletteSet {
     void NextColor();
 } PaletteSet;
 
-typedef struct PaletteEntry {
-    int pad_0;
-    void *ci;
-} PaletteEntry;
 
 typedef struct ResNode {
     signed char type;
@@ -129,32 +127,77 @@ typedef struct ScaleVec {
 } ScaleVec;
 
 extern "C" {
-extern void *GetInputManager(void);
-extern InputPlayer *InputMgr_GetPlayer(void *mgr, int idx);
+struct InputManager;
+extern struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 extern void OverlayText(int layer, int flag, int row, char *fmt, ...);
-extern void Frame_SetClearColor(int r, int g, int b, int a);
+#include "game/BootDispatcher.h"
 extern void DrawManager_GetOrCreate(void);
 extern void DMAChannelManager_Init(void);
 extern void SoundChannels_ClearAll(void);
-extern void CourseObjectManager_Init(void);
-extern void TEXLoadPalette_Retry(PaletteSet *set, char *name);
-extern PaletteEntry *TEXGetPaletteEntry(void *pal, int i);
-extern void TEXBindPaletteEntry_CI(void *pal, void *rgb, void *ci, int color, int i);
-extern void TEXBindPaletteEntry_RGB(void *pal, void *rgb, int i);
+#include "game/DrawEffectPoolFns.h"
+#include "game/texPalette.h"
 extern void CardReward_Pick(int a, int b);
 extern int CardReward_GetItem(void);
-extern void PreviewModel_InitLists(void);
-extern void PreviewModel_FreeLists(void);
 extern ScaleVec *Item_GetDisplayXform(int item);
-extern void PreviewModel_Queue(clCSModel *p, int a);
-extern void PreviewModel_RenderLayer(int a);
 extern void ItemShowcase_dtor(void *p, int flag);
 extern void ItemShowcase_Draw(void *p);
 extern unsigned char ItemShowcase_Update(void *p);
 
+#include "game/types/AnimEntry.h"
+/* The test scenes' tables, in the order they are laid out. */
+/* The head of the unit's .sdata (0x806CF320..0x806CF330). */
+extern "C" {
+int g_sprMng2TestResStopCount = 13;
+float data_8041A4F8_data_806CF324[2] = { 0.0f, 1.0f };
+int g_scrollListCount = 6;
+}
+int g_dbgPaletteColors[16] = {
+    0, 1, 2, 3, 4, 5, 6, 7,
+    8, 9, 10, 11, 12, 13, 14, 15
+};
+void *g_dbgLoadedTlut[16] = {
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+};
+int g_sprMng2TestResStops[13] = {
+    5305, 144, 239, 333, 423, 7885, 9189, 1014,
+    5047, 5049, 1267, 7052, 5041
+};
+/* element type read off the values (all small integers), not from code */
+int data_8041A4F8_data_8041C894[3] = {
+    0, 29, -2
+};
+AnimEntry g_dbgParticleResTree[4] = {
+    { 0, { 0, 0, 0 }, &data_8041A4F8_data_8041C894 },
+    { 8, { 0, 0, 0 }, &data_8041A4F8_data_806CF324 },
+    { 9, { 0, 0, 0 }, &data_8041A4F8_data_806CF324 },
+    { 13, { 0, 0, 0 }, 0 }
+};
+ScrollEntry g_scrollListEntries[6] = {
+    { 2621, 63.899994f, 239.5f, 0.0f },
+    { 2622, 383.9f, 239.5f, 0.0f },
+    { 2623, 147.9f, 239.5f, 0.0f },
+    { 2649, 304.25f, 236.85f, 0.0f },
+    { 2650, 582.4f, 236.85f, 0.0f },
+    { 2650, 419.9f, 421.5f, -1.570796f }
+};
 extern DbgMenuEntry g_dbgSceneEntries[];
 extern int g_dbgSceneCount;
-extern int g_scrollListCount;
 extern void *__vt__8clHidaka[];
 extern void *__vt__13clHidaka_base[];
 extern void *clHidaka_test13_vtable_8041C9F4[];
@@ -173,19 +216,8 @@ int g_dbgNextPaletteColor;
 int g_dbgSprMng2TestResId;
 float g_scrollListY;
 signed char g_scrollListInit;
-extern int g_dbgPaletteColors[16];
 extern PaletteSet g_dbgAkabeiPalette;
 extern PaletteSet g_dbgJoutyuuPalette;
-extern char lbl_8032D064[];
-extern char lbl_8032D084[];
-extern char g_atrTestStrings[];
-extern ScrollEntry g_scrollListEntries[];
-extern int g_gameMode;
-extern int g_ccClass;
-extern int g_cupId;
-extern int g_longRoundFlag;
-extern int g_courseVariantIdx;
-extern int g_roundIndex;
 }
 
 #include "game/types/JointTable.h"
@@ -204,7 +236,6 @@ extern "C" {
 extern void ModelView_Draw(DbgModel *p);
 extern unsigned char ModelView_UpdateDone(DbgModel *view);
 extern void __ct__16clCSSceneAttractFiPv(void *p, int a, int b);
-extern JointTable g_jointBrowserTable;
 extern void GXSetZCompLoc(int a);
 extern void GXSetZMode(int a, int b, int c);
 extern void GXSetCullMode(int a);
@@ -218,10 +249,7 @@ extern void GXSetCurrentMtx(int id);
 extern void GXSetAlphaCompare(int a, int b, int c, int d, int e);
 extern void GXSetChanCtrl(int a, int b, int c, int d, int e, int f, int g);
 extern void DbgScene_DrawTexturedQuad(PaletteSet *set, ResCtrl *r, int a);
-extern void AnimState_Reset(void *anim, void *src);
-extern unsigned char AnimState_Step(void *anim);
 extern void DbgScene_PreloadResourceTree(ResNode *tree);
-extern unsigned char g_dbgParticleResTree[];
 extern Particle g_dbgParticles[500];
 extern char g_dbgParticleUsed[500];
 extern void *__vt__15clHidaka_test04[];
@@ -232,15 +260,7 @@ extern void *__vt__15clHidaka_test04[];
 
 #define GXFIFO (*(volatile WGPipe *)0xCC008000)
 
-typedef struct TexHeader {
-    unsigned short height;
-    unsigned short width;
-} TexHeader;
-
-typedef struct TexPalEntry {
-    TexHeader *tex;
-    void *ci;
-} TexPalEntry;
+#include "game/types/TEXHeader.h"
 
 extern "C" {
 extern void GXSetBlendMode(int a, int b, int c, int d);
@@ -279,10 +299,26 @@ class clHidaka_test02;
 #include "game/types/KartModelFiles.h"
 
 extern "C" {
-extern char g_tplTestStageNames[];
+/* Joints of the test course. The ten names open the unit's .rodata and no
+ * code reads them, so whatever held them was written when the file was
+ * parsed and dropped afterwards. CourseEnvironment.cpp's zone object lists
+ * name the same ten joints in the same order and also open that unit's
+ * .rodata with them, so both files got them from one header.
+ * ASSUMED: a static list nothing uses here, until that header exists. */
+static const char *s_testCourseJointNames[10] = {
+    "test_course_ph_pos_a_joint",
+    "test_course_ph_pos_b_joint",
+    "test_course_ph_pos_c_joint",
+    "test_course_p_flower_joint",
+    "test_course_kinopio_byebye_joint",
+    "test_course_kinopio_jump_joint",
+    "test_course_kinopio_sit_joint",
+    "test_course_f_ship_joint",
+    "test_course_start_gate_joint",
+    "test_course_coconut_joint",
+};
 extern DbgModel *g_itemBoxManager;
 extern DbgModel *g_drawManager;
-extern void VfxSlotMgr_Shutdown(void);
 extern void ClRomTable_PurgeAll(void);
 extern void SceneDrawList_Reset(void);
 extern void clDrawMan_Buckets_Reset(DbgModel *m);
@@ -290,19 +326,11 @@ extern void clDrawMan_EndFrame_NoOp(DbgModel *m);
 extern void clDrawMan_Buckets_Dispatch(DbgModel *m);
 extern void clItemBoxManager_Draw(DbgModel *m);
 extern void clItemBoxManager_Update(DbgModel *m);
-extern void SoundDriver_GetOrCreate(void *table);
-extern void DbgScene03_TplTest_PollInput(clHidaka_test02 *s);
-extern void DbgScene03_TplTest_SelectStage(clHidaka_test02 *s);
-extern void DbgScene03_TplTest_UpdateCamera(clHidaka_test02 *s);
+extern void clItemBoxManager_GetOrCreate(void *table);
 }
 
-#define STR(off) (str + (off))
 
 extern "C" {
-extern int g_sprMng2TestResStopCount;
-extern int g_sprMng2TestResStops[];
-extern void *g_dbgLoadedTlut[16];
-extern void AnimState_New(void *anim, void *src);
 }
 
 static inline void SceneBase_Init(void *p)
@@ -358,6 +386,9 @@ public:
     virtual unsigned char Update();
     virtual void Draw();
     virtual ~clHidaka_test02();
+    void PollInput();
+    void SelectStage();
+    void UpdateCamera();
     int state;
     int inited;
     unsigned char quit;
@@ -428,7 +459,7 @@ inline void PaletteSet::NextColor(void)
 }
 
 #define LOAD_PALETTE_SET(set, name)                                                           \
-    TEXLoadPalette_Retry(&set, name);                                                         \
+    TEXLoadPalette_Retry(&set.pal, name);                                                         \
     if (set.pal != 0) {                                                                       \
         int i, rgbOffset, ciOffset;                                                           \
         set.count = set.pal->numDescriptors;                                                  \
@@ -436,7 +467,7 @@ inline void PaletteSet::NextColor(void)
         set.ci = (unsigned char *)AllocArray(set.count * 0xC);                              \
         for (i = 0, ciOffset = 0, rgbOffset = 0; i < set.count;                               \
              ciOffset += 0xC, rgbOffset += 0x20, i++) {                                       \
-            if (TEXGetPaletteEntry(set.pal, i)->ci != 0) {                                    \
+            if (TEXGetPaletteEntry(set.pal, i)->clut != 0) {                                    \
                 set.NextColor();                                                              \
                 TEXBindPaletteEntry_CI(set.pal, set.rgb + rgbOffset, set.ci + ciOffset,       \
                                        set.color, i);                                         \
@@ -501,11 +532,11 @@ public:
     virtual unsigned char Update();
     virtual void Draw();
     virtual ~clHidaka_test07();
-    void *obj;
+    clNormal3D *obj;
 public:
     clHidaka_test07() {
         clHidaka_test07 *p = this;
-        p->obj = new clNormal3D(g_atrTestStrings, 1);
+        p->obj = new clNormal3D("it_w_04_effect.dat", 1);
     }
 };
 
@@ -669,7 +700,7 @@ static inline void Particle_Reset(Particle *e, void *anim)
     e->id = -1;
     e->type = 0;
     e->done = 0;
-    AnimState_Reset(e->anim, anim);
+    AnimState_Reset((struct AnimState *)e->anim, anim);
 }
 
 static inline int Particle_Spawn(void *anim)
@@ -714,7 +745,7 @@ static inline void Particle_UpdatePool(void)
         char *state = &g_dbgParticleUsed[i];
         Particle *e = &g_dbgParticles[i];
         if (*state) {
-            e->done = AnimState_Step(e->anim);
+            e->done = AnimState_Step((struct AnimState *)e->anim);
             if (e->handle == 0 && e->id != -1) {
                 ResCtrl r;
                 ResCtrl_Clear(&r);
@@ -833,7 +864,7 @@ int g_dbgSceneCount = 14;
 // Deferred ordinary definitions, in reverse target order.
 extern "C" void DbgScene_DrawTexturedQuad(PaletteSet *set, ResCtrl *r, int idx)
 {
-    TexPalEntry *e;
+    TEXDescriptor *e;
     float x;
     float y;
     float w;
@@ -853,8 +884,8 @@ extern "C" void DbgScene_DrawTexturedQuad(PaletteSet *set, ResCtrl *r, int idx)
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
     GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
-    e = (TexPalEntry *)TEXGetPaletteEntry(set->pal, idx);
-    if (e->ci != 0) {
+    e = TEXGetPaletteEntry(set->pal, idx);
+    if (e->clut != 0) {
         int k;
         for (k = 0; k < 16; k++) {
             if (set->color == g_dbgPaletteColors[k]) {
@@ -886,7 +917,7 @@ extern "C" void DbgScene_DrawTexturedQuad(PaletteSet *set, ResCtrl *r, int idx)
 
 Particle::Particle()
 {
-    AnimState_New(anim, 0);
+    AnimState_New((struct AnimState *)anim, 0);
     Particle_Reset(this, 0);
     handle = 0;
 }
@@ -1026,19 +1057,19 @@ clHidaka_test01::~clHidaka_test01()
 unsigned char clHidaka_test02::Update()
 {
     clHidaka_test02 *self = this;
-    DbgScene03_TplTest_PollInput(self);
+    self->PollInput();
     switch (self->state) {
     case 0:
-        DbgScene03_TplTest_SelectStage(self);
+        self->SelectStage();
         break;
     case 1:
-        DbgScene03_TplTest_UpdateCamera(self);
+        self->UpdateCamera();
         break;
     }
     return 0;
 }
 
-extern "C" void DbgScene03_TplTest_PollInput(clHidaka_test02 *self)
+void clHidaka_test02::PollInput()
 {
     InputPlayer *pad;
     float x;
@@ -1053,21 +1084,21 @@ extern "C" void DbgScene03_TplTest_PollInput(clHidaka_test02 *self)
     float vn;
     float vp;
 
-    self->quit = 0;
-    self->next = 0;
-    self->save = 0;
-    self->inc = 0;
-    self->dec = 0;
-    self->b11 = 0;
-    self->b12 = 0;
-    self->b13 = 0;
-    self->b14 = 0;
-    self->yawP = 0.0f;
-    self->yawN = 0.0f;
-    self->pitchP = 0.0f;
-    self->pitchN = 0.0f;
-    self->zoomP = 0.0f;
-    self->zoomN = 0.0f;
+    this->quit = 0;
+    this->next = 0;
+    this->save = 0;
+    this->inc = 0;
+    this->dec = 0;
+    this->b11 = 0;
+    this->b12 = 0;
+    this->b13 = 0;
+    this->b14 = 0;
+    this->yawP = 0.0f;
+    this->yawN = 0.0f;
+    this->pitchP = 0.0f;
+    this->pitchN = 0.0f;
+    this->zoomP = 0.0f;
+    this->zoomN = 0.0f;
     pad = Pad0();
     x = ((InputAxes *)pad)->StickX();
     y = ((InputAxes *)pad)->StickY();
@@ -1106,294 +1137,292 @@ extern "C" void DbgScene03_TplTest_PollInput(clHidaka_test02 *self)
     }
     if (useZ) {
         if (pad->IsPressed(INPUT_STEER_MINUS) == 1) {
-            self->b13 = 1;
+            this->b13 = 1;
         }
         if (pad->IsPressed(INPUT_STEER_PLUS) == 1) {
-            self->b14 = 1;
+            this->b14 = 1;
         }
-        self->zoomP = vn;
-        self->zoomN = vp;
+        this->zoomP = vn;
+        this->zoomN = vp;
     } else if (useY) {
         if (pad->IsPressed(INPUT_STEER_MINUS) == 1) {
-            self->b11 = 1;
+            this->b11 = 1;
         }
         if (pad->IsPressed(INPUT_STEER_PLUS) == 1) {
-            self->b12 = 1;
+            this->b12 = 1;
         }
-        self->pitchP = vn;
-        self->pitchN = vp;
+        this->pitchP = vn;
+        this->pitchN = vp;
     } else {
         if (pad->IsPressed(INPUT_STEER_MINUS) == 1) {
-            self->inc = 1;
+            this->inc = 1;
         }
         if (pad->IsPressed(INPUT_STEER_PLUS) == 1) {
-            self->dec = 1;
+            this->dec = 1;
         }
-        self->yawP = vn;
-        self->yawN = vp;
+        this->yawP = vn;
+        this->yawN = vp;
     }
     if (pad->IsPressed(0x2000) == 1) {
         if (pad->IsHeld(INPUT_ACCEL) == 1 && pad->IsHeld(INPUT_BRAKE) == 1) {
-            self->save = 1;
+            this->save = 1;
         } else {
-            self->next = 1;
+            this->next = 1;
         }
     }
     if (pad->IsPressed(0x400) == 1) {
-        self->quit = 1;
+        this->quit = 1;
     }
 }
 
-extern "C" void DbgScene03_TplTest_SelectStage(clHidaka_test02 *self)
+void clHidaka_test02::SelectStage()
 {
-    char *str = g_tplTestStageNames;
     int row;
 
-    if (self->next) {
-        self->sel = (self->sel + 1) % 4;
+    if (this->next) {
+        this->sel = (this->sel + 1) % 4;
     }
-    if (self->inc) {
-        switch (self->sel) {
+    if (this->inc) {
+        switch (this->sel) {
         case 0:
-            self->cup = (self->cup + 8) % 9;
+            this->cup = (this->cup + 8) % 9;
             break;
         case 1:
-            self->lr = (self->lr + 1) % 2;
+            this->lr = (this->lr + 1) % 2;
             break;
         case 2:
-            self->rev = (self->rev + 1) % 2;
+            this->rev = (this->rev + 1) % 2;
             break;
         case 3:
-            self->variant = (self->variant + 3) % 4;
+            this->variant = (this->variant + 3) % 4;
             break;
         }
-    } else if (self->dec) {
-        switch (self->sel) {
+    } else if (this->dec) {
+        switch (this->sel) {
         case 0:
-            self->cup = (self->cup + 10) % 9;
+            this->cup = (this->cup + 10) % 9;
             break;
         case 1:
-            self->lr = (self->lr + 3) % 2;
+            this->lr = (this->lr + 3) % 2;
             break;
         case 2:
-            self->rev = (self->rev + 3) % 2;
+            this->rev = (this->rev + 3) % 2;
             break;
         case 3:
-            self->variant = (self->variant + 5) % 4;
+            this->variant = (this->variant + 5) % 4;
             break;
         }
     }
     row = 0;
-    OverlayText(2, 0, row++, STR(0x60C));
-    OverlayText(2, 0, self->sel + 1, ">>");
-    switch (self->cup) {
+    OverlayText(2, 0, row++, "[select]");
+    OverlayText(2, 0, this->sel + 1, ">>");
+    switch (this->cup) {
     case 0:
-        OverlayText(2, 2, row++, STR(0x618));
+        OverlayText(2, 2, row++, "stage:TEST");
         break;
     case CUP_MR:
-        OverlayText(2, 2, row++, STR(0x624));
+        OverlayText(2, 2, row++, "stage:MR_HIGHWAY");
         break;
     case CUP_DK:
-        OverlayText(2, 2, row++, STR(0x638));
+        OverlayText(2, 2, row++, "stage:DK_JUNGLE");
         break;
     case CUP_WC:
-        OverlayText(2, 2, row++, STR(0x648));
+        OverlayText(2, 2, row++, "stage:WC_DCITY");
         break;
     case CUP_PC:
-        OverlayText(2, 2, row++, STR(0x658));
+        OverlayText(2, 2, row++, "stage:PC_LAND");
         break;
     case CUP_KP:
-        OverlayText(2, 2, row++, STR(0x668));
+        OverlayText(2, 2, row++, "stage:KP_CASTLE");
         break;
     case CUP_RB:
-        OverlayText(2, 2, row++, STR(0x678));
+        OverlayText(2, 2, row++, "stage:RB_ROAD");
         break;
     case CUP_YI:
-        OverlayText(2, 2, row++, STR(0x688));
+        OverlayText(2, 2, row++, "stage:YI_LAND");
         break;
     case CUP_DN:
-        OverlayText(2, 2, row++, STR(0x698));
+        OverlayText(2, 2, row++, "stage:DN_STADIUM");
         break;
     }
-    switch (self->lr) {
+    switch (this->lr) {
     case 0:
-        OverlayText(2, 2, row++, STR(0x6AC));
+        OverlayText(2, 2, row++, "type:SHORT");
         break;
     case 1:
-        OverlayText(2, 2, row++, STR(0x6B8));
+        OverlayText(2, 2, row++, "type:LONG");
         break;
     }
-    switch (self->rev) {
+    switch (this->rev) {
     case 0:
-        OverlayText(2, 2, row++, STR(0x6C4));
+        OverlayText(2, 2, row++, "direction:STRAIGHT");
         break;
     case 1:
-        OverlayText(2, 2, row++, STR(0x6D8));
+        OverlayText(2, 2, row++, "direction:REVERSE");
         break;
     }
-    switch (self->variant) {
+    switch (this->variant) {
     case 0:
-        OverlayText(2, 2, row, STR(0x6EC));
+        OverlayText(2, 2, row, "timezone:DAYTIME");
         break;
     case 1:
-        OverlayText(2, 2, row, STR(0x700));
+        OverlayText(2, 2, row, "timezone:EVENING");
         break;
     case 2:
-        OverlayText(2, 2, row, STR(0x714));
+        OverlayText(2, 2, row, "timezone:NIGHT");
         break;
     case 3:
-        OverlayText(2, 2, row, STR(0x724));
+        OverlayText(2, 2, row, "timezone:MIDNIGHT");
         break;
     }
-    if (self->quit) {
-        self->state = 1;
-        self->inited = 0;
+    if (this->quit) {
+        this->state = 1;
+        this->inited = 0;
     }
 }
 
-extern "C" void DbgScene03_TplTest_UpdateCamera(clHidaka_test02 *self)
+void clHidaka_test02::UpdateCamera()
 {
-    char *str = g_tplTestStageNames;
     int row;
 
-    if (self->inited == 0) {
-        g_cupId = self->cup;
-        g_longRoundFlag = self->lr;
-        SetReverseRoundFlag(self->rev);
-        g_courseVariantIdx = self->variant;
-        self->env = new CourseEnvironment;
-        self->scene = new clCamera(GetKartModelNameEntry(0, -1)->full);
-        GetStartPosition(0, &self->pos.x, &self->pos.y, &self->pos.z);
-        self->pos.y += 20.0f;
-        self->yaw = 0.017453289f * GetCourseStartYaw();
-        self->pitch = 0.0f;
-        self->dist = 100.0f;
-        OrbitOffset(&self->target, self, self->dist);
-        Vec3_Add_DestFirst(&self->target, &self->pos, &self->target);
-        self->obj = new clNormal3D(g_itemDescriptorTable[14].model, 1);
-        self->mode = 0;
-        Vec3_Copy(&self->c, &self->target);
-        Vec3_Copy(&self->a, &self->pos);
-        Vec3_Copy(&self->b, &self->pos);
-        SoundDriver_GetOrCreate(GetCourseBgmEntry());
-        self->inited = 1;
+    if (this->inited == 0) {
+        g_cupId = this->cup;
+        g_longRoundFlag = this->lr;
+        SetReverseRoundFlag(this->rev);
+        g_courseVariantIdx = this->variant;
+        this->env = new CourseEnvironment;
+        this->scene = new clCamera(GetKartModelNameEntry(0, -1)->full);
+        GetStartPosition(0, &this->pos.x, &this->pos.y, &this->pos.z);
+        this->pos.y += 20.0f;
+        this->yaw = 0.017453289f * GetCourseStartYaw();
+        this->pitch = 0.0f;
+        this->dist = 100.0f;
+        OrbitOffset(&this->target, this, this->dist);
+        Vec3_Add_DestFirst(&this->target, &this->pos, &this->target);
+        this->obj = new clNormal3D(g_itemDescriptorTable[14].model, 1);
+        this->mode = 0;
+        Vec3_Copy(&this->c, &this->target);
+        Vec3_Copy(&this->a, &this->pos);
+        Vec3_Copy(&this->b, &this->pos);
+        clItemBoxManager_GetOrCreate(GetCourseBgmEntry());
+        this->inited = 1;
     }
-    if (self->next) {
-        self->mode = (self->mode + 1) % 4;
-        if (self->mode == 2) {
-            Vec3_Copy(&self->pos, &self->a);
+    if (this->next) {
+        this->mode = (this->mode + 1) % 4;
+        if (this->mode == 2) {
+            Vec3_Copy(&this->pos, &this->a);
         }
-        if (self->mode == 3) {
-            Vec3_Copy(&self->pos, &self->b);
+        if (this->mode == 3) {
+            Vec3_Copy(&this->pos, &this->b);
         }
-        self->yaw = Vec3_HorizontalYawTo(&self->pos, &self->target);
-        self->pitch = Vec3_PitchTo(&self->pos, &self->target);
-        self->dist = Vec3_DistanceSqrt(&self->pos, &self->target);
+        this->yaw = Vec3_HorizontalYawTo(&this->pos, &this->target);
+        this->pitch = Vec3_PitchTo(&this->pos, &this->target);
+        this->dist = Vec3_DistanceSqrt(&this->pos, &this->target);
     }
-    switch (self->mode) {
+    switch (this->mode) {
     case 0: {
-        int changed = TurnYawPitch(self);
-        if (0.1f < self->zoomP || 0.1f < self->zoomN) {
+        int changed = TurnYawPitch(this);
+        if (0.1f < this->zoomP || 0.1f < this->zoomN) {
             Vec3 v;
-            OrbitOffset(&v, self, 3.0f * self->zoomP);
-            Vec3_Add_DestFirst(&self->pos, &self->pos, &v);
-            OrbitOffset(&v, self, (-3.0f) * self->zoomN);
-            Vec3_Add_DestFirst(&self->pos, &self->pos, &v);
+            OrbitOffset(&v, this, 3.0f * this->zoomP);
+            Vec3_Add_DestFirst(&this->pos, &this->pos, &v);
+            OrbitOffset(&v, this, (-3.0f) * this->zoomN);
+            Vec3_Add_DestFirst(&this->pos, &this->pos, &v);
             changed = 1;
         }
         if (changed) {
             Vec3 v;
-            OrbitOffset(&v, self, self->dist);
-            Vec3_Add_DestFirst(&self->target, &self->pos, &v);
-            Vec3_Copy(&self->c, &self->target);
-            Vec3_Copy(&self->a, &self->pos);
-            Vec3_Copy(&self->b, &self->pos);
+            OrbitOffset(&v, this, this->dist);
+            Vec3_Add_DestFirst(&this->target, &this->pos, &v);
+            Vec3_Copy(&this->c, &this->target);
+            Vec3_Copy(&this->a, &this->pos);
+            Vec3_Copy(&this->b, &this->pos);
         }
         break;
     }
     case 1: {
-        int changed = Zoom(self, TurnYawPitch(self));
+        int changed = Zoom(this, TurnYawPitch(this));
         if (changed) {
             Vec3 v;
-            OrbitOffset(&v, self, self->dist);
-            Vec3_Add_DestFirst(&self->target, &self->pos, &v);
-            Vec3_Copy(&self->c, &self->target);
+            OrbitOffset(&v, this, this->dist);
+            Vec3_Add_DestFirst(&this->target, &this->pos, &v);
+            Vec3_Copy(&this->c, &this->target);
         }
         break;
     }
     case 2:
     case 3: {
-        int changed = Zoom(self, TurnYawPitch(self));
+        int changed = Zoom(this, TurnYawPitch(this));
         if (changed) {
             Vec3 v;
-            OrbitOffset(&v, self, self->dist);
-            Vec3_Subtract_DestFirst(&self->pos, &self->target, &v);
-            if (self->mode == 2) {
-                Vec3_Copy(&self->a, &self->pos);
+            OrbitOffset(&v, this, this->dist);
+            Vec3_Subtract_DestFirst(&this->pos, &this->target, &v);
+            if (this->mode == 2) {
+                Vec3_Copy(&this->a, &this->pos);
             } else {
-                Vec3_Copy(&self->b, &self->pos);
+                Vec3_Copy(&this->b, &this->pos);
             }
         }
         break;
     }
     case 4: {
-        LerpPos(self, self->b, self->a);
-        self->t += 0.008333334f;
-        if (1.0f < self->t) {
-            self->mode = self->savedMode;
-            Vec3_Copy(&self->pos, &self->saved);
+        LerpPos(this, this->b, this->a);
+        this->t += 0.008333334f;
+        if (1.0f < this->t) {
+            this->mode = this->savedMode;
+            Vec3_Copy(&this->pos, &this->saved);
         }
         break;
     }
     }
-    if (self->mode != 4 && self->save) {
-        self->savedMode = self->mode;
-        Vec3_Copy(&self->saved, &self->pos);
-        self->mode = 4;
-        self->t = 0.0f;
+    if (this->mode != 4 && this->save) {
+        this->savedMode = this->mode;
+        Vec3_Copy(&this->saved, &this->pos);
+        this->mode = 4;
+        this->t = 0.0f;
     }
     row = 0;
-    OverlayText(2, 0, row++, STR(0x574));
-    switch (self->mode) {
+    OverlayText(2, 0, row++, "[viewer]");
+    switch (this->mode) {
     case 0:
-        OverlayText(2, 0, row++, STR(0x580));
+        OverlayText(2, 0, row++, "move all");
         break;
     case 1:
-        OverlayText(2, 0, row++, STR(0x58C));
+        OverlayText(2, 0, row++, "move target_pos");
         break;
     case 2:
-        OverlayText(2, 0, row++, STR(0x59C));
+        OverlayText(2, 0, row++, "move start_pos");
         break;
     case 3:
-        OverlayText(2, 0, row++, STR(0x5AC));
+        OverlayText(2, 0, row++, "move end_pos");
         break;
     case 4:
         OverlayText(2, 0, row++, "test");
         break;
     }
     row++;
-    OverlayText(2, 0, row++, STR(0x5BC), self->c.x, self->c.y, self->c.z);
-    OverlayText(2, 0, row++, STR(0x5D0), self->a.x, self->a.y, self->a.z);
-    OverlayText(2, 0, row, STR(0x5E4), self->b.x, self->b.y, self->b.z);
+    OverlayText(2, 0, row++, "target:%f, %f, %f", this->c.x, this->c.y, this->c.z);
+    OverlayText(2, 0, row++, " start:%f, %f, %f", this->a.x, this->a.y, this->a.z);
+    OverlayText(2, 0, row, "   end:%f, %f, %f", this->b.x, this->b.y, this->b.z);
     if (Pad0()->IsPressed(0x800)) {
-        DebugPrintf(STR(0x5F8), self->c.x, self->c.z, self->a.x, self->a.z);
+        DebugPrintf("\t%f, %f, %f, %f\n\n", this->c.x, this->c.z, this->a.x, this->a.z);
     }
-    CObj_LoadIntoGX(self->scene, &self->pos);
-    CObj_ApplyViewport(self->scene, &self->target);
-    SetCourseScene3D(self->scene);
+    CObj_LoadIntoGX(this->scene, &this->pos);
+    CObj_ApplyViewport(this->scene, &this->target);
+    SetCourseScene3D(this->scene);
     clItemBoxManager_Update(ItemBoxMan());
-    self->env->UpdateAndCullZones_Timed();
-    if (self->quit) {
+    this->env->UpdateAndCullZones_Timed();
+    if (this->quit) {
         delete g_itemBoxManager;
         g_itemBoxManager = 0;
-        delete self->env;
-        self->env = 0;
-        delete self->scene;
-        self->scene = 0;
-        Object_DtorWithGXSync(self->obj, 1);
-        self->obj = 0;
-        self->state = 0;
-        self->inited = 0;
+        delete this->env;
+        this->env = 0;
+        delete this->scene;
+        this->scene = 0;
+        Object_DtorWithGXSync(this->obj, 1);
+        this->obj = 0;
+        this->state = 0;
+        this->inited = 0;
     }
 }
 
@@ -1451,8 +1480,8 @@ void clHidaka_test03::Draw()
 {
     float pos[4][2];
     float uv[4][2];
-    TexPalEntry *e0;
-    TexPalEntry *e1;
+    TEXDescriptor *e0;
+    TEXDescriptor *e1;
     float hw;
     float hh;
     int i;
@@ -1499,14 +1528,14 @@ void clHidaka_test03::Draw()
     GXSetVtxDesc(GX_VA_TEX1, GX_DIRECT);
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX1, GX_TEX_ST, GX_F32, 0);
     set = &g_dbgAkabeiPalette;
-    e0 = (TexPalEntry *)TEXGetPaletteEntry(set->pal, 0);
-    e1 = (TexPalEntry *)TEXGetPaletteEntry(g_dbgAkabeiPalette.pal, 1);
+    e0 = TEXGetPaletteEntry(set->pal, 0);
+    e1 = TEXGetPaletteEntry(g_dbgAkabeiPalette.pal, 1);
     GXLoadTexObj(g_dbgAkabeiPalette.rgb, GX_TEXMAP0);
-    if (e0->ci != 0) {
+    if (e0->clut != 0) {
         GXLoadTlut(set->ci, 0);
     }
     GXLoadTexObj(set->rgb + 0x20, GX_TEXMAP1);
-    if (e1->ci != 0) {
+    if (e1->clut != 0) {
         GXLoadTlut(set->ci + 0xC, 1);
     }
     hw = e0->tex->width / 2.0f;
@@ -1640,7 +1669,7 @@ unsigned char clHidaka_test08::Update()
         return 1;
     }
     if (!self->view) {
-        JointTable t = g_jointBrowserTable;
+        JointTable t = { { { "movie old", 0, 0 }, { "movie all", 1, -1 }, { "movie cut0", 1, 0 }, { "movie cut1", 1, 1 }, { "movie cut2", 1, 2 }, { "movie cut3", 1, 3 }, { "movie cut4", 1, 4 }, { "movie cut5", 1, 5 }, { "movie cut6", 1, 6 }, { "movie cut7", 1, 7 }, { "movie cut8", 1, 8 }, { "movie cut9", 1, 9 }, { "movie cut10", 1, 10 }, { "movie cut11", 1, 11 }, { "movie cut12", 1, 12 }, { "movie cut13", 1, 13 }, { "movie cut14", 1, 14 }, { "movie cut15", 1, 15 }, { "movie cut16", 1, 16 }, { "movie cut17", 1, 17 }, { "movie cut18", 1, 18 }, { "movie cut19", 1, 19 }, { "movie cut20", 1, 20 }, { "logo nintendo", 2, 0 }, { "logo bng1", 2, 1 }, { "logo namco", 2, 2 }, { "logo bng2", 2, 3 }, { "namcam old", 3, 0 }, { "namcam new", 4, 0 }, { "play 07 short", 5, 0 }, { "play 08 short", 5, 1 }, { "play 07 long", 5, 2 }, { "play 08 long", 5, 3 }, { "how to play", 6, 0 } } };
 
         if (pad->IsPressed(2)) {
             self->sel++;
@@ -1960,3 +1989,24 @@ clHidaka::~clHidaka()
 {
     if (sub != 0) delete sub;
 }
+
+/* The debug menu's scene list: constructor and label of each row. The
+ * labels are numbered from 00 and the constructors' names from 01, so each
+ * constructor is named after the next row's scene (names from before the
+ * list was read; not renamed here). */
+DbgMenuEntry g_dbgSceneEntries[14] = {
+    { (DbgSceneCtor)DbgScene01_SprMng2Test_Ctor, "00:Spr Viewer" },
+    { (DbgSceneCtor)DbgScene02_MapViewer_Ctor, "01:SprMng2 Test" },
+    { (DbgSceneCtor)DbgScene03_TplTest_Ctor, "02:Map Viewer" },
+    { (DbgSceneCtor)DbgScene04_AnmTest_Ctor, "03:TPL Test" },
+    { (DbgSceneCtor)DbgScene05_TplTest2_Ctor, "04:Anm Test" },
+    { (DbgSceneCtor)DbgScene06_SprMng2Test_Ctor, "05:TPL Test2" },
+    { (DbgSceneCtor)DbgScene07_ScrEffTest_Ctor, "06:SprMng2 Test" },
+    { (DbgSceneCtor)DbgScene08_AtrTest_Ctor, "07:ScrEff Test" },
+    { (DbgSceneCtor)DbgScene09_Flash_Ctor, "08:Atr Test" },
+    { (DbgSceneCtor)DbgScene10_TtlTest_Ctor, "09:Flash" },
+    { (DbgSceneCtor)DbgScene11_Empty_Ctor, "10:---" },
+    { (DbgSceneCtor)DbgScene12_PrzTest_Ctor, "11:Ttl Test" },
+    { (DbgSceneCtor)DbgScene13_PrxTest2_Ctor, "12:Prz Test" },
+    { (DbgSceneCtor)TestMenuRaceStart_Ctor, "13:Prx Test2" }
+};

@@ -5,26 +5,17 @@
 
 extern "C" {
 #include "sysdolphin/baselib/jobj.h"
-void *Alloc(unsigned long);
-void MemoryManager_TimedFree(void *);
-HSD_JObj *ResolveJointByName(void *, const char *);
+#include "game/MemoryManager_Alloc.h"
+#include "game/clNormal3D.h"
 HSD_JObj *HSD_JObjAlloc();
-void HSD_JObjSetFlags(HSD_JObj *, unsigned int);
-void HSD_JObjSetFlagsAll(HSD_JObj *, unsigned int);
-void HSD_JObjClearFlagsAll(HSD_JObj *, unsigned int);
-void HSD_JObjSetupMatrixSub(HSD_JObj *);
-void HSD_JObjSetMtxDirtySub(HSD_JObj *);
 void HSD_JObjReqAnim(HSD_JObj *, float);
-void HSD_JObjDispAll(HSD_JObj *, int, int, int);
 void HSD_JObjDestroy(HSD_JObj *);
 void PSMTXCopy(const float (*)[4], float (*)[4]);
 void __assert(const char *, int, const char *);
 void DebugPrintf(const char *, ...);
 int strcmp(const char *, const char *);
-extern const char lbl_806DBDE4[7], lbl_806DBDEC[5], lbl_806DBDF4[4];
-extern const float lbl_806DBDE0, lbl_806DBE00;
 void HSD_JObjAnim(HSD_JObj *);
-extern int g_cupId;
+#include "game/clGame.h"
 }
 
 extern "C++" {
@@ -38,7 +29,7 @@ static inline JointTransform *Transform(HSD_JObj *j) {
     return (JointTransform *)&j->rotate;
 }
 static inline unsigned char NeedsMatrix(HSD_JObj *j) {
-    if (!j) __assert(lbl_806DBDE4, 0x25D, lbl_806DBDEC);
+    if (!j) __assert("jobj.h", 0x25D, "jobj");
     unsigned int flags = j->flags;
     unsigned char result = 0;
     if (!(flags & 0x800000) && (flags & 0x40)) result = 1;
@@ -48,13 +39,13 @@ static inline void DirtyMatrix(HSD_JObj *j) {
     if (j && !NeedsMatrix(j)) HSD_JObjSetMtxDirtySub(j);
 }
 static inline float (*Matrix(HSD_JObj *j))[4] {
-    if (!j) __assert(lbl_806DBDE4, 0x47C, lbl_806DBDEC);
+    if (!j) __assert("jobj.h", 0x47C, "jobj");
     if (j && NeedsMatrix(j)) HSD_JObjSetupMatrixSub(j);
     return Transform(j)->matrix;
 }
 static inline void SetMatrix(HSD_JObj *j, float (*m)[4]) {
-    if (!j) __assert(lbl_806DBDE4, 0x495, lbl_806DBDEC);
-    if (!m) __assert(lbl_806DBDE4, 0x496, lbl_806DBDF4);
+    if (!j) __assert("jobj.h", 0x495, "jobj");
+    if (!m) __assert("jobj.h", 0x496, "mtx");
     PSMTXCopy(m, Transform(j)->matrix);
     j->flags |= (JOBJ_USER_DEFINED_MTX | JOBJ_MTX_INDEPEND_PARNT | JOBJ_MTX_INDEPEND_SRT);
     DirtyMatrix(j);
@@ -107,21 +98,12 @@ struct clMapAnimHSD : clMapAnimBase {
     virtual void Update() { HSD_JObjAnim(joint); }
     virtual void Draw() {}
     clMapAnimHSD(HSD_JObj *j) : clMapAnimBase(j) {
-        HSD_JObjReqAnim(joint, lbl_806DBDE0);
+        HSD_JObjReqAnim(joint, 0.0f);
     }
 };
 /* One bucket of the map animation manager: the animations of a group. */
 typedef std::vector<clMapAnimBase *> TaskBucket;
 #define CLMAPANIMMANAGER_BUCKETS TaskBucket
 #include "game/types/clMapAnimManager.h"
-struct TrackGroup {
-    const char *name;
-    const TrackBinding *tracks;
-    const ChildBinding *children;
-    const char *const *animated;
-};
-extern "C" {
-void MapAnim_AddInstances(clMapAnimManager *, const ChildBinding *, int, void *);
-int MapAnim_LoadGroup(clMapAnimManager *, const char *, int, void *, const TrackGroup *);
-}
+#include "game/types/TrackGroup.h"
 #endif

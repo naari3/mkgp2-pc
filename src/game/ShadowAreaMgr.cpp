@@ -9,6 +9,7 @@
  * list and vtables.
  */
 #include "game/ShadowAreaMgr_private.h"
+#include "game/miyazakishare/DListUtil.h"
 #include "libc/stddef.h"
 
 #include "game/Debug.h"
@@ -17,24 +18,11 @@ ShadowAreaEntry::ShadowAreaEntry() : valid(0)
 {
 }
 
-static inline float ShadowArea_Sqrt(float x)
-{
-    volatile float result;
-
-    if (x > 0.0f) {
-        double g = __frsqrte(x);
-        g = 0.5 * g * (3.0 - x * (g * g));
-        g = 0.5 * g * (3.0 - x * (g * g));
-        g = 0.5 * g * (3.0 - x * (g * g));
-        result = (float)(x * g);
-        return result;
-    }
-    return x;
-}
+#include "game/MathInline.h"
 
 inline void Vec3f::Normalize()
 {
-    float len = ShadowArea_Sqrt(Dot(*this));
+    float len = MathInline_sqrtf(Dot(*this));
     if (len <= 0.0f) {
         z = 0.0f;
         y = 0.0f;
@@ -126,7 +114,6 @@ extern "C" int ShadowAreaMgr_QueryPoint(const ShadowAreaMgr *self, float x, floa
     return 0;
 }
 
-#pragma use_lmw_stmw on
 int clShadowManager::BuildFromArchive(void *archive)
 {
     u8 buf[0x120];
@@ -146,7 +133,7 @@ int clShadowManager::BuildFromArchive(void *archive)
         while (node != 0) {
             it = DObjGetPObj(node);
             while (it != 0) {
-                if (DList_GetPObjWorldQuads(root, it, buf) == 1) {
+                if (DList_GetPObjWorldQuads(root, it, (struct DListQuad *)buf) == 1) {
                     (&entries[count])->ComputeEdgeNormals((ShadowAreaSrc *)buf);
                     it = PObjNext(it);
                     count++;
@@ -162,7 +149,6 @@ int clShadowManager::BuildFromArchive(void *archive)
     return count;
 }
 
-#pragma use_lmw_stmw reset
 
 clShadowManager::clShadowManager(void *archive)
 {

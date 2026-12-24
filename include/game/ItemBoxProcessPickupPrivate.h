@@ -2,16 +2,12 @@
 #define GAME_ITEMBOXPROCESSPICKUPPRIVATE_H
 
 #include "game/mapeffect/WeatherSystem.h"
+#include "game/StrPcbDevice.h"
 #include "game/types/ItemSelect.h"
 extern int g_gameMode, g_itemChoiceMode;
-extern unsigned char g_isCommHost;
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
 extern int g_multiItemByCount[13][3];
-extern int KartMovement_GetCurrentItemId(void *);
-extern unsigned char KartMovement_EquipItem(void *, int);
-extern unsigned char Input_IsItemButtonPressed(int buttons);
-extern void *StrPcb_GetInstance(void);
-extern void StrPcb_ClearStatusBits(void *, int);
-extern void StrPcb_SetStatusBits(void *, int, int);
+#include "game/KartItem.h"
+#include "game/clGame.h"
 #endif

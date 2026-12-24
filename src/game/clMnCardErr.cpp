@@ -5,16 +5,15 @@
  */
 
 #include "game/types/clMnCardClasses.h"
+#include "game/TextRenderer_Draw.h"
 #include "game/types/PlayerData.h"
 
 #include "game/types/FlowController.h"
 
 extern "C" {
-extern int g_cardErrorCode;
-extern int g_cardErrorAction;
+int g_cardErrorCode;
+int g_cardErrorAction;
 
-void *TextRenderer_GetInstance(void);
-void TextRenderer_Draw(void *a, TextManager *tm, int mode);
 }
 
 clMnCardErr::clMnCardErr(int id) : clMnTaskInterface(id) {

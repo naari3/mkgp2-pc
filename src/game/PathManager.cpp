@@ -2,11 +2,12 @@
  * 0x8003B314..0x8003D2FC. Most of it is still written as C functions on the
  * class layout; the constructor at the end is the class member. */
 extern "C" {
+#define PATHMANAGER_OWNER
+#include "game/PathManager.h"
 #include "game/types/PathSlot.h"
 #include "game/types/clCarObject.h"
 #include "game/GameIds.h"
 #include "game/PathManager_UpdateAllPrivate.h"
-#include "game/types/PathParticipant.h"
 #include "game/types/PathCursor.h"
 #include "game/types/PathEntry.h"
 #include "game/types/PathManager.h"
@@ -93,13 +94,13 @@ unsigned char g_playDemoActive;
  *    body; b loop`).
  */
 
-extern void *Path_GetWaypointPtr(void *self, int waypointIndex);
+extern Waypoint *Path_GetWaypointPtr(PathCursor *path, int index);
 
-void *Path_LookupCheckpointOffset(void *self, int kartIndex, int offsetDelta) {
+void *Path_LookupCheckpointOffset(PathManager *self, int kartIndex, int offsetDelta) {
     int iv;
     int total;
 
-    if (PathManager_HasPathLoaded(self) == 0) {
+    if (PathManager_HasPathLoaded(&self->cursor) == 0) {
         return 0;
     }
     if (kartIndex < 0) {
@@ -115,26 +116,26 @@ void *Path_LookupCheckpointOffset(void *self, int kartIndex, int offsetDelta) {
     }
     if (offsetDelta >= 0) {
         for (;;) {
-            total = Path_GetTotalCount(self);
+            total = Path_GetTotalCount(&self->cursor);
             if (iv < total) break;
-            total = Path_GetTotalCount(self);
+            total = Path_GetTotalCount(&self->cursor);
             iv -= total;
         }
     } else {
         for (;;) {
             if (iv >= 0) break;
-            total = Path_GetTotalCount(self);
+            total = Path_GetTotalCount(&self->cursor);
             iv += total;
         }
     }
-    return Path_GetWaypointPtr(self, iv);
+    return Path_GetWaypointPtr(&self->cursor, iv);
 }
 
-void *Path_LookupMaxProgressOffset(void *self, int kartIndex, int offsetDelta) {
+void *Path_LookupMaxProgressOffset(PathManager *self, int kartIndex, int offsetDelta) {
     int iv;
     int total;
 
-    if (PathManager_HasPathLoaded(self) == 0) {
+    if (PathManager_HasPathLoaded(&self->cursor) == 0) {
         return 0;
     }
     if (kartIndex < 0) {
@@ -150,23 +151,23 @@ void *Path_LookupMaxProgressOffset(void *self, int kartIndex, int offsetDelta) {
     }
     if (offsetDelta >= 0) {
         for (;;) {
-            total = Path_GetTotalCount(self);
+            total = Path_GetTotalCount(&self->cursor);
             if (iv < total) break;
-            total = Path_GetTotalCount(self);
+            total = Path_GetTotalCount(&self->cursor);
             iv -= total;
         }
     } else {
         for (;;) {
             if (iv >= 0) break;
-            total = Path_GetTotalCount(self);
+            total = Path_GetTotalCount(&self->cursor);
             iv += total;
         }
     }
-    return Path_GetWaypointPtr(self, iv);
+    return Path_GetWaypointPtr(&self->cursor, iv);
 }
 
-void *PathManager_GetEntrySubStruct(void *self, int kartIndex) {
-    if (PathManager_HasPathLoaded(self) == 0) {
+PathEntry *PathManager_GetEntrySubStruct(PathManager *self, int kartIndex) {
+    if (PathManager_HasPathLoaded(&self->cursor) == 0) {
         return 0;
     }
     if (kartIndex < 0) {
@@ -175,7 +176,7 @@ void *PathManager_GetEntrySubStruct(void *self, int kartIndex) {
     if (kartIndex >= 8) {
         return 0;
     }
-    return (char *)self + kartIndex * 0x98 + 0x10;
+    return &self->entries[kartIndex];
 }
 
 /*
@@ -191,7 +192,7 @@ void *PathManager_GetEntrySubStruct(void *self, int kartIndex) {
  * (same pattern as AI_GetYaw.c, GetCourseSectionType.c).
  */
 
-extern int KartItem_GetOrAssignId(void *kartItem);
+extern int KartItem_GetOrAssignId(struct KartDriver *kart);
 
 void PathManager_RefreshFinishPositions(PathManager *self) {
     int playerIdx;
@@ -251,7 +252,7 @@ static inline void UpdateRankFeedback(UpdateManager *self, PathEntry *own)
                 /* Original compares with this slot's rank before measuring otherIndex. */
                 if (slot->entries[0].rank == feedbackEntry->rank-1) {
                     float distance;
-                    if (!PathManager_HasPathLoaded(self)) distance = (-1.0f);
+                    if (!PathManager_HasPathLoaded(&self->cursor)) distance = (-1.0f);
                     else {
                         distance = ParticipantDistance(slot, (UpdateManager *)((char *)self + otherIndex*0x98));
                     }
@@ -278,7 +279,7 @@ int PathManager_UpdateAll(UpdateManager *self)
     float u[3], t;
 
     finish = GetFinishLineSegment();
-    if (!PathManager_HasPathLoaded(self)) return -1;
+    if (!PathManager_HasPathLoaded(&self->cursor)) return -1;
     if (g_gameMode == GAMEMODE_VS) {
         for (count = 0, displaySlot = self; count < 8; count++, displaySlot = (UpdateManager *)((char *)displaySlot + 0x98)) {
             own = &displaySlot->entries[0];
@@ -373,8 +374,8 @@ int PathManager_UpdateAll(UpdateManager *self)
             }
         } else NORMAL();
         if (node >= 0) {
-            if (node <= 5 && Path_GetTotalCount(self)-1 <= e->progress)
-                e->progress = node + Path_GetTotalCount(self);
+            if (node <= 5 && Path_GetTotalCount(&self->cursor)-1 <= e->progress)
+                e->progress = node + Path_GetTotalCount(&self->cursor);
             else if (node < 50 || e->progress > 10 || e->crossedEnd != 0)
                 e->progress = node;
             if (e->maxProgress < e->progress && e->progress < e->maxProgress+10)
@@ -389,15 +390,15 @@ int PathManager_UpdateAll(UpdateManager *self)
         e = &self->entries[i];
         if (e->node >= 0 && e->node != e->maxNode) {
             if (e->maxNode < e->node && e->node-e->maxNode < 5) e->maxNode = e->node;
-            else if (Path_GetTotalCount(self)-5 < e->maxNode && e->node < 5) e->maxNode = e->node;
-            if (e->lap < 10 && Path_GetTotalCount(self)-10 < e->maxNode && e->maxNode < Path_GetTotalCount(self)-5)
+            else if (Path_GetTotalCount(&self->cursor)-5 < e->maxNode && e->node < 5) e->maxNode = e->node;
+            if (e->lap < 10 && Path_GetTotalCount(&self->cursor)-10 < e->maxNode && e->maxNode < Path_GetTotalCount(&self->cursor)-5)
                 e->crossedEnd = 1;
         }
         if (0.0f == g_raceTimeRemaining || e->node < 0 || e->lap >= 10) continue;
         crossed = 0;
         if (g_gameMode == GAMEMODE_VS && !g_isCommHost) {
             if (e->lap != CommBroadcast_GetKartLap(e->kart->raceSlot)) crossed = 1;
-        } else if (e->maxProgress > Path_GetTotalCount(self)-10 && e->crossedEnd == 1) {
+        } else if (e->maxProgress > Path_GetTotalCount(&self->cursor)-10 && e->crossedEnd == 1) {
             if (Math_Segment2DIntersect(e->previous[0], e->previous[2], *e->px, *e->pz, finish[0], finish[2], finish[3], finish[5], &t, u) == 1) crossed = 1;
         }
         if (crossed) {
@@ -516,7 +517,7 @@ int PathManager_UpdateAll(UpdateManager *self)
 extern int abs(int x);
 
 /* 0x8003CDD8: progress of kart a minus kart b, in path nodes. */
-int Race_CompareKartProgress(PathParticipant *karts, int a, int b)
+int Race_CompareKartProgress(PathManager *self, int a, int b)
 {
     int lapA;
     int lapB;
@@ -526,10 +527,10 @@ int Race_CompareKartProgress(PathParticipant *karts, int a, int b)
     if (a == b) {
         return -1;
     }
-    lapA = karts[a].lap + 1;
-    nodeA = karts[a].node;
-    lapB = karts[b].lap + 1;
-    nodeB = karts[b].node;
+    lapA = self->entries[a].lap + 1;
+    nodeA = self->entries[a].node;
+    lapB = self->entries[b].lap + 1;
+    nodeB = self->entries[b].node;
     if (lapA == 0) {
         lapA = 0;
         nodeA = 0;
@@ -538,19 +539,19 @@ int Race_CompareKartProgress(PathParticipant *karts, int a, int b)
         lapB = 0;
         nodeB = 0;
     }
-    if (karts[a].segment > Path_GetTotalCount(karts) - 10 && nodeA < 10) {
-        nodeA += Path_GetTotalCount(karts);
+    if (self->entries[a].maxProgress > Path_GetTotalCount(&self->cursor) - 10 && nodeA < 10) {
+        nodeA += Path_GetTotalCount(&self->cursor);
     }
-    if (karts[b].segment > Path_GetTotalCount(karts) - 10 && nodeB < 10) {
-        nodeB += Path_GetTotalCount(karts);
+    if (self->entries[b].maxProgress > Path_GetTotalCount(&self->cursor) - 10 && nodeB < 10) {
+        nodeB += Path_GetTotalCount(&self->cursor);
     }
-    return abs(nodeA + lapA * Path_GetTotalCount(karts)) - abs(nodeB + lapB * Path_GetTotalCount(karts));
+    return abs(nodeA + lapA * Path_GetTotalCount(&self->cursor)) - abs(nodeB + lapB * Path_GetTotalCount(&self->cursor));
 }
 
 /* 0x8003CEE4: forget the path node of kart `kart` (0..7). */
 void Path_ResetCursorForKart(PathManager *self, int kart)
 {
-    if (PathManager_HasPathLoaded(self) && kart >= 0 && kart < 8) {
+    if (PathManager_HasPathLoaded(&self->cursor) && kart >= 0 && kart < 8) {
         self->entries[kart].node = -1;
     }
 }
@@ -559,13 +560,13 @@ void Path_ResetCursorForKart(PathManager *self, int kart)
  * (first free one when slot == -1) for a car and reset its progress.
  * The free-slot search is a plain loop; mwcc fully unrolls it. */
 
-void KartItem_SetParticipantIndex(void *kart, int slot);
+#include "game/KartItem.h"
 
 int PathManager::RegisterCarObject(float *px, float *py, float *pz, void *obj, void *kart, int slot)
 {
     PathEntry *e;
 
-    if (PathManager_HasPathLoaded(this) == 0) {
+    if (PathManager_HasPathLoaded(&cursor) == 0) {
         return -1;
     }
     if (slot == -1) {
@@ -596,7 +597,7 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, void *obj, v
     e->unused44 = 0;
     e->crossedEnd = 1;
     e->progress = 0;
-    e->maxProgress = Path_GetTotalCount(this);
+    e->maxProgress = Path_GetTotalCount(&cursor);
     e->lap = -1;
     e->rank = -1;
     e->unused5C = -1;
@@ -612,7 +613,7 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, void *obj, v
         e->lapTimes[i] = 0.0f;
     }
     if (kart != 0) {
-        KartItem_SetParticipantIndex(kart, slot);
+        KartItem_SetParticipantIndex((struct KartDriver *)kart, slot); /* kart comes in as a void * (FPfPfPfPvPvi) */
     }
     return slot;
 }

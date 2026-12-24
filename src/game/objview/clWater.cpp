@@ -14,6 +14,7 @@
  * emits the class names, RTTI, base list and vtable.
  */
 #include "game/miyazakishare/DListUtil.h"
+#include "game/types/HSD_JObj.h"
 #include "game/GameIds.h"
 #include "game/types/clWater.h"
 #include "game/types/clNormal3D.h"
@@ -23,19 +24,15 @@ struct HSD_JObj;
 
 extern "C" {
 void DebugPrintf(const char *fmt, ...);
-HSD_JObj *Archive_GetRootJObj(clNormal3D *model);
-HSD_JObj *ResolveJointByName(clNormal3D *model, const char *name);
+#include "game/clNormal3D.h"
 void JObjTree_GetBounds(HSD_JObj *jobj, Vec3 *min, Vec3 *max);
 void Vec3_Subtract(Vec3 *a, Vec3 *b, Vec3 *out);
 float Vec3_Magnitude(Vec3 *v);
 void HSD_JObjClearFlags(HSD_JObj *jobj, unsigned int flags);
-unsigned char Cull_SphereVisible(Vec3 *pos, float radius);
+#include "game/Cull_SphereInFrustum.h"
 void HSD_JObjDispAll(HSD_JObj *jobj, void *a, int b, int c);
-unsigned char IsRaceStarted(void);
-float (*KartDriver_GetKartRootMtx(void *kart))[4];
-extern struct KartDriver *g_playerRenderObj;
-extern unsigned int g_cupId;
-extern int g_longRoundFlag;
+#include "game/clGame.h"
+float (*KartDriver_GetKartRootMtx(struct KartDriver *kart))[4];
 }
 
 /* One joint of a water model and its texture scroll. */
@@ -89,7 +86,7 @@ struct WaterItem {
             pos.z = 0.5f * (min.z + max.z);
             Vec3_Subtract(&max, &pos, &min);
             radius = Vec3_Magnitude(&min);
-            HSD_JObjClearFlags(jobj, 0x10);
+            HSD_JObjClearFlags(jobj, JOBJ_HIDDEN);
         }
     }
     ~WaterItem() {

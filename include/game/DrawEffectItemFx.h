@@ -11,10 +11,10 @@ struct Vec;
 extern "C" {
 #endif
 
-void Effect_Res76_MatrixSource_Init(void);
-void Effect_TwoChild_Res8F_Update(unsigned char *self);
-void VfxEffect_UpdateChildSpinMatrix_Helper(void *e, struct Mtx34 *m);
-void VfxEffect_UpdateTwoChildSpinAndSound_Helper(void *, struct Vec *, float, float);
+void Effect_Res76_MatrixSource_Init(struct DrawEffect *);
+void Effect_TwoChild_Res8F_Update(struct DrawEffect *);
+void VfxEffect_UpdateChildSpinMatrix_Helper(struct DrawEffect *e, struct Mtx34 *m);
+void VfxEffect_UpdateTwoChildSpinAndSound_Helper(struct DrawEffect *, struct Vec *, float, float);
 
 #ifdef __cplusplus
 }

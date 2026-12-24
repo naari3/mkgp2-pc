@@ -6,11 +6,15 @@
 
 struct SceneModel;
 
+struct LObjList;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void LObjList_ApplyForCObj(void *);
+/* LObjList::ApplyForCObj under its symbol name, for the callers that keep
+ * it (clCSSceneAttract, clFlowKart_Init.c). */
+int LObjList_ApplyForCObj(struct LObjList *self);
 
 #ifdef __cplusplus
 }

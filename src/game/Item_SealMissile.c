@@ -1,4 +1,6 @@
 #include "game/voice/RaceVoice.h"
+#include "game/JointByName.h"
+#include "game/types/HSD_JObj.h"
 #include "game/GameIds.h"
 #include "game/DrawEffectAccess.h"
 #include "game/types/ItemObject.h"
@@ -11,9 +13,6 @@
 #include "game/ItemTracker.h"
 #include "game/clGame.h"
 
-typedef struct JointNames {
-    char n[3][0x40];
-} JointNames;
 
 /* .rodata 0x803307E8..0x80330D10, after the shared speed table. */
 static const Vec sRenderOffset59 = { 0.0f, 0.0f, 0.0f };
@@ -22,19 +21,19 @@ static const Vec sRenderOffset = { 0.0f, 0.0f, 0.0f };
 static const Vec sRenderRotation = { 3.141592f, 2.0943947f, -0.5235987f };
 static const Vec sClampOffset59 = { 0.0f, 1.0f, -6.0f };
 static const Vec sClampOffset = { 0.0f, 3.0f, -9.0f };
-static const JointNames sCenterJoints = { { "item_center_aka_joint", "item_center_midori_joint", "item_center_ao_joint" } };
 
 extern void Mtx44_GetTranslation_ColMajor(Vec *out, float m[4][4]);
 #ifdef __MWERKS__
-extern void Mtx44_TransformVec3(void *out, float m[4][4], Vec v);
+extern void Mtx44_TransformVec3(struct Vec *out, float m[4][4], Vec v);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_TransformVec3(void *, float m[4][4], Vec *);
-static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
+extern void Mtx44_TransformVec3(struct Vec *, float m[4][4], Vec *);
+static inline void Mtx44_TransformVec3_ByValue(struct Vec *out, float m[4][4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
 #endif
-extern void SpriteSlot_SetAnimFrameAndApplyScale(void *slot, int frame, float scale);
-extern void SpriteSlot_SetScale(void *slot, float scale);
+struct SpriteSlot;
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float scale);
+extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float scale);
 #ifdef __MWERKS__
 extern void Vec3_Lerp(void *dst, Vec a, Vec b, float t);
 #else
@@ -43,13 +42,12 @@ extern void Vec3_Lerp(void *, Vec *, Vec *, float);
 static inline void Vec3_Lerp_ByValue(void *dst, Vec a, Vec b, float t) { Vec3_Lerp(dst, &a, &b, t); }
 #define Vec3_Lerp Vec3_Lerp_ByValue
 #endif
-extern float Vec3_HorizontalYawTo(void *a, void *b);
-extern float Vec3_PitchTo(void *a, void *b);
+extern float Vec3_HorizontalYawTo(struct Vec *a, struct Vec *b);
+extern float Vec3_PitchTo(struct Vec *a, struct Vec *b);
 extern float AngleStepTowards_Shortest(float cur, float target, float step);
-extern void JointByName_GetWorldPosition(Vec *out, void *slot, const char *name);
-extern void SpriteSlot_SetJointVisibilityByName(void *slot, const char *name, int a, int b);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int enabled);
-extern float Vec3_DistanceSqrt(void *a, void *b);
+extern void SpriteSlot_SetJointVisibilityByName(struct SpriteSlot *slot, const char *name, int a, int b);
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int enabled);
+extern float Vec3_DistanceSqrt(struct Vec *a, struct Vec *b);
 extern float Mtx44_GetYawOfPosZ(float m[4][4]);
 extern float FAbs_FloatAsDouble(float x);
 #include "game/ItemObjectManager.h"
@@ -75,23 +73,16 @@ extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec *);
 static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
 #define Mtx44_Translate Mtx44_Translate_ByValue
 #endif
-extern void SpriteSlot_TickAnim(void *slot);
+extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
 extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
 extern int SoundMgr_CountActiveSEInstances(int se);
 extern void SoundMgr_PlaySE_Positional(int se, Vec pos, int ch);
-#ifdef __MWERKS__
 extern void SoundMgr_PlaySE_WithChannel(int se, Vec pos, int ch);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SoundMgr_PlaySE_WithChannel(int, Vec *, int);
-static inline void SoundMgr_PlaySE_WithChannel_ByValue(int se, Vec pos, int ch) { SoundMgr_PlaySE_WithChannel(se, &pos, ch); }
-#define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByValue
-#endif
 extern float KartFxParam_GetConst1p5(void *kart);
 extern void Item_DecayVelocityScalar(ItemObject *self, float k);
 
 extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *offset, unsigned int timer, float a, float b);
+extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *offset, unsigned int timer, float a, float b);
 
 static void Item_SealMissile_OrbitBack(ItemObject *self, SealMissileWork *w)
 {
@@ -190,8 +181,8 @@ void Item_SealMissile_ClampOn(ItemObject *self, SealMissileWork *w)
             self->sprite.animated = 1;
         }
         for (i = 0; i < 3; i++) {
-            JointNames names = sCenterJoints;
-            JointByName_GetWorldPosition(&pts[i], &self->sprite, names.n[i]);
+            char names[3][0x40] = { "item_center_aka_joint", "item_center_midori_joint", "item_center_ao_joint" };
+            JointByName_GetWorldPosition(&pts[i], &self->sprite, names[i]);
             pts[i].y = pts[i].y - 3.0f * self->scale;
         }
         GetSpawnPosition(&fwd, 0.0f, 0.0f, -1.0f);
@@ -201,7 +192,7 @@ void Item_SealMissile_ClampOn(ItemObject *self, SealMissileWork *w)
         Vec3_Copy(&self->position, &target);
         switch (self->subStep) {
         case 0:
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_null2_joint", 0x10, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_null2_joint", JOBJ_HIDDEN, 1);
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
             self->sprite.flags = 4;
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
@@ -352,7 +343,7 @@ void Item_SealMissile_ClampOn(ItemObject *self, SealMissileWork *w)
             Vec2_RotateY(&self->velocity, &self->velocity, self->rotation.y);
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 4, 0.0f);
             SpriteSlot_SetScale(&self->sprite, 1.0f);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_null2_joint", 0x10, 0);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_null2_joint", JOBJ_HIDDEN, 0);
             w->timers[0] = 10;
             Vec3_Subtract_DestFirst(&w->anchor, &self->position, &rootPos);
             Vec3_Copy(&w->motion, &self->velocity);
@@ -439,7 +430,7 @@ void Item_SealMissile_ClampOn59(ItemObject *self, SealMissileWork *w)
         Vec3_Copy(&self->position, &target);
         switch (self->subStep) {
         case 0:
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_kase_joint", 0x10, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_kase_joint", JOBJ_HIDDEN, 1);
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
             SpriteSlot_SetScale(&self->sprite, 1.0f);
             w->timers[0] = 1200;
@@ -541,7 +532,7 @@ void Item_SealMissile_ClampOn59(ItemObject *self, SealMissileWork *w)
             Vec2_RotateY(&self->velocity, &self->velocity, self->rotation.y);
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 4, 0.0f);
             SpriteSlot_SetScale(&self->sprite, 1.0f);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_kase_joint", 0x10, 0);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_kase_joint", JOBJ_HIDDEN, 0);
             w->timers[0] = 10;
             Vec3_Subtract_DestFirst(&w->anchor, &self->position, &rootPos);
             Vec3_Copy(&w->motion, &self->velocity);
@@ -649,20 +640,22 @@ void Item_SealMissile_BounceSettle(ItemObject *self, SealMissileWork *w)
 }
 
 extern void Item_RenderCharacterScaledFromJoint12(ItemObject *self, Vec a, Vec b, int flag, float s);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
+struct Vec;
+extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, struct Vec *pos);
 extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
 extern void Item_HomingScanAndSteer(ItemObject *self, void *yaw, int flag);
 extern float Vec3_ToPitch(void *v);
 extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void ItemHit_Dispatch(void *self, int kind, void *pos, void *kart);
+struct KartDriver;
+extern void ItemHit_Dispatch(struct ItemObject *self, int kind, struct Vec *pos, struct KartDriver *kart);
 extern float Vec3_ToYaw(void *v);
 #ifdef __MWERKS__
-extern void Item_ComputeYawRelativeApproach(void *vel, void *target, Vec pos, Vec v);
+extern void Item_ComputeYawRelativeApproach(struct Vec *vel, struct KartDriver *target, Vec pos, Vec v);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_ComputeYawRelativeApproach(void *, void *, Vec *, Vec *);
-static inline void Item_ComputeYawRelativeApproach_ByValue(void *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
+extern void Item_ComputeYawRelativeApproach(struct Vec *, struct KartDriver *, Vec *, Vec *);
+static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
 #define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
 #endif
 extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
@@ -867,19 +860,19 @@ void Item_SealMissile_Flight(ItemObject *self, SealMissileWork *w)
     }
 }
 
-extern void SpriteSlot_InitNonLoop(void *slot, int animId);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
 extern void Item_SealMissile_Flight(ItemObject *self, SealMissileWork *w);
 extern void Item_SealMissile_ClampOn59(ItemObject *self, SealMissileWork *w);
 extern void Item_SealMissile_ClampOn(ItemObject *self, SealMissileWork *w);
 extern void Item_SealMissile_BounceSettle(ItemObject *self, SealMissileWork *w);
 extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, void *offset, unsigned int timer, float a, float b);
+extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *offset, unsigned int timer, float a, float b);
 extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 #ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif

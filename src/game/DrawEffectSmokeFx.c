@@ -91,7 +91,6 @@ static inline float ChildLineScale(float inverseLength, float offset,
 
 
 
-typedef struct RingPair { float value[2]; } RingPair;
 
 
 
@@ -374,7 +373,7 @@ void Effect_CompoundRing_PlaceChildren(DrawEffect *effect, void *source,
         RingVec scales = { { 0.8f, 0.6f, 0.4f } };
         RingVec offsets = { { 0.0f, 0.5235987f, 0.87266445f } };
         Vec slotPosition;
-        RingPair signs = { { -1.0f, 1.0f } };
+        float signs[2] = { -1.0f, 1.0f };
         ring = (DrawEffectLinks *)&effect->target;
         Vec3_Copy(&effect->pos, &translation);
         effect->rot.y = angle;
@@ -385,11 +384,11 @@ void Effect_CompoundRing_PlaceChildren(DrawEffect *effect, void *source,
             if (ring->children[i]) {
                 switch (ring->flags[0]) {
                 case 0:
-                    orientation = BuildOrientationFromYaw((ring->param[0] - offsets.value[i % 3]) * (tilt = signs.value[i / 3]) + effect->rot.y);
+                    orientation = BuildOrientationFromYaw((ring->param[0] - offsets.value[i % 3]) * (tilt = signs[i / 3]) + effect->rot.y);
                     tilt *= 0.17453289f * (float)sin(2.0f * orientation);
                     break;
                 case 1:
-                    orientation = BuildOrientationFromYaw((1.570796f * (tilt = signs.value[i / 3]) + effect->rot.y) - 1.5f * offsets.value[i % 3]);
+                    orientation = BuildOrientationFromYaw((1.570796f * (tilt = signs[i / 3]) + effect->rot.y) - 1.5f * offsets.value[i % 3]);
                     tilt *= 0.17453289f * (float)sin(2.0f * orientation);
                     break;
                 }
@@ -833,7 +832,7 @@ void DrawEffect_KartWheel_TripleChildSpawn(DrawEffect *self)
     switch (self->state) {
     case 0:
         for (i = 0; i < 3; i++) {
-            work->children[i] = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
+            work->children[i] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
             if (work->children[i] != 0) {
                 if (i == 0) {
                     VfxSlot_BindResourceEx(&work->children[i]->slot, 0x55, 0);

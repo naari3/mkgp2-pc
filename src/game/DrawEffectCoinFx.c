@@ -26,6 +26,7 @@ extern void DrawEffect_NoopUpdate(DrawEffect *self);
 
 /* The definitions take the position by address (see the wrappers below). */
 #include "game/Item.h"
+#include "game/SoundMgr_SE.h"
 static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float a, float b, float c) { return Item_ProbeForwardGroundPitch(&pos, a, b, c); }
 static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float a, float b, float c) { return Item_ProbeLateralGroundPitch(&pos, a, b, c); }
 
@@ -42,20 +43,19 @@ static inline void Mtx44_TransformVec3_ByValue(Vec *out, float m[4][4], Vec v) {
 
 static inline void VfxSlot_SetPositionFromVec_ByValue(void *slot, Vec pos) { VfxSlot_SetPositionFromVec(slot, &pos); }
 
-extern unsigned char lbl_806CF310[6], lbl_806CF318[6];
+/* Effect_SpinBurst_Update picks one of the first four resource ids at
+ * random (.sdata 0x806CF310..0x806CF320). */
+unsigned char g_spinBurstResIdsA[6] = { 0x3F, 0x40, 0x41, 0x42, 0x43, 0 };
+unsigned char g_spinBurstResIdsB[6] = { 0x44, 0x45, 0x46, 0x47, 0x48, 0 };
 
 
 
 
 
 
-extern int SoundMgr_CountActiveSEInstances(int sound);
 
-extern void SoundMgr_PlaySE_Positional(int id, Vec pos, int a);
 
-extern void SoundMgr_PlaySE_WithChannel(int sound, Vec position, int channel);
 
-void SoundMgr_StopSE_OrSpecial(int id, int handle);
 
 
 
@@ -67,7 +67,7 @@ static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec
 extern void Effect_SparkSpray_PlaceChildren(DrawEffect *effect, const Vec *position, float scale, float alpha);
 static inline void Effect_SparkSpray_PlaceChildren_ByValue(DrawEffect *effect, Vec position, float scale, float alpha) { Effect_SparkSpray_PlaceChildren(effect, &position, scale, alpha); }
 
-extern void Effect_SparkSprayCompound_Update(DrawEffect *effect);
+extern void Effect_SparkSprayCompound_Update(struct DrawEffect *);
 
 
 
@@ -666,8 +666,8 @@ void Effect_SpinBurst_Update(DrawEffect *effect) {
     switch (effect->state) {
     case 0:
         switch (effect->variant) {
-        case 0x3D: VfxSlot_BindResourceEx(&effect->slot, lbl_806CF310[Rand_RangeIntMax(4)], 0); break;
-        case 0x3F: VfxSlot_BindResourceEx(&effect->slot, lbl_806CF318[Rand_RangeIntMax(4)], 0); break;
+        case 0x3D: VfxSlot_BindResourceEx(&effect->slot, g_spinBurstResIdsA[Rand_RangeIntMax(4)], 0); break;
+        case 0x3F: VfxSlot_BindResourceEx(&effect->slot, g_spinBurstResIdsB[Rand_RangeIntMax(4)], 0); break;
         }
         effect->rot.z = 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f);
         effect->param[0] = 0.017453289f * Rand_RangeFloat((-20.0f), 20.0f);

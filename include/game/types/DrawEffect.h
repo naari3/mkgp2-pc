@@ -6,6 +6,8 @@
 
 struct KartDriver;
 struct AnimState;
+struct ItemObject;
+struct DebrisResponder;
 
 /* An effect: one entry of the DrawEffect pool (0x200 entries of 0x1CC
  * bytes at g_drawEffectSlots, DrawEffectPool.h). The callback runs once a
@@ -13,10 +15,12 @@ struct AnimState;
  * members from 0x120 on mean what each callback makes of them; the names
  * are the common use. */
 typedef struct DrawEffect DrawEffect;
+/* The per-frame update an entry runs (DrawEffect_SpawnDirect). */
+typedef void (*DrawEffectCallback)(DrawEffect *);
 struct DrawEffect {
     /* 0x000 */ signed char active;
     /* 0x001 */ unsigned char pad_001[0x3];
-    /* 0x004 */ void *callback;  /* void (*)(DrawEffect *) */
+    /* 0x004 */ DrawEffectCallback callback;
     /* 0x008 */ int type;        /* index into the spawn table, g_drawEffectTypeCallbacks */
     /* 0x00C */ unsigned char pad_00C[0x4];
     /* 0x010 */ int variant;     /* which joint / colour / part */
@@ -35,6 +39,8 @@ struct DrawEffect {
     /* 0x0CA */ unsigned char pad_0CA[0x2];
     /* 0x0CC */ union {
         unsigned char *target;  /* object the effect follows */
+        struct ItemObject *item;  /* item the effect follows (hit and homing effects) */
+        struct DebrisResponder *responder;  /* item-box debris (DebrisArray_Update) */
         struct AnimState *animations[2];
     };
     /* 0x0D4 */ unsigned char pad_0D4[0x8];

@@ -1,4 +1,7 @@
 #include "game/types/reg_args.h"
+#include "game/clItemBoxManager.h"
+#include "game/LapBanner.h"
+#include "game/RaceContext.h"
 #ifndef GAME_SCENE_80163EF4_PRIVATE_H
 #define GAME_SCENE_80163EF4_PRIVATE_H
 
@@ -14,40 +17,35 @@ extern "C" {
 extern int g_raceFrameCounterLo2digits, g_finalRacePosition, g_raceResultCode;
 extern unsigned char g_raceEnded, g_rendererGateFlag, g_finalLapBannerShown, g_lapChangePending;
 extern float g_raceTimeRemaining, g_bestLapTime, g_totalRaceTime;
-extern void *g_weatherSystem;
 extern const float g_attractFadeFrames;
 extern const Vec demoZero1, demoZero2;
 extern Vec g_playDemoEye, g_playDemoInterest;
 int BattleRoulette_TickAndGetCounter();
-void *GetRaceContextPtr();
-void ItemObjectManager_PerFrameUpdate(void *);
-float CalcSoundDirection(void *, void *, float *, int);
-int KartMovement_GetCurrentItemId(void *);
+#include "game/clGame.h"
+struct KartDriver;
+float CalcSoundDirection(struct KartDriver *, struct PathManager *, float *, int);
+int KartMovement_GetCurrentItemId(struct KartDriver *);
 unsigned char IsRaceStarted();
-void CarObject_FrameUpdate(void *, int);
-void ItemBox_ProcessPickup(void *, void *, int, int, int, float);
-void RankingMgr_UpdatePositions(void *);
-Checkpoint163 *Path_LookupCheckpointOffset(void *, int, int);
-unsigned char JObj_IsForwardDotBelowThreshold(void *, Vec *, Vec *);
+#include "game/car.h"
+#include "game/ItemSelect.h"
+#include "game/ThinkBoxCreate.h"
+Checkpoint163 *Path_LookupCheckpointOffset(struct PathManager *path, int, int);
+unsigned char JObj_IsForwardDotBelowThreshold(struct KartDriver *, Vec *, Vec *);
 void Jyugemu_ReverseFlag_SetState(void *, int);
 void CollisionMgr_Update(void *);
-void PathManager_UpdateAll(void *);
+void PathManager_UpdateAll(struct PathManager *);
 void Jyugemu_Flag_Tick(void *);
 void Jyugemu_ReverseFlag_Tick(void *);
-void LapBannerScene_UpdateAndDriveAnim(void *);
-void TransitionEffect_Tick(void *);
-void CoinJumpFlasher_SetArmed(void *, int);
+#include "game/TransitionEffect.h"
+#include "game/ISESlot.h"
 
 int GetKartSlotCharId(int);
 void RaceResult_StoreLatest(int, int, float, float);
 int RaceResult_InsertSortedRank(int, int, float, float);
-void SetRaceResultLatestPtr(REG_ARGS1(void *p));
-void CObj_SetMode(clCamera *, int);
+#include "game/CObjLineBuffer.h"
 void Jyugemu_Flag_SetKartDriver(void *, void *);
-void KartMovement_ResetOnGoal(void *);
-void KartMovement_ResetOnTimeout(void *);
-void LapBannerScene_TriggerBannerAnim(void *);
-void clItemBoxManager_Update(void *);
+void KartMovement_ResetOnGoal(struct KartDriver *);
+void KartMovement_ResetOnTimeout(struct KartDriver *);
 void CoinSystem_TimedUpdate();
 float Saturate_Double(float, float, float);
 }

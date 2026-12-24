@@ -1,3 +1,7 @@
+/* The counters' destructors are inline here: the unit writes weak tables
+ * for clCounterInterface and clFloatCounter, which the linker drops; their
+ * names stay at the end of .rodata (0x803F1048). */
+#define CLCOUNTERS_INLINE_DTORS
 #include "game/types/bitfields.h"
 #include "game/TextRenderer_Draw.h"
 /*
@@ -17,7 +21,6 @@
 
 #include "game/types/Vec2.h"
 
-#include "game/types/AlertPanelName.h"
 #include "game/types/PcbLinkSlot.h"
 
 #include "game/types/KartDriver.h"
@@ -25,8 +28,6 @@
 
 
 extern "C" {
-/* The last two strings of this unit's .rodata, two counter class names, are
- * still autodata (rodata_803F1048.c): this unit does not emit them. */
 unsigned short *wcsncpy(unsigned short *dst, const unsigned short *src, unsigned long n);
 int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
 void SpriteHandle_Destroy(int sprite);
@@ -60,7 +61,6 @@ const char *g_alertPanelRomanNames[13] = {
 }
 
 static const Vec2 sOffsets[4] = { { 0.0f, 0.0f }, { -74.0f, -14.0f }, { -54.0f, -10.0f }, { 44.0f, -10.0f } };
-static const AlertPanelName sNoName = { { (int)0xFFFF0000, 0, 0 } };
 static const Vec2 sBase = { 320.0f, 118.0f };
 
 #include "game/types/SpriteBox.h"
@@ -192,7 +192,7 @@ void clRubStar::Refresh() {
     KartDriver *k;
     int i;
     for (i = 0; i < 6; i++) {
-        k = GetKartSlotKartVariant(i);
+        k = RaceSlot_GetDriverPtr(i);
         if (k && TestFlag(k, 0x800000000000ULL) == 1) {
             found = 1;
             break;
@@ -212,7 +212,6 @@ void clRubStar::Refresh() {
         int slot;
         unsigned char local;
         const char *tex;
-        AlertPanelName name;
         kart = k;
         active = 1;
         hold = 0;
@@ -229,11 +228,11 @@ void clRubStar::Refresh() {
             int chr = kart->chara;
             tex = isJapanese() == 0 ? g_alertPanelKanaNames[chr] : g_alertPanelRomanNames[chr];
         }
-        name = sNoName;
+        unsigned short name[6] = { 0xFFFF, 0, 0, 0, 0, 0 };
         if (local) {
             PcbLinkSlot *p = PcbSlot_GetByIndex(slot);
             if (p->hdr.bytes.status.cardUse) {
-                wcsncpy((unsigned short *)&name, p->info.name, 0xC);
+                wcsncpy(name, p->info.name, 0xC);
             }
         }
         sprites[0]->SetResource(0x14AB);
@@ -242,8 +241,8 @@ void clRubStar::Refresh() {
         } else {
             sprites[1]->SetResource(0x1ECD);
         }
-        if (*(unsigned short *)&name != 0xFFFF) {
-            TexMgr_SetTextureW(text, (unsigned short *)&name);
+        if (name[0] != 0xFFFF) {
+            TexMgr_SetTextureW(text, name);
         } else {
             TexMgr_SetTexture(text, tex);
         }

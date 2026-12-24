@@ -51,11 +51,11 @@ extern clPathNode *g_miyazakiPathHead, *g_miyazakiPathCurrent;
 extern Vec3f g_miyazakiViewerEye, g_miyazakiViewerDir;
 extern bool g_miyazakiViewerDrawNormals;
 extern unsigned char g_miyazakiViewerMenuShown, g_dbgMenuActive;
-void *GetInputManager();
-clInputInterface *InputMgr_GetPlayer(void *, int);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 unsigned char MiyazakiConsole_AddPathNode();
-void HSD_CObjSetEyePosition(void *, const Vec3f *);
-void HSD_CObjSetInterest(void *, const Vec3f *);
+#include "sysdolphin/baselib/cobj.h"
 }
 
 static inline void MapDebugRemoveNode(clPathNode *node) {

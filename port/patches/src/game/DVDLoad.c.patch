@@ -1,6 +1,6 @@
 --- a/src/game/DVDLoad.c
 +++ b/src/game/DVDLoad.c
-@@ -46,6 +46,7 @@ int DVDLoad_AsyncStart(DVDLoadCallback stage, DVDLoadCallback done, void *arg)
+@@ -48,6 +48,7 @@ int DVDLoad_AsyncStart(DVDLoadCallback stage, DVDLoadCallback done, void *arg)
      return 1;
  }
  

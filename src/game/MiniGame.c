@@ -9,6 +9,8 @@
  * factory's jump table in .data), so the functions are written from the last
  * address to the first.
  */
+#define MINIGAME_OWNER
+#include "game/MiniGame.h"
 #include "game/mapeffect/WeatherSystem.h"
 #include "game/GameIds.h"
 #include "game/clsound/ClSound.h"
@@ -23,14 +25,7 @@ extern const int g_mgTimeLimit[][3][2];
 #include "game/SpriteGroupCreate.h"
 void HSD_FObjForceLinearInterp(int);
 void clEnemyParam_Release();
-struct CoinTable;
-
-
-/* A step table: (threshold, value) pairs closed by an end marker. */
-struct MiniGameStep {
-    int a;
-    int b;
-};
+#include "game/types/CoinTable.h"
 
 /* The four end markers (.sdata2 0x806D6E18..0x806D6E38). Copying one into the
  * last element of a table is not a constant initializer in this compiler, so
@@ -383,46 +378,46 @@ extern const MiniGameStep g_miniGameCoinStepsD2[7] = { { 1, 2 }, { 30, 4 }, { 40
 extern const MiniGameStep g_miniGameCoinStepsD3[7] = { { 1, 2 }, { 30, 4 }, { 40, 6 }, { 50, 8 }, { 60, 10 }, { 70, 15 }, g_miniGameStepEnd3 };
 extern const MiniGameStep g_miniGameCoinStepsD4[7] = { { 1, 2 }, { 30, 4 }, { 40, 6 }, { 50, 8 }, { 60, 10 }, { 70, 15 }, g_miniGameStepEnd3 };
 extern const MiniGameStep g_miniGameCoinStepsD5[7] = { { 1, 2 }, { 30, 4 }, { 40, 6 }, { 50, 8 }, { 60, 10 }, { 70, 15 }, g_miniGameStepEnd3 };
-struct CoinTable *g_nokoNokoCoinTables[8][3][2] = {
+union CoinTable *g_nokoNokoCoinTables[8][3][2] = {
     {
-        { (struct CoinTable *)&g_mgCoinMR[0], (struct CoinTable *)&g_mgCoinMR[1] },
-        { (struct CoinTable *)&g_mgCoinMR[2], (struct CoinTable *)&g_mgCoinMR[3] },
-        { (struct CoinTable *)&g_mgCoinMR[4], (struct CoinTable *)&g_mgCoinMR[5] },
+        { (union CoinTable *)&g_mgCoinMR[0], (union CoinTable *)&g_mgCoinMR[1] },
+        { (union CoinTable *)&g_mgCoinMR[2], (union CoinTable *)&g_mgCoinMR[3] },
+        { (union CoinTable *)&g_mgCoinMR[4], (union CoinTable *)&g_mgCoinMR[5] },
     },
     {
-        { (struct CoinTable *)&g_mgCoinDK[0], (struct CoinTable *)&g_mgCoinDK[1] },
-        { (struct CoinTable *)&g_mgCoinDK[2], (struct CoinTable *)&g_mgCoinDK[3] },
-        { (struct CoinTable *)&g_mgCoinDK[4], (struct CoinTable *)&g_mgCoinDK[5] },
+        { (union CoinTable *)&g_mgCoinDK[0], (union CoinTable *)&g_mgCoinDK[1] },
+        { (union CoinTable *)&g_mgCoinDK[2], (union CoinTable *)&g_mgCoinDK[3] },
+        { (union CoinTable *)&g_mgCoinDK[4], (union CoinTable *)&g_mgCoinDK[5] },
     },
     {
-        { (struct CoinTable *)&g_mgCoinWC[0], (struct CoinTable *)&g_mgCoinWC[1] },
-        { (struct CoinTable *)&g_mgCoinWC[2], (struct CoinTable *)&g_mgCoinWC[3] },
-        { (struct CoinTable *)&g_mgCoinWC[4], (struct CoinTable *)&g_mgCoinWC[5] },
+        { (union CoinTable *)&g_mgCoinWC[0], (union CoinTable *)&g_mgCoinWC[1] },
+        { (union CoinTable *)&g_mgCoinWC[2], (union CoinTable *)&g_mgCoinWC[3] },
+        { (union CoinTable *)&g_mgCoinWC[4], (union CoinTable *)&g_mgCoinWC[5] },
     },
     {
-        { (struct CoinTable *)&g_mgCoinPC[0], (struct CoinTable *)&g_mgCoinPC[1] },
-        { (struct CoinTable *)&g_mgCoinPC[2], (struct CoinTable *)&g_mgCoinPC[3] },
-        { (struct CoinTable *)&g_mgCoinPC[4], (struct CoinTable *)&g_mgCoinPC[5] },
+        { (union CoinTable *)&g_mgCoinPC[0], (union CoinTable *)&g_mgCoinPC[1] },
+        { (union CoinTable *)&g_mgCoinPC[2], (union CoinTable *)&g_mgCoinPC[3] },
+        { (union CoinTable *)&g_mgCoinPC[4], (union CoinTable *)&g_mgCoinPC[5] },
     },
     {
-        { (struct CoinTable *)&g_mgCoinKP_cc0h0, (struct CoinTable *)&g_mgCoinKP_cc0h1 },
-        { (struct CoinTable *)&g_mgCoinKP_cc1h0, (struct CoinTable *)&g_mgCoinKP_cc1h1 },
-        { (struct CoinTable *)&g_mgCoinKP_cc2h0, (struct CoinTable *)&g_mgCoinKP_cc2h1 },
+        { (union CoinTable *)&g_mgCoinKP_cc0h0, (union CoinTable *)&g_mgCoinKP_cc0h1 },
+        { (union CoinTable *)&g_mgCoinKP_cc1h0, (union CoinTable *)&g_mgCoinKP_cc1h1 },
+        { (union CoinTable *)&g_mgCoinKP_cc2h0, (union CoinTable *)&g_mgCoinKP_cc2h1 },
     },
     {
-        { (struct CoinTable *)&g_mgCoinRB[0], (struct CoinTable *)&g_mgCoinRB[1] },
-        { (struct CoinTable *)&g_mgCoinRB[2], (struct CoinTable *)&g_mgCoinRB[3] },
-        { (struct CoinTable *)&g_mgCoinRB[4], (struct CoinTable *)&g_mgCoinRB[5] },
+        { (union CoinTable *)&g_mgCoinRB[0], (union CoinTable *)&g_mgCoinRB[1] },
+        { (union CoinTable *)&g_mgCoinRB[2], (union CoinTable *)&g_mgCoinRB[3] },
+        { (union CoinTable *)&g_mgCoinRB[4], (union CoinTable *)&g_mgCoinRB[5] },
     },
     {
-        { (struct CoinTable *)&g_mgCoinYI[0], (struct CoinTable *)&g_mgCoinYI[1] },
-        { (struct CoinTable *)&g_mgCoinYI[2], (struct CoinTable *)&g_mgCoinYI[3] },
-        { (struct CoinTable *)&g_mgCoinYI[4], (struct CoinTable *)&g_mgCoinYI[5] },
+        { (union CoinTable *)&g_mgCoinYI[0], (union CoinTable *)&g_mgCoinYI[1] },
+        { (union CoinTable *)&g_mgCoinYI[2], (union CoinTable *)&g_mgCoinYI[3] },
+        { (union CoinTable *)&g_mgCoinYI[4], (union CoinTable *)&g_mgCoinYI[5] },
     },
     {
-        { (struct CoinTable *)&g_mgCoinDN[0], (struct CoinTable *)&g_mgCoinDN[1] },
-        { (struct CoinTable *)&g_mgCoinDN[2], (struct CoinTable *)&g_mgCoinDN[3] },
-        { (struct CoinTable *)&g_mgCoinDN[4], (struct CoinTable *)&g_mgCoinDN[5] },
+        { (union CoinTable *)&g_mgCoinDN[0], (union CoinTable *)&g_mgCoinDN[1] },
+        { (union CoinTable *)&g_mgCoinDN[2], (union CoinTable *)&g_mgCoinDN[3] },
+        { (union CoinTable *)&g_mgCoinDN[4], (union CoinTable *)&g_mgCoinDN[5] },
     },
 };
 const float *g_miniGameCourseData[8][3][2] = {
@@ -509,10 +504,10 @@ static inline int round_half(void) {
 
 static inline int CupIndex(void) {
     int cup = g_cupId;
-    if (cup >= 9) {
-        cup -= 9;
+    if (cup >= CUP_MR_CHALLENGE) {
+        cup -= CUP_MR_CHALLENGE;
     } else {
-        cup -= 1;
+        cup -= CUP_MR;
     }
     return cup;
 }
@@ -603,7 +598,7 @@ const float *MiniGame_GetCourseData(void) {
     }
 }
 
-struct CoinTable *NokoNokoChallenge_GetCoinDivisor(void) {
+union CoinTable *NokoNokoChallenge_GetCoinDivisor(void) {
     int course = course_index();
     int half = round_half();
     int cc = g_ccClass;
@@ -626,8 +621,6 @@ struct CoinTable *NokoNokoChallenge_GetCoinDivisor(void) {
  * transition and the brake-hold timer every mini-game uses. The timer's
  * literals (.sdata2 0x806D6E40..0x806D6E4C) follow the four end markers
  * above, which puts the timer in this file. */
-/* They were written in C, like the rest of the challenge code. */
-#pragma cplusplus off
 #include "game/types/c_region.h"
 C_REGION_BEGIN
 #include "game/types/PlayerData.h"
@@ -635,24 +628,25 @@ C_REGION_BEGIN
 #include "game/singleton.h"
 
 extern PlayerData g_playerData;
-extern void *g_rankLog[2];
+struct clRankLog;
+extern struct clRankLog *g_rankLog;
 
-extern unsigned char RoundCupIsCompleted(void *, int, int, int);
-extern void PlayerData_RecordCupClear(void *, int, int, int);
-extern void PlayStats_OnMissionResult_Stub(void);
-extern void Empty_NokoNokoHook(int, int, int);
+#include "game/PlayerDataCard.h"
+extern "C" void PlayerData_RecordCupClear(PlayerData *, int, int, int);
+extern "C" void PlayStats_OnMissionResult_Stub(void);
+extern "C" void Empty_NokoNokoHook(int, int, int);
 
-int NokoNokoChallenge_TransitionToResult(void) {
+int clCGame::TransitionToResult() { /* TransitionToResult__7clCGameFv */
     SetSyncTarget(0x34);
     return 0xD;
 }
 
 /* Cup number -> index within its group (cups 9+ are the second group). */
 static inline int CupIndexOf(int cup) {
-    if (cup >= 9) {
-        cup -= 9;
+    if (cup >= CUP_MR_CHALLENGE) {
+        cup -= CUP_MR_CHALLENGE;
     } else {
-        cup -= 1;
+        cup -= CUP_MR;
     }
     return cup;
 }
@@ -674,10 +668,10 @@ static inline void CheckCard(int round, int cc, int cup) {
         IsCardValid();
     }
 }
-int NokoNokoChallenge_CalcResultText(void *self, unsigned char goal, int text) {
-    void *hook = SINGLETON_INSTANCE(g_rankLog[0]);
+int clCGame::CalcResultText(unsigned char goal, int text) { /* CalcResultText__7clCGameFUci */
+    struct clRankLog *hook = SINGLETON_INSTANCE(g_rankLog);
     int result = 0;
-    int afterFinal = g_roundIndex > 3;
+    int afterFinal = g_roundIndex > 3 ? 1 : 0;
     if (goal) {
         if (CupIndexAt(&g_cupId) >= 0) {
             if (RoundCupIsCompleted(&g_playerData, g_ccClass, g_cupId, afterFinal) == 1) {
@@ -717,7 +711,7 @@ const int g_nokoNokoResultSounds[13][2] = {
     { 488, 473 } /* CHARA_MAMETCH */
 };
 
-void NokoNokoChallenge_SaveResult(void *game, int coins, unsigned int won) {
+void clCGame::SaveResult(int coins, unsigned int won) { /* SaveResult__7clCGameFiUi */
     int characterId = g_characterId;
     if (IsCardValid() == 1) {
         /* With a card, any coin counts as a win: coins > 0. */
@@ -738,14 +732,14 @@ void NokoNokoChallenge_SaveResult(void *game, int coins, unsigned int won) {
     }
 }
 
-unsigned char NokoNokoChallenge_HandleBrakeInput(struct clCGame *self, unsigned char brake) {
+unsigned char clCGame::HandleBrakeInput(bool brake) { /* HandleBrakeInput__7clCGameFb */
     if (!brake || g_ccClass == CCCLASS_150) {
-        self->brakeHoldTime = 0.0f;
+        this->brakeHoldTime = 0.0f;
         return 0;
     }
-    self->brakeHoldTime += 0.016666668f;
-    if (self->brakeHoldTime >= 4.0f) {
-        self->brakeHoldTime = 4.0f;
+    this->brakeHoldTime += 0.016666668f;
+    if (this->brakeHoldTime >= 4.0f) {
+        this->brakeHoldTime = 4.0f;
         return 1;
     }
     return 0;

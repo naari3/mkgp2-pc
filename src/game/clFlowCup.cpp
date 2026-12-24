@@ -1,11 +1,9 @@
 /* ---- clFlowCup.cpp ---- */
-#pragma push
 
 /* Figure screen: the first label of each cup (+8 for the second page). */
 extern "C" const short g_figureCupLabelIds[8] = {7842, 7843, 7844, 7845, 7846, 7847, 7848, 7849};
 
 /* sdata symbols referenced from asm */
-extern unsigned char g_allCupsComplete[1];
 /* clFlowCup extab bundle: generated from target assembly. */
 /*
  * clFlowCup::Draw    @ 0x801C7360 (0x3CC)
@@ -37,12 +35,10 @@ struct CupName {
     float xEn;
     float xJp;
 };
-#pragma pop
 
 extern "C" {
 extern CupName g_cupNames[];
-extern int g_roundIndex;
-void ReleaseResource(int);
+#include "game/SpriteHandle.h"
 
 /* === extracted from auto_clFlowCup_Draw_text === */
 /* Copy into the TU between forward decls and function bodies; */
@@ -51,7 +47,7 @@ void ReleaseResource(int);
 /* --- extern decls: branch callees (bl/b targets) --- */
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
-extern int isJapanese(void);
+#include "game/BootDispatcher.h"
 
 /* --- extern decls: sda21-referenced data --- */
 
@@ -110,22 +106,18 @@ CupName g_cupNames[9] = {
     { 0, 0, 0.0f, 0.0f },
 };
 
-extern unsigned char IsCardValid(void);
-extern void PCBComm_PackAndTriggerCardSnapshot(void);
-extern void PreloadResource(int);
-extern void SetSyncTarget(int);
-extern unsigned char PlayerData_HasReachedRound(void *data, int cc, int idx, int n);
+#include "game/SpriteGroupCreate.h"
+#include "game/PCBCheck.h"
+#include "game/clGame.h"
+extern unsigned char PlayerData_HasReachedRound(PlayerData *data, int cc, int idx, int n);
 
 
 /* === clFlowCup::Update === */
-extern void *GetInputManager(void);
-extern void *InputMgr_GetPlayer(void *mgr, int idx);
-extern void SetCourseParams(int course, int a, int b, int c);
+struct InputManager;
+extern struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 extern unsigned char PlayerData_AllCupsCleared3rd(PlayerData *data, int cc);
 
-extern unsigned int g_ccClass;
-extern signed char g_flowHintFade;
-extern unsigned char g_flowHintVariant;
 
 extern PlayerData g_playerData;
 const CupSide g_cupArrowPositions[8] = {
@@ -981,8 +973,8 @@ unsigned char clFlowCup::TickSlot(int index) {
  * open. Under -inline deferred it is generated last, so it comes first in
  * .text. */
 extern PlayerData g_playerData;
-extern "C" void SetCourseParams(int,int,int,int);
-extern "C" unsigned char RoundIsUnlocked(PlayerData *,int);
+extern "C" int SetCourseParams(int,int,int,int);
+#include "game/PlayerDataCard.h"
 /* Cup labels and their page/completion variants form blocks of eight IDs. */
 typedef enum {
     FIGURE_LABEL_CUP_FIRST = 0x1EA2,
