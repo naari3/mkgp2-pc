@@ -161,18 +161,25 @@ def run(args, name, count, drive):
             copies.all("autodrive on")
         start = time.time()
         ended = False
+        last = []
         while time.time() - start < args.limit * 12:
             time.sleep(2)
             if not copies.alive():
                 return False, "ended during or after the race\n" + crashed(copies)
             st = copies.states()
+            if drive and not ended and all(s.get("flow") == "4" for s, _ in st):
+                # (for the report when the race is over without a goal: where
+                # the karts were and what the clock said, last seen)
+                last = ["%s time %s ended %s" % (" ".join(line for line in c.send("karts")[1] if "own" in line)[:100],
+                                                  s.get("time", "?"), s.get("race_ended", "?"))
+                        for c, (s, _) in zip(copies.cs, st)]
             if not ended and all(s.get("race_ended") == "1" for s, _ in st):
                 ended = True
                 ranks = [" ".join(line for line in c.send("karts")[1] if "own" in line)[:100] for c in copies.cs]
                 say(f"{name}: race over ({time.time() - start:.0f} s): {ranks}")
             if all(s.get("flow") == "3" and s.get("scene") == "2" for s, _ in st):
                 if drive and not ended:
-                    return False, "back in the attract loop without the race having ended"
+                    return False, "back in the attract loop without the race having ended; last seen in the race: %s" % last
                 copies.cs[0].send("wait 300")
                 if not copies.alive():
                     return False, "ended in the attract loop\n" + crashed(copies)
