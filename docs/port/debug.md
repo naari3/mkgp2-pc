@@ -149,26 +149,59 @@ loads and runs).
 
 ### What the race set-up page can ask for and the game cannot do
 
-The page offers every character, kart type and item number, also the
-combinations the normal game never builds. Two of them crashed (Windows,
-2026-11-12) and are caught by the port now, each with an `OSPanic` line in
-the log:
+The page offers every stage, character, kart type and item number, also the
+combinations the normal game never builds. Those that ended the program are
+caught by the port now, each with a line in the log (`OSPanic` or `nav:`):
 
 - kart type GOLD with WALUIGI or MAMETCH: `gold_waluigi.dat` and
   `gold_mametch.dat` on the disc are copies of `gold_mario.dat` (same size,
   joints named `mario_cart_*`). `KartDriver_InitFull` looks for
   `waluigi_cart_*`, finds no joint and reads through a null pointer. The
   port gives these two the normal kart
-  (`port/patches/src/game/SetCourseParams.c.patch`).
+  (`port/patches/src/game/clGame.c.patch`).
 - an item whose number reaches the AI's hit reaction table unconverted:
-  `lbl_8049BC30` has 159 entries, the callers accept numbers up to 0x114,
-  and a number past the end read the kart tuning floats behind the table as
-  a steering action number. The port treats such a number as entry 0, no
-  reaction (`port/patches/src/game/fn_801DB800.c.patch`). The log line names
-  the item number. Not tried: which item it was is not known.
+  `g_enemyItemTable` has 159 entries, the callers accept numbers up to
+  0x114, and a number past the end read the kart tuning floats behind the
+  table as a steering action number (`SteerMgr::ApplyItemHit`, the old
+  `fn_801DF010`, called from `ApplyIncomingItem`). The port treats such a
+  number as entry 0, no reaction
+  (`port/patches/src/game/EnemyItemTable.c.patch`). The log line names the
+  item number.
+- a stage without course data: stage 00 "TEST" names no collision file (an
+  empty string), and "DN stadium" LONG at the fourth time zone names
+  `dn_stadium__long.bin`, which is not on the disc. The loader does not look
+  at the result and `Collision_RegisterSpecialFaces` reads through the null
+  pointer (address 0x28). The port does not start such a race: the normal
+  flow begins instead, with `nav: flow 4 not started, the course of stage N
+  has no data (...)` in the log (`FlowDispatcher.cpp.patch`).
+- "enemy max 00": the announcer looks up the kart at the second rank and
+  reads through the null pointer some seconds into the race
+  (`RaceVoice_TickReactionCalls`). The port answers such a lookup with an
+  entry that takes part in nothing (`voice/RaceVoice.cpp.patch`).
+- "enemy max" 06 or 07 (eight karts; the normal game has six): the player
+  starts from grid place 7 or 8. On stage 03 reverse those places lie where
+  the path's first nodes count as passed, and stage 04 LONG has no eighth
+  place at all (its table parks it at (10000, 850), off the course). The
+  kart got no path node, the course map found no kart of the player and
+  read through a null pointer (`clCrsDisp::UpdateMarkers`, address 0x24c).
+  The port puts such a kart at the path's node 0 (`PathManager.cpp.patch`);
+  the race runs and counts its laps.
+- no character set (-1), which the page shows as it finds it: the kart's
+  constructor indexes a table with -1. The port does not start the race
+  ([`menu.md`](menu.md), "Going to another flow").
 
-Both are in the arcade program itself; whether the cabinet would stop the
-same way was not tried.
+All of these are in the arcade program itself; whether the cabinet would
+stop the same way was not tried.
+
+`port/tools/setup_page_sweep.py` starts a race from the page for each line of
+a list of settings and says which copies died and where; its built-in list
+has 134 lines (every stage, both lengths, reverse, the time zones, time
+attack, every character with the gold kart, 0 to 7 opponents, eight karts on
+every course, the levels, items past the table, the page used several times
+in a run, the page after a normal play). What the list does not answer:
+"BATTLE" as game mode waits for other cabinets and never starts (alive);
+stages 09 to 16 ("Challenge") run the mini games and return by themselves.
+Results: [`census.md`](census.md) section 50.
 
 A scene started from here gets none of the state the normal flow sets up
 before it (player data, course, card).

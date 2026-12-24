@@ -2257,3 +2257,116 @@ Checks (Linux, 32-bit): `stub_diff.py` nothing lost, `anchor_census.py` 0
 missing, `arity_census.py` only the known `TornadoEffect_ApplyItemVisual_Primary`,
 `sync_smoke.py` on the no-graphics and on the full executable (solo, time
 out, linked versus). Not run: Windows.
+
+## 50. Crashes in races started from the developers' set-up page (2026-12-24)
+
+Three crash sites were on the open list since the Windows build of
+2026-11-12, all "in a race after the developers' Game set-up screen", none
+reproduced on Linux: `Collision_RegisterSpecialFaces`+65 (null + 0x28),
+`fn_801DF010` under `ApplyIncomingItem`, `clCrsDisp::UpdateMarkers`
+(null + 0x24c, on `pc_land_long`). The crash logs of that day are on the
+Windows PC (`dist\gfx-crash-20261112-18*.log`); they were read again
+together with the merge times. All three are settings the page offers and
+the normal game never uses, and all three reproduce on Linux once the
+setting is known.
+
+- `Collision_RegisterSpecialFaces` (18:11 local): a stage without course
+  data. Stage 00 "TEST" names `""` as collision file in
+  `g_courseParamTable`; `DVDOpen` fails, `CollisionFile::collision` stays
+  null, `Collision_SetGlobalData(null)`, and the next function reads
+  `grid->cells` at 0x28. The model file (`test_course_road.dat`) is on the
+  disc, which is why the load gets that far. A script over the table and the
+  disc's file list found one more row of the kind: stage 08 LONG, time zone
+  3, names `dn_stadium__long.bin` (two underscores), not on the disc.
+  Fix: `FlowDispatcher.cpp.patch` asks, where it already asks for the
+  player's character, whether the collision and model files of the chosen
+  course are named and on the disc (`DVDConvertPathToEntrynum`), and starts
+  the normal flow instead of the race when not (`nav: flow 4 not started,
+  the course of stage N has no data (...)`).
+- `fn_801DF010` (18:18 local) is `SteerMgr::ApplyItemHit` today. An item
+  number past the 159 entries of the AI's hit reaction table gave a garbage
+  steering action number, and `actions[st]` was read far past the object.
+  This is the fault PR 33 guarded ten minutes after that log
+  (`EnemyItemTable.c.patch`); the log is from the build before it. Nothing
+  to do.
+- `clCrsDisp::UpdateMarkers` (18:22 local): more than five opponents. The
+  page's "enemy max" goes to 07; the opponents take kart slots 0..n-1 and
+  the player slot n, so with 6 or 7 the player starts from grid place 7 or
+  8. `PathManager::RegisterCarObject` looks for the kart's first path node
+  with `Waypoint_FindBestAhead(this, 0, 0, 3, ...)`: the first node among
+  0..3 that the kart has not passed yet. Every course's start table has
+  eight places, but not eight usable ones:
+  - stage 03 reverse (`g_wcDcityRevStartPos`): places 7 and 8 continue the
+    grid, (30, 1070) and (-30, 1120), where the path's first nodes all count
+    as passed already;
+  - stage 04 LONG, both directions (`g_pcLandLongStartPos`,
+    `g_pcLandLongRevStartPos`): place 8 is (10000, 850), a point far off the
+    course. The developers parked it there; the course has seven places.
+
+  Such a kart keeps node -1, and -1 is also the mark of a free entry: the
+  next kart registered takes the same entry. `clCrsDisp::SetPath` then finds
+  no kart of the player, `self` stays null, and the first `UpdateMarkers`
+  reads `self->lapSegment` at 0x24c. Died on Linux (all eight stages, both
+  lengths and directions, 6 and 7 opponents tried): stage 03 reverse, both
+  lengths, with 6 or 7; stage 04 LONG forward with 7, which is the
+  `pc_land_long` of the log. Stage 04 LONG reverse with 7 did not die.
+  Fix: `PathManager.cpp.patch`. A kart that finds no node is tried on the
+  pieces before node 0 and stands at node 0 failing that (in the cases
+  above it is node 0); `OSPanic` writes a line with the entry, the place
+  and the node. The race then counts the kart: after 7000 frames with the
+  automatic driver the player was on lap 1, rank 2 (stage 03 reverse, 6 and
+  7 opponents) and on lap 0, rank 5, node 46 (stage 04 LONG, 7 opponents,
+  from the parked place; how the kart gets from there to the road was not
+  looked at).
+
+Found on the way:
+
+- With `MKGP2PC_DEBUG=1` the program of main `231c321c` died at start,
+  inside `vsprintf`. `HeapStats_DumpForTag` prints
+  `"all   %d[kb] %f[Mb] %s\n"` with the arguments `total, tag, (float)...`:
+  string and float swapped. On the console the float travels in a
+  floating-point register and the pointer in a general one, so the original
+  order prints correctly there; on the PC the pointer became half of the
+  double and the float's bits the string. `BootDispatcher.cpp.patch` passes
+  them in the format's order. (The November source had the same order but
+  took the format from a string pool by offset, and the logs of that time
+  show no such lines; since upstream writes the literal the format is used
+  as written.) Every call of `DebugPrintf` and `OSReport` in the game
+  sources was then compiled once with
+  `__attribute__((format(printf, 1, 2)))` on the two and `-Wformat`: no
+  other mismatch. Not checked that way: 28 units that declare `OSReport`
+  with another prototype, and `OverlayText`.
+- "enemy max 00" died some seconds into the race in
+  `RaceVoice_TickReactionCalls`: `RaceVoice_FindByRank(1)` is null with one
+  kart, and several places (also the `byRank[]` tables) read it unchecked.
+  `voice/RaceVoice.cpp.patch` returns at the first and fills the tables
+  with an entry that takes part in nothing.
+
+Looking for more: `port/tools/setup_page_sweep.py` (new) drives the page
+through the control port, one fresh copy per line of settings, under gdb,
+and says which copies died and in which function. Its built-in list has 134
+lines (`debug.md`, "What the race set-up page can ask for"). Before the
+fixes 8 of them died (stage 00, stage 08 LONG zone 3, enemy 00, and the five
+eight-kart rows above). It runs about ten minutes; worth running after an
+upstream sync that touches the race set-up.
+
+Rules of thumb from this one:
+
+- A crash "not reproduced on Linux" from a page that takes settings is
+  first of all a crash of some setting. Ask which settings, and when nobody
+  knows, enumerate them; one run costs seconds with the no-graphics
+  executable. The first list of 64 lines missed the eight-kart case because
+  it tried 7 opponents on one course only: cross the suspicious row with
+  every course.
+- Crash logs carry local time (+9 h here), commits and merges UTC. One of
+  the three sites was a log of the build before a fix that already existed.
+- A table of file names in the sources can be checked against the disc's
+  file list without running anything.
+
+Verified on Linux only, main `231c321c` with the patches: the built-in list
+with the no-graphics executable, 134 of 134 alive; with the full executable
+under Xvfb twelve lines before the path fix and six after it (the formerly
+dying settings among them), all alive. Not run on Windows. The Windows logs
+are explained by source reading and by the same sites dying on Linux with
+the settings named above; which settings were on the page on 2026-11-12 is
+not recorded.

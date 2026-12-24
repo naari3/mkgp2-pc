@@ -1,6 +1,6 @@
 --- a/src/game/FlowDispatcher.cpp
 +++ b/src/game/FlowDispatcher.cpp
-@@ -2,6 +2,23 @@
+@@ -2,6 +2,48 @@
  #include "game/TCPConn.h"
  #include "game/clsound/ClSound.h"
  #include "game/FlowDispatcher_private.h"
@@ -20,11 +20,36 @@
 +extern int g_ccClass;
 +extern int g_gameMode;
 +void mkgp2pc_nav_refused(int flow, int character, int ccClass);
++/* PC port: the developers' set-up page also offers courses that have no
++ * data: stage 0 ("TEST") names no collision file, and DN stadium long at
++ * the fourth time zone names one that is not on the disc. The course loader
++ * does not look at the result and Collision_RegisterSpecialFaces reads
++ * through the null pointer. Such a race is not started either. */
++void *GetCollisionFilename(void);
++void *GetCourseModelFilename(void);
++int DVDConvertPathToEntrynum(const char *);
++extern int g_cupId;
++void mkgp2pc_nav_refused_course(int flow, int cup, const char *file);
++}
++static const char *MissingCourseFile()
++{
++    const char *names[2];
++    names[0] = (const char *)GetCollisionFilename();
++    names[1] = (const char *)GetCourseModelFilename();
++    for (int i = 0; i < 2; ++i) {
++        if (names[i] == 0 || names[i][0] == 0) {
++            return i == 0 ? "(no collision file named)" : "(no model file named)";
++        }
++        if (DVDConvertPathToEntrynum(names[i]) < 0) {
++            return names[i];
++        }
++    }
++    return 0;
 +}
  
  /* .rodata 0x802E89A0..0x802E8F38: a float table, the build stamp and the
   * dispatcher's debug messages (read as offsets from sSpeedCurves, the copy of the
-@@ -82,6 +99,17 @@ extern "C" void Flow_TransitionTo(FlowDispatcher *self, int index)
+@@ -82,6 +124,24 @@ extern "C" void Flow_TransitionTo(FlowDispatcher *self, int index)
      SceneFlow_InitCleanupList();
      ++self->cleanupTag;
      SceneFlow_SetCleanupTag(self->cleanupTag);
@@ -38,11 +63,18 @@
 +            mkgp2pc_nav_refused(index, character, g_ccClass);
 +            index = 3;
 +        }
++        if (index == MKGP2PC_FLOW_RACE) {
++            const char *missing = MissingCourseFile();
++            if (missing) {
++                mkgp2pc_nav_refused_course(index, g_cupId, missing);
++                index = 3;
++            }
++        }
 +    }
      if (index == -4) {
          DebugPrintf(text + 0x42c);
          self->currentIndex = -4;
-@@ -300,6 +328,14 @@ void DrawLinkErrorOverlay();
+@@ -300,6 +360,14 @@ void DrawLinkErrorOverlay();
  void CardTaskWelcome_DrawStatus(REG_ARGS1(void *unused));
  void CreditHud_Draw(CreditHud *);
  #include "game/SpriteHandle.h"
@@ -57,7 +89,7 @@
  }
  #include "game/types/clInputInterface.h"
  extern "C" clInputInterface *InputMgr_GetPlayer(void *, unsigned int);
-@@ -309,6 +345,25 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
+@@ -309,6 +377,25 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
      const char *text = (const char *)sSpeedCurves;
      unsigned char error = 0;
      while (!error) {

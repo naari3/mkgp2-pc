@@ -694,3 +694,17 @@ Same edit on new text: `clGameBattle.cpp`, `clFlowEntry.cpp`,
 say `this`), `CoinChallenge.cpp` (the header is `game/car.h`), `clFlow.cpp`,
 `clCSScenePlayDemo.cpp`, `CollisionFile.cpp`, `Item_HigeMissile.c`,
 `BootDispatcher.cpp`, `FlowDispatcher.cpp`, `ThinkBoxCreate.cpp`.
+
+### 2026-12-24: set-up page crashes (census.md section 50)
+
+46 files in `port/patches`. New: `voice/RaceVoice.cpp` (rank lookups that
+find nobody in a race with fewer karts than ranks), `PathManager.cpp` (a
+kart that starts behind the path's first node). Larger:
+`FlowDispatcher.cpp` (no race on a course without data), `BootDispatcher.cpp`
+(`HeapStats_DumpForTag`, arguments in the order of the format).
+
+Candidate for upstream, not tried: `HeapStats_DumpForTag` with the float
+before the string in the source. Under MWCC the float goes to f1 and the
+pointer to r5 in either order, so the object code may well stay the same;
+if it does, the port's branch can go.
+
