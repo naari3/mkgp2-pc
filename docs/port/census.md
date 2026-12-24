@@ -924,6 +924,7 @@ variables only.
   the frames measured (`Frame_Begin` did not reach
   `SceneRender_DrawObjectWithLights`); races and the race intro run it
   every frame. Why, and whether the console does the same, is not checked.
+  (2026-12-24: the demo races do run it now, section 51.)
 - Reference read for the comparison: OpenGP (GPL-3, `1a6aae4`),
   `docs/architecture.md` and `runtime/gx`: it recompiles the game together
   with the SDK's GX library and emulates the graphics chip at the FIFO /
@@ -2304,3 +2305,67 @@ frame: `dump` then `step` while paused (the dump is written at the next
 retrace), then `gx_fifo.py <folder> --at X,Y`. A CMPR texture named there
 can be decoded from `mem1.bin.gz` in a few lines of Python to see what it
 is. About 8 minutes for the whole attract loop.
+
+## 51. "Kart shadows sometimes missing": not reproduced on main (2026-12-24)
+
+The entry in `open_work.md` came from observations of 2026-11-11 on
+Windows builds of that day (no shadow five seconds after the start, a dump
+with no shadow under the player's kart, no shadow pass in the demo races).
+Two changes went in after them: the shadow image kept inside 480x480
+(section 28, `__wrap_HSD_ShadowSetSize`) and the smooth sampling of copied
+images. Nobody reported a missing shadow afterwards; the Windows dump of
+2026-11-12 17:42 (16:9, night Mario course) shows a shadow under every kart
+near the player. Checked on main `231c321` (32-bit Linux, software GL under
+Xvfb):
+
+- Solo Grand Prix through the menus (Yoshi cup, round 1), three laps on the
+  automatic driver with the item button pressed every second:
+  `port/tools/shadow_watch.py` read the shadow state 901 times, about seven
+  times a second. The player's shadow model was inside the shadow image
+  every time, also while item effects were on the kart. Screenshots at 4:3
+  and at 16:9 (scale 1.5) show the shadow under the kart.
+- The three demo races of the attract loop each create the shadow object
+  (`g_raceCamera`, `tobj_shadows` set) and show shadows; the note of
+  section 28 that the demo ran no shadow pass no longer holds.
+- A frame's draw commands (`MKGP2PC_DUMP_GX=1`, `gx_fifo.py`): the image is
+  cleared, the shadow models of all karts are drawn, the image is copied
+  out; the road materials with `RENDER_SHADOW` are drawn with the image as a
+  second TEV stage, texture coordinates from the position through post
+  matrix 1.
+
+Cases in which the original game shows no shadow, so that they are not
+taken for the fault again:
+
+- A kart further than 300 units from the player's kart: `clShadow::Render`
+  (`src/game/shadow.cpp`) puts only the models within 300 units of its
+  centre into the image, and the centre is the player's kart
+  (`clCarObject::UpdateCamera`). The image is fitted round those karts, so
+  its resolution on the ground changes with how far apart they are.
+- While the kart's `ItemStateGuard` holds an item object, `UpdateCamera`
+  does not move the centre.
+- The model is moved 100000 units up, which hides the shadow
+  (`KartItem.cpp`, end of the driver's update): while item effect bit 39 is
+  set (the kart is invisible: the ghost in time attack, the item that hides
+  a kart), and for the player's kart while the view switch is on
+  (`g_finalLapCoinJumpEnabled`; button 0x400 with a coin mileage of 4000 or
+  more toggles it, `CoinJumpFlasher_Toggle`).
+- Ground that is not one of the course's road joints never receives a
+  shadow (section 34).
+
+Looked at and found in order: the wide picture (a projection set before the
+viewport is sent again when the viewport stops being the whole screen,
+`view_changed`), full speed (a frame that is not shown drops the copy and
+the draws alike), the second copy of each frame (`Frame_PostDraw_BackupBuffer`,
+640x480 into its own buffer).
+
+Not observed, but possible by construction: Aurora and `gx_shim.cpp`
+remember the address of every image copied out of the frame buffer and are
+never told when the game frees it. A texture the game later loads at such
+an address would be drawn as the old copy. Over 30000 frames of the attract
+loop (six shadow objects created and freed) no texture was loaded at an old
+address.
+
+What stays unknown is Windows with the user's settings on a current build;
+`shadow_watch.py` runs there too (it needs `MKGP2PC_CONTROL`), and a dump
+(F9) of a frame with a missing shadow would show which of the cases above
+it is.

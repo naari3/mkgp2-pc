@@ -307,3 +307,9 @@ answers with an error on that machine; on Windows it uses the read-back of
 the F9 dump), `sym` on Windows for the game's zero-initialised objects
 (they are placed by the link script; `diag.c` now takes such symbols into
 its table on both systems, which also names them in dumps).
+
+## Tools built on it
+
+- `port/tools/shadow_watch.py`: reads the kart shadow's state several times a
+  second during a race and reports the samples in which the player's kart
+  has no shadow in the shadow image (`census.md` section 51).
