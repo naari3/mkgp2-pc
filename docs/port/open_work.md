@@ -31,6 +31,7 @@ the docs page they update.
 | Network thread at boot | boot | census.md |
 | High-resolution textures, 2D and course | `MKGP2PC_HIRES`, F8 | hires_textures.md |
 | Launcher pages on Windows 11 | `mkgp2-launcher.exe` | launcher.md (Wine-verified) |
+| Races from the developers' set-up page: settings without data no longer end the program | `MKGP2PC_DEBUG`, scene list | debug.md, census.md 52 (Linux only) |
 | Vulkan back end | `MKGP2PC_BACKEND=vulkan` | census.md 36 (untested on Windows) |
 
 ## B. Open faults
@@ -40,9 +41,6 @@ Independent of each other unless the Files column repeats. Each wants a dump
 
 | Piece | What is known | Files |
 | --- | --- | --- |
-| Crash in the second race, `Collision_RegisterSpecialFaces`+65 (null + 0x28) | Windows only so far, after the developers' "Game" set-up screen; not reproduced on Linux | game data set-up; a patch under `port/patches/src/game` |
-| Crash in `fn_801DF010` via `AIItemController::ApplyIncomingItem` | same sessions as above; unexplained | same area: give both to one agent first |
-| Crash in `clCrsDisp::UpdateMarkers` (null + 0x24c) on `pc_land_long` | same sessions; unexplained | same agent |
 | Kart shadows sometimes missing | not reproduced on main 2026-12-24 (census.md 51: Linux, solo race, demo races, 4:3 and 16:9); the cases in which the game itself shows none are listed there. Needs a dump (F9) from Windows if it is seen again; `port/tools/shadow_watch.py` watches a running race | `port/gfx/gx_shim.cpp`, shadow path |
 | Thin red horizontal quads at the grid on the night Mario course | seen on Linux; whether the cabinet shows them is not known | census.md 38 family, CPU vertex writers |
 | "coins until next prize" popup | worked around by replacing the resource list at load (census.md 31); how the cabinet gets the Japanese list is not found | `port/platform/data` |

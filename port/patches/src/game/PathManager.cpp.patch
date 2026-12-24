@@ -1,0 +1,38 @@
+--- a/src/game/PathManager.cpp
++++ b/src/game/PathManager.cpp
+@@ -560,6 +560,9 @@ void Path_ResetCursorForKart(PathManager *self, int kart)
+  * The free-slot search is a plain loop; mwcc fully unrolls it. */
+ 
+ void KartItem_SetParticipantIndex(void *kart, int slot);
++#ifndef __MWERKS__
++void OSPanic(const char *file, int line, const char *msg, ...); /* PC port */
++#endif
+ 
+ int PathManager::RegisterCarObject(float *px, float *py, float *pz, void *obj, void *kart, int slot)
+ {
+@@ -583,6 +586,25 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, void *obj, v
+     e = &this->entries[slot];
+     this->bonusLap = 0;
+     e->node = Waypoint_FindBestAhead(this, 0, 0, 3, *px, *py, *pz, &e->distance);
++#ifndef __MWERKS__
++    /* PC port: the search above covers the first pieces of the path only.
++     * The normal game starts six karts; the developers' set-up page starts
++     * up to eight, and on some courses grid places 7 and 8 lie behind the
++     * path's first node. Such a kart kept node -1, which is also the mark of
++     * a free entry: the next kart took its entry, the course map found no
++     * kart of the player and read through a null pointer
++     * (clCrsDisp::UpdateMarkers). The pieces before the first node are tried
++     * as well, and failing that the kart stands at node 0. */
++    if (e->node < 0) {
++        e->node = Waypoint_FindBestAhead(this, 0, -8, -1, *px, *py, *pz, &e->distance);
++        OSPanic(__FILE__, __LINE__, "port: kart entry %d starts at (%.0f, %.0f), outside the path's first pieces; node %d used",
++                slot, *px, *pz, e->node < 0 ? 0 : e->node);
++        if (e->node < 0) {
++            e->node = 0;
++            e->distance = 0.0f;
++        }
++    }
++#endif
+     e->unused08 = 0;
+     e->px = px;
+     e->py = py;

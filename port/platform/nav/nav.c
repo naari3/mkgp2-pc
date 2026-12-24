@@ -167,3 +167,10 @@ void mkgp2pc_nav_refused(int flow, int character, int ccClass) {
   fprintf(stderr, "nav: flow %d not started, no race is set up (character %d, class %d): flow 3 instead\n", flow, character,
           ccClass);
 }
+
+/* A race was asked for on a course without data (the developers' set-up
+ * page offers some); the normal flow is started instead
+ * (src/game/FlowDispatcher.cpp patch). */
+void mkgp2pc_nav_refused_course(int flow, int cup, const char* file) {
+  fprintf(stderr, "nav: flow %d not started, the course of stage %d has no data (%s): flow 3 instead\n", flow, cup, file);
+}

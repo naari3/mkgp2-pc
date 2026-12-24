@@ -46,3 +46,20 @@
  }
  
  /* Keep this block here: a declaration behind BootDispatcher makes the
+@@ -685,7 +703,16 @@ extern "C" int HeapStats_DumpForTag(const char *tag)
+     MemoryHeap_GetStats(__OSCurrHeap, &total, &used, &count);
+     total /= 1024;
+     used /= 1024;
++#ifdef __MWERKS__
+     DebugPrintf("all   %d[kb] %f[Mb] %s\n", total, tag, (float)total / 1024.0f);
++#else
++    /* PC port: the arguments in the order of the format. On the console the
++     * float travels in a floating-point register and the string in a
++     * general one, so the original order prints correctly there; here the
++     * string pointer was read as half of the double and the program died
++     * in vsprintf as soon as debugging was on. */
++    DebugPrintf("all   %d[kb] %f[Mb] %s\n", total, (float)total / 1024.0f, tag);
++#endif
+     DebugPrintf("max   %d[kb]\n", used);
+     DebugPrintf("block %d\n", count);
+     return 0;
