@@ -1,5 +1,6 @@
 /* ---- HomingMarker.cpp ---- */
 #include "game/mapeffect/WeatherSystem.h"
+#include "game/Scene3D.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/Vec3f.h"
 #include "game/types/SlotDesc.h"
@@ -89,8 +90,7 @@ struct SharedEffect {
 extern "C" {
 SharedEffect *g_homingSharedEffect;
 int g_homingSharedEffectRefs;
-void GX_EndDraw(int);
-void GX_BeginDraw(void);
+#include "game/G2DLoad.h"
 float ClampFloat(float, float, float);
 }
 
@@ -189,11 +189,10 @@ inline void SharedRef::SetPos(float x, float y, float z) {
 
 
 extern "C" {
-void *GetCourseScene3D(void);
-void CObj_ProjectPoint(void *, float *, float *, float *, float *, float, float, float);
+#include "game/clGame.h"
 
 void EffectHandle::Update() {
-    void *scene;
+    clCamera *scene;
     Vec3f screen = {0.0f, 0.0f, 0.0f};
     float depth;
 
@@ -276,13 +275,10 @@ float WrapFloat(float, float, float);
 extern const float kColorCyan[4], kColorWhite[4], kColorRed[4];
 
 static inline float Clamp(float v) { return ClampFloat(v, 0.0f, 1.0f); }
-static inline void PulsePhase(float sample, float &out) {
-    if (sample >= 5.0f) out = 1.0f - (sample - 5.0f) / 5.0f;
-    else out = sample / 5.0f;
-}
 static inline float Pulse(float v) {
     v = WrapFloat(v, 0.0f, 10.0f);
-    PulsePhase(v, v);
+    if (v >= 5.0f) v = 1.0f - (v - 5.0f) / 5.0f;
+    else v = v / 5.0f;
     return v;
 }
 void SharedRef::Update() {
@@ -314,9 +310,9 @@ void SharedRef::Update() {
     }
     case 2: {
         if (this->t < 15.0f) {
-            float sample = WrapFloat(this->t, 0.0f, 10.0f);
-            float t;
-            PulsePhase(sample, t);
+            float t = WrapFloat(this->t, 0.0f, 10.0f);
+            if (t >= 5.0f) t = 1.0f - (t - 5.0f) / 5.0f;
+            else t = t / 5.0f;
             subs[0].Set(32.0f, 0.0f, kColorCyan, t);
             subs[1].Set(42.0f, 0.0f, kColorCyan, t);
             subs[2].on = 0;
@@ -461,9 +457,7 @@ inline SharedRef::~SharedRef() {
 
 extern "C" {
 extern const Vec2f kWobbleAmplitude[];
-void *GetCourseScene3D(void);
-float *KartDriver_GetKartRootMtx(void *);
-void CObj_ProjectPoint(void *, float *, float *, float *, float *, float, float, float);
+#include "game/KartItem.h"
 }
 
 extern "C" {
@@ -521,7 +515,7 @@ void HomingMarker::Draw() {
 }
 
 void HomingMarker::Update() {
-    void *scene;
+    clCamera *scene;
     int state;
     float depth;
 
@@ -599,9 +593,9 @@ void HomingMarker::Update() {
     }
 }
 
-void HomingMarker::SetTarget(void *kart) {
+void HomingMarker::SetTarget(void *kart) { /* SetTarget__12HomingMarkerFPv takes a void * */
     if (this->kart != kart) {
-        this->kart = kart;
+        this->kart = (KartDriver *)kart;
         this->phase = 0.0f;
         this->blend = 0.0f;
         this->ref->SetActive(0);

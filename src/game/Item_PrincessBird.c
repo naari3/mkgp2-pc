@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/HSD_JObj.h"
 #include "game/types/DrawEffect.h"
 #include "game/ItemObjectManager.h"
 #include "game/Item.h"
@@ -13,8 +14,8 @@
 #include "game/ItemTracker.h"
 #include "game/clGame.h"
 
-extern void EffectVfx88_DustHelix_Tick(void);
-extern DrawEffect *DrawEffect_SpawnDirect(void (*fn)(void));
+extern void EffectVfx88_DustHelix_Tick(struct DrawEffect *);
+#include "game/DrawEffectSpawn.h"
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
@@ -132,6 +133,8 @@ void Item_PrincessBird_HitRebound(ItemObject *self, ItemWorkCommon *sub)
 }
 
 #include "game/ItemAlias.h"
+static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
+#define Item_BounceOffWall Item_BounceOffWall_ByValue
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
@@ -145,7 +148,6 @@ void Item_PrincessBird_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
     Vec apPos;
     Vec apVel;
     Vec snd2;
-    Vec w;
     int hit;
 
     switch (self->step) {
@@ -196,8 +198,8 @@ void Item_PrincessBird_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             ItemTracker_SetTrackPhase(self, 1);
             self->hitState = 1;
             self->sprite.castShadow = 1;
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_null47_1_joint", 0x10, 1);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_null47_joint", 0x10, 0);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_null47_1_joint", JOBJ_HIDDEN, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_null47_joint", JOBJ_HIDDEN, 0);
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
             SpriteSlot_SetScale(&self->sprite, 1.0f);
             g = self->position;
@@ -291,8 +293,7 @@ void Item_PrincessBird_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             return;
         }
         if (Item_CheckWallCollision(self, &n, 0)) {
-            w = n;
-            Item_BounceOffWall(0.2f, 0.0f, self, &w, 0xAE, 2);
+            Item_BounceOffWall(0.2f, 0.0f, self, n, 0xAE, 2);
             self->rotation.y = Vec3_ToYaw(&self->velocity);
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
@@ -333,8 +334,8 @@ void Item_Tick_PrincessBird(ItemObject *self)
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x73);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_null47_1_joint", 0x10, 0);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_null47_joint", 0x10, 1);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_null47_1_joint", JOBJ_HIDDEN, 0);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_null47_joint", JOBJ_HIDDEN, 1);
         self->hitPriority = 3;
         self->hitState = 0;
         self->state = ITEM_STATE_ACTIVE;

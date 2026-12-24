@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/HSD_JObj.h"
 #include "game/ItemObjectManager.h"
 #include "game/DbgScene_CopyMatrix3x4Transpose.h"
 #include "game/MathLib.h"
@@ -6,7 +7,6 @@
 #include "game/types/Vec.h"
 #include "game/types/ItemObject.h"
 #include "game/types/ItemWorkCommon.h"
-#include "game/TaruItemDispatch25Private.h"
 #include "game/ItemTracker.h"
 #include "game/SpriteSlot.h"
 #include "game/clGame.h"
@@ -17,24 +17,17 @@
  * dependent), spins, steers its yaw towards the velocity, bounces off walls
  * and, on landing, tilts with the ground and veers down steep slopes. */
 
-
-typedef struct TaruTimers {
-    unsigned int pad00;
-    unsigned int linger; /* 0x04 */
-} TaruTimers;
-
-
-extern void Item_AccelClampVelocity(void *, float accel, float maxv);
-extern void Item_DecayVelocityScalar(void *, float k);
-extern int Item_CheckWallCollision(void *, void *, int mode);
+extern void Item_AccelClampVelocity(struct ItemObject *, float accel, float maxv);
+extern void Item_DecayVelocityScalar(struct ItemObject *, float k);
+extern int Item_CheckWallCollision(struct ItemObject *, struct Vec *, int mode);
 #ifdef __MWERKS__
-extern void Item_BounceOffWall(float restitution, float c, void *, Vec normal, int a, int b);
+extern void Item_BounceOffWall(float restitution, float c, struct ItemObject *, Vec normal, int a, int b);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline void Item_BounceOffWall_ByValue(float restitution, float c, ItemObject *self, Vec normal, int a, int b) { Item_BounceOffWall(restitution, c, self, &normal, a, b); }
 #define Item_BounceOffWall Item_BounceOffWall_ByValue
 #endif
-extern int Item_AdvanceFallingDrop(void *, float gravity, int *landed, float *groundY);
+extern int Item_AdvanceFallingDrop(struct ItemObject *, float gravity, int *landed, float *groundY);
 #ifdef __MWERKS__
 extern float Item_ProbeLateralGroundPitch(Vec pos, float yaw, float a, float b);
 #else
@@ -44,19 +37,21 @@ static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, flo
 #define Item_ProbeLateralGroundPitch Item_ProbeLateralGroundPitch_ByValue
 #endif
 
-#pragma exceptions on
 #include "game/KartItem.h"
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, void *pos, int ch);
 extern void Item_PrepareHitRebound(ItemObject *, Vec *, Vec *, unsigned int *);
-extern void ItemHit_Dispatch(ItemObject *, int, int, void *);
+struct KartDriver;
+extern void ItemHit_Dispatch(ItemObject *, int, int, struct KartDriver *);
 #include "game/ShellPile.h"
 extern void Vec3_AddNormalizedXZ(ItemObject *, Vec *, Vec *);
+static inline void Vec3_AddNormalizedXZ_ByValue(ItemObject *self, void *a, Vec b) { Vec3_AddNormalizedXZ(self, a, &b); }
+#define Vec3_AddNormalizedXZ Vec3_AddNormalizedXZ_ByValue
 extern int Item_AdvanceTetherToJoint13(float, float, float, ItemObject *, float *);
 
-static void TaruItem_Shatter(ItemObject *item, TaruState *state)
+static void TaruItem_Shatter(ItemObject *item, ItemWorkCommon *state)
 {
     Vec sound;
     ShellPile_Spawn(item, state);
@@ -69,40 +64,39 @@ static void TaruItem_Shatter(ItemObject *item, TaruState *state)
 
 /* Plain static helpers of TaruItem_Dispatch_25, inlined there: defined here,
  * their constants open the unit's pool. */
-static void TaruItem_TetherToKart(ItemObject *item, TaruState *state)
+static void TaruItem_TetherToKart(ItemObject *item, ItemWorkCommon *state)
 {
     switch (item->step) {
     case ITEM_STEP_SETUP:
         GetSpawnPosition((Vec *)&item->velocity, 0.0f, 0.0f, 0.0f);
         item->sprite.castShadow = 0;
-        state->height = 0.0f;
-        state->lift = item->scale;
+        state->u14.tether = 0.0f;
+        state->u18.tetherScale = item->scale;
         item->step++;
         break;
     case ITEM_STEP_RUN: break;
     }
-    if (Item_AdvanceTetherToJoint13(state->lift, 0.087266445f, 0.087266445f, item, &state->height)) {
+    if (Item_AdvanceTetherToJoint13(state->u18.tetherScale, 0.087266445f, 0.087266445f, item, &state->u14.tether)) {
         item->sprite.animated = 0;
         item->state = ITEM_STATE_DONE;
         item->step = ITEM_STEP_SETUP;
     }
 }
 
-static void TaruItem_ReboundHit(ItemObject *item, TaruState *state)
+static void TaruItem_ReboundHit(ItemObject *item, ItemWorkCommon *state)
 {
     Vec sound;
     Vec base;
-    Vec velocity;
-    Mtx44_GetTranslation_RowMajor(&base, KartDriver_GetKartRootMtx(state->driver));
+    Mtx44_GetTranslation_RowMajor(&base, KartDriver_GetKartRootMtx(state->target));
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        Item_PrepareHitRebound(item, &state->offset, &state->velocity, &state->timer);
+        Item_PrepareHitRebound(item, &state->vel, &state->anchor, &state->timers[0]);
         item->step++;
         break;
     case ITEM_STEP_RUN: break;
     }
-    if (state->timer == 0) {
-        if (state->hit) ItemHit_Dispatch(item, 0, 0, state->driver);
+    if (state->timers[0] == 0) {
+        if (state->directHit) ItemHit_Dispatch(item, 0, 0, state->target);
         ShellPile_Spawn(item, state);
         sound = item->position;
         SoundMgr_PlaySE_Positional(0xbe, &sound, 0);
@@ -110,15 +104,14 @@ static void TaruItem_ReboundHit(ItemObject *item, TaruState *state)
         item->state = ITEM_STATE_DONE;
         item->step = ITEM_STEP_SETUP;
     } else {
-        velocity = state->velocity;
-        Vec3_AddNormalizedXZ(item, &state->offset, &velocity);
-        Vec3_Add_DestFirst(&item->position, &base, &state->offset);
+        Vec3_AddNormalizedXZ(item, &state->vel, state->anchor);
+        Vec3_Add_DestFirst(&item->position, &base, &state->vel);
         Item_DecayVelocityScalar(item, 5.0f);
         item->rotation.x = BuildOrientationFromYaw(0.26179934f + item->rotation.x);
     }
 }
 
-void TaruItem_OnGroundDriftTick_25(ItemObject *self, TaruTimers *timers)
+void TaruItem_OnGroundDriftTick_25(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec normal;
     int landed;
@@ -127,16 +120,16 @@ void TaruItem_OnGroundDriftTick_25(ItemObject *self, TaruTimers *timers)
     switch (self->step) {
     case ITEM_STEP_SETUP:
         if (self->mode != 5) {
-            timers->linger = 10;
+            sub->timers[0] = 10;
         } else {
-            timers->linger = 0;
+            sub->timers[0] = 0;
         }
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
 
-    if (timers->linger == 0) {
+    if (sub->timers[0] == 0) {
         self->sprite.alpha -= 0.05f;
         if (self->sprite.alpha < 0.0f) {
             self->sprite.animated = 0;
@@ -181,18 +174,20 @@ extern void DrawEffect_ItemHitOriented_Spawn(Vec pos, Vec vel, int mode);
 static inline void DrawEffect_ItemHitOriented_Spawn_ByValue(Vec pos, Vec vel, int mode) { DrawEffect_ItemHitOriented_Spawn(&pos, &vel, mode); }
 #define DrawEffect_ItemHitOriented_Spawn DrawEffect_ItemHitOriented_Spawn_ByValue
 #endif
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *kart);
 #include "game/ItemAlias.h"
+static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
+#define Mtx44_Translate Mtx44_Translate_ByValue
 extern int ItemCollision_Check(ItemObject *self);
 #ifdef __MWERKS__
-extern void Item_ComputeYawRelativeApproach(float *vel, void *target, Vec pos, Vec curVel);
+extern void Item_ComputeYawRelativeApproach(float *vel, struct KartDriver *target, Vec pos, Vec curVel);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_ComputeYawRelativeApproach(float *, void *, Vec *, Vec *);
+extern void Item_ComputeYawRelativeApproach(float *, struct KartDriver *, Vec *, Vec *);
 static inline void Item_ComputeYawRelativeApproach_ByValue(float *vel, void *target, Vec pos, Vec curVel) { Item_ComputeYawRelativeApproach(vel, target, &pos, &curVel); }
 #define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
 #endif
-extern void Item_InitLaunchFromKart(float k1, float k2, void *self, float *vel);
+extern void Item_InitLaunchFromKart(float k1, float k2, struct ItemObject *self, float *vel);
 extern void Item_RenderCharacterScaledFromJoint12(ItemObject *self, Vec ofs, Vec rot, int flag, float scale);
 extern int SoundMgr_CountActiveSEInstances(int se);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
@@ -200,14 +195,7 @@ extern int SoundMgr_CountActiveSEInstances(int se);
 #endif
 /* the call sites that pass the position by value; the parameter is laid out like the argument copy */
 static inline void SoundMgr_PlaySE_Positional_ByValue(int se, Vec pos, int ch) { SoundMgr_PlaySE_Positional(se, &pos, ch); }
-#ifdef __MWERKS__
 extern void SoundMgr_PlaySE_WithChannel(int se, Vec pos, int ch);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SoundMgr_PlaySE_WithChannel(int, Vec *, int);
-static inline void SoundMgr_PlaySE_WithChannel_ByValue(int se, Vec pos, int ch) { SoundMgr_PlaySE_WithChannel(se, &pos, ch); }
-#define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByValue
-#endif
 extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
 
 extern Vec g_taruHeldOffset;
@@ -356,7 +344,7 @@ void TaruItem_Tick_HeldAndHoming_25(ItemObject *self, ItemWorkCommon *sub)
             self->mode = 4;
             return;
         }
-        if (Item_CheckWallCollision(self, (float *)&wallResult, 0) != 0) {
+        if (Item_CheckWallCollision(self, &wallResult, 0) != 0) {
             if (sub->bounces != 0) {
                 sub->bounces = sub->bounces - 1;
             }
@@ -433,22 +421,21 @@ extern void ItemObject_DecrementCategoryBudget(ItemObject *);
 extern char g_taruJointName[], g_taruShardJointName[];
 void TaruItem_Dispatch_25(ItemObject *item)
 {
-    TaruState *state = (TaruState *)item->work;
+    ItemWorkCommon *state = (ItemWorkCommon *)item->work;
     float matrix[4][4];
-    Vec translation;
     switch (item->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&item->sprite, 0x3b);
-        SpriteSlot_SetJointVisibilityByName(&item->sprite, g_taruJointName, 0x10, 0);
-        SpriteSlot_SetJointVisibilityByName(&item->sprite, g_taruShardJointName, 0x10, 1);
+        SpriteSlot_SetJointVisibilityByName(&item->sprite, g_taruJointName, JOBJ_HIDDEN, 0);
+        SpriteSlot_SetJointVisibilityByName(&item->sprite, g_taruShardJointName, JOBJ_HIDDEN, 1);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 1);
-        state->render = 1;
+        state->u00.matrixEnabled = 1;
         item->hitPriority = 4;
         item->hitState = 0;
         item->state = ITEM_STATE_ACTIVE;
         item->step = ITEM_STEP_SETUP;
     case ITEM_STATE_ACTIVE:
-        TaruItem_Tick_HeldAndHoming_25((void *)item, (void *)state);
+        TaruItem_Tick_HeldAndHoming_25(item, state);
         break;
     case ITEM_STATE_REACT:
         switch (item->mode) {
@@ -464,8 +451,8 @@ void TaruItem_Dispatch_25(ItemObject *item)
         case 7:
             TaruItem_Shatter(item, state);
             break;
-        case 9: TaruItem_OnGroundDriftTick_25((void *)item, (void *)state); break;
-        case 5: TaruItem_OnGroundDriftTick_25((void *)item, (void *)state); break;
+        case 9: TaruItem_OnGroundDriftTick_25(item, state); break;
+        case 5: TaruItem_OnGroundDriftTick_25(item, state); break;
         case 1: case 2: case 6: case 8: break;
         }
         break;
@@ -475,19 +462,18 @@ void TaruItem_Dispatch_25(ItemObject *item)
         return;
     }
     Vec3_Add_DestFirst(&item->position, &item->position, &item->velocity);
-    if (state->render) {
+    if (state->u00.matrixEnabled) {
         Matrix4_Identity(matrix);
         Mtx44_Scale_Uniform(item->scale, matrix, matrix);
         Matrix4_PreMultiplyRotX(item->rotation.x, matrix, matrix);
         Matrix4_PreMultiplyRotZ(item->rotation.z, matrix, matrix);
         Matrix4_PreMultiplyRotY(item->rotation.y, matrix, matrix);
-        translation = item->position;
-        Mtx44_Translate(matrix, matrix, &translation);
+        Mtx44_Translate(matrix, matrix, item->position);
         DbgScene_CopyMatrix3x4Transpose(item->sprite.matrix, matrix);
     }
-    if (state->timer) state->timer--;
-    if (state->timer2) state->timer2--;
-    if (state->timer3) state->timer3--;
-    if (state->timer4) state->timer4--;
+    if (state->timers[0]) state->timers[0]--;
+    if (state->timers[1]) state->timers[1]--;
+    if (state->timers[2]) state->timers[2]--;
+    if (state->timers[3]) state->timers[3]--;
 }
 

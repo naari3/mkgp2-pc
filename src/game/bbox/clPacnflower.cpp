@@ -1,10 +1,10 @@
 #include "game/types/clPacnflower.h"
 #include "game/GameIds.h"
 extern "C" {
-extern int g_cupId;
+#include "game/clGame.h"
 void DebugPrintf(const char *, ...);
 void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
-void *AllocArray(unsigned long);
+#include "game/MemoryManager_Alloc.h"
 }
 /* This TU owns its rodata pool (0x803776C8..0x80377BC0); the ctor reaches
  * it through the section anchor, which is what puts the pool `lis` ahead of
@@ -29,8 +29,6 @@ extern "C" const float sPacnRot[5] = {0.6200003f, 0.069999926f, -0.6099996f, 2.8
 
 extern "C" {
 void Object_DtorWithGXSync(void *obj, int flag);
-void MemoryManager_Free(void *p);
-void MemoryManager_TimedFree(void *p);
 }
 
 clPacnflower::clPacnflower() {
@@ -89,8 +87,8 @@ extern "C" {
 extern unsigned char SoundMgr_IsActive(int);
 extern unsigned char SoundMgr_PlaySE(int);
 extern void SoundMgr_SetPosNearest(int, Vec *, int);
-extern void *GetKartSlotKartVariant(int);
-extern float *KartDriver_GetKartRootMtx(void *);
+extern struct KartDriver *RaceSlot_GetDriverPtr(int);
+#include "game/KartItem.h"
 extern void Vec3_Subtract(Vec *, Vec *, Vec *);
 extern float PSVECSquareMag(Vec *);
 extern unsigned char SoundMgr_IsReady(int);
@@ -113,7 +111,7 @@ void clPacnflower::Update() {
     triggered = 0;
     for (i=0; i<count; i++) {
         ObjViewFrame *f = &frames[i];
-        void *kart;
+        KartDriver *kart;
         int j;
         if (f->active == 0) {
             float time = AdvanceFrameTime(f, 1.0f);
@@ -123,7 +121,7 @@ void clPacnflower::Update() {
             if (time > 90.0f) { f->time = 0.0f; f->active = 0; }
         }
         for (j=0; j<8; j++) {
-            kart = GetKartSlotKartVariant(j);
+            kart = RaceSlot_GetDriverPtr(j);
             if (kart) {
                 Vec p;
                 p.x = KartDriver_GetKartRootMtx(kart)[3];
@@ -159,11 +157,12 @@ void clPacnflower::Update() {
 }
 
 extern "C" {
-extern unsigned char Cull_SphereVisible(Vec *p, float radius);
-extern void clNormal3D_Exec(void *model);
-extern void Object_SetJObjPositionVec(void *model, Vec *p);
-extern void Object_SetJObjRotationY(void *model, float r);
-extern void Object_RenderJObjTree(void *model, int mask);
+#include "game/Cull_SphereInFrustum.h"
+struct clNormal3D;
+extern void clNormal3D_Exec(struct clNormal3D *model);
+extern void Object_SetJObjPositionVec(struct clNormal3D *model, Vec *p);
+extern void Object_SetJObjRotationY(struct clNormal3D *model, float r);
+extern void Object_RenderJObjTree(struct clNormal3D *model, int mask);
 
 }
 void clPacnflower::Draw() {

@@ -8,9 +8,7 @@
 
 /* Declarations for clCSSceneNextRace.cpp (next-race scene and its credit panel). */
 extern "C" {
-int CreditMgr_GetCreditCount(int);
-int CreditMgr_GetCoinsPerCredit(int);
-void CreditMgr_SetActiveSlot(int);
+#include "game/CreditMgr.h"
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
 }
@@ -24,12 +22,10 @@ extern const float lbl_806D88C0, lbl_806D88C4, lbl_806D88C8;
 int Cup_GetSpriteResource(int, int, int);
 const char *Course_GetName(int, int, int);
 const char *Round_GetName(int, int);
-int Item_GetTier(int);
-int Item_GetOverlayIcon(int);
+#include "game/ItemTables.h"
 ItemTransform162 *ItemClass_GetColor(int);
 int Item_GetIconSprite(int, int);
 int GetTextureByIdAndLang(int, int);
-const char *Item_GetLocalizedName(int);
 }
 
 #endif

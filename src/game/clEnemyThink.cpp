@@ -14,6 +14,7 @@
 #include "game/types/size_t.h"
 #include "game/ItemTracker.h"
 #include "game/KartItem.h"
+#include "game/Terrain.h"
 #include "game/GameIds.h"
 #include "game/types/KartTuningEntry.h"
 #include "game/types/Vec3c.h"
@@ -29,62 +30,13 @@ extern int g_roundIndex, g_cupId;
 
 /* ---- the object's parts -------------------------------------------------- */
 
-#include "game/types/EnemyKartParts.h"
-#include "game/types/DriveBehavior.h"
-#include "game/AIOwn.h"
-
-
-#include "game/types/clItemBoxResponder.h"
-
-#include "game/types/clHitReaction.h"
-#include "game/types/ItemObject.h"
-
-struct PathManager;
-class clEnemyThink : public clItemBoxResponder, clHitReaction {
-public:
-    clEnemyThink(int chara, int id, int character, int arg);
-    virtual int Respond(float *x, float *y, float *z);
-    virtual ~clEnemyThink();
-    virtual unsigned char ApplyIncomingItem(ItemObject *item, int id);
-    virtual unsigned char Collide(KartDriver *other);
-    virtual int CancelItem();
-    virtual unsigned char GrantItem(int item, unsigned char force);
-
-    AIOwn<KartDriver> driver;               /* 0x10 */
-    AIOwn<TornadoEffect> tornado;             /* 0x14 */
-    AIOwn<KartAudioChannel> audio;                 /* 0x18 */
-    AIOwn<CollisionObject> extra;                 /* 0x1C */
-    AIOwn<clEnemyRunInterface> run;                     /* 0x20 */
-    AIOwn<clEnemyItemInterface> item;     /* 0x24 */
-    AIOwn<SteerMgr> steering;           /* 0x28 */
-    AIOwn<DriveBehavior> aux;             /* 0x2C */
-    AIPosition position;                  /* 0x30 */
-    AIPosition previous;                  /* 0x3C */
-    float matrix[12];                     /* 0x48 */
-    PathManager *path;                    /* 0x78 */
-    int pathId, kartId, characterId, arg7;
-    float maxSpeed, minSpeed;             /* 0x8C: target speeds (straight, sharpest corner) */
-    unsigned char flag94;                 /* 0x94: set when an item box hits */
-    int restoreTimer;                     /* 0x98 */
-    int restoreItem;                      /* 0x9C */
-    int cooldown;                         /* 0xA0 */
-    float fa4;                            /* 0xA4: bounds scale */
-    int category;                         /* 0xA8: item effect now shown */
-    int timer52, timer1B, timer23, timer1D, timer1C;   /* 0xAC */
-    int timer1A, timer22, timer55, timer75, speedTimer; /* 0xC0 */
-    int timer26, timer99, timer9A, timer8C, timer9B, timer9D; /* 0xD4 */
-    int itemTimer;                        /* 0xEC: EnemyParam_RollRandRange result; the item-use logic counts it down */
-    int hitTimer;                         /* 0xF0: 120 after a hit; counted down by the item-use logic (ThinkBoxCreate) */
-};
+#include "game/types/clEnemyThink.h"
 
 /* ==== declarations ==================================================== */
 
 
 extern "C" {
 #include "game/EnemyItemTable.h"
-extern int EnemyItemTable_GetEffectKind(void *, int);
-extern void TornadoEffect_ApplyItemVisual_Compact(void *, int, int);
-extern void TornadoEffect_ApplyItemVisual_Primary(void *, int);
 void AI_UpdateItemEffects(class clEnemyThink *self);
 }
 
@@ -103,7 +55,6 @@ static inline void ResetEffects(clEnemyThink *self, int category) {
 }
 
 extern "C" {
-extern unsigned char IsIdle__15clEnemyItemDeguFv(int);
 #include "game/KartAudioChannel.h"
 
 }
@@ -129,9 +80,6 @@ static inline float Length(float value) {
 /* Matches with common-subexpression elimination off: the driver pointer is
  * kept in a local while its status pointer is re-read for the store. */
 extern "C" {
-int EnemyItemTable_GetCooldown(void *, int);
-int EnemyItemTable_GetReaction(void *, int);
-void KartItemAudio_PlaySEByItemId(void *, int);
 }
 struct ItemVariants { int items[3]; };
 static inline void ItemVectorLength(float &value) {
@@ -148,13 +96,11 @@ static inline void ItemVectorLength(float &value) {
 extern "C" const int kEnemyItemVariants[3];
 
 extern "C" {
-extern int EnemyParam_RollRandRange(void *self);
-extern unsigned int EnemyRun_GetWaypointIndex(void *ctx);
+extern int EnemyParam_RollRandRange(clEnemyThink *self);
+extern unsigned int EnemyRun_GetWaypointIndex(clEnemyRunInterface *ctx);
 #include "game/KartItemRender.h"
-extern void TornadoEffect_SubmitRender(void *item);
 
 }
-struct KCVec { float x,y,z; };
 struct KCMatrix {
     float m[4][4];
     KCMatrix() {
@@ -192,29 +138,26 @@ struct KCMatrix {
     }
 };
 extern "C" {
-extern void *g_shadowAreaMgr;
-void *WarpDashMgr_GetInstance(int);
-int WarpZone_FindContaining(void *,float,float,float);
-void WarpZone_CalcExitPosition(void *, int, float *, float *, float *, float *, float, float, float);
-void PhysicsState_RenewLine(void *);
-void RenderObj_ToggleLapSegment(void *,int),KartPhysics_UpdateSmoothing(clEnemyRunInterface *);
-KCMatrix *PhysicsState_GetOrientMatrixPtr(void *);
-AIPosition *PhysicsState_GetPositionPtr(void *);
+extern class clShadowManager *g_shadowAreaMgr;
+struct WarpDashMgr *WarpDashMgr_GetInstance(unsigned char);
+int WarpZone_FindContaining(struct WarpDashMgr *,float,float,float);
+void WarpZone_CalcExitPosition(struct WarpDashMgr *, int, float *, float *, float *, float *, float, float, float);
+void PhysicsState_RenewLine(clEnemyRunInterface *);
+void RenderObj_ToggleLapSegment(KartDriver *,int),KartPhysics_UpdateSmoothing(clEnemyRunInterface *);
+KCMatrix *PhysicsState_GetOrientMatrixPtr(clEnemyRunInterface *);
+AIPosition *PhysicsState_GetPositionPtr(clEnemyRunInterface *);
 void PSMTXMultVec(const void *,const void *,void *),PSVECAdd(const void *,const void *,void *),PSVECScale(const void *,void *,float);
-void CollisionObject_SetPosAndBounds(void *, const void *, const void *, float, float, float);
-void TornadoEffect_SetTireStrengthAndRate(void *,float,float),TornadoEffect_SetTerrainTypes(void *,int,int);
-unsigned char Terrain_GetGroundHeightWithPenetration(const void *,float *,void *,int *,float);
-void TornadoEffect_SetMatrixRow0_5c(void *,float,float,float),TornadoEffect_SetModelMatrix(void *,const void *),TornadoEffect_Tick(void *,int);
-unsigned char ShadowAreaMgr_QueryPoint(void *,float,float,float);
-void TornadoEffect_TriggerShadowArea(void *),ItemEffectBus_TickTornadoCooldown(void *);
-unsigned char EnemyParam_IsDebugTextOn(void *);
+void TornadoEffect_SetMatrixRow0_5c(TornadoEffect *,float,float,float),TornadoEffect_SetModelMatrix(TornadoEffect *,const KCMatrix *);
+unsigned char ShadowAreaMgr_QueryPoint(const class clShadowManager *,float,float,float);
+void TornadoEffect_TriggerShadowArea(TornadoEffect *);
+unsigned char EnemyParam_IsDebugTextOn(struct clEnemyParam *);
 #include "game/Profiler.h"
 }
 extern "C" {
 extern PathManager *g_pathSystem;
 #include "game/PathManager.h"
 #include "game/types/PathManager.h"
-void GetStartPosition(int, float *, float *, float *);
+int GetStartPosition(int, float *, float *, float *);
 #include "game/Debug.h"
 #include "game/clEnemyParam.h"
 int IsTimerModeEnabled();
@@ -233,9 +176,10 @@ void KartController_Update(clEnemyThink *self);
 
 /* 0x801E8C7C: __sinit_clEnemyThink_cpp. Nothing in the game reads these. */
 static inline float Tuned(float v) { return v; }
+static inline float DegToRad(float deg) { return deg * 0.017453292f; }
 extern "C" {
 float clEnemyThink_bss_806D1910 = Tuned(1000000.0f);
-float clEnemyThink_bss_806D1914 = Tuned(0.1134464f);
+float clEnemyThink_bss_806D1914 = DegToRad(6.5f);
 }
 
 /* 0x801E83C8, 0x801E81D8. Under -sym on the weak ~clEnemyItemInterface and
@@ -310,26 +254,27 @@ extern "C" {
 // Shared AI tuning curves, followed by kart bounds and attachment offsets.
 #include "game/speed_curves.h"
 #include "game/ItemEffectBus.h"
+#include "game/TornadoEffect.h"
 #include "game/types/clNormal3D.h"
-static const KCVec sKartBounds = {9.6f, 9.6f, 12.0f};
-static const KCVec sKartCorners[4] = {
+static const Vec sKartBounds = {9.6f, 9.6f, 12.0f};
+static const Vec sKartCorners[4] = {
     {7.2000003f, 0.0f, 9.6f},
     {-7.2000003f, 0.0f, 9.6f},
     {7.2000003f, 0.0f, -9.6f},
     {-7.2000003f, 0.0f, -9.6f},
 };
-static const KCVec sKartCentreOffset = {0.0f, 4.8f, 2.4f};
-static const KCVec sKartAttachOffset = {0.0f, 12.0f, 0.0f};
+static const Vec sKartCentreOffset = {0.0f, 4.8f, 2.4f};
+static const Vec sKartAttachOffset = {0.0f, 12.0f, 0.0f};
 extern const int kEnemyItemVariants[3] = {73,43,62};
 }
 
 #pragma inline_max_size(10000)
-static inline void TransformOffset(const KCMatrix *matrix, KCVec *offset) {
+static inline void TransformOffset(const KCMatrix *matrix, Vec *offset) {
     float mtx[12];
     Mtx4x4_TransposeTo4x3(matrix,mtx);
     PSMTXMultVec(mtx,offset,offset);
 }
-static inline void TransformRearPoint(const KCVec &point, const KCMatrix &matrix,
+static inline void TransformRearPoint(const Vec &point, const KCMatrix &matrix,
                                       float &x, float &y, float &z) {
 #ifdef __MWERKS__
     /* fakematch: expand one complete contact before the next. Each expansion
@@ -350,8 +295,8 @@ static inline void TransformRearPoint(const KCVec &point, const KCMatrix &matrix
     }
 }
 
-static void *UpdateTerrainColors(clEnemyThink *self, const KCMatrix &mat, KCVec &left, KCVec &right, KCVec &normal, float &ground, int &color);
-static void HalfStep(clEnemyThink *self, KCVec &velocity);
+static TornadoEffect *UpdateTerrainColors(clEnemyThink *self, const KCMatrix &mat, Vec &left, Vec &right, Vec &normal, float &ground, unsigned int &color);
+static void HalfStep(clEnemyThink *self, Vec &velocity);
 extern "C" void KartController_Update(clEnemyThink *self) {
     if (!self->path) return;
     self->previous.x=self->position.x;
@@ -375,7 +320,7 @@ extern "C" void KartController_Update(clEnemyThink *self) {
     if(self->steering.p->GetState()==0 && !self->aux.p->GetWpType9Flag()) grounded=1;
     self->run.p->SetGrounded(grounded);
     self->run.p->SetWarped(0);
-    void *warp=WarpDashMgr_GetInstance(0);
+    WarpDashMgr *warp=WarpDashMgr_GetInstance(0);
     int zone=WarpZone_FindContaining(warp,self->position.x,self->position.y,self->position.z);
     if ((zone!=-1 && g_cupId==CUP_YI) || zone==self->driver.p->lapSegment) {
         AIPosition exit;
@@ -395,7 +340,7 @@ extern "C" void KartController_Update(clEnemyThink *self) {
     self->steering.p->Update();
     self->aux.p->Update();
     if(self->aux.p->ShouldSpin()) self->run.p->StartSpin();
-    void *bus=self->driver.p->itemBus;
+    ItemEffectBus *bus=self->driver.p->itemBus;
     ItemEffectBus_SnapshotAndFullReset(bus);
     self->Collide((KartDriver *)self->run.p->GetCollisionKartIdx());
     KCMatrix mat;
@@ -409,7 +354,24 @@ extern "C" void KartController_Update(clEnemyThink *self) {
         KCMatrix *rhs = (KCMatrix *)self->aux.p->GetMatrix();
 #ifdef __MWERKS__
         /* fakematch: OR has the scheduling rank of ADDI and encodes as MR here.
-         * Natural: copy the retained first row after the matrix getter. */
+         * Natural: copy the retained first row after the matrix getter.
+         * 12-24: the target issues `li r6; li r0; mr r5, r6; mr r8, r29;
+         * addi r7` in all three blocks. In the first block the plain copy
+         * gives that because the compiler has propagated `&mat.m[0][0]`
+         * into it: before allocation it is `ADDI row, r1, mat`, and the
+         * block's value numbering then turns it into a copy of baseRow
+         * (whose ADDI is in the same block), in the ADDI's place. Here and
+         * in the third block baseRow's ADDI is in another block: a plain
+         * copy is a real MR and is issued first (`mr r8, r29; addi r7;
+         * mr r5, r6`, 3 lines each), and `&mat.m[0][0]`, `mat.m[0]` or
+         * `(const float *)&mat` stay `addi r8, r1, 0x230` (1 line each,
+         * in the right place). Also tried: `baseRow + 0`, `&baseRow[0]`, a
+         * reference to baseRow (3 lines each); the last multiply by value
+         * or through a copy as well (one instruction longer); multiply as
+         * a plain member that reads its own rows, called on `mat` (every
+         * block recomputes the address, 572 lines of registers) or
+         * through a `KCMatrix *` local (the first block matches, then the
+         * same 3 lines per block). */
         const float *row = (const float *)((size_t)baseRow | (size_t)(const void *)baseRow);
 #else
         const float *row = baseRow;
@@ -437,27 +399,27 @@ extern "C" void KartController_Update(clEnemyThink *self) {
     }
     scaled.multiply<const float *>(mat, scaled.m[0]);
     mat=scaled;
-    KCVec rotation,bounds,center,velocity;
+    Vec rotation,bounds,center,velocity;
     HalfStep(self,velocity);
     PSMTXMultVec(KartDriver_GetKartRootMtx(self->driver.p),&sKartCentreOffset,&center);
     PSVECAdd(&center,&velocity,&center);
     bounds=sKartBounds;
     PSVECScale(&bounds,&bounds,self->fa4);
-    float z=((clNormal3D *)KartDriver_GetJObjRootIfReady(self->driver.p))->GetJObjRotationZ();
+    float z=KartDriver_GetJObjRootIfReady(self->driver.p)->GetJObjRotationZ();
     float heading=self->run.p->GetHeading();
-    rotation.x=((clNormal3D *)KartDriver_GetJObjRootIfReady(self->driver.p))->GetJObjRotationX();
+    rotation.x=KartDriver_GetJObjRootIfReady(self->driver.p)->GetJObjRotationX();
     rotation.y=heading; rotation.z=z;
-    CollisionObject_SetPosAndBounds(self->extra.p, &center, &rotation, bounds.x, bounds.y, bounds.z);
+    self->extra.p->SetPosAndBounds(&center, &rotation, bounds.x, bounds.y, bounds.z);
     self->run.p->SetCollidedObject(self->extra.p);
     Mtx4x4_TransposeTo4x3(&mat,self->matrix);
     float speed=self->run.p->GetSpeed();
     float angular=self->run.p->GetAngularVelocity();
     RenderObj_ItemStateMachine_Timed(self->driver.p,0,angular,speed);
-    KCVec offset,normal,right,left;
+    Vec offset,normal,right,left;
     float ground;
-    int color;
-    void *tornado=UpdateTerrainColors(self,mat,left,right,normal,ground,color);
-    const KCVec *offsetData=&sKartAttachOffset;
+    unsigned int color;
+    TornadoEffect *tornado=UpdateTerrainColors(self,mat,left,right,normal,ground,color);
+    const Vec *offsetData=&sKartAttachOffset;
     offset.x=offsetData->x; offset.y=offsetData->y; offset.z=offsetData->z;
     TransformOffset(&mat,&offset);
     TornadoEffect_SetMatrixRow0_5c(tornado,offset.x,offset.y,offset.z);
@@ -624,11 +586,10 @@ void AI_SetMatrixYaw(clEnemyThink *self, float v) {
 
 /* 0x801E68B4: an item hits this kart */
 unsigned char clEnemyThink::ApplyIncomingItem(ItemObject *itemObj, int id) {
-    clEnemyThink *self = this;
-    void *bus = self->driver.p->itemBus;
+    ItemEffectBus *bus = this->driver.p->itemBus;
     int item = itemObj->kind;
     if (!ItemEffectBus_ArmTornadoAndQuery(bus, item)) return 0;
-    if (self->cooldown > 0) return 0;
+    if (this->cooldown > 0) return 0;
     if (item <= 0 || item >= 0x115) return 0;
     float y = itemObj->velocity.y;
     float x = itemObj->velocity.x;
@@ -655,60 +616,62 @@ unsigned char clEnemyThink::ApplyIncomingItem(ItemObject *itemObj, int id) {
         ItemVariants variants = *(const ItemVariants *)kEnemyItemVariants;
         item = variants.items[ItemObject_GetWorkByte(itemObj, 0)];
     }
-    self->cooldown = EnemyItemTable_GetCooldown(EnemyItemTable_Get(), item);
+    this->cooldown = EnemyItemTable_GetCooldown(EnemyItemTable_Get(), item);
     switch (EnemyItemTable_GetReaction(EnemyItemTable_Get(), item)) {
     case 1:
         ItemEffectBus_ApplyItemConfirm(bus, item);
-        TornadoEffect_ApplyItemVisual_Compact(self->tornado.p, item, 1);
-        self->run.p->SetItemHitMode(1);
+        TornadoEffect_ApplyItemVisual_Compact(this->tornado.p, item, 1);
+        this->run.p->SetItemHitMode(1);
         return 1;
     case 2:
-        ((clEnemyItemDegu *)self->item.p)->Cancel();
+        ((clEnemyItemDegu *)this->item.p)->Cancel();
         break;
     }
-    self->steering.p->ApplyItemHit(item, (char *)itemObj);
-    self->aux.p->QueueItemReaction(item);
-    KartItemAudio_PlaySEByItemId(self->audio.p, item);
+    this->steering.p->ApplyItemHit(item, (char *)itemObj);
+    this->aux.p->QueueItemReaction(item);
+    KartItemAudio_PlaySEByItemId(this->audio.p, item);
     return 1;
 }
 
 /* 0x801E66B4: pushed by another kart */
-/* fakematch (pragma): opt_common_subs off only around this function; the target
- * does not come out without it. natural: the same code without the pragma. */
-#pragma opt_common_subs off
+/* The kart this controller drives, and a kart's item bus. Collide reaches
+ * the bus through both, twice: the compiler then shares the driver pointer
+ * but reads the bus again for `nextTarget = other` (`lwz r5, 0x304(r7)`), as
+ * the target does. With the two reads written out (`driver.p->itemBus`, with
+ * or without a local) the bus pointer is shared as well, one instruction
+ * short; that form was held by `#pragma opt_common_subs off` until 12-24. */
+static inline KartDriver *ThinkDriver(clEnemyThink *think) { return (KartDriver *)think->driver.p; }
+static inline ItemEffectBus *DriverItemBus(KartDriver *kart) { return kart->itemBus; }
+
 unsigned char clEnemyThink::Collide(KartDriver *otherKart) {
     KartDriver *other = otherKart;
-    clEnemyThink *self = this;
     ItemEffectBus *status;
     float *m;
     float dx, dy, dz;
     float distance, strength;
-    KartDriver *drv;
     if (!other) return 0;
     status = other->itemBus;
-    drv = (KartDriver *)self->driver.p;
-    if (HasFlag(drv->itemBus->mask, 0x80) == 1) return 0;
+    if (HasFlag(DriverItemBus(ThinkDriver(this))->mask, 0x80) == 1) return 0;
     if (HasFlag(status->mask, 0x80) == 1) return 0;
-    drv->itemBus->nextTarget = other;
+    DriverItemBus(ThinkDriver(this))->nextTarget = other;
     m = KartDriver_GetKartRootMtx(other);
-    dx = m[3] - self->position.x;
-    dy = m[7] - self->position.y;
-    dz = m[11] - self->position.z;
+    dx = m[3] - this->position.x;
+    dy = m[7] - this->position.y;
+    dz = m[11] - this->position.z;
     distance = Length(dx * dx + dy * dy + dz * dz);
     dx /= distance; dy /= distance; dz /= distance;
     dx *= -1.0f; dy *= -1.0f; dz *= -1.0f;
     strength = 0.5f * (16.0f - distance);
     dx *= strength; dy *= strength; dz *= strength;
-    self->position.x += dx; self->position.y += dy; self->position.z += dz;
-    if (((status->mask & 0x20000000) != 0)) self->steering.p->ForcePosture(2);
+    this->position.x += dx; this->position.y += dy; this->position.z += dz;
+    if (((status->mask & 0x20000000) != 0)) this->steering.p->ForcePosture(2);
     return 1;
 }
-#pragma opt_common_subs reset
 
 /* 0x801E6670, 0x801E65B8 */
 /* Start an item effect for `duration` frames: confirm it on the item bus
  * and show it on the tornado visuals. */
-static inline void EffectTimer_Start(clEnemyThink *self, void *bus, int &timer, int duration, int id)
+static inline void EffectTimer_Start(clEnemyThink *self, ItemEffectBus *bus, int &timer, int duration, int id)
 {
     timer = duration;
     ItemEffectBus_ApplyItemConfirm(bus, id);
@@ -718,7 +681,7 @@ static inline void EffectTimer_Start(clEnemyThink *self, void *bus, int &timer, 
 /* Count an item effect's timer down; when it runs out, clear the effect
  * from the item bus and the tornado visuals. Each timer is named after its
  * item event id (timer52 for 0x52). */
-static inline void EffectTimer_Expire(clEnemyThink *self, void *bus, int &timer, int id)
+static inline void EffectTimer_Expire(clEnemyThink *self, ItemEffectBus *bus, int &timer, int id)
 {
     if (timer > 0) {
         --timer;
@@ -757,15 +720,15 @@ unsigned char clEnemyThink::GrantItem(int itemId, unsigned char force) {
 /* 0x801E6594 */
 extern "C" {
 unsigned char AI_IsItemIdle(clEnemyThink *self) {
-    return IsIdle__15clEnemyItemDeguFv((int)self->item.p);
+    return ((clEnemyItemDegu *)self->item.p)->IsIdle();
 }
 }
 
 /* 0x801E5B50: item effect timers */
 extern "C" void AI_UpdateItemEffects(clEnemyThink *self) {
-    void *catalog;
+    EnemyItemTable *catalog;
     int category;
-    void *bus;
+    ItemEffectBus *bus;
     if (!self->item.p) return;
     if (self->restoreTimer > 0) {
         --self->restoreTimer;
@@ -902,13 +865,13 @@ extern "C" void AI_UpdateItemEffects(clEnemyThink *self) {
  * deferred inliner expands into their caller, but each is still compiled
  * here, so their literals (0.5f, then 1.0f and 10.0f) are pooled right
  * after Respond's, as in the target. */
-static void *UpdateTerrainColors(clEnemyThink *self, const KCMatrix &mat, KCVec &left, KCVec &right, KCVec &normal, float &ground, int &color) {
-    void *tornado=self->tornado.p;
+static TornadoEffect *UpdateTerrainColors(clEnemyThink *self, const KCMatrix &mat, Vec &left, Vec &right, Vec &normal, float &ground, unsigned int &color) {
+    TornadoEffect *tornado=self->tornado.p;
     TornadoEffect_SetTireStrengthAndRate(tornado,0.0f,1.0f);
     int c0,c1; // Inline locals permit the shared zero to coalesce.
     c0=0; c1=0;
-    const KCVec *coords=sKartCorners;
-    const KCVec &a=coords[3], &b=coords[2];
+    const Vec *coords=sKartCorners;
+    const Vec &a=coords[3], &b=coords[2];
 
     float leftXWorld, leftYWorld, leftZWorld;
     float rightXWorld, rightYWorld, rightZWorld;
@@ -922,7 +885,14 @@ static void *UpdateTerrainColors(clEnemyThink *self, const KCMatrix &mat, KCVec 
     right.z = rightZWorld;
 #ifdef __MWERKS__
     /* fakematch: retain the left point's address as a separate value in r3.
-     * Natural: query the two transformed points individually. */
+     * Natural: query the two transformed points individually.
+     * 12-24: the target forms `&left` (r3) and `&normal` (r5) before the
+     * two point transforms and `&ground` (r4) and `&color` (r6) after
+     * them, and keeps the corner table in r4. The plain call forms r3 and
+     * r4 first and r5, r6 last, table in r5 (41 lines, same length). The
+     * same with the point in a `Vec *` or `Vec *const` local; with
+     * `ground` and `color`, `color` alone, or `normal` too as locals of
+     * this function instead of parameters (41 to 53 lines). */
     for (int i = 0; i < 1; ++i) {
         if (Terrain_GetGroundHeightWithPenetration(&left + i, &ground, &normal, &color, 10.0f)) c0 = color;
     }
@@ -934,7 +904,7 @@ static void *UpdateTerrainColors(clEnemyThink *self, const KCMatrix &mat, KCVec 
     return tornado;
 }
 
-static void HalfStep(clEnemyThink *self, KCVec &velocity) {
+static void HalfStep(clEnemyThink *self, Vec &velocity) {
     float half=0.5f;
     float dx=self->position.x-self->previous.x;
     velocity.x=dx*half;

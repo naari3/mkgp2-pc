@@ -5,8 +5,8 @@
 /* The countdown length (read + 1 below): a dynamic const, so the file ends
  * with its static initializer. */
 extern "C" {
-extern const int lbl_806DA85C;
-extern const int g_nextRaceCountdownFrames = lbl_806DA85C;
+#include "game/clMnSetting.h"
+extern const int g_nextRaceCountdownFrames = g_countdownFrames;
 }
 
 void clCSSceneNextRaceBT::Draw() {
@@ -137,7 +137,7 @@ void clCSSceneNextRaceBT::Update() {
                 g_continueAsBattleGuest = 0;
             }
             waiter->BeginClose();
-            RankLog *log = GetRankLog();
+            clRankLog *log = GetRankLog();
             if (log) {
                 RankLog_OnRoundComplete(log);
                 TitleStats_ResetRaceStagingState(log);

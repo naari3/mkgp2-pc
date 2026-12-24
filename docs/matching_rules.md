@@ -24,6 +24,51 @@ UTC, where the full text is) and posts the same line on the agent board
 (`docs/agents/`). Drop lines older than about two weeks once the sections
 below say the same thing.
 
+- 2026-12-24 14:30Z: `game/ItemSelectChoiceInit.cpp` is gone, joined into
+  `game/clFlowItem.cpp` as its first definition (RefillChoice's
+  constructor). A `[unit-claim]` on clFlowItem.cpp covers it.
+- 2026-12-24 13:40Z: `game/AI_GetHitCooldown.c` and `game/PathRule.c` are
+  gone, joined into `game/clEnemyParam.cpp` as its first functions. A
+  `[unit-claim]` on clEnemyParam.cpp covers them.
+- 2026-12-24 13:35Z: `game/ItemHitRegistry.c` is gone, joined into
+  `game/Item.c` as its first functions (contiguous text, it searches
+  Item.c's kind table). A `[unit-claim]` on Item.c covers the registry.
+- 2026-12-24 11:45Z: the continue screen is one unit. `game/SceneRoleRender.cpp`,
+  `game/ContinueSceneDraw.cpp` and `game/ContinueSceneTick.cpp` joined
+  `game/ContinueScene.cpp` (imamura/RsContinue00.cpp), which now owns its
+  .rodata from 0x803EFEA0, its pool and five former autodata files. A unit
+  whose strings are read as offsets off an object in front of it is the tail
+  of that object's file (`docs/thread_tips.md`, "A unit that reads its
+  strings off another unit's first object").
+- 2026-12-24 10:10Z: three small blocks of named constants in .sdata2 have a
+  defining unit now, and their autodata files are gone or shorter: the menu
+  settings at 0x806DA848 (`game/clMnSetting.cpp`), the lamp status bits at
+  0x806DA260 (`game/clAdjustment.cpp`), and the coin challenge's button bits
+  and pedal threshold at 0x806D7268, which are the new data-only unit
+  `game/CoinInputConst.cpp` between clCGameKP.cpp and clCGameMR.cpp (ASSUMED
+  file). Integer constants a function loads from .sdata2 are always another
+  file's objects (`docs/thread_tips.md` "Integer constants read from
+  .sdata2"). clCGameKP.cpp owns the rest of its pool.
+- 2026-12-24 09:15Z: `game/TextRow.cpp` is a unit again (0x802170F0..
+  0x802174F4, extab 0x8001A53C, extabindex 0x8002A0B0, .sdata2 0x806DAEC0),
+  cut from the front of `game/clCpop.cpp`, which now starts at 0x802174F4.
+  The six TextRow functions read a pool of their own in which 0.0 and 1.0
+  are pooled again and which is padded to 8 before clCpop's: one unit never
+  pools a float twice. `docs/thread_tips.md` "A pool run with its own 0.0".
+- 2026-12-24 03:00Z: the boundary between `game/clCSSceneAttract.cpp` and
+  `game/clCSSceneCardBrowse.cpp` moved from 0x80157EA8 to 0x80157F1C (extab
+  0x8000F158, extabindex 0x8002591C). The two functions in between are
+  instances of the attract scene's `std::list<SprInst>` (the node deleter's
+  constructor and the node holder's destructor); the card browse unit had
+  hand-written copies of them and never used them. Both units still match.
+- 2026-12-23 20:05Z: `tools/fetch_msl.py` keeps a list (`REVISION_FIXES`) of
+  lines where the game's MSL differs from the CodeWarrior 2.5 copy it
+  fetches, and `configure.py` applies it to `build/msl_cw25` on every run,
+  so nobody has to fetch again. First entry: one line of
+  `std::vector<T>::insert(pos, n, x)` (`<vector>`), shown by
+  `std::vector<WarpZone>` in game/WarpDashMgr.cpp. Add an entry only when a
+  genuine MSL instantiation matches everywhere except for that line; see
+  docs/notes/msl_cpp.md "Revision differences".
 - 2026-12-04 09:07Z: the game lib blocks in `configure.py` default to `GC/2.6` (was
   `GC/1.3.2`). 616 of the 627 game units built with GC/1.3.2 give the same
   code under GC/2.6 and the dol is byte-identical; the 11 that do not carry

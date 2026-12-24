@@ -5,6 +5,7 @@
 // The remaining renderer units retain their existing private views.
 
 #include "game/types/size_t.h"
+#include "game/Scene3D.h"
 extern "C++" {
 void *operator new(size_t size);
 void operator delete(void *p) throw();
@@ -12,8 +13,7 @@ void operator delete(void *p) throw();
 
 typedef float Mtx[3][4];
 
-#include "game/types/TPLDescriptor.h"
-#include "game/types/TPLPalette.h"
+#include "game/texPalette.h"
 #include "game/types/WGPipe.h"
 #define GXFIFO (*(volatile WGPipe *)0xCC008000)
 
@@ -32,7 +32,7 @@ typedef float Mtx[3][4];
 
 extern "C" {
 extern void *g_tireSpriteTextures[2];
-extern TPLPalette *g_tireSpritePalettes[2];
+extern TEXPalette *g_tireSpritePalettes[2];
 extern void *g_tireSpriteTluts[2];
 
 extern void *g_drawManager;
@@ -41,13 +41,7 @@ extern int g_gameMode;
 extern KartDriver *g_playerRenderObj;
 void DebugPrintf(const char *fmt, ...);
 const char *ResourceTable_GetFilePathPtr(int id);
-void TEXLoadPalette_Retry(TPLPalette **out, const char *path);
-void TEXReleasePalette(TPLPalette **pal);
-TPLDescriptor *TEXGetPaletteEntry(TPLPalette *pal, unsigned int idx);
-void TEXBindPaletteEntry_CI(TPLPalette *pal, void *texObjs, void *tluts, int a, unsigned int idx);
-void TEXBindPaletteEntry_RGB(TPLPalette *pal, void *texObjs, unsigned int idx);
-void *AllocArray(unsigned int size);
-void MemoryManager_Free(void *p);
+#include "game/MemoryManager_Alloc.h"
 void GXSetCullMode(int mode);
 void GXClearVtxDesc(void);
 void GXSetVtxDesc(int attr, int type);
@@ -71,18 +65,16 @@ void GXLoadPosMtxImm(Mtx m, int id);
 void GXBegin(int prim, int fmt, int n);
 void HSD_StateInvalidate(int state);
 void HSD_CObjGetViewingMtx(void *cobj, Mtx m);
-float HSD_CObjGetNear(void *cobj);
+#include "sysdolphin/baselib/cobj.h"
 float HSD_CObjGetFar(void *cobj);
 struct clCamera;
 clCamera *GetCourseScene3D(void);
-void CObj_GetEyePosition(void *cobj, Vec3c *pos);
-void CObj_ProjectPoint(void *cobj, float *x, float *y, float *w, float *z, float fx, float fy, float fz);
-void clNormal3D_SetAnimLoop(clNormal3D *m, float t, int anim, float a, float b, float c);
+#include "game/clNormal3D.h"
 void clDrawMan_AddSorted_DepthRange(void *man, void (*fn)(TireSprite *), TireSprite *obj, float x, float y, float z, float bias);
 unsigned char IsRaceStarted(void);
 const float *KartDriver_GetKartRootMtx(KartDriver *k);
-void PreloadResource(int id);
-PathEntry *PathManager_GetEntrySubStruct(void *path, int idx);
+#include "game/SpriteHandle.h"
+PathEntry *PathManager_GetEntrySubStruct(struct PathManager *path, int idx);
 int GetDisplayBufferIndex(KartDriver *k);
 unsigned char FaceEffect_GetSlotRes(int *b, int *a, int *c, int slot, int course);
 int FaceEffect_GetNameRes(int kind, int course, int z);

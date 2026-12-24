@@ -2,6 +2,7 @@
 #define GAME_TYPES_CLMNSYSTEM_H
 
 #include "game/clsound/ClSound.h"
+#include "game/StrPcbDevice.h"
 /*
  * 0x8020C974..0x8020D1C0: card mode root scene. Runs the card attract /
  * entry / menu tasks in turn and writes the chosen race settings back to the
@@ -23,33 +24,19 @@
 #include "game/types/InputImpl.h"
 
 extern "C" {
-extern int g_localPcbRole;
-extern int g_cupId;
-extern int g_longRoundFlag;
-extern int g_courseVariantIdx;
-extern int g_roundIndex;
-extern int g_ccClass;
-extern unsigned char g_playConfirmed;
-extern unsigned char g_roundItemChoices[3];
 extern int g_cardMode;
 extern void *clMenuInput_data_803FDF28[];
 extern void *clMenuInput_vtable_803FDF40[];
-void *Alloc(unsigned long size);
-clMnSetting *clMnSetting_GetInstance(void);
-void SpriteHandle_DrawAllLayersThunk2(void);
+#include "game/MemoryManager_Alloc.h"
+#include "game/clMnSetting.h"
+#include "game/SpriteHandle.h"
 void SpriteHandle_TeardownHook(void);
-void SpriteHandle_ResetAll(void);
 void CreditHud_Load(void);
 void ServiceMode_UpdateScheduleGate(void);
-void SetLocalPcbRole(int role);
-void *StrPcb_GetInstance(void);
-void StrPcb_ForceRun_Neutral(void *pcb);
-void StrPcb_ResetCommands_Neutral(void *pcb, int mode);
-void Frame_PostDrawOverlay(void);
-void Frame_UpdatePerFrameState(void);
+#include "game/clGame.h"
+#include "game/BootDispatcher.h"
 void DemoFlow_ResetTwoFlags(void);
-void OperationClock_Commit(void);
-void RaceFlow_ResetState_FullColdInit(void);
+#include "game/Backup.h"
 clSceneInterface *clCSSceneAttract_Create(void);
 clMnSystem01 *clMnSystem01_Create(void);
 void CGameCoin_ProcessInput(InputState *in);

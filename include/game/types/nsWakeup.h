@@ -1,6 +1,8 @@
 #ifndef GAME_TYPES_NSWAKEUP_H
 #define GAME_TYPES_NSWAKEUP_H
 #include "game/types/pmf.h"
+#include "game/TextRenderer_Draw.h"
+#include "game/StrPcbDevice.h"
 #include "game/TextDraw801F.h"
 #include "game/ServiceButtonPrivate.h"
 #include "libc/stdarg.h"
@@ -19,7 +21,7 @@ struct clInterface {
 }
 PMF_TYPE(CardStep, nsWakeup::clInterface, int, ());
 extern "C" CardStep __ptmf_null;
-struct PrintState { char storage[0x14]; PrintState(); ~PrintState(); };
+#include "game/types/PrintState.h"
 namespace nsWakeup {
 struct clSteerChecker;
 struct clButtonChecker;
@@ -43,58 +45,41 @@ struct CardFrameTimer {
 #include "game/types/BackupData.h"
 extern "C" {
 extern void *__vt__Q28nsWakeup11clInterface[], *__vt__Q28nsWakeup15clButtonChecker[];
-extern CardTextLine CardTaskChecks_data_803FE480[][2];
-extern CardTextLine CardTaskWaitInput_DrawByButtons_data_803FE5FC[][2];
+extern CardTextLine g_steerCheckerLines[][2];
+extern CardTextLine g_buttonCheckerLines[][2];
 extern const CardTextLine g_cameraCheckerTexts[8];
 extern const char *const g_printerCheckerTexts[26];
 extern BackupData g_backupData;
 extern const char kMsgChecking[];
-extern const char  lbl_80312DEC[], lbl_80312DFC[], lbl_80312E1C[], CardTaskPrintJob_StepNoCardPrinter_rodata_80312E40[];
-extern const char CardPrinterChecker_State_WaitStatus_rodata_80312E9C[], lbl_80312EF4[], lbl_80312F04[], lbl_80312F14[], lbl_80312F5C[];
+extern const char  g_cameraCheckTimeoutMsg[], g_cameraCheckRetryMsg[], g_printerFontTransferMsg[], g_printerJobMsgs[];
+extern const char g_printerCheckerMsgs[], g_printerCleaningMsg[], g_printerCleaningErrorMsg[], g_printerExecModeErrorMsg[], lbl_80312F5C[];
 extern const char lbl_80312F8C[], lbl_80312FA0[];
 void DebugPrintf(const char *, ...);
-int StrPcb_TimerTick(void *);
-const char *StrPcb_GetErrorCodeString(void *);
-unsigned char StrPcb_HasError(void *);
-unsigned char StrPcb_GetCommErrorFlag(void *);
-unsigned char StrPcb_IsInErrorState(void *);
-void StrPcb_BeginTimedNeutral(void *);
-void StrPcb_DrainInputBuffer(void *);
-unsigned char Sci2Card_IsStatusOkNonTerm(void *);
+struct Sci2Card;
+#include "game/Sci2Card_Status.h"
 int Sci2Card_ClassifyStatusToCode();
-int Sci2Card_GetPrintErrorCode();
 unsigned char Sci2Card_IsCardInReader();
 unsigned char Sci2Card_BeginSpace();
 unsigned char Sci2Card_WaitPingStatus();
-void Sci2Card_SendCmdRetry(void *, int);
 void CardPrintJob_KickFontTransfer();
 unsigned char CardPrintJob_TickFontTransfer(void *);
 void ServiceLatchAux96_Set(int);
 void ServiceLatchAux97_Set(int);
-void ServiceValue_Set(int);
+#include "game/BootDispatcher.h"
 void VBlankValue_Set(int);
 void VBlankEnable_Set(int);
 void ServiceButtonExtra_Set(int);
 unsigned char ServiceEnable_Get();
 unsigned char GetVBlankFlag();
 unsigned char Backup_GetMinutesSinceBoot(int);
-void card_eject_init();
-unsigned char card_eject_state_machine();
-void card_send_cleaning_cmd_init();
-void CardPrinterChecker_StartCleaningJob(PrintState *);
-unsigned char CardTaskPrintJob_IsRunning_Thunk(PrintState *);
-unsigned char CardTaskPrintJob_IsSuccess(PrintState *);
-void CardPrinterChecker_DrawErrorOverlay(PrintState *);
+#include "game/Sci2CardRW.h"
 void CardPrinterChecker_DrawStatusErrorLabel(int);
 int NamCam_Init();
 void NamCam_End();
 int NamCam_GetImageHandle(void **, int);
 int NamCam_LoadImage(void *, void *, void *);
 int NamCam_TickShutdownCountdown();
-void *AllocArray(unsigned int);
-void TexMgr_Init(void *);
-void *TextRenderer_GetInstance();
-void TextRenderer_Draw(void *, TextManager *, int);
+#include "game/MemoryManager_Alloc.h"
 int OSDisableInterrupts();
 void OSRestoreInterrupts(int);
 int vsprintf(char *, const char *, va_list);
@@ -106,7 +91,7 @@ static inline void CardDrawLine(CardTextLine *line) {
         line->r, line->g, line->b, line->a, line->format);
 }
 static inline void CardDrawWelcome(unsigned int offset) {
-    CardDrawLine((CardTextLine *)((unsigned char *)CardTaskChecks_data_803FE480 + offset) + isJapanese());
+    CardDrawLine((CardTextLine *)((unsigned char *)g_steerCheckerLines + offset) + isJapanese());
 }
 static inline void CardDrawFrame() {
     ResCtrl rc;
@@ -118,7 +103,7 @@ static inline void CardDrawFrame() {
 }
 #define CardMicroseconds(ticks) (((ticks) * 8) / ((*(unsigned int *)0x800000F8 / 4) / 125000))
 static inline void CardDrawWait(unsigned int offset) {
-    CardDrawLine((CardTextLine *)((unsigned char *)CardTaskWaitInput_DrawByButtons_data_803FE5FC + offset) + isJapanese());
+    CardDrawLine((CardTextLine *)((unsigned char *)g_buttonCheckerLines + offset) + isJapanese());
 }
 static inline void CardDrawCamera(unsigned int offset) {
     CardDrawLine((CardTextLine *)((unsigned char *)g_cameraCheckerTexts + offset) + isJapanese());

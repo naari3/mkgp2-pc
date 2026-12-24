@@ -1,3 +1,4 @@
+#include "game/ShadowBillboard.h"
 #include "game/types/c_region.h"
 #include "game/MathLib.h"
 C_REGION_BEGIN
@@ -34,7 +35,7 @@ extern const float g_shadowBillboardCamTable[13][2][4] = {
     {{18.0f, 25.0f, 50.0f, 10.0f}, {18.0f, 30.0f, 55.0f, 10.0f}},
 };
 extern const float lbl_802EE4C0[3] = {1.0f, 0.7f, 0.9f};
-extern const float ShadowBillboard_LerpMtx4x4_rodata_802EE4CC[3] = {0.075f, 0.075f, 0.075f};
+extern const float sShadowLerpRates[3] = {0.075f, 0.075f, 0.075f};
 
 #include "game/MathInline.h"
 
@@ -70,14 +71,14 @@ void FinalLapCoinJump_SetEnable(ShadowBillboard *sb, int enabled)
  * degree-to-radian factor at the head of the file's constants
  * (.sdata2 0x806D2B68..0x806D2B88), in front of the ones of
  * ShadowBillboard_LerpMtx4x4. */
-float *CObj_GetViewMatrix_Cached(void *scene);
+float *CObj_GetViewMatrix_Cached(struct clCamera *scene);
 
 unsigned char SBShake_IsActive(const SBShake *sh) {
     return sh->timer > 0;
 }
 
 void SBShake_SetFromView(SBShake *sh, float dir) {
-    void *scene = GetCourseScene3D();
+    struct clCamera *scene = GetCourseScene3D();
     if (scene != 0) {
         float *m = CObj_GetViewMatrix_Cached(scene);
         sh->offset.x = 0.5f * (m[0] * dir);
@@ -149,7 +150,7 @@ void ShadowBillboard_LerpMtx4x4(ShadowBillboard *sb, const float *target, float 
     t = Saturate_Double(70.0f * t, 0.6f, 1.0f);
     for (i = 0; i < 3; i++) {
         int row = i * 4;
-        LerpRow(sb, target, t, ShadowBillboard_LerpMtx4x4_rodata_802EE4CC[i], row);
+        LerpRow(sb, target, t, sShadowLerpRates[i], row);
     }
     Mtx34_Orthonormalize((float (*)[4])sb->camMtx);
     CopyPosition((Vec3f *)(sb->camMtx + 12), (const Vec3f *)(target + 12));
@@ -161,7 +162,7 @@ void ShadowBillboard_LerpMtx4x4(ShadowBillboard *sb, const float *target, float 
 
 #include "game/types/ShadowBillboardSrc.h"
 
-void CObj_GetEyePosition(void *scene, Vec3f *out);
+void CObj_GetEyePosition(struct clCamera *scene, Vec3f *out);
 
 void ShadowBillboard_SetHeightOffset(ShadowBillboard *sb, float value)
 {
@@ -185,7 +186,6 @@ void ShadowBillboard_SetFixedPosition(ShadowBillboard *sb, const Vec3f *v)
 #include "game/singleton.h"
 
 
-#include "game/types/PlayCamera.h"
 
 extern struct clScreenEffect *g_screenEffect; /* camera effect singleton */
 
@@ -203,7 +203,7 @@ void CObj_SetWorldMatrix(void *cobj, float (*m)[4]);
 unsigned int PSMTXInverse(float (*src)[4], float (*dst)[4]);
 void PSMTXMultVec(float (*m)[4], Vec3f *src, Vec3f *dst);
 void ShadowBillboard_LerpMtx4x4(struct ShadowBillboard *sb, const float *target, float t);
-unsigned char Terrain_GetGroundHeightWithPenetration(Vec3f *pos, float *out, void *a, void *b, float range);
+#include "game/Terrain.h"
 void __assert(const char *file, int line, const char *expr);
 double cos(double x);
 double sin(double x);
@@ -224,7 +224,7 @@ unsigned int g_pcCourseCamCount = 0x42;
  * [  5] 0x80063EE0 size:0x28    global ShadowBillboard_BeginFadeCleanup
  * [  6] 0x80063F08 size:0x28    global ShadowBillboard_BeginBoostScale
  * [  7] 0x80063F30 size:0x380   global Camera_RotateByYaw
- * [  8] 0x800642B0 size:0x5C    global PlayCamera_Dtor
+ * [  8] 0x800642B0 size:0x5C    global __dt__12clPlayCameraFv
  * [  9] 0x8006430C size:0x614   global PlayCamera_Init
  * [ 10] 0x80064920 size:0x3B4   global Mtx34_Orthonormalize
  */
@@ -305,7 +305,6 @@ static PCCourseCamEntry g_pcCourseCams[66] = {
 struct LineCam;
 void ShadowBillboard_Tick(struct ShadowBillboard *sb, struct LineCam *lineCam, void *worldObj);
 void ShadowBillboard_StepSimple(struct ShadowBillboard *sb, void *lineCam, void *worldObj);
-void Camera_RotateByYaw(PlayCamera *cam, float yaw);
 #include "game/types/Mtx34Orthonormalize.h"
 
 /* --- function bodies --- */
@@ -362,14 +361,14 @@ static inline void Vec3f_Zero(Vec3f *v) {
     *v = zero;
 }
 
-static const Vec3f lbl_802EE4E4 = {0.0f, 0.0f, 0.0f}; /* used by ShadowBillboard_Tick */
-static const Vec3f lbl_802EE4F0 = {0.0f, 0.0f, 0.0f};
+static const Vec3f sShadowZeroOffset = {0.0f, 0.0f, 0.0f}; /* ShadowBillboard_Tick */
+static const Vec3f sShakeZeroOffset = {0.0f, 0.0f, 0.0f};
 
 static inline Vec3f SBShake_GetOffset(SBShake *sh) {
     if (SBShake_IsActive(sh) == 1) {
         return sh->offset;
     }
-    return lbl_802EE4F0;
+    return sShakeZeroOffset;
 }
 
 #include "game/types/Mtx44S.h"
@@ -420,7 +419,7 @@ static inline double SB_fabsd(double x) {
     return __fabs(x);
 }
 
-static inline void *CamFx_Get(void) {
+static inline struct clScreenEffect *CamFx_Get(void) {
     return SINGLETON_INSTANCE(g_screenEffect);
 }
 
@@ -627,7 +626,7 @@ void ShadowBillboard_Tick(ShadowBillboard *sb, LineCam *lineCam, void *worldObj)
                 Vec3f p;
                 float ground;
                 ground = 0.0f;
-                p = lbl_802EE4E4;
+                p = sShadowZeroOffset;
                 p.y = y + sb->groundBump;
                 p.z = hi - sb->groundBump;
                 PSMTXMultVec(out, &p, &p);
@@ -876,47 +875,6 @@ void ShadowBillboard_BeginBoostScale(ShadowBillboard *sb) {
 }
 
 #pragma exceptions on
-
-void Camera_RotateByYaw(PlayCamera *cam, float yaw) {
-    Mtx44S rot;
-    Mtx44S *dst = (Mtx44S *)cam->buffer;
-    float c;
-    float s;
-    int i;
-
-    for (i = 0; i < 16; i++) {
-        rot.v[i] = 0.0f;
-    }
-    rot.v[0] = rot.v[5] = rot.v[10] = rot.v[15] = 1.0f;
-    c = cosf(0.017453292519943295 * yaw);
-    s = sinf(0.017453292519943295 * yaw);
-    rot.v[0] = c;
-    rot.v[8] = s;
-    rot.v[10] = c;
-    rot.v[2] = -s;
-    Mtx44S_Mul(&rot, &rot, dst);
-    *dst = rot;
-}
-
-#pragma exceptions reset
-
-#pragma exceptions on
-
-PlayCamera *PlayCamera_Dtor(PlayCamera *cam, short flags) {
-    if (cam != 0) {
-        if (&cam->buffer != 0) {
-            MemoryManager_TimedFree(cam->buffer);
-        }
-        if (flags > 0) {
-            MemoryManager_TimedFree(cam);
-        }
-    }
-    return cam;
-}
-
-#pragma exceptions reset
-
-#pragma exceptions on
 C_REGION_END
 #pragma cplusplus on
 
@@ -929,7 +887,7 @@ static inline void Mtx44_Identity(float *m) {
     m[0] = m[5] = m[10] = m[15] = 1.0f;
 }
 
-inline void clPlayCamera::RotateByYaw(float yaw) {
+void clPlayCamera::RotateByYaw(float yaw) {
     Mtx44S rot;
     Mtx44S *dst = (Mtx44S *)view.m;
     float c;
@@ -949,6 +907,9 @@ inline void clPlayCamera::RotateByYaw(float yaw) {
     Mtx44S_Mul(&rot, &rot, dst);
     *dst = rot;
 }
+
+/* The deleting destructor: the view matrix buffer is a PCMtxBuf. */
+clPlayCamera::~clPlayCamera() {}
 
 clPlayCamera::clPlayCamera(int owner_, int viewIndex_, int scene_, KartMovement *src_, unsigned char active_,
                            unsigned char isPlayer, unsigned char coinJumpEnabled_, float yaw)

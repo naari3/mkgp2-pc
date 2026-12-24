@@ -15,6 +15,7 @@
  */
 
 extern "C" {
+#include "game/TransparentDraw.h"
 #include "game/types/Vec3.h"
 #include "game/Scene3D.h"
 
@@ -67,7 +68,6 @@ extern void PSMTXMultVec(float (*)[4], Vec3 *, Vec3 *);
 extern void HSD_LObjDeleteCurrentAll(int);
 extern void HSD_LObjAddCurrent(TDrawObj *);
 
-#pragma exceptions on
 
 int TransparentDraw_InitEntry(TDrawEntry *self, TDrawDesc *desc) {
     if (self->handle != 0) {

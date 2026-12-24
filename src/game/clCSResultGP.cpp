@@ -39,7 +39,6 @@ void clCSResultGP::Draw() {
     }
 }
 
-#pragma use_lmw_stmw on
 void clCSResultGP::Update() {
     int i;
     if (this->countText != 0 && this->countText->finishState >= 2) {
@@ -172,7 +171,6 @@ void clCSResultGP::Update() {
     }
     this->t += 1.0f;
 }
-#pragma use_lmw_stmw reset
 
 clCSResultGP::~clCSResultGP() {
     int i;
@@ -205,7 +203,7 @@ extern "C" void clCSResultGP_Load(void) {
     if (g_gameMode == GAMEMODE_VS) {
         int i;
         for (i = 0; i < 8; i++) {
-            KartDriver *k = GetKartSlotKartVariant(i);
+            KartDriver *k = RaceSlot_GetDriverPtr(i);
             if (k != 0) {
                 int kind = k->slot;
                 int sub = k->chara;

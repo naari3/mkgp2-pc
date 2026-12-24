@@ -18,16 +18,14 @@
 /* Declarations both parts use, in the one form that fits both. */
 extern "C" {
 #include "game/OrthoCam.h"
-extern void Object_RenderJObjTree(void *obj, int flags);
-extern void Object_SetColorRGBA(void *obj, int, float r, float g, float b, float a);
-extern void Object_SetJObjRotationX(void *obj, float r);
-extern void Object_SetJObjRotationY(void *obj, float r);
-extern void Object_SetJObjScaleXYZ(void *obj, float x, float y, float z);
-extern int PreviewLight_Apply(RenderTargetHolder *h);
-extern void PreviewLight_Deactivate(RenderTargetHolder *h);
-extern RenderTargetHolder *PreviewLight_Get(void);
-extern int clNormal3D_Exec(void *obj);
-extern int clNormal3D_SetAnimLoop(void *obj, float frame, void *anim, float a, float b, float c);
+extern void Object_RenderJObjTree(struct clNormal3D *obj, int flags);
+extern void Object_SetColorRGBA(struct clNormal3D *obj, int, float r, float g, float b, float a);
+extern void Object_SetJObjRotationX(struct clNormal3D *obj, float r);
+extern void Object_SetJObjRotationY(struct clNormal3D *obj, float r);
+extern void Object_SetJObjScaleXYZ(struct clNormal3D *obj, float x, float y, float z);
+#include "game/PreviewLight.h"
+extern int clNormal3D_Exec(struct clNormal3D *obj);
+extern int clNormal3D_SetAnimLoop(struct clNormal3D *obj, float frame, struct clNormal3D *anim, float a, float b, float c);
 }
 
 #include "game/types/clNormal3D.h"
@@ -36,8 +34,6 @@ extern "C" {
 #include "game/MemoryManager_Alloc.h"
 extern void Object_SetJObjRotationZ(clNormal3D *obj, float r);
 extern void Object_SetJObjPositionXYZ(clNormal3D *obj, float x, float y, float z);
-extern int PreviewLight_Acquire(void);
-extern void PreviewLight_Release(void);
 }
 
 void *operator new(size_t size);
@@ -333,12 +329,13 @@ extern void HSD_LObjDeleteCurrentAll(int);
 extern void HSD_LObjAddCurrent(void *rt);
 extern void HSD_LObjRemoveAll(void *rt);
 extern void *HSD_LObjLoadDesc(void *desc);
-extern void Object_SetColorAlphaOnly(void *obj, float a, int);
+extern void Object_SetColorAlphaOnly(struct clNormal3D *obj, float a, int);
 extern void __assert(char *file, int line, char *expr);
 extern void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
-extern void Object_DriveAnimMatrix(void *obj);
-extern void *Archive_GetRootJObj(void *obj);
-extern void ObjectTree_BlendOrCopy_Timed(void *obj, void *a, void *b, float t, int);
+extern void Object_DriveAnimMatrix(struct clNormal3D *obj);
+struct HSD_JObj;
+extern struct HSD_JObj *Archive_GetRootJObj(struct clNormal3D *obj);
+extern void ObjectTree_BlendOrCopy_Timed(struct clNormal3D *obj, struct HSD_JObj *a, struct HSD_JObj *b, float t, int);
 extern CharacterData *GetCharacterDataEntry(int chara);
 extern void HSD_JObjClearFlags(HSD_JObj *jobj, int flags);
 extern void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
@@ -408,7 +405,7 @@ typedef struct KPStrings {
 } KPStrings;
 
 extern KartModelFiles *GetKartModelNameEntry(int chara, int kind);
-extern HSD_JObj *ResolveJointByName(void *model, const char *name);
+extern HSD_JObj *ResolveJointByName(struct clNormal3D *model, const char *name);
 extern int sprintf(char *buf, const char *fmt, ...);
 extern void HSD_JObjSetFlagsAll(void *jobj, int flags);
 extern void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
@@ -534,7 +531,7 @@ clCSKartModel::clCSKartModel(int ch, unsigned char flag) {
     }
     ponytail = 0;
     ponytailJoint = 0;
-    if (chara < 0 || chara >= 13) {
+    if (chara < 0 || chara >= CHARA_COUNT) {
         return;
     }
     {
@@ -622,26 +619,26 @@ clCSKartModel::clCSKartModel(int ch, unsigned char flag) {
             KP_SetTranslate((tireSetRR), x, y, z);
         }
 
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden0), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden1), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden2), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden3), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden4), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden5), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden6), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden7), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden8), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden9), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden10), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden11), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden12), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden13), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden14), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden15), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden16), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden17), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden18), 0x10);
-        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden19), 0x10);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden0), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden1), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden2), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden3), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden4), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden5), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden6), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden7), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden8), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden9), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden10), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden11), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden12), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden13), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden14), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden15), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden16), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden17), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden18), JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll(ResolveJointByName(tires, sKPHidden19), JOBJ_HIDDEN);
 
         for (i = 0; i < 4; i++) {
             anims[i] = new clNormal3D(cd->anims[g_kartPreviewAnimIds[i]], 0);
@@ -712,7 +709,7 @@ void clCSKartModel::PlayPlacedAnim() {
 }
 
 void clCSKartModel::Animate() {
-    void *anim;
+    clNormal3D *anim;
     float frame;
     if (this->driver) {
         if (this->anim_state == 2) {

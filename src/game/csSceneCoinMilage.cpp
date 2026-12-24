@@ -921,7 +921,25 @@ void ItemWnd::Open() {
     }
 }
 /* fakematch (pragma): opt_propagation off opt_lifetimes off only around this function; the target
- * does not come out without it. natural: the same code without the pragma. */
+ * does not come out without it. natural: the same code without the pragma.
+ * Measured 12-24 without the pragmas: 27 lines, all in the two fade cases.
+ * The target starts both colours from one constant (`li r4, -0x100;
+ * mr r5, r4`) and puts the alpha byte into each with its own rlwimi.
+ * Writing the label as `(labelColor & 0xFFFFFF00u) | (unsigned char)a`
+ * gives the two rlwimi (15 lines left; the same expression as the text
+ * colour is merged into one). What is left is the copy: the constant is
+ * always propagated into a second li, whether the start is a chained
+ * assignment, two statements, initializers, PackColor(0xFF, 0xFF, 0xFF, 0)
+ * or set inside a one-pass loop; a signed or long label is worse (65).
+ * Later the same day: with the start held in an enum-typed local (`enum
+ * FadeBase { FADE_WHITE = 0xFFFFFF00 }; FadeBase base = FADE_WHITE;` and
+ * both colours set from it) the code as written here needs no
+ * opt_propagation pragma: 6 lines are left, the same 6 as with only
+ * opt_lifetimes on. The trace shows them: when the text colour is
+ * reassigned its new value starts from a fresh `LI -256` and not from a
+ * copy of the old register, so the label's `MR` becomes an `LI` too.
+ * With lifetimes off the text colour stays one register and RLWIMI works
+ * in place on it. */
 #pragma opt_propagation off
 #pragma opt_lifetimes off
 void ItemWnd::ShowItem() {
@@ -1435,6 +1453,7 @@ void NextWnd::Update() {
         }
     }
 }
+void CoinMilage_FadeIn(FadeTrack *track);
 void clCSSceneCoinMilage::Update() {
     switch (state) {
     case 0:
@@ -1471,7 +1490,7 @@ void clCSSceneCoinMilage::Update() {
         break;
     case 7:
         if (timer == 90) {
-            nodes.at(0)->tracks[0].Set(0.0f, 1.0f, 0.033333335f);
+            CoinMilage_FadeIn(&nodes.at(0)->tracks[0]);
         }
         if (timer >= 120) {
             timer = 0;
@@ -1895,7 +1914,7 @@ void ItemWnd::Setup(int n, MilageItem *e) {
                 delete kart;
                 kart = 0;
             }
-            kart = new clCSModel((void *)ItemRes_LookupByKey_Thunk(itemId), 1);
+            kart = new clCSModel(ItemRes_LookupByKey_Thunk(itemId), 1);
             kart->SetScreenScale(0.0f, 1.0f);
             kart->SetScreenPos(200.0f, 262.0f);
             kart->SetPos(0.02f * pose->pos[0], 0.02f * pose->pos[1], 0.02f * pose->pos[2]);
@@ -2030,10 +2049,19 @@ void clCSSceneCoinMilage::StateNext() {
     }
 }
 
-/* FAKEMATCH: never called, the linker drops it. The pool opens with 0.0,
- * 1.0 and 1/30 ahead of every literal of the scene, so something generated
- * first used them (a fade start the original dropped); this stands in. */
-void CoinMilage_FadeInUnlinked(FadeTrack *track)
+/* fakematch (pragma): auto_inline on for this one helper. The pool opens
+ * with 0.0, 1.0 and 1/30 ahead of every literal of the scene: the fade-in
+ * that Update starts at timer 90 (case 7) is an ordinary function defined
+ * last, so under -inline deferred it is generated first. The unit is
+ * -inline deferred,noauto, which leaves the call a `bl` (measured 12-24 by
+ * the fable thread); with auto_inline on here Update expands it and its
+ * code is unchanged (lane 2, 12-24). This replaces an uncalled stand-in
+ * that only held the three values.
+ * natural: the same function without the pragma. */
+#pragma push
+#pragma auto_inline on
+void CoinMilage_FadeIn(FadeTrack *track)
 {
     track->Set(0.0f, 1.0f, 0.033333335f);
 }
+#pragma pop

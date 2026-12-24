@@ -2,6 +2,8 @@
 #define GAME_TYPES_RACEHUD_SUPPORT_H
 
 #include "game/misc3d/Backup_Region.h"
+#include "game/KartPreview.h"
+#include "game/StrPcbDevice.h"
 
 #include "game/miyazakishare/DListUtil.h"
 
@@ -33,39 +35,33 @@
 /* TOP-END */
 
 extern "C" {
-void MemoryManager_TimedFree(void *p);
-void PreloadResource(int id);
-extern int g_cupId;
+#include "game/MemoryManager_Alloc.h"
+#include "game/SpriteHandle.h"
 extern unsigned int TextManager_Dtor[];
-void *GetInputManager(void);
-class clInputInterface *InputMgr_GetPlayer(void *mgr, int idx);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 extern unsigned int __dt__7ResCtrlFv[];
 void __destroy_arr(void *p, void *dtor, unsigned long size, unsigned long n);
-void ReleaseResource(int id);
-int isJapanese(void);
-struct RankSlot *RankSlot_GetByIndex(int i);
+#include "game/BootDispatcher.h"
+#include "game/clGame.h"
 int FaceEffect_GetNameRes(int a, int b, int c);
 extern const float g_faceIconScaleX;
 extern const float g_faceIconScaleY;
 extern const float g_resultGPSlotX[6];
-struct KartDriver *GetKartSlotKartVariant(int slot);
 void clCSPartsGoal_Load(void);
 void clCSPartsResultRank_Preload(void);
-extern int g_gameMode;
 float Saturate_Double(float v, float lo, float hi);
-void *StrPcb_GetInstance(void);
-void StrPcb_SetStatusBits(void *p, int bits, int flag);
 struct TaEntry *TaRecord_GetEntry_Current(int rank);
 void SpritePairOwner_Tick(void *box);
-unsigned char get_title_result(void *p, int *a, int *b, int flag);
+class clRankLog;
+unsigned char get_title_result(clRankLog *p, int *a, int *b, int flag);
 void wcscpy(void *dst, const short *src);
-extern void *g_rankLog;
-void StrPcb_ClearStatusBits(void *p, int bits);
+extern clRankLog *g_rankLog;
 void SpritePairOwner_dtor(void *p, int flag);
 int TaRecord_GetLastInsertedRank(void);
 void SpritePairOwner_Reset(struct SpritePairOwner *p);
 extern float g_totalRaceTime;
-void PreviewModel_Queue(void *model, int a);
 void clCSResultGP_Load(void);
 
 }

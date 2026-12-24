@@ -3,6 +3,8 @@
 
 /* Data of this unit that other units use (tools/data_header.py, from the
  * users' own declarations). */
+struct BuiltinLightDesc;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -20,12 +22,23 @@ extern "C" {
 #endif
 
 void *CourseData_GetDefaultPathKey_Safe(void);
-void *GetCourseDataPtr(void);
+struct BuiltinLightDesc *GetCourseDataPtr(void);
 void RaceScene_ClearPlayerSlotPointers(void);
 
 #ifdef __cplusplus
 }
 #endif
+#ifdef __cplusplus
+}
+#endif
+
+/* Data of this unit that other units use (tools/data_header.py, from the
+ * users' own declarations). */
+#ifdef __cplusplus
+extern "C" {
+#endif
+struct clObjCollChecker;
+extern struct clObjCollChecker *g_objCollChecker;
 #ifdef __cplusplus
 }
 #endif

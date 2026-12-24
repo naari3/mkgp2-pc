@@ -12,14 +12,8 @@
 #include "game/ItemHitRegistry.h"
 extern double sin(double);
 extern double cos(double);
-extern int SoundMgr_CountActiveSEInstances(int se);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch);
-extern void SoundMgr_PlaySE_WithChannel(int se, Vec *pos, int ch);
-extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
 #include "game/ItemAlias.h"
+#include "game/SoundMgr_SE.h"
 
 static void Item_Bagubaguti_Fade(ItemObject *self)
 {
@@ -40,8 +34,6 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec wallN;
     Vec wallPos;
-    Vec sePos;
-    Vec sePos2;
     int landed;
     float d;
     Vec dir;
@@ -62,17 +54,17 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
         ItemHitRegistry_AddEntry(self);
     case 1:
         if (sub->timers[2] == 0) {
-            sub->u14.f = 0.0f;
-            sub->u18.f = 0.0f;
+            sub->u14.angle = 0.0f;
+            sub->u18.angle = 0.0f;
             sub->anchor.x = self->position.x;
             sub->anchor.z = self->position.z;
             self->subStep++;
         }
         break;
     case 2:
-        sub->u14.f = BuildOrientationFromYaw(0.052359864f + sub->u14.f);
-        sub->u18.f = BuildOrientationFromYaw(0.052359864f + sub->u18.f);
-        self->rotation.y = sub->u14.f;
+        sub->u14.angle = BuildOrientationFromYaw(0.052359864f + sub->u14.angle);
+        sub->u18.angle = BuildOrientationFromYaw(0.052359864f + sub->u18.angle);
+        self->rotation.y = sub->u14.angle;
         sn = sin(self->rotation.y);
         self->velocity.x = 0.5f * (3.0f * sn);
         sn = cos(self->rotation.y);
@@ -85,7 +77,7 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
             dir.z = 1e+02f * (dir.z / d);
             self->position.x = sub->anchor.x + dir.x;
             self->position.z = sub->anchor.z + dir.z;
-            sub->u14.f = BuildOrientationFromYaw(1.570796f + sub->u14.f);
+            sub->u14.angle = BuildOrientationFromYaw(1.570796f + sub->u14.angle);
         }
         break;
     }
@@ -94,12 +86,10 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
     if (sub->seCh < 0) {
         sub->seCh = SoundMgr_CountActiveSEInstances(0xD2);
         if (sub->seCh >= 0) {
-            sePos = self->position;
-            SoundMgr_PlaySE_Positional(0xD2, &sePos, sub->seCh);
+            SoundMgr_PlaySE_Positional(0xD2, self->position, sub->seCh);
         }
     } else {
-        sePos2 = self->position;
-        SoundMgr_PlaySE_WithChannel(0xD2, &sePos2, sub->seCh);
+        SoundMgr_PlaySE_WithChannel(0xD2, self->position, sub->seCh);
     }
     collision = ItemCollision_Check(self);
     switch (collision) {
@@ -120,7 +110,7 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
         break;
     case 3:
         RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
-        sub->u14.f = BuildOrientationFromYaw(3.141592f + sub->u14.f);
+        sub->u14.angle = BuildOrientationFromYaw(3.141592f + sub->u14.angle);
         ItemTracker_SetTrackPhase(self, 0);
         sub->timers[1] = 5;
         break;
@@ -132,7 +122,7 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
         ItemTracker_SetTrackPhase(self, 1);
     }
     if (Item_CheckWallCollision(self, &wallN, &wallPos) != 0) {
-        sub->u14.f = BuildOrientationFromYaw(0.17453289f + sub->u14.f);
+        sub->u14.angle = BuildOrientationFromYaw(0.17453289f + sub->u14.angle);
         self->position.x = wallPos.x;
         self->position.z = wallPos.z;
     }

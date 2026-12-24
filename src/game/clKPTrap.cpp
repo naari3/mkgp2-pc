@@ -8,13 +8,10 @@ extern "C" {
 extern int g_longRoundFlag, g_reverseRoundFlag;
 void DebugPrintf(const char *, ...);
 int HSD_GetNbBits(unsigned int);
-void *AllocArray(unsigned long);
+#include "game/MemoryManager_Alloc.h"
 int sprintf(char *, const char *, ...);
-HSD_JObj *ResolveJointByName(clNormal3D *, const char *);
-GrowDObj *HSD_JObjGetDObj(HSD_JObj *);
-int DList_GetWorldQuads(HSD_JObj *, void *, DListQuadInfo *, int);
-int DList_CountFaces(void *);
-int DList_GetWorldFaces(HSD_JObj *, void *, void *, int);
+#include "game/clNormal3D.h"
+HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
 void __assert(const char *, int, const char *);
 }
 
@@ -25,11 +22,11 @@ static const char sKPJointA[] = "_jkabe_A_joint";
 static const char sKPAtariA[] = "_kabe_atari_A_joint";
 static const char sKPHaniA[] = "_kabe_hani_A_joint";
 
-static inline void *GetPObj(GrowDObj *d) {
+static inline HSD_PObj *GetPObj(HSD_DObj *d) {
     if (d) return d->pobj;
     return 0;
 }
-static inline void *GetJointPObj(HSD_JObj *j) {
+static inline HSD_PObj *GetJointPObj(HSD_JObj *j) {
     return GetPObj(HSD_JObjGetDObj(j));
 }
 static inline Vec3f *GetPosition(HSD_JObj *j) {
@@ -41,14 +38,10 @@ extern "C" {
 void HSD_JObjSetMtxDirtySub(HSD_JObj *);
 void HSD_JObjDispAll(HSD_JObj *, int, int, int);
 extern int g_totalLaps;
-extern void *g_specialFaceMesh;
-KartDriver *GetKartSlotKartVariant(int);
-float *KartDriver_GetKartRootMtx(KartDriver *);
-unsigned char Contains__10ZoneVolumeFP3Vec(void *, Vec3f *);
-void SpecialFaceMesh_AddFace(void *, GrowFace *);
-void Object_DtorWithGXSync(void *, int);
-void __dt__10ZoneVolumeFv(void *, int);
-void MemoryManager_Free(void *);
+extern class clPlaneHitManager *g_specialFaceMesh;
+KartDriver *RaceSlot_GetDriverPtr(int);
+#include "game/KartItem.h"
+unsigned char SpecialFaceMesh_AddFace(class clPlaneHitManager *, const SpecialFaceSource *);
 }
 static inline HSD_JObj *HSD_JObjGetChild(HSD_JObj *jobj) {
     if (jobj == 0) {
@@ -138,10 +131,10 @@ clKPTrap::clKPTrap() {
             if (DList_GetWorldQuads(b,GetJointPObj(b),&face,1)) {
                 e->trigger=new ZoneVolume((const ZoneSrc *)&face,1);
             }
-            void *pobj=GetJointPObj(a);
+            HSD_PObj *pobj=GetJointPObj(a);
             e->faceCount=DList_CountFaces(pobj);
             if (e->faceCount) {
-                e->faces=(GrowFace *)AllocArray(e->faceCount*0x34);
+                e->faces=(SpecialFaceSource *)AllocArray(e->faceCount*0x34);
                 int n=DList_GetWorldFaces(a,pobj,e->faces,e->faceCount);
                 if (n<e->faceCount) e->faceCount=n;
             }
@@ -174,7 +167,7 @@ clKPTrap::~clKPTrap() {
                 entries[i].faceCount = 0;
             }
             if (entries[i].trigger) {
-                __dt__10ZoneVolumeFv(entries[i].trigger, 1);
+                delete entries[i].trigger;
                 entries[i].trigger = 0;
             }
             if (entries[i].sub) {
@@ -196,13 +189,13 @@ void clKPTrap::Update() {
         if (e->state == 0 && e->trigger) {
             int k;
             for (k = 0; k < 8; k++) {
-                KartDriver *kart = GetKartSlotKartVariant(k);
+                KartDriver *kart = RaceSlot_GetDriverPtr(k);
                 if (kart && kart->lap < g_totalLaps) {
                     Vec3f p;
                     p.x = KartDriver_GetKartRootMtx(kart)[3];
                     p.y = KartDriver_GetKartRootMtx(kart)[7];
                     p.z = KartDriver_GetKartRootMtx(kart)[11];
-                    if (Contains__10ZoneVolumeFP3Vec(e->trigger, &p)) {
+                    if (e->trigger->Contains(&p)) {
                         e->state = 1;
                         e->sub->active = 1;
                         break;
@@ -216,7 +209,7 @@ void clKPTrap::Update() {
             unsigned char done = e->sub->released;
             e->sub->released = 0;
             if (done) {
-                void *mesh;
+                clPlaneHitManager *mesh;
                 int f;
                 e->state = 2;
                 mesh = SINGLETON_INSTANCE(g_specialFaceMesh);

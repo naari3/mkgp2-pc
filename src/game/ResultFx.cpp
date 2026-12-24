@@ -1,5 +1,6 @@
 extern "C" {
 #include "game/misc3d/Draw2D.h"
+#include "game/SpriteAnimParamBlock.h"
 #include "game/SpriteGroupCreate.h"
 #include "game/CourseTables.h"
 #include "game/GetTextureByIdAndLang.h"
@@ -26,8 +27,8 @@ typedef float Mtx[3][4];
 
 extern "C" {
 #include "game/clGame.h"
-extern void PreloadResource(int resId);
-extern void ReleaseResource(int resId);
+extern unsigned char PreloadResource(int resId);
+extern int ReleaseResource(int resId);
 extern void SpriteHandle_Destroy(int h);
 }
 
@@ -44,14 +45,13 @@ extern int sprintf(char *buf, const char *fmt, ...);
 extern unsigned long strlen(const char *s);
 
 extern void clMnPedalSprTask_Close(void *h);
-extern void SpriteAnimHandle_Flush(void *p);
-extern void SpriteAnimParamBlock_SetAnimParamCached(void *p, int id, int v);
 extern void SpriteHandle_SetScale(int h, float sx, float sy);
 extern void SpriteHandle_SetCornerAlpha(int h, int a);
 extern void SpriteHandle_SetActiveFlag(int h, int f);
 extern void SpriteHandle_RecomputeCull(int h);
-extern void *GetInputManager(void);
-extern InputPlayer *InputMgr_GetPlayer(void *, int);
+struct InputManager;
+extern struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
 extern const float g_pedalPromptX, g_pedalPromptY;
@@ -84,7 +84,6 @@ inline clCSPartsInerface::clCSPartsInerface() {
 
 extern "C" HandleF *clMnPedalSprTask_Create(int a, int obj, int b);
 
-#include "game/types/SpriteRef.h"
 
 /* The cup trophy shown on the result screen. */
 #include "game/SpriteAnimHandle_private.h"
@@ -222,8 +221,8 @@ void clCSPartsChallenge::Update() {
             SpriteGroup_CreateOrInit(&anims[1], &sResultFxGroup1Id, 0, 320.0f, 240.0f);
             SoundMgr_Play(0x1A);
             int idx = cup - 1;
-            SpriteAnimParamBlock_SetAnimParamCached(anims[1], 0xA9C, g_resultCupModelRes[idx][0]);
-            SpriteAnimParamBlock_SetAnimParamCached(anims[1], 0xA9D, g_resultCupModelRes[idx][1]);
+            anims[1]->SetAnimParamCached(0xA9C, g_resultCupModelRes[idx][0]);
+            anims[1]->SetAnimParamCached(0xA9D, g_resultCupModelRes[idx][1]);
         }
         break;
     case 4:

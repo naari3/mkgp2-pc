@@ -9,16 +9,20 @@
 #include "game/ItemObjectManager.h"
 
 #ifdef __MWERKS__
-extern void Effect_KartOrbitSpark_Update(void);
+extern void Effect_KartOrbitSpark_Update(struct DrawEffect *);
 #else /* with its parameter, as the definition has it */
 #include "game/DrawEffectHitFx.h"
 #endif
-extern DrawEffect *DrawEffect_SpawnDirect(void (*fn)(void));
+#include "game/DrawEffectSpawn.h"
 static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3((Vec *)out, m, &v); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-extern float g_superStarRiseAccel;
-extern float g_superStarFadeHeight;
-extern float g_superStarVelDecay;
+/* The unit's initialised small data (.sdata 0x806CF3E8..0x806CF400). */
+unsigned int g_superStarSpriteClass = 0x93;
+float g_superStarHandScale = 1.5f;
+float g_superStarSparkScale = 1.5f;
+float g_superStarRiseAccel = 0.02f;
+float g_superStarFadeHeight = 1e+01f;
+float g_superStarVelDecay = 1.8000001f;
 
 void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -28,7 +32,7 @@ void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub)
 
     switch (self->step) {
     case 0:
-        sub->u14.f = 0.0f;
+        sub->u14.height = 0.0f;
         sub->u18.f = 0.0f;
         sub->timers[0] = 0;
         self->step++;
@@ -36,13 +40,13 @@ void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub)
         sub->u18.f += 0.69813156f;
         if (12.740901f < sub->u18.f) {
             sub->u18.f = 0.0f;
-            sub->u1C.f = 0.0f;
+            sub->u1C.speed = 0.0f;
             self->step++;
         }
         break;
     case 2:
-        sub->u1C.f += g_superStarRiseAccel;
-        sub->u14.f += sub->u1C.f;
+        sub->u1C.speed += g_superStarRiseAccel;
+        sub->u14.height += sub->u1C.speed;
         if (g_superStarFadeHeight < sub->u18.f) {
             self->sprite.alpha = self->sprite.alpha - 0.1f;
             if (self->sprite.alpha < 0.0f) {
@@ -65,7 +69,7 @@ void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub)
     Item_DecayVelocityScalar(self, g_superStarVelDecay);
     if (sub->driver) {
         Vec3_Copy(&v, &sub->anchor);
-        v.y += sub->u14.f;
+        v.y += sub->u14.height;
         Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(sub->driver));
         Mtx44_TransformVec3(&self->position, m, v);
         self->rotation.y = BuildOrientationFromYaw(sub->u18.f + (3.141592f + Mtx44_GetYawOfPosZ(m)));
@@ -79,7 +83,7 @@ typedef struct SparkOffsets {
 } SparkOffsets;
 
 #ifdef __MWERKS__ /* elsewhere DrawEffectHitFx.h declares it with its parameter */
-extern void Effect_SparkSprayCompound_Update(void);
+extern void Effect_SparkSprayCompound_Update(struct DrawEffect *);
 #endif
 #ifdef __MWERKS__
 extern void Effect_SparkSpray_PlaceChildren(DrawEffect *effect, Vec pos, float scale, float alpha);
@@ -91,20 +95,18 @@ static inline void Effect_SparkSpray_PlaceChildren_ByValue(unsigned char *effect
 #endif
 static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *self, Vec pos, Vec rot, int flag, float scale) { Item_RenderHandheldByCharacter(self, &pos, &rot, flag, scale); }
 #define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
-extern void SpriteSlot_InitNonLoop(void *slot, unsigned char id);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int enabled);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, unsigned char id);
+struct SpriteSlot;
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int enabled);
 #ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
 extern void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub);
-extern unsigned int g_superStarSpriteClass;
-extern float g_superStarHandScale;
-extern float g_superStarSparkScale;
 SparkOffsets g_superStarHandOffsets = {
     { 0.0f, 0.5f, 0.0f }, { 0.0f, 2.6179934f, 0.0f }, { 0.0f, 3.0f, 0.0f },
 };

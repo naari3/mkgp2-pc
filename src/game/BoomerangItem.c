@@ -1,4 +1,6 @@
 #include "game/types/BoomerangWork.h"
+#include "game/JointByName.h"
+#include "game/types/HSD_JObj.h"
 #include "game/MathLib.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
@@ -13,8 +15,9 @@
 
 #include "game/clGame.h"
 #include "game/RaceContext.h"
-extern void SpriteSlot_SetAnimFrameAndApplyScale(void *, signed char anim, float frame);
-extern void ItemTracker_SetTrackPhase(ItemObject *item, int phase);
+struct SpriteSlot;
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *, signed char anim, float frame);
+#include "game/ItemTracker.h"
 #include "game/SoundMgr_SE.h"
 #include "game/KartItem.h"
 #include "game/Mtx_TransposeToMtx44.h"
@@ -115,7 +118,6 @@ void Boomerang_ReturnAndAcquireTargetTick(ItemObject *item, BoomerangWork *work)
 
 /* The boomerang tick addresses its joints relative to this table. */
 #include "game/speed_curves.h"
-#include "game/ItemTracker.h"
 #include "game/ItemObjectManager.h"
 
 const PaceKey Boomerang_LaunchAndTickStateMachine_rodata_80330794 = {
@@ -123,8 +125,10 @@ const PaceKey Boomerang_LaunchAndTickStateMachine_rodata_80330794 = {
     { 1.0f, 0.8f, 1.2f, 1.0f }
 };
 extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *driver);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
+struct KartDriver;
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *driver);
+struct Vec;
+extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, struct Vec *pos);
 #include "game/ItemHitRegistry.h"
 extern void Item_HomingScanAndSteer(ItemObject *self, void *yaw, int flag);
 extern void Item_DecayVelocityScalar(ItemObject *self, float k);
@@ -163,8 +167,8 @@ static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, flo
 #define Item_ProbeLateralGroundPitch Item_ProbeLateralGroundPitch_ByValue
 #endif
 extern int ItemCollision_Check(ItemObject *self);
-extern void KartDriver_CancelItem(void *kart);
-extern void ItemHit_Dispatch(ItemObject *self, int a, void *pos, int b);
+extern void KartDriver_CancelItem(struct KartDriver *kart);
+extern void ItemHit_Dispatch(ItemObject *self, int a, struct Vec *pos, int b);
 
 static void Boomerang_FadeOut(ItemObject *self, BoomerangWork *w)
 {
@@ -484,9 +488,9 @@ void Boomerang_LaunchAndTickStateMachine(ItemObject *self, BoomerangWork *w)
  * or tethers it back to the kart. Each frame the partner follows the
  * item's top joint, scaled by the spin pace. */
 
-extern void SpriteSlot_InitNonLoop(void *slot, int animId);
-extern void SpriteSlot_SetJointVisibilityByName(void *slot, const char *name, int a, int b);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int en);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
+extern void SpriteSlot_SetJointVisibilityByName(struct SpriteSlot *slot, const char *name, int a, int b);
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
 #include "game/ItemAlias.h"
 extern void Boomerang_LaunchAndTickStateMachine(ItemObject *self, BoomerangWork *w);
 extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
@@ -494,13 +498,12 @@ extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec t) { Mtx44_Translate(dst, src, &t); }
 #define Mtx44_Translate Mtx44_Translate_ByValue
 #include "game/DbgScene_CopyMatrix3x4Transpose.h"
-extern void SpriteSlot_TickAnim(void *slot);
-extern void JointByName_GetWorldPosition(void *out, void *slot, const char *name);
+extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
 #ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
@@ -514,8 +517,8 @@ void BoomerangItem_Tick(ItemObject *self)
     case ITEM_STATE_SPAWN:
         w->spawned = 1;
         SpriteSlot_InitNonLoop(&self->sprite, 0x55);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_hati_joint", 0x10, 0);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_flower_joint", 0x10, 1);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_hati_joint", JOBJ_HIDDEN, 0);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_flower_joint", JOBJ_HIDDEN, 1);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
         w->thrown = 1;
         self->sprite.flags = 4;
@@ -528,8 +531,8 @@ void BoomerangItem_Tick(ItemObject *self)
             w->sub->kind = 0x57;
             w->sub->parent = self;
             SpriteSlot_InitNonLoop(&w->sub->sprite, 0x56);
-            SpriteSlot_SetJointVisibilityByName(&w->sub->sprite, "item_hati_joint", 0x10, 1);
-            SpriteSlot_SetJointVisibilityByName(&w->sub->sprite, "item_flower_joint", 0x10, 0);
+            SpriteSlot_SetJointVisibilityByName(&w->sub->sprite, "item_hati_joint", JOBJ_HIDDEN, 1);
+            SpriteSlot_SetJointVisibilityByName(&w->sub->sprite, "item_flower_joint", JOBJ_HIDDEN, 0);
             w->sub->common.ownerSlot = w->owner.slot;
             w->sub->common.driver = w->driver;
             w->sub->hitPriority = 4;

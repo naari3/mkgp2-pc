@@ -14,19 +14,20 @@
 #include "game/ItemTracker.h"
 #include "game/clGame.h"
 
-extern signed char ItemObject_GetGroundTypeAt(void *, float *outGroundY, int flag);
+#include "game/ItemObjectManager.h"
 #include "game/ItemAlias.h"
-extern void * DrawEffect_SpawnDirect(void *);
+#include "game/DrawEffectSpawn.h"
 #include "game/DrawEffectHitFx.h"
 #include "game/DrawEffectItemFx.h"
+#include "game/SoundMgr_SE.h"
+static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
+#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
 
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
 
 static void Item_Explode(ItemObject *self, ItemWorkCommon *sub)
 {
     int i;
     DrawEffect *e;
-    Vec snd;
 
     for (i = 0; i < 3; i++) {
         e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
@@ -44,8 +45,7 @@ static void Item_Explode(ItemObject *self, ItemWorkCommon *sub)
             e->flags[3] = 1;
         }
     }
-    snd = self->position;
-    SoundMgr_PlaySE_Positional(0x87, &snd, 0);
+    SoundMgr_PlaySE_Positional(0x87, self->position, 0);
     self->sprite.animated = 0;
     self->state = ITEM_STATE_DONE;
     self->step = 0;
@@ -102,8 +102,6 @@ static void Item_HigeMissile_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 void Item_HigeMissile_Homing(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec posCopy;
-    Vec localPos;
-    Vec localVel;
     float range;
     float speedCap;
     int collision;
@@ -115,7 +113,7 @@ void Item_HigeMissile_Homing(ItemObject *self, ItemWorkCommon *sub)
         self->hitState = 1;
         self->sprite.castShadow = 1;
         posCopy = self->position;
-        ItemObject_GetGroundTypeAt((float *)&posCopy, &sub->u14.groundY, 0);
+        ItemObject_GetGroundTypeAt(&posCopy, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         sub->timers[0] = 300;
         sub->timers[1] = 0;
@@ -154,10 +152,7 @@ void Item_HigeMissile_Homing(ItemObject *self, ItemWorkCommon *sub)
     case 3:
         RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
         sub->homing = 0;
-        localVel = self->velocity;
-        localPos = self->position;
-        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
-                                        &localPos, &localVel);
+        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
         self->rotation.y = Vec3_ToYaw(&self->velocity);
         ItemTracker_SetTrackPhase(self, 0);
         sub->timers[1] = 5;
@@ -211,7 +206,6 @@ void Item_HigeMissile_Homing(ItemObject *self, ItemWorkCommon *sub)
     self->mode = 5;
 }
 
-extern void SpriteSlot_Container_Free(void *);
 
 void Item_HigeMissile_Launch(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -275,11 +269,8 @@ typedef struct Mtx34 { float m[3][4]; } Mtx34;
 
 extern void Item_HigeMissile_Launch(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_HigeMissile_Homing(ItemObject *self, ItemWorkCommon *sub);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
-extern void DrawEffect_Free(void *e);
+struct DrawEffect;
+#include "game/DrawEffectPool.h"
 
 void Item_Tick_HigeMissile(ItemObject *self)
 {

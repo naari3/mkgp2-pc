@@ -2,6 +2,9 @@
 #include "game/Item.h"
 extern int SoundMgr_CountActiveSEInstances(int se);
 extern void SoundMgr_PlaySE_Positional();
+#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
+#define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByAddress
+#endif
 extern void SoundMgr_PlaySE_WithChannel();
 extern void SoundMgr_StopSE_OrSpecial();
 extern void SpriteSlot_InitNonLoop();
@@ -9,14 +12,13 @@ extern void SpriteSlot_SetJointVisibilityByName();
 extern void SpriteSlot_SetPositionFromVec();
 extern void SpriteSlot_SetRotationQuatFromVec();
 extern void SpriteSlot_SetScaleXYZ(void *slot, float x, float y, float z);
-extern void SpriteSlot_SetTranslateDxDy(void *slot, float dx, float dy);
+#include "game/SpriteSlot.h"
 extern double sin(double);
 
 extern void ItemObject_NullTick(void);
 
 /* Thrown tornado. Three funnel sprites follow its flight, spin and fade. */
 #pragma exceptions on
-#pragma use_lmw_stmw on
 void Tornado_FlightTick(ItemObject *self)
 {
     Vec sePos;
@@ -49,11 +51,11 @@ void Tornado_FlightTick(ItemObject *self)
                     SpriteSlot_SetTranslateDxDy(&sub->children[i]->sprite, 0.08888889f, 0.0f);
                 }
                 if (i == 0) {
-                    SpriteSlot_SetJointVisibilityByName(&sub->children[i]->sprite, tornadoFlightJoint, 0x10, 0);
-                    SpriteSlot_SetJointVisibilityByName(&sub->children[i]->sprite, tornadoFlightJoint2, 0x10, 1);
+                    SpriteSlot_SetJointVisibilityByName(&sub->children[i]->sprite, tornadoFlightJoint, JOBJ_HIDDEN, 0);
+                    SpriteSlot_SetJointVisibilityByName(&sub->children[i]->sprite, tornadoFlightJoint2, JOBJ_HIDDEN, 1);
                 } else {
-                    SpriteSlot_SetJointVisibilityByName(&sub->children[i]->sprite, tornadoFlightJoint, 0x10, 1);
-                    SpriteSlot_SetJointVisibilityByName(&sub->children[i]->sprite, tornadoFlightJoint2, 0x10, 0);
+                    SpriteSlot_SetJointVisibilityByName(&sub->children[i]->sprite, tornadoFlightJoint, JOBJ_HIDDEN, 1);
+                    SpriteSlot_SetJointVisibilityByName(&sub->children[i]->sprite, tornadoFlightJoint2, JOBJ_HIDDEN, 0);
                 }
             }
         }
@@ -169,5 +171,4 @@ void Tornado_FlightTick(ItemObject *self)
         sub->common.timers[3] = sub->common.timers[3] - 1;
     }
 }
-#pragma use_lmw_stmw reset
 #pragma exceptions reset

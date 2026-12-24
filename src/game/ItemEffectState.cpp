@@ -22,27 +22,7 @@ float Vec3_Dot(Vec3 *, Vec3 *);
 
 #include "game/types/RearTarget.h"
 
-struct RearTargetPicker;
-PMF_TYPE(RearTargetTest, RearTargetPicker, int, (KartDriver *target, RearTarget *result));
-
-struct RearTargetPicker {
-    int type;            /* 0x00: item type the test was chosen for */
-    int picked;          /* 0x04: kart slot of the current target, -1 none */
-    KartDriver *kart;    /* 0x08: the kart that holds the item */
-    RearTargetTest find; /* 0x0C */
-    RearTarget cur;      /* 0x18 */
-
-    void ResetEntry(RearTarget *e)
-    {
-        if (e == 0) {
-            e = &cur;
-        }
-        e->Reset();
-    }
-    int FindRearTarget_v1(KartDriver *target, RearTarget *result);
-    int FindRearTarget_v2(KartDriver *target, RearTarget *result);
-    int FindRearTarget_v3(KartDriver *target, RearTarget *result);
-};
+#include "game/types/RearTargetPicker.h"
 
 static inline unsigned char HasRearTargetFlag(ItemEffectBus *flags, unsigned long long mask) {
     if ((flags->mask & mask) == 0) return 0;
@@ -66,8 +46,12 @@ int RearTargetPicker::FindRearTarget_v1(KartDriver *target, RearTarget *result) 
     delta.z -= matrix[11];
     result->distance = Vec3_Magnitude(&delta);
     if (result->distance > 820.0f) return 0;
-    right.x = matrix[0]; right.y = 0.0f; right.z = matrix[8];
-    forward.x = matrix[2]; forward.y = 0.0f; forward.z = matrix[10];
+    right.x = matrix[0];
+    right.y = 0.0f;
+    right.z = matrix[8];
+    forward.x = matrix[2];
+    forward.y = 0.0f;
+    forward.z = matrix[10];
     Vec3_Normalize(&delta, &delta);
     Vec3_Normalize(&right, &right);
     Vec3_Normalize(&forward, &forward);
@@ -97,8 +81,12 @@ int RearTargetPicker::FindRearTarget_v2(KartDriver *target, RearTarget *result) 
     delta.z -= matrix[11];
     result->distance = Vec3_Magnitude(&delta);
     if (result->distance > 80.0f) return 0;
-    right.x = matrix[0]; right.y = 0.0f; right.z = matrix[8];
-    forward.x = matrix[2]; forward.y = 0.0f; forward.z = matrix[10];
+    right.x = matrix[0];
+    right.y = 0.0f;
+    right.z = matrix[8];
+    forward.x = matrix[2];
+    forward.y = 0.0f;
+    forward.z = matrix[10];
     Vec3_Normalize(&delta, &delta);
     Vec3_Normalize(&right, &right);
     Vec3_Normalize(&forward, &forward);
@@ -128,8 +116,12 @@ int RearTargetPicker::FindRearTarget_v3(KartDriver *target, RearTarget *result) 
     delta.z -= matrix[11];
     result->distance = Vec3_Magnitude(&delta);
     if (result->distance > 40.0f) return 0;
-    right.x = matrix[0]; right.y = 0.0f; right.z = matrix[8];
-    forward.x = matrix[2]; forward.y = 0.0f; forward.z = matrix[10];
+    right.x = matrix[0];
+    right.y = 0.0f;
+    right.z = matrix[8];
+    forward.x = matrix[2];
+    forward.y = 0.0f;
+    forward.z = matrix[10];
     Vec3_Normalize(&delta, &delta);
     Vec3_Normalize(&right, &right);
     Vec3_Normalize(&forward, &forward);
@@ -188,7 +180,7 @@ extern "C" int ItemEffectMgr_TickPickLowestTimer(RearTargetPicker *self)
     for (i = 0; i < 8; i++) {
         self->ResetEntry(&entries[i]);
         if (PMF_IS_SET(self->find)) {
-            PMF_CALL(self, self->find)(GetKartSlotKartVariant(i), &entries[i]);
+            PMF_CALL(self, self->find)(RaceSlot_GetDriverPtr(i), &entries[i]);
         }
     }
     best = -1;
@@ -222,11 +214,11 @@ extern "C" int ItemEffectMgr_TickPickLowestTimer(RearTargetPicker *self)
 }
 
 /* 0x8007B74C: the constructor. */
-extern "C" void __ct__11EffectStateFP10KartDriver(RearTargetPicker *self, KartDriver *kart)
+RearTargetPicker::RearTargetPicker(KartDriver *kart)
 {
-    self->kart = kart;
-    self->type = -1;
-    self->picked = -1;
-    PMF_CLEAR(self->find);
-    self->cur.Reset();
+    this->kart = kart;
+    type = -1;
+    picked = -1;
+    PMF_CLEAR(find);
+    cur.Reset();
 }

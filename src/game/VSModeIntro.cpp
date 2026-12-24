@@ -13,8 +13,9 @@ extern "C" {
 #include "game/types/InputPlayer.h"
 
 extern "C" {
-void *GetInputManager(void);
-InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 }
 
 #include "game/types/clJobRunner.h"

@@ -44,17 +44,13 @@ struct TriggerBox {
 #include "game/types/clDNFlash.h"
 
 extern "C" {
-extern KartDriver *g_playerRenderObj;
-extern int g_longRoundFlag;
-extern int g_reverseRoundFlag;
+#include "game/clGame.h"
 extern const Vec3f g_dnFlashAreaMin[4];
 extern const Vec3f g_dnFlashAreaMax[4];
 void __assert(const char *file, int line, const char *cond);
-HSD_JObj *Archive_GetRootJObj(clNormal3D *m);
+#include "game/clNormal3D.h"
 HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
-void Object_DtorWithGXSync(clNormal3D *m, int flag);
-void Object_SetColorAlphaOnly(clNormal3D *m, float alpha, int idx);
 void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXMultVec(float (*m)[4], Vec3f *src, Vec3f *dst);
 const float *KartDriver_GetKartRootMtx(KartDriver *k);

@@ -11,6 +11,7 @@
  * two functions are the last code of the unit (0x80162D90, 0x8016303C).
  */
 #include "game/MenuInput.h"
+#include "game/CupRoundTable.h"
 #include "game/Rumble.h"
 #include "game/types/clSceneInterface.h"
 #include "game/CSParts.h"
@@ -24,15 +25,14 @@
 #include "game/types/InputState.h"
 
 extern "C" {
-extern struct RankLog *g_rankLog;
-extern unsigned char g_continueChosen;
-unsigned char CreditMgr_TryConfirmPlay(int);
-void TitleStats_ResetRaceStagingState(void *);
-void RankLog_OnRoundComplete(void *);
-int isJapanese();
+class clRankLog;
+extern clRankLog *g_rankLog;
+#include "game/clFlow.h"
+#include "game/CreditMgr.h"
+void TitleStats_ResetRaceStagingState(clRankLog *);
+void RankLog_OnRoundComplete(clRankLog *);
 }
 
-static inline struct RankLog *TitleTracker() { return SINGLETON_INSTANCE(g_rankLog); }
 
 #define LABEL(p, slot, text, y) p->DrawText(slot, text, -105.0f, y, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f)
 #define COUNT_LABEL(p, text, y) p->DrawText(0, text, -105.0f, y, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, p->credits)
@@ -112,7 +112,7 @@ finish:
     if (s->GetCursor() == 0) {
         if (s->credits <= 0 && CreditMgr_TryConfirmPlay(1)) {
             g_continueChosen = 1;
-            struct RankLog *t = TitleTracker();
+            clRankLog *t = SINGLETON_INSTANCE(g_rankLog);
             if (t) {
                 TitleStats_ResetRaceStagingState(t);
                 RankLog_OnRoundComplete(t);
@@ -189,17 +189,11 @@ struct clCSSceneNextRace : clSceneInterface {
 };
 extern "C" {
 void SpriteHandle_DrawSingleLayer(int); void HSD_StateInvalidate(int);
-void SpriteHandle_ResetAll();
 }
 extern "C" {
-unsigned char ServiceEnable_Get(void);
-unsigned char ServiceValue_Get(void);
+#include "game/BootDispatcher.h"
 #include "game/types/RoundResult.h"
-void *CupRoundTable_GetInstance(void);
-int CupRoundTable_GetCourse(void *p, int a, int b);
-int CupRoundTable_GetVariant(void *p, int a, int b);
 #include "game/CardReward.h"
-void CupRoundTable_Destroy(void);
 }
 
 extern "C" clCSSceneNextRace *clCSSceneNextRace_Create() { return new clCSSceneNextRace; }
@@ -308,14 +302,13 @@ void clCSSceneNextRace::Update() {
     if (!s->active) s->active = 1;
 }
 void clCSSceneNextRace::Draw() {
-    clCSSceneNextRace *self = this;
     int i;
-    if (!self->done && self->active == 1) {
+    if (!this->done && this->active == 1) {
         for (i = 0; i < 8; i++) {
             SpriteHandle_DrawSingleLayer(i);
         }
-        if (self->panel) {
-            self->panel->Render();
+        if (this->panel) {
+            this->panel->Render();
         }
         HSD_StateInvalidate(-1);
     }

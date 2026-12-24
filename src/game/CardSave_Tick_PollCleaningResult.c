@@ -1,12 +1,11 @@
 #include "game/Sci2CardReceipt.h"
 
-extern unsigned char Sci2Card_SendCmdCleaning(void *card);
+extern unsigned char Sci2Card_SendCmdCleaning(struct Sci2Card *card);
 #include "game/Sci2Card_Status.h"
 extern void Backup_PublishShadowCopy_Inline(void);
 extern int g_cardCmdSubStep;
-extern unsigned char g_cardInReader;
+#include "game/Sci2CardRW.h"
 extern unsigned char g_cardSaveMode;
-extern unsigned char g_cardReceiptTestFlag;
 extern unsigned char g_cardSaveCleaning;
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
@@ -18,7 +17,6 @@ static inline void Cleaning_MarkFailed(void)
     Backup_PublishShadowCopy_Inline();
 }
 
-#pragma exceptions on
 int CardSave_Tick_PollCleaningResult(void)
 {
     void *card;

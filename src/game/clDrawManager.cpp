@@ -1,4 +1,7 @@
+#define CLDRAWMANAGER_OWNER
+#include "game/clDrawManager.h"
 #include "game/types/size_t.h"
+#include "game/Scene3D.h"
 
 /* clDrawManager: the singleton that collects draw callbacks into depth
  * buckets and runs them back to front. 0x80079B24..0x8007ADC0. */
@@ -11,7 +14,6 @@ extern "C" {
 #include "game/Debug.h"
 #include "game/StrPcbDevice.h"
 #include "game/clGame.h"
-void CObj_UnprojectPoint(void *, float, float, float, float *, float *, float *);
 }
 
 #include "game/types/clDrawManager.h"
@@ -87,7 +89,6 @@ static inline DrawManager *CurrentDrawManager()
     return manager;
 }
 
-#pragma use_lmw_stmw on
 extern "C" void clDrawMan_Buckets_Dispatch(DrawManager *self)
 {
     int i = self->bucketCount;
@@ -125,7 +126,6 @@ clDrawManager::clDrawManager() {
     SetDefaultRange();
     Reset();
 }
-#pragma use_lmw_stmw off
 
 DrawBucket::DrawBucket() { Reset(); }
 DrawNode::DrawNode() { Reset(); }

@@ -7,6 +7,7 @@
 #include "game/types/HSD_JObj.h"
 #include "game/types/AnimRow.h"
 #include "game/types/clNormal3D.h"
+#include "game/types/clRom.h"
 #include "game/types/TObjView.h"
 #include "game/types/MObjView.h"
 #include "game/types/DObjView.h"
@@ -38,7 +39,7 @@ typedef float Mtx[3][4];
 
 
 DObjView *HSD_JObjGetDObj(HSD_JObj *jobj);
-extern unsigned int HSD_JObjGetFlags(void *);
+extern unsigned int HSD_JObjGetFlags(HSD_JObj *);
 TObjView *HSD_MObjGetTObj(MObjView *mobj);
 TObjView *HSD_TObjGetNext(TObjView *tobj);
 void PSMTXTrans(Mtx m, float x, float y, float z);
@@ -240,16 +241,16 @@ void JObj_SetScale(void *object, HSD_JObj *jobj, float x, float y, float z) {
  * emit via #pragma exceptions on / reset.
  */
 
-extern void HSD_JObjClearFlagsAll(void *jobj, unsigned int flags);
-extern void HSD_JObjSetFlagsAll(void *jobj, unsigned int flags);
+extern void HSD_JObjClearFlagsAll(HSD_JObj *jobj, unsigned int flags);
+extern void HSD_JObjSetFlagsAll(HSD_JObj *jobj, unsigned int flags);
 
-void JObj_Show(void *unused, void *jobj, unsigned int flags) {
+void JObj_Show(clNormal3D *unused, HSD_JObj *jobj, unsigned int flags) {
     if (jobj != 0) {
         HSD_JObjClearFlagsAll(jobj, flags);
     }
 }
 
-void JObj_Hide(void *unused, void *jobj, unsigned int flags) {
+void JObj_Hide(clNormal3D *unused, HSD_JObj *jobj, unsigned int flags) {
     if (jobj != 0) {
         HSD_JObjSetFlagsAll(jobj, flags);
     }
@@ -645,14 +646,14 @@ float clNormal3D::GetAnimFrame() {
  * everything ObjectTree_BlendOrCopy_Timed needs is declared in front of it
  * and the copy lands behind _Timed (0x8003267C), as in the target. */
 
-extern void ObjectTree_BlendQuatLerp(void *object, HSD_JObj *src, HSD_JObj *dst,
+extern void ObjectTree_BlendQuatLerp(clNormal3D *object, HSD_JObj *src, HSD_JObj *dst,
                                      HSD_JObj *blend, float weight);
 /* Timed blend/copy and the inlined HSD JObj matrix-dirty guard.
  * Automatic EH references the canonical cross-TU ScopedTimer destructor;
  * the compiler's weak destructor copy is discarded by the linker. */
 extern "C" {
-void ObjectTree_BlendOrCopy_Timed(void *object, HSD_JObj *source, HSD_JObj *destination, float weight, HSD_JObj *blend);
-void ObjectTree_BlendOrCopy(void *object, HSD_JObj *src, HSD_JObj *dst, HSD_JObj *blend, float weight);
+void ObjectTree_BlendOrCopy_Timed(clNormal3D *object, HSD_JObj *source, HSD_JObj *destination, float weight, HSD_JObj *blend);
+void ObjectTree_BlendOrCopy(clNormal3D *object, HSD_JObj *src, HSD_JObj *dst, HSD_JObj *blend, float weight);
 }
 
 
@@ -664,7 +665,7 @@ static inline void JObj_RequestMatrixDirty(HSD_JObj *jobj)
         }
     }
 }
-extern "C" inline void Object_CopyFieldsRotPosScale(void *object, HSD_JObj *src, HSD_JObj *dst)
+extern "C" inline void Object_CopyFieldsRotPosScale(clNormal3D *object, HSD_JObj *src, HSD_JObj *dst)
 {
     dst->translate.x = src->translate.x;
     dst->translate.y = src->translate.y;
@@ -678,7 +679,7 @@ extern "C" inline void Object_CopyFieldsRotPosScale(void *object, HSD_JObj *src,
     dst->scale.z = src->scale.z;
 }
 
-extern "C" void ObjectTree_BlendOrCopy(void *object, HSD_JObj *src, HSD_JObj *dst,
+extern "C" void ObjectTree_BlendOrCopy(clNormal3D *object, HSD_JObj *src, HSD_JObj *dst,
                             HSD_JObj *blend, float weight)
 {
     HSD_JObj *s;
@@ -708,7 +709,7 @@ extern "C" void ObjectTree_BlendOrCopy(void *object, HSD_JObj *src, HSD_JObj *ds
     }
 }
 
-extern "C" void ObjectTree_BlendOrCopy_Timed(void *object, HSD_JObj *source, HSD_JObj *destination, float weight, HSD_JObj *blend)
+extern "C" void ObjectTree_BlendOrCopy_Timed(clNormal3D *object, HSD_JObj *source, HSD_JObj *destination, float weight, HSD_JObj *blend)
 {
     ScopedTimer timer(9);
     ObjectTree_BlendOrCopy(object, source, destination, blend, weight);
@@ -729,7 +730,7 @@ extern void PSQUATSubtract(const Quat *p, const Quat *q, Quat *r);
 extern float PSQUATDotProduct(const Quat *p, const Quat *q);
 extern void C_QUATLerp(const Quat *p, const Quat *q, Quat *r, float t);
 
-void ObjectTree_BlendQuatLerp(void *object, HSD_JObj *src, HSD_JObj *dst,
+void ObjectTree_BlendQuatLerp(clNormal3D *object, HSD_JObj *src, HSD_JObj *dst,
                               HSD_JObj *blend, float weight)
 {
     Quat q0;
@@ -803,8 +804,8 @@ void HSD_JObjAddAnimAll(HSD_JObj *, void *, void *, void *);
 void HSD_JObjReqAnimByFlags(HSD_JObj *, unsigned int, float);
 void HSD_AObjInitEndCallBack(void);
 void HSD_AObjInvokeCallBacks(void);
-void HSD_AObjInterpretAnim(void *, HSD_JObj *, AnimCallback);
-void HSD_DObjAnimAll(void *);
+void HSD_AObjInterpretAnim(HSD_AObj *, HSD_JObj *, AnimCallback);
+void HSD_DObjAnimAll(HSD_DObj *);
 void HSD_JObjCheckDepend(HSD_JObj *);
 }
 static inline void *First(void **list) { if (list == 0) return 0; return list[0]; }
@@ -862,12 +863,18 @@ static inline void SetDirty(HSD_JObj *j) {
 static inline void GetRotation(HSD_JObj *j, Quat *q) {
     if (!j) __assert("jobj.h",0x2DD,"jobj");
     if (!q) __assert("jobj.h",0x2DE,"rotate");
-    q->x=j->rotate.x; q->y=j->rotate.y; q->z=j->rotate.z; q->w=j->rotate.w;
+    q->x=j->rotate.x;
+    q->y=j->rotate.y;
+    q->z=j->rotate.z;
+    q->w=j->rotate.w;
 }
 static inline void SetRotation(HSD_JObj *j, Quat *q) {
     if (!j) __assert("jobj.h",0x290,"jobj");
     if (!q) __assert("jobj.h",0x291,"rotate");
-    j->rotate.x=q->x; j->rotate.y=q->y; j->rotate.z=q->z; j->rotate.w=q->w;
+    j->rotate.x=q->x;
+    j->rotate.y=q->y;
+    j->rotate.z=q->z;
+    j->rotate.w=q->w;
     if (!(j->flags & JOBJ_MTX_INDEPEND_SRT)) SetDirty(j);
 }
 
@@ -990,7 +997,13 @@ static inline void RestoreAnimationState(clNormal3D *self) {
 
 /* The clear and restore loops reuse the same index. */
 /* fakematch (pragma): opt_lifetimes off only around this function; the target
- * does not come out without it. natural: the same code without the pragma. */
+ * does not come out without it. natural: the same code without the pragma.
+ * 12-24 (lane 1, colouring trace): without the pragma (114 diff lines) the
+ * compiler splits the reused index: the restore loop's `index = 0` starts a
+ * new range (TEMPNEW @1385 from SplitOffRange), one more value that takes a
+ * saved register (r26) and shifts the rest. No spill costs either way, so
+ * not the merged-copy case of thread_tips. A natural form would have to
+ * keep one live range across both loops. */
 #pragma push
 #pragma opt_lifetimes off
 extern "C" int clNormal3D_Exec(clNormal3D *self)
@@ -1096,7 +1109,9 @@ static inline void ConvertRotations(clNormal3D *self) {
             Vec3 v;
             Quat q;
             GetRotation(j,&q);
-            v.x=q.x; v.y=q.y; v.z=q.z;
+            v.x=q.x;
+            v.y=q.y;
+            v.z=q.z;
             EulerToQuat(&v,&q);
             SetRotation(j,&q);
             HSD_JObjSetFlags(j,JOBJ_USE_QUATERNION);
@@ -1174,8 +1189,8 @@ void HSD_JObjAddAnimAll(HSD_JObj *, void *, void *, void *);
 void HSD_JObjReqAnimByFlags(HSD_JObj *, unsigned int, float);
 void HSD_AObjInitEndCallBack(void);
 void HSD_AObjInvokeCallBacks(void);
-void HSD_AObjInterpretAnim(void *, HSD_JObj *, AnimCallback);
-void HSD_DObjAnimAll(void *);
+void HSD_AObjInterpretAnim(HSD_AObj *, HSD_JObj *, AnimCallback);
+void HSD_DObjAnimAll(HSD_DObj *);
 void HSD_JObjCheckDepend(HSD_JObj *);
 }
 static inline void RequestSelf(clNormal3D *self) {
@@ -1264,18 +1279,18 @@ extern "C" int clNormal3D_SetAnimLoop(clNormal3D *self, float frame,
 
 #include "game/clRom.h"
 extern "C" void *HSD_ArchiveGetPublicAddress(void *archive, const char *name);
-extern "C" void *HSD_JObjFindByJoint(void *symbol, void *root, void *jobj);
+extern "C" HSD_JObj *HSD_JObjFindByJoint(void *symbol, void *root, HSD_JObj *jobj);
 
-extern "C" void *ResolveJointByName(clNormal3D *owner, char *name) {
-    void *jobj;
+extern "C" HSD_JObj *ResolveJointByName(clNormal3D *owner, const char *name) {
+    HSD_JObj *jobj;
     AnimRows *model;
     void *archive;
-    void *result;
+    HSD_JObj *result;
 
     if (owner->root == 0) {
         return 0;
     }
-    archive = Archive_GetCurrent(owner->archive);
+    archive = owner->archive->GetCurrent();
     jobj = owner->root;
     model = jobj == 0 ? 0 : owner->sceneData;
     if (jobj == 0) {
@@ -1421,9 +1436,9 @@ extern "C" int Object_DriveAnimMatrix(clNormal3D *self)
 extern "C" {
 /* Observed Normal3D loading fields and asset-row pointer layout only. */
 
-extern void clModelM_Construct(AnimRow*, void**, HSD_JObj**);
+extern void clModelM_Construct(AnimRow*, HSD_JObj**, HSD_JObj**);
 extern HSD_JObj* HSD_JObjLoadJoint(void*);
-extern int clNormal3D_FlattenJObjTree(HSD_JObj*, HSD_JObj**, int);
+extern int clNormal3D_FlattenJObjTree(HSD_JObj *, HSD_JObj**, int);
 #include "game/Debug.h"
 
 static inline void* FirstAnimation(void** list)
@@ -1442,7 +1457,7 @@ int clNormal3D::Load(const char* path, int slot, unsigned char construct)
     this->archive = FileLoader_Open(path);
     if (this->archive == 0) return 0;
     this->sceneData = (AnimRows*)HSD_ArchiveGetPublicAddress(
-        Archive_GetCurrent(this->archive), "scene_data");
+        this->archive->GetCurrent(), "scene_data");
     rows = this->sceneData->rows;
     if (rows == 0) return 0;
     for (cursor = rows, i = 0; i < slot; ++i, ++cursor) {
@@ -1549,7 +1564,7 @@ int clNormal3D_FlattenJObjTree(HSD_JObj* jobj, HSD_JObj** table, int index)
 
 extern "C" {
 
-extern void Object_ReleaseAnimResource_Impl(void *anim_resource);
+extern void Object_ReleaseAnimResource_Impl(struct clRom *archive);
 
 void clNormal3D::ReleaseAnimResource()
 {

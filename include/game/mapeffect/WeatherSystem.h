@@ -12,8 +12,7 @@
  * header. Five callers keep their own prototypes because the target
  * shows a different view there (an int flag or pan, an unsigned char
  * result): mapeffect.cpp, MapEffectFA.cpp, KartAudioChannel.c,
- * SoundMgr_SE.c and bbox/clPacnflower.cpp. TaMode_FrameUpdate.cpp keeps
- * its own too: its private header is included inside namespace tafu. */
+ * SoundMgr_SE.c and bbox/clPacnflower.cpp. */
 
 #ifdef __cplusplus
 extern "C" {
@@ -47,6 +46,17 @@ int SoundMgr_SetSurround(unsigned int id, unsigned char surround);
 int SoundMgr_SetPitch(unsigned int id, unsigned short pitch);
 int SoundMgr_Calc3DParams(unsigned int id, const void *position, unsigned char *volume, unsigned char *pan, unsigned char *surround);
 
+#ifdef __cplusplus
+}
+#endif
+
+/* Data of this unit that other units use (tools/data_header.py, from the
+ * users' own declarations). */
+#ifdef __cplusplus
+extern "C" {
+#endif
+struct WeatherSystem;
+extern struct WeatherSystem *g_weatherSystem;
 #ifdef __cplusplus
 }
 #endif

@@ -14,6 +14,7 @@
  */
 
 #include "game/types/size_t.h"
+#include "game/Scene3D.h"
 #include "libc/stddef.h"
 #include "game/types/clCamera.h"
 void *operator new(size_t size);
@@ -28,12 +29,11 @@ void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXTrans(Mtx m, float x, float y, float z);
 void PSMTXRotRad(Mtx m, char axis, float rad);
 #include "game/LUT_Trig.h"
-void PreloadResource(int id);
-void ReleaseResource(int id);
+unsigned char PreloadResource(int id);
+int ReleaseResource(int id);
 #include "game/texPalette.h"
 #include "game/MemoryManager_Alloc.h"
-int EnemyItemTable_Get(void);
-int EnemyItemTable_GetPosture(int ctx, int item);
+#include "game/EnemyItemTable.h"
 }
 
 #include "game/types/Vec3.h"
@@ -123,13 +123,13 @@ static const Vec3 sQuadTop[4] = {
 struct PalSlot {
     unsigned char free;
     void *data;
-    void *pal;
+    TEXPalette *pal;
 };
 
 static Vec3c sPosA = Vec3c(0.0f, 0.0f, 0.0f);
 static Vec3c sPosB = Vec3c(0.0f, 13.0f, 15.0f);
 static void *sBuffers[12];
-static void *sPalettes[12];
+static TEXPalette *sPalettes[12];
 static PalSlot sPalSlots[10];
 static unsigned char sLoaded;
 
@@ -983,16 +983,14 @@ void GXSetNumTexGens(int); void GXSetTexCoordGen2(int,int,int,int,int,int);
 void GXSetCurrentMtx(int); void GXLoadPosMtxImm(FaceMtx,int);
 void GXBegin(int,int,int); void HSD_StateInvalidate(int);
 clCamera *GetCourseScene3D(); void HSD_CObjGetViewingMtx(void *,FaceMtx);
-float (*CObj_GetProjMatrix_Cached(void *))[4];
-void CObj_GetEyePosition(void *,FaceDrawVec *);
 void PSMTXScale(FaceMtx,float,float,float); void PSMTXTrans(FaceMtx,float,float,float);
 void PSMTXCopy(const float (*)[4],FaceMtx);
 void PSMTXConcat(const float (*)[4],const float (*)[4],FaceMtx);
 void PSMTXMultVec(const float (*)[4],const FaceDrawVec *,FaceDrawVec *);
 void Vec3_Normalize(FaceDrawVec *,FaceDrawVec *);
 unsigned char Resource_LoadTexUV(int,float *,float *);
-void clNormal3D_Exec(void *); void Object_DriveAnimMatrix(void *);
-void Object_RenderJObjTree(void *,int);
+void clNormal3D_Exec(struct clNormal3D *); void Object_DriveAnimMatrix(void *);
+void Object_RenderJObjTree(struct clNormal3D *,int);
 }
 
 static inline void BuildFaceQuads(clEFacePoly *self, FaceDrawVec *vertexBase, const FaceDrawVec *alternateBase, FaceMtx *world) {
@@ -1171,7 +1169,9 @@ void clEFacePoly::Draw() {
    z, x, f, u, v), with the next u/v loaded right after the previous one is
    stored: live ranges are not split and the copies are not propagated. */
 /* fakematch (pragma): opt_lifetimes off opt_propagation off only around this function; the target
- * does not come out without it. natural: the same code without the pragma. */
+ * does not come out without it. natural: the same code without the pragma.
+ * Measured 12-24 (lane 3): without both pragmas 644 lines differ, with only
+ * opt_lifetimes off 160, with only opt_propagation off 476. */
 #pragma push
 #pragma opt_lifetimes off
 #pragma opt_propagation off
@@ -1303,7 +1303,7 @@ static void ReportLoadErrors(int line) {
 
 /* clEFacePoly::Trigger (0x8022BF2C): start the item reaction on the face
  * polygon and reset both models. Last in the source, first in the text. */
-extern "C" void clNormal3D_SetAnimLoop(void *model, float a, int b, float c, float d, float e);
+extern "C" void clNormal3D_SetAnimLoop(struct clNormal3D *model, float a, int b, float c, float d, float e);
 
 void clEFacePoly::Trigger(int item) {
     effect->Start(item);

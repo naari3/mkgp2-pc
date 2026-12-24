@@ -9,8 +9,22 @@ struct clCamera {
     virtual unsigned char Ready();
     virtual void Render();
     void DebugFlush();
-    void PrintTypeName();
     clCamera(const char *name);
+    /* Scene3D.c; linked under their C names (CObj_*, Scene3D_SetupProjection,
+     * Scene3D_GetCameraPos). The names are guesses from those. */
+    float (*GetViewMatrix_Cached())[4];
+    float (*GetProjMatrix_Cached())[4];
+    int GetEyePosition(void *output);
+    int GetInterest(void *output);
+    int LinePath_Step(float *matrix, float height, float y, float z);
+    int SetWorldMatrix(const void *matrix);
+    int LoadIntoGX(const void *value);
+    int ApplyViewport(const void *value);
+    int SetupProjection(float fov, float aspect);
+    void GetCameraPos(float *fov, float *aspect);
+    void UnprojectPoint(float x, float y, float z, float *outX, float *outY, float *outZ);
+    void ProjectPoint(float *outX, float *outY, float *outZ, float *outDepth, float x, float y, float z);
+    int UpdatePerspParam(float farPlane);
     HSDObj *cobj; /* 0x04 */
     unsigned char recording; /* 0x08: CObj_LinePath_Step records the kart's path into points */
     unsigned char flag9; /* 0x09 */
@@ -20,7 +34,7 @@ struct clCamera {
     float offsetX, offsetY, offsetZ; /* 0x14 JyugemuFlag::Update adds these to the kart's position */
     float yaw;                       /* 0x20 and turns the flag by this */
     int pointCount; /* 0x24: points recorded */
-    void *archive; /* 0x28: nonzero once the scene is loaded; the C helpers test it */
+    struct clRom *archive; /* 0x28: nonzero once the scene is loaded; the C helpers test it */
     Scene3DDesc *desc; /* 0x2C */
     unsigned char pad30[0x4];
     float points[1024][3]; /* 0x34: the recorded path (x, y, z) */

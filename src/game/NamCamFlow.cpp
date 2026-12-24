@@ -5,23 +5,16 @@
  * template and inline members land in their headers' .text sections.
  * docs/notes/rtti_classes.md, "clEzNamCam2 family".
  * The root cleanup uses __dt__16clSceneInterfaceFv via the per-TU EH name bridge. */
-#define CLYTASKMANAGER_MEMBERS /* this unit generates them */
 #include "game/NamCamFlow_private.h"
 #include "game/NamCamFlow_layout_private.h"
 #include "game/NamCamFlow_missing_private.h"
 
 /* Vertex texture coordinates and positions of the photo quad (written by
  * NamCamImage::Draw), and the photo position and scale. */
-/* FAKEMATCH: nine zero words at 0x804E529C, the size of this unit's three
- * weak counter tables (clCounterInterface, clFloatCounter, clIntCounter;
- * 3 words each). The original mwld zero-filled dropped weak tables in place
- * (see clEzTop in docs/notes/rtti_classes.md); ours removes them, so the
- * space is spelled out here. */
-#pragma force_active on
-static unsigned int NamCamFlow_droppedWeakTables[9] = {0};
-#pragma force_active reset
-short g_namCamTexCoords[16] = {0};
-short g_namCamQuadPos[8] = {0};
+/* GX vertex arrays (GXSetArray in NamCamImage::Draw): 32-byte aligned,
+ * which puts the unit's .data on a 32-byte boundary (0x804E52C0). */
+short g_namCamTexCoords[16] __attribute__((aligned(32))) = {0};
+short g_namCamQuadPos[8] __attribute__((aligned(32))) = {0};
 short g_namCamPhotoPosX = 305;
 short g_namCamPhotoPosY = 140;
 float g_namCamFrameScale = 1.0f;
@@ -143,9 +136,7 @@ void clEzNamCamCount::Update() {
     ResCtrl rc;
     rc.resId = self->resource + 0x68C;
     rc.Show(self->x, self->y, lbl_806DA590);
-    /* fakematch (intrinsic): __rlwimi keeps the alpha insert in one rlwimi.
-     * natural: rc.SetColor(0xFFFFFF00 | (unsigned char)self->fade.p->Value()); */
-    rc.SetColor(__rlwimi(0xFFFFFF00, self->fade->Value(), 0, 24, 31));
+    rc.SetColor(0xFFFFFF00 | (unsigned char)self->fade->Value());
     rc.SetScale(self->scale.p->Value());
     SpriteHandle_DrawOnce(&rc, self->layer);
     if (self->timer == 15)
@@ -194,19 +185,26 @@ clEzNamCam2::clEzNamCam2(int whichPlayer, int mode) : clNamcamMenuInterface(whic
     text[2].color = 0xFFFFFFBF;
     TexMgr_SetScale(text + 2, lbl_806DA5B0, lbl_806DA5B0);
     /* fakematch (scheduling): the first label loads Y before X in both layouts.
-     * natural: pass both coordinates from the position table directly. */
+     * natural: pass both coordinates from the position table directly.
+     * Tried 12-24, all with the first label's table address in r3 and X
+     * loaded first (5 instructions per layout): the plain call; the table as
+     * two {x, y} pairs, passed by member, by reference, or through one
+     * reassigned local (the FlowPanel form, docs/thread_tips.md); `&text[1]`
+     * and a local for the text; an inline wrapper taking the floats by value
+     * or by reference, for the first label or for both; a pointer stepped
+     * over the table. */
     if (!isJapanese()) {
         float y = (const volatile float &)kNamCamEnglish[1];
         TexMgr_SetPos(text + 1, kNamCamEnglish[0], y);
-        TexMgr_SetTexture(text + 1, lbl_806DA94C[0]);
+        TexMgr_SetTexture(text + 1, g_namCamHintJp[0]);
         TexMgr_SetPos(text + 2, kNamCamEnglish[2], kNamCamEnglish[3]);
-        TexMgr_SetTexture(text + 2, lbl_806DA94C[1]);
+        TexMgr_SetTexture(text + 2, g_namCamHintJp[1]);
     } else {
         float y = (const volatile float &)kNamCamJapanese[1];
         TexMgr_SetPos(text + 1, kNamCamJapanese[0], y);
-        TexMgr_SetTexture(text + 1, lbl_806DA9EC[0]);
+        TexMgr_SetTexture(text + 1, g_namCamHintEn[0]);
         TexMgr_SetPos(text + 2, kNamCamJapanese[2], kNamCamJapanese[3]);
-        TexMgr_SetTexture(text + 2, lbl_806DA9EC[1]);
+        TexMgr_SetTexture(text + 2, g_namCamHintEn[1]);
     }
 }
 
@@ -311,7 +309,27 @@ extern "C" void NamCam_TickCountdown(NamCamFlow *self) {
     } while (number > 0);
     --self->timer;
     /* fakematch (regalloc): the counted reload gives self one more interference edge.
-     * natural: UiSE_TimeVoice(self->timer); */
+     * natural: UiSE_TimeVoice(self->timer);
+     * Measured 12-24: the natural call has the target's instructions, the
+     * reload of the timer included; only the saved registers are permuted
+     * (self in r26 and the list in r31 where the target has self in r31 and
+     * the list in r30). The decrement spelled other ways, inline accessors
+     * for the timer and other declaration orders of number/time/id/input
+     * leave self last.
+     * Counted 12-24 (tools/helpers/coalesced_degree.py, docs/thread_tips.md
+     * "Saved registers handed out by cost"): self has 11 machine neighbours,
+     * 6 long-lived ones (number, input, id, time and the two list copies)
+     * and 11 merged copies in the natural form, 28 in all, one below the 29
+     * free registers, so it is pushed before the four locals and coloured
+     * after them. The volatile reload adds a twelfth merged copy (the
+     * loaded timer, merged into r3) and self is coloured first. What is
+     * missing is therefore one merged copy that meets self, anywhere in
+     * the function. Forms that do not supply it: a plain, long or unsigned
+     * local for the timer, an inline wrapper around the call (by value, by
+     * reference, with a copy of its parameter), inline wrappers around
+     * GetInputManager or InputMgr_GetPlayer (the result goes straight on),
+     * a local for the manager, a second task local, the new object kept in
+     * a local before Add. */
     int timer = (const volatile int &)self->timer;
     UiSE_TimeVoice(timer);
     bool finish = false;

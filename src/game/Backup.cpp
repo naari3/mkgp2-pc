@@ -8,6 +8,8 @@
  * read it through. */
 
 extern "C" {
+#define BACKUP_OWNER
+#include "game/Backup.h"
 #include "game/Backup_GetMinutesSinceBoot_private.h"
 #include "game/types/CoinCounters.h"
 #include "game/types/HiScoreName.h"
@@ -21,6 +23,7 @@ extern "C" {
 #include "game/speed_curves.h"
 #include "game/BootDispatcher.h"
 #include "game/clGame.h"
+#include "game/GameIds.h"
 
 /* Each cabinet's own address and the address of its peer. */
 PcbIpEntry g_pcbIpTable[4] = {
@@ -56,7 +59,11 @@ const wchar *g_defaultHiScoreNames[9] = {
     W_MARIO, W_MARIO, W_DK, W_WARIO, W_PAC, W_KING, W_PEACH, W_PEACH, W_PEACH
 };
 static const int sDefaultHiScoreKarts[9] = { 0, 0, 6, 2, 8, 4, 3, 3, 3 };
-extern OperationClockState g_operationClock;
+/* .bss: the working record, its published copy, the operation clock and
+ * the boot read descriptor, in this order. */
+BackupRecord g_backupData;
+BackupRecord g_backupShadowCopy;
+OperationClockState g_operationClock;
 unsigned char g_scheduleGateReload = 1;
 unsigned char g_scheduleGateValue = 1;
 
@@ -273,9 +280,9 @@ void card_backup(void)
 }
 
 void *TaRecord_GetEntry_Indexed(int index, int cc, int cup, int longRound, int reverse) {
-    if (cc == 0) return 0;
-    if (cc < 0 || cc >= 3) return 0;
-    if (cup < 0 || cup >= 9) return 0;
+    if (cc == CCCLASS_50) return 0;
+    if (cc < CCCLASS_50 || cc >= CCCLASS_COUNT) return 0;
+    if (cup < 0 || cup >= CUP_MR_CHALLENGE) return 0;
     if (longRound < 0 || longRound >= 2) return 0;
     if (reverse < 0 || reverse >= 2) return 0;
     if (index < 0 || index >= 10) return 0;
@@ -287,9 +294,9 @@ void *TaRecord_GetEntry_Current(int index) {
     int cup = g_cupId;
     int longRound = g_longRoundFlag;
     int reverse = g_reverseRoundFlag;
-    if (cc == 0) return 0;
-    if (cc < 0 || cc >= 3) return 0;
-    if (cup < 0 || cup >= 9) return 0;
+    if (cc == CCCLASS_50) return 0;
+    if (cc < CCCLASS_50 || cc >= CCCLASS_COUNT) return 0;
+    if (cup < 0 || cup >= CUP_MR_CHALLENGE) return 0;
     if (longRound < 0 || longRound >= 2) return 0;
     if (reverse < 0 || reverse >= 2) return 0;
     if (index < 0 || index >= 10) return 0;
@@ -297,9 +304,9 @@ void *TaRecord_GetEntry_Current(int index) {
 }
 
 float TaRecord_GetTime_Indexed(int index, int cc, int cup, int longRound, int reverse) {
-    if (cc == 0) return 0.0f;
-    if (cc < 0 || cc >= 3) return 0.0f;
-    if (cup < 0 || cup >= 9) return 0.0f;
+    if (cc == CCCLASS_50) return 0.0f;
+    if (cc < CCCLASS_50 || cc >= CCCLASS_COUNT) return 0.0f;
+    if (cup < 0 || cup >= CUP_MR_CHALLENGE) return 0.0f;
     if (longRound < 0 || longRound >= 2) return 0.0f;
     if (reverse < 0 || reverse >= 2) return 0.0f;
     if (index < 0 || index >= 10) return 0.0f;
@@ -311,9 +318,9 @@ float TaRecord_GetTime_Current(int index) {
     int cup = g_cupId;
     int longRound = g_longRoundFlag;
     int reverse = g_reverseRoundFlag;
-    if (cc == 0) return 0.0f;
-    if (cc < 0 || cc >= 3) return 0.0f;
-    if (cup < 0 || cup >= 9) return 0.0f;
+    if (cc == CCCLASS_50) return 0.0f;
+    if (cc < CCCLASS_50 || cc >= CCCLASS_COUNT) return 0.0f;
+    if (cup < 0 || cup >= CUP_MR_CHALLENGE) return 0.0f;
     if (longRound < 0 || longRound >= 2) return 0.0f;
     if (reverse < 0 || reverse >= 2) return 0.0f;
     if (index < 0 || index >= 10) return 0.0f;
@@ -341,9 +348,9 @@ int TaRecord_InsertResult(wchar *name, unsigned char e0, unsigned char e1, unsig
     int n;
 
     g_taLastInsertedRank = -1;
-    if (cc == 0) return -1;
+    if (cc == CCCLASS_50) return -1;
     if (cls < 0 || cls >= 2) return -1;
-    if (cup < 0 || cup >= 9) return -1;
+    if (cup < 0 || cup >= CUP_MR_CHALLENGE) return -1;
     if (longRound < 0 || longRound >= 2) return -1;
     if (reverse < 0 || reverse >= 2) return -1;
 
@@ -606,6 +613,14 @@ inline void FrameBackup::CaptureCalibration(const unsigned short *bits) {
     this->word3C = bits[6];
 }
 
+/* fakematch (pragma): common subexpression elimination is off for this one
+ * function. The target forms the record's address once for the two
+ * calibration stores and the BackupWriteSlot1 argument, in r4, and forms
+ * it again after the call for the inlined copy. natural: no pragma.
+ * Tried 12-24 without it (all about 132 lines, one instruction short):
+ * the plain body (the address is kept in r31 across the call and the copy
+ * reads through it); the calibration through a `FrameBackup *` local that
+ * is also the call's argument; the write in an inline of its own. */
 #pragma push
 #pragma opt_common_subs off
 void FrameUpdate(void)
@@ -668,7 +683,7 @@ struct BootBackup { BootHead head; BootStats stats; BootLarge large; BootTail ta
 typedef char BootBackupSizeCheck[sizeof(BootBackup) == 0x6a20 ? 1 : -1];
 struct BootDescriptor { unsigned int words[2]; int size, type; };
 extern "C" {
-extern BootDescriptor g_backupReadDesc;
+BootDescriptor g_backupReadDesc;
 void CreditMgr_ResetState(int);
 int BackupReadConfigured(int, BootBackup *, BootDescriptor *);
 void *memcpy(void *, const void *, unsigned long);
@@ -700,14 +715,18 @@ static inline void FinishBootBackup(char *backup) {
 extern "C" void GameBoot_Init() {
     OperationClockState_Reset(&g_operationClock);
     OperationClockState_StartTick(&g_operationClock);
-    g_scheduleGateReload = 1; g_scheduleGateValue = 0;
-    g_backupWriteDelay = 0; g_backupAvailable = 1;
-    g_bootCountdownFrames = 0x708; g_frameCounter = 0;
+    g_scheduleGateReload = 1;
+    g_scheduleGateValue = 0;
+    g_backupWriteDelay = 0;
+    g_backupAvailable = 1;
+    g_bootCountdownFrames = 0x708;
+    g_frameCounter = 0;
     Backup_LoadFromMemoryOrInit();
     Backup_ClearBookkeeping();
     SnapshotBootBackup();
     memcpy(&g_backupReadDesc, "MARIO KART", 8);
-    g_backupReadDesc.size = 0x6a20; g_backupReadDesc.type = 0x11;
+    g_backupReadDesc.size = 0x6a20;
+    g_backupReadDesc.type = 0x11;
     if (BackupReadConfigured(0, &g_backupData, &g_backupReadDesc) != 0 || g_backupData.head.tag != 15 || g_backupData.head.a08 != 0) {
         Backup_LoadFromMemoryOrInit();
         Backup_ClearHiScores();

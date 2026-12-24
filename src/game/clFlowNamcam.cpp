@@ -39,38 +39,30 @@ typedef unsigned short u16;
 
 extern "C" {
 
-void *GetInputManager(void);
-class clInputInterface *InputMgr_GetPlayer(void *mgr, int index);
-void GX_BeginDraw(void);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
+#include "game/G2DLoad.h"
 void GXTexModeSync(void);
 int GetDisplayBufferIndex(void);
 void *GetDisplayContext(int index);
 void DrawNamCamImage(void *ctx, void *tex, int w, int h, int fmt, u16 left, u16 top, u16 right, u16 bottom, int, int, int);
-void GX_EndDraw(int);
 void FlashFadeOverlay_Draw(void *overlay, f32, f32, f32, f32, f32, f32);
-u8 IsSyncReached(void);
+#include "game/PCBCheck.h"
 void ResetIOPorts(void);
-u8 GetVBlankFlag(void);
-u8 VBlankValue_Get(void);
-int NamCam_GetImageHandle(void *out, int);
-void NamCam_LoadImage(void *handle, void *tex, void *out);
-void NamCam_End(void);
-void NamCam_Init(void);
+#include "game/BootDispatcher.h"
+#include "game/NamCam.h"
 void SetSyncTarget(int);
-int GetCoinMilage(void *playerData);
+#include "game/PlayerData.h"
 int rand(void);
-u8 IsCardValid(void);
-void *AllocArray(int);
-void MemoryManager_Free(void *p);
+#include "game/SpriteGroupCreate.h"
+#include "game/MemoryManager_Alloc.h"
 
 extern PlayerData g_playerData;
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
-extern u8 g_namCamFlag;
+#include "game/clGame.h"
 extern u8 g_confirmFlag;
-extern int g_gameMode;
-extern int g_characterId;
-extern int g_consecutiveWinsTier;
 
 extern const f32 FLOAT_NAMCAM_LEFT;
 extern const f32 FLOAT_NAMCAM_TOP;

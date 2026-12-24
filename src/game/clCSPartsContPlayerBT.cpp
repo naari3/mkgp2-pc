@@ -4,11 +4,13 @@
  * PCB sync table and switches the icon's sprite keys.
  *
  * One unit with its class data: base list and vtable in .data, the RTTI
- * names in .rodata after clCSPartsContPlayerBT_Update_rodata_803C53C0, the typeinfos in .sdata. The base
+ * names in .rodata after g_contPlayerIconKeyByState, the typeinfos in .sdata. The base
  * clCSPartsInerface is keyed in clCSPartsPedal.cpp.
  */
 #include "game/sprite/Sprite.h"
+#include "game/SpriteAnimParamBlock.h"
 #include "game/CSParts.h"
+#include "game/clGame.h"
 
 #define SPRITE_HANDLE_OUTLINE
 #include "game/SpriteAnimHandle_private.h"
@@ -17,12 +19,10 @@ extern "C" {
 unsigned char *PcbSyncTable_Ptr(void);
 int PcbSlot_GetSceneByIndex(int slot);
 
-void SpriteAnimParamBlock_SetAnimParamCached(SpriteAnimHandle *s, int key, int value);
-int GetDisplayBufferIndex(void);
 }
 
 /* Value of sprite key 0x157A per icon state. */
-extern "C" const int clCSPartsContPlayerBT_Update_rodata_803C53C0[4] = {
+extern "C" const int g_contPlayerIconKeyByState[4] = {
     5499, 5498, 5497, 5498
 };
 
@@ -37,12 +37,12 @@ struct TeamIcon {
             isMe = 1;
         }
         anim = new SpriteAnimHandle(0xC9);
-        SpriteAnimParamBlock_SetAnimParamCached(anim, 0x1567, s + 0x1567);
+        anim->SetAnimParamCached(0x1567, s + 0x1567);
         SpriteAnim_SetFlag(anim->sprite, 1);
         if (isMe == 1) {
-            SpriteAnimParamBlock_SetAnimParamCached(anim, 0x156D, s + 0x1571);
+            anim->SetAnimParamCached(0x156D, s + 0x1571);
         } else {
-            SpriteAnimParamBlock_SetAnimParamCached(anim, 0x156D, s + 0x156D);
+            anim->SetAnimParamCached(0x156D, s + 0x156D);
         }
     }
     ~TeamIcon() {
@@ -55,7 +55,6 @@ struct TeamIcon {
 
 #include "game/types/clCSPartsContPlayerBT.h"
 #include "game/SpriteHandle.h"
-#include "game/clGame.h"
 
 int clCSPartsContPlayerBT::CountFlagged() {
     int n = 0;
@@ -154,7 +153,7 @@ void clCSPartsContPlayerBT::Update() {
             } else {
                 ic->anim->SetKey(0x156C, 0x156C);
             }
-            ic->anim->SetKey(0x157A, clCSPartsContPlayerBT_Update_rodata_803C53C0[ic->state]);
+            ic->anim->SetKey(0x157A, g_contPlayerIconKeyByState[ic->state]);
         }
         break;
     }

@@ -1,3 +1,4 @@
+#include <dolphin/gx.h>
 #include "game/types/c_region.h"
 C_REGION_BEGIN
 /*
@@ -16,32 +17,23 @@ const unsigned int kConfettiColors[6] = {
     TEXT_WORD(0xFF, 0xFF, 0xFF, 0xBF), TEXT_WORD(0xFF, 0, 0, 0xBF), TEXT_WORD(0, 0xFF, 0, 0xBF),
     TEXT_WORD(0, 0, 0xFF, 0xBF), TEXT_WORD(0xFF, 0xFF, 0, 0xBF), TEXT_WORD(0xFF, 0, 0xFF, 0xBF)
 };
-extern float g_randTable64[];
-extern float g_randTable48[];
+#include "game/miyazakishare/DListUtil.h"
 #include "game/OrthoCam.h"
-extern void *PreviewLight_Get(void);
+#include "game/PreviewLight.h"
 
-extern void PreviewLight_Apply(void *rt);
 
-extern void PreviewLight_Deactivate(void *rt);
 
-extern void PreviewLight_Release(void);
-extern int PreviewLight_Acquire(void);
 
 extern void HSD_StateSetCullMode(int mode);
 extern void HSD_StateInitDirect(int a, int b);
-extern void *HSD_CObjGetCurrent(void);
+#include "sysdolphin/baselib/cobj.h"
 extern void HSD_CObjGetViewingMtx(void *cam, Mtx m);
-extern void GXSetCurrentMtx(int id);
-extern void GXLoadPosMtxImm(Mtx m, int id);
-extern void GXBegin(int prim, int fmt, int n);
 extern void PSMTXIdentity(Mtx m);
 extern void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
 extern void PSMTXRotRad(Mtx m, char axis, float rad);
 extern float Vec3_Dot(const Vec3f *a, const Vec3f *b);
 extern double tan(double x);
-extern void *AllocArray(unsigned long size);
-extern void MemoryManager_Free(void *p);
+#include "game/MemoryManager_Alloc.h"
 }
 
 struct Confetti {
@@ -64,6 +56,7 @@ union ConfettiColor {
 };
 
 #include <dolphin/gx/GXVert.h>
+#include <dolphin/gx/GXEnum.h>
 
 void ConfettiField::Draw() {
     Mtx view;
@@ -83,16 +76,16 @@ void ConfettiField::Draw() {
     }
     PreviewLight_Apply(PreviewLight_Get());
     OrthoCam_GetView()->SetupLights();
-    HSD_StateSetCullMode(0);
+    HSD_StateSetCullMode(GX_CULL_NONE);
     HSD_StateInitDirect(0, 0x40000002);
     HSD_CObjGetViewingMtx(HSD_CObjGetCurrent(), view);
-    GXSetCurrentMtx(0);
+    GXSetCurrentMtx(GX_PNMTX0);
     for (i = 0; i < 72; i++) {
         if (pieces[i].active) {
             PSMTXConcat(view, pieces[i].mtx, m);
-            GXLoadPosMtxImm(m, 0);
+            GXLoadPosMtxImm(m, GX_PNMTX0);
             c.rgba = kConfettiColors[pieces[i].color];
-            GXBegin(0x80, 0, 4);
+            GXBegin(GX_QUADS, GX_VTXFMT0, 4);
             GXPosition3f32(-size, -size, z);
             GXColor4u8(c.c.r, c.c.g, c.c.b, c.c.a);
             GXPosition3f32(size, -size, z);

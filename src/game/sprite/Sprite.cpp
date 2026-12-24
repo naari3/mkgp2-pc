@@ -272,7 +272,21 @@ static inline void SpriteAnim_DrawResources(SpriteAnim *s, SpriteAnimFrame *draw
 
 /* fakematch (regalloc): keep the four parent color components live before
  * the draw loop so the sorted layer cursor retains its original register.
- * natural: use the default loop-invariant optimization. */
+ * natural: use the default loop-invariant optimization.
+ * Colouring trace 12-24 (thread_tips "Reading the colouring trace"): without
+ * the pragma the diff is registers only (90 lines). The hoisted address of
+ * `ids` (temporary @797, set up once before the first loop in both builds)
+ * is coloured first and takes r31, where the target gives it r15, coloured
+ * last; layerIndex, count, rr, gg, bb and the arguments then sit one
+ * register lower than in the target. Writing the colour without the
+ * baseColor struct (plain r + f->redOffset) is 168 lines.
+ * tools/helpers/coalesced_degree.py (thread_tips "Saved registers handed
+ * out by cost"): without the pragma the function has 122 nodes and the
+ * colouring computes spill costs (s 401, rr 168, count 153, @797 43, ...),
+ * so the saved registers go by cost; with it, 106 nodes, every cost 0, and
+ * they go by number, as in the target. The long-lived values have only
+ * 12 + 1 or 2 fixed neighbours in both, so it is not the merged-copy limit:
+ * the 16 extra nodes come from the loop-invariant pass itself. */
 #ifdef __MWERKS__
 #pragma opt_loop_invariants off
 #endif
@@ -732,7 +746,6 @@ int SpriteSystem_Begin(void) {
     return 1;
 }
 
-#pragma push
 /* Turn the file-relative child pointers of a frame list into addresses. */
 void SprFile_RelocateNodes(SpriteAnimData *base, SpriteAnimFrame *n) {
     int i;
@@ -838,7 +851,6 @@ void SprSlot_SetPos(float x, float y) {
     }
 }
 
-#pragma push
 
 extern void ResCtrl_Clear(ResCtrl *rc);
 extern int SpriteHandle_CreateDefault(ResCtrl *rc, int layer);
@@ -862,7 +874,7 @@ void SprSlot_Create(int id, int layer, short a, short b, short c) {
         ResCtrl_Clear(rc);
         rc->resId = id;
         if (a > 0 || b > 0 || c > 0) {
-            g_sprSlotState.rc.mode = 4;
+            g_sprSlotState.rc.mode = RESCTRL_TEV_ADD;
         }
         for (i = 0; i < 24; i++) {
             if (id == g_sprSlotSpecialIds[i]) {
@@ -894,8 +906,8 @@ void SprSlot_ClearAll(void) {
 }
 
 extern int g_spriteSystemInited;
-extern void ReleaseResource(short id);
-extern void MemoryManager_Free(void *p);
+extern int ReleaseResource(short id);
+#include "game/MemoryManager_Alloc.h"
 
 static inline void ReleaseParams(SpriteAnimData *d) {
     int i;
@@ -926,7 +938,7 @@ int SpriteAnimData_Free(SpriteAnimData *d) {
 }
 
 extern short g_spritePreloadIds[];
-extern void PreloadResource(short id);
+extern unsigned char PreloadResource(short id);
 
 int SpriteAnimData_Preload(SpriteAnimData *d) {
     int i;

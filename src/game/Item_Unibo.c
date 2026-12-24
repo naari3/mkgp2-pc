@@ -10,13 +10,15 @@
 #include "game/ItemObjectManager.h"
 #include "game/ItemTracker.h"
 
-typedef struct F3 { float v[3]; } F3;
 
 extern int SoundMgr_CountActiveSEInstances(int se);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch);
+#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
+#define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByAddress
+#endif
 extern void SoundMgr_PlaySE_WithChannel(int se, Vec *pos, int ch);
 extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
 #include "game/Mtx_TransposeToMtx44.h"
@@ -44,12 +46,12 @@ void Item_Tick_UniboAttached(ItemObject *self)
         self->sprite.castShadow = 1;
         ItemTracker_AcquireLock(self);
         ItemTracker_SetTrackPhase(self, 1);
-        w->u14.f = 0.0f;
+        w->u14.t = 0.0f;
         {
             /* Starting yaw of each of the three spiny balls: 0, 120 and 240 degrees. */
-            F3 tbl = { { 0.0f, 2.0943947f, 4.1887894f } };
+            float tbl[3] = { 0.0f, 2.0943947f, 4.1887894f };
 
-            w->u18.f = tbl.v[self->variant];
+            w->u18.angle = tbl[self->variant];
         }
         w->timers[0] = 600;
         w->timers[1] = 0;
@@ -104,18 +106,18 @@ void Item_Tick_UniboAttached(ItemObject *self)
             return;
         }
     }
-    w->u14.f += 0.05f;
-    if (1.0f < w->u14.f) {
-        w->u14.f = 1.0f;
+    w->u14.t += 0.05f;
+    if (1.0f < w->u14.t) {
+        w->u14.t = 1.0f;
     }
-    w->u18.f = BuildOrientationFromYaw(-0.087266445f + w->u18.f);
-    GetSpawnPosition(&self->position, 0.0f, 5.0f, 1e+01f * w->u14.f);
-    Vec2_RotateY(&self->position, &self->position, w->u18.f);
+    w->u18.angle = BuildOrientationFromYaw(-0.087266445f + w->u18.angle);
+    GetSpawnPosition(&self->position, 0.0f, 5.0f, 1e+01f * w->u14.t);
+    Vec2_RotateY(&self->position, &self->position, w->u18.angle);
     Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(w->driver));
     v = self->position;
     Mtx44_TransformVec3(&self->position, m, v);
     self->rotation.y = BuildOrientationFromYaw(-0.17453289f + self->rotation.y);
-    self->scale = 0.8f * w->u14.f;
+    self->scale = 0.8f * w->u14.t;
     ApplyTransform(self);
     ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
     ItemObject_TickTimer((unsigned int *)(&w->timers[1]));

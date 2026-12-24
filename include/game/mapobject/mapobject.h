@@ -20,7 +20,7 @@ typedef float Mtx[3][4];
 extern "C" {
 void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
 HSD_JObj *Archive_GetRootJObj(clNormal3D *);
-HSD_JObj *ResolveJointByName(void *, const char *);
+HSD_JObj *ResolveJointByName(struct clNormal3D *, const char *);
 void DebugPrintf(const char *fmt, ...);
 void PSMTXRotRad(Mtx m, char axis, float rad);
 void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
@@ -30,10 +30,10 @@ extern float g_modelCullScale;
 void __assert(char *, int, char *);
 void HSD_JObjReqAnimAll(HSD_JObj *, float);
 void HSD_JObjAnimAll(HSD_JObj *);
-void HSD_JObjDispAll(HSD_JObj *, int, int, int);
+void HSD_JObjDispAll(HSD_JObj *, float (*)[4], unsigned int, unsigned int);
 void HSD_JObjSetMtxDirtySub(HSD_JObj *);
 void PSVECAdd(const Vec3f *, const Vec3f *, Vec3f *);
-unsigned char Cull_SphereVisibleEx(Vec3f *pos, Vec3f *view, float radius);
+#include "game/Cull_SphereInFrustum.h"
 }
 
 #include "game/types/clModelGroup.h"

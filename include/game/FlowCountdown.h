@@ -7,19 +7,10 @@
 #include "game/FlowScene.h"
 
 extern "C" {
-extern const float lbl_806DA878;
-extern const float lbl_806DA87C;
-extern const float lbl_806DA880;
-extern const float lbl_806DA88C;
-extern const float lbl_806DA890;
-extern const float lbl_806DA894;
-extern const float lbl_806DA898;
-extern const float lbl_806DA884;
-extern const float lbl_806DA888;
 extern const int kCountdownDigitResIds[10];
 extern const int kCountdownLightResIds[15];
-void SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer);
-void PreloadResource(int id);
+unsigned char SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer);
+unsigned char PreloadResource(int id);
 #include "game/types/tween_set_order.h"
 void Tween_Set(clCounterInterface *fader, int frames, float from, float to);
 float Tween_GetValue(clCounterInterface *fader);

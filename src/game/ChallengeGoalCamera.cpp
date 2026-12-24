@@ -2,7 +2,9 @@
  * the C part names them. */
 #define CLACAMERA_EXTERN_DTOR
 #include "game/types/clACamera.h"
+#include "game/Scene3D.h"
 #include "game/types/ChallengeGoalCamera.h"
+#include "game/types/clShadow.h"
 extern "C" {
 
 /* ChallengeGoalCamera_Update (0x80124AE8): advances the challenge goal
@@ -13,14 +15,9 @@ extern "C" {
 extern void PSMTXCopy(const float src[3][4], float dst[3][4]);
 extern void PSMTXMultVec(const float m[3][4], const Vec *src, Vec *dst);
 extern void Vec3_Normalize(const Vec *src, Vec *dst);
-extern void CObj_GetEyePosition(struct clCamera *anim, Vec *out);
-extern void CObj_GetInterest(struct clCamera *anim, Vec *out);
-extern void CObj_LoadIntoGX(void *cam, Vec *v);
-extern void CObj_ApplyViewport(void *cam, Vec *v);
-#include "game/shadow.h"
-extern void *g_raceCamera;
+#include "game/clGame.h"
 
-void ChallengeGoalCamera_Update(struct ChallengeGoalCamera *self, void *cam, float (*mtx)[4])
+void ChallengeGoalCamera_Update(struct ChallengeGoalCamera *self, clCamera *cam, float (*mtx)[4])
 {
     Vec scissor;
     Vec proj;
@@ -60,7 +57,7 @@ void ChallengeGoalCamera_Update(struct ChallengeGoalCamera *self, void *cam, flo
     CObj_LoadIntoGX(cam, &proj);
     CObj_ApplyViewport(cam, &scissor);
     if (g_raceCamera != 0) {
-        SceneRender_SetViewportRect(g_raceCamera, m[0][3], m[1][3], m[2][3], m[0][1], m[1][1], m[2][1]);
+        g_raceCamera->SetViewport(m[0][3], m[1][3], m[2][3], m[0][1], m[1][1], m[2][1]);
     }
     if ((self->t += 1.0f) > 298.0f) {
         self->t = 298.0f;
@@ -89,12 +86,11 @@ extern "C" {
 
 ChallengeGoalCamera::ChallengeGoalCamera()
 {
-    ChallengeGoalCamera *self = this;
-    self->scene = new clACamera("cam_challenge_goal.dat", (-1.0f), 0.0f);
-    clACamera *s = self->scene;
+    this->scene = new clACamera("cam_challenge_goal.dat", (-1.0f), 0.0f);
+    clACamera *s = this->scene;
     if (s != 0) {
         s->Start(0.0f, 1.0f);
     }
-    self->t = 0.0f;
+    this->t = 0.0f;
 }
 

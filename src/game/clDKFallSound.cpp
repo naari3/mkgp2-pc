@@ -6,12 +6,11 @@
 void operator delete(void *) throw();
 #include "game/types/clDKFallSound.h"
 extern "C" {
-void MemoryManager_Free(void *);
-void *AllocArray(unsigned long);
+#include "game/MemoryManager_Alloc.h"
 }
 
 extern "C" {
-void HSD_JObjSetupMatrixSub(HSD_JObj *);
+#include "sysdolphin/baselib/jobj.h"
 }
 static inline unsigned char Dirty(HSD_JObj *j) {
     if (!j) __assert("jobj.h", 0x25d, "jobj");

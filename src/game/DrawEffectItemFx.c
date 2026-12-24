@@ -4,20 +4,9 @@
 #include "game/types/CameraView.h"
 #include "game/types/PeriodTable.h"
 
-extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
 
-extern signed char SoundMgr_CountActiveSEInstances(int se);
 
-extern void SoundMgr_PlaySE_Positional(int se, Vec pos, int ch);
 
-#ifdef __MWERKS__
-extern void SoundMgr_PlaySE_WithChannel(int se, Vec pos, int ch);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SoundMgr_PlaySE_WithChannel(int, Vec *, int);
-static inline void SoundMgr_PlaySE_WithChannel_ByValue(int se, Vec pos, int ch) { SoundMgr_PlaySE_WithChannel(se, &pos, ch); }
-#define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByValue
-#endif
 
 
 
@@ -52,11 +41,8 @@ double atan2(double, double);
 
 
 
-extern void SoundMgr_PlaySE_Positional(int id, Vec pos, int a);
 
-extern void SoundMgr_PlaySE_WithChannel(int sound, Vec position, int channel);
 
-void SoundMgr_StopSE_OrSpecial(int id, int handle);
 
 
 double sin(double);
@@ -111,9 +97,9 @@ extern double atan2(double, double);
 
 
 /* The item a flash tracks. */
-#include "game/types/HitItem.h"
 #include "game/VfxSlot.h"
 #include "game/ItemObjectManager.h"
+#include "game/SoundMgr_SE.h"
 
 
 
@@ -184,7 +170,6 @@ static inline void updateChild(float *row, DrawEffectLinks *group, DrawEffect *e
 
 extern double sin(double angle);
 
-typedef struct { Vec v[4]; } DirTable;
 
 typedef struct { const char *name[4]; } JointTable;
 
@@ -295,9 +280,9 @@ void DrawEffect_Cb_KartWheelSmokeOrbital_Tick(DrawEffect *self)
     float inv2[4][4];
     float root[4][4];
     Vec joint;
-    Vec local;
-    Vec local2;
-    Vec local3;
+    Vec posIn;
+    Vec jointIn;
+    Vec offsetIn;
     Vec pos;
     float pitch;
     float yaw;
@@ -321,13 +306,13 @@ void DrawEffect_Cb_KartWheelSmokeOrbital_Tick(DrawEffect *self)
         }
         Mtx_TransposeToMtx44(inv, KartDriver_GetKartRootMtx(self->driver));
         Mtx44_Inverse_GaussJordan(inv, inv);
-        local = self->pos;
-        Mtx44_TransformVec3(&self->offset, inv, &local);
+        posIn = self->pos;
+        Mtx44_TransformVec3(&self->offset, inv, &posIn);
         Mtx44_GetTranslation_RowMajor(&joint, KartDriver_GetJointByIdx(self->driver, 0xF));
         Mtx_TransposeToMtx44(inv2, KartDriver_GetKartRootMtx(self->driver));
         Mtx44_Inverse_GaussJordan(inv2, inv2);
-        local2 = joint;
-        Mtx44_TransformVec3(&joint, inv2, &local2);
+        jointIn = joint;
+        Mtx44_TransformVec3(&joint, inv2, &jointIn);
         Vec3_Subtract_DestFirst(&self->vel, &joint, &self->offset);
         pitch = BuildOrientationFromYaw(Vec3_ToPitch(&self->vel) + 0.017453289f * Rand_RangeFloat(-15.0f, 15.0f));
         yaw = BuildOrientationFromYaw(Vec3_ToYaw(&self->vel) + 0.017453289f * Rand_RangeFloat(-15.0f, 15.0f));
@@ -347,8 +332,8 @@ void DrawEffect_Cb_KartWheelSmokeOrbital_Tick(DrawEffect *self)
     }
     Vec3_Add_DestFirst(&self->offset, &self->offset, &self->vel);
     Mtx_TransposeToMtx44(root, KartDriver_GetKartRootMtx(self->driver));
-    local3 = self->offset;
-    Mtx44_TransformVec3(&self->pos, root, &local3);
+    offsetIn = self->offset;
+    Mtx44_TransformVec3(&self->pos, root, &offsetIn);
     self->scale = self->param[0] * self->param[1];
     pos = self->pos;
     VfxSlot_SetPositionFromVec(&self->slot, &pos);
@@ -371,14 +356,14 @@ void DrawEffect_Cb_ItemBoxBurstSpawner(DrawEffect *self)
     float step;
     int i;
 
-    e = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_Cb_ItemBoxBurstFlash_Tick);
+    e = DrawEffect_SpawnDirect(DrawEffect_Cb_ItemBoxBurstFlash_Tick);
     if (e != 0) {
         Vec3_Copy(&e->pos, &self->pos);
     }
     yaw = 0.0f;
     step = 0.785398f;
     for (i = 0; i < 8; i++) {
-        e = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_Cb_CircleFlare_Tick);
+        e = DrawEffect_SpawnDirect(DrawEffect_Cb_CircleFlare_Tick);
         if (e != 0) {
             Vec3_Copy(&e->pos, &self->pos);
             e->rot.y = yaw;
@@ -482,7 +467,7 @@ void DrawEffect_KartImpactRing_SpawnFromVfx(DrawEffect *self, void *mtx)
         VfxSlot_SetRotationXYZ(&self->slot, BuildOrientationFromYaw(3.141592f + self->rot.x), self->rot.y, 0.0f);
         VfxSlot_SetScaleUniform(self->scale, &self->slot);
         self->slot.visible = 1;
-        e = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_Cb_KartImpactRing_Tick);
+        e = DrawEffect_SpawnDirect(DrawEffect_Cb_KartImpactRing_Tick);
         if (e != 0) {
             e->driver = self->driver;
             Vec3_Copy(&e->pos, &self->pos);
@@ -554,7 +539,7 @@ void DrawEffect_Cb_KartShadow_TwoSlot(DrawEffect *self)
     switch (self->state) {
     case DRAWEFFECT_STATE_SETUP:
         for (i = 0; i < 2; i++) {
-            work->children[i] = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
+            work->children[i] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
             if (work->children[i] != 0) {
                 if (i == 0) {
                     VfxSlot_BindResource(&work->children[i]->slot, 0x29);
@@ -621,7 +606,7 @@ void DrawEffect_Cb_KartItemTrail_SpawnerSwarm(DrawEffect *self)
     switch (self->state) {
     case DRAWEFFECT_STATE_SETUP:
         for (i = 0; i < 12; i++) {
-            work->children[i] = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_Cb_KartItemTrail_4Phase);
+            work->children[i] = DrawEffect_SpawnDirect(DrawEffect_Cb_KartItemTrail_4Phase);
             if (work->children[i] != 0) {
                 work->children[i]->variant = self->variant;
                 Vec3_Copy(&work->children[i]->offset, &self->pos);
@@ -795,7 +780,7 @@ void DrawEffect_Cb_KartItemTrail_4Phase(DrawEffect *self)
         case DRAWEFFECT_STATE_RUN:
             break;
         }
-        if (Item_AdvanceTrackedHomingState(self->target, &self->offset, 1.0f) == 1 || self->timers[0] == 0) {
+        if (Item_AdvanceTrackedHomingState(self->item, &self->offset, 1.0f) == 1 || self->timers[0] == 0) {
             self->param[0] -= 0.05f;
             if (self->param[0] < 0.0f) {
                 self->slot.visible = 0;
@@ -833,7 +818,7 @@ void DrawEffect_Cb_RalySmokeSpawner_4Wheel(DrawEffect *self)
     int i;
 
     for (i = 0; i < 4; i++) {
-        DrawEffect *e = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_Cb_RalySmokeVariant_Tick);
+        DrawEffect *e = DrawEffect_SpawnDirect(DrawEffect_Cb_RalySmokeVariant_Tick);
         if (e != 0) {
             e->variant = (signed char)i;
             Vec3_Copy(&e->pos, &self->pos);
@@ -853,12 +838,12 @@ void DrawEffect_Cb_RalySmokeVariant_Tick(DrawEffect *self)
 {
     float inv[4][4];
     /* Local aggregate initializers supply the copied direction and joint tables. */
-    DirTable dirs = {{
+    Vec dirs[4] = {
         {0.126f, 0.20099998f, 0.0f},
         {-0.182f, 0.20099998f, 0.0f},
         {-0.168f, -0.20100003f, 0.0f},
         {0.196f, -0.20100003f, 0.0f},
-    }};
+    };
     Vec v;
     JointTable joints = {{
         "raly_x_smoke__T_T_2_1_joint",
@@ -875,9 +860,9 @@ void DrawEffect_Cb_RalySmokeVariant_Tick(DrawEffect *self)
     case DRAWEFFECT_STATE_SETUP:
         VfxSlot_BindResourceEx(&self->slot, 0x70, 0);
         VfxSlot_ResolveJoint(&self->slot, joints.name[self->variant]);
-        Vec3_Scale(self->scale, &self->offset, &dirs.v[self->variant]);
+        Vec3_Scale(self->scale, &self->offset, &dirs[self->variant]);
         Vec3_Copy(&self->origin, &self->pos);
-        Vec3_Scale(10.0f, &self->vel, &dirs.v[self->variant]);
+        Vec3_Scale(10.0f, &self->vel, &dirs[self->variant]);
         self->slot.alpha = 1.0f;
         self->timers[0] = 10;
         self->param[0] = self->scale / 20.0f;

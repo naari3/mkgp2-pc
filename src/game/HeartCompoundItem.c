@@ -9,6 +9,7 @@
  */
 
 #include "game/types/DrawEffect.h"
+#include "game/JointByName.h"
 #include "game/Item.h"
 #include "game/Mtx_TransposeToMtx44.h"
 #include "game/MathLib.h"
@@ -22,40 +23,40 @@
 typedef float Mtx44[4][4];
 typedef float Mtx34[3][4];
 
-extern DrawEffect *DrawEffect_SpawnDirect(void *callback);
+#include "game/DrawEffectSpawn.h"
 extern void Effect_CompoundRing_PlaceChildren(DrawEffect *ring, Mtx34 *m, float yaw, float scale, float alpha);
 extern double sin(double x);
 #include "game/clGame.h"
 static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *item, Vec ofs, Vec rot, int flag, float scale) { Item_RenderHandheldByCharacter(item, &ofs, &rot, flag, scale); }
 #define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
-extern void JointByName_GetLocalMatrix4x3(Mtx34 *out, void *slot, const char *name);
 static inline void Mtx44_TransformVec3_ByValue(void *out, Mtx44 m, Vec v) { Mtx44_TransformVec3((Vec *)out, (float (*)[4])m, &v); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
 #include "game/RaceContext.h"
-extern void SpriteSlot_InitNonLoop(void *slot, unsigned char id);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int enable);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, unsigned char id);
+struct SpriteSlot;
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int enable);
 #ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
-extern void SpriteSlot_TickAnim(void *slot);
-extern void Effect_KartAuraCompound_Update(char *self);
+extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
+extern void Effect_KartAuraCompound_Update(struct DrawEffect *);
 extern void Effect_KartGlow_Update(DrawEffect *self);
 
 /* Where the held heart sits on the kart, and its turn (165 degrees). */
 Vec g_heartCarryOffset = { 0.0f, 1.0f, 0.0f };
 Vec g_heartCarryRot = { 0.0f, 2.8797927f, 0.0f };
-extern int g_heartCompoundAnimId;
-extern float g_heartCarryScale;
-extern float g_heartCarryPhaseStep;
-extern float g_heartCarryRollAmp;
-extern float g_heartCarryBobAmp;
+/* The unit's initialised small data (.sdata 0x806CF3C8..0x806CF3E0). */
+int g_heartCompoundAnimId = 70;
+float g_heartCarryScale = 0.5f;
+float g_heartCarryPhaseStep = 0.043633223f;
+float g_heartCarryRollAmp = 0.17453289f;
+float g_heartCarryBobAmp = 1.0f;
 
-#pragma exceptions on
 
 void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
     Mtx44 m;
@@ -67,8 +68,8 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
     switch (self->subStep) {
     case 0:
         self->velocity.y = 0.0f;
-        sub->u14.f = 0.0f;
-        sub->u18.f = 0.0f;
+        sub->u14.height = 0.0f;
+        sub->u18.angle = 0.0f;
         sub->timers[0] = 10;
         sub->timers[1] = 20;
         if (sub->fx != 0) {
@@ -118,8 +119,8 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
     if (sub->timers[0] == 0) {
         self->velocity.y += 0.08f;
     }
-    sub->u14.f += self->velocity.y;
-    sub->u18.f += 0.69813156f;
+    sub->u14.height += self->velocity.y;
+    sub->u18.angle += 0.69813156f;
     if (sub->timers[1] == 0) {
         self->sprite.alpha -= 0.1f;
         if (self->sprite.alpha < 0.0f) {
@@ -133,8 +134,8 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
     if (sub->driver != 0) {
         Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(sub->driver));
         Mtx44_TransformVec3(&self->position, m, sub->anchor);
-        self->position.y += sub->u14.f;
-        self->rotation.y = BuildOrientationFromYaw(sub->u18.f + Mtx44_GetYawOfPosZ(m));
+        self->position.y += sub->u14.height;
+        self->rotation.y = BuildOrientationFromYaw(sub->u18.angle + Mtx44_GetYawOfPosZ(m));
     }
 }
 
@@ -149,15 +150,15 @@ void HeartCompoundItem_TickCarryPhase(ItemObject *self, ItemWorkCommon *sub) {
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
         self->sprite.animated = 1;
         self->sprite.alpha = 0.0f;
-        sub->u14.f = 0.0f;
+        sub->u14.angle = 0.0f;
         self->subStep++;
     case 1:
-        sub->u14.f = BuildOrientationFromYaw(sub->u14.f + g_heartCarryPhaseStep);
+        sub->u14.angle = BuildOrientationFromYaw(sub->u14.angle + g_heartCarryPhaseStep);
         rot.x = g_heartCarryRot.x;
         rot.y = g_heartCarryRot.y;
-        rot.z = g_heartCarryRollAmp * (float)sin(sub->u14.f) + g_heartCarryRot.z;
+        rot.z = g_heartCarryRollAmp * (float)sin(sub->u14.angle) + g_heartCarryRot.z;
         ofs.x = g_heartCarryOffset.x;
-        s = sin(2.0f * sub->u14.f);
+        s = sin(2.0f * sub->u14.angle);
         ofs.y = g_heartCarryOffset.y + (g_heartCarryBobAmp * (float)s + g_heartCarryBobAmp);
         ofs.z = g_heartCarryOffset.z;
         Item_RenderHandheldByCharacter(self, ofs, rot, 1, g_heartCarryScale);
@@ -230,7 +231,7 @@ void HeartCompoundItem_Update(ItemObject *self) {
                             self->scale);
     SpriteSlot_TickAnim(&self->sprite);
     if (sub->fx != 0) {
-        JointByName_GetLocalMatrix4x3(&jm, &self->sprite, "heart_k_center_joint");
+        JointByName_GetLocalMatrix4x3(jm, &self->sprite, "heart_k_center_joint");
         if (self->sprite.animated) {
             Effect_CompoundRing_PlaceChildren(sub->fx, &jm, self->rotation.y,
                                               self->scale, self->sprite.alpha);

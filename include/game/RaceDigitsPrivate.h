@@ -2,15 +2,17 @@
 #define GAME_RACE_DIGITS_PRIVATE_H
 #define GAME_FLOWFADERF_DEFAULT_CTOR_OUT_OF_LINE
 #include "game/FlowScene.h"
+extern "C++" {
+#include <list>
+}
 extern "C" {
 extern int g_gameMode, g_countdownPhase;
-extern int RaceDigits_data_806D0860[1];
 extern float g_recDigitOffsets[3][10][2];
 #include "game/types/DigitPosition.h"
 extern DigitPosition g_recDigitPanelPositions[2][10];
 #include "game/types/DigitMap.h"
 extern const DigitMap g_raceDigitMap;
-void PreloadResource(int);
+unsigned char PreloadResource(int);
 int SpriteHandle_CreateDefault(ResCtrl *, int);
 void SpriteHandle_Destroy(int);
 void SpriteHandle_SetActiveFlag(int, int);
@@ -18,7 +20,7 @@ void SpriteHandle_RecomputeCull(int);
 void SpriteLayer_SetResource(int, int);
 void SpriteHandle_SetPos(int, float, float);
 void SpriteHandle_SetScale(int, float, float);
-void ResCtrl_Clear(ResCtrl *);
+#include "game/SpriteHandle.h"
 unsigned char IsRaceStarted();
 int RecTime_GetDigit(int, float);
 }
@@ -41,24 +43,6 @@ struct DigitPanel {
     void Update();
 };
 typedef std::auto_ptr<DigitPanel> DigitOwner;
-struct DigitNode { DigitNode *prev,*next; int value; };
-struct DigitIter { DigitNode *node; DigitIter() {} DigitIter(DigitNode *p):node(p) {} };
-struct DigitListBase {
-    int count;
-    DigitNode *last,*first;
-    DigitListBase();
-    DigitNode *End() { return (DigitNode *)&last; }
-    DigitIter Erase(const DigitIter &, const DigitIter &);
-    ~DigitListBase() { Erase(DigitIter(End()->next),DigitIter(End())); }
-};
-struct DigitListMid : DigitListBase {
-    DigitListMid() { Init(5,RaceDigits_data_806D0860); }
-    ~DigitListMid() {}
-    void Init(int,const int *);
-};
-struct DigitList : DigitListMid {
-    ~DigitList() {}
-};
 struct DigitHudBase {
     virtual void Key();
     virtual ~DigitHudBase();
@@ -72,7 +56,7 @@ struct DigitHud : DigitHudBase {
     float offset,scale;
     std::auto_ptr<clFloatCounter> slide;
     int pad30;
-    DigitList list;
+    std::list<float> list;
     DigitOwner main, others[5];
     DigitHud(int,int);
     virtual void Key();

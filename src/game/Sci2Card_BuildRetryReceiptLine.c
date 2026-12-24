@@ -1,6 +1,7 @@
 extern "C" {
 #include "game/types/text_word.h"
 #include "game/GameIds.h"
+typedef struct Sci2Card Sci2Card; /* game/types/Sci2Card.h; only pointers here */
 /* PlayerData is a C++ struct: its copies are member by member. */
 } /* extern "C" */
 #include "game/bitread/TaPassword.h"
@@ -12,11 +13,11 @@ extern "C" {
 /* ==== pool (tools/data2c.py) ==== */
 #include "game/speed_curves.h"
 static const char sScoreReceiptTitleFormat[12] = "  \x11%-11s\x14";
-static const char lbl_80317D50[] = "             %s %s";
-static const char lbl_80317D64[] = "                    %s";
-static const char lbl_80317D7C[] = "              %5d";
-static const char lbl_80317D90[] = "  %s %6s%s";
-static const char lbl_80317D9C[] = " %4s%2s%2s%2s%2s";
+static const char sScoreReceiptCaptionFormat[] = "             %s %s";
+static const char sScoreReceiptRetryFormat[] = "                    %s";
+static const char sScoreReceiptCountFormat[] = "              %5d";
+static const char sScoreReceiptWinsFormat[] = "  %s %6s%s";
+static const char sScoreReceiptRowFormat[] = " %4s%2s%2s%2s%2s";
 /* The score receipt layout: one format string and its printer line per row. */
 typedef struct ScoreReceiptFormat {
     const char *format;
@@ -25,14 +26,14 @@ typedef struct ScoreReceiptFormat {
 } ScoreReceiptFormat;
 static const ScoreReceiptFormat sScoreReceiptFormats[10] = {
     { sScoreReceiptTitleFormat, 0 },
-    { lbl_80317D50, 0 },
-    { lbl_80317D64, 0 },
-    { lbl_80317D7C, 0 },
-    { lbl_80317D90, 0 },
+    { sScoreReceiptCaptionFormat, 0 },
+    { sScoreReceiptRetryFormat, 0 },
+    { sScoreReceiptCountFormat, 0 },
+    { sScoreReceiptWinsFormat, 0 },
     { "  %s", 3 },
     { "  %s", 3 },
-    { lbl_80317D9C, 6 },
-    { lbl_80317D9C, 7 },
+    { sScoreReceiptRowFormat, 6 },
+    { sScoreReceiptRowFormat, 7 },
     { " %s", 9 }
 };
 /* The two titles of g_receiptRetryTitle (still in autodata .sdata). */
@@ -89,19 +90,19 @@ sItemGetEn_Count, sItemGetEn_Basic, sItemGetEn_Gold, sItemGetEn_Plus, sItemGetEn
 };
 
 /* ==== game/Sci2Card_BuildRetryReceiptLine.c (0x80094d80) ==== */
-extern void *Sci2Card_Singleton_Get(void);
-extern unsigned char Sci2Card_IsIdleOrExhausted(void *card);
-extern unsigned char Sci2Card_IsStatusOkNonTerm(void *card);
-extern unsigned char Sci2Card_IsStatus3Five(void *card);
-extern unsigned char Sci2Card_IsRetryExhausted(void *card);
-extern unsigned char Sci2Card_IsStatus2Two(void *card);
-extern unsigned char Sci2Card_IsStatus2One(void *card);
-extern unsigned char Sci2Card_IsStatus2Three(void *card);
-extern unsigned char Sci2Card_IsStatus2Five(void *card);
-extern unsigned char Sci2Card_IsStatus2A(void *card);
-extern void Sci2Card_GetResponseStatus(void *card, unsigned char *a, unsigned char *b, unsigned char *c);
-extern unsigned char ServiceLatch_CheckTriggered(void);
-extern unsigned char Sci2Card_IsStatus3Zero(void *card);
+extern Sci2Card *Sci2Card_Singleton_Get(void);
+extern unsigned char Sci2Card_IsIdleOrExhausted(Sci2Card *card);
+extern unsigned char Sci2Card_IsStatusOkNonTerm(Sci2Card *card);
+extern unsigned char Sci2Card_IsStatus3Five(Sci2Card *card);
+extern unsigned char Sci2Card_IsRetryExhausted(Sci2Card *card);
+extern unsigned char Sci2Card_IsStatus2Two(Sci2Card *card);
+extern unsigned char Sci2Card_IsStatus2One(Sci2Card *card);
+extern unsigned char Sci2Card_IsStatus2Three(Sci2Card *card);
+extern unsigned char Sci2Card_IsStatus2Five(Sci2Card *card);
+extern unsigned char Sci2Card_IsStatus2A(Sci2Card *card);
+extern unsigned char Sci2Card_GetResponseStatus(Sci2Card *card, unsigned char *a, unsigned char *b, unsigned char *c);
+#include "game/BootDispatcher.h"
+extern unsigned char Sci2Card_IsStatus3Zero(Sci2Card *card);
 extern int Sci2Card_BuildScoreReceiptLine(int line);
 extern int Sci2Card_BuildRetryReceiptLine(int line);
 unsigned char Sci2Card_PrintReceipt_PollState(void);
@@ -121,7 +122,7 @@ extern unsigned char g_cardReceiptRetry;
 extern int g_receiptHighlightLine;
 extern PlayerData g_playerData;
 static inline void Sci2Card_SetFailCode(void) {
-    void *card = Sci2Card_Singleton_Get();
+    Sci2Card *card = Sci2Card_Singleton_Get();
     unsigned char status1;
     unsigned char status2;
     unsigned char status3;
@@ -219,7 +220,7 @@ static inline unsigned char Receipt_StartFlow(int mode, unsigned char header, un
     return 1;
 }
 static inline unsigned char Receipt_PollState(void) {
-    void *card;
+    Sci2Card *card;
     unsigned char status1;
     unsigned char status2;
     unsigned char status3;
@@ -251,10 +252,9 @@ static inline unsigned char Receipt_PollState(void) {
 extern void *memset(void *, int, unsigned long);
 extern int sprintf(char *, const char *, ...);
 extern char *strcat(char *, const char *);
-extern int isJapanese(void);
 extern const char *Sci2Card_GetReceiptStringEntry_p0(int);
-extern void Sci2Card_SendCmdLedSet(void *, int, int);
-extern void Sci2Card_SendCmdRegister(void *, char *, unsigned char, unsigned char, unsigned char);
+extern void Sci2Card_SendCmdLedSet(Sci2Card *, int, int);
+extern void Sci2Card_SendCmdRegister(Sci2Card *, char *, unsigned char, unsigned char, unsigned char);
 
 extern const char *g_receiptDigitGlyphs[];
 extern const char *g_receiptRetryTitle[2];
@@ -287,7 +287,7 @@ int Sci2Card_BuildRetryReceiptLine(int line) {
     char scratch[0x200];
     unsigned char finish = 0;
     unsigned char update = 0;
-    void *card = Sci2Card_Singleton_Get();
+    Sci2Card *card = Sci2Card_Singleton_Get();
     if (line < 0) {
         if (g_cardSaveMode == 0) Sci2Card_SendCmdLedSet(card, 12, 1);
         return line + 1;
@@ -414,17 +414,18 @@ int Sci2Card_BuildRetryReceiptLine(int line) {
 /* ==== game/Sci2Card_BuildScoreReceiptLine.c (0x80095388) ==== */
 
 extern const char *g_receiptDigitGlyphs[26];
-extern void *g_rankLog;
+struct clRankLog;
+extern struct clRankLog *g_rankLog;
 
-extern unsigned char Sci2Card_SendCmdLedSet_p1(void *, unsigned char, unsigned char);
-extern unsigned char Sci2Card_SendCmdRegister_p1(void *, char *, unsigned char, unsigned char, unsigned char);
+extern unsigned char Sci2Card_SendCmdLedSet_p1(Sci2Card *, unsigned char, unsigned char);
+extern unsigned char Sci2Card_SendCmdRegister_p1(Sci2Card *, char *, unsigned char, unsigned char, unsigned char);
 extern char *Sci2Card_GetReceiptStringEntry(int);
 extern int GetCoinMilage(PlayerData *);
-extern char *get_title_name_global(void *);
+extern char *get_title_name_global(struct clRankLog *);
 extern char *Sci2Card_BuildItemGetReceiptLine(void);
 extern void Sci2Card_PopulateRankRowByMode(int *, unsigned char *, unsigned char *);
-static inline void *Receipt_TitleTracker(void) {
-    void *tracker = g_rankLog;
+static inline struct clRankLog *Receipt_TitleTracker(void) {
+    struct clRankLog *tracker = g_rankLog;
     if (tracker == 0) return 0;
     return tracker;
 }
@@ -458,7 +459,7 @@ int Sci2Card_BuildScoreReceiptLine(int line) {
     int key8;
     unsigned char final = 0;
     unsigned char highlight = 0;
-    void *card = Sci2Card_Singleton_Get();
+    Sci2Card *card = Sci2Card_Singleton_Get();
     if (line < 0) {
         if (g_cardSaveMode == 0) Sci2Card_SendCmdLedSet_p1(card, 12, 1);
         return line + 1;
@@ -530,7 +531,7 @@ int Sci2Card_BuildScoreReceiptLine(int line) {
         memset(row, 0, sizeof(row));
         if (g_receiptHighlightLine == line) highlight = 1;
         {
-            void *title = Receipt_TitleTracker();
+            struct clRankLog *title = Receipt_TitleTracker();
             const char *text;
             if (title == 0)
                 text = "";
@@ -632,7 +633,7 @@ int Sci2Card_BuildScoreReceiptLine(int line) {
 
 /* ==== game/Sci2Card_WriteTrackData.c (0x80095c5c) ==== */
 static inline void Sci2Card_SetFailCode_p2(void) {
-    void *card = Sci2Card_Singleton_Get();
+    Sci2Card *card = Sci2Card_Singleton_Get();
     unsigned char status1;
     unsigned char status2;
     unsigned char status3;
@@ -700,9 +701,9 @@ static inline unsigned char Receipt_Advance_p2(void) {
 }
 
 
-extern void *card_pack(void *source, void *destination, int mode);
-extern unsigned char card_send_track_data(void *card, void *data, int size, int flags);
-extern unsigned char card_eject(void *card);
+#include "game/PlayerDataCard.h"
+extern unsigned char card_send_track_data(Sci2Card *card, void *data, int size, int flags);
+extern unsigned char card_eject(Sci2Card *card);
 extern unsigned char card_eject_state_machine(void);
 extern int g_cardCmdSubStep;
 extern int g_cardRwSubState;
@@ -711,7 +712,7 @@ extern unsigned char g_cardEjected;
 extern unsigned char g_receiptSkipHeader;
 extern unsigned char g_cardTrackBuf[];
 unsigned char Sci2Card_WriteTrackData_PollState(void) {
-    void *card;
+    Sci2Card *card;
     if (!ServiceLatch_CheckTriggered()) {
         g_cardPrintErrorCode = 1;
         return 1;
@@ -803,7 +804,6 @@ unsigned char Sci2Card_EjectAndFinalize_Step(void) {
 }
 
 /* ==== card write and print state machines (0x80096034..0x8009755C) ==== */
-#pragma push
 } /* extern "C" */
 extern "C" {
 #include "game/types/BackupData.h"
@@ -855,7 +855,7 @@ static inline void CardSM_GetPrintStatus(void)
 
 static inline unsigned char CardSM_ReceiptPoll(void)
 {
-    void *card;
+    Sci2Card *card;
 
     if (!ServiceLatch_CheckTriggered()) {
         g_cardPrintErrorCode = 1;
@@ -899,7 +899,7 @@ static inline void CardSM_WriteStart(void)
 
 static inline unsigned char CardSM_WritePoll(void)
 {
-    void *card;
+    Sci2Card *card;
 
     if (!ServiceLatch_CheckTriggered()) {
         g_cardPrintErrorCode = 1;
@@ -1083,14 +1083,13 @@ unsigned char card_rw_state_machine(void)
     return 0;
 }
 }
-#pragma pop
 extern "C" {
 
 /* ==== game/CardReadCommand.c (0x8009755c) ==== */
 extern unsigned int OSGetTick(void);
 extern unsigned char card_rw_state_machine(void);
 extern unsigned char card_read_state_machine(void);
-extern unsigned char Sci2Card_SendCmdOptions(void *card, unsigned char read,
+extern unsigned char Sci2Card_SendCmdOptions(Sci2Card *card, unsigned char read,
 unsigned char option);
 /* The tick stamp class of the card code (its destructor is the shared empty
  * one at 0x8002F978): two of this unit's globals are stopwatches, so the
@@ -1139,7 +1138,7 @@ unsigned char card_send_read_cmd_init(void) {
     if (!ServiceLatch_CheckTriggered()) {
         g_cardPrintErrorCode = 1;
     } else {
-        void *card = Sci2Card_Singleton_Get();
+        Sci2Card *card = Sci2Card_Singleton_Get();
         g_cardCmdResult = Sci2Card_SendCmdOptions(card, 1, 0);
     }
     g_registerReceiptStep = -1;
@@ -1153,7 +1152,7 @@ unsigned char card_send_read_cmd_init(void) {
 extern "C" {
 extern unsigned char g_cardInReader;
 extern PlayerData g_playerDataBackup;
-extern void Sci2Card_GetResponsePayload(void *card, void *payload);
+extern void Sci2Card_GetResponsePayload(Sci2Card *card, void *payload);
 extern unsigned char PlayerData_LoadFromCard(void *player, const void *raw, unsigned char publish);
 extern void PlayerData_ResetForFlow(void);
 /* The player data as this function's copies show it
@@ -1227,7 +1226,7 @@ static inline void CardSM_Snapshot(void)
 
 unsigned char card_read_state_machine(void)
 {
-    void *card;
+    Sci2Card *card;
 
     if (!ServiceLatch_CheckTriggered()) {
         g_cardPrintErrorCode = 1;
@@ -1299,7 +1298,7 @@ unsigned char card_read_state_machine(void)
 extern "C" {
 
 /* ==== game/CardReadCommandUnused.c (0x80098320) ==== */
-extern unsigned char Sci2Card_SendCmdOptions(void *card, unsigned char read,
+extern unsigned char Sci2Card_SendCmdOptions(Sci2Card *card, unsigned char read,
 unsigned char option);
 unsigned char card_send_read_cmd_init_dup_unused(void) {
     g_cardPrintErrorCode = 0;
@@ -1320,8 +1319,8 @@ unsigned int card_is_ejected(void) {
 }
 
 /* ==== game/CardPingCommand.c (0x800983a0) ==== */
-extern unsigned char Sci2Card_SendCmdPing(void *card);
-extern unsigned char Sci2Card_GetResponseStatus_p9(void *card,
+extern unsigned char Sci2Card_SendCmdPing(Sci2Card *card);
+extern unsigned char Sci2Card_GetResponseStatus_p9(Sci2Card *card,
 unsigned char *status1,
 unsigned char *status2,
 unsigned char *status3);
@@ -1343,7 +1342,7 @@ static inline unsigned char CardPing_Begin(void) {
     return 1;
 }
 unsigned char card_ping_state_machine(void) {
-    void *card;
+    Sci2Card *card;
     unsigned char completedStatus3;
     unsigned char completedStatus2;
     unsigned char completedStatus1;
@@ -1468,14 +1467,14 @@ void card_ping_clear_pending_flag(void) {
 }
 
 /* ==== game/CardCleaningCommand.c (0x800987a8) ==== */
-extern unsigned char Sci2Card_SendCmdOptions(void *card, unsigned char read,
+extern unsigned char Sci2Card_SendCmdOptions(Sci2Card *card, unsigned char read,
 unsigned char option);
-extern unsigned char Sci2Card_ForceFailState(void *card);
+extern unsigned char Sci2Card_ForceFailState(Sci2Card *card);
 extern unsigned char g_cleaningBusy;
-extern unsigned char Sci2Card_IsStatusOk02(void *card);
-extern unsigned char Sci2Card_IsStatus1OneTwoThree(void *card);
+extern unsigned char Sci2Card_IsStatusOk02(Sci2Card *card);
+extern unsigned char Sci2Card_IsStatus1OneTwoThree(Sci2Card *card);
 static inline unsigned char CardCleaning_Begin(void) {
-    void *card;
+    Sci2Card *card;
     g_cleaningBusy = 1;
     if (!ServiceLatch_CheckTriggered()) {
         g_cardCmdBusy = 1;
@@ -1502,7 +1501,7 @@ static inline unsigned char CardCleaning_Begin(void) {
     return 1;
 }
 unsigned char card_cleaning_state_machine(void) {
-    void *card;
+    Sci2Card *card;
     if (!ServiceLatch_CheckTriggered()) {
         g_cardInReader = 0;
         g_cardUnpackStatus = 0;
@@ -1554,7 +1553,7 @@ unsigned char card_cleaning_state_machine(void) {
     return 0;
 }
 unsigned char card_send_cleaning_cmd_init(void) {
-    void *card;
+    Sci2Card *card;
     if (g_cleaningBusy == 1) {
         return 1;
     }
@@ -1585,10 +1584,10 @@ unsigned char card_send_cleaning_cmd_init(void) {
 }
 
 /* ==== game/CardEjectCommand.c (0x80098a90) ==== */
-extern unsigned int card_eject_p12(void *card);
-extern unsigned int Sci2Card_SendCmdSpace(void *card);
-extern unsigned char Sci2Card_IsStatus1OneTwoThree_p12(void *card);
-extern unsigned char Sci2Card_IsStatus1Zero(void *card);
+extern unsigned int card_eject_p12(Sci2Card *card);
+extern unsigned int Sci2Card_SendCmdSpace(Sci2Card *card);
+extern unsigned char Sci2Card_IsStatus1OneTwoThree_p12(Sci2Card *card);
+extern unsigned char Sci2Card_IsStatus1Zero(Sci2Card *card);
 extern int g_cardEjectRetriesLeft[2];
 static inline unsigned char CardEject_Begin(void) {
     g_cardPrintErrorCode = 0;
@@ -1605,7 +1604,7 @@ static inline unsigned char CardEject_Begin(void) {
     return 1;
 }
 unsigned char card_eject_state_machine(void) {
-    void *card;
+    Sci2Card *card;
     if (!ServiceLatch_CheckTriggered()) {
         g_cardPrintErrorCode = 1;
         return 1;
@@ -1716,12 +1715,12 @@ unsigned char Sci2Card_IsCardInReader(void) {
 }
 
 /* ==== game/Sci2Card_PollResponseStatusTri.c (0x800991fc) ==== */
-extern unsigned char Sci2Card_GetResponseStatus_p16(void *card, unsigned char *status1,
+extern unsigned char Sci2Card_GetResponseStatus_p16(Sci2Card *card, unsigned char *status1,
 unsigned char *status2, unsigned char *status3);
 
 
 int Sci2Card_PollResponseStatusTri(void) {
-    void *card;
+    Sci2Card *card;
     unsigned char status1;
     unsigned char status2;
     unsigned char status3;
@@ -1742,7 +1741,7 @@ int Sci2Card_GetPrintErrorCode(void) {
 }
 
 /* ==== game/Sci2Card_ResetRetryAndStatus.c (0x80099284) ==== */
-extern void Sci2Card_ResetRetryCount(void *card);
+extern void Sci2Card_ResetRetryCount(Sci2Card *card);
 
 
 void Sci2Card_ResetRetryAndStatus(void) {
@@ -1758,8 +1757,8 @@ void Sci2Card_ResetRetryAndStatus(void) {
 extern const char *lbl_803FFDF0_p19[10];
 
 
-extern char lbl_805AC5A4_p19[64];
-extern int ItemAlias_DestToSource(int, unsigned char *);
+extern char g_itemGetReceiptText[64];
+#include "game/ItemAlias.h"
 
 
 static inline int Receipt_ItemClass(int item) {
@@ -1806,7 +1805,7 @@ char *Sci2Card_BuildItemGetReceiptLine(void) {
         if (itemClass >= 0 && itemClass <= 1) ordinary = 1;
         if (Receipt_IsSpecialItem(player->lastGetItem) == 1) special = 1;
     }
-    memset(lbl_805AC5A4_p19, 0, 64);
+    memset(g_itemGetReceiptText, 0, 64);
     if (count / 100 == 0)
         hundreds = "";
     else
@@ -1821,46 +1820,46 @@ char *Sci2Card_BuildItemGetReceiptLine(void) {
         ones = lbl_803FFDF0_p19[count % 10];
     if (g_playerData.playsLeft >= 49 && extra == 1) {
         if (isJapanese() == 0) {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesJa[2], hundreds, tens, ones);
+            sprintf(g_itemGetReceiptText, sItemGetLinesJa[2], hundreds, tens, ones);
         } else {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesEn[2], hundreds, tens, ones);
+            sprintf(g_itemGetReceiptText, sItemGetLinesEn[2], hundreds, tens, ones);
         }
     } else if (g_playerData.playsLeft >= 49 && count == 14) {
         if (isJapanese() == 0) {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesJa[1], hundreds, tens, ones);
+            sprintf(g_itemGetReceiptText, sItemGetLinesJa[1], hundreds, tens, ones);
         } else {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesEn[1], hundreds, tens, ones);
+            sprintf(g_itemGetReceiptText, sItemGetLinesEn[1], hundreds, tens, ones);
         }
     } else if (ordinary == 1) {
         if (isJapanese() == 0) {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesJa[4], hundreds, tens, ones);
+            sprintf(g_itemGetReceiptText, sItemGetLinesJa[4], hundreds, tens, ones);
         } else {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesEn[4], hundreds, tens, ones);
+            sprintf(g_itemGetReceiptText, sItemGetLinesEn[4], hundreds, tens, ones);
         }
     } else if (special == 1) {
         if (isJapanese() == 0) {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesJa[7], hundreds, tens, ones);
+            sprintf(g_itemGetReceiptText, sItemGetLinesJa[7], hundreds, tens, ones);
         } else {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesEn[7], hundreds, tens, ones);
+            sprintf(g_itemGetReceiptText, sItemGetLinesEn[7], hundreds, tens, ones);
         }
     } else if (remaining <= 5) {
         if (isJapanese() == 0) {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesJa[5], hundreds, tens, ones, lbl_803FFDF0_p19[remaining]);
+            sprintf(g_itemGetReceiptText, sItemGetLinesJa[5], hundreds, tens, ones, lbl_803FFDF0_p19[remaining]);
         } else {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesEn[5], hundreds, tens, ones, lbl_803FFDF0_p19[remaining]);
+            sprintf(g_itemGetReceiptText, sItemGetLinesEn[5], hundreds, tens, ones, lbl_803FFDF0_p19[remaining]);
         }
     } else {
         if (isJapanese() == 0) {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesJa[0], hundreds, tens, ones);
+            sprintf(g_itemGetReceiptText, sItemGetLinesJa[0], hundreds, tens, ones);
         } else {
-            sprintf(lbl_805AC5A4_p19, sItemGetLinesEn[0], hundreds, tens, ones);
+            sprintf(g_itemGetReceiptText, sItemGetLinesEn[0], hundreds, tens, ones);
         }
     }
-    return lbl_805AC5A4_p19;
+    return g_itemGetReceiptText;
 }
 
 /* ==== game/Sci2Card_PopulateRankRowByMode.c (0x800997e4) ==== */
-extern unsigned char PlayerData_HasReachedRound(void *data, int key, int rank, int kind);
+extern unsigned char PlayerData_HasReachedRound(PlayerData *data, int key, int rank, int kind);
 #include "game/clGame.h"
 void Sci2Card_PopulateRankRowByMode(int *key, unsigned char *ranks, unsigned char *mode) {
     PlayerData *alt = &g_playerDataBackup;
@@ -1897,6 +1896,28 @@ void Sci2Card_PopulateRankRowByMode(int *key, unsigned char *ranks, unsigned cha
 /* ==== the unit's zero-initialized globals (.bss 0x805AC550, .sbss 0x806D122C) ==== */
 } /* extern "C" */
 extern "C" {
+/* .sdata 0x806CF0D0..0x806CF100: the card command settings, in this order. */
+int g_cardCmdSubStep = 5;
+unsigned char g_receiptSkipHeader = 1;
+int g_cardRwSubState = 1;
+int g_registerReceiptStep = -1;
+int g_abortReceiptStep = -1;
+int g_cardCmdRetriesLeft = 2;
+int g_receiptErrorSource = 3;
+int g_cardReceiptMode = 3;
+const char *g_receiptRetryTitle[2] = { g_receiptRetryTitleJa, g_receiptRetryTitleEn };
+int g_cardEjectRetriesLeft[2] = { 5, 0 };
+/* The card state the card units share: this unit's .sbss runs from
+ * 0x806D1210 to 0x806D1258 in this order. */
+int g_cardPrintErrorCode;
+int g_cardUnpackStatus;
+int g_cardReceiptLine;
+unsigned char g_cardCmdResult;
+int g_cardCmdStep;
+unsigned char g_cardInReader;
+unsigned char g_cardSaveMode;
+unsigned char g_cardReceiptTestFlag;
+unsigned char g_cardEjected;
 unsigned char g_abortReceiptPending;
 unsigned char g_registerReceiptPending;
 unsigned char g_cardCmdBusy;
@@ -1908,8 +1929,11 @@ unsigned char g_cleaningForceReset;
 unsigned char g_cleaningBusy;
 int g_receiptHighlightLine;
 int g_printFontPage;
-char lbl_805AC5A4_p19[64];
+char g_itemGetReceiptText[64];
 Stopwatch g_cardFontTransferStartTick;
+unsigned char g_cardSaveCleaning;
+int g_cardSaveStep;
+unsigned char g_cardRegisterWaitRw;
 /* 0x805AC5F0: 16 bytes of .bss that nothing in the image reads or writes
  * (the next unit's .bss is only 8-aligned, so it is not padding). */
 #pragma force_active on

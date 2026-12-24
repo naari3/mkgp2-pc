@@ -1,8 +1,11 @@
+#define CLMAPEFFECT_OWNER
+#include "game/CourseEnvironment.h"
+#include "game/types/clMapEffect.h"
+struct clNormal3D;
 #pragma cplusplus off
 #include "game/types/c_region.h"
+#include "game/Scene3D.h"
 C_REGION_BEGIN
-#pragma push
-#pragma use_lmw_stmw on
 #include "game/ObjectChainRenderPrivate.h"
 #include "game/GameIds.h"
 #include "game/JObjInline.h"
@@ -26,11 +29,22 @@ void ObjectChain_Unused(float *out) {
  * `node` and the matrix pointer in the outermost level only (20 lines).
  * Reassigning `node` instead of `next` saves r26 as well (64 lines); the
  * order of the declarations, C or C++, and the accessor's return form do not
- * move the outer pair. Any extra node (`!= 0`, `const`) costs one level. */
-void ObjectChain_RenderInZRange(ChainCamera *cam, void *arg, HSD_JObj *node, void *obj, float hi, float lo) {
+ * move the outer pair. Any extra node (`!= 0`, `const`) costs one level.
+ * 12-24, colouring trace of the natural form: the saved registers go obj,
+ * arg, cam, then the inner levels' temporaries (three take r28, two r27),
+ * then the outer `mtx` (r27, the lowest one handed out that its neighbours
+ * leave free), `next`, and `node` last (r28). For the target the outer
+ * matrix pointer has to be coloured while only r28 is handed out, that is
+ * ahead of the inner temporaries, so it is numbered above them here: a
+ * named local of the outermost level cannot be. Tried without effect: the
+ * pointer as a const local, the function compiled as C++, `next` const.
+ * `node->mtx` read directly after an inline setup (no pointer local) and
+ * the accessor repeated at each use change the size (267, 207, 311
+ * instructions). */
+void ObjectChain_RenderInZRange(ChainCamera *cam, void *arg, HSD_JObj *node, struct clNormal3D *obj, float hi, float lo) {
     {
         ChainMtx *mtx;
-        ChainVec pos;
+        Vec pos;
         if (!node) __assert("jobj.h", 0x47c, "jobj");
         if (node && HSD_JObjMtxIsDirty(node)) HSD_JObjSetupMatrixSub(node);
         mtx = (ChainMtx *)((char *)node + 0x44);
@@ -52,7 +66,7 @@ void ObjectChain_RenderInZRange(ChainCamera *cam, void *arg, HSD_JObj *node, voi
         if (node) {
             {
                 ChainMtx *mtx;
-                ChainVec pos;
+                Vec pos;
                 if (!node) __assert("jobj.h", 0x47c, "jobj");
                 if (node && JObj_NeedsEval(node)) HSD_JObjSetupMatrixSub(node);
                 mtx = (ChainMtx *)((char *)node + 0x44);
@@ -74,7 +88,7 @@ void ObjectChain_RenderInZRange(ChainCamera *cam, void *arg, HSD_JObj *node, voi
                 if (node) {
                     {
                         ChainMtx *mtx;
-                        ChainVec pos;
+                        Vec pos;
                         if (!node) __assert("jobj.h", 0x47c, "jobj");
                         JObj_EvalIfDirty(node);
                         mtx = (ChainMtx *)((char *)node + 0x44);
@@ -96,7 +110,7 @@ void ObjectChain_RenderInZRange(ChainCamera *cam, void *arg, HSD_JObj *node, voi
                         if (node) {
                             {
                                 ChainMtx *mtx;
-                                ChainVec pos;
+                                Vec pos;
                                 mtx = (ChainMtx *)JObj_EvalIfDirtyAndGetMtxPtr(node);
                                 if (hi >= 0.0f) {
                                     pos.x = (*mtx)[0][3] - cam->eye.x;
@@ -124,14 +138,12 @@ void ObjectChain_RenderInZRange(ChainCamera *cam, void *arg, HSD_JObj *node, voi
         }
     }
 }
-#pragma pop
 C_REGION_END
 #pragma cplusplus reset
 
 #pragma cplusplus on
 #include "game/SceneFog.h"
 #pragma push
-#pragma use_lmw_stmw on
 #include "game/types/text_word.h"
 #include "game/types/size_t.h"
 #include "game/CourseEnvironmentPrivate.h"
@@ -391,23 +403,13 @@ extern "C" void *g_courseZoneObjectLists[243] = {
 #pragma force_active reset
 
 extern "C" {
-struct HSD_JObj *ResolveJointByName(void *, const char *);
+#include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
 extern int g_cupId, g_gameMode, g_longRoundFlag, g_reverseRoundFlag;
 extern int g_courseObjectLap;
-void DistanceSwitchList_Update(SwitchList *);
-void HSD_JObjSetFlags(HSD_JObj *, unsigned int);
-void HSD_JObjClearFlags(HSD_JObj *, unsigned int);
-void TaskBucket_DrawGroup(void *, int);
-void *CObj_GetViewMatrix_Cached(void *);
+#include "sysdolphin/baselib/jobj.h"
 void PSMTXCopy(void *, void *);
-void CObj_GetEyePosition(void *, void *);
-void clNormal3D_Exec(void *);
-unsigned char TaskBucket_UpdateGroup(void *, int);
-void JObj_Show(void *, HSD_JObj *, int);
-void JObj_Hide(void *, HSD_JObj *, int);
 void Occluder_FreeAll();
-void Object_DtorWithGXSync(void *, int);
 #include "game/clGame.h"
 void TransparentDraw_RemoveByOwner(void *);
 extern CourseSubsystem *g_specialFaceMesh;
@@ -417,16 +419,14 @@ const char **GetJointNameTable();
 const char *GetCourseModelFilename();
 const char *GetCollisionBinFilename();
 CourseObject *GetCourseObjectTable();
-void *SceneDrawList_RegisterArchive(void *, int);
-void clNormal3D_SetAnimLoop(void *, float, int, float, float, float);
+void *SceneDrawList_RegisterArchive(clRom *, int);
 int strcmp(const char *, const char *);
-void MapAnim_LoadCupGroup(void *, const char *, int, void *);
 #include "game/Terrain.h"
-void clPlaneHitManager_Create(void *, int);
+struct FaceSourceGroup;
+void clPlaneHitManager_Create(struct FaceSourceGroup *, int);
 void Collision_RegisterSpecialFaces();
-void *clMapEffect_CreateForCup(void *, void *);
+clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int arg);
 void Occluder_CollectFromJObj(HSD_JObj *);
-struct HSD_JObj *Archive_GetRootJObj(void *);
 unsigned long long OSGetTime();
 #include "game/Debug.h"
 int ShadowTree_GetJObjCount(void *);
@@ -434,12 +434,19 @@ int ShadowTree_GetDObjCount(void *);
 void WarpDashMgr_GetOrCreate(int, unsigned char, bool, int);
 void *CourseVariantTableLookup();
 void ShadowAreaMgr_GetOrCreate(void *);
-extern void *const g_specialFaceGroupsByCup[][2];
+extern struct FaceSourceGroup *const g_specialFaceGroupsByCup[][2]; /* SpecialFaceTables.c */
 extern int g_bboxNodeCount, g_bboxEntryCount;
 }
 void *operator new(size_t);
 
-static inline int IsReverseRound() { return g_reverseRoundFlag != 0; }
+/* The direction of the round, from the reverse flag. As an enum the
+ * conditional and the comparison with it are each turned into 0/1 by the
+ * compiler (`neg; or; srwi` twice in Load), which an int or bool helper
+ * folds into one test (docs/thread_tips.md). */
+enum RoundDirection { ROUND_FORWARD, ROUND_REVERSE };
+static inline RoundDirection GetRoundDirection() {
+    return g_reverseRoundFlag != 0 ? ROUND_REVERSE : ROUND_FORWARD;
+}
 
 #include "game/types/ScopedTimer.h"
 
@@ -448,11 +455,11 @@ static inline int IsReverseRound() { return g_reverseRoundFlag != 0; }
 extern "C" {
 void CourseEnvironment::RenderSubsystemPass4_Timed() {
     ScopedTimer timer(0x21);
-    if (this->subsystem) this->subsystem->Render(4);
+    if (this->subsystem) this->subsystem->Draw(4);
 }
 void CourseEnvironment::RenderSubsystemPass2_Timed() {
     ScopedTimer timer(0x21);
-    if (this->subsystem) this->subsystem->Render(2);
+    if (this->subsystem) this->subsystem->Draw(2);
 }
 
 void CourseEnvironment::RenderObjects() {
@@ -460,16 +467,16 @@ void CourseEnvironment::RenderObjects() {
     for (i = 0; i < 8; ++i) {
         if (this->renderers[i]) this->renderers[i]->Cull();
     }
-    if (this->objectManager) DistanceSwitchList_Update(this->objectManager);
+    if (this->objectManager) this->objectManager->Update();
     if (this->joint48) HSD_JObjSetFlags(this->joint48, JOBJ_HIDDEN);
     if (this->models[0]) {
         if (this->joint28 && this->joint2C) {
             this->models[0]->RenderJObjEx(this->joint28, 7);
-            if (this->subsystem) this->subsystem->Render(1);
+            if (this->subsystem) this->subsystem->Draw(1);
             this->models[0]->RenderJObjEx(this->joint2C, 7);
         } else {
             Object_RenderJObjTree(this->models[0], 7);
-            if (this->subsystem) this->subsystem->Render(1);
+            if (this->subsystem) this->subsystem->Draw(1);
         }
     }
     if (this->joint48) {
@@ -496,7 +503,7 @@ void CourseEnvironment::RenderObjects() {
             if (s->references && s->model) {
                 HSD_JObj *joint = Object_GetFirstChildJObj(s->model, s->joint);
                 if (joint) ObjectChain_RenderInZRange((ChainCamera *)this, 0, joint, s->model, -1.0f, -1.0f);
-                TaskBucket_DrawGroup(this->zoneManager, i);
+                this->zoneManager->DrawGroup(i);
             }
         }
     }
@@ -570,10 +577,10 @@ void CourseEnvironment::UpdateAndCullZones() {
             CourseZoneSlot *s = &this->slots[i];
             if (s->references) {
                 if (s->filename) {
-                    if (s->model && !TaskBucket_UpdateGroup(this->zoneManager, i)) clNormal3D_Exec(s->model);
+                    if (s->model && !this->zoneManager->UpdateGroup(i)) clNormal3D_Exec(s->model);
                 } else if (s->joint) {
-                    if (s->references == 100) JObj_Hide(this->models[0], s->joint, 0x10);
-                    else if (s->references < 100) JObj_Show(this->models[0], s->joint, 0x10);
+                    if (s->references == 100) JObj_Hide(this->models[0], s->joint, JOBJ_HIDDEN);
+                    else if (s->references < 100) JObj_Show(this->models[0], s->joint, JOBJ_HIDDEN);
                 }
             }
         }
@@ -592,15 +599,6 @@ static inline void PrintRendererStatistics(const char *format, CourseEnvironment
     DebugPrintf(format, count(self->renderers[0]), count(self->renderers[0]) * elementSize);
 }
 
-/* fakematch (pragma): opt_dead_assignments off only around this function; the target
- * does not come out without it. natural: the same code without the pragma.
- * What the pragma buys is only the reverse flag of the two WarpDashMgr calls:
- * the target turns it into 0/1 twice (`neg; or; srwi` two times). Tried 12-23
- * without the pragma, all fold to one test (3212 bytes for 3236): bool or int
- * or unsigned char helper, `!= 0`, `? true : false`, `== true`, an if/else
- * helper, an inline wrapper with bool parameters. */
-#pragma push
-#pragma opt_dead_assignments off
 int CourseEnvironment::Load(int course) {
     const char *strings = "test_course_ph_pos_a_joint";
     ZoneObject *o;
@@ -695,9 +693,9 @@ int CourseEnvironment::Load(int course) {
                         slot->model = 0;
                         slot->joint = ResolveJointByName(this->models[0], slot->jointName);
                         slot->references = 0;
-                        if (slot->joint) JObj_Hide(this->models[0], slot->joint, 0x10);
+                        if (slot->joint) JObj_Hide(this->models[0], slot->joint, JOBJ_HIDDEN);
                     }
-                    MapAnim_LoadCupGroup(this->zoneManager, slot->filename, used, slot->model);
+                    this->zoneManager->LoadCupGroup(slot->filename, used, slot->model);
                     o->slot = used;
                     slotOwner = (CourseEnvironment *)((char *)slotOwner + 0x14);
                     nextSlot = (CourseEnvironment *)((char *)nextSlot + 0x14);
@@ -733,45 +731,45 @@ int CourseEnvironment::Load(int course) {
         if (this->joint0) this->models[0]->SetFlags(0x4000000, this->joint0);
         if (!g_longRoundFlag) {
             if (this->joint4) this->models[0]->SetFlags(0x4000000, this->joint4);
-            if (this->joint18) JObj_Show(this->models[0], this->joint18, 0x10);
-            if (this->joint4) JObj_Show(this->models[0], this->joint4, 0x10);
-            if (this->joint30) JObj_Show(this->models[0], this->joint30, 0x10);
-            if (this->joint20) JObj_Show(this->secondaryModel, this->joint20, 0x10);
-            if (this->joint1C) JObj_Hide(this->models[0], this->joint1C, 0x10);
-            if (this->joint8) JObj_Hide(this->models[0], this->joint8, 0x10);
-            if (this->joint34) JObj_Hide(this->models[0], this->joint34, 0x10);
-            if (this->joint24) JObj_Hide(this->secondaryModel, this->joint24, 0x10);
+            if (this->joint18) JObj_Show(this->models[0], this->joint18, JOBJ_HIDDEN);
+            if (this->joint4) JObj_Show(this->models[0], this->joint4, JOBJ_HIDDEN);
+            if (this->joint30) JObj_Show(this->models[0], this->joint30, JOBJ_HIDDEN);
+            if (this->joint20) JObj_Show(this->secondaryModel, this->joint20, JOBJ_HIDDEN);
+            if (this->joint1C) JObj_Hide(this->models[0], this->joint1C, JOBJ_HIDDEN);
+            if (this->joint8) JObj_Hide(this->models[0], this->joint8, JOBJ_HIDDEN);
+            if (this->joint34) JObj_Hide(this->models[0], this->joint34, JOBJ_HIDDEN);
+            if (this->joint24) JObj_Hide(this->secondaryModel, this->joint24, JOBJ_HIDDEN);
             if (!g_reverseRoundFlag) {
-                if (this->joint38) JObj_Show(this->models[0], this->joint38, 0x10);
-                if (this->joint3C) JObj_Hide(this->models[0], this->joint3C, 0x10);
-                if (this->joint40) JObj_Hide(this->models[0], this->joint40, 0x10);
-                if (this->joint44) JObj_Hide(this->models[0], this->joint44, 0x10);
+                if (this->joint38) JObj_Show(this->models[0], this->joint38, JOBJ_HIDDEN);
+                if (this->joint3C) JObj_Hide(this->models[0], this->joint3C, JOBJ_HIDDEN);
+                if (this->joint40) JObj_Hide(this->models[0], this->joint40, JOBJ_HIDDEN);
+                if (this->joint44) JObj_Hide(this->models[0], this->joint44, JOBJ_HIDDEN);
             } else {
-                if (this->joint38) JObj_Hide(this->models[0], this->joint38, 0x10);
-                if (this->joint3C) JObj_Hide(this->models[0], this->joint3C, 0x10);
-                if (this->joint40) JObj_Show(this->models[0], this->joint40, 0x10);
-                if (this->joint44) JObj_Hide(this->models[0], this->joint44, 0x10);
+                if (this->joint38) JObj_Hide(this->models[0], this->joint38, JOBJ_HIDDEN);
+                if (this->joint3C) JObj_Hide(this->models[0], this->joint3C, JOBJ_HIDDEN);
+                if (this->joint40) JObj_Show(this->models[0], this->joint40, JOBJ_HIDDEN);
+                if (this->joint44) JObj_Hide(this->models[0], this->joint44, JOBJ_HIDDEN);
             }
         } else {
             if (this->joint8) this->models[0]->SetFlags(0x4000000, this->joint8);
-            if (this->joint1C) JObj_Show(this->models[0], this->joint1C, 0x10);
-            if (this->joint8) JObj_Show(this->models[0], this->joint8, 0x10);
-            if (this->joint34) JObj_Show(this->models[0], this->joint34, 0x10);
-            if (this->joint24) JObj_Show(this->secondaryModel, this->joint24, 0x10);
-            if (this->joint18) JObj_Hide(this->models[0], this->joint18, 0x10);
-            if (this->joint4) JObj_Hide(this->models[0], this->joint4, 0x10);
-            if (this->joint30) JObj_Hide(this->models[0], this->joint30, 0x10);
-            if (this->joint20) JObj_Show(this->secondaryModel, this->joint20, 0x10);
+            if (this->joint1C) JObj_Show(this->models[0], this->joint1C, JOBJ_HIDDEN);
+            if (this->joint8) JObj_Show(this->models[0], this->joint8, JOBJ_HIDDEN);
+            if (this->joint34) JObj_Show(this->models[0], this->joint34, JOBJ_HIDDEN);
+            if (this->joint24) JObj_Show(this->secondaryModel, this->joint24, JOBJ_HIDDEN);
+            if (this->joint18) JObj_Hide(this->models[0], this->joint18, JOBJ_HIDDEN);
+            if (this->joint4) JObj_Hide(this->models[0], this->joint4, JOBJ_HIDDEN);
+            if (this->joint30) JObj_Hide(this->models[0], this->joint30, JOBJ_HIDDEN);
+            if (this->joint20) JObj_Show(this->secondaryModel, this->joint20, JOBJ_HIDDEN);
             if (!g_reverseRoundFlag) {
-                if (this->joint38) JObj_Hide(this->models[0], this->joint38, 0x10);
-                if (this->joint3C) JObj_Show(this->models[0], this->joint3C, 0x10);
-                if (this->joint40) JObj_Hide(this->models[0], this->joint40, 0x10);
-                if (this->joint44) JObj_Hide(this->models[0], this->joint44, 0x10);
+                if (this->joint38) JObj_Hide(this->models[0], this->joint38, JOBJ_HIDDEN);
+                if (this->joint3C) JObj_Show(this->models[0], this->joint3C, JOBJ_HIDDEN);
+                if (this->joint40) JObj_Hide(this->models[0], this->joint40, JOBJ_HIDDEN);
+                if (this->joint44) JObj_Hide(this->models[0], this->joint44, JOBJ_HIDDEN);
             } else {
-                if (this->joint38) JObj_Hide(this->models[0], this->joint38, 0x10);
-                if (this->joint3C) JObj_Hide(this->models[0], this->joint3C, 0x10);
-                if (this->joint40) JObj_Hide(this->models[0], this->joint40, 0x10);
-                if (this->joint44) JObj_Show(this->models[0], this->joint44, 0x10);
+                if (this->joint38) JObj_Hide(this->models[0], this->joint38, JOBJ_HIDDEN);
+                if (this->joint3C) JObj_Hide(this->models[0], this->joint3C, JOBJ_HIDDEN);
+                if (this->joint40) JObj_Hide(this->models[0], this->joint40, JOBJ_HIDDEN);
+                if (this->joint44) JObj_Show(this->models[0], this->joint44, JOBJ_HIDDEN);
             }
         }
     }
@@ -786,13 +784,13 @@ int CourseEnvironment::Load(int course) {
     this->effects = new clModelMgr(this->models[0]);
     if (this->effects) this->effects->zones = this->zoneVisibility;
     ProcessSystemTick(0);
-    this->subsystem = (CourseSubsystem *)clMapEffect_CreateForCup(this->models[0], this->zoneVisibility);
+    this->subsystem = clMapEffect_CreateForCup(this->models[0], (int)this->zoneVisibility);
     ProcessSystemTick(0);
     this->objectManager = new SwitchList(this->models[0]);
     if (this->models[0]) {
         if (!g_longRoundFlag) Occluder_CollectFromJObj(shortJoint); else Occluder_CollectFromJObj(longJoint);
-        JObj_Hide(this->models[0], shortJoint, 0x10);
-        JObj_Hide(this->models[0], longJoint, 0x10);
+        JObj_Hide(this->models[0], shortJoint, JOBJ_HIDDEN);
+        JObj_Hide(this->models[0], longJoint, JOBJ_HIDDEN);
     }
     ProcessSystemTick(0);
     OSGetTime();
@@ -805,13 +803,12 @@ int CourseEnvironment::Load(int course) {
     DebugPrintf(strings + 0x578);
     PrintRendererStatistics(strings + 0x588, this, ShadowTree_GetJObjCount, 0x88);
     PrintRendererStatistics(strings + 0x5A4, this, ShadowTree_GetDObjCount, 0x18);
-    WarpDashMgr_GetOrCreate(g_cupId, (unsigned char)!g_longRoundFlag, (unsigned char)IsReverseRound() > 0, 0);
-    if (g_gameMode == GAMEMODE_TA) WarpDashMgr_GetOrCreate(g_cupId, (unsigned char)!g_longRoundFlag, (unsigned char)IsReverseRound() > 0, 1);
+    WarpDashMgr_GetOrCreate(g_cupId, (unsigned char)!g_longRoundFlag, GetRoundDirection() != ROUND_FORWARD, 0);
+    if (g_gameMode == GAMEMODE_TA) WarpDashMgr_GetOrCreate(g_cupId, (unsigned char)!g_longRoundFlag, GetRoundDirection() != ROUND_FORWARD, 1);
     ProcessSystemTick(0);
     ShadowAreaMgr_GetOrCreate(CourseVariantTableLookup());
     return 1;
 }
-#pragma pop
 
 void CourseEnvironment::ZeroInit() {
     this->objects = 0; this->secondaryModel = 0;
@@ -845,7 +842,7 @@ CourseEnvironment::~CourseEnvironment() {
     if (this->effects) delete this->effects;
     this->effects = 0;
     ProcessSystemTick(0);
-    if (this->subsystem) { if (this->subsystem) this->subsystem->Destroy(1); }
+    if (this->subsystem) { delete this->subsystem; }
     this->subsystem = 0;
     if (this->objectManager) delete this->objectManager;
     this->objectManager = 0;

@@ -1,7 +1,6 @@
 /* Written last function first and built with -inline deferred: the functions
  * come out in address order and the strings in the order the target has.
  * See docs/thread_tips.md. */
-#pragma exceptions on
 /*
  * AcError_LogIfError, 0x8004895C..0x80048BEC: prints the result of an
  * ac socket call and, for -1, the socket's last error. Owns its jump table
@@ -37,9 +36,9 @@ int NamCam_GetImageHandle_bss_806D1074;
 NamCam *g_namCam;
 extern volatile int __OSCurrHeap;
 
-long THPDecGetInfo(unsigned char *data, void *desc);
-unsigned long THPDecGetWorkSize(void *desc);
-long THPVideoDecode(THPDecHandle *handle, unsigned char *statusOut, void *work, void *data, void *desc);
+long THPDecGetInfo(unsigned char *data, struct THPDecDesc *desc);
+unsigned long THPDecGetWorkSize(struct THPDecDesc *desc);
+long THPVideoDecode(struct THPDecHandle *handle, unsigned char *statusOut, struct THPFileInfo *work, void *data, struct THPDecDesc *desc);
 void THPDecDecode(THPDecHandle *handle, void *tileY, void *tileU, void *tileV);
 void THPDecDecodeYUYV(THPDecHandle *handle, unsigned char *dst, unsigned long width, unsigned long height);
 void THPDecDecodePlanar(THPDecHandle *handle, unsigned char *tileY, unsigned char *tileU, unsigned char *tileV);
@@ -76,8 +75,8 @@ typedef struct NamCamFdSet {
 extern void AcError_LogIfError(int sock, int err);
 extern void *memset(void *dst, int c, unsigned int n);
 
-extern const NamCamTimeout lbl_806DCF00;
-extern const NamCamTimeout lbl_806DCF08;
+extern const NamCamTimeout g_namCamSendTimeout;
+extern const NamCamTimeout g_namCamRecvTimeout;
 
 
 
@@ -267,7 +266,7 @@ int NamCam_GetImageHandle(char **outData, unsigned int *outSize)
             NAMCAM_CONN->sent = 0;
             NAMCAM_CONN->step++;
         case 1: {
-            NamCamTimeout tv = lbl_806DCF00;
+            NamCamTimeout tv = g_namCamSendTimeout;
             NamCamFdSet fds;
             unsigned int len;
 
@@ -321,7 +320,7 @@ int NamCam_GetImageHandle(char **outData, unsigned int *outSize)
             NAMCAM_CONN->received = 0;
             NAMCAM_CONN->step++;
         case 1: {
-            NamCamTimeout tv = lbl_806DCF08;
+            NamCamTimeout tv = g_namCamRecvTimeout;
             NamCamFdSet fds;
 
             memset(&fds, 0, sizeof(fds));

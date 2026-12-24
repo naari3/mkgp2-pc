@@ -12,10 +12,10 @@ struct clCardPrinterChecker : clInterface {
     }
     int StepStart() {
         PrintObject *self=this;
-        void *card = Sci2Card_Singleton_Get();
+        Sci2Card *card = Sci2Card_Singleton_Get();
         if (!Sci2Card_IsIdleOrExhausted(card)) return 1;
         if (Sci2Card_IsStatusOkNonTerm(card)==1) {
-            DebugPrintf(lbl_80312E1C);
+            DebugPrintf(g_printerFontTransferMsg);
             self->step=PMF_OF_AS(CardStep, &clCardPrinterChecker::StepWaitFontTransfer);
             self->started=OSGetTick();
             CardPrintJob_KickFontTransfer();
@@ -24,7 +24,7 @@ struct clCardPrinterChecker : clInterface {
         return self->CleaningError();
     }
     int StepNoCardPrinter() {
-        DebugPrintf(CardTaskPrintJob_StepNoCardPrinter_rodata_80312E40); return 4;
+        DebugPrintf(g_printerJobMsgs); return 4;
     }
     int StepWaitFontTransfer() {
         PrintObject *self=this;
@@ -43,7 +43,7 @@ struct clCardPrinterChecker : clInterface {
     }
     int WaitStatus() {
         PrintObject *self=this;
-        DebugPrintf(CardPrinterChecker_State_WaitStatus_rodata_80312E9C);
+        DebugPrintf(g_printerCheckerMsgs);
         if (!Sci2Card_BeginSpace()) self->step=PMF_OF_AS(CardStep, &clCardPrinterChecker::WaitStatus);
         else self->step=PMF_OF_AS(CardStep, &clCardPrinterChecker::SetupCleaning);
         return 1;
@@ -100,18 +100,18 @@ struct clCardPrinterChecker : clInterface {
             DebugPrintf("cancel\n"); self->step=PMF_OF_AS(CardStep, &clCardPrinterChecker::Finish); return 2;
         }
         if (self->choice==1) {
-            DebugPrintf(lbl_80312EF4);
+            DebugPrintf(g_printerCleaningMsg);
             self->step=PMF_OF_AS(CardStep, &clCardPrinterChecker::ExecCleaning); self->result=6;
             card_send_cleaning_cmd_init();
-            CardPrinterChecker_StartCleaningJob(self->job.get());
+            self->job->StartCleaning();
         }
         return 1;
     }
     int ExecCleaning() {
         PrintObject *self=this;
-        if (!CardTaskPrintJob_IsRunning_Thunk(self->job.get())) return 1;
-        if (CardTaskPrintJob_IsSuccess(self->job.get())==1) return 2;
-        DebugPrintf(lbl_80312F04);
+        if (!self->job->IsRunning()) return 1;
+        if (self->job->IsSuccess()==1) return 2;
+        DebugPrintf(g_printerCleaningErrorMsg);
         return self->CleaningError();
     }
     int Finish() {
@@ -145,7 +145,7 @@ inline void nsWakeup::clCardPrinterChecker::Init() {
 
     if (!ServiceEnable_Get()) { self->step=PMF_OF_AS(CardStep, &clCardPrinterChecker::StepNoCardPrinter); }
     else {
-        void *card=Sci2Card_Singleton_Get();
+        Sci2Card *card=Sci2Card_Singleton_Get();
         DebugPrintf("init card printer\n"); DebugPrintf("get status\n");
         self->step=PMF_OF_AS(CardStep, &clCardPrinterChecker::StepStart);
         Sci2Card_SendCmdRetry(card,0);
@@ -211,7 +211,7 @@ inline void nsWakeup::clCardPrinterChecker::Draw() {
         SpriteHandle_DrawOnce(&right,0); }
         break;
     }
-    case 6: CardPrinterChecker_DrawErrorOverlay(self->job.get()); break;
+    case 6: self->job->DrawErrorOverlay(); break;
     }
     if (self->Ready()==1) CardDrawFrame();
 }

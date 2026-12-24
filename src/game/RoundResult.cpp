@@ -6,13 +6,10 @@
  * points at it while alive.
  */
 
+#include "game/RoundResult.h"
 #include "game/types/size_t.h"
 extern "C" {
 unsigned char g_roundResultBuffer[0x24]; /* the one RoundResult */
-extern const char lbl_803F0A40[];
-extern const char lbl_803F0A58[];
-const char lbl_803F0A40[] = "clRsInfomation : _dt.\n";
-const char lbl_803F0A58[] = "clRsInfomation : _ct.\n";
 extern int g_finalRacePosition;
 #include "game/types/PlayerData.h"
 extern PlayerData g_playerData;
@@ -27,6 +24,11 @@ unsigned char RoundCupIsCompleted(PlayerData *data, int cc, int cup, int mode);
 #include "game/clGame.h"
 
 extern "C" { RoundResult *g_roundResult; int g_cc150RaceCount; }
+/* The ending the next result screen plays, -1 for none (.sdata
+ * 0x806D09C8). PlayerData.cpp sets it and KartChoiceFinish.cpp clears it;
+ * its place between BattleContinueScene.cpp's and ItemBanner.cpp's small
+ * data puts the definition in this file. */
+extern "C" { int g_pendingEnding = -1; }
 
 void RoundResult::operator delete(void *) {
     memset(g_roundResultBuffer, 0, 0x24);

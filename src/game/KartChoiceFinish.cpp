@@ -9,9 +9,11 @@
 extern "C" {
 extern int g_gameMode, g_pendingEnding, g_cc150RaceCount;
 extern unsigned char g_gameOverReturned;
-extern struct RankLog *g_rankLog;
-void *GetInputManager();
-clInputInterface *InputMgr_GetPlayer(void *, int);
+class clRankLog;
+extern clRankLog *g_rankLog;
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 void SpriteHandle_DrawAllLayersThunk2();
 void SetKartVariant(int);
 void CardSession_Reset();
@@ -19,9 +21,8 @@ void SpriteHandle_ResetAll();
 void ResEntry_ReleaseAll();
 #include "game/clRom.h"
 #include "game/StrPcbDevice.h"
-void StrPcb_WaitForState1(void *);
 void SetSyncTarget(int);
-void ProcessSystemTick(int);
+void ProcessSystemTick(const char *msg);
 void PlayStats_EndPlaySession();
 signed char GetDisplayBufferIndex();
 void *GetDisplayContext(int);

@@ -10,8 +10,8 @@
 #include "game/ItemTracker.h"
 #include "game/MathLib.h"
 
-extern DrawEffect *DrawEffect_SpawnDirect(void *);
-extern void DrawEffect_Cb_KartItemTrail_SpawnerSwarm(void);
+#include "game/DrawEffectSpawn.h"
+extern void DrawEffect_Cb_KartItemTrail_SpawnerSwarm(struct DrawEffect *);
 #include "game/ItemHitRegistry.h"
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
@@ -19,8 +19,10 @@ extern void DrawEffect_Cb_KartItemTrail_SpawnerSwarm(void);
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
 extern double sin(double);
 #include "game/ItemAlias.h"
+static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
+#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
 
-extern void Effect_DustBurst4_Update(unsigned char *self);
+extern void Effect_DustBurst4_Update(struct DrawEffect *);
 
 void Item_Tick_BikuuriBallBurst(ItemObject *self)
 {
@@ -84,7 +86,6 @@ void Item_Tick_SwarmCloud(ItemObject *self)
     Vec t;
     Vec d;
     Vec se;
-    Vec g;
     float gy;
     int hit;
 
@@ -109,7 +110,7 @@ void Item_Tick_SwarmCloud(ItemObject *self)
         ItemHitRegistry_AddEntry(self);
         Vec3_Scale(0.2f, &self->velocity, &self->velocity);
         if (self->kind == 0x67 && w->driver) {
-            w->u14.f = 0.0f;
+            w->u14.t = 0.0f;
             Mtx44_GetTranslation_RowMajor(&w->anchor, KartDriver_GetKartRootMtx(w->driver));
         }
         se = self->position;
@@ -118,21 +119,20 @@ void Item_Tick_SwarmCloud(ItemObject *self)
         self->step = 0;
     case ITEM_STATE_ACTIVE:
         if (self->kind == 0x67 && w->driver) {
-            w->u14.f += 0.02f;
-            if (1.0f < w->u14.f) {
-                w->u14.f = 1.0f;
+            w->u14.t += 0.02f;
+            if (1.0f < w->u14.t) {
+                w->u14.t = 1.0f;
             }
-            if (w->u14.f < 1.0f) {
+            if (w->u14.t < 1.0f) {
                 Mtx44_GetTranslation_RowMajor(&t, KartDriver_GetKartRootMtx(w->driver));
                 Vec3_Subtract_DestFirst(&d, &t, &w->anchor);
-                Vec3_Scale(1.0f - (float)sin(1.570796f * w->u14.f), &d, &d);
+                Vec3_Scale(1.0f - (float)sin(1.570796f * w->u14.t), &d, &d);
                 Vec3_Add_DestFirst(&self->position, &self->position, &d);
                 Vec3_Copy(&w->anchor, &t);
             }
         }
         Vec3_Scale(0.8f, &self->velocity, &self->velocity);
-        g = self->position;
-        if (ItemObject_GetGroundTypeAt(&g, &gy, 0)) {
+        if (ItemObject_GetGroundTypeAt(self->position, &gy, 0)) {
             if (self->position.y - gy < 10.0f) {
                 self->velocity.y += 0.05f;
             } else {
@@ -250,7 +250,7 @@ void Item_Tick_SwarmCloud(ItemObject *self)
     ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
 }
 
-extern void Effect_Explosion_Compound_Update(void);
+extern void Effect_Explosion_Compound_Update(struct DrawEffect *);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #endif
 extern void SoundMgr_PlaySE_Positional(int id, Vec *pos, int a);

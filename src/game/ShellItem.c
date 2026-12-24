@@ -30,33 +30,36 @@ extern void Vec3_AddNormalizedXZ(void *self, float *a, float *b);
 static inline void GetSpawnPosition_Reordered(float x, float y, float z, float *out) { GetSpawnPosition((Vec *)out, x, y, z); }
 #define GetSpawnPosition GetSpawnPosition_Reordered
 extern void Item_DecayVelocityScalar(ItemObject *item, float scalar);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *kart);
-extern void SpriteSlot_Container_Free(void *self);
-extern void *ItemObject_AllocGabyou(void);
+struct KartDriver;
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *kart);
+extern void SpriteSlot_Container_Free(struct ItemObject *self);
+extern struct ItemObject *ItemObject_AllocGabyou(void);
 extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 extern void Item_PrepareHitRebound(ItemObject *self, float *pos, float *vel, int *timer);
-extern void ItemHit_Dispatch(ItemObject *self, int a, float *pos, void *target);
+extern void ItemHit_Dispatch(ItemObject *self, int a, float *pos, struct KartDriver *target);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, float *pos, int flag);
 extern void Item_SpawnGroundExplosionAndFX(ItemObject *self);
 extern void Item_RenderFlyingFromKart(ItemObject *self, void *gabyou, int flag, float k1, float k2, float k3);
-extern void Item_InitLaunchFromKart(float k1, float k2, void *self, float *vel);
+extern void Item_InitLaunchFromKart(float k1, float k2, struct ItemObject *self, float *vel);
 extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
 extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
 extern void Item_HomingScanAndSteer(ItemObject *self, float *heading, int flag);
-extern void Item_ComputeYawRelativeApproach(float *vel, void *target, float *pos, float *outVel);
+extern void Item_ComputeYawRelativeApproach(float *vel, struct KartDriver *target, float *pos, float *outVel);
 extern int Item_CheckWallCollision(ItemObject *self, float *out, int flag);
-extern void Item_BounceOffWall(float k1, float k2, void *self, float *normal, int se, int flag);
-extern int Item_AdvanceProjectileSimple(float k1, float k2, void *self, float *anchor);
-extern int Item_AdvanceTetherToJoint13(float anchor, float k2, float k3, void *self, float *state);
+extern void Item_BounceOffWall(float k1, float k2, struct ItemObject *self, float *normal, int se, int flag);
+static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, (float *)&n, se, flag); }
+#define Item_BounceOffWall Item_BounceOffWall_ByValue
+extern int Item_AdvanceProjectileSimple(float k1, float k2, struct ItemObject *self, float *anchor);
+extern int Item_AdvanceTetherToJoint13(float anchor, float k2, float k3, struct ItemObject *self, float *state);
 #ifdef __MWERKS__
 extern int Item_OrbitAnchorKart(float k1, float k2, void *self, float *offset, int timer);
 #else
 /* The definition orders its int and float parameters differently; see docs/notes/port_abi.md. */
-extern int Item_OrbitAnchorKart(void *, float *, int, float, float);
+extern int Item_OrbitAnchorKart(struct ItemObject *, float *, int, float, float);
 static inline int Item_OrbitAnchorKart_Reordered(float k1, float k2, void *self, float *offset, int timer) { return Item_OrbitAnchorKart(self, offset, timer, k1, k2); }
 #define Item_OrbitAnchorKart Item_OrbitAnchorKart_Reordered
 #endif
@@ -106,13 +109,13 @@ static void ShellItem_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
         GetSpawnPosition(0.0f, 0.0f, 0.0f, &self->velocity.x);
         self->sprite.castShadow = 0;
         sub->u14.groundY = 0.0f;
-        sub->u18.f = self->scale;
+        sub->u18.tetherScale = self->scale;
         self->step = (unsigned char)self->step + 1;
         break;
     case ITEM_STEP_RUN:
         break;
     }
-    code = Item_AdvanceTetherToJoint13(sub->u18.f, 0.087266445f, 0.087266445f, self, &sub->u14.groundY);
+    code = Item_AdvanceTetherToJoint13(sub->u18.tetherScale, 0.087266445f, 0.087266445f, self, &sub->u14.groundY);
     if (code != 0) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
@@ -246,7 +249,6 @@ void ShellItem_TickActive(ItemObject *self, ItemWorkCommon *sub)
     Vec localPos;
     Vec localVel;
     Vec sePos;
-    Vec wallVec;
     int collision;
     float speedCap;
     float scaleF;
@@ -432,8 +434,7 @@ void ShellItem_TickActive(ItemObject *self, ItemWorkCommon *sub)
         if (Item_CheckWallCollision(self, (float *)&wallResult, 0) != 0) {
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
-            wallVec = wallResult;
-            Item_BounceOffWall(0.2f, 2.0f, self, (float *)&wallVec, 0xcb, 2);
+            Item_BounceOffWall(0.2f, 2.0f, self, wallResult, 0xcb, 2);
             self->rotation.y = Vec3_ToYaw(&self->velocity);
             self->state = ITEM_STATE_REACT;
             self->step = ITEM_STEP_SETUP;

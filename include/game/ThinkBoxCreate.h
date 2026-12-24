@@ -5,13 +5,17 @@
  * by tools/owner_header.py from the callers' own declarations). */
 
 
+struct AISystem;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 void AISystem_RenderAll(void *p, int flag);
-void RankingMgr_UpdatePositions(void *ai);
+void RankingMgr_UpdatePositions(struct AISystem *self);
 
+float PseudoRandom_Next(void);
+int PseudoRandom_NextIndex(void);
 #ifdef __cplusplus
 }
 #endif

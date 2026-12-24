@@ -94,8 +94,6 @@ int TaPassword_GetChara(void) {
     return -1;
 }
 
-#pragma push
-#pragma use_lmw_stmw on
 extern short CardChar_ToGlyphCode(int value);
 void TaPassword_GetName(short *dest) {
     if (g_taPasswordValid) {
@@ -106,7 +104,6 @@ void TaPassword_GetName(short *dest) {
         }
     }
 }
-#pragma pop
 
 void TaPassword_ClearSavedText(void) {
     ClearBytes(g_taPasswordSavedText, 0x1a);
@@ -199,7 +196,12 @@ static inline unsigned char ShufflePacked(unsigned int seed) {
     const int (*swap)[2];
     unsigned char schedule = seed % 6;
     /* fakematch (permuter): the scale and table address use separate registers.
-     * natural: swap = g_taPasswordSwaps[schedule]; */
+     * natural: swap = g_taPasswordSwaps[schedule];
+     * Tried (12-24), all 9 lines off with the scale in the register the
+     * target gives the table address: the row as a const local, an
+     * enum-typed index, &row[0], *(table + i), i[table], byte-pointer
+     * sums in both orders, table[0] + i * 12. With the schedule computed
+     * by the caller and passed in (index or row) 79 lines. */
     {
         uintptr_t address = SwapRowOffset(schedule);
         address += (uintptr_t)g_taPasswordSwaps;
@@ -221,8 +223,6 @@ static inline void FillBytes(unsigned char *p, unsigned char v, int n) {
     }
 }
 
-#pragma push
-#pragma use_lmw_stmw on
 void TaPassword_Build(const unsigned short *name, int chara, int kart,
                  int ccClass, int cup, int longRound, int reverse, unsigned int coins,
                  unsigned char a, unsigned char b, unsigned char c,
@@ -285,7 +285,6 @@ void TaPassword_Build(const unsigned short *name, int chara, int kart,
         EncodeText(g_taPasswordSavedText);
     }
 }
-#pragma pop
 
 void TaPassword_Clear(void) {
     g_taPasswordValid = 0;

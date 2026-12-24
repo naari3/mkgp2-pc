@@ -1,6 +1,7 @@
 #ifndef GAME_CLMNYESNO_SUPPORT_H
 #define GAME_CLMNYESNO_SUPPORT_H
 #include "game/types/size_t.h"
+#include "game/TextRenderer_Draw.h"
 
 
 
@@ -32,9 +33,7 @@ extern "C++" { /* includers may wrap this header in extern "C" */
 #include "game/types/TextManager.h"
 
 extern "C" {
-int isJapanese(void);
-void TexMgr_SetTexture(TextManager *tm, const char *fmt, ...);
-void TexMgr_SetPos(TextManager *tm, float x, float y);
+#include "game/BootDispatcher.h"
 int CreditMgr_GetCoinCount(int slot, int mode);
 }
 

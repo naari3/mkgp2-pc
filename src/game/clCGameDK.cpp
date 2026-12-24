@@ -1,5 +1,6 @@
 
 #include "game/SceneFog.h"
+#include "game/types/clItemBoxManager.h"
 #include "game/Scene3D.h"
 #include "game/types/clCarObject.h"
 #include "game/mapeffect/WeatherSystem.h"
@@ -27,9 +28,7 @@
 #include "game/types/ShotSet.h"
 
 
-/* The kart object's vtable as the destructor uses it (slot 0x0C deletes);
- * CarObject itself is declared without virtuals so that the PlayerCar
- * constructor helper does not emit a vtable. */
+/* The kart object's vtable as the destructor uses it (slot 0x0C deletes). */
 struct VObjSub {
     virtual void Update();
     virtual ~VObjSub();
@@ -47,7 +46,7 @@ struct VObj {
 
 
 #include "game/types/clJobRunner.h"
-struct CarObject; struct LakituStart; struct CourseEnvironment; struct clCamera; struct ChallengeGoalCamera; struct clShadow; struct HudManager; struct IconSet; struct clWater; struct clCGameDKCoin;
+struct LakituStart; struct CourseEnvironment; struct clCamera; struct ChallengeGoalCamera; struct clShadow; struct HudManager; struct IconSet; struct clWater; struct clCGameDKCoin;
 #include "game/types/clCGame.h"
 
 
@@ -68,29 +67,26 @@ struct WeatherSystem; extern WeatherSystem *g_weatherSystem;
 #include "game/SceneDrawList.h"
 #include "game/TransitionEffect.h"
 void SoundChannels_ClearAll(void);
-void CourseObjectManager_Init(void);
+#include "game/DrawEffectPoolFns.h"
 #include "game/clGameMain.h"
-HSD_LObj *HSD_LObjLoadDesc(void *desc);
+#include "sysdolphin/baselib/lobj.h"
 #include "game/clItemBoxManager.h"
 #include "game/car.h"
-void KartMovement_EquipItem(void *obj, int item);
+void KartMovement_EquipItem(struct KartDriver *obj, int item);
 #include "game/PreloadEffectResources.h"
 #include "game/SpriteHandle.h"
-void *Archive_GetRootJObj(void *o);
-void HSD_JObjSetFlags(void *jobj, unsigned int flags);
-void Object_SetJObjScaleXYZ(void *o, float x, float y, float z);
+struct HSD_JObj *Archive_GetRootJObj(struct clNormal3D *o);
+#include "sysdolphin/baselib/jobj.h"
+void Object_SetJObjScaleXYZ(struct clNormal3D *o, float x, float y, float z);
 
 #include "game/CourseEnvironment.h"
-void DrawEffect_TickAndCull(void);
 void HSD_StateInvalidate(int mask);
 #include "game/TransparentDraw.h"
 #include "game/types/clScreenEffect.h"
 #include "game/types/clDrawManager.h"
-extern VObj *g_itemBoxManager;
 extern void Vec3c_Dtor();
 #include "game/ClRomTable_PurgeAll.h"
 #include "game/MemoryManager_Alloc.h"
-void VfxSlotMgr_Shutdown(void);
 void __destroy_arr(void *block, void *dtor, unsigned long size, unsigned long count);
 void __dt__7ResCtrlFv(void);
 extern void *__vt__9clCGameDK[];
@@ -99,14 +95,12 @@ extern unsigned int ResCtrl_Init[];
 extern void *__vt__15clCGameCoinBase[];
 extern void *__vt__13clCGameDKCoin[];
 extern void __dt__15clCGameCoinBaseFv();
-struct HSD_JObj *Object_GetFirstChildJObj(void *o, struct HSD_JObj *target);
-void Object_RenderJObjTree(void *o, int mask);
-void Object_SetColorAlphaOnly(void *o, float a, int idx);
-void Object_SetJObjPositionVec(void *o, struct Vec *v);
-void Object_SetJObjRotationY(void *o, float r);
-unsigned char Terrain_GetGroundHeightWithPenetration(Vec3 *pos, float *out, int a, int b, float c);
-extern float g_randTable64[];
-extern float g_randTable48[];
+struct HSD_JObj *Object_GetFirstChildJObj(struct clNormal3D *o, struct HSD_JObj *target);
+void Object_RenderJObjTree(struct clNormal3D *o, int mask);
+void Object_SetColorAlphaOnly(struct clNormal3D *o, float a, int idx);
+void Object_SetJObjPositionVec(struct clNormal3D *o, struct Vec *v);
+void Object_SetJObjRotationY(struct clNormal3D *o, float r);
+#include "game/Terrain.h"
 
 #pragma section R ".extab_user"
 
@@ -157,7 +151,6 @@ static const IconPos s_iconPos[8] = {
  * challenge. Same frame shape as MiniGame_CoinChallenge_Update; adds the
  * DK-coin shots fired at hit shells (CGameCoin.hpp inline), the defeated
  * counter icons and the nearest-shell arrow. */
-struct NkVec { float x, y, z; };
 /* empty out-of-line dtor is Vec3c_Dtor (renamed in extab_user_renames.json) */
 #include "game/types/Vec3c.h"
 #include "game/types/clInputInterface.h"
@@ -165,7 +158,7 @@ struct NkVec { float x, y, z; };
 /* ISESlot (item at 0x18) and its ItemObject (sprite.object at 0x18). The
  * real headers are not included: ItemObject.h brings KartDriver.h, whose
  * Vec3c makes this unit emit a weak Vec3c_Dtor the binary does not have. */
-struct NkModel { char pad[0x18]; void *model; };
+struct NkModel { char pad[0x18]; struct clNormal3D *model; };
 struct NkSlot { char pad[0x18]; NkModel *obj; };
 struct IconSet {
     ResCtrl icons[8];
@@ -200,22 +193,22 @@ struct IconSet {
 extern "C" {
 Vec3 g_nokoNokoCamEye, g_nokoNokoCamInterest;
 #include "game/RaceContext.h"
-void *GetInputManager();
-clInputInterface *InputMgr_GetPlayer(void *, int);
-float (*KartDriver_GetKartRootMtx(void *))[4];
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
+float (*KartDriver_GetKartRootMtx(struct KartDriver *))[4];
 #include "game/ChallengeGoalCamera.h"
-unsigned char KartMovement_CanReceiveItem(void *, int);
-void RenderObj_UseItem(void *, int, int);
+unsigned char KartMovement_CanReceiveItem(struct KartDriver *, int);
+void RenderObj_UseItem(struct KartDriver *, int, int);
 #include "game/LakituStart.h"
 void Vec3_Normalize(void *in, void *out);
 #include "game/SpriteGroupCreate.h"
 #include "game/Debug.h"
-NkSlot *KartItem_GetCurrentISESlot(void *);
-HSD_JObj *ResolveJointByName(void *model, const char *name);
+NkSlot *KartItem_GetCurrentISESlot(struct KartDriver *);
+HSD_JObj *ResolveJointByName(struct clNormal3D *model, const char *name);
 void __assert(const char *file, int line, const char *expr);
-void HSD_JObjSetupMatrixSub(HSD_JObj *);
-void Vec3_Subtract(NkVec *a, NkVec *b, NkVec *out);
-float Vec3_Dot(NkVec *a, NkVec *b);
+void Vec3_Subtract(Vec *a, Vec *b, Vec *out);
+float Vec3_Dot(Vec *a, Vec *b);
 #ifdef __MWERKS__
 void VfxSlotMgr_Update(Vec3, Vec3);
 #else
@@ -225,8 +218,8 @@ static inline void VfxSlotMgr_Update_ByValue(Vec3 position, Vec3 target) { VfxSl
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
 #include "game/CoinMilage.h"
-void KartMovement_ResetOnGoal(void *);
-void KartMovement_ResetOnTimeout(void *);
+void KartMovement_ResetOnGoal(struct KartDriver *);
+void KartMovement_ResetOnTimeout(struct KartDriver *);
 #include "game/CObjLineBuffer.h"
 }
 
@@ -284,10 +277,10 @@ static inline void NkUpdateIcons(IconSet *icons) {
     }
 }
 
-static inline int NkShouldHoldBrake(float accel, float brake) {
-    int holding = 0;
+static inline bool NkShouldHoldBrake(float accel, float brake) {
+    bool holding = false;
     if (accel < 0.1f && brake < 0.1f && IsRaceStarted()) {
-        holding = 1;
+        holding = true;
     }
     return holding;
 }
@@ -307,9 +300,9 @@ static inline int NkShouldHoldBrake(float accel, float brake) {
 
 #include "game/types/CourseEnvironment.h"
 #include "game/types/clShadow.h"
-#include "game/types/CarObject.h"
+
 static inline int GetChara() { return g_characterId; }
-#include "game/types/PlayerCar.h"
+
 #include "game/types/clCamera.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clWater.h"
@@ -348,7 +341,7 @@ static inline int NkFindFreeShot(clCGameCoinBase *s) {
     return idx;
 }
 
-static inline void NkFireShot(clCGameCoinBase *s, NkVec *pos, NkVec *dir) {
+static inline void NkFireShot(clCGameCoinBase *s, Vec *pos, Vec *dir) {
     if (IsCardValid()) {
         DebugPrintf("Start to DKCoin.  %s - %d\n", "CGameCoin.hpp", 0x386);
         if (SoundMgr_IsActive(0xab) == 1) {
@@ -369,7 +362,7 @@ static inline void NkFireShot(clCGameCoinBase *s, NkVec *pos, NkVec *dir) {
     }
 }
 
-static inline void NkCheckHit(clCGameDK *self, NkVec *pos, float radius, NkVec &hit, NkVec &dir, Vec3c &vel) {
+static inline void NkCheckHit(clCGameDK *self, Vec *pos, float radius, Vec &hit, Vec &dir, Vec3c &vel) {
     if (NokoNoko_CheckHitAndKill(pos, &hit, radius) == 1) {
         self->car->GetVelocity(&vel);
         dir.x = hit.x - pos->x;
@@ -403,7 +396,7 @@ static inline void NkCheckHit(clCGameDK *self, NkVec *pos, float radius, NkVec &
 clCGameDK::clCGameDK() {
     float x, z;
     float camA, camB;
-    float *course;
+    const float *course;
     float speed;
 
     DrawManager_GetOrCreate();
@@ -421,9 +414,9 @@ clCGameDK::clCGameDK() {
     ProcessSystemTick(0);
     RankingTable_Init(GetRaceContextPtr());
     g_pcbSlotMode = 0;
-    SoundDriver_GetOrCreate(0);
+    clItemBoxManager_GetOrCreate(0);
     GetStartPosition(0, &x, 0, &z);
-    car = (clCarObject *)new PlayerCar(&x, &z, GetChara(), 0, 1);
+    car = new clCarObject(GetDisplayBufferIndex(), GetChara(), x, z, GetCourseStartYaw(), 0, 0, 1, 1, 0, 0);
     {
         KartDriver *r = car->GetDriver();
         r->effectsEnabled = 1;
@@ -524,9 +517,9 @@ int clCGameDK::Update()
     clInputInterface *input;
     float accel, brake;
     float (*mtx)[4];
-    NkVec pos;
-    NkVec hit;
-    NkVec dir;
+    Vec pos;
+    Vec hit;
+    Vec dir;
     int defeated;
 
     if (x34 == 0) {
@@ -541,17 +534,17 @@ int clCGameDK::Update()
             accel = 0.8f;
         }
         brake = input->GetBrake();
-        int holding = NkShouldHoldBrake(accel, brake);
-        if (NokoNokoChallenge_HandleBrakeInput(this, holding) == 1) {
+        bool holding = NkShouldHoldBrake(accel, brake);
+        if (HandleBrakeInput(holding) == 1) {
             accel = 1.0f;
         }
         car->ApplyInput(input->GetSteering(), accel, brake, IsRaceStarted());
-        CarObject_FrameUpdate(car, 0);
+        car->FrameUpdate(0);
         car->UpdateCamera(scene, 0);
     } else {
         car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
         car->SetSpeedScale(0.2f);
-        CarObject_FrameUpdate(car, 0);
+        car->FrameUpdate(0);
         if (x38 > 0) {
             car->UpdateCamera(scene, 0);
         } else {
@@ -572,7 +565,7 @@ int clCGameDK::Update()
     pos.y = mtx[1][3];
     pos.z = mtx[2][3];
     Vec3c vel;
-    NkVec target;
+    Vec target;
     NkCheckHit(this, &pos, 12.0f, hit, dir, vel);
 
     {
@@ -659,29 +652,29 @@ int clCGameDK::Update()
         } else {
             if (x3C == 0) {
                 int coins = 0;
-                int *divisor = NokoNokoChallenge_GetCoinDivisor();
+                CoinTable *divisor = NokoNokoChallenge_GetCoinDivisor();
                 if (divisor != 0) {
                     coins = NokoNoko_CountDefeated();
                     if (coins > count) {
                         coins = count;
                     }
-                    coins /= *divisor;
+                    coins /= divisor->divisor;
                     SetCoinCount(coins);
                 }
                 if (x36 != 0) {
-                    hud->ShowChallengeResult(1, NokoNokoChallenge_CalcResultText(this, 1, 0), Clamp_Int(NokoNoko_CountDefeated(), 0, count));
+                    hud->ShowChallengeResult(1, CalcResultText(1, 0), Clamp_Int(NokoNoko_CountDefeated(), 0, count));
                     icons->exiting = 1;
                     KartMovement_ResetOnGoal(car->GetDriver());
                 } else {
-                    hud->ShowChallengeResult(0, NokoNokoChallenge_CalcResultText(this, 0, 0), Clamp_Int(NokoNoko_CountDefeated(), 0, count));
+                    hud->ShowChallengeResult(0, CalcResultText(0, 0), Clamp_Int(NokoNoko_CountDefeated(), 0, count));
                     icons->exiting = 1;
                     KartMovement_ResetOnTimeout(car->GetDriver());
                 }
-                NokoNokoChallenge_SaveResult(this, coins, x36);
+                SaveResult(coins, x36);
                 CObj_SetMode(scene, 1);
                 g_lakituStartAnimDone = 0;
             } else if (hud->ResultOverlayDone()) {
-                return NokoNokoChallenge_TransitionToResult(this);
+                return TransitionToResult();
             }
             x3C++;
         }

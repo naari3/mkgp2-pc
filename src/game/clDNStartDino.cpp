@@ -5,7 +5,7 @@
 #include "game/GameIds.h"
 #include "game/mapeffect/WeatherSystem.h"
 #include "game/types/TrackKey.h"
-#include "game/types/DinoMotionFile.h"
+#include "game/types/TrackGroup.h"
 #include "game/types/text_word.h"
 /*
  * 0x80229998..0x8022ACE4: clDNStartDino (Dino Dino Jungle start gate).
@@ -44,13 +44,11 @@ typedef float Mtx[3][4];
 struct KartDriver;
 
 extern "C" {
-extern float g_randTable64[64];
 #pragma push
 #pragma explicit_zero_data on
 float g_dnStartDinoFireDirX = -1.0f;
 float g_dnStartDinoFireDirY = 0.0f;
 float g_dnStartDinoFireDirZ = 0.0f;
-extern float g_randTable48[48];
 extern const float lbl_806DB508;
 extern const float lbl_806DB50C;
 extern const float lbl_806DB510;
@@ -277,7 +275,7 @@ extern const TrackKey kYIA_d_waterfall_a_Tracks2[];
 extern const TrackKey kYIA_d_waterfall_a_Tracks3[];
 extern const TrackSet kYIA_d_waterfall_a_Tracks;
 extern const TrackBinding kYIA_waterfall_Joints[];
-extern const char lbl_803D3AB0[];
+extern const char kDNStartDino_waterfallUvJoint[];
 extern const TrackKey kYIA_b_viking_kamome_a_Tracks5[];
 extern const TrackSet kYIA_b_viking_kamome_a_Tracks;
 extern const TrackKey kYIA_b_viking_kamome_b_Tracks5[];
@@ -646,7 +644,7 @@ extern const TrackBinding kDNA_startgate_a_Joints[];
 extern const float kEmberScaleBase[];
 extern const float kGateShowArea[];
 extern const float kFireShowArea[];
-extern const char *const lbl_806DB500[]; /* the waterfall joint name list (.sdata2) */
+extern const char *const kDNStartDino_waterfallAnimated[]; /* the waterfall joint name list (.sdata2) */
 
 #include "game/speed_curves.h"
 #include "game/clGame.h"
@@ -783,7 +781,7 @@ extern const TrackKey kYIA_d_waterfall_a_Tracks2[5] = { { 0, 0, -1150.0f }, { 75
 extern const TrackKey kYIA_d_waterfall_a_Tracks3[5] = { { 0, 0, 0.0f }, { 70, 0, 0.0f }, { 140, 0, 40.0f }, { 150, 0, 0.0f }, { -1, 0, 0.0f } };
 extern const TrackSet kYIA_d_waterfall_a_Tracks = {{0, kYIA_d_waterfall_a_Tracks1, kYIA_d_waterfall_a_Tracks2, kYIA_d_waterfall_a_Tracks3, 0, 0, 0, 0, 0}};
 extern const TrackBinding kYIA_waterfall_Joints[5] = {{"YIA_d_waterfall_a_joint", &kYIA_d_waterfall_a_Tracks}, {"YIA_waterfall_b_joint", &kYIA_waterfall_b_Tracks}, {"YIA_waterfall_c_joint", &kYIA_waterfall_c_Tracks}, {"YIA_waterfall_d_joint", &kYIA_waterfall_c_Tracks}, {0, &kNoTracks}};
-extern const char lbl_803D3AB0[0x1C] = "YIA_c_waterfall_UV_joint";
+extern const char kDNStartDino_waterfallUvJoint[0x1C] = "YIA_c_waterfall_UV_joint";
 extern const TrackKey kYIA_b_viking_kamome_a_Tracks5[6] = { { 0, 0, -20.0f }, { 75, 0, 20.0f }, { 150, 0, -20.0f }, { 225, 0, 20.0f }, { 300, 0, -20.0f }, { -1, 0, 0.0f } };
 extern const TrackSet kYIA_b_viking_kamome_a_Tracks = {{0, 0, 0, 0, 0, kYIA_b_viking_kamome_a_Tracks5, 0, 0, 0}};
 extern const TrackKey kYIA_b_viking_kamome_b_Tracks5[6] = { { 0, 0, 20.0f }, { 75, 0, -20.0f }, { 150, 0, 20.0f }, { 225, 0, -20.0f }, { 300, 0, 20.0f }, { -1, 0, 0.0f } };
@@ -889,7 +887,7 @@ extern const TrackSet kYIA_startB_b_Tracks = {{0, 0, 0, 0, 0, 0, 0, kYIA_startB_
 extern const TrackKey kYIA_startB_a_Tracks7[12] = { { 0, 0, 1.0f }, { 15, 0, 1.0f }, { 30, 0, 0.99f }, { 90, 0, 0.91f }, { 105, 0, 0.9f }, { 120, 0, 0.9f }, { 135, 0, 0.9f }, { 150, 0, 0.91f }, { 210, 0, 0.99f }, { 225, 0, 1.0f }, { 240, 0, 1.0f }, { -1, 0, 0.0f } };
 extern const TrackSet kYIA_startB_a_Tracks = {{0, 0, 0, 0, 0, 0, 0, kYIA_startB_a_Tracks7, 0}};
 extern const TrackBinding kYIA_startB_Joints[5] = {{"YIA_startB_a_joint", &kYIA_startB_a_Tracks}, {"YIA_startB_b_joint", &kYIA_startB_b_Tracks}, {"YIA_startB_c_joint", &kYIA_startB_c_Tracks}, {"YIA_startB_s_joint", &kYIA_startB_s_Tracks}, {0, &kNoTracks}};
-extern const DinoMotionFile kDinoMotionFiles[23] = {
+extern const TrackGroup kDinoMotionFiles[23] = {
     { "YIA_booB_a.dat", kYIA_booB_a_Joints, kYIA_booB_a_Extra, 0 },
     { "YIA_booB_b.dat", kYIA_booB_b_Joints, kYIA_booB_b_Extra, 0 },
     { "YIA_booB_c.dat", kYIA_booB_c_Joints, kYIA_booB_c_Extra, 0 },
@@ -911,7 +909,7 @@ extern const DinoMotionFile kDinoMotionFiles[23] = {
     { "YIA_train_a.dat", kYIA_train_a_Joints, 0, 0 },
     { "YIA_train_b.dat", kYIA_train_b_Joints, 0, 0 },
     { "YIA_viking.dat", kYIA_viking_Joints, 0, 0 },
-    { "YIA_waterfall.dat", kYIA_waterfall_Joints, 0, lbl_806DB500 },
+    { "YIA_waterfall.dat", kYIA_waterfall_Joints, 0, kDNStartDino_waterfallAnimated },
     { 0, 0, 0, 0 }
 };
 extern const TrackKey kDNA_airship_a_Tracks0[10] = { { 0, 0, 2502.95f }, { 562, 0, 768.05f }, { 1125, 0, 616.48f }, { 1612, 0, 934.33f }, { 2250, 0, 2502.95f }, { 2737, 0, 4448.04f }, { 3225, 0, 4593.63f }, { 3787, 0, 3681.13f }, { 4500, 0, 2502.95f }, { -1, 0, 0.0f } };
@@ -1174,7 +1172,7 @@ extern const TrackSet kDNA_sgate_ra_a_Tracks = {{0, 0, 0, 0, 0, kDNA_sgate_ra_a_
 extern const TrackKey kDNA_sgate_ra_b_Tracks5[4] = { { 0, 0, -30.0f }, { 60, 0, -35.0f }, { 120, 0, -30.0f }, { -1, 0, 0.0f } };
 extern const TrackSet kDNA_sgate_ra_b_Tracks = {{0, 0, 0, 0, 0, kDNA_sgate_ra_b_Tracks5, 0, 0, 0}};
 extern const TrackBinding kDNA_startgate_a_Joints[9] = {{"DNA_sgate_la_a_joint", &kDNA_sgate_la_a_Tracks}, {"DNA_sgate_la_b_joint", &kDNA_sgate_la_b_Tracks}, {"DNA_sgate_la_c_joint", &kDNA_sgate_la_c_Tracks}, {"DNA_sgate_la_d_joint", &kDNA_sgate_la_d_Tracks}, {"DNA_sgate_ra_a_joint", &kDNA_sgate_ra_a_Tracks}, {"DNA_sgate_ra_b_joint", &kDNA_sgate_ra_b_Tracks}, {"DNA_sgate_ra_c_joint", &kDNA_sgate_la_c_Tracks}, {"DNA_sgate_ra_d_joint", &kDNA_sgate_la_d_Tracks}, {0, &kNoTracks}};
-extern const DinoMotionFile kDinoMotionFilesDNA[12] = {
+extern const TrackGroup kDinoMotionFilesDNA[12] = {
     { "DNA_airship_as.dat", kDNA_airship_as_Joints, 0, 0 },
     { "DNA_dino_al.dat", kDNA_dino_al_Joints, 0, 0 },
     { "DNA_dino_alr.dat", kDNA_dino_alr_Joints, 0, 0 },
@@ -1188,12 +1186,12 @@ extern const DinoMotionFile kDinoMotionFilesDNA[12] = {
     { "DNA_spotlight_a.dat", kDNA_spotlight_a_Joints, 0, 0 },
     { 0, 0, 0, 0 }
 };
-extern const DinoMotionFile kDinoEMotions[3] = {
+extern const TrackGroup kDinoEMotions[3] = {
     { "DNA_dino_e.dat", kDNA_dino_e_Joints, 0, 0 },
     { "DNA_dino_er.dat", kDNA_dino_er_Joints, 0, 0 },
     { 0, 0, 0, 0 }
 };
-extern const DinoMotionFile kStartGateMotions[2] = {
+extern const TrackGroup kStartGateMotions[2] = {
     { "DNA_startgate_a.dat", kDNA_startgate_a_Joints, 0, 0 },
     { 0, 0, 0, 0 }
 };
@@ -1264,7 +1262,16 @@ static inline void SetEmberPosition(Ember *ember, const Vec3f *position, float v
     ember->vel.z = velocityZ;
     /* fakematch (register allocation): reloading each velocity component keeps
      * the scaled results in the scale vector's FPRs.
-     * natural: read ember->vel directly. */
+     * natural: read ember->vel directly.
+     * Measured 12-24: direct reads give 13 lines, 11 with the scales
+     * declared sz, sy, sx; all float register numbers. The three velocity
+     * loads and the products then share f1, where the target has the loads
+     * in f4, f3, f2 and each product in its scale's register. The
+     * declaration order of the other locals (192 orders, also with separate
+     * locals for the products) changes nothing; one expression per
+     * component gives 22. `half` as the literal 0.5f instead of the extern
+     * (fable's literal view) makes it worse, with or without the direct reads
+     * (12-24). */
     const volatile Vec3f &velocity = ember->vel;
     vx = velocity.x;
     px = position->x;
@@ -1320,10 +1327,10 @@ clDNStartDino::clDNStartDino(HSD_JObj *at) {
     if (g_cupId >= CUP_MR_CHALLENGE) {
         challenge = 1;
         gate = new clNormal3D("DNA_startgate_challenge.dat", 0);
-        anim->Load("DNA_startgate_challenge.dat", 0, gate, kStartGateMotions);
+        anim->LoadGroup("DNA_startgate_challenge.dat", 0, gate, kStartGateMotions);
     } else {
         gate = new clNormal3D("DNA_startgate_a.dat", 0);
-        anim->Load("DNA_startgate_a.dat", 0, gate, kStartGateMotions);
+        anim->LoadGroup("DNA_startgate_a.dat", 0, gate, kStartGateMotions);
     }
     if (gate && at) {
         gate->SetJObjPositionX(JObjGetTranslationX(at));

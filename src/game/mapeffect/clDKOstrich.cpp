@@ -11,6 +11,7 @@
  * emits the class names, RTTI, base list and vtable.
  */
 #include "game/miyazakishare/DListUtil.h"
+#include "game/Scene3D.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clNormal3D.h"
 #include "game/types/Vec3f.h"
@@ -24,20 +25,16 @@ extern "C" {
 void __assert(char *file, int line, char *expr);
 void HSD_JObjReqAnimAll(HSD_JObj *, float);
 void HSD_JObjAnimAll(HSD_JObj *);
-void HSD_JObjSetMtxDirtySub(HSD_JObj *);
-unsigned char Cull_SphereVisibleEx(Vec3f *pos, Vec3f *view, float radius);
-void *GetKartSlotKartVariant(int);
-float *KartDriver_GetKartRootMtx(void *);
-void *GetCourseScene3D();
-void CObj_GetEyePosition(void *, Vec3f *);
-float *CObj_GetViewMatrix_Cached(void *);
+#include "sysdolphin/baselib/jobj.h"
+#include "game/Cull_SphereInFrustum.h"
+struct KartDriver *RaceSlot_GetDriverPtr(int);
+#include "game/KartItem.h"
+#include "game/clGame.h"
 float Vec3_Dot(const Vec3f *, const Vec3f *);
 void Vec3_Subtract(const Vec3f *, const Vec3f *, Vec3f *);
 void DebugPrintf(const char *fmt, ...);
-void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
-HSD_JObj *ResolveJointByName(clNormal3D *, const char *);
-void MemoryManager_Free(void *);
-void *AllocArray(unsigned long);
+#include "game/clNormal3D.h"
+#include "game/MemoryManager_Alloc.h"
 }
 
 /* jobj.h inlines */
@@ -126,7 +123,7 @@ void clDKOstrich::Update() {
     unsigned char hit;
     hit = 0;
     for (i=0; i<8; ++i) {
-        void *kart = GetKartSlotKartVariant(i);
+        KartDriver *kart = RaceSlot_GetDriverPtr(i);
         if (kart) {
             Vec3f p;
             p.x = KartDriver_GetKartRootMtx(kart)[3];
@@ -154,14 +151,14 @@ void clDKOstrich::Update() {
             break;
         case 2:
             if (!hit) {
-                void *cam = GetCourseScene3D();
+                clCamera *cam = GetCourseScene3D();
                 if (cam) {
                     Vec3f p, dir;
                     CObj_GetEyePosition(cam, &p);
                     Vec3_Subtract(&d->start, &p, &p);
-                    dir.x = CObj_GetViewMatrix_Cached(cam)[2];
-                    dir.y = CObj_GetViewMatrix_Cached(cam)[6];
-                    dir.z = CObj_GetViewMatrix_Cached(cam)[10];
+                    dir.x = CObj_GetViewMatrix_Cached(cam)[0][2];
+                    dir.y = CObj_GetViewMatrix_Cached(cam)[1][2];
+                    dir.z = CObj_GetViewMatrix_Cached(cam)[2][2];
                     if (Vec3_Dot(&p, &dir) < 0.0f) {
                         birds[i].pos = d->start;
                         birds[i].rot = d->rot;

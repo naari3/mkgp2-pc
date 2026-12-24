@@ -8,6 +8,7 @@
  * for whatever the original generated last). Tried instead: the weak
  * clSceneInterface table (its destructor is generated behind
  * clCSSceneEnding_Create, not last). */
+#include <vector>
 #define STRIPPED_HEADER_FUNCTION resultscene_StrippedHeaderFunction
 #include "game/sprite/Sprite.h"
 #include "game/GameIds.h"
@@ -494,7 +495,7 @@ clStaffrollTask::clStaffrollTask(int n) {
     karts = new ResultKartSet;
     slides = new ResultFade(half);
     flakes = new ResultFlakes;
-    backdrop.mode = 2;
+    backdrop.mode = RESCTRL_TEV_COLOR;
     backdrop.width = 370.0f;
     backdrop.height = 38.0f;
     backdrop.flag = 1;
@@ -505,7 +506,7 @@ clStaffrollTask::clStaffrollTask(int n) {
     backdrop.colors[2] = 0;
     backdrop.colors[0] = 0xff;
     backdrop.colors[3] = 0xff;
-    fadeQuad.mode = 2;
+    fadeQuad.mode = RESCTRL_TEV_COLOR;
     fadeQuad.width = 640.0f;
     fadeQuad.height = 480.0f;
     fadeQuad.flag = 1;
@@ -536,7 +537,7 @@ struct ResultParamsSprite {
     ResultParamsSprite();
 };
 extern "C" {
-extern int g_ccClass;
+#include "game/clGame.h"
 
 
 
@@ -561,9 +562,9 @@ inline clAccoladeTask::clAccoladeTask(int i) {
     platform=new clCSPartsPlatform(0);
     platform->Spawn(0,g_characterId);
     sprite=new Sprite(EndingIntroSpriteIds[i],1,0);
-    dim.mode=2; dim.SetSize(640.0f,480.0f);
+    dim.mode=RESCTRL_TEV_COLOR; dim.SetSize(640.0f,480.0f);
     dim.Show(320.0f,240.0f,1.0f); dim.SetColor(0);
-    fade.mode=2; fade.SetSize(640.0f,480.0f);
+    fade.mode=RESCTRL_TEV_COLOR; fade.SetSize(640.0f,480.0f);
     fade.Show(320.0f,240.0f,1.0f); fade.SetColor(0xff);
 }
 /* Run the tasks of the ending one after another (see types/clCSSceneEnding.h). */

@@ -1,7 +1,7 @@
 extern "C" {
 #include "game/types/PlayerData.h"
 #include "game/types/size_t.h"
-#include "game/DebugTextPrivate.h"
+#include "game/types/DisplayContext.h"
 
 /* .rodata 0x802EE028..0x802EE320 belongs to this file (pool_audit): Draw
  * addresses its menu strings from the section start (lbl_802EE028 + 0x220..).
@@ -20,10 +20,10 @@ static const char *sMiyChara[13] = {
     "MARIO", "LUIGI", "WARIO", "PEACH", "BOWSER", "TOAD", "DONKEY KONG", "YOSHI", "PAC-MAN", "Ms.PAC-MAN", "BLINKY", "WALUIGI", "MAMETCH"
 };
 const char *sMiyItemModeNames[2] = { "Take Standard", "Take All" };
-extern const char *const lbl_802EE138[18] = {
+extern const char *const g_miyCardCommandNames[18] = {
     "CMD RESET", "INIT", "EJECT", "ERASE", "GET CARD", "PRINT", "READ CARD ONLY", "READ CARD AND DATA", "WRITE DATA", "STATUS", "CANCEL", "SETTING", "CLEANING", "cp::Eject", "cp::Insert", "cp::Read", "cp::Write", "cp::Print"
 };
-extern const char *const lbl_802EE1E0[20] = {
+extern const char *const g_miyCardTestWords[20] = {
     "MARIO KART", "YAMANA", "YAMASITA", "YAMATO", "KIMURA", "YAMAZAKI", "MARIO", "PACMAN", "X68", "PANIC", "STOP", "1234567890", "ABCDEFGHIJ", "BLUE BACK", "ALPHA BLEND", "tron", "flying disc", "punch", "kick", "jump"
 };
 /* .data 0x803F9E18..0x803F9F2C is this file's too: Draw indexes the name
@@ -41,12 +41,10 @@ struct MiyoshiCardCmd sMiyCardCmds[4] = {
 void *operator new(size_t);
 void operator delete(void *);
 struct MiyoshiState;
-struct MiyoshiDisplay;
 extern "C" {
 MiyoshiState *g_miyoshiState;
-extern MiyoshiDisplay *g_displayContext;
-void MemoryManager_TimedFree(void *);
-void *DisplayContext_Dtor(void *, short);
+extern DisplayContext *g_displayContext;
+#include "game/MemoryManager_Alloc.h"
 }
 struct MiyoshiState {
     int status, selection, counter, character, cc0, cc1, cc2;
@@ -54,10 +52,19 @@ struct MiyoshiState {
     int kart, points;
     unsigned char flag3;
     MiyoshiState() {
-        character = 0; cc0 = 0; cc1 = 0; cc2 = 0;
-        flag0 = 0; flag1 = 0; flag2 = 0;
-        kart = 0; points = 0; selection = 0; flag3 = 0;
-        status = 0; counter = 0;
+        character = 0;
+        cc0 = 0;
+        cc1 = 0;
+        cc2 = 0;
+        flag0 = 0;
+        flag1 = 0;
+        flag2 = 0;
+        kart = 0;
+        points = 0;
+        selection = 0;
+        flag3 = 0;
+        status = 0;
+        counter = 0;
     }
 };
 /* clMiyoshi, the card-create test mode. Built with -RTTI on -rostr
@@ -72,31 +79,19 @@ public:
     virtual ~clMiyoshi();
 };
 extern "C" {
-void DrawText(void *, int, int, int, float, const char *, ...);
-void DisplayContext_Flush(void *);
+#include "game/DisplayContext.h"
 }
-struct MiyoshiDisplay {
-    DebugDisplayContext context;
-    MiyoshiDisplay();
-};
 static inline void Miyoshi_EnsureContext() {
     if (g_displayContext == 0) {
-        g_displayContext = new MiyoshiDisplay;
+        g_displayContext = new DisplayContext;
     }
 }
-struct MiyoshiInput {
-    virtual void v08();
-    virtual void v0C();
-    virtual void v10();
-    virtual void v14();
-    virtual void v18();
-    virtual void v1C();
-    virtual unsigned char IsTriggered(int mask);
-};
+#include "game/types/clInputInterface.h"
 extern "C" {
 unsigned char CardSave_Tick();
-void *GetInputManager();
-MiyoshiInput *InputMgr_GetPlayer(void *, int);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 
 int WrapInRange(int, int, int);
 void card_rw_kick_state_machine();
@@ -110,14 +105,14 @@ clMiyoshi::~clMiyoshi() {
     g_miyoshiState = 0;
     /* Counterintuitive but authoritative: call when the pointer is NULL. */
     if (g_displayContext == 0) {
-        DisplayContext_Dtor(g_displayContext, 1);
+        delete g_displayContext;
         g_displayContext = 0;
     }
 }
 int clMiyoshi::Update() {
-    MiyoshiInput *input = InputMgr_GetPlayer(GetInputManager(), 0);
-    unsigned char decide = input->IsTriggered(1);
-    unsigned char next = input->IsTriggered(0x80);
+    clInputInterface *input = InputMgr_GetPlayer(GetInputManager(), 0);
+    unsigned char decide = input->IsPressed(1);
+    unsigned char next = input->IsPressed(0x80);
     MiyoshiState *state = g_miyoshiState;
 
     if (state->status == 0) {
@@ -190,7 +185,10 @@ int clMiyoshi::Update() {
      * (the hoist); `switch` forms are 4 bytes long. The unit as a whole is
      * not built without the peephole pass: with it off this function still
      * differs (`lwz r12, 0(r3)` for the target's forwarded `0(r31)`) and the
-     * constructor wrapper and the destructor grow by 4 and 8 bytes. */
+     * constructor wrapper and the destructor grow by 4 and 8 bytes.
+     * Tried 12-24: the two values as enumerators of a result enum (the
+     * conditional, if/return and an enum-typed result local) hoist the
+     * `li r3, -2` the same way. */
     if (state->status != 3) {
         goto running;
     }
@@ -198,7 +196,7 @@ int clMiyoshi::Update() {
 running:
     return -2;
 }
-static inline void Miyoshi_DrawMenu(MiyoshiDisplay *context) {
+static inline void Miyoshi_DrawMenu(DisplayContext *context) {
     MiyoshiState *state;
     int points;
     int y;

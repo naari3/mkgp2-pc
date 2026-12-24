@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/types/HSD_JObj.h"
 #include "game/types/DrawEffect.h"
 #include "game/Item.h"
 #include "game/types/ItemObject.h"
@@ -161,9 +162,9 @@ typedef float Mtx44[4][4];
 
 extern void Item_BikuriHako_Fly(ItemObject *self, BobItemWork *sub);
 #include "game/Mtx_TransposeToMtx44.h"
-extern DrawEffect *DrawEffect_SpawnDirect(void *fn);
-extern void SpawnRisingTextAndBurst(void);
-extern void DebrisArray_Update(void);
+#include "game/DrawEffectSpawn.h"
+extern void SpawnRisingTextAndBurst(struct DrawEffect *);
+extern void DebrisArray_Update(struct DrawEffect *);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
@@ -188,7 +189,7 @@ void Item_Tick_BikuriHako(ItemObject *self)
         SpriteSlot_InitNonLoop(&self->sprite, 0x90);
         SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
         SpriteSlot_SetScale(&self->sprite, -1.0f);
-        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_hahen_null_joint", 0x10, 1);
+        SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_hahen_null_joint", JOBJ_HIDDEN, 1);
         self->hitPriority = 2;
         self->hitState = 0;
         self->state = ITEM_STATE_ACTIVE;

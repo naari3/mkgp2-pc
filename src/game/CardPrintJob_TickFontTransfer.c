@@ -1,11 +1,10 @@
 #include "game/Sci2CardReceipt.h"
 
 extern void *CardPrintJob_GetFontPagePayload(int page);
-extern unsigned char Sci2Card_SendCmdRetry(void *card, int arg);
-extern unsigned char Sci2Card_SendCmdPrint(void *card, int page, void *payload);
+#include "game/Sci2Card_Status.h"
+extern unsigned char Sci2Card_SendCmdPrint(struct Sci2Card *card, int page, void *payload);
 extern unsigned int OSGetTick(void);
 
-extern int g_cardCmdStep;
 #include "game/Sci2CardRW.h"
 extern unsigned int g_cardFontTransferStartTick;
 

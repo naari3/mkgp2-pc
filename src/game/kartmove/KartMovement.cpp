@@ -45,6 +45,13 @@ static inline float LookupSpeed(KartMovement *k) {
     return s;
 }
 
+/* The reverse switch: the steering flag and the movement flag together
+ * (was its own unit, KartMovement_SetReverse.c, right before this file). */
+void KartMovement::SetReverse(unsigned char v) {
+    reverseSteer = v;
+    reverse = reverseSteer;
+}
+
 float KartMovement::CalcMaxSpeed(int) {
     return lbl_806D96DC * LookupSpeed(this);
 }
@@ -539,8 +546,6 @@ void KartMovement_AddHorizontalImpulse(KartForceState *k, const Vec3 *input) {
 } /* extern "C" */
 
 /* ---- KartMovement_CollisionUpdate ---- */
-#pragma push
-#pragma use_lmw_stmw on
 #include "game/MathInline.h"
 #include "libc/stddef.h"
 #include "game/kartmove/collision_private.h"
@@ -765,7 +770,6 @@ extern "C" void KartMovement_CollisionUpdate(KartCollisionState* k) {
         }
     } while (collided && retries < 16);
 }
-#pragma pop
 
 /* ---- KartMovement::OrientFromCorners ---- */
 /* 0x8019BF80: rebuild the kart's orientation matrix from its four ground
@@ -850,8 +854,6 @@ void KartMovement_UpdateSuspension(struct KartMovement *car) {
 } /* extern "C" */
 
 /* ---- KartMovement_UpdateGroundContact ---- */
-#pragma push
-#pragma use_lmw_stmw on
 #include "game/kartmove/ground_private.h"
 #include "game/kartmove/speed_private.h"
 
@@ -876,7 +878,7 @@ static inline void TransformCorner(Vec3 *dst, Matrix44 *m, Vec3 *v) {
 extern "C" void KartMovement_UpdateGroundContact(MovementInit *k) {
     Vec3c up;
     Vec3 normal;
-    int terrain;
+    unsigned int terrain;
     float height;
     unsigned char contact = 0;
     float lift;
@@ -974,7 +976,6 @@ extern "C" void KartMovement_UpdateGroundContact(MovementInit *k) {
         k->groundNormal.x = x; k->groundNormal.y = y; k->groundNormal.z = z;
     }
 }
-#pragma pop
 
 /* ---- KartMovement_ApplyYaw ---- */
 #include "game/kartmove/rotation_private.h"
@@ -1119,7 +1120,6 @@ double asin(double);
 void SpeedCurve_UpdateSpeedCap(struct SpeedCurve *, float);
 void KartMovement_ApplyYaw(MovementInit *);
 void KartMovement_UpdateGroundContact(MovementInit *);
-unsigned char Terrain_GetGroundHeight(Vec3 *, float *, void *, void *);
 }
 
 static inline float HalfPlusBase(float value) {
@@ -1175,7 +1175,18 @@ static inline void ProjectOntoGround(Vec3c &delta, MovementInit *k,
 
     /* fakematch (permuter): MWCC takes a second normal-Z sample for the dot
      * product and assigns the product before it loads the copy's X component.
-     * natural: copy the normal and scale it by -Dot(delta, normal). */
+     * natural: copy the normal and scale it by -Dot(delta, normal).
+     * Measured 12-24: written in PhysicsStep as `Vec3c delta(pos); Sub(delta,
+     * supportPoint); Vec3c projected(normal.x, normal.y, normal.z);
+     * ProjectScale(projected, -Dot(delta, normal)); ProjectAdd(projected,
+     * pos); Copy(supportPoint, projected);` the function has every
+     * instruction of the target in the target's order, the second read of
+     * the normal included; 8 lines differ, all float register numbers (the
+     * copy's X in f4 and the Z product in f3 where the target has f3 and
+     * f4; the negated dot in f3 where the target takes f9). The dot or its
+     * negation in a named local after the copy changes nothing, before the
+     * copy it is 3 instructions shorter; Z multiplied first in the dot and
+     * inline accessors for the three vectors change nothing. */
     float zProduct;
     Vec3c projected((zProduct = delta.z * *(const volatile float *)&k->supportNormal.z,
                        k->supportNormal.x), normalY, normalZ);
@@ -1657,18 +1668,7 @@ float Car_Vec3CrossInPlace(Vec3 *a, const Vec3 *b) {
 }
 
 
-static inline float Car_sqrtf(float x) {
-    volatile float y;
-    if (x > 0.0f) {
-        double guess = __frsqrte(x);
-        guess = 0.5 * guess * (3.0 - x * (guess * guess));
-        guess = 0.5 * guess * (3.0 - x * (guess * guess));
-        guess = 0.5 * guess * (3.0 - x * (guess * guess));
-        y = (float)(x * guess);
-        return y;
-    }
-    return x;
-}
+#include "game/MathInline.h"
 
 float Car_Vec3Length(const Vec3 *v) {
     volatile float y;

@@ -7,11 +7,11 @@
 #include "game/types/Vec3f.h"
 
 extern "C" {
-extern int g_reverseRoundFlag;
+#include "game/clGame.h"
 void DebugPrintf(const char *, ...);
-void Object_GetJObjPositionVec(void *, Vec3f *);
-unsigned char Cull_SphereVisible(Vec3f *, float);
-void Object_RenderJObjTree(void *, int);
+void Object_GetJObjPositionVec(struct clNormal3D *, Vec3f *);
+#include "game/Cull_SphereInFrustum.h"
+void Object_RenderJObjTree(struct clNormal3D *, int);
 void __assert(char *, int, char *);
 void Object_SetJObjRotationY(clNormal3D *, float);
 }

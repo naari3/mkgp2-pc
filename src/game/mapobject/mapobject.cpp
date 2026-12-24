@@ -418,13 +418,9 @@ clModelGroup::~clModelGroup() {
  * clModel code's literals and the RTTI names of the model classes. */
 
 extern "C" {
-extern int g_cupId;
-extern int g_courseVariantIdx;
-extern int g_longRoundFlag;
-extern int g_reverseRoundFlag;
-extern int g_gameMode;
+#include "game/clGame.h"
 float g_modelCullScale;
-void *Alloc(unsigned long size);
+#include "game/MemoryManager_Alloc.h"
 }
 
 static const ModelDef sDefs_MRA_fuusen_A[2] = {
@@ -1728,7 +1724,6 @@ void clModelGroup::Append(clModelGroup *node) {
     }
 }
 
-#pragma push
 
 extern "C" void clModel_ListAppend(clModel *, clModel *);
 

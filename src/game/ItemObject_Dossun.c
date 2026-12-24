@@ -152,7 +152,8 @@ void Dossun_State2_Drop(ItemObject *self, DossunWork *w)
  * back into the drop state. */
 
 extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, void *pos);
+struct Vec;
+extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, struct Vec *pos);
 extern void Item_HomingScanAndSteer(ItemObject *self, void *yaw, int flag);
 #include "game/SoundMgr_SE.h"
 extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
@@ -172,7 +173,7 @@ static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *se
 static inline void DrawEffect_ItemHitBurst_Spawn_ByValue(Vec pos, Vec vel, int kind) { DrawEffect_ItemHitBurst_Spawn(&pos, &vel, kind); }
 #define DrawEffect_ItemHitBurst_Spawn DrawEffect_ItemHitBurst_Spawn_ByValue
 #endif
-extern void DrawEffect_Cb_ItemBoxBurstSpawner(unsigned char *self);
+extern void DrawEffect_Cb_ItemBoxBurstSpawner(struct DrawEffect *);
 extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 #ifdef __MWERKS__
 extern float Item_ProbeForwardGroundPitch(Vec pos, float yaw, float a, float b);
@@ -193,7 +194,7 @@ static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, flo
 extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
 #include "game/types/DrawEffect.h"
-extern void ItemHit_Dispatch(ItemObject *self, int a, void *pos, int b);
+extern void ItemHit_Dispatch(ItemObject *self, int a, struct Vec *pos, int b);
 
 static inline void Dossun_Kick(ItemObject *self, DossunWork *w)
 {

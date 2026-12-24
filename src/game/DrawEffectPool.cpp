@@ -8,37 +8,37 @@ extern "C" {
 #include "game/DrawEffectPool.h"
 
 /* The update callback of each DrawEffect type, read by the spawn functions. */
-void CelebPop17_SpawnAll();
-void CharaPop12_SpawnAll();
-void DrawEffect_Cb_KartFlatBurst_Spawner();
-void DrawEffect_Cb_KartHaloPlate_Init();
-void DrawEffect_Cb_KartRotatingSparkle_Tick();
-void DrawEffect_Cb_KartSparkleSpray_Spawner();
-void DrawEffect_Cb_KartTwoPlaneRing_Tick();
-void DrawEffect_Splatter_Update();
-void KartFootEffect_Spawn();
-void KartFx_MasterTick();
-void VfxBannerSequence_Tick();
-void VfxSpritePopup_TickType0();
-void VfxSpritePopup_TickType1();
-void *g_drawEffectTypeCallbacks[18] = {
+void CelebPop17_SpawnAll(struct DrawEffect *);
+void CharaPop12_SpawnAll(struct DrawEffect *);
+void DrawEffect_Cb_KartFlatBurst_Spawner(struct DrawEffect *);
+void DrawEffect_Cb_KartHaloPlate_Init(struct DrawEffect *);
+void DrawEffect_Cb_KartRotatingSparkle_Tick(struct DrawEffect *);
+void DrawEffect_Cb_KartSparkleSpray_Spawner(struct DrawEffect *);
+void DrawEffect_Cb_KartTwoPlaneRing_Tick(struct DrawEffect *);
+void DrawEffect_Splatter_Update(struct DrawEffect *);
+void KartFootEffect_Spawn(struct DrawEffect *);
+void KartFx_MasterTick(struct DrawEffect *);
+void VfxBannerSequence_Tick(struct DrawEffect *);
+void VfxSpritePopup_TickType0(struct DrawEffect *);
+void VfxSpritePopup_TickType1(struct DrawEffect *);
+DrawEffectCallback g_drawEffectTypeCallbacks[18] = {
     0,
-    (void *)KartFx_MasterTick,
-    (void *)KartFootEffect_Spawn,
-    (void *)KartFootEffect_Spawn,
-    (void *)KartFootEffect_Spawn,
-    (void *)DrawEffect_Splatter_Update,
-    (void *)DrawEffect_Cb_KartTwoPlaneRing_Tick,
-    (void *)DrawEffect_Cb_KartFlatBurst_Spawner,
-    (void *)DrawEffect_Cb_KartHaloPlate_Init,
-    (void *)DrawEffect_Cb_KartRotatingSparkle_Tick,
-    (void *)DrawEffect_Cb_KartSparkleSpray_Spawner,
-    (void *)DrawEffect_Cb_KartSparkleSpray_Spawner,
-    (void *)CharaPop12_SpawnAll,
-    (void *)CelebPop17_SpawnAll,
-    (void *)VfxBannerSequence_Tick,
-    (void *)VfxSpritePopup_TickType1,
-    (void *)VfxSpritePopup_TickType0,
+    KartFx_MasterTick,
+    KartFootEffect_Spawn,
+    KartFootEffect_Spawn,
+    KartFootEffect_Spawn,
+    DrawEffect_Splatter_Update,
+    DrawEffect_Cb_KartTwoPlaneRing_Tick,
+    DrawEffect_Cb_KartFlatBurst_Spawner,
+    DrawEffect_Cb_KartHaloPlate_Init,
+    DrawEffect_Cb_KartRotatingSparkle_Tick,
+    DrawEffect_Cb_KartSparkleSpray_Spawner,
+    DrawEffect_Cb_KartSparkleSpray_Spawner,
+    CharaPop12_SpawnAll,
+    CelebPop17_SpawnAll,
+    VfxBannerSequence_Tick,
+    VfxSpritePopup_TickType1,
+    VfxSpritePopup_TickType0,
     0
 };
 void VfxSlot_Release(VfxSlot *slot);
@@ -103,7 +103,7 @@ DrawEffect *DrawEffect_SpawnByType(unsigned char type)
     return e;
 }
 
-DrawEffect *DrawEffect_SpawnDirect(void *callback)
+DrawEffect *DrawEffect_SpawnDirect(DrawEffectCallback callback)
 {
     return DrawEffect_SpawnInline(callback);
 }
@@ -160,18 +160,11 @@ extern "C" void VfxSlotMgr_Shutdown() {
     TireSprite_Release();
 }
 
-/* The effect camera and the per-frame slot update. MgrVec is the C++ vector
- * the original copies by value. */
+/* The effect camera and the per-frame slot update. MgrVec is a plain
+ * three-float vector; the update copies both inputs before it rebuilds the
+ * camera (the compiler copies them as words). */
 struct MgrVec {
     float x,y,z;
-    MgrVec() {}
-    MgrVec& operator=(const MgrVec& other) {
-        *(int*)&x=*(const int*)&other.x;
-        *(int*)&y=*(const int*)&other.y;
-        *(int*)&z=*(const int*)&other.z;
-        return *this;
-    }
-    MgrVec(const MgrVec& other) { *(int*)&x=*(const int*)&other.x; *(int*)&y=*(const int*)&other.y; *(int*)&z=*(const int*)&other.z; }
 };
 struct EulerAngles { float x,y,z; };
 struct Camera { Matrix view,inverse; MgrVec position,target; };
@@ -199,24 +192,11 @@ static inline void BuildCamera(MgrVec origin,const MgrVec& target) {
     Vec3_Copy((Vec *)&g_drawEffectCamera.position,(const Vec *)&origin);
     Vec3_Copy((Vec *)&g_drawEffectCamera.target,(const Vec *)&target);
 }
-/* Retain both input vectors while the camera matrices are rebuilt. */
-struct CameraInputs {
-    MgrVec target;
-    MgrVec position;
-    CameraInputs(const MgrVec* positionIn,const MgrVec* targetIn) {
-        position=*positionIn;
-        target=*targetIn;
-    }
-};
-static inline void SetCamera(const MgrVec* position,const MgrVec* target) {
-    CameraInputs inputs(position,target);
-    BuildCamera(inputs.position,inputs.target);
-}
 static inline void UpdateSlots(DrawEffect *slot) {
     int i=0;
     do {
         if(slot->active) {
-            if(slot->callback) ((void (*)(DrawEffect *))slot->callback)(slot);
+            if(slot->callback) slot->callback(slot);
             Vec3_Copy(&slot->cullCenter,&slot->pos);
             slot->cullRadius=20.0f*slot->scale;
             if(slot->cullRadius<0.0f) slot->cullRadius=1.0f;
@@ -227,7 +207,9 @@ static inline void UpdateSlots(DrawEffect *slot) {
 }
 extern "C" void VfxSlotMgr_Update(const MgrVec *position,const MgrVec *target) {
     ScopedTimer timer(25);
-    SetCamera(position,target);
+    MgrVec eye=*position;
+    MgrVec lookAt=*target;
+    BuildCamera(eye,lookAt);
     UpdateSlots(g_drawEffectSlots);
 }
 

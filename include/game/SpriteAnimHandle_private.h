@@ -6,7 +6,7 @@
 struct HandleAnimResource { char pad[0x1c]; short *params; };
 struct HandleSpriteView { char pad[0x28]; HandleAnimResource *res; };
 extern "C" {
-void MemoryManager_TimedFree(void *);
+#include "game/MemoryManager_Alloc.h"
 }
 /* A Sprite with a cached copy of its animation parameters (0xCC bytes):
  * keys are the values to show, params what the sprite has now; Flush pushes
@@ -54,6 +54,7 @@ struct SpriteAnimHandle {
     }
 #ifdef __cplusplus
     void SetKey(int key, int param);
+    void SetAnimParamCached(int oldParam, int newParam);
     void Reload(int arg);
 #endif
 };

@@ -32,21 +32,19 @@ typedef struct DKBirdMarker {
 #include "game/types/clNormal3D.h"
 
 extern "C" {
-extern unsigned char Cull_SphereVisible(Vec3f *, float);
+#include "game/Cull_SphereInFrustum.h"
 extern void clNormal3D_Exec(clNormal3D *);
 extern void Object_SetJObjPositionVec(clNormal3D *, Vec3f *);
 extern void Object_SetJObjRotationY(clNormal3D *, float);
 extern void Object_RenderJObjTree(clNormal3D *, int);
-extern KartDriver *GetKartSlotKartVariant(int);
-extern float *KartDriver_GetKartRootMtx(KartDriver *);
+extern KartDriver *RaceSlot_GetDriverPtr(int);
+#include "game/KartItem.h"
 extern void Vec3_Subtract(const Vec3f *, Vec3f *, Vec3f *);
 extern float PSVECSquareMag(Vec3f *);
 extern double atan2(double, double);
-extern void MemoryManager_Free(void *);
-extern void MemoryManager_TimedFree(void *);
+#include "game/MemoryManager_Alloc.h"
 extern void DebugPrintf(const char *, ...);
 extern void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
-extern void *AllocArray(int);
 }
 
 #include "game/types/size_t.h"
@@ -85,14 +83,13 @@ clDKBirdB::~clDKBirdB() {
 }
 
 void clDKBirdB::Update() {
-    clDKBirdB *self = this;
     int i;
     KartDriver *kart;
     Vec3f kp;
     Vec3f d;
 
     for (i = 0; i < 8; i++) {
-        kart = GetKartSlotKartVariant(i);
+        kart = RaceSlot_GetDriverPtr(i);
         if (kart && kart->localPlayer) {
             kp.x = KartDriver_GetKartRootMtx(kart)[3];
             kp.y = KartDriver_GetKartRootMtx(kart)[7];
@@ -100,28 +97,28 @@ void clDKBirdB::Update() {
             for (i = 0; i < 3; i++) {
                 Vec3_Subtract(&sPaths[i].trigger, &kp, &d);
                 if (PSVECSquareMag(&d) < 1000000.0f) {
-                    if (self->markers[i].state == 0) {
-                        self->markers[i].state = 1;
-                        self->markers[i].t = 0.0f;
-                        self->markers[i].frame = 0.0f;
+                    if (this->markers[i].state == 0) {
+                        this->markers[i].state = 1;
+                        this->markers[i].t = 0.0f;
+                        this->markers[i].frame = 0.0f;
                         kp = sPaths[i].start;
                     }
-                } else if (self->markers[i].state == 2) {
-                    self->markers[i].state = 0;
+                } else if (this->markers[i].state == 2) {
+                    this->markers[i].state = 0;
                 }
-                if (self->markers[i].state == 1) {
-                    self->markers[i].frame += 1.0f;
-                    self->markers[i].t += 0.0055555557f;
-                    if (self->markers[i].t < 1.0f) {
-                        d.x = self->markers[i].pos.x;
-                        d.y = self->markers[i].pos.y;
-                        d.z = self->markers[i].pos.z;
-                        Curve_SinArcPoint(&sPaths[i].start, &sPaths[i].trigger, &sPaths[i].end, &self->markers[i].pos,
-                                    self->markers[i].t);
-                        self->markers[i].rotY = atan2(self->markers[i].pos.x - d.x,
-                                                      self->markers[i].pos.z - d.z);
+                if (this->markers[i].state == 1) {
+                    this->markers[i].frame += 1.0f;
+                    this->markers[i].t += 0.0055555557f;
+                    if (this->markers[i].t < 1.0f) {
+                        d.x = this->markers[i].pos.x;
+                        d.y = this->markers[i].pos.y;
+                        d.z = this->markers[i].pos.z;
+                        Curve_SinArcPoint(&sPaths[i].start, &sPaths[i].trigger, &sPaths[i].end, &this->markers[i].pos,
+                                    this->markers[i].t);
+                        this->markers[i].rotY = atan2(this->markers[i].pos.x - d.x,
+                                                      this->markers[i].pos.z - d.z);
                     } else {
-                        self->markers[i].state = 2;
+                        this->markers[i].state = 2;
                     }
                 }
             }

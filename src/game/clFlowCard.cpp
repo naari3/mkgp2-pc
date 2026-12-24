@@ -56,8 +56,6 @@ struct FlowPanel;
 struct ChoicePanel;
 
 struct TextManager;
-#define CHOICEPANEL_SPRITE_LIST std::vector<Sprite *>
-#define CHOICEPANEL_TEXT_LIST std::vector<TextManager *>
 #include "game/types/SpriteHolder.h"
 #define CHOICEPANEL_PART SpriteHolder
 #include "game/types/ChoicePanel.h"
@@ -105,8 +103,8 @@ extern PlayerData g_playerDataBackup;
 extern PlayerData g_playerData;
 
 void DebugPrintf(const char *fmt, ...);
-void SpriteHandle_DrawAllLayersThunk2(void);
-void TexMgr_SetTextureW(void *t, const char *s, ...);
+#include "game/SpriteHandle.h"
+void TexMgr_SetTextureW(TextManager *t, const char *s, ...);
 const char *GetTextureByIdAndLang(int id, int lang);
 void clFlowKart_SetupTextLayout(FlowPanel *w, int kind);
 
@@ -274,7 +272,6 @@ struct CardBuy {
 
 extern "C" {
 extern const char lbl_806D9AB4[4];
-extern signed char g_flowHintFade;
 int CreditMgr_GetCoinCount(int a, int b);
 void CreditMgr_SetActiveSlot(int slot);
 void CreditMgr_TryConfirmPlay(int slot);
@@ -339,8 +336,9 @@ struct CoinWait {
 
 extern "C" {
 extern int g_gameMode;
-void *GetInputManager(void);
-void *InputMgr_GetPlayer(void *mgr, int idx);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 }
 
 
@@ -397,8 +395,8 @@ unsigned char card_read_tick(void);
 unsigned char Sci2Card_WaitPingStatus(void);
 void Sci2Card_ResetRetryAndStatus(void);
 void Sci2Card_BeginSpace(void);
-void *Sci2Card_Singleton_Get(void);
-unsigned char Sci2Card_IsStatus1OneTwoThree(void *c);
+struct Sci2Card *Sci2Card_Singleton_Get(void);
+#include "game/Sci2Card_Status.h"
 }
 
 
@@ -416,10 +414,9 @@ extern "C" {
 extern const float lbl_806D9A48;
 extern const float lbl_806D9A98;
 extern const float lbl_806D9AD0;
-void SpriteHandle_ResetAll(void);
 #include "game/clRom.h"
 void CardRegister_KickoffArm(void);
-unsigned char IsCardValid(void);
+#include "game/SpriteGroupCreate.h"
 }
 
 struct NameEntry;
@@ -434,44 +431,6 @@ struct KeyLabel {
     inline ResCtrl MakeResCtrl() const;
 };
 
-extern "C" int Glyph_GetLargeResource(unsigned short code);
-
-/* One key of the name entry keyboard (0x20). */
-struct NameKey {
-    short x;
-    short y;
-    unsigned short code;
-    int res;
-    int lit;
-    char pad10[4];
-    unsigned char blink;
-    unsigned char sel;
-    float t;
-    float t2;
-    void Select() {
-        lit = 1;
-        blink = 0;
-        sel = 1;
-        t = lbl_806D9A74;
-    }
-    void Deselect() {
-        lit = 0;
-        sel = 0;
-    }
-    NameKey(short px, short py, unsigned short c) : x(px), y(py), code(c), res(0x2B00), lit(0) {
-        blink = 1;
-        sel = 0;
-        t = lbl_806D9A74;
-        t2 = lbl_806D9A74;
-        if (code == 9) {
-            res = 0x2B00;
-        } else if (code == 0x8140) {
-            res = 0x1912;
-        } else {
-            res = Glyph_GetLargeResource(code);
-        }
-    }
-};
 
 extern "C" const char lbl_806D9AE4[2];
 struct KeyTable {
@@ -485,12 +444,12 @@ extern "C" KeyTable g_kanaMarkTables[4];
 /* 0x154: card name entry keyboard (main flow +0x14). */
 /* .rodata 0x80399870..0x8039A300: the tables this TU defines, in address order. */
 extern "C" {
-extern char lbl_806D9988[];
-extern char lbl_806D998C[];
-extern char lbl_806D9994[];
-extern char lbl_806D999C[];
-extern char lbl_806D99A4[];
-extern char lbl_806D99AC[];
+extern char g_cardCaptionBlank[];
+extern char g_cardCaptionPrice[];
+extern char g_cardCaptionMake[];
+extern char g_cardCaptionYes[];
+extern char g_cardCaptionNo[];
+extern char g_cardCaptionPlease[];
 }
 
 /* 8-aligned in the original: probably the first object of a TU */
@@ -517,56 +476,56 @@ struct CardFlowCaption {
     const char *line2;
 };
 extern "C" const CardFlowCaption g_cardFlowCaptionsJa[24] = {
-    { 0, 0x1CFB, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
+    { 0, 0x1CFB, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
     { 2, 0x1CFD, "カードを", "入れてください" },
-    { 1, 0x1D05, "持っていない", lbl_806D9988 },
+    { 1, 0x1D05, "持っていない", g_cardCaptionBlank },
     { 2, 0x1CFE, "コインを%d枚", "入れてください" },
-    { 1, 0x1D05, "作らない", lbl_806D9988 },
-    { 2, 0x1CFE, lbl_806D998C, "入れてください" },
-    { 1, 0x1D05, "作らない", lbl_806D9988 },
-    { 1, 0x1CFB, lbl_806D9994, lbl_806D9988 },
-    { 1, 0x1D05, "作らない", lbl_806D9988 },
-    { 1, 0x1D03, "更新する", lbl_806D9988 },
-    { 1, 0x1D05, "更新しない", lbl_806D9988 },
-    { 1, 0x1D03, "書きかえる", lbl_806D9988 },
-    { 1, 0x1D05, "書きかえない", lbl_806D9988 },
-    { 2, 0x1D02, "コンティニュー", lbl_806D999C },
-    { 2, 0x1D05, "コンティニュー", lbl_806D99A4 },
-    { 1, 0x1D02, "対戦する", lbl_806D9988 },
-    { 1, 0x1D05, "対戦しない", lbl_806D9988 },
-    { 0, 0x1D01, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D07, lbl_806D9988, lbl_806D9988 },
-    { 1, 0x1D03, "書きかえる", lbl_806D9988 },
-    { 1, 0x1D05, "書きかえない", lbl_806D9988 },
-    { 1, 0x1CFF, "記録する", lbl_806D9988 },
-    { 1, 0x1D05, "記録しない", lbl_806D9988 },
+    { 1, 0x1D05, "作らない", g_cardCaptionBlank },
+    { 2, 0x1CFE, g_cardCaptionPrice, "入れてください" },
+    { 1, 0x1D05, "作らない", g_cardCaptionBlank },
+    { 1, 0x1CFB, g_cardCaptionMake, g_cardCaptionBlank },
+    { 1, 0x1D05, "作らない", g_cardCaptionBlank },
+    { 1, 0x1D03, "更新する", g_cardCaptionBlank },
+    { 1, 0x1D05, "更新しない", g_cardCaptionBlank },
+    { 1, 0x1D03, "書きかえる", g_cardCaptionBlank },
+    { 1, 0x1D05, "書きかえない", g_cardCaptionBlank },
+    { 2, 0x1D02, "コンティニュー", g_cardCaptionYes },
+    { 2, 0x1D05, "コンティニュー", g_cardCaptionNo },
+    { 1, 0x1D02, "対戦する", g_cardCaptionBlank },
+    { 1, 0x1D05, "対戦しない", g_cardCaptionBlank },
+    { 0, 0x1D01, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D07, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 1, 0x1D03, "書きかえる", g_cardCaptionBlank },
+    { 1, 0x1D05, "書きかえない", g_cardCaptionBlank },
+    { 1, 0x1CFF, "記録する", g_cardCaptionBlank },
+    { 1, 0x1D05, "記録しない", g_cardCaptionBlank },
 };
 extern "C" const CardFlowCaption g_cardFlowCaptionsEn[24] = {
-    { 0, 0x1CFB, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
-    { 2, 0x1CFD, lbl_806D99AC, "insert card" },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
+    { 0, 0x1CFB, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 2, 0x1CFD, g_cardCaptionPlease, "insert card" },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
     { 2, 0x1CFE, "Please insert", "%d coin(s)" },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
     { 2, 0x1CFE, "Please insert", "%d coin(s)" },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1CFB, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D03, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D03, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D02, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D02, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D01, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D07, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D03, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1CFF, lbl_806D9988, lbl_806D9988 },
-    { 0, 0x1D05, lbl_806D9988, lbl_806D9988 },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1CFB, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D03, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D03, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D02, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D02, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D01, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D07, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D03, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1CFF, g_cardCaptionBlank, g_cardCaptionBlank },
+    { 0, 0x1D05, g_cardCaptionBlank, g_cardCaptionBlank },
 };
 /* The default card names, per character: katakana for this build, then the
  * full-width Latin ones isJapanese() picks elsewhere. */
@@ -672,72 +631,9 @@ static inline int PickCol(const KeyGroup &kg, const int &col) {
 
 #include "game/types/KeyBoard.h"
 
-static inline unsigned int ReadNameCharacter(const void *buffer, unsigned long i) {
-    int offset = (i + 1) * sizeof(unsigned short);
-    return *(const unsigned short *)((const char *)buffer + offset);
-}
-
-struct NameBuf {
-    unsigned short c[8];
-    int pos;
-    bool Add(unsigned short ch);
-    unsigned int Get(unsigned long i) { return ReadNameCharacter(this, i); }
-    void Back() {
-        if (pos > 0) {
-            c[pos + 1] = 0x8162;
-            pos--;
-        } else if (pos == 0) {
-            c[1] = 0x8162;
-        }
-    }
-    NameBuf() {
-        pos = 0;
-        c[7] = 0;
-        for (int i = 0; i < 7; i++) {
-            c[i] = 0x8162;
-        }
-    }
-};
-
 typedef nsMenuUtil::clSpriteNode ResNode;
 
-struct NameEntry {
-    KeyBoard board;
-    NameBuf name;
-    unsigned char started;
-    OwnedSprite frame;
-    NameKey *keys[4][15];
-    int state;
-    int mode;
-    int col;
-    int row;
-    float timeLeft;
-    std::vector<FadeObj *> nodes;
-    NameEntry(int ascii);
-    void BuildKeys();
-    void Draw();
-    void DrawKeys();
-    void Commit();
-    void Update();
-    ~NameEntry() {
-        for (std::vector<FadeObj *>::iterator it = nodes.begin(); it != nodes.end(); it++) {
-            delete *it;
-        }
-        for (int i = 0; i < 4; i++) {
-            for (int j = 0; j < 15; j++) {
-                delete keys[i][j];
-            }
-        }
-        SetInput(0);
-        if (g_flowCardFader != 0) {
-            delete g_flowCardFader;
-            g_flowCardFader = 0;
-        }
-        SetRumbleOutput(0, 0);
-        SetRumbleOutput(1, 0);
-    }
-    bool IsDone() { return state == 5 ? true : false; }
-};
+#include "game/types/NameEntry.h"
 
 struct SpritePair {
     OwnedSprite a;
@@ -1081,7 +977,7 @@ int clFlowCard::Update() {
         }
     }
     if (state == 6) {
-        next = 11;
+        next = FLOW_CLASS;
     }
     return next;
 }

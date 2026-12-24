@@ -26,7 +26,7 @@
 
 
 struct ItemDisplay;
-struct RankLog;
+class clRankLog;
 
 extern "C" {
 extern clTimerDisp *g_flowCardFader;
@@ -34,27 +34,12 @@ extern const int g_continueTimerStart;
 extern unsigned char g_continueChosen;
 extern unsigned char g_continueAsBattleGuest;
 extern unsigned char g_continueAfterGpClear;
-extern int g_raceCounter;
-extern RankLog *g_rankLog;
-extern int g_gameMode;
-extern int g_cupId;
-extern int g_ccClass;
-extern int g_roundIndex;
+#include "game/clGame.h"
+extern clRankLog *g_rankLog;
 extern PlayerData g_playerData;
-extern const char lbl_806DC020[4];
-extern const char ContinueScene_rodata_803F0848[];
-extern const char ContinueScene_rodata_803F0860[];
-extern const char lbl_803EFEA0[];
 extern const char *g_continueCreditFormats[2];
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
-extern const float lbl_806DC024;
-extern const float lbl_806DC028;
-extern const float lbl_806DC02C;
-extern const float lbl_806DC030;
-extern const float lbl_806DC014;
-extern const float lbl_806DC010;
-extern const float lbl_806DC00C;
 int CreditMgr_GetPlayState(int slot);
 int CreditMgr_GetCreditCount(int slot);
 bool CreditMgr_TryConfirmPlay(int slot);
@@ -70,20 +55,20 @@ void clTimerDisp_SetTime(clTimerDisp *wnd, float t);
 
 
 void UiSE_CountdownTick(int t);
-void TitleStats_ResetRaceStagingState(RankLog *log);
-void RankLog_OnRoundComplete(RankLog *log);
+void TitleStats_ResetRaceStagingState(clRankLog *log);
+void RankLog_OnRoundComplete(clRankLog *log);
 void DebugPrintf(const char *fmt, ...);
 int sprintf(char *buf, const char *fmt, ...);
 unsigned char PlayerData_AllCupsCleared3rd(PlayerData *data, int cc);
-unsigned char PlayerData_HasReachedRound(void *data, int cc, int cup, int mode);
+unsigned char PlayerData_HasReachedRound(PlayerData *data, int cc, int cup, int mode);
 }
 
 static inline clTimerDisp *ItemMsg_Get() {
     return g_flowCardFader ? g_flowCardFader : (g_flowCardFader = new clTimerDisp);
 }
 
-static inline RankLog *GetRankLog() {
-    return g_rankLog == 0 ? (RankLog *)0 : g_rankLog;
+static inline clRankLog *GetRankLog() {
+    return g_rankLog == 0 ? (clRankLog *)0 : g_rankLog;
 }
 
 static inline bool IsNoCredit() {

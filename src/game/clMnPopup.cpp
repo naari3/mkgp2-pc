@@ -11,7 +11,6 @@
  * front of its base's name (.rodata); MsgPopup_GetCurrent reads through volatile
  * (see there).
  */
-#define FLOWSCENE_NO_TASKMANAGER /* clMnTaskManager below */
 #include "game/FlowScene.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/types/clMnTaskInterface.h"
@@ -20,25 +19,6 @@
 #include <list>
 
 extern "C" {
-extern const float lbl_806DAA98;
-extern const float lbl_806DAA9C;
-extern const float lbl_806DAAA0;
-extern const float lbl_806DAAA4;
-extern const float lbl_806DAAA8;
-extern const float lbl_806DAAAC;
-extern const float lbl_806DAAB0;
-extern const float lbl_806DAAB4;
-extern const float lbl_806DAAB8;
-extern const float lbl_806DAABC;
-extern const float lbl_806DAAC0;
-extern const float lbl_806DAAC4;
-extern const float lbl_806DAAD8;
-extern const float lbl_806DAADC;
-extern const float lbl_806DAAE0;
-extern const float lbl_806DAAE4;
-extern const float lbl_806DAAE8;
-extern const float lbl_806DAAEC;
-extern const float lbl_806DAAF0;
 const char *MsgPopup_GetText(int msg, int line);
 int MsgPopup_GetBadge(int msg);
 #include "game/types/tween_set_order.h"
@@ -50,14 +30,14 @@ clMnTaskManager *g_popupTasks;
 int g_popupLayer;
 }
 int g_popupCoinValue;
-extern const int YesNo_GetButtonResAlt_rodata_803C210C[14];
-extern const int YesNo_GetButtonRes_rodata_803C20D4[14];
-extern const int MsgPopup_GetBadge_rodata_803C1650[30];
+extern const int g_yesNoButtonResAlt[14];
+extern const int g_yesNoButtonRes[14];
+extern const int g_popupBadgeRes[30];
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
 }
 
-#include "game/types/clMnTaskManagerY.h"
+#include "game/types/clMnTaskManager.h"
 #include "game/SpriteHandle.h"
 
 static inline bool CanUpdate(clMnTaskInterface *t) {
@@ -68,11 +48,11 @@ static inline bool CanUpdate(clMnTaskInterface *t) {
 }
 
 static inline clMnTaskInterface *TaskFind(clMnTaskManager *list, int id) {
-    return (clMnTaskInterface *)MnTaskManager_Find((FlowSceneList *)list, id);
+    return (clMnTaskInterface *)((FlowSceneList *)list)->Find(id);
 }
 
 static inline void TaskInsert(clMnTaskManager *list, clMnTaskInterface *task, int mode) {
-    MnTaskManager_Add((FlowSceneList *)list, (clMnTaskInterface *)task, mode);
+    ((FlowSceneList *)list)->Add((clMnTaskInterface *)task, mode);
 }
 
 /* Message popup window. */
@@ -122,60 +102,10 @@ MsgPopupState g_popupState = { -1, -1 };
 /* ---- message tables ---- */
 /* Message strings and pointer tables share the original read-only pool. */
 extern "C" {
-extern const char clMnPopup_rodata_803C0784[];
-extern const char clMnPopup_rodata_803C07A8[];
-extern const char lbl_803C10E4[];
-extern const char lbl_803C10FC[];
-extern const char lbl_806DA910[];
-extern const char lbl_806DA918[];
-extern const char lbl_806DA920[];
-extern const char lbl_806DA928[];
-extern const char lbl_806DA930[];
-extern const char lbl_806DA934[];
-extern const char lbl_806DA93C[];
-extern const char lbl_806DA944[];
-extern const char lbl_806DA954[];
-extern const char lbl_806DA95C[];
-extern const char lbl_806DA964[];
-extern const char lbl_806DA96C[];
-extern const char lbl_806DA974[];
-extern const char lbl_806DA978[];
-extern const char lbl_806DA980[];
-extern const char lbl_806DA988[];
-extern const char lbl_806DA990[];
-extern const char lbl_806DA998[];
-extern const char lbl_806DA9A0[];
-extern const char lbl_806DA9A8[];
-extern const char lbl_806DA9B0[];
-extern const char lbl_806DA9B8[];
-extern const char lbl_806DA9C0[];
-extern const char lbl_806DA9C8[];
-extern const char lbl_806DA9D0[];
-extern const char lbl_806DA9D8[];
-extern const char lbl_806DA9DC[];
-extern const char lbl_806DA9E4[];
-extern const char lbl_806DA9F4[];
-extern const char lbl_806DA9FC[];
-extern const char lbl_806DAA04[];
-extern const char lbl_806DAA0C[];
-extern const char lbl_806DAA14[];
-extern const char lbl_806DAA1C[];
-extern const char lbl_806DAA24[];
-extern const char lbl_806DAA2C[];
-extern const char lbl_806DAA34[];
-extern const char lbl_806DAA3C[];
-extern const char lbl_806DAA44[];
-extern const char lbl_806DAA4C[];
-extern const char lbl_806DAA54[];
-extern const char lbl_806DAA5C[];
-extern const char lbl_806DAA64[];
-extern const char lbl_806DAA6C[];
-extern const char lbl_806DAA70[];
-extern const char lbl_806DAA78[];
-extern const char lbl_806DAA80[];
-extern const char lbl_806DAA84[];
-extern const char lbl_806DAA8C[];
-extern const char lbl_806DAA90[];
+extern const char kNamCamHintJpLine1[];
+extern const char kNamCamHintJpLine2[];
+extern const char kNamCamHintEnLine1[];
+extern const char kNamCamHintEnLine2[];
 extern const char msgString_803C0508[];
 extern const char msgString_803C0764[];
 extern const char msgString_803C0820[];
@@ -202,72 +132,75 @@ extern const char msgString_803C161C[];
 extern const char msgString_803C1638[];
 }
 
-extern "C" const char *const msgTable_803C03EC[11] = {
-    lbl_806DA910, "ルイージ", lbl_806DA918, lbl_806DA920,
-    lbl_806DA928, "キノピオ", "ドンキーコング", "ヨッシー",
+extern "C" const char *const g_charNameTextJp[11] = {
+    "マリオ", "ルイージ", "ワリオ", "ピーチ",
+    "クッパ", "キノピオ", "ドンキーコング", "ヨッシー",
     "パックマン", "Ms.パックマン", "アカベイ",
 };
 
-extern "C" const char *const msgTable_803C0430[11] = {
-    lbl_806DA910, "ルイージ", lbl_806DA918, lbl_806DA920,
-    lbl_806DA928, "キノピオ", "ドンキー", "ヨッシー",
+extern "C" const char *const g_charShortNameTextJp[11] = {
+    "マリオ", "ルイージ", "ワリオ", "ピーチ",
+    "クッパ", "キノピオ", "ドンキー", "ヨッシー",
     "パックマン", "ミズパック", "アカベイ",
 };
 
-extern "C" const char *const msgTable_803C04CC[4] = {
+extern "C" const char *const g_faceRaceEntryMsgJp[4] = {
     " 顔写真つきワイワイレース ", " 他の参加者を待っています ", "マリオカードを入れられます", "対戦プレイヤーが準備中です",
 };
 
-extern "C" const char *const msgTable_803C04F8[4] = {
+extern "C" const char *const g_noFaceRaceEntryMsgJp[4] = {
     " 顔写真なしガチンコレース ", " 他の参加者を待っています ", "マリオカードを入れられます", "対戦プレイヤーが準備中です",
 };
 
 extern "C" const char msgString_803C0508[] = "対戦キャンセルボタンを押しながら\nコインをいれると対戦エントリーを\nキャンセルできます。";
 
-extern "C" const char *const msgTable_803C0604[9] = {
+extern "C" const char *const g_playModeDescJp[9] = {
     " １人プレイ", "６カップ２４コースで", "優勝をめざします！", " １人プレイ",
     "コースを選んでベスト", "タイムをめざします！", " 対戦プレイ", "ゲームのプレイヤーに",
     "対戦を申し込みます！",
 };
 
-extern "C" const char *const msgTable_803C0728[15] = {
-    "　　 ゲーム結果を記録できます。", lbl_806DA930, "次のラウンドの挑戦権を保存できます。", lbl_806DA930,
-    " 手に入れたアイテムを保存できます。", lbl_806DA930, "　　今回のタイムを記録できます。", lbl_806DA930,
-    "　　 レース結果を記録できます。", lbl_806DA930, "作らない場合、今回のレースで獲得した", "コインマイレージは全てなくなります。",
-    lbl_806DA934, lbl_806DA93C, lbl_806DA944,
+extern "C" const char *const g_cardSaveHintsJp[15] = {
+    "　　 ゲーム結果を記録できます。", "", "次のラウンドの挑戦権を保存できます。", "",
+    " 手に入れたアイテムを保存できます。", "", "　　今回のタイムを記録できます。", "",
+    "　　 レース結果を記録できます。", "", "作らない場合、今回のレースで獲得した", "コインマイレージは全てなくなります。",
+    " 加速", " 重さ", "最高速",
 };
 
 extern "C" const char msgString_803C0764[] = "他のプレイヤーを待っています";
 
-extern "C" const char clMnPopup_rodata_803C0784[] = "アイテムボタンで好きなタイミングに";
+extern "C" const char kNamCamHintJpLine1[] = "アイテムボタンで好きなタイミングに";
 
-extern "C" const char clMnPopup_rodata_803C07A8[] = "シャッターをきることもできます。";
+extern "C" const char kNamCamHintJpLine2[] = "シャッターをきることもできます。";
 
-extern "C" const char *const msgTable_803C07CC[4] = {
-    lbl_806DA954, lbl_806DA95C, lbl_806DA964, lbl_806DA96C,
+/* NamCamFlow's shutter hint, two lines (Japanese and English). */
+extern "C" const char *const g_namCamHintJp[2] = { kNamCamHintJpLine1, kNamCamHintJpLine2 };
+
+extern "C" const char *const g_difficultyNameTextJp[4] = {
+    " 初級 ", " 中級 ", " 上級 ", "超上級",
 };
 
-extern "C" const char *const msgTable_803C0814[3] = {
-    lbl_806DA974, "どのラウンドを選んでもチャレンジゲームに挑戦できます", "どのラウンドを選んでもチャレンジゲームに挑戦できます",
+extern "C" const char *const g_challengeRoundHintJp[3] = {
+    "　", "どのラウンドを選んでもチャレンジゲームに挑戦できます", "どのラウンドを選んでもチャレンジゲームに挑戦できます",
 };
 
 extern "C" const char msgString_803C0820[] = "ブレーキを踏みながらアクセルで決定するとスタッフゴーストが出現します";
 
 extern "C" const char msgString_803C0868[] = "コンディションを選んでください";
 
-extern "C" const char *const msgTable_803C0954[48] = {
-    "　昼間　", lbl_806DA930, "　夕方　", lbl_806DA930,
-    "　夜間　", lbl_806DA930, "－－－－", lbl_806DA930,
-    "　晴天　", lbl_806DA930, "　雨天　", lbl_806DA930,
-    "雨上がり", lbl_806DA930, "－－－－", lbl_806DA930,
-    "　昼間　", lbl_806DA930, "　夜間　", lbl_806DA930,
-    "　朝方　", lbl_806DA930, "－－－－", lbl_806DA930,
-    "　通常　", lbl_806DA930, "草少なめ", lbl_806DA930,
-    " 草多め ", lbl_806DA930, "－－－－", lbl_806DA930,
-    "　通常　", lbl_806DA930, " 壁出現 ", lbl_806DA930,
-    " 敵出現 ", lbl_806DA930, "－－－－", lbl_806DA930,
-    "　雲上　", lbl_806DA930, "　月夜　", lbl_806DA930,
-    "　海中　", lbl_806DA930, "　海底　", lbl_806DA930,
+extern "C" const char *const g_courseConditionTextJp[48] = {
+    "　昼間　", "", "　夕方　", "",
+    "　夜間　", "", "－－－－", "",
+    "　晴天　", "", "　雨天　", "",
+    "雨上がり", "", "－－－－", "",
+    "　昼間　", "", "　夜間　", "",
+    "　朝方　", "", "－－－－", "",
+    "　通常　", "", "草少なめ", "",
+    " 草多め ", "", "－－－－", "",
+    "　通常　", "", " 壁出現 ", "",
+    " 敵出現 ", "", "－－－－", "",
+    "　雲上　", "", "　月夜　", "",
+    "　海中　", "", "　海底　", "",
 };
 
 extern "C" const char msgString_803C0A14[] = "新しいアイテムパックを作ります";
@@ -282,18 +215,18 @@ extern "C" const char msgString_803C0A80[] = "以前使ったアイテムパッ�
 
 extern "C" const char msgString_803C0AAC[] = "アイテムボタンを押してください。";
 
-extern "C" const char *const msgTable_803C0B20[3] = {
+extern "C" const char *const g_itemPackHintJp[3] = {
     "決定したアイテムはレース中に", "アイテムボックスを通過すると", "手に入ります。",
 };
 
 extern "C" const char msgString_803C0B2C[] = "このレースでは以下のアイテムを使用します。";
 
-extern "C" const char *const msgTable_803C0BBC[6] = {
+extern "C" const char *const g_cupNameTextJp[6] = {
     "マリオステージ", "ＤＫステージ", "ワリオステージ", "PAC-MANステージ",
     "クッパステージ", "レインボーステージ",
 };
 
-extern "C" const char *const msgTable_803C0CBC[12] = {
+extern "C" const char *const g_courseNameTextJp[12] = {
     "マリオハイウェイ", "マリオビーチ", "ＤＫジャングル", "バナナン遺跡",
     "ダイヤモンドシティ", "スノーパニック", "パックマウンテン", "パックラビリンス",
     "クッパキャッスル", "キャッスルウォール", "レインボーコースター", "レインボーダウンヒル",
@@ -305,73 +238,75 @@ extern "C" const char msgString_803C0D08[] = "ダッシュキノコ３つ";
 
 extern "C" const char msgString_803C0D1C[] = "で最速を目指せ！";
 
-extern "C" const char *const msgTable_803C0D48[11] = {
-    lbl_806DA978, lbl_806DA980, lbl_806DA988, lbl_806DA990,
-    lbl_806DA998, lbl_806DA9A0, "DONKY KONG", lbl_806DA9A8,
-    lbl_806DA9B0, "Ms.PAC-MAN", lbl_806DA9B8,
+extern "C" const char *const g_charNameTextEn[11] = {
+    "MARIO", "LUIGI", "WARIO", "PEACH",
+    "BOWSER", "TOAD", "DONKY KONG", "YOSHI",
+    "PAC-MAN", "Ms.PAC-MAN", "BLINKY",
 };
 
-extern "C" const char *const msgTable_803C0DD4[11] = {
+extern "C" const char *const g_charShortNameTextEn[11] = {
     "ＭＡＲＩＯ", "ＬＵＩＧＩ", "ＷＡＲＩＯ", "ＰＥＡＣＨ",
-    "ＫＩＮＧ", "ＴＯＡＤ", lbl_806DA9C0, "ＹＯＳＨＩ",
-    lbl_806DA9C8, "Ｍｓ．Ｐ", lbl_806DA9D0,
+    "ＫＩＮＧ", "ＴＯＡＤ", "ＤＫ", "ＹＯＳＨＩ",
+    "ＰＡＣ", "Ｍｓ．Ｐ", "ＲＥＤ",
 };
 
-extern "C" const char *const msgTable_803C0E78[4] = {
+extern "C" const char *const g_faceRaceEntryMsgEn[4] = {
     "Party race with face picture.", "Waiting for other challenger.", "Mario Card can be inserted", "   Challenger Waiting    ",
 };
 
-extern "C" const char *const msgTable_803C0EAC[4] = {
+extern "C" const char *const g_noFaceRaceEntryMsgEn[4] = {
     "Versus race without face picture.", "Waiting for other challenger.", "Mario Card can be inserted", "   Challenger Waiting    ",
 };
 
 extern "C" const char msgString_803C0EBC[] = "Hold the brake and gas \nto skip versus.";
 
-extern "C" const char *const msgTable_803C0FA8[12] = {
-    "   Single Player", "   Challenge 6 cups", "      24 races !", lbl_806DA9D8,
+extern "C" const char *const g_playModeDescEn[12] = {
+    "   Single Player", "   Challenge 6 cups", "      24 races !", "   ",
     "   Single Player", "  Select a course and ", "　 set the best time ", " 　  attack record. ",
-    "      2-4 Players", "    Challenge player", "    for versus game", lbl_806DA9D8,
+    "      2-4 Players", "    Challenge player", "    for versus game", "   ",
 };
 
-extern "C" const char *const msgTable_803C1078[12] = {
-    "   Game results can be saved", lbl_806DA930, "  You can challenge next round", lbl_806DA930,
-    "  You can save your item data", lbl_806DA930, "  You can save your records", lbl_806DA930,
-    "  You can save your race results", lbl_806DA930, lbl_806DA930, lbl_806DA930,
+extern "C" const char *const g_cardSaveHintsEn[12] = {
+    "   Game results can be saved", "", "  You can challenge next round", "",
+    "  You can save your item data", "", "  You can save your records", "",
+    "  You can save your race results", "", "", "",
 };
 
-extern "C" const char *const msgTable_803C10B8[3] = {
-    "Acceleration", lbl_806DA9DC, lbl_806DA9E4,
+extern "C" const char *const g_kartStatLabelsEn[3] = {
+    "Acceleration", "Weight", "Speed ",
 };
 
 extern "C" const char msgString_803C10C4[] = "        Please wait!        ";
 
-extern "C" const char lbl_803C10E4[] = "Press the item button";
+extern "C" const char kNamCamHintEnLine1[] = "Press the item button";
 
-extern "C" const char lbl_803C10FC[] = " to snap a picture.";
+extern "C" const char kNamCamHintEnLine2[] = " to snap a picture.";
 
-extern "C" const char *const msgTable_803C1140[4] = {
+extern "C" const char *const g_namCamHintEn[2] = { kNamCamHintEnLine1, kNamCamHintEnLine2 };
+
+extern "C" const char *const g_difficultyNameTextEn[4] = {
     " 　   EASY", "   　NORMAL", "　   MASTER", "  　 MASTER",
 };
 
-extern "C" const char *const msgTable_803C11BC[3] = {
-    lbl_806DA974, "     You can race a challenge game in any round. ", "　　 You can race a challenge game in any round.　　",
+extern "C" const char *const g_challengeRoundHintEn[3] = {
+    "　", "     You can race a challenge game in any round. ", "　　 You can race a challenge game in any round.　　",
 };
 
 extern "C" const char msgString_803C11C8[] = "     S E L E C T     C O N D I T I O N";
 
-extern "C" const char *const msgTable_803C1280[48] = {
-    "Daytime ", lbl_806DA974, "Evening ", lbl_806DA974,
-    " Night  ", lbl_806DA974, "Midnight", lbl_806DA974,
-    " Clear  ", lbl_806DA974, "　Rain　", lbl_806DA974,
-    " After  ", "  Rain  ", "－－－－", lbl_806DA974,
-    lbl_806DA9F4, lbl_806DA974, lbl_806DA9FC, lbl_806DA974,
-    " After  ", "  Rain  ", "－－－－", lbl_806DA974,
-    lbl_806DAA04, lbl_806DA974, "  With  ", " Traps  ",
-    "  With  ", " Traps  ", "－－－－", lbl_806DA974,
-    " Normal ", lbl_806DA974, "  With  ", " Traps  ",
-    "  With  ", " Traps  ", "－－－－", lbl_806DA974,
-    lbl_806DAA0C, lbl_806DAA14, "  Coral ", lbl_806DA974,
-    lbl_806DAA1C, lbl_806DA974, lbl_806DAA24, lbl_806DAA2C,
+extern "C" const char *const g_courseConditionTextEn[48] = {
+    "Daytime ", "　", "Evening ", "　",
+    " Night  ", "　", "Midnight", "　",
+    " Clear  ", "　", "　Rain　", "　",
+    " After  ", "  Rain  ", "－－－－", "　",
+    "Daytime", "　", " Night", "　",
+    " After  ", "  Rain  ", "－－－－", "　",
+    " Normal", "　", "  With  ", " Traps  ",
+    "  With  ", " Traps  ", "－－－－", "　",
+    " Normal ", "　", "  With  ", " Traps  ",
+    "  With  ", " Traps  ", "－－－－", "　",
+    "Tree of", "Beans", "  Coral ", "　",
+    "　Moon", "　", "  Deep", " Sea",
 };
 
 extern "C" const char msgString_803C1340[] = "Create new pack.";
@@ -380,30 +315,30 @@ extern "C" const char msgString_803C1354[] = "Latest pack used.";
 
 extern "C" const char msgString_803C1368[] = "Press Item button.";
 
-extern "C" const char *const msgTable_803C13B8[3] = {
-    "Items can be obtained by ", "running through the item boxes.", lbl_806DA930,
+extern "C" const char *const g_itemPackHintEn[3] = {
+    "Items can be obtained by ", "running through the item boxes.", "",
 };
 
 extern "C" const char msgString_803C13C4[] = "Following item will be used in this race.";
 
-extern "C" const char *const msgTable_803C1444[6] = {
+extern "C" const char *const g_cupNameTextEn[6] = {
     "MARIO STAGE", "DK STAGE", "WARIO STAGE", "PAC-MAN STAGE",
     "BOWSER STAGE", "RAINBOW STAGE",
 };
 
-extern "C" const char *const msgTable_803C1510[12] = {
+extern "C" const char *const g_courseNameTextEn[12] = {
     "MARIO HIGHWAY", "MARIO BEACH", "DK JUNGLE", "BANANAN RUINS",
     "DIAMOND CITY", "SNOW PANIC", "PAC MOUNTAIN", "PAC LABYRINTH",
     "BOWSER'S CASTLE", "CASTLE WALL", "RAINBOW COASTER", "RAINBOW DOWNHILL",
 };
 
-extern "C" const char *const msgTable_803C1590[24] = {
+extern "C" const char *const g_courseConditionShortTextEn[24] = {
     "Daytime ", "Evening ", "Night   ", "Midnight",
-    lbl_806DAA34, lbl_806DAA3C, "After Rain", lbl_806DAA44,
-    "Daytime ", lbl_806DAA4C, lbl_806DAA54, lbl_806DAA44,
-    lbl_806DAA5C, "With Traps", "With Traps", lbl_806DAA44,
-    lbl_806DAA64, "With Traps  ", lbl_806DAA6C, lbl_806DAA44,
-    "Tree of Beans", lbl_806DAA70, lbl_806DAA78, "Deep Sea",
+    "Clear  ", "Rain  ", "After Rain", "----",
+    "Daytime ", "Night ", "Dawn", "----",
+    "Normal", "With Traps", "With Traps", "----",
+    "Normal ", "With Traps  ", " 　", "----",
+    "Tree of Beans", "Moon", "Coral", "Deep Sea",
 };
 
 extern "C" const char msgString_803C15F0[] = "Following items will be used in this race";
@@ -412,92 +347,97 @@ extern "C" const char msgString_803C161C[] = "Use 3 dash mushrooms to ";
 
 extern "C" const char msgString_803C1638[] = " reach maximum speed.";
 
-extern "C" const int MsgPopup_GetBadge_rodata_803C1650[30] = { 0x735, 0x735, 0x736, 0x737, 0x734, 0x73b, 0x73b, 0x73b, 0x734, 0x741, 0x741, 0x735, 0x741, 0x741, 0x735, 0x741, 0x741, 0x735, 0x741, 0x741, 0x735, 0x741, 0x741, 0x0, 0x738, 0x734, 0x73b, 0x73b, 0x0, 0x0 };
+/* The one-space line of the popup message tables. A named object: the
+ * target has it here in .sdata2, before "card."; as a literal it is pooled
+ * at its first use in the tables further down. */
+static const char kPopupBlank[] = " ";
 
-extern "C" const char *const msgTable_803C1A30[120] = {
-    lbl_806DA974, "カードが払い出されます。", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, "カードをお取り下さい。", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, "　　カードを", "入れてください。", lbl_806DA974,
-    lbl_806DA974, "コインを入れてください。", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, "カードを購入しました。", "基本アイテムゲット！", lbl_806DA974,
+extern "C" const int g_popupBadgeRes[30] = { 0x735, 0x735, 0x736, 0x737, 0x734, 0x73b, 0x73b, 0x73b, 0x734, 0x741, 0x741, 0x735, 0x741, 0x741, 0x735, 0x741, 0x741, 0x735, 0x741, 0x741, 0x735, 0x741, 0x741, 0x0, 0x738, 0x734, 0x73b, 0x73b, 0x0, 0x0 };
+
+extern "C" const char *const g_popupTextJp[120] = {
+    "　", "カードが払い出されます。", "　", "　",
+    "　", "カードをお取り下さい。", "　", "　",
+    "　", "　　カードを", "入れてください。", "　",
+    "　", "コインを入れてください。", "　", "　",
+    "　", "カードを購入しました。", "基本アイテムゲット！", "　",
     "このカードは更新時期に", "なりました。", "次回のプレイでカードを", "更新することができます。",
-    lbl_806DA974, "このカードは更新時期のため", "データを記録することができません。", lbl_806DA974,
-    lbl_806DA974, "このカードは更新時期に", "なりました。", lbl_806DA974,
-    lbl_806DA974, "カードを更新しました。", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, "ただいまカードを使って", "遊ぶことはできません。", lbl_806DA974,
-    lbl_806DA974, "ただいまカードの", "新規発行はできません。", lbl_806DA974,
-    "カードが排出されます。", "カードを使用せずに", "ゲームをはじめます。", lbl_806DA974,
-    lbl_806DA974, "カードの向きを確認して", "もう一度入れてください。", lbl_806DA974,
-    lbl_806DA974, "カードを使用せずに", "ゲームをはじめます。", lbl_806DA974,
-    "カードが排出されます。", "カードを使用せずに", "ゲームをはじめます。", lbl_806DA974,
-    lbl_806DA974, "別のマリオカードを", "入れてください。", lbl_806DA974,
-    lbl_806DA974, "カードを使用せずに", "ゲームをはじめます。", lbl_806DA974,
-    "カードが排出されます。", "カードを使用せずに", "ゲームをはじめます。", lbl_806DA974,
-    lbl_806DA974, "別のマリオカードを", "入れてください。", lbl_806DA974,
-    lbl_806DA974, "カードを使用せずに", "ゲームをはじめます。", lbl_806DA974,
-    "カードが排出されます。", "更新済みのカードが払い", "出されます。", lbl_806DA974,
-    lbl_806DA974, "別のマリオカードを", "入れてください。", lbl_806DA974,
-    lbl_806DA974, "カードを使用せずに", "ゲームをはじめます。", lbl_806DA974,
-    lbl_806DA930, "このラウンドは自分で選んだアイテムで", "　　　　レースを行います！", lbl_806DA974,
-    lbl_806DA930, "ゲームデータを", "セーブしています。", lbl_806DA974,
-    lbl_806DA974, "カードを購入しました。", "ゴールドアイテムゲット！", lbl_806DA974,
-    lbl_806DA974, "ロケテストカードです", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, "このカードはロケテストカードのため", "データを記録することができません。", lbl_806DA974,
-    lbl_806DA974, "コインを%d枚入れてください。", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, "コインを%d00円入れてください。", lbl_806DA974, lbl_806DA974,
+    "　", "このカードは更新時期のため", "データを記録することができません。", "　",
+    "　", "このカードは更新時期に", "なりました。", "　",
+    "　", "カードを更新しました。", "　", "　",
+    "　", "ただいまカードを使って", "遊ぶことはできません。", "　",
+    "　", "ただいまカードの", "新規発行はできません。", "　",
+    "カードが排出されます。", "カードを使用せずに", "ゲームをはじめます。", "　",
+    "　", "カードの向きを確認して", "もう一度入れてください。", "　",
+    "　", "カードを使用せずに", "ゲームをはじめます。", "　",
+    "カードが排出されます。", "カードを使用せずに", "ゲームをはじめます。", "　",
+    "　", "別のマリオカードを", "入れてください。", "　",
+    "　", "カードを使用せずに", "ゲームをはじめます。", "　",
+    "カードが排出されます。", "カードを使用せずに", "ゲームをはじめます。", "　",
+    "　", "別のマリオカードを", "入れてください。", "　",
+    "　", "カードを使用せずに", "ゲームをはじめます。", "　",
+    "カードが排出されます。", "更新済みのカードが払い", "出されます。", "　",
+    "　", "別のマリオカードを", "入れてください。", "　",
+    "　", "カードを使用せずに", "ゲームをはじめます。", "　",
+    "", "このラウンドは自分で選んだアイテムで", "　　　　レースを行います！", "　",
+    "", "ゲームデータを", "セーブしています。", "　",
+    "　", "カードを購入しました。", "ゴールドアイテムゲット！", "　",
+    "　", "ロケテストカードです", "　", "　",
+    "　", "このカードはロケテストカードのため", "データを記録することができません。", "　",
+    "　", "コインを%d枚入れてください。", "　", "　",
+    "　", "コインを%d00円入れてください。", "　", "　",
 };
 
-extern "C" const char *const msgTable_803C1EF4[120] = {
-    "Card will be", "ejected.", lbl_806DA974, lbl_806DA974,
-    "Take card.", lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    "Please insert ", lbl_806DAA84, lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, "Please insert coins", lbl_806DA974, lbl_806DA974,
-    "You made a CARD", "Basic Item Received!", lbl_806DA974, lbl_806DA974,
+extern "C" const char *const g_popupTextEn[120] = {
+    "Card will be", "ejected.", "　", "　",
+    "Take card.", "　", "　", "　",
+    "Please insert ", "card.", "　", "　",
+    "　", "Please insert coins", "　", "　",
+    "You made a CARD", "Basic Item Received!", "　", "　",
     "Your card must be", "renewed.", "Card can be renewed", "during the next game.",
-    lbl_806DA974, "Your card cannot be saved", "since it is not renewed.", lbl_806DA974,
-    lbl_806DA974, "Your card needs", "to be renewed.", lbl_806DA974,
-    lbl_806DA974, "Your card has been", "updated.", lbl_806DA974,
-    lbl_806DA974, "Card readers are ", "not functional.", lbl_806DA974,
-    lbl_806DA974, "New cards are not available", lbl_806DA930, lbl_806DA974,
-    lbl_806DA930, "Card will be ejected.", "Card reader not functional.", lbl_806DA974,
-    lbl_806DA974, "Check card position and", "try again.", lbl_806DA974,
-    lbl_806DA974, "Game start with out", "using card.", lbl_806DA974,
-    lbl_806DA930, "Card will be ejected.", "Card reader not functional.", lbl_806DA974,
-    lbl_806DA974, "Try again with a", "different card.", lbl_806DA974,
-    lbl_806DA974, "Game start with out", "using card.", lbl_806DA974,
-    lbl_806DA930, "Card will be ejected.", "Start game with out using card.", lbl_806DA974,
-    lbl_806DA974, "Try again with a", "different card.", lbl_806DA974,
-    lbl_806DA974, "GStart game with out ", "using card.", lbl_806DA974,
-    lbl_806DA974, "Your old card", "shall be ejected.", lbl_806DA974,
-    lbl_806DA974, "Try again with a", "different card.", lbl_806DA974,
-    lbl_806DA974, "Game start with out", "using card.", lbl_806DA974,
-    lbl_806DA930, "In this round, ", "race with pre - selected items.", lbl_806DA974,
-    lbl_806DA930, "Saving game data", lbl_806DA930, lbl_806DA974,
-    "You made a CARD", "Gold Item Received!", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, "Your card needs", "to be renewed.", lbl_806DA974,
-    lbl_806DA974, "Your card cannot be saved", "since it is not renewed.", lbl_806DA974,
-    lbl_806DA974, "Please insert %d coin(s)", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, "Please insert %d coin(s)", lbl_806DA974, lbl_806DA974,
+    "　", "Your card cannot be saved", "since it is not renewed.", "　",
+    "　", "Your card needs", "to be renewed.", "　",
+    "　", "Your card has been", "updated.", "　",
+    "　", "Card readers are ", "not functional.", "　",
+    "　", "New cards are not available", "", "　",
+    "", "Card will be ejected.", "Card reader not functional.", "　",
+    "　", "Check card position and", "try again.", "　",
+    "　", "Game start with out", "using card.", "　",
+    "", "Card will be ejected.", "Card reader not functional.", "　",
+    "　", "Try again with a", "different card.", "　",
+    "　", "Game start with out", "using card.", "　",
+    "", "Card will be ejected.", "Start game with out using card.", "　",
+    "　", "Try again with a", "different card.", "　",
+    "　", "GStart game with out ", "using card.", "　",
+    "　", "Your old card", "shall be ejected.", "　",
+    "　", "Try again with a", "different card.", "　",
+    "　", "Game start with out", "using card.", "　",
+    "", "In this round, ", "race with pre - selected items.", "　",
+    "", "Saving game data", "", "　",
+    "You made a CARD", "Gold Item Received!", "　", "　",
+    "　", "Your card needs", "to be renewed.", "　",
+    "　", "Your card cannot be saved", "since it is not renewed.", "　",
+    "　", "Please insert %d coin(s)", "　", "　",
+    "　", "Please insert %d coin(s)", "　", "　",
 };
 
-extern "C" const int YesNo_GetButtonRes_rodata_803C20D4[14] = { 0x736, 0x737, 0x738, 0x73a, 0x73a, 0x73f, 0x73e, 0x73e, 0x73e, 0x747, 0x73a, 0x738, 0x738, 0x73a };
+extern "C" const int g_yesNoButtonRes[14] = { 0x736, 0x737, 0x738, 0x73a, 0x73a, 0x73f, 0x73e, 0x73e, 0x73e, 0x747, 0x73a, 0x738, 0x738, 0x73a };
 
-extern "C" const int YesNo_GetButtonResAlt_rodata_803C210C[14] = { 0x746, 0x73d, 0x73d, 0x73d, 0x73d, 0x73d, 0x73d, 0x73d, 0x73d, 0x73f, 0x73d, 0x73d, 0x73d, 0x73d };
-
-
+extern "C" const int g_yesNoButtonResAlt[14] = { 0x746, 0x73d, 0x73d, 0x73d, 0x73d, 0x73d, 0x73d, 0x73d, 0x73d, 0x73f, 0x73d, 0x73d, 0x73d, 0x73d };
 
 
 
 
 
-extern "C" const char *const msgTable_803C21BC[14][2] = {
-    "　　カードを入れて", "　　　 ください", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    "　　次のラウンドの", "挑戦権を手に入れました！", lbl_806DA974, lbl_806DA974,
-    "　　　記録する", lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, lbl_806DA974, "　　キャンセルする", lbl_806DA974,
-    lbl_806DAA8C, lbl_806DAA8C, lbl_806DAA8C, lbl_806DAA8C,
-    lbl_806DAA8C, lbl_806DAA8C, lbl_806DAA80, lbl_806DAA80,
+
+
+extern "C" const char *const g_yesNoTextJp[14][2] = {
+    "　　カードを入れて", "　　　 ください", "　", "　",
+    "　", "　", "　", "　",
+    "　　次のラウンドの", "挑戦権を手に入れました！", "　", "　",
+    "　　　記録する", "　", "　", "　",
+    "　", "　", "　　キャンセルする", "　",
+    "  ", "  ", "  ", "  ",
+    "  ", "  ", kPopupBlank, kPopupBlank,
 };
 
 
@@ -508,12 +448,12 @@ extern "C" const char *const msgTable_803C21BC[14][2] = {
 
 
 
-extern "C" const char *const msgTable_803C22D0[14][2] = {
-    lbl_806DA930, lbl_806DA930, lbl_806DA930, lbl_806DAA80,
+extern "C" const char *const g_yesNoAltTextJp[14][2] = {
+    "", "", "", kPopupBlank,
     "今回のゲームデータは", "　記録されません。", "　コンティニュー", "　　　しない",
-    lbl_806DA974, lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    " 　　記録しない", lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, lbl_806DA974, "　キャンセルしない", lbl_806DA974,
+    "　", "　", "　", "　",
+    " 　　記録しない", "　", "　", "　",
+    "　", "　", "　キャンセルしない", "　",
     "このカードでゲームを", "することはできません", "今回のゲームデータは", "　記録されません。",
     "このカードでゲームを", "することはできません", "　コンティニュー", "　　　しない",
 };
@@ -522,32 +462,32 @@ extern "C" const char *const msgTable_803C22D0[14][2] = {
 
 
 
-extern "C" const char *const msgTable_803C2390[14][2] = {
-    "   Please ", " insert card", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    " You got the title to ", "challenge the  next round !", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    lbl_806DAA80, lbl_806DAA80, lbl_806DAA80, lbl_806DAA80,
-    lbl_806DAA80, lbl_806DAA80, lbl_806DAA80, lbl_806DAA80,
+extern "C" const char *const g_yesNoTextEn[14][2] = {
+    "   Please ", " insert card", "　", "　",
+    "　", "　", "　", "　",
+    " You got the title to ", "challenge the  next round !", "　", "　",
+    "　", "　", "　", "　",
+    "　", "　", "　", "　",
+    kPopupBlank, kPopupBlank, kPopupBlank, kPopupBlank,
+    kPopupBlank, kPopupBlank, kPopupBlank, kPopupBlank,
 };
 
 
 
 
 
-extern "C" const char *const msgTable_803C2444[14][2] = {
-    lbl_806DA974, lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    lbl_806DA930, lbl_806DAA80, lbl_806DAA80, lbl_806DAA80,
-    "You can challenge", " next round !", lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    lbl_806DA974, lbl_806DA974, lbl_806DA974, lbl_806DA974,
-    " This card ", " cannot be used.", lbl_806DA974, lbl_806DA974,
-    " This card ", " cannot be used.", lbl_806DAA80, lbl_806DAA80,
+extern "C" const char *const g_yesNoAltTextEn[14][2] = {
+    "　", "　", "　", "　",
+    "", kPopupBlank, kPopupBlank, kPopupBlank,
+    "You can challenge", " next round !", "　", "　",
+    "　", "　", "　", "　",
+    "　", "　", "　", "　",
+    " This card ", " cannot be used.", "　", "　",
+    " This card ", " cannot be used.", kPopupBlank, kPopupBlank,
 };
 
-extern "C" const char *const msgTable_803C24B4[5] = {
-    lbl_806DAA90, lbl_806DA974, lbl_806DA974, lbl_806DA974,
+extern "C" const char *const g_popupFallbackText[5] = {
+    "はずれ", "　", "　", "　",
     0,
 };
 
@@ -574,10 +514,10 @@ struct PopupTextCursor {
 static inline void LayoutPopupTexts(clMnPopup *popup, float s, int &line) {
     float ts = s;
     if (popup->msgId == 4) {
-        ts = s * lbl_806DAAC0;
+        ts *= 1.2f;
     }
     PopupTextCursor cursor;
-    float ox = lbl_806DAAC4 * s;
+    float ox = -200.0f * s;
     float base = -40.0f;
     for (line = 0; line < 4; cursor.Next(), ++line) {
         float yy = s * (base + (float)cursor.dy);
@@ -596,9 +536,9 @@ static inline int CloseMsgPopup() {
     if (t) {
         clMnPopup *p = dynamic_cast<clMnPopup *>(t);
         if (p->state < 4) {
-            Tween_Set(p->scaleX.get(), 5, lbl_806DAA9C, lbl_806DAA98);
-            Tween_Set(p->scaleY.get(), 5, lbl_806DAAA4, lbl_806DAAA0);
-            Tween_Set(p->scale.get(), 5, lbl_806DAAAC, lbl_806DAAA8);
+            Tween_Set(p->scaleX.get(), 5, 1.8f, 2.0f);
+            Tween_Set(p->scaleY.get(), 5, 0.57f, 0.63f);
+            Tween_Set(p->scale.get(), 5, 1.0f, 1.1f);
             p->state = 4;
         }
         return 1;
@@ -610,14 +550,14 @@ static inline int CloseMsgPopupQueued() {
     if (g_popupTasks == 0) {
         return 0;
     }
-    clMnTaskInterface *f = MnTaskManager_Find((FlowSceneList *)g_popupTasks, 0);
+    clMnTaskInterface *f = ((FlowSceneList *)g_popupTasks)->Find(0);
     clMnTaskInterface *t = (clMnTaskInterface *)f;
     if (t) {
         clMnPopup *p = dynamic_cast<clMnPopup *>(t);
         if (p->state < 4) {
-            Tween_Set(p->scaleX.get(), 5, lbl_806DAA9C, lbl_806DAA98);
-            Tween_Set(p->scaleY.get(), 5, lbl_806DAAA4, lbl_806DAAA0);
-            Tween_Set(p->scale.get(), 5, lbl_806DAAAC, lbl_806DAAA8);
+            Tween_Set(p->scaleX.get(), 5, 1.8f, 2.0f);
+            Tween_Set(p->scaleY.get(), 5, 0.57f, 0.63f);
+            Tween_Set(p->scale.get(), 5, 1.0f, 1.1f);
             p->state = 4;
         }
         return 1;
@@ -647,12 +587,12 @@ static inline int OpenMsgPopupQueued(int msg, MsgPopupState *st, bool &open) {
             int layer = g_popupLayer;
             TaskInsert(g_popupTasks, new clMnPopup(msg, layer, 0), 0);
         }
-        clMnTaskInterface *f = MnTaskManager_Find((FlowSceneList *)g_popupTasks, 0);
+        clMnTaskInterface *f = ((FlowSceneList *)g_popupTasks)->Find(0);
         clMnTaskInterface *t = (clMnTaskInterface *)f;
         if (t) {
             clMnPopup *p = dynamic_cast<clMnPopup *>(t);
-            p->x = lbl_806DAAE8;
-            p->y = lbl_806DAAF0;
+            p->x = 320.0f;
+            p->y = 262.0f;
         }
         return 1;
     }
@@ -780,8 +720,8 @@ extern "C" int MsgPopup_Open(int msg) {
         clMnTaskInterface *t = TaskFind(g_popupTasks, 0);
         if (t) {
             clMnPopup *p = dynamic_cast<clMnPopup *>(t);
-            p->x = lbl_806DAAE8;
-            p->y = lbl_806DAAF0;
+            p->x = 320.0f;
+            p->y = 262.0f;
         }
         return 1;
     }
@@ -819,10 +759,20 @@ extern "C" int MsgPopup_GetCurrent(void) {
 /* fakematch (permuter): keeping the pending queue pointer and the open flag
  * in the caller gives r6 for the base, r4 for pending and r5 for the flag.
  * natural: read the queue by name and keep the flag in the open helper.
- * The two queued helpers call MnTaskManager_Find directly (not through TaskFind):
+ * The two queued helpers call Find directly (not through TaskFind):
  * through the inline the result is copied (`mr. r0,r3` instead of
  * `cmplwi r3,0`) in this function. opt_propagation is honoured per
- * function under -inline deferred (peephole is not, see MsgPopup_GetCurrent). */
+ * function under -inline deferred (peephole is not, see MsgPopup_GetCurrent).
+ * 12-24 (lane 1, colouring trace; counts are lines beyond the 29 SDA lines a
+ * matching build shows in a .o diff): the natural form (queue by name, flag
+ * in the open helper, with or without the pragma) is 14: pending r5 and the
+ * flag r4, swapped. The helper's flag is an inline local, so it gets a
+ * higher vreg than the CSE temp of the pending load and is coloured first;
+ * only a flag declared in the caller (lowest vregs) is coloured after it.
+ * Flag in the caller, queue by name, no pragma: 12 (pending right, the
+ * queue base r5 and the flag r6 swapped). The tree's form without the
+ * pragma: 45. Not the spill-cost case of thread_tips (every cost is 0;
+ * 58 nodes with 14 merged copies against 41 and 6). */
 #pragma push
 #pragma opt_propagation off
 extern "C" void clMnPopupManager_Update(void) {
@@ -855,18 +805,18 @@ extern "C" void clMnPopupManager_Draw(void) {
 
 clMnPopup::clMnPopup(int msg, int layer_, int id)
     : clMnTaskInterface(id), msgId(msg), layer(layer_), counter(0), fade(new clIntCounter),
-      scaleX(new clFloatCounter(lbl_806DAADC)), scaleY(new clFloatCounter(lbl_806DAADC)),
-      scale(new clFloatCounter(lbl_806DAADC)), state(0), x(lbl_806DAADC), y(lbl_806DAADC),
+      scaleX(new clFloatCounter(0.0f)), scaleY(new clFloatCounter(0.0f)),
+      scale(new clFloatCounter(0.0f)), state(0), x(0.0f), y(0.0f),
       badge(MsgPopup_GetBadge(msg)) {
     int i;
     fade->Set(0, 0x7F, 0xA);
-    Tween_Set(scaleX.get(), 0xA, lbl_806DAAA8, lbl_806DAA98);
-    Tween_Set(scaleY.get(), 0xA, lbl_806DAAB4, lbl_806DAAA0);
-    Tween_Set(scale.get(), 0xA, lbl_806DAAB8, lbl_806DAAA8);
+    Tween_Set(scaleX.get(), 0xA, 1.1f, 2.0f);
+    Tween_Set(scaleY.get(), 0xA, 0.35f, 0.63f);
+    Tween_Set(scale.get(), 0xA, 0.4f, 1.1f);
     ctrls = new ResCtrl[4];
     ctrls[0].mode = 2;
-    ctrls[0].SetSize(lbl_806DAAE0, lbl_806DAAE4);
-    ctrls[0].Show(lbl_806DAAE8, lbl_806DAAEC, lbl_806DAAAC);
+    ctrls[0].SetSize(640.0f, 480.0f);
+    ctrls[0].Show(320.0f, 240.0f, 1.0f);
     ctrls[1].resId = 0x72F;
     ctrls[2].resId = 0x731;
     texts = new TextManager[4];
@@ -888,7 +838,7 @@ void clMnPopup::UpdateBadge() {
         if (b != 0) {
             ctrls[3].resId = b;
             ctrls[3].SetScale(s);
-            ctrls[3].Show(lbl_806DAAD8 * s + x, y, lbl_806DAAAC);
+            ctrls[3].Show(134.0f * s + x, y, 1.0f);
         }
     } else {
         int res;
@@ -906,7 +856,7 @@ void clMnPopup::UpdateBadge() {
         }
         ctrls[3].resId = res;
         ctrls[3].SetScale(s);
-        ctrls[3].Show(lbl_806DAAD8 * s + x, y, lbl_806DAAAC);
+        ctrls[3].Show(134.0f * s + x, y, 1.0f);
         counter++;
         if (counter >= 60) {
             counter = 0;
@@ -927,10 +877,10 @@ void clMnPopup::Update() {
         break;
     case 2:
         if (scaleX->Done()) {
-            if (lbl_806DAA98 == Tween_GetValue(scaleX.get())) {
-                Tween_Set(scaleX.get(), 5, lbl_806DAA98, lbl_806DAA9C);
-                Tween_Set(scaleY.get(), 5, lbl_806DAAA0, lbl_806DAAA4);
-                Tween_Set(scale.get(), 5, lbl_806DAAA8, lbl_806DAAAC);
+            if (2.0f == Tween_GetValue(scaleX.get())) {
+                Tween_Set(scaleX.get(), 5, 2.0f, 1.8f);
+                Tween_Set(scaleY.get(), 5, 0.63f, 0.57f);
+                Tween_Set(scale.get(), 5, 1.1f, 1.0f);
             } else {
                 state = 3;
             }
@@ -940,10 +890,10 @@ void clMnPopup::Update() {
         break;
     case 4:
         if (scaleX->Done()) {
-            if (lbl_806DAA98 == Tween_GetValue(scaleX.get())) {
-                Tween_Set(scaleX.get(), 0xA, lbl_806DAA98, lbl_806DAAB0);
-                Tween_Set(scaleY.get(), 0xA, lbl_806DAAA0, lbl_806DAAB4);
-                Tween_Set(scale.get(), 0xA, lbl_806DAAA8, lbl_806DAAB8);
+            if (2.0f == Tween_GetValue(scaleX.get())) {
+                Tween_Set(scaleX.get(), 0xA, 2.0f, 0.11f);
+                Tween_Set(scaleY.get(), 0xA, 0.63f, 0.35f);
+                Tween_Set(scale.get(), 0xA, 1.1f, 0.4f);
             } else {
                 fade->Set(0x7F, 0, 0xA);
                 state = 5;
@@ -966,18 +916,18 @@ void clMnPopup::Update() {
     s = Tween_GetValue(scale.get());
     ResCtrl unused;
     ctrls[0].SetColor(fade->Value());
-    float off = lbl_806DAABC * s;
+    float off = 10.0f * s;
     ctrls[1].SetScaleXY(sx, sy);
     {
         float px = x + off;
         float py = y + off;
-        ctrls[1].Show(px, py, lbl_806DAAAC);
+        ctrls[1].Show(px, py, 1.0f);
     }
     ctrls[2].SetScale(s);
     {
         float px = x;
         float py = y;
-        ctrls[2].Show(px, py, lbl_806DAAAC);
+        ctrls[2].Show(px, py, 1.0f);
     }
     UpdateBadge();
     LayoutPopupTexts(this, s, line);
@@ -1019,7 +969,7 @@ extern "C" int MsgPopup_GetBadge(int msg) {
     if (msg <= -1 || msg >= 30) {
         return 0;
     }
-    return MsgPopup_GetBadge_rodata_803C1650[msg];
+    return g_popupBadgeRes[msg];
 }
 
 extern "C" const char *MsgPopup_GetText(int msg, int line) {
@@ -1028,26 +978,26 @@ extern "C" const char *MsgPopup_GetText(int msg, int line) {
         checkedLine = 0;
     }
     if (msg <= -1 || msg >= 30) {
-        return msgTable_803C24B4[checkedLine];
+        return g_popupFallbackText[checkedLine];
     }
     if (isJapanese() == 0) {
-        return ((const char *const (*)[4])msgTable_803C1A30)[msg][checkedLine];
+        return ((const char *const (*)[4])g_popupTextJp)[msg][checkedLine];
     }
-    return ((const char *const (*)[4])msgTable_803C1EF4)[msg][checkedLine];
+    return ((const char *const (*)[4])g_popupTextEn)[msg][checkedLine];
 }
 
 extern "C" int YesNo_GetButtonRes(int msg) {
     if (msg <= -1 || msg >= 14) {
         return 0x734;
     }
-    return YesNo_GetButtonRes_rodata_803C20D4[msg];
+    return g_yesNoButtonRes[msg];
 }
 
 extern "C" int YesNo_GetButtonResAlt(int msg) {
     if (msg <= -1 || msg >= 14) {
         return 0x734;
     }
-    return YesNo_GetButtonResAlt_rodata_803C210C[msg];
+    return g_yesNoButtonResAlt[msg];
 }
 
 extern "C" const char *YesNo_GetText(int msg, int line) {
@@ -1056,12 +1006,12 @@ extern "C" const char *YesNo_GetText(int msg, int line) {
         checkedLine = 0;
     }
     if (msg <= -1 || msg >= 14) {
-        return msgTable_803C24B4[checkedLine];
+        return g_popupFallbackText[checkedLine];
     }
     if (isJapanese() == 0) {
-        return msgTable_803C21BC[msg][checkedLine];
+        return g_yesNoTextJp[msg][checkedLine];
     }
-    return msgTable_803C2390[msg][checkedLine];
+    return g_yesNoTextEn[msg][checkedLine];
 }
 
 extern "C" const char *YesNo_GetTextAlt(int msg, int line) {
@@ -1070,12 +1020,12 @@ extern "C" const char *YesNo_GetTextAlt(int msg, int line) {
         checkedLine = 0;
     }
     if (msg <= -1 || msg >= 14) {
-        return msgTable_803C24B4[checkedLine];
+        return g_popupFallbackText[checkedLine];
     }
     if (isJapanese() == 0) {
-        return msgTable_803C22D0[msg][checkedLine];
+        return g_yesNoAltTextJp[msg][checkedLine];
     }
-    return msgTable_803C2444[msg][checkedLine];
+    return g_yesNoAltTextEn[msg][checkedLine];
 }
 
 extern "C" void clMnLabelManager_Load(int layer) {

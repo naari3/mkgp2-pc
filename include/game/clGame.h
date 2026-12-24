@@ -7,29 +7,32 @@
  * by tools/owner_header.py from the callers' own declarations). */
 
 struct KartModelFiles;
-struct CharacterDataEntry;
+struct CharacterData;
 struct KartDriver;
 struct RaceContextSlot;
 struct RankSlot;
+
+struct clCamera;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-struct CharacterDataEntry *GetCharacterDataEntry(int id);
+struct CharacterData *GetCharacterDataEntry(int id);
 const char *GetCollisionFilename(void);
 void *GetCourseBgmEntry(void);
-void *GetCourseScene3D(void);
+struct clCamera *GetCourseScene3D(void);
 float GetCourseStartYaw(void);
 int GetDisplayBufferIndex(void);
 void *GetDisplayContext(int);
 struct KartModelFiles *GetKartModelNameEntry(int chara, int variant);
 int GetKartSlotCharId(int slot);
-struct KartDriver *GetKartSlotKartVariant(int slot);
+struct KartDriver *RaceSlot_GetDriverPtr(int slot);
+int RaceSlot_SetDriverPtr(int slot, struct KartDriver *driver);
 int GetKartStartSlot(int);
 struct clCarObject *GetPlayerCarObject(void);
 struct RaceContextSlot *GetRaceContextPtr(void);
-void GetStartPosition(int idx, float *x, float *y, float *z);
+int GetStartPosition(int idx, float *x, float *y, float *z);
 unsigned char Input_IsItemButtonPressed(int buttons);
 unsigned char IsRaceStarted(void);
 int IsTimerModeEnabled(void);
@@ -42,20 +45,22 @@ int RaceResult_InsertSortedRank(int charId, int pos, float best, float total);
 void RaceResult_StoreLatest(int charId, int pos, float best, float total);
 float RaceScene_GetPerspFovyForCup(void);
 int RaceSlot_GetDriverId(int);
-void RaceSlot_InitSlot(int, int, int, int, int);
+int RaceSlot_InitSlot(int, int, int, int, int);
 void RaceSlot_ResetAll(void);
 int RaceSlot_SetItemSlotByte(int, int, unsigned char);
 struct RankSlot *RankSlot_GetByIndex(int i);
 void SetCardVolumeFlagByte(unsigned char);
-void SetCourseParams(int course, int a, int b, int c);
-void SetCourseScene3D(void *scene);
+int SetCourseParams(int course, int a, int b, int c);
+void SetCourseScene3D(struct clCamera *scene);
 void SetKartVariant(int);
 void SetLocalPcbRole(int role);
 void SetPlayerCarObject(struct clCarObject *car);
+#ifndef CLGAME_OWNER /* clGame.c defines it with the parameter it reads */
 void SetRaceResultLatestPtr(REG_ARGS1(void *p));
+#endif
 void SetReverseRoundFlag(int on);
 void SetSyncTarget(int);
-void SetTimerModeEnabled(int);
+int SetTimerModeEnabled(int enable);
 int VSMode_SeedRandomItemSequence(int, int, int);
 
 #ifdef __cplusplus
@@ -95,7 +100,7 @@ extern unsigned char g_nonFirstFinishFlag;
 extern int g_pcbSlotMode;
 extern unsigned char g_playConfirmed;
 extern struct KartDriver *g_playerRenderObj;
-extern void *g_raceCamera;
+extern struct clShadow *g_raceCamera;
 extern int g_raceCounter;
 extern unsigned char g_raceEnded;
 extern unsigned char g_rendererGateFlag;
@@ -103,7 +108,7 @@ extern int g_reverseRoundFlag;
 extern int g_roundIndex;
 extern unsigned char g_roundItemChoices[3];
 extern int g_spawnedKartCount;
-extern unsigned int g_syncCupId;
+extern int g_syncCupId;
 #ifdef __cplusplus
 }
 #endif

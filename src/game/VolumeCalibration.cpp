@@ -14,8 +14,9 @@
 
 extern "C" {
 #include "game/Profiler.h"
-void *GetInputManager(void);
-InputPlayer *InputMgr_GetPlayer(void *mgr, int index);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 #include "game/Backup.h"
 
 #include "game/types/BackupData.h"
@@ -140,9 +141,9 @@ int clCab::Update()
 
 clCab::~clCab()
 {
-    JvsInput_SetSteeringCalibration(steer);
-    JvsInput_SetAccelCalibration(accelMin);
-    JvsInput_SetBrakeCalibration(brakeMin);
+    clInputJAMMA::SetSteeringCalibration(steer);
+    clInputJAMMA::SetAccelCalibration(accelMin);
+    clInputJAMMA::SetBrakeCalibration(brakeMin);
     StrPcb_SetPositionTarget(StrPcb_GetInstance(), (short)posData);
     g_backupData.steerCalib = steer;
     g_backupData.posCalib = posData;

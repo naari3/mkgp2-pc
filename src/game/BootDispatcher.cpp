@@ -6,9 +6,13 @@
  * accessors (once VBlank.c: their bytes stand between the boot variables in
  * .sbss, so they are this file's), then ServiceButton_Handler.cpp, Camera.c
  * and BackupBuffer_InitAsTexture.c. */
+#define BOOTDISPATCHER_OWNER
+#include "game/BootDispatcher.h"
 #include "game/clstream/ClStream.h"
+#include "game/StrPcbDevice.h"
 #include "game/clsound/ClSound.h"
 #include "game/types/size_t.h"
+#include <dolphin/gx/GXEnum.h>
 #pragma inline_max_size(10000)
 #include "game/BootDispatcher_private.h"
 #include "game/TestMenuPage.h"
@@ -18,7 +22,6 @@
 
 extern "C" {
 #include "game/MemoryManager_Alloc.h"
-void *memset(void *, int, unsigned long);
 #include "game/Debug.h"
 #include "game/Profiler.h"
 #include "game/types/CardTaskManager.h"
@@ -47,16 +50,11 @@ void PlayStats_LoadOrInitForBoot();
 void RaceContext_EnsureSingleton();
 void Sci2Card_FlagReceiptTestEnable();
 void InputMgr_Init();
-void StrPcb_EnsureInstance();
 #include "game/clInputJAMMA.h"
 #include "game/types/InputManager.h"
-void *StrPcb_GetInstance();
-void StrPcb_SetIntensityMode(void *, int);
 void Sci2Card_Singleton_GetOrCreate(int);
 void HSD_VISetBlack(int);
 #include "game/TextRenderer_Draw.h"
-void StrPcb_BeginEffect(void *, int);
-void StrPcb_DrainInputBuffer(void *);
 void SpriteHandle_InitSystem();
 
 
@@ -71,9 +69,8 @@ void ZProbe_SampleAll();
 void HSD_VICopyXFBAsync(int);
 void HSD_VIDrawDoneXFBAll();
 void GXInvalidateTexAll();
-void *Sci2Card_Singleton_Get();
-void Sci2Card_Tick(void *);
-void StrPcb_OutputTick(void *);
+struct Sci2Card *Sci2Card_Singleton_Get();
+void Sci2Card_Tick(struct Sci2Card *);
 void FrameUpdate();
 void CreditMgr_PollInsertAndPlay(int);
 unsigned char ServiceButton_Handler();
@@ -85,7 +82,6 @@ void GXInitTexObjLOD(GXTexObj *, int, int, float, float, float, unsigned char, u
 #include "game/TCPConn.h"
 void Sci2Card_Shutdown();
 void InputMgr_Shutdown();
-void StrPcb_Shutdown();
 void PlayStats_ShutdownStub();
 void Backup_Shutdown();
 void AcLib_Shutdown();
@@ -98,8 +94,7 @@ void BootPCBCheck_Display();
 unsigned char BootPCBCheck_Poll();
 #include "game/PCBCheck.h"
 int BootNotice_CheckEnterCondition();
-void DisplayContext_Flush(void *);
-void DisplayContext_Dtor(void *,int);
+#include "game/DisplayContext.h"
 extern void (*g_dvdLoadCallback)();
 
 extern BackupData g_backupData;
@@ -137,7 +132,8 @@ unsigned char g_backupBufferCopyEnabled = 1;
 #define SAFE (1.0f / 60.0f)
 extern BootVI HSD_VIData;
 BootColor g_frameClearColor = { 0, 0, 0, 0xFF };
-extern void *g_displayContext, *g_clGameInstance;
+extern struct DisplayContext *g_displayContext;
+extern void *g_clGameInstance;
 extern char *g_bootTextChars;
 extern unsigned int g_bootTextCols, g_bootTextRows, g_bootTextCells;
 
@@ -267,8 +263,8 @@ static const unsigned char lbl_802E94FC[0x10] = {1,42,0,10,1,1,1,1,2,1,1,1,1,1,1
 /* The two messages of Frame_PostDraw_BackupBuffer keep their names: as
  * literals they come out behind the "BD ID" strings of the overlay, whose
  * function is compiled first; the target has them ahead (docs/thread_tips.md). */
-static const char lbl_802E950C[0x2C] = "clLibrary::backupBuffer error align no 32b\n";
-static const char lbl_802E9538[0x30] = "clLibrary::backupBuffer error buffer size over\n";
+static const char sBackupBufferAlignError[0x2C] = "clLibrary::backupBuffer error align no 32b\n";
+static const char sBackupBufferSizeError[0x30] = "clLibrary::backupBuffer error buffer size over\n";
 
 #ifdef __MWERKS__
 void *operator new(size_t);
@@ -310,7 +306,7 @@ static inline void SetBootColor(BootColor color) {
 
 static inline void UpdatePerFrameState()
 {
-    void *card=Sci2Card_Singleton_Get();
+    struct Sci2Card *card = Sci2Card_Singleton_Get();
     if (card) {
         unsigned char active;
         if (!g_serviceEnable) active=0;
@@ -321,7 +317,7 @@ static inline void UpdatePerFrameState()
     RefreshBootState();
     InputManager *input=GetInputManager();
     if (input) input->TickAndDispatch();
-    void *pcb=StrPcb_GetInstance();
+    struct StrPcb *pcb=StrPcb_GetInstance();
     if (pcb) StrPcb_OutputTick(pcb);
     ClSound_Update();
     FrameUpdate();
@@ -383,7 +379,7 @@ static inline void ServiceFrame() {
 extern "C" unsigned char ServiceButton_Handler() {
     if (g_currentSceneState==0x35) return 0;
     if (g_serviceButtonExtra==1) return 0;
-    void *card=Sci2Card_Singleton_Get();
+    struct Sci2Card *card = Sci2Card_Singleton_Get();
     if (card && !Sci2Card_IsIdleOrExhausted(card)) return 0;
     if (InputMgr_GetPlayer(GetInputManager(),0)->IsHeld(0x800)) {
         if (InputMgr_GetPlayer(GetInputManager(),0)->IsPressed(0x1000)) {
@@ -406,8 +402,8 @@ extern "C" unsigned char ServiceButton_Handler() {
 }
 
 /* Sets frame hook `idx` (0 = begin, 1 = end) and returns the old one. */
-extern "C" BootHook *SetActiveCamera(int idx, BootHook *hook) {
-    BootHook *old = (&g_frameHooks.begin)[idx];
+extern "C" clCallback *SetActiveCamera(int idx, clCallback *hook) {
+    clCallback *old = (&g_frameHooks.begin)[idx];
     (&g_frameHooks.begin)[idx] = hook;
     return old;
 }
@@ -424,8 +420,8 @@ extern "C" void BackupBuffer_Unused(void) {
 
 /* Its 0.0f is the pool entry 0x806D22A0, inside this file's pool. */
 extern "C" GXTexObj *BackupBuffer_InitAsTexture(void) {
-    GXInitTexObj(&g_backupBufferTexObj, g_backupBufferTexture, 0x280, 0x1E0, 4, 0, 0, 0);
-    GXInitTexObjLOD(&g_backupBufferTexObj, 0, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0);
+    GXInitTexObj(&g_backupBufferTexObj, g_backupBufferTexture, 0x280, 0x1E0, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, 0);
+    GXInitTexObjLOD(&g_backupBufferTexObj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, 0, 0, GX_ANISO_1);
     return &g_backupBufferTexObj;
 }
 
@@ -443,26 +439,26 @@ extern "C" void Frame_PostDraw_BackupBuffer(void)
 {
     HSD_EndRender();
     SpriteHandlePool_GC();
-    if (g_frameHooks.end) g_frameHooks.end->Tick();
+    if (g_frameHooks.end) g_frameHooks.end->Exec();
     if (g_backupBufferCopyEnabled==1) {
         ScopedTimer timer(21);
         if ((unsigned int)g_backupBufferTexture & 31) {
-            DebugPrintf(lbl_802E950C);
+            DebugPrintf(sBackupBufferAlignError);
             return;
         }
         if (GXGetTexBufferSize(640,480,4,0,0)>0x96000) {
-            DebugPrintf(lbl_802E9538);
+            DebugPrintf(sBackupBufferSizeError);
             return;
         }
         GXSetTexCopySrc(0,0,640,480);
-        GXSetTexCopyDst(640,480,4,0);
+        GXSetTexCopyDst(640,480,GX_TF_RGB565,0);
         GXCopyTex(g_backupBufferTexture,0);
     }
 }
 
 extern "C" void Frame_Begin(void)
 {
-    if (g_frameHooks.begin) g_frameHooks.begin->Tick();
+    if (g_frameHooks.begin) g_frameHooks.begin->Exec();
     HSD_StartRender(0);
 }
 
@@ -474,7 +470,6 @@ extern "C" void Game_Shutdown(void)
 #pragma cplusplus off
 #include "game/types/c_region.h"
 #include "game/SpriteHandle.h"
-#include "game/StrPcbDevice.h"
 C_REGION_BEGIN
 static inline int BootOptionDisabled(unsigned char option) {
     return option == 0;
@@ -549,9 +544,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
     InputMgr_Init();
     StrPcb_EnsureInstance();
     BackupData *calibration = &g_backupData;
-    JvsInput_SetSteeringCalibration(calibration->steerCalib);
-    JvsInput_SetAccelCalibration(calibration->accelCalib);
-    JvsInput_SetBrakeCalibration(calibration->brakeCalib);
+    clInputJAMMA::SetSteeringCalibration(calibration->steerCalib);
+    clInputJAMMA::SetAccelCalibration(calibration->accelCalib);
+    clInputJAMMA::SetBrakeCalibration(calibration->brakeCalib);
     StrPcb_SetPositionTarget(StrPcb_GetInstance(),(short)calibration->posCalib);
     StrPcb_SetIntensityMode(StrPcb_GetInstance(),config->steeringPower);
     ClSound_InitSoundSystem();
@@ -661,11 +656,10 @@ void MemoryHeap_GetStats(void *heap, int *total, int *used, int *count);
  * to 0 behind an init guard, and the word stands before the guard, which is
  * the layout of a scalar with a non-constant initialiser (an object with a
  * constructor puts the guard first). Nothing reads the word. */
-static inline int BootRefresh_InitialCount(void) { return 0; }
 
 extern "C" void BootStateStruct_RefreshIfDue(void)
 {
-    static int count = BootRefresh_InitialCount();
+    static int count = 0;
     if (BootState_IsDue() == 1) {
         BootTimer *timer;
         AcLib_Update();

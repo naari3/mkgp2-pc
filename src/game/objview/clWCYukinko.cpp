@@ -1,6 +1,7 @@
 /* clWCYukinko: deferred definitions follow reverse target address order.
  * The compiler owns the class vtable, base list, RTTI and type names. */
 #include "game/mapeffect/WeatherSystem.h"
+#include "game/Scene3D.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/size_t.h"
 #include "game/types/HSD_JObj.h"
@@ -25,29 +26,24 @@ struct Obj987Position { Vec3f pos; float yaw; };
 #include "game/types/clWCYukinko.h"
 typedef clWCYukinko Owner;
 extern "C" {
-void *GetCourseScene3D(void);
-Mtx *CObj_GetProjMatrix_Cached(void *);
+#include "game/clGame.h"
 HSD_JObj *Archive_GetRootJObj(clNormal3D *);
-HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
+#include "sysdolphin/baselib/jobj.h"
 void PSMTXScale(Mtx, float, float, float);
 void PSMTXConcat(const Mtx, const Mtx, Mtx);
 void Object_SetColorAlphaOnly(clNormal3D *, float, int);
 void Object_GetJObjPositionVec(clNormal3D *, Vec3f *);
 void clNormal3D_Exec(clNormal3D *);
 void Object_RenderJObjTree(clNormal3D *, int);
-unsigned char Cull_SphereVisible(Vec3f *, float);
-unsigned char Cull_SphereVisibleEx(Vec3f *, Vec3f *, float);
+#include "game/Cull_SphereInFrustum.h"
 void DebugPrintf(const char *, ...);
 void Object_DtorWithGXSync(void *, int);
-void MemoryManager_Free(void *);
+#include "game/MemoryManager_Alloc.h"
 void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
 HSD_JObj *ResolveJointByName(clNormal3D *, const char *);
-extern void CObj_GetEyePosition(void *, Vec3f *);
 extern void Vec3_Subtract(const Vec3f *, const Vec3f *, Vec3f *);
 extern float PSVECSquareMag(const Vec3f *);
-extern void HSD_JObjSetupMatrixSub(HSD_JObj *);
 extern void __assert(char *, int, char *);
-extern float g_randTable48[], g_randTable64[];
 }
 // Original shared pool: short/long placements, origin, type names and resources.
 static const Obj987Position sShortPositions[2] = {
@@ -63,8 +59,6 @@ static const Obj987Position sLongPositions[4] = {
 // Shared origin used by the nearest-particle calculation in Update__11clWCYukinkoFv.
 
 extern "C" {
-extern int g_longRoundFlag, g_courseVariantIdx;
-void *AllocArray(unsigned long);
 void Object_SetJObjPositionVec(clNormal3D *, const Vec3f *);
 void Object_SetJObjRotationY(clNormal3D *, float);
 }
@@ -173,8 +167,7 @@ static inline void Spawn(Owner *o, YukinkoParticle *p, HSD_JObj *j) {
     p->scale = 1.0f + NextScale(o);
     {
         float r = NextScale(o);
-        float k = 0.05f;
-        p->growth = k * r + k;
+        p->growth = 0.05f * r + 0.05f;
     }
     p->alpha = 1.0f;
     p->velocity.x = 4.0f * NextVelocity(o) - 2.0f;
@@ -233,7 +226,7 @@ void clWCYukinko::Update() {
     }
 }
 
-static inline void DrawParticles(Owner *o, Mtx *view, int& i) {
+static inline void DrawParticles(Owner *o, float (*view)[4], int& i) {
     YukinkoParticle *p;
         GXChannel ch(Archive_GetRootJObj(o->model), HSD_JObjGetDObj(Archive_GetRootJObj(o->model)), 0x40000000, 1);
         Mtx m;
@@ -241,7 +234,7 @@ static inline void DrawParticles(Owner *o, Mtx *view, int& i) {
             p = &o->particles[i];
             if ((-1.0f) != p->alpha && Cull_SphereVisible(&p->pos, 5.0f)) {
                 PSMTXScale(m, p->scale, p->scale, p->scale);
-                PSMTXConcat(m, *view, m);
+                PSMTXConcat(m, view, m);
                 m[0][3] = p->pos.x;
                 m[1][3] = p->pos.y;
                 m[2][3] = p->pos.z;
@@ -254,7 +247,7 @@ static inline void DrawParticles(Owner *o, Mtx *view, int& i) {
 void clWCYukinko::Draw() {
     Owner *o = this;
     int i;
-    Mtx *view;
+    float (*view)[4];
     YukinkoEntry *items;
     Vec3f pos;
     Vec3f projected;

@@ -2,6 +2,7 @@
  * functions in reverse source order (target: draw, update, destructor,
  * constructor). */
 #include "game/miyazakishare/DListUtil.h"
+#include "game/Scene3D.h"
 #include "game/EffectFA_private.h"
 
 /* The model and joint the effects share, and how many effects use them. */
@@ -66,12 +67,11 @@ const MapEffectDef g_magicEffectDefs[6] = {
     { 2, "ef_magic_white_joint", (void *)g_magicWhiteKeys },
     { 2, "ef_magic_white_joint", (void *)g_magicWhiteFadeKeys }
 };
-const Vec3f g_magicEffectOrigin = {0.0f, 0.0f, 0.0f};
 }
 static inline void InitModels() {
     for (int i = 0; i < 3; i++) {
         g_mapEffectFAModels[i] = new clNormal3D(g_magicEffectFiles[i], 0);
-        HSD_JObjSetFlagsAll(Archive_GetRootJObj(g_mapEffectFAModels[i]), 0x200);
+        HSD_JObjSetFlagsAll(Archive_GetRootJObj(g_mapEffectFAModels[i]), JOBJ_BILLBOARD);
         JObjTree_SetMObjBuffers(Archive_GetRootJObj(g_mapEffectFAModels[i]), g_mobjBufferMode1);
     }
 }
@@ -110,7 +110,7 @@ MapEffectFA::MapEffectFA() {
 
 extern "C" {
 void Object_DtorWithGXSync(void *p, int flag);
-void MemoryManager_TimedFree(void *p);
+#include "game/MemoryManager_Alloc.h"
 }
 
 static inline void Release(void) {
@@ -135,9 +135,7 @@ MapEffectFA::~MapEffectFA() {
 
 extern "C" {
 extern const MapEffectDef g_magicEffectDefs[6];
-extern const Vec3f g_magicEffectOrigin;
-void *GetCourseScene3D();
-void CObj_GetEyePosition(void *, Vec3f *);
+#include "game/clGame.h"
 unsigned char SoundMgr_PlaySE(int);
 
 void MapEffectFA::Update() {
@@ -188,8 +186,8 @@ void MapEffectFA::Update() {
         }
         break;
     }
-    void *scene = GetCourseScene3D();
-    Vec3f delta = g_magicEffectOrigin;
+    clCamera *scene = GetCourseScene3D();
+    Vec3f delta = {0.0f, 0.0f, 0.0f};
     if (scene) {
         Vec3f camera;
         CObj_GetEyePosition(scene, &camera);
@@ -248,7 +246,7 @@ void Object_SetJObjScaleXYZ(clNormal3D *, float, float, float);
 void Object_SetColorAlphaOnly(clNormal3D *, float, int);
 void clNormal3D_Exec(clNormal3D *);
 void Object_RenderJObjTree(clNormal3D *, int);
-void HSD_JObjSetupMatrixSub(HSD_JObj *);
+#include "sysdolphin/baselib/jobj.h"
 }
 static inline unsigned char MatrixIsDirty(HSD_JObj *j) {
     if (!j) __assert("jobj.h", 0x25d, "jobj");

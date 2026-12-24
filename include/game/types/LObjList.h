@@ -7,12 +7,13 @@ struct LObjScene;
  * path and whether to chain the lights. */
 typedef struct LObjList LObjList;
 struct LObjList {
-    /* 0x000 */ void *archive;
+    /* 0x000 */ struct clRom *archive;
     /* 0x004 */ struct LObjScene *scene;
-    /* 0x008 */ void *lights[8];
+    /* 0x008 */ struct HSD_LObj *lights[8];
 #ifdef __cplusplus
     LObjList(const char *path, unsigned char chainLights);
     ~LObjList();
+    int ApplyForCObj();
 #endif
 };
 

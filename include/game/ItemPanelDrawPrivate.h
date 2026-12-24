@@ -6,11 +6,10 @@
 extern "C" {
 extern const float g_itemPanelFacePartOffsets[12];
 extern const float g_faceIconScaleX,g_faceIconScaleY;
-void ResCtrl_Clear(ResCtrl *);
-void SpriteHandle_DrawOnce(ResCtrl *, int);
+#include "game/SpriteHandle.h"
 void ItemPanel_DrawCaution(clMrrFace *,float,float,float);
-int ItemUseStats_GetEquippedItemId(void *);
-int KartMovement_GetCurrentItemId(KartDriver *);
+int ItemUseStats_GetEquippedItemId(struct ItemUseStats *stats);
+#include "game/KartItem.h"
 }
 inline void SetMarkPos(clFaceEffect *m,float px,float py) { m->x=px; m->y=py; }
 inline void DrawPanelMark(clMrrFace *self,unsigned char enabled,float x,float y,float scale) {

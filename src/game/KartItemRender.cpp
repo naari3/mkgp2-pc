@@ -5,6 +5,7 @@
  * callbacks are defined before the dispatcher that passes them on, and the
  * colour constants come out in source order (.sdata2 0x806D28A8..0x806D28C8). */
 /* --- owned .data 0x803F7798..0x803F984C (tools/own_data.py) --- */
+#include "game/KartItemRender.h"
 #include <dolphin/gx/GXEnum.h>
 #include "game/types/hsd_desc.h"
 #include "game/clNormal3D.h"
@@ -14,7 +15,9 @@
 #include "game/types/clNormal3D.h"
 
 extern "C" {
-extern unsigned char g_kartItemFlashImage[];
+/* The image is a GX texture: 32-byte aligned, which makes the unit's
+ * .data start on a 32-byte boundary (0x803F7780). */
+extern unsigned char g_kartItemFlashImage[] __attribute__((aligned(32)));
 /* The flash material: a 128x128 CMPR image and its HSD descriptors. */
 BuiltinImageDesc g_kartItemFlashImageDesc = {
     g_kartItemFlashImage, 128, 128, 0xE, 0, 0.0f, 0.0f
@@ -31,7 +34,7 @@ BuiltinMaterial g_kartItemFlashMaterial = {
 BuiltinMObjDesc g_kartItemFlashMObjDesc = {
     0, 0x201D, &g_kartItemFlashTObjDesc, &g_kartItemFlashMaterial, 0, 0
 };
-unsigned char g_kartItemFlashImage[0x2000] = {
+unsigned char g_kartItemFlashImage[0x2000] __attribute__((aligned(32))) = {
     0x21, 0x04, 0x00, 0x00, 0x2A, 0xBF, 0xBF, 0xBF, 0x21, 0x04, 0x00, 0x00, 0xAA, 0xFF, 0xFF, 0xFF,
     0x21, 0x04, 0x00, 0x00, 0xBF, 0xBF, 0xBF, 0xBF, 0x08, 0x41, 0x08, 0x61, 0xAA, 0xAA, 0xAA, 0xAA,
     0x21, 0x04, 0x00, 0x00, 0xAA, 0xFF, 0xFF, 0xFF, 0x20, 0xE4, 0x00, 0x00, 0xAA, 0xFF, 0xFF, 0xFF,
@@ -574,7 +577,8 @@ extern void GXSetTevColorOp(int stage, int op, int bias, int scale, unsigned cha
 extern void GXSetTevSwapModeTable(int id, int r, int g, int b, int a);
 extern void GXSetTevSwapMode(int stage, int sel, int swap);
 extern void HSD_MObjSetTevStageCallback(int arg);
-extern void DrawEffect_ReleaseCallbackResources(void *drawEffect);
+struct DrawEffect;
+extern void DrawEffect_ReleaseCallbackResources(struct DrawEffect *drawEffect);
 extern void HSD_MObjClearOverride(void);
 }
 

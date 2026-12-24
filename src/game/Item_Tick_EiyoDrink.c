@@ -10,8 +10,8 @@
 typedef float Mtx44[4][4];
 
 #include "game/Mtx_TransposeToMtx44.h"
-extern void Effect_BindRes25_Init(void);
-extern DrawEffect *DrawEffect_SpawnDirect(void (*fn)(void));
+extern void Effect_BindRes25_Init(struct DrawEffect *);
+#include "game/DrawEffectSpawn.h"
 static inline void Mtx44_TransformVec3_ByValue(Vec *out, float (*m)[4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
 #ifdef __MWERKS__
@@ -22,12 +22,13 @@ extern void Effect_BuildYawPitchScaleMtx_48(DrawEffect *, Vec *, float, float);
 static inline void Effect_BuildYawPitchScaleMtx_48_ByValue(unsigned char *e, Vec pos, float scale, float yaw) { Effect_BuildYawPitchScaleMtx_48(e, &pos, scale, yaw); }
 #define Effect_BuildYawPitchScaleMtx_48 Effect_BuildYawPitchScaleMtx_48_ByValue
 #endif
-extern int g_eiyoDrinkSpriteClass;
-extern float g_eiyoDrinkHandHeight;
-extern float g_eiyoDrinkHandYaw;
-extern float g_eiyoDrinkHandScale;
-extern float g_eiyoDrinkFxHeight;
-extern float g_eiyoDrinkFxScale;
+/* The unit's initialised small data (.sdata 0x806CF428..0x806CF440). */
+int g_eiyoDrinkSpriteClass = 131;
+float g_eiyoDrinkHandHeight = 5.0f;
+float g_eiyoDrinkHandYaw = 2.7925262f;
+float g_eiyoDrinkHandScale = 1.0f;
+float g_eiyoDrinkFxHeight = -2.0f;
+float g_eiyoDrinkFxScale = 2.0f;
 
 void Item_Tick_EiyoDrink(ItemObject *self)
 {

@@ -19,34 +19,20 @@
 #include "game/Mtx_TransposeToMtx44.h"
 static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3((Vec *)out, m, &v); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-extern DrawEffect *DrawEffect_SpawnDirect(void *);
+#include "game/DrawEffectSpawn.h"
 #include "game/DrawEffectHitFx.h"
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, void *, int flag);
+static inline void SoundMgr_PlaySE_Positional_ByValue(int se, Vec pos, int ch) { SoundMgr_PlaySE_Positional(se, &pos, ch); }
+#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByValue
 
-static inline float Item_sqrtf(float x)
-{
-    static const double _half = 0.5;
-    static const double _three = 3.0;
-    volatile float y;
-    if (x > 0.0f) {
-        double guess = __frsqrte(x);
-        guess = _half * guess * (_three - x * (guess * guess));
-        guess = _half * guess * (_three - x * (guess * guess));
-        guess = _half * guess * (_three - x * (guess * guess));
-        y = (float)(x * guess);
-        return y;
-    }
-    return x;
-}
+#include "game/MathInline.h"
 
 static inline void PlaySE(ItemObject *self)
 {
-    Vec sePos;
-    sePos = self->position;
-    SoundMgr_PlaySE_Positional(0x87, &sePos, 0);
+    SoundMgr_PlaySE_Positional(0x87, self->position, 0);
 }
 
 static inline void ApplyKartTransform(ItemObject *self, ItemWorkCommon *sub)
@@ -56,7 +42,7 @@ static inline void ApplyKartTransform(ItemObject *self, ItemWorkCommon *sub)
     Mtx44_TransformVec3(&self->position, m2, sub->anchor);
 }
 
-extern signed char ItemObject_GetGroundTypeAt(void *, float *outGroundY, int flag);
+extern signed char ItemObject_GetGroundTypeAt(struct Vec *, float *outGroundY, int flag);
 
 static void Item_Kamen_GroundFade(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -138,25 +124,25 @@ void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *sub)
     switch (self->step) {
     case 0:
         GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        sub->u14.f = 0.0f;
+        sub->u14.t = 0.0f;
         Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(sub->target));
         Mtx44_Inverse_GaussJordan(m, m);
         Mtx44_TransformVec3(&sub->anchor, m, self->position);
         self->step++;
     case 1:
-        sub->u14.f += 0.1f;
-        l1 = Item_sqrtf(sub->anchor.x * sub->anchor.x + sub->anchor.z * sub->anchor.z);
-        l2 = Item_sqrtf(tgt.x * tgt.x + tgt.z * tgt.z);
-        s = l2 * sub->u14.f + l1 * (1.0f - sub->u14.f);
+        sub->u14.t += 0.1f;
+        l1 = MathInline_sqrtf(sub->anchor.x * sub->anchor.x + sub->anchor.z * sub->anchor.z);
+        l2 = MathInline_sqrtf(tgt.x * tgt.x + tgt.z * tgt.z);
+        s = l2 * sub->u14.t + l1 * (1.0f - sub->u14.t);
         sub->anchor.x = s * (sub->anchor.x / l1);
         sub->anchor.z = s * (sub->anchor.z / l1);
         yaw = Vec3_ToYaw(&sub->anchor);
         yaw2 = Vec3_ToYaw(&tgt);
         Vec2_RotateY(&sub->anchor, &sub->anchor,
-                     (yaw2 * sub->u14.f + yaw * (1.0f - sub->u14.f)) - yaw);
-        sub->anchor.y = tgt.y * sub->u14.f + sub->anchor.y * (1.0f - sub->u14.f);
-        if (1.0f < sub->u14.f) {
-            sub->u14.f = 1.0f;
+                     (yaw2 * sub->u14.t + yaw * (1.0f - sub->u14.t)) - yaw);
+        sub->anchor.y = tgt.y * sub->u14.t + sub->anchor.y * (1.0f - sub->u14.t);
+        if (1.0f < sub->u14.t) {
+            sub->u14.t = 1.0f;
             Vec3_Copy(&sub->anchor, &tgt);
             sub->timers[0] = 20;
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 9, 0.0f);
@@ -208,24 +194,24 @@ void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *sub)
     Item_DecayVelocityScalar(self, 1.5f);
 }
 
-extern signed char ItemObject_GetGroundTypeAt(void *, float *outGroundY, int flag);
-extern void *ItemObject_AllocFromPool(void (*fn)(void));
+extern signed char ItemObject_GetGroundTypeAt(struct Vec *, float *outGroundY, int flag);
+extern struct ItemObject *ItemObject_AllocFromPool(void (*fn)(void));
 #include "game/DrawEffectSpriteFx.h"
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #endif
 #include "game/ItemAlias.h"
+static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
+#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
+static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
+#define Item_BounceOffWall Item_BounceOffWall_ByValue
+static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
+#define Mtx44_Translate Mtx44_Translate_ByValue
 extern double sin(double);
 
 void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec wallResult;
     Vec posCopy;
-    Vec sePos2;
-    Vec localPos;
-    Vec localVel;
-    Vec sePos4;
-    Vec wallVec;
-    Vec sePos7;
     float range;
     float speedCap;
 
@@ -236,11 +222,11 @@ void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub)
         self->hitState = 1;
         self->sprite.castShadow = 1;
         posCopy = self->position;
-        ItemObject_GetGroundTypeAt((float *)&posCopy, &sub->u14.groundY, 0);
+        ItemObject_GetGroundTypeAt(&posCopy, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         sub->timers[0] = 300;
         sub->timers[1] = 0;
-        sub->u18.f = 0.0f;
+        sub->u18.angle = 0.0f;
         self->subStep++;
     case ITEM_STEP_RUN:
         break;
@@ -269,8 +255,7 @@ void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub)
         self->velocity.x *= 0.2f;
         self->velocity.z *= 0.2f;
         self->velocity.y = 2.0f;
-        sePos2 = self->position;
-        SoundMgr_PlaySE_Positional(0xcb, (float *)&sePos2, 0);
+        SoundMgr_PlaySE_Positional(0xcb, self->position, 0);
         self->state = ITEM_STATE_REACT;
         self->step = 0;
         self->mode = 1;
@@ -278,10 +263,7 @@ void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub)
     case 3:
         RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
         sub->homing = 0;
-        localVel = self->velocity;
-        localPos = self->position;
-        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
-                                        &localPos, &localVel);
+        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),self->position, self->velocity);
         self->rotation.y = Vec3_ToYaw(&self->velocity);
         ItemTracker_SetTrackPhase(self, 0);
         sub->timers[1] = 5;
@@ -301,8 +283,7 @@ void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub)
             self->velocity.x *= 0.2f;
             self->velocity.z *= 0.2f;
             self->velocity.y = 2.0f;
-            sePos4 = self->position;
-            SoundMgr_PlaySE_Positional(0xcb, (float *)&sePos4, 0);
+            SoundMgr_PlaySE_Positional(0xcb, self->position, 0);
             self->state = ITEM_STATE_REACT;
             self->step = 0;
             self->mode = 4;
@@ -316,16 +297,14 @@ void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub)
     if (Item_CheckWallCollision(self, &wallResult, 0) != 0) {
         ItemTracker_ReleaseLock(self);
         self->hitState = 0;
-        wallVec = wallResult;
-        Item_BounceOffWall(0.2f, 2.0f, self, &wallVec, 0, 0);
-        sePos7 = self->position;
-        SoundMgr_PlaySE_Positional(0xcb, (float *)&sePos7, 0);
+        Item_BounceOffWall(0.2f, 2.0f, self, wallResult, 0, 0);
+        SoundMgr_PlaySE_Positional(0xcb, self->position, 0);
         self->state = ITEM_STATE_REACT;
         self->step = 0;
         self->mode = 7;
         return;
     }
-    self->position.y = self->position.y - 1.5f * (float)sin(sub->u18.f);
+    self->position.y = self->position.y - 1.5f * (float)sin(sub->u18.angle);
     if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->u14.groundY) == 0) {
         ItemTracker_ReleaseLock(self);
         self->hitState = 0;
@@ -334,8 +313,8 @@ void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub)
         self->step = 0;
         return;
     }
-    sub->u18.f = BuildOrientationFromYaw(0.26179934f + sub->u18.f);
-    self->position.y = 1.5f * (float)sin(sub->u18.f) + self->position.y;
+    sub->u18.angle = BuildOrientationFromYaw(0.26179934f + sub->u18.angle);
+    self->position.y = 1.5f * (float)sin(sub->u18.angle) + self->position.y;
     if (sub->timers[0] != 0) {
         return;
     }
@@ -356,7 +335,6 @@ void Item_Tick_Kamen(ItemObject *self)
 {
     ItemWorkCommon *sub = (ItemWorkCommon *)self->work;
     Mtx44 m;
-    Vec tp;
     Vec *cam;
     float pitch;
     float yaw;
@@ -464,8 +442,7 @@ void Item_Tick_Kamen(ItemObject *self)
     Matrix4_PreMultiplyRotZ(self->rotation.z, m.m, m.m);
     Matrix4_PreMultiplyRotX(pitch, m.m, m.m);
     Matrix4_PreMultiplyRotY(yaw, m.m, m.m);
-    tp = self->position;
-    Mtx44_Translate(m.m, m.m, &tp);
+    Mtx44_Translate(m.m, m.m, self->position);
     DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m.m);
     ItemObject_TickTimer(&sub->timers[0]);
     ItemObject_TickTimer(&sub->timers[1]);

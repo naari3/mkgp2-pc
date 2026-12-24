@@ -2,7 +2,7 @@
 #define GAME_PHYSICS_COLLISION_PRIVATE_H
 
 /* Private views recovered from the PhysicsState collision disassembly. */
-#include "game/types/PhysicsVec.h"
+#include "game/types/Vec3c.h"
 #include "game/types/CollisionObject.h"
 struct PhysicsCollisionCar {
     virtual void Slot08();
@@ -26,7 +26,7 @@ struct PhysicsCollisionBody {
     char pad00[0x2C];
     int kartIndex;              /* 0x2C: index into Read_U32 (the kart controllers) */
     char pad30[0x1C];
-    PhysicsPlainVec center;     /* 0x4C */
+    Vec3 center;     /* 0x4C */
 };
 /* The record PhysicsState_SetCollidedObject stores (clEnemyRunInterface 0x124). */
 struct PhysicsCollisionHit {
@@ -34,34 +34,27 @@ struct PhysicsCollisionHit {
     char pad01[3];
     PhysicsCollisionBody *other; /* 0x04 */
     float penetration;          /* 0x08 */
-    PhysicsPlainVec direction;  /* 0x0C */
+    Vec3 direction;  /* 0x0C */
 };
 
 extern "C" {
-extern const PhysicsPlainVec g_enemyRunGroundCorners[4];
+extern const Vec3 g_enemyRunGroundCorners[4];
 extern void *Read_U32[];
-extern void *g_objCollChecker;
-extern float lbl_806DA42C, lbl_806DA444, lbl_806DA450;
-extern float lbl_806DA470, lbl_806DA474, lbl_806DA478, lbl_806DA47C;
-extern float lbl_806DA480, lbl_806DA484, lbl_806DA488, lbl_806DA48C;
-extern float lbl_806DA490, lbl_806DA494, lbl_806DA498;
-extern float lbl_806DA49C, lbl_806DA4A0, lbl_806DA4A4;
-extern double lbl_806DA458, lbl_806DA460;
+extern struct clObjCollChecker *g_objCollChecker;
 void *KartController_GetRenderObj(void *);
 PhysicsCollisionCar *GetPlayerCarBySlot(int);
 void Mtx4x4_TransposeTo4x3(const void *, void *);
 void HSD_MtxGetRotation(const void *, void *);
-void CollisionObject_SetBox(CollisionObject *, PhysicsPlainVec *, PhysicsPlainVec *, float, float, float);
-float CollisionTest_CalcPenetration(void *, CollisionObject *, void *);
+#include "game/clObjCollChecker.h"
 void Vec3_Subtract(const void *, const void *, void *);
 void Vec3_Normalize(const void *, void *);
 float Vec3_Distance(const void *, const void *);
 void TornadoEffect_SpawnHitEffect(void *, float, float, float, float, float, float, float);
 double atan2(double, double);
-void KartReaction_Front(void *);
-void KartReaction_Side(void *);
-void KartReaction_Rear(void *);
-unsigned char Terrain_RaycastWall(const void *, const void *, void *, void *);
+struct KartDriver;
+void KartReaction_Front(struct KartDriver *);
+void KartReaction_Side(struct KartDriver *);
+#include "game/KartItem.h"
 double cos(double);
 double sin(double);
 }

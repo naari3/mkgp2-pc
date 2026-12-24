@@ -2,6 +2,7 @@
  * when fired (g_itemAliasTable {111, 112}). Item_Killer2Shot_Fly is its homing
  * flight step: lock on, fly at 30 (40 above class 0), report the hit. */
 #include "game/voice/RaceVoice.h"
+#include "game/JointByName.h"
 #include "game/types/DrawEffect.h"
 #include "game/ItemObjectManager.h"
 #include "game/Item.h"
@@ -15,10 +16,13 @@
 #include "game/MathLib.h"
 #include "game/clGame.h"
 
-extern signed char ItemObject_GetGroundTypeAt(Vec *pos, float *outY, int a);
-extern DrawEffect *DrawEffect_SpawnDirect(void *fn);
+#include "game/DrawEffectSpawn.h"
 #include "game/ItemAlias.h"
-extern void Effect_Res76_MatrixSource_Init(void);
+static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
+#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
+static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
+#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
+extern void Effect_Res76_MatrixSource_Init(struct DrawEffect *);
 
 
 static void Item_Killer2Shot_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
@@ -61,9 +65,6 @@ static void Item_Killer2Shot_Fade(ItemObject *self, ItemWorkCommon *sub)
 
 void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub)
 {
-    Vec posCopy;
-    Vec localPos;
-    Vec localVel;
     float speed;
     float mag;
     int collision;
@@ -81,8 +82,7 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub)
         self->sprite.animated = 1;
         self->sprite.alpha = 1.0f;
         self->scale = 1.5f;
-        posCopy = self->position;
-        ItemObject_GetGroundTypeAt(&posCopy, &sub->u14.groundY, 0);
+        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         sub->timers[0] = 0;
         sub->timers[1] = 3;
@@ -125,10 +125,7 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub)
         return;
     case 3:
         RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
-        localVel = self->velocity;
-        localPos = self->position;
-        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
-                                        &localPos, &localVel);
+        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
         self->rotation.y = Vec3_ToYaw(&self->velocity);
         ItemTracker_SetTrackPhase(self, 0);
         sub->timers[0] = 5;
@@ -170,14 +167,14 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub)
     }
 }
 
-extern void SpriteSlot_InitNonLoop(void *slot, int animId);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
 extern void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub);
-extern void DrawEffect_Free(DrawEffect *e);
-extern void SpriteSlot_SetTransform(void *slot, float *pos, float *rot, float scale);
-extern void SpriteSlot_TickAnim(void *slot);
-extern void JointByName_GetLocalMatrix4x3(void *out, void *slot, const char *name);
+#include "game/DrawEffectPool.h"
+struct SpriteSlot;
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, float *pos, float *rot, float scale);
+extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
 extern void VfxEffect_UpdateChildSpinMatrix_Helper(DrawEffect *e, void *m);
-extern char lbl_80331680[];
+extern char g_itemCenterJointName[];
 
 void Item_Tick_Killer2Shot(ItemObject *self)
 {
@@ -273,7 +270,7 @@ void Item_Tick_Killer2Shot(ItemObject *self)
     pos = self->position;
     SpriteSlot_SetTransform(&self->sprite, (float *)&pos, (float *)&rot, self->scale);
     SpriteSlot_TickAnim(&self->sprite);
-    JointByName_GetLocalMatrix4x3(m, &self->sprite, lbl_80331680);
+    JointByName_GetLocalMatrix4x3(m, &self->sprite, g_itemCenterJointName);
     VfxEffect_UpdateChildSpinMatrix_Helper(sub->fx, m);
     ItemObject_TickTimer(&sub->timers[0]);
     ItemObject_TickTimer(&sub->timers[1]);

@@ -5,19 +5,10 @@
 /* Receipt print flow shared by the card session ticks. The out-of-line
  * copies live in Sci2Card_PrintReceipt.c; the session ticks inline them. */
 
-extern void *Sci2Card_Singleton_Get(void);
-extern unsigned char Sci2Card_IsIdleOrExhausted(void *card);
-extern unsigned char Sci2Card_IsStatusOkNonTerm(void *card);
-extern unsigned char Sci2Card_IsStatus3Five(void *card);
-extern unsigned char Sci2Card_IsRetryExhausted(void *card);
-extern unsigned char Sci2Card_IsStatus2Two(void *card);
-extern unsigned char Sci2Card_IsStatus2One(void *card);
-extern unsigned char Sci2Card_IsStatus2Three(void *card);
-extern unsigned char Sci2Card_IsStatus2Five(void *card);
-extern unsigned char Sci2Card_IsStatus2A(void *card);
-extern void Sci2Card_GetResponseStatus(void *card, unsigned char *a, unsigned char *b, unsigned char *c);
-extern unsigned char ServiceLatch_CheckTriggered(void);
-extern unsigned char Sci2Card_IsStatus3Zero(void *card);
+extern struct Sci2Card *Sci2Card_Singleton_Get(void);
+#include "game/Sci2Card_Status.h"
+#include "game/BootDispatcher.h"
+extern unsigned char Sci2Card_IsStatus3Zero(struct Sci2Card *card);
 extern int Sci2Card_BuildScoreReceiptLine(int line);
 extern int Sci2Card_BuildRetryReceiptLine(int line);
 unsigned char Sci2Card_PrintReceipt_PollState(void);
@@ -42,7 +33,7 @@ extern PlayerData g_playerData;
 /* Map the card's failure status to an error code (0 = not determined). */
 static inline void Sci2Card_SetFailCode(void)
 {
-    void *card = Sci2Card_Singleton_Get();
+    struct Sci2Card *card = Sci2Card_Singleton_Get();
     unsigned char status1;
     unsigned char status2;
     unsigned char status3;

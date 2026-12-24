@@ -50,15 +50,12 @@ struct FireFuncs {
 };
 
 extern "C" {
-extern float g_randTable48[48];
 void __assert(const char *file, int line, const char *cond);
 HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
 void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXMultVecSR(Mtx m, Vec3f *src, Vec3f *dst);
 float PSVECSquareMag(Vec3f *v);
-void TaskBucket_SeekMapAnims(clMapAnimManager *a, int b, int frame);
-void MapAnim_LoadGroup(clMapAnimManager *a, const char *file, int b, clNormal3D *m, const char **names);
 #include "game/LUT_Trig.h"
 #include "game/Debug.h"
 }
@@ -95,12 +92,12 @@ static inline bool InRect(float x, float z, const float *r) {
 /* After the animation tables: second in .sdata2, behind kYIA_waterfall_Names. */
 extern "C" const int lbl_806DB3E8[2] = {55, 10};
 
-static const DinoMotionFile kDinoEMotions[3] = {
+static const TrackGroup kDinoEMotions[3] = {
     { "DNA_dino_e.dat", kDNA_dino_e_Joints, 0, 0 },
     { "DNA_dino_er.dat", kDNA_dino_er_Joints, 0, 0 },
     { 0, 0, 0, 0 }
 };
-static const DinoMotionFile kStartGateMotions[2] = {
+static const TrackGroup kStartGateMotions[2] = {
     { "DNA_startgate_a.dat", kDNA_startgate_a_Joints, 0, 0 },
     { 0, 0, 0, 0 }
 };
@@ -209,10 +206,10 @@ clDNBress::clDNBress(HSD_JObj *) {
     anim = new clMapAnimManager;
     if (type == 0) {
         model = new clNormal3D("DNA_dino_e.dat", 0);
-        MapAnim_LoadGroup(anim, "DNA_dino_e.dat", 0, model, (const char **)kDinoEMotions);
+        anim->LoadGroup("DNA_dino_e.dat", 0, model, kDinoEMotions);
     } else {
         model = new clNormal3D("DNA_dino_er.dat", 0);
-        MapAnim_LoadGroup(anim, "DNA_dino_er.dat", 0, model, (const char **)kDinoEMotions);
+        anim->LoadGroup("DNA_dino_er.dat", 0, model, kDinoEMotions);
     }
     if (model) {
         clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
@@ -322,7 +319,7 @@ void clDNBress::Breathe() {
         cooldown--;
     }
     if (++x68 >= g_dnBressPhaseFrames[1][type]) {
-        TaskBucket_SeekMapAnims(anim, 0, g_dnBressPhaseFrames[0][type]);
+        anim->SeekMapAnims(0, g_dnBressPhaseFrames[0][type]);
         x68 = 0;
     }
     if (++timer >= g_dnBressPhaseFrames[1][type] * 4) {
@@ -331,7 +328,7 @@ void clDNBress::Breathe() {
         timer = 0;
         sePlaying = 0;
         state = 3;
-        TaskBucket_SeekMapAnims(anim, 0, g_dnBressPhaseFrames[1][type] + g_dnBressPhaseFrames[0][type]);
+        anim->SeekMapAnims(0, g_dnBressPhaseFrames[1][type] + g_dnBressPhaseFrames[0][type]);
         SoundMgr_Stop(0x44);
     }
 }
@@ -514,7 +511,7 @@ void clDNBress::Tick() {
 static inline KartDriver *FindActiveKart() {
     KartDriver *kart = 0;
     for (int i = 0; i < 8; i++) {
-        KartDriver *k = GetKartSlotKartVariant(i);
+        KartDriver *k = RaceSlot_GetDriverPtr(i);
         if (k && k->rank == 0) {
             kart = k;
             break;
@@ -555,7 +552,7 @@ void clDNBress::Update() {
             timer = 0;
             x4c = 0;
             clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
-            TaskBucket_SeekMapAnims(anim, 0, 0);
+            anim->SeekMapAnims(0, 0);
         } else if (timer == lbl_806DB3E8[type]) {
             HSD_JObj *jobj = joint;
             HSD_JObjSetupMatrix(jobj);
@@ -571,7 +568,7 @@ void clDNBress::Update() {
             state = 2;
             x4c = 1;
             timer = 0;
-            TaskBucket_SeekMapAnims(anim, 0, g_dnBressPhaseFrames[0][type]);
+            anim->SeekMapAnims(0, g_dnBressPhaseFrames[0][type]);
             break;
         }
         timer++;

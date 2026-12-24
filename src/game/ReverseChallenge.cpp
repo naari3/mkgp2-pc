@@ -29,8 +29,6 @@ extern "C" {
 #include "game/RaceContext.h"
 #include "game/SceneDrawList.h"
 #include "game/clRom.h"
-extern void VfxSlotMgr_Shutdown();
-extern void __dt__7clCGameFv(void *, int);
 
 /* --- extern decls: sda21-referenced data --- */
 #include "game/clGame.h"
@@ -97,7 +95,7 @@ extern "C" {
 #include "game/car.h"
 #include "game/LakituStart.h"
 
-void DrawEffect_TickAndCull(void);
+#include "game/DrawEffectPoolFns.h"
 #include "game/TransitionEffect.h"
 void HSD_StateInvalidate(int);
 }
@@ -122,23 +120,18 @@ extern "C" {
 
 #include "game/KartMovement.h"
 #include "game/types/CarObject.h"
-typedef struct RCCoinTier { int limit; int coins; } RCCoinTier;
 
 
 #include "game/ChallengeGoalCamera.h"
 #include "game/CourseEnvironment.h"
-extern void *GetInputManager(void);
-extern clInputInterface *InputMgr_GetPlayer(void *mgr, int index);
-extern float (*KartDriver_GetKartRootMtx(void *obj))[4];
-extern void KartMovement_ResetOnGoal(void *obj);
-extern void KartMovement_ResetOnTimeout(void *obj);
-extern int MiniGame_GetTimerValue(void);
+struct InputManager;
+extern struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
+extern float (*KartDriver_GetKartRootMtx(struct KartDriver *obj))[4];
+extern void KartMovement_ResetOnGoal(struct KartDriver *obj);
+extern void KartMovement_ResetOnTimeout(struct KartDriver *obj);
 #include "game/MathLib.h"
-extern int NokoNokoChallenge_CalcResultText(void *self, int won, int arg);
-extern RCCoinTier **NokoNokoChallenge_GetCoinDivisor(void);
-extern unsigned char NokoNokoChallenge_HandleBrakeInput(void *self, int holding);
-extern void NokoNokoChallenge_SaveResult(void *self, int coins, unsigned char won);
-extern int NokoNokoChallenge_TransitionToResult(void *self);
+#include "game/MiniGame.h"
 #include "game/CObjLineBuffer.h"
 #include "game/CoinMilage.h"
 extern float Vec3_Dot(Vec3 *a, Vec3 *b);
@@ -167,19 +160,18 @@ static inline unsigned char RC_InsideStartQuad(Vec3 *p, float *n)
 {
     float dx = p->x - g_reverseStartQuad.p[1][0];
     float dz = -(p->z - g_reverseStartQuad.p[1][1]);
-    float zero = 0.0f;
-    if (dz * n[0] + dx * n[1] > zero) {
+    if (dz * n[0] + dx * n[1] > 0.0f) {
         return 0;
     }
-    if (dz * n[2] + dx * n[3] > zero) {
+    if (dz * n[2] + dx * n[3] > 0.0f) {
         return 0;
     }
     dx = p->x - g_reverseStartQuad.p[3][0];
     dz = -(p->z - g_reverseStartQuad.p[3][1]);
-    if (dz * n[4] + dx * n[5] > zero) {
+    if (dz * n[4] + dx * n[5] > 0.0f) {
         return 0;
     }
-    if (dz * n[6] + dx * n[7] > zero) {
+    if (dz * n[6] + dx * n[7] > 0.0f) {
         return 0;
     }
     return 1;
@@ -199,11 +191,9 @@ extern "C" {
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
 #include "game/types/size_t.h"
-extern void CourseObjectManager_Init();
 #include "game/clGameMain.h"
-extern int IsUraCourseFromSubMode(void);
 #include "game/PreloadEffectResources.h"
-extern HSD_LObj *HSD_LObjLoadDesc(void *desc);
+#include "sysdolphin/baselib/lobj.h"
 extern void SoundChannels_ClearAll();
 #include "game/clItemBoxManager.h"
 extern void Vec3_Normalize(void *src, void *dst);
@@ -298,7 +288,7 @@ clCGameWC::clCGameWC() {
     ProcessSystemTick(0);
     RankingTable_Init(GetRaceContextPtr());
     g_pcbSlotMode = 0;
-    SoundDriver_GetOrCreate(0);
+    clItemBoxManager_GetOrCreate(0);
     GetSpawnPosition(&pos, 0.0f, 0.0f, 0.0f);
     car = (clCarObject *)new RCPlayerCar(&pos, g_characterId);
     car->SetPosition(&pos);
@@ -368,7 +358,7 @@ int clCGameWC::Update()
     float brake;
     float steer;
     float a;
-    int holding;
+    bool holding;
 
     if (x40 == 0) {
         x40 = 1;
@@ -384,11 +374,11 @@ int clCGameWC::Update()
         accel = a;
         brake = input->GetBrake();
         steer = input->GetSteering();
-        holding = 0;
+        holding = false;
         if (IsIdleInput(a, brake) && IsRaceStarted()) {
-            holding = 1;
+            holding = true;
         }
-        if (NokoNokoChallenge_HandleBrakeInput(this, holding) == 1) {
+        if (HandleBrakeInput(holding) == 1) {
             accel = 1.0f;
         }
         Mtx44_GetTranslation_RowMajor(&pos, KartDriver_GetKartRootMtx(car->GetDriver()));
@@ -408,7 +398,7 @@ int clCGameWC::Update()
             accel = 1.0f;
         }
         car->ApplyInput(steer, accel, brake, IsRaceStarted());
-        CarObject_FrameUpdate(((CarObject *)car), 0);
+        car->FrameUpdate(0);
         car->UpdateCamera(scene, 0);
         CObj_GetEyePosition(scene, &eye);
         CObj_GetInterest(scene, &at);
@@ -424,7 +414,7 @@ int clCGameWC::Update()
     } else {
         car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
         car->SetSpeedScale(0.5f);
-        CarObject_FrameUpdate(((CarObject *)car), 0);
+        car->FrameUpdate(0);
         ChallengeGoalCamera_Update(goalCam, scene,
                                    KartDriver_GetKartRootMtx(car->GetDriver()));
     }
@@ -465,11 +455,10 @@ int clCGameWC::Update()
     ItemObjectManager_Update();
     VfxSlotMgr_Update(g_reverseChallengeCamEye, g_reverseChallengeCamInterest);
     if (IsRaceStarted() && x41 == 0) {
-        float zero = 0.0f;
-        if (zero <= g_raceTimeRemaining) {
+        if (0.0f <= g_raceTimeRemaining) {
             g_raceTimeRemaining -= 0.016666668f;
-            if (g_raceTimeRemaining < zero) {
-                g_raceTimeRemaining = zero;
+            if (g_raceTimeRemaining < 0.0f) {
+                g_raceTimeRemaining = 0.0f;
                 x41 = 1;
                 KartMovement_ResetOnTimeout(car->GetDriver());
             }
@@ -486,29 +475,29 @@ int clCGameWC::Update()
             int coins;
             t = (float)MiniGame_GetTimerValue() - g_raceTimeRemaining;
             coins = 0;
-            RCCoinTier **tbl = NokoNokoChallenge_GetCoinDivisor();
+            CoinTable *tbl = NokoNokoChallenge_GetCoinDivisor();
             if (tbl != 0 && x42 == 1) {
                 int i;
-                for (i = 0; (*tbl)[i].coins > 0; i++) {
-                    if (t <= (*tbl)[i].limit) {
-                        coins = (*tbl)[i].coins;
+                for (i = 0; tbl->steps[i].coins > 0; i++) {
+                    if (t <= tbl->steps[i].threshold) {
+                        coins = tbl->steps[i].coins;
                         break;
                     }
                 }
             }
             SetCoinCount(coins);
             if (x42) {
-                hud->ShowChallengeResult(1, NokoNokoChallenge_CalcResultText(this, 1, 0), (int)g_raceTimeRemaining);
+                hud->ShowChallengeResult(1, CalcResultText(1, 0), (int)g_raceTimeRemaining);
                 CObj_SetMode(scene, 1);
             } else {
-                hud->ShowChallengeResult(0, NokoNokoChallenge_CalcResultText(this, 0, 0), (int)g_raceTimeRemaining);
+                hud->ShowChallengeResult(0, CalcResultText(0, 0), (int)g_raceTimeRemaining);
                 CObj_SetMode(scene, 1);
             }
-            NokoNokoChallenge_SaveResult(this, coins, x42);
+            SaveResult(coins, x42);
             g_raceEnded = 1;
             g_lakituStartAnimDone = 0;
         } else if (hud->ResultOverlayDone()) {
-            return NokoNokoChallenge_TransitionToResult(this);
+            return TransitionToResult();
         }
         x44++;
     }

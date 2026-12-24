@@ -3,6 +3,7 @@
  * the other karts before the local one. */
 
 #include "game/SceneFog.h"
+#include "game/types/clItemBoxManager.h"
 #include "game/types/clCarObject.h"
 #include "game/types/clCamera.h"
 #include "game/types/clGameBattle.h"
@@ -20,7 +21,6 @@ extern int g_vsMyPcb;
 extern int g_totalLaps;
 extern int g_currentLap;
 #include "game/types/clDrawManager.h"
-extern void *g_itemBoxManager;
 #include "game/types/clScreenEffect.h"
 
 #include "game/clDrawManager.h"
@@ -34,17 +34,18 @@ void Jyugemu_ReverseFlag_Render(void *p);
 #include "game/CourseEnvironment.h"
 #include "game/ThinkBoxCreate.h"
 #include "game/clObjCollChecker.h"
-void SoundDirection_DebugDraw(void);
-void DrawEffect_TickAndCull(void);
+#include "game/CalcSoundDirection.h"
+#include "game/DrawEffectPoolFns.h"
 #include "game/CoinSystem.h"
 #include "game/clItemBoxManager.h"
 #include "game/TransitionEffect.h"
 #include "game/ItemSelect.h"
+#include "game/types/ItemSelect.h"
 #include "game/ItemShowcase.h"
 void HSD_StateInvalidate(int mask);
 }
 
-static inline void *DrawMan(void)
+static inline struct clDrawManager *DrawMan(void)
 {
     if (g_drawManager == 0) {
         return 0;
@@ -52,7 +53,7 @@ static inline void *DrawMan(void)
     return g_drawManager;
 }
 
-static inline void *ItemBoxMgr(void)
+static inline clItemBoxManager *ItemBoxMgr(void)
 {
     if (g_itemBoxManager == 0) {
         return 0;
@@ -60,7 +61,7 @@ static inline void *ItemBoxMgr(void)
     return g_itemBoxManager;
 }
 
-static inline void *Transition(void)
+static inline struct clScreenEffect *Transition(void)
 {
     if (g_screenEffect == 0) {
         return 0;
@@ -102,7 +103,7 @@ extern "C" void RaceScene_RenderFrame(clGameBattle *self)
                 }
             }
             for (j = 0; j < 8; j++) {
-                void *kart = GetKartSlotKartVariant(j);
+                KartDriver *kart = RaceSlot_GetDriverPtr(j);
                 if (kart != 0) {
                     KartItem_TriggerStateAction(kart);
                     KartItem_IsAtStartSlot(kart);
@@ -121,7 +122,7 @@ extern "C" void RaceScene_RenderFrame(clGameBattle *self)
             }
             self->hud->DrawMasked(g_hudPartMask6 | g_hudPartMask4 | g_hudPartMask5 | g_hudPartMask3 | g_hudPartMask8 | g_hudPartMask9);
             if (g_currentLap < g_totalLaps + 1) {
-                ItemSelect_DrawUIHelperIfActive(g_itemSelects[g_vsMyPcb]);
+                g_itemSelects[g_vsMyPcb]->DrawUIHelperIfActive();
             }
             self->hud->DrawMasked(g_hudPartMask2 | g_hudPartMask1 | g_hudPartMask10 | g_hudPartMask11 | g_hudPartMask13 |
                                        g_hudPartMask7 | g_hudPartMask14 | g_hudPartMask15);

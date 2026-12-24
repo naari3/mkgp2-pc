@@ -4,28 +4,16 @@
 #include "game/clsound/ClSound.h"
 #include "game/singleton.h"
 #include "game/types/PlayerData.h"
-struct TaGhostFrame {
-    float steer, accel, brake;
-    signed char started, item, coins, pad;
-};
 #include "game/types/Vec.h"
 
 #include "game/types/clInputInterface.h"
 
 extern "C" {
 extern int g_sceneTransitionTimer;
-extern void *g_rankLog;
-extern void *g_screenEffect;
-extern void *g_itemBoxManager;
-extern unsigned char g_raceEnded;
-extern int g_ccClass;
-#ifdef __MWERKS__
-extern class clCarObject *g_carObjects[];
-#else /* this namespace sees g_carObjects with another type: a view of the same object */
-static class clCarObject * *const g_carObjects = (class clCarObject * *)::g_carObjects;
-#endif
+extern clRankLog *g_rankLog;
+extern struct clScreenEffect *g_screenEffect;
+extern clCarObject *g_carObjects[];
 extern PlayerData g_playerData;
-extern unsigned char g_rendererGateFlag;
 extern float g_raceTimeRemaining;
 extern int g_currentLap;
 extern int g_totalLaps;
@@ -35,36 +23,21 @@ extern float g_totalRaceTime;
 extern int g_finalRacePosition;
 extern unsigned char g_finalLapBannerShown;
 extern int g_raceResultCode;
-extern unsigned char g_finalLapCoinJumpEnabled;
-extern void *g_playerRenderObj;
-extern int g_cupId;
-extern unsigned char g_lakituStartAnimDone;
 extern unsigned char g_lapChangePending;
-#ifdef __MWERKS__
-extern void *g_weatherSystem;
-#else /* this namespace sees g_weatherSystem with another type: a view of the same object */
-static void * &g_weatherSystem = *(void * *)&::g_weatherSystem;
-#endif
+extern WeatherSystem *g_weatherSystem;
 extern unsigned char g_ezTopUseMenuSystem;
 
 void SetSyncTarget(int target);
-void *GetInputManager(void);
-clInputInterface *InputMgr_GetPlayer(void *mgr, int index);
-void *GetRaceContextPtr(void);
-void ItemObjectManager_PerFrameUpdate(void *ctx);
+struct InputManager;
+struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 long long OSGetTime(void);
-unsigned char IsRaceStarted(void);
-float CalcSoundDirection(void *render, void *path, float *steer, int flag);
-void CarObject_FrameUpdate(void *car, unsigned int held);
+#include "game/clGame.h"
+#include "game/CalcSoundDirection.h"
 int GetCoinMilage(PlayerData *playerData);
-void CoinJumpFlasher_Toggle(void *car);
-int GetDisplayBufferIndex(void);
-void PathManager_UpdateAll(void *path);
+void PathManager_UpdateAll(PathManager *path);
 void Jyugemu_Flag_Tick(void *flag);
 void Jyugemu_ReverseFlag_Tick(void *flag);
-void LapBannerScene_UpdateAndDriveAnim(void *banner);
-void CObj_GetEyePosition(void *scene, Vec *v);
-void CObj_GetInterest(void *scene, Vec *v);
 void ItemObjectManager_Update(void);
 #ifdef __MWERKS__
 void VfxSlotMgr_Update(Vec a, Vec b);
@@ -76,31 +49,26 @@ static inline void VfxSlotMgr_Update_ByValue(Vec a, Vec b) { VfxSlotMgr_Update(&
 #endif
 void WeatherSystem_OnFinish(int flag);
 void Tachometer_RenderDigits(void);
-void TransitionEffect_Tick(void *fx);
-void CoinJumpFlasher_SetArmed(void *car, int armed);
-int GetKartSlotCharId(int slot);
-void CObj_SetMode(void *scene, int v);
+#include "game/TransitionEffect.h"
 void Jyugemu_Flag_SetKartDriver(void *flag, void *render);
-void RankLog_SetRaceResult(void *stats, int display, int pos, int time);
+void RankLog_SetRaceResult(clRankLog *stats, int display, int pos, int time);
 void WeatherSystem_OnFinalLap(void);
-void LapBannerScene_TriggerBannerAnim(void *banner);
 void WeatherSystem_OnLap(void);
-void TitleTracker_ResetPerRound(void *stats, int display, int lap);
-void clItemBoxManager_Update(void *mgr);
+void TitleTracker_ResetPerRound(clRankLog *stats, int display, int lap);
 void CoinSystem_TimedUpdate(void);
 }
 
-static inline void *TitleStats(void)
+static inline clRankLog *TitleStats(void)
 {
     return SINGLETON_INSTANCE(g_rankLog);
 }
 
-static inline void *Transition(void)
+static inline struct clScreenEffect *Transition(void)
 {
     return SINGLETON_INSTANCE(g_screenEffect);
 }
 
-static inline void *ItemBoxMgr(void)
+static inline clItemBoxManager *ItemBoxMgr(void)
 {
     return SINGLETON_INSTANCE(g_itemBoxManager);
 }
@@ -115,65 +83,28 @@ struct TaBookend { Vec eye, target; };
 extern "C" {
 struct TaRecord { int character; const char *name; int score; float time; };
 extern Vec g_taCamEye, g_taCamInterest;
-extern ::ItemSelectChildSprite *g_taSound;
-#ifdef __MWERKS__
-extern void *g_taPathManager;
-extern class clCarObject *g_taGhostCar;
-#else /* this namespace sees them with another type: views of the same objects */
-static void * &g_taPathManager = *(void * *)&::g_taPathManager;
-static class clCarObject * &g_taGhostCar = *(class clCarObject * *)&::g_taGhostCar;
-#endif
-#ifdef __MWERKS__
-extern void *g_raceCamera;
-#else /* this namespace sees g_raceCamera with another type: a view of the same object */
-static void * &g_raceCamera = *(void * *)&::g_raceCamera;
-#endif
-#ifdef __MWERKS__
+extern ItemSelectChildSprite *g_taSound;
+extern PathManager *g_taPathManager;
+extern clCarObject *g_taGhostCar;
+extern clShadow *g_raceCamera;
 extern TaGhostFrame *g_taGhostCursor;
-#else /* this namespace sees g_taGhostCursor with another type: a view of the same object */
-static TaGhostFrame * &g_taGhostCursor = *(TaGhostFrame * *)&::g_taGhostCursor;
-#endif
-#ifdef __MWERKS__
-extern unsigned int g_taGhostFrameCount, g_taGhostFrame;
-#else /* this namespace sees them with another type: views of the same objects */
-static unsigned int &g_taGhostFrameCount = *(unsigned int *)&::g_taGhostFrameCount;
-static unsigned int &g_taGhostFrame = *(unsigned int *)&::g_taGhostFrame;
-#endif
+extern unsigned long g_taGhostFrameCount;
+extern int g_taGhostFrame;
 extern int g_taGhostHandle, g_taGhostItemUses, g_taBoostItemsLeft, g_taItemUseCooldown, g_taKartSlot;
 extern unsigned char g_taGhostEnabled, g_taFirstFrameDone, g_taAutoAccel;
-#ifdef __MWERKS__
-extern unsigned int g_taIdleSinceHi, g_taIdleSinceLo;
-#else /* this namespace sees them with another type: views of the same objects */
-static unsigned int &g_taIdleSinceHi = *(unsigned int *)&::g_taIdleSinceHi;
-static unsigned int &g_taIdleSinceLo = *(unsigned int *)&::g_taIdleSinceLo;
-#endif
-extern int g_longRoundFlag, g_reverseRoundFlag;
+extern unsigned long g_taIdleSinceHi, g_taIdleSinceLo;
 extern float g_taFinishTime;
 int __ptmf_test(const void *);
-int KartMovement_GetCurrentItemId(::KartDriver *);
-unsigned char Input_IsItemButtonPressed(int buttons);
-unsigned char RenderObj_UseItem(::KartDriver *, int, int);
-void RankLog_OnPlayerVictory(void *, int, int);
-#ifdef __MWERKS__
-void KartMovement_EquipItem(::KartDriver *, int);
-#else /* this namespace declares KartMovement_EquipItem with other types: a view of the same object */
-static inline void KartMovement_EquipItem(::KartDriver * a0, int a1) { ((void (*)(::KartDriver *, int))&::KartMovement_EquipItem)(a0, a1); }
-#endif
-void ItemEffectBus_ClearMask(void *, unsigned long long);
-void ItemEffectBus_OrMask(void *, unsigned long long);
-void *StrPcb_GetInstance(void);
-void StrPcb_SetStatusBits(void *, int, int);
-void StrPcb_ClearStatusBits(void *, int);
+int KartMovement_GetCurrentItemId(KartDriver *);
+unsigned char RenderObj_UseItem(KartDriver *, int, int);
+void RankLog_OnPlayerVictory(clRankLog *, int, int);
 TaBookend *TaMode_GetDemoCameraBookend(void);
 void Vec3_Subtract(const Vec *, const Vec *, Vec *);
 void Vec3_Normalize(const Vec *, Vec *);
-void CObj_LoadIntoGX(void *, Vec *);
-void CObj_ApplyViewport(void *, Vec *);
-void SceneRender_SetViewportRect(void *, float, float, float, float, float, float);
 int TaRecord_InsertResult(PlayerData *, int, int, int, int, float);
 
 void PlayStats_IncTaBestRecord(void);
-void TitleStats_CaptureRoundContext(void *, int, float);
+void TitleStats_CaptureRoundContext(clRankLog *, int, float);
 void TitleStats_FinalizeRace_PlayCountThenTitle(void *);
 }
 #endif

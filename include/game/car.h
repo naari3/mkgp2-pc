@@ -12,8 +12,10 @@ struct KartDriver;
 extern "C" {
 #endif
 
-void CarObject_FrameUpdate(void *, int);
-void CarObject_Init(struct CICar*,int,int,int,int,unsigned char,int,int,unsigned char,float,float,float);
+struct clCarObject;
+float KartItem_GetMaxSpeedWithBonus(struct clCarObject *self);
+/* The kart constructor (clCarObject::clCarObject), parameters in its order. */
+void CarObject_Init(struct CICar*,int,int,float,float,float,int,int,unsigned char,int,int,unsigned char);
 
 #ifdef __cplusplus
 }

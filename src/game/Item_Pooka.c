@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/JointByName.h"
 #include "game/types/DrawEffect.h"
 #include "game/ItemObjectManager.h"
 #include "game/Item.h"
@@ -13,22 +14,24 @@
 #include "game/ItemTracker.h"
 #include "game/clGame.h"
 
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int enabled);
-extern void SpriteSlot_SetAnimFrameAndApplyScale(void *slot, int frame, float scale);
-extern void SpriteSlot_SetScale(void *slot, float scale);
+struct SpriteSlot;
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int enabled);
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float scale);
+extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float scale);
 #include "game/ItemAlias.h"
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
+static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
+#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
 
 
 
 static inline void Item_GrowScale(ItemObject *self, ItemWorkCommon *sub, float *k)
 {
-    sub->u14.f += 0.3f;
-    if (5.0f < sub->u14.f) {
-        sub->u14.f = 5.0f;
+    sub->u14.size += 0.3f;
+    if (5.0f < sub->u14.size) {
+        sub->u14.size = 5.0f;
     }
     *k = 0.9f * *k + 0.1f;
-    self->scale = *k * sub->u14.f;
+    self->scale = *k * sub->u14.size;
 }
 
 static inline void Item_CheckOpenAnim(ItemObject *self)
@@ -47,7 +50,7 @@ static void Item_Pooka_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
         self->sprite.castShadow = 0;
         Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
         sub->timers[0] = 30;
-        sub->u18.f = self->scale / sub->u14.f;
+        sub->u18.scaleRatio = self->scale / sub->u14.size;
         self->step++;
     case ITEM_STEP_RUN:
         break;
@@ -58,7 +61,7 @@ static void Item_Pooka_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
         self->step = 0;
         return;
     }
-    Item_GrowScale(self, sub, &sub->u18.f);
+    Item_GrowScale(self, sub, &sub->u18.scaleRatio);
     Item_CheckOpenAnim(self);
 }
 
@@ -68,13 +71,13 @@ static void Item_Pooka_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_SETUP:
         GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
         self->sprite.castShadow = 0;
-        sub->u18.f = 0.0f;
+        sub->u18.tether = 0.0f;
         sub->u1C.scaleRatio = self->scale;
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
-    if (Item_AdvanceTetherToJoint13(sub->u1C.scaleRatio, 0.087266445f, 0.087266445f, self, &sub->u18.f)) {
+    if (Item_AdvanceTetherToJoint13(sub->u1C.scaleRatio, 0.087266445f, 0.087266445f, self, &sub->u18.tether)) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
         self->step = 0;
@@ -90,7 +93,7 @@ static void Item_Pooka_TickFallFade(ItemObject *self, ItemWorkCommon *sub, Vec *
     switch (self->step) {
     case ITEM_STEP_SETUP:
         *g1 = self->position;
-        ItemObject_GetGroundTypeAt(g1, &sub->u18.f, 0);
+        ItemObject_GetGroundTypeAt(g1, &sub->u18.groundY, 0);
         if (self->mode != 5) {
             sub->timers[0] = 10;
         } else {
@@ -99,7 +102,7 @@ static void Item_Pooka_TickFallFade(ItemObject *self, ItemWorkCommon *sub, Vec *
         if (self->mode == 5) {
             self->velocity.y = 0.0f;
         }
-        sub->u1C.scaleRatio = self->scale / sub->u14.f;
+        sub->u1C.scaleRatio = self->scale / sub->u14.size;
         self->step++;
     case ITEM_STEP_RUN:
         break;
@@ -119,8 +122,8 @@ static void Item_Pooka_TickFallFade(ItemObject *self, ItemWorkCommon *sub, Vec *
     if (sub->u00.directHit != 0) {
         *g2 = self->position;
         if (ItemObject_GetGroundTypeAt(g2, &gy, 0)) {
-            self->position.y = self->position.y + (gy - sub->u18.f);
-            sub->u18.f = gy;
+            self->position.y = self->position.y + (gy - sub->u18.groundY);
+            sub->u18.groundY = gy;
         }
     }
     Item_GrowScale(self, sub, &sub->u1C.scaleRatio);
@@ -129,8 +132,6 @@ static void Item_Pooka_TickFallFade(ItemObject *self, ItemWorkCommon *sub, Vec *
 void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec g;
-    Vec apPos;
-    Vec apVel;
     int hit;
 
     switch (self->step) {
@@ -185,9 +186,9 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
             SpriteSlot_SetScale(&self->sprite, 2.0f);
             g = self->position;
-            ItemObject_GetGroundTypeAt(&g, &sub->u18.f, 0);
-            sub->u18.f = self->position.y - sub->u18.f;
-            sub->u1C.scaleRatio = self->scale / sub->u14.f;
+            ItemObject_GetGroundTypeAt(&g, &sub->u18.groundY, 0);
+            sub->u18.groundY = self->position.y - sub->u18.groundY;
+            sub->u1C.scaleRatio = self->scale / sub->u14.size;
             sub->timers[0] = 300;
             sub->timers[1] = 0;
             self->subStep++;
@@ -202,14 +203,14 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             Item_AccelClampVelocity(self, g_ccClass == CCCLASS_50 ? 12.0f : 17.0f,
                                     g_ccClass == CCCLASS_50 ? 1.0f : 2.0f);
             RaceVoice_OnItemMove(&self->position);
-            sub->u14.f += 0.3f;
-            if (5.0f < sub->u14.f) {
-                sub->u14.f = 5.0f;
+            sub->u14.size += 0.3f;
+            if (5.0f < sub->u14.size) {
+                sub->u14.size = 5.0f;
             }
             break;
         }
         sub->u1C.scaleRatio = 0.9f * sub->u1C.scaleRatio + 0.1f;
-        self->scale = sub->u1C.scaleRatio * sub->u14.f;
+        self->scale = sub->u1C.scaleRatio * sub->u14.size;
         hit = ItemCollision_Check(self);
         switch (hit) {
         case 1:
@@ -243,9 +244,7 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             return;
         case 3:
             RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
-            apVel = self->velocity;
-            apPos = self->position;
-            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), &apPos, &apVel);
+            Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
             self->rotation.y = Vec3_ToYaw(&self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
             sub->timers[1] = 5;
@@ -281,7 +280,7 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             self->mode = 7;
             return;
         }
-        if (!Item_AdvanceProjectileSimple(2.0f * self->scale + 7.0f, 1.0f, self, &sub->u18.f) &&
+        if (!Item_AdvanceProjectileSimple(2.0f * self->scale + 7.0f, 1.0f, self, &sub->u18.height) &&
             self->subStep == 2) {
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
@@ -302,16 +301,13 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
 }
 
 
-extern void SpriteSlot_InitNonLoop(void *slot, int animId);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
 extern void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
-extern void Effect_FourSpark_Res65_68_Update(void *e);
-extern DrawEffect *DrawEffect_SpawnDirect(void (*cb)(void *));
-extern void JointByName_GetWorldPosition(void *out, void *slot, const char *name);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SpriteSlot_SetTransform(void *slot, float *pos, float *rot, float scale);
-extern void SpriteSlot_SetJointScaleByName(void *slot, const char *name, float x, float y, float z);
+extern void Effect_FourSpark_Res65_68_Update(struct DrawEffect *);
+#include "game/DrawEffectSpawn.h"
+#include "game/SoundMgr_SE.h"
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, float *pos, float *rot, float scale);
+extern void SpriteSlot_SetJointScaleByName(struct SpriteSlot *slot, const char *name, float x, float y, float z);
 
 void Item_Tick_Pooka(ItemObject *self)
 {
@@ -331,7 +327,7 @@ void Item_Tick_Pooka(ItemObject *self)
         SpriteSlot_InitNonLoop(&self->sprite, 0x71);
         self->hitPriority = 2;
         self->hitState = 0;
-        sub->u14.f = 1.0f;
+        sub->u14.size = 1.0f;
         self->state = ITEM_STATE_ACTIVE;
         self->step = 0;
     case ITEM_STATE_ACTIVE:
@@ -343,7 +339,7 @@ void Item_Tick_Pooka(ItemObject *self)
             switch (self->step) {
             case ITEM_STEP_SETUP:
                 Item_PrepareHitRebound(self, &sub->vel, &sub->anchor, &sub->timers[0]);
-                sub->u18.f = self->scale / sub->u14.f;
+                sub->u18.scaleRatio = self->scale / sub->u14.size;
                 self->step++;
             case ITEM_STEP_RUN:
                 break;
@@ -362,8 +358,7 @@ void Item_Tick_Pooka(ItemObject *self)
                         e->scale = self->scale;
                         e->driver = sub->target;
                     }
-                    snd = self->position;
-                    SoundMgr_PlaySE_Positional(0xBB, &snd, 0);
+                    SoundMgr_PlaySE_Positional(0xBB, self->position, 0);
                     self->sprite.animated = 0;
                     self->state = ITEM_STATE_DONE;
                     self->step = 0;
@@ -375,7 +370,7 @@ void Item_Tick_Pooka(ItemObject *self)
             Vec3_AddNormalizedXZ(self, &sub->vel, &c);
             Mtx44_GetTranslation_RowMajor(&t, KartDriver_GetKartRootMtx(sub->target));
             Vec3_Add_DestFirst(&self->position, &t, &sub->vel);
-            Item_GrowScale(self, sub, &sub->u18.f);
+            Item_GrowScale(self, sub, &sub->u18.scaleRatio);
             break;
         case 3:
             Item_Pooka_TetherToKart(self, sub);
@@ -391,8 +386,7 @@ void Item_Tick_Pooka(ItemObject *self)
                     e->scale = self->scale;
                     e->driver = sub->target;
                 }
-                snd = self->position;
-                SoundMgr_PlaySE_Positional(0xBB, &snd, 0);
+                SoundMgr_PlaySE_Positional(0xBB, self->position, 0);
                 self->sprite.animated = 0;
                 self->state = ITEM_STATE_DONE;
                 self->step = 0;
@@ -404,7 +398,6 @@ void Item_Tick_Pooka(ItemObject *self)
         case 7:
             {
                 DrawEffect *e;
-                Vec snd;
 
                 e = DrawEffect_SpawnDirect(Effect_FourSpark_Res65_68_Update);
                 if (e != 0) {
@@ -412,8 +405,7 @@ void Item_Tick_Pooka(ItemObject *self)
                     e->scale = self->scale;
                     e->driver = sub->target;
                 }
-                snd = self->position;
-                SoundMgr_PlaySE_Positional(0xBB, &snd, 0);
+                SoundMgr_PlaySE_Positional(0xBB, self->position, 0);
                 self->sprite.animated = 0;
                 self->state = ITEM_STATE_DONE;
                 self->step = 0;
@@ -436,7 +428,7 @@ void Item_Tick_Pooka(ItemObject *self)
     rot = self->rotation;
     pos = self->position;
     SpriteSlot_SetTransform(&self->sprite, (float *)&pos, (float *)&rot, self->scale);
-    s = 1.0f / sub->u14.f;
+    s = 1.0f / sub->u14.size;
     SpriteSlot_SetJointScaleByName(&self->sprite, "item_left_reg_chn2_joint", s, s, s);
     SpriteSlot_SetJointScaleByName(&self->sprite, "item_light_reg_chn3_joint", s, s, s);
     SpriteSlot_SetJointScaleByName(&self->sprite, "item_tail_chn1_joint", s, s, s);

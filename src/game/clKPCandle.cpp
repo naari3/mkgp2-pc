@@ -11,10 +11,10 @@
 
 extern "C" {
 void __assert(char *, int, char *);
-unsigned char Cull_SphereVisible(Vec3f *, float);
-void Object_SetJObjPositionVec(void *, Vec3f *);
-void Object_RenderJObjTree(void *, int);
-void clNormal3D_Exec(void *);
+#include "game/Cull_SphereInFrustum.h"
+void Object_SetJObjPositionVec(struct clNormal3D *, Vec3f *);
+void Object_RenderJObjTree(struct clNormal3D *, int);
+void clNormal3D_Exec(struct clNormal3D *);
 void DebugPrintf(const char *, ...);
 HSD_JObj *Archive_GetRootJObj(clNormal3D *);
 void HSD_JObjClearFlagsAll(HSD_JObj *, int);
@@ -40,8 +40,8 @@ clKPCandle::clKPCandle(HSD_JObj *src) {
     if (model == 0) {
         return;
     }
-    HSD_JObjClearFlagsAll(Archive_GetRootJObj(model), 0xE00);
-    HSD_JObjSetFlagsAll(Archive_GetRootJObj(model), 0x400);
+    HSD_JObjClearFlagsAll(Archive_GetRootJObj(model), JOBJ_BILLBOARD_MASK);
+    HSD_JObjSetFlagsAll(Archive_GetRootJObj(model), JOBJ_VBILLBOARD);
     clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
     Object_SetJObjScaleXYZ(model, 1.5f, 1.5f, 1.5f);
     chain = src == 0 ? 0 : src->child;

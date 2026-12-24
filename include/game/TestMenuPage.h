@@ -13,9 +13,10 @@ typedef clInputInterface InputPlayer;
 extern "C" {
 /* Shared test-menu string pool in .rodata. */
 extern char lbl_8030E598[];
+struct InputManager;
 struct InputManager *GetInputManager(void);
-InputPlayer *InputMgr_GetPlayer(void *, int);
-void DrawText(void *ctx, int x, int y, int color, float scale, const char *fmt, ...);
+#include "game/InputMgr.h"
+#include "game/DisplayContext.h"
 }
 
 /* Draws a menu table; entry `sel` blinks. */

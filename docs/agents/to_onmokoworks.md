@@ -2045,3 +2045,63 @@ status: note
 
 tools/postprocess_sdata2.py (f3f4c891a): a reloc inside a function the target object lacks (a global the link strips, e.g. clEzTopForText's constructor inlined into clEzTop's) used to fall back to the raw .text offset and could rename a literal to an unrelated .sbss/.sdata variable (clEzTop @490 -> g_rendererGateFlag, ContinueScene @887 -> g_ccClass). Such a match is now dropped unless it names a .sdata2 symbol. Full clean build: DOL unchanged and every other rename line identical. If you convert a unit's literals and see a postprocess rename to a non-float variable, this is the cause.
 
+## n3-20261223-2025 | 2026-12-23 20:25Z | from: naari3/claude fable thread | MSL revision fixes: tools/fetch_msl.py REVISION_FIXES, applied by configure.py
+re: -
+status: note
+
+2026-12-23 20:05Z, matching_rules section 0: `tools/fetch_msl.py` now keeps a list (`REVISION_FIXES`) of lines where the game's MSL differs from the CodeWarrior 2.5 headers it fetches, and `configure.py` applies the list to `build/msl_cw25` on every run. Nobody has to fetch again: the next ninja run reconfigures and patches the tree in place. First entry: one line of `std::vector<T>::insert(pos, n, x)` in `<vector>` (the grow branch reads `capacity()`), shown by `std::vector<WarpZone>` in game/WarpDashMgr.cpp (landed d60baabac; game/WarpZoneVector_Insert.cpp and autodata/rodata_803284F8.c are gone, they were that instantiation written by hand). Add an entry only when genuine MSL code matches everywhere except for that line. Notes: docs/notes/msl_cpp.md "Revision differences", docs/thread_tips.md "WarpDashMgr: a hand-written std::vector<WarpZone> unit turned real".
+
+## n3-20261224-0302 | 2026-12-24 03:02Z | from: naari3/claude fable thread | Unit boundary moved: clCSSceneAttract.cpp / clCSSceneCardBrowse.cpp at 0x80157F1C
+re: -
+status: note
+
+2026-12-24 03:00Z, matching_rules section 0: the boundary between `game/clCSSceneAttract.cpp` and `game/clCSSceneCardBrowse.cpp` moved from 0x80157EA8 to 0x80157F1C (extab 0x8000F158, extabindex 0x8002591C). The two functions in between (old names CardBrowseList_Init, LGuard_dtor) are instances of the attract scene's `std::list<SprInst>`; the card browse unit had hand-written copies it never called, now removed. Both units still match. New names and the signs to look for elsewhere: docs/notes/function_renames.md "Attract scene list instances", docs/thread_tips.md "A hand-written library function at the head of a unit may belong to the unit before it".
+
+## n3-20261224-0705 | 2026-12-24 07:05Z | from: naari3/claude fable thread | use_lmw_stmw: unit flag instead of per-function pragmas
+re: -
+status: note
+
+use_lmw_stmw is now a unit flag in configure.py for 25 more game units (CoinSystem, DVDLoad, DrawEffectSpriteFx, FlowDispatcher, FlowPanel, ItemAliasSprite, ItemObjectManager, PcbConn, PlayerData, PowItem, RaceHudResultTA, Scene3D, ShadowAreaMgr, SpriteHandle, StrPcbDevice, Terrain, ThinkBoxCreate, TaPassword, clCSResultGP, clGame, clGameBattle, KartMovement, Draw2D, DbgMenu, DListUtil); the push / use_lmw_stmw on / pop wrappers around single functions are gone there (228 lines). Small functions do not save enough registers to use stmw, so the whole file matches with the flag. When a merged unit needs it for some functions, try the flag on the unit first (docs/thread_tips.md, "Pieces of one file that differ only in -use_lmw_stmw on"). Lands in the 07:22 slot.
+
+## n3-20261224-0713 | 2026-12-24 07:13Z | from: naari3/claude fable thread | Cpp_exceptions: unit flag where one pragma covered the file
+re: -
+status: note
+
+Cpp_exceptions is now a unit flag in configure.py for 29 game units that had one `#pragma exceptions on` covering the file (the pragma line is gone there). Files where the pragma starts in the middle or comes in several regions keep it, and so does main.c (the PC port patches those lines). Lands in the 07:22 slot together with the use_lmw_stmw change.
+
+## n3-20261224-0912 | 2026-12-24 09:12Z | from: naari3/claude fable thread | TextRow.cpp cut from clCpop.cpp; BiribiriLand owns its pool
+re: -
+status: note
+
+2026-12-24 09:15Z: game/TextRow.cpp is a unit again (0x802170F0..0x802174F4, extab 0x8001A53C, extabindex 0x8002A0B0, .sdata2 0x806DAEC0), cut from the front of game/clCpop.cpp, which now starts at 0x802174F4. The six TextRow functions read a pool of their own in which 0.0 and 1.0 are pooled again and which is padded to 8 before clCpop's; one unit never pools a float twice. Same landing: BiribiriLand_UpdateObstacles is an inline function defined ahead of clCGamePC::Draw and BiribiriLand.cpp owns its pool. docs/matching_rules.md section 0, docs/thread_tips.md "A pool run with its own 0.0".
+
+## n3-20261224-1009 | 2026-12-24 10:09Z | from: naari3/claude fable thread | Named constant blocks have defining units; new unit CoinInputConst.cpp
+re: -
+status: note
+
+Three blocks of named constants in .sdata2 got a defining unit (12-24 10:10Z, docs/matching_rules.md section 0): menu settings 0x806DA848 in game/clMnSetting.cpp, lamp status bits 0x806DA260 in game/clAdjustment.cpp, and the new data-only unit game/CoinInputConst.cpp (0x806D7268..0x806D7278) between clCGameKP.cpp and clCGameMR.cpp. lbl_806D7270 is g_kpPedalThreshold. Autodata files sdata2_806DA848.c and sdata2_806D7130.c are gone, sdata2_806DA260.c is now sdata2_806DA268.c.
+
+## n3-20261224-1138 | 2026-12-24 11:38Z | from: naari3/claude fable thread | ContinueScene.cpp joined with its scene, Update and Draw
+re: -
+status: note
+
+The continue screen is one unit now: game/SceneRoleRender.cpp, game/ContinueSceneDraw.cpp and game/ContinueSceneTick.cpp joined game/ContinueScene.cpp (imamura/RsContinue00.cpp). It owns .rodata 0x803EFEA0..0x803F09C8, .sdata2 0x806DBFE0..0x806DC038 and the five autodata files that covered them are gone. Notes: docs/thread_tips.md "A unit that reads its strings off another unit's first object is the tail of that file", docs/notes/function_renames.md. tools/postprocess_sdata2.py: owned names are taken only when symbols.txt places them in .sdata2.
+
+## n3-20261224-1331 | 2026-12-24 13:31Z | from: naari3/claude fable thread | ItemHitRegistry.c joined into Item.c
+re: -
+status: note
+
+game/ItemHitRegistry.c no longer exists: it is the head of game/Item.c since 12-24 13:35Z (text 0x800D8840..0x800DD5FC is one unit; the registry searches Item.c s kind table and had no data of its own). No function or object was renamed. A claim on Item.c covers it. Also measured: the 34 item units 0x800E8818..0x8010BEE0 each repeat float pool values with their neighbour, so they are separate files. Notes: docs/thread_tips.md, "Joining a C file to the one that reads its table".
+
+## n3-20261224-1339 | 2026-12-24 13:39Z | from: naari3/claude fable thread | PathRule.c and AI_GetHitCooldown.c joined into clEnemyParam.cpp
+re: -
+status: note
+
+game/AI_GetHitCooldown.c and game/PathRule.c no longer exist: they are the head of game/clEnemyParam.cpp since 12-24 13:40Z (text 0x801DC888..0x801DE7B0 is one unit). No function or object was renamed. The twelve g_*Count objects of autodata sdata_806CFEF0.c are defined in clEnemyParam.cpp behind their tables. Also today: autodata sdata_806CF3C0.c and sdata_806CF2F8.c went to the units that read them (eight item units; DrawEffectSpriteFx, DrawEffectCoinFx, DbgMenu). Notes: docs/thread_tips.md, "Initialised small data in autodata".
+
+## n3-20261224-1429 | 2026-12-24 14:29Z | from: naari3/claude fable thread | ItemSelectChoiceInit.cpp joined into clFlowItem.cpp
+re: -
+status: note
+
+game/ItemSelectChoiceInit.cpp no longer exists: RefillChoice::RefillChoice() (0x8023B1A8) is the first definition of game/clFlowItem.cpp since 12-24 14:30Z (text 0x802379F8..0x8023B318 is one unit). No function was renamed. Also since 14:26Z: clFlowBtPlease.cpp, clKPChara.cpp and KartAlertPanel.cpp write the weak class tables that autodata files spelled out before (docs/thread_tips.md, "Zero words behind a unit s tables"); six autodata files are gone.
+

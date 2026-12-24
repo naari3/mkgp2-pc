@@ -6,8 +6,7 @@
 #include "game/types/PathCursor.h"
 
 
-extern unsigned char Terrain_GetGroundHeightWithPenetration(Vec3 *pos, float *height,
-                                                            int a, int b, float range);
+#include "game/Terrain.h"
 extern float Vec3_Magnitude(Vec3 *v);
 extern void Vec3_Normalize(Vec3 *src, Vec3 *dst);
 extern float Vec3_Dot(Vec3 *a, Vec3 *b);
@@ -82,7 +81,7 @@ static inline float PathCursor_OffsetDistance(PathCursor *path, int step, float 
 #ifdef __cplusplus
 extern "C" {
 #endif
-extern void *g_courseData;
+extern struct clLineManager *g_courseData;
 #ifdef __cplusplus
 }
 #endif

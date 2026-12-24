@@ -2,7 +2,9 @@
  * .text 0x801C3470..0x801C53A0, .data 0x8049AA58..0x8049ACB0, .rodata 0x8039AA40..0x8039B1F4.
  * The original source was one C++ TU; functions use CSE'd pool bases into the
  * .data/.rodata of this TU, so they have to live together. */
+#include "game/types/KartModelFiles.h"
 #include "game/clFlow.h"
+#include "game/LObjList.h"
 #include "game/GameIds.h"
 #include "game/sprite/Sprite.h"
 #include "game/Rumble.h"
@@ -24,13 +26,13 @@ static const int statAnims[5] = { 5812, 5811, 5810, 5809, 5808 };
 
 extern "C" {
 extern signed char g_charaStatTable[3][13][3];
-void clNormal3D_SetAnimLoop(void*, float, int, float, float, float);
-void *ResolveJointByName(void*, const char*);
+void clNormal3D_SetAnimLoop(struct clNormal3D *, float, int, float, float, float);
+struct HSD_JObj;
+struct HSD_JObj *ResolveJointByName(struct clNormal3D *, const char*);
 
 
-void *GetTextureByIdAndLang(int, int);
-void TexMgr_SetTexture(void*, void*, ...);
-void TexMgr_SetPos(struct TextManager*, float, float);
+const char *GetTextureByIdAndLang(int, int);
+#include "game/TextRenderer_Draw.h"
 int isJapanese();
 }
 /* Declaration order below is load-bearing: it decides the register colouring of the three stat loops. */
@@ -138,11 +140,10 @@ float g_tierCursorPosTable[13][2] = {
 extern "C" {
 struct InputState;
 extern struct InputState *g_pInputState;
-extern int g_characterId;
-extern int g_gameMode;
 extern PlayerData g_playerData;
-extern void *GetInputManager(void);
-extern void InputMgr_GetPlayer(void *mgr, int idx);
+struct InputManager;
+extern struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 extern void SetKartVariant(int v);
 }
 
@@ -150,12 +151,11 @@ extern void SetKartVariant(int v);
 /* 0x801C4EA8: the clFlowChara constructor. */
 extern "C" {
 
-extern void SetSyncTarget(int);
-extern void SetCourseParams(int, int, int, int);
-extern void PreloadResource(int);
-extern int GetCoinMilage(void *playerData);
-extern unsigned char IsCardValid(void);
-extern void TexMgr_Apply(void *self);
+#include "game/clGame.h"
+extern int SetCourseParams(int, int, int, int);
+extern unsigned char PreloadResource(int);
+#include "game/PlayerData.h"
+#include "game/SpriteGroupCreate.h"
 }
 
 #include "game/types/InputState.h"
@@ -183,15 +183,14 @@ extern "C" {
 
 
 void SpriteHandle_DrawAllLayersThunk2();
-void LObjList_ApplyForCObj(void*); 
-void Object_RenderJObjTree(void*,int);
-void* TextRenderer_GetInstance(); void TextRenderer_Draw(void*,TextManager*,int); void SpriteHandle_DrawOnce(void*,int);
+void Object_RenderJObjTree(struct clNormal3D *,int);
+void* TextRenderer_GetInstance(); void TextRenderer_Draw(void*,TextManager*,int); unsigned char SpriteHandle_DrawOnce(void*,int);
 }
 
 /* ------------------------------------------------------------------ */
 /* clFlowChara_Update (0x801C3D48) */
 extern "C" {
-void MemoryManager_TimedFree(void *p);
+#include "game/MemoryManager_Alloc.h"
 }
 #include "game/types/clFlowChara.h"
 #include "game/types/clNormal3D.h"
@@ -199,10 +198,9 @@ void MemoryManager_TimedFree(void *p);
 #include "game/types/Sprite.h"
 #include "game/types/HSD_JObj.h"
 
+#include "game/clRom.h"
 extern "C" {
-extern signed char g_flowHintFade, g_flowHintVariant;
-void* FileLoader_Open(const char*);
-const char** GetKartModelNameEntry(int, int);
+struct KartModelFiles *GetKartModelNameEntry(int, int);
 void PSMTXScale(CharaMatrix*, float, float, float);
 void PSMTXRotRad(CharaMatrix*, int, float);
 void PSMTXTrans(CharaMatrix*, float, float, float);
@@ -216,7 +214,7 @@ int Object_DriveAnimMatrix(clNormal3D*);
 void ObjGroup_SetScale(clCSOrgKartModel*, float, float, float);
 void ObjGroup_SetPos(clCSOrgKartModel*, float, float, float);
 void __assert(const char*, int, const char*);
-void HSD_JObjSetupMatrixSub(HSD_JObj*);
+#include "sysdolphin/baselib/jobj.h"
 }
 static inline int ApplyCharaInput(clFlowChara* self, InputState* input)
 {
@@ -246,7 +244,7 @@ static inline CharaMatrix* CharaJointMatrix(HSD_JObj* joint)
 extern "C" {
 extern void Object_DtorWithGXSync(void *o, int del);
 extern void clRom_PurgeAll(void);
-extern void ReleaseResource(int id);
+extern int ReleaseResource(int id);
 
 
 }
@@ -445,7 +443,7 @@ int clFlowChara::Update()
         if (self->frame >= 15 && self->frame <= 27) {
             int visual = self->frame - 15;
             if (self->variants[self->GetFrameIdxFromVisualIdx(visual)] >= 1)
-                FileLoader_Open(*GetKartModelNameEntry(self->GetFrameIdxFromVisualIdx(visual), 2));
+                FileLoader_Open(GetKartModelNameEntry(self->GetFrameIdxFromVisualIdx(visual), 2)->full);
             else FileLoader_Open(demoModels[visual]);
         }
         if (self->frame == 28) {
@@ -666,7 +664,7 @@ void clFlowChara::Draw() {
         if(stats[1]) SpriteAnim_Draw(stats[1]);
         if(stats[2]) SpriteAnim_Draw(stats[2]);
         if(owner && owner->Ready()) {
-            LObjList_ApplyForCObj(lightList); owner->DebugFlush();
+            lightList->ApplyForCObj(); owner->DebugFlush();
             if(alternateNormals[selection]) Object_RenderJObjTree(alternateNormals[selection],7);
             if(models[selection]) models[selection]->Draw();
             if(normals[selection]) Object_RenderJObjTree(normals[selection],7);
@@ -811,9 +809,8 @@ void clFlowChara::SetupCharacterDisplay(int character) {
     const float *scale = displayScale;
     clNormal3D_SetAnimLoop(this->normals[this->selection], scale[0], 0, 1.0f, scale[0], scale[1]);
     if (this->alternateNormals[this->selection]) {
-        float fullAlpha = 1.0f;
         float initialTime = 0.0f;
-        clNormal3D_SetAnimLoop(this->alternateNormals[this->selection], fullAlpha, 0, fullAlpha, initialTime, initialTime);
+        clNormal3D_SetAnimLoop(this->alternateNormals[this->selection], 1.0f, 0, 1.0f, initialTime, initialTime);
     }
     this->joint = (HSD_JObj *)ResolveJointByName(this->normals[this->selection], "demo_chara_kart_null_joint");
     Sprite_Destroy(this->stats[0], 1);

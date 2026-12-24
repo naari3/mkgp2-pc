@@ -10,9 +10,7 @@ struct ItemSelect;
 extern "C" {
 #endif
 
-void ItemBox_ProcessPickup(void *sel, void *car, int a, unsigned int held, int b, float steer);
 
-void ItemSelect_DrawUIHelperIfActive(void *sel);
 
 
 

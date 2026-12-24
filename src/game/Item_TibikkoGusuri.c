@@ -1,3 +1,4 @@
+#include "game/SoundMgr_SE.h"
 #include "game/voice/RaceVoice.h"
 #include "game/types/DrawEffect.h"
 #include "game/Item.h"
@@ -13,22 +14,20 @@
 #include "game/clGame.h"
 
 #include "game/DrawEffectHitFx.h"
-extern DrawEffect *DrawEffect_SpawnDirect(void *);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SoundMgr_PlaySE_Positional(int id, Vec *pos, int a);
+#include "game/DrawEffectSpawn.h"
 
-extern signed char ItemObject_GetGroundTypeAt(void *, float *outGroundY, int flag);
+#include "game/ItemObjectManager.h"
+static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
+#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
+static inline void Vec3_AddNormalizedXZ_ByValue(ItemObject *self, void *a, Vec b) { Vec3_AddNormalizedXZ(self, a, &b); }
+#define Vec3_AddNormalizedXZ Vec3_AddNormalizedXZ_ByValue
 
 static void Item_TickGroundFade(ItemObject *self, ItemWorkCommon *sub)
 {
-    Vec g;
 
     switch (self->step) {
     case 0:
-        g = self->position;
-        ItemObject_GetGroundTypeAt(&g, &sub->u14.groundY, 0);
+        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         self->step++;
     case 1:
@@ -67,7 +66,6 @@ static void Item_TibikkoGusuri_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec t;
-    Vec dir;
     Vec pos;
     int i;
     float r;
@@ -81,8 +79,7 @@ void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    dir = sub->anchor;
-    Vec3_AddNormalizedXZ(self, &sub->vel, &dir);
+    Vec3_AddNormalizedXZ(self, &sub->vel, sub->anchor);
     Mtx44_GetTranslation_RowMajor(&t, KartDriver_GetKartRootMtx(sub->target));
     Vec3_Add_DestFirst(&self->position, &t, &sub->vel);
     if (sub->timers[0] == 0) {
@@ -104,8 +101,7 @@ void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub)
                 GetSpawnPosition(&e->offset, 0.5f, 1.0f, 1.0f);
                 e->flags[3] = 1;
             }
-            pos = self->position;
-            SoundMgr_PlaySE_Positional(0x87, &pos, 0);
+            SoundMgr_PlaySE_Positional(0x87, self->position, 0);
         }
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
@@ -113,15 +109,13 @@ void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub)
     }
 }
 
-extern signed char ItemObject_GetGroundTypeAt(void *, float *outGroundY, int flag);
 #include "game/ItemAlias.h"
+static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
+#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
 
 void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec wallResult;
-    Vec posCopy;
-    Vec localPos;
-    Vec localVel;
     float range;
     float speedCap;
     int collision;
@@ -132,8 +126,7 @@ void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub)
         ItemTracker_SetTrackPhase(self, 1);
         self->hitState = 1;
         self->sprite.castShadow = 1;
-        posCopy = self->position;
-        ItemObject_GetGroundTypeAt((float *)&posCopy, &sub->u14.groundY, 0);
+        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         sub->timers[0] = 300;
         sub->timers[1] = 0;
@@ -170,10 +163,7 @@ void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub)
     case 3:
         RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
         sub->homing = 0;
-        localVel = self->velocity;
-        localPos = self->position;
-        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
-                                        &localPos, &localVel);
+        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
         self->rotation.y = Vec3_ToYaw(&self->velocity);
         ItemTracker_SetTrackPhase(self, 0);
         sub->timers[1] = 5;
@@ -231,14 +221,11 @@ extern void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
-extern void SpriteSlot_Container_Free(ItemObject *self);
 
 static inline void Item_Explode(ItemObject *self)
 {
     int i;
     DrawEffect *e;
-    Vec snd;
 
     for (i = 0; i < 3; i++) {
         e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
@@ -255,8 +242,7 @@ static inline void Item_Explode(ItemObject *self)
             e->flags[3] = 1;
         }
     }
-    snd = self->position;
-    SoundMgr_PlaySE_Positional(0x87, &snd, 0);
+    SoundMgr_PlaySE_Positional(0x87, self->position, 0);
     self->sprite.animated = 0;
     self->state = ITEM_STATE_DONE;
     self->step = 0;

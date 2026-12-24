@@ -3,16 +3,17 @@ extern "C" unsigned int g_kartSlotLastHitValue[8] = { 0xFFFFFFFF, 0xFFFFFFFF, 0x
 extern "C" unsigned int g_kartSlotHitFace[8] = { 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000000, 0x00000000 };
 struct KartDriver;
 extern "C" {
+#include "game/KartVariantBindings.h"
 #include "game/clGame.h"
 void EnemyFace_Request(KartDriver *variant, int resource, int value);
 int KartSlot_GetHitFaceVariant(KartDriver *variant) {
-    for (int i=0; i<8; ++i) if (GetKartSlotKartVariant(i)==variant) return g_kartSlotHitFace[i];
+    for (int i=0; i<8; ++i) if (RaceSlot_GetDriverPtr(i)==variant) return g_kartSlotHitFace[i];
     return 0;
 }
 void KartSlot_RecordItemHit(KartDriver *variant, int resource, int value) {
     EnemyFace_Request(variant,resource,value);
     for (int i=0; i<8; ++i) {
-        if (GetKartSlotKartVariant(i)==variant) {
+        if (RaceSlot_GetDriverPtr(i)==variant) {
             g_kartSlotLastHitValue[i]=value;
             if (resource==0x93) g_kartSlotHitFace[i]=value-0x8A;
             break;

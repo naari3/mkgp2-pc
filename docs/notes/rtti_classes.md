@@ -130,8 +130,9 @@ again (data order base list, vtable, weak base vtable). New rules:
   static, in-class body, default arguments, locals, `-str` flags). A member
   function nobody calls, defined after the constructor, does: it is
   generated first, puts its literals first, and mwld strips its code and
-  exception table. `clLineManager::PrintLines` is that function, body
-  guessed, marked in the source.
+  exception table. 12-24: that function is SetupLines itself, an ordinary
+  (not `inline`) member defined last; `-inline auto` still inlines every
+  call, and the guessed `PrintLines` is gone.
 - **Exception table order is not function order.** The target has the weak
   base destructor's entry right after the constructor's (where the compiler
   generates an inline destructor the constructor needs) while its code is
@@ -1241,7 +1242,7 @@ the class data only has to come last, which it does. Flags as before plus
   inside it). 0x804EDD50 starts the time-attack result unit: its first
   object `clCSSceneAccoladeTA_data_804EDD50` is the 12-word array that `fn_8021ED1C.cpp` (the
   `.ctors` entry of that unit) fills at start-up.
-- The table `clCSPartsContPlayerBT_Update_rodata_803C53C0` (values of sprite key 0x157A per icon state) is
+- The table `g_contPlayerIconKeyByState` (values of sprite key 0x157A per icon state) is
   defined in the unit; with `-rostr` it lands in front of the two names as
   in the original.
 
@@ -1753,7 +1754,7 @@ CoinParticleManager_Destroy/CoinParticle_Update/CoinParticle_Draw), and the
 scene classes under their real names (`clCamera`, `clACamera` with an inline
 dtor; were CoinScene3D/CoinAnimScene3D). The unit took all of `data_8048E380.c`,
 `sdata_806CF570.c` (tuning floats + 5 RTTI records) and `.sdata2` 806D7128
-("clCGame"; the tail is `sdata2_806D7130.c`, behind the unit). Flags
+("clCGame"; the rest of the pool, to 0x806D7268, is the unit's too since 12-24). Flags
 `-RTTI on -rostr`, non-deferred (as before).
 
 - Target order: `.data` KP base lists, KP vtable, KPCoin base list, KPCoin
@@ -2056,7 +2057,8 @@ destructors, positions, orders, normal and deferred). The source takes
 (a) and (c): inline destructors, the functions in reverse order (Init,
 Destroy, FrameUpdate, Show) under `-inline deferred`, which generates
 ~clFloatCounter right after Destroy. Solved 2026-12-02 without the text
-order entry: the two classes live in `game/types/clFloatCounter.h` and
+order entry: the two classes live in `game/types/clCounters.h` (was
+`clFloatCounter.h`, merged 12-23 with `CLCOUNTERS_INLINE_DTORS`) and
 `game/types/clCounterInterface.h` and the unit is built with `-sym on`, so
 each destructor's .text goes to its header's section after the unit's own
 (b holds with the generation order unchanged). The `(x == 1) + 1` results in Show are written
@@ -2197,6 +2199,10 @@ names; the hand-written FlowMsgPopup.h / MsgPopupCoin.h views are gone.
   late, no BCC/C34) creates the template's name first. `reorder_data.py`
   learned to keep the 16-byte name 8-aligned (4 zero bytes in front, the
   section grows by the same 4 bytes as in the target).
+  Also tried 12-24 15:30Z (lane 2): `virtual ~clMnTaskManager() { KillAll(); }`
+  inline in the header (NamCamFlow's copy is the one linked): clMnPopup's
+  .rodata still ends with the template's name, then clMnTaskManager's,
+  4-aligned with no gap.
 
 ### clFlowCard: Draw merged into clFlowCard.cpp, whole data in the TU (lane 2, landed 2026-12-01)
 
@@ -2327,6 +2333,16 @@ RankingCtorTables_801D286C.h are gone.
   the base lists can point at it. A real inline definition would need our
   mwld to zero-fill dropped weak tables instead of removing them, and the
   records would still come out of a GC/1.3.2 compile.
+  **12-24 (fable thread): done that way.** Our mwld does zero-fill them,
+  and it drops the three records because they are the last objects of the
+  unit's .sdata. The unit declares the three row classes with inline
+  virtuals it never defines (NSMENUUTIL_SPRITENODE_INLINE_DTOR,
+  NSMENUUTIL_STRINGNODE_INLINE, no NSMENUUTIL_FILTERNODE_EXTERN): their
+  Draw functions' literals (640, 480, 255) are not in this unit's pool,
+  so the bodies were not seen here. clMenuNode's Update and Draw are
+  inline too (MENUNODE_WEAK_TABLE): its weak table is the five zero words
+  at 0x8049B5B0, and the unit's .data ends at 0x8049B5C8. Both autodata
+  files and their force_active entries are gone.
 - Kept as before: the clPlayerPlate argument computation in the
   clFlowBtPlease constructor (fakematch: the screen nibble is read through
   an integer address); the list stays the hand-written DoublyLinkedList
@@ -2382,7 +2398,9 @@ compiler emits all six tables, base lists, RTTI records and names.
   with clDamageAction first); the target has the derived classes in the
   opposite order and, in `.data`, clDamageAction's table between Tornado
   and clDamage. Same stack-order effect as clIntCounter.
-- `autodata/data_803F776C.c` (the zero tail + KartItem_FlushRender's image
+- (12-24: `autodata/data_803F776C.c` is gone; the zero bytes are padding
+  in front of KartItemRender.cpp's 32-aligned image.) Earlier note:
+  `autodata/data_803F776C.c` (the zero tail + KartItem_FlushRender's image
   descriptor) starts on a 4-byte boundary: added to `DATA_ALIGN4_TUS`.
 - Layouts (2026-12-03, lane 1): the Init bodies and the arming helpers
   (BossGrab, the TryArm functions, ExplosionTumble_Init, TornadoLift,

@@ -1,10 +1,14 @@
 #ifndef GAME_SCENE_80164614_PRIVATE_H
 #define GAME_SCENE_80164614_PRIVATE_H
 #include "game/types/PlayerData.h"
+#include "game/clGameMain.h"
+#include "game/clEnemyParam.h"
+#include "game/LakituStart.h"
+#include "game/RaceContext.h"
+#include "game/Scene3D.h"
 #include "game/Scene_80163EF4Private.h"
 struct HSD_LObj;
 #include "game/types/CourseEnvironment.h"
-#include "game/types/CarObject.h"
 #include "game/types/PathManager.h"
 #include "game/types/clCamera.h"
 #include "game/types/LakituStart.h"
@@ -32,7 +36,6 @@ extern unsigned int *HSD_RandSeedPtr;
 extern int g_gameMode, g_ccClass, g_cupId, g_longRoundFlag, g_courseVariantIdx, g_roundIndex, g_reverseRoundFlag;
 extern unsigned char g_roundItemChoices[3], g_isCommHost;
 extern int __OSCurrHeap, g_itemChoiceMode, g_spawnedKartCount, g_vsPeerLap, g_kartStartSlot, g_sceneTransitionTimer;
-extern void *g_objCollChecker;
 extern PlayerData g_playerData;
 extern RaceLimits163 DEMO[8][6];
 extern float g_currentLapTime, g_lapBonusTimeDelta;
@@ -43,10 +46,10 @@ void ReplayRandCursor_Reset(REG_ARGS1(void *)); /* the callee ignores its parame
 void srand(unsigned int);
 void Rand_SetSeedDebug(int);
 unsigned char RandSeedDebug_SetEnable(unsigned char);
-void SetTimerModeEnabled(int);
+#include "game/clGame.h"
 void SetReverseRoundFlag(int);
 void DebugPrintf(const char *, ...);
-void *AllocArray(unsigned long);
+#include "game/MemoryManager_Alloc.h"
 void *memset(void *, int, unsigned long);
 void *memcpy(void *, const void *, unsigned long);
 int DVDOpen(const char *, DVDFile163 *);
@@ -57,39 +60,25 @@ void DVDLoad_RecordOpStart(unsigned int);
 void OSFreeToHeap(int, void *);
 void DVDClose(DVDFile163 *);
 void RaceSlot_ResetAll();
-int VSMode_SeedRandomItemSequence(int, int, int);
-void RaceSlot_InitSlot(int, int, int, int, int);
 void HSD_FObjForceLinearInterp(int);
 void SetLocalPcbRole(int);
 void ItemUse_ResetAllKartUseSlots();
 void RaceScene_ClearPlayerSlotPointers();
-void TransitionEffect_GetOrCreate();
+#include "game/TransitionEffect.h"
 void CourseData_GetOrCreate(int, int, int);
-void *GetCourseDataPtr();
-HSD_LObj *HSD_LObjLoadDesc(void *);
-void RankingTable_Init(void *);
-int GetCourseBgmEntry();
-void SoundDriver_GetOrCreate(int);
+#include "sysdolphin/baselib/lobj.h"
 void CoinSystem_Init(int, int);
-int GetKartStartSlot(int);
-void GetStartPosition(int, float *, int, float *);
 float GetCourseStartYaw();
-void KartItem_SetPlayerName(void *, PlayerData *);
+struct KartDriver;
+void KartItem_SetPlayerName(struct KartDriver *, PlayerData *);
 void SceneFlow_SetPlayDemoActive(unsigned char);
 void *CourseData_GetDefaultPathKey_Safe();
-const char **GetKartModelNameEntry(int, int);
-void Scene3D_GetCameraPos(clCamera *, float *, float *);
-void Scene3D_SetupProjection(clCamera *, float, float);
+struct KartModelFiles *GetKartModelNameEntry(int, int);
 float RaceScene_GetPerspFovyForCup();
-void CObj_UpdatePerspParam(clCamera *, float);
-void LakituStart_SetCountdownHoldFrames(void *, int);
 
 void CourseBgm_Load();
 void PreloadEffectResources(int);
 
 void PreloadItemResources(int);
-void *GetEnemyParam();
-void clEnemyParam_FillItemListIds(void *, int, int, int);
-int *AI_GetItemList(void *, int, int, int, int);
 }
 #endif

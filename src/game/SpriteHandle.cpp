@@ -1,7 +1,10 @@
+#include <list>
 #include <dolphin/gx/GXEnum.h>
 #include "game/types/c_region.h"
 #include "game/clItemBoxManager.h"
-C_REGION_BEGIN
+#define SPRITEHANDLE_OWNER
+#include "game/SpriteHandle.h"
+extern "C" {
 /*
  * Sprite handle TU, 0x8011D890..0x801223E8: texture slot loading
  * (Resource_LoadTexUV, ResEntry_Release, ResourceSlot_Load,
@@ -10,8 +13,6 @@ C_REGION_BEGIN
  * Most of the file is C; the parts that need classes are C++ regions.
  */
 /* ---- texture UV loading ---- */
-#pragma push
-#pragma use_lmw_stmw on
 /* --- owned .data 0x804221C8..0x80422208 (tools/own_data.py) --- */
 /* element type read off the values (all small integers), not from code */
 int g_tlutNameIds[16] = {
@@ -31,7 +32,7 @@ extern int ResourceTable_GetSlotIndex(int id);
 extern int ResourceTable_GetGroupKey(int id);
 extern void ResourceTable_GetOffsetXY(int id, float *x, float *y);
 extern int ResourceTable_GetChainNextId(int id);
-extern TEXDescriptor *TEXGetPaletteEntry(void *palette, unsigned int index);
+#include "game/texPalette.h"
 extern void GXLoadTlut(GXTlutObj *obj, unsigned int name);
 extern void GXLoadTexObj(GXTexObj *obj, int map);
 
@@ -48,7 +49,7 @@ static inline ResourceSlot *FindSlot(int group)
     return 0;
 }
 
-int Resource_LoadTexUV(int id, float *uv, float *uv2)
+unsigned char Resource_LoadTexUV(int id, float *uv, float *uv2)
 {
     float sx, sy;
     float w, h;
@@ -116,11 +117,9 @@ int Resource_LoadTexUV(int id, float *uv, float *uv2)
     }
     return 1;
 }
-#pragma pop
 
 /* ---- resource slots ---- */
 #pragma push
-#pragma use_lmw_stmw on
 /*
  * 0x8011DC20..0x8011DF98: ResourceSlot, a loaded texture palette (TPL) with
  * one GXTexObj per texture, a GXTlutObj per CI texture and the TLUT slot it
@@ -148,8 +147,6 @@ extern void GXInitTexObjLOD(GXTexObj *obj, unsigned int minFilt, unsigned int ma
 
 #include "game/types/ResourceSlot.h"
 
-extern void TEXReleasePalette(TEXPalette **palette);
-extern void TEXLoadPalette_Retry(TEXPalette **palette, const char *path);
 extern TEXPalette *DisplayBuffer_GetByIndex(int index);
 #include "game/MemoryManager_Alloc.h"
 
@@ -163,11 +160,9 @@ extern signed char g_nextTlutName;
 /* SpriteResId_Resolve is an identity inline; ReleaseResource (below) inlines
  * this function into itself's levels and calls the stub out of line where the
  * depth runs out. */
-C_REGION_END
-#pragma cplusplus on
+}
 extern "C" inline int SpriteResId_Resolve(int x) { return x; }
-#pragma cplusplus reset
-C_REGION_BEGIN
+extern "C" {
 
 void ResEntry_Release(ResourceSlot *slot) {
     if (slot->palette && SpriteResId_Resolve(slot->id) < 0x2B00) {
@@ -224,7 +219,6 @@ static void TEXGetGXTexObjFromPaletteCI(TEXPalette *pal, GXTexObj *to, GXTlutObj
  * anywhere in the function give that; what was asserted is not recoverable
  * (docs/thread_tips.md, "Sprite handle TU"). */
 #define RESSLOT_ASSERT(cond) ((void)0)
-#pragma push
 unsigned char ResourceSlot_Load(ResourceSlot *slot, int id) {
     int group;
     int i;
@@ -264,16 +258,15 @@ unsigned char ResourceSlot_Load(ResourceSlot *slot, int id) {
     }
     return 1;
 }
-#pragma pop
 
-void ResourceSlot_Clear(ResourceSlot *slot) {
-    slot->id = -1;
-    slot->group = -1;
-    slot->palette = 0;
-    slot->count = 0;
-    slot->texObjs = 0;
-    slot->tlutObjs = 0;
-    slot->tlutNames = 0;
+ResourceSlot::ResourceSlot() {
+    id = -1;
+    group = -1;
+    palette = 0;
+    count = 0;
+    texObjs = 0;
+    tlutObjs = 0;
+    tlutNames = 0;
 }
 #pragma pop
 
@@ -286,8 +279,7 @@ void ResourceSlot_Clear(ResourceSlot *slot) {
  * levels deep). SpriteHandle_DrawLayer draws every live handle of one type
  * under the frame profiler.
  */
-C_REGION_END
-#pragma cplusplus on
+}
 extern "C" {
 void GXBegin(int type, int vtxfmt, unsigned short nverts);
 void GXClearVtxDesc(void);
@@ -440,7 +432,6 @@ void SpriteHandle::Draw() {
     }
 }
 
-#pragma use_lmw_stmw on
 extern "C" void SpriteHandle_DrawDefault(SpriteHandle *h) {
     int is3D = 0;
     int useColor = 0;
@@ -627,14 +618,10 @@ extern "C" void SpriteHandle_DrawLayer(int type) {
         }
     }
 }
-#ifdef __MWERKS__
-#pragma cplusplus reset
-#endif
 
 #undef POOL_ENTRY
 
 /* ---- handle API ---- */
-#pragma cplusplus on
 /*
  * 0x8011EB1C..0x801223E8: sprite handles (creation, per-handle setters,
  * resource preload and pool GC) and the ResCtrl resource list.
@@ -659,9 +646,7 @@ typedef ResourceSlot ResEntry;
 
 #include "game/types/Vec3.h"
 
-#include "game/types/LNode.h"
 
-#include "game/types/LList.h"
 
 
 #include "game/types/ResCtrl.h"
@@ -686,16 +671,15 @@ void DisplayBuffers_Reset(void);
 #include "game/LUT_Trig.h"
 signed char ResourceTable_GetFlagsByte(int id);
 void ResourceTable_GetScaleXY(int id, float *x, float *y);
-void __destroy_arr(void *, void *, unsigned long, unsigned long);
-extern unsigned int g_spriteLists[];
-void __construct_array(void *, void *, void *, unsigned long, unsigned long);
-void *__register_global_object(void *, void *, void *);
-extern unsigned int g_spriteListsDtorRecord[];
 /* .bss 0x80657228..0x80677C58 is owned by this unit (definition order). */
-unsigned int g_spriteListsDtorRecord[3];
-unsigned int g_spriteLists[0x18];
-unsigned int g_spriteListHolderDtorRecord[3];
-unsigned int g_spriteListHolder[0x30];
+}
+struct SpriteListHolder {
+    std::list<void *> lists[16];
+    ~SpriteListHolder() {}
+};
+std::list<int> g_spriteLists[8];
+SpriteListHolder g_spriteListHolder;
+extern "C" {
 unsigned int g_spriteCachedTexSlots[0x10];
 SavedGXState g_spriteSavedGXState;
 ResEntry g_spriteResSlots[600];
@@ -717,17 +701,6 @@ void SpriteHandle_InitSystem(void);
 int SpriteResId_Resolve(int x);
 void ResCtrl_Clear(ResCtrl *r);
 ResCtrl *ResCtrl_Init(ResCtrl *r);
-void *LListImpArray16_Destroy(void *self, short flag);
-LList *LListImp_Delete(LList *l, short flag);
-struct LIter;
-struct LListImp;
-void LListImp_Erase(LIter *ret, LListImp *l, LIter *it);
-LListImp *LListImp_Init(LListImp *l);
-void LListArray8_Destroy(void);
-LList *LList_Delete(LList *l, short flag);
-LListImp *LList_Init(LListImp *l);
-void LListImp_Reset(LListImp *l);
-void __sinit_SpriteHandle_cpp(void);
 
 
 }
@@ -944,7 +917,6 @@ static inline ResEntry *FindResEntry(int id) {
     return 0;
 }
 
-#pragma use_lmw_stmw on
 extern "C" void SpriteLayer_SetResource(int h, int id) {
     if (h != 0) {
         SpriteHandle *s = &g_SpriteHandlePool[(h - 1) % 500];
@@ -1050,7 +1022,6 @@ extern "C" void SpriteLayer_SetResource(int h, int id) {
         }
     }
 }
-#pragma use_lmw_stmw reset
 
 extern "C" void SpriteHandle_SetCornerAlpha(int h, unsigned char a) {
     if (h != 0) {
@@ -1171,12 +1142,12 @@ extern "C" void SpriteHandle_DrawAllLayersThunk2(void) {
     SpriteHandle_DrawAllLayers();
 }
 
-extern "C" int SpriteHandle_CreateDefault(int a, int b) {
-    return SpriteHandle_CreateEx((ResCtrl *)a, b, 1);
+extern "C" int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer) {
+    return SpriteHandle_CreateEx(ctrl, layer, 1);
 }
 
-extern "C" unsigned char SpriteHandle_DrawOnce(int a, int b) {
-    return SpriteHandle_CreateEx((ResCtrl *)a, b, 0) != 0;
+extern "C" unsigned char SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer) {
+    return SpriteHandle_CreateEx(ctrl, layer, 0) != 0;
 }
 
 inline SpriteNode *SpriteList::Alloc() {
@@ -1214,7 +1185,6 @@ static inline int MakeHandleId(int type, int idx) {
     return type * 500 + idx + 1;
 }
 
-#pragma use_lmw_stmw on
 extern "C" int SpriteHandle_CreateEx(ResCtrl *a, int b, unsigned char c) {
     AccumTimer total(0);
     ScopedTimer timer(0xD);
@@ -1434,7 +1404,6 @@ extern "C" int SpriteHandle_CreateEx(ResCtrl *a, int b, unsigned char c) {
     h->dirty = 0;
     return MakeHandleId(b, index);
 }
-#pragma use_lmw_stmw reset
 
 extern "C" void SpriteHandle_GetResourceSize(int id, float *x, float *y) {
     if (!IsValidResourceId(id)) {
@@ -1475,7 +1444,6 @@ extern "C" void ResEntry_ReleaseAll(void) {
  * PreloadResource (0x80120D80) is the same pattern. Both are ordinary
  * functions that -inline auto expands into themselves.
  */
-#pragma use_lmw_stmw on
 extern "C" int ReleaseResource(int id) {
     int a = SpriteResId_Resolve(id);
     int n = ResourceTable_GetChainNextId(a);
@@ -1524,7 +1492,6 @@ extern "C" unsigned char PreloadResource(int id) {
     }
     return 0;
 }
-#pragma use_lmw_stmw reset
 
 extern "C" void SpriteHandlePool_GC(void) {
     SpriteNode *n = g_spriteList->head;
@@ -1569,14 +1536,12 @@ extern "C" void SpriteHandle_ResetAll(void) {
     g_spriteList->Clear();
 }
 
-#pragma use_lmw_stmw on
 extern "C" void SpriteHandle_InitSystem(void) {
     g_spriteList = new SpriteList(500);
     SpriteHandle_ResetAll();
     g_nextTlutName = 0;
     DisplayBuffers_Reset();
 }
-#pragma use_lmw_stmw reset
 
 void SpriteHandle::UpdateClipFlags() {
     float sx;
@@ -1721,43 +1686,39 @@ extern "C" ResCtrl *ResCtrl_Init(ResCtrl *r) {
     return r;
 }
 
-#include "game/types/LIter.h"
-
-#define SH_LIST_PART 2
-#include "src/game/SpriteHandle_lists.inc"
-#undef SH_LIST_PART
-
-#include "src/game/SpriteHandle_sinit.inc"
-
-extern "C" void *LListImpArray16_Destroy(void *self, short flag) {
-    if (self != 0) {
-        __destroy_arr(self, (void *)LListImp_Delete, 0xC, 0x10);
-        if (flag > 0) {
-            MemoryManager_TimedFree(self);
-        }
-    }
-    return self;
+/* Assumed: the linker dropped the functions that used the two list arrays.
+ * What is left of them in main.dol: the out-of-line erase(iterator) of a
+ * pointer list, list destructors with the range erase expanded in place,
+ * and a static initializer filed behind <list>'s functions (the last
+ * template function generated came from another header, as an insert's
+ * does). docs/thread_tips.md "SpriteHandle.cpp: C++ throughout". */
+void SpriteLists_Add(int k, int v) {
+    g_spriteLists[k].push_back(v);
 }
 
-extern "C" LList *LListImp_Delete(LList *l, short flag) {
-    if (l != 0) {
-        l->~LList();
-        if (flag > 0) {
-            MemoryManager_TimedFree(l);
-        }
-    }
-    return l;
+void SpriteListHolder_Add(int k, void *p) {
+    g_spriteListHolder.lists[k].push_back(p);
 }
 
-#define SH_LIST_PART 3
-#include "src/game/SpriteHandle_lists.inc"
-#undef SH_LIST_PART
+void SpriteListHolder_Remove(int k, void *p) {
+    std::list<void *> &l = g_spriteListHolder.lists[k];
+    for (std::list<void *>::iterator it = l.begin(); it != l.end(); ++it) {
+        if (*it == p) {
+            l.erase(it);
+            break;
+        }
+    }
+}
 
-__declspec(section ".ctors") static void *const __sinit_SpriteHandle_cpp_ref = (void *)__sinit_SpriteHandle_cpp;
-#pragma cplusplus reset
-#ifdef __MWERKS__
-#pragma cplusplus reset
-#endif
+void SpriteLists_Clear(void) {
+    int i;
+    for (i = 0; i < 8; i++) {
+        g_spriteLists[i].clear();
+    }
+    for (i = 0; i < 16; i++) {
+        g_spriteListHolder.lists[i].clear();
+    }
+}
 
 /* SpriteHandle_DrawDefault copies this table of texture coordinates (which
  * corner of the texture each vertex takes, per flip mode). Defined last: its

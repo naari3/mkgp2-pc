@@ -183,20 +183,9 @@ static inline void ReleaseTrailGroup(KartFxState *view)
 
 #include "game/DrawEffectCoinFx.h"
 
-extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
 
-extern signed char SoundMgr_CountActiveSEInstances(int se);
 
-extern void SoundMgr_PlaySE_Positional(int se, Vec pos, int ch);
 
-#ifdef __MWERKS__
-extern void SoundMgr_PlaySE_WithChannel(int se, Vec pos, int ch);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SoundMgr_PlaySE_WithChannel(int, Vec *, int);
-static inline void SoundMgr_PlaySE_WithChannel_ByValue(int se, Vec pos, int ch) { SoundMgr_PlaySE_WithChannel(se, &pos, ch); }
-#define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByValue
-#endif
 
 extern void KartDriver_GetJoint13_WorldPos(Vec *out, void *kart);
 
@@ -243,7 +232,7 @@ static inline unsigned char KartState_IsDamaged(ItemEffectBus *bus)
 #include "game/DrawEffectHitFx.h"
 
 
-extern float KartCharacterParam_GetFxSizeFactor(void *driver);
+extern float KartCharacterParam_GetFxSizeFactor(struct KartDriver *driver);
 
 
 extern int Rand_RangeInt(int lo, int hi);
@@ -326,18 +315,16 @@ static inline void Mtx44_TransformVec3_ByValue(Vec *out, float m[4][4], Vec v) {
 
 static inline int Expired(DrawEffect *effect, float decay)
 {
-    float minimum = 0.0f;
     effect->slot.alpha -= decay;
-    if (effect->slot.alpha < minimum) return 1;
+    if (effect->slot.alpha < 0.0f) return 1;
     return 0;
 }
 
 extern void KartFx_DustStreamerPieceTick(DrawEffect *effect);
 
 static inline int Decay(float *value, float step) {
-    float minimum = 0.0f;
     *value -= step;
-    if (*value < minimum) return 1;
+    if (*value < 0.0f) return 1;
     return 0;
 }
 
@@ -361,13 +348,12 @@ static inline void AdvanceTimers(DrawEffect *effect) {
 
 extern void KartFx_RingExplodeRayTick(DrawEffect *effect);
 
-typedef struct BoostOffsets { Vec entries[11]; } BoostOffsets;
 
-extern float KartCharacterParam_GetBoostFxSizeFactor(void *driver);
+extern float KartCharacterParam_GetBoostFxSizeFactor(struct KartDriver *driver);
 
 extern void DrawEffect_NoopUpdate(DrawEffect *self);
 
-extern int KartCharacterParam_GetIdentityIndex(void *driver);
+extern int KartCharacterParam_GetIdentityIndex(struct KartDriver *driver);
 
 static inline void FreeBoostChildren(DrawEffectLinks *payload) {
     int i;
@@ -409,11 +395,8 @@ static inline unsigned char DriftFlag(ItemEffectBus *state) {
 
 extern float FAbs_FloatAsDouble(float x);
 
-extern void SoundMgr_PlaySE_Positional(int id, Vec pos, int a);
 
-extern void SoundMgr_PlaySE_WithChannel(int sound, Vec position, int channel);
 
-void SoundMgr_StopSE_OrSpecial(int id, int handle);
 
 typedef struct DispatchFlames { unsigned char side[2]; } DispatchFlames;
 
@@ -668,7 +651,8 @@ extern void TireSprite_Queue(void);
 
 
 
-extern float Vec3_DistanceSqrt(const Vec *a, const void *b);
+struct Vec;
+extern float Vec3_DistanceSqrt(const Vec *a, struct Vec *b);
 
 #ifdef __MWERKS__
 extern float Item_ProbeLateralGroundPitch(Vec pos, float yaw, float a, float b);
@@ -768,7 +752,16 @@ static inline void Chain_Link(DrawEffect *cur, DrawEffect *prev)
 
 /* fakematch (permuter): sharing the caller's index keeps it in r29 while
  * the saved output pointer is initialized before the child cursor.
- * natural: a loop-local index with &ends[1] computed in Chain_UpdateEnds. */
+ * natural: a loop-local index with &ends[1] computed in Chain_UpdateEnds.
+ * Tried 12-24: the loop written in EffectItemChainIndicator_Tick with that
+ * function's own `i` (which every other loop there uses) gives the target
+ * except for two swapped instructions in front of the loop: the child cursor
+ * (mr r31, r28) comes before the address of ends[1] (addi r30, r1, 0x9c),
+ * the target has them the other way round. `&ec[1]`, `ec + 1` and a wrapper
+ * computing it make no difference; a `Vec *right` local of the function,
+ * wherever it is declared, costs one instruction and renumbers the
+ * function; a helper with its own index or one helper call per child
+ * renumbers it as well. */
 static inline void Chain_UpdateChildren(DrawEffectLinks *c, const Vec *pos, float matrix[4][4],
                                         Vec ends[2], int *index)
 {
@@ -834,7 +827,6 @@ static inline void SetPosition(void *slot, Vec pos)
 
 extern double atan2(double, double);
 
-typedef struct RingAngles { float value[8]; } RingAngles;
 
 typedef struct RingColor { float value[3]; } RingColor;
 
@@ -884,6 +876,7 @@ void EffectVfx55_HornBlastTrio_Tick(DrawEffect *);
 extern struct clDrawManager *g_drawManager;
 
 #include "game/cLNormal3DWrap.h"
+#include "game/SoundMgr_SE.h"
 
 void EffectVfx_KartChild_SetRotQuatAndRender(VfxSlot *self);
 
@@ -1286,7 +1279,7 @@ void EffectVfx55_HornBlastTrio_Tick(DrawEffect *self)
     switch (self->state) {
     case 0:
         for (i = 0; i < 3; i++) {
-            ext->children[i] = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
+            ext->children[i] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
             self->slot.draw = EffectVfx_KartChildAttached_RenderHook;
             if (ext->children[i] != 0) {
                 switch (i) {
@@ -1380,15 +1373,15 @@ void KartFx_DispatchGroupD_RingBurst(void *owner, KartFxState *payload, void *mo
     switch (kind) {
     case 1: case 2: case 3:
         if (enabled) {
-            RingAngles angles = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-            angles.value[0] = BuildOrientationFromYaw(1.2217302f);
-            angles.value[1] = BuildOrientationFromYaw((-1.2217302f));
-            angles.value[2] = BuildOrientationFromYaw(2.356194f);
-            angles.value[3] = BuildOrientationFromYaw(1.9198618f);
-            angles.value[4] = BuildOrientationFromYaw(2.7052598f);
-            angles.value[5] = BuildOrientationFromYaw(3.92699f);
-            angles.value[6] = BuildOrientationFromYaw(3.5779243f);
-            angles.value[7] = BuildOrientationFromYaw(4.3633223f);
+            float angles[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+            angles[0] = BuildOrientationFromYaw(1.2217302f);
+            angles[1] = BuildOrientationFromYaw((-1.2217302f));
+            angles[2] = BuildOrientationFromYaw(2.356194f);
+            angles[3] = BuildOrientationFromYaw(1.9198618f);
+            angles[4] = BuildOrientationFromYaw(2.7052598f);
+            angles[5] = BuildOrientationFromYaw(3.92699f);
+            angles[6] = BuildOrientationFromYaw(3.5779243f);
+            angles[7] = BuildOrientationFromYaw(4.3633223f);
             {
             RingColor color = { 0.5f, 1.0f, 1.6f };
             RingOrder order = { 1, 1 };
@@ -1405,7 +1398,7 @@ void KartFx_DispatchGroupD_RingBurst(void *owner, KartFxState *payload, void *mo
                 if (effect) {
                     effect->variant = (unsigned char)kind;
                     effect->driver = payload->kart;
-                    effect->param[0] = angles.value[i];
+                    effect->param[0] = angles[i];
                     effect->param[1] = strength;
                     effect->param[2] = color.value[order.value[i]];
                     effect->flags[0] = i >= 2 ? 1 : 0;
@@ -1764,9 +1757,8 @@ void KartFx_DispatchGroupE_StateByte(void *owner, KartFxState *payload,
     }
     if (payload->starCooldown) --payload->starCooldown;
     if (0.1f <= payload->charge) {
-        float limit = 1.0f;
         payload->driftGrowth += 0.05f;
-        if (limit < payload->driftGrowth) payload->driftGrowth = limit;
+        if (1.0f < payload->driftGrowth) payload->driftGrowth = 1.0f;
     } else payload->driftGrowth = 0.0f;
     if (enabled && 0.1f <= payload->charge && !payload->driftCooldown) {
         DrawEffect *effect = DrawEffect_SpawnDirect(EffectVfx9_DriftSpark_Tick);
@@ -1788,9 +1780,8 @@ void KartFx_DispatchGroupE_StateByte(void *owner, KartFxState *payload,
         }
     }
     if (0.5f <= payload->charge) {
-        float limit = 1.0f;
         payload->exhaustGrowth += 0.05f;
-        if (limit < payload->exhaustGrowth) payload->exhaustGrowth = limit;
+        if (1.0f < payload->exhaustGrowth) payload->exhaustGrowth = 1.0f;
     } else {
         payload->exhaustGrowth -= 0.05f;
         if (payload->exhaustGrowth < 0.0) payload->exhaustGrowth = 0.0f;
@@ -1979,7 +1970,7 @@ void EffectItemChainIndicator_Tick(DrawEffect *self)
         if (c->flags[0] == 0) {
             Vec3_Copy(&c->offset, &pos);
             for (i = 0; i < 5; i++) {
-                CHILD(c, i) = (DrawEffect *)DrawEffect_SpawnDirect(EffectItemChainIndicator_Tick);
+                CHILD(c, i) = DrawEffect_SpawnDirect(EffectItemChainIndicator_Tick);
                 if (CHILD(c, i) != 0) {
                     CHILD(c, i)->flags[0] = i + 1;
                     CHILD(c, i)->flags[1] = c->flags[1];
@@ -2704,7 +2695,6 @@ void EffectVfx9_DriftSpark_Tick(DrawEffect *self)
  * One TU: both functions address the shared parameter pool (.rodata
  * 0x80329E20..) through one section anchor (regalloc_patterns 13). */
 
-const Vec g_kartTrailOffset = { 0.0f, 0.0f, 0.0f };
 
 void EffectVfx10_KartTrail_Tick(DrawEffect *self)
 {
@@ -2712,7 +2702,6 @@ void EffectVfx10_KartTrail_Tick(DrawEffect *self)
     float m[4][4];
     float t[4][4];
     Vec slide;
-    Vec off;
     KartFxState *payload;
 
     payload = (KartFxState *)&self->children[0]->target;
@@ -2784,7 +2773,7 @@ void EffectVfx10_KartTrail_Tick(DrawEffect *self)
 
     self->scale = 1.5f * self->param[2];
     if (self->slot.visible) {
-        off = g_kartTrailOffset;
+        Vec off = { 0.0f, 0.0f, 0.0f };
         off.z = -8.0f * self->param[2];
         Matrix4_Copy(m, root);
         Matrix4_Identity(t);
@@ -3674,9 +3663,8 @@ void KartFx_JumpLandPuffPieceTick(DrawEffect *effect) {
     case 1: break;
     }
     if (effect->timers[0] == 0) {
-        float minimum = 0.0f;
         effect->slot.alpha -= 0.015000001f;
-        if (effect->slot.alpha <= minimum) {
+        if (effect->slot.alpha <= 0.0f) {
             DrawEffect_Free(effect);
             return;
         }
@@ -3738,15 +3726,13 @@ void KartFx_Slot5C_TripleStreakTick(DrawEffect *effect) {
     DrawEffectLinks *payload = (DrawEffectLinks *)&effect->target;
     switch (effect->state) {
     case 0: {
-        float zero;
         { int i; for (i = 0; i < 3; ++i) {
             payload->children[i] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
             if (payload->children[i])
                 VfxSlot_BindResourceEx(&payload->children[i]->slot, 0x11, 0);
         } }
-        zero = 0.0f;
-        payload->param[0] = zero;
-        effect->slot.alpha = zero;
+        payload->param[0] = 0.0f;
+        effect->slot.alpha = 0.0f;
         effect->slot.visible = 0;
         payload->timers[0] = 0;
         ++effect->state;
@@ -3764,11 +3750,9 @@ void KartFx_Slot5C_TripleStreakTick(DrawEffect *effect) {
     if (payload->timers[0]) effect->slot.alpha = 1.0f;
     else {
         float current = effect->slot.alpha;
-        float decrement = 0.05f;
-        float minimum = 0.0f;
-        float faded = current - decrement;
+        float faded = current - 0.05f;
         effect->slot.alpha = faded;
-        if (effect->slot.alpha < minimum) effect->slot.alpha = minimum;
+        if (effect->slot.alpha < 0.0f) effect->slot.alpha = 0.0f;
     }
     if (effect->slot.alpha) {
         if (FinalLapCoinJump_CheckActiveForObject(payload->driver)) effect->slot.visible = 0;
@@ -3780,7 +3764,7 @@ void KartFx_Slot5C_TripleStreakTick(DrawEffect *effect) {
     for (childIndex = 0; childIndex < 3; ++childIndex) {
         Vec yaw = { 0.0f, 2.0943947f, 4.1887894f };
         Vec pitch = { -0.17453289f, 0.0f, 0.17453289f };
-        BoostOffsets offsets = { {
+        Vec offsets[11] = {
             { 0.0f, 5.0f, 4.0f },
             { 0.0f, 5.0f, 4.0f },
             { 0.0f, 3.0f, 5.0f },
@@ -3792,11 +3776,11 @@ void KartFx_Slot5C_TripleStreakTick(DrawEffect *effect) {
             { 0.0f, 5.0f, 4.0f },
             { 0.0f, 5.0f, 4.0f },
             { 0.0f, 3.0f, 4.0f }
-        } };
+        };
         Vec offset;
         Vec position;
         float matrix[4][4];
-        Vec3_Copy(&offset, &offsets.entries[KartCharacterParam_GetIdentityIndex(payload->driver)]);
+        Vec3_Copy(&offset, &offsets[KartCharacterParam_GetIdentityIndex(payload->driver)]);
         GetSpawnPosition(&position, 0.0f, 0.0f, offset.z);
         Vec3_Scale(effect->scale, &position, &position);
         Vec2_RotateY(&position, &position,
@@ -3985,9 +3969,8 @@ void KartFx_JumpDustSmokeTick(DrawEffect *effect) {
         break;
     }
     case 2: {
-        float minimum = 0.0f;
         effect->scale -= 0.065f;
-        if (effect->scale < minimum) {
+        if (effect->scale < 0.0f) {
             DrawEffect_Free(effect);
             return;
         }
@@ -4212,8 +4195,7 @@ void KartFx_Slot60_DriftSparkTick(DrawEffect *e) {
                 e->param[0] += 0.2f;
                 if (1.0f < e->param[0]) e->param[0] = 1.0f;
             } else {
-                float minimum = 0.9f;
-                if (DecayTo(&e->param[0], 0.01f, minimum)) e->param[0] = minimum;
+                if (DecayTo(&e->param[0], 0.01f, 0.9f)) e->param[0] = 0.9f;
             }
             if (e->timers[2] == 0 && interrupt) e->timers[0] = 0;
             if (e->timers[0] == 0) ++e->step;
@@ -4404,8 +4386,8 @@ void DrawEffect_Cb_KartWheel_DualSpawn(DrawEffect *self)
         if (d->children[i] != 0) {
             Vec wheel;
             PhaseTable offs;
-            Vec local;
-            Vec local2;
+            Vec shownPos;
+            Vec hiddenPos;
             float k;
             if (i == 0) {
                 Mtx44_GetTranslation_RowMajor(&wheel, KartDriver_GetJointByIdx(d->driver, 2));
@@ -4415,11 +4397,11 @@ void DrawEffect_Cb_KartWheel_DualSpawn(DrawEffect *self)
             offs = g_wheelSpawnPhases;
             k = 0.8f * ((1.0f + sinf(BuildOrientationFromYaw(d->angle + offs.v[i]))) / 2.0f) + 0.2f;
             if (self->slot.visible) {
-                local = wheel;
-                DrawEffect_KartWheel_TripleChildUpdate(d->children[i], &local, 0.9f, self->slot.alpha * k);
+                shownPos = wheel;
+                DrawEffect_KartWheel_TripleChildUpdate(d->children[i], &shownPos, 0.9f, self->slot.alpha * k);
             } else {
-                local2 = wheel;
-                DrawEffect_KartWheel_TripleChildUpdate(d->children[i], &local2, 0.9f, 0.0f);
+                hiddenPos = wheel;
+                DrawEffect_KartWheel_TripleChildUpdate(d->children[i], &hiddenPos, 0.9f, 0.0f);
             }
             d->children[i]->param[0] += 0.007142857f;
             if (1.0f < d->children[i]->param[0]) {
@@ -4440,7 +4422,7 @@ void DrawEffect_Cb_DualBurstSpawner_2x4(DrawEffect *self)
 
     for (side = 0; side < 2; side++) {
         for (i = 0; i < 4; i++) {
-            DrawEffect *e = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_Cb_KartItem_Bind6E_3Phase);
+            DrawEffect *e = DrawEffect_SpawnDirect(DrawEffect_Cb_KartItem_Bind6E_3Phase);
             if (e != 0) {
                 e->variant = (unsigned char)side;
                 e->driver = self->driver;
@@ -4610,7 +4592,7 @@ void DrawEffect_Cb_KartFire_WithSE99(DrawEffect *self)
     case DRAWEFFECT_STATE_SETUP:
         self->children[0] = DrawEffect_SpawnDirect(Effect_TwoChild_Res3C_3D_Init);
         if (self->child != 0) {
-            Effect_TwoChild_Res3C_3D_Init(self->child);
+            Effect_TwoChild_Res3C_3D_Init((DrawEffect *)self->child);
         }
         self->flags[0] = -1;
         self->state++;
@@ -4652,9 +4634,9 @@ void DrawEffect_Cb_KartFire_WithSE99(DrawEffect *self)
         Vec3_Add_DestFirst(&pos, &pos, &d);
         size = KartCharacterParam_GetFxSizeFactor(self->driver);
         if (self->slot.visible) {
-            Effect_TwoChildRotate_FromPhase150(self->child, pos, size, 1.0f);
+            Effect_TwoChildRotate_FromPhase150(self->children[0], pos, size, 1.0f);
         } else {
-            Effect_TwoChildRotate_FromPhase150(self->child, pos, size, 0.0f);
+            Effect_TwoChildRotate_FromPhase150(self->children[0], pos, size, 0.0f);
         }
         Vec3_Copy(&self->pos, &pos);
     }
@@ -4894,7 +4876,7 @@ void DrawEffect_Cb_BurstSpawner_30Frame(DrawEffect *self)
             n = 1;
         }
         for (i = 0; i < n; i++) {
-            DrawEffect *e = (DrawEffect *)DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
+            DrawEffect *e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
             if (e == 0) {
                 continue;
             }
@@ -5191,7 +5173,7 @@ void DrawEffect_Cb_BurstSpawner_Bind6Then4or5(DrawEffect *self)
 
     switch (self->state) {
     case 0:
-        child = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_Cb_KartVfx_Bind6_YawZ);
+        child = DrawEffect_SpawnDirect(DrawEffect_Cb_KartVfx_Bind6_YawZ);
         if (child != 0) {
             child->driver = self->driver;
         }
@@ -5200,7 +5182,7 @@ void DrawEffect_Cb_BurstSpawner_Bind6Then4or5(DrawEffect *self)
     case 1:
         if (self->timers[0] == 0) {
             for (i = 0; i < 2; i++) {
-                child = (DrawEffect *)DrawEffect_SpawnDirect(DrawEffect_Cb_KartVfx_Bind4or5_Variant);
+                child = DrawEffect_SpawnDirect(DrawEffect_Cb_KartVfx_Bind4or5_Variant);
                 if (child != 0) {
                     child->variant = (unsigned char)i;
                     child->driver = self->driver;
@@ -5399,9 +5381,9 @@ void FinalLapCoinJump_Tick(DrawEffect *self)
         self->slot.visible = 1;
     }
     if (self->slot.visible) {
-        CoinJumpFx_UpdateParticleGrid(self->child, self->pos, self->scale, self->slot.alpha);
+        CoinJumpFx_UpdateParticleGrid(self->children[0], self->pos, self->scale, self->slot.alpha);
     } else {
-        CoinJumpFx_UpdateParticleGrid(self->child, self->pos, self->scale, 0.0f);
+        CoinJumpFx_UpdateParticleGrid(self->children[0], self->pos, self->scale, 0.0f);
     }
 }
 

@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemTracker.h"
 #include "game/GameIds.h"
 #include "game/types/ItemObject.h"
 #include "game/types/ItemWorkCommon.h"
@@ -11,11 +12,12 @@ const float kMameBlockCharacterLift[12] = {
 };
 Vec g_mameBlockHeldPos = {0.0f, 1.5f, 0.0f};
 Vec g_mameBlockHeldRot = {0.34906578f, 2.6179934f, 0.0f};
-extern void *KartDriver_GetKartRootMtx(void *);
+struct KartDriver;
+extern void *KartDriver_GetKartRootMtx(struct KartDriver *);
 extern void Mtx44_GetTranslation_RowMajor(Vec *, void *);
 extern void GetSpawnPosition(Vec *, float, float, float);
 extern void *KartDriver_GetJointByIdx(void *, int);
-extern int KartCharacterParam_GetIdentityIndex(void *);
+extern int KartCharacterParam_GetIdentityIndex(struct KartDriver *);
 #ifdef __MWERKS__
 extern void Vec3_Lerp(Vec *, Vec, Vec, float);
 #else
@@ -24,19 +26,18 @@ extern void Vec3_Lerp(Vec *, Vec *, Vec *, float);
 static inline void Vec3_Lerp_ByValue(Vec *a0, Vec a1, Vec a2, float a3) { Vec3_Lerp(a0, &a1, &a2, a3); }
 #define Vec3_Lerp Vec3_Lerp_ByValue
 #endif
-extern int KartItem_QueryEffectStateFromIse(void *);
-extern void KartItem_ApplyEffectToTarget(ItemObject *, void *, int);
-extern short ItemAlias_HitRemapLookup(int);
-extern void *ItemTracker_GetTargetKart(ItemObject *);
-extern void ItemHit_Dispatch(ItemObject *, int, Vec *, void *);
-extern void SoundMgr_PlaySE_Positional(int, Vec, int);
-extern void Effect_KartJoint15_Res7B_Update(DrawEffect *);
-extern DrawEffect *DrawEffect_SpawnDirect(void (*)(DrawEffect *));
+extern int KartItem_QueryEffectStateFromIse(struct KartDriver *);
+extern void KartItem_ApplyEffectToTarget(ItemObject *, struct KartDriver *, int);
+#include "game/ItemAlias.h"
+extern void ItemHit_Dispatch(ItemObject *, int, Vec *, struct KartDriver *);
+extern void Effect_KartJoint15_Res7B_Update(struct DrawEffect *);
+#include "game/DrawEffectSpawn.h"
+#include "game/SoundMgr_SE.h"
 extern void Vec3_Copy(void *dst, void *src);
 extern void Vec3_Subtract_DestFirst(Vec *, Vec *, Vec *);
 extern void Vec3_Add_DestFirst(Vec *, Vec *, Vec *);
 extern void Item_DecayVelocityScalar(ItemObject *, float);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(void *);
+extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *);
 
 extern int Item_AdvanceProjectileSimple(float, float, ItemObject *, float *);
 extern int Item_OrbitAnchorKart(ItemObject *, Vec *, unsigned int, float, float);
@@ -142,21 +143,19 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
             break;
         }
         {
-            float step, limit, value;
+            float step, value;
             value = state->u14.groundY;
             step = 0.2f;
-            limit = 1.0f;
             state->u14.groundY = value + step;
-            if (limit < state->u14.groundY) state->u14.groundY = limit;
+            if (1.0f < state->u14.groundY) state->u14.groundY = 1.0f;
         }
         if (state->timers[0] == 0) state->u1C.gravity += -0.1f;
         {
-            float zero, gravity, lift;
+            float gravity, lift;
             lift = state->u18.lift;
             gravity = state->u1C.gravity;
-            zero = 0.0f;
             state->u18.lift = lift + gravity;
-            if (state->u18.lift <= zero) state->u18.lift = zero;
+            if (state->u18.lift <= 0.0f) state->u18.lift = 0.0f;
         }
         Mtx44_GetTranslation_RowMajor(&joint, KartDriver_GetJointByIdx(state->target, 15));
         joint.y += self->scale + (state->u18.lift + kMameBlockCharacterLift[KartCharacterParam_GetIdentityIndex(state->target)]);
@@ -234,6 +233,18 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
         self->sprite.animated = 1;
     }
 }
+/* How a flying block ended (ItemObject::mode while state is 2): it found a
+ * kart, was knocked away by a hit (hitSource 1), timed out and drops, was
+ * struck by something else and orbits, or bounced off a wall. */
+enum MameBlockEnd {
+    MAMEBLOCK_HIT_KART = 0,
+    MAMEBLOCK_FADE = 1,
+    MAMEBLOCK_KNOCKED = 4,
+    MAMEBLOCK_TIMEOUT = 5,
+    MAMEBLOCK_STRUCK = 6,
+    MAMEBLOCK_WALL = 7
+};
+
 
 extern int g_ccClass;
 extern void Item_AccelClampVelocity(ItemObject *, float, float);
@@ -284,7 +295,7 @@ void Item_MameBlock_Seek(ItemObject *self, ItemWorkCommon *state) {
         ItemTracker_ReleaseLock(self);
         self->state = 2;
         self->step = 0;
-        self->mode = 0;
+        self->mode = MAMEBLOCK_HIT_KART;
         return;
     }
     if (self->hitState == 2) {
@@ -298,12 +309,12 @@ void Item_MameBlock_Seek(ItemObject *self, ItemWorkCommon *state) {
             SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
             self->state = 2;
             self->step = 0;
-            self->mode = 4;
+            self->mode = MAMEBLOCK_KNOCKED;
             return;
         }
         self->state = 2;
         self->step = 0;
-        self->mode = 6;
+        self->mode = MAMEBLOCK_STRUCK;
         return;
     }
     if (Item_CheckWallCollision(self, &wall, 0)) {
@@ -313,7 +324,7 @@ void Item_MameBlock_Seek(ItemObject *self, ItemWorkCommon *state) {
         SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
         self->state = 2;
         self->step = 0;
-        self->mode = 7;
+        self->mode = MAMEBLOCK_WALL;
         return;
     }
     if (!Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &state->u14.groundY)) {
@@ -329,20 +340,19 @@ void Item_MameBlock_Seek(ItemObject *self, ItemWorkCommon *state) {
         self->hitState = 0;
         self->state = 2;
         self->step = 0;
-        self->mode = 5;
+        self->mode = MAMEBLOCK_TIMEOUT;
     }
 }
 
 float g_mameBlockHeldScale = 2.0f;
-extern void SpriteSlot_InitNonLoop(void *, int);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *, int);
+#include "game/SpriteSlot.h"
+struct SpriteSlot;
 extern void Item_RenderHandheldByCharacter(ItemObject *, const Vec *, const Vec *, int, float);
 extern void Item_InitLaunchFromKart(float, float, ItemObject *, Vec *);
 extern void Item_MameBlock_Seek(ItemObject *, ItemWorkCommon *);
 extern void Item_MameBlock_HitKart(ItemObject *, ItemWorkCommon *);
 extern void ItemObject_DecrementCategoryBudget(ItemObject *);
 extern void SpriteSlot_Container_Free(ItemObject *);
-extern void SpriteSlot_SetTransform(void *, const Vec *, const Vec *, float);
 void Item_Tick_MameBlock(ItemObject *self) {
     /* Preserve the by-value vector copies used by these pointer ABIs. */
     Vec transformPos;
@@ -404,22 +414,22 @@ void Item_Tick_MameBlock(ItemObject *self) {
         break;
     case 2:
         switch (self->mode) {
-        case 0:
+        case MAMEBLOCK_HIT_KART:
             Item_MameBlock_HitKart(self, state);
             break;
-        case 1:
+        case MAMEBLOCK_FADE:
             Fade(self, state);
             break;
-        case 4:
+        case MAMEBLOCK_KNOCKED:
             Fade(self, state);
             break;
-        case 6:
+        case MAMEBLOCK_STRUCK:
             Orbit(self, state);
             break;
-        case 7:
+        case MAMEBLOCK_WALL:
             Fade(self, state);
             break;
-        case 5:
+        case MAMEBLOCK_TIMEOUT:
             Drop(self, state);
             break;
         }

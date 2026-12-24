@@ -1,6 +1,7 @@
 #ifndef GAME_ITEMSELECTREFILLPRIVATE_H
 #define GAME_ITEMSELECTREFILLPRIVATE_H
 #include "game/ItemSelectState.h"
+#include "game/SpriteAnimParamBlock.h"
 #include "game/types/PlayerData.h"
 #include "game/types/Sprite.h"
 #define SPRITE_HANDLE_OUTLINE
@@ -15,12 +16,11 @@ struct RefillLayout {
 extern "C" {
 extern const RefillLayout ItemSelectState_rodata_803DC0C0;
 extern PlayerData g_playerData;
-extern int g_characterId;
+#include "game/clGame.h"
 int ItemUnlock_Get(int, int);
 int PlayerData_ResolveUnlockedIdByIndex(void *, int);
 int Item_GetIconSprite(int, void *);
 
-void SpriteAnimParamBlock_SetAnimParamCached(void *, int, int);
 void SpriteHandle_SetActiveFlag(int, int);
 }
 static inline int RefillItem(const RefillLayout *layout, int column, int row) {

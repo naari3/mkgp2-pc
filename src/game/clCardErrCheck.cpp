@@ -14,11 +14,9 @@ extern "C" {
 extern int g_cardErrorCode;
 extern int g_cardErrorAction;
 extern PlayerData g_playerData;
-extern const char clCardErrCheck_rodata_803BFEF8[];
 void DebugPrintf(const char *fmt, ...);
 void card_save_trigger(int mode);
 #include "game/Sci2CardRW.h"
-int Sci2Card_GetPrintErrorCode(void);
 }
 
 #include "game/types/clMnCardClasses.h"
@@ -28,7 +26,7 @@ extern "C" void clMnCardT0Interface_DrawOwner(FlowController *self) {
 }
 
 static inline bool IsSceneActive(FlowController *self) {
-    return MnTaskManager_Find(self->owner, 100) != 0;
+    return self->owner->Find(100) != 0;
 }
 
 extern "C" void FlowSceneHost_UpdateScenes(FlowController *self) {
@@ -38,21 +36,21 @@ extern "C" void FlowSceneHost_UpdateScenes(FlowController *self) {
             card_eject_init();
             g_playerData.Reset(1);
             FlowSceneList *owner = self->owner;
-            MnTaskManager_Add(owner, new clMnCardErr(100), 0);
+            owner->Add(new clMnCardErr(100), 0);
         } else if (g_cardErrorAction == 6 || g_cardErrorAction == 5) {
             FlowSceneList *owner = self->owner;
-            MnTaskManager_Add(owner, new clMnCardErr(100), 0);
+            owner->Add(new clMnCardErr(100), 0);
         }
     }
     self->owner->Update();
 }
 
 extern "C" bool FlowSceneHost_HasEjectTask(FlowController *self) {
-    return MnTaskManager_Find(self->owner, 100) != 0;
+    return self->owner->Find(100) != 0;
 }
 
 clCardErrCheck::~clCardErrCheck() {
-    MnTaskManager_KillAll(list.get());
+    list->KillAll();
 }
 
 clCardErrCheck::clCardErrCheck() : list(new clMnTaskManager) {
@@ -178,7 +176,7 @@ extern "C" int CardErr_CheckRead(int code) {
     case 2:
     case 6:
     default:
-        DebugPrintf("%s %d\n", clCardErrCheck_rodata_803BFEF8, 0xD7);
+        DebugPrintf("%s %d\n", "MnCardSys.cpp", 0xD7);
         card_send_read_cmd_init();
         g_cardErrorAction = 9;
         break;
@@ -217,7 +215,7 @@ extern "C" int CardErr_CheckCleaning(int code, unsigned char clean) {
     case 6:
     default:
         if (clean == 1) {
-            DebugPrintf("%s %d\n", clCardErrCheck_rodata_803BFEF8, 0x6D);
+            DebugPrintf("%s %d\n", "MnCardSys.cpp", 0x6D);
             card_send_cleaning_cmd_init();
         }
         g_cardErrorAction = 9;

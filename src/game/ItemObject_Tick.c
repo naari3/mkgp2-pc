@@ -1,5 +1,7 @@
 /* ---- ItemObject_Tick.c ---- */
 #include "game/voice/RaceVoice.h"
+#include "game/JointByName.h"
+#include "game/types/HSD_JObj.h"
 #include "game/ItemObjectManager.h"
 #include "game/MathLib.h"
 #include "game/GameIds.h"
@@ -19,6 +21,32 @@
 #include "game/types/ShellHoldWork.h"
 #include "game/types/ShellPose.h"
 #include "game/ItemTracker.h"
+/* The shared speed curve table opens the unit's .rodata (0x8032E060); the
+ * file is built with read-only strings (-rostr). The scale pulse of the
+ * giant mushroom and the three rest vectors follow in .rodata in this
+ * order, ahead of the joint names. */
+#include "game/speed_curves.h"
+
+typedef struct PulseKey {
+    float t[9];
+    float v[9];
+} PulseKey;
+
+typedef struct {
+    PulseKey axis[3];
+} PulseTable;
+
+static const PulseTable s_pulseTable = { {
+    { { 0.0f, 8.0f, 17.0f, 45.0f, 73.0f, 101.0f, 150.0f, 178.0f, 200.0f },
+      { 1.0f, 2.6036f, 1.5072f, 1.8807f, 1.6317f, 1.706f, 1.706f, 0.9572f, 1.0f } },
+    { { 0.0f, 11.0f, 20.0f, 48.0f, 76.0f, 101.0f, 150.0f, 182.0f, 200.0f },
+      { 1.0f, 2.4396f, 1.381f, 1.7734f, 1.6317f, 1.6995f, 1.6995f, 0.8798f, 1.0f } },
+    { { 0.0f, 10.0f, 19.0f, 47.0f, 75.0f, 101.0f, 150.0f, 185.0f, 200.0f },
+      { 1.0f, 2.6036f, 1.381f, 1.8801f, 1.6317f, 1.7006f, 1.7006f, 0.8881f, 1.0f } },
+} };
+static const Vec s_lightAttachmentRestOffset = { 0.0f, 15.0f, 10.0f };
+static const Vec s_hornHeldOffset = { 0.0f, 0.4f, 0.0f };
+static const Vec s_hornHeldRotations = { 0.0f, 2.6179934f, 0.0f };
 
 /* Held-item and shell poses (.data 0x80420808..0x80420F28). */
 ShellPose g_shellPoses[13] = {
@@ -89,10 +117,9 @@ ScaleCurve g_lightAttachmentScaleCurve = { { 1.0f, 0.736f, 1.0834f, 1.26709f, 1.
  * (scaled by the Kinopio boost bonus) and hits drivers in range every 30
  * frames, then fades out. */
 
-extern const FloatTriple g_hornHeldOffset;
-extern const FloatTriple g_hornHeldRotations;
-extern void SpriteSlot_InitNonLoop(void *slot, int animId);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(void *slot, int en);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
+struct SpriteSlot;
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
@@ -109,8 +136,9 @@ static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *self, Vec 
 #define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
 #endif
 extern void *memcpy(void *dst, const void *src, unsigned long n);
-extern void Item_PropagateHitToDriversInRadius(void *item, void *driver);
-extern float KartCharacterParam_GetKinopioBoostBonus(void *driver);
+struct KartDriver;
+extern void Item_PropagateHitToDriversInRadius(void *item, struct KartDriver *driver);
+extern float KartCharacterParam_GetKinopioBoostBonus(struct KartDriver *driver);
 
 void ItemObject_TickHornBlastShockwave(ItemObject *self)
 {
@@ -169,7 +197,7 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
                 }
                 break;
             }
-            Item_RenderHandheldByCharacter(self, *(const Vec *)&g_hornHeldOffset, *(const Vec *)&g_hornHeldRotations, 0, 1.4f);
+            Item_RenderHandheldByCharacter(self, s_hornHeldOffset, s_hornHeldRotations, 0, 1.4f);
             break;
         case 1:
             switch (self->subStep) {
@@ -250,17 +278,16 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
  * child effect, and fades out. Its offset eases toward a rest point and
  * its scale pulses along a 4-segment keyframe curve. */
 
-extern Vec g_lightAttachmentRestOffset;
-extern void SpriteSlot_SetAnimFrameAndApplyScale(void *slot, int frame, float f);
-extern void SpriteSlot_SetScale(void *slot, float s);
-extern void Item_PropagateHitToAllDrivers(ItemObject *self, void *driver);
-extern void Effect_TwoChild_Res35_36_Init(unsigned char *self);
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float f);
+extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float s);
+extern void Item_PropagateHitToAllDrivers(ItemObject *self, struct KartDriver *driver);
+extern void Effect_TwoChild_Res35_36_Init(struct DrawEffect *);
 static inline void Vec3_Lerp_ByValue(void *dst, Vec a, Vec b, float t) { Vec3_Lerp(dst, &a, &b, t); }
 /* by-value call sites; the parameter is laid out like the argument copy */
 static inline void Mtx44_TransformVec3_ByValue(Vec *out, float m[4][4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
-extern void SpriteSlot_SetPositionFromVec(void *slot, Vec *pos);
-extern void SpriteSlot_SetRotationQuatFromVec(void *slot, Vec *rot);
-extern void SpriteSlot_SetScaleXYZ(void *slot, float x, float y, float z);
+extern void SpriteSlot_SetPositionFromVec(struct SpriteSlot *slot, Vec *pos);
+extern void SpriteSlot_SetRotationQuatFromVec(struct SpriteSlot *slot, Vec *rot);
+extern void SpriteSlot_SetScaleXYZ(struct SpriteSlot *slot, float x, float y, float z);
 
 /* Keep both terms when this general interpolation is inlined at a zero target. */
 static inline float LerpScalar(float a, float b, float t)
@@ -334,7 +361,7 @@ void ItemObject_Tick_Kind29_LightAttachment(ItemObject *self, HandheldItemWork *
         sub->u14.angle = 1.0f;
     }
     b = sub->offset;
-    a = g_lightAttachmentRestOffset;
+    a = s_lightAttachmentRestOffset;
     Vec3_Lerp(&sub->offset, &a, &b, sub->u14.angle);
     t = sub->u14.angle;
     self->rotation.x = LerpScalar(0.0f, self->rotation.x, t);
@@ -378,13 +405,12 @@ void ItemObject_Tick_Kind29_LightAttachment(ItemObject *self, HandheldItemWork *
  * the kart, faces it, and fades out once the driver's trio flag drops or
  * its 600-frame life ends. */
 
-extern const char g_itemTickSpeedCurves[];
-extern void SpriteSlot_SetJointVisibilityByName(void *slot, const char *name, int a, int b);
+extern void SpriteSlot_SetJointVisibilityByName(struct SpriteSlot *slot, const char *name, int a, int b);
 #ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(void *slot, Vec pos, Vec rot, float scale);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(void *, Vec *, Vec *, float);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
@@ -397,26 +423,25 @@ void ItemObject_Tick_Kind28_BananaTrioChild(ItemObject *self)
     Vec scaled;
     Vec kart;
     Vec local;
-    const char *names = g_itemTickSpeedCurves;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x28);
         switch (self->variant) {
         case 0:
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x4F8, 0x10, 0);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x508, 0x10, 1);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x51C, 0x10, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_pink_joint", JOBJ_HIDDEN, 0);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_orange_joint", JOBJ_HIDDEN, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_mizuiro_joint", JOBJ_HIDDEN, 1);
             break;
         case 1:
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x4F8, 0x10, 1);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x508, 0x10, 0);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x51C, 0x10, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_pink_joint", JOBJ_HIDDEN, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_orange_joint", JOBJ_HIDDEN, 0);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_mizuiro_joint", JOBJ_HIDDEN, 1);
             break;
         case 2:
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x4F8, 0x10, 1);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x508, 0x10, 1);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x51C, 0x10, 0);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_pink_joint", JOBJ_HIDDEN, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_orange_joint", JOBJ_HIDDEN, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_mizuiro_joint", JOBJ_HIDDEN, 0);
             break;
         }
         self->sprite.alpha = 0.0f;
@@ -744,10 +769,10 @@ void ItemObject_Tick_Kind2426_FastDrop(ItemObject *self, HandheldItemWork *work)
  * per-kind offset/rotation, launches or drops it on the hold flag, then runs
  * the kind's own tick. A child effect follows the item each frame. */
 
-extern void SpriteSlot_TickAnim(void *slot);
-extern void Effect_SparkSprayCompound_Init(unsigned char *self);
+extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
+extern void Effect_SparkSprayCompound_Init(struct DrawEffect *);
 #ifdef __MWERKS__ /* elsewhere DrawEffectCoinFx.h declares it */
-extern void Effect_BindRes25_Init(unsigned char *self);
+extern void Effect_BindRes25_Init(struct DrawEffect *);
 #endif
 extern double sin(double x);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
@@ -772,7 +797,6 @@ extern void Effect_BuildYawPitchScaleMtx_48(DrawEffect *e, Vec pos, float scale,
 static inline void Effect_BuildYawPitchScaleMtx_48_ByValue(unsigned char *e, Vec pos, float scale, float alpha) { Effect_BuildYawPitchScaleMtx_48(e, &pos, scale, alpha); }
 #define Effect_BuildYawPitchScaleMtx_48 Effect_BuildYawPitchScaleMtx_48_ByValue
 #endif
-extern void JointByName_GetMatrix4x4Transposed(float dst[4][4], void *slot, const char *name);
 extern void Effect_ApplyParentToChildPair_DcDe(DrawEffect *e, float m[4][4], float alpha);
 
 static inline float sinf(float x)
@@ -788,7 +812,6 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
     Vec ofs;
     Vec rot;
     Vec v;
-    const char *names = g_itemTickSpeedCurves;
     HandheldItemWork *sub = (HandheldItemWork *)self->work;
 
     switch (self->state) {
@@ -850,9 +873,9 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
             sub->fx = (void *)DrawEffect_SpawnDirect(Effect_BindRes25_Init);
             break;
         case ITEM_MONSTER_SHIELD:
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x4F8, 0x10, 1);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x508, 0x10, 0);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x51C, 0x10, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_pink_joint", JOBJ_HIDDEN, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_orange_joint", JOBJ_HIDDEN, 0);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_mizuiro_joint", JOBJ_HIDDEN, 1);
             sub->fx = (void *)DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
             break;
         case ITEM_USO_ALARM:
@@ -982,7 +1005,7 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
             }
             break;
         case ITEM_USO_ALARM:
-            JointByName_GetMatrix4x4Transposed(jm, &self->sprite, names + 0x530);
+            JointByName_GetMatrix4x4Transposed(jm, &self->sprite, "item_light_joint");
             if (self->sprite.animated) {
                 Effect_ApplyParentToChildPair_DcDe(sub->fx, jm, self->sprite.alpha);
             } else {
@@ -1002,8 +1025,8 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
  * offset/rotation (kind 0x21 spins) until the release flag is set, and a
  * child effect follows it each frame. */
 
-extern void SpriteSlot_InitLoop(void *slot, int id);
-extern void Effect_BindRes31or34_Init(unsigned char *self);
+extern void SpriteSlot_InitLoop(struct SpriteSlot *slot, int id);
+extern void Effect_BindRes31or34_Init(struct DrawEffect *);
 #ifdef __MWERKS__
 extern void Effect_ApplyUvScrollAlong_E4(DrawEffect *e, Vec pos, float scale, float alpha);
 #else
@@ -1160,22 +1183,13 @@ void ItemObject_Tick_Dispatch1eTo23(ItemObject *self)
  * second sprite nudged toward the camera, kind 0x1C flickers, and the
  * others drive a child effect from a named joint. */
 
-typedef struct PulseKey {
-    float t[9];
-    float v[9];
-} PulseKey;
-
-typedef struct {
-    PulseKey axis[3];
-} PulseTable;
 
 extern CameraView g_drawEffectCamera;
 #include "game/ItemAlias.h"
 #include "game/types/DrawEffect.h"
-extern void SpriteSlot_SetTranslateDxDy(void *slot, float dx, float dy);
-extern void CoinJumpFx_SpawnSlots(unsigned char *self);
+extern void SpriteSlot_SetTranslateDxDy(struct SpriteSlot *slot, float dx, float dy);
+extern void CoinJumpFx_SpawnSlots(struct DrawEffect *);
 extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-extern void JointByName_GetWorldPosition(Vec *out, void *slot, const char *name);
 #ifdef __MWERKS__
 extern void CoinJumpFx_UpdateParticleGrid(DrawEffect *e, Vec pos, float scale, float alpha);
 #else
@@ -1198,7 +1212,6 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
     Vec v2;
     Vec v3;
     Vec d;
-    const char *names = g_itemTickSpeedCurves;
     PulseKey *k;
     float *out;
     int i;
@@ -1254,14 +1267,14 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
             w->fx = (void *)DrawEffect_SpawnDirect(CoinJumpFx_SpawnSlots);
             break;
         case ITEM_NURUNURU_KINOKO:
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x544, 0x10, 0);
-            SpriteSlot_SetJointVisibilityByName(&self->sprite, names + 0x558, 0x10, 1);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_a_nuru_k_joint", JOBJ_HIDDEN, 0);
+            SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_b_nuru_effect_joint", JOBJ_HIDDEN, 1);
             w->child = (void *)ItemObject_AllocFromPool((void (*)())ItemObject_NullTick);
             if (w->child != 0) {
                 SpriteSlot_InitNonLoop(&w->child->sprite, 0x1B);
                 SpriteSlot_SetTranslateDxDy(&w->child->sprite, 0.0f, -0.008333334f);
-                SpriteSlot_SetJointVisibilityByName(&w->child->sprite, names + 0x544, 0x10, 1);
-                SpriteSlot_SetJointVisibilityByName(&w->child->sprite, names + 0x558, 0x10, 0);
+                SpriteSlot_SetJointVisibilityByName(&w->child->sprite, "item_a_nuru_k_joint", JOBJ_HIDDEN, 1);
+                SpriteSlot_SetJointVisibilityByName(&w->child->sprite, "item_b_nuru_effect_joint", JOBJ_HIDDEN, 0);
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&w->child->sprite, 1);
             }
             break;
@@ -1290,7 +1303,7 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
         GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.8797927f, 1.0f, self, 0);
     }
     if (self->kind == ITEM_KYODAIKA_KINOKO) {
-        tbl = *(const PulseTable *)(names + 0x3FC);
+        tbl = s_pulseTable;
         k = tbl.axis;
         out = &s.x;
         for (i = 0; i < 3; i++) {
@@ -1333,7 +1346,7 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
     switch (self->kind) {
     case ITEM_MIRACLE_KINOKO:
         if (w->fx != 0) {
-            JointByName_GetWorldPosition(&v, &self->sprite, names + 0x574);
+            JointByName_GetWorldPosition(&v, &self->sprite, "it_q_00_center_joint");
             if (self->sprite.animated) {
                 Effect_TwoChildPlace_AndForward_E4(w->fx, v, 2.0f * self->scale, self->sprite.alpha);
             } else {
@@ -1343,7 +1356,7 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
         break;
     case ITEM_GENKI_KINOKO:
         if (w->fx != 0) {
-            JointByName_GetWorldPosition(&v2, &self->sprite, names + 0x58C);
+            JointByName_GetWorldPosition(&v2, &self->sprite, "item_center_joint");
             if (self->sprite.animated) {
                 Effect_BuildYawPitchScaleMtx_48(w->fx, v2, 2.5f * self->scale, self->sprite.alpha);
             } else {
@@ -1353,7 +1366,7 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
         break;
     case ITEM_KYUUSYUU_KINOKO:
         if (w->fx != 0) {
-            JointByName_GetWorldPosition(&v3, &self->sprite, names + 0x5A0);
+            JointByName_GetWorldPosition(&v3, &self->sprite, "it_f_01_center_joint");
             if (self->sprite.animated) {
                 CoinJumpFx_UpdateParticleGrid(w->fx, v3, 0.7f * self->scale, self->sprite.alpha);
             } else {
@@ -1399,15 +1412,14 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
  * boost bonus, and drives a child effect until the release flag is set
  * (kinds 0x14/0x15 play an SE when dropped). */
 
-extern const char ItemObject_Tick_DispatchcTo15_rodata_8032E5EC[];
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #endif
 #ifdef __MWERKS__
-extern void KartDriver_BuildJoint12EulerTransform(void *slot, void *driver, Vec ofs, Vec rot, float scale);
+extern void KartDriver_BuildJoint12EulerTransform(void *slot, struct KartDriver *driver, Vec ofs, Vec rot, float scale);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void KartDriver_BuildJoint12EulerTransform(void *, void *, Vec *, Vec *, float);
-static inline void KartDriver_BuildJoint12EulerTransform_ByValue(void *slot, void *driver, Vec ofs, Vec rot, float scale) { KartDriver_BuildJoint12EulerTransform(slot, driver, &ofs, &rot, scale); }
+extern void KartDriver_BuildJoint12EulerTransform(void *, struct KartDriver *, Vec *, Vec *, float);
+static inline void KartDriver_BuildJoint12EulerTransform_ByValue(void *slot, struct KartDriver *driver, Vec ofs, Vec rot, float scale) { KartDriver_BuildJoint12EulerTransform(slot, driver, &ofs, &rot, scale); }
 #define KartDriver_BuildJoint12EulerTransform KartDriver_BuildJoint12EulerTransform_ByValue
 #endif
 
@@ -1559,13 +1571,13 @@ void ItemObject_Tick_DispatchcTo15(ItemObject *self)
     SpriteSlot_TickAnim(&self->sprite);
     switch (self->kind) {
     case ITEM_OISII_BANANA:
-        JointByName_GetWorldPosition(&v, &self->sprite, ItemObject_Tick_DispatchcTo15_rodata_8032E5EC);
+        JointByName_GetWorldPosition(&v, &self->sprite, "item_center_joint");
         break;
     case ITEM_STAR_BANANA:
-        JointByName_GetWorldPosition(&v, &self->sprite, ItemObject_Tick_DispatchcTo15_rodata_8032E5EC);
+        JointByName_GetWorldPosition(&v, &self->sprite, "item_center_joint");
         break;
     case ITEM_CAKE:
-        JointByName_GetWorldPosition(&v, &self->sprite, ItemObject_Tick_DispatchcTo15_rodata_8032E5EC);
+        JointByName_GetWorldPosition(&v, &self->sprite, "item_center_joint");
         break;
     default:
         GetSpawnPosition(&v, 0.0f, g_effectAnchorsKind0C[self->variant].y, 0.0f);
@@ -1609,12 +1621,14 @@ void ItemObject_Tick_DispatchcTo15(ItemObject *self)
  * kart that touches it and fades out on the hold flag 0x18C. Kind 8 also
  * drives a trail effect with a looping SE, kind 0xB animates its chain. */
 
-extern const char lbl_8032E618[];
-extern void SpriteSlot_SetJointScaleByName(void *slot, const char *name, float x, float y, float z);
-extern void DrawEffect_Cb_KartShadow_TwoSlot(unsigned char *self);
+extern void SpriteSlot_SetJointScaleByName(struct SpriteSlot *slot, const char *name, float x, float y, float z);
+extern void DrawEffect_Cb_KartShadow_TwoSlot(struct DrawEffect *);
 extern int ItemCollision_Check(ItemObject *self);
 extern void ItemHit_Dispatch(ItemObject *self, int a, Vec *pos, int b);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
+#endif
+#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
+#define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByAddress
 #endif
 extern void SoundMgr_PlaySE_WithChannel(int se, Vec *pos, int ch);
 extern int SoundMgr_CountActiveSEInstances(int se);
@@ -1700,7 +1714,7 @@ void ItemObject_Tick_DispatchShellGroup(ItemObject *self)
         ItemTracker_SetTrackPhase(self, 0);
         w->grow = 1.0f;
         if (self->kind == ITEM_BIYOYON_PUNCH) {
-            SpriteSlot_SetJointScaleByName(&self->sprite, lbl_8032E618, 1.5f, 1.6f, 1.0f);
+            SpriteSlot_SetJointScaleByName(&self->sprite, "item_chn96_joint", 1.5f, 1.6f, 1.0f);
         }
         if (self->kind == ITEM_DENGEKI_STICK) {
             w->trail = (void *)DrawEffect_SpawnDirect(DrawEffect_Cb_KartShadow_TwoSlot);
@@ -1820,8 +1834,6 @@ void ItemObject_Tick_DispatchShellGroup(ItemObject *self)
 }
 
 /* ---- ItemObject_Tick_AwaitInitThenFree.c ---- */
-#pragma push
-#pragma use_lmw_stmw off
 /* A placeholder item: it waits for the launch request, then frees itself. */
 
 void ItemObject_Tick_AwaitInitThenFree(ItemObject *self)
@@ -1837,4 +1849,3 @@ void ItemObject_Tick_AwaitInitThenFree(ItemObject *self)
         break;
     }
 }
-#pragma pop
