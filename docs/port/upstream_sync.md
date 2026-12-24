@@ -58,9 +58,18 @@ sync; the checks below do.
    python3 port/tools/patch_edit.py apply
    ```
 
-   lists the patches that no longer apply. For each: find the code's new
-   place, make the same edit there by hand (or see that upstream has made
-   the patch unnecessary and drop it), then
+   lists the patches that no longer apply.
+
+   ```
+   python3 port/tools/patch_retarget.py <old main> port/patches/src/game/X.cpp.patch ...
+   ```
+
+   merges each of those with the new source (three ways, from the file as
+   it was patched before the merge) and settles what it can. For what it
+   leaves (conflict markers in the file, or `GONE` for a file upstream
+   removed): find the code's new place, make the same edit there by hand,
+   or see that upstream has made the patch unnecessary (upstream lists
+   those in its `docs/open_work.md`) and restore upstream's file. Then
 
    ```
    python3 port/tools/patch_edit.py save
