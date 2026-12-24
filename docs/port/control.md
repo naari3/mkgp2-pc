@@ -312,4 +312,4 @@ its table on both systems, which also names them in dumps).
 
 - `port/tools/shadow_watch.py`: reads the kart shadow's state several times a
   second during a race and reports the samples in which the player's kart
-  has no shadow in the shadow image (`census.md` section 50).
+  has no shadow in the shadow image (`census.md` section 51).

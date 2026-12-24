@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Watch the kart shadow of a running race through the development control
-port (docs/port/control.md, docs/port/census.md section 50).
+port (docs/port/control.md, docs/port/census.md section 51).
 
     python3 port/tools/shadow_watch.py [-p 29701] [--seconds 480] [--every 8] [--drive]
 
