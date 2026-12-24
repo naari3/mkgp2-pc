@@ -924,6 +924,7 @@ variables only.
   the frames measured (`Frame_Begin` did not reach
   `SceneRender_DrawObjectWithLights`); races and the race intro run it
   every frame. Why, and whether the console does the same, is not checked.
+  (2026-12-24: the demo races do run it now, section 51.)
 - Reference read for the comparison: OpenGP (GPL-3, `1a6aae4`),
   `docs/architecture.md` and `runtime/gx`: it recompiles the game together
   with the SDK's GX library and emulates the graphics chip at the FIFO /
@@ -2258,7 +2259,118 @@ missing, `arity_census.py` only the known `TornadoEffect_ApplyItemVisual_Primary
 `sync_smoke.py` on the no-graphics and on the full executable (solo, time
 out, linked versus). Not run: Windows.
 
-## 50. Crashes in races started from the developers' set-up page (2026-12-24)
+## 50. "White smoke quads, cut-out edges, road colour blow-out" looked for again (2026-12-24)
+
+The open_work.md row with this name came from one look at 60 screenshots of
+the attract loop on build `149d7d3` (2026-11-11), not from a player's
+report, and section 28 never described the three things. Looked for on main
+`231c321` (32-bit Linux, llvmpipe, 640x480, hi-res textures off); none of
+them shows any more, and what looks like them is the game's own picture:
+
+- **Attract loop**, no coin, 36,000 retraces, a screenshot every 500 (72
+  pictures): no white quads, no wrong edges. The white bracket under a kart
+  at the start is the grid box painted on the road.
+- **Solo race**, default cup (Yoshi Park), one lap with the automatic
+  driver, 24 pictures, then three forced slides (pedal off, wheel over,
+  pedal on): the slide draws its green and yellow arc under the kart, no
+  quad.
+- **"The road goes white near the camera"** on Yoshi Park is the start
+  line: a hand-drawn green and white check (256x256 CMPR, the lower right
+  quarter of the image), very large and soft when the kart stands on it.
+- **Pale, washed-out floor in the Waluigi Stadium tunnel**: the floor is
+  drawn three times, the base (128x128 CMPR with the shadow image), then
+  two layers with blend mode `005429` (source alpha, destination one:
+  added) from RGB5A3 light textures. The game adds the lights of the walls
+  to the floor; the sum is what the picture shows.
+- **Alpha values outside 0..1 in materials** (the guess of 2026-11-11):
+  every conversion on the way is clamped in the library and behaves the
+  same on the host: `HSD_TExpSetReg` (texp.c, `x > 0xFF ? 0xFF : x < 0 ? 0
+  : x`), `HSD_SetMaterialColor` (state.c, `clampf`), the animated values in
+  tobj.c and mobj.c. `VfxSlot_RegisterDraw` skips an effect whose alpha is
+  0 or less.
+- Aurora's decoders agree with the console where it matters for edges:
+  CMPR's fourth colour of a 3-colour block is the midpoint with alpha 0
+  (not black), I4/I8 give alpha = intensity.
+- The likely end of the "white smoke blobs behind karts" of November is
+  section 41 (play-once effects that never ended and added up to white).
+
+Not looked at: Windows, the other cups, hi-res texture packs (an upscaled
+cut-out texture can have its own edge faults; nothing here says so).
+
+How the pictures were made, for the next look: the executable under Xvfb
+with `MKGP2PC_CONTROL`, `MKGP2PC_FAST=1`, `SDL_AUDIODRIVER=dummy`; a loop of
+`wait 500`, `pause`, `import -window root -crop 640x480+320+272`, `resume`
+through `mkgp2ctl.py`; `montage` for contact sheets. A dump of the same
+frame: `dump` then `step` while paused (the dump is written at the next
+retrace), then `gx_fifo.py <folder> --at X,Y`. A CMPR texture named there
+can be decoded from `mem1.bin.gz` in a few lines of Python to see what it
+is. About 8 minutes for the whole attract loop.
+
+## 51. "Kart shadows sometimes missing": not reproduced on main (2026-12-24)
+
+The entry in `open_work.md` came from observations of 2026-11-11 on
+Windows builds of that day (no shadow five seconds after the start, a dump
+with no shadow under the player's kart, no shadow pass in the demo races).
+Two changes went in after them: the shadow image kept inside 480x480
+(section 28, `__wrap_HSD_ShadowSetSize`) and the smooth sampling of copied
+images. Nobody reported a missing shadow afterwards; the Windows dump of
+2026-11-12 17:42 (16:9, night Mario course) shows a shadow under every kart
+near the player. Checked on main `231c321` (32-bit Linux, software GL under
+Xvfb):
+
+- Solo Grand Prix through the menus (Yoshi cup, round 1), three laps on the
+  automatic driver with the item button pressed every second:
+  `port/tools/shadow_watch.py` read the shadow state 901 times, about seven
+  times a second. The player's shadow model was inside the shadow image
+  every time, also while item effects were on the kart. Screenshots at 4:3
+  and at 16:9 (scale 1.5) show the shadow under the kart.
+- The three demo races of the attract loop each create the shadow object
+  (`g_raceCamera`, `tobj_shadows` set) and show shadows; the note of
+  section 28 that the demo ran no shadow pass no longer holds.
+- A frame's draw commands (`MKGP2PC_DUMP_GX=1`, `gx_fifo.py`): the image is
+  cleared, the shadow models of all karts are drawn, the image is copied
+  out; the road materials with `RENDER_SHADOW` are drawn with the image as a
+  second TEV stage, texture coordinates from the position through post
+  matrix 1.
+
+Cases in which the original game shows no shadow, so that they are not
+taken for the fault again:
+
+- A kart further than 300 units from the player's kart: `clShadow::Render`
+  (`src/game/shadow.cpp`) puts only the models within 300 units of its
+  centre into the image, and the centre is the player's kart
+  (`clCarObject::UpdateCamera`). The image is fitted round those karts, so
+  its resolution on the ground changes with how far apart they are.
+- While the kart's `ItemStateGuard` holds an item object, `UpdateCamera`
+  does not move the centre.
+- The model is moved 100000 units up, which hides the shadow
+  (`KartItem.cpp`, end of the driver's update): while item effect bit 39 is
+  set (the kart is invisible: the ghost in time attack, the item that hides
+  a kart), and for the player's kart while the view switch is on
+  (`g_finalLapCoinJumpEnabled`; button 0x400 with a coin mileage of 4000 or
+  more toggles it, `CoinJumpFlasher_Toggle`).
+- Ground that is not one of the course's road joints never receives a
+  shadow (section 34).
+
+Looked at and found in order: the wide picture (a projection set before the
+viewport is sent again when the viewport stops being the whole screen,
+`view_changed`), full speed (a frame that is not shown drops the copy and
+the draws alike), the second copy of each frame (`Frame_PostDraw_BackupBuffer`,
+640x480 into its own buffer).
+
+Not observed, but possible by construction: Aurora and `gx_shim.cpp`
+remember the address of every image copied out of the frame buffer and are
+never told when the game frees it. A texture the game later loads at such
+an address would be drawn as the old copy. Over 30000 frames of the attract
+loop (six shadow objects created and freed) no texture was loaded at an old
+address.
+
+What stays unknown is Windows with the user's settings on a current build;
+`shadow_watch.py` runs there too (it needs `MKGP2PC_CONTROL`), and a dump
+(F9) of a frame with a missing shadow would show which of the cases above
+it is.
+
+## 52. Crashes in races started from the developers' set-up page (2026-12-24)
 
 Three crash sites were on the open list since the Windows build of
 2026-11-12, all "in a race after the developers' Game set-up screen", none

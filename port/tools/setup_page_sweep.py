@@ -3,7 +3,7 @@
 
 The page (entry "Game" of the developers' scene list, docs/port/debug.md)
 offers combinations the normal game never builds, and some of them end the
-program (docs/port/census.md section 50). This script starts a fresh copy of
+program (docs/port/census.md section 52). This script starts a fresh copy of
 the game for each line of settings, walks through the scene list to the page
 with the control port (docs/port/control.md), sets the rows, leaves with
 `devstart`, lets the automatic driver run for a while and says whether the

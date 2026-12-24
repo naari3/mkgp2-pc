@@ -201,7 +201,7 @@ every course, the levels, items past the table, the page used several times
 in a run, the page after a normal play). What the list does not answer:
 "BATTLE" as game mode waits for other cabinets and never starts (alive);
 stages 09 to 16 ("Challenge") run the mini games and return by themselves.
-Results: [`census.md`](census.md) section 50.
+Results: [`census.md`](census.md) section 52.
 
 A scene started from here gets none of the state the normal flow sets up
 before it (player data, course, card).

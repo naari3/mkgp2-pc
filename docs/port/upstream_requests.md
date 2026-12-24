@@ -695,7 +695,7 @@ say `this`), `CoinChallenge.cpp` (the header is `game/car.h`), `clFlow.cpp`,
 `clCSScenePlayDemo.cpp`, `CollisionFile.cpp`, `Item_HigeMissile.c`,
 `BootDispatcher.cpp`, `FlowDispatcher.cpp`, `ThinkBoxCreate.cpp`.
 
-### 2026-12-24: set-up page crashes (census.md section 50)
+### 2026-12-24: set-up page crashes (census.md section 52)
 
 46 files in `port/patches`. New: `voice/RaceVoice.cpp` (rank lookups that
 find nobody in a race with fewer karts than ranks), `PathManager.cpp` (a
