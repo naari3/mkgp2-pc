@@ -2257,3 +2257,50 @@ Checks (Linux, 32-bit): `stub_diff.py` nothing lost, `anchor_census.py` 0
 missing, `arity_census.py` only the known `TornadoEffect_ApplyItemVisual_Primary`,
 `sync_smoke.py` on the no-graphics and on the full executable (solo, time
 out, linked versus). Not run: Windows.
+
+## 50. "White smoke quads, cut-out edges, road colour blow-out" looked for again (2026-12-24)
+
+The open_work.md row with this name came from one look at 60 screenshots of
+the attract loop on build `149d7d3` (2026-11-11), not from a player's
+report, and section 28 never described the three things. Looked for on main
+`231c321` (32-bit Linux, llvmpipe, 640x480, hi-res textures off); none of
+them shows any more, and what looks like them is the game's own picture:
+
+- **Attract loop**, no coin, 36,000 retraces, a screenshot every 500 (72
+  pictures): no white quads, no wrong edges. The white bracket under a kart
+  at the start is the grid box painted on the road.
+- **Solo race**, default cup (Yoshi Park), one lap with the automatic
+  driver, 24 pictures, then three forced slides (pedal off, wheel over,
+  pedal on): the slide draws its green and yellow arc under the kart, no
+  quad.
+- **"The road goes white near the camera"** on Yoshi Park is the start
+  line: a hand-drawn green and white check (256x256 CMPR, the lower right
+  quarter of the image), very large and soft when the kart stands on it.
+- **Pale, washed-out floor in the Waluigi Stadium tunnel**: the floor is
+  drawn three times, the base (128x128 CMPR with the shadow image), then
+  two layers with blend mode `005429` (source alpha, destination one:
+  added) from RGB5A3 light textures. The game adds the lights of the walls
+  to the floor; the sum is what the picture shows.
+- **Alpha values outside 0..1 in materials** (the guess of 2026-11-11):
+  every conversion on the way is clamped in the library and behaves the
+  same on the host: `HSD_TExpSetReg` (texp.c, `x > 0xFF ? 0xFF : x < 0 ? 0
+  : x`), `HSD_SetMaterialColor` (state.c, `clampf`), the animated values in
+  tobj.c and mobj.c. `VfxSlot_RegisterDraw` skips an effect whose alpha is
+  0 or less.
+- Aurora's decoders agree with the console where it matters for edges:
+  CMPR's fourth colour of a 3-colour block is the midpoint with alpha 0
+  (not black), I4/I8 give alpha = intensity.
+- The likely end of the "white smoke blobs behind karts" of November is
+  section 41 (play-once effects that never ended and added up to white).
+
+Not looked at: Windows, the other cups, hi-res texture packs (an upscaled
+cut-out texture can have its own edge faults; nothing here says so).
+
+How the pictures were made, for the next look: the executable under Xvfb
+with `MKGP2PC_CONTROL`, `MKGP2PC_FAST=1`, `SDL_AUDIODRIVER=dummy`; a loop of
+`wait 500`, `pause`, `import -window root -crop 640x480+320+272`, `resume`
+through `mkgp2ctl.py`; `montage` for contact sheets. A dump of the same
+frame: `dump` then `step` while paused (the dump is written at the next
+retrace), then `gx_fifo.py <folder> --at X,Y`. A CMPR texture named there
+can be decoded from `mem1.bin.gz` in a few lines of Python to see what it
+is. About 8 minutes for the whole attract loop.
