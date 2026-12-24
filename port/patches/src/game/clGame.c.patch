@@ -1,6 +1,6 @@
 --- a/src/game/clGame.c
 +++ b/src/game/clGame.c
-@@ -6255,6 +6255,15 @@ void *GetKartModelNameEntry(int chara, int kart)
+@@ -6278,6 +6278,15 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
      if (kart == 3) {
          k = 2;
      }
@@ -13,6 +13,6 @@
 +        OSPanic(__FILE__, __LINE__, "port: no gold kart model for character %d, normal kart used", chara);
 +        k = 0;
 +    }
-     return g_kartModelFileNames[k][chara];
+     return &g_kartModelFileNames[k][chara];
  }
  

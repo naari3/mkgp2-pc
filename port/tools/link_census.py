@@ -1704,6 +1704,7 @@ def main():
         # as C++ as a whole here, so its C prototypes come out mangled. Wired
         # to the port's (or the C library's) C function of that name.
         LIBC = {"atan2", "sin", "cos", "sqrt", "tan", "acos", "asin", "atan", "fabs", "floor", "ceil", "pow",
+                "atan2f", "sinf", "cosf", "sqrtf", "tanf", "acosf", "asinf", "atanf", "fabsf", "floorf", "ceilf", "powf",
                 "memcpy", "memset", "strlen", "strcpy", "strcmp", "sprintf", "printf"}
         mangled_c = 0
         for n in sorted(missing):

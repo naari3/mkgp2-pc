@@ -1,6 +1,6 @@
 --- a/src/game/PCBCheck.c
 +++ b/src/game/PCBCheck.c
-@@ -903,6 +903,14 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -893,6 +893,14 @@ int PCBComm_UpdateSyncPhase1(void)
              g_pcbSyncPhaseTimers[0] -= 0.016666668f;
              if (truncate) g_pcbSyncPhaseTimers[0] = (int)g_pcbSyncPhaseTimers[0];
              if (reset) g_pcbSyncPhaseTimers[0] = 15.0f;
@@ -15,7 +15,7 @@
              timer = g_pcbSyncPhaseTimers[0];
              {
                  unsigned char *out = g_pcbSyncTable;
-@@ -916,6 +924,12 @@ int PCBComm_UpdateSyncPhase1(void)
+@@ -906,6 +914,12 @@ int PCBComm_UpdateSyncPhase1(void)
              }
          }
          if (idle) g_pcbSyncPhaseTimers[0] = 15.0f;
@@ -28,7 +28,7 @@
      }
      return 1;
  }
-@@ -1180,6 +1194,14 @@ extern "C" int BootPCBCheck_Init(void) {
+@@ -1166,6 +1180,14 @@ extern "C" int BootPCBCheck_Init(void) {
      SetSyncTarget(0x36);
      PCBCheck_StateSet(g_pcbListener);
      g_bootPcbCheckFrames = 0xE10;

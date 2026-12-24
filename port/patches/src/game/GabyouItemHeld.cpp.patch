@@ -1,22 +1,15 @@
 --- a/src/game/GabyouItemHeld.cpp
 +++ b/src/game/GabyouItemHeld.cpp
-@@ -438,7 +438,8 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
+@@ -440,7 +440,12 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
      }
      case 3: {
          /* Copied whole (132 bytes) before the subphase dispatch. */
--        HeldRadii radii = { {
++#ifdef __MWERKS__
+         Vec radii[11] = {
++#else
 +        /* PC port: 11 entries, index 0..12 (KartCharacterParam_GetIdentityIndex); the arcade program reads stale stack words for the last two characters. Here they are zero. */
-+        struct { HeldRadii table; Vec past_end[2]; } radii_ = { { {
++        Vec radii[13] = {
++#endif
              { 0.0f, 2.5f, 0.0f },
              { 0.0f, 3.0f, 0.0f },
              { 0.0f, 1.5f, 0.0f },
-@@ -450,7 +451,8 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
-             { 0.0f, 3.0f, 0.0f },
-             { 0.0f, 3.0f, 0.0f },
-             { 0.0f, 1.0f, 0.0f },
--        } };
-+        } } };
-+        HeldRadii &radii = radii_.table;
-         switch (item->subStep) {
-         case 0: {
-             GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);

@@ -1,6 +1,6 @@
 --- a/src/game/clGameBattle.cpp
 +++ b/src/game/clGameBattle.cpp
-@@ -656,6 +656,14 @@ struct clCarObject *GetPlayerCarObject(void);
+@@ -615,6 +615,14 @@ int GetCoinMilage(PlayerData *playerData);
  CommKartSlot *RingBuffer_GetKartSlot(int kart);
  void VIWaitForRetrace(void);
  #include "game/TCPConn.h"
@@ -15,7 +15,7 @@
  void PCBComm_Process(int a, int b);
  unsigned char CommBroadcast_ScanForMySyncMatch(void);
  #include "game/ItemShowcase.h"
-@@ -797,9 +805,24 @@ int clGameBattle::Update()
+@@ -745,9 +753,24 @@ int clGameBattle::Update()
                  if (g_carObjects[i] != 0) {
                      CommKartSlot *slot = RingBuffer_GetKartSlot(i);
                      held[i] |= slot->held;
@@ -40,7 +40,7 @@
                  }
              }
              if (lag < 2) {
-@@ -846,7 +869,16 @@ int clGameBattle::Update()
+@@ -794,7 +817,16 @@ int clGameBattle::Update()
              ((VsSyncBits *)SyncSlot_GetHostSend())->ready = 1;
          }
      }
@@ -57,7 +57,7 @@
          if (lakitu != 0) {
              LakituStart_SetCountdownHoldFrames(lakitu, -1);
          }
-@@ -962,6 +994,16 @@ int clGameBattle::Update()
+@@ -910,6 +942,16 @@ int clGameBattle::Update()
          if (g_carObjects[i] == 0) {
              continue;
          }
@@ -74,7 +74,7 @@
          if (g_vsNoInputFrames > 0) {
              /* first frames after the start sync: no input */
              g_vsNoInputFrames--;
-@@ -1010,13 +1052,23 @@ int clGameBattle::Update()
+@@ -958,13 +1000,23 @@ int clGameBattle::Update()
          }
  
          if (g_isCommHost == 1) {
@@ -99,10 +99,10 @@
              g_carObjects[i]->SetPosition(slot->pos);
              g_carObjects[i]->SetYaw(slot->yaw);
          }
-@@ -1027,6 +1079,24 @@ int clGameBattle::Update()
+@@ -975,6 +1027,24 @@ int clGameBattle::Update()
              g_carObjects[i]->ApplyInputAI(started, accel, accel, steer, brake);
          }
-         CarObject_FrameUpdate(g_carObjects[i], h);
+         g_carObjects[i]->FrameUpdate(h);
 +#ifndef __MWERKS__
 +        if (i == g_vsMyPcb && !g_isCommHost) {
 +            mkgp2pc_link_kart_done(g_carObjects[i]->GetTransformMatrix(), g_carObjects[i]->movement->yaw,
@@ -122,5 +122,5 @@
 +        }
 +#endif
          if (i == g_vsMyPcb) {
-             ItemBox_ProcessPickup(g_itemSelects[i], g_carObjects[i], 0, h, 1, steer);
+             g_itemSelects[i]->ProcessPickup(g_carObjects[i], 0, h, 1, steer);
          } else {
