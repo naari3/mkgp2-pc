@@ -2562,5 +2562,12 @@ gone from `symbols.txt`, and the link went through at the first try.
   is only a warning.
 - One new type_info stub (`nsMenuUtil::clMenuNode`), as in section 53: the
   port's cast goes by name.
+- Rendering build only: `clCSSceneAttract.cpp` did not compile. It reads
+  `GXVert.h` (Aurora's, which declares `GXEnd`) before the SDK's
+  `GXGeometry.h` (which defines `GXEnd` as an empty inline function). New
+  `port/compat/include/dolphin/gx/GXGeometry.h` gives the SDK's function
+  another name in that order. The link stopped by itself here (a
+  constructor bridge with nothing behind it), on the object of two days
+  before.
 
 Checks (Linux, 32-bit): as in section 49. Not run: Windows.
