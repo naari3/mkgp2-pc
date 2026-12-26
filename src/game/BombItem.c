@@ -5,6 +5,8 @@
  * explosion item (0x67) in front of the kart once the countdown runs out and
  * frees the bomb.  All four item timers tick down every frame. */
 #include "game/types/Vec.h"
+#include "game/ItemSpriteInline.h"
+#include "game/DrawEffectFreeInline.h"
 #include "game/MathLib.h"
 
 #include "game/types/DrawEffect.h"
@@ -12,15 +14,17 @@
 #include "game/types/ItemObject.h"
 #include "game/DrawEffectAccess.h"
 
-extern void Effect_KartWaveGlow_Update(struct DrawEffect *);
+#include "game/DrawEffectSmokeFx.h"
 const Vec g_bombBlastOffset = { 0.0f, 10.0f, -10.0f };
 
 #include "game/SoundMgr_SE.h"
-extern ItemObject *ItemObject_SpawnWithAlias(int id, int alias);
-static inline void Mtx44_TransformVec3_ByValue(Vec *out, float m[4][4], Vec in) { Mtx44_TransformVec3(out, m, &in); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
-extern void SpriteSlot_Container_Free(ItemObject *self);
+#include "game/ItemObjectManager.h"
+#include "game/byvalue/Mtx44_TransformVec3.h"
+#include "game/ItemDispose.h"
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_PROBE_BY_VALUE
+#endif
+#include "game/Item.h"
 
 void BombItem_DropAndSpawnExplosionTick(ItemObject *self)
 {
@@ -53,8 +57,7 @@ void BombItem_DropAndSpawnExplosionTick(ItemObject *self)
                 blast->common.owner = self->common.owner;
                 blast->common.driver = self->common.driver;
             }
-            ItemObject_DecrementCategoryBudget(self);
-            SpriteSlot_Container_Free(self);
+            Item_Dispose(self);
             return;
         }
         break;
@@ -90,41 +93,23 @@ void BombItem_DropAndSpawnExplosionTick(ItemObject *self)
  * centre, a wall splash where a wall cuts the reach short, and two ground
  * shockwave rings, each tilted to the ground and faded with the distance. */
 
-extern float KartFxParam_GetConst1p5(void *driver);
-extern void Item_PropagateHitToDriversInRadius(ItemObject *self, struct KartDriver *kart);
-#ifdef __MWERKS__
-extern unsigned char ItemObject_RaycastWallStub(Vec from, Vec to, Vec *hit, Vec *normal);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern unsigned char ItemObject_RaycastWallStub(Vec *, Vec *, Vec *, Vec *);
 static inline unsigned char ItemObject_RaycastWallStub_ByValue(Vec from, Vec to, Vec *hit, Vec *normal) { return ItemObject_RaycastWallStub(&from, &to, hit, normal); }
 #define ItemObject_RaycastWallStub ItemObject_RaycastWallStub_ByValue
-#endif
-extern double atan2(double y, double x);
-static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec t) { Mtx44_Translate(dst, src, &t); }
-#define Mtx44_Translate Mtx44_Translate_ByValue
-#ifdef __MWERKS__
-extern signed char ItemObject_GetGroundTypeAt(Vec pos, float *outGroundY, int mode);
-#else
+#include "game/types/math_fns.h"
+#include "game/byvalue/Mtx44_Translate.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern signed char ItemObject_GetGroundTypeAt(Vec *, float *, int);
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-#endif
-#ifdef __MWERKS__
-extern float Item_ProbeForwardGroundPitch(Vec pos, float yaw, float a, float b);
-#else
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern float Item_ProbeForwardGroundPitch(Vec *, float, float, float);
-static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float yaw, float a, float b) { return Item_ProbeForwardGroundPitch(&pos, yaw, a, b); }
+static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float yaw, float distance, float heightAdjustment) { return Item_ProbeForwardGroundPitch(&pos, yaw, distance, heightAdjustment); }
 #define Item_ProbeForwardGroundPitch Item_ProbeForwardGroundPitch_ByValue
 #endif
-#ifdef __MWERKS__
-extern float Item_ProbeLateralGroundPitch(Vec pos, float yaw, float a, float b);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern float Item_ProbeLateralGroundPitch(Vec *, float, float, float);
-static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, float a, float b) { return Item_ProbeLateralGroundPitch(&pos, yaw, a, b); }
+static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, float distance, float heightAdjustment) { return Item_ProbeLateralGroundPitch(&pos, yaw, distance, heightAdjustment); }
 #define Item_ProbeLateralGroundPitch Item_ProbeLateralGroundPitch_ByValue
 #endif
 
@@ -338,7 +323,7 @@ void BombExplosion_UpdateShockwaveVfx(ItemObject *self, void *mtx)
     }
 }
 
-extern void DrawEffect_NoopUpdate(unsigned char *self);
+#include "game/DrawEffectPool.h"
 
 void BombExplosion_InitOrDestroy(ItemObject *self)
 {
@@ -350,7 +335,7 @@ void BombExplosion_InitOrDestroy(ItemObject *self)
         self->released = 0;
         self->kind = 0x53;
         self->sprite.cls = 0x9B;
-        work->fx[0] = DrawEffect_SpawnDirect((DrawEffectCallback)DrawEffect_NoopUpdate);
+        work->fx[0] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
         if (work->fx[0] != 0) {
             VfxSlot_BindResource(&work->fx[0]->slot, 0x4F);
             VfxSlot_SetMatrixSourceEnabled(&work->fx[0]->slot, 1);
@@ -359,7 +344,7 @@ void BombExplosion_InitOrDestroy(ItemObject *self)
             work->fx[0]->slot.visible = 0;
         }
         for (i = 1; i < 4; i++) {
-            work->fx[i] = DrawEffect_SpawnDirect((DrawEffectCallback)DrawEffect_NoopUpdate);
+            work->fx[i] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
             if (work->fx[i] != 0) {
                 VfxSlot_BindResource(&work->fx[i]->slot, 0x8A);
                 VfxSlot_SetMatrixSourceEnabled(&work->fx[i]->slot, 1);
@@ -370,11 +355,9 @@ void BombExplosion_InitOrDestroy(ItemObject *self)
         self->state = ITEM_STATE_ACTIVE;
     case ITEM_STATE_ACTIVE:
         if (work->launch) {
-            DrawEffect_Free(work->fx[0]);
-            work->fx[0] = 0;
+            DrawEffect_FreeAndClear(&work->fx[0]);
             for (i = 1; i < 4; i++) {
-                DrawEffect_Free(work->fx[i]);
-                work->fx[i] = 0;
+                DrawEffect_FreeAndClear(&work->fx[i]);
             }
             SpriteSlot_Container_Free(self);
         }
@@ -394,9 +377,7 @@ typedef float Mtx44[4][4];
 typedef float Mtx34[3][4];
 
 extern void BombExplosion_InitOrDestroy(ItemObject *self);
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, ItemObject *self, int flag);
-extern ItemObject *ItemObject_AllocFromPool(void (*fn)(ItemObject *));
-extern void Mtx_Lerp(Mtx34 *dst, Mtx34 *a, Mtx34 *b, float t);
+extern void Mtx_Lerp(Mtx34 *dst, Mtx34 *a, Mtx34 *b, float t); /* MathLib.c defines it on float[3][4]; this unit passes its Mtx34 */
 
 void BombItem_Tick(ItemObject *self)
 {
@@ -409,8 +390,7 @@ void BombItem_Tick(ItemObject *self)
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x52);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = ITEM_STEP_SETUP;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
         case ITEM_STEP_SETUP:
@@ -418,30 +398,23 @@ void BombItem_Tick(ItemObject *self)
             self->step++;
         case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(2.0f, 2.356194f, 1.2f, self, 1);
-            if (FinalLapCoinJump_CheckActiveForObject(self->common.driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, self->common.driver);
             switch (self->common.launch) {
             case 1:
                 self->sprite.animated = 1;
                 self->common.launch = 0;
                 self->sprite.alpha = 1.0f;
-                self->step++;
-                self->subStep = 0;
+                Item_NextStep(self);
                 break;
             case 2:
                 self->common.launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = ITEM_STEP_SETUP;
+                Item_Finish(self);
                 break;
             }
             break;
         case 2:
             switch (self->subStep) {
-            case 0:
+            case ITEM_STEP_SETUP:
                 self->common.u14.tether = 0.0f;
                 if (self->common.aliased) {
                     self->common.timers[0] = 900;
@@ -450,7 +423,7 @@ void BombItem_Tick(ItemObject *self)
                 }
                 SoundMgr_PlaySE_Positional(0x83, self->position, 0);
                 self->subStep++;
-            case 1:
+            case ITEM_STEP_RUN:
                 self->common.u14.tether += 0.1f;
                 if (1.0f < self->common.u14.tether) {
                     self->common.u14.tether = 1.0f;
@@ -477,19 +450,10 @@ void BombItem_Tick(ItemObject *self)
                 }
                 break;
             case 3:
-                self->sprite.alpha -= 0.1f;
-                if (self->sprite.alpha < 0.0f) {
-                    self->sprite.animated = 0;
-                    self->state = ITEM_STATE_DONE;
-                    self->step = ITEM_STEP_SETUP;
-                }
+                Item_FadeOut(self, 0.1f);
                 break;
             }
-            if (FinalLapCoinJump_CheckActiveForObject(self->common.driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, self->common.driver);
             Mtx_TransposeToMtx44(root, KartDriver_GetKartRootMtx(self->common.driver));
             Matrix4_Identity(local);
             Matrix4_PreMultiplyRotX(0.087266445f, local, local);
@@ -509,8 +473,7 @@ void BombItem_Tick(ItemObject *self)
     case ITEM_STATE_REACT:
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
     if (self->common.timers[0] != 0) {

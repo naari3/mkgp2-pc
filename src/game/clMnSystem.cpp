@@ -1,11 +1,13 @@
 /* The card menu scenes: clMnSystem, clMnSystem01 and its battle and grand
- * prix menus. Built with -inline deferred,noauto, so the definitions are in the
+ * prix menus. Built with -inline deferred,auto, so the definitions are in the
  * reverse of their .text order. The secondary clCardErrCheck base of
  * clMnSystem is private, so its RTTI is absent from the public base list while
  * MWCC still emits its deleting-destructor adjustment. */
 #include "game/singleton.h"
+#include "game/CardRwResult.h"
 #include "game/GameIds.h"
 #include "game/types/clMnSystem.h"
+#include "game/MenuInputEnable.h"
 
 int g_cardMode;
 
@@ -18,8 +20,8 @@ static inline int SelectCardMode(RoundResult *cfg) {
 
 clMnSystem::clMnSystem() : task(0), state(0) {
     RoundResult *cfg;
-    PcbLink_GetInstance();
-    clButtonLamp *d = PcbLink_GetInstance();
+    clButtonLamp_GetInstance();
+    clButtonLamp *d = clButtonLamp_GetInstance();
     d->enabled = 1;
     clMnSetting_GetInstance();
     cfg = RoundResult_GetInstance();
@@ -39,7 +41,7 @@ clMnSystem::clMnSystem() : task(0), state(0) {
         } else {
             state = 3;
             g_cardMode = SelectCardMode(cfg);
-            if (GetInput() == 0) {
+            if (MenuInput_Get() == 0) {
                 CreateInputState();
             }
             if (!clStream_IsPlaying(BGM_SYS_SLT)) {
@@ -66,12 +68,12 @@ clMnSystem::~clMnSystem() {
         clStream_stop(BGM_SYS_SLT);
     }
     SpriteHandle_ResetAll();
-    PcbLink_Destroy();
-    delete (VObject *)g_pInputState;
+    clButtonLamp_Destroy();
+    delete g_pInputState;
     g_pInputState = 0;
 }
 
-extern "C" clMnSystem *clMnSystem_Create(void) {
+extern "C" clSceneInterface *clMnSystem_Create(void) {
     return new clMnSystem;
 }
 
@@ -80,7 +82,7 @@ void clMnSystem::Destroy() {
 }
 
 void clMnSystem::Update() {
-    if (GetInput()) {
+    if (MenuInput_Get()) {
         InputState *in = g_pInputState;
         CGameCoin_ProcessInput(SINGLETON_INSTANCE(in));
     }
@@ -106,7 +108,7 @@ void clMnSystem::Update() {
         state = 5;
     }
     UpdateScenes();
-    StatusOutput_Update(PcbLink_GetInstance());
+    StatusOutput_Update(clButtonLamp_GetInstance());
 }
 
 void clMnSystem::Draw() {
@@ -140,11 +142,8 @@ void clMnSystem::StartTask(int st) {
             DemoFlow_ResetTwoFlags();
             break;
         case 3:
-            if (GetInput()) {
-                InputState *in = GetInput();
-                in->enabled = 1;
-                in->held = 0;
-                in->edge = 0;
+            if (MenuInput_Get()) {
+                MenuInput_SetEnabled(1);
             }
             task = clMnSystem01_Create();
             break;
@@ -175,7 +174,7 @@ void clMnSystem::OnTaskDone(int st) {
         case 0:
             CreditHud_Load();
             ServiceMode_UpdateScheduleGate();
-            if (GetInput() == 0) {
+            if (MenuInput_Get() == 0) {
                 CreateInputState();
             }
             if (clMnSetting_GetInstance()->standalone) {
@@ -233,12 +232,9 @@ void clMnSystem::OnTaskDone(int st) {
 
 #include "game/types/clMnSetting.h"
 
+#include "game/clMnLabel.h"
+#include "game/ModelBank.h"
 extern "C" {
-void clMnLabelManager_Draw(void);
-void ModelBank_Destroy(void);
-void ModelBank_GetInstance(void);
-void ItemModelSet_Destroy(void);
-void ItemModelSet_GetInstance(void);
 unsigned char PcbSyncTable_MyFlagIsSet(void);
 clSceneInterface *clMnSystem01Battle_Create(void);
 clSceneInterface *clMnSystem01Single_Create(void);
@@ -316,70 +312,27 @@ clMnSystem01Single::clMnSystem01Single() : list(new clMnTaskManager), fade(new c
     clMnLabel_Add(0);
     switch (g_cardMode) {
     case 1:
-        state = 0xB;
-        SetMode(g_gameMode);
+        KeepMode();
         break;
-    case 2: {
-        state = 0xB;
-        SetMode(g_gameMode);
+    case 2:
+        KeepMode();
         SetCup(g_cupId);
         break;
-    }
     default:
-        if (ServiceEnable_Get() && !ServiceValue_Get()) {
-            state = 1;
-        } else {
-            state = 2;
-        }
+        SelectFirstState();
         break;
     }
     fade->Set(0xFF, 0, 0xF);
     ClSound_PlayBgmStream(BGM_SYS_SLT, 0);
     clStream_setVolume(BGM_SYS_SLT, ClSound_GetBgmVolume());
     AddInitialTask(list.get());
-    {
-        /* Keep the initial dispatch in this constructor: its locals share
-         * registers with the earlier mode and cup selections. */
-        int id;
-        int mode;
-        int chara;
-        id = state;
-        if (task == 0) {
-            mode = clMnSetting_GetInstance()->mode;
-            chara = clMnSetting_GetInstance()->chara;
-            switch (id) {
-            case 0:
-            case 2:
-            case 3:
-            case 4:
-            case 6:
-            case 12:
-                break;
-            case 1:
-                task = clMnCard_Create();
-                break;
-            case 5:
-                clMnLabel_Select(0xF);
-                task = clCSSceneCardBrowse_Create();
-                break;
-            case 7:
-                if (fade->Value() == 0xFF) {
-                    fade->Set(0, 0, 1);
-                    task = clEzNamCam2_Create(chara, 0);
-                }
-                break;
-            case 11:
-                if (PlayerData_AllCupsCleared3rd(&g_playerData, g_ccClass) == 1) {
-                    SetCC(true);
-                } else {
-                    SetCC(false);
-                }
-                break;
-            default:
-                task = 0;
-                break;
-            }
-        }
+    int id = state;
+    int mode;
+    int chara;
+    if (task == 0) {
+        mode = clMnSetting_GetInstance()->mode;
+        chara = clMnSetting_GetInstance()->chara;
+        Factory(id, mode, chara);
     }
 }
 
@@ -404,7 +357,7 @@ void clMnSystem01Single::OnTaskDone(int st) {
             state = 0xB;
             break;
         case 1:
-            if (Sci2Card_GetUnpackStatusCode() == 2 || Sci2Card_GetUnpackStatusCode() == 4) {
+            if (Sci2Card_GetUnpackStatusCode() == CARDREAD_VALID || Sci2Card_GetUnpackStatusCode() == CARDREAD_REWRITTEN) {
                 state = 5;
             } else {
                 state = 2;
@@ -412,7 +365,7 @@ void clMnSystem01Single::OnTaskDone(int st) {
             break;
         case 2:
             pd->variant = clMnSetting_GetInstance()->chara;
-            if (Sci2Card_GetUnpackStatusCode() == 1) {
+            if (Sci2Card_GetUnpackStatusCode() == CARDREAD_NEW_CARD) {
                 state = 3;
             } else if (g_playerData.camera == 0) {
                 state = 0;
@@ -476,7 +429,14 @@ void clMnSystem01Single::Update() {
             clMnTaskManager_Kill(list.get(), 0);
             done = true;
         } else {
-            Factory();
+            int id = state;
+            int mode;
+            int chara;
+            if (task == 0) {
+                mode = clMnSetting_GetInstance()->mode;
+                chara = clMnSetting_GetInstance()->chara;
+                Factory(id, mode, chara);
+            }
         }
     }
     if (task != 0) {
@@ -511,7 +471,7 @@ void clMnSystem01Single::Draw() {
 clMnSystem01Battle::clMnSystem01Battle() : list(new clMnTaskManager), fade(new clIntCounter), task(0), state(0) {
     clMnLabelManager_Load(0);
     clMnLabel_Add(0);
-    if (GetInput() == 0) {
+    if (MenuInput_Get() == 0) {
         CreateInputState();
     }
     if (ServiceEnable_Get() && !ServiceValue_Get()) {
@@ -557,8 +517,8 @@ void clMnSystem01Battle::OnTaskDone(int st) {
             }
             break;
         case 1:
-            if (Sci2Card_GetUnpackStatusCode() == 2 || Sci2Card_GetUnpackStatusCode() == 4 ||
-                Sci2Card_GetUnpackStatusCode() == 5) {
+            if (Sci2Card_GetUnpackStatusCode() == CARDREAD_VALID || Sci2Card_GetUnpackStatusCode() == CARDREAD_REWRITTEN ||
+                Sci2Card_GetUnpackStatusCode() == CARDREAD_NO_PLAYS) {
                 state = 4;
             } else {
                 state = 2;
@@ -566,7 +526,7 @@ void clMnSystem01Battle::OnTaskDone(int st) {
             break;
         case 2:
             pd->variant = clMnSetting_GetInstance()->chara;
-            if (Sci2Card_GetUnpackStatusCode() == 1) {
+            if (Sci2Card_GetUnpackStatusCode() == CARDREAD_NEW_CARD) {
                 state = 3;
             } else {
                 state = 4;

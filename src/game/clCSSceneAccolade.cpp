@@ -34,54 +34,52 @@
 
 /* TOP-END */
 
+#include "game/AIItemSlot.h"
+#include "game/SpriteGroupCreate.h"
 extern "C" {
-const char *GetTextureByIdAndLang(int id, int lang);
+#include "game/GetTextureByIdAndLang.h"
+/* declared in clGame.h too, which this unit cannot include: it reads
+ * g_ccClass as long (below), clGame.h as int */
 extern int g_cupId;
+struct RankSlot *RankSlot_GetByIndex(int i);
+void ProcessSystemTick(const char *msg);
 extern unsigned int TextManager_Dtor[];
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
+/* the C++ runtime's array destructor helper (no header on the game units' path),
+ * and ResourceTable_GetFlagsByte.c's face icon scale, which no public header declares */
 void __destroy_arr(void *p, void *dtor, unsigned long size, unsigned long n);
-struct RankSlot *RankSlot_GetByIndex(int i);
 extern const float g_faceIconScaleX;
 extern const float g_faceIconScaleY;
-extern int g_gameMode;
+/* SpritePairOwner.h pulls in <memory> through FlowScene.h, and this unit
+ * builds without the MSL C++ headers. */
 void SpritePairOwner_dtor(struct SpritePairOwner *p, int flag);
 extern void HSD_StateInvalidate(int n);
-extern unsigned char FaceEffect_GetSlotRes(int *a, int *b, int *c, int slot, int chara);
-extern unsigned char FaceEffect_GetRes(int *a, int *b, int *c, int slot, int chara, int special);
-extern unsigned char FaceEffect_IsEmblemId__Fi(int id);
-int Item_GetIconSprite(int item, int a);
-int Item_GetTier(int item);
-float *ItemClass_GetColor(int a);
-const char *Chara_GetName(int id, int lang);
-const char *Item_GetLocalizedName(int item);
+#include "game/FaceEffect.h"
+#include "game/ItemTables.h"
+#include "game/CourseTables.h"
+#include "game/types/ItemClassColor.h"
+#include "game/types/ShowXform.h"
 extern const char *g_accoladeWinnerText[4];
-int Item_GetOverlayIcon(int item);
-const char *Item_GetLocalizedVariantText(int item, int line);
 #include "game/clRom.h"
+/* SpriteHandle.cpp's; SpriteHandle.h (included further down) does not declare it */
 extern void ResEntry_ReleaseAll();
 #include "game/CoinMilage.h"
-const char *ItemRes_LookupByKey_Thunk(int key);
+/* clGame.c's and PCBCheck.c's: clGame.h declares g_ccClass as int (this unit
+ * uses long), and PCBCheck.h returns a PcbSyncSnapshot * */
 void PlayerData_ApplyItemUnlockById(int id);
-void ProcessSystemTick(const char *msg);
 struct GtSync *SyncSlot_GetRecv(void);
-struct GtItemPose *Item_GetDisplayXform(int id);
-struct clSceneInterface;
-clSceneInterface *clCSSceneGetTitle_Create(void);
+#include "game/resultscene/resultscene_nm1.h"
 
-void PlayerData_AllCupsCleared3rd(PlayerData *pd, int cc);
-unsigned char PlayerData_HasItem(PlayerData *pd, int item, int flag);
-void SetTableVariant(int mode);
+#define ALLCUPSCLEARED3RD_INT
+#include "game/PlayerData_AllCupsCleared3rd.h"
+#include "game/PlayerData.h"
 #include "game/CardReward.h"
-unsigned char VsBonus_IsEnabled(void);
-unsigned char has_title_changed(void);
 /* s32 (long) in the original: the conversion into the int local loads it
  * straight into its callee-saved register. */
 extern long g_ccClass;
 extern int g_roundIndex;
 #include "game/clFlow.h"
-extern PlayerData g_playerData;
 
 }
 
@@ -241,11 +239,13 @@ static const GtVec sPumpTrioRot[3] = {
     {9.5f, 340.5f, 358.0f},
 };
 static const float sPumpTrioScale[3] = {0.65f, 0.83f, 1.13f};
+/* no code reads this or lbl_80363C78; global so they stay in .rodata, names lost */
 extern "C" const float lbl_80363C54[3] = {0.0f, 1.0f, 1.0f};
 static const GtVec sPumpPairPos[2] = {
     {0.0f, -3.0f, 0.0f},
     {0.0f, -3.0f, 0.0f},
 };
+/* unread, see lbl_80363C54 */
 extern "C" const float lbl_80363C78[3] = {0.0f, 0.0f, 0.0f};
 static const GtVec sPumpPairRot = {0.0f, 39.5f, 1.0f};
 /* The title scene, reached through dynamic_cast from the scene factory. The
@@ -277,11 +277,6 @@ extern "C" const char *g_accoladeWinnerText[4] = {
 #include "game/types/clCSPartsConquer.h"
 #include "game/SpriteHandle.h"
 #include "game/BootDispatcher.h"
-struct GtItemPose {
-    float pos[3];
-    float rot[3];
-    float scale;
-};
 struct GtSync {
     int f0;
     int item;
@@ -306,25 +301,19 @@ inline void GtSetScale(clCSModel *o, float s, float k) {
 }
 
 inline ObjTrio::ObjTrio() {
-    const GtVec *rot;
-    const GtVec *pos;
-    const float *scale;
     int i;
     layer = 1;
-    scale = sPumpTrioScale;
-    pos = sPumpTrioPos;
-    rot = sPumpTrioRot;
     for (i = 0; i < 3; i++) {
+        const float &scale = sPumpTrioScale[i];
+        const GtVec &pos = sPumpTrioPos[i];
+        const GtVec &rot = sPumpTrioRot[i];
         objs[i] = new clCSModel((void *)ItemRes_LookupByKey_Thunk(0x32), 1);
         objs[i]->SetScreenScale(0.0f, 1.0f);
         objs[i]->SetScreenPos(114.0f, 358.0f);
-        GtSetPos(objs[i], *pos, 0.02f);
-        GtSetScale(objs[i], *scale, 0.02f);
-        objs[i]->SetRotation(0.017453292f * (*rot).x, 0.017453292f * (*rot).y, 0.017453292f * (*rot).z);
+        GtSetPos(objs[i], pos, 0.02f);
+        GtSetScale(objs[i], scale, 0.02f);
+        objs[i]->SetRotation(0.017453292f * rot.x, 0.017453292f * rot.y, 0.017453292f * rot.z);
         objs[i]->SetColor(2.0f, 2.0f, 2.0f, 0.0f);
-        scale++;
-        pos++;
-        rot++;
     }
 }
 
@@ -372,21 +361,42 @@ struct RunnerOwner {
 
 /* Three-model holder ctor body: one preview model per slot, placed from
  * this area's pooled layout tables (positions, rotations in degrees, scales).
- * fakematch (permuter): the slot cursor `c` walks the holder 4 bytes at a
- * time so that the parts pointer gets the target's register; the natural code
- * is `h->parts[i]` with i as the loop index.
- * Tried 12-24: `parts[i]` (also through a holder local, a `clCSModel **`
- * local indexed by i, or a reference to the slot) gives the target's
- * instructions with the same cursor (base = this, offset 4, stepped by 4);
- * only the registers are permuted. The compiler's own cursor takes r31 ahead
- * of the three declared table pointers (r30..r28), the target has the
- * tables in r31..r29 and the cursor in r28, which is what a variable declared
- * after them gets. With all three tables indexed too the registers follow
- * the first use in the loop (parts, pos, scale, rot). `clCSModel **p =
- * parts; *p ...; p++` has the right registers and the base this + 4. */
+ * The three table entries are named as references at the top of the loop
+ * body, in the tables' order (scale, position, rotation): the compiler
+ * then makes its three table cursors before the one over `parts`, which is
+ * the target's register order (tables r31..r29, parts r28). With the
+ * references declared after the `new`, in another order, or with the
+ * tables indexed where they are used, the cursors are numbered by first
+ * use and the registers are permuted (12-25; until then this was
+ * written with a hand-walked cursor). */
 
 class clCSSceneAccolade : public clSceneInterface {
 public:
+    /* Update's steps: fade in with the fanfare, the result stage and the
+     * platform, then the prize (item or card prize), the new title (its
+     * panel, or the title scene when only the title changed), the cup-clear
+     * coins, and the fade out. */
+    enum State {
+        STATE_FADE_IN = 0,
+        STATE_STAGE_START = 1,
+        STATE_PLATFORM = 2,
+        STATE_PLATFORM_DONE = 3,
+        STATE_RESULT = 4,
+        STATE_PRIZE_IN = 5,
+        STATE_PRIZE_SHOW = 6,
+        STATE_PRIZE_OUT = 7,
+        STATE_TITLE_SCENE_IN = 8,
+        STATE_TITLE_SCENE = 9,
+        STATE_TITLE_SCENE_HOLD = 10,
+        STATE_TITLE_FADE_IN = 11,
+        STATE_TITLE_PANEL = 12,
+        STATE_TITLE_PANEL_DONE = 13,
+        STATE_COINS_FADE_IN = 14,
+        STATE_COINS = 15,
+        STATE_COINS_FADE_OUT = 16,
+        STATE_FADE_OUT = 17,
+        STATE_DONE = 18
+    };
     clCSSceneAccolade();
     virtual ~clCSSceneAccolade();
     virtual void Destroy();
@@ -404,7 +414,7 @@ public:
     /* 0x020 */ unsigned char updated;
     /* 0x021 */ unsigned char fanfareOn;
     /* 0x022 */ unsigned char pad_022[0x2];
-    /* 0x024 */ int state;
+    /* 0x024 */ int state;  /* enum State */
     /* 0x028 */ float t;
     unsigned char pad2C;
     unsigned char service;  /* service mode on (ServiceEnable_Get, value != 1) */
@@ -441,28 +451,21 @@ extern "C" void ModelView_Draw(RunnerOwner *o) {
     o->runner->Draw();
     HSD_StateInvalidate(-1);
 }
-TripleHolder::TripleHolder(int arg, float x, float y, float s) {
-    const float *scale = sPumpTrioScale;
-    const GtVec *pos = sPumpTrioPos;
-    const GtVec *rot = sPumpTrioRot;
-    TripleHolder *c = this;
-    float k;
+TripleHolder::TripleHolder(int layer, float x, float y, float s) {
     int i;
 
-    this->arg = arg;
-    k = 0.017453292f;
+    this->layer = layer;
     for (i = 0; i < 3; i++) {
-        c->parts[0] = new clCSModel((void *)ItemRes_LookupByKey_Thunk(0x32), 1);
-        c->parts[0]->SetScreenScale(0.0f, 1.0f);
-        c->parts[0]->SetScreenPos(x, y);
-        c->parts[0]->SetPos(pos->x * s, pos->y * s, pos->z * s);
-        c->parts[0]->SetScale(*scale * s, *scale * s, *scale * s);
-        c->parts[0]->SetRotation(k * rot->x, k * rot->y, k * rot->z);
-        c->parts[0]->SetColor(2.0f, 2.0f, 2.0f, 0.0f);
-        scale++;
-        pos++;
-        rot++;
-        c = (TripleHolder *)&c->parts[0];
+        const float &scale = sPumpTrioScale[i];
+        const GtVec &pos = sPumpTrioPos[i];
+        const GtVec &rot = sPumpTrioRot[i];
+        parts[i] = new clCSModel((void *)ItemRes_LookupByKey_Thunk(0x32), 1);
+        parts[i]->SetScreenScale(0.0f, 1.0f);
+        parts[i]->SetScreenPos(x, y);
+        parts[i]->SetPos(pos.x * s, pos.y * s, pos.z * s);
+        parts[i]->SetScale(scale * s, scale * s, scale * s);
+        parts[i]->SetRotation(0.017453292f * rot.x, 0.017453292f * rot.y, 0.017453292f * rot.z);
+        parts[i]->SetColor(2.0f, 2.0f, 2.0f, 0.0f);
     }
 }
 TripleHolder::~TripleHolder() {
@@ -478,7 +481,7 @@ void TripleHolder::Queue() {
     int i;
 
     for (i = 0; i < 3; i++) {
-        PreviewModel_Queue(parts[i], arg);
+        PreviewModel_Queue(parts[i], layer);
     }
 }
 void TripleHolder::SetAlpha(float a) {
@@ -488,9 +491,9 @@ void TripleHolder::SetAlpha(float a) {
         parts[i]->SetColor(2.0f, 2.0f, 2.0f, a);
     }
 }
-PairHolder::PairHolder(int arg, float x, float y, float s) {
+PairHolder::PairHolder(int layer, float x, float y, float s) {
     int i;
-    this->arg = arg;
+    this->layer = layer;
     parts[0] = new clCSModel((void *)"it_w_09_pump.dat", 1);
     parts[1] = new clCSModel((void *)"it_w_09_pump_dodai.dat", 1);
     for (i = 0; i < 2; i++) {
@@ -515,7 +518,7 @@ void PairHolder::Queue() {
     int i;
 
     for (i = 0; i < 2; i++) {
-        PreviewModel_Queue(parts[i], arg);
+        PreviewModel_Queue(parts[i], layer);
     }
 }
 void PairHolder::SetAlpha(float t) {
@@ -535,7 +538,7 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
     /* local declaration order is load-bearing (register coloring) */
     int cup;
     unsigned char done;
-    GtItemPose *pose;
+    ShowXform *pose;
     RankSlot *slot;
     int cc;
     int n;
@@ -563,7 +566,7 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
     prompt = 0;
     updated = 0;
     fanfareOn = 0;
-    state = 0;
+    state = STATE_FADE_IN;
     t = 0.0f;
     item = 0;
     itemModel = 0;
@@ -593,7 +596,7 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
         switch (g_gameMode) {
         case GAMEMODE_GP:
             if (playerActive) {
-                if (cup >= 1 && cup <= 8 && round >= 0 && round <= 7) {
+                if (cup >= CUP_MR && cup <= CUP_DN && round >= 0 && round <= 7) {
                     item = CardReward_GetItem();
                     if (item <= 0 || item >= 0x115) {
                         item = 0;
@@ -653,10 +656,10 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
     }
     if (item != 0 && playerActive == 1) {
         pose = Item_GetDisplayXform(item);
-        if (item == 0x9B) {
+        if (item == ITEM_BANANA_TRAIN) {
             itemTrio = new ObjTrio;
             itemTrio->SetColor(0.0f);
-        } else if (item == 0x9D) {
+        } else if (item == ITEM_PUMP) {
             pumpPair = new ObjPair;
             pumpPair->SetAlpha(0.0f);
         } else {
@@ -669,7 +672,7 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
                 float s = 0.02f * pose->scale;
                 itemModel->SetScale(s, s, s);
             }
-            if (item == 0x81) {
+            if (item == ITEM_TRIPLE_TERESA) {
                 itemModel->SetColor(1.3f, 1.3f, 1.3f, 0.0f);
             }
         }
@@ -684,7 +687,7 @@ clCSSceneAccolade::clCSSceneAccolade() { /* 0x8014C53C size:0x938 */
             itemFader->SetPos(320.0f, 373.0f);
         }
         itemFader->alpha = 0.0f;
-        SpriteAnim_SetFlag(itemFader, 1);
+        itemFader->SetFlag(1);
     }
     if (clStream_IsPlaying(BGM_SYS_SLT)) {
         clStream_stop(BGM_SYS_SLT);
@@ -755,7 +758,7 @@ void clCSSceneAccolade::DrawItem(float alpha) {
         idA = -1;
     }
     idB = b >= 0 ? b + 0x1E1D : -1;
-    float *col = ItemClass_GetColor(a);
+    ItemClassColor *col = ItemClass_GetColor(a);
     Draw2D_SpriteScaledAlpha(0, 320.0f, 373.0f, 1.25f, 1.0f, alpha, 0x14E5, 0);
     Draw2D_SpriteAlpha(0, 204.0f, 394.0f, alpha, 0x14E7, 0);
     Draw2D_SpriteScaledAlpha(0, 420.0f, 394.0f, 10.6f, 1.0f, alpha, 0x14E8, 0);
@@ -767,7 +770,7 @@ void clCSSceneAccolade::DrawItem(float alpha) {
     Draw2D_SpriteAlpha(0, 418.0f, 316.0f, alpha, 0x14E6, 0);
     Draw2D_TextF1Alpha(0, 228.0f, 316.0f, alpha, GetTextureByIdAndLang(0x4D, -1));
     if (col != 0) {
-        Draw2D_TextF0RGBA(0, 224.0f, 362.0f, col[0], col[1], col[2], col[3] * alpha, Item_GetLocalizedName(item));
+        Draw2D_TextF0RGBA(0, 224.0f, 362.0f, col->r, col->g, col->b, col->a * alpha, Item_GetLocalizedName(item));
     } else {
         Draw2D_TextF0Alpha(0, 224.0f, 362.0f, alpha, Item_GetLocalizedName(item));
     }
@@ -788,7 +791,7 @@ void clCSSceneAccolade::DrawItem(float alpha) {
 }
 void clCSSceneAccolade::DrawPrize(float alpha) {
     int item = this->item;
-    float *col = ItemClass_GetColor(Item_GetTier(item));
+    ItemClassColor *col = ItemClass_GetColor(Item_GetTier(item));
     TextManager tm;
     void *ctx;
     RankSlot *slot;
@@ -801,26 +804,26 @@ void clCSSceneAccolade::DrawPrize(float alpha) {
     Draw2D_SpriteAlpha(0, 185.0f, 390.0f, alpha, Item_GetIconSprite(item, 0), 0);
     if (!isJapanese()) {
         if (col != 0) {
-            Draw2D_TextF1RGBA(0, 287.0f, 395.0f, col[0], col[1], col[2], col[3] * alpha, Item_GetLocalizedName(item));
+            Draw2D_TextF1RGBA(0, 287.0f, 395.0f, col->r, col->g, col->b, col->a * alpha, Item_GetLocalizedName(item));
         } else {
             Draw2D_TextF1Alpha(0, 287.0f, 395.0f, alpha, Item_GetLocalizedName(item));
         }
     } else {
-        TexMgr_SetTexture(&tm, Item_GetLocalizedName(item));
+        tm.SetTexture(Item_GetLocalizedName(item));
         if (col != 0) {
-            unsigned char r = (int)(255.0f * col[0]);
-            unsigned char g = (int)(255.0f * col[1]);
-            unsigned char b = (int)(255.0f * col[2]);
-            float ka = 255.0f * col[3];
+            unsigned char r = (int)(255.0f * col->r);
+            unsigned char g = (int)(255.0f * col->g);
+            unsigned char b = (int)(255.0f * col->b);
+            float ka = 255.0f * col->a;
             unsigned char a = (int)(ka * alpha);
             tm.color = ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF);
         } else {
-            float ka = 255.0f * col[3];
+            float ka = 255.0f * col->a;
             tm.color = 0xFFFFFF00 | (unsigned char)(int)(ka * alpha);
         }
         tm.font = 1;
-        TexMgr_SetPos(&tm, 287.0f, 395.0f);
-        TexMgr_SetScale(&tm, 0.8f, 0.8f);
+        tm.SetPos(287.0f, 395.0f);
+        tm.SetScale(0.8f, 0.8f);
         tm.advance = (-2.0f);
         TextRenderer_Draw(ctx, &tm, 0);
     }
@@ -830,12 +833,12 @@ void clCSSceneAccolade::DrawPrize(float alpha) {
     if (name[0] != 0) {
         TexMgr_Init(&tm);
         if (!isJapanese()) {
-            TexMgr_SetTexture(&tm, "%s%s%s", g_accoladeWinnerText[2], name, g_accoladeWinnerText[3]);
+            tm.SetTexture("%s%s%s", g_accoladeWinnerText[2], name, g_accoladeWinnerText[3]);
         } else {
-            TexMgr_SetTexture(&tm, "%s%s%s", g_accoladeWinnerText[0], name, g_accoladeWinnerText[1]);
+            tm.SetTexture("%s%s%s", g_accoladeWinnerText[0], name, g_accoladeWinnerText[1]);
         }
         tm.font = 1;
-        TexMgr_SetPos(&tm, 44.0f, 325.0f);
+        tm.SetPos(44.0f, 325.0f);
         tm.color = 0xFFFFFF00 | (unsigned char)(int)(255.0f * alpha);
         TextRenderer_Draw(ctx, &tm, 0);
     } else {
@@ -849,7 +852,7 @@ void clCSSceneAccolade::Update() {
         return;
     }
     hit = 0;
-    if (this->state == 18) {
+    if (this->state == STATE_DONE) {
         this->done = 1;
         return;
     }
@@ -859,59 +862,59 @@ void clCSSceneAccolade::Update() {
         hit = 1;
     }
     switch (this->state) {
-    case 0:
+    case STATE_FADE_IN:
         if (this->fanfareOn == 0) {
             SoundMgr_Play(0x1F);
             this->fanfareOn = 1;
         }
         DrawScreenFill(6, 0.0f, 0.0f, 0.0f, 1.0f - this->t / 30.0f);
         if (this->t >= 30.0f) {
-            this->state = 1;
+            this->state = STATE_STAGE_START;
             this->t = 0.0f;
             this->resultStage->Start();
             SetRumbleOutput(0, 1);
         }
         break;
-    case 1:
+    case STATE_STAGE_START:
         this->resultStage->Update();
         this->resultStage->Draw();
         this->platform->Start();
         this->t = 0.0f;
-        this->state = 2;
+        this->state = STATE_PLATFORM;
         break;
-    case 2:
+    case STATE_PLATFORM:
         this->resultStage->Update();
         this->resultStage->Draw();
         if (this->platform->IsDone() == 1) {
-            this->state = 3;
+            this->state = STATE_PLATFORM_DONE;
             this->t = 0.0f;
         }
         break;
-    case 3:
+    case STATE_PLATFORM_DONE:
         this->resultStage->Update();
         this->resultStage->Draw();
-        this->state = 4;
+        this->state = STATE_RESULT;
         this->t = 0.0f;
         break;
-    case 4:
+    case STATE_RESULT:
         this->resultStage->Update();
         this->resultStage->Draw();
         if (this->t >= 120.0f) {
             if (this->item != 0) {
-                this->state = 5;
+                this->state = STATE_PRIZE_IN;
             } else if (this->titleEarned != 0) {
-                this->state = 11;
+                this->state = STATE_TITLE_FADE_IN;
             } else if (this->cupCleared != 0) {
-                this->state = 14;
+                this->state = STATE_COINS_FADE_IN;
             } else if (this->titleChanged != 0) {
-                this->state = 8;
+                this->state = STATE_TITLE_SCENE_IN;
             } else {
-                this->state = 17;
+                this->state = STATE_FADE_OUT;
             }
             this->t = 0.0f;
         }
         break;
-    case 5:
+    case STATE_PRIZE_IN:
         this->resultStage->Update();
         this->resultStage->Draw();
         if (this->playerActive != 0) {
@@ -921,10 +924,10 @@ void clCSSceneAccolade::Update() {
         }
         if (this->t >= 30.0f) {
             this->t = 0.0f;
-            this->state = 6;
+            this->state = STATE_PRIZE_SHOW;
         }
         break;
-    case 6:
+    case STATE_PRIZE_SHOW:
         this->resultStage->Update();
         this->resultStage->Draw();
         if (this->playerActive != 0) {
@@ -933,11 +936,11 @@ void clCSSceneAccolade::Update() {
             this->DrawPrize(1.0f);
         }
         if (this->t >= 240.0f || hit) {
-            this->state = 7;
+            this->state = STATE_PRIZE_OUT;
             this->t = 0.0f;
         }
         break;
-    case 7:
+    case STATE_PRIZE_OUT:
         this->resultStage->Update();
         this->resultStage->Draw();
         if (this->playerActive != 0) {
@@ -948,17 +951,17 @@ void clCSSceneAccolade::Update() {
         if (this->t >= 30.0f) {
             this->t = 0.0f;
             if (this->titleEarned != 0) {
-                this->state = 11;
+                this->state = STATE_TITLE_FADE_IN;
             } else if (this->cupCleared != 0) {
-                this->state = 14;
+                this->state = STATE_COINS_FADE_IN;
             } else if (this->titleChanged != 0) {
-                this->state = 8;
+                this->state = STATE_TITLE_SCENE_IN;
             } else {
-                this->state = 17;
+                this->state = STATE_FADE_OUT;
             }
         }
         break;
-    case 8:
+    case STATE_TITLE_SCENE_IN:
         this->titleSceneStarted = 1;
         this->resultStage->Update();
         this->resultStage->Draw();
@@ -966,45 +969,45 @@ void clCSSceneAccolade::Update() {
         this->titleScene->Update();
         this->titleScene->Draw();
         if (this->t >= 30.0f) {
-            this->state = 9;
+            this->state = STATE_TITLE_SCENE;
             this->t = 0.0f;
         }
         break;
-    case 9:
+    case STATE_TITLE_SCENE:
         this->resultStage->Update();
         this->resultStage->Draw();
         this->titleScene->Update();
         this->titleScene->Draw();
         if (this->titleScene->done == 1) {
             DrawScreenFill(7, 0.0f, 0.0f, 0.0f, 1.0f);
-            this->state = 18;
+            this->state = STATE_DONE;
             this->done = 1;
             this->t = 0.0f;
         }
         break;
-    case 10:
+    case STATE_TITLE_SCENE_HOLD:
         this->resultStage->Update();
         this->resultStage->Draw();
         this->titleScene->Update();
         this->titleScene->Draw();
         if (this->t >= 20.0f) {
-            this->state = 18;
+            this->state = STATE_DONE;
             this->done = 1;
             this->t = 0.0f;
         }
         break;
-    case 11:
+    case STATE_TITLE_FADE_IN:
         this->resultStage->Update();
         this->resultStage->Draw();
         if (this->titleFade < 0.5f) {
             this->titleFade = 0.5f * this->t / 30.0f;
         }
         if (this->t >= 30.0f) {
-            this->state = 12;
+            this->state = STATE_TITLE_PANEL;
             this->t = 0.0f;
         }
         break;
-    case 12:
+    case STATE_TITLE_PANEL:
         this->resultStage->Update();
         this->resultStage->Draw();
         if (this->titlePanel != 0) {
@@ -1012,49 +1015,49 @@ void clCSSceneAccolade::Update() {
             this->titlePanel->Draw();
         }
         if (this->titlePanel != 0 && this->titlePanel->IsDone()) {
-            this->state = 13;
+            this->state = STATE_TITLE_PANEL_DONE;
             this->t = 0.0f;
         }
         break;
-    case 13:
+    case STATE_TITLE_PANEL_DONE:
         this->resultStage->Update();
         this->resultStage->Draw();
-        this->state = 14;
+        this->state = STATE_COINS_FADE_IN;
         this->t = 0.0f;
         break;
-    case 14:
+    case STATE_COINS_FADE_IN:
         this->resultStage->Update();
         this->resultStage->Draw();
         if (this->titleFade < 0.5f) {
             this->titleFade = 0.5f * this->t / 30.0f;
         }
         if (this->t >= 30.0f) {
-            this->state = 15;
+            this->state = STATE_COINS;
             this->t = 0.0f;
         }
         break;
-    case 15:
+    case STATE_COINS:
         this->resultStage->Update();
         this->resultStage->Draw();
         this->coinPanel->Update();
         if (this->coinPanel->finished != 0) {
-            this->state = 16;
+            this->state = STATE_COINS_FADE_OUT;
             this->t = 0.0f;
         }
         break;
-    case 16:
+    case STATE_COINS_FADE_OUT:
         this->resultStage->Update();
         this->resultStage->Draw();
         this->coinPanel->Update();
         DrawScreenFill(7, 0.0f, 0.0f, 0.0f, this->t / 30.0f);
         this->titleFade = this->t / 30.0f;
         if (this->t >= 30.0f) {
-            this->state = 18;
+            this->state = STATE_DONE;
             this->done = 1;
             this->t = 0.0f;
         }
         break;
-    case 17:
+    case STATE_FADE_OUT:
         if (this->fanfareOn != 0) {
             ClSound_FadeOut(0x1F, 5);
             this->fanfareOn = 0;
@@ -1067,7 +1070,7 @@ void clCSSceneAccolade::Update() {
         }
         DrawScreenFill(7, 0.0f, 0.0f, 0.0f, this->t / 30.0f);
         if (this->t >= 30.0f) {
-            this->state = 18;
+            this->state = STATE_DONE;
             this->done = 1;
             this->t = 0.0f;
             SetRumbleOutput(0, 0);
@@ -1077,9 +1080,9 @@ void clCSSceneAccolade::Update() {
     this->platform->Update();
     this->confetti->Update();
     if (this->itemFader != 0) {
-        Sprite_AdvanceAnim(this->itemFader, 0.0165f);
+        this->itemFader->AdvanceAnim(0.0165f);
     }
-    if (this->state <= 10 && this->state >= 5 && this->titleChanged == 1 && this->titleEarned == 0 && this->cupCleared == 0 &&
+    if (this->state <= STATE_TITLE_SCENE_HOLD && this->state >= STATE_PRIZE_IN && this->titleChanged == 1 && this->titleEarned == 0 && this->cupCleared == 0 &&
         !ClSound_IsActive(0x1F) && !clStream_IsPlaying(BGM_SYS_SLT)) {
         ClSound_PlayBgmStream(BGM_SYS_SLT, 0);
         clStream_setVolume(BGM_SYS_SLT, ClSound_GetBgmVolume());
@@ -1097,7 +1100,7 @@ void clCSSceneAccolade::Draw()
     if (this->done) {
         return;
     }
-    if (this->state > 3) {
+    if (this->state > STATE_PLATFORM_DONE) {
         this->portraitAlpha += 0.05f;
         if (this->portraitAlpha > 1.0f) {
             this->portraitAlpha = 1.0f;
@@ -1159,18 +1162,18 @@ void clCSSceneAccolade::Draw()
     if (this->updated == 1) {
         this->platform->Render();
         this->confetti->Draw();
-        if (this->state >= 11 && this->state <= 13 && this->titlePanel != 0) {
+        if (this->state >= STATE_TITLE_FADE_IN && this->state <= STATE_TITLE_PANEL_DONE && this->titlePanel != 0) {
             this->titlePanel->Stop();
         }
-        if (this->state >= 5 && this->state <= 7) {
+        if (this->state >= STATE_PRIZE_IN && this->state <= STATE_PRIZE_OUT) {
             SpriteHandle_DrawAllLayersThunk2();
         }
-        if (this->state >= 14 && this->state <= 16) {
+        if (this->state >= STATE_COINS_FADE_IN && this->state <= STATE_COINS_FADE_OUT) {
             this->coinPanel->Draw();
             this->coinPanel->Render();
         }
         if (this->itemFader != 0) {
-            SpriteAnim_Draw(this->itemFader);
+            this->itemFader->Draw();
         }
         for (i = 0; i < 8; i++) {
             PreviewModel_RenderLayer(i);

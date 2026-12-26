@@ -3,17 +3,16 @@
 #include "game/Item.h"
 #include "game/MathLib.h"
 #include "game/GameIds.h"
-extern void DrawEffect_ItemHitBurst_Spawn();
+extern void DrawEffect_ItemHitBurst_Spawn(Vec *pos, Vec *vel, signed char strength);
 extern short ItemAlias_HitRemapLookup();
 extern unsigned char ItemObject_RaycastWallStub();
 extern void SoundMgr_PlaySE_Positional();
-extern void SpriteSlot_SetAnimFrameAndApplyScale(void *, int, float);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed();
-extern void SpriteSlot_SetScale(void *, float);
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int anim, float frame);
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, signed char enabled);
+extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float s);
 
 #include "game/clGame.h"
 
-#pragma exceptions on
 void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
 {
     Vec probes[2];
@@ -221,7 +220,7 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
             }
             break;
         case 3:
-            RaceVoice_OnItemResult3(work->driver, ItemTracker_GetTargetKart(self));
+            RaceVoice_OnItemDeflected(work->driver, ItemTracker_GetTargetKart(self));
             work->homing = 0;
             vel = self->velocity;
             pos = self->position;
@@ -233,7 +232,7 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
             work->timers[2] = 5;
             break;
         case 4:
-            RaceVoice_OnItemResult4(work->driver, ItemTracker_GetTargetKart(self));
+            RaceVoice_OnItemHeld(work->driver, ItemTracker_GetTargetKart(self));
             work->target = ItemTracker_GetTargetKart(self);
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
@@ -317,4 +316,3 @@ void TornadoItem_TickActive(ItemObject *self, ItemWorkCommon *work)
         break;
     }
 }
-#pragma exceptions reset

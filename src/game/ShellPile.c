@@ -1,4 +1,5 @@
 #include "game/types/ItemObject.h"
+#include "game/ItemSpriteInline.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/DrawEffect.h"
 #include "game/ItemTimer.h"
@@ -111,8 +112,7 @@ static ShellPileConfig sPile44 = { 72, "item_m_center_joint", "item_m_block_join
 
 #include "game/Mtx_TransposeToMtx44.h"
 #include "game/DbgScene_CopyMatrix3x4Transpose.h"
-static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
-#define Mtx44_Translate Mtx44_Translate_ByValue
+#include "game/byvalue/Mtx44_Translate.h"
 
 void ShellPilePiece_Tick(ItemObject *self)
 {
@@ -169,11 +169,7 @@ void ShellPilePiece_Tick(ItemObject *self)
         break;
     }
 
-    if (FinalLapCoinJump_CheckActiveForObject(w->target)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->target);
     self->velocity.y = self->velocity.y - 0.01f * w->u14.spin;
     if (w->timers[0] == 0) {
         self->sprite.alpha = self->sprite.alpha - 0.05f;
@@ -198,10 +194,7 @@ void ShellPilePiece_Tick(ItemObject *self)
     Matrix4_PreMultiplyRotY(w->u18.angle, m, m);
     Mtx44_Translate(m, m, self->position);
     DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m);
-    ItemObject_TickTimer(&w->timers[0]);
-    ItemObject_TickTimer(&w->timers[1]);
-    ItemObject_TickTimer(&w->timers[2]);
-    ItemObject_TickTimer(&w->timers[3]);
+    ItemObject_TickTimers(w->timers);
 }
 
 /* ShellPile_Spawn (0x800DF974): breaks a shell-type item (by its kind)
@@ -211,7 +204,7 @@ void ShellPilePiece_Tick(ItemObject *self)
 
 extern void ShellPilePiece_Tick(ItemObject *self);
 #include "game/DrawEffectSpawn.h"
-extern void Effect_ExplosionPiece_Update(struct DrawEffect *);
+#include "game/DrawEffectHitFx.h"
 
 void ShellPile_Spawn(ItemObject *item, ItemWorkCommon *owner)
 {

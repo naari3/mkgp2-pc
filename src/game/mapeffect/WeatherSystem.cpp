@@ -17,20 +17,24 @@
 #include "game/types/Vec.h"
 #include "game/types/KartDriver.h"
 extern "C" {
-extern KartDriver *RaceSlot_GetDriverPtr(int);
 #include "game/KartItem.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 extern void PSMTXCopy(const float *, float *);
 extern void Vec3_Subtract(const Vec *, const Vec *, Vec *);
 extern float PSVECSquareMag(const Vec *);
 extern float Vec3_Magnitude(const Vec *);
 extern void Vec3_Normalize(const Vec *, Vec *);
 extern float Vec3_Dot(const Vec *, const Vec *);
-extern float Saturate_Double(float, float, float);
-extern void clStream_setVolume(int, unsigned char);
+/* ClSound.c's view as these wrappers saw it (int volume, int results; see clsound/ClSound.h). */
+extern int clStream_setVolume(unsigned int id, unsigned char vol);
+#include "game/StrPcbDevice.h"
+/* ClSound.c's view as these wrappers saw it (int volume, int results; see clsound/ClSound.h). */
 extern unsigned char ClSound_PlayBgmStream(int, int);
 extern void clStream_fade(int, int);
 
-extern unsigned int g_cupId;
+#include "game/clGame.h"
 unsigned char g_weatherSystemInitialized = 1;
 WeatherSystem *g_weatherSystem;
 /* the two BGM streams of each cup */
@@ -44,11 +48,13 @@ static const int kBgmIdList_Cup7[2] = { BGM_STG7, BGM_STG7_S };
 static const int kBgmIdList_Cup8[2] = { BGM_STG8, BGM_STG8_S };
 static const int kBgmIdList_CupsExtra[2] = { BGM_CHA_GAM, BGM_CHA_GAM };
 static const int kBgmIdList_DefaultFallback[2] = { BGM_STG1, BGM_STG1_S };
-extern unsigned char WeatherSystem_PickVariant(int x);
-extern unsigned char clStream_IsPlaying(int);
+/* ClSound.c's view as these wrappers saw it (int volume, int results; see clsound/ClSound.h). */
+extern unsigned char WeatherSystem_PickVariant(int forcedId);
+extern unsigned char clStream_IsPlaying(unsigned int id);
 extern void clStream_stop(int);
 extern void ClSound_FadeOutGroup(int, int);
 #include "game/MemoryManager_Alloc.h"
+/* ClSound.c's view as these wrappers saw it (int volume, int results; see clsound/ClSound.h). */
 extern int SoundMgr_Play(int id);
 extern int ClSound_SetPitch(unsigned int id, unsigned short pitch);
 extern int ClSound_SetSurround(unsigned int id, unsigned char surround);
@@ -318,7 +324,7 @@ int SoundMgr_Calc3DParams(unsigned int id, const void *position, unsigned char *
     return ClSound_Calc3DParams(id, position, volume, pan, surround);
 }
 
-void WeatherSystem::Command(unsigned int cmd, int arg) {
+void WeatherSystem::Command(unsigned int cmd, int on) {
     if (this->bgm == 0) return;
     switch (cmd) {
     case WCMD_START_RACE:
@@ -338,7 +344,7 @@ void WeatherSystem::Command(unsigned int cmd, int arg) {
         this->phase = 0;
         break;
     case WCMD_FINISH:
-        if (arg != 0) {
+        if (on != 0) {
             this->mode = WBGM_FINISH_ON;
             this->phase = 0;
         } else {
@@ -347,22 +353,22 @@ void WeatherSystem::Command(unsigned int cmd, int arg) {
         }
         break;
     case WCMD_REVERSE_WARNING:
-        if (arg != 0) {
+        if (on != 0) {
             SoundMgr_PlaySE(0x47);
         } else {
             if (g_weatherSystem != 0) ClSound_Stop(0x47);
         }
         break;
     case WCMD_DUCK_LOOP_A8:
-        if (arg != 0) this->loopA8On = 1;
+        if (on != 0) this->loopA8On = 1;
         else this->loopA8On = 0;
         break;
     case WCMD_DUCK_LOOP_CA:
-        if (arg != 0) this->loopCAOn = 1;
+        if (on != 0) this->loopCAOn = 1;
         else this->loopCAOn = 0;
         break;
     case WCMD_DUCK_LOOP_BF:
-        if (arg != 0) {
+        if (on != 0) {
             this->level++;
         } else {
             this->level--;
@@ -520,7 +526,7 @@ void WeatherSystem::Update() {
                 break;
             }
             break;
-        case WBGM_FINISH: case 6:
+        case WBGM_FINISH: case WBGM_FINISH_ON:
             switch (this->phase) {
             case 0:
                 if (this->mode==WBGM_FINISH_ON) { if ((unsigned char)SoundMgr_Play(0x1c)) this->phase++; }

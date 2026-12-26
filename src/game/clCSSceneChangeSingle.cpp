@@ -1,3 +1,4 @@
+#include "game/FlowPanelMsg.h"
 #include "game/types/size_t.h"
 #include "game/singleton.h"
 /*
@@ -6,8 +7,7 @@
  * the local PCB role back to 0.
  */
 
-void *operator new(size_t size);
-void operator delete(void *p) throw();
+#include "game/types/operator_new.h"
 
 #include "game/types/InputState.h"
 
@@ -16,24 +16,23 @@ void operator delete(void *p) throw();
 extern "C" {
 #include "game/FlowPanel.h"
 #include "game/clGame.h"
-extern InputState *g_pInputState;
 #include "game/clFlow.h"
+#include "game/MenuInput.h"
 }
 
-static inline InputState *GetInput() {
-    return SINGLETON_INSTANCE(g_pInputState);
-}
 
-static inline void SetInput(unsigned char en) {
-    InputState *in = GetInput();
-    in->enabled = en;
-    in->held = 0;
-    in->edge = 0;
-}
 
 #include "game/types/clSceneInterface.h"
+#include "game/MenuInputEnable.h"
 
 struct clCSSceneChangeSingle : clSceneInterface {
+    /* state: shows one FlowPanel message, then is done */
+    enum State {
+        STATE_INTRO = 0,
+        STATE_MESSAGE = 1,   /* until the panel has closed */
+        STATE_OUTRO = 2,
+        STATE_DONE = 3
+    };
     int state;
     float xc;
     int x10;
@@ -46,18 +45,18 @@ struct clCSSceneChangeSingle : clSceneInterface {
     void Draw();
 };
 
-extern "C" clCSSceneChangeSingle *clCSSceneChangeSingle_Create(void) {
+extern "C" clSceneInterface *clCSSceneChangeSingle_Create(void) {
     return new clCSSceneChangeSingle;
 }
 inline clCSSceneChangeSingle::clCSSceneChangeSingle() {
-    state = 0;
+    state = STATE_INTRO;
     xc = 0.0f;
     x10 = 0;
     x14 = 1;
     panel = 0;
     panel = new FlowPanel;
-    if (GetInput()) {
-        SetInput(1);
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(1);
     }
 }
 
@@ -70,8 +69,8 @@ clCSSceneChangeSingle::~clCSSceneChangeSingle() {
         delete panel;
         panel = 0;
     }
-    if (GetInput()) {
-        SetInput(0);
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(0);
     }
 }
 
@@ -79,24 +78,24 @@ void clCSSceneChangeSingle::Update() {
     if (done == 1) {
         return;
     }
-    if (state == 3) {
+    if (state == STATE_DONE) {
         done = 1;
         return;
     }
-    bool pressed = GetInput()->held == 1;
+    bool pressed = MenuInput_Get()->held == 1;
     switch (state) {
-    case 0:
-        clFlowKart_SetupTextLayout(panel, 0xf);
+    case STATE_INTRO:
+        clFlowKart_SetupTextLayout(panel, FLOWMSG_NO_CHALLENGER);
         panel->showBg = 0;
-        state = 1;
+        state = STATE_MESSAGE;
         break;
-    case 1:
-        if (panel->state == 0) {
-            state = 2;
+    case STATE_MESSAGE:
+        if (panel->state == FlowPanel::STATE_CLOSED) {
+            state = STATE_OUTRO;
         }
         break;
-    case 2:
-        state = 3;
+    case STATE_OUTRO:
+        state = STATE_DONE;
         g_continueAsBattleGuest = 0;
         SetLocalPcbRole(0);
         break;

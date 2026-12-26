@@ -3,13 +3,9 @@
 typedef clInputInterface InputPlayer;
 
 struct InputManager;
-extern "C" struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
-extern "C" float PcbSyncTable_GetMyValue(void);
+#include "game/PCBCheck.h"
 extern "C" unsigned char PcbSync_AnyJoinedPcbHasReadyFlagBit1(void);
-extern "C" int PcbSync_AnyPeerAtState5(void);
-extern "C" int PcbSync_CountJoinedPcbsAdvancedKarts(void);
-extern "C" void SetLocalPcbRole(int);
 #include "game/clGame.h"
 #include "game/CreditMgr.h"
 
@@ -41,17 +37,17 @@ int clFlowTitle::PollEntry() {
         if (player->IsHeld(0x400) || PcbSync_CountJoinedPcbsAdvancedKarts() == 1) {
             g_gameMode = GAMEMODE_GP;
             SetTimerModeEnabled(0);
-            this->next = 9;
+            this->next = FLOW_CARD;
         } else {
-            SetSyncTarget(7);
+            SetSyncTarget(FLOW_ENTRY);
             SetLocalPcbRole(1);
-            this->next = 7;
+            this->next = FLOW_ENTRY;
         }
     } else if (this->timer == 0) {
         if (ready) {
-            this->next = 6;
+            this->next = FLOW_FIGURE;
         } else if (PcbSync_AnyPeerAtState5()) {
-            this->next = 0x30;
+            this->next = FLOW_FIGURE_BT;
         }
     } else {
         this->timer--;

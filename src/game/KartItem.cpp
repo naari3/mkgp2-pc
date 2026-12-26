@@ -9,6 +9,7 @@
 /* The kart driver's C++ member objects (KartDriver::InitFull constructs
  * them) are declared first, so the C parts below find the tags defined. */
 #include "game/HomingMarker.h"
+#include "game/MtxTranslationInline.h"
 #include "game/Scene3D.h"
 #include "game/GameIds.h"
 #include "game/ItemObjectManager.h"
@@ -33,6 +34,7 @@ struct HUD28 { unsigned char pad00[8]; float x,y; unsigned char pad10[12]; HUD28
 #include "game/types/KartTireFX.h"
 #include "game/types/ItemUseStats.h"
 #include "game/types/KartHelper.h"
+#include "game/types/KartAnimId.h"
 #include "game/types/KartDriver.h"
 extern "C" {
 
@@ -66,8 +68,7 @@ int JObj_IsForwardDotBelowThreshold(KartDriver *o, Vec3 *from, Vec3 *to)
     return 0;
 }
 
-void JObj_Show(struct clNormal3D *obj, struct HSD_JObj *jobj, unsigned int flags);
-void JObj_Hide(struct clNormal3D *obj, struct HSD_JObj *jobj, unsigned int flags);
+#include "game/clNormal3D.h"
 
 
 /* JObj_SetExpressionByIndex @ 0x8003DDAC: show the bazooka accessory's
@@ -116,8 +117,8 @@ typedef float Mtx[3][4];
 
 #include "game/types/Vec3.h"
 
-extern void __assert(const char *file, int line, const char *expr);
-extern void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
+#include "sysdolphin/baselib/debug.h"
+#include "sysdolphin/baselib/jobj.h"
 
 static inline unsigned char HSD_JObjMtxIsDirty(HSD_JObj *jobj)
 {
@@ -155,7 +156,7 @@ static inline float (*HSD_JObjGetMtxPtr(HSD_JObj *jobj))[4]
 #include "game/types/KartDriver.h"
 #include "game/types/KartHelper.h"
 
-void ItemEffectState_Init(RearTargetPicker *state, int id);
+#include "game/ItemEffectState.h"
 
 static inline void ClearCurrentItem(KartDriver *kart)
 {
@@ -183,24 +184,13 @@ static inline void ClearCurrentItem(KartDriver *kart)
     kart->homingMarker->Stop();
 }
 
-extern void PSMTXCopy(const Mtx src, Mtx dst);
-extern void PSMTXRotRad(Mtx m, char axis, float rad);
-extern void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
-extern int Object_BindMatrixSource(clNormal3D *obj, Mtx m, HSD_JObj *jobj);
-extern void Object_DriveAnimMatrix(clNormal3D *obj);
-#ifdef __MWERKS__
-extern void ItemObject_WritePositionTo(struct ItemObject *obj, Vec3 v);
-#else
+#include "game/types/mtx_fns.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void ItemObject_WritePositionTo(struct ItemObject *, Vec3 *);
+#include "game/ItemObjectAccess.h"
 static inline void ItemObject_WritePositionTo_ByValue(struct ItemObject *obj, Vec3 v) { ItemObject_WritePositionTo(obj, &v); }
 #define ItemObject_WritePositionTo ItemObject_WritePositionTo_ByValue
-#endif
-extern void ItemObject_SetDirection(struct ItemObject *obj, Vec3 v); /* by value, as ItemTracker.c defines it */
-extern void ItemObject_SetOwner(struct ItemObject *obj, int a, KartDriver *kart);
-extern void ItemObject_SetHomingTarget(struct ItemObject *obj, KartDriver *kart);
+#include "game/ItemTracker.h"
 #include "game/types/RearTarget.h"
-extern RearTarget *ItemEffectMgr_GetPickedSlot(RearTargetPicker *state);
 
 int AnimState_UpdateEquipped(KartDriver *kart)
 {
@@ -276,9 +266,7 @@ int AnimState_UpdateEquipped(KartDriver *kart)
             obj = ItemObject_SpawnWithAlias(id, alias);
             jobj = kart->bazookaItemJoint;
             muzzleMtx = jobj == 0 ? 0 : HSD_JObjGetMtxPtr(jobj);
-            pos.x = muzzleMtx[0][3];
-            pos.y = muzzleMtx[1][3];
-            pos.z = muzzleMtx[2][3];
+            Mtx_GetTranslation(&pos, muzzleMtx);
             dir.x = m[0][2];
             dir.y = 0.0f;
             dir.z = m[2][2];
@@ -307,13 +295,13 @@ void SetAnimState(void *obj, int state, int param, unsigned char loop,
     float *m;
     int prev;
 
-    if (state != -1 && self->parts[state] == 0) {
+    if (state != KARTANIM_NONE && self->parts[state] == 0) {
         return;
     }
     prev = self->currentState;
-    if (prev == 0) {
+    if (prev == KARTANIM_HANDLE) {
         self->previousState = prev + self->hitDir;
-    } else if (prev == -1) {
+    } else if (prev == KARTANIM_NONE) {
         self->previousState = prev + self->hitDir;
     } else {
         self->previousState = prev;
@@ -333,10 +321,10 @@ void SetAnimState(void *obj, int state, int param, unsigned char loop,
     self->stageLength = (-1.0f);
     self->stageArmed = 1;
     m = *self->model->GetJObjLocalMatrix();
-    if (state == 0x17) {
+    if (state == KARTANIM_ITEM_ATTACK) {
         SoundMgr_PlaySE(0x68);
         SoundMgr_SetPosXYZ(0x68, m[3], m[7], m[11]);
-    } else if (state == 0x1C) {
+    } else if (state == KARTANIM_ITEM_B_ATTACK) {
         SoundMgr_PlaySE(0x69);
         SoundMgr_SetPosXYZ(0x69, m[3], m[7], m[11]);
     }
@@ -349,8 +337,9 @@ void SetAnimState(void *obj, int state, int param, unsigned char loop,
 #include "game/types/KartHelper.h"
 
 
-unsigned char Input_IsItemButtonPressed(void *input);
-int RenderObj_UseItem(struct KartDriver *kart, unsigned char force, unsigned char throwBack);
+/* game/clGame.h declares this the same way, but it clashes here with this unit's view of RankSlot_AppendOrUpdate (name as void *; clGame.c reads it through a five-short struct, and a plain pointer there changes clGame.c's code) */
+unsigned char Input_IsItemButtonPressed(int buttons);
+unsigned char RenderObj_UseItem(struct KartDriver *kart, unsigned char force, unsigned char throwBack);
 
 /* ASSUMED: compiled-out assertions (the conditions cannot be recovered);
  * with five the state machine no longer auto-inlines this handler. The
@@ -362,17 +351,17 @@ int RenderObj_UseItem(struct KartDriver *kart, unsigned char force, unsigned cha
  * here instead. */
 #define KARTITEM_ASSERT(cond) ((void)0)
 
-int ItemHandler_Star(KartDriver *kart, void *input)
+int ItemHandler_Star(KartDriver *kart, int buttons)
 {
     KARTITEM_ASSERT(kart != 0);
-    KARTITEM_ASSERT(input != 0);
+    KARTITEM_ASSERT(buttons != 0);
     KARTITEM_ASSERT(kart->starTime >= 0.0f);
     KARTITEM_ASSERT(kart->itemResult >= 0);
     KARTITEM_ASSERT(kart->starLocked <= 1);
     if (kart->starLocked == 1) {
         return;
     }
-    if (Input_IsItemButtonPressed(input)) {
+    if (Input_IsItemButtonPressed(buttons)) {
         RenderObj_UseItem(kart, 0, 0);
     }
     if (kart->itemResult > 10000) {
@@ -648,11 +637,12 @@ int RenderObj_CleanupItem(KartDriver *kart, int cleanupMode)
 
 #include "game/types/KartDriver.h"
 
-extern struct clCarObject *GetPlayerCarObject(void);
+/* kept local: with game/clGame.h in place of the local copies this unit does not build */
+extern struct clCarObject *GetPlayerCarObject(void); /* game/clGame.h declares it with other types than this unit uses */
 #include "game/car.h"
 
 /* 0x8003F2D8: pass a parameter to the player car's render object and ISE. */
-void KartItem_BroadcastParamToCarAndISE(KartDriver *item, int param)
+void KartItem_BroadcastParamToCarAndISE(KartDriver *item, int itemId)
 {
     clCarObject *car = GetPlayerCarObject();
     clRubStar *target;
@@ -660,14 +650,14 @@ void KartItem_BroadcastParamToCarAndISE(KartDriver *item, int param)
     if (car != 0) {
         target = car->GetDriver()->rubStar;
         if (target != 0) {
-            target->OnItem(param, item);
+            target->OnItem(itemId, item);
         }
     }
     if (item->localPlayer && item->rubDisp != 0) {
         if (item->rubDispId == -1) {
-            item->rubDisp->Show(param);
+            item->rubDisp->Show(itemId);
         }
-        item->rubDispId = param;
+        item->rubDispId = itemId;
     }
 }
 
@@ -802,12 +792,12 @@ void KartItem_TriggerStateAction(KartDriver *item) {
 
 /* The kart's movement side is the KartDriver itself. */
 
-unsigned int KartMovement_CanReceiveItem(KartDriver *km, unsigned char checkNoItems) {
+unsigned char KartMovement_CanReceiveItem(KartDriver *km, unsigned char checkNoItems) {
     int state = km->currentState;
-    if (state == -1) return 0;
-    if (state == -1) return 0;
-    if (state == 0x17) return 0;
-    if (state == 0x1c) return 0;
+    if (state == KARTANIM_NONE) return 0;
+    if (state == KARTANIM_NONE) return 0;
+    if (state == KARTANIM_ITEM_ATTACK) return 0;
+    if (state == KARTANIM_ITEM_B_ATTACK) return 0;
     if (km->refusesItems == 1) return 0;
     if ((checkNoItems != 0) && (km->noItems == 1)) return 0;
     return 1;
@@ -823,33 +813,10 @@ unsigned int GetAnimState(KartDriver *km) {
 
 
 static inline void CancelCurrentItem(KartDriver *kart) {
-    int slot = kart->currentISESlot;
-
-    if (slot != -1) {
-        if (kart->iseActive == 1) {
-            kart->seSlots[slot]->Deactivate();
-        }
-        kart->refusesItems = 0;
-        kart->iseActive = 0;
-        kart->effectPhase = 0;
-        kart->currentISESlot = -1;
-        kart->currentItemId = -1;
-        kart->throwBack = 0;
-        if (kart->effectState != 0) {
-            ItemEffectState_Init(kart->effectState, -1);
-        }
-        kart->showAccessory = 0;
-        kart->homingMarker->SetTarget(0);
-        kart->homingMarker->Stop();
-        if (kart->fAllDisp != 0) {
-            kart->fAllDisp->active = 0;
-        }
-        if (kart->mslDisp != 0) {
-            kart->mslDisp->flag = 0;
-        }
-        kart->homingMarker->Stop();
+    if (kart->currentISESlot != -1) {
+        ClearCurrentItem(kart);
     }
-    SetAnimState(kart, -1, 0, 1, 1.0f, 1.0f, 0.1f, (-1.0f));
+    SetAnimState(kart, KARTANIM_NONE, 0, 1, 1.0f, 1.0f, 0.1f, (-1.0f));
     kart->hitDir = 0;
 }
 
@@ -876,7 +843,7 @@ int KartItem_CancelAndQueueDefault(KartDriver *kart) {
  * initializer's literals in .rodata while it parses it, which is where the
  * target has them (0x802EA37C..0x802EAC60). */
 static unsigned char KartDriver_InitFull_data_803F5928[120] = { 0x3D, 0x32, 0x4E, 0x3E, 0x6D, 0x3F, 0x33, 0x6C, 0x52, 0x50, 0x39, 0x40, 0x3A, 0x2B, 0x5D, 0x5C, 0x5B, 0x2D, 0x2C, 0x46, 0x4A, 0x08, 0x71, 0x72, 0x69, 0x5A, 0x2E, 0x2F, 0x30, 0x31, 0x74, 0x54, 0x6E, 0x73, 0x29, 0x59, 0x17, 0x1A, 0x1C, 0x1B, 0x19, 0x1D, 0x22, 0x23, 0x55, 0x5E, 0x3C, 0x24, 0x5F, 0x60, 0x02, 0x01, 0x44, 0x43, 0x26, 0x25, 0x4D, 0x15, 0x78, 0x0A, 0x56, 0x0C, 0x42, 0x1F, 0x41, 0x12, 0x6F, 0x14, 0x3B, 0x1E, 0x75, 0x0B, 0x51, 0x0D, 0x4C, 0x20, 0x38, 0x09, 0x77, 0x11, 0x7A, 0x16, 0x47, 0x03, 0x58, 0x18, 0x48, 0x10, 0x37, 0x06, 0x34, 0x13, 0x2A, 0x0E, 0x76, 0x04, 0x05, 0x61, 0x27, 0x6B, 0x28, 0x6A, 0x07, 0x79, 0x0F, 0x21, 0x4F, 0x53, 0x65, 0x4B, 0x57, 0x45, 0x70, 0x67, 0x66, 0x62, 0x68, 0x63, 0x00, 0x00 };
-static char *mario_shadow_dat[13] = {
+static char *mario_shadow_dat[CHARA_COUNT] = {
     "mario_shadow.dat",
     "luigi_shadow.dat",
     "wario_shadow.dat",
@@ -891,7 +858,7 @@ static char *mario_shadow_dat[13] = {
     "waluigi_shadow.dat",
     "mametch_shadow.dat"
 };
-static char *mario_sp_shadow_dat[13] = {
+static char *mario_sp_shadow_dat[CHARA_COUNT] = {
     "mario_sp_shadow.dat",
     "luigi_sp_shadow.dat",
     "wario_sp_shadow.dat",
@@ -906,7 +873,7 @@ static char *mario_sp_shadow_dat[13] = {
     "waluigi_sp_shadow.dat",
     "mametch_sp_shadow.dat"
 };
-static char *mario_b_handle_dat[13][4] = {
+static char *mario_b_handle_dat[CHARA_COUNT][4] = {
     "mario_b_handle.dat",
     "mario_b_tamb_cen.dat",
     "mario_b_tamb_l.dat",
@@ -1041,40 +1008,25 @@ static const char sMametchiKartBarJoint[24] = "mametch_cart_bar_joint";
 
 
 #include "game/ItemClassTable.h"
-extern float g_kartAnimUseItemSpeed;
-extern float g_kartAnimUseItemBlendIn;
-extern float g_kartAnimUseItemBlendOut;
-extern float g_kartAnimUseItemWeight;
-extern float g_kartAnimUseCat0BSpeed;
-extern float g_kartAnimUseCat0BBlendIn;
-extern float g_kartAnimUseCat0BBlendOut;
-extern float g_kartAnimUseCat0BWeight;
-extern float g_kartAnimUseCat01Speed;
-extern float g_kartAnimUseCat01BlendIn;
-extern float g_kartAnimUseCat01BlendOut;
-extern float g_kartAnimUseCat01Weight;
-extern float g_kartAnimUseCat09Speed;
-extern float g_kartAnimUseCat09BlendIn;
-extern float g_kartAnimUseCat09BlendOut;
-extern float g_kartAnimUseCat09Weight;
+#include "game/KartJointData.h"
 /* 0x8003E41C (game/SetAnimState.c): every kart view below passes its kart. */
 void SetAnimState(void *self, int state, int param, unsigned char loop,
-float speed, float blendIn, float blendOut, float weight);
+    float speed, float blendIn, float blendOut, float weight);
 
-int RenderObj_UseItem(KartDriver *kart, unsigned char force, unsigned char throwBack) {
-    ItemClassRow *data;
+unsigned char RenderObj_UseItem(KartDriver *kart, unsigned char force, unsigned char throwBack) {
+    ItemClassRow *itemClass;
     ItemUseStats *stats;
     if (!force) {
-        if (kart->currentState == 0x18) {
+        if (kart->currentState == KARTANIM_JUMP) {
             return 0;
         }
-        if (kart->currentState == 0x19) {
+        if (kart->currentState == KARTANIM_ITEM_JUMP) {
             return 0;
         }
-        if (kart->currentState == 0x1A) {
+        if (kart->currentState == KARTANIM_FART_JUMP) {
             return 0;
         }
-        if (kart->currentState == 0x1B) {
+        if (kart->currentState == KARTANIM_PICK_JUMP) {
             return 0;
         }
         if (kart->hitDir == 0) {
@@ -1084,7 +1036,7 @@ int RenderObj_UseItem(KartDriver *kart, unsigned char force, unsigned char throw
             return 0;
         }
     }
-    data = ItemClass_LookupBounded(kart->currentItemId);
+    itemClass = ItemClass_LookupBounded(kart->currentItemId);
     stats = kart->itemStats;
     stats->used = 1;
     switch (ItemClass_LookupBounded(stats->itemId)->category) {
@@ -1108,7 +1060,7 @@ int RenderObj_UseItem(KartDriver *kart, unsigned char force, unsigned char throw
         stats->cat7_9++;
         break;
     }
-    if (throwBack == 1 && data->canThrowBackward == 0) {
+    if (throwBack == 1 && itemClass->canThrowBackward == 0) {
         throwBack = 0;
     }
     if (throwBack == 1) {
@@ -1120,50 +1072,50 @@ int RenderObj_UseItem(KartDriver *kart, unsigned char force, unsigned char throw
     } else if (kart->currentItemId == ITEM_KINOKO_HOU_2) {
         kart->itemKind = 6;
     } else {
-        kart->itemKind = data->equipEffect;
+        kart->itemKind = itemClass->equipEffect;
     }
     if (kart->currentItemId == ITEM_BIYOYON_PUNCH) {
-        SetAnimState(kart, 0x2D, (int)data, 0, 1.0f, 0.1f, 0.1f, 95.0f);
+        SetAnimState(kart, KARTANIM_BIYOYONPUNCH, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 95.0f);
     } else if (kart->currentItemId == ITEM_NINNIKU) {
-        SetAnimState(kart, 0x2E, (int)data, 0, 1.0f, 0.1f, 0.1f, 25.0f);
+        SetAnimState(kart, KARTANIM_ITEM_EAT, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 25.0f);
     } else if (kart->currentItemId == ITEM_ONARA) {
-        SetAnimState(kart, 0x2F, (int)data, 0, 1.0f, 0.1f, 0.1f, 25.0f);
+        SetAnimState(kart, KARTANIM_FART_ATTACK, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 25.0f);
     } else if (kart->currentItemId == ITEM_PRINCESS_DRINK) {
-        SetAnimState(kart, 0x2D, (int)data, 0, 1.0f, 0.1f, 0.1f, 25.0f);
+        SetAnimState(kart, KARTANIM_BIYOYONPUNCH, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 25.0f);
     } else if (kart->currentItemId == ITEM_NIKU) {
-        SetAnimState(kart, 0x2D, (int)data, 0, 1.0f, 0.1f, 0.1f, 25.0f);
+        SetAnimState(kart, KARTANIM_BIYOYONPUNCH, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 25.0f);
     } else if (kart->currentItemId == ITEM_KILLER_2) {
-        SetAnimState(kart, 0x2E, (int)data, 0, 1.0f, 0.1f, 0.1f, 50.0f);
+        SetAnimState(kart, KARTANIM_ITEM_EAT, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 50.0f);
     } else if (kart->currentItemId == ITEM_HONOO_NO_MOTO) {
-        SetAnimState(kart, 0x2F, (int)data, 0, 1.0f, 0.1f, 0.1f, 85.0f);
+        SetAnimState(kart, KARTANIM_FART_ATTACK, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 85.0f);
     } else if (kart->currentItemId == ITEM_OISII_BANANA) {
-        SetAnimState(kart, 0x2F, (int)data, 0, 1.0f, 0.1f, 0.1f, 25.0f);
+        SetAnimState(kart, KARTANIM_FART_ATTACK, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 25.0f);
     } else if (kart->currentItemId == ITEM_CONGA) {
-        SetAnimState(kart, 0x30, (int)data, 0, 1.0f, 0.1f, 0.1f, 215.0f);
+        SetAnimState(kart, 0x30, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 215.0f);
     } else if (kart->currentItemId == ITEM_MONSTER_ESA) {
-        SetAnimState(kart, 0x2D, (int)data, 0, 1.0f, 0.1f, 0.1f, 25.0f);
+        SetAnimState(kart, KARTANIM_BIYOYONPUNCH, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 25.0f);
     } else if (kart->currentItemId == ITEM_BERO) {
-        SetAnimState(kart, 0x2D, (int)data, 0, 1.0f, 0.1f, 0.1f, 95.0f);
+        SetAnimState(kart, KARTANIM_BIYOYONPUNCH, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 95.0f);
     } else if (throwBack == 1) {
-        SetAnimState(kart, 0x1C, (int)data, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
+        SetAnimState(kart, KARTANIM_ITEM_B_ATTACK, (int)itemClass, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
     } else if (kart->currentItemId == ITEM_TARU) {
-        SetAnimState(kart, 0x2D, (int)data, 0, 1.0f, 0.1f, 0.1f, 25.0f);
-    } else if (data->category == 5) {
-        SetAnimState(kart, 0x17, (int)data, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
-    } else if (data->category == 6) {
-        SetAnimState(kart, 0x1C, (int)data, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
-    } else if (data->category == 7) {
-        SetAnimState(kart, 0x1C, (int)data, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
-    } else if (data->category == 0xB) {
-        SetAnimState(kart, 0x1D, (int)data, 0, g_kartAnimUseCat0BSpeed, g_kartAnimUseCat0BBlendIn, g_kartAnimUseCat0BBlendOut, g_kartAnimUseCat0BWeight);
-    } else if (data->category == 1) {
-        SetAnimState(kart, 0x28, (int)data, 0, g_kartAnimUseCat01Speed, g_kartAnimUseCat01BlendIn, g_kartAnimUseCat01BlendOut, g_kartAnimUseCat01Weight);
-    } else if (data->category == 3) {
-        SetAnimState(kart, 0x26, (int)data, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
-    } else if (data->category == 9) {
-        SetAnimState(kart, 0x27, (int)data, 0, g_kartAnimUseCat09Speed, g_kartAnimUseCat09BlendIn, g_kartAnimUseCat09BlendOut, g_kartAnimUseCat09Weight);
+        SetAnimState(kart, KARTANIM_BIYOYONPUNCH, (int)itemClass, 0, 1.0f, 0.1f, 0.1f, 25.0f);
+    } else if (itemClass->category == ITEMCAT_THROW) {
+        SetAnimState(kart, KARTANIM_ITEM_ATTACK, (int)itemClass, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
+    } else if (itemClass->category == ITEMCAT_PIE) {
+        SetAnimState(kart, KARTANIM_ITEM_B_ATTACK, (int)itemClass, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
+    } else if (itemClass->category == ITEMCAT_DROP) {
+        SetAnimState(kart, KARTANIM_ITEM_B_ATTACK, (int)itemClass, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
+    } else if (itemClass->category == ITEMCAT_DASH) {
+        SetAnimState(kart, KARTANIM_TURBO_LV1, (int)itemClass, 0, g_kartAnimTurboSpeed, g_kartAnimTurboBlendIn, g_kartAnimTurboBlendOut, g_kartAnimTurboWeight);
+    } else if (itemClass->category == ITEMCAT_HAMMER) {
+        SetAnimState(kart, KARTANIM_HAMMER, (int)itemClass, 0, g_kartAnimHammerSpeed, g_kartAnimHammerBlendIn, g_kartAnimHammerBlendOut, g_kartAnimHammerWeight);
+    } else if (itemClass->category == ITEMCAT_FOOD) {
+        SetAnimState(kart, KARTANIM_ABSORPTION, (int)itemClass, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
+    } else if (itemClass->category == ITEMCAT_CANNON) {
+        SetAnimState(kart, KARTANIM_BAZOOKA, (int)itemClass, 0, g_kartAnimBazookaSpeed, g_kartAnimBazookaBlendIn, g_kartAnimBazookaBlendOut, g_kartAnimBazookaWeight);
     } else {
-        SetAnimState(kart, 0x17, (int)data, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
+        SetAnimState(kart, KARTANIM_ITEM_ATTACK, (int)itemClass, 0, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
     }
     if (kart->currentItemId == ITEM_KLAXON) {
         if (kart->starLocked == 1) {
@@ -1216,10 +1168,10 @@ int RenderObj_UseItem(KartDriver *kart, unsigned char force, unsigned char throw
     if (kart->currentItemId == ITEM_DENGEKI_STICK) {
         kart->seSlots[kart->currentISESlot]->StopEffect(1, 1);
     }
-    if (data->category == 9) {
+    if (itemClass->category == ITEMCAT_CANNON) {
         kart->equipTimer = 0x2C;
     }
-    if (data->category == 5) {
+    if (itemClass->category == ITEMCAT_THROW) {
         kart->chargeIconPending = 1;
     }
     if (throwBack == 1) {
@@ -1243,19 +1195,15 @@ int RenderObj_UseItem(KartDriver *kart, unsigned char force, unsigned char throw
     return 1;
 }
 
-extern float g_kartAnimHoldShellSpeed;
-extern float g_kartAnimHoldShellBlendIn;
-extern float g_kartAnimHoldShellBlendOut;
-extern float g_kartAnimHoldShellWeight;
 static inline int GetItemKind(int id) {
     return ItemClass_LookupBounded(id)->category;
 }
 
-int KartMovement_EquipItem(KartDriver *kart, int item) {
+unsigned char KartMovement_EquipItem(KartDriver *kart, int item) {
     ItemUseStats *state;
     int slot;
     unsigned char effect;
-    if (kart->currentState != 0) {
+    if (kart->currentState != KARTANIM_HANDLE) {
         return 0;
     }
     if (kart->currentItemId == item) {
@@ -1269,28 +1217,7 @@ int KartMovement_EquipItem(KartDriver *kart, int item) {
     state->itemId = item;
     slot = kart->currentISESlot;
     if (slot != -1) {
-        if (kart->iseActive == 1) {
-            kart->seSlots[slot]->Deactivate();
-        }
-        kart->refusesItems = 0;
-        kart->iseActive = 0;
-        kart->effectPhase = 0;
-        kart->currentISESlot = -1;
-        kart->currentItemId = -1;
-        kart->throwBack = 0;
-        if (kart->effectState != 0) {
-            ItemEffectState_Init(kart->effectState, -1);
-        }
-        kart->showAccessory = 0;
-        kart->homingMarker->SetTarget(0);
-        kart->homingMarker->Stop();
-        if (kart->fAllDisp != 0) {
-            kart->fAllDisp->active = 0;
-        }
-        if (kart->mslDisp != 0) {
-            kart->mslDisp->flag = 0;
-        }
-        kart->homingMarker->Stop();
+        ClearCurrentItem(kart);
     }
     for (slot = 0; slot < 10; slot++) {
         if (!kart->seSlots[slot]->IsActive()) {
@@ -1298,7 +1225,7 @@ int KartMovement_EquipItem(KartDriver *kart, int item) {
         }
     }
     if (slot >= 10) {
-        SetAnimState(kart, -1, 0, 1, 1.0f, 1.0f, 0.1f, (-1.0f));
+        SetAnimState(kart, KARTANIM_NONE, 0, 1, 1.0f, 1.0f, 0.1f, (-1.0f));
         kart->hitDir = 0;
         return 0;
     }
@@ -1323,7 +1250,7 @@ int KartMovement_EquipItem(KartDriver *kart, int item) {
     kart->a2BC = (-1.0f);
     kart->chargeIconPending = 0;
     kart->seSlots[slot]->Init(kart, kart->slot, kart->contextSlot, item);
-    SetAnimState(kart, 1, 0, 1, g_kartAnimHoldShellSpeed, g_kartAnimHoldShellBlendIn, g_kartAnimHoldShellBlendOut, g_kartAnimHoldShellWeight);
+    SetAnimState(kart, KARTANIM_ITEM_HANDLE, 0, 1, g_kartAnimHoldShellSpeed, g_kartAnimHoldShellBlendIn, g_kartAnimHoldShellBlendOut, g_kartAnimHoldShellWeight);
     if (kart->chara == CHARA_WARIO && kart->currentItemId == ITEM_ONARA) {
         kart->hitDir = 3;
         kart->face = 0;
@@ -1398,43 +1325,11 @@ int KartMovement_GetCurrentItemId(KartDriver *km) {
 }
 
 #include "game/types/CharacterData.h"
-extern float g_kartAnimJumpSpeed;
-extern float g_kartAnimJumpBlendIn;
-extern float g_kartAnimJumpBlendOut;
-extern float g_kartAnimJumpWeight;
-extern float g_kartAnimWallHitSpeed;
-extern float g_kartAnimWallHitBlendIn;
-extern float g_kartAnimWallHitBlendOut;
-extern float g_kartAnimWallHitWeight;
-extern float g_kartAnimKnockdownSpeed;
-extern float g_kartAnimKnockdownBlendIn;
-extern float g_kartAnimKnockdownBlendOut;
-extern float g_kartAnimKnockdownWeight;
-CharacterData *GetCharacterDataEntry(int id);
+/* kept local: with game/clGame.h in place of the local copies this unit does not build */
+CharacterData *GetCharacterDataEntry(int id); /* game/clGame.h declares it with other types than this unit uses */
 
 void KartMovement_ResetOnTimeout(KartDriver *kart) {
-    if (kart->iseActive == 1) {
-        kart->seSlots[kart->currentISESlot]->Deactivate();
-    }
-    kart->refusesItems = 0;
-    kart->iseActive = 0;
-    kart->effectPhase = 0;
-    kart->currentISESlot = -1;
-    kart->currentItemId = -1;
-    kart->throwBack = 0;
-    if (kart->effectState != 0) {
-        ItemEffectState_Init(kart->effectState, -1);
-    }
-    kart->showAccessory = 0;
-    kart->homingMarker->SetTarget(0);
-    kart->homingMarker->Stop();
-    if (kart->fAllDisp != 0) {
-        kart->fAllDisp->active = 0;
-    }
-    if (kart->mslDisp != 0) {
-        kart->mslDisp->flag = 0;
-    }
-    kart->homingMarker->Stop();
+    ClearCurrentItem(kart);
     kart->currentState = 0x2B;
     kart->animFrame = 0.0f;
     kart->dt = 1.0f;
@@ -1451,28 +1346,7 @@ void KartMovement_ResetOnTimeout(KartDriver *kart) {
     }
 }
 void KartMovement_ResetOnGoal(KartDriver *kart) {
-    if (kart->iseActive == 1) {
-        kart->seSlots[kart->currentISESlot]->Deactivate();
-    }
-    kart->refusesItems = 0;
-    kart->iseActive = 0;
-    kart->effectPhase = 0;
-    kart->currentISESlot = -1;
-    kart->currentItemId = -1;
-    kart->throwBack = 0;
-    if (kart->effectState != 0) {
-        ItemEffectState_Init(kart->effectState, -1);
-    }
-    kart->showAccessory = 0;
-    kart->homingMarker->SetTarget(0);
-    kart->homingMarker->Stop();
-    if (kart->fAllDisp != 0) {
-        kart->fAllDisp->active = 0;
-    }
-    if (kart->mslDisp != 0) {
-        kart->mslDisp->flag = 0;
-    }
-    kart->homingMarker->Stop();
+    ClearCurrentItem(kart);
     kart->currentState = 0x2A;
     kart->animLoop = 0;
     kart->animFrame = 0.0f;
@@ -1490,17 +1364,17 @@ void KartMovement_ResetOnGoal(KartDriver *kart) {
     }
 }
 int ItemHit_CommonKnockdown(KartDriver *kart) {
-    if (kart->currentState != 0) {
+    if (kart->currentState != KARTANIM_HANDLE) {
         return 0;
     }
     if (kart->hitDir != 0) {
         return 0;
     }
-    SetAnimState(kart, 0x25, 0, 1, g_kartAnimKnockdownSpeed, g_kartAnimKnockdownBlendIn, g_kartAnimKnockdownBlendOut, g_kartAnimKnockdownWeight);
+    SetAnimState(kart, KARTANIM_JOY, 0, 1, g_kartAnimJoySpeed, g_kartAnimJoyBlendIn, g_kartAnimJoyBlendOut, g_kartAnimJoyWeight);
     return 1;
 }
 int SetAnimWallHitA(KartDriver *kart) {
-    if (kart->currentState != 0) {
+    if (kart->currentState != KARTANIM_HANDLE) {
         return 0;
     }
     if (kart->wallHitTimer != 0) {
@@ -1510,20 +1384,20 @@ int SetAnimWallHitA(KartDriver *kart) {
         return 0;
     }
     if (kart->hitDir == 0) {
-        SetAnimState(kart, 0x21, 0, 1, g_kartAnimWallHitSpeed, g_kartAnimWallHitBlendIn, g_kartAnimWallHitBlendOut, 30.0f + g_kartAnimWallHitWeight);
+        SetAnimState(kart, KARTANIM_SURPRISE, 0, 1, g_kartAnimSurpriseSpeed, g_kartAnimSurpriseBlendIn, g_kartAnimSurpriseBlendOut, 30.0f + g_kartAnimSurpriseWeight);
     } else if (kart->hitDir == 3) {
-        SetAnimState(kart, 0x23, 0, 1, g_kartAnimWallHitSpeed, g_kartAnimWallHitBlendIn, g_kartAnimWallHitBlendOut, g_kartAnimWallHitWeight);
+        SetAnimState(kart, KARTANIM_FART_SURPRISE, 0, 1, g_kartAnimSurpriseSpeed, g_kartAnimSurpriseBlendIn, g_kartAnimSurpriseBlendOut, g_kartAnimSurpriseWeight);
     } else if (kart->hitDir == 4) {
-        SetAnimState(kart, 0x24, 0, 1, g_kartAnimWallHitSpeed, g_kartAnimWallHitBlendIn, g_kartAnimWallHitBlendOut, g_kartAnimWallHitWeight);
+        SetAnimState(kart, KARTANIM_PICK_SURPRISE, 0, 1, g_kartAnimSurpriseSpeed, g_kartAnimSurpriseBlendIn, g_kartAnimSurpriseBlendOut, g_kartAnimSurpriseWeight);
     } else {
-        SetAnimState(kart, 0x22, 0, 1, g_kartAnimWallHitSpeed, g_kartAnimWallHitBlendIn, g_kartAnimWallHitBlendOut, 30.0f + g_kartAnimWallHitWeight);
+        SetAnimState(kart, KARTANIM_ITEM_SURPRISE, 0, 1, g_kartAnimSurpriseSpeed, g_kartAnimSurpriseBlendIn, g_kartAnimSurpriseBlendOut, 30.0f + g_kartAnimSurpriseWeight);
     }
     kart->animFrame = 30.0f;
     kart->wallHitTimer = 0x3C;
     return 1;
 }
 int SetAnimWallHitB(KartDriver *kart) {
-    if (kart->currentState != 0) {
+    if (kart->currentState != KARTANIM_HANDLE) {
         return 0;
     }
     if (kart->wallHitTimer != 0) {
@@ -1533,30 +1407,30 @@ int SetAnimWallHitB(KartDriver *kart) {
         return 0;
     }
     if (kart->hitDir == 0) {
-        SetAnimState(kart, 0x21, 0, 1, g_kartAnimWallHitSpeed, g_kartAnimWallHitBlendIn, g_kartAnimWallHitBlendOut, g_kartAnimWallHitWeight);
+        SetAnimState(kart, KARTANIM_SURPRISE, 0, 1, g_kartAnimSurpriseSpeed, g_kartAnimSurpriseBlendIn, g_kartAnimSurpriseBlendOut, g_kartAnimSurpriseWeight);
     } else if (kart->hitDir == 3) {
-        SetAnimState(kart, 0x23, 0, 1, g_kartAnimWallHitSpeed, g_kartAnimWallHitBlendIn, g_kartAnimWallHitBlendOut, g_kartAnimWallHitWeight);
+        SetAnimState(kart, KARTANIM_FART_SURPRISE, 0, 1, g_kartAnimSurpriseSpeed, g_kartAnimSurpriseBlendIn, g_kartAnimSurpriseBlendOut, g_kartAnimSurpriseWeight);
     } else if (kart->hitDir == 4) {
-        SetAnimState(kart, 0x24, 0, 1, g_kartAnimWallHitSpeed, g_kartAnimWallHitBlendIn, g_kartAnimWallHitBlendOut, g_kartAnimWallHitWeight);
+        SetAnimState(kart, KARTANIM_PICK_SURPRISE, 0, 1, g_kartAnimSurpriseSpeed, g_kartAnimSurpriseBlendIn, g_kartAnimSurpriseBlendOut, g_kartAnimSurpriseWeight);
     } else {
-        SetAnimState(kart, 0x22, 0, 1, g_kartAnimWallHitSpeed, g_kartAnimWallHitBlendIn, g_kartAnimWallHitBlendOut, g_kartAnimWallHitWeight);
+        SetAnimState(kart, KARTANIM_ITEM_SURPRISE, 0, 1, g_kartAnimSurpriseSpeed, g_kartAnimSurpriseBlendIn, g_kartAnimSurpriseBlendOut, g_kartAnimSurpriseWeight);
     }
     kart->animFrame = 0.0f;
     kart->wallHitTimer = 0x3C;
     return 1;
 }
 int SetAnimSpin(KartDriver *kart) {
-    if (kart->currentState != 0) {
+    if (kart->currentState != KARTANIM_HANDLE) {
         return 0;
     }
     if (kart->hitDir == 0) {
-        SetAnimState(kart, 0x18, 0, 1, g_kartAnimJumpSpeed, g_kartAnimJumpBlendIn, g_kartAnimJumpBlendOut, g_kartAnimJumpWeight);
+        SetAnimState(kart, KARTANIM_JUMP, 0, 1, g_kartAnimJumpSpeed, g_kartAnimJumpBlendIn, g_kartAnimJumpBlendOut, g_kartAnimJumpWeight);
     } else if (kart->hitDir == 3) {
-        SetAnimState(kart, 0x1A, 0, 1, g_kartAnimJumpSpeed, g_kartAnimJumpBlendIn, g_kartAnimJumpBlendOut, g_kartAnimJumpWeight);
+        SetAnimState(kart, KARTANIM_FART_JUMP, 0, 1, g_kartAnimJumpSpeed, g_kartAnimJumpBlendIn, g_kartAnimJumpBlendOut, g_kartAnimJumpWeight);
     } else if (kart->hitDir == 4) {
-        SetAnimState(kart, 0x1B, 0, 1, g_kartAnimJumpSpeed, g_kartAnimJumpBlendIn, g_kartAnimJumpBlendOut, g_kartAnimJumpWeight);
+        SetAnimState(kart, KARTANIM_PICK_JUMP, 0, 1, g_kartAnimJumpSpeed, g_kartAnimJumpBlendIn, g_kartAnimJumpBlendOut, g_kartAnimJumpWeight);
     } else {
-        SetAnimState(kart, 0x19, 0, 1, g_kartAnimJumpSpeed, g_kartAnimJumpBlendIn, g_kartAnimJumpBlendOut, g_kartAnimJumpWeight);
+        SetAnimState(kart, KARTANIM_ITEM_JUMP, 0, 1, g_kartAnimJumpSpeed, g_kartAnimJumpBlendIn, g_kartAnimJumpBlendOut, g_kartAnimJumpWeight);
     }
     return 1;
 }
@@ -1568,43 +1442,31 @@ typedef int s32;
 #include "game/types/HSD_JObj.h"
 struct ItemEffectBus;
 struct KartHelper;
-extern float g_kartAnimFireballHitSpeed;
-extern float g_kartAnimFireballHitBlendIn;
-extern float g_kartAnimFireballHitBlendOut;
-extern float g_kartAnimFireballHitWeight;
-extern float g_kartAnimHitSideSpeed;
-extern float g_kartAnimHitSideBlendIn;
-extern float g_kartAnimHitSideBlendOut;
-extern float g_kartAnimHitSideWeight;
-extern float g_kartAnimHitFrontSpeed;
-extern float g_kartAnimHitFrontBlendIn;
-extern float g_kartAnimHitFrontBlendOut;
-extern float g_kartAnimHitFrontWeight;
 
 int KartReaction_Front(KartDriver *self) {
     if (self->animLoop == 0) {
         return 0;
     }
-    if (self->currentState != 0) {
+    if (self->currentState != KARTANIM_HANDLE) {
         return 0;
     }
     if (self->currentItemId == ITEM_ONARA) {
         return 0;
     }
-    SetAnimState(self, 0x16, 0, 1, g_kartAnimHitFrontSpeed, g_kartAnimHitFrontBlendIn, g_kartAnimHitFrontBlendOut, g_kartAnimHitFrontWeight);
+    SetAnimState(self, KARTANIM_HIT_R, 0, 1, g_kartAnimHitRSpeed, g_kartAnimHitRBlendIn, g_kartAnimHitRBlendOut, g_kartAnimHitRWeight);
     return 1;
 }
 int KartReaction_Side(KartDriver *self) {
     if (self->animLoop == 0) {
         return 0;
     }
-    if (self->currentState != 0) {
+    if (self->currentState != KARTANIM_HANDLE) {
         return 0;
     }
     if (self->currentItemId == ITEM_ONARA) {
         return 0;
     }
-    SetAnimState(self, 0x15, 0, 1, g_kartAnimHitSideSpeed, g_kartAnimHitSideBlendIn, g_kartAnimHitSideBlendOut, g_kartAnimHitSideWeight);
+    SetAnimState(self, KARTANIM_HIT_L, 0, 1, g_kartAnimHitLSpeed, g_kartAnimHitLBlendIn, g_kartAnimHitLBlendOut, g_kartAnimHitLWeight);
     return 1;
 }
 int KartReaction_Rear(KartDriver *self) {
@@ -1614,7 +1476,7 @@ int KartReaction_Rear(KartDriver *self) {
     if (self->currentItemId == ITEM_ONARA) {
         return 0;
     }
-    SetAnimState(self, 0x14, 0, 1, g_kartAnimFireballHitSpeed, g_kartAnimFireballHitBlendIn, g_kartAnimFireballHitBlendOut, g_kartAnimFireballHitWeight);
+    SetAnimState(self, KARTANIM_DAMAGE, 0, 1, g_kartAnimDamageSpeed, g_kartAnimDamageBlendIn, g_kartAnimDamageBlendOut, g_kartAnimDamageWeight);
     return 1;
 }
 
@@ -1640,7 +1502,8 @@ void KartDriver_GetJointPosition(KartDriver *self, int idx, float *out) {
 }
 
 extern float (*KartDriver_GetJointByIdx_p7(KartDriver *self, int idx))[4];
-extern void PSMTX44Identity(float m[4][4]);
+/* dolphin/mtx.h clashes with this unit's own Vec */
+extern void PSMTX44Identity(float m[4][4]); /* dolphin/mtx.h clashes with this unit's own Vec */
 void KartDriver_GetJointMatrix4x3(KartDriver *self, int idx, float out[4][4]) {
     float(*m)[4] = KartDriver_GetJointByIdx_p7(self, idx);
     PSMTX44Identity(out);
@@ -1661,17 +1524,6 @@ void KartDriver_GetJointMatrix4x3(KartDriver *self, int idx, float out[4][4]) {
 typedef struct HSD_AObj HSD_AObj;
 typedef struct HSD_DObj HSD_DObj;
 typedef struct HSD_RObj HSD_RObj;
-static inline unsigned char HSD_JObjMtxIsDirty_p8(HSD_JObj *jobj) {
-    unsigned char result;
-    if (jobj == 0) {
-        __assert("jobj.h", 0x25D, "jobj");
-    }
-    result = 0;
-    if (!(jobj->flags & JOBJ_USER_DEFINED_MTX) && (jobj->flags & JOBJ_MTX_DIRTY)) {
-        result = 1;
-    }
-    return result;
-}
 static inline float (*JointMatrix_p8(HSD_JObj *jobj))[4] {
     return jobj == 0 ? 0 : HSD_JObjGetMtxPtr(jobj);
 }
@@ -1731,14 +1583,13 @@ float (*KartDriver_GetJointByIdx_p8(KartDriver *driver, int idx))[4] {
     return 0;
 }
 
-void *KartDriver_GetKartRootMtx(KartDriver *self) {
+float *KartDriver_GetKartRootMtx(KartDriver *self) {
     if (self->model == 0 || self->driver == 0) {
         return 0;
     }
-    return self->model->GetJObjLocalMatrix();
+    return self->model->GetJObjLocalMatrix()[0];
 }
 
-extern void HSD_JObjSetMtxDirtySub(HSD_JObj *jobj);
 static inline int HSD_JObjMtxIsDirty_i(HSD_JObj *jobj) {
     unsigned char result;
     if (!jobj) {
@@ -1984,12 +1835,11 @@ clNormal3D *KartDriver_GetJObjRootIfReady(KartDriver *self) {
 
 #include "game/types/Vec.h"
 #include "game/ItemEffectBusPrivate.h"
-extern struct clCamera *GetCourseScene3D(void);
-extern void Object_GetJObjPositionVec(clNormal3D *obj, Vec *out);
-extern float PSVECSquareDistance(const Vec *a, const Vec *b);
+/* kept local: with game/clGame.h in place of the local copies this unit does not build */
+extern struct clCamera *GetCourseScene3D(void); /* game/clGame.h declares it with other types than this unit uses */
 #include "game/Cull_SphereInFrustum.h"
+/* kept local: with game/clGame.h in place of the local copies this unit does not build */
 extern unsigned char IsRaceStarted(void);
-extern void Object_RenderJObjTree(clNormal3D *obj, int flags);
 inline unsigned char KartDriver::IsHidden() {
     return (this->itemBus->mask & 0x8000000000ULL) == 0 ? 0 : 1;
 }
@@ -2017,35 +1867,35 @@ int KartDriver::Render(int mode) {
         return 1;
     }
     if (!IsRaceStarted()) {
-        if (mode == 0 || mode == 1 || mode == 4) {
+        if (mode == KART_RENDER_ALL || mode == KART_RENDER_KART_AND_DRIVER || mode == KART_RENDER_KART) {
             Object_RenderJObjTree(this->model, 7);
             if (this->tireFX != 0) {
                 this->tireFX->ApplyAndRender();
             }
         }
     } else if (this->lodFar != 0 && dist >= 78400.0f) {
-        if (mode == 0 || mode == 1 || mode == 4) {
+        if (mode == KART_RENDER_ALL || mode == KART_RENDER_KART_AND_DRIVER || mode == KART_RENDER_KART) {
             Object_BindMatrixSource(this->lodFar, this->matrixSource, 0);
             Object_DriveAnimMatrix(this->lodFar);
             Object_RenderJObjTree(this->lodFar, 7);
         }
     } else if (this->lodMid != 0 && dist >= 40000.0f) {
-        if (mode == 0 || mode == 1 || mode == 4) {
+        if (mode == KART_RENDER_ALL || mode == KART_RENDER_KART_AND_DRIVER || mode == KART_RENDER_KART) {
             Object_BindMatrixSource(this->lodMid, this->matrixSource, 0);
             Object_DriveAnimMatrix(this->lodMid);
             Object_RenderJObjTree(this->lodMid, 7);
         }
     } else {
-        if (mode == 0 || mode == 1 || mode == 4) {
+        if (mode == KART_RENDER_ALL || mode == KART_RENDER_KART_AND_DRIVER || mode == KART_RENDER_KART) {
             Object_RenderJObjTree(this->model, 7);
         }
-        if (mode == 0 || mode == 2) {
+        if (mode == KART_RENDER_ALL || mode == KART_RENDER_TIRES) {
             if (this->tireFX != 0) {
                 this->tireFX->ApplyAndRender();
             }
         }
     }
-    if (mode == 0 || mode == 1 || mode == 3) {
+    if (mode == KART_RENDER_ALL || mode == KART_RENDER_KART_AND_DRIVER || mode == KART_RENDER_DRIVER) {
         Object_RenderJObjTree(this->driver, 7);
         if (this->accessory != 0 && this->showAccessory != 0) {
             Object_RenderJObjTree(this->accessory, 7);
@@ -2077,21 +1927,15 @@ extern "C" void KartDriver_RenderTimed(KartDriver *driver, int mode, int context
 
 #include "game/types/Vec3f.h"
 extern "C"{
-void C_MTXTrans(Mtx, float, float, float);
-void C_MTXConcat(const Mtx, const Mtx, Mtx);
-void PSMTXCopy(const Mtx, Mtx);
-HSD_JObj *Archive_GetRootJObj(clNormal3D *);
-void ObjectTree_BlendOrCopy_Timed(clNormal3D *object, HSD_JObj *, HSD_JObj *, float, HSD_JObj *);
-void clNormal3D_Exec(clNormal3D *);
+/* dolphin/mtx.h clashes with this unit's own Vec */
+void C_MTXTrans(Mtx, float, float, float); /* dolphin/mtx.h clashes with this unit's own Vec */
+void C_MTXConcat(const Mtx, const Mtx, Mtx); /* dolphin/mtx.h clashes with this unit's own Vec */
 /* _p27/_p28 below: both are defined in this merged unit; called by their own
  * names the compiler would inline them, which the original separate TUs
  * could not. tools/extab_user_renames.json links them to the real symbols. */
 void KartDriver_SetEulerY_4Joints_LastMirrored_p27(KartDriver *, float);
-void ItemEffectMgr_TickPickLowestTimer(RearTargetPicker *);
-void Object_StartAnim(clNormal3D *, float, float, float);
 float (*CObj_GetViewMatrix_Cached(struct clCamera *))[4];
 extern unsigned char g_finalLapCoinJumpEnabled;
-#include "game/KartJointData.h"
 }
 /* ScopedTimer: the class of the KartDriver_RenderTimed section (one weak destructor per unit) */
 static inline unsigned char MatrixDirty(HSD_JObj *joint) {
@@ -2114,7 +1958,7 @@ static inline void SetJointY(HSD_JObj *joint, float value) {
     if (!(joint->flags & JOBJ_MTX_INDEPEND_SRT) && joint && !MatrixDirty(joint))
         HSD_JObjSetMtxDirtySub(joint);
 }
-extern "C" int RenderObj_ItemStateMachine(KartDriver *obj, int arg, float steering, float spin) {
+extern "C" int RenderObj_ItemStateMachine(KartDriver *obj, int input, float steering, float spin) {
     float neutralFrame;
     if (!obj->model || !obj->driver) return 0;
     if (obj->visible == 0) return 0;
@@ -2159,18 +2003,18 @@ extern "C" int RenderObj_ItemStateMachine(KartDriver *obj, int arg, float steeri
     }
     neutralFrame = 30.0f * (2.0f - (1.0f + obj->turnBlend));
     if (!obj->freezeAnim) {
-        if (obj->currentState == 42 || obj->currentState == 43) {
+        if (obj->currentState == KARTANIM_WIN || obj->currentState == KARTANIM_LOSES) {
             clNormal3D *anim = obj->parts[obj->currentState];
             ScopedTimer timer(24);
             obj->animation->DriveAnimAndSkin(obj->animFrame, 0.0f, anim);
             { ObjectTree_BlendOrCopy_Timed(obj->driver, Archive_GetRootJObj(obj->animation), Archive_GetRootJObj(obj->driver), 0.0f, 0); };
             float end;
-            if (obj->currentState == 42)
+            if (obj->currentState == KARTANIM_WIN)
                 end = GetCharacterDataEntry(obj->chara)->winAnimEnd;
             else
                 end = GetCharacterDataEntry(obj->chara)->placedAnimEnd;
             if ((obj->animFrame += obj->dt) >= end) obj->animFrame = 0.0f;
-        } else if (obj->currentState == 1) {
+        } else if (obj->currentState == KARTANIM_ITEM_HANDLE) {
             ScopedTimer timer(24);
             obj->animation->DriveAnimAndSkin(neutralFrame, 0.0f, obj->parts[obj->hitDir]);
             if (obj->localPlayer) {
@@ -2183,8 +2027,8 @@ extern "C" int RenderObj_ItemStateMachine(KartDriver *obj, int arg, float steeri
                 obj->currentState = 0;
                 obj->animLoop = 1;
             }
-        } else if (obj->currentState != 0) {
-            if (obj->currentState != -1 && obj->animFrame < obj->frameEnd) {
+        } else if (obj->currentState != KARTANIM_HANDLE) {
+            if (obj->currentState != KARTANIM_NONE && obj->animFrame < obj->frameEnd) {
                 ScopedTimer timer(24);
                 obj->animation->DriveAnimAndSkin(obj->animFrame, 0.0f, obj->parts[obj->currentState]);
                 obj->animFrame += obj->dt;
@@ -2331,7 +2175,7 @@ extern "C" int RenderObj_ItemStateMachine(KartDriver *obj, int arg, float steeri
         }
         obj->lastFace = obj->face;
     }
-    if (obj->currentState != 42 && obj->currentState != 43 && obj->hitDir == 0) obj->face = 0;
+    if (obj->currentState != KARTANIM_WIN && obj->currentState != KARTANIM_LOSES && obj->hitDir == 0) obj->face = 0;
     obj->swayPhase += 98.67f;
     float swayY = obj->sway * LUT_Sin12Bit(obj->swayPhase);
     swayY = 0.2f * swayY;
@@ -2369,38 +2213,38 @@ extern "C" int RenderObj_ItemStateMachine(KartDriver *obj, int arg, float steeri
     if (obj->throwBack == 1)
         RenderObj_CleanupItem(obj, 6);
     else if (obj->currentItemId == ITEM_KLAXON)
-        ItemHandler_Star(obj, (void *)arg);
-    else if (obj->currentState == 0x2D && obj->currentItemId == ITEM_BIYOYON_PUNCH)
+        ItemHandler_Star(obj, input);
+    else if (obj->currentState == KARTANIM_BIYOYONPUNCH && obj->currentItemId == ITEM_BIYOYON_PUNCH)
         ItemHandler_Shell(obj);
-    else if (obj->currentState == 0x2E && obj->currentItemId == ITEM_NINNIKU)
+    else if (obj->currentState == KARTANIM_ITEM_EAT && obj->currentItemId == ITEM_NINNIKU)
         RenderObj_CleanupItem(obj, 5);
-    else if (obj->currentState == 0x2F && obj->currentItemId == ITEM_ONARA)
+    else if (obj->currentState == KARTANIM_FART_ATTACK && obj->currentItemId == ITEM_ONARA)
         RenderObj_CleanupItem(obj, 5);
-    else if (obj->currentState == 0x2D && obj->currentItemId == ITEM_PRINCESS_DRINK)
+    else if (obj->currentState == KARTANIM_BIYOYONPUNCH && obj->currentItemId == ITEM_PRINCESS_DRINK)
         RenderObj_CleanupItem(obj, 5);
-    else if (obj->currentState == 0x2D && obj->currentItemId == ITEM_NIKU)
+    else if (obj->currentState == KARTANIM_BIYOYONPUNCH && obj->currentItemId == ITEM_NIKU)
         RenderObj_CleanupItem(obj, 5);
-    else if (obj->currentState == 0x2F && obj->currentItemId == ITEM_HONOO_NO_MOTO)
+    else if (obj->currentState == KARTANIM_FART_ATTACK && obj->currentItemId == ITEM_HONOO_NO_MOTO)
         KartItem_TickTrailingFx(obj);
-    else if (obj->currentState == 0x2D && obj->currentItemId == ITEM_TARU)
+    else if (obj->currentState == KARTANIM_BIYOYONPUNCH && obj->currentItemId == ITEM_TARU)
         RenderObj_CleanupItem(obj, 5);
-    else if (obj->currentState == 0x2F && obj->currentItemId == ITEM_OISII_BANANA)
+    else if (obj->currentState == KARTANIM_FART_ATTACK && obj->currentItemId == ITEM_OISII_BANANA)
         RenderObj_CleanupItem(obj, 5);
     else if (obj->currentState == 0x30 && obj->currentItemId == ITEM_CONGA)
         KartItem_TickStunStateMachine(obj);
-    else if (obj->currentState == 0x2D && obj->currentItemId == ITEM_MONSTER_ESA)
+    else if (obj->currentState == KARTANIM_BIYOYONPUNCH && obj->currentItemId == ITEM_MONSTER_ESA)
         RenderObj_CleanupItem(obj, 5);
-    else if (obj->currentState == 0x2D && obj->currentItemId == ITEM_BERO)
+    else if (obj->currentState == KARTANIM_BIYOYONPUNCH && obj->currentItemId == ITEM_BERO)
         KartItem_TickEffectStage_a(obj);
-    else if (obj->currentState == 0x17)
+    else if (obj->currentState == KARTANIM_ITEM_ATTACK)
         RenderObj_CleanupItem(obj, 5);
-    else if (obj->currentState == 0x1C)
+    else if (obj->currentState == KARTANIM_ITEM_B_ATTACK)
         RenderObj_CleanupItem(obj, 6);
-    else if (obj->currentState == 0x26)
+    else if (obj->currentState == KARTANIM_ABSORPTION)
         RenderObj_CleanupItem(obj, 3);
-    else if (obj->currentState == 0x1D)
+    else if (obj->currentState == KARTANIM_TURBO_LV1)
         RenderObj_CleanupItem(obj, 5);
-    else if (obj->currentState == 0x28)
+    else if (obj->currentState == KARTANIM_HAMMER)
         KartItem_TickEffectStage_b(obj);
     for (int i = 0; i < 10; ++i) {
         if (obj->seSlots[i]->IsActive() == 1) obj->seSlots[i]->FrameUpdate();
@@ -2465,7 +2309,7 @@ extern "C" int RenderObj_ItemStateMachine(KartDriver *obj, int arg, float steeri
             camera.y = 0.0f;
             camera.z = -view[2][2];
             Vec3_Normalize(&camera, &camera);
-            float dot = Vec3_Dot((Vec3 *)&camera, (Vec3 *)&forward);
+            float dot = Vec3_Dot(&camera, &forward);
             if (dot > 0.25f) dot = 0.25f;
             if (dot < (-0.25f)) dot = (-0.25f);
             clMslDisp *overlay = obj->mslDisp;
@@ -2481,12 +2325,12 @@ extern "C" int RenderObj_ItemStateMachine(KartDriver *obj, int arg, float steeri
 
 
 extern "C"{
-int RenderObj_ItemStateMachine_p28(KartDriver *obj, int arg, float a, float b);
+int RenderObj_ItemStateMachine_p28(KartDriver *obj, int input, float steering, float spin);
 }
 /* ScopedTimer: the class of the KartDriver_RenderTimed section (one weak destructor per unit) */
-extern "C" int RenderObj_ItemStateMachine_Timed(KartDriver *obj, int arg, float a, float b) {
+extern "C" int RenderObj_ItemStateMachine_Timed(KartDriver *obj, int input, float steering, float spin) {
     ScopedTimer timer(22);
-    return RenderObj_ItemStateMachine_p28(obj, arg, a, b);
+    return RenderObj_ItemStateMachine_p28(obj, input, steering, spin);
 }
 
 
@@ -2498,28 +2342,18 @@ extern "C" {
 extern int g_cupId,g_roundIndex; 
 extern const char *g_jointNameInfo,*g_jointNameHandNull,*g_jointNameHandGoo,*g_jointNameHandPa,*g_jointNameHead;
 #include "game/BootDispatcher.h"
-KartModelFiles *GetKartModelNameEntry(int,int);
-struct RaceContextSlot *GetRaceContextPtr(void);
-int RaceContextSlot_AllocDriver(void *,int,int,void*,KartDriver*,int);
-int RaceSlot_SetDriverPtr(int,KartDriver*);
-HSD_JObj *ResolveJointByName(clNormal3D*,const char*);
-JointMatrix *KartDriver_GetJointByIdx(KartDriver*,int);
+/* kept local: with game/clGame.h in place of the local copies this unit does not build */
+KartModelFiles *GetKartModelNameEntry(int,int); /* game/clGame.h declares it with other types than this unit uses */
+struct RaceContextSlot *GetRaceContextPtr(void); /* game/clGame.h declares it with other types than this unit uses */
+int RaceContextSlot_AllocDriver(void *,int,int,void*,KartDriver*,int); /* game/RaceContext.h declares it with other types than this unit uses */
+/* kept local: with game/clGame.h in place of the local copies this unit does not build */
+int RaceSlot_SetDriverPtr(int,KartDriver*); /* game/clGame.h declares it with other types than this unit uses */
+JointMatrix *KartDriver_GetJointByIdx(KartDriver*,int); /* game/KartItem.h declares it with other types than this unit uses */
 #include "game/shadow.h"
 #include "game/types/clShadow.h"
-int clNormal3D_SetAnimLoop(clNormal3D*,float,clNormal3D*,float,float,float);
 }
 extern "C"{
 extern int g_kartStartSlot; extern clShadow *g_raceCamera;
-extern const char *chara_mario_head_null_joint[];
-extern const char *mario_cart_ground_fl_joint[];
-extern const char *mario_cart_ground_fr_joint[];
-extern const char *mario_cart_ground_rl_joint[];
-extern const char *mario_cart_ground_rr_joint[];
-extern const char *mario_cart_info_null_joint[];
-extern const char *mario_cart_muffler_l_joint[];
-extern const char *mario_cart_muffler_r_joint[];
-extern const char *mario_cart_position_joint[];
-extern const char *mario_cart_teresa_null_joint[];
 
 }
 extern "C" int KartDriver_Init(KartDriver *self, int id, int characterId, float (*matrix)[4], int slot, int unused, int mode) {
@@ -2812,7 +2646,7 @@ int KartDriver::InitFull(int id,int characterId,float (*matrix)[4],int slot,int 
         this->mslDisp=new clMslDisp();
         HUD28 *h28=(HUD28 *)this->fAllDisp;
         if (h28) { h28->x=390.0f; h28->y=350.0f; }
-        clMslDisp *h16=(clMslDisp *)this->mslDisp;
+        clMslDisp *h16=this->mslDisp;
         if (h16) { h16->x=310.0f; h16->y=180.0f; }
     } else { this->fAllDisp=0; this->mslDisp=0; }
     this->tireFX=new KartTireFX(characterId,mode,this->wheel[0],this->wheel[1],this->wheel[2],this->wheel[3]);
@@ -2888,7 +2722,7 @@ KartDriver::~KartDriver()
 /* ---- KartDriver::Init (0x80045B50, DisplayStruct_Init) ---- */
 /* Clears the members; both constructors below run it first. */
 #include "game/types/size_t.h"
-void *operator new(size_t size);
+#include "game/types/operator_new.h"
 
 
 #include "game/types/ISESlot.h"

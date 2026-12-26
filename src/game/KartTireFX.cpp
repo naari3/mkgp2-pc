@@ -12,6 +12,7 @@
  * initializers first in .rodata (SetVisibleAll4Wheels, 84_8c, 88_90), then
  * the ResolveJoints strings, and the inline assert string last. */
 #include "game/types/size_t.h"
+#include "game/GameIds.h"
 
 typedef float Mtx[3][4];
 
@@ -21,13 +22,12 @@ typedef float Mtx[3][4];
 
 #include "game/types/clNormal3D.h"
 
-void *operator new(size_t);
-void operator delete(void *);
+#include "game/types/operator_new.h"
 
 extern "C" {
-void __assert(const char *file, int line, const char *cond);
+#include "sysdolphin/baselib/debug.h"
 #include "sysdolphin/baselib/jobj.h"
-void PSMTXCopy(const Mtx src, Mtx dst);
+#include "game/types/mtx_fns.h"
 #include "game/clNormal3D.h"
 
 float g_kartTireFxScaleByKind[13] = {
@@ -48,16 +48,11 @@ static inline bool HSD_JObjMtxIsDirty(HSD_JObj *jobj)
     return result;
 }
 
-#define HSD_JObjSetMtxDirty(jobj)                        \
-    {                                                    \
-        if (jobj != 0 && !HSD_JObjMtxIsDirty(jobj)) {    \
-            HSD_JObjSetMtxDirtySub(jobj);                \
-        }                                                \
-    }
-
-static inline void HSD_JObjSetMtxDirtyInline(HSD_JObj *jobj)
+static inline void HSD_JObjSetMtxDirty(HSD_JObj *jobj)
 {
-    HSD_JObjSetMtxDirty(jobj);
+    if (jobj != 0 && !HSD_JObjMtxIsDirty(jobj)) {
+        HSD_JObjSetMtxDirtySub(jobj);
+    }
 }
 
 static inline void HSD_JObjSetupMatrix(HSD_JObj *jobj)
@@ -202,7 +197,7 @@ int KartTireFX::ApplyAndRender() {
         HSD_JObjSetRotationX(this->rotRR, this->rearSpin);
     }
     this->ShowGearStageJObjs();
-    HSD_JObjSetMtxDirtyInline(Archive_GetRootJObj(this->model));
+    HSD_JObjSetMtxDirty(Archive_GetRootJObj(this->model));
     HSD_JObjCheckDependAll(Archive_GetRootJObj(this->model));
     Object_RenderJObjTree(this->model, 7);
     return 1;
@@ -294,7 +289,7 @@ void KartTireFX::SetRightStage(int stage) {
     }
 }
 unsigned char KartTireFX::ResolveJoints(int kind, int mode) {
-    const char *tireSets[13] = {
+    const char *tireSets[CHARA_COUNT] = {
         "sp_tire_set_mario.dat",   "sp_tire_set_luigi.dat",    "sp_tire_set_wario.dat",
         "sp_tire_set_peach.dat",   "sp_tire_set_koopa.dat",    "sp_tire_set_kinopio.dat",
         "sp_tire_set_donkey.dat",  "sp_tire_set_yoshi.dat",    "sp_tire_set_pacman.dat",

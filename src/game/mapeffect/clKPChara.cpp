@@ -27,20 +27,24 @@ typedef float Mtx[3][4];
 
 extern "C" {
 #include "game/Cull_SphereInFrustum.h"
-void clNormal3D_Exec(struct clNormal3D *);
-void Object_SetJObjPositionVec(struct clNormal3D *, const Vec3f *);
-void Object_SetJObjRotationY(struct clNormal3D *, float);
-void Object_SetJObjScaleXYZ(struct clNormal3D *, float, float, float);
-void Object_RenderJObjTree(struct clNormal3D *, int);
-void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
-void DebugPrintf(const char *, ...);
+#include "game/clNormal3D.h"
+#include "game/Debug.h"
 #include "game/clGame.h"
-Mtx *KartDriver_GetKartRootMtx(KartDriver *k);
+#include "game/KartItem.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void Vec3_Subtract(const Vec3 *a, const Vec3 *b, Vec3 *out);
 float PSVECSquareMag(const Vec3 *v);
 }
 
 /* Model, culling radius, height and scale of each kind. */
+/* CoursePropData::kind of the Koopa course characters: index into sKinds. */
+enum KPCharaKind {
+    KPCHARA_PATA = 0,
+    KPCHARA_NOKO = 1,
+    KPCHARA_MKOOPA = 2
+};
 static const CoursePropResource sKinds[3] = {
     { "KPC_pata.dat", 20.0f, 20.0f, 1.0f },
     { "KPC_noko.dat", 20.0f, 15.0f, 1.0f },
@@ -97,49 +101,49 @@ inline void clKPCharaData_NokoPata::Update() {
     for (i = 0; i < 8; i++) {
         k = RaceSlot_GetDriverPtr(i);
         if (k != 0 && k->chara == CHARA_BOWSER) {
-            v.x = (*KartDriver_GetKartRootMtx(k))[0][3];
-            v.y = (*KartDriver_GetKartRootMtx(k))[1][3];
-            v.z = (*KartDriver_GetKartRootMtx(k))[2][3];
+            v.x = KartDriver_GetKartRootMtx(k)[3];
+            v.y = KartDriver_GetKartRootMtx(k)[7];
+            v.z = KartDriver_GetKartRootMtx(k)[11];
             Vec3_Subtract(&v, (const Vec3 *)data, &v);
             if (PSVECSquareMag(&v) < 250000.0f) near = 1;
             break;
         }
     }
-    switch (reserved) {
-    case 0:
+    switch (state) {
+    case STATE_IDLE:
         if (near) {
-            reserved = 1;
+            state = STATE_NOTICE;
             frame = 41.0f;
         } else {
             nt = (frame += 1.0f);
             if (nt > 40.0f) frame = 0.0f;
         }
         break;
-    case 1:
+    case STATE_NOTICE:
         nt = (frame += 1.0f);
         if (nt > 59.0f) {
-            reserved = 2;
+            state = STATE_WATCH;
             frame = 60.0f;
         }
         break;
-    case 2:
+    case STATE_WATCH:
         if (!near) {
-            reserved = 3;
+            state = STATE_RETURN;
             frame = 101.0f;
         } else {
             nt = (frame += 1.0f);
             if (nt > 100.0f) frame = 60.0f;
         }
         break;
-    case 3:
+    case STATE_RETURN:
         nt = (frame += 1.0f);
         if (nt > 120.0f) {
-            reserved = 0;
+            state = STATE_IDLE;
             frame = 0.0f;
         }
         break;
     default:
-        reserved = 0;
+        state = STATE_IDLE;
         frame = 0.0f;
         break;
     }
@@ -171,9 +175,9 @@ clKPChara::clKPChara() {
     while (*items) {
         clKPCharaData *node;
         switch ((*items)->kind) {
-        case 1: node = new clKPCharaData_NokoPata(*items); break;
-        case 0: node = new clKPCharaData_NokoPata(*items); break;
-        case 2: node = new clKPCharaData_MKoopa(*items); break;
+        case KPCHARA_NOKO: node = new clKPCharaData_NokoPata(*items); break;
+        case KPCHARA_PATA: node = new clKPCharaData_NokoPata(*items); break;
+        case KPCHARA_MKOOPA: node = new clKPCharaData_MKoopa(*items); break;
         default: node = new clKPCharaData(*items); break;
         }
         if (nodes) nodes->Append(node);

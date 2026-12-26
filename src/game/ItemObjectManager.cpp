@@ -68,13 +68,13 @@ void ItemObject::CheckKartCollision(ItemObject *item) {
     }
 
     if (item->hitPriority == 1 || item->hitPriority == 2 || item->hitPriority == 3) {
-        item->hitState = 2;
-        item->hitSource = 2;
+        item->hitState = ITEMHIT_HIT;
+        item->hitSource = ITEMHIT_SRC_KART;
         GetSpawnPosition(&item->hitImpulse, 0.0f, 1.0f, 0.0f);
         item->hitBy = this;
     } else if (item->hitPriority == 4) {
-        this->hitState = 2;
-        this->hitSource = 1;
+        this->hitState = ITEMHIT_HIT;
+        this->hitSource = ITEMHIT_SRC_ITEM;
         GetSpawnPosition(&this->hitImpulse, 0.0f, 0.0f, 0.0f);
     }
 }
@@ -122,8 +122,8 @@ void ItemObject::CheckPairCollision(ItemObject *b) {
 
         for (i = 0; i < 2; i++) {
             if (hit[i] != 0) {
-                obj[i]->hitState = 2;
-                obj[i]->hitSource = 1;
+                obj[i]->hitState = ITEMHIT_HIT;
+                obj[i]->hitSource = ITEMHIT_SRC_ITEM;
                 Vec3_Subtract_DestFirst(&d, &pos[i], &pos[1 - i]);
                 Vec3_Scale(rad[1 - i] * (1.0f / Vec3_Magnitude_Wrapper(&d)), &d, &d);
                 Vec3_Add_DestFirst(&obj[i]->hitImpulse, &d, &obj[1 - i]->velocity);
@@ -157,37 +157,20 @@ signed char ItemObject_GetGroundTypeAt(Vec *position, float *height, int hit)
 #include "game/types/ItemAliasEntry.h"
 #include "game/types/ItemClassRow.h"
 
-extern ItemAliasEntry g_itemAliasTable[155];
-extern ItemClassRow g_itemClassTable[];
+#include "game/ItemClassTable.h"
 
 static inline ItemObject *ItemObject_Create(void (*tick)(ItemObject *))
 {
     return ItemPool_SetTick(ItemPool_Alloc(), tick);
 }
 
-static inline int ItemAlias_FindSource(int id, signed char *found)
-{
-    int i;
+#include "game/ItemAliasInline.h"
 
-    for (i = 0; i < 155; i++) {
-        if (id == g_itemAliasTable[i].flags) {
-            if (found) {
-                *found = 1;
-            }
-            return g_itemAliasTable[i].source;
-        }
-    }
-    if (found) {
-        *found = 0;
-    }
-    return id;
-}
-
-static inline ItemObject *ItemObject_CreateSpecial(int id, int arg)
+static inline ItemObject *ItemObject_CreateSpecial(int id, int aliasKind)
 {
     ItemObject *obj = 0;
 
-    if (id == 0x10E || (id == 0x45 && arg == 0x10E)) {
+    if (id == 0x10E || (id == 0x45 && aliasKind == 0x10E)) {
         obj = ItemObject_Create(g_itemClassTable[0x45].tick);
         obj->kind = 0x45;
         obj->common.aliased = 1;
@@ -195,7 +178,7 @@ static inline ItemObject *ItemObject_CreateSpecial(int id, int arg)
     return obj;
 }
 
-static inline ItemObject *ItemObject_CreateAliased(int id, int arg)
+static inline ItemObject *ItemObject_CreateAliased(int id, int aliasKind)
 {
     ItemObject *obj;
     signed char found;
@@ -206,23 +189,23 @@ static inline ItemObject *ItemObject_CreateAliased(int id, int arg)
     if (obj) {
         obj->released = 0;
         obj->kind = id;
-        if (arg != 0 && arg != 0xFF) {
+        if (aliasKind != 0 && aliasKind != 0xFF) {
             obj->common.aliased = 1;
         } else {
             obj->common.aliased = found;
         }
-        obj->common.aliasKind = arg;
+        obj->common.aliasKind = aliasKind;
     }
     return obj;
 }
 
-ItemObject *ItemObject_SpawnWithAlias(int id, int arg)
+ItemObject *ItemObject_SpawnWithAlias(int id, int aliasKind)
 {
-    ItemObject *obj = ItemObject_CreateSpecial(id, arg);
+    ItemObject *obj = ItemObject_CreateSpecial(id, aliasKind);
     if (obj) {
         return obj;
     }
-    return ItemObject_CreateAliased(id, arg);
+    return ItemObject_CreateAliased(id, aliasKind);
 }
 
 /* ---- SpriteSlot_Container_Free.c ---- */
@@ -295,10 +278,9 @@ void ItemObjectManager_Update(void)
 #include "game/types/clNormal3D.h"
 #include "game/types/ItemObjectManager.h"
 
-void *operator new(size_t);
+#include "game/types/operator_new.h"
 extern "C" {
-void AnimStatePool_ZeroInit(void);
-void ItemHitRegistry_Reset(void);
+#include "game/Item.h"
 ItemObjectManager g_itemObjectManager;
 
 /* Each slot is reset independently before the shared model is created. */
@@ -328,14 +310,13 @@ extern "C" {
 #include "game/ItemGroundProbe.h"
 
 #include "game/DbgScene_CopyMatrix3x4Transpose.h"
-#include "game/Item.h"
-static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float yaw, float a, float b) { return Item_ProbeForwardGroundPitch(&pos, yaw, a, b); }
+static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float yaw, float distance, float heightAdjustment) { return Item_ProbeForwardGroundPitch(&pos, yaw, distance, heightAdjustment); }
 #define Item_ProbeForwardGroundPitch Item_ProbeForwardGroundPitch_ByValue
-static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, float a, float b) { return Item_ProbeLateralGroundPitch(&pos, yaw, a, b); }
+static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, float distance, float heightAdjustment) { return Item_ProbeLateralGroundPitch(&pos, yaw, distance, heightAdjustment); }
 #define Item_ProbeLateralGroundPitch Item_ProbeLateralGroundPitch_ByValue
 static inline void Mtx44_Translate_ByValue(float (*dst)[4], float (*src)[4], Vec v) { Mtx44_Translate(dst, src, &v); }
 #define Mtx44_Translate Mtx44_Translate_ByValue
-extern void SpriteSlot_RegisterDraw(SpriteSlot *slot);
+#include "game/SpriteSlot.h"
 #include "game/Cull_SphereInFrustum.h"
 
 static inline signed char ItemGround_RenderType(Vec pos, float *height)
@@ -430,7 +411,6 @@ void ItemObjectManager::RenderImpl()
 #include "game/ItemModelTables.h"
 #include "game/types/ItemObjectManager.h"
 
-extern void ItemHitRegistry_PruneStale(void);
 #include "game/SpriteSlot.h"
 
 void ItemObjectManager::TickActiveItems()

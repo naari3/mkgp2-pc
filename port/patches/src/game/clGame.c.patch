@@ -1,6 +1,6 @@
 --- a/src/game/clGame.c
 +++ b/src/game/clGame.c
-@@ -6278,6 +6278,15 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
+@@ -6198,6 +6198,15 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
      if (kart == 3) {
          k = 2;
      }

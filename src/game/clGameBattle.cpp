@@ -64,7 +64,7 @@ extern unsigned char BtMode_Init_bss_806D130C;
 clGameBattle::clGameBattle()
 {
     g_gameMode = GAMEMODE_VS;
-    SetSyncTarget(0x2a);
+    SetSyncTarget(SYNC_RACE_ENTER);
     RaceSlot_ResetAll();
     g_spawnedKartCount = 4;
     ItemUse_ResetAllKartUseSlots();
@@ -146,44 +146,38 @@ static VSRaceRow VS_MODE[8][3][2] = {
 extern "C" {
 
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
 extern class clCarObject *g_carObjects[4];
-extern int g_carPathIds[];
-extern int g_battleLoadDone;
 extern unsigned char g_vsRandSeed[4];
 extern int g_vsKartSlot, g_vsSyncPhase, g_vsPeerLap;
 extern int g_sceneTransitionTimer, g_finalRacePosition, g_currentLap, g_raceResultCode;
 extern int VSMode_Init_bss_806D1304, VSMode_Init_bss_806D1308, g_vsFramesSinceFinish, g_totalLaps;
-extern int g_raceFrameCounterLo2digits;
 extern unsigned char g_finalLapBannerShown, g_lapChangePending, g_vsFirstFrameDone;
 extern unsigned char g_vsReadySent, g_vsWaitingForReady, g_vsIdleAutoSteer[4], g_roundItemChoices[3];
 extern float g_bestLapTime, g_currentLapTime, g_totalRaceTime, g_raceTimeRemaining, g_lapBonusTimeDelta;
 extern unsigned int *HSD_RandSeedPtr;
 class clRankLog;
-extern clRankLog *g_rankLog;
 extern HSD_LObj *g_vsShadowLight;
 extern HudManager* g_raceHud;
 extern PathManager* g_vsPathManager;
 
-unsigned char* SyncSlot_GetRecv();
-unsigned char* SyncSlot_GetHostSend();
+#include "game/PCBCheck.h"
 #include "game/clRom.h"
 #include "game/SceneDrawList.h"
 #include "game/TransitionEffect.h"
 #include "game/clLineManager.h"
 #include "sysdolphin/baselib/lobj.h"
 #include "game/BootDispatcher.h"
-void SoundChannels_ClearAll();
-void CourseObjectManager_Init();
+#include "sound/SoundChannels.h"
+#include "game/DrawEffectPoolFns.h"
 #include "game/RaceContext.h"
 #include "game/CoinSystem.h"
-void TitleTracker_OnRaceStart_Stub(clRankLog *);
+#include "game/RankLog.h"
 #include "game/car.h"
-void KartItem_SetPlayerName(struct KartDriver *, unsigned short*);
-void KartItem_SetRankIcon(struct KartDriver *, int);
-void CommBroadcast_SetKartRankNibble(int, int);
-void Tachometer_Init();
-void HitMessageOverlay_Init();
+/* kept local: with game/KartItem.h in place of the local copies this unit does not build */
+void KartItem_SetPlayerName(struct KartDriver *, unsigned short*); /* game/KartItem.h declares it with other types than this unit uses */
+void KartItem_SetRankIcon(struct KartDriver *, int); /* game/KartItem.h declares it with other types than this unit uses */
+#include "game/Tachometer.h"
+void HitMessageOverlay_Init(void); /* game/HitMessageOverlay.h with the definition's declaration did not replace this here (tried 12-25) */
 
 
 #include "game/CalcSoundDirection.h"
@@ -191,7 +185,8 @@ void HitMessageOverlay_Init();
 #include "game/PreloadItemResources.h"
 #include "game/SpriteHandle.h"
 #include "game/clEnemyParam.h"
-long long OSGetTime(void);
+#include "game/singleton/RankLog.h"
+long long OSGetTime(void); /* with game/os_time.h and dolphin/vi/vifuncs.h in place of this and VIWaitForRetrace, extab_renumber reports RISKY */
 
 /* Small getters: their results are inline temps, numbered above every optimizer
  * temp, so they are coloured first (cc takes r20 in the car loop; row keeps r4). */
@@ -203,7 +198,7 @@ void VSMode_Init(void* self_)
     clGameBattle* self = (clGameBattle*)self_;
     ProcessSystemTick("start battle load!");
     HSD_RandSeedPtr = (unsigned int *)g_vsRandSeed;
-    *HSD_RandSeedPtr = SyncSlot_GetRecv()[0x1B];
+    *HSD_RandSeedPtr = SyncSlot_GetRecv()->randomSeed;
     g_battleLoadDone = 0;
     SetResourceLoadingFlag(0);
     DMAChannelManager_Init();
@@ -236,7 +231,7 @@ void VSMode_Init(void* self_)
             table[g_vsMyPcb].hdr.bytes.head.role)
             ++peers;
     if (peers == 4 && g_isCommHost == 1)
-        TitleTracker_OnRaceStart_Stub(g_rankLog == 0 ? 0 : g_rankLog);
+        TitleTracker_OnRaceStart_Stub(RankLog_Get());
     ProcessSystemTick("OK master or slave");
     DebugPrintf("MY_PCB %d master %d ENEMY MAX %d\n", g_vsMyPcb, g_vsMasterPcb, peers);
     signed char* packet = (signed char*)SyncSlot_GetRecv();
@@ -325,26 +320,26 @@ void VSMode_Init(void* self_)
     HitMessageOverlay_Init();
     self->hud = new HudManager(g_vsPathManager);
     g_raceHud = self->hud;
-    self->hud->RegisterOverlay(6, 0);
-    self->hud->RegisterOverlay(3, 0);
-    self->hud->RegisterOverlay(5, 0);
-    self->hud->RegisterOverlay(1, 0);
-    self->hud->RegisterOverlay(2, 0);
-    self->hud->RegisterOverlay(10, 0);
-    self->hud->RegisterOverlay(12, 0);
-    self->hud->RegisterOverlay(11, 0);
-    self->hud->RegisterOverlay(7, 0);
-    self->hud->RegisterOverlay(0, 0);
-    self->hud->RegisterOverlay(15, 0);
-    self->hud->RegisterOverlay(16, 0);
-    self->hud->RegisterOverlay(14, 0);
-    if (IsTimerModeEnabled() == 1) self->hud->RegisterOverlay(4, 0);
-    self->hud->RegisterOverlay(13, 0);
+    self->hud->RegisterOverlay(HUD_TIMER, 0);
+    self->hud->RegisterOverlay(HUD_LAP, 0);
+    self->hud->RegisterOverlay(HUD_RECORD, 0);
+    self->hud->RegisterOverlay(HUD_UNUSED_1, 0);
+    self->hud->RegisterOverlay(HUD_UNUSED_2, 0);
+    self->hud->RegisterOverlay(HUD_COURSE, 0);
+    self->hud->RegisterOverlay(HUD_RIVALS, 0);
+    self->hud->RegisterOverlay(HUD_FACE_RANK, 0);
+    self->hud->RegisterOverlay(HUD_UNUSED_7, 0);
+    self->hud->RegisterOverlay(HUD_ENEMY_FACE, 0);
+    self->hud->RegisterOverlay(HUD_UNUSED_15, 0);
+    self->hud->RegisterOverlay(HUD_UNUSED_16, 0);
+    self->hud->RegisterOverlay(HUD_UNUSED_14, 0);
+    if (IsTimerModeEnabled() == 1) self->hud->RegisterOverlay(HUD_RANK, 0);
+    self->hud->RegisterOverlay(HUD_UNUSED_13, 0);
     self->hud->SetScale(100.0f);
-    self->hud->RegisterOverlay(8, 0);
-    self->hud->RegisterOverlay(9, 0);
-    self->hud->RegisterOverlay(21, 0);
-    self->hud->RegisterOverlay(22, 0);
+    self->hud->RegisterOverlay(HUD_COIN, 0);
+    self->hud->RegisterOverlay(HUD_TITLE, 0);
+    self->hud->RegisterOverlay(HUD_NAME, 0);
+    self->hud->RegisterOverlay(HUD_CARD_NO, 0);
     ProcessSystemTick("OK sprite cdisp()");
 
     for (int i = 0; i < 4; ++i) {
@@ -454,7 +449,7 @@ void VSMode_Init(void* self_)
         s_vsIdleSince[i] = time;
     }
     ProcessSystemTick("OK live setting");
-    g_humanPlayerCount = *(int*)(SyncSlot_GetRecv() + 4);
+    g_humanPlayerCount = SyncSlot_GetRecv()->commonItem;
     self->finalObject = new ItemShowcase(0x168);
     VoiceSystem_SetCheckpointsForTotalLaps(g_totalLaps);
     g_raceRankingPathObject = g_vsPathManager;
@@ -467,21 +462,18 @@ void VSMode_Init(void* self_)
 #include "game/Scene_801638B4Private.h"
 #include "game/types/clScreenEffect.h"
 extern "C" {
-extern int g_battleLoadDone;
 extern PathManager *g_vsPathManager;
 
-void ItemShowcase_dtor(void *, int);
+#include "game/ItemShowcase.h"
 
-#include "game/DrawEffectPoolFns.h"
 #include "game/ClRomTable_PurgeAll.h"
-void Tachometer_Destroy();
-void HitMessageOverlay_Destroy();
+void HitMessageOverlay_Destroy(void); /* game/HitMessageOverlay.h with the definition's declaration did not replace this here (tried 12-25) */
 
 }
 clGameBattle::~clGameBattle() {
     VoiceSystem_Shutdown();
     g_battleLoadDone = 0;
-    if (g_currentSceneState != 0x2a) {
+    if (g_currentSceneState != SYNC_RACE_ENTER) {
         if (g_weatherSystem) {
             delete g_weatherSystem;
             g_weatherSystem = 0;
@@ -511,7 +503,7 @@ clGameBattle::~clGameBattle() {
         delete g_vsPathManager;
         ProcessSystemTick("cdisp camera jugemu center free!");
         for (int i=0; i<4; ++i) {
-            if (g_carObjects[i]) delete (DeleteCar162 *)g_carObjects[i];
+            if (g_carObjects[i]) delete g_carObjects[i];
             g_carObjects[i] = 0;
         }
         if (this->camera) delete this->camera;
@@ -542,8 +534,8 @@ clGameBattle::~clGameBattle() {
         CourseBgm_Free();
         SceneDrawList_Reset();
         ProcessSystemTick("effect autorun light free!");
-        delete g_courseData[0];
-        g_courseData[0] = 0;
+        delete g_courseData;
+        g_courseData = 0;
         SetResourceLoadingFlag(0);
         clRom_PurgeAll();
         SetCourseScene3D(0);
@@ -565,7 +557,6 @@ extern unsigned char g_vsIdleAutoSteer[4];
 #include "game/singleton.h"
 #include "game/types/CommRing.h"
 #include "game/types/AIItemSlot.h"
-#include "game/types/ItemSelectView.h"
 #include "game/types/KartDriver.h"
 #include "game/KartMovement.h"
 #include "game/types/clInputInterface.h"
@@ -576,15 +567,13 @@ extern int g_tamagoPickCursor;
 extern int g_vsSharedSeed;
 extern int g_vsNoInputFrames;
 extern int g_vsSeedDelay;
-extern PlayerData g_playerData;
 extern unsigned char g_pcbLinkError;
 extern unsigned char g_vsReadySent;
 extern unsigned char g_vsWaitingForReady;
-extern clRankLog *g_rankLog;
 extern int g_finalRacePosition;
 extern float g_raceTimeRemaining;
 extern int g_vsSyncPhase;
-extern AIItemSlot g_aiItemSlots[];
+#include "game/ThinkBoxCreate.h"
 extern unsigned char g_vsFirstFrameDone;
 extern int g_currentLap;
 extern int g_totalLaps;
@@ -597,86 +586,55 @@ extern int g_vsFramesSinceFinish;
 extern unsigned char g_lapChangePending;
 #include "game/clEzTop.h"
 
-unsigned char IsSyncReached(void);
-void SyncSlot_ApplyCourseChoice(void);
 void VSMode_Init(void *self);
 #include "game/DrawEffectPool.h"
-void Rand_SetSeedDebug(int seed);
-void ReplayRandCursor_Reset(REG_ARGS1(void *self));
-void PcbSlot_ResetScratchAreas(void);
-void CommBroadcast_ClearTable(void);
-void PlayStats_IncVsPlay(void);
-void PlayStats_IncVsPeerCount(void);
+#include "game/Rand.h"
+void ReplayRandCursor_Reset(REG_ARGS1(void *self)); /* Rand.c's register-argument entry; game/Rand.h does not declare it */
+#include "game/PlayStats.h"
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
-int GetCoinMilage(PlayerData *playerData);
+#include "game/PlayerData.h"
 #include "game/ISESlot.h"
-CommKartSlot *RingBuffer_GetKartSlot(int kart);
-void VIWaitForRetrace(void);
+void VIWaitForRetrace(void); /* see OSGetTime */
 #include "game/TCPConn.h"
-void PCBComm_Process(int a, int b);
-unsigned char CommBroadcast_ScanForMySyncMatch(void);
-#include "game/ItemShowcase.h"
-void race_result_handler(clRankLog *stats, int pos, int running);
-void PathManager_RefreshFinishPositions(PathManager *path);
-int CountPeersWithRole(int role);
-CommCpuSlot *RingBuffer_GetRankSlot(int n);
-void AIItemSlot_SetPosition(int slot, void *pos);
-void AIItemSlot_SetGrantedItem(int slot, int v);
-void AIItemSlot_SetItemTarget(int slot, int v);
-void AIItemSlot_SetItemUse(int slot, int v);
-float *AIItemSlot_GetEntry(int slot);
-short AIItemSlot_GetGrantedItem(int slot);
-signed char AIItemSlot_GetItemTarget(int slot);
-signed char AIItemSlot_GetItemUse(int slot);
+#include "game/AIItemSlot.h"
 #include "game/ThinkBoxCreate.h"
 #include "game/clObjCollChecker.h"
 #include "game/ItemSelect.h"
 
-float *Path_LookupCheckpointOffset(struct PathManager *path, int slot, int which);
-unsigned char JObj_IsForwardDotBelowThreshold(struct KartDriver *render, VsVec *a, VsVec *b);
-void PathManager_UpdateAll(PathManager *path);
+#include "game/PathManager.h"
+/* kept local: with game/KartItem.h in place of the local copies this unit does not build */
+unsigned char JObj_IsForwardDotBelowThreshold(struct KartDriver *render, VsVec *from, VsVec *to);
 void __dt__11LakituStartFv(void *lakitu, int flag);
 #include "game/JyugemuFlag.h"
 #include "game/LapBanner.h"
 #include "game/CourseEnvironment.h"
-int Race_CompareKartProgress(struct PathManager *path, int a, int b);
-#ifdef __MWERKS__
-void VfxSlotMgr_Update(VsVec a, VsVec b);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void VfxSlotMgr_Update(VsVec *, VsVec *);
-static inline void VfxSlotMgr_Update_ByValue(VsVec a, VsVec b) { VfxSlotMgr_Update(&a, &b); }
+static inline void VfxSlotMgr_Update_ByValue(VsVec position, VsVec target) { VfxSlotMgr_Update(&position, &target); }
 #undef VfxSlotMgr_Update
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
-#endif
-CommRingEntry *RingBuffer_GetEntryHead(void);
-void Tachometer_RenderDigits(void);
-void HitMessageOverlay_FrameUpdate(void);
+void HitMessageOverlay_FrameUpdate(void); /* defined returning int; game/HitMessageOverlay.h does not declare it */
 
 #include "game/CObjLineBuffer.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clRankLog.h"
+#include "game/singleton/ScreenEffect.h"
+#include "game/singleton/ItemBoxManager.h"
+#include "game/QuantizeInput.h"
 }
 
-static inline clRankLog *VsTitleStats(void)
-{
-    return SINGLETON_INSTANCE(g_rankLog);
-}
 
-static inline float VsQuantizeInput(float v)
-{
-    return (float)(int)(10000.0f * v) / 10000.0f;
-}
 
 /* both sides seed their random streams from the byte the host sent */
 static inline void VsSeedRandom(void)
 {
     memset(g_vsRandSeed, 0, 4);
     HSD_RandSeedPtr = (unsigned int *)g_vsRandSeed;
-    *HSD_RandSeedPtr = SyncSlot_GetRecv()[0x1b];
-    Rand_SetSeedDebug(SyncSlot_GetRecv()[0x1b]);
-    g_tamagoPickCursor = SyncSlot_GetRecv()[0x1b];
-    g_vsSharedSeed = SyncSlot_GetRecv()[0x1b];
+    *HSD_RandSeedPtr = SyncSlot_GetRecv()->randomSeed;
+    Rand_SetSeedDebug(SyncSlot_GetRecv()->randomSeed);
+    g_tamagoPickCursor = SyncSlot_GetRecv()->randomSeed;
+    g_vsSharedSeed = SyncSlot_GetRecv()->randomSeed;
     ReplayRandCursor_Reset(REG_ARGS1(0)); /* the callee ignores its parameter */
 }
 
@@ -697,21 +655,21 @@ int clGameBattle::Update()
     long long now;
     clRankLog *stats;
 
-    if (g_currentSceneState == 0x2A) {
+    if (g_currentSceneState == SYNC_RACE_ENTER) {
         if (IsSyncReached()) {
             SyncSlot_ApplyCourseChoice();
             VSMode_Init(this);
-            SetSyncTarget(0x2B);
+            SetSyncTarget(SYNC_RACE_WAIT);
             DebugPrintf("---RACE WAIT -----------------------------------\n");
         }
         return -2;
     }
-    if (g_currentSceneState == 0x2B) {
+    if (g_currentSceneState == SYNC_RACE_WAIT) {
         if (IsSyncReached()) {
             VsSeedRandom();
             PcbSlot_ResetScratchAreas();
             CommBroadcast_ClearTable();
-            SetSyncTarget(0x2C);
+            SetSyncTarget(SYNC_RACE_RUN);
             PlayStats_IncVsPlay();
             PlayStats_IncVsPeerCount();
             VoiceQueue_Clear(0);
@@ -805,10 +763,10 @@ int clGameBattle::Update()
         finalObject = 0;
     }
 
-    if (g_currentSceneState == 0x2D) {
+    if (g_currentSceneState == SYNC_RACE_EXIT) {
         if (IsSyncReached()) {
             DebugPrintf("---RANKING -------------------------------------\n");
-            stats = VsTitleStats();
+            stats = RankLog_Get();
             if (stats != 0) {
                 int pos = g_finalRacePosition;
                 if (!g_raceEnded) {
@@ -822,8 +780,8 @@ int clGameBattle::Update()
     } else if (g_sceneTransitionTimer > 0) {
         if (Live_IsConnectReady()) {
             if (--g_sceneTransitionTimer == 0) {
-                PathManager_RefreshFinishPositions(g_vsPathManager);
-                SetSyncTarget(0x2D);
+                g_vsPathManager->RefreshFinishPositions();
+                SetSyncTarget(SYNC_RACE_EXIT);
             }
         } else {
             g_sceneTransitionTimer = 0xB4;
@@ -884,7 +842,7 @@ int clGameBattle::Update()
             if (RaceSlot_GetDriverId(i) == 6) {
                 CommCpuSlot *rank = RingBuffer_GetRankSlot(n++);
                 AIItemSlot *e = &g_aiItemSlots[i];
-                float *pos = AIItemSlot_GetEntry(i);
+                float *pos = AIItemSlot_GetEntry(i)->pos;
                 rank->pos[0] = pos[0];
                 rank->pos[1] = pos[1];
                 rank->pos[2] = pos[2];
@@ -953,7 +911,7 @@ int clGameBattle::Update()
             started = IsRaceStarted();
             h = held[i];
             if (!g_isCommHost) {
-                ((ItemSelectView *)g_itemSelects[i])->result = slot->rouletteResult;
+                g_itemSelects[i]->result = slot->rouletteResult;
             }
         }
 
@@ -970,7 +928,7 @@ int clGameBattle::Update()
         }
 
         if (i == g_vsMyPcb) {
-            g_carObjects[i]->ApplyInputAI(started, accel, VsQuantizeInput(pad->GetSteering()), steer, brake);
+            g_carObjects[i]->ApplyInputAI(started, accel, QuantizeInput(pad->GetSteering()), steer, brake);
         } else {
             g_carObjects[i]->ApplyInputAI(started, accel, accel, steer, brake);
         }
@@ -981,7 +939,7 @@ int clGameBattle::Update()
             g_itemSelects[i]->ProcessPickup(g_carObjects[i], 0, h, 0, steer);
         }
         if (g_isCommHost == 1) {
-            slot->rouletteResult = ((ItemSelectView *)g_itemSelects[i])->result;
+            slot->rouletteResult = g_itemSelects[i]->result;
         }
         if (send != 0 && ((VsSyncBits *)send)->phase < 4 && g_carObjects[i]->GetDriver()->lap == 1) {
             ((VsSyncBits *)send)->phase = 4;
@@ -1007,13 +965,13 @@ int clGameBattle::Update()
         b.z = cp1[3];
         if (JObj_IsForwardDotBelowThreshold(g_playerRenderObj, &a, &b) == 1) {
             reverseFlag->SetState(1);
-            stats = VsTitleStats();
+            stats = RankLog_Get();
             if (stats != 0) {
                 TitleStats_AccumDistanceCounter(stats, GetDisplayBufferIndex(), 1);
             }
         } else {
             reverseFlag->SetState(0);
-            stats = VsTitleStats();
+            stats = RankLog_Get();
             if (stats != 0) {
                 TitleStats_AccumDistanceCounter(stats, GetDisplayBufferIndex(), 0);
             }
@@ -1080,7 +1038,7 @@ int clGameBattle::Update()
                 render->gapToNext = -1;
                 for (int j = 0; j < 4; j++) {
                     if (g_carObjects[j] != 0) {
-                        int gap = Race_CompareKartProgress(g_vsPathManager, g_carPathIds[i], g_carPathIds[j]);
+                        int gap = g_vsPathManager->CompareKartProgress(g_carPathIds[i], g_carPathIds[j]);
                         g_carObjects[j]->GetDriver()->gapToLeader = gap;
                     }
                 }
@@ -1089,7 +1047,7 @@ int clGameBattle::Update()
                     if (g_carObjects[j] != 0) {
                         if (VsRank(g_carObjects[j]->GetDriver()) == VsRank(render) - 1) {
                             render->gapToNext =
-                                Race_CompareKartProgress(g_vsPathManager, g_carPathIds[j], g_carPathIds[i]);
+                                g_vsPathManager->CompareKartProgress(g_carPathIds[j], g_carPathIds[i]);
                         }
                     }
                 }
@@ -1132,7 +1090,7 @@ int clGameBattle::Update()
     hud->SetBestLapTime(g_bestLapTime);
     hud->SetRacePosition(g_finalRacePosition);
     hud->SetCoinCount(g_playerRenderObj->coins);
-    TransitionEffect_Tick(SINGLETON_INSTANCE(g_screenEffect));
+    TransitionEffect_Tick(ScreenEffect_Get());
     if (!g_finalLapBannerShown && g_currentLap >= g_totalLaps) {
         g_finalLapBannerShown = 1;
         hud->ShowFinalLap();
@@ -1154,7 +1112,7 @@ int clGameBattle::Update()
                                                            g_bestLapTime, g_totalRaceTime);
             SetRaceResultLatestPtr(REG_ARGS1((void *)g_raceResultCode)); /* r3 still holds the rank just stored */
             hud->ShowFinish();
-            CObj_SetMode(scene, 1);
+            scene->SetMode(1);
             if (g_finalRacePosition == 0) {
                 Jyugemu_Flag_SetKartDriver(flag, g_playerRenderObj);
                 WeatherSystem_OnFinish(1);
@@ -1165,9 +1123,9 @@ int clGameBattle::Update()
             g_raceEnded = 1;
             g_lakituStartAnimDone = 0;
             g_vsFramesSinceFinish++;
-            stats = VsTitleStats();
+            stats = RankLog_Get();
             if (stats != 0) {
-                RankLog_SetRaceResult(stats, GetDisplayBufferIndex(), g_finalRacePosition, (int)g_raceTimeRemaining);
+                stats->SetRaceResult(GetDisplayBufferIndex(), g_finalRacePosition, (int)g_raceTimeRemaining);
             }
         } else if (g_lapChangePending) {
             if (g_finalLapBannerShown) {
@@ -1175,9 +1133,9 @@ int clGameBattle::Update()
             } else {
                 WeatherSystem_OnLap();
             }
-            stats = VsTitleStats();
+            stats = RankLog_Get();
             if (stats != 0) {
-                TitleTracker_ResetPerRound(stats, GetDisplayBufferIndex(), g_currentLap - 1);
+                stats->ResetPerRound(GetDisplayBufferIndex(), g_currentLap - 1);
             }
             g_lapChangePending = 0;
         }
@@ -1186,7 +1144,7 @@ int clGameBattle::Update()
     }
 
     hud->FrameUpdate();
-    clItemBoxManager_Update(SINGLETON_INSTANCE(g_itemBoxManager));
+    clItemBoxManager_Update(ItemBoxManager_Get());
     CoinSystem_TimedUpdate();
     if (g_weatherSystem != 0) {
         g_weatherSystem->Update();
@@ -1195,7 +1153,7 @@ int clGameBattle::Update()
         /* host: publish each kart's next roulette value */
         for (int i = 0; i < 4; i++) {
             if (g_carObjects[i] != 0) {
-                unsigned short next = ((ItemSelectView *)g_itemSelects[i])->slot + 1;
+                unsigned short next = g_itemSelects[i]->slot + 1;
                 RingBuffer_GetKartSlot(i)->rouletteSlot = next;
             }
         }

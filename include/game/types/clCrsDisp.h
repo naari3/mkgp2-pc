@@ -27,15 +27,14 @@ struct PathManager;
 extern "C" {
 extern const float g_crsDispPosByMode[3][2];
 extern const MapInfo kCourseMapInfo[][3];
-unsigned char PreloadResource(int res);
-int ReleaseResource(int res);
-void SpriteHandle_GetResourceSize(int res, float *w, float *h);
+unsigned char PreloadResource(int id);
+int ReleaseResource(int id);
+void SpriteHandle_GetResourceSize(int res, float *w, float *y);
 #include "game/SpriteHandle.h"
 void SpriteHandle_SetCornerAlpha(int sprite, unsigned char a);
 void SpriteLayer_SetResource(int sprite, int res);
 void SpriteHandle_SetRot(int sprite, float s);
 #include "game/clGame.h"
-PathEntry *PathManager_GetEntrySubStruct(PathManager *pm, int i);
 #include "game/KartItem.h"
 }
 
@@ -48,6 +47,17 @@ static inline int CupIndex() {
 }
 
 struct clCrsDisp : clCDispInterface {
+    /* state: the race HUD panel's steps; unlike clRecDisp the pop grows
+     * and shrinks in one step */
+    enum State {
+        STATE_WAIT = -1,       /* until the countdown reaches 3 */
+        STATE_SLIDE_IN = 0,
+        STATE_READY = 1,       /* until the countdown reaches 1 */
+        STATE_POP = 2,
+        STATE_SHOWN = 3,
+        STATE_SLIDE_OUT = 4,
+        STATE_HIDDEN = 5       /* releases its course resources */
+    };
     int state;
     int layer;
     int sprites[11];

@@ -74,9 +74,9 @@
      if (index == -4) {
          DebugPrintf("return main menu\n");
          self->currentIndex = -4;
-@@ -241,6 +301,14 @@ unsigned char BootConfigFlag_Get();
- void DrawLinkErrorOverlay();
- void CardTaskWelcome_DrawStatus(REG_ARGS1(void *unused));
+@@ -233,6 +293,14 @@ struct InputManager;
+ unsigned char BootConfigFlag_Get(void);
+ void CardTaskWelcome_DrawStatus(REG_ARGS1(void *unused)); /* the register-argument view of its definition; no header declares it */
  #include "game/SpriteHandle.h"
 +/* PC port: the port's menu may ask for another flow (port/platform/nav/nav.c).
 + * The three flags are the game's own "continue" switches, read once by the
@@ -89,7 +89,7 @@
  }
  #include "game/types/clInputInterface.h"
  #include "game/InputMgr.h"
-@@ -249,6 +317,25 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
+@@ -241,6 +309,25 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
  {
      unsigned char error = 0;
      while (!error) {

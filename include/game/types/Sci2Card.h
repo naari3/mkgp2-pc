@@ -13,6 +13,39 @@
 struct Sci2Port;
 #endif
 
+/* Sci2Card::m_state, the steps of one command exchange (Sci2Card::Tick). */
+enum Sci2CardState {
+    SCI2CARD_IDLE = 0,      /* no command running; the senders accept one */
+    SCI2CARD_SEND = 1,      /* send the queued frame */
+    SCI2CARD_WAIT_ACK = 2,  /* wait for ACK (0x06); anything else resends */
+    SCI2CARD_SEND_ENQ = 3,  /* ask for the reply (ENQ, 0x05) */
+    SCI2CARD_RECV = 4,      /* read the reply; status "03" (busy) asks again */
+    SCI2CARD_HALTED = 5     /* treated as idle; nothing sets it */
+};
+
+/* Control bytes of the reader's frames: STX len cmd 0 0 0 data... ETX sum. */
+enum Sci2CardCtrl {
+    SCI2_STX = 0x02,
+    SCI2_ETX = 0x03,
+    SCI2_ENQ = 0x05,
+    SCI2_ACK = 0x06
+};
+
+/* The command byte of each sender (Sci2Card::BuildPacket's subCmd). */
+enum Sci2CardCmd {
+    SCI2CMD_RETRY = 0x10,       /* SendCmdRetry */
+    SCI2CMD_SPACE = 0x20,       /* SendCmdSpace */
+    SCI2CMD_OPTIONS = 0x33,     /* SendCmdOptions */
+    SCI2CMD_PING = 0x40,        /* SendCmdPing (status) */
+    SCI2CMD_TRACK_WRITE = 0x53, /* SendTrackData */
+    SCI2CMD_PRINT = 0x7A,       /* SendCmdPrint */
+    SCI2CMD_REGISTER = 0x7C,    /* SendCmdRegister */
+    SCI2CMD_LED = 0x7D,         /* SendCmdLedSet */
+    SCI2CMD_EJECT = 0x80,       /* Eject */
+    SCI2CMD_RESET = 0xA0,       /* SendCmdReset */
+    SCI2CMD_CLEANING = 0xB0     /* SendCmdCleaning */
+};
+
 typedef struct Sci2Card {
 #ifdef __cplusplus
     Sci2Card();
@@ -29,25 +62,25 @@ typedef struct Sci2Card {
     int SendTrackData(const void *data, int len, unsigned char track);
     void GetResponsePayload(void *payload);
     unsigned char ForceFailState();
-    unsigned char SendCmdOptions(unsigned char a, unsigned char b);
+    unsigned char SendCmdOptions(unsigned char read, unsigned char option);
     unsigned char SendCmdCleaning();
     unsigned int Eject();
     unsigned char SendCmdSpace();
     unsigned char SendCmdRetry(unsigned char flag);
     unsigned char GetResponseStatus(unsigned char *status1, unsigned char *status2,
                                     unsigned char *status3);
-    unsigned char IsStatus3Zero();
-    unsigned char IsStatus1Zero();
-    unsigned char IsStatus1OneTwoThree();
-    unsigned char IsStatus3Five();
-    unsigned char IsStatus2A();
-    unsigned char IsStatus2Five();
-    unsigned char IsStatus2Three();
-    unsigned char IsStatus2One();
-    unsigned char IsStatus2Two();
+    unsigned char IsCommandDone();
+    unsigned char IsNoCard();
+    unsigned char IsCardInside();
+    unsigned char IsCardEmpty();
+    unsigned char IsSystemError();
+    unsigned char IsPrinterError();
+    unsigned char IsCardJam();
+    unsigned char IsCardUnusable();
+    unsigned char IsWriteError();
     unsigned char IsRetryExhausted();
-    unsigned char IsStatusOk02();
-    unsigned char IsStatusOkNonTerm();
+    unsigned char IsReplyNoCard();
+    unsigned char IsReplyOk();
     void ResetRetryCount();
     unsigned char IsIdleOrExhausted();
 
@@ -65,7 +98,7 @@ typedef struct Sci2Card {
      * is a guess). */
     inline void StartCommand()
     {
-        m_state = 1;
+        m_state = SCI2CARD_SEND;
         ClearRx();
         m_retry = 8;
     }
@@ -238,24 +271,24 @@ typedef struct Sci2Card {
     /* fakematch (hand): Sci2Card_Tick's forms of SendBuffer, RecvByte and
      * Receive. The counters and pointers go through references to Tick's
      * locals, which gives the target's register choice in Tick; the natural
-     * members above give it everywhere except in case 3 and the receive
-     * loop.
-     * Why the references work (12-24, `tools/mwtrace.py game/Sci2Card
-     * Sci2Card_Tick --only COALESCE`): in case 3 the target keeps the copy
-     * `p = data` (`mr r30, r3` after the null test), and the coalescer
-     * leaves a copy alone only when both sides are locals of the function
-     * being compiled ("named"); the parameters and locals of an expanded
-     * inline are temporaries and are merged. So in the original these
-     * values were Tick's own locals. Case 3 also matches with the send
-     * written out in Tick (`if (data == 0) { data = m_txBuf; len =
-     * m_txLen; } p = data; while (len > 0) ...`) in place of
-     * ResolveTxBuffer and SendRawRef, which reads like a macro expansion
-     * (a null test on the address of a local). Not changed: SendBuffer(0, 0)
-     * in case 1 costs 7 lines and RecvByte(&c) in case 2 moves the stack
-     * slots (11 lines).
-     * Measured again 12-24 with Tick a method in the joined Sci2Card.cpp
-     * (the command senders after it): the natural SendBuffer, RecvByte and
-     * Receive still give 414 instructions where the target has 416. */
+     * members above give it everywhere except in case 3 and the receive loop
+     * (case 1 calls the natural SendBuffer since 12-25).
+     * What is known (12-25, off-tree, both pragmas around Tick removed):
+     * - this form is then 3 lines off: the address of command.available is
+     *   taken once before the receive loop. A plain int local is not.
+     * - the target keeps two copies, `p = data` in case 3 and `i` of the
+     *   checksum loop. The coalescer keeps a copy only between locals of the
+     *   function being compiled, so both were Tick's own variables, not
+     *   those of an expanded inline.
+     * - in the target the byte's store waits for `m_rxLen = 0`. The compiler
+     *   orders the two only when the byte's address escapes, as it does here
+     *   because &command.available goes to AmUart_GetRxCount. With separate
+     *   plain locals and Receive(int &i) over the natural RecvByte, 16 lines;
+     *   with `data = (unsigned char *)&enq` (the cast alone, any type) 7, the
+     *   null test then shares data's register.
+     * - no help: volatile, char or array for the byte, dead calls taking its
+     *   address, casts at any other place, the helpers as ordinary functions
+     *   the inliner expands, eleven forms of the checksum loop. */
     inline void ResolveTxBuffer(unsigned char *&data, int &len)
     {
         if (data == 0) {

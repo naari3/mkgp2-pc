@@ -4,47 +4,20 @@
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clNormal3D.h"
 extern "C" {
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void __assert(const char *, int, const char *);
 #include "game/Cull_SphereInFrustum.h"
 #include "sysdolphin/baselib/jobj.h"
-void DebugPrintf(const char *, ...);
+#include "game/Debug.h"
 }
 #include "game/types/clPCFruit.h"
 #include "game/clNormal3D.h"
-static inline HSD_JObj *JObjGetChild(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        return 0;
-    }
-    return jobj->child;
-}
+#include "game/JObjTree.h"
 
-static inline HSD_JObj *JObjGetNext(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        return 0;
-    }
-    return jobj->next;
-}
 
-static inline void JObjGetTranslation(HSD_JObj *jobj, Vec3 *t) {
-    if (!jobj) {
-        __assert("jobj.h", 0x3e4, "jobj");
-    }
-    t->x = jobj->translate.x;
-    t->y = jobj->translate.y;
-    t->z = jobj->translate.z;
-}
-
-static inline unsigned char JObjMtxIsDirty(HSD_JObj *jobj) {
-    unsigned char result;
-    if (!jobj) {
-        __assert("jobj.h", 0x25d, "jobj");
-    }
-    result = 0;
-    if (!(jobj->flags & 0x800000) && (jobj->flags & 0x40)) {
-        result = 1;
-    }
-    return result;
-}
+#include "game/JObjInline.h"
 
 static inline void JObjAddRotationZ(HSD_JObj *jobj, float z) {
     if (!jobj) {
@@ -52,9 +25,7 @@ static inline void JObjAddRotationZ(HSD_JObj *jobj, float z) {
     }
     jobj->rotate.y += z;
     if (!(jobj->flags & 0x2000000)) {
-        if (jobj != 0 && !JObjMtxIsDirty(jobj)) {
-            HSD_JObjSetMtxDirtySub(jobj);
-        }
+        HSD_JObjSetMtxDirty(jobj);
     }
 }
 
@@ -75,7 +46,7 @@ void clPCFruit::Update() {
     if (model == 0 || joint == 0) {
         return;
     }
-    for (jobj = JObjGetChild(joint); jobj != 0; jobj = JObjGetNext(jobj)) {
+    for (jobj = JObjChild(joint); jobj != 0; jobj = JObjNext(jobj)) {
         JObjAddRotationZ(jobj, 0.034906585f);
     }
 }
@@ -86,8 +57,8 @@ void clPCFruit::Draw() {
     if (model == 0 || joint == 0) {
         return;
     }
-    for (jobj = JObjGetChild(joint); jobj != 0; jobj = JObjGetNext(jobj)) {
-        JObjGetTranslation(jobj, &v);
+    for (jobj = JObjChild(joint); jobj != 0; jobj = JObjNext(jobj)) {
+        HSD_JObjGetTranslation(jobj, &v);
         if (Cull_SphereVisible(&v, 200.0f)) {
             model->RenderJObjEx(jobj, 7);
         }

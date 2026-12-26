@@ -10,6 +10,7 @@
 /* Immediate-mode 2D helpers: clock digits, a screen fill, sprites and printf-style text. */
 
 extern "C" {
+/* MSL's <stdio.h> and <wchar.h> are not on the game units' include path */
 int vsprintf(char *, const char *, va_list);
 int vswprintf(unsigned short *, unsigned int, const unsigned short *, va_list);
 #include "game/SpriteHandle.h"
@@ -174,10 +175,10 @@ extern "C" void Draw2D_TextF0(int layer, float x, float y, const char *fmt, ...)
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
 
@@ -189,10 +190,10 @@ extern "C" void Draw2D_TextF0Scaled(int layer, float x, float y, float sx, float
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
 
@@ -204,10 +205,10 @@ extern "C" void Draw2D_TextF0Alpha(int layer, float x, float y, float alpha, con
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     tex.color = PackColor(0xFF, 0xFF, 0xFF, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -220,10 +221,10 @@ extern "C" void Draw2D_TextF0RGBA(int layer, float x, float y, float red, float 
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     tex.color = PackColor(255.0f * red, 255.0f * green, 255.0f * blue, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -236,10 +237,10 @@ extern "C" void Draw2D_TextF0ScaledAlpha(int layer, float x, float y, float sx, 
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     tex.color = PackColor(0xFF, 0xFF, 0xFF, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -252,10 +253,10 @@ extern "C" void Draw2D_TextF0ScaledRGBA(int layer, float x, float y, float sx, f
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     tex.color = PackColor(255.0f * red, 255.0f * green, 255.0f * blue, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -268,10 +269,10 @@ extern "C" void Draw2D_TextF1(int layer, float x, float y, const char *fmt, ...)
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
 
@@ -283,10 +284,10 @@ extern "C" void Draw2D_TextF1Scaled(int layer, float x, float y, float sx, float
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
 
@@ -298,10 +299,10 @@ extern "C" void Draw2D_TextF1Alpha(int layer, float x, float y, float alpha, con
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     tex.color = PackColor(0xFF, 0xFF, 0xFF, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -314,10 +315,10 @@ extern "C" void Draw2D_TextF1RGBA(int layer, float x, float y, float red, float 
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     tex.color = PackColor(255.0f * red, 255.0f * green, 255.0f * blue, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -330,10 +331,10 @@ extern "C" void Draw2D_TextF1ScaledAlpha(int layer, float x, float y, float sx, 
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     tex.color = PackColor(0xFF, 0xFF, 0xFF, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -346,10 +347,10 @@ extern "C" void Draw2D_TextF1ScaledRGBA(int layer, float x, float y, float sx, f
     va_start(args, fmt);
     vsprintf(buf.c, fmt, args);
     va_end(args);
-    TexMgr_SetTexture(&tex, buf.c);
+    tex.SetTexture(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     tex.color = PackColor(255.0f * red, 255.0f * green, 255.0f * blue, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -362,10 +363,10 @@ extern "C" void Draw2D_WTextF0(int layer, float x, float y, const unsigned short
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
 
@@ -377,10 +378,10 @@ extern "C" void Draw2D_WTextF0Scaled(int layer, float x, float y, float sx, floa
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
 
@@ -392,10 +393,10 @@ extern "C" void Draw2D_WTextF0Alpha(int layer, float x, float y, float alpha, co
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     tex.color = PackColor(0xFF, 0xFF, 0xFF, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -408,10 +409,10 @@ extern "C" void Draw2D_WTextF0RGBA(int layer, float x, float y, float red, float
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     tex.color = PackColor(255.0f * red, 255.0f * green, 255.0f * blue, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -424,10 +425,10 @@ extern "C" void Draw2D_WTextF0ScaledAlpha(int layer, float x, float y, float sx,
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     tex.color = PackColor(0xFF, 0xFF, 0xFF, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -440,10 +441,10 @@ extern "C" void Draw2D_WTextF0ScaledRGBA(int layer, float x, float y, float sx, 
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 0;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     tex.color = PackColor(255.0f * red, 255.0f * green, 255.0f * blue, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -456,10 +457,10 @@ extern "C" void Draw2D_WTextF1(int layer, float x, float y, const unsigned short
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
 
@@ -471,10 +472,10 @@ extern "C" void Draw2D_WTextF1Scaled(int layer, float x, float y, float sx, floa
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
 
@@ -486,10 +487,10 @@ extern "C" void Draw2D_WTextF1Alpha(int layer, float x, float y, float alpha, co
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     tex.color = PackColor(0xFF, 0xFF, 0xFF, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -502,10 +503,10 @@ extern "C" void Draw2D_WTextF1RGBA(int layer, float x, float y, float red, float
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, 1.0f, 1.0f);
+    tex.SetPos(x, y);
+    tex.SetScale(1.0f, 1.0f);
     tex.color = PackColor(255.0f * red, 255.0f * green, 255.0f * blue, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -518,10 +519,10 @@ extern "C" void Draw2D_WTextF1ScaledAlpha(int layer, float x, float y, float sx,
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     tex.color = PackColor(0xFF, 0xFF, 0xFF, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }
@@ -534,10 +535,10 @@ extern "C" void Draw2D_WTextF1ScaledRGBA(int layer, float x, float y, float sx, 
     va_start(args, fmt);
     vswprintf(buf.c, 0x100, fmt, args);
     va_end(args);
-    TexMgr_SetTextureW(&tex, buf.c);
+    tex.SetTextureW(buf.c);
     tex.font = 1;
-    TexMgr_SetPos(&tex, x, y);
-    TexMgr_SetScale(&tex, sx, sy);
+    tex.SetPos(x, y);
+    tex.SetScale(sx, sy);
     tex.color = PackColor(255.0f * red, 255.0f * green, 255.0f * blue, 255.0f * alpha);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tex, layer);
 }

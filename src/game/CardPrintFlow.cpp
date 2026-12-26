@@ -2,13 +2,14 @@
  * panel, the error checks, the destructor and the static initializer of
  * the print message pointers that closes the file. */
 #include "CardPrintFlowView.h"
+#include "game/FlowPanelMsg.h"
 #include "game/TextRenderer_Draw.h"
+#include "game/CardRwResult.h"
 inline TextManager::~TextManager() {}
 extern "C" {
-#include "game/types/PrintErrorCaption.h"
+#include "game/CardSetupFlowDraw.h"
 #include "game/SpriteHandle.h"
-extern PrintErrorCaption g_printErrorCaptions[];
-const char *GetTextureByIdAndLang(int, int);
+#include "game/GetTextureByIdAndLang.h"
 }
 /* Shows a control at full size. An ordinary function in front of DrawError:
  * its 1.0 is numbered ahead of DrawError's literals, as in the target;
@@ -26,57 +27,57 @@ void clRsCardT1::DrawError() {
     ctrl.SetColor(255);
     SpriteHandle_DrawOnce(&ctrl, 6);
     TextManager text;
-    TexMgr_SetAlign(&text, 1);
+    text.SetAlign(1);
     text.font = 1;
     text.advance = (-2.0f);
     text.color = ~0U;
-    TexMgr_SetPos(&text, 320.0f, 240.0f);
-    TexMgr_SetTexture(&text, GetTextureByIdAndLang(153, -1));
-    TexMgr_ApplyAlign(&text);
+    text.SetPos(320.0f, 240.0f);
+    text.SetTexture(GetTextureByIdAndLang(153, -1));
+    text.ApplyAlign();
     TextRenderer_Draw(TextRenderer_GetInstance(), &text, 7);
-    TexMgr_SetPos(&text, 320.0f, 270.0f);
-    TexMgr_SetTexture(&text, GetTextureByIdAndLang(g_printErrorCaptions[error].texture, -1));
-    TexMgr_ApplyAlign(&text);
+    text.SetPos(320.0f, 270.0f);
+    text.SetTexture(GetTextureByIdAndLang(g_printErrorCaptions[error].texture, -1));
+    text.ApplyAlign();
     TextRenderer_Draw(TextRenderer_GetInstance(), &text, 7);
-    TexMgr_SetPos(&text, 320.0f, 300.0f);
-    TexMgr_SetTexture(&text, "E%d", g_printErrorCaptions[error].code);
-    TexMgr_ApplyAlign(&text);
+    text.SetPos(320.0f, 300.0f);
+    text.SetTexture("E%d", g_printErrorCaptions[error].code);
+    text.ApplyAlign();
     TextRenderer_Draw(TextRenderer_GetInstance(), &text, 7);
 }
 
 static inline void SetError(clRsCardT1 *self, int error) {
     switch (error) {
-    case 102: self->error = 102; self->phase = -1; break;
-    case 104: self->error = 104; self->phase = -1; break;
-    case 105: self->error = 105; self->phase = -1; break;
-    case 100:
-    case 106:
-    case 255: self->error = 106; self->phase = -1; break;
-    case 101: self->error = 101; self->phase = -1; break;
+    case CARDRW_ERR_WRITE: self->error = CARDRW_ERR_WRITE; self->phase = clRsCardT1::PHASE_ERROR; break;
+    case CARDRW_ERR_JAM: self->error = CARDRW_ERR_JAM; self->phase = clRsCardT1::PHASE_ERROR; break;
+    case CARDRW_ERR_PRINTER: self->error = CARDRW_ERR_PRINTER; self->phase = clRsCardT1::PHASE_ERROR; break;
+    case CARDRW_ERR_EJECT_JAM:
+    case CARDRW_ERR_SYSTEM:
+    case 255: self->error = CARDRW_ERR_SYSTEM; self->phase = clRsCardT1::PHASE_ERROR; break;
+    case CARDRW_ERR_LINK: self->error = CARDRW_ERR_LINK; self->phase = clRsCardT1::PHASE_ERROR; break;
     }
 }
 void clRsCardT1::CheckErrors() {
     if (CardSession_IsFinished() == 1) {
-        if (this->phase != -1) SetError(this, Sci2Card_GetPrintErrorCode());
-        if (this->phase != -1) SetError(this, CardSession_GetRwError());
-        if (this->phase != -1) SetError(this, CardSession_GetEjectError());
-        if (this->phase != -1 && card_is_ejected()) this->phase = 8;
+        if (this->phase != PHASE_ERROR) SetError(this, Sci2Card_GetPrintErrorCode());
+        if (this->phase != PHASE_ERROR) SetError(this, CardSession_GetRwError());
+        if (this->phase != PHASE_ERROR) SetError(this, CardSession_GetEjectError());
+        if (this->phase != PHASE_ERROR && card_is_ejected()) this->phase = PHASE_WAIT_EJECT;
     } else if (CardSession_IsRwDone() == 1) {
         SetError(this, CardSession_GetRwError());
     }
     switch (card_rw_get_substate()) {
-    case 0:
-    case 1:
-        if (this->kart->layout != 5) {
+    case CARDCMD_WRITE:
+    case CARDCMD_PRINT:
+        if (this->kart->layout != FLOWMSG_SAVING) {
             this->kart->Close();
-            clFlowKart_SetupTextLayout(this->kart.get(), 5);
+            clFlowKart_SetupTextLayout(this->kart.get(), FLOWMSG_SAVING);
         }
         break;
-    case 2:
-    case 3:
-        if (this->kart->layout != 2) {
+    case CARDCMD_EJECT_START:
+    case CARDCMD_EJECT:
+        if (this->kart->layout != FLOWMSG_TAKE_CARD) {
             this->kart->Close();
-            clFlowKart_SetupTextLayout(this->kart.get(), 2);
+            clFlowKart_SetupTextLayout(this->kart.get(), FLOWMSG_TAKE_CARD);
         }
         break;
     }

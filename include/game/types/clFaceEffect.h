@@ -11,6 +11,25 @@ struct clNormal3D;
 
 class clFaceEffect {
 public:
+    /* state: UpdateSpecial's steps for the face icon a hit puts up */
+    enum State {
+        STATE_IDLE = 0,
+        STATE_START = 1,       /* Force / Request */
+        STATE_GLOW_IN = 2,     /* fades in with a pulsing glow */
+        STATE_PEN = 3,         /* mode 6: the pen draws on the face (penStep 0-4) */
+        STATE_SHOW = 4,        /* held for 600 frames */
+        STATE_SHOWN = 5,
+        STATE_FADE_OUT = 6,    /* FadeOut */
+        STATE_RESET = 7        /* Hide */
+    };
+    /* penStep: the pen's steps in STATE_PEN */
+    enum PenStep {
+        PEN_SETUP = 0,
+        PEN_SWING_IN = 1,      /* swings in until penRot reaches 200 */
+        PEN_SCRIBBLE = 2,      /* scribbles for 120 frames */
+        PEN_FILL = 3,          /* the face fades fully in */
+        PEN_LEAVE = 4          /* fades out and drifts away */
+    };
     virtual ~clFaceEffect();
     KartDriver *kart;
     int prio;
@@ -27,7 +46,7 @@ public:
     float glow;
     float glowSpeed;
     int i40;
-    int sub;
+    int penStep; /* PenStep */
     clNormal3D *model;
     float penX, penY, penAlpha, penRot;
     float alpha;
@@ -46,14 +65,14 @@ public:
 
     void UpdateSprites(unsigned char draw, float px, float py) {
         ItemEffectBus *st = kart->itemBus;
-        if (!SpriteAnim_IsPlaying(sprL)) {
+        if (!sprL->IsPlaying()) {
             animOn = 0;
         }
         unsigned long long b = st->mask;
         b |= st->snapshot;
         if (b & 0x10000) {
-            Sprite_SetAnimTime(sprL, 0.0f);
-            Sprite_SetAnimTime(sprR, 0.0f);
+            sprL->SetAnimTime(0.0f);
+            sprR->SetAnimTime(0.0f);
             animOn = 1;
         }
         if (draw == 1) {

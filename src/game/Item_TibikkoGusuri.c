@@ -1,4 +1,7 @@
 #include "game/SoundMgr_SE.h"
+#include "game/ItemPlaceSprite.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/voice/RaceVoice.h"
 #include "game/types/DrawEffect.h"
 #include "game/Item.h"
@@ -17,27 +20,24 @@
 #include "game/DrawEffectSpawn.h"
 
 #include "game/ItemObjectManager.h"
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-static inline void Vec3_AddNormalizedXZ_ByValue(ItemObject *self, void *a, Vec b) { Vec3_AddNormalizedXZ(self, a, &b); }
-#define Vec3_AddNormalizedXZ Vec3_AddNormalizedXZ_ByValue
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
+#include "game/byvalue/Vec3_AddNormalizedXZ.h"
+#include "game/ItemFinish.h"
 
 static void Item_TickGroundFade(ItemObject *self, ItemWorkCommon *sub)
 {
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         Item_DecayVelocityScalar(self, 2.0f);
         Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->u14.groundY);
         self->sprite.alpha = self->sprite.alpha - 0.1f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
         }
         break;
     }
@@ -47,19 +47,14 @@ static void Item_TibikkoGusuri_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
-        sub->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &sub->anchor, &sub->timers[0], 30);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -103,29 +98,25 @@ void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub)
             }
             SoundMgr_PlaySE_Positional(0x87, self->position, 0);
         }
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
 #include "game/ItemAlias.h"
-static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
 
 void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec wallResult;
-    float range;
-    float speedCap;
     int collision;
 
     switch (self->subStep) {
     case ITEM_STEP_SETUP:
-        ItemTracker_AcquireLock(self);
-        ItemTracker_SetTrackPhase(self, 1);
-        self->hitState = 1;
-        self->sprite.castShadow = 1;
+        Item_HitOnWithShadow(self);
         ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         sub->timers[0] = 300;
@@ -135,92 +126,66 @@ void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub)
         break;
     }
     Item_HomingScanAndSteer(self, &self->rotation.y, 0);
-    range = (g_ccClass == CCCLASS_50) ? 1.0f : 2.0f;
-    speedCap = (g_ccClass == CCCLASS_50) ? 17.0f : 22.0f;
-    Item_AccelClampVelocity(self, speedCap, range);
+    Item_AccelForClass(self, 17.0f, 22.0f);
     Item_DecayVelocityScalar(self, 2.0f);
     collision = ItemCollision_Check(self);
     switch (collision) {
-    case 1:
+    case ITEMCOLL_HIT:
         RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
                     (short)ItemAlias_HitRemapLookup(self->kind), 0);
-    case 2:
-        if (collision == 2) {
+    case ITEMCOLL_BLOCKED:
+        if (collision == ITEMCOLL_BLOCKED) {
             RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
         }
-        sub->target = ItemTracker_GetTargetKart(self);
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        if (collision == 1) {
+        Item_HitOffKeepTarget(self, &sub->target);
+        if (collision == ITEMCOLL_HIT) {
             sub->u00.directHit = 1;
         } else {
             sub->u00.directHit = 0;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 0;
+        Item_React(self, ITEM_REACT_HIT_KART);
         return;
-    case 3:
-        RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+    case ITEMCOLL_DEFLECTED:
+        RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
         sub->homing = 0;
         Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
-        self->rotation.y = Vec3_ToYaw(&self->velocity);
-        ItemTracker_SetTrackPhase(self, 0);
-        sub->timers[1] = 5;
+        Item_FlyFreeFor(self, &sub->timers[1], 5);
         break;
-    case 5:
+    case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
     if (sub->timers[1] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if ((int)self->hitState == 2) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        if ((int)self->hitSource == 1) {
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 4;
+    if ((int)self->hitState == ITEMHIT_HIT) {
+        Item_HitOff(self);
+        if ((int)self->hitSource == ITEMHIT_SRC_ITEM) {
+            Item_Stop(self);
+            Item_React(self, ITEM_REACT_ITEM_HIT);
             return;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 6;
+        Item_React(self, ITEM_REACT_PUSHED);
         return;
     }
     if (Item_CheckWallCollision(self, &wallResult, 0) != 0) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 7;
+        Item_HitOffAndStop(self);
+        Item_React(self, ITEM_REACT_WALL);
         return;
     }
     if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->u14.groundY) == 0) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_HitOff(self);
+        Item_Finish(self);
         return;
     }
     if (sub->timers[0] != 0) {
         return;
     }
-    ItemTracker_ReleaseLock(self);
-    self->hitState = 0;
-    self->state = ITEM_STATE_REACT;
-    self->step = 0;
-    self->mode = 5;
+    Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
 }
 
 extern void Item_TibikkoGusuri_Homing(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_TibikkoGusuri_HitRebound(ItemObject *self, ItemWorkCommon *sub);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#endif
 
 static inline void Item_Explode(ItemObject *self)
 {
@@ -243,9 +208,7 @@ static inline void Item_Explode(ItemObject *self)
         }
     }
     SoundMgr_PlaySE_Positional(0x87, self->position, 0);
-    self->sprite.animated = 0;
-    self->state = ITEM_STATE_DONE;
-    self->step = 0;
+    Item_Finish(self);
 }
 
 void Item_Tick_TibikkoGusuri(ItemObject *self)
@@ -257,27 +220,19 @@ void Item_Tick_TibikkoGusuri(ItemObject *self)
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x89);
-        self->hitPriority = 3;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 3);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             switch (self->subStep) {
-            case 0:
-                self->sprite.animated = 1;
-                self->sprite.alpha = 0.0f;
+            case ITEM_STEP_SETUP:
+                Item_BeginFadeIn(self);
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
                 self->subStep++;
-            case 1:
+            case ITEM_STEP_RUN:
                 GabyouItem_BuildLocalTransformFromHandJoint(2.0f, 2.9670591f, 1.2f, self, 1);
-                if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-                    self->sprite.animated = 0;
-                } else {
-                    self->sprite.animated = 1;
-                }
+                Item_HideDuringCoinJump(self, sub->driver);
                 switch (sub->launch) {
                 case 1:
                     self->sprite.animated = 1;
@@ -285,14 +240,10 @@ void Item_Tick_TibikkoGusuri(ItemObject *self)
                     self->sprite.alpha = 0.0f;
                     sub->launch = 0;
                     Item_InitLaunchFromKart(5.0f, 0.0f, self, &sub->anchor);
-                    self->step++;
-                    self->subStep = 0;
+                    Item_NextStep(self);
                     break;
                 case 2:
-                    sub->launch = 0;
-                    self->sprite.animated = 0;
-                    self->state = ITEM_STATE_DONE;
-                    self->step = 0;
+                    Item_Discard(self, &sub->launch);
                     break;
                 default:
                     Mtx44_GetTranslation_RowMajor(&sub->anchor, KartDriver_GetJointByIdx(sub->driver, 0xC));
@@ -301,42 +252,36 @@ void Item_Tick_TibikkoGusuri(ItemObject *self)
                 break;
             }
             break;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_TibikkoGusuri_Homing(self, sub);
             break;
         }
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             Item_TibikkoGusuri_HitRebound(self, sub);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Item_Explode(self);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_TibikkoGusuri_OrbitBack(self, sub);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             Item_Explode(self);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item_TickGroundFade(self, sub);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    Item_Move(self);
+    Item_PlaceSpriteVia(self, &pos, &rot);
+    ItemObject_TickTimers(sub->timers);
 }
 

@@ -28,16 +28,13 @@
 #include <dolphin/gx/GXStruct.h>
 
 extern "C" {
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 void GXBegin(int, int, unsigned short);
 void __assert(const char *, int, const char *);
-void PSMTXScale(float[3][4], float, float, float);
-void PSMTXTransApply(const float[3][4], float[3][4], float, float, float);
+#include "dolphin/mtx.h"
+#include "game/types/math_fns.h"
+/* SDK and C library functions: their headers need MSL's <stdarg.h>, which game units do not see (docs/open_work.md). */
 void GXLoadTexMtxImm(const float[3][4], int, int);
-void G2DSprite_GetWrapSize(float *, float *);
-double sin(double);
-double cos(double);
-void PSMTXCopy(const float src[3][4], float dst[3][4]);
-void PSMTXIdentity(float m[3][4]);
 void GXSetBlendMode(int, int, int, int);
 void GXSetNumTexGens(int);
 void GXSetNumChans(int);
@@ -59,6 +56,7 @@ void GXSetAlphaCompare(int, int, int, int, int);
 void GXSetZCompLoc(int);
 void GXSetZMode(int, int, int);
 #include "game/clTPLLoad.h"
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 void HSD_StateInvalidate(unsigned int);
 }
 
@@ -73,7 +71,7 @@ void HSD_StateInvalidate(unsigned int);
  * and texture coordinates, or all three; xy (flat) or xyz (depth). The
  * terminators' count and type words are leftovers. mix*S56 hold the list
  * twice, read from an offset. */
-extern "C" const GXVtxDescList kG2DPosColorVtxDesc[4] = { { GX_VA_POS, GX_DIRECT }, { GX_VA_CLR0, GX_DIRECT }, { GX_VA_NULL, GX_DIRECT }, { (GXAttr)0, GX_NONE } };
+extern "C" const GXVtxDescList kG2DPosColorVtxDesc[4] __attribute__((aligned(32))) = { { GX_VA_POS, GX_DIRECT }, { GX_VA_CLR0, GX_DIRECT }, { GX_VA_NULL, GX_DIRECT }, { (GXAttr)0, GX_NONE } };
 static const GXVtxAttrFmtList colorFlatS56[4] = { { GX_VA_POS, GX_POS_XY, GX_F32, 0 }, { GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0 }, { GX_VA_NULL, GX_POS_XYZ, GX_F32, 0 }, { (GXAttr)0, GX_POS_XY, GX_U8, 0 } };
 static const GXVtxAttrFmtList colorDepthS56[4] = { { GX_VA_POS, GX_POS_XYZ, GX_F32, 0 }, { GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0 }, { GX_VA_NULL, GX_POS_XYZ, GX_F32, 0 }, { (GXAttr)0, GX_POS_XY, GX_U8, 0 } };
 static const GXVtxDescList texDescS56[4] = { { GX_VA_POS, GX_DIRECT }, { GX_VA_TEX0, GX_DIRECT }, { GX_VA_NULL, GX_DIRECT }, { (GXAttr)0, GX_NONE } };
@@ -464,8 +462,7 @@ G2DSprite &G2DSprite::operator=(const G2DSprite &o) {
     return *this;
 }
 
-void *operator new(size_t);
-void operator delete(void *);
+#include "game/types/operator_new.h"
 
 TPLHolder::TPLHolder(const char *name) {
     p = new clTPLLoad(name);
@@ -523,7 +520,7 @@ static inline void SetMixFormatS56(clSprite *node) {
     if (node->depth) { const GXVtxAttrFmtList *table = mixDepthS56; GXSetVtxAttrFmtv(0, &table[offset]); }
     else { const GXVtxAttrFmtList *table = mixFlatS56; GXSetVtxAttrFmtv(0, &table[offset]); }
 }
-static inline TPLTexture *GetTextureEntriesS56(const clTPLLoad *bank) { return bank->data; }
+static inline TPLTexture *GetTextureEntriesS56(const clTPLLoad *bank) { return bank->textures; }
 static inline void LoadTextureS56(TPLHolder *owner, G2DSprite *s) {
     clTPLLoad *bank = owner->p;
     TPLTexture *entries = GetTextureEntriesS56(bank);
@@ -597,7 +594,7 @@ static inline void SelectSpriteTextureU43(TPLHolder *owner, G2DSprite *s) {
     unsigned int last = count - 1;
     while (index >= count) index = last;
     s->texIndex = index;
-    TPLTexture *entries = owner->p->data;
+    TPLTexture *entries = owner->p->textures;
     s->texWidth = entries[s->texIndex].width;
     s->texHeight = entries[s->texIndex].height;
     float h = s->texHeight;
@@ -643,7 +640,7 @@ static inline void SelectSpriteTexture(TPLHolder *owner, G2DSprite *s, unsigned 
     unsigned int last = count - 1;
     while (index >= count) index = last;
     s->texIndex = index;
-    TPLTexture *entries = owner->p->data;
+    TPLTexture *entries = owner->p->textures;
     s->texWidth = entries[s->texIndex].width;
     s->texHeight = entries[s->texIndex].height;
     float h = s->texHeight;

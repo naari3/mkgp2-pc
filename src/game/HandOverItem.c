@@ -1,58 +1,41 @@
+#define MATHLIB_VEC3_LERP_BY_VALUE
+#include "game/MathLib.h"
 /* ---- HandOverItem_HandToHandTick.c ---- */
 #include "game/types/ItemObject.h"
+#include "game/ItemSpriteAnim.h"
 #include "game/ItemTimer.h"
 #include "game/GameIds.h"
 #include "game/types/HandOverWork.h"
 #include "game/types/Vec.h"
 
 #include "game/SpriteSlot.h"
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, struct ItemObject *self, int flag);
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_NEAREST_BY_VALUE
+#endif
+#include "game/Item.h"
 struct KartDriver;
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *kart);
 #include "game/KartItem.h"
 #include "game/Mtx_TransposeToMtx44.h"
-extern void Mtx44_GetTranslation_ColMajor(Vec *out, float m[4][4]);
-extern void Mtx44_Inverse_GaussJordan(float dst[4][4], float src[4][4]);
-#ifdef __MWERKS__
-extern void Mtx44_TransformVec3(struct Vec *out, float m[4][4], Vec v);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_TransformVec3(struct Vec *, float m[4][4], Vec *);
-static inline void Mtx44_TransformVec3_ByValue(struct Vec *out, float m[4][4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-#endif
-extern float Mtx44_GetYawOfPosZ(float m[4][4]);
-#ifdef __MWERKS__
-extern void *FindNearestDriverWithinConeAndRadius(Vec pos, void *kart, int flag, float yaw, float cone, float radius);
-#else
+#include "game/byvalue/Mtx44_TransformVec3.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void * FindNearestDriverWithinConeAndRadius(Vec *, void *, int, float, float, float);
 static inline void * FindNearestDriverWithinConeAndRadius_ByValue(Vec pos, void *kart, int flag, float yaw, float cone, float radius) { return FindNearestDriverWithinConeAndRadius(&pos, kart, flag, yaw, cone, radius); }
 #define FindNearestDriverWithinConeAndRadius FindNearestDriverWithinConeAndRadius_ByValue
 #endif
-extern float BuildOrientationFromYaw(float yaw);
-extern double sin(double);
-extern void Vec2_RotateY(Vec *dst, Vec *src, float a);
-#ifdef __MWERKS__
-extern void Vec3_Lerp(void *dst, Vec a, Vec b, float t);
-#else
+#include "game/types/math_fns.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Vec3_Lerp(void *, Vec *, Vec *, float);
-static inline void Vec3_Lerp_ByValue(void *dst, Vec a, Vec b, float t) { Vec3_Lerp(dst, &a, &b, t); }
+static inline void Vec3_Lerp_ByValue(void *dst, Vec first, Vec second, float t) { Vec3_Lerp(dst, &first, &second, t); }
 #define Vec3_Lerp Vec3_Lerp_ByValue
 #endif
-extern float KartFxParam_GetConst1p5(void *kart);
-extern void Mtx44_GetTranslation_RowMajor(Vec *out, void *mtx);
-extern float KartCharacterParam_GetVfxBindHeightOffset(struct KartDriver *kart);
-extern int KartDriver_CancelItem(struct KartDriver *kart);
 struct Vec;
-extern void ItemHit_Dispatch(struct ItemObject *self, int kind, struct Vec *pos, struct KartDriver *kart);
 #include "game/SoundMgr_SE.h"
-extern void Vec3_Copy(void *dst, Vec *src);
-extern float Vec3_HorizontalYawTo(Vec *a, Vec *b);
-extern void KartDriver_GrantItemIfBounded(struct KartDriver *kart, int item, unsigned char force);
+#include "game/ItemFinish.h"
+#include "game/ItemSpriteInline.h"
+#include "game/ItemPlaceSprite.h"
 
-extern ItemObject g_itemObjectManager[];
+#include "game/ItemObjectPool.h"
 const Vec g_handOverDirection = { 0.0f, 7.0f, 10.0f };
 
 static inline float LerpF(float a, float b, float t)
@@ -80,20 +63,14 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
         self->subStep = 0;
     case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+            Item_StartSpriteAnim(self, 0);
+            Item_BeginFadeIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(1.0f, -0.26179934f, 1.5f, self, 1);
-            if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
@@ -103,10 +80,7 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
                 self->subStep = 0;
                 break;
             case 2:
-                sub->launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = ITEM_STEP_SETUP;
+                Item_Discard(self, &sub->launch);
                 break;
             }
             break;
@@ -116,9 +90,8 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
         Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(sub->driver));
         Mtx44_GetTranslation_ColMajor(&pos, m);
         switch (self->subStep) {
-        case 0:
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+        case ITEM_STEP_SETUP:
+            Item_StartSpriteAnim(self, 1);
             Mtx44_Inverse_GaussJordan(inv, m);
             Mtx44_TransformVec3(&sub->offset, inv, self->position);
             if (sub->longLife) {
@@ -129,7 +102,7 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
             sub->u14.angle = -1.570796f;
             sub->blend = 0.0f;
             for (i = 0; i < 0x100; i++) {
-                it = &g_itemObjectManager[i];
+                it = &g_itemObjectManager.slots[i];
                 if (it->inUse && it->released == 0 && it != self && it->kind == ITEM_MAGIC_HAND) {
                     HandOverWork *isub = (HandOverWork *)it->work;
                     if (sub->driver == isub->driver && it->state == ITEM_STATE_ACTIVE && it->step == 2 && it->subStep == 1) {
@@ -138,7 +111,7 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
                 }
             }
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             sub->target = FindNearestDriverWithinConeAndRadius(pos, sub->driver, 1, Mtx44_GetYawOfPosZ(m), 0.785398f, 70.0f);
             if (sub->target != 0) {
                 self->step++;
@@ -150,16 +123,13 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
         case 2:
             self->sprite.alpha -= 0.1f;
             if (self->sprite.alpha < 0.0f) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = ITEM_STEP_SETUP;
+                Item_Finish(self);
                 return;
             }
             break;
         }
-        if ((char)self->sprite.state == 1) {
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+        if ((char)self->sprite.state == SPRITE_ANIM_DONE) {
+            Item_StartSpriteAnim(self, 2);
         }
         sub->blend += 0.06666667f;
         if (1.0f < sub->blend) {
@@ -174,11 +144,7 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
         y = BuildOrientationFromYaw(3.141592f + (0.785398f * s + Mtx44_GetYawOfPosZ(m)));
         self->rotation.y = BuildOrientationFromYaw(self->rotation.y * (1.0f - sub->blend) + y * sub->blend);
         self->scale = 1.5f * KartFxParam_GetConst1p5(sub->driver);
-        if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-            self->sprite.animated = 0;
-        } else {
-            self->sprite.animated = 1;
-        }
+        Item_HideDuringCoinJump(self, sub->driver);
         break;
     case 3:
         Mtx44_GetTranslation_RowMajor(&pa, KartDriver_GetJointByIdx(sub->target, 0xC));
@@ -188,16 +154,15 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
         pb.y = pb.y + KartCharacterParam_GetVfxBindHeightOffset(sub->driver);
         pb.y += 3.0f;
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             self->sprite.animated = 1;
             sub->blend = 0.0f;
             self->subStep++;
             self->mode = 0;
-        case 1:
+        case ITEM_STEP_RUN:
             switch (self->mode) {
             case 0:
-                SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-                SpriteSlot_SetScale(&self->sprite, 1.0f);
+                Item_StartSpriteAnim(self, 2);
                 sub->u14.angle = 0.0f;
                 self->mode++;
             case 1:
@@ -217,12 +182,11 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
         case 2:
             switch (self->mode) {
             case 0:
-                SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
-                SpriteSlot_SetScale(&self->sprite, 1.0f);
+                Item_StartSpriteAnim(self, 3);
                 self->mode++;
             case 1:
                 Vec3_Copy(&self->position, &pa);
-                if ((char)self->sprite.state == 1) {
+                if ((char)self->sprite.state == SPRITE_ANIM_DONE) {
                     self->subStep++;
                     self->mode = 0;
                 }
@@ -247,17 +211,11 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
             }
             break;
         case 4:
-            if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, sub->driver);
             Vec3_Copy(&self->position, &pb);
             self->sprite.alpha -= 0.1f;
             if (self->sprite.alpha < 0.0f) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = ITEM_STEP_SETUP;
+                Item_Finish(self);
                 return;
             }
             break;
@@ -280,21 +238,18 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
 #include "game/types/HandOverWork.h"
 #include "game/types/Vec.h"
 #include "game/ItemObjectManager.h"
+#include "game/ItemStateInline.h"
 
 extern void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 
 void HandOverItem_Tick(ItemObject *self)
 {
     HandOverWork *sub = (HandOverWork *)self->work;
-    Vec pos;
-    Vec rot;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x53);
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = ITEM_STEP_SETUP;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         HandOverItem_HandToHandTick(self, sub);
         break;
@@ -305,11 +260,6 @@ void HandOverItem_Tick(ItemObject *self)
         SpriteSlot_Container_Free(self);
         return;
     }
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    Item_PlaceSprite(self);
+    ItemObject_TickTimers(sub->timers);
 }

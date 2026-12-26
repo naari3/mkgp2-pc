@@ -32,25 +32,20 @@ struct Scene {
 class clRankLog;
 
 extern "C" {
-extern void CardRegister_Session_Tick(void);
-extern void RankLog_UpdatePerFrame(void *);
-extern clRankLog *g_rankLog;
+#include "game/CardRegister_Session_Tick.h"
 struct clObjCollChecker *g_objCollChecker;
 #include "game/Backup.h"
-extern void HSD_FObjForceLinearInterp(int);
-extern PlayerData g_playerData;
+#include "sysdolphin/baselib/fobj.h"
 extern int g_tamagoPickCursor;
 extern int g_vsSharedSeed;
 #include "game/types/RoundResult.h"
-extern void *ChallengeDemo_Create(void);
-extern void RankLog_InitStartRace(clRankLog *rec);
-extern void PlayerData_RefreshDerivedStats(clRankLog *rec);
-extern void card_force_backup_now(void);
+#include "game/ChallengeDemo_Create.h"
+#include "game/RankLog.h"
+#include "game/Sci2CardRW.h"
 #include "game/clDrawManager.h"
-extern void PlayStats_AccumulateCcClassPlay(void);
 #include "game/PlayStats.h"
 #include "game/PathCursor.h"
-extern void *CourseData_GetDefaultPathKey(struct clLineManager *p);
+#include "game/clLineManager.h"
 }
 
 #include "game/types/clDrawManager.h"
@@ -81,6 +76,9 @@ int g_sceneTransitionTimer = -1;
 #include "game/types/clGameSingle.h"
 #include "game/car.h"
 #include "game/clGame.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clRankLog.h"
+#include "game/singleton/RankLog.h"
 
 class clGameMain : public clJobRunner {
 public:
@@ -110,9 +108,6 @@ public:
 };
 
 /* Same singleton accessor as TitleNameHud and ContinueScene. */
-static inline clRankLog *GetRankLog() {
-    return SINGLETON_INSTANCE(g_rankLog);
-}
 
 void clGameMain::Draw() {
     if (scene != 0) {
@@ -122,16 +117,16 @@ void clGameMain::Draw() {
 
 int clGameMain::Update() {
     int ret;
-    void *dat;
+    clRankLog *log;
     if (scene == 0) {
         return 0;
     }
     CardRegister_Session_Tick();
     SprSlot_ClearAll();
     ret = scene->Update();
-    dat = GetRankLog();
-    if (dat != 0) {
-        RankLog_UpdatePerFrame(dat);
+    log = RankLog_Get();
+    if (log != 0) {
+        RankLog_UpdatePerFrame(log);
     }
     return ret;
 }
@@ -171,9 +166,9 @@ extern "C" void *GameMode_DispatchSceneInit(void) {
     case CUP_DN_CHALLENGE:
         return ChallengeDemo_Create();
     }
-    rec = SINGLETON_INSTANCE(g_rankLog);
+    rec = RankLog_Get();
     if (rec != 0) {
-        RankLog_InitStartRace(rec);
+        rec->initStartRace();
         PlayerData_RefreshDerivedStats(rec);
     }
     return new clGameMain;

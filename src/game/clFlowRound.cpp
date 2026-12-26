@@ -1,4 +1,5 @@
 #include "game/clFlow.h"
+#include "game/GameIds.h"
 #include "game/MenuInput.h"
 #include "game/sprite/Sprite.h"
 #include "game/Rumble.h"
@@ -28,18 +29,16 @@ struct SprFlag {
 
 #include "game/types/clFlowRound.h"
 
-void *operator new(size_t size);
-void operator delete(void *p);
+#include "game/types/operator_new.h"
 
 extern "C" {
-void DebugPrintf(const char *fmt, ...);
+#include "game/Debug.h"
 #include "game/SpriteHandle.h"
-unsigned char RoundCupIsCompleted(PlayerData *data, int cc, int cup, int mirror);
-unsigned char RoundIsUnlocked(PlayerData *data, int round);
+#include "game/PlayerDataCard.h"
 #include "game/clGame.h"
-extern PlayerData g_playerData;
-short GetCourseShortIdByCupAndMirror(int cup, int mirror);
+#include "game/CourseUiTables.h"
 #include "game/MemoryManager_Alloc.h"
+#include "game/MenuInputEnable.h"
 
 /* === .data 0x8049AE70..0x8049AFD0 === */
 struct RoundPos {
@@ -113,40 +112,27 @@ const RoundArrow kRoundArrows[4] = {
 
 static inline void input_reset(void) {
     if (MenuInput_Get() != 0) {
-        InputState *state = MenuInput_Get();
-
-        state->enabled = 0;
-        state->held = 0;
-        state->edge = 0;
+        MenuInput_SetEnabled(0);
     }
 }
 
 extern "C" {
 static inline void DrawSprite(void *spr) {
     if (spr != 0) {
-        SpriteAnim_Draw((Sprite *)spr);
+        ((Sprite *)spr)->Draw();
     }
 }
 
 }
 #include "game/types/CupCourseEntry.h"
+#include "game/ItemSelectAllowed.h"
 extern "C" {
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
-unsigned char IsItemSelectAllowed(void);
-int SetCourseParams(int cup, int longRound, int variant, int reverse);
 }
 
-static inline void SetPos(Sprite *spr, float x, float y) {
-    spr->x = x;
-    spr->y = y;
-}
+#include "game/SpritePosInline.h"
 
-static inline void SetScale(Sprite *spr, float x, float y) {
-    spr->scaleX = x;
-    spr->scaleY = y;
-}
 
 /* ASSUMED function boundaries. The file is written from the constructor down
  * and -inline deferred compiles it from the bottom up, which gives the .text
@@ -167,10 +153,10 @@ static void CreateTile(clFlowRound *self, int j, int base, float dy, float scale
 static inline void SetTitle(clFlowRound *self, int idx) {
     if (self->title != 0 && self->titleState == 1) {
         self->titleIndex = idx;
-        Sprite_SetupAnim(self->title, 0x1BF, 0, 0);
+        self->title->SetupAnim(0x1BF, 0, 0);
         Sprite_SetAnimParam(self->title, 0x1970, s_roundTitle[g_cupRoundResRow[g_cupId]]);
-        SpriteAnim_Preload(self->title);
-        SpriteAnim_SetFlag(self->title, 1);
+        self->title->Preload();
+        self->title->SetFlag(1);
     }
 }
 
@@ -208,7 +194,7 @@ clFlowRound::clFlowRound() {
 
     SpriteSystem_EnsureInit();
     cup = g_cupRoundResRow[g_cupId];
-    SetSyncTarget(0x1B);
+    SetSyncTarget(FLOW_ROUND);
     PreloadResource(g_cupBannerRes[cup]);
     PreloadResource(g_cupBannerRes[cup] + 12);
     PreloadResource(s_roundRes[cup][0].b);
@@ -237,9 +223,9 @@ clFlowRound::clFlowRound() {
     first = 1;
     self->mode = g_roundIndex >= 4;
     self->unlocked = 0;
-    base = self->mode == 1 ? 4 : 0;
+    base = self->mode == clFlowRound::ROUNDS_URA ? 4 : 0;
     for (i = 0; i < 4; i++) {
-        self->slots[i].state = 0;
+        self->slots[i].state = TILE_NONE;
         self->slots[i].step = 0;
         self->slots[i].frame = 0;
         self->slots[i].spr = 0;
@@ -253,11 +239,11 @@ clFlowRound::clFlowRound() {
         } else {
             self->slots[i].variant = 2;
         }
-        self->SetTileState(i, 1);
+        self->SetTileState(i, TILE_APPEAR);
     }
     self->round = 0;
     self->nextScene = -1;
-    self->phase = 0;
+    self->phase = clFlowRound::PHASE_OPEN;
     self->nextPhase = 0;
     self->phaseTimer = 0;
     self->spr28 = 0;
@@ -278,10 +264,10 @@ clFlowRound::clFlowRound() {
         }
     }
     level = 0;
-    if (RoundIsUnlocked(&g_playerData, self->mode == 1 ? 7 : 3) == 1) {
+    if (RoundIsUnlocked(&g_playerData, self->mode == clFlowRound::ROUNDS_URA ? 7 : 3) == 1) {
         level = 1;
     }
-    if (RoundCupIsCompleted(&g_playerData, g_ccClass, g_cupId, self->mode == 1 ? 1 : 0)) {
+    if (RoundCupIsCompleted(&g_playerData, g_ccClass, g_cupId, self->mode == clFlowRound::ROUNDS_URA ? 1 : 0)) {
         level = 2;
     }
     self->cupPanel.resId = kCupPanelResIds[g_cupId - 1][level];
@@ -290,12 +276,12 @@ clFlowRound::clFlowRound() {
     self->cupPanel.y = 187.0f;
     self->cupPanel.z = 1.0f;
     self->cupPanel.SetColor(-1);
-    if (RoundIsUnlocked(&g_playerData, self->mode == 1 ? 7 : 3) == 1) {
+    if (RoundIsUnlocked(&g_playerData, self->mode == clFlowRound::ROUNDS_URA ? 7 : 3) == 1) {
         self->sprEC = new Sprite(0x85, 1, 575.0f, 266.0f, 1.0f, 1.0f, 0.0f, 0.0f);
     }
     self->sprF0 = new Sprite(0x1DD, 0, (-666.0f), 45.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     Sprite_SetAnimParam(self->sprF0, 0x1AD4, 0x1AE4);
-    if (self->mode == 1) {
+    if (self->mode == clFlowRound::ROUNDS_URA) {
         PreloadResource(0x15F4);
         PreloadResource(0x15FE);
         spr = self->sprF0;
@@ -313,15 +299,11 @@ clFlowRound::clFlowRound() {
     self->arrowRight = new Sprite(0x9C, 1, 0.0f, 0.0f, 0.7f, 0.7f, 0.0f, 1.0f);
     self->showArrowLeft = 0;
     self->showArrowRight = 0;
-    if (self->mode == 1) {
+    if (self->mode == clFlowRound::ROUNDS_URA) {
         self->modeFlag = new SprFlag;
     }
     if (MenuInput_Get() != 0) {
-        InputState *state = MenuInput_Get();
-
-        state->enabled = 1;
-        state->held = 0;
-        state->edge = 0;
+        MenuInput_SetEnabled(1);
     }
     FlowTimer_Set((-1.0f));
     FlowCaption_Open(0x1B, self->mode, 0);
@@ -382,7 +364,7 @@ int clFlowRound::Update() {
     }
     this->phaseTimer++;
     switch (this->phase) {
-    case 0:
+    case PHASE_OPEN:
         if (this->phaseTimer <= 12) {
             t = (640.0f * (float)this->phaseTimer) / 12.0f;
             this->cupPanel.Show(1212.0f - t, 187.0f, 1.0f);
@@ -409,7 +391,7 @@ int clFlowRound::Update() {
             this->mirrorLabelAlpha = t;
         }
         if (this->phaseTimer == 30) {
-            this->SetTileState(this->round, 4);
+            this->SetTileState(this->round, TILE_SELECTED);
             FlowTimer_Set(this->timeLeft);
             g_flowHintFade = 1;
             g_flowHintVariant = 0;
@@ -417,7 +399,7 @@ int clFlowRound::Update() {
             this->timerOn = 1;
             this->nextPhase = 1;
             SetRumbleOutput(0, 1);
-            if (this->mode == 1 && this->round <= 1) {
+            if (this->mode == clFlowRound::ROUNDS_URA && this->round <= 1) {
                 flag = this->modeFlag;
                 if (flag != 0) {
                     ShowFlag(flag);
@@ -425,7 +407,7 @@ int clFlowRound::Update() {
             }
         }
         break;
-    case 1:
+    case PHASE_SELECT:
         prev = this->round;
         if (MenuInput_Get() != 0) {
             { InputState *st = MenuInput_Get(); this->round += st->dir; }
@@ -437,14 +419,14 @@ int clFlowRound::Update() {
             }
         }
         if (prev != this->round) {
-            this->SetTileState(prev, 2);
-            this->SetTileState(this->round, 4);
+            this->SetTileState(prev, TILE_UNSELECTED);
+            this->SetTileState(this->round, TILE_SELECTED);
             PlaceArrows(this);
             SetTitle(this, this->round);
             PlaySelectChangeSE();
             flag = this->modeFlag;
             if (flag != 0) {
-                if (this->mode == 1 && this->round <= 1) {
+                if (this->mode == clFlowRound::ROUNDS_URA && this->round <= 1) {
                     if (flag->visible == 0) {
                         ShowFlag(flag);
                     }
@@ -457,9 +439,9 @@ int clFlowRound::Update() {
         if (next != -1) {
             for (int i = 0; i < 4; i++) {
                 if (i == this->round) {
-                    this->SetTileState(i, 5);
+                    this->SetTileState(i, TILE_CHOSEN);
                 } else {
-                    this->SetTileState(i, 3);
+                    this->SetTileState(i, TILE_DISMISS);
                 }
             }
             Sprite_Destroy(this->spr28, 1);
@@ -471,7 +453,7 @@ int clFlowRound::Update() {
             this->nextPhase = 1;
         }
         break;
-    case 2:
+    case PHASE_DECIDED:
         if (this->phaseTimer <= 5) {
             t = 1.0f - (float)this->phaseTimer / 5.0f;
             if (this->sprEC != 0) {
@@ -497,15 +479,15 @@ int clFlowRound::Update() {
             }
         }
         if (this->phaseTimer == 45) {
-            Sprite_SetupAnim(this->sprF0, 0xC7, 1, 0);
+            this->sprF0->SetupAnim(0xC7, 1, 0);
             Sprite_SetAnimParam(this->sprF0, 0x1AD4, 0x1AE4);
-            this->SetTileState(this->round, 6);
+            this->SetTileState(this->round, TILE_LEAVE);
             FlowCaption_Exit();
             if (this->title != 0 && this->titleState == 1) {
                 this->titleState = 2;
-                Sprite_SetupAnim(this->title, 0x83, 0, 0);
+                this->title->SetupAnim(0x83, 0, 0);
                 Sprite_SetAnimParam(this->title, 0x1970, s_roundTitle[g_cupRoundResRow[g_cupId]]);
-                SpriteAnim_Preload(this->title);
+                this->title->Preload();
             }
             this->phaseTimer = 0;
             this->nextPhase = 1;
@@ -516,7 +498,7 @@ int clFlowRound::Update() {
             SetRumbleOutput(0, 0);
         }
         break;
-    case 3:
+    case PHASE_CLOSE:
         if (this->phaseTimer <= 5) {
             this->courseAlpha = 1.0f - (float)this->phaseTimer / 5.0f;
         }
@@ -548,27 +530,27 @@ int clFlowRound::Update() {
                 flag->fadingOut = 0;
             }
         }
-        Sprite_AdvanceAnim(flag->spr, 0.0165f);
+        flag->spr->AdvanceAnim(0.0165f);
     }
     if (this->arrowLeft != 0) {
-        Sprite_AdvanceAnim(this->arrowLeft, 0.0165f);
+        this->arrowLeft->AdvanceAnim(0.0165f);
     }
     if (this->arrowRight != 0) {
-        Sprite_AdvanceAnim(this->arrowRight, 0.0165f);
+        this->arrowRight->AdvanceAnim(0.0165f);
     }
     if (this->sprF0 != 0) {
-        Sprite_AdvanceAnim(this->sprF0, 0.0165f);
+        this->sprF0->AdvanceAnim(0.0165f);
     }
     if (this->sprEC != 0) {
-        Sprite_AdvanceAnim(this->sprEC, 0.0165f);
+        this->sprEC->AdvanceAnim(0.0165f);
     }
     if (this->spr28 != 0) {
-        Sprite_AdvanceAnim(this->spr28, 0.0165f);
+        this->spr28->AdvanceAnim(0.0165f);
     }
     for (int j = 0; j < 4; j++) {
         UpdateTile(this, j);
     }
-    if (this->title != 0 && Sprite_AdvanceAnim(this->title, 0.0165f) == 0) {
+    if (this->title != 0 && this->title->AdvanceAnim(0.0165f) == 0) {
         if (this->titleState == 0) {
             this->titleState++;
             SetTitle(this, this->titleIndex);
@@ -587,16 +569,16 @@ void clFlowRound::Draw() {
     int i;
 
     if (this->sprF0 != 0) {
-        SpriteAnim_Draw(this->sprF0);
+        this->sprF0->Draw();
     }
     if (this->spr28 != 0) {
-        SpriteAnim_Draw(this->spr28);
+        this->spr28->Draw();
     }
     if (this->title != 0) {
-        SpriteAnim_Draw(this->title);
+        this->title->Draw();
     }
     if (this->sprEC != 0) {
-        SpriteAnim_Draw(this->sprEC);
+        this->sprEC->Draw();
     }
     SpriteHandle_DrawOnce(&this->cupPanel, 5);
     SpriteHandle_DrawOnce(&this->modePanel, 5);
@@ -630,13 +612,13 @@ void clFlowRound::Draw() {
         DrawSprite(this->slots[this->round].spr);
     }
     if (this->modeFlag != 0 && this->modeFlag->visible != 0) {
-        SpriteAnim_Draw(this->modeFlag->spr);
+        this->modeFlag->spr->Draw();
     }
     if (this->arrowLeft != 0 && this->showArrowLeft == 1) {
-        SpriteAnim_Draw(this->arrowLeft);
+        this->arrowLeft->Draw();
     }
     if (this->arrowRight != 0 && this->showArrowRight == 1) {
-        SpriteAnim_Draw(this->arrowRight);
+        this->arrowRight->Draw();
     }
 }
 
@@ -658,7 +640,7 @@ static int CheckDecide(clFlowRound *self) {
                 int base = 0;
                 CupCourseEntry *p;
 
-                if (self->mode == 1) {
+                if (self->mode == clFlowRound::ROUNDS_URA) {
                     base = 4;
                 }
                 round = r + base;
@@ -667,9 +649,9 @@ static int CheckDecide(clFlowRound *self) {
                 SetCourseParams(g_cupId, p->longRound, p->variant, p->reverse);
             }
             if (IsItemSelectAllowed()) {
-                self->nextScene = 0x21;
+                self->nextScene = FLOW_ITEM;
             } else {
-                self->nextScene = 0x25;
+                self->nextScene = FLOW_GP_PLEASE;
             }
             self->timeLeft = (-1.0f);
             PlayDecideSE();
@@ -687,30 +669,30 @@ static int CheckDecide(clFlowRound *self) {
 extern "C" {
 int clFlowRound::SetTileState(int index, int state) {
     RoundSlot *slot = &this->slots[index];
-    if (state == 1) { if (slot->state != 0) return 0; }
-    else { if (slot->state == 0) return 0; }
+    if (state == TILE_APPEAR) { if (slot->state != TILE_NONE) return 0; }
+    else { if (slot->state == TILE_NONE) return 0; }
     slot->state = state;
     slot->step = 0;
     slot->frame = 0;
     switch (state) {
-    case 1:
+    case TILE_APPEAR:
         CreateTile(this, index, 0, 0.0f, 0.7f);
         break;
-    case 2:
+    case TILE_UNSELECTED:
         CreateTile(this, index, 15, 0.0f, 0.7f);
-        SpriteAnim_SetFlag(slot->spr, 1);
+        slot->spr->SetFlag(1);
         break;
-    case 3:
+    case TILE_DISMISS:
         CreateTile(this, index, 12, 0.0f, 0.7f);
         break;
-    case 4:
+    case TILE_SELECTED:
         CreateTile(this, index, 9, 10.0f, 1.0f);
-        SpriteAnim_SetFlag(slot->spr, 1);
+        slot->spr->SetFlag(1);
         break;
-    case 5:
+    case TILE_CHOSEN:
         CreateTile(this, index, 6, 10.0f, 1.0f);
         break;
-    case 6:
+    case TILE_LEAVE:
         CreateTile(this, index, 3, 0.0f, 0.7f);
         break;
     }
@@ -730,7 +712,7 @@ static void CreateTile(clFlowRound *self, int j, int base, float dy, float scale
     if (slot->spr == 0) {
         slot->spr = new Sprite(anim, 0, 0);
     } else {
-        Sprite_SetupAnim(slot->spr, anim, 0, 0);
+        slot->spr->SetupAnim(anim, 0, 0);
     }
     switch (slot->variant) {
     case 0:
@@ -747,34 +729,34 @@ static void CreateTile(clFlowRound *self, int j, int base, float dy, float scale
         break;
     }
     Sprite_SetAnimParam(slot->spr, 0x1A1E, res->a);
-    SpriteAnim_Preload(slot->spr);
-    SetPos(slot->spr, pos->x, pos->y + dy);
-    SetScale(slot->spr, scale, scale);
+    slot->spr->Preload();
+    Sprite_SetPos(slot->spr, pos->x, pos->y + dy);
+    slot->spr->SetScale(scale, scale);
 }
 
 static void UpdateTile(clFlowRound *self, int j) {
     RoundSlot *slot = &self->slots[j];
 
-    if (slot->spr != 0 && Sprite_AdvanceAnim(slot->spr, 0.0165f) != 1) {
+    if (slot->spr != 0 && slot->spr->AdvanceAnim(0.0165f) != 1) {
         switch (slot->state) {
-        case 1:
+        case TILE_APPEAR:
             if (slot->step == 0) {
                 slot->frame++;
                 slot->spr->x = (640.0f + g_roundTilePos[j].x) - (640.0f * (float)slot->frame) / 12.0f;
                 if (slot->frame >= 12) {
                     slot->step++;
-                    SpriteAnim_SetFlag(slot->spr, 1);
+                    slot->spr->SetFlag(1);
                 }
             }
             break;
-        case 5:
+        case TILE_CHOSEN:
             CreateTile(self, j, 0, 15.0f, 1.0f);
-            SpriteAnim_SetFlag(slot->spr, 1);
+            slot->spr->SetFlag(1);
             break;
-        case 3:
-        case 6:
+        case TILE_DISMISS:
+        case TILE_LEAVE:
             Sprite_Destroy(slot->spr, 1);
-            slot->state = 0;
+            slot->state = TILE_NONE;
             slot->spr = 0;
             break;
         }
@@ -787,15 +769,15 @@ static void CreateTitle(clFlowRound *self) {
         self->titleIndex = 0;
         self->title = new Sprite(0x84, 0, 0);
         Sprite_SetAnimParam(self->title, 0x1970, s_roundTitle[g_cupRoundResRow[g_cupId]]);
-        SpriteAnim_Preload(self->title);
-        SetPos(self->title, 320.0f, 388.0f);
+        self->title->Preload();
+        Sprite_SetPos(self->title, 320.0f, 388.0f);
     }
 }
 
 static void PlaceArrows(clFlowRound *self) {
     self->showArrowLeft = 0;
     if (self->arrowLeft != 0) {
-        SetPos(self->arrowLeft, kRoundArrows[self->round].lx, kRoundArrows[self->round].ly);
+        Sprite_SetPos(self->arrowLeft, kRoundArrows[self->round].lx, kRoundArrows[self->round].ly);
         self->arrowLeft->rot = 0.017453292519943295 * kRoundArrows[self->round].lrot;
         if (self->round != 0) {
             self->showArrowLeft = 1;
@@ -803,7 +785,7 @@ static void PlaceArrows(clFlowRound *self) {
     }
     self->showArrowRight = 0;
     if (self->arrowRight != 0) {
-        SetPos(self->arrowRight, kRoundArrows[self->round].rx, kRoundArrows[self->round].ry);
+        Sprite_SetPos(self->arrowRight, kRoundArrows[self->round].rx, kRoundArrows[self->round].ry);
         self->arrowRight->rot = 0.017453292519943295 * kRoundArrows[self->round].rrot;
         if (self->round != 3 && self->round < self->unlocked - 1) {
             self->showArrowRight = 1;

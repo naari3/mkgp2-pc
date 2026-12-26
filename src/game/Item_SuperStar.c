@@ -1,4 +1,5 @@
 #include "game/types/ItemObject.h"
+#include "game/ItemSpriteInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/Item.h"
 #include "game/Mtx_TransposeToMtx44.h"
@@ -9,13 +10,13 @@
 #include "game/ItemObjectManager.h"
 
 #ifdef __MWERKS__
-extern void Effect_KartOrbitSpark_Update(struct DrawEffect *);
+extern void Effect_KartOrbitSpark_Update(struct DrawEffect *); /* with DrawEffectHitFx.h in place of this copy the unit does not build the same */
 #else /* with its parameter, as the definition has it */
 #include "game/DrawEffectHitFx.h"
 #endif
 #include "game/DrawEffectSpawn.h"
-static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3((Vec *)out, m, &v); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
+#include "game/byvalue/Mtx44_TransformVec3.h"
+#include "game/ItemFinish.h"
 /* The unit's initialised small data (.sdata 0x806CF3E8..0x806CF400). */
 unsigned int g_superStarSpriteClass = 0x93;
 float g_superStarHandScale = 1.5f;
@@ -31,12 +32,12 @@ void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub)
     DrawEffect *e;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         sub->u14.height = 0.0f;
         sub->u18.f = 0.0f;
         sub->timers[0] = 0;
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         sub->u18.f += 0.69813156f;
         if (12.740901f < sub->u18.f) {
             sub->u18.f = 0.0f;
@@ -50,9 +51,7 @@ void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub)
         if (g_superStarFadeHeight < sub->u18.f) {
             self->sprite.alpha = self->sprite.alpha - 0.1f;
             if (self->sprite.alpha < 0.0f) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Finish(self);
                 return;
             }
         }
@@ -86,23 +85,22 @@ typedef struct SparkOffsets {
 extern void Effect_SparkSprayCompound_Update(struct DrawEffect *);
 #endif
 #ifdef __MWERKS__
-extern void Effect_SparkSpray_PlaceChildren(DrawEffect *effect, Vec pos, float scale, float alpha);
+extern void Effect_SparkSpray_PlaceChildren(DrawEffect *effect, Vec pos, float scale, float alpha); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 #include "game/DrawEffectHitFx.h"
 static inline void Effect_SparkSpray_PlaceChildren_ByValue(unsigned char *effect, Vec pos, float scale, float alpha) { Effect_SparkSpray_PlaceChildren(effect, &pos, scale, alpha); }
 #define Effect_SparkSpray_PlaceChildren Effect_SparkSpray_PlaceChildren_ByValue
 #endif
-static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *self, Vec pos, Vec rot, int flag, float scale) { Item_RenderHandheldByCharacter(self, &pos, &rot, flag, scale); }
-#define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, unsigned char id);
+#include "game/byvalue/Item_RenderHandheldByCharacter.h"
+#include "game/ItemStateInline.h"
 struct SpriteSlot;
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int enabled);
-#ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
-#else
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
@@ -125,13 +123,11 @@ static inline void HeldTick(ItemObject *self, ItemWorkCommon *sub, SparkOffsets 
             Mtx44_Inverse_GaussJordan(m, m);
             Mtx44_TransformVec3(&sub->anchor, m, self->position);
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_REACT);
         break;
     case 2:
         sub->launch = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_DONE);
         break;
     }
 }
@@ -147,8 +143,7 @@ void Item_Tick_SuperStar(ItemObject *self)
         self->sprite.alpha = 0.0f;
         sub->fx = DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Update);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         HeldTick(self, sub, offsets);
         break;
@@ -163,11 +158,7 @@ void Item_Tick_SuperStar(ItemObject *self)
         SpriteSlot_Container_Free(self);
         return;
     }
-    if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, sub->driver);
     SpriteSlot_SetTransform(&self->sprite, self->position, self->rotation, self->scale);
     if (sub->fx) {
         Vec pos;

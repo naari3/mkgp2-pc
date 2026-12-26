@@ -9,6 +9,7 @@
 /* Joined 2026-12-03 from TaPassword_Read.c (the getters, first in .text) and
  * TaPassword_Build.c (one float pool). The data is defined above the getters,
  * so .rodata and .bss keep the order of the definitions. */
+#include "game/TextRenderer_Draw.h"
 extern "C" {
 extern const unsigned char g_taPasswordAlphabet[32] = {
     'z', 't', 'j', '6', 'b', 'k', 'c', '9', 'n', 'h', '5', 'v', '1', 's', 'a', '2', 'u', 'w', 'x', '4', '7', 'e', 'p', 'y', 'm', 'd', '0', '8', 'f', 'g', 'r', '3'
@@ -23,6 +24,7 @@ extern const int g_taPasswordSwaps[6][12][2] = {
         {{7, 16}, {18, 21}, {3, 20}, {5, 19}, {1, 4}, {9, 14}, {6, 10}, {17, 15}, {-1, -1}, {0, 0}, {0, 0}, {0, 0}},
         {{16, 10}, {12, 1}, {9, 11}, {5, 17}, {4, 18}, {6, 21}, {2, 14}, {20, 13}, {-1, -1}, {0, 0}, {0, 0}, {0, 0}},
 };
+/* defined further down (line order of the .bss); the code above uses them */
 extern unsigned char g_taPasswordBits[];
 extern unsigned char g_taPasswordText[];
 extern unsigned char g_taPasswordSavedText[];
@@ -94,7 +96,6 @@ int TaPassword_GetChara(void) {
     return -1;
 }
 
-extern short CardChar_ToGlyphCode(int value);
 void TaPassword_GetName(short *dest) {
     if (g_taPasswordValid) {
         int i;
@@ -201,7 +202,21 @@ static inline unsigned char ShufflePacked(unsigned int seed) {
      * target gives the table address: the row as a const local, an
      * enum-typed index, &row[0], *(table + i), i[table], byte-pointer
      * sums in both orders, table[0] + i * 12. With the schedule computed
-     * by the caller and passed in (index or row) 79 lines. */
+     * by the caller and passed in (index or row) 79 lines.
+     * 12-25 (lane 1): tools/helpers/formclimb.py over 300 forms (schedule
+     * as unsigned char / int / `const unsigned int &`, the row through a const
+     * table pointer, by-value and const-reference helpers, the swap loop as
+     * an inline, index or pointer walks): best 10 lines (the natural form).
+     * 12-25 (lane 2, tools/helpers/formclimb.py, 240 forms): schedule as
+     * unsigned char / unsigned / int, the row through an inline taking int,
+     * unsigned, `const int &` or the table, a const row pointer, the swap loop
+     * indexed, tmp as int, the modulo in an inline: none below 10 lines.
+     * 12-25 (fable thread): the row pointer or the schedule assigned twice,
+     * the row picked by a helper through a reference or pointer, the pointer
+     * advanced from the first row, six loops: 10 lines again. Same cause as
+     * clCSSceneCourceAdj.cpp's `entry`: natural forms give the result's
+     * register to the table address, the target gives it to the scaled
+     * index. */
     {
         uintptr_t address = SwapRowOffset(schedule);
         address += (uintptr_t)g_taPasswordSwaps;

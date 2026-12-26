@@ -1,4 +1,4 @@
-extern void PSMTXIdentity(float (*mtx)[4]);
+#include "game/types/mtx_fns.h"
 
 void Mtx4x4_TransposeTo4x3(const float (*src)[4], float (*dst)[4]) {
     PSMTXIdentity(dst);

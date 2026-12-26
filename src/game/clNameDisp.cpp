@@ -30,12 +30,7 @@
 #include "game/clGame.h"
 
 extern "C" {
-extern PlayerData g_playerData;
-void CardName_ReleaseTexture();
-int TextRenderer_GetInstance();
-void TexMgr_SetTextureW(TextManager *, const char *, ...);
-void TextRenderer_Draw(int, TextManager *, int);
-void TexMgr_Apply(TextManager *);
+#include "game/TextRenderer_Draw.h"
 }
 
 static const char *internationalLabels[13] = {
@@ -71,13 +66,23 @@ extern const HudSelectionPosition g_nameDispTextPos[4] = {
 /* The player's name over the kart. */
 class clNameDisp : public clCDispInterface {
 public:
+    /* state: the race HUD panel's steps, as in clCrsDisp */
+    enum State {
+        STATE_WAIT = -1,       /* until the countdown reaches 3 */
+        STATE_SLIDE_IN = 0,
+        STATE_READY = 1,       /* until the countdown reaches 1 */
+        STATE_POP = 2,
+        STATE_SHOWN = 3,
+        STATE_SLIDE_OUT = 4,
+        STATE_HIDDEN = 5
+    };
     int layer;
     int state;
     int index;
     std::auto_ptr<clFloatCounter> slide;
     std::auto_ptr<clFloatCounter> fade;
     TextManager *text;
-    int context;
+    void *context;
     clNameDisp(int layer_);
     virtual ~clNameDisp();
     virtual void Update();
@@ -88,6 +93,16 @@ public:
 /* The card number panel. */
 class clNoDisp : public clCDispInterface {
 public:
+    /* state: the race HUD panel's steps, as in clCrsDisp */
+    enum State {
+        STATE_WAIT = -1,       /* until the countdown reaches 3 */
+        STATE_SLIDE_IN = 0,
+        STATE_READY = 1,       /* until the countdown reaches 1 */
+        STATE_POP = 2,
+        STATE_SHOWN = 3,
+        STATE_SLIDE_OUT = 4,
+        STATE_HIDDEN = 5
+    };
     int layer;
     int sprite;
     int state;
@@ -102,7 +117,7 @@ public:
 };
 
 clNoDisp::clNoDisp(int layer_)
-    : layer(layer_), sprite(0), state(-1), index(1),
+    : layer(layer_), sprite(0), state(STATE_WAIT), index(1),
       slide(new clFloatCounter(0.0f)), scale(new clFloatCounter(0.0f)) {
     PreloadResource(0xC29);
     slide->Set(220.0f, 0.0f, 7);
@@ -110,14 +125,14 @@ clNoDisp::clNoDisp(int layer_)
     int resource = 0xC29;
     int idx = GetDisplayBufferIndex();
     if (idx >= 0 && idx <= 3) resource = idx + 0xC29;
-    else state = 5;
+    else state = STATE_HIDDEN;
     if (ServiceEnable_Get() && !ServiceValue_Get() && Sci2Card_IsCardInReader()) index = 0;
     ResCtrl ctrl;
     ctrl.resId = resource;
     sprite = SpriteHandle_CreateDefault(&ctrl, layer);
     SpriteHandle_SetActiveFlag(sprite, 0);
     SpriteHandle_RecomputeCull(sprite);
-    if (g_gameMode != GAMEMODE_VS) state = 5;
+    if (g_gameMode != GAMEMODE_VS) state = STATE_HIDDEN;
 }
 
 clNoDisp::~clNoDisp() {
@@ -129,45 +144,45 @@ extern "C" clNoDisp *clNoDisp_Create(int layer) { return new clNoDisp(layer); }
 
 void clNoDisp::Update() {
     switch (state) {
-    case -1:
+    case STATE_WAIT:
         if (g_countdownPhase <= 3) {
-            state = 0;
+            state = STATE_SLIDE_IN;
             SpriteHandle_SetActiveFlag(sprite, 1);
         }
         return;
-    case 0:
+    case STATE_SLIDE_IN:
         slide->Step();
         if (slide->Done()) {
-            state = 1;
+            state = STATE_READY;
             slide->Set(0.0f, 0.0f, 1);
         }
         break;
-    case 1:
+    case STATE_READY:
         if (g_countdownPhase <= 2) {
             scale->Set(1.0f, 1.2f, 4);
-            state = 2;
+            state = STATE_POP;
         }
         break;
-    case 2:
+    case STATE_POP:
         if (scale->Done() && scale->Value() == 1.0f)
-            state = 3;
+            state = STATE_SHOWN;
         break;
-    case 3: break;
-    case 4:
+    case STATE_SHOWN: break;
+    case STATE_SLIDE_OUT:
         slide->Step();
         if (slide->Done()) {
-            state = 5;
+            state = STATE_HIDDEN;
             SpriteHandle_SetActiveFlag(sprite, 0);
             SpriteHandle_RecomputeCull(sprite);
             return;
         }
         break;
-    case 5: return;
+    case STATE_HIDDEN: return;
     default: return;
     }
     if (id > 0 && --id <= 0) {
         id = 0;
-        state = 4;
+        state = STATE_SLIDE_OUT;
         slide->Set(0.0f, 220.0f, 7);
     }
     float offset = g_nameDispPlatePos[index].x - slide->Value();
@@ -188,34 +203,34 @@ void clNoDisp::Update() {
 void clNoDisp::Draw() {}
 
 void clNoDisp::Start(int delay) {
-    if (state < 4) id = delay + 1;
+    if (state < STATE_SLIDE_OUT) id = delay + 1;
 }
 
 clNameDisp::clNameDisp(int layer_)
-    : layer(layer_), state(-1), index(1), slide(new clFloatCounter(0.0f)),
+    : layer(layer_), state(STATE_WAIT), index(1), slide(new clFloatCounter(0.0f)),
       fade(new clFloatCounter(0.0f)) {
     text = new TextManager;
     context = TextRenderer_GetInstance();
     slide->Set(220.0f, 0.0f, 7);
     fade->Set(1.0f, 1.0f, 1);
     if (Sci2Card_IsCardInReader() == 1) {
-        TexMgr_SetTextureW(text, (const char *)&g_playerData);
+        text->SetTextureW(g_playerData.name);
     } else {
         int character = g_characterId;
         const char *s = isJapanese() == 0 ? internationalLabels[character] : japaneseLabels[character];
-        TexMgr_SetTexture(text, s);
+        text->SetTexture(s);
     }
     if (ServiceEnable_Get() && !ServiceValue_Get() && Sci2Card_IsCardInReader())
         index = 0;
     if (g_gameMode == GAMEMODE_VS) {
         index += 2;
-        TexMgr_SetAlign(text, 0);
+        text->SetAlign(0);
     } else {
-        TexMgr_SetAlign(text, 1);
+        text->SetAlign(1);
     }
     text->font = 0;
-    TexMgr_SetScale(text, 1.0f, 1.0f);
-    TexMgr_ApplyAlign(text);
+    text->SetScale(1.0f, 1.0f);
+    text->ApplyAlign();
     TexMgr_Apply(text);
 }
 
@@ -229,51 +244,51 @@ extern "C" clNameDisp *clNameDisp_Create(int layer) { return new clNameDisp(laye
 
 void clNameDisp::Update() {
     switch (state) {
-    case -1:
-        if (g_countdownPhase <= 3) state = 0;
+    case STATE_WAIT:
+        if (g_countdownPhase <= 3) state = STATE_SLIDE_IN;
         return;
-    case 0:
+    case STATE_SLIDE_IN:
         slide->Step();
         if (slide->Done()) {
-            state = 1;
+            state = STATE_READY;
             slide->Set(0.0f, 0.0f, 1);
         }
         break;
-    case 1:
+    case STATE_READY:
         if (g_countdownPhase <= 2) {
             fade->Set(1.0f, 1.2f, 4);
-            state = 2;
+            state = STATE_POP;
         }
         break;
-    case 2:
-        if (fade->Done() && fade->Value() == 1.0f) state = 3;
+    case STATE_POP:
+        if (fade->Done() && fade->Value() == 1.0f) state = STATE_SHOWN;
         break;
-    case 4:
+    case STATE_SLIDE_OUT:
         slide->Step();
         if (slide->Done()) {
-            state = 5;
+            state = STATE_HIDDEN;
             return;
         }
         break;
-    case 5:
+    case STATE_HIDDEN:
         return;
     default:
         return;
-    case 3:
+    case STATE_SHOWN:
         break;
     }
     if (id > 0) {
         if (--id <= 0) {
             id = 0;
-            state = 4;
+            state = STATE_SLIDE_OUT;
             slide->Set(0.0f, 220.0f, 7);
         }
     }
     float value = slide->Value();
-    TexMgr_SetPos(text, g_nameDispTextPos[index].x - value,
+    text->SetPos(g_nameDispTextPos[index].x - value,
                 g_nameDispTextPos[index].y);
     float alpha = fade->Value();
-    TexMgr_SetScale(text, alpha, alpha);
+    text->SetScale(alpha, alpha);
     TextRenderer_Draw(context, text, layer);
     fade->Step();
     if (fade->Done()) {
@@ -313,5 +328,5 @@ static void *ProbeCounter() {
 }
 
 void clNameDisp::Start(int delay) {
-    if (state < 4) id = delay + 1;
+    if (state < STATE_SLIDE_OUT) id = delay + 1;
 }

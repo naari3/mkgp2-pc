@@ -1,26 +1,18 @@
 /* Course path-table constructor; memory-table and file loading paths. */
 #include "game/types/size_t.h"
-void *operator new(size_t);
-void operator delete(void *);
+#include "game/types/operator_new.h"
 extern "C" {
 #include "game/MemoryManager_Alloc.h"
-void *memcpy(void *, const void *, unsigned long);
+#include "game/types/mem_fns.h"
 #include "game/Debug.h"
-int Path_CountWaypointsAndSnapGround(void *);
+struct Waypoint;
+#include "game/PathCursor.h"
 #include "game/DVDLoad.h"
 }
 #include "game/types/teSingleton.h"
 #include "game/types/PathCursor.h"
 #include "game/clLineManager.h"
-class clLineManager : public teSingleton<clLineManager> {
-public:
-    void *keys;
-    int *values;
-    clLineManager(int, int, int);
-    virtual ~clLineManager();
-    void SetupLines();
-    inline unsigned char LoadMemory(const void *, unsigned long, const char *);
-};
+#include "game/types/clLineManager.h"
 struct CoursePathSource { const void *data; unsigned long size; };
 static const char pathFile0[] = "mr_highway_short_line.bin";
 static const char *const pathFiles[9][2][2] = {
@@ -72,13 +64,11 @@ extern "C" void *CourseData_GetDefaultPathKey(clLineManager *p) {
 
 extern "C" int CourseData_ResolveByKey(clLineManager *p, const Waypoint *path) {
     Waypoint **keys = (Waypoint **)p->keys;
-    int i = 0;
-    while (*keys != 0) {
-        if (*keys == path) {
+    int i;
+    for (i = 0; keys[i] != 0; i++) {
+        if (keys[i] == path) {
             return p->values[i];
         }
-        keys++;
-        i++;
     }
     return -1;
 }
@@ -155,6 +145,6 @@ void clLineManager::SetupLines() {
     values = (int *)AllocArray(count * sizeof(int));
     for (int i = 0; i < count; ++i) {
         base[i] = (unsigned long)base + base[i];
-        values[i] = Path_CountWaypointsAndSnapGround((void *)base[i]);
+        values[i] = Path_CountWaypointsAndSnapGround((Waypoint *)base[i]);
     }
 }

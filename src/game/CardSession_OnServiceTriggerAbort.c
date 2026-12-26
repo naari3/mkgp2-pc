@@ -2,7 +2,7 @@
 
 extern int g_abortReceiptStep;
 #include "game/Sci2CardRW.h"
-extern unsigned char g_abortReceiptPending;
+#include "game/CardSession_OnServiceTriggerAbort.h"
 
 /* 0x80092408: abort a pending card session when the service latch fires. */
 unsigned char CardSession_OnServiceTriggerAbort(void)

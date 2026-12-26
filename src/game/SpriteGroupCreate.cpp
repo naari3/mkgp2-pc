@@ -7,7 +7,7 @@ extern "C" void SpriteGroup_CreateOrInit(SpriteAnimHandle **out, const int *reso
     if (*out == 0) {
         *out = new SpriteAnimHandle(resource);
         (*out)->sprite->SetPos(x, y);
-        SpriteAnim_SetFlag((*out)->sprite, mode);
+        ((*out)->sprite)->SetFlag(mode);
     }
 }
 
@@ -25,7 +25,7 @@ extern "C" void Sprite_CreateOnce(Sprite **self, const SpriteResourceId *resourc
     if (!*self) {
         *self = new Sprite(resource->id, 1, 0);
         SetPosition(*self, x, y);
-        SpriteAnim_SetFlag(*self, enabled);
+        (*self)->SetFlag(enabled);
     }
 }
 
@@ -58,7 +58,6 @@ extern "C" {
  */
 
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
 
 #include "game/PCBCheck.h"
 
@@ -79,7 +78,7 @@ unsigned int IsCardValid(void) {
         if (p->cabinet != 1 &&
             (int)PcbSlot_GetSceneByIndex(0) > 0 &&
             (int)PcbSlot_GetSceneByIndex(0) < 0x35 &&
-            ((PcbSlot_GetByIndex(0)[3] >> 4) & 1) == 0) {
+            ((((unsigned char *)PcbSlot_GetByIndex(0))[3] >> 4) & 1) == 0) {
             return 0;
         }
     }
@@ -89,8 +88,7 @@ unsigned int IsCardValid(void) {
 
 /* Local PCB status bit, with the saved status as the offline fallback. */
 #include "game/types/BackupData.h"
-extern "C" BackupData g_backupData;
 extern "C" unsigned int VsBonus_IsEnabled(void) {
-    if (PcbSlot_IsReadyByIndex(0)) { unsigned int bit = PcbSlot_GetByIndex(0)[3] & 1; return (0U - bit | bit) >> 31; }
+    if (PcbSlot_IsReadyByIndex(0)) { unsigned int bit = ((unsigned char *)PcbSlot_GetByIndex(0))[3] & 1; return (0U - bit | bit) >> 31; }
     else return g_backupData.vsBonus;
 }

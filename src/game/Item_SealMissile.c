@@ -1,4 +1,10 @@
+#define MATHLIB_VEC3_LERP_BY_VALUE
+#include "game/MathLib.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/voice/RaceVoice.h"
+#include "game/ItemSpriteAnim.h"
+#include "game/ItemMotionInline.h"
 #include "game/JointByName.h"
 #include "game/types/HSD_JObj.h"
 #include "game/GameIds.h"
@@ -22,76 +28,37 @@ static const Vec sRenderRotation = { 3.141592f, 2.0943947f, -0.5235987f };
 static const Vec sClampOffset59 = { 0.0f, 1.0f, -6.0f };
 static const Vec sClampOffset = { 0.0f, 3.0f, -9.0f };
 
-extern void Mtx44_GetTranslation_ColMajor(Vec *out, float m[4][4]);
-#ifdef __MWERKS__
-extern void Mtx44_TransformVec3(struct Vec *out, float m[4][4], Vec v);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_TransformVec3(struct Vec *, float m[4][4], Vec *);
-static inline void Mtx44_TransformVec3_ByValue(struct Vec *out, float m[4][4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-#endif
+#include "game/byvalue/Mtx44_TransformVec3.h"
 struct SpriteSlot;
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float scale);
-extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float scale);
-#ifdef __MWERKS__
-extern void Vec3_Lerp(void *dst, Vec a, Vec b, float t);
-#else
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Vec3_Lerp(void *, Vec *, Vec *, float);
-static inline void Vec3_Lerp_ByValue(void *dst, Vec a, Vec b, float t) { Vec3_Lerp(dst, &a, &b, t); }
+static inline void Vec3_Lerp_ByValue(void *dst, Vec first, Vec second, float t) { Vec3_Lerp(dst, &first, &second, t); }
 #define Vec3_Lerp Vec3_Lerp_ByValue
 #endif
-extern float Vec3_HorizontalYawTo(struct Vec *a, struct Vec *b);
-extern float Vec3_PitchTo(struct Vec *a, struct Vec *b);
-extern float AngleStepTowards_Shortest(float cur, float target, float step);
-extern void SpriteSlot_SetJointVisibilityByName(struct SpriteSlot *slot, const char *name, int a, int b);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int enabled);
-extern float Vec3_DistanceSqrt(struct Vec *a, struct Vec *b);
-extern float Mtx44_GetYawOfPosZ(float m[4][4]);
-extern float FAbs_FloatAsDouble(float x);
 #include "game/ItemObjectManager.h"
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-#ifdef __MWERKS__
-extern void DrawEffect_ItemHitOriented_Spawn(Vec pos, Vec vel, int mode);
-#else
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 #include "game/DrawEffectCallbacks.h"
-static inline void DrawEffect_ItemHitOriented_Spawn_ByValue(Vec pos, Vec vel, int mode) { DrawEffect_ItemHitOriented_Spawn(&pos, &vel, mode); }
-#define DrawEffect_ItemHitOriented_Spawn DrawEffect_ItemHitOriented_Spawn_ByValue
-#endif
-extern void Mtx44_Scale_Uniform(float s, float dst[4][4], float src[4][4]);
-extern void Matrix4_PreMultiplyRotZ(float a, float dst[4][4], float src[4][4]);
-extern void Matrix4_PreMultiplyRotX(float a, float dst[4][4], float src[4][4]);
-extern void Matrix4_PreMultiplyRotY(float a, float dst[4][4], float src[4][4]);
-#ifdef __MWERKS__
-extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec v);
-#else
+#include "game/byvalue/DrawEffect_ItemHitOriented_Spawn.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_Translate(float dst[4][4], float src[4][4], Vec *);
-static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
-#define Mtx44_Translate Mtx44_Translate_ByValue
-#endif
-extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
-extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
-extern int SoundMgr_CountActiveSEInstances(int se);
-extern void SoundMgr_PlaySE_Positional(int se, Vec pos, int ch);
-extern void SoundMgr_PlaySE_WithChannel(int se, Vec pos, int ch);
-extern float KartFxParam_GetConst1p5(void *kart);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
+#include "game/byvalue/Mtx44_Translate.h"
+#include "game/ItemFinish.h"
+#include "game/SoundMgr_SE.h"
+#define ITEM_RENDER_BY_VALUE
+#include "game/Item.h"
 
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *offset, unsigned int timer, float a, float b);
 
 static void Item_SealMissile_OrbitBack(ItemObject *self, SealMissileWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
+        Item_StartSpriteAnim(self, 2);
+        Item_StopNoShadow(self);
         Vec3_Subtract_DestFirst(&w->anchor, &self->position, &self->hitBy->position);
         w->timers[0] = 30;
         self->step++;
@@ -104,9 +71,7 @@ static void Item_SealMissile_OrbitBack(ItemObject *self, SealMissileWork *w)
         Item_DecayVelocityScalar(self, 1.5f);
     }
     if (Item_OrbitAnchorKart(self, &w->anchor, w->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -114,18 +79,13 @@ static void Item_SealMissile_TetherToKart(ItemObject *self, SealMissileWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        w->u14.tether = 0.0f;
-        w->u18.tetherScale = self->scale;
+        Item_BeginReturnToOwner(self, &w->u14.tether, &w->u18.tetherScale);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     if (Item_AdvanceTetherToJoint13(w->u18.tetherScale, 0.087266445f, 0.087266445f, self, &w->u14.tether)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -151,15 +111,14 @@ void Item_SealMissile_ClampOn(ItemObject *self, SealMissileWork *w)
     Mtx44_GetTranslation_ColMajor(&rootPos, m);
     Mtx44_TransformVec3(&target, m, sClampOffset);
     switch (self->step) {
-    case 0:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+    case ITEM_STEP_SETUP:
+        Item_Stop(self);
         self->step++;
         self->subStep++;
-    case 1:
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 2);
             w->u14.pitchVel = 0.0f;
             self->subStep++;
         case ITEM_STEP_RUN:
@@ -191,13 +150,12 @@ void Item_SealMissile_ClampOn(ItemObject *self, SealMissileWork *w)
         Vec3_Add_DestFirst(&fwd, &self->position, &fwd);
         Vec3_Copy(&self->position, &target);
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_null2_joint", JOBJ_HIDDEN, 1);
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
             self->sprite.flags = 4;
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+            Item_StartSpriteAnim(self, 3);
+            Item_Stop(self);
             w->sparkPoint = 0;
             w->shaken = 0;
             w->timers[0] = 1200;
@@ -209,7 +167,7 @@ void Item_SealMissile_ClampOn(ItemObject *self, SealMissileWork *w)
             Vec3_Copy(&w->motion, &fwd);
             w->seCh = -1;
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             dist = Vec3_DistanceSqrt(&w->anchor, &self->position);
             if (2.0f < dist) {
                 dist = 2.0f;
@@ -335,21 +293,20 @@ void Item_SealMissile_ClampOn(ItemObject *self, SealMissileWork *w)
         break;
     case 3:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             self->sprite.animated = 1;
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
             self->sprite.flags = 0;
             GetSpawnPosition(&self->velocity, 0.0f, 3.5f, 0.2f);
             Vec2_RotateY(&self->velocity, &self->velocity, self->rotation.y);
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 4, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 4);
             SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_null2_joint", JOBJ_HIDDEN, 0);
             w->timers[0] = 10;
             Vec3_Subtract_DestFirst(&w->anchor, &self->position, &rootPos);
             Vec3_Copy(&w->motion, &self->velocity);
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+            Item_Stop(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             w->motion.y += -0.2f;
             Vec3_Add_DestFirst(&w->anchor, &w->anchor, &w->motion);
             Vec3_Add_DestFirst(&self->position, &rootPos, &w->anchor);
@@ -357,9 +314,7 @@ void Item_SealMissile_ClampOn(ItemObject *self, SealMissileWork *w)
             if (w->timers[0] == 0) {
                 self->sprite.alpha -= 0.05f;
                 if (self->sprite.alpha < 0.0f) {
-                    self->sprite.animated = 0;
-                    self->state = ITEM_STATE_DONE;
-                    self->step = 0;
+                    Item_Finish(self);
                     return;
                 }
             }
@@ -390,15 +345,14 @@ void Item_SealMissile_ClampOn59(ItemObject *self, SealMissileWork *w)
     Mtx44_GetTranslation_ColMajor(&rootPos, m);
     Mtx44_TransformVec3(&target, m, sClampOffset59);
     switch (self->step) {
-    case 0:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+    case ITEM_STEP_SETUP:
+        Item_Stop(self);
         self->step++;
         self->subStep++;
-    case 1:
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 2);
             w->u14.pitchVel = 0.0f;
             self->subStep++;
         case ITEM_STEP_RUN:
@@ -429,10 +383,9 @@ void Item_SealMissile_ClampOn59(ItemObject *self, SealMissileWork *w)
         Vec3_Add_DestFirst(&fwd, &self->position, &fwd);
         Vec3_Copy(&self->position, &target);
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_kase_joint", JOBJ_HIDDEN, 1);
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 3);
             w->timers[0] = 1200;
             w->timers[1] = 0;
             w->timers[2] = 10;
@@ -441,7 +394,7 @@ void Item_SealMissile_ClampOn59(ItemObject *self, SealMissileWork *w)
             Vec3_Copy(&w->motion, &fwd);
             w->seCh = -1;
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             dist = Vec3_DistanceSqrt(&w->anchor, &self->position);
             if (2.0f < dist) {
                 dist = 2.0f;
@@ -526,19 +479,18 @@ void Item_SealMissile_ClampOn59(ItemObject *self, SealMissileWork *w)
         break;
     case 3:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             self->sprite.animated = 1;
             GetSpawnPosition(&self->velocity, 0.0f, 3.5f, 0.2f);
             Vec2_RotateY(&self->velocity, &self->velocity, self->rotation.y);
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 4, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 4);
             SpriteSlot_SetJointVisibilityByName(&self->sprite, (char *)"item_kase_joint", JOBJ_HIDDEN, 0);
             w->timers[0] = 10;
             Vec3_Subtract_DestFirst(&w->anchor, &self->position, &rootPos);
             Vec3_Copy(&w->motion, &self->velocity);
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+            Item_Stop(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             w->motion.y += -0.2f;
             Vec3_Add_DestFirst(&w->anchor, &w->anchor, &w->motion);
             Vec3_Add_DestFirst(&self->position, &rootPos, &w->anchor);
@@ -546,9 +498,7 @@ void Item_SealMissile_ClampOn59(ItemObject *self, SealMissileWork *w)
             if (w->timers[0] == 0) {
                 self->sprite.alpha -= 0.05f;
                 if (self->sprite.alpha < 0.0f) {
-                    self->sprite.animated = 0;
-                    self->state = ITEM_STATE_DONE;
-                    self->step = 0;
+                    Item_Finish(self);
                     return;
                 }
             }
@@ -582,11 +532,10 @@ void Item_SealMissile_BounceSettle(ItemObject *self, SealMissileWork *w)
             Mtx44_GetTranslation_RowMajor(&kartPos, KartDriver_GetKartRootMtx(w->target));
             Vec3_Subtract_DestFirst(&w->anchor, &self->position, &kartPos);
             Vec3_Copy(&w->motion, &self->velocity);
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+            Item_Stop(self);
         }
         if (self->sprite.anim == 1) {
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 2);
         }
         self->step++;
     case ITEM_STEP_RUN:
@@ -596,9 +545,7 @@ void Item_SealMissile_BounceSettle(ItemObject *self, SealMissileWork *w)
     if (w->timers[0] == 0) {
         self->sprite.alpha -= 0.05f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
     }
@@ -639,35 +586,17 @@ void Item_SealMissile_BounceSettle(ItemObject *self, SealMissileWork *w)
     }
 }
 
-extern void Item_RenderCharacterScaledFromJoint12(ItemObject *self, Vec a, Vec b, int flag, float s);
 struct Vec;
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, struct Vec *pos);
-extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
-extern void Item_HomingScanAndSteer(ItemObject *self, void *yaw, int flag);
-extern float Vec3_ToPitch(void *v);
-extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
 struct KartDriver;
-extern void ItemHit_Dispatch(struct ItemObject *self, int kind, struct Vec *pos, struct KartDriver *kart);
-extern float Vec3_ToYaw(void *v);
-#ifdef __MWERKS__
-extern void Item_ComputeYawRelativeApproach(struct Vec *vel, struct KartDriver *target, Vec pos, Vec v);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_ComputeYawRelativeApproach(struct Vec *, struct KartDriver *, Vec *, Vec *);
-static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
-#endif
-extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
-#ifdef __MWERKS__
-extern void Item_BounceOffWall(float k1, float k2, ItemObject *self, Vec n, int se, int flag);
-#else
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_BounceOffWall(float, float, ItemObject *, Vec *, int, int);
-static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
-#define Item_BounceOffWall Item_BounceOffWall_ByValue
-#endif
-extern int Item_AdvanceProjectileSimple(float a, float b, ItemObject *self, void *y);
+#include "game/byvalue/Item_BounceOffWall.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
 
 
 void Item_SealMissile_Flight(ItemObject *self, SealMissileWork *w)
@@ -675,43 +604,28 @@ void Item_SealMissile_Flight(ItemObject *self, SealMissileWork *w)
     Vec n;
 
     switch (self->step) {
-    case 0:
-        self->step++;
-        self->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+            Item_StartSpriteAnim(self, 0);
+            Item_BeginFadeIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             if (self->kind == ITEM_JUMP_FUUIN_MISILE) {
                 Item_RenderCharacterScaledFromJoint12(self, sRenderOffset59, sRenderRotation59, 1, 2.0f);
             } else {
                 Item_RenderCharacterScaledFromJoint12(self, sRenderOffset, sRenderRotation, 1, 1.4f);
             }
-            if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
-                self->sprite.animated = 1;
-                w->launch = 0;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(5.0f, 0.0f, self, &w->anchor);
-                self->step++;
-                self->subStep = 0;
+                Item_Throw(self, &w->launch, 5.0f, 0.0f, &w->anchor);
                 break;
             case 2:
-                w->launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Discard(self, &w->launch);
                 break;
             default:
                 Mtx44_GetTranslation_RowMajor(&w->anchor, KartDriver_GetJointByIdx(w->driver, 0xC));
@@ -722,22 +636,17 @@ void Item_SealMissile_Flight(ItemObject *self, SealMissileWork *w)
         break;
     case 2:
         switch (self->subStep) {
-        case 0:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+        case ITEM_STEP_SETUP:
+            Item_HitOnWithShadow(self);
             ItemObject_GetGroundTypeAt(self->position, &w->u14.height, 0);
             w->u14.height = self->position.y - w->u14.height;
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 1);
             w->timers[0] = 300;
             w->timers[1] = 0;
             self->subStep++;
-        case 1:
-            if (self->sprite.state == 1) {
-                SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-                SpriteSlot_SetScale(&self->sprite, 1.0f);
+        case ITEM_STEP_RUN:
+            if (self->sprite.state == SPRITE_ANIM_DONE) {
+                Item_StartSpriteAnim(self, 2);
                 self->subStep++;
             }
             break;
@@ -755,124 +664,80 @@ void Item_SealMissile_Flight(ItemObject *self, SealMissileWork *w)
             Item_DecayVelocityScalar(self, 1.5f);
         }
         switch (ItemCollision_Check(self)) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self),
                         ItemAlias_HitRemapLookup(self->kind), 0);
             w->target = ItemTracker_GetTargetKart(self);
             ItemHit_Dispatch(self, 0, 0, 0);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->velocity.y = 2.0f;
-            self->velocity.x *= 0.2f;
-            self->velocity.z *= 0.2f;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 0;
+            Item_HitOff(self);
+            Item_PopUp(self, 0.2f);
+            Item_React(self, ITEM_REACT_HIT_KART);
             return;
-        case 2:
+        case ITEMCOLL_BLOCKED:
             RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->velocity.y = 2.0f;
-            self->velocity.x *= 0.2f;
-            self->velocity.z *= 0.2f;
+            Item_HitOffKeepTarget(self, &w->target);
+            Item_PopUp(self, 0.2f);
             self->rotation.y = 3.141592f + Vec3_ToYaw(&self->velocity);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 1;
+            Item_React(self, ITEM_REACT_BLOCKED);
             return;
-        case 3:
-            RaceVoice_OnItemResult3(w->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
             w->approach = 0;
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
                                             self->position, self->velocity);
-            self->rotation.y = Vec3_ToYaw(&self->velocity);
-            ItemTracker_SetTrackPhase(self, 0);
-            w->timers[1] = 5;
+            Item_FlyFreeFor(self, &w->timers[1], 5);
             break;
-        case 4:
-            RaceVoice_OnItemResult4(w->driver, ItemTracker_GetTargetKart(self));
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 3;
+        case ITEMCOLL_HELD:
+            Item_ReportHitKeepTarget(self, &w->driver, &w->target);
+            Item_React(self, ITEM_REACT_TETHER);
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (w->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((signed char)self->hitSource == 1) {
-                Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
-                self->velocity.y = 2.0f;
-                self->velocity.x *= 0.2f;
-                self->velocity.z *= 0.2f;
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_KnockUp(self, 0.2f);
                 self->rotation.y = 3.141592f + Vec3_ToYaw(&self->velocity);
                 SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 6;
+            Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
         if (Item_CheckWallCollision(self, &n, 0)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+            Item_HitOff(self);
             if (self->kind == ITEM_JUMP_FUUIN_MISILE) {
                 Item_BounceOffWall(0.2f, 2.0f, self, n, 0xAA, 2);
             } else {
                 Item_BounceOffWall(0.2f, 2.0f, self, n, 0x95, 2);
             }
             self->rotation.y = 3.141592f + Vec3_ToYaw(&self->velocity);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 7;
+            Item_React(self, ITEM_REACT_WALL);
             return;
         }
         if (!Item_AdvanceProjectileSimple(7.0f, 7.0f, self, &w->u14.height) && self->subStep == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 9;
+            Item_HitOffAndReact(self, ITEM_REACT_FELL);
             return;
         }
         if (w->timers[0] == 0 && self->subStep == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 5;
+            Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
         }
         break;
     }
 }
 
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
 extern void Item_SealMissile_Flight(ItemObject *self, SealMissileWork *w);
 extern void Item_SealMissile_ClampOn59(ItemObject *self, SealMissileWork *w);
 extern void Item_SealMissile_ClampOn(ItemObject *self, SealMissileWork *w);
 extern void Item_SealMissile_BounceSettle(ItemObject *self, SealMissileWork *w);
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *offset, unsigned int timer, float a, float b);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
-#ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
@@ -888,55 +753,48 @@ void Item_Tick_SealMissile(ItemObject *self)
         } else {
             SpriteSlot_InitNonLoop(&self->sprite, 0x59);
         }
-        self->hitPriority = 3;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 3);
     case ITEM_STATE_ACTIVE:
         Item_SealMissile_Flight(self, w);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             if (self->kind == ITEM_JUMP_FUUIN_MISILE) {
                 Item_SealMissile_ClampOn59(self, w);
             } else {
                 Item_SealMissile_ClampOn(self, w);
             }
             break;
-        case 1:
+        case ITEM_REACT_BLOCKED:
             Item_SealMissile_BounceSettle(self, w);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             Item_SealMissile_TetherToKart(self, w);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Item_SealMissile_BounceSettle(self, w);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_SealMissile_OrbitBack(self, w);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             Item_SealMissile_BounceSettle(self, w);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             Item_SealMissile_BounceSettle(self, w);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item_SealMissile_BounceSettle(self, w);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     SpriteSlot_SetTransform(&self->sprite, self->position, self->rotation, self->scale);
-    ItemObject_TickTimer(&w->timers[0]);
-    ItemObject_TickTimer(&w->timers[1]);
-    ItemObject_TickTimer(&w->timers[2]);
-    ItemObject_TickTimer(&w->timers[3]);
+    ItemObject_TickTimers(w->timers);
 }
 

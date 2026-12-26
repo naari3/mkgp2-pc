@@ -9,36 +9,32 @@
 #include "game/types/clKPBubble.h"
 #include "game/types/clLavaSplash.h"
 extern "C" {
-void DebugPrintf(const char *, ...);
+#include "game/Debug.h"
 #include "game/MemoryManager_Alloc.h"
-void Object_SetJObjScaleXYZ(struct clNormal3D *,float,float,float);
-HSD_JObj *Archive_GetRootJObj(struct clNormal3D *);
+#include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
+/* baselib/dobj.h would redefine types/HSD_DObj.h: the DObj flag calls and
+ * the SDK vector and matrix calls below take this file's own types. */
 void HSD_DObjSetFlags(HSD_DObj *,int);
 void __assert(char *,int,char *);
 }
-void *operator new(size_t);
-void operator delete(void *);
+#include "game/types/operator_new.h"
 
 typedef float Mtx[3][4];
 #include "game/types/GXChannel.h"
 extern "C" {
+/* on Vec3f and the local Mtx typedef; see above */
 void Vec3_Subtract(Vec3f *, Vec3f *, Vec3f *);
 void PSVECScale(Vec3f *, Vec3f *, float);
 void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
 double atan2(double, double);
-void Object_DtorWithGXSync(void *, int);
-void DebugPrintf(const char *, ...);
 
+/* as above */
 void HSD_DObjClearFlags(HSD_DObj *, int);
 
 #include "game/Cull_SphereInFrustum.h"
-void Object_SetJObjPositionVec(struct clNormal3D *, Vec3f *);
-void Object_SetJObjRotationX(struct clNormal3D *, float);
-void Object_SetJObjRotationY(struct clNormal3D *, float);
-void Object_SetJObjRotationZ(struct clNormal3D *, float);
-void Object_RenderJObjTree(struct clNormal3D *, int);
 
+/* as above */
 void PSMTXScale(Mtx, float, float, float);
 
 }

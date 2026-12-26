@@ -1,6 +1,6 @@
 --- a/src/game/GabyouItem.cpp
 +++ b/src/game/GabyouItem.cpp
-@@ -205,7 +205,9 @@ void GabyouItem_ReturnToHandTick(ItemObject *item, ItemWorkCommon *context)
+@@ -169,7 +169,9 @@ void GabyouItem_ReturnToHandTick(ItemObject *item, ItemWorkCommon *context)
  {
      GabyouReturnMatrix world;
      GabyouReturnMatrix inverse;

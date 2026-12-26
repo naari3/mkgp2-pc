@@ -1,13 +1,18 @@
 #include "game/DrawEffectAccess.h"
+#include "game/DrawEffectSlotInline.h"
 #include "game/MathLib.h"
 #include "game/types/CameraView.h"
 #include "game/ItemObjectManager.h"
 
-extern CameraView g_drawEffectCamera;
+#include "game/DrawEffectPool.h"
+#include "game/types/ItemObject.h"
 
 
 struct ItemObject;
-extern int Item_AdvanceTrackedHomingState(struct ItemObject *item, Vec *offset, float k);
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_PROBE_BY_VALUE
+#endif
+#include "game/Item.h"
 
 
 /* The three tiers share the TU's data-section base register. */
@@ -17,26 +22,19 @@ Vec g_groundTint2 = { 1.0f, 1.0f, 0.9f };
 
 Vec g_groundTint3 = { 0.65f, 0.55f, 0.25f };
 
-#ifdef __MWERKS__
-extern float Item_ProbeForwardGroundPitch(Vec pos, float a, float b, float c);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern float Item_ProbeForwardGroundPitch(Vec *, float, float, float);
-static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float a, float b, float c) { return Item_ProbeForwardGroundPitch(&pos, a, b, c); }
+static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float yaw, float distance, float heightAdjustment) { return Item_ProbeForwardGroundPitch(&pos, yaw, distance, heightAdjustment); }
 #define Item_ProbeForwardGroundPitch Item_ProbeForwardGroundPitch_ByValue
 #endif
 
-#ifdef __MWERKS__
-extern float Item_ProbeLateralGroundPitch(Vec pos, float a, float b, float c);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern float Item_ProbeLateralGroundPitch(Vec *, float, float, float);
-static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float a, float b, float c) { return Item_ProbeLateralGroundPitch(&pos, a, b, c); }
+static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, float distance, float heightAdjustment) { return Item_ProbeLateralGroundPitch(&pos, yaw, distance, heightAdjustment); }
 #define Item_ProbeLateralGroundPitch Item_ProbeLateralGroundPitch_ByValue
 #endif
 
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
 
 extern void DrawEffect_KartSpark_Update(DrawEffect *self);
 
@@ -382,35 +380,35 @@ void DrawEffect_HitFlash_Update(DrawEffect *self)
     Vec pos;
 
     switch (self->state) {
-    case 0:
+    case DRAWEFFECT_STATE_SETUP:
         VfxSlot_BindResourceEx(&self->slot, 0x1B, 0);
         switch (self->flags[0]) {
         case 1:
-            self->param[1] = 1.5f;
+            self->flash.size = 1.5f;
             break;
         case 2:
-            self->param[1] = 3.0f;
+            self->flash.size = 3.0f;
             break;
         case 3:
-            self->param[1] = 4.5f;
+            self->flash.size = 4.5f;
             break;
         }
         pos = self->pos;
         VfxSlot_SetPositionFromVec(&self->slot, &pos);
         VfxSlot_SetRotationXYZFromVec(&self->slot, self->rot);
-        self->param[0] = 0.0f;
+        self->flash.t = 0.0f;
         self->state++;
         break;
-    case 1:
+    case DRAWEFFECT_STATE_RUN:
         break;
     }
-    self->param[0] += 0.1f;
-    if (1.0f < self->param[0]) {
+    self->flash.t += 0.1f;
+    if (1.0f < self->flash.t) {
         DrawEffect_Free(self);
         return;
     }
-    self->slot.alpha = 1.0f - self->param[0];
-    self->scale = 2.0f * (self->param[0] * self->param[1]);
+    self->slot.alpha = 1.0f - self->flash.t;
+    self->scale = 2.0f * (self->flash.t * self->flash.size);
     VfxSlot_SetScaleUniform(self->scale, &self->slot);
 }
 
@@ -423,7 +421,7 @@ void DrawEffect_KartSparkTier_Update(DrawEffect *self)
 {
     int i;
     switch (self->state) {
-    case 0:
+    case DRAWEFFECT_STATE_SETUP:
         if ((int)(unsigned char)self->flags[1] == 4) {
             if (Rand_RangeIntMax(16) % 2) {
                 VfxSlot_BindResourceEx(&self->slot, 0x84, 0);
@@ -442,19 +440,19 @@ void DrawEffect_KartSparkTier_Update(DrawEffect *self)
         }
         switch (self->flags[0]) {
         case 1:
-            self->param[0] = 1.5f * Rand_RangeFloat(0.8f, 1.2f);
+            self->scaled.base = 1.5f * Rand_RangeFloat(0.8f, 1.2f);
             break;
         case 2:
-            self->param[0] = 1.5f * Rand_RangeFloat(0.8f, 1.2f);
+            self->scaled.base = 1.5f * Rand_RangeFloat(0.8f, 1.2f);
             break;
         case 3:
-            self->param[0] = 3.0f * Rand_RangeFloat(0.8f, 1.2f);
+            self->scaled.base = 3.0f * Rand_RangeFloat(0.8f, 1.2f);
             break;
         }
         if ((int)(unsigned char)self->flags[1] == 5) {
-            self->param[0] *= 0.5f;
+            self->scaled.base *= 0.5f;
         }
-        self->param[1] = 1.0f;
+        self->scaled.grow = 1.0f;
         switch (self->flags[0]) {
         case 1:
             self->timers[0] = 5;
@@ -467,20 +465,20 @@ void DrawEffect_KartSparkTier_Update(DrawEffect *self)
             break;
         }
         self->state++;
-    case 1:
+    case DRAWEFFECT_STATE_RUN:
         break;
     }
 
     self->vel.y -= 0.09f;
     if (self->timers[0] == 0) {
-        self->param[1] -= 0.2f;
-        if (self->param[1] < 0.0f) {
+        self->scaled.grow -= 0.2f;
+        if (self->scaled.grow < 0.0f) {
             DrawEffect_Free(self);
             return;
         }
     }
     Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
-    self->scale = self->param[0] * self->param[1];
+    self->scale = self->scaled.base * self->scaled.grow;
     {
         Vec pos = self->pos;
         VfxSlot_SetPositionFromVec(&self->slot, &pos);
@@ -500,10 +498,10 @@ void DrawEffect_SmokeRingTimed_Update(DrawEffect *self)
     switch (self->state) {
     case 0:
         switch (self->step) {
-        case 0:
+        case DRAWEFFECT_STATE_SETUP:
             self->timers[0] = 3;
             self->step++;
-        case 1:
+        case DRAWEFFECT_STATE_RUN:
             if (self->timers[0] == 0) {
                 self->state++;
             }
@@ -515,39 +513,38 @@ void DrawEffect_SmokeRingTimed_Update(DrawEffect *self)
         self->slot.alpha = 1.0f;
         switch (self->flags[0]) {
         case 1:
-            self->param[0] = Rand_RangeFloat(0.8f, 1.2f);
+            self->scaledFade.base = Rand_RangeFloat(0.8f, 1.2f);
             break;
         case 2:
-            self->param[0] = Rand_RangeFloat(0.8f, 1.2f);
+            self->scaledFade.base = Rand_RangeFloat(0.8f, 1.2f);
             break;
         case 3:
-            self->param[0] = 2.0f * Rand_RangeFloat(0.8f, 1.2f);
+            self->scaledFade.base = 2.0f * Rand_RangeFloat(0.8f, 1.2f);
             break;
         }
-        self->param[1] = 1.0f;
+        self->scaledFade.grow = 1.0f;
         switch (self->flags[0]) {
         case 1:
-            self->param[2] = 10.0f;
+            self->scaledFade.fadeFrames = 10.0f;
             break;
         case 2:
-            self->param[2] = 20.0f;
+            self->scaledFade.fadeFrames = 20.0f;
             break;
         case 3:
-            self->param[2] = 40.0f;
+            self->scaledFade.fadeFrames = 40.0f;
             break;
         }
         self->state++;
     case 2:
         if (self->timers[0] == 0) {
-            self->slot.alpha -= 1.0f / self->param[2];
+            self->slot.alpha -= 1.0f / self->scaledFade.fadeFrames;
             if (self->slot.alpha < 0.0f) {
-                self->slot.visible = 0;
-                DrawEffect_Free(self);
+                DrawEffect_HideAndFree(self);
                 return;
             }
         }
-        self->param[1] += 0.1f;
-        self->scale = self->param[0] * self->param[1];
+        self->scaledFade.grow += 0.1f;
+        self->scale = self->scaledFade.base * self->scaledFade.grow;
         Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
         {
             Vec pos = self->pos;
@@ -556,10 +553,7 @@ void DrawEffect_SmokeRingTimed_Update(DrawEffect *self)
         VfxSlot_SetScaleUniform(self->scale, &self->slot);
         break;
     }
-    DrawEffect_TickTimer(&self->timers[0]);
-    DrawEffect_TickTimer(&self->timers[1]);
-    DrawEffect_TickTimer(&self->timers[2]);
-    DrawEffect_TickTimer(&self->timers[3]);
+    DrawEffect_TickTimers(self->timers);
 }
 
 /* DrawEffect_KartDustRing_Update (0x800CAE78): coloured dust puff
@@ -570,7 +564,7 @@ void DrawEffect_SmokeRingTimed_Update(DrawEffect *self)
 void DrawEffect_KartDustRing_Update(DrawEffect *self)
 {
     switch (self->state) {
-    case 0:
+    case DRAWEFFECT_STATE_SETUP:
         if (self->target == 0) {
             DrawEffect_Free(self);
             return;
@@ -589,37 +583,33 @@ void DrawEffect_KartDustRing_Update(DrawEffect *self)
         }
         self->slot.visible = 1;
         self->slot.alpha = 1.0f;
-        self->param[0] = 2.0f * Rand_RangeFloat(0.8f, 1.2f);
-        self->param[1] = 1.0f;
+        self->scaled.base = 2.0f * Rand_RangeFloat(0.8f, 1.2f);
+        self->scaled.grow = 1.0f;
         self->offset.x = Rand_RangeFloat((-10.0f), 10.0f);
         self->offset.y = (-5.0f);
         self->offset.z = Rand_RangeFloat((-10.0f), 10.0f);
         self->timers[0] = Rand_RangeInt(5, 10);
         self->state++;
-    case 1:
+    case DRAWEFFECT_STATE_RUN:
         break;
     }
 
     if (Item_AdvanceTrackedHomingState(self->item, &self->offset, 1.0f) == 1 || self->timers[0] == 0) {
-        self->param[1] += 0.1f;
+        self->scaled.grow += 0.1f;
         self->slot.alpha -= 0.1f;
         if (self->slot.alpha < 0.0f) {
-            self->slot.visible = 0;
-            DrawEffect_Free(self);
+            DrawEffect_HideAndFree(self);
             return;
         }
     }
-    Vec3_Add_DestFirst(&self->pos, V_(self->target, 0xA0), &self->offset);
-    self->scale = self->param[0] * self->param[1];
+    Vec3_Add_DestFirst(&self->pos, &self->item->position, &self->offset);
+    self->scale = self->scaled.base * self->scaled.grow;
     {
         Vec pos = self->pos;
         VfxSlot_SetPositionFromVec(&self->slot, &pos);
     }
     VfxSlot_SetScaleUniform(self->scale, &self->slot);
-    DrawEffect_TickTimer(&self->timers[0]);
-    DrawEffect_TickTimer(&self->timers[1]);
-    DrawEffect_TickTimer(&self->timers[2]);
-    DrawEffect_TickTimer(&self->timers[3]);
+    DrawEffect_TickTimers(self->timers);
 }
 
 /* DrawEffect_KartSpark_Update (0x800CABEC): spark (resource 0x13/0x14, or
@@ -653,11 +643,11 @@ void DrawEffect_KartSpark_Update(DrawEffect *self)
             self->slot.alpha = 0.4f;
         }
         if ((int)(unsigned char)self->flags[0] == 4) {
-            self->param[0] = 2.0f * Rand_RangeFloat(0.5f, 1.5f);
+            self->scaled.base = 2.0f * Rand_RangeFloat(0.5f, 1.5f);
         } else {
-            self->param[0] = Rand_RangeFloat(0.5f, 1.5f);
+            self->scaled.base = Rand_RangeFloat(0.5f, 1.5f);
         }
-        self->param[1] = 1.0f;
+        self->scaled.grow = 1.0f;
         self->offset.x = Rand_RangeFloat((-10.0f), 10.0f);
         self->offset.y = (-5.0f);
         self->offset.z = Rand_RangeFloat((-10.0f), 10.0f);
@@ -670,13 +660,12 @@ void DrawEffect_KartSpark_Update(DrawEffect *self)
     if (Item_AdvanceTrackedHomingState(self->item, &self->offset, 1.0f) == 1 || self->timers[0] == 0) {
         self->slot.alpha -= 0.2f;
         if (self->slot.alpha < 0.0f) {
-            self->slot.visible = 0;
-            DrawEffect_Free(self);
+            DrawEffect_HideAndFree(self);
             return;
         }
     }
-    Vec3_Add_DestFirst(&self->pos, V_(self->target, 0xA0), &self->offset);
-    self->scale = self->param[0] * self->param[1];
+    Vec3_Add_DestFirst(&self->pos, &self->item->position, &self->offset);
+    self->scale = self->scaled.base * self->scaled.grow;
     {
         Vec pos = self->pos;
         VfxSlot_SetPositionFromVec(&self->slot, &pos);

@@ -2712,6 +2712,8 @@ parameter, and the parameter is reassigned once (`index = f(index)`).
 
 ## 96. Epilogue restores in the wrong order, everything else equal: the last block must be scheduled again after register allocation (fn_801D7610, 99.94 -> 100, fakematch, 11-10)
 
+(12-25: solved without a mark, the clears are a nested loop over cupRank[3][8]; docs/thread_tips.md, "An unrolled run of clears before a wrong epilogue order".)
+
 Target epilogue `lwz r31; lwz r0; lwz r30`, ours `lwz r31; lwz r30; lwz r0`.
 `mwsched.py resched` said the diff disappears when the last block is scheduled
 again after register allocation (mwcc_internals "Post-RA scheduler": a block
@@ -3176,14 +3178,9 @@ Keeping the increment in an earlier local still changes 19 instructions.
 
 ### MorphNode loop cursor (GC/1.3.2, 99.05% to 100%)
 
-At +0x100 the target sets up the handles and sizes pointers with two
-stack-relative adds, then copies the node pointer. All three instructions
-are independent and have equal height. Pre-allocation scheduling ranks
-MR at 0, ADDI and OR at 2. A direct pointer assignment moves first.
-OR-ing the pointer with its equal value through void* gives both inputs
-the same register. PPC encodes this OR exactly as MR, while its priority
-leaves the two address calculations first. The source marks the pointer
-expression as a fakematch. All 211 instructions match.
+Solved without the OR trick on 12-25: the constructor's last two pairs of
+statements are a loop, and the main loop indexes everything with `i`
+(docs/thread_tips.md, "Statements repeated for [0] and [1] were a loop").
 
 ### acLib coin and service history (GC/2.6, 97.76% to 100%)
 
@@ -4018,6 +4015,8 @@ Also needed for this function: the four `lbl_806D34F8..3504` as `extern const un
 
 ## 126. A pointer `base + 0x90` that keeps its own register, and where a long member copy is cut into groups (CardSave_Tick_CaptureAndStart, asm -> C++ 100 %, 6debb75, fakematch)
 
+**Solved without the hand form on 12-25**: the record is `g_backupData.card.player`, a member of a member (CardBackup, include/game/types/BackupData.h). `PlayerData *dst = &card->player; card->captured = 1; *dst = *player;` with `card = &g_backupData.card` is the address derived in two steps, and with the real PlayerData (completed / visited as `unsigned char [2][8][4]`) the groups are cut where the target cuts them. The analysis below still explains why.
+
 Target: `addi r28, r3, lbl@l; addi r31, r28, 0x90`, the first 30 members stored as `0x90+k(r28)`, everything after through `k(r31)`; all 30 loads before the 30 stores, then the 16 record words as a second group. Drafts folded the pointer (`0xF8(r31)`) and pulled two or three record words into the first group.
 
 **Why `dst = (T *)((char *)bk + 0x90)` is folded and how it survives** (AddPropagation.c + Alias.c, confirmed on GC/1.3.2):
@@ -4087,6 +4086,8 @@ registers higher than in the draft. Compare the draft under
 
 ## 128. Two register pairs swapped in a memberwise copy, and words 4/8 of a snapshot read through a fresh base: the first 12 bytes are a STRUCT (card_read_state_machine, asm -> C++ 100 %, fakematch for the block cut)
 
+**Solved without the hand form on 12-25**: `g_playerDataBackup = g_playerData;` with the real type PlayerData matches. Words 0/4/8 are `unsigned short name[6]`, 0x18C is `int selected[3]`, and 0x28..0xA8 are the two `[2][8][4]` byte tables, which cost what the "missing 3 pcodes" asked for. A private view of a struct with a scalar per word gives other statement costs than the real members.
+
 Section 122 left this function at 92.83 % with the right instruction count. Three things were wrong, and one fact explains all of them.
 
 Target, first copy (`SetCourseParams_bss_805D275C = g_playerData`): `lis r3, g; lis r4, dst; addi r15, r3, g@l` (ours: r4/r3), later for the part from 0x18C `addi r26, r3, dst@l; lwz r25, 0x18c(r30)` (ours: r25/r26). Target, both snapshots: `lis r3, g; lwzu r29, g@l(r3); lwz r28, 4(r3); lwz r27, 8(r3)` while every other member is read through the base kept since the first copy.
@@ -4129,6 +4130,10 @@ The copy is the row pointer: the multiply takes `row` BY VALUE and walks it, so 
 **Sign to look for:** a block of independent float operations whose order differs from every statement order you try while all registers match; registers of products that seem to need a neighbour that is not alive; a saved register one lower than the draft for a variable declared earlier than its neighbours.
 
 ## 130. Pointer loads that run between stores through another pointer, and no source form gives it: the unit is built with the wrong compiler version (TornadoEffect_ComposeRenderMatrix, asm -> C 100 %; game/TornadoEffect is GC/2.6)
+
+(12-25: superseded. With the matrix product written with indices the body
+needs none of these shapes; see docs/thread_tips.md, "A copy that is scheduled
+like an `addi`".)
 
 Four passes on this function stayed at 93.75 %. The target's first block reads `e->scale` (three `lfs 0xEC/0xF0/0xF4(r3)`) BETWEEN the sixteen zero stores through `out`, so the loads have no memory edge to the stores. Under GC/1.3.2 about forty source forms were tried (restrict, const, references, `this`, by-value structs, other scalar types, pragmas): only a non-escaping stack local ever gave an edge-free load.
 

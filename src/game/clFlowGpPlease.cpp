@@ -11,29 +11,26 @@
  *   the RTTI names in the target's order (clMenuNode before clItemInfoNode).
  */
 #include <list>
+#include "game/GameIds.h"
 #include "game/types/PlayerData.h"
 #include "game/clFlowCourse.h"
 #include "game/FlowCardCheckScene.h"
 #include "game/singleton.h"
 
 extern "C" {
-extern int g_cupId, g_roundIndex, g_characterId, g_itemChoiceMode;
-extern unsigned char g_lakituStartAnimDone, g_autoAccelerate, g_rendererGateFlag;
-extern PlayerData g_playerData;
 #include "game/clGame.h"
+/* the views this file's calls show: CourseUiTables.h returns short from
+ * Course_GetPreviewAnimId and sprite/Sprite.h takes short keys (int here, as
+ * the header notes), so neither header is included here; Sprite_Destroy and
+ * Round_GetLabelAnimId have no header. */
 int Course_GetPreviewAnimId(int, int, int);
 void Sprite_SetAnimParam(Sprite *, int, int);
-void Sprite_AdvanceAnim(Sprite *, float);
 void Sprite_Destroy(void *, int);
-void SpriteAnim_Preload(Sprite *);
-void SpriteAnim_Draw(void *);
 int Round_GetLabelAnimId(int);
 short Cup_GetPanelSpriteId(int);
-void CardReward_RollRandomItem();
-void CardReward_Pick(int, int);
+#include "game/CardReward.h"
 
 
-int GetDisplayBufferIndex();
 }
 
 #include "game/FlowGpPleaseNodes.h"
@@ -41,6 +38,8 @@ int GetDisplayBufferIndex();
 #include "game/FlowGpPleaseItemInfo.h"
 #include "game/SpriteHandle.h"
 #include "game/clFlow.h"
+#include "game/MenuInput.h"
+#include "game/MenuInputEnable.h"
 
 inline void nsFlowGpPlease::clItemInfoNode::Draw() {
     holder->SetAlpha(tracks[0].value);
@@ -49,6 +48,8 @@ inline void nsFlowGpPlease::clItemInfoNode::Draw() {
 
 typedef std::list<nsMenuUtil::clMenuNode *> GpNodeList;
 
+/* clFlow.cpp, which creates this scene, sees it only through a size-only
+ * stand-in (its <list> member would pull the MSL C++ headers in there) */
 class clFlowGpPlease : public clFlowProcess {
 public:
     clFlowGpPlease();
@@ -63,16 +64,15 @@ public:
 };
 
 clFlowGpPlease::clFlowGpPlease() {
-    SetSyncTarget(37);
+    SetSyncTarget(FLOW_GP_PLEASE);
     active = 0; timer = 0; next = -1;
     SetupBgSprites(0);
-    InputState *input = SINGLETON_INSTANCE(g_pInputState);
-    input->enabled = 1; input->held = 0; input->edge = 0;
+    MenuInput_SetEnabled(1);
     Sprite *sprite = new Sprite(0x14f, 0, 0);
     sprite->x = 320.0f; sprite->y = 240.0f;
     Sprite_SetAnimParam(sprite, 0xa9c, Course_GetPreviewAnimId(g_cupId, g_roundIndex, 0));
     Sprite_SetAnimParam(sprite, 0xa9d, Course_GetPreviewAnimId(g_cupId, g_roundIndex, 1));
-    SpriteAnim_Preload(sprite);
+    sprite->Preload();
     sprite->layer = 0;
     nsMenuUtil::clMenuNode *panel = new nsMenuUtil::clMenuNode(sprite, 0);
     list.push_back(panel);
@@ -122,10 +122,7 @@ clFlowGpPlease::~clFlowGpPlease() {
     for (GpNodeList::iterator it = list.begin(); it != list.end(); ++it) {
         delete *it;
     }
-    InputState *input = GetInput();
-    input->enabled = 0;
-    input->held = 0;
-    input->edge = 0;
+    MenuInput_SetEnabled(0);
 }
 
 static inline void TickNodes(GpNodeList::iterator it, GpNodeList::iterator end) {
@@ -148,7 +145,7 @@ static inline void TickNodes(GpNodeList::iterator it, GpNodeList::iterator end) 
                 if (entry->tracks[2].active == 1) entry->sprite->scaleY = entry->tracks[2].value;
                 if (entry->tracks[3].active == 1) entry->sprite->x = entry->tracks[3].value;
                 if (entry->tracks[4].active == 1) entry->sprite->y = entry->tracks[4].value;
-                Sprite_AdvanceAnim(entry->sprite, 0.0165f);
+                entry->sprite->AdvanceAnim(0.0165f);
             }
         }
     }
@@ -164,7 +161,7 @@ static inline void DrawNodes(GpNodeList::iterator it, GpNodeList::iterator end) 
         nsMenuUtil::clMenuNode *e = *it;
         if (e->active) {
             if (e->sprite != 0) {
-                SpriteAnim_Draw(e->sprite);
+                e->sprite->Draw();
             }
             e->Draw();
             if (e->flush == 1) {
@@ -181,7 +178,7 @@ int clFlowGpPlease::Poll() {
     int character;
     int slot;
     if (next != -1) return next;
-    InputState *input = GetInput();
+    InputState *input = MenuInput_Get();
     unsigned char pressed = input->held == 1;
     ++timer;
     if ((timer >= 300 || (pressed == 1 && timer >= 180)) && active == 0) {
@@ -202,8 +199,8 @@ int clFlowGpPlease::Poll() {
         RaceSlot_SetItemSlotByte(slot, 2, g_roundItemChoices[2]);
         g_rendererGateFlag = 1;
         g_playerData.variant = g_characterId;
-        next = 42;
-        InputState *input = GetInput(); input->enabled = 0; input->held = 0; input->edge = 0;
+        next = FLOW_FINISHED;
+        MenuInput_SetEnabled(0);
     }
     return next;
 }

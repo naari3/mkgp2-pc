@@ -29,7 +29,7 @@ struct ItemDisplay;
 class clRankLog;
 
 extern "C" {
-extern clTimerDisp *g_flowCardFader;
+#include "game/clFlowItem.h"
 extern const int g_continueTimerStart;
 extern unsigned char g_continueChosen;
 extern unsigned char g_continueAsBattleGuest;
@@ -51,7 +51,6 @@ bool CreditMgr_TryConfirmPlay(int slot);
 
 void SpritePairOwner_dtor(SpritePairOwner *p, int flag);
 void SpritePairOwner_Reset(SpritePairOwner *p);
-void clTimerDisp_SetTime(clTimerDisp *wnd, float t);
 
 
 void UiSE_CountdownTick(int t);
@@ -63,13 +62,9 @@ unsigned char PlayerData_AllCupsCleared3rd(PlayerData *data, int cc);
 unsigned char PlayerData_HasReachedRound(PlayerData *data, int cc, int cup, int mode);
 }
 
-static inline clTimerDisp *ItemMsg_Get() {
-    return g_flowCardFader ? g_flowCardFader : (g_flowCardFader = new clTimerDisp);
-}
+#include "game/singleton/TimerDisp.h"
 
-static inline clRankLog *GetRankLog() {
-    return g_rankLog == 0 ? (clRankLog *)0 : g_rankLog;
-}
+#include "game/singleton/RankLog.h"
 
 static inline bool IsNoCredit() {
     if (CreditMgr_GetPlayState(0) == 3) {

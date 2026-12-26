@@ -15,11 +15,22 @@ struct clCSModel;
 
 class clCSResultChallenge : public clCTaskInterface {
 public:
+    /* Update's steps: the result counter, the record coin rising, the HUD
+     * set (step), the wait before the record (Bowser challenge win), the
+     * wait before the end, done. */
+    enum State {
+        STATE_COUNT = 0,
+        STATE_RECORD = 1,
+        STATE_HUD = 2,
+        STATE_INTRO_WAIT = 3,
+        STATE_EXIT_WAIT = 4,
+        STATE_DONE = 5
+    };
     unsigned char active;
     int layer;
-    int state;
+    int state;  /* enum State */
     float t;
-    int mode;
+    int score;  /* the challenge result shown as the record (time left, Koopas beaten, ...) */
     PtrHolder coinModel;
     PtrHolder sparkModel;
     float cx;
@@ -33,7 +44,7 @@ public:
     /* std::auto_ptr here colours Draw differently (docs/thread_tips.md). */
     VHolder<HudResSet> step;
     unsigned char glow;
-    clCSResultChallenge(int layer, unsigned char active, int mode, int id);
+    clCSResultChallenge(int layer, unsigned char active, int score, int id);
     virtual ~clCSResultChallenge();
     virtual void Finish() { delete this; }
     virtual void Update();

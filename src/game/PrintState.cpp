@@ -16,16 +16,13 @@ extern "C" {
 #include "game/BootDispatcher.h"
 #include "game/Sci2CardRW.h"
 #include "game/Sci2Card_Status.h"
-extern BackupData g_backupData;
-void DebugPrintf(const char *fmt, ...);
-void TexMgr_DrawText_Format_Variant3(int mode, float x, float y, const char *fmt, ...);
+#include "game/Debug.h"
+#include "game/CardPrinterChecker_Draw.h"
 #include "game/MemoryManager_Alloc.h"
-int Sci2Card_ClassifyStatusToCode(void);
-unsigned char Sci2Card_WaitCleaningComplete(void);
-struct Sci2Card *Sci2Card_Singleton_Get(void);
-void Sci2Card_BeginReset(void);
-void CardPrinterChecker_DrawResponseStatusBytes(unsigned char s1, unsigned char s2, unsigned char s3);
-int Backup_PublishShadowCopy_Inline(void);
+#include "game/Sci2Card_WaitCleaningComplete.h"
+#include "game/Sci2Card.h"
+#include "game/Sci2Card_BeginReset.h"
+#include "game/Backup.h"
 }
 
 void DrawTitle(void);
@@ -93,8 +90,8 @@ bool PrintState::StateCardResetWait()
         return false;
     }
     code = Sci2Card_GetPrintErrorCode();
-    if (code != 1) {
-        if (code == 6) {
+    if (code != CARDRW_OK) {
+        if (code == CARDRW_NO_CARD) {
             card_send_cleaning_cmd_init();
             return false;
         }
@@ -117,12 +114,12 @@ bool PrintState::StateCleaningWait()
     if (!Sci2Card_IsIdleOrExhausted(card)) {
         return false;
     }
-    if (Sci2Card_IsStatusOkNonTerm(card) == 1) {
+    if (Sci2Card_IsReplyOk(card) == 1) {
         DebugPrintf("cleaning ok\n");
         this->state = PMF_OF(&PrintState::StateCardEjectWait);
         card_eject_init();
         this->stage = 4;
-        g_backupData.printCount = 0;
+        g_backupData.card.printCount = 0;
         Backup_PublishShadowCopy_Inline();
         return false;
     }
@@ -135,7 +132,7 @@ bool PrintState::StateCardEjectWait()
     if (!card_eject_state_machine()) {
         return false;
     }
-    if (Sci2Card_GetPrintErrorCode() != 1) {
+    if (Sci2Card_GetPrintErrorCode() != CARDRW_OK) {
         if (Sci2Card_IsCardInReader() == 1) {
             card_eject_init();
             return false;

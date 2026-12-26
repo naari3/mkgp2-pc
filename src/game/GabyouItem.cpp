@@ -5,6 +5,8 @@
  * the scale expression so it remains a temporary across the magnitude call.
  */
 #include "game/voice/RaceVoice.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/GameIds.h"
 #include "game/SoundMgr_SE.h"
 #include "game/ItemTracker.h"
@@ -19,13 +21,18 @@
 struct GabyouReturnMatrix { float m[4][4]; };
 struct GabyouReturnTable { float value[11]; };
 extern "C" {
-static inline void Mtx44_TransformVec3_ByValue(Vec *out, float m[4][4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_BEND_BY_VALUE
+#endif
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_LOCALY0_BY_VALUE
+#endif
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_PROBE_BY_VALUE
+#endif
+#include "game/Item.h"
+#include "game/byvalue/Mtx44_TransformVec3.h"
 struct KartDriver;
-int KartCharacterParam_GetIdentityIndex(struct KartDriver *);
-float KartFxParam_GetConst1p5(void *);
-void Item_DecayVelocityScalar(struct ItemObject *, float);
-unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *);
 extern const GabyouReturnTable g_gabyouReturnRadius = { { 3.5f, 4.0f, 2.5f, 3.0f, 3.5f, 3.0f, 3.0f, 3.0f, 4.0f, 4.0f, 2.0f } };
 
 /* Complete ASM-derived flight/lock-on state machine. Ghidra unavailable.
@@ -33,64 +40,34 @@ extern const GabyouReturnTable g_gabyouReturnRadius = { { 3.5f, 4.0f, 2.5f, 3.0f
  * Vec value arguments use the native C++ ABI and compiler-owned copies.
  * Text and compiler-owned EH match the target exactly. */
 extern "C" {
-#ifdef __MWERKS__
-void Item_BendVelocityByGroundProbe(Vec *,Vec,float,float,float);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_BendVelocityByGroundProbe(Vec *, Vec *, float, float, float);
 static inline void Item_BendVelocityByGroundProbe_ByValue(Vec *vel, Vec pos, float yaw, float speed, float pitch) { Item_BendVelocityByGroundProbe(vel, &pos, yaw, speed, pitch); }
 #define Item_BendVelocityByGroundProbe Item_BendVelocityByGroundProbe_ByValue
 #endif
-#ifdef __MWERKS__
-void KartDriver_TransformWorldToLocalY0(Vec *,Vec,struct KartDriver *);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void KartDriver_TransformWorldToLocalY0(Vec *, Vec *, struct KartDriver *);
 static inline void KartDriver_TransformWorldToLocalY0_ByValue(Vec *out, Vec world, struct KartDriver *kart) { KartDriver_TransformWorldToLocalY0(out, &world, kart); }
 #define KartDriver_TransformWorldToLocalY0 KartDriver_TransformWorldToLocalY0_ByValue
 #endif
 struct SpriteSlot;
-void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *,int);
-ItemObject *ItemObject_AllocGabyou();
-void Item_RenderFlyingFromKart(ItemObject *,void *,int,float,float,float);
-unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *);
-void Item_InitLaunchFromKart(float, float, ItemObject *, int);
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec position, float *height, int hit) { return ItemObject_GetGroundTypeAt(&position, height, hit); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-void Item_AccelClampVelocity(ItemObject *,float,float);
-void Item_HomingScanAndSteer(ItemObject *,float *,int);
-void Item_DecayVelocityScalar(struct ItemObject *, float);
-int ItemCollision_Check(ItemObject *);
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
 #include "game/ItemAlias.h"
-void ItemHit_Dispatch(ItemObject *,int,int,int);
 #include "game/DrawEffectHitFx.h"
 #include "game/DrawEffectSpawn.h"
-#ifdef __MWERKS__
-void Item_ComputeYawRelativeApproach(Vec *,struct KartDriver *,Vec,Vec);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_ComputeYawRelativeApproach(Vec *, struct KartDriver *, Vec *, Vec *);
-static inline void Item_ComputeYawRelativeApproach_ByValue(Vec *out, struct KartDriver *kart, Vec position, Vec direction) { Item_ComputeYawRelativeApproach(out, kart, &position, &direction); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
-#endif
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
 struct Vec;
-int Item_CheckWallCollision(ItemObject *,Vec *,struct Vec *);
-int Item_AdvanceProjectileSimple(float, float, ItemObject *, float *);
-double sin(double);
-int Item_AdvanceFallingDrop(ItemObject *, float, int *, float *);
-#ifdef __MWERKS__
-void DrawEffect_ItemHitOriented_Spawn(Vec,Vec,int);
-#else
+#include "game/types/math_fns.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void DrawEffect_ItemHitOriented_Spawn(Vec *, Vec *, int);
-static inline void DrawEffect_ItemHitOriented_Spawn_ByValue(Vec pos, Vec vel, int kind) { DrawEffect_ItemHitOriented_Spawn(&pos, &vel, kind); }
-#define DrawEffect_ItemHitOriented_Spawn DrawEffect_ItemHitOriented_Spawn_ByValue
-#endif
-#ifdef __MWERKS__
-float Item_ProbeForwardGroundPitch(Vec,float,float,float);
-#else
+#include "game/byvalue/DrawEffect_ItemHitOriented_Spawn.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern float Item_ProbeForwardGroundPitch(Vec *, float, float, float);
 static inline float Item_ProbeForwardGroundPitch_ByValue(Vec origin, float yaw, float distance, float heightAdjustment) { return Item_ProbeForwardGroundPitch(&origin, yaw, distance, heightAdjustment); }
 #define Item_ProbeForwardGroundPitch Item_ProbeForwardGroundPitch_ByValue
 #endif
@@ -121,25 +98,16 @@ static void InitializeParticle(DrawEffect *effect, ItemObject *item, ItemWorkCom
 }
 /* Tick state dispatch. Local views contain only the observed object fields. */
 extern "C" {
-void SpriteSlot_InitNonLoop(struct SpriteSlot *, int);
-int Item_AdvanceTetherToJoint13(float, float, float, ItemObject *, float *);
-int Item_OrbitAnchorKart(ItemObject *, Vec *, unsigned int, float, float);
-void Item_DecayVelocityScalar(struct ItemObject *, float);
-void ItemObject_DecrementCategoryBudget(ItemObject *);
-#ifdef __MWERKS__
-void SpriteSlot_SetTransform(struct SpriteSlot *, Vec, Vec, float);
-#else
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(struct SpriteSlot *slot, Vec position, Vec rotation, float scale) { SpriteSlot_SetTransform(slot, &position, &rotation, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
 
-static inline void MarkFinished(ItemObject *item) {
-    item->sprite.animated = 0;
-    item->state = ITEM_STATE_DONE;
-    item->step = ITEM_STEP_SETUP;
-}
 static inline bool TickDecayLifetime(ItemObject *item, float decay) {
     item->sprite.alpha -= decay;
     if (item->sprite.alpha < 0.0f) return true;
@@ -158,7 +126,7 @@ static void GabyouItem_SpinDown(ItemObject *item, ItemWorkCommon *context)
     }
     if (context->timers[0] == 0) {
         if (TickDecayLifetime(item, 0.05f)) {
-            MarkFinished(item);
+            Item_Finish(item);
             return;
         }
     }
@@ -172,25 +140,21 @@ static void GabyouItem_OrbitBack(ItemObject *item, ItemWorkCommon *context)
 {
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
-        item->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&context->anchor, &item->position, &item->hitBy->position);
-        context->timers[0] = 30;
+        Item_BeginOrbitHitterFor(item, &context->anchor, &context->timers[0], 30);
         ++item->step;
         break;
     case ITEM_STEP_RUN: break;
     }
     Item_DecayVelocityScalar(item, 2.0f);
     if (Item_OrbitAnchorKart(item, &context->anchor, context->timers[0], 0.26179934f, 0.26179934f))
-        MarkFinished(item);
+        Item_Finish(item);
 }
 
 static void GabyouItem_TetherToKart(ItemObject *item, ItemWorkCommon *context)
 {
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
-        item->sprite.castShadow = 0;
+        Item_StopNoShadow(item);
         context->u14.angle = 0.0f;
         context->u18.tetherScale = item->scale;
         ++item->step;
@@ -198,7 +162,7 @@ static void GabyouItem_TetherToKart(ItemObject *item, ItemWorkCommon *context)
     case ITEM_STEP_RUN: break;
     }
     if (Item_AdvanceTetherToJoint13(context->u18.tetherScale, 0.087266445f, 0.087266445f, item, &context->u14.angle))
-        MarkFinished(item);
+        Item_Finish(item);
 }
 
 void GabyouItem_ReturnToHandTick(ItemObject *item, ItemWorkCommon *context)
@@ -224,7 +188,7 @@ void GabyouItem_ReturnToHandTick(ItemObject *item, ItemWorkCommon *context)
             context->anchor.y = 0.0f;
         float reciprocal = 1.0f / Vec3_Magnitude_Wrapper(&context->anchor);
         Vec3_Scale(5.0f * reciprocal, &context->anchor, &context->anchor);
-        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
+        Item_Stop(item);
         context->timers[0] = 30;
         item->sprite.castShadow = 0;
         ++item->step;
@@ -238,9 +202,7 @@ void GabyouItem_ReturnToHandTick(ItemObject *item, ItemWorkCommon *context)
     if (context->timers[0] == 0) {
         item->sprite.alpha -= 0.05f;
         if (item->sprite.alpha < 0.0f) {
-            item->sprite.animated = 0;
-            item->state = ITEM_STATE_DONE;
-            item->step = ITEM_STEP_SETUP;
+            Item_Finish(item);
             return;
         }
     }
@@ -257,16 +219,6 @@ void GabyouItem_ReturnToHandTick(ItemObject *item, ItemWorkCommon *context)
 
 /* Fall recovery state. Layouts describe only fields observed in this function. */
 extern "C" {
-void Item_DecayVelocityScalar(struct ItemObject *, float);
-unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *);
-
-static inline bool DecayLifetime(ItemObject *item, float decay)
-{
-    item->sprite.alpha -= decay;
-    if (item->sprite.alpha < 0.0f)
-        return true;
-    return false;
-}
 
 void GabyouItem_FallRecoveryTick(ItemObject *item, ItemWorkCommon *context)
 {
@@ -286,7 +238,7 @@ void GabyouItem_FallRecoveryTick(ItemObject *item, ItemWorkCommon *context)
             Mtx44_GetTranslation_RowMajor(&initialKartPosition, KartDriver_GetKartRootMtx(context->target));
             Vec3_Subtract_DestFirst(&context->anchor, &item->position, &initialKartPosition);
             Vec3_Copy(&context->vel, &item->velocity);
-            GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
+            Item_Stop(item);
         }
         ++item->step;
         break;
@@ -295,10 +247,8 @@ void GabyouItem_FallRecoveryTick(ItemObject *item, ItemWorkCommon *context)
         break;
     }
     if (context->timers[0] == 0) {
-        if (DecayLifetime(item, 0.05f)) {
-            item->sprite.animated = 0;
-            item->state = ITEM_STATE_DONE;
-            item->step = ITEM_STEP_SETUP;
+        if (TickDecayLifetime(item, 0.05f)) {
+            Item_Finish(item);
             return;
         }
     }
@@ -337,7 +287,10 @@ void GabyouItem_FallRecoveryTick(ItemObject *item, ItemWorkCommon *context)
 }
 }
 
-#define SET_REASON(n) do { item->state=ITEM_STATE_REACT; item->step=ITEM_STEP_SETUP; item->mode=(n); } while(0)
+static inline void Gabyou_React(ItemObject *item, int mode)
+{
+    Item_React(item, mode);
+}
 #define PARTICLES(kind,angle) for(i=0;i<8;++i) { DrawEffect *effect=DrawEffect_SpawnDirect(Effect_HitFlash_Update); if(effect) InitializeParticle(effect,item,context,kind,angle); }
 extern "C" void GabyouItem_FlightAndLockOnTick(ItemObject *item,ItemWorkCommon *context)
 {
@@ -352,8 +305,7 @@ extern "C" void GabyouItem_FlightAndLockOnTick(ItemObject *item,ItemWorkCommon *
             item->scale=2.0f;
             item->sprite.alpha=1.0f;
             item->sprite.animated=1;
-            item->step=2;
-            item->subStep=0;
+            Item_SetStep(item, 2);
             return;
         }
         ++item->step;
@@ -363,8 +315,7 @@ extern "C" void GabyouItem_FlightAndLockOnTick(ItemObject *item,ItemWorkCommon *
         case 0:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite,1);
             context->child=ItemObject_AllocGabyou();
-            item->sprite.animated=1;
-            item->sprite.alpha=0.0f;
+            Item_BeginFadeIn(item);
             ++item->subStep;
         case 1:
             Item_RenderFlyingFromKart(item,context->child,1,0.0f,0.0f,0.9f);
@@ -384,9 +335,7 @@ extern "C" void GabyouItem_FlightAndLockOnTick(ItemObject *item,ItemWorkCommon *
                 context->launch=0;
                 SpriteSlot_Container_Free(context->child);
                 context->child=0;
-                item->sprite.animated=0;
-                item->state=ITEM_STATE_DONE;
-                item->step=ITEM_STEP_SETUP;
+                Item_Finish(item);
                 break;
             }
         }
@@ -399,7 +348,7 @@ extern "C" void GabyouItem_FlightAndLockOnTick(ItemObject *item,ItemWorkCommon *
         case 0:
             ItemTracker_AcquireLock(item);
             ItemTracker_SetTrackPhase(item,1);
-            item->hitState=1;
+            item->hitState=ITEMHIT_ACTIVE;
             item->sprite.castShadow=1;
             ItemObject_GetGroundTypeAt(item->position,&context->u14.groundY,0);
             context->u14.groundY=item->position.y-context->u14.groundY;
@@ -420,35 +369,33 @@ extern "C" void GabyouItem_FlightAndLockOnTick(ItemObject *item,ItemWorkCommon *
         }
         Item_DecayVelocityScalar(item,2.0f);
         switch(ItemCollision_Check(item)) {
-        case 1: {
+        case ITEMCOLL_HIT: {
             RaceVoice_OnItemHitKart(context->driver,ItemTracker_GetTargetKart(item),(short)ItemAlias_HitRemapLookup(item->kind),0);
             ItemHit_Dispatch(item,0,0,0);
             context->target=ItemTracker_GetTargetKart(item);
-            ItemTracker_ReleaseLock(item);
-            item->hitState=0;
+            Item_HitOff(item);
             SoundMgr_PlaySE_Positional(0x84,item->position,0);
             PARTICLES(0,0.0f)
             Mtx44_GetTranslation_RowMajor(&hand,KartDriver_GetJointByIdx(context->target,15));
-            if(Vec3_DistanceSqrt(&item->position,&hand)<20.0f) {SET_REASON(0); return;}
+            if(Vec3_DistanceSqrt(&item->position,&hand)<20.0f) {Gabyou_React(item, ITEM_REACT_HIT_KART); return;}
             item->velocity.y=2.0f;
             item->velocity.x*=0.2f;
             item->velocity.z*=0.2f;
-            SET_REASON(1);
+            Gabyou_React(item, ITEM_REACT_BLOCKED);
             return;
         }
         case 2:
             RaceVoice_OnItemBlocked(context->driver,ItemTracker_GetTargetKart(item));
             context->target=ItemTracker_GetTargetKart(item);
-            ItemTracker_ReleaseLock(item);
-            item->hitState=0;
+            Item_HitOff(item);
             SoundMgr_PlaySE_Positional(0x84,item->position,0);
             item->velocity.y=2.0f;
             item->velocity.x*=0.2f;
             item->velocity.z*=0.2f;
-            SET_REASON(1);
+            Gabyou_React(item, ITEM_REACT_BLOCKED);
             return;
         case 3:
-            RaceVoice_OnItemResult3(context->driver,ItemTracker_GetTargetKart(item));
+            RaceVoice_OnItemDeflected(context->driver,ItemTracker_GetTargetKart(item));
             context->homing=0;
             Item_ComputeYawRelativeApproach(&item->velocity,ItemTracker_GetTargetKart(item),item->position,item->velocity);
             item->rotation.y=Vec3_ToYaw(&item->velocity);
@@ -456,19 +403,18 @@ extern "C" void GabyouItem_FlightAndLockOnTick(ItemObject *item,ItemWorkCommon *
             context->timers[2]=5;
             break;
         case 4:
-            RaceVoice_OnItemResult4(context->driver,ItemTracker_GetTargetKart(item));
+            RaceVoice_OnItemHeld(context->driver,ItemTracker_GetTargetKart(item));
             context->target=ItemTracker_GetTargetKart(item);
-            ItemTracker_ReleaseLock(item);
-            item->hitState=0;
-            SET_REASON(3);
+            Item_HitOff(item);
+            Gabyou_React(item, ITEM_REACT_TETHER);
             return;
         case 5: ItemTracker_SetTrackPhase(item,1); break;
         }
         if(context->timers[2]==0) ItemTracker_SetTrackPhase(item,1);
-        if(item->hitState==2) {
+        if(item->hitState==ITEMHIT_HIT) {
             ItemTracker_ReleaseLock(item);
             i=0;
-            item->hitState=0;
+            item->hitState=ITEMHIT_OFF;
             if(item->hitSource==1) {
                 SoundMgr_PlaySE_Positional(0x84,item->position,0);
                 PARTICLES(0,0.0f)
@@ -476,23 +422,22 @@ extern "C" void GabyouItem_FlightAndLockOnTick(ItemObject *item,ItemWorkCommon *
                 item->velocity.y=2.0f;
                 item->velocity.x*=0.1f;
                 item->velocity.z*=0.1f;
-                SET_REASON(4);
+                Gabyou_React(item, ITEM_REACT_ITEM_HIT);
                 return;
             }
             for(;i<8;++i) { DrawEffect *effect=DrawEffect_SpawnDirect(Effect_HitFlash_Update); if(effect) InitializeParticle(effect,item,context,1,0.0f); }
-            SET_REASON(6);
+            Gabyou_React(item, ITEM_REACT_PUSHED);
             return;
         }
         if(Item_CheckWallCollision(item,&wall,0)) {
             GetSpawnPosition(&item->velocity,0.0f,0.0f,0.0f);
             if(item->subStep==1 || item->subStep==2) {
-                ItemTracker_ReleaseLock(item);
-                item->hitState=0;
+                Item_HitOff(item);
                 context->u14.groundY=Vec3_ToYaw(&wall);
                 SoundMgr_PlaySE_Positional(0x84,item->position,0);
                 angle=context->u14.groundY;
                 PARTICLES(2,angle)
-                SET_REASON(7);
+                Gabyou_React(item, ITEM_REACT_WALL);
                 return;
             }
         }
@@ -543,16 +488,15 @@ extern "C" void GabyouItem_FlightAndLockOnTick(ItemObject *item,ItemWorkCommon *
                 Vec3_Scale(0.85f, &item->velocity, &item->velocity);
                 item->velocity.y=0.0f;
                 if(Vec3_Magnitude_Wrapper(&item->velocity)<0.3f) {
-                    ItemTracker_ReleaseLock(item);
-                    item->hitState=0;
+                    Item_HitOff(item);
                     GetSpawnPosition(&item->velocity,0.0f,0.0f,0.0f);
-                    SET_REASON(8);
+                    Gabyou_React(item, ITEM_REACT_LANDED);
                     return;
                 }
                 break;
             }
         }
-        if(!alive) {ItemTracker_ReleaseLock(item); item->hitState=0; SET_REASON(9);}
+        if(!alive) {Item_HitOff(item); Gabyou_React(item, ITEM_REACT_FELL);}
         break;
     }
 }
@@ -562,38 +506,34 @@ void GabyouItem_Tick(ItemObject *item) {
     switch (item->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&item->sprite, 0x51);
-        item->hitPriority = 2;
-        item->hitState = 0;
-        item->state = ITEM_STATE_ACTIVE;
-        item->step = ITEM_STEP_SETUP;
+        Item_StartActiveWithPriority(item, 2);
     case ITEM_STATE_ACTIVE:
         GabyouItem_FlightAndLockOnTick(item, context);
         break;
     case ITEM_STATE_REACT:
         switch (item->mode) {
-        case 0: GabyouItem_ReturnToHandTick(item, context); break;
-        case 1: GabyouItem_FallRecoveryTick(item, context); break;
-        case 3:
+        case ITEM_REACT_HIT_KART: GabyouItem_ReturnToHandTick(item, context); break;
+        case ITEM_REACT_BLOCKED: GabyouItem_FallRecoveryTick(item, context); break;
+        case ITEM_REACT_TETHER:
             GabyouItem_TetherToKart(item, context);
             break;
-        case 4: GabyouItem_FallRecoveryTick(item, context); break;
-        case 6:
+        case ITEM_REACT_ITEM_HIT: GabyouItem_FallRecoveryTick(item, context); break;
+        case ITEM_REACT_PUSHED:
             GabyouItem_OrbitBack(item, context);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             GabyouItem_SpinDown(item, context);
             break;
-        case 8: GabyouItem_FallRecoveryTick(item, context); break;
-        case 9: GabyouItem_FallRecoveryTick(item, context); break;
+        case ITEM_REACT_LANDED: GabyouItem_FallRecoveryTick(item, context); break;
+        case ITEM_REACT_FELL: GabyouItem_FallRecoveryTick(item, context); break;
         default: break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(item);
-        SpriteSlot_Container_Free(item);
+        Item_Dispose(item);
         return;
     }
-    Vec3_Add_DestFirst(&item->position, &item->position, &item->velocity);
+    Item_Move(item);
     SpriteSlot_SetTransform(&item->sprite, item->position, item->rotation, item->scale);
     if (context->timers[0] != 0) --context->timers[0];
     if (context->timers[1] != 0) --context->timers[1];

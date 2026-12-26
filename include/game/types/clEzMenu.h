@@ -9,9 +9,28 @@
 #include "game/types/TPLHolder.h"
 #include "game/types/clSceneInterface.h"
 struct clEzMenu : clSceneInterface {
+    /* state: the index of the Tick* / Draw* pair Update and Draw call
+     * (liveA / liveB in clEzMenu.cpp), named after the Tick */
+    enum State {
+        STATE_TITLE_FADE_IN = 0,
+        STATE_TITLE_WAIT = 1,
+        STATE_TITLE_TO_SELECT = 2,
+        STATE_SELECT_TO_TITLE = 3,
+        STATE_SELECT_FADE_IN = 4,
+        STATE_SELECT = 5,
+        STATE_SELECT_TO_OPTION = 6,
+        STATE_OPTION_TO_SELECT = 7,
+        STATE_OPTION = 8,
+        STATE_OPTION_TO_LEVEL = 9,
+        STATE_LEVEL_TO_OPTION = 10,
+        STATE_LEVEL = 11,
+        STATE_LEVEL_FADE_OUT = 12,
+        STATE_FINISH = 13,
+        STATE_COUNT = 14
+    };
     clEzMenu(); /* dropped by the linker, see clEzMenu.cpp */
     virtual ~clEzMenu();
-    virtual void Destroy();
+    virtual void Destroy() { delete this; }
     virtual void Update();
     virtual void Draw();
     /* Three additional null vtable slots in the target; original names unknown. */
@@ -53,7 +72,6 @@ struct clEzMenu : clSceneInterface {
 /* Defined in this header (not the .cpp), as the original: with -sym on
  * it goes to this header's .text section, after the .cpp's functions,
  * while being generated first. */
-void clEzMenu::Destroy() { delete this; }
 PMF_TYPE(clEzMenuMethod, clEzMenu, void, ());
 typedef clEzMenuMethod MenuMethod801F;
 extern "C" {

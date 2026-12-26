@@ -4,10 +4,10 @@
 +#include "game/types/port_hooks.h"
  extern "C" {
  #include "game/OSAlloc_Game.h"
- extern void OSFreeToHeap(void *heap, void *ptr);
+ 
 @@ -95,6 +96,7 @@ void ClStream_UpdateAll(void) {
              switch (s->state) {
-             case 1:
+             case CLSTREAM_OPEN:
                  if ((unsigned int)DVDReadPrio(&s->file, g_clStreamReadBuffer, 0x60, 0, 2) != 0x60) break;
 +                PORT_DATA_LOADED(PORT_DATA_STREAM_HEADER, g_clStreamReadBuffer, 0x60);
                  memcpy(s->info, g_clStreamReadBuffer, 0x60);

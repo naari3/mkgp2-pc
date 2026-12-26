@@ -4,6 +4,7 @@
  * class PcbConn below still spells the same layout with its own names. */
 
 /* Declared in C++ mode so that class PcbConn below can derive from TCPConn. */
+#include "game/PcbConn.h"
 #include "game/types/PcbLinkSlot.h"
 #include "triforce/acsocket.h"
 #include "game/Backup.h"
@@ -21,11 +22,8 @@ const char *PcbConn_GetStateName(TCPConn *self)
 /* Observed receive fields only; no complete TCPConn layout is claimed. */
 
 typedef struct RecvTimeout { unsigned int seconds, micros; } RecvTimeout;
-extern unsigned int lbl_806DCF10;
-extern unsigned int lbl_806DCF14;
-extern int TCPConn_LogError(int result, int socket, const char *operation);
-extern void *memcpy(void *destination, const void *source, unsigned long length);
-extern void *memset(void *destination, int fill, unsigned long length);
+#include "game/TCPListenPoll.h"
+#include "game/types/mem_fns.h"
 
 int TCPConn_PollRecvComplete(TCPConn *self)
 {
@@ -38,9 +36,9 @@ int TCPConn_PollRecvComplete(TCPConn *self)
         AcSock_ReadRxBuf((unsigned int)self->ioBuffer, self->buffer + self->recvWritePosition, received);
     }
     if (received == 0) {
-        self->state = 0;
+        self->state = PCBCONN_CUTTING;
     } else if (received < 0) {
-        if (++self->recvRetries >= 180) self->state = 0;
+        if (++self->recvRetries >= 180) self->state = PCBCONN_CUTTING;
     } else {
         self->recvWritePosition += received;
         self->recvRetries = -1;
@@ -58,52 +56,53 @@ static inline unsigned int TCPConn_SelectMask(unsigned int bit)
          | ((bit >> 8) & 0x0000FF00U) | ((bit >> 24) & 0x000000FFU);
 }
 
-static inline void TCPConn_AddReadSocket(unsigned int *set, int socket)
+/* FD_SET: marks a socket in a select set. */
+static inline void TCPConn_FdSet(unsigned int *set, int socket)
 {
     unsigned int index = (unsigned int)socket >> 5;
     unsigned int mask = TCPConn_SelectMask(1U << (socket & 31));
     set[index] |= mask;
 }
 
-static inline unsigned char TCPConn_Readable(int socket)
+/* select() on one socket with a zero timeout; the receive and send paths
+ * share it (one zero initialiser in .sbss2). */
+static inline unsigned char TCPConn_SelectReady(int socket, int write)
 {
     unsigned int set[8];
-    RecvTimeout timeout;
+    RecvTimeout timeout = {0, 0};
     int result;
     unsigned char ready = 0;
-    timeout.seconds = lbl_806DCF10;
-    timeout.micros = lbl_806DCF14;
     if (socket < 0) return ready;
-    {
-        memset(set, 0, sizeof(set));
-        TCPConn_AddReadSocket(set, socket);
-        result = acSelect(socket + 1, set, 0, 0, &timeout);
-        if (result < 0) {
-            TCPConn_LogError(result, socket, "select");
-            ready = 0;
-        } else if ((set[(unsigned int)socket >> 5] & TCPConn_SelectMask(1U << (socket & 31))) == 0) {
-            ready = 0;
-        } else {
-            ready = 1;
-        }
+    memset(set, 0, sizeof(set));
+    TCPConn_FdSet(set, socket);
+    result = write ? acSelect(socket + 1, 0, set, 0, &timeout) : acSelect(socket + 1, set, 0, 0, &timeout);
+    if (result < 0) {
+        TCPConn_LogError(result, socket, "select");
+        ready = 0;
+    } else if ((set[(unsigned int)socket >> 5] & TCPConn_SelectMask(1U << (socket & 31))) == 0) {
+        ready = 0;
+    } else {
+        ready = 1;
     }
     return ready;
 }
 
+static inline unsigned char TCPConn_Readable(int socket) { return TCPConn_SelectReady(socket, 0); }
+
 int TCPConn_PollRecv(TCPConn *self)
 {
     int result;
-    if (self->mode != 1) return 0;
+    if (self->mode != TCPCONN_RECV) return 0;
     if (self->socket < 0) return 0;
     if (self->buffer == 0) return 0;
-    if (self->state != 6) return 0;
+    if (self->state != PCBCONN_ACTIVE) return 0;
     if (self->recvPending == 1) return 0;
     memcpy(self->buffer, self->buffer + self->readPosition,
            self->recvWritePosition - self->readPosition);
     self->recvWritePosition -= self->readPosition;
     self->readPosition = 0;
     if (TCPConn_Readable(self->socket) == 0) {
-        if (++self->recvRetries >= 180) self->state = 0;
+        if (++self->recvRetries >= 180) self->state = PCBCONN_CUTTING;
         return 0;
     }
     result = acRecv(self->socket, (unsigned int)self->ioBuffer,
@@ -124,7 +123,7 @@ static unsigned char TCPConn_PollConnect(TCPConn* self)
 {
     int result;
     if (self->socket < 0) return 0;
-    if (self->state == 6) return 1;
+    if (self->state == PCBCONN_ACTIVE) return 1;
     if (self->connectPhase == 0) {
         acConnect(self->socket, &self->addressLength, 16);
         ++self->connectPhase;
@@ -134,11 +133,11 @@ static unsigned char TCPConn_PollConnect(TCPConn* self)
             result = acReadResponse(self->socket);
             if (result < 0) {
                 TCPConn_LogError(result, self->socket, "connect");
-                self->state = 1;
+                self->state = PCBCONN_CLOSE;
                 return 0;
             }
             acSetTimeOuts(self->socket, 80000, 80000, 80000);
-            self->state = 6;
+            self->state = PCBCONN_ACTIVE;
             self->cycleEnabled = 0;
             self->unused1C = 1;
             self->recvRetries = -1;
@@ -172,9 +171,9 @@ static unsigned char TCPConn_PollClose(TCPConn* self)
     self->socket = -1;
     self->retry = 0;
     self->countdown = 5;
-    self->state = 9;
+    self->state = PCBCONN_WAIT;
     if (++self->closeCount >= 16) {
-        self->state = 10;
+        self->state = PCBCONN_OVER;
         return 0;
     }
     return 1;
@@ -232,51 +231,17 @@ int PcbConn_TryReceiveAck(TCPConn *conn)
 /* Only fields observed by the send path are modeled. */
 
 
-static inline unsigned int TCPConn_SendMask(unsigned int bit)
-{
-    return ((bit << 24) & 0xFF000000U) | ((bit << 8) & 0x00FF0000U)
-         | ((bit >> 8) & 0x0000FF00U) | ((bit >> 24) & 0x000000FFU);
-}
-
-static inline void TCPConn_AddWriteSocket(unsigned int *set, int socket)
-{
-    unsigned int index = (unsigned int)socket >> 5;
-    unsigned int mask = TCPConn_SendMask(1U << (socket & 31));
-    set[index] |= mask;
-}
-
-static inline unsigned char TCPConn_Writable(int socket)
-{
-    unsigned int set[8];
-    RecvTimeout timeout;
-    int result;
-    unsigned char ready = 0;
-    timeout.seconds = lbl_806DCF10;
-    timeout.micros = lbl_806DCF14;
-    if (socket < 0) return ready;
-    memset(set, 0, sizeof(set));
-    TCPConn_AddWriteSocket(set, socket);
-    result = acSelect(socket + 1, 0, set, 0, &timeout);
-    if (result < 0) {
-        TCPConn_LogError(result, socket, "select");
-        ready = 0;
-    } else if ((set[(unsigned int)socket >> 5] & TCPConn_SendMask(1U << (socket & 31))) == 0) {
-        ready = 0;
-    } else {
-        ready = 1;
-    }
-    return ready;
-}
+static inline unsigned char TCPConn_Writable(int socket) { return TCPConn_SelectReady(socket, 1); }
 
 int TCPConn_PollSend(TCPConn *self)
 {
     unsigned short *header;
-    if (self->mode != 0) return 0;
+    if (self->mode != TCPCONN_SEND) return 0;
     if (self->socket < 0) return 0;
     if (self->buffer == 0) return 0;
     if (self->sendPending == 1) return 0;
-    if (self->state != 6) return 0;
-    if (self->headerActive == 0 && self->mode == 0 &&
+    if (self->state != PCBCONN_ACTIVE) return 0;
+    if (self->headerActive == 0 && self->mode == TCPCONN_SEND &&
         self->bufferSize - self->sendWritePosition > 4) {
         header = (unsigned short *)(self->buffer + self->sendWritePosition);
         header[0] = 0xFFFF;
@@ -307,11 +272,11 @@ int TCPConn_PollSend(TCPConn *self)
  */
 
 
-int TCPConn_ConsumeRxMessage(TCPConn *conn) {
+unsigned char TCPConn_ConsumeRxMessage(TCPConn *conn) {
     unsigned int avail;
     unsigned short *msgPtr;
 
-    if (conn->mode != 1) {
+    if (conn->mode != TCPCONN_RECV) {
         return 0;
     }
     avail = (conn->recvWritePosition - conn->readPosition) & 0xffff;
@@ -346,10 +311,10 @@ static inline unsigned short *TCPConn_PeekHeader(TCPConn *conn)
     return msgPtr;
 }
 
-unsigned short TCPConn_PeekRxMessage(TCPConn *conn, unsigned short *out_msgType, void **out_payload) {
+unsigned short TCPConn_PeekRxMessage(TCPConn *conn, unsigned short *out_msgType, unsigned char **out_payload) {
     unsigned short *msgPtr;
 
-    if (conn->mode != 1) {
+    if (conn->mode != TCPCONN_RECV) {
         return 0;
     }
     msgPtr = TCPConn_PeekHeader(conn);
@@ -360,7 +325,7 @@ unsigned short TCPConn_PeekRxMessage(TCPConn *conn, unsigned short *out_msgType,
         *out_msgType = *msgPtr;
     }
     if (out_payload) {
-        *out_payload = msgPtr + 2;
+        *out_payload = (unsigned char *)(msgPtr + 2);  /* past the type and length halfwords */
     }
     return msgPtr[1] - 4;
 }
@@ -380,7 +345,7 @@ int TCPConn_EnqueueMessage(TCPConn* self, unsigned short type,
     unsigned short total;
     TCPMessageHeader* header;
 
-    if (self->mode != 0) {
+    if (self->mode != TCPCONN_SEND) {
         return 0;
     }
     if (length != 0 && source == 0) {
@@ -406,11 +371,11 @@ int TCPConn_EnqueueMessage(TCPConn* self, unsigned short type,
 
 int PcbConn_RecycleIfOver(TCPConn *conn)
 {
-    if (conn->state != 10) {
+    if (conn->state != PCBCONN_OVER) {
         return 0;
     }
 
-    conn->state = 2;
+    conn->state = PCBCONN_OPEN;
     conn->closeCount = 0;
     return 1;
 }
@@ -421,23 +386,23 @@ int PcbConn_RecycleIfOver(TCPConn *conn)
  * Marks a TCP connection as resetting and seeds the retry/timeout counter
  * based on whether the global game timer has expired.
  *
- * state: 10 = closed/terminal, 1 = resetting. portCycle: 0xF while the
+ * PCBCONN_OVER stays as it is, any other state goes to PCBCONN_CLOSE.
+ * closeCount: 0xF while the
  * timer still runs, 0 once it has expired (TCPConnCloseInit's name).
  *
  * Returns 1 on successful reset, 0 when the connection is already terminal.
  */
 
 
-extern unsigned int IsGlobalTimerExpired(void);
 
 int TCPConn_Reset(TCPConn *conn) {
     int ret;
     unsigned char timerExpired;
 
-    if (conn->state == 10) {
+    if (conn->state == PCBCONN_OVER) {
         ret = 0;
     } else {
-        conn->state = 1;
+        conn->state = PCBCONN_CLOSE;
         timerExpired = (unsigned char)IsGlobalTimerExpired();
         if (timerExpired) {
             conn->closeCount = 0;
@@ -456,19 +421,19 @@ unsigned char TCPConn_Poll(TCPConn* self, unsigned char tick)
 {
     if (self->active == 0) return 0;
     switch (self->state) {
-    case 6: return 1;
-    case 0: return 0;
-    case 10: return 0;
-    case 1:
-        if (TCPConn_PollClose(self) == 1) self->state = 9;
+    case PCBCONN_ACTIVE: return 1;
+    case PCBCONN_CUTTING: return 0;
+    case PCBCONN_OVER: return 0;
+    case PCBCONN_CLOSE:
+        if (TCPConn_PollClose(self) == 1) self->state = PCBCONN_WAIT;
         else return 0;
-    case 9:
-        if (tick == 1 && --self->countdown <= 0) self->state = 2;
+    case PCBCONN_WAIT:
+        if (tick == 1 && --self->countdown <= 0) self->state = PCBCONN_OPEN;
         else return 0;
-    case 2:
-        if (TCPConn_PollOpen(self) == 1) self->state = 7;
+    case PCBCONN_OPEN:
+        if (TCPConn_PollOpen(self) == 1) self->state = PCBCONN_CONNECT;
         else return 0;
-    case 7:
+    case PCBCONN_CONNECT:
         if (TCPConn_PollConnect(self) == 1) return 1;
         break;
     default: break;
@@ -480,7 +445,6 @@ unsigned char TCPConn_Poll(TCPConn* self, unsigned char tick)
 
 /* Observed TCP connection fields, not a complete runtime class declaration. */
 
-extern int TCPConn_FreeTxBuffer(void* buffer);
 extern void* TCPConn_AllocTxBuffer(int* size);
 extern void *TCPConn_GetChannelDest(int channel, int mode);
 
@@ -507,9 +471,9 @@ static inline void TCPConn_CloseSocket(TCPConn* self)
             self->socket = -1;
             self->retry = 0;
             self->countdown = 5;
-            self->state = 9;
+            self->state = PCBCONN_WAIT;
             if (++self->closeCount >= 16) {
-                self->state = 10;
+                self->state = PCBCONN_OVER;
             }
         }
     }
@@ -531,9 +495,9 @@ void TCPConn_Init(TCPConn* self, int channel, int socket, int mode)
         return;
     }
     if (socket < 0) {
-        self->state = 2;
+        self->state = PCBCONN_OPEN;
     } else {
-        self->state = 6;
+        self->state = PCBCONN_ACTIVE;
         acSetTimeOuts(socket, 80000, 80000, 80000);
     }
     self->buffer = (unsigned char *)TCPConn_AllocTxBuffer(&self->bufferSize);
@@ -596,9 +560,9 @@ public:
                 socket = -1;
                 retry = 0;
                 countdown = 5;
-                state = 9;
+                state = PCBCONN_WAIT;
                 if (++closeCount >= 16) {
-                    state = 10;
+                    state = PCBCONN_OVER;
                 }
             }
         }
@@ -625,6 +589,6 @@ extern "C" {
 
 void PcbConn_MarkDisabled(TCPConn *conn) {
     conn->active = 0;
-    conn->state = 11;
+    conn->state = PCBCONN_DISABLED;
 }
 } /* extern "C" */

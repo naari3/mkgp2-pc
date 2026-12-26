@@ -1,4 +1,8 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemSpriteAnim.h"
+#include "game/ItemOrbitInline.h"
+#include "game/ItemMotionInline.h"
 #include "game/ItemTracker.h"
 #include "game/SpriteSlot.h"
 #include "game/MathLib.h"
@@ -11,7 +15,7 @@
 typedef Vec BurstVec3;
 
 #include "game/DrawEffectSpawn.h"
-extern void Effect_DustScatter_Update(struct DrawEffect *);
+#include "game/DrawEffectCoinFx.h"
 #include "game/DrawEffectHitFx.h"
 
 /* ASSUMED: a compiled-out assertion (the condition cannot be recovered); it
@@ -89,6 +93,7 @@ static const Vec sZeroEndpoint = { 0.0f, 0.0f, 0.0f };
 
 /* --- forward decls --- */
 #include "game/ItemObjectManager.h"
+#include "game/ItemFinish.h"
 
 static inline float StarItem_Blend(float a, float b, float t)
 {
@@ -118,9 +123,7 @@ static void StarItem_SpinDownTick(ItemObject *item, ItemWorkCommon *work)
         if (work->timers[0] == 0) {
             item->sprite.alpha -= 0.1f;
             if (item->sprite.alpha < 0.0f) {
-                item->sprite.animated = 0;
-                item->state = ITEM_STATE_DONE;
-                item->step = ITEM_STEP_SETUP;
+                Item_Finish(item);
                 return;
             }
         }
@@ -138,19 +141,14 @@ static void StarItem_OrbitBack(ItemObject *item, ItemWorkCommon *work)
 {
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
-        item->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&work->anchor, &item->position, &item->hitBy->position);
-        work->timers[0] = 30;
+        Item_BeginOrbitHitterFor(item, &work->anchor, &work->timers[0], 30);
         item->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(item, 1.0f);
     if (Item_OrbitAnchorKart(item, &work->anchor, work->timers[0], 0.5235987f, 0.26179934f)) {
-        item->sprite.animated = 0;
-        item->state = ITEM_STATE_DONE;
-        item->step = ITEM_STEP_SETUP;
+        Item_Finish(item);
     }
 }
 
@@ -158,18 +156,13 @@ static void StarItem_TetherToKart(ItemObject *item, ItemWorkCommon *work)
 {
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
-        item->sprite.castShadow = 0;
-        work->u14.tether = 0.0f;
-        work->u18.tetherScale = item->scale;
+        Item_BeginReturnToOwner(item, &work->u14.tether, &work->u18.tetherScale);
         item->step++;
     case ITEM_STEP_RUN:
         break;
     }
     if (Item_AdvanceTetherToJoint13(work->u18.tetherScale, 0.087266445f, 0.087266445f, item, &work->u14.tether)) {
-        item->sprite.animated = 0;
-        item->state = ITEM_STATE_DONE;
-        item->step = ITEM_STEP_SETUP;
+        Item_Finish(item);
     }
 }
 
@@ -183,6 +176,7 @@ void StarItem_BoundToVictimTick(ItemObject *, ItemWorkCommon *);
 #include "game/types/KartDriver.h"
 #include "game/ItemEffectBusPrivate.h"
 #include "game/clGame.h"
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
 
 void StarItem_BoundToVictimTick(ItemObject *item, ItemWorkCommon *work)
 {
@@ -198,8 +192,8 @@ void StarItem_BoundToVictimTick(ItemObject *item, ItemWorkCommon *work)
         Mtx_TransposeToMtx44(joint, KartDriver_GetJointByIdx(work->target, 15));
         endpoint = sZeroEndpoint;
         switch (item->subStep) {
-        case 0:
-            GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
+        case ITEM_STEP_SETUP:
+            Item_Stop(item);
             Mtx44_Inverse_GaussJordan(inverse, joint);
             initialPosition = item->position;
             Mtx44_TransformVec3(&work->anchor, inverse, &initialPosition);
@@ -212,7 +206,7 @@ void StarItem_BoundToVictimTick(ItemObject *item, ItemWorkCommon *work)
             work->timers[1] = 0;
             work->timers[2] = 10;
             item->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             yaw = Vec3_ToYaw(&work->anchor);
             Vec2_RotateY(&work->anchor, &work->anchor, -yaw);
             rotatedPosition = work->anchor;
@@ -223,22 +217,19 @@ void StarItem_BoundToVictimTick(ItemObject *item, ItemWorkCommon *work)
             if (1.0f < work->u14.t) {
                 Vec3_Copy(&work->anchor, &endpoint);
                 Vec2_RotateY(&work->anchor, &work->anchor, 0.0f);
-                SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 4, 0.0f);
-                SpriteSlot_SetScale(&item->sprite, 1.0f);
+                Item_StartSpriteAnim(item, 4);
                 item->subStep++;
             }
             break;
         case 2:
-            if (item->sprite.state == 1) {
-                SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 5, 0.0f);
-                SpriteSlot_SetScale(&item->sprite, 1.0f);
+            if (item->sprite.state == SPRITE_ANIM_DONE) {
+                Item_StartSpriteAnim(item, 5);
                 item->subStep++;
             }
             break;
         case 3:
-            if (item->sprite.state == 1) {
-                SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 6, 0.0f);
-                SpriteSlot_SetScale(&item->sprite, 1.0f);
+            if (item->sprite.state == SPRITE_ANIM_DONE) {
+                Item_StartSpriteAnim(item, 6);
                 work->timers[0] = 20;
                 item->subStep++;
             }
@@ -247,9 +238,7 @@ void StarItem_BoundToVictimTick(ItemObject *item, ItemWorkCommon *work)
             if (work->timers[0] == 0) {
                 item->sprite.alpha -= 0.05f;
                 if (item->sprite.alpha < 0.0f) {
-                    item->sprite.animated = 0;
-                    item->state = ITEM_STATE_DONE;
-                    item->step = ITEM_STEP_SETUP;
+                    Item_Finish(item);
                     return;
                 }
             }
@@ -285,9 +274,7 @@ void StarItem_BoundToVictimTick(ItemObject *item, ItemWorkCommon *work)
     case 2:
         item->sprite.alpha -= 0.05f;
         if (item->sprite.alpha < 0.0f) {
-            item->sprite.animated = 0;
-            item->state = ITEM_STATE_DONE;
-            item->step = ITEM_STEP_SETUP;
+            Item_Finish(item);
             return;
         }
         work->vel.y += (-0.1f);
@@ -308,7 +295,6 @@ void StarItem_BoundToVictimTick(ItemObject *item, ItemWorkCommon *work)
 /* --- extern decls: branch callees (bl/b targets) --- */
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
-extern signed char ItemObject_GetGroundTypeAt();
 
 /* --- extern decls: sda21-referenced data --- */
 
@@ -334,7 +320,7 @@ void StarItem_FallRecoveryTick(ItemObject *item, ItemWorkCommon *work)
             Mtx44_GetTranslation_RowMajor(&initialRoot, KartDriver_GetKartRootMtx(work->target));
             Vec3_Subtract_DestFirst(&work->anchor, &item->position, &initialRoot);
             Vec3_Copy(&work->vel, &item->velocity);
-            GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
+            Item_Stop(item);
         }
         item->step++;
         break;
@@ -344,9 +330,7 @@ void StarItem_FallRecoveryTick(ItemObject *item, ItemWorkCommon *work)
     if (work->timers[0] == 0) {
         item->sprite.alpha -= 0.05f;
         if (item->sprite.alpha < 0.0f) {
-            item->sprite.animated = 0;
-            item->state = ITEM_STATE_DONE;
-            item->step = ITEM_STEP_SETUP;
+            Item_Finish(item);
             return;
         }
     }
@@ -381,22 +365,24 @@ void StarItem_FallRecoveryTick(ItemObject *item, ItemWorkCommon *work)
 /* --- extern decls: branch callees (bl/b targets) --- */
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
-int ItemAlias_HitRemapLookup();
+int ItemAlias_HitRemapLookup(int srcId);
 #ifdef __MWERKS__
 #else /* this unit passes the two vectors as addresses of its own copies (ItemCharacterRender.c) */
 #define Item_RenderCharacterScaledFromJoint12 Item_RenderCharacterScaledFromJoint12_ByAddress
 #endif
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SoundMgr_PlaySE_Positional();
+#include "game/SoundMgr_SE.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
+#include "game/ItemPlaceSprite.h"
 
 /* --- extern decls: sda21-referenced data --- */
 
 /* --- extern decls: large-data refs (@ha/@l pairs) --- */
 /* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
 /* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
-extern void EffectVfx82_FieldItemDropPuff_Tick(struct DrawEffect *);
+#include "game/DrawEffectSmokeFx.h"
 
 /* --- function index (1 fns, .text 0x800FE1EC..0x800FEA94) ---
  * [  0] 0x800FE1EC size:0x8A8   global StarItem_FlightAndLockOnTick
@@ -416,19 +402,17 @@ void StarItem_FlightAndLockOnTick(ItemObject *item, ItemWorkCommon *work)
     Vec joint, wallNormal, wallPoint, correction, renderPos, renderRot, groundPos, hitPos, approachPos, approachVelocity, burstPos;
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        item->step++;
-        item->subStep = 0;
+        Item_NextStep(item);
     case ITEM_STEP_RUN:
         switch (item->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 1);
             SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
             SpriteSlot_SetScale(&item->sprite, 2.0f);
-            item->sprite.animated = 1;
-            item->sprite.alpha = 0.0f;
+            Item_BeginFadeIn(item);
             item->scale = 0.6f;
             item->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             renderRot = sRenderRotation;
             renderPos = sRenderOffset;
             Item_RenderCharacterScaledFromJoint12(item, &renderPos, &renderRot, 1, 1.0f);
@@ -436,18 +420,10 @@ void StarItem_FlightAndLockOnTick(ItemObject *item, ItemWorkCommon *work)
             else item->sprite.animated = 1;
             switch (work->launch) {
             case 1:
-                item->sprite.animated = 1;
-                work->launch = 0;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 0);
-                Item_InitLaunchFromKart(5.0f, 0.0f, item, &work->anchor);
-                item->step++;
-                item->subStep = 0;
+                Item_Throw(item, &work->launch, 5.0f, 0.0f, &work->anchor);
                 return;
             case 2:
-                work->launch = 0;
-                item->sprite.animated = 0;
-                item->state = ITEM_STATE_DONE;
-                item->step = ITEM_STEP_SETUP;
+                Item_Discard(item, &work->launch);
                 return;
             }
             Mtx44_GetTranslation_RowMajor(&work->anchor, KartDriver_GetJointByIdx(work->driver, 12));
@@ -456,11 +432,8 @@ void StarItem_FlightAndLockOnTick(ItemObject *item, ItemWorkCommon *work)
         break;
     case 2:
         switch (item->subStep) {
-        case 0:
-            ItemTracker_AcquireLock(item);
-            ItemTracker_SetTrackPhase(item, 1);
-            item->hitState = 1;
-            item->sprite.castShadow = 1;
+        case ITEM_STEP_SETUP:
+            Item_HitOnWithShadow(item);
             groundPos = item->position;
             ItemObject_GetGroundTypeAt(&groundPos, &work->u14.groundY, 0);
             work->u14.groundY = item->position.y - work->u14.groundY;
@@ -469,8 +442,8 @@ void StarItem_FlightAndLockOnTick(ItemObject *item, ItemWorkCommon *work)
             work->timers[0] = 300;
             work->timers[1] = 0;
             item->subStep++;
-        case 1:
-            if (item->sprite.state == 1) {
+        case ITEM_STEP_RUN:
+            if (item->sprite.state == SPRITE_ANIM_DONE) {
                 SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 2, 0.0f);
                 SpriteSlot_SetScale(&item->sprite, 2.0f);
                 item->subStep++;
@@ -486,93 +459,63 @@ void StarItem_FlightAndLockOnTick(ItemObject *item, ItemWorkCommon *work)
         item->rotation.x = Vec3_ToPitch(&item->velocity);
         Item_DecayVelocityScalar(item, 1.0f);
         switch (ItemCollision_Check(item)) {
-        case 1: {
+        case ITEMCOLL_HIT: {
             short alias = ItemAlias_HitRemapLookup(item->kind);
             RaceVoice_OnItemHitKart(work->driver, ItemTracker_GetTargetKart(item), alias, 0);
             work->target = ItemTracker_GetTargetKart(item);
             ItemHit_Dispatch(item, 0, 0, 0);
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
-            item->state = ITEM_STATE_REACT;
-            item->step = ITEM_STEP_SETUP;
-            item->mode = 0;
+            Item_HitOffAndReact(item, ITEM_REACT_HIT_KART);
             return;
         }
         case 2:
             RaceVoice_OnItemBlocked(work->driver, ItemTracker_GetTargetKart(item));
-            work->target = ItemTracker_GetTargetKart(item);
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
-            item->velocity.y = 2.0f;
-            item->velocity.x *= 0.1f;
-            item->velocity.z *= 0.1f;
+            Item_HitOffKeepTarget(item, &work->target);
+            Item_PopUp(item, 0.1f);
             Vec3_Copy(&item->position, &joint);
             SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
             SpriteSlot_SetScale(&item->sprite, 0.0f);
-            hitPos = item->position;
-            SoundMgr_PlaySE_Positional(0x84, &hitPos, 0);
-            item->state = ITEM_STATE_REACT;
-            item->step = ITEM_STEP_SETUP;
-            item->mode = 1;
+            SoundMgr_PlaySE_Positional(0x84, item->position, 0);
+            Item_React(item, ITEM_REACT_BLOCKED);
             return;
         case 3:
-            RaceVoice_OnItemResult3(work->driver, ItemTracker_GetTargetKart(item));
+            RaceVoice_OnItemDeflected(work->driver, ItemTracker_GetTargetKart(item));
             work->counter = 0;
-            approachVelocity = item->velocity;
-            approachPos = item->position;
-            Item_ComputeYawRelativeApproach(&item->velocity, ItemTracker_GetTargetKart(item), &approachPos, &approachVelocity);
-            item->rotation.y = Vec3_ToYaw(&item->velocity);
-            ItemTracker_SetTrackPhase(item, 0);
-            work->timers[1] = 5;
+            Item_ComputeYawRelativeApproach(&item->velocity, ItemTracker_GetTargetKart(item), item->position, item->velocity);
+            Item_FlyFreeFor(item, &work->timers[1], 5);
             break;
         case 4:
-            RaceVoice_OnItemResult4(work->driver, ItemTracker_GetTargetKart(item));
-            work->target = ItemTracker_GetTargetKart(item);
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
+            Item_ReportHitKeepTarget(item, &work->driver, &work->target);
             Vec3_Copy(&item->position, &joint);
             SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
             SpriteSlot_SetScale(&item->sprite, 0.0f);
-            item->state = ITEM_STATE_REACT;
-            item->step = ITEM_STEP_SETUP;
-            item->mode = 3;
+            Item_React(item, ITEM_REACT_TETHER);
             return;
         case 5: ItemTracker_SetTrackPhase(item, 1); break;
         }
         if (work->timers[1] == 0) ItemTracker_SetTrackPhase(item, 1);
-        if (item->hitState == 2) {
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
+        if (item->hitState == ITEMHIT_HIT) {
+            Item_HitOff(item);
             Vec3_Copy(&item->position, &joint);
             SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
             SpriteSlot_SetScale(&item->sprite, 0.0f);
-            if (item->hitSource == 1) {
-                Vec3_Add_DestFirst(&item->velocity, &item->velocity, &item->hitImpulse);
-                item->velocity.y = 2.0f;
-                item->velocity.x *= 0.2f;
-                item->velocity.z *= 0.2f;
+            if (item->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_KnockUp(item, 0.2f);
                 Item_SpawnHitBurstParticles(item, work, 0, 0.0f);
-                burstPos = item->position;
-                SoundMgr_PlaySE_Positional(0x84, &burstPos, 0);
-                item->state = ITEM_STATE_REACT;
-                item->step = ITEM_STEP_SETUP;
-                item->mode = 4;
+                SoundMgr_PlaySE_Positional(0x84, item->position, 0);
+                Item_React(item, ITEM_REACT_ITEM_HIT);
                 return;
             }
             Item_SpawnHitBurstParticles(item, work, 2, 0.0f);
-            item->state = ITEM_STATE_REACT;
-            item->step = ITEM_STEP_SETUP;
-            item->mode = 6;
+            Item_React(item, ITEM_REACT_PUSHED);
             return;
         }
         if (Item_CheckWallCollision(item, &wallNormal, &wallPoint)) {
             unsigned char *effect;
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
+            Item_HitOff(item);
             Vec3_Subtract_DestFirst(&correction, &wallPoint, &item->position);
             Vec3_Scale((1.0f / Vec3_HorizontalMagnitude(&item->velocity)) * (Vec3_HorizontalMagnitude(&correction) - 0.3f), &correction, &item->velocity);
             Vec3_Add_DestFirst(&item->position, &joint, &correction);
-            GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
+            Item_Stop(item);
             SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
             SpriteSlot_SetScale(&item->sprite, 0.0f);
             work->u14.angle = Vec3_ToYaw(&wallNormal);
@@ -582,25 +525,15 @@ void StarItem_FlightAndLockOnTick(ItemObject *item, ItemWorkCommon *work)
                 Vec3_Copy((Vec *)(effect + 0x8C), &item->position);
                 GetSpawnPosition((Vec *)(effect + 0x98), 0.0f, 3.141592f + work->u14.angle, 0.0f);
             }
-            item->state = ITEM_STATE_REACT;
-            item->step = ITEM_STEP_SETUP;
-            item->mode = 7;
+            Item_React(item, ITEM_REACT_WALL);
             return;
         }
         if (!Item_AdvanceProjectileSimple(7.0f, 7.0f, item, &work->u14.groundY) && item->subStep == 2) {
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
-            item->state = ITEM_STATE_REACT;
-            item->step = ITEM_STEP_SETUP;
-            item->mode = 9;
+            Item_HitOffAndReact(item, ITEM_REACT_FELL);
             return;
         }
         if (work->timers[0] == 0 && item->subStep == 2) {
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
-            item->state = ITEM_STATE_REACT;
-            item->step = ITEM_STEP_SETUP;
-            item->mode = 5;
+            Item_HitOffAndReact(item, ITEM_REACT_TIMEOUT);
         }
         break;
     }
@@ -634,53 +567,47 @@ void StarItem_Tick(ItemObject *item)
     switch (item->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&item->sprite, 0x54);
-        item->hitPriority = 2;
-        item->hitState = 0;
-        item->state = ITEM_STATE_ACTIVE;
-        item->step = ITEM_STEP_SETUP;
+        Item_StartActiveWithPriority(item, 2);
     case ITEM_STATE_ACTIVE:
         StarItem_FlightAndLockOnTick(item, work);
         break;
     case ITEM_STATE_REACT:
         switch (item->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             StarItem_BoundToVictimTick(item, work);
             break;
-        case 1:
+        case ITEM_REACT_BLOCKED:
             StarItem_FallRecoveryTick(item, work);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             StarItem_TetherToKart(item, work);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             StarItem_FallRecoveryTick(item, work);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             StarItem_OrbitBack(item, work);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             StarItem_SpinDownTick(item, work);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             StarItem_FallRecoveryTick(item, work);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             StarItem_FallRecoveryTick(item, work);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(item);
-        SpriteSlot_Container_Free(item);
+        Item_Dispose(item);
         return;
     }
 
-    Vec3_Add_DestFirst(&item->position, &item->position, &item->velocity);
+    Item_Move(item);
     {
         Vec pos, rot;
-        rot = item->rotation;
-        pos = item->position;
-        SpriteSlot_SetTransform(&item->sprite, &pos, &rot, item->scale);
+        Item_PlaceSprite(item);
     }
     if (work->timers[0] != 0) {
         work->timers[0]--;

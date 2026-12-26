@@ -1,7 +1,7 @@
 --- a/src/game/TextRenderer_Draw.cpp
 +++ b/src/game/TextRenderer_Draw.cpp
-@@ -1082,11 +1082,61 @@ void TexMgr_SetMode(TextManager *text, int mode) {
- 
+@@ -1075,11 +1075,61 @@ void TextManager::SetMode(int mode) {
+     this->mode = mode;
  }
  
 -static inline unsigned short LookupWide(const char *cursor) {
@@ -64,7 +64,7 @@
              glyph = g_glyphTable[i].card;
              break;
          }
-@@ -1109,9 +1159,10 @@ static inline unsigned short LookupNarrow(const char *cursor) {
+@@ -1102,9 +1152,10 @@ static inline unsigned short LookupNarrow(const char *cursor) {
  static inline void DecodeText(TextManager *self, char *cursor) {
      unsigned short *out = self->glyphs;
      int count = 0;

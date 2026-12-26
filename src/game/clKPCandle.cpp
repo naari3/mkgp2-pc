@@ -10,27 +10,17 @@
 #include "game/types/clKPCandle.h"
 
 extern "C" {
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void __assert(char *, int, char *);
 #include "game/Cull_SphereInFrustum.h"
-void Object_SetJObjPositionVec(struct clNormal3D *, Vec3f *);
-void Object_RenderJObjTree(struct clNormal3D *, int);
-void clNormal3D_Exec(struct clNormal3D *);
-void DebugPrintf(const char *, ...);
-HSD_JObj *Archive_GetRootJObj(clNormal3D *);
-void HSD_JObjClearFlagsAll(HSD_JObj *, int);
-void HSD_JObjSetFlagsAll(HSD_JObj *, int);
-void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
-void Object_SetJObjScaleXYZ(clNormal3D *, float, float, float);
+#include "game/clNormal3D.h"
+#include "game/Debug.h"
+#include "sysdolphin/baselib/jobj.h"
 }
 
-static inline void HSD_JObjGetTranslation(HSD_JObj *jobj, Vec3f *out) {
-    if (jobj == 0) {
-        __assert("jobj.h", 0x3E4, "jobj");
-    }
-    out->x = jobj->translate.x;
-    out->y = jobj->translate.y;
-    out->z = jobj->translate.z;
-}
+#include "game/JObjInline.h"
 
 clKPCandle::clKPCandle(HSD_JObj *src) {
     DebugPrintf(" CreateMapEffect : clKPCandle\n");

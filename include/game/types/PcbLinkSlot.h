@@ -2,15 +2,24 @@
 #define GAME_TYPES_PCBLINKSLOT_H
 
 #include "game/types/bitfields.h"
+#include "game/types/PcbConnState.h"
 
 /* A TCP connection of the cabinet link (TCPConn_*, PcbConn.cpp; the C++
  * destructor there sees it as class PcbConn). 0x60 bytes: PCBComm_Init
  * allocates one per peer and direction. */
+/* TCPConn::mode: the connecting side only sends (TCPConn_PollSend and the
+ * send queue), the listening side, made from an accepted socket, only
+ * receives (TCPConn_PollRecv, TCPConn_ConsumeRxMessage). */
+enum TCPConnMode {
+    TCPCONN_SEND = 0,
+    TCPCONN_RECV = 1
+};
+
 typedef struct TCPConn {
     /* 0x00 */ int socket;
     /* 0x04 */ int retry;        /* failed closesocket calls */
-    /* 0x08 */ int mode;         /* 1: listening side, else connecting */
-    /* 0x0C */ int state;        /* 0: closed, 1: resetting, 2: idle, 6: established (PCBCheck_ProcessLinks), 10: closed for good, 11: disabled */
+    /* 0x08 */ int mode;         /* TCPConnMode */
+    /* 0x0C */ int state;        /* PcbConnState */
     /* 0x10 */ int countdown;
     /* 0x14 */ int channel;      /* peer PCB id */
     /* 0x18 */ int connectPhase;
@@ -137,6 +146,7 @@ extern "C" {
 #endif
 extern PcbLinkSlot g_pcbLinkSlots[4]; /* one per cabinet, PCBCheck.c */
 PcbLinkSlot *PcbSlot_GetByIndex(int index);
+PcbSyncSnapshot *SyncSlot_GetRecv(void);
 #ifdef __cplusplus
 }
 #endif

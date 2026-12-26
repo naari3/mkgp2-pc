@@ -16,12 +16,11 @@
 struct ChoicePanel;
 
 extern "C" {
-extern InputState *g_pInputState;
-extern clTimerDisp *g_flowCardFader;
+#include "game/MenuInput.h"
+#include "game/clFlowItem.h"
 #include "game/UISeHelpers.h"
 extern const char *g_noCardWarningText[][3];
 #include "game/BootDispatcher.h"
-void clTimerDisp_SetTime(clTimerDisp *wnd, float t);
 void CreditHud_SetActiveSlot(int mode);
 
 void SpritePairOwner_dtor(SpritePairOwner *p, int flag);
@@ -39,7 +38,26 @@ static inline clTimerDisp *ItemMsg_Get() {
 }
 
 struct clMnCardT01 : clMnCardT0Interface {
-    int kind;
+    /* Buy a card: yes writes a new one (card_save_trigger(0)). */
+    enum State {
+        STATE_CLOSED = -1, /* finished, or given up on a link / device error */
+        STATE_OPEN,
+        STATE_FADE_IN,
+        STATE_MAIN,        /* the yes / no choice (Select) */
+        STATE_CHOOSE_YES,  /* move the choice to yes (cursor 0), then resumeState */
+        STATE_CHOOSE_NO,   /* move it to no (cursor 1); a time-out goes this way */
+        STATE_WAIT_PROMPT, /* the coin prompt is up */
+        STATE_SAVE,        /* write the new card */
+        STATE_FINISH,
+        STATE_DONE
+    };
+    /* subState while saving (STATE_SAVE). */
+    enum SaveStep {
+        SAVE_WRITE = 1,    /* write the card */
+        SAVE_SHOW_ITEM,    /* the item message, until a press or the fade */
+        SAVE_WAIT_POPUP
+    };
+    int resumeState;
     unsigned char creditOnly; char pad2D[3];
     int retries;
     TextManager *texts;
@@ -50,13 +68,13 @@ struct clMnCardT01 : clMnCardT0Interface {
     ChoicePanel *detail;
     std::auto_ptr<FlowPanel> window;
     CoinPromptHolder prompt;
-    clMnCardT01(int);
+    clMnCardT01(int id);
     virtual ~clMnCardT01();
     virtual void Finish();
     virtual void Update();
     virtual void Draw();
-    void FadeIn();
-    void FadeOut();
+    void ChooseNo();
+    void ChooseYes();
     void Select();
 };
 #endif

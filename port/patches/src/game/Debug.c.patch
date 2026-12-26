@@ -1,7 +1,7 @@
 --- a/src/game/Debug.c
 +++ b/src/game/Debug.c
-@@ -9,10 +9,22 @@ extern int vsprintf(char *, const char *, va_list);
- extern BackupData g_backupData;
+@@ -9,10 +9,22 @@ extern int vsprintf(char *, const char *, va_list); /* MSL_C/printf.h needs MSL'
+ #include "game/types/BackupData.h"
  
  
 +/* port: the retail build emptied these two (port/platform/debug/debug.c) */

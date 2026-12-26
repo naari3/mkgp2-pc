@@ -9,10 +9,10 @@ extern "C" {
 extern int g_gameMode, g_countdownPhase;
 extern float g_recDigitOffsets[3][10][2];
 #include "game/types/DigitPosition.h"
-extern DigitPosition g_recDigitPanelPositions[2][10];
+extern RecPanelPositions g_recDigitPanelPositions[2];
 #include "game/types/DigitMap.h"
 extern const DigitMap g_raceDigitMap;
-unsigned char PreloadResource(int);
+unsigned char PreloadResource(int id);
 int SpriteHandle_CreateDefault(ResCtrl *, int);
 void SpriteHandle_Destroy(int);
 void SpriteHandle_SetActiveFlag(int, int);
@@ -25,6 +25,18 @@ unsigned char IsRaceStarted();
 int RecTime_GetDigit(int, float);
 }
 struct DigitPanel {
+    /* state: the race HUD panel's steps (the same in clRecDisp, DigitPanel,
+     * clTimDisp and clLapDisp) */
+    enum State {
+        STATE_WAIT = -1,       /* until the countdown reaches 3 */
+        STATE_SLIDE_IN = 0,
+        STATE_READY = 1,       /* until the countdown reaches 1 */
+        STATE_POP_GROW = 2,    /* scales to 1.2 */
+        STATE_POP_SHRINK = 3,  /* and back to 1.0 */
+        STATE_SHOWN = 4,
+        STATE_SLIDE_OUT = 5,   /* Start's delay ran out */
+        STATE_HIDDEN = 6
+    };
     int layer;
     int sprites[10];
     int state;

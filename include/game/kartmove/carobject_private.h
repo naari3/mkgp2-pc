@@ -4,14 +4,6 @@
 #include "game/KartMovement.h"
 #include "game/types/KartParamSet.h"
 
-/* A Vec3 with an out-of-line constructor and destructor. Deriving from Vec3
- * (rather than declaring x, y, z itself) keeps a copy of the kart a word copy
- * (docs/thread_tips.md, KartMovement's implicit copy). */
-struct CarTrivial : Vec3 {
-    CarTrivial();
-    ~CarTrivial();
-};
-
 #include "game/types/Matrix44.h"
 
 #include "game/types/Vec3c.h"
@@ -66,13 +58,13 @@ struct MovementInit {
     float wheelValues[4];
     Vec3c supportPoint, liftVelocity, supportNormal;
     unsigned char jumping, airborne, landed, pad2bf;
-    int field2c0, flagsL, flagsR, pad2cc, pad2d0;
+    int field2c0, terrainL, terrainR, pad2cc, pad2d0;
     float maxFallSpeed, speedScale;
     unsigned char yawThresholdExceeded, pad2dd[3];
     float coinBonus, boostSpeed, boostAccel, boostGrip, mueScale, spdScale, gripScale;
-    unsigned char field2fc, field2fd, atTargetSpeed, pad2ff;
+    unsigned char jumpBoost, field2fd, atTargetSpeed, pad2ff;
     float scale;
-    Vec3c v304, positionOffset;
+    Vec3c wallPoint, positionOffset;
     int pad31c;
     void *audioChannel;
     MovementInit(void *, unsigned char *, void *, float, float, float);

@@ -1,23 +1,66 @@
 #include "game/miyazakishare/DListUtil.h"
+#include "game/JObjTree.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/ObjViewS22_private.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/clPCGrass.h"
 #include "game/clNormal3D.h"
 extern "C" {
-extern int g_courseVariantIdx, g_longRoundFlag;
+#include "game/clGame.h"
 #include "game/MemoryManager_Alloc.h"
 }
-/* Float_Abs (0x8018D638) follows the ctor in .text: -inline deferred emits
- * the functions in reverse source order, so it comes first here. The unit
- * is built with -inline noauto, so Update calls it. */
-extern "C" float Float_Abs(float x) {
-    if (x < 0.0f) {
-        return -x;
-    }
-    return x;
-}
+/* The functions stand in address order. Float_Abs is defined after Update, so
+ * Update calls it. */
+extern "C" float Float_Abs(float x);
 static const char *grassFiles[5] = {"PCA_grass_a.dat","PCA_grass_b.dat","PCA_grass_c.dat","PCA_grass_d.dat","PCA_grass_e.dat"};
+extern "C" void __assert(char *, int, char *);
+#include "sysdolphin/baselib/jobj.h"
+#include "game/JObjInline.h"
+void clPCGrass::Draw() {
+    int i;
+
+    if (models == 0 || count == 0) {
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        if (models[i] != 0) {
+            Object_RenderJObjTree(models[i], 7);
+        }
+    }
+}
+
+
+void clPCGrass::Update() {
+    float a, odd, even;
+    int i, n;
+    HSD_JObj *j, *root;
+    if (models == 0 || count == 0) return;
+    angle += 1.0f;
+    a=angle;
+    if (a >= 60.0f) angle = a - 60.0f;
+    odd = 0.3f * Float_Abs(LUT_Sin12Bit(3.0f * angle)) + 1.0f;
+    even = 0.3f * Float_Abs(LUT_CosineDeg(3.0f * angle)) + 1.0f;
+    for (i=0; i<count; i++) {
+        if (models[i]) {
+            n=0;
+            root=Archive_GetRootJObj(models[i]);
+            for (j=JObjChild(root); j; j=JObjNext(j)) {
+                if (n & 1) HSD_JObjSetScaleY(j, odd);
+                else HSD_JObjSetScaleY(j, even);
+                n++;
+            }
+        }
+    }
+}
+
+clPCGrass::~clPCGrass() {
+    int i;
+    if (count > 0) {
+        for (i=0; i<count; i++) delete models[i];
+        MemoryManager_Free(models);
+    }
+}
+
 clPCGrass::clPCGrass() {
     int mask=0;
     int i, n;
@@ -44,64 +87,9 @@ clPCGrass::clPCGrass() {
         }
     }
 }
-clPCGrass::~clPCGrass() {
-    int i;
-    if (count > 0) {
-        for (i=0; i<count; i++) delete models[i];
-        MemoryManager_Free(models);
+extern "C" float Float_Abs(float x) {
+    if (x < 0.0f) {
+        return -x;
     }
-}
-extern "C" void __assert(char *, int, char *);
-extern "C" void HSD_JObjSetMtxDirtySub(HSD_JObj *);
-static inline unsigned char IsDirty(HSD_JObj *j) {
-    unsigned int flags;
-    unsigned char dirty;
-    if (!j) __assert("jobj.h", 0x25d, "jobj");
-    flags = j->flags;
-    dirty = 0;
-    if (!(flags & 0x800000) && (flags & 0x40)) dirty = 1;
-    return dirty;
-}
-static inline void SetScaleY(HSD_JObj *j, float y) {
-    if (!j) __assert("jobj.h", 0x333, "jobj");
-    j->scale.y = y;
-    if (!(j->flags & 0x2000000)) {
-        if (j && !IsDirty(j)) HSD_JObjSetMtxDirtySub(j);
-    }
-}
-static inline HSD_JObj *Child(HSD_JObj *j) { if (j == 0) return 0; return j->child; }
-static inline HSD_JObj *Next(HSD_JObj *j) { if (j == 0) return 0; return j->next; }
-void clPCGrass::Update() {
-    float a, odd, even;
-    int i, n;
-    HSD_JObj *j, *root;
-    if (models == 0 || count == 0) return;
-    angle += 1.0f;
-    a=angle;
-    if (a >= 60.0f) angle = a - 60.0f;
-    odd = 0.3f * Float_Abs(LUT_Sin12Bit(3.0f * angle)) + 1.0f;
-    even = 0.3f * Float_Abs(LUT_CosineDeg(3.0f * angle)) + 1.0f;
-    for (i=0; i<count; i++) {
-        if (models[i]) {
-            n=0;
-            root=Archive_GetRootJObj(models[i]);
-            for (j=Child(root); j; j=Next(j)) {
-                if (n & 1) SetScaleY(j, odd);
-                else SetScaleY(j, even);
-                n++;
-            }
-        }
-    }
-}
-void clPCGrass::Draw() {
-    int i;
-
-    if (models == 0 || count == 0) {
-        return;
-    }
-    for (i = 0; i < count; i++) {
-        if (models[i] != 0) {
-            Object_RenderJObjTree(models[i], 7);
-        }
-    }
+    return x;
 }

@@ -1,47 +1,9 @@
-extern struct Sci2Card *Sci2Card_Singleton_Get(void);
+#include "game/Sci2Card.h"
 #include "game/Sci2Card_Status.h"
 
 #include "game/Sci2CardRW.h"
 
-/* Map the card's failure status to an error code (0 = not determined). */
-static inline void Sci2Card_SetFailCode(void)
-{
-    struct Sci2Card *card = Sci2Card_Singleton_Get();
-    unsigned char status1;
-    unsigned char status2;
-    unsigned char status3;
-
-    g_cardPrintErrorCode = 0;
-    if (Sci2Card_IsStatus3Five(card) == 1) {
-        g_cardPrintErrorCode = 2;
-    }
-    if (Sci2Card_IsRetryExhausted(card) == 1) {
-        g_cardPrintErrorCode = 101;
-    }
-    if (Sci2Card_IsStatus2Two(card) == 1) {
-        g_cardPrintErrorCode = 102;
-    }
-    if (Sci2Card_IsStatus2One(card) == 1) {
-        g_cardPrintErrorCode = 103;
-    }
-    if (Sci2Card_IsStatus2Three(card) == 1) {
-        g_cardPrintErrorCode = 104;
-    }
-    if (Sci2Card_IsStatus2Five(card) == 1) {
-        g_cardPrintErrorCode = 105;
-    }
-    if (Sci2Card_IsStatus2A(card) == 1) {
-        g_cardPrintErrorCode = 106;
-    }
-    if (g_cardPrintErrorCode == 0) {
-        Sci2Card_GetResponseStatus(card, &status1, &status2, &status3);
-        if (status3 == 50) {
-            g_cardPrintErrorCode = 100;
-        } else {
-            g_cardPrintErrorCode = 1;
-        }
-    }
-}
+#include "game/Sci2CardFailCode.h"
 
 /* 0x80092948: wait for the ping reply; on success note whether a card is
  * inserted, otherwise record a failure code. */
@@ -52,16 +14,16 @@ unsigned char Sci2Card_WaitPingStatus(void)
     if (!Sci2Card_IsIdleOrExhausted(card)) {
         return 0;
     }
-    if (Sci2Card_IsStatusOkNonTerm(card) == 1) {
-        g_cardPrintErrorCode = 1;
-        g_cardUnpackStatus = 0;
-        if (Sci2Card_IsStatus1Zero(card) == 1) {
+    if (Sci2Card_IsReplyOk(card) == 1) {
+        g_cardPrintErrorCode = CARDRW_OK;
+        g_cardUnpackStatus = CARDREAD_NONE;
+        if (Sci2Card_IsNoCard(card) == 1) {
             g_cardInReader = 0;
-        } else if (Sci2Card_IsStatus1OneTwoThree(card) == 1) {
+        } else if (Sci2Card_IsCardInside(card) == 1) {
             g_cardInReader = 1;
         }
         g_cardCmdBusy = 0;
-        g_cardPrintErrorCode = 1;
+        g_cardPrintErrorCode = CARDRW_OK;
         g_cardReceiptRetry = 0;
         return 1;
     }

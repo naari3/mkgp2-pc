@@ -1,3 +1,4 @@
+#include "game/ItemEffectState.h"
 #include "game/KartMovement.h"
 #include "game/KartItem.h"
 #include "game/ItemEffectBusPrivate.h"
@@ -14,9 +15,7 @@
  * (the compiler writes them in the order the function names them). */
 
 extern "C" {
-float Vec3_Magnitude(Vec3 *);
-void Vec3_Normalize(Vec3 *, Vec3 *);
-float Vec3_Dot(Vec3 *, Vec3 *);
+#include "game/PathCursor.h"
 #include "game/clGame.h"
 }
 

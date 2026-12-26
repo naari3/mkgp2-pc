@@ -39,7 +39,19 @@ static inline void DrawPrimarySprite(ItemAliasSprite *self) {
  * body or only the alias half in an inline taking the receiver, and the
  * primary draw as a member of another type reached by a cast. The receiver
  * needs to be a value made after the two locals, as the range helper's
- * `last` is. */
+ * `last` is.
+ * 12-25 (fable thread): 1200 more forms (types and double assignments of
+ * colour, show and the final flag, constant pointer and reference
+ * receivers): 92 lines, the same three registers.
+ * 12-25 (lane 3): one more call level for the colour (a helper taking the
+ * handle and the colour, or the sprite), the primary draw nested one level
+ * deeper, a `T *const` receiver, bool/int/unsigned char show and three
+ * spellings of the final flag (432 forms): 86 lines at best.
+ * 12-25 17:30Z (lane 3, colouring trace): the receiver has to be a
+ * temporary of an inline that copy propagation cannot fold into `this`
+ * (here the loop's `last`). A getter or a helper returning its argument,
+ * with or without a local, is folded (92 lines); `p = 0; if (s) p = s;`
+ * gives the target's registers but keeps the test (14 lines). */
 static inline ItemAliasSprite *DrawPrimarySprites(ItemAliasSprite *sprites, int count) {
     ItemAliasSprite *last = 0;
     while (count-- > 0) {
@@ -149,7 +161,6 @@ int GetCourseSectionType(int idx) {
 
 #include "game/types/PlayerData.h"
 /* Find a table row by the player-resolved ID. The special ID 0x24 has no row. */
-extern PlayerData g_playerData;
 #include "game/PlayerData.h"
 
 int ItemUnlockGrid_FindRow(int id)
@@ -199,7 +210,6 @@ unsigned char ItemUnlock_Contains(int id)
 #include "game/types/ItemDescriptor.h"
 #include "game/BootDispatcher.h"
 
-extern unsigned int g_itemIdToIndexTable[0x148];
 /* Two entry points to ItemRes_LookupDatPathByKey: the item resource .dat
  * path for a key. */
 extern const char *ItemRes_LookupDatPathByKey(int key);

@@ -1,7 +1,7 @@
 --- a/src/game/BootDispatcher.cpp
 +++ b/src/game/BootDispatcher.cpp
-@@ -96,6 +96,10 @@ unsigned char BootPCBCheck_Poll();
- int BootNotice_CheckEnterCondition();
+@@ -86,6 +86,10 @@ unsigned char BootPCBCheck_Poll(void);
+ #include "game/PCBCheck.h"
  #include "game/DisplayContext.h"
  extern void (*g_dvdLoadCallback)();
 +#ifndef __MWERKS__
@@ -9,9 +9,9 @@
 +int mkgp2pc_boot_skip(void);
 +#endif
  
- extern BackupData g_backupData;
  
-@@ -584,6 +588,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+ /* The file's zero data, in address order (.bss 0x804FE060, .sbss 0x806D0F88). */
+@@ -564,6 +568,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          DebugPrintf("no device check\n");
      } else g_bootDeviceCheck=1;
      SpriteHandle_InitSystem();
@@ -23,7 +23,7 @@
      if (g_bootDeviceCheck==1) {
          unsigned char card=1, other=1;
          if (!g_serviceEnable || g_serviceValue==1) card=0;
-@@ -629,6 +638,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -609,6 +618,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          if (ServiceButton_Handler()==1) Game_Shutdown();
      }
      BootNotice_CheckEnterCondition();
@@ -36,7 +36,7 @@
      if (!g_backupData.debugDisplay) {
          SetSyncTarget(55);
          BootNotice notice;
-@@ -642,6 +657,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -622,6 +637,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
              Frame_UpdatePerFrameState();
          }
      }
@@ -46,7 +46,7 @@
  }
  
  /* Keep this block here: a declaration behind BootDispatcher makes the
-@@ -679,7 +697,16 @@ extern "C" int HeapStats_DumpForTag(const char *tag)
+@@ -658,7 +676,16 @@ extern "C" int HeapStats_DumpForTag(const char *tag)
      MemoryHeap_GetStats(__OSCurrHeap, &total, &used, &count);
      total /= 1024;
      used /= 1024;

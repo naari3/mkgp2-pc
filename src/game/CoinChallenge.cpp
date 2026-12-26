@@ -22,7 +22,7 @@
 #include "game/HudPartMask.h"
 #include "game/singleton.h"
 
-void operator delete(void *p) throw();
+#include "game/types/operator_new.h"
 
 #include "game/types/CoinSpawn.h"
 /* --- owned .data 0x804ECC20..0x804EDA78 (tools/own_data.py) --- */
@@ -268,7 +268,6 @@ extern "C" CoinSpawn *g_coinChallengeCoinSets[3][2] = {
 };
 
 #include "game/types/Vec3.h"
-struct SpriteHandle;
 
 #include "game/types/HsdObj.h"
 
@@ -288,11 +287,9 @@ typedef clInputInterface InputPlayer;
 extern "C" {
 #include "game/types/clDrawManager.h"
 #include "game/types/clScreenEffect.h"
-extern unsigned char g_raceEnded, g_lakituStartAnimDone, g_autoAccelerate;
 extern unsigned char g_coinChallengeBonusPending[8];
 extern float g_raceTimeRemaining;
-extern class clShadow *g_raceCamera;
-extern int g_characterId, g_roundIndex, g_ccClass, g_pcbSlotMode, g_courseObjectLap;
+extern int g_courseObjectLap;
 
 /* Draw */
 #include "game/clDrawManager.h"
@@ -301,52 +298,44 @@ extern int g_characterId, g_roundIndex, g_ccClass, g_pcbSlotMode, g_courseObject
 #include "game/CourseEnvironment.h"
 #include "game/clItemBoxManager.h"
 #include "game/TransitionEffect.h"
-void SpriteHandle_DrawSingleLayer(int);
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 void HSD_StateInvalidate(int);
+#include "game/SpriteHandle.h"
 
 /* Update */
 #include "game/clGame.h"
 #include "game/RaceContext.h"
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
 #include "game/MiniGame.h"
 #include "game/ChallengeGoalCamera.h"
 #include "game/LakituStart.h"
-void SpriteLayer_SetResource(void *, int);
 #include "game/SpriteGroupCreate.h"
-#ifdef __MWERKS__
-void VfxSlotMgr_Update(Vec3, Vec3);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void VfxSlotMgr_Update(Vec3 *, Vec3 *);
-static inline void VfxSlotMgr_Update_ByValue(Vec3 a0, Vec3 a1) { VfxSlotMgr_Update(&a0, &a1); }
+static inline void VfxSlotMgr_Update_ByValue(Vec3 position, Vec3 target) { VfxSlotMgr_Update(&position, &target); }
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
-#endif
-void SpriteHandle_SetPos(void *, float, float);
-void SpriteHandle_RecomputeCull(void *);
 #include "game/CoinMilage.h"
 #include "game/CObjLineBuffer.h"
 
 /* destructor */
 #include "game/BootDispatcher.h"
-void SpriteHandle_Destroy(SpriteHandle *h);
 #include "game/CoinSystem.h"
 #include "game/DrawEffectPoolFns.h"
 #include "game/ClRomTable_PurgeAll.h"
 #include "game/SceneDrawList.h"
-void SpriteHandle_ResetAll(void);
 #include "game/clRom.h"
 
 /* constructor */
-void SoundChannels_ClearAll(); void ItemObjectManager_Init();
-void CourseObjectManager_Init(); void SetReverseRoundFlag(int on);
-void* GetCourseDataPtr(); HSD_LObj* HSD_LObjLoadDesc(void*);
-int GetStartPosition(int,float*,float*,float*); float GetCourseStartYaw();
+void SoundChannels_ClearAll();
+#include "game/ItemObjectManager.h"
+#include "game/DrawEffectPoolFns.h"
+#include "game/clGameMain.h"
+#include "sysdolphin/baselib/lobj.h"
 struct CICar;
-int MiniGame_GetTimerValue(); void PreloadEffectResources(int);
+#include "game/PreloadEffectResources.h"
 
-void CourseObjects_Activate();
+#include "game/CoinSystem.h"
 }
 
 /* Construction views: the kart and the scene are built in place by their
@@ -363,7 +352,7 @@ struct CICar {
 
 /* Coin counter sprites: [4] tens digit, [5] ones digit. */
 struct CoinIcons {
-    SpriteHandle *icons[9];
+    int icons[9];
     unsigned char exiting;
     float slide;
     CoinIcons(int goal);
@@ -389,11 +378,8 @@ extern const float g_coinChallengeHudPos[18] = {
 #include "game/FlowScene.h"
 #include "game/KartItem.h"
 #include "game/StrPcbDevice.h"
-#include "game/ItemObjectManager.h"
+#include "game/singleton/ScreenEffect.h"
 extern "C" {
-unsigned char PreloadResource(int res);
-int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
-void ResCtrl_Clear(ResCtrl *ctrl);
 }
 
 /* Last in .text (0x802151C8), so first under -inline deferred. */
@@ -404,43 +390,43 @@ CoinIcons::CoinIcons(int n) {
     ResCtrl rc;
     rc.resId = 0x14B9;
     rc.Show(g_coinChallengeHudPos[0], g_coinChallengeHudPos[1], 1.0f);
-    icons[0] = (SpriteHandle *)SpriteHandle_CreateDefault(&rc, 0);
+    icons[0] = SpriteHandle_CreateDefault(&rc, 0);
     ResCtrl_Clear(&rc);
     rc.resId = 0x14C6;
     rc.Show(g_coinChallengeHudPos[2], g_coinChallengeHudPos[3], 1.0f);
-    icons[1] = (SpriteHandle *)SpriteHandle_CreateDefault(&rc, 0);
+    icons[1] = SpriteHandle_CreateDefault(&rc, 0);
     ResCtrl_Clear(&rc);
     rc.resId = 0x14C8;
     rc.Show(g_coinChallengeHudPos[4], g_coinChallengeHudPos[5], 1.0f);
-    icons[2] = (SpriteHandle *)SpriteHandle_CreateDefault(&rc, 0);
+    icons[2] = SpriteHandle_CreateDefault(&rc, 0);
     ResCtrl_Clear(&rc);
     rc.resId = 0x14C5;
     rc.Show(g_coinChallengeHudPos[6], g_coinChallengeHudPos[7], 1.0f);
-    icons[3] = (SpriteHandle *)SpriteHandle_CreateDefault(&rc, 0);
+    icons[3] = SpriteHandle_CreateDefault(&rc, 0);
     ResCtrl_Clear(&rc);
     rc.resId = 0x14BA;
     rc.Show(g_coinChallengeHudPos[8], g_coinChallengeHudPos[9], 1.0f);
-    icons[4] = (SpriteHandle *)SpriteHandle_CreateDefault(&rc, 0);
+    icons[4] = SpriteHandle_CreateDefault(&rc, 0);
     ResCtrl_Clear(&rc);
     rc.resId = 0x14BA;
     rc.Show(g_coinChallengeHudPos[10], g_coinChallengeHudPos[11], 1.0f);
-    icons[5] = (SpriteHandle *)SpriteHandle_CreateDefault(&rc, 0);
+    icons[5] = SpriteHandle_CreateDefault(&rc, 0);
     ResCtrl_Clear(&rc);
     rc.resId = 0x14C4;
     float s = 0.8f;
     rc.Show(g_coinChallengeHudPos[12], g_coinChallengeHudPos[13], 1.0f);
     rc.SetScale(s);
-    icons[6] = (SpriteHandle *)SpriteHandle_CreateDefault(&rc, 0);
+    icons[6] = SpriteHandle_CreateDefault(&rc, 0);
     ResCtrl_Clear(&rc);
     rc.resId = n / 10 + 0x14BA;
     rc.Show(g_coinChallengeHudPos[14], g_coinChallengeHudPos[15], 1.0f);
     rc.SetScale(0.6f);
-    icons[7] = (SpriteHandle *)SpriteHandle_CreateDefault(&rc, 0);
+    icons[7] = SpriteHandle_CreateDefault(&rc, 0);
     ResCtrl_Clear(&rc);
     rc.resId = n % 10 + 0x14BA;
     rc.Show(g_coinChallengeHudPos[16], g_coinChallengeHudPos[17], 1.0f);
     rc.SetScale(0.6f);
-    icons[8] = (SpriteHandle *)SpriteHandle_CreateDefault(&rc, 0);
+    icons[8] = SpriteHandle_CreateDefault(&rc, 0);
     exiting = 0;
     slide = 0.0f;
 }
@@ -458,16 +444,15 @@ static inline clItemBoxManager *PresentOrNull(clItemBoxManager *p) {
     return p;
 }
 
+#include "game/RaceGameSetup.h"
+
 /* -inline deferred: functions are emitted in reverse source order. */
 clCGameYI::clCGameYI() {
-    DrawManager_GetOrCreate(); SetResourceLoadingFlag(0); DMAChannelManager_Init();
-    TransitionEffect_GetOrCreate(); SoundChannels_ClearAll(); ItemObjectManager_Init();
-    CourseObjectManager_Init(); SetReverseRoundFlag(0);
+    RaceGame_InitManagers(); SetReverseRoundFlag(0);
     env=new CourseEnvironment;
     lights=HSD_LObjLoadDesc(GetCourseDataPtr());
     shadow=new clShadow(1000.0f, 0.1f, 256, 256, lights);
-    SetActiveCamera(0,shadow); g_raceCamera=shadow; ProcessSystemTick(0);
-    RankingTable_Init(GetRaceContextPtr()); g_pcbSlotMode=0; clItemBoxManager_GetOrCreate(0);
+    RaceGame_StartWithCamera(&shadow);
     float x,z; GetStartPosition(0,&x,0,&z);
     car=(clCarObject*)new CICar(&x,&z); car->coinSePending=0; car->coinBonusEnabled=0;
     {KartDriver*r=car->GetDriver(); r->effectsEnabled=1;}
@@ -479,8 +464,8 @@ clCGameYI::clCGameYI() {
     Scene3D_GetCameraPos(scene,&projectionX,&projectionZ);
     projectionX+=10.0f; Scene3D_SetupProjection(scene,projectionX,projectionZ);
     hud=new HudManager(0);
-    hud->RegisterOverlay(6, 0); hud->RegisterOverlay(17, 0);
-    hud->RegisterOverlay(18, 0); hud->RegisterOverlay(14, 0);
+    hud->RegisterOverlay(HUD_TIMER, 0); hud->RegisterOverlay(HUD_UNUSED_17, 0);
+    hud->RegisterOverlay(HUD_UNUSED_18, 0); hud->RegisterOverlay(HUD_UNUSED_14, 0);
     g_lakituStartAnimDone=0; SetCourseScene3D(scene); g_raceEnded=0;
     g_courseObjectLap=1; active=0; won=0; endDelay=0; resultFrames=0;
     g_raceTimeRemaining=(float)MiniGame_GetTimerValue();
@@ -496,6 +481,8 @@ clCGameYI::clCGameYI() {
     if(!g_weatherSystem) g_weatherSystem=new WeatherSystem(1);
     SetResourceLoadingFlag(1);
 }
+
+#include "game/RaceGameTeardown.h"
 
 clCGameYI::~clCGameYI() {
     if (g_weatherSystem != 0) {
@@ -519,24 +506,13 @@ clCGameYI::~clCGameYI() {
     delete icons;
     delete hud;
     CoinSystem_Shutdown();
-    ItemObjectManager_Reset();
-    VfxSlotMgr_Shutdown();
-    ClRomTable_PurgeAll();
-    RankingTable_Init(GetRaceContextPtr());
-    delete g_itemBoxManager;
-    g_itemBoxManager = 0;
-    SceneDrawList_Reset();
-    delete g_screenEffect;
-    g_screenEffect = 0;
+    RaceGame_ReleaseManagers();
     SetResourceLoadingFlag(0);
     clRom_PurgeAll();
     delete g_drawManager;
     g_drawManager = 0;
 }
 
-static inline clScreenEffect *getTransition() {
-    return SINGLETON_INSTANCE(g_screenEffect);
-}
 
 static inline void SetCoinIcons(CoinIcons *sprites, int shown) {
     if (shown > 99) shown = 99;
@@ -548,10 +524,10 @@ static inline void SetCoinIcons(CoinIcons *sprites, int shown) {
 }
 
 static inline void UpdateCoinIcons(CoinIcons *sprites) {
-    SpriteHandle **cursor;
+    int *cursor;
     int i;
     if (sprites->exiting != 0) {
-        if (sprites->slide >= 1.0f) goto sprites_done;
+        if (sprites->slide >= 1.0f) return;
         float accelerator = 640.0f;
         const float *positions = g_coinChallengeHudPos;
         cursor = sprites->icons;
@@ -560,16 +536,12 @@ static inline void UpdateCoinIcons(CoinIcons *sprites) {
             SpriteHandle_SetPos(*cursor, accelerator * sprites->slide + positions[0], positions[1]);
     }
     {
-        for (i = 0; i < 9; ++i, sprites = (CoinIcons *)((char *)sprites + 4))
-            SpriteHandle_RecomputeCull(sprites->icons[0]);
+        for (i = 0; i < 9; ++i)
+            SpriteHandle_RecomputeCull(sprites->icons[i]);
     }
-sprites_done:
-    return;
 }
 
-static inline bool IsIdleInput(float accelerator, float brake) {
-    return accelerator < 0.1f && brake < 0.1f;
-}
+#include "game/ChallengeInput.h"
 
 int clCGameYI::Update() {
     int before;
@@ -585,7 +557,7 @@ int clCGameYI::Update() {
         else accelerator = 0.8f;
         brake = input->GetBrake();
         bool holding = false;
-        if (IsIdleInput(accelerator, brake) && IsRaceStarted()) holding = true;
+        if (Input_IsIdle(accelerator, brake) && IsRaceStarted()) holding = true;
         if (HandleBrakeInput(holding) == 1) accelerator = 1.0f;
         car->ApplyInput(input->GetSteering(), accelerator, brake, IsRaceStarted());
         car->FrameUpdate(0);
@@ -635,7 +607,7 @@ int clCGameYI::Update() {
     hud->SetKartSpeed(car->GetCurrentSpeed());
     hud->FrameUpdate();
     UpdateCoinIcons(icons);
-    TransitionEffect_Tick(getTransition());
+    TransitionEffect_Tick(ScreenEffect_Get());
     if (g_raceEnded == 1) {
         if (endDelay > 0) --endDelay;
         else {
@@ -652,7 +624,7 @@ int clCGameYI::Update() {
                 }
                 SaveResult(awards, won);
                 icons->exiting = 1;
-                CObj_SetMode(scene, 1);
+                scene->SetMode(1);
                 g_lakituStartAnimDone = 0;
             } else if (hud->ResultOverlayDone()) return TransitionToResult();
             ++resultFrames;
@@ -662,14 +634,14 @@ int clCGameYI::Update() {
     return -2;
 }
 
+#include "game/SceneDrawInline.h"
+
 void clCGameYI::Draw() {
     if (active) {
         if (scene->Ready() == 1) {
             clDrawMan_Buckets_Reset(PresentOrNull(g_drawManager));
             clDrawMan_SetMaxClipZ(PresentOrNull(g_drawManager), 2000.0f);
-            TransparentDraw_SortAndDispatch();
-            scene->DebugFlush();
-            SceneFog_Apply();
+            Scene_DrawTransparentAndFog(&scene);
             car->Render(0);
             Object_RenderJObjIfWithinRange(lakitu);
             env->RenderObjects_Timed();
@@ -681,16 +653,16 @@ void clCGameYI::Draw() {
             clDrawMan_EndFrame_NoOp(PresentOrNull(g_drawManager));
             clDrawMan_Buckets_Dispatch(PresentOrNull(g_drawManager));
             env->RenderSubsystemPass4_Timed();
-            TransitionEffect_RenderPass(PresentOrNull(g_screenEffect), 2);
-            TransitionEffect_RenderPass(PresentOrNull(g_screenEffect), 4);
-            TransitionEffect_RenderPass(PresentOrNull(g_screenEffect), 6);
+            TransitionEffect_RenderPass(PresentOrNull(g_screenEffect), SCREENFX_IRIS);
+            TransitionEffect_RenderPass(PresentOrNull(g_screenEffect), SCREENFX_SHAKE);
+            TransitionEffect_RenderPass(PresentOrNull(g_screenEffect), SCREENFX_ROULETTE);
             hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
             SpriteHandle_DrawSingleLayer(1);
             scene->Render();
         }
         hud->DrawMasked(g_hudPartMask16);
-        ((HudManager *)hud)->DrawAll();
-        TransitionEffect_RenderPass(PresentOrNull(g_screenEffect), 1);
+        hud->DrawAll();
+        TransitionEffect_RenderPass(PresentOrNull(g_screenEffect), SCREENFX_FADE);
         HSD_StateInvalidate(0x7f);
     }
 }

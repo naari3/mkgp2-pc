@@ -12,14 +12,14 @@ int *g_courseBgmSize;          /* .sbss 0x806D10EC: the same pointer again */
 int *g_courseBgm;              /* .sbss 0x806D10E8 */
 RivalWaypoint *g_soundDirPoint;    /* .sbss 0x806D10E4 */
 int g_courseBgmLeadingZeroWords;  /* .sbss: leading empty entries */
-extern PathEntry *PathManager_GetEntrySubStruct(struct PathManager *path, int index);
-extern RivalWaypoint *Path_LookupMaxProgressOffset(struct PathManager *path, int index, int depth);
-extern float (*KartDriver_GetKartRootMtx(struct KartDriver *kart))[4];
+#include "game/PathManager.h"
+#include "game/KartItem.h"
+/* dolphin/mtx.h needs MSL's <stdarg.h>, which is not on the game units' include path */
 extern void PSMTXCopy(float (*src)[4], float (*dst)[4]);
 extern void PSMTXMultVec(float (*mtx)[4], float *src, float *dst);
-extern double atan2(double, double);
+#include "game/types/math_fns.h"
 #include "game/MemoryManager_Alloc.h"
-extern char *GetCourseBgmFilePath(void);
+#include "game/clGame.h"
 #include "game/clRom.h"
 
 /* ASSUMED to be this file's first function: a global render hook without
@@ -53,7 +53,7 @@ float CalcSoundDirection(struct KartDriver *kart, struct PathManager *path, floa
     vec[0] = point->x;
     vec[1] = 0.0f;
     vec[2] = point->z;
-    PSMTXCopy(KartDriver_GetKartRootMtx(kart), mtx);
+    PSMTXCopy((float (*)[4])KartDriver_GetKartRootMtx(kart), mtx);
     vec[0] = -(vec[0] - mtx[0][3]);
     vec[2] = vec[2] - mtx[2][3];
     mtx[0][3] = 0.0f;

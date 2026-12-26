@@ -722,3 +722,21 @@ Same edit on new text: `clFlow.cpp`, `clFlowEntry.cpp`,
 `DrawEffectKartFx.c`, `GabyouItemHeld.cpp`, `voice/RaceVoice.cpp`,
 `EnemyItemTable.c`, `CollisionFile.cpp`, `TaMode_FrameUpdate.cpp`,
 `PathManager.cpp`, `clGame.c`, `clGameBattle.cpp`, `main.c`.
+
+### 2026-12-26: after upstream d8ee4fc57
+
+42 files in `port/patches`.
+
+New: `BoomerangItem.c`. Upstream has `game/ItemFinish.h`,
+`game/ItemStateInline.h`, `game/ItemHitInline.h` and
+`game/ItemSpriteInline.h` inside the `#ifdef __MWERKS__` that was written
+for `game/DrawEffectCallbacks.h` alone; the patch includes them for the host
+as well. **Belongs upstream**: moving the four lines below the `#endif` is
+the same program under MWCC, and the patch goes away with it.
+
+Same edit on new text (19 patches did not apply; `patch_retarget.py` merged
+16): `clFlowEntry.cpp` (`this->next = FLOW_CARD`), `clGameBattle.cpp` (the
+prototypes above the port's are `game/AIItemSlot.h` now),
+`voice/RaceVoice.cpp` (the functions are in the opposite order and the rank
+lookup is the real `RaceVoice_FindEntryByPlayer`; the port's "nobody" entry
+sits behind its prototype).

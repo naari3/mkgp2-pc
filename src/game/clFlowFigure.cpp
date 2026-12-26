@@ -17,28 +17,26 @@ extern "C" { int g_figurePeerAnimIds[5] = {6936, 6937, 6938, 6939, 7874}; }
 #include "game/types/clFlowFigure.h"
 
 extern "C" {
-extern InputState *g_pInputState;
-extern int g_figurePeerAnimIds[];
 #include "game/PCBCheck.h"
 #include "game/CreditMgr.h"
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
+#include "game/MenuInput.h"
+#include "game/MenuInputEnable.h"
 }
 
 extern "C" {
 
 
 extern int AttractJoin_Poll(void *self);
-extern int g_figurePeerAnimIds[];
 
 
 
 }
 
-static inline InputState *input_state() { return SINGLETON_INSTANCE(g_pInputState); }
 
 clFlowFigure::clFlowFigure() {
-    SetSyncTarget(6);
+    SetSyncTarget(FLOW_FIGURE);
     SetLocalPcbRole(0);
     PreloadResource(0x1B4C);
     PreloadResource(0x1E86);
@@ -57,20 +55,14 @@ clFlowFigure::clFlowFigure() {
     SetRumbleOutput(0, 1);
     SetRumbleOutput(1, 1);
     Sprite_SetAnimParam(sprites[1], 0x1B18, g_figurePeerAnimIds[peerCount]);
-    if (input_state()) {
-        InputState *input = input_state();
-        input->enabled = 1;
-        input->held = 0;
-        input->edge = 0;
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(1);
     }
 }
 
 clFlowFigure::~clFlowFigure() {
-        if (input_state()) {
-            InputState *input = input_state();
-            input->enabled = 0;
-            input->held = 0;
-            input->edge = 0;
+        if (MenuInput_Get()) {
+            MenuInput_SetEnabled(0);
         }
         SetRumbleOutput(0, 0);
         SetRumbleOutput(1, 0);
@@ -97,14 +89,14 @@ int clFlowFigure::Update() {
         PlaySoundDSP(0x271);
     }
     if (sprites[0] != 0) {
-        Sprite_AdvanceAnim(sprites[0], 0.0165f);
+        sprites[0]->AdvanceAnim(0.0165f);
     }
-    if (sprites[3] != 0 && Sprite_AdvanceAnim(sprites[3], 0.0165f) == 0) {
+    if (sprites[3] != 0 && sprites[3]->AdvanceAnim(0.0165f) == 0) {
         Sprite_Destroy(sprites[3], 1);
         sprites[3] = 0;
     }
     if (sprites[4] != 0) {
-        Sprite_AdvanceAnim(sprites[4], 0.0165f);
+        sprites[4]->AdvanceAnim(0.0165f);
     }
     peers = CountPeersWithRole(1);
     if (peerCount != peers) {
@@ -116,17 +108,17 @@ int clFlowFigure::Update() {
     syncValue = PcbSyncTable_GetMyValue();
     FlowTimer_Set(syncValue);
     if (syncValue < 6.0f && sprites[2] != 0) {
-        Sprite_SetAnimTime(sprites[2], 6.0f - syncValue);
+        sprites[2]->SetAnimTime(6.0f - syncValue);
     }
     return AttractJoin_Poll(this);
 }
 
 void clFlowFigure::Draw() {
     if (sprites[0] != 0) {
-        SpriteAnim_Draw(sprites[0]);
+        sprites[0]->Draw();
     }
     if (sprites[3] != 0) {
-        SpriteAnim_Draw(sprites[3]);
+        sprites[3]->Draw();
     } else {
         SprSlot_Create(0x1E86, 4, 0, 0, 0);
         SprSlot_SetPos(320.0f, 223.0f);
@@ -138,18 +130,16 @@ void clFlowFigure::Draw() {
             SprSlot_Create(0x1597, 4, 0, 0, 0);
         SprSlot_SetPos(160.0f, 403.0f);
         SprSlot_Commit();
-            SpriteAnim_Draw(sprites[4]);
+            sprites[4]->Draw();
         }
     }
     if (sprites[1] != 0) {
-        SpriteAnim_Draw(sprites[1]);
+        sprites[1]->Draw();
     }
     if (syncValue < 6.0f && sprites[2] != 0) {
-        SpriteAnim_Draw(sprites[2]);
+        sprites[2]->Draw();
     }
 }
-#ifdef __MWERKS__
-#endif
 
 /* ---- AttractJoinInput (first in .text: -inline deferred emits in reverse order) ---- */
 #include "game/FlowScene.h"
@@ -162,9 +152,7 @@ struct AttractJoinState {
     int next;
 };
 extern "C" {
-extern unsigned int g_pcbCreditChanged;
-void PlayStats_IncPlayCount();
-void PlayStats_BeginPlaySession();
+#include "game/PlayStats.h"
 int AttractJoin_Poll(void *figure) {
     AttractJoinState *self = (AttractJoinState *)figure;
     if (self->next != -1) return self->next;
@@ -172,12 +160,12 @@ int AttractJoin_Poll(void *figure) {
     if (player->IsHeld(0x400)) SetRumbleMode(1, 1, 1);
     unsigned char pressed = 0;
     if (self->inputDelay != 0) self->inputDelay--;
-    else if (GetInput()->held == 1) pressed = 1;
+    else if (MenuInput_Get()->held == 1) pressed = 1;
     if (g_noCreditAtTitle == 0) {
         if (self->coins != (float)CreditMgr_GetCoinCount(0, -1)) pressed = 1;
     }
     if (self->brightness <= 0.0f || CountPeersWithRole(1) == 0) {
-        self->next = 2;
+        self->next = FLOW_TITLE;
     } else if (pressed) {
         unsigned char confirmed = 0;
         if (CreditMgr_AcceptorIsAbsent()) {
@@ -190,11 +178,11 @@ int AttractJoin_Poll(void *figure) {
             if (self->brightness <= 0.5f || player->GetHeld(0x400) != 0) {
                 g_gameMode = GAMEMODE_GP;
                 SetTimerModeEnabled(0);
-                self->next = 9;
+                self->next = FLOW_CARD;
             } else {
                 g_pcbCreditChanged = 1;
                 SetLocalPcbRole(1);
-                self->next = 7;
+                self->next = FLOW_ENTRY;
             }
             SetSyncTarget(self->next);
         } else {
@@ -207,5 +195,3 @@ int AttractJoin_Poll(void *figure) {
     return self->next;
 }
 }
-#ifdef __MWERKS__
-#endif

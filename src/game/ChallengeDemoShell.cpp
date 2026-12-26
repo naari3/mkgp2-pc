@@ -4,6 +4,8 @@
  * frames listed in sShellHitFrames.
  */
 #include "game/DemoKartScene.h"
+#include "game/DrawManagerFrame.h"
+#include "game/MtxTranslationInline.h"
 #include "game/types/KartDriver.h"
 #include "game/types/clCGameDemo.h"
 
@@ -11,9 +13,8 @@ extern "C" {
 
 const char *g_challengeDemoDKFile = "challenge_demo_DK.dat";
 const char *g_challengeDemoDKPlayerJoint = "DK_challenge_demo_player_set_joint";
-int sprintf(char *s, const char *format, ...);
-void KartMovement_EquipItem(KartDriver *driver, int item);
-unsigned char RenderObj_UseItem(KartDriver *driver, unsigned char a, unsigned char b);
+#include "game/types/str_fns.h"
+#include "game/KartItem.h"
 struct DrawEffect;
 #include "game/DrawEffectPool.h"
 }
@@ -33,12 +34,7 @@ clCGameDemoDK::clCGameDemoDK() {
     tornado = 0;
     joint = 0;
     PSMTXIdentity(matrix);
-    SetResourceLoadingFlag(0);
-    DrawManager_GetOrCreate();
-    DMAChannelManager_Init();
-    SoundChannels_ClearAll();
-    ItemObjectManager_Init();
-    CourseObjectManager_Init();
+    DemoScene_InitManagers();
     scene = new clACamera(g_challengeDemoDKFile, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
     normal = new clNormal3D(g_challengeDemoDKFile, 0);
@@ -51,11 +47,7 @@ clCGameDemoDK::clCGameDemoDK() {
     ProcessSystemTick(0);
     shells = new clNormal3D("challenge_demo_nokonoko.dat", 0);
     clNormal3D_SetAnimLoop(shells, 0.0f, 0, 1.0f, 0.0f, 0.0f);
-    g_raceCamera = 0;
-    g_lakituStartAnimDone = 0;
-    SetCourseScene3D(scene);
-    drawHandle = SceneDrawList_RegisterArchive(normal->archive, 4);
-    SetResourceLoadingFlag(1);
+    DemoScene_FinishSetup(&scene, &normal, &drawHandle);
 }
 
 clCGameDemoDK::~clCGameDemoDK() {
@@ -70,14 +62,7 @@ clCGameDemoDK::~clCGameDemoDK() {
     delete shells;
     delete tornado;
     delete driver;
-    ItemObjectManager_Reset();
-    VfxSlotMgr_Shutdown();
-    ClRomTable_PurgeAll();
-    SceneDrawList_Reset();
-    delete g_drawManager;
-    g_drawManager = 0;
-    SetResourceLoadingFlag(0);
-    clRom_PurgeAll();
+    DemoScene_ReleaseManagers();
 }
 
 int clCGameDemoDK::Update() {
@@ -90,30 +75,19 @@ int clCGameDemoDK::Update() {
     }
     normal->SetAnimFrame(time);
     clNormal3D_Exec(normal);
-    {
-        clACamera *s = scene;
-        float t = time;
-        if (!(s->frame < 0.0f) && !(t < 0.0f)) {
-            s->restart = 1;
-            s->frame = t;
-        }
-    }
+    DemoScene_SeekCamera(scene, time);
     scene->Tick(-1.0f);
     shells->SetAnimFrame(time);
     clNormal3D_Exec(shells);
     Vec prev;
-    prev.x = matrix[0][3];
-    prev.y = matrix[1][3];
-    prev.z = matrix[2][3];
+    Mtx_GetTranslation(&prev, matrix);
     float angle = 0.0f;
     PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
     HSD_JObj *j = joint;
     HSD_JObjSetupMatrix(j);
     PSMTXConcat(j->mtx, matrix, matrix);
     Vec cur;
-    cur.x = matrix[0][3];
-    cur.y = matrix[1][3];
-    cur.z = matrix[2][3];
+    Mtx_GetTranslation(&cur, matrix);
     Vec d;
     Vec3_Subtract(&cur, &prev, &d);
     float dist = Vec3_Magnitude(&d);
@@ -165,19 +139,15 @@ int clCGameDemoDK::Update() {
 
 void clCGameDemoDK::Draw() {
     if (scene->Ready() == 1) {
-        clDrawMan_Buckets_Reset(GetDrawMan());
-        TransparentDraw_SortAndDispatch();
-        scene->DebugFlush();
-        SceneFog_Apply();
+        DemoScene_BeginDraw(&scene);
         Object_RenderJObjTree(normal, 7);
         Object_RenderJObjTree(shells, 7);
         if (time >= 100.0f) {
-            KartDriver_RenderTimed(driver, 0, 1);
+            KartDriver_RenderTimed(driver, KART_RENDER_ALL, 1);
             ItemObjectManager_Render();
             DrawEffect_TickAndCull();
         }
-        clDrawMan_EndFrame_NoOp(GetDrawMan());
-        clDrawMan_Buckets_Dispatch(GetDrawMan());
+        DrawManager_FlushFrame();
         float t = time;
         unsigned char alpha = 0;
         if (t < 30.0f) {

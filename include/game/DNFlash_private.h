@@ -53,7 +53,7 @@ HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
 void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
 void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXMultVec(float (*m)[4], Vec3f *src, Vec3f *dst);
-const float *KartDriver_GetKartRootMtx(KartDriver *k);
+float *KartDriver_GetKartRootMtx(KartDriver *k);
 float *KartMovement_GetVelocityPtr(KartDriver *k);
 void DebugPrintf(const char *fmt, ...);
 int rand(void);
@@ -117,18 +117,6 @@ static inline void GetTranslation(HSD_JObj *jobj, Vec3f *out) {
     *out = jobj->translate;
 }
 
-static inline HSD_JObj *JObjNext(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        return 0;
-    }
-    return jobj->next;
-}
-
-static inline HSD_JObj *JObjChild(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        return 0;
-    }
-    return jobj->child;
-}
+#include "game/JObjTree.h"
 
 #endif

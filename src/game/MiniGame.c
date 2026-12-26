@@ -23,8 +23,8 @@ extern "C" {
 extern const int g_mgTimeLimitCard[][3][2];
 extern const int g_mgTimeLimit[][3][2];
 #include "game/SpriteGroupCreate.h"
-void HSD_FObjForceLinearInterp(int);
-void clEnemyParam_Release();
+#include "sysdolphin/baselib/fobj.h"
+void clEnemyParam_Release(); /* clEnemyParam.h is a C++ header; this C unit cannot include it */
 #include "game/types/CoinTable.h"
 
 /* The four end markers (.sdata2 0x806D6E18..0x806D6E38). Copying one into the
@@ -64,25 +64,8 @@ extern const MiniGameStep g_miniGameCoinStepsD5[];
 
 /* .rodata 0x80355078..0x80355840: the timer, card and coin tables the lookups
  * below index. */
-/* Per-course parameter records (member types read off the values, not from
- * code): DK a float and a count, KP five words with a flag byte last, RB
- * thirteen words. */
-typedef struct MiniGameKPParams {
-    int i_00;
-    float f_04;
-    int i_08[2];
-    unsigned char flag;
-} MiniGameKPParams;
-typedef struct MiniGameDKParams {
-    float f_00;
-    int i_04;
-} MiniGameDKParams;
-
-typedef struct MiniGameRBParams {
-    int i_00;
-    float f_04[4];
-    int i_14[8];
-} MiniGameRBParams;
+/* Per-course parameter records, typed by their readers (DKCourseData,
+ * KPCourseData, RIRivalInfo, MRCourseData in game/MiniGame.h). */
 
 
 const int g_mgTimeLimitCard[8][3][2] = {
@@ -95,25 +78,25 @@ const int g_mgTimeLimitCard[8][3][2] = {
     { { 60, 50 }, { 60, 50 }, { 60, 50 } },
     { { 30, 30 }, { 30, 30 }, { 30, 30 } }
 };
-const float g_mgCardMR_cc0h0[6] = {
+const MRCourseData g_mgCardMR_cc0h0 = {
     0.34f, 0.45f, 0.74f, 0.1f, 0.98f, 0.98f
 };
-const float g_mgCardMR_cc0h1[6] = {
+const MRCourseData g_mgCardMR_cc0h1 = {
     0.25f, 0.45f, 0.78f, 0.1f, 0.98f, 0.9f
 };
-const float g_mgCardMR_cc1h0[6] = {
+const MRCourseData g_mgCardMR_cc1h0 = {
     0.34f, 0.45f, 0.74f, 0.1f, 0.98f, 0.98f
 };
-const float g_mgCardMR_cc1h1[6] = {
+const MRCourseData g_mgCardMR_cc1h1 = {
     0.25f, 0.45f, 0.78f, 0.1f, 0.98f, 0.9f
 };
-const float g_mgCardMR_cc2h0[6] = {
+const MRCourseData g_mgCardMR_cc2h0 = {
     0.34f, 0.45f, 0.74f, 0.1f, 0.98f, 0.98f
 };
-const float g_mgCardMR_cc2h1[6] = {
+const MRCourseData g_mgCardMR_cc2h1 = {
     0.25f, 0.45f, 0.78f, 0.1f, 0.98f, 0.9f
 };
-const MiniGameDKParams g_mgCardDK[6] = {
+const DKCourseData g_mgCardDK[6] = {
     { 0.5f, 15 },
     { 1.0f, 15 },
     { 0.5f, 15 },
@@ -121,18 +104,18 @@ const MiniGameDKParams g_mgCardDK[6] = {
     { 0.5f, 15 },
     { 1.0f, 15 }
 };
-const MiniGameKPParams g_mgCardKP_cc0h0 = { 0, 6.0f, { 70, 120 }, 0 };
-const MiniGameKPParams g_mgCardKP_cc0h1 = { 0, 5.0f, { 60, 120 }, 0 };
-const MiniGameKPParams g_mgCardKP_cc1h0 = { 0, 6.0f, { 50, 120 }, 0 };
-const MiniGameKPParams g_mgCardKP_cc1h1 = { 0, 5.0f, { 40, 120 }, 0 };
-const MiniGameKPParams g_mgCardKP_cc2h0 = { 0, 6.0f, { 50, 120 }, 1 };
-const MiniGameKPParams g_mgCardKP_cc2h1 = { 0, 5.0f, { 40, 120 }, 1 };
-const MiniGameRBParams g_mgCardRB_cc0h0 = { 0, { 3.0f, 0.8f, 0.85f, 0.95f }, { 60, 60, 1, 2, 3, 2, 1, 3 } };
-const MiniGameRBParams g_mgCardRB_cc0h1 = { 0, { 4.5f, 0.9f, 1.0f, 1.0f }, { 30, 30, 1, 3, 2, 2, 1, 3 } };
-const MiniGameRBParams g_mgCardRB_cc1h0 = { 0, { 3.0f, 0.9f, 1.0f, 1.0f }, { 45, 30, 1, 2, 3, 2, 1, 3 } };
-const MiniGameRBParams g_mgCardRB_cc1h1 = { 0, { 4.5f, 0.95f, 1.0f, 1.0f }, { 30, 30, 1, 3, 2, 2, 1, 3 } };
-const MiniGameRBParams g_mgCardRB_cc2h0 = { 0, { 3.0f, 0.9f, 1.0f, 1.0f }, { 30, 30, 1, 2, 3, 2, 1, 3 } };
-const MiniGameRBParams g_mgCardRB_cc2h1 = { 0, { 4.5f, 0.95f, 1.0f, 1.0f }, { 15, 30, 1, 3, 2, 2, 1, 3 } };
+const KPCourseData g_mgCardKP_cc0h0 = { 0, 6.0f, 70, 120, 0 };
+const KPCourseData g_mgCardKP_cc0h1 = { 0, 5.0f, 60, 120, 0 };
+const KPCourseData g_mgCardKP_cc1h0 = { 0, 6.0f, 50, 120, 0 };
+const KPCourseData g_mgCardKP_cc1h1 = { 0, 5.0f, 40, 120, 0 };
+const KPCourseData g_mgCardKP_cc2h0 = { 0, 6.0f, 50, 120, 1 };
+const KPCourseData g_mgCardKP_cc2h1 = { 0, 5.0f, 40, 120, 1 };
+const RIRivalInfo g_mgCardRB_cc0h0 = { 0, 3.0f, 0.8f, 0.85f, 0.95f, 60, 60, { 1, 2, 3 }, { 2, 1, 3 } };
+const RIRivalInfo g_mgCardRB_cc0h1 = { 0, 4.5f, 0.9f, 1.0f, 1.0f, 30, 30, { 1, 3, 2 }, { 2, 1, 3 } };
+const RIRivalInfo g_mgCardRB_cc1h0 = { 0, 3.0f, 0.9f, 1.0f, 1.0f, 45, 30, { 1, 2, 3 }, { 2, 1, 3 } };
+const RIRivalInfo g_mgCardRB_cc1h1 = { 0, 4.5f, 0.95f, 1.0f, 1.0f, 30, 30, { 1, 3, 2 }, { 2, 1, 3 } };
+const RIRivalInfo g_mgCardRB_cc2h0 = { 0, 3.0f, 0.9f, 1.0f, 1.0f, 30, 30, { 1, 2, 3 }, { 2, 1, 3 } };
+const RIRivalInfo g_mgCardRB_cc2h1 = { 0, 4.5f, 0.95f, 1.0f, 1.0f, 15, 30, { 1, 3, 2 }, { 2, 1, 3 } };
 const float g_mgCardYI[6] = {
     75.0f,
     75.0f,
@@ -240,30 +223,30 @@ const int g_mgTimeLimit[8][3][2] = {
     { { 30, 30 }, { 30, 30 }, { 30, 30 } }
 };
 /* element type read off the values (all floats), not from code */
-const float g_mgCourseMR_cc0h0[6] = {
+const MRCourseData g_mgCourseMR_cc0h0 = {
     0.34f, 0.45f, 0.74f, 0.1f, 0.98f, 0.98f
 };
 /* element type read off the values (all floats), not from code */
-const float g_mgCourseMR_cc0h1[6] = {
+const MRCourseData g_mgCourseMR_cc0h1 = {
     0.25f, 0.45f, 0.78f, 0.1f, 0.98f, 0.9f
 };
 /* element type read off the values (all floats), not from code */
-const float g_mgCourseMR_cc1h0[6] = {
+const MRCourseData g_mgCourseMR_cc1h0 = {
     0.34f, 0.45f, 0.74f, 0.1f, 0.98f, 0.98f
 };
 /* element type read off the values (all floats), not from code */
-const float g_mgCourseMR_cc1h1[6] = {
+const MRCourseData g_mgCourseMR_cc1h1 = {
     0.25f, 0.45f, 0.78f, 0.1f, 0.98f, 0.9f
 };
 /* element type read off the values (all floats), not from code */
-const float g_mgCourseMR_cc2h0[6] = {
+const MRCourseData g_mgCourseMR_cc2h0 = {
     0.34f, 0.45f, 0.74f, 0.1f, 0.98f, 0.98f
 };
 /* element type read off the values (all floats), not from code */
-const float g_mgCourseMR_cc2h1[6] = {
+const MRCourseData g_mgCourseMR_cc2h1 = {
     0.25f, 0.45f, 0.78f, 0.1f, 0.98f, 0.9f
 };
-const MiniGameDKParams g_mgCourseDK[6] = {
+const DKCourseData g_mgCourseDK[6] = {
     { 0.5f, 15 },
     { 1.0f, 15 },
     { 0.5f, 15 },
@@ -271,18 +254,18 @@ const MiniGameDKParams g_mgCourseDK[6] = {
     { 0.5f, 15 },
     { 1.0f, 15 }
 };
-const MiniGameKPParams g_mgCourseKP_cc0h0 = { 0, 6.0f, { 70, 120 }, 0 };
-const MiniGameKPParams g_mgCourseKP_cc0h1 = { 0, 5.0f, { 60, 120 }, 0 };
-const MiniGameKPParams g_mgCourseKP_cc1h0 = { 0, 6.0f, { 50, 120 }, 0 };
-const MiniGameKPParams g_mgCourseKP_cc1h1 = { 0, 5.0f, { 40, 120 }, 0 };
-const MiniGameKPParams g_mgCourseKP_cc2h0 = { 0, 6.0f, { 50, 120 }, 1 };
-const MiniGameKPParams g_mgCourseKP_cc2h1 = { 0, 5.0f, { 40, 120 }, 1 };
-const MiniGameRBParams g_mgCourseRB_cc0h0 = { 0, { 3.0f, 0.65f, 0.75f, 0.85f }, { 180, 60, 1, 2, 3, 3, 1, 2 } };
-const MiniGameRBParams g_mgCourseRB_cc0h1 = { 0, { 4.5f, 0.7f, 0.75f, 0.92f }, { 90, 60, 1, 3, 2, 1, 3, 2 } };
-const MiniGameRBParams g_mgCourseRB_cc1h0 = { 0, { 3.0f, 0.75f, 0.95f, 0.95f }, { 90, 60, 1, 2, 3, 2, 3, 1 } };
-const MiniGameRBParams g_mgCourseRB_cc1h1 = { 0, { 4.5f, 0.8f, 1.0f, 1.0f }, { 60, 60, 1, 3, 2, 1, 3, 2 } };
-const MiniGameRBParams g_mgCourseRB_cc2h0 = { 0, { 3.0f, 0.85f, 1.0f, 1.0f }, { 90, 60, 1, 2, 3, 2, 3, 1 } };
-const MiniGameRBParams g_mgCourseRB_cc2h1 = { 0, { 4.5f, 0.9f, 1.0f, 1.0f }, { 60, 60, 1, 3, 2, 1, 3, 2 } };
+const KPCourseData g_mgCourseKP_cc0h0 = { 0, 6.0f, 70, 120, 0 };
+const KPCourseData g_mgCourseKP_cc0h1 = { 0, 5.0f, 60, 120, 0 };
+const KPCourseData g_mgCourseKP_cc1h0 = { 0, 6.0f, 50, 120, 0 };
+const KPCourseData g_mgCourseKP_cc1h1 = { 0, 5.0f, 40, 120, 0 };
+const KPCourseData g_mgCourseKP_cc2h0 = { 0, 6.0f, 50, 120, 1 };
+const KPCourseData g_mgCourseKP_cc2h1 = { 0, 5.0f, 40, 120, 1 };
+const RIRivalInfo g_mgCourseRB_cc0h0 = { 0, 3.0f, 0.65f, 0.75f, 0.85f, 180, 60, { 1, 2, 3 }, { 3, 1, 2 } };
+const RIRivalInfo g_mgCourseRB_cc0h1 = { 0, 4.5f, 0.7f, 0.75f, 0.92f, 90, 60, { 1, 3, 2 }, { 1, 3, 2 } };
+const RIRivalInfo g_mgCourseRB_cc1h0 = { 0, 3.0f, 0.75f, 0.95f, 0.95f, 90, 60, { 1, 2, 3 }, { 2, 3, 1 } };
+const RIRivalInfo g_mgCourseRB_cc1h1 = { 0, 4.5f, 0.8f, 1.0f, 1.0f, 60, 60, { 1, 3, 2 }, { 1, 3, 2 } };
+const RIRivalInfo g_mgCourseRB_cc2h0 = { 0, 3.0f, 0.85f, 1.0f, 1.0f, 90, 60, { 1, 2, 3 }, { 2, 3, 1 } };
+const RIRivalInfo g_mgCourseRB_cc2h1 = { 0, 4.5f, 0.9f, 1.0f, 1.0f, 60, 60, { 1, 3, 2 }, { 1, 3, 2 } };
 const float g_mgCourseYI[6] = {
     75.0f,
     75.0f,
@@ -338,18 +321,18 @@ const float *g_miniGameCardCourseData[8][3][2] = {
     (const float *)&g_mgCardRB_cc1h1,
     (const float *)&g_mgCardRB_cc2h0,
     (const float *)&g_mgCardRB_cc2h1,
-    (const float *)&g_mgCardYI[0],
-    (const float *)&g_mgCardYI[1],
-    (const float *)&g_mgCardYI[2],
-    (const float *)&g_mgCardYI[3],
-    (const float *)&g_mgCardYI[4],
-    (const float *)&g_mgCardYI[5],
-    (const float *)&g_mgCardDN[0],
-    (const float *)&g_mgCardDN[1],
-    (const float *)&g_mgCardDN[2],
-    (const float *)&g_mgCardDN[3],
-    (const float *)&g_mgCardDN[4],
-    (const float *)&g_mgCardDN[5]
+    &g_mgCardYI[0],
+    &g_mgCardYI[1],
+    &g_mgCardYI[2],
+    &g_mgCardYI[3],
+    &g_mgCardYI[4],
+    &g_mgCardYI[5],
+    &g_mgCardDN[0],
+    &g_mgCardDN[1],
+    &g_mgCardDN[2],
+    &g_mgCardDN[3],
+    &g_mgCardDN[4],
+    &g_mgCardDN[5]
 };
 /* Coin step tables, {threshold, coins} pairs ending in a {-1, -1} sentinel,
  * reached through g_nokoNokoCoinTables. The four groups A-D hold six copies
@@ -422,9 +405,9 @@ union CoinTable *g_nokoNokoCoinTables[8][3][2] = {
 };
 const float *g_miniGameCourseData[8][3][2] = {
     {
-        { g_mgCourseMR_cc0h0, g_mgCourseMR_cc0h1 },
-        { g_mgCourseMR_cc1h0, g_mgCourseMR_cc1h1 },
-        { g_mgCourseMR_cc2h0, g_mgCourseMR_cc2h1 },
+        { (const float *)&g_mgCourseMR_cc0h0, (const float *)&g_mgCourseMR_cc0h1 },
+        { (const float *)&g_mgCourseMR_cc1h0, (const float *)&g_mgCourseMR_cc1h1 },
+        { (const float *)&g_mgCourseMR_cc2h0, (const float *)&g_mgCourseMR_cc2h1 },
     },
     {
         { (const float *)&g_mgCourseDK[0], (const float *)&g_mgCourseDK[1] },
@@ -512,7 +495,6 @@ static inline int CupIndex(void) {
     return cup;
 }
 
-extern "C" int IsUraCourseFromSubMode(void);
 
 /* The unit is compiled with -inline deferred: functions are generated in
  * reverse source order, so the definitions below run from the last address
@@ -627,14 +609,13 @@ C_REGION_BEGIN
 #include "game/types/RoundResult.h"
 #include "game/singleton.h"
 
-extern PlayerData g_playerData;
 struct clRankLog;
-extern struct clRankLog *g_rankLog;
 
 #include "game/PlayerDataCard.h"
+#include "game/singleton/RankLog.h"
 extern "C" void PlayerData_RecordCupClear(PlayerData *, int, int, int);
-extern "C" void PlayStats_OnMissionResult_Stub(void);
-extern "C" void Empty_NokoNokoHook(int, int, int);
+#include "game/PlayStats.h"
+#include "game/RankLog.h"
 
 int clCGame::TransitionToResult() { /* TransitionToResult__7clCGameFv */
     SetSyncTarget(0x34);
@@ -669,7 +650,7 @@ static inline void CheckCard(int round, int cc, int cup) {
     }
 }
 int clCGame::CalcResultText(unsigned char goal, int text) { /* CalcResultText__7clCGameFUci */
-    struct clRankLog *hook = SINGLETON_INSTANCE(g_rankLog);
+    struct clRankLog *hook = RankLog_Get();
     int result = 0;
     int afterFinal = g_roundIndex > 3 ? 1 : 0;
     if (goal) {
@@ -695,7 +676,7 @@ int clCGame::CalcResultText(unsigned char goal, int text) { /* CalcResultText__7
 }
 
 /* Win and lose voice per character (.rodata 0x80355840..0x803558A8). */
-const int g_nokoNokoResultSounds[13][2] = {
+const int g_nokoNokoResultSounds[CHARA_COUNT][2] = {
     { 234, 219 }, /* CHARA_MARIO */
     { 255, 249 }, /* CHARA_LUIGI */
     { 268, 270 }, /* CHARA_WARIO */

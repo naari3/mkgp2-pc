@@ -1,4 +1,5 @@
 extern "C" {
+#define SPRITEHANDLE_ALPHA_INT /* see game/SpriteHandle.h */
 #include "game/misc3d/Draw2D.h"
 #include "game/SpriteAnimParamBlock.h"
 #include "game/SpriteGroupCreate.h"
@@ -27,9 +28,7 @@ typedef float Mtx[3][4];
 
 extern "C" {
 #include "game/clGame.h"
-extern unsigned char PreloadResource(int resId);
-extern int ReleaseResource(int resId);
-extern void SpriteHandle_Destroy(int h);
+#include "game/SpriteHandle.h"
 }
 
 #include "game/types/InputPlayer.h"
@@ -39,23 +38,14 @@ extern void SpriteHandle_Destroy(int h);
 inline ResCtrl::~ResCtrl() {}
 
 extern "C" {
-extern void SpriteHandle_DrawOnce(void *res, int n);
-extern const char *Course_GetTexture(int cup, int line, int lang);
-extern int sprintf(char *buf, const char *fmt, ...);
-extern unsigned long strlen(const char *s);
+#include "game/types/str_fns.h"
 
-extern void clMnPedalSprTask_Close(void *h);
-extern void SpriteHandle_SetScale(int h, float sx, float sy);
-extern void SpriteHandle_SetCornerAlpha(int h, int a);
-extern void SpriteHandle_SetActiveFlag(int h, int f);
-extern void SpriteHandle_RecomputeCull(int h);
+extern void clMnPedalSprTask_Close(void *self); /* with clMnBackTask.h in place of this copy the unit does not build the same */
 struct InputManager;
-extern struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
-extern const float g_pedalPromptX, g_pedalPromptY;
 }
+#include "game/clMnSetting.h"
 
 /* Sprite group ids of the trophy and its two halves (ResultFxScene.cpp reads
  * them too). */
@@ -82,7 +72,7 @@ inline clCSPartsInerface::clCSPartsInerface() {
 
 #include "game/types/HandleF.h"
 
-extern "C" HandleF *clMnPedalSprTask_Create(int a, int obj, int b);
+extern "C" HandleF *clMnPedalSprTask_Create(int type, int obj, int id);
 
 
 /* The cup trophy shown on the result screen. */
@@ -124,13 +114,13 @@ clCSPartsChallenge::clCSPartsChallenge() {
     PreloadResource(0x1CDA);
     {
         TextManager tm;
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x55, -1), Cup_GetName(cup, -1));
+        tm.SetTexture(GetTextureByIdAndLang(0x55, -1), Cup_GetName(cup, -1));
         TexMgr_Apply(&tm);
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x56, -1));
+        tm.SetTexture(GetTextureByIdAndLang(0x56, -1));
         TexMgr_Apply(&tm);
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x57, -1));
+        tm.SetTexture(GetTextureByIdAndLang(0x57, -1));
         TexMgr_Apply(&tm);
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x58, -1));
+        tm.SetTexture(GetTextureByIdAndLang(0x58, -1));
         TexMgr_Apply(&tm);
     }
 }
@@ -265,7 +255,7 @@ void clCSPartsChallenge::Update() {
     t3 += 1.0f;
     for (i = 0; i < 3; i++) {
         if (anims[i]) {
-            Sprite_AdvanceAnim(anims[i]->sprite, 0.0165f);
+            anims[i]->sprite->AdvanceAnim(0.0165f);
         }
     }
     SpriteHandle_RecomputeCull(sprite);
@@ -294,17 +284,17 @@ void clCSPartsChallenge::DrawTitle(float a) {
     Draw2D_SpriteAlpha(obj, 320.0f, 266.0f, k, 0x1CDA, 2);
     ctx = TextRenderer_GetInstance();
     TextManager tm;
-    TexMgr_SetAlign(&tm, 1);
-    TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x55, -1), Cup_GetName(cup, -1));
+    tm.SetAlign(1);
+    tm.SetTexture(GetTextureByIdAndLang(0x55, -1), Cup_GetName(cup, -1));
     tm.advance = -2.0f;
-    TexMgr_SetPos(&tm, 320.0f, 340.0f);
+    tm.SetPos(320.0f, 340.0f);
     alpha = (int)(255.0f * a);
     color = alpha | 0xFFFFFF00;
     tm.SetColor(color);
-    TexMgr_ApplyAlign(&tm);
+    tm.ApplyAlign();
     TextRenderer_Draw(ctx, &tm, obj);
-    TexMgr_SetAlign(&tm, 0);
-    TexMgr_ApplyAlign(&tm);
+    tm.SetAlign(0);
+    tm.ApplyAlign();
     tm.font = 1;
     tm.advance = -3.0f;
     if (isJapanese() == 0) {
@@ -312,42 +302,42 @@ void clCSPartsChallenge::DrawTitle(float a) {
                 GetTextureByIdAndLang(0x58, -1));
         len = strlen(buf);
         x = 320.0f - 10.5f * (0.5f * (len - 1));
-        TexMgr_SetPos(&tm, x, 377.0f);
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x56, -1));
+        tm.SetPos(x, 377.0f);
+        tm.SetTexture(GetTextureByIdAndLang(0x56, -1));
         tm.color = color;
         TextRenderer_Draw(ctx, &tm, obj);
         len = strlen(GetTextureByIdAndLang(0x56, -1));
         x += 10.5f * len;
-        TexMgr_SetPos(&tm, x, 377.0f);
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x57, -1));
+        tm.SetPos(x, 377.0f);
+        tm.SetTexture(GetTextureByIdAndLang(0x57, -1));
         tm.color = alpha | 0xE0E02000;
         TextRenderer_Draw(ctx, &tm, obj);
         len = strlen(GetTextureByIdAndLang(0x57, -1));
         x += 10.5f * len;
-        TexMgr_SetPos(&tm, x, 377.0f);
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x58, -1));
+        tm.SetPos(x, 377.0f);
+        tm.SetTexture(GetTextureByIdAndLang(0x58, -1));
         tm.color = color;
         TextRenderer_Draw(ctx, &tm, obj);
     } else {
-        TexMgr_SetPos(&tm, 320.0f, 370.0f);
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x59, -1));
+        tm.SetPos(320.0f, 370.0f);
+        tm.SetTexture(GetTextureByIdAndLang(0x59, -1));
         tm.color = color;
-        TexMgr_SetAlign(&tm, 1);
-        TexMgr_ApplyAlign(&tm);
+        tm.SetAlign(1);
+        tm.ApplyAlign();
         TextRenderer_Draw(ctx, &tm, obj);
-        TexMgr_SetAlign(&tm, 0);
+        tm.SetAlign(0);
         sprintf(buf, "%s%s", GetTextureByIdAndLang(0x5A, -1), GetTextureByIdAndLang(0x5B, -1));
         len = strlen(buf);
         x = 320.0f - 15.5f * (0.5f * (len - 1));
-        TexMgr_SetPos(&tm, x, 400.0f);
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x5A, -1));
+        tm.SetPos(x, 400.0f);
+        tm.SetTexture(GetTextureByIdAndLang(0x5A, -1));
         tm.color = color;
-        TexMgr_ApplyAlign(&tm);
+        tm.ApplyAlign();
         TextRenderer_Draw(ctx, &tm, obj);
         len = strlen(GetTextureByIdAndLang(0x5A, -1));
         x += 15.5f * len;
-        TexMgr_SetPos(&tm, x, 400.0f);
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x5B, -1));
+        tm.SetPos(x, 400.0f);
+        tm.SetTexture(GetTextureByIdAndLang(0x5B, -1));
         tm.color = alpha | 0xE0E02000;
         TextRenderer_Draw(ctx, &tm, obj);
     }
@@ -374,46 +364,46 @@ void clCSPartsChallenge::DrawCaption(float a) {
     TextManager t2;
     s = 0.1f * (1.0f - a) + 1.0f;
     if (g_backupData.region == 0) {
-        TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1));
-        TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1));
-        TexMgr_SetTexture(&t2, "");
-        TexMgr_SetPos(&t0, 330.0f, 340.0f);
-        TexMgr_SetPos(&t1, 330.0f, 374.0f);
-        TexMgr_SetPos(&t2, 0.0f, 0.0f);
+        t0.SetTexture(Course_GetTexture(cup, 0, -1));
+        t1.SetTexture(Course_GetTexture(cup, 1, -1));
+        t2.SetTexture("");
+        t0.SetPos(330.0f, 340.0f);
+        t1.SetPos(330.0f, 374.0f);
+        t2.SetPos(0.0f, 0.0f);
         t0.advance = -4.0f;
         t1.advance = -4.0f;
         t2.advance = -2.0f;
     } else if (IsCardValid() == 1) {
-        TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1));
-        TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1));
-        TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1));
-        TexMgr_SetPos(&t0, 335.0f, 330.0f);
-        TexMgr_SetPos(&t1, 335.0f, 355.0f);
-        TexMgr_SetPos(&t2, 335.0f, 380.0f);
+        t0.SetTexture(Course_GetTexture(cup, 0, -1));
+        t1.SetTexture(Course_GetTexture(cup, 1, -1));
+        t2.SetTexture(Course_GetTexture(cup, 2, -1));
+        t0.SetPos(335.0f, 330.0f);
+        t1.SetPos(335.0f, 355.0f);
+        t2.SetPos(335.0f, 380.0f);
         s *= 0.85f;
     } else {
         switch (g_cupId) {
         case CUP_MR:
         case CUP_WC:
-            TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1));
-            TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1));
-            TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1), MiniGame_GetTimerValue());
+            t0.SetTexture(Course_GetTexture(cup, 0, -1));
+            t1.SetTexture(Course_GetTexture(cup, 1, -1));
+            t2.SetTexture(Course_GetTexture(cup, 2, -1), MiniGame_GetTimerValue());
             break;
         case CUP_PC:
-            TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1));
-            TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1), MiniGame_GetTimerValue());
-            TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1));
+            t0.SetTexture(Course_GetTexture(cup, 0, -1));
+            t1.SetTexture(Course_GetTexture(cup, 1, -1), MiniGame_GetTimerValue());
+            t2.SetTexture(Course_GetTexture(cup, 2, -1));
             break;
         case CUP_DK: {
-            const float *cd = MiniGame_GetCourseData();
+            const DKCourseData *cd = (const DKCourseData *)MiniGame_GetCourseData();
             if (cd) {
-                n = ((const int *)cd)[1];
+                n = cd->targetCount;
             } else {
                 n = 15;
             }
-            TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1), n);
-            TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1));
-            TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1), MiniGame_GetTimerValue());
+            t0.SetTexture(Course_GetTexture(cup, 0, -1), n);
+            t1.SetTexture(Course_GetTexture(cup, 1, -1));
+            t2.SetTexture(Course_GetTexture(cup, 2, -1), MiniGame_GetTimerValue());
             break;
         }
         case CUP_YI: {
@@ -423,9 +413,9 @@ void clCSPartsChallenge::DrawCaption(float a) {
             } else {
                 f = 75.0f;
             }
-            TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1), (int)f);
-            TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1), MiniGame_GetTimerValue());
-            TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1));
+            t0.SetTexture(Course_GetTexture(cup, 0, -1), (int)f);
+            t1.SetTexture(Course_GetTexture(cup, 1, -1), MiniGame_GetTimerValue());
+            t2.SetTexture(Course_GetTexture(cup, 2, -1));
             break;
         }
         case CUP_DN: {
@@ -435,39 +425,39 @@ void clCSPartsChallenge::DrawCaption(float a) {
             } else {
                 f = 70.0f;
             }
-            TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1));
-            TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1), (int)f);
-            TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1));
+            t0.SetTexture(Course_GetTexture(cup, 0, -1));
+            t1.SetTexture(Course_GetTexture(cup, 1, -1), (int)f);
+            t2.SetTexture(Course_GetTexture(cup, 2, -1));
             break;
         }
         case CUP_KP:
         case CUP_RB:
-            TexMgr_SetTexture(&t0, Course_GetTexture(cup, 0, -1));
-            TexMgr_SetTexture(&t1, Course_GetTexture(cup, 1, -1));
-            TexMgr_SetTexture(&t2, Course_GetTexture(cup, 2, -1));
+            t0.SetTexture(Course_GetTexture(cup, 0, -1));
+            t1.SetTexture(Course_GetTexture(cup, 1, -1));
+            t2.SetTexture(Course_GetTexture(cup, 2, -1));
             break;
         }
-        TexMgr_SetPos(&t0, 335.0f, 330.0f);
-        TexMgr_SetPos(&t1, 335.0f, 355.0f);
-        TexMgr_SetPos(&t2, 335.0f, 380.0f);
+        t0.SetPos(335.0f, 330.0f);
+        t1.SetPos(335.0f, 355.0f);
+        t2.SetPos(335.0f, 380.0f);
         s *= 0.85f;
     }
     ctx = TextRenderer_GetInstance();
-    TexMgr_SetAlign(&t0, 1);
-    TexMgr_SetScale(&t0, s, s);
+    t0.SetAlign(1);
+    t0.SetScale(s, s);
     t0.color = (alpha & 0xFF) | 0xFFFFFF00;
     t0.font = 1;
-    TexMgr_ApplyAlign(&t0);
+    t0.ApplyAlign();
     TextRenderer_Draw(ctx, &t0, 5);
-    TexMgr_SetAlign(&t1, 1);
-    TexMgr_SetScale(&t1, s, s);
+    t1.SetAlign(1);
+    t1.SetScale(s, s);
     t1.SetColor((alpha & 0xFF) | 0xFFFFFF00);
-    TexMgr_ApplyAlign(&t1);
+    t1.ApplyAlign();
     TextRenderer_Draw(ctx, &t1, 5);
-    TexMgr_SetAlign(&t2, 1);
-    TexMgr_SetScale(&t2, s, s);
+    t2.SetAlign(1);
+    t2.SetScale(s, s);
     t2.SetColor((alpha & 0xFF) | 0xFFFFFF00);
-    TexMgr_ApplyAlign(&t2);
+    t2.ApplyAlign();
     TextRenderer_Draw(ctx, &t2, 5);
 }
 
@@ -505,7 +495,7 @@ void clCSPartsChallenge::Render() {
     int i;
     for (i = 0; i < 3; i++) {
         if (anims[i]) {
-            SpriteAnim_Draw(anims[i]->sprite);
+            anims[i]->sprite->Draw();
         }
     }
 }

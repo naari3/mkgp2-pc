@@ -16,17 +16,17 @@
 #include "game/types/clItemBoxResponder.h"
 
 extern "C" {
-void clItemBoxResponder_CmdGetWorldPos(clItemBoxResponder *responder, float *x, float *y, float *z);
-void clItemBoxManager_Bind(int index);
-void clItemBoxManager_UnbindCurrent(void);
-void clItemBoxManager_TeardownAssets(void);
-void clItemBoxManager_LoadAssets(void);
+#include "game/clItemBoxResponder.h"
+#include "game/clItemBox.h"
 }
 #include "game/types/ScopedTimer.h"
 
 /* One instance, registered by the constructor (g_itemBoxManager). */
 #include "game/singleton.h"
 #include "game/types/clItemBoxManager.h"
+/* The instance pointer (g_itemBoxManager): this unit is its first user in
+ * link order, so its .sbss holds it. */
+template <> clItemBoxManager *teSingleton<clItemBoxManager>::ms_instance;
 
 
 #include "game/types/Vec3c.h"

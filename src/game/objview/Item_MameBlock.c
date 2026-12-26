@@ -1,3 +1,7 @@
+#define MATHLIB_VEC3_LERP_BY_VALUE
+#include "game/MathLib.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/voice/RaceVoice.h"
 #include "game/ItemTracker.h"
 #include "game/GameIds.h"
@@ -13,42 +17,29 @@ const float kMameBlockCharacterLift[12] = {
 Vec g_mameBlockHeldPos = {0.0f, 1.5f, 0.0f};
 Vec g_mameBlockHeldRot = {0.34906578f, 2.6179934f, 0.0f};
 struct KartDriver;
-extern void *KartDriver_GetKartRootMtx(struct KartDriver *);
-extern void Mtx44_GetTranslation_RowMajor(Vec *, void *);
-extern void GetSpawnPosition(Vec *, float, float, float);
-extern void *KartDriver_GetJointByIdx(void *, int);
-extern int KartCharacterParam_GetIdentityIndex(struct KartDriver *);
-#ifdef __MWERKS__
-extern void Vec3_Lerp(Vec *, Vec, Vec, float);
-#else
+#include "game/KartItem.h"
+/* Item.h functions; Item.h is not included because it declares
+ * FindNearestDriverWithinConeAndRadius by pointer (see below) */
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_NEAREST_BY_VALUE
+#endif
+#include "game/Item.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Vec3_Lerp(Vec *, Vec *, Vec *, float);
-static inline void Vec3_Lerp_ByValue(Vec *a0, Vec a1, Vec a2, float a3) { Vec3_Lerp(a0, &a1, &a2, a3); }
+static inline void Vec3_Lerp_ByValue(Vec *out, Vec from, Vec to, float t) { Vec3_Lerp(out, &from, &to, t); }
 #define Vec3_Lerp Vec3_Lerp_ByValue
 #endif
-extern int KartItem_QueryEffectStateFromIse(struct KartDriver *);
-extern void KartItem_ApplyEffectToTarget(ItemObject *, struct KartDriver *, int);
+/* Item.h functions, see the note at the top */
 #include "game/ItemAlias.h"
-extern void ItemHit_Dispatch(ItemObject *, int, Vec *, struct KartDriver *);
-extern void Effect_KartJoint15_Res7B_Update(struct DrawEffect *);
+/* Item.h */
+#include "game/DrawEffectItemFx.h"
 #include "game/DrawEffectSpawn.h"
 #include "game/SoundMgr_SE.h"
-extern void Vec3_Copy(void *dst, void *src);
-extern void Vec3_Subtract_DestFirst(Vec *, Vec *, Vec *);
-extern void Vec3_Add_DestFirst(Vec *, Vec *, Vec *);
-extern void Item_DecayVelocityScalar(ItemObject *, float);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *);
+/* Item.h */
 
-extern int Item_AdvanceProjectileSimple(float, float, ItemObject *, float *);
-extern int Item_OrbitAnchorKart(ItemObject *, Vec *, unsigned int, float, float);
-#ifdef __MWERKS__
-extern char ItemObject_GetGroundTypeAt(Vec pos, float *height, void *normal);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern char ItemObject_GetGroundTypeAt(Vec *, float *, void *);
-static inline char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *height, void *normal) { return ItemObject_GetGroundTypeAt(&pos, height, normal); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-#endif
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
+#include "game/ItemStateInline.h"
 
 /* Phases 5, 6 and the fade of phases 1, 4 and 7 are static functions that
  * Item_Tick_MameBlock expands. Their stand-alone copies come first in the
@@ -57,18 +48,18 @@ static inline char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *height, vo
  * of HitKart's 11. The split into these three functions is ASSUMED. */
 static void Drop(ItemObject *self, ItemWorkCommon *state) {
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         ItemObject_GetGroundTypeAt(self->position, &state->u14.groundY, 0);
         state->u14.groundY = self->position.y - state->u14.groundY;
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         Item_DecayVelocityScalar(self, 2.0f);
         Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &state->u14.groundY);
         {
             self->sprite.alpha -= 0.1f;
             if (self->sprite.alpha < 0.0f) {
                 self->sprite.animated = 0;
-                self->state = 3;
+                self->state = ITEM_STATE_DONE;
                 self->step = 0;
             }
         }
@@ -78,38 +69,37 @@ static void Drop(ItemObject *self, ItemWorkCommon *state) {
 
 static void Orbit(ItemObject *self, ItemWorkCommon *state) {
     switch (self->step) {
-    case 0:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
+    case ITEM_STEP_SETUP:
+        Item_StopNoShadow(self);
         Vec3_Subtract_DestFirst(&state->anchor, &self->position, &self->hitBy->position);
         state->timers[0] = 30;
         self->step++;
         break;
-    case 1:
+    case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &state->anchor, state->timers[0], 0.26179934f, 0.26179934f)) {
         self->sprite.animated = 0;
-        self->state = 3;
+        self->state = ITEM_STATE_DONE;
         self->step = 0;
     }
 }
 
 static void Fade(ItemObject *self, ItemWorkCommon *state) {
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         self->rotation.z = 0.785398f;
         state->timers[0] = 10;
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         self->velocity.y += (-0.1f);
         Item_DecayVelocityScalar(self, 2.0f);
         if (state->timers[0] == 0) {
             self->sprite.alpha -= 0.1f;
             if (self->sprite.alpha < 0.0f) {
                 self->sprite.animated = 0;
-                self->state = 3;
+                self->state = ITEM_STATE_DONE;
                 self->step = 0;
             }
         }
@@ -124,10 +114,9 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
     Mtx44_GetTranslation_RowMajor(&root, KartDriver_GetKartRootMtx(state->target));
     switch (self->step) {
     case 0:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+        Item_Stop(self);
         state->u00.count = 3;
-        self->step++;
-        self->subStep = 0;
+        Item_NextStep(self);
     case 1:
         switch (self->subStep) {
         case 2:
@@ -164,7 +153,7 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
             result = KartItem_QueryEffectStateFromIse(state->target);
             KartItem_ApplyEffectToTarget(self, state->target, result);
             switch (result) {
-            case 1:
+            case ITEMCOLL_HIT:
                 result = ItemAlias_HitRemapLookup(self->kind);
                 RaceVoice_OnItemHitKart(state->driver, ItemTracker_GetTargetKart(self), result, 0);
                 ItemHit_Dispatch(self, 0, &self->position, state->target);
@@ -176,15 +165,14 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
                     effect->driver = state->target;
                 }
                 break;
-            case 2:
+            case ITEMCOLL_BLOCKED:
                 RaceVoice_OnItemBlocked(state->driver, ItemTracker_GetTargetKart(self));
-            case 3:
-                if (result == 3) RaceVoice_OnItemResult3(state->driver, ItemTracker_GetTargetKart(self));
+            case ITEMCOLL_DEFLECTED:
+                if (result == ITEMCOLL_DEFLECTED) RaceVoice_OnItemDeflected(state->driver, ItemTracker_GetTargetKart(self));
                 SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
                 break;
-            case 5:
-                self->step = 2;
-                self->subStep = 0;
+            case ITEMCOLL_NO_HIT:
+                Item_SetStep(self, 2);
                 state->u00.count = 1;
                 state->u14.groundY = state->u1C.gravity;
                 Vec3_Subtract_DestFirst(&state->anchor, &self->position, &root);
@@ -194,8 +182,7 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
             if (state->u00.count != 0) {
                 self->subStep = 0;
             } else {
-                self->step = 2;
-                self->subStep = 0;
+                Item_SetStep(self, 2);
                 state->u00.count = 0;
                 Vec3_Subtract_DestFirst(&state->anchor, &self->position, &root);
                 return;
@@ -216,7 +203,7 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
             self->sprite.alpha -= 0.05f;
             if (self->sprite.alpha < 0.0f) {
                 self->sprite.animated = 0;
-                self->state = 3;
+                self->state = ITEM_STATE_DONE;
                 self->step = 0;
                 return;
             }
@@ -233,40 +220,22 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
         self->sprite.animated = 1;
     }
 }
-/* How a flying block ended (ItemObject::mode while state is 2): it found a
- * kart, was knocked away by a hit (hitSource 1), timed out and drops, was
- * struck by something else and orbits, or bounced off a wall. */
-enum MameBlockEnd {
-    MAMEBLOCK_HIT_KART = 0,
-    MAMEBLOCK_FADE = 1,
-    MAMEBLOCK_KNOCKED = 4,
-    MAMEBLOCK_TIMEOUT = 5,
-    MAMEBLOCK_STRUCK = 6,
-    MAMEBLOCK_WALL = 7
-};
+/* How a flying block ended is ItemObject::mode in ITEM_STATE_REACT
+ * (ItemReaction): it found a kart, was knocked away by another item, timed
+ * out and drops, was pushed by a kart and orbits, or bounced off a wall. */
 
 
-extern int g_ccClass;
-extern void Item_AccelClampVelocity(ItemObject *, float, float);
-extern float Vec3_ToYaw(Vec *);
-#ifdef __MWERKS__
-extern void *FindNearestDriverWithinConeAndRadius(Vec, void *, int, float, float, float);
-#else
+#include "game/clGame.h"
+/* the call passes the position by value, unlike Item.h's pointer form;
+ * see docs/notes/port_abi.md */
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void * FindNearestDriverWithinConeAndRadius(Vec *, void *, int, float, float, float);
-static inline void * FindNearestDriverWithinConeAndRadius_ByValue(Vec a0, void *a1, int a2, float a3, float a4, float a5) { return FindNearestDriverWithinConeAndRadius(&a0, a1, a2, a3, a4, a5); }
+static inline void * FindNearestDriverWithinConeAndRadius_ByValue(Vec pos, void *kart, int flag, float yaw, float cone, float radius) { return FindNearestDriverWithinConeAndRadius(&pos, kart, flag, yaw, cone, radius); }
 #define FindNearestDriverWithinConeAndRadius FindNearestDriverWithinConeAndRadius_ByValue
 #endif
-extern void ItemTracker_ReleaseLock(ItemObject *);
-extern int Item_CheckWallCollision(ItemObject *, Vec *, int);
-#ifdef __MWERKS__
-extern void Item_BounceOffWall(float, float, ItemObject *, Vec, int, int);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_BounceOffWall(float, float, ItemObject *, Vec *, int, int);
-static inline void Item_BounceOffWall_ByValue(float a4, float a5, ItemObject *a0, Vec a1, int a2, int a3) { Item_BounceOffWall(a4, a5, a0, &a1, a2, a3); }
-#define Item_BounceOffWall Item_BounceOffWall_ByValue
-#endif
+#include "game/byvalue/Item_BounceOffWall.h"
+#include "game/ItemHitInline.h"
 
 void Item_MameBlock_Seek(ItemObject *self, ItemWorkCommon *state) {
     Vec wall;
@@ -274,7 +243,7 @@ void Item_MameBlock_Seek(ItemObject *self, ItemWorkCommon *state) {
     float accel;
     switch (self->subStep) {
     case 0:
-        self->hitState = 1;
+        self->hitState = ITEMHIT_ACTIVE;
         self->sprite.castShadow = 1;
         ItemObject_GetGroundTypeAt(self->position, &state->u14.groundY, 0);
         state->u14.groundY = self->position.y - state->u14.groundY;
@@ -291,68 +260,63 @@ void Item_MameBlock_Seek(ItemObject *self, ItemWorkCommon *state) {
     Item_DecayVelocityScalar(self, 2.0f);
     state->target = FindNearestDriverWithinConeAndRadius(self->position, state->driver, 0, Vec3_ToYaw(&self->velocity), 0.785398f, 30.0f);
     if (state->target != 0) {
-        self->hitState = 0;
+        self->hitState = ITEMHIT_OFF;
         ItemTracker_ReleaseLock(self);
-        self->state = 2;
+        self->state = ITEM_STATE_REACT;
         self->step = 0;
-        self->mode = MAMEBLOCK_HIT_KART;
+        self->mode = ITEM_REACT_HIT_KART;
         return;
     }
-    if (self->hitState == 2) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        if (self->hitSource == 1) {
-            Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
+    if (self->hitState == ITEMHIT_HIT) {
+        Item_HitOff(self);
+        if (self->hitSource == ITEMHIT_SRC_ITEM) {
+            Item_ApplyHitImpulse(self);
             self->velocity.x *= 0.2f;
             self->velocity.z *= 0.2f;
             self->velocity.y = 2.0f;
             SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
-            self->state = 2;
+            self->state = ITEM_STATE_REACT;
             self->step = 0;
-            self->mode = MAMEBLOCK_KNOCKED;
+            self->mode = ITEM_REACT_ITEM_HIT;
             return;
         }
-        self->state = 2;
+        self->state = ITEM_STATE_REACT;
         self->step = 0;
-        self->mode = MAMEBLOCK_STRUCK;
+        self->mode = ITEM_REACT_PUSHED;
         return;
     }
     if (Item_CheckWallCollision(self, &wall, 0)) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
+        Item_HitOff(self);
         Item_BounceOffWall(0.2f, 2.0f, self, wall, 0, 0);
         SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
-        self->state = 2;
+        self->state = ITEM_STATE_REACT;
         self->step = 0;
-        self->mode = MAMEBLOCK_WALL;
+        self->mode = ITEM_REACT_WALL;
         return;
     }
     if (!Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &state->u14.groundY)) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
+        Item_HitOff(self);
         self->sprite.animated = 0;
-        self->state = 3;
+        self->state = ITEM_STATE_DONE;
         self->step = 0;
         return;
     }
     if (state->timers[0] == 0) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        self->state = 2;
+        Item_HitOff(self);
+        self->state = ITEM_STATE_REACT;
         self->step = 0;
-        self->mode = MAMEBLOCK_TIMEOUT;
+        self->mode = ITEM_REACT_TIMEOUT;
     }
 }
 
 float g_mameBlockHeldScale = 2.0f;
 #include "game/SpriteSlot.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
+/* Item.h functions, see the note at the top */
 struct SpriteSlot;
-extern void Item_RenderHandheldByCharacter(ItemObject *, const Vec *, const Vec *, int, float);
-extern void Item_InitLaunchFromKart(float, float, ItemObject *, Vec *);
 extern void Item_MameBlock_Seek(ItemObject *, ItemWorkCommon *);
 extern void Item_MameBlock_HitKart(ItemObject *, ItemWorkCommon *);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *);
-extern void SpriteSlot_Container_Free(ItemObject *);
 void Item_Tick_MameBlock(ItemObject *self) {
     /* Preserve the by-value vector copies used by these pointer ABIs. */
     Vec transformPos;
@@ -361,21 +325,18 @@ void Item_Tick_MameBlock(ItemObject *self) {
     Vec heldPos;
     ItemWorkCommon *state = &self->common;
     switch (self->state) {
-    case 0:
+    case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x85);
         self->hitPriority = 3;
-        self->hitState = 0;
-        self->state = 1;
-        self->step = 0;
-        self->subStep = 0;
-    case 1:
+        self->hitState = ITEMHIT_OFF;
+        self->state = ITEM_STATE_ACTIVE;
+        Item_SetStep(self, 0);
+    case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             switch (self->subStep) {
             case 0:
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-                self->sprite.animated = 1;
-                self->sprite.alpha = 0.0f;
+                Item_ShowFadingIn(self);
                 self->subStep++;
                 break;
             case 1:
@@ -393,13 +354,12 @@ void Item_Tick_MameBlock(ItemObject *self) {
                 self->sprite.alpha = 1.0f;
                 state->launch = 0;
                 Item_InitLaunchFromKart(5.0f, 0.0f, self, &state->anchor);
-                self->step++;
-                self->subStep = 0;
+                Item_NextStep(self);
                 break;
             case 2:
                 state->launch = 0;
                 self->sprite.animated = 0;
-                self->state = 3;
+                self->state = ITEM_STATE_DONE;
                 self->step = 0;
                 break;
             default:
@@ -407,39 +367,38 @@ void Item_Tick_MameBlock(ItemObject *self) {
                 break;
             }
             break;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_MameBlock_Seek(self, state);
             break;
         }
         break;
-    case 2:
+    case ITEM_STATE_REACT:
         switch (self->mode) {
-        case MAMEBLOCK_HIT_KART:
+        case ITEM_REACT_HIT_KART:
             Item_MameBlock_HitKart(self, state);
             break;
-        case MAMEBLOCK_FADE:
+        case ITEM_REACT_BLOCKED:
             Fade(self, state);
             break;
-        case MAMEBLOCK_KNOCKED:
+        case ITEM_REACT_ITEM_HIT:
             Fade(self, state);
             break;
-        case MAMEBLOCK_STRUCK:
+        case ITEM_REACT_PUSHED:
             Orbit(self, state);
             break;
-        case MAMEBLOCK_WALL:
+        case ITEM_REACT_WALL:
             Fade(self, state);
             break;
-        case MAMEBLOCK_TIMEOUT:
+        case ITEM_REACT_TIMEOUT:
             Drop(self, state);
             break;
         }
         break;
-    case 3:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+    case ITEM_STATE_DONE:
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     transformRot = self->rotation;
     transformPos = self->position;
     SpriteSlot_SetTransform(&self->sprite, &transformPos, &transformRot, self->scale);

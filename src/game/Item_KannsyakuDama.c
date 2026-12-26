@@ -1,4 +1,6 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/DrawEffect.h"
 #include "game/Item.h"
@@ -15,12 +17,14 @@
 
 #include "game/ItemHitRegistry.h"
 #include "game/ItemAlias.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
 struct KartDriver;
 struct Vec;
-extern void Item_ComputeBiasedTargetPos(struct Vec *dst, Vec *pos, struct KartDriver *target);
 extern char ItemObject_GetGroundTypeAt(Vec *pos, float *y, Vec *n);
-extern void Vec3_OrthoProjectThenScaleByLen(struct Vec *dst, Vec *v, Vec *n);
-extern void SpriteSlot_Container_Free(struct ItemObject *);
+extern void Vec3_OrthoProjectThenScaleByLen(struct Vec *dst, Vec *v, Vec *n); /* MathLib.c defines it on Vec3f */
+extern void SpriteSlot_Container_Free(struct ItemObject *); /* with ItemObjectManager.h in place of this copy the unit does not build the same */
 
 ItemBendParam g_kannsyakuDamaPieceBends[7] = {
     { -0.12217302f, 0.20943946f, 0.0f },
@@ -37,19 +41,14 @@ static void Item_KannsyakuDama_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
-        sub->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &sub->anchor, &sub->timers[0], 30);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.0f, 0.0f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -57,18 +56,13 @@ static void Item_KannsyakuDama_TetherToKart(ItemObject *self, ItemWorkCommon *su
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        sub->u14.tether = 0.0f;
-        sub->u18.tetherScale = self->scale;
+        Item_BeginReturnToOwner(self, &sub->u14.tether, &sub->u18.tetherScale);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     if (Item_AdvanceTetherToJoint13(sub->u18.tetherScale, 0.0f, 0.0f, self, &sub->u14.tether)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -88,9 +82,7 @@ static void Item_KannsyakuDama_Fall(ItemObject *self, ItemWorkCommon *sub)
     if (sub->timers[0] == 0) {
         self->sprite.alpha = self->sprite.alpha - 0.05f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
     }
@@ -118,13 +110,12 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub)
     float pitch;
 
     switch (self->step) {
-    case 0:
-        self->step++;
-        self->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
 
     switch (self->subStep) {
-    case 0:
+    case ITEM_STEP_SETUP:
         self->sprite.animated = 1;
         self->sprite.alpha = 1.0f;
         self->scale = 0.8f * KartFxParam_GetConst1p5(sub->driver);
@@ -133,18 +124,15 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub)
         KartDriver_TransformWorldToLocalY0(&self->position, &local, sub->driver);
         bend = self->position;
         Item_BendVelocityByGroundProbe(&self->velocity, &bend, Vec3_ToYaw(&sub->dir), 5.0f,
-                                       g_kannsyakuDamaPieceBends[self->variant].a);
-        Vec2_RotateY(&self->velocity, &self->velocity, g_kannsyakuDamaPieceBends[self->variant].b);
+                                       g_kannsyakuDamaPieceBends[self->variant].pitch);
+        Vec2_RotateY(&self->velocity, &self->velocity, g_kannsyakuDamaPieceBends[self->variant].yaw);
         self->rotation.y = Vec3_ToYaw(&self->velocity);
-        ItemTracker_AcquireLock(self);
-        ItemTracker_SetTrackPhase(self, 1);
-        self->hitState = 1;
-        self->sprite.castShadow = 1;
+        Item_HitOnWithShadow(self);
         sub->timers[0] = 900;
         ItemHitRegistry_AddEntry(self);
         sub->timers[1] = 0;
         self->subStep++;
-    case 1:
+    case ITEM_STEP_RUN:
         self->velocity.y += -0.1f;
         Item_HomingScanAndSteer(self, &self->rotation.y, 1);
         break;
@@ -155,17 +143,17 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub)
     Item_DecayVelocityScalar(self, 2.0f);
     hit = ItemCollision_Check(self);
     switch (hit) {
-    case 1:
+    case ITEMCOLL_HIT:
         RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 0);
-    case 2:
-        if (hit == 2) {
+    case ITEMCOLL_BLOCKED:
+        if (hit == ITEMCOLL_BLOCKED) {
             RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
         }
-    case 3:
-        if (hit == 3) {
-            RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+    case ITEMCOLL_DEFLECTED:
+        if (hit == ITEMCOLL_DEFLECTED) {
+            RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
         }
-        if (self->subStep == 1 && hit == 3) {
+        if (self->subStep == 1 && hit == ITEMCOLL_DEFLECTED) {
             sub->homing = 0;
             apVel = self->velocity;
             apPos = self->position;
@@ -174,29 +162,20 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub)
             sub->timers[1] = 5;
             break;
         }
-        if (hit == 1) {
+        if (hit == ITEMCOLL_HIT) {
             ItemHit_Dispatch(self, 0, 0, 0);
         }
-        sub->target = ItemTracker_GetTargetKart(self);
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
+        Item_HitOffKeepTarget(self, &sub->target);
         bias = self->position;
         Item_ComputeBiasedTargetPos(&self->position, &bias, sub->target);
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 0;
+        Item_Stop(self);
+        Item_React(self, ITEM_REACT_HIT_KART);
         return;
-    case 4:
-        RaceVoice_OnItemResult4(sub->driver, ItemTracker_GetTargetKart(self));
-        sub->target = ItemTracker_GetTargetKart(self);
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 3;
+    case ITEMCOLL_HELD:
+        Item_ReportHitKeepTarget(self, &sub->driver, &sub->target);
+        Item_React(self, ITEM_REACT_TETHER);
         return;
-    case 5:
+    case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
@@ -204,19 +183,14 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub)
     if (sub->timers[1] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if ((signed char)self->hitState == 2) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        if ((signed char)self->hitSource == 1) {
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 4;
+    if ((signed char)self->hitState == ITEMHIT_HIT) {
+        Item_HitOff(self);
+        if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+            Item_Stop(self);
+            Item_React(self, ITEM_REACT_ITEM_HIT);
             return;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 6;
+        Item_React(self, ITEM_REACT_PUSHED);
         return;
     }
     if (self->subStep == 1) {
@@ -240,22 +214,17 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub)
                 Vec3_OrthoProjectThenScaleByLen(&self->velocity, &vel, &nrm2);
                 Vec3_Scale(0.5f, &self->velocity, &self->velocity);
                 if (Vec3_Magnitude_Wrapper(&self->velocity) < 1.0f) {
-                    GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+                    Item_Stop(self);
                     self->subStep = 2;
                 }
             }
         } else {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 9;
+            Item_HitOffAndReact(self, ITEM_REACT_FELL);
             return;
         }
     }
     if (ItemHitRegistry_RemoveEntry(self, (int)sub->timers[0], 0)) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
+        Item_HitOff(self);
         if (self->variant == 0) {
             ItemObject_DecrementCategoryBudget(self);
         }
@@ -267,7 +236,9 @@ void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub)
 extern void Item_KannsyakuDama_PieceFlight(ItemObject *self, ItemWorkCommon *sub);
 #include "game/DrawEffectSpawn.h"
 #include "game/SoundMgr_SE.h"
-extern void Effect_KartAttach_Res59_Update(struct DrawEffect *);
+#include "game/ItemSpriteInline.h"
+#include "game/ItemPlaceSprite.h"
+#include "game/DrawEffectItemFx.h"
 /* The unit's initialised small data (.sdata 0x806CF3E0..0x806CF3E8). */
 unsigned char g_kannsyakuDamaSpriteAnims[] = "cdefgh";
 
@@ -284,16 +255,13 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self)
         self->kind = ITEM_KANNSYAKU_DAMA;
         SpriteSlot_InitNonLoop(&self->sprite, g_kannsyakuDamaSpriteAnims[self->variant]);
         sub->active = 1;
-        self->hitPriority = 2;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 2);
     case ITEM_STATE_ACTIVE:
         Item_KannsyakuDama_PieceFlight(self, sub);
         break;
     case ITEM_STATE_REACT:
         switch (cb = (signed char)self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             SoundMgr_PlaySE_Positional(0x94, self->position, 0);
             e = DrawEffect_SpawnDirect(Effect_KartAttach_Res59_Update);
             if (e) {
@@ -303,14 +271,12 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self)
                     e->variant = 1;
                 }
             }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             Item_KannsyakuDama_TetherToKart(self, sub);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             SoundMgr_PlaySE_Positional(0x94, self->position, 0);
             e = DrawEffect_SpawnDirect(Effect_KartAttach_Res59_Update);
             if (e) {
@@ -320,17 +286,15 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self)
                     e->variant = 1;
                 }
             }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_KannsyakuDama_OrbitBack(self, sub);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             Item_KannsyakuDama_Fall(self, sub);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item_KannsyakuDama_Fall(self, sub);
             break;
         }
@@ -342,24 +306,17 @@ void Item_KannsyakuDama_PieceTick(ItemObject *self)
         SpriteSlot_Container_Free(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    Item_Move(self);
+    Item_PlaceSpriteVia(self, &pos, &rot);
+    ItemObject_TickTimers(sub->timers);
 }
 
-extern ItemObject *ItemObject_AllocFromPool(void (*fn)(void));
-extern char g_kansakuPurpleJointName[];
+extern struct ItemObject *ItemObject_AllocFromPool(void (*fn)(struct ItemObject *)); /* with ItemObjectManager.h in place of this copy the unit does not build the same */
+#include "game/Item_WaraiBukuro.h"
 
 void Item_Tick_KannsyakuDama(ItemObject *self)
 {
     ItemWorkCommon *w = (ItemWorkCommon *)self->work;
-    Vec pos;
-    Vec rot;
     int i;
     ItemObject *o;
 
@@ -368,31 +325,25 @@ void Item_Tick_KannsyakuDama(ItemObject *self)
         SpriteSlot_InitNonLoop(&self->sprite, 0x62);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
         SpriteSlot_SetJointVisibilityByName(&self->sprite, g_kansakuPurpleJointName, JOBJ_HIDDEN, 1);
-        self->sprite.animated = 1;
-        self->sprite.alpha = 0.0f;
+        Item_BeginFadeIn(self);
         SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
         SpriteSlot_SetScale(&self->sprite, 0.0f);
         w->child = ItemObject_AllocGabyou();
         if (w->child) {
             w->child->variant = 1;
         }
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         Item_RenderFlyingFromKart(self, w->child, 1, (-0.5f), 0.0f, 0.8f);
         if (w->child) {
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, w->child->sprite.frame);
         }
-        if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-            self->sprite.animated = 0;
-        } else {
-            self->sprite.animated = 1;
-        }
+        Item_HideDuringCoinJump(self, w->driver);
         if (w->launch) {
             self->sprite.animated = 1;
             if (w->launch == 1) {
                 for (i = 0; i < 5; i++) {
-                    o = ItemObject_AllocFromPool((void (*)())Item_KannsyakuDama_PieceTick);
+                    o = ItemObject_AllocFromPool(Item_KannsyakuDama_PieceTick);
                     if (o) {
                         o->variant = (signed char)i;
                         *(unsigned char *)&o->common.aliased = w->aliased; /* stored as a plain byte: the target reloads after it */
@@ -403,8 +354,7 @@ void Item_Tick_KannsyakuDama(ItemObject *self)
                     }
                 }
             }
-            SpriteSlot_Container_Free(w->child);
-            w->child = 0;
+            Item_FreeAndClear(&w->child);
             w->launch = 0;
             self->sprite.animated = 0;
             SpriteSlot_Container_Free(self);
@@ -412,9 +362,7 @@ void Item_Tick_KannsyakuDama(ItemObject *self)
         }
         break;
     }
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
+    Item_PlaceSprite(self);
     for (i = 0; i < 4; i++) {
         ItemObject_TickTimer((unsigned int *)(&w->timers[i]));
     }

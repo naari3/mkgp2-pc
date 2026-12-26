@@ -6,8 +6,7 @@
 #define CLROM_OWNER
 #include "game/clRom.h"
 #include "game/types/size_t.h"
-void *operator new(size_t size);
-void operator delete(void *ptr);
+#include "game/types/operator_new.h"
 #include "game/types/clRom.h"
 #include "game/types/TerrainGrid.h"
 
@@ -16,7 +15,7 @@ void operator delete(void *ptr);
 
 #include "game/types/SpecialFaceSource.h"
 
-struct SpecialFaceMesh;
+class clPlaneHitManager;
 
 extern "C" {
 clRom *g_romListHead;
@@ -24,19 +23,18 @@ clRom *g_romListTail;
 int g_romActiveCount;     /* live count */
 int g_romActiveCountPeak; /* peak count */
 unsigned char g_resourceLoadingFlag;
-extern SpecialFaceMesh *g_specialFaceMesh;
+#include "game/clPlaneHitManager.h"
 extern CollisionGlobals g_collisionData;
+/* libc/string.h needs MSL's <stddef.h>, which is not on the game units' include path */
 int strcmp(const char *a, const char *b);
-void *DVDLoad_OpenAllocReadRelocSync(const char *path);
-int DVDLoad_GetFileLength(char *path);
-void DVDLoad_ReadFileTimed(char *path, void *buf, int size, int offset, int flags);
+#include "game/DVDLoad.h"
 #include "game/MemoryManager_Alloc.h"
 #include "game/Debug.h"
 #include "game/Profiler.h"
+/* kept local: with sysdolphin/baselib/archive.h in place of the local copies this unit does not build */
 void HSD_ArchiveFree(void *archive);
-void HSD_Free(void *block);
-void *HSD_ArchiveTakeData(void *archive);
-void SpecialFaceMesh_AddFace(SpecialFaceMesh *mesh, SpecialFaceSource *face);
+#include "sysdolphin/baselib/memory.h"
+void *HSD_ArchiveTakeData(void *archive); /* sysdolphin/baselib/archive.h with the definition's declaration did not replace this here (tried 12-25) */
 
 HSD_JObj *JObj_GetNext(HSD_JObj *self)
 {
@@ -204,9 +202,9 @@ extern "C" void Object_ReleaseAnimResource_Impl(clRom *p)
     p->archive = data;
 }
 
-static inline SpecialFaceMesh *SpecialFaceMesh_Get(void)
+static inline clPlaneHitManager *clPlaneHitManager_Get(void)
 {
-    SpecialFaceMesh *m = g_specialFaceMesh;
+    clPlaneHitManager *m = g_specialFaceMesh;
     if (m == 0) {
         return 0;
     }
@@ -215,15 +213,15 @@ static inline SpecialFaceMesh *SpecialFaceMesh_Get(void)
 
 extern "C" int Collision_RegisterSpecialFaces(void)
 {
-    SpecialFaceMesh *mesh;
+    clPlaneHitManager *mesh;
     TerrainGrid *cd;
     int count;
     int i;
 
-    if (SpecialFaceMesh_Get() == 0) {
+    if (clPlaneHitManager_Get() == 0) {
         return -1;
     }
-    mesh = SpecialFaceMesh_Get();
+    mesh = clPlaneHitManager_Get();
     cd = g_collisionData.grid;
     count = 0;
     for (i = 0; cd->cells[i].tris != 0; i++) {
@@ -242,7 +240,7 @@ extern "C" int Collision_RegisterSpecialFaces(void)
                 face.vertices[2].y = f->verts[2].y;
                 face.vertices[2].z = f->verts[2].z;
                 face.count = 3;
-                SpecialFaceMesh_AddFace(mesh, &face);
+                clPlaneHitManager_AddFace(mesh, &face);
                 count++;
             }
             f++;

@@ -8,34 +8,16 @@
 
 extern "C" {
 #include "game/clGame.h"
-void DebugPrintf(const char *, ...);
-void Object_GetJObjPositionVec(struct clNormal3D *, Vec3f *);
+#include "game/Debug.h"
+#include "game/clNormal3D.h"
 #include "game/Cull_SphereInFrustum.h"
-void Object_RenderJObjTree(struct clNormal3D *, int);
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void __assert(char *, int, char *);
-void Object_SetJObjRotationY(clNormal3D *, float);
 }
 
-static inline float HSD_JObjGetTranslationX(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert("jobj.h", 0x3F1, "jobj");
-    }
-    return jobj->translate.x;
-}
-
-static inline float HSD_JObjGetTranslationY(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert("jobj.h", 0x3FD, "jobj");
-    }
-    return jobj->translate.y;
-}
-
-static inline float HSD_JObjGetTranslationZ(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert("jobj.h", 0x409, "jobj");
-    }
-    return jobj->translate.z;
-}
+#include "game/JObjInline.h"
 
 #include "game/types/clKPSekizou.h"
 

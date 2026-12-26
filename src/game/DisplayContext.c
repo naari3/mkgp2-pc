@@ -8,6 +8,11 @@ extern "C" {
 #include "game/types/va_list.h"
 #include "game/types/DisplayContext.h"
 
+/* The boot code's console (BootDispatcher, PCBCheck, the card screens use
+ * it); defined here although this file does not read it, the .sbss slot
+ * behind clButtonLamp's lies between this unit's neighbours. */
+DisplayContext *g_displayContext;
+
 static const unsigned short sDebugColors[] = {
     0x000F, 0x00FF, 0x0F0F, 0x0FFF, 0xF00F, 0xF0FF, 0xFF0F, 0xFFFF, 0x888F
 };
@@ -19,6 +24,7 @@ static const DebugVtxFmt sDebugVtxFmt[] = {
 };
 
 typedef struct DebugTexObj { unsigned int words[8]; } DebugTexObj;
+/* SDK functions: their headers need MSL's <stdarg.h>, which game units do not see (docs/open_work.md). */
 extern char *OSGetFontTexture(const char *, void **, int *, int *, int *);
 extern void GXInitTexObj(void *, void *, unsigned short, unsigned short, int, int, int, unsigned char);
 extern void GXInitTexObjLOD(void *, int, int, float, float, float, unsigned char, unsigned char, int);
@@ -34,13 +40,31 @@ static inline void EmitTextVertex(short x, short y, unsigned char color, short s
     *(volatile short *)0xCC008000 = t;
 }
 
+/* One glyph as a textured quad. An ordinary function that its caller expands:
+ * its own copy, which the linker drops, puts the two conversion constants in
+ * front of the pool. */
+void DrawGlyph(DisplayContext *self, TextEntry *entry, int s, int t, int dx, int dy)
+{
+    unsigned char color = entry->color;
+    short s0 = s;
+    short s1 = s + self->font->cellWidth;
+    short t0 = t;
+    short t1 = t + self->font->cellHeight;
+    short x0 = entry->x + dx;
+    short x1 = self->font->cellWidth * entry->scale + x0;
+    short y0 = entry->y + dy;
+    short y1 = self->font->cellHeight * entry->scale + y0;
+    GXBegin(0x80, 0, 4);
+    EmitTextVertex(x0, y0, color, s0, t0);
+    EmitTextVertex(x1, y0, color, s1, t0);
+    EmitTextVertex(x1, y1, color, s1, t1);
+    EmitTextVertex(x0, y1, color, s0, t1);
+}
+
 void TextRenderer_DrawEntry(DisplayContext *self, TextEntry *entry)
 {
     DebugTexObj texture;
     void *image;
-    short y1, y0, x1, x0;
-    short t1, t0, s1, s0;
-    unsigned char color;
     int s, t, width;
     char *text;
     int dx;
@@ -72,37 +96,18 @@ void TextRenderer_DrawEntry(DisplayContext *self, TextEntry *entry)
             if (loaded != image) {
                 GXInitTexObj(&texture, image, self->font->sheetWidth, self->font->sheetHeight,
                              self->font->sheetFormat, 0, 0, 0);
-                GXInitTexObjLOD(&texture, 1, 1, lbl_806DA278, lbl_806DA278, lbl_806DA278, 0, 0, 0);
+                GXInitTexObjLOD(&texture, 1, 1, 0.0f, 0.0f, 0.0f, 0, 0, 0);
                 GXLoadTexObj(&texture, 7);
                 loaded = image;
             }
-            {
-                unsigned int cellHeight;
-                unsigned int cellWidth;
-                cellWidth = self->font->cellWidth;
-                s0 = s;
-                cellHeight = self->font->cellHeight;
-                x0 = entry->x + dx;
-                y0 = entry->y + dy;
-                s1 = s + cellWidth;
-                t0 = t;
-                color = entry->color;
-                x1 = cellWidth * entry->scale + x0;
-                t1 = t + cellHeight;
-                y1 = cellHeight * entry->scale + y0;
-                GXBegin(0x80, 0, 4);
-                EmitTextVertex(x0, y0, color, s0, t0);
-                EmitTextVertex(x1, y0, color, s1, t0);
-                EmitTextVertex(x1, y1, color, s1, t1);
-                EmitTextVertex(x0, y1, color, s0, t1);
-            }
+            DrawGlyph(self, entry, s, t, dx, dy);
             dx = width * entry->scale + dx;
             break;
         }
     }
 }
 
-extern void C_MTXOrtho(Mtx44 m, float t, float b, float l, float r, float n, float f);
+#include "game/types/mtx_fns.h"
 /* GX, as the C code called it (no prototypes in scope there). */
 void GXGetCullMode(int *mode);
 void GXGetProjectionv(float *p);
@@ -128,8 +133,6 @@ void GXSetVtxAttrFmtv(int fmt, const void *list);
 void GXSetArray(int attr, void *base, int stride);
 void GXSetProjectionv(float *p);
 extern void GXSetViewport(float left, float top, float width, float height, float nearZ, float farZ);
-extern void PSMTXScale(Mtx m, float x, float y, float z);
-void PSMTXIdentity(Mtx m);
 void GXSetTexCoordGen2(int dst, int func, int src, int mtx, int normalize, int postmtx);
 
 void DisplayContext_Flush(DisplayContext *self)
@@ -149,17 +152,17 @@ void DisplayContext_Flush(DisplayContext *self)
         GXGetScissor(&self->scissor[0], &self->scissor[1], &self->scissor[2], &self->scissor[3]);
         font = self->font;
         GXSetChanCtrl(4, 0, 1, 1, 0, 0, 2);
-        C_MTXOrtho(projection, lbl_806DA278, lbl_806DA27C, lbl_806DA278,
-                   lbl_806DA280, lbl_806DA278, lbl_806DA284);
+        C_MTXOrtho(projection, 0.0f, 480.0f, 0.0f,
+                   640.0f, 0.0f, -100.0f);
         GXSetProjection(projection, 1);
-        GXSetViewport(lbl_806DA278, lbl_806DA278, lbl_806DA280, lbl_806DA27C,
-                      lbl_806DA278, lbl_806DA288);
+        GXSetViewport(0.0f, 0.0f, 640.0f, 480.0f,
+                      0.0f, 1.0f);
         GXSetScissor(0, 0, 640, 480);
         PSMTXIdentity(position);
         GXLoadPosMtxImm(position, 0);
         GXSetCurrentMtx(0);
-        PSMTXScale(texture, lbl_806DA288 / font->sheetWidth,
-                   lbl_806DA288 / font->sheetHeight, lbl_806DA288);
+        PSMTXScale(texture, 1.0f / font->sheetWidth,
+                   1.0f / font->sheetHeight, 1.0f);
         GXLoadTexMtxImm(texture, 30, 1);
         GXSetNumTexGens(1);
         GXSetTexCoordGen2(0, 1, 4, 30, 0, 125);
@@ -190,6 +193,7 @@ void DisplayContext_Flush(DisplayContext *self)
 }
 
 
+/* SDK and C library functions: their headers need MSL's <stdarg.h>, which game units do not see (docs/open_work.md). */
 extern int OSDisableInterrupts(void);
 extern void OSRestoreInterrupts(int);
 extern int vsprintf(char *, const char *, va_list);
@@ -216,7 +220,6 @@ void DrawText(DisplayContext *ctx, int x, int y, int color, float scale, const c
 }
 
 #include "game/OSAlloc_Game.h"
-extern void OSFreeToHeap(void *heap, void *p);
 #include "game/MemoryManager_Alloc.h"
 
 }
@@ -233,10 +236,8 @@ DisplayContext::~DisplayContext() { /* DisplayContext_Dtor */
     }
 }
 
-extern "C" const float lbl_806DA288;
-extern "C" void *memset(void *dst, int c, unsigned long n);
+#include "game/types/mem_fns.h"
 extern "C" unsigned short OSGetFontEncode(void);
-extern "C" void *OSAllocFromHeap(void *heap, unsigned long size);
 extern "C" int OSInitFont(void *fifo);
 
 DisplayContext::DisplayContext() { /* DisplayContext_Init */
@@ -244,7 +245,7 @@ DisplayContext::DisplayContext() { /* DisplayContext_Init */
     this->current.x = 0;
     this->current.y = 0;
     this->current.color = 0xFF;
-    this->current.scale = lbl_806DA288;
+    this->current.scale = 1.0f;
     memset(this->current.text, 0, 0x74);
     this->count = 0;
     if (this->font == 0) {

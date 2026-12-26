@@ -2,6 +2,8 @@
  * for clCounterInterface and clFloatCounter, which the linker drops; their
  * names stay at the end of .rodata (0x803F1048). */
 #define CLCOUNTERS_INLINE_DTORS
+#define SPRITEHANDLE_ALPHA_INT /* see game/SpriteHandle.h */
+#define SPRITEHANDLE_ACTIVE_UCHAR
 #include "game/types/bitfields.h"
 #include "game/TextRenderer_Draw.h"
 /*
@@ -28,14 +30,9 @@
 
 
 extern "C" {
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 unsigned short *wcsncpy(unsigned short *dst, const unsigned short *src, unsigned long n);
-int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
-void SpriteHandle_Destroy(int sprite);
-void SpriteHandle_SetActiveFlag(int sprite, unsigned char active);
-void SpriteHandle_RecomputeCull(int sprite);
-void SpriteHandle_SetCornerAlpha(int sprite, int alpha);
-void SpriteLayer_SetResource(int sprite, int id);
-void ResCtrl_Clear(ResCtrl *ctrl);
+#include "game/SpriteHandle.h"
 #include "game/types/tween_set_order.h"
 #include "game/clFloatCntScheduler.h"
 #include "game/Debug.h"
@@ -74,15 +71,7 @@ static inline bool HasFlag(KartDriver *k, unsigned long long mask) {
     return (k->itemBus->mask & mask) != 0;
 }
 
-static inline unsigned char TestFlag(KartDriver *k, unsigned long long mask) {
-    unsigned char r;
-    if ((k->itemBus->mask & mask) == 0) {
-        r = 0;
-    } else {
-        r = 1;
-    }
-    return r;
-}
+#include "game/ItemEffectBusInline.h"
 
 #include "game/types/clRubStar.h"
 
@@ -100,8 +89,8 @@ clRubStar::clRubStar()
     sprites[1] = new SpriteBox(&rc, 4);
     sprites[1]->SetActive(0);
     text = new TextManager;
-    TexMgr_SetTexture(text, "");
-    TexMgr_SetPos(text, sBase.x + sOffsets[2].x, sBase.y + sOffsets[2].y);
+    text->SetTexture("");
+    text->SetPos(sBase.x + sOffsets[2].x, sBase.y + sOffsets[2].y);
 }
 
 clRubStar::~clRubStar() {
@@ -193,7 +182,7 @@ void clRubStar::Refresh() {
     int i;
     for (i = 0; i < 6; i++) {
         k = RaceSlot_GetDriverPtr(i);
-        if (k && TestFlag(k, 0x800000000000ULL) == 1) {
+        if (k && ItemEffectBus_HasFlag(k->itemBus, 0x800000000000ULL) == 1) {
             found = 1;
             break;
         }
@@ -242,9 +231,9 @@ void clRubStar::Refresh() {
             sprites[1]->SetResource(0x1ECD);
         }
         if (name[0] != 0xFFFF) {
-            TexMgr_SetTextureW(text, name);
+            text->SetTextureW(name);
         } else {
-            TexMgr_SetTexture(text, tex);
+            text->SetTexture(tex);
         }
         Tween_Set(fader.get(), 10, 0.0f, 1.0f);
         DebugPrintf("Super Star Start!!\n");

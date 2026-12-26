@@ -8,6 +8,16 @@
 #include "libc/stdarg.h"
 
 namespace nsWakeup {
+/* What a check's Tick returns (clInterface::state); the overlay shows
+ * g_cardTaskStateNames for it: NG, CHECKING..., OK, Error, NG, NG. */
+enum CheckState {
+    CHECK_NOT_RUN = 0,
+    CHECK_BUSY = 1,
+    CHECK_OK = 2,
+    CHECK_ERROR = 3,     /* shown until the operator presses a button */
+    CHECK_NG = 4,        /* skipped or given up */
+    CHECK_ABORT = 5      /* CardTaskManager::Tick stops the checks */
+};
 struct clInterface {
     virtual unsigned char Ready();
     virtual ~clInterface();
@@ -49,7 +59,6 @@ extern CardTextLine g_steerCheckerLines[][2];
 extern CardTextLine g_buttonCheckerLines[][2];
 extern const CardTextLine g_cameraCheckerTexts[8];
 extern const char *const g_printerCheckerTexts[26];
-extern BackupData g_backupData;
 extern const char kMsgChecking[];
 extern const char  g_cameraCheckTimeoutMsg[], g_cameraCheckRetryMsg[], g_printerFontTransferMsg[], g_printerJobMsgs[];
 extern const char g_printerCheckerMsgs[], g_printerCleaningMsg[], g_printerCleaningErrorMsg[], g_printerExecModeErrorMsg[], lbl_80312F5C[];
@@ -66,7 +75,6 @@ unsigned char CardPrintJob_TickFontTransfer(void *);
 void ServiceLatchAux96_Set(int);
 void ServiceLatchAux97_Set(int);
 #include "game/BootDispatcher.h"
-void VBlankValue_Set(int);
 void VBlankEnable_Set(int);
 void ServiceButtonExtra_Set(int);
 unsigned char ServiceEnable_Get();

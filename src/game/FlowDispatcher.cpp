@@ -60,16 +60,13 @@ extern "C" void Flow_TransitionTo(FlowDispatcher *self, int index)
 
 #include "game/types/PlayerData.h"
 extern "C" {
-float MetricsTable_Get(int);
-float Profiler_DrawBar(int, int, int);
+#include "game/Metrics.h"
 #include "game/Profiler.h"
-int clRom_GetActiveCount();
-int cLNormal3DWrap_Mgr_GetPeakActiveCount();
-void MemoryHeap_GetStats(void *, int *, int *, int *);
+#include "game/clRom.h"
+#include "game/cLNormal3DWrap.h"
 #include "game/OSAlloc_Game.h"
-extern PlayerData g_playerData;
-void DebugOverlay_DumpPcbState();
-void DebugOverlay_KartPhysicsForLocalPlayer();
+#include "game/PCBCheck.h"
+#include "game/car.h"
 }
 extern "C" void DebugOverlay_Dispatch(FlowDispatcher *self)
 {
@@ -77,7 +74,7 @@ extern "C" void DebugOverlay_Dispatch(FlowDispatcher *self)
     float update;
     float draw;
     float other;
-    int total, used, count;
+    long total, used, count;
     switch (self->overlay) {
     case 1:
         frame = MetricsTable_Get(0);
@@ -221,25 +218,20 @@ FlowDispatcher::~FlowDispatcher()
 #include "game/CreditHud.h"
 extern "C" {
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
-void MetricsTable_ResetAll();
-void Sci2Card_PollAndAdvanceState();
+#include "game/Sci2Card_PollAndAdvanceState.h"
 #include "game/BootDispatcher.h"
-void Scene_Draw(FlowObject *);
-int Vtable_CallSlot2(FlowObject *);
-void GXDrawDone();
+#include "game/Scene_Draw.h"
+int Vtable_CallSlot2(FlowObject *); /* defined on a VtableSlot2 view (Vtable_CallSlot2.cpp); this unit passes its FlowObject */
+void GXDrawDone(); /* dolphin/gx/GXManage.h needs MSL's stdarg.h, not on the game units' include path */
 void Flow_TransitionTo(FlowDispatcher *, int);
 void DebugOverlay_Dispatch(FlowDispatcher *);
 #include "game/PCBCheck.h"
-unsigned char ServiceButton_Handler();
-void Profiler_ResetWriteIndex();
+unsigned char ServiceButton_Handler(void);
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/WrapInRange.h"
 #include "game/StrPcbDevice.h"
-unsigned char BootConfigFlag_Get();
-void DrawLinkErrorOverlay();
-void CardTaskWelcome_DrawStatus(REG_ARGS1(void *unused));
+unsigned char BootConfigFlag_Get(void);
+void CardTaskWelcome_DrawStatus(REG_ARGS1(void *unused)); /* the register-argument view of its definition; no header declares it */
 #include "game/SpriteHandle.h"
 }
 #include "game/types/clInputInterface.h"
@@ -346,7 +338,6 @@ extern "C" const char g_emptyLabel[];
 /* --- extern decls: branch callees (bl/b targets) --- */
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
-extern "C" void DebugLog_LvIdMsg(int lv, int id, const char *msg);
 
 /* --- extern decls: sda21-referenced data --- */
 

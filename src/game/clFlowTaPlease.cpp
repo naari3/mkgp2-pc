@@ -1,4 +1,5 @@
 #include "game/sprite/Sprite.h"
+#include "game/GameIds.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/Rumble.h"
 #include "game/misc3d/Draw2D.h"
@@ -7,15 +8,13 @@
 /* Private to this file: prototypes as this unit calls them, and the
  * inline constructors of the badge sprite. */
 extern "C" {
-extern C8Input *g_pInputState;
 extern int g_cupId,g_longRoundFlag,g_reverseRoundFlag;
 #include "game/clGame.h"
 #include "game/ItemTables.h"
 
-float TaRecord_GetTime_Current(int);
-float Course_GetRecordCursorX(int,int);
+#include "game/Backup.h"
+#include "game/CourseUiTables.h"
 }
-inline C8Input *C8GetInput() { return SINGLETON_INSTANCE(g_pInputState); }
 inline C8ParamSprite::C8ParamSprite(int resource,int mode) {
     float pos=394.0f;
     float scale=1.0f;
@@ -23,7 +22,7 @@ inline C8ParamSprite::C8ParamSprite(int resource,int mode) {
     Sprite_CreateWithParams((Sprite *)this,resource,mode,pos,pos,scale,scale,alpha,alpha);
 }
 inline C8SpriteBox::C8SpriteBox() {
-    enabled=0; mode=0; timer=0;
+    enabled=0; mode=FADE_IN; timer=0;
     sprite=new C8ParamSprite(0x9E,1);
 }
 #include "game/types/PlayerData.h"
@@ -32,8 +31,9 @@ inline C8SpriteBox::C8SpriteBox() {
 #include "game/types/SpriteAnimSample.h"
 extern "C" {
 #include "game/SpriteHandle.h"
-void PcbSlot_ResetScratchAreas();
-void CommBroadcast_ClearTable();
+#include "game/MenuInput.h"
+#include "game/MenuInputEnable.h"
+#include "game/PCBCheck.h"
 }
 
 // Shared scale, graph-coordinate, and animation-id tables.
@@ -264,33 +264,33 @@ static inline void SetTrackLabels(clFlowTaPlease *self, unsigned int round, int 
 }
 inline void C8SetDigit(Sprite *s, int value, short *digit) { Sprite_SetAnimParam(s,*digit,(short)(value+0x1A9A)); }
 clFlowTaPlease::clFlowTaPlease() : prompt(new SpritePairOwner(0x74,-1,0x1872,-1,5)), box(new C8SpriteBox) {
-    SetSyncTarget(0x26);
-    C8Input *input=C8GetInput();
+    SetSyncTarget(FLOW_TA_PLEASE);
+    InputState *input=MenuInput_Get();
     input->enabled=1; input->held=0; input->edge=0;
     sprite=new Sprite(0x9F,0,0);
     flag=0; state=0; selection=-1;
     SetupBgSprites(0);
     text=new C8Text;
-    TexMgr_SetTexture(text,Item_GetLocalizedName(0x7D));
+    text->SetTexture(Item_GetLocalizedName(0x7D));
     text->color=0xE02020FF;
     for(int i=0;i<3;i++) {
         texts[i]=new C8Text;
-        TexMgr_SetTexture(texts[i],Item_GetLocalizedAsset(0x7D,i));
+        texts[i]->SetTexture(Item_GetLocalizedAsset(0x7D,i));
     }
-    params[0]=SpriteAnim_FindParam(sprite,0x1ECD);
-    params[1]=SpriteAnim_FindParam(sprite,0x1ECF);
-    params[2]=SpriteAnim_FindParam(sprite,0x1ED1);
-    params[3]=SpriteAnim_FindParam(sprite,0x1ED3);
+    params[0]=sprite->FindParam(0x1ECD);
+    params[1]=sprite->FindParam(0x1ECF);
+    params[2]=sprite->FindParam(0x1ED1);
+    params[3]=sprite->FindParam(0x1ED3);
     *params[1]=0x2901;
     *params[3]=0x23E5;
     SetTrackLabels(this,g_longRoundFlag,g_cupId-1);
     float time=TaRecord_GetTime_Current(0);
-    short *digit0=SpriteAnim_FindParam(sprite,0x1A9A);
-    short *digit1=SpriteAnim_FindParam(sprite,0x1A9B);
-    short *digit2=SpriteAnim_FindParam(sprite,0x1A9C);
-    short *digit3=SpriteAnim_FindParam(sprite,0x1A9D);
-    short *digit4=SpriteAnim_FindParam(sprite,0x1A9E);
-    short *digit5=SpriteAnim_FindParam(sprite,0x1A9F);
+    short *digit0=sprite->FindParam(0x1A9A);
+    short *digit1=sprite->FindParam(0x1A9B);
+    short *digit2=sprite->FindParam(0x1A9C);
+    short *digit3=sprite->FindParam(0x1A9D);
+    short *digit4=sprite->FindParam(0x1A9E);
+    short *digit5=sprite->FindParam(0x1A9F);
     C8SetDigit(sprite,Time_GetClockDigit(0,time),digit0);
     C8SetDigit(sprite,Time_GetClockDigit(1,time),digit1);
     C8SetDigit(sprite,Time_GetClockDigit(2,time),digit2);
@@ -300,7 +300,7 @@ clFlowTaPlease::clFlowTaPlease() : prompt(new SpritePairOwner(0x74,-1,0x1872,-1,
     Sprite_SetAnimParam(sprite,0x13B9,0x13DE);
     Sprite_SetAnimParam(sprite,0x1E1D,0x1E20);
     Sprite_SetAnimParam(sprite,0x17A4,0x17A6);
-    SpriteAnim_Preload(sprite);
+    sprite->Preload();
     prompt->SetFrontPos(256.0f,454.0f);
     prompt->SetFrontHandlePos(345.0f,450.0f);
     if(g_reverseRoundFlag==1) {
@@ -309,7 +309,7 @@ clFlowTaPlease::clFlowTaPlease() : prompt(new SpritePairOwner(0x74,-1,0x1872,-1,
         box->sprite->x=x;
         box->sprite->y=45.0f;
         C8SpriteBox *p=box.get();
-        if(p->enabled!=1 || p->mode!=0) { p->enabled=1;p->mode=0;p->timer=0; }
+        if(p->enabled!=1 || p->mode!=C8SpriteBox::FADE_IN) { p->enabled=1;p->mode=C8SpriteBox::FADE_IN;p->timer=0; }
     }
     InitRumbleController(1);
 }
@@ -329,16 +329,13 @@ clFlowTaPlease::~clFlowTaPlease() {
             delete (char *)texts[i];
         }
     }
-    InputState *input = SINGLETON_INSTANCE(g_pInputState);
-    input->enabled = 0;
-    input->held = 0;
-    input->edge = 0;
+    MenuInput_SetEnabled(0);
 }
 
 extern "C" {
+/* SpritePairOwner.h cannot be included here (the unit no longer builds
+ * with it), so its tick is declared locally */
 void SpritePairOwner_Tick(void *);
-int GetDisplayBufferIndex();
-extern PlayerData g_playerData;
 static inline void InitPlayerSlot(int seed, int character) {
     RaceSlot_InitSlot(seed, GetDisplayBufferIndex(), character, 1, 0);
 }
@@ -352,7 +349,7 @@ static inline void EnterRace(int seed) {
     FlowCoinDisplay_Show(-1);
 }
 static inline void UpdateFade(clFlowTaPlease *self) {
-    bool pressed = SINGLETON_INSTANCE(g_pInputState)->held == 1;
+    bool pressed = MenuInput_Get()->held == 1;
     self->state++;
     if (self->state == 100) SetRumbleOutput(0, 1);
     if ((self->state >= 240 || (pressed && self->state >= 120)) && !self->flag) {
@@ -365,29 +362,29 @@ static inline void UpdateFade(clFlowTaPlease *self) {
 int clFlowTaPlease::Update() {
     SpriteAnimSample pos;
     RumbleUpdate();
-    SpriteAnim_Sample(this->sprite, (int)(*this->params[0]), &pos);
-    TexMgr_SetPos(this->text, pos.x, pos.y);
-    SpriteAnim_Sample(this->sprite, (int)(*this->params[1]), &pos);
-    TexMgr_SetPos(this->texts[0], pos.x, pos.y);
-    SpriteAnim_Sample(this->sprite, (int)(*this->params[2]), &pos);
-    TexMgr_SetPos(this->texts[1], pos.x, pos.y);
-    SpriteAnim_Sample(this->sprite, (int)(*this->params[3]), &pos);
-    TexMgr_SetPos(this->texts[2], pos.x, pos.y);
-    Sprite_AdvanceAnim(this->sprite, 0.0165f);
+    this->sprite->Sample((int)(*this->params[0]), &pos);
+    this->text->SetPos(pos.x, pos.y);
+    this->sprite->Sample((int)(*this->params[1]), &pos);
+    this->texts[0]->SetPos(pos.x, pos.y);
+    this->sprite->Sample((int)(*this->params[2]), &pos);
+    this->texts[1]->SetPos(pos.x, pos.y);
+    this->sprite->Sample((int)(*this->params[3]), &pos);
+    this->texts[2]->SetPos(pos.x, pos.y);
+    this->sprite->AdvanceAnim(0.0165f);
     SpritePairOwner_Tick(this->prompt.get());
     C8SpriteBox *badge = this->box.get();
     if (badge->enabled) {
         if (badge->timer <= 8) {
             float scale;
-            if (badge->mode == 0) scale = badge->timer / 8.0f;
+            if (badge->mode == C8SpriteBox::FADE_IN) scale = badge->timer / 8.0f;
             else scale = 1.0f - badge->timer / 8.0f;
             badge->sprite->alpha = scale;
             if (badge->timer++ == 8 && badge->mode) {
                 badge->enabled = 0;
-                badge->mode = 0;
+                badge->mode = C8SpriteBox::FADE_IN;
             }
         }
-        Sprite_AdvanceAnim((Sprite *)badge->sprite, 0.0165f);
+        ((Sprite *)badge->sprite)->AdvanceAnim(0.0165f);
     }
     if (this->selection != -1) return this->selection;
     UpdateFade(this);
@@ -405,10 +402,10 @@ void clFlowTaPlease::Draw()
     void *mgr;
     int i;
 
-    SpriteAnim_Draw(this->sprite);
+    this->sprite->Draw();
     this->prompt->Draw();
     if (this->box->enabled) {
-        SpriteAnim_Draw((Sprite *)this->box->sprite);
+        ((Sprite *)this->box->sprite)->Draw();
     }
     mgr = TextRenderer_GetInstance();
     TextRenderer_Draw(mgr, this->text, 5);

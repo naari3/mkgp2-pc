@@ -3,6 +3,8 @@
  * object model; the kart keeps its tornado cooldown ticking.
  */
 #include "game/DemoKartScene.h"
+#include "game/DrawManagerFrame.h"
+#include "game/MtxTranslationInline.h"
 #include "game/types/KartDriver.h"
 #include "game/types/clCGameDemo.h"
 
@@ -11,8 +13,7 @@ extern const char *g_roboMarioBFile;
 extern const char *g_roboMarioWFile;
 extern const char *g_challengeMapFile;
 extern const char *g_challengeDemoRLPlayerJoint;
-void TireEffect_ResetSpin(TornadoEffect *t, float a, float b);
-void TornadoEffect_SetTerrainTypes(TornadoEffect *t, int a, int b);
+#include "game/TornadoEffect.h"
 }
 
 extern "C" {
@@ -38,12 +39,7 @@ clCGameDemoRB::clCGameDemoRB() {
     tornado = 0;
     PSMTXIdentity(matrix);
     joint = 0;
-    SetResourceLoadingFlag(0);
-    DrawManager_GetOrCreate();
-    DMAChannelManager_Init();
-    SoundChannels_ClearAll();
-    ItemObjectManager_Init();
-    CourseObjectManager_Init();
+    DemoScene_InitManagers();
     scene = new clACamera(g_challengeMapFile, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
     normal = new clNormal3D(g_challengeMapFile, 0);
@@ -61,11 +57,7 @@ clCGameDemoRB::clCGameDemoRB() {
         obj = new clNormal3D(g_roboMarioWFile, 0);
     }
     clNormal3D_SetAnimLoop(obj, 0.0f, 0, 1.0f, 0.0f, 0.0f);
-    g_raceCamera = 0;
-    g_lakituStartAnimDone = 0;
-    SetCourseScene3D(scene);
-    drawHandle = SceneDrawList_RegisterArchive(normal->archive, 4);
-    SetResourceLoadingFlag(1);
+    DemoScene_FinishSetup(&scene, &normal, &drawHandle);
 }
 
 clCGameDemoRB::~clCGameDemoRB() {
@@ -80,14 +72,7 @@ clCGameDemoRB::~clCGameDemoRB() {
     delete obj;
     delete tornado;
     delete driver;
-    ItemObjectManager_Reset();
-    VfxSlotMgr_Shutdown();
-    ClRomTable_PurgeAll();
-    SceneDrawList_Reset();
-    delete g_drawManager;
-    g_drawManager = 0;
-    SetResourceLoadingFlag(0);
-    clRom_PurgeAll();
+    DemoScene_ReleaseManagers();
 }
 
 int clCGameDemoRB::Update() {
@@ -100,30 +85,19 @@ int clCGameDemoRB::Update() {
     }
     normal->SetAnimFrame(time);
     clNormal3D_Exec(normal);
-    {
-        clACamera *s = scene;
-        float t = time;
-        if (!(s->frame < 0.0f) && !(t < 0.0f)) {
-            s->restart = 1;
-            s->frame = t;
-        }
-    }
+    DemoScene_SeekCamera(scene, time);
     scene->Tick(-1.0f);
     obj->SetAnimFrame(time);
     clNormal3D_Exec(obj);
     Vec prev;
-    prev.x = matrix[0][3];
-    prev.y = matrix[1][3];
-    prev.z = matrix[2][3];
+    Mtx_GetTranslation(&prev, matrix);
     float angle = 0.0f;
     PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
     HSD_JObj *j = joint;
     HSD_JObjSetupMatrix(j);
     PSMTXConcat(j->mtx, matrix, matrix);
     Vec cur;
-    cur.x = matrix[0][3];
-    cur.y = matrix[1][3];
-    cur.z = matrix[2][3];
+    Mtx_GetTranslation(&cur, matrix);
     Vec d;
     Vec3_Subtract(&cur, &prev, &d);
     float dist = Vec3_Magnitude(&d);
@@ -153,16 +127,10 @@ int clCGameDemoRB::Update() {
 
 void clCGameDemoRB::Draw() {
     if (scene->Ready() == 1) {
-        clDrawMan_Buckets_Reset(GetDrawMan());
-        TransparentDraw_SortAndDispatch();
-        scene->DebugFlush();
-        SceneFog_Apply();
+        DemoScene_BeginDraw(&scene);
         Object_RenderJObjTree(normal, 7);
-        KartDriver_RenderTimed(driver, 0, 1);
-        ItemObjectManager_Render();
-        DrawEffect_TickAndCull();
-        clDrawMan_EndFrame_NoOp(GetDrawMan());
-        clDrawMan_Buckets_Dispatch(GetDrawMan());
+        KartDriver_RenderTimed(driver, KART_RENDER_ALL, 1);
+        Scene_DrawItemsAndFlush();
         Object_RenderJObjTree(obj, 7);
         float t = time;
         unsigned char alpha = 0;

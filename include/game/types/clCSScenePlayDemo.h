@@ -13,9 +13,9 @@ struct clCSScenePlayDemo : clSceneInterface {
     virtual void Update();
     virtual void Draw();
     DemoRace *loader;
-    clCSScenePlayDemo(void *desc, void *arg) {
+    clCSScenePlayDemo(int demo, int record) {
         done = 0;
-        loader = new DemoRace(desc, (int)arg);
+        loader = new DemoRace(demo, record);
         if (loader == 0) done = 1;
     }
 };

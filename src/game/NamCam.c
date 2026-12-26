@@ -34,17 +34,15 @@ int Asset_LoadAndDecompressByType(unsigned char *data, void *desc, void *dst, vo
 char g_namCamInitialized;
 int NamCam_GetImageHandle_bss_806D1074;
 NamCam *g_namCam;
-extern volatile int __OSCurrHeap;
+#include "game/OSAlloc_Game.h"
 
 long THPDecGetInfo(unsigned char *data, struct THPDecDesc *desc);
-unsigned long THPDecGetWorkSize(struct THPDecDesc *desc);
+unsigned long THPDecGetWorkSize(struct THPDecDesc *desc); /* thp/THPDec.h with the definition's declaration did not replace this here (tried 12-25) */
 long THPVideoDecode(struct THPDecHandle *handle, unsigned char *statusOut, struct THPFileInfo *work, void *data, struct THPDecDesc *desc);
-void THPDecDecode(THPDecHandle *handle, void *tileY, void *tileU, void *tileV);
-void THPDecDecodeYUYV(THPDecHandle *handle, unsigned char *dst, unsigned long width, unsigned long height);
-void THPDecDecodePlanar(THPDecHandle *handle, unsigned char *tileY, unsigned char *tileU, unsigned char *tileV);
-void THPDecDecodeRGBA8(THPDecHandle *handle, unsigned char *dst, unsigned char alpha);
-void *OSAllocFromHeap(int heap, unsigned long size);
-void OSFreeToHeap(int heap, void *ptr);
+void THPDecDecode(THPDecHandle *handle, void *tileY, void *tileU, void *tileV); /* thp/THPDec.h with the definition's declaration did not replace this here (tried 12-25) */
+void THPDecDecodeYUYV(THPDecHandle *handle, unsigned char *dst, unsigned long width, unsigned long height); /* thp/THPDec.h with the definition's declaration did not replace this here (tried 12-25) */
+void THPDecDecodePlanar(THPDecHandle *handle, unsigned char *tileY, unsigned char *tileU, unsigned char *tileV); /* thp/THPDec.h with the definition's declaration did not replace this here (tried 12-25) */
+void THPDecDecodeRGBA8(THPDecHandle *handle, unsigned char *dst, unsigned char alpha); /* thp/THPDec.h with the definition's declaration did not replace this here (tried 12-25) */
 
 
 
@@ -73,10 +71,8 @@ typedef struct NamCamFdSet {
 #define NAMCAM_FD_BIT(fd) NAMCAM_SWAP32((unsigned int)1 << ((fd) & 31))
 
 extern void AcError_LogIfError(int sock, int err);
-extern void *memset(void *dst, int c, unsigned int n);
+#include "game/types/mem_fns.h"
 
-extern const NamCamTimeout g_namCamSendTimeout;
-extern const NamCamTimeout g_namCamRecvTimeout;
 
 
 
@@ -108,7 +104,7 @@ extern const NamCamTimeout g_namCamRecvTimeout;
 #include "game/types/NamCam.h"
 #include "game/BootDispatcher.h"
 
-extern char *PcbIdToIpString(int pcb);
+#include "game/Backup.h"
 
 
 int NamCam_GetImageHandle(char **outData, unsigned int *outSize);
@@ -122,10 +118,10 @@ int NamCam_Init(void)
     g_namCam->sock.family = 2;
     g_namCam->sock.port = 0x50;
     g_namCam->sock.addr = acInetAddr(PcbIdToIpString(0));
-    g_namCam->sock.state = 0;
+    g_namCam->sock.state = NAMCAM_SOCK_CLOSE;
     g_namCam->sock.step = 0;
-    g_namCam->sock.pad12[0] = 0;
-    g_namCam->sock.pad12[1] = 0;
+    g_namCam->sock.unused12[0] = 0;
+    g_namCam->sock.unused12[1] = 0;
     g_namCam->sock.socket = -1;
     g_namCam->sock.ready = 0;
     g_namCam->sock.retry = 0;
@@ -147,7 +143,7 @@ int NamCam_End(void)
     }
     g_namCam->sock.countdown = 0x78;
     ok = 1;
-    while (g_namCam->sock.state != 0) {
+    while (g_namCam->sock.state != NAMCAM_SOCK_CLOSE) {
         Frame_PostDrawOverlay();
         NamCam_GetImageHandle(&handle1, 0);
         Frame_UpdatePerFrameState();
@@ -159,7 +155,7 @@ int NamCam_End(void)
     }
     if (ok == 1) {
         g_namCam->sock.countdown = 0x78;
-        while (g_namCam->sock.state == 0) {
+        while (g_namCam->sock.state == NAMCAM_SOCK_CLOSE) {
             Frame_PostDrawOverlay();
             NamCam_GetImageHandle(&handle2, 0);
             Frame_UpdatePerFrameState();
@@ -191,13 +187,13 @@ int NamCam_TickShutdownCountdown(void)
     }
     switch (g_namCam->sock.shutdownState) {
     case 0:
-        if (g_namCam->sock.state == 0) {
+        if (g_namCam->sock.state == NAMCAM_SOCK_CLOSE) {
             g_namCam->sock.shutdownState = 1;
             g_namCam->sock.countdown = 0x78;
         }
         break;
     case 1:
-        if (g_namCam->sock.state == 1) {
+        if (g_namCam->sock.state == NAMCAM_SOCK_OPEN) {
             MemoryManager_TimedFree(g_namCam);
             g_namCam = 0;
             return 1;
@@ -217,7 +213,7 @@ int NamCam_GetImageHandle(char **outData, unsigned int *outSize)
         g_namCamInitialized = 1;
     }
     switch (NAMCAM_CONN->state) {
-    case 0:
+    case NAMCAM_SOCK_CLOSE:
         NAMCAM_CONN->timeout = 60;
         NAMCAM_CONN->ready = 0;
         if (NAMCAM_CONN->socket >= 0) {
@@ -228,45 +224,45 @@ int NamCam_GetImageHandle(char **outData, unsigned int *outSize)
             return 0;
         }
         memset(g_namCam->frame, 0, NAMCAM_BUFFER_SIZE);
-        NAMCAM_CONN->state = 1;
+        NAMCAM_CONN->state = NAMCAM_SOCK_OPEN;
         break;
-    case 1:
+    case NAMCAM_SOCK_OPEN:
         NAMCAM_CONN->socket = acSocket(2, 1, 0);
         if (NAMCAM_CONN->socket < 0) {
             NAMCAM_CONN->retry = 60;
             DebugPrintf("ERROR Socket : %d \n", NAMCAM_CONN->socket);
             AcError_LogIfError(0, NAMCAM_CONN->socket);
-            NAMCAM_CONN->state = 0;
+            NAMCAM_CONN->state = NAMCAM_SOCK_CLOSE;
             return 0;
         }
         acSetTimeOuts(NAMCAM_CONN->socket, 2000, 2000, 2000);
-        NAMCAM_CONN->state = 2;
+        NAMCAM_CONN->state = NAMCAM_SOCK_CONNECT;
         if (acConnect(NAMCAM_CONN->socket, NAMCAM_CONN, 0x10) < 0) {
             DebugPrintf("error connect\n");
             for (;;) {
             }
         }
         break;
-    case 2:
+    case NAMCAM_SOCK_CONNECT:
         if (acPollResponse(NAMCAM_CONN->socket) == 1) {
             n = acReadResponse(NAMCAM_CONN->socket);
             if (n < 0) {
                 DebugPrintf("ERROR Connect: %d\n", n);
                 AcError_LogIfError(NAMCAM_CONN->socket, n);
-                NAMCAM_CONN->state = 0;
+                NAMCAM_CONN->state = NAMCAM_SOCK_CLOSE;
                 return 0;
             }
-            NAMCAM_CONN->state = 3;
+            NAMCAM_CONN->state = NAMCAM_SOCK_SEND;
             NAMCAM_CONN->step = 0;
         }
         break;
-    case 3:
+    case NAMCAM_SOCK_SEND:
         switch (NAMCAM_CONN->step) {
         case 0:
             NAMCAM_CONN->sent = 0;
             NAMCAM_CONN->step++;
         case 1: {
-            NamCamTimeout tv = g_namCamSendTimeout;
+            NamCamTimeout tv = {0, 0};
             NamCamFdSet fds;
             unsigned int len;
 
@@ -301,7 +297,7 @@ int NamCam_GetImageHandle(char **outData, unsigned int *outSize)
             if (n < 0) {
                 DebugPrintf("ERROR Send   : %d\n", n);
                 AcError_LogIfError(NAMCAM_CONN->socket, n);
-                NAMCAM_CONN->state = 0;
+                NAMCAM_CONN->state = NAMCAM_SOCK_CLOSE;
                 return 0;
             }
             NAMCAM_CONN->sent += n;
@@ -309,18 +305,18 @@ int NamCam_GetImageHandle(char **outData, unsigned int *outSize)
                 NAMCAM_CONN->step = 1;
                 return 0;
             }
-            NAMCAM_CONN->state = 4;
+            NAMCAM_CONN->state = NAMCAM_SOCK_RECV;
             NAMCAM_CONN->step = 0;
             break;
         }
         break;
-    case 4:
+    case NAMCAM_SOCK_RECV:
         switch (NAMCAM_CONN->step) {
         case 0:
             NAMCAM_CONN->received = 0;
             NAMCAM_CONN->step++;
         case 1: {
-            NamCamTimeout tv = g_namCamRecvTimeout;
+            NamCamTimeout tv = {0, 0};
             NamCamFdSet fds;
 
             memset(&fds, 0, sizeof(fds));
@@ -331,7 +327,7 @@ int NamCam_GetImageHandle(char **outData, unsigned int *outSize)
                 NAMCAM_CONN->timeout--;
                 if (NAMCAM_CONN->timeout < 0) {
                     NAMCAM_CONN->socket = -1;
-                    NAMCAM_CONN->state = 0;
+                    NAMCAM_CONN->state = NAMCAM_SOCK_CLOSE;
                 }
                 return 0;
             }
@@ -348,7 +344,7 @@ int NamCam_GetImageHandle(char **outData, unsigned int *outSize)
             if (n < 0) {
                 DebugPrintf("ERROR ReceiveErr: %d\n", n);
                 AcError_LogIfError(NAMCAM_CONN->socket, n);
-                NAMCAM_CONN->state = 0;
+                NAMCAM_CONN->state = NAMCAM_SOCK_CLOSE;
                 return 0;
             }
             if (n > 0) {
@@ -358,17 +354,17 @@ int NamCam_GetImageHandle(char **outData, unsigned int *outSize)
                 return 0;
             }
             {
-                NamCam *work = g_namCam;
-                char *end = work->frame + work->sock.received;
+                NamCam *cam = g_namCam;
+                char *end = cam->frame + cam->sock.received;
                 if (end[-2] == -1 && end[-1] == -0x27) {
-                    for (*outData = work->frame + 3;
+                    for (*outData = cam->frame + 3;
                          (*outData)[0] != '\n' || (*outData)[-1] != '\r' || (*outData)[-2] != '\n' ||
                          (*outData)[-3] != '\r';
                          (*outData)++) {
                     }
                     (*outData)++;
                     NAMCAM_CONN->ready = 1;
-                    NAMCAM_CONN->state = 0;
+                    NAMCAM_CONN->state = NAMCAM_SOCK_CLOSE;
                     if (outSize != 0) {
                         *outSize = NAMCAM_CONN->received;
                         if (*outSize > NAMCAM_BUFFER_SIZE) {
@@ -379,7 +375,7 @@ int NamCam_GetImageHandle(char **outData, unsigned int *outSize)
                     }
                     return 1;
                 }
-                work->sock.state = 0;
+                cam->sock.state = NAMCAM_SOCK_CLOSE;
                 return 0;
             }
         }
@@ -437,7 +433,7 @@ int Asset_LoadAndDecompressByType(unsigned char *data, void *desc, void *dst, vo
 {
     THPDecHandle handle;
     unsigned char status;
-    void *work;
+    void *decodeWork; /* THPDecGetWorkSize bytes */
 
     if ((signed char)g_namCam->sock.ready == 0) {
         return 0;
@@ -454,13 +450,13 @@ int Asset_LoadAndDecompressByType(unsigned char *data, void *desc, void *dst, vo
         DebugPrintf("ファイル情報の取得に失敗しました。 \n");
         return 0;
     }
-    work = OSAllocFromHeap(__OSCurrHeap, THPDecGetWorkSize(desc));
-    if (work == 0) {
+    decodeWork = OSAllocFromHeap(__OSCurrHeap, THPDecGetWorkSize(desc));
+    if (decodeWork == 0) {
         DebugPrintf("作業メモリの取得に失敗しました。 \n");
         return 0;
     }
-    if (THPVideoDecode(&handle, &status, work, data, desc) == 0) {
-        OSFreeToHeap(__OSCurrHeap, work);
+    if (THPVideoDecode(&handle, &status, decodeWork, data, desc) == 0) {
+        OSFreeToHeap(__OSCurrHeap, decodeWork);
         DebugPrintf("Can't open decompressor: errorcode = '%d'...\n", status);
         return 0;
     }
@@ -482,7 +478,7 @@ int Asset_LoadAndDecompressByType(unsigned char *data, void *desc, void *dst, vo
          * inlining expands this function into NamCam_LoadImage. */
         break;
     }
-    OSFreeToHeap(__OSCurrHeap, work);
+    OSFreeToHeap(__OSCurrHeap, decodeWork);
     return 1;
 }
 
@@ -493,97 +489,97 @@ int NamCam_LoadImage(void *imageData, int imageId, void *pParams) {
 void AcError_LogIfError(int sock, int result)
 {
     switch (result) {
-    case -1:
+    case AC_MEDIACMD_ERR:
         DebugPrintf("失敗(ｴﾗｰ終了) \n");
         break;
-    case -2:
+    case AC_MEDIACMD_ERR_CANNOT_OPEN:
         DebugPrintf("失敗(送信できなかったor引数異常or通信条件違反) \n");
         break;
-    case -3:
+    case AC_MEDIACMD_ERR_NOT_SUPPORTED:
         DebugPrintf("成功(未対応ｺﾏﾝﾄﾞ) \n");
         break;
-    case -4:
+    case AC_MEDIACMD_ERR_ARG:
         DebugPrintf("失敗(引数異常) \n");
         break;
     }
-    if (result == -1) {
+    if (result == AC_MEDIACMD_ERR) {
         switch (acGetLastError(sock)) {
-        case -1:
+        case AC_MEDIACMD_ERR:
             DebugPrintf("失敗(ｴﾗｰ終了) \n");
             break;
-        case -2:
+        case AC_MEDIACMD_ERR_CANNOT_OPEN:
             DebugPrintf("失敗(送信できなかったor引数異常or通信条件違反) \n");
             break;
-        case -3:
+        case AC_MEDIACMD_ERR_NOT_SUPPORTED:
             DebugPrintf("成功(未対応ｺﾏﾝﾄﾞ) \n");
             break;
-        case -4:
+        case AC_MEDIACMD_ERR_ARG:
             DebugPrintf("失敗(引数異常) \n");
             break;
-        case 24:
+        case AC_EMFILE:
             DebugPrintf("ﾌﾟﾛｾｽﾃﾞｨｽｸﾘﾌﾟﾀﾃｰﾌﾞﾙがﾌﾙ \n");
             break;
-        case 23:
+        case AC_ENFILE:
             DebugPrintf("ｼｽﾃﾑﾌｧｲﾙﾃｰﾌﾞﾙがﾌﾙ \n");
             break;
-        case 55:
+        case AC_ENOBUFS:
             DebugPrintf("ﾊﾞｯﾌｧ不足 \n");
             break;
-        case 9:
+        case AC_EBADF:
             DebugPrintf("無効な記述子 \n");
             break;
-        case 50:
+        case AC_ENOTSOCK:
             DebugPrintf("ｿｹｯﾄでない記述子 \n");
             break;
-        case 49:
+        case AC_EADDRNOTAVAIL:
             DebugPrintf("使用禁止のｱﾄﾞﾚｽ \n");
             break;
-        case 47:
+        case AC_EAFNOSUPPORT:
             DebugPrintf("このｿｹｯﾄで使用禁止のｱﾄﾞﾚｽ \n");
             break;
-        case 56:
+        case AC_EISCONN:
             DebugPrintf("既に接続されたｿｹｯﾄ \n");
             break;
-        case 60:
+        case AC_ETIMEDOUT:
             DebugPrintf("ﾀｲﾑｱｳﾄ \n");
             break;
-        case 61:
+        case AC_ECONNREFUSED:
             DebugPrintf("接続要求が強制的に拒否された \n");
             break;
-        case 51:
+        case AC_ENETUNREACH:
             DebugPrintf("指定のﾈｯﾄﾜｰｸへｱｸｾｽできない \n");
             break;
-        case 48:
+        case AC_EADDRINUSE:
             DebugPrintf("既に使用中のｱﾄﾞﾚｽ \n");
             break;
-        case 14:
+        case AC_EFAULT:
             DebugPrintf("引数nameがﾌﾟﾛｾｽが使用するｱﾄﾞﾚｽ以外の場所を指定 \n");
             break;
-        case 68:
+        case AC_EINPROGRESS:
             DebugPrintf("ｿｹｯﾄが非ﾌﾞﾛｯｷﾝｸﾞﾓｰﾄﾞで、接続が完了していない \n");
             break;
-        case 69:
+        case AC_EALREADY:
             DebugPrintf("ｿｹｯﾄが非ﾌﾞﾛｯｷﾝｸﾞﾓｰﾄﾞで動作しており、前に発行したConnect命令の動作が完了していない \n");
             break;
-        case 13:
+        case AC_EACCES:
             DebugPrintf("ｿｹｯﾄがﾌﾞﾛｰﾄﾞｷｬｽﾄｱﾄﾞﾚｽに対応していないのに、相手先ｱﾄﾞﾚｽがﾌﾞﾛｰﾄﾞｷｬｽﾄｱﾄﾞﾚｽ \n");
             break;
-        case 36:
+        case AC_EMSGSIZE:
             DebugPrintf("ｿｹｯﾄがﾒｯｾｰｼﾞを分割せずに送ろうとしたが、ﾒｯｾｰｼﾞｻｲｽﾞが大きすぎる \n");
             break;
-        case 11:
+        case AC_EWOULDBLOCK:
             DebugPrintf("非ﾌﾞﾛｯｷﾝｸﾞﾓｰﾄﾞのｿｹｯﾄで送信動作がﾌﾞﾛｯｸした \n");
             break;
-        case 65:
+        case AC_EHOSTUNREACH:
             DebugPrintf("ﾘﾓｰﾄﾎｽﾄまで到達できない \n");
             break;
-        case 67:
+        case AC_EHOSTDOWN:
             DebugPrintf("ﾘﾓｰﾄﾎｽﾄがﾀﾞｳﾝしていた \n");
             break;
-        case 57:
+        case AC_ENOTCONN:
             DebugPrintf("ｺﾈｸｼｮﾝ型ｿｹｯﾄにおいて接続がない \n");
             break;
-        case 4:
+        case AC_EINTR:
             DebugPrintf("ﾃﾞｰﾀ受信完了前に割り込みが入った \n");
             break;
         default:

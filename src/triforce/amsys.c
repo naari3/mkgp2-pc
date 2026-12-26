@@ -1,5 +1,6 @@
 /* Triforce system manager: brings up backup data, JVS, coin and the media
  * board, then runs the board link state machine once per frame. */
+#include "triforce/amsys.h"
 #include <dolphin.h>
 #include "triforce/amexi.h"
 #include "triforce/jvsio_access.h"
@@ -38,23 +39,6 @@ typedef struct AmBackup {
     /* 0x0B0 */ AmNetCfg netCfg;
     /* 0x0C0 */ u8 padC0[0x134];
 } AmBackup;
-
-typedef struct AmInfo {
-    /* 0x00 */ u8 region[2];
-    /* 0x02 */ u8 jvsVer[2];
-    /* 0x04 */ u8 jvsCmdVer[2];
-    /* 0x06 */ u8 mbVer[2];
-    /* 0x08 */ u8 gameId[8];
-    /* 0x10 */ u8 commVer;
-    /* 0x12 */ u16 boardId;
-    /* 0x14 */ u8 netVer[2];
-    /* 0x16 */ u8 pad16[2];
-    /* 0x18 */ char serial[0x14];
-    /* 0x2C */ char mbSerial[0x14];
-    /* 0x40 */ u8 date[8];
-    /* 0x48 */ char netSerial[0x14];
-    /* 0x5C */ u8 pad5C[0x84];
-} AmInfo;
 
 typedef struct AmFirm {
     /* 0x0 */ u32 size;
@@ -99,6 +83,7 @@ typedef struct AmBackupDesc {
 } AmBackupDesc;
 
 
+/* ambackup.h, amcoin.h and amjvs.h type these on their own structs (BackupConfig, CoinConfig, JvsOutCfg), and BackupInit clashes with this unit's descriptor outright (checked 12-25); this unit passes its own AmBackup and buffers. */
 extern s32 BackupWriteSlot0(s32 a, AmBackup* bk);
 extern u32 BackupRead(s32 a, AmBackup* bk);
 extern void AmBackup_Shutdown(void);
@@ -114,11 +99,13 @@ extern void AmJvs_SetBaseOutput(void* p);
 extern void AmJvs_Shutdown(void);
 extern s32 AmJvs_Init(void);
 
+/* this unit's own data, defined at the end of the file (where its .bss order puts it) */
 extern AmThread g_amSendThread;
 extern AmThread g_amIrqThread;
 extern AmBackup g_amBackup;
 extern AmSys g_amSys;
 
+/* as the block above: defined at the end of the file */
 extern u32 g_amSysNetRetries;
 extern u32 g_amSysNetWaitTicks;
 extern u8 g_amSysNetChan;
@@ -144,8 +131,21 @@ AmInfo* AmSys_GetInfo(void) {
     return &g_amSys.info;
 }
 
+/* AmSys_Update's states: find the media board, set it up and wait for its
+ * IP, then the same for the network board if there is one. STOPPED is
+ * where a failure ends; READY is reached with or without a network board. */
+enum AmSysState {
+    AMSYS_STOPPED,
+    AMSYS_DETECT,
+    AMSYS_SETUP_MEDIA,
+    AMSYS_MEDIA_IP,
+    AMSYS_READY,
+    AMSYS_SETUP_NET,
+    AMSYS_NET_IP
+};
+
 BOOL AmSys_IsStarted(void) {
-    return g_amSys.state >= 4;
+    return g_amSys.state >= AMSYS_READY;
 }
 
 u32 AmSys_IsReady(void) {
@@ -209,21 +209,21 @@ s32 AmSys_Update(void) {
     s32 i;
     u32 ip;
     u16 ver;
-    u16 unused;
+    u16 netVer;
 
     switch (s->state) {
-    case 0:
-    case 4:
+    case AMSYS_STOPPED:
+    case AMSYS_READY:
         break;
-    case 1:
+    case AMSYS_DETECT:
         g_amSys.mbId = Net_DetectMediaBoard();
         if (g_amSys.mbId == 0) {
-            s->state = 0;
+            s->state = AMSYS_STOPPED;
             break;
         }
-        s->state = 2;
+        s->state = AMSYS_SETUP_MEDIA;
         AmSys_LoadFirmware(g_amSys.mbId);
-    case 2:
+    case AMSYS_SETUP_MEDIA:
         firm = &g_amSys.firm;
         if (Net_SetupDevice(g_amSys.mbId, (struct NetBlob *)&firm->size) != 0) {
             break;
@@ -234,15 +234,15 @@ s32 AmSys_Update(void) {
             OSFreeToHeap(__OSCurrHeap, firm->buf);
             firm->buf = NULL;
         }
-        s->state = 3;
+        s->state = AMSYS_MEDIA_IP;
         g_amSysNetWaitTicks = 0;
         g_amSysNetRetries = 0;
         g_amSysNetChan = 0;
-    case 3:
+    case AMSYS_MEDIA_IP:
         if (g_amSysNetWaitTicks == 0) {
             g_amSysNetChan = NetSys_RequestIp(0, 1);
             if (g_amSysNetChan == 0) {
-                s->state = 0;
+                s->state = AMSYS_STOPPED;
                 break;
             }
         }
@@ -252,7 +252,7 @@ s32 AmSys_Update(void) {
                 break;
             }
             if (++g_amSysNetRetries >= 10) {
-                s->state = 0;
+                s->state = AMSYS_STOPPED;
             }
             g_amSysNetWaitTicks = 0;
             NetChan_Free(g_amSysNetChan);
@@ -277,23 +277,23 @@ s32 AmSys_Update(void) {
         g_amSys.ip = ip;
         g_amSys.netId = Net_AddDevice(g_amSys.mbId);
         if (g_amSys.netId == 0) {
-            s->state = 4;
+            s->state = AMSYS_READY;
             break;
         }
-        s->state = 5;
-    case 5:
+        s->state = AMSYS_SETUP_NET;
+    case AMSYS_SETUP_NET:
         if (Net_SetupDevice(g_amSys.netId, NULL) != 0) {
             break;
         }
-        s->state = 6;
+        s->state = AMSYS_NET_IP;
         g_amSysNetWaitTicks = 0;
         g_amSysNetRetries = 0;
         g_amSysNetChan = 0;
-    case 6:
+    case AMSYS_NET_IP:
         if (g_amSysNetWaitTicks == 0) {
             g_amSysNetChan = NetSys_RequestIp(NET_FIND_REVERSE, 1);
             if (g_amSysNetChan == 0) {
-                s->state = 0;
+                s->state = AMSYS_STOPPED;
                 break;
             }
         }
@@ -303,7 +303,7 @@ s32 AmSys_Update(void) {
                 break;
             }
             if (++g_amSysNetRetries >= 10) {
-                s->state = 4;
+                s->state = AMSYS_READY;
                 g_amSys.netId = 0;
             }
             g_amSysNetWaitTicks = 0;
@@ -314,10 +314,10 @@ s32 AmSys_Update(void) {
         }
         g_amSysNetChan = 0;
         info = &g_amSys.info;
-        unused = 0;
-        NetSys_GetNetVersion(&unused, NULL);
-        info->netVer[1] = unused;
-        info->netVer[0] = (unused >> 8) & 0xFF;
+        netVer = 0;
+        NetSys_GetNetVersion(&netVer, NULL);
+        info->netVer[1] = netVer;
+        info->netVer[0] = (netVer >> 8) & 0xFF;
         NetSys_GetNetSerial(info->netSerial);
         if (info->netSerial[4] != '-') {
             for (i = 16; i > 4; i--) {
@@ -325,7 +325,7 @@ s32 AmSys_Update(void) {
             }
             info->netSerial[i] = '-';
         }
-        s->state = 4;
+        s->state = AMSYS_READY;
         break;
     }
     return 0;
@@ -489,7 +489,7 @@ s32 AmSys_Init(s32 mode, s32 netArg, AmOptions* optIn) {
     g_amSys.ready = 0;
     g_amSys.mode = mode;
     g_amSys.dirty = 0;
-    g_amSys.state = 1;
+    g_amSys.state = AMSYS_DETECT;
     g_amSys.mbId = 0;
     g_amSys.netId = 0;
     g_amSys.numCoin = 8;

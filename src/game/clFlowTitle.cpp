@@ -1,43 +1,37 @@
 #include "game/types/clFlowProcess.h"
+#include "game/GameIds.h"
 #include "game/StrPcbDevice.h"
 #include "game/singleton.h"
 
-#include "game/types/InputState.h"
+#include "game/MenuInput.h"
 
 #include "game/types/clJobRunner.h"
 
-class InputOwner { public: virtual ~InputOwner(); };
-
 extern "C" {
-extern InputState *g_pInputState;
-extern void *clMenuInput_data_803FDF28[];
-extern void *clMenuInput_vtable_803FDF40[];
+#include "game/clMenuInput.h"
 extern unsigned char g_flowTitleActive;
 #include "game/MemoryManager_Alloc.h"
 #include "game/clGame.h"
 }
 
-static inline InputState *input_state() {
-    return SINGLETON_INSTANCE(g_pInputState);
-}
 
 static inline void CreateInputState() {
     InputState *p = (InputState *)Alloc(0x28);
     if (p != 0) {
-        p->vtable = clMenuInput_data_803FDF28;
+        *(void **)p = teSingleton_clMenuInput_vtable_803FDF28; /* the base, then the class table, as `new clMenuInput` would */
         g_pInputState = p;
-        p->vtable = clMenuInput_vtable_803FDF40;
+        *(void **)p = clMenuInput_vtable_803FDF40; /* the base, then the class table, as `new clMenuInput` would */
         p->enabled = 0;
         p->flag5 = 1;
-        p->flag6 = 1;
-        p->words08[0] = 0;
-        p->words08[1] = 0;
-        p->words08[2] = 0;
+        p->armed = 1;
+        p->notch = 0;
+        p->idleTimer = 0;
+        p->cooldown = 0;
         p->dir = INPUT_STEP_NONE;
         p->held = 0;
         p->edge = 0;
-        p->words20[0] = 0;
-        p->words20[1] = 0;
+        p->buttons = 0;
+        p->prevButtons = 0;
     }
 }
 
@@ -45,7 +39,6 @@ extern "C" {
 #include "game/CreditMgr.h"
 extern unsigned char g_flowTitleActive;
 #include "game/clFlow.h"
-void SetSyncTarget(int target);
 /* Returns the attract-mode clAttract (ZoneList_Attract.cpp), a clJobRunner. */
 clJobRunner *clAttract_Create(void);
 }
@@ -55,23 +48,23 @@ clJobRunner *clAttract_Create(void);
 
 clFlowTitle::clFlowTitle() {
     g_flowTitleActive = 1;
-    SetSyncTarget(2);
+    SetSyncTarget(FLOW_TITLE);
     child = clAttract_Create();
     next = -1;
     timer = 0xF;
     SetLocalPcbRole(0);
     g_playConfirmed = 0;
     PlayerData_ResetForFlow();
-    SetCardVolumeFlagByte(0);
+    SetCardUse(0);
     g_continueChosen = 0;
     g_continueAsBattleGuest = 0;
     g_continueAfterGpClear = 0;
     g_noCreditAtTitle = CreditMgr_GetCreditCount(0) <= 0;
-    if (input_state()) {
+    if (MenuInput_Get()) {
         StrPcb_ResetCommands_Zero(StrPcb_GetInstance(), 1);
         StrPcb_ResetCommands_NeutralDefault(StrPcb_GetInstance());
     }
-    delete (InputOwner *)g_pInputState;
+    delete g_pInputState;
     g_pInputState = 0;
 }
 
@@ -81,7 +74,7 @@ clFlowTitle::~clFlowTitle() {
     }
     RaceFlow_ResetState_FullColdInit();
     RaceSlot_ResetAll();
-    if (input_state() == 0) {
+    if (MenuInput_Get() == 0) {
         CreateInputState();
     }
     StrPcb_ForceRun_Neutral(StrPcb_GetInstance());

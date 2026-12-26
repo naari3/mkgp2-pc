@@ -36,8 +36,9 @@ extern int OSDisableInterrupts(void);
 extern void OSRestoreInterrupts(int);
 extern int vsprintf(char *, const char *, va_list);
 extern unsigned long strlen(const char *s);
-struct Sci2Card *Sci2Card_Singleton_Get(void);
+#include "game/Sci2Card.h"
 #include "game/Sci2Card_Status.h"
+#include "game/CardRwResult.h"
 void TexMgr_DrawText_Format_Variant4(int mode, float x, float y, const char *fmt, ...);
 }
 
@@ -50,13 +51,13 @@ extern "C" void TexMgr_DrawText_Format_Variant3(int mode, float x, float y, cons
 
     tm.font = mode;
     tm.color = -1;
-    TexMgr_SetPos(&tm, x, y);
+    tm.SetPos(x, y);
     enabled = OSDisableInterrupts();
     va_start(args, fmt);
     vsprintf(buf, fmt, args);
     va_end(args);
     OSRestoreInterrupts(enabled);
-    TexMgr_SetTexture(&tm, buf);
+    tm.SetTexture(buf);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tm, 0);
 }
 
@@ -65,7 +66,7 @@ extern "C" void CardPrinterChecker_DrawStatusErrorLabel(int code)
     int x;
     const char *label;
 
-    if (code != 0) {
+    if (code != PRINTERSTAT_OK) {
         code--;
         x = (24 - strlen(g_printerErrorLabels[code][isJapanese()][0])) * 4 + 232;
         label = g_printerErrorLabels[code][isJapanese()][0];
@@ -78,19 +79,19 @@ extern "C" int Sci2Card_ClassifyStatusToCode(void)
 {
     struct Sci2Card *card = Sci2Card_Singleton_Get();
 
-    if (Sci2Card_IsStatusOkNonTerm(card) == 1) {
-        return 0;
+    if (Sci2Card_IsReplyOk(card) == 1) {
+        return PRINTERSTAT_OK;
     }
     if (Sci2Card_IsRetryExhausted(card) == 1) {
-        return 1;
+        return PRINTERSTAT_LINK;
     }
-    if (Sci2Card_IsStatus2Two(card) == 1) {
-        return 2;
+    if (Sci2Card_IsWriteError(card) == 1) {
+        return PRINTERSTAT_WRITE;
     }
-    if (Sci2Card_IsStatus2Three(card) == 1) {
-        return 3;
+    if (Sci2Card_IsCardJam(card) == 1) {
+        return PRINTERSTAT_JAM;
     }
-    return Sci2Card_IsStatus2Five(card) == 1 ? 4 : 5;
+    return Sci2Card_IsPrinterError(card) == 1 ? (int)PRINTERSTAT_PRINTER : (int)PRINTERSTAT_SYSTEM;
 }
 
 extern "C" void CardPrinterChecker_DrawResponseStatusBytes(unsigned char s1, unsigned char s2, unsigned char s3)
@@ -110,12 +111,12 @@ extern "C" void TexMgr_DrawText_Format_Variant4(int mode, float x, float y, cons
 
     tm.font = mode;
     tm.color = -1;
-    TexMgr_SetPos(&tm, x, y);
+    tm.SetPos(x, y);
     enabled = OSDisableInterrupts();
     va_start(args, fmt);
     vsprintf(buf, fmt, args);
     va_end(args);
     OSRestoreInterrupts(enabled);
-    TexMgr_SetTexture(&tm, buf);
+    tm.SetTexture(buf);
     TextRenderer_Draw(TextRenderer_GetInstance(), &tm, 0);
 }

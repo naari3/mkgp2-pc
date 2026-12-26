@@ -8,15 +8,15 @@
  * tables; its rename block maps the two vtables and ms_instance to their
  * symbols.txt names); other units still store the two tables by hand. */
 #include "game/clMenuInput.h"
+#include "game/GameIds.h"
 #include "game/types/size_t.h"
 
-void *operator new(size_t);
-void operator delete(void *) throw();
+#include "game/types/operator_new.h"
 
 extern "C" {
 void ServiceButtonExtra_Set(unsigned char value);
 #include "game/clGame.h"
-void Sci2Card_PrintReceipt_StartFlow(int, int, int);
+#include "game/Sci2Card_PrintReceipt.h"
 }
 
 #define CLMENUINPUT_DTOR_DEFINED
@@ -29,7 +29,7 @@ clMenuInput::~clMenuInput() {}
 extern "C" void *OpenFullServiceMenu(void)
 {
     ServiceButtonExtra_Set(1);
-    SetSyncTarget(0x35);
+    SetSyncTarget(SYNC_SERVICE_MENU);
     return new clTestMode(-1);
 }
 

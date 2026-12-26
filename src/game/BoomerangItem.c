@@ -1,4 +1,6 @@
 #include "game/types/BoomerangWork.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/JointByName.h"
 #include "game/types/HSD_JObj.h"
 #include "game/MathLib.h"
@@ -16,7 +18,10 @@
 #include "game/clGame.h"
 #include "game/RaceContext.h"
 struct SpriteSlot;
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *, signed char anim, float frame);
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
 #include "game/ItemTracker.h"
 #include "game/SoundMgr_SE.h"
 #include "game/KartItem.h"
@@ -24,7 +29,7 @@ extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *, signed cha
 
 void Boomerang_ReturnAndAcquireTargetTick(ItemObject *item, BoomerangWork *work)
 {
-    ItemObject *hand = work->sub;
+    ItemObject *hand = work->hand;
     float bestDist;
 
     if (hand == 0) {
@@ -97,7 +102,7 @@ void Boomerang_ReturnAndAcquireTargetTick(ItemObject *item, BoomerangWork *work)
             break;
         case 2:
             hand->rotation.y = AngleStepTowards_Shortest(hand->rotation.y, yaw, 0.17453289f);
-            if (hand->sprite.state == 1) {
+            if (hand->sprite.state == SPRITE_ANIM_DONE) {
                 ItemTracker_SetTrackPhase(hand, 0);
                 hand->boomerangReturn.state = 0;
             }
@@ -124,63 +129,49 @@ const PaceKey Boomerang_LaunchAndTickStateMachine_rodata_80330794 = {
     { 0.0f, 25.0f, 40.0f, 60.0f },
     { 1.0f, 0.8f, 1.2f, 1.0f }
 };
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-struct KartDriver;
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *driver);
-struct Vec;
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, struct Vec *pos);
-#include "game/ItemHitRegistry.h"
-extern void Item_HomingScanAndSteer(ItemObject *self, void *yaw, int flag);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
-#ifdef __MWERKS__
-extern void Item_BounceOffWall(float k1, float k2, ItemObject *self, Vec n, int se, int flag);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_BounceOffWall(float, float, ItemObject *, Vec *, int, int);
-static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
-#define Item_BounceOffWall Item_BounceOffWall_ByValue
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_PROBE_BY_VALUE
 #endif
-extern int Item_AdvanceFallingDrop(ItemObject *self, float f, int *out, void *groundY);
+#include "game/Item.h"
+struct KartDriver;
+struct Vec;
+#include "game/ItemHitRegistry.h"
+/* The definition takes these structs by address; see docs/notes/port_abi.md. */
+#include "game/byvalue/Item_BounceOffWall.h"
 #ifdef __MWERKS__
 #include "game/DrawEffectCallbacks.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemSpriteInline.h"
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline void DrawEffect_ItemHitBurst_Spawn_ByValue(Vec pos, Vec vel, int kind) { DrawEffect_ItemHitBurst_Spawn(&pos, &vel, kind); }
 #define DrawEffect_ItemHitBurst_Spawn DrawEffect_ItemHitBurst_Spawn_ByValue
 #endif
 extern void Boomerang_ReturnAndAcquireTargetTick(ItemObject *self, BoomerangWork *w);
-#ifdef __MWERKS__
-extern float Item_ProbeForwardGroundPitch(Vec pos, float yaw, float a, float b);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern float Item_ProbeForwardGroundPitch(Vec *, float, float, float);
-static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float yaw, float a, float b) { return Item_ProbeForwardGroundPitch(&pos, yaw, a, b); }
+static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float yaw, float distance, float heightAdjustment) { return Item_ProbeForwardGroundPitch(&pos, yaw, distance, heightAdjustment); }
 #define Item_ProbeForwardGroundPitch Item_ProbeForwardGroundPitch_ByValue
 #endif
-#ifdef __MWERKS__
-extern float Item_ProbeLateralGroundPitch(Vec pos, float yaw, float a, float b);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern float Item_ProbeLateralGroundPitch(Vec *, float, float, float);
-static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, float a, float b) { return Item_ProbeLateralGroundPitch(&pos, yaw, a, b); }
+static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, float distance, float heightAdjustment) { return Item_ProbeLateralGroundPitch(&pos, yaw, distance, heightAdjustment); }
 #define Item_ProbeLateralGroundPitch Item_ProbeLateralGroundPitch_ByValue
 #endif
-extern int ItemCollision_Check(ItemObject *self);
-extern void KartDriver_CancelItem(struct KartDriver *kart);
-extern void ItemHit_Dispatch(ItemObject *self, int a, struct Vec *pos, int b);
 
 static void Boomerang_FadeOut(ItemObject *self, BoomerangWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        if (self->mode != 5) {
+        if (self->mode != ITEM_REACT_TIMEOUT) {
             w->timers[0] = 10;
         } else {
             w->timers[0] = 0;
         }
-        if (w->sub != 0) {
-            SpriteSlot_SetAnimFrameAndApplyScale(&w->sub->sprite, 0, 0.0f);
+        if (w->hand != 0) {
+            SpriteSlot_SetAnimFrameAndApplyScale(&w->hand->sprite, 0, 0.0f);
         }
         w->pace = 1.0f;
         self->step++;
@@ -190,13 +181,11 @@ static void Boomerang_FadeOut(ItemObject *self, BoomerangWork *w)
     if (w->timers[0] == 0) {
         self->sprite.alpha -= 0.05f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = ITEM_STEP_SETUP;
+            Item_Finish(self);
             return;
         }
     }
-    if (self->mode != 5) {
+    if (self->mode != ITEM_REACT_TIMEOUT) {
         self->velocity.y += -0.1f;
     }
     Item_DecayVelocityScalar(self, 4.5f);
@@ -232,46 +221,36 @@ void Boomerang_LaunchAndTickStateMachine(ItemObject *self, BoomerangWork *w)
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        self->step++;
-        self->subStep = 0;
+        Item_NextStep(self);
     case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             w->thrown = 0;
-            if (w->sub != 0) {
-                SpriteSlot_SetAnimFrameAndApplyScale(&w->sub->sprite, 0, 0.0f);
+            if (w->hand != 0) {
+                SpriteSlot_SetAnimFrameAndApplyScale(&w->hand->sprite, 0, 0.0f);
             }
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+            Item_BeginFadeIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.8797927f, 1.5f, self, 1);
             self->rotation.y = BuildOrientationFromYaw(2.8797927f + Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(w->driver)));
-            if (w->sub != 0) {
-                w->sub->rotation.y = self->rotation.y;
+            if (w->hand != 0) {
+                w->hand->rotation.y = self->rotation.y;
             }
-            if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
                 self->sprite.animated = 1;
                 w->launch = 0;
                 w->thrown = 1;
                 Item_InitLaunchFromKart(1.0f, 0.0f, self, 0);
-                if (w->sub != 0) {
-                    w->sub->rotation.y = 3.141592f + self->rotation.y;
+                if (w->hand != 0) {
+                    w->hand->rotation.y = 3.141592f + self->rotation.y;
                 }
-                self->step++;
-                self->subStep = 0;
+                Item_NextStep(self);
                 break;
             case 2:
-                w->launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = ITEM_STEP_SETUP;
+                Item_Discard(self, &w->launch);
                 break;
             }
             break;
@@ -279,39 +258,37 @@ void Boomerang_LaunchAndTickStateMachine(ItemObject *self, BoomerangWork *w)
         break;
     case 2:
         switch (self->subStep) {
-        case 0:
-            self->hitState = 1;
-            if (w->sub != 0) {
-                w->sub->hitState = 1;
+        case ITEM_STEP_SETUP:
+            self->hitState = ITEMHIT_ACTIVE;
+            if (w->hand != 0) {
+                w->hand->hitState = ITEMHIT_ACTIVE;
             }
             self->sprite.castShadow = 1;
             self->subStep++;
             ItemHitRegistry_AddEntry(self);
-        case 1:
+        case ITEM_STEP_RUN:
             self->velocity.y += -0.1f;
             Item_HomingScanAndSteer(self, &self->rotation.y, 1);
             Item_DecayVelocityScalar(self, 4.5f);
             kicked = 0;
-            if ((signed char)self->hitState == 2) {
+            if ((signed char)self->hitState == ITEMHIT_HIT) {
                 kicked = 1;
             }
-            if (w->sub != 0 && (signed char)w->sub->hitState == 2) {
-                Vec3_Copy(&self->hitImpulse, &w->sub->hitImpulse);
+            if (w->hand != 0 && (signed char)w->hand->hitState == ITEMHIT_HIT) {
+                Vec3_Copy(&self->hitImpulse, &w->hand->hitImpulse);
                 kicked = 1;
             }
             if (kicked) {
-                self->hitState = 0;
-                if (w->sub != 0) {
-                    w->sub->hitState = 0;
+                self->hitState = ITEMHIT_OFF;
+                if (w->hand != 0) {
+                    w->hand->hitState = ITEMHIT_OFF;
                 }
                 SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
-                Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
+                Item_ApplyHitImpulse(self);
                 self->velocity.y = 1.0f;
                 self->velocity.x *= 0.1f;
                 self->velocity.z *= 0.1f;
-                self->state = ITEM_STATE_REACT;
-                self->step = ITEM_STEP_SETUP;
-                self->mode = 4;
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 break;
             }
             if (Item_CheckWallCollision(self, &n, 0)) {
@@ -321,51 +298,48 @@ void Boomerang_LaunchAndTickStateMachine(ItemObject *self, BoomerangWork *w)
                 if (landed != 0) {
                     SoundMgr_PlaySE_Positional(0xAA, self->position, 0);
                     DrawEffect_ItemHitBurst_Spawn(self->position, self->velocity, 1);
-                    GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-                    self->step++;
-                    self->subStep = 0;
+                    Item_Stop(self);
+                    Item_NextStep(self);
                 }
             } else {
-                self->hitState = 0;
-                if (w->sub != 0) {
-                    w->sub->hitState = 0;
+                self->hitState = ITEMHIT_OFF;
+                if (w->hand != 0) {
+                    w->hand->hitState = ITEMHIT_OFF;
                 }
-                self->state = ITEM_STATE_REACT;
-                self->step = ITEM_STEP_SETUP;
-                self->mode = 9;
+                Item_React(self, ITEM_REACT_FELL);
             }
             break;
         }
         break;
     case 3:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             ItemTracker_AcquireLock(self);
             ItemTracker_SetTrackPhase(self, 1);
-            if (w->sub != 0) {
-                ItemTracker_AcquireLock(w->sub);
-                ItemTracker_SetTrackPhase(w->sub, 0);
+            if (w->hand != 0) {
+                ItemTracker_AcquireLock(w->hand);
+                ItemTracker_SetTrackPhase(w->hand, 0);
             }
             w->timers[0] = 120;
-            if (w->sub != 0) {
-                SpriteSlot_SetAnimFrameAndApplyScale(&w->sub->sprite, 3, 0.0f);
+            if (w->hand != 0) {
+                SpriteSlot_SetAnimFrameAndApplyScale(&w->hand->sprite, 3, 0.0f);
             }
             self->subStep++;
             self->mode = 0;
-        case 1:
-            if (w->sub != 0) {
-                x = w->sub->sprite.frame;
+        case ITEM_STEP_RUN:
+            if (w->hand != 0) {
+                x = w->hand->sprite.frame;
                 k = Boomerang_LaunchAndTickStateMachine_rodata_80330794;
                 PaceKey_Eval(&k, x, &w->pace);
-                if (w->sub->sprite.state == 1) {
+                if (w->hand->sprite.state == SPRITE_ANIM_DONE) {
                     w->timers[0] = 0;
                 }
             }
             if (w->timers[0] == 0) {
                 w->timers[0] = 900;
                 w->pace = 1.0f;
-                if (w->sub != 0) {
-                    SpriteSlot_SetAnimFrameAndApplyScale(&w->sub->sprite, 1, 0.0f);
+                if (w->hand != 0) {
+                    SpriteSlot_SetAnimFrameAndApplyScale(&w->hand->sprite, 1, 0.0f);
                 }
                 w->hits = 0;
                 self->subStep++;
@@ -394,22 +368,18 @@ void Boomerang_LaunchAndTickStateMachine(ItemObject *self, BoomerangWork *w)
             ItemTracker_SetTrackPhase(self, 1);
             break;
         case 4:
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if (w->sub != 0) {
-                ItemTracker_ReleaseLock(w->sub);
+            Item_HitOffKeepTarget(self, &w->target);
+            if (w->hand != 0) {
+                ItemTracker_ReleaseLock(w->hand);
             }
-            if (w->sub != 0) {
-                w->sub->hitState = 0;
+            if (w->hand != 0) {
+                w->hand->hitState = ITEMHIT_OFF;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = ITEM_STEP_SETUP;
-            self->mode = 3;
+            Item_React(self, ITEM_REACT_TETHER);
             return;
         }
-        if (w->sub != 0) {
-            switch (hit = ItemCollision_Check(w->sub)) {
+        if (w->hand != 0) {
+            switch (hit = ItemCollision_Check(w->hand)) {
             case 0:
                 break;
             case 1:
@@ -417,65 +387,57 @@ void Boomerang_LaunchAndTickStateMachine(ItemObject *self, BoomerangWork *w)
             case 3:
             case 5:
                 if (hit == 1) {
-                    KartDriver_CancelItem(ItemTracker_GetTargetKart(w->sub));
-                    ItemHit_Dispatch(w->sub, 0, 0, 0);
+                    KartDriver_CancelItem(ItemTracker_GetTargetKart(w->hand));
+                    ItemHit_Dispatch(w->hand, 0, 0, 0);
                     w->hits++;
                     if (w->hits >= 3) {
                         w->timers[0] = 0;
                     }
                 }
-                ItemTracker_SetTrackPhase(w->sub, 0);
+                ItemTracker_SetTrackPhase(w->hand, 0);
                 break;
             case 4:
-                w->target = ItemTracker_GetTargetKart(w->sub);
-                ItemTracker_ReleaseLock(self);
-                self->hitState = 0;
-                ItemTracker_ReleaseLock(w->sub);
-                w->sub->hitState = 0;
-                self->state = ITEM_STATE_REACT;
-                self->step = ITEM_STEP_SETUP;
-                self->mode = 3;
+                w->target = ItemTracker_GetTargetKart(w->hand);
+                Item_HitOff(self);
+                ItemTracker_ReleaseLock(w->hand);
+                w->hand->hitState = ITEMHIT_OFF;
+                Item_React(self, ITEM_REACT_TETHER);
                 return;
             }
         }
         kicked = 0;
-        if ((signed char)self->hitState == 2) {
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
             kicked = 1;
         }
-        if (w->sub != 0 && (signed char)w->sub->hitState == 2) {
-            Vec3_Copy(&self->hitImpulse, &w->sub->hitImpulse);
+        if (w->hand != 0 && (signed char)w->hand->hitState == ITEMHIT_HIT) {
+            Vec3_Copy(&self->hitImpulse, &w->hand->hitImpulse);
             kicked = 1;
         }
         if (kicked) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if (w->sub != 0) {
-                ItemTracker_ReleaseLock(w->sub);
+            Item_HitOff(self);
+            if (w->hand != 0) {
+                ItemTracker_ReleaseLock(w->hand);
             }
-            if (w->sub != 0) {
-                w->sub->hitState = 0;
+            if (w->hand != 0) {
+                w->hand->hitState = ITEMHIT_OFF;
             }
             SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
-            Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
+            Item_ApplyHitImpulse(self);
             self->velocity.y = 1.0f;
             self->velocity.x *= 0.1f;
             self->velocity.z *= 0.1f;
-            self->state = ITEM_STATE_REACT;
-            self->step = ITEM_STEP_SETUP;
-            self->mode = 4;
+            Item_React(self, ITEM_REACT_ITEM_HIT);
             return;
         }
         if (self->subStep == 2 && ItemHitRegistry_RemoveEntry(self, w->timers[0], 0)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if (w->sub != 0) {
-                ItemTracker_ReleaseLock(w->sub);
+            Item_HitOff(self);
+            if (w->hand != 0) {
+                ItemTracker_ReleaseLock(w->hand);
             }
-            if (w->sub != 0) {
-                w->sub->hitState = 0;
+            if (w->hand != 0) {
+                w->hand->hitState = ITEMHIT_OFF;
             }
-            SpriteSlot_Container_Free(w->sub);
-            w->sub = 0;
+            Item_FreeAndClear(&w->hand);
             SpriteSlot_Container_Free(self);
         }
         break;
@@ -488,22 +450,13 @@ void Boomerang_LaunchAndTickStateMachine(ItemObject *self, BoomerangWork *w)
  * or tethers it back to the kart. Each frame the partner follows the
  * item's top joint, scaled by the spin pace. */
 
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
-extern void SpriteSlot_SetJointVisibilityByName(struct SpriteSlot *slot, const char *name, int a, int b);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
 #include "game/ItemAlias.h"
 extern void Boomerang_LaunchAndTickStateMachine(ItemObject *self, BoomerangWork *w);
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
-static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec t) { Mtx44_Translate(dst, src, &t); }
-#define Mtx44_Translate Mtx44_Translate_ByValue
+#include "game/byvalue/Mtx44_Translate.h"
 #include "game/DbgScene_CopyMatrix3x4Transpose.h"
-extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
-#ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
-#else
+#include "game/ItemDispose.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
@@ -523,44 +476,42 @@ void BoomerangItem_Tick(ItemObject *self)
         w->thrown = 1;
         self->sprite.flags = 4;
         self->hitPriority = 4;
-        self->hitState = 0;
-        w->sub = ItemObject_AllocFromPool(ItemObject_NullTick);
-        if (w->sub != 0) {
-            w->sub->boomerang.shellColor = w->shellColor;
-            w->sub->common.active = 1;
-            w->sub->kind = 0x57;
-            w->sub->parent = self;
-            SpriteSlot_InitNonLoop(&w->sub->sprite, 0x56);
-            SpriteSlot_SetJointVisibilityByName(&w->sub->sprite, "item_hati_joint", JOBJ_HIDDEN, 1);
-            SpriteSlot_SetJointVisibilityByName(&w->sub->sprite, "item_flower_joint", JOBJ_HIDDEN, 0);
-            w->sub->common.ownerSlot = w->owner.slot;
-            w->sub->common.driver = w->driver;
-            w->sub->hitPriority = 4;
-            w->sub->hitState = 0;
+        self->hitState = ITEMHIT_OFF;
+        w->hand = ItemObject_AllocFromPool(ItemObject_NullTick);
+        if (w->hand != 0) {
+            w->hand->boomerang.shellColor = w->shellColor;
+            w->hand->common.active = 1;
+            w->hand->kind = 0x57;
+            w->hand->parent = self;
+            SpriteSlot_InitNonLoop(&w->hand->sprite, 0x56);
+            SpriteSlot_SetJointVisibilityByName(&w->hand->sprite, "item_hati_joint", JOBJ_HIDDEN, 1);
+            SpriteSlot_SetJointVisibilityByName(&w->hand->sprite, "item_flower_joint", JOBJ_HIDDEN, 0);
+            w->hand->common.ownerSlot = w->owner.slot;
+            w->hand->common.driver = w->driver;
+            w->hand->hitPriority = 4;
+            w->hand->hitState = ITEMHIT_OFF;
         }
         w->pace = 1.0f;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = ITEM_STEP_SETUP;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         Boomerang_LaunchAndTickStateMachine(self, w);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Boomerang_FadeOut(self, w);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             Boomerang_FadeOut(self, w);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             switch (self->step) {
             case ITEM_STEP_SETUP:
-                GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-                self->sprite.castShadow = 0;
+                Item_StopNoShadow(self);
                 w->tether = 0.0f;
                 w->tetherScale = self->scale;
-                if (w->sub != 0) {
-                    SpriteSlot_SetAnimFrameAndApplyScale(&w->sub->sprite, 0, 0.0f);
+                if (w->hand != 0) {
+                    SpriteSlot_SetAnimFrameAndApplyScale(&w->hand->sprite, 0, 0.0f);
                 }
                 w->pace = 1.0f;
                 self->step++;
@@ -568,24 +519,20 @@ void BoomerangItem_Tick(ItemObject *self)
                 break;
             }
             if (Item_AdvanceTetherToJoint13(w->tetherScale, 0.0f, 0.0f, self, &w->tether)) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = ITEM_STEP_SETUP;
+                Item_Finish(self);
             }
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Boomerang_FadeOut(self, w);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        SpriteSlot_Container_Free(w->sub);
-        w->sub = 0;
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_FreeAndClear(&w->hand);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     if (w->thrown != 0) {
         Matrix4_Identity(m);
         Mtx44_Scale_Uniform(self->scale, m, m);
@@ -596,16 +543,13 @@ void BoomerangItem_Tick(ItemObject *self)
         DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m);
     }
     SpriteSlot_TickAnim(&self->sprite);
-    if (w->sub != 0) {
-        JointByName_GetWorldPosition(&w->sub->position, &self->sprite, "item_top_joint");
-        w->sub->scale = self->scale * w->pace;
-        w->sub->sprite.alpha = self->sprite.alpha;
-        w->sub->sprite.animated = self->sprite.animated;
-        SpriteSlot_SetTransform(&w->sub->sprite, w->sub->position, w->sub->rotation, w->sub->scale);
+    if (w->hand != 0) {
+        JointByName_GetWorldPosition(&w->hand->position, &self->sprite, "item_top_joint");
+        w->hand->scale = self->scale * w->pace;
+        w->hand->sprite.alpha = self->sprite.alpha;
+        w->hand->sprite.animated = self->sprite.animated;
+        SpriteSlot_SetTransform(&w->hand->sprite, w->hand->position, w->hand->rotation, w->hand->scale);
     }
-    ItemObject_TickTimer(&w->timers[0]);
-    ItemObject_TickTimer(&w->timers[1]);
-    ItemObject_TickTimer(&w->timers[2]);
-    ItemObject_TickTimer(&w->timers[3]);
+    ItemObject_TickTimers(w->timers);
 }
 

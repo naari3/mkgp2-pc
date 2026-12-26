@@ -38,17 +38,17 @@ struct DebrisSpawn {
 #include "game/types/CastleDebris.h"
 
 extern "C" {
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void __assert(char *, int, char *);
-void Object_RenderJObjTree(struct clNormal3D *, int);
+#include "game/clNormal3D.h"
+/* SDK and C library prototypes; see the note above */
 void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
-void HSD_JObjSetMtxDirtySub(HSD_JObj *);
-void HSD_JObjSetFlags(HSD_JObj *, int);
+#include "sysdolphin/baselib/jobj.h"
 #include "game/MemoryManager_Alloc.h"
-void Object_DtorWithGXSync(void *, int);
+/* SDK and C library prototypes; see the note above */
 int sprintf(char *, const char *, ...);
-HSD_JObj *ResolveJointByName(struct clNormal3D *, char *);
-void HSD_JObjSetFlagsAll(HSD_JObj *, int);
-void HSD_JObjClearFlags(HSD_JObj *, int);
 void Vec3_Subtract(Vec3f *, const Vec3f *, Vec3f *);
 float PSVECSquareMag(Vec3f *);
 }
@@ -63,43 +63,7 @@ static const char sDebrisModel[0x18] = "KP_challenge_ashi.dat";
 static const char sDebrisGroupJoint[0x1C] = "KP_castle_hontai%02d_joint";
 static const char sDebrisItemJoint[0x24] = "KP_castle_hahen_%02d_%02d_joint";
 
-static inline void HSD_JObjGetTranslation(HSD_JObj *jobj, Vec3f *out) {
-    if (jobj == 0) {
-        __assert("jobj.h", 0x3E4, "jobj");
-    }
-    out->x = jobj->translate.x;
-    out->y = jobj->translate.y;
-    out->z = jobj->translate.z;
-}
-
-static inline void HSD_JObjSetMtxDirty(HSD_JObj *jobj) {
-    unsigned int flags;
-    unsigned char clean;
-
-    if (jobj == 0) {
-        __assert("jobj.h", 0x25D, "jobj");
-    }
-    flags = jobj->flags;
-    clean = 0;
-    if (!(flags & 0x00800000) && (flags & 0x40)) {
-        clean = 1;
-    }
-    if (!clean) {
-        HSD_JObjSetMtxDirtySub(jobj);
-    }
-}
-
-static inline void HSD_JObjSetTranslate(HSD_JObj *jobj, Vec3f *t) {
-    if (jobj == 0) {
-        __assert("jobj.h", 0x3A9, "jobj");
-    }
-    jobj->translate.x = t->x;
-    jobj->translate.y = t->y;
-    jobj->translate.z = t->z;
-    if (!(jobj->flags & 0x02000000) && jobj != 0) {
-        HSD_JObjSetMtxDirty(jobj);
-    }
-}
+#include "game/JObjInline.h"
 
 static inline float DebrisBurst_Rand(CastleDebris *self) {
     if (++self->randIdx >= 64) {

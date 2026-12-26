@@ -22,8 +22,6 @@ inline TextManager::~TextManager() {}
 class clRankLog;
 
 extern "C" {
-extern PlayerData g_playerData;
-extern clRankLog *g_rankLog;
 const char *get_title_name_global(clRankLog *log);
 char *strncpy(char *dst, const char *src, unsigned long n);
 #include "game/clGame.h"
@@ -35,13 +33,21 @@ float Tween_GetValue(clCounterInterface *fader);
 void DebugPrintf(const char *fmt, ...);
 }
 
-static inline clRankLog *GetRankLog() {
-    return g_rankLog == 0 ? (clRankLog *)0 : g_rankLog;
-}
+#include "game/singleton/RankLog.h"
 
 #include "game/types/clCDispInterface.h"
 
 struct clTitleDisp2 : clCDispInterface {
+    /* state: the race HUD panel's steps, as in clCrsDisp */
+    enum State {
+        STATE_WAIT = -1,       /* until the countdown reaches 3 */
+        STATE_SLIDE_IN = 0,
+        STATE_READY = 1,       /* until the countdown reaches 1 */
+        STATE_POP = 2,
+        STATE_SHOWN = 3,
+        STATE_SLIDE_OUT = 4,
+        STATE_HIDDEN = 5
+    };
     int layer;
     int sprites[24];
     int count;

@@ -1,18 +1,19 @@
 #include "game/DrawEffectAccess.h"
+#include "game/DrawEffectSlotInline.h"
 #include "game/MathLib.h"
 #include "game/types/CameraView.h"
 #include "game/VfxSlot.h"
 
-extern CameraView g_drawEffectCamera;
+#include "game/DrawEffectPool.h"
 
 
-extern void DrawEffect_NoopUpdate(DrawEffect *self);
+#include "game/DrawEffectPool.h"
 
 
 
 
 
-extern double cos(double x);
+#include "game/types/math_fns.h"
 
 
 
@@ -62,18 +63,18 @@ void DrawEffect_SparkDescend_Update(DrawEffect *self)
     Vec pos;
 
     switch (self->state) {
-    case 0:
+    case DRAWEFFECT_STATE_SETUP:
         if (Rand_RangeIntMax(0x10) % 2) {
             VfxSlot_BindResourceEx(&self->slot, 0x84, 0);
         } else {
             VfxSlot_BindResourceEx(&self->slot, 0x85, 0);
         }
         self->slot.alpha = 1.0f;
-        self->param[0] = Rand_RangeFloat(0.5f, 1.5f);
-        self->param[1] = 1.0f;
+        self->scaled.base = Rand_RangeFloat(0.5f, 1.5f);
+        self->scaled.grow = 1.0f;
         self->timers[0] = 0xA;
         self->state++;
-    case 1:
+    case DRAWEFFECT_STATE_RUN:
         self->vel.y -= 0.09f;
         if (self->timers[0] == 0) {
             self->slot.alpha -= 0.2f;
@@ -85,14 +86,11 @@ void DrawEffect_SparkDescend_Update(DrawEffect *self)
         break;
     }
     Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
-    self->scale = self->param[0] * self->param[1];
+    self->scale = self->scaled.base * self->scaled.grow;
     pos = self->pos;
     VfxSlot_SetPositionFromVec(&self->slot, &pos);
     VfxSlot_SetScaleUniform(self->scale, &self->slot);
-    DrawEffect_TickTimer(&self->timers[0]);
-    DrawEffect_TickTimer(&self->timers[1]);
-    DrawEffect_TickTimer(&self->timers[2]);
-    DrawEffect_TickTimer(&self->timers[3]);
+    DrawEffect_TickTimers(self->timers);
 }
 
 void DrawEffect_SmokePuff_Update(DrawEffect *self)
@@ -100,13 +98,13 @@ void DrawEffect_SmokePuff_Update(DrawEffect *self)
     Vec pos;
 
     switch (self->state) {
-    case 0:
+    case DRAWEFFECT_STATE_SETUP:
         VfxSlot_BindResource(&self->slot, 0x86);
         self->slot.alpha = 1.0f;
         self->scale = 0.2f;
         self->timers[0] = 0xA;
         self->state++;
-    case 1:
+    case DRAWEFFECT_STATE_RUN:
         self->scale += 0.1f;
         if (self->timers[0] == 0) {
             self->slot.alpha -= 0.1f;
@@ -120,10 +118,7 @@ void DrawEffect_SmokePuff_Update(DrawEffect *self)
     pos = self->pos;
     VfxSlot_SetPositionFromVec(&self->slot, &pos);
     VfxSlot_SetScaleUniform(self->scale, &self->slot);
-    DrawEffect_TickTimer(&self->timers[0]);
-    DrawEffect_TickTimer(&self->timers[1]);
-    DrawEffect_TickTimer(&self->timers[2]);
-    DrawEffect_TickTimer(&self->timers[3]);
+    DrawEffect_TickTimers(self->timers);
 }
 
 /* DrawEffect_Cb_KartTwoPlaneRing_Tick (0x800CA5EC): owns two child planes
@@ -132,7 +127,7 @@ void DrawEffect_SmokePuff_Update(DrawEffect *self)
 
 void DrawEffect_Cb_KartTwoPlaneRing_Tick(DrawEffect *self)
 {
-    DrawEffectLinks *work = (DrawEffectLinks *)(&self->target);
+    DrawEffectLinks *links = (DrawEffectLinks *)(&self->target);
     float dist[2] = { 6.0f, -6.0f };
     float alpha[2] = { 0.5f, 0.1f };
     float scale[2] = { 6.0f, 5.0f };
@@ -141,12 +136,12 @@ void DrawEffect_Cb_KartTwoPlaneRing_Tick(DrawEffect *self)
     switch (self->state) {
     case DRAWEFFECT_STATE_SETUP:
         for (i = 0; i < 2; i++) {
-            work->children[i] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
-            if (work->children[i] != 0) {
-                VfxSlot_BindResourceEx(&work->children[i]->slot, 0x8B, 0);
-                work->children[i]->slot.alpha = alpha[i];
-                work->children[i]->scale = scale[i];
-                VfxSlot_SetScaleUniform(work->children[i]->scale, &work->children[i]->slot);
+            links->children[i] = DrawEffect_SpawnDirect(DrawEffect_NoopUpdate);
+            if (links->children[i] != 0) {
+                VfxSlot_BindResourceEx(&links->children[i]->slot, 0x8B, 0);
+                links->children[i]->slot.alpha = alpha[i];
+                links->children[i]->scale = scale[i];
+                VfxSlot_SetScaleUniform(links->children[i]->scale, &links->children[i]->slot);
             }
         }
         self->state++;
@@ -155,14 +150,14 @@ void DrawEffect_Cb_KartTwoPlaneRing_Tick(DrawEffect *self)
     }
 
     for (i = 0; i < 2; i++) {
-        if (work->children[i] != 0) {
+        if (links->children[i] != 0) {
             Vec d;
             Vec p;
             Vec3_Subtract_DestFirst(&d, &self->pos, &g_drawEffectCamera.eye);
             Vec3_Scale(dist[i] * (1.0f / Vec3_Magnitude_Wrapper(&d)), &d, &d);
-            Vec3_Add_DestFirst(&work->children[i]->pos, &self->pos, &d);
-            p = work->children[i]->pos;
-            VfxSlot_SetPositionFromVec(&work->children[i]->slot, &p);
+            Vec3_Add_DestFirst(&links->children[i]->pos, &self->pos, &d);
+            p = links->children[i]->pos;
+            VfxSlot_SetPositionFromVec(&links->children[i]->slot, &p);
         }
     }
 }
@@ -172,10 +167,10 @@ void DrawEffect_Cb_KartFlatBurst_Spawner(DrawEffect *self)
     DrawEffect *e;
 
     switch (self->state) {
-    case 0:
+    case DRAWEFFECT_STATE_SETUP:
         self->timers[0] = 0;
         self->state++;
-    case 1:
+    case DRAWEFFECT_STATE_RUN:
         if (self->timers[0] == 0) {
             e = DrawEffect_SpawnDirect(DrawEffect_Cb_KartFlatBurst_Tick);
             if (e != 0) {
@@ -190,10 +185,7 @@ void DrawEffect_Cb_KartFlatBurst_Spawner(DrawEffect *self)
         }
         break;
     }
-    DrawEffect_TickTimer(&self->timers[0]);
-    DrawEffect_TickTimer(&self->timers[1]);
-    DrawEffect_TickTimer(&self->timers[2]);
-    DrawEffect_TickTimer(&self->timers[3]);
+    DrawEffect_TickTimers(self->timers);
 }
 
 /* DrawEffect_Cb_KartFlatBurst_Tick (0x800CA2C4): flat burst plane
@@ -206,8 +198,8 @@ void DrawEffect_Cb_KartFlatBurst_Tick(DrawEffect *self)
     case 0:
         VfxSlot_BindResourceEx(&self->slot, 0x12, 0);
         GetSpawnPosition(&self->slot.color, 1.0f, 1.0f, 1.0f);
-        self->param[0] = Rand_RangeFloat(0.5f, 1.5f);
-        self->param[1] = 1.0f;
+        self->scaled.base = Rand_RangeFloat(0.5f, 1.5f);
+        self->scaled.grow = 1.0f;
         self->slot.alpha = 0.0f;
         self->rot.z = 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f);
         self->state++;
@@ -219,7 +211,7 @@ void DrawEffect_Cb_KartFlatBurst_Tick(DrawEffect *self)
         }
         break;
     case 2:
-        self->param[1] += 0.01f;
+        self->scaled.grow += 0.01f;
         if (self->timers[0] == 0) {
             self->slot.alpha -= 0.06666667f;
             if (self->slot.alpha <= 0.0f) {
@@ -230,7 +222,7 @@ void DrawEffect_Cb_KartFlatBurst_Tick(DrawEffect *self)
         break;
     }
 
-    self->scale = 8.0f * (2.0f * (self->param[0] * self->param[1]));
+    self->scale = 8.0f * (2.0f * (self->scaled.base * self->scaled.grow));
     {
         Vec pos = self->pos;
         VfxSlot_SetPositionFromVec(&self->slot, &pos);
@@ -239,10 +231,7 @@ void DrawEffect_Cb_KartFlatBurst_Tick(DrawEffect *self)
         float w = 3.0f * self->scale;
         VfxSlot_SetScaleVec3(&self->slot, w, self->scale, w);
     }
-    DrawEffect_TickTimer(&self->timers[0]);
-    DrawEffect_TickTimer(&self->timers[1]);
-    DrawEffect_TickTimer(&self->timers[2]);
-    DrawEffect_TickTimer(&self->timers[3]);
+    DrawEffect_TickTimers(self->timers);
 }
 
 void DrawEffect_Cb_KartHaloPlate_Init(DrawEffect *self)
@@ -250,7 +239,7 @@ void DrawEffect_Cb_KartHaloPlate_Init(DrawEffect *self)
     Vec pos;
 
     switch (self->state) {
-    case 0:
+    case DRAWEFFECT_STATE_SETUP:
         VfxSlot_BindResourceEx(&self->slot, 0x75, 0);
         switch (self->variant) {
         case 0:
@@ -268,7 +257,7 @@ void DrawEffect_Cb_KartHaloPlate_Init(DrawEffect *self)
         VfxSlot_SetScaleUniform(self->scale, &self->slot);
         self->state++;
         break;
-    case 1:
+    case DRAWEFFECT_STATE_RUN:
         break;
     }
 }
@@ -280,7 +269,7 @@ void DrawEffect_Cb_KartHaloPlate_Init(DrawEffect *self)
 void DrawEffect_Cb_KartRotatingSparkle_Tick(DrawEffect *self)
 {
     switch (self->state) {
-    case 0:
+    case DRAWEFFECT_STATE_SETUP:
         if (self->variant == 0) {
             VfxSlot_BindResource(&self->slot, 0x87);
         } else {
@@ -290,10 +279,10 @@ void DrawEffect_Cb_KartRotatingSparkle_Tick(DrawEffect *self)
         self->timers[0] = 0x78;
         self->rot.x = 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f);
         self->rot.y = 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f);
-        self->param[0] = 0.017453289f * Rand_RangeFloat((-10.0f), 10.0f);
-        self->param[1] = 0.017453289f * Rand_RangeFloat((-10.0f), 10.0f);
+        self->spin.x = 0.017453289f * Rand_RangeFloat((-10.0f), 10.0f);
+        self->spin.y = 0.017453289f * Rand_RangeFloat((-10.0f), 10.0f);
         self->state++;
-    case 1:
+    case DRAWEFFECT_STATE_RUN:
         if (self->timers[0] == 0) {
             self->slot.alpha -= 0.05f;
             if (self->slot.alpha <= 0.0f) {
@@ -304,8 +293,8 @@ void DrawEffect_Cb_KartRotatingSparkle_Tick(DrawEffect *self)
         break;
     }
 
-    self->rot.x = BuildOrientationFromYaw(self->rot.x + self->param[0]);
-    self->rot.y = BuildOrientationFromYaw(self->rot.y + self->param[1]);
+    self->rot.x = BuildOrientationFromYaw(self->rot.x + self->spin.x);
+    self->rot.y = BuildOrientationFromYaw(self->rot.y + self->spin.y);
     self->vel.y = (-0.2f) * FAbs_FloatAsDouble((float)cos(self->rot.x)) + (-0.05f);
     Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
     {
@@ -325,7 +314,7 @@ void DrawEffect_Cb_KartSparkleSpray_Spawner(DrawEffect *self)
     DrawEffect *e;
 
     switch (self->state) {
-    case 0:
+    case DRAWEFFECT_STATE_SETUP:
         switch (self->type) {
         case 0xA:
             self->variant = 0;
@@ -336,7 +325,7 @@ void DrawEffect_Cb_KartSparkleSpray_Spawner(DrawEffect *self)
         }
         self->state++;
         break;
-    case 1:
+    case DRAWEFFECT_STATE_RUN:
         break;
     }
     if (self->timers[0] == 0) {
@@ -351,10 +340,7 @@ void DrawEffect_Cb_KartSparkleSpray_Spawner(DrawEffect *self)
             self->timers[0] = (unsigned char)Rand_RangeInt(0x5A, 0x96);
         }
     }
-    DrawEffect_TickTimer(&self->timers[0]);
-    DrawEffect_TickTimer(&self->timers[1]);
-    DrawEffect_TickTimer(&self->timers[2]);
-    DrawEffect_TickTimer(&self->timers[3]);
+    DrawEffect_TickTimers(self->timers);
 }
 
 /* DrawEffect_Cb_KartSparkleSpray_Tick (0x800C9BE8): sparkle spray puff
@@ -365,41 +351,41 @@ void DrawEffect_Cb_KartSparkleSpray_Spawner(DrawEffect *self)
 void DrawEffect_Cb_KartSparkleSpray_Tick(DrawEffect *self)
 {
     switch (self->state) {
-    case 0:
+    case DRAWEFFECT_STATE_SETUP:
         VfxSlot_BindResourceEx(&self->slot, 0x6D, 0);
-        self->param[3] = 1.0f;
+        self->sparkle.grow = 1.0f;
         self->slot.alpha = 0.0f;
         self->rot.z = 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f);
         if (self->variant == 0) {
             GetSpawnPosition(&self->slot.color, 0.6f, 0.6f, 0.7f);
-            self->param[0] = Rand_RangeFloat(1.5f, 2.5f);
+            self->sparkle.base = Rand_RangeFloat(1.5f, 2.5f);
             GetSpawnPosition(&self->vel, 0.0f, Rand_RangeFloat(0.15f, 0.25f), Rand_RangeFloat(0.05f, 0.15f));
             Vec2_RotateY(&self->vel, &self->vel, 3.141592f);
             self->timers[0] = 600;
-            self->param[1] = 0.02f;
-            self->param[2] = 0.3f;
+            self->sparkle.fadeStep = 0.02f;
+            self->sparkle.peakAlpha = 0.3f;
         } else {
             GetSpawnPosition(&self->slot.color, 0.9f, 0.9f, 1.0f);
-            self->param[0] = Rand_RangeFloat(30.0f, 45.0f);
+            self->sparkle.base = Rand_RangeFloat(30.0f, 45.0f);
             GetSpawnPosition(&self->vel, 0.0f, 1.0f, Rand_RangeFloat(0.9f, 1.0f));
             Vec2_RotateY(&self->vel, &self->vel, 3.141592f);
             self->timers[0] = 500;
-            self->param[1] = 0.01f;
-            self->param[2] = 0.5f;
+            self->sparkle.fadeStep = 0.01f;
+            self->sparkle.peakAlpha = 0.5f;
             self->slot.active = 1;
         }
         self->state++;
-    case 1:
+    case DRAWEFFECT_STATE_RUN:
         if (self->variant != 0) {
-            self->param[3] += 0.002f;
+            self->sparkle.grow += 0.002f;
         }
         if (self->timers[0] != 0) {
-            self->slot.alpha += self->param[2] / 20.0f;
-            if (self->param[2] < self->slot.alpha) {
-                self->slot.alpha = self->param[2];
+            self->slot.alpha += self->sparkle.peakAlpha / 20.0f;
+            if (self->sparkle.peakAlpha < self->slot.alpha) {
+                self->slot.alpha = self->sparkle.peakAlpha;
             }
         } else {
-            self->slot.alpha -= self->param[1];
+            self->slot.alpha -= self->sparkle.fadeStep;
             if (self->slot.alpha <= 0.0f) {
                 DrawEffect_Free(self);
                 return;
@@ -409,15 +395,11 @@ void DrawEffect_Cb_KartSparkleSpray_Tick(DrawEffect *self)
     }
 
     Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
-    self->scale = self->param[0] * self->param[3];
+    self->scale = self->sparkle.base * self->sparkle.grow;
     {
         Vec pos = self->pos;
         VfxSlot_SetPositionFromVec(&self->slot, &pos);
     }
-    VfxSlot_SetRotationZ(self->rot.z, &self->slot);
-    VfxSlot_SetScaleUniform(self->scale, &self->slot);
-    DrawEffect_TickTimer(&self->timers[0]);
-    DrawEffect_TickTimer(&self->timers[1]);
-    DrawEffect_TickTimer(&self->timers[2]);
-    DrawEffect_TickTimer(&self->timers[3]);
+    DrawEffect_UpdateSlotRotScale(self);
+    DrawEffect_TickTimers(self->timers);
 }

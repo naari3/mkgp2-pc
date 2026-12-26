@@ -12,11 +12,11 @@
  * the BGM file pairs and the stream/sound debug messages. */
 /* anchor pool cut into its strings and numbers by value (text, floats, small integers),
  * not from code */
-typedef struct lbl_8037CEC4_Pool {
+typedef struct ClSoundRodataTail {
     ClSoundVec origin;
     char s_00C[44];
     char s_038[40];
-} lbl_8037CEC4_Pool;
+} ClSoundRodataTail;
 
 #include "game/speed_curves.h"
 
@@ -537,7 +537,7 @@ const char *const kBgmDspFilenameTable[42] = {
     "bgm23_stg8L.dsp", "bgm23_stg8R.dsp",
     "bgm23_stg8sL.dsp", "bgm23_stg8sR.dsp"
 };
-const lbl_8037CEC4_Pool ClSound_SetPosXYZ_rodata_8037CEC4 = {
+const ClSoundRodataTail ClSound_SetPosXYZ_rodata_8037CEC4 = {
     { 0.0f, 0.0f, 0.0f },
     "clStream::setSpeed( %d, %d ) is failed.\n",
     "clStream::setPan( %d, %d ) is failed.\n"
@@ -547,7 +547,7 @@ const lbl_8037CEC4_Pool ClSound_SetPosXYZ_rodata_8037CEC4 = {
  * places this initializer ahead of every float constant of the file). */
 static const SND_HOOKS s_soundHooks = { SoundHeap_Alloc, SoundHeap_Free };
 
-extern SoundEvent g_soundQueue[37];
+extern SoundEvent g_soundQueue[SOUND_QUEUE_LEN];
 
 unsigned int g_aramBlockLengths[2];
 unsigned char g_soundReverbOn;
@@ -556,8 +556,9 @@ void *g_sndProjectData;
 void *g_sndPoolData;
 unsigned char g_soundAttractMode;
 unsigned char ClSound_Initialized;
+/* defined further down in this file, with its other zero data */
 extern ClStreamSlot ClSound_ActiveStreams[4];
-extern void DebugPrintf(const char *fmt, ...);
+#include "game/Debug.h"
 
 
 int clStream_setVolume(unsigned int id, unsigned char vol) {
@@ -643,7 +644,6 @@ int clStream_fade(unsigned int id, unsigned int arg) {
 }
 
 typedef struct ClBgmFiles { const char* left; const char* right; } ClBgmFiles;
-extern void DebugPrintf(const char*, ...);
 static inline unsigned char StopBgm(unsigned int id) {
     int i;
     if (!ClSound_Initialized) return 1;
@@ -685,7 +685,6 @@ unsigned char ClSound_PlayBgmStream(unsigned int id, unsigned int arg) {
 }
 
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
 /* Volumes, 0x80 = full (.sdata). */
 unsigned char g_soundSystemVolume = 0x80;
 unsigned char g_soundGameVolume = 0x80;
@@ -698,7 +697,7 @@ extern unsigned char sndFXKeyOff(unsigned int);
 extern unsigned int sndFXStartEx(unsigned short, unsigned int, unsigned char, unsigned char);
 extern void sndFXCtrl(unsigned int, unsigned char, unsigned int);
 extern void sndFXCtrl14(unsigned int, unsigned char, unsigned short);
-extern int Clamp_Int(int,int,int);
+#include "game/StrPcbDevice.h"
 
 static inline void ResetVoice(ClSoundVoice* voice) {
     voice->id=-1;
@@ -708,19 +707,19 @@ static inline void ResetVoice(ClSoundVoice* voice) {
 }
 static inline void RemoveQueued(unsigned int id) {
     int i;
-    for (i=0;i<37;i++) {
+    for (i=0;i<SOUND_QUEUE_LEN;i++) {
         if (g_soundQueue[i].id == -1) break;
         if (id == g_soundQueue[i].id) {
             SoundEvent *q;
             SoundEvent *e;
-            g_soundQueue[i].state=3;
+            g_soundQueue[i].state=SOUNDEVENT_RELEASED;
             g_soundQueue[i].countdown=0;
             q=g_soundQueue;
             e=&q[i];
             for (;i>0;e--) {
                 SoundEvent tmp;
                 int k;
-                if (e[-1].state == 3) break;
+                if (e[-1].state == SOUNDEVENT_RELEASED) break;
                 k=i-1;
                 tmp=*e;
                 i--;
@@ -838,7 +837,6 @@ void ClSound_UpdateVoices(void) {
 /* clsound voice/listener unit, .text 0x801913B0..0x801933D0, merged from the
  * over-split per-function files (ClSound_Update3DVoice needs the listener pool that
  * ClSound_Calc3DParams owns: .data 0x80495F20..0x80495F48). */
-extern float Saturate_Double(float v, float lo, float hi);
 
 /* A 0..1 volume scale as a 0..128 volume. Its constants stand in front of the
  * 3D voice ones in the pool, so it is defined here, ahead of them. */
@@ -982,6 +980,9 @@ int ClSound_SetVolumeScale(unsigned int id, float f) {
     return 1;
 }
 
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 extern float PSVECSquareMag(ClSoundVec *v);
 
 int ClSound_SetPosNearest(unsigned int id, const ClSoundVec *pts, int n) {
@@ -1074,27 +1075,25 @@ unsigned char ClSound_IsActive(unsigned int id) {
 }
 
 static inline void SoundQueue_Stop(unsigned int id) {
+    SoundEvent *e;
     int i;
-    for (i = 0; i < 37; i++) {
+    for (i = 0; i < SOUND_QUEUE_LEN; i++) {
         if (g_soundQueue[i].id == 0xFFFFFFFF) break;
         if (id == g_soundQueue[i].id) {
-            SoundEvent *q;
-            SoundEvent *e;
-            g_soundQueue[i].state = 3;
+            g_soundQueue[i].state = SOUNDEVENT_RELEASED;
             g_soundQueue[i].countdown = 0;
-            q = g_soundQueue;
-            e = &q[i];
+            e = &g_soundQueue[i];
             for (; i > 0; e--) {
                 SoundEvent t;
                 int k;
-                if (e[-1].state == 3) break;
+                if (e[-1].state == SOUNDEVENT_RELEASED) break;
                 k = i - 1;
                 t = *e;
                 i--;
-                e->id = q[k].id;
-                e->state = q[k].state;
-                e->countdown = q[k].countdown;
-                q[k] = t;
+                e->id = g_soundQueue[k].id;
+                e->state = g_soundQueue[k].state;
+                e->countdown = g_soundQueue[k].countdown;
+                g_soundQueue[k] = t;
             }
             break;
         }
@@ -1127,36 +1126,6 @@ int ClSound_StopGroup(unsigned int group) {
     return 1;
 }
 
-/* Same queue removal as SoundQueue_Stop; this copy declares the cursor
-   before the loop, which changes register allocation in its callers. */
-static inline void SoundQueue_Release(unsigned int h) {
-    SoundEvent *e;
-    int i;
-    for (i = 0; i < 37; i++) {
-        if (g_soundQueue[i].id == -1) break;
-        if (h == g_soundQueue[i].id) {
-            SoundEvent *q;
-            g_soundQueue[i].state = 3;
-            g_soundQueue[i].countdown = 0;
-            q = g_soundQueue;
-            e = &q[i];
-            for (; i > 0; e--) {
-                SoundEvent t;
-                int k;
-                if (e[-1].state == 3) break;
-                k = i - 1;
-                t = *e;
-                i--;
-                e->id = q[k].id;
-                e->state = q[k].state;
-                e->countdown = q[k].countdown;
-                q[k] = t;
-            }
-            break;
-        }
-    }
-}
-
 int ClSound_Stop(unsigned int id) {
     int i;
     if (!ClSound_Initialized) {
@@ -1164,17 +1133,17 @@ int ClSound_Stop(unsigned int id) {
     }
     i = FindSlot(id);
     if (i >= 0) {
-        SoundQueue_Release(g_soundVoices[i].id);
+        SoundQueue_Stop(g_soundVoices[i].id);
         g_soundVoices[i].flags = (g_soundVoices[i].flags & ~6) | 4;
     }
     return 1;
 }
 
-int ClSound_FadeOutGroup(unsigned int group, unsigned char a) {
+int ClSound_FadeOutGroup(unsigned int group, unsigned char speed) {
     int i;
     unsigned int v;
     if (!ClSound_Initialized) return 1;
-    v = ClampU8(a, 1, 7) << 11;
+    v = ClampU8(speed, 1, 7) << 11;
     for (i = 0; i < 32; i++) {
         ClSoundVoice *s = &g_soundVoices[i];
         if (s->id != 0xFFFFFFFF && group == s->group && !(s->flags & 6)) {
@@ -1185,55 +1154,39 @@ int ClSound_FadeOutGroup(unsigned int group, unsigned char a) {
     return 1;
 }
 
-int ClSound_FadeOut(unsigned int id, unsigned char v) {
+int ClSound_FadeOut(unsigned int id, unsigned char speed) {
     int slot;
     unsigned char c;
     if (!ClSound_Initialized) {
         return 1;
     }
     slot = FindSlot(id);
-    c = ClampU8(v, 1, 7);
+    c = ClampU8(speed, 1, 7);
     if (slot >= 0) {
-        SoundQueue_Release(g_soundVoices[slot].id);
+        SoundQueue_Stop(g_soundVoices[slot].id);
         g_soundVoices[slot].flags = (c << 11) | ((g_soundVoices[slot].flags & ~6) | 2);
     }
     return 1;
 }
 
-#define SP_DEFS g_soundDefs
-#define SP_QUEUE g_soundQueue
-#define SP_SLOTS g_soundVoices
-
-/* fakematch (permuter): keeping the queue cursor in the caller gives the
- * two inlined queue searches their original register assignments.
- * natural: give each helper its own cursor over the sound queue.
- * Tried 12-24 (SoundMgr_Play, 416 lines): with the push helper's cursor a
- * local of its own, 37 lines differ, registers only: the target keeps the
- * queue address in r3 from the search to the insertion loop and gives the
- * search a copy in r4, a local cursor goes to r7 and the search takes r3.
- * The same 37 to 39 with the local declared before or after the id, the
- * queue or the id passed by value, a caller local passed by value; the
- * search over the global itself, 113. The stop helper's cursor does not
- * matter once the push has its own (37 either way), but with the push as
- * it is a local in the stop helper gives 79. Both written straight into
- * SoundMgr_Play with one local: 342; the push alone in the body: 81. */
-static inline void StopExistingVoice(unsigned int id, SoundEvent **cursor) {
+/* SoundQueue_Stop with the entry before the moving one held in a pointer:
+ * SoundMgr_Play needs that, the other callers need the indexed form. */
+static inline void StopExistingVoice(unsigned int id) {
     SoundEvent *e;
     SoundEvent *prev;
     int i;
-    for (i = 0; i < 37; i++) {
-        if (SP_QUEUE[i].id == 0xFFFFFFFF) break;
-        if (id == SP_QUEUE[i].id) {
-            SP_QUEUE[i].state = 3;
-            SP_QUEUE[i].countdown = 0;
-            *cursor = SP_QUEUE;
-            e = &(*cursor)[i];
+    for (i = 0; i < SOUND_QUEUE_LEN; i++) {
+        if (g_soundQueue[i].id == 0xFFFFFFFF) break;
+        if (id == g_soundQueue[i].id) {
+            g_soundQueue[i].state = SOUNDEVENT_RELEASED;
+            g_soundQueue[i].countdown = 0;
+            e = &g_soundQueue[i];
             for (; i > 0; e--) {
                 SoundEvent t;
                 int k;
-                if (e[-1].state == 3) break;
+                if (e[-1].state == SOUNDEVENT_RELEASED) break;
                 k = i - 1;
-                prev = &(*cursor)[k];
+                prev = &g_soundQueue[k];
                 t = *e;
                 i--;
                 e->id = prev->id;
@@ -1246,14 +1199,11 @@ static inline void StopExistingVoice(unsigned int id, SoundEvent **cursor) {
     }
 }
 
-static inline int SoundQueue_Find(SoundEvent *q, unsigned int id) {
-    unsigned int itemId;
-    SoundEvent *entry;
+static inline int SoundQueue_Find(unsigned int id) {
     int i;
-    for (entry = q, i = 0; i < 37; ++entry, i++) {
-        itemId = entry->id;
-        if (itemId == 0xFFFFFFFF) return -1;
-        if (id == itemId) return i;
+    for (i = 0; i < SOUND_QUEUE_LEN; i++) {
+        if (g_soundQueue[i].id == 0xFFFFFFFF) return -1;
+        if (id == g_soundQueue[i].id) return i;
     }
     return -1;
 }
@@ -1262,82 +1212,37 @@ static inline void SoundQueue_RemoveAt(int found) {
     SoundEvent *dst;
     SoundEvent *src;
     int i = found;
-    dst = &SP_QUEUE[i];
-    for (; i < 36; i++) {
-        src = &SP_QUEUE[i + 1];
+    dst = &g_soundQueue[i];
+    for (; i < SOUND_QUEUE_LEN - 1; i++) {
+        src = &g_soundQueue[i + 1];
         dst->id = src->id;
         dst->state = src->state;
         dst->countdown = src->countdown;
         dst++;
     }
-    SP_QUEUE[36].id = 0xFFFFFFFF;
+    g_soundQueue[36].id = 0xFFFFFFFF;
 }
 
-static inline void SoundQueue_Push(SoundEvent **cursor, const unsigned int *voiceId) {
-    unsigned int id = *voiceId;
-    int i;
-
-    i = SoundQueue_Find(*cursor, id);
+static inline void SoundQueue_Push(unsigned int id) {
+    int i = SoundQueue_Find(id);
     if (i >= 0) {
         SoundQueue_RemoveAt(i);
     }
-    for (i = 0; i < 37; (*cursor)++, i++) {
-        if ((*cursor)->id == 0xFFFFFFFF) {
-            SP_QUEUE[i].id = id;
-            SP_QUEUE[i].state = 1;
-            SP_QUEUE[i].countdown = 10;
+    for (i = 0; i < SOUND_QUEUE_LEN; i++) {
+        if (g_soundQueue[i].id == 0xFFFFFFFF) {
+            g_soundQueue[i].id = id;
+            g_soundQueue[i].state = SOUNDEVENT_PENDING;
+            g_soundQueue[i].countdown = 10;
             break;
         }
     }
-}
-
-static inline int SoundSlot_Find(ClSoundVoice *s, unsigned int id) {
-    int i;
-
-    for (i = 0; i < 32; i++) {
-        if (id == s[i].id && (s[i].flags & 6) == 0) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-typedef struct SoundBankScan {
-    ClSoundVoice *base;
-    int groupIndex;
-} SoundBankScan;
-
-static inline int FindFreeSoundVoice(unsigned int index, unsigned int category, SoundBankScan *bank) {
-    const unsigned char *group;
-    ClSoundVoice *voice;
-    int i;
-    ClSoundVoice *slots = bank->base;
-    if (SP_DEFS[index].mode == 2) {
-        group = &SP_DEFS[index].group;
-        voice = slots;
-        for (bank->groupIndex = 0; bank->groupIndex < 32; bank->groupIndex++, voice++) {
-            if (voice->id != 0xFFFFFFFF && voice->group == *group &&
-                category == (voice->id & 0x78000000) && (voice->flags & 6) == 0) {
-                SoundQueue_Stop(voice->id);
-                voice->flags = (voice->flags & ~6) | 4;
-            }
-        }
-    }
-    for (i = 0; i < 32; slots++, i++) {
-        if (slots->flags == 0) {
-            break;
-        }
-    }
-    return i;
 }
 
 unsigned char SoundMgr_Play(unsigned int id) {
     int i;
-    SoundBankScan bank;
-    SoundEvent *queue;
-    unsigned int index;
     int slot;
     unsigned int category;
+    unsigned int index;
 
     if (ClSound_Initialized == 0) {
         return 0;
@@ -1347,41 +1252,48 @@ unsigned char SoundMgr_Play(unsigned int id) {
     if (index >= 0x1EA) {
         return 0;
     }
-    bank.base = SP_SLOTS;
-    slot = SoundSlot_Find(bank.base, id);
+    slot = FindSlot(id);
     if (slot >= 0) {
-        if (SP_SLOTS[slot].delay != 0) {
+        if (g_soundVoices[slot].delay != 0) {
             return 1;
         }
-        StopExistingVoice(SP_SLOTS[slot].id, &queue);
-        SP_SLOTS[slot].flags = (SP_SLOTS[slot].flags & ~6) | 4;
+        StopExistingVoice(g_soundVoices[slot].id);
+        g_soundVoices[slot].flags = (g_soundVoices[slot].flags & ~6) | 4;
     }
-    i = FindFreeSoundVoice(index, category, &bank);
+    if (g_soundDefs[index].mode == 2) {
+        for (i = 0; i < 32; i++) {
+            ClSoundVoice *voice = &g_soundVoices[i];
+            if (voice->id != 0xFFFFFFFF && voice->group == g_soundDefs[index].group &&
+                category == (voice->id & 0x78000000) && (voice->flags & 6) == 0) {
+                SoundQueue_Stop(voice->id);
+                voice->flags = (voice->flags & ~6) | 4;
+            }
+        }
+    }
+    for (i = 0; i < 32; i++) {
+        if (g_soundVoices[i].flags == 0) break;
+    }
     if (i >= 32) {
         return 0;
     }
-    SP_SLOTS[i].flags = (((SP_DEFS[index].attributes >> 1) & 1) ? 0 : 0x200) | 0x11;
-    SP_SLOTS[i].id = id;
-    SP_SLOTS[i].group = SP_DEFS[index].group;
-    SP_SLOTS[i].category = SP_DEFS[index].category;
-    SP_SLOTS[i].handle = -1;
-    SP_SLOTS[i].scale = 0x80;
-    SP_SLOTS[i].volume = 0x7F;
-    SP_SLOTS[i].pan = 0x40;
-    SP_SLOTS[i].surround = 0x40;
-    SP_SLOTS[i].pitch = SP_DEFS[index].pitch;
-    SP_SLOTS[i].speed = 0x2000;
-    SP_SLOTS[i].delay = SP_DEFS[index].reserved14;
-    if (SP_SLOTS[i].pitch != 0x2000) {
-        SP_SLOTS[i].flags |= 0x80;
+    g_soundVoices[i].flags = (((g_soundDefs[index].attributes >> 1) & 1) ? 0 : 0x200) | 0x11;
+    g_soundVoices[i].id = id;
+    g_soundVoices[i].group = g_soundDefs[index].group;
+    g_soundVoices[i].category = g_soundDefs[index].category;
+    g_soundVoices[i].handle = -1;
+    g_soundVoices[i].scale = 0x80;
+    g_soundVoices[i].volume = 0x7F;
+    g_soundVoices[i].pan = 0x40;
+    g_soundVoices[i].surround = 0x40;
+    g_soundVoices[i].pitch = g_soundDefs[index].pitch;
+    g_soundVoices[i].speed = 0x2000;
+    g_soundVoices[i].delay = g_soundDefs[index].reserved14;
+    if (g_soundVoices[i].pitch != 0x2000) {
+        g_soundVoices[i].flags |= 0x80;
     }
-    queue = SP_QUEUE;
-    SoundQueue_Push(&queue, &SP_SLOTS[i].id);
+    SoundQueue_Push(g_soundVoices[i].id);
     return 1;
 }
-#undef SP_DEFS
-#undef SP_QUEUE
-#undef SP_SLOTS
 
 /* 0x80192F04..0x801933D0: listener-relative volume/pan, the per-voice attribute
  * refresh, the weather variant picker and the fog/listener basis update. The
@@ -1440,7 +1352,6 @@ void ClSound_SetReverb(unsigned char v) {
 /* WeatherSystem_PickVariant: forced id -1 consults the card flag and the
  * player data, 0..4 pick clear/cloudy/overcast/rain/thunder. */
 #include "game/Sci2CardRW.h"
-extern PlayerData g_playerData;
 
 unsigned char WeatherSystem_PickVariant(int forcedId) {
     if (forcedId < 0) {
@@ -1530,9 +1441,9 @@ void clSound_setSystemVolume(unsigned char v) {
     DebugPrintf("clSound::setSystemVolume( %d )\n", g_soundSystemVolume);
 }
 
+/* SDK and C library prototypes; see the note above */
 extern int sprintf(char *, const char *, ...);
-extern void OverlayText_SetColor(int);
-extern void OverlayText(int, int, int, const char *, ...);
+#include "game/Profiler.h"
 static inline void DrawSoundEvents(void) {
     SoundEvent *event;
     int row;
@@ -1540,16 +1451,16 @@ static inline void DrawSoundEvents(void) {
     char text[64];
     row = 0;
     event = g_soundQueue;
-    for (i = row; i < 37; i++, event++) {
+    for (i = row; i < SOUND_QUEUE_LEN; i++, event++) {
         if (event->id == 0xffffffff) break;
         /* id with the bank field (bits 27..30) masked out, and the bank */
         sprintf(text, "ID:%03d(%d)", event->id & ~0x78000000, (event->id & 0x78000000) >> 27);
         switch (event->state) {
-        case 1:
+        case SOUNDEVENT_PENDING:
             OverlayText_SetColor(4);
             OverlayText(1, 1, row + 2, text);
             break;
-        case 2:
+        case SOUNDEVENT_ACTIVE:
             OverlayText_SetColor(7);
             OverlayText(1, 1, row + 2, text);
             break;
@@ -1575,16 +1486,16 @@ static inline void UpdateSoundEvents(void) {
     int i, j;
 
     i = 0;
-    while (i < 37) {
+    while (i < SOUND_QUEUE_LEN) {
         if (g_soundQueue[i].id == 0xffffffff) break;
-        if (g_soundQueue[i].state == 1) {
+        if (g_soundQueue[i].state == SOUNDEVENT_PENDING) {
             if (g_soundQueue[i].countdown != 0) g_soundQueue[i].countdown--;
-            else g_soundQueue[i].state = 2;
+            else g_soundQueue[i].state = SOUNDEVENT_ACTIVE;
         }
-        if (g_soundQueue[i].state == 3) {
+        if (g_soundQueue[i].state == SOUNDEVENT_RELEASED) {
             if (g_soundQueue[i].countdown != 0) g_soundQueue[i].countdown--;
             else {
-                for (j = i; j < 36; j++) {
+                for (j = i; j < SOUND_QUEUE_LEN - 1; j++) {
                     next = &g_soundQueue[j + 1];
                     g_soundQueue[j].id = next->id;
                     g_soundQueue[j].state = next->state;
@@ -1615,11 +1526,12 @@ void ClSound_Update(void) {
     }
 }
 
-extern int __OSCurrHeap;
+#include "game/OSAlloc_Game.h"
+/* MusyX and SDK functions: musyx/musyx.h and the dolphin headers need MSL
+ * headers that are not on the game units' include path */
 extern void sndQuit(void);
 extern void ARReset(void);
 extern void AIReset(void);
-extern void OSFreeToHeap(int heap, void *ptr);
 
 void ClSound_Shutdown(void) {
     int i;
@@ -1655,21 +1567,18 @@ void ClSound_Shutdown(void) {
 
 
 /* Separate objects let MWCC retain the shared BSS base and subobject addresses. */
-SoundEvent g_soundQueue[37];
+SoundEvent g_soundQueue[SOUND_QUEUE_LEN];
 static SND_AUX_REVERBHI ClSound_ReverbHI;
 static SND_AUX_CHORUS ClSound_Chorus;
 ClSoundVoice g_soundVoices[32];
 ClStreamSlot ClSound_ActiveStreams[4];
 extern unsigned char ClSound_Initialized, g_soundGameVolume, g_soundAttractVolume, g_soundAttractMode;
 extern void *g_sndPoolData, *g_sndProjectData, *g_sndSampleDir;
-extern void DebugPrintf(const char *, ...);
-extern void *OSAllocFromHeap(int, unsigned long);
-extern void OSFreeToHeap(int, void *);
 extern unsigned int ARInit(unsigned int *, unsigned int);
 extern void ARQInit(void);
 extern void AIInit(void *);
-extern int DVDLoad_WaitIfSamePage(unsigned int);
-extern void DVDLoad_RecordOpStart(unsigned int);
+#include "game/DVDLoad.h"
+/* SDK and C library prototypes; see the note above */
 extern void *memset(void *, int, unsigned long);
 
 static inline void LoadSoundFile(const char *name, void **output) {
@@ -1718,7 +1627,7 @@ static inline void PrepareEffects(SND_AUX_REVERBHI *reverb, SND_AUX_CHORUS *chor
 }
 static inline void ResetEvents(SoundEvent *events) {
     int i;
-    for (i = 0; i < 37; i++) events[i].id = -1;
+    for (i = 0; i < SOUND_QUEUE_LEN; i++) events[i].id = -1;
 }
 static inline void ResetStreams(ClStreamSlot *streams) {
     int i;

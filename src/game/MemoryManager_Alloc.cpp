@@ -28,15 +28,13 @@
 
 extern "C" {
 #include "game/Debug.h"
-void *OSAllocFromHeap(void *heap, unsigned long size);
-void OSFreeToHeap(void *heap, void *ptr);
-int snprintf(char *, unsigned long, const char *, ...);
+int snprintf(char *, unsigned long, const char *, ...); /* MSL_C/printf.h needs MSL's ansi_files.h, not on the game units' include path */
 
-extern unsigned char g_memoryManagerReady;
+#include "game/BootDispatcher.h"
 #include "game/OSAlloc_Game.h"
 }
 
-void *operator new(size_t size, char *tag);
+#include "game/types/operator_new.h"
 void *MemoryManager_AllocMessage(unsigned long size, char *tag);
 
 void *operator new(size_t size)

@@ -18,7 +18,7 @@ extern "C" {
 extern int g_roundIndex;
 extern RewardItemList g_rewardItemLists[2];
 unsigned char PlayerData_HasItem(PlayerData *pd, int item, int mode);
-unsigned char PlayerData_LoadFromCard(PlayerData *pd, void *src, int a);
+unsigned char PlayerData_LoadFromCard(PlayerData *pd, void *src, int publish);
 #include "game/SpriteGroupCreate.h"
 int Rand15(void);
 int WrapInRange(int v, int lo, int hi);
@@ -27,7 +27,6 @@ extern int g_cardRewardItem;
 
 #include "game/CardReward.h"
 int CardSnapshot_ResolveCommonItems(void **cards);
-extern PlayerData g_playerData;
 extern int g_cardRewardPicked;
 extern int g_cardRewardCategoryItems[65];
 extern int g_ccClass;

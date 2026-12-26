@@ -10,10 +10,12 @@
  * (-rostr; the names of 8 bytes or less are this unit's .sdata2). The
  * decoders and the checksum keep C linkage. */
 #include "game/GameIds.h"
+#include "game/CardTrack.h"
 #include "game/types/size_t.h"
 #include "game/types/PlayerData.h"
 #include "game/types/LegacyCardData.h"
 #include "game/types/Bitpack.h"
+#include "game/CardSaveData_Parser.h"
 extern "C" {
 #include "game/CardSaveParserPrivate.h"
 #include "game/CardChecksumPoolPrivate.h"
@@ -183,9 +185,9 @@ static const signed char kAppCode[3] = { 'M', 'K', 'A' };
 /* Legacy card decoder: fills a LegacyCardData from the bitpack. The row
  * loops keep their byte pointers (a typed dest->gpResult[g][i] loop gives a
  * different strength reduction); the comments name the members. */
-extern u32 isJapanese(void);
+#include "game/BootDispatcher.h"
 extern void *memset(void *, int, unsigned int);
-extern u16 CardChar_ToSjis(u16);
+#include "game/TextRenderer_Draw.h"
 #include "game/clGame.h"
 
 /* `flag` is declared before `progress` so that, with copy propagation off,
@@ -224,7 +226,10 @@ static inline void StoreCardTotalResult(u8 *row,
 }
 
 /* opt_propagation off keeps `flag` in the two result inlines a variable of
- * its own. */
+ * its own. Without it only r3 and r4 trade places there (36 diff lines): the
+ * loads are then backend temporaries and coloured before `progress`. Tried
+ * 12-25, 470 forms (the award state by an inline or a conditional, the flags
+ * by an inline, any of the five values by value): 36 at best. */
 #pragma opt_propagation off
 u8 CardSaveData_Parser(LegacyCardData *dest, void *pack, u8 publish)
 {
@@ -468,7 +473,7 @@ u8 card_unpack_v1(LegacyCardData *dest, void *pack, u8 publish_character)
 }
 
 /* Packed card integrity check; the first argument is unused by this format. */
-extern void bitpack_write_field(Bitpack *, u32, const char *, int);
+#include "util/bitpack.h"
 
 int Card_VerifyChecksum(void *unused, u8 *raw)
 {
@@ -486,7 +491,7 @@ int Card_VerifyChecksum(void *unused, u8 *raw)
     sum = 0;
     bitpack_read_field_by_name(&pack, "CHECKSUM", &checksum, 0);
     bitpack_write_field(&pack, 0, "CHECKSUM", 0);
-    for (i = 0; i < 0x45; i++) {
+    for (i = 0; i < CARD_TRACK_BYTES; i++) {
         sum += *p++;
     }
     bitpack_write_field(&pack, checksum, "CHECKSUM", 0);
@@ -513,13 +518,9 @@ int Card_VerifyChecksum(void *unused, u8 *raw)
  * Keep usage queries as call arguments for right-to-left evaluation. */
 extern "C" {
 void *memcpy(void *, const void *, unsigned long);
-int bitpack_get_used_bytes(void *);
-int bitpack_get_used_bits(void *);
 #include "game/MemoryManager_Alloc.h"
-extern PlayerData g_playerData;
 }
-void *operator new(size_t);
-void operator delete(void *);
+#include "game/types/operator_new.h"
 
 
 extern "C" u8 card_unpack_legacy_dispatch(LegacyCardData *dest, const void *raw, u8 publish)
@@ -527,7 +528,7 @@ extern "C" u8 card_unpack_legacy_dispatch(LegacyCardData *dest, const void *raw,
     u8 result;
     int version;
     Bitpack *pack;
-    u8 copy[0x45];
+    u8 copy[CARD_TRACK_BYTES];
 
     DebugPrintf("******** card unpack **********\n");
     if (raw == 0) {
@@ -535,20 +536,20 @@ extern "C" u8 card_unpack_legacy_dispatch(LegacyCardData *dest, const void *raw,
         return 0;
     }
     result = 0;
-    memcpy(copy, raw, 0x45);
+    memcpy(copy, raw, CARD_TRACK_BYTES);
     version = Card_VerifyChecksum(dest, copy);
     if (version < 0) return 0;
-    memcpy(copy, raw, 0x45);
+    memcpy(copy, raw, CARD_TRACK_BYTES);
     if (version >= 0) {
-      if (version == 0) {
+      if (version == CARDVER_LEGACY_0) {
         pack = new Bitpack(g_cardFieldsV0, 0x37, copy, 0);
-        if (bitpack_get_used_bytes(pack) <= 0x45)
+        if (bitpack_get_used_bytes(pack) <= CARD_TRACK_BYTES)
             result = card_unpack_v1(dest, pack, publish);
         dest->remain = 0;
-        if (publish == 1) g_playerData.legacyCard = 1;
-      } else if (version == 1) {
+        if (publish == 1) g_playerData.locTestCard = 1;
+      } else if (version == CARDVER_LEGACY_1) {
         pack = new Bitpack(g_cardFieldsV1, 0x40, copy, 0);
-        if (bitpack_get_used_bytes(pack) <= 0x45)
+        if (bitpack_get_used_bytes(pack) <= CARD_TRACK_BYTES)
             result = CardSaveData_Parser(dest, pack, publish);
       } else {
         DebugPrintf("no card data\n");
@@ -561,12 +562,12 @@ extern "C" u8 card_unpack_legacy_dispatch(LegacyCardData *dest, const void *raw,
     DebugPrintf("card memory %d(byte) %d(bit) remain %d(bit)\n", bitpack_get_used_bytes(pack),
                 bitpack_get_used_bits(pack), 0x228 - bitpack_get_used_bits(pack));
     /* The original overflow path returns before releasing pack. */
-    if (bitpack_get_used_bytes(pack) > 0x45) return 0;
+    if (bitpack_get_used_bytes(pack) > CARD_TRACK_BYTES) return 0;
     MemoryManager_TimedFree(pack);
     if (publish == 1 && result == 1) {
         dest->volumeFlag = 1;
         g_cardHasUra = dest->ura >= 1;
-        SetCardVolumeFlagByte(dest->volumeFlag);
+        SetCardUse(dest->volumeFlag);
     }
     return result;
 }
@@ -593,7 +594,6 @@ struct AliasRow { int source; int ownedIndex; int result; };
 #include "game/types/LegacyCardData.h"
 extern "C" {
 extern const int *g_variantItemTables[6];
-extern PlayerData g_playerData;
 #include "game/ItemAlias.h"
 }
 static inline int OwnedAlias(LegacyCardData* self, const AliasRow* row, int item) {
@@ -647,9 +647,9 @@ extern "C" unsigned char Items_PlayerOwnsAnyAlias(LegacyCardData* self, int want
                     else if ((signed char)resolvedFlag == 0 && (signed char)0 == wantedFlag) found = 1;
                     else if ((signed char)1 == resolvedFlag && wantedFlag == 1) found = 1;
                 }
-                if (0x3F == wanted && 0x3D == source) found = 1;
-                if (0x3A == wanted && source == 0x39) found = 1;
-                if (0x33 == wanted && 0x32 == source) found = 1;
+                if (ITEM_GOLD_KOURA == wanted && ITEM_MIDORI_KOURA == source) found = 1;
+                if (ITEM_GOLD_TARAI == wanted && source == ITEM_TARAI) found = 1;
+                if (ITEM_GOLD_BANANA == wanted && ITEM_BANANA == source) found = 1;
             }
             if (found == 1) return 1;
         }
@@ -689,7 +689,7 @@ void CardData_InitDefaults(LegacyCardData *data, unsigned char applyVolume)
     }
     data->language = isJapanese();
     data->chara = -1;
-    data->remain = 50;
+    data->remain = PLAYERDATA_CARD_PLAYS;
     data->update = 0;
     data->volume = 2;
     memset(data, 0, 0xC);
@@ -714,10 +714,17 @@ void CardData_InitDefaults(LegacyCardData *data, unsigned char applyVolume)
     data->titleParam = 0xFF;
     data->volumeFlag = 0;
     if (applyVolume == 1) {
-        SetCardVolumeFlagByte(data->volumeFlag);
+        SetCardUse(data->volumeFlag);
     }
-    for (i = 0; i < 0x30; i++) {
-        data->gpResult[0][i] = 0;
+    for (int cup = 0; cup < 6; cup++) {
+        for (int slot = 0; slot < 4; slot++) {
+            data->gpResult[cup][slot] = 0;
+        }
+    }
+    for (int cup = 0; cup < 6; cup++) {
+        for (int slot = 0; slot < 4; slot++) {
+            data->gpRule[cup][slot] = 0;
+        }
     }
     data->playSundayCount = 0;
     data->playCount = 0;
@@ -726,16 +733,5 @@ void CardData_InitDefaults(LegacyCardData *data, unsigned char applyVolume)
     data->uraReset = data->ura;
     data->byte198 = 0;
     data->byte17F = 0;
-    /* fakematch: testing the unrolled loop's final count makes MWCC
-     * reschedule the restores and load LR before r31 and r30.
-     * natural: fall through after clearing byte17F.
-     * Tried 12-24 (lane 2), none loads LR first (two keep the natural order,
-     * two move more): `unsigned int i`, an explicit `return;`, byte17F
-     * cleared before byte198, the 0x30 loop through an `unsigned char *` cast;
-     * returning the gpResult pointer (PlayerData::Reset's form) makes the
-     * zero r4 and still restores before LR. */
-    if (i == sizeof(data->gpResult) * 2) {
-        return;
-    }
 }
 }

@@ -2,23 +2,24 @@
 #include "game/types/clRsCardT1.h"
 #include "game/types/PlayerData.h"
 #include "game/types/clRsContinue.h"
+#include "game/SceneRoleTransitions.h"
 #include "game/SpriteHandle.h"
 extern "C" {
 #include "game/types/FlashFx.h"
 #include "game/clFlow.h"
-extern PlayerData g_playerData;
-void card_force_backup_now();
-void CardSession_AbortForService();
+#include "game/Sci2CardRW.h"
+#include "game/CardSession.h"
 
 
 #include "game/BootDispatcher.h"
-clSceneInterface *clCSSceneNextRaceBT_Create();
-clSceneInterface *clRsContinue00_Create();
-clSceneInterface *clCSSceneChangeSingle_Create();
-clSceneInterface *clRsCard_Create();
-clSceneInterface *clCSSceneNextRaceGP_Create();
+#include "game/clCSSceneNextRaceBT.h"
+#include "game/ContinueScene.h"
+#include "game/clCSSceneChangeSingle.h"
+#include "game/clCSSceneNextRaceGP.h"
+clSceneInterface *clRsCard_Create(); /* CardSetupFlowDraw.cpp (card units) has no header yet */
 #include "game/clGame.h"
 
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 void HSD_StateInvalidate(unsigned int);
 #include "game/clMnPopup.h"
 }
@@ -144,7 +145,7 @@ void clRsContinueGP::Finish(int route) {
 
 clRsContinueTA::~clRsContinueTA() {}
 
-extern "C" clRsContinueTA *clRsContinueTA_Create() { return new clRsContinueTA; }
+extern "C" clSceneInterface *clRsContinueTA_Create() { return new clRsContinueTA; }
 
 void clRsContinueTA::Destroy() { delete this; }
 
@@ -188,7 +189,7 @@ void clRsContinueTA::Finish(int route) {
 
 clRsContinueBT::~clRsContinueBT() {}
 
-extern "C" clRsContinueBT *clRsContinueBT_Create() { return new clRsContinueBT; }
+extern "C" clSceneInterface *clRsContinueBT_Create() { return new clRsContinueBT; }
 
 void clRsContinueBT::Destroy() { delete this; }
 

@@ -37,10 +37,12 @@ extern "C" void SpecialFace_BuildPlaneAndEdges(SpecialFaceNative *, const Specia
 #include <vector>
 #include "game/singleton.h"
 
-void operator delete(void *) throw();
+#include "game/types/operator_new.h"
 
 
 #include "game/types/clPlaneHitManager.h"
+/* The instance pointer (g_specialFaceMesh) is in this unit's .sbss. */
+template <> clPlaneHitManager *teSingleton<clPlaneHitManager>::ms_instance;
 
 struct FaceRaySegment {
     Vec3c endpoints[2];
@@ -56,7 +58,7 @@ extern "C" void clPlaneHitManager_Create(FaceSourceGroup *src, int extra) {
     if (!mesh) new clPlaneHitManager(src, extra);
 }
 
-extern "C" unsigned char SpecialFaceMesh_AddFace(clPlaneHitManager *self, const SpecialFaceSource *src) {
+extern "C" unsigned char clPlaneHitManager_AddFace(clPlaneHitManager *self, const SpecialFaceSource *src) {
     SpecialFaceNative *face = new SpecialFaceNative(src);
     self->faces.push_back(face);
     return 1;
@@ -64,7 +66,7 @@ extern "C" unsigned char SpecialFaceMesh_AddFace(clPlaneHitManager *self, const 
 
 /* The C entry to Raycast for units that cannot see the class (its vector
  * needs the MSL C++ headers): CarBodyDamage.cpp and Terrain.c. */
-extern "C" unsigned char SpecialFaceMesh_RaycastThunk(clPlaneHitManager *self,
+extern "C" unsigned char clPlaneHitManager_RaycastThunk(clPlaneHitManager *self,
         const Vec3f *from, const Vec3f *to, Vec3f *out, Vec3f *normal) {
     return self->Raycast(from, to, out, normal);
 }
@@ -204,36 +206,33 @@ unsigned char SpecialFaceNative::RaycastSegment(
     return 1;
 }
 
+static inline void SubtractFrom(Vec3f *v, Vec3f *other) {
+    v->x -= other->x;
+    v->y -= other->y;
+    v->z -= other->z;
+}
+
+/* `high` holds the other end on entry. */
+static inline void SortBounds(float first, float &low, float &high) {
+    if (first < high) low = first;
+    else {
+        low = high;
+        high = first;
+    }
+}
+
 unsigned char clPlaneHitManager::Raycast(
         const Vec3f *from, const Vec3f *to, Vec3f *out, Vec3f *normal) {
     FaceRaySegment ray;
     float endY, endX, startZ, startY, startX, endZ;
-    float directionStartZ, directionStartY, directionStartX;
-    /* fakematch: preserve MWCC's separate reads for the stored start and ray direction.
-     * natural: copy the endpoints and subtract the two input vectors.
-     * The target reads `to` once and every component of `from` twice,
-     * and it keeps the dead `delta = to` stores: under GC/2.6 that is a
-     * const `to`, a non-const `from` and stores made through a pointer
-     * in between. Tried 12-23, sizes for 396: plain member-wise code with
-     * any mix of const, 384 (one read of `from`); the subtraction in an
-     * inline writing through a pointer, with exactly one of the inputs
-     * const, 396 but in another order (37 words); the same with the
-     * difference computed first into a temporary, 400; a helper filling
-     * the whole segment through a pointer, 384. */
-    const volatile Vec3f &sampledEnd = *to;
-    const volatile Vec3f &sampledStart = *from;
     endZ = to->z;
-    endX = sampledEnd.x;
-    endY = sampledEnd.y;
-    startZ = sampledStart.z;
-    directionStartX = sampledStart.x;
-    directionStartY = sampledStart.y;
-    directionStartZ = from->z;
-    volatile float &initialDeltaX = ray.delta.x;
-    initialDeltaX = endX;
+    endX = to->x;
+    endY = to->y;
     startX = from->x;
-    ray.delta.y = endY;
     startY = from->y;
+    startZ = from->z;
+    ray.delta.y = endY;
+    ray.delta.x = endX;
     ray.delta.z = endZ;
     ray.endpoints[0].x = startX;
     ray.endpoints[0].y = startY;
@@ -241,24 +240,20 @@ unsigned char clPlaneHitManager::Raycast(
     ray.endpoints[1].x = endX;
     ray.endpoints[1].y = endY;
     ray.endpoints[1].z = endZ;
-    ray.delta.x = endX - directionStartX;
-    ray.delta.y = endY - directionStartY;
-    ray.delta.z = endZ - directionStartZ;
+    /* The helper reads `from` again: its parameter is not const. */
+    SubtractFrom(&ray.delta, (Vec3f *)from);
 
-    float minX, minZ, firstX;
-    float maxZ = endZ;
-    if (startZ < maxZ) minZ = startZ;
-    else {
-        minZ = maxZ;
-        maxZ = startZ;
-    }
-    /* fakematch: the X bound uses a separate temporary across the comparison.
-     * natural: read the first endpoint's X coordinate directly.
-     * 12-24 (lane 3): without the cast the bounds' scratch FPRs are
-     * renumbered (f1/f2/f0 for f2/f0/f1, 86 lines); declaring firstX at any
-     * of six places in the float lists gives the same 86. */
-    firstX = (double)ray.endpoints[0].x;
-    float maxX = ray.endpoints[1].x;
+    float minX, minZ, firstX, maxZ, maxX;
+    maxZ = endZ;
+    SortBounds(startZ, minZ, maxZ);
+    /* The X bounds come from the segment through a pointer that moves on:
+     * read as endpoints[0].x and endpoints[1].x, firstX is folded into its
+     * three uses and trades registers with minX (docs/thread_tips.md, "A
+     * cursor that is advanced by hand"). */
+    const Vec3c *end = ray.endpoints;
+    firstX = end->x;
+    ++end;
+    maxX = end->x;
     if (firstX < maxX) minX = firstX;
     else {
         minX = maxX;

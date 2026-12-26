@@ -1,14 +1,14 @@
 --- a/src/game/Item.c
 +++ b/src/game/Item.c
-@@ -417,7 +417,11 @@ int Item_OrbitAnchorKart(ItemObject *self, Vec *off, void *keep, float dYaw, flo
- ItemObject *anchor;
- int lost;
- if (self == 0) {
+@@ -425,7 +425,11 @@ int Item_OrbitAnchorKart(ItemObject *self, Vec *off, void *keep, float dYaw, flo
+     ItemObject *anchor;
+     int lost;
+     if (self == 0) {
 +#ifdef __MWERKS__
- return;
+         return;
 +#else /* C++ needs a value: r3 still holds self, which is 0 here (matching_rules 54) */
 +return 0;
 +#endif
- }
- anchor = self->hitBy;
- if (anchor == 0 || off == 0) {
+     }
+     anchor = self->hitBy;
+     if (anchor == 0 || off == 0) {

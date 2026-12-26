@@ -38,17 +38,12 @@ BuiltinLightDescPad g_renderTargetLightDesc = {
     0, 0, 0 }, 0
 };
 
-extern void HSD_LObjDeleteCurrentAll(int);
-extern void HSD_LObjAddCurrent(void *rt);
-extern void HSD_LObjRemoveAll(void *rt);
-extern void *HSD_LObjLoadDesc(void *desc);
+#include "sysdolphin/baselib/lobj.h"
 #include "game/MemoryManager_Alloc.h"
 #include "game/OrthoCam.h"
-extern void __assert(char *file, int line, char *expr);
-extern void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
+#include "sysdolphin/baselib/debug.h"
+#include "sysdolphin/baselib/jobj.h"
 #include "game/clGame.h"
-extern void HSD_JObjClearFlags(HSD_JObj *jobj, int flags);
-extern void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
 
 void PreviewLight_Deactivate(RenderTargetHolder *h) {
     if (h->active) {
@@ -93,8 +88,7 @@ void PreviewLight_Release(void) {
 
 }
 
-void *operator new(size_t size);
-void operator delete(void *p);
+#include "game/types/operator_new.h"
 
 inline RenderTargetHolder::RenderTargetHolder() {
     active = 0;

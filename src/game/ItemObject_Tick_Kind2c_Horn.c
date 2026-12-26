@@ -3,6 +3,8 @@
  * spawns a blast trail when triggered, and scales its two bell joints along
  * keyframe curves while the second animation plays. */
 #include "game/types/ItemObject.h"
+#include "game/ItemSpriteAnim.h"
+#include "game/ItemSpriteInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/GameIds.h"
 #include "game/types/HornWork.h"
@@ -35,18 +37,16 @@ ScaleKey g_hornScaleKeys[2][3] = {
         { { 0.0f, 5.0f, 10.0f, 12.0f, 15.0f }, { 1.0f, 0.36f, 1.33f, 1.0f, 1.0f } },
     },
 };
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
+#include "game/SpriteSlot.h"
 struct SpriteSlot;
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float f);
-extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float s);
-extern void SpriteSlot_SetJointScaleByName(struct SpriteSlot *slot, const unsigned char *name, float x, float y, float z);
 #ifndef __MWERKS__ /* this unit passes the two vectors as addresses of its own copies (ItemCharacterRender.c) */
 #define Item_RenderCharacterScaledFromJoint12 Item_RenderCharacterScaledFromJoint12_ByAddress
 #endif
 #include "game/DrawEffectSpawn.h"
 #include "game/SoundMgr_SE.h"
-extern void Effect_KartTrailRes3A_Update(DrawEffect *self);
+#include "game/ItemStateInline.h"
+#include "game/ItemDispose.h"
+#include "game/DrawEffectCoinFx.h"
 
 static inline void ScaleKey_Eval(ScaleKey *k, float x, float *out)
 {
@@ -78,11 +78,9 @@ void ItemObject_Tick_Kind2c_Horn(ItemObject *self)
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x2C);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+        Item_StartSpriteAnim(self, 0);
         self->sprite.alpha = 0.0f;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         break;
     }
@@ -97,14 +95,12 @@ void ItemObject_Tick_Kind2c_Horn(ItemObject *self)
     case 1:
         self->sprite.alpha -= 0.02f;
         if (self->sprite.alpha < 0.0f) {
-            ItemObject_DecrementCategoryBudget(self);
-            SpriteSlot_Container_Free(self);
+            Item_Dispose(self);
             return;
         }
         break;
     case 2:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
 
@@ -113,8 +109,7 @@ void ItemObject_Tick_Kind2c_Horn(ItemObject *self)
     Item_RenderCharacterScaledFromJoint12(self, &a, &b, 0, 1.3f);
     if (w->blast != 0) {
         Vec3_Copy(&pos, &self->position);
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+        Item_StartSpriteAnim(self, 1);
         memset(&hit, 0, sizeof(ItemObject));
         hit.kind = ITEM_KLAXON;
         hit.sprite.cls = 0x9B;
@@ -131,9 +126,8 @@ void ItemObject_Tick_Kind2c_Horn(ItemObject *self)
         SoundMgr_PlaySE_Positional(0x8D, self->position, 0);
         w->blast = 0;
     }
-    if (self->sprite.anim == 1 && self->sprite.state == 1) {
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+    if (self->sprite.anim == 1 && self->sprite.state == SPRITE_ANIM_DONE) {
+        Item_StartSpriteAnim(self, 0);
     }
     if (self->sprite.anim == 1) {
         float scale[6] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
@@ -146,12 +140,8 @@ void ItemObject_Tick_Kind2c_Horn(ItemObject *self)
 
             }
         }
-        SpriteSlot_SetJointScaleByName(&self->sprite, (const unsigned char *)"horn_chn5_joint", scale[0], scale[1], scale[2]);
-        SpriteSlot_SetJointScaleByName(&self->sprite, (const unsigned char *)"horn_chn6_joint", scale[3], scale[4], scale[5]);
+        SpriteSlot_SetJointScaleByName(&self->sprite, "horn_chn5_joint", scale[0], scale[1], scale[2]);
+        SpriteSlot_SetJointScaleByName(&self->sprite, "horn_chn6_joint", scale[3], scale[4], scale[5]);
     }
-    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->driver);
 }

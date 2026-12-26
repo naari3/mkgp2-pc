@@ -1,8 +1,8 @@
 --- a/src/game/SpriteHandle.cpp
 +++ b/src/game/SpriteHandle.cpp
-@@ -410,6 +410,7 @@ void SpriteHandle_Begin2D(unsigned char a);
- void HSD_StateInvalidate(int state);
- extern SavedGXState g_spriteSavedGXState;
+@@ -410,6 +410,7 @@ void SpriteHandle_Begin2D(unsigned char posMode);
+ #include "sysdolphin/baselib/state.h"
+ extern SavedGXState g_spriteSavedGXState; /* defined further down in this file */
  void SpriteHandle_DrawDefault(SpriteHandle *h);
 +extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res; /* port: pool index and resource of the sprite being drawn (wide picture, port/platform/platform.c) */
  }

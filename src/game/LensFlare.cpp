@@ -30,20 +30,21 @@ struct GXRenderModeObj {
 #include "game/types/clLensFlare.h"
 
 extern "C" {
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 extern GXRenderModeObj HSD_VIData;
 void __assert(char *, int, char *);
-void DebugPrintf(const char *, ...);
-void Object_DtorWithGXSync(void *, int);
-HSD_JObj *Archive_GetRootJObj(struct clNormal3D *);
+#include "game/Debug.h"
+#include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
+/* DListUtil.c's; it takes its own FlagObj view of the material object */
 void MObj_SetRenderModeFlags(void *, unsigned int);
+/* baselib/dobj.h would redefine types/HSD_DObj.h */
 void HSD_DObjSetFlags(HSD_DObj *, int);
 void HSD_DObjClearFlags(HSD_DObj *, int);
-void Object_SetJObjScaleXYZ(struct clNormal3D *, float, float, float);
-void Object_SetJObjPositionXYZ(struct clNormal3D *, float, float, float);
-void Object_RenderJObjTree(struct clNormal3D *, int);
-void Object_SetJObjRotationZ(struct clNormal3D *, float);
 #include "game/clGame.h"
+/* SDK and C library prototypes; see the note above */
 void PSMTXMultVec(void *, Vec3f *, Vec3f *);
 void Vec3_Subtract(Vec3f *, Vec3f *, Vec3f *);
 double atan2(double, double);

@@ -13,7 +13,7 @@
 #include "game/types/size_t.h"
 #include "game/types/clTPLLoad.h"
 void *operator new[](size_t);
-void operator delete(void *);
+#include "game/types/operator_new.h"
 void operator delete[](void *);
 #include "game/types/TEXHeader.h"
 #include "game/types/TEXDescriptor.h"
@@ -32,13 +32,13 @@ clTPLexp::~clTPLexp() {
 /* Deferred code generation: the functions are in reverse address order. */
 static float InvSize(unsigned short n);
 clTPLLoad::clTPLLoad(const char *name) : clTPLexp(name) {
-    data=0;
+    textures=0;
     int i;
     TEXPalette *pal=palette;
     int num=count;
     TPLTexture *out;
-    data=(TPLTexture *)AllocArray(num*sizeof(TPLTexture));
-    out=data;
+    textures=(TPLTexture *)AllocArray(num*sizeof(TPLTexture));
+    out=textures;
     for(i=0;i<num;i++,out++) {
         TEXDescriptor *entry=TEXGetPaletteEntry(pal,i);
         if(entry->clut) TEXBindPaletteEntry_CI(pal,&out->texObj,&out->tlutObj,0,i);
@@ -68,9 +68,9 @@ static float InvSize(unsigned short n) {
 }
 
 clTPLLoad::~clTPLLoad() {
-    if (data != 0) {
-        delete[] data;
-        data = 0;
+    if (textures != 0) {
+        delete[] textures;
+        textures = 0;
     }
 }
 
@@ -80,6 +80,7 @@ clTPLLoad::~clTPLLoad() {
 C_REGION_BEGIN
 #include "game/types/NamCamTexture.h"
 
+/* SDK and C library functions: their headers need MSL's <stdarg.h>, which game units do not see (docs/open_work.md). */
 void GXGetCullMode(int *mode);
 void GXGetProjectionv(float *proj);
 void GXGetViewportv(float *viewport);
@@ -142,11 +143,9 @@ OverlayView g_overlayView;
 RotData g_overlayRotation;
 float g_overlayViewMtx[3][4];
 }
-extern "C" void GXSetCullMode(int);
-extern "C" void GXSetViewport(float,float,float,float,float,float);
+/* SDK and C library functions: their headers need MSL's <stdarg.h>, which game units do not see (docs/open_work.md). */
 extern "C" void C_MTXOrtho(float [4][4],float,float,float,float,float,float);
 extern "C" void GXSetProjection(float [4][4],int);
-extern "C" void GXSetScissor(unsigned int,unsigned int,unsigned int,unsigned int);
 extern "C" void C_MTXLookAt(float [3][4],const float *,const float *,const float *);
 extern "C" void GXLoadPosMtxImm(float [3][4],int);
 extern "C" void GXSetCurrentMtx(int);

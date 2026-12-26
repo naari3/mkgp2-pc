@@ -12,18 +12,35 @@ extern "C" {
 #endif
 
 #ifndef DVDLOAD_OWNER /* the callers' view; DVDLoad.c defines it as `int DVDLoad_GetFileLength(const char *path)` */
-unsigned long DVDLoad_GetFileLength(const char *);
+int DVDLoad_GetFileLength(const char *path);
 #endif
 struct Archive *DVDLoad_OpenAllocReadRelocSync(const char *path);
 #ifndef DVDLOAD_OWNER /* the callers' view; DVDLoad.c defines it as `unsigned char DVDLoad_ReadFileTimed(const char *path, void *buf, long len, long offset, int stage)` */
-void DVDLoad_ReadFileTimed(const char *, void *, unsigned long, int, int);
+unsigned char DVDLoad_ReadFileTimed(const char *path, void *buf, long len, long offset, int stage);
 #endif
 #ifndef DVDLOAD_OWNER /* the callers' view; DVDLoad.c defines it as `void DVDLoad_RecordOpStart(unsigned int offset)` */
-void DVDLoad_RecordOpStart(unsigned long);
+void DVDLoad_RecordOpStart(unsigned int offset);
 #endif
 #ifndef DVDLOAD_OWNER /* the callers' view; DVDLoad.c defines it as `int DVDLoad_WaitIfSamePage(unsigned int offset)` */
-void DVDLoad_WaitIfSamePage(unsigned long);
+int DVDLoad_WaitIfSamePage(unsigned int offset);
 #endif
+
+#ifdef __cplusplus
+}
+#endif
+
+/* Declarations of this unit's functions that other units call (written
+ * by tools/owner_header.py from the callers' own declarations). */
+
+#include "game/types/DVDFileInfo.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void DVDLoad_AsyncStop(void);
+float DVDLoad_GetLastReadSec(void);
+float DVDLoad_GetMaxReadSec(void);
 
 #ifdef __cplusplus
 }

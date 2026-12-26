@@ -14,20 +14,18 @@
 
 /* FlowScene.h declares these on TextManager; same object. */
 static inline void SetText(TextManager *t, const char *s) {
-    TexMgr_SetTexture((TextManager *)t, s);
+    t->SetTexture(s);
 }
 
 static inline void SetPos(TextManager *t, float x, float y) {
-    TexMgr_SetPos((TextManager *)t, x, y);
+    t->SetPos(x, y);
 }
 
 static inline void SetAlign(TextManager *t, int mode) {
-    TexMgr_SetAlign((TextManager *)t, mode);
+    t->SetAlign(mode);
 }
 
-static inline unsigned int PackColor(int r, int g, int b, int a) {
-    return ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF);
-}
+#include "game/ColorPack.h"
 
 static inline float Advance(TextManager *t, float gap) {
     float delta = gap - t->cursorX;
@@ -66,9 +64,9 @@ extern "C" void TextRow_AddText(TextRow *row, const char *text, unsigned char r,
     row->dirty = 1;
     TextManager *t = new TextManager;
     SetText(t, text);
-    t->color = PackColor(r, g, b, row->alpha);
+    t->color = Color_PackRGBA(r, g, b, row->alpha);
     SetPos(t, row->x, row->y);
-    TexMgr_SetScale(t, row->sx, row->sy);
+    t->SetScale(row->sx, row->sy);
     t->font = row->font;
     SetAlign(t, row->align);
     t->advance = spacing;
@@ -89,7 +87,7 @@ extern "C" void TextRow_Layout(TextRow *row) {
     for (it = row->sprites.begin(); it != row->sprites.end(); it++) {
         (*it)->font = row->font;
         SetAlign(*it, 2);
-        TexMgr_ApplyAlign(*it);
+        (*it)->ApplyAlign();
         width += (*it)->cursorX;
     }
     if (row->align == 1) {
@@ -101,7 +99,7 @@ extern "C" void TextRow_Layout(TextRow *row) {
         SetAlign(*it, 0);
         SetPos(*it, x, row->y);
         x += Advance(*it, gap);
-        TexMgr_ApplyAlign(*it);
+        (*it)->ApplyAlign();
     }
 }
 

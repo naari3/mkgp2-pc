@@ -38,41 +38,52 @@ struct HSD_CObj;
 #include "game/types/GXChannel.h"
 
 extern "C" {
-HSD_JObj *Archive_GetRootJObj(clNormal3D *model);
-HSD_JObj *ResolveJointByName(clNormal3D *model, const char *name);
+#include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
+/* SDK and sysdolphin prototypes on the game-side types this file uses:
+ * baselib/dobj.h redefines types/HSD_DObj.h, and dolphin/mtx.h needs the
+ * MSL C headers, which this unit builds without. */
 void MObj_SetRenderModeFlags(HSD_MObj *mobj, unsigned int flags);
 #include "sysdolphin/baselib/mobj.h"
+/* as above */
 void HSD_DObjSetFlags(HSD_DObj *dobj, unsigned int flags);
 void HSD_DObjClearFlags(HSD_DObj *dobj, unsigned int flags);
-void Object_SetJObjPositionXYZ(clNormal3D *, float, float, float);
-void Object_SetJObjScaleXYZ(clNormal3D *, float, float, float);
-void Object_RenderJObjTree(clNormal3D *, int);
 void PSMTXInverse(float (*src)[4], float (*dst)[4]);
 void PSMTXMultVec(float (*m)[4], Vec3 *src, Vec3 *dst);
 HSD_CObj *HSD_CObjGetCurrent(void);
 Mtx *HSD_CObjGetInvViewingMtxPtr(HSD_CObj *cobj);
 void PSMTXCopy(const Mtx src, Mtx dst);
 #include "game/Cull_SphereInFrustum.h"
+/* as above */
 void PSMTXScale(Mtx m, float x, float y, float z);
 void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
-void Object_SetColorAlphaOnly(clNormal3D *model, float alpha, int idx);
 #include "game/clGame.h"
+/* as above */
 void Vec3_Subtract(const Vec3 *, const Vec3 *, Vec3 *);
 float PSVECSquareMag(const Vec3 *);
 void __assert(char *, int, char *);
 #include "game/MemoryManager_Alloc.h"
-void DebugPrintf(const char *fmt, ...);
+#include "game/Debug.h"
 }
 
-/* Bubble resources, particle parameters, and shared nearest-position origin. */
-static const char *sBubbleModels[3] = { "bubbles_small.dat", "bubbles_middle.dat", "bubbles_large.dat" };
-static const float scale[3] = {5.0f, 5.0f, 5.0f};
-static const float speed[3] = {1.6f, 1.3f, 1.0f};
-static const float frequency[3] = {20.0f, 14.0f, 10.0f};
-static const float amplitude[3] = {2.0f, 1.5f, 1.0f};
-static const float fadeStart[3] = {60.0f, 90.0f, 120.0f};
-static const float fadeEnd[3] = {90.0f, 120.0f, 150.0f};
+/* Bubble resources, particle parameters, and shared nearest-position origin.
+ * A particle's type is its size (the model and parameter row); a free
+ * particle has type BUBBLE_FREE. */
+enum BubbleSize {
+    BUBBLE_SMALL = 0,
+    BUBBLE_MIDDLE = 1,
+    BUBBLE_LARGE = 2,
+    BUBBLE_SIZES = 3,
+    BUBBLE_FREE = BUBBLE_SIZES
+};
+#define BUBBLE_PARTICLES 60
+static const char *sBubbleModels[BUBBLE_SIZES] = { "bubbles_small.dat", "bubbles_middle.dat", "bubbles_large.dat" };
+static const float scale[BUBBLE_SIZES] = {5.0f, 5.0f, 5.0f};
+static const float speed[BUBBLE_SIZES] = {1.6f, 1.3f, 1.0f};
+static const float frequency[BUBBLE_SIZES] = {20.0f, 14.0f, 10.0f};
+static const float amplitude[BUBBLE_SIZES] = {2.0f, 1.5f, 1.0f};
+static const float fadeStart[BUBBLE_SIZES] = {60.0f, 90.0f, 120.0f};
+static const float fadeEnd[BUBBLE_SIZES] = {90.0f, 120.0f, 150.0f};
 static const char *sJointName = "RB_road_rb_bubble_joint";
 static const Vec3 origin = {0.0f, 0.0f, 0.0f};
 
@@ -100,7 +111,7 @@ clRBBubble::clRBBubble(clNormal3D *root) {
     DebugPrintf(" CreateMapEffect : clRBBubble\n");
     emitters = 0; count = 0; models = 0; parts = 0; rand64 = 0; rand48 = 0;
     if (root == 0) return;
-    HSD_JObj *joint = (HSD_JObj *)ResolveJointByName(root, sJointName);
+    HSD_JObj *joint = ResolveJointByName(root, sJointName);
     if (joint == 0) return;
     HSD_JObj *j;
     for (j = child(joint); j; j = next(j)) count++;
@@ -110,10 +121,10 @@ clRBBubble::clRBBubble(clNormal3D *root) {
     for (i = 0, j = child(joint); j && i < count; j = next(j), i++) {
         emitters[i].joint = j; emitters[i].delay = 0; emitters[i].burst = 0;
     }
-    models = (clNormal3D **)AllocArray(3 * sizeof(clNormal3D *));
-    for (i = 0; i < 3; i++) models[i] = new clNormal3D(sBubbleModels[i], 1);
-    parts = (BubbleParticle *)AllocArray(60 * sizeof(BubbleParticle));
-    for (i = 0; i < 60; i++) parts[i].type = 3;
+    models = (clNormal3D **)AllocArray(BUBBLE_SIZES * sizeof(clNormal3D *));
+    for (i = 0; i < BUBBLE_SIZES; i++) models[i] = new clNormal3D(sBubbleModels[i], 1);
+    parts = (BubbleParticle *)AllocArray(BUBBLE_PARTICLES * sizeof(BubbleParticle));
+    for (i = 0; i < BUBBLE_PARTICLES; i++) parts[i].type = BUBBLE_FREE;
 }
 
 clRBBubble::~clRBBubble() {
@@ -121,7 +132,7 @@ clRBBubble::~clRBBubble() {
     if (SoundMgr_IsActive(0x38)) SoundMgr_Stop(0x38);
     if (emitters != 0) MemoryManager_Free(emitters);
     if (models != 0) {
-        for (i = 0; i < 3; i++) {
+        for (i = 0; i < BUBBLE_SIZES; i++) {
             if (models[i] != 0) delete models[i];
         }
         MemoryManager_Free(models);
@@ -138,23 +149,23 @@ void clRBBubble::Enable(bool on) {
 
 static inline BubbleParticle *FreeParticle(clRBBubble *o) {
     int i;
-    for(i=0;i<60;i++) if(o->parts[i].type==3) return &o->parts[i];
+    for(i=0;i<BUBBLE_PARTICLES;i++) if(o->parts[i].type==BUBBLE_FREE) return &o->parts[i];
     return 0;
 }
 static inline void UpdateParticles(clRBBubble *o) {
     BubbleParticle *p;
     int i;
-    for(i=0;i<60;i++) {
+    for(i=0;i<BUBBLE_PARTICLES;i++) {
         float start;
         p=&o->parts[i];
-        if(p->type==3) continue;
+        if(p->type==BUBBLE_FREE) continue;
         p->pos.y+=p->speed;
         p->offset=p->amplitude*LUT_Sin12Bit(p->age*p->frequency);
         start=fadeStart[p->type];
         if(p->age<start) p->alpha=1.0f;
         else p->alpha=1.0f-(p->age-start)/(fadeEnd[p->type]-start);
         { float age=(p->age+=1.0f);
-        if(age>=fadeEnd[p->type]) p->type=3; }
+        if(age>=fadeEnd[p->type]) p->type=BUBBLE_FREE; }
     }
 }
 static inline HSD_JObj *GetJoint(BubbleEmitter *e) {
@@ -169,34 +180,33 @@ static inline void CopyPos(Vec3 *pos, HSD_JObj *joint) {
     pos->x=joint->translate.x; pos->y=joint->translate.y; pos->z=joint->translate.z;
 }
 void clRBBubble::Update() {
-    clRBBubble *o = this;
     clCamera *camera;
     Vec3 eye, pos, delta, nearest;
     float best, dist, r;
     int i;
     BubbleEmitter *e;
     BubbleParticle *p;
-    if (!o->count) return;
+    if (!count) return;
     camera=GetCourseScene3D();
     if (!camera) return;
     CObj_GetEyePosition(camera,&eye);
     nearest=origin;
     best=(-1.0f);
-    for(i=0;i<o->count;i++) {
-        e=&o->emitters[i];
+    for(i=0;i<count;i++) {
+        e=&emitters[i];
         CopyPos(&pos, GetJoint(e));
         Vec3_Subtract(&pos,&eye,&delta);
         dist=PSVECSquareMag(&delta);
         if(best<0.0f || dist<best) { best=dist; nearest.x=pos.x; nearest.y=pos.y; nearest.z=pos.z; }
         if(e->delay) { e->delay--; continue; }
         if (!(dist<2250000.0f)) continue;
-        p=FreeParticle(o);
+        p=FreeParticle(this);
         if(!p) continue;
-        if(++o->rand64>=64) o->rand64=0;
-        r=0.2f*g_randTable64[o->rand64]-0.1f;
+        if(++rand64>=64) rand64=0;
+        r=0.2f*g_randTable64[rand64]-0.1f;
         p->pos.x=pos.x; p->pos.y=pos.y; p->pos.z=pos.z;
-        if(++o->rand48>=48) o->rand48=0;
-        p->type=(int)(3.0f*g_randTable48[o->rand48]);
+        if(++rand48>=48) rand48=0;
+        p->type=(int)(3.0f*g_randTable48[rand48]);
         p->age=0.0f;
         p->scale=r*scale[p->type]+scale[p->type];
         p->speed=r*speed[p->type]+speed[p->type];
@@ -210,11 +220,10 @@ void clRBBubble::Update() {
     }
     if(!SoundMgr_IsActive(0x38)) SoundMgr_PlaySE(0x38);
     SoundMgr_SetPos(0x38,&nearest);
-    UpdateParticles(o);
+    UpdateParticles(this);
 }
 
 void clRBBubble::Draw() {
-    clRBBubble *o = this;
     HSD_CObj *cobj;
     Mtx inv;
     Mtx m;
@@ -223,24 +232,24 @@ void clRBBubble::Draw() {
     int j;
     BubbleParticle *p;
 
-    if (o->count == 0) return;
+    if (count == 0) return;
     cobj = HSD_CObjGetCurrent();
     if (cobj == 0) return;
     PSMTXCopy(*HSD_CObjGetInvViewingMtxPtr(cobj), inv);
     inv[0][3] = 0.0f;
     inv[1][3] = 0.0f;
     inv[2][3] = 0.0f;
-    for (i = 0; i < 3; i++) {
-        GXChannel ch(Archive_GetRootJObj(o->models[i]), HSD_JObjGetDObj(Archive_GetRootJObj(o->models[i])), 0x40000000, 1);
-        for (j = 0; j < 60; j++) {
-            p = &o->parts[j];
+    for (i = 0; i < BUBBLE_SIZES; i++) {
+        GXChannel ch(Archive_GetRootJObj(models[i]), HSD_JObjGetDObj(Archive_GetRootJObj(models[i])), 0x40000000, 1);
+        for (j = 0; j < BUBBLE_PARTICLES; j++) {
+            p = &parts[j];
             if (p->type == i && Cull_SphereVisible(&p->pos, 10.0f)) {
                 PSMTXScale(sc, p->scale, p->scale, p->scale);
                 PSMTXConcat(sc, inv, m);
                 m[0][3] = p->offset * inv[0][0] + p->pos.x;
                 m[1][3] = p->pos.y;
                 m[2][3] = p->offset * inv[2][0] + p->pos.z;
-                Object_SetColorAlphaOnly(o->models[i], p->alpha, 0);
+                Object_SetColorAlphaOnly(models[i], p->alpha, 0);
                 ch.PushTransform(m);
             }
         }

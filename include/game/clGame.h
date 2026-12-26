@@ -48,9 +48,13 @@ int RaceSlot_GetDriverId(int);
 int RaceSlot_InitSlot(int, int, int, int, int);
 void RaceSlot_ResetAll(void);
 int RaceSlot_SetItemSlotByte(int, int, unsigned char);
+struct RankSlotName;
+int RankSlot_AppendOrUpdate(unsigned char kart, int slotIndex, int character, struct RankSlotName *name,
+                            unsigned char flag18, unsigned char flag19, int icon, unsigned char enabled,
+                            float value20, float value24, int index);
 struct RankSlot *RankSlot_GetByIndex(int i);
-void SetCardVolumeFlagByte(unsigned char);
-int SetCourseParams(int course, int a, int b, int c);
+void SetCardUse(unsigned char);
+int SetCourseParams(int course, int longRound, int variant, int reverse);
 void SetCourseScene3D(struct clCamera *scene);
 void SetKartVariant(int);
 void SetLocalPcbRole(int role);
@@ -98,6 +102,7 @@ extern int g_longRoundFlag;
 extern unsigned char g_namCamFlag;
 extern unsigned char g_nonFirstFinishFlag;
 extern int g_pcbSlotMode;
+extern signed char g_isPcbHost; /* 1 on the cabinet that hosts the PCB link */
 extern unsigned char g_playConfirmed;
 extern struct KartDriver *g_playerRenderObj;
 extern struct clShadow *g_raceCamera;
@@ -109,6 +114,86 @@ extern int g_roundIndex;
 extern unsigned char g_roundItemChoices[3];
 extern int g_spawnedKartCount;
 extern int g_syncCupId;
+#ifdef __cplusplus
+}
+#endif
+
+#if defined(__cplusplus) && !defined(CLGAME_OWNER)
+/* teSingleton<clGame>::ms_instance; the class is in game/types/clGame.h */
+extern "C++" { class clGame; }
+extern "C" clGame *g_clGameInstance;
+#endif
+
+/* Data of this unit that other units use (tools/data_header.py, from the
+ * users' own declarations). */
+#ifdef __cplusplus
+extern "C" {
+#endif
+struct clCamera;
+extern float PCBComm_BuildBroadcastSlot_bss_806D12A8;
+extern unsigned char g_attractKind13Seen;
+extern int g_battleLoadDone;
+extern unsigned char g_cardUse;
+extern int g_courseObjectLap;
+extern struct clCamera *g_courseScene3D;
+extern unsigned char g_lakituDropStarted;
+extern int g_raceFrameCounterLo2digits;
+#ifdef __cplusplus
+}
+#endif
+
+/* Declarations of this unit's functions that other units call (written
+ * by tools/owner_header.py from the callers' own declarations). */
+
+#include "game/types/CoinSpawn.h"
+#include "game/types/RankEntry.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+int BattleRoulette_TickAndGetCounter(void);
+const char *DebugOverlay_GetCupLabel(int i);
+const char *DebugOverlay_GetDaytimeLabel(int i);
+const char *DebugOverlay_GetLongRoundLabel(int i);
+const char *GetCharacterName(int i);
+struct CoinSpawn *GetCoinSpawnTable(void);
+void *GetCourseBgmFilePath(void);
+void PlayerData_ApplyItemUnlockById(int id);
+unsigned char PlayerData_GetUnlockedItemIdByIndex_U8(int index);
+struct RankEntry *RaceResult_GetRankEntry(int i);
+
+#ifdef __cplusplus
+}
+#endif
+
+/* Declarations of this unit's functions that other units call (written
+ * by tools/owner_header.py from the callers' own declarations). */
+
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+
+#ifdef __cplusplus
+}
+#endif
+
+/* Declarations of this unit's functions that other units call (written
+ * by tools/owner_header.py from the callers' own declarations). */
+
+#include "game/types/CourseObject.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void *CourseVariantTableLookup(void);
+const char *GetCollisionBinFilename(void);
+const char *GetCourseModelFilename(void);
+CourseObject *GetCourseObjectTable(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -22,11 +22,10 @@ extern "C" {
 #include "game/types/ItemObject.h"
 
 extern "C" {
-extern unsigned char g_taFirstFrameDone;
+#include "game/TaMode_FrameUpdate.h"
 extern class clCarObject *g_taGhostCar;
-extern struct ItemSelectChildSprite *g_taSound;
-extern struct clDrawManager *g_drawManager;
-extern struct clScreenEffect *g_screenEffect;
+#include "game/singleton/DrawManager.h"
+#include "game/singleton/ScreenEffect.h"
 
 #include "game/clDrawManager.h"
 #include "game/TransparentDraw.h"
@@ -35,7 +34,7 @@ extern struct clScreenEffect *g_screenEffect;
 #include "game/Scene3D.h"
 #include "game/LakituStart.h"
 #include "game/JyugemuFlag.h"
-void Jyugemu_ReverseFlag_Render(void *p);
+#include "game/JyugemuReverseFlag.h"
 #include "game/LapBanner.h"
 #include "game/CourseEnvironment.h"
 #include "game/CalcSoundDirection.h"
@@ -43,7 +42,7 @@ void Jyugemu_ReverseFlag_Render(void *p);
 #include "game/CoinSystem.h"
 #include "game/clItemBoxManager.h"
 #include "game/TransitionEffect.h"
-void HSD_StateInvalidate(int mask);
+#include "sysdolphin/baselib/state.h"
 }
 
 static inline struct clDrawManager *DrawMan(void)
@@ -54,21 +53,11 @@ static inline struct clDrawManager *DrawMan(void)
     return g_drawManager;
 }
 
-static inline clItemBoxManager *ItemBoxMgr(void)
-{
-    if (g_itemBoxManager == 0) {
-        return 0;
-    }
-    return g_itemBoxManager;
-}
+#include "game/singleton/ItemBoxManager.h"
 
-static inline struct clScreenEffect *Transition(void)
-{
-    if (g_screenEffect == 0) {
-        return 0;
-    }
-    return g_screenEffect;
-}
+#include "game/singleton/ScreenEffect.h"
+
+#include "game/SceneDrawInline.h"
 
 extern "C" void BtMode_RenderFrame(clGameTimeAttack *self)
 {
@@ -77,9 +66,7 @@ extern "C" void BtMode_RenderFrame(clGameTimeAttack *self)
     if (g_taFirstFrameDone == 1) {
         if (self->scene->Ready() == 1) {
             clDrawMan_Buckets_Reset(DrawMan());
-            TransparentDraw_SortAndDispatch();
-            self->scene->DebugFlush();
-            SceneFog_Apply();
+            Scene_DrawTransparentAndFog(&self->scene);
             if (g_cupId == 0) {
                 IsTimerModeEnabled();
             }
@@ -105,11 +92,11 @@ extern "C" void BtMode_RenderFrame(clGameTimeAttack *self)
             ItemObjectManager_Render();
             DrawEffect_TickAndCull();
             CoinRows_DrawTimed();
-            clItemBoxManager_Draw(ItemBoxMgr());
+            clItemBoxManager_Draw(ItemBoxManager_Get());
             clDrawMan_EndFrame_NoOp(DrawMan());
             clDrawMan_Buckets_Dispatch(DrawMan());
             self->environment->RenderSubsystemPass4_Timed();
-            TransitionEffect_RenderPass(Transition(), 5);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_QUAD);
             self->hud->DrawMasked(g_hudPartMask6 | g_hudPartMask4 | g_hudPartMask5 | g_hudPartMask3 | g_hudPartMask8 | g_hudPartMask9);
             if (g_taSound != 0) {
                 g_taSound->Draw();
@@ -123,9 +110,9 @@ extern "C" void BtMode_RenderFrame(clGameTimeAttack *self)
                     KartItem_IsAtStartSlot(kart);
                 }
             }
-            TransitionEffect_RenderPass(Transition(), 2);
-            TransitionEffect_RenderPass(Transition(), 4);
-            TransitionEffect_RenderPass(Transition(), 6);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_IRIS);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_SHAKE);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_ROULETTE);
             self->scene->Render();
         }
         ((HudManager *)self->hud)->DrawAll();

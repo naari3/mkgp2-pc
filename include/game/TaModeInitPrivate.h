@@ -63,7 +63,7 @@ extern const float lbl_806D47E0;
 extern const float lbl_806D47EC;
 extern const float lbl_806D47F4;
 
-extern int *HSD_RandSeedPtr;
+#include "sysdolphin/baselib/random.h"
 extern int g_raceSceneContextSwitch;
 extern int g_frameCounter;
 extern int g_vsPeerLap;
@@ -71,7 +71,6 @@ extern int g_playerKartSlot;
 extern void *g_raceRenderTarget;
 extern class clCarObject *g_carObjects[4];
 extern ItemSelect *g_itemSelects[4];
-extern PlayerData g_playerData;
 extern PathManager *g_pathManager;
 extern unsigned char g_lakituDropOrderIssued;
 extern clObjCollChecker *g_objCollChecker;
@@ -108,7 +107,7 @@ void ItemObjectManager_Init(void);
 void CourseObjectManager_Init(void);
 void *CourseData_GetOrCreate(int cup, int longRound, int reverse);
 #include "sysdolphin/baselib/lobj.h"
-void CoinSystem_Init(int a, int b);
+void CoinSystem_Init(int table, int mode);
 int GetKartStartSlot(int displayIdx);
 struct KartDriver;
 void KartItem_SetPlayerName(struct KartDriver *renderObj, PlayerData *playerData);
@@ -124,7 +123,7 @@ int Item_GetResourceId(int item);
 unsigned char PreloadResource(int id);
 void PlayStats_OnRaceSceneInit_Stub(void);
 void DebugPrintf(const char *fmt, ...);
-void Tachometer_Init(void);
+#include "game/Tachometer.h"
 void HitMessageOverlay_Init(void);
 long long OSGetTime(void);
 int TEXPalette_GetTotalLoadedSize(void);
@@ -144,11 +143,11 @@ extern HSD_LObj *g_taShadowLight;
 extern unsigned long g_taGhostFrameCount;
 extern ItemSelectChildSprite *g_taSound;
 extern float g_taFinishTime;
-extern unsigned long g_taIdleSinceHi, g_taIdleSinceLo;
+extern unsigned long long g_taIdleSince; /* OSTime: when the player last let go of the pedals */
 void RaceSlot_ResetAll();
 unsigned char GetVBlankFlag();
 void *DVDFile_LoadSync(const char *);
-void KartMovement_EquipItem(struct KartDriver *, int);
+int KartMovement_EquipItem(struct KartDriver *kart, int item);
 int IsTimerModeEnabled();
 void PlayStats_IncTaPlay();
 }

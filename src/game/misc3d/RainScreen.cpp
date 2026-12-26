@@ -12,11 +12,10 @@ struct HSD_MObj;
 #include "game/types/RainScreen.h"
 
 extern "C" {
+/* baselib/dobj.h would redefine types/HSD_DObj.h */
 extern void HSD_DObjClearFlags(void *, unsigned int);
 extern void HSD_DObjSetFlags(void *, unsigned int);
-extern void Object_SetJObjPositionXYZ(struct clNormal3D *, float, float, float);
-extern void Object_SetJObjScaleXYZ(struct clNormal3D *, float, float, float);
-extern void Object_RenderJObjTree(struct clNormal3D *, int);
+#include "game/clNormal3D.h"
 
 /* Draw: draws the rain overlay at its place and size, one pass per drop
  * layer with only that layer shown. There is one layer (dobjs[1]), so both
@@ -45,6 +44,9 @@ void RainScreen::Draw() {
 TexWrap g_rainScreenParams[2] = {
     {-1.0f, 2, 1, {0, 0}, 0.0f, -0.1f},
     {-150.0f, 3, 3, {0, 0}, 0.0f, -0.1f},
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 };
 extern void PSMTXInverse(float (*src)[4], float (*dst)[4]);
 extern void PSMTXMultVec(float (*m)[4], Vec3 *src, Vec3 *dst);
@@ -79,7 +81,6 @@ void RainScreen::Update(CameraFrustum *frustum, float (*m)[4]) {
 }
 
 
-extern void Object_DtorWithGXSync(void *obj, int flag);
 
 /* Frees the model. */
 extern "C++" RainScreen::~RainScreen() {
@@ -90,8 +91,8 @@ extern "C++" RainScreen::~RainScreen() {
 }
 
 extern "C" {
-HSD_JObj *Archive_GetRootJObj(clNormal3D *model);
 #include "sysdolphin/baselib/jobj.h"
+/* DListUtil.c's; it takes its own FlagObj view of the material object */
 void MObj_SetRenderModeFlags(HSD_MObj *mobj, unsigned int flags);
 }
 

@@ -1,7 +1,7 @@
 #include "game/DrawEffectAccess.h"
+#include "game/DrawEffectSlotInline.h"
 #include "game/types/DrawEffect.h"
-static inline void VfxSlot_SetPositionFromVec_ByValue(void *slot, Vec pos) { VfxSlot_SetPositionFromVec(slot, &pos); }
-#define VfxSlot_SetPositionFromVec VfxSlot_SetPositionFromVec_ByValue
+#include "game/byvalue/VfxSlot_SetPositionFromVec.h"
 
 
 void VfxLaugh_Tick(DrawEffect *self, const Vec *pos, signed char visible, float scale, float alpha)
@@ -24,8 +24,7 @@ void VfxLaugh_Tick(DrawEffect *self, const Vec *pos, signed char visible, float 
             self->scale = scale;
             self->slot.alpha = alpha;
             VfxSlot_SetPositionFromVec(&self->slot, self->pos);
-            VfxSlot_SetRotationZ(self->rot.z, &self->slot);
-            VfxSlot_SetScaleUniform(self->scale, &self->slot);
+            DrawEffect_UpdateSlotRotScale(self);
             self->slot.visible = shown[k];
         } else {
             self->flags[0] = 0;

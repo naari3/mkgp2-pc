@@ -1,16 +1,13 @@
 #ifndef GAME_DRAWEFFECTACCESS_H
 #define GAME_DRAWEFFECTACCESS_H
 
-/* Byte-offset accessors for DrawEffect pool entries (see DrawEffectPool.h)
- * and the VfxSlot / Vec3 helpers their per-frame callbacks call. */
+/* Declarations for DrawEffect pool entries (see DrawEffectPool.h) and the
+ * VfxSlot / Vec3 helpers their per-frame callbacks call. */
 #include "game/types/Vec.h"
 #include "game/types/DrawEffect.h"
 
-#define V_(e, o) ((Vec *)((e) + (o)))
-#define SLOT(e) ((e) + 0x14)
-
 #include "game/DrawEffectSpawn.h"
-extern void DrawEffect_Free(struct DrawEffect *e);
+extern void DrawEffect_Free(struct DrawEffect *self);
 struct VfxSlot;
 extern void VfxSlot_BindResource(struct VfxSlot *slot, int res);
 extern void VfxSlot_BindResourceEx(struct VfxSlot *slot, unsigned int res, int flags);
@@ -23,12 +20,12 @@ extern float BuildOrientationFromYaw(float yaw);
 extern void Mtx_TransposeToMtx44(float dst[4][4], const void *src);
 extern void Matrix4_Identity(float m[4][4]);
 extern void Matrix4_PreMultiplyTranslation(float x, float y, float z, float dst[4][4], float src[4][4]);
-extern void Matrix4_Multiply(float a[4][4], float b[4][4], float out[4][4]);
+extern void Matrix4_Multiply(float out[4][4], float left[4][4], float right[4][4]);
 extern void DbgScene_CopyMatrix3x4Transpose(void *dst, float src[4][4]);
 struct KartDriver;
 extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *driver);
 extern void VfxSlot_SetScaleUniform(float scale, struct VfxSlot *slot);
-extern void *KartDriver_GetKartRootMtx(struct KartDriver *driver);
+#include "game/KartItem.h"
 extern void Mtx44_GetTranslation_RowMajor(Vec *out, void *mtx);
 extern void Vec3_Copy(Vec *dst, const Vec *src);
 extern void Vec3_Add_DestFirst(Vec *dst, const Vec *a, const Vec *b);
@@ -49,12 +46,13 @@ static inline void DrawEffect_TickTimer(unsigned int *t)
     }
 }
 
-#define TICK_TIMERS()                                       \
-    do {                                                    \
-        DrawEffect_TickTimer((unsigned int *)(self + 0x180)); \
-        DrawEffect_TickTimer((unsigned int *)(self + 0x184)); \
-        DrawEffect_TickTimer((unsigned int *)(self + 0x188)); \
-        DrawEffect_TickTimer((unsigned int *)(self + 0x18C)); \
-    } while (0)
+/* Counts an effect's four timers down, each to zero. */
+static inline void DrawEffect_TickTimers(unsigned int *timers)
+{
+    DrawEffect_TickTimer(&timers[0]);
+    DrawEffect_TickTimer(&timers[1]);
+    DrawEffect_TickTimer(&timers[2]);
+    DrawEffect_TickTimer(&timers[3]);
+}
 
 #endif

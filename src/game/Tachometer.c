@@ -1,3 +1,4 @@
+#include "game/Tachometer.h"
 #include "game/types/c_region.h"
 C_REGION_BEGIN
 /* === extracted from auto_03_800AB17C_text === */
@@ -93,48 +94,93 @@ int g_tachGlyphRes[38][2] = {
     {0xbb9, 0xb67},
 };
 static TachGlyphPos s_tachPos[40] = {
-{ 27, 530.0f, 443.0f },
-{ 27, 553.0f, 443.0f },
-{ 27, 576.0f, 443.0f },
-{ 1, 573.0f, 381.0f },
-{ 1, 579.0f, 381.0f },
-{ 1, 585.0f, 381.0f },
-{ 1, 591.0f, 381.0f },
-{ 1, 597.0f, 381.0f },
-{ 1, 603.0f, 381.0f },
-{ 1, 609.0f, 381.0f },
-{ 1, 615.0f, 381.0f },
-{ 1, 621.0f, 381.0f },
-{ 3, 480.0f, 457.0f },
-{ 4, 480.0f, 450.0f },
-{ 5, 482.0f, 443.0f },
-{ 6, 483.0f, 435.0f },
-{ 7, 486.0f, 429.0f },
-{ 8, 489.0f, 423.0f },
-{ 9, 493.0f, 417.0f },
-{ 10, 498.0f, 412.0f },
-{ 11, 502.0f, 407.0f },
-{ 12, 508.0f, 402.0f },
-{ 13, 513.0f, 398.0f },
-{ 14, 519.0f, 395.0f },
-{ 15, 525.0f, 392.0f },
-{ 16, 532.0f, 389.0f },
-{ 17, 538.0f, 387.0f },
-{ 18, 545.0f, 386.0f },
-{ 19, 551.0f, 385.0f },
-{ 20, 559.0f, 384.0f },
-{ 21, 566.0f, 384.0f },
-{ 22, 573.0f, 383.0f },
-{ 23, 579.0f, 383.0f },
-{ 24, 585.0f, 383.0f },
-{ 25, 591.0f, 383.0f },
-{ 26, 597.0f, 383.0f },
-{ 26, 603.0f, 383.0f },
-{ 26, 609.0f, 383.0f },
-{ 26, 615.0f, 383.0f },
-{ 26, 621.0f, 383.0f }
+    { 27, 530.0f, 443.0f },
+    { 27, 553.0f, 443.0f },
+    { 27, 576.0f, 443.0f },
+    { 1, 573.0f, 381.0f },
+    { 1, 579.0f, 381.0f },
+    { 1, 585.0f, 381.0f },
+    { 1, 591.0f, 381.0f },
+    { 1, 597.0f, 381.0f },
+    { 1, 603.0f, 381.0f },
+    { 1, 609.0f, 381.0f },
+    { 1, 615.0f, 381.0f },
+    { 1, 621.0f, 381.0f },
+    { 3, 480.0f, 457.0f },
+    { 4, 480.0f, 450.0f },
+    { 5, 482.0f, 443.0f },
+    { 6, 483.0f, 435.0f },
+    { 7, 486.0f, 429.0f },
+    { 8, 489.0f, 423.0f },
+    { 9, 493.0f, 417.0f },
+    { 10, 498.0f, 412.0f },
+    { 11, 502.0f, 407.0f },
+    { 12, 508.0f, 402.0f },
+    { 13, 513.0f, 398.0f },
+    { 14, 519.0f, 395.0f },
+    { 15, 525.0f, 392.0f },
+    { 16, 532.0f, 389.0f },
+    { 17, 538.0f, 387.0f },
+    { 18, 545.0f, 386.0f },
+    { 19, 551.0f, 385.0f },
+    { 20, 559.0f, 384.0f },
+    { 21, 566.0f, 384.0f },
+    { 22, 573.0f, 383.0f },
+    { 23, 579.0f, 383.0f },
+    { 24, 585.0f, 383.0f },
+    { 25, 591.0f, 383.0f },
+    { 26, 597.0f, 383.0f },
+    { 26, 603.0f, 383.0f },
+    { 26, 609.0f, 383.0f },
+    { 26, 615.0f, 383.0f },
+    { 26, 621.0f, 383.0f }
 };
 static int s_tachGlyph[10] = { 28, 29, 30, 31, 32, 33, 34, 35, 36, 37 };
+extern void SpriteHandle_RecomputeCull(int h); /* game/SpriteHandle.h declares it with other types than this unit uses */
+extern void SpriteHandle_SetActiveFlag(int h, unsigned char on); /* game/SpriteHandle.h declares it with other types than this unit uses */
+extern void SpriteLayer_SetResource(int h, int res); /* game/SpriteHandle.h declares it with other types than this unit uses */
+
+extern void SpriteHandle_SetScale(int h, float sx, float sy); /* game/SpriteHandle.h declares it with other types than this unit uses */
+
+extern void SpriteHandle_SetPos(int h, float x, float y); /* game/SpriteHandle.h declares it with other types than this unit uses */
+
+/* --- extern decls: sda21-referenced data --- */
+extern float g_tachometer_maxSpeedRef;
+extern float g_tachometer_offsetX;
+extern float g_tachometer_offsetY;
+extern float g_tachometer_slideX;
+#include "game/clGame.h"
+extern float g_tachometer_displaySpeed;
+extern unsigned char g_tachometer_isInitialized;
+extern unsigned char g_tachUnit;
+
+/* --- extern decls: large-data refs (@ha/@l pairs) --- */
+extern int g_tachGlyphRes[38][2];
+extern unsigned int g_tachSprites[];
+
+/* Two steps of Tachometer_RenderDigits as ordinary functions, which it
+ * expands; the linker drops their own copies. They stand in front of
+ * Tachometer_UpdateDisplaySpeed: the pool starts with their constants. */
+#pragma exceptions on
+/* The number to show: half the display speed, scaled down first unless the unit is raw speed. */
+float Tach_GetDigitSpeed(void) {
+    float half = 0.5f;
+    if (g_tachUnit == 1) {
+        return g_tachometer_displaySpeed * half;
+    }
+    return g_tachometer_displaySpeed / 1.6f * half;
+}
+/* The needle and the dial. */
+void Tach_PlaceFrame(void) {
+    SpriteHandle_SetPos(g_tachSprites[0], 612.0f + g_tachometer_offsetX - g_tachometer_slideX,
+                        443.0f + g_tachometer_offsetY);
+    SpriteHandle_SetActiveFlag(g_tachSprites[0], 1);
+    SpriteHandle_SetPos(g_tachSprites[1], 559.0f + g_tachometer_offsetX - g_tachometer_slideX,
+                        427.0f + g_tachometer_offsetY);
+    SpriteHandle_SetActiveFlag(g_tachSprites[1], 1);
+}
+#pragma exceptions reset
+
 /* The remaining address-ordered members of the Tachometer unit. */
 #include "Tachometer_UpdateDisplaySpeed.inc"
 #include "Tachometer_RenderDigits.inc"

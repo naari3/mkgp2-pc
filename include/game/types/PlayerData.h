@@ -11,7 +11,27 @@
 enum PlayerDataSize {
     PLAYERDATA_ITEM_COUNT = 0x79,  /* unlockFlags entries, the card's item list */
     PLAYERDATA_EXTRA_COUNT = 0x69, /* extraFlags entries (GET-ITEM-LIST) */
-    PLAYERDATA_NO_LAST_ITEM = 0x7F /* lastGetItem with no item */
+    PLAYERDATA_NO_LAST_ITEM = 0x7F, /* lastGetItem with no item */
+    PLAYERDATA_CARD_PLAYS = 50     /* playsLeft of a newly written card */
+};
+
+/* PlayerData::cardState: the card's format version, read from the card
+ * (PlayerData_ReadCardVersion). PlayerData_LoadFromCard unpacks CURRENT with
+ * the bit-packed layout and the two older versions through
+ * card_unpack_legacy_dispatch. */
+/* PlayerData::cupRank: how far the player has come in a cup, counted in
+ * rounds: round r (0-3) is cleared at r + 1, the reverse (URA) rounds 4-7
+ * at r + 2, so the cup is CLEARED at 5 and its URA side at 10. */
+enum CupRankProgress {
+    CUPRANK_NONE = 0,
+    CUPRANK_CLEARED = 5,
+    CUPRANK_URA_CLEARED = 10
+};
+
+enum PlayerCardVersion {
+    CARDVER_LEGACY_0 = 0,
+    CARDVER_LEGACY_1 = 1,
+    CARDVER_CURRENT = 2
 };
 
 typedef struct PlayerData PlayerData;
@@ -40,12 +60,12 @@ struct PlayerData {
     /* 0x19C */ unsigned char titleParam; /* TITLE-PARAM, default 0xFF */
     /* 0x19D */ unsigned char camera; /* CAMERA-TAG: NamCam photo on, default 1 */
     /* 0x19E */ unsigned char live; /* LIVE-TAG: voice stream on, default 1 */
-    /* 0x19F */ unsigned char volumeFlag; /* passed to SetCardVolumeFlagByte */
-    /* 0x1A0 */ unsigned char legacyCard; /* set when a version 0 card was read; the card flows then offer a renewal (slot 4) */
+    /* 0x19F */ unsigned char volumeFlag; /* passed to SetCardUse */
+    /* 0x1A0 */ unsigned char locTestCard; /* set when a version 0 card was read: a location test card (the card texts say so; the test menu shows "THIS CARD IS A SPECIAL CARD"); its data is not saved and the card flows offer a renewal (slot 4) */
     /* 0x1A4 */ unsigned int country; /* COUNTRY, isJapanese() at reset */
     /* 0x1A8 */ unsigned char allItems; /* set when every item is unlocked */
     /* 0x1AC */ int playCount; /* PLAYCOUNT-TAG */
-    /* 0x1B0 */ unsigned char special; /* PlayerData_Construct `special` */
+    /* 0x1B0 */ unsigned char special; /* PlayerData::Construct's locTest (the card-create pages' LOC TEST row): no plays left, no rewards granted */
     /* 0x1B1 */ unsigned char titleName; /* third TitleDecode output */
     /* 0x1B4 */ int coinMilage; /* COIN_MILAGE_TAG */
     /* 0x1B8 */ signed char variant; /* LAST_CHARA_TAG */
@@ -58,20 +78,20 @@ struct PlayerData {
 #ifdef __cplusplus
     void MarkCourseCompleted();
     void MarkCourseVisited();
-    void Construct(int character, int count, int b, int c,
-                   unsigned char freePlay, unsigned char allRare, unsigned char special,
-                   int value, int coins, unsigned char allItems);
+    void Construct(int character, int count, int clears100, int clears150,
+                   unsigned char used, unsigned char gold, unsigned char locTest,
+                   int wins, int mileage, unsigned char allItems);
     void RefreshAllCupsComplete();
     void RecordRoundClear(int cup, int round, unsigned char update);
     void SetMissGp();
-    void GrantSpecialItems(unsigned char a, unsigned char b, unsigned char c, int d);
+    void GrantSpecialItems(unsigned char goldTarai, unsigned char goldKoura, unsigned char goldBanana, int unused);
     void IncPlayCount();
     void SetVariant(int v);
     void IncStreak();
     int GetCupRank(int cc, int cup);
-    unsigned char IsCupCleared150(int cup, int flag);
+    unsigned char IsCupCleared150(int cup, int ura);
     unsigned char FromLegacyCard(struct LegacyCardData *card);
-    unsigned char *Reset(unsigned char updateVolume);
+    void Reset(unsigned char updateVolume);
     void GrantItem(int id, unsigned char select);
     unsigned char HasExtraItem();
     int CountItems();
@@ -80,5 +100,15 @@ struct PlayerData {
 };
 
 typedef char PlayerData_size_check[sizeof(PlayerData) == 0x1DC ? 1 : -1];
+
+/* The record of the card in play (clGame.c). */
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern PlayerData g_playerData;
+extern PlayerData g_playerDataBackup; /* a saved copy of g_playerData */
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* GAME_TYPES_PLAYERDATA_H */

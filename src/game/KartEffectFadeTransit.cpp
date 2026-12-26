@@ -5,6 +5,7 @@
 #include "game/MemoryManager_Alloc.h"
 
 extern "C" {
+/* kept local: with game/ShadowBillboard.h in place of the local copies this unit does not build */
 void ShadowBillboard_SetHeightOffset(clPlayCamera *camera, float offset);
 void ShadowBillboard_BeginFadeCleanup(clPlayCamera *camera);
 void ShadowBillboard_BeginBoostScale(clPlayCamera *camera);
@@ -83,7 +84,7 @@ void KartEffectFadeTransit::Apply(int level, float duration) {
         KartBody_SetWarpTransitFlag(this->body, 1);
         ShadowBillboard_BeginBoostScale(this->shadow);
         if (this->isPlayer == 1) {
-            CameraEffect_Apply(camera_effect(), 0.25f, 4);
+            CameraEffect_Apply(camera_effect(), 0.25f, SCREENFX_SHAKE);
             ShadowBillboard_SetHeightOffset(this->shadow, -3.0f);
         }
     }

@@ -1,4 +1,6 @@
 #include "game/types/ItemObject.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/Item.h"
 #include "game/DbgScene_CopyMatrix3x4Transpose.h"
 #include "game/Mtx_TransposeToMtx44.h"
@@ -25,7 +27,13 @@ extern "C" {
 
 #include "game/ItemHitRegistry.h"
 #include "game/ItemAlias.h"
-extern double sin(double);
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
+#include "game/ItemPlaceSprite.h"
+#include "game/types/math_fns.h"
 
 }
 
@@ -58,9 +66,7 @@ static void Item_NiseMarioCoin_BobFade(ItemObject *self, BobItemWork *sub)
     }
     self->sprite.alpha = self->sprite.alpha - 0.1f;
     if (self->sprite.alpha < 0.0f) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -68,19 +74,14 @@ static void Item_NiseMarioCoin_OrbitBack(ItemObject *self, BobItemWork *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
-        sub->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &sub->anchor, &sub->timers[0], 30);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 0.8f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -92,18 +93,15 @@ extern "C" void Item_NiseMarioCoin_FloatSine(ItemObject *self, BobItemWork *w)
     int hit;
 
     switch (self->subStep) {
-    case 0:
-        ItemTracker_AcquireLock(self);
-        ItemTracker_SetTrackPhase(self, 1);
-        self->hitState = 1;
-        self->sprite.castShadow = 1;
+    case ITEM_STEP_SETUP:
+        Item_HitOnWithShadow(self);
         w->timers[0] = 900;
         w->timers[1] = 0;
         w->timers[2] = 10;
         w->phase = 0.0f;
         self->subStep++;
         ItemHitRegistry_AddEntry(self);
-    case 1:
+    case ITEM_STEP_RUN:
         if (w->timers[2] == 0) {
             self->velocity.x = 0.0f;
             self->velocity.z = 0.0f;
@@ -117,48 +115,38 @@ extern "C" void Item_NiseMarioCoin_FloatSine(ItemObject *self, BobItemWork *w)
     Item_DecayVelocityScalar(self, 0.8f);
     hit = ItemCollision_Check(self);
     switch (hit) {
-    case 1:
-        RaceVoice_OnItemHitKart(w->driver, (struct KartDriver *)(ItemTracker_GetTargetKart(self)), ItemAlias_HitRemapLookup(self->kind),
+    case ITEMCOLL_HIT:
+        RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind),
                     self->subStep == 2 ? 1 : 0);
-    case 2:
-        if (hit == 2) {
-            RaceVoice_OnItemBlocked(w->driver, (struct KartDriver *)(ItemTracker_GetTargetKart(self)));
+    case ITEMCOLL_BLOCKED:
+        if (hit == ITEMCOLL_BLOCKED) {
+            RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
         }
-        if (hit == 1) {
+        if (hit == ITEMCOLL_HIT) {
             ItemHit_Dispatch(self, 0, &self->position, 0);
         }
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 0;
+        Item_HitOffAndStop(self);
+        Item_React(self, ITEM_REACT_HIT_KART);
         return;
-    case 3:
-        RaceVoice_OnItemResult3(w->driver, (struct KartDriver *)(ItemTracker_GetTargetKart(self)));
+    case ITEMCOLL_DEFLECTED:
+        RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
         ItemTracker_SetTrackPhase(self, 0);
         w->timers[1] = 5;
         break;
-    case 5:
+    case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
     if (w->timers[1] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if ((signed char)self->hitState == 2) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        if ((signed char)self->hitSource == 1) {
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 4;
+    if ((signed char)self->hitState == ITEMHIT_HIT) {
+        Item_HitOffAndStop(self);
+        if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+            Item_React(self, ITEM_REACT_ITEM_HIT);
             return;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 6;
+        Item_React(self, ITEM_REACT_PUSHED);
         return;
     }
     if (Item_CheckWallCollision(self, &normal, &pos)) {
@@ -184,18 +172,14 @@ extern "C" void Item_NiseMarioCoin_FloatSine(ItemObject *self, BobItemWork *w)
         self->rotation.y -= 6.283184f;
     }
     if (ItemHitRegistry_RemoveEntry(self, w->timers[0], 0)) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_HitOffAndStop(self);
+        Item_Dispose(self);
     }
 }
 #ifdef __MWERKS__
 #pragma cplusplus reset
 #endif
 
-extern double sin(double);
 
 void Item_NiseMarioCoin_Held(ItemObject *self, BobItemWork *sub)
 {
@@ -203,13 +187,11 @@ void Item_NiseMarioCoin_Held(ItemObject *self, BobItemWork *sub)
     float m0[4][4];
 
     switch (self->subStep) {
-    case 0:
-        SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-        self->sprite.animated = 1;
-        self->sprite.alpha = 0.0f;
+    case ITEM_STEP_SETUP:
+        Item_ShowFadingIn(self);
         sub->phase = 0.0f;
         self->subStep++;
-    case 1:
+    case ITEM_STEP_RUN:
         GabyouItem_BuildLocalTransformFromHandJoint(7.0f, 2.6179934f, 0.3f, self, 1);
         sub->phase += 0.004166667f;
         if (1.0f <= sub->phase) {
@@ -227,25 +209,18 @@ void Item_NiseMarioCoin_Held(ItemObject *self, BobItemWork *sub)
         Matrix4_PreMultiplyRotY(self->rotation.y, m0, m0);
         Matrix4_Multiply(m1, m0, m1);
         DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m1);
-        if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-            self->sprite.animated = 0;
-        } else {
-            self->sprite.animated = 1;
-        }
+        Item_HideDuringCoinJump(self, sub->driver);
         switch (sub->launch) {
         case 1:
             self->sprite.animated = 1;
             sub->launch = 0;
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
             Item_InitLaunchFromKart(1.0f, 0.0f, self, 0);
-            self->step++;
-            self->subStep = 0;
+            Item_NextStep(self);
             break;
         case 2:
             sub->launch = 0;
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             break;
         }
         break;
@@ -258,71 +233,56 @@ extern void Item_NiseMarioCoin_FloatSine(ItemObject *self, BobItemWork *sub);
 void Item_Tick_NiseMarioCoin(ItemObject *self)
 {
     BobItemWork *sub = (BobItemWork *)self->work;
-    Vec pos;
-    Vec rot;
     ItemObject *o;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x82);
-        self->hitPriority = 3;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 3);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             Item_NiseMarioCoin_Held(self, sub);
             break;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_NiseMarioCoin_FloatSine(self, sub);
             break;
         }
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             o = ItemObject_SpawnWithAlias(0x63, 0xFF);
             if (o) {
                 Vec3_Copy(&o->position, &self->position);
                 o->common.owner = sub->owner;
                 o->common.driver = sub->driver;
             }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             o = ItemObject_SpawnWithAlias(0x63, 0xFF);
             if (o) {
                 Vec3_Copy(&o->position, &self->position);
                 o->common.owner = sub->owner;
                 o->common.driver = sub->driver;
             }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_NiseMarioCoin_OrbitBack(self, sub);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item_NiseMarioCoin_BobFade(self, sub);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    Item_Move(self);
+    Item_PlaceSprite(self);
+    ItemObject_TickTimers(sub->timers);
 }

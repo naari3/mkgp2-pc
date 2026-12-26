@@ -41,8 +41,7 @@ struct SpriteBox;
 class clRankLog;
 
 extern "C" {
-extern clTimerDisp *g_flowCardFader;
-extern clRankLog *g_rankLog;
+#include "game/clFlowItem.h"
 extern unsigned char g_continueChosen;
 extern unsigned char g_continueAsBattleGuest;
 /* fn_80226640 sets this timeout to 1200 at startup. MWCC sees the
@@ -62,12 +61,11 @@ void PlayStats_IncPlayCount(void);
 void clFlowKart_SetupTextLayout(FlowPanel *p, int layout);
 #include "game/GetTextureByIdAndLang.h"
 void SpritePairOwner_Reset(SpritePairOwner *p);
-void clTimerDisp_SetTime(clTimerDisp *wnd, float t);
 void UiSE_CountdownTick(int t);
 void UiSE_Decide2(void);
 void TitleStats_ResetRaceStagingState(clRankLog *log);
 void RankLog_OnRoundComplete(clRankLog *log);
-void ChoicePanel_Update(ChoicePanel *p, int dir, bool b);
+void ChoicePanel_Update(ChoicePanel *p, int dir, bool confirm);
 void ResCtrl_Clear(ResCtrl *rc);
 int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer);
 void SpriteHandle_Destroy(int sprite);
@@ -79,32 +77,36 @@ void SpriteHandle_RecomputeCull(int sprite);
 
 #include "game/types/SpriteBox.h"
 
-static inline clTimerDisp *ItemMsg_Get() {
-    return g_flowCardFader ? g_flowCardFader : (g_flowCardFader = new clTimerDisp);
-}
+#include "game/singleton/TimerDisp.h"
 
-static inline clRankLog *GetRankLog() {
-    return g_rankLog == 0 ? (clRankLog *)0 : g_rankLog;
-}
+#include "game/singleton/RankLog.h"
 
 static inline void SetPcbMode(int mode) {
-    clButtonLamp *m = PcbLink_GetInstance();
+    clButtonLamp *m = clButtonLamp_GetInstance();
     m->mode[0] = mode;
 }
 
 static inline void SetPcbSub(int sub) {
-    clButtonLamp *m = PcbLink_GetInstance();
+    clButtonLamp *m = clButtonLamp_GetInstance();
     m->mode[1] = sub;
 }
 
 static inline void SetInput(unsigned char en) {
-    InputState *in = GetInput();
+    InputState *in = MenuInput_Get();
     in->enabled = en;
     in->held = 0;
     in->edge = 0;
 }
 
 struct NetJoinPopup {
+    /* state: the join prompt's steps */
+    enum State {
+        STATE_OPEN = 0,
+        STATE_CHOOSE = 1,       /* the ChoicePanel; ok is its answer */
+        STATE_CLOSE_PANEL = 2,
+        STATE_CLOSE = 3,
+        STATE_DONE = 4
+    };
     int state;
     int timer;
     bool ok;
@@ -120,6 +122,14 @@ struct NetJoinPopup {
 #include "game/types/clSceneInterface.h"
 
 struct clCSSceneNextRaceBT : clSceneInterface {
+    /* state: Update's steps between two battles */
+    enum State {
+        STATE_INTRO = 0,
+        STATE_WAIT = 1,         /* until the host confirms the next battle */
+        STATE_JOIN_POPUP = 2,   /* NetJoinPopup asks this cabinet to join */
+        STATE_DECIDED = 3,
+        STATE_DONE = 4
+    };
     int state;
     float time;
     int x10;

@@ -1,6 +1,7 @@
 /* --- owned .data 0x804220C8..0x80422188 (tools/own_data.py) --- */
 char g_bananaTrainJointNames[3][64] = { 105, 116, 101, 109, 95, 98, 97, 110, 97, 110, 97, 95, 121, 117, 114, 97, 51, 95, 106, 111, 105, 110, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 105, 116, 101, 109, 95, 98, 97, 110, 97, 110, 97, 95, 121, 117, 114, 97, 50, 95, 106, 111, 105, 110, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 105, 116, 101, 109, 95, 98, 97, 110, 97, 110, 97, 95, 121, 117, 114, 97, 49, 95, 106, 111, 105, 110, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 #include "game/voice/RaceVoice.h"
+#include "game/ItemSpriteInline.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/GabyouTripleWork.h"
 #include "game/types/ItemWorkCommon.h"
@@ -13,29 +14,22 @@ typedef float Mtx44[4][4];
 
 #include "game/MathLib.h"
 struct ItemObject;
-extern void Item_DecayVelocityScalar(struct ItemObject *, float k);
-extern int ItemCollision_Check(struct ItemObject *self);
-extern int Item_AdvanceFallingDrop(struct ItemObject *self, float f, void *a, float *out);
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_BEND_BY_VALUE
+#endif
+#include "game/Item.h"
 struct KartDriver;
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *kart);
 #include "game/ItemAlias.h"
 struct Vec;
-extern void ItemHit_Dispatch(ItemObject *self, int kind, struct Vec *pos, struct KartDriver *kart);
-extern ItemObject *ItemObject_AllocFromPool(void *update);
+#include "game/ItemObjectManager.h"
 #include "game/Mtx_TransposeToMtx44.h"
-extern unsigned int CourseInteractMover_Update[];
-extern unsigned int KartAttachedSpin_Update[];
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float a, float b, float c, ItemObject *self, int flag);
-#ifdef __MWERKS__
-extern void Item_BendVelocityByGroundProbe(struct Vec *vel, Vec pos, float yaw, float a, float b);
-#else
+#include "game/ItemStateInline.h"
+#include "game/DrawEffectSpriteFx.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_BendVelocityByGroundProbe(struct Vec *, Vec *, float, float, float);
-static inline void Item_BendVelocityByGroundProbe_ByValue(struct Vec *vel, Vec pos, float yaw, float a, float b) { Item_BendVelocityByGroundProbe(vel, &pos, yaw, a, b); }
+static inline void Item_BendVelocityByGroundProbe_ByValue(struct Vec *vel, Vec pos, float yaw, float speed, float pitch) { Item_BendVelocityByGroundProbe(vel, &pos, yaw, speed, pitch); }
 #define Item_BendVelocityByGroundProbe Item_BendVelocityByGroundProbe_ByValue
 #endif
-extern ItemObject *ItemObject_SpawnWithAlias(int kind, int alias);
-extern void SpriteSlot_Container_Free(struct ItemObject *self);
 
 #define ITEM(sub, i) ((sub)->items[i])
 #define WORK(o) ((ItemWorkCommon *)(o)->work)
@@ -64,7 +58,7 @@ void Item_BananaTrain_Thrown(ItemObject *self, GabyouTripleWork *sub)
             if (ITEM(sub, i) != 0) {
                 ItemTracker_AcquireLock(ITEM(sub, i));
                 ItemTracker_SetTrackPhase(ITEM(sub, i), 1);
-                ITEM(sub, i)->hitState = 1;
+                ITEM(sub, i)->hitState = ITEMHIT_ACTIVE;
                 ITEM(sub, i)->sprite.castShadow = 1;
                 WORK(ITEM(sub, i))->timers[0] = 0;
             }
@@ -76,11 +70,7 @@ void Item_BananaTrain_Thrown(ItemObject *self, GabyouTripleWork *sub)
         break;
     }
 
-    if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, sub->driver);
 
     for (i = 0; i < 3; i++) {
         if (ITEM(sub, i) == 0) {
@@ -89,11 +79,11 @@ void Item_BananaTrain_Thrown(ItemObject *self, GabyouTripleWork *sub)
         ITEM(sub, i)->sprite.animated = self->sprite.animated;
         hit = ItemCollision_Check(ITEM(sub, i));
         switch (hit) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
                         ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (hit == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (hit == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
             }
             sub->hitKart = ItemTracker_GetTargetKart(ITEM(sub, i));
@@ -108,19 +98,19 @@ void Item_BananaTrain_Thrown(ItemObject *self, GabyouTripleWork *sub)
                         WORK(n)->target = sub->hitKart;
                     }
                     ItemTracker_ReleaseLock(ITEM(sub, j));
-                    ITEM(sub, j)->hitState = 0;
+                    ITEM(sub, j)->hitState = ITEMHIT_OFF;
                     ITEM(sub, j)->sprite.animated = 0;
                 }
             }
             ItemEffectBus_OrMask(sub->driver->itemBus, 0x0400000000000000ULL);
             self->state = ITEM_STATE_DONE;
             return;
-        case 3:
-            RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
             ItemTracker_SetTrackPhase(ITEM(sub, i), 0);
             WORK(ITEM(sub, i))->timers[0] = 5;
             break;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(ITEM(sub, i), 1);
             break;
         }
@@ -132,10 +122,10 @@ void Item_BananaTrain_Thrown(ItemObject *self, GabyouTripleWork *sub)
             WORK(ITEM(sub, i))->timers[0]--;
         }
 
-        if ((signed char)ITEM(sub, i)->hitState == 2) {
+        if ((signed char)ITEM(sub, i)->hitState == ITEMHIT_HIT) {
             for (j = 0; j < 3; j++) {
                 if (ITEM(sub, j) != 0) {
-                    if ((signed char)ITEM(sub, i)->hitSource == 1) {
+                    if ((signed char)ITEM(sub, i)->hitSource == ITEMHIT_SRC_ITEM) {
                         n = ItemObject_AllocFromPool(KartAttachedSpin_Update);
                         if (n != 0) {
                             Vec3_Copy(&n->position, &ITEM(sub, j)->position);
@@ -152,7 +142,7 @@ void Item_BananaTrain_Thrown(ItemObject *self, GabyouTripleWork *sub)
                         }
                     }
                     ItemTracker_ReleaseLock(ITEM(sub, j));
-                    ITEM(sub, j)->hitState = 0;
+                    ITEM(sub, j)->hitState = ITEMHIT_OFF;
                     ITEM(sub, j)->sprite.animated = 0;
                 }
             }
@@ -222,7 +212,7 @@ void Item_BananaTrain_Thrown(ItemObject *self, GabyouTripleWork *sub)
                     }
                 }
                 ItemTracker_ReleaseLock(ITEM(sub, j));
-                ITEM(sub, j)->hitState = 0;
+                ITEM(sub, j)->hitState = ITEMHIT_OFF;
                 ITEM(sub, j)->sprite.animated = 0;
             }
         }
@@ -236,7 +226,7 @@ void Item_BananaTrain_Held(ItemObject *self, GabyouTripleWork *sub)
     int i;
 
     switch (self->subStep) {
-    case 0:
+    case ITEM_STEP_SETUP:
         self->sprite.alpha = 0.0f;
         for (i = 0; i < 3; i++) {
             if (ITEM(sub, i) != 0) {
@@ -247,16 +237,12 @@ void Item_BananaTrain_Held(ItemObject *self, GabyouTripleWork *sub)
             }
         }
         self->subStep++;
-    case 1:
+    case ITEM_STEP_RUN:
         GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.9670591f, 1.0f, self, 1);
         self->sprite.animated = 1;
         SpriteSlot_TickAnim(&self->sprite);
         self->sprite.animated = 0;
-        if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-            self->sprite.animated = 0;
-        } else {
-            self->sprite.animated = 1;
-        }
+        Item_HideDuringCoinJump(self, sub->driver);
         for (i = 0; i < 3; i++) {
             if (ITEM(sub, i) != 0) {
                 JointByName_GetLocalMatrix4x3((float (*)[4])ITEM(sub, i)->sprite.matrix, &self->sprite, g_bananaTrainJointNames[i]);
@@ -281,13 +267,11 @@ void Item_BananaTrain_Held(ItemObject *self, GabyouTripleWork *sub)
                                                    self->rotation.y, 5.0f, -0.5235987f);
                 }
             }
-            self->step++;
-            self->subStep = 0;
+            Item_NextStep(self);
             break;
         case 2:
             sub->launch = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_SetState(self, ITEM_STATE_DONE);
             break;
         }
         break;
@@ -315,18 +299,17 @@ void Item_Tick_BananaTrain(ItemObject *self)
                 SpriteSlot_InitNonLoop(&ITEM(sub, i)->sprite, 0x96);
                 ITEM(sub, i)->sprite.flags = 4;
                 ITEM(sub, i)->hitPriority = 3;
-                ITEM(sub, i)->hitState = 0;
+                ITEM(sub, i)->hitState = ITEMHIT_OFF;
             }
         }
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             Item_BananaTrain_Held(self, sub);
             break;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_BananaTrain_Thrown(self, sub);
             break;
         }

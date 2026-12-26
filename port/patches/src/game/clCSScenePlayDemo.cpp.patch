@@ -4,8 +4,8 @@
 +#include "game/types/port_hooks.h"
  #define CLSCENEINTERFACE_WEAK_TABLE
  #include "game/types/KartModelFiles.h"
- #include "game/types/WeatherSystem.h"
-@@ -374,6 +375,7 @@ DemoRace::DemoRace(void *desc, int record) {
+ #include "game/DrawManagerFrame.h"
+@@ -375,6 +376,7 @@ DemoRace::DemoRace(int demo, int record) {
                      DVDLoad_WaitIfSamePage(file.start);
                      int count = DVDReadPrio(&file, buffer, size, 0, 2);
                      DVDLoad_RecordOpStart(end);

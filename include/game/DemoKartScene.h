@@ -61,52 +61,41 @@ struct DemoBase : DemoRoot {
     virtual void _keyB();
 };
 
-struct DrawMan {
-    virtual ~DrawMan();
-};
+#include "game/types/clDrawManager.h"
+#include "game/singleton/DrawManager.h"
 
 #include "game/types/InputPlayer.h"
 
 extern "C" {
-extern DrawMan *g_drawManager;
 extern class clShadow *g_raceCamera;
 void __assert(char *file, int line, char *expr);
 struct InputManager;
 struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
-void PSMTXIdentity(Mtx m);
-void PSMTXScale(Mtx m, float x, float y, float z);
-void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
-void PSVECCrossProduct(const Vec *a, const Vec *b, Vec *axb);
-void Vec3_Subtract(const Vec *a, const Vec *b, Vec *out);
-float Vec3_Magnitude(const Vec *v);
-void Vec3_Normalize(const Vec *v, Vec *out);
+#include "game/types/mtx_fns.h"
 double asin(double x);
 #include "sysdolphin/baselib/jobj.h"
 void HSD_StateInvalidate(int state);
 void SetResourceLoadingFlag(unsigned char on);
-DrawMan *DrawManager_GetOrCreate(void);
+clDrawManager *DrawManager_GetOrCreate(void);
 void DMAChannelManager_Init(void);
 void SoundChannels_ClearAll(void);
 #include "game/ItemObjectManager.h"
 void CourseObjectManager_Init(void);
-unsigned char clNormal3D_SetAnimLoop(clNormal3D *n, float x, struct clNormal3D *a, float y, float z, float w);
-void clNormal3D_Exec(clNormal3D *n);
-void Object_RenderJObjTree(clNormal3D *n, int mask);
+int clNormal3D_SetAnimLoop(struct clNormal3D *self, float frame, struct clNormal3D *source, float speed, float loopFrame, float endFrame);
+int clNormal3D_Exec(struct clNormal3D *self);
+int Object_RenderJObjTree(struct clNormal3D *self, int mode);
 void Object_DriveAnimMatrix(clNormal3D *n);
-void Object_DtorWithGXSync(clNormal3D *n, int del);
+void Object_DtorWithGXSync(void *n, int del);
 HSD_JObj *ResolveJointByName(clNormal3D *n, const char *name);
-struct clRom;
-int SceneDrawList_RegisterArchive(struct clRom *archive, int layer);
-void SceneDrawList_Reset(void);
-void TransparentDraw_RemoveByOwner(int handle);
-void TransparentDraw_SortAndDispatch(void);
+#include "game/SceneDrawList.h"
+#include "game/TransparentDraw.h"
 #include "game/BootDispatcher.h"
-void clDrawMan_Buckets_Reset(DrawMan *dm);
-void clDrawMan_EndFrame_NoOp(DrawMan *dm);
-void clDrawMan_Buckets_Dispatch(DrawMan *dm);
-void KartDriver_RenderTimed(KartDriver *driver, int a, int b);
-void RenderObj_ItemStateMachine_Timed(KartDriver *driver, int a, float b, float c);
+void clDrawMan_Buckets_Reset(clDrawManager *dm);
+void clDrawMan_EndFrame_NoOp(clDrawManager *dm);
+void clDrawMan_Buckets_Dispatch(clDrawManager *dm);
+void KartDriver_RenderTimed(KartDriver *driver, int mode, int context);
+int RenderObj_ItemStateMachine_Timed(KartDriver *driver, int a, float b, float c);
 void TornadoEffect_Tick(TornadoEffect *t, int disp);
 void VisualEffectHolder_Dtor(TornadoEffect *t, int del);
 void DrawEffect_TickAndCull(void);
@@ -123,10 +112,6 @@ void ClRomTable_PurgeAll(void);
 void clRom_PurgeAll(void);
 }
 
-static inline DrawMan *GetDrawMan() {
-    return g_drawManager == 0 ? (DrawMan *)0 : g_drawManager;
-}
-
 static inline float DemoClamp(float v, float lo, float hi) {
     if (v < lo) {
         return lo;
@@ -135,6 +120,69 @@ static inline float DemoClamp(float v, float lo, float hi) {
         return hi;
     }
     return v;
+}
+
+/* The managers a demo scene starts from: no resource loading in
+ * progress, the draw manager, the DMA and sound channels, and empty item
+ * and course object managers. */
+static inline void DemoScene_InitManagers(void)
+{
+    SetResourceLoadingFlag(0);
+    DrawManager_GetOrCreate();
+    DMAChannelManager_Init();
+    SoundChannels_ClearAll();
+    ItemObjectManager_Init();
+    CourseObjectManager_Init();
+}
+
+/* What a demo scene's destructor gives back at the end: the item
+ * objects, VFX slots, ROM tables, draw list and draw manager, then any
+ * ROM resources still held. */
+static inline void DemoScene_ReleaseManagers(void)
+{
+    ItemObjectManager_Reset();
+    VfxSlotMgr_Shutdown();
+    ClRomTable_PurgeAll();
+    SceneDrawList_Reset();
+    delete g_drawManager;
+    g_drawManager = 0;
+    SetResourceLoadingFlag(0);
+    clRom_PurgeAll();
+}
+
+/* The start of a demo scene's frame: draw buckets cleared, the
+ * transparent list sorted and drawn, the camera's debug lines flushed and
+ * the course fog set. The camera goes by address: the scenes read the
+ * member after the two calls. */
+static inline void DemoScene_BeginDraw(clACamera **scene)
+{
+    clDrawMan_Buckets_Reset(DrawManager_Get());
+    TransparentDraw_SortAndDispatch();
+    (*scene)->DebugFlush();
+    SceneFog_Apply();
+}
+
+/* The end of a demo scene's constructor: no race camera, the Lakitu
+ * start not played, the camera made the course scene, the course model
+ * put on draw layer 4 (its handle in *drawHandle) and resource loading on.
+ * The members go by address: the constructors read them after the calls. */
+static inline void DemoScene_FinishSetup(clACamera **scene, clNormal3D **normal, int *drawHandle)
+{
+    g_raceCamera = 0;
+    g_lakituStartAnimDone = 0;
+    SetCourseScene3D(*scene);
+    *drawHandle = SceneDrawList_RegisterArchive((*normal)->archive, 4);
+    SetResourceLoadingFlag(1);
+}
+
+/* Jump the camera animation to frame `t`, unless the camera or `t` is
+ * before the start; the next Tick then shows that frame as is. */
+static inline void DemoScene_SeekCamera(clACamera *s, float t)
+{
+    if (!(s->frame < 0.0f) && !(t < 0.0f)) {
+        s->restart = 1;
+        s->frame = t;
+    }
 }
 
 #endif

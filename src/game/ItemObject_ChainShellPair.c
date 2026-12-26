@@ -1,4 +1,8 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemOrbitInline.h"
+#include "game/ItemSpriteAnim.h"
+#include "game/ItemMotionInline.h"
 #include "game/JointByName.h"
 #include "game/ItemObjectManager.h"
 #include "game/Item.h"
@@ -12,6 +16,7 @@
 #include "game/types/ChainScaleKey.h"
 #include "game/ItemTracker.h"
 #include "game/clGame.h"
+#include "game/ItemFinish.h"
 
 /* ItemObject_ChainShell_BoundOrbit_Sub (0x800E5380): per-frame motion of a
  * chain shell bound to a kart. State 0 picks a hit rebound or captures the
@@ -21,17 +26,17 @@
 
 
 struct SpriteSlot;
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float f);
-extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float s);
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
 
 static void ChainShell_OrbitBack(ItemObject *self, ChainShellWork *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+        Item_StopNoShadow(self);
+        Item_StartSpriteAnim(self, 3);
         Vec3_Subtract_DestFirst(&sub->u34.anchor, &self->position, &self->hitBy->position);
         sub->timers[0] = 30;
         self->step++;
@@ -40,9 +45,7 @@ static void ChainShell_OrbitBack(ItemObject *self, ChainShellWork *sub)
     }
     Item_DecayVelocityScalar(self, 1.0f);
     if (Item_OrbitAnchorKart(self, &sub->u34.anchor, sub->timers[0], 0.5235987f, 0.26179934f) != 0) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -50,10 +53,8 @@ static void ChainShell_TetherToKart(ItemObject *self, ChainShellWork *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+        Item_StopNoShadow(self);
+        Item_StartSpriteAnim(self, 3);
         sub->groundY = 0.0f;
         sub->u18.tetherScale = self->scale;
         self->step++;
@@ -61,9 +62,7 @@ static void ChainShell_TetherToKart(ItemObject *self, ChainShellWork *sub)
         break;
     }
     if (Item_AdvanceTetherToJoint13(sub->u18.tetherScale, 0.087266445f, 0.087266445f, self, &sub->groundY) != 0) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -80,7 +79,7 @@ void ItemObject_ChainShell_BoundOrbit_Sub(ItemObject *self, ChainShellWork *w)
             self->subStep = 0;
         } else {
             Vec3_Copy(&w->u34.vel, &self->velocity);
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+            Item_Stop(self);
             Vec3_Subtract_DestFirst(&w->offset, &self->position, &kartPos);
             self->step = 2;
             self->subStep = 0;
@@ -112,9 +111,7 @@ void ItemObject_ChainShell_BoundOrbit_Sub(ItemObject *self, ChainShellWork *w)
         if (w->timers[0] == 0) {
             self->sprite.alpha -= 0.05f;
             if (self->sprite.alpha < 0.0f) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Finish(self);
                 return;
             }
         }
@@ -138,26 +135,19 @@ void ItemObject_ChainShell_BoundOrbit_Sub(ItemObject *self, ChainShellWork *w)
  * smoke ring). Hits steal or knock the target per the ItemCollision result,
  * walls bounce it, and a planted shell ends when its hit entry expires. */
 
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float f);
-extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float s);
 #include "game/ItemHitRegistry.h"
-extern void Effect_SmokeRing3_Update(struct DrawEffect *);
+#include "game/DrawEffectSmokeFx.h"
 #include "game/ItemAlias.h"
 #include "game/types/DrawEffect.h"
-static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
-#define Item_BounceOffWall Item_BounceOffWall_ByValue
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch);
-static inline void SoundMgr_PlaySE_Positional_ByValue(int se, Vec pos, int ch) { SoundMgr_PlaySE_Positional(se, &pos, ch); }
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByValue
-extern void DrawEffect_ItemHitBurst_Spawn(Vec *pos, Vec *vel, int kind);
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
+#include "game/byvalue/Item_BounceOffWall.h"
+#include "game/SoundMgr_SE.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
+extern void DrawEffect_ItemHitBurst_Spawn(Vec *pos, Vec *vel, signed char strength); /* with DrawEffectCallbacks.h in place of this copy the unit does not build the same */
 static inline void DrawEffect_ItemHitBurst_Spawn_ByValue(Vec pos, Vec vel, int kind) { DrawEffect_ItemHitBurst_Spawn(&pos, &vel, kind); }
 #define DrawEffect_ItemHitBurst_Spawn DrawEffect_ItemHitBurst_Spawn_ByValue
 
@@ -169,39 +159,24 @@ void ItemObject_ChainShell_GrabAndArc_Sub(ItemObject *self, ChainShellWork *sub)
     int res;
 
     switch (self->step) {
-    case 0:
-        self->step++;
-        self->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+            Item_StartSpriteAnim(self, 0);
+            Item_BeginFadeIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(0.0f, -0.5235987f, 0.7f, self, 1);
-            if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
-                self->sprite.animated = 1;
-                sub->launch = 0;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(5.0f, 0.0f, self, &sub->u34.anchor);
-                self->step++;
-                self->subStep = 0;
+                Item_Throw(self, &sub->launch, 5.0f, 0.0f, &sub->u34.anchor);
                 break;
             case 2:
-                sub->launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Discard(self, &sub->launch);
                 break;
             default:
                 Mtx44_GetTranslation_RowMajor(&sub->u34.anchor, KartDriver_GetJointByIdx(sub->driver, 12));
@@ -210,11 +185,8 @@ void ItemObject_ChainShell_GrabAndArc_Sub(ItemObject *self, ChainShellWork *sub)
         break;
     case 2:
         switch (self->subStep) {
-        case 0:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+        case ITEM_STEP_SETUP:
+            Item_HitOnWithShadow(self);
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
             SpriteSlot_SetScale(&self->sprite, 2.0f);
             ItemObject_GetGroundTypeAt(self->position, &sub->u18.height, 0);
@@ -224,18 +196,16 @@ void ItemObject_ChainShell_GrabAndArc_Sub(ItemObject *self, ChainShellWork *sub)
             sub->phase = 0;
             self->subStep++;
             self->mode = 0;
-        case 1:
+        case ITEM_STEP_RUN:
             switch (self->sprite.anim) {
             case 1:
-                if (self->sprite.state == 1) {
-                    SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-                    SpriteSlot_SetScale(&self->sprite, 1.0f);
+                if (self->sprite.state == SPRITE_ANIM_DONE) {
+                    Item_StartSpriteAnim(self, 2);
                 }
                 break;
             case 2:
-                if (self->sprite.state == 1) {
-                    SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
-                    SpriteSlot_SetScale(&self->sprite, 1.0f);
+                if (self->sprite.state == SPRITE_ANIM_DONE) {
+                    Item_StartSpriteAnim(self, 3);
                     sub->phase = 1;
                 }
                 break;
@@ -268,15 +238,14 @@ void ItemObject_ChainShell_GrabAndArc_Sub(ItemObject *self, ChainShellWork *sub)
                 sub->timers[0] = 900;
                 sub->phase = 3;
                 ItemHitRegistry_AddEntry(self);
-                sub->smoke = (void *)DrawEffect_SpawnDirect(Effect_SmokeRing3_Update);
+                sub->smoke = DrawEffect_SpawnDirect(Effect_SmokeRing3_Update);
                 if (sub->smoke != 0) {
-                    Vec3_Copy((Vec *)(sub->smoke + 0x8C), &self->position);
+                    Vec3_Copy(&sub->smoke->pos, &self->position);
                 }
                 self->mode++;
             case 1:
-                if (self->sprite.state == 1) {
-                    SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 5, 0.0f);
-                    SpriteSlot_SetScale(&self->sprite, 1.0f);
+                if (self->sprite.state == SPRITE_ANIM_DONE) {
+                    Item_StartSpriteAnim(self, 5);
                 }
                 break;
             }
@@ -286,30 +255,26 @@ void ItemObject_ChainShell_GrabAndArc_Sub(ItemObject *self, ChainShellWork *sub)
         Item_DecayVelocityScalar(self, 1.0f);
         res = ItemCollision_Check(self);
         switch (res) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (res == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (res == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
             }
-        case 3:
-            if (res == 3) {
-                RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            if (res == ITEMCOLL_DEFLECTED) {
+                RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
             }
-            if ((sub->phase == 0 || sub->phase == 1) && res == 3) {
+            if ((sub->phase == 0 || sub->phase == 1) && res == ITEMCOLL_DEFLECTED) {
                 sub->approach = 0;
                 Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
-                self->rotation.y = Vec3_ToYaw(&self->velocity);
-                ItemTracker_SetTrackPhase(self, 0);
-                sub->timers[1] = 5;
+                Item_FlyFreeFor(self, &sub->timers[1], 5);
                 break;
             }
-            sub->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+            Item_HitOffKeepTarget(self, &sub->target);
             SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
             if (sub->smoke != 0) {
-                ((DrawEffect *)sub->smoke)->finished = 1;
+                sub->smoke->finished = 1;
             }
             sub->smoke = 0;
             if (sub->phase == 0 || sub->phase == 1) {
@@ -317,55 +282,40 @@ void ItemObject_ChainShell_GrabAndArc_Sub(ItemObject *self, ChainShellWork *sub)
             } else {
                 sub->rebound = 0;
             }
-            if (res == 1) {
+            if (res == ITEMCOLL_HIT) {
                 sub->phase = 1;
             } else {
                 sub->phase = 0;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 0;
+            Item_React(self, 0);
             return;
-        case 4:
-            RaceVoice_OnItemResult4(sub->driver, ItemTracker_GetTargetKart(self));
-            sub->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+        case ITEMCOLL_HELD:
+            Item_ReportHitKeepTarget(self, &sub->driver, &sub->target);
             if (sub->smoke != 0) {
-                ((DrawEffect *)sub->smoke)->finished = 1;
+                sub->smoke->finished = 1;
             }
             sub->smoke = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 3;
+            Item_React(self, 3);
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (sub->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((int)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+        if ((int)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
             if (sub->smoke != 0) {
-                ((DrawEffect *)sub->smoke)->finished = 1;
+                sub->smoke->finished = 1;
             }
             sub->smoke = 0;
-            if ((int)self->hitSource == 1) {
+            if ((int)self->hitSource == ITEMHIT_SRC_ITEM) {
                 SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
-                Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
-                self->velocity.y = 2.0f;
-                self->velocity.x *= 0.2f;
-                self->velocity.z *= 0.2f;
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+                Item_KnockUp(self, 0.2f);
+                Item_React(self, 4);
             } else {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 6;
+                Item_React(self, 6);
             }
             return;
         }
@@ -389,7 +339,7 @@ void ItemObject_ChainShell_GrabAndArc_Sub(ItemObject *self, ChainShellWork *sub)
                     self->velocity.y *= -0.3f;
                     self->velocity.z *= 0.8f;
                     if (Vec3_Magnitude_Wrapper(&self->velocity) < 1.0f) {
-                        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+                        Item_Stop(self);
                         self->subStep = 3;
                         self->mode = 0;
                         return;
@@ -397,24 +347,18 @@ void ItemObject_ChainShell_GrabAndArc_Sub(ItemObject *self, ChainShellWork *sub)
                 }
             }
             if (res == 0 && sub->phase != 0) {
-                ItemTracker_ReleaseLock(self);
-                self->hitState = 0;
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 9;
+                Item_HitOffAndReact(self, 9);
                 return;
             }
         }
         if (sub->phase == 3) {
             if (ItemHitRegistry_RemoveEntry(self, sub->timers[0], 0)) {
-                ItemTracker_ReleaseLock(self);
-                self->hitState = 0;
+                Item_HitOff(self);
                 if (sub->smoke != 0) {
-                    ((DrawEffect *)sub->smoke)->finished = 1;
+                    sub->smoke->finished = 1;
                 }
                 sub->smoke = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_SetState(self, ITEM_STATE_DONE);
                 self->mode = 5;
             }
         }
@@ -435,16 +379,11 @@ ChainScaleKey g_chainShellScaleKeys[2] = {
     { { 0.0f, 10.0f, 14.0f, 24.0f }, { 0.85f, 0.43f, 1.3f, 1.0f } },
     { { 0.0f, 12.0f, 18.0f, 28.0f }, { 0.85f, 0.4f, 1.25f, 1.0f } },
 };
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
-#ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
-extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
 extern void ItemObject_ChainShell_GrabAndArc_Sub(ItemObject *self, ChainShellWork *sub);
 extern void ItemObject_ChainShell_BoundOrbit_Sub(ItemObject *self, ChainShellWork *sub);
 
@@ -467,9 +406,7 @@ static inline void ChainShell_FallAndFade(ItemObject *self, ChainShellWork *sub)
     if (sub->timers[0] == 0) {
         self->sprite.alpha -= 0.05f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
     }
@@ -519,31 +456,28 @@ void ItemObject_Tick_Kind2d_ChainShellPair(ItemObject *self)
                 sub->children[i]->sprite.animated = 0;
             }
         }
-        self->hitPriority = 3;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 3);
     case ITEM_STATE_ACTIVE:
         ItemObject_ChainShell_GrabAndArc_Sub(self, sub);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             ItemObject_ChainShell_BoundOrbit_Sub(self, sub);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             ChainShell_TetherToKart(self, sub);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             ChainShell_FallAndFade(self, sub);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             ChainShell_OrbitBack(self, sub);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             ChainShell_FallAndFade(self, sub);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             ChainShell_FallAndFade(self, sub);
             break;
         }
@@ -553,12 +487,11 @@ void ItemObject_Tick_Kind2d_ChainShellPair(ItemObject *self)
             SpriteSlot_Container_Free(sub->children[i]);
             sub->children[i] = 0;
         }
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
 
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     SpriteSlot_SetTransform(&self->sprite, self->position, self->rotation, self->scale);
     SpriteSlot_TickAnim(&self->sprite);
     JointByName_GetMatrix4x4Transposed(m, &self->sprite, sChainJointName);
@@ -602,9 +535,6 @@ void ItemObject_Tick_Kind2d_ChainShellPair(ItemObject *self)
             }
         }
     }
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    ItemObject_TickTimers(sub->timers);
 }
 

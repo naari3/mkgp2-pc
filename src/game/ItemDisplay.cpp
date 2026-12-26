@@ -21,34 +21,34 @@ static inline void Sprite_SetPos(Sprite *sprite, float x, float y) {
 }
 
 void ItemDisplay::Stop() {
-    state = 0;
+    state = STATE_IDLE;
     pendingItemId = -1;
     if (sprite != 0) {
-        SpriteAnim_Release(sprite);
+        sprite->Release();
     }
 }
 
 void ItemDisplay::Hide() {
-    if (state == 3 || state == 0) {
+    if (state == STATE_CLOSE || state == STATE_IDLE) {
         return;
     }
-    state = 3;
-    Sprite_SetupAnim(sprite, 0xC7, 1, 0);
+    state = STATE_CLOSE;
+    sprite->SetupAnim(0xC7, 1, 0);
     Sprite_SetAnimParam(sprite, 0x1AD4, currentItemId);
 }
 
 void ItemDisplay::Start(int item) {
-    if (state != 0) {
+    if (state != STATE_IDLE) {
         pendingItemId = item;
         return;
     }
-    state = 1;
+    state = STATE_OPEN;
     if (sprite == 0) {
         sprite = new Sprite(0xC8, 0, 0);
         Sprite_SetAnimParam(sprite, 0x1AD4, item);
-        SpriteAnim_Preload(sprite);
+        sprite->Preload();
     } else {
-        Sprite_SetupAnim(sprite, 0xC8, 1, 0);
+        sprite->SetupAnim(0xC8, 1, 0);
         Sprite_SetAnimParam(sprite, 0x1AD4, item);
     }
     currentItemId = item;
@@ -59,40 +59,40 @@ void ItemDisplay::Start(int item) {
 
 void ItemDisplay::Draw() {
     if (sprite != 0) {
-        SpriteAnim_Draw(sprite);
+        sprite->Draw();
     }
 }
 
 void ItemDisplay::Update() {
     switch (state) {
-    case 0:
+    case STATE_IDLE:
         break;
-    case 1:
-        if (!SpriteAnim_IsPlaying(sprite)) {
-            Sprite_SetupAnim(sprite, 0x1DD, 1, 0);
+    case STATE_OPEN:
+        if (!sprite->IsPlaying()) {
+            sprite->SetupAnim(0x1DD, 1, 0);
             Sprite_SetAnimParam(sprite, 0x1AD4, currentItemId);
-            state = 2;
+            state = STATE_SHOWN;
         }
         break;
-    case 2:
+    case STATE_SHOWN:
         if (pendingItemId >= 0) {
             Hide();
         }
         break;
-    case 3:
-        if (!SpriteAnim_IsPlaying(sprite)) {
-            state = 0;
+    case STATE_CLOSE:
+        if (!sprite->IsPlaying()) {
+            state = STATE_IDLE;
             int item = pendingItemId;
             if (item >= 0) {
                 Start(item);
             } else {
-                SpriteAnim_Release(sprite);
+                sprite->Release();
             }
         }
         break;
     }
     if (sprite != 0) {
-        Sprite_AdvanceAnim(sprite, 0.0165f);
+        sprite->AdvanceAnim(0.0165f);
     }
 }
 
@@ -117,7 +117,7 @@ extern "C" ItemDisplay *ItemDisplay_GetOrCreate(void) {
         self = (ItemDisplay *)Alloc(0x14);
         if (self != 0) {
             self->sprite = 0;
-            self->state = 0;
+            self->state = ItemDisplay::STATE_IDLE;
             self->styleId = 4;
             self->currentItemId = 0;
             self->pendingItemId = -1;

@@ -19,25 +19,23 @@
 
 #include "game/types/SyncSlot.h"
 
-#include "game/types/InputImpl.h"
+#include "game/types/InputState.h"
 
+#include "game/clMnLabel.h"
 extern "C" {
-extern PlayerData g_playerData;
 #include "game/clGame.h"
 extern int g_cardMode;
 void card_force_backup_now(void);
 unsigned char PlayerData_AllCupsCleared3rd(PlayerData *pd, int ccClass);
 void clMnSetting_SetCup(clMnSetting *mgr, int cup);
-int clMnLabel_Select(int sel);
-void clMnLabelManager_Update(void);
 void clMnLabelManager_Free(void);
-void clMnLabelManager_Load(int arg);
+void clMnLabelManager_Load(int layer);
 int clMnLabel_Add(int cur);
-clMnTaskInterface *clMnBackTask_Create(int arg);
+clMnTaskInterface *clMnBackTask_Create(int id);
 void clMnTaskManager_Kill(FlowSceneList *list, int id);
 #include "game/clMnSetting.h"
 clSceneInterface *clMnCard_Create(void);
-clSceneInterface *clEzNamCam2_Create(int chara, int arg);
+clSceneInterface *clEzNamCam2_Create(int chara, int mode);
 clSceneInterface *clCSSceneCardBrowse_Create(void);
 #include "game/SpriteHandle.h"
 #include "game/BootDispatcher.h"
@@ -76,45 +74,50 @@ struct clMnSystem01Single : clSceneInterface {
     virtual void Update();
     virtual void Draw();
     void OnTaskDone(int st);
-    void Factory() {
-        int chara;
-        int mode;
-        int id = state;
-        if (task == 0) {
-            mode = clMnSetting_GetInstance()->mode;
-            chara = clMnSetting_GetInstance()->chara;
-            switch (id) {
-            case 0:
-            case 2:
-            case 3:
-            case 4:
-            case 6:
-            case 12:
-                break;
-            case 1:
-                task = clMnCard_Create();
-                break;
-            case 5:
-                clMnLabel_Select(0xF);
-                task = clCSSceneCardBrowse_Create();
-                break;
-            case 7:
-                if (fade->Value() == 0xFF) {
-                    fade->Set(0, 0, 1);
-                    task = clEzNamCam2_Create(chara, 0);
-                }
-                break;
-            case 11:
-                if (PlayerData_AllCupsCleared3rd(&g_playerData, g_ccClass) == 1) {
-                    SetCC(true);
-                } else {
-                    SetCC(false);
-                }
-                break;
-            default:
-                task = 0;
-                break;
+    /* The mode is known already: go on to the class and cup menus. */
+    void KeepMode() {
+        state = 0xB;
+        SetMode(g_gameMode);
+    }
+    void SelectFirstState() {
+        if (ServiceEnable_Get() && !ServiceValue_Get()) {
+            state = 1;
+        } else {
+            state = 2;
+        }
+    }
+    void Factory(int id, int mode, int chara) {
+        switch (id) {
+        case 0:
+        case 2:
+        case 3:
+        case 4:
+        case 6:
+        case 12:
+            break;
+        case 1:
+            task = clMnCard_Create();
+            break;
+        case 5:
+            clMnLabel_Select(0xF);
+            task = clCSSceneCardBrowse_Create();
+            break;
+        case 7:
+            if (fade->Value() == 0xFF) {
+                fade->Set(0, 0, 1);
+                task = clEzNamCam2_Create(chara, 0);
             }
+            break;
+        case 11:
+            if (PlayerData_AllCupsCleared3rd(&g_playerData, g_ccClass) == 1) {
+                SetCC(true);
+            } else {
+                SetCC(false);
+            }
+            break;
+        default:
+            task = 0;
+            break;
         }
     }
 };

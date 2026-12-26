@@ -5,12 +5,11 @@
  */
 #include "game/PathFollowerPrivate.h"
 #include "game/GameIds.h"
+#include "game/ThinkBoxCreate.h"
 #include "game/types/AIPairRecord.h"
 
 extern "C" {
-int Path_GetTotalCount(PathCursor *path);
-Waypoint *Path_GetWaypointPtr(PathCursor *path, int idx);
-int Path_GetCurrentIndex(PathCursor *path);
+#include "game/PathCursor.h"
 }
 
 void PathFollower::RequestPath(int value) {
@@ -46,22 +45,20 @@ void PathFollower::SetWaypointIndex(int index) {
 void PathFollower::AdvanceWaypoint() {
     Waypoint_Advance(this->cursor.get());
 }
+#include "game/clEnemyParam.h"
 extern "C" {
-extern int g_gameMode, g_totalLaps;
+#include "game/clGame.h"
+extern int g_totalLaps; /* no unit defines the race timers yet (docs/open_work.md) */
 extern const int g_pathFollowerCooldown;
-extern AIPairRecord g_aiPairRecords[];
-int PathRule_FindNext(int, int);
-int PathRule_GetKind(int);
-int PathRule_GetPath(int);
 }
 
 static inline void ResetFollower(PathFollower *self)
 {
-    void *data = PathData_GetByContext(PathFollower_EnsureGlobalAlloc(), self->path);
+    void *pathData = PathData_GetByContext(PathFollower_EnsureGlobalAlloc(), self->path);
     if (self->cursor.get()) {
-        PathCursor_ResetToPath(self->cursor.get(), data);
+        PathCursor_ResetToPath(self->cursor.get(), pathData);
     } else {
-        self->cursor.reset(new FollowerCursor(data));
+        self->cursor.reset(new FollowerCursor(pathData));
     }
     Vec3 position;
     Mtx44_GetTranslation_RowMajor(&position, KartDriver_GetKartRootMtx(self->driver));
@@ -83,33 +80,33 @@ void PathFollower::Update() {
     }
     AIPairRecord *input = &g_aiPairRecords[this->index];
     switch (this->mode) {
-    case 0:
+    case RULE_BEHIND_PLAYER:
         if (input->rankDifference < 0) {
-            this->mode = -1;
+            this->mode = RULE_NONE;
             this->selection = -1;
         }
         return;
-    case 1:
+    case RULE_AHEAD_OF_PLAYER:
         if (input->rankDifference > 0) {
-            this->mode = -1;
+            this->mode = RULE_NONE;
             this->selection = -1;
         }
         return;
-    case 2:
+    case RULE_FINAL_LAP:
         if (g_totalLaps - this->driver->lap != 0) {
-            this->mode = -1;
+            this->mode = RULE_NONE;
             this->selection = -1;
         }
         return;
-    case 3:
+    case RULE_FIRST_LAP:
         if (g_totalLaps - 1 != g_totalLaps - this->driver->lap) {
-            this->mode = -1;
+            this->mode = RULE_NONE;
             this->selection = -1;
         }
         return;
-    case 4:
+    case RULE_SECOND_TO_LAST_LAP:
         if (g_totalLaps - this->driver->lap != 1) {
-            this->mode = -1;
+            this->mode = RULE_NONE;
             this->selection = -1;
         }
         return;
@@ -117,45 +114,45 @@ void PathFollower::Update() {
     int candidate = PathRule_FindNext(this->selection, -1);
     while (candidate != -1) {
         switch (PathRule_GetKind(candidate)) {
-        case 0:
+        case RULE_BEHIND_PLAYER:
             if (input->rankDifference > 0) {
-                this->mode = 0;
+                this->mode = RULE_BEHIND_PLAYER;
                 this->path = PathRule_GetPath(candidate);
                 ResetFollower(this);
                 this->cooldown = g_pathFollowerCooldown;
                 return;
             }
             break;
-        case 1:
+        case RULE_AHEAD_OF_PLAYER:
             if (input->rankDifference < 0) {
-                this->mode = 1;
+                this->mode = RULE_AHEAD_OF_PLAYER;
                 this->path = PathRule_GetPath(candidate);
                 ResetFollower(this);
                 this->cooldown = g_pathFollowerCooldown;
                 return;
             }
             break;
-        case 2:
+        case RULE_FINAL_LAP:
             if (g_totalLaps - this->driver->lap == 0) {
-                this->mode = 2;
+                this->mode = RULE_FINAL_LAP;
                 this->path = PathRule_GetPath(candidate);
                 ResetFollower(this);
                 this->cooldown = g_pathFollowerCooldown;
                 return;
             }
             break;
-        case 3:
+        case RULE_FIRST_LAP:
             if (g_totalLaps - 1 == g_totalLaps - this->driver->lap) {
-                this->mode = 3;
+                this->mode = RULE_FIRST_LAP;
                 this->path = PathRule_GetPath(candidate);
                 ResetFollower(this);
                 this->cooldown = g_pathFollowerCooldown;
                 return;
             }
             break;
-        case 4:
+        case RULE_SECOND_TO_LAST_LAP:
             if (g_totalLaps - this->driver->lap == 1) {
-                this->mode = 4;
+                this->mode = RULE_SECOND_TO_LAST_LAP;
                 this->path = PathRule_GetPath(candidate);
                 ResetFollower(this);
                 this->cooldown = g_pathFollowerCooldown;
@@ -181,17 +178,17 @@ PathFollower::PathFollower(KartDriver *owner, int id)
     index = id;
     selection = driver->rank;
     path = PathVariant_Select(selection);
-    void *data = PathData_GetByContext(PathFollower_EnsureGlobalAlloc(), path);
+    void *pathData = PathData_GetByContext(PathFollower_EnsureGlobalAlloc(), path);
     if (cursor.get()) {
-        PathCursor_ResetToPath(cursor.get(), data);
+        PathCursor_ResetToPath(cursor.get(), pathData);
     } else {
-        cursor.reset(new FollowerCursor(data));
+        cursor.reset(new FollowerCursor(pathData));
     }
     Vec3 position;
     Mtx44_GetTranslation_RowMajor(&position, KartDriver_GetKartRootMtx(driver));
     FollowerLocate(cursor.get(), &position);
     Waypoint_Advance(cursor.get());
-    mode = -1;
+    mode = RULE_NONE;
     cooldown = 0;
     requested = -1;
 }
@@ -203,10 +200,7 @@ PathFollower::PathFollower(KartDriver *owner, int id)
  * const object allows: constants initialised from calls the compiler could
  * not fold. Nothing reads the second.
  */
-extern "C" {
-int PathFollower_GetCooldownSeconds(void);
-int PathFollower_GetCooldown2Seconds(void);
-}
+#include "game/EnemyParamAux.h"
 
 extern const int g_pathFollowerCooldown = PathFollower_GetCooldownSeconds() * 60;
 extern const int g_pathFollowerCooldown2 = PathFollower_GetCooldown2Seconds() * 60;

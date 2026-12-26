@@ -15,9 +15,8 @@
 #include "game/clGameMain.h"
 
 extern "C" {
-extern int g_vsSeedDelay;
-extern unsigned char g_vsFirstFrameDone;
-extern int g_vsMyPcb;
+#include "game/clGameBattle.h"
+#include "game/GameIds.h"
 extern int g_totalLaps;
 extern int g_currentLap;
 #include "game/types/clDrawManager.h"
@@ -29,7 +28,7 @@ extern int g_currentLap;
 #include "game/Scene3D.h"
 #include "game/LakituStart.h"
 #include "game/JyugemuFlag.h"
-void Jyugemu_ReverseFlag_Render(void *p);
+#include "game/JyugemuReverseFlag.h"
 #include "game/LapBanner.h"
 #include "game/CourseEnvironment.h"
 #include "game/ThinkBoxCreate.h"
@@ -42,7 +41,7 @@ void Jyugemu_ReverseFlag_Render(void *p);
 #include "game/ItemSelect.h"
 #include "game/types/ItemSelect.h"
 #include "game/ItemShowcase.h"
-void HSD_StateInvalidate(int mask);
+#include "sysdolphin/baselib/state.h"
 }
 
 static inline struct clDrawManager *DrawMan(void)
@@ -53,33 +52,21 @@ static inline struct clDrawManager *DrawMan(void)
     return g_drawManager;
 }
 
-static inline clItemBoxManager *ItemBoxMgr(void)
-{
-    if (g_itemBoxManager == 0) {
-        return 0;
-    }
-    return g_itemBoxManager;
-}
+#include "game/singleton/ItemBoxManager.h"
 
-static inline struct clScreenEffect *Transition(void)
-{
-    if (g_screenEffect == 0) {
-        return 0;
-    }
-    return g_screenEffect;
-}
+#include "game/singleton/ScreenEffect.h"
+
+#include "game/SceneDrawInline.h"
 
 extern "C" void RaceScene_RenderFrame(clGameBattle *self)
 {
     int i;
     int j;
 
-    if (g_currentSceneState >= 0x2C && g_vsSeedDelay == 0 && g_vsFirstFrameDone == 1) {
+    if (g_currentSceneState >= SYNC_RACE_RUN && g_vsSeedDelay == 0 && g_vsFirstFrameDone == 1) {
         if (self->scene->Ready() == 1) {
             clDrawMan_Buckets_Reset(DrawMan());
-            TransparentDraw_SortAndDispatch();
-            self->scene->DebugFlush();
-            SceneFog_Apply();
+            Scene_DrawTransparentAndFog(&self->scene);
             if (g_cupId == 0) {
                 IsTimerModeEnabled();
             }
@@ -111,12 +98,12 @@ extern "C" void RaceScene_RenderFrame(clGameBattle *self)
             }
             g_carObjects[g_vsMyPcb]->Render(0);
             CoinRows_DrawTimed();
-            clItemBoxManager_Draw(ItemBoxMgr());
+            clItemBoxManager_Draw(ItemBoxManager_Get());
             clDrawMan_EndFrame_NoOp(DrawMan());
             clDrawMan_Buckets_Dispatch(DrawMan());
             self->environment->RenderSubsystemPass4_Timed();
-            TransitionEffect_RenderPass(Transition(), 5);
-            TransitionEffect_RenderPass(Transition(), 3);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_QUAD);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_FLASH);
             if (IsRaceStarted() == 1) {
                 self->hud->DrawMasked(g_hudPartMask0);
             }
@@ -127,13 +114,13 @@ extern "C" void RaceScene_RenderFrame(clGameBattle *self)
             self->hud->DrawMasked(g_hudPartMask2 | g_hudPartMask1 | g_hudPartMask10 | g_hudPartMask11 | g_hudPartMask13 |
                                        g_hudPartMask7 | g_hudPartMask14 | g_hudPartMask15);
             self->hud->DrawMasked(g_hudPartMask12);
-            TransitionEffect_RenderPass(Transition(), 2);
-            TransitionEffect_RenderPass(Transition(), 4);
-            TransitionEffect_RenderPass(Transition(), 6);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_IRIS);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_SHAKE);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_ROULETTE);
             self->scene->Render();
         }
         self->hud->DrawMasked(g_hudPartMask16);
-        TransitionEffect_RenderPass(Transition(), 1);
+        TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_FADE);
         if (self->finalObject != 0) {
             ItemShowcase_Draw(self->finalObject);
         }

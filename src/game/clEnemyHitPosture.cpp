@@ -25,6 +25,7 @@
 
 extern "C" {
 
+/* MathLib.c defines it on float *; MathLib.h does not declare it */
 void Vec3_Normalize_SafeXZY(Vec3f *dst, const Vec3f *src);
 
 #include "game/EnemyItemTable.h"
@@ -64,7 +65,7 @@ public:
 
     Mtx44f rot;
     Mtx44f trans;
-    int arg;
+    int item;   /* the item id Start was given */
     int timer;
     float scale;
 
@@ -263,7 +264,7 @@ void clEnemyHitFuttobi::Update() {
 clEnemyHitGaraga::~clEnemyHitGaraga() {}
 
 int clEnemyHitGaraga::Start(int item) {
-    this->arg = item;
+    this->item = item;
     this->timer = EnemyItemTable_GetDuration(EnemyItemTable_Get(), item);
     return this->timer;
 }
@@ -274,7 +275,7 @@ unsigned char clEnemyHitGaraga::IsDone() { return 0; }
 
 void clEnemyHitGaraga::Update() {
     float k = g_enemyHitGaragaScale;
-    int d = EnemyItemTable_GetDuration(EnemyItemTable_Get(), this->arg);
+    int d = EnemyItemTable_GetDuration(EnemyItemTable_Get(), this->item);
     int e = d - this->timer;
     float scale = 1.0f;
     float h;
@@ -456,7 +457,7 @@ SteerMgr::SteerMgr(KartDriver *kart, TornadoEffect *effect) {
     EnemyItemTable_Get();
     this->kart = kart;
     this->effect = effect;
-    state = 0;
+    state = POSTURE_NORMAL;
     hold = 0;
     pad18 = 0;
     scale = 1.0f;
@@ -506,8 +507,8 @@ void SteerMgr::Update() {
     clEnemyHitPostureInterface *a;
     this->rot.Identity();
     this->trans.Identity();
-    if (this->state == 7 && !this->hold) {
-        this->state = 6;
+    if (this->state == POSTURE_AIR && !this->hold) {
+        this->state = POSTURE_PRESS;
         this->cur = this->a6.get();
         this->cur->Start(0);
         this->timer = EnemyItemTable_GetDuration(EnemyItemTable_Get(), this->savedItem);
@@ -529,7 +530,7 @@ void SteerMgr::Update() {
         if (!(unsigned char)active) {
             this->kart->itemBus->slipYawRate = 0.0f;
             this->cur = 0;
-            this->state = 0;
+            this->state = POSTURE_NORMAL;
         }
     }
     if (this->timer > 0) {
@@ -587,7 +588,7 @@ static inline void ForceAction(SteerMgr *self, int state) {
             self->state = state;
             self->cur = self->actions[state];
             t = self->cur->Start(self->item);
-            if (state == 8) {
+            if (state == POSTURE_SLIP) {
                 bus->slipYawRate = g_enemyHitSlipAngle / 60.0f;
             }
             self->item = 2;
@@ -596,7 +597,7 @@ static inline void ForceAction(SteerMgr *self, int state) {
 }
 
 void SteerMgr::ForcePosture(int state) {
-    if (state <= 0 || state >= 11 || state == 7) {
+    if (state <= POSTURE_NORMAL || state >= POSTURE_COUNT || state == POSTURE_AIR) {
         return;
     }
     ForceAction(this, state);
@@ -607,7 +608,7 @@ void SteerMgr::ApplyItemHit(int item, char *other) {
     EnemyItemTable *tbl;
     int st;
     int t;
-    if (this->state != 0) {
+    if (this->state != POSTURE_NORMAL) {
         return;
     }
     if (this->item != 0) {
@@ -625,7 +626,7 @@ void SteerMgr::ApplyItemHit(int item, char *other) {
         ItemEffectBus_OrMask(bus, 0x20000000000ULL);
     }
     if (this->hold) {
-        this->state = 7;
+        this->state = POSTURE_AIR;
         this->savedItem = this->item;
         this->cur = this->a7.get();
         this->cur->Start(0);
@@ -646,7 +647,7 @@ void SteerMgr::ApplyItemHit(int item, char *other) {
     this->state = st;
     this->cur = this->actions[st];
     t = this->cur->Start(this->item);
-    if (st == 8) {
+    if (st == POSTURE_SLIP) {
         bus->slipYawRate = g_enemyHitSlipAngle / 60.0f;
     }
     this->timer = EnemyItemTable_GetDuration(tbl, this->item);
@@ -677,7 +678,7 @@ void SteerMgr::ClearItem() {
 #include "game/types/DriveBehavior.h"
 
 extern "C" {
-extern const int kEnemyPostureDurations[11] = {0, 30, 60, 90, 60, 0, 30, 0, 1, 120, 0};
+extern const int kEnemyPostureDurations[POSTURE_COUNT] = {0, 30, 60, 90, 60, 0, 30, 0, 1, 120, 0};
 
 }
 
@@ -755,7 +756,7 @@ float DriveBehavior::GetSpeedFactor() {
 }
 
 unsigned char DriveBehavior::ShouldSpin() {
-    return this->flag28;
+    return this->spin;
 }
 
 void DriveBehavior::QueueItemReaction(int wp) {
@@ -856,7 +857,7 @@ void DriveBehavior::HandleWpType(int waypoint) {
         break;
     }
     case 12:
-        if (!this->flag28) this->flag28 = 1;
+        if (!this->spin) this->spin = 1;
         break;
     default:
         this->direction = 0;
@@ -864,7 +865,7 @@ void DriveBehavior::HandleWpType(int waypoint) {
         this->flag15 = 0;
         this->speedScale = 0.0f;
         this->acceleration = g_enemyDriveType34Accel;
-        if (this->flag28) this->flag28 = 0;
+        if (this->spin) this->spin = 0;
         break;
     }
     this->speedScale = speed;
@@ -881,7 +882,7 @@ void DriveBehavior::HandleWpType(int waypoint) {
  * Going through an inline function is what makes the compiler initialise
  * them at run time; the product itself is folded. */
 
-static inline float DegToRad(float deg) { return deg * 0.017453292f; }
+#include "game/DegToRad.h"
 
 extern "C" {
 

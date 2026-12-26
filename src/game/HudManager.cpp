@@ -60,64 +60,62 @@ static inline clCrsDisp *AsCrsDisp(void *p) { return dynamic_cast<clCrsDisp *>((
 
 /* ---- was src/game/HudManager.cpp ---- */
 
+#include "game/clEnemyFace.h"
+#include "game/LapDispControls.h"
+#include "game/clRnkDisp.h"
+#include "game/clRecDisp.h"
+#include "game/SpeedHud.h"
+#include "game/clCoinDisp.h"
+#include "game/clCrsDisp.h"
+#include "game/KartChoice.h"
+#include "game/clMrrDisp2.h"
+#include "game/clNameDisp.h"
 extern "C" {
-HudPart *EnemyFace_Create(PathManager *path, int layer);
-HudPart *clLapDisp_Create(int mode, int layer);
-HudPart *clRnkDisp_Create(int layer);
-HudPart *clRecDisp_Create(int mode, int layer);
-HudPart *clTimDisp_Create(int layer);
-HudPart *clCoinDisp_Create(int layer);
 #include "game/TitleNameHudUpdate.h"
-HudPart *clCrsDisp_Create(int mode, int layer);
-HudPart *clFRnkDisp_Create(int layer);
-HudPart *clMrrDisp2_Create(int layer);
-HudPart *clNameDisp_Create(int layer);
-HudPart *clNoDisp_Create(int layer);
 #include "game/Sci2CardRW.h"
-void SpriteHandle_DrawLayerMask(int flags);
 }
 
 HudPart *HudManager::CreatePart(int idx, unsigned char force) {
     int gm = g_gameMode;
     switch (idx) {
-    case 0:
+    case HUD_ENEMY_FACE:
         if (force) {
             return EnemyFace_Create(path, 0);
         }
-        if (gm == 2) {
+        if (gm == GAMEMODE_VS) {
             return EnemyFace_Create(path, 0);
         }
         return 0;
-    case 6:
+    case HUD_TIMER:
         return clTimDisp_Create(1);
-    case 3:
+    case HUD_LAP:
         return clLapDisp_Create(gm, 1);
-    case 5:
+    case HUD_RECORD:
         return clRecDisp_Create(gm, 1);
-    case 1:
+    case HUD_UNUSED_1:
         return 0;
-    case 2:
+    case HUD_UNUSED_2:
         return 0;
-    case 10:
+    case HUD_COURSE:
         return clCrsDisp_Create(gm, 1);
-    case 11:
+    case HUD_FACE_RANK:
         if (force) {
             return clFRnkDisp_Create(1);
         }
         return clFRnkDisp_Create(1);
-    case 4:
+    case HUD_RANK:
         if (force) {
             return clRnkDisp_Create(1);
         }
-        if (gm == 1) {
+        if (gm == GAMEMODE_TA) {
             return 0;
         }
         return clRnkDisp_Create(1);
-    case 7:
+    case HUD_UNUSED_7:
         return 0;
-    case 8:
+    case HUD_COIN:
         return clCoinDisp_Create(1);
-    case 9:
+    case HUD_TITLE:
         if (ServiceEnable_Get() && !ServiceValue_Get()) {
             if (Sci2Card_IsCardInReader()) {
                 return clTitleDisp2_Create(1);
@@ -125,17 +123,17 @@ HudPart *HudManager::CreatePart(int idx, unsigned char force) {
             return 0;
         }
         return 0;
-    case 12:
+    case HUD_RIVALS:
         if (force) {
             return clMrrDisp2_Create(1);
         }
-        if (gm == 1) {
+        if (gm == GAMEMODE_TA) {
             return 0;
         }
         return clMrrDisp2_Create(1);
-    case 21:
+    case HUD_NAME:
         return clNameDisp_Create(4);
-    case 22:
+    case HUD_CARD_NO:
         return clNoDisp_Create(4);
     }
     return 0;
@@ -143,7 +141,7 @@ HudPart *HudManager::CreatePart(int idx, unsigned char force) {
 
 void HudManager::DrawMasked(unsigned int mask) {
     int flags;
-    for (int i = 0; i < 23; i++) {
+    for (int i = 0; i < HUD_PART_COUNT; i++) {
         if ((mask & (1 << i)) && parts[i]) {
             parts[i]->Draw();
         }
@@ -166,7 +164,7 @@ void HudManager::DrawMasked(unsigned int mask) {
             switch (style) {
             case 0:
                 SpriteHandle_DrawSingleLayer(5);
-                ((clCSResultGP *)t)->DrawModels();
+                static_cast<clCSResultGP *>(t)->DrawModels(); /* task 0x10 is the result scene */
                 SpriteHandle_DrawSingleLayer(6);
                 break;
             case 2:
@@ -184,7 +182,7 @@ void HudManager::DrawMasked(unsigned int mask) {
 }
 
 void HudManager::DrawAll() {
-    for (int i = 0; i < 23; i++) {
+    for (int i = 0; i < HUD_PART_COUNT; i++) {
         if (parts[i]) {
             parts[i]->Draw();
         }
@@ -202,14 +200,11 @@ void HudManager::DrawAll() {
  * the timer part exists, then updates the manager's scene list.
  */
 
-#define HUD_PART_COUNT 23
-#define HUD_PART_TIMER 6
 
+#include "game/RacePopups.h"
+#include "game/clRaceCountNum.h"
 extern "C" {
 
-clCTaskInterface *clStartGo_Create(int layer, int id);
-clCTaskInterface *clStartNum_Create(int kind, int layer, int id);
-clCTaskInterface *clRaceCountNum_Create(int kind, int layer, int id);
 }
 
 void HudManager::FrameUpdate()
@@ -233,7 +228,7 @@ void HudManager::FrameUpdate()
         this->phase--;
     }
 
-    if (this->parts[HUD_PART_TIMER] != 0) {
+    if (this->parts[HUD_TIMER] != 0) {
         next = this->warnSecond + 1;
         if (this->timeLeft <= next && next > 1.0f) {
             if (!g_raceEnded) {
@@ -305,12 +300,12 @@ void HudManager::RegisterOverlay(int kind, unsigned char flag)
         return;
     }
     switch (kind) {
-    case 10:
+    case HUD_COURSE:
         AsCrsDisp(this->parts[kind])->SetPath(display);
         break;
-    case 11:
+    case HUD_FACE_RANK:
         break;
-    case 12:
+    case HUD_RIVALS:
         AsMrrDisp2(this->parts[kind])->SetPath(display);
         break;
     }
@@ -324,11 +319,6 @@ void HudManager::RegisterOverlay(int kind, unsigned char flag)
  * task with that id is already there, then starts hiding the race parts.
  */
 
-extern "C" {
-void clStartNum_Unload(void);
-void clStartGo_Unload(void);
-void clRaceCountNum_Unload(void);
-}
 
 void HudManager::ShowTimeUp() {
     if (!this->list->Contains(0x13)) {
@@ -386,8 +376,8 @@ void HudManager::ShowFinalLap() {
  */
 
 void HudManager::SetCoinCount(int value) {
-    if (this->parts[8]) {
-        AsCoinDisp(this->parts[8])->SetValue(value);
+    if (this->parts[HUD_COIN]) {
+        AsCoinDisp(this->parts[HUD_COIN])->SetValue(value);
     }
 }
 
@@ -397,8 +387,8 @@ void HudManager::SetCoinCount(int value) {
 
 void HudManager::SetRacePosition(int newPosition) {
     clRnkDisp *disp;
-    if (this->parts[4] != 0) {
-        disp = AsRnkDisp(this->parts[4]);
+    if (this->parts[HUD_RANK] != 0) {
+        disp = AsRnkDisp(this->parts[HUD_RANK]);
         disp->SetPosition(newPosition);
     }
 }
@@ -422,8 +412,8 @@ void HudManager::SetKartSpeed(float) {
 
 void HudManager::SetLapScale(float v) {
     lapScale = v;
-    if (parts[5]) {
-        AsRecDisp(parts[5])->SetLapTime(lap - 1, v);
+    if (parts[HUD_RECORD]) {
+        AsRecDisp(parts[HUD_RECORD])->SetLapTime(lap - 1, v);
     }
 }
 
@@ -439,8 +429,8 @@ void HudManager::SetBestLapTime(float time) {
 
 void HudManager::SetTotalLaps(int totalLaps) {
     clLapDisp *disp;
-    if (this->parts[3] != 0) {
-        disp = AsLapDisp(this->parts[3]);
+    if (this->parts[HUD_LAP] != 0) {
+        disp = AsLapDisp(this->parts[HUD_LAP]);
         disp->SetTotalLaps(totalLaps);
     }
 }
@@ -451,8 +441,8 @@ void HudManager::SetTotalLaps(int totalLaps) {
 
 void HudManager::SetCurrentLap(int currentLap) {
     this->lap = currentLap;
-    if (this->parts[3] != 0) {
-        AsLapDisp(this->parts[3])->SetCurrentLap(currentLap);
+    if (this->parts[HUD_LAP] != 0) {
+        AsLapDisp(this->parts[HUD_LAP])->SetCurrentLap(currentLap);
     }
 }
 
@@ -462,8 +452,8 @@ void HudManager::SetCurrentLap(int currentLap) {
  */
 
 void HudManager::SetSpeed(float v) {
-    if (parts[6]) {
-        AsTimDisp(parts[6])->SetValue(v);
+    if (parts[HUD_TIMER]) {
+        AsTimDisp(parts[HUD_TIMER])->SetValue(v);
     }
     timeLeft = v;
     if (timeLeft <= 3.0f && timeLeft > 2.0f && warnSecond < 0) {
@@ -497,19 +487,12 @@ HudManager::~HudManager() {
 }
 
 /* ---- was src/game/HUD_Init.c ---- */
+#include "game/clCpop.h"
 extern "C" {
 #include "game/clItemBoxManager.h"
-void *memset(void *destination, int value, unsigned long size);
-void clCSResultChallenge_Load(void);
-void clCSResultGP_Load(void);
-void clRaceCountNum_Load(void);
-void clCoinDisp_Load(void);
-void clCpopSuccess_Preload(void);
-void clCpopFail_Preload(void);
-void EnemyFace_Preload(void);
-void clMrrDisp2_Load(void);
-void clStartNum_Load(void);
-void clStartGo_Load(void);
+#include "libc/string.h"
+#include "game/clCSResultChallenge.h"
+#include "game/clCSResultGP.h"
 }
 
 HudManager::HudManager(PathManager *path_) : list(new clCTaskManager)

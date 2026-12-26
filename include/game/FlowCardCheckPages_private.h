@@ -35,8 +35,7 @@ typedef clInputInterface InputPlayer;
 #include "game/types/SpritePairOwner.h"
 
 extern "C" {
-extern PlayerData g_playerData;
-extern InputState *g_pInputState;
+#include "game/MenuInput.h"
 struct InputManager;
 struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
@@ -60,7 +59,7 @@ void TextDraw_ReleaseLargeGlyphs(TextManager *tm);
 void TextDraw_ReleaseNormalGlyphs(TextManager *tm);
 void TexMgr_ApplyAlign(TextManager *tm);
 void TexMgr_SetTexture(TextManager *tm, const char *fmt, ...);
-const char *GetTextureByIdAndLang(int id, int lang);
+const char *GetTextureByIdAndLang(unsigned int id, int lang);
 #include "game/BootDispatcher.h"
 extern unsigned char g_allCupsComplete[4];
 unsigned char PlayerData_AllCupsCleared3rd(PlayerData *pd, int cc);
@@ -72,7 +71,7 @@ void SpriteHandle_SetActiveFlag(int h, int flag);
 void SpriteHandle_DrawAllLayersThunk2(void);
 void SpriteHandle_RecomputeCull(int h);
 void SpriteHandle_SetPos(int h, float x, float y);
-void SpriteGroup_CreateOrInit(SpriteAnimHandle **slot, const int *ids, int flag, float x, float y);
+void SpriteGroup_CreateOrInit(SpriteAnimHandle **out, const int *resource, int mode, float x, float y);
 }
 
 #include "game/FlowCardCheckInterface.h"

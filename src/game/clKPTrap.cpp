@@ -6,12 +6,17 @@
 
 extern "C" {
 extern int g_longRoundFlag, g_reverseRoundFlag;
-void DebugPrintf(const char *, ...);
+#include "game/Debug.h"
+/* a sysdolphin helper no header in include/ declares */
 int HSD_GetNbBits(unsigned int);
 #include "game/MemoryManager_Alloc.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 int sprintf(char *, const char *, ...);
 #include "game/clNormal3D.h"
-HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
+#include "sysdolphin/baselib/jobj.h"
+/* SDK and C library prototypes; see the note above */
 void __assert(const char *, int, const char *);
 }
 
@@ -31,48 +36,20 @@ static inline HSD_PObj *GetJointPObj(HSD_JObj *j) {
 }
 static inline Vec3f *GetPosition(HSD_JObj *j) {
     if (!j) __assert("jobj.h",0x3E4,"jobj");
-    return (Vec3f *)&j->translate;
+    return &j->translate;
 }
 
 extern "C" {
-void HSD_JObjSetMtxDirtySub(HSD_JObj *);
-void HSD_JObjDispAll(HSD_JObj *, int, int, int);
+/* a .sbss word no source file defines yet (symbols.txt only); its users declare it */
 extern int g_totalLaps;
-extern class clPlaneHitManager *g_specialFaceMesh;
-KartDriver *RaceSlot_GetDriverPtr(int);
+#include "game/clGame.h"
 #include "game/KartItem.h"
-unsigned char SpecialFaceMesh_AddFace(class clPlaneHitManager *, const SpecialFaceSource *);
+#include "game/clPlaneHitManager.h"
 }
-static inline HSD_JObj *HSD_JObjGetChild(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        return 0;
-    }
-    return jobj->child;
-}
+#include "game/JObjTree.h"
 
-static inline HSD_JObj *HSD_JObjGetNext(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        return 0;
-    }
-    return jobj->next;
-}
 
-static inline void HSD_JObjSetMtxDirty(HSD_JObj *jobj) {
-    unsigned int flags;
-    unsigned char clean;
-
-    if (jobj == 0) {
-        __assert("jobj.h", 0x25D, "jobj");
-    }
-    flags = jobj->flags;
-    clean = 0;
-    if (!(flags & 0x00800000) && (flags & 0x40)) {
-        clean = 1;
-    }
-    if (!clean) {
-        HSD_JObjSetMtxDirtySub(jobj);
-    }
-}
+#include "game/JObjMtxDirty.h"
 
 static inline void HSD_JObjSetScaleY(HSD_JObj *jobj, float y) {
     if (jobj == 0) {
@@ -80,7 +57,7 @@ static inline void HSD_JObjSetScaleY(HSD_JObj *jobj, float y) {
     }
     jobj->scale.y = y;
     if (!(jobj->flags & 0x02000000) && jobj != 0) {
-        HSD_JObjSetMtxDirty(jobj);
+        JObj_SetMtxDirtyAsserted(jobj);
     }
 }
 
@@ -111,7 +88,7 @@ clKPTrap::clKPTrap() {
         entries[bit].faces=0;
         entries[bit].faceCount=0;
         entries[bit].trigger=0;
-        entries[bit].state=0;
+        entries[bit].state=GROW_WAIT;
         entries[bit].t=0.0f;
         entries[bit].scale=0.0f;
         entries[bit].sub=0;
@@ -186,7 +163,7 @@ void clKPTrap::Update() {
 
     for (i = 0; i < count; i++) {
         e = &entries[i];
-        if (e->state == 0 && e->trigger) {
+        if (e->state == GROW_WAIT && e->trigger) {
             int k;
             for (k = 0; k < 8; k++) {
                 KartDriver *kart = RaceSlot_GetDriverPtr(k);
@@ -196,7 +173,7 @@ void clKPTrap::Update() {
                     p.y = KartDriver_GetKartRootMtx(kart)[7];
                     p.z = KartDriver_GetKartRootMtx(kart)[11];
                     if (e->trigger->Contains(&p)) {
-                        e->state = 1;
+                        e->state = GROW_TRIGGERED;
                         e->sub->active = 1;
                         break;
                     }
@@ -205,21 +182,21 @@ void clKPTrap::Update() {
         }
         e->sub->Update();
         switch (e->state) {
-        case 1: {
+        case GROW_TRIGGERED: {
             unsigned char done = e->sub->released;
             e->sub->released = 0;
             if (done) {
                 clPlaneHitManager *mesh;
                 int f;
-                e->state = 2;
+                e->state = GROW_GROWING;
                 mesh = SINGLETON_INSTANCE(g_specialFaceMesh);
                 for (f = 0; f < e->faceCount; f++) {
-                    SpecialFaceMesh_AddFace(mesh, &e->faces[f]);
+                    clPlaneHitManager_AddFace(mesh, &e->faces[f]);
                 }
             }
             break;
         }
-        case 2:
+        case GROW_GROWING:
             e->t += 0.05f;
             if (e->t < 1.0f) {
                 if (e->t <= 0.75f) {
@@ -228,7 +205,7 @@ void clKPTrap::Update() {
                     e->scale = 0.5f * LUT_Sin12Bit(360.0f * (e->t - 0.75f) + 90.0f) + 1.0f;
                 }
             } else {
-                e->state = 3;
+                e->state = GROW_UP;
                 e->t = 0.0f;
                 e->scale = 1.0f;
             }
@@ -245,8 +222,8 @@ void clKPTrap::Draw() {
     for (i = 0; i < count; i++) {
         e = &entries[i];
 
-        if (e->state >= 2) {
-            for (jobj = HSD_JObjGetChild(e->jobj); jobj != 0; jobj = HSD_JObjGetNext(jobj)) {
+        if (e->state >= GROW_GROWING) {
+            for (jobj = JObjChild(e->jobj); jobj != 0; jobj = JObjNext(jobj)) {
                 HSD_JObjSetScaleY(jobj, e->scale);
             }
             HSD_JObjDispAll(e->jobj, 0, 7, 0);

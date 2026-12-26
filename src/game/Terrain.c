@@ -59,7 +59,9 @@ static inline float Terrain_PlaneSide(TerrainTri *tri, float x, float y, float z
  * Capture X before writing through the potentially aliasing height.
  * Retried 2026-12-04 under GC/2.6 with plain reads in the orders
  * (store, x, z), (x, z, store) and (x, store, z): none gives the target's
- * K, x, store, z sequence. */
+ * K, x, store, z sequence.
+ * 12-25: 192 forms with pointers advanced by hand and self-assigned locals:
+ * none is closer. */
 static inline float Terrain_InitHeight(const float *pos, float *height)
 {
     const volatile float &sentinel = lbl_806D2398;
@@ -121,7 +123,14 @@ extern "C" unsigned char Terrain_GetGroundHeightWithPenetration(Vec3 *pos, float
      * size equal). Row before col gives 28. A text permuter seeded with
      * that form (12 minutes, 3 workers) found nothing better that is still
      * correct code. The sentinel as the literal -1e+05f instead of the extern
-     * gives the same two pairs (measured 12-24). */
+     * gives the same two pairs (measured 12-24).
+     * 12-25 (fable thread): the same two pairs with every compiler from GC/1.3
+     * to 2.7, with the sentinel as this file's own static const, and in 1280
+     * combinations of small inlines for the store and for the cell indices.
+     * Later that day: with the sentinel's local assigned twice (`k = k;`) its
+     * load comes first, as in the target, and one difference is left, the grid
+     * reload before the z load (2 lines); about 10900 forms of the two reads
+     * (double assignments, references, pointers, helpers) keep it. */
     const volatile TerrainGrid *gridForOffset = grid;
     float offsetX = gridForOffset->offsetX;
     col = (x + offsetX) / grid->cellWidth;
@@ -269,18 +278,18 @@ C_REGION_END
 #include "game/types/Vec3.h"
 #include "libc/stddef.h"
 
-struct SpecialFaceMesh;
+struct clPlaneHitManager;
 
 extern "C" {
-extern SpecialFaceMesh *g_specialFaceMesh;
-unsigned char SpecialFaceMesh_RaycastThunk(SpecialFaceMesh *mesh, Vec3 *from, Vec3 *to, Vec3 *outPos, Vec3 *outNormal);
+extern struct clPlaneHitManager *g_specialFaceMesh;
+unsigned char clPlaneHitManager_RaycastThunk(struct clPlaneHitManager *mesh, Vec3 *from, Vec3 *to, Vec3 *outPos, Vec3 *outNormal);
 unsigned char Terrain_WallEdgeTest(TerrainStepper *st);
 unsigned char Terrain_StepAndResolve(TerrainStepper *st);
 }
 
-static inline SpecialFaceMesh *SpecialFaceMesh_Get(void)
+static inline struct clPlaneHitManager *clPlaneHitManager_Get(void)
 {
-    SpecialFaceMesh *m = g_specialFaceMesh;
+    struct clPlaneHitManager *m = g_specialFaceMesh;
     if (m == 0) {
         return 0;
     }
@@ -290,7 +299,7 @@ static inline SpecialFaceMesh *SpecialFaceMesh_Get(void)
 extern "C" unsigned char Terrain_RaycastWall(const Vec3 *from, const Vec3 *to, Vec3 *outPos, Vec3 *outNormal)
 {
     ScopedTimer timer(0x10);
-    SpecialFaceMesh *mesh = SpecialFaceMesh_Get();
+    struct clPlaneHitManager *mesh = clPlaneHitManager_Get();
 
     if (mesh != 0) {
         Vec3 a = *from;
@@ -298,7 +307,7 @@ extern "C" unsigned char Terrain_RaycastWall(const Vec3 *from, const Vec3 *to, V
 
         a.y += 1.0f;
         b.y += 1.0f;
-        if (SpecialFaceMesh_RaycastThunk(mesh, &a, &b, outPos, outNormal) == 1) {
+        if (clPlaneHitManager_RaycastThunk(mesh, &a, &b, outPos, outNormal) == 1) {
             Terrain_GetGroundHeightWithPenetration(outPos, &outPos->y, 0, 0, 0.0f);
             return 1;
         }

@@ -1,6 +1,6 @@
 --- a/src/game/GabyouItemHeld.cpp
 +++ b/src/game/GabyouItemHeld.cpp
-@@ -440,7 +440,12 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
+@@ -405,7 +405,12 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
      }
      case 3: {
          /* Copied whole (132 bytes) before the subphase dispatch. */

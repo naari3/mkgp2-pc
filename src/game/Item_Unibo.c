@@ -1,4 +1,6 @@
 #include "game/types/ItemObject.h"
+#include "game/ItemSpriteInline.h"
+#include "game/ItemPlaceSprite.h"
 #include "game/MathLib.h"
 #include "game/ItemTimer.h"
 #include "game/types/ItemWorkCommon.h"
@@ -11,27 +13,22 @@
 #include "game/ItemTracker.h"
 
 
-extern int SoundMgr_CountActiveSEInstances(int se);
+extern int SoundMgr_CountActiveSEInstances(int se); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch);
+extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
 #define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByAddress
 #endif
-extern void SoundMgr_PlaySE_WithChannel(int se, Vec *pos, int ch);
-extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
+extern void SoundMgr_PlaySE_WithChannel(int se, Vec *pos, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
+extern void SoundMgr_StopSE_OrSpecial(unsigned int id, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
 #include "game/Mtx_TransposeToMtx44.h"
-static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3((Vec *)out, m, &v); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
+#include "game/byvalue/Mtx44_TransformVec3.h"
 
 static inline void ApplyTransform(ItemObject *self)
 {
-    Vec rot;
-    Vec pos;
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
+    Item_PlaceSprite(self);
 }
 
 void Item_Tick_UniboAttached(ItemObject *self)
@@ -62,11 +59,7 @@ void Item_Tick_UniboAttached(ItemObject *self)
     case ITEM_STATE_ACTIVE:
         break;
     }
-    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->driver);
     if (self->variant == 0) {
         if (w->seCh < 0) {
             w->seCh = SoundMgr_CountActiveSEInstances(0xCC);
@@ -141,11 +134,7 @@ void Item_Tick_Unibo(ItemObject *self)
     case ITEM_STATE_ACTIVE:
         break;
     }
-    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->driver);
     if (w->launch) {
         if (w->launch == 1) {
             for (i = 0; i < 3; i++) {

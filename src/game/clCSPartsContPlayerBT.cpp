@@ -15,11 +15,7 @@
 #define SPRITE_HANDLE_OUTLINE
 #include "game/SpriteAnimHandle_private.h"
 
-extern "C" {
-unsigned char *PcbSyncTable_Ptr(void);
-int PcbSlot_GetSceneByIndex(int slot);
-
-}
+#include "game/PCBCheck.h"
 
 /* Value of sprite key 0x157A per icon state. */
 extern "C" const int g_contPlayerIconKeyByState[4] = {
@@ -38,7 +34,7 @@ struct TeamIcon {
         }
         anim = new SpriteAnimHandle(0xC9);
         anim->SetAnimParamCached(0x1567, s + 0x1567);
-        SpriteAnim_SetFlag(anim->sprite, 1);
+        anim->sprite->SetFlag(1);
         if (isMe == 1) {
             anim->SetAnimParamCached(0x156D, s + 0x1571);
         } else {
@@ -69,7 +65,7 @@ int clCSPartsContPlayerBT::CountFlagged() {
 void clCSPartsContPlayerBT::BeginClose() {
     if (closing != 1) {
         closing = 1;
-        state = 2;
+        state = STATE_CLOSING;
     }
 }
 
@@ -81,7 +77,7 @@ void clCSPartsContPlayerBT::SetLayer(int layer) {
 
 void clCSPartsContPlayerBT::Draw() {
     for (int i = 0; i < 4; i++) {
-        SpriteAnim_Draw(icons[i]->anim->sprite);
+        icons[i]->anim->sprite->Draw();
     }
 }
 
@@ -111,10 +107,10 @@ void clCSPartsContPlayerBT::Update() {
     TeamIcon *ic;
     clCSPartsContPlayerBT *cursor;
     switch (state) {
-    case 0:
-        state = 1;
+    case STATE_INIT:
+        state = STATE_TRACK;
         break;
-    case 1: {
+    case STATE_TRACK: {
         int i = 0;
         for (cursor = this; i < 4; i++, cursor = (clCSPartsContPlayerBT *)((char *)cursor + sizeof(int))) {
             cursor->team[0] = QuerySlotTeam(i);
@@ -157,16 +153,16 @@ void clCSPartsContPlayerBT::Update() {
         }
         break;
     }
-    case 2:
+    case STATE_CLOSING:
         timer++;
         if (timer >= 15) {
-            state = 3;
+            state = STATE_CLOSED;
         }
         break;
     }
     frame++;
     for (int i = 0; i < 4; i++) {
-        Sprite_AdvanceAnim(icons[i]->anim->sprite, 0.0165f);
+        icons[i]->anim->sprite->AdvanceAnim(0.0165f);
     }
 }
 
@@ -188,7 +184,7 @@ clCSPartsContPlayerBT::~clCSPartsContPlayerBT() {
 }
 
 clCSPartsContPlayerBT::clCSPartsContPlayerBT() {
-    state = 0;
+    state = STATE_INIT;
     x1C = 0.0f;
     frame = 0;
     timer = 0;

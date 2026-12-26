@@ -1,4 +1,7 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/types/ItemObject.h"
 #include "game/types/BombWork.h"
 #include "game/types/DrawEffect.h"
@@ -15,45 +18,20 @@ static const Vec sHeldOffset = { 0.0f, -1.0f, -2.5f };
 static const Vec sHeldRotation = { -0.5235987f, 2.8797927f, 0.0f };
 #include "game/DrawEffectItemFx.h"
 struct SpriteSlot;
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int anim, float frame);
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, signed char enabled); /* SpriteSlot.h brings JointByName.h, whose pointer form clashes with the struct-return view above */
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int anim, float frame); /* SpriteSlot.h brings JointByName.h, whose pointer form clashes with the struct-return view above */
 #include "game/DrawEffectSpawn.h"
-#ifdef __MWERKS__
-extern void Item_RenderHandheldByCharacter(ItemObject *self, Vec ofs, Vec rot, int c, float scale);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_RenderHandheldByCharacter(ItemObject *, Vec *, Vec *, int, float);
-static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *self, Vec ofs, Vec rot, int c, float scale) { Item_RenderHandheldByCharacter(self, &ofs, &rot, c, scale); }
-#define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
-#endif
+#include "game/Item.h"
+#include "game/byvalue/Item_RenderHandheldByCharacter.h"
 struct KartDriver;
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *driver);
 struct Vec;
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, struct Vec *pos);
 #include "game/ItemHitRegistry.h"
-extern void Item_HomingScanAndSteer(ItemObject *self, void *yaw, int flag);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
-extern void ItemHit_Dispatch(ItemObject *self, int a, struct Vec *pos, int b);
-#ifdef __MWERKS__
-extern void Item_ComputeYawRelativeApproach(struct Vec *vel, struct KartDriver *target, Vec pos, Vec v);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_ComputeYawRelativeApproach(struct Vec *, struct KartDriver *, Vec *, Vec *);
-static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
-#endif
-extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
-#ifdef __MWERKS__
-extern void Item_BounceOffWall(float x, float y, ItemObject *self, Vec n, int a, int b);
-#else
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_BounceOffWall(float, float, ItemObject *, Vec *, int, int);
-static inline void Item_BounceOffWall_ByValue(float x, float y, ItemObject *self, Vec n, int a, int b) { Item_BounceOffWall(x, y, self, &n, a, b); }
-#define Item_BounceOffWall Item_BounceOffWall_ByValue
-#endif
-extern int Item_AdvanceFallingDrop(ItemObject *self, float f, int *landed, int *hit);
+#include "game/byvalue/Item_BounceOffWall.h"
 #ifdef __MWERKS__
 #include "game/DrawEffectCallbacks.h"
 #else
@@ -61,23 +39,25 @@ extern int Item_AdvanceFallingDrop(ItemObject *self, float f, int *landed, int *
 static inline void DrawEffect_ItemHitBurst_Spawn_ByValue(Vec pos, Vec vel, int kind) { DrawEffect_ItemHitBurst_Spawn(&pos, &vel, kind); }
 #define DrawEffect_ItemHitBurst_Spawn DrawEffect_ItemHitBurst_Spawn_ByValue
 #endif
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
 #include "game/ItemObjectManager.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
 
 extern void BombItem_TickActive(ItemObject *, BombWork *);
-extern int Item_AdvanceTetherToJoint13(float, float, float, ItemObject *, float *);
-extern int Item_OrbitAnchorKart(ItemObject *, Vec *, unsigned int, float, float);
 #ifdef __MWERKS__
-extern Vec JointByName_GetWorldPosition(void *, const char *);
+extern Vec JointByName_GetWorldPosition(void *, const char *); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void JointByName_GetWorldPosition(Vec *, struct SpriteSlot *, const char *);
 static inline Vec JointByName_GetWorldPosition_ByValue(void *holder, const char *name) { Vec port_ret; JointByName_GetWorldPosition(&port_ret, holder, name); return port_ret; }
 #define JointByName_GetWorldPosition JointByName_GetWorldPosition_ByValue
 #endif
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *, int);
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
-extern void SpriteSlot_TickAnim(struct SpriteSlot *);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *self, unsigned char modelIndex); /* SpriteSlot.h brings JointByName.h, whose pointer form clashes with the struct-return view above */
+extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float); /* SpriteSlot.h brings JointByName.h, whose pointer form clashes with the struct-return view above */
+extern void SpriteSlot_TickAnim(struct SpriteSlot *slot); /* SpriteSlot.h brings JointByName.h, whose pointer form clashes with the struct-return view above */
 
 /* Plain static helpers of BombItem_Update, inlined there: defined here, their
  * constants open the unit's pool. */
@@ -85,10 +65,7 @@ static void BombItem_OrbitBack(ItemObject *item, ItemWorkCommon *work)
 {
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
-        item->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&work->anchor, &item->position, &item->hitBy->position);
-        work->timers[0] = 30;
+        Item_BeginOrbitHitterFor(item, &work->anchor, &work->timers[0], 30);
         item->step++;
         /* fall through */
     case ITEM_STEP_RUN:
@@ -96,9 +73,7 @@ static void BombItem_OrbitBack(ItemObject *item, ItemWorkCommon *work)
     }
     Item_DecayVelocityScalar(item, 2.0f);
     if (Item_OrbitAnchorKart(item, &work->anchor, work->timers[0], 0.26179934f, 0.26179934f)) {
-        item->sprite.animated = 0;
-        item->state = ITEM_STATE_DONE;
-        item->step = ITEM_STEP_SETUP;
+        Item_Finish(item);
     }
 }
 
@@ -106,19 +81,14 @@ static void BombItem_TetherToKart(ItemObject *item, ItemWorkCommon *work)
 {
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
-        item->sprite.castShadow = 0;
-        work->u14.tether = 0.0f;
-        work->u18.tetherScale = item->scale;
+        Item_BeginReturnToOwner(item, &work->u14.tether, &work->u18.tetherScale);
         item->step++;
         /* fall through */
     case ITEM_STEP_RUN:
         break;
     }
     if (Item_AdvanceTetherToJoint13(work->u18.tetherScale, 0.087266445f, 0.087266445f, item, &work->u14.tether)) {
-        item->sprite.animated = 0;
-        item->state = ITEM_STATE_DONE;
-        item->step = ITEM_STEP_SETUP;
+        Item_Finish(item);
     }
 }
 
@@ -136,9 +106,7 @@ static void BombItem_UpdateFade(ItemObject *item, ItemWorkCommon *work)
     if (work->timers[0] == 0) {
         item->sprite.alpha -= 0.05f;
         if (item->sprite.alpha < 0.0f) {
-            item->sprite.animated = 0;
-            item->state = ITEM_STATE_DONE;
-            item->step = ITEM_STEP_SETUP;
+            Item_Finish(item);
             return;
         }
     }
@@ -153,42 +121,28 @@ void BombItem_TickActive(ItemObject *self, BombWork *w)
 {
     int hit;
     int landed;
-    int bounced;
+    float groundY;
     Vec n;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        self->step++;
-        self->subStep = 0;
+        Item_NextStep(self);
     case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+            Item_BeginFadeIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_RenderHandheldByCharacter(self, sHeldOffset, sHeldRotation, 1, 1.0f);
-            if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
-                self->sprite.animated = 1;
-                w->launch = 0;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(1.0f, 0.0f, self, 0);
-                self->step++;
-                self->subStep = 0;
+                Item_Throw(self, &w->launch, 1.0f, 0.0f, 0);
                 break;
             case 2:
-                w->launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = ITEM_STEP_SETUP;
+                Item_Discard(self, &w->launch);
                 break;
             }
             break;
@@ -196,18 +150,15 @@ void BombItem_TickActive(ItemObject *self, BombWork *w)
         break;
     case 2:
         switch (self->subStep) {
-        case 0:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+        case ITEM_STEP_SETUP:
+            Item_HitOnWithShadow(self);
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
             w->fx[0] = DrawEffect_SpawnDirect(Effect_TwoChild_Res8F_Update);
             w->timers[0] = 900;
             w->timers[1] = 0;
             self->subStep++;
             ItemHitRegistry_AddEntry(self);
-        case 1:
+        case ITEM_STEP_RUN:
             self->velocity.y += -0.1f;
             Item_HomingScanAndSteer(self, &self->rotation.y, 1);
             break;
@@ -217,61 +168,45 @@ void BombItem_TickActive(ItemObject *self, BombWork *w)
         Item_DecayVelocityScalar(self, 2.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (hit == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (hit == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
             }
-        case 3:
-            if (hit == 3) {
-                RaceVoice_OnItemResult3(w->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            if (hit == ITEMCOLL_DEFLECTED) {
+                RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
             }
-            if (hit == 3 && self->subStep == 1) {
+            if (hit == ITEMCOLL_DEFLECTED && self->subStep == 1) {
                 w->approach = 0;
                 Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
-                self->rotation.y = Vec3_ToYaw(&self->velocity);
-                ItemTracker_SetTrackPhase(self, 0);
-                w->timers[1] = 5;
+                Item_FlyFreeFor(self, &w->timers[1], 5);
                 break;
             }
-            if (hit == 1) {
+            if (hit == ITEMCOLL_HIT) {
                 ItemHit_Dispatch(self, 0, &self->position, 0);
             }
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = ITEM_STEP_SETUP;
-            self->mode = 0;
+            Item_HitOffAndReact(self, ITEM_REACT_HIT_KART);
             return;
-        case 4:
-            RaceVoice_OnItemResult4(w->driver, ItemTracker_GetTargetKart(self));
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = ITEM_STEP_SETUP;
-            self->mode = 3;
+        case ITEMCOLL_HELD:
+            Item_ReportHitKeepTarget(self, &w->driver, &w->target);
+            Item_React(self, ITEM_REACT_TETHER);
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (w->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((signed char)self->hitSource == 1) {
-                self->state = ITEM_STATE_REACT;
-                self->step = ITEM_STEP_SETUP;
-                self->mode = 4;
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = ITEM_STEP_SETUP;
-            self->mode = 6;
+            Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
         if (self->subStep == 1) {
@@ -279,33 +214,27 @@ void BombItem_TickActive(ItemObject *self, BombWork *w)
                 Item_BounceOffWall(0.2f, 0.0f, self, n, 0xCB, 2);
                 self->rotation.y = Vec3_ToYaw(&self->velocity);
             }
-            if (Item_AdvanceFallingDrop(self, 0.0f, &landed, &bounced)) {
+            if (Item_AdvanceFallingDrop(self, 0.0f, &landed, &groundY)) {
                 if (landed != 0) {
                     DrawEffect_ItemHitBurst_Spawn(self->position, self->velocity, 2);
-                    GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+                    Item_Stop(self);
                     SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
                     if (self->subStep == 1) {
                         self->subStep = 2;
                     }
                 }
             } else {
-                ItemTracker_ReleaseLock(self);
-                self->hitState = 0;
-                self->state = ITEM_STATE_REACT;
-                self->step = ITEM_STEP_SETUP;
-                self->mode = 9;
+                Item_HitOffAndReact(self, ITEM_REACT_FELL);
                 return;
             }
         }
         if (ItemHitRegistry_RemoveEntry(self, w->timers[0], 0)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+            Item_HitOff(self);
             if (w->fx[0] != 0) {
                 w->fx[0]->finished = 1;
             }
             w->fx[0] = 0;
-            ItemObject_DecrementCategoryBudget(self);
-            SpriteSlot_Container_Free(self);
+            Item_Dispose(self);
         }
         break;
     }
@@ -324,17 +253,14 @@ void BombItem_Update(ItemObject *item)
         work->active = 1;
         SpriteSlot_InitNonLoop(&item->sprite, 0x4D);
         item->sprite.flags = 4;
-        item->hitPriority = 3;
-        item->hitState = 0;
-        item->state = ITEM_STATE_ACTIVE;
-        item->step = ITEM_STEP_SETUP;
+        Item_StartActiveWithPriority(item, 3);
         /* fall through */
     case ITEM_STATE_ACTIVE:
         BombItem_TickActive(item, (BombWork *)work);
         break;
     case ITEM_STATE_REACT:
         switch (item->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             spawn = ItemObject_SpawnWithAlias(0x63, 0xFF);
             if (spawn) {
                 spawn->common.aliased = work->aliased;
@@ -343,14 +269,12 @@ void BombItem_Update(ItemObject *item)
                 spawn->common.owner = work->owner;
                 spawn->common.driver = work->driver;
             }
-            item->sprite.animated = 0;
-            item->state = ITEM_STATE_DONE;
-            item->step = ITEM_STEP_SETUP;
+            Item_Finish(item);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             BombItem_TetherToKart(item, work);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             spawn = ItemObject_SpawnWithAlias(0x63, 0xFF);
             if (spawn) {
                 spawn->common.aliased = work->aliased;
@@ -359,17 +283,15 @@ void BombItem_Update(ItemObject *item)
                 spawn->common.owner = work->owner;
                 spawn->common.driver = work->driver;
             }
-            item->sprite.animated = 0;
-            item->state = ITEM_STATE_DONE;
-            item->step = ITEM_STEP_SETUP;
+            Item_Finish(item);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             BombItem_OrbitBack(item, work);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             BombItem_UpdateFade(item, work);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             BombItem_UpdateFade(item, work);
             break;
         }
@@ -377,11 +299,10 @@ void BombItem_Update(ItemObject *item)
     case ITEM_STATE_DONE:
         if (work->fx) ((ItemObject *)work->fx)->step = 1;
         work->fx = 0;
-        ItemObject_DecrementCategoryBudget(item);
-        SpriteSlot_Container_Free(item);
+        Item_Dispose(item);
         return;
     }
-    Vec3_Add_DestFirst(&item->position, &item->position, &item->velocity);
+    Item_Move(item);
     rotation = item->rotation;
     position = item->position;
     SpriteSlot_SetTransform(&item->sprite, &position, &rotation, item->scale);

@@ -24,6 +24,38 @@ UTC, where the full text is) and posts the same line on the agent board
 (`docs/agents/`). Drop lines older than about two weeks once the sections
 below say the same thing.
 
+- 2026-12-25 01:10Z: item units switch hit detection with
+  `Item_HitOn(item)` / `Item_HitOff(item)` (game/ItemHitInline.h)
+  instead of the written-out tracker lock calls plus `hitState` store
+  (299 places in 49 units; one place in BoomerangItem.c stays written
+  out), and the done state's release pair is `Item_Dispose(item)`
+  (game/ItemDispose.h, 66 places in 48 units). Details:
+  docs/thread_tips.md, "Item hit inlines".
+- 2026-12-25 01:05Z: item state changes are written with the inlines of
+  game/ItemStateInline.h: `Item_SetState(item, ITEM_STATE_X)` for
+  `state = X; step = 0;`, `Item_React(item, mode)` for the reaction state
+  plus its `mode`, `Item_NextStep(item)` for `step++; subStep = 0;`
+  (437 places in 59 units). 36 places differ with them and stay written
+  out. Details: docs/thread_tips.md, "Item state inlines".
+- 2026-12-25 00:40Z: item units end an object with `Item_Finish(item)`
+  (game/ItemFinish.h) instead of the three written-out statements
+  (`sprite.animated = 0; state = ITEM_STATE_DONE; step = ITEM_STEP_SETUP;`,
+  the step also spelled `0`). 223 places in 53 units use it; twenty
+  places in five units differ with it and stay written out. Details:
+  docs/thread_tips.md, "Item_Finish".
+- 2026-12-25 00:05Z: one accessor per manager singleton, each in its own
+  small header: `MenuInput_Get()` (game/MenuInput.h), `RankLog_Get()`,
+  `ScreenEffect_Get()`, `ItemBoxManager_Get()`, `DrawManager_Get()`
+  (include/game/singleton/). Do not add a per-file `GetInput` /
+  `GetRankLog` / `Transition` copy or write `SINGLETON_INSTANCE(g_...)`
+  for these five at a call site; include the header and call the accessor.
+  Details: docs/thread_tips.md, "One accessor per singleton".
+- 2026-12-24 23:05Z: the by-value helper copies of the item and effect
+  units (`extern` + `static inline X_ByValue` + `#define X X_ByValue`, the
+  same three lines in up to 30 files) live in `include/game/byvalue/X.h`,
+  one header per function. A caller includes the ones it needs; the unit
+  that defines `X` must not. Details: docs/thread_tips.md, "By-value
+  helpers in one header each".
 - 2026-12-24 14:30Z: `game/ItemSelectChoiceInit.cpp` is gone, joined into
   `game/clFlowItem.cpp` as its first definition (RefillChoice's
   constructor). A `[unit-claim]` on clFlowItem.cpp covers it.

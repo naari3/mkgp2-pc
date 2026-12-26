@@ -7,9 +7,8 @@
 
 
 #include "game/Terrain.h"
-extern float Vec3_Magnitude(Vec3 *v);
-extern void Vec3_Normalize(Vec3 *src, Vec3 *dst);
-extern float Vec3_Dot(Vec3 *a, Vec3 *b);
+#include "game/MathInline.h"
+#include "game/types/mtx_fns.h"
 
 static inline int PathCursor_Wrap(PathCursor *path, int delta)
 {
@@ -27,21 +26,6 @@ static inline int PathCursor_Wrap(PathCursor *path, int delta)
     return index;
 }
 
-static inline float PathCursor_sqrtf(float x)
-{
-    volatile float y;
-
-    if (x > 0.0f) {
-        double guess = __frsqrte(x);
-        guess = 0.5 * guess * (3.0 - x * (guess * guess));
-        guess = 0.5 * guess * (3.0 - x * (guess * guess));
-        guess = 0.5 * guess * (3.0 - x * (guess * guess));
-        y = (float)(x * guess);
-        return y;
-    }
-    return x;
-}
-
 static inline float PathCursor_CursorDistance(PathCursor *path, float x, float y, float z)
 {
     Waypoint *p;
@@ -56,7 +40,7 @@ static inline float PathCursor_CursorDistance(PathCursor *path, float x, float y
     dx = p->x - x;
     dy = p->y - y;
     dz = p->z - z;
-    return PathCursor_sqrtf(dx * dx + dy * dy + dz * dz);
+    return MathInline_sqrtf(dx * dx + dy * dy + dz * dz);
 }
 
 static inline float PathCursor_OffsetDistance(PathCursor *path, int step, float x, float y, float z)
@@ -73,7 +57,7 @@ static inline float PathCursor_OffsetDistance(PathCursor *path, int step, float 
     dx = p->x - x;
     dy = p->y - y;
     dz = p->z - z;
-    return PathCursor_sqrtf(dx * dx + dy * dy + dz * dz);
+    return MathInline_sqrtf(dx * dx + dy * dy + dz * dz);
 }
 
 /* Data of this unit that other units use (tools/data_header.py, from the
@@ -82,6 +66,27 @@ static inline float PathCursor_OffsetDistance(PathCursor *path, int step, float 
 extern "C" {
 #endif
 extern struct clLineManager *g_courseData;
+#ifdef __cplusplus
+}
+#endif
+
+/* Declarations of this unit's functions that other units call (written
+ * by tools/owner_header.py from the callers' own declarations). */
+
+#include "game/types/PathCursor.h"
+struct Waypoint;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+int PathIndex_AdvanceCircular(struct PathCursor *path, int delta);
+int Path_CountWaypointsAndSnapGround(struct Waypoint *list);
+int Path_GetCurrentIndex(struct PathCursor *path);
+int Path_GetTotalCount(struct PathCursor *path);
+struct Waypoint *Path_GetWaypointPtr(struct PathCursor *path, int index);
+int Waypoint_FindNearest(struct PathCursor *path, float *outDist, float x, float y, float z, float maxDist);
+
 #ifdef __cplusplus
 }
 #endif

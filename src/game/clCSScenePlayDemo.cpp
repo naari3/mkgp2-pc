@@ -1,5 +1,6 @@
 #define CLSCENEINTERFACE_WEAK_TABLE
 #include "game/types/KartModelFiles.h"
+#include "game/DrawManagerFrame.h"
 #include "game/types/WeatherSystem.h"
 #include "game/GameIds.h"
 #include "game/types/clCarObject.h"
@@ -9,6 +10,7 @@
 #include "game/types/DemoRace.h"
 #include "game/types/clShadow.h"
 #include "game/types/clCSPlayDemoDeleteView.h"
+#include "game/types/clScreenEffect.h"
 
 // Course demo speed curves, followed by the replay configuration pool.
 extern "C" const float Scene_80164614_rodata_80369798[255] = {
@@ -91,8 +93,8 @@ clCSScenePlayDemo::~clCSScenePlayDemo() {
 
 void clCSScenePlayDemo::Destroy() { delete this; }
 
-extern "C" clCSScenePlayDemo *clCSScenePlayDemo_Create(void *desc, void *arg) {
-    return new clCSScenePlayDemo(desc, arg);
+extern "C" clCSScenePlayDemo *clCSScenePlayDemo_Create(int demo, int record) {
+    return new clCSScenePlayDemo(demo, record);
 }
 
 DemoRace::~DemoRace() {
@@ -119,7 +121,7 @@ DemoRace::~DemoRace() {
     delete paths;
     SceneFlow_SetPlayDemoActive(0);
     ProcessSystemTick(0);
-    delete (DeleteCar162 *)g_carObjects[0];
+    delete g_carObjects[0];
     if (shadow) delete shadow;
     delete environment;
     ProcessSystemTick(0);
@@ -148,10 +150,10 @@ DemoRace::~DemoRace() {
     ProcessSystemTick(0);
     CourseBgm_Free();
     SceneDrawList_Reset();
-    delete (DeleteObject162 *)g_screenEffect;
+    delete g_screenEffect;
     g_screenEffect = 0;
-    delete g_courseData[0];
-    g_courseData[0] = 0;
+    delete g_courseData;
+    g_courseData = 0;
     ProcessSystemTick(0);
     SetResourceLoadingFlag(0);
     HSD_FObjForceLinearInterp(0);
@@ -165,13 +167,13 @@ DemoRace::~DemoRace() {
     ProcessSystemTick(0);
 }
 
+#include "game/SceneDrawInline.h"
+
 void DemoRace::Draw() {
     if (this->done != 1 && this->ready) {
         if (this->scene->Ready() == 1) {
-            clDrawMan_Buckets_Reset(GetDrawMan());
-            TransparentDraw_SortAndDispatch();
-            this->scene->DebugFlush();
-            SceneFog_Apply();
+            clDrawMan_Buckets_Reset(DrawManager_Get());
+            Scene_DrawTransparentAndFog(&this->scene);
             clCamera_DebugDraw(this->scene);
             Object_RenderJObjIfWithinRange(this->lakitu);
             Jyugemu_Flag_Render(this->flag);
@@ -193,20 +195,19 @@ void DemoRace::Draw() {
             }
             g_carObjects[0]->Render(0);
             CoinRows_DrawTimed();
-            clItemBoxManager_Draw(BoxManager());
-            clDrawMan_EndFrame_NoOp(GetDrawMan());
-            clDrawMan_Buckets_Dispatch(GetDrawMan());
+            clItemBoxManager_Draw(ItemBoxManager_Get());
+            DrawManager_FlushFrame();
             this->environment->RenderSubsystemPass4_Timed();
-            TransitionEffect_RenderPass(Transition(), 5);
-            TransitionEffect_RenderPass(Transition(), 3);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_QUAD);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_FLASH);
             if (g_currentLap < g_totalLaps + 1) g_itemSelects[0]->DrawUIHelperIfActive();
-            TransitionEffect_RenderPass(Transition(), 2);
-            TransitionEffect_RenderPass(Transition(), 4);
-            TransitionEffect_RenderPass(Transition(), 6);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_IRIS);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_SHAKE);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_ROULETTE);
             this->scene->Render();
             HSD_LObjDeleteCurrentAll(0);
         }
-        TransitionEffect_RenderPass(Transition(), 1);
+        TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_FADE);
         if (this->fade > 0.0f) {
             DebugDraw_ScreenFill(this->scene, 0, 0, 0, (int)(255.0f * this->fade), 0, 1.0f);
         }
@@ -285,18 +286,18 @@ unsigned char DemoRace::Tick() {
             }
         }
     }
-    TransitionEffect_Tick(Transition());
+    TransitionEffect_Tick(ScreenEffect_Get());
     if (!g_finalLapBannerShown && g_currentLap >= g_totalLaps) g_finalLapBannerShown = 1;
     if (0.0f != g_raceTimeRemaining && g_raceResultCode == -2) {
         if (g_currentLap >= g_totalLaps + 1) {
             g_carObjects[0]->OnFallOff();
             CoinJumpFlasher_SetArmed(g_carObjects[0], 0);
             g_itemSelects[0]->Reset(0);
-            g_finalRacePosition = ((KartDriver *)g_playerRenderObj)->rank;
+            g_finalRacePosition = g_playerRenderObj->rank;
             RaceResult_StoreLatest(GetKartSlotCharId(this->slot), g_finalRacePosition, g_bestLapTime, g_totalRaceTime);
             g_raceResultCode = RaceResult_InsertSortedRank(GetKartSlotCharId(this->slot), g_finalRacePosition, g_bestLapTime, g_totalRaceTime);
             SetRaceResultLatestPtr(REG_ARGS1((void *)g_raceResultCode)); /* r3 still holds the rank just stored */
-            CObj_SetMode(this->scene, 1);
+            this->scene->SetMode(1);
             if (g_finalRacePosition == 0) {
                 Jyugemu_Flag_SetKartDriver(this->flag, g_carObjects[0]->GetDriver());
                 KartMovement_ResetOnGoal(g_carObjects[0]->GetDriver());
@@ -316,7 +317,7 @@ unsigned char DemoRace::Tick() {
             g_lapChangePending = 0;
         }
     }
-    clItemBoxManager_Update(BoxManager());
+    clItemBoxManager_Update(ItemBoxManager_Get());
     CoinSystem_TimedUpdate();
     if (g_weatherSystem) g_weatherSystem->Update();
     if (this->time > 0.0f) this->time -= 1.0f;
@@ -331,8 +332,8 @@ unsigned char DemoRace::Tick() {
     return 0;
 }
 
-DemoRace::DemoRace(void *desc, int record) {
-    int index = (int)desc;
+DemoRace::DemoRace(int demo, int record) {
+    int index = demo;
     SpriteHandle_ResetAll();
     DrawManager_GetOrCreate();
     EnemyItemDegu_ResetItemCycle();

@@ -9,7 +9,7 @@
 #include "game/types/clMnTaskInterface.h"
 #include "game/types/clYTaskManager.h"
 extern "C" const float lbl_806DA59C, lbl_806DA5C4, lbl_806DA5C8;
-extern "C" void PreloadResource(int);
+extern "C" unsigned char PreloadResource(int id);
 
 /* Private views of the camera capture flow, inferred from target accesses. */
 #include "game/MemoryManager_Alloc.h"
@@ -124,6 +124,17 @@ struct NamCamText : TextManager {
 /* The photo-taking scene. */
 class clEzNamCam2 : public clNamcamMenuInterface {
 public:
+    /* state: Update's steps (NamCamFlow, the helpers' view, has it too) */
+    enum State {
+        STATE_FADE_IN = 0,
+        STATE_COUNTDOWN = 1,   /* NamCam_TickCountdown; without a camera it skips to REVIEW */
+        STATE_FLASH = 2,       /* the shot: fades out of white */
+        STATE_REVIEW = 3,      /* until a press or the timer runs out */
+        STATE_SYNC = 4,
+        STATE_COPY = 5,        /* copies the capture */
+        STATE_FADE_OUT = 6,
+        STATE_FINISH = 7
+    };
     int state;
     NamCamListHolder list;
     NamCamText *text;
@@ -144,7 +155,7 @@ void TextRenderer_Draw(void *, TextManager *, int);
 extern const float lbl_806DA588, lbl_806DA590, lbl_806DA594;
 extern const float lbl_806DA5C8, lbl_806DA5D8, lbl_806DA5DC;
 extern const int lbl_806DA854;
-int GetDisplayBufferIndex();
+int GetDisplayBufferIndex(void);
 void *SyncSlot_GetRecv();
 #include "game/clGame.h"
 extern const float lbl_806DA598, lbl_806DA5A8;
@@ -164,7 +175,7 @@ void UiSE_TimeVoice(int);
 void UiSE_NamCamDone();
 extern const float lbl_806DA5CC, lbl_806DA5D0, lbl_806DA5D4;
 extern const int lbl_806DA858;
-int ReleaseResource(int);
+int ReleaseResource(int id);
 void CardName_ReleaseTexture();
 void NamCam_Init();
 unsigned char GetVBlankFlag();
@@ -173,7 +184,6 @@ void SetSyncTarget(int);
 unsigned char Sci2Card_IsCardInReader();
 void TexMgr_SetTextureW(TextManager *, const void *, ...);
 void TexMgr_SetScale(TextManager *, float, float);
-extern PlayerData g_playerData;
 extern const char lbl_806DA5AC[1];
 extern const float lbl_806DA570[2], lbl_806DA5B0;
 extern const int lbl_806DA850, lbl_806DA84C;

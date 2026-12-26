@@ -33,33 +33,28 @@ typedef clInputInterface InputPlayer;
 
 /* TOP-END */
 
+#include "game/clMnBackTask.h"
 extern "C" {
+#include "game/SpriteHandle.h"
+/* sysdolphin state functions: no header in include/ declares them */
 void HSD_StateInvalidate(int state);
 void PreviewModel_RenderLayer(int i);
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
+/* clGame.c's; clGame.h fails the host build of this unit (linkage) */
 void SetSyncTarget(int id);
-int WeatherSystem_PickVariant(int sel);
-void clStream_setVolume(int ch, int vol);
-unsigned char clStream_IsPlaying(int ch);
-int ClSound_GetBgmVolume(void);
-void UiSE_CountdownTick(int t);
-void UiSE_Decide2(void);
-void UiSE_SelectChange(void);
-void clMnTimeSprTask_SetTimer(clMnTimeSprTask *obj, int t);
-void UiSE_CursorMove(void);
-const char *GetTextureByIdAndLang(int id, int lang);
+#include "game/clsound/ClSound.h"
+#include "game/UISeHelpers.h"
+#include "game/GetTextureByIdAndLang.h"
 #include "game/ItemTables.h"
 extern unsigned char PlayerData_GetUnlockedItemIdByIndex_U8(int);
-struct ItemColor;
-extern ItemColor *ItemClass_GetColor(int);
-
-const char *Chara_GetName(int,int);
+#include "game/types/ItemClassColor.h"
+#include "game/CourseTables.h"
+/* KartPreview.h queues a clCSModel *; the browser passes void *, so it keeps
+ * its own view of the PreviewModel list calls (below too). */
 void PreviewModel_Queue(void *,int);
 class clRankLog;
-const char *get_title_name_global(clRankLog *log);
-extern clRankLog *g_rankLog;
+#include "game/RankLog.h"
 
 }
 
@@ -68,6 +63,7 @@ extern clRankLog *g_rankLog;
 #include "game/speed_curves.h"
 #include "game/SpriteHandle.h"
 #include "game/InputButtons.h"
+#include "game/singleton/RankLog.h"
 
 /* RGB colours, three words each. */
 struct OptionColor { unsigned int r, g, b; };
@@ -136,12 +132,6 @@ static inline void DrawDigits(int layer, signed char *digits, float x, float y, 
     }
 }
 
-struct ItemColor {
-    float r;
-    float g;
-    float b;
-    float a;
-};
 
 static inline int Item_IsSpecial(int id)
 {
@@ -169,6 +159,7 @@ struct OptionDrawPoint { float x, y; };
  */
 
 extern "C" {
+/* KartPreview.cpp's; see the PreviewModel_Queue note above */
 extern void PreviewModel_FreeLists(void);
 
 }
@@ -176,12 +167,10 @@ extern void PreviewModel_FreeLists(void);
 /* ---- formerly game/Scene_8015AFCC.cpp ---- */
 
 extern "C" {
-extern PlayerData g_playerData;
-void SpriteHandle_ResetAll(); void PreviewModel_InitLists();
+/* KartPreview.cpp's (it returns int); see the PreviewModel_Queue note above */
+void PreviewModel_InitLists();
 clMnTimeSprTask *clMnTimeSprTask_Create(int,int); void clMnTimeSprTask_SetPos(clMnTimeSprTask *,float,float);
 
-unsigned char PreloadResource(int); int Item_GetIconSprite(int,int); int Item_GetOverlayIcon(int);
-unsigned char clStream_IsPlaying(int); int WeatherSystem_PickVariant(int); int ClSound_GetBgmVolume();
 }
 
 void clCSSceneCardBrowse::Destroy() { delete this; }
@@ -355,7 +344,7 @@ void clCSSceneCardBrowse::DrawBasicData(int layer, float x, float y, float alpha
     nameX=388.0f+x;
     Draw2D_WTextF1Alpha(layer,nameX,152.0f+y,alpha,this->player->name);
     Draw2D_TextF0Alpha(layer,imageX,188.0f+y,alpha,GetTextureByIdAndLang(0x45,-1));
-    clRankLog *global=g_rankLog == 0 ? 0 : g_rankLog;
+    clRankLog *global=RankLog_Get();
     title="";
     if (global) title=get_title_name_global(global);
     if (isJapanese()==1)
@@ -509,7 +498,7 @@ void clCSSceneCardBrowse::DrawItemData(int layer, float x, float y, float alpha)
         int nameId = Item_GetOverlayIcon(id);
         int kind = Item_GetTier(id);
         int spr = Item_NameSprite(nameId);
-        ItemColor *col = ItemClass_GetColor(kind);
+        ItemClassColor *col = ItemClass_GetColor(kind);
         this->extraItem->SetLayer(layer);
         this->extraItem->SetPos(599.0f + x, 356.0f + y);
         this->extraItem->alpha = alpha;

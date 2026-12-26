@@ -61,18 +61,14 @@ HSD_JObj *g_podiumPropJointA;
 HSD_JObj *g_podiumPropJointB;
 int g_podiumPropRefs;
 
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 extern void __assert(const char *file, int line, const char *expr);
 #include "sysdolphin/baselib/jobj.h"
-extern HSD_JObj *ResolveJointByName(struct clNormal3D *model, const char *name);
-extern HSD_JObj *Archive_GetRootJObj(struct clNormal3D *model);
-extern void Object_RenderJObjTree(struct clNormal3D *model, int mask);
-extern void Object_DtorWithGXSync(void *model, int flag);
-extern void Object_SetJObjScaleXYZ(struct clNormal3D *model, float x, float y, float z);
-extern void Object_SetJObjPositionVec(struct clNormal3D *model, Vec3 *pos);
-extern void JObj_SetRotationQuat(struct clNormal3D *model, float x, float y, float z);
-extern void clNormal3D_Exec(struct clNormal3D *model);
-extern void clNormal3D_SetAnimLoop(struct clNormal3D *model, float b, int a, float c, float d, float e);
-extern float Sinf_LUT_Wrap(float deg);
+#include "game/clNormal3D.h"
+#include "game/LUT_Trig.h"
+/* SDK and C library prototypes; see the note above */
 extern int sprintf(char *buf, const char *fmt, ...);
 extern void PSMTXCopy(const Mtx src, Mtx dst);
 extern void PSMTXIdentity(Mtx m);
@@ -80,37 +76,19 @@ extern void PSMTXScale(Mtx m, float x, float y, float z);
 extern void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
 }
 
-static inline unsigned char JObjMtxIsDirty(HSD_JObj *jobj) {
-    unsigned char result;
-    if (!jobj) {
-        __assert("jobj.h", 0x25D, "jobj");
-    }
-    result = 0;
-    if (!(jobj->flags & 0x00800000) && (jobj->flags & 0x40)) {
-        result = 1;
-    }
-    return result;
-}
+#include "game/JObjInline.h"
 
 static inline void JObjSetupMatrix(HSD_JObj *jobj) {
     if (!jobj) {
         return;
     }
-    if (JObjMtxIsDirty(jobj)) {
+    if (HSD_JObjMtxIsDirty(jobj)) {
         HSD_JObjSetupMatrixSub(jobj);
     }
 }
 
-static inline MtxPtr JObjGetMtxPtr(HSD_JObj *jobj) {
-    if (!jobj) {
-        __assert("jobj.h", 0x47C, "jobj");
-    }
-    JObjSetupMatrix(jobj);
-    return jobj->mtx;
-}
-
 static inline void JObjSetMtxDirty(HSD_JObj *jobj) {
-    if (jobj && !JObjMtxIsDirty(jobj)) {
+    if (jobj && !HSD_JObjMtxIsDirty(jobj)) {
         HSD_JObjSetMtxDirtySub(jobj);
     }
 }
@@ -150,13 +128,6 @@ static inline float JObjGetScaleZ(HSD_JObj *jobj) {
 
 static inline HSD_JObj *JObjGetParent(HSD_JObj *jobj) {
     return !jobj ? 0 : jobj->parent;
-}
-
-static inline void JObjGetTranslation(HSD_JObj *jobj, Vec3 *t) {
-    if (!jobj) {
-        __assert("jobj.h", 0x3E4, "jobj");
-    }
-    *t = jobj->translate;
 }
 
 static inline float JObjGetRotationY(HSD_JObj *jobj) {
@@ -201,7 +172,7 @@ static const char *const sPoseJointFmt[12] = {
 extern "C" {
 /* Defined after the pose joint formats: its one long name, "mspacman",
  * follows their strings in .rodata (the short names go to .sdata2). */
-const char *g_podiumCharacterNames[13] = {
+const char *g_podiumCharacterNames[CHARA_COUNT] = {
     "mario",
     "luigi",
     "wario",
@@ -313,7 +284,7 @@ PoseChar::PoseChar(int kind, int place, const Vec3 *pos, const Vec3 *rot, float 
     propJointB = 0;
     propJointA = 0;
     frame = 0.0f;
-    if (this->kind < 0 || this->kind >= 13) {
+    if (this->kind < 0 || this->kind >= CHARA_COUNT) {
         return;
     }
     s = *scale * sPoseScale[this->kind];
@@ -359,17 +330,17 @@ void PoseChar::Draw() {
     Mtx m;
     Mtx s;
 
-    if (kind < 0 || kind >= 13) {
+    if (kind < 0 || kind >= CHARA_COUNT) {
         return;
     }
-    if (kind == 12) {
+    if (kind == CHARA_MAMETCH) {
         DrawScaled();
         return;
     }
     Object_RenderJObjTree(model, 7);
     if (place == 0 && g_podiumPropJointA && propJointA) {
-        PSMTXCopy(JObjGetMtxPtr(propJointA), m);
-        if (kind == 5) {
+        PSMTXCopy(HSD_JObjGetMtxPtr(propJointA), m);
+        if (kind == CHARA_TOAD) {
             PSMTXIdentity(s);
             PSMTXScale(s, 0.7f, 0.7f, 0.7f);
             PSMTXConcat(m, s, m);
@@ -378,11 +349,11 @@ void PoseChar::Draw() {
         Object_RenderJObjTree(g_podiumPropA, 7);
     }
     if (place == 1 && g_podiumPropJointB && propJointA) {
-        JObjCopyMtx(g_podiumPropJointB, JObjGetMtxPtr(propJointA));
+        JObjCopyMtx(g_podiumPropJointB, HSD_JObjGetMtxPtr(propJointA));
         Object_RenderJObjTree(g_podiumPropB, 7);
     }
     if ((place == 0 || place == 2) && g_podiumPropJointB && propJointB) {
-        JObjCopyMtx(g_podiumPropJointB, JObjGetMtxPtr(propJointB));
+        JObjCopyMtx(g_podiumPropJointB, HSD_JObjGetMtxPtr(propJointB));
         Object_RenderJObjTree(g_podiumPropB, 7);
     }
 }
@@ -397,14 +368,14 @@ void PoseChar::DrawScaled() {
         a[0][0] *= 0.7f;
         a[1][1] *= 0.7f;
         a[2][2] *= 0.7f;
-        PSMTXConcat(JObjGetMtxPtr(propJointA), a, a);
+        PSMTXConcat(HSD_JObjGetMtxPtr(propJointA), a, a);
     }
     if ((place == 0 || place == 2) && propJointB) {
         InvWorldScale(propJointB, b);
         b[0][0] *= 0.7f;
         b[1][1] *= 0.7f;
         b[2][2] *= 0.7f;
-        PSMTXConcat(JObjGetMtxPtr(propJointB), b, b);
+        PSMTXConcat(HSD_JObjGetMtxPtr(propJointB), b, b);
     }
     if (place == 0 && g_podiumPropJointA && propJointA) {
         JObjCopyMtx(g_podiumPropJointA, a);
@@ -423,7 +394,7 @@ void PoseChar::DrawScaled() {
 clCSPartsPlatform::clCSPartsPlatform(unsigned char setCam) {
     started = 0;
     timer = 0;
-    state = 0;
+    state = CAM_WAIT;
     stage = 0;
     cam = 0;
     lights = 0;
@@ -478,7 +449,7 @@ unsigned char clCSPartsPlatform::Spawn(int slot, int kind) {
     if (slot < 0 || slot >= 6) {
         return 0;
     }
-    if (kind < 0 || kind >= 13) {
+    if (kind < 0 || kind >= CHARA_COUNT) {
         return 0;
     }
     if (chars[slot]) {
@@ -491,7 +462,7 @@ unsigned char clCSPartsPlatform::Spawn(int slot, int kind) {
         place = -1;
     }
     joint = ResolveJointByName(stage, g_ceremonyJointNames[slot]);
-    JObjGetTranslation(joint, &pos);
+    HSD_JObjGetTranslation(joint, &pos);
     joint = ResolveJointByName(stage, g_ceremonyJointNames[slot]);
     rot.x = 0.0f;
     rot.y = 0.0f;
@@ -525,7 +496,7 @@ void clCSPartsPlatform::Update() {
     clNormal3D_Exec(stage);
     for (i = 0; i < 6; i++) {
         c = chars[i];
-        if (c && c->kind >= 0 && c->kind < 13) {
+        if (c && c->kind >= 0 && c->kind < CHARA_COUNT) {
             c->frame += 1.0f;
             if (c->place == 0) {
                 if (c->frame >= 180.0f) {
@@ -550,13 +521,13 @@ void clCSPartsPlatform::Update() {
         CObj_GetEyePosition(cam, &eye);
         CObj_GetInterest(cam, &viewport);
         switch (state) {
-        case 0:
+        case CAM_WAIT:
             if (timer >= g_podiumCamPhaseFrames[0]) {
                 timer = 0;
-                state = 1;
+                state = CAM_SWEEP;
             }
             break;
-        case 1: {
+        case CAM_SWEEP: {
             t = 0.5f * Sinf_LUT_Wrap(180.0f * (1.0f - (float)timer / (float)g_podiumCamPhaseFrames[1])) + 0.5f;
             p0 = g_podiumCamEyeAt[0];
             p1 = g_podiumCamEyeAt[2];
@@ -564,17 +535,17 @@ void clCSPartsPlatform::Update() {
             Curve_SinArcPoint(&p0, &p1, &p2, &eye, t);
             if (timer >= g_podiumCamPhaseFrames[1]) {
                 timer = 0;
-                state = 4;
+                state = CAM_HOLD;
             }
             break;
         }
-        case 2:
+        case CAM_WAIT_B:
             if (timer >= g_podiumCamPhaseFrames[2]) {
                 timer = 0;
-                state = 3;
+                state = CAM_ARC_B;
             }
             break;
-        case 3: {
+        case CAM_ARC_B: {
             t = 0.5f * ((float)timer / (float)g_podiumCamPhaseFrames[3]) + 0.5f;
             p0 = g_podiumCamEyeAt[0];
             p1 = g_podiumCamEyeAt[2];
@@ -582,14 +553,14 @@ void clCSPartsPlatform::Update() {
             Curve_SinArcPoint(&p0, &p1, &p2, &eye, t);
             if (timer >= g_podiumCamPhaseFrames[3]) {
                 timer = 0;
-                state = 4;
+                state = CAM_HOLD;
             }
             break;
         }
-        case 4:
+        case CAM_HOLD:
             if (timer >= g_podiumCamPhaseFrames[4]) {
                 timer = 0;
-                state = 5;
+                state = CAM_DONE;
             }
             break;
         }
@@ -624,6 +595,6 @@ void clCSPartsPlatform::Render() {
 }
 
 bool clCSPartsPlatform::IsDone() {
-    return state == 5;
+    return state == CAM_DONE;
 }
 
