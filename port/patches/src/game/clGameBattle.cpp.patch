@@ -1,8 +1,8 @@
 --- a/src/game/clGameBattle.cpp
 +++ b/src/game/clGameBattle.cpp
-@@ -615,6 +615,14 @@ int GetCoinMilage(PlayerData *playerData);
- CommKartSlot *RingBuffer_GetKartSlot(int kart);
- void VIWaitForRetrace(void);
+@@ -597,6 +597,14 @@ struct InputManager;
+ #include "game/ISESlot.h"
+ void VIWaitForRetrace(void); /* see OSGetTime */
  #include "game/TCPConn.h"
 +#ifndef __MWERKS__
 +/* PC port, port/platform/triforce/netlink.c */
@@ -12,10 +12,10 @@
 +int mkgp2pc_link_kart_part(int kart, int host);
 +int mkgp2pc_link_start_due(int host, const CommKartSlot *ownSlot);
 +#endif
- void PCBComm_Process(int a, int b);
- unsigned char CommBroadcast_ScanForMySyncMatch(void);
- #include "game/ItemShowcase.h"
-@@ -745,9 +753,24 @@ int clGameBattle::Update()
+ #include "game/AIItemSlot.h"
+ #include "game/ThinkBoxCreate.h"
+ #include "game/clObjCollChecker.h"
+@@ -703,9 +711,24 @@ int clGameBattle::Update()
                  if (g_carObjects[i] != 0) {
                      CommKartSlot *slot = RingBuffer_GetKartSlot(i);
                      held[i] |= slot->held;
@@ -40,7 +40,7 @@
                  }
              }
              if (lag < 2) {
-@@ -794,7 +817,16 @@ int clGameBattle::Update()
+@@ -752,7 +775,16 @@ int clGameBattle::Update()
              ((VsSyncBits *)SyncSlot_GetHostSend())->ready = 1;
          }
      }
@@ -57,7 +57,7 @@
          if (lakitu != 0) {
              LakituStart_SetCountdownHoldFrames(lakitu, -1);
          }
-@@ -910,6 +942,16 @@ int clGameBattle::Update()
+@@ -868,6 +900,16 @@ int clGameBattle::Update()
          if (g_carObjects[i] == 0) {
              continue;
          }
@@ -74,7 +74,7 @@
          if (g_vsNoInputFrames > 0) {
              /* first frames after the start sync: no input */
              g_vsNoInputFrames--;
-@@ -958,13 +1000,23 @@ int clGameBattle::Update()
+@@ -916,13 +958,23 @@ int clGameBattle::Update()
          }
  
          if (g_isCommHost == 1) {
@@ -99,7 +99,7 @@
              g_carObjects[i]->SetPosition(slot->pos);
              g_carObjects[i]->SetYaw(slot->yaw);
          }
-@@ -975,6 +1027,24 @@ int clGameBattle::Update()
+@@ -933,6 +985,24 @@ int clGameBattle::Update()
              g_carObjects[i]->ApplyInputAI(started, accel, accel, steer, brake);
          }
          g_carObjects[i]->FrameUpdate(h);

@@ -1,6 +1,6 @@
 --- a/src/game/KartItem.cpp
 +++ b/src/game/KartItem.cpp
-@@ -370,7 +370,11 @@ int ItemHandler_Star(KartDriver *kart, void *input)
+@@ -359,7 +359,11 @@ int ItemHandler_Star(KartDriver *kart, int buttons)
      KARTITEM_ASSERT(kart->itemResult >= 0);
      KARTITEM_ASSERT(kart->starLocked <= 1);
      if (kart->starLocked == 1) {
@@ -10,5 +10,5 @@
 +        return (int)(unsigned long)kart;
 +#endif
      }
-     if (Input_IsItemButtonPressed(input)) {
+     if (Input_IsItemButtonPressed(buttons)) {
          RenderObj_UseItem(kart, 0, 0);

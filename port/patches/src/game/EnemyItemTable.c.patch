@@ -1,6 +1,6 @@
 --- a/src/game/EnemyItemTable.c
 +++ b/src/game/EnemyItemTable.c
-@@ -165,14 +165,30 @@ TableEntry_8049BC30 g_enemyItemTable[159] = {
+@@ -165,14 +165,30 @@ EnemyItemReaction g_enemyItemTable[159] = {
      { 1, 300, 60, 0.8f, 0, 3, 13, 29 }
  };
  

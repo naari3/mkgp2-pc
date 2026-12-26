@@ -4,8 +4,8 @@
 +#include "game/types/port_hooks.h"
  /* CollisionFile, 0x801F98E8..0x801F9AAC: the destructor, then
   * CollisionFile_Load @ 0x801F9954, the constructor. */
- /* fakematch (pragma): opt_strength_reduction off for the file. The count
-@@ -98,6 +99,7 @@ CollisionFile::CollisionFile(const char *path) : size(0), data(0), collision(0)
+ extern "C" {
+@@ -90,6 +91,7 @@ CollisionFile::CollisionFile(const char *path) : size(0), data(0), collision(0)
          result = DVDReadPrio(&file, this->data, length, 0, 2);
          DVDLoad_RecordOpStart(last);
          if (result >= 0) {
