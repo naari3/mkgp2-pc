@@ -23,16 +23,19 @@
 struct HSD_JObj;
 
 extern "C" {
-void DebugPrintf(const char *fmt, ...);
+#include "game/Debug.h"
 #include "game/clNormal3D.h"
+/* DListUtil.c's; it takes its own BoundsVec view of the corners */
 void JObjTree_GetBounds(HSD_JObj *jobj, Vec3 *min, Vec3 *max);
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void Vec3_Subtract(Vec3 *a, Vec3 *b, Vec3 *out);
 float Vec3_Magnitude(Vec3 *v);
-void HSD_JObjClearFlags(HSD_JObj *jobj, unsigned int flags);
+#include "sysdolphin/baselib/jobj.h"
 #include "game/Cull_SphereInFrustum.h"
-void HSD_JObjDispAll(HSD_JObj *jobj, void *a, int b, int c);
 #include "game/clGame.h"
-float (*KartDriver_GetKartRootMtx(struct KartDriver *kart))[4];
+#include "game/KartItem.h"
 }
 
 /* One joint of a water model and its texture scroll. */
@@ -241,18 +244,18 @@ clWater::~clWater() {
 
 void clWater::Update() {
     struct KartDriver *kart;
-    float (*m)[4];
+    float *m;
     WaterGroup *g;
     WaterItem *e;
 
-    if (type == 8) {
+    if (type == CUP_DN) {
         if ((kart = g_playerRenderObj) != 0 && IsRaceStarted() == 1) {
             m = KartDriver_GetKartRootMtx(kart);
             inside = 1;
-            if (m[0][3] < sBounds[0]) return;
-            if (m[0][3] > sBounds[1]) return;
-            if (m[2][3] < sBounds[2]) return;
-            if (m[2][3] > sBounds[3]) return;
+            if (m[3] < sBounds[0]) return;
+            if (m[3] > sBounds[1]) return;
+            if (m[11] < sBounds[2]) return;
+            if (m[11] > sBounds[3]) return;
         }
         inside = 0;
         for (g = groups; g != 0; g = g->next) {
@@ -272,7 +275,7 @@ void clWater::Update() {
 void clWater::Draw() {
     WaterGroup *g;
     WaterItem *it;
-    if (type == 8) {
+    if (type == CUP_DN) {
         if (inside == 1) {
             return;
         }

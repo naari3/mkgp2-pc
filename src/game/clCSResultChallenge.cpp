@@ -24,22 +24,24 @@ struct HudResSet;
 /* TOP-END */
 
 extern "C" {
-const char *GetTextureByIdAndLang(int id, int lang);
+#include "game/GetTextureByIdAndLang.h"
 #include "game/SpriteHandle.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/clGame.h"
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
 #include "game/SpriteGroupCreate.h"
 #include "game/LUT_Trig.h"
+/* MSL's <stdlib.h> is not on the game units' include path */
 int rand(void);
 extern void CardName_ReleaseTexture();
 #include "game/StrPcbDevice.h"
 #include "game/CoinMilage.h"
-extern "C" void DebugPrintf(const char *, ...);
+#include "game/Debug.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 extern unsigned long strlen(const char *);
-void clCSResultChallenge_Load(void);
 
 }
 
@@ -104,6 +106,7 @@ static const short sRecordDigitTex[10] = {
  * function generated. */
 #include "src/game/clCSResultChallenge_holders.inc"
 #include "game/BootDispatcher.h"
+#include "game/clCSResultChallenge.h"
 
 /* The unit defers code generation (-inline deferred, -sym on): the functions
  * are written highest address first. clCSResultChallenge's table, record and
@@ -118,15 +121,6 @@ static inline unsigned int HudColor_SetAlpha(unsigned int c, int a) {
 }
 static inline int HudColor_SetAlpha(int c, int a) {
     return (c & ~0xFF) | (unsigned char)a;
-}
-static inline void HudTexts_SetColor(HudResSet *o, int c, int a) {
-    c = (c & ~0xFF) | (a & 0xFF);
-    for (int i = 0; i < 3; i++) {
-        o->texts[i].color = c;
-    }
-}
-static inline void HudRes_SetColor(ResCtrl *r, unsigned int c) {
-    r->SetColor(c);
 }
 
 static inline void HudTail_SetScale(HudResSet *o, float sx, float sy) {
@@ -181,7 +175,7 @@ static void Record_Rise(clCSResultChallenge *self);
 static void Record_WaitIntro(clCSResultChallenge *self);
 static void Record_WaitExit(clCSResultChallenge *self);
 
-HudResSet::HudResSet(int coins, int param, int ly) : HudResState(ly) {
+HudResSet::HudResSet(int coins, int score, int ly) : HudResState(ly) {
     int idx;
     int i;
     short v;
@@ -191,7 +185,7 @@ HudResSet::HudResSet(int coins, int param, int ly) : HudResState(ly) {
      * "li 0" would be gone before scheduling (docs/regalloc_patterns.md,
      * HudResSet section). */
     int t;
-    DebugPrintf("Param : %d, Coin : %d\n", param, coins);
+    DebugPrintf("Param : %d, Coin : %d\n", score, coins);
     idx = g_cupId - 8;
     tail.res[0].resId = 0x1D56;
     tail.res[1].resId = 0x1D57;
@@ -220,33 +214,33 @@ HudResSet::HudResSet(int coins, int param, int ly) : HudResState(ly) {
     res[4].resId = v;
     res[4].Show(450.0f, 375.0f, 1.0f);
     res[4].mode = RESCTRL_TEV_TINT;
-    t = sRecordDigitTex[param / 100];
-    if (param / 100 == 0) t = 0x1ECD;
+    t = sRecordDigitTex[score / 100];
+    if (score / 100 == 0) t = 0x1ECD;
     res[5].resId = (short)t;
     res[8].resId = (short)t;
     res[8].mode = RESCTRL_TEV_TINT;
-    t = sRecordDigitTex[(param / 10) % 10];
-    if (param / 10 == 0) t = 0x1ECD;
+    t = sRecordDigitTex[(score / 10) % 10];
+    if (score / 10 == 0) t = 0x1ECD;
     res[6].resId = (short)t;
     res[9].resId = (short)t;
     res[9].mode = RESCTRL_TEV_TINT;
-    t = sRecordDigitTex[param % 10];
+    t = sRecordDigitTex[score % 10];
     res[7].resId = t;
     res[10].resId = t;
     res[10].mode = RESCTRL_TEV_TINT;
     for (i = 0; i < 11; i++) {
         HudRes_FillColors(&res[i], 0xFFFFFF00);
     }
-    TexMgr_SetTexture(&texts[0], GetTextureByIdAndLang(0x8A, -1));
-    TexMgr_SetPos(&texts[0], 80.0f, 380.0f);
+    texts[0].SetTexture(GetTextureByIdAndLang(0x8A, -1));
+    texts[0].SetPos(80.0f, 380.0f);
     if (idx == 1 || idx == 6) {
         skipCheck = 0;
-        TexMgr_SetTexture(&texts[1], "");
-        TexMgr_SetTexture(&texts[2], "");
+        texts[1].SetTexture("");
+        texts[2].SetTexture("");
         for (int i = 5; i < 11; i++) {
             res[i].resId = 0x1ECD;
         }
-        TexMgr_SetPos(&texts[0], 80.0f, 360.0f);
+        texts[0].SetPos(80.0f, 360.0f);
         res[1].Show(400.0f, 355.0f, 1.0f);
         res[3].Show(400.0f, 355.0f, 1.0f);
         res[2].Show(450.0f, 355.0f, 1.0f);
@@ -260,12 +254,12 @@ HudResSet::HudResSet(int coins, int param, int ly) : HudResState(ly) {
         len1 = strlen(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
         len2 = strlen(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
         n = 1;
-        if (param / 10 > 0) n = 2;
-        if (param / 100 > 0) n = 3;
+        if (score / 10 > 0) n = 2;
+        if (score / 100 > 0) n = 3;
         m = n;
         if (!isJapanese()) m = n * 2;
         x0 = 320.0f - 0.5f * (w * (float)(len1 + m + len2 + 1));
-        TexMgr_SetPos(&texts[1], x0, 330.0f);
+        texts[1].SetPos(x0, 330.0f);
         x = (float)(len1 + 1) * w + x0;
         switch (n) {
         case 3:
@@ -281,9 +275,9 @@ HudResSet::HudResSet(int coins, int param, int ly) : HudResState(ly) {
             res[10].Show(x, 330.0f, 1.0f);
             x += (float)m * w / (float)n;
         }
-        TexMgr_SetPos(&texts[2], x, 330.0f);
-        TexMgr_SetTexture(&texts[1], GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
-        TexMgr_SetTexture(&texts[2], GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
+        texts[2].SetPos(x, 330.0f);
+        texts[1].SetTexture(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
+        texts[2].SetTexture(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
     }
     if (isJapanese() == 1) {
         texts[0].advance = (-4.0f);
@@ -291,14 +285,14 @@ HudResSet::HudResSet(int coins, int param, int ly) : HudResState(ly) {
     for (i = 0; i < 3; i++) {
         texts[i].color = 0xFFFFFF00;
         texts[i].font = 1;
-        TexMgr_ApplyAlign(&texts[i]);
+        texts[i].ApplyAlign();
     }
 }
 
-clCSResultChallenge::clCSResultChallenge(int ly, unsigned char act, int md, int id)
-    : clCTaskInterface(id), active(act), layer(ly), state(0), t(0.0f), mode(md),
+clCSResultChallenge::clCSResultChallenge(int ly, unsigned char act, int score, int id)
+    : clCTaskInterface(id), active(act), layer(ly), state(STATE_COUNT), t(0.0f), score(score),
       coinModel(new clCSModel((void *)"mario_coin.dat", 0)), sparkModel(new clCSModel((void *)"k_kira13.dat", 1)),
-      confetti(new ConfettiField), counter(0), step(new HudResSet(Clamp_Int(GetCoinCount(), 0, 15), md, ly)) {
+      confetti(new ConfettiField), counter(0), step(new HudResSet(Clamp_Int(GetCoinCount(), 0, 15), score, ly)) {
     int i;
     glow = 0;
     if (active == 1) {
@@ -334,34 +328,34 @@ clCSResultChallenge::~clCSResultChallenge() {
 void clCSResultChallenge::Update() {
     int i;
     switch (this->state) {
-    case 0:
+    case STATE_COUNT:
         if (this->counter->CanUpdate() == 1) {
             this->counter->Update();
         }
         if (this->counter->finishState >= 2) {
             this->t = 0.0f;
-            this->state = 1;
+            this->state = STATE_RECORD;
             if (g_cupId == CUP_KP_CHALLENGE && this->active == 1) {
-                this->state = 3;
+                this->state = STATE_INTRO_WAIT;
             }
             if (!IsCardValid()) {
-                this->state = 4;
+                this->state = STATE_EXIT_WAIT;
             }
         }
         break;
-    case 3:
+    case STATE_INTRO_WAIT:
         Record_WaitIntro(this);
         break;
-    case 1:
+    case STATE_RECORD:
         Record_Rise(this);
         break;
-    case 2:
+    case STATE_HUD:
         TickHud();
         break;
-    case 4:
+    case STATE_EXIT_WAIT:
         Record_WaitExit(this);
         break;
-    case 5:
+    case STATE_DONE:
         this->finishState = 1;
         return;
     }
@@ -391,7 +385,7 @@ void clCSResultChallenge::Draw() {
     rc.Show(320.0f, 240.0f, 1.0f);
     SpriteHandle_DrawOnce(&rc, this->layer);
     SpriteHandle_DrawSingleLayer(this->layer);
-    if (this->state == 0 && this->counter->CanDraw() == 1) {
+    if (this->state == STATE_COUNT && this->counter->CanDraw() == 1) {
         this->counter->Draw();
     }
     if (IsCardValid() == 1 && this->active == 1) {
@@ -423,163 +417,137 @@ static void Record_Rise(clCSResultChallenge *self) {
         self->glow += 3;
     } else {
         self->t = 0.0f;
-        self->state = 2;
+        self->state = clCSResultChallenge::STATE_HUD;
     }
 }
 
-void HudResSet::AnimExtra() {
-    HudResSet *o = this;
+/* The panel's functions are inline: Update and the two Anim steps are over the
+ * compiler's size limit for expansion, so each stays a function, and so does
+ * TickHud, whose size counts theirs (docs/thread_tips.md, "the 30 statement
+ * rule"). */
+inline void HudResSet::SetScale(int first, int end, float scale) {
+    for (int i = first; i < end; i++) {
+        res[i].SetScale(scale);
+    }
+}
 
-    if (o->timer < 20) {
-        float t = o->timer / 20.0f;
+inline void HudResSet::SetColor(int first, int end, unsigned int color) {
+    for (int i = first; i < end; i++) {
+        res[i].SetColor(color);
+    }
+}
+
+inline void HudResSet::AnimExtra() {
+    if (timer < 20) {
+        float t = timer / 20.0f;
         int a = (int)(3.0f * (255.0f * t));
         if (a > 255) {
             a = 255;
         }
         float s = 0.2f * t + 1.0f;
-        for (int i = 5; i < 9; i++) {
-            o->res[i].scaleX = s;
-            o->res[i].scaleY = s;
-        }
+        SetScale(5, 9, s);
         unsigned int color = HudColor_SetAlpha(0xFFFFFF00, a);
-        for (int i = 5; i < 11; i++) {
-            HudRes_SetColor(&o->res[i], color);
-        }
-    } else if (o->timer >= 30) {
-        if (o->timer < 45) {
-            int a = (int)(255.0f * (1.0f - (o->timer - 30) / 15.0f));
-            float s = 0.2f * (1.0f - (o->timer - 30) / 15.0f) + 1.0f;
-            for (int i = 5; i < 9; i++) {
-                o->res[i].scaleX = s;
-                o->res[i].scaleY = s;
-            }
-            for (int i = 5; i < 8; i++) {
-                HudRes_SetColor(&o->res[i], 0xFFFFFFFF);
-            }
+        SetColor(5, 11, color);
+    } else if (timer >= 30) {
+        if (timer < 45) {
+            int a = (int)(255.0f * (1.0f - (timer - 30) / 15.0f));
+            float s = 0.2f * (1.0f - (timer - 30) / 15.0f) + 1.0f;
+            SetScale(5, 9, s);
+            SetColor(5, 8, 0xFFFFFFFF);
             unsigned int color = HudColor_SetAlpha(0xFFFFFF00, a);
-            for (int i = 8; i < 11; i++) {
-                HudRes_SetColor(&o->res[i], color);
-            }
-        } else if (o->timer >= 90) {
-            o->state = 3;
-            o->timer = 0;
+            SetColor(8, 11, color);
+        } else if (timer >= 90) {
+            state = HUD_RESULT;
+            timer = 0;
         }
     }
 }
 
-void HudResSet::AnimResult() {
-    HudResSet *o = this;
-
-    if (1 == o->timer) {
+inline void HudResSet::AnimResult() {
+    if (1 == timer) {
         SoundMgr_Play(0x71);
     }
-    if (o->timer < 20) {
-        float t = o->timer / 20.0f;
+    if (timer < 20) {
+        float t = timer / 20.0f;
         int a = (int)(3.0f * (255.0f * t));
         if (a > 255) {
             a = 255;
         }
         float s = 0.2f * t + 1.1f;
-        for (int i = 1; i < 5; i++) {
-            o->res[i].scaleX = s;
-            o->res[i].scaleY = s;
-        }
+        SetScale(1, 5, s);
         unsigned int color;
         color = HudColor_SetAlpha(0xFFFFFF00, a);
-        for (int i = 1; i < 5; i++) {
-            HudRes_SetColor(&o->res[i], color);
-        }
-    } else if (o->timer >= 30) {
-        if (o->timer < 45) {
-            float t = (o->timer - 30) / 15.0f;
+        SetColor(1, 5, color);
+    } else if (timer >= 30) {
+        if (timer < 45) {
+            float t = (timer - 30) / 15.0f;
             int a = (int)(255.0f * (t = 1.0f - t));
             float s = 0.2f * t + 1.1f;
-            for (int i = 1; i < 5; i++) {
-                o->res[i].scaleX = s;
-                o->res[i].scaleY = s;
-            }
-            for (int i = 1; i < 3; i++) {
-                HudRes_SetColor(&o->res[i], 0xFFFFFFFF);
-            }
+            SetScale(1, 5, s);
+            SetColor(1, 3, 0xFFFFFFFF);
             unsigned int color = HudColor_SetAlpha(0xFFFFFF00, a);
-            for (int i = 3; i < 5; i++) {
-                HudRes_SetColor(&o->res[i], color);
-            }
-        } else if (o->timer >= 90) {
-            { o->state = 4;
-            o->timer = 0; }
+            SetColor(3, 5, color);
+        } else if (timer >= 90) {
+            state = HUD_FINISH;
+            timer = 0;
         }
     }
 }
 
-void HudResSet::Update() {
-    HudResSet *o = this;
-
-    switch (o->state) {
-    case 0:
-        if (o->timer <= 15) {
-            HudTail_SetScale(o, 1.0f, o->timer / 15.0f);
-        } else if (o->timer >= 45) {
-            o->state = 1;
-            o->timer = 0;
+inline void HudResSet::Update() {
+    switch (state) {
+    case HUD_OPEN:
+        if (timer <= 15) {
+            HudTail_SetScale(this, 1.0f, timer / 15.0f);
+        } else if (timer >= 45) {
+            state = HUD_TEXT_IN;
+            timer = 0;
         }
         break;
-    case 1:
-        if (o->timer <= 20) {
-            int a = (int)(255.0f * (o->timer / 20.0f));
+    case HUD_TEXT_IN:
+        if (timer <= 20) {
+            int a = (int)(255.0f * (timer / 20.0f));
             unsigned int color = HudColor_SetAlpha(0xFFFFFF00u, a);
             for (int i = 0; i < 3; i++) {
-                o->texts[i].color = HudColor_SetAlpha((int)0xFFFFFF00, a);
+                texts[i].color = HudColor_SetAlpha((int)0xFFFFFF00, a);
             }
-            o->res[0].SetColor(color);
-        } else if (o->timer >= 80) {
-            o->state = 2;
-            o->timer = 0;
-            if (o->skipCheck == 0) {
-                o->state = 3;
+            res[0].SetColor(color);
+        } else if (timer >= 80) {
+            state = HUD_EXTRA;
+            timer = 0;
+            if (skipCheck == 0) {
+                state = HUD_RESULT;
             }
         }
         break;
-    case 2:
-        this->AnimExtra();
+    case HUD_EXTRA:
+        AnimExtra();
         break;
-    case 3:
-        this->AnimResult();
+    case HUD_RESULT:
+        AnimResult();
         break;
-    case 4: {
+    case HUD_FINISH: {
         clInputInterface *in = InputMgr_GetPlayer(GetInputManager(), 0);
         if (!(in->GetAccelerator() >= 0.7f)) {
             in->IsPressed(0x2000);
         }
-        o->state = 5;
-        o->timer = 0;
+        state = HUD_DONE;
+        timer = 0;
         break;
     }
-    case 5:
+    case HUD_DONE:
         return;
     }
-    o->timer++;
+    timer++;
 }
 
-/* fakematch (pragma): Update calls this function; with the unit's automatic
- * inlining it is expanded there (Update 1280 bytes instead of 1244). natural:
- * unknown. A local, a helper, an early return and a switch were tried; with
- * -inline deferred,noauto instead, PtrHolder's destructor is not expanded in
- * the class destructor (368 bytes instead of 456), or, declared inline, it is
- * generated behind the constructor and not last (docs/thread_tips.md).
- * 12-24 (lane 3): the unit is one TU (one .sdata2 pool, 0.0f once), so no
- * boundary separates TickHud from Update. With `step` a std::auto_ptr (two
- * inline accessors deep) and no pragma, TickHud is still expanded in Update
- * (36 bytes longer) and Draw takes r28 for r29. */
-#pragma auto_inline off
 void clCSResultChallenge::TickHud() {
     this->step.p->Update();
-    if (this->step.p->state == 5) {
+    if (this->step.p->state == HudResState::HUD_DONE) {
         this->t = 0.0f;
-        this->state = 4;
+        this->state = STATE_EXIT_WAIT;
     }
 }
-#pragma auto_inline reset
 
 /* Views of the HudResSet sub-objects touched by the intro steps. */
 
@@ -590,20 +558,20 @@ extern "C" void clCSResultChallenge_Load(void) {
     PreloadResource(0x16D2);
     TextManager tm;
     tm.font = 1;
-    TexMgr_SetTexture(&tm, GetTextureByIdAndLang(0x8A, -1));
+    tm.SetTexture(GetTextureByIdAndLang(0x8A, -1));
     TexMgr_Apply(&tm);
     int idx = g_cupId - 8;
     if (idx != 9 && idx != 6) {
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
+        tm.SetTexture(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
         TexMgr_Apply(&tm);
-        TexMgr_SetTexture(&tm, GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
+        tm.SetTexture(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
         TexMgr_Apply(&tm);
     }
 }
 
 static void Record_WaitIntro(clCSResultChallenge *self) {
     if (self->t >= 160.0f) {
-        self->state = 1;
+        self->state = clCSResultChallenge::STATE_RECORD;
         self->t = 0.0f;
     }
 }
@@ -611,7 +579,7 @@ static void Record_WaitIntro(clCSResultChallenge *self) {
 static void Record_WaitExit(clCSResultChallenge *self) {
     if (self->t >= 180.0f) {
         self->t = 0.0f;
-        self->state = 5;
+        self->state = clCSResultChallenge::STATE_DONE;
     }
 }
 

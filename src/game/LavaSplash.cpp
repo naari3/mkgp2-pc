@@ -24,23 +24,23 @@ typedef float Mtx[3][4];
 static const float sUnusedZero[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 extern "C" {
 #include "game/miyazakishare/DListUtil.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
 double sin(double);
 double cos(double);
-void Object_DtorWithGXSync(void *, int);
+#include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
-void DebugPrintf(const char *, ...);
+#include "game/Debug.h"
+/* SDK and C library prototypes; see the note above */
 int sprintf(char *, const char *, ...);
-struct HSD_JObj *ResolveJointByName(struct clNormal3D *, char *);
-HSD_JObj *Archive_GetRootJObj(struct clNormal3D *);
 void HSD_JObjSetFlags(void *, int);
 void HSD_JObjClearFlags(void *, int);
 HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
 #include "game/Cull_SphereInFrustum.h"
+/* SDK and C library prototypes; see the note above */
 void PSMTXScale(Mtx, float, float, float);
-void Object_SetJObjPositionVec(struct clNormal3D *, Vec3f *);
-void Object_SetJObjScaleXYZ(struct clNormal3D *, float, float, float);
-void Object_RenderJObjTree(struct clNormal3D *, int);
 }
 
 /* fakematch (stand-in classes): the lava falls and the lava lake. Nothing

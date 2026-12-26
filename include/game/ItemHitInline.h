@@ -1,0 +1,76 @@
+#ifndef GAME_ITEMHITINLINE_H
+#define GAME_ITEMHITINLINE_H
+
+/* Switching an item object's hit detection, as the item ticks write it
+ * (ItemObject::hitState, ITEMHIT_*; the tracker lock of
+ * game/ItemTracker.h). In their own header so that only their users
+ * carry the inlines. */
+
+#include "game/types/ItemObject.h"
+#include "game/ItemTracker.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemMotionInline.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+int RaceVoice_OnItemHeld(struct KartDriver *kart, struct KartDriver *target);
+#ifdef __cplusplus
+}
+#endif
+
+/* Take the tracker lock and start hitting. */
+static inline void Item_HitOn(ItemObject *item)
+{
+    ItemTracker_AcquireLock(item);
+    ItemTracker_SetTrackPhase(item, 1);
+    item->hitState = ITEMHIT_ACTIVE;
+}
+
+/* Give the tracker lock back and stop hitting. */
+static inline void Item_HitOff(ItemObject *item)
+{
+    ItemTracker_ReleaseLock(item);
+    item->hitState = ITEMHIT_OFF;
+}
+
+/* Arm the item out on the course: start hitting and cast a shadow. */
+static inline void Item_HitOnWithShadow(ItemObject *item)
+{
+    Item_HitOn(item);
+    item->sprite.castShadow = 1;
+}
+
+/* Stop hitting and stop moving. */
+static inline void Item_HitOffAndStop(ItemObject *item)
+{
+    Item_HitOff(item);
+    Item_Stop(item);
+}
+
+/* Stop hitting and go to reaction `mode`. */
+static inline void Item_HitOffAndReact(ItemObject *item, int mode)
+{
+    Item_HitOff(item);
+    Item_React(item, mode);
+}
+
+/* The hit is over: keep the kart the tracker was locked on in `target`,
+ * then give the lock back and stop hitting. */
+static inline void Item_HitOffKeepTarget(ItemObject *item, struct KartDriver **target)
+{
+    *target = ItemTracker_GetTargetKart(item);
+    Item_HitOff(item);
+}
+
+/* The item reached the kart it was locked on: tell the announcer
+ * (`*driver` used it on that kart; read after the tracker, as the item
+ * ticks do), keep that kart in `target`, give the lock back and stop
+ * hitting. */
+static inline void Item_ReportHitKeepTarget(ItemObject *item, struct KartDriver **driver, struct KartDriver **target)
+{
+    RaceVoice_OnItemHeld(*driver, ItemTracker_GetTargetKart(item));
+    Item_HitOffKeepTarget(item, target);
+}
+
+#endif /* GAME_ITEMHITINLINE_H */

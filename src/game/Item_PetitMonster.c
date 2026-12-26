@@ -1,4 +1,8 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemPlaceSprite.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemOrbitInline.h"
+#include "game/ItemMotionInline.h"
 #include "game/types/HSD_JObj.h"
 #include "game/ItemObjectManager.h"
 #include "game/Item.h"
@@ -13,29 +17,22 @@
 #include "game/ItemTracker.h"
 #include "game/clGame.h"
 
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SoundMgr_PlaySE_Positional(int id, Vec *pos, int a);
+#include "game/SoundMgr_SE.h"
+#include "game/ItemFinish.h"
 
 
 static void PetitMonster_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
-        sub->timers[1] = 30;
+        Item_BeginOrbitHitterFor(self, &sub->anchor, &sub->timers[1], 30);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 5.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[1], 0.0f, 0.34906578f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -43,18 +40,13 @@ static void PetitMonster_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        sub->u14.tether = 0.0f;
-        sub->u18.tetherScale = self->scale;
+        Item_BeginReturnToOwner(self, &sub->u14.tether, &sub->u18.tetherScale);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     if (Item_AdvanceTetherToJoint13(sub->u18.tetherScale, 0.0f, 0.34906578f, self, &sub->u14.tether)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -65,10 +57,10 @@ void Item_PetitMonster_HitRebound(ItemObject *self, ItemWorkCommon *sub)
     Vec pos;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         Item_PrepareHitRebound(self, &sub->vel, &sub->anchor, &sub->timers[1]);
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         dir = sub->anchor;
         Vec3_AddNormalizedXZ(self, &sub->vel, &dir);
         if (sub->timers[1] == 0) {
@@ -76,7 +68,7 @@ void Item_PetitMonster_HitRebound(ItemObject *self, ItemWorkCommon *sub)
                 ItemHit_Dispatch(self, 0, 0, sub->target);
             }
             pos = self->position;
-            SoundMgr_PlaySE_Positional(0xCB, &pos, 0);
+            SoundMgr_PlaySE_Positional(0xCB, pos, 0);
             self->step++;
             self->subStep = 0;
         }
@@ -97,9 +89,7 @@ void Item_PetitMonster_HitRebound(ItemObject *self, ItemWorkCommon *sub)
         if (sub->timers[1] == 0) {
             self->sprite.alpha = self->sprite.alpha - 0.05f;
             if (self->sprite.alpha < 0.0f) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Finish(self);
                 return;
             }
         }
@@ -117,11 +107,11 @@ void Item_PetitMonster_HitRebound(ItemObject *self, ItemWorkCommon *sub)
 }
 
 #include "game/ItemAlias.h"
-static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
-#define Item_BounceOffWall Item_BounceOffWall_ByValue
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
+#include "game/byvalue/Item_BounceOffWall.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
 
 
 void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
@@ -131,42 +121,25 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
     Vec apPos;
     Vec apVel;
     Vec se;
-    float range;
-    float speedCap;
     int hit;
 
     switch (self->step) {
-    case 0:
-        self->step++;
-        self->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
-            SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+        case ITEM_STEP_SETUP:
+            Item_ShowFadingIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(0.5f, 2.8797927f, 1.6666666f, self, 1);
-            if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
-                self->sprite.animated = 1;
-                sub->launch = 0;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(5.0f, 0.0f, self, &sub->anchor);
-                self->step++;
-                self->subStep = 0;
+                Item_Throw(self, &sub->launch, 5.0f, 0.0f, &sub->anchor);
                 break;
             case 2:
-                sub->launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Discard(self, &sub->launch);
                 break;
             default:
                 Mtx44_GetTranslation_RowMajor(&sub->anchor, KartDriver_GetJointByIdx(sub->driver, 0xC));
@@ -178,10 +151,7 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
     case 2:
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+            Item_HitOnWithShadow(self);
             g = self->position;
             ItemObject_GetGroundTypeAt(&g, &sub->u14.groundY, 0);
             sub->u14.groundY = self->position.y - sub->u14.groundY;
@@ -191,99 +161,68 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         case ITEM_STEP_RUN:
             break;
         }
-        range = (g_ccClass == CCCLASS_50) ? 1.0f : 2.0f;
-        speedCap = (g_ccClass == CCCLASS_50) ? 17.0f : 22.0f;
-        Item_AccelClampVelocity(self, speedCap, range);
+        Item_AccelForClass(self, 17.0f, 22.0f);
         self->rotation.y = BuildOrientationFromYaw(0.34906578f + self->rotation.y);
         Item_DecayVelocityScalar(self, 5.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
                         ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (hit == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (hit == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
             }
-            sub->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if (hit == 1) {
+            Item_HitOffKeepTarget(self, &sub->target);
+            if (hit == ITEMCOLL_HIT) {
                 sub->directHit = 1;
             } else {
                 sub->directHit = 0;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 0;
+            Item_React(self, ITEM_REACT_HIT_KART);
             return;
-        case 3:
-            RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
             apVel = self->velocity;
             apPos = self->position;
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), &apPos, &apVel);
             ItemTracker_SetTrackPhase(self, 0);
             sub->timers[2] = 5;
             break;
-        case 4:
-            RaceVoice_OnItemResult4(sub->driver, ItemTracker_GetTargetKart(self));
-            sub->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 3;
+        case ITEMCOLL_HELD:
+            Item_ReportHitKeepTarget(self, &sub->driver, &sub->target);
+            Item_React(self, ITEM_REACT_TETHER);
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (sub->timers[2] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((signed char)self->hitSource == 1) {
-                Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
-                self->velocity.y = 2.0f;
-                self->velocity.x *= 0.1f;
-                self->velocity.z *= 0.1f;
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_KnockUp(self, 0.1f);
                 se = self->position;
-                SoundMgr_PlaySE_Positional(0xCB, &se, 0);
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+                SoundMgr_PlaySE_Positional(0xCB, se, 0);
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 6;
+            Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
         if (Item_CheckWallCollision(self, &n, 0)) {
             Item_BounceOffWall(0.1f, 2.0f, self, n, 0xCB, 2);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 7;
+            Item_HitOffAndReact(self, ITEM_REACT_WALL);
             return;
         }
         if (!Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->u14.groundY)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 9;
+            Item_HitOffAndReact(self, ITEM_REACT_FELL);
             return;
         }
         if (sub->timers[1] == 0) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 5;
+            Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
         }
         break;
     }
@@ -292,8 +231,7 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
 extern void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_PetitMonster_HitRebound(ItemObject *self, ItemWorkCommon *sub);
 
-extern const char g_itemEye1JointName[];
-extern const char g_itemEye2JointName[];
+#include "game/Item_WaraiBukuro.h"
 
 static inline void Item_TickFallFade(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -320,9 +258,7 @@ static inline void Item_TickFallFade(ItemObject *self, ItemWorkCommon *sub)
     if (sub->timers[1] == 0) {
         self->sprite.alpha = self->sprite.alpha - 0.05f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
     }
@@ -348,43 +284,41 @@ void Item_Tick_PetitMonster(ItemObject *self)
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x69);
         self->hitPriority = 3;
-        self->hitState = 0;
+        self->hitState = ITEMHIT_OFF;
         self->rotation.y = 0.0f;
         sub->timers[0] = 0;
         sub->u00.directHit = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         Item_PetitMonster_HeldThrown(self, sub);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             Item_PetitMonster_HitRebound(self, sub);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             PetitMonster_TetherToKart(self, sub);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Item_TickFallFade(self, sub);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             PetitMonster_OrbitBack(self, sub);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             Item_TickFallFade(self, sub);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             Item_TickFallFade(self, sub);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item_TickFallFade(self, sub);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
     if (sub->timers[0] == 0) {
@@ -398,13 +332,8 @@ void Item_Tick_PetitMonster(ItemObject *self)
         }
         sub->timers[0] = 30;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    Item_Move(self);
+    Item_PlaceSpriteVia(self, &pos, &rot);
+    ItemObject_TickTimers(sub->timers);
 }
 

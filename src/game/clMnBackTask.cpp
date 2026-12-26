@@ -74,6 +74,7 @@ const float kCountdownDigitOffsets[2][2] = {
     { 14.0f, 2.0f }
 };
 #include "game/clGame.h"
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 void HSD_StateInvalidate(int);
 #include "game/LObjList.h"
 #include "game/Scene3D.h"
@@ -258,7 +259,7 @@ void clMnHandleFont::Draw() {
 }
 
 clMnHandleTask::clMnHandleTask(int layer_, int id)
-    : clMnTaskInterface(id), layer(layer_), state(0), part(new clMnHandleFont(layer_)), list(new clMnTaskManager),
+    : clMnTaskInterface(id), layer(layer_), state(STATE_OPENING), part(new clMnHandleFont(layer_)), list(new clMnTaskManager),
       scale(new clFloatCounter(0.0f)), x(89.0f), y(458.0f), counter(0) {
     PreloadResource(0x89B);
     PreloadResource(0x89C);
@@ -280,9 +281,9 @@ void clMnHandleTask::Finish() {
 }
 
 extern "C" void clMnHandleTask_Close(clMnHandleTask *self) {
-    if (self->state <= 1) {
+    if (self->state <= clMnHandleTask::STATE_OPEN) {
         Tween_Set(self->scale.get(), 0xF, 1.0f, 0.0f);
-        self->state = 2;
+        self->state = clMnHandleTask::STATE_CLOSING;
     }
 }
 
@@ -308,14 +309,14 @@ void clMnHandleTask::Update() {
     this->scale->Step();
     if (this->scale->Done()) {
         switch (this->state) {
-        case 0:
-            this->state = 1;
+        case STATE_OPENING:
+            this->state = STATE_OPEN;
             break;
-        case 1:
+        case STATE_OPEN:
             break;
-        case 2:
+        case STATE_CLOSING:
             this->finishState = 1;
-            this->state = 3;
+            this->state = STATE_CLOSED;
             break;
         }
     }
@@ -506,7 +507,7 @@ void clMnPedalFontLeft::Draw() {
 }
 
 clMnPedalSprTask::clMnPedalSprTask(int type_, int layer_, int id)
-    : clMnTaskInterface(id), layer(layer_), state(0), x(315.0f), y(457.0f), counter(0),
+    : clMnTaskInterface(id), layer(layer_), state(STATE_OPENING), x(315.0f), y(457.0f), counter(0),
       partA(new clMnPedalFontRight(type_, layer_)), partB(new clMnPedalFontLeft(type_, layer_)),
       scale(new clFloatCounter(0.0f)), fade(new clIntCounter), resId(0x88B) {
     if (type_ <= -1 || type_ >= 6) {
@@ -549,11 +550,11 @@ extern "C" clMnPedalSprTask *clMnPedalSprTask_Create(int type, int layer, int id
 /* Reuse the original RTTI records through the CW cast runtime. */
 
 static inline clMnTimeLightsSpr *CastCountdownDot(clMnTaskInterface *task) {
-    return dynamic_cast<clMnTimeLightsSpr *>((clMnTaskInterface *)task);
+    return dynamic_cast<clMnTimeLightsSpr *>(task);
 }
 
 static inline clMnTimeNumSpr *CastCountdownDigit(clMnTaskInterface *task) {
-    return dynamic_cast<clMnTimeNumSpr *>((clMnTaskInterface *)task);
+    return dynamic_cast<clMnTimeNumSpr *>(task);
 }
 
 #define LOOKUP_BANNER_RES()                         \
@@ -571,9 +572,9 @@ void clMnPedalSprTask::Finish() {
 }
 
 extern "C" void clMnPedalSprTask_Close(clMnPedalSprTask *self) {
-    if (self->state <= 1) {
+    if (self->state <= clMnPedalSprTask::STATE_OPEN) {
         Tween_Set(self->scale.get(), 0xF, 1.0f, 0.0f);
-        self->state = 2;
+        self->state = clMnPedalSprTask::STATE_CLOSING;
     }
 }
 
@@ -640,14 +641,14 @@ void clMnPedalSprTask::Update() {
         this->scale->Step();
         if (this->scale->Done()) {
             switch (this->state) {
-            case 0:
-                this->state = 1;
+            case STATE_OPENING:
+                this->state = STATE_OPEN;
                 break;
-            case 1:
+            case STATE_OPEN:
                 break;
-            case 2:
+            case STATE_CLOSING:
                 this->finishState = 1;
-                this->state = 3;
+                this->state = STATE_CLOSED;
                 break;
             }
         }
@@ -787,7 +788,7 @@ clMnTimeSprTask::clMnTimeSprTask(int layer_, int id)
     for (i = 0; i < 15; i++) {
         l = list.get();
         lay = layer;
-        l->Add((clMnTaskInterface *)new clMnTimeLightsSpr(i, lay), 0);
+        l->Add(new clMnTimeLightsSpr(i, lay), 0);
         clMnTaskInterface *t = list->Find(i);
         if (t) {
             CastCountdownDot(t)->SetPos(x, y);
@@ -850,7 +851,7 @@ void clMnTimeSprTask::Update() {
             if (this->list->Find(id) == 0) {
                 list = this->list.get();
                 int layer = this->layer;
-                list->Add((clMnTaskInterface *)new clMnTimeNumSpr(id, layer, secs), 0);
+                list->Add(new clMnTimeNumSpr(id, layer, secs), 0);
                 clMnTaskInterface *t = this->list->Find(id);
                 if (t) {
                     CastCountdownDigit(t)->SetPos(this->x, this->y);

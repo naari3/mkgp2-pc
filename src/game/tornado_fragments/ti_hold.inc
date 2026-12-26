@@ -1,16 +1,15 @@
 #include "game/MathLib.h"
 #include "game/Item.h"
 /* The three funnel sprites orbit the hand joint until the item is launched. */
-extern void DbgScene_CopyMatrix3x4Transpose();
+extern void DbgScene_CopyMatrix3x4Transpose(void *dst, float src[4][4]);
 
 
 extern void Mtx_TransposeToMtx44();
-extern void SpriteSlot_InitNonLoop();
-extern void SpriteSlot_SetJointVisibilityByName();
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed();
-extern void SpriteSlot_TickAnim();
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *self, unsigned char modelIndex);
+extern void SpriteSlot_SetJointVisibilityByName(struct SpriteSlot *self, const char *name, int flag, signed char hide);
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, signed char enabled);
+extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
 
-#pragma exceptions on
 void TornadoItem_HoldTick(ItemObject *self)
 {
     float handMtx[4][4];
@@ -113,4 +112,3 @@ void TornadoItem_HoldTick(ItemObject *self)
         SpriteSlot_TickAnim(&sub->children[i]->sprite);
     }
 }
-#pragma exceptions reset

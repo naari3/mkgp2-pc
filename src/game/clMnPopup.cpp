@@ -12,6 +12,7 @@
  * (see there).
  */
 #include "game/FlowScene.h"
+#include "game/clMnPopup.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/types/clMnTaskInterface.h"
 #include "game/types/clYTaskManager.h"
@@ -34,7 +35,6 @@ extern const int g_yesNoButtonResAlt[14];
 extern const int g_yesNoButtonRes[14];
 extern const int g_popupBadgeRes[30];
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
 }
 
 #include "game/types/clMnTaskManager.h"
@@ -48,16 +48,26 @@ static inline bool CanUpdate(clMnTaskInterface *t) {
 }
 
 static inline clMnTaskInterface *TaskFind(clMnTaskManager *list, int id) {
-    return (clMnTaskInterface *)((FlowSceneList *)list)->Find(id);
+    return list->Find(id);
 }
 
 static inline void TaskInsert(clMnTaskManager *list, clMnTaskInterface *task, int mode) {
-    ((FlowSceneList *)list)->Add((clMnTaskInterface *)task, mode);
+    list->Add(task, mode);
 }
 
 /* Message popup window. */
 class clMnPopup : public clMnTaskInterface {
 public:
+    /* state: Update's steps; a second request closes it (STATE_CLOSE) */
+    enum State {
+        STATE_INIT = 0,
+        STATE_FADE_IN = 1,
+        STATE_OPEN = 2,      /* the window stretches open */
+        STATE_SHOWN = 3,
+        STATE_CLOSE = 4,
+        STATE_FADE_OUT = 5,
+        STATE_FINISH = 6
+    };
     TextManager *texts;
     int msgId;
     int layer;
@@ -82,7 +92,7 @@ public:
     void UpdateBadge();
 };
 
-/* Popup used for message 0x1C (the coin message). */
+/* Popup used for POPUP_INSERT_N_COINS (the coin message). */
 class clMnPopupCoin : public clMnPopup {
 public:
     clMnPopupCoin(int msg, int layer_, int id) : clMnPopup(msg, layer_, id) {}
@@ -91,8 +101,7 @@ public:
 };
 
 extern "C" {
-extern clMnTaskManager *g_labelTasks;
-extern int g_labelLayer;
+#include "game/clMnLabel.h"
 }
 
 MsgPopupState g_popupState = { -1, -1 };
@@ -521,8 +530,8 @@ static inline void LayoutPopupTexts(clMnPopup *popup, float s, int &line) {
     float base = -40.0f;
     for (line = 0; line < 4; cursor.Next(), ++line) {
         float yy = s * (base + (float)cursor.dy);
-        TexMgr_SetPos(cursor.Get(popup->texts), popup->x + ox, popup->y + yy);
-        TexMgr_SetScale(cursor.Get(popup->texts), ts, ts);
+        (cursor.Get(popup->texts))->SetPos(popup->x + ox, popup->y + yy);
+        (cursor.Get(popup->texts))->SetScale(ts, ts);
     }
 }
 
@@ -535,60 +544,41 @@ static inline int CloseMsgPopup() {
     clMnTaskInterface *t = TaskFind(g_popupTasks, 0);
     if (t) {
         clMnPopup *p = dynamic_cast<clMnPopup *>(t);
-        if (p->state < 4) {
+        if (p->state < clMnPopup::STATE_CLOSE) {
             Tween_Set(p->scaleX.get(), 5, 1.8f, 2.0f);
             Tween_Set(p->scaleY.get(), 5, 0.57f, 0.63f);
             Tween_Set(p->scale.get(), 5, 1.0f, 1.1f);
-            p->state = 4;
+            p->state = clMnPopup::STATE_CLOSE;
         }
         return 1;
     }
     return 0;
 }
 
-static inline int CloseMsgPopupQueued() {
+/* MsgPopup_Open below has the same body written out: calling this helper from
+ * it gives its flag r3 where the target has r4. */
+static inline int OpenMsgPopup(int msg) {
     if (g_popupTasks == 0) {
         return 0;
     }
-    clMnTaskInterface *f = ((FlowSceneList *)g_popupTasks)->Find(0);
-    clMnTaskInterface *t = (clMnTaskInterface *)f;
-    if (t) {
-        clMnPopup *p = dynamic_cast<clMnPopup *>(t);
-        if (p->state < 4) {
-            Tween_Set(p->scaleX.get(), 5, 1.8f, 2.0f);
-            Tween_Set(p->scaleY.get(), 5, 0.57f, 0.63f);
-            Tween_Set(p->scale.get(), 5, 1.0f, 1.1f);
-            p->state = 4;
-        }
-        return 1;
-    }
-    return 0;
-}
-
-static inline int OpenMsgPopupQueued(int msg, MsgPopupState *st, bool &open) {
-    if (g_popupTasks == 0) {
-        return 0;
-    }
-    open = 0;
+    bool open = 0;
     if (g_popupState.cur == -1) {
         open = 1;
+    } else if (g_popupState.pending == -1) {
+        g_popupState.pending = msg;
     } else {
-        if (st->pending != -1) {
-            return 0;
-        }
-        st->pending = msg;
+        return 0;
     }
     if (open) {
         g_popupState.cur = msg;
-        if (msg == 0x1C) {
+        if (msg == POPUP_INSERT_N_COINS) {
             int layer = g_popupLayer;
             TaskInsert(g_popupTasks, new clMnPopupCoin(msg, layer, 0), 0);
         } else {
             int layer = g_popupLayer;
             TaskInsert(g_popupTasks, new clMnPopup(msg, layer, 0), 0);
         }
-        clMnTaskInterface *f = ((FlowSceneList *)g_popupTasks)->Find(0);
-        clMnTaskInterface *t = (clMnTaskInterface *)f;
+        clMnTaskInterface *t = TaskFind(g_popupTasks, 0);
         if (t) {
             clMnPopup *p = dynamic_cast<clMnPopup *>(t);
             p->x = 320.0f;
@@ -710,7 +700,7 @@ extern "C" int MsgPopup_Open(int msg) {
     }
     if (open) {
         g_popupState.cur = msg;
-        if (msg == 0x1C) {
+        if (msg == POPUP_INSERT_N_COINS) {
             int layer = g_popupLayer;
             TaskInsert(g_popupTasks, new clMnPopupCoin(msg, layer, 0), 0);
         } else {
@@ -744,58 +734,35 @@ extern "C" int MsgPopup_Finish(void) {
     return 0;
 }
 
-/* fakematch: reading the field through `*(int *)&` keeps the early
- * `li -1; blr` exit apart (it used to be a volatile read; the old unit used
- * `#pragma peephole off`, which -inline deferred does not honour per
- * function). `(int)` and a pointer local do not. natural: if (!list)
- * return -1; return g_popupState.cur; */
+/* The state is read through a const pointer: by name the compiler folds the
+ * early `li -1; blr` exit into the other return (docs/thread_tips.md, "A
+ * const pointer local"). */
 extern "C" int MsgPopup_GetCurrent(void) {
     if (g_popupTasks == 0) {
         return -1;
     }
-    return *(int *)&g_popupState.cur;
+    const MsgPopupState *const state = &g_popupState;
+    return state->cur;
 }
 
-/* fakematch (permuter): keeping the pending queue pointer and the open flag
- * in the caller gives r6 for the base, r4 for pending and r5 for the flag.
- * natural: read the queue by name and keep the flag in the open helper.
- * The two queued helpers call Find directly (not through TaskFind):
- * through the inline the result is copied (`mr. r0,r3` instead of
- * `cmplwi r3,0`) in this function. opt_propagation is honoured per
- * function under -inline deferred (peephole is not, see MsgPopup_GetCurrent).
- * 12-24 (lane 1, colouring trace; counts are lines beyond the 29 SDA lines a
- * matching build shows in a .o diff): the natural form (queue by name, flag
- * in the open helper, with or without the pragma) is 14: pending r5 and the
- * flag r4, swapped. The helper's flag is an inline local, so it gets a
- * higher vreg than the CSE temp of the pending load and is coloured first;
- * only a flag declared in the caller (lowest vregs) is coloured after it.
- * Flag in the caller, queue by name, no pragma: 12 (pending right, the
- * queue base r5 and the flag r6 swapped). The tree's form without the
- * pragma: 45. Not the spill-cost case of thread_tips (every cost is 0;
- * 58 nodes with 14 merged copies against 41 and 6). */
-#pragma push
-#pragma opt_propagation off
 extern "C" void clMnPopupManager_Update(void) {
     clMnTaskInterface *t = TaskFind(g_popupTasks, 0);
     if (t == 0) {
         g_popupState.cur = -1;
     }
-    bool open;
-    MsgPopupState *st = &g_popupState;
-    if (st->pending != -1) {
+    if (g_popupState.pending != -1) {
         if (t) {
-            CloseMsgPopupQueued();
+            CloseMsgPopup();
         } else {
-            long req = st->pending;
-            st->pending = -1;
-            OpenMsgPopupQueued(req, st, open);
+            int msg = g_popupState.pending;
+            g_popupState.pending = -1;
+            OpenMsgPopup(msg);
         }
     }
     if (g_popupTasks) {
         g_popupTasks->Update();
     }
 }
-#pragma pop
 
 extern "C" void clMnPopupManager_Draw(void) {
     if (g_popupTasks) {
@@ -806,7 +773,7 @@ extern "C" void clMnPopupManager_Draw(void) {
 clMnPopup::clMnPopup(int msg, int layer_, int id)
     : clMnTaskInterface(id), msgId(msg), layer(layer_), counter(0), fade(new clIntCounter),
       scaleX(new clFloatCounter(0.0f)), scaleY(new clFloatCounter(0.0f)),
-      scale(new clFloatCounter(0.0f)), state(0), x(0.0f), y(0.0f),
+      scale(new clFloatCounter(0.0f)), state(STATE_INIT), x(0.0f), y(0.0f),
       badge(MsgPopup_GetBadge(msg)) {
     int i;
     fade->Set(0, 0x7F, 0xA);
@@ -822,7 +789,7 @@ clMnPopup::clMnPopup(int msg, int layer_, int id)
     texts = new TextManager[4];
     for (i = 0; i < 4; i++) {
         texts[i].font = 1;
-        TexMgr_SetTexture(&texts[i], MsgPopup_GetText(msg, i));
+        texts[i].SetTexture(MsgPopup_GetText(msg, i));
     }
 }
 
@@ -867,28 +834,28 @@ void clMnPopup::UpdateBadge() {
 void clMnPopup::Update() {
     int line;
     switch (state) {
-    case 0:
-        state = 1;
+    case STATE_INIT:
+        state = STATE_FADE_IN;
         break;
-    case 1:
+    case STATE_FADE_IN:
         if (fade->Done()) {
-            state = 2;
+            state = STATE_OPEN;
         }
         break;
-    case 2:
+    case STATE_OPEN:
         if (scaleX->Done()) {
             if (2.0f == Tween_GetValue(scaleX.get())) {
                 Tween_Set(scaleX.get(), 5, 2.0f, 1.8f);
                 Tween_Set(scaleY.get(), 5, 0.63f, 0.57f);
                 Tween_Set(scale.get(), 5, 1.1f, 1.0f);
             } else {
-                state = 3;
+                state = STATE_SHOWN;
             }
         }
         break;
-    case 3:
+    case STATE_SHOWN:
         break;
-    case 4:
+    case STATE_CLOSE:
         if (scaleX->Done()) {
             if (2.0f == Tween_GetValue(scaleX.get())) {
                 Tween_Set(scaleX.get(), 0xA, 2.0f, 0.11f);
@@ -896,16 +863,16 @@ void clMnPopup::Update() {
                 Tween_Set(scale.get(), 0xA, 1.1f, 0.4f);
             } else {
                 fade->Set(0x7F, 0, 0xA);
-                state = 5;
+                state = STATE_FADE_OUT;
             }
         }
         break;
-    case 5:
+    case STATE_FADE_OUT:
         if (fade->Done()) {
-            state = 6;
+            state = STATE_FINISH;
         }
         break;
-    case 6:
+    case STATE_FINISH:
         finishState = 1;
         state = -1;
         break;
@@ -938,12 +905,12 @@ void clMnPopup::Update() {
 }
 
 void clMnPopup::Draw() {
-    if (state < 6) {
+    if (state < STATE_FINISH) {
         int msg = msgId;
-        if (msg != 0 && msg != 1) {
+        if (msg != POPUP_CARD_OUT && msg != POPUP_TAKE_CARD) {
             SpriteHandle_DrawOnce(&ctrls[0], layer);
         }
-        if (state < 5) {
+        if (state < STATE_FADE_OUT) {
             int i;
             SpriteHandle_DrawOnce(&ctrls[1], layer);
             SpriteHandle_DrawOnce(&ctrls[2], layer);
@@ -958,7 +925,7 @@ void clMnPopup::Draw() {
 }
 
 void clMnPopupCoin::Update() {
-    TexMgr_SetTexture(&texts[1], MsgPopup_GetText(msgId + (g_backupData.coin != 0), 1), g_popupCoinValue);
+    texts[1].SetTexture(MsgPopup_GetText(msgId + (g_backupData.coin != 0), 1), g_popupCoinValue);
     clMnPopup::Update();
 }
 

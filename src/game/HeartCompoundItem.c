@@ -24,28 +24,25 @@ typedef float Mtx44[4][4];
 typedef float Mtx34[3][4];
 
 #include "game/DrawEffectSpawn.h"
-extern void Effect_CompoundRing_PlaceChildren(DrawEffect *ring, Mtx34 *m, float yaw, float scale, float alpha);
-extern double sin(double x);
+#include "game/DrawEffectSmokeFx.h"
+#include "game/types/math_fns.h"
 #include "game/clGame.h"
-static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *item, Vec ofs, Vec rot, int flag, float scale) { Item_RenderHandheldByCharacter(item, &ofs, &rot, flag, scale); }
-#define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
-static inline void Mtx44_TransformVec3_ByValue(void *out, Mtx44 m, Vec v) { Mtx44_TransformVec3((Vec *)out, (float (*)[4])m, &v); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
+#include "game/byvalue/Item_RenderHandheldByCharacter.h"
+#include "game/byvalue/Mtx44_TransformVec3.h"
 #include "game/RaceContext.h"
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, unsigned char id);
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemSpriteInline.h"
 struct SpriteSlot;
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int enable);
-#ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
-#else
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
-extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
-extern void Effect_KartAuraCompound_Update(struct DrawEffect *);
-extern void Effect_KartGlow_Update(DrawEffect *self);
 
 /* Where the held heart sits on the kart, and its turn (165 degrees). */
 Vec g_heartCarryOffset = { 0.0f, 1.0f, 0.0f };
@@ -66,7 +63,7 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
     DrawEffect *eff;
 
     switch (self->subStep) {
-    case 0:
+    case ITEM_STEP_SETUP:
         self->velocity.y = 0.0f;
         sub->u14.height = 0.0f;
         sub->u18.angle = 0.0f;
@@ -84,7 +81,7 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
 
                     for (j = 0; j < 6; j++) {
                         eff = DrawEffect_SpawnDirect(Effect_KartGlow_Update);
-                        eff->param[0] = 1.0471973f * j;
+                        eff->turn.yaw = 1.0471973f * j;
                         eff->timers[0] = 0x28;
                         eff->driver = kart;
                     }
@@ -92,7 +89,7 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
             }
         }
         self->subStep++;
-    case 1:
+    case ITEM_STEP_RUN:
         if (sub->timers[1] == 0) {
             for (i = 0; i < 0x80; i++) {
                 slot = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), i);
@@ -111,11 +108,7 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
         break;
     }
 
-    if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, sub->driver);
     if (sub->timers[0] == 0) {
         self->velocity.y += 0.08f;
     }
@@ -124,9 +117,7 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
     if (sub->timers[1] == 0) {
         self->sprite.alpha -= 0.1f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = ITEM_STEP_SETUP;
+            Item_Finish(self);
             return;
         }
     }
@@ -146,13 +137,12 @@ void HeartCompoundItem_TickCarryPhase(ItemObject *self, ItemWorkCommon *sub) {
     double s;
 
     switch (self->subStep) {
-    case 0:
+    case ITEM_STEP_SETUP:
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-        self->sprite.animated = 1;
-        self->sprite.alpha = 0.0f;
+        Item_BeginFadeIn(self);
         sub->u14.angle = 0.0f;
         self->subStep++;
-    case 1:
+    case ITEM_STEP_RUN:
         sub->u14.angle = BuildOrientationFromYaw(sub->u14.angle + g_heartCarryPhaseStep);
         rot.x = g_heartCarryRot.x;
         rot.y = g_heartCarryRot.y;
@@ -163,11 +153,7 @@ void HeartCompoundItem_TickCarryPhase(ItemObject *self, ItemWorkCommon *sub) {
         ofs.z = g_heartCarryOffset.z;
         Item_RenderHandheldByCharacter(self, ofs, rot, 1, g_heartCarryScale);
         self->rotation.y = Mtx44_GetYawOfPosZ_Padded(self->sprite.matrix);
-        if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-            self->sprite.animated = 0;
-        } else {
-            self->sprite.animated = 1;
-        }
+        Item_HideDuringCoinJump(self, sub->driver);
 
         switch (sub->launch) {
         case 1:
@@ -179,14 +165,11 @@ void HeartCompoundItem_TickCarryPhase(ItemObject *self, ItemWorkCommon *sub) {
                 Mtx44_Inverse_GaussJordan(m, m);
                 Mtx44_TransformVec3(&sub->anchor, m, self->position);
             }
-            self->step++;
-            self->subStep = 0;
+            Item_NextStep(self);
             break;
         case 2:
             sub->launch = 0;
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = ITEM_STEP_SETUP;
+            Item_Finish(self);
             break;
         }
         break;
@@ -202,8 +185,7 @@ void HeartCompoundItem_Update(ItemObject *self) {
         SpriteSlot_InitNonLoop(&self->sprite, g_heartCompoundAnimId);
         self->sprite.flags = 4;
         sub->fx = DrawEffect_SpawnDirect(Effect_KartAuraCompound_Update);
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = ITEM_STEP_SETUP;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {

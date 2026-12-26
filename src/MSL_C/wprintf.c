@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <va_list>
 
+/* MSL's own declaration; no unit in this tree defines it */
 extern unsigned short __wctype_map[256];
 #define iswupper(c) ((c < 0x100) ? (int)(__wctype_map[c] & 0x80) : 0)
 #define iswdigit(c) ((c < 0x100) ? (int)(__wctype_map[c] & 0x10) : 0)
@@ -55,6 +56,7 @@ typedef struct {
     int precision;
 } print_format;
 
+/* as above */
 extern void __msl_runtime_constraint_violation_s(const char* msg, void* ptr, int error);
 
 static const wchar_t* parse_format(const wchar_t* format_string, va_list* arg, print_format* format) {
@@ -1036,11 +1038,11 @@ int __wpformatter(void* (*write_proc)(void*, const wchar_t*, size_t),
 
 static int __wStringWrite(wString* dst, const void* data, size_t len) {
     const __OutStrCtrl* osc = data;
-    size_t cur_len = dst->field_0x8;
-    size_t var_r7 = dst->field_0x4;
-    size_t write_cnt = cur_len + len <= var_r7 ? len : var_r7 - cur_len;
+    size_t cur_len = dst->length;
+    size_t capacity = dst->capacity;
+    size_t write_cnt = cur_len + len <= capacity ? len : capacity - cur_len;
     wmemcpy(dst->buffer + cur_len, (const wchar_t*)osc, write_cnt);
-    dst->field_0x8 += write_cnt;
+    dst->length += write_cnt;
 }
 
 int vswprintf(wchar_t* s, size_t n, const wchar_t* format, va_list arg) {

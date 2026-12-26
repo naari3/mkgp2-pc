@@ -2,6 +2,7 @@
  * functions in reverse source order (target: draw, update, destructor,
  * constructor). */
 #include "game/miyazakishare/DListUtil.h"
+#include "game/MtxTranslationInline.h"
 #include "game/Scene3D.h"
 #include "game/EffectFA_private.h"
 
@@ -17,47 +18,54 @@ extern "C" const char *g_magicEffectFiles[3] = { "magic_stick.dat", "magic_pink.
 extern "C" clNormal3D *g_mapEffectFAModels[3] = { 0, 0, 0 };
 /* Animation keys of the magic effects: type 0 waits, 1 tweens to (x, scale, y)
  * over duration frames, 2 ends. */
+/* EffectKey::type: hidden for the key's duration, moving towards the next
+ * key, or the end of the animation. */
+enum EffectKeyType {
+    EFFKEY_HIDE = 0,
+    EFFKEY_LERP = 1,
+    EFFKEY_END = 2
+};
 struct EffectKey {
-    int type;
+    int type; /* EffectKeyType */
     float duration, x, scale, y;
 };
 extern "C" {
 const EffectKey g_magicStickKeys[3] = {
-    { 1, 46.0f, 1.0f, 0.5f, 0.0f },
-    { 1, 14.0f, 1.0f, 0.5f, 0.0f },
-    { 2, 0.0f, 1.0f, 1.5f, 0.0f }
+    { EFFKEY_LERP, 46.0f, 1.0f, 0.5f, 0.0f },
+    { EFFKEY_LERP, 14.0f, 1.0f, 0.5f, 0.0f },
+    { EFFKEY_END, 0.0f, 1.0f, 1.5f, 0.0f }
 };
 const EffectKey g_magicPinkInazumaKeys[5] = {
-    { 0, 50.0f, 0.0f, 0.0f, 0.0f },
-    { 1, 4.0f, 1.0f, 0.3f, 0.0f },
-    { 1, 10.0f, 1.0f, 1.5f, 0.18430677f },
-    { 1, 3.0f, 1.0f, 2.8f, 0.6447246f },
-    { 2, 0.0f, 0.0f, 3.0f, 0.7853982f }
+    { EFFKEY_HIDE, 50.0f, 0.0f, 0.0f, 0.0f },
+    { EFFKEY_LERP, 4.0f, 1.0f, 0.3f, 0.0f },
+    { EFFKEY_LERP, 10.0f, 1.0f, 1.5f, 0.18430677f },
+    { EFFKEY_LERP, 3.0f, 1.0f, 2.8f, 0.6447246f },
+    { EFFKEY_END, 0.0f, 0.0f, 3.0f, 0.7853982f }
 };
 const EffectKey g_magicPinkObiKeys[5] = {
-    { 0, 46.0f, 0.0f, 0.0f, 0.0f },
-    { 1, 4.0f, 1.0f, 0.3f, 0.0f },
-    { 1, 13.0f, 1.0f, 1.5f, 0.0f },
-    { 1, 3.0f, 1.0f, 0.3f, 0.0f },
-    { 2, 0.0f, 0.0f, 3.0f, 0.0f }
+    { EFFKEY_HIDE, 46.0f, 0.0f, 0.0f, 0.0f },
+    { EFFKEY_LERP, 4.0f, 1.0f, 0.3f, 0.0f },
+    { EFFKEY_LERP, 13.0f, 1.0f, 1.5f, 0.0f },
+    { EFFKEY_LERP, 3.0f, 1.0f, 0.3f, 0.0f },
+    { EFFKEY_END, 0.0f, 0.0f, 3.0f, 0.0f }
 };
 const EffectKey g_magicGreenKeys[4] = {
-    { 0, 49.0f, 0.0f, 0.0f, 0.0f },
-    { 1, 11.0f, 1.0f, 0.2f, 0.0f },
-    { 1, 3.0f, 1.0f, 2.8f, 0.0f },
-    { 2, 0.0f, 0.0f, 3.0f, 0.0f }
+    { EFFKEY_HIDE, 49.0f, 0.0f, 0.0f, 0.0f },
+    { EFFKEY_LERP, 11.0f, 1.0f, 0.2f, 0.0f },
+    { EFFKEY_LERP, 3.0f, 1.0f, 2.8f, 0.0f },
+    { EFFKEY_END, 0.0f, 0.0f, 3.0f, 0.0f }
 };
 const EffectKey g_magicWhiteKeys[4] = {
-    { 0, 47.0f, 0.0f, 0.0f, 0.0f },
-    { 1, 11.0f, 1.0f, 0.2f, 0.0f },
-    { 1, 3.0f, 1.0f, 2.8f, 0.0f },
-    { 2, 0.0f, 1.0f, 1.5f, 0.0f }
+    { EFFKEY_HIDE, 47.0f, 0.0f, 0.0f, 0.0f },
+    { EFFKEY_LERP, 11.0f, 1.0f, 0.2f, 0.0f },
+    { EFFKEY_LERP, 3.0f, 1.0f, 2.8f, 0.0f },
+    { EFFKEY_END, 0.0f, 1.0f, 1.5f, 0.0f }
 };
 const EffectKey g_magicWhiteFadeKeys[4] = {
-    { 0, 50.0f, 0.0f, 0.0f, 0.0f },
-    { 1, 11.0f, 1.0f, 0.2f, 0.0f },
-    { 1, 3.0f, 1.0f, 2.8f, 0.0f },
-    { 2, 0.0f, 1.0f, 1.5f, 0.0f }
+    { EFFKEY_HIDE, 50.0f, 0.0f, 0.0f, 0.0f },
+    { EFFKEY_LERP, 11.0f, 1.0f, 0.2f, 0.0f },
+    { EFFKEY_LERP, 3.0f, 1.0f, 2.8f, 0.0f },
+    { EFFKEY_END, 0.0f, 1.0f, 1.5f, 0.0f }
 };
 const MapEffectDef g_magicEffectDefs[6] = {
     { 0, "ef_magic_magic_stick_joint", (void *)g_magicStickKeys },
@@ -92,7 +100,7 @@ MapEffectFA::MapEffectFA() {
     radius = 1.5f;
     active = 0;
     released = 0;
-    state = 0;
+    state = STATE_IDLE;
     phase = 0.0f;
     yaw = 0.0f;
     int i;
@@ -109,7 +117,7 @@ MapEffectFA::MapEffectFA() {
 }
 
 extern "C" {
-void Object_DtorWithGXSync(void *p, int flag);
+#include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
 }
 
@@ -136,24 +144,25 @@ MapEffectFA::~MapEffectFA() {
 extern "C" {
 extern const MapEffectDef g_magicEffectDefs[6];
 #include "game/clGame.h"
+/* byte result, as this file reads it (see mapeffect/WeatherSystem.h) */
 unsigned char SoundMgr_PlaySE(int);
 
 void MapEffectFA::Update() {
     if (g_mapEffectFASharedModel == 0) return;
     switch (this->state) {
-    case 0:
+    case STATE_IDLE:
         if (!this->active) return;
-        this->state = 1;
+        this->state = STATE_APPEAR;
         this->phase = 0.0f;
         this->timer = 0.0f;
         this->alpha = 0.0f;
         break;
-    case 1:
+    case STATE_APPEAR:
         this->timer += 1.0f;
         this->alpha = LUT_Sin12Bit(3.0f * this->timer);
         this->phase = 80.0f * this->alpha;
         if (this->timer >= 30.0f) {
-            this->state = 3;
+            this->state = STATE_CAST;
             this->phase = 161.0f;
             this->alpha = 1.0f;
             for (int i = 0; i < 6; i++) {
@@ -161,11 +170,11 @@ void MapEffectFA::Update() {
             }
         }
         break;
-    case 2:
+    case STATE_LOOP:
         this->phase += 1.0f;
         if (this->phase > 160.0f) this->phase = 81.0f;
         break;
-    case 3:
+    case STATE_CAST:
         this->phase += 1.0f;
         if (this->phase <= 240.0f) {
             if (this->active && this->phase >= 210.0f) {
@@ -173,15 +182,15 @@ void MapEffectFA::Update() {
                 this->active = 0;
             }
         } else {
-            this->state = 4;
+            this->state = STATE_FADE_OUT;
             this->phase = 241.0f;
         }
         break;
-    case 4:
+    case STATE_FADE_OUT:
         this->phase += 1.0f;
         this->alpha = 1.0f - LUT_Sin12Bit(1.8367347f * (this->phase - 241.0f));
         if (this->phase > 290.0f) {
-            this->state = 0;
+            this->state = STATE_IDLE;
             this->alpha = 0.0f;
         }
         break;
@@ -194,7 +203,7 @@ void MapEffectFA::Update() {
         Vec3_Subtract(&camera, &this->position, &delta);
         this->yaw = atan2(delta.x, delta.z);
     }
-    if (this->state == 3 && this->phase > 30.0f && !this->soundPlayed) {
+    if (this->state == STATE_CAST && this->phase > 30.0f && !this->soundPlayed) {
         if (delta.x * delta.x + delta.z * delta.z <= 1280000.0f) {
             if (SoundMgr_PlaySE(0x35)) this->soundPlayed = 1;
         }
@@ -204,7 +213,7 @@ void MapEffectFA::Update() {
         if (p->frame >= 0) {
             for (;;) {
                 EffectKey *k = (EffectKey *)g_magicEffectDefs[i].animation + p->frame;
-                if (k->type == 2) {
+                if (k->type == EFFKEY_END) {
                     p->frame = -1;
                     p->time = 0.0f;
                     break;
@@ -215,7 +224,7 @@ void MapEffectFA::Update() {
                     p->time = 0.0f;
                     continue;
                 }
-                if (k->type == 1) {
+                if (k->type == EFFKEY_LERP) {
                     float t = p->time / k->duration;
                     EffectKey *next = (EffectKey *)g_magicEffectDefs[i].animation + (p->frame + 1);
                     p->x = t * (next->x - k->x) + k->x;
@@ -240,60 +249,19 @@ void MapEffectFA::Update() {
 }
 
 extern "C" {
-void Object_SetJObjPositionVec(clNormal3D *, Vec3f *);
-void Object_SetJObjRotationY(clNormal3D *, float);
-void Object_SetJObjScaleXYZ(clNormal3D *, float, float, float);
-void Object_SetColorAlphaOnly(clNormal3D *, float, int);
-void clNormal3D_Exec(clNormal3D *);
-void Object_RenderJObjTree(clNormal3D *, int);
 #include "sysdolphin/baselib/jobj.h"
 }
-static inline unsigned char MatrixIsDirty(HSD_JObj *j) {
-    if (!j) __assert("jobj.h", 0x25d, "jobj");
-    unsigned char result = 0;
-    if (!(j->flags & 0x800000) && (j->flags & 0x40)) result = 1;
-    return result;
-}
+#include "game/JObjInline.h"
+
 static inline void SetupMatrix(HSD_JObj *j) {
     if (!j) return;
-    if (MatrixIsDirty(j)) HSD_JObjSetupMatrixSub(j);
-}
-static inline float (*GetMatrix(HSD_JObj *j))[4] {
-    if (!j) __assert("jobj.h", 0x47c, "jobj");
-    SetupMatrix(j);
-    return j->mtx;
+    if (HSD_JObjMtxIsDirty(j)) HSD_JObjSetupMatrixSub(j);
 }
 static inline void Dirty(HSD_JObj *j) {
-    if (j && !MatrixIsDirty(j)) HSD_JObjSetMtxDirtySub(j);
-}
-static inline void SetPosition(HSD_JObj *j, const Vec3f *v) {
-    if (!j) __assert("jobj.h", 0x3a9, "jobj");
-    j->translate = *v;
-    if (!(j->flags & 0x2000000)) Dirty(j);
-}
-static inline void SetScaleX(HSD_JObj *j, float f) {
-    if (!j) __assert("jobj.h", 0x325, "jobj");
-    ((float *)j)[0x2c/4] = f;
-    if (!(j->flags & 0x2000000)) Dirty(j);
-}
-static inline void SetScaleY(HSD_JObj *j, float f) {
-    if (!j) __assert("jobj.h", 0x333, "jobj");
-    ((float *)j)[0x30/4] = f;
-    if (!(j->flags & 0x2000000)) Dirty(j);
-}
-static inline void SetScaleZ(HSD_JObj *j, float f) {
-    if (!j) __assert("jobj.h", 0x341, "jobj");
-    ((float *)j)[0x34/4] = f;
-    if (!(j->flags & 0x2000000)) Dirty(j);
-}
-static inline void SetRotationZ(HSD_JObj *j, float f) {
-    if (!j) __assert("jobj.h", 0x2cc, "jobj");
-    if (j->flags & 0x20000) __assert("jobj.h", 0x2cd, "!(jobj->flags & JOBJ_USE_QUATERNION)");
-    j->rotate.z = f;
-    if (!(j->flags & 0x2000000)) Dirty(j);
+    if (j && !HSD_JObjMtxIsDirty(j)) HSD_JObjSetMtxDirtySub(j);
 }
 void MapEffectFA::Draw() {
-    if (this->state == 0) return;
+    if (this->state == STATE_IDLE) return;
     Object_SetJObjPositionVec(g_mapEffectFASharedModel, &this->position);
     Object_SetJObjRotationY(g_mapEffectFASharedModel, this->yaw);
     Object_SetJObjScaleXYZ(g_mapEffectFASharedModel, this->radius, this->radius, this->radius);
@@ -301,11 +269,9 @@ void MapEffectFA::Draw() {
     g_mapEffectFASharedModel->SetAnimFrame(this->phase);
     clNormal3D_Exec(g_mapEffectFASharedModel);
     Object_RenderJObjTree(g_mapEffectFASharedModel, 7);
-    float (*matrix)[4] = GetMatrix(g_mapEffectFASharedJoint);
+    float (*matrix)[4] = HSD_JObjGetMtxPtr(g_mapEffectFASharedJoint);
     Vec3f position;
-    position.x = matrix[0][3];
-    position.y = matrix[1][3];
-    position.z = matrix[2][3];
+    Mtx_GetTranslation(&position, matrix);
     for (int i = 0; i < 6; i++) {
         MapEffectPart *p = &this->parts[i];
         if (p->joint && !(p->x <= 0.0f)) {
@@ -313,11 +279,11 @@ void MapEffectFA::Draw() {
             float partAlpha = 255.0f * p->x;
             int alpha = partAlpha * alphaFactor;
             float scale = this->radius * p->scale;
-            SetPosition(p->joint, &position);
-            SetScaleX(p->joint, scale);
-            SetScaleY(p->joint, scale);
-            SetScaleZ(p->joint, scale);
-            SetRotationZ(p->joint, p->y);
+            HSD_JObjSetTranslate(p->joint, &position);
+            HSD_JObjSetScaleX(p->joint, scale);
+            HSD_JObjSetScaleY(p->joint, scale);
+            HSD_JObjSetScaleZ(p->joint, scale);
+            HSD_JObjSetRotationZ(p->joint, p->y);
             JObjTree_SetAdjustColorAlpha(p->joint, alpha);
             HSD_JObjDispAll(p->joint, 0, 7, 0);
         }

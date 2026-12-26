@@ -1,3 +1,4 @@
+#include "game/FlowPanelMsg.h"
 #include "game/ChoicePanelClass.h"
 #include "game/NetJoin_private.h"
 #include "game/ChoicePanelInline.h"
@@ -6,6 +7,8 @@
  * with its static initializer. */
 extern "C" {
 #include "game/clMnSetting.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clRankLog.h"
 extern const int g_nextRaceCountdownFrames = g_countdownFrames;
 }
 
@@ -24,7 +27,7 @@ void clCSSceneNextRaceBT::Update() {
     if (done == 1) {
         return;
     }
-    if (state == 4) {
+    if (state == STATE_DONE) {
         done = 1;
         return;
     }
@@ -36,9 +39,9 @@ void clCSSceneNextRaceBT::Update() {
     bool pressed;
     InputState *in;
     float t = PcbSyncTable_LookupValueByState(g_localPcbRole);
-    in = GetInput();
+    in = MenuInput_Get();
     pressed = in->held == 1;
-    if (state >= 1) {
+    if (state >= STATE_WAIT) {
         if (pressed == 1) {
             SetPcbMode(4);
         } else {
@@ -46,21 +49,21 @@ void clCSSceneNextRaceBT::Update() {
         }
     }
     switch (state) {
-    case 0:
+    case STATE_INTRO:
         if (time >= 30.0f) {
             time = 0.0f;
-            state = 1;
+            state = STATE_WAIT;
             SetPcbSub(1);
         }
         break;
-    case 1:
+    case STATE_WAIT:
         if (pressed) {
             SetPcbMode(4);
             PCBComm_SetEntryPressed();
         }
         if (in->held == 3 && t >= 1.5f && timing == 0) {
             SetPcbSub(4);
-            state = 2;
+            state = STATE_JOIN_POPUP;
             joined = 1;
             if (popup == 0) {
                 popup = new NetJoinPopup;
@@ -75,7 +78,7 @@ void clCSSceneNextRaceBT::Update() {
         if (timing == 1 && (float)OSTicksToMilliseconds(OSGetTime() - t0) / 1000.0f >= 0.5f && PCBComm_ConfirmHostBattle() == 1) {
             t0 = OSGetTime();
             time = 0.0f;
-            state = 3;
+            state = STATE_DECIDED;
             panel->Close();
             if (g_localPcbRole != 0) {
                 g_continueAsBattleGuest = 1;
@@ -84,12 +87,12 @@ void clCSSceneNextRaceBT::Update() {
             }
         }
         break;
-    case 2:
+    case STATE_JOIN_POPUP:
         if (waiter->CountFlagged() == 0 && timing == 0) {
             timing = 1;
             t0 = OSGetTime();
             time = 0.0f;
-            state = 1;
+            state = STATE_WAIT;
             joined = 0;
             if (popup) {
                 delete popup;
@@ -97,17 +100,17 @@ void clCSSceneNextRaceBT::Update() {
             }
             break;
         }
-        if (popup->state == 4) {
+        if (popup->state == NetJoinPopup::STATE_DONE) {
             joined = 0;
             if (popup->ok == 1) {
                 joined = 1;
-                state = 3;
+                state = STATE_DECIDED;
                 time = 0.0f;
                 t0 = 0;
                 panel->Close();
             } else {
                 SetInput(1);
-                state = 1;
+                state = STATE_WAIT;
                 time = 0.0f;
                 SetPcbSub(1);
             }
@@ -119,7 +122,7 @@ void clCSSceneNextRaceBT::Update() {
         }
         if (t <= 1.5f) {
             time = 0.0f;
-            state = 1;
+            state = STATE_WAIT;
             joined = 0;
             if (popup) {
                 delete popup;
@@ -127,8 +130,8 @@ void clCSSceneNextRaceBT::Update() {
             }
         }
         break;
-    case 3:
-        if (panel->state == 0 && (float)OSTicksToMilliseconds(OSGetTime() - t0) / 1000.0f >= 0.6f) {
+    case STATE_DECIDED:
+        if (panel->state == FlowPanel::STATE_CLOSED && (float)OSTicksToMilliseconds(OSGetTime() - t0) / 1000.0f >= 0.6f) {
             g_continueChosen = 1;
             UiSE_Decide2();
             if (joined == 1) {
@@ -137,13 +140,13 @@ void clCSSceneNextRaceBT::Update() {
                 g_continueAsBattleGuest = 0;
             }
             waiter->BeginClose();
-            clRankLog *log = GetRankLog();
+            clRankLog *log = RankLog_Get();
             if (log) {
                 RankLog_OnRoundComplete(log);
-                TitleStats_ResetRaceStagingState(log);
+                log->ResetRaceStagingState();
             }
             time = 0.0f;
-            state = 4;
+            state = STATE_DONE;
             SetPcbMode(0);
             SetPcbSub(0);
         }
@@ -154,7 +157,7 @@ void clCSSceneNextRaceBT::Update() {
         if (scroll <= -scrollMin) {
             scroll = scrollMin;
         }
-        TexMgr_SetPos(text->tm(), scroll, 320.0f);
+        (text->tm())->SetPos(scroll, 320.0f);
         waiter->Update();
         panel->Update(0);
         box->Cull();
@@ -163,12 +166,12 @@ void clCSSceneNextRaceBT::Update() {
     } else {
         popup->Update();
     }
-    if (state >= 3) {
+    if (state >= STATE_DECIDED) {
         t = -1.0f;
     } else {
         UiSE_CountdownTick((int)t);
     }
-    clTimerDisp_SetTime(ItemMsg_Get(), t);
+    TimerDisp_GetOrCreate()->SetTime(t);
     time += 1.0f;
 }
 
@@ -205,7 +208,7 @@ clCSSceneNextRaceBT::~clCSSceneNextRaceBT() {
 }
 
 clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
-    state = 0;
+    state = STATE_INTRO;
     time = 0.0f;
     x10 = 0;
     x14 = 1;
@@ -227,7 +230,7 @@ clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
     waiter = new clCSPartsContPlayerBT;
     waiter->SetLayer(1);
     panel = new FlowPanel;
-    clFlowKart_SetupTextLayout(panel, 0xE);
+    clFlowKart_SetupTextLayout(panel, FLOWMSG_PICTURE_18CF);
     panel->SetPos(320.0f, 180.0f);
     panel->autoClose = 0;
     panel->SetLayer(1);
@@ -239,8 +242,8 @@ clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
     box->Cull();
     text = new TextSprite;
     text->font = 1;
-    TexMgr_SetTexture((TextManager *)text, GetTextureByIdAndLang(0x74, -1));
-    TexMgr_SetPos(text->tm(), scroll, 320.0f);
+    ((TextManager *)text)->SetTexture(GetTextureByIdAndLang(0x74, -1)); /* not tm(): one more inline call here changes the image (checked 12-25) */
+    (text->tm())->SetPos(scroll, 320.0f);
     prompt = new SpritePairOwner(0x73, 0x14, 0x1B1F, 0x1B1E, 1);
     prompt->SetFrontPos(170.0f, 450.0f);
     prompt->SetFrontHandlePos(254.0f, 452.0f);
@@ -248,11 +251,11 @@ clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
     prompt->SetBackHandlePos(433.0f, 452.0f);
     SpritePairOwner_Reset(prompt);
     prompt->FadeIn();
-    TexMgr_SetAlign(text->tm(), 2);
-    TexMgr_ApplyAlign(text->tm());
+    (text->tm())->SetAlign(2);
+    (text->tm())->ApplyAlign();
     scrollMin = -text->cursorX;
-    TexMgr_SetAlign(text->tm(), 0);
-    TexMgr_ApplyAlign(text->tm());
+    (text->tm())->SetAlign(0);
+    (text->tm())->ApplyAlign();
     SetSyncTarget(0x31);
     SetLocalPcbRole(5);
     PlayStats_IncPlayCount();
@@ -262,13 +265,13 @@ void clCSSceneNextRaceBT::Destroy() {
     delete this;
 }
 
-extern "C" clCSSceneNextRaceBT *clCSSceneNextRaceBT_Create(void) {
+extern "C" clSceneInterface *clCSSceneNextRaceBT_Create(void) {
     return new clCSSceneNextRaceBT;
 }
 
 void NetJoinPopup::Draw() {
     if (spr) {
-        SpriteAnim_Draw(spr);
+        spr->Draw();
     }
     if (popup) {
         ChoicePanel_Draw(popup);
@@ -295,44 +298,44 @@ static SpriteBox *MakeTitle(ResCtrl *rc) {
 }
 
 void NetJoinPopup::Update() {
-    InputState *in = GetInput();
+    InputState *in = MenuInput_Get();
     bool pressed = in->held == 1;
     switch (state) {
-    case 0:
+    case STATE_OPEN:
         if (timer <= 10) {
             boxes[2]->SetAlpha((int)(128.0f * (timer / 10.0f)));
         }
-        if (!SpriteAnim_IsPlaying(spr)) {
+        if (!spr->IsPlaying()) {
             boxes[0]->SetActive(1);
             boxes[1]->SetActive(1);
             spr->alpha = 0.0f;
             popup = new ChoicePanel(0, 1, 9);
-            state = 1;
+            state = STATE_CHOOSE;
             timer = 0;
         }
         break;
-    case 1:
+    case STATE_CHOOSE:
         ok = popup->Choice() == 0;
         if (popup->Choice() != 2) {
-            state = 2;
+            state = STATE_CLOSE_PANEL;
             timer = 0;
         }
         break;
-    case 2:
+    case STATE_CLOSE_PANEL:
         if (popup->Closed() == 1) {
-            Sprite_SetupAnim(spr, 0x11, 1, 0);
+            spr->SetupAnim(0x11, 1, 0);
             boxes[0]->SetActive(0);
             boxes[1]->SetActive(0);
-            state = 3;
+            state = STATE_CLOSE;
             timer = 0;
         }
         break;
-    case 3:
+    case STATE_CLOSE:
         if (timer <= 10) {
             boxes[2]->SetAlpha((int)(128.0f * (1.0f - timer / 10.0f)));
         }
-        if (timer >= 10 && !SpriteAnim_IsPlaying(spr)) {
-            state = 4;
+        if (timer >= 10 && !spr->IsPlaying()) {
+            state = STATE_DONE;
             timer = 0;
         }
         break;
@@ -342,7 +345,7 @@ void NetJoinPopup::Update() {
         ChoicePanel_Update(popup, in->dir, pressed);
     }
     if (spr) {
-        Sprite_AdvanceAnim(spr, 0.0165f);
+        spr->AdvanceAnim(0.0165f);
     }
     for (int i = 0; i < 3; i++) {
         if (boxes[i]) {
@@ -369,7 +372,7 @@ NetJoinPopup::~NetJoinPopup() {
 }
 
 NetJoinPopup::NetJoinPopup() {
-    state = 0;
+    state = STATE_OPEN;
     timer = 0;
     ok = 1;
     popup = 0;
@@ -389,8 +392,8 @@ NetJoinPopup::NetJoinPopup() {
     for (int i = 0; i < 3; i++) {
         boxes[i]->Cull();
     }
-    if (GetRankLog()) {
-        TitleStats_ResetRaceStagingState(GetRankLog());
+    if (RankLog_Get()) {
+        (RankLog_Get())->ResetRaceStagingState();
     }
     SetPcbSub(0);
 }

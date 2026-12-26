@@ -9,18 +9,19 @@
 #include "game/types/clCamera.h"
 #include "game/types/clNormal3D.h"
 extern "C" {
-void SpriteHandle_ResetAll();
+#include "game/SpriteHandle.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void GXDrawDone();
-void Object_DtorWithGXSync(void *, int);
-void Object_RenderJObjTree(struct clNormal3D *, int);
-void SpriteHandle_DrawAllLayersThunk2();
+#include "game/clNormal3D.h"
+/* sysdolphin state functions: no header in include/ declares them */
 void HSD_StateInvalidate(int);
 }
 #include "game/Scene_8015B790_private.h"
 
 extern "C" {
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
 clCamera *g_adjViewerScene;
 clNormal3D *g_adjViewerModel;
@@ -33,7 +34,7 @@ float g_adjModelX;
 float g_adjModelZ;
 ViewerVec g_adjEyePos;
 void clCSSceneCourceAdj_LoadViewer(const char *, float);
-void HSD_CObjSetEyePosition(void *, const ViewerVec *);
+#include "sysdolphin/baselib/cobj.h"
 }
 // The viewer owns this shared course-model and adjustment-step table.
 extern "C" const CourseAdjModelEntry g_adjCourseModels[14] = {
@@ -73,9 +74,8 @@ extern "C" clCSSceneCourceAdj *clCSSceneCourceAdj_Create() { return new clCSScen
 void clCSSceneCourceAdj::Destroy() { delete this; }
 extern "C" {
 
-void HSD_CObjSetInterest(void *, const ViewerVec *);
+/* baselib/cobj.h does not declare HSD_CObjSetRoll */
 void HSD_CObjSetRoll(void *, float);
-float HSD_CObjGetFov(void *);
 }
 
 extern "C" void clCSSceneCourceAdj_LoadViewer(const char *resId, float scale) {
@@ -93,9 +93,11 @@ extern "C" void clCSSceneCourceAdj_LoadViewer(const char *resId, float scale) {
         g_adjViewerModel = new clNormal3D(resId, 0);
 
         if (!g_adjViewerScene || !g_adjViewerModel) return;
-        g_adjEyePos.x = 0.0f;
-        g_adjEyePos.y = scale;
-        g_adjEyePos.z = 0.0f;
+        ViewerVec eye;
+        eye.x = 0.0f;
+        eye.y = scale;
+        eye.z = 0.0f;
+        g_adjEyePos = eye;
         void *camera = g_adjViewerScene->cobj;
         if (camera) {
             ViewerVec interest;
@@ -178,7 +180,22 @@ void clCSSceneCourceAdj::Update() {
            entry += index;` and `index + table`.
            12-24 (lane 3), same swap: `models` declared once at the top of
            Update and assigned in both blocks, two inline accessors
-           (table, then &table[i]), `entry` declared at the top. */
+           (table, then &table[i]), `entry` declared at the top.
+           12-25, still different: the index cast to unsigned, long or short,
+           `g_adjCourse[g_adjCourseModels]`, one inline accessor (by value,
+           by const reference, returning a pointer or a reference, taking
+           the table), a non-const entry or table, one-element rows.
+           12-25 (lane 1): g_adjCourse declared long, unsigned int or short.
+           12-25 (fable thread), same swap: the drawing in an inline taking the
+           entry, the index or its three fields, a table class with operator[],
+           byte arithmetic in one expression in either order; the index, the
+           table or the entry as a local assigned twice, and the size computed
+           in two steps or by an inline (2750 forms).
+           12-25 14:50Z: the table defined behind the function, the entry
+           copied by value, the first field read through the index and the
+           rest through the pointer (what amnet.c needed). The PCode: here the
+           table address is formed in the entry's register and the index is
+           added; the target forms `index * 36` there. */
         int off = g_adjCourse * 36;
         off += (int)g_adjCourseModels;
         const CourseAdjModelEntry *entry = (const CourseAdjModelEntry *)off;

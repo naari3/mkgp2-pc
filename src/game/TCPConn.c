@@ -12,11 +12,10 @@ const char *g_pcbConnStateNames[12] = {
 };
 extern int g_channelAddrRanges[4][2]; /* start, end */
 extern MediaBuffer g_mediaBuffers[6];
-extern BackupData g_backupData;
 int g_globalTimer;
 
-extern int acGetLastError(unsigned int socket);
-extern void *memset(void *dst, int c, unsigned int n);
+#include "triforce/acsocket.h"
+#include "game/types/mem_fns.h"
 #include "game/MemoryManager_Alloc.h"
 
 int TCPConn_LogError(int result, unsigned int socket, const char *context) {

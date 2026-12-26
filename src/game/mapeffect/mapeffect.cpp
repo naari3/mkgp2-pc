@@ -29,17 +29,22 @@ struct clNormal3D;
 struct DrawEffect;
 
 extern "C" {
-void DebugPrintf(const char *, ...);
+#include "game/Debug.h"
 #include "game/clNormal3D.h"
+/* the runtime's assert hook; no shared header declares it */
 void __assert(const char *, int, const char *);
 #include "sysdolphin/baselib/jobj.h"
+/* DrawEffectPool.h is not included: its inline functions renumber this
+ * unit's compiler labels. */
 DrawEffect *DrawEffect_SpawnWithMatrix(int id, float (*mtx)[4]);
-void DrawEffect_SetFlagsByte(DrawEffect *, unsigned char);
+void DrawEffect_SetVariant(DrawEffect *, unsigned char);
+/* WeatherSystem.cpp's sound wrappers as this file reads them (byte results,
+ * int pan); WeatherSystem.h's declarations change the code here. */
 unsigned char SoundMgr_PlaySE(int id);
-unsigned char SoundMgr_IsActive(int id);
-unsigned char SoundMgr_Stop(int id);
+unsigned char SoundMgr_IsActive(unsigned int id);
+int SoundMgr_Stop(unsigned int id);
 unsigned char SoundMgr_FadeOut(int id, int mode);
-void SoundMgr_SetVolume(int id, int vol);
+int SoundMgr_SetVolume(unsigned int id, int volume);
 void SoundMgr_SetPan(int id, int pan);
 void SoundMgr_SetVolumeScale(int id, float vol);
 #include "game/clGame.h"
@@ -384,7 +389,7 @@ inline ZoneVolume *NewKPZone() {
 }
 
 
-inline clMapEffectWCC::clMapEffectWCC(clNormal3D *root, int arg) {
+inline clMapEffectWCC::clMapEffectWCC(clNormal3D *root, int zones) {
     parts = 0;
     done = 0;
     parts = new PartsList();
@@ -427,7 +432,7 @@ inline int PartsList::Add(int kind, int prio, clMapEffectParts *parts) {
 }
 
 
-inline clMapEffectDN::clMapEffectDN(clNormal3D *root, int arg) {
+inline clMapEffectDN::clMapEffectDN(clNormal3D *root, int zones) {
     parts = 0;
     done = 0;
     parts = new PartsList();
@@ -454,7 +459,7 @@ inline clMapEffectDN::clMapEffectDN(clNormal3D *root, int arg) {
     SceneFog_SetColor(0xB9, 0xFF, 0xFF);
 }
 
-inline clMapEffectYI::clMapEffectYI(clNormal3D *root, int arg) {
+inline clMapEffectYI::clMapEffectYI(clNormal3D *root, int zones) {
     parts = 0;
     state = 0;
     parts = new PartsList();
@@ -469,12 +474,12 @@ inline clMapEffectYI::clMapEffectYI(clNormal3D *root, int arg) {
     state = new YIState();
 }
 
-inline clMapEffectRB::clMapEffectRB(clNormal3D *root, int arg) {
+inline clMapEffectRB::clMapEffectRB(clNormal3D *root, int zones) {
     parts = 0;
     ctx = 0;
     done = 0;
     parts = new PartsList();
-    ctx = (PartsCtx *)arg;
+    ctx = (PartsCtx *)zones;
     if (parts) {
         parts->Add(1, 1, new clRBShootingStar(root));
         parts->Add(2, 2, new clRBBubble(root));
@@ -488,7 +493,7 @@ inline clMapEffectRB::clMapEffectRB(clNormal3D *root, int arg) {
     }
 }
 
-inline clMapEffectKP::clMapEffectKP(clNormal3D *root, int arg) {
+inline clMapEffectKP::clMapEffectKP(clNormal3D *root, int zones) {
     parts = 0;
     zone = 0;
     zoneFog = 0.0f;
@@ -574,11 +579,11 @@ inline clMapEffectParts *PartsNode::Find(unsigned int kind) {
     return next ? next->Find(kind) : 0;
 }
 
-inline clMapEffectPC::clMapEffectPC(clNormal3D *root, int arg) {
+inline clMapEffectPC::clMapEffectPC(clNormal3D *root, int zones) {
     parts = 0;
     ctx = 0;
     parts = new PartsList();
-    ctx = (PartsCtx *)arg;
+    ctx = (PartsCtx *)zones;
     done = 0;
     if (parts) {
         parts->Add(4, 2, new clPCGrass());
@@ -591,7 +596,7 @@ inline clMapEffectPC::clMapEffectPC(clNormal3D *root, int arg) {
     }
 }
 
-inline clMapEffectWC::clMapEffectWC(clNormal3D *root, int arg) {
+inline clMapEffectWC::clMapEffectWC(clNormal3D *root, int zones) {
     parts = 0;
     done = 0;
     parts = new PartsList();
@@ -610,11 +615,11 @@ inline clMapEffectWC::clMapEffectWC(clNormal3D *root, int arg) {
     }
 }
 
-inline clMapEffectDK::clMapEffectDK(clNormal3D *root, int arg) {
+inline clMapEffectDK::clMapEffectDK(clNormal3D *root, int zones) {
     parts = 0;
-    x08 = 0;
-    x0c = 0;
-    x10 = 0;
+    seDelay = 0;
+    volumeRand = 0;
+    panRand = 0;
     done = 0;
     parts = new PartsList();
     if (parts) {
@@ -659,15 +664,15 @@ inline clMapEffectDK::clMapEffectDK(clNormal3D *root, int arg) {
 
     p = ResolveJointByName(root, "DK_jungle_Ef_M2_02_fire_joint");
     for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-        DrawEffect_SetFlagsByte(DrawEffect_SpawnWithMatrix(8, JObjGetMtxPtr(j)), 0);
+        DrawEffect_SetVariant(DrawEffect_SpawnWithMatrix(8, JObjGetMtxPtr(j)), 0);
     }
     p = ResolveJointByName(root, "DK_jungle_Ef_M2_02_fire_a_joint");
     for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-        DrawEffect_SetFlagsByte(DrawEffect_SpawnWithMatrix(8, JObjGetMtxPtr(j)), 1);
+        DrawEffect_SetVariant(DrawEffect_SpawnWithMatrix(8, JObjGetMtxPtr(j)), 1);
     }
     p = ResolveJointByName(root, "DK_jungle_Ef_M2_02_fire_b_joint");
     for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-        DrawEffect_SetFlagsByte(DrawEffect_SpawnWithMatrix(8, JObjGetMtxPtr(j)), 2);
+        DrawEffect_SetVariant(DrawEffect_SpawnWithMatrix(8, JObjGetMtxPtr(j)), 2);
     }
     p = ResolveJointByName(root, "DK_jungle_Ef_M2_02_kiri_joint");
     for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
@@ -679,7 +684,7 @@ inline clMapEffectDK::clMapEffectDK(clNormal3D *root, int arg) {
     }
 }
 
-inline clMapEffectMR::clMapEffectMR(clNormal3D *root, int arg) {
+inline clMapEffectMR::clMapEffectMR(clNormal3D *root, int zones) {
     HSD_JObj *j;
 
     parts = 0;
@@ -808,23 +813,23 @@ inline void clMapEffectDK::Update() {
     if (parts) {
         parts->Update();
     }
-    if (x08 > 0) {
-        x08--;
+    if (seDelay > 0) {
+        seDelay--;
     } else if (!SoundMgr_IsActive(0x27)) {
         unsigned char vol;
         int pan;
 
-        x08 = (int)(1000.0f * g_randTable64[x0c]) + 60;
-        vol = (int)(64.0f * g_randTable64[x0c]) + 64;
-        pan = (int)(127.0f * g_randTable48[x10]);
+        seDelay = (int)(1000.0f * g_randTable64[volumeRand]) + 60;
+        vol = (int)(64.0f * g_randTable64[volumeRand]) + 64;
+        pan = (int)(127.0f * g_randTable48[panRand]);
         SoundMgr_PlaySE(0x27);
         SoundMgr_SetVolume(0x27, vol);
         SoundMgr_SetPan(0x27, pan);
-        if (++x0c >= 0x40) {
-            x0c = 0;
+        if (++volumeRand >= 0x40) {
+            volumeRand = 0;
         }
-        if (++x10 >= 0x30) {
-            x10 = 0;
+        if (++panRand >= 0x30) {
+            panRand = 0;
         }
     }
     if (!IsRaceStarted()) {
@@ -1297,41 +1302,42 @@ inline void clMapEffectDKC::Update() {
 
 
 
-extern "C" clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int arg) {
+/* zones: the course's ZoneVisibility (CourseEnvironment), passed as an int; the RB and PC effects keep it as their PartsCtx. */
+extern "C" clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int zones) {
     if (!root) {
         return 0;
     }
     switch (g_cupId) {
     case CUP_MR:
-        return new clMapEffectMR(root, arg);
+        return new clMapEffectMR(root, zones);
     case CUP_DK:
-        return new clMapEffectDK(root, arg);
+        return new clMapEffectDK(root, zones);
     case CUP_WC:
-        return new clMapEffectWC(root, arg);
+        return new clMapEffectWC(root, zones);
     case CUP_PC:
-        return new clMapEffectPC(root, arg);
+        return new clMapEffectPC(root, zones);
     case CUP_KP:
-        return new clMapEffectKP(root, arg);
+        return new clMapEffectKP(root, zones);
     case CUP_RB:
-        return new clMapEffectRB(root, arg);
+        return new clMapEffectRB(root, zones);
     case CUP_YI:
-        return new clMapEffectYI(root, arg);
+        return new clMapEffectYI(root, zones);
     case CUP_DN:
-        return new clMapEffectDN(root, arg);
+        return new clMapEffectDN(root, zones);
     case CUP_DK_CHALLENGE:
         return new clMapEffectDKC();
     case CUP_WC_CHALLENGE:
-        return new clMapEffectWCC(root, arg);
+        return new clMapEffectWCC(root, zones);
     case CUP_PC_CHALLENGE:
         return new clMapEffectPCC();
     case CUP_KP_CHALLENGE:
         return new clMapEffectKPC();
     case CUP_RB_CHALLENGE:
-        return new clMapEffectRB(root, arg);
+        return new clMapEffectRB(root, zones);
     case CUP_YI_CHALLENGE:
-        return new clMapEffectYI(root, arg);
+        return new clMapEffectYI(root, zones);
     case CUP_DN_CHALLENGE:
-        return new clMapEffectDN(root, arg);
+        return new clMapEffectDN(root, zones);
     }
     return 0;
 }

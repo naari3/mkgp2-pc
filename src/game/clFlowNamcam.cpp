@@ -9,18 +9,13 @@
  *
  * One original TU: the three former units ui/FrameSelection_Methods.c,
  * game/fn_801C5C34.cpp and game/MileageFlow_Init.cpp. Built with
- * -inline deferred, which emits functions last-to-first, so the source runs
+ * -inline deferred,auto, which emits functions last-to-first, so the source runs
  * in reverse address order (constructor first). See docs/notes/rtti_classes.md.
  * The RTTI names "clFlowNamcam"/"clFlowProcess" (.rodata 0x8039B1F8) and the
  * typeinfos (.sdata 0x806CFDD0) belong to this TU too.
  *
- * Register-identity notes (docs/notes/frameselection-native-20261025.md):
- *   - Confirm: the post-early-return body is a static inline helper. Written
- *     inline, `this` takes r31; through the inlined helper the target's
- *     player=r31 / self=r30 coloring comes out. auto_inline is switched off
- *     around Confirm so Update keeps its bl.
- *   - Update: the NamCam capture pump is an inline NamCamCapture member, which puts
- *     the namcam pointer in r30 as in the target.
+ * Update: the NamCam capture pump is an inline NamCamCapture member, which puts
+ * the namcam pointer in r30 as in the target.
  */
 #include "game/sprite/Sprite.h"
 #include "game/MenuInput.h"
@@ -40,34 +35,27 @@ typedef unsigned short u16;
 extern "C" {
 
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
 #include "game/G2DLoad.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void GXTexModeSync(void);
-int GetDisplayBufferIndex(void);
-void *GetDisplayContext(int index);
-void DrawNamCamImage(void *ctx, void *tex, int w, int h, int fmt, u16 left, u16 top, u16 right, u16 bottom, int, int, int);
-void FlashFadeOverlay_Draw(void *overlay, f32, f32, f32, f32, f32, f32);
+void DrawNamCamImage(void *ctx, void *tex, int w, int height, int fmt, u16 left, u16 top, u16 right, u16 bottom, int, int, int);
+#include "game/CardCreate_Page.h"
 #include "game/PCBCheck.h"
-void ResetIOPorts(void);
 #include "game/BootDispatcher.h"
 #include "game/NamCam.h"
-void SetSyncTarget(int);
 #include "game/PlayerData.h"
+/* MSL's <stdlib.h> is not on the game units' include path */
 int rand(void);
 #include "game/SpriteGroupCreate.h"
 #include "game/MemoryManager_Alloc.h"
 
-extern PlayerData g_playerData;
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
 #include "game/clGame.h"
 extern u8 g_confirmFlag;
 
-extern const f32 FLOAT_NAMCAM_LEFT;
-extern const f32 FLOAT_NAMCAM_TOP;
-extern const f32 FLOAT_NAMCAM_RIGHT;
-extern const f32 FLOAT_NAMCAM_BOTTOM;
 }
 
 #include "game/types/Sprite.h"
@@ -86,12 +74,13 @@ struct MileageEntry {
 #include "game/types/clFlowNamcam.h"
 #include "game/SpriteHandle.h"
 #include "game/clFlow.h"
+#include "game/MenuInputEnable.h"
 
 /* ------------------------------------------------------------------ */
 /* clFlowNamcam (0x801C5E00)                                          */
 /* ------------------------------------------------------------------ */
 /* Per-character (title, icon) animation ids, then the mileage frames. */
-static short mileageCharacter[13][2] = {
+static short mileageCharacter[CHARA_COUNT][2] = {
     {0x1cb7,0xc32}, /* CHARA_MARIO */
     {0x1cb8,0xc33}, /* CHARA_LUIGI */
     {0x1cc1,0xc3c}, /* CHARA_WARIO */
@@ -114,7 +103,7 @@ static MileageEntry mileageEntries[10] = {
 };
 
 clFlowNamcam::clFlowNamcam() {
-    SetSyncTarget(0x13); PreloadResource(0x18dd);
+    SetSyncTarget(FLOW_NAMCAM); PreloadResource(0x18dd);
     for(int i=0;i<11;i++) available[i]=0;
     available[0]=1;
     if(GetCoinMilage(&g_playerData)<mileageEntries[0].miles) available[rand()%10+1]=1;
@@ -123,24 +112,24 @@ clFlowNamcam::clFlowNamcam() {
     for(int i=0;i<11;i++) {
         if(i==0) {
             icons[i]=new Sprite(0x1b2,0,0);
-            Sprite_SetAnimParam(icons[i],0xc32,mileageCharacter[g_characterId][1]); SpriteAnim_Preload(icons[i]);
+            Sprite_SetAnimParam(icons[i],0xc32,mileageCharacter[g_characterId][1]); icons[i]->Preload();
             labels[i]=new Sprite(0x1ae,0,0);
-            Sprite_SetAnimParam(labels[i],0x1cb7,mileageCharacter[g_characterId][0]); SpriteAnim_Preload(labels[i]);
+            Sprite_SetAnimParam(labels[i],0x1cb7,mileageCharacter[g_characterId][0]); labels[i]->Preload();
         } else {
             if(available[i]) {
                 icons[i]=new Sprite(0x1b3,0,0);
-                Sprite_SetAnimParam(icons[i],0xc3f,mileageEntries[i-1].label); SpriteAnim_Preload(icons[i]);
+                Sprite_SetAnimParam(icons[i],0xc3f,mileageEntries[i-1].label); icons[i]->Preload();
                 icons[i]->alpha=0.7f;
                 icons[i]->SetScale(0.6f);
                 count++;
             } else icons[i]=new Sprite(0x1b1,1,0);
             labels[i]=new Sprite(0x1ae,0,0);
-            Sprite_SetAnimParam(labels[i],0x1cb7,mileageEntries[i-1].title); SpriteAnim_Preload(labels[i]);
+            Sprite_SetAnimParam(labels[i],0x1cb7,mileageEntries[i-1].title); labels[i]->Preload();
         }
         icons[i]->SetPos(51.0f*(float)i+65.0f,308.0f);
-        SpriteAnim_SetFlag(icons[i],1);
+        icons[i]->SetFlag(1);
         labels[i]->SetPos(320.0f,137.0f);
-        SpriteAnim_SetFlag(labels[i],1);
+        labels[i]->SetFlag(1);
     }
     background=new Sprite(0x1ad, 0, 320.0f, 240.0f);
     title=new Sprite(0x5e, 1, 65.0f, 308.0f);
@@ -152,13 +141,13 @@ clFlowNamcam::clFlowNamcam() {
     namcam=new NamCamCapture;
     next=-1;
     namcam->Start();
-    if(MenuInput_Get()) { InputState* input=MenuInput_Get(); input->enabled=1; input->held=0; input->edge=0; }
+    if(MenuInput_Get()) { MenuInput_SetEnabled(1); }
     SetupBgSprites(0); g_confirmFlag=0;
     unsigned char allow=1;
     if(g_gameMode != GAMEMODE_VS && !g_playerData.camera) allow=0;
     if(!allow || !GetVBlankFlag() || VBlankValue_Get() == 1) {
-        if(g_gameMode == GAMEMODE_GP) next=0x15;
-        else if(g_gameMode == GAMEMODE_TA) next=0x17;
+        if(g_gameMode == GAMEMODE_GP) next=FLOW_CUP;
+        else if(g_gameMode == GAMEMODE_TA) next=FLOW_COURSE;
         skip=1; prompt=0; ticks=0xd2;
     } else {
         skip=0;
@@ -176,10 +165,7 @@ clFlowNamcam::~clFlowNamcam() {
 
     EndScreenFade(1);
     if (MenuInput_Get()) {
-        InputState *input = MenuInput_Get();
-        input->enabled = 0;
-        input->held = 0;
-        input->edge = 0;
+        MenuInput_SetEnabled(0);
     }
     SetRumbleOutput(0, 0);
     DestroyRumbleController();
@@ -213,10 +199,10 @@ int clFlowNamcam::Update() {
 
     RumbleUpdate();
     if (ticks != 0) {
-        Sprite_AdvanceAnim(background, 0.0165f);
-        Sprite_AdvanceAnim(title, 0.0165f);
+        background->AdvanceAnim(0.0165f);
+        title->AdvanceAnim(0.0165f);
         if (prompt != 0) {
-            Sprite_AdvanceAnim(prompt, 0.033f);
+            prompt->AdvanceAnim(0.033f);
         }
         if (--ticks == 0) {
             complete = 1;
@@ -226,8 +212,8 @@ int clFlowNamcam::Update() {
         return -1;
     }
     if (complete != 0) {
-        Sprite_AdvanceAnim(background, 0.0165f);
-        SetSyncTarget(0x14);
+        background->AdvanceAnim(0.0165f);
+        SetSyncTarget(FLOW_NAMCAM + 1);
         if (syncWait == 0) {
             if (IsSyncReached() != 0) {
                 syncWait = 8;
@@ -237,12 +223,12 @@ int clFlowNamcam::Update() {
                 if (captured != 0) {
                     ResetIOPorts();
                 }
-                next = 0x19;
+                next = FLOW_COURSE_BT;
             }
         }
         return next;
     }
-    Sprite_AdvanceAnim(background, 0.0165f);
+    background->AdvanceAnim(0.0165f);
     namcam->Pump();
     input = MenuInput_Get();
     if (input != 0) {
@@ -284,21 +270,21 @@ int clFlowNamcam::Update() {
         }
     }
     for (i = 0; i < 0xb; i++) {
-        Sprite_AdvanceAnim(icons[i], 0.0165f);
-        Sprite_AdvanceAnim(labels[i], 0.0165f);
+        icons[i]->AdvanceAnim(0.0165f);
+        labels[i]->AdvanceAnim(0.0165f);
     }
-    Sprite_AdvanceAnim(title, 0.0165f);
+    title->AdvanceAnim(0.0165f);
     if (slots[slot] != 0) {
-        if (Sprite_AdvanceAnim(slots[slot], 0.0165f) == 0) {
+        if (slots[slot]->AdvanceAnim(0.0165f) == 0) {
             slot = (slot + 1) % 2;
-            Sprite_SetAnimTime(slots[slot], 0.0f);
+            slots[slot]->SetAnimTime(0.0f);
         }
     }
     if (frameA != 0) {
-        Sprite_AdvanceAnim(frameA, 0.0165f);
+        frameA->AdvanceAnim(0.0165f);
     }
     if (frameB != 0) {
-        Sprite_AdvanceAnim(frameB, 0.0165f);
+        frameB->AdvanceAnim(0.0165f);
     }
     return Confirm();
 }
@@ -321,7 +307,7 @@ void clFlowNamcam::Draw() {
     f32 dw;
     f32 dh;
 
-    SpriteAnim_Draw(background);
+    background->Draw();
     SpriteHandle_DrawAllLayersThunk2();
     SprSlot_ClearAll();
     dw = g_backupData.namCamOffsetX;
@@ -332,35 +318,35 @@ void clFlowNamcam::Draw() {
     }
     for (i = 0; i < 0xb; i++) {
         if (i != selection) {
-            SpriteAnim_Draw(icons[i]);
+            icons[i]->Draw();
         }
     }
-    SpriteAnim_Draw(title);
-    SpriteAnim_Draw(labels[selection]);
-    SpriteAnim_Draw(icons[selection]);
+    title->Draw();
+    labels[selection]->Draw();
+    icons[selection]->Draw();
     SprSlot_Create(0x18dd, 5, 0, 0, 0);
     SprSlot_SetPos(320.0f, 388.0f);
     SprSlot_Commit();
     if (ticks == 0 && complete == 0) {
         if (slots[slot] != 0) {
-            SpriteAnim_Draw(slots[slot]);
+            slots[slot]->Draw();
         }
         if (frameA != 0) {
-            SpriteAnim_Draw(frameA);
+            frameA->Draw();
         }
         if (frameB != 0) {
-            SpriteAnim_Draw(frameB);
+            frameB->Draw();
         }
         if (cursorL != 0) {
-            SpriteAnim_Draw(cursorL);
+            cursorL->Draw();
         }
         if (cursorR != 0) {
-            SpriteAnim_Draw(cursorR);
+            cursorR->Draw();
         }
     }
     if (ticks != 0) {
         if (prompt != 0) {
-            SpriteAnim_Draw(prompt);
+            prompt->Draw();
         }
     }
     if (skip != 0) {
@@ -373,100 +359,97 @@ void clFlowNamcam::Draw() {
 /* ------------------------------------------------------------------ */
 /* Confirm (0x801C53A0)                                               */
 /* ------------------------------------------------------------------ */
-static inline int ConfirmTick(clFlowNamcam *self) {
+/* The camera frame, shifted by the operator's offsets. */
+void DrawNamCamFrame(void *ctx, void *tex, int x, int y);
+
+int clFlowNamcam::Confirm() {
     clInputInterface *player;
     u8 confirmed;
 
-    self->counter++;
-    if (self->counter == 0x168) {
-        Sprite *spr;
-
-        self->cursorL = new Sprite(0x5b, 1, 0);
-        self->cursorR = new Sprite(0x5b, 1, 0);
-        spr = self->cursorL;
-        spr->x = 124.0f;
-        spr->y = 148.0f;
-        spr = self->cursorR;
-        spr->x = 514.0f;
-        spr->y = 148.0f;
+    if (next != -1) {
+        return next;
     }
-    if (self->counter == 0x1e0) {
+    counter++;
+    if (counter == 0x168) {
+        cursorL = new Sprite(0x5b, 1, 0);
+        cursorR = new Sprite(0x5b, 1, 0);
+        cursorL->SetPos(124.0f, 148.0f);
+        cursorR->SetPos(514.0f, 148.0f);
+    }
+    if (counter == 0x1e0) {
         PlaySoundDSP(0x276);
     }
-    if (self->counter == 0x21c) {
+    if (counter == 0x21c) {
         PlaySoundDSP(0x277);
     }
-    if (self->counter == 0x258) {
+    if (counter == 0x258) {
         PlaySoundDSP(0x278);
     }
     confirmed = 0;
     player = InputMgr_GetPlayer(GetInputManager(), 0);
-    if (self->cursorL != 0) {
-        if (Sprite_AdvanceAnim(self->cursorL, 0.0165f) == 0) {
+    if (cursorL != 0) {
+        if (cursorL->AdvanceAnim(0.0165f) == 0) {
             confirmed = 1;
         }
     }
-    if (self->namcam->ready != 0) {
+    if (namcam->ready != 0) {
         if (player->GetPressed(0x2000) != 0) {
             confirmed = 1;
         }
     }
-    if (self->cursorR != 0) {
-        Sprite_AdvanceAnim(self->cursorR, 0.0165f);
+    if (cursorR != 0) {
+        cursorR->AdvanceAnim(0.0165f);
     }
     if (confirmed != 0) {
         SetRumbleMode(0, 1, 1);
-        Sprite_Destroy(self->cursorL, 1);
-        Sprite_Destroy(self->cursorR, 1);
-        self->cursorL = 0;
-        self->cursorR = 0;
-        if (self->namcam->ready != 0) {
+        delete cursorL;
+        delete cursorR;
+        cursorL = 0;
+        cursorR = 0;
+        if (namcam->ready != 0) {
             void *ctx;
-            int cfgX;
+            /* cfgY before cfgX: the order decides whether `this` or cfgX is
+             * given r31. */
             int cfgY;
+            int cfgX;
 
             GX_BeginDraw();
             GXTexModeSync();
             cfgX = g_backupData.namCamOffsetX;
             cfgY = g_backupData.namCamOffsetY;
             ctx = GetDisplayContext(GetDisplayBufferIndex());
-            DrawNamCamImage(ctx, self->namcam->tex, 0x140, 0xf0, 6,
-                            (int)FLOAT_NAMCAM_LEFT - cfgX - 7,
-                            (int)FLOAT_NAMCAM_TOP - cfgY - 0xa,
-                            (int)FLOAT_NAMCAM_RIGHT - cfgX - 7,
-                            (int)FLOAT_NAMCAM_BOTTOM - cfgY - 0xa,
-                            0x80, 0x80, 4);
+            DrawNamCamFrame(ctx, namcam->tex, cfgX, cfgY);
             GX_EndDraw(0);
-            self->captured = 1;
+            captured = 1;
             SoundMgr_Play(0x16);
             g_namCamFlag = 1;
             g_confirmFlag = 1;
         }
-        g_consecutiveWinsTier = self->selection;
+        g_consecutiveWinsTier = selection;
         if (g_gameMode == GAMEMODE_GP) {
-            self->next = 0x15;
+            next = FLOW_CUP;
         } else if (g_gameMode == GAMEMODE_TA) {
-            self->next = 0x17;
+            next = FLOW_COURSE;
         }
-        self->ticks = 0x50;
+        ticks = 0x50;
         return -1;
     }
-    return self->next;
+    return next;
 }
 
-/* Built with -inline deferred,noauto (configure.py): Confirm stays a call. */
-int clFlowNamcam::Confirm() {
-    if (next != -1) {
-        return next;
-    }
-    return ConfirmTick(this);
-}
+/* Emitted first (deferred), so its four edges open the constant pool; Confirm
+ * holds it expanded and the linker drops this copy. The edges go through
+ * locals: that keeps their conversion to int in the code. The name is a guess. */
+void DrawNamCamFrame(void *ctx, void *tex, int x, int y) {
+    f32 left = 96.75f;
+    f32 top = 32.375f;
+    f32 right = 239.25f;
+    f32 bottom = 207.625f;
 
-/* The camera frame's edges. Confirm converts them with fctiwz at run time.
- * Defined after it: a constant whose value the compiler has seen when it
- * reads the conversion is folded (also when volatile). The deferred
- * compile still pools them ahead of every literal. */
-const f32 FLOAT_NAMCAM_LEFT = 96.75f;
-const f32 FLOAT_NAMCAM_TOP = 32.375f;
-const f32 FLOAT_NAMCAM_RIGHT = 239.25f;
-const f32 FLOAT_NAMCAM_BOTTOM = 207.625f;
+    DrawNamCamImage(ctx, tex, 0x140, 0xf0, 6,
+                    (int)left - x - 7,
+                    (int)top - y - 0xa,
+                    (int)right - x - 7,
+                    (int)bottom - y - 0xa,
+                    0x80, 0x80, 4);
+}

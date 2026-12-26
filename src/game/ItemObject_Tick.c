@@ -1,5 +1,7 @@
 /* ---- ItemObject_Tick.c ---- */
 #include "game/voice/RaceVoice.h"
+#include "game/ItemSpriteAnim.h"
+#include "game/ItemSpriteInline.h"
 #include "game/JointByName.h"
 #include "game/types/HSD_JObj.h"
 #include "game/ItemObjectManager.h"
@@ -26,6 +28,8 @@
  * giant mushroom and the three rest vectors follow in .rodata in this
  * order, ahead of the joint names. */
 #include "game/speed_curves.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemDispose.h"
 
 typedef struct PulseKey {
     float t[9];
@@ -119,26 +123,24 @@ ScaleCurve g_lightAttachmentScaleCurve = { { 1.0f, 0.736f, 1.0834f, 1.26709f, 1.
 
 extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
 struct SpriteSlot;
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
+extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, signed char enabled);
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch);
+extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
 static inline void SoundMgr_PlaySE_Positional_ByValue(int se, Vec pos, int ch) { SoundMgr_PlaySE_Positional(se, &pos, ch); }
-extern void SoundMgr_StopSE_OrSpecial(int se, int ch);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
-#ifdef __MWERKS__
-extern void Item_RenderHandheldByCharacter(ItemObject *self, Vec ofs, Vec rot, int c, float d);
-#else
+extern void SoundMgr_StopSE_OrSpecial(unsigned int id, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_RENDER_BY_VALUE
+#endif
+#include "game/Item.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_RenderHandheldByCharacter(ItemObject *, Vec *, Vec *, int, float);
-static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *self, Vec ofs, Vec rot, int c, float d) { Item_RenderHandheldByCharacter(self, &ofs, &rot, c, d); }
+static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *self, Vec ofs, Vec rot, int mode, float baseScale) { Item_RenderHandheldByCharacter(self, &ofs, &rot, mode, baseScale); }
 #define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
 #endif
-extern void *memcpy(void *dst, const void *src, unsigned long n);
+#include "game/types/mem_fns.h"
 struct KartDriver;
-extern void Item_PropagateHitToDriversInRadius(void *item, struct KartDriver *driver);
-extern float KartCharacterParam_GetKinopioBoostBonus(struct KartDriver *driver);
 
 void ItemObject_TickHornBlastShockwave(ItemObject *self)
 {
@@ -156,12 +158,11 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
         self->sprite.alpha = 0.0f;
         w->timers[0] = 0;
         w->sePlaying = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             switch (self->subStep) {
             case 0:
                 self->sprite.alpha += 0.1f;
@@ -182,16 +183,14 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
                 if (self->sprite.alpha < 0.0f) {
                     self->sprite.alpha = 0.0f;
                     if (w->blast != 0) {
-                        self->step = 1;
-                        self->subStep = 0;
+                        Item_SetStep(self, 1);
                     } else {
                         if (w->sePlaying != 0) {
                             SoundMgr_StopSE_OrSpecial(0xBF, 0);
                             w->sePlaying = 0;
                         }
                         self->sprite.animated = 0;
-                        ItemObject_DecrementCategoryBudget(self);
-                        SpriteSlot_Container_Free(self);
+                        Item_Dispose(self);
                         return;
                     }
                 }
@@ -199,7 +198,7 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
             }
             Item_RenderHandheldByCharacter(self, s_hornHeldOffset, s_hornHeldRotations, 0, 1.4f);
             break;
-        case 1:
+        case ITEM_STEP_RUN:
             switch (self->subStep) {
             case 0:
                 self->sprite.alpha += 0.1f;
@@ -229,8 +228,7 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
                     }
                     self->sprite.alpha = 0.0f;
                     self->sprite.animated = 0;
-                    ItemObject_DecrementCategoryBudget(self);
-                    SpriteSlot_Container_Free(self);
+                    Item_Dispose(self);
                     return;
                 }
                 break;
@@ -255,18 +253,13 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
                 w->sePlaying = 0;
             }
             self->sprite.animated = 0;
-            ItemObject_DecrementCategoryBudget(self);
-            SpriteSlot_Container_Free(self);
+            Item_Dispose(self);
             return;
         }
         break;
     }
 
-    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->driver);
     for (i = 0; i < 4; i++) {
         ItemObject_TickTimer((unsigned int *)(&w->timers[i]));
     }
@@ -278,11 +271,11 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
  * child effect, and fades out. Its offset eases toward a rest point and
  * its scale pulses along a 4-segment keyframe curve. */
 
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float f);
+extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int anim, float frame);
 extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float s);
 extern void Item_PropagateHitToAllDrivers(ItemObject *self, struct KartDriver *driver);
 extern void Effect_TwoChild_Res35_36_Init(struct DrawEffect *);
-static inline void Vec3_Lerp_ByValue(void *dst, Vec a, Vec b, float t) { Vec3_Lerp(dst, &a, &b, t); }
+static inline void Vec3_Lerp_ByValue(void *dst, Vec first, Vec second, float t) { Vec3_Lerp(dst, &first, &second, t); }
 /* by-value call sites; the parameter is laid out like the argument copy */
 static inline void Mtx44_TransformVec3_ByValue(Vec *out, float m[4][4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
 extern void SpriteSlot_SetPositionFromVec(struct SpriteSlot *slot, Vec *pos);
@@ -319,20 +312,19 @@ void ItemObject_Tick_Kind29_LightAttachment(ItemObject *self, HandheldItemWork *
     int off;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         sub->u14.angle = 0.0f;
         SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
         SpriteSlot_SetScale(&self->sprite, 2.0f);
         sub->applyTransform = 0;
         Item_PropagateHitToAllDrivers(self, sub->driver);
         self->step++;
-    case 1:
-        if (self->sprite.state == 1) {
+    case ITEM_STEP_RUN:
+        if (self->sprite.state == SPRITE_ANIM_DONE) {
             sub->timers[0] = 180;
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 2);
             sub->applyTransform = 1;
-            sub->fx = (void *)DrawEffect_SpawnDirect(Effect_TwoChild_Res35_36_Init);
+            sub->fx = DrawEffect_SpawnDirect(Effect_TwoChild_Res35_36_Init);
             self->step++;
         }
         break;
@@ -345,12 +337,11 @@ void ItemObject_Tick_Kind29_LightAttachment(ItemObject *self, HandheldItemWork *
         self->sprite.alpha -= 0.1f;
         if (self->sprite.alpha < 0.0f) {
             if (sub->fx != 0) {
-                ((DrawEffect *)sub->fx)->finished = 1;
+                sub->fx->finished = 1;
             }
             sub->fx = 0;
             self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_SetState(self, ITEM_STATE_DONE);
             return;
         }
         break;
@@ -392,11 +383,7 @@ void ItemObject_Tick_Kind29_LightAttachment(ItemObject *self, HandheldItemWork *
         }
         SpriteSlot_SetScaleXYZ(&self->sprite, sp->x, sp->y, sp->z);
     }
-    if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, sub->driver);
 }
 
 /* ItemObject_Tick_Kind28_BananaTrioChild (0x800E076C): one of the three
@@ -405,16 +392,15 @@ void ItemObject_Tick_Kind29_LightAttachment(ItemObject *self, HandheldItemWork *
  * the kart, faces it, and fades out once the driver's trio flag drops or
  * its 600-frame life ends. */
 
-extern void SpriteSlot_SetJointVisibilityByName(struct SpriteSlot *slot, const char *name, int a, int b);
+extern void SpriteSlot_SetJointVisibilityByName(struct SpriteSlot *self, const char *name, int flag, signed char hide);
 #ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
+extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale); /* with SpriteSlot.h in place of the local copies the unit's code changes */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
-extern float KartFxParam_GetConst1p5(void *driver);
 
 void ItemObject_Tick_Kind28_BananaTrioChild(ItemObject *self)
 {
@@ -486,11 +472,7 @@ void ItemObject_Tick_Kind28_BananaTrioChild(ItemObject *self)
         break;
     }
 
-    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->driver);
     SpriteSlot_SetTransform(&self->sprite, self->position, self->rotation, self->scale);
     ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
     ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
@@ -503,7 +485,6 @@ void ItemObject_Tick_Kind28_BananaTrioChild(ItemObject *self)
  * the three child bananas, and it retires itself after a full turn. The
  * offset radius and height blend toward kart-scaled targets as it turns. */
 
-extern float KartFxParam_GetConst1p5(void *kart);
 
 void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork *w)
 {
@@ -541,8 +522,7 @@ void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork
     w->u14.angle -= 0.20943946f;
     if (w->u14.angle < 0.0f) {
         self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_DONE);
         return;
     }
     self->sprite.alpha = w->u14.angle / 3.141592f;
@@ -573,11 +553,7 @@ void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork
     if (w->driver != 0) {
         self->rotation.y = BuildOrientationFromYaw(3.141592f + Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(w->driver)));
     }
-    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->driver);
 }
 
 /* ItemObject_Tick_Kind27_TimedDrop (0x800E0DE4): item that circles the
@@ -586,6 +562,7 @@ void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork
  * then fades out. */
 
 #include "game/DrawEffectHitFx.h"
+#include "game/ItemFinish.h"
 
 void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork *sub)
 {
@@ -596,13 +573,12 @@ void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork *sub)
     DrawEffect *e;
 
     switch (self->step) {
-    case 0:
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+    case ITEM_STEP_SETUP:
+        Item_StartSpriteAnim(self, 1);
         sub->u14.angle = 0.0f;
         sub->timers[0] = 0;
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         if (6.283184f < sub->u14.angle) {
             sub->u14.angle -= 6.283184f;
             self->step++;
@@ -616,9 +592,7 @@ void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork *sub)
     case 3:
         self->sprite.alpha -= 0.1f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
         break;
@@ -662,11 +636,7 @@ void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork *sub)
         }
         sub->timers[0] = 2;
     }
-    if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, sub->driver);
 }
 
 static void SpinDrop_Tick(ItemObject *self, HandheldItemWork *sub)
@@ -687,9 +657,7 @@ static void SpinDrop_Tick(ItemObject *self, HandheldItemWork *sub)
     if (sub->u14.angle < 0.0f) {
         self->sprite.alpha -= 0.1f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
     }
@@ -699,11 +667,7 @@ static void SpinDrop_Tick(ItemObject *self, HandheldItemWork *sub)
         Mtx_TransposeToMtx44(root, KartDriver_GetKartRootMtx(sub->driver));
         Mtx44_TransformVec3_ByValue(&self->position, root, sub->offset);
     }
-    if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, sub->driver);
 }
 
 /* ItemObject_Tick_Kind2426_FastDrop (0x800E10E8): DrawEffect tick for the
@@ -729,8 +693,7 @@ void ItemObject_Tick_Kind2426_FastDrop(ItemObject *self, HandheldItemWork *work)
         self->sprite.alpha -= 0.1f;
         if (self->sprite.alpha < 0.0f) {
             self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_SetState(self, ITEM_STATE_DONE);
             return;
         }
     }
@@ -774,30 +737,30 @@ extern void Effect_SparkSprayCompound_Init(struct DrawEffect *);
 #ifdef __MWERKS__ /* elsewhere DrawEffectCoinFx.h declares it */
 extern void Effect_BindRes25_Init(struct DrawEffect *);
 #endif
-extern double sin(double x);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#endif
+#include "game/types/math_fns.h"
 extern void ItemObject_Tick_Kind2426_FastDrop(ItemObject *self, HandheldItemWork *sub);
 extern void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork *sub);
 extern void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork *sub);
 extern void ItemObject_Tick_Kind29_LightAttachment(ItemObject *self, HandheldItemWork *sub);
+#ifndef __MWERKS__ /* before the macros below rename its declarations */
+#include "game/DrawEffectCoinFx.h"
+#endif
 #ifdef __MWERKS__
-extern void Effect_TwoChildPlace_AndForward_E4(DrawEffect *e, Vec pos, float scale, float alpha);
+extern void Effect_TwoChildPlace_AndForward_E4(DrawEffect *effect, Vec pos, float scale, float alpha); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Effect_TwoChildPlace_AndForward_E4(DrawEffect *, Vec *, float, float);
-static inline void Effect_TwoChildPlace_AndForward_E4_ByValue(unsigned char *e, Vec pos, float scale, float alpha) { Effect_TwoChildPlace_AndForward_E4(e, &pos, scale, alpha); }
+extern void Effect_TwoChildPlace_AndForward_E4(DrawEffect *, const Vec *, float, float);
+static inline void Effect_TwoChildPlace_AndForward_E4_ByValue(unsigned char *effect, Vec pos, float scale, float alpha) { Effect_TwoChildPlace_AndForward_E4(effect, &pos, scale, alpha); }
 #define Effect_TwoChildPlace_AndForward_E4 Effect_TwoChildPlace_AndForward_E4_ByValue
 #endif
 #ifdef __MWERKS__
-extern void Effect_BuildYawPitchScaleMtx_48(DrawEffect *e, Vec pos, float scale, float alpha);
+extern void Effect_BuildYawPitchScaleMtx_48(DrawEffect *effect, Vec pos, float scale, float alpha); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-#include "game/DrawEffectCoinFx.h"
-static inline void Effect_BuildYawPitchScaleMtx_48_ByValue(unsigned char *e, Vec pos, float scale, float alpha) { Effect_BuildYawPitchScaleMtx_48(e, &pos, scale, alpha); }
+static inline void Effect_BuildYawPitchScaleMtx_48_ByValue(unsigned char *effect, Vec pos, float scale, float alpha) { Effect_BuildYawPitchScaleMtx_48(effect, &pos, scale, alpha); }
 #define Effect_BuildYawPitchScaleMtx_48 Effect_BuildYawPitchScaleMtx_48_ByValue
 #endif
-extern void Effect_ApplyParentToChildPair_DcDe(DrawEffect *e, float m[4][4], float alpha);
+extern void Effect_ApplyParentToChildPair_DcDe(DrawEffect *effect, float m[4][4], float alpha); /* with DrawEffectCoinFx.h in place of this copy the unit does not build the same */
 
 static inline float sinf(float x)
 {
@@ -862,21 +825,21 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
         sub->u14.angle = 0.0f;
         switch (self->kind) {
         case ITEM_STAR:
-            sub->fx = (void *)DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
+            sub->fx = DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
             break;
         case ITEM_SPECIAL_COIN_L:
         case ITEM_SPECIAL_COIN_M:
-            sub->fx = (void *)DrawEffect_SpawnDirect(Effect_BindRes25_Init);
+            sub->fx = DrawEffect_SpawnDirect(Effect_BindRes25_Init);
             break;
         case ITEM_FAIRY:
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-            sub->fx = (void *)DrawEffect_SpawnDirect(Effect_BindRes25_Init);
+            sub->fx = DrawEffect_SpawnDirect(Effect_BindRes25_Init);
             break;
         case ITEM_MONSTER_SHIELD:
             SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_pink_joint", JOBJ_HIDDEN, 1);
             SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_orange_joint", JOBJ_HIDDEN, 0);
             SpriteSlot_SetJointVisibilityByName(&self->sprite, "itrm_mizuiro_joint", JOBJ_HIDDEN, 1);
-            sub->fx = (void *)DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
+            sub->fx = DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
             break;
         case ITEM_USO_ALARM:
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
@@ -899,17 +862,13 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
             ofs.y = (1.0f + sinf(sub->u14.angle)) / 2.0f + ofs.y;
         }
         Item_RenderHandheldByCharacter(self, ofs, rot, 0, g_handheldPosesKind24[self->variant].scale);
-        if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-            self->sprite.animated = 0;
-        } else {
-            self->sprite.animated = 1;
-        }
+        Item_HideDuringCoinJump(self, sub->driver);
         switch (sub->launch) {
         case 1:
             sub->launch = 0;
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
             if (sub->fx != 0) {
-                ((DrawEffect *)sub->fx)->finished = 1;
+                sub->fx->finished = 1;
             }
             sub->fx = 0;
             self->sprite.alpha = 1.0f;
@@ -918,17 +877,15 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
                 Mtx44_Inverse_GaussJordan(inv, inv);
                 Mtx44_TransformVec3_ByValue(&sub->offset, inv, self->position);
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
+            Item_SetState(self, ITEM_STATE_REACT);
             break;
         case 2:
             sub->launch = 0;
             if (sub->fx != 0) {
-                ((DrawEffect *)sub->fx)->finished = 1;
+                sub->fx->finished = 1;
             }
             sub->fx = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_SetState(self, ITEM_STATE_DONE);
             return;
         }
         break;
@@ -955,8 +912,7 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
 
@@ -1014,10 +970,7 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
             break;
         }
     }
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    ItemObject_TickTimers(sub->timers);
 }
 
 /* ItemObject_Tick_Dispatch1eTo23 (0x800E1E70): handheld item kinds
@@ -1028,11 +981,11 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
 extern void SpriteSlot_InitLoop(struct SpriteSlot *slot, int id);
 extern void Effect_BindRes31or34_Init(struct DrawEffect *);
 #ifdef __MWERKS__
-extern void Effect_ApplyUvScrollAlong_E4(DrawEffect *e, Vec pos, float scale, float alpha);
+extern void Effect_ApplyUvScrollAlong_E4(DrawEffect *effect, Vec pos, float scale, float alpha); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Effect_ApplyUvScrollAlong_E4(DrawEffect *, Vec *, float, float);
-static inline void Effect_ApplyUvScrollAlong_E4_ByValue(unsigned char *e, Vec pos, float scale, float alpha) { Effect_ApplyUvScrollAlong_E4(e, &pos, scale, alpha); }
+extern void Effect_ApplyUvScrollAlong_E4(DrawEffect *, const Vec *, float, float);
+static inline void Effect_ApplyUvScrollAlong_E4_ByValue(unsigned char *effect, Vec pos, float scale, float alpha) { Effect_ApplyUvScrollAlong_E4(effect, &pos, scale, alpha); }
 #define Effect_ApplyUvScrollAlong_E4 Effect_ApplyUvScrollAlong_E4_ByValue
 #endif
 
@@ -1093,13 +1046,13 @@ void ItemObject_Tick_Dispatch1eTo23(ItemObject *self)
         case ITEM_WARIO_CAR:
         case ITEM_SHELL_BODY:
         case ITEM_TAMAGO_BODY:
-            w->fx = (void *)DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
+            w->fx = DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
             break;
         case ITEM_REIKONKA:
             break;
         case ITEM_SHIELD:
         case ITEM_HANSYA_SHIELD:
-            w->fx = (void *)DrawEffect_SpawnDirect(Effect_BindRes31or34_Init);
+            w->fx = DrawEffect_SpawnDirect(Effect_BindRes31or34_Init);
             if (w->fx != 0 && self->kind == ITEM_HANSYA_SHIELD) {
                 w->fx->variant = 1;
             }
@@ -1112,11 +1065,10 @@ void ItemObject_Tick_Dispatch1eTo23(ItemObject *self)
 
     if (w->release) {
         if (w->fx != 0) {
-            ((DrawEffect *)w->fx)->finished = 1;
+            w->fx->finished = 1;
         }
         w->fx = 0;
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
     self->sprite.alpha += 0.1f;
@@ -1131,11 +1083,7 @@ void ItemObject_Tick_Dispatch1eTo23(ItemObject *self)
         rot.y = BuildOrientationFromYaw(rot.y + w->u14.spin);
     }
     Item_RenderHandheldByCharacter(self, g_handheldPosesKind1E[self->variant].ofs, rot, 0, g_handheldPosesKind1E[self->variant].scale);
-    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->driver);
     SpriteSlot_TickAnim(&self->sprite);
     Mtx_TransposeToMtx44(m, self->sprite.matrix);
     if (w->fx != 0) {
@@ -1184,21 +1132,19 @@ void ItemObject_Tick_Dispatch1eTo23(ItemObject *self)
  * others drive a child effect from a named joint. */
 
 
-extern CameraView g_drawEffectCamera;
+#include "game/DrawEffectPool.h"
 #include "game/ItemAlias.h"
 #include "game/types/DrawEffect.h"
-extern void SpriteSlot_SetTranslateDxDy(struct SpriteSlot *slot, float dx, float dy);
+extern void SpriteSlot_SetTranslateDxDy(struct SpriteSlot *slot, float dx, float dy); /* with SpriteSlot.h in place of the local copies the unit's code changes */
 extern void CoinJumpFx_SpawnSlots(struct DrawEffect *);
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
 #ifdef __MWERKS__
-extern void CoinJumpFx_UpdateParticleGrid(DrawEffect *e, Vec pos, float scale, float alpha);
+extern void CoinJumpFx_UpdateParticleGrid(DrawEffect *effect, Vec pos, float scale, float alpha); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-static inline void CoinJumpFx_UpdateParticleGrid_ByValue(unsigned char *e, Vec pos, float scale, float alpha) { CoinJumpFx_UpdateParticleGrid(e, &pos, scale, alpha); }
+static inline void CoinJumpFx_UpdateParticleGrid_ByValue(unsigned char *effect, Vec pos, float scale, float alpha) { CoinJumpFx_UpdateParticleGrid(effect, &pos, scale, alpha); }
 #define CoinJumpFx_UpdateParticleGrid CoinJumpFx_UpdateParticleGrid_ByValue
 #endif
-static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec t) { Mtx44_Translate(dst, src, &t); }
-#define Mtx44_Translate Mtx44_Translate_ByValue
+#include "game/byvalue/Mtx44_Translate.h"
 
 void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
 {
@@ -1209,8 +1155,8 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
     float tm[4][4];
     Vec s;
     Vec v;
-    Vec v2;
-    Vec v3;
+    Vec itemCenter;
+    Vec f01Center;
     Vec d;
     PulseKey *k;
     float *out;
@@ -1253,18 +1199,18 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
         Mtx44_GetTranslation_RowMajor(&self->position, KartDriver_GetJointByIdx(w->driver, 12));
         switch (self->kind) {
         case ITEM_MIRACLE_KINOKO:
-            w->fx = (void *)DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
+            w->fx = DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
             break;
         case ITEM_DASH_KINOKO:
             break;
         case ITEM_GENKI_KINOKO:
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
-            w->fx = (void *)DrawEffect_SpawnDirect(Effect_BindRes25_Init);
+            w->fx = DrawEffect_SpawnDirect(Effect_BindRes25_Init);
             break;
         case ITEM_KYODAIKA_KINOKO:
             break;
         case ITEM_KYUUSYUU_KINOKO:
-            w->fx = (void *)DrawEffect_SpawnDirect(CoinJumpFx_SpawnSlots);
+            w->fx = DrawEffect_SpawnDirect(CoinJumpFx_SpawnSlots);
             break;
         case ITEM_NURUNURU_KINOKO:
             SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_a_nuru_k_joint", JOBJ_HIDDEN, 0);
@@ -1280,21 +1226,18 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
             break;
         }
         w->timers[0] = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         break;
     }
 
     if (w->release) {
-        SpriteSlot_Container_Free(w->child);
-        w->child = 0;
+        Item_FreeAndClear(&w->child);
         if (w->fx != 0) {
-            ((DrawEffect *)w->fx)->finished = 1;
+            w->fx->finished = 1;
         }
         w->fx = 0;
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
     if (self->kind == ITEM_MIRACLE_KINOKO) {
@@ -1338,11 +1281,7 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
         w->u14.fade = 1.0f;
     }
     self->sprite.alpha = w->u14.fade;
-    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->driver);
     switch (self->kind) {
     case ITEM_MIRACLE_KINOKO:
         if (w->fx != 0) {
@@ -1356,21 +1295,21 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
         break;
     case ITEM_GENKI_KINOKO:
         if (w->fx != 0) {
-            JointByName_GetWorldPosition(&v2, &self->sprite, "item_center_joint");
+            JointByName_GetWorldPosition(&itemCenter, &self->sprite, "item_center_joint");
             if (self->sprite.animated) {
-                Effect_BuildYawPitchScaleMtx_48(w->fx, v2, 2.5f * self->scale, self->sprite.alpha);
+                Effect_BuildYawPitchScaleMtx_48(w->fx, itemCenter, 2.5f * self->scale, self->sprite.alpha);
             } else {
-                Effect_BuildYawPitchScaleMtx_48(w->fx, v2, 2.5f * self->scale, 0.0f);
+                Effect_BuildYawPitchScaleMtx_48(w->fx, itemCenter, 2.5f * self->scale, 0.0f);
             }
         }
         break;
     case ITEM_KYUUSYUU_KINOKO:
         if (w->fx != 0) {
-            JointByName_GetWorldPosition(&v3, &self->sprite, "it_f_01_center_joint");
+            JointByName_GetWorldPosition(&f01Center, &self->sprite, "it_f_01_center_joint");
             if (self->sprite.animated) {
-                CoinJumpFx_UpdateParticleGrid(w->fx, v3, 0.7f * self->scale, self->sprite.alpha);
+                CoinJumpFx_UpdateParticleGrid(w->fx, f01Center, 0.7f * self->scale, self->sprite.alpha);
             } else {
-                CoinJumpFx_UpdateParticleGrid(w->fx, v3, 0.7f * self->scale, 0.0f);
+                CoinJumpFx_UpdateParticleGrid(w->fx, f01Center, 0.7f * self->scale, 0.0f);
             }
         }
         break;
@@ -1400,10 +1339,7 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
         self->sprite.alpha *= 0.2f * sinf(w->phase) + 0.6f;
         break;
     }
-    ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[2]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
+    ItemObject_TickTimers((unsigned int *)w->timers);
 }
 
 /* ItemObject_Tick_DispatchcTo15 (0x800E2CF0): handheld item kinds
@@ -1412,10 +1348,8 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
  * boost bonus, and drives a child effect until the release flag is set
  * (kinds 0x14/0x15 play an SE when dropped). */
 
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#endif
 #ifdef __MWERKS__
-extern void KartDriver_BuildJoint12EulerTransform(void *slot, struct KartDriver *driver, Vec ofs, Vec rot, float scale);
+extern void KartDriver_BuildJoint12EulerTransform(void *slot, struct KartDriver *driver, Vec ofs, Vec rot, float scale); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void KartDriver_BuildJoint12EulerTransform(void *, struct KartDriver *, Vec *, Vec *, float);
@@ -1508,7 +1442,7 @@ void ItemObject_Tick_DispatchcTo15(ItemObject *self)
         case ITEM_POWER_ESA:
         case ITEM_STAR_BANANA:
         case ITEM_PRINCESS_DRINK:
-            w->fx = (void *)DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
+            w->fx = DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Init);
             break;
         case ITEM_CAKE:
         case ITEM_NINNIKU:
@@ -1516,7 +1450,7 @@ void ItemObject_Tick_DispatchcTo15(ItemObject *self)
         case ITEM_MELON:
         case ITEM_OISII_BANANA:
         case ITEM_NIKU:
-            w->fx = (void *)DrawEffect_SpawnDirect(Effect_BindRes25_Init);
+            w->fx = DrawEffect_SpawnDirect(Effect_BindRes25_Init);
             break;
         }
         self->state = ITEM_STATE_ACTIVE;
@@ -1538,11 +1472,10 @@ void ItemObject_Tick_DispatchcTo15(ItemObject *self)
             break;
         }
         if (w->fx != 0) {
-            ((DrawEffect *)w->fx)->finished = 1;
+            w->fx->finished = 1;
         }
         w->fx = 0;
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
     self->sprite.alpha += 0.1f;
@@ -1563,11 +1496,7 @@ void ItemObject_Tick_DispatchcTo15(ItemObject *self)
         rot2.z = 0.017453289f * g_handheldItemPoses[self->variant].rot.z;
         Item_RenderHandheldByCharacter(self, g_handheldItemPoses[self->variant].ofs, rot2, 0, g_handheldItemPoses[self->variant].scale);
     }
-    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->driver);
     SpriteSlot_TickAnim(&self->sprite);
     switch (self->kind) {
     case ITEM_OISII_BANANA:
@@ -1622,17 +1551,12 @@ void ItemObject_Tick_DispatchcTo15(ItemObject *self)
  * drives a trail effect with a looping SE, kind 0xB animates its chain. */
 
 extern void SpriteSlot_SetJointScaleByName(struct SpriteSlot *slot, const char *name, float x, float y, float z);
-extern void DrawEffect_Cb_KartShadow_TwoSlot(struct DrawEffect *);
-extern int ItemCollision_Check(ItemObject *self);
-extern void ItemHit_Dispatch(ItemObject *self, int a, Vec *pos, int b);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#endif
+#include "game/DrawEffectItemFx.h"
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
 #define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByAddress
 #endif
-extern void SoundMgr_PlaySE_WithChannel(int se, Vec *pos, int ch);
-extern int SoundMgr_CountActiveSEInstances(int se);
-extern void DrawEffect_KartItemTrail_ExplodeAndPropagate(unsigned char *e, void *mtx, float alpha);
+extern void SoundMgr_PlaySE_WithChannel(int se, Vec *pos, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
+extern int SoundMgr_CountActiveSEInstances(int se); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
 
 static inline void Shell_TrailSE(ItemObject *self)
 {
@@ -1717,7 +1641,7 @@ void ItemObject_Tick_DispatchShellGroup(ItemObject *self)
             SpriteSlot_SetJointScaleByName(&self->sprite, "item_chn96_joint", 1.5f, 1.6f, 1.0f);
         }
         if (self->kind == ITEM_DENGEKI_STICK) {
-            w->trail = (void *)DrawEffect_SpawnDirect(DrawEffect_Cb_KartShadow_TwoSlot);
+            w->trail = DrawEffect_SpawnDirect(DrawEffect_Cb_KartShadow_TwoSlot);
             w->seCh = -1;
         }
         w->timers[0] = 0;
@@ -1760,7 +1684,7 @@ void ItemObject_Tick_DispatchShellGroup(ItemObject *self)
     if (done) {
         if (self->kind == ITEM_DENGEKI_STICK) {
             if (w->trail != 0) {
-                ((DrawEffect *)w->trail)->finished = 1;
+                w->trail->finished = 1;
             }
             w->trail = 0;
             if (w->seCh >= 0) {
@@ -1769,8 +1693,7 @@ void ItemObject_Tick_DispatchShellGroup(ItemObject *self)
             }
         }
         ItemTracker_ReleaseLock(self);
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
     if (w->fired != 0) {

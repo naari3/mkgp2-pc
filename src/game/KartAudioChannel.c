@@ -4,20 +4,21 @@
 #include "game/types/KartAudioChannel.h"
 #include "game/KartAudioChannel.h"
 #include "game/types/SoundSource.h"
+#include "game/GameIds.h"
 #include "game/types/Vec3.h"
 #include "game/BootDispatcher.h"
 #include "game/StrPcbDevice.h"
 
-extern void SoundMgr_Stop(int id);
-extern int SoundMgr_PlaySE(unsigned int id);
-extern void SoundMgr_SetPos(unsigned int id, Vec3 *pos);
-extern void SoundMgr_SetPitch();
-extern unsigned char SoundMgr_IsActive();
+extern int SoundMgr_Stop(unsigned int id); /* game/mapeffect/WeatherSystem.h declares it with other types than this unit uses */
+extern int SoundMgr_PlaySE(unsigned int id); /* game/mapeffect/WeatherSystem.h declares it with other types than this unit uses */
+extern int SoundMgr_SetPos(unsigned int id, const void *pos); /* game/mapeffect/WeatherSystem.h declares it with other types than this unit uses */
+extern void SoundMgr_SetPitch(); /* game/mapeffect/WeatherSystem.h declares it with other types than this unit uses */
+extern unsigned char SoundMgr_IsActive(unsigned int id);
 #include "game/Terrain_FlagsToTypeId.h"
 #include "game/ItemAlias.h"
 #include "game/MemoryManager_Alloc.h"
-extern void WeatherSystem_SetDuckLoopCA();
-extern void WeatherSystem_SetDuckLoopA8();
+extern void WeatherSystem_SetDuckLoopCA(); /* game/mapeffect/WeatherSystem.h declares it with other types than this unit uses */
+extern void WeatherSystem_SetDuckLoopA8(); /* game/mapeffect/WeatherSystem.h declares it with other types than this unit uses */
 
 /* Surface sound of a ground type; the list ends with ground 0. */
 typedef struct SurfaceSE {
@@ -27,7 +28,7 @@ typedef struct SurfaceSE {
 
 /* .rodata 0x802EDC70..0x802EDD54 */
 /* per-character voice base */
-const int kCharVoiceSeBase[13] = {
+const int kCharVoiceSeBase[CHARA_COUNT] = {
     0xD7, /* CHARA_MARIO */
     0xEC, /* CHARA_LUIGI */
     0x101, /* CHARA_WARIO */
@@ -49,7 +50,22 @@ const SurfaceSE kSurfaceSeTable[13] = {
     { 32, 116 }, { 512, 122 }, { 256, 121 }, { 1024, 127 },
     { 0, -1 }
 };
-const Vec3 kKartAudioZeroPos = { 0.0f, 0.0f, 0.0f };
+/* Plays an SE on the kart's channel; every kart but the player's own also
+ * gets the positional copy, at the translation column of its matrix. */
+static inline void KartAudio_Play(KartAudioChannel *self, unsigned int se)
+{
+    SoundMgr_PlaySE(se | ((self->channel & 0xF) << 27));
+    if (self->muted == 0) {
+        float *mtx = (float *)self->source;
+        if (mtx != 0) {
+            Vec3 pos = { 0.0f, 0.0f, 0.0f };
+            pos.x = mtx[3];
+            pos.y = mtx[7];
+            pos.z = mtx[11];
+            SoundMgr_SetPos(se | ((self->channel & 0xF) << 27), &pos);
+        }
+    }
+}
 
 
 
@@ -83,11 +99,11 @@ void KartAudioChannel_Init(KartAudioChannel *self, int charId, unsigned char fla
     self->voicesOn = voicesOn;
     self->channel = channel;
     self->source = source;
-    self->targetVol = 0.0f;
-    self->vol = 0.0f;
-    self->playing = 0;
-    self->targetPitch = 0.0f;
-    self->pitch = 0.0f;
+    self->loopTarget = 0.0f;
+    self->loopLevel = 0.0f;
+    self->loopPlaying = 0;
+    self->engineTarget = 0.0f;
+    self->engineLevel = 0.0f;
     self->mode = 0;
     self->pendingStopSE = -1;
     self->stopTimer = 0;
@@ -114,24 +130,26 @@ void KartAudioChannel_ResetSEsAndSetFlag(KartAudioChannel *self, unsigned char f
 
 #define KAC_SE_ID(self, base) (((self->channel & 0xF) << 27) | (base))
 
-#define KAC_PLAY_POSITIONAL(self, base)                     \
-    SoundMgr_PlaySE(KAC_SE_ID(self, base));                 \
-    if (self->muted == 0) {                            \
-        float *mtx = (float *)self->source;                             \
-        if (mtx != 0) {                                     \
-            Vec3 pos = kKartAudioZeroPos;                        \
-            pos.x = mtx[3];                                 \
-            pos.y = mtx[7];                                 \
-            pos.z = mtx[11];                                \
-            SoundMgr_SetPos(KAC_SE_ID(self, base), &pos);       \
-        }                                                   \
-    }
 
-/* Inline (not the macro) so its Vec3 gets the stack slot after the
- * skid position update's. */
+/* A second level of inlining: the Vec3 of the KartAudio_Play expanded here
+ * takes its stack slot after those of the first-level inlines, the skid
+ * position update included. */
 static inline void KAC_PlaySkid(KartAudioChannel *self)
 {
-    KAC_PLAY_POSITIONAL(self, 0x8A);
+    KartAudio_Play(self, 0x8A);
+}
+
+/* Moves a looping SE with the kart, the player's own included. */
+static inline void KartAudio_FollowSource(KartAudioChannel *self, unsigned int se)
+{
+    if (self->source != 0) {
+        float *mtx = (float *)self->source;
+        Vec3 pos = { 0.0f, 0.0f, 0.0f };
+        pos.x = mtx[3];
+        pos.y = mtx[7];
+        pos.z = mtx[11];
+        SoundMgr_SetPos(KAC_SE_ID(self, se), &pos);
+    }
 }
 
 void SoundVolumePan_Update(KartAudioChannel *self)
@@ -145,23 +163,23 @@ void SoundVolumePan_Update(KartAudioChannel *self)
         }
     }
 
-    if (self->vol != self->targetVol) {
-        if (self->vol > self->targetVol) {
-            self->vol -= 0.1f;
-            if (self->vol < self->targetVol) {
-                self->vol = self->targetVol;
+    if (self->loopLevel != self->loopTarget) {
+        if (self->loopLevel > self->loopTarget) {
+            self->loopLevel -= 0.1f;
+            if (self->loopLevel < self->loopTarget) {
+                self->loopLevel = self->loopTarget;
             }
         } else {
-            self->vol += 0.1f;
-            if (self->vol > self->targetVol) {
-                self->vol = self->targetVol;
+            self->loopLevel += 0.1f;
+            if (self->loopLevel > self->loopTarget) {
+                self->loopLevel = self->loopTarget;
             }
         }
     }
-    if (self->vol <= 0.0f) {
-        self->targetVol = 0.0f;
-        self->vol = 0.0f;
-        if (self->playing == 1) {
+    if (self->loopLevel <= 0.0f) {
+        self->loopTarget = 0.0f;
+        self->loopLevel = 0.0f;
+        if (self->loopPlaying == 1) {
             switch (self->mode) {
             case 0:
                 SoundMgr_Stop(KAC_SE_ID(self, 0x51));
@@ -170,71 +188,64 @@ void SoundVolumePan_Update(KartAudioChannel *self)
                 SoundMgr_Stop(KAC_SE_ID(self, 0x52));
                 break;
             }
-            self->playing = 0;
+            self->loopPlaying = 0;
         }
-    } else if (self->playing == 0) {
-        self->playing = 1;
+    } else if (self->loopPlaying == 0) {
+        self->loopPlaying = 1;
         if (self->enabled == 1) {
             switch (self->mode) {
             case 0:
-                KAC_PLAY_POSITIONAL(self, 0x51);
+                KartAudio_Play(self, 0x51);
                 break;
             case 1:
-                KAC_PLAY_POSITIONAL(self, 0x52);
+                KartAudio_Play(self, 0x52);
                 break;
             }
         }
     }
-    if (self->playing == 1) {
+    if (self->loopPlaying == 1) {
         switch (self->mode) {
         case 0:
-            SoundMgr_SetPitch(KAC_SE_ID(self, 0x51), (int)(16380.0f * self->vol));
+            SoundMgr_SetPitch(KAC_SE_ID(self, 0x51), (int)(16380.0f * self->loopLevel));
             break;
         case 1:
-            SoundMgr_SetPitch(KAC_SE_ID(self, 0x52), (int)(16380.0f * self->vol));
+            SoundMgr_SetPitch(KAC_SE_ID(self, 0x52), (int)(16380.0f * self->loopLevel));
             break;
         }
     }
 
-    if (self->pitch != self->targetPitch) {
-        if (self->pitch > self->targetPitch) {
-            self->pitch -= 0.1f;
-            if (self->pitch < self->targetPitch) {
-                self->pitch = self->targetPitch;
+    if (self->engineLevel != self->engineTarget) {
+        if (self->engineLevel > self->engineTarget) {
+            self->engineLevel -= 0.1f;
+            if (self->engineLevel < self->engineTarget) {
+                self->engineLevel = self->engineTarget;
             }
         } else {
-            self->pitch += 0.1f;
-            if (self->pitch > self->targetPitch) {
-                self->pitch = self->targetPitch;
+            self->engineLevel += 0.1f;
+            if (self->engineLevel > self->engineTarget) {
+                self->engineLevel = self->engineTarget;
             }
         }
     }
-    if (self->pitch <= 0.0f) {
-        self->targetPitch = 0.0f;
-        self->pitch = 0.0f;
+    if (self->engineLevel <= 0.0f) {
+        self->engineTarget = 0.0f;
+        self->engineLevel = 0.0f;
     }
     if (!SoundMgr_IsActive(KAC_SE_ID(self, 0x50)) && self->enabled == 1) {
-        KAC_PLAY_POSITIONAL(self, 0x50);
+        KartAudio_Play(self, 0x50);
     }
-    pitch = Clamp_Int((int)(8192.0f * self->pitch) + 0x2000, 0x2000, 0x3F80);
+    pitch = Clamp_Int((int)(8192.0f * self->engineLevel) + 0x2000, 0x2000, 0x3F80);
     if (SoundMgr_IsActive(KAC_SE_ID(self, 0x50)) == 1 && self->enabled == 1) {
         SoundMgr_SetPitch(KAC_SE_ID(self, 0x50), (unsigned short)pitch);
     }
 
     if (self->skidState == 2) {
-        if (self->pitch > 0.01f) {
+        if (self->engineLevel > 0.01f) {
             if (!SoundMgr_IsActive(KAC_SE_ID(self, 0x8A))) {
                 self->skidState = 2;
                 KAC_PlaySkid(self);
             }
-            if (self->source != 0) {
-                float *mtx = (float *)self->source;
-                Vec3 pos = { 0.0f, 0.0f, 0.0f };
-                pos.x = mtx[3];
-                pos.y = mtx[7];
-                pos.z = mtx[11];
-                SoundMgr_SetPos(KAC_SE_ID(self, 0x8A), &pos);
-            }
+            KartAudio_FollowSource(self, 0x8A);
         } else if (self->skidState != -1) {
             SoundMgr_Stop(KAC_SE_ID(self, 0x8A));
         }
@@ -242,28 +253,14 @@ void SoundVolumePan_Update(KartAudioChannel *self)
 }
 
 /* Play SE `mask` on the channel, with its positional copy at the kart when
- * the channel has a source and is not the player's own. The struct copy of
- * the zero vector is kept by CW although every member is overwritten. */
+ * the channel has a source and is not the player's own: the out-of-line
+ * copy of KartAudio_Play. */
 void SoundObj_PlaySE_Direct(KartAudioChannel *self, unsigned int mask) {
-    Vec3 local;
-
-    SoundMgr_PlaySE(mask | (self->channel & 0xF) << 0x1B);
-
-    if (self->muted == 0) {
-        struct SoundSource *sub = self->source;
-        if (sub != 0) {
-            local = kKartAudioZeroPos;
-            local.x = sub->x;
-            local.y = sub->y;
-            local.z = sub->z;
-            SoundMgr_SetPos(
-                mask | (self->channel & 0xF) << 0x1B, &local);
-        }
-    }
+    KartAudio_Play(self, mask);
 }
 
 void SoundCtrl_SetVolume(KartAudioChannel *self, float volume) {
-    self->targetPitch =
+    self->engineTarget =
         Saturate_Double(volume, 0.0f, 1.0f);
 }
 
@@ -283,13 +280,13 @@ void KartAudioChannel_SetMode(KartAudioChannel *self, int state)
         default:
             return;
         }
-        self->playing = 0;
+        self->loopPlaying = 0;
     }
     self->mode = state;
 }
 
 void MediaBoard_PollCompletion(KartAudioChannel *self, float value) {
-    self->targetVol =
+    self->loopTarget =
         Saturate_Double(value, 0.0f, 1.0f);
 }
 
@@ -345,17 +342,7 @@ void KartAudioChannel_PlayColorMatchSE(KartAudioChannel *self, int ground0, int 
     self->surfaceSE = kSurfaceSeTable[idx].se;
     se = self->surfaceSE;
     if (se >= 0) {
-        SoundMgr_PlaySE(se | ((self->channel & 0xf) << 27));
-        if (self->muted == 0) {
-            src = self->source;
-            if (src != 0) {
-                Vec3 pos = kKartAudioZeroPos;
-                pos.x = src->x;
-                pos.y = src->y;
-                pos.z = src->z;
-                SoundMgr_SetPos(se | ((self->channel & 0xf) << 27), &pos);
-            }
-        }
+        KartAudio_Play(self, se);
     }
 }
 
@@ -381,23 +368,15 @@ static inline unsigned char KartItemAudio_IsVoicedItem(int itemId) {
     return 1;
 }
 
-#define KIA_PLAY_VOICE(self, ofs)                                       \
-    if (self->voicesOn != 0) {                                           \
-        int se = kCharVoiceSeBase[self->charId] + (ofs);                    \
-        isJapanese();                                                   \
-        SoundMgr_PlaySE(se | ((self->channel & 0xF) << 27));            \
-        if (self->muted == 0) {                                    \
-            float *mtx = (float *)self->source;                                     \
-            if (mtx != 0) {                                             \
-                Vec3 pos = kKartAudioZeroPos;                                \
-                pos.x = mtx[3];                                         \
-                pos.y = mtx[7];                                         \
-                pos.z = mtx[11];                                        \
-                SoundMgr_SetPos(se | ((self->channel & 0xF) << 27), &pos);  \
-            }                                                           \
-        }                                                               \
-        self->pendingStopSE = -1;                                         \
+static inline void KartAudio_PlayVoice(KartAudioChannel *self, int ofs)
+{
+    if (self->voicesOn != 0) {
+        int se = kCharVoiceSeBase[self->charId] + ofs;
+        isJapanese();
+        KartAudio_Play(self, se);
+        self->pendingStopSE = -1;
     }
+}
 
 
 void KartItemAudio_PlaySEByItemId(KartAudioChannel *self, int itemId) {
@@ -432,29 +411,29 @@ void KartItemAudio_PlaySEByItemId(KartAudioChannel *self, int itemId) {
     case 0x65:
     case 0x69:
     case 0x137:
-        KIA_PLAY_VOICE(self, 0xC);
+        KartAudio_PlayVoice(self, 0xC);
         break;
     case 0x32:
     case 0x33:
     case 0x34:
     case 0x121:
-        KIA_PLAY_VOICE(self, 0x3);
+        KartAudio_PlayVoice(self, 0x3);
         break;
     case 0x3D:
     case 0x3F:
-        KIA_PLAY_VOICE(self, 0xD);
+        KartAudio_PlayVoice(self, 0xD);
         break;
     case 0x64:
-        KIA_PLAY_VOICE(self, 0xE);
+        KartAudio_PlayVoice(self, 0xE);
         break;
     case 0x3E:
     case 0x4F:
     case 0x63:
-        KIA_PLAY_VOICE(self, 0xF);
+        KartAudio_PlayVoice(self, 0xF);
         break;
     case 0x39:
     case 0x3B:
-        KIA_PLAY_VOICE(self, 0x10);
+        KartAudio_PlayVoice(self, 0x10);
         break;
     case 0x53:
         break;
@@ -462,7 +441,7 @@ void KartItemAudio_PlaySEByItemId(KartAudioChannel *self, int itemId) {
     case 0x49:
     case 0x4C:
     default:
-        KIA_PLAY_VOICE(self, 0xE);
+        KartAudio_PlayVoice(self, 0xE);
         break;
     }
 }
@@ -479,20 +458,10 @@ void SoundObj_PlaySE(KartAudioChannel *self, int ofs)
 
     if (self->voicesOn != 0) {
         se = ofs + kCharVoiceSeBase[self->charId];
-        if (isJapanese() == 1 && self->charId == 10 && ofs == 0) {
+        if (isJapanese() == 1 && self->charId == CHARA_BLINKY && ofs == 0) {
             se = 0x1BF;
         }
-        SoundMgr_PlaySE(se | ((self->channel & 0xF) << 27));
-        if (self->muted == 0) {
-            float *mtx = (float *)self->source;
-            if (mtx != 0) {
-                Vec3 pos = kKartAudioZeroPos;
-                pos.x = mtx[3];
-                pos.y = mtx[7];
-                pos.z = mtx[11];
-                SoundMgr_SetPos(se | ((self->channel & 0xF) << 27), &pos);
-            }
-        }
+        KartAudio_Play(self, se);
         self->pendingStopSE = -1;
     }
 }
@@ -531,17 +500,7 @@ void KartAudioChannel_PlayJumpSE(KartAudioChannel *self, int kind)
         return;
     }
     self->skidState = kind;
-    SoundMgr_PlaySE(id | ((self->channel & 0xf) << 27));
-    if (self->muted == 0) {
-        src = self->source;
-        if (src != 0) {
-            Vec3 pos = kKartAudioZeroPos;
-            pos.x = src->x;
-            pos.y = src->y;
-            pos.z = src->z;
-            SoundMgr_SetPos(id | ((self->channel & 0xf) << 27), &pos);
-        }
-    }
+    KartAudio_Play(self, id);
 }
 
 
@@ -571,8 +530,9 @@ int IsAudioMutedItem(void *self, int id) {
  * If self->muted == 0 and self->mtx != NULL, every played SE is
  * followed by a positional update (SoundMgr_SetPos) using the translation
  * column of the 3x4 matrix at self->mtx ([3], [7], [11]). The Vec3 is
- * initialized from the shared zero vector kKartAudioZeroPos and then overwritten
- * component-wise (the dead struct copy is emitted by CW and kept).
+ * KartAudio_Play's local, initialised with zeroes (one image in .rodata,
+ * kKartAudioZeroPos in symbols.txt, shared by every expansion) and then
+ * overwritten component-wise.
  *
  * StopSE / PlayHit are sparse switches that CW lowers to a comparison tree;
  * PlayThrowConfirmSE is dense enough to get a jump table
@@ -580,21 +540,6 @@ int IsAudioMutedItem(void *self, int id) {
  */
 
 #define KIA_SE_ID(self, base) (((self->channel & 0xF) << 27) | (base))
-
-/* Play SE `base`, then update its 3D position from the kart matrix when
- * this audio context belongs to a remote kart with a valid matrix. */
-#define KIA_PLAY_POSITIONAL(self, base)                     \
-    SoundMgr_PlaySE(KIA_SE_ID(self, base));                 \
-    if (self->muted == 0) {                            \
-        float *mtx = (float *)self->source;                             \
-        if (mtx != 0) {                                     \
-            Vec3 pos = kKartAudioZeroPos;                        \
-            pos.x = mtx[3];                                 \
-            pos.y = mtx[7];                                 \
-            pos.z = mtx[11];                                \
-            SoundMgr_SetPos(KIA_SE_ID(self, base), &pos);       \
-        }                                                   \
-    }
 
 
 void KartItemAudio_StopSEByItemId(KartAudioChannel *self, int itemId) {
@@ -631,7 +576,7 @@ void KartItemAudio_StopSEByItemId(KartAudioChannel *self, int itemId) {
         }
         break;
     case 0x19:
-        KIA_PLAY_POSITIONAL(self, 0xA2);
+        KartAudio_Play(self, 0xA2);
         break;
     case 0x2D:
     case 0x46:
@@ -658,15 +603,15 @@ void KartItemAudio_PlayHitConfirmSE(KartAudioChannel *self, int itemId) {
     case 0x2D:
     case 0x46:
     case 0x5D:
-        KIA_PLAY_POSITIONAL(self, 0x63);
-        KIA_PLAY_POSITIONAL(self, 0x8A);
+        KartAudio_Play(self, 0x63);
+        KartAudio_Play(self, 0x8A);
         break;
     case 0x39:
     case 0x3A:
-        KIA_PLAY_POSITIONAL(self, 0x85);
+        KartAudio_Play(self, 0x85);
         break;
     case 0x50:
-        KIA_PLAY_POSITIONAL(self, 0x84);
+        KartAudio_Play(self, 0x84);
         break;
     case 0x3C:
         if (self->muted == 1) {
@@ -674,7 +619,7 @@ void KartItemAudio_PlayHitConfirmSE(KartAudioChannel *self, int itemId) {
         }
         break;
     case 0x98:
-        KIA_PLAY_POSITIONAL(self, 0xCF);
+        KartAudio_Play(self, 0xCF);
         break;
     }
 }
@@ -703,22 +648,22 @@ void KartItemAudio_PlayThrowConfirmSE(KartAudioChannel *self, int itemId) {
         }
         break;
     case 0x1D:
-        KIA_PLAY_POSITIONAL(self, 0xC6);
+        KartAudio_Play(self, 0xC6);
         break;
     case 0x23:
-        KIA_PLAY_POSITIONAL(self, 0xA4);
+        KartAudio_Play(self, 0xA4);
         break;
     case 0x1C:
-        KIA_PLAY_POSITIONAL(self, 0xC7);
+        KartAudio_Play(self, 0xC7);
         break;
     case 0x21:
-        KIA_PLAY_POSITIONAL(self, 0xC7);
+        KartAudio_Play(self, 0xC7);
         if (self->muted == 1) {
-            KIA_PLAY_POSITIONAL(self, 0xC5);
+            KartAudio_Play(self, 0xC5);
         }
         break;
     case 0x19:
-        KIA_PLAY_POSITIONAL(self, 0xA1);
+        KartAudio_Play(self, 0xA1);
         break;
     case 0xC:
     case 0xD:
@@ -730,7 +675,7 @@ void KartItemAudio_PlayThrowConfirmSE(KartAudioChannel *self, int itemId) {
     case 0x25:
     case 0x26:
     case 0x27:
-        KIA_PLAY_POSITIONAL(self, 0x64);
+        KartAudio_Play(self, 0x64);
         break;
     }
 }

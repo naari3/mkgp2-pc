@@ -9,23 +9,23 @@ unsigned char Sci2Card_PrintReceipt_PollState(void)
     unsigned char status1;
 
     if (!ServiceLatch_CheckTriggered()) {
-        g_cardPrintErrorCode = 1;
+        g_cardPrintErrorCode = CARDRW_OK;
         return 1;
     }
-    if (g_cardPrintErrorCode != 0) {
+    if (g_cardPrintErrorCode != CARDRW_PENDING) {
         return 1;
     }
     card = Sci2Card_Singleton_Get();
     Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &status1, &status2, &status3);
     if (Sci2Card_IsIdleOrExhausted(card) == 1) {
-        if (!Sci2Card_IsStatusOkNonTerm(card)) {
+        if (!Sci2Card_IsReplyOk(card)) {
             Sci2Card_SetFailCode();
             return 1;
         }
-        if (Sci2Card_IsStatus3Zero(card) == 1) {
+        if (Sci2Card_IsCommandDone(card) == 1) {
             if (Receipt_Advance() == 1) {
                 g_cardCmdBusy = 0;
-                g_cardPrintErrorCode = 1;
+                g_cardPrintErrorCode = CARDRW_OK;
                 g_cardReceiptRetry = 0;
                 return 1;
             }
@@ -41,26 +41,26 @@ unsigned char Sci2Card_PrintReceipt_StartFlow(int mode, unsigned char header, un
     if (!ServiceLatch_CheckTriggered()) {
         g_cardCmdBusy = 1;
         g_cardCmdResult = 0;
-        g_cardCmdRetriesLeft = 5;
-        g_cardPrintErrorCode = 1;
+        g_cardCmdRetriesLeft = CARDCMD_RETRIES;
+        g_cardPrintErrorCode = CARDRW_OK;
         return 1;
     }
     g_cardReceiptMode = mode;
-    g_cardPrintErrorCode = 0;
+    g_cardPrintErrorCode = CARDRW_PENDING;
     g_cardCmdBusy = 1;
     g_cardCmdResult = 0;
-    g_cardCmdRetriesLeft = 5;
+    g_cardCmdRetriesLeft = CARDCMD_RETRIES;
     g_cardReceiptLine = 0;
     g_receiptHighlightLine = 0;
     Sci2Card_Singleton_Get();
-    if (g_cardReceiptMode == 0 || g_cardReceiptMode == 3) {
+    if (g_cardReceiptMode == RECEIPT_HEADER || g_cardReceiptMode == RECEIPT_FULL) {
         if (header == 1) {
             Receipt_BuildLine(-3);
         } else {
             Receipt_BuildLine(0);
         }
     } else {
-        g_cardReceiptLine = g_cardReceiptMode == 2 ? 9 : 2;
+        g_cardReceiptLine = g_cardReceiptMode == RECEIPT_RECORDS ? 9 : 2;
         if (Receipt_Advance() == 1) {
             return 1;
         }

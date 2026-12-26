@@ -10,6 +10,7 @@
 extern "C" {
 #define BACKUP_OWNER
 #include "game/Backup.h"
+#include "triforce/acsocket.h"
 #include "game/Backup_GetMinutesSinceBoot_private.h"
 #include "game/types/CoinCounters.h"
 #include "game/types/HiScoreName.h"
@@ -33,8 +34,6 @@ PcbIpEntry g_pcbIpTable[4] = {
     { "192.168.29.153", "192.168.29.107" }
 };
 #include "game/Debug.h"
-extern int acModifyMyIPaddr(const char *ip, int mask);
-extern unsigned int AcSock_InetAddr(const char *ip);
 
 typedef wchar_t wchar;
 
@@ -67,16 +66,12 @@ OperationClockState g_operationClock;
 unsigned char g_scheduleGateReload = 1;
 unsigned char g_scheduleGateValue = 1;
 
+/* kept local: with triforce/amcoin.h in place of the local copies this unit does not build */
 extern void AmCoin_GetStats(CoinCounters *out);
-extern void *memset(void *dst, int c, unsigned long n);
-extern unsigned int wcslen(const wchar *s);
-extern void PlayStats_Clear(void);
-extern void PlayStats_AddTotalPlaySeconds(unsigned int);
-extern void PlayStats_PublishStatsBlockShadow(void);
-extern void OperationClockState_CommitDelta(OperationClockState *state);
-extern void OperationClockState_RefreshCurrent(OperationClockState *state);
-extern void OperationClockState_Reset(OperationClockState *state);
-extern void OperationClockState_StartTick(OperationClockState *state);
+#include "game/types/mem_fns.h"
+extern unsigned int wcslen(const wchar *s); /* MSL_C/wstring.h needs MSL's cstddef, not on the game units' include path */
+#include "game/PlayStats.h"
+#include "game/OperationClockState.h"
 extern unsigned char PcbSync_AlwaysZero_Stub(void);
 
 /* Applies the IP address of PCB `id` (0: this cabinet) to the network
@@ -97,22 +92,22 @@ int PcbIdToIpAndModify(int id)
     DebugPrintf("-------------------START acModifyMyIPAddr(%s);\n", g_pcbIpTable[id - 1].ip);
     result = acModifyMyIPaddr(g_pcbIpTable[id - 1].ip, 0xFFFFFF00);
     DebugPrintf("\nPCB ID%d : 0x%08x = acModifyMyIPaddr(%s, htonl(0xffffff00))\n", id, result, g_pcbIpTable[id - 1].ip);
-    if (result == 0) {
+    if (result == AC_MEDIACMD_OK) {
         DebugPrintf("    AC_MEDIACMD_OK : 正常終了\n");
     }
-    if (result == -1) {
+    if (result == AC_MEDIACMD_ERR) {
         DebugPrintf("    AC_MEDIACMD_ERR : 失敗 (エラー終了)\n");
     }
-    if (result == -2) {
+    if (result == AC_MEDIACMD_ERR_CANNOT_OPEN) {
         DebugPrintf("    AC_MEDIACMD_ERR_CANNOT_OPEN : 失敗 (送信できなかった or 引数異常 or 通信条件違反)\n");
     }
-    if (result == -3) {
+    if (result == AC_MEDIACMD_ERR_NOT_SUPPORTED) {
         DebugPrintf("    AC_MEDIACMD_ERR_NOT_SUPPORTED : 成功 (未対応コマンド)\n");
     }
-    if (result == -4) {
+    if (result == AC_MEDIACMD_ERR_ARG) {
         DebugPrintf("    AC_MEDIACMD_ERR_ARG : 失敗 (引数異常)\n");
     }
-    if (result == -6) {
+    if (result == AC_MEDIACMD_ERR_RES_TIMEOUT) {
         DebugPrintf("    AC_MEDIACMD_ERR_RES_TIMEOUT : 失敗 (応答タイムアウト)\n");
     }
     DebugPrintf("-------------------END %d = acModifyMyIPAddr();\n", result);
@@ -227,9 +222,9 @@ int Backup_LoadFromMemoryOrInit(void)
     g_backupData.d.schedule[5].minute = 0;
     g_backupData.d.schedule[6].hour = 0;
     g_backupData.d.schedule[6].minute = 0;
-    g_backupData.d.captured = 0;
-    g_backupData.d.printCount = 0;
-    g_backupData.d.receiptTest = 0;
+    g_backupData.d.card.captured = 0;
+    g_backupData.d.card.printCount = 0;
+    g_backupData.d.card.receiptTest = 0;
 
     AmCoin_GetStats(&coins);
     g_backupData.d.coinsSeen = coins.totalCoins;
@@ -272,24 +267,24 @@ void card_backup(void)
 {
     OSCalendarTime calendar;
     OSTicksToCalendarTime(OSGetTime(), &calendar);
-    g_backupData.d.savedAt = calendar;
+    g_backupData.d.card.savedAt = calendar;
     if (g_backupAvailable != 0 && g_backupBusy == 0) {
         BackupWriteSlot1(0, &g_backupData);
         Backup_CopyToPublished();
     }
 }
 
-void *TaRecord_GetEntry_Indexed(int index, int cc, int cup, int longRound, int reverse) {
+struct TaEntry *TaRecord_GetEntry_Indexed(int index, int cc, int cup, int longRound, int reverse) {
     if (cc == CCCLASS_50) return 0;
     if (cc < CCCLASS_50 || cc >= CCCLASS_COUNT) return 0;
     if (cup < 0 || cup >= CUP_MR_CHALLENGE) return 0;
     if (longRound < 0 || longRound >= 2) return 0;
     if (reverse < 0 || reverse >= 2) return 0;
     if (index < 0 || index >= 10) return 0;
-    return &g_backupData.d.names[cc - 1][cup][longRound][reverse][index];
+    return (struct TaEntry *)&g_backupData.d.names[cc - 1][cup][longRound][reverse][index];
 }
 
-void *TaRecord_GetEntry_Current(int index) {
+struct TaEntry *TaRecord_GetEntry_Current(int index) {
     int cc = g_ccClass;
     int cup = g_cupId;
     int longRound = g_longRoundFlag;
@@ -300,7 +295,7 @@ void *TaRecord_GetEntry_Current(int index) {
     if (longRound < 0 || longRound >= 2) return 0;
     if (reverse < 0 || reverse >= 2) return 0;
     if (index < 0 || index >= 10) return 0;
-    return &g_backupData.d.names[cc - 1][cup][longRound][reverse][index];
+    return (struct TaEntry *)&g_backupData.d.names[cc - 1][cup][longRound][reverse][index];
 }
 
 float TaRecord_GetTime_Indexed(int index, int cc, int cup, int longRound, int reverse) {
@@ -549,12 +544,12 @@ int Backup_PublishShadowCopy_Inline(void) {
 static inline void FrameBackup_Copy(void)
 {
     {
-        unsigned char byte00 = g_backupData.f.byte00;
-        unsigned int word04 = g_backupData.f.word04;
+        unsigned char version = g_backupData.f.version;
+        unsigned int listenSocket = g_backupData.f.listenSocket;
         unsigned int word08 = g_backupData.f.word08;
-        unsigned int word0C = g_backupData.f.word0C;
-        unsigned int word10 = g_backupData.f.word10;
-        unsigned long long qw18 = g_backupData.f.qw18;
+        unsigned int coinsSeen = g_backupData.f.coinsSeen;
+        unsigned int creditsSeen = g_backupData.f.creditsSeen;
+        unsigned long long time = g_backupData.f.time;
         unsigned int word20 = g_backupData.f.word20;
         unsigned int word24 = g_backupData.f.word24;
         unsigned short half28 = g_backupData.f.half28;
@@ -562,25 +557,25 @@ static inline void FrameBackup_Copy(void)
         unsigned int word2B = g_backupData.f.packed2A.word2B;
         unsigned short half2F = g_backupData.f.packed2A.half2F;
         unsigned char byte31 = g_backupData.f.packed2A.byte31;
-        unsigned int word34 = g_backupData.f.word34;
-        unsigned int word38 = g_backupData.f.word38;
-        unsigned int word3C = g_backupData.f.word3C;
-        unsigned int word40 = g_backupData.f.word40;
+        unsigned int steerCalib = g_backupData.f.steerCalib;
+        unsigned int posCalib = g_backupData.f.posCalib;
+        unsigned int brakeCalib = g_backupData.f.brakeCalib;
+        unsigned int accelCalib = g_backupData.f.accelCalib;
         unsigned int word44 = g_backupData.f.word44;
-        unsigned int word48 = g_backupData.f.word48;
-        unsigned int word4C = g_backupData.f.word4C;
+        unsigned int namCamOffsetY = g_backupData.f.namCamOffsetY;
+        unsigned int namCamOffsetX = g_backupData.f.namCamOffsetX;
         unsigned short half50 = g_backupData.f.half50;
         unsigned char byte52 = g_backupData.f.packed52.byte52;
         unsigned int word53 = g_backupData.f.packed52.word53;
         unsigned int word57 = g_backupData.f.packed52.word57;
         unsigned int word5B = g_backupData.f.packed52.word5B;
         unsigned short half5F = g_backupData.f.packed52.half5F;
-        g_backupShadowCopy.f.byte00 = byte00;
-        g_backupShadowCopy.f.word04 = word04;
+        g_backupShadowCopy.f.version = version;
+        g_backupShadowCopy.f.listenSocket = listenSocket;
         g_backupShadowCopy.f.word08 = word08;
-        g_backupShadowCopy.f.word0C = word0C;
-        g_backupShadowCopy.f.word10 = word10;
-        g_backupShadowCopy.f.qw18 = qw18;
+        g_backupShadowCopy.f.coinsSeen = coinsSeen;
+        g_backupShadowCopy.f.creditsSeen = creditsSeen;
+        g_backupShadowCopy.f.time = time;
         g_backupShadowCopy.f.word20 = word20;
         g_backupShadowCopy.f.word24 = word24;
         g_backupShadowCopy.f.half28 = half28;
@@ -588,13 +583,13 @@ static inline void FrameBackup_Copy(void)
         g_backupShadowCopy.f.packed2A.word2B = word2B;
         g_backupShadowCopy.f.packed2A.half2F = half2F;
         g_backupShadowCopy.f.packed2A.byte31 = byte31;
-        g_backupShadowCopy.f.word34 = word34;
-        g_backupShadowCopy.f.word38 = word38;
-        g_backupShadowCopy.f.word3C = word3C;
-        g_backupShadowCopy.f.word40 = word40;
+        g_backupShadowCopy.f.steerCalib = steerCalib;
+        g_backupShadowCopy.f.posCalib = posCalib;
+        g_backupShadowCopy.f.brakeCalib = brakeCalib;
+        g_backupShadowCopy.f.accelCalib = accelCalib;
         g_backupShadowCopy.f.word44 = word44;
-        g_backupShadowCopy.f.word48 = word48;
-        g_backupShadowCopy.f.word4C = word4C;
+        g_backupShadowCopy.f.namCamOffsetY = namCamOffsetY;
+        g_backupShadowCopy.f.namCamOffsetX = namCamOffsetX;
         g_backupShadowCopy.f.half50 = half50;
         g_backupShadowCopy.f.packed52.byte52 = byte52;
         g_backupShadowCopy.f.packed52.word53 = word53;
@@ -608,25 +603,23 @@ static inline void FrameBackup_Copy(void)
     g_backupShadowCopy.f.block31E0 = g_backupData.f.block31E0;
 }
 
+/* Words 5 and 6 of the operator bits are the accelerator and brake calibration. */
 inline void FrameBackup::CaptureCalibration(const unsigned short *bits) {
-    this->word40 = bits[5];
-    this->word3C = bits[6];
+    this->accelCalib = bits[5];
+    this->brakeCalib = bits[6];
 }
 
-/* fakematch (pragma): common subexpression elimination is off for this one
- * function. The target forms the record's address once for the two
- * calibration stores and the BackupWriteSlot1 argument, in r4, and forms
- * it again after the call for the inlined copy. natural: no pragma.
- * Tried 12-24 without it (all about 132 lines, one instruction short):
- * the plain body (the address is kept in r31 across the call and the copy
- * reads through it); the calibration through a `FrameBackup *` local that
- * is also the call's argument; the write in an inline of its own. */
-#pragma push
-#pragma opt_common_subs off
+/* The operator bits and the record's frame block are held in const pointers:
+ * the target forms the record's address once for the two calibration stores
+ * and the BackupWriteSlot1 argument, and again after the call for the
+ * inlined copy (12-25, after the fable thread's const forms; this replaced
+ * `#pragma opt_common_subs off`). */
 void FrameUpdate(void)
 {
     if (g_backupWriteDelay != 0 && --g_backupWriteDelay <= 0) {
-        g_backupData.f.CaptureCalibration((const unsigned short *)g_jvsOperatorBits);
+        const unsigned short *const bits = (const unsigned short *)g_jvsOperatorBits;
+        FrameBackup *const frame = &g_backupData.f;
+        frame->CaptureCalibration(bits);
         if (g_backupAvailable != 0 && g_backupBusy == 0) {
             BackupWriteSlot1(0, &g_backupData);
             FrameBackup_Copy();
@@ -635,7 +628,6 @@ void FrameUpdate(void)
     if (g_bootCountdownFrames > 0) --g_bootCountdownFrames;
     ++g_frameCounter;
 }
-#pragma pop
 
 /* Commits the operation clock and play-time stats on shutdown. */
 void Backup_Shutdown(void)
@@ -684,9 +676,10 @@ typedef char BootBackupSizeCheck[sizeof(BootBackup) == 0x6a20 ? 1 : -1];
 struct BootDescriptor { unsigned int words[2]; int size, type; };
 extern "C" {
 BootDescriptor g_backupReadDesc;
+/* kept local: with game/CreditMgr.h in place of the local copies this unit does not build */
 void CreditMgr_ResetState(int);
+/* kept local: with triforce/ambackup.h in place of the local copies this unit does not build */
 int BackupReadConfigured(int, BootBackup *, BootDescriptor *);
-void *memcpy(void *, const void *, unsigned long);
 }
 #define g_backupData (*(BootBackup *)&g_backupData)
 #define g_backupShadowCopy (*(BootBackup *)&g_backupShadowCopy)

@@ -13,15 +13,19 @@
 #include "game/types/TextManager.h"
 
 struct HudResState {
+    /* state: the tail opens, the texts fade in, the extra line (AnimExtra;
+     * skipped when skipCheck is 0) and the result line (AnimResult) play,
+     * then FINISH reads the pad once and DONE stops. */
+    enum State { HUD_OPEN, HUD_TEXT_IN, HUD_EXTRA, HUD_RESULT, HUD_FINISH, HUD_DONE };
     int state;
     int layer;
     int timer;
     unsigned char skipCheck;
-    HudResState(int ly) : state(0), layer(ly), timer(0), skipCheck(0) {}
+    HudResState(int ly) : state(HUD_OPEN), layer(ly), timer(0), skipCheck(0) {}
 };
 
 struct HudResSet : HudResState {
-    HudResSet(int coins, int param, int ly);
+    HudResSet(int coins, int score, int ly);
     ResCtrl res[11];
     TextManager texts[3];
     ResTrio tail;
@@ -29,6 +33,8 @@ struct HudResSet : HudResState {
     void Update();
     void AnimResult();
     void AnimExtra();
+    void SetScale(int first, int end, float scale);        /* of res[first..end) */
+    void SetColor(int first, int end, unsigned int color);
 };
 
 #endif /* GAME_TYPES_HUDRESSET_H */

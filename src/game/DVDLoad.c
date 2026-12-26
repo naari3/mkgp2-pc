@@ -17,7 +17,7 @@ float g_dvdLastReadSec;
 unsigned long g_dvdLastReadTick; /* tick of the last read */
 unsigned long g_dvdLastReadPage; /* last read end sector (>> 10) */
 #include "sysdolphin/baselib/mobj.h"
-extern void HSD_StateInvalidate(int state);
+#include "sysdolphin/baselib/state.h"
 
 void DVDLoad_DrawDoneCallback(int result)
 {
@@ -80,14 +80,14 @@ typedef struct Archive {
     u32 flags;            /* 0x40 */
 } Archive;
 
+/* dolphin/dvd.h needs MSL's <stdarg.h>, which is not on the game units' include path */
 extern int DVDOpen(const char *path, DVDFileInfo *info);
 extern int DVDClose(DVDFileInfo *info);
 extern unsigned char DVDLoad_ReadFileTimed(const char *path, void *buf, long len, long offset, int stage);
-extern void *HSD_MemAlloc(u32 size);
-extern void HSD_ArchiveFree(Archive *archive);
-extern void *memcpy(void *dst, const void *src, u32 n);
-extern void *memset(void *dst, int c, u32 n);
-extern u32 strlen(const char *s);
+#include "sysdolphin/baselib/memory.h"
+#include "sysdolphin/baselib/archive.h"
+#include "game/types/mem_fns.h"
+#include "game/types/str_fns.h"
 extern void (*g_dvdLoadCallback)(int stage); /* idle callback while reading */
 
 #define ROUND32(x) (((x) + 0x1F) & ~0x1F)
@@ -225,6 +225,7 @@ typedef long long s64;
 #define OSTicksToMicroseconds(ticks) ((ticks) * 8 / (OS_TIMER_CLOCK / 125000))
 
 extern int DVDReadAsyncPrio(void *info, void *buf, long len, long offset, void *cb, long prio);
+/* dolphin/dvd.h needs MSL's <stdarg.h>, which is not on the game units' include path */
 extern long DVDGetCommandBlockStatus(void *block);
 extern u32 OSGetTick(void);
 extern s64 OSGetTime(void);

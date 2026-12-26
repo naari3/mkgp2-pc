@@ -1,4 +1,6 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/Item.h"
 #include "game/MathLib.h"
@@ -17,14 +19,12 @@
 static const Vec sKartPartBaseScale = { 1.0f, 1.0f, 1.0f };
 
 #include "game/ItemObjectManager.h"
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
 #include "game/DrawEffectHitFx.h"
 #include "game/DrawEffectSpawn.h"
-extern void VfxEffect_InitVariantAndResetPos(DrawEffect *e, int variant, float a, float b, float c);
+extern void VfxEffect_InitVariantAndResetPos(DrawEffect *self, int variant, float x, float y, float z); /* DrawEffectHitFx.c takes the variant as unsigned char; this unit passes an int */
 #include "game/ItemAlias.h"
-static inline void Item_ComputeYawRelativeApproach_ByValue(void *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
 
 
 
@@ -37,24 +37,27 @@ typedef struct KartPartScaleKeys {
     float v[12];
 } KartPartScaleKeys;
 
-extern void DrawEffect_KartWheel_TripleChildSpawn(struct DrawEffect *);
+extern void DrawEffect_KartWheel_TripleChildSpawn(struct DrawEffect *); /* with DrawEffectSmokeFx.h in place of this copy the unit does not build the same */
 extern void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *w);
-static inline void Vec3_AddNormalizedXZ_ByValue(ItemObject *self, void *a, Vec b) { Vec3_AddNormalizedXZ(self, a, &b); }
-#define Vec3_AddNormalizedXZ Vec3_AddNormalizedXZ_ByValue
+#include "game/byvalue/Vec3_AddNormalizedXZ.h"
 #include "game/SoundMgr_SE.h"
-static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
-#define Mtx44_Translate Mtx44_Translate_ByValue
+#include "game/byvalue/Mtx44_Translate.h"
 #include "game/DbgScene_CopyMatrix3x4Transpose.h"
 #include "game/Mtx_TransposeToMtx44.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
 #ifdef __MWERKS__
-extern void DrawEffect_KartWheel_TripleChildUpdate(DrawEffect *child, Vec pos, float scale, float alpha);
+extern void DrawEffect_KartWheel_TripleChildUpdate(DrawEffect *child, Vec pos, float scale, float alpha); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void DrawEffect_KartWheel_TripleChildUpdate(DrawEffect *, Vec *, float, float);
 static inline void DrawEffect_KartWheel_TripleChildUpdate_ByValue(void *child, Vec pos, float scale, float alpha) { DrawEffect_KartWheel_TripleChildUpdate(child, &pos, scale, alpha); }
 #define DrawEffect_KartWheel_TripleChildUpdate DrawEffect_KartWheel_TripleChildUpdate_ByValue
 #endif
-extern void DrawEffect_ApplyScaleAndIntensity(DrawEffect *e, Vec pos, float scale, float alpha);
+extern void DrawEffect_ApplyScaleAndIntensity(DrawEffect *effect, Vec pos, float scale, float alpha); /* with DrawEffectHitFx.h in place of this copy the unit does not build the same */
 
 /* The part breaks into six pieces: which piece model each one uses, by part
  * kind, and the pieces' scales. */
@@ -98,8 +101,7 @@ static inline void Item8010376C_SpawnPieces(ItemObject *self, ThrownItemWork *w)
         }
     }
     SoundMgr_PlaySE_Positional(0x87, self->position, 0);
-    self->state = ITEM_STATE_DONE;
-    self->step = 0;
+    Item_SetState(self, ITEM_STATE_DONE);
 }
 
 static inline void Item8010376C_Burst(ItemObject *self, ThrownItemWork *w)
@@ -117,19 +119,14 @@ static void Item_KartPart_OrbitBack(ItemObject *self, ThrownItemWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&w->anchor, &self->position, &self->hitBy->position);
-        w->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &w->anchor, &w->timers[0], 30);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &w->anchor, w->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -137,8 +134,7 @@ static void Item_KartPart_TetherToKart(ItemObject *self, ThrownItemWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
+        Item_StopNoShadow(self);
         w->u18.groundY = 0.0f;
         w->tetherScale = self->scale;
         self->step++;
@@ -146,9 +142,7 @@ static void Item_KartPart_TetherToKart(ItemObject *self, ThrownItemWork *w)
         break;
     }
     if (Item_AdvanceTetherToJoint13(w->tetherScale, 0.087266445f, 0.087266445f, self, &w->u18.groundY)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -157,10 +151,10 @@ static void Item8010376C_Rebound(ItemObject *self, ThrownItemWork *w)
     Vec p;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         Item_PrepareHitRebound(self, &w->offset, &w->anchor, &w->timers[0]);
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         Vec3_AddNormalizedXZ(self, &w->offset, w->anchor);
         if (w->timers[0] == 0) {
             if (w->bounces) {
@@ -178,9 +172,7 @@ static void Item8010376C_Rebound(ItemObject *self, ThrownItemWork *w)
         Vec3_Scale(0.9f, &w->offset, &w->offset);
         self->sprite.alpha -= 0.05f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
         break;
@@ -213,8 +205,7 @@ static void Item8010376C_GroundFade(ItemObject *self, ThrownItemWork *w)
         self->sprite.alpha -= 0.05f;
         if (self->sprite.alpha < 0.0f) {
             self->sprite.alpha = 0.0f;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_SetState(self, ITEM_STATE_DONE);
             return;
         }
     }
@@ -233,42 +224,34 @@ void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *w)
     int hit;
 
     switch (self->step) {
-    case 0:
-        self->step++;
-        self->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             w->applyTransform = 0;
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+            Item_BeginFadeIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             if (self->kind != ITEM_ONBORO_HANDLE) {
                 GabyouItem_BuildLocalTransformFromHandJoint(3.0f, -0.785398f, 1.2f, self, 1);
             } else {
                 GabyouItem_BuildLocalTransformFromHandJoint(3.0f, -0.26179934f, 1.2f, self, 1);
             }
-            if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
                 self->sprite.animated = 1;
                 w->launch = 0;
                 w->applyTransform = 1;
                 Item_InitLaunchFromKart(5.0f, 0.0f, self, &w->anchor);
-                self->step++;
-                self->subStep = 0;
+                Item_NextStep(self);
                 break;
             case 2:
                 w->launch = 0;
                 self->sprite.alpha = 0.0f;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_SetState(self, ITEM_STATE_DONE);
                 break;
             default:
                 Mtx44_GetTranslation_RowMajor(&w->anchor, KartDriver_GetJointByIdx(w->driver, 0xC));
@@ -279,11 +262,8 @@ void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *w)
         break;
     case 2:
         switch (self->subStep) {
-        case 0:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+        case ITEM_STEP_SETUP:
+            Item_HitOnWithShadow(self);
             ItemObject_GetGroundTypeAt(self->position, &w->u18.groundY, 0);
             w->u18.groundY = self->position.y - w->u18.groundY;
             w->timers[0] = 300;
@@ -292,8 +272,8 @@ void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *w)
             w->fx2 = DrawEffect_SpawnDirect(Effect_Cluster16_Update);
             VfxEffect_InitVariantAndResetPos(w->fx2, 0, 0.5f, 0.0f, 0.8f);
             self->subStep++;
-        case 1:
-            if (self->sprite.state == 1) {
+        case ITEM_STEP_RUN:
+            if (self->sprite.state == SPRITE_ANIM_DONE) {
                 SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
                 self->subStep++;
             }
@@ -308,87 +288,59 @@ void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *w)
         Item_DecayVelocityScalar(self, 2.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self),
                         ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (hit == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (hit == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
             }
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if (hit == 1) {
+            Item_HitOffKeepTarget(self, &w->target);
+            if (hit == ITEMCOLL_HIT) {
                 w->bounces = 1;
             } else {
                 w->bounces = 0;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 0;
+            Item_React(self, ITEM_REACT_HIT_KART);
             return;
-        case 3:
-            RaceVoice_OnItemResult3(w->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
             w->approach = 0;
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
                                             self->position, self->velocity);
-            self->rotation.y = Vec3_ToYaw(&self->velocity);
-            ItemTracker_SetTrackPhase(self, 0);
-            w->timers[1] = 5;
+            Item_FlyFreeFor(self, &w->timers[1], 5);
             break;
-        case 4:
-            RaceVoice_OnItemResult4(w->driver, ItemTracker_GetTargetKart(self));
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 3;
+        case ITEMCOLL_HELD:
+            Item_ReportHitKeepTarget(self, &w->driver, &w->target);
+            Item_React(self, ITEM_REACT_TETHER);
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (w->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((signed char)self->hitSource == 1) {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 6;
+            Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
         if (Item_CheckWallCollision(self, 0, 0)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 7;
+            Item_HitOffAndStop(self);
+            Item_React(self, ITEM_REACT_WALL);
             return;
         }
         if (!Item_AdvanceProjectileSimple(7.0f, 7.0f, self, &w->u18.groundY) && self->subStep == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 9;
+            Item_HitOffAndReact(self, ITEM_REACT_FELL);
             return;
         }
         if (w->timers[0] == 0 && self->subStep == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 5;
+            Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
         }
         break;
     }
@@ -430,38 +382,37 @@ void Item_Tick_KartPart(ItemObject *self)
         w->applyTransform = 1;
         self->sprite.flags = 4;
         self->hitPriority = 2;
-        self->hitState = 0;
+        self->hitState = ITEMHIT_OFF;
         w->frame = 0.0f;
         w->fx = DrawEffect_SpawnDirect(DrawEffect_KartWheel_TripleChildSpawn);
         if (w->fx != 0) {
             w->fx->variant = self->kind;
         }
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         Item_KartPart_HeldThrown(self, w);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             Item8010376C_Rebound(self, w);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             Item_KartPart_TetherToKart(self, w);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Item8010376C_Explode(self, w);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_KartPart_OrbitBack(self, w);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             Item8010376C_Explode(self, w);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             Item8010376C_GroundFade(self, w);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item8010376C_GroundFade(self, w);
             break;
         }
@@ -475,11 +426,10 @@ void Item_Tick_KartPart(ItemObject *self)
             w->fx2->finished = 1;
         }
         w->fx2 = 0;
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     if (w->applyTransform) {
         Matrix4_Identity(m);
         Mtx44_Scale_Uniform(self->scale, m, m);
@@ -529,11 +479,11 @@ void Item_Tick_KartPart(ItemObject *self)
     }
     if (w->fx != 0) {
         if (self->kind == ITEM_DEKATIBI_TIYA) {
-            w->fx->param[0] = w->frame / 140.0f;
+            w->fx->ramp.t = w->frame / 140.0f;
         } else {
-            w->fx->param[0] += 0.007142857f;
-            if (1.0f < w->fx->param[0]) {
-                w->fx->param[0] -= 1.0f;
+            w->fx->ramp.t += 0.007142857f;
+            if (1.0f < w->fx->ramp.t) {
+                w->fx->ramp.t -= 1.0f;
             }
         }
         if (self->sprite.animated) {
@@ -543,9 +493,6 @@ void Item_Tick_KartPart(ItemObject *self)
         }
     }
     DrawEffect_ApplyScaleAndIntensity(w->fx2, jp, self->scale, self->sprite.alpha);
-    ItemObject_TickTimer(&w->timers[0]);
-    ItemObject_TickTimer(&w->timers[1]);
-    ItemObject_TickTimer(&w->timers[2]);
-    ItemObject_TickTimer(&w->timers[3]);
+    ItemObject_TickTimers(w->timers);
 }
 

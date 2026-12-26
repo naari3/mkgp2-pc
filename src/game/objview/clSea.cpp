@@ -25,15 +25,19 @@ struct HSD_JObj;
 
 extern "C" {
 #include "sysdolphin/baselib/jobj.h"
+/* baselib/memory.h renumbers this unit's compiler labels; its two
+ * allocator functions are declared here instead */
 void *HSD_MemAlloc(unsigned int size);
 void HSD_Free(void *p);
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void *memcpy(void *dst, const void *src, unsigned int n);
-void *HSD_MObjGetTObj(void *mobj);
+#include "sysdolphin/baselib/mobj.h"
+/* SDK and C library prototypes; see the note above */
 void DCFlushRange(void *p, unsigned int n);
-void Object_RenderJObjTree(clNormal3D *model, int mask);
-HSD_JObj *Archive_GetRootJObj(clNormal3D *model);
-HSD_JObj *ResolveJointByName(clNormal3D *model, const char *name);
-void DebugPrintf(const char *fmt, ...);
+#include "game/clNormal3D.h"
+#include "game/Debug.h"
 #include "game/clGame.h"
 }
 
@@ -113,7 +117,7 @@ WaveTex::WaveTex(HSD_JObj *joint) {
     int i, bytes, attr;
     Reset();
     node = HSD_JObjGetDObj(joint);
-    handle = node ? (HSD_PObj *)node->pobj : 0;
+    handle = node ? node->pobj : 0;
     if (!handle) goto fail;
     original = handle->verts;
     for (i = 0; (attr = original[i].attr) != 255; i++) {

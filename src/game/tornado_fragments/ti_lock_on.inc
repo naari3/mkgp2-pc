@@ -3,12 +3,11 @@
 #include "game/Item.h"
 #include "game/GameIds.h"
 extern void DrawEffect_ItemHitFx_Spawn();
-extern void DrawEffect_ItemHitOriented_Spawn();
+extern void DrawEffect_ItemHitOriented_Spawn(Vec *pos, Vec *vel, signed char kind);
 extern short ItemAlias_HitRemapLookup();
 
 #include "game/clGame.h"
 
-#pragma exceptions on
 void Tornado_LockOnHomingTick(ItemObject *self, ItemWorkCommon *work)
 {
     Vec pos;
@@ -64,7 +63,7 @@ void Tornado_LockOnHomingTick(ItemObject *self, ItemWorkCommon *work)
             ItemTracker_SetTrackPhase(self, 1);
             break;
         case 3:
-            RaceVoice_OnItemResult3(work->driver, ItemTracker_GetTargetKart(self));
+            RaceVoice_OnItemDeflected(work->driver, ItemTracker_GetTargetKart(self));
             vel = self->velocity;
             pos = self->position;
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), &pos, &vel);
@@ -72,7 +71,7 @@ void Tornado_LockOnHomingTick(ItemObject *self, ItemWorkCommon *work)
             work->timers[2] = 5;
             break;
         case 4:
-            RaceVoice_OnItemResult4(work->driver, ItemTracker_GetTargetKart(self));
+            RaceVoice_OnItemHeld(work->driver, ItemTracker_GetTargetKart(self));
             work->target = ItemTracker_GetTargetKart(self);
             ItemTracker_ReleaseLock(self);
             self->hitState = 0;
@@ -142,4 +141,3 @@ void Tornado_LockOnHomingTick(ItemObject *self, ItemWorkCommon *work)
         break;
     }
 }
-#pragma exceptions reset

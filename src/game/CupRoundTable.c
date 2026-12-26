@@ -8,9 +8,11 @@ typedef struct CupRoundTable {
     unsigned char unused;
 } CupRoundTable;
 
-extern void *memset(void *dst, int c, unsigned long n);
-extern CupRoundTable *g_cupRoundTable;
-extern CupRoundTable g_cupRoundTableStorage;
+#include "game/types/mem_fns.h"
+/* C lays tentative definitions out in reverse: the pointer comes first, the
+ * 32-byte aligned storage 0x1C bytes after it. */
+CupRoundTable g_cupRoundTableStorage __attribute__((aligned(32)));
+CupRoundTable *g_cupRoundTable;
 
 /* [cup][round]: the unit's .rodata. */
 const CupRoundParams CupRoundParamTable[8][8] = {

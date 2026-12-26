@@ -14,21 +14,24 @@
 #include "game/FlowScene.h"
 
 extern "C" {
-void *memset(void *dst, int c, unsigned long n);
-int sprintf(char *s, const char *format, ...);
+#include "game/types/mem_fns.h"
+#include "game/types/str_fns.h"
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 unsigned int OSGetTick(void);
 #include "game/Profiler.h"
 #include "game/clRom.h"
 struct InputManager;
-struct InputManager *GetInputManager(void);
 }
 
 /* ---- job runner singleton ---- */
 
 #include "game/types/JobRunner.h"
 
-extern "C" JobRunner *g_jobRunner;
-extern "C" JobRunner g_jobRunnerStorage;
+extern "C" {
+JobRunner *g_jobRunner;
+/* 32-byte aligned: 0x1C bytes after the pointer. */
+JobRunner g_jobRunnerStorage __attribute__((aligned(32)));
+}
 
 /* ---- clJobRunner debug mode ---- */
 
@@ -39,10 +42,8 @@ extern "C" JobRunner g_jobRunnerStorage;
 #include "game/types/clResultType00.h"
 
 /* The scenes the mode select menu starts. */
-extern "C" {
-clSceneInterface *clMnSystem_Create(void);
-clSceneInterface *clItemViewer_Create(void);
-}
+#include "game/ItemViewer.h"
+#include "game/clMnSystem.h"
 
 #include "game/types/JobEntry.h"
 

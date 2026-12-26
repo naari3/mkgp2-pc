@@ -1,4 +1,9 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemPlaceSprite.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemSpriteAnim.h"
+#include "game/ItemOrbitInline.h"
 #include "game/JointByName.h"
 #include "game/types/DrawEffect.h"
 #include "game/ItemObjectManager.h"
@@ -15,12 +20,13 @@
 #include "game/clGame.h"
 
 struct SpriteSlot;
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int enabled);
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float scale);
-extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float scale);
+#include "game/SpriteSlot.h"
 #include "game/ItemAlias.h"
-static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemSpriteInline.h"
 
 
 
@@ -36,9 +42,8 @@ static inline void Item_GrowScale(ItemObject *self, ItemWorkCommon *sub, float *
 
 static inline void Item_CheckOpenAnim(ItemObject *self)
 {
-    if (self->sprite.state == 1) {
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+    if (self->sprite.state == SPRITE_ANIM_DONE) {
+        Item_StartSpriteAnim(self, 2);
     }
 }
 
@@ -46,19 +51,14 @@ static void Item_Pooka_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
-        sub->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &sub->anchor, &sub->timers[0], 30);
         sub->u18.scaleRatio = self->scale / sub->u14.size;
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
         return;
     }
     Item_GrowScale(self, sub, &sub->u18.scaleRatio);
@@ -69,8 +69,7 @@ static void Item_Pooka_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
+        Item_StopNoShadow(self);
         sub->u18.tether = 0.0f;
         sub->u1C.scaleRatio = self->scale;
         self->step++;
@@ -78,9 +77,7 @@ static void Item_Pooka_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
         break;
     }
     if (Item_AdvanceTetherToJoint13(sub->u1C.scaleRatio, 0.087266445f, 0.087266445f, self, &sub->u18.tether)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
         return;
     }
     Item_CheckOpenAnim(self);
@@ -110,9 +107,7 @@ static void Item_Pooka_TickFallFade(ItemObject *self, ItemWorkCommon *sub, Vec *
     if (sub->timers[0] == 0) {
         self->sprite.alpha = self->sprite.alpha - 0.05f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
     }
@@ -135,39 +130,23 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
     int hit;
 
     switch (self->step) {
-    case 0:
-        self->step++;
-        self->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
-            SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+        case ITEM_STEP_SETUP:
+            Item_StartSpriteAnim(self, 0);
+            Item_ShowFadingIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(2.0f, 2.8797927f, 1.2f, self, 1);
-            if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
-                self->sprite.animated = 1;
-                sub->launch = 0;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(5.0f, 0.0f, self, &sub->anchor);
-                self->step++;
-                self->subStep = 0;
+                Item_Throw(self, &sub->launch, 5.0f, 0.0f, &sub->anchor);
                 break;
             case 2:
-                sub->launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Discard(self, &sub->launch);
                 break;
             default:
                 Mtx44_GetTranslation_RowMajor(&sub->anchor, KartDriver_GetJointByIdx(sub->driver, 0xC));
@@ -178,11 +157,8 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         break;
     case 2:
         switch (self->subStep) {
-        case 0:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+        case ITEM_STEP_SETUP:
+            Item_HitOnWithShadow(self);
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
             SpriteSlot_SetScale(&self->sprite, 2.0f);
             g = self->position;
@@ -192,10 +168,9 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             sub->timers[0] = 300;
             sub->timers[1] = 0;
             self->subStep++;
-        case 1:
-            if (self->sprite.state == 1) {
-                SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-                SpriteSlot_SetScale(&self->sprite, 1.0f);
+        case ITEM_STEP_RUN:
+            if (self->sprite.state == SPRITE_ANIM_DONE) {
+                Item_StartSpriteAnim(self, 2);
                 self->subStep++;
             }
             break;
@@ -213,101 +188,74 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         self->scale = sub->u1C.scaleRatio * sub->u14.size;
         hit = ItemCollision_Check(self);
         switch (hit) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
                         ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (hit == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (hit == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
             }
-        case 4:
-            if (hit == 4) {
-                RaceVoice_OnItemResult4(sub->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_HELD:
+            if (hit == ITEMCOLL_HELD) {
+                RaceVoice_OnItemHeld(sub->driver, ItemTracker_GetTargetKart(self));
             }
-            sub->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if (hit == 1) {
+            Item_HitOffKeepTarget(self, &sub->target);
+            if (hit == ITEMCOLL_HIT) {
                 sub->u00.directHit = 1;
             } else {
                 sub->u00.directHit = 0;
             }
-            if (hit != 4) {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 0;
+            if (hit != ITEMCOLL_HELD) {
+                Item_React(self, ITEM_REACT_HIT_KART);
             } else {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 3;
+                Item_React(self, ITEM_REACT_TETHER);
             }
             return;
-        case 3:
-            RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
-            self->rotation.y = Vec3_ToYaw(&self->velocity);
-            ItemTracker_SetTrackPhase(self, 0);
-            sub->timers[1] = 5;
+            Item_FlyFreeFor(self, &sub->timers[1], 5);
             break;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (sub->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((signed char)self->hitSource == 1) {
-                GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_Stop(self);
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 6;
+            Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
         if (Item_CheckWallCollision(self, 0, 0)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 7;
+            Item_HitOffAndStop(self);
+            Item_React(self, ITEM_REACT_WALL);
             return;
         }
         if (!Item_AdvanceProjectileSimple(2.0f * self->scale + 7.0f, 1.0f, self, &sub->u18.height) &&
             self->subStep == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 9;
+            Item_HitOffAndReact(self, ITEM_REACT_FELL);
             return;
         }
         if (sub->timers[0] == 0 && self->subStep == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 5;
+            Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
         }
         break;
     }
 }
 
 
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
 extern void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
-extern void Effect_FourSpark_Res65_68_Update(struct DrawEffect *);
+#include "game/DrawEffectCoinFx.h"
 #include "game/DrawEffectSpawn.h"
 #include "game/SoundMgr_SE.h"
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, float *pos, float *rot, float scale);
-extern void SpriteSlot_SetJointScaleByName(struct SpriteSlot *slot, const char *name, float x, float y, float z);
+#include "game/ItemDispose.h"
 
 void Item_Tick_Pooka(ItemObject *self)
 {
@@ -326,16 +274,15 @@ void Item_Tick_Pooka(ItemObject *self)
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x71);
         self->hitPriority = 2;
-        self->hitState = 0;
+        self->hitState = ITEMHIT_OFF;
         sub->u14.size = 1.0f;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         Item_Pooka_HeldThrown(self, sub);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             switch (self->step) {
             case ITEM_STEP_SETUP:
                 Item_PrepareHitRebound(self, &sub->vel, &sub->anchor, &sub->timers[0]);
@@ -359,9 +306,7 @@ void Item_Tick_Pooka(ItemObject *self)
                         e->driver = sub->target;
                     }
                     SoundMgr_PlaySE_Positional(0xBB, self->position, 0);
-                    self->sprite.animated = 0;
-                    self->state = ITEM_STATE_DONE;
-                    self->step = 0;
+                    Item_Finish(self);
                 }
                 break;
             }
@@ -372,10 +317,10 @@ void Item_Tick_Pooka(ItemObject *self)
             Vec3_Add_DestFirst(&self->position, &t, &sub->vel);
             Item_GrowScale(self, sub, &sub->u18.scaleRatio);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             Item_Pooka_TetherToKart(self, sub);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             {
                 DrawEffect *e;
                 Vec snd;
@@ -387,15 +332,13 @@ void Item_Tick_Pooka(ItemObject *self)
                     e->driver = sub->target;
                 }
                 SoundMgr_PlaySE_Positional(0xBB, self->position, 0);
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Finish(self);
             }
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_Pooka_OrbitBack(self, sub);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             {
                 DrawEffect *e;
 
@@ -406,35 +349,27 @@ void Item_Tick_Pooka(ItemObject *self)
                     e->driver = sub->target;
                 }
                 SoundMgr_PlaySE_Positional(0xBB, self->position, 0);
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Finish(self);
             }
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             Item_Pooka_TickFallFade(self, sub, &f9a, &f9b);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item_Pooka_TickFallFade(self, sub, &f5a, &f5b);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, (float *)&pos, (float *)&rot, self->scale);
+    Item_Move(self);
+    Item_PlaceSpriteVia(self, &pos, &rot);
     s = 1.0f / sub->u14.size;
     SpriteSlot_SetJointScaleByName(&self->sprite, "item_left_reg_chn2_joint", s, s, s);
     SpriteSlot_SetJointScaleByName(&self->sprite, "item_light_reg_chn3_joint", s, s, s);
     SpriteSlot_SetJointScaleByName(&self->sprite, "item_tail_chn1_joint", s, s, s);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    ItemObject_TickTimers(sub->timers);
 }
 

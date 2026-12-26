@@ -1,5 +1,7 @@
 /* ---- Item_Kamen.c ---- */
 #include "game/voice/RaceVoice.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/Item.h"
 #include "game/DbgScene_CopyMatrix3x4Transpose.h"
@@ -17,18 +19,13 @@
 #include "game/clGame.h"
 
 #include "game/Mtx_TransposeToMtx44.h"
-static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3((Vec *)out, m, &v); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
+#include "game/byvalue/Mtx44_TransformVec3.h"
 #include "game/DrawEffectSpawn.h"
 #include "game/DrawEffectHitFx.h"
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SoundMgr_PlaySE_Positional(int se, void *, int flag);
-static inline void SoundMgr_PlaySE_Positional_ByValue(int se, Vec pos, int ch) { SoundMgr_PlaySE_Positional(se, &pos, ch); }
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByValue
+#include "game/SoundMgr_SE.h"
 
 #include "game/MathInline.h"
+#include "game/ItemFinish.h"
 
 static inline void PlaySE(ItemObject *self)
 {
@@ -42,26 +39,24 @@ static inline void ApplyKartTransform(ItemObject *self, ItemWorkCommon *sub)
     Mtx44_TransformVec3(&self->position, m2, sub->anchor);
 }
 
-extern signed char ItemObject_GetGroundTypeAt(struct Vec *, float *outGroundY, int flag);
+#include "game/ItemObjectManager.h"
 
 static void Item_Kamen_GroundFade(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec g;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         g = self->position;
         ItemObject_GetGroundTypeAt(&g, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         Item_DecayVelocityScalar(self, 2.0f);
         Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->u14.groundY);
         self->sprite.alpha = self->sprite.alpha - 0.1f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
         }
         break;
     }
@@ -71,38 +66,31 @@ static void Item_Kamen_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
-        sub->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &sub->anchor, &sub->timers[0], 30);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
 static void Item_TickSpinFall(ItemObject *self, ItemWorkCommon *sub)
 {
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         self->rotation.z = 0.785398f;
         sub->timers[0] = 10;
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         self->velocity.y += -0.1f;
         Item_DecayVelocityScalar(self, 2.0f);
         if (sub->timers[0] == 0) {
             self->sprite.alpha = self->sprite.alpha - 0.1f;
             if (self->sprite.alpha < 0.0f) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Finish(self);
             }
         }
         break;
@@ -122,14 +110,14 @@ void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *sub)
     DrawEffect *e;
 
     switch (self->step) {
-    case 0:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+    case ITEM_STEP_SETUP:
+        Item_Stop(self);
         sub->u14.t = 0.0f;
         Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(sub->target));
         Mtx44_Inverse_GaussJordan(m, m);
         Mtx44_TransformVec3(&sub->anchor, m, self->position);
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         sub->u14.t += 0.1f;
         l1 = MathInline_sqrtf(sub->anchor.x * sub->anchor.x + sub->anchor.z * sub->anchor.z);
         l2 = MathInline_sqrtf(tgt.x * tgt.x + tgt.z * tgt.z);
@@ -178,9 +166,7 @@ void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *sub)
                 }
             }
             PlaySE(self);
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
         break;
@@ -194,33 +180,25 @@ void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *sub)
     Item_DecayVelocityScalar(self, 1.5f);
 }
 
-extern signed char ItemObject_GetGroundTypeAt(struct Vec *, float *outGroundY, int flag);
-extern struct ItemObject *ItemObject_AllocFromPool(void (*fn)(void));
 #include "game/DrawEffectSpriteFx.h"
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#endif
 #include "game/ItemAlias.h"
-static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
-static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
-#define Item_BounceOffWall Item_BounceOffWall_ByValue
-static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
-#define Mtx44_Translate Mtx44_Translate_ByValue
-extern double sin(double);
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
+#include "game/byvalue/Item_BounceOffWall.h"
+#include "game/byvalue/Mtx44_Translate.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
+#include "game/types/math_fns.h"
 
 void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec wallResult;
     Vec posCopy;
-    float range;
-    float speedCap;
 
     switch (self->subStep) {
     case ITEM_STEP_SETUP:
-        ItemTracker_AcquireLock(self);
-        ItemTracker_SetTrackPhase(self, 1);
-        self->hitState = 1;
-        self->sprite.castShadow = 1;
+        Item_HitOnWithShadow(self);
         posCopy = self->position;
         ItemObject_GetGroundTypeAt(&posCopy, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
@@ -232,85 +210,63 @@ void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub)
         break;
     }
     Item_HomingScanAndSteer(self, &self->rotation.y, 0);
-    range = (g_ccClass == CCCLASS_50) ? 1.0f : 2.0f;
-    speedCap = (g_ccClass == CCCLASS_50) ? 17.0f : 22.0f;
-    Item_AccelClampVelocity(self, speedCap, range);
+    Item_AccelForClass(self, 17.0f, 22.0f);
     RaceVoice_OnItemMove(&self->position.x);
     Item_DecayVelocityScalar(self, 2.0f);
     switch (ItemCollision_Check(self)) {
-    case 1:
+    case ITEMCOLL_HIT:
         RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
                     (short)ItemAlias_HitRemapLookup(self->kind), 0);
-        sub->target = ItemTracker_GetTargetKart(self);
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 0;
+        Item_HitOffKeepTarget(self, &sub->target);
+        Item_React(self, ITEM_REACT_HIT_KART);
         return;
-    case 2:
+    case ITEMCOLL_BLOCKED:
         RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
+        Item_HitOff(self);
         self->velocity.x *= 0.2f;
         self->velocity.z *= 0.2f;
         self->velocity.y = 2.0f;
         SoundMgr_PlaySE_Positional(0xcb, self->position, 0);
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 1;
+        Item_React(self, ITEM_REACT_BLOCKED);
         return;
-    case 3:
-        RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+    case ITEMCOLL_DEFLECTED:
+        RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
         sub->homing = 0;
         Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),self->position, self->velocity);
-        self->rotation.y = Vec3_ToYaw(&self->velocity);
-        ItemTracker_SetTrackPhase(self, 0);
-        sub->timers[1] = 5;
+        Item_FlyFreeFor(self, &sub->timers[1], 5);
         break;
-    case 5:
+    case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
     if (sub->timers[1] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if ((int)self->hitState == 2) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        if ((int)self->hitSource == 1) {
-            Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
+    if ((int)self->hitState == ITEMHIT_HIT) {
+        Item_HitOff(self);
+        if ((int)self->hitSource == ITEMHIT_SRC_ITEM) {
+            Item_ApplyHitImpulse(self);
             self->velocity.x *= 0.2f;
             self->velocity.z *= 0.2f;
             self->velocity.y = 2.0f;
             SoundMgr_PlaySE_Positional(0xcb, self->position, 0);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 4;
+            Item_React(self, ITEM_REACT_ITEM_HIT);
             return;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 6;
+        Item_React(self, ITEM_REACT_PUSHED);
         return;
     }
     if (Item_CheckWallCollision(self, &wallResult, 0) != 0) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
+        Item_HitOff(self);
         Item_BounceOffWall(0.2f, 2.0f, self, wallResult, 0, 0);
         SoundMgr_PlaySE_Positional(0xcb, self->position, 0);
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 7;
+        Item_React(self, ITEM_REACT_WALL);
         return;
     }
     self->position.y = self->position.y - 1.5f * (float)sin(sub->u18.angle);
     if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->u14.groundY) == 0) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_HitOff(self);
+        Item_Finish(self);
         return;
     }
     sub->u18.angle = BuildOrientationFromYaw(0.26179934f + sub->u18.angle);
@@ -318,18 +274,13 @@ void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub)
     if (sub->timers[0] != 0) {
         return;
     }
-    ItemTracker_ReleaseLock(self);
-    self->hitState = 0;
-    self->state = ITEM_STATE_REACT;
-    self->step = 0;
-    self->mode = 5;
+    Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
 }
 
 extern void Item_Kamen_Homing(ItemObject *self, ItemWorkCommon *sub);
 extern void Item_Kamen_StickToKart(ItemObject *self, ItemWorkCommon *sub);
-extern void SpriteSlot_Container_Free(ItemObject *self);
 
-extern CameraView g_drawEffectCamera;
+#include "game/DrawEffectPool.h"
 
 void Item_Tick_Kamen(ItemObject *self)
 {
@@ -358,41 +309,28 @@ void Item_Tick_Kamen(ItemObject *self)
             break;
         }
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-        self->hitPriority = 3;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 3);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             switch (self->subStep) {
-            case 0:
+            case ITEM_STEP_SETUP:
                 SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-                self->sprite.animated = 1;
-                self->sprite.alpha = 0.0f;
+                Item_BeginFadeIn(self);
                 self->subStep++;
-            case 1:
+            case ITEM_STEP_RUN:
                 GabyouItem_BuildLocalTransformFromHandJoint(3.0f, 0.0f, 1.2f, self, 1);
-                if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-                    self->sprite.animated = 0;
-                } else {
-                    self->sprite.animated = 1;
-                }
+                Item_HideDuringCoinJump(self, sub->driver);
                 switch (sub->launch) {
                 case 1:
-                    self->sprite.animated = 1;
-                    self->sprite.alpha = 0.0f;
+                    Item_BeginFadeIn(self);
                     sub->launch = 0;
                     Item_InitLaunchFromKart(5.0f, 0.0f, self, &sub->anchor);
-                    self->step++;
-                    self->subStep = 0;
+                    Item_NextStep(self);
                     break;
                 case 2:
-                    sub->launch = 0;
-                    self->sprite.animated = 0;
-                    self->state = ITEM_STATE_DONE;
-                    self->step = 0;
+                    Item_Discard(self, &sub->launch);
                     break;
                 default:
                     Mtx44_GetTranslation_RowMajor(&sub->anchor, KartDriver_GetJointByIdx(sub->driver, 0xC));
@@ -401,39 +339,38 @@ void Item_Tick_Kamen(ItemObject *self)
                 break;
             }
             break;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_Kamen_Homing(self, sub);
             break;
         }
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             Item_Kamen_StickToKart(self, sub);
             break;
-        case 1:
+        case ITEM_REACT_BLOCKED:
             Item_TickSpinFall(self, sub);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Item_TickSpinFall(self, sub);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_Kamen_OrbitBack(self, sub);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             Item_TickSpinFall(self, sub);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item_Kamen_GroundFade(self, sub);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     cam = &g_drawEffectCamera.eye;
     pitch = Vec3_PitchTo(&self->position, cam);
     yaw = Vec3_HorizontalYawTo(&self->position, cam);
@@ -444,8 +381,5 @@ void Item_Tick_Kamen(ItemObject *self)
     Matrix4_PreMultiplyRotY(yaw, m.m, m.m);
     Mtx44_Translate(m.m, m.m, self->position);
     DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m.m);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    ItemObject_TickTimers(sub->timers);
 }

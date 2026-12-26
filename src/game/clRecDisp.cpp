@@ -1,14 +1,16 @@
-/* Unit setting: #pragma optimization_level 3 for every function written in
- * this file (reset at the end of the file). The target matches with it
- * applied to all of them, so it was most likely the original setting of the
- * file rather than a per-function trick. */
+/* `#pragma optimization_level 3` covers every function written in this file,
+ * but not the std::list members the compiler generates behind it, which match
+ * at level 4. Only the constructor needs it: at level 4 the second panel's x
+ * is read behind its y. The same comes at level 4 when the second
+ * g_recDigitPanelPositions there goes through any pointer cast (tried 12-25:
+ * inline accessors, float and struct tables, other index forms, all 4 lines). */
 #pragma optimization_level 3
 /* clRecDisp: the race HUD's lap-time panel (total time and one line per lap)
  * and its digit panels. One TU from clRecDisp::Start (0x80246460) to
  * the static initializer of the digit tables (0x80248028), with the
  * std::list<float> functions between. Deferred inlining: functions are
  * defined in reverse address order. */
-#include "game/RaceDigitsMatchPrivate.h"
+#include "game/RaceDigitsPrivate.h"
 #include "game/GameIds.h"
 #include "game/RaceDigitGapPrivate.h"
 #include "game/types/clCDispInterface.h"
@@ -56,31 +58,36 @@ float g_recDigitOffsets[3][10][2] = {
         { 16.8f + g_recDigitOffsets[2][8][0], 4.0f }
     }
 };
-/* The lap lines from the fourth on are 18 below the one before. */
-DigitPosition g_recDigitPanelPositions[2][10] = {
+/* Where the panels stand: in the other modes, and in time attack. The lap
+ * lines from the fourth on are 18 below the one before. */
+RecPanelPositions g_recDigitPanelPositions[2] = {
     {
         { 32.0f, 116.0f },
-        { 32.0f, 163.0f },
-        { 32.0f, 190.0f },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[0][2].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[0][3].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[0][4].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[0][5].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[0][6].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[0][7].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[0][8].y }
+        {
+            { 32.0f, 163.0f },
+            { 32.0f, 190.0f },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[0].laps[1].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[0].laps[2].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[0].laps[3].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[0].laps[4].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[0].laps[5].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[0].laps[6].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[0].laps[7].y }
+        }
     },
     {
         { 30.0f, 60.0f },
-        { 32.0f, 124.0f },
-        { 32.0f, 151.0f },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[1][2].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[1][3].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[1][4].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[1][5].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[1][6].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[1][7].y },
-        { 32.0f, 18.0f + g_recDigitPanelPositions[1][8].y }
+        {
+            { 32.0f, 124.0f },
+            { 32.0f, 151.0f },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[1].laps[1].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[1].laps[2].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[1].laps[3].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[1].laps[4].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[1].laps[5].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[1].laps[6].y },
+            { 32.0f, 18.0f + g_recDigitPanelPositions[1].laps[7].y }
+        }
     }
 };
 const DigitPosition g_raceDigitPositions[2][4] = {
@@ -89,7 +96,7 @@ const DigitPosition g_raceDigitPositions[2][4] = {
 };
 }
 
-DigitPanel::DigitPanel(int layer_) : layer(layer_),state(-1),variant(0),
+DigitPanel::DigitPanel(int layer_) : layer(layer_),state(STATE_WAIT),variant(0),
     slide(new clFloatCounter(0.0f)),reveal(new clIntCounter) {
     offset=220.0f; scale=1.0f;
     number=0.0f; position.x=0.0f; position.y=0.0f;
@@ -100,7 +107,7 @@ DigitPanel::DigitPanel(int layer_) : layer(layer_),state(-1),variant(0),
         for(int i=0;i<10;i++) tweens[i].Set(220.0f,1.0f,7);
         reveal->Set(0,10,20);
     } else {
-        state=4; offset=0.0f;
+        state=STATE_SHOWN; offset=0.0f;
         slide->Set(0.0f,0.0f,1);
         for(int i=0;i<10;i++) tweens[i].Set(0.0f,0.0f,1);
         reveal->Set(0,10,20);
@@ -119,35 +126,35 @@ DigitPanel::DigitPanel(int layer_) : layer(layer_),state(-1),variant(0),
 
 void DigitPanel::Update() {
     switch(state) {
-    case -1:
-        if(g_countdownPhase<4) state=0;
+    case STATE_WAIT:
+        if(g_countdownPhase<4) state=STATE_SLIDE_IN;
         return;
-    case 0:
+    case STATE_SLIDE_IN:
         offset=slide->Value(); slide->Step(); reveal->Step();
         for(int i=0;i<reveal->Value();i++) tweens[i].Step();
-        if(tweens[9].Done()) { state=1; offset=0.0f; }
+        if(tweens[9].Done()) { state=STATE_READY; offset=0.0f; }
         break;
-    case 1:
+    case STATE_READY:
         if(g_countdownPhase<=2) {
-            state=2; slide->Set(1.0f,1.2f,4);
+            state=STATE_POP_GROW; slide->Set(1.0f,1.2f,4);
         }
         break;
-    case 2:
+    case STATE_POP_GROW:
         scale=slide->Value(); slide->Step();
         if(slide->Done()) {
-            state=3; slide->Set(1.2f,1.0f,4); scale=1.2f;
+            state=STATE_POP_SHRINK; slide->Set(1.2f,1.0f,4); scale=1.2f;
         }
         break;
-    case 3:
+    case STATE_POP_SHRINK:
         scale=slide->Value(); slide->Step();
-        if(slide->Done()) { state=4; scale=1.0f; }
+        if(slide->Done()) { state=STATE_SHOWN; scale=1.0f; }
         break;
-    case 4: break;
-    case 5:
+    case STATE_SHOWN: break;
+    case STATE_SLIDE_OUT:
         offset=slide->Value(); slide->Step(); reveal->Step();
         for(int i=9;i>=reveal->Value();i--) tweens[i].Step();
         if(tweens[0].Done()) {
-            state=6; offset=220.0f;
+            state=STATE_HIDDEN; offset=220.0f;
             for(int i=0;i<4;i++) {
                 SpriteHandle_SetActiveFlag(sprites[i],0);
                 SpriteHandle_RecomputeCull(sprites[i]);
@@ -183,7 +190,16 @@ void DigitPanel::Update() {
     }
 }
 
-clRecDisp::clRecDisp(int mode_, int layer_) : layer(layer_),state(-1),mode(mode_),
+static inline float PositionX(const DigitPosition &src) { return src.x; }
+static inline float PositionY(const DigitPosition &src) { return src.y; }
+static inline void CopyPosition(DigitPanel *dst, const DigitPosition &src) {
+    float x=PositionX(src);
+    float y=PositionY(src);
+    dst->position.x=x;
+    dst->position.y=y;
+}
+
+clRecDisp::clRecDisp(int mode_, int layer_) : layer(layer_),state(STATE_WAIT),mode(mode_),
     offset(220.0f),scale(1.0f),slide(new clFloatCounter(0.0f)),lastLap(0),list(5),main(0) {
     PreloadResource(0xB53); PreloadResource(0xBD3);
     if(g_gameMode==GAMEMODE_TA) { PreloadResource(0xBE5); PreloadResource(0xBF1); }
@@ -214,10 +230,10 @@ clRecDisp::clRecDisp(int mode_, int layer_) : layer(layer_),state(-1),mode(mode_
     int variant=0;
     if(g_gameMode==GAMEMODE_TA) variant++;
     main.reset(new DigitPanel(layer));
-    SetDigitPanelPosition(main.get(),g_recDigitPanelPositions[variant][0]);
+    CopyPosition(main.get(), g_recDigitPanelPositions[variant].total);
     main->variant=1;
     others[0].reset(new DigitPanel(layer));
-    SetDigitPanelPosition(others[0].get(),g_recDigitPanelPositions[variant][1]);
+    CopyPosition(others[0].get(), g_recDigitPanelPositions[variant].laps[0]);
     slide->Set(220.0f,0.0f,7);
 }
 
@@ -228,14 +244,6 @@ clRecDisp::~clRecDisp() {
 
 extern "C" clRecDisp *clRecDisp_Create(int mode, int layer) { return new clRecDisp(mode, layer); }
 
-static inline float PositionX(const DigitPosition &src) { return src.x; }
-static inline float PositionY(const DigitPosition &src) { return src.y; }
-static inline void CopyPosition(DigitPanel *dst, const DigitPosition &src) {
-    float x=PositionX(src);
-    float y=PositionY(src);
-    dst->position.x=x;
-    dst->position.y=y;
-}
 void clRecDisp::SetLapTime(int lap,float input) {
     float value=input;
     if(lap>=g_totalLaps) return;
@@ -250,14 +258,14 @@ void clRecDisp::SetLapTime(int lap,float input) {
             others[lap].reset(new DigitPanel(layer));
             int variant=0;
             if(g_gameMode==GAMEMODE_TA) variant++;
-            CopyPosition(others[lap].get(), g_recDigitPanelPositions[variant][lap+1]);
+            CopyPosition(others[lap].get(), g_recDigitPanelPositions[variant].laps[lap]);
         }
     }
 }
 
 static inline void BeginHidePanel(DigitPanel &panel) {
-    if(panel.state<5) {
-        panel.state=5;
+    if(panel.state<DigitPanel::STATE_SLIDE_OUT) {
+        panel.state=DigitPanel::STATE_SLIDE_OUT;
         panel.slide->Set(0.0f,220.0f,7);
         for(int i=0;i<10;i++) panel.tweens[i].Set(0.0f,220.0f,7);
         panel.reveal->Set(10,0,20);
@@ -277,39 +285,39 @@ static inline void ShowHudSprites(clRecDisp &hud, int variant) {
 void clRecDisp::Update() {
     int cullIndex;
     switch(state) {
-    case -1: if(g_countdownPhase<4) state=0; return;
-    case 0:
+    case STATE_WAIT: if(g_countdownPhase<4) state=STATE_SLIDE_IN; return;
+    case STATE_SLIDE_IN:
         offset=slide->Value(); slide->Step();
-        if(slide->Done()) { state=1; offset=0.0f; }
+        if(slide->Done()) { state=STATE_READY; offset=0.0f; }
         break;
-    case 1:
-        if(g_countdownPhase<=2) { state=2; slide->Set(1.0f,1.2f,4); }
+    case STATE_READY:
+        if(g_countdownPhase<=2) { state=STATE_POP_GROW; slide->Set(1.0f,1.2f,4); }
         break;
-    case 2:
+    case STATE_POP_GROW:
         scale=slide->Value(); slide->Step();
         if(slide->Done()) {
-            state=3; slide->Set(1.2f,1.0f,4); scale=1.2f;
+            state=STATE_POP_SHRINK; slide->Set(1.2f,1.0f,4); scale=1.2f;
         }
         break;
-    case 3:
+    case STATE_POP_SHRINK:
         scale=slide->Value(); slide->Step();
-        if(slide->Done()) { state=4; scale=1.0f; }
+        if(slide->Done()) { state=STATE_SHOWN; scale=1.0f; }
         break;
-    case 4: break;
-    case 5:
+    case STATE_SHOWN: break;
+    case STATE_SLIDE_OUT:
         offset=slide->Value(); slide->Step();
         if(slide->Done()) {
-            state=6; offset=220.0f;
+            state=STATE_HIDDEN; offset=220.0f;
             for(int i=0;i<4;i++) { SpriteHandle_SetActiveFlag(sprites[i],0); SpriteHandle_RecomputeCull(sprites[i]); }
         }
         break;
-    case 6: break;
+    case STATE_HIDDEN: break;
     default: return;
     }
     if(id>0) {
         id--;
         if(id<=0) {
-            id=0; state=5;
+            id=0; state=STATE_SLIDE_OUT;
             slide->Set(0.0f,220.0f,7);
             if(main.get()) BeginHidePanel(*main.get());
             for(int i=0;i<5;i++) if(others[i].get()) BeginHidePanel(*others[i].get());
@@ -317,7 +325,7 @@ void clRecDisp::Update() {
     }
     int variant=0;
     if(g_gameMode==GAMEMODE_TA) variant=1;
-    if(state!=4) ShowHudSprites(*this,variant);
+    if(state!=STATE_SHOWN) ShowHudSprites(*this,variant);
     for(cullIndex=0;cullIndex<4;cullIndex++) SpriteHandle_RecomputeCull(sprites[cullIndex]);
     std::list<float>::iterator end=list.end();
     std::list<float>::iterator node=list.begin();
@@ -341,8 +349,8 @@ void clRecDisp::Update() {
     }
 }
 
-void clRecDisp::Draw() { if (state == 6) return; }
-void clRecDisp::Start(int delay) { if (state < 5) id = delay + 1; }
+void clRecDisp::Draw() { if (state == STATE_HIDDEN) return; }
+void clRecDisp::Start(int delay) { if (state < STATE_SLIDE_OUT) id = delay + 1; }
 
 /* The unit setting ends here: the std::list<float> members, instantiated at
  * the end of the file, are compiled at the default level (init() shows it). */

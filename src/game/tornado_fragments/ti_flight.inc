@@ -6,19 +6,18 @@ extern void SoundMgr_PlaySE_Positional();
 #define SoundMgr_PlaySE_WithChannel SoundMgr_PlaySE_WithChannel_ByAddress
 #endif
 extern void SoundMgr_PlaySE_WithChannel();
-extern void SoundMgr_StopSE_OrSpecial();
-extern void SpriteSlot_InitNonLoop();
-extern void SpriteSlot_SetJointVisibilityByName();
+extern void SoundMgr_StopSE_OrSpecial(unsigned int id, int ch);
+extern void SpriteSlot_InitNonLoop(struct SpriteSlot *self, unsigned char modelIndex);
+extern void SpriteSlot_SetJointVisibilityByName(struct SpriteSlot *self, const char *name, int flag, signed char hide);
 extern void SpriteSlot_SetPositionFromVec();
 extern void SpriteSlot_SetRotationQuatFromVec();
 extern void SpriteSlot_SetScaleXYZ(void *slot, float x, float y, float z);
 #include "game/SpriteSlot.h"
 extern double sin(double);
 
-extern void ItemObject_NullTick(void);
+extern void ItemObject_NullTick(struct ItemObject *self);
 
 /* Thrown tornado. Three funnel sprites follow its flight, spin and fade. */
-#pragma exceptions on
 void Tornado_FlightTick(ItemObject *self)
 {
     Vec sePos;
@@ -171,4 +170,3 @@ void Tornado_FlightTick(ItemObject *self)
         sub->common.timers[3] = sub->common.timers[3] - 1;
     }
 }
-#pragma exceptions reset

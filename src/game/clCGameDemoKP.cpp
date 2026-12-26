@@ -10,6 +10,9 @@
  * the end of the pool as in the target. */
 #define DEMO_SCENE_INLINE_DTOR
 #include "game/miyazakishare/DListUtil.h"
+#include "game/DrawManagerFrame.h"
+#include "game/DemoKartScene.h"
+#include "game/MtxTranslationInline.h"
 #include "game/types/DemoVfx.h"
 #include "game/GameIds.h"
 #include "game/clsound/ClSound.h"
@@ -59,26 +62,6 @@ static inline void DemoJObjSetupMatrix(HSD_JObj *jobj) {
     }
 }
 
-static inline float (*DemoJObjGetMtxPtr(HSD_JObj *jobj))[4] {
-    if (!jobj) {
-        __assert("jobj.h", 0x47C, "jobj");
-    }
-    DemoJObjSetupMatrix(jobj);
-    return jobj->mtx;
-}
-
-static inline void DemoJObjSetTranslate(HSD_JObj *jobj, const Vec *t) {
-    if (!jobj) {
-        __assert("jobj.h", 0x3A9, "jobj");
-    }
-    jobj->translate.x = t->x;
-    jobj->translate.y = t->y;
-    jobj->translate.z = t->z;
-    if (!(jobj->flags & JOBJ_MTX_INDEPEND_SRT)) {
-        DemoJObjSetMtxDirty(jobj);
-    }
-}
-
 clCGameDemoKP::clCGameDemoKP() {
     first = 1;
     time = 0.0f;
@@ -101,12 +84,7 @@ clCGameDemoKP::clCGameDemoKP() {
     }
     boneFrame = 0.0f;
     boneSpeed = 0.0f;
-    SetResourceLoadingFlag(0);
-    DrawManager_GetOrCreate();
-    DMAChannelManager_Init();
-    SoundChannels_ClearAll();
-    ItemObjectManager_Init();
-    CourseObjectManager_Init();
+    DemoScene_InitManagers();
     scene = new clACamera(g_demoKPDatName, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
     normal = new clNormal3D(g_demoKPDatName, 0);
@@ -158,14 +136,7 @@ clCGameDemoKP::~clCGameDemoKP() {
     delete tornado;
     delete driver;
     delete vfx;
-    ItemObjectManager_Reset();
-    VfxSlotMgr_Shutdown();
-    ClRomTable_PurgeAll();
-    SceneDrawList_Reset();
-    delete g_drawManager;
-    g_drawManager = 0;
-    SetResourceLoadingFlag(0);
-    clRom_PurgeAll();
+    DemoScene_ReleaseManagers();
 }
 
 int clCGameDemoKP::Update() {
@@ -182,14 +153,7 @@ int clCGameDemoKP::Update() {
     }
     normal->SetAnimFrame(time);
     clNormal3D_Exec(normal);
-    {
-        clACamera *s = scene;
-        float t = time;
-        if (!(s->frame < 0.0f) && !(t < 0.0f)) {
-            s->restart = 1;
-            s->frame = t;
-        }
-    }
+    DemoScene_SeekCamera(scene, time);
     scene->Tick(-1.0f);
     extra->SetAnimFrame(time);
     clNormal3D_Exec(extra);
@@ -223,14 +187,12 @@ int clCGameDemoKP::Update() {
         if (time > 80.0f) {
             HSD_JObjSetFlagsAll(effectJoints[2], JOBJ_HIDDEN);
         } else {
-            float (*m)[4] = DemoJObjGetMtxPtr(joint);
+            float (*m)[4] = HSD_JObjGetMtxPtr(joint);
             Vec pos;
-            pos.x = m[0][3];
-            pos.y = m[1][3];
-            pos.z = m[2][3];
+            Mtx_GetTranslation(&pos, m);
             pos.y += -265.0f;
             pos.z += -28.0f;
-            DemoJObjSetTranslate(effectJoints[2], &pos);
+            HSD_JObjSetTranslate(effectJoints[2], &pos);
             if (time >= 70.0f) {
                 float k = Saturate_Double((time - 70.0f) / 10.0f, 0.0f, 1.0f);
                 HSD_JObjSetScaleX(effectJoints[2], 0.8f * k + 1.0f);
@@ -261,16 +223,12 @@ int clCGameDemoKP::Update() {
     HSD_JObjSetRotationY(bones[3], boneFrame);
     HSD_JObjSetRotationY(bones[4], boneSpeed);
     Vec prev;
-    prev.x = matrix[0][3];
-    prev.y = matrix[1][3];
-    prev.z = matrix[2][3];
+    Mtx_GetTranslation(&prev, matrix);
     float angle = 0.0f;
     PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
-    PSMTXConcat(DemoJObjGetMtxPtr(anchor), matrix, matrix);
+    PSMTXConcat(HSD_JObjGetMtxPtr(anchor), matrix, matrix);
     Vec cur;
-    cur.x = matrix[0][3];
-    cur.y = matrix[1][3];
-    cur.z = matrix[2][3];
+    Mtx_GetTranslation(&cur, matrix);
     Vec d;
     Vec3_Subtract(&cur, &prev, &d);
     float dist = Vec3_Magnitude(&d);
@@ -303,19 +261,15 @@ int clCGameDemoKP::Update() {
 void clCGameDemoKP::Draw()
 {
     if (scene->Ready() == 1) {
-        clDrawMan_Buckets_Reset(GetDrawMan());
-        TransparentDraw_SortAndDispatch();
-        scene->DebugFlush();
-        SceneFog_Apply();
+        DemoScene_BeginDraw(&scene);
         Object_RenderJObjTree(normal, 7);
         Object_RenderJObjTree(extra, 7);
-        KartDriver_RenderTimed(driver, 0, 1);
+        KartDriver_RenderTimed(driver, KART_RENDER_ALL, 1);
         ItemObjectManager_Render();
         DrawEffect_TickAndCull();
         Object_RenderJObjTree(effect, 7);
         vfx->Draw();
-        clDrawMan_EndFrame_NoOp(GetDrawMan());
-        clDrawMan_Buckets_Dispatch(GetDrawMan());
+        DrawManager_FlushFrame();
         unsigned char alpha = 0;
         float frame = time;
         if (frame < 30.0f) alpha = (255.0f - 255.0f * DemoClamp(frame / 30.0f, 0.0f, 1.0f));

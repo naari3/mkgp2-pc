@@ -1,5 +1,6 @@
 /* Homing child, flight and held tornado states. */
 #include "src/game/tornado_fragments/ti_shared.h"
+#include "game/ItemMotionInline.h"
 #include "game/types/HSD_JObj.h"
 #include "game/Item.h"
 #include "game/MathLib.h"
@@ -27,7 +28,7 @@ typedef union TornadoFlightWork {
 
 #define TORNADO_WORK(item) ((TornadoFlightWork *)(void *)&(item)->common)
 
-extern ItemObject *ItemObject_AllocFromPool();
+#include "game/ItemObjectManager.h"
 
 /* HoldTick addresses the five joint names relative to the start of this pool. */
 #include "game/speed_curves.h"
@@ -38,18 +39,18 @@ static const char tornadoHeldJoint2[] = "tornado_item_trunado_item2_joint";
 static const char tornadoHeldJoint3[] = "tornado_item_tornado_item3_joint";
 
 #include "src/game/tornado_fragments/ti_homing_child.inc"
+#include "game/ItemStateInline.h"
 
-#pragma exceptions on
 static void TornadoFlight_TetherToKart(ItemObject *self, TornadoFlightWork *sub)
 {
     switch (self->step) {
-    case 0:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+    case ITEM_STEP_SETUP:
+        Item_Stop(self);
         sub->common.u14.tether = 0.0f;
         sub->scaleStep = self->scale;
         self->step = self->step + 1;
         /* fall through */
-    case 1:
+    case ITEM_STEP_RUN:
         if (Item_AdvanceTetherToJoint13(sub->scaleStep, 0.0f, 0.0f, self, &sub->common.u14.tether) != 0) {
             self->sprite.alpha = 0.0f;
             sub->common.timers[0] = 0x78;
@@ -58,8 +59,7 @@ static void TornadoFlight_TetherToKart(ItemObject *self, TornadoFlightWork *sub)
         break;
     case 2:
         if (sub->common.timers[0] == 0) {
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_SetState(self, ITEM_STATE_DONE);
         }
         break;
     }
@@ -68,11 +68,11 @@ static void TornadoFlight_TetherToKart(ItemObject *self, TornadoFlightWork *sub)
 static void TornadoFlight_Shrink(ItemObject *self, TornadoFlightWork *sub)
 {
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         sub->scaleStep = 0.2f;
         self->step = self->step + 1;
         /* fall through */
-    case 1:
+    case ITEM_STEP_RUN:
         self->sprite.alpha = self->sprite.alpha - 0.05f;
         if (self->sprite.alpha < 0.0f) {
             self->sprite.alpha = 0.0f;
@@ -91,8 +91,7 @@ static void TornadoFlight_Shrink(ItemObject *self, TornadoFlightWork *sub)
         break;
     case 2:
         if (sub->common.timers[0] == 0) {
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_SetState(self, ITEM_STATE_DONE);
         }
         break;
     }

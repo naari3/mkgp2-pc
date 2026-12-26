@@ -6,6 +6,7 @@
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clWCBlossom.h"
 extern "C" {
+/* a .rodata table (symbols.txt) no source file defines yet */
 extern struct BlossomEmitter kBlossomEmitters[7];
 #include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
@@ -28,8 +29,10 @@ BlossomEmitter kEmitters[7] = {
 };
 
 extern "C" {
-extern int g_courseVariantIdx;
-extern void *AllocArray(unsigned long);
+#include "game/clGame.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 extern void Vec3_Normalize(const Vec3f *, Vec3f *);
 }
 clWCBlossom::clWCBlossom() {
@@ -70,7 +73,7 @@ clWCBlossom::~clWCBlossom() {
 }
 
 extern "C" {
-struct clCamera *GetCourseScene3D(void);
+/* SDK and C library prototypes; see the note above */
 float PSVECSquareMag(const Vec3f *);
 float Vec3_Dot(const Vec3f *, const Vec3f *);
 void PSMTXMultVec(const Mtx, const Vec3f *, Vec3f *);
@@ -169,21 +172,20 @@ typedef struct HSD_DObj HSD_DObj;
 #include "game/types/GXChannel.h"
 
 extern "C" {
-extern HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
-extern unsigned char Cull_SphereVisible(Vec3f *pos, float radius);
+#include "sysdolphin/baselib/jobj.h"
+#include "game/Cull_SphereInFrustum.h"
+/* SDK and C library prototypes; see the note above */
 extern void PSMTXScale(Mtx m, float x, float y, float z);
 struct clNormal3D;
-extern void Object_SetColorAlphaOnly(struct clNormal3D *model, float alpha, int idx);
 }
 
 void clWCBlossom::Draw() {
-    clWCBlossom *o = this;
-    GXChannel ch(Archive_GetRootJObj(o->model), HSD_JObjGetDObj(Archive_GetRootJObj(o->model)), 0x40000000, 1);
+    GXChannel ch(Archive_GetRootJObj(model), HSD_JObjGetDObj(Archive_GetRootJObj(model)), 0x40000000, 1);
     BlossomPetal *e;
     Mtx tmp;
     Mtx m;
 
-    for (e = o->particles; e < o->particles + 70; e++) {
+    for (e = particles; e < particles + 70; e++) {
         if (-1.0f != e->age && Cull_SphereVisible(&e->position, 6.0f)) {
             PSMTXScale(m, 0.6f, 0.6f, 0.6f);
             PSMTXRotRad(tmp, 'Z', e->rotation.z);
@@ -195,7 +197,7 @@ void clWCBlossom::Draw() {
             m[0][3] = e->position.x;
             m[1][3] = e->position.y;
             m[2][3] = e->position.z;
-            Object_SetColorAlphaOnly(o->model, e->alpha, 0);
+            Object_SetColorAlphaOnly(model, e->alpha, 0);
             ch.PushTransform(m);
         }
     }

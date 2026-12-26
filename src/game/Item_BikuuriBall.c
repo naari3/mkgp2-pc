@@ -1,5 +1,9 @@
 /* ---- Item_BikuuriBall.c ---- */
 #include "game/voice/RaceVoice.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemSpriteAnim.h"
+#include "game/ItemOrbitInline.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
 #include "game/types/ItemWorkCommon.h"
@@ -12,8 +16,13 @@
 #include "game/ItemTracker.h"
 
 #include "game/ItemAlias.h"
-static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
+#include "game/ItemPlaceSprite.h"
 
 
 
@@ -21,19 +30,14 @@ static void Item_BikuuriBall_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
-        sub->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &sub->anchor, &sub->timers[0], 30);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 1.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -41,18 +45,13 @@ static void Item_BikuuriBall_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        sub->u14.tether = 0.0f;
-        sub->u18.tetherScale = self->scale;
+        Item_BeginReturnToOwner(self, &sub->u14.tether, &sub->u18.tetherScale);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     if (Item_AdvanceTetherToJoint13(sub->u18.tetherScale, 0.087266445f, 0.087266445f, self, &sub->u14.tether)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -62,36 +61,22 @@ void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
     int collision;
 
     switch (self->step) {
-    case 0:
-        self->step++;
-        self->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
-            SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+        case ITEM_STEP_SETUP:
+            Item_ShowFadingIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.8797927f, 1.0f, self, 1);
-            if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
-                self->sprite.animated = 1;
-                sub->launch = 0;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(1.0f, -0.034906577f, self, 0);
-                self->step++;
-                self->subStep = 0;
+                Item_Throw(self, &sub->launch, 1.0f, -0.034906577f, 0);
                 break;
             case 2:
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Finish(self);
                 break;
             }
             break;
@@ -100,10 +85,7 @@ void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
     case 2:
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+            Item_HitOnWithShadow(self);
             sub->timers[0] = 60;
             sub->timers[1] = 0;
             self->subStep++;
@@ -115,87 +97,64 @@ void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         Item_DecayVelocityScalar(self, 1.0f);
         collision = ItemCollision_Check(self);
         switch (collision) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
                         (short)ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (collision == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (collision == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
             }
-        case 4:
-            if (collision == 4) {
-                RaceVoice_OnItemResult4(sub->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_HELD:
+            if (collision == ITEMCOLL_HELD) {
+                RaceVoice_OnItemHeld(sub->driver, ItemTracker_GetTargetKart(self));
             }
-            if (collision == 1) {
+            if (collision == ITEMCOLL_HIT) {
                 ItemHit_Dispatch(self, 0, 0, 0);
             }
-            sub->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if (collision != 4) {
-                GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 0;
+            Item_HitOffKeepTarget(self, &sub->target);
+            if (collision != ITEMCOLL_HELD) {
+                Item_Stop(self);
+                Item_React(self, ITEM_REACT_HIT_KART);
                 return;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 3;
+            Item_React(self, ITEM_REACT_TETHER);
             return;
-        case 3:
-            RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
             sub->homing = 0;
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
             sub->timers[1] = 5;
             break;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (sub->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((int)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((int)self->hitSource == 1) {
-                GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+        if ((int)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((int)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_Stop(self);
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 6;
+            Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
         if (Item_CheckWallCollision(self, 0, 0) != 0) {
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 7;
+            Item_Stop(self);
+            Item_HitOffAndReact(self, ITEM_REACT_WALL);
             return;
         }
         if (Item_AdvanceFallingDrop(self, 0.0f, &landed, 0) && landed) {
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 8;
+            Item_Stop(self);
+            Item_HitOffAndReact(self, ITEM_REACT_LANDED);
             return;
         }
         if (sub->timers[0] == 0) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 5;
+            Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
         }
         break;
     }
@@ -203,110 +162,67 @@ void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
 
 extern void Item_BikuuriBall_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
 
+/* The ball bursts: its cloud takes over the alias, place and owner, and
+ * the ball is done. */
+static inline void BikuuriBall_Burst(ItemObject *self, ItemWorkCommon *sub)
+{
+    ItemObject *o;
+
+    o = ItemObject_SpawnWithAlias(0x68, 0xFF);
+    if (o) {
+        *(unsigned char *)&o->common.aliased = sub->aliased; /* stored as a plain byte: the target reloads after it */
+        o->common.aliasKind = sub->aliasKind;
+        Vec3_Copy(&o->position, &self->position);
+        o->common.owner = sub->owner;
+        o->common.driver = sub->driver;
+    }
+    Item_Finish(self);
+}
+
 void Item_Tick_BikuuriBall(ItemObject *self)
 {
     int i;
     ItemWorkCommon *sub = (ItemWorkCommon *)self->work;
-    Vec pos;
-    Vec rot;
-    ItemObject *o;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x74);
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
-        self->hitPriority = 3;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartSpriteAnim(self, 3);
+        Item_StartActiveWithPriority(self, 3);
     case ITEM_STATE_ACTIVE:
         Item_BikuuriBall_HeldThrown(self, sub);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
-            o = ItemObject_SpawnWithAlias(0x68, 0xFF);
-            if (o) {
-                *(unsigned char *)&o->common.aliased = sub->aliased; /* stored as a plain byte: the target reloads after it */
-                o->common.aliasKind = sub->aliasKind;
-                Vec3_Copy(&o->position, &self->position);
-                o->common.owner = sub->owner;
-                o->common.driver = sub->driver;
-            }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+        case ITEM_REACT_HIT_KART:
+            BikuuriBall_Burst(self, sub);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             Item_BikuuriBall_TetherToKart(self, sub);
             break;
-        case 4:
-            o = ItemObject_SpawnWithAlias(0x68, 0xFF);
-            if (o) {
-                *(unsigned char *)&o->common.aliased = sub->aliased; /* stored as a plain byte: the target reloads after it */
-                o->common.aliasKind = sub->aliasKind;
-                Vec3_Copy(&o->position, &self->position);
-                o->common.owner = sub->owner;
-                o->common.driver = sub->driver;
-            }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+        case ITEM_REACT_ITEM_HIT:
+            BikuuriBall_Burst(self, sub);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_BikuuriBall_OrbitBack(self, sub);
             break;
-        case 7:
-            o = ItemObject_SpawnWithAlias(0x68, 0xFF);
-            if (o) {
-                *(unsigned char *)&o->common.aliased = sub->aliased; /* stored as a plain byte: the target reloads after it */
-                o->common.aliasKind = sub->aliasKind;
-                Vec3_Copy(&o->position, &self->position);
-                o->common.owner = sub->owner;
-                o->common.driver = sub->driver;
-            }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+        case ITEM_REACT_WALL:
+            BikuuriBall_Burst(self, sub);
             break;
-        case 8:
-            o = ItemObject_SpawnWithAlias(0x68, 0xFF);
-            if (o) {
-                *(unsigned char *)&o->common.aliased = sub->aliased; /* stored as a plain byte: the target reloads after it */
-                o->common.aliasKind = sub->aliasKind;
-                Vec3_Copy(&o->position, &self->position);
-                o->common.owner = sub->owner;
-                o->common.driver = sub->driver;
-            }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+        case ITEM_REACT_LANDED:
+            BikuuriBall_Burst(self, sub);
             break;
-        case 5:
-            o = ItemObject_SpawnWithAlias(0x68, 0xFF);
-            if (o) {
-                *(unsigned char *)&o->common.aliased = sub->aliased; /* stored as a plain byte: the target reloads after it */
-                o->common.aliasKind = sub->aliasKind;
-                Vec3_Copy(&o->position, &self->position);
-                o->common.owner = sub->owner;
-                o->common.driver = sub->driver;
-            }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+        case ITEM_REACT_TIMEOUT:
+            BikuuriBall_Burst(self, sub);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
+    Item_Move(self);
+    Item_PlaceSprite(self);
     for (i = 0; i < 4; i++) {
         ItemObject_TickTimer(&sub->timers[i]);
     }

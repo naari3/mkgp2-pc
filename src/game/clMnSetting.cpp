@@ -2,16 +2,17 @@
 #include "game/types/size_t.h"
 #include "game/singleton.h"
 #include "game/types/InputState.h"
-void *operator new(size_t);
-void operator delete(void *) throw();
+#include "game/types/operator_new.h"
 typedef unsigned char u8;
+#include "game/clYokome.h"
 extern "C" {
 #include "game/CupRoundTable.h"
-void JobRunner_Destroy(void);
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 void wcsncpy(void *, const void *, int);
-extern char *g_pInputState;
+#include "game/MenuInput.h"
 }
 #include "game/types/clMnSetting.h"
+#include "game/clMnSetting.h"
 #include "game/BootDispatcher.h"
 
 extern "C" { clMnSetting *g_mnSetting; }
@@ -39,9 +40,10 @@ extern const float g_handlePromptX = 89.0f;
 extern const float g_handlePromptY = 458.0f;
 extern const float g_pedalPromptX = 315.0f;
 extern const float g_pedalPromptY = 457.0f;
-extern "C" int MenuInput_GetDir(void) {
+/* The input is not read: the direction comes from the shared input state. */
+extern "C" int MenuInput_GetDir(clInputInterface *input) {
     InputState *p;
-    p = (InputState *)SINGLETON_INSTANCE(g_pInputState);
+    p = SINGLETON_INSTANCE(g_pInputState);
     return p->dir;
 }
 void clMnCardInfo::Init() {

@@ -1,7 +1,7 @@
 #include <dolphin/gx.h>
 #include <dolphin/mtx.h>
-extern double tan(double);
-extern void HSD_StateInvalidate(unsigned int);
+#include "game/types/math_fns.h"
+#include "sysdolphin/baselib/state.h"
 #define PIPE (*(volatile float *)0xCC008000)
 
 void DrawNamCamImage(void *dst, void *src, unsigned short width, unsigned short height,

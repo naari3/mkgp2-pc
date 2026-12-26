@@ -21,39 +21,37 @@
 #include "game/types/PlayerData.h"
 #include "game/types/size_t.h"
 
-void operator delete(void *) throw();
+#include "game/types/operator_new.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 
 extern "C" {
-void clTitleDisp2_Load(void);
-void clTitleDisp2_Unload(void);
 #include "game/MemoryManager_Alloc.h"
-void DebugPrintf(const char *, ...);
-extern PlayerData g_playerData;
-extern int g_characterId, g_ccClass, g_cupId;
+#include "game/Debug.h"
 class clRankLog;
-extern clRankLog *g_rankLog;
+#include "game/singleton/RankLog.h"
 /* Backup.cpp takes the four entries as unsigned char; with that prototype
  * this call would truncate g_characterId, which the target does not. */
 void TaRecord_InsertResult(unsigned short *name, int, int, int, int, float);
-unsigned char PlayerData_AllCupsCleared3rd(PlayerData *, int);
-void SetCourseParams(unsigned int, int, int, int);
+#include "game/PlayerData_AllCupsCleared3rd.h"
+#include "game/clGame.h"
+/* sysdolphin state functions: no header in include/ declares them */
 void HSD_StateInvalidate(int state);
 char *get_title_name(clRankLog *, int, unsigned char, int, int);
-char *Chara_GetName(int, int);
+/* SDK and C library prototypes; see the note above */
 void GXDrawDone();
 void PreviewModel_ClearLists();
-void *ItemRes_LookupByKey_Thunk(int);
-unsigned int Item_GetTier(unsigned int);
-unsigned int Item_GetOverlayIcon(unsigned int);
-float *ItemClass_GetColor(int);
+#include "game/ItemTables.h"
+#include "game/types/ItemClassColor.h"
+/* CourseTables.h functions; that header is not included because it declares
+ * Item_GetDisplayXform on ShowXform, and this file copies those records as
+ * ParamEntry words (below). */
+struct ItemClassColor *ItemClass_GetColor(int);
+char *Chara_GetName(int, int);
 int Cup_GetModelResource(int, int);
-int Item_GetIconSprite(int, int);
-char *Item_GetLocalizedName(int);
-char *Item_GetLocalizedVariantText(int, int);
 }
 struct clCSModel;
-extern "C" {
-}
 
 #include "game/speed_curves.h"
 
@@ -89,12 +87,8 @@ struct ParamEntry {
 };
 extern "C" ParamEntry *Item_GetDisplayXform(int);
 
-struct TitlePreview {
-    virtual ~TitlePreview();
-    virtual void Update();
-    virtual void Draw();
-};
-extern "C" TitlePreview *clTitleDisp2_Create(int layer);
+#include "game/types/HudPart.h"
+#include "game/TitleNameHudUpdate.h"
 
 /* Sprite/sound id viewer (scene 3). */
 class clCSPartsSpriteTest : public clCTaskInterface {
@@ -144,7 +138,7 @@ public:
     int character;
     int title;
     int variant;
-    TitlePreview *preview;
+    HudPart *preview;
     clCSPartsTitleTest() : clCTaskInterface(0) {
         layer = 0; cursor = 0; repeat = 0; character = CHARA_MARIO; title = 0; variant = 0; preview = 0;
         SpriteHandle_ResetAll();
@@ -263,7 +257,7 @@ public:
         int overlay;
         int icon8;
         int iconC;
-        float *params;
+        ItemClassColor *params;
         if (quit == 1) { finishState = 1; return; }
         if (InputMgr_GetPlayer(GetInputManager(), 0)->GetAccelerator() > 0.7f) {
             if (repeat < 0) repeat = 0;
@@ -362,8 +356,8 @@ public:
             Draw2D_SpriteRGBA(layer, 377.0f, 395.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon, 0);
             Draw2D_TextF1RGBA(layer, 206.0f, 319.0f, 1.0f, 1.0f, 1.0f, 1.0f, "新しいアイテムを獲得しました！！");
             if (params) {
-                char *name = Item_GetLocalizedName(item);
-                Draw2D_TextF1ScaledRGBA(layer, 224.0f, 362.0f, 0.66f, 0.66f, params[0], params[1], params[2], params[3], name);
+                const char *name = Item_GetLocalizedName(item);
+                Draw2D_TextF1ScaledRGBA(layer, 224.0f, 362.0f, 0.66f, 0.66f, params->r, params->g, params->b, params->a, name);
             }
             Draw2D_TextF0RGBA(layer, 416.0f, 362.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 0));
             Draw2D_TextF0RGBA(layer, 416.0f, 382.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 1));
@@ -482,6 +476,22 @@ public:
 
 class clCSSceneTest : public clSceneInterface {
 public:
+    /* kind: the test scene's id (the debug menu's selection), named after
+     * the panel it shows. */
+    enum Kind {
+        KIND_RESULT_GP = 0,
+        KIND_RESULT_TA = 1,       /* inserts a time record first */
+        KIND_RESULT_CHALLENGE = 2, /* value != 0: set the cup ranks instead */
+        KIND_SPRITE = 3,
+        KIND_TITLE = 4,
+        KIND_GET_ITEM = 5,
+        KIND_RANK = 6,
+        KIND_PARTS_0 = 7,         /* clCSPartsTest(0) on course value + 1 */
+        KIND_PARTS_1 = 8,
+        KIND_PARTS_2 = 9,
+        KIND_PARTS_3 = 10,
+        KIND_RESULT_TA_REPEAT = 11 /* the TA result again each time it closes */
+    };
     unsigned char active;
     unsigned int kind;
     clCTaskInterface *panel;
@@ -506,17 +516,17 @@ clCSSceneTest::clCSSceneTest(unsigned int id, unsigned int value) {
     panel = 0;
     kind = id;
     switch (kind) {
-    case 0:
+    case KIND_RESULT_GP:
         panel = new clCSResultGP(0, 0);
         break;
-    case 1:
+    case KIND_RESULT_TA:
         TaRecord_InsertResult(g_playerData.name, 0, 0, 0, g_characterId, 0.0f);
         panel = new clCSResultTA(0, 0);
         break;
-    case 2:
+    case KIND_RESULT_CHALLENGE:
         if (!value) panel = new clCSResultChallenge(0, 0, 1, 0);
         else {
-            int count = PlayerData_AllCupsCleared3rd(&g_playerData, g_ccClass) == 1 ? 10 : 5;
+            int count = PlayerData_AllCupsCleared3rd(&g_playerData, g_ccClass) == 1 ? (int)CUPRANK_URA_CLEARED : (int)CUPRANK_CLEARED;
             for (int i = 0; i < 3; i++) {
                 for (int j = 0; j < 8; j++) {
                     if ((unsigned int)j < value) g_playerData.cupRank[i][j] = count;
@@ -525,18 +535,18 @@ clCSSceneTest::clCSSceneTest(unsigned int id, unsigned int value) {
             }
         }
         break;
-    case 3: panel = new clCSPartsSpriteTest; break;
-    case 4: panel = new clCSPartsTitleTest; break;
-    case 5: panel = new clCSPartsGetItemTest; break;
-    case 6: panel = new clCSPartsRankTest; break;
-    case 7:
+    case KIND_SPRITE: panel = new clCSPartsSpriteTest; break;
+    case KIND_TITLE: panel = new clCSPartsTitleTest; break;
+    case KIND_GET_ITEM: panel = new clCSPartsGetItemTest; break;
+    case KIND_RANK: panel = new clCSPartsRankTest; break;
+    case KIND_PARTS_0:
         SetCourseParams(value + 1, 0, 0, 0);
         panel = new clCSPartsTest(0);
         break;
-    case 8: panel = new clCSPartsTest(1); break;
-    case 9: panel = new clCSPartsTest(2); break;
-    case 10: panel = new clCSPartsTest(3); break;
-    case 11: panel = new clCSResultTA(0, 0); break;
+    case KIND_PARTS_1: panel = new clCSPartsTest(1); break;
+    case KIND_PARTS_2: panel = new clCSPartsTest(2); break;
+    case KIND_PARTS_3: panel = new clCSPartsTest(3); break;
+    case KIND_RESULT_TA_REPEAT: panel = new clCSResultTA(0, 0); break;
     default:
         done = 1;
         return;
@@ -553,7 +563,7 @@ clCSSceneTest::~clCSSceneTest() {
 void clCSSceneTest::Update() {
     if (done != 0) return;
     if (active == 0) active = 1;
-    if (kind == 11) {
+    if (kind == KIND_RESULT_TA_REPEAT) {
         if (panel == 0) panel = new clCSResultTA(0, 0);
         if (panel == 0) return;
         if (panel->finishState >= 2) {
@@ -580,7 +590,7 @@ void clCSSceneTest::Draw() {
     if (done != 0) return;
     if (active == 0) return;
     switch (kind) {
-    case 0:
+    case KIND_RESULT_GP:
         if (panel->CanDraw()) {
             panel->Draw();
             SpriteHandle_DrawSingleLayer(0);
@@ -588,14 +598,14 @@ void clCSSceneTest::Draw() {
             SpriteHandle_DrawSingleLayer(1);
         }
         break;
-    case 2:
+    case KIND_RESULT_CHALLENGE:
         if (panel->CanDraw()) {
             panel->Draw();
             SpriteHandle_DrawSingleLayer(0);
             SpriteHandle_DrawSingleLayer(1);
         }
         break;
-    case 5:
+    case KIND_GET_ITEM:
         if (panel->CanDraw()) {
             panel->Draw();
             SpriteHandle_DrawSingleLayer(0);
@@ -603,7 +613,7 @@ void clCSSceneTest::Draw() {
             SpriteHandle_DrawSingleLayer(1);
         }
         break;
-    case 11:
+    case KIND_RESULT_TA_REPEAT:
         if (panel != 0 && panel->CanDraw()) {
             panel->Draw();
         }

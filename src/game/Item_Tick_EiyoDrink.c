@@ -1,4 +1,5 @@
 #include "game/types/ItemObject.h"
+#include "game/ItemSpriteInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/MathLib.h"
 #include "game/types/ItemWorkCommon.h"
@@ -10,16 +11,15 @@
 typedef float Mtx44[4][4];
 
 #include "game/Mtx_TransposeToMtx44.h"
-extern void Effect_BindRes25_Init(struct DrawEffect *);
+extern void Effect_BindRes25_Init(struct DrawEffect *); /* with DrawEffectCoinFx.h in place of this copy the unit does not build the same */
 #include "game/DrawEffectSpawn.h"
-static inline void Mtx44_TransformVec3_ByValue(Vec *out, float (*m)[4], Vec v) { Mtx44_TransformVec3(out, m, &v); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
+#include "game/byvalue/Mtx44_TransformVec3.h"
 #ifdef __MWERKS__
-extern void Effect_BuildYawPitchScaleMtx_48(DrawEffect *e, Vec pos, float scale, float yaw);
+extern void Effect_BuildYawPitchScaleMtx_48(DrawEffect *effect, Vec pos, float scale, float yaw); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void Effect_BuildYawPitchScaleMtx_48(DrawEffect *, Vec *, float, float);
-static inline void Effect_BuildYawPitchScaleMtx_48_ByValue(unsigned char *e, Vec pos, float scale, float yaw) { Effect_BuildYawPitchScaleMtx_48(e, &pos, scale, yaw); }
+static inline void Effect_BuildYawPitchScaleMtx_48_ByValue(unsigned char *effect, Vec pos, float scale, float yaw) { Effect_BuildYawPitchScaleMtx_48(effect, &pos, scale, yaw); }
 #define Effect_BuildYawPitchScaleMtx_48 Effect_BuildYawPitchScaleMtx_48_ByValue
 #endif
 /* The unit's initialised small data (.sdata 0x806CF428..0x806CF440). */
@@ -47,11 +47,7 @@ void Item_Tick_EiyoDrink(ItemObject *self)
         break;
     }
     GabyouItem_BuildLocalTransformFromHandJoint(g_eiyoDrinkHandHeight, g_eiyoDrinkHandYaw, g_eiyoDrinkHandScale, self, 1);
-    if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, w->driver);
     if (w->fx) {
         GetSpawnPosition(&pos, 0.0f, g_eiyoDrinkFxHeight, 0.0f);
         Mtx_TransposeToMtx44(m, self->sprite.matrix);

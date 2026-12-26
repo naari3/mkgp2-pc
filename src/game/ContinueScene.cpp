@@ -41,7 +41,7 @@ const char *g_continueCreditFormats[2] = { "コインをあと%d枚", "あと%d0
 }
 
 extern "C" {
-extern const int g_countdownFrames;
+#include "game/clMnSetting.h"
 extern const int g_continueTimerStart = g_countdownFrames;
 }
 
@@ -50,7 +50,7 @@ CoinCounter::CoinCounter(int s) : slot(s), timer(0), done(1), window(0) {
     InputState *in;
     window = new FlowPanel;
     window->showBg = 1;
-    in = GetInput();
+    in = MenuInput_Get();
     in->enabled = 1;
     in->held = 0;
     in->edge = 0;
@@ -80,7 +80,7 @@ void CoinCounter::Draw() {
     char buf[0x80];
     int idx;
     int credits = CreditMgr_GetCreditCount(slot);
-    window->Update(GetInput()->held == 1);
+    window->Update(MenuInput_Get()->held == 1);
     if (done != 1) {
         idx = g_backupData.coin ? 1 : 0;
         if (isJapanese() == 0) {
@@ -109,14 +109,14 @@ void CoinCounter::Update() {
 clRsContinueTask::clRsContinueTask(int id)
     : clMnCardT0Interface(id), retries(0), coins(CreditMgr_GetCoinCount(0, -1)), noCredit(0), started(0),
       counter(0), detail(0), prompt(new SpritePairOwner(0x74, 0x4A, 0x1874, 0x1875, 3)) {
-    state = 0;
+    state = STATE_INIT;
     timer = g_continueTimerStart + 1;
     detail = new ChoicePanel(0, 0, 7);
     fader->Set(0, 0x1E, 0x1E);
-    state = 1;
+    state = STATE_FADE_IN;
     CreditMgr_SetActiveSlot(1);
     counter = new CoinCounter(1);
-    clTimerDisp_SetTime(ItemMsg_Get(), (float)timer / 60.0f);
+    TimerDisp_GetOrCreate()->SetTime((float)timer / 60.0f);
     prompt.p->SetFrontPos(346.0f, 454.0f);
     prompt.p->SetFrontHandlePos(400.0f, 450.0f);
     prompt.p->SetBackPos(193.0f, 450.0f);
@@ -146,7 +146,7 @@ void clRsContinueTask::Select() {
     bool active;
     int mode;
     int c;
-    in = GetInput();
+    in = MenuInput_Get();
     mode = detail->Choice();
     active = mode != 0;
 
@@ -165,12 +165,12 @@ void clRsContinueTask::Select() {
     if (timer > 0) {
         timer--;
     }
-    clTimerDisp_SetTime(ItemMsg_Get(), (float)timer / 60.0f);
+    TimerDisp_GetOrCreate()->SetTime((float)timer / 60.0f);
     UiSE_CountdownTick(timer);
     if (noCred && noCredit != noCred && !started && cursor > 0) {
         fader->Set(0, 0xF, 0xF);
         started = 1;
-        state = 3;
+        state = STATE_CANCEL;
     }
     if (in->held == 1) {
         if (cursor == 0) {
@@ -180,7 +180,7 @@ void clRsContinueTask::Select() {
                 }
             } else if (!noCred) {
                 g_continueChosen = 0;
-                state = 5;
+                state = STATE_COIN_COUNT;
                 counter->Show();
                 if (!active) {
                     if (retries < 1) {
@@ -192,9 +192,9 @@ void clRsContinueTask::Select() {
             }
         } else {
             g_continueChosen = 0;
-            state = 7;
+            state = STATE_CLOSE;
             {
-                clRankLog *log = GetRankLog();
+                clRankLog *log = RankLog_Get();
                 if (log) {
                     TitleStats_ResetRaceStagingState(log);
                 }
@@ -205,13 +205,13 @@ void clRsContinueTask::Select() {
         g_continueChosen = 0;
         if (cursor == 0) {
             fader->Set(0, 0xF, 0xF);
-            state = 4;
+            state = STATE_CONFIRM;
         } else {
-            state = 7;
+            state = STATE_CLOSE;
             ChoicePanel_Close(detail);
         }
         {
-            clRankLog *log = GetRankLog();
+            clRankLog *log = RankLog_Get();
             if (log) {
                 TitleStats_ResetRaceStagingState(log);
             }
@@ -249,9 +249,9 @@ confirmed:
             g_continueAsBattleGuest = 1;
         }
     }
-    state = 7;
+    state = STATE_CLOSE;
     {
-        clRankLog *log = GetRankLog();
+        clRankLog *log = RankLog_Get();
         if (log) {
             RankLog_OnRoundComplete(log);
             TitleStats_ResetRaceStagingState(log);
@@ -265,7 +265,7 @@ void clRsContinueTask::Cancel() {
     fader->Step();
     if (fader->Done()) {
         cursor = 0;
-        state = 2;
+        state = STATE_SELECT;
     }
 }
 
@@ -275,48 +275,48 @@ void clRsContinueTask::Confirm() {
     fader->Step();
     if (fader->Done()) {
         cursor = 1;
-        state = 7;
+        state = STATE_CLOSE;
     }
     ItemDisplay_GetOrCreate()->Hide();
 }
 
 void clRsContinueTask::Update() {
-    InputState *in = GetInput();
+    InputState *in = MenuInput_Get();
     if (in->held == 1) {
-        clButtonLamp *mode = PcbLink_GetInstance();
+        clButtonLamp *mode = clButtonLamp_GetInstance();
         mode->mode[0] = 4;
     } else {
-        clButtonLamp *mode = PcbLink_GetInstance();
+        clButtonLamp *mode = clButtonLamp_GetInstance();
         mode->mode[0] = 1;
     }
     switch (this->state) {
     case -1: break;
-    case 0: break;
-    case 1:
+    case STATE_INIT: break;
+    case STATE_FADE_IN:
         this->fader->Step();
         if (this->fader->Done()) {
             int coins = CreditMgr_GetCoinCount(0, -1);
             if (this->coins != coins) this->timer = g_continueTimerStart + 1;
             this->coins = coins;
             this->noCredit = IsNoCredit();
-            this->state = 2;
+            this->state = STATE_SELECT;
             this->prompt.p->FadeIn();
         }
         break;
-    case 2: Select(); break;
-    case 3: Cancel(); break;
-    case 4: Confirm(); break;
-    case 5:
-        if (this->counter->done == 1) this->state = 2;
+    case STATE_SELECT: Select(); break;
+    case STATE_CANCEL: Cancel(); break;
+    case STATE_CONFIRM: Confirm(); break;
+    case STATE_COIN_COUNT:
+        if (this->counter->done == 1) this->state = STATE_SELECT;
         break;
-    case 7:
-        ItemMsg_Get()->Reset();
+    case STATE_CLOSE:
+        TimerDisp_GetOrCreate()->Reset();
         this->prompt.p->FadeOut();
         ChoicePanel_Close(this->detail);
-        this->state = 8;
+        this->state = STATE_FINISH;
         ItemDisplay_GetOrCreate()->Hide();
         break;
-    case 8:
+    case STATE_FINISH:
         if (this->list->Count() <= 0) {
             if (detail->Closed() == 1) {
                 this->finishState = 1;
@@ -328,9 +328,9 @@ void clRsContinueTask::Update() {
     this->list->Update();
     SpritePairOwner_Tick(this->prompt.p);
     if (this->detail) {
-        if (this->state == 5) ChoicePanel_Update(this->detail, 0, 0);
+        if (this->state == STATE_COIN_COUNT) ChoicePanel_Update(this->detail, 0, 0);
         else {
-            InputState *in = GetInput();
+            InputState *in = MenuInput_Get();
             ChoicePanel_Update(this->detail, in->dir, 0);
         }
     }
@@ -359,27 +359,26 @@ struct clRsContinue00 : clSceneInterface {
 
 struct ItemDisplay;
 class clRankLog;
+#include "game/BattleContinueScene.h"
 extern "C" {
-extern clRankLog *g_rankLog;
-extern unsigned char g_continueChosen;
+#include "game/clFlow.h"
 
 
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 void HSD_StateInvalidate(unsigned int);
 
-void CardSession_AbortForService();
 #include "game/CardSession.h"
+#include "game/singleton/RankLog.h"
+#include "game/MenuInputEnable.h"
+/* clGame.c defines it with an int argument, which the call below leaves in r3 (reg_args.h); clGame.h does not declare it */
 void PcbRole_PromoteToClientConfirmed(REG_ARGS1(int arg));
-void PCBComm_PromoteToClientConfirmed();
-clMnTaskInterface *clRsContinueTaskBT_Create(int);
+#include "game/PCBCheck.h"
 }
 
 clRsContinue00::clRsContinue00() : list(new clMnTaskManager), result(0), missing(0)
 {
     ItemDisplay_GetOrCreate()->Start(0x1ADC);
-    InputState *in = GetInput();
-    in->enabled = 1;
-    in->held = 0;
-    in->edge = 0;
+    MenuInput_SetEnabled(1);
     CardSession_AbortForService();
     CardSession_Start(0);
     if (g_gameMode == GAMEMODE_VS) {
@@ -399,7 +398,7 @@ clRsContinue00::~clRsContinue00() {
     ItemDisplay_GetOrCreate()->Hide();
 }
 
-extern "C" clRsContinue00 *clRsContinue00_Create() { return new clRsContinue00; }
+extern "C" clSceneInterface *clRsContinue00_Create() { return new clRsContinue00; }
 void clRsContinue00::Destroy() { delete this; }
 
 void clRsContinue00::Update() {
@@ -414,7 +413,7 @@ void clRsContinue00::Update() {
         if (list->Count() <= 0) {
             done = 1;
             ItemDisplay_GetOrCreate()->Hide();
-            clRankLog *log = SINGLETON_INSTANCE(g_rankLog);
+            clRankLog *log = RankLog_Get();
             if (log) {
                 if (g_continueChosen == 1) {
                     TitleStats_ResetRaceStagingState(log);

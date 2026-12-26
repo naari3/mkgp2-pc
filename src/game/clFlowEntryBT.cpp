@@ -23,14 +23,12 @@ typedef clInputInterface InputPlayer;
 
 extern "C" {
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
 int g_entryBTPeerAnimIds[5] = {
     6936, 6937, 6938, 6939, 7874
 };
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
-int PcbSync_CountPeersAtSyncTargetPair_0_or_1(void);
+#include "game/PCBCheck.h"
 #include "game/Sci2CardRW.h"
 }
 
@@ -40,9 +38,10 @@ int PcbSync_CountPeersAtSyncTargetPair_0_or_1(void);
 #include "game/clFlow.h"
 #include "game/clGame.h"
 #include "game/ChoicePanelInline.h"
+#include "game/MenuInputEnable.h"
 
 int clFlowEntryBT::Step() {
-    SetSyncTarget(0x32);
+    SetSyncTarget(FLOW_ENTRY_BT + 1);
     if (waiting) {
         if (PcbSync_CountPeersAtSyncTargetPair_0_or_1() == 0) {
             delete dialog;
@@ -62,7 +61,7 @@ int clFlowEntryBT::Step() {
                 g_gameMode = GAMEMODE_GP;
                 SetTimerModeEnabled(0);
             }
-            state = 9;
+            state = FLOW_CARD;
         }
     }
     return state;
@@ -70,10 +69,10 @@ int clFlowEntryBT::Step() {
 
 void clFlowEntryBT::Draw() {
     if (icon != 0) {
-        SpriteAnim_Draw(icon);
+        icon->Draw();
     }
     if (sync < 6.0f && fade != 0) {
-        SpriteAnim_Draw(fade);
+        fade->Draw();
     }
     if (dialog != 0) {
         ChoicePanel_Draw(dialog);
@@ -100,11 +99,11 @@ int clFlowEntryBT::Update() {
     {
         float s = sync;
         if (s < 6.0f && fade != 0) {
-            Sprite_SetAnimTime(fade, 6.0f - s);
+            fade->SetAnimTime(6.0f - s);
         }
     }
     if (icon != 0) {
-        Sprite_AdvanceAnim(icon, 0.0165f);
+        icon->AdvanceAnim(0.0165f);
     }
     if (state == -1) {
         Step();
@@ -132,7 +131,7 @@ int clFlowEntryBT::Update() {
                     }
                     finished = 1;
                 } else {
-                    InputState *ip = GetInput();
+                    InputState *ip = MenuInput_Get();
                     if (ip != 0) {
                         bool e = ip->Decided();
                         dir = ip->dir;
@@ -154,7 +153,7 @@ int clFlowEntryBT::Update() {
                             g_gameMode = GAMEMODE_GP;
                             SetTimerModeEnabled(0);
                             SetLocalPcbRole(0);
-                            state = 9;
+                            state = FLOW_CARD;
                         }
                     }
                 }
@@ -185,11 +184,8 @@ clFlowEntryBT::~clFlowEntryBT() {
     SetRumbleOutput(0, 0);
     SetRumbleOutput(1, 0);
     DestroyRumbleController();
-    if (GetInput()) {
-        InputState *in = GetInput();
-        in->enabled = 0;
-        in->held = 0;
-        in->edge = 0;
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(0);
     }
     if (icon != 0) {
         Sprite_SetAnimParam(icon, g_entryBTPeerAnimIds[peerCount], 0x1B18);
@@ -201,7 +197,7 @@ clFlowEntryBT::~clFlowEntryBT() {
 }
 
 clFlowEntryBT::clFlowEntryBT() {
-    SetSyncTarget(0x32);
+    SetSyncTarget(FLOW_ENTRY_BT + 1);
     SetLocalPcbRole(5);
     waiting = 1;
     startTime = OSGetTime();
@@ -220,11 +216,8 @@ clFlowEntryBT::clFlowEntryBT() {
     } else if (!g_backupData.cardRwAvailable || !g_backupData.cardRw) {
         cleaning = 0;
     }
-    if (GetInput()) {
-        InputState *in = GetInput();
-        in->enabled = 1;
-        in->held = 0;
-        in->edge = 0;
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(1);
     }
     SetupBgSprites(1);
     InitRumbleController(1);

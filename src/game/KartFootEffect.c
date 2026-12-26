@@ -1,4 +1,5 @@
 #include "game/types/DrawEffect.h"
+#include "game/DrawEffectSlotInline.h"
 #include "game/types/Vec.h"
 
 /* Actor is opaque in Ghidra; named accessors document the observed layout. */
@@ -17,7 +18,7 @@ static const float footBase[3][3] = {{0.0f, 0.0f, 0.0f}, {0.0f, 3.0f, 5.0f}, {0.
 #include "game/types/CameraView.h"
 #include "game/KartItem.h"
 #include "game/MathLib.h"
-extern CameraView g_drawEffectCamera;
+#include "game/DrawEffectPool.h"
 #include "game/VfxSlot.h"
 struct DrawEffect;
 #include "game/DrawEffectPool.h"
@@ -34,20 +35,20 @@ void KartFootEffect_Tick(DrawEffect *self) {
         self->slot.resource=g_kartFootResources[BANK][ROLE][SLOT];
         VfxSlot_BindResourceEx(&self->slot,(unsigned char)self->slot.resource,0);
         if (ROLE==1) self->rot.z=0.017453289f*footRoleScale[SLOT];
-        self->param[0]=0.0f;
-        self->param[1]=footBase[BANK][SLOT];
+        self->foot.time=0.0f;
+        self->foot.keyOffset=footBase[BANK][SLOT];
         if(self->driver) Vec3_Subtract_DestFirst(&self->offset,&self->pos,&parent);
         self->state++;
         break;
     case DRAWEFFECT_STATE_RUN: break;
     }
-    self->param[0]+=0.6666667f;
-    phase=self->param[0];
+    self->foot.time+=0.6666667f;
+    phase=self->foot.time;
     if(20.0f<phase) { DrawEffect_Free(self); return; }
     {int k=footKeyIdx[BANK][ROLE][SLOT];
-    t0=self->param[1]+footKeys[k][0];
-    t1=self->param[1]+footKeys[k][1];
-    t2=self->param[1]+footKeys[k][2];
+    t0=self->foot.keyOffset+footKeys[k][0];
+    t1=self->foot.keyOffset+footKeys[k][1];
+    t2=self->foot.keyOffset+footKeys[k][2];
     s0=footKeys[k][3];s1=footKeys[k][4];s2=footKeys[k][5];a0=footKeys[k][6];a1=footKeys[k][7];a2=footKeys[k][8];}
     if(phase<t0) { self->scale=0.0f; self->slot.alpha=0.0f; }
     else if(phase<t1) {
@@ -71,8 +72,7 @@ void KartFootEffect_Tick(DrawEffect *self) {
     if(100.0f<phase) self->scale*=0.002f*(phase-100.0f)+1.0f;
     pos=self->pos;
     VfxSlot_SetPositionFromVec(&self->slot,&pos);
-    VfxSlot_SetRotationZ(self->rot.z, &self->slot);
-    VfxSlot_SetScaleUniform(self->scale, &self->slot);
+    DrawEffect_UpdateSlotRotScale(self);
     if((unsigned char)self->slot.resource==0x22) {
         Vec3_Subtract_DestFirst(&delta,&self->pos,camera);
         {float inv=1.0f/Vec3_Magnitude_Wrapper(&delta);
@@ -85,7 +85,6 @@ void KartFootEffect_Tick(DrawEffect *self) {
 #include "game/DrawEffectSpawn.h"
 
 void KartFootEffect_Spawn(DrawEffect *self) {
-    unsigned char *cursor, *row;
     int bank, role, slot;
     DrawEffect *child;
     switch (self->type) {
@@ -93,11 +92,9 @@ void KartFootEffect_Spawn(DrawEffect *self) {
     case 3: bank = 1; break;
     case 4: bank = 2; break;
     }
-    row = (unsigned char *)g_kartFootResources + bank * 9;
-    for (role = 0; role < 3; role++, row += 3) {
-        cursor = row;
-        for (slot = 0; slot < 3; slot++, cursor++) {
-            if (*cursor) {
+    for (role = 0; role < 3; role++) {
+        for (slot = 0; slot < 3; slot++) {
+            if (g_kartFootResources[bank][role][slot]) {
                 child = DrawEffect_SpawnDirect(KartFootEffect_Tick);
                 if (child) {
                     Vec3_Copy(&child->pos, &self->pos);

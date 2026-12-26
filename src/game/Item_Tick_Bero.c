@@ -1,4 +1,5 @@
 #include "game/types/ItemObject.h"
+#include "game/ItemSpriteAnim.h"
 #include "game/ItemTimer.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/types/Vec.h"
@@ -9,6 +10,7 @@
 #include "game/ItemObjectManager.h"
 #include "game/ItemTracker.h"
 #include "game/SoundMgr_SE.h"
+#include "game/ItemDispose.h"
 
 
 void Item_Tick_Bero(ItemObject *self)
@@ -26,8 +28,7 @@ void Item_Tick_Bero(ItemObject *self)
         self->state = ITEM_STATE_ACTIVE;
     case ITEM_STATE_ACTIVE:
         if (w->u00.directHit) {
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 2);
             self->sprite.animated = 1;
             w->u00.directHit = 0;
         }
@@ -35,7 +36,7 @@ void Item_Tick_Bero(ItemObject *self)
             if (10.0f == self->sprite.frame) {
                 SoundMgr_PlaySE_Positional(0xB8, self->position, 0);
             }
-            if (self->sprite.state == 2) {
+            if (self->sprite.state == SPRITE_ANIM_WRAP) {
                 self->sprite.animated = 0;
             }
         }
@@ -56,8 +57,7 @@ void Item_Tick_Bero(ItemObject *self)
         }
         if (w->launch) {
             ItemTracker_ReleaseLock(self);
-            ItemObject_DecrementCategoryBudget(self);
-            SpriteSlot_Container_Free(self);
+            Item_Dispose(self);
             return;
         }
         break;

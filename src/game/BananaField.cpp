@@ -1,5 +1,6 @@
 /* clNormal3D and BananaField are C++ classes: declare them before the C part names them. */
 #include "game/miyazakishare/DListUtil.h"
+#include "game/GameIds.h"
 #include "game/types/clNormal3D.h"
 #include "game/types/Banana.h"
 #include "game/types/BananaField.h"
@@ -7,11 +8,7 @@ extern "C" {
 
 /* BananaField::Render (0x80196AA0): draws idle bananas, then the bouncing/fading hit ones. */
 
-extern void Object_SetJObjRotationX(struct clNormal3D *obj, float v);
-extern void Object_SetJObjRotationZ(struct clNormal3D *obj, float v);
-extern void Object_SetColorAlphaOnly(struct clNormal3D *obj, float a, int idx);
-extern void Object_SetJObjPositionXYZ(struct clNormal3D *obj, float x, float y, float z);
-extern void Object_RenderJObjTree(struct clNormal3D *obj, int flags);
+#include "game/clNormal3D.h"
 
 void BananaField::Render() {
     Banana *b;
@@ -26,13 +23,13 @@ void BananaField::Render() {
     b = this->items;
     yofs = (-5.0f);
     for (; b < this->items + this->count; b++) {
-        if (b->state == 0) {
+        if (b->state == BANANA_IDLE) {
             Object_SetJObjPositionXYZ(this->model, b->pos.x, yofs + b->pos.y, b->pos.z);
             Object_RenderJObjTree(this->model, 7);
         }
     }
     for (b = this->items; b < this->items + this->count; b++) {
-        if (b->state == 1) {
+        if (b->state == BANANA_HIT) {
             Object_SetJObjPositionXYZ(this->model, b->pos.x, 10.0f * LUT_Sin12Bit(4.5f * b->timer) + b->pos.y, b->pos.z);
             Object_SetJObjRotationX(this->model, 0.017453292f * (5.0f * b->timer) * LookupCos(b->angle));
             Object_SetJObjRotationZ(this->model, 0.017453292f * (5.0f * b->timer) * LookupSin(b->angle));
@@ -48,8 +45,11 @@ void BananaField::Render() {
 #include "game/types/Vec.h"
 #include "game/types/Vec3.h"
 
-extern int g_characterId;
+#include "game/clGame.h"
 extern bool BananaField_TestHitBox(int chara, float (*mtx)[4], Vec *pos, float radius);
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 extern double atan2(double, double);
 
 void BananaField::CheckCollision(float (*kart)[4], Vec3 *delta) {
@@ -61,20 +61,20 @@ void BananaField::CheckCollision(float (*kart)[4], Vec3 *delta) {
     }
     this->hit = 0;
     for (b = this->items; b < this->items + this->count; b++) {
-        if (b->state == 0) {
+        if (b->state == BANANA_IDLE) {
             pos.x = b->pos.x;
             pos.y = 5.0f + b->pos.y;
             pos.z = b->pos.z;
             if (BananaField_TestHitBox(g_characterId, kart, &pos, 5.0f)) {
                 this->hit = 1;
-                b->state = 1;
+                b->state = BANANA_HIT;
                 b->timer = 0.0f;
                 b->angle = atan2(kart[0][3] - b->pos.x, kart[2][3] - b->pos.z);
             }
-        } else if (b->state == 1) {
+        } else if (b->state == BANANA_HIT) {
             b->timer += 1.0f;
             if (b->timer > 20.0f) {
-                b->state = 2;
+                b->state = BANANA_GONE;
             }
         }
     }
@@ -82,15 +82,11 @@ void BananaField::CheckCollision(float (*kart)[4], Vec3 *delta) {
 
 } /* extern "C" */
 extern "C" {
-void *AllocArray(int size);
-void Object_SetJObjScaleXYZ(struct clNormal3D *, float, float, float);
-void Object_SetJObjRotationY(struct clNormal3D *, float);
-void clNormal3D_SetAnimLoop(struct clNormal3D *, float, int, float, float, float);
-void clNormal3D_Exec(struct clNormal3D *);
+#include "game/MemoryManager_Alloc.h"
 #include "game/Terrain.h"
 /* .rodata: per-character half extents of the kart box BananaField_TestHitBox
  * tests against, then the banana model. */
-const Vec g_bananaKartHalfExtents[13] = {
+const Vec g_bananaKartHalfExtents[CHARA_COUNT] = {
     { 10.0f, 10.0f, 6.0f }, /* CHARA_MARIO */
     { 10.0f, 10.0f, 6.0f }, /* CHARA_LUIGI */
     { 11.0f, 10.0f, 7.0f }, /* CHARA_WARIO */
@@ -207,7 +203,7 @@ BananaField::BananaField(int course) {
     }
     items = (Banana *)AllocArray(count * sizeof(Banana));
     for (i = 0; i < count; i++) {
-        items[i].state = 0;
+        items[i].state = BANANA_IDLE;
         items[i].pos.x = spawn[i].x;
         items[i].pos.y = spawn[i].y;
         items[i].pos.z = spawn[i].z;

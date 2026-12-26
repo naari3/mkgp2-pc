@@ -1,4 +1,8 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemOrbitInline.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemSpriteAnim.h"
 #include "game/JointByName.h"
 #include "game/types/DrawEffect.h"
 #include "game/ItemObjectManager.h"
@@ -9,6 +13,7 @@
 #include "game/types/TeresaWork.h"
 #include "game/types/Vec.h"
 #include "game/ItemEffectBusPrivate.h"
+#include "game/ItemEffectBusInline.h"
 #include "game/KartItem.h"
 #include "game/ItemTracker.h"
 #include "game/MathLib.h"
@@ -21,27 +26,19 @@
  * is not in the stolen state its lifetime is cut short. */
 
 struct SpriteSlot;
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float f);
-extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float s);
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch);
+extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
 #include "game/DrawEffectSpawn.h"
-extern void Effect_ExplosionPiece_Update(struct DrawEffect *);
+#include "game/DrawEffectHitFx.h"
 #include "game/Mtx_TransposeToMtx44.h"
+#include "game/ItemFinish.h"
 
-static inline unsigned char has_flag(ItemEffectBus *st, unsigned long long mask)
-{
-    unsigned char result;
-
-    if ((st->mask & mask) == 0) {
-        result = 0;
-    } else {
-        result = 1;
-    }
-    return result;
-}
 
 
 static void Teresa_Burst(ItemObject *self, TeresaWork *sub)
@@ -69,19 +66,15 @@ static void Teresa_Burst(ItemObject *self, TeresaWork *sub)
     }
     se = self->position;
     SoundMgr_PlaySE_Positional(0x87, &se, 0);
-    self->sprite.animated = 0;
-    self->state = ITEM_STATE_DONE;
-    self->step = 0;
+    Item_Finish(self);
 }
 
 static void Teresa_OrbitBack(ItemObject *self, TeresaWork *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+        Item_StopNoShadow(self);
+        Item_StartSpriteAnim(self, 1);
         Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
         sub->timers[0] = 30;
         self->step++;
@@ -90,9 +83,7 @@ static void Teresa_OrbitBack(ItemObject *self, TeresaWork *sub)
     }
     Item_DecayVelocityScalar(self, 1.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.0f, 0.26179934f) != 0) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -100,10 +91,8 @@ static void Teresa_TetherToKart(ItemObject *self, TeresaWork *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+        Item_StopNoShadow(self);
+        Item_StartSpriteAnim(self, 1);
         sub->u14.groundY = 0.0f;
         sub->tetherScale = self->scale;
         self->step++;
@@ -111,9 +100,7 @@ static void Teresa_TetherToKart(ItemObject *self, TeresaWork *sub)
         break;
     }
     if (Item_AdvanceTetherToJoint13(sub->tetherScale, 0.087266445f, 0.087266445f, self, &sub->u14.groundY) != 0) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -132,27 +119,23 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
     int i;
 
     switch (self->step) {
-    case 0:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+    case ITEM_STEP_SETUP:
+        Item_StopNoShadow(self);
+        Item_StartSpriteAnim(self, 2);
         sub->timers[0] = 1800;
         sub->timers[2] = 10;
         sub->u14.groundY = 0.0f;
         se1 = self->position;
         SoundMgr_PlaySE_Positional(0x88, &se1, 0);
         self->step++;
-    case 1:
-        if (self->sprite.state == 1) {
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+    case ITEM_STEP_RUN:
+        if (self->sprite.state == SPRITE_ANIM_DONE) {
+            Item_StartSpriteAnim(self, 3);
         }
-        if (sub->timers[0] == 0 && self->sprite.state == 2) {
+        if (sub->timers[0] == 0 && self->sprite.state == SPRITE_ANIM_WRAP) {
             se2 = self->position;
             SoundMgr_PlaySE_Positional(0x88, &se2, 0);
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 4, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 4);
             sub->timers[1] = 40;
             self->step++;
         }
@@ -161,9 +144,7 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
         if (sub->timers[1] == 0) {
             self->sprite.alpha -= 0.05f;
             if (self->sprite.alpha < 0.0f) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Finish(self);
                 return;
             }
         }
@@ -177,7 +158,7 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
     }
     if (sub->target != 0 && sub->timers[2] == 0) {
         ItemEffectBus *st = sub->target->itemBus;
-        if (has_flag(st, 0x10000ULL)) {
+        if (ItemEffectBus_HasFlag(st, 0x10000ULL)) {
             JointByName_GetWorldPosition(&jpos, &self->sprite, "teresa_4_center_joint");
             for (i = 0; i < 6; i++) {
                 e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
@@ -196,9 +177,7 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
             }
             se3 = self->position;
             SoundMgr_PlaySE_Positional(0x87, &se3, 0);
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         } else if (!(st->mask & 2ULL)) {
             sub->timers[0] = 0;
@@ -232,19 +211,19 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
  * result picks the outcome) and switches to the track-to-kart state. Wall
  * hits, landing and timeouts end it with their own end codes in mode. */
 
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
 #include "game/ItemAlias.h"
-static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
 
 static void Teresa_Fade(ItemObject *self, TeresaWork *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 4, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+        Item_StartSpriteAnim(self, 4);
         sub->timers[0] = 40;
         self->step++;
     case ITEM_STEP_RUN:
@@ -253,12 +232,7 @@ static void Teresa_Fade(ItemObject *self, TeresaWork *sub)
     Item_DecayVelocityScalar(self, 1.0f);
     Vec3_Scale(0.9f, &self->velocity, &self->velocity);
     if (sub->timers[0] == 0) {
-        self->sprite.alpha -= 0.05f;
-        if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
-        }
+        Item_FadeOut(self, 0.05f);
     }
 }
 
@@ -268,29 +242,24 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
     int alias;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         if (self->variant != 0) {
             Mtx44_GetTranslation_RowMajor(&kartPos, KartDriver_GetKartRootMtx(sub->target));
             self->rotation.y = Vec3_HorizontalYawTo(&self->position, &kartPos);
             self->scale = 1.0f;
             self->sprite.alpha = 1.0f;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 0;
+            Item_React(self, ITEM_REACT_HIT_KART);
             return;
         }
-        self->step++;
-        self->subStep = 0;
-    case 1:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 5, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+            Item_StartSpriteAnim(self, 5);
+            Item_BeginFadeIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(-0.5f, -0.26179934f, 0.7f, self, 1);
             if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
                 self->sprite.flags |= 2;
@@ -301,16 +270,11 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
             case 1:
                 sub->launch = 0;
                 self->sprite.flags &= ~2;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(5.0f, 0.0f, self, &sub->anchor);
-                self->step++;
-                self->subStep = 0;
+                Item_DetachAndLaunch(self, 5.0f, 0.0f, &sub->anchor);
+                Item_NextStep(self);
                 break;
             case 2:
-                sub->launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Discard(self, &sub->launch);
                 break;
             default:
                 Mtx44_GetTranslation_RowMajor(&sub->anchor, KartDriver_GetJointByIdx(sub->driver, 12));
@@ -319,11 +283,8 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
         break;
     case 2:
         switch (self->subStep) {
-        case 0:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+        case ITEM_STEP_SETUP:
+            Item_HitOnWithShadow(self);
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
             SpriteSlot_SetScale(&self->sprite, 1.5f);
             ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY, 0);
@@ -331,10 +292,9 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
             sub->timers[0] = 300;
             sub->timers[1] = 0;
             self->subStep++;
-        case 1:
-            if (self->sprite.state == 1) {
-                SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
-                SpriteSlot_SetScale(&self->sprite, 1.0f);
+        case ITEM_STEP_RUN:
+            if (self->sprite.state == SPRITE_ANIM_DONE) {
+                Item_StartSpriteAnim(self, 1);
                 self->subStep++;
             }
             break;
@@ -347,88 +307,55 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
         Item_HomingScanAndSteer(self, &self->rotation.y, 0);
         Item_DecayVelocityScalar(self, 1.0f);
         switch (ItemCollision_Check(self)) {
-        case 1:
+        case ITEMCOLL_HIT:
             alias = ItemAlias_HitRemapLookup(self->kind);
             RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self), alias, 0);
             sub->target = ItemTracker_GetTargetKart(self);
             ItemHit_Dispatch(self, 0, 0, 0);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 0;
+            Item_HitOffAndReact(self, ITEM_REACT_HIT_KART);
             return;
-        case 2:
+        case ITEMCOLL_BLOCKED:
             RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
-            sub->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 1;
+            Item_HitOffKeepTarget(self, &sub->target);
+            Item_React(self, ITEM_REACT_BLOCKED);
             return;
-        case 3:
-            RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
             sub->approach = 0;
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
-            self->rotation.y = Vec3_ToYaw(&self->velocity);
-            ItemTracker_SetTrackPhase(self, 0);
-            sub->timers[1] = 5;
+            Item_FlyFreeFor(self, &sub->timers[1], 5);
             break;
-        case 4:
-            RaceVoice_OnItemResult4(sub->driver, ItemTracker_GetTargetKart(self));
-            sub->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 3;
+        case ITEMCOLL_HELD:
+            Item_ReportHitKeepTarget(self, &sub->driver, &sub->target);
+            Item_React(self, ITEM_REACT_TETHER);
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (sub->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((int)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-            if ((int)self->hitSource == 1) {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+        if ((int)self->hitState == ITEMHIT_HIT) {
+            Item_HitOffAndStop(self);
+            if ((int)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_React(self, ITEM_REACT_ITEM_HIT);
             } else {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 6;
+                Item_React(self, ITEM_REACT_PUSHED);
             }
             return;
         }
         if (Item_CheckWallCollision(self, 0, 0) != 0) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 7;
+            Item_HitOffAndStop(self);
+            Item_React(self, ITEM_REACT_WALL);
             return;
         }
         if (Item_AdvanceProjectileSimple(7.0f, 7.0f, self, &sub->u14.groundY) == 0 && self->subStep == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 9;
+            Item_HitOffAndReact(self, ITEM_REACT_FELL);
             return;
         }
         if (sub->timers[0] == 0 && self->subStep == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 5;
+            Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
         }
         break;
     }
@@ -440,19 +367,13 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
  * robbed kart, burst into pieces, tether back to the owner, orbit the kart
  * or fade away. */
 
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
-#ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
 extern void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub);
 extern void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#endif
 
 void ItemObject_Tick_Kind2b_Teresa(ItemObject *self)
 {
@@ -461,52 +382,45 @@ void ItemObject_Tick_Kind2b_Teresa(ItemObject *self)
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x2B);
-        self->hitPriority = 3;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 3);
     case ITEM_STATE_ACTIVE:
         ItemObject_Teresa_GrabAndArc_Sub(self, sub);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             ItemObject_Teresa_TrackToKart_Sub(self, sub);
             break;
-        case 1:
+        case ITEM_REACT_BLOCKED:
             Teresa_Burst(self, sub);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             Teresa_TetherToKart(self, sub);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Teresa_Burst(self, sub);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Teresa_OrbitBack(self, sub);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             Teresa_Burst(self, sub);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             Teresa_Fade(self, sub);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Teresa_Fade(self, sub);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
 
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     SpriteSlot_SetTransform(&self->sprite, self->position, self->rotation, self->scale);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    ItemObject_TickTimers(sub->timers);
 }
 

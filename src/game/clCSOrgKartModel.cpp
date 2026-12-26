@@ -8,6 +8,7 @@
  * (g_orgKartCharaNames + 0x74), like TaMode (docs/matching_rules.md section 6).
  */
 
+#include "game/GameIds.h"
 #include "game/types/KartModelFiles.h"
 #include "game/types/size_t.h"
 #include "game/types/HSD_JObj.h"
@@ -18,32 +19,17 @@
 
 #include "game/types/CharacterData.h"
 
-void *operator new(size_t size);
-void operator delete(void *p) throw();
+#include "game/types/operator_new.h"
 
 extern "C" {
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 void __assert(const char *file, int line, const char *expr);
-void HSD_JObjSetFlags(HSD_JObj *jobj, unsigned int flags);
-void HSD_JObjSetFlagsAll(HSD_JObj *jobj, unsigned int flags);
+#include "sysdolphin/baselib/jobj.h"
 #include "game/OrthoCam.h"
 #include "game/PreviewLight.h"
-void Object_RenderJObjTree(clNormal3D *n, int mask);
-void Object_SetColorAlphaOnly(clNormal3D *obj, float a, int mode);
-void Object_SetColorRGBA(clNormal3D *obj, int mode, float r, float g, float b, float a);
-void Object_SetJObjRotationX(clNormal3D *obj, float v);
-void Object_SetJObjRotationY(clNormal3D *obj, float v);
-void Object_SetJObjRotationZ(clNormal3D *obj, float v);
-void Object_SetJObjScaleXYZ(clNormal3D *obj, float x, float y, float z);
-void Object_SetJObjPositionXYZ(clNormal3D *obj, float x, float y, float z);
-void Object_DriveAnimMatrix(clNormal3D *n);
-void clNormal3D_Exec(clNormal3D *n);
-void clNormal3D_SetAnimLoop(clNormal3D *n, float t, struct clNormal3D *anim, float a, float b, float c);
-HSD_JObj *Archive_GetRootJObj(clNormal3D *n);
-void ObjectTree_BlendOrCopy_Timed(clNormal3D *n, HSD_JObj *src, HSD_JObj *dst, float t, int a);
-HSD_JObj *ResolveJointByName(clNormal3D *n, const char *name);
-KartModelFiles *GetKartModelNameEntry(int character, int variant);
-CharacterData *GetCharacterDataEntry(int character);
-int sprintf(char *buf, const char *fmt, ...);
+#include "game/clNormal3D.h"
+#include "game/clGame.h"
+#include "game/types/str_fns.h"
 }
 
 #include "game/JObjInline.h"
@@ -75,7 +61,7 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
     anims[3] = 0;
     pony = 0;
     ponyJoint = 0;
-    if (character < 0 || character >= 13) {
+    if (character < 0 || character >= CHARA_COUNT) {
         return;
     }
     KartModelFiles *ent = GetKartModelNameEntry(character, variant);
@@ -87,7 +73,7 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
         driverAnim = new clNormal3D(cd->bone_model, 0);
         clNormal3D_SetAnimLoop(driver, 0.0f, 0, 1.0f, 0.0f, 0.0f);
         switch (character) {
-        case 3:
+        case CHARA_PEACH:
             ponyJoint = ResolveJointByName(driver, "chara_peach_pony_null_joint");
             pony = new clNormal3D("pony.dat", flag);
             clNormal3D_SetAnimLoop(pony, 0.0f, 0, 1.0f, 0.0f, 30.0f);

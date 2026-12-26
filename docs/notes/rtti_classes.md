@@ -1240,7 +1240,7 @@ the class data only has to come last, which it does. Flags as before plus
   slot.** The old autodata array was 9 words; the vtable is 8
   (`symbols.txt` size changed to 0x20, else dtk refuses a split ending
   inside it). 0x804EDD50 starts the time-attack result unit: its first
-  object `clCSSceneAccoladeTA_data_804EDD50` is the 12-word array that `fn_8021ED1C.cpp` (the
+  object `g_accoladeKanaMarkTables` is the 12-word array that `fn_8021ED1C.cpp` (the
   `.ctors` entry of that unit) fills at start-up.
 - The table `g_contPlayerIconKeyByState` (values of sprite key 0x157A per icon state) is
   defined in the unit; with `-rostr` it lands in front of the two names as
@@ -2280,7 +2280,7 @@ address); `PrintJob` got its third virtual `Draw`. The TU now owns extab
   `static void *ProbeCounter() { return new clCounter; }` placed last in
   the source (generated right after clNameDisp's functions). That gives the
   table, record and name in exactly the target places with no reorder. The
-  table is renamed `lbl_804EE898` (unique, so the link keeps it next to
+  table is renamed `clCounterInterface_vtable_804EE898` (unique, so the link keeps it next to
   HitMessageOverlay's 3-word `__vt__18clCounterInterface`); the dead
   function's only other reference, `__vt__9clCounter`, is renamed onto
   `__vt__8clNoDisp` so the link resolves before the function is stripped.
@@ -2329,7 +2329,7 @@ RankingCtorTables_801D286C.h are gone.
   three zero tables, six more zero words) and `autodata/rodata_8039C600.c`
   (the three names and a zero word). Nothing references them, so
   `config/GNLJ82/config.yml` lists both under `force_active` (the first use
-  of that key). The clMenuNode record is renamed `global:clFlowBtPlease_data_806CFE88` so
+  of that key). The clMenuNode record is renamed `global:clMenuNode_RTTI_806CFE88` so
   the base lists can point at it. A real inline definition would need our
   mwld to zero-fill dropped weak tables instead of removing them, and the
   records would still come out of a GC/1.3.2 compile.
@@ -3010,7 +3010,7 @@ autodata `data_803F56D0.c` is gone.
   have had the same symbol name. Candidates: a class with internal linkage
   (local class or anonymous namespace; its RTTI name is still the plain
   "clCounterInterface") whose inline ctor some function here used. In our
-  tree it would need a rename to a unique name (`lbl_804EE898`) so the link
+  tree it would need a rename to a unique name (`clCounterInterface_vtable_804EE898`) so the link
   keeps it, and the 12 zero bytes a force_active zero array.
   Probed next (`docs/wip/linker/anon_ns.cpp`, `local_class.cpp`, GC/1.3.2
   and 2.6): a class in an anonymous namespace gets the RTTI name

@@ -4,14 +4,17 @@
 #include "game/objview/part_render_private.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/size_t.h"
-void *operator new(size_t);
-void operator delete(void *) throw();
+#include "game/types/operator_new.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 #include "game/types/ZoneVolume.h"
 #include "game/types/clWCSnow.h"
 extern "C" {
+/* SDK and C library prototypes; see the note above */
 void Vec3_Normalize(const Vec3f *, Vec3f *);
 float Vec3_Dot(const Vec3f *, const Vec3f *);
-void Object_DtorWithGXSync(void *, int);
+#include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
 }
 static const ZoneSrc sSnowZones[2] = {
@@ -110,82 +113,80 @@ static inline void UpdateParticles(clWCSnow *o, float motion) {
 }
 
 void clWCSnow::Update() {
-    clWCSnow *o = this;
     int i;
     SnowParticle *p;
     unsigned char wasEnabled;
     clCamera *scene;
     float motion = 0.0f;
-    wasEnabled = o->enabled;
+    wasEnabled = enabled;
     scene = GetCourseScene3D();
     if (scene == 0) return;
-    if (o->reset) {
-        CObj_GetEyePosition(scene, &o->position);
-        o->reset = 0;
+    if (reset) {
+        CObj_GetEyePosition(scene, &position);
+        reset = 0;
     } else {
         Vec3f oldPosition;
         Vec3f eye;
         Vec3f delta;
         Vec3f direction;
-        o->enabled = o->table->Contains(&o->position);
-        oldPosition.x = o->position.x;
-        oldPosition.y = o->position.y;
-        oldPosition.z = o->position.z;
-        CObj_GetEyePosition(scene, &o->position);
+        enabled = table->Contains(&position);
+        oldPosition.x = position.x;
+        oldPosition.y = position.y;
+        oldPosition.z = position.z;
+        CObj_GetEyePosition(scene, &position);
         CObj_GetInterest(scene, &eye);
-        Vec3_Subtract(&o->position, &oldPosition, &delta);
-        Vec3_Subtract(&eye, &o->position, &direction);
+        Vec3_Subtract(&position, &oldPosition, &delta);
+        Vec3_Subtract(&eye, &position, &direction);
         if (delta.x != 0.0f || delta.y != 0.0f || delta.z != 0.0f) {
             Vec3_Normalize(&direction, &direction);
             motion = Vec3_Dot(&delta, &direction);
             if (motion > 0.0f) {
-                if (o->enabled) motion *= 0.05f;
+                if (enabled) motion *= 0.05f;
                 else motion *= 0.3f;
             }
         }
     }
-    if (o->enabled) {
+    if (enabled) {
         if (!wasEnabled) {
-            o->randomX = 0;
-            o->randomY = 0;
-            o->randomParam = 0;
-            o->randomDelay = 0;
+            randomX = 0;
+            randomY = 0;
+            randomParam = 0;
+            randomDelay = 0;
             for (i = 0; i < 25; i++) {
-                p = FindFree(o);
+                p = FindFree(this);
                 if (p == 0) break;
                 p->active = 1;
-                p->x = RandomX(o, 0.0f, 1.0f);
-                p->y = RandomY(o, 0.0f, 1.0f);
-                p->depth = RandomParam(o, -65.0f, -60.0f);
+                p->x = RandomX(this, 0.0f, 1.0f);
+                p->y = RandomY(this, 0.0f, 1.0f);
+                p->depth = RandomParam(this, -65.0f, -60.0f);
                 p->alpha = 0.0f;
-                p->speed = RandomParam(o, 0.003f, 0.008f);
-                p->amplitude = RandomParam(o, 0.001f, 0.003f);
-                p->angle = RandomParam(o, 0.0f, 360.0f);
-                p->angularSpeed = RandomParam(o, 4.0f, 8.0f);
+                p->speed = RandomParam(this, 0.003f, 0.008f);
+                p->amplitude = RandomParam(this, 0.001f, 0.003f);
+                p->angle = RandomParam(this, 0.0f, 360.0f);
+                p->angularSpeed = RandomParam(this, 4.0f, 8.0f);
             }
-            o->delay = 0;
-        } else if (o->delay != 0) {
-            o->delay--;
+            delay = 0;
+        } else if (delay != 0) {
+            delay--;
         } else {
-            p = FindFree(o);
+            p = FindFree(this);
             if (p != 0) {
                 p->active = 1;
-                p->x = RandomX(o, 0.0f, 1.0f);
+                p->x = RandomX(this, 0.0f, 1.0f);
                 p->y = 0.0f;
-                p->depth = RandomParam(o, -60.0f, -10.0f);
+                p->depth = RandomParam(this, -60.0f, -10.0f);
                 p->alpha = 0.0f;
-                p->speed = RandomParam(o, 0.003f, 0.008f);
-                p->amplitude = RandomParam(o, 0.001f, 0.003f);
-                p->angle = RandomParam(o, 0.0f, 360.0f);
-                p->angularSpeed = RandomParam(o, 4.0f, 8.0f);
-                o->delay = (int)RandomDelay(o, 3.0f, 7.0f);
+                p->speed = RandomParam(this, 0.003f, 0.008f);
+                p->amplitude = RandomParam(this, 0.001f, 0.003f);
+                p->angle = RandomParam(this, 0.0f, 360.0f);
+                p->angularSpeed = RandomParam(this, 4.0f, 8.0f);
+                delay = (int)RandomDelay(this, 3.0f, 7.0f);
             }
         }
     }
-    UpdateParticles(o, motion);
+    UpdateParticles(this, motion);
 }
 void clWCSnow::Draw() {
-    clWCSnow *o = this;
     SnowParticle *p;
     clCamera *scene;
     int i;
@@ -201,10 +202,10 @@ void clWCSnow::Draw() {
         Scene3D_GetCameraPos(scene, &angle, &aspect);
         height = tan(0.5f * (0.01745329238474369f * angle));
         width = height * aspect;
-        GXChannel ch(Archive_GetRootJObj(o->model), HSD_JObjGetDObj(Archive_GetRootJObj(o->model)), 0x40000000, 1);
+        GXChannel ch(Archive_GetRootJObj(model), HSD_JObjGetDObj(Archive_GetRootJObj(model)), 0x40000000, 1);
         Mtx m;
         for (i = 0; i < 50; i++) {
-            p = &o->particles[i];
+            p = &particles[i];
             if (p->active != 0 && 0.0f != p->alpha) {
                 float y = -p->depth * height;
                 float x = p->depth * width;
@@ -217,7 +218,7 @@ void clWCSnow::Draw() {
                 float z, py, px;
                 px = pos.x; py = pos.y; z = pos.z;
                 m[0][3] = px; m[1][3] = py; m[2][3] = z;
-                Object_SetColorAlphaOnly(o->model, p->alpha, 0);
+                Object_SetColorAlphaOnly(model, p->alpha, 0);
                 ch.PushTransform(m);
             }
         }

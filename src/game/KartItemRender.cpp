@@ -19,7 +19,7 @@ extern "C" {
  * .data start on a 32-byte boundary (0x803F7780). */
 extern unsigned char g_kartItemFlashImage[] __attribute__((aligned(32)));
 /* The flash material: a 128x128 CMPR image and its HSD descriptors. */
-BuiltinImageDesc g_kartItemFlashImageDesc = {
+BuiltinImageDesc g_kartItemFlashImageDesc __attribute__((aligned(32))) = {
     g_kartItemFlashImage, 128, 128, 0xE, 0, 0.0f, 0.0f
 };
 BuiltinTObjDesc g_kartItemFlashTObjDesc = {
@@ -565,21 +565,22 @@ BuiltinMObjDesc g_kartItemFadeMObjDesc = {
 typedef void (*KartItemRenderCb)();
 
 
-extern void DVDLoad_AsyncStart(KartItemRenderCb post, KartItemRenderCb pre, int arg);
-extern void DVDLoad_AsyncStop(void);
-extern void HSD_MObjSetOverride(void *sound);
+extern void DVDLoad_AsyncStart(KartItemRenderCb post, KartItemRenderCb pre, int arg); /* game/DVDLoad.h with the definition's declaration did not replace this here (tried 12-25) */
+#include "game/DVDLoad.h"
+extern void HSD_MObjSetOverride(void *sound); /* sysdolphin/baselib/tev.h with the definition's declaration did not replace this here (tried 12-25) */
 
 
+/* dolphin/gx/GXTev.h clashes with this unit's own GXColor */
 extern void GXSetTevOrder(int stage, int coord, int map, int color);
 extern void GXSetTevColor(int reg, GXColor color);
 extern void GXSetTevColorIn(int stage, int a, int b, int c, int d);
 extern void GXSetTevColorOp(int stage, int op, int bias, int scale, unsigned char clamp, int reg);
 extern void GXSetTevSwapModeTable(int id, int r, int g, int b, int a);
 extern void GXSetTevSwapMode(int stage, int sel, int swap);
-extern void HSD_MObjSetTevStageCallback(int arg);
+#include "sysdolphin/baselib/mobj.h"
 struct DrawEffect;
-extern void DrawEffect_ReleaseCallbackResources(struct DrawEffect *drawEffect);
-extern void HSD_MObjClearOverride(void);
+#include "game/DrawEffectKartFx.h"
+extern void HSD_MObjClearOverride(void); /* sysdolphin/baselib/tev.h with the definition's declaration did not replace this here (tried 12-25) */
 }
 
 

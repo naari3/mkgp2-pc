@@ -1,5 +1,8 @@
 /* ---- Item_GunyaGummi.c ---- */
 #include "game/voice/RaceVoice.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemOrbitInline.h"
+#include "game/ItemMotionInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/ItemObjectManager.h"
 #include "game/Item.h"
@@ -14,29 +17,24 @@
 #include "game/KartItem.h"
 #include "game/ItemTracker.h"
 #include "game/clGame.h"
-static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
-#define Mtx44_Translate Mtx44_Translate_ByValue
+#include "game/byvalue/Mtx44_Translate.h"
+#include "game/ItemFinish.h"
 
-extern void DbgScene_CopyMatrix3x4Transpose(void *dst, void *src);
+#include "game/DbgScene_CopyMatrix3x4Transpose.h"
 
 
 static void Item_GunyaGummi_OrbitBack(ItemObject *self, BounceItemWork *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
-        sub->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &sub->anchor, &sub->timers[0], 30);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -47,11 +45,11 @@ void Item_GunyaGummi_SquashOnLanding(ItemObject *self, BounceItemWork *sub)
     float groundY;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
         sub->u14.groundY = 0.0f;
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         self->velocity.y += -0.1f;
         self->rotation.x += 0.034906577f;
         if (1.570796f < self->rotation.x) {
@@ -62,7 +60,7 @@ void Item_GunyaGummi_SquashOnLanding(ItemObject *self, BounceItemWork *sub)
             if (self->position.y < groundY) {
                 self->rotation.x = 1.570796f;
                 self->position.y = 1.0f + groundY;
-                GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+                Item_Stop(self);
                 self->step++;
             }
         } else {
@@ -76,9 +74,7 @@ void Item_GunyaGummi_SquashOnLanding(ItemObject *self, BounceItemWork *sub)
         }
         self->sprite.alpha = self->sprite.alpha - 0.05f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
         break;
@@ -90,9 +86,7 @@ void Item_GunyaGummi_SquashOnLanding(ItemObject *self, BounceItemWork *sub)
         }
         self->sprite.alpha = self->sprite.alpha - 0.1f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
         break;
@@ -109,12 +103,13 @@ void Item_GunyaGummi_SquashOnLanding(ItemObject *self, BounceItemWork *sub)
 
 #include "game/DrawEffectHitFx.h"
 #include "game/DrawEffectSpawn.h"
-static inline void Vec3_AddNormalizedXZ_ByValue(ItemObject *self, void *a, Vec b) { Vec3_AddNormalizedXZ(self, a, &b); }
-#define Vec3_AddNormalizedXZ Vec3_AddNormalizedXZ_ByValue
+#include "game/byvalue/Vec3_AddNormalizedXZ.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
-extern void SoundMgr_PlaySE_Positional(int id, void *, int a);
+extern void SoundMgr_PlaySE_Positional(int id, void *, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
 
 void Item_GunyaGummi_ReboundOffKart(ItemObject *self, BounceItemWork *sub)
 {
@@ -126,10 +121,10 @@ void Item_GunyaGummi_ReboundOffKart(ItemObject *self, BounceItemWork *sub)
 
     Mtx44_GetTranslation_RowMajor(&root, KartDriver_GetKartRootMtx(sub->target));
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         Item_PrepareHitRebound(self, &sub->offset, &sub->anchor, &sub->timers[0]);
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         if (sub->timers[0] == 0) {
             if (sub->directHit) {
                 ItemHit_Dispatch(self, 0, &self->position, sub->target);
@@ -158,9 +153,7 @@ void Item_GunyaGummi_ReboundOffKart(ItemObject *self, BounceItemWork *sub)
     case 2:
         self->sprite.alpha = self->sprite.alpha - 0.1f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
         break;
@@ -175,7 +168,7 @@ void Item_GunyaGummi_ReboundOffKart(ItemObject *self, BounceItemWork *sub)
     }
 }
 
-extern double sin(double);
+#include "game/types/math_fns.h"
 /* the call sites that pass the position by value; the parameter is laid out like the argument copy */
 static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *y, int n) { return ItemObject_GetGroundTypeAt(&pos, y, n); }
 /* by-value call sites; the parameter is laid out like the argument copy */
@@ -215,31 +208,25 @@ void Item_GunyaGummi_BounceInPlace(ItemObject *self, BounceItemWork *w)
 
     hit = ItemCollision_Check(self);
     switch (hit) {
-    case 0:
+    case ITEMCOLL_NONE:
         break;
-    case 1:
-    case 2:
-        w->target = ItemTracker_GetTargetKart(self);
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        if (hit == 1) {
+    case ITEMCOLL_HIT:
+    case ITEMCOLL_BLOCKED:
+        Item_HitOffKeepTarget(self, &w->target);
+        if (hit == ITEMCOLL_HIT) {
             w->directHit = 1;
         } else {
             w->directHit = 0;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 0;
+        Item_React(self, ITEM_REACT_HIT_KART);
         return;
-    case 3:
+    case ITEMCOLL_DEFLECTED:
         w->approach = 0;
         Item_ComputeYawRelativeApproach_ByValue(&self->velocity, ItemTracker_GetTargetKart(self),
                                         self->position, self->velocity);
-        self->rotation.y = Vec3_ToYaw(&self->velocity);
-        ItemTracker_SetTrackPhase(self, 0);
-        w->timers[1] = 5;
+        Item_FlyFreeFor(self, &w->timers[1], 5);
         break;
-    case 5:
+    case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
@@ -255,21 +242,15 @@ void Item_GunyaGummi_BounceInPlace(ItemObject *self, BounceItemWork *w)
             self->position.y = y;
             self->velocity.y = 1.5f;
             ItemTracker_ReleaseLock(self);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 8;
+            Item_React(self, ITEM_REACT_LANDED);
         }
     } else {
         ItemTracker_ReleaseLock(self);
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 9;
+        Item_React(self, ITEM_REACT_FELL);
     }
 }
 
 #include "game/ItemAlias.h"
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#endif
 
 void Item_GunyaGummi_Thrown(ItemObject *self, BounceItemWork *sub)
 {
@@ -280,16 +261,11 @@ void Item_GunyaGummi_Thrown(ItemObject *self, BounceItemWork *sub)
     Vec sePos;
     Vec wallVec;
     Vec sePos2;
-    float range;
-    float speedCap;
     int collision;
 
     switch (self->subStep) {
     case ITEM_STEP_SETUP:
-        ItemTracker_AcquireLock(self);
-        ItemTracker_SetTrackPhase(self, 1);
-        self->hitState = 1;
-        self->sprite.castShadow = 1;
+        Item_HitOnWithShadow(self);
         posCopy = self->position;
         ItemObject_GetGroundTypeAt((Vec *)&posCopy, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
@@ -300,98 +276,72 @@ void Item_GunyaGummi_Thrown(ItemObject *self, BounceItemWork *sub)
         break;
     }
     Item_HomingScanAndSteer(self, &self->rotation.y, 0);
-    range = (g_ccClass == CCCLASS_50) ? 1.0f : 2.0f;
-    speedCap = (g_ccClass == CCCLASS_50) ? 17.0f : 22.0f;
-    Item_AccelClampVelocity(self, speedCap, range);
+    Item_AccelForClass(self, 17.0f, 22.0f);
     RaceVoice_OnItemMove(&self->position.x);
     Item_DecayVelocityScalar(self, 2.0f);
     collision = ItemCollision_Check(self);
     switch (collision) {
-    case 1:
+    case ITEMCOLL_HIT:
         RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
                     (short)ItemAlias_HitRemapLookup(self->kind), 0);
-    case 2:
-        if (collision == 2) {
+    case ITEMCOLL_BLOCKED:
+        if (collision == ITEMCOLL_BLOCKED) {
             RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
         }
-        sub->target = ItemTracker_GetTargetKart(self);
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        if (collision == 1) {
+        Item_HitOffKeepTarget(self, &sub->target);
+        if (collision == ITEMCOLL_HIT) {
             sub->directHit = 1;
         } else {
             sub->directHit = 0;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 0;
+        Item_React(self, ITEM_REACT_HIT_KART);
         return;
-    case 3:
-        RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+    case ITEMCOLL_DEFLECTED:
+        RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
         sub->approach = 0;
         localVel = self->velocity;
         localPos = self->position;
         Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
                                         &localPos, &localVel);
-        self->rotation.y = Vec3_ToYaw(&self->velocity);
-        ItemTracker_SetTrackPhase(self, 0);
-        sub->timers[1] = 5;
+        Item_FlyFreeFor(self, &sub->timers[1], 5);
         break;
-    case 5:
+    case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
     if (sub->timers[1] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if ((int)self->hitState == 2) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        if ((int)self->hitSource == 1) {
-            Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
-            self->velocity.y = 2.0f;
-            self->velocity.x *= 0.05f;
-            self->velocity.z *= 0.05f;
+    if ((int)self->hitState == ITEMHIT_HIT) {
+        Item_HitOff(self);
+        if ((int)self->hitSource == ITEMHIT_SRC_ITEM) {
+            Item_KnockUp(self, 0.05f);
             sePos = self->position;
             SoundMgr_PlaySE_Positional(0xcb, (float *)&sePos, 0);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 4;
+            Item_React(self, ITEM_REACT_ITEM_HIT);
             return;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 6;
+        Item_React(self, ITEM_REACT_PUSHED);
         return;
     }
     if (Item_CheckWallCollision(self, &wallResult, 0) != 0) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
+        Item_HitOff(self);
         wallVec = wallResult;
         Item_BounceOffWall(0.05f, 2.0f, self, &wallVec, 0xcb, 2);
         self->rotation.y = Vec3_ToYaw(&self->velocity);
         sePos2 = self->position;
         SoundMgr_PlaySE_Positional(0xcb, (float *)&sePos2, 0);
-        self->step = 2;
-        self->subStep = 0;
+        Item_SetStep(self, 2);
         return;
     }
     if (Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &sub->u14.groundY) == 0) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 9;
+        Item_HitOffAndReact(self, ITEM_REACT_FELL);
         return;
     }
     if (sub->timers[0] != 0) {
         return;
     }
-    ItemTracker_ReleaseLock(self);
-    self->hitState = 0;
-    self->state = ITEM_STATE_REACT;
-    self->step = 0;
-    self->mode = 5;
+    Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
 }
 
 /* --- owned .data 0x80421FE0..0x8042209C (tools/own_data.py) --- */
@@ -402,13 +352,13 @@ float g_gunyaGummiHeldAnimCh9Values[5] = { 0.8f, 0.86f, 1.16f, 0.4f, 0.8f };
 int g_gunyaGummiHeldAnimCh10Keys[6] = { 0, 1, 21, 47, 60, -2 };
 float g_gunyaGummiHeldAnimCh10Values[5] = { 0.56f, 0.56f, 0.88f, 0.36f, 0.56f };
 AnimEntry g_gunyaGummiHeldAnim[7] = {
-    { 0, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh8Keys },
-    { 8, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh8Values },
-    { 0, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh9Keys },
-    { 9, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh9Values },
-    { 0, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh10Keys },
-    { 10, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh10Values },
-    { 13, { 0, 0, 0 }, 0 }
+    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh8Keys },
+    { ANIMTRACK_SCALE_X, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh8Values },
+    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh9Keys },
+    { ANIMTRACK_SCALE_Y, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh9Values },
+    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh10Keys },
+    { ANIMTRACK_SCALE_Z, { 0, 0, 0 }, &g_gunyaGummiHeldAnimCh10Values },
+    { ANIMTRACK_END, { 0, 0, 0 }, 0 }
 };
 /* Item_GunyaGummi_Held (0x80116DD0): item held in the driver's hand: spawn its
  * scaling anim state, follow the hand joint while held, and either launch
@@ -418,6 +368,9 @@ typedef float Mtx44[4][4];
 
 #include "game/AnimState.h"
 #include "game/Mtx_TransposeToMtx44.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
+#include "game/ItemPlaceSprite.h"
 
 void Item_GunyaGummi_Held(ItemObject *self, BounceItemWork *w)
 {
@@ -425,15 +378,14 @@ void Item_GunyaGummi_Held(ItemObject *self, BounceItemWork *w)
     Mtx44 m;
 
     switch (self->subStep) {
-    case 0:
+    case ITEM_STEP_SETUP:
         SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
         SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
         w->anim = AnimStatePool_Alloc(g_gunyaGummiHeldAnim);
         AnimState_SetGlobalScale(w->anim, 1.5f);
-        self->sprite.animated = 1;
-        self->sprite.alpha = 0.0f;
+        Item_BeginFadeIn(self);
         self->subStep++;
-    case 1:
+    case ITEM_STEP_RUN:
         GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.7925262f, 1.5f, self, 1);
         if (w->anim) {
             struct AnimState *anim;
@@ -448,11 +400,7 @@ void Item_GunyaGummi_Held(ItemObject *self, BounceItemWork *w)
             Matrix4_Multiply(m, scale, m);
             DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m);
         }
-        if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-            self->sprite.animated = 0;
-        } else {
-            self->sprite.animated = 1;
-        }
+        Item_HideDuringCoinJump(self, w->driver);
         switch (w->launch) {
         case 1:
             self->sprite.animated = 1;
@@ -461,10 +409,8 @@ void Item_GunyaGummi_Held(ItemObject *self, BounceItemWork *w)
                 AnimStatePool_Free(w->anim);
             }
             w->anim = 0;
-            SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-            Item_InitLaunchFromKart(5.0f, 0.0f, self, &w->anchor);
-            self->step++;
-            self->subStep = 0;
+            Item_DetachAndLaunch(self, 5.0f, 0.0f, &w->anchor);
+            Item_NextStep(self);
             return;
         case 2:
             w->launch = 0;
@@ -472,9 +418,7 @@ void Item_GunyaGummi_Held(ItemObject *self, BounceItemWork *w)
                 AnimStatePool_Free(w->anim);
             }
             w->anim = 0;
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
         break;
@@ -491,16 +435,11 @@ extern void Item_GunyaGummi_SquashOnLanding(ItemObject *self, BounceItemWork *w)
 void Item_Tick_GunyaGummi(ItemObject *self)
 {
     BounceItemWork *sub = (BounceItemWork *)self->work;
-    Vec pos;
-    Vec rot;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x92);
-        self->hitPriority = 2;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 2);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
@@ -517,40 +456,34 @@ void Item_Tick_GunyaGummi(ItemObject *self)
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             Item_GunyaGummi_ReboundOffKart(self, sub);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Item_GunyaGummi_SquashOnLanding(self, sub);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_GunyaGummi_OrbitBack(self, sub);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             Item_GunyaGummi_SquashOnLanding(self, sub);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item_GunyaGummi_SquashOnLanding(self, sub);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             Item_GunyaGummi_SquashOnLanding(self, sub);
             break;
-        case 8:
+        case ITEM_REACT_LANDED:
             Item_GunyaGummi_SquashOnLanding(self, sub);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    Item_Move(self);
+    Item_PlaceSprite(self);
+    ItemObject_TickTimers(sub->timers);
 }

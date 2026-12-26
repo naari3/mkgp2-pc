@@ -1,5 +1,8 @@
 /* ---- Item_RarryX.c ---- */
 #include "game/voice/RaceVoice.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemSpriteInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
@@ -10,21 +13,25 @@
 #include "game/KartItem.h"
 #include "game/ItemTracker.h"
 
-extern void SpriteSlot_InitLoop(struct SpriteSlot *slot, int id);
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
 #include "game/ItemHitRegistry.h"
 #include "game/SoundMgr_SE.h"
 #include "game/ItemAlias.h"
-extern void SpriteSlot_Container_Free(ItemObject *self);
+#include "game/ItemObjectManager.h"
 #include "game/DrawEffectSpawn.h"
-static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *item, Vec ofs, Vec rot, int flag, float scale) { Item_RenderHandheldByCharacter(item, &ofs, &rot, flag, scale); }
-#define Item_RenderHandheldByCharacter Item_RenderHandheldByCharacter_ByValue
-extern void DrawEffect_Cb_RalySmokeSpawner_4Wheel(struct DrawEffect *);
+#include "game/byvalue/Item_RenderHandheldByCharacter.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/DrawEffectItemFx.h"
 #ifdef __MWERKS__
 struct SpriteSlot;
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
@@ -35,7 +42,7 @@ static inline void Item80107040_Smoke(ItemObject *self)
     DrawEffect *e;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         e = DrawEffect_SpawnDirect(DrawEffect_Cb_RalySmokeSpawner_4Wheel);
         if (e != 0) {
             e->variant = 0;
@@ -45,12 +52,10 @@ static inline void Item80107040_Smoke(ItemObject *self)
         }
         SoundMgr_PlaySE_Positional(0x87, self->position, 0);
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         self->scale -= 0.4f;
         if (self->scale < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
         }
         break;
     }
@@ -69,17 +74,12 @@ void Item_Tick_RarryXSmoke(ItemObject *self)
         self->kind = 0x62;
         SpriteSlot_InitLoop(&self->sprite, 0x61);
         w->active = 1;
-        self->hitPriority = 1;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 1);
         ItemHitRegistry_AddEntry(self);
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
         case ITEM_STEP_SETUP:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
+            Item_HitOn(self);
             self->scale = 0.0f;
             w->timers[0] = 900;
             self->sprite.castShadow = 1;
@@ -91,103 +91,78 @@ void Item_Tick_RarryXSmoke(ItemObject *self)
         Item_DecayVelocityScalar(self, 2.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self),
                         ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (hit == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (hit == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
             }
-        case 3:
-            if (hit == 3) {
-                RaceVoice_OnItemResult3(w->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            if (hit == ITEMCOLL_DEFLECTED) {
+                RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
             }
-            if (hit == 1) {
+            if (hit == ITEMCOLL_HIT) {
                 ItemHit_Dispatch(self, 0, 0, 0);
             }
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 0;
+            Item_HitOffKeepTarget(self, &w->target);
+            Item_React(self, ITEM_REACT_HIT_KART);
             break;
-        case 4:
-            RaceVoice_OnItemResult4(w->driver, ItemTracker_GetTargetKart(self));
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 3;
+        case ITEMCOLL_HELD:
+            Item_ReportHitKeepTarget(self, &w->driver, &w->target);
+            Item_React(self, ITEM_REACT_TETHER);
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        if ((signed char)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((signed char)self->hitSource == 1) {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_React(self, ITEM_REACT_ITEM_HIT);
             } else {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 6;
+                Item_React(self, ITEM_REACT_PUSHED);
             }
         } else if (ItemHitRegistry_RemoveEntry(self, w->timers[0], 0)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+            Item_HitOff(self);
             SoundMgr_PlaySE_Positional(0x87, self->position, 0);
             SpriteSlot_Container_Free(self);
         }
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             Item80107040_Smoke(self);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             switch (self->step) {
             case ITEM_STEP_SETUP:
-                GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-                self->sprite.castShadow = 0;
-                w->u14.tether = 0.0f;
-                w->u18.tetherScale = self->scale;
+                Item_BeginReturnToOwner(self, &w->u14.tether, &w->u18.tetherScale);
                 self->step++;
             case ITEM_STEP_RUN:
                 break;
             }
             if (Item_AdvanceTetherToJoint13(w->u18.tetherScale, 0.0f, 0.0f, self, &w->u14.tether)) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Finish(self);
             }
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Item80107040_Smoke(self);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             switch (self->step) {
             case ITEM_STEP_SETUP:
-                GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-                self->sprite.castShadow = 0;
-                Vec3_Subtract_DestFirst(&w->anchor, &self->position, &self->hitBy->position);
-                w->timers[0] = 30;
+                Item_BeginOrbitHitterFor(self, &w->anchor, &w->timers[0], 30);
                 self->step++;
             case ITEM_STEP_RUN:
                 break;
             }
             Item_DecayVelocityScalar(self, 2.0f);
             if (Item_OrbitAnchorKart(self, &w->anchor, w->timers[0], 0.0f, 0.0f)) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Finish(self);
             }
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item80107040_Smoke(self);
             break;
         }
@@ -196,7 +171,7 @@ void Item_Tick_RarryXSmoke(ItemObject *self)
         SpriteSlot_Container_Free(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     SpriteSlot_SetTransform(&self->sprite, self->position, self->rotation, self->scale);
     ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
     ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
@@ -204,13 +179,9 @@ void Item_Tick_RarryXSmoke(ItemObject *self)
     ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
 }
 
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
-extern ItemObject *ItemObject_AllocFromPool(void (*fn)(void));
-static inline void Vec3_Lerp_ByValue(void *dst, Vec a, Vec b, float t) { Vec3_Lerp(dst, &a, &b, t); }
+static inline void Vec3_Lerp_ByValue(void *dst, Vec first, Vec second, float t) { Vec3_Lerp(dst, &first, &second, t); }
 #define Vec3_Lerp Vec3_Lerp_ByValue
-extern Vec g_rarryXHeldOffset;
-extern Vec g_rarryXHeldRotation;
+#include "game/Item_WaraiBukuro.h"
 
 static inline void RenderHeld(ItemObject *self)
 {
@@ -232,42 +203,33 @@ void Item_Tick_RarryX(ItemObject *self)
         self->sprite.animated = 1;
         self->sprite.alpha = 1.0f;
         self->scale = 0.0f;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             {
                 Item_RenderHandheldByCharacter(self, g_rarryXHeldOffset, g_rarryXHeldRotation, 2, 0.8f);
             }
-            if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
                 self->sprite.animated = 1;
                 w->launch = 0;
                 self->sprite.animated = 0;
-                self->step = 1;
-                self->subStep = 0;
+                Item_SetStep(self, 1);
                 break;
             case 2:
-                w->launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Discard(self, &w->launch);
                 break;
             }
             break;
-        case 1:
+        case ITEM_STEP_RUN:
             switch (self->subStep) {
-            case 0:
+            case ITEM_STEP_SETUP:
                 w->timers[0] = 30;
                 w->u00.directHit = 0;
                 self->subStep++;
-            case 1:
+            case ITEM_STEP_RUN:
                 if (w->timers[0] == 0) {
                     o = ItemObject_AllocFromPool((void (*)())Item_Tick_RarryXSmoke);
                     if (o) {
@@ -283,8 +245,7 @@ void Item_Tick_RarryX(ItemObject *self)
                     }
                     w->u00.directHit++;
                     if (w->u00.directHit >= 3) {
-                        self->state = ITEM_STATE_DONE;
-                        self->step = 0;
+                        Item_SetState(self, ITEM_STATE_DONE);
                     } else {
                         w->timers[0] = 30;
                     }
@@ -297,8 +258,7 @@ void Item_Tick_RarryX(ItemObject *self)
     case ITEM_STATE_REACT:
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
     for (i = 0; i < 4; i++) {

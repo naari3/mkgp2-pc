@@ -41,12 +41,10 @@ extern const int kCountdownLightResIds[15];
 unsigned char SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer);
 #include "game/SpriteHandle.h"
 #include "game/types/tween_set_order.h"
-void Tween_Set(clCounterInterface *fader, int frames, float from, float to);
-float Tween_GetValue(clCounterInterface *fader);
+#include "game/clFloatCntScheduler.h"
 extern const float kCountdownLightOffsets[15][2];
 extern const float kCountdownDigitOffsets[2][2];
 void ResCtrl_Clear(ResCtrl *ctrl);
-int Fraction_GetDigit(int value, int digit);
 }
 
 /* Sprite overlay drawn on top of clMnPedalSprTask (types 0..2). */
@@ -126,6 +124,13 @@ extern const CountdownResStep kPedalAnimSteps[14];
 
 /* Animated countdown banner. */
 struct clMnPedalSprTask : clMnTaskInterface {
+    /* state: scales in, stays until _Close, scales out */
+    enum State {
+        STATE_OPENING = 0,
+        STATE_OPEN = 1,
+        STATE_CLOSING = 2,
+        STATE_CLOSED = 3
+    };
     int type;
     int layer;
     int state;
@@ -151,6 +156,13 @@ struct clMnPedalSprTask : clMnTaskInterface {
 /* The steering-wheel prompt (vtable __vt__14clMnHandleTask); built by
  * clMnHandleTask_Create, faded out by clMnHandleTask_Close. */
 struct clMnHandleTask : clMnTaskInterface {
+    /* state: scales in, stays until _Close, scales out */
+    enum State {
+        STATE_OPENING = 0,
+        STATE_OPEN = 1,
+        STATE_CLOSING = 2,
+        STATE_CLOSED = 3
+    };
     int layer;
     int state;
     std::auto_ptr<clMnHandleFont> part;

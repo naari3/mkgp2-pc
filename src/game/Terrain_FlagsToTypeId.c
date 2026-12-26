@@ -5,7 +5,7 @@
 #include "game/types/TerrainTypeEntry.h"
 #include "game/clGame.h"
 
-TerrainTypeEntry g_terrainTypeTable[9] = {
+TerrainTypeEntry g_terrainTypeTable[9] __attribute__((aligned(32))) = {
     { 3, 1 },
     { 0x24, 3 },
     { 0x40, 4 },
@@ -128,8 +128,8 @@ float Terrain_GetSlipFactor(unsigned int flags)
  * word ("ROAD_ISIDATAMI_..."). In cup 2 a bit-0x80 surface reads as 0x40
  * and the slip bits are remapped. */
 char g_terrainDebugString[0x400];
-extern void *memset(void *dst, int c, unsigned long n);
-extern char *strcat(char *dst, const char *src);
+#include "game/types/mem_fns.h"
+extern char *strcat(char *dst, const char *src); /* no game header declares strcat (libc/string.h has strncat only) */
 
 static inline void Terrain_PatchHiInPlace(unsigned int *flags)
 {

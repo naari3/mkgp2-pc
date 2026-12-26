@@ -165,7 +165,21 @@ static inline void DrawTireVertices(TireSprite *s, unsigned int color, float u, 
      * target has f3 and f0. Named offsets, the operands the other way
      * round, the sums ahead of the position, a second pair of sums and a
      * two-step loop over the stages do not move them; the two V sums of
-     * this form with indexing instead of the cursor give 14 lines. */
+     * this form with indexing instead of the cursor give 14 lines.
+     * 12-25 (lane 2, after the item/sprite declaration changes): the indexed
+     * loop with tv then tu as locals is 24 lines; tu first 40, operands
+     * swapped 24, both declared first and assigned 28 or 36, a row pointer
+     * 40, the sums written into both calls 54.
+     * 12-25 (fable thread): 2900 more forms (every declaration order of the
+     * two offsets and two sums, compound sums, helpers by value, reference
+     * and pointer, the table as a reference): 24 lines at best, all with
+     * the V sum in f3 and the U offset in f0.
+ * 12-25 (lane 3): the dead-instruction probe (`__fabs(0.0f)` or
+ * `__cntlzw(0)` before, inside or after the indexed loop, 28 forms) does
+ * not react: still 24 lines.
+ * 12-25 17:10Z (lane 3): the offsets read through a cursor advanced by
+ * hand (`*uv++`, `*off++`) with the indexed positions: 58 lines; `uv += 2`
+ * after indexed tv/tu: 52. */
     const char *vertex = reinterpret_cast<const char *>(s);
     for (int i = 0; i < 4; ++i) {
         float uOffset = uv[0];

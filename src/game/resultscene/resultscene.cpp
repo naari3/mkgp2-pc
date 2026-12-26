@@ -154,7 +154,7 @@ unsigned char clMessageTask::IsFinished() {
 void clMessageTask::Draw() {
     if (done != 1) {
         SpriteHandle_DrawOnce(&message, 3);
-        SpriteAnim_Draw((Sprite *)sprite.s);
+        ((Sprite *)sprite.s)->Draw();
     }
 }
 
@@ -196,7 +196,7 @@ void clMessageTask::Update() {
     }
     }
     timer++;
-    Sprite_AdvanceAnim((Sprite *)sprite.s, 0.0165f);
+    ((Sprite *)sprite.s)->AdvanceAnim(0.0165f);
 }
 
 clMessageTask::~clMessageTask() {
@@ -214,7 +214,7 @@ void clAccoladeTask::Draw() {
         confetti->Draw();
         SpriteHandle_DrawOnce(&dim, 0);
         SpriteHandle_DrawOnce(&fade, 7);
-        if (stage >= 3) SpriteAnim_Draw(sprite);
+        if (stage >= STAGE_ACCOLADE) sprite->Draw();
         for (i = 0; i < 8; i++) SpriteHandle_DrawSingleLayer(i);
         HSD_StateInvalidate(-1);
         drawPending = 0;
@@ -222,55 +222,55 @@ void clAccoladeTask::Draw() {
 }
 
 void clAccoladeTask::Update() {
-    if (stage == 6) return;
+    if (stage == STAGE_DONE) return;
     if (!soundStarted) {
         if (SoundMgr_Play(sound)) soundStarted = 1;
     }
-    bool pressed = PopupInput_Get()->held == 1;
+    bool pressed = MenuInput_Get()->held == 1;
     switch (stage) {
-    case 0: {
+    case STAGE_FADE_IN: {
         unsigned int c = (unsigned char)(int)(255.0f * (1.0f - timer / 30.0f));
         fade.SetColor(c);
         if (timer >= 30.0f) {
             timer = 0.0f;
-            stage = 1;
+            stage = STAGE_HOLD;
         }
         break;
     }
-    case 1:
+    case STAGE_HOLD:
         if (timer >= 90.0f || (unsigned char)pressed) {
             timer = 0.0f;
-            stage = 2;
+            stage = STAGE_DIM;
         }
         break;
-    case 2: {
+    case STAGE_DIM: {
         unsigned int c = (unsigned char)(int)(90.0f * (timer / 30.0f));
         dim.SetColor(c);
         if (timer >= 30.0f) {
             timer = 0.0f;
-            stage = 3;
-            Sprite_SetAnimTime(sprite, 0.0f);
+            stage = STAGE_ACCOLADE;
+            sprite->SetAnimTime(0.0f);
         }
         break;
     }
-    case 3:
-        if (!SpriteAnim_IsPlaying(sprite)) {
+    case STAGE_ACCOLADE:
+        if (!sprite->IsPlaying()) {
             timer = 0.0f;
-            stage = 4;
+            stage = STAGE_SHOW;
         }
         break;
-    case 4:
+    case STAGE_SHOW:
         if (timer >= 60.0f || (unsigned char)pressed == 1) {
             timer = 0.0f;
-            stage = 5;
+            stage = STAGE_FADE_OUT;
         }
         break;
-    case 5: {
+    case STAGE_FADE_OUT: {
         unsigned int c = (unsigned char)(int)(255.0f * (timer / 80.0f));
         fade.SetColor(c);
         if (timer >= 80.0f) {
             timer = 0.0f;
-            stage = 6;
+            stage = STAGE_DONE;
         }
         break;
     }
@@ -278,12 +278,12 @@ void clAccoladeTask::Update() {
     timer += 1.0f;
     platform->Update();
     confetti->Update();
-    if (stage >= 3) Sprite_AdvanceAnim(sprite, 0.0165f);
+    if (stage >= STAGE_ACCOLADE) sprite->AdvanceAnim(0.0165f);
     if (!drawPending) drawPending = 1;
 }
 
 unsigned char clAccoladeTask::IsFinished() {
-    return stage == 6;
+    return stage == STAGE_DONE;
 }
 
 clAccoladeTask::~clAccoladeTask() {
@@ -480,11 +480,11 @@ clCSSceneEnding::~clCSSceneEnding() {
     if (clStream_IsPlaying(BGM_SYS_END)) clStream_stop(BGM_SYS_END);
 }
 
-clStaffrollTask::clStaffrollTask(int n) {
+clStaffrollTask::clStaffrollTask(int cup) {
     SpriteHandle_ResetAll();
     region = Backup_GetRegion();
-    half = n / 2;
-    idx = n;
+    half = cup / 2;
+    idx = cup;
     timer = 0.0f;
     drawPending = 0;
     x18 = 0;
@@ -542,6 +542,9 @@ extern "C" {
 
 
 unsigned char IsCardValid(); unsigned char PlayerData_AllCupsCleared3rd(PlayerData *,int);
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void GXDrawDone();
 }
 inline ResultParamsSprite::ResultParamsSprite() {
@@ -556,7 +559,7 @@ inline clMessageTask::clMessageTask(int i) : idx(i), timer(0), phase(0), done(0)
     message.SetColor(0xffffff00);
 }
 inline clAccoladeTask::clAccoladeTask(int i) {
-    SpriteHandle_ResetAll(); idx=i; stage=0; timer=0.0f; drawPending=0;
+    SpriteHandle_ResetAll(); idx=i; stage=STAGE_FADE_IN; timer=0.0f; drawPending=0;
     sound=0x1f; soundStarted=0;
     confetti=new ConfettiField;
     platform=new clCSPartsPlatform(0);

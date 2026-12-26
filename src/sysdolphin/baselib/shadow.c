@@ -108,7 +108,7 @@ void HSD_ShadowInit(HSD_Shadow* shadow)
     HSD_ASSERT(245, shadow);
     imagedesc = shadow->texture->imagedesc;
     GXSetTexCopySrc(0, 0, imagedesc->width, imagedesc->height);
-    GXSetTexCopyDst(imagedesc->width, imagedesc->height, 0x20, 0);
+    GXSetTexCopyDst(imagedesc->width, imagedesc->height, GX_CTF_R4, GX_FALSE);
 }
 
 void HSD_ShadowSetSize(HSD_Shadow* shadow, u16 width, u16 height)
@@ -412,7 +412,9 @@ static void makeMatrix(HSD_Shadow* shadow)
 #define HSD_ASSERT2(line, text, cond)                                         \
     ((cond) ? ((void) 0) : __assert(__FILE__, line, text))
 
+/* MSL's float.h declares these int[]; this unit reads them as float */
 extern f32 __float_min[];
+/* C library function: no header this unit includes declares it, and an implicit declaration changes the image (checked 12-25) */
 double atan2(double, double);
 
 void HSD_ShadowSetViewingRect(HSD_Shadow* shadow, float top, float bottom,

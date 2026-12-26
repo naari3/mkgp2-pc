@@ -1,4 +1,5 @@
 #include "game/types/size_t.h"
+#include "game/CollisionFile_FixupPointers.h"
 
 /* On disk, TerrainGrid::cells and TerrainCell::tris/walls occupy one word
  * each. The counts following the two cell addresses stay unchanged. */
@@ -24,7 +25,7 @@ static inline CollisionFileCell *GetFileCells(CollisionFileHeader *file) {
 }
 
 void *CollisionFile_FixupPointers(void *data) {
-    CollisionFileHeader *file = (CollisionFileHeader *)data;
+    CollisionFileHeader *file = data;
     unsigned int base = (unsigned int)(size_t)data;
     unsigned int i;
     unsigned int triangles, walls;

@@ -1,19 +1,15 @@
-/* Unit setting: #pragma opt_propagation off for the whole file. The target matches with it
- * applied to every function here, so it was most likely the original
- * build option for this file rather than a per-function trick. */
-#pragma opt_propagation off
 /* The boot file, 0x8002CFB8..0x8002F9B4. It starts with the frame flag
  * accessors (once VBlank.c: their bytes stand between the boot variables in
  * .sbss, so they are this file's), then ServiceButton_Handler.cpp, Camera.c
  * and BackupBuffer_InitAsTexture.c. */
 #define BOOTDISPATCHER_OWNER
 #include "game/BootDispatcher.h"
+#include "game/GameIds.h"
 #include "game/clstream/ClStream.h"
 #include "game/StrPcbDevice.h"
 #include "game/clsound/ClSound.h"
 #include "game/types/size_t.h"
 #include <dolphin/gx/GXEnum.h>
-#pragma inline_max_size(10000)
 #include "game/BootDispatcher_private.h"
 #include "game/TestMenuPage.h"
 #include "game/SpriteHandle.h"
@@ -26,78 +22,71 @@ extern "C" {
 #include "game/Profiler.h"
 #include "game/types/CardTaskManager.h"
 void BootStateStruct_RefreshIfDue();
-unsigned int PPCMfhid0();
-void PPCMthid0(unsigned int);
-void AmBoot_GetSavedRegion(void *);
+#include "dolphin/base/PPCArch.h"
+void AmBoot_GetSavedRegion(void *); /* triforce/amboot.h with the definition's declaration did not replace this here (tried 12-25) */
 int AcLib_Init(int, int, BootError *);
 unsigned int AmJvs_GetBaseStatus();
-void *AmBoot_GetRenderMode(int);
-void AmCoin_SetCreditMax(int);
+void *AmBoot_GetRenderMode(int); /* triforce/amboot.h with the definition's declaration did not replace this here (tried 12-25) */
+#include "triforce/amcoin.h"
+/* kept local: with triforce/amsys.h in place of the local copies this unit does not build */
 BootState *AmSys_GetInfo();
 int AmSys_IsStarted();
-void AcLib_Update();
-void SceneFlow_InitCleanupList();
-void SceneFlow_SetCleanupTag(int);
-void *OSGetArenaHi();
-void *OSGetArenaLo();
-void *OSInitAlloc(void *, void *, int);
-void OSSetArenaLo(void *);
-void HSD_SetInitParameter(int, ...);
-void HSD_InitComponent(void *);
-void VIWaitForRetrace();
-void GameBoot_Init();
-void PlayStats_LoadOrInitForBoot();
-void RaceContext_EnsureSingleton();
-void Sci2Card_FlagReceiptTestEnable();
-void InputMgr_Init();
+#include "game/acLib.h"
+#include "game/SceneFlow.h"
+#include "game/SceneFlow.h"
+void *OSGetArenaHi(); /* dolphin/os.h clashes with this unit's own GXTexObj */
+void *OSGetArenaLo(); /* dolphin/os.h clashes with this unit's own GXTexObj */
+#include "dolphin/os/OSAlloc.h"
+void OSSetArenaLo(void *); /* dolphin/os.h clashes with this unit's own GXTexObj */
+void HSD_SetInitParameter(int, ...); /* sysdolphin/baselib/initialize.h with the definition's declaration did not replace this here (tried 12-25) */
+void HSD_InitComponent(void *); /* sysdolphin/baselib/initialize.h with the definition's declaration did not replace this here (tried 12-25) */
+void VIWaitForRetrace(); /* dolphin/vi/vifuncs.h clashes with this unit's own GXTexObj */
+#include "game/Backup.h"
+#include "game/PlayStats.h"
+void RaceContext_EnsureSingleton(void);
+#include "game/Sci2Card_BuildRetryReceiptLine.h"
+#include "game/InputMgr.h"
 #include "game/clInputJAMMA.h"
 #include "game/types/InputManager.h"
-void Sci2Card_Singleton_GetOrCreate(int);
-void HSD_VISetBlack(int);
+void HSD_VISetBlack(int); /* sysdolphin/baselib/video.h with the definition's declaration did not replace this here (tried 12-25) */
 #include "game/TextRenderer_Draw.h"
-void SpriteHandle_InitSystem();
+void SpriteHandle_InitSystem(void);
 
 
-void HSD_StartRender(int);
-void HSD_EndRender();
+#include "sysdolphin/baselib/initialize.h"
+/* dolphin/gx/GXTexture.h clashes with this unit's own GXTexObj */
 unsigned int GXGetTexBufferSize(int,int,int,int,int);
 void GXSetTexCopySrc(int,int,int,int);
 void GXSetTexCopyDst(int,int,int,int);
 void GXCopyTex(void *, int);
 void GXDrawDone();
-void ZProbe_SampleAll();
-void HSD_VICopyXFBAsync(int);
-void HSD_VIDrawDoneXFBAll();
+#include "game/types/ZProbe.h"
+void HSD_VICopyXFBAsync(int); /* sysdolphin/baselib/video.h with the definition's declaration did not replace this here (tried 12-25) */
+void HSD_VIDrawDoneXFBAll(); /* sysdolphin/baselib/video.h with the definition's declaration did not replace this here (tried 12-25) */
+/* dolphin/gx/GXTexture.h clashes with this unit's own GXTexObj */
 void GXInvalidateTexAll();
-struct Sci2Card *Sci2Card_Singleton_Get();
-void Sci2Card_Tick(struct Sci2Card *);
-void FrameUpdate();
-void CreditMgr_PollInsertAndPlay(int);
+#define SCI2CARD_GETORCREATE_ARG
+#include "game/Sci2Card.h"
+#include "game/CreditMgr.h"
 unsigned char ServiceButton_Handler();
 #include "game/Sci2Card_Status.h"
-void AcLib_DisableCoinInput();
+/* dolphin/gx/GXTexture.h clashes with this unit's own GXTexObj */
 void GXInitTexObj(GXTexObj *, void *, unsigned short, unsigned short, int, int, int, unsigned char);
 void GXInitTexObjLOD(GXTexObj *, int, int, float, float, float, unsigned char, unsigned char, int);
 #include "game/clGame.h"
+#include "game/types/clGame.h"
 #include "game/TCPConn.h"
-void Sci2Card_Shutdown();
-void InputMgr_Shutdown();
-void PlayStats_ShutdownStub();
-void Backup_Shutdown();
-void AcLib_Shutdown();
-void AmBoot_Reboot(int,void *);
-void *DVDGetFSTLocation();
-void AcSock_CloseAll();
-void AmSrv_LinkARequest106();
-void BootPCBCheck_Init();
-void BootPCBCheck_Display();
-unsigned char BootPCBCheck_Poll();
+void AmBoot_Reboot(int,void *); /* triforce/amboot.h with the definition's declaration did not replace this here (tried 12-25) */
+void *DVDGetFSTLocation(); /* with dolphin/dvd.h the code changes */
+#include "triforce/acsocket.h"
+void AmSrv_LinkARequest106(); /* triforce/amsrv.h with the definition's declaration did not replace this here (tried 12-25) */
+void BootPCBCheck_Init(void);
+void BootPCBCheck_Display(void);
+unsigned char BootPCBCheck_Poll(void);
 #include "game/PCBCheck.h"
-int BootNotice_CheckEnterCondition();
 #include "game/DisplayContext.h"
 extern void (*g_dvdLoadCallback)();
 
-extern BackupData g_backupData;
 
 /* The file's zero data, in address order (.bss 0x804FE060, .sbss 0x806D0F88). */
 GXTexObj g_backupBufferTexObj;
@@ -132,18 +121,16 @@ unsigned char g_backupBufferCopyEnabled = 1;
 #define SAFE (1.0f / 60.0f)
 extern BootVI HSD_VIData;
 BootColor g_frameClearColor = { 0, 0, 0, 0xFF };
-extern struct DisplayContext *g_displayContext;
-extern void *g_clGameInstance;
 extern char *g_bootTextChars;
 extern unsigned int g_bootTextCols, g_bootTextRows, g_bootTextCells;
 
 /* The frame end (Frame.c, ServiceButton_Handler) copies this colour into
  * HSD_VIData before HSD_VICopyXFBAsync: the clear colour of the next frame. */
-void Frame_SetClearColor(unsigned char a, unsigned char b, unsigned char c, unsigned char d) {
-    g_frameClearColor.r = a;
-    g_frameClearColor.g = b;
-    g_frameClearColor.b = c;
-    g_frameClearColor.a = d;
+void Frame_SetClearColor(unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+    g_frameClearColor.r = r;
+    g_frameClearColor.g = g;
+    g_frameClearColor.b = b;
+    g_frameClearColor.a = a;
 }
 
 unsigned char BootConfigFlag_Get(void) {
@@ -157,7 +144,7 @@ int ServiceLatch_CheckTriggered(void) {
     return g_serviceValue != 1;
 }
 
-void VBlankValue_Set(unsigned char value) {
+void VBlankValue_Set(int value) {
     if (vblank_flag != 0) {
         g_vblankValue = value;
     }
@@ -182,12 +169,8 @@ unsigned char GetVBlankFlag(void) {
     return vblank_flag;
 }
 
-void ServiceValue_Set(unsigned char value) {
-    unsigned char v = 1;
-    if (g_serviceEnable != 0) {
-        v = value;
-    }
-    g_serviceValue = v;
+void ServiceValue_Set(int value) {
+    g_serviceValue = g_serviceEnable != 0 ? value : 1;
 }
 
 void ServiceLatchAux96_Set(unsigned char value) {
@@ -228,6 +211,9 @@ static const char *g_bootNoticeLines[10] = {
     " THE SALE,EXPORT,USE OR OPERATION", "OF THIS GAME OUTSIDE OF JAPAN MAY", "BE  A VIOLATION OF INTERNATIONAL", "COPYRIGHT, TRADEMARK AND/OR OTHER",
     "RELATED LAWS SUBJECTING THE VIOL-", "ATOR TO LEGAL PENALTIES."
 };
+/* No code reads the next two tables or lbl_802E94FC below (no relocation
+ * points at them); they keep address names because nothing tells what they
+ * were. 802E908C looks like 18 speed curves of seven (distance, speed) points. */
 static const float lbl_802E905C[4][3] = {{0.0f,0.0f,-300.0f},{0.0f,0.0f,0.0f},{0.0f,0.0f,0.0f},{1.0f,0.7f,0.9f}};
 static const float lbl_802E908C[18][7][2] = {
     {{0.0f,0.0f},{500.0f,66.66667f},{1000.0f,66.66667f},{2000.0f,66.66667f},{3000.0f,66.66667f},{4000.0f,66.66667f},{5000.0f,66.66667f}},
@@ -267,7 +253,7 @@ static const char sBackupBufferAlignError[0x2C] = "clLibrary::backupBuffer error
 static const char sBackupBufferSizeError[0x30] = "clLibrary::backupBuffer error buffer size over\n";
 
 #ifdef __MWERKS__
-void *operator new(size_t);
+#include "game/types/operator_new.h"
 #else
 inline void *operator new(size_t n) { return Alloc(n); }
 inline void operator delete(void *p) { MemoryManager_TimedFree(p); }
@@ -280,7 +266,6 @@ struct BootTextBuffer {
     BootTextBuffer() { field4=0; field8=0; width=11; height=14; field0=0; }
 };
 extern "C" BootTextBuffer *g_bootTextBuffer;
-struct BootShutdownObject { virtual void Destroy(int); };
 
 static inline unsigned char BootState_IsDue(void)
 {
@@ -356,7 +341,7 @@ static inline void Shutdown()
     g_bootTextChars=0;
     PlayStats_ShutdownStub();
     Backup_Shutdown();
-    if (g_clGameInstance) ((BootShutdownObject *)g_clGameInstance)->Destroy(1);
+    delete g_clGameInstance;
     g_clGameInstance=0;
     AcLib_Shutdown();
     char *tail=(char *)OSGetArenaHi()-256;
@@ -365,19 +350,13 @@ static inline void Shutdown()
     AmBoot_Reboot(0,tail);
 }
 
-static inline void ServiceFrame() {
-    Timer_Decrement();
-    PCBComm_Process(1,1);
-    PostDrawOverlay();
-    UpdatePerFrameState();
-}
 
 /* The service button: with the test switch held it runs the service menu and
  * reboots; alone it lets six frames pass and reports 1. Defined in front of
  * the frame functions, so what it shares with them are the inline bodies
  * above. */
 extern "C" unsigned char ServiceButton_Handler() {
-    if (g_currentSceneState==0x35) return 0;
+    if (g_currentSceneState==SYNC_SERVICE_MENU) return 0;
     if (g_serviceButtonExtra==1) return 0;
     struct Sci2Card *card = Sci2Card_Singleton_Get();
     if (card && !Sci2Card_IsIdleOrExhausted(card)) return 0;
@@ -385,17 +364,27 @@ extern "C" unsigned char ServiceButton_Handler() {
         if (InputMgr_GetPlayer(GetInputManager(),0)->IsPressed(0x1000)) {
             AcLib_DisableCoinInput();
             clTestMode *menu=new clTestMode(11);
-            SetSyncTarget(0x35);
+            SetSyncTarget(SYNC_SERVICE_MENU);
             while (menu->pageId!=0x20) {
-                ServiceFrame(); menu->Update(); menu->Draw();
+                Timer_Decrement();
+                PCBComm_Process(1,1);
+                PostDrawOverlay();
+                UpdatePerFrameState();
+                menu->Update();
+                menu->Draw();
             }
             delete menu;
             Shutdown();
             return 0;
         }
     } else if (InputMgr_GetPlayer(GetInputManager(),0)->IsPressed(0x1000)) {
-        SetSyncTarget(0x35);
-        for (int i=0;i<6;i++) ServiceFrame();
+        SetSyncTarget(SYNC_SERVICE_MENU);
+        for (int i=0;i<6;i++) {
+            Timer_Decrement();
+            PCBComm_Process(1,1);
+            PostDrawOverlay();
+            UpdatePerFrameState();
+        }
         return 1;
     }
     return 0;
@@ -467,16 +456,6 @@ extern "C" void Game_Shutdown(void)
     Shutdown();
 }
 
-#pragma cplusplus off
-#include "game/types/c_region.h"
-#include "game/SpriteHandle.h"
-C_REGION_BEGIN
-static inline int BootOptionDisabled(unsigned char option) {
-    return option == 0;
-}
-C_REGION_END
-#pragma cplusplus reset
-
 extern "C" void BootDispatcher(unsigned char *serviceMode)
 {
     g_dvdLoadCallback=BootStateStruct_RefreshIfDue;
@@ -492,12 +471,13 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
     if (isService==1) { DebugPrintf("wake test mode\n"); service=1; }
     BootError error;
     memset(&error,0,24);
-    int mode = 1;
-    int serviceArg = isService;
+    int mode;
+    int serviceArg = (int)isService; /* the cast keeps this a copy of its own */
+    int enabled = mode = 1;
     error.code[0]=99;
     error.code[1]=99;
-    error.code[2] = mode;
-    error.enabled = mode;
+    error.code[2]=enabled;
+    error.enabled=enabled;
     if (isService) mode=2;
     if (AcLib_Init(serviceArg, mode, &error) == 0) {
         component=AmBoot_GetRenderMode((~AmJvs_GetBaseStatus()>>5)&1);
@@ -532,18 +512,18 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
     GameBoot_Init();
     PlayStats_LoadOrInitForBoot();
     RaceContext_EnsureSingleton();
-    if (g_backupData.receiptTest==1) Sci2Card_FlagReceiptTestEnable();
+    if (g_backupData.card.receiptTest==1) Sci2Card_FlagReceiptTestEnable();
     BackupData *config=&g_backupData;
-    unsigned char enabled=config->cardRwAvailable;
-    g_serviceEnable=enabled;
-    if (!enabled) g_serviceValue=1;
-    vblank_flag=1;
-    int disabled=BootOptionDisabled(config->cardRw);
-    g_serviceValue=enabled ? disabled : 1;
-    g_vblankValue=BootOptionDisabled(config->camera);
+    ServiceEnable_Set(config->cardRwAvailable);
+    VBlankEnable_Set(1);
+    ServiceValue_Set(config->cardRw ? 0 : 1);
+    if (config->camera) g_vblankValue = 0;
+    else g_vblankValue = 1;
     InputMgr_Init();
     StrPcb_EnsureInstance();
-    BackupData *calibration = &g_backupData;
+    /* The cast keeps the address in a register instead of folding it into
+     * each load. */
+    BackupData *calibration = (BackupData *)&g_backupData;
     clInputJAMMA::SetSteeringCalibration(calibration->steerCalib);
     clInputJAMMA::SetAccelCalibration(calibration->accelCalib);
     clInputJAMMA::SetBrakeCalibration(calibration->brakeCalib);
@@ -648,7 +628,6 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
  * compiler emit the queued destructors of BootNotice and BootWait now, which
  * is where their exception tables are (docs/thread_tips.md). */
 extern "C" {
-void MemoryHeap_GetStats(void *heap, int *total, int *used, int *count);
 #include "game/OSAlloc_Game.h"
 }
 
@@ -671,9 +650,9 @@ extern "C" void BootStateStruct_RefreshIfDue(void)
 
 extern "C" int HeapStats_DumpForTag(const char *tag)
 {
-    int total;
-    int used;
-    int count;
+    long total;
+    long used;
+    long count;
 
     DebugPrintf("------------------------------------\n");
     MemoryHeap_GetStats(__OSCurrHeap, &total, &used, &count);

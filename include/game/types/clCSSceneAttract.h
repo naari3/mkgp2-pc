@@ -10,10 +10,10 @@ public:
     public:
         clTaskInterface() {}
         virtual ~clTaskInterface() {}
-        virtual void Release();
-        virtual void Update();
-        virtual void Draw();
-        virtual unsigned char IsDone();
+        virtual void Release() {}
+        virtual void Update() {}
+        virtual void Draw() {}
+        virtual unsigned char IsDone() { return 1; }
     };
 
     clTaskInterface *scene;
@@ -29,7 +29,7 @@ public:
     int credits;
     unsigned char creditChanged;
     int f38;
-    unsigned char rumble;
+    bool rumble;
     int rogoShown;
 
     clCSSceneAttract(int mode, void *arg);

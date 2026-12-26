@@ -3,6 +3,7 @@
  * Activation and the per-frame update live in CourseObjects_80138CE4.cpp.
  */
 #include "game/types/size_t.h"
+#include "game/Cull_SphereInFrustum.h"
 
 #include "game/types/Vec3f.h"
 struct OccluderShape {
@@ -32,20 +33,13 @@ float *g_cullFrustum;
 Occluder *g_occluders;
 Occluder *g_activeOccluders;
 Vec3f g_cullViewCenter;
-void PSMTXMultVec(const float (*m)[4], const Vec3f *src, Vec3f *dst);
-void PSVECCrossProduct(const Vec3f *a, const Vec3f *b, Vec3f *axb);
-void Vec3_Normalize(const Vec3f *src, Vec3f *dst);
+#include "game/types/mtx_fns.h"
+#include "game/PathCursor.h"
 #include "game/MemoryManager_Alloc.h"
 
 #include "sysdolphin/baselib/jobj.h"
-unsigned char DList_GetWorldQuad(HSD_JObj *jobj, HSD_PObj *pobj, Vec3f *a, Vec3f *b, Vec3f *c, Vec3f *d);
-double tan(double);
-float Vec3_Magnitude(const Vec3f *v);
-void Vec3_Subtract(const Vec3f *a, const Vec3f *b, Vec3f *out);
-unsigned char Cull_SphereInFrustum(Vec3f *p, float r);
-unsigned char Cull_SphereVisibleEx(Vec3f *p, Vec3f *out, float r);
-unsigned char Cull_SphereVisible(Vec3f *p, float r);
-void Cull_BeginFrame(float (*m)[4], float *frustum);
+unsigned char DList_GetWorldQuad(HSD_JObj *jobj, HSD_PObj *pobj, Vec3f *corner0, Vec3f *corner1, Vec3f *corner2, Vec3f *corner3);
+#include "game/types/math_fns.h"
 unsigned char Occluder_ProjectToView(OccluderShape *s);
 void Occluder_FreeAll(void);
 void Occluder_CollectFromJObj(HSD_JObj *jobj);
@@ -264,8 +258,7 @@ extern "C" void Occluder_FreeAll(void)
     g_activeOccluders = 0;
 }
 
-void *operator new(size_t size);
-void operator delete(void *p);
+#include "game/types/operator_new.h"
 
 inline Occluder::Occluder(Vec3f *a, Vec3f *b, Vec3f *c, Vec3f *d)
 {

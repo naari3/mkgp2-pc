@@ -1,3 +1,4 @@
+#define SPRITEHANDLE_ALPHA_INT /* SpritePairOwner.h below declares the int form */
 #include "game/ItemDisplay.h"
 #include "game/ChoicePanelClass.h"
 #include "game/ChoicePanel.h"
@@ -52,23 +53,22 @@ struct ItemDisplay;
 class clRankLog;
 
 extern "C" {
-extern clTimerDisp *g_flowCardFader;
+#include "game/clFlowItem.h"
 #include "game/clFlow.h"
-extern clRankLog *g_rankLog;
 #include "game/CreditMgr.h"
-void SpritePairOwner_dtor(SpritePairOwner *p, int flag);
-void SpritePairOwner_Reset(SpritePairOwner *p);
-void SpritePairOwner_Tick(SpritePairOwner *p);
+}
+#include "game/SpritePairOwner.h"
+extern "C" {
 #include "game/TimerDisp.h"
 #include "game/clFloatCntScheduler.h"
 
 #include "game/UISeHelpers.h"
 #include "game/Debug.h"
 #include "game/ContinueScene.h"
-void CourseBanner_Update(CourseBanner *b);
-float PcbSyncTable_LookupValueByState(int state);
+#include "game/clFlowCourse.h"
+#include "game/PCBCheck.h"
 struct InputManager;
-struct InputManager *GetInputManager(void);
+#include "game/InputMgr.h"
 #include "game/InputMgr.h"
 }
 
@@ -76,12 +76,9 @@ static inline clTimerDisp *ItemMsg_Get() {
     return g_flowCardFader ? g_flowCardFader : (g_flowCardFader = new clTimerDisp);
 }
 
-static inline clRankLog *GetRankLog() {
-    return SINGLETON_INSTANCE(g_rankLog);
-}
 
 static inline void SetPcbMode(int mode) {
-    clButtonLamp *m = PcbLink_GetInstance();
+    clButtonLamp *m = clButtonLamp_GetInstance();
     m->mode[0] = mode;
 }
 
@@ -105,7 +102,7 @@ static inline float ElapsedMs(OSTime start) {
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
 
-inline CourseBanner::CourseBanner() : state(3), timer(0) {
+inline CourseBanner::CourseBanner() : state(STATE_HIDDEN), timer(0) {
     main.mode = 2;
     main.SetSize(640.0f, 480.0f);
     main.Show(320.0f, 240.0f, 1.0f);
@@ -124,8 +121,23 @@ static inline void SetXY(Sprite *s, float x, float y) {
 }
 
 #include "game/ChoicePanelInline.h"
+#include "game/singleton/RankLog.h"
 
 struct clRsContinueTaskBT : clMnCardT0Interface {
+    /* state: Update's steps of the battle continue prompt */
+    enum State {
+        STATE_INIT = 0,
+        STATE_FADE_IN = 1,
+        STATE_SELECT = 2,        /* Select: continue or quit */
+        STATE_WAIT_OTHERS = 3,   /* continued: until the host confirms the battle */
+        STATE_CANCEL = 4,        /* Cancel */
+        STATE_CONFIRM = 5,       /* Confirm */
+        STATE_COIN_COUNT = 6,    /* the coin counter after a coin went in */
+        STATE_UNUSED7 = 7,
+        STATE_DECIDED = 8,
+        STATE_CLOSE = 9,
+        STATE_FINISH = 10        /* until the list and the panel are closed */
+    };
     float timeLeft;
     int unused2C;
     int coins;
@@ -159,13 +171,13 @@ clRsContinueTaskBT::clRsContinueTaskBT(int id)
       prompt(new SpritePairOwner(0x74, 0x4A, 0x1874, 0x1875, 3)), panel(new CourseBanner) {
     SetLocalPcbRole(5);
     cursor = 0;
-    state = 0;
+    state = STATE_INIT;
     timeLeft = PcbSyncTable_LookupValueByState(g_localPcbRole);
     autoQuit = 1;
     detail = new ChoicePanel(0, 0, 8);
     detail->SetRect(213.0f, 217.0f, 426.0f, 217.0f);
     fader->Set(0, 0x1E, 0x1E);
-    state = 1;
+    state = STATE_FADE_IN;
     CreditMgr_SetActiveSlot(1);
     waiter = new clCSPartsContPlayerBT;
     counter = new CoinCounter(1);
@@ -211,7 +223,7 @@ void clRsContinueTaskBT::Select() {
     if (confirmed == 1) {
         return;
     }
-    in = GetInput();
+    in = MenuInput_Get();
     mode = detail->Choice();
     active = mode != 0;
     cursor += in->dir;
@@ -238,11 +250,11 @@ void clRsContinueTaskBT::Select() {
     noCred = IsNoCredit();
     timeLeft = PcbSyncTable_LookupValueByState(g_localPcbRole);
     UiSE_CountdownTick((int)timeLeft);
-    clTimerDisp_SetTime(ItemMsg_Get(), timeLeft);
+    ItemMsg_Get()->SetTime(timeLeft);
     if (timeLeft > 0.5f && noCred && noCredit != noCred && !started && cursor > 0) {
         fader->Set(0, 0xF, 0xF);
         started = 1;
-        state = 4;
+        state = STATE_CANCEL;
     }
     if (in->held == 1) {
         if (cursor == 0) {
@@ -255,7 +267,7 @@ void clRsContinueTaskBT::Select() {
             } else if (!noCred) {
                 g_continueChosen = 0;
                 CoinCounter_Show(counter);
-                state = 6;
+                state = STATE_COIN_COUNT;
                 if (!active) {
                     ChoicePanel_Choose(detail, 0, 0);
                 }
@@ -264,10 +276,10 @@ void clRsContinueTaskBT::Select() {
             g_continueChosen = 0;
             SetLocalPcbRole(0);
             SetSyncTarget(0x34);
-            state = 9;
+            state = STATE_CLOSE;
             cursor = 1;
             {
-                clRankLog *log = GetRankLog();
+                clRankLog *log = RankLog_Get();
                 if (log) {
                     TitleStats_ResetRaceStagingState(log);
                 }
@@ -282,9 +294,9 @@ void clRsContinueTaskBT::Select() {
         ChoicePanel_Choose(detail, 1, 0);
         ChoicePanel_Update(detail, 0, 0);
         ChoicePanel_Close(detail);
-        state = 9;
+        state = STATE_CLOSE;
         {
-            clRankLog *log = GetRankLog();
+            clRankLog *log = RankLog_Get();
             if (log) {
                 TitleStats_ResetRaceStagingState(log);
             }
@@ -299,13 +311,13 @@ confirmed_:
     DebugPrintf("Continue  - RsContinueTaskBT.cpp\n");
     {
         CourseBanner *p = panel.get();
-        if (p->state == 3) {
-            p->state = 0;
+        if (p->state == CourseBanner::STATE_HIDDEN) {
+            p->state = CourseBanner::STATE_FADE_IN;
             p->timer = 0;
         }
     }
     confirmed = 1;
-    state = 3;
+    state = STATE_WAIT_OTHERS;
     SetSyncTarget(0x32);
 }
 
@@ -314,7 +326,7 @@ void clRsContinueTaskBT::Cancel() {
     fader->Step();
     if (fader->Done()) {
         cursor = 0;
-        state = 2;
+        state = STATE_SELECT;
     }
 }
 
@@ -325,37 +337,37 @@ void clRsContinueTaskBT::Confirm() {
     fader->Step();
     if (fader->Done()) {
         cursor = 1;
-        state = 9;
+        state = STATE_CLOSE;
     }
 }
 
 void clRsContinueTaskBT::Update() {
-    InputState *in = GetInput();
+    InputState *in = MenuInput_Get();
     if (in->held == 1) {
         SetPcbMode(4);
     } else {
         SetPcbMode(1);
     }
     switch (state) {
-    case 1:
+    case STATE_FADE_IN:
         fader->Step();
         if (fader->Done()) {
             coins = CreditMgr_GetCoinCount(0, -1);
             noCredit = IsNoCredit();
-            state = 2;
+            state = STATE_SELECT;
             prompt.p->FadeIn();
         }
         break;
-    case 2:
+    case STATE_SELECT:
         Select();
         break;
-    case 3:
+    case STATE_WAIT_OTHERS:
         if (InputMgr_GetPlayer(GetInputManager(), 0)->GetPressed(0x2000)) {
             PCBComm_SetEntryPressed();
         }
         timeLeft = PcbSyncTable_LookupValueByState(g_localPcbRole);
         UiSE_CountdownTick((int)timeLeft);
-        clTimerDisp_SetTime(ItemMsg_Get(), timeLeft);
+        ItemMsg_Get()->SetTime(timeLeft);
         if (waiter->CountFlagged() == 0 && waiting == 0) {
             waiting = 1;
             unused38 = 0;
@@ -366,17 +378,17 @@ void clRsContinueTaskBT::Update() {
             if ((float)OSTicksToMilliseconds(OSGetTime() - waitStart) / 1000.0f >= 0.5f) {
                 if (PCBComm_ConfirmHostBattle() == 1) {
                     CourseBanner *p = panel.get();
-                    if (p->state == 0 || p->state == 1) {
-                        p->state = 2;
+                    if (p->state == CourseBanner::STATE_FADE_IN || p->state == CourseBanner::STATE_SHOWN) {
+                        p->state = CourseBanner::STATE_FADE_OUT;
                         p->timer = 0;
                     }
                     g_continueChosen = 1;
                     UiSE_Decide2();
                     g_continueAsBattleGuest = g_localPcbRole != 0;
-                    state = 8;
+                    state = STATE_DECIDED;
                     waitStart = OSGetTime();
                     {
-                        clRankLog *log = GetRankLog();
+                        clRankLog *log = RankLog_Get();
                         if (log) {
                             RankLog_OnRoundComplete(log);
                             TitleStats_ResetRaceStagingState(log);
@@ -386,36 +398,36 @@ void clRsContinueTaskBT::Update() {
             }
         }
         break;
-    case 4:
+    case STATE_CANCEL:
         Cancel();
         break;
-    case 5:
+    case STATE_CONFIRM:
         Confirm();
         break;
-    case 6:
+    case STATE_COIN_COUNT:
         CoinCounter_Draw(counter);
         if (counter->done == 1) {
-            state = 2;
+            state = STATE_SELECT;
         }
         break;
-    case 8:
+    case STATE_DECIDED:
         if ((float)OSTicksToMilliseconds(OSGetTime() - waitStart) / 1000.0f >= 0.6f) {
             waiter->BeginClose();
-            state = 9;
+            state = STATE_CLOSE;
         }
         break;
-    case 9:
+    case STATE_CLOSE:
         ChoicePanel_Close(detail);
         prompt.p->FadeOut();
         ItemMsg_Get()->Reset();
         ItemDisplay_GetOrCreate()->Hide();
-        state = 10;
+        state = STATE_FINISH;
         break;
     case -1:
-    case 0:
-    case 7:
+    case STATE_INIT:
+    case STATE_UNUSED7:
         break;
-    case 10:
+    case STATE_FINISH:
         if (list->Count() <= 0 && detail->Closed() == 1) {
             finishState = 1;
             state = -1;
@@ -426,7 +438,7 @@ void clRsContinueTaskBT::Update() {
     list->Update();
     SpritePairOwner_Tick(prompt.p);
     if (detail) {
-        if (state == 6) {
+        if (state == STATE_COIN_COUNT) {
             ChoicePanel_Update(detail, 0, 0);
         } else {
             ChoicePanel_Update(detail, in->dir, 0);
@@ -448,7 +460,7 @@ void clRsContinueTaskBT::Draw() {
     }
     {
         CourseBanner *p = panel.get();
-        if (p->state != 3) {
+        if (p->state != CourseBanner::STATE_HIDDEN) {
             SpriteHandle_DrawOnce(&p->main, 6);
             SpriteHandle_DrawOnce(&p->labels[0], 6);
             SpriteHandle_DrawOnce(&p->labels[1], 6);

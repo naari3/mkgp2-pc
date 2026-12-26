@@ -62,21 +62,12 @@ static inline void PopupSprite_SetPos(Sprite *s, float x, float y) {
     s->x = x;
     s->y = y;
 }
-static inline void PopupSprite_SetScale(Sprite *s, float k) {
-    s->scaleX = k;
-    s->scaleY = k;
-}
 static inline void PopupText_SetCol(TextManager *t, unsigned int c) {
     t->color = c;
 }
 #define POPUP_SPR(o, i) ((o)->sprites.at(i))
 #define POPUP_TXT(o, i) ((o)->labels.at(i))
-static inline InputState *PopupInput_Get() {
-    return SINGLETON_INSTANCE(g_pInputState);
-}
-static inline InputState *PopupInput_Peek() {
-    return SINGLETON_INSTANCE(g_pInputState);
-}
+#include "game/MenuInput.h"
 static inline int Popup_CountIdle(ChoicePanel *o) {
     int cnt = 0;
     void **it;
@@ -96,10 +87,31 @@ inline void ChoicePanel::SetRect(float x0, float y0, float x1, float y1) {
     by = y1;
     PopupSprite_SetPos(sprites.at(0), ax, ay);
     PopupSprite_SetPos(sprites.at(1), bx, by);
-    TexMgr_SetPos(labels.at(0), ax + offs[0][0], ay + offs[0][1]);
-    TexMgr_SetPos(labels.at(1), ax + offs[1][0], ay + offs[1][1]);
-    TexMgr_SetPos(labels.at(2), bx + offs[2][0], by + offs[2][1]);
-    TexMgr_SetPos(labels.at(3), bx + offs[3][0], by + offs[3][1]);
+
+    TextManager *label;
+    const float *offset;
+    float x, y;
+    label = labels.at(0);
+    offset = offs[0];
+    x = ax + *offset++;
+    y = ay + *offset++;
+    TexMgr_SetPos(label, x, y);
+    label = labels.at(1);
+    offset = offs[1];
+    x = ax + *offset++;
+    y = ay + *offset++;
+    TexMgr_SetPos(label, x, y);
+    label = labels.at(2);
+    offset = offs[2];
+    x = bx + *offset++;
+    y = by + *offset++;
+    TexMgr_SetPos(label, x, y);
+    label = labels.at(3);
+    offset = offs[3];
+    x = bx + *offset++;
+    y = by + *offset++;
+    TexMgr_SetPos(label, x, y);
+
     PopupSprite_SetPos((Sprite *)cursor.s, 0.5f * (bx - ax) + ax, 0.5f * (by - ay) + ay);
 }
 
@@ -269,15 +281,15 @@ extern "C" inline void ChoicePanel_RefreshLayout(ChoicePanel *o) {
         Sprite_SetAnimParam(o->sprites.at(0), 0x1cfb, 0x1d01);
     }
     if (o->mode == 0) {
-        PopupSprite_SetScale(POPUP_SPR(o, 0), 1.0f);
-        PopupSprite_SetScale(POPUP_SPR(o, 1), 0.8f);
+        POPUP_SPR(o, 0)->SetScale(1.0f);
+        POPUP_SPR(o, 1)->SetScale(0.8f);
         PopupText_SetCol(POPUP_TXT(o, 0), 0xFFFFFFFF);
         PopupText_SetCol(POPUP_TXT(o, 1), 0xFFFFFFFF);
         PopupText_SetCol(POPUP_TXT(o, 2), 0xC3D7F5FF);
         PopupText_SetCol(POPUP_TXT(o, 3), 0xC3D7F5FF);
     } else {
-        PopupSprite_SetScale(POPUP_SPR(o, 0), 0.8f);
-        PopupSprite_SetScale(POPUP_SPR(o, 1), 1.0f);
+        POPUP_SPR(o, 0)->SetScale(0.8f);
+        POPUP_SPR(o, 1)->SetScale(1.0f);
         PopupText_SetCol(POPUP_TXT(o, 0), 0xC3D7F5FF);
         PopupText_SetCol(POPUP_TXT(o, 1), 0xC3D7F5FF);
         PopupText_SetCol(POPUP_TXT(o, 2), 0xFFFFFFFF);
@@ -327,8 +339,8 @@ extern "C" inline void ChoicePanel_UpdateCredits(ChoicePanel *o) {
                 Sprite_SetupAnim(o->sprites.at(0), g_titlePopupAnims[info->a].pad4, 1, 0);
                 SpriteAnim_SetFlag(o->sprites.at(0), 1);
             }
-            if (PopupInput_Peek()) {
-                InputState *input = PopupInput_Get();
+            if (MenuInput_Get()) {
+                InputState *input = MenuInput_Get();
                 input->enabled = 1;
                 input->held = 0;
                 input->edge = 0;
@@ -396,8 +408,8 @@ extern "C" inline void ChoicePanel_Update(ChoicePanel *o, int step, bool confirm
             Sprite_SetupAnim((Sprite *)o->cursor.s, 0x9c, 1, 0);
             SpriteAnim_SetFlag((Sprite *)o->cursor.s, 1);
             o->state = 1;
-            if (PopupInput_Peek()) {
-                InputState *input = PopupInput_Get();
+            if (MenuInput_Get()) {
+                InputState *input = MenuInput_Get();
                 input->enabled = 1;
                 input->held = 0;
                 input->edge = 0;
@@ -409,8 +421,8 @@ extern "C" inline void ChoicePanel_Update(ChoicePanel *o, int step, bool confirm
         if (!confirm) o->changed = 0;
         if (confirm == 1 && !o->changed) {
             o->state = 2;
-            if (PopupInput_Peek()) {
-                InputState *input = PopupInput_Get();
+            if (MenuInput_Get()) {
+                InputState *input = MenuInput_Get();
                 input->enabled = 0;
                 input->held = 0;
                 input->edge = 0;

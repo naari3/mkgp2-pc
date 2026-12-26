@@ -1,4 +1,7 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/JointByName.h"
 #include "game/types/DrawEffect.h"
 #include "game/types/ItemObject.h"
@@ -18,32 +21,25 @@
 extern const Vec g_enrakuHeldOffset;
 extern const Vec g_enrakuHeldRotation;
 struct SpriteSlot;
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
-extern void Effect_SmokeCloud_Update(struct DrawEffect *);
-#include "game/DrawEffectSpawn.h"
-extern void Item_RenderCharacterScaledFromJoint12(ItemObject *self, Vec ofs, Vec rot, int c, float scale);
-struct KartDriver;
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *driver);
-struct Vec;
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, struct Vec *pos);
-extern void Item_HomingScanAndSteer(ItemObject *self, void *yaw, int flag);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern int ItemCollision_Check(ItemObject *self);
-#include "game/ItemAlias.h"
-extern void ItemHit_Dispatch(ItemObject *self, int a, struct Vec *pos, int b);
-#ifdef __MWERKS__
-extern void Item_ComputeYawRelativeApproach(struct Vec *vel, struct KartDriver *target, Vec pos, Vec v);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_ComputeYawRelativeApproach(struct Vec *, struct KartDriver *, Vec *, Vec *);
-static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
 #endif
-extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
-extern int Item_AdvanceFallingDrop(ItemObject *self, float f, int *out, int a);
+#include "game/SpriteSlot.h"
+#include "game/DrawEffectSmokeFx.h"
+#include "game/DrawEffectSpawn.h"
+#define ITEM_RENDER_BY_VALUE
+#include "game/Item.h"
+struct KartDriver;
+struct Vec;
+#include "game/ItemAlias.h"
+/* The definition takes these structs by address; see docs/notes/port_abi.md. */
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
 
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *off, unsigned int t, float a, float b);
 
 static inline void Enraku_KillSmoke(EnrakuWork *w)
 {
@@ -57,10 +53,7 @@ static void Enraku_OrbitBack(ItemObject *self, EnrakuWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&w->anchor, &self->position, &self->hitBy->position);
-        w->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &w->anchor, &w->timers[0], 30);
         Enraku_KillSmoke(w);
         self->step++;
     case ITEM_STEP_RUN:
@@ -68,9 +61,7 @@ static void Enraku_OrbitBack(ItemObject *self, EnrakuWork *w)
     }
     Item_DecayVelocityScalar(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &w->anchor, w->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -78,8 +69,7 @@ static void Enraku_TetherToKart(ItemObject *self, EnrakuWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
+        Item_StopNoShadow(self);
         w->tether = 0.0f;
         w->tetherScale = self->scale;
         Enraku_KillSmoke(w);
@@ -88,9 +78,7 @@ static void Enraku_TetherToKart(ItemObject *self, EnrakuWork *w)
         break;
     }
     if (Item_AdvanceTetherToJoint13(w->tetherScale, 0.087266445f, 0.087266445f, self, &w->tether)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -115,12 +103,7 @@ static void Enraku_SpawnAndFade(ItemObject *self, EnrakuWork *w)
         break;
     }
     Vec3_Scale(0.5f, &self->velocity, &self->velocity);
-    self->sprite.alpha -= 0.1f;
-    if (self->sprite.alpha < 0.0f) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
-    }
+    Item_FadeOut(self, 0.1f);
 }
 
 static void Enraku_Fall(ItemObject *self, EnrakuWork *w)
@@ -137,12 +120,7 @@ static void Enraku_Fall(ItemObject *self, EnrakuWork *w)
     self->rotation.x = BuildOrientationFromYaw(0.34906578f + self->rotation.x);
     Item_DecayVelocityScalar(self, 2.0f);
     if (w->timers[0] == 0) {
-        self->sprite.alpha -= 0.05f;
-        if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
-        }
+        Item_FadeOut(self, 0.05f);
     }
 }
 
@@ -152,45 +130,30 @@ void Enraku_State1_Held(ItemObject *self, EnrakuWork *w)
     int landed;
 
     switch (self->step) {
-    case 0:
-        self->step++;
-        self->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
             w->eff = DrawEffect_SpawnDirect(Effect_SmokeCloud_Update);
             if (w->eff != 0) {
                 Vec3_Copy(&w->eff->pos, &self->position);
             }
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+            Item_BeginFadeIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_RenderCharacterScaledFromJoint12(self, g_enrakuHeldOffset, g_enrakuHeldRotation, 1, 1.2f);
-            if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
-                self->sprite.animated = 1;
-                w->launch = 0;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(1.0f, 0.0f, self, 0);
-                self->step++;
-                self->subStep = 0;
+                Item_Throw(self, &w->launch, 1.0f, 0.0f, 0);
                 break;
             case 2:
                 w->launch = 0;
                 self->sprite.animated = 0;
-                if (w->eff != 0) {
-                    w->eff->finished = 1;
-                }
-                w->eff = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Enraku_KillSmoke(w);
+                Item_SetState(self, ITEM_STATE_DONE);
                 break;
             }
             break;
@@ -199,10 +162,7 @@ void Enraku_State1_Held(ItemObject *self, EnrakuWork *w)
     case 2:
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+            Item_HitOnWithShadow(self);
             w->timers[0] = 10;
             w->timers[1] = 0;
             self->subStep++;
@@ -215,92 +175,60 @@ void Enraku_State1_Held(ItemObject *self, EnrakuWork *w)
         Item_DecayVelocityScalar(self, 2.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (hit == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (hit == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
             }
-            if (hit == 1) {
+            if (hit == ITEMCOLL_HIT) {
                 ItemHit_Dispatch(self, 0, &self->position, 0);
             }
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 0;
+            Item_HitOffAndReact(self, ITEM_REACT_HIT_KART);
             return;
-        case 3:
-            RaceVoice_OnItemResult3(w->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
             w->approach = 0;
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
-            self->rotation.y = Vec3_ToYaw(&self->velocity);
-            ItemTracker_SetTrackPhase(self, 0);
-            w->timers[1] = 5;
+            Item_FlyFreeFor(self, &w->timers[1], 5);
             break;
-        case 4:
-            RaceVoice_OnItemResult4(w->driver, ItemTracker_GetTargetKart(self));
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 3;
+        case ITEMCOLL_HELD:
+            Item_ReportHitKeepTarget(self, &w->driver, &w->target);
+            Item_React(self, ITEM_REACT_TETHER);
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (w->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((signed char)self->hitSource == 1) {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 6;
+            Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
         if (Item_CheckWallCollision(self, 0, 0)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 7;
+            Item_HitOffAndStop(self);
+            Item_React(self, ITEM_REACT_WALL);
             return;
         }
         if (Item_AdvanceFallingDrop(self, 0.0f, &landed, 0)) {
             if (landed != 0) {
-                ItemTracker_ReleaseLock(self);
-                self->hitState = 0;
-                GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 8;
+                Item_HitOffAndStop(self);
+                Item_React(self, ITEM_REACT_LANDED);
                 return;
             }
         } else {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 9;
+            Item_HitOffAndReact(self, ITEM_REACT_FELL);
             return;
         }
         if (w->timers[0] == 0) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 5;
+            Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
         }
         break;
     }
@@ -312,22 +240,13 @@ void Enraku_State1_Held(ItemObject *self, EnrakuWork *w)
  * out, others tether it back to the kart or orbit the hit kart. Its smoke
  * cloud effect follows the item's "enraku_smoke" joint. */
 
-extern const char g_enrakuEffectJointName[];
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
+#include "game/BananaTriple.h"
 extern void Enraku_State1_Held(ItemObject *self, EnrakuWork *w);
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *off, unsigned int t, float a, float b);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
-#ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
-extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
-extern void Effect_SmokeCloud_DriveSubslots(DrawEffect *e, Vec pos, Vec dir, float alpha);
 
 void ItemObject_Tick_Kind40_Enraku(ItemObject *self)
 {
@@ -340,37 +259,34 @@ void ItemObject_Tick_Kind40_Enraku(ItemObject *self)
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x44);
         self->sprite.flags = 4;
-        self->hitPriority = 2;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 2);
     case ITEM_STATE_ACTIVE:
         Enraku_State1_Held(self, w);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             Enraku_SpawnAndFade(self, w);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             Enraku_TetherToKart(self, w);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Enraku_SpawnAndFade(self, w);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Enraku_OrbitBack(self, w);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             Enraku_SpawnAndFade(self, w);
             break;
-        case 8:
+        case ITEM_REACT_LANDED:
             Enraku_SpawnAndFade(self, w);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             Enraku_Fall(self, w);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             switch (self->step) {
             case ITEM_STEP_SETUP:
                 o = ItemObject_SpawnWithAlias(0x65, 0xFF);
@@ -388,22 +304,16 @@ void ItemObject_Tick_Kind40_Enraku(ItemObject *self)
                 break;
             }
             Vec3_Scale(0.5f, &self->velocity, &self->velocity);
-            self->sprite.alpha -= 0.1f;
-            if (self->sprite.alpha < 0.0f) {
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
-            }
+            Item_FadeOut(self, 0.1f);
             break;
         }
         break;
     case ITEM_STATE_DONE:
         Enraku_KillSmoke(w);
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     SpriteSlot_SetTransform(&self->sprite, self->position, self->rotation, self->scale);
     SpriteSlot_TickAnim(&self->sprite);
     if (w->eff != 0) {
@@ -416,9 +326,6 @@ void ItemObject_Tick_Kind40_Enraku(ItemObject *self)
             Effect_SmokeCloud_DriveSubslots(w->eff, jp, d, 0.0f);
         }
     }
-    ItemObject_TickTimer(&w->timers[0]);
-    ItemObject_TickTimer(&w->timers[1]);
-    ItemObject_TickTimer(&w->timers[2]);
-    ItemObject_TickTimer(&w->timers[3]);
+    ItemObject_TickTimers(w->timers);
 }
 

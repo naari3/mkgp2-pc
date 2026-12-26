@@ -2,8 +2,8 @@
 /* ---- SoundMgr_StopSE_OrSpecial.c ---- */
 /* Stop an SE id (tagged with its channel in bits 27..30); id 0xBF stops the
  * special channel instead. Id 0 is "no sound". */
-extern void SoundMgr_Stop(unsigned int id);
-extern void WeatherSystem_CountDuckLoopBF(int arg);
+extern int SoundMgr_Stop(unsigned int id);
+extern void WeatherSystem_CountDuckLoopBF(int on);
 
 void SoundMgr_StopSE_OrSpecial(unsigned int id, int channel)
 {
@@ -24,7 +24,7 @@ void SoundMgr_StopSE_OrSpecial(unsigned int id, int channel)
  * 0xBF are "no sound". */
 #include "game/SoundMgr_SE.h"
 #include "game/types/Vec.h"
-extern void SoundMgr_SetPos(unsigned int id, const Vec *pos);
+extern int SoundMgr_SetPos(unsigned int id, const void *pos); /* mapeffect/WeatherSystem.cpp has no header; the callers' scalar types differ from the definitions' (docs/open_work.md) */
 
 void SoundMgr_PlaySE_WithChannel(unsigned int id, Vec pos, int channel)
 {
@@ -52,14 +52,14 @@ typedef unsigned int u32;
 
 #include "game/types/CameraView.h"
 
-extern CameraView g_drawEffectCamera;
+#include "game/DrawEffectPool.h"
 
-extern void SoundMgr_PlaySE(u32 se);
+extern void SoundMgr_PlaySE(u32 se); /* mapeffect/WeatherSystem.cpp has no header; the callers' scalar types differ from the definitions' (docs/open_work.md) */
 static inline void Mtx44_TransformVec3_ByValue(Vec *out, float m[4][4], Vec in) { Mtx44_TransformVec3(out, m, &in); }
 #define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-extern void SoundMgr_SetVolume(u32 se, int volume);
-extern void SoundMgr_SetPan(u32 se, int pan);
-extern void SoundMgr_SetSurround(u32 se, int pan);
+extern int SoundMgr_SetVolume(unsigned int id, int volume); /* mapeffect/WeatherSystem.cpp has no header; the callers' scalar types differ from the definitions' (docs/open_work.md) */
+extern void SoundMgr_SetPan(u32 se, int pan); /* mapeffect/WeatherSystem.cpp has no header; the callers' scalar types differ from the definitions' (docs/open_work.md) */
+extern void SoundMgr_SetSurround(u32 se, int pan); /* mapeffect/WeatherSystem.cpp has no header; the callers' scalar types differ from the definitions' (docs/open_work.md) */
 
 void SoundMgr_PlaySE_Positional(u32 se, Vec pos, int ch)
 {

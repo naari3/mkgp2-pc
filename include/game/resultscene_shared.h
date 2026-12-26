@@ -158,28 +158,40 @@ extern "C" {
 #include "game/types/ChoicePanel.h"
 
 extern "C" {
-extern clTimerDisp *g_flowCardFader;
-extern void clTimerDisp_SetTime(clTimerDisp *wnd, float t);
+#include "game/clFlowItem.h"
 extern void SpriteAnimHandle_Destroy(void *h, int flag);
 extern void SpriteHandle_Destroy(void *h);
 extern int ReleaseResource(int id);
 }
 
-static inline clTimerDisp *ItemMsg_Get() {
-    return g_flowCardFader ? g_flowCardFader : (g_flowCardFader = new clTimerDisp);
-}
+#include "game/singleton/TimerDisp.h"
 
 /* clYTaskInterface, clCTaskInterface: their tables stay in the interface unit. */
 #include "game/types/clRaceCountNum.h"
 
 struct clCSPartsGetTitle : clCTaskInterface {
-    clCSPartsGetTitle(int a, int b);
+    /* Update's steps: the title appears (rumble), stays for 300 frames or a
+     * button; without a held title it fades out and saves; with one it asks
+     * whether to swap (a timed choice), closes the panel and fades out. */
+    enum State {
+        STATE_OPEN = 0,
+        STATE_RUMBLE = 1,
+        STATE_SHOWN = 2,
+        STATE_FADE_OUT = 3,
+        STATE_SAVE = 4,
+        STATE_ASK_IN = 5,
+        STATE_ASK = 6,
+        STATE_ASK_CLOSE = 7,
+        STATE_ASK_FADE_OUT = 8,
+        STATE_DONE = 99
+    };
+    clCSPartsGetTitle(int mode, int id);
     virtual void Draw();
     virtual void Update();
     virtual ~clCSPartsGetTitle();
     virtual void Finish();
     int mode;
-    int state;
+    int state;  /* enum State */
     float timer;
     unsigned char flag;
     char pad1d[3];
@@ -250,7 +262,6 @@ extern void UiSE_Decide2(void);
 
 void ChoicePanel_TickConfirm(ChoicePanel *o) ;
 
-extern BackupData g_backupData;
 extern void ChoicePanel_PlaceTexts(ChoicePanel *o);
 
 static inline void PopupSprite_SetPos(Sprite *s, float x, float y) {
@@ -258,10 +269,6 @@ static inline void PopupSprite_SetPos(Sprite *s, float x, float y) {
     s->y = y;
 }
 
-static inline void PopupSprite_SetScale(Sprite *s, float k) {
-    s->scaleX = k;
-    s->scaleY = k;
-}
 
 static inline void PopupText_SetCol(TextManager *t, unsigned int c) {
     t->color = c;
@@ -317,7 +324,7 @@ struct ResultFlakes {
 extern "C" {
 extern void SpriteHandle_DrawAllLayersThunk2(void);
 extern void SetCourseScene3D(clCamera *s);
-extern void KartDriver_RenderTimed(struct KartDriver *d, int a, int b);
+extern void KartDriver_RenderTimed(struct KartDriver *driver, int mode, int context);
 
 static inline void ResultStar_Draw(ResultFlakes *p, ResultStar *e) {
         if (e->on >= 0) {
@@ -351,13 +358,9 @@ static inline void ResultFlakes_Draw(ResultFlakes *p) {
 
 extern "C" {
 class clRankLog;
-extern clRankLog *g_rankLog;
-extern PlayerData g_playerData;
 extern unsigned char get_title_result(clRankLog *t, int *a, int *b, int *c);
 
-static inline clRankLog *TitleTracker_Get(void) {
-    return SINGLETON_INSTANCE(g_rankLog);
-}
+#include "game/singleton/RankLog.h"
 
 int has_title_changed(void) ;
 }
@@ -369,15 +372,10 @@ void ChoicePanel_PlaceTexts(ChoicePanel *o) ;
 
 extern "C" {
 #include "game/CreditMgr.h"
-extern InputState *g_pInputState;
+#include "game/MenuInput.h"
 
-static inline InputState *PopupInput_Get() {
-    return SINGLETON_INSTANCE(g_pInputState);
-}
+#include "game/MenuInput.h"
 
-static inline InputState *PopupInput_Peek() {
-    return SINGLETON_INSTANCE(g_pInputState);
-}
 
 void ChoicePanel_UpdateCredits(ChoicePanel *o) ;
 }
@@ -390,7 +388,7 @@ static inline int Popup_CountIdle(ChoicePanel *o) {
     int cnt = 0;
     void **it;
     for (it = (void **)o->sprites.begin(); it != (void **)o->sprites.end(); ++it) {
-        if (!SpriteAnim_IsPlaying2((struct Sprite *)*it)) cnt++;
+        if (!((struct Sprite *)*it)->IsRunning()) cnt++;
     }
     return cnt;
 }
@@ -406,7 +404,7 @@ extern unsigned char PreloadResource(int id);
 extern int g_titleResultGroup0Id[1], g_titleResultGroup1Id[1], g_titleResultGroup2Id[1];
 extern const char *get_title_name(clRankLog *, int, unsigned char, int, int);
 extern const char *get_title_name_global(clRankLog *);
-extern void SpriteGroup_CreateOrInit(struct SpriteAnimHandle **, const int *, int, float, float);
+extern void SpriteGroup_CreateOrInit(SpriteAnimHandle **out, const int *resource, int mode, float x, float y);
 extern void *SpriteHandle_CreateDefault(ResCtrl *, int);
 extern void SpriteHandle_SetActiveFlag(void *, int);
 extern void SpriteHandle_SetPos(void *, float, float);
@@ -423,67 +421,6 @@ static inline bool RSInput_Pressed(InputState *in) {
     return in->held == 1;
 }
 
-extern void **PtrVec_At(void *v, int i);
-/* Part of the hand form marked in RSDetail_Layout below: the one lookup that
- * still goes through the stand-in name of std::vector's at() (every other
- * lookup of the panel is `sprites.at(i)` / `labels.at(i)`). With
- * `d->labels.at(index)` here, typed or not, clCSPartsGetTitle::Update keeps
- * the input pointer in r30 and the `new clTimerDisp` temporary in r29, the
- * same swap as the natural SetRect form (tried 12-24). */
-static inline void *RSDetail_GetLabel(ChoicePanel *d, int index) {
-    return *PtrVec_At(&d->labels, index);
-}
-
-static inline void RSDetail_Layout(ChoicePanel *d) {
-    PopupSprite_SetPos(POPUP_SPR(d, 0), d->ax, d->ay);
-    PopupSprite_SetPos(POPUP_SPR(d, 1), d->bx, d->by);
-    {
-        void *label = RSDetail_GetLabel(d, 0);
-        /* fakematch (hand): the first text slot returns its handle in a temporary.
-         * Preserve the four coordinate reads before either addition.
-         * natural: `s->detail->SetRect(...)`, the panel's own inline
-         * (ChoicePanelInline.h), in place of RSDetail_SetPos. Tried 12-23:
-         * the float code is then the target's without any volatile, but in
-         * clCSPartsGetTitle::Update the input pointer and the `new
-         * clTimerDisp` temporary swap r29 / r30 (9 words); declaration
-         * orders, a loop-local index, direct `in->held` reads and a
-         * wrapper inline did not move them.
-         * What the swap is (12-24, docs/thread_tips.md "Saved registers
-         * handed out by cost"): in Update `this` has 12 machine neighbours
-         * and, with SetRect, 16 merged copies = 28, one short of the 29
-         * that make simplify fall back to spill costs. This form adds one
-         * merged copy per expansion (`mr r3, label`, the label kept in a
-         * temporary across the volatile reads), 18 in all, and the three
-         * long-lived values are then coloured by cost: this, the input
-         * pointer, the timer display. So the original Update had at least
-         * one more copy that the allocator merged, anywhere in the
-         * function; it need not be in the panel code at all. In SetRect a
-         * local for the first label (pointer or reference) is forwarded
-         * and adds none; `panel = new ChoicePanel; s->detail = panel;
-         * panel->SetRect()` changes the code (no reload). */
-        float x = (const volatile float &)d->ax;
-        float dx = (const volatile float &)d->offs[0][0];
-        float y = (const volatile float &)d->ay;
-        float dy = (const volatile float &)d->offs[0][1];
-        TexMgr_SetPos((TextManager *)label, x + dx, y + dy);
-    }
-    TexMgr_SetPos(POPUP_TXT(d, 1), d->ax + d->offs[1][0], d->ay + d->offs[1][1]);
-    TexMgr_SetPos(POPUP_TXT(d, 2), d->bx + d->offs[2][0], d->by + d->offs[2][1]);
-    TexMgr_SetPos(POPUP_TXT(d, 3), d->bx + d->offs[3][0], d->by + d->offs[3][1]);
-    {
-        float k = 0.5f;
-        PopupSprite_SetPos((Sprite *)d->cursor.s, k * (d->bx - d->ax) + d->ax, k * (d->by - d->ay) + d->ay);
-    }
-}
-
-static inline void RSDetail_SetPos(ChoicePanel *d, float ax, float ay, float bx, float by) {
-    d->ax = ax;
-    d->ay = ay;
-    d->bx = bx;
-    d->by = by;
-    RSDetail_Layout(d);
-}
-
 static inline int RSDetail_Mode(ChoicePanel *d) {
     return d->state < 2 ? 2 : d->mode;
 }
@@ -492,12 +429,9 @@ static inline bool RSDetail_Accept(ChoicePanel *d) {
     return RSDetail_Mode(d) == 0;
 }
 
-static inline unsigned char RSDetail_Done(ChoicePanel *d) {
-    return d->state == 6;
-}
 
 static inline void RSSub_SaveTitle(clCSPartsGetTitle *s) {
-    clRankLog *t = TitleTracker_Get();
+    clRankLog *t = RankLog_Get();
     if (s->titleChanged == 1 && t && get_title_result(t, &s->title, &s->rank, &s->character) == 1) {
         g_playerData.title = s->title;
         g_playerData.titleParam = s->rank;
@@ -744,7 +678,7 @@ inline ResultFlakes::ResultFlakes() {
 
 extern "C" {
 
-extern void RenderObj_ItemStateMachine_Timed(KartDriver *d, int n, float a, float b);
+extern int RenderObj_ItemStateMachine_Timed(KartDriver *d, int n, float a, float b);
 extern float Saturate_Double(float v, float lo, float hi);
 
 static inline void Slot_ResetPose(ResultKartSlot *k) {

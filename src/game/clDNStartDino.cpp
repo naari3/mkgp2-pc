@@ -22,8 +22,7 @@
  */
 
 #include "game/types/size_t.h"
-void *operator new(size_t size);
-void operator delete(void *p) throw();
+#include "game/types/operator_new.h"
 
 typedef float Mtx[3][4];
 
@@ -49,6 +48,8 @@ extern "C" {
 float g_dnStartDinoFireDirX = -1.0f;
 float g_dnStartDinoFireDirY = 0.0f;
 float g_dnStartDinoFireDirZ = 0.0f;
+/* This unit's .sdata2 float pool is still in autodata/sdata2_806DB500.c: moved
+ * here (tools/own_pool.py) Hinoko::Spawn changes registers, docs/open_work.md. */
 extern const float lbl_806DB508;
 extern const float lbl_806DB50C;
 extern const float lbl_806DB510;
@@ -80,11 +81,8 @@ extern const char lbl_806DB574[7];
 extern const char lbl_806DB57C[5];
 void __assert(const char *file, int line, const char *cond);
 #include "game/Debug.h"
-HSD_DObj *HSD_JObjGetDObj(HSD_JObj *jobj);
-void HSD_JObjSetFlags(HSD_JObj *jobj, int flags);
-void HSD_JObjSetupMatrixSub(HSD_JObj *jobj);
-void PSMTXScale(Mtx m, float x, float y, float z);
-void PSMTXMultVecSR(Mtx m, Vec3f *src, Vec3f *dst);
+#include "sysdolphin/baselib/jobj.h"
+#include "game/types/mtx_fns.h"
 }
 #pragma pop
 
@@ -644,7 +642,8 @@ extern const TrackBinding kDNA_startgate_a_Joints[];
 extern const float kEmberScaleBase[];
 extern const float kGateShowArea[];
 extern const float kFireShowArea[];
-extern const char *const kDNStartDino_waterfallAnimated[]; /* the waterfall joint name list (.sdata2) */
+/* the waterfall joint name list (.sdata2) */
+extern const char *const kDNStartDino_waterfallAnimated[];
 
 #include "game/speed_curves.h"
 #include "game/clGame.h"
@@ -1254,37 +1253,35 @@ static inline void SetEmberPosition(Ember *ember, const Vec3f *position, float v
     float half;
     float vx, vy, vz;
     float sx, sy, sz;
-    float px, py, pz;
     half = lbl_806DB508;
     sx = g_emberScale.x;
     sy = g_emberScale.y;
     sz = g_emberScale.z;
     ember->vel.z = velocityZ;
-    /* fakematch (register allocation): reloading each velocity component keeps
-     * the scaled results in the scale vector's FPRs.
-     * natural: read ember->vel directly.
-     * Measured 12-24: direct reads give 13 lines, 11 with the scales
-     * declared sz, sy, sx; all float register numbers. The three velocity
-     * loads and the products then share f1, where the target has the loads
-     * in f4, f3, f2 and each product in its scale's register. The
-     * declaration order of the other locals (192 orders, also with separate
-     * locals for the products) changes nothing; one expression per
-     * component gives 22. `half` as the literal 0.5f instead of the extern
-     * (fable's literal view) makes it worse, with or without the direct reads
-     * (12-24). */
-    const volatile Vec3f &velocity = ember->vel;
-    vx = velocity.x;
-    px = position->x;
-    sx = vx * sx;
-    ember->pos.x = half * sx + px;
-    vy = velocity.y;
-    py = position->y;
-    sy = vy * sy;
-    ember->pos.y = half * sy + py;
-    vz = velocity.z;
-    pz = position->z;
-    sz = vz * sz;
-    ember->pos.z = half * sz + pz;
+    /* fakematch (register allocation): the cast changes nothing in the value,
+     * but the product then gets a register of its own (the scale's) instead
+     * of the velocity's. natural: `vx *= sx;`, 12 lines off, or the product
+     * written into the sum, 22; all float register numbers.
+     * The target loads each velocity component into a local that is scaled
+     * in place: a local that is only read once is folded into its use, and
+     * then the three velocity loads share f1. Until 12-25 the velocity was
+     * read through a volatile reference here.
+     * Tried without the cast: declaration orders, one local for the three
+     * components, products into the scale or into a third local, helpers
+     * per component and per vector, component structs with constructors and
+     * operators (12-24 and 12-25, about 6000 forms): 6 lines at best
+     * (`vx = sx * vx;`, only the operand order of the three products).
+     * 12-25 17:10Z (lane 3): stores or loads through a cursor advanced by
+     * hand (`*dst++ = ...`, `vx = *src++;`, both, with `*=`): 12 lines. */
+    vx = ember->vel.x;
+    vx = (float)(vx * sx);
+    ember->pos.x = half * vx + position->x;
+    vy = ember->vel.y;
+    vy = (float)(vy * sy);
+    ember->pos.y = half * vy + position->y;
+    vz = ember->vel.z;
+    vz = (float)(vz * sz);
+    ember->pos.z = half * vz + position->z;
 }
 
 static inline void DrawHinoko(Hinoko *h) {

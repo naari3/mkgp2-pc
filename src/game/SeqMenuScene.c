@@ -1,16 +1,15 @@
 /* clMenu: deferred generation, definitions in reverse target order. */
 #include "game/types/clMenu.h"
 
-void operator delete(void *) throw();
+#include "game/types/operator_new.h"
 
 #include "game/types/clInputInterface.h"
 
 extern "C" {
 
-extern void DeadCounter_SetIfPositive(int);
+#include "game/Profiler.h"
 #include "game/Profiler.h"
 struct InputManager;
-extern struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
 #include "game/ObjectBase.h"
 #include "game/MemoryManager_Alloc.h"

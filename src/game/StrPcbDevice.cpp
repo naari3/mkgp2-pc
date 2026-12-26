@@ -11,13 +11,13 @@ typedef struct StrPcbChanStatus {
 } StrPcbChanStatus;
 extern u8 g_strPcbOutputPacket[0xC];
 extern u8 g_strPcbRxLog[0x24];
-extern long AmJvs_GetNodeCount(void);
-extern void AmJvs_GetErrorStats(long node, StrPcbChanStatus *status);
+extern long AmJvs_GetNodeCount(void); /* triforce/amjvs.h declares it with other types than this unit uses */
+extern void AmJvs_GetErrorStats(long node, StrPcbChanStatus *status); /* triforce/amjvs.h declares it with other types than this unit uses */
 extern int AmJvs_SetGpOut(long node, unsigned char n, u8 *data);
-extern int sprintf(char *buf, const char *fmt, ...);
+#include "game/types/str_fns.h"
+/* kept local: with triforce/amuart.h in place of the local copies this unit does not build */
 extern int AmUart_PutByte(int chan, u8 data);
-extern void *memcpy(void *dst, const void *src, unsigned long n);
-extern void *memmove(void *dst, const void *src, unsigned long n);
+#include "game/types/mem_fns.h"
 #define OS_BUS_CLOCK (*(unsigned int *)0x800000F8)
 #define OS_TIMER_CLOCK (OS_BUS_CLOCK / 4)
 #define OSTicksToMicroseconds(ticks) (((ticks) * 8) / (OS_TIMER_CLOCK / 125000))
@@ -75,9 +75,8 @@ static inline u8 HasErr(StrPcb *pcb)
 const int g_strPcbEffectIds[4] = { 16, 80, 48, 112 };
 /* Output scale of the three intensity settings (weak, normal, strong). */
 const float g_strPcbIntensityScales[3] = { 0.0f, 0.5f, 1.0f };
-extern BackupData g_backupData;
 #include "game/acLib.h"
-extern void Jvs_SendMainBoardId(void);
+#include "triforce/jvsboot.h"
 /* The class part: constructor, destructor and accessors, written as C++. */
 
 } /* extern "C" */
@@ -102,15 +101,6 @@ static inline void StrPcb_SetPositionTargetInline(StrPcb *pcb, int target)
     pcb->dirty = 1;
     pcb->positionTarget = target & 0x3FF;
 }
-static inline u8 StrPcb_HasErrorInt(StrPcb *pcb)
-{
-    if ((int)pcb->errorCode[0] == 'E') {
-        if ((int)pcb->errorCode[1] != '0' || (int)pcb->errorCode[2] != '0') {
-            return 1;
-        }
-    }
-    return pcb->stickyError;
-}
 inline StrPcb::~StrPcb()
 {
     int timeout;
@@ -121,7 +111,7 @@ inline StrPcb::~StrPcb()
         while (linkState != 1) {
             Frame_PostDrawOverlay();
             Frame_UpdatePerFrameState();
-            if (commError == 1 || StrPcb_HasErrorInt(this) == 1) {
+            if (commError == 1 || HasErr(this) == 1) {
                 break;
             }
             if (timeout-- < 0) {

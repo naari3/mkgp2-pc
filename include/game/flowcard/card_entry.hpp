@@ -18,11 +18,11 @@ static inline void SetButtonPos(ChoicePanel *p, int i, float x, float y) {
 /* ASSUMED place: the target has this function at the end of this header's
  * .text, behind CardEntry's constructor (see flowcard/string_node.hpp). */
 inline void nsMenuUtil::clStringNode::Draw() {
-    TexMgr_SetPos(&text, tracks[3].value, tracks[4].value);
+    text.SetPos(tracks[3].value, tracks[4].value);
     if (tracks[0].active == 1) {
-        text.color = PackColor(red, green, blue, (int)(lbl_806D9A68 * tracks[0].value));
+        text.color = PackColor(red, green, blue, (int)(255.0f * tracks[0].value));
     }
-    float sx = lbl_806D9A34;
+    float sx = 1.0f;
     float sy = sx;
     if (tracks[1].active == 1) {
         sx = tracks[1].value;
@@ -30,29 +30,29 @@ inline void nsMenuUtil::clStringNode::Draw() {
     if (tracks[2].active == 1) {
         sy = tracks[2].value;
     }
-    TexMgr_SetScale(&text, sx * scale, sy * scale);
+    text.SetScale(sx * scale, sy * scale);
     TextRenderer_Draw(TextRenderer_GetInstance(), &text, layer);
 }
 
 inline CardEntry::CardEntry(unsigned char items)
-    : state(0), timeLeft(lbl_806D9AB8), msg(new FlowPanel()), panel(new ChoicePanel(0, 0, 10)),
+    : state(STATE_OPEN), timeLeft(20.0f), msg(new FlowPanel()), panel(new ChoicePanel(0, 0, 10)),
       credit(new CoinCounter(3)) {
     withItems = items;
     x2C = 0;
     ChoicePanel *p = panel.p;
-    p->ax = lbl_806D9AC4;
-    p->ay = lbl_806D9AD4;
-    p->bx = lbl_806D9AC8;
-    p->by = lbl_806D9AD4;
+    p->ax = 213.0f;
+    p->ay = 290.0f;
+    p->bx = 426.0f;
+    p->by = 290.0f;
     float by, ay, bx;
     ay = p->ay;
     SetButtonPos(p, 0, p->ax, ay);
     by = p->by; bx = p->bx;
     SetButtonPos(p, 1, bx, by);
-    TexMgr_SetPos(p->labels.at(0), p->ax + p->offs[0][0], p->ay + p->offs[0][1]);
-    TexMgr_SetPos(p->labels.at(1), p->ax + p->offs[1][0], p->ay + p->offs[1][1]);
-    TexMgr_SetPos(p->labels.at(2), p->bx + p->offs[2][0], p->by + p->offs[2][1]);
-    TexMgr_SetPos(p->labels.at(3), p->bx + p->offs[3][0], p->by + p->offs[3][1]);
+    (p->labels.at(0))->SetPos(p->ax + p->offs[0][0], p->ay + p->offs[0][1]);
+    (p->labels.at(1))->SetPos(p->ax + p->offs[1][0], p->ay + p->offs[1][1]);
+    (p->labels.at(2))->SetPos(p->bx + p->offs[2][0], p->by + p->offs[2][1]);
+    (p->labels.at(3))->SetPos(p->bx + p->offs[3][0], p->by + p->offs[3][1]);
     float cx = p->ax + 0.5f * (p->bx - p->ax);
     float cy = p->ay + 0.5f * (p->by - p->ay);
     Sprite *c = (Sprite *)p->cursor.s;
@@ -64,7 +64,7 @@ inline CardEntry::CardEntry(unsigned char items)
         FlowTimer_Set(timeLeft);
     } else {
         ItemDisplay_GetOrCreate()->Start(0x1AD6);
-        clTimerDisp_SetTime(GetFader(), timeLeft);
+        GetFader()->SetTime(timeLeft);
     }
     SetInput(1);
     const float *pScale = &g_cardEntryCaptionScale[isJapanese()];
@@ -72,33 +72,33 @@ inline CardEntry::CardEntry(unsigned char items)
     const float *pSp = &g_cardEntryCaptionSpacing[isJapanese()];
     TextNode *n;
 
-    n = new TextNode(*pX, lbl_806D9ADC, GetTextureByIdAndLang(0x87, -1));
+    n = new TextNode(*pX, 100.0f, (const unsigned short *)GetTextureByIdAndLang(0x87, -1));
     n->layer = 4;
-    n->tracks[0].Set(lbl_806D9A74, lbl_806D9A34, lbl_806D9AC0);
+    n->tracks[0].Set(0.0f, 1.0f, 0.06666667f);
     n->SetSpacing((int)*pSp);
     n->scale = *pScale;
     nodes.push_back(n);
 
-    n = new TextNode(*pX, lbl_806D9AE0, GetTextureByIdAndLang(0x88, -1));
+    n = new TextNode(*pX, 126.0f, (const unsigned short *)GetTextureByIdAndLang(0x88, -1));
     n->layer = 4;
-    n->tracks[0].Set(lbl_806D9A74, lbl_806D9A34, lbl_806D9AC0);
+    n->tracks[0].Set(0.0f, 1.0f, 0.06666667f);
     n->SetSpacing((int)*pSp);
     n->scale = *pScale;
     nodes.push_back(n);
 
     if (isJapanese() == 1) {
-        static const char *quote = lbl_806D9AE4;
-        n = new TextNode(*pX - lbl_806D9ACC, lbl_806D9AE8, quote);
+        static const unsigned short *quote = (const unsigned short *)"'";
+        n = new TextNode(*pX - 193.0f, 160.0f, quote);
         std::vector<FadeObj *> *list = &nodes;
         n->layer = 4;
-        n->tracks[0].Set(lbl_806D9A74, lbl_806D9A34, lbl_806D9AC0);
+        n->tracks[0].Set(0.0f, 1.0f, 0.06666667f);
         n->scale = *pScale;
         list->push_back(n);
     }
 
-    n = new TextNode(*pX, lbl_806D9AEC, GetTextureByIdAndLang(0x89, -1));
+    n = new TextNode(*pX, 152.0f, (const unsigned short *)GetTextureByIdAndLang(0x89, -1));
     n->layer = 4;
-    n->tracks[0].Set(lbl_806D9A74, lbl_806D9A34, lbl_806D9AC0);
+    n->tracks[0].Set(0.0f, 1.0f, 0.06666667f);
     n->SetSpacing((int)*pSp);
     n->scale = *pScale;
     nodes.push_back(n);
@@ -106,22 +106,22 @@ inline CardEntry::CardEntry(unsigned char items)
 
 extern "C" inline void CardEntry_TickPanelOpen(CardEntry *self) {
     if (self->panel->IsOpen() == 1) {
-        if (Sci2Card_GetReceiptTestFlag() == 1 && Sci2Card_GetUnpackStatusCode() == 5) {
+        if (Sci2Card_GetReceiptTestFlag() == 1 && Sci2Card_GetUnpackStatusCode() == CARDREAD_NO_PLAYS) {
             ChoicePanel_Choose(self->panel.p, 1, 0);
             self->msg->autoClose = 1;
-            clFlowKart_SetupTextLayout(self->msg.p, 7);
-            self->state = 6;
-            self->timeLeft = lbl_806D9AB0;
+            clFlowKart_SetupTextLayout(self->msg.p, FLOWMSG_NO_NEW_CARDS);
+            self->state = CardEntry::STATE_NOTICE;
+            self->timeLeft = -1.0f;
             self->ok = 0;
         } else if (ServiceValue_Get()) {
             ChoicePanel_Choose(self->panel.p, 1, 0);
             self->msg->autoClose = 1;
-            clFlowKart_SetupTextLayout(self->msg.p, 6);
-            self->state = 6;
-            self->timeLeft = lbl_806D9AB0;
+            clFlowKart_SetupTextLayout(self->msg.p, FLOWMSG_CARDS_UNAVAILABLE);
+            self->state = CardEntry::STATE_NOTICE;
+            self->timeLeft = -1.0f;
             self->ok = 0;
         } else {
-            self->state = 1;
+            self->state = CardEntry::STATE_CHOICE;
             SetRumbleOutput(0, 1);
         }
     }
@@ -135,30 +135,30 @@ extern "C" inline void CardEntry_TickChoice(CardEntry *self) {
     }
     if (self->credit->done == 1) {
         ChoicePanel_Update(self->panel.p, dir, press);
-        self->timeLeft -= lbl_806D9A78;
-        if (self->timeLeft < lbl_806D9A74) {
-            self->timeLeft = lbl_806D9AB0;
+        self->timeLeft -= 0.016666668f;
+        if (self->timeLeft < 0.0f) {
+            self->timeLeft = -1.0f;
         }
     } else {
         ChoicePanel_Update(self->panel.p, 0, 0);
     }
-    if (self->panel->Choice() == 1 || self->timeLeft <= lbl_806D9A74) {
+    if (self->panel->Choice() == 1 || self->timeLeft <= 0.0f) {
         PlayerData_ResetForFlow();
         ChoicePanel_Choose(self->panel.p, 1, 1);
-        self->state = 3;
+        self->state = CardEntry::STATE_EJECT;
         card_eject_init();
-        clFlowKart_SetupTextLayout(self->msg.p, 2);
+        clFlowKart_SetupTextLayout(self->msg.p, FLOWMSG_TAKE_CARD);
         self->msg->autoClose = 0;
         self->ok = 0;
     } else if (self->panel->Choice() == 0) {
         PlayStats_IncCardRewrite();
-        self->state = 2;
-        self->timeLeft = lbl_806D9AB0;
-        clFlowKart_SetupTextLayout(self->msg.p, 0x18);
+        self->state = CardEntry::STATE_ACCEPTED;
+        self->timeLeft = -1.0f;
+        clFlowKart_SetupTextLayout(self->msg.p, FLOWMSG_DATA_TRANSFERRED);
         self->msg->autoClose = 1;
         self->ok = 1;
         if (self->withItems == 0) {
-            g_playerData.cardState = 2;
+            g_playerData.cardState = CARDVER_CURRENT;
         }
     }
 }
@@ -166,7 +166,7 @@ extern "C" inline void CardEntry_TickChoice(CardEntry *self) {
 extern "C" inline void CardEntry_TickAccepted(CardEntry *self) {
     if (self->msg->state == 0) {
         CardEntry_Finish(self);
-        self->state = 4;
+        self->state = CardEntry::STATE_CLOSE;
     }
 }
 
@@ -180,31 +180,31 @@ extern "C" inline void CardEntry_Finish(CardEntry *self) {
     }
     for (std::vector<FadeObj *>::iterator it = self->nodes.begin(); it != self->nodes.end(); it++) {
         FadeObj *n = *it;
-        n->tracks[0].Set(lbl_806D9A34, lbl_806D9A74, lbl_806D9AC0);
+        n->tracks[0].Set(1.0f, 0.0f, 0.06666667f);
     }
     SetRumbleOutput(0, 0);
 }
 
 static inline bool CardEntry_EjectDone(CardEntry *self) {
     switch (Sci2Card_GetPrintErrorCode()) {
-    case 0x69:
+    case CARDRW_ERR_PRINTER:
         DebugPrintf("flow_card_renew - eject - ERR_PRINT\n");
         break;
-    case 2:
-        self->errTex = GetTextureByIdAndLang(0x9F, -1);
-        self->state = 7;
+    case CARDRW_CARD_EMPTY:
+        self->errTex = GetTextureByIdAndLang(CARDERRTEX_CARD_EMPTY, -1);
+        self->state = CardEntry::STATE_ERROR;
         break;
-    case 0x64:
-    case 0x6A:
-        self->SetError(0x37, 0x9C);
+    case CARDRW_ERR_EJECT_JAM:
+    case CARDRW_ERR_SYSTEM:
+        self->SetError(CARDERRNO_SYSTEM, CARDERRTEX_SYSTEM);
         break;
-    case 0x68:
-        self->SetError(0x35, 0x9A);
+    case CARDRW_ERR_JAM:
+        self->SetError(CARDERRNO_JAM, CARDERRTEX_JAM);
         break;
-    case 0x65:
-        self->SetError(0x33, 0x9B);
+    case CARDRW_ERR_LINK:
+        self->SetError(CARDERRNO_LINK, CARDERRTEX_LINK);
         break;
-    case 1:
+    case CARDRW_OK:
         return false;
     }
     return true;
@@ -214,43 +214,43 @@ extern "C" inline void CardEntry_TickEject(CardEntry *self) {
     if (card_eject_state_machine() == 1) {
         if (!CardEntry_EjectDone(self)) {
             CardEntry_Finish(self);
-            self->state = 4;
+            self->state = CardEntry::STATE_CLOSE;
         }
     }
 }
 
 extern "C" inline void CardEntry_Update(CardEntry *self) {
     switch (self->state) {
-    case 0:
+    case CardEntry::STATE_OPEN:
         CardEntry_TickPanelOpen(self);
         break;
-    case 1:
+    case CardEntry::STATE_CHOICE:
         CardEntry_TickChoice(self);
         break;
-    case 2:
+    case CardEntry::STATE_ACCEPTED:
         CardEntry_TickAccepted(self);
         break;
-    case 3:
+    case CardEntry::STATE_EJECT:
         CardEntry_TickEject(self);
         break;
-    case 4:
+    case CardEntry::STATE_CLOSE:
         if (self->credit->done != 0 && self->panel->state == 6 && self->msg->state == 0) {
-            self->state = 5;
+            self->state = CardEntry::STATE_DONE;
         }
         break;
-    case 7:
+    case CardEntry::STATE_ERROR:
         break;
-    case 6:
+    case CardEntry::STATE_NOTICE:
         if (self->msg->state == 0) {
             PlayerData_ResetForFlow();
-            self->state = 3;
+            self->state = CardEntry::STATE_EJECT;
             card_eject_init();
-            clFlowKart_SetupTextLayout(self->msg.p, 2);
+            clFlowKart_SetupTextLayout(self->msg.p, FLOWMSG_TAKE_CARD);
             self->msg->autoClose = 0;
         }
         break;
     }
-    if (self->state != 1) {
+    if (self->state != CardEntry::STATE_CHOICE) {
         ChoicePanel_Update(self->panel.p, 0, 0);
     }
     self->msg.p->Update(GetInput()->held == 1);
@@ -258,7 +258,7 @@ extern "C" inline void CardEntry_Update(CardEntry *self) {
     if (self->withItems == 0) {
         FlowTimer_Set(self->timeLeft);
     } else {
-        clTimerDisp_SetTime(GetFader(), self->timeLeft);
+        GetFader()->SetTime(self->timeLeft);
         ItemDisplay_GetOrCreate()->Update();
     }
     for (std::vector<FadeObj *>::iterator it = self->nodes.begin(); it != self->nodes.end(); it++) {
@@ -269,10 +269,10 @@ extern "C" inline void CardEntry_Update(CardEntry *self) {
 inline CardEntry::~CardEntry() {
     if (withItems == 0) {
         FlowGuide_Close();
-        FlowTimer_Set(lbl_806D9AB0);
+        FlowTimer_Set(-1.0f);
     } else {
         ItemDisplay_GetOrCreate()->Hide();
-        clTimerDisp_SetTime(GetFader(), lbl_806D9AB0);
+        GetFader()->SetTime(-1.0f);
     }
     SetInput(0);
     for (std::vector<FadeObj *>::iterator it = nodes.begin(); it != nodes.end(); it++) {
@@ -285,7 +285,7 @@ inline CardEntry::~CardEntry() {
 }
 
 extern "C" inline void CardEntry_Draw(CardEntry *self) {
-    if (self->state == 7) {
+    if (self->state == CardEntry::STATE_ERROR) {
         DRAW_CARD_ERROR(self->errTex, self->errCode, self->errCode != 0)
     } else {
         ChoicePanel_Draw(self->panel.p);
@@ -295,7 +295,7 @@ extern "C" inline void CardEntry_Draw(CardEntry *self) {
             (*it)->Render();
         }
         if (self->withItems == 1) {
-            clTimerDisp_Draw(GetFader());
+            GetFader()->Draw();
             ItemDisplay_GetOrCreate()->Draw();
         }
     }

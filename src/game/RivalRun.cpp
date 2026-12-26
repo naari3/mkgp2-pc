@@ -25,20 +25,9 @@ extern "C" {
 #include "game/types/RRPathFollower.h"
 #include "game/types/KartDriver.h"
 
+#include "game/MiniGame.h"
+
 /* rival driver block (built by RivalRun_RivalInit) */
-/* A rival's tuning, one per course (RIRival::RIRival copies the two
- * timers; the rival AI reads the rest). */
-typedef struct RIRivalInfo {
-    int holdFrames;     /* 0x00 */
-    float driftBoost;   /* 0x04: > 0 makes the rival a fast one */
-    float accelFar;     /* 0x08 */
-    float accelMid;     /* 0x0C */
-    float accelNear;    /* 0x10 */
-    int itemCooldown;   /* 0x14 */
-    int aimFrames;      /* 0x18 */
-    int nearWeight[3];  /* 0x1C */
-    int farWeight[3];   /* 0x28 */
-} RIRivalInfo;
 struct PathManager;
 class clCarObject;
 /* The computer rival of the rival run (clCGameRB): its car, its path
@@ -668,7 +657,7 @@ extern void DrawEffect_TickAndCull();
 #include "game/TransitionEffect.h"
 #include "game/TransparentDraw.h"
 #include "game/clDrawManager.h"
-extern void HSD_StateInvalidate(int);
+#include "sysdolphin/baselib/state.h"
 
 /* --- extern decls: sda21-referenced data --- */
 
@@ -680,13 +669,13 @@ extern void HSD_StateInvalidate(int);
 
 #pragma exceptions on
 
+#include "game/SceneDrawInline.h"
+
 void clCGameRB::Draw() {
     if (active) {
         if (scene->Ready() == 1) {
             clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(g_drawManager));
-            TransparentDraw_SortAndDispatch();
-            scene->DebugFlush();
-            SceneFog_Apply();
+            Scene_DrawTransparentAndFog(&scene);
             car->Render(0);
             Object_RenderJObjIfWithinRange(lakitu);
             environment->RenderObjects_Timed();
@@ -699,15 +688,15 @@ void clCGameRB::Draw() {
             clDrawMan_EndFrame_NoOp(SINGLETON_INSTANCE(g_drawManager));
             clDrawMan_Buckets_Dispatch(SINGLETON_INSTANCE(g_drawManager));
             environment->RenderSubsystemPass4_Timed();
-            TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 2);
-            TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 4);
-            TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 6);
+            TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), SCREENFX_IRIS);
+            TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), SCREENFX_SHAKE);
+            TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), SCREENFX_ROULETTE);
             hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
             scene->Render();
         }
         hud->DrawMasked(g_hudPartMask16);
-        ((HudManager *)hud)->DrawAll();
-        TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), 1);
+        hud->DrawAll();
+        TransitionEffect_RenderPass(SINGLETON_INSTANCE(g_screenEffect), SCREENFX_FADE);
         HSD_StateInvalidate(0x7F);
     }
 }
@@ -723,18 +712,16 @@ extern "C" {
 /* refine if the real prototype matters for header consumers. */
 #include "game/ChallengeGoalCamera.h"
 struct InputManager;
-extern struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
-#include "game/MiniGame.h"
-extern void PathManager_UpdateAll(PathManager *);
+#include "game/PathManager.h"
 #include "game/CoinMilage.h"
 #include "game/TransitionEffect.h"
 #ifdef __MWERKS__
-extern void VfxSlotMgr_Update(Vec a, Vec b);
+extern void VfxSlotMgr_Update(Vec position, Vec target); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void VfxSlotMgr_Update(Vec *, Vec *);
-static inline void VfxSlotMgr_Update_ByValue(Vec a, Vec b) { VfxSlotMgr_Update(&a, &b); }
+static inline void VfxSlotMgr_Update_ByValue(Vec position, Vec target) { VfxSlotMgr_Update(&position, &target); }
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
 
@@ -759,9 +746,7 @@ unsigned int g_rivalRunCamInterest[3];
 
 /* The idle test is an inline helper: written in Update's body, its 0.1f is
  * CSE'd early and lands before 1.0f in .sdata2. */
-static inline bool IsIdleInput(float accel, float brake) {
-    return accel < 0.1f && brake < 0.1f;
-}
+#include "game/ChallengeInput.h"
 
 int clCGameRB::Update()
 {
@@ -775,7 +760,7 @@ int clCGameRB::Update()
     ItemObjectManager_PerFrameUpdate(GetRaceContextPtr());
     {
     bool flag;
-    clInputInterface *input = (clInputInterface *)InputMgr_GetPlayer(GetInputManager(), 0);
+    clInputInterface *input = InputMgr_GetPlayer(GetInputManager(), 0);
     if (g_raceEnded != 1) {
         float accelerator;
         float brake;
@@ -786,7 +771,7 @@ int clCGameRB::Update()
         }
         brake = input->GetBrake();
         flag = false;
-        if (IsIdleInput(accelerator, brake) && IsRaceStarted()) {
+        if (Input_IsIdle(accelerator, brake) && IsRaceStarted()) {
             flag = true;
         }
         if (HandleBrakeInput(flag) == 1) {
@@ -874,9 +859,7 @@ extern "C" {
 #endif
 #include "game/ItemEffectBus.h"
 #include "game/StrPcbDevice.h"
-extern float Vec3_Dot(const Vec *a, const Vec *b);
-extern void Vec3_Normalize(const Vec *v, Vec *out);
-extern void Vec3_Subtract(const Vec *a, const Vec *b, Vec *out);
+#include "game/types/mtx_fns.h"
 
 /* The g_rivalAi* tuning floats are defined above (C++ linkage). */
 
@@ -985,7 +968,6 @@ extern "C++" void RIRival::Update() {
 /* --- extern decls: branch callees (bl/b targets) --- */
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
-extern float PSVECSquareMag(const Vec *v);
 
 /* --- extern decls: sda21-referenced data --- */
 
@@ -1011,62 +993,35 @@ static inline const RRPathRoute *RR_Routes(int lane) {
     return g_rivalRoutes[lane];
 }
 
-/* fakematch (trace, regalloc_patterns 78): RRPathFollower::CalcDistance needs the
- * two searches as two copies of RR_FindNearest that differ only in the
- * declaration order of the float locals, and takes the initial bestDist as
- * a parameter so the caller can write `dist = K` inside the argument
- * (`lfs f31,K; fmr f27,f31`). The natural code is two RR_FindNearest calls
- * after `dist = K;`. */
-static inline int RR_FindNearest2(Vec *pts, int count, const Vec *pos, float init) {
-    int best;
-    int i;
-    float bestDist;
-    float pz, py, px;
-
-    bestDist = init;
-    best = 0;
-    px = pos->x;
-    py = pos->y;
-    pz = pos->z;
-    for (i = 0; i < count; i++) {
-        Vec d;
-        float m;
-        d.x = pts[i].x - px;
-        d.y = pts[i].y - py;
-        d.z = pts[i].z - pz;
-        m = PSVECSquareMag(&d);
-        if (i == 0 || m < bestDist) {
-            best = i;
-            bestDist = m;
-        }
+/* One step of the search below. As an inline of its own its running minimum is
+ * created after the position in both searches of CalcDistance, which gives it
+ * the target's register (docs/thread_tips.md, "The step an inline value is
+ * created in"). */
+static inline float RR_KeepNearer(int i, float dist, int &best, float bestDist) {
+    if (i == 0 || dist < bestDist) {
+        best = i;
+        bestDist = dist;
     }
-    return best;
+    return bestDist;
 }
 
-static inline int RR_FindNearest3(Vec *pts, int count, const Vec *pos, float init) {
-    int best;
+/* RR_FindNearest once more: the position is declared z, y, x here and x, y, z
+ * there (16 and 8 lines differ with one order for both). */
+static inline int RR_FindNearestTo(Vec *pts, int count, const Vec *pos) {
+    float pz, py, px;
+    int best = 0;
     int i;
-    float pz;
-    float py;
-    float px;
-    float bestDist;
+    float bestDist = 0.0f;
 
-    bestDist = init;
-    best = 0;
     px = pos->x;
     py = pos->y;
     pz = pos->z;
     for (i = 0; i < count; i++) {
         Vec d;
-        float m;
         d.x = pts[i].x - px;
         d.y = pts[i].y - py;
         d.z = pts[i].z - pz;
-        m = PSVECSquareMag(&d);
-        if (i == 0 || m < bestDist) {
-            best = i;
-            bestDist = m;
-        }
+        bestDist = RR_KeepNearer(i, PSVECSquareMag(&d), best, bestDist);
     }
     return best;
 }
@@ -1377,7 +1332,6 @@ extern "C++" void RIRival::Tactics() {
 /* --- extern decls: branch callees (bl/b targets) --- */
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
-extern float Vec3_Magnitude(const Vec *v);
 
 /* --- extern decls: sda21-referenced data --- */
 
@@ -1401,8 +1355,9 @@ extern "C++" float RRPathFollower::CalcDistance(Vec *from, Vec *to) {
     int b;
     int i;
 
-    a = RR_FindNearest2(pts, count, from, dist = 0.0f);
-    b = RR_FindNearest3(pts, count, to, 0.0f);
+    dist = 0.0f;
+    a = RR_FindNearestTo(pts, count, from);
+    b = RR_FindNearestTo(pts, count, to);
     if (a != b) {
         if (a > b) {
             for (i = b; i < a; i++) {
@@ -1460,18 +1415,17 @@ extern "C++" float RRPathFollower::CalcDistance(Vec *from, Vec *to) {
 /* --- extern decls: branch callees (bl/b targets) --- */
 /* Open prototype (`extern void Foo();`) accepts any call signature; */
 /* refine if the real prototype matters for header consumers. */
-extern void ClRomTable_PurgeAll();
+#include "game/ClRomTable_PurgeAll.h"
 #include "game/types/PathManager.h"
 #include "game/types/clObjCollChecker.h"
 #include "game/MemoryManager_Alloc.h"
-extern void Path_ResetCursorForKart(PathManager *, int);
 #include "game/SceneDrawList.h"
 #include "game/BootDispatcher.h"
 #include "game/clRom.h"
-extern void VfxSlotMgr_Shutdown();
+extern void VfxSlotMgr_Shutdown(); /* DrawEffectPool.h declares it, but including it moves this unit's extab keys (extab_renumber) */
 
 /* --- extern decls: sda21-referenced data --- */
-extern void *g_courseData;
+extern class clLineManager *g_courseData;
 extern clObjCollChecker *g_objCollChecker;
 
 /* --- extern decls: large-data refs (@ha/@l pairs) --- */
@@ -1485,9 +1439,7 @@ extern clObjCollChecker *g_objCollChecker;
 /* --- native C++ island (deleting-destructor shape, see BiribiriLand.cpp) --- */
 
 } /* extern "C" */
-struct RRVirtual {
-    virtual ~RRVirtual();
-};
+#include "game/types/clLineManager.h"
 
 /* ref_DEC follows the canonical HSD object.h inline. */
 static inline int RRLightRefDec(HsdRefObj *obj)
@@ -1521,13 +1473,15 @@ static inline void RRDestroyRival(RIRival *rival)
 {
     if (rival) {
         if (rival->path && rival->pathSlot >= 0)
-            Path_ResetCursorForKart(rival->path, rival->pathSlot);
+            rival->path->ResetCursorForKart(rival->pathSlot);
         delete rival->car;
         if (rival->follower)
             MemoryManager_TimedFree(rival->follower);
         MemoryManager_TimedFree(rival);
     }
 }
+
+#include "game/RaceGameTeardown.h"
 
 clCGameRB::~clCGameRB()
 {
@@ -1552,18 +1506,10 @@ clCGameRB::~clCGameRB()
         delete environment;
         delete hud;
         delete participants;
-        ItemObjectManager_Reset();
-        VfxSlotMgr_Shutdown();
-        ClRomTable_PurgeAll();
-        RankingTable_Init(GetRaceContextPtr());
-        delete g_itemBoxManager;
-        g_itemBoxManager = 0;
-        SceneDrawList_Reset();
-        delete g_screenEffect;
-        g_screenEffect = 0;
+        RaceGame_ReleaseManagers();
         SetResourceLoadingFlag(0);
         clRom_PurgeAll();
-        delete (RRVirtual *)g_courseData;
+        delete g_courseData;
         g_courseData = 0;
         delete g_drawManager;
         g_drawManager = 0;
@@ -1580,11 +1526,11 @@ extern "C" {
 /* refine if the real prototype matters for header consumers. */
 #include "game/clGameMain.h"
 #include "game/clLineManager.h"
-extern void CourseObjectManager_Init();
+extern void CourseObjectManager_Init(); /* DrawEffectPool.h declares it, but including it moves this unit's extab keys (extab_renumber) */
 #include "game/PreloadEffectResources.h"
 #include "game/PreloadItemResources.h"
 #include "sysdolphin/baselib/lobj.h"
-extern void SoundChannels_ClearAll();
+#include "sound/SoundChannels.h"
 
 /* --- extern decls: sda21-referenced data --- */
 extern unsigned int g_totalLaps;
@@ -1604,6 +1550,8 @@ static inline int RIGetChara() { return (int)g_characterId; }
 #include "game/types/clObjCollChecker.h"
 #include "game/HudManager.h"
 #include "game/types/WeatherSystem.h"
+
+#include "game/RaceGameSetup.h"
 
 clCGameRB::clCGameRB() {
     Vec pos;
@@ -1628,24 +1576,13 @@ clCGameRB::clCGameRB() {
     won = 0;
     resultFrames = 0;
     course = (void *)MiniGame_GetCourseData();
-    DrawManager_GetOrCreate();
-    SetResourceLoadingFlag(0);
-    DMAChannelManager_Init();
-    TransitionEffect_GetOrCreate();
-    SoundChannels_ClearAll();
-    ItemObjectManager_Init();
-    CourseObjectManager_Init();
+    RaceGame_InitManagers();
     SetReverseRoundFlag(0);
     environment = new CourseEnvironment;
     CourseData_GetOrCreate(6, 0, 0);
     lights = HSD_LObjLoadDesc(GetCourseDataPtr());
     shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
-    SetActiveCamera(0, shadow);
-    g_raceCamera = shadow;
-    ProcessSystemTick(0);
-    RankingTable_Init(GetRaceContextPtr());
-    g_pcbSlotMode = 0;
-    clItemBoxManager_GetOrCreate(0);
+    RaceGame_StartWithCamera(&shadow);
     g_kartStartSlot = 0;
     GetStartPosition(0, &pos.x, &pos.y, &pos.z);
     car = new clCarObject(GetDisplayBufferIndex(), RIGetChara(), pos.x, pos.z, GetCourseStartYaw(), RIGetCC(), 0, 1, -1, 0, 0);
@@ -1670,12 +1607,12 @@ clCGameRB::clCGameRB() {
     camA += 10.0f;
     Scene3D_SetupProjection(scene, camA, camB);
     hud = new HudManager(participants);
-    hud->RegisterOverlay(6, 0);
-    hud->RegisterOverlay(0xA, 0);
-    hud->RegisterOverlay(0xC, 0);
-    hud->RegisterOverlay(0x11, 0);
-    hud->RegisterOverlay(0x12, 0);
-    hud->RegisterOverlay(0xE, 0);
+    hud->RegisterOverlay(HUD_TIMER, 0);
+    hud->RegisterOverlay(HUD_COURSE, 0);
+    hud->RegisterOverlay(HUD_RIVALS, 0);
+    hud->RegisterOverlay(HUD_UNUSED_17, 0);
+    hud->RegisterOverlay(HUD_UNUSED_18, 0);
+    hud->RegisterOverlay(HUD_UNUSED_14, 0);
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
     g_raceEnded = 0;
@@ -1751,9 +1688,22 @@ RIRival::RIRival(PathManager *p, int startSlot, void *course) {
          * the reload of `info` (4 lines); the target has both after. With
          * the literal and no volatile, plain statements give hold, zero,
          * store, ..., speed, compare; an inline taking (hold, boost) or
-         * (boost, hold) loads the speed first. */
+         * (boost, hold) loads the speed first.
+         * 12-25 (lane 1): tools/helpers/formclimb.py over 1867 forms (hold,
+         * speed and zero as locals, const references, `const unsigned int &`,
+         * const pointers; statement orders; `fast` as if / bool / ternary /
+         * helpers): best 6 lines. The zero as an extern, a static, a const
+         * or a literal, all with plain statements: 6 as well, so who owns
+         * the constant is not what decides it.
+         * 12-25: with the hold value added to a zero, its read needs no
+         * volatile (docs/thread_tips.md, a local assigned twice); the store
+         * and the zero still do. With all three plain, the zero's load and
+         * the compare come before the reload of `info` (4 lines), however
+         * the comparison, the cooldown copy and the zero are written (about
+         * 1450 forms). */
         float zero, speed;
-        int hold = *(const volatile int *)&info->holdFrames;
+        int hold = 0;
+        hold += info->holdFrames;
         speed = courseInfo->driftBoost;
         *(volatile int *)&holdFrames = hold;
         zero = *(const volatile float *)&lbl_806D738C;

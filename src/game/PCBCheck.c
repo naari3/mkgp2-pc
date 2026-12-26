@@ -69,25 +69,19 @@ int g_bootPcbCheckFrames;              /* boot check countdown, 3600 frames */
 float g_pcbSyncPhaseTimers[2];         /* seconds left: [0] phase 1 (15 s), [1] phase 5 (20 s) */
 long long g_pcbSyncPhaseStartTime;     /* OSGetTime when phase 5 began counting */
 extern BroadcastSlot g_pcbBroadcastSlot;
-extern PlayerData g_playerData;
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
 extern unsigned char g_isCommHost, PCBComm_BuildBroadcastSlot_bss_806D12A0, g_cardUse;
-extern unsigned char g_raceEnded, PCBComm_BuildBroadcastSlot_bss_806D12C4, clGame_bss_806D12AE, g_isPcbHost;
+extern unsigned char g_raceEnded, PCBComm_BuildBroadcastSlot_bss_806D12C4, clGame_bss_806D12AE;
 extern int g_localPcbRole, g_battleLoadDone, g_currentSceneState;
-extern int g_reverseRoundFlag, g_characterId, g_ccClass, g_kartVariant;
-extern float PCBComm_BuildBroadcastSlot_bss_806D12A8;
-struct InputManager;
-extern struct InputManager *GetInputManager(void);
-#include "game/InputMgr.h"
-extern unsigned char GetVBlankFlag(void), VBlankValue_Get(void);
 #include "game/clGame.h"
-extern int PlayerData_AllCupsCleared3rd(PlayerData *, int);
+struct InputManager;
+#include "game/InputMgr.h"
+#include "game/BootDispatcher.h"
+#include "game/clGame.h"
+#include "game/QuantizeInput.h"
+#define ALLCUPSCLEARED3RD_INT
+#include "game/PlayerData_AllCupsCleared3rd.h"
 
-static inline float QuantizeBroadcastInput(float value)
-{
-    return (float)(int)(10000.0f * value) / 10000.0f;
-}
 
 void PCBComm_BuildBroadcastSlot(void)
 {
@@ -135,9 +129,9 @@ void PCBComm_BuildBroadcastSlot(void)
     slot->titles[1] = g_playerData.titleParam;
     slot->titles[2] = g_playerData.titleName;
     for (int i = 0; i < 6; ++i) slot->name[i] = g_playerData.name[i];
-    slot->steering = QuantizeBroadcastInput(input->GetSteering());
-    slot->accelerator = QuantizeBroadcastInput(input->GetAccelerator());
-    slot->brake = QuantizeBroadcastInput(input->GetBrake());
+    slot->steering = QuantizeInput(input->GetSteering());
+    slot->accelerator = QuantizeInput(input->GetAccelerator());
+    slot->brake = QuantizeInput(input->GetBrake());
     slot->buttons = input->GetPressed(0xE7FF);
     unsigned char count = 0;
     int read = g_ringReadIdx;
@@ -158,11 +152,8 @@ C_REGION_BEGIN
 #include "game/types/PcbLinkSlot.h"
 extern TCPConn* g_pcbOutgoingConns[];
 #include "game/TCPListenPoll.h"
-extern unsigned char TCPConn_Poll(TCPConn*, unsigned char);
-extern void TCPConn_Close(TCPConn*);
-extern int TCPConn_Reset(TCPConn*);
-extern void TCPConn_Init(TCPConn*, int, int, unsigned int);
-extern int PCBCheck_StateSet(TCPListenState *);
+#include "game/PcbConn.h"
+#include "game/PcbListener.h"
 
 static inline void PCBCheck_ClearSlotData(PcbLinkSlot* slot, int index)
 {
@@ -182,24 +173,25 @@ static inline void PCBCheck_ClearSlotData(PcbLinkSlot* slot, int index)
     }
 }
 
-static inline void PCBCheck_ResetAll(PcbLinkSlot* base)
+static inline void PCBCheck_ResetAll(void)
 {
     int index = 0;
     int count = 4;
-    do {
-        if (base->primary != 0) TCPConn_Close(base->primary);
+    while (count != 0) {
+        PcbLinkSlot* reset = &g_pcbLinkSlots[index];
+        if (reset->primary != 0) TCPConn_Close(reset->primary);
         /* Preserve the shipped second close of primary, not secondary. */
-        if (base->secondary != 0) TCPConn_Close(base->primary);
-        base->primary = 0;
-        base->secondary = 0;
-        base->flags.byte.recvUp = 0;
-        base->flags.byte.sendUp = 0;
-        base->timeout = 0;
-        base->flags.byte.received = 1;
-        PCBCheck_ClearSlotData(base, index);
+        if (reset->secondary != 0) TCPConn_Close(reset->primary);
+        reset->primary = 0;
+        reset->secondary = 0;
+        reset->flags.byte.recvUp = 0;
+        reset->flags.byte.sendUp = 0;
+        reset->timeout = 0;
+        reset->flags.byte.received = 1;
+        PCBCheck_ClearSlotData(reset, index);
         ++index;
-        ++base;
-    } while (--count != 0);
+        --count;
+    }
 }
 
 static inline void PCBCheck_ResetLinks(int requested)
@@ -250,58 +242,38 @@ static inline void PCBCheck_InitSlot(PcbLinkSlot* slot, int i)
         slot->primary = g_pcbOutgoingConns[id - 1];
         slot->secondary = 0;
         TCPConn_Close(slot->primary);
-        TCPConn_Init(slot->primary, i + 1, -1, 0);
+        TCPConn_Init(slot->primary, i + 1, -1, TCPCONN_SEND);
     }
     PCBCheck_ClearSlotData(slot, i);
 }
 
-/* fakematch (leversweep dead-def-split): the dead `base = 0;` kept alive by
- * opt_dead_assignments off splits base's live range and fixes the saved
- * register numbering.
- * natural: no dead def and no pragma (base is only assigned after the
- * g_pcbCommEnabled check).
- * Measured 12-24: the natural form differs in one instruction pair only:
- * the address of g_pcbLinkSlots is formed in the walking pointer's register
- * and copied to base (`addi r28; mr r27,r28`), the target forms it in base's
- * and copies it (`addi r27; mr r28,r27`). The colouring is the same in both
- * (base r27, walking pointer r28); what differs is which of the two receives
- * the addi. All 120 declaration orders of slot, base, candidate, i and
- * recover give that; base initialised at its declaration hoists the load
- * above the check, base in a block after the check is 97 lines, the loop
- * stepping slot from base 89, no base at all 183. */
-#pragma push
-#pragma opt_dead_assignments off
 int PCBCheck_ProcessLinks(void)
 {
-    PcbLinkSlot* slot;
-    PcbLinkSlot* base;
     int candidate = -1;
     int i;
-    base = 0;
     if (g_pcbCommEnabled == 0) return 0;
-    base = g_pcbLinkSlots;
     for (i = 0; i < 4; ++i) {
+        PcbLinkSlot* slot = &g_pcbLinkSlots[i];
         unsigned char recover;
-        slot = &base[i];
         recover = 0;
         if (slot->primary != 0) {
             if (TCPConn_Poll(slot->primary, 1) == 1) slot->flags.byte.sendUp = 1;
             else slot->flags.byte.sendUp = 0;
-            if (slot->primary->state == 0) recover = 1;
+            if (slot->primary->state == PCBCONN_CUTTING) recover = 1;
         }
         if (slot->secondary != 0) {
             if (TCPConn_Poll(slot->secondary, 1) == 1) slot->flags.byte.recvUp = 1;
             else slot->flags.byte.recvUp = 0;
-            if (slot->secondary->state == 0) recover = 1;
+            if (slot->secondary->state == PCBCONN_CUTTING) recover = 1;
             slot->timeout = 0;
         } else {
-            if (slot->primary != 0 && slot->primary->state == 6) {
+            if (slot->primary != 0 && slot->primary->state == PCBCONN_ACTIVE) {
                 if (++slot->timeout > 180) recover = 1;
             } else slot->timeout = 0;
         }
         if (recover == 1) {
             if (g_localPcbRole != 0 && slot->hdr.bytes.head.role == g_localPcbRole) {
-                PCBCheck_ResetAll(base);
+                PCBCheck_ResetAll();
                 PCBCheck_StateSet(g_pcbListener);
                 g_pcbLinkError = 1;
                 g_pcbSyncReady = 0;
@@ -319,7 +291,6 @@ int PCBCheck_ProcessLinks(void)
     else g_pcbSyncReady = 0;
     return 1;
 }
-#pragma pop
 #pragma pop
 
 #pragma push
@@ -358,11 +329,7 @@ unsigned char g_ringBufferBase[64][0xDC];
 unsigned char g_pcbHostSnapshots[2][0x1C];
 #pragma cplusplus reset
 C_REGION_BEGIN
-extern void* memcpy(void*, const void*, unsigned long);
-extern int TCPConn_PollRecvComplete(TCPConn*);
-extern unsigned short TCPConn_PeekRxMessage(TCPConn*, unsigned short*, unsigned char**);
-extern unsigned char TCPConn_ConsumeRxMessage(TCPConn*);
-extern int TCPConn_PollRecv(TCPConn*);
+#include "game/types/mem_fns.h"
 
 static inline void PCBCheck_NextPeer(PcbLinkSlot** slot,
                                      unsigned char** output,
@@ -472,10 +439,6 @@ int PCBCheck_RecvLinkData(unsigned char advanceRead)
 }
 
 extern void PCBComm_BuildBroadcastSlot(void);
-extern int PcbConn_TryReceiveAck(TCPConn *connection);
-extern int TCPConn_EnqueueMessage(TCPConn *connection, unsigned short type,
-                                 unsigned short length, const void *data);
-extern int TCPConn_PollSend(TCPConn *connection);
 
 static inline unsigned char *Payload(unsigned char *packet, unsigned long headerSize)
 {
@@ -570,7 +533,7 @@ static inline u8 PeersReady(int role)
     u8 ready = 1;
     if (role != 0) {
         unsigned int scene = g_currentSceneState;
-        PcbLinkSlot* peer = (PcbLinkSlot *)g_pcbLinkSlots;
+        PcbLinkSlot* peer = g_pcbLinkSlots;
         for (i = 0; i < 4; ++i, ++peer)
             if (peer->hdr.bytes.head.role == role &&
                 PCB_HDR_SCENE(peer->hdr.word) != scene) ready = 0;
@@ -583,7 +546,7 @@ static inline void PeersReady2(int role, u8 *ready)
     int i;
     if (role != 0) {
         unsigned int scene = g_currentSceneState;
-        PcbLinkSlot* peer = (PcbLinkSlot *)g_pcbLinkSlots;
+        PcbLinkSlot* peer = g_pcbLinkSlots;
         for (i = 0; i < 4; ++i, ++peer)
             if (peer->hdr.bytes.head.role == role &&
                 PCB_HDR_SCENE(peer->hdr.word) != scene) *ready = 0;
@@ -704,7 +667,7 @@ int PCBComm_ComputeSyncState(void)
     }
     if ((int)out->scene == 26 && out->commonItem == -1) {
         CardPointers cards = { 0, 0, 0, 0 };
-        u8 usedCharacters[13];
+        u8 usedCharacters[CHARA_COUNT];
         CardRow* card = (CardRow *)g_pcbCardSnapshots;
         firstPeer = g_pcbLinkSlots;
         peer = firstPeer;
@@ -726,10 +689,10 @@ int PCBComm_ComputeSyncState(void)
             }
         }
         characterCount = 0;
-        for (i = 0; i < 13; ++i) usedCharacters[i] = 0;
+        for (i = 0; i < CHARA_COUNT; ++i) usedCharacters[i] = 0;
         MarkUsedCharacters(firstPeer, usedCharacters, g_localPcbRole);
         do {
-            int character = rand() % 13;
+            int character = rand() % CHARA_COUNT;
             if (usedCharacters[character] == 0) {
                 usedCharacters[character] = 1;
                 out->randomCharacter[characterCount++] = character;
@@ -745,7 +708,7 @@ int PCBComm_ComputeSyncState(void)
 
 /* Two adjacent timestamp words: high at 11C8, low at 11CC. */
 extern long long g_pcbSyncPhaseStartTime;
-extern long long OSGetTime(void);
+#include "game/os_time.h"
 extern long long __div2i(long long numerator, long long denominator);
 
 int PCBComm_UpdateSyncPhase5(void)
@@ -998,16 +961,6 @@ C_REGION_END
 #pragma cplusplus on
 /* Boot-time PCB link check screen, 0x80084A84..0x80084D98. */
 
-struct BootInput {
-    virtual void slot08();
-    virtual void slot0c();
-    virtual void slot10();
-    virtual void slot14();
-    virtual void slot18();
-    virtual void slot1c();
-    virtual void slot20();
-    virtual bool IsPressed(int mask);
-};
 
 extern "C" {
 
@@ -1038,7 +991,7 @@ extern "C" int BootPCBCheck_Display(void)
 
 extern "C" int BootPCBCheck_Poll(void)
 {
-    BootInput *input = (BootInput *)InputMgr_GetPlayer(GetInputManager(), 0);
+    clInputInterface *input = InputMgr_GetPlayer(GetInputManager(), 0);
     int n = 0;
     int i;
 
@@ -1059,7 +1012,7 @@ extern "C" int BootPCBCheck_Poll(void)
     if (n == 4) {
         g_bootPcbCheckFrames = 0;
     }
-    if (input->IsPressed(0x2000) && input->IsPressed(0x400)) {
+    if (input->IsHeld(0x2000) && input->IsHeld(0x400)) {
         g_bootPcbCheckFrames = 0;
     }
     return 1;
@@ -1089,8 +1042,7 @@ C_REGION_BEGIN
  * CW auto-generates them.
  */
 
-extern unsigned int g_displayContext;   // .sbss size 0x8: notice overlay alloc slot
-extern void DisplayContext_Dtor(unsigned int p, int q);
+extern void DisplayContext_Dtor(struct DisplayContext *self, int del);
 
 int BootNotice_CheckEnterCondition(void) {
     if (g_bootPcbCheckDisplay == 0) {
@@ -1123,7 +1075,7 @@ int BootNotice_CheckEnterCondition(void) {
  *     }
  *   - g_BootPCBCheckArm = g_BootPCBCheckBuf;
  *   - if (g_BootPCBCheckBuf == 0) return 0;
- *   - SetSyncTarget(0x36);
+ *   - SetSyncTarget(SYNC_BOOT_PCB_CHECK);
  *   - PCBCheck_StateSet(g_pcbListener);
  *   - g_BootPCBCheckTimer = 0xE10;
  *   - return 1;
@@ -1140,7 +1092,6 @@ int BootNotice_CheckEnterCondition(void) {
 #include "game/MemoryManager_Alloc.h"
 extern void DisplayContext_Init(REG_ARGS1(void *self));
 
-extern unsigned int g_displayContext;   // .sbss size 0x8: allocated state buffer ptr
 
 /* --- forward decl --- */
 int BootPCBCheck_Init(void);
@@ -1150,20 +1101,20 @@ C_REGION_END
 /* The 0xD8-byte boot-check display context; new-expression cleanup frees
  * it (operator delete = MemoryManager_TimedFree) if the constructor throws. */
 #include "game/types/size_t.h"
-void *operator new(size_t size);
+#include "game/types/operator_new.h"
 
 extern "C" int BootPCBCheck_Init(void) {
     if (g_bootPcbCheckDisplay != 0) {
         return 0;
     }
     if (g_displayContext == 0) {
-        g_displayContext = (unsigned int)new DisplayContext;
+        g_displayContext = new DisplayContext;
     }
-    g_bootPcbCheckDisplay = (DisplayContext *)g_displayContext;
+    g_bootPcbCheckDisplay = g_displayContext;
     if (g_displayContext == 0) {
         return 0;
     }
-    SetSyncTarget(0x36);
+    SetSyncTarget(SYNC_BOOT_PCB_CHECK);
     PCBCheck_StateSet(g_pcbListener);
     g_bootPcbCheckFrames = 0xE10;
     return 1;
@@ -1179,7 +1130,6 @@ void PCBComm_SetEntryPressed(void) {
 
 /* ==== PCBCommSnapshot.c ==== */
 
-extern PlayerData g_playerData;
 
 /* The caller supplies an extra mode argument; the observed callee ignores it. */
 #include "game/PlayerDataCard.h"
@@ -1320,31 +1270,31 @@ void PcbSlot_ResetScratchAreas(void)
  */
 
 
-void *RingBuffer_GetRankSlot(int kartIdx) {
+struct CommCpuSlot *RingBuffer_GetRankSlot(int kartIdx) {
     if (kartIdx < 0 || kartIdx >= 4) {
-        return (void *)0;
+        return (struct CommCpuSlot *)0;
     }
     if (g_isCommHost == 1) {
-        return g_ringBufferBase + kartIdx * 0x18 + 0xa0;
+        return (struct CommCpuSlot *)(g_ringBufferBase + kartIdx * 0x18 + 0xa0);
     }
-    return g_ringBufferBase + g_ringReadIdx * 0xdc + kartIdx * 0x18 + 0xa0;
+    return (struct CommCpuSlot *)(g_ringBufferBase + g_ringReadIdx * 0xdc + kartIdx * 0x18 + 0xa0);
 }
 
-void *RingBuffer_GetEntryHead(void) {
+struct CommRingEntry *RingBuffer_GetEntryHead(void) {
     if (g_isCommHost == 1) {
-        return &g_ringBufferBase[0];
+        return (struct CommRingEntry *)&g_ringBufferBase[0];
     }
-    return &g_ringBufferBase[g_ringReadIdx * 0xdc];
+    return (struct CommRingEntry *)&g_ringBufferBase[g_ringReadIdx * 0xdc];
 }
 
-void *RingBuffer_GetKartSlot(int kartIdx) {
+struct CommKartSlot *RingBuffer_GetKartSlot(int kartIdx) {
     if (kartIdx < 0 || kartIdx >= 4) {
-        return (void *)0;
+        return (struct CommKartSlot *)0;
     }
     if (g_isCommHost == 1) {
-        return &g_ringBufferBase[kartIdx * 0x28];
+        return (struct CommKartSlot *)&g_ringBufferBase[kartIdx * 0x28];
     }
-    return &g_ringBufferBase[g_ringReadIdx * 0xdc] + kartIdx * 0x28;
+    return (struct CommKartSlot *)(&g_ringBufferBase[g_ringReadIdx * 0xdc] + kartIdx * 0x28);
 }
 #undef g_ringBufferBase
 
@@ -1357,7 +1307,7 @@ PcbLinkSlot *PcbSlot_GetByIndex(int index)
     return &g_pcbLinkSlots[index];
 }
 
-unsigned int PcbSlot_GetSceneByIndex(int index)
+int PcbSlot_GetSceneByIndex(int index)
 {
     if (index < 0 || index >= 4) return 0;
     return PCB_HDR_SCENE(g_pcbLinkSlots[index].hdr.word);
@@ -1671,10 +1621,7 @@ int SyncSlot_ApplyCourseChoice(void) {
 
 
 #include "game/Profiler.h"
-extern const char *PcbListener_GetStateName(TCPListenState *listener);
-extern const char *PcbConn_GetStateName(TCPConn *conn);
-extern float DVDLoad_GetLastReadSec(void);
-extern float DVDLoad_GetMaxReadSec(void);
+#include "game/DVDLoad.h"
 
 #define PCB_SLOT_SCENE(s) PCB_HDR_SCENE((s)->hdr.word)
 
@@ -1755,6 +1702,7 @@ C_REGION_END
 
 extern "C" {
 
+/* kept local: with game/TextRenderer_Draw.h in place of the local copies this unit does not build */
 extern void TexMgr_SetTexture(TexMgr *tex, const char *name, ...);
 extern void TexMgr_SetPos(TexMgr *tex, float x, float y);
 extern void *TextRenderer_GetInstance(void);
@@ -1813,22 +1761,13 @@ struct Sync {
     u8 tail[3];
 };
 extern "C" {
-extern BackupData g_backupData;
-long long OSGetTime(void);
-u8 TCPListen_Poll(TCPListenState *, u8);
 #include "game/Backup.h"
-void TCPConn_Close(TCPConn *);
-void TCPConn_Init(TCPConn *, int, int, u32);
-int PcbListener_TakeAcceptedSocket(TCPListenState *);
-int PcbConn_RecycleIfOver(TCPConn *);
 int PCBCheck_ProcessLinks(void);
 int PCBComm_UpdateSyncPhase1(void);
 int PCBComm_UpdateSyncPhase5(void);
 int PCBComm_ComputeSyncState(void);
 int PCBComm_SendToAllPeers(void);
 int PCBCheck_RecvLinkData(u8);
-TCPConn *PcbConn_Close(TCPConn *, short);
-void *memcpy(void *, const void *, unsigned long);
 }
 #include "game/types/ScopedTimer.h"
 #ifdef __MWERKS__
@@ -1918,7 +1857,7 @@ extern "C" int PCBComm_Process(u8 receive, u8 send)
                     *secondary = g_in[i];
                     int socket = PcbListener_TakeAcceptedSocket(g_pcbListener);
                     PcbLinkFlags *flags = (PcbLinkFlags *)((u8 *)g_slots + offsetof(PcbLinkSlot, flags) + off);
-                    TCPConn_Init(*secondary, PCB_FLAGS_ID(*flags, half), socket, 1);
+                    TCPConn_Init(*secondary, PCB_FLAGS_ID(*flags, half), socket, TCPCONN_RECV);
                     accepted = 1;
                     break;
                 }
@@ -1945,7 +1884,16 @@ extern "C" int PCBComm_Process(u8 receive, u8 send)
              * Slot zero outside the loop with `phases[0] = 0` or the global
              * stored first: 3 lines. The store before the copy, the global
              * indexed in the loop, a walking pointer and the pointer set
-             * after the loop are all further off (22 to 172). */
+             * after the loop are all further off (22 to 172).
+             * 12-25, 2300 forms: the pointer set in the loop or in a helper
+             * with the header copy, or assigned twice; the global stored in
+             * the loop by five helpers; the copy's scene, role or slot as
+             * locals: the same 2 lines at best. A second scheduling pass
+             * (thread_tips "A dead instruction schedules the function
+             * twice") changes nothing.
+             * 12-25, 930 more (pointers advanced by hand, locals changed by
+             * their own value, both globals in the loop, split loops): one
+             * pair is still swapped. */
             *(phases = g_pcbSyncPhasePerPcb) = 0;
             for (i = 1; i < 4; ++i) {
                 CopySyncHeader(sync, slots, i);
@@ -2055,7 +2003,7 @@ extern "C" int PCBComm_Init(void)
                 slot->primary = g_out[id - 1];
                 slot->secondary = 0;
                 TCPConn_Close(slot->primary);
-                TCPConn_Init(slot->primary, i + 1, -1, 0);
+                TCPConn_Init(slot->primary, i + 1, -1, TCPCONN_SEND);
             }
             ResetScratch(slot, i);
         }

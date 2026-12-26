@@ -2,6 +2,7 @@
  * (the item-use gauge), 0x80242DEC..0x80245700: one TU, they share one
  * float pool. -inline deferred emits the functions in reverse source order,
  * so clMrrItem (the later addresses) comes first. */
+#include "game/types/PathManager.h"
 #include "game/types/clMrrItem.h"
 #include "game/types/clCarObject.h"
 #include "game/GameIds.h"
@@ -61,7 +62,7 @@ bool clMrrItemEffect::Draw(unsigned char draw) {
 }
 
 clMrrItem::clMrrItem(KartDriver *o, int id, void *c)
- : owner(o), context(c), state(0), item(Item_GetResourceId(id)),
+ : owner(o), context(c), state(STATE_APPEAR), item(Item_GetResourceId(id)),
  cat568(ItemUseStats_GetCountCat5_6_8(owner->itemStats)),
  cat79(ItemUseStats_GetCountCat7_9(owner->itemStats)),
  bananas(ItemUseStats_GetCountBanana(owner->itemStats)),
@@ -80,7 +81,7 @@ clMrrItem::clMrrItem(KartDriver *o, int id, void *c)
 clMrrItem::~clMrrItem() { delete burst; burst = 0; }
 
 void clMrrItem::Trigger() {
- if (this->state < 5) {
+ if (this->state < STATE_GONE) {
   ItemUseStats *s = this->owner->itemStats;
   if (ItemUseStats_GetUsedItemId(s) > 0) {
    int a = ItemUseStats_GetCountCat5_6_8(s);
@@ -96,7 +97,7 @@ void clMrrItem::Trigger() {
    this->size->Set(1.0f,2.0f,10);
    this->color->Set(255,255,1);
    if (!this->burst) this->burst = new clMrrItemEffect(this->context);
-   this->state=2;
+   this->state=STATE_POP;
   }
  }
 }
@@ -107,18 +108,18 @@ void clMrrItem::Update() {
  if (this->fade->Done()) {
   float v = this->fade->Value();
   switch (this->state) {
-  case 0: {
+  case STATE_APPEAR: {
    if (1.5f == v) {
     this->fade->Set(1.5f,1.0f,8);
     this->size->Set(1.5f,1.0f,8);
    } else {
     this->fade->Set(1.0f,1.0f,1);
     this->size->Set(1.0f,1.0f,1);
-    this->state=1;
+    this->state=STATE_IDLE;
    }
    break;
   }
-  case 2: {
+  case STATE_POP: {
    if (1.5f == v) {
     switch (this->category) {
     case 1:
@@ -144,29 +145,29 @@ void clMrrItem::Update() {
      this->size->Set(1.0f,1.2f,10);
      this->flash->Set(0,255,10);
      this->offset->Set((-59.0f),(-59.0f),1);
-     this->state=3;
+     this->state=STATE_PULSE;
      break;
     case 3:
      this->fade->Set(1.0f,1.2f,10);
      this->size->Set(1.0f,1.2f,10);
      this->flash->Set(0,255,10);
-     this->state=3;
+     this->state=STATE_PULSE;
      break;
     default:
      this->fade->Set(1.0f,1.0f,1);
      this->size->Set(1.0f,1.0f,1);
      this->alpha->Set(0,0,1);
      this->offset->Set(32.0f,32.0f,1);
-     this->state=5;
+     this->state=STATE_GONE;
      break;
     }
    }
    break;
   }
-  case 4:
-  case 5:
+  case STATE_UNUSED4:
+  case STATE_GONE:
    break;
-  case 3:
+  case STATE_PULSE:
    if (1.2f == v) {
     this->fade->Set(1.2f,1.0f,10);
     this->size->Set(1.2f,1.0f,10);
@@ -181,14 +182,14 @@ void clMrrItem::Update() {
  }
  if (this->alpha->Done()) {
   int v = this->alpha->Value();
-  if (this->state==2 && this->category==2 && v==255)
+  if (this->state==STATE_POP && this->category==2 && v==255)
    this->alpha->Set(255,0,3);
  }
 }
 
 void clMrrItem::Draw(unsigned char visible) {
     Trigger();
-    if (this->state == 2 || this->state == 3) {
+    if (this->state == STATE_POP || this->state == STATE_PULSE) {
         unsigned char changed=0;
         ItemUseStats *stats=this->owner->itemStats;
         int count=ItemUseStats_GetCountCat5_6_8(stats);
@@ -211,7 +212,7 @@ void clMrrItem::Draw(unsigned char visible) {
             this->fade->Set(0.0f,0.0f,1);
             this->size->Set(0.0f,0.0f,1);
             this->flash->Set(0,0,1);
-            this->state=5;
+            this->state=STATE_GONE;
         }
     }
 draw:
@@ -253,7 +254,7 @@ draw:
 #include "game/types/clMrrFace.h"
 
 extern "C" {
-extern int g_gameMode, g_cupId, g_roundIndex;
+#include "game/clGame.h"
 
 }
 
@@ -263,9 +264,7 @@ extern int g_gameMode, g_cupId, g_roundIndex;
 
 extern "C" {
 #include "game/Debug.h"
-double sin(double);
-double cos(double);
-double atan2(double, double);
+#include "game/types/math_fns.h"
 }
 
 #include "game/types/clMrrDisp2.h"
@@ -287,7 +286,7 @@ static inline void DrawPanelItem(clMrrFace *self,float x,float y,float scale) {
         delete self->item; self->item=0;
     }
     if (self->item) {
-        if (self->item->state==5) { delete self->item; self->item=0; }
+        if (self->item->state==clMrrItem::STATE_GONE) { delete self->item; self->item=0; }
         else {
             self->item->SetPos(x,y);
             self->item->scale=scale;
@@ -310,7 +309,7 @@ clMrrCaution::~clMrrCaution() {}
 clMrrFace::~clMrrFace() {
     if (item) { delete item; item = 0; }
     if (mark) { delete mark; mark = 0; }
-    if (unusedObject) { delete (VObject *)unusedObject; unusedObject = 0; }
+    if (unusedObject) { delete unusedObject; unusedObject = 0; }
     if (caution) { delete caution; caution = 0; }
 }
 
@@ -420,14 +419,14 @@ void clMrrDisp2::SetPath(PathManager *path) {
         this->path = path;
         KartDriver *kart;
         for (int i = 0; i < 8; ++i) {
-            PathEntry *entry = PathManager_GetEntrySubStruct(path, i);
+            PathEntry *entry = path->GetEntry(i);
             if (!entry || entry->node == -1) continue;
             kart = entry->kart;
             if (!kart) continue;
             int slot = kart->slot;
             if (slot == GetDisplayBufferIndex()) continue;
             this->karts[i] = kart;
-            if (kart->chara > -1 && kart->chara < 13) {
+            if (kart->chara > -1 && kart->chara < CHARA_COUNT) {
                 this->markers[i] = new clMrrFace(kart, this->layer);
             }
         }
@@ -519,31 +518,28 @@ struct RivalVector {
     float x,y,z;
     RivalVector(float a, float b, float c) : x(a), y(b), z(c) {}
     RivalVector(const RivalVector &v) : x(v.x), y(v.y), z(v.z) {}
-    /* fakematch (projection copy): keeping the inputs live through the copy
-     * gives GC/1.3.2 the target load order and FPRs for the scaled vector.
-     * natural: copy end, then scale its components in place.
-     * 12-24 (lane 1, colouring trace): `RivalVector projection(end);
-     * projection.Scale(amount);` (x *= s ...) differs only in end.y and
-     * end.z trading f6/f7 (12 diff lines); as `= end`, with x = x * s, with the
-     * products in locals or with a 3-float ctor, the same. The target needs
-     * the copy's loads created x, z, y: member assigns in that order give
-     * every register (6 lines left: the x load is scheduled first and the
-     * y/z stores follow the assigns). Other assign orders give 16 to 20.
-     * Same shape as KartMovement_PhysicsStep (docs/wip/
-     * kartmovement_header_trial) and the CarBodyDamage arm copy.
-     * Also 12 lines: a by-value or const float & three-argument Set (from
-     * the default ctor or inside the copy ctor); `offset = offset - end *
-     * amount` through temporaries drops the stored copy (333). */
-    RivalVector(float a, float b, float c, float scale) : x(a), y(b), z(c) {
-        x = a * scale;
-        y = b * scale;
-        z = c * scale;
-    }
+    RivalVector() {}
     ~RivalVector() {}
     void Sub(const RivalVector &v) { x -= v.x; y -= v.y; z -= v.z; }
+    void Scale(float s) { x *= s; y *= s; z *= s; }
     float Length() const { float xx=x*x; float yy=y*y; float zz=z*z; float xy=xx+yy; return MathInline_sqrtf(zz+xy); }
     float Dot(const RivalVector &v) const { float xx=x*v.x; float yy=y*v.y; float zz=z*v.z; float xy=xx+yy; return zz+xy; }
 };
+static inline void CopyVector(RivalVector *out, const RivalVector *v) {
+    float z = v->z;
+    float y = v->y;
+    float x = v->x;
+    out->x = x;
+    out->y = y;
+    out->z = z;
+}
+/* out -= direction * amount */
+static inline void SubtractScaled(RivalVector *out, RivalVector *direction, float amount) {
+    RivalVector scaled;
+    CopyVector(&scaled, direction);
+    scaled.Scale(amount);
+    out->Sub(scaled);
+}
 static inline float AngleSin(double angle) { return (float)sin(angle); }
 static inline float AngleCos(double angle) { return (float)cos(angle); }
 static inline float RotatedAngle(float ax, float az, float bx, float bz, double angle) {
@@ -577,8 +573,7 @@ float clMrrDisp2::CalcCenter(int index, const RivalPosition *position) {
     point.Sub(start);
     RivalVector offset(point);
     float amount = point.Dot(end) / (end.Length() * end.Length());
-    RivalVector projection(end.x, end.y, end.z, amount);
-    offset.Sub(projection);
+    SubtractScaled(&offset, &end, amount);
     float distance = offset.Length();
     if (side < 0.0f) distance = -distance;
     return distance;
@@ -608,21 +603,21 @@ static inline void LoadRivalResources() {
 
 void clMrrDisp2::Update() {
     switch (state) {
-    case -1:
+    case STATE_WAIT:
         if (g_countdownPhase < 4) {
-            state = 0;
+            state = STATE_FADE_IN;
             Tween_Set(fade.get(), 7, 220.0f, 0.0f);
         }
         break;
-    case 0:
-        if (fade->Done()) state = 1;
+    case STATE_FADE_IN:
+        if (fade->Done()) state = STATE_SHOWN;
         break;
-    case 1:
+    case STATE_SHOWN:
         break;
-    case 2:
-        state = 3;
+    case STATE_FADE_OUT:
+        state = STATE_RELEASE;
         break;
-    case 3:
+    case STATE_RELEASE:
         LoadRivalResources();
         return;
     default:
@@ -631,7 +626,7 @@ void clMrrDisp2::Update() {
     if (id >= 0) {
         --id;
         if (id == 0) {
-            state = 2;
+            state = STATE_FADE_OUT;
             Tween_Set(fade.get(), 7, 0.0f, 220.0f);
         }
     }
@@ -656,5 +651,5 @@ void clMrrDisp2::Draw() {
 }
 
 void clMrrDisp2::Start(int) {
-    if (state < 2) state = 2;
+    if (state < STATE_FADE_OUT) state = STATE_FADE_OUT;
 }

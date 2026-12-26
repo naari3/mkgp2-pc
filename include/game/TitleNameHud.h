@@ -21,15 +21,12 @@
 class clRankLog;
 
 extern "C" {
-extern clRankLog *g_rankLog;
 void ResCtrl_Clear(ResCtrl *ctrl);
 #include "game/types/tween_set_order.h"
 void Tween_Set(clCounterInterface *fader, int frames, float from, float to);
 }
 
-static inline clRankLog *GetRankLog() {
-    return g_rankLog == 0 ? (clRankLog *)0 : g_rankLog;
-}
+#include "game/singleton/RankLog.h"
 
 #include "game/types/HudPart.h"
 

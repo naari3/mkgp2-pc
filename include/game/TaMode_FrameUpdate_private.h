@@ -10,10 +10,8 @@
 
 extern "C" {
 extern int g_sceneTransitionTimer;
-extern clRankLog *g_rankLog;
 extern struct clScreenEffect *g_screenEffect;
 extern clCarObject *g_carObjects[];
-extern PlayerData g_playerData;
 extern float g_raceTimeRemaining;
 extern int g_currentLap;
 extern int g_totalLaps;
@@ -40,7 +38,7 @@ void Jyugemu_Flag_Tick(void *flag);
 void Jyugemu_ReverseFlag_Tick(void *flag);
 void ItemObjectManager_Update(void);
 #ifdef __MWERKS__
-void VfxSlotMgr_Update(Vec a, Vec b);
+void VfxSlotMgr_Update(Vec position, Vec target);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void VfxSlotMgr_Update(Vec *, Vec *);
@@ -48,7 +46,7 @@ static inline void VfxSlotMgr_Update_ByValue(Vec a, Vec b) { VfxSlotMgr_Update(&
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
 void WeatherSystem_OnFinish(int flag);
-void Tachometer_RenderDigits(void);
+#include "game/Tachometer.h"
 #include "game/TransitionEffect.h"
 void Jyugemu_Flag_SetKartDriver(void *flag, void *render);
 void RankLog_SetRaceResult(clRankLog *stats, int display, int pos, int time);
@@ -58,25 +56,13 @@ void TitleTracker_ResetPerRound(clRankLog *stats, int display, int lap);
 void CoinSystem_TimedUpdate(void);
 }
 
-static inline clRankLog *TitleStats(void)
-{
-    return SINGLETON_INSTANCE(g_rankLog);
-}
+#include "game/singleton/RankLog.h"
 
-static inline struct clScreenEffect *Transition(void)
-{
-    return SINGLETON_INSTANCE(g_screenEffect);
-}
+#include "game/singleton/ScreenEffect.h"
 
-static inline clItemBoxManager *ItemBoxMgr(void)
-{
-    return SINGLETON_INSTANCE(g_itemBoxManager);
-}
+#include "game/singleton/ItemBoxManager.h"
 
-static inline float QuantizeInput(float v)
-{
-    return (float)(int)(10000.0f * v) / 10000.0f;
-}
+#include "game/QuantizeInput.h"
 
 
 struct TaBookend { Vec eye, target; };
@@ -92,15 +78,14 @@ extern unsigned long g_taGhostFrameCount;
 extern int g_taGhostFrame;
 extern int g_taGhostHandle, g_taGhostItemUses, g_taBoostItemsLeft, g_taItemUseCooldown, g_taKartSlot;
 extern unsigned char g_taGhostEnabled, g_taFirstFrameDone, g_taAutoAccel;
-extern unsigned long g_taIdleSinceHi, g_taIdleSinceLo;
+extern unsigned long long g_taIdleSince; /* OSTime: when the player last let go of the pedals */
 extern float g_taFinishTime;
 int __ptmf_test(const void *);
 int KartMovement_GetCurrentItemId(KartDriver *);
-unsigned char RenderObj_UseItem(KartDriver *, int, int);
+unsigned char RenderObj_UseItem(KartDriver *kart, unsigned char force, unsigned char throwBack);
 void RankLog_OnPlayerVictory(clRankLog *, int, int);
 TaBookend *TaMode_GetDemoCameraBookend(void);
-void Vec3_Subtract(const Vec *, const Vec *, Vec *);
-void Vec3_Normalize(const Vec *, Vec *);
+#include "game/types/mtx_fns.h"
 int TaRecord_InsertResult(PlayerData *, int, int, int, int, float);
 
 void PlayStats_IncTaBestRecord(void);

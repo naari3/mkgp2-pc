@@ -31,7 +31,7 @@ void SpriteSlot_SetScale(SpriteSlot *slot, float scale)
  * the resulting frame to the model. The same body is inlined into
  * SpriteSlot_TickAnim (see SpriteSlot_TickAnim.c). */
 
-void SpriteSlot_SetAnimFrameAndApplyScale(SpriteSlot *slot, signed char anim, float frame)
+void SpriteSlot_SetAnimFrameAndApplyScale(SpriteSlot *slot, int anim, float frame)
 {
     SpriteSlot_SetAnimFrame(slot, anim, frame);
 }
@@ -59,25 +59,13 @@ void SpriteSlot_SetAnimFrameAndApplyScale(SpriteSlot *slot, signed char anim, fl
 
 typedef float Mtx[3][4];
 
-extern void __assert(char *, int, char *);
-extern HSD_JObj *ResolveJointByName(struct clNormal3D *model, const char *name);
+#include "sysdolphin/baselib/debug.h"
+#include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
-extern void PSMTXCopy(const Mtx src, Mtx dst);
-extern void Mtx_TransposeToMtx44(float *dst, const Mtx src);
+#include "game/types/mtx_fns.h"
+extern void Mtx_TransposeToMtx44(float *dst, const Mtx src); /* float * view; Mtx_TransposeToMtx44.h takes float[4][4] */
 
-static inline void update_matrix__JointByName(HSD_JObj *jobj) {
-    unsigned int flags;
-    unsigned char dirty;
-
-    flags = jobj->flags;
-    dirty = 0;
-    if (!(flags & 0x00800000) && (flags & 0x40)) {
-        dirty = 1;
-    }
-    if (dirty) {
-        HSD_JObjSetupMatrixSub(jobj);
-    }
-}
+#include "game/JObjInline.h"
 
 void JointByName_GetLocalMatrix4x3(Mtx dst, SpriteSlot *holder, const char *name) {
     HSD_JObj *jobj;
@@ -86,16 +74,7 @@ void JointByName_GetLocalMatrix4x3(Mtx dst, SpriteSlot *holder, const char *name
     if (holder != 0) {
         jobj = ResolveJointByName(holder->object, name);
         if (jobj != 0) {
-            if (jobj == 0) {
-                __assert("jobj.h", 0x47C, "jobj");
-            }
-            if (jobj != 0) {
-                if (jobj == 0) {
-                    __assert("jobj.h", 0x25D, "jobj");
-                }
-                update_matrix__JointByName(jobj);
-            }
-            mtx = jobj->mtx;
+            mtx = HSD_JObjGetMtxPtr(jobj);
             if (mtx != 0) {
                 PSMTXCopy(mtx, dst);
             }
@@ -110,16 +89,7 @@ void JointByName_GetMatrix4x4Transposed(float dst[4][4], SpriteSlot *holder, con
     if (holder != 0) {
         jobj = ResolveJointByName(holder->object, name);
         if (jobj != 0) {
-            if (jobj == 0) {
-                __assert("jobj.h", 0x47C, "jobj");
-            }
-            if (jobj != 0) {
-                if (jobj == 0) {
-                    __assert("jobj.h", 0x25D, "jobj");
-                }
-                update_matrix__JointByName(jobj);
-            }
-            mtx = jobj->mtx;
+            mtx = HSD_JObjGetMtxPtr(jobj);
             if (mtx != 0) {
                 Mtx_TransposeToMtx44(*dst, mtx);
             }
@@ -143,16 +113,7 @@ int JointByName_GetWorldPosition(Vec *out, SpriteSlot *holder, const char *name)
     if (jobj == 0) {
         return 0;
     }
-    if (jobj == 0) {
-        __assert("jobj.h", 0x47C, "jobj");
-    }
-    if (jobj != 0) {
-        if (jobj == 0) {
-            __assert("jobj.h", 0x25D, "jobj");
-        }
-        update_matrix__JointByName(jobj);
-    }
-    mtx = jobj->mtx;
+    mtx = HSD_JObjGetMtxPtr(jobj);
     if (mtx == 0) {
         return 0;
     }
@@ -169,12 +130,11 @@ int JointByName_GetWorldPosition(Vec *out, SpriteSlot *holder, const char *name)
  * joint matrix, then apply a uniform scale. */
 
 struct KartDriver;
-extern void KartDriver_GetJointMatrix4x3(struct KartDriver *driver, int joint, float m[4][4]);
+#include "game/KartItem.h"
 static inline void Mtx44_Translate_ByValue__KartDriver_BuildJoint12EulerTransform(float dst[4][4], float src[4][4], Vec t) { Mtx44_Translate(dst, src, &t); }
 #define Mtx44_Translate Mtx44_Translate_ByValue__KartDriver_BuildJoint12EulerTransform
 #include "game/DbgScene_CopyMatrix3x4Transpose.h"
-extern void PSMTXScale(float m[3][4], float x, float y, float z);
-extern void PSMTXConcat(float a[3][4], float b[3][4], float ab[3][4]);
+#include "game/singleton/DrawManager.h"
 
 void KartDriver_BuildJoint12EulerTransform(unsigned char *obj, struct KartDriver *driver, const Vec *offset,
                                            const Vec *euler, float scale)
@@ -200,8 +160,6 @@ void KartDriver_BuildJoint12EulerTransform(unsigned char *obj, struct KartDriver
 /* ---- SpriteSlot_SetMatrixSourceEnabled_WithReseed.c ---- */
 /* Reseed through the same animation setter used by SpriteSlot_TickAnim. */
 
-extern void Object_BindMatrixSource(void *, void *, int);
-extern void Object_ClearAnimBinding(struct clNormal3D *);
 void SpriteSlot_SetMatrixSourceEnabled_WithReseed(SpriteSlot *slot, signed char enabled)
 {
     if (enabled) Object_BindMatrixSource(slot->object, slot->matrix, 0);
@@ -240,8 +198,6 @@ void SpriteSlot_SetJointScaleByName(SpriteSlot *self, const char *name, float x,
 /* ---- SpriteSlot_SetJointVisibilityByName.c ---- */
 /* Show or hide a named joint of the slot's object. */
 
-extern void JObj_Show(struct clNormal3D *object, struct HSD_JObj *jobj, int flag);
-extern void JObj_Hide(struct clNormal3D *object, struct HSD_JObj *jobj, int flag);
 
 void SpriteSlot_SetJointVisibilityByName(SpriteSlot *self, const char *name, int flag, signed char hide)
 {
@@ -262,9 +218,6 @@ void SpriteSlot_SetJointVisibilityByName(SpriteSlot *self, const char *name, int
 /* ---- SpriteSlot_SetTransform.c ---- */
 /* Sprite-slot vector setters pass their vectors by value. */
 
-extern void Object_SetJObjPositionXYZ(struct clNormal3D *, float, float, float);
-extern void JObj_SetRotationQuat(struct clNormal3D *, float, float, float);
-extern void Object_SetJObjScaleXYZ(struct clNormal3D *, float, float, float);
 
 static inline void position_xyz__SpriteSlot_SetTransform(struct clNormal3D *joint, float x, float y, float z)
 {
@@ -336,9 +289,7 @@ void SpriteSlot_SetRotationQuatFromVec(SpriteSlot *self, const Vec3 *v)
 
 void SpriteSlot_SetRotationQuat(SpriteSlot *slot, float x, float y, float z)
 {
-    if (slot->object != 0) {
-        JObj_SetRotationQuat(slot->object, x, y, z);
-    }
+    SpriteSlot_SetRotationQuatFromVec_Apply__SpriteSlot_SetRotationQuatFromVec(slot->object, x, y, z);
 }
 
 /* ---- SpriteSlot_SetPositionFromVec.c ---- */
@@ -359,7 +310,6 @@ void SpriteSlot_SetPositionFromVec(SpriteSlot *self, const Vec3 *v)
 /* ---- SpriteSlot_Destroy.c ---- */
 /* Destroy a sprite slot's object. */
 
-extern void Object_DtorWithGXSync(void *object, int del);
 
 void SpriteSlot_Destroy(SpriteSlot *self)
 {
@@ -373,24 +323,10 @@ void SpriteSlot_Destroy(SpriteSlot *self)
 /* Apply a visible sprite slot's colour and UV offset, then queue its
  * object for sorted drawing. Flag bits: 1 = no depth bias, 2 = hidden. */
 
-extern struct clDrawManager *g_drawManager;
+#include "game/singleton/DrawManager.h"
 extern void SpriteSlot_Render(void *object);
-extern void Object_SetColorRGBA(struct clNormal3D *object, int joint, float r, float g, float b, float a);
-extern void JObjTree_TranslateAndMul(struct clNormal3D *object, float u, float v, struct HSD_JObj *jobj);
-extern void Object_GetJObjPositionVec(struct clNormal3D *object, Vec *out);
-extern void clDrawMan_AddSorted_DepthRange(void *man, void (*draw)(void *), void *obj,
-                                           float x, float y, float z, float depth);
-extern void clDrawMan_AddSorted_NoDepthBias(void *man, void (*draw)(void *), void *obj,
-                                            float x, float y, float z, float depth);
+#include "game/clDrawManager.h"
 
-static inline void *DrawMan_Get__SpriteSlot_RegisterDraw(void)
-{
-    void *man = g_drawManager;
-    if (man == 0) {
-        man = 0;
-    }
-    return man;
-}
 
 void SpriteSlot_RegisterDraw(SpriteSlot *self)
 {
@@ -408,15 +344,14 @@ void SpriteSlot_RegisterDraw(SpriteSlot *self)
     object = self->object;
     Object_GetJObjPositionVec(object, &pos);
     if (!(self->flags & 1)) {
-        clDrawMan_AddSorted_DepthRange(DrawMan_Get__SpriteSlot_RegisterDraw(), SpriteSlot_Render, object, pos.x, pos.y, pos.z, 0.0f);
+        clDrawMan_AddSorted_DepthRange(DrawManager_Get(), SpriteSlot_Render, object, pos.x, pos.y, pos.z, 0.0f);
     } else {
-        clDrawMan_AddSorted_NoDepthBias(DrawMan_Get__SpriteSlot_RegisterDraw(), SpriteSlot_Render, object, pos.x, pos.y, pos.z, 0.0f);
+        clDrawMan_AddSorted_NoDepthBias(DrawManager_Get(), SpriteSlot_Render, object, pos.x, pos.y, pos.z, 0.0f);
     }
 }
 
 /* ---- SpriteSlot_Render.c ---- */
 struct clNormal3D;
-extern void Object_RenderJObjTree(struct clNormal3D *object, int flags); /* SpriteSlot_Render is a draw callback: the model comes as void * */
 
 void SpriteSlot_Render(void *object)
 {
@@ -426,9 +361,6 @@ void SpriteSlot_Render(void *object)
 /* ---- SpriteSlot_TickAnim.c ---- */
 /* Advance a sprite slot through its model animation and apply the frame. */
 
-extern void Object_StartAnim(struct clNormal3D *m, float a, float b, float c);
-extern void clNormal3D_Exec(struct clNormal3D *m);
-extern void Object_DriveAnimMatrix(struct clNormal3D *m);
 
 static inline void SpriteSlot_UpdateAnim__SpriteSlot_TickAnim(SpriteSlot *slot)
 {
@@ -440,7 +372,7 @@ static inline void SpriteSlot_UpdateAnim__SpriteSlot_TickAnim(SpriteSlot *slot)
     }
     e = SpriteSlot_GetAnim(slot);
     switch (slot->state) {
-    case 0:
+    case SPRITE_ANIM_PLAYING:
         slot->frame += slot->speed;
         len = e->end - e->start;
         if (slot->frame < 0.0f) {
@@ -453,13 +385,13 @@ static inline void SpriteSlot_UpdateAnim__SpriteSlot_TickAnim(SpriteSlot *slot)
         if (len <= slot->frame) {
             slot->frame = len;
             if (e->loop == 0) {
-                slot->state = 2;
+                slot->state = SPRITE_ANIM_WRAP;
             } else {
-                slot->state = 1;
+                slot->state = SPRITE_ANIM_DONE;
             }
         }
         break;
-    case 2:
+    case SPRITE_ANIM_WRAP:
         SpriteSlot_SetAnimFrame(slot, slot->anim, 0.0f);
         break;
     }
@@ -487,8 +419,7 @@ C_REGION_BEGIN
 C_REGION_END
 #pragma cplusplus on
 
-void* operator new(size_t);
-void operator delete(void*);
+#include "game/types/operator_new.h"
 
 extern "C" {
 
@@ -507,7 +438,7 @@ static inline void SpriteSlot_SelectRow(SpriteSlot *self, int row, float offset)
     frame = offset + g_itemDescriptorTable[self->cls].anims[self->anim].start;
     if (g_itemDescriptorTable[self->cls].anims[self->anim].end < frame)
         frame = g_itemDescriptorTable[self->cls].anims[self->anim].end;
-    self->state = 0;
+    self->state = SPRITE_ANIM_PLAYING;
     self->frame = frame - g_itemDescriptorTable[self->cls].anims[self->anim].start;
 }
 

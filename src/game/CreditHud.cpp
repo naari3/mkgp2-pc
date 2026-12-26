@@ -9,14 +9,12 @@
 #include "game/CreditMgr.h"
 
 void CreditHud::Draw() {
-    SpriteAnim_Draw(sprite.p);
+    sprite.p->Draw();
 }
 
 extern "C" {
 int g_creditHudMode;
 int g_creditHudSlot;
-extern BackupData g_backupData;
-unsigned int CreditMgr_PollAcceptor(void);
 }
 
 void CreditHud::Update() {
@@ -29,14 +27,14 @@ void CreditHud::Update() {
         *per10 = 0x1ECD;
         *per1 = 0x1ECD;
     } else {
-        int mode = g_creditHudSlot;
-        if (mode == 2 && g_backupData.freeCardBuy == 1) {
+        int slot = g_creditHudSlot;
+        if (slot == CREDIT_SLOT_CARD_BUY && g_backupData.freeCardBuy == 1) {
             free = 1;
         }
-        if (mode == 3 && g_backupData.freeCardRenew == 1) {
+        if (slot == CREDIT_SLOT_CARD_RENEW && g_backupData.freeCardRenew == 1) {
             free = 1;
         }
-        if (mode == 4 && g_backupData.freeCardRewrite == 1) {
+        if (slot == CREDIT_SLOT_CARD_REWRITE && g_backupData.freeCardRewrite == 1) {
             free = 1;
         }
         int coins = CreditMgr_GetCoinCount(0, -1);
@@ -57,7 +55,7 @@ void CreditHud::Update() {
             *per1 = 0x1ECD;
         }
     }
-    Sprite_AdvanceAnim(sprite.p, 0.0165f);
+    sprite.p->AdvanceAnim(0.0165f);
 }
 
 extern "C" void CreditHud_SetActiveSlot(int value) {
@@ -72,11 +70,11 @@ CreditHud::~CreditHud() {
 CreditHud::CreditHud(int mode) : sprite(new Sprite(0x17E, 1, 0)) {
     sprite.p->layer = 7;
     sprite.p->SetPos(560.0f, 453.0f);
-    coin10 = SpriteAnim_FindParam(sprite.p, 0x1D63);
-    coin1 = SpriteAnim_FindParam(sprite.p, 0x1D64);
-    per10 = SpriteAnim_FindParam(sprite.p, 0x1D65);
-    per1 = SpriteAnim_FindParam(sprite.p, 0x1D66);
-    slash = SpriteAnim_FindParam(sprite.p, 0x1D62);
+    coin10 = sprite.p->FindParam(0x1D63);
+    coin1 = sprite.p->FindParam(0x1D64);
+    per10 = sprite.p->FindParam(0x1D65);
+    per1 = sprite.p->FindParam(0x1D66);
+    slash = sprite.p->FindParam(0x1D62);
     int m = mode;
     if (m <= -1 || m >= 4) {
         m = 0;

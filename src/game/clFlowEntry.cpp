@@ -19,27 +19,23 @@
 extern "C" {
 /* Entry-screen animation for 0..4 peers. */
 int g_entryPeerAnimIds[5] = {6936, 6937, 6938, 6939, 7874};
-extern int g_gameMode, g_localPcbRole;
 #include "game/Sci2CardRW.h"
-int CountPeersWithRole(int);
-
-float PcbSyncTable_GetMyValue(); void FlowTimer_Set(float);
+#include "game/PCBCheck.h"
+#include "game/clFlow.h"
 
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
 
-void SetSyncTarget(int); unsigned char PCBComm_ConfirmHostLobby(); int SetTimerModeEnabled(int);
-extern InputState *g_pInputState;
+#include "game/clGame.h"
+unsigned char PCBComm_ConfirmHostLobby();
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
-unsigned char ServiceEnable_Get(); unsigned char ServiceValue_Get();
-void SetLocalPcbRole(int); int SetupBgSprites(unsigned char);
+#include "game/MenuInput.h"
+#include "game/MenuInputEnable.h"
+#include "game/BootDispatcher.h"
 }
-static inline InputState *input_state() { return SINGLETON_INSTANCE(g_pInputState); }
 
 clFlowEntry::clFlowEntry() {
-    SetSyncTarget(7);
+    SetSyncTarget(FLOW_ENTRY);
     SetLocalPcbRole(1);
     done = 0;
     cardMode = 0;
@@ -57,11 +53,8 @@ clFlowEntry::clFlowEntry() {
     } else if (!g_backupData.cardRwAvailable || !g_backupData.cardRw) {
         clean = 0;
     }
-    if (input_state()) {
-        InputState *input = input_state();
-        input->enabled = 1;
-        input->held = 0;
-        input->edge = 0;
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(1);
     }
     SetupBgSprites(1);
     InitRumbleController(1);
@@ -78,9 +71,8 @@ clFlowEntry::~clFlowEntry() {
     SetRumbleOutput(0, 0);
     SetRumbleOutput(1, 0);
     DestroyRumbleController();
-    if (input_state()) {
-        InputState *input = input_state();
-        input->enabled = 0; input->held = 0; input->edge = 0;
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(0);
     }
     if (sprite) Sprite_SetAnimParam((Sprite *)sprite, (short)g_entryPeerAnimIds[peers], 0x1B18);
     delete card;
@@ -100,8 +92,8 @@ int clFlowEntry::Update() {
     this->timeLeft = PcbSyncTable_GetMyValue();
     FlowTimer_Set(this->timeLeft);
     float timeLeft = this->timeLeft;
-    if (timeLeft < 6.0f && this->fade) Sprite_SetAnimTime((Sprite *)this->fade, 6.0f - timeLeft);
-    if (this->sprite) Sprite_AdvanceAnim((Sprite *)this->sprite, 0.0165f);
+    if (timeLeft < 6.0f && this->fade) ((Sprite *)this->fade)->SetAnimTime(6.0f - timeLeft);
+    if (this->sprite) ((Sprite *)this->sprite)->AdvanceAnim(0.0165f);
     if (this->next == -1) {
         clInputInterface *pad = InputMgr_GetPlayer(GetInputManager(), 0);
         if (this->cardMode) {
@@ -119,7 +111,7 @@ int clFlowEntry::Update() {
                 ChoicePanel_Close(this->card);
                 this->cardDone = 1;
             } else {
-                InputState *input = GetInput();
+                InputState *input = MenuInput_Get();
                 if (input) {
                     dir = input->dir;
                     held = input->Decided();
@@ -144,25 +136,24 @@ int clFlowEntry::Update() {
         } else return this->next;
     }
     if (this->done) {
-        SetSyncTarget(8);
+        SetSyncTarget(FLOW_ENTRY + 1);
         if (PCBComm_ConfirmHostLobby() == 1) {
             if (g_localPcbRole) { g_gameMode = GAMEMODE_VS; SetTimerModeEnabled(1); }
             else { g_gameMode = GAMEMODE_GP; SetTimerModeEnabled(0); }
-            this->next = 9;
+            this->next = FLOW_CARD;
         }
         return this->next;
     }
     return -1;
 }
 void clFlowEntry::Draw() {
-    if (sprite) SpriteAnim_Draw((Sprite *)sprite);
-    if (timeLeft < 6.0f && fade) SpriteAnim_Draw((Sprite *)fade);
+    if (sprite) ((Sprite *)sprite)->Draw();
+    if (timeLeft < 6.0f && fade) ((Sprite *)fade)->Draw();
     if (card) ChoicePanel_Draw(card);
 }
 
 /* ---- clFlowEntry::Poll (first in .text: -inline deferred emits in reverse order) ---- */
 #include "game/types/reg_args.h"
-#include "game/PCBCheck.h"
 typedef clInputInterface InputPlayer;
 
 struct CardReader {
@@ -179,9 +170,7 @@ struct CardReader {
 };
 
 extern "C" {
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
-#include "game/clGame.h"
 }
 
 /* Update calls this and does not inline it: the unit is built with
@@ -209,7 +198,7 @@ int clFlowEntry::Poll() {
             g_gameMode = GAMEMODE_GP;
             SetTimerModeEnabled(0);
             SetLocalPcbRole(0);
-            this->next = 9;
+            this->next = FLOW_CARD;
         }
     } else if (pad->GetPressed(0x2000) != 0) {
         SetRumbleMode(0, 1, 1);

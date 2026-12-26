@@ -254,6 +254,7 @@ void HSD_LObjSetup(HSD_LObj* lobj, GXColor color, f32 shininess)
     }
 }
 
+/* MSL's float.h has it; no header this unit includes declares it */
 extern int __float_epsilon[];
 #define LOBJ_FLT_EPSILON (*(float*) __float_epsilon)
 
@@ -474,7 +475,7 @@ static void setup_point_lightobj(HSD_LObj* lobj, Mtx mtx)
             ref_br = LOBJ_FLT_EPSILON;
         }
         GXInitLightDistAttn(&lobj->lightobj, ref_dist, ref_br, dist_func);
-        GXInitLightSpot(&lobj->lightobj, 0.0F, 0);
+        GXInitLightSpot(&lobj->lightobj, 0.0F, GX_SP_OFF);
         GXInitLightDistAttn(&lobj->spec_lightobj, ref_dist, ref_br, dist_func);
     }
 }
@@ -1046,9 +1047,6 @@ void LObjAmnesia(HSD_ClassInfo* info)
     HSD_OBJECT_PARENT_INFO(&hsdLObj)->amnesia(info);
 }
 
-extern int LObjLoad(HSD_LObj*, HSD_LightDesc*);
-extern void LObjRelease(HSD_Class*);
-extern void LObjAmnesia(HSD_ClassInfo*);
 
 void LObjInfoInit(void)
 {

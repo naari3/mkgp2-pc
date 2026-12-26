@@ -1,4 +1,5 @@
 #include "game/LUT_Trig.h"
+#include "game/DrawManagerFrame.h"
 #include "game/types/KartModelFiles.h"
 #include "game/SceneFog.h"
 #include "game/types/clItemBoxManager.h"
@@ -23,7 +24,7 @@
 #include "game/types/clInputInterface.h"
 #include "game/types/ResCtrl.h"
 
-void operator delete(void *p) throw();
+#include "game/types/operator_new.h"
 
 extern "C" {
 /* .rodata 0x803C3858..0x803C3DD8 (owned by this TU so the pool base matches) */
@@ -55,14 +56,13 @@ extern const Rect g_jumpDistanceStartZone = { 300.0f, -7500.0f, 1000.0f, -800.0f
 extern const float g_jumpDistanceGoalZone[7] = { 1900.0f, -7800.0f, 2100.0f, -7400.0f, 0.0f, 0.0f, 0.0f };
 
 
-extern class clShadow *g_raceCamera;
 extern float g_raceTimeRemaining;
 
 #include "game/clDrawManager.h"
 #include "game/clRom.h"
 #include "game/SceneDrawList.h"
 #include "game/TransitionEffect.h"
-void SoundChannels_ClearAll(void);
+#include "sound/SoundChannels.h"
 #include "game/DrawEffectPoolFns.h"
 #include "game/clGameMain.h"
 #include "sysdolphin/baselib/lobj.h"
@@ -70,9 +70,8 @@ void SoundChannels_ClearAll(void);
 #include "game/RaceContext.h"
 #include "game/clItemBoxManager.h"
 #include "game/car.h"
-void KartMovement_EquipItem(KartDriver *driver, int item);
-void Vec3_Subtract(const Vec *a, const Vec *b, Vec *out);
-void Vec3_Normalize(Vec *src, Vec *dst);
+#include "game/KartItem.h"
+#include "game/types/mtx_fns.h"
 struct clCamera;
 #include "game/PreloadEffectResources.h"
 }
@@ -176,11 +175,13 @@ inline LandingGrid::LandingGrid(const char *m0, const char *m1, const Vec *pos, 
 
 
 extern "C" {
-extern class clShadow *g_raceCamera;
 #include "game/types/clScreenEffect.h"
 #include "game/types/clDrawManager.h"
 #include "game/ClRomTable_PurgeAll.h"
-void SpriteHandle_ResetAll(void);
+/* int alpha and colour, as ItemAliasSprite.h and SpritePairOwner.h above */
+#define SPRITEHANDLE_ALPHA_INT
+#define SPRITEHANDLE_RGB_INT
+#include "game/SpriteHandle.h"
 }
 
 
@@ -254,6 +255,8 @@ inline TimerDisplay::TimerDisplay(int input) {
     digits[6] = SpriteHandle_CreateDefault(&desc, 4);
 }
 
+#include "game/RaceGameSetup.h"
+
 clCGameDN::clCGameDN() {
     Vec pos;
     float camA, camB;
@@ -278,7 +281,7 @@ clCGameDN::clCGameDN() {
     reached = 0;
     endDelay = 0;
     resultFrames = 0;
-    state = 0;
+    state = STATE_DRIVE;
     target = 100.0f;
     distance = 0.0f;
     speed = 0.0f;
@@ -288,22 +291,11 @@ clCGameDN::clCGameDN() {
     launchTimer = 0.0f;
     x78 = 0;
     pastGoal = 0;
-    DrawManager_GetOrCreate();
-    SetResourceLoadingFlag(0);
-    DMAChannelManager_Init();
-    TransitionEffect_GetOrCreate();
-    SoundChannels_ClearAll();
-    ItemObjectManager_Init();
-    CourseObjectManager_Init();
+    RaceGame_InitManagers();
     env = new CourseEnvironment;
     lights = HSD_LObjLoadDesc(GetCourseDataPtr());
     shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
-    SetActiveCamera(0, shadow);
-    g_raceCamera = shadow;
-    ProcessSystemTick(0);
-    RankingTable_Init(GetRaceContextPtr());
-    g_pcbSlotMode = 0;
-    clItemBoxManager_GetOrCreate(0);
+    RaceGame_StartWithCamera(&shadow);
     g_kartStartSlot = GetKartStartSlot(GetDisplayBufferIndex());
     GetStartPosition(0, &pos.x, &pos.y, &pos.z);
     car = new clCarObject(GetDisplayBufferIndex(), GetChara(), pos.x, pos.z, GetCourseStartYaw(), GetCC(), 0, 1, 7, 0, 0);
@@ -334,10 +326,10 @@ clCGameDN::clCGameDN() {
     camA += 10.0f;
     Scene3D_SetupProjection(scene, camA, camB);
     hud = new HudManager(0);
-    hud->RegisterOverlay(6, 0);
-    hud->RegisterOverlay(0x11, 0);
-    hud->RegisterOverlay(0x12, 0);
-    hud->RegisterOverlay(0xE, 0);
+    hud->RegisterOverlay(HUD_TIMER, 0);
+    hud->RegisterOverlay(HUD_UNUSED_17, 0);
+    hud->RegisterOverlay(HUD_UNUSED_18, 0);
+    hud->RegisterOverlay(HUD_UNUSED_14, 0);
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
     g_raceEnded = 0;
@@ -363,6 +355,8 @@ clCGameDN::clCGameDN() {
     SetRumbleOutput(0, 1);
     SetRumbleOutput(1, 1);
 }
+
+#include "game/RaceGameTeardown.h"
 
 clCGameDN::~clCGameDN() {
     SetRumbleOutput(0, 0);
@@ -404,15 +398,7 @@ clCGameDN::~clCGameDN() {
     if (lines[0] != 0) {
         delete lines[0];
     }
-    ItemObjectManager_Reset();
-    VfxSlotMgr_Shutdown();
-    ClRomTable_PurgeAll();
-    RankingTable_Init(GetRaceContextPtr());
-    delete g_itemBoxManager;
-    g_itemBoxManager = 0;
-    SceneDrawList_Reset();
-    delete g_screenEffect;
-    g_screenEffect = 0;
+    RaceGame_ReleaseManagers();
     SpriteHandle_ResetAll();
     SetResourceLoadingFlag(0);
     clRom_PurgeAll();
@@ -427,12 +413,11 @@ clCGameDN::~clCGameDN() {
 
 extern "C" {
 
-float *KartDriver_GetKartRootMtx(KartDriver *driver);
 
 }
 
 
-extern "C" { void *memcpy(void *,const void *,unsigned long); }
+#include "game/types/mem_fns.h"
 static inline float MultiplySpeed(float factor, float speed) {
     return factor * speed;
 }
@@ -529,7 +514,6 @@ void JumpGauge::Update(clCarObject *car) {
 }
 
 extern "C" {
-void *memcpy(void *dst, const void *src, unsigned long n);
 #include "game/SpriteGroupCreate.h"
 }
 
@@ -607,50 +591,30 @@ void LandingGrid::Update() {
 
 
 extern "C" {
-extern float g_raceTimeRemaining;
-extern const float g_jumpDistanceHudPos[14];
 
-void Vec3_Subtract(const Vec3 *, const Vec3 *, Vec3 *);
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 #include "game/Terrain.h"
 #include "game/LakituStart.h"
-#ifdef __MWERKS__
-void VfxSlotMgr_Update(Vec3, Vec3);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void VfxSlotMgr_Update(Vec3 *, Vec3 *);
-static inline void VfxSlotMgr_Update_ByValue(Vec3 a0, Vec3 a1) { VfxSlotMgr_Update(&a0, &a1); }
+static inline void VfxSlotMgr_Update_ByValue(Vec3 position, Vec3 target) { VfxSlotMgr_Update(&position, &target); }
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
-#endif
 
 #include "game/CoinMilage.h"
-int MiniGame_GetTargetDistance();
 
-void KartMovement_ResetOnGoal(KartDriver *driver);
-void KartMovement_ResetOnTimeout(KartDriver *driver);
 #include "game/CObjLineBuffer.h"
 }
 
 #include "game/MathInline.h"
+#include "game/singleton/ScreenEffect.h"
 
-static inline clScreenEffect *getTransition() {
-    return SINGLETON_INSTANCE(g_screenEffect);
-}
 
 static inline float Wave(const JDCamera *c) {
     return LUT_Sine(0.017453292f * c->t);
 }
 
-/* fakematch (register allocation): the two squares of the intro camera's
- * horizontal length go through this two-parameter inline; that puts x * x
- * in f1 and z * z in f2 as in the target.
- * natural: MathInline_sqrtf(d.x * d.x + d.z * d.z).
- * Measured 12-24: nothing is fused either way (two fmuls and an fadds in
- * both). The plain expression, the squares in locals, a one-parameter
- * square helper and a length helper taking the vector by reference or by
- * pointer all give the same 6 bytes off (z in f1, x * x in f2); the terms
- * the other way round 8; x and z copied to locals first or passed by value
- * to a length helper shortens the function by one instruction. */
-static inline float JD_mul(float a, float b) { return a * b; }
+/* Takes a reference: by value, z * z lands in f1 and x * x in f2. */
+static inline float Square(const float &a) { return a * a; }
 
 static inline void UpdateIntroCamera(JDCamera *cam) {
     Vec3 eye, at, pos, d;
@@ -665,7 +629,7 @@ static inline void UpdateIntroCamera(JDCamera *cam) {
         CObj_GetInterest(cam->cobj, &eye);
         CObj_GetEyePosition(cam->cobj, &at);
         Vec3_Subtract(&eye, &at, &d);
-        len = MathInline_sqrtf(JD_mul(d.x, d.x) + JD_mul(d.z, d.z));
+        len = MathInline_sqrtf(Square(d.x) + Square(d.z));
         r = 1.4f * len;
         pos.x = r * LUT_Cosine(1.570796f) + eye.x;
         pos.z = r * LUT_Sine(1.570796f) + eye.z;
@@ -731,8 +695,8 @@ static inline void UpdateTimer(TimerDisplay *timer) {
     }
     {
         int j;
-        for (j = 0; j < 7; j++, timer = (TimerDisplay *)((char *)timer + 4)) {
-            SpriteHandle_RecomputeCull(timer->digits[0]);
+        for (j = 0; j < 7; j++) {
+            SpriteHandle_RecomputeCull(timer->digits[j]);
         }
     }
 }
@@ -759,7 +723,7 @@ int clCGameDN::Update() {
     CObj_GetInterest(scene, &scissor);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(projection, scissor);
-    if (IsRaceStarted() == 1 && g_raceEnded != 1 && state < 2 && g_raceTimeRemaining >= 0.0f) {
+    if (IsRaceStarted() == 1 && g_raceEnded != 1 && state < STATE_FLIGHT && g_raceTimeRemaining >= 0.0f) {
         if (gauge->running == 0) {
             g_raceTimeRemaining = g_raceTimeRemaining - 0.016666668f;
         } else {
@@ -777,7 +741,7 @@ int clCGameDN::Update() {
     hud->FrameUpdate();
     UpdateTimer(timer);
     RumbleUpdate();
-    TransitionEffect_Tick(getTransition());
+    TransitionEffect_Tick(ScreenEffect_Get());
     if (g_raceEnded == 1) {
         if (endDelay > 0) {
             endDelay--;
@@ -807,7 +771,7 @@ int clCGameDN::Update() {
                     t->slide = 0.0f;
                     t->exiting = 1;
                 }
-                CObj_SetMode(scene, 1);
+                scene->SetMode(1);
                 g_lakituStartAnimDone = 0;
             } else if (hud->ResultOverlayDone()) {
                 return TransitionToResult();
@@ -828,20 +792,14 @@ struct ItemBoxManager;
 extern "C" {
 #include "game/TransparentDraw.h"
 #include "game/CourseEnvironment.h"
+#include "game/singleton/ItemBoxManager.h"
+#include "game/singleton/DrawManager.h"
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 void HSD_StateInvalidate(int state);
 }
 
-static inline clDrawManager *GetDrawMan() {
-    return SINGLETON_INSTANCE(g_drawManager);
-}
 
-static inline clScreenEffect *GetTransition() {
-    return SINGLETON_INSTANCE(g_screenEffect);
-}
 
-static inline clItemBoxManager *GetItemBoxMan() {
-    return SINGLETON_INSTANCE(g_itemBoxManager);
-}
 
 static inline void DrawDigit(LandingGrid *d, GridCell *g) {
     GridCell *h = g;
@@ -859,27 +817,24 @@ static inline void DrawDigit(LandingGrid *d, GridCell *g) {
     }
 }
 
+#include "game/SceneDrawInline.h"
+
 void clCGameDN::Draw() {
     if (ready) {
         if (scene->Ready() == 1) {
-            clDrawMan_Buckets_Reset(GetDrawMan());
-            clDrawMan_SetMaxClipZ(GetDrawMan(), 2000.0f);
-            TransparentDraw_SortAndDispatch();
-            scene->DebugFlush();
-            SceneFog_Apply();
+            clDrawMan_Buckets_Reset(DrawManager_Get());
+            clDrawMan_SetMaxClipZ(DrawManager_Get(), 2000.0f);
+            Scene_DrawTransparentAndFog(&scene);
             car->Render(0);
             Object_RenderJObjIfWithinRange(lakitu);
             env->RenderObjects_Timed();
             itemSlot->Draw();
-            clItemBoxManager_Draw(GetItemBoxMan());
+            clItemBoxManager_Draw(ItemBoxManager_Get());
             env->RenderSubsystemPass2_Timed();
-            ItemObjectManager_Render();
-            DrawEffect_TickAndCull();
-            clDrawMan_EndFrame_NoOp(GetDrawMan());
-            clDrawMan_Buckets_Dispatch(GetDrawMan());
+            Scene_DrawItemsAndFlush();
             env->RenderSubsystemPass4_Timed();
-            TransitionEffect_RenderPass(GetTransition(), 2);
-            TransitionEffect_RenderPass(GetTransition(), 4);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_IRIS);
+            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_SHAKE);
             hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
             scene->Render();
         }
@@ -896,8 +851,8 @@ void clCGameDN::Draw() {
             }
         }
         hud->DrawMasked(g_hudPartMask16);
-        ((HudManager *)hud)->DrawAll();
-        TransitionEffect_RenderPass(GetTransition(), 1);
+        hud->DrawAll();
+        TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_FADE);
         HSD_StateInvalidate(0x7F);
     }
 }
@@ -905,16 +860,12 @@ void clCGameDN::Draw() {
 /* Per-frame physics (0x80211550), gameplay state machine (0x80210CD4) and
  * landing prediction (0x80210A50). */
 extern "C" {
-extern const XZ lbl_806DCF60, lbl_806DCF68;
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
-unsigned char RenderObj_UseItem(KartDriver *driver, int a, int b);
-float KartMovement_GetVelocityMagnitude(KartDriver *driver);
-float *KartMovement_GetVelocityPtr(KartDriver *driver);
-float Vec3_Dot(const void *a, const Vec3 *b);
+/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 #include "game/ChallengeGoalCamera.h"
-void KartMovement_PhysicsStep(KartMovement *km, float a, float b, float c, int flag);
+/* KartMovement.cpp defines it on its MovementInit view with an unsigned char flag, and KartMovement.h does not declare it; this unit steps its own KartMovement copy */
+void KartMovement_PhysicsStep(KartMovement *km, float steering, float throttle, float brake, int flag);
 }
 
 static inline float WrapAngle(float a) {
@@ -953,6 +904,14 @@ static inline unsigned char InRect(const Rect *r, const XZ &p) {
     return 1;
 }
 
+static inline unsigned char InStartZone(float *mtx) {
+    XZ p = {0.0f, 0.0f};
+
+    p.x = mtx[3];
+    p.z = mtx[11];
+    return InRect(&g_jumpDistanceStartZone, p);
+}
+
 void clCGameDN::HandlePhysics() {
     bool braking;
     int buttons;
@@ -965,7 +924,7 @@ void clCGameDN::HandlePhysics() {
     float *mtx;
 
     pad = InputMgr_GetPlayer(GetInputManager(), 0);
-    if (g_raceEnded != 1 && this->state < 1) {
+    if (g_raceEnded != 1 && this->state < STATE_HOP) {
         steer = pad->GetSteering();
         brake = pad->GetBrake();
         if (g_autoAccelerate == 0) {
@@ -993,11 +952,11 @@ void clCGameDN::HandlePhysics() {
         }
         this->car->FrameUpdate(buttons);
         this->car->UpdateCamera(this->scene, 0);
-    } else if (this->state == 1 || this->state == 2) {
+    } else if (this->state == STATE_HOP || this->state == STATE_FLIGHT) {
         this->car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
         this->car->FrameUpdate(0);
         this->car->UpdateCamera(this->scene, 0);
-    } else if (this->state == 3) {
+    } else if (this->state == STATE_LANDED) {
         float heading;
 
         if (KartMovement_GetVelocityMagnitude(this->car->GetDriver()) > this->speed) {
@@ -1025,7 +984,7 @@ void clCGameDN::HandlePhysics() {
         if (this->speed < 0.8f) {
             this->speed += 0.02f;
         }
-    } else if (this->state == 4) {
+    } else if (this->state == STATE_STOPPING) {
         KartDriver *ro;
 
         goalSteer = 0.0f;
@@ -1034,12 +993,12 @@ void clCGameDN::HandlePhysics() {
         if (IsInFront(goal, KartDriver_GetKartRootMtx(ro)) == 1) {
             if (g_reverseRoundFlag == 0) {
                 goalSteer = 0.0f;
-                if (KartMovement_GetVelocityPtr(this->car->GetDriver())[2] > 0.0f) {
+                if (KartMovement_GetVelocityPtr(this->car->GetDriver())->z > 0.0f) {
                     goalSteer = 0.0f;
                 }
             } else {
                 goalSteer = -0.0f;
-                if (KartMovement_GetVelocityPtr(this->car->GetDriver())[2] < 0.0f) {
+                if (KartMovement_GetVelocityPtr(this->car->GetDriver())->z < 0.0f) {
                     goalSteer = 0.0f;
                 }
             }
@@ -1057,7 +1016,7 @@ void clCGameDN::HandlePhysics() {
     }
     mtx = KartDriver_GetKartRootMtx(this->car->GetDriver());
     {
-        XZ p = lbl_806DCF68;
+        XZ p = {0.0f, 0.0f};
 
         p.x = mtx[3];
         p.z = mtx[11];
@@ -1067,13 +1026,6 @@ void clCGameDN::HandlePhysics() {
     }
 }
 
-static inline unsigned char InStartZone(float *mtx) {
-    XZ p = lbl_806DCF60;
-
-    p.x = mtx[3];
-    p.z = mtx[11];
-    return InRect(&g_jumpDistanceStartZone, p);
-}
 
 static inline unsigned char IsLeaving(clCGameDN *self) {
     KartDriver *ro = self->car->GetDriver();
@@ -1094,7 +1046,7 @@ static inline void CheckTakeoff(clCGameDN *self) {
                 self->speed = KartMovement_GetVelocityMagnitude(self->car->GetDriver());
                 self->PredictLanding();
                 self->introCam->state = 2;
-                self->state = 2;
+                self->state = clCGameDN::STATE_FLIGHT;
             }
         }
     }
@@ -1104,7 +1056,7 @@ static unsigned char AddDistance(clCGameDN *self);
 
 void clCGameDN::UpdateGameplay() {
     switch (this->state) {
-    case 0:
+    case STATE_DRIVE:
         if (this->car->IsAirborne() == 1) {
             if (IsLeaving(this) != 1) {
                 float *mtx = KartDriver_GetKartRootMtx(this->car->GetDriver());
@@ -1128,7 +1080,7 @@ void clCGameDN::UpdateGameplay() {
                     landing->start = 1;
                     landing->count = landing->div;
                     this->introCam->state = 1;
-                    this->state = 1;
+                    this->state = STATE_HOP;
                     this->launchTimer = 0.016666668f;
                 }
             }
@@ -1145,20 +1097,20 @@ void clCGameDN::UpdateGameplay() {
                         this->speed = KartMovement_GetVelocityMagnitude(this->car->GetDriver());
                         PredictLanding();
                         this->introCam->state = 2;
-                        this->state = 2;
+                        this->state = STATE_FLIGHT;
                     }
                 }
             }
                 }
         }
         break;
-    case 1:
+    case STATE_HOP:
         AddDistance(this);
         this->launchTimer += 0.016666668f;
         if (this->gauge->running == 0) {
             this->introCam->state = 0;
             this->launchTimer = 0.0f;
-            this->state = 0;
+            this->state = STATE_DRIVE;
         }
         {
     KartDriver *ro;
@@ -1172,30 +1124,30 @@ void clCGameDN::UpdateGameplay() {
                 this->speed = KartMovement_GetVelocityMagnitude(this->car->GetDriver());
                 PredictLanding();
                 this->introCam->state = 2;
-                this->state = 2;
+                this->state = STATE_FLIGHT;
             }
         }
     }
         }
         break;
-    case 2:
+    case STATE_FLIGHT:
         if (this->car->IsAirborne() == 0) {
-            this->state = 3;
+            this->state = STATE_LANDED;
             this->introCam->state = 4;
             break;
         }
         AddDistance(this);
         break;
-    case 3: {
+    case STATE_LANDED: {
         KartDriver *ro = this->car->GetDriver();
         GoalLine *goal = this->lines[1];
 
         if (IsInFront(goal, KartDriver_GetKartRootMtx(ro)) == 1) {
-            this->state = 4;
+            this->state = STATE_STOPPING;
         }
         break;
     }
-    case 4:
+    case STATE_STOPPING:
         if (0.0f == KartMovement_GetVelocityMagnitude(this->car->GetDriver())) {
             this->introCam->state = 0;
             g_raceEnded = 1;
@@ -1204,10 +1156,10 @@ void clCGameDN::UpdateGameplay() {
                 this->reached = this->target < this->distance;
             }
             this->endDelay = 30;
-            this->state = 5;
+            this->state = STATE_FINISHED;
         }
         break;
-    case 5:
+    case STATE_FINISHED:
         break;
     }
 }

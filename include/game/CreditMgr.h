@@ -5,6 +5,8 @@
  * by tools/owner_header.py from the callers' own declarations). */
 
 
+#include "game/CreditIds.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -18,11 +20,12 @@ int CreditMgr_GetCoinCount(int a, int b);
 int CreditMgr_GetCoinsPerCredit(int);
 int CreditMgr_GetCreditCount(int slot);
 int CreditMgr_GetPlayState(int slot);
+int CreditMgr_PollAcceptor(void);
 #ifndef CREDITMGR_OWNER /* the callers' view; CreditMgr.c defines it as `int CreditMgr_SetActiveSlot(int slot)` */
 void CreditMgr_SetActiveSlot(int slot);
 #endif
-#ifndef CREDITMGR_OWNER /* the callers' view; CreditMgr.c defines it as `int CreditMgr_TryConfirmPlay(int mode)` */
-unsigned char CreditMgr_TryConfirmPlay(int);
+#ifndef CREDITMGR_OWNER /* the callers' view; CreditMgr.c defines it as `int CreditMgr_TryConfirmPlay(int slot)` */
+unsigned char CreditMgr_TryConfirmPlay(int slot);
 #endif
 
 #ifdef __cplusplus
@@ -34,7 +37,24 @@ unsigned char CreditMgr_TryConfirmPlay(int);
 #ifdef __cplusplus
 extern "C" {
 #endif
-extern unsigned char g_noCreditAtTitle;
+#ifndef CREDITMGR_OWNER /* the callers' view; CreditMgr.c is C, which has no bool, and defines an unsigned char */
+extern bool g_noCreditAtTitle;
+#endif
+#ifdef __cplusplus
+}
+#endif
+
+/* Declarations of this unit's functions that other units call (written
+ * by tools/owner_header.py from the callers' own declarations). */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void CreditMgr_DrawCoinCreditBanner(int slot, unsigned int color, int frame);
+void CreditMgr_PollInsertAndPlay(unsigned char silent);
+int CreditMgr_ResetState(void);
+
 #ifdef __cplusplus
 }
 #endif

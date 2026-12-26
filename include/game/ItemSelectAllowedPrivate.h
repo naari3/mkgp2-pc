@@ -10,9 +10,8 @@ enum RoundIndex {
     ROUND_INDEX_FIRST = 0,
     ROUND_INDEX_LAST = 7
 };
-extern int g_cupId, g_roundIndex;
-extern unsigned char g_roundItemChoices[3], g_cardUse;
-extern PlayerData g_playerData;
+#include "game/clGame.h"
+extern unsigned char g_cardUse;
 extern unsigned char PlayerData_HasItem(PlayerData *, int, int);
 extern void DebugPrintf(const char *, ...);
 

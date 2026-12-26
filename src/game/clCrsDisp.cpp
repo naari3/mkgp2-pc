@@ -1,8 +1,9 @@
 #include "game/types/clCrsDisp.h"
 #include "game/GameIds.h"
+#include "game/types/PathManager.h"
 
 clCrsDisp::clCrsDisp(int unused, int layer_)
-    : state(-1), layer(layer_), variant(0), resId(0), order(0), path(0), self(0), x(0.0f),
+    : state(STATE_WAIT), layer(layer_), variant(0), resId(0), order(0), path(0), self(0), x(0.0f),
       y(0.0f), scale(0.0f), blink(new clIntCounter), slide(new clFloatCounter(0.0f)),
       zoom(new clFloatCounter(0.0f)) {
     zoom->Set(1.0f, 1.0f, 1);
@@ -11,34 +12,34 @@ clCrsDisp::clCrsDisp(int unused, int layer_)
     int cup = CupIndex();
     int longRound = g_longRoundFlag;
     switch (cup) {
-    case 1:
+    case CUP_MR:
         resId = longRound == 0 ? 0xC0C : 0xC0E;
         break;
-    case 2:
+    case CUP_DK:
         resId = longRound == 0 ? 0xC04 : 0xC06;
         break;
-    case 3:
+    case CUP_WC:
         resId = longRound == 0 ? 0xC00 : 0xC02;
         break;
-    case 4:
+    case CUP_PC:
         resId = longRound == 0 ? 0xC10 : 0xC12;
         if (resId == 0xC12) {
             PreloadResource(0xC14);
         }
         break;
-    case 5:
+    case CUP_KP:
         resId = longRound == 0 ? 0xC08 : 0xC0A;
         break;
-    case 6:
+    case CUP_RB:
         PreloadResource(0xC16);
         resId = longRound == 0 ? 0xC18 : 0xC1A;
         PreloadResource(resId);
         resId = 0xC16;
         break;
-    case 7:
+    case CUP_YI:
         resId = longRound == 0 ? 0xC20 : 0xC22;
         break;
-    case 8:
+    case CUP_DN:
         resId = longRound == 0 ? 0xC1C : 0xC1E;
         break;
     default:
@@ -52,7 +53,7 @@ clCrsDisp::clCrsDisp(int unused, int layer_)
     for (int i = 0; i < 4; i++) {
         PreloadResource(i + 0xBCD);
     }
-    if (CupIndex() == 6) {
+    if (CupIndex() == CUP_RB) {
         variant = 0;
     } else {
         variant = g_longRoundFlag;
@@ -101,10 +102,10 @@ clCrsDisp::~clCrsDisp() {
     delete[] order;
     ReleaseResource(resId);
     switch (CupIndex()) {
-    case 4:
+    case CUP_PC:
         ReleaseResource(0xC14);
         break;
-    case 6:
+    case CUP_RB:
         ReleaseResource(0xC16);
         break;
     }
@@ -133,7 +134,7 @@ void clCrsDisp::SetPath(PathManager *pm) {
     int n = 0;
     int i;
     for (i = 0; i < 8; i++) {
-        e = PathManager_GetEntrySubStruct(pm, i);
+        e = pm->GetEntry(i);
         if (e == 0 || e->node == -1) {
             continue;
         }
@@ -224,7 +225,7 @@ void clCrsDisp::UpdateMarkers() {
         if (order[i] == -1) {
             continue;
         }
-        e = PathManager_GetEntrySubStruct(path, i);
+        e = path->GetEntry(i);
         slot = i + 3;
         marker.playerId = e->kart->slot;
         if (marker.playerId >= 0 && marker.playerId <= 3) {
@@ -264,51 +265,51 @@ void clCrsDisp::UpdateMarkers() {
 void clCrsDisp::Update() {
     int res;
     switch (state) {
-    case -1:
+    case STATE_WAIT:
         if (g_countdownPhase < 4) {
-            state = 0;
+            state = STATE_SLIDE_IN;
             slide->Set((-220.0f), 0.0f, 7);
         }
         break;
-    case 0:
+    case STATE_SLIDE_IN:
         slideX = slide->Value();
         slide->Step();
         if (slide->Done()) {
-            state = 1;
+            state = STATE_READY;
             slideX = 0.0f;
         }
         break;
-    case 1:
+    case STATE_READY:
         if (g_countdownPhase <= 2) {
             zoom->Set(1.0f, 1.2f, 4);
-            state = 2;
+            state = STATE_POP;
         }
         break;
-    case 2:
+    case STATE_POP:
         if (zoom->Done() && 1.0f == zoom->Value()) {
-            state = 3;
+            state = STATE_SHOWN;
         }
         break;
-    case 3:
+    case STATE_SHOWN:
         break;
-    case 4:
+    case STATE_SLIDE_OUT:
         slideX = slide->Value();
         slide->Step();
         if (slide->Done()) {
-            state = 5;
+            state = STATE_HIDDEN;
             for (int i = 0; i < 11; i++) {
                 SpriteHandle_SetActiveFlag(sprites[i], 0);
                 SpriteHandle_RecomputeCull(sprites[i]);
             }
         }
         break;
-    case 5:
+    case STATE_HIDDEN:
         ReleaseResource(resId);
         switch (CupIndex()) {
-        case 4:
+        case CUP_PC:
             ReleaseResource(0xC14);
             break;
-        case 6:
+        case CUP_RB:
             ReleaseResource(0xC16);
             break;
         }
@@ -320,14 +321,14 @@ void clCrsDisp::Update() {
         id--;
         if (id <= 0) {
             id = 0;
-            state = 4;
+            state = STATE_SLIDE_OUT;
             slide->Set(0.0f, (-220.0f), 7);
         }
     }
     if (self != 0) {
         int cup = CupIndex();
         int longRound = g_longRoundFlag;
-        if (cup == 4) {
+        if (cup == CUP_PC) {
             if (longRound == 1) {
                 if (self->lapSegment == 0) {
                     variant = 1;
@@ -337,7 +338,7 @@ void clCrsDisp::Update() {
                     resId = 0xC14;
                 }
             }
-        } else if (cup == 6) {
+        } else if (cup == CUP_RB) {
             if (self->lapSegment == 0) {
                 variant = 0;
                 resId = 0xC16;
@@ -354,11 +355,11 @@ void clCrsDisp::Update() {
         int cup = CupIndex();
         int longRound = g_longRoundFlag;
         res = resId;
-        if (cup == 4) {
+        if (cup == CUP_PC) {
             if (longRound == 1) {
                 Layout();
             }
-        } else if (cup == 6) {
+        } else if (cup == CUP_RB) {
             Layout();
         }
         SpriteHandle_SetPos(sprites[0], x - slideX, y);
@@ -405,7 +406,7 @@ void clCrsDisp::Draw() {
 }
 
 void clCrsDisp::Start(int n) {
-    if (state < 4) {
+    if (state < STATE_SLIDE_OUT) {
         id = n + 1;
     }
 }

@@ -23,9 +23,8 @@ int g_figureBTPeerCountFrames[5] = {
     6936, 6937, 6938, 6939, 7874
 };
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
-int PcbSync_CountPeersAtSyncTargetPair_1_or_2(void);
+#include "game/PCBCheck.h"
 #include "game/PlayStats.h"
 }
 
@@ -35,6 +34,7 @@ int PcbSync_CountPeersAtSyncTargetPair_1_or_2(void);
 #include "game/CreditMgr.h"
 #include "game/clFlow.h"
 #include "game/clGame.h"
+#include "game/MenuInputEnable.h"
 
 inline void clFlowFigureBT::CheckCoins() {
     if (coins != CreditMgr_GetCoinCount(0, -1)) {
@@ -56,7 +56,7 @@ int clFlowFigureBT::Step() {
     go = 0;
     if (wait != 0) {
         wait--;
-    } else if (GetInput()->held == 1) {
+    } else if (MenuInput_Get()->held == 1) {
         go = 1;
     }
     if (!g_noCreditAtTitle) {
@@ -65,7 +65,7 @@ int clFlowFigureBT::Step() {
         }
     }
     if (sync <= 0.0f || PcbSync_CountPeersAtSyncTargetPair_1_or_2() == 0) {
-        state = 2;
+        state = FLOW_TITLE;
         SetSyncTarget(state);
         SetLocalPcbRole(0);
     } else if (go) {
@@ -83,11 +83,11 @@ int clFlowFigureBT::Step() {
                 SetLocalPcbRole(0);
                 g_gameMode = GAMEMODE_GP;
                 SetTimerModeEnabled(0);
-                state = 9;
+                state = FLOW_CARD;
             } else {
                 g_pcbCreditChanged = 1;
                 SetLocalPcbRole(role);
-                state = 0x31;
+                state = FLOW_ENTRY_BT;
             }
             SetSyncTarget(state);
         } else {
@@ -102,10 +102,10 @@ int clFlowFigureBT::Step() {
 
 void clFlowFigureBT::Draw() {
     if (sprites[0] != 0) {
-        SpriteAnim_Draw(sprites[0]);
+        sprites[0]->Draw();
     }
     if (sprites[3] != 0) {
-        SpriteAnim_Draw(sprites[3]);
+        sprites[3]->Draw();
     } else {
         SprSlot_Create(0x1E86, 4, 0, 0, 0);
         SprSlot_SetPos(320.0f, 223.0f);
@@ -117,14 +117,14 @@ void clFlowFigureBT::Draw() {
             SprSlot_Create(0x1597, 4, 0, 0, 0);
             SprSlot_SetPos(160.0f, 403.0f);
             SprSlot_Commit();
-            SpriteAnim_Draw(sprites[4]);
+            sprites[4]->Draw();
         }
     }
     if (sprites[1] != 0) {
-        SpriteAnim_Draw(sprites[1]);
+        sprites[1]->Draw();
     }
     if (sync < 6.0f && sprites[2] != 0) {
-        SpriteAnim_Draw(sprites[2]);
+        sprites[2]->Draw();
     }
 }
 
@@ -139,16 +139,16 @@ int clFlowFigureBT::Update() {
         PlaySoundDSP(0x271);
     }
     if (sprites[0] != 0) {
-        Sprite_AdvanceAnim(sprites[0], 0.0165f);
+        sprites[0]->AdvanceAnim(0.0165f);
     }
     if (sprites[3] != 0) {
-        if (!Sprite_AdvanceAnim(sprites[3], 0.0165f)) {
+        if (!sprites[3]->AdvanceAnim(0.0165f)) {
             Sprite_Destroy(sprites[3], 1);
             sprites[3] = 0;
         }
     }
     if (sprites[4] != 0) {
-        Sprite_AdvanceAnim(sprites[4], 0.0165f);
+        sprites[4]->AdvanceAnim(0.0165f);
     }
     n = CountPeersInBattleWithRole(role);
     if (peerCount != n) {
@@ -162,18 +162,15 @@ int clFlowFigureBT::Update() {
     {
         float s = sync;
         if (s < 6.0f && sprites[2] != 0) {
-            Sprite_SetAnimTime(sprites[2], 6.0f - s);
+            sprites[2]->SetAnimTime(6.0f - s);
         }
     }
     return Step();
 }
 
 clFlowFigureBT::~clFlowFigureBT() {
-    if (GetInput()) {
-        InputState *in = GetInput();
-        in->enabled = 0;
-        in->held = 0;
-        in->edge = 0;
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(0);
     }
     SetRumbleOutput(0, 0);
     SetRumbleOutput(1, 0);
@@ -190,7 +187,7 @@ clFlowFigureBT::~clFlowFigureBT() {
 }
 
 clFlowFigureBT::clFlowFigureBT() {
-    SetSyncTarget(0x30);
+    SetSyncTarget(FLOW_FIGURE_BT);
     role = PcbSync_AnyPeerAtState5();
     SetLocalPcbRole(role);
     PreloadResource(0x1B4C);
@@ -209,10 +206,7 @@ clFlowFigureBT::clFlowFigureBT() {
     SetRumbleOutput(0, 1);
     SetRumbleOutput(1, 1);
     Sprite_SetAnimParam(sprites[1], 0x1B18, g_figureBTPeerCountFrames[peerCount]);
-    if (GetInput()) {
-        InputState *in = GetInput();
-        in->enabled = 1;
-        in->held = 0;
-        in->edge = 0;
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(1);
     }
 }

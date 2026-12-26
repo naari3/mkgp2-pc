@@ -1,5 +1,9 @@
 /* ---- Item_PumpShot.c ---- */
 #include "game/voice/RaceVoice.h"
+#include "game/ItemPlaceSprite.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemSpriteInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/MathLib.h"
 #include "game/GameIds.h"
 #include "game/types/ItemObject.h"
@@ -12,51 +16,46 @@
 
 #include "game/ItemTracker.h"
 struct Vec;
-extern void Item_BendVelocityByGroundProbe(struct Vec *vel, float *pos, float yaw, float k1, float k2);
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_NEAREST_BY_VALUE
+#endif
+#include "game/Item.h"
 #include "game/ItemObjectManager.h"
-extern void Item_HomingScanAndSteer(ItemObject *self, float *heading, int flag);
-extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern int ItemCollision_Check(ItemObject *self);
 #include "game/ItemAlias.h"
 struct KartDriver;
-extern void ItemHit_Dispatch(ItemObject *self, int a, struct Vec *pos, struct KartDriver *b);
 #include "game/DrawEffectSpawn.h"
-extern void TwinSpriteOverlay_Update(struct DrawEffect *);
+#include "game/DrawEffectSpriteFx.h"
 #ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
-extern void SoundMgr_PlaySE_Positional(int se, float *pos, int flag);
+extern void SoundMgr_PlaySE_Positional(int se, float *pos, int flag); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
 static inline void SoundMgr_PlaySE_Positional_ByValue(int se, Vec pos, int flag) { SoundMgr_PlaySE_Positional(se, (float *)&pos, flag); }
-extern void Item_ComputeYawRelativeApproach(float *vel, struct KartDriver *target, float *pos, float *outVel);
-extern int Item_CheckWallCollision(ItemObject *self, struct Vec *out, struct Vec *out2);
-extern int Item_AdvanceProjectileSimple(float k1, float k2, ItemObject *self, void *);
 #include "game/clGame.h"
 
-extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *off, unsigned int t, float a, float b);
 
 #include "game/DrawEffectCoinFx.h"
 #include "game/DrawEffectHitFx.h"
-extern void EffectVfx82_FieldItemDropPuff_Tick(struct DrawEffect *);
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/DrawEffectSmokeFx.h"
 
 static void Item_PumpShot_GroundFade(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec gpos;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         gpos = self->position;
         ItemObject_GetGroundTypeAt(&gpos, &sub->u14.groundY, 0);
         sub->u14.groundY = self->position.y - sub->u14.groundY;
         self->step++;
-    case 1:
+    case ITEM_STEP_RUN:
         Item_DecayVelocityScalar(self, 3.0f);
         Item_AdvanceProjectileSimple(15.0f, 1.0f, self, &sub->u14.groundY);
         self->sprite.alpha = self->sprite.alpha - 0.1f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
         }
         break;
     }
@@ -101,10 +100,7 @@ static void Item_PumpShot_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
                 e->target = (unsigned char *)self->hitBy;
             }
         }
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
-        sub->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &sub->anchor, &sub->timers[0], 30);
         self->step++;
     }
     case ITEM_STEP_RUN:
@@ -112,9 +108,7 @@ static void Item_PumpShot_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
     }
     Item_DecayVelocityScalar(self, 3.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.5235987f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -148,7 +142,6 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub)
     Vec localVel;
     Vec sePos4;
     Vec sePos7;
-    float range;
     float speedCap;
     int collision;
     DrawEffect *e;
@@ -157,10 +150,8 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_SETUP:
         speedCap = (g_ccClass == CCCLASS_50) ? 12.0f : 17.0f;
         bendPos = self->position;
-        Item_BendVelocityByGroundProbe(&self->velocity, (float *)&bendPos, self->rotation.y, speedCap, 0.0f);
-        ItemTracker_AcquireLock(self);
-        ItemTracker_SetTrackPhase(self, 1);
-        self->hitState = 1;
+        Item_BendVelocityByGroundProbe(&self->velocity, &bendPos, self->rotation.y, speedCap, 0.0f);
+        Item_HitOn(self);
         self->sprite.castShadow = 1;
         posCopy = self->position;
         ItemObject_GetGroundTypeAt(&posCopy, &sub->u14.groundY, 0);
@@ -172,87 +163,71 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub)
         break;
     }
     Item_HomingScanAndSteer(self, &self->rotation.y, 0);
-    range = (g_ccClass == CCCLASS_50) ? 1.0f : 2.0f;
-    speedCap = (g_ccClass == CCCLASS_50) ? 12.0f : 17.0f;
-    Item_AccelClampVelocity(self, speedCap, range);
+    Item_AccelForClass(self, 12.0f, 17.0f);
     Item_DecayVelocityScalar(self, 3.0f);
     collision = ItemCollision_Check(self);
     switch (collision) {
-    case 1:
+    case ITEMCOLL_HIT:
         RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
                     (short)ItemAlias_HitRemapLookup(self->kind), 0);
-    case 2:
-        if (collision == 2) {
+    case ITEMCOLL_BLOCKED:
+        if (collision == ITEMCOLL_BLOCKED) {
             RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
         }
         sub->target = ItemTracker_GetTargetKart(self);
-        if (collision == 1) {
+        if (collision == ITEMCOLL_HIT) {
             ItemHit_Dispatch(self, 0, 0, 0);
             if (sub->target->effectsEnabled != 0) {
                 e = DrawEffect_SpawnDirect(TwinSpriteOverlay_Update);
                 e->driver = sub->target;
             }
         }
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
+        Item_HitOff(self);
         sePos = self->position;
         SoundMgr_PlaySE_Positional(0xd1, (float *)&sePos, 0);
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 0;
+        Item_React(self, ITEM_REACT_HIT_KART);
         return;
-    case 3:
-        RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+    case ITEMCOLL_DEFLECTED:
+        RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
         sub->homing = 0;
         localVel = self->velocity;
         localPos = self->position;
-        Item_ComputeYawRelativeApproach(&self->velocity.x, ItemTracker_GetTargetKart(self),
-                                        (float *)&localPos, (float *)&localVel);
-        self->rotation.y = Vec3_ToYaw(&self->velocity);
-        ItemTracker_SetTrackPhase(self, 0);
-        sub->timers[1] = 5;
+        Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
+                                        &localPos, &localVel);
+        Item_FlyFreeFor(self, &sub->timers[1], 5);
         break;
-    case 5:
+    case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
     if (sub->timers[1] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if ((int)self->hitState == 2) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        if ((int)self->hitSource == 1) {
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+    if ((int)self->hitState == ITEMHIT_HIT) {
+        Item_HitOff(self);
+        if ((int)self->hitSource == ITEMHIT_SRC_ITEM) {
+            Item_Stop(self);
             sePos4 = self->position;
             SoundMgr_PlaySE_Positional(0xd1, (float *)&sePos4, 0);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 4;
+            Item_React(self, ITEM_REACT_ITEM_HIT);
             return;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 6;
+        Item_React(self, ITEM_REACT_PUSHED);
         return;
     }
     if (Item_CheckWallCollision(self, &wallN, &wallPos) != 0) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
+        Item_HitOff(self);
         self->position.x = wallPos.x;
         self->position.z = wallPos.z;
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+        Item_Stop(self);
         self->rotation.y = Vec3_ToYaw(&wallN);
         sePos7 = self->position;
         SoundMgr_PlaySE_Positional(0xd1, (float *)&sePos7, 0);
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 7;
+        Item_React(self, ITEM_REACT_WALL);
         return;
     }
     if (Item_AdvanceProjectileSimple(15.0f, 1.0f, self, &sub->u14.groundY) == 0) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
+        Item_HitOff(self);
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
         return;
@@ -260,16 +235,11 @@ void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub)
     if (sub->timers[0] != 0) {
         return;
     }
-    ItemTracker_ReleaseLock(self);
-    self->hitState = 0;
-    self->state = ITEM_STATE_REACT;
-    self->step = 0;
-    self->mode = 5;
+    Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
 }
 
 #include "game/SpriteSlot.h"
 extern void Item_PumpShot_Homing(ItemObject *self, ItemWorkCommon *sub);
-extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *off, unsigned int t, float a, float b);
 
 void Item_Tick_PumpShot(ItemObject *self)
 {
@@ -281,28 +251,27 @@ void Item_Tick_PumpShot(ItemObject *self)
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x99);
         self->hitPriority = 2;
-        self->hitState = 0;
+        self->hitState = ITEMHIT_OFF;
         self->scale = 3.0f;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         Item_PumpShot_Homing(self, sub);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             Item_PumpShot_DustBurst(self, sub);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Item_PumpShot_DustBurst(self, sub);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_PumpShot_OrbitBack(self, sub);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             Item_PumpShot_SideBurst(self, sub);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item_PumpShot_GroundFade(self, sub);
             break;
         }
@@ -311,38 +280,24 @@ void Item_Tick_PumpShot(ItemObject *self)
         SpriteSlot_Container_Free(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    Item_Move(self);
+    Item_PlaceSpriteVia(self, &pos, &rot);
+    ItemObject_TickTimers(sub->timers);
 }
 
 /* Triple-item throw phase: swing the held item, aim at the nearest kart and release it. */
 
 #include "game/AnimState.h"
-extern void DbgScene_CopyMatrix3x4Transpose(void *dst, void *);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *kart);
-#ifdef __MWERKS__
-extern void *FindNearestDriverWithinConeAndRadius(Vec pos, void *kart, int flag, float yaw, float cone, float radius);
-#else
+#include "game/DbgScene_CopyMatrix3x4Transpose.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void * FindNearestDriverWithinConeAndRadius(Vec *, void *, int, float, float, float);
 static inline void * FindNearestDriverWithinConeAndRadius_ByValue(Vec pos, void *kart, int flag, float yaw, float cone, float radius) { return FindNearestDriverWithinConeAndRadius(&pos, kart, flag, yaw, cone, radius); }
 #define FindNearestDriverWithinConeAndRadius FindNearestDriverWithinConeAndRadius_ByValue
 #endif
-extern void KartBurstShard_SpawnSet(struct DrawEffect *);
-extern int KartCharacterParam_GetIdentityIndex(struct KartDriver *kart);
 #include "game/KartItem.h"
-extern void Mtx44_Lerp(float dst[4][4], float a[4][4], float b[4][4], float t);
-static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3((Vec *)out, m, &v); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-static inline void Mtx44_Translate_ByValue(float dst[4][4], float src[4][4], Vec v) { Mtx44_Translate(dst, src, &v); }
-#define Mtx44_Translate Mtx44_Translate_ByValue
-extern void Mtx_TransposeToMtx44(void *, void *src);
+#include "game/byvalue/Mtx44_TransformVec3.h"
+#include "game/byvalue/Mtx44_Translate.h"
+#include "game/Mtx_TransposeToMtx44.h"
 
 /* The unit's initialised small data (.sdata 0x806CF400..0x806CF428). */
 int g_pumpSpriteClass = 151;
@@ -354,7 +309,7 @@ float g_pumpSwingMax = 1.0471973f;
 float g_pumpAimRadius = 1e+02f;
 float g_pumpAimCone = 0.26179934f;
 int g_pumpChildSpriteClass = 152;
-extern Vec g_pumpMountOffsets[13];
+extern Vec g_pumpMountOffsets[CHARA_COUNT];
 
 #define KART_FLAGS(k) ((k)->itemBus->mask)
 
@@ -402,7 +357,7 @@ void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub)
     ItemObject *it;  /* also holds the burst effect below */
 
     switch (self->subStep) {
-    case 0:
+    case ITEM_STEP_SETUP:
         sub->timers[0] = 600;
         sub->swing = 0.0f;
         sub->swingRight = 0;
@@ -411,7 +366,7 @@ void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub)
         sub->fire = 0;
         sub->timers[2] = 60;
         self->subStep++;
-    case 1:
+    case ITEM_STEP_RUN:
         sub->mount += 0.1f;
         if (1.0f < sub->mount) {
             sub->mount = 1.0f;
@@ -452,26 +407,20 @@ void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub)
         }
         break;
     case 4:
-        if (self->sprite.state == 1) {
+        if (self->sprite.state == SPRITE_ANIM_DONE) {
             self->subStep = 2;
         }
         break;
     case 5:
         self->sprite.alpha -= 0.1f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
         break;
     }
 
-    if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-        self->sprite.animated = 0;
-    } else {
-        self->sprite.animated = 1;
-    }
+    Item_HideDuringCoinJump(self, sub->driver);
     if (sub->timers[2] == 0 && (KART_FLAGS(sub->driver) & 0x0000040000000000ULL) == 0) {
         sub->timers[0] = 0;
     }
@@ -533,9 +482,9 @@ void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub)
             JointByName_GetWorldPosition(&it->position, &self->sprite, sNozzleJoint);
             it->rotation.y = Mtx44_GetYawOfPosZ_Padded(KartDriver_GetKartRootMtx(sub->driver));
             it->rotation.y = BuildOrientationFromYaw(it->rotation.y + sub->swing);
-            ((ItemWorkCommon *)it->work)->owner = sub->owner;
-            ((ItemWorkCommon *)it->work)->driver = sub->driver;
-            ((ItemWorkCommon *)it->work)->homing = sub->target;
+            it->common.owner = sub->owner;
+            it->common.driver = sub->driver;
+            it->common.homing = sub->target;
         }
         if (self->sprite.animated) {
             it = (ItemObject *)DrawEffect_SpawnDirect(KartBurstShard_SpawnSet);
@@ -548,8 +497,6 @@ void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub)
     }
 }
 
-extern void GabyouItem_BuildLocalTransformFromHandJoint(float x, float y, float z, ItemObject *self, int a);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *obj);
 
 void Item_Pump_Held(ItemObject *self, LauncherItemWork *sub)
 {
@@ -558,24 +505,21 @@ void Item_Pump_Held(ItemObject *self, LauncherItemWork *sub)
     ItemObject *o;
 
     switch (self->subStep) {
-    case 0:
+    case ITEM_STEP_SETUP:
         SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 2, 0.0f);
         self->sprite.alpha = 0.0f;
         self->subStep++;
-    case 1:
+    case ITEM_STEP_RUN:
         GabyouItem_BuildLocalTransformFromHandJoint(g_pumpHandHeight, g_pumpHandYaw, g_pumpHandScale, self, 1);
         switch (sub->launch) {
         case 1:
             sub->launch = 0;
             self->sprite.alpha = 1.0f;
-            self->step++;
-            self->subStep = 0;
+            Item_NextStep(self);
             break;
         case 2:
             sub->launch = 0;
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             break;
         }
         break;
@@ -612,13 +556,13 @@ float g_pumpAnimACh9Values[4] = { 1.0f, 2.0f, 1.0f, 1.0f };
 int g_pumpAnimACh10Keys[6] = { 0, 6, 10, 13, 15, -2 };
 float g_pumpAnimACh10Values[5] = { 1.0f, 2.0f, 1.2f, 1.0f, 1.0f };
 AnimEntry g_pumpAnimA[7] = {
-    { 0, { 0, 0, 0 }, &g_pumpAnimACh8Keys },
-    { 8, { 0, 0, 0 }, &g_pumpAnimACh8Values },
-    { 0, { 0, 0, 0 }, &g_pumpAnimACh9Keys },
-    { 9, { 0, 0, 0 }, &g_pumpAnimACh9Values },
-    { 0, { 0, 0, 0 }, &g_pumpAnimACh10Keys },
-    { 10, { 0, 0, 0 }, &g_pumpAnimACh10Values },
-    { 13, { 0, 0, 0 }, 0 }
+    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimACh8Keys },
+    { ANIMTRACK_SCALE_X, { 0, 0, 0 }, &g_pumpAnimACh8Values },
+    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimACh9Keys },
+    { ANIMTRACK_SCALE_Y, { 0, 0, 0 }, &g_pumpAnimACh9Values },
+    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimACh10Keys },
+    { ANIMTRACK_SCALE_Z, { 0, 0, 0 }, &g_pumpAnimACh10Values },
+    { ANIMTRACK_END, { 0, 0, 0 }, 0 }
 };
 int g_pumpAnimBCh8Keys[5] = { 0, 4, 9, 15, -2 };
 float g_pumpAnimBCh8Values[4] = { 1.0f, 1.1f, 1.55f, 1.0f };
@@ -627,13 +571,13 @@ float g_pumpAnimBCh9Values[5] = { 1.0f, 0.25f, 1.625f, 0.84f, 1.0f };
 int g_pumpAnimBCh10Keys[6] = { 0, 5, 10, 12, 15, -2 };
 float g_pumpAnimBCh10Values[5] = { 1.0f, 0.36f, 1.33f, 1.0f, 1.0f };
 AnimEntry g_pumpAnimB[7] = {
-    { 0, { 0, 0, 0 }, &g_pumpAnimBCh8Keys },
-    { 8, { 0, 0, 0 }, &g_pumpAnimBCh8Values },
-    { 0, { 0, 0, 0 }, &g_pumpAnimBCh9Keys },
-    { 9, { 0, 0, 0 }, &g_pumpAnimBCh9Values },
-    { 0, { 0, 0, 0 }, &g_pumpAnimBCh10Keys },
-    { 10, { 0, 0, 0 }, &g_pumpAnimBCh10Values },
-    { 13, { 0, 0, 0 }, 0 }
+    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimBCh8Keys },
+    { ANIMTRACK_SCALE_X, { 0, 0, 0 }, &g_pumpAnimBCh8Values },
+    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimBCh9Keys },
+    { ANIMTRACK_SCALE_Y, { 0, 0, 0 }, &g_pumpAnimBCh9Values },
+    { ANIMTRACK_KEYS, { 0, 0, 0 }, &g_pumpAnimBCh10Keys },
+    { ANIMTRACK_SCALE_Z, { 0, 0, 0 }, &g_pumpAnimBCh10Values },
+    { ANIMTRACK_END, { 0, 0, 0 }, 0 }
 };
 extern void Item_Pump_Held(ItemObject *self, LauncherItemWork *sub);
 extern void Item_Pump_MountedAimFire(ItemObject *self, LauncherItemWork *sub);
@@ -654,15 +598,14 @@ void Item_Tick_Pump(ItemObject *self)
         }
         sub->animA = AnimStatePool_Alloc(g_pumpAnimA);
         sub->animB = AnimStatePool_Alloc(g_pumpAnimB);
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             Item_Pump_Held(self, sub);
             break;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_Pump_MountedAimFire(self, sub);
             break;
         }
@@ -682,14 +625,11 @@ void Item_Tick_Pump(ItemObject *self)
         SpriteSlot_Container_Free(self);
         return;
     }
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    ItemObject_TickTimers(sub->timers);
 }
 
 /* Where the pump sits on each kart, by KartCharacterParam_GetIdentityIndex. */
-Vec g_pumpMountOffsets[13] = {
+Vec g_pumpMountOffsets[CHARA_COUNT] = {
     { 0.0f, 3.0f, 0.0f }, { 0.0f, 4.0f, 0.0f }, { 0.0f, 2.0f, 0.0f },
     { 0.0f, 2.5f, 0.0f }, { 0.0f, 1.0f, -2.5f }, { 0.0f, 3.0f, 0.0f },
     { 0.0f, 1.5f, -0.5f }, { 0.0f, 3.0f, 0.0f }, { 0.0f, 4.0f, 0.0f },

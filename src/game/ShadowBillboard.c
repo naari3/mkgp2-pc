@@ -123,7 +123,6 @@ float SB_Radians(float degrees) {
 
 
 #include "game/StrPcbDevice.h"
-void Mtx34_Orthonormalize(float (*m)[4]);
 
 static inline void CopyPosition(Vec3f *dst, const Vec3f *src)
 {
@@ -162,6 +161,7 @@ void ShadowBillboard_LerpMtx4x4(ShadowBillboard *sb, const float *target, float 
 
 #include "game/types/ShadowBillboardSrc.h"
 
+/* kept local: with game/Scene3D.h in place of the local copies this unit does not build */
 void CObj_GetEyePosition(struct clCamera *scene, Vec3f *out);
 
 void ShadowBillboard_SetHeightOffset(ShadowBillboard *sb, float value)
@@ -197,16 +197,15 @@ extern struct clScreenEffect *g_screenEffect; /* camera effect singleton */
 /* refine if the real prototype matters for header consumers. */
 void CObj_ApplyViewport(void *cobj, Vec3f *pos);
 void CObj_LinePath_Step(void *cobj, float (*m)[4], float a, float b, float c);
+/* kept local: with game/Scene3D.h in place of the local copies this unit does not build */
 void CObj_LoadIntoGX(void *cobj, Vec3f *pos);
 void CObj_SetWorldMatrix(void *cobj, float (*m)[4]);
 #include "game/Mtx4x4_TransposeTo4x3.h"
-unsigned int PSMTXInverse(float (*src)[4], float (*dst)[4]);
-void PSMTXMultVec(float (*m)[4], Vec3f *src, Vec3f *dst);
+#include "game/types/mtx_fns.h"
 void ShadowBillboard_LerpMtx4x4(struct ShadowBillboard *sb, const float *target, float t);
 #include "game/Terrain.h"
-void __assert(const char *file, int line, const char *expr);
-double cos(double x);
-double sin(double x);
+#include "sysdolphin/baselib/debug.h"
+#include "game/types/math_fns.h"
 
 /* --- extern decls: sda21-referenced data --- */
 unsigned int g_pcCourseCamCount = 0x42;
@@ -557,13 +556,13 @@ void ShadowBillboard_Tick(ShadowBillboard *sb, LineCam *lineCam, void *worldObj)
                 if (sb->effectLevel < 0.0f) {
                     sb->effectLevel = 0.0f;
                 }
-                ShadowBillboard_SetEffectParams(CamFx_Get(), 5, 0.0f, 0.0f, 0.0f, sb->effectLevel);
+                ShadowBillboard_SetEffectParams(CamFx_Get(), SCREENFX_QUAD, 0.0f, 0.0f, 0.0f, sb->effectLevel);
             } else if (100.0f < (float)rem) {
                 sb->effectLevel += 0.05f;
                 if (1.0f < sb->effectLevel) {
                     sb->effectLevel = 1.0f;
                 }
-                ShadowBillboard_SetEffectParams(CamFx_Get(), 5, 0.0f, 0.0f, 0.0f, sb->effectLevel);
+                ShadowBillboard_SetEffectParams(CamFx_Get(), SCREENFX_QUAD, 0.0f, 0.0f, 0.0f, sb->effectLevel);
             }
         } else if (sb->coinJumpEnabled == 0) {
             float x;
@@ -572,7 +571,7 @@ void ShadowBillboard_Tick(ShadowBillboard *sb, LineCam *lineCam, void *worldObj)
             float hi;
             float v;
             if (sb->effectLevel) {
-                ShadowBillboard_SetEffectParams(CamFx_Get(), 5, 0.0f, 0.0f, 0.0f, 0.0f);
+                ShadowBillboard_SetEffectParams(CamFx_Get(), SCREENFX_QUAD, 0.0f, 0.0f, 0.0f, 0.0f);
                 sb->effectLevel = 0.0f;
             }
             {
@@ -648,7 +647,7 @@ void ShadowBillboard_Tick(ShadowBillboard *sb, LineCam *lineCam, void *worldObj)
             float hi;
             float v;
             if (sb->effectLevel) {
-                ShadowBillboard_SetEffectParams(CamFx_Get(), 5, 0.0f, 0.0f, 0.0f, 0.0f);
+                ShadowBillboard_SetEffectParams(CamFx_Get(), SCREENFX_QUAD, 0.0f, 0.0f, 0.0f, 0.0f);
                 sb->effectLevel = 0.0f;
             }
             {
@@ -849,7 +848,7 @@ int ShadowBillboard_TriggerSpinFlash(ShadowBillboard *sb) {
     }
     SBSpin_Start(sb);
     if (sb->active == 1) {
-        CameraEffect_Apply(g_screenEffect == 0 ? 0 : g_screenEffect, 0.15f, 2);
+        CameraEffect_Apply(g_screenEffect == 0 ? 0 : g_screenEffect, 0.15f, SCREENFX_IRIS);
     }
     return 1;
 }

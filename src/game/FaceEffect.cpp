@@ -15,22 +15,18 @@
  */
 
 #include "game/types/size_t.h"
-void *operator new(size_t size);
-void operator delete(void *p) throw();
+#include "game/types/operator_new.h"
 
 typedef float Mtx[3][4];
 
 #include "game/types/Vec3.h"
 
 extern "C" {
-void PSMTXIdentity(Mtx m);
-void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
-void PSMTXMultVec(const Mtx m, const Vec3 *src, Vec3 *dst);
+#include "game/types/mtx_fns.h"
 #include "game/LUT_Trig.h"
 }
 
 #include "game/types/PlayerData.h"
-extern "C" PlayerData g_playerData;
 
 #include "game/types/ResCtrl.h"
 
@@ -152,26 +148,7 @@ static inline unsigned char TestBits(ItemEffectBus *st, unsigned long long mask)
     return hit;
 }
 
-static inline void RotMtx(Mtx rot, float rx, float ry, float rz) {
-    float sx = Sinf_LUT_Wrap(rx);
-    float cx = Cosf_LUT_Wrap(rx);
-    float sy = Sinf_LUT_Wrap(ry);
-    float cy = Cosf_LUT_Wrap(ry);
-    float sz = Sinf_LUT_Wrap(rz);
-    float cz = Cosf_LUT_Wrap(rz);
-    rot[1][1] = sx;
-    rot[2][2] = sx;
-    rot[2][1] = -cx;
-    rot[1][2] = cx;
-    rot[0][0] = sy;
-    rot[2][2] *= sy;
-    rot[2][0] = cy;
-    rot[0][2] = -cy;
-    rot[0][0] *= sz;
-    rot[1][1] *= sz;
-    rot[1][0] = -cz;
-    rot[0][1] = cz;
-}
+#include "game/FaceRotMtx.h"
 
 static inline unsigned char IsSlotActive(int slot) {
     unsigned char r;
@@ -204,8 +181,8 @@ static inline int NameResOf(int chara, int slot, unsigned char useSlot) {
     if ((slot < 0 || slot > 3) && slot != 6) {
         slot = 0;
     }
-    if (chara <= -1 || chara >= 13) {
-        chara = 0;
+    if (chara <= -1 || chara >= CHARA_COUNT) {
+        chara = CHARA_MARIO;
     }
     if (slot >= 0 && slot <= 3) {
         int res = kNameRes[chara];
@@ -245,8 +222,8 @@ int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlot) {
     if ((slot < 0 || slot > 3) && slot != 6) {
         slot = 0;
     }
-    if (chara <= -1 || chara >= 13) {
-        chara = 0;
+    if (chara <= -1 || chara >= CHARA_COUNT) {
+        chara = CHARA_MARIO;
     }
     if (slot >= 0 && slot <= 3) {
         res = kNameRes[chara];
@@ -302,7 +279,7 @@ short FaceEffect_GetEmblemId(int idx) {
     return sEmblems[idx].id;
 }
 
-int FaceEffect_GetRes(int *flag, int *name, int *emblem, int slot, int chara, unsigned char useSlot) {
+unsigned char FaceEffect_GetRes(int *flag, int *name, int *emblem, int slot, int chara, unsigned char useSlot) {
     unsigned char ok;
     if (useSlot == 1) {
         if (!GetVBlankFlag()) {
@@ -337,7 +314,7 @@ int FaceEffect_GetRes(int *flag, int *name, int *emblem, int slot, int chara, un
     return 0;
 }
 
-int FaceEffect_GetSlotRes(int *flag, int *name, int *emblem, int slot, int chara) {
+unsigned char FaceEffect_GetSlotRes(int *flag, int *name, int *emblem, int slot, int chara) {
     if (IsSlotActive(slot) == 1) {
         *flag = kFlagRes[slot];
         *name = NameResOf(chara, slot, 1);
@@ -367,7 +344,7 @@ clFaceEffect::clFaceEffect(KartDriver *k, int p) {
     mode = -1;
     timer = 0;
     resId = -1;
-    state = 0;
+    state = STATE_IDLE;
     counter = 0;
     glow = 0.0f;
     glowSpeed = 0.0f;
@@ -468,10 +445,10 @@ void clFaceEffect::Update(unsigned char draw) {
         UpdateIcon(draw, px, py);
     }
     if (animOn == 1) {
-        Sprite_AdvanceAnim(sprL, 0.0165f);
-        Sprite_AdvanceAnim(sprR, 0.0165f);
-        SpriteAnim_Draw(sprL);
-        SpriteAnim_Draw(sprR);
+        sprL->AdvanceAnim(0.0165f);
+        sprR->AdvanceAnim(0.0165f);
+        sprL->Draw();
+        sprR->Draw();
     }
 }
 
@@ -484,25 +461,25 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
         animOn = 0;
     }
     switch (state) {
-    case 0:
+    case STATE_IDLE:
         return;
-    case 1:
+    case STATE_START:
         alpha = 0.0f;
         counter = 0;
         if (mode == 6) {
-            state = 3;
-            sub = 0;
+            state = STATE_PEN;
+            penStep = PEN_SETUP;
             penX = 0.0f;
             penY = 0.0f;
             penRot = 0.0f;
             penAlpha = 0.0f;
         } else if (mode == 2 || mode == 3) {
-            state = 4;
+            state = STATE_SHOW;
             alpha = 1.0f;
             counter = 0;
             glow = 0.0f;
         } else {
-            state = 2;
+            state = STATE_GLOW_IN;
             alpha = 0.0f;
             glow = 0.0f;
             glowSpeed = 0.1f;
@@ -514,7 +491,7 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
             SoundMgr_PlaySE(0xD3);
         }
         break;
-    case 2:
+    case STATE_GLOW_IN:
         glow += glowSpeed;
         if (glow >= 1.0f) {
             glowSpeed = -glowSpeed;
@@ -527,26 +504,26 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
         alpha += 0.01f;
         if (alpha >= 1.0f) {
             alpha = 1.0f;
-            state = 4;
+            state = STATE_SHOW;
             counter = 0;
         }
         break;
-    case 3:
-        switch (sub) {
-        case 0:
+    case STATE_PEN:
+        switch (penStep) {
+        case PEN_SETUP:
             penX = 0.0f;
             penY = 1.1333333f;
             penRot = -20.0f;
-            sub = 1;
+            penStep = PEN_SWING_IN;
             counter = 0;
             penAlpha = 1.0f;
             break;
-        case 1:
+        case PEN_SWING_IN:
             penRot += 7.0f;
             penY += 0.012000021f;
             if (penRot >= 200.0f) {
                 penRot = 200.0f;
-                sub = 2;
+                penStep = PEN_SCRIBBLE;
                 counter = 0;
                 if (SoundMgr_IsActive(0xD3) == 1) {
                     SoundMgr_Stop(0xD3);
@@ -554,60 +531,60 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
                 SoundMgr_PlaySE(0xD3);
             }
             break;
-        case 2:
+        case PEN_SCRIBBLE:
             penX = ((1.4f * (30.0f * Cosf_LUT_Wrap(7.0f * counter)) + 320.0f) - 320.0f) / 160.0f;
             penY -= 0.0046666465f;
             if (++counter >= 120) {
-                sub = 3;
+                penStep = PEN_FILL;
                 counter = 0;
             }
             break;
-        case 3:
+        case PEN_FILL:
             alpha += 0.1f;
             if (alpha >= 1.0f) {
                 penAlpha = 1.0f;
                 alpha = 1.0f;
-                sub = 4;
+                penStep = PEN_LEAVE;
             }
             break;
-        case 4:
+        case PEN_LEAVE:
             penAlpha -= 0.05f;
             penRot += -2.0f;
             penX += 0.01875f;
             if (penAlpha <= 0.0f) {
                 penAlpha = 0.0f;
-                state = 4;
+                state = STATE_SHOW;
                 counter = 0;
             }
             break;
         }
         break;
-    case 4:
+    case STATE_SHOW:
         if (++counter == 600) {
-            state = 5;
+            state = STATE_SHOWN;
         }
         break;
-    case 5:
+    case STATE_SHOWN:
         break;
-    case 6:
+    case STATE_FADE_OUT:
         alpha -= 0.01f;
         if (alpha <= 0.0f) {
             alpha = 0.0f;
-            state = 7;
+            state = STATE_RESET;
         }
         break;
-    case 7:
-        state = 0;
+    case STATE_RESET:
+        state = STATE_IDLE;
         mode = -1;
         counter = 0;
-        sub = 0;
+        penStep = PEN_SETUP;
         glow = 0.0f;
         alpha = 0.0f;
         break;
     }
     if (draw) {
         ResCtrl r;
-        if (state == 2) {
+        if (state == STATE_GLOW_IN) {
             ResCtrl_Clear(&r);
             r.resId = 0xC6C;
             r.Show(x + kGlowOffset[0], y + kGlowOffset[1], 1.0f);
@@ -615,11 +592,11 @@ void clFaceEffect::UpdateSpecial(unsigned char draw, float px, float py) {
             r.SetColor((unsigned int)(255.0f * glow) | 0xFFFFFF00);
             SpriteHandle_DrawOnce(&r, 4);
         }
-        if (state == 3) {
+        if (state == STATE_PEN) {
             Mtx m, s;
             PSMTXIdentity(m);
             PSMTXIdentity(s);
-            RotMtx(m, 0.0f, 0.0f, penRot);
+            FaceEffect_RotMtx(m, 0.0f, 0.0f, penRot);
             Vec3 v = {0.0f, 0.0f, -3.0f};
             v.x = penX;
             v.y = penY;
@@ -653,28 +630,28 @@ void clFaceEffect::SetMode(int m) {
 
 void clFaceEffect::Force(int m) {
     mode = m;
-    state = 1;
+    state = STATE_START;
 }
 
 void clFaceEffect::Request(int m) {
     mode = m;
-    if (state != 2) {
-        state = 1;
+    if (state != STATE_GLOW_IN) {
+        state = STATE_START;
     }
 }
 
 void clFaceEffect::FadeOut() {
-    state = 6;
+    state = STATE_FADE_OUT;
 }
 
 void clFaceEffect::Hide() {
-    state = 7;
+    state = STATE_RESET;
 }
 
 bool clFaceEffect::IsIdle() {
     int s = state;
     bool r = false;
-    if (s == 7 || s == 0 || s == 5) {
+    if (s == STATE_RESET || s == STATE_IDLE || s == STATE_SHOWN) {
         r = true;
     }
     return r;

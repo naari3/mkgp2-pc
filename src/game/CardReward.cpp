@@ -1,10 +1,10 @@
 #include "game/CardRewardPickersPrivate.h"
+#include "game/CardTrack.h"
 #include "game/GameIds.h"
 
 /* Card reward pickers and their tables (0x80209330..0x80209FA4), one file:
  * the five former units share the helpers below and the .data tables. */
 extern "C" {
-extern int g_cardRewardPicked;
 
 int CardReward_GetPicked(void) {
     return g_cardRewardPicked;
@@ -156,34 +156,35 @@ int CardReward_GetItem(void) {
 
 extern "C" int g_cardRewardRoundItems[32];
 
-int CardReward_Pick(int a, int b) {
+int CardReward_Pick(int cup, int round) {
     if (!CardOK()) {
         return 0;
     }
-    if (a < 1 || a > 8) {
+    if (cup < CUP_MR || cup > CUP_DN) {
         return 0;
     }
-    if (b < 0 || b > 7) {
+    if (round < 0 || round > 7) {
         return 0;
     }
     int result = 0;
-    int row = a - 1;
+    int row = cup - CUP_MR;
     int cls = g_ccClass;
-    int cc = cls == 2 ? 2 : 0;
-    cc += b >= 4 ? 1 : 0;
-    switch (cc) {
+    /* 0: 50/100cc, 1: 50/100cc reverse (ura) rounds, 2: 150cc, 3: 150cc ura */
+    int table = cls == CCCLASS_150 ? 2 : 0;
+    table += round >= 4 ? 1 : 0;
+    switch (table) {
     case 0:
-        if (PlayerData_HasReachedRound(&g_playerData, cls, a, b) == 1) {
+        if (PlayerData_HasReachedRound(&g_playerData, cls, cup, round) == 1) {
             result = g_cardRewardRandomItem;
         } else {
-            result = (g_cardRewardRoundItems + row * 4)[b];
+            result = (g_cardRewardRoundItems + row * 4)[round];
             if (PlayerData_HasItem(&g_playerData, result, 0) == 1) {
                 result = g_cardRewardRandomItem;
             }
         }
         break;
     case 1:
-        if (b == 7 && !PlayerData_HasReachedRound(&g_playerData, cls, a, 7)) {
+        if (round == 7 && !PlayerData_HasReachedRound(&g_playerData, cls, cup, 7)) {
             result = g_cardRewardRandomItem;
         }
         break;
@@ -191,7 +192,7 @@ int CardReward_Pick(int a, int b) {
         result = g_cardRewardRandomItem;
         break;
     case 3:
-        if (b == 7 && !PlayerData_HasReachedRound(&g_playerData, cls, a, 7)) {
+        if (round == 7 && !PlayerData_HasReachedRound(&g_playerData, cls, cup, 7)) {
             result = g_cardRewardRandomItem;
         }
         break;
@@ -269,7 +270,7 @@ RewardItemList g_rewardItemLists[2] = {
 }
 
 void CardReward_RollRandomItem(void) {
-    char buf[0x45];
+    char buf[CARD_TRACK_BYTES];
     void *cards[4] = {0, 0, 0, 0};
     cards[0] = buf;
     card_pack(&g_playerData, buf, 1);

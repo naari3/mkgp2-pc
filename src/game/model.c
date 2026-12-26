@@ -8,31 +8,29 @@
 #include "game/types/ModelDesc.h"
 
 
-typedef struct Tev Tev;
+typedef struct HSD_TExp HSD_TExp;
 
 extern HSD_JObjInfo hsdJObj;
 extern MObjClassView hsdMObj;
 char *g_mobjLoadOwner;
 
+/* kept local: with sysdolphin/baselib/class.h in place of the local copies this unit does not build */
 extern int hsdObjIsDescendantOf(void *obj, void *info);
 extern char *hsdNew(void *);
+/* kept local: with sysdolphin/baselib/class.h in place of the local copies this unit does not build */
 extern void hsdInitClassInfo(void *, void *, const char *, const char *, unsigned int, unsigned int);
 #include "sysdolphin/baselib/mobj.h"
+/* kept local: with sysdolphin/baselib/jobj.h in place of the local copies this unit does not build */
 extern void *HSD_JObjLoadJoint(void *);
 extern void HSD_JObjAddAnimAll(void *jobj, void *anim, void *matAnim, void *shapeAnim);
 extern void HSD_JObjAddChild(void *, void *);
-extern Tev *HSD_TExpCnst(unsigned char *, int, int, void *);
-extern Tev *HSD_TExpTev(void *);
-extern void HSD_TExpOrder(Tev *, int, int);
-extern void HSD_TExpColorOp(Tev *, int, int, int, int);
-extern void HSD_TExpColorIn(Tev *, int, Tev *, int, int, int, Tev *, int, Tev *);
-extern void HSD_TExpAlphaOp(Tev *, int, int, int, int);
-extern void HSD_TExpAlphaIn(Tev *, int, Tev *, int, int, int, Tev *, int, Tev *);
-extern void __assert(const char *file, int line, const char *cond);
+#include "sysdolphin/baselib/texp.h"
+extern void HSD_TExpOrder(HSD_TExp *, int, int); /* sysdolphin/baselib/texp.h with the definition's declaration did not replace this here (tried 12-25) */
+#include "sysdolphin/baselib/debug.h"
 
 void MJObj_SetColorRGBA(MJObj *self, int r, int g, int b, int a);
-void *MObj1_TEVStateInit(MObjView *, void *, void **);
-int MObj_InitMember(MObjView *, void *);
+void *MObj1_TEVStateInit(MObjView *self, void *tobjTop, void **list);
+int MObj_InitMember(MObjView *self, void *desc);
 int MJObj_InitMember_RGBA(void *obj);
 void model_jobj_ClassInit(void);
 void MObj_ClassInit(void);
@@ -89,13 +87,13 @@ void MObj1_ClassInit(void) {
     g_mobj1ClassInfo.setupTev = MObj1_TEVStateInit;
 }
 
-void *MObj1_TEVStateInit(MObjView *self, void *arg, void **list) {
-    Tev *parent = g_modelMObjClassInfo.setupTev(self, arg, list);
+void *MObj1_TEVStateInit(MObjView *self, void *tobjTop, void **list) {
+    HSD_TExp *parent = g_modelMObjClassInfo.setupTev(self, tobjTop, list);
     /* the word at 0x20 is the address of the owning MJObj's rgba */
-    Tev *color = HSD_TExpCnst((unsigned char *)self->ext.owner, 1, 0, list);
-    Tev *result;
-    Tev *alpha = HSD_TExpCnst((unsigned char *)self->ext.owner + 3, 6, 0, list);
-    result = HSD_TExpTev(list);
+    HSD_TExp *color = HSD_TExpCnst((unsigned char *)self->ext.owner, 1, 0, (HSD_TExp **)list);
+    HSD_TExp *result;
+    HSD_TExp *alpha = HSD_TExpCnst((unsigned char *)self->ext.owner + 3, 6, 0, (HSD_TExp **)list);
+    result = HSD_TExpTev((HSD_TExp **)list);
     HSD_TExpOrder(result, 0, 4);
     HSD_TExpColorOp(result, 1, 0, 1, 1);
     HSD_TExpColorIn(result, 1, parent, 7, 0, 1, color, 1, parent);
@@ -109,8 +107,8 @@ void MObj_ClassInit(void) {
     g_modelMObjClassInfo.load = MObj_InitMember;
 }
 
-int MObj_InitMember(MObjView *self, void *arg) {
-    int result = hsdMObj.load(self, arg);
+int MObj_InitMember(MObjView *self, void *desc) {
+    int result = hsdMObj.load(self, desc);
     if (result != 0) return result;
     self->ext.owner = (unsigned int)g_mobjLoadOwner;
     return 0;
@@ -138,14 +136,16 @@ int MJObj_InitMember_RGBA(void *obj)
     return 0;
 }
 
-#define CLAMP_U8(dst, v)      \
-    if ((v) > 0xff) {         \
-        (dst) = 0xff;         \
-    } else if ((v) < 0) {     \
-        (dst) = 0;            \
-    } else {                  \
-        (dst) = (v);          \
+static inline void ClampU8(unsigned char *dst, int v)
+{
+    if (v > 0xff) {
+        *dst = 0xff;
+    } else if (v < 0) {
+        *dst = 0;
+    } else {
+        *dst = v;
     }
+}
 
 /* Set an MJObj's RGBA colour, clamping each channel to 0..255. */
 void MJObj_SetColorRGBA(MJObj *self, int r, int g, int b, int a)
@@ -153,8 +153,8 @@ void MJObj_SetColorRGBA(MJObj *self, int r, int g, int b, int a)
     if (!hsdObjIsDescendantOf(self, &g_mjobjClassInfo)) {
         __assert("model.c", 0x31, "hsdIsDerivedFrom(mjobj, &mJObj)");
     }
-    CLAMP_U8(self->rgba[0], r);
-    CLAMP_U8(self->rgba[1], g);
-    CLAMP_U8(self->rgba[2], b);
-    CLAMP_U8(self->rgba[3], a);
+    ClampU8(&self->rgba[0], r);
+    ClampU8(&self->rgba[1], g);
+    ClampU8(&self->rgba[2], b);
+    ClampU8(&self->rgba[3], a);
 }

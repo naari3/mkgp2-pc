@@ -1,4 +1,6 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemOrbitInline.h"
+#include "game/ItemMotionInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/GameIds.h"
 #include "game/types/ItemObject.h"
@@ -19,56 +21,37 @@
 
 #ifdef __MWERKS__
 struct Vec;
-extern void Item_BendVelocityByGroundProbe(struct Vec *vel, Vec pos, float yaw, float speed, float pitch);
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_BEND_BY_VALUE
+#endif
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define ITEM_LOCALY0_BY_VALUE
+#endif
+#include "game/Item.h"
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_BendVelocityByGroundProbe(struct Vec *, Vec *, float, float, float);
 static inline void Item_BendVelocityByGroundProbe_ByValue(struct Vec *vel, Vec pos, float yaw, float speed, float pitch) { Item_BendVelocityByGroundProbe(vel, &pos, yaw, speed, pitch); }
 #define Item_BendVelocityByGroundProbe Item_BendVelocityByGroundProbe_ByValue
 #endif
 #ifdef __MWERKS__
 struct KartDriver;
-extern void KartDriver_TransformWorldToLocalY0(struct Vec *dst, Vec src, struct KartDriver *kart);
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void KartDriver_TransformWorldToLocalY0(struct Vec *, Vec *, struct KartDriver *);
 static inline void KartDriver_TransformWorldToLocalY0_ByValue(struct Vec *dst, Vec src, void *kart) { KartDriver_TransformWorldToLocalY0(dst, &src, kart); }
 #define KartDriver_TransformWorldToLocalY0 KartDriver_TransformWorldToLocalY0_ByValue
 #endif
 struct SpriteSlot;
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int en);
-extern struct ItemObject *ItemObject_AllocGabyou(void);
-extern void Item_RenderFlyingFromKart(ItemObject *self, void *obj, int a, float x, float y, float z);
-extern unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *driver);
-extern void Item_InitLaunchFromKart(float x, float y, ItemObject *self, struct Vec *pos);
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-extern void Effect_Cluster16_Update(struct DrawEffect *);
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
+extern void Effect_Cluster16_Update(struct DrawEffect *); /* with DrawEffectHitFx.h in place of this copy the unit does not build the same */
 #include "game/DrawEffectSpawn.h"
-extern void Item_AccelClampVelocity(ItemObject *self, float accel, float maxv);
-extern double sin(double x);
-extern void Item_DecayVelocityScalar(ItemObject *self, float k);
-extern int ItemCollision_Check(ItemObject *self);
+#include "game/types/math_fns.h"
 #include "game/ItemAlias.h"
 #include "game/SoundMgr_SE.h"
-#ifdef __MWERKS__
-extern void Item_ComputeYawRelativeApproach(struct Vec *vel, struct KartDriver *target, Vec pos, Vec v);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_ComputeYawRelativeApproach(struct Vec *, struct KartDriver *, Vec *, Vec *);
-static inline void Item_ComputeYawRelativeApproach_ByValue(struct Vec *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
-#endif
-extern int Item_CheckWallCollision(ItemObject *self, Vec *n, int flag);
-#ifdef __MWERKS__
-extern void Item_BounceOffWall(float k1, float k2, ItemObject *self, Vec n, int se, int flag);
-#else
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Item_BounceOffWall(float, float, ItemObject *, Vec *, int, int);
-static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
-#define Item_BounceOffWall Item_BounceOffWall_ByValue
-#endif
-extern int Item_AdvanceProjectileGravity(ItemObject *self, float *groundY, float a, float b, float c);
+#include "game/byvalue/Item_BounceOffWall.h"
+extern int Item_AdvanceProjectileGravity(ItemObject *self, float *groundY, float targetHeight, float heightStep, float gravity);
 
 static inline float sinf(float x)
 {
@@ -83,41 +66,33 @@ static inline void GreenShell_StopRollSE(GreenShellWork *w)
     }
 }
 
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *off, unsigned int t, float a, float b);
 
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
-extern void Effect_SparkSprayCompound_Update(struct DrawEffect *);
-extern void Effect_SpinBurst_Update(struct DrawEffect *);
+extern void Effect_SparkSprayCompound_Update(struct DrawEffect *); /* with DrawEffectHitFx.h in place of this copy the unit does not build the same */
+#include "game/DrawEffectCoinFx.h"
 extern void GreenShell_State1_Held(ItemObject *self, GreenShellWork *w);
-extern void Item_PrepareHitRebound(ItemObject *self, struct Vec *a, struct Vec *b, void *c);
-extern void ItemHit_Dispatch(ItemObject *self, int a, struct Vec *pos, struct KartDriver *b);
-static inline void Vec3_Lerp_ByValue(void *dst, Vec a, Vec b, float t) { Vec3_Lerp(dst, &a, &b, t); }
+static inline void Vec3_Lerp_ByValue(void *dst, Vec first, Vec second, float t) { Vec3_Lerp(dst, &first, &second, t); }
 #define Vec3_Lerp Vec3_Lerp_ByValue
-#ifdef __MWERKS__
-extern void Vec3_AddNormalizedXZ(ItemObject *self, struct Vec *a, Vec b);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Vec3_AddNormalizedXZ(ItemObject *, struct Vec *, Vec *);
-static inline void Vec3_AddNormalizedXZ_ByValue(ItemObject *self, struct Vec *a, Vec b) { Vec3_AddNormalizedXZ(self, a, &b); }
-#define Vec3_AddNormalizedXZ Vec3_AddNormalizedXZ_ByValue
-#endif
-extern int Item_AdvanceTetherToJoint13(float scale, float a, float b, ItemObject *self, float *tether);
-extern int Item_OrbitAnchorKart(ItemObject *self, struct Vec *off, unsigned int t, float a, float b);
-extern void ItemObject_DecrementCategoryBudget(ItemObject *self);
+#include "game/byvalue/Vec3_AddNormalizedXZ.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
 #ifdef __MWERKS__
-extern void Effect_SparkSpray_PlaceChildren(DrawEffect *e, Vec pos, float scale, float alpha);
+extern void Effect_SparkSpray_PlaceChildren(DrawEffect *effect, Vec pos, float scale, float alpha); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void Effect_SparkSpray_PlaceChildren(DrawEffect *, Vec *, float, float);
-static inline void Effect_SparkSpray_PlaceChildren_ByValue(unsigned char *e, Vec pos, float scale, float alpha) { Effect_SparkSpray_PlaceChildren(e, &pos, scale, alpha); }
+static inline void Effect_SparkSpray_PlaceChildren_ByValue(unsigned char *effect, Vec pos, float scale, float alpha) { Effect_SparkSpray_PlaceChildren(effect, &pos, scale, alpha); }
 #define Effect_SparkSpray_PlaceChildren Effect_SparkSpray_PlaceChildren_ByValue
 #endif
-#ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
-#else
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
@@ -169,9 +144,7 @@ static inline void GreenShell_Shatter(ItemObject *self, GreenShellWork *w, int c
         }
         break;
     }
-    self->sprite.animated = 0;
-    self->state = ITEM_STATE_DONE;
-    self->step = 0;
+    Item_Finish(self);
 }
 
 static void GreenShell_Break(ItemObject *self, GreenShellWork *w)
@@ -183,8 +156,7 @@ static void GreenShell_OrbitBack(ItemObject *self, GreenShellWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
+        Item_StopNoShadow(self);
         Vec3_Subtract_DestFirst(&w->launchPos, &self->position, &self->hitBy->position);
         w->timers[0] = 30;
         self->step++;
@@ -193,9 +165,7 @@ static void GreenShell_OrbitBack(ItemObject *self, GreenShellWork *w)
     }
     Item_DecayVelocityScalar(self, 1.75f);
     if (Item_OrbitAnchorKart(self, &w->launchPos, w->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -203,8 +173,7 @@ static void GreenShell_TetherToKart(ItemObject *self, GreenShellWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
+        Item_StopNoShadow(self);
         w->groundY = 0.0f;
         w->spin = self->scale;
         self->step++;
@@ -212,9 +181,7 @@ static void GreenShell_TetherToKart(ItemObject *self, GreenShellWork *w)
         break;
     }
     if (Item_AdvanceTetherToJoint13(w->spin, 0.087266445f, 0.087266445f, self, &w->groundY)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -249,12 +216,12 @@ static void GreenShell_FadeOnGround(ItemObject *self, GreenShellWork *w)
     switch (self->step) {
     case ITEM_STEP_SETUP:
         ItemObject_GetGroundTypeAt(self->position, &w->groundY, 0);
-        if (self->mode != 5) {
+        if (self->mode != ITEM_REACT_TIMEOUT) {
             w->timers[0] = 10;
         } else {
             w->timers[0] = 0;
         }
-        if (self->mode == 5) {
+        if (self->mode == ITEM_REACT_TIMEOUT) {
             self->velocity.y = 0.0f;
         }
         self->step++;
@@ -264,13 +231,11 @@ static void GreenShell_FadeOnGround(ItemObject *self, GreenShellWork *w)
     if (w->timers[0] == 0) {
         self->sprite.alpha -= 0.05f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
     }
-    if (self->mode != 5) {
+    if (self->mode != ITEM_REACT_TIMEOUT) {
         self->velocity.y += -0.2f;
     }
     if (ItemObject_GetGroundTypeAt(self->position, &gy, 0)) {
@@ -286,53 +251,41 @@ void GreenShell_State1_Held(ItemObject *self, GreenShellWork *w)
     int hit;
 
     switch (self->step) {
-    case 0:
+    case ITEM_STEP_SETUP:
         if (self->variant != 0) {
             Item_BendVelocityByGroundProbe(&self->velocity, self->position, self->rotation.y, g_ccClass == CCCLASS_50 ? 17.0f : 22.0f, 0.0f);
             KartDriver_TransformWorldToLocalY0(&self->position, self->position, w->driver);
             self->scale = 1.75f;
             self->sprite.alpha = 1.0f;
             self->sprite.animated = 1;
-            self->step = 2;
-            self->subStep = 0;
+            Item_SetStep(self, 2);
             break;
         }
-        self->step++;
-        self->subStep = 0;
-    case 1:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
             w->gabyou = ItemObject_AllocGabyou();
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+            Item_BeginFadeIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_RenderFlyingFromKart(self, w->gabyou, 1, 0.8f, 0.5235987f, 1.0f);
-            if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
                 self->sprite.animated = 1;
                 w->launch = 0;
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                SpriteSlot_Container_Free(w->gabyou);
-                w->gabyou = 0;
+                Item_FreeAndClear(&w->gabyou);
                 Mtx44_GetTranslation_RowMajor(&self->position, KartDriver_GetJointByIdx(w->driver, 12));
                 Item_InitLaunchFromKart(5.0f, 0.0f, self, &w->launchPos);
-                self->step++;
-                self->subStep = 0;
+                Item_NextStep(self);
                 break;
             case 2:
                 w->launch = 0;
-                SpriteSlot_Container_Free(w->gabyou);
-                w->gabyou = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_FreeAndClear(&w->gabyou);
+                Item_Finish(self);
                 break;
             default:
                 Mtx44_GetTranslation_RowMajor(&w->launchPos, KartDriver_GetJointByIdx(w->driver, 12));
@@ -343,11 +296,8 @@ void GreenShell_State1_Held(ItemObject *self, GreenShellWork *w)
         break;
     case 2:
         switch (self->subStep) {
-        case 0:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+        case ITEM_STEP_SETUP:
+            Item_HitOnWithShadow(self);
             ItemObject_GetGroundTypeAt(self->position, &w->groundY, 0);
             w->groundY = self->position.y - w->groundY;
             if (self->kind != ITEM_BLACK_KOURA) {
@@ -386,7 +336,7 @@ void GreenShell_State1_Held(ItemObject *self, GreenShellWork *w)
             }
             w->seCh = -1;
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             break;
         }
         Item_AccelClampVelocity(self, g_ccClass == CCCLASS_50 ? 17.0f : 22.0f, g_ccClass == CCCLASS_50 ? 1.0f : 2.0f);
@@ -395,72 +345,52 @@ void GreenShell_State1_Held(ItemObject *self, GreenShellWork *w)
         if (1.0471973f < w->spin) {
             w->spin = 1.0471973f;
         }
-        self->rotation.y = BuildOrientationFromYaw(self->rotation.y + w->spin);
-        w->phase = BuildOrientationFromYaw(0.5235987f + w->phase);
-        self->rotation.x = 0.785398f * sinf(w->phase);
-        Item_DecayVelocityScalar(self, 1.75f);
+        GreenShell_Spin(self, w);
         hit = ItemCollision_Check(self);
         switch (hit) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (hit == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (hit == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
             }
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if (hit == 1) {
+            Item_HitOffKeepTarget(self, &w->target);
+            if (hit == ITEMCOLL_HIT) {
                 w->bounces = 1;
             } else {
                 w->bounces = 0;
             }
             GreenShell_StopRollSE(w);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 0;
+            Item_React(self, ITEM_REACT_HIT_KART);
             return;
-        case 3:
-            RaceVoice_OnItemResult3(w->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self), self->position, self->velocity);
             ItemTracker_SetTrackPhase(self, 0);
             w->timers[1] = 5;
             break;
-        case 4:
-            RaceVoice_OnItemResult4(w->driver, ItemTracker_GetTargetKart(self));
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+        case ITEMCOLL_HELD:
+            Item_ReportHitKeepTarget(self, &w->driver, &w->target);
             GreenShell_StopRollSE(w);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 3;
+            Item_React(self, ITEM_REACT_TETHER);
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (w->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((signed char)self->hitSource == 1) {
-                Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
-                self->velocity.y = 2.0f;
-                self->velocity.x *= 0.1f;
-                self->velocity.z *= 0.1f;
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_KnockUp(self, 0.1f);
                 GreenShell_StopRollSE(w);
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
             GreenShell_StopRollSE(w);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 6;
+            Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
         if (Item_CheckWallCollision(self, &n, 0)) {
@@ -470,32 +400,23 @@ void GreenShell_State1_Held(ItemObject *self, GreenShellWork *w)
             if (w->bounces != 0) {
                 Item_BounceOffWall(0.8f, 0.0f, self, n, 0xCB, 2);
             } else {
-                ItemTracker_ReleaseLock(self);
-                self->hitState = 0;
+                Item_HitOff(self);
                 Item_BounceOffWall(0.8f, 0.0f, self, n, 0, 0);
                 GreenShell_StopRollSE(w);
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 7;
+                Item_React(self, ITEM_REACT_WALL);
                 return;
             }
         }
         if (!Item_AdvanceProjectileGravity(self, &w->groundY, 7.0f, 1.0f, -0.2f)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+            Item_HitOff(self);
             GreenShell_StopRollSE(w);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 9;
+            Item_React(self, ITEM_REACT_FELL);
             return;
         }
         if (w->timers[0] == 0) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+            Item_HitOff(self);
             GreenShell_StopRollSE(w);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 5;
+            Item_React(self, ITEM_REACT_TIMEOUT);
             return;
         }
         if (w->seCh < 0) {
@@ -535,36 +456,35 @@ void ItemObject_Tick_Kind3dTo3f_GreenShell(ItemObject *self)
             break;
         }
         self->hitPriority = 3;
-        self->hitState = 0;
+        self->hitState = ITEMHIT_OFF;
         if (self->kind == ITEM_GOLD_KOURA) {
             w->spark = DrawEffect_SpawnDirect(Effect_SparkSprayCompound_Update);
         }
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         GreenShell_State1_Held(self, w);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             GreenShell_Rebound(self, w);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             GreenShell_TetherToKart(self, w);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             GreenShell_Break(self, w);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             GreenShell_OrbitBack(self, w);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             GreenShell_Break(self, w);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             GreenShell_FadeOnGround(self, w);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             GreenShell_FadeOnGround(self, w);
             break;
         }
@@ -578,11 +498,10 @@ void ItemObject_Tick_Kind3dTo3f_GreenShell(ItemObject *self)
         }
         w->eff = 0;
         w->spark = 0;
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     if (w->eff != 0) {
         Vec3_Copy(&w->eff->pos, &self->position);
         w->eff->scale = 0.7f * self->scale;

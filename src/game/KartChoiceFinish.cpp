@@ -7,41 +7,42 @@
 #include "game/types/clInputInterface.h"
 #include "game/RankLog.h"
 extern "C" {
-extern int g_gameMode, g_pendingEnding, g_cc150RaceCount;
+#include "game/RoundResult.h"
+extern int g_gameMode;
 extern unsigned char g_gameOverReturned;
 class clRankLog;
-extern clRankLog *g_rankLog;
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
-void SpriteHandle_DrawAllLayersThunk2();
+#define SPRITEHANDLE_ALPHA_INT /* as SpritePairOwner.h above */
+#include "game/SpriteHandle.h"
 void SetKartVariant(int);
 void CardSession_Reset();
-void SpriteHandle_ResetAll();
 void ResEntry_ReleaseAll();
 #include "game/clRom.h"
 #include "game/StrPcbDevice.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clRankLog.h"
+#include "game/singleton/RankLog.h"
+#include "game/MenuInputEnable.h"
+/* clGame.c functions, declared here because this file does not include clGame.h (GetDisplayBufferIndex below) */
 void SetSyncTarget(int);
 void ProcessSystemTick(const char *msg);
-void PlayStats_EndPlaySession();
-signed char GetDisplayBufferIndex();
+#include "game/PlayStats.h"
+signed char GetDisplayBufferIndex(); /* clGame.h says int, but the caller takes the byte without a sign extension of its own, so this file keeps its own declarations instead of clGame.h */
 void *GetDisplayContext(int);
-void *memset(void *, int, unsigned long);
+#include "game/types/mem_fns.h"
 }
 
-clGameOver::clGameOver() : state(0), sprite(0), handle(-1), timer(0) {
+clGameOver::clGameOver() : state(STATE_PLAY), sprite(0), handle(-1), timer(0) {
     SetSyncTarget(0x34);
     g_gameOverReturned = 1;
     ProcessSystemTick(0);
     PlayStats_EndPlaySession();
     ProcessSystemTick(0);
-    PcbLink_GetInstance()->SetLamp0(1);
-    PcbLink_GetInstance()->SetLamp1(0);
-    if (GetInput()) {
-        InputState *input = GetInput();
-        input->enabled = 0;
-        input->held = 0;
-        input->edge = 0;
+    clButtonLamp_GetInstance()->SetLamp0(1);
+    clButtonLamp_GetInstance()->SetLamp1(0);
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(0);
     }
     sprite = new Sprite(0x147, 1, 0);
     Sprite *positioned = sprite;
@@ -73,8 +74,8 @@ clGameOver::~clGameOver() {
     SetKartVariant(0);
     g_gameMode = GAMEMODE_GP;
     CardSession_Reset();
-    if (SINGLETON_INSTANCE(g_rankLog))
-        RankLog_Reset(SINGLETON_INSTANCE(g_rankLog));
+    if (RankLog_Get())
+        (RankLog_Get())->Reset();
     g_pendingEnding = -1;
     g_cc150RaceCount = 0;
     SpriteHandle_Destroy(handle);
@@ -83,7 +84,7 @@ clGameOver::~clGameOver() {
     clRom_PurgeAll();
     SpriteSystem_End(0);
     StrPcb_WaitForState1(StrPcb_GetInstance());
-    PcbLink_GetInstance()->SetLamp0(0);
+    clButtonLamp_GetInstance()->SetLamp0(0);
 }
 
 void clGameOver::Update() {
@@ -93,36 +94,36 @@ void clGameOver::Update() {
     pressed = 1;
     if (!input->GetPressed(0x2000) && !(input->GetAccelerator() >= 0.5f)) pressed = 0;
     switch (state) {
-    case 0:
-        if (!SpriteAnim_IsPlaying(sprite)) { state = 1; timer = 0; }
+    case STATE_PLAY:
+        if (!sprite->IsPlaying()) { state = STATE_WAIT; timer = 0; }
         if (pressed) {
-            state = 2;
+            state = STATE_FADE;
             timer = 0;
             SpriteHandle_SetActiveFlag(handle, 1);
         }
         break;
-    case 1:
+    case STATE_WAIT:
         if (timer >= 40 || pressed) {
             timer = 0;
-            state = 2;
+            state = STATE_FADE;
             SpriteHandle_SetActiveFlag(handle, 1);
-            PcbLink_GetInstance()->SetLamp0(0);
+            clButtonLamp_GetInstance()->SetLamp0(0);
         }
         break;
-    case 2:
+    case STATE_FADE:
         SpriteHandle_SetCornerAlpha(handle, 255.0f * (timer / 30.0f));
-        if (timer >= 30) state = 3;
+        if (timer >= 30) state = STATE_FINISH;
         break;
-    case 3:
+    case STATE_FINISH:
         done = 1;
-        state = -1;
+        state = STATE_DONE;
         break;
     }
     ++timer;
-    Sprite_AdvanceAnim(sprite, 0.0165f);
+    sprite->AdvanceAnim(0.0165f);
     SpriteHandle_RecomputeCull(handle);
 }
 
 void clGameOver::Draw() {
-    if (done != 1) { SpriteAnim_Draw(sprite); SpriteHandle_DrawAllLayersThunk2(); }
+    if (done != 1) { sprite->Draw(); SpriteHandle_DrawAllLayersThunk2(); }
 }

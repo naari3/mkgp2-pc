@@ -14,28 +14,23 @@ C_REGION_BEGIN
 #include "triforce/coin_config.h"
 
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
 int g_creditQueriedSlot; /* last queried slot */
 int g_creditActiveSlot; /* active slot */
 unsigned char g_testModeActive; /* polling disabled */
 unsigned char g_noCreditAtTitle;
 
+/* kept local: with triforce/amcoin.h in place of the local copies this unit does not build */
 unsigned int AmCoin_GetCreditString(int ch);
 int AmCoin_StartGame(int ch, int kind);
 unsigned int AmCoin_CanStart(int ch, int alt);
 void AmCoin_GetStats(CoinCounters *out);
 void AmCoin_GetSlots(CoinSlot *out);
 void AmCoin_GetConfig(CoinConfig *out);
-void PlayStats_IncCoinInserted(void);
-void PlayStats_IncServiceCredit(void);
-void PlayStats_PublishCoinCreditShadow(void);
 #include "game/PlayStats.h"
-void PlayStats_IncCardBuy(void);
-void PlayStats_IncCardOut(void);
-void PlayStats_IncFreeCardService(void);
+#include "game/PlayStats.h"
 int CreditMgr_GetCreditCount(int slot);
 
-double fmod(double x, double y);
+#include "game/types/math_fns.h"
 
 void CreditMgr_PollInsertAndPlay(unsigned char silent);
 int CreditMgr_GetCoinCount(unsigned char noClamp);
@@ -64,27 +59,27 @@ static void DrawBannerSprite(int id, float x, float y, unsigned int color) {
 }
 
 /* Same body as CreditMgr_GetPlayState below. */
-static int BannerPlayState(int alt) {
-    int state = 2;
-    unsigned int s;
+static int BannerPlayState(int slot) {
+    int state = PLAYSTATE_CAN_START;
+    unsigned int canStart;
 
     if (AmCoin_GetCreditString(0) != 0) {
-        int k = 0;
-        if (alt == 1) {
-            k = 1;
+        int game = 0;
+        if (slot == CREDIT_SLOT_NEXT_RACE) {
+            game = 1;
         }
-        s = AmCoin_CanStart(0, k);
-        if (s == 0) {
-            state = 0;
+        canStart = AmCoin_CanStart(0, game);
+        if (canStart == 0) {
+            state = PLAYSTATE_NO_COIN;
         }
-        if (s == 1) {
-            state = 1;
+        if (canStart == 1) {
+            state = PLAYSTATE_PARTIAL;
         }
-        if (s == 2) {
-            state = 2;
+        if (canStart == 2) {
+            state = PLAYSTATE_CAN_START;
         }
     } else {
-        state = 3;
+        state = PLAYSTATE_FREE_PLAY;
     }
     return state;
 }
@@ -120,7 +115,7 @@ extern "C" void CreditMgr_DrawCoinCreditBanner(int slot, unsigned int color, int
     int state;
 
     state = BannerPlayState(slot);
-    if (state < 2) {
+    if (state < PLAYSTATE_CAN_START) {
         if (CreditMgr_GetCreditCount(slot) <= 0) {
             showIdle = 1;
         }
@@ -253,10 +248,18 @@ int CreditMgr_ResetState(void) {
     return 1;
 }
 
+/* CreditMgr_PollInsertAndPlay: what came in since the last poll. A coin
+ * that completes a credit counts as a credit (the credit sound plays). */
+enum InsertEvent {
+    INSERT_NONE = 0,
+    INSERT_COIN = 1,
+    INSERT_CREDIT = 2
+};
+
 void CreditMgr_PollInsertAndPlay(unsigned char silent) {
     CoinCounters cnt;
     BackupData *cfg;
-    int event = 0;
+    int event = INSERT_NONE;
     unsigned char sound = 1;
     int coins;
     int per;
@@ -271,59 +274,59 @@ void CreditMgr_PollInsertAndPlay(unsigned char silent) {
     AmCoin_GetStats(&cnt);
     while (cfg->coinsSeen != cnt.totalCoins) {
         PlayStats_IncCoinInserted();
-        event = 1;
+        event = INSERT_COIN;
         cfg->coinsSeen++;
     }
     while (cfg->creditsSeen != cnt.serviceCredits) {
         PlayStats_IncServiceCredit();
-        event = 2;
+        event = INSERT_CREDIT;
         cfg->creditsSeen++;
     }
     if (silent) {
         return;
     }
-    if (event == 1) {
+    if (event == INSERT_COIN) {
         coins = CreditMgr_GetCoinCount(1);
         per = CreditMgr_GetCoinsPerCredit(g_creditQueriedSlot);
         if (per == -1) {
-            event = 2;
+            event = INSERT_CREDIT;
         } else if (coins % per == 0) {
-            event = 2;
+            event = INSERT_CREDIT;
         }
     }
-    if (sound && event > 0) {
-        if (event == 1) {
+    if (sound && event > INSERT_NONE) {
+        if (event == INSERT_COIN) {
             SoundMgr_Play(1);
-        } else if (event == 2) {
+        } else if (event == INSERT_CREDIT) {
             SoundMgr_Play(2);
         }
     }
-    if (event != 0) {
+    if (event != INSERT_NONE) {
         PlayStats_PublishCoinCreditShadow();
     }
 }
 
-int CreditMgr_GetPlayState(int alt) {
-    int state = 2;
-    unsigned int s;
+int CreditMgr_GetPlayState(int slot) {
+    int state = PLAYSTATE_CAN_START;
+    unsigned int canStart;
 
     if (AmCoin_GetCreditString(0) != 0) {
-        int k = 0;
-        if (alt == 1) {
-            k = 1;
+        int game = 0;
+        if (slot == CREDIT_SLOT_NEXT_RACE) {
+            game = 1;
         }
-        s = AmCoin_CanStart(0, k);
-        if (s == 0) {
-            state = 0;
+        canStart = AmCoin_CanStart(0, game);
+        if (canStart == 0) {
+            state = PLAYSTATE_NO_COIN;
         }
-        if (s == 1) {
-            state = 1;
+        if (canStart == 1) {
+            state = PLAYSTATE_PARTIAL;
         }
-        if (s == 2) {
-            state = 2;
+        if (canStart == 2) {
+            state = PLAYSTATE_CAN_START;
         }
     } else {
-        state = 3;
+        state = PLAYSTATE_FREE_PLAY;
     }
     return state;
 }
@@ -358,17 +361,17 @@ int CreditMgr_GetCreditCount(int slot) {
     if (ok == 0) {
         return -1;
     }
-    if (slot == 2 && g_backupData.freeCardBuy == 1) {
+    if (slot == CREDIT_SLOT_CARD_BUY && g_backupData.freeCardBuy == 1) {
         return 0;
     }
-    if (slot == 3 && g_backupData.freeCardRenew == 1) {
+    if (slot == CREDIT_SLOT_CARD_RENEW && g_backupData.freeCardRenew == 1) {
         return 0;
     }
-    if (slot == 4 && g_backupData.freeCardRewrite == 1) {
+    if (slot == CREDIT_SLOT_CARD_REWRITE && g_backupData.freeCardRewrite == 1) {
         return 0;
     }
     AmCoin_GetConfig(&cfg);
-    if (slot == -1) {
+    if (slot == CREDIT_SLOT_ACTIVE) {
         slot = g_creditActiveSlot;
     }
     g_creditQueriedSlot = slot;
@@ -407,17 +410,17 @@ int CreditMgr_GetCoinsPerCredit(int slot) {
     if (ok == 0) {
         return -1;
     }
-    if (slot == 2 && g_backupData.freeCardBuy == 1) {
+    if (slot == CREDIT_SLOT_CARD_BUY && g_backupData.freeCardBuy == 1) {
         return 0;
     }
-    if (slot == 3 && g_backupData.freeCardRenew == 1) {
+    if (slot == CREDIT_SLOT_CARD_RENEW && g_backupData.freeCardRenew == 1) {
         return 0;
     }
-    if (slot == 4 && g_backupData.freeCardRewrite == 1) {
+    if (slot == CREDIT_SLOT_CARD_REWRITE && g_backupData.freeCardRewrite == 1) {
         return 0;
     }
     AmCoin_GetConfig(&cfg);
-    if (slot == -1) {
+    if (slot == CREDIT_SLOT_ACTIVE) {
         slot = g_creditActiveSlot;
     }
     g_creditQueriedSlot = slot;
@@ -455,32 +458,32 @@ int CreditMgr_GetCoinCount(unsigned char noClamp) {
     return n;
 }
 
-int CreditMgr_TryConfirmPlay(int mode) {
-    int kind;
+int CreditMgr_TryConfirmPlay(int slot) {
+    int kind; /* AmCoin_StartGame's kind: the slot, 4 for any other */
 
-    if (mode == 0) {
+    if (slot == CREDIT_SLOT_GAME) {
         kind = 0;
-    } else if (mode == 1) {
+    } else if (slot == CREDIT_SLOT_NEXT_RACE) {
         kind = 1;
-    } else if (mode == 2) {
+    } else if (slot == CREDIT_SLOT_CARD_BUY) {
         kind = 2;
-    } else if (mode == 3) {
+    } else if (slot == CREDIT_SLOT_CARD_RENEW) {
         kind = 3;
     } else {
         kind = 4;
     }
 
-    if (mode == 2 && g_backupData.freeCardBuy == 1) {
+    if (slot == CREDIT_SLOT_CARD_BUY && g_backupData.freeCardBuy == 1) {
         PlayStats_IncCardBuy();
         PlayStats_IncCardOut();
         return 1;
     }
-    if (mode == 3 && g_backupData.freeCardRenew == 1) {
+    if (slot == CREDIT_SLOT_CARD_RENEW && g_backupData.freeCardRenew == 1) {
         PlayStats_IncCardOut();
         PlayStats_IncFreeCardService();
         return 1;
     }
-    if (mode == 4 && g_backupData.freeCardRewrite == 1) {
+    if (slot == CREDIT_SLOT_CARD_REWRITE && g_backupData.freeCardRewrite == 1) {
         PlayStats_IncCardRewrite();
         PlayStats_IncFreeCardService();
         return 1;
@@ -489,22 +492,22 @@ int CreditMgr_TryConfirmPlay(int mode) {
     if (AmCoin_StartGame(0, kind) == 0) {
         return 0;
     }
-    if (mode == 0) {
+    if (slot == CREDIT_SLOT_GAME) {
         PlayStats_IncPlayCount();
         PlayStats_BeginPlaySession();
     }
-    if (mode == 1) {
+    if (slot == CREDIT_SLOT_NEXT_RACE) {
         PlayStats_IncPlayCount();
     }
-    if (mode == 2) {
+    if (slot == CREDIT_SLOT_CARD_BUY) {
         PlayStats_IncCardBuy();
         PlayStats_IncCardOut();
     }
-    if (mode == 3) {
+    if (slot == CREDIT_SLOT_CARD_RENEW) {
         PlayStats_IncCardOut();
         PlayStats_IncFreeCardService();
     }
-    if (mode == 4) {
+    if (slot == CREDIT_SLOT_CARD_REWRITE) {
         PlayStats_IncCardRewrite();
         PlayStats_IncFreeCardService();
     }

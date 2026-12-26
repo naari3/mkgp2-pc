@@ -9,12 +9,13 @@
 
 #define COURSETABLES_OWNER
 #include "game/CourseTables.h"
+#include "game/GameIds.h"
 #include "game/types/text_word.h"
 #include "game/autodata.h"
 
 
 #include "game/types/Entry1C.h"
-#include "game/types/Entry10.h"
+#include "game/types/ItemClassColor.h"
 
 /* One row of the course texture tables: an id and five texture names. */
 typedef struct CourseTexRow {
@@ -249,11 +250,11 @@ const int g_cupSpriteResources[8][2][4] = {
     { { 2360, 2361, 2362, -1 }, { 2363, 2364, 2365, -1 } },
     { { 2360, 2361, 2362, -1 }, { 2363, 2364, 2365, -1 } }
 };
-const Entry10 g_itemClassColors[4] = {
-    { { 1065353216, 1056964608, 1056964608, 1065353216 } },
-    { { 1056964608, 1056964608, 1065353216, 1065353216 } },
-    { { 1056964608, 1065353216, 1056964608, 1065353216 } },
-    { { 1065353216, 1065353216, 1056964608, 1065353216 } }
+const ItemClassColor g_itemClassColors[4] = {
+    { 1.0f, 0.5f, 0.5f, 1.0f },
+    { 0.5f, 0.5f, 1.0f, 1.0f },
+    { 0.5f, 1.0f, 0.5f, 1.0f },
+    { 1.0f, 1.0f, 0.5f, 1.0f }
 };
 const Entry1C g_itemDisplayXforms[277] = {
     { { 0, 0, 0, 0, 0, 0, 1065353216 } },
@@ -534,7 +535,7 @@ const Entry1C g_itemDisplayXforms[277] = {
     { { 0, -1073112678, 0, 1101791232, 1135263744, 1135755264, 1067869798 } },
     { { 0, 0, 0, 0, 0, 0, 1050253722 } }
 };
-const int g_charaIconIds[13] = {
+const int g_charaIconIds[CHARA_COUNT] = {
     7459, 7460, 7469, 7463, 7471, 7468, 7470, 7464,
     7461, 7467, 7465, 7462, 7466
 };
@@ -551,46 +552,46 @@ Entry1C *Item_GetDisplayXform(int id) {
     return (Entry1C *)g_itemDisplayXformDefault;
 }
 
-Entry10 *ItemClass_GetColor(int id) {
+ItemClassColor *ItemClass_GetColor(int id) {
     if (id < 0 || id >= 4) {
         return 0;
     }
-    return (Entry10 *)&g_itemClassColors[id];
+    return (ItemClassColor *)&g_itemClassColors[id];
 }
 
-int Cup_GetSpriteResource(int course, int a, int b) {
+int Cup_GetSpriteResource(int course, int kind, int variant) {
     int idx;
-    if (course <= 0 || course >= 0x11) {
+    if (course <= 0 || course >= CUP_COUNT) {
         return -1;
     }
-    if (a <= -1 || a >= 2) {
+    if (kind <= -1 || kind >= 2) {
         return -1;
     }
-    if (b < 0 || b >= 4) {
+    if (variant < 0 || variant >= 4) {
         return -1;
     }
-    if (course >= 9) {
-        idx = course - 9;
+    if (course >= CUP_MR_CHALLENGE) {
+        idx = course - CUP_MR_CHALLENGE;
     } else {
-        idx = course - 1;
+        idx = course - CUP_MR;
     }
-    return g_cupSpriteResources[idx][a][b];
+    return g_cupSpriteResources[idx][kind][variant];
 }
 
-int Cup_GetModelResource(int course, int a) {
+int Cup_GetModelResource(int course, int mode) {
     int idx;
-    if (course <= 0 || course >= 0x11) {
+    if (course <= 0 || course >= CUP_COUNT) {
         return -1;
     }
-    if (a < 0 || a >= 2) {
+    if (mode < 0 || mode >= 2) {
         return -1;
     }
-    if (course >= 9) {
-        idx = course - 9;
+    if (course >= CUP_MR_CHALLENGE) {
+        idx = course - CUP_MR_CHALLENGE;
     } else {
-        idx = course - 1;
+        idx = course - CUP_MR;
     }
-    return g_cupModelResources[idx][a];
+    return g_cupModelResources[idx][mode];
 }
 
 int Chara_GetIconId(int id) {
@@ -602,15 +603,14 @@ int Chara_GetIconId(int id) {
 
 #include "game/types/BackupData.h"
 #include "game/BootDispatcher.h"
-extern BackupData g_backupData;
 #include "game/SpriteGroupCreate.h"
 
-void *Course_GetTexture(int course, int kind, int lang)
+const char *Course_GetTexture(int course, int kind, int lang)
 {
     int idx;
     const CourseTexRow *row;
 
-    if (course <= 0 || course >= 0x11) {
+    if (course <= 0 || course >= CUP_COUNT) {
         return g_langTextFallback;
     }
     if (kind < 0 || kind >= 5) {
@@ -619,10 +619,10 @@ void *Course_GetTexture(int course, int kind, int lang)
     if (lang < 0) {
         lang = isJapanese();
     }
-    if (course >= 9) {
-        idx = course - 9;
+    if (course >= CUP_MR_CHALLENGE) {
+        idx = course - CUP_MR_CHALLENGE;
     } else {
-        idx = course - 1;
+        idx = course - CUP_MR;
     }
     if (!g_backupData.region) {
         row = g_courseTexRowsRegion0;

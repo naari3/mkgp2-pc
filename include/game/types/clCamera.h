@@ -19,6 +19,7 @@ struct clCamera {
     int LinePath_Step(float *matrix, float height, float y, float z);
     int SetWorldMatrix(const void *matrix);
     int LoadIntoGX(const void *value);
+    int SetMode(unsigned char value);
     int ApplyViewport(const void *value);
     int SetupProjection(float fov, float aspect);
     void GetCameraPos(float *fov, float *aspect);
@@ -38,7 +39,7 @@ struct clCamera {
     Scene3DDesc *desc; /* 0x2C */
     unsigned char pad30[0x4];
     float points[1024][3]; /* 0x34: the recorded path (x, y, z) */
-    unsigned char projection[0x48]; /* 0x3034: a CameraFrustum (Frustum_Build) */
+    float projection[18]; /* 0x3034: a CameraFrustum (Frustum_Build) */
     float nearClip; /* 0x307C */
     float farClip; /* 0x3080 */
 };

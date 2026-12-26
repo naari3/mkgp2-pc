@@ -1,7 +1,7 @@
 /* nsCarBodyDamage: the car body's five damage actions (impact, tornado lift,
  * explosion tumble, slip, tractor-beam spin) under their abstract base
  * clDamageAction, and C7ItemOwners, the per-car owner that creates them.
- * One original TU, 0x80052FB0..0x80056150, merged from 20 units
+ * One original TU, 0x80052F20..0x80056150, merged from 21 units
  * (docs/notes/rtti_classes.md, "nsCarBodyDamage").
  *
  * GC/2.6 (the game's compiler), code generated as it is read: the definitions are in address
@@ -33,10 +33,8 @@ extern "C" {
 #include "game/StrPcbDevice.h"
 #include "game/car.h"
 class clPlaneHitManager;
-unsigned char SpecialFaceMesh_RaycastThunk(clPlaneHitManager *mesh, Vec3f *from, Vec3f *to, Vec3f *hit, Vec3f *normal);
-extern clPlaneHitManager *g_specialFaceMesh;
-double cos(double);
-double sin(double);
+#include "game/clPlaneHitManager.h"
+#include "game/types/math_fns.h"
 }
 
 #include "game/Matrix44Inline.h"
@@ -168,7 +166,7 @@ inline void nsCarBodyDamage::clTornadoDamage::Work() {
         Vec3f to = { base.x, start.v[13] - axis.y, base.z };
         Vec3f hit;
         Vec3f normal;
-        if (SpecialFaceMesh_RaycastThunk(mesh, &from, &to, &hit, &normal) == 1) {
+        if (clPlaneHitManager_RaycastThunk(mesh, &from, &to, &hit, &normal) == 1) {
             start.v[13] = hit.y - 25.0f;
         }
     }
@@ -192,7 +190,7 @@ inline void nsCarBodyDamage::clFlyDamage::Snap() {
         Vec3f to = { start.v[12], start.v[13] - vel.y, start.v[14] };
         Vec3f hit;
         Vec3f normal;
-        if (SpecialFaceMesh_RaycastThunk(mesh, &from, &to, &hit, &normal) == 1) {
+        if (clPlaneHitManager_RaycastThunk(mesh, &from, &to, &hit, &normal) == 1) {
             start.v[13] = hit.y - 25.0f;
         }
     }
@@ -218,7 +216,7 @@ inline void nsCarBodyDamage::clTractorBeamDamage::Work() {
         Vec3f to = { pos.x, start.v[13] - 5.0f, pos.z };
         Vec3f hit;
         Vec3f normal;
-        if (SpecialFaceMesh_RaycastThunk(mesh, &from, &to, &hit, &normal) == 1) {
+        if (clPlaneHitManager_RaycastThunk(mesh, &from, &to, &hit, &normal) == 1) {
             start.v[13] = hit.y - 25.0f;
         }
     }
@@ -228,11 +226,28 @@ inline void nsCarBodyDamage::clTractorBeamDamage::Work() {
     owner->kart->SetMatrix(mtx.v);
 }
 
+/* 0x80052F20..0x80052FB0 (was ItemStateGuard.cpp): the item state's hold on
+ * the running damage action, dropped once its Tick reports it over. */
+unsigned char C7ItemOwners::PruneIfDeadAndReport() {
+    if (this->active == 0) {
+        return 0;
+    }
+    if (!this->active->Tick()) {
+        this->active->Init();
+        this->active = 0;
+        return 0;
+    }
+    return 1;
+}
+
+/* No exception table entry in the binary for this one. */
+unsigned char C7ItemOwners::IsActive() {
+    return this->active != 0;
+}
+
 /* Declarations for the functions below (some are called before their
  * definitions). */
 extern "C" {
-extern double sin(double);
-extern double cos(double);
 #include "game/ItemEffectBus.h"
 }
 
@@ -332,12 +347,29 @@ int ItemStateSlotC_TryArm(C7ItemOwners *owners, Vec3c *position, Vec3c *velocity
 }
 }
 
+static inline void CopyVector(Vec3 *out, const Vec3 *v) {
+    float z = v->z;
+    float y = v->y;
+    float x = v->x;
+    out->x = x;
+    out->y = y;
+    out->z = z;
+}
+/* out = a x b; out may be a or b. */
+static inline void CrossVector(Vec3 *out, const Vec3 *a, const Vec3 *b) {
+    float x, y, z;
+    x = a->y * b->z - a->z * b->y;
+    y = a->z * b->x - a->x * b->z;
+    z = a->x * b->y - a->y * b->x;
+    out->x = x;
+    out->y = y;
+    out->z = z;
+}
+
 /* 0x800532D4..0x8005399C (was ExplosionTumble_Init.cpp) */
 namespace unit_ExplosionTumble_Init {
 
 extern "C" {
-extern double sin(double);
-extern double cos(double);
 }
 struct C7Quat { float x,y,z,w; ~C7Quat() {} };
 static inline void Normalize(Vec3c* v) {
@@ -421,25 +453,6 @@ static inline void SetVector(Vec3c *out, float x, float y, float z) {
     out->y = y;
     out->z = z;
 }
-/* out = a x b, with out first set to b. The copies of b are locals declared
- * after the results, so they are coloured first (x, y, z = f5, f6, f7) and
- * the results after them (docs/regalloc_patterns.md, "Cross product through
- * a base pointer"). */
-static inline void CrossCopy(const Vec3 *a, const Vec3 *b, Vec3 *out) {
-    float tx, ty, tz;
-    float z = b->z;
-    float y = b->y;
-    float x = b->x;
-    out->x = x;
-    out->y = y;
-    out->z = z;
-    tx = a->y * z - a->z * y;
-    ty = a->z * x - a->x * z;
-    tz = a->x * y - a->y * x;
-    out->x = tx;
-    out->y = ty;
-    out->z = tz;
-}
 extern "C" void ExplosionTumble_Init(nsCarBodyDamage::clFlyDamage*self, const Vec3c*position, const Vec3c*velocity, const FxMatrix*pose) {
     self->Init();
     self->vel=*position;
@@ -455,10 +468,8 @@ extern "C" void ExplosionTumble_Init(nsCarBodyDamage::clFlyDamage*self, const Ve
     Subtract(&v,&up);
     Normalize(&v);
     Vec3c axis;
-    /* The helper takes Vec3c's base Vec3: through Vec3c itself its
-     * results are forwarded into the stores and the block is scheduled and
-     * coloured differently. */
-    CrossCopy(&up, &v, &axis);
+    CopyVector(&axis, &v);
+    CrossVector(&axis, &up, &axis);
     float length2=axis.z*axis.z+(axis.x*axis.x+axis.y*axis.y);
     if(length2>0.0f) { Normalize(&axis); self->spin=axis; }
     else SetVector(&self->spin, self->start.m[0][0], self->start.m[0][1], self->start.m[0][2]);
@@ -685,31 +696,9 @@ static inline void ArmNormalizeCopy(Vec3c* v, const Vec3c* src) {
 // Axis normalization uses zero consistently for the degenerate-vector checks.
 #include "game/MathInline.h"
 static inline void ArmAxisNormalize(Vec3c* v) {
-    float length=MathInline_sqrtf(v->z*v->z+(v->x*v->x+v->y*v->y));
-    if(length<=0.0f) { v->z=0.0f; v->y=0.0f; v->x=0.0f; }
-    else { float inv=1.0f/length; v->x*=inv; v->y*=inv; v->z*=inv; }
+    Normalize(v);
 }
 
-/* fakematch (register allocation): the copy of `src` and the cross product share one inline and
- * the copied components are locals declared z,y,x after the results. The vectors are seen through
- * Vec3c's base Vec3 (through Vec3c itself the results are forwarded into the stores).
- * natural: Vec3c axis = up; Cross(&axis, &v);  (a = b x a, as Car_Vec3CrossInPlace in carobject.cpp;
- * 99.72% also with the base-class Vec3c, x and z of the copy swap f5/f7).
- * See docs/regalloc_patterns.md section 105.
- * Colouring trace 12-24 (thread_tips "Reading the colouring trace"), with the natural
- * `ArmCross(&axis, &v)` (a = b x a): the target creates the copy's loads z, y, x (z gets
- * the lowest number, is coloured last and takes f7 because the x result already holds f4)
- * but stores them x, y, z, so up.x dies early and the z result reuses its f5.
- * `Vec3c axis = up` copies words (51 lines); `Vec3c axis(up.x, up.y, up.z)`, member
- * assignments x, y, z or `ArmSet(&axis, ...)` create and store x, y, z (32); member
- * assignments z, y, x create and store z, y, x (32). */
-static inline void ArmCrossCopy(Vec3* out, const Vec3* o, const Vec3* src) {
-    float tx, ty, tz;
-    float z=src->z; float y=src->y; float x=src->x;
-    out->x=x; out->y=y; out->z=z;
-    tx=o->y*z-o->z*y; ty=o->z*x-o->x*z; tz=o->x*y-o->y*x;
-    out->x=tx; out->y=ty; out->z=tz;
-}
 static inline void ArmSet(Vec3c* v,float x,float y,float z){v->x=x;v->y=y;v->z=z;}
 // The axis components are locals of this inline (declared z,x,y): they are coloured before the
 // matrix products and take f31/f30/f29 first.
@@ -766,7 +755,8 @@ extern "C" void ItemEffectImpact_TryArmInit(nsCarBodyDamage::clDamage*self, cons
     v.z = self->vel.z;
     Normalize(&v);
     Vec3c axis;
-    ArmCrossCopy(&axis,&v,&up);
+    CopyVector(&axis,&up);
+    CrossVector(&axis,&v,&axis);
     float length2=axis.z*axis.z+(axis.x*axis.x+axis.y*axis.y);
     if(length2>0.0f) { ArmAxisNormalize(&axis); self->axis=axis; }
     else ArmSet(&self->axis,self->start.m[0][0],self->start.m[0][1],self->start.m[0][2]);

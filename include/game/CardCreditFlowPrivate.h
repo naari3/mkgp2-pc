@@ -1,6 +1,7 @@
 #ifndef GAME_CARDCREDITFLOW_PRIVATE_H
 #define GAME_CARDCREDITFLOW_PRIVATE_H
 #include "game/ItemDisplay.h"
+#include "game/CreditIds.h"
 /* game/CardCreditFlow.cpp: clMnCardRenew (types/clMnCardRenew.h) and the
  * card-renew flow it drives. */
 #include "game/ChoicePanelClass.h"
@@ -14,10 +15,9 @@
 #include "game/types/clTimerDisp.h"
 #include "game/types/clMnCardRenew.h"
 extern "C" {
-extern PlayerData g_playerData;
 extern unsigned char g_cardRenewSaving;
 extern int g_cardRenewWriteStep; extern const int g_cardRenewFadeLength;
-extern clTimerDisp *g_flowCardFader;
+#include "game/clFlowItem.h"
 void CoinCounter_Update(CoinCounter*);
 void clFlowKart_SetupTextLayout(FlowPanel*,int);
 void UiSE_Decide2(); void clMnSetting_Destroy(); void UiSE_SelectChange(); void UiSE_CountdownTick(int);
@@ -27,14 +27,13 @@ void CreditHud_SetActiveSlot(int); void CoinCounter_Draw(CoinCounter*); void Coi
 #include "game/MemoryManager_Alloc.h"
 void SpritePairOwner_Tick(SpritePairOwner*);
 void SpritePairOwner_Reset(SpritePairOwner*);
-void clTimerDisp_SetTime(clTimerDisp*,float);
 void card_save_trigger(int); unsigned char CardSave_Tick(); int CardErr_CheckSave(int); int CardRW_GetSubState();
 int CardErr_CheckEject(int);
 #include "game/Sci2CardRW.h"
 void DebugPrintf(const char*,...);
 }
 static inline bool CreditUnavailable(clMnCardRenew *s) {
- if(CreditMgr_GetPlayState(0)==3) return 1;
+ if(CreditMgr_GetPlayState(CREDIT_SLOT_GAME)==PLAYSTATE_FREE_PLAY) return 1;
  if(CreditMgr_GetCreditCount(s->slot)==0) return 1;
  return 0;
 }

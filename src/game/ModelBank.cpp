@@ -8,14 +8,16 @@ inline ModelPair::~ModelPair() {
     int i;
 
     for (i = 0; i < 2; i++) {
-        if (obj[i]) {
-            delete obj[i];
-            obj[i] = 0;
+        if (models[i]) {
+            delete models[i];
+            models[i] = 0;
         }
     }
 }
 
 extern "C" {
+/* destroyLog further down: a literal in the inline destructor would go to
+ * the start of the string pool, and the target has it after the model names. */
 extern const char lbl_803BFB08[];
 #include "game/Debug.h"
 }
@@ -81,13 +83,13 @@ SHARED_STATIC const char destroyLog[] = "clCharSelTank _dt\n";
 
 #include "game/types/ModelBank.h"
 inline ModelPair::ModelPair(int n) : id(n) {
-    obj[0] = 0;
-    obj[1] = 0;
+    models[0] = 0;
+    models[1] = 0;
     const char *desc;
     for (int i = 0; i < 2; i++) {
         desc = 0;
         int index = id;
-        if (!obj[i]) {
+        if (!models[i]) {
             switch (i) {
             case 0:
                 if (!(index > -1 && index < 13)) index = 0;
@@ -98,7 +100,7 @@ inline ModelPair::ModelPair(int n) : id(n) {
                 desc = selectModels[index];
                 break;
             }
-            if (desc) obj[i] = new clNormal3D(desc, 0);
+            if (desc) models[i] = new clNormal3D(desc, 0);
         }
     }
 }
@@ -177,7 +179,7 @@ struct HSD_Obj;
 #include "game/types/ObjEntry.h"
 #include "game/types/ItemModelSet.h"
 extern "C" {
-void Object_DtorWithGXSync(clNormal3D *obj, int del);
+#include "game/clNormal3D.h"
 #include "game/BootDispatcher.h"
 #include "game/Debug.h"
 }
@@ -209,7 +211,7 @@ extern "C" {
 extern ItemModelSet *g_itemModelSet;
 }
 
-void operator delete(void *p);
+#include "game/types/operator_new.h"
 
 extern "C" void ItemModelSet_Destroy(void)
 {
@@ -223,9 +225,7 @@ extern "C" void ItemModelSet_Destroy(void)
 #include "game/mapobject/mapobject.h"
 #include "game/types/ObjEntry.h"
 extern "C" {
-const void *ItemRes_GetDatPathByKey(int);
-void Object_SetColorAlphaOnly(clNormal3D *, float, int);
-void JObj_Hide(clNormal3D *, HSD_JObj *, int);
+#include "game/ItemUnlockGrid.h"
 }
 #include "game/types/ItemModelSet.h"
 inline ItemModelSet::ItemModelSet() {
@@ -246,7 +246,6 @@ inline ItemModelSet::ItemModelSet() {
     }
     DebugPrintf("Create item model...\n");
 }
-extern "C" ItemModelSet *g_itemModelSet;
 extern "C" ItemModelSet *ItemModelSet_GetInstance() {
     if (!g_itemModelSet) g_itemModelSet = new ItemModelSet;
     return g_itemModelSet;

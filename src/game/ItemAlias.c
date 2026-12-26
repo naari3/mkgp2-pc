@@ -1,5 +1,6 @@
 /* ---- ItemObject_NullTick.c ---- */
-void ItemObject_NullTick(void) {
+struct ItemObject;
+void ItemObject_NullTick(struct ItemObject *self) {
 }
 
 /* ---- ItemAlias.c ---- */
@@ -8,9 +9,7 @@ void ItemObject_NullTick(void) {
  *   +0x4: remap (hit context) id
  *   +0x8: dest item id
  */
-#include "game/types/ItemAliasEntry.h"
-
-extern ItemAliasEntry g_itemAliasTable[156];
+#include "game/ItemClassTable.h"
 
 int ItemAlias_SourceToDest(int srcId) {
     ItemAliasEntry *p;
@@ -82,7 +81,7 @@ int ItemAlias_HitRemapLookup(int srcId) {
 #include "game/types/ItemAliasEntry.h"
 #include "game/types/ItemClassRow.h"
 
-extern ItemClassRow g_itemClassTable[278];
+#include "game/ItemClassTable.h"
 
 int ItemAliasTable_LookupSlotIndex(int id)
 {
@@ -101,7 +100,7 @@ unsigned char ItemClass_GetCategory(int id)
     return g_itemClassTable[id].category;
 }
 
-unsigned char ItemClass_GetFlagByte0(int id)
+unsigned char ItemClass_IsSelectable(int id)
 {
     return g_itemClassTable[id].selectable;
 }
@@ -120,25 +119,9 @@ ItemClassRow *GetItemDataEntry(int id)
 #include "game/types/ItemClassRow.h"
 #include "game/types/size_t.h"
 
-extern void *memcpy(void *dst, const void *src, size_t n);
+#include "game/types/mem_fns.h"
 
-static inline int ItemAlias_FindSource(int id, signed char *found)
-{
-    int i;
-
-    for (i = 0; i < 155; i++) {
-        if (id == g_itemAliasTable[i].flags) {
-            if (found) {
-                *found = 1;
-            }
-            return g_itemAliasTable[i].source;
-        }
-    }
-    if (found) {
-        *found = 0;
-    }
-    return id;
-}
+#include "game/ItemAliasInline.h"
 
 void ItemTable_PopulateAliasedSlots(void)
 {

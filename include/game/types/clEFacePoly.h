@@ -14,6 +14,26 @@ int rand(void);
 
 class clEFacePolyEffect {
 public:
+    /* type: the Upd* step Update runs (1-8, from the hit posture), or the
+     * item whose own animation it plays (9-15, from the item id). */
+    enum Type {
+        TYPE_NONE = 0,
+        TYPE_DROP_SMALL = 1,      /* UpdDrop, POSTURE_SMALL */
+        TYPE_DROP_MEDIUM = 2,     /* UpdDrop, POSTURE_MEDIUM */
+        TYPE_BOUNCE = 3,
+        TYPE_SPIN = 4,
+        TYPE_SQUASH = 5,
+        TYPE_STAR = 6,
+        TYPE_BANANA = 7,
+        TYPE_WOBBLE = 8,
+        TYPE_PIE = 9,
+        TYPE_PUMP = 10,
+        TYPE_RAKUGAKI_PEN = 11,
+        TYPE_DODEKA_ENPITU = 12,
+        TYPE_KAMEN = 13,
+        TYPE_HIGE_MISSILE = 14,
+        TYPE_HANAKUSO_BAKUDAN = 15
+    };
     virtual ~clEFacePolyEffect();
 
     int timer;
@@ -35,7 +55,7 @@ public:
     unsigned char done;
     float alpha;
     int anim;
-    Vec3c vF0;
+    Vec3c riseOffset; /* moved by RiseStart / RiseStep (TYPE_KAMEN), added to the overlay matrices */
     KartDriver *owner;
 
     clEFacePolyEffect(KartDriver *o) : timer(0), state(0), type(0), sub(0) {
@@ -50,7 +70,7 @@ public:
         pos.x = pos.y = pos.z = 0.0f;
         rot.x = rot.y = rot.z = 0.0f;
         pos2.x = pos2.y = pos2.z = 0.0f;
-        vF0.x = vF0.y = vF0.z = 0.0f;
+        riseOffset.x = riseOffset.y = riseOffset.z = 0.0f;
         PSMTXIdentity(mtx[0]);
         PSMTXIdentity(mtx[1]);
         PSMTXIdentity(mtxC);
@@ -73,7 +93,7 @@ public:
         pos.x = pos.y = pos.z = 0.0f;
         rot.x = rot.y = rot.z = 0.0f;
         pos2.x = pos2.y = pos2.z = 0.0f;
-        vF0.x = vF0.y = vF0.z = 0.0f;
+        riseOffset.x = riseOffset.y = riseOffset.z = 0.0f;
         PSMTXIdentity(mtx[0]);
         PSMTXIdentity(mtx[1]);
         PSMTXIdentity(mtxC);

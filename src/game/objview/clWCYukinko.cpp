@@ -8,8 +8,10 @@
 #include "game/types/Vec3f.h"
 #include "game/types/clNormal3D.h"
 #include "game/types/clMapEffectParts.h"
-void *operator new(size_t);
-void operator delete(void *) throw();
+#include "game/types/operator_new.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 typedef float Mtx[3][4];
 struct HSD_DObj;
 #include "game/types/GXChannel.h"
@@ -27,20 +29,15 @@ struct Obj987Position { Vec3f pos; float yaw; };
 typedef clWCYukinko Owner;
 extern "C" {
 #include "game/clGame.h"
-HSD_JObj *Archive_GetRootJObj(clNormal3D *);
+#include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
+/* SDK and C library prototypes; see the note above */
 void PSMTXScale(Mtx, float, float, float);
 void PSMTXConcat(const Mtx, const Mtx, Mtx);
-void Object_SetColorAlphaOnly(clNormal3D *, float, int);
-void Object_GetJObjPositionVec(clNormal3D *, Vec3f *);
-void clNormal3D_Exec(clNormal3D *);
-void Object_RenderJObjTree(clNormal3D *, int);
 #include "game/Cull_SphereInFrustum.h"
-void DebugPrintf(const char *, ...);
-void Object_DtorWithGXSync(void *, int);
+#include "game/Debug.h"
 #include "game/MemoryManager_Alloc.h"
-void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
-HSD_JObj *ResolveJointByName(clNormal3D *, const char *);
+/* SDK and C library prototypes; see the note above */
 extern void Vec3_Subtract(const Vec3f *, const Vec3f *, Vec3f *);
 extern float PSVECSquareMag(const Vec3f *);
 extern void __assert(char *, int, char *);
@@ -59,8 +56,6 @@ static const Obj987Position sLongPositions[4] = {
 // Shared origin used by the nearest-particle calculation in Update__11clWCYukinkoFv.
 
 extern "C" {
-void Object_SetJObjPositionVec(clNormal3D *, const Vec3f *);
-void Object_SetJObjRotationY(clNormal3D *, float);
 }
 
 clWCYukinko::clWCYukinko() {
@@ -142,16 +137,11 @@ static inline YukinkoParticle *FindFree(Owner *o) {
     }
     return 0;
 }
-static inline unsigned char MatrixDirty(HSD_JObj *j) {
-    unsigned char dirty;
-    if (j == 0) __assert("jobj.h", 0x25D, "jobj");
-    dirty = 0;
-    if (!(j->flags & 0x800000) && (j->flags & 0x40)) dirty = 1;
-    return dirty;
-}
+#include "game/JObjInline.h"
+
 static inline void Spawn(Owner *o, YukinkoParticle *p, HSD_JObj *j) {
     if (j == 0) __assert("jobj.h", 0x47C, "jobj");
-    if (j != 0 && MatrixDirty(j)) HSD_JObjSetupMatrixSub(j);
+    if (j != 0 && HSD_JObjMtxIsDirty(j)) HSD_JObjSetupMatrixSub(j);
     p->pos.x = j->mtx[0][3];
     p->pos.y = j->mtx[1][3];
     p->pos.z = j->mtx[2][3];
@@ -188,18 +178,17 @@ static inline void UpdateParticle(YukinkoParticle *p) {
             }
 }
 void clWCYukinko::Update() {
-    Owner *o = this;
     YukinkoParticle *p;
     int i;
     YukinkoEntry *entry;
     Vec3f eye, pos, diff;
     float nearestDist, distance;
-    if (o->count != 0) {
+    if (count != 0) {
         CObj_GetEyePosition(GetCourseScene3D(), &eye);
         nearestDist = (-1.0f);
         Vec3f nearest = {0.0f, 0.0f, 0.0f};
-        for (i = 0; i < o->count; i++) {
-            entry = &o->items[i];
+        for (i = 0; i < count; i++) {
+            entry = &items[i];
             Object_GetJObjPositionVec(entry->model, &pos);
             Vec3_Subtract(&eye, &pos, &diff);
             distance = PSVECSquareMag(&diff);
@@ -212,16 +201,16 @@ void clWCYukinko::Update() {
                 entry->delay--;
             } else {
                 if (entry->sourceJoint != 0 && distance < 2250000.0f) {
-                    p = FindFree(o);
-                    if (p != 0) Spawn(o, p, entry->sourceJoint);
+                    p = FindFree(this);
+                    if (p != 0) Spawn(this, p, entry->sourceJoint);
                 }
-                entry->delay = (int)(5.0f * NextDelay(o)) + 2;
+                entry->delay = (int)(5.0f * NextDelay(this)) + 2;
             }
         }
         if (!SoundMgr_IsActive(0x2D)) SoundMgr_PlaySE(0x2D);
         SoundMgr_SetPos(0x2D, &nearest);
         for (i = 0; i < 60; i++) {
-            UpdateParticle(&o->particles[i]);
+            UpdateParticle(&particles[i]);
         }
     }
 }
@@ -245,16 +234,15 @@ static inline void DrawParticles(Owner *o, float (*view)[4], int& i) {
 }
 
 void clWCYukinko::Draw() {
-    Owner *o = this;
     int i;
     float (*view)[4];
     YukinkoEntry *items;
     Vec3f pos;
     Vec3f projected;
-    if (o->count != 0) {
+    if (count != 0) {
         view = CObj_GetProjMatrix_Cached(GetCourseScene3D());
-        for (i = 0; i < o->count; i++) {
-            items = o->items;
+        for (i = 0; i < count; i++) {
+            items = this->items;
             Object_GetJObjPositionVec(items[i].model, &pos);
             pos.y += 40.0f;
             if (Cull_SphereVisibleEx(&pos, &projected, 100.0f)) {
@@ -264,6 +252,6 @@ void clWCYukinko::Draw() {
                 Object_RenderJObjTree(items[i].model, 7);
             }
         }
-        DrawParticles(o, view, i);
+        DrawParticles(this, view, i);
     }
 }

@@ -17,12 +17,6 @@
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clNormal3D.h"
 #include "game/types/gx_data.h"
-#ifdef __MWERKS__
-#include "libc/stdint.h"
-#else
-#include <stdint.h>
-#endif
-
 struct HSD_JObj;
 
 #include "game/types/VtxDesc.h"
@@ -31,15 +25,18 @@ struct HSD_JObj;
 #include "game/types/Vec.h"
 
 extern "C" {
-void DebugPrintf(const char *fmt, ...);
+#include "game/Debug.h"
+/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
+ * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
+ * include path), and no shared game header declares these. */
 void *HSD_MemAlloc(unsigned int size);
 void HSD_Free(void *p);
 void *memcpy(void *dst, const void *src, unsigned int n);
 #include "sysdolphin/baselib/jobj.h"
+/* SDK and C library prototypes; see the note above */
 void DCFlushRange(void *p, unsigned int n);
 void GXInvalidateVtxCache(void);
-void Object_RenderJObjTree(clNormal3D *model, int mask);
-HSD_JObj *ResolveJointByName(clNormal3D *model, const char *name);
+#include "game/clNormal3D.h"
 #include "game/clGame.h"
 }
 
@@ -55,86 +52,68 @@ struct MorphNode {
     int count;
 
     void Clear() {
-        obj[0]=0; original[0]=0; copy[0]=0; input[0]=0; output[0]=0; indices[0]=0;
-        obj[1]=0; original[1]=0; copy[1]=0; input[1]=0; output[1]=0; indices[1]=0;
-        count=0;
+        for (int i = 0; i < 2; i++) {
+            obj[i] = 0;
+            original[i] = 0;
+            copy[i] = 0;
+            input[i] = 0;
+            output[i] = 0;
+            indices[i] = 0;
+        }
+        count = 0;
     }
     MorphNode(HSD_JObj *a, HSD_JObj *b) {
-        MorphNode *n=this;
-        MorphNode *cur;
-        HSD_PObj **h;
-        int *sz;
-        int i,j,attr,bytes;
-        n->next=0;
-    n->Clear();
-    {
+        next = 0;
+        Clear();
         int sizes[2] = { -1, -1 };
         HSD_PObj *handles[2] = { 0, 0 };
-        n->obj[0]=HSD_JObjGetDObj(a);
-        n->obj[1]=HSD_JObjGetDObj(b);
-        handles[0]=n->obj[0] ? n->obj[0]->pobj : 0;
-        handles[1]=n->obj[1] ? n->obj[1]->pobj : 0;
+        obj[0] = HSD_JObjGetDObj(a);
+        obj[1] = HSD_JObjGetDObj(b);
+        handles[0] = obj[0] ? obj[0]->pobj : 0;
+        handles[1] = obj[1] ? obj[1]->pobj : 0;
         if (!handles[0] || !handles[1]) goto fail;
-        n->count=DList_CountVertices(handles[0]);
-        if (n->count<=0) goto fail;
-        if (n->count!=DList_CountVertices(handles[1])) goto fail;
-        h=handles;
-        sz=sizes;
-        /* fakematch (permuter): OR has the same scheduling rank as the
-         * two stack addresses. Identical operands encode a register move.
-         * natural: cur=n;
-         * Measured 12-24 (mwtrace SPICK): before register allocation the
-         * block holds the two addresses, the copy and `li i,0`, none
-         * depending on another; the scheduler's opcode rank is 0 for MR,
-         * 2 for ADDI and OR, 4 for LI, so a real copy always goes first
-         * (3 lines) in any statement order, in the for-init too. Indexing
-         * everything (handles[i], sizes[i], n->original[i]) gives the same
-         * instructions with the cursors made by the compiler, but numbered
-         * sizes, node, handles (20 lines); walking h and sz and indexing
-         * only the node gives the target's registers and again the copy
-         * first (5 lines, with the cursor's step placed last). The loop as
-         * an inline member taking the two arrays is 19 instructions longer. */
-        cur=(MorphNode *)((uintptr_t)n | (uintptr_t)(void *)n);
-        for (i=0;i<2;i++,h++,cur=(MorphNode *)((char *)cur+4),sz++) {
-            cur->original[0]=(*h)->verts;
-            for (j=0;(attr=cur->original[0][j].attr)!=255;j++) {
-                VtxDesc *d=&cur->original[0][j];
-                if (attr==9) {
-                    if (d->count!=1) goto fail;
-                    if (d->format!=4) goto fail;
-                    *sz=j;
-                    cur->input[0]=(Vec *)cur->original[0][j].array;
+        count = DList_CountVertices(handles[0]);
+        if (count <= 0) goto fail;
+        if (count != DList_CountVertices(handles[1])) goto fail;
+        for (int i = 0; i < 2; i++) {
+            int j, attr, bytes;
+            original[i] = handles[i]->verts;
+            for (j = 0; (attr = original[i][j].attr) != 255; j++) {
+                VtxDesc *d = &original[i][j];
+                if (attr == 9) {
+                    if (d->count != 1) goto fail;
+                    if (d->format != 4) goto fail;
+                    sizes[i] = j;
+                    input[i] = (Vec *)original[i][j].array;
                 }
             }
-            if (j<=0 || *sz<0) goto fail;
-            bytes=(j+1)*24;
-            cur->copy[0]=(VtxDesc *)HSD_MemAlloc(bytes);
-            if (!cur->copy[0]) goto fail;
-            memcpy(cur->copy[0],cur->original[0],bytes);
-            cur->indices[0]=(unsigned short *)HSD_MemAlloc(n->count*2);
-            if (!cur->indices[0]) goto fail;
-            if (!DList_GetIndices(*h,9,cur->indices[0],n->count)) goto fail;
-            cur->output[0]=(Vec *)HSD_MemAlloc(n->count*12);
-            if (!cur->output[0]) goto fail;
-            if (!DList_GetIndices(*h,9,cur->indices[0],n->count)) goto fail;
+            if (j <= 0 || sizes[i] < 0) goto fail;
+            bytes = (j + 1) * sizeof(VtxDesc);
+            copy[i] = (VtxDesc *)HSD_MemAlloc(bytes);
+            if (!copy[i]) goto fail;
+            memcpy(copy[i], original[i], bytes);
+            indices[i] = (unsigned short *)HSD_MemAlloc(count * sizeof(unsigned short));
+            if (!indices[i]) goto fail;
+            if (!DList_GetIndices(handles[i], 9, indices[i], count)) goto fail;
+            output[i] = (Vec *)HSD_MemAlloc(count * sizeof(Vec));
+            if (!output[i]) goto fail;
+            if (!DList_GetIndices(handles[i], 9, indices[i], count)) goto fail;
         }
-        if (!DList_SetSequentialIndices(handles[0],9)) goto fail;
-        if (!DList_SetSequentialIndices(handles[1],9)) goto fail;
-        handles[0]->verts=n->copy[0];
-        n->copy[0][sizes[0]].array=(float *)n->output[0];
-        handles[1]->verts=n->copy[1];
-        n->copy[1][sizes[1]].array=(float *)n->output[1];
+        if (!DList_SetSequentialIndices(handles[0], 9)) goto fail;
+        if (!DList_SetSequentialIndices(handles[1], 9)) goto fail;
+        for (int i = 0; i < 2; i++) {
+            handles[i]->verts = copy[i];
+            copy[i][sizes[i]].array = (float *)output[i];
+        }
         return;
     fail:
-        for (i=0;i<2;i++) {
-            if (n->copy[i]) HSD_Free(n->copy[i]);
-            if (n->indices[i]) HSD_Free(n->indices[i]);
-            if (n->output[i]) HSD_Free(n->output[i]);
+        for (int i = 0; i < 2; i++) {
+            if (copy[i]) HSD_Free(copy[i]);
+            if (indices[i]) HSD_Free(indices[i]);
+            if (output[i]) HSD_Free(output[i]);
         }
-        n->Clear();
-        return;
+        Clear();
     }
-}
     ~MorphNode() {
         int i;
         for (i = 0; i < 2; i++) {

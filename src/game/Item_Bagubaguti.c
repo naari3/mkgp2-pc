@@ -1,4 +1,6 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemLaunchInline.h"
 #include "game/Item.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemTimer.h"
@@ -10,10 +12,15 @@
 #include "game/MathLib.h"
 
 #include "game/ItemHitRegistry.h"
-extern double sin(double);
-extern double cos(double);
+#include "game/types/math_fns.h"
 #include "game/ItemAlias.h"
 #include "game/SoundMgr_SE.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
+#include "game/ItemPlaceSprite.h"
 
 static void Item_Bagubaguti_Fade(ItemObject *self)
 {
@@ -24,9 +31,7 @@ static void Item_Bagubaguti_Fade(ItemObject *self)
     }
     self->sprite.alpha = self->sprite.alpha - 0.1f;
     if (self->sprite.alpha < 0.0f) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -41,7 +46,7 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
     int collision;
 
     switch (self->subStep) {
-    case 0:
+    case ITEM_STEP_SETUP:
         ItemTracker_AcquireLock(self);
         ItemTracker_SetTrackPhase(self, 1);
         self->sprite.castShadow = 1;
@@ -52,7 +57,7 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
         sub->seCh = -1;
         self->subStep++;
         ItemHitRegistry_AddEntry(self);
-    case 1:
+    case ITEM_STEP_RUN:
         if (sub->timers[2] == 0) {
             sub->u14.angle = 0.0f;
             sub->u18.angle = 0.0f;
@@ -93,14 +98,14 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
     }
     collision = ItemCollision_Check(self);
     switch (collision) {
-    case 1:
+    case ITEMCOLL_HIT:
         RaceVoice_OnItemHitKart(sub->driver, ItemTracker_GetTargetKart(self),
                     (short)ItemAlias_HitRemapLookup(self->kind), 0);
-    case 2:
-        if (collision == 2) {
+    case ITEMCOLL_BLOCKED:
+        if (collision == ITEMCOLL_BLOCKED) {
             RaceVoice_OnItemBlocked(sub->driver, ItemTracker_GetTargetKart(self));
         }
-        if (collision == 1) {
+        if (collision == ITEMCOLL_HIT) {
             KartDriver_CancelItem(ItemTracker_GetTargetKart(self));
             ItemHit_Dispatch(self, 0, 0, 0);
         }
@@ -108,13 +113,13 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
         sub->timers[1] = 5;
         sub->timers[1] = 30;
         break;
-    case 3:
-        RaceVoice_OnItemResult3(sub->driver, ItemTracker_GetTargetKart(self));
+    case ITEMCOLL_DEFLECTED:
+        RaceVoice_OnItemDeflected(sub->driver, ItemTracker_GetTargetKart(self));
         sub->u14.angle = BuildOrientationFromYaw(3.141592f + sub->u14.angle);
         ItemTracker_SetTrackPhase(self, 0);
         sub->timers[1] = 5;
         break;
-    case 5:
+    case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
@@ -134,10 +139,8 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
             SoundMgr_StopSE_OrSpecial(0xD2, sub->seCh);
             sub->seCh = -1;
         }
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_HitOff(self);
+        Item_Dispose(self);
     }
 }
 
@@ -146,80 +149,56 @@ extern void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub);
 void Item_Tick_Bagubaguti(ItemObject *self)
 {
     ItemWorkCommon *sub = (ItemWorkCommon *)self->work;
-    Vec pos;
-    Vec rot;
 
     switch (self->state) {
     case ITEM_STATE_SPAWN:
         sub->active = 1;
         SpriteSlot_InitNonLoop(&self->sprite, 0x87);
-        self->hitPriority = 0;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 0);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             switch (self->subStep) {
-            case 0:
+            case ITEM_STEP_SETUP:
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
                 SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-                self->sprite.animated = 1;
-                self->sprite.alpha = 0.0f;
+                Item_BeginFadeIn(self);
                 self->subStep++;
-            case 1:
+            case ITEM_STEP_RUN:
                 GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.0943947f, 1.0f, self, 1);
-                if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-                    self->sprite.animated = 0;
-                } else {
-                    self->sprite.animated = 1;
-                }
+                Item_HideDuringCoinJump(self, sub->driver);
                 switch (sub->launch) {
                 case 1:
-                    self->sprite.animated = 1;
-                    sub->launch = 0;
-                    SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                    Item_InitLaunchFromKart(1.0f, 0.0f, self, 0);
-                    self->step++;
-                    self->subStep = 0;
+                    Item_Throw(self, &sub->launch, 1.0f, 0.0f, 0);
                     break;
                 case 2:
-                    sub->launch = 0;
-                    self->sprite.animated = 0;
-                    self->state = ITEM_STATE_DONE;
-                    self->step = 0;
+                    Item_Discard(self, &sub->launch);
                     break;
                 }
                 break;
             }
             break;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_Bagubaguti_Dropped(self, sub);
             break;
         }
         break;
     case ITEM_STATE_REACT:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             self->step++;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_Bagubaguti_Fade(self);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    Item_Move(self);
+    Item_PlaceSprite(self);
+    ItemObject_TickTimers(sub->timers);
 }
 

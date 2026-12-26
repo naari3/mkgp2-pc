@@ -1,4 +1,9 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemOrbitInline.h"
+#include "game/ItemSpriteAnim.h"
+#include "game/ItemMotionInline.h"
+#include "game/DrawEffectFreeInline.h"
 #include "game/JointByName.h"
 #include "game/Item.h"
 #include "game/MathLib.h"
@@ -14,15 +19,17 @@
 #include "game/ItemObjectManager.h"
 #include "game/clGame.h"
 
-extern void VfxLaughInner_Tick(struct DrawEffect *);
+extern void VfxLaughInner_Tick(struct DrawEffect *); /* VfxLaugh.c has no header */
 struct SpriteSlot;
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *slot, int frame, float scale);
-extern void SpriteSlot_SetScale(struct SpriteSlot *slot, float scale);
-static inline void Mtx44_TransformVec3_ByValue(void *out, float m[4][4], Vec v) { Mtx44_TransformVec3((Vec *)out, m, &v); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
+#include "game/byvalue/Mtx44_TransformVec3.h"
 #include "game/SoundMgr_SE.h"
-extern double sin(double);
-extern double cos(double);
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/types/math_fns.h"
 
 /* .rodata 0x803311D0..0x80331692, after the shared speed table. The tail is
  * the data of the item units that follow (Item_FireBall.c to
@@ -51,14 +58,7 @@ WaraiBukuroScaleKeys g_waraiBukuroScaleKeys[2] = {
     { { 680.0f, 693.0f, 702.0f, 713.0f, 726.0f, 734.0f, 750.0f, 761.0f, 770.0f }, { 1.2f, 0.8f, 1.2f, 0.84f, 1.2f, 0.83f, 1.2f, 0.84f, 1.2f } }
 };
 
-static inline unsigned char Bus_TestFlag(ItemEffectBus *bus, ItemEffectMask mask)
-{
-    if ((bus->mask & mask) == 0) {
-        return 0;
-    } else {
-        return 1;
-    }
-}
+#include "game/ItemEffectBusInline.h"
 
 static inline float LerpF(float a, float b, float t)
 {
@@ -73,21 +73,17 @@ static void Item_WaraiBukuro_OrbitBack(ItemObject *self, StickyItemWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
+        Item_StopNoShadow(self);
         Vec3_Subtract_DestFirst(&w->offset, &self->position, &self->hitBy->position);
         w->timers[0] = 30;
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+        Item_StartSpriteAnim(self, 0);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 1.0f);
     if (Item_OrbitAnchorKart(self, &w->offset, w->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -95,20 +91,14 @@ static void Item_WaraiBukuro_TetherToKart(ItemObject *self, StickyItemWork *w)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        w->u14.tether = 0.0f;
-        w->u18.tetherScale = self->scale;
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+        Item_BeginReturnToOwner(self, &w->u14.tether, &w->u18.tetherScale);
+        Item_StartSpriteAnim(self, 0);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     if (Item_AdvanceTetherToJoint13(w->u18.tetherScale, 0.087266445f, 0.087266445f, self, &w->u14.tether)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -133,7 +123,7 @@ void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w)
     Mtx44_GetTranslation_ColMajor(&root, m);
     boost = 0;
     bus = w->target->itemBus;
-    if (Bus_TestFlag(bus, 0x10000)) {
+    if (ItemEffectBus_HasFlag(bus, 0x10000)) {
         boost = 1;
     }
     flags = bus->mask;
@@ -145,18 +135,15 @@ void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w)
         mode = 2;
     }
     switch (self->step) {
-    case 0:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
+    case ITEM_STEP_SETUP:
+        Item_StopNoShadow(self);
         w->fx = (void *)DrawEffect_SpawnDirect(VfxLaughInner_Tick);
         w->timers[1] = 10;
-        self->step++;
-        self->subStep = 0;
-    case 1:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 4, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+        case ITEM_STEP_SETUP:
+            Item_StartSpriteAnim(self, 4);
             GetSpawnPosition(&self->rotation, 0.0f, 0.0f, 0.0f);
             Mtx44_Inverse_GaussJordan(inv, m);
             Mtx44_TransformVec3(&w->offset, inv, self->position);
@@ -174,7 +161,7 @@ void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w)
                 w->timers[0] = 480;
             }
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             t = w->t;
             w->offset.y = w->offset.y * (1.0f - t) + home.y * t;
             m0 = Vec3_HorizontalMagnitude(&w->offset);
@@ -213,10 +200,8 @@ void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w)
             self->sprite.alpha -= 0.05f;
             if (self->sprite.alpha < 0.0f) {
                 self->sprite.animated = 0;
-                DrawEffect_Free(w->fx);
-                w->fx = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                DrawEffect_FreeAndClear(&w->fx);
+                Item_SetState(self, ITEM_STATE_DONE);
                 return;
             }
         }
@@ -230,7 +215,7 @@ void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w)
             if (0.785398f < w->u18.amplitude) {
                 w->u18.amplitude = BuildOrientationFromYaw(w->u18.amplitude - 0.017453289f);
             }
-            if (self->sprite.state == 2) {
+            if (self->sprite.state == SPRITE_ANIM_WRAP) {
                 SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 4, 0.0f);
             }
             break;
@@ -238,7 +223,7 @@ void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w)
             if (w->u18.amplitude < 1.3089967f) {
                 w->u18.amplitude = BuildOrientationFromYaw(0.034906577f + w->u18.amplitude);
             }
-            if (self->sprite.state == 2) {
+            if (self->sprite.state == SPRITE_ANIM_WRAP) {
                 SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 4, 0.0f);
             }
             break;
@@ -262,8 +247,7 @@ void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w)
         self->rotation.y = Vec3_HorizontalYawTo(&self->position, &fw);
         if (boost && w->timers[1] == 0) {
             Vec3_Subtract_DestFirst(&w->offset, &self->position, &root);
-            self->step++;
-            self->subStep = 0;
+            Item_NextStep(self);
             return;
         }
         break;
@@ -283,10 +267,8 @@ void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w)
             self->sprite.alpha -= 0.05f;
             if (self->sprite.alpha < 0.0f) {
                 self->sprite.animated = 0;
-                DrawEffect_Free(w->fx);
-                w->fx = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                DrawEffect_FreeAndClear(&w->fx);
+                Item_SetState(self, ITEM_STATE_DONE);
                 return;
             }
         }
@@ -309,8 +291,7 @@ void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w)
  * ground. It fades out after 10 frames (immediately for kind 5) and spins
  * by kind. */
 
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
 
 void Item_WaraiBukuro_SettleOnGround(ItemObject *self, StickyItemWork *w)
 {
@@ -330,10 +311,9 @@ void Item_WaraiBukuro_SettleOnGround(ItemObject *self, StickyItemWork *w)
             Mtx44_GetTranslation_RowMajor(&kartPos, KartDriver_GetKartRootMtx(w->target));
             Vec3_Subtract_DestFirst(&w->offset, &self->position, &kartPos);
             Vec3_Copy(&w->vel, &self->velocity);
-            GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+            Item_Stop(self);
         }
-        SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-        SpriteSlot_SetScale(&self->sprite, 1.0f);
+        Item_StartSpriteAnim(self, 0);
         self->step++;
     case ITEM_STEP_RUN:
         break;
@@ -342,9 +322,7 @@ void Item_WaraiBukuro_SettleOnGround(ItemObject *self, StickyItemWork *w)
     if (w->timers[0] == 0) {
         self->sprite.alpha -= 0.05f;
         if (self->sprite.alpha < 0.0f) {
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             return;
         }
     }
@@ -380,12 +358,12 @@ void Item_WaraiBukuro_SettleOnGround(ItemObject *self, StickyItemWork *w)
     }
 }
 
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, int enabled);
 #include "game/ItemAlias.h"
-static inline void Item_ComputeYawRelativeApproach_ByValue(void *vel, void *target, Vec pos, Vec v) { Item_ComputeYawRelativeApproach(vel, target, &pos, &v); }
-#define Item_ComputeYawRelativeApproach Item_ComputeYawRelativeApproach_ByValue
-static inline void Item_BounceOffWall_ByValue(float k1, float k2, ItemObject *self, Vec n, int se, int flag) { Item_BounceOffWall(k1, k2, self, &n, se, flag); }
-#define Item_BounceOffWall Item_BounceOffWall_ByValue
+#include "game/byvalue/Item_ComputeYawRelativeApproach.h"
+#include "game/byvalue/Item_BounceOffWall.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
 
 
 void Item_WaraiBukuro_HeldThrown(ItemObject *self, StickyItemWork *w)
@@ -393,39 +371,24 @@ void Item_WaraiBukuro_HeldThrown(ItemObject *self, StickyItemWork *w)
     Vec n;
 
     switch (self->step) {
-    case 0:
-        self->step++;
-        self->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(self);
+    case ITEM_STEP_RUN:
         switch (self->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
-            self->sprite.animated = 1;
-            self->sprite.alpha = 0.0f;
+            Item_StartSpriteAnim(self, 0);
+            Item_BeginFadeIn(self);
             self->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.8797927f, 0.56f, self, 1);
-            if (FinalLapCoinJump_CheckActiveForObject(w->driver)) {
-                self->sprite.animated = 0;
-            } else {
-                self->sprite.animated = 1;
-            }
+            Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
-                self->sprite.animated = 1;
-                w->launch = 0;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_InitLaunchFromKart(5.0f, 0.0f, self, &w->offset);
-                self->step++;
-                self->subStep = 0;
+                Item_Throw(self, &w->launch, 5.0f, 0.0f, &w->offset);
                 break;
             case 2:
-                w->launch = 0;
-                self->sprite.animated = 0;
-                self->state = ITEM_STATE_DONE;
-                self->step = 0;
+                Item_Discard(self, &w->launch);
                 break;
             default:
                 Mtx44_GetTranslation_RowMajor(&w->offset, KartDriver_GetJointByIdx(w->driver, 0xC));
@@ -437,16 +400,12 @@ void Item_WaraiBukuro_HeldThrown(ItemObject *self, StickyItemWork *w)
     case 2:
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
-            ItemTracker_AcquireLock(self);
-            ItemTracker_SetTrackPhase(self, 1);
-            self->hitState = 1;
-            self->sprite.castShadow = 1;
+            Item_HitOnWithShadow(self);
             ItemObject_GetGroundTypeAt(self->position, &w->u14.groundY, 0);
             w->u14.groundY = self->position.y - w->u14.groundY;
             w->timers[0] = 300;
             w->timers[1] = 0;
-            SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 1, 0.0f);
-            SpriteSlot_SetScale(&self->sprite, 1.0f);
+            Item_StartSpriteAnim(self, 1);
             self->subStep++;
         case ITEM_STEP_RUN:
             break;
@@ -457,125 +416,82 @@ void Item_WaraiBukuro_HeldThrown(ItemObject *self, StickyItemWork *w)
         Item_HomingScanAndSteer(self, &self->rotation.y, 0);
         Item_DecayVelocityScalar(self, 1.0f);
         switch (ItemCollision_Check(self)) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self),
                         ItemAlias_HitRemapLookup(self->kind), 0);
             ItemHit_Dispatch(self, 0, &self->position, 0);
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 0;
+            Item_HitOffKeepTarget(self, &w->target);
+            Item_React(self, ITEM_REACT_HIT_KART);
             return;
-        case 2:
+        case ITEMCOLL_BLOCKED:
             RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->velocity.y = 2.0f;
-            self->velocity.x *= 0.2f;
-            self->velocity.z *= 0.2f;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 1;
+            Item_HitOffKeepTarget(self, &w->target);
+            Item_PopUp(self, 0.2f);
+            Item_React(self, ITEM_REACT_BLOCKED);
             return;
-        case 3:
-            RaceVoice_OnItemResult3(w->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
             w->approach = 0;
             Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
                                             self->position, self->velocity);
-            self->rotation.y = Vec3_ToYaw(&self->velocity);
-            ItemTracker_SetTrackPhase(self, 0);
-            w->timers[1] = 5;
+            Item_FlyFreeFor(self, &w->timers[1], 5);
             break;
-        case 4:
-            RaceVoice_OnItemResult4(w->driver, ItemTracker_GetTargetKart(self));
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 3;
+        case ITEMCOLL_HELD:
+            Item_ReportHitKeepTarget(self, &w->driver, &w->target);
+            Item_React(self, ITEM_REACT_TETHER);
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
         if (w->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((signed char)self->hitSource == 1) {
-                Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
-                self->velocity.y = 2.0f;
-                self->velocity.x *= 0.2f;
-                self->velocity.z *= 0.2f;
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_KnockUp(self, 0.2f);
                 SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
-                SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-                SpriteSlot_SetScale(&self->sprite, 1.0f);
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+                Item_StartSpriteAnim(self, 0);
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 6;
+            Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
         if (Item_CheckWallCollision(self, &n, 0)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+            Item_HitOff(self);
             Item_BounceOffWall(0.2f, 2.0f, self, n, 0xCB, 2);
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 7;
+            Item_React(self, ITEM_REACT_WALL);
             return;
         }
         if (!Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &w->u14.groundY)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 9;
+            Item_HitOffAndReact(self, ITEM_REACT_FELL);
             return;
         }
         if (w->timers[0] == 0) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 5;
+            Item_HitOffAndReact(self, ITEM_REACT_TIMEOUT);
         }
         break;
     }
 }
 
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
 extern void Item_WaraiBukuro_HeldThrown(ItemObject *self, StickyItemWork *w);
 extern void Item_WaraiBukuro_ClingToKart(ItemObject *self, StickyItemWork *w);
 extern void Item_WaraiBukuro_SettleOnGround(ItemObject *self, StickyItemWork *w);
-#ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *slot, Vec pos, Vec rot, float scale);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
 
-extern void SpriteSlot_SetJointScaleByName(struct SpriteSlot *slot, const unsigned char *name, float x, float y, float z);
-extern void SpriteSlot_TickAnim(struct SpriteSlot *slot);
 #ifdef __MWERKS__
 struct DrawEffect;
-extern void VfxLaugh_Tick(struct DrawEffect *e, Vec pos, unsigned char visible, float scale, float alpha);
+extern void VfxLaugh_Tick(struct DrawEffect *self, Vec pos, unsigned char visible, float scale, float alpha); /* VfxLaugh.c has no header */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void VfxLaugh_Tick(struct DrawEffect *, Vec *, unsigned char, float, float);
-static inline void VfxLaugh_Tick_ByValue(struct DrawEffect *e, Vec pos, unsigned char visible, float scale, float alpha) { VfxLaugh_Tick(e, &pos, visible, scale, alpha); }
+static inline void VfxLaugh_Tick_ByValue(struct DrawEffect *self, Vec pos, unsigned char visible, float scale, float alpha) { VfxLaugh_Tick(self, &pos, visible, scale, alpha); }
 #define VfxLaugh_Tick VfxLaugh_Tick_ByValue
 #endif
 
@@ -596,47 +512,43 @@ void Item_Tick_WaraiBukuro(ItemObject *self)
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&self->sprite, 0x5D);
         self->sprite.flags = 4;
-        self->hitPriority = 2;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 2);
     case ITEM_STATE_ACTIVE:
         Item_WaraiBukuro_HeldThrown(self, w);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             Item_WaraiBukuro_ClingToKart(self, w);
             break;
-        case 1:
+        case ITEM_REACT_BLOCKED:
             Item_WaraiBukuro_SettleOnGround(self, w);
             break;
-        case 3:
+        case ITEM_REACT_TETHER:
             Item_WaraiBukuro_TetherToKart(self, w);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             Item_WaraiBukuro_SettleOnGround(self, w);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_WaraiBukuro_OrbitBack(self, w);
             break;
-        case 7:
+        case ITEM_REACT_WALL:
             Item_WaraiBukuro_SettleOnGround(self, w);
             break;
-        case 9:
+        case ITEM_REACT_FELL:
             Item_WaraiBukuro_SettleOnGround(self, w);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             Item_WaraiBukuro_SettleOnGround(self, w);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     SpriteSlot_SetTransform(&self->sprite, self->position, self->rotation, self->scale);
     scale = sScaleInit;
     if (self->sprite.anim == 1) {
@@ -655,7 +567,7 @@ void Item_Tick_WaraiBukuro(ItemObject *self)
             }
         }
     }
-    SpriteSlot_SetJointScaleByName(&self->sprite, (const unsigned char *)sChain6Joint, scale.x, scale.y, scale.z);
+    SpriteSlot_SetJointScaleByName(&self->sprite, sChain6Joint, scale.x, scale.y, scale.z);
     SpriteSlot_TickAnim(&self->sprite);
     if (w->fx != 0) {
         JointByName_GetWorldPosition(&jp, &self->sprite, sEffectJoint);

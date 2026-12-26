@@ -6,6 +6,7 @@
  * every page (phase 0 enters, 1 handles input, 2 draws), and each page keeps
  * its own state in the fields after 0x20. */
 
+#include "game/types/BackupData.h"
 #include "game/types/OSCalendarTime.h"
 #include "game/types/PlayerData.h"
 
@@ -26,6 +27,51 @@ typedef struct MenuItem {
     int y;
     const char *text;
 } MenuItem;
+
+/* The phase UI_PageDispatcher passes to a page. */
+enum TestPhase {
+    TESTPHASE_ENTER = 0,
+    TESTPHASE_INPUT = 1,
+    TESTPHASE_DRAW = 2
+};
+
+/* TestPage::next: the pages, named after their titles (GAME TEST MENU
+ * lists 1-10, I/O TEST 11-14, CARD TEST 15-25, BOOKKEEPING 2/7-7/7 26-31). */
+enum TestPageId {
+    TESTPAGE_TOP = 0,
+    TESTPAGE_GAME_OPTIONS = 1,
+    TESTPAGE_IO_TEST = 2,
+    TESTPAGE_MONITOR_TEST = 3,
+    TESTPAGE_SOUND_SETTING = 4,
+    TESTPAGE_CARD_TEST = 5,
+    TESTPAGE_CARD_COST = 6,
+    TESTPAGE_CLOSE_SETTING = 7,
+    TESTPAGE_BOOKKEEPING = 8,
+    TESTPAGE_DATA_CLEAR = 9,
+    TESTPAGE_OTHERS = 10,
+    TESTPAGE_IF_INIT = 11,
+    TESTPAGE_SWITCH_TEST = 12,
+    TESTPAGE_LAMP_TEST = 13,
+    TESTPAGE_CAMERA_TEST = 14,
+    TESTPAGE_CARDRW_CLEANING = 15,
+    TESTPAGE_CARDRW_READ_WRITE = 16,
+    TESTPAGE_CARDRW_DISPENSE = 17,
+    TESTPAGE_CARDRW_PRINT = 18,
+    TESTPAGE_CARD_DATA_CHECK = 19,
+    TESTPAGE_CARD_DATA_TRANSFER = 20,
+    TESTPAGE_CARDRW_DATA_REPAIR = 21,
+    TESTPAGE_CARDRW_REPRINT = 22,
+    TESTPAGE_CARDRW_HARDWARE_INIT = 23,
+    TESTPAGE_CARDRW_RENEW = 24,
+    TESTPAGE_CARD_CREATE = 25,
+    TESTPAGE_BOOK_CARD = 26,
+    TESTPAGE_BOOK_GRANDPRIX = 27,
+    TESTPAGE_BOOK_VERSUS = 28,
+    TESTPAGE_BOOK_TIMEATTACK = 29,
+    TESTPAGE_BOOK_STAFF_GHOST = 30,
+    TESTPAGE_BOOK_CHARACTER = 31,
+    TESTPAGE_NONE = 32             /* handled, draws nothing */
+};
 
 typedef struct TestPage {
     void *vtbl; /* 0x00 */
@@ -55,16 +101,10 @@ typedef struct TestPage {
     unsigned char failed; /* 0x5B */
     unsigned char ready; /* 0x5C */
     unsigned char pad5D[0x3];
-    /* 0x60..0x270: BackupData 0x64..0x274 (the captured player record and
-     * the printer counters) as CardDataCheck_UI and CardRW_ReadWriteTest_Page
-     * keep it while their card sequence runs; written back when it ends. */
-    unsigned char keptCaptured; /* 0x60 */
-    unsigned char pad61[0x3];
-    OSCalendarTime keptSavedAt; /* 0x64 */
-    PlayerData keptPlayer; /* 0x8C */
-    int keptPrintCount; /* 0x268 */
-    unsigned char keptReceiptTest; /* 0x26C */
-    unsigned char pad26D[0x3];
+    /* The card part of the backup record as CardDataCheck_UI and
+     * CardRW_ReadWriteTest_Page keep it while their card sequence runs;
+     * written back when it ends. */
+    CardBackup keptCard; /* 0x60 */
     struct DisplayContext *text; /* 0x270 */
     struct BackupData *data; /* 0x274: &g_backupData (clTestMode's constructor) */
     class clAdjustment *lampTester; /* 0x278 */

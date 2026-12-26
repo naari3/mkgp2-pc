@@ -7,6 +7,7 @@ struct TextManager;
 #define RESULTSCENE_INLINE_SPRITE_HOLDER
 #include "game/resultscene_shared.h"
 #include "game/resultscene_gettitle_panel.h"
+#include "game/resultscene/resultscene_nm1.h"
 #include "game/types/SpriteAnimSample.h"
 #include "game/SpriteAnimHandle_private.h"
 #include "src/game/resultscene/resultscene_gettitle_rodata.inc"
@@ -18,7 +19,7 @@ int has_title_changed(void) {
     int a;
     int c;
     int b;
-    clRankLog *t = TitleTracker_Get();
+    clRankLog *t = RankLog_Get();
     if (!t || !get_title_result(t, &a, &b, &c)) return 0;
     if (a == 0) return 0;
     if (a == g_playerData.title && b == g_playerData.titleParam && c == g_playerData.titleName) return 0;
@@ -41,7 +42,7 @@ clCSSceneGetTitle::~clCSSceneGetTitle() {
 void clCSSceneGetTitle::Update() {
         if (!started) started = 1;
         sub->Update();
-        if (sub->state == 99) done = 1;
+        if (sub->state == clCSPartsGetTitle::STATE_DONE) done = 1;
     }
 
 void clCSSceneGetTitle::Draw() {
@@ -51,9 +52,9 @@ void clCSSceneGetTitle::Draw() {
         }
     }
 
-clCSPartsGetTitle::clCSPartsGetTitle(int a, int b) : clCTaskInterface(b) {
-    mode = a;
-    state = 0;
+clCSPartsGetTitle::clCSPartsGetTitle(int mode, int id) : clCTaskInterface(id) {
+    this->mode = mode;
+    state = STATE_OPEN;
     timer = 0.0f;
     flag = Card_IsCardInReader();
     timer2 = 0.0f;
@@ -68,7 +69,7 @@ clCSPartsGetTitle::clCSPartsGetTitle(int a, int b) : clCTaskInterface(b) {
     alpha = 0.0f;
     detail = 0;
     if (!g_playerData.title) hasTitle = 0;
-    clRankLog *tracker = TitleTracker_Get();
+    clRankLog *tracker = RankLog_Get();
     if (tracker) get_title_result(tracker, &title, &rank, &character);
     InitRumbleController(1);
     PreloadResource(0x1ad9);
@@ -81,26 +82,26 @@ clCSPartsGetTitle::clCSPartsGetTitle(int a, int b) : clCTaskInterface(b) {
     SpriteGroup_CreateOrInit(&anims[2], g_titleResultGroup2Id, 0, (-26.0f), 45.0f);
     anims[2]->SetAnimParamCached(0x1ad4, 0x1ad9);
     anims[1]->sprite->alpha = 0.0f;
-    SpriteAnim_SetFlag(anims[1]->sprite, 1);
+    anims[1]->sprite->SetFlag(1);
     texts[0] = new TextManager;
     int charId = g_characterId;
-    TexMgr_SetTexture(texts[0], get_title_name(TitleTracker_Get(), title, rank, charId, character));
+    texts[0]->SetTexture(get_title_name(RankLog_Get(), title, rank, charId, character));
     texts[0]->color = 0xFFFFFF00;
     texts[0]->font = 1;
-    TexMgr_SetAlign(texts[0], 1);
+    texts[0]->SetAlign(1);
     if (isJapanese() == 1) {
-        TexMgr_SetScale(texts[0], 0.9f, 0.9f);
+        texts[0]->SetScale(0.9f, 0.9f);
         texts[0]->advance = (-2.0f);
     }
-    TexMgr_ApplyAlign(texts[0]);
+    texts[0]->ApplyAlign();
     texts[1] = new TextManager;
-    TexMgr_SetTexture(texts[1], get_title_name_global(TitleTracker_Get()));
+    texts[1]->SetTexture(get_title_name_global(RankLog_Get()));
     texts[1]->color = 0xFFFFFF00;
-    TexMgr_SetAlign(texts[1], 1);
+    texts[1]->SetAlign(1);
     texts[1]->advance = (-1.0f);
-    if (!isJapanese()) TexMgr_SetPos(texts[1], 355.0f, 191.0f);
-    else TexMgr_SetPos(texts[1], 370.0f, 191.0f);
-    TexMgr_ApplyAlign(texts[1]);
+    if (!isJapanese()) texts[1]->SetPos(355.0f, 191.0f);
+    else texts[1]->SetPos(370.0f, 191.0f);
+    texts[1]->ApplyAlign();
     PreloadResource(0x152c);
     ResCtrl r;
     r.resId = 0x152c;
@@ -138,145 +139,144 @@ clCSPartsGetTitle::~clCSPartsGetTitle() {
     ReleaseResource(0x1ad9);
     ReleaseResource(0x1ada);
     ReleaseResource(0x152c);
-    clTimerDisp_SetTime(ItemMsg_Get(), -1.0f);
+    TimerDisp_GetOrCreate()->SetTime(-1.0f);
 }
 
 void clCSPartsGetTitle::Update() {
-    clCSPartsGetTitle *s = this;
-    InputState *in = PopupInput_Get();
+    InputState *in = MenuInput_Get();
     bool pressed = RSInput_Pressed(in);
     int i;
     if (pressed == 1) SetRumbleMode(0, 1, 1);
-    switch (s->state) {
-    case 0:
-        if (0.0f == s->timer) s->prompt->SetFrontHandleActive(1);
+    switch (state) {
+    case STATE_OPEN:
+        if (0.0f == timer) prompt->SetFrontHandleActive(1);
         {
-            float a = s->timer / 15.0f;
-            s->anims[1]->sprite->alpha = a;
-            s->texts[0]->color = (0xFFFFFF00 | (unsigned char)((int)(255.0f * a)));
+            float a = timer / 15.0f;
+            anims[1]->sprite->alpha = a;
+            texts[0]->color = (0xFFFFFF00 | (unsigned char)((int)(255.0f * a)));
         }
-        if (s->timer >= 15.0f) {
-            s->anims[2]->Reload(0x1dd);
-            s->anims[2]->SetAnimParamCached(0x1ad4, 0x1ad9);
-            s->anims[0]->Reload(0x1c1);
-            s->anims[1]->sprite->alpha = 1.0f;
-            s->texts[0]->color = 0xFFFFFFFF;
-            s->state = 1;
-            s->timer = 0.0f;
+        if (timer >= 15.0f) {
+            anims[2]->Reload(0x1dd);
+            anims[2]->SetAnimParamCached(0x1ad4, 0x1ad9);
+            anims[0]->Reload(0x1c1);
+            anims[1]->sprite->alpha = 1.0f;
+            texts[0]->color = 0xFFFFFFFF;
+            state = STATE_RUMBLE;
+            timer = 0.0f;
         }
         break;
-    case 1:
+    case STATE_RUMBLE:
         SetRumbleOutput(0, 1);
-        s->state = 2;
-        s->timer = 0.0f;
+        state = STATE_SHOWN;
+        timer = 0.0f;
         break;
-    case 2:
-        if (s->timer >= 300.0f || pressed) {
-            RSSub_DeletePrompt(s);
-            if (s->hasTitle) {
-                s->state = 5;
-                SpriteHandle_SetCornerAlpha(s->sprite, 0);
-                SpriteHandle_SetActiveFlag(s->sprite, 1);
-                s->anims[2]->Reload(0xc7);
-                s->anims[2]->SetAnimParamCached(0x1ad4, 0x1ad9);
-                s->prompt = new SpritePairOwner(0x74, 0x4a, 0x1874, 0x1875, 5);
-                s->prompt->SetFrontPos(346.0f, 454.0f);
-                s->prompt->SetFrontHandlePos(400.0f, 450.0f);
-                s->prompt->SetBackPos(193.0f, 450.0f);
-                s->prompt->SetBackHandlePos(244.0f, 450.0f);
+    case STATE_SHOWN:
+        if (timer >= 300.0f || pressed) {
+            RSSub_DeletePrompt(this);
+            if (hasTitle) {
+                state = STATE_ASK_IN;
+                SpriteHandle_SetCornerAlpha(sprite, 0);
+                SpriteHandle_SetActiveFlag(sprite, 1);
+                anims[2]->Reload(0xc7);
+                anims[2]->SetAnimParamCached(0x1ad4, 0x1ad9);
+                prompt = new SpritePairOwner(0x74, 0x4a, 0x1874, 0x1875, 5);
+                prompt->SetFrontPos(346.0f, 454.0f);
+                prompt->SetFrontHandlePos(400.0f, 450.0f);
+                prompt->SetBackPos(193.0f, 450.0f);
+                prompt->SetBackHandlePos(244.0f, 450.0f);
             } else {
-                s->state = 3;
+                state = STATE_FADE_OUT;
             }
-            s->timer = 0.0f;
+            timer = 0.0f;
         }
         break;
-    case 3:
-        s->alpha = s->timer / 20.0f;
-        if (s->timer >= 20.0f) {
-            s->state = 4;
+    case STATE_FADE_OUT:
+        alpha = timer / 20.0f;
+        if (timer >= 20.0f) {
+            state = STATE_SAVE;
             g_flashFx->Hide();
         }
         break;
-    case 4:
-        s->titleChanged = 1;
-        s->state = 99;
-        s->timer = 0.0f;
-        RSSub_SaveTitle(s);
+    case STATE_SAVE:
+        titleChanged = 1;
+        state = STATE_DONE;
+        timer = 0.0f;
+        RSSub_SaveTitle(this);
         break;
-    case 5:
-        if (s->timer <= 10.0f) {
-            float y = (-118.0f) * (s->timer / 10.0f) + 240.0f;
-            s->anims[0]->sprite->y = y;
-            s->anims[1]->sprite->y = y;
+    case STATE_ASK_IN:
+        if (timer <= 10.0f) {
+            float y = (-118.0f) * (timer / 10.0f) + 240.0f;
+            anims[0]->sprite->y = y;
+            anims[1]->sprite->y = y;
         }
-        if (15.0f == s->timer) {
-            s->anims[2]->Reload(0xc8);
-            s->anims[2]->SetAnimParamCached(0x1ad4, 0x1ada);
+        if (15.0f == timer) {
+            anims[2]->Reload(0xc8);
+            anims[2]->SetAnimParamCached(0x1ad4, 0x1ada);
         }
-        if (s->timer >= 20.0f) {
-            int v = (int)(255.0f * ((s->timer - 20.0f) / 10.0f));
-            s->texts[1]->color = (0xFFFFFF00 | (unsigned char)(v));
-            SpriteHandle_SetCornerAlpha(s->sprite, v);
+        if (timer >= 20.0f) {
+            int v = (int)(255.0f * ((timer - 20.0f) / 10.0f));
+            texts[1]->color = (0xFFFFFF00 | (unsigned char)(v));
+            SpriteHandle_SetCornerAlpha(sprite, v);
         }
-        if (s->timer >= 30.0f) {
-            s->state = 6;
-            s->timer = 0.0f;
-            s->anims[2]->Reload(0x1dd);
-            s->anims[2]->SetAnimParamCached(0x1ad4, 0x1ada);
-            s->detail = new ChoicePanel(0, 1, 0);
-            RSDetail_SetPos(s->detail, 213.0f, 320.0f, 426.0f, 320.0f);
-            s->scale = 10.0f;
-        }
-        break;
-    case 6:
-        if (!s->detail) {
-            s->detail = new ChoicePanel(0, 1, 0);
-            RSDetail_SetPos(s->detail, 213.0f, 320.0f, 426.0f, 320.0f);
-        }
-        s->scale -= 0.016666668f;
-        if (s->scale <= 0.0f) {
-            s->scale = (-1.0f);
-            ChoicePanel_Choose(s->detail, 1, 0);
-            ChoicePanel_Close(s->detail);
-        }
-        if (RSDetail_Mode(s->detail) != 2 || s->scale <= 0.0f) {
-            s->titleChanged = RSDetail_Accept(s->detail);
-            s->state = 7;
-            s->timer = 0.0f;
-            s->scale = (-1.0f);
-            RSSub_SaveTitle(s);
+        if (timer >= 30.0f) {
+            state = STATE_ASK;
+            timer = 0.0f;
+            anims[2]->Reload(0x1dd);
+            anims[2]->SetAnimParamCached(0x1ad4, 0x1ada);
+            detail = new ChoicePanel(0, 1, 0);
+            detail->SetRect(213.0f, 320.0f, 426.0f, 320.0f);
+            scale = 10.0f;
         }
         break;
-    case 7:
-        if (s->timer >= 50.0f && RSDetail_Done(s->detail) == 1) {
-            s->state = 8;
-            s->timer = 0.0f;
+    case STATE_ASK:
+        if (!detail) {
+            detail = new ChoicePanel(0, 1, 0);
+            detail->SetRect(213.0f, 320.0f, 426.0f, 320.0f);
+        }
+        scale -= 0.016666668f;
+        if (scale <= 0.0f) {
+            scale = (-1.0f);
+            ChoicePanel_Choose(detail, 1, 0);
+            ChoicePanel_Close(detail);
+        }
+        if (RSDetail_Mode(detail) != 2 || scale <= 0.0f) {
+            titleChanged = RSDetail_Accept(detail);
+            state = STATE_ASK_CLOSE;
+            timer = 0.0f;
+            scale = (-1.0f);
+            RSSub_SaveTitle(this);
         }
         break;
-    case 8:
-        s->alpha = s->timer / 20.0f;
-        if (s->timer >= 20.0f) {
-            SpriteHandle_SetActiveFlag(s->sprite, 0);
-            s->state = 99;
-            s->timer = 0.0f;
+    case STATE_ASK_CLOSE:
+        if (timer >= 50.0f && detail->Closed() == 1) {
+            state = STATE_ASK_FADE_OUT;
+            timer = 0.0f;
+        }
+        break;
+    case STATE_ASK_FADE_OUT:
+        alpha = timer / 20.0f;
+        if (timer >= 20.0f) {
+            SpriteHandle_SetActiveFlag(sprite, 0);
+            state = STATE_DONE;
+            timer = 0.0f;
             g_flashFx->Hide();
-            RSSub_DeletePrompt(s);
-            s->scale = (-1.0f);
+            RSSub_DeletePrompt(this);
+            scale = (-1.0f);
         }
         break;
     }
-    s->timer += 1.0f;
+    timer += 1.0f;
     for (i = 0; i < 3; i++) {
-        if (s->anims[i]) Sprite_AdvanceAnim(s->anims[i]->sprite, 0.0165f);
+        if (anims[i]) anims[i]->sprite->AdvanceAnim(0.0165f);
     }
-    if (s->prompt) SpritePairOwner_Tick(s->prompt);
-    if (s->detail) {
-        if (s->state == 6) ChoicePanel_Update(s->detail, in->dir, RSInput_Pressed(in));
-        else ChoicePanel_Update(s->detail, 0, 0);
+    if (prompt) SpritePairOwner_Tick(prompt);
+    if (detail) {
+        if (state == STATE_ASK) ChoicePanel_Update(detail, in->dir, RSInput_Pressed(in));
+        else ChoicePanel_Update(detail, 0, 0);
     }
-    SpriteHandle_RecomputeCull(s->sprite);
+    SpriteHandle_RecomputeCull(sprite);
     RumbleUpdate();
-    clTimerDisp_SetTime(ItemMsg_Get(), s->scale);
+    TimerDisp_GetOrCreate()->SetTime(scale);
 }
 
 /* The sprite groups of the three title-result animations. In .sdata they
@@ -290,17 +290,17 @@ int g_titleResultGroup2Id[1] = { 200 };
 
 void clCSPartsGetTitle::Draw() {
     int i;
-    if (state == 99) return;
+    if (state == STATE_DONE) return;
     for (i = 0; i < 3; i++) {
-        if (anims[i]) SpriteAnim_Draw(anims[i]->sprite);
+        if (anims[i]) anims[i]->sprite->Draw();
     }
     if (prompt) prompt->Draw();
     if (anims[0]) {
         SpriteAnimSample pos;
         void *mgr;
         int j;
-        SpriteAnim_Sample(anims[0]->sprite, 0x23e5, &pos);
-        TexMgr_SetPos(texts[0], pos.x, 12.0f + pos.y);
+        anims[0]->sprite->Sample(0x23e5, &pos);
+        texts[0]->SetPos(pos.x, 12.0f + pos.y);
         mgr = TextRenderer_GetInstance();
         for (j = 0; j < 2; j++) TextRenderer_Draw(mgr, texts[j], 6);
     }

@@ -15,7 +15,7 @@ void Frame_Begin(void);
 void Frame_PostDrawOverlay(void);
 void Frame_PostDraw_BackupBuffer(void);
 #ifndef BOOTDISPATCHER_OWNER /* the callers' view; BootDispatcher.cpp defines it differently */
-void Frame_SetClearColor(int, int, int, int);
+void Frame_SetClearColor(int r, int g, int b, int a);
 #endif
 void Frame_UpdatePerFrameState(void);
 void Game_Shutdown(void);
@@ -28,12 +28,39 @@ unsigned char ServiceEnable_Get(void);
 unsigned char ServiceLatch_CheckTriggered(void);
 #endif
 unsigned char ServiceValue_Get(void);
-#ifndef BOOTDISPATCHER_OWNER /* the callers' view; BootDispatcher.cpp defines it differently */
 void ServiceValue_Set(int);
-#endif
 struct clCallback *SetActiveCamera(int idx, struct clCallback *hook);
 unsigned char VBlankValue_Get(void);
+void VBlankValue_Set(int);
 int isJapanese(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+/* Data of this unit that other units use (tools/data_header.py, from the
+ * users' own declarations). */
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern float g_flashUpAngle;
+extern signed char g_flashUpAngleInit;
+extern unsigned char g_memoryManagerReady;
+#ifdef __cplusplus
+}
+#endif
+
+/* Declarations of this unit's functions that other units call (written
+ * by tools/owner_header.py from the callers' own declarations). */
+
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void *BootStateStruct_Get(void);
+void DebugLog_LvIdMsg(int lv, int id, const char *msg);
+unsigned char ServiceButtonExtra_Get(void);
 
 #ifdef __cplusplus
 }

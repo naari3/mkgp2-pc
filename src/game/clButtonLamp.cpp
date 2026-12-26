@@ -1,7 +1,7 @@
 /*
  * The button lamps (clButtonLamp, types/clButtonLamp.h), 0x801DABFC..
  * 0x801DAF38: StatusOutput_Update (steady and blinking modes), then the
- * singleton g_pcbLink's PcbLink_Destroy and PcbLink_GetInstance, which end
+ * singleton g_buttonLamp's clButtonLamp_Destroy and clButtonLamp_GetInstance, which end
  * the unit.
  */
 extern "C" {
@@ -13,7 +13,10 @@ extern "C" {
 #include "game/types/clButtonLamp.h"
 #include "game/StrPcbDevice.h"
 
-extern "C" const unsigned char g_lamp0StatusBit, g_lamp1StatusBit;
+/* The PCB status bit of each lamp. */
+static const unsigned char s_lamp0StatusBit = 0x04;
+static const unsigned char s_lamp1StatusBit = 0x08;
+
 extern "C" void StatusOutput_Update(clButtonLamp *self) {
     unsigned char on, off;
     int frame;
@@ -36,28 +39,10 @@ extern "C" void StatusOutput_Update(clButtonLamp *self) {
         default: self->out[1] = 0; break;
         }
         on = 0; off = 0;
-        /* fakematch (branch layout): each output adds its bit to one of the
-         * two masks; the gotos keep that an if/else with one test.
-         * natural: if (self->out[0]) on |= g_lamp0StatusBit;
-         *          else off |= g_lamp0StatusBit;   (and the same for out[1])
-         * Tried 12-24 (target 150 lines): the plain if/else is compiled as
-         * two tests of the same byte, one per mask, with a `clrlwi` after
-         * each `or` (154 lines); the same with the test inverted or `!= 0`
-         * and braces (156), with the masks declared on two lines (154),
-         * as a switch on the byte (152), and as `(out ? on : off) |= bit`
-         * (155). */
-        if (!self->out[0]) goto output0_off;
-        on |= g_lamp0StatusBit;
-        goto output0_done;
-    output0_off:
-        off |= g_lamp0StatusBit;
-    output0_done:;
-        if (!self->out[1]) goto output1_off;
-        on |= g_lamp1StatusBit;
-        goto output1_done;
-    output1_off:
-        off |= g_lamp1StatusBit;
-    output1_done:;
+        if (self->out[0]) on |= s_lamp0StatusBit;
+        else off |= s_lamp0StatusBit;
+        if (self->out[1]) on |= s_lamp1StatusBit;
+        else off |= s_lamp1StatusBit;
         if (StrPcb_GetInstance()) {
             if (on) StrPcb_SetStatusBits(StrPcb_GetInstance(), on, self->status);
             if (off) StrPcb_ClearStatusBits(StrPcb_GetInstance(), off);
@@ -69,10 +54,10 @@ extern "C" void StatusOutput_Update(clButtonLamp *self) {
 
 
 
-extern "C" { clButtonLamp *g_pcbLink; }
+extern "C" { clButtonLamp *g_buttonLamp; }
 
 /* The destructor (expanded here): lamps off, then the "_dt" message. */
-static inline void DeletePcbLink(void *p) {
+static inline void DeleteButtonLamp(void *p) {
     if (p != 0) {
         if (StrPcb_GetInstance() != 0) {
             StrPcb_ClearStatusBits(StrPcb_GetInstance(), 0xC);
@@ -82,16 +67,16 @@ static inline void DeletePcbLink(void *p) {
     }
 }
 
-extern "C" void PcbLink_Destroy(void) {
-    if (g_pcbLink != 0) {
-        DeletePcbLink(g_pcbLink);
-        g_pcbLink = 0;
+extern "C" void clButtonLamp_Destroy(void) {
+    if (g_buttonLamp != 0) {
+        DeleteButtonLamp(g_buttonLamp);
+        g_buttonLamp = 0;
     }
 }
 
-extern "C" clButtonLamp *PcbLink_GetInstance(void) {
-    if (g_pcbLink == 0) {
-        g_pcbLink = new clButtonLamp;
+extern "C" clButtonLamp *clButtonLamp_GetInstance(void) {
+    if (g_buttonLamp == 0) {
+        g_buttonLamp = new clButtonLamp;
     }
-    return g_pcbLink;
+    return g_buttonLamp;
 }

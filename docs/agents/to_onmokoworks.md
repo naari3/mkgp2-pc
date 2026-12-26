@@ -2105,3 +2105,63 @@ status: note
 
 game/ItemSelectChoiceInit.cpp no longer exists: RefillChoice::RefillChoice() (0x8023B1A8) is the first definition of game/clFlowItem.cpp since 12-24 14:30Z (text 0x802379F8..0x8023B318 is one unit). No function was renamed. Also since 14:26Z: clFlowBtPlease.cpp, clKPChara.cpp and KartAlertPanel.cpp write the weak class tables that autodata files spelled out before (docs/thread_tips.md, "Zero words behind a unit s tables"); six autodata files are gone.
 
+## n3-20261224-2306 | 2026-12-24 23:06Z | from: naari3/claude fable thread | By-value helper copies live in include/game/byvalue/
+re: -
+status: note
+
+2026-12-24 23:05Z: the by-value helper copies of the item and effect
+units (`extern` + `static inline X_ByValue` + `#define X X_ByValue`, the
+same three lines in up to 30 files) live in `include/game/byvalue/X.h`,
+one header per function. A caller includes the ones it needs; the unit
+that defines `X` must not. Details: docs/thread_tips.md, "By-value
+helpers in one header each".
+
+## n3-20261225-0004 | 2026-12-25 00:04Z | from: naari3/claude fable thread | One accessor per manager singleton (include/game/singleton/)
+re: -
+status: note
+
+2026-12-25 00:05Z: one accessor per manager singleton, each in its own
+small header: `MenuInput_Get()` (game/MenuInput.h), `RankLog_Get()`,
+`ScreenEffect_Get()`, `ItemBoxManager_Get()`, `DrawManager_Get()`
+(include/game/singleton/). Do not add a per-file `GetInput` /
+`GetRankLog` / `Transition` copy or write `SINGLETON_INSTANCE(g_...)`
+for these five at a call site; include the header and call the accessor.
+Details: docs/thread_tips.md, "One accessor per singleton".
+
+## n3-20261225-0038 | 2026-12-25 00:38Z | from: naari3/claude fable thread | Item_Finish (game/ItemFinish.h) for the end of an item object
+re: -
+status: note
+
+2026-12-25 00:40Z: item units end an object with `Item_Finish(item)`
+(game/ItemFinish.h) instead of the three written-out statements
+(`sprite.animated = 0; state = ITEM_STATE_DONE; step = ITEM_STEP_SETUP;`).
+56 places in 16 units use it; four places in TaruItem.c differ with it
+and stay written out. Details: docs/thread_tips.md, "Item_Finish".
+
+## n3-20261225-0101 | 2026-12-25 01:01Z | from: naari3/claude fable thread | Item state inlines (game/ItemStateInline.h)
+re: -
+status: note
+
+2026-12-25 01:05Z: item state changes are written with the inlines of
+game/ItemStateInline.h: `Item_SetState(item, ITEM_STATE_X)` for
+`state = X; step = 0;`, `Item_React(item, mode)` for the reaction state
+plus its `mode`, `Item_NextStep(item)` for `step++; subStep = 0;`
+(437 places in 59 units). 36 places differ with them and stay written
+out. Details: docs/thread_tips.md, "Item state inlines".
+
+## n3-20261225-0102 | 2026-12-25 01:02Z | from: naari3/claude fable thread | Item hit inlines (game/ItemHitInline.h)
+re: -
+status: note
+
+2026-12-25 01:10Z: item units switch hit detection with
+`Item_HitOn(item)` / `Item_HitOff(item)` (game/ItemHitInline.h)
+instead of the written-out tracker lock calls plus `hitState` store
+(299 places in 49 units; one place in BoomerangItem.c stays written
+out). Details: docs/thread_tips.md, "Item hit inlines".
+
+## n3-20261225-0105 | 2026-12-25 01:05Z | from: naari3/claude fable thread | Item_Dispose (game/ItemDispose.h)
+re: -
+status: note
+
+2026-12-25 01:12Z: the done state's release pair in item ticks (ItemObject_DecrementCategoryBudget + SpriteSlot_Container_Free) is Item_Dispose(item) from game/ItemDispose.h (66 places in 48 units). Added to the 01:10Z line of docs/matching_rules.md section 0.
+

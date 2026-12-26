@@ -9,6 +9,7 @@ C_REGION_BEGIN
 #include "game/ObjectChainRenderPrivate.h"
 #include "game/GameIds.h"
 #include "game/JObjInline.h"
+#include "game/JObjEvalInline.h"
 /* ASSUMED: a function the linker dropped. The file's pool starts with 0.0f
  * in front of the "jobj.h" strings, but ObjectChain_RenderInZRange reaches
  * the strings first. Something generated in front of it used 0.0f; its name
@@ -17,126 +18,31 @@ void ObjectChain_Unused(float *out) {
     *out = 0.0f;
 }
 
-/* fakematch (hand-expanded inlining): the four nested copies are the
- * compiler's own expansion of the function into itself, written out.
- * natural: the body once, the matrix through the jobj.h inline
- * (JObj_EvalIfDirtyAndGetMtxPtr as `inline`), and at the end
- *     HSD_JObj *next = Object_GetFirstChildJObj(obj, node);
- *     if (next) ObjectChain_RenderInZRange(cam, arg, next, obj, hi, lo);
- * That gives the same 265 instructions and the same inlining depth at every
- * level (assert + dirty test inline, then JObj_NeedsEval, JObj_EvalIfDirty,
- * JObj_EvalIfDirtyAndGetMtxPtr called), with r27 and r28 swapped between
- * `node` and the matrix pointer in the outermost level only (20 lines).
- * Reassigning `node` instead of `next` saves r26 as well (64 lines); the
- * order of the declarations, C or C++, and the accessor's return form do not
- * move the outer pair. Any extra node (`!= 0`, `const`) costs one level.
- * 12-24, colouring trace of the natural form: the saved registers go obj,
- * arg, cam, then the inner levels' temporaries (three take r28, two r27),
- * then the outer `mtx` (r27, the lowest one handed out that its neighbours
- * leave free), `next`, and `node` last (r28). For the target the outer
- * matrix pointer has to be coloured while only r28 is handed out, that is
- * ahead of the inner temporaries, so it is numbered above them here: a
- * named local of the outermost level cannot be. Tried without effect: the
- * pointer as a const local, the function compiled as C++, `next` const.
- * `node->mtx` read directly after an inline setup (no pointer local) and
- * the accessor repeated at each use change the size (267, 207, 311
- * instructions). */
+/* Renders a joint chain: every joint whose depth from the camera is in
+ * [lo, hi], then its first child. The compiler expands the function into
+ * itself four levels deep; the accessor has to return the matrix as a
+ * `float (*)[4]` (as jobj.h does) and hold no cast, or the register numbers
+ * of the outermost level change. */
 void ObjectChain_RenderInZRange(ChainCamera *cam, void *arg, HSD_JObj *node, struct clNormal3D *obj, float hi, float lo) {
-    {
-        ChainMtx *mtx;
-        Vec pos;
-        if (!node) __assert("jobj.h", 0x47c, "jobj");
-        if (node && HSD_JObjMtxIsDirty(node)) HSD_JObjSetupMatrixSub(node);
-        mtx = (ChainMtx *)((char *)node + 0x44);
-        if (hi >= 0.0f) {
-            pos.x = (*mtx)[0][3] - cam->eye.x;
-            pos.y = (*mtx)[1][3] - cam->eye.y;
-            pos.z = (*mtx)[2][3] - cam->eye.z;
-            PSMTXMultVec(cam->view, &pos, &pos);
-        } else {
-            pos.z = hi - 1.0f;
-            lo = hi - 2.0f;
-        }
-        if (lo <= pos.z && pos.z <= hi) {
-            Object_BindMatrixSource(obj, *mtx, 0);
-            Object_DriveAnimMatrix(obj);
-            Object_RenderJObjTree(obj, 7);
-        }
-        node = Object_GetFirstChildJObj(obj, node);
-        if (node) {
-            {
-                ChainMtx *mtx;
-                Vec pos;
-                if (!node) __assert("jobj.h", 0x47c, "jobj");
-                if (node && JObj_NeedsEval(node)) HSD_JObjSetupMatrixSub(node);
-                mtx = (ChainMtx *)((char *)node + 0x44);
-                if (hi >= 0.0f) {
-                    pos.x = (*mtx)[0][3] - cam->eye.x;
-                    pos.y = (*mtx)[1][3] - cam->eye.y;
-                    pos.z = (*mtx)[2][3] - cam->eye.z;
-                    PSMTXMultVec(cam->view, &pos, &pos);
-                } else {
-                    pos.z = hi - 1.0f;
-                    lo = hi - 2.0f;
-                }
-                if (lo <= pos.z && pos.z <= hi) {
-                    Object_BindMatrixSource(obj, *mtx, 0);
-                    Object_DriveAnimMatrix(obj);
-                    Object_RenderJObjTree(obj, 7);
-                }
-                node = Object_GetFirstChildJObj(obj, node);
-                if (node) {
-                    {
-                        ChainMtx *mtx;
-                        Vec pos;
-                        if (!node) __assert("jobj.h", 0x47c, "jobj");
-                        JObj_EvalIfDirty(node);
-                        mtx = (ChainMtx *)((char *)node + 0x44);
-                        if (hi >= 0.0f) {
-                            pos.x = (*mtx)[0][3] - cam->eye.x;
-                            pos.y = (*mtx)[1][3] - cam->eye.y;
-                            pos.z = (*mtx)[2][3] - cam->eye.z;
-                            PSMTXMultVec(cam->view, &pos, &pos);
-                        } else {
-                            pos.z = hi - 1.0f;
-                            lo = hi - 2.0f;
-                        }
-                        if (lo <= pos.z && pos.z <= hi) {
-                            Object_BindMatrixSource(obj, *mtx, 0);
-                            Object_DriveAnimMatrix(obj);
-                            Object_RenderJObjTree(obj, 7);
-                        }
-                        node = Object_GetFirstChildJObj(obj, node);
-                        if (node) {
-                            {
-                                ChainMtx *mtx;
-                                Vec pos;
-                                mtx = (ChainMtx *)JObj_EvalIfDirtyAndGetMtxPtr(node);
-                                if (hi >= 0.0f) {
-                                    pos.x = (*mtx)[0][3] - cam->eye.x;
-                                    pos.y = (*mtx)[1][3] - cam->eye.y;
-                                    pos.z = (*mtx)[2][3] - cam->eye.z;
-                                    PSMTXMultVec(cam->view, &pos, &pos);
-                                } else {
-                                    pos.z = hi - 1.0f;
-                                    lo = hi - 2.0f;
-                                }
-                                if (lo <= pos.z && pos.z <= hi) {
-                                    Object_BindMatrixSource(obj, *mtx, 0);
-                                    Object_DriveAnimMatrix(obj);
-                                    Object_RenderJObjTree(obj, 7);
-                                }
-                                node = Object_GetFirstChildJObj(obj, node);
-                                if (node) {
-                                    ObjectChain_RenderInZRange(cam, arg, node, obj, hi, lo);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    HSD_JObj *next;
+    Vec pos;
+    float (*mtx)[4] = JObj_EvalIfDirtyAndGetMtxPtr(node);
+    if (hi >= 0.0f) {
+        pos.x = mtx[0][3] - cam->eye.x;
+        pos.y = mtx[1][3] - cam->eye.y;
+        pos.z = mtx[2][3] - cam->eye.z;
+        PSMTXMultVec(cam->view, &pos, &pos);
+    } else {
+        pos.z = hi - 1.0f;
+        lo = hi - 2.0f;
     }
+    if (lo <= pos.z && pos.z <= hi) {
+        Object_BindMatrixSource(obj, mtx, 0);
+        Object_DriveAnimMatrix(obj);
+        Object_RenderJObjTree(obj, 7);
+    }
+    next = Object_GetFirstChildJObj(obj, node);
+    if (next) ObjectChain_RenderInZRange(cam, arg, next, obj, hi, lo);
 }
 C_REGION_END
 #pragma cplusplus reset
@@ -405,39 +311,41 @@ extern "C" void *g_courseZoneObjectLists[243] = {
 extern "C" {
 #include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
-extern int g_cupId, g_gameMode, g_longRoundFlag, g_reverseRoundFlag;
-extern int g_courseObjectLap;
+#include "game/PathManager_UpdateAllPrivate.h"
 #include "sysdolphin/baselib/jobj.h"
-void PSMTXCopy(void *, void *);
-void Occluder_FreeAll();
+/* dolphin/mtx.h needs MSL's <stdarg.h>, which is not on the game units' include path */
+void PSMTXCopy(void *, void *); /* dolphin/mtx.h needs MSL's stdarg.h, not on the game units' include path */
+void Occluder_FreeAll(void);
 #include "game/clGame.h"
-void TransparentDraw_RemoveByOwner(void *);
-extern CourseSubsystem *g_specialFaceMesh;
-void WarpDashMgr_Cleanup();
-void ShadowAreaMgr_Destroy();
-const char **GetJointNameTable();
-const char *GetCourseModelFilename();
-const char *GetCollisionBinFilename();
-CourseObject *GetCourseObjectTable();
-void *SceneDrawList_RegisterArchive(clRom *, int);
+void TransparentDraw_RemoveByOwner(void *); /* game/TransparentDraw.h takes the owner as an int; this unit passes a pointer */
+/* The special-face manager (game/types/clPlaneHitManager.h) as far as this
+ * unit uses it: the header needs <vector>, which this unit cannot include. */
+class clPlaneHitManager {
+public:
+    virtual ~clPlaneHitManager();
+};
+#include "game/clPlaneHitManager.h"
+void WarpDashMgr_Cleanup(void); /* game/WarpDashMgr.h with the definition's declaration did not replace this here (tried 12-25) */
+void ShadowAreaMgr_Destroy(void); /* game/ShadowAreaMgr.h with the definition's declaration did not replace this here (tried 12-25) */
+const char **GetJointNameTable(void);
+void *SceneDrawList_RegisterArchive(clRom *, int); /* defined returning int; this unit keeps the result as a pointer (archiveRegistration) */
+/* libc/string.h needs MSL's <stddef.h>, which is not on the game units' include path */
 int strcmp(const char *, const char *);
 #include "game/Terrain.h"
 struct FaceSourceGroup;
-void clPlaneHitManager_Create(struct FaceSourceGroup *, int);
-void Collision_RegisterSpecialFaces();
-clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int arg);
-void Occluder_CollectFromJObj(HSD_JObj *);
-unsigned long long OSGetTime();
+void clPlaneHitManager_Create(struct FaceSourceGroup *, int); /* game/clPlaneHitManager.h with the definition's declaration did not replace this here (tried 12-25) */
+#include "game/clRom.h"
+clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int zones);
+#include "game/Cull_SphereInFrustum.h"
+#include "game/os_time.h"
 #include "game/Debug.h"
-int ShadowTree_GetJObjCount(void *);
-int ShadowTree_GetDObjCount(void *);
-void WarpDashMgr_GetOrCreate(int, unsigned char, bool, int);
-void *CourseVariantTableLookup();
-void ShadowAreaMgr_GetOrCreate(void *);
+#include "game/ShadowTree.h"
+void WarpDashMgr_GetOrCreate(int, unsigned char, bool, int); /* game/WarpDashMgr.h needs MSL's vector, not on the game units' include path */
+#include "game/ShadowAreaMgr.h"
 extern struct FaceSourceGroup *const g_specialFaceGroupsByCup[][2]; /* SpecialFaceTables.c */
 extern int g_bboxNodeCount, g_bboxEntryCount;
 }
-void *operator new(size_t);
+#include "game/types/operator_new.h"
 
 /* The direction of the round, from the reverse flag. As an enum the
  * conditional and the comparison with it are each turned into 0/1 by the
@@ -449,8 +357,6 @@ static inline RoundDirection GetRoundDirection() {
 }
 
 #include "game/types/ScopedTimer.h"
-
-#include "game/JObjEvalInline.h"
 
 extern "C" {
 void CourseEnvironment::RenderSubsystemPass4_Timed() {
@@ -612,7 +518,7 @@ int CourseEnvironment::Load(int course) {
     CourseEnvironment *nextSlot;
     int used;
     int k;
-    if (course < 0 || course >= 17) return 0;
+    if (course < 0 || course >= CUP_COUNT) return 0;
     names = GetJointNameTable();
     if (GetCourseModelFilename()) this->models[0] = new clNormal3D(GetCourseModelFilename(), 0);
     ProcessSystemTick(0);
@@ -866,7 +772,7 @@ CourseEnvironment::~CourseEnvironment() {
     ProcessSystemTick(0);
     TransparentDraw_RemoveByOwner(this->archiveRegistration);
     delete this->archive; this->archive = 0;
-    if (g_specialFaceMesh) g_specialFaceMesh->Destroy(1);
+    delete g_specialFaceMesh;
     g_specialFaceMesh = 0;
     WarpDashMgr_Cleanup(); ShadowAreaMgr_Destroy();
     ProcessSystemTick(0);

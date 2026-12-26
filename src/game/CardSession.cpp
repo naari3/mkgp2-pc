@@ -16,11 +16,8 @@ unsigned char g_cardSessionEjectRequested;
 unsigned char g_cardSessionFinished;
 int g_cardSessionRwError;
 int g_cardSessionEjectError;
-extern PlayerData g_playerData;
 #include "game/Sci2CardRW.h"
-unsigned char Sci2Card_EjectAndFinalize_Step(void);
-void CardSession_OnServiceTriggerAbort(void);
-void card_ping_clear_pending_flag(void);
+#include "game/CardSession_OnServiceTriggerAbort.h"
 
 void CardSession_Reset(void) {
     g_cardSessionAborted = 0;
@@ -30,7 +27,7 @@ void CardSession_Reset(void) {
     g_cardSessionFinished = 0;
     g_cardSessionEjectRequested = 0;
     g_cardSessionEjectStarted = 0;
-    g_cardSessionRwError = 0;
+    g_cardSessionRwError = CARDRW_PENDING;
     g_cardSessionEjectError = 0;
     card_ping_clear_pending_flag();
 }
@@ -87,7 +84,7 @@ void CardSession_RequestEject(void) {
 
 void CardSession_Start(unsigned char force) {
     if (Sci2Card_IsCardInReader()) {
-        if (force || (Sci2Card_GetUnpackStatusCode() != 5 && g_playerData.cardState == 2)) {
+        if (force || (Sci2Card_GetUnpackStatusCode() != CARDREAD_NO_PLAYS && g_playerData.cardState == CARDVER_CURRENT)) {
             g_cardSessionActive = 1;
         }
     }
@@ -97,7 +94,7 @@ int CardSession_AbortForService(void) {
     if (g_cardSessionAborted == 1) {
         return 0;
     }
-    if (g_playerData.cardState != 2) {
+    if (g_playerData.cardState != CARDVER_CURRENT) {
         return 1;
     }
     g_cardSessionAborted = 1;

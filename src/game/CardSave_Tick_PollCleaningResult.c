@@ -1,19 +1,15 @@
 #include "game/Sci2CardReceipt.h"
 
-extern unsigned char Sci2Card_SendCmdCleaning(struct Sci2Card *card);
+#include "game/Sci2Card.h"
 #include "game/Sci2Card_Status.h"
-extern void Backup_PublishShadowCopy_Inline(void);
-extern int g_cardCmdSubStep;
+#include "game/Backup.h"
 #include "game/Sci2CardRW.h"
-extern unsigned char g_cardSaveMode;
-extern unsigned char g_cardSaveCleaning;
 #include "game/types/BackupData.h"
-extern BackupData g_backupData;
 
 static inline void Cleaning_MarkFailed(void)
 {
     g_cardReceiptTestFlag = 1;
-    g_backupData.receiptTest = 1;
+    g_backupData.card.receiptTest = 1;
     Backup_PublishShadowCopy_Inline();
 }
 
@@ -25,11 +21,11 @@ int CardSave_Tick_PollCleaningResult(void)
     unsigned char status1;
 
     if (!ServiceLatch_CheckTriggered()) {
-        g_cardPrintErrorCode = 1;
+        g_cardPrintErrorCode = CARDRW_OK;
         return 1;
     }
     card = Sci2Card_Singleton_Get();
-    if (g_cardPrintErrorCode != 0) {
+    if (g_cardPrintErrorCode != CARDRW_PENDING) {
         return 1;
     }
     if (g_cardCmdResult == 0) {
@@ -40,37 +36,37 @@ int CardSave_Tick_PollCleaningResult(void)
         return 0;
     }
     Sci2Card_GetResponseStatus(Sci2Card_Singleton_Get(), &status1, &status2, &status3);
-    if (!Sci2Card_IsStatusOkNonTerm(card)) {
+    if (!Sci2Card_IsReplyOk(card)) {
         if (g_cardSaveCleaning == 0) {
             Sci2Card_SetFailCode();
-            if (g_cardPrintErrorCode == 2) {
+            if (g_cardPrintErrorCode == CARDRW_CARD_EMPTY) {
                 Cleaning_MarkFailed();
             }
         } else {
-            if (Sci2Card_IsStatus3Five(card) == 1) {
+            if (Sci2Card_IsCardEmpty(card) == 1) {
                 Cleaning_MarkFailed();
             }
             Sci2Card_ResetRetryCount(card);
             g_cardCmdBusy = 0;
-            g_cardPrintErrorCode = 1;
+            g_cardPrintErrorCode = CARDRW_OK;
             g_cardReceiptRetry = 0;
         }
-        g_cardCmdSubStep = 5;
+        g_cardCmdSubStep = CARDCMD_DONE;
         return 1;
     }
-    if (Sci2Card_IsStatus3Zero(card) == 1) {
+    if (Sci2Card_IsCommandDone(card) == 1) {
         g_cardCmdBusy = 0;
-        g_cardPrintErrorCode = 1;
+        g_cardPrintErrorCode = CARDRW_OK;
         g_cardReceiptRetry = 0;
         if (g_cardSaveCleaning == 1) {
             return 1;
         }
         g_cardInReader = 1;
-        g_cardUnpackStatus = g_cardSaveMode == 1 ? 4 : 1;
-        g_cardSaveMode = 0;
+        g_cardUnpackStatus = g_cardSaveRewrite == 1 ? (int)CARDREAD_REWRITTEN : (int)CARDREAD_NEW_CARD;
+        g_cardSaveRewrite = 0;
         g_cardCmdResult = Sci2Card_SendCmdCleaning(card);
         g_cardSaveCleaning = 1;
-        g_cardPrintErrorCode = 0;
+        g_cardPrintErrorCode = CARDRW_PENDING;
         if (ServiceLatch_CheckTriggered()) {
             g_registerReceiptPending = 1;
         }

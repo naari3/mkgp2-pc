@@ -1,14 +1,13 @@
 /* This unit emits the weak copy of clACamera's destructor. */
 #define DEMO_SCENE_INLINE_DTOR
 #include "game/DemoKartScene.h"
+#include "game/DrawManagerFrame.h"
 #include "game/types/clCGameDemo.h"
 #include "game/singleton.h"
 extern "C" {
 const char *g_challengeMapWCFile = "WC_challenge_map.dat";
 const char *g_challengeDemoWCPlayerJoint = "challenge_demo_player_set_joint";
-void KartItem_CancelAndQueueDefault(KartDriver *);
-void SetAnimWallHitA(KartDriver *);
-void SetAnimWallHitB(KartDriver *);
+#include "game/KartItem.h"
 }
 #include "game/types/clWCBlossom.h"
 #include "game/types/clCGameDemoWC.h"
@@ -27,12 +26,7 @@ clCGameDemoWC::clCGameDemoWC()
     tornado = 0;
     joint = 0;
     PSMTXIdentity(matrix);
-    SetResourceLoadingFlag(0);
-    DrawManager_GetOrCreate();
-    DMAChannelManager_Init();
-    SoundChannels_ClearAll();
-    ItemObjectManager_Init();
-    CourseObjectManager_Init();
+    DemoScene_InitManagers();
     scene = new clACamera(g_challengeMapWCFile, (-1.0f), 0.0f);
     scene->Start(0.0f, 1.0f);
     normal = new clNormal3D(g_challengeMapWCFile, 0);
@@ -43,11 +37,7 @@ clCGameDemoWC::clCGameDemoWC()
     joint = ResolveJointByName(normal, g_challengeDemoWCPlayerJoint);
     event = 0;
     blossom = new clWCBlossom;
-    g_raceCamera = 0;
-    g_lakituStartAnimDone = 0;
-    SetCourseScene3D(scene);
-    drawHandle = SceneDrawList_RegisterArchive(normal->archive, 4);
-    SetResourceLoadingFlag(1);
+    DemoScene_FinishSetup(&scene, &normal, &drawHandle);
 }
 
 #include "game/JObjInline.h"
@@ -115,17 +105,11 @@ void clCGameDemoWC::Draw()
     unsigned char alpha;
     float frame;
     if (this->scene->Ready() == 1) {
-        clDrawMan_Buckets_Reset(SINGLETON_INSTANCE(g_drawManager));
-        TransparentDraw_SortAndDispatch();
-        this->scene->DebugFlush();
-        SceneFog_Apply();
+        DemoScene_BeginDraw(&this->scene);
         Object_RenderJObjTree(this->normal, 7);
         KartDriver_RenderTimed(this->driver, 0, 1);
         this->blossom->Draw();
-        ItemObjectManager_Render();
-        DrawEffect_TickAndCull();
-        clDrawMan_EndFrame_NoOp(SINGLETON_INSTANCE(g_drawManager));
-        clDrawMan_Buckets_Dispatch(SINGLETON_INSTANCE(g_drawManager));
+        Scene_DrawItemsAndFlush();
         alpha = 0;
         frame = this->frame;
         if (frame < 30.0f)
@@ -149,14 +133,7 @@ clCGameDemoWC::~clCGameDemoWC()
     delete blossom;
     delete tornado;
     delete driver;
-    ItemObjectManager_Reset();
-    VfxSlotMgr_Shutdown();
-    ClRomTable_PurgeAll();
-    SceneDrawList_Reset();
-    delete g_drawManager;
-    g_drawManager = 0;
-    SetResourceLoadingFlag(0);
-    clRom_PurgeAll();
+    DemoScene_ReleaseManagers();
 }
 
 /* Empty debug hooks (called from clEzMenu with arguments); the original

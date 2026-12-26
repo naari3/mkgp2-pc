@@ -8,19 +8,10 @@ extern "C" {
 #include "game/DrawEffectPool.h"
 
 /* The update callback of each DrawEffect type, read by the spawn functions. */
-void CelebPop17_SpawnAll(struct DrawEffect *);
-void CharaPop12_SpawnAll(struct DrawEffect *);
-void DrawEffect_Cb_KartFlatBurst_Spawner(struct DrawEffect *);
-void DrawEffect_Cb_KartHaloPlate_Init(struct DrawEffect *);
-void DrawEffect_Cb_KartRotatingSparkle_Tick(struct DrawEffect *);
-void DrawEffect_Cb_KartSparkleSpray_Spawner(struct DrawEffect *);
-void DrawEffect_Cb_KartTwoPlaneRing_Tick(struct DrawEffect *);
-void DrawEffect_Splatter_Update(struct DrawEffect *);
-void KartFootEffect_Spawn(struct DrawEffect *);
-void KartFx_MasterTick(struct DrawEffect *);
-void VfxBannerSequence_Tick(struct DrawEffect *);
-void VfxSpritePopup_TickType0(struct DrawEffect *);
-void VfxSpritePopup_TickType1(struct DrawEffect *);
+#include "game/DrawEffectSpriteFx.h"
+#include "game/DrawEffectBurstFx.h"
+#include "game/KartFootEffect.h"
+#include "game/DrawEffectKartFx.h"
 DrawEffectCallback g_drawEffectTypeCallbacks[18] = {
     0,
     KartFx_MasterTick,
@@ -41,18 +32,16 @@ DrawEffectCallback g_drawEffectTypeCallbacks[18] = {
     VfxSpritePopup_TickType0,
     0
 };
-void VfxSlot_Release(VfxSlot *slot);
-void VfxSlot_TickAnim(VfxSlot *slot, int visible);
+#include "game/VfxSlot.h"
 #include "game/Mtx_TransposeToMtx44.h"
-void Mtx44_GetYawPitchOfPosZ(float m[4][4], float *pitch, float *yaw);
-signed char Cull_SphereVisibleEx(Vec *sphere, float *viewPos, float radius);
+signed char Cull_SphereVisibleEx(Vec *sphere, float *viewPos, float radius); /* game/Cull_SphereInFrustum.h declares it with other types than this unit uses */
 
 /* Callback of an effect that only holds a model for its owner. */
-void DrawEffect_NoopUpdate(void)
+void DrawEffect_NoopUpdate(DrawEffect *self)
 {
 }
 
-void DrawEffect_SetFlagsByte(DrawEffect *self, unsigned char variant)
+void DrawEffect_SetVariant(DrawEffect *self, unsigned char variant)
 {
     if (self != 0) {
         self->variant = variant;
@@ -146,8 +135,8 @@ void DrawEffect_TickAndCull(void)
 }
 
 /* Pool shutdown: release every slot, then the model manager. */
+#include "game/TireSprite.h"
 extern "C" { void TireSprite_Release();
-void TireSprite_Load(void);
 clNormal3DNodeManager *g_normal3DWrapMgr; }
 extern "C" void VfxSlotMgr_Shutdown() {
     for(int i=0;i<512;++i) {
@@ -167,18 +156,12 @@ struct MgrVec {
     float x,y,z;
 };
 struct EulerAngles { float x,y,z; };
-struct Camera { Matrix view,inverse; MgrVec position,target; };
 extern "C" {
-void Vec3_ToYawPitch(const MgrVec*,float*,float*);
-#ifdef __MWERKS__
-void Mtx44_FromEulerXYZTrans(Matrix*,MgrVec,EulerAngles);
-#else
+void Vec3_ToYawPitch(const MgrVec*,float*,float*); /* MathLib.c defines it on a float *; game/MathLib.h does not declare it */
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void Mtx44_FromEulerXYZTrans(Matrix*,MgrVec*,EulerAngles*);
-static inline void Mtx44_FromEulerXYZTrans_ByValue(Matrix*m,MgrVec v,EulerAngles e) { Mtx44_FromEulerXYZTrans(m,&v,&e); }
+static inline void Mtx44_FromEulerXYZTrans_ByValue(Matrix*m,MgrVec v,EulerAngles angles) { Mtx44_FromEulerXYZTrans(m,&v,&angles); }
 #define Mtx44_FromEulerXYZTrans Mtx44_FromEulerXYZTrans_ByValue
-#endif
-extern Camera g_drawEffectCamera;
 DrawEffect g_drawEffectSlots[0x200];
 }
 static inline void BuildCamera(MgrVec origin,const MgrVec& target) {
@@ -187,10 +170,10 @@ static inline void BuildCamera(MgrVec origin,const MgrVec& target) {
     Vec3_Subtract_DestFirst((Vec *)&direction,(const Vec *)&target,(const Vec *)&origin);
     Vec3_ToYawPitch(&direction,&rotation.x,&rotation.y);
     rotation.z=0.0f;
-    Mtx44_FromEulerXYZTrans(&g_drawEffectCamera.view,origin,rotation);
-    Mtx44_Inverse_GaussJordan((float (*)[4])g_drawEffectCamera.inverse.v,(float (*)[4])g_drawEffectCamera.view.v);
-    Vec3_Copy((Vec *)&g_drawEffectCamera.position,(const Vec *)&origin);
-    Vec3_Copy((Vec *)&g_drawEffectCamera.target,(const Vec *)&target);
+    Mtx44_FromEulerXYZTrans((Matrix *)g_drawEffectCamera.world,origin,rotation);
+    Mtx44_Inverse_GaussJordan(g_drawEffectCamera.view,g_drawEffectCamera.world);
+    Vec3_Copy(&g_drawEffectCamera.eye,(const Vec *)&origin);
+    Vec3_Copy(&g_drawEffectCamera.target,(const Vec *)&target);
 }
 static inline void UpdateSlots(DrawEffect *slot) {
     int i=0;

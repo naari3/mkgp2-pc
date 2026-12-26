@@ -6,6 +6,7 @@
  * docs/notes/rtti_classes.md, "clEzNamCam2 family".
  * The root cleanup uses __dt__16clSceneInterfaceFv via the per-TU EH name bridge. */
 #include "game/NamCamFlow_private.h"
+#include "game/GameIds.h"
 #include "game/NamCamFlow_layout_private.h"
 #include "game/NamCamFlow_missing_private.h"
 
@@ -132,24 +133,23 @@ void NamCamImage::Draw() {
 clEzNamCamCount::~clEzNamCamCount() {}
 
 void clEzNamCamCount::Update() {
-    clEzNamCamCount *self = this;
     ResCtrl rc;
-    rc.resId = self->resource + 0x68C;
-    rc.Show(self->x, self->y, lbl_806DA590);
-    rc.SetColor(0xFFFFFF00 | (unsigned char)self->fade->Value());
-    rc.SetScale(self->scale.p->Value());
-    SpriteHandle_DrawOnce(&rc, self->layer);
-    if (self->timer == 15)
-        self->scale.p->Set(lbl_806DA5C8, lbl_806DA590, 5);
-    else if (self->timer == 40)
-        self->scale.p->Set(lbl_806DA590, lbl_806DA5D8, 5);
-    else if (self->timer == 45)
-        self->scale.p->Set(lbl_806DA5D8, lbl_806DA5DC, 15);
-    if (self->timer == 45) self->fade->Set(255, 0, 15);
-    self->fade->Step();
-    self->scale.p->Step();
-    self->timer++;
-    if (self->timer > 60) self->finishState = 1;
+    rc.resId = resource + 0x68C;
+    rc.Show(x, y, lbl_806DA590);
+    rc.SetColor(0xFFFFFF00 | (unsigned char)fade->Value());
+    rc.SetScale(scale.p->Value());
+    SpriteHandle_DrawOnce(&rc, layer);
+    if (timer == 15)
+        scale.p->Set(lbl_806DA5C8, lbl_806DA590, 5);
+    else if (timer == 40)
+        scale.p->Set(lbl_806DA590, lbl_806DA5D8, 5);
+    else if (timer == 45)
+        scale.p->Set(lbl_806DA5D8, lbl_806DA5DC, 15);
+    if (timer == 45) fade->Set(255, 0, 15);
+    fade->Step();
+    scale.p->Step();
+    timer++;
+    if (timer > 60) finishState = 1;
 }
 
 void clEzNamCamCount::Draw() {}
@@ -157,11 +157,11 @@ void clEzNamCamCount::Draw() {}
 clNamcamMenuInterface::~clNamcamMenuInterface() {}
 
 clEzNamCam2::clEzNamCam2(int whichPlayer, int mode) : clNamcamMenuInterface(whichPlayer),
-    state(0), list(new clMnTaskManager) {
+    state(STATE_FADE_IN), list(new clMnTaskManager) {
     if (!GetVBlankFlag()) camera = 0;
     else if (VBlankValue_Get() == 1) camera = 0;
     else camera = 1;
-    SetSyncTarget(19);
+    SetSyncTarget(FLOW_NAMCAM);
     TextRenderer_GetInstance();
     PreloadResource(0x50B);
     PreloadResource(0x50C);
@@ -177,13 +177,13 @@ clEzNamCam2::clEzNamCam2(int whichPlayer, int mode) : clNamcamMenuInterface(whic
     }
     text = new NamCamText[3];
     text->font = 1;
-    TexMgr_SetPos(text, lbl_806DA570[0], lbl_806DA570[1]);
-    if (Sci2Card_IsCardInReader()) TexMgr_SetTextureW(text, &g_playerData);
-    else TexMgr_SetTexture(text, lbl_806DA5AC);
+    text->SetPos(lbl_806DA570[0], lbl_806DA570[1]);
+    if (Sci2Card_IsCardInReader()) text->SetTextureW(g_playerData.name);
+    else text->SetTexture(lbl_806DA5AC);
     text[1].color = 0xFFFFFFBF;
-    TexMgr_SetScale(text + 1, lbl_806DA5B0, lbl_806DA5B0);
+    (text + 1)->SetScale(lbl_806DA5B0, lbl_806DA5B0);
     text[2].color = 0xFFFFFFBF;
-    TexMgr_SetScale(text + 2, lbl_806DA5B0, lbl_806DA5B0);
+    (text + 2)->SetScale(lbl_806DA5B0, lbl_806DA5B0);
     /* fakematch (scheduling): the first label loads Y before X in both layouts.
      * natural: pass both coordinates from the position table directly.
      * Tried 12-24, all with the first label's table address in r3 and X
@@ -192,19 +192,25 @@ clEzNamCam2::clEzNamCam2(int whichPlayer, int mode) : clNamcamMenuInterface(whic
      * reassigned local (the FlowPanel form, docs/thread_tips.md); `&text[1]`
      * and a local for the text; an inline wrapper taking the floats by value
      * or by reference, for the first label or for both; a pointer stepped
-     * over the table. */
+     * over the table.
+     * 12-25 (fable thread): exact without volatile when y is assigned twice
+     * in ways that leave no code (`y = y;`, an adjustment loop that runs zero
+     * times, `y = c ? y + 1.0f : y` in a helper called with false); none of
+     * them reads better, so the volatile stays. A reference to an {x, y} pair
+     * gives the order, with X read at 0(r4) instead of from the pool base
+     * (4 lines). Loops over the two labels are not unrolled. */
     if (!isJapanese()) {
         float y = (const volatile float &)kNamCamEnglish[1];
-        TexMgr_SetPos(text + 1, kNamCamEnglish[0], y);
-        TexMgr_SetTexture(text + 1, g_namCamHintJp[0]);
-        TexMgr_SetPos(text + 2, kNamCamEnglish[2], kNamCamEnglish[3]);
-        TexMgr_SetTexture(text + 2, g_namCamHintJp[1]);
+        (text + 1)->SetPos(kNamCamEnglish[0], y);
+        (text + 1)->SetTexture(g_namCamHintJp[0]);
+        (text + 2)->SetPos(kNamCamEnglish[2], kNamCamEnglish[3]);
+        (text + 2)->SetTexture(g_namCamHintJp[1]);
     } else {
         float y = (const volatile float &)kNamCamJapanese[1];
-        TexMgr_SetPos(text + 1, kNamCamJapanese[0], y);
-        TexMgr_SetTexture(text + 1, g_namCamHintEn[0]);
-        TexMgr_SetPos(text + 2, kNamCamJapanese[2], kNamCamJapanese[3]);
-        TexMgr_SetTexture(text + 2, g_namCamHintEn[1]);
+        (text + 1)->SetPos(kNamCamJapanese[0], y);
+        (text + 1)->SetTexture(g_namCamHintEn[0]);
+        (text + 2)->SetPos(kNamCamJapanese[2], kNamCamJapanese[3]);
+        (text + 2)->SetTexture(g_namCamHintEn[1]);
     }
 }
 
@@ -276,9 +282,9 @@ extern "C" void NamCam_TickCountdown(NamCamFlow *self) {
     clInputInterface *input = InputMgr_GetPlayer(GetInputManager(), 0);
     if (!self->camera) {
         if (--self->timer <= 0) {
-            self->state = 2;
+            self->state = clEzNamCam2::STATE_FLASH;
             self->timer = lbl_806DA858;
-            self->state = 3;
+            self->state = clEzNamCam2::STATE_REVIEW;
             self->color = 0;
         }
         return;
@@ -308,7 +314,8 @@ extern "C" void NamCam_TickCountdown(NamCamFlow *self) {
         id -= 2;
     } while (number > 0);
     --self->timer;
-    /* fakematch (regalloc): the counted reload gives self one more interference edge.
+    /* fakematch (regalloc): the time is added to a zero, which gives self one more
+     * interference edge. Plain C, but not shown to be the original's wording.
      * natural: UiSE_TimeVoice(self->timer);
      * Measured 12-24: the natural call has the target's instructions, the
      * reload of the timer included; only the saved registers are permuted
@@ -329,15 +336,26 @@ extern "C" void NamCam_TickCountdown(NamCamFlow *self) {
      * reference, with a copy of its parameter), inline wrappers around
      * GetInputManager or InputMgr_GetPlayer (the result goes straight on),
      * a local for the manager, a second task local, the new object kept in
-     * a local before Add. */
-    int timer = (const volatile int &)self->timer;
-    UiSE_TimeVoice(timer);
+     * a local before Add. 12-25 (lane 1): int/long flips of the 10 names
+     * the function reaches, headers included (typeclimb.py, 1024 sets): no
+     * change.
+     * 12-25 (fable thread): a local that is assigned twice is not folded into
+     * the call (docs/thread_tips.md), so the volatile read is gone. `|=` works
+     * as `+=` does; `t = t`, `t += 0` and a helper with an unused adjustment
+     * do not. `UiSE_TimeVoice(--self->timer)` also gives every register, but
+     * passes the value on without the reload (5 lines). No effect: the scene
+     * as clEzNamCam2 with its holders, `n * 60` and `n * 2` for time and id,
+     * helpers for the end test, and other wordings of clEzNamCamCount's
+     * constructor. */
+    int voiceTime = 0;
+    voiceTime += self->timer;
+    UiSE_TimeVoice(voiceTime);
     bool finish = false;
     if (self->capture->ready && self->timer <= lbl_806DA854 && input->IsPressed(0x2000))
         finish = true;
     if (self->timer <= 0) finish = true;
     if (finish) {
-        self->state = 2;
+        self->state = clEzNamCam2::STATE_FLASH;
         self->fade->Set(255, 0, 8);
         self->color = 0xFFFFFF00;
         UiSE_NamCamDone();
@@ -419,47 +437,47 @@ void clEzNamCam2::Update() {
     clInputInterface *input = InputMgr_GetPlayer(GetInputManager(), 0);
     clButtonLamp *sync;
     switch (self->state) {
-    case 0:
-        sync = PcbLink_GetInstance();
+    case clEzNamCam2::STATE_FADE_IN:
+        sync = clButtonLamp_GetInstance();
         sync->mode[0] = 1;
         self->fade->Step();
-        if (self->fade->Done()) self->state = 1;
+        if (self->fade->Done()) self->state = clEzNamCam2::STATE_COUNTDOWN;
         break;
-    case 1:
+    case clEzNamCam2::STATE_COUNTDOWN:
         NamCam_TickCountdown(self);
         break;
-    case 2:
-        sync = PcbLink_GetInstance();
+    case clEzNamCam2::STATE_FLASH:
+        sync = clButtonLamp_GetInstance();
         sync->mode[0] = 4;
         self->fade->Step();
         if (self->fade->Done()) {
             self->timer = lbl_806DA858;
-            self->state = 3;
+            self->state = clEzNamCam2::STATE_REVIEW;
             self->color = 0;
         }
         break;
-    case 3:
-        sync = PcbLink_GetInstance();
+    case clEzNamCam2::STATE_REVIEW:
+        sync = clButtonLamp_GetInstance();
         sync->mode[0] = 0;
         if (self->timer > 0) --self->timer;
         if (input->IsPressed(0x2500) || self->timer <= 0) {
             SetSyncTarget(20);
-            self->state = 4;
+            self->state = clEzNamCam2::STATE_SYNC;
         }
         break;
-    case 4:
-        if (IsSyncReached()) self->state = 5;
+    case clEzNamCam2::STATE_SYNC:
+        if (IsSyncReached()) self->state = clEzNamCam2::STATE_COPY;
         break;
-    case 5:
+    case clEzNamCam2::STATE_COPY:
         NamCamCopyCapture(self);
         self->fade->Set(0, 255, 22);
-        self->state = 6;
+        self->state = clEzNamCam2::STATE_FADE_OUT;
         break;
-    case 6:
+    case clEzNamCam2::STATE_FADE_OUT:
         self->fade->Step();
-        if (self->fade->Done()) self->state = 7;
+        if (self->fade->Done()) self->state = clEzNamCam2::STATE_FINISH;
         break;
-    case 7:
+    case clEzNamCam2::STATE_FINISH:
         self->finished = 1;
         self->state = -1;
         break;
@@ -467,11 +485,11 @@ void clEzNamCam2::Update() {
     NamCamDrawBorders();
     NamCam_DrawLabels(self);
     NamCam_DrawPrompt(self);
-    if (self->state >= 0 && self->state <= 2) {
+    if (self->state >= clEzNamCam2::STATE_FADE_IN && self->state <= clEzNamCam2::STATE_FLASH) {
         capture = self->capture;
-        if (!g_namCamLoadDelayInit) { g_namCamLoadDelay = 0; g_namCamLoadDelayInit = 1; }
-        if (g_namCamLoadDelay > 0) --g_namCamLoadDelay;
-        if (g_namCamLoadDelay <= 0) {
+        static int loadDelay = 0; /* frames to wait before the next capture is loaded */
+        if (loadDelay > 0) --loadDelay;
+        if (loadDelay <= 0) {
             void *handle;
             unsigned char descriptor[12];
             if (NamCam_GetImageHandle(&handle, 0) == 1) {
@@ -493,7 +511,7 @@ void clEzNamCam2::Update() {
                 }
                 capture->ready = 1;
             }
-            g_namCamLoadDelay = 0;
+            loadDelay = 0;
         }
     }
     self->list->Update();

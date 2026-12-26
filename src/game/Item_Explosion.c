@@ -1,4 +1,5 @@
 #include "game/voice/RaceVoice.h"
+#include "game/ItemMotionInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/ItemObjectManager.h"
 #include "game/types/ItemObject.h"
@@ -11,18 +12,16 @@
 #include "game/MathLib.h"
 
 #include "game/DrawEffectSpawn.h"
-extern void DrawEffect_Cb_KartItemTrail_SpawnerSwarm(struct DrawEffect *);
+#include "game/DrawEffectItemFx.h"
 #include "game/ItemHitRegistry.h"
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
-#endif
-extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int flag);
-extern double sin(double);
+#include "game/SoundMgr_SE.h"
+#include "game/types/math_fns.h"
 #include "game/ItemAlias.h"
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec pos, float *outGroundY, int mode) { return ItemObject_GetGroundTypeAt(&pos, outGroundY, mode); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
 
-extern void Effect_DustBurst4_Update(struct DrawEffect *);
+#include "game/DrawEffectSmokeFx.h"
 
 void Item_Tick_BikuuriBallBurst(ItemObject *self)
 {
@@ -42,20 +41,19 @@ void Item_Tick_BikuuriBallBurst(ItemObject *self)
             Vec3_Copy(&e->pos, &self->position);
         }
         se = self->position;
-        SoundMgr_PlaySE_Positional(0xC4, &se, 0);
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        SoundMgr_PlaySE_Positional(0xC4, se, 0);
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         hit = ItemCollision_Check(self);
         switch (hit) {
-        case 0:
+        case ITEMCOLL_NONE:
             break;
-        case 1:
-        case 2:
-        case 3:
-        case 4:
-        case 5:
-            if (hit == 1) {
+        case ITEMCOLL_HIT:
+        case ITEMCOLL_BLOCKED:
+        case ITEMCOLL_DEFLECTED:
+        case ITEMCOLL_HELD:
+        case ITEMCOLL_NO_HIT:
+            if (hit == ITEMCOLL_HIT) {
                 ItemHit_Dispatch(self, 0, &self->position, 0);
             }
             ItemTracker_SetTrackPhase(self, 1);
@@ -99,7 +97,7 @@ void Item_Tick_SwarmCloud(ItemObject *self)
         ItemTracker_AcquireLock(self);
         ItemTracker_SetTrackPhase(self, 1);
         self->hitPriority = 1;
-        self->hitState = 1;
+        self->hitState = ITEMHIT_ACTIVE;
         self->scale = 40.0f;
         EFFECT = DrawEffect_SpawnDirect(DrawEffect_Cb_KartItemTrail_SpawnerSwarm);
         if (EFFECT) {
@@ -114,9 +112,8 @@ void Item_Tick_SwarmCloud(ItemObject *self)
             Mtx44_GetTranslation_RowMajor(&w->anchor, KartDriver_GetKartRootMtx(w->driver));
         }
         se = self->position;
-        SoundMgr_PlaySE_Positional(0xBC, &se, 0);
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        SoundMgr_PlaySE_Positional(0xBC, se, 0);
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         if (self->kind == 0x67 && w->driver) {
             w->u14.t += 0.02f;
@@ -141,59 +138,47 @@ void Item_Tick_SwarmCloud(ItemObject *self)
         }
         hit = ItemCollision_Check(self);
         switch (hit) {
-        case 1:
+        case ITEMCOLL_HIT:
             RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self),
                         ItemAlias_HitRemapLookup(self->kind), 0);
-        case 2:
-            if (hit == 2) {
+        case ITEMCOLL_BLOCKED:
+            if (hit == ITEMCOLL_BLOCKED) {
                 RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
             }
-        case 3:
-            if (hit == 3) {
-                RaceVoice_OnItemResult3(w->driver, ItemTracker_GetTargetKart(self));
+        case ITEMCOLL_DEFLECTED:
+            if (hit == ITEMCOLL_DEFLECTED) {
+                RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
             }
-        case 4:
-            if (hit == 1) {
+        case ITEMCOLL_HELD:
+            if (hit == ITEMCOLL_HIT) {
                 ItemHit_Dispatch(self, 0, 0, 0);
             }
-            w->target = ItemTracker_GetTargetKart(self);
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
+            Item_HitOffKeepTarget(self, &w->target);
+            Item_ApplyHitImpulse(self);
             Vec3_Scale(0.2f, &self->velocity, &self->velocity);
-            if (hit != 4) {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 0;
+            if (hit != ITEMCOLL_HELD) {
+                Item_React(self, ITEM_REACT_HIT_KART);
             } else {
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 3;
+                Item_React(self, ITEM_REACT_TETHER);
             }
             return;
-        case 5:
+        case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        if ((signed char)self->hitState == 2) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
-            if ((signed char)self->hitSource == 1) {
-                Vec3_Add_DestFirst(&self->velocity, &self->velocity, &self->hitImpulse);
+        if ((signed char)self->hitState == ITEMHIT_HIT) {
+            Item_HitOff(self);
+            if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+                Item_ApplyHitImpulse(self);
                 Vec3_Scale(0.2f, &self->velocity, &self->velocity);
-                self->state = ITEM_STATE_REACT;
-                self->step = 0;
-                self->mode = 4;
+                Item_React(self, ITEM_REACT_ITEM_HIT);
                 return;
             }
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 6;
+            Item_React(self, ITEM_REACT_PUSHED);
             return;
         }
         if (ItemHitRegistry_RemoveEntry(self, (int)w->timers[0], 0)) {
-            ItemTracker_ReleaseLock(self);
-            self->hitState = 0;
+            Item_HitOff(self);
             EFFECT->finished = 1;
             EFFECT = 0;
             SpriteSlot_Container_Free(self);
@@ -202,23 +187,23 @@ void Item_Tick_SwarmCloud(ItemObject *self)
         break;
     case ITEM_STATE_REACT:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             switch (self->mode) {
-            case 0:
-            case 4:
-            case 5:
+            case ITEM_REACT_HIT_KART:
+            case ITEM_REACT_ITEM_HIT:
+            case ITEM_REACT_TIMEOUT:
                 Vec3_Copy(&EFFECT->vel, &self->velocity);
                 EFFECT->driver = w->target;
                 EFFECT->finished = 1;
                 EFFECT = 0;
                 break;
-            case 3:
+            case ITEM_REACT_TETHER:
                 EFFECT->driver = w->target;
                 EFFECT->finished = 2;
                 EFFECT = 0;
                 self->sprite.alpha = 0.0f;
                 break;
-            case 6:
+            case ITEM_REACT_PUSHED:
                 EFFECT->target = (unsigned char *)self->hitBy;
                 EFFECT->finished = 3;
                 EFFECT = 0;
@@ -226,7 +211,7 @@ void Item_Tick_SwarmCloud(ItemObject *self)
                 break;
             }
             self->step++;
-        case 1:
+        case ITEM_STEP_RUN:
             self->sprite.alpha = self->sprite.alpha - 0.1f;
             if (self->sprite.alpha < 0.0f) {
                 self->sprite.animated = 0;
@@ -240,7 +225,7 @@ void Item_Tick_SwarmCloud(ItemObject *self)
         SpriteSlot_Container_Free(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
+    Item_Move(self);
     if (EFFECT) {
         Vec3_Copy(&EFFECT->pos, &self->position);
     }
@@ -250,10 +235,6 @@ void Item_Tick_SwarmCloud(ItemObject *self)
     ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
 }
 
-extern void Effect_Explosion_Compound_Update(struct DrawEffect *);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
-#endif
-extern void SoundMgr_PlaySE_Positional(int id, Vec *pos, int a);
 
 void Item_Tick_Explosion(ItemObject *self)
 {
@@ -288,9 +269,8 @@ void Item_Tick_Explosion(ItemObject *self)
             }
         }
         pos = self->position;
-        SoundMgr_PlaySE_Positional(0x60, &pos, 0);
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        SoundMgr_PlaySE_Positional(0x60, pos, 0);
+        Item_SetState(self, ITEM_STATE_ACTIVE);
     case ITEM_STATE_ACTIVE:
         if (self->kind == 0x63 && w->timers[0] != 0) {
             Item_PropagateHitToDriversInRadius(self, 0);

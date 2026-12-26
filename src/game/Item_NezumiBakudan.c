@@ -1,4 +1,8 @@
 #include "game/types/ItemObject.h"
+#include "game/ItemPlaceSprite.h"
+#include "game/ItemMotionInline.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/types/DrawEffect.h"
 #include "game/Item.h"
 #include "game/ItemTimer.h"
@@ -26,10 +30,14 @@ extern "C" {
 
 #include "game/ItemHitRegistry.h"
 #include "game/DrawEffectSpawn.h"
-extern void Effect_TwoChild_Res8F_Update(struct DrawEffect *);
+extern void Effect_TwoChild_Res8F_Update(struct DrawEffect *); /* with DrawEffectItemFx.h in place of this copy the unit does not build the same */
 #include "game/ItemAlias.h"
-extern double sin(double);
-extern double cos(double);
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
+#include "game/types/math_fns.h"
 
 }
 
@@ -37,19 +45,14 @@ static void Item_NezumiBakudan_OrbitBack(ItemObject *self, OrbitItemWork *sub)
 {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->sprite.castShadow = 0;
-        Vec3_Subtract_DestFirst(&sub->anchor, &self->position, &self->hitBy->position);
-        sub->timers[0] = 30;
+        Item_BeginOrbitHitterFor(self, &sub->anchor, &sub->timers[0], 30);
         self->step++;
     case ITEM_STEP_RUN:
         break;
     }
     Item_DecayVelocityScalar(self, 3.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
-        self->sprite.animated = 0;
-        self->state = ITEM_STATE_DONE;
-        self->step = 0;
+        Item_Finish(self);
     }
 }
 
@@ -72,11 +75,8 @@ extern "C" void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWor
     int hit;
 
     switch (self->subStep) {
-    case 0:
-        ItemTracker_AcquireLock(self);
-        ItemTracker_SetTrackPhase(self, 1);
-        self->hitState = 1;
-        self->sprite.castShadow = 1;
+    case ITEM_STEP_SETUP:
+        Item_HitOnWithShadow(self);
         SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 3, 0.0f);
         w->fx = DrawEffect_SpawnDirect(Effect_TwoChild_Res8F_Update);
         w->timers[0] = 900;
@@ -84,7 +84,7 @@ extern "C" void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWor
         w->timers[2] = 10;
         self->subStep++;
         ItemHitRegistry_AddEntry(self);
-    case 1:
+    case ITEM_STEP_RUN:
         if (w->timers[2] == 0) {
             w->yaw = 0.0f;
             w->wobble = 0.0f;
@@ -110,49 +110,39 @@ extern "C" void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWor
     Item_DecayVelocityScalar(self, 3.0f);
     hit = ItemCollision_Check(self);
     switch (hit) {
-    case 1:
-        RaceVoice_OnItemHitKart(w->driver, (struct KartDriver *)(ItemTracker_GetTargetKart(self)), ItemAlias_HitRemapLookup(self->kind),
+    case ITEMCOLL_HIT:
+        RaceVoice_OnItemHitKart(w->driver, ItemTracker_GetTargetKart(self), ItemAlias_HitRemapLookup(self->kind),
                     self->subStep == 2 ? 1 : 0);
-    case 2:
-        if (hit == 2) {
-            RaceVoice_OnItemBlocked(w->driver, (struct KartDriver *)(ItemTracker_GetTargetKart(self)));
+    case ITEMCOLL_BLOCKED:
+        if (hit == ITEMCOLL_BLOCKED) {
+            RaceVoice_OnItemBlocked(w->driver, ItemTracker_GetTargetKart(self));
         }
-        if (hit == 1) {
+        if (hit == ITEMCOLL_HIT) {
             ItemHit_Dispatch(self, 0, &self->position, 0);
         }
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 0;
+        Item_HitOffAndStop(self);
+        Item_React(self, ITEM_REACT_HIT_KART);
         return;
-    case 3:
-        RaceVoice_OnItemResult3(w->driver, (struct KartDriver *)(ItemTracker_GetTargetKart(self)));
+    case ITEMCOLL_DEFLECTED:
+        RaceVoice_OnItemDeflected(w->driver, ItemTracker_GetTargetKart(self));
         w->yaw = BuildOrientationFromYaw(3.141592f + w->yaw);
         ItemTracker_SetTrackPhase(self, 0);
         w->timers[1] = 5;
         break;
-    case 5:
+    case ITEMCOLL_NO_HIT:
         ItemTracker_SetTrackPhase(self, 1);
         break;
     }
     if (w->timers[1] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if ((signed char)self->hitState == 2) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
-        if ((signed char)self->hitSource == 1) {
-            self->state = ITEM_STATE_REACT;
-            self->step = 0;
-            self->mode = 4;
+    if ((signed char)self->hitState == ITEMHIT_HIT) {
+        Item_HitOffAndStop(self);
+        if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
+            Item_React(self, ITEM_REACT_ITEM_HIT);
             return;
         }
-        self->state = ITEM_STATE_REACT;
-        self->step = 0;
-        self->mode = 6;
+        Item_React(self, ITEM_REACT_PUSHED);
         return;
     }
     if (Item_CheckWallCollision(self, &normal, &pos)) {
@@ -164,15 +154,12 @@ extern "C" void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWor
         self->velocity.y = 0.0f;
     }
     if (ItemHitRegistry_RemoveEntry(self, w->timers[0], 0)) {
-        ItemTracker_ReleaseLock(self);
-        self->hitState = 0;
-        GetSpawnPosition(&self->velocity, 0.0f, 0.0f, 0.0f);
+        Item_HitOffAndStop(self);
         if (w->fx != 0) {
             w->fx->finished = 1;
         }
         w->fx = 0;
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
     }
 }
 #ifdef __MWERKS__
@@ -181,15 +168,14 @@ extern "C" void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWor
 
 extern void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWork *w);
 #ifdef __MWERKS__
-extern void VfxEffect_UpdateTwoChildSpinAndSound_Helper(DrawEffect *e, Vec pos, float a, float b);
+extern void VfxEffect_UpdateTwoChildSpinAndSound_Helper(DrawEffect *self, Vec pos, float scale, float alpha); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 extern void VfxEffect_UpdateTwoChildSpinAndSound_Helper(DrawEffect *, Vec *, float, float);
-static inline void VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue(DrawEffect *e, Vec pos, float a, float b) { VfxEffect_UpdateTwoChildSpinAndSound_Helper(e, &pos, a, b); }
+static inline void VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue(DrawEffect *self, Vec pos, float scale, float alpha) { VfxEffect_UpdateTwoChildSpinAndSound_Helper(self, &pos, scale, alpha); }
 #define VfxEffect_UpdateTwoChildSpinAndSound_Helper VfxEffect_UpdateTwoChildSpinAndSound_Helper_ByValue
 #endif
-extern void Effect_Burst_Res8F_Update(struct DrawEffect *);
-extern double sin(double);
+extern void Effect_Burst_Res8F_Update(struct DrawEffect *); /* with DrawEffectItemFx.h in place of this copy the unit does not build the same */
 
 void Item_Tick_NezumiBakudan(ItemObject *self)
 {
@@ -205,89 +191,67 @@ void Item_Tick_NezumiBakudan(ItemObject *self)
         sub->active = 1;
         SpriteSlot_InitNonLoop(&self->sprite, 0x8F);
         self->sprite.flags = 4;
-        self->hitPriority = 3;
-        self->hitState = 0;
-        self->state = ITEM_STATE_ACTIVE;
-        self->step = 0;
+        Item_StartActiveWithPriority(self, 3);
         self->subStep = 0;
     case ITEM_STATE_ACTIVE:
         switch (self->step) {
-        case 0:
+        case ITEM_STEP_SETUP:
             switch (self->subStep) {
-            case 0:
+            case ITEM_STEP_SETUP:
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
                 SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
-                self->sprite.animated = 1;
-                self->sprite.alpha = 0.0f;
+                Item_BeginFadeIn(self);
                 self->subStep++;
-            case 1:
+            case ITEM_STEP_RUN:
                 GabyouItem_BuildLocalTransformFromHandJoint(0.5f, 2.0943947f, 1.0f, self, 1);
-                if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
-                    self->sprite.animated = 0;
-                } else {
-                    self->sprite.animated = 1;
-                }
+                Item_HideDuringCoinJump(self, sub->driver);
                 switch (sub->launch) {
                 case 1:
-                    self->sprite.animated = 1;
-                    sub->launch = 0;
-                    SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                    Item_InitLaunchFromKart(1.0f, 0.0f, self, 0);
-                    self->step++;
-                    self->subStep = 0;
+                    Item_Throw(self, &sub->launch, 1.0f, 0.0f, 0);
                     break;
                 case 2:
-                    sub->launch = 0;
-                    self->sprite.animated = 0;
-                    self->state = ITEM_STATE_DONE;
-                    self->step = 0;
+                    Item_Discard(self, &sub->launch);
                     break;
                 }
                 break;
             }
             break;
-        case 1:
+        case ITEM_STEP_RUN:
             Item_NezumiBakudan_CircleOnGround(self, sub);
             break;
         }
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
-        case 0:
+        case ITEM_REACT_HIT_KART:
             o = ItemObject_SpawnWithAlias(0x64, 0xFF);
             if (o) {
                 Vec3_Copy(&o->position, &self->position);
                 o->common.owner = sub->owner;
                 o->common.driver = sub->driver;
             }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             break;
-        case 4:
+        case ITEM_REACT_ITEM_HIT:
             o = ItemObject_SpawnWithAlias(0x64, 0xFF);
             if (o) {
                 Vec3_Copy(&o->position, &self->position);
                 o->common.owner = sub->owner;
                 o->common.driver = sub->driver;
             }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             break;
-        case 6:
+        case ITEM_REACT_PUSHED:
             Item_NezumiBakudan_OrbitBack(self, sub);
             break;
-        case 5:
+        case ITEM_REACT_TIMEOUT:
             o = ItemObject_SpawnWithAlias(0x64, 0xFF);
             if (o) {
                 Vec3_Copy(&o->position, &self->position);
                 o->common.owner = sub->owner;
                 o->common.driver = sub->driver;
             }
-            self->sprite.animated = 0;
-            self->state = ITEM_STATE_DONE;
-            self->step = 0;
+            Item_Finish(self);
             break;
         }
         break;
@@ -296,14 +260,11 @@ void Item_Tick_NezumiBakudan(ItemObject *self)
             sub->fx->finished = 1;
         }
         sub->fx = 0;
-        ItemObject_DecrementCategoryBudget(self);
-        SpriteSlot_Container_Free(self);
+        Item_Dispose(self);
         return;
     }
-    Vec3_Add_DestFirst(&self->position, &self->position, &self->velocity);
-    rot = self->rotation;
-    pos = self->position;
-    SpriteSlot_SetTransform(&self->sprite, &pos, &rot, self->scale);
+    Item_Move(self);
+    Item_PlaceSpriteVia(self, &pos, &rot);
     SpriteSlot_TickAnim(&self->sprite);
     if (sub->fx) {
         JointByName_GetWorldPosition(&wp, &self->sprite, "item_spark_joint");
@@ -312,8 +273,5 @@ void Item_Tick_NezumiBakudan(ItemObject *self)
         Vec3_Copy(&fx->pos, &wp);
         Effect_Burst_Res8F_Update(fx);
     }
-    ItemObject_TickTimer(&sub->timers[0]);
-    ItemObject_TickTimer(&sub->timers[1]);
-    ItemObject_TickTimer(&sub->timers[2]);
-    ItemObject_TickTimer(&sub->timers[3]);
+    ItemObject_TickTimers(sub->timers);
 }

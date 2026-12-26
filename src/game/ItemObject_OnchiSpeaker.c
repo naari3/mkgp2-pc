@@ -1,4 +1,11 @@
+#define MATHLIB_VEC3_LERP_BY_VALUE
+#include "game/MathLib.h"
+#include "game/ItemLaunchInline.h"
+#include "game/ItemOrbitInline.h"
 #include "game/voice/RaceVoice.h"
+#include "game/ItemSpriteAnim.h"
+#include "game/ItemMotionInline.h"
+#include "game/DrawEffectFreeInline.h"
 #include "game/JointByName.h"
 #include "game/ItemTracker.h"
 #include "game/ItemObjectManager.h"
@@ -18,53 +25,40 @@
 #include "game/clGame.h"
 
 
-extern float BuildOrientationFromYaw(float);
 #include "game/DrawEffectPool.h"
 #include "game/DrawEffectSpawn.h"
-extern void GetSpawnPosition(Vec *, float, float, float);
-extern void Mtx44_GetTranslation_ColMajor(Vec *, float (*)[4]);
-extern void Mtx44_GetTranslation_RowMajor(Vec *, void *);
-#ifdef __MWERKS__
-extern void Mtx44_TransformVec3(Vec *, float (*)[4], Vec);
-#else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Mtx44_TransformVec3(Vec *, float (*a1)[4], Vec *);
-static inline void Mtx44_TransformVec3_ByValue(Vec *a0, float (*a1)[4], Vec a2) { Mtx44_TransformVec3(a0, a1, &a2); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-#endif
+#include "game/byvalue/Mtx44_TransformVec3.h"
 #include "game/Mtx_TransposeToMtx44.h"
 #include "game/SoundMgr_SE.h"
+#include "game/ItemFinish.h"
+#include "game/ItemStateInline.h"
 struct SpriteSlot;
-extern void SpriteSlot_SetAnimFrameAndApplyScale(struct SpriteSlot *, int, float);
-extern void SpriteSlot_SetScale(struct SpriteSlot *, float);
-extern void Vec2_RotateY(Vec *, Vec *, float);
-extern void Vec3_Add_DestFirst(Vec *, Vec *, Vec *);
-extern float Vec3_HorizontalYawTo(Vec *, Vec *);
-#ifdef __MWERKS__
-extern void Vec3_Lerp(Vec *, Vec, Vec, float);
-#else
+#ifdef __MWERKS__ /* the host calls wrap the pointer form */
+#define SPRITESLOT_TRANSFORM_BY_VALUE
+#endif
+#include "game/SpriteSlot.h"
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void Vec3_Lerp(Vec *, Vec *, Vec *, float);
-static inline void Vec3_Lerp_ByValue(Vec *a0, Vec a1, Vec a2, float a3) { Vec3_Lerp(a0, &a1, &a2, a3); }
+static inline void Vec3_Lerp_ByValue(Vec *out, Vec from, Vec to, float t) { Vec3_Lerp(out, &from, &to, t); }
 #define Vec3_Lerp Vec3_Lerp_ByValue
 #endif
-extern void Vec3_Subtract_DestFirst(Vec *, Vec *, Vec *);
-extern double sin(double);
+#include "game/types/math_fns.h"
 
+/* DrawEffectItemFx.h declares these two, but it gives
+ * DrawEffect_KartImpactRing_AdvanceByVfxDelta the pointer form, against this
+ * unit's by-value view further down. */
 extern void DrawEffect_Cb_KartWheelSmokeOrbital_Tick();
 extern void DrawEffect_Cb_UVScroll_Tick();
-extern const Vec g_onchiSpeakerKartOffset;
-extern const char g_onchiSpeakerJointName[];
+#include "game/BananaTriple.h"
 
 
 static void OnchiSpeaker_OrbitBack(ItemObject *item, OnchiSpeakerTickState *state)
 {
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
-        item->sprite.castShadow = 0;
-        SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
-        SpriteSlot_SetScale(&item->sprite, 1.0f);
+        Item_StopNoShadow(item);
+        Item_StartSpriteAnim(item, 0);
         Vec3_Subtract_DestFirst(&state->delta, &item->position, &item->hitBy->position);
         state->timer = 30;
         item->step++;
@@ -73,9 +67,7 @@ static void OnchiSpeaker_OrbitBack(ItemObject *item, OnchiSpeakerTickState *stat
     }
     Item_DecayVelocityScalar(item, 3.0f);
     if (Item_OrbitAnchorKart(item, &state->delta, state->timer, 0.26179934f, 0.26179934f)) {
-        item->sprite.animated = 0;
-        item->state = ITEM_STATE_DONE;
-        item->step = 0;
+        Item_Finish(item);
     }
 }
 
@@ -83,10 +75,8 @@ static void OnchiSpeaker_TetherToKart(ItemObject *item, OnchiSpeakerTickState *s
 {
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
-        item->sprite.castShadow = 0;
-        SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
-        SpriteSlot_SetScale(&item->sprite, 1.0f);
+        Item_StopNoShadow(item);
+        Item_StartSpriteAnim(item, 0);
         state->height = 0.0f;
         state->lift = item->scale;
         item->step++;
@@ -94,9 +84,7 @@ static void OnchiSpeaker_TetherToKart(ItemObject *item, OnchiSpeakerTickState *s
     case ITEM_STEP_RUN: break;
     }
     if (Item_AdvanceTetherToJoint13(state->lift, 0.087266445f, 0.087266445f, item, &state->height)) {
-        item->sprite.animated = 0;
-        item->state = ITEM_STATE_DONE;
-        item->step = 0;
+        Item_Finish(item);
     }
 }
 
@@ -116,16 +104,13 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
     float yaw;
 
     switch (item->step) {
-    case 0:
-        item->step++;
-        item->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(item);
+    case ITEM_STEP_RUN:
         switch (item->subStep) {
         case ITEM_STEP_SETUP:
-            SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 2, 0.0f);
-            SpriteSlot_SetScale(&item->sprite, 1.0f);
-            GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
-            item->sprite.castShadow = 0;
+            Item_StartSpriteAnim(item, 2);
+            Item_StopNoShadow(item);
             state->u14.t = 0.0f;
             state->u18.angle = 0.0f;
             state->timers[0] = 1800;
@@ -150,10 +135,8 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
             item->sprite.alpha -= 0.05f;
             if (item->sprite.alpha < 0.0f) {
                 item->sprite.animated = 0;
-                DrawEffect_Free(state->effect);
-                state->effect = 0;
-                item->state = ITEM_STATE_DONE;
-                item->step = 0;
+                DrawEffect_FreeAndClear(&state->effect);
+                Item_SetState(item, ITEM_STATE_DONE);
                 break;
             }
         } else if (state->timers[2] == 0) {
@@ -185,10 +168,8 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
                 state->timers[0] = 0;
             }
             if (input->mask & 0x00010000ULL) {
-                DrawEffect_Free(state->effect);
-                state->effect = 0;
-                item->step = 2;
-                item->subStep = 0;
+                DrawEffect_FreeAndClear(&state->effect);
+                Item_SetStep(item, 2);
             }
         }
         break;
@@ -196,8 +177,7 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
         Mtx44_GetTranslation_RowMajor(&kart, KartDriver_GetKartRootMtx(state->target));
         switch (item->subStep) {
         case ITEM_STEP_SETUP:
-            SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
-            SpriteSlot_SetScale(&item->sprite, 1.0f);
+            Item_StartSpriteAnim(item, 0);
             Vec3_Subtract_DestFirst(&state->anchor, &item->position, &kart);
             GetSpawnPosition(&state->vel, 0.0f, 2.0f, 0.0f);
             item->subStep++;
@@ -207,9 +187,7 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
         }
         item->sprite.alpha -= 0.05f;
         if (item->sprite.alpha < 0.0f) {
-            item->sprite.animated = 0;
-            item->state = ITEM_STATE_DONE;
-            item->step = 0;
+            Item_Finish(item);
             break;
         }
         item->rotation.x = BuildOrientationFromYaw(item->rotation.x - 0.17453289f);
@@ -221,9 +199,7 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
     }
 }
 
-static inline signed char ItemObject_GetGroundTypeAt_ByValue(Vec a0, float *a1, int a2) { return ItemObject_GetGroundTypeAt(&a0, a1, a2); }
-#define ItemObject_GetGroundTypeAt ItemObject_GetGroundTypeAt_ByValue
-extern void Vec3_Copy(Vec *, Vec *);
+#include "game/byvalue/ItemObject_GetGroundTypeAt.h"
 void OnchiSpeaker_State2_Flight(ItemObject *item, OnchiFlightState *state)
 {
     Vec initialRoot;
@@ -231,17 +207,16 @@ void OnchiSpeaker_State2_Flight(ItemObject *item, OnchiFlightState *state)
     float height;
     switch (item->step) {
     case ITEM_STEP_SETUP:
-        SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
-        SpriteSlot_SetScale(&item->sprite, 1.0f);
+        Item_StartSpriteAnim(item, 0);
         ItemObject_GetGroundTypeAt(item->position, &state->height, 0);
-        if ((int)(unsigned char)item->mode != 5) state->timer = 10;
+        if ((int)(unsigned char)item->mode != ITEM_REACT_TIMEOUT) state->timer = 10;
         else state->timer = 0;
-        if ((int)(unsigned char)item->mode == 5) item->velocity.y = 0.0f;
+        if ((int)(unsigned char)item->mode == ITEM_REACT_TIMEOUT) item->velocity.y = 0.0f;
         if (state->driver) {
             Mtx44_GetTranslation_RowMajor(&initialRoot, KartDriver_GetKartRootMtx(state->driver));
             Vec3_Subtract_DestFirst(&state->offset, &item->position, &initialRoot);
             Vec3_Copy(&state->delta, &item->velocity);
-            GetSpawnPosition(&item->velocity, 0.0f, 0.0f, 0.0f);
+            Item_Stop(item);
         }
         item->step++;
         break;
@@ -251,29 +226,27 @@ void OnchiSpeaker_State2_Flight(ItemObject *item, OnchiFlightState *state)
     if (state->timer == 0) {
         item->sprite.alpha -= 0.05f;
         if (item->sprite.alpha < 0.0f) {
-            item->sprite.animated = 0;
-            item->state = ITEM_STATE_DONE;
-            item->step = 0;
+            Item_Finish(item);
             return;
         }
     }
     Item_DecayVelocityScalar(item, 3.0f);
     switch (item->mode) {
-    case 1:
+    case ITEM_REACT_BLOCKED:
         item->rotation.x = BuildOrientationFromYaw(item->rotation.x - 0.17453289f);
         break;
-    case 4:
+    case ITEM_REACT_ITEM_HIT:
         item->rotation.x = BuildOrientationFromYaw(item->rotation.x - 0.17453289f);
         break;
-    case 7:
+    case ITEM_REACT_WALL:
         item->rotation.x = BuildOrientationFromYaw(item->rotation.x - 0.17453289f);
         break;
-    case 9:
+    case ITEM_REACT_FELL:
         item->rotation.x = BuildOrientationFromYaw(0.052359864f + item->rotation.x);
         break;
     }
     if (state->driver == 0) {
-        if ((int)(unsigned char)item->mode != 5) item->velocity.y += (-0.1f);
+        if ((int)(unsigned char)item->mode != ITEM_REACT_TIMEOUT) item->velocity.y += (-0.1f);
         if (ItemObject_GetGroundTypeAt(item->position, &height, 0)) {
             item->position.y += height - state->height;
             state->height = height;
@@ -288,11 +261,11 @@ void OnchiSpeaker_State2_Flight(ItemObject *item, OnchiFlightState *state)
 
 /* Held/launch/homing state for the Onchi Speaker item. */
 
-extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *, int);
-extern int ItemAlias_HitRemapLookup(int);
-extern float Vec3_ToYaw(Vec *);
-static inline void Item_BounceOffWall_ByValue(float a4, float a5, ItemObject *a0, Vec a1, int a2, int a3) { Item_BounceOffWall(a4, a5, a0, &a1, a2, a3); }
-#define Item_BounceOffWall Item_BounceOffWall_ByValue
+extern int ItemAlias_HitRemapLookup(int srcId);
+#include "game/byvalue/Item_BounceOffWall.h"
+#include "game/ItemHitInline.h"
+#include "game/ItemDispose.h"
+#include "game/ItemSpriteInline.h"
 
 static inline void SetLaunchGround(ItemObject *item, ItemWorkCommon *state)
 {
@@ -302,14 +275,12 @@ static inline void SetLaunchGround(ItemObject *item, ItemWorkCommon *state)
 static inline void DeflectSpeaker(ItemObject *item, ItemWorkCommon *state)
 {
     Vec vel, pos;
-    RaceVoice_OnItemResult3(state->driver, ItemTracker_GetTargetKart(item));
+    RaceVoice_OnItemDeflected(state->driver, ItemTracker_GetTargetKart(item));
     state->counter = 0;
     vel = item->velocity;
     pos = item->position;
     Item_ComputeYawRelativeApproach(&item->velocity, ItemTracker_GetTargetKart(item), &pos, &vel);
-    item->rotation.y = Vec3_ToYaw(&item->velocity);
-    ItemTracker_SetTrackPhase(item, 0);
-    state->timers[1] = 5;
+    Item_FlyFreeFor(item, &state->timers[1], 5);
 }
 
 static inline void PlayImpactSound(ItemObject *item)
@@ -326,36 +297,25 @@ void OnchiSpeaker_State1_Held(ItemObject *item, ItemWorkCommon *state)
 {
     Vec wall;
     switch (item->step) {
-    case 0:
-        item->step++;
-        item->subStep = 0;
-    case 1:
+    case ITEM_STEP_SETUP:
+        Item_NextStep(item);
+    case ITEM_STEP_RUN:
         switch (item->subStep) {
-        case 0:
+        case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 1);
-            SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 0, 0.0f);
-            SpriteSlot_SetScale(&item->sprite, 1.0f);
-            item->sprite.animated = 1;
-            item->sprite.alpha = 0.0f;
+            Item_StartSpriteAnim(item, 0);
+            Item_BeginFadeIn(item);
             item->subStep++;
-        case 1:
+        case ITEM_STEP_RUN:
             GabyouItem_BuildLocalTransformFromHandJoint(3.0f, 2.8797927f, 1.2f, item, 1);
             if (FinalLapCoinJump_CheckActiveForObject(state->driver)) item->sprite.animated = 0;
             else item->sprite.animated = 1;
             switch (state->launch) {
             case 1:
-                item->sprite.animated = 1;
-                state->launch = 0;
-                SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 0);
-                Item_InitLaunchFromKart(5.0f, 0.0f, item, &state->anchor);
-                item->step++;
-                item->subStep = 0;
+                Item_Throw(item, &state->launch, 5.0f, 0.0f, &state->anchor);
                 break;
             case 2:
-                state->launch = 0;
-                item->sprite.animated = 0;
-                item->state = ITEM_STATE_DONE;
-                item->step = 0;
+                Item_Discard(item, &state->launch);
                 break;
             default:
                 Mtx44_GetTranslation_RowMajor(&state->anchor, KartDriver_GetJointByIdx(state->driver, 12));
@@ -367,12 +327,8 @@ void OnchiSpeaker_State1_Held(ItemObject *item, ItemWorkCommon *state)
     case 2:
         switch (item->subStep) {
         case ITEM_STEP_SETUP:
-            ItemTracker_AcquireLock(item);
-            ItemTracker_SetTrackPhase(item, 1);
-            item->hitState = 1;
-            item->sprite.castShadow = 1;
-            SpriteSlot_SetAnimFrameAndApplyScale(&item->sprite, 1, 0.0f);
-            SpriteSlot_SetScale(&item->sprite, 1.0f);
+            Item_HitOnWithShadow(item);
+            Item_StartSpriteAnim(item, 1);
             SetLaunchGround(item, state);
             state->u14.groundY = item->position.y - state->u14.groundY;
             state->timers[0] = 300;
@@ -386,89 +342,55 @@ void OnchiSpeaker_State1_Held(ItemObject *item, ItemWorkCommon *state)
         Item_AccelClampVelocity(item, g_ccClass == CCCLASS_50 ? 17.0f : 22.0f, g_ccClass == CCCLASS_50 ? 1.0f : 2.0f);
         Item_DecayVelocityScalar(item, 3.0f);
         switch (ItemCollision_Check(item)) {
-        case 1: {
+        case ITEMCOLL_HIT: {
             short hit = ItemAlias_HitRemapLookup(item->kind);
             RaceVoice_OnItemHitKart(state->driver, ItemTracker_GetTargetKart(item), hit, 0);
             state->target = ItemTracker_GetTargetKart(item);
             ItemHit_Dispatch(item, 0, 0, 0);
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
-            item->state = ITEM_STATE_REACT;
-            item->step = 0;
-            item->mode = 0;
+            Item_HitOffAndReact(item, ITEM_REACT_HIT_KART);
             return;
         }
         case 2:
             RaceVoice_OnItemBlocked(state->driver, ItemTracker_GetTargetKart(item));
-            state->target = ItemTracker_GetTargetKart(item);
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
-            item->velocity.y = 2.0f;
-            item->velocity.x *= 0.1f;
-            item->velocity.z *= 0.1f;
-            item->state = ITEM_STATE_REACT;
-            item->step = 0;
-            item->mode = 1;
+            Item_HitOffKeepTarget(item, &state->target);
+            Item_PopUp(item, 0.1f);
+            Item_React(item, ITEM_REACT_BLOCKED);
             return;
         case 3:
             DeflectSpeaker(item, state);
             break;
         case 4:
-            RaceVoice_OnItemResult4(state->driver, ItemTracker_GetTargetKart(item));
-            state->target = ItemTracker_GetTargetKart(item);
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
-            item->state = ITEM_STATE_REACT;
-            item->step = 0;
-            item->mode = 3;
+            Item_ReportHitKeepTarget(item, &state->driver, &state->target);
+            Item_React(item, ITEM_REACT_TETHER);
             return;
         case 5:
             ItemTracker_SetTrackPhase(item, 1);
             break;
         }
         if (state->timers[1] == 0) ItemTracker_SetTrackPhase(item, 1);
-        if (item->hitState == 2) {
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
-            if (item->hitSource == 1) {
+        if (item->hitState == ITEMHIT_HIT) {
+            Item_HitOff(item);
+            if (item->hitSource == ITEMHIT_SRC_ITEM) {
                 PlayImpactSound(item);
-                Vec3_Add_DestFirst(&item->velocity, &item->velocity, &item->hitImpulse);
-                item->velocity.y = 2.0f;
-                item->velocity.x *= 0.2f;
-                item->velocity.z *= 0.2f;
-                item->state = ITEM_STATE_REACT;
-                item->step = 0;
-                item->mode = 4;
+                Item_KnockUp(item, 0.2f);
+                Item_React(item, ITEM_REACT_ITEM_HIT);
             } else {
-                item->state = ITEM_STATE_REACT;
-                item->step = 0;
-                item->mode = 6;
+                Item_React(item, ITEM_REACT_PUSHED);
             }
             return;
         }
         if (Item_CheckWallCollision(item, &wall, 0)) {
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
+            Item_HitOff(item);
             BounceSpeaker(item, &wall);
-            item->state = ITEM_STATE_REACT;
-            item->step = 0;
-            item->mode = 7;
+            Item_React(item, ITEM_REACT_WALL);
             return;
         }
         if (!Item_AdvanceProjectileSimple(7.0f, 7.0f, item, &state->u14.groundY)) {
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
-            item->state = ITEM_STATE_REACT;
-            item->step = 0;
-            item->mode = 9;
+            Item_HitOffAndReact(item, ITEM_REACT_FELL);
             return;
         }
         if (state->timers[0] == 0) {
-            ItemTracker_ReleaseLock(item);
-            item->hitState = 0;
-            item->state = ITEM_STATE_REACT;
-            item->step = 0;
-            item->mode = 5;
+            Item_HitOffAndReact(item, ITEM_REACT_TIMEOUT);
         }
         break;
     }
@@ -476,23 +398,18 @@ void OnchiSpeaker_State1_Held(ItemObject *item, ItemWorkCommon *state)
 
 #ifdef __MWERKS__
 struct DrawEffect;
-extern void DrawEffect_KartImpactRing_AdvanceByVfxDelta(struct DrawEffect *, Vec, float, float);
+extern void DrawEffect_KartImpactRing_AdvanceByVfxDelta(struct DrawEffect *, Vec, float, float); /* the MWCC callers' by-value view; the definition takes the address (docs/notes/port_abi.md) */
 #else
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void DrawEffect_KartImpactRing_AdvanceByVfxDelta(struct DrawEffect *, Vec *, float, float);
-static inline void DrawEffect_KartImpactRing_AdvanceByVfxDelta_ByValue(struct DrawEffect *a0, Vec a1, float a2, float a3) { DrawEffect_KartImpactRing_AdvanceByVfxDelta(a0, &a1, a2, a3); }
+#include "game/DrawEffectItemFx.h"
+static inline void DrawEffect_KartImpactRing_AdvanceByVfxDelta_ByValue(struct DrawEffect *self, Vec origin, float speed, float alpha) { DrawEffect_KartImpactRing_AdvanceByVfxDelta(self, &origin, speed, alpha); }
 #define DrawEffect_KartImpactRing_AdvanceByVfxDelta DrawEffect_KartImpactRing_AdvanceByVfxDelta_ByValue
 #endif
-extern void SpriteSlot_InitNonLoop(struct SpriteSlot *, int);
-#ifdef __MWERKS__
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec, Vec, float);
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void SpriteSlot_SetTransform(struct SpriteSlot *, Vec *, Vec *, float);
-static inline void SpriteSlot_SetTransform_ByValue(void *a0, Vec a1, Vec a2, float a3) { SpriteSlot_SetTransform(a0, &a1, &a2, a3); }
+static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
-extern void SpriteSlot_TickAnim(struct SpriteSlot *);
 void ItemObject_Tick_Kind3c_OnchiSpeaker(ItemObject *item)
 {
     OnchiSpeakerTickState *state = (OnchiSpeakerTickState *)item->work;
@@ -500,35 +417,31 @@ void ItemObject_Tick_Kind3c_OnchiSpeaker(ItemObject *item)
     case ITEM_STATE_SPAWN:
         SpriteSlot_InitNonLoop(&item->sprite, 0x40);
         item->sprite.flags = 4;
-        item->hitPriority = 3;
-        item->hitState = 0;
-        item->state = ITEM_STATE_ACTIVE;
-        item->step = 0;
+        Item_StartActiveWithPriority(item, 3);
     case ITEM_STATE_ACTIVE:
         OnchiSpeaker_State1_Held(item, (void *)state);
         break;
     case ITEM_STATE_REACT:
         switch (item->mode) {
-        case 0: OnchiSpeaker_State2_Active(item, (void *)state); break;
-        case 1: OnchiSpeaker_State2_Flight(item, (void *)state); break;
-        case 3:
+        case ITEM_REACT_HIT_KART: OnchiSpeaker_State2_Active(item, (void *)state); break;
+        case ITEM_REACT_BLOCKED: OnchiSpeaker_State2_Flight(item, (void *)state); break;
+        case ITEM_REACT_TETHER:
             OnchiSpeaker_TetherToKart(item, state);
             break;
-        case 4: OnchiSpeaker_State2_Flight(item, (void *)state); break;
-        case 6:
+        case ITEM_REACT_ITEM_HIT: OnchiSpeaker_State2_Flight(item, (void *)state); break;
+        case ITEM_REACT_PUSHED:
             OnchiSpeaker_OrbitBack(item, state);
             break;
-        case 7: OnchiSpeaker_State2_Flight(item, (void *)state); break;
-        case 9: OnchiSpeaker_State2_Flight(item, (void *)state); break;
-        case 5: OnchiSpeaker_State2_Flight(item, (void *)state); break;
+        case ITEM_REACT_WALL: OnchiSpeaker_State2_Flight(item, (void *)state); break;
+        case ITEM_REACT_FELL: OnchiSpeaker_State2_Flight(item, (void *)state); break;
+        case ITEM_REACT_TIMEOUT: OnchiSpeaker_State2_Flight(item, (void *)state); break;
         }
         break;
     case ITEM_STATE_DONE:
-        ItemObject_DecrementCategoryBudget(item);
-        SpriteSlot_Container_Free(item);
+        Item_Dispose(item);
         return;
     }
-    Vec3_Add_DestFirst(&item->position, &item->position, &item->velocity);
+    Item_Move(item);
     SpriteSlot_SetTransform(&item->sprite, item->position, item->rotation, item->scale);
     SpriteSlot_TickAnim(&item->sprite);
     if (*(signed char *)&item->sprite.animated) {

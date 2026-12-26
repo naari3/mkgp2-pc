@@ -36,7 +36,7 @@ static inline struct DrawEffect *DrawEffect_SpawnWithDescriptor_ByValue(unsigned
 #define DrawEffect_SpawnWithDescriptor DrawEffect_SpawnWithDescriptor_ByValue
 #endif
 struct clNormal3D;
-void Object_RenderJObjTree(struct clNormal3D *, int);
+#include "game/clNormal3D.h"
 
 C_REGION_END
 #pragma cplusplus on
@@ -87,7 +87,6 @@ void TornadoEffect_Tick(TornadoEffect *e);
 void TornadoEffect_SubmitRender(TornadoEffect *self);
 void TornadoEffect_RenderCallback(void *e);
 
-extern void Object_GetJObjPositionVec(struct clNormal3D *obj, Vec *out);
 extern void clDrawMan_AddSorted(void *mgr, void (*fn)(), void *obj,
                                 float x, float y, float z, float bias);
 extern unsigned int TornadoEffect_bss_806D10A8;
@@ -98,8 +97,6 @@ extern void DrawEffect_SetPendingTireStrength(struct DrawEffect *fx, float v);
 extern void KartDriver_SetUniformScale_4Wheels(struct KartDriver *kart, float s);
 extern void KartItem_BroadcastParamToCarAndISE(struct KartDriver *kart, int param);
 extern float Object_GetJObjRotationY(struct clNormal3D *obj);
-extern void Object_SetColorAlphaOnly(struct clNormal3D *obj, float a, int idx);
-extern void Object_SetJObjRotationY(struct clNormal3D *obj, float ry);
 
 static inline unsigned char TE_StateHasFlag(ItemEffectBus *st, ItemEffectMask mask)
 {
@@ -134,42 +131,59 @@ static inline void TE_MtxIdentity(TEMtx *a)
     a->m[0][0] = a->m[1][1] = a->m[2][2] = a->m[3][3] = 1.0f;
 }
 
-static inline void TE_MtxMul(TEMtx *a, const TEMtx *b, float *t)
+/* a = a * b, worked out in `product` first. */
+static inline void TE_MtxMul(TEMtx *a, const TEMtx *b, float *product)
 {
-    const float *row;
-    const float *column;
     float *output;
     const float *right = b->f;
     int n;
     int i;
     int j;
-    n = 0;
-    i = 0;
-    row = a->f;
-    output = t;
-    for (; i < 4; i++) {
-        column = right;
 
-        for (j = 0; j < 4; j++, column++) {
-            float value = row[0] * column[0];
-            value += row[1] * column[4];
-            value += row[2] * column[8];
-            value += row[3] * column[12];
+    n = 0;
+    output = product;
+    for (i = 0; i < 4; i++) {
+        for (j = 0; j < 4; j++) {
+            float value = a->m[i][0] * right[0 + j];
+            value += a->m[i][1] * right[4 + j];
+            value += a->m[i][2] * right[8 + j];
+            value += a->m[i][3] * right[12 + j];
             output[n + j] = value;
         }
-        row += 4;
         n += 4;
     }
     for (i = 0; i < 16; ++i) {
-        a->f[i] = t[i];
+        a->f[i] = product[i];
     }
 }
 
-static inline void TE_MtxMulNested(TEMtx *a, const TEMtx *b, float *t)
+static inline void TE_MtxRotationZ(TEMtx *a, float angle)
 {
-    TE_MtxMul(a, b, t);
+    float c;
+    float s;
+
+    TE_MtxIdentity(a);
+    c = cos(angle);
+    s = sin(angle);
+    a->m[0][0] = c;
+    a->m[0][1] = s;
+    a->m[1][1] = c;
+    a->m[1][0] = -s;
 }
 
+static inline ItemEffectBus *TE_GetItemBus(const TornadoEffect *e)
+{
+    return e->driver->itemBus;
+}
+
+/* The pointers are const themselves, like C++ references: with plain float *
+ * parameters the three stores are dropped after inlining. */
+static inline void TE_GetPosition(const ItemEffectBus *bus, float *const x, float *const y, float *const z)
+{
+    *x = bus->position[0];
+    *y = bus->position[1];
+    *z = bus->position[2];
+}
 
 static inline void TE_SetVisualState(TornadoEffect *e, int r, int flag)
 {
@@ -269,8 +283,6 @@ static inline void TE_ReapplyCompact(TornadoEffect *e, int item, int flag)
     }
 }
 
-extern void Object_SetJObjPositionXYZ(struct clNormal3D *obj, float x, float y, float z);
-extern void Object_SetJObjScaleXYZ(struct clNormal3D *obj, float x, float y, float z);
 extern void *DrawEffect_SetU32CC(struct DrawEffect *eff, int v); /* +0xCC: the owning driver */
 
 /* 0x80058DDC size:0xC */
@@ -590,36 +602,20 @@ void TornadoEffect_SetSecondaryVisualState(TornadoEffect *e, int v, unsigned cha
     e->secondaryVisualState = v;
 }
 
-/* fakematch (hand): three things here are shaped for the register allocator
- * (docs/regalloc_patterns.md section 130).
- * - The body is an always-inline function, so `ap` and `rp` are compiler
- *   temporaries: only then does the row pointer of the matrix product merge
- *   with them (r30 and r19 are walked directly). natural: the body written
- *   straight into TornadoEffect_ComposeRenderMatrix with plain `&a` / `&r`.
- * - TE_MtxMulNested puts the second product one inline level deeper, which
- *   numbers its temporaries after those of the third product (rp in r19).
- *   natural: TE_MtxMul(rp, &a, t2).
- * - The kart position is read into a z/y/x struct through a pointer local, so
- *   the three floats stay on the stack at 0x10/0xC/0x8. natural: a Vec3 copy.
- * always_inline is not put back: with -inline deferred the body is inlined
- * when the file has been read to its end, and a setting popped behind this
- * function leaves TE_Body out of line. Raised size limits are not needed with
- * it (12-23: both removed, object unchanged).
- * GC/2.6 gives the const effect parameter its own alias set, allowing the
- * three scale loads to run between the identity stores. */
-#pragma always_inline on
-static inline void TE_Body(const TornadoEffect *e, const TEMtx *src, TEMtx *out)
+/* 0x80057A8C: the kart's model matrix: scale, lean, then the position. GC/2.6
+ * gives the const effect parameter its own alias set, allowing the three scale
+ * loads to run between the identity stores. */
+void TornadoEffect_ComposeRenderMatrix(const TornadoEffect *e, const TEMtx *src, TEMtx *out)
 {
-    float t2[16];
-    float t3[16];
-    TEMtx r;
-    float t1[16];
-    TEMtx a;
-    TEMtx *rp;
-    TEMtx *ap;
     ItemEffectBus *st;
-    float ang;
+    float x, y, z;
+    TEMtx a;
+    float t1[16];
+    TEMtx r;
     int k;
+    float ang;
+    float t3[16];
+    float t2[16];
 
     TE_MtxIdentity(out);
     out->m[0][0] *= 1.2f * e->scale.x;
@@ -627,26 +623,16 @@ static inline void TE_Body(const TornadoEffect *e, const TEMtx *src, TEMtx *out)
     out->m[2][2] *= 1.2f * e->scale.z;
     TE_MtxMul(out, src, t1);
 
-    ap = &a;
-    st = e->driver->itemBus;
+    st = TE_GetItemBus(e);
     TE_MtxIdentity(&a);
     ang = 0.017453292519943295 * Saturate_Double(e->lean, -10.0f, 10.0f);
-    rp = &r;
-    TE_MtxIdentity(&r);
-    {
-        float c = cos(ang);
-        float s = sin(ang);
-        r.m[0][0] = c;
-        r.m[0][1] = s;
-        r.m[1][1] = c;
-        r.m[1][0] = -s;
-    }
-    TE_MtxMulNested(rp, &a, t2);
+    TE_MtxRotationZ(&r, ang);
+    TE_MtxMul(&r, &a, t2);
 
     a = r;
-    TE_MtxMul(ap, out, t3);
+    TE_MtxMul(&a, out, t3);
     for (k = 0; k < 16; k++) {
-        out->f[k] = ap->f[k];
+        out->f[k] = a.f[k];
     }
 
     if (TE_StateHasFlagLo(st, 0x10) == 1 || TE_StateHasFlagLo(st, 0x8) == 1) {
@@ -656,21 +642,10 @@ static inline void TE_Body(const TornadoEffect *e, const TEMtx *src, TEMtx *out)
         }
         out->m[3][1] += e->wheelHeight * (k - 1.0f);
     }
-    {
-        struct TEVec3r { float z, y, x; } p;
-        struct TEVec3r *pp = &p;
-        pp->x = st->position[0];
-        pp->y = st->position[1];
-        pp->z = st->position[2];
-        out->m[3][0] += pp->x;
-        out->m[3][1] += pp->y;
-        out->m[3][2] += pp->z;
-    }
-}
-
-void TornadoEffect_ComposeRenderMatrix(const TornadoEffect *e, const TEMtx *src, TEMtx *out)
-{
-    TE_Body(e, src, out);
+    TE_GetPosition(st, &x, &y, &z);
+    out->m[3][0] += x;
+    out->m[3][1] += y;
+    out->m[3][2] += z;
 }
 
 /* 0x80057A4C size:0x40 */

@@ -2,8 +2,8 @@
 #include "game/GameIds.h"
 extern "C" {
 #include "game/clGame.h"
-void DebugPrintf(const char *, ...);
-void clNormal3D_SetAnimLoop(clNormal3D *, float, int, float, float, float);
+#include "game/Debug.h"
+#include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
 }
 /* This TU owns its rodata pool (0x803776C8..0x80377BC0); the ctor reaches
@@ -28,7 +28,6 @@ extern "C" const float sPacnRot[5] = {0.6200003f, 0.069999926f, -0.6099996f, 2.8
 
 
 extern "C" {
-void Object_DtorWithGXSync(void *obj, int flag);
 }
 
 clPacnflower::clPacnflower() {
@@ -84,18 +83,20 @@ clPacnflower::~clPacnflower() {
 
 extern "C" {
 
-extern unsigned char SoundMgr_IsActive(int);
+/* the sound wrappers as this file reads them (see mapeffect/WeatherSystem.h),
+ * and the vector helpers no shared header declares */
+extern unsigned char SoundMgr_IsActive(unsigned int id);
 extern unsigned char SoundMgr_PlaySE(int);
 extern void SoundMgr_SetPosNearest(int, Vec *, int);
-extern struct KartDriver *RaceSlot_GetDriverPtr(int);
 #include "game/KartItem.h"
+/* as above */
 extern void Vec3_Subtract(Vec *, Vec *, Vec *);
 extern float PSVECSquareMag(Vec *);
 extern unsigned char SoundMgr_IsReady(int);
 extern unsigned char SoundMgr_Calc3DParams(int, Vec *, unsigned char *, unsigned char *, unsigned char *);
 extern void SoundMgr_SetVolume(int, unsigned char);
-extern void SoundMgr_SetPan(int, unsigned char);
-extern void SoundMgr_SetSurround(int, unsigned char);
+extern int SoundMgr_SetPan(unsigned int id, unsigned char pan);
+extern int SoundMgr_SetSurround(unsigned int id, unsigned char surround);
 }
 static inline float AdvanceFrameTime(ObjViewFrame *frame, float step) {
     step = frame->time + step;
@@ -159,10 +160,6 @@ void clPacnflower::Update() {
 extern "C" {
 #include "game/Cull_SphereInFrustum.h"
 struct clNormal3D;
-extern void clNormal3D_Exec(struct clNormal3D *model);
-extern void Object_SetJObjPositionVec(struct clNormal3D *model, Vec *p);
-extern void Object_SetJObjRotationY(struct clNormal3D *model, float r);
-extern void Object_RenderJObjTree(struct clNormal3D *model, int mask);
 
 }
 void clPacnflower::Draw() {

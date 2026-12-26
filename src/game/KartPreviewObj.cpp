@@ -12,9 +12,8 @@ extern "C" {
 extern "C" {
 
 
-extern void __assert(const char *file, int line, const char *expr);
-extern void Object_RenderJObjTree(struct clNormal3D *obj, int mask);
-extern void Object_DriveAnimMatrix(struct clNormal3D *obj);
+#include "sysdolphin/baselib/debug.h"
+#include "game/clNormal3D.h"
 
 #include "game/JObjInline.h"
 void KartPreview::Draw() {
@@ -50,15 +49,9 @@ void KartPreview::Draw() {
 
 extern "C" {
 struct HSD_JObj;
-struct HSD_JObj *Archive_GetRootJObj(struct clNormal3D *obj);
 struct HSD_JObj;
-void JObj_Hide(struct clNormal3D *obj, struct HSD_JObj *part, int flag);
-void JObj_Show(struct clNormal3D *obj, struct HSD_JObj *part, int flag);
-void ObjectTree_BlendOrCopy_Timed(struct clNormal3D *obj, struct HSD_JObj *a, struct HSD_JObj *b, float t, struct HSD_JObj *c);
-void Object_StartAnim(struct clNormal3D *obj, float a, float b, float c);
-float Vec3_Magnitude(float *v);
-void clNormal3D_Exec(struct clNormal3D *obj);
-extern float g_kartSteerStep;
+float Vec3_Magnitude(float *v); /* SDK PSVEC* (dolphin/mtx/vec.c), on this unit's own vector types; game/types/mtx_fns.h takes Vec * */
+#include "game/KartJointData.h"
 }
 
 int KartPreview::Update(float target) {
@@ -318,18 +311,6 @@ extern "C++" KartPreview::~KartPreview()
 
 
 extern "C" {
-extern char *chara_mario_hand_fin_joint[];
-extern char *chara_mario_hand_goo_joint[];
-extern char *chara_mario_hand_pa_joint[];
-extern char *chara_mario_r_hand_null_joint[];
-extern char *mario_cart_body_joint[];
-extern char *mario_cart_engine_joint[];
-extern char *mario_cart_tire_fl_joint[];
-extern char *mario_cart_tire_fr_joint[];
-extern char *mario_cart_tire_rl_joint[];
-extern char *mario_cart_tire_rr_joint[];
-HSD_JObj *ResolveJointByName(clNormal3D *obj, const char *name);
-void clNormal3D_SetAnimLoop(clNormal3D *obj, float t, int anim, float a, float b, float c);
 }
 
 static inline void JObjSetupMatrix(HSD_JObj *jobj) {
@@ -411,9 +392,9 @@ extern "C" {
  * the next animation and its camera framing, and fails while another
  * request is still pending. */
 
-extern float g_kartAnimFireballHitSpeed, g_kartAnimFireballHitBlendIn, g_kartAnimFireballHitBlendOut, g_kartAnimFireballHitWeight;
+extern float g_kartAnimDamageSpeed, g_kartAnimDamageBlendIn, g_kartAnimDamageBlendOut, g_kartAnimDamageWeight;
 extern float g_kartAnimJumpSpeed, g_kartAnimJumpBlendIn, g_kartAnimJumpBlendOut, g_kartAnimJumpWeight;
-extern float g_kartAnimKnockdownSpeed, g_kartAnimKnockdownBlendIn, g_kartAnimKnockdownBlendOut, g_kartAnimKnockdownWeight;
+extern float g_kartAnimJoySpeed, g_kartAnimJoyBlendIn, g_kartAnimJoyBlendOut, g_kartAnimJoyWeight;
 extern float g_kartAnimHoldShellSpeed, g_kartAnimHoldShellBlendIn, g_kartAnimHoldShellBlendOut, g_kartAnimHoldShellWeight;
 extern float g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight;
 
@@ -502,10 +483,10 @@ int KartPreview::AnimShellHit() {
         return 0;
     }
     SetAnim(0x25);
-    this->speed = g_kartAnimKnockdownSpeed;
-    this->inBlendStep = g_kartAnimKnockdownBlendIn;
-    this->outBlendStep = g_kartAnimKnockdownBlendOut;
-    this->frameEnd = g_kartAnimKnockdownWeight;
+    this->speed = g_kartAnimJoySpeed;
+    this->inBlendStep = g_kartAnimJoyBlendIn;
+    this->outBlendStep = g_kartAnimJoyBlendOut;
+    this->frameEnd = g_kartAnimJoyWeight;
     this->inBlend = 0.0f;
     this->outBlend = 0.0f;
     this->frame = 0.0f;
@@ -556,10 +537,10 @@ int KartPreview::AnimJump() {
 }
 int KartPreview::AnimFireballHit() {
     SetAnim(0x14);
-    this->speed = g_kartAnimFireballHitSpeed;
-    this->inBlendStep = g_kartAnimFireballHitBlendIn;
-    this->outBlendStep = g_kartAnimFireballHitBlendOut;
-    this->frameEnd = g_kartAnimFireballHitWeight;
+    this->speed = g_kartAnimDamageSpeed;
+    this->inBlendStep = g_kartAnimDamageBlendIn;
+    this->outBlendStep = g_kartAnimDamageBlendOut;
+    this->frameEnd = g_kartAnimDamageWeight;
     this->inBlend = 0.0f;
     this->outBlend = 0.0f;
     this->frame = 0.0f;

@@ -1,8 +1,13 @@
 /* Triforce media board socket API (ac* calls and their buffer helpers).
  * One unit again since 2026-12-03; it used to be 16 pieces. */
 #include "triforce/acsocket_private.h"
-/* A file setting: the unit is built with an unroll budget of 16 instructions. */
+#include "triforce/net_packet.h"
+/* File settings: an unroll budget of 16 instructions and no live range
+ * splitting. Five functions depend on the second one (the four that stage a
+ * request in AcSocket_GetStagingBuffer and AcSock_WriteTxChunk's natural
+ * form), none of the others changes with it. */
 #pragma opt_unroll_instr_count 16
+#pragma opt_lifetimes off
 
 s32 acSocket(s32 domain, s32 type, s32 proto) {
     OSSemaphore* sem;
@@ -18,7 +23,7 @@ s32 acSocket(s32 domain, s32 type, s32 proto) {
     k->result = 0;
     memset(&k->addrOff, 0, 0x10);
     OSSignalSemaphore(sem);
-    k->cmd = 11;
+    k->cmd = NETSOCK_SOCKET;
     k->result = NetSock_Socket(domain, type, proto);
     OSWaitSemaphore(sem);
     k->ready = 1;
@@ -40,7 +45,7 @@ s32 acSetTimeOuts(s32 s, s32 sendTimeout, s32 recvTimeout, s32 connectTimeout) {
     k->result = 0;
     memset(&k->addrOff, 0, 0x10);
     OSSignalSemaphore(sem);
-    k->cmd = 16;
+    k->cmd = NETSOCK_SET_TIMEOUTS;
     k->result = NetSock_SetTimeOuts(s, sendTimeout, recvTimeout, connectTimeout);
     OSWaitSemaphore(sem);
     k->ready = 1;
@@ -66,7 +71,7 @@ s32 acSend(s32 s, u32 off, s32 len, s32 flags) {
     memset(&k->addrOff, 0, 0x10);
     OSSignalSemaphore(sem);
     off = State.txOff + off;
-    k->cmd = 10;
+    k->cmd = NETSOCK_SEND;
     k->id = NetSock_SendRequest(8, s, State.devBase + off, len, flags);
     if (k->id == 0) {
         k->result = -2;
@@ -104,7 +109,7 @@ s32 acSelect(s32 nfds, void* rd, void* wr, void* ex, void* tv) {
     memset(&k->addrOff, 0, 0x10);
     OSSignalSemaphore(sem);
     AcSock_PackSelectSets(k, rd, &rdOff, wr, &wrOff, ex, &exOff, tv, &tvOff);
-    k->cmd = 12;
+    k->cmd = NETSOCK_SELECT;
     k->result = NetSock_Select(nfds, State.devBase + rdOff, State.devBase + wrOff, State.devBase + exOff,
                             State.devBase + tvOff);
     if (!(k->result & 0x80000000)) {
@@ -186,7 +191,7 @@ s32 acRecv(s32 s, u32 off, s32 len, s32 flags) {
     memset(&k->addrOff, 0, 0x10);
     OSSignalSemaphore(sem);
     off = State.rxOff + off;
-    k->cmd = 9;
+    k->cmd = NETSOCK_RECV;
     k->id = NetSock_RecvRequest(8, s, State.devBase + off, len, flags);
     if (k->id == 0) {
         k->result = -2;
@@ -203,10 +208,6 @@ s32 acRecv(s32 s, u32 off, s32 len, s32 flags) {
 #endif
 #include "triforce/acsocket_staging.h"
 
-#pragma push
-/* fakematch (permuter): keeps the prepared board offset in r29.
- * natural: compute the offset while preparing the IP request buffer. */
-#pragma opt_lifetimes off
 #ifdef __cplusplus
 extern "C"
 #endif
@@ -234,14 +235,13 @@ s32 acModifyMyIPaddr(const char* ip, s32 mask) {
     memset(buf, 0, 0x40);
     memcpy(buf, ip, strlen(ip));
     Net_DevWrite(Buf, k->bufAddr + State.bufOff, 0x40);
-    k->cmd = 21;
+    k->cmd = NETSOCK_MODIFY_MY_IPADDR;
     k->result = NetSock_ModifyMyIPaddr(State.devBase + off, strlen(ip), mask);
     OSWaitSemaphore(sem);
     k->ready = 1;
     OSSignalSemaphore(sem);
     return k->result;
 }
-#pragma pop
 #ifdef __MWERKS__
 #pragma cplusplus reset
 #endif
@@ -260,7 +260,7 @@ s32 acListen(s32 s, s32 backlog) {
     k->result = 0;
     memset(&k->addrOff, 0, 0x10);
     OSSignalSemaphore(sem);
-    k->cmd = 8;
+    k->cmd = NETSOCK_LISTEN;
     k->result = NetSock_Listen(s, backlog);
     OSWaitSemaphore(sem);
     k->ready = 1;
@@ -272,10 +272,6 @@ s32 acListen(s32 s, s32 backlog) {
 #pragma cplusplus on
 #endif
 
-/* fakematch (permuter): keep the staged offset in r26 across the board call.
- * natural: compute the board address while clearing the staging buffer. */
-#pragma push
-#pragma opt_lifetimes off
 #ifdef __cplusplus
 extern "C"
 #endif
@@ -300,14 +296,13 @@ s32 acInetAddr(const char* str) {
     memset(buf, 0, 0x40);
     memcpy(buf, str, strlen(str));
     Net_DevWrite(Buf, k->bufAddr + State.bufOff, 0x40);
-    k->cmd = 6;
+    k->cmd = NETSOCK_INET_ADDR;
     k->result = NetSock_InetAddr(State.devBase + off, strlen(str));
     OSWaitSemaphore(sem);
     k->ready = 1;
     OSSignalSemaphore(sem);
     return k->result;
 }
-#pragma pop
 #ifdef __MWERKS__
 #pragma cplusplus reset
 #endif
@@ -326,7 +321,7 @@ s32 acGetLastError(s32 s) {
     k->result = 0;
     memset(&k->addrOff, 0, 0x10);
     OSSignalSemaphore(sem);
-    k->cmd = 17;
+    k->cmd = NETSOCK_GET_LAST_ERROR;
     k->result = NetSock_GetLastError(s);
     OSWaitSemaphore(sem);
     k->ready = 1;
@@ -338,10 +333,6 @@ s32 acGetLastError(s32 s) {
 #pragma cplusplus on
 #endif
 
-/* fakematch (permuter): keep the staged offset in a saved register.
- * natural: compute the board address while clearing the staging buffer. */
-#pragma push
-#pragma opt_lifetimes off
 #ifdef __cplusplus
 extern "C"
 #endif
@@ -369,7 +360,7 @@ s32 acConnect(s32 s, const void* addr, s32 len) {
     memset(buf, 0, 0x40);
     memcpy(buf, addr, len);
     Net_DevWrite(Buf, k->bufAddr + State.bufOff, 0x40);
-    k->cmd = 4;
+    k->cmd = NETSOCK_CONNECT;
     k->id = NetSock_ConnectRequest(8, s, State.devBase + off, len);
     if (k->id == 0) {
         k->result = -2;
@@ -380,7 +371,6 @@ s32 acConnect(s32 s, const void* addr, s32 len) {
     }
     return 0;
 }
-#pragma pop
 #ifdef __MWERKS__
 #pragma cplusplus reset
 #endif
@@ -399,7 +389,7 @@ s32 acClosesocket(s32 s) {
     k->result = 0;
     memset(&k->addrOff, 0, 0x10);
     OSSignalSemaphore(sem);
-    k->cmd = 3;
+    k->cmd = NETSOCK_CLOSESOCKET;
     k->result = NetSock_Closesocket(s);
     OSWaitSemaphore(sem);
     k->ready = 1;
@@ -410,11 +400,6 @@ s32 acClosesocket(s32 s) {
 #ifdef __MWERKS__
 #pragma cplusplus on
 #endif
-
-#pragma push
-/* fakematch (permuter): keeps each staged offset in the saved register used
- * by the board request. natural: compute the offset as each buffer is set up. */
-#pragma opt_lifetimes off
 
 #ifdef __cplusplus
 extern "C"
@@ -443,7 +428,7 @@ s32 acBind(s32 s, const void* addr, s32 len) {
     memset(buf, 0, 0x40);
     memcpy(buf, addr, len);
     Net_DevWrite(Buf, k->bufAddr + State.bufOff, 0x40);
-    k->cmd = 2;
+    k->cmd = NETSOCK_BIND;
     k->result = NetSock_Bind(s, State.devBase + off, len);
     OSWaitSemaphore(sem);
     k->ready = 1;
@@ -503,7 +488,7 @@ static inline s32 Accept(s32 s, void* addr, u32* len, u32* lenOut, u32* addrOut)
     k->addr = addr;
     k->lenOff = *lenOut;
     k->len = len;
-    k->cmd = 1;
+    k->cmd = NETSOCK_ACCEPT;
     k->id = NetSock_AcceptRequest(8, s, State.devBase + *addrOut, State.devBase + *lenOut);
     if (k->id == 0) {
         k->result = -2;
@@ -523,11 +508,9 @@ s32 acAccept(s32 s, void* addr, u32* len) {
     u32 lenOff;
     return Accept(s, addr, len, &lenOff, &addrOff);
 }
-#pragma pop
 #ifdef __MWERKS__
 #pragma cplusplus reset
 #endif
-
 
 s32 AcSock_CloseAll(void) {
     s32 i;
@@ -590,9 +573,8 @@ s32 AcSock_WriteTxBuf(u8* src, u32 off, s32 len) {
     return total;
 }
 
-static inline u32 TransmitAddress(u32 alignedOffset) {
-    u32 address = State.txOff + alignedOffset;
-    return address;
+static inline u32 RoundUp32(u32 n) {
+    return (n + 0x1F) & ~0x1Fu;
 }
 
 static inline void* TransmitBuffer(void* src, s32 misaligned) {
@@ -609,7 +591,6 @@ s32 AcSock_WriteTxChunk(u8* src, u32 off, s32 len, s32 tx, s32 rx) {
     u32 transferSize;
     u8* buffer;
     u32 alignedOffset;
-    u32 end;
 
     if (tx) {
         misaligned = 0;
@@ -618,10 +599,8 @@ s32 AcSock_WriteTxChunk(u8* src, u32 off, s32 len, s32 tx, s32 rx) {
         }
         buffer = TransmitBuffer(src, misaligned);
         alignedOffset = off & ~0x1Fu;
-        deviceAddress = TransmitAddress(alignedOffset);
-        transferSize = (u32)len + 0x1F;
-        end = off + transferSize;
-        transferSize = (end & ~0x1Fu) - alignedOffset;
+        deviceAddress = State.txOff + alignedOffset;
+        transferSize = RoundUp32(off + len) - alignedOffset;
         if ((misaligned && transferSize > 0x4000) || CheckRange(off, len, State.txSize)) {
             return -1;
         }
@@ -754,7 +733,7 @@ static inline s32 ReadResponse(s32 s) {
     addrOff = k->addrOff;
     if (addrOff != 0) {
         switch (k->cmd) {
-        case 1: {
+        case NETSOCK_ACCEPT: {
             void* addr;
             u32* len;
             u32 base;

@@ -12,8 +12,7 @@
 #include "game/types/size_t.h"
 #include "game/singleton.h"
 
-void* operator new(size_t);
-void operator delete(void*);
+#include "game/types/operator_new.h"
 #include "game/types/clCamera.h"
 #include "game/types/KartDriver.h"
 #define TEXTMANAGER_EXTERN_CTOR
@@ -45,8 +44,8 @@ const int g_characterKartTextureIndex[13] = {
     0x00000003, 0x00000001, 0x00000002, 0x00000000, 0x00000001, 0x00000002,
     0x00000000,
 };
-extern const int lbl_8039E9A0[3];
-const int lbl_8039E9A0[3] = {
+/* No code in the image reads these 12 zero bytes (an unused table or Vec), so there is nothing to name it after. */
+extern const int lbl_8039E9A0[3] = {
     0x00000000, 0x00000000, 0x00000000,
 };
 }
@@ -59,35 +58,31 @@ static const Vec s_position = { 10.0f, -5.5f, 3.0f };
 
 extern "C" {
 #include "game/clGame.h"
-extern InputState* g_pInputState;
-extern PlayerData g_playerData;
 #include "game/SpriteHandle.h"
+/* SDK and C library functions: their headers need MSL's <stdarg.h>, which game units do not see (docs/open_work.md). */
 void PSMTXScale(float*, float, float, float);
 void PSMTXTrans(float*, float, float, float);
 void PSMTXIdentity(float*);
 void PSMTXConcat(const float*, const float*, float*);
 void PSMTXRotRad(float*, int, float);
-unsigned char RenderObj_ItemStateMachine_Timed(KartDriver*, int, float, float);
+#include "game/KartItem.h"
 #include "game/GetTextureByIdAndLang.h"
 #include "game/BootDispatcher.h"
-int GetCoinMilage(PlayerData *);
+#include "game/PlayerData.h"
 struct InputManager;
-struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
 #include "game/SpriteGroupCreate.h"
+#include "game/MenuInput.h"
+#include "game/MenuInputEnable.h"
 
 
-void SpriteHandle_DrawAllLayersThunk2();
-int LObjList_ApplyForCObj(struct LObjList *);
-void KartDriver_RenderTimed(KartDriver*,int,int);
+#include "game/LObjList.h"
 
 
 
-void KartMovement_ResetOnGoal(KartDriver*); void* KartDriver_Dtor(KartDriver*,short);
 
-void MemoryManager_TimedFree(void*); int ReleaseResource(int);
+#include "game/MemoryManager_Alloc.h"
 }
-static inline InputState* input() { return SINGLETON_INSTANCE(g_pInputState); }
 static inline void copy_position(Vec* destination, const Vec* source) { *destination = *source; }
 static inline void ApplyFlowInput(clFlowKart* self, InputState* state) { self->selection += state->dir; }
 struct FKParams { int v[5]; };
@@ -152,11 +147,11 @@ clFlowKart::clFlowKart() {
     Vec vector;
     float z, initialScale;
     int character;
-    SetSyncTarget(15);
+    SetSyncTarget(FLOW_KART);
     PreloadResource(0x167f);
     selection = 1;
     result = -1;
-    state = 0;
+    state = STATE_OPEN;
     pending = 0;
     drivers[0] = 0;
     drivers[1] = 0;
@@ -182,11 +177,8 @@ clFlowKart::clFlowKart() {
     CObj_ApplyViewport(scene, &vector);
     character = g_characterId;
     SetupDrivers(character);
-    if (input()) {
-        InputState* controller = input();
-        controller->enabled = 1;
-        controller->held = 0;
-        controller->edge = 0;
+    if (MenuInput_Get()) {
+        MenuInput_SetEnabled(1);
     }
     FlowTimer_Set((-1.0f));
     FlowGuide_Open(0x1ae2);
@@ -210,12 +202,8 @@ clFlowKart::clFlowKart() {
 
 clFlowKart::~clFlowKart() {
     DestroyRumbleController();
-    if (input() != 0) {
-        InputState *state = input();
-
-        state->enabled = 0;
-        state->held = 0;
-        state->edge = 0;
+    if (MenuInput_Get() != 0) {
+        MenuInput_SetEnabled(0);
     }
     FlowTimer_Set((-1.0f));
     Sprite_Destroy(sprites[0], 1);
@@ -242,7 +230,7 @@ int clFlowKart::Update() {
     }
     frame += 1;
     switch (state) {
-    case 0:
+    case STATE_OPEN:
         if (frame == 1) {
             sprites[0] = new Sprite(0x16A, 1, 240.0f, 312.0f,
                 1.0f, 1.0f, 0.0f, 1.0f);
@@ -260,10 +248,10 @@ int clFlowKart::Update() {
             pending = 1;
         }
         break;
-    case 1: {
+    case STATE_SELECT: {
         int previous = selection;
-        if (input()) {
-            ApplyFlowInput(this, input());
+        if (MenuInput_Get()) {
+            ApplyFlowInput(this, MenuInput_Get());
             if (selection > 1)
                 selection = 1;
             if (selection < 0)
@@ -285,7 +273,7 @@ int clFlowKart::Update() {
         }
         break;
     }
-    case 2:
+    case STATE_CLOSE:
         if (frame == 50) {
             FlowGuide_Close();
             FlowCaption_Close(0);
@@ -310,11 +298,11 @@ int clFlowKart::Update() {
             SetRumbleOutput(0, 0);
         }
         break;
-    case 3:
+    case STATE_WAIT:
         if (frame == 52)
             pending = 1;
         break;
-    case 4:
+    case STATE_DONE:
         return result;
     }
     if (sprites[0])
@@ -345,13 +333,13 @@ void clFlowKart::Draw() {
             LObjList_ApplyForCObj(model);
             scene->DebugFlush();
             if (drivers[selection] != 0) {
-                KartDriver_RenderTimed(drivers[selection], 0, 1);
+                KartDriver_RenderTimed(drivers[selection], KART_RENDER_ALL, 1);
             }
             scene->Render();
         }
         SetCourseScene3D(0);
     }
-    if (state == 0 || state == 1 || state == 2) {
+    if (state == STATE_OPEN || state == STATE_SELECT || state == STATE_CLOSE) {
         SprSlot_Create(0x16ad, 4, 0, 0, 0);
         SprSlot_SetPos(240.0f, 347.0f);
         SprSlot_Commit();
@@ -384,7 +372,7 @@ int clFlowKart::HandleConfirm() {
     }
     timeLeft -= 0.016666668f;
     InputMgr_GetPlayer(GetInputManager(), 0);
-    state = SINGLETON_INSTANCE(g_pInputState);
+    state = MenuInput_Get();
     if (state->held == 1 || timeLeft < 0.0f) {
         SetRumbleMode(0, 1, 1);
         if (selection == 0) {
@@ -411,12 +399,12 @@ int clFlowKart::HandleConfirm() {
         }
         if (!flag) {
             if (g_gameMode == GAMEMODE_GP) {
-                result = 0x15;
+                result = FLOW_CUP;
             } else {
-                result = 0x17;
+                result = FLOW_COURSE;
             }
         } else {
-            result = 0x13;
+            result = FLOW_NAMCAM;
         }
         timeLeft = (-1.0f);
         PlayDecideSE();

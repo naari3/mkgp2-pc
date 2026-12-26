@@ -87,7 +87,7 @@ static inline void SpriteAnimParamBlock_Flush(SpriteAnimHandle *block) {
                 block->params[i] = block->keys[i];
             }
         }
-        SpriteAnim_Release(block->sprite);
+        block->sprite->Release();
     }
 }
 
@@ -108,7 +108,7 @@ static inline void SpriteAnimParamBlock_LoadKeys(SpriteAnimHandle *block) {
 void SpriteAnimHandle::Reload(int arg) {
     SpriteAnimParamBlock_Flush(this);
     if (this->sprite) {
-        SpriteAnim_Load(this->sprite, arg, 1, 0);
+        this->sprite->Load(arg, 1, 0);
         SpriteAnimParamBlock_LoadKeys(this);
     }
 }
@@ -116,16 +116,15 @@ void SpriteAnimHandle::Reload(int arg) {
 
 extern "C" void SpriteAnimHandle_Flush(SpriteAnimHandle *self) {
     if (self->sprite) {
-        SpriteAnimHandle *cursor;
         int i;
-        for (i = 0, cursor = self; i < 50; ++i, cursor = (SpriteAnimHandle *)((char *)cursor + 2)) {
-            if (cursor->keys[0] == -1) break;
-            if (cursor->params[0] != cursor->keys[0]) {
-                Sprite_SetAnimParam(self->sprite, cursor->params[0], cursor->keys[0]);
-                cursor->params[0] = cursor->keys[0];
+        for (i = 0; i < 50; ++i) {
+            if (self->keys[i] == -1) break;
+            if (self->params[i] != self->keys[i]) {
+                Sprite_SetAnimParam(self->sprite, self->params[i], self->keys[i]);
+                self->params[i] = self->keys[i];
             }
         }
-        SpriteAnim_Release(self->sprite);
+        self->sprite->Release();
     }
 }
 

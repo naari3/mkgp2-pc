@@ -1,13 +1,12 @@
 #include "game/singleton.h"
 
 #include "game/types/clItemBoxResponder.h"
+#include "game/singleton/ItemBoxManager.h"
 
 extern "C" {
-extern struct clItemBoxManager *g_itemBoxManager;
-void clItemBoxManager_UnregisterResponder(struct clItemBoxManager *, clItemBoxResponder *);
-void clItemBoxManager_RegisterResponder(struct clItemBoxManager *, clItemBoxResponder *);
+#include "game/clItemBoxManager.h"
 }
-void operator delete(void *);
+#include "game/types/operator_new.h"
 
 /* Arm the responder's command timer and fetch the world position through
  * its vtable. */
@@ -33,16 +32,16 @@ float *clItemBoxResponder::GetBoundPosVec3() {
 }
 
 clItemBoxResponder::~clItemBoxResponder() {
-    if (SINGLETON_INSTANCE(g_itemBoxManager) != 0) {
-        clItemBoxManager_UnregisterResponder(SINGLETON_INSTANCE(g_itemBoxManager), this);
+    if (ItemBoxManager_Get() != 0) {
+        clItemBoxManager_UnregisterResponder(ItemBoxManager_Get(), this);
     }
 }
 
 clItemBoxResponder::clItemBoxResponder(float *pos) {
     boundPos = pos;
     cmdTimer = 0;
-    if (SINGLETON_INSTANCE(g_itemBoxManager) == 0) {
+    if (ItemBoxManager_Get() == 0) {
         return;
     }
-    clItemBoxManager_RegisterResponder(SINGLETON_INSTANCE(g_itemBoxManager), this);
+    clItemBoxManager_RegisterResponder(ItemBoxManager_Get(), this);
 }
