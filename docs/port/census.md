@@ -2539,3 +2539,28 @@ with one kart at the goal, TIME at zero and every other kart on the lap the
 winner finished passes, with a note; a kart whose laps were not counted
 (the fault of 2026-12-22, `cabinet_link.md`, "the part of the course") still fails. Open, not looked into: why the copies of
 one executable on one machine get different frame counts at all.
+
+## 54. Fourth sync with upstream (2026-12-26)
+
+Upstream `d8ee4fc57`, 1273 commits after section 53's (two days: the run of
+12-25 did not happen). 1160 files under `src`, `include`, `config` and
+`tools`: ids turned into enums, prototypes moved into headers, item units
+reading shared inline helpers. No merge conflict, no name the port uses
+gone from `symbols.txt`, and the link went through at the first try.
+
+- Patches: 19 of 41 did not apply; `patch_retarget.py` merged 16, three by
+  hand (`upstream_requests.md`, "2026-12-26").
+- `stub_diff.py`, "other": ten new stubs, `Item_SetState`, `Item_React`,
+  `Item_NextStep`, `Item_Finish`, `Item_Discard`, `Item_FreeAndClear`,
+  `Item_HitOff`, `Item_HitOffKeepTarget`, `Item_BeginFadeIn`,
+  `Item_HideDuringCoinJump`. These are `static inline` functions in headers
+  upstream now. `BoomerangItem.c` includes those headers inside an `#ifdef
+  __MWERKS__`, so on the host its calls were calls of undeclared external
+  functions, the link filled them with stubs that return 0, and a thrown
+  boomerang would never have changed state. One patch (the includes for the
+  host too). The link said nothing; a C unit calling an undeclared function
+  is only a warning.
+- One new type_info stub (`nsMenuUtil::clMenuNode`), as in section 53: the
+  port's cast goes by name.
+
+Checks (Linux, 32-bit): as in section 49. Not run: Windows.
