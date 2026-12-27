@@ -17,7 +17,7 @@ enum {
   MKGP2PC_DATA_PATH_TABLE = 4,     /* clLineManager's constructor */
   MKGP2PC_DATA_GHOST = 5,          /* Update__16clGameTimeAttackFv */
   MKGP2PC_DATA_SPRITE_ANIM = 6,    /* ani_*.bin, before SprFile_Relocate relocates it; size 0 */
-  MKGP2PC_DATA_COURSE_BGM = 7,     /* CourseBgm_Load; size 0 */
+  MKGP2PC_DATA_COURSE_BGM = 7,     /* AutoDrivePath_Load; size 0 */
   MKGP2PC_DATA_COLLISION = 8,      /* __ct__13CollisionFileFPCc, before the pointer fix-up */
   MKGP2PC_DATA_DEMO_INPUT = 9,     /* Scene_80164614 */
   MKGP2PC_DATA_SOUND_FILE = 10,    /* MusyX pool / proj / sdir / samp */

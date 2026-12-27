@@ -17,7 +17,7 @@
              if (state->u18.lift <= 0.0f) state->u18.lift = 0.0f;
          }
 -        heights = *(const struct Heights *)g_mukadeHeadHeights;
-+        __builtin_memcpy(heights.values, g_mukadeHeadHeights, sizeof heights.values);
++        __builtin_memcpy(heights.values, g_taraiHeadHeights, sizeof heights.values);
          Mtx44_GetTranslation_RowMajor(&joint, KartDriver_GetJointByIdx(state->target, 15));
          joint.y += state->u18.lift + heights.values[KartCharacterParam_GetIdentityIndex(state->target)];
          state->u14.groundY += 0.20000000298023224f;

@@ -1446,7 +1446,7 @@ def main():
                 seen_def.add(f[0])
             elif f[1] in "rd":
                 # (in a namespace, or at file scope: `const float
-                # g_mukadeHeadHeights[12]` in the C part of a unit the host
+                # g_taraiHeadHeights[12]` in the C part of a unit the host
                 # compiles as C++, `_ZL19g_mukadeHeadHeights`)
                 m = re.search(r"^_ZN.*L(\d+)([A-Za-z_]\w*)E$", f[0]) or re.search(r"^_ZL(\d+)([A-Za-z_]\w*)$", f[0])
                 if m and len(m.group(2)) == int(m.group(1)):
@@ -1689,9 +1689,9 @@ def main():
         # Aurora has the portable C_ functions only; the paired-single PS
         # names (and the names this game gives five of them,
         # src/dolphin/mtx/__mtx_names.h) are the same functions here.
-        game_names = {"Vec3_Subtract": "C_VECSubtract", "Vec3_Normalize": "C_VECNormalize",
-                      "Vec3_Magnitude": "C_VECMag", "Vec3_Dot": "C_VECDotProduct",
-                      "Vec3_Distance": "C_VECDistance"}
+        game_names = {"PSVECSubtract": "C_VECSubtract", "PSVECNormalize": "C_VECNormalize",
+                      "PSVECMag": "C_VECMag", "PSVECDotProduct": "C_VECDotProduct",
+                      "PSVECDistance": "C_VECDistance"}
         maths = 0
         for n in sorted(missing):
             t = game_names.get(n) or ("C_" + n[2:] if n.startswith("PS") else None)
