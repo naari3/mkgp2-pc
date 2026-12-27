@@ -2571,3 +2571,39 @@ gone from `symbols.txt`, and the link went through at the first try.
   before.
 
 Checks (Linux, 32-bit): as in section 49. Not run: Windows.
+
+## 55. Fifth sync with upstream (2026-12-27, daily run)
+
+Upstream `148a05166`, 748 commits after section 54's, most of them renames:
+about fifty files of `src/game` under new names (seven of them carry a
+port patch), C functions turned into members, `.c` units turned into C++.
+No merge conflict.
+
+- Patches: 26 of 42 did not apply. `patch_retarget.py` follows a file
+  upstream renamed now (it merges into the file under its new name, and
+  `patch_edit.py save` writes the patch there); with that it merged 18,
+  settled seven conflicts by hand, and `main.c` (gone into `main.cpp`) was
+  redone. One patch dropped. List: `upstream_requests.md`, "2026-12-27".
+- Five units did not compile after that: port lines that named a variable,
+  a free function or a cast upstream had replaced. The link stops on those.
+- `stub_diff.py`, "other": `clDroppedScene::Update` and `::Destroy`
+  (`clRsCard.cpp`). Upstream declares a class there that the original
+  linker dropped whole and defines only its destructor and `Draw`; nothing
+  makes an object of it. The stubs fill its virtual table and are never
+  called.
+- `arity_census.py`: the known entry is called
+  `TornadoEffect_ClearItemVisual` now.
+
+**The course of a linked versus race.** Until this sync both copies of a
+versus race always got the same course (193 path nodes, two laps),
+whatever was highlighted on the course screen; `sync_smoke.py` has only
+ever raced that one. With this sync the race is on the course the players
+chose: the first cup's with no cursor movement (112 nodes, three laps),
+another (181 nodes) with one press to the right on every screen. Measured
+with the executable built from main before the merge and the one after it,
+same inputs. So the old behaviour was a fault of the port that nobody had
+reported, and it went away with upstream's rewrite of the link check unit
+(`PCBCheck.cpp`, all C++ now); which of its lines did it was not looked
+for.
+
+Checks (Linux, 32-bit): as in section 49. Not run: Windows.

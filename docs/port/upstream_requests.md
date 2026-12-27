@@ -740,3 +740,23 @@ prototypes above the port's are `game/AIItemSlot.h` now),
 `voice/RaceVoice.cpp` (the functions are in the opposite order and the rank
 lookup is the real `RaceVoice_FindEntryByPlayer`; the port's "nobody" entry
 sits behind its prototype).
+
+### 2026-12-27: after upstream 148a05166
+
+41 files in `port/patches`.
+
+Dropped: `BoomerangItem.c` (upstream's file, now `PakkunFlowerItem.c`,
+includes the four inline headers outside the conditional).
+
+Moved with upstream's renames: `GabyouItem.cpp` to `PieItem.cpp`,
+`GabyouItemHeld.cpp` to `JigenBakudanItem.cpp`, `MukadeItem.c` to
+`TaraiItem.c`, `TaMode_FrameUpdate.cpp` to `clGameTimeAttack.cpp`,
+`clGame.c` to `clGame.cpp`, `PCBCheck.c` to `PCBCheck.cpp` (the three hooks
+put back by hand: the functions are in the opposite order), `main.c` to
+`main.cpp` (the declaration of `mkgp2pc_debug_start_scene` is `extern "C"`
+at file scope).
+
+Same edit on new text: 19 more (`patch_retarget.py`). Port lines that named
+what upstream changed: `KartItem.cpp` (`this` for `kart`), `PathManager.cpp`
+(`cursor.FindBestAhead`), `TextRenderer_Draw.cpp` (`sGlyphTable`),
+`clGameBattle.cpp` (`SyncSlot_GetRecv()->start.ready`).
