@@ -49,7 +49,7 @@
 +     * their karts' positions take different times back to the host. Each
 +     * cabinet holds its countdown a little longer, so that on the host all
 +     * karts leave together ("The start" in netlink.c). */
-+    if (g_vsWaitingForReady && ((VsSyncBits *)SyncSlot_GetRecv())->ready == 1 &&
++    if (g_vsWaitingForReady && SyncSlot_GetRecv()->start.ready == 1 &&
 +        mkgp2pc_link_start_due(g_isCommHost == 1, RingBuffer_GetKartSlot(g_vsMyPcb))) {
 +#else
      if (g_vsWaitingForReady && SyncSlot_GetRecv()->start.ready == 1) {

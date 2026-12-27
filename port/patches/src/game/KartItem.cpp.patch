@@ -6,8 +6,8 @@
      if (this->starLocked == 1) {
 +#ifdef __MWERKS__
          return;
-+#else /* C++ needs a value: r3 still holds kart here (matching_rules 54) */
-+        return (int)(unsigned long)kart;
++#else /* C++ needs a value: r3 still holds this here (matching_rules 54) */
++        return (int)(unsigned long)this;
 +#endif
      }
      if (Input_IsItemButtonPressed(buttons)) {

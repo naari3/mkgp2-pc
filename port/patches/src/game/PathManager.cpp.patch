@@ -24,7 +24,7 @@
 +     * (clCrsDisp::UpdateMarkers). The pieces before the first node are tried
 +     * as well, and failing that the kart stands at node 0. */
 +    if (e->node < 0) {
-+        e->node = Waypoint_FindBestAhead(this, 0, -8, -1, *px, *py, *pz, &e->distance);
++        e->node = cursor.FindBestAhead(0, -8, -1, *px, *py, *pz, &e->distance);
 +        OSPanic(__FILE__, __LINE__, "port: kart entry %d starts at (%.0f, %.0f), outside the path's first pieces; node %d used",
 +                slot, *px, *pz, e->node < 0 ? 0 : e->node);
 +        if (e->node < 0) {

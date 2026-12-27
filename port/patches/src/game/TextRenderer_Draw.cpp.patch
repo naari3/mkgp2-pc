@@ -29,7 +29,7 @@
 +                return misses + 1;
 +            }
 +            for (i = 0; i < 654; ++i) {
-+                if (word == g_glyphTable[i].code) {
++                if (word == sGlyphTable[i].code) {
 +                    break;
 +                }
 +            }
@@ -37,7 +37,7 @@
 +            ++p;
 +        } else if (*p != '\n') {
 +            for (i = 654; i < 739; ++i) {
-+                if ((unsigned char)*p == g_glyphTable[i].code) {
++                if ((unsigned char)*p == sGlyphTable[i].code) {
 +                    break;
 +                }
 +            }
