@@ -15,6 +15,8 @@
  * (docs/notes/rtti_classes.md, "the test-mode scene").
  */
 #include "game/misc3d/Draw2D.h"
+#include "game/types/clRankLog.h"
+#include "game/types/InputManager.h"
 #include "game/KartPreview.h"
 #include "game/GameIds.h"
 #include "game/TestMenuPage.h"
@@ -36,9 +38,7 @@ class clRankLog;
 void TaRecord_InsertResult(unsigned short *name, int, int, int, int, float);
 #include "game/PlayerData_AllCupsCleared3rd.h"
 #include "game/clGame.h"
-/* sysdolphin state functions: no header in include/ declares them */
-void HSD_StateInvalidate(int state);
-char *get_title_name(clRankLog *, int, unsigned char, int, int);
+#include "sysdolphin/baselib/state.h"
 /* SDK and C library prototypes; see the note above */
 void GXDrawDone();
 void PreviewModel_ClearLists();
@@ -91,6 +91,19 @@ extern "C" ParamEntry *Item_GetDisplayXform(int);
 #include "game/TitleNameHudUpdate.h"
 
 /* Sprite/sound id viewer (scene 3). */
+/* Auto-repeat count of the test pages: counts up while the accelerator is
+ * held and down while the brake is, wrapping between 18 and 20. */
+static inline void TickPedalRepeat(int *repeat)
+{
+    if (GetInputManager()->GetPlayer(0)->GetAccelerator() > 0.7f) {
+        if (*repeat < 0) *repeat = 0;
+        else if (++*repeat > 20) *repeat = 18;
+    } else if (GetInputManager()->GetPlayer(0)->GetBrake() > 0.7f) {
+        if (*repeat > 0) *repeat = 0;
+        else if (--*repeat < -20) *repeat = -18;
+    } else *repeat = 0;
+}
+
 class clCSPartsSpriteTest : public clCTaskInterface {
 public:
     unsigned char quit;
@@ -102,20 +115,14 @@ public:
     virtual ~clCSPartsSpriteTest() { SpriteHandle_ResetAll(); }
     virtual void Update() {
         if (quit == 1) { finishState = 1; return; }
-        if (InputMgr_GetPlayer(GetInputManager(), 0)->GetAccelerator() > 0.7f) {
-            if (repeat < 0) repeat = 0;
-            else if (++repeat > 20) repeat = 18;
-        } else if (InputMgr_GetPlayer(GetInputManager(), 0)->GetBrake() > 0.7f) {
-            if (repeat > 0) repeat = 0;
-            else if (--repeat < -20) repeat = -18;
-        } else repeat = 0;
+        TickPedalRepeat(&repeat);
         int step = 0;
         if (repeat == 1 || repeat == 20) {
-            if (InputMgr_GetPlayer(GetInputManager(), 0)->IsHeld(0x2000)) step = 10;
+            if (GetInputManager()->GetPlayer(0)->IsHeld(0x2000)) step = 10;
             else step = 1;
         }
         if (repeat == -1 || repeat == -20) {
-            if (InputMgr_GetPlayer(GetInputManager(), 0)->IsHeld(0x2000)) step = -10;
+            if (GetInputManager()->GetPlayer(0)->IsHeld(0x2000)) step = -10;
             else step = -1;
         }
         int old = soundId;
@@ -147,19 +154,13 @@ public:
     virtual void Finish() { delete this; }
     virtual ~clCSPartsTitleTest() { clTitleDisp2_Unload(); SpriteHandle_ResetAll(); }
     virtual void Update() {
-        if (InputMgr_GetPlayer(GetInputManager(), 0)->GetAccelerator() > 0.7f) {
-            if (repeat < 0) repeat = 0;
-            else if (++repeat > 20) repeat = 18;
-        } else if (InputMgr_GetPlayer(GetInputManager(), 0)->GetBrake() > 0.7f) {
-            if (repeat > 0) repeat = 0;
-            else if (--repeat < -20) repeat = -18;
-        } else repeat = 0;
+        TickPedalRepeat(&repeat);
         unsigned char changed = 0;
         int step = 0;
-        if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(1)) {
+        if (GetInputManager()->GetPlayer(0)->IsPressed(1)) {
             ++cursor;
             if (cursor > 2) cursor = 0;
-        } else if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(2)) {
+        } else if (GetInputManager()->GetPlayer(0)->IsPressed(2)) {
             --cursor;
             if (cursor < 0) cursor = 2;
         } else if (repeat == 1) step = 1;
@@ -192,7 +193,7 @@ public:
         clRankLog *db;
         if ((db = g_rankLog) == 0) db = 0;
         if (db) {
-            char *name = get_title_name(db, title, variant, character, 0);
+            char *name = db->GetTitleName(title, variant, character, 0);
             Draw2D_TextF1(layer, 40.0f, 236.0f, "称号「 %s 」", name);
         }
         if (changed) {
@@ -202,7 +203,7 @@ public:
             }
         }
         if (!preview) {
-            g_playerData.variant = character;
+            g_playerData.lastCharacter = character;
             g_playerData.title = title;
             g_playerData.titleParam = variant;
             preview = clTitleDisp2_Create(layer);
@@ -255,22 +256,16 @@ public:
         int next;
         int tier;
         int overlay;
-        int icon8;
-        int iconC;
+        int tierSprite;
+        int overlaySprite;
         ItemClassColor *params;
         if (quit == 1) { finishState = 1; return; }
-        if (InputMgr_GetPlayer(GetInputManager(), 0)->GetAccelerator() > 0.7f) {
-            if (repeat < 0) repeat = 0;
-            else if (++repeat > 20) repeat = 18;
-        } else if (InputMgr_GetPlayer(GetInputManager(), 0)->GetBrake() > 0.7f) {
-            if (repeat > 0) repeat = 0;
-            else if (--repeat < -20) repeat = -18;
-        } else repeat = 0;
-        if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x400)) {
+        TickPedalRepeat(&repeat);
+        if (GetInputManager()->GetPlayer(0)->IsPressed(0x400)) {
             if (++cursor >= 7) cursor = 0;
             editRepeat = 0;
         } else {
-            float axis = InputMgr_GetPlayer(GetInputManager(), 0)->GetSteering();
+            float axis = GetInputManager()->GetPlayer(0)->GetSteering();
             if (axis > 0.2f) {
                 if (editRepeat < 0) editRepeat = 0;
                 else if (++editRepeat > 20) editRepeat = 18;
@@ -292,7 +287,7 @@ public:
         }
         p = (ParamValues *)&table[item];
         float step = 0.05f;
-        if (InputMgr_GetPlayer(GetInputManager(), 0)->IsHeld(0x2000)) step = 1.0f;
+        if (GetInputManager()->GetPlayer(0)->IsHeld(0x2000)) step = 1.0f;
         if (editRepeat == 1 || editRepeat == 20) {
             switch (cursor) {
             case 0: p->v[0] += step; break;
@@ -342,16 +337,16 @@ public:
             Draw2D_TextF1(layer, 100.0f, 218.0f, "Ｓ　：%f", p->v[6]);
             tier = Item_GetTier(item);
             overlay = Item_GetOverlayIcon(item);
-            if (tier < 0) icon8 = -1;
-            else icon8 = tier + 0x503;
-            iconC = overlay < 0 ? -1 : overlay + 0x4f3;
+            if (tier < 0) tierSprite = -1;
+            else tierSprite = tier + 0x503;
+            overlaySprite = overlay < 0 ? -1 : overlay + 0x4f3;
             params = ItemClass_GetColor(tier);
             Draw2D_SpriteScaledRGBA(layer, 320.0f, 373.0f, 1.1f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0x8c7, 0);
             Draw2D_SpriteRGBA(layer, 114.0f, 373.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0x8c9, 0);
             int icon = Cup_GetModelResource(g_cupId, 0);
             Draw2D_SpriteRGBA(layer + 1, 114.0f, 418.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon, 0);
-            Draw2D_SpriteRGBA(layer, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon8, 0);
-            Draw2D_SpriteRGBA(layer, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, iconC, 0);
+            Draw2D_SpriteRGBA(layer, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, tierSprite, 0);
+            Draw2D_SpriteRGBA(layer, 313.0f, 389.0f, 1.0f, 1.0f, 1.0f, 1.0f, overlaySprite, 0);
             icon = Item_GetIconSprite(item, 0);
             Draw2D_SpriteRGBA(layer, 377.0f, 395.0f, 1.0f, 1.0f, 1.0f, 1.0f, icon, 0);
             Draw2D_TextF1RGBA(layer, 206.0f, 319.0f, 1.0f, 1.0f, 1.0f, 1.0f, "新しいアイテムを獲得しました！！");
@@ -359,9 +354,9 @@ public:
                 const char *name = Item_GetLocalizedName(item);
                 Draw2D_TextF1ScaledRGBA(layer, 224.0f, 362.0f, 0.66f, 0.66f, params->r, params->g, params->b, params->a, name);
             }
-            Draw2D_TextF0RGBA(layer, 416.0f, 362.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 0));
-            Draw2D_TextF0RGBA(layer, 416.0f, 382.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 1));
-            Draw2D_TextF0RGBA(layer, 416.0f, 402.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetLocalizedVariantText(item, 2));
+            Draw2D_TextF0RGBA(layer, 416.0f, 362.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetDescription(item, 0));
+            Draw2D_TextF0RGBA(layer, 416.0f, 382.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetDescription(item, 1));
+            Draw2D_TextF0RGBA(layer, 416.0f, 402.0f, 1.0f, 1.0f, 1.0f, 1.0f, Item_GetDescription(item, 2));
             model->SetAlpha(1.0f);
             PreviewModel_Queue(model, 0);
         }
@@ -387,34 +382,16 @@ public:
             finishState = 1;
             return;
         }
-        if (InputMgr_GetPlayer(GetInputManager(), 0)->GetAccelerator() > 0.7f) {
-            if (repeat < 0) {
-                repeat = 0;
-            } else {
-                if (++repeat > 20) {
-                    repeat = 18;
-                }
-            }
-        } else if (InputMgr_GetPlayer(GetInputManager(), 0)->GetBrake() > 0.7f) {
-            if (repeat > 0) {
-                repeat = 0;
-            } else {
-                if (--repeat < -20) {
-                    repeat = -18;
-                }
-            }
-        } else {
-            repeat = 0;
-        }
+        TickPedalRepeat(&repeat);
         if (repeat == 1 || repeat == 20) {
-            if (InputMgr_GetPlayer(GetInputManager(), 0)->IsHeld(0x2000)) {
+            if (GetInputManager()->GetPlayer(0)->IsHeld(0x2000)) {
                 titleId += 10;
             } else {
                 titleId += 1;
             }
         }
         if (repeat == -1 || repeat == -20) {
-            if (InputMgr_GetPlayer(GetInputManager(), 0)->IsHeld(0x2000)) {
+            if (GetInputManager()->GetPlayer(0)->IsHeld(0x2000)) {
                 titleId -= 10;
             } else {
                 titleId -= 1;
@@ -430,7 +407,7 @@ public:
             db = 0;
         }
         if (db) {
-            Draw2D_TextF1(layer, 20.0f, 20.0f, get_title_name(db, titleId, variant, 0, 0));
+            Draw2D_TextF1(layer, 20.0f, 20.0f, db->GetTitleName(titleId, variant, 0, 0));
         }
     }
     virtual void Draw() {}

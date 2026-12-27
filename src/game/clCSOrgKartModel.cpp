@@ -12,18 +12,13 @@
 #include "game/types/KartModelFiles.h"
 #include "game/types/size_t.h"
 #include "game/types/HSD_JObj.h"
-
-#include "game/types/Vec3.h"
-
+#include "game/types/Vec.h"
 #include "game/types/clNormal3D.h"
-
 #include "game/types/CharacterData.h"
-
 #include "game/types/operator_new.h"
 
 extern "C" {
-/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
-void __assert(const char *file, int line, const char *expr);
+#include "sysdolphin/baselib/debug.h"
 #include "sysdolphin/baselib/jobj.h"
 #include "game/OrthoCam.h"
 #include "game/PreviewLight.h"
@@ -55,10 +50,9 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
     driver = 0;
     driverAnim = 0;
     kartMtx = 0;
-    anims[0] = 0;
-    anims[1] = 0;
-    anims[2] = 0;
-    anims[3] = 0;
+    for (int k = 0; k < 4; k++) {
+        anims[k] = 0;
+    }
     pony = 0;
     ponyJoint = 0;
     if (character < 0 || character >= CHARA_COUNT) {
@@ -71,20 +65,20 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
     if (withDriver == 1) {
         driver = new clNormal3D(cd->driver_model, flag);
         driverAnim = new clNormal3D(cd->bone_model, 0);
-        clNormal3D_SetAnimLoop(driver, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+        driver->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
         switch (character) {
         case CHARA_PEACH:
-            ponyJoint = ResolveJointByName(driver, "chara_peach_pony_null_joint");
+            ponyJoint = driver->ResolveJointByName("chara_peach_pony_null_joint");
             pony = new clNormal3D("pony.dat", flag);
-            clNormal3D_SetAnimLoop(pony, 0.0f, 0, 1.0f, 0.0f, 30.0f);
+            pony->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 30.0f);
             break;
         }
         sprintf(buf, "chara_%s_hand_goo_joint", drivers[character]);
-        handJoints[0] = ResolveJointByName(driver, buf);
+        handJoints[0] = driver->ResolveJointByName(buf);
         sprintf(buf, "chara_%s_hand_pa_joint", drivers[character]);
-        handJoints[1] = ResolveJointByName(driver, buf);
+        handJoints[1] = driver->ResolveJointByName(buf);
         sprintf(buf, "chara_%s_hand_fin_joint", drivers[character]);
-        handJoints[2] = ResolveJointByName(driver, buf);
+        handJoints[2] = driver->ResolveJointByName(buf);
         HSD_JObjSetFlags(handJoints[1], JOBJ_HIDDEN);
         HSD_JObjSetFlags(handJoints[2], JOBJ_HIDDEN);
     }
@@ -93,57 +87,57 @@ clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char wi
     } else {
         tires = new clNormal3D("cart_tire.dat", flag);
     }
-    tireJoints[0] = ResolveJointByName(tires, "cart_tireset_fl_joint");
-    tireJoints[1] = ResolveJointByName(tires, "cart_tireset_fr_joint");
-    tireJoints[2] = ResolveJointByName(tires, "cart_tireset_rl_joint");
-    tireJoints[3] = ResolveJointByName(tires, "cart_tireset_rr_joint");
-    Vec3 t;
+    tireJoints[0] = tires->ResolveJointByName("cart_tireset_fl_joint");
+    tireJoints[1] = tires->ResolveJointByName("cart_tireset_fr_joint");
+    tireJoints[2] = tires->ResolveJointByName("cart_tireset_rl_joint");
+    tireJoints[3] = tires->ResolveJointByName("cart_tireset_rr_joint");
+    Vec t;
     sprintf(buf, "%s_cart_tire_fl_joint", drivers[character]);
-    HSD_JObjGetTranslation(ResolveJointByName(kart, buf), &t);
+    HSD_JObjGetTranslation(kart->ResolveJointByName(buf), &t);
     HSD_JObjSetTranslate(tireJoints[0], &t);
     sprintf(buf, "%s_cart_tire_fr_joint", drivers[character]);
-    HSD_JObjGetTranslation(ResolveJointByName(kart, buf), &t);
+    HSD_JObjGetTranslation(kart->ResolveJointByName(buf), &t);
     HSD_JObjSetTranslate(tireJoints[1], &t);
     sprintf(buf, "%s_cart_tire_rl_joint", drivers[character]);
-    HSD_JObjGetTranslation(ResolveJointByName(kart, buf), &t);
+    HSD_JObjGetTranslation(kart->ResolveJointByName(buf), &t);
     HSD_JObjSetTranslate(tireJoints[2], &t);
     sprintf(buf, "%s_cart_tire_rr_joint", drivers[character]);
-    HSD_JObjGetTranslation(ResolveJointByName(kart, buf), &t);
+    HSD_JObjGetTranslation(kart->ResolveJointByName(buf), &t);
     HSD_JObjSetTranslate(tireJoints[3], &t);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_big_tire_fl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_big_tire_fr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_big_tire_rl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_big_tire_rr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_kaku_tire_fl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_kaku_tire_fr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_kaku_tire_rl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_kaku_tire_rr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_oil_tire_fl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_oil_tire_fr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_oil_tire_rl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_oil_tire_rr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_oil_grid_fl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_oil_grid_fr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_oil_grid_rl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_oil_grid_rr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_punk_grid_fl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_punk_grid_fr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_punk_grid_rl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_punk_grid_rr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_punk_tire_fl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_punk_tire_fr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_punk_tire_rl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_punk_tire_rr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_snow_tire_fl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_snow_tire_fr_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_snow_tire_rl_joint"), 0x10);
-    HSD_JObjSetFlagsAll(ResolveJointByName(tires, "cart_snow_tire_rr_joint"), 0x10);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_fl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_fr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_rl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_big_tire_rr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_fl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_fr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_rl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_kaku_tire_rr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_fl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_fr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_rl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_tire_rr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_grid_fl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_grid_fr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_grid_rl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_oil_grid_rr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_fl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_fr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_rl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_grid_rr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_fl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_fr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_rl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_punk_tire_rr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_snow_tire_fl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_snow_tire_fr_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_snow_tire_rl_joint"), JOBJ_HIDDEN);
+    HSD_JObjSetFlagsAll(tires->ResolveJointByName("cart_snow_tire_rr_joint"), JOBJ_HIDDEN);
     if (withDriver == 1) {
         for (int i = 0; i < 4; i++) {
             anims[i] = new clNormal3D(cd->anims[animIds[i]], 0);
         }
-        clNormal3D_SetAnimLoop(driverAnim, 30.0f, anims[0], 0.0f, 0.0f, 0.0f);
-        ObjectTree_BlendOrCopy_Timed(driver, Archive_GetRootJObj(driverAnim), Archive_GetRootJObj(driver), 0.0f, 0);
+        driverAnim->SetAnimLoop(30.0f, anims[0], 0.0f, 0.0f, 0.0f);
+        driver->BlendOrCopyTimed(driverAnim->GetRootJObj(), driver->GetRootJObj(), 0.0f, 0);
         if (flag) {
             kart->SetFlags(0x40000000, 0);
             driver->SetFlags(0x40000000, 0);
@@ -189,13 +183,13 @@ void clCSOrgKartModel::Update() {
         } else {
             a = anims[1];
         }
-        clNormal3D_SetAnimLoop(driverAnim, animTime, a, 0.0f, 0.0f, 0.0f);
-        ObjectTree_BlendOrCopy_Timed(driver, Archive_GetRootJObj(driverAnim), Archive_GetRootJObj(driver), 0.0f, 0);
-        Object_DriveAnimMatrix(driver);
+        driverAnim->SetAnimLoop(animTime, a, 0.0f, 0.0f, 0.0f);
+        driver->BlendOrCopyTimed(driverAnim->GetRootJObj(), driver->GetRootJObj(), 0.0f, 0);
+        driver->DriveAnimMatrix();
         if (pony != 0) {
-            clNormal3D_Exec(pony);
+            pony->Exec();
         }
-        float t = animTime;
+        float t = animTime; /* the copy keeps one load and one store */
         t += 1.0f;
         animTime = t;
         if (t >= animEnd) {
@@ -207,10 +201,10 @@ void clCSOrgKartModel::Update() {
 void clCSOrgKartModel::Draw() {
     if (OrthoCam_GetView() != 0 && PreviewLight_Get() != 0) {
         if (kartMtx != 0) {
-            Object_RenderJObjTree(kart, 7);
-            Object_RenderJObjTree(tires, 7);
+            kart->RenderJObjTree(7);
+            tires->RenderJObjTree(7);
             if (driver != 0) {
-                Object_RenderJObjTree(driver, 7);
+                driver->RenderJObjTree(7);
             }
             DrawPony();
         } else {
@@ -218,10 +212,10 @@ void clCSOrgKartModel::Draw() {
             if (OrthoCam_GetView()->Begin()) {
                 PreviewLight_Apply(PreviewLight_Get());
                 OrthoCam_GetView()->SetupLights();
-                Object_RenderJObjTree(kart, 7);
-                Object_RenderJObjTree(tires, 7);
+                kart->RenderJObjTree(7);
+                tires->RenderJObjTree(7);
                 if (driver != 0) {
-                    Object_RenderJObjTree(driver, 7);
+                    driver->RenderJObjTree(7);
                 }
                 DrawPony();
                 OrthoCam_GetView()->End();
@@ -231,35 +225,34 @@ void clCSOrgKartModel::Draw() {
     }
 }
 
-
 void clCSOrgKartModel::SetViewOffset(float x, float y) {
-    this->viewX = x;
-    this->viewY = y;
+    viewX = x;
+    viewY = y;
 }
 
-/* ---- was ObjGroup.c (0x8021A430..0x8021A7BC): the setters that apply a
+/* 0x8021A430..0x8021A7BC (once ObjGroup.c): the setters that apply a
  * colour or a transform to every model of the kart (kart and tires, then
- * the driver pair, then the pony). Emitted first, so written last. ---- */
+ * the driver pair, then the pony). Emitted first, so written last. */
 extern "C" void ObjGroup_SetPos(clCSOrgKartModel *g, float x, float y, float z) {
     if (g->kart != 0) {
-        Object_SetJObjPositionXYZ(g->kart, x, y, z);
-        Object_SetJObjPositionXYZ(g->tires, x, y, z);
+        g->kart->SetJObjPositionXYZ(x, y, z);
+        g->tires->SetJObjPositionXYZ(x, y, z);
         if (g->driver != 0) {
-            Object_SetJObjPositionXYZ(g->driver, x, y, z);
-            Object_SetJObjPositionXYZ(g->driverAnim, x, y, z);
+            g->driver->SetJObjPositionXYZ(x, y, z);
+            g->driverAnim->SetJObjPositionXYZ(x, y, z);
         }
     }
 }
 
 extern "C" void ObjGroup_SetScale(clCSOrgKartModel *g, float x, float y, float z) {
     if (g->kart != 0) {
-        Object_SetJObjScaleXYZ(g->kart, x, y, z);
-        Object_SetJObjScaleXYZ(g->tires, x, y, z);
+        g->kart->SetJObjScaleXYZ(x, y, z);
+        g->tires->SetJObjScaleXYZ(x, y, z);
         if (g->driver != 0) {
-            Object_SetJObjScaleXYZ(g->driver, x, y, z);
-            Object_SetJObjScaleXYZ(g->driverAnim, x, y, z);
+            g->driver->SetJObjScaleXYZ(x, y, z);
+            g->driverAnim->SetJObjScaleXYZ(x, y, z);
             if (g->pony != 0) {
-                Object_SetJObjScaleXYZ(g->pony, x, y, z);
+                g->pony->SetJObjScaleXYZ(x, y, z);
             }
         }
     }
@@ -267,31 +260,31 @@ extern "C" void ObjGroup_SetScale(clCSOrgKartModel *g, float x, float y, float z
 
 extern "C" void ObjGroup_SetRotation(clCSOrgKartModel *g, float x, float y, float z) {
     if (g->kart != 0) {
-        Object_SetJObjRotationX(g->kart, x);
-        Object_SetJObjRotationY(g->kart, y);
-        Object_SetJObjRotationZ(g->kart, z);
-        Object_SetJObjRotationX(g->tires, x);
-        Object_SetJObjRotationY(g->tires, y);
-        Object_SetJObjRotationZ(g->tires, z);
+        g->kart->SetJObjRotationX(x);
+        g->kart->SetJObjRotationY(y);
+        g->kart->SetJObjRotationZ(z);
+        g->tires->SetJObjRotationX(x);
+        g->tires->SetJObjRotationY(y);
+        g->tires->SetJObjRotationZ(z);
         if (g->driver != 0) {
-            Object_SetJObjRotationX(g->driver, x);
-            Object_SetJObjRotationY(g->driver, y);
-            Object_SetJObjRotationZ(g->driver, z);
-            Object_SetJObjRotationX(g->driverAnim, x);
-            Object_SetJObjRotationY(g->driverAnim, y);
-            Object_SetJObjRotationZ(g->driverAnim, z);
+            g->driver->SetJObjRotationX(x);
+            g->driver->SetJObjRotationY(y);
+            g->driver->SetJObjRotationZ(z);
+            g->driverAnim->SetJObjRotationX(x);
+            g->driverAnim->SetJObjRotationY(y);
+            g->driverAnim->SetJObjRotationZ(z);
         }
     }
 }
 
 extern "C" void ObjGroup_SetColor(clCSOrgKartModel *g, float r, float gr, float b, float a) {
     if (g->kart != 0) {
-        Object_SetColorRGBA(g->kart, 0, r, gr, b, a);
-        Object_SetColorRGBA(g->tires, 0, r, gr, b, a);
+        g->kart->SetColorRGBA(0, r, gr, b, a);
+        g->tires->SetColorRGBA(0, r, gr, b, a);
         if (g->driver != 0) {
-            Object_SetColorRGBA(g->driver, 0, r, gr, b, a);
+            g->driver->SetColorRGBA(0, r, gr, b, a);
             if (g->pony != 0) {
-                Object_SetColorRGBA(g->pony, 0, r, gr, b, a);
+                g->pony->SetColorRGBA(0, r, gr, b, a);
             }
         }
     }
@@ -299,12 +292,12 @@ extern "C" void ObjGroup_SetColor(clCSOrgKartModel *g, float r, float gr, float 
 
 extern "C" void ObjGroup_SetAlpha(clCSOrgKartModel *g, float a) {
     if (g->kart != 0) {
-        Object_SetColorAlphaOnly(g->kart, a, 0);
-        Object_SetColorAlphaOnly(g->tires, a, 0);
+        g->kart->SetColorAlphaOnly(a, 0);
+        g->tires->SetColorAlphaOnly(a, 0);
         if (g->driver != 0) {
-            Object_SetColorAlphaOnly(g->driver, a, 0);
+            g->driver->SetColorAlphaOnly(a, 0);
             if (g->pony != 0) {
-                Object_SetColorAlphaOnly(g->pony, a, 0);
+                g->pony->SetColorAlphaOnly(a, 0);
             }
         }
     }

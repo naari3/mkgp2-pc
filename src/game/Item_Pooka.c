@@ -83,14 +83,14 @@ static void Item_Pooka_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
     Item_CheckOpenAnim(self);
 }
 
-static void Item_Pooka_TickFallFade(ItemObject *self, ItemWorkCommon *sub, Vec *g1, Vec *g2)
+static void Item_Pooka_TickFallFade(ItemObject *self, ItemWorkCommon *sub, Vec *startProbe, Vec *groundProbe)
 {
     float gy;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        *g1 = self->position;
-        ItemObject_GetGroundTypeAt(g1, &sub->u18.groundY, 0);
+        *startProbe = self->position;
+        ItemObject_GetGroundTypeAt(startProbe, &sub->u18.groundY, 0);
         if (self->mode != 5) {
             sub->timers[0] = 10;
         } else {
@@ -115,8 +115,8 @@ static void Item_Pooka_TickFallFade(ItemObject *self, ItemWorkCommon *sub, Vec *
         self->velocity.y += -0.1f;
     }
     if (sub->u00.directHit != 0) {
-        *g2 = self->position;
-        if (ItemObject_GetGroundTypeAt(g2, &gy, 0)) {
+        *groundProbe = self->position;
+        if (ItemObject_GetGroundTypeAt(groundProbe, &gy, 0)) {
             self->position.y = self->position.y + (gy - sub->u18.groundY);
             sub->u18.groundY = gy;
         }
@@ -139,7 +139,7 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             Item_ShowFadingIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(2.0f, 2.8797927f, 1.2f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(2.0f, 2.8797927f, 1.2f, self, 1);
             Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
@@ -223,7 +223,7 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         if (sub->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_Stop(self);
@@ -251,7 +251,6 @@ void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
 }
 
 
-extern void Item_Pooka_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
 #include "game/DrawEffectCoinFx.h"
 #include "game/DrawEffectSpawn.h"
 #include "game/SoundMgr_SE.h"
@@ -264,10 +263,10 @@ void Item_Tick_Pooka(ItemObject *self)
     Vec rot;
     Vec c;
     Vec t;
-    Vec f9b;
-    Vec f9a;
-    Vec f5b;
-    Vec f5a;
+    Vec fellGroundProbe;
+    Vec fellStartProbe;
+    Vec timeoutGroundProbe;
+    Vec timeoutStartProbe;
     float s;
 
     switch (self->state) {
@@ -303,7 +302,7 @@ void Item_Tick_Pooka(ItemObject *self)
                     if (e != 0) {
                         JointByName_GetWorldPosition(&e->pos, &self->sprite, "item_center_joint");
                         e->scale = self->scale;
-                        e->driver = sub->target;
+                        e->work.driver = sub->target;
                     }
                     SoundMgr_PlaySE_Positional(0xBB, self->position, 0);
                     Item_Finish(self);
@@ -329,7 +328,7 @@ void Item_Tick_Pooka(ItemObject *self)
                 if (e != 0) {
                     JointByName_GetWorldPosition(&e->pos, &self->sprite, "item_center_joint");
                     e->scale = self->scale;
-                    e->driver = sub->target;
+                    e->work.driver = sub->target;
                 }
                 SoundMgr_PlaySE_Positional(0xBB, self->position, 0);
                 Item_Finish(self);
@@ -346,17 +345,17 @@ void Item_Tick_Pooka(ItemObject *self)
                 if (e != 0) {
                     JointByName_GetWorldPosition(&e->pos, &self->sprite, "item_center_joint");
                     e->scale = self->scale;
-                    e->driver = sub->target;
+                    e->work.driver = sub->target;
                 }
                 SoundMgr_PlaySE_Positional(0xBB, self->position, 0);
                 Item_Finish(self);
             }
             break;
         case ITEM_REACT_FELL:
-            Item_Pooka_TickFallFade(self, sub, &f9a, &f9b);
+            Item_Pooka_TickFallFade(self, sub, &fellStartProbe, &fellGroundProbe);
             break;
         case ITEM_REACT_TIMEOUT:
-            Item_Pooka_TickFallFade(self, sub, &f5a, &f5b);
+            Item_Pooka_TickFallFade(self, sub, &timeoutStartProbe, &timeoutGroundProbe);
             break;
         }
         break;

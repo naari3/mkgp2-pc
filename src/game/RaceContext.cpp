@@ -23,7 +23,7 @@ RaceContextSlot* RaceContextSlot_GetIfAlive(RaceContextSlot* slots, int index)
     return 0;
 }
 
-/* ---- RaceContext.c ---- */
+/* ---- RaceContext.cpp ---- */
 /* ---- ItemObjectManager_PerFrameUpdate.c ---- */
 /* ItemObjectManager_PerFrameUpdate (0x800A45B8): per-frame pass over the
  * race-context slot array. The first loop refreshes every live slot's
@@ -33,7 +33,7 @@ RaceContextSlot* RaceContextSlot_GetIfAlive(RaceContextSlot* slots, int index)
  * objects try to acquire each other as targets, and a type-7 slot either
  * counts down its lock on its own target or locks onto a kart/type-6 slot
  * that comes within its hit radius. */
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/MathInline.h"
 #include "game/types/ItemObject.h"
 #include "game/types/RaceContextSlot.h"
@@ -166,6 +166,20 @@ void ItemObjectManager_PerFrameUpdate(RaceContextSlot *slots)
 
 #include "game/ItemObjectAccess.h"
 
+static inline void Slot_Clear(RaceContextSlot* slot)
+{
+    slot->type = RACESLOT_FREE;
+    slot->id = -1;
+    slot->phase = RACESLOT_PHASE_NONE;
+    slot->modeTimer = 0;
+    slot->srcMtx = 0;
+    slot->driverIndex = 0;
+    slot->word88 = 0;
+    slot->word8C = 0;
+    slot->target = -1;
+    slot->lockedBy = -1;
+}
+
 int RaceContextSlot_Free(RaceContextSlot* slots, int index)
 {
     RaceContextSlot* slot;
@@ -174,16 +188,7 @@ int RaceContextSlot_Free(RaceContextSlot* slots, int index)
     }
     slot = &slots[index];
     if (Slot_IsAlive(slot) == 1) {
-        slot->type = RACESLOT_FREE;
-        slot->id = -1;
-        slot->phase = RACESLOT_PHASE_NONE;
-        slot->modeTimer = 0;
-        slot->srcMtx = 0;
-        slot->driverIndex = 0;
-        slot->word88 = 0;
-        slot->word8C = 0;
-        slot->target = -1;
-        slot->lockedBy = -1;
+        Slot_Clear(slot);
     }
     return -1;
 }
@@ -262,21 +267,8 @@ int RaceContextSlot_AllocDriver(RaceContextSlot* slots, int type, int id,
     return -1;
 }
 
-static inline void Slot_Clear(RaceContextSlot* slot)
-{
-    slot->type = RACESLOT_FREE;
-    slot->id = -1;
-    slot->phase = RACESLOT_PHASE_NONE;
-    slot->modeTimer = 0;
-    slot->srcMtx = 0;
-    slot->driverIndex = 0;
-    slot->word88 = 0;
-    slot->word8C = 0;
-    slot->target = -1;
-    slot->lockedBy = -1;
-}
 
-void RankingTable_Init(RaceContextSlot* slots)
+void RaceContext_ClearSlots(RaceContextSlot* slots)
 {
     int index;
     for (index = 0; index < 128; index++) {
@@ -287,21 +279,20 @@ void RankingTable_Init(RaceContextSlot* slots)
 } /* extern "C" */
 
 /* ---- the slot array ---- */
-/* The 128 slots are one object, g_raceContexts (clGame.c). Its destructor
- * and constructor are linked under their old names RaceContextArray_Dtor
- * and RaceContextArray_Init, the slot's under RaceContextSlot_Init and
- * RaceContextSlot_Dtor (both at the end of this file);
+/* The 128 slots are one object, g_raceContexts (clGame.cpp). Its destructor
+ * and constructor are the RaceContextArray members; the slot's are linked
+ * under their old names RaceContextSlot_Init and RaceContextSlot_Dtor (both at the end of this file);
  * tools/extab_user_renames.json. */
 #include "game/types/RaceContextArray.h"
 #include "game/MemoryManager_Alloc.h"
 
 RaceContextArray::~RaceContextArray() {}
 
-/* The constructor resets every slot with RankingTable_Init, which the
+/* The constructor resets every slot with RaceContext_ClearSlots, which the
  * compiler inlines. */
 RaceContextArray::RaceContextArray()
 {
-    RankingTable_Init(slots);
+    RaceContext_ClearSlots(slots);
 }
 
 extern "C" {
@@ -320,7 +311,7 @@ int ISE_ScaleColumnDirectionByMagnitude(RaceContextSlot *slot, RaceContextSlot *
     dir.x = matrix[0][2];
     dir.y = matrix[1][2];
     dir.z = matrix[2][2];
-    Vec3_Normalize(&dir, &dir);
+    PSVECNormalize(&dir, &dir);
     out->x = dir.x * scale;
     out->y = dir.y * scale;
     out->z = dir.z * scale;
@@ -340,8 +331,8 @@ int ISE_ScaleColumnDirectionByMagnitude(RaceContextSlot *slot, RaceContextSlot *
 int ItemObject_TryAcquireTarget(RaceContextSlot *self, float maxDist, float halfAngle,
                                 int selfIndex, int targetIndex, RaceContextSlot *target)
 {
-    Vec3f d;
-    Vec3f local;
+    Vec d;
+    Vec local;
     float dist;
     float angle;
 
@@ -352,7 +343,7 @@ int ItemObject_TryAcquireTarget(RaceContextSlot *self, float maxDist, float half
     PSMTXMultVec(self->mtx, &d, &local);
     angle = 180.0f * (float)atan2(local.z, local.x) / 3.1415f;
     if (angle < (-90.0f)) {
-        angle *= (-1.0f);
+        angle *= -1.0f;
     } else {
         angle -= 90.0f;
     }

@@ -8,18 +8,13 @@
 #include "game/types/size_t.h"
 #include "game/KartItem.h"
 #include "game/types/operator_new.h"
-
 #include "game/types/clMapEffectParts.h"
-
 #include "game/types/clLensFlare.h"
-
 #include "game/types/clDNLensflare.h"
 #include "game/clGame.h"
 
 struct KartDriver;
 
-extern "C" {
-}
 
 /* The area where the four flares are not drawn: x and z maxima, then the
  * minima ({xMax, zMax, xMin, zMin}). */
@@ -41,16 +36,14 @@ clDNLensflare::~clDNLensflare() {
     }
 }
 
-
 void clDNLensflare::Update() {
     for (int i = 0; i < 4; i++) {
         flares[i]->Update();
     }
 }
 
-
 void clDNLensflare::Draw() {
-    const float *m = KartDriver_GetKartRootMtx(g_playerRenderObj);
+    const float *m = g_playerRenderObj->GetKartRootMtx();
     float x = m[3];
     float z = m[11];
     unsigned char away = 0;

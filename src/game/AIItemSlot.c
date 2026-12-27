@@ -1,7 +1,7 @@
-/* ---- AIItemSlot.c ---- */
+/* The CPU drivers' item slots (item to use, target, granted item, position
+ * and speed for each kart) and the enemy parameter table variant. */
 #include "game/ThinkBoxCreate.h"
 #include "game/AIItemSlot.h"
-
 
 int AIItemSlot_GetItemUse(int idx) { return g_aiItemSlots[idx].itemUse; }
 void AIItemSlot_SetItemUse(int idx, int v) { g_aiItemSlots[idx].itemUse = v; }
@@ -11,22 +11,15 @@ int AIItemSlot_GetGrantedItem(int idx) { return g_aiItemSlots[idx].grantedItem; 
 void AIItemSlot_SetGrantedItem(int idx, int v) { g_aiItemSlots[idx].grantedItem = v; }
 AIItemSlot *AIItemSlot_GetEntry(int idx) { return &g_aiItemSlots[idx]; }
 
-/* ---- AIItemSlot_SetPosition.c ---- */
 #include "game/types/AIItemSlot.h"
-
 #include "game/types/mem_fns.h"
 
-void AIItemSlot_SetPosition(int idx, const void *src) {
-    memcpy(&g_aiItemSlots[idx], src, 0xC);
-}
+void AIItemSlot_SetPosition(int idx, const void *src) { memcpy(&g_aiItemSlots[idx], src, 0xC); }
 
-/* ---- AIItemSlot_ResetAll.c ---- */
 #include "game/types/AIItemSlot.h"
-
 #include "game/clEnemyParam.h"
 
-void AIItemSlot_UpdateAll(void) {
-}
+void AIItemSlot_UpdateAll(void) {}
 
 void AIItemSlot_ResetAll(void) {
     int i;
@@ -42,9 +35,7 @@ void AIItemSlot_ResetAll(void) {
     }
 }
 
-int GetTableVariant(void) {
-    return g_tableVariant;
-}
+int GetTableVariant(void) { return g_tableVariant; }
 
 void SetTableVariant(int variant) {
     g_tableVariant = variant;

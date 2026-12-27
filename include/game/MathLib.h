@@ -14,7 +14,7 @@ float AngleStepForward_OrSnap(float current, float target, float step);
 float AngleStepTowards_Shortest(float cur, float target, float step);
 float BuildOrientationFromYaw(float yaw);
 float FAbs_FloatAsDouble(float x);
-void GetSpawnPosition(Vec *out, float x, float y, float z);
+void Vec3_Set(Vec *out, float x, float y, float z);
 void Matrix4_Copy(float dst[4][4], float src[4][4]);
 void Matrix4_Identity(float m[4][4]);
 void Matrix4_Multiply(float out[4][4], float left[4][4], float right[4][4]);
@@ -74,8 +74,6 @@ float Vec3_ToYaw(const Vec *v);
  * by tools/owner_header.py from the callers' own declarations). */
 
 #include "game/types/Matrix.h"
-#include "game/types/Vec.h"
-#include "game/types/Vec3f.h"
 struct EulerAngles;
 struct MgrVec;
 struct Mtx34;
@@ -96,19 +94,8 @@ void Mtx44_Lerp(float out[4][4], float a[4][4], float b[4][4], float t);
  * by tools/owner_header.py from the callers' own declarations). */
 
 #include "game/types/Matrix.h"
-#include "game/types/Vec.h"
-#include "game/types/Vec3f.h"
 struct EulerAngles;
 struct MgrVec;
 struct Mtx34;
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* GAME_MATHLIB_H */

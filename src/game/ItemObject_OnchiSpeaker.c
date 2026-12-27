@@ -65,7 +65,7 @@ static void OnchiSpeaker_OrbitBack(ItemObject *item, OnchiSpeakerTickState *stat
         break;
     case ITEM_STEP_RUN: break;
     }
-    Item_DecayVelocityScalar(item, 3.0f);
+    Item_EaseScale(item, 3.0f);
     if (Item_OrbitAnchorKart(item, &state->delta, state->timer, 0.26179934f, 0.26179934f)) {
         Item_Finish(item);
     }
@@ -93,7 +93,7 @@ static inline float OnchiSpeaker_Blend(float a, float b, float t)
     return a * t + b * (1.0f - t);
 }
 
-void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
+void OnchiSpeaker_HauntHitKart(ItemObject *item, ItemWorkCommon *state)
 {
     float m[4][4];
     Vec root;
@@ -118,8 +118,8 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
             state->timers[2] = 0;
             state->effect = DrawEffect_SpawnDirect(DrawEffect_Cb_UVScroll_Tick);
             if (state->effect) {
-                state->effect->driver = state->target;
-                state->effect->target = (unsigned char *)item;
+                state->effect->work.driver = state->target;
+                state->effect->work.target = (unsigned char *)item;
             }
             item->subStep++;
             break;
@@ -143,11 +143,11 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
             smoke = DrawEffect_SpawnDirect(DrawEffect_Cb_KartWheelSmokeOrbital_Tick);
             if (smoke) {
                 JointByName_GetWorldPosition(&smoke->pos, &item->sprite, g_onchiSpeakerJointName);
-                smoke->driver = state->target;
+                smoke->work.driver = state->target;
             }
             state->timers[2] = 10;
         }
-        Item_DecayVelocityScalar(item, 1.5f * KartFxParam_GetConst1p5(state->target));
+        Item_EaseScale(item, 1.5f * KartFxParam_GetConst1p5(state->target));
         state->u14.t += 0.05f;
         if (1.0f < state->u14.t) {
             state->u14.t = 1.0f;
@@ -179,7 +179,7 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
         case ITEM_STEP_SETUP:
             Item_StartSpriteAnim(item, 0);
             Vec3_Subtract_DestFirst(&state->anchor, &item->position, &kart);
-            GetSpawnPosition(&state->vel, 0.0f, 2.0f, 0.0f);
+            Vec3_Set(&state->vel, 0.0f, 2.0f, 0.0f);
             item->subStep++;
             break;
         case ITEM_STEP_RUN:
@@ -191,8 +191,8 @@ void OnchiSpeaker_State2_Active(ItemObject *item, ItemWorkCommon *state)
             break;
         }
         item->rotation.x = BuildOrientationFromYaw(item->rotation.x - 0.17453289f);
-        Item_DecayVelocityScalar(item, 1.5f * KartFxParam_GetConst1p5(state->target));
-        state->vel.y += (-0.1f);
+        Item_EaseScale(item, 1.5f * KartFxParam_GetConst1p5(state->target));
+        state->vel.y += -0.1f;
         Vec3_Add_DestFirst(&state->anchor, &state->anchor, &state->vel);
         Vec3_Add_DestFirst(&item->position, &kart, &state->anchor);
         break;
@@ -209,9 +209,9 @@ void OnchiSpeaker_State2_Flight(ItemObject *item, OnchiFlightState *state)
     case ITEM_STEP_SETUP:
         Item_StartSpriteAnim(item, 0);
         ItemObject_GetGroundTypeAt(item->position, &state->height, 0);
-        if ((int)(unsigned char)item->mode != ITEM_REACT_TIMEOUT) state->timer = 10;
+        if (item->mode != ITEM_REACT_TIMEOUT) state->timer = 10;
         else state->timer = 0;
-        if ((int)(unsigned char)item->mode == ITEM_REACT_TIMEOUT) item->velocity.y = 0.0f;
+        if (item->mode == ITEM_REACT_TIMEOUT) item->velocity.y = 0.0f;
         if (state->driver) {
             Mtx44_GetTranslation_RowMajor(&initialRoot, KartDriver_GetKartRootMtx(state->driver));
             Vec3_Subtract_DestFirst(&state->offset, &item->position, &initialRoot);
@@ -230,7 +230,7 @@ void OnchiSpeaker_State2_Flight(ItemObject *item, OnchiFlightState *state)
             return;
         }
     }
-    Item_DecayVelocityScalar(item, 3.0f);
+    Item_EaseScale(item, 3.0f);
     switch (item->mode) {
     case ITEM_REACT_BLOCKED:
         item->rotation.x = BuildOrientationFromYaw(item->rotation.x - 0.17453289f);
@@ -246,13 +246,13 @@ void OnchiSpeaker_State2_Flight(ItemObject *item, OnchiFlightState *state)
         break;
     }
     if (state->driver == 0) {
-        if ((int)(unsigned char)item->mode != ITEM_REACT_TIMEOUT) item->velocity.y += (-0.1f);
+        if (item->mode != ITEM_REACT_TIMEOUT) item->velocity.y += -0.1f;
         if (ItemObject_GetGroundTypeAt(item->position, &height, 0)) {
             item->position.y += height - state->height;
             state->height = height;
         }
     } else {
-        state->delta.y += (-0.1f);
+        state->delta.y += -0.1f;
         Vec3_Add_DestFirst(&state->offset, &state->offset, &state->delta);
         Mtx44_GetTranslation_RowMajor(&root, KartDriver_GetKartRootMtx(state->driver));
         Vec3_Add_DestFirst(&item->position, &root, &state->offset);
@@ -307,7 +307,7 @@ void OnchiSpeaker_State1_Held(ItemObject *item, ItemWorkCommon *state)
             Item_BeginFadeIn(item);
             item->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(3.0f, 2.8797927f, 1.2f, item, 1);
+            Item_BuildLocalTransformFromHandJoint(3.0f, 2.8797927f, 1.2f, item, 1);
             if (FinalLapCoinJump_CheckActiveForObject(state->driver)) item->sprite.animated = 0;
             else item->sprite.animated = 1;
             switch (state->launch) {
@@ -340,7 +340,7 @@ void OnchiSpeaker_State1_Held(ItemObject *item, ItemWorkCommon *state)
         }
         Item_HomingScanAndSteer(item, &item->rotation.y, 0);
         Item_AccelClampVelocity(item, g_ccClass == CCCLASS_50 ? 17.0f : 22.0f, g_ccClass == CCCLASS_50 ? 1.0f : 2.0f);
-        Item_DecayVelocityScalar(item, 3.0f);
+        Item_EaseScale(item, 3.0f);
         switch (ItemCollision_Check(item)) {
         case ITEMCOLL_HIT: {
             short hit = ItemAlias_HitRemapLookup(item->kind);
@@ -423,7 +423,7 @@ void ItemObject_Tick_Kind3c_OnchiSpeaker(ItemObject *item)
         break;
     case ITEM_STATE_REACT:
         switch (item->mode) {
-        case ITEM_REACT_HIT_KART: OnchiSpeaker_State2_Active(item, (void *)state); break;
+        case ITEM_REACT_HIT_KART: OnchiSpeaker_HauntHitKart(item, (void *)state); break;
         case ITEM_REACT_BLOCKED: OnchiSpeaker_State2_Flight(item, (void *)state); break;
         case ITEM_REACT_TETHER:
             OnchiSpeaker_TetherToKart(item, state);

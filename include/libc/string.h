@@ -1,7 +1,7 @@
 #ifndef _STRING_H_
 #define _STRING_H_
 
-#include <stddef.h>
+#include "libc/stddef.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -17,8 +17,10 @@ char *strcpy(char *dest, const char *src);
 char *strncpy(char *dest, const char *src, size_t num);
 int strcmp(const char *s1, const char *s2);
 int strncmp(const char *s1, const char *s2, size_t n);
+char *strcat(char *dest, const char *src);
 char *strncat(char *dest, const char *src, size_t n);
 char *strchr(const char *str, int c);
+char *strstr(const char *str, const char *sub);
 
 #ifdef __cplusplus
 }

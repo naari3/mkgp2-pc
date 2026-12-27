@@ -1,8 +1,12 @@
-/* ---- HomingMarker.cpp ---- */
+/* HomingMarker (0x8017218C..0x80173FA4): the lock-on marker a homing item
+ * shows over its target. EffectHandle and SharedRef draw its layers,
+ * HomingMarker follows and locks the target; ClampFloat and WrapFloat close
+ * the unit. */
 #include "game/mapeffect/WeatherSystem.h"
 #include "game/Scene3D.h"
+#include "game/types/clCamera.h"
 #include "game/miyazakishare/DListUtil.h"
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/types/SlotDesc.h"
 #include "game/types/RefSub.h"
 #include "game/types/SharedRef.h"
@@ -34,10 +38,8 @@ extern "C" const Vec2f kWobbleAmplitude[3] = {
 
 #include "game/types/TPLHolder.h"
 
-
 extern "C" {
 extern const SlotDesc kMarkerSlots[4];
-extern const char *g_homingMarkerTextures[2];
 }
 
 struct SharedEffect {
@@ -72,20 +74,18 @@ struct SharedEffect {
     }
 };
 
+/* EffectHandle::Draw, the first function of the unit (0x8017218C; was
+ * HomingTarget_Draw.cpp). */
+void EffectHandle::Draw() {
+    ref->Draw();
+}
 
-/* ---- SharedRef::Draw (was HomingTargetRef_Draw.cpp) ---- */
+/* ---- SharedRef::Draw ---- */
 /*
  * 0x801721B0..0x80172844: homing target marker draw: each active layer of
  * the marker is pushed to its shared sprite slot (position, scale, rotation,
  * color) and drawn.
  */
-
-
-
-
-
-
-
 
 extern "C" {
 SharedEffect *g_homingSharedEffect;
@@ -155,7 +155,7 @@ void SharedRef::Draw() {
     if (fx == 0) {
         return;
     }
-    GX_EndDraw(0);
+    G2D_Begin(0);
     y = pos.y;
     x = pos.x;
     DrawLayerAt(fx, &subs[0], 0, &fx->slots[0], x, y, 2, 5);
@@ -163,12 +163,11 @@ void SharedRef::Draw() {
     DrawLayer(fx, &subs[2], 1, 1, x, y, 0, 1);
     DrawLayer(fx, &subs[3], 2, 2, x, y, 2, 1);
     DrawLayer(fx, &subs[4], 3, 3, x, y, 0, 1);
-    GX_BeginDraw();
+    G2D_End();
 }
 
 }
 
-/* ---- HomingTarget_Update.cpp ---- */
 /*
  * 0x80172844..0x80172948: homing target handle update: projects the world
  * anchor to the screen and eases the marker toward it. The TU owns the homing
@@ -176,29 +175,23 @@ void SharedRef::Draw() {
  * wobble offsets and the zero initializer of the screen position).
  */
 
-
-
-
-
-
 inline void SharedRef::SetPos(float x, float y, float z) {
     pos.x = x;
     pos.y = y;
     pos.z = z;
 }
 
-
 extern "C" {
 #include "game/clGame.h"
 
 void EffectHandle::Update() {
     clCamera *scene;
-    Vec3f screen = {0.0f, 0.0f, 0.0f};
+    Vec screen = {0.0f, 0.0f, 0.0f};
     float depth;
 
     scene = GetCourseScene3D();
     if (scene) {
-        CObj_ProjectPoint(scene, &screen.x, &screen.y, &screen.z, &depth, anchor.x, anchor.y,
+        scene->ProjectPoint(&screen.x, &screen.y, &screen.z, &depth, anchor.x, anchor.y,
                           anchor.z);
     }
     blend += 0.033333335f;
@@ -214,8 +207,6 @@ void EffectHandle::Update() {
 
 }
 
-
-/* ---- HomingMarkerUpdate.cpp ---- */
 /* Homing-target marker animation. Constants and colors are owned by adjacent TUs. */
 static inline float Interpolate(const float &from, const float &to, float t) {
     return t * (to - from) + from;
@@ -386,7 +377,6 @@ void SharedRef::Update() {
     }
 }
 
-/* ---- HomingMarker.cpp ---- */
 /*
  * 0x801734B0..0x80173F5C: homing target markers. Small helpers (cached
  * position update, handle reset and arm), the destructor and constructor of
@@ -398,9 +388,6 @@ void SharedRef::Update() {
  * tools/extab_user_renames.json.
  */
 
-
-
-
 inline void SharedRef::SetActive(unsigned char on) {
     if (active != on) {
         active = on;
@@ -410,7 +397,6 @@ inline void SharedRef::SetActive(unsigned char on) {
         }
     }
 }
-
 
 inline void SharedRef::Arm() {
     if (id == PHASE_OFF) {
@@ -449,9 +435,6 @@ inline SharedRef::~SharedRef() {
     }
 }
 
-
-
-
 #include "game/types/HomingMarker.h"
 
 extern "C" {
@@ -462,7 +445,7 @@ extern const Vec2f kWobbleAmplitude[];
 extern "C" {
 
 /* Move the effect's anchor; the blend toward it starts again. */
-void EffectHandle::SetPosition(Vec3f *pos) {
+void EffectHandle::SetPosition(Vec *pos) {
     if (anchor.x != pos->x || anchor.y != pos->y || anchor.z != pos->z) {
         anchor.x = pos->x;
         anchor.y = pos->y;
@@ -520,7 +503,7 @@ void HomingMarker::Update() {
 
     scene = GetCourseScene3D();
     if (scene && this->kart) {
-        float *m = KartDriver_GetKartRootMtx(this->kart);
+        float *m = this->kart->GetKartRootMtx();
 
         this->target.x = m[3];
         this->target.y = m[7];
@@ -528,7 +511,7 @@ void HomingMarker::Update() {
         this->target.x = 5.0f * m[1] + this->target.x;
         this->target.y = 5.0f * m[5] + this->target.y;
         this->target.z = 5.0f * m[9] + this->target.z;
-        CObj_ProjectPoint(scene, &this->target.x, &this->target.y, &this->target.z, &depth,
+        scene->ProjectPoint(&this->target.x, &this->target.y, &this->target.z, &depth,
                           this->target.x, this->target.y, this->target.z);
     }
     state = this->ref->id;
@@ -624,7 +607,6 @@ int HomingMarker::Start() {
     return 1;
 }
 
-
 HomingMarker::~HomingMarker() {
     delete ref;
     ref = 0;
@@ -646,7 +628,6 @@ HomingMarker::HomingMarker(KartDriver *driver) {
     blend = 0.0f;
 }
 
-/* ---- FloatClampWrap.cpp ---- */
 /*
  * 0x80173F5C..0x80173FA4: float clamp and wrap helpers.
  */

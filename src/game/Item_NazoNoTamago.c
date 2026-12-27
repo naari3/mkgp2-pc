@@ -26,14 +26,12 @@
 #include "game/ItemHitInline.h"
 #include "game/ItemDispose.h"
 #include "game/ItemSpriteInline.h"
-extern void DrawEffect_ItemHitBurst_Spawn(Vec *pos, Vec *vel, signed char strength); /* with DrawEffectCallbacks.h in place of this copy the unit does not build the same */
-static inline void DrawEffect_ItemHitBurst_Spawn_ByValue(Vec pos, Vec vel, int kind) { DrawEffect_ItemHitBurst_Spawn(&pos, &vel, kind); }
-#define DrawEffect_ItemHitBurst_Spawn DrawEffect_ItemHitBurst_Spawn_ByValue
+#include "game/byvalue/DrawEffect_ItemHitBurst_Spawn.h"
 
 
 extern void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
 
-extern int g_tamagoPickCursor; /* .sbss 0x806D134C, which no unit defines yet (clGameBattle writes it) */
+#include "game/RaceClock.h"
 
 static void Item_NazoNoTamago_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -44,7 +42,7 @@ static void Item_NazoNoTamago_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 3.0f);
+    Item_EaseScale(self, 3.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -90,7 +88,7 @@ static void Item_TickFall(ItemObject *self, ItemWorkCommon *sub)
     if (self->mode == 9) {
         self->rotation.x = BuildOrientationFromYaw(0.087266445f + self->rotation.x);
     }
-    Item_DecayVelocityScalar(self, 3.0f);
+    Item_EaseScale(self, 3.0f);
 }
 
 void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
@@ -108,7 +106,7 @@ void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             Item_ShowFadingIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(3.0f, 0.0f, 1.2f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(3.0f, 0.0f, 1.2f, self, 1);
             Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
@@ -137,7 +135,7 @@ void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             break;
         }
 
-        Item_DecayVelocityScalar(self, 3.0f);
+        Item_EaseScale(self, 3.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT: {
@@ -185,7 +183,7 @@ void Item_NazoNoTamago_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         if (sub->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_React(self, ITEM_REACT_ITEM_HIT);

@@ -27,7 +27,7 @@
 
 static void Item_BikuriHako_Fade(ItemObject *self, BobItemWork *sub)
 {
-    Item_DecayVelocityScalar(self, 1.0f);
+    Item_EaseScale(self, 1.0f);
     self->sprite.alpha = self->sprite.alpha - 0.1f;
     if (self->sprite.alpha < 0.0f) {
         Item_Finish(self);
@@ -43,7 +43,7 @@ static void Item_BikuriHako_OrbitBack(ItemObject *self, BobItemWork *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 1.0f);
+    Item_EaseScale(self, 1.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -79,7 +79,7 @@ void Item_BikuriHako_Fly(ItemObject *self, BobItemWork *sub)
         break;
     }
     self->velocity.y = -1.0f;
-    Item_DecayVelocityScalar(self, 1.0f);
+    Item_EaseScale(self, 1.0f);
     collision = ItemCollision_Check(self);
     switch (collision) {
     case ITEMCOLL_HIT:
@@ -121,7 +121,7 @@ void Item_BikuriHako_Fly(ItemObject *self, BobItemWork *sub)
         self->position.z = wallPos.z;
     }
     Item_AdvanceFallingDrop(self, 0.0f, 0, &groundY);
-    s = sin(0.017453289f * (3.6e+02f * sub->phase));
+    s = sin(0.017453289f * (360.0f * sub->phase));
     self->position.y = self->position.y - (1.8000000715255737 * s + 1.8000000715255737);
     if (self->position.y + self->velocity.y < 8.0f + groundY) {
         self->position.y = 8.0f + groundY;
@@ -131,7 +131,7 @@ void Item_BikuriHako_Fly(ItemObject *self, BobItemWork *sub)
     if (1.0f <= sub->phase) {
         sub->phase = 0.0f;
     }
-    s = sin(0.017453289f * (3.6e+02f * sub->phase));
+    s = sin(0.017453289f * (360.0f * sub->phase));
     self->position.y = self->position.y + (1.8000000715255737 * s + 1.8000000715255737);
     if (ItemHitRegistry_RemoveEntry(self, sub->timers[0], 0)) {
         Item_HitOffAndStop(self);
@@ -141,12 +141,11 @@ void Item_BikuriHako_Fly(ItemObject *self, BobItemWork *sub)
 
 typedef float Mtx44[4][4];
 
-extern void Item_BikuriHako_Fly(ItemObject *self, BobItemWork *sub);
 #include "game/Mtx_TransposeToMtx44.h"
 #include "game/DrawEffectSpawn.h"
 #include "game/ItemSpriteInline.h"
 #include "game/DrawEffectSpriteFx.h"
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
+#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 #define SOUNDMGR_PLAYSE_POS_PTR
@@ -182,7 +181,7 @@ void Item_Tick_BikuriHako(ItemObject *self)
                 Item_ShowFadingIn(self);
                 self->subStep++;
             case ITEM_STEP_RUN:
-                GabyouItem_BuildLocalTransformFromHandJoint(8.0f, 0.0f, 0.5f, self, 1);
+                Item_BuildLocalTransformFromHandJoint(8.0f, 0.0f, 0.5f, self, 1);
                 Item_HideDuringCoinJump(self, sub->driver);
                 switch (sub->launch) {
                 case 1:

@@ -1,14 +1,14 @@
 /* TextManager's out-of-line constructor (TextManager::TextManager) is not emitted here. */
 #define TEXTMANAGER_EXTERN_CTOR
 /*
- * clMnCardT0Interface base and the card-eject result task @ 0x801FD320..0x801FD924.
+ * clMnCardErr, the card-error result task, @ 0x801FD500..0x801FD800 (its base
+ * clMnCardT0Interface is clMnCardT0Interface.cpp, 0x801FD32C..0x801FD500).
  */
 
 #include "game/types/clMnCardClasses.h"
 #include "game/CardRwResult.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/types/PlayerData.h"
-
 #include "game/types/FlowController.h"
 
 extern "C" {
@@ -21,7 +21,7 @@ clMnCardErr::clMnCardErr(int id) : clMnTaskInterface(id) {
     float x;
     texts = new TextManager[2];
     texts[0].font = 1;
-    if (isJapanese() == 0) {
+    if (isEnglishVersion() == 0) {
         x = 200.0f;
         texts[0].SetTexture("係員を呼んでください");
     } else {
@@ -33,7 +33,7 @@ clMnCardErr::clMnCardErr(int id) : clMnTaskInterface(id) {
     texts[0].SetPos(x, 200.0f);
     texts[1].font = 1;
     if (g_cardErrorAction == CARDACT_CARD_EMPTY) {
-        if (isJapanese() == 0) {
+        if (isEnglishVersion() == 0) {
             x = 212.0f;
             texts[1].SetTexture("カードがありません");
         } else {
@@ -44,7 +44,7 @@ clMnCardErr::clMnCardErr(int id) : clMnTaskInterface(id) {
         }
         texts[1].SetPos(x, 260.0f);
     } else {
-        if (isJapanese() == 0) {
+        if (isEnglishVersion() == 0) {
             x = 200.0f;
             texts[1].SetTexture("エラーコード：E%02d", g_cardErrorCode);
         } else {
@@ -57,18 +57,13 @@ clMnCardErr::clMnCardErr(int id) : clMnTaskInterface(id) {
     }
 }
 
-clMnCardErr::~clMnCardErr() {
-    delete[] texts;
-}
+clMnCardErr::~clMnCardErr() { delete[] texts; }
 
-void clMnCardErr::Finish() {
-    delete this;
-}
+void clMnCardErr::Finish() { delete this; }
 
 void clMnCardErr::Update() {
     TextRenderer_Draw(TextRenderer_GetInstance(), &texts[0], 7);
     TextRenderer_Draw(TextRenderer_GetInstance(), &texts[1], 7);
 }
 
-void clMnCardErr::Draw() {
-}
+void clMnCardErr::Draw() {}

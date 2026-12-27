@@ -1,7 +1,13 @@
-/* clCSSceneGetRace (0x80224ECC..0x802253EC): fade-in/out banner scene.
+/* clCSSceneGetRace (0x80224ECC..0x802253EC): the "new race" banner (sprite
+ * animation 0x68; clResultType00 runs it after the coin mileage), shown after
+ * a Grand Prix race whose result improved the rank, except after rounds 3
+ * and 7. A black screen fades in, the banner fades in and is held for 120
+ * frames or until the button, then it fades out and the black screen is
+ * taken away; in every other case the scene is done at once.
  * One TU with RTTI, so it owns the vtable __vt__16clCSSceneGetRace, the base list
  * clCSSceneGetRace_data_804EDF08, the type_info objects and the class-name strings. */
 #include "game/clCSSceneGetRace_private.h"
+#include "game/types/ResCtrl.h"
 #include "game/GameIds.h"
 
 static SpriteResourceId sBannerSprite = { 0x68 };
@@ -49,11 +55,10 @@ void clCSSceneGetRace::Update() {
             timer = 0;
         }
         break;
-    case STATE_FADE_OUT:
-        {
-            float alpha = 0.0f;
-            SpriteHandle_SetCornerAlpha(fade, (int)alpha);
-        }
+    case STATE_FADE_OUT: {
+        float alpha = 0.0f;
+        SpriteHandle_SetCornerAlpha(fade, (int)alpha);
+    }
         if (timer >= 30) {
             done = 1;
         }
@@ -87,7 +92,8 @@ clCSSceneGetRace::clCSSceneGetRace() {
     spr[0] = 0;
     obj = new SpritePairOwner(-1, -1, -1, -1, 5);
     bool show = false;
-    if (g_gameMode == GAMEMODE_GP && RoundResult_GetInstance()->rankImproved == 1 && g_roundIndex != 3 && g_roundIndex != 7) {
+    if (g_gameMode == GAMEMODE_GP && RoundResult_GetInstance()->rankImproved == 1 && g_roundIndex != 3 &&
+        g_roundIndex != 7) {
         show = true;
     }
     if (RoundResult_GetInstance()->ending >= 0) {
@@ -103,17 +109,13 @@ clCSSceneGetRace::clCSSceneGetRace() {
     Sprite_CreateOnce(&spr[0], &sBannerSprite, 1, 320.0f, 220.0f);
     spr[0]->alpha = 0.0f;
     ResCtrl rc;
-    rc.mode = 2;
+    rc.mode = RESCTRL_TEV_COLOR;
     rc.SetSize(640.0f, 480.0f);
     rc.Show(320.0f, 240.0f, 1.0f);
     rc.SetColor(0);
-    fade = SpriteHandle_CreateDefault(&rc, 3);
+    fade = rc.CreateHandle(3);
 }
 
-void clCSSceneGetRace::Destroy() {
-    delete this;
-}
+void clCSSceneGetRace::Destroy() { delete this; }
 
-extern "C" clCSSceneGetRace *clCSSceneGetRace_Create(void) {
-    return new clCSSceneGetRace;
-}
+extern "C" clCSSceneGetRace *clCSSceneGetRace_Create(void) { return new clCSSceneGetRace; }

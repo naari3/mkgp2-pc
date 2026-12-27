@@ -2,7 +2,7 @@
 #define GAME_TYPES_CLITEMBOX_H
 
 #include "game/types/DebrisBurst.h"
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 
 typedef struct clItemBox clItemBox;
 #ifdef __cplusplus
@@ -22,7 +22,7 @@ typedef struct clItemBoxStep {
 #ifdef __cplusplus
 #include "game/types/Vec3c.h"
 #else
-typedef Vec3f Vec3c;
+typedef Vec Vec3c;
 #endif
 
 /* clItemBox::state, the index of its step function in g_itemBoxStepTable:

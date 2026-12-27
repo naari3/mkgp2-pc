@@ -1,0 +1,148 @@
+/*
+ * 0x80127584..0x80127ECC: challenge demo where the kart spins up its
+ * tornado at frame 150 and releases it at frame 190.
+ */
+#include "game/DemoKartScene.h"
+#include "game/types/InputManager.h"
+#include "game/clNormal3D.h"
+#include "game/DrawManagerFrame.h"
+#include "game/MtxTranslationInline.h"
+#include "game/types/KartDriver.h"
+#include "game/types/clCGameDemo.h"
+
+extern "C" {
+const char *g_challengeMapPLFile = "PL_challenge_map.dat";
+const char *g_challengeDemoPLPlayerJoint = "PL_challenge_player_set_joint";
+#include "game/TornadoEffect.h"
+#include "game/KartItem.h"
+}
+
+#include "game/types/clCGameDemoPC.h"
+#include "game/ItemEffectBus.h"
+#include "game/JObjInline.h"
+
+clCGameDemoPC::clCGameDemoPC() {
+    first = 1;
+    time = 0.0f;
+    scene = 0;
+    drawHandle = -1;
+    normal = 0;
+    driver = 0;
+    tornado = 0;
+    joint = 0;
+    PSMTXIdentity(matrix);
+    DemoScene_InitManagers();
+    scene = new clACamera(g_challengeMapPLFile, -1.0f, 0.0f);
+    scene->Start(0.0f, 1.0f);
+    normal = new clNormal3D(g_challengeMapPLFile, 0);
+    normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+    ProcessSystemTick(0);
+    driver = new DemoDriver(g_characterId, matrix);
+    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
+    TornadoEffect_ResetTireStrength(tornado, 0.0f, 1.0f);
+    TornadoEffect_SetTerrainTypes(tornado, 1, 1);
+    joint = normal->ResolveJointByName(g_challengeDemoPLPlayerJoint);
+    ProcessSystemTick(0);
+    obj = new clNormal3D("PL_challenge_obj.dat", 0);
+    obj->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+    obj->SetFlags(0x40000000, 0);
+    DemoScene_FinishSetup(&scene, &normal, &drawHandle);
+}
+
+clCGameDemoPC::~clCGameDemoPC() {
+    Frame_SetHook(0, 0);
+    if (drawHandle >= 0) {
+        TransparentDraw_RemoveByOwner(drawHandle);
+    }
+    SetPlayerCarObject(0);
+    SetCourseScene3D(0);
+    delete scene;
+    delete normal;
+    delete obj;
+    delete tornado;
+    delete driver;
+    DemoScene_ReleaseManagers();
+}
+
+int clCGameDemoPC::Update() {
+    if (first) {
+        first = 0;
+    } else {
+        if ((time += 1.0f) >= 300.0f) {
+            return 0xF;
+        }
+    }
+    normal->SetAnimFrame(time);
+    normal->Exec();
+    DemoScene_SeekCamera(scene, time);
+    scene->Tick(-1.0f);
+    obj->SetAnimFrame(time);
+    obj->Exec();
+    Vec prev;
+    Mtx_GetTranslation(&prev, matrix);
+    float angle = 0.0f;
+    PSMTXScale(matrix, 1.45f, 1.45f, 1.45f);
+    HSD_JObj *j = joint;
+    HSD_JObjSetupMatrix(j);
+    PSMTXConcat(j->mtx, matrix, matrix);
+    Vec cur;
+    Mtx_GetTranslation(&cur, matrix);
+    Vec d;
+    PSVECSubtract(&cur, &prev, &d);
+    float dist = PSVECMag(&d);
+    if (0.0f != dist && time > 0.0f) {
+        Vec fwd;
+        fwd.x = matrix[0][2];
+        fwd.y = matrix[1][2];
+        fwd.z = matrix[2][2];
+        PSVECNormalize(&d, &d);
+        PSVECNormalize(&fwd, &fwd);
+        Vec c;
+        PSVECCrossProduct(&d, &fwd, &c);
+        angle = 4.0f * (float)asin(c.x + c.y + c.z);
+    }
+    ItemEffectBus_SnapshotAndFullReset(driver->itemBus);
+    driver->ItemStateMachine_Timed(0, angle, 0.06981111f * dist);
+    TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
+    if (150.0f == time) {
+        driver->SetAnimSpin();
+        TornadoEffect_SuppressTireEffect(tornado);
+    }
+    if (190.0f == time) {
+        TornadoEffect_ResumeTireEffect(tornado, 1.0f);
+    }
+    ItemEffectBus_TickTornadoCooldown(driver->itemBus);
+    Vec eye;
+    Vec target;
+    scene->GetEyePosition(&eye);
+    scene->GetInterest(&target);
+    ItemObjectManager_Update();
+    VfxSlotMgr_Update(eye, target);
+    if (GetInputManager()->GetPlayer(0)->IsPressed(0x400)) {
+        return 0xF;
+    }
+    return -2;
+}
+
+void clCGameDemoPC::Draw() {
+    if (scene->Ready() == 1) {
+        DemoScene_BeginDraw(&scene);
+        normal->RenderJObjTree(7);
+        driver->RenderTimed(KART_RENDER_ALL, 1);
+        Scene_DrawItemsAndFlush();
+        obj->RenderJObjTree(7);
+        float t = time;
+        unsigned char alpha = 0;
+        if (t < 30.0f) {
+            alpha = 255.0f - 255.0f * DemoClamp(t / 30.0f, 0.0f, 1.0f);
+        }
+        if (t > 270.0f) {
+            alpha = 255.0f - 255.0f * DemoClamp((300.0f - t) / 30.0f, 0.0f, 1.0f);
+        }
+        if (alpha) {
+            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
+        }
+        scene->Render();
+        HSD_StateInvalidate(0x7F);
+    }
+}

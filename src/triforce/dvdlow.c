@@ -1,10 +1,11 @@
+/* Triforce replacement for dvdlow.c: DI commands go to the AM baseboard. */
 #include "game/types/reg_args.h"
 #include "triforce/dikey.h"
-/* Triforce replacement for dvdlow.c: DI commands go to the AM baseboard. */
 #include <dolphin.h>
 #include <dolphin/dvd.h>
 
 #include <dolphin/hw_regs.h>
+#include "triforce/random.h"
 
 typedef volatile u32 vu32;
 
@@ -54,7 +55,6 @@ extern void __DVDSetOptionalCommandChecker(void (*)(DVDCommandBlock*, DVDLowCall
 extern void __DVDSetImmCommand(u32 cmd);
 extern void __DVDSetDmaCommand(u32 cmd);
 extern void AmRand_Seed(REG_ARGS1(u32 seed));
-extern u32 AmRand_Range(u32, u32);
 
 static void CommandChecker(DVDCommandBlock* block, DVDLowCallback cb);
 BOOL DI_DMA_Write_LowLevel(void* addr, u32 length, u32 offset, DVDLowCallback callback);

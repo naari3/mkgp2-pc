@@ -1,11 +1,11 @@
-#include "game/clGame.h"
-#include "game/GameIds.h"
 /*
  * The course path data singleton @ 0x801DC510..0x801DC630: the empty path
  * debug draw, the path lookup for the current round, and the release and
  * lazy getter of the singleton (an Alloc(1) handle) that the lookup takes
  * as its owner.
  */
+#include "game/clGame.h"
+#include "game/GameIds.h"
 #include "game/PathCursor.h"
 /* The path given for a round outside the course table: one point. */
 int kDummyOnePointPath[8] = {
@@ -19,8 +19,7 @@ extern struct Waypoint *CourseData_GetPath(struct clLineManager *courseData, int
 
 /* AISystem_RenderAll calls this after AI_Render for each kart, with the
  * path follower global and 0. Empty in this build (a path debug draw). */
-void PathFollower_Render(void) {
-}
+void PathFollower_Render(void) {}
 
 static inline struct clLineManager *GetCourseData(void) {
     struct clLineManager *cd = g_courseData;
@@ -52,12 +51,16 @@ void *PathData_GetByContext(void *self, int variant) {
     return CourseData_GetPath(GetCourseData(), variant, reverse);
 }
 
+static inline void FreeIfSet(void *p) {
+    if (p != 0) {
+        MemoryManager_TimedFree(p);
+    }
+}
+
 void PathFollower_ReleaseGlobalAlloc(void) {
     void *p = g_pathFollowerGlobalAlloc;
     if (p != 0) {
-        if (p != 0) {
-            MemoryManager_TimedFree(p);
-        }
+        FreeIfSet(p);
     }
     g_pathFollowerGlobalAlloc = 0;
 }

@@ -25,7 +25,7 @@
 #include "game/types/clCarObject.h"
 #include "game/types/KartDriver.h"
 #include "game/C7ItemOwnersPrivate.h"
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/MathInline.h"
 #include "game/C7ItemCtorPrivate.h"
 
@@ -43,8 +43,6 @@ typedef Matrix44 FxMatrix;
 
 #include "game/types/Vec3c.h"
 
-extern "C" {
-}
 
 #include "game/types/C7ItemOwners.h"
 #include "game/types/clDamageAction.h"
@@ -56,7 +54,7 @@ inline clDamageAction::~clDamageAction() {}
 /* Spin (tractor beam). */
 class clTractorBeamDamage : public clDamageAction {
 public:
-    clTractorBeamDamage(C7ItemOwners *o) { owner = o; armed = 0; Init(); }
+    clTractorBeamDamage(C7ItemOwners *o) { owner = o; item = 0; Init(); }
     virtual ~clTractorBeamDamage();
     virtual void Init();
     virtual bool Tick();
@@ -67,7 +65,7 @@ public:
     FxMatrix start; /* the grab pose; Work lifts its translation */
     FxMatrix mtx;
     int timer;
-    int armed;
+    const void *item; /* the item that grabbed the kart */
 };
 
 /* Damp (slip). */
@@ -162,10 +160,10 @@ inline void nsCarBodyDamage::clTornadoDamage::Work() {
         mesh = 0;
     }
     if (mesh != 0) {
-        Vec3f from = { base.x, start.v[13] + 25.0f, base.z };
-        Vec3f to = { base.x, start.v[13] - axis.y, base.z };
-        Vec3f hit;
-        Vec3f normal;
+        Vec from = { base.x, start.v[13] + 25.0f, base.z };
+        Vec to = { base.x, start.v[13] - axis.y, base.z };
+        Vec hit;
+        Vec normal;
         if (clPlaneHitManager_RaycastThunk(mesh, &from, &to, &hit, &normal) == 1) {
             start.v[13] = hit.y - 25.0f;
         }
@@ -186,10 +184,10 @@ inline void nsCarBodyDamage::clFlyDamage::Snap() {
         mesh = 0;
     }
     if (mesh != 0) {
-        Vec3f from = { start.v[12], start.v[13] + 25.0f, start.v[14] };
-        Vec3f to = { start.v[12], start.v[13] - vel.y, start.v[14] };
-        Vec3f hit;
-        Vec3f normal;
+        Vec from = { start.v[12], start.v[13] + 25.0f, start.v[14] };
+        Vec to = { start.v[12], start.v[13] - vel.y, start.v[14] };
+        Vec hit;
+        Vec normal;
         if (clPlaneHitManager_RaycastThunk(mesh, &from, &to, &hit, &normal) == 1) {
             start.v[13] = hit.y - 25.0f;
         }
@@ -212,10 +210,10 @@ inline void nsCarBodyDamage::clTractorBeamDamage::Work() {
         mesh = 0;
     }
     if (mesh != 0) {
-        Vec3f from = { pos.x, start.v[13], pos.z };
-        Vec3f to = { pos.x, start.v[13] - 5.0f, pos.z };
-        Vec3f hit;
-        Vec3f normal;
+        Vec from = { pos.x, start.v[13], pos.z };
+        Vec to = { pos.x, start.v[13] - 5.0f, pos.z };
+        Vec hit;
+        Vec normal;
         if (clPlaneHitManager_RaycastThunk(mesh, &from, &to, &hit, &normal) == 1) {
             start.v[13] = hit.y - 25.0f;
         }
@@ -263,7 +261,7 @@ namespace unit_ItemEffect_BossGrab {
 /* Boss grab item effect: copies the pose into the grab state. */
 
 extern "C" int ItemEffect_BossGrab(C7ItemOwners *owners, const FxMatrix *pose,
-                                   int flags, int duration)
+                                   const void *item, int duration)
 {
     if (owners->active != 0) return 0;
     owners->active = owners->spin.p;
@@ -280,7 +278,7 @@ extern "C" int ItemEffect_BossGrab(C7ItemOwners *owners, const FxMatrix *pose,
     x=spin->start.v[12];
     spin->pos.x=x; spin->pos.y=y; spin->pos.z=z;
     spin->owner->kart->physicsOn = 0;
-    spin->armed = flags;
+    spin->item = item;
     ItemEffectBus_OrMask(spin->owner->kart->GetDriver()->itemBus, 0x20000000000ULL);
     return 1;
 }
@@ -288,11 +286,12 @@ extern "C" int ItemEffect_BossGrab(C7ItemOwners *owners, const FxMatrix *pose,
 }
 
 /* 0x80053168..0x80053290 (was ItemState_InitKeyframeBufferAndArm.c) */
-extern "C" {
-}
 namespace unit_ItemState_InitKeyframeBufferAndArm {
 extern "C" {
 
+/* JumpMtx_Identity, QuakeMtx_Identity and ImpactMtx_Identity below have the
+ * same body. One copy at file scope, outside the merged files' namespaces,
+ * gave another main.dol (12-27), so each file keeps its own. */
 static inline void KeyframeMtx_Identity(FxMatrix *m, float zero, float one)
 {
     int i;
@@ -326,7 +325,7 @@ void nsCarBodyDamage::clTractorBeamDamage::Init()
     owner->kart->SetMaxFallSpeed(35.0f);
     owner->kart->physicsOn = 1;
     ItemEffectBus_ClearMask(owner->kart->GetDriver()->itemBus, 0x20000000000ULL);
-    armed = 0;
+    item = 0;
 }
 
 /* 0x80053290..0x800532D4 (was ItemStateSlotC_TryArm.c) */
@@ -347,7 +346,7 @@ int ItemStateSlotC_TryArm(C7ItemOwners *owners, Vec3c *position, Vec3c *velocity
 }
 }
 
-static inline void CopyVector(Vec3 *out, const Vec3 *v) {
+static inline void CopyVector(Vec *out, const Vec *v) {
     float z = v->z;
     float y = v->y;
     float x = v->x;
@@ -356,7 +355,7 @@ static inline void CopyVector(Vec3 *out, const Vec3 *v) {
     out->z = z;
 }
 /* out = a x b; out may be a or b. */
-static inline void CrossVector(Vec3 *out, const Vec3 *a, const Vec3 *b) {
+static inline void CrossVector(Vec *out, const Vec *a, const Vec *b) {
     float x, y, z;
     x = a->y * b->z - a->z * b->y;
     y = a->z * b->x - a->x * b->z;
@@ -369,8 +368,6 @@ static inline void CrossVector(Vec3 *out, const Vec3 *a, const Vec3 *b) {
 /* 0x800532D4..0x8005399C (was ExplosionTumble_Init.cpp) */
 namespace unit_ExplosionTumble_Init {
 
-extern "C" {
-}
 struct C7Quat { float x,y,z,w; ~C7Quat() {} };
 static inline void Normalize(Vec3c* v) {
     float length=MathInline_sqrtf(v->z*v->z+(v->x*v->x+v->y*v->y));
@@ -483,8 +480,6 @@ extern "C" void ExplosionTumble_Init(nsCarBodyDamage::clFlyDamage*self, const Ve
 }
 
 /* 0x8005399C..0x80053AE0 (was ItemEffectJump_Init.c) */
-extern "C" {
-}
 namespace unit_ItemEffectJump_Init {
 extern "C" {
 
@@ -533,8 +528,6 @@ namespace unit_ItemEffect_TornadoLift {
  * Built with GC/2.6: with a const pose, the compiler keeps pose[8..15]
  * in registers across both matrix copies as in the target. */
 
-extern "C" {
-}
 
 extern "C" int ItemEffect_TornadoLift(C7ItemOwners *owners, const FxMatrix *pose)
 {
@@ -572,8 +565,6 @@ extern "C" int ItemEffect_TornadoLift(C7ItemOwners *owners, const FxMatrix *pose
 }
 
 /* 0x80053C70..0x80053D80 (was ItemEffectQuake_Init.c) */
-extern "C" {
-}
 namespace unit_ItemEffectQuake_Init {
 extern "C" {
 
@@ -638,12 +629,7 @@ extern "C" int ItemEffectDamp_TryArm(C7ItemOwners *owners, const Vec3c *velocity
 }
 
 /* 0x80053E68..0x80053E8C (was ItemEffectDamp_Init.c) */
-extern "C" {
-}
 namespace unit_ItemEffectDamp_Init {
-extern "C" {
-
-}
 }
 void nsCarBodyDamage::clSlipDamage::Init()
 {
@@ -774,8 +760,6 @@ extern "C" void ItemEffectImpact_TryArmInit(nsCarBodyDamage::clDamage*self, cons
 }
 
 /* 0x8005453C..0x80054660 (was ItemEffectImpact_Init.c) */
-extern "C" {
-}
 namespace unit_ItemEffectImpact_Init {
 extern "C" {
 
@@ -912,7 +896,7 @@ bool nsCarBodyDamage::clTornadoDamage::Tick() {
 }
 
 /* Defined here, after the tornado functions: the initializer templates of
- * its two Vec3f locals come after theirs in .rodata. */
+ * its two Vec locals come after theirs in .rodata. */
 
 /* 0x80055C08 */
 bool nsCarBodyDamage::clDamage::Tick() {

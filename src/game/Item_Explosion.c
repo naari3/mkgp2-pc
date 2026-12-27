@@ -61,15 +61,12 @@ void Item_Tick_BikuuriBallBurst(ItemObject *self)
         }
         if (w->timers[0] == 0) {
             ItemTracker_ReleaseLock(self);
-            SpriteSlot_Container_Free(self);
+            ItemObject_FreeToPool(self);
             return;
         }
         break;
     }
-    ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[2]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
+    ItemObject_TickTimers(w->timers);
 }
 
 #define EFFECT (w->fx)
@@ -166,7 +163,7 @@ void Item_Tick_SwarmCloud(ItemObject *self)
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_ApplyHitImpulse(self);
@@ -181,7 +178,7 @@ void Item_Tick_SwarmCloud(ItemObject *self)
             Item_HitOff(self);
             EFFECT->finished = 1;
             EFFECT = 0;
-            SpriteSlot_Container_Free(self);
+            ItemObject_FreeToPool(self);
             return;
         }
         break;
@@ -193,18 +190,18 @@ void Item_Tick_SwarmCloud(ItemObject *self)
             case ITEM_REACT_ITEM_HIT:
             case ITEM_REACT_TIMEOUT:
                 Vec3_Copy(&EFFECT->vel, &self->velocity);
-                EFFECT->driver = w->target;
+                EFFECT->work.driver = w->target;
                 EFFECT->finished = 1;
                 EFFECT = 0;
                 break;
             case ITEM_REACT_TETHER:
-                EFFECT->driver = w->target;
+                EFFECT->work.driver = w->target;
                 EFFECT->finished = 2;
                 EFFECT = 0;
                 self->sprite.alpha = 0.0f;
                 break;
             case ITEM_REACT_PUSHED:
-                EFFECT->target = (unsigned char *)self->hitBy;
+                EFFECT->work.target = (unsigned char *)self->hitBy;
                 EFFECT->finished = 3;
                 EFFECT = 0;
                 self->sprite.alpha = 0.0f;
@@ -222,17 +219,14 @@ void Item_Tick_SwarmCloud(ItemObject *self)
         }
         break;
     case ITEM_STATE_DONE:
-        SpriteSlot_Container_Free(self);
+        ItemObject_FreeToPool(self);
         return;
     }
     Item_Move(self);
     if (EFFECT) {
         Vec3_Copy(&EFFECT->pos, &self->position);
     }
-    ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[2]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
+    ItemObject_TickTimers(w->timers);
 }
 
 
@@ -263,9 +257,9 @@ void Item_Tick_Explosion(ItemObject *self)
                 w->fx->scale = 0.3f;
             }
             if (self->kind == 0x63) {
-                w->fx->flags[0] = 0;
+                w->fx->work.flags[0] = 0;
             } else {
-                w->fx->flags[0] = 1;
+                w->fx->work.flags[0] = 1;
             }
         }
         pos = self->position;
@@ -280,14 +274,11 @@ void Item_Tick_Explosion(ItemObject *self)
                 w->fx->finished = 1;
             }
             w->fx = 0;
-            SpriteSlot_Container_Free(self);
+            ItemObject_FreeToPool(self);
             return;
         }
         break;
     }
-    ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[2]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
+    ItemObject_TickTimers(w->timers);
 }
 

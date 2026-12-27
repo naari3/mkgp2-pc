@@ -1,3 +1,4 @@
+#include "game/ItemTimer.h"
 #include "game/voice/RaceVoice.h"
 #include "game/ItemLaunchInline.h"
 #include "game/ItemMotionInline.h"
@@ -71,7 +72,7 @@ static void BombItem_OrbitBack(ItemObject *item, ItemWorkCommon *work)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(item, 2.0f);
+    Item_EaseScale(item, 2.0f);
     if (Item_OrbitAnchorKart(item, &work->anchor, work->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(item);
     }
@@ -110,7 +111,7 @@ static void BombItem_UpdateFade(ItemObject *item, ItemWorkCommon *work)
             return;
         }
     }
-    Item_DecayVelocityScalar(item, 2.0f);
+    Item_EaseScale(item, 2.0f);
     if (item->mode == 9) {
         item->velocity.y += -0.1f;
         item->rotation.x = BuildOrientationFromYaw(0.087266445f + item->rotation.x);
@@ -165,7 +166,7 @@ void BombItem_TickActive(ItemObject *self, BombWork *w)
         case 2:
             break;
         }
-        Item_DecayVelocityScalar(self, 2.0f);
+        Item_EaseScale(self, 2.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT:
@@ -200,7 +201,7 @@ void BombItem_TickActive(ItemObject *self, BombWork *w)
         if (w->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_React(self, ITEM_REACT_ITEM_HIT);
@@ -307,12 +308,9 @@ void BombItem_Update(ItemObject *item)
     position = item->position;
     SpriteSlot_SetTransform(&item->sprite, &position, &rotation, item->scale);
     SpriteSlot_TickAnim(&item->sprite);
-    joint = JointByName_GetWorldPosition(&item->sprite, (char *)"item_effect_joint");
+    joint = JointByName_GetWorldPosition(&item->sprite, "item_effect_joint");
     effectPosition = joint;
     VfxEffect_UpdateTwoChildSpinAndSound_Helper(work->fx, &effectPosition, item->scale, item->sprite.alpha);
-    if (work->timers[0]) work->timers[0]--;
-    if (work->timers[1]) work->timers[1]--;
-    if (work->timers[2]) work->timers[2]--;
-    if (work->timers[3]) work->timers[3]--;
+    ItemObject_TickTimers(work->timers);
 }
 

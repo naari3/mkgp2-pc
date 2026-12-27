@@ -7,7 +7,7 @@
  * owner, viewIndex and scene, and the kart's movement as src.
  * RotateByYaw (linked as Camera_RotateByYaw) and the destructor are
  * defined in ShadowBillboard.c, before the constructor. */
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/types/PCMtxBuf.h"
 
 struct KartMovement;
@@ -23,7 +23,7 @@ struct PCSpin {
 struct PCShake {
     int timer;
     int unusedBC;
-    Vec3f offset;
+    Vec offset;
     PCShake() : timer(0), unusedBC(0) {
         offset.x = 0.0f;
         offset.y = 0.0f;

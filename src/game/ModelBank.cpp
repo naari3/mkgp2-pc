@@ -1,8 +1,5 @@
-/* ---- ModelBank.cpp ---- */
-/* ---- ModelBank_Destroy.cpp ---- */
 /* Frees the global model bank and every model pair it holds. */
 #include "game/types/clNormal3D.h"
-
 #include "game/types/ModelBank.h"
 inline ModelPair::~ModelPair() {
     int i;
@@ -47,7 +44,6 @@ extern "C" void ModelBank_Destroy(void) {
     }
 }
 
-/* ---- ModelBank_GetInstance.cpp ---- */
 #include "game/mapobject/mapobject.h"
 /* Shared animation and model resource pool. */
 static const float animationScale[3] = {1.0f, 0.7f, 0.9f};
@@ -92,30 +88,38 @@ inline ModelPair::ModelPair(int n) : id(n) {
         if (!models[i]) {
             switch (i) {
             case 0:
-                if (!(index > -1 && index < 13)) index = 0;
+                if (!(index > -1 && index < 13)) {
+                    index = 0;
+                }
                 desc = demoModels[index];
                 break;
             case 1:
-                if (!(index > -1 && index < 13)) index = 0;
+                if (!(index > -1 && index < 13)) {
+                    index = 0;
+                }
                 desc = selectModels[index];
                 break;
             }
-            if (desc) models[i] = new clNormal3D(desc, 0);
+            if (desc) {
+                models[i] = new clNormal3D(desc, 0);
+            }
         }
     }
 }
 inline ModelBank::ModelBank() {
-    DebugPrintf("clCharSelTank _ct\012");
-    for (int i = 0; i < 13; i++) pairs[i] = new ModelPair(i);
+    DebugPrintf("clCharSelTank _ct\n");
+    for (int i = 0; i < 13; i++) {
+        pairs[i] = new ModelPair(i);
+    }
 }
 extern "C" ModelBank *g_modelBank;
 extern "C" ModelBank *ModelBank_GetInstance() {
-    if (!g_modelBank) g_modelBank = new ModelBank;
+    if (!g_modelBank) {
+        g_modelBank = new ModelBank;
+    }
     return g_modelBank;
 }
 
-/* ---- ItemModelSet.cpp ---- */
-/* ---- ItemModelSet_Destroy.cpp ---- */
 /* --- .data 0x804EB6B0..0x804EBD68: the item id to table index map, and the
  * models (item id, count) of the item boxes, ending with { -1, -1 }: three
  * sets for the service mode and three for normal play. --- */
@@ -174,8 +178,7 @@ static ObjEntry sDefaultModels2[] = { { 50, 14 }, { 105, 13 }, { 74, 13 }, { 64,
 extern "C" ObjEntry *g_itemModelSetsService[3] = { sServiceModels0, sServiceModels1, sServiceModels2 };
 extern "C" ObjEntry *g_itemModelSetsDefault[3] = { sDefaultModels0, sDefaultModels1, sDefaultModels2 };
 
-extern "C" /* Item box model set owned by g_itemModelSet; deleted through its inline dtor. */
-struct HSD_Obj;
+#include "sysdolphin/baselib/aobj.h"
 #include "game/types/ObjEntry.h"
 #include "game/types/ItemModelSet.h"
 extern "C" {
@@ -184,22 +187,21 @@ extern "C" {
 #include "game/Debug.h"
 }
 
-inline ItemModelSet::~ItemModelSet()
-{
+inline ItemModelSet::~ItemModelSet() {
     ObjEntry *e;
     clNormal3D **o;
     int i;
     for (i = 0; i < 3; i++) {
-        Object_DtorWithGXSync(extra[i], 1);
+        delete extra[i];
         extra[i] = 0;
-        if (ServiceEnable_Get() && !ServiceValue_Get()) {
+        if (CardRwAvailable_Get() && !CardRwOff_Get()) {
             e = g_itemModelSetsService[i];
         } else {
             e = g_itemModelSetsDefault[i];
         }
         for (o = objs[i]; e->id != -1; o++, e++) {
             if (*o != 0) {
-                Object_DtorWithGXSync(*o, 1);
+                delete *o;
                 *o = 0;
             }
         }
@@ -213,15 +215,13 @@ extern ItemModelSet *g_itemModelSet;
 
 #include "game/types/operator_new.h"
 
-extern "C" void ItemModelSet_Destroy(void)
-{
+extern "C" void ItemModelSet_Destroy(void) {
     if (g_itemModelSet != 0) {
         delete g_itemModelSet;
         g_itemModelSet = 0;
     }
 }
 
-/* ---- ItemModelSet_GetInstance.cpp ---- */
 #include "game/mapobject/mapobject.h"
 #include "game/types/ObjEntry.h"
 extern "C" {
@@ -232,21 +232,31 @@ inline ItemModelSet::ItemModelSet() {
     for (int i = 0; i < 3; i++) {
         clNormal3D **o;
         ObjEntry *e;
-        if (ServiceEnable_Get() && !ServiceValue_Get()) e = g_itemModelSetsService[i];
-        else e = g_itemModelSetsDefault[i];
+        if (CardRwAvailable_Get() && !CardRwOff_Get()) {
+            e = g_itemModelSetsService[i];
+        } else {
+            e = g_itemModelSetsDefault[i];
+        }
         o = objs[i];
         for (; e->id != -1; e++, o++) {
             const void *desc = ItemRes_GetDatPathByKey(e->id);
-            if (desc) *o = new clNormal3D((const char *)desc, 1);
-            else *o = 0;
-            if (*o) Object_SetColorAlphaOnly(*o, 1.0f, 0);
+            if (desc) {
+                *o = new clNormal3D((const char *)desc, 1);
+            } else {
+                *o = 0;
+            }
+            if (*o) {
+                (*o)->SetColorAlphaOnly(1.0f, 0);
+            }
         }
         extra[i] = new clNormal3D("./item_box.dat", 1);
-        JObj_Hide(extra[i], ResolveJointByName(extra[i], "item_box_hahen_null1_joint"), 0x10);
+        extra[i]->HideJObj(extra[i]->ResolveJointByName("item_box_hahen_null1_joint"), 0x10);
     }
     DebugPrintf("Create item model...\n");
 }
 extern "C" ItemModelSet *ItemModelSet_GetInstance() {
-    if (!g_itemModelSet) g_itemModelSet = new ItemModelSet;
+    if (!g_itemModelSet) {
+        g_itemModelSet = new ItemModelSet;
+    }
     return g_itemModelSet;
 }

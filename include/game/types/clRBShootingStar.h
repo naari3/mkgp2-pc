@@ -3,7 +3,7 @@
 
 #include "game/types/clMapEffectParts.h"
 #include "game/types/HSD_JObj.h"
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 
 struct clNormal3D;
 
@@ -17,7 +17,7 @@ struct ShootingStar {
 /* One sparkle of a star's tail, drawn with the billboard model. */
 struct StarSparkle {
     float age, scale, alpha;
-    Vec3f pos;
+    Vec pos;
     float speed, maxAlpha;
 };
 

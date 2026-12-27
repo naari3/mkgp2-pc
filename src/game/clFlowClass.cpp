@@ -13,13 +13,12 @@
 #include "game/speed_curves.h"
 
 extern "C" {
-extern int g_gameMode, g_currentSceneState, g_ccClass;
+extern int g_gameMode, g_currentSceneState; extern enum CcClass g_ccClass;
 struct InputManager;
 #include "game/InputMgr.h"
 #include "game/clGame.h"
-/* PCBCheck.c's; PCBCheck.h's SyncSlot_GetRecv returns a PcbSyncSnapshot *, this unit reads bytes */
-unsigned char IsSyncReached();
-unsigned char *SyncSlot_GetRecv();
+#include "game/PCBCheck.h"
+#include "game/types/PcbLinkSlot.h"
 }
 static inline float interpolate(float start, float end, int frame, float duration) {
     float step = (end-start)/duration;
@@ -56,7 +55,7 @@ clFlowClass::clFlowClass() {
     indicator = 0;
     elapsed = 0.0f;
     state = STATE_INTRO;
-    unknown40 = 0;
+    unused40 = 0;
     advance = 0;
     selection = 1;
     result = -1;
@@ -83,7 +82,7 @@ clFlowClass::clFlowClass() {
     }
     InitBGM();
     SetupBgSprites(1);
-    FlowTimer_Set((-1.0f));
+    FlowTimer_Set(-1.0f);
     InitRumbleController(1);
     if (g_gameMode == GAMEMODE_VS) {
         FlowGuide_Open(0x1ADE);
@@ -98,7 +97,7 @@ clFlowClass::~clFlowClass() {
         if (MenuInput_Get()) {
             MenuInput_SetEnabled(0);
         }
-        FlowTimer_Set((-1.0f));
+        FlowTimer_Set(-1.0f);
         DestroyRumbleController();
         ReleaseResource(0x166F);
         ReleaseResource(0x1AE0);
@@ -107,13 +106,17 @@ clFlowClass::~clFlowClass() {
         ReleaseResource(0x1666);
         ReleaseResource(0x1B12);
         ReleaseResource(0x1B13);
-        Sprite_Destroy(this->sprites[2], 1);
-        Sprite_Destroy(this->sprites[1], 1);
-        Sprite_Destroy(this->sprites[0], 1);
-        Sprite_Destroy(this->indicator, 1);
+        /* fakematch (unrolled): the three class sprites are deleted last
+         * to first, one by one.
+         * natural: for (int i = 2; i >= 0; i--) delete this->sprites[i];
+         * (12-27, lane 2: the destructor's code changes). */
+        delete this->sprites[2];
+        delete this->sprites[1];
+        delete this->sprites[0];
+        delete this->indicator;
         SpriteSystem_ReleaseResources();
         if (g_gameMode == GAMEMODE_VS) {
-            g_ccClass = (SyncSlot_GetRecv()[1] >> 1) & 3;
+            g_ccClass = (CcClass)SyncSlot_GetRecv()->choice.bytes.mode;
         }
 }
 
@@ -159,7 +162,7 @@ int clFlowClass::Update() {
         break;
     }
     case STATE_SELECT: {
-        clInputInterface *player = InputMgr_GetPlayer(GetInputManager(),0);
+        clInputInterface *player = GetInputManager()->GetPlayer(0);
         if (g_gameMode != GAMEMODE_VS) {
             if (player->GetHeld(0x400)) {
                 SetRumbleMode(1,1,1);
@@ -206,17 +209,17 @@ int clFlowClass::Update() {
                 if (this->left) this->left->SetScale(1.0f,1.0f);
                 if (this->right) this->right->SetScale(0.0f,1.0f);
             } else if (this->selection==1) {
-                if (this->left) this->left->SetScale((-1.0f),1.0f);
+                if (this->left) this->left->SetScale(-1.0f,1.0f);
                 if (this->right) this->right->SetScale(1.0f,1.0f);
             } else if (this->selection==2) {
                 if (this->left) this->left->SetScale(0.0f,1.0f);
-                if (this->right) this->right->SetScale((-1.0f),1.0f);
+                if (this->right) this->right->SetScale(-1.0f,1.0f);
             }
         } else {
             this->left->SetPos(320.0f,240.0f);
             this->right->SetScale(0.0f,0.0f);
             if (this->selection==1) { if (this->left) this->left->SetScale(1.0f,1.0f); }
-            else if (this->selection==2) { if (this->left) this->left->SetScale((-1.0f),1.0f); }
+            else if (this->selection==2) { if (this->left) this->left->SetScale(-1.0f,1.0f); }
         }
         if (this->left) this->left->AdvanceAnim(0.0165f);
         if (this->right) this->right->AdvanceAnim(0.0165f);
@@ -224,7 +227,7 @@ int clFlowClass::Update() {
         if (this->indicator) this->indicator->AdvanceAnim(0.0165f);
         if (this->extra) this->extra->AdvanceAnim(0.0165f);
         if (this->TickConfirm() != -1) {
-            Sprite_Destroy(this->left,1); Sprite_Destroy(this->right,1);
+            delete this->left; delete this->right;
             this->left=0; this->right=0; this->advance=1;
         }
         break;
@@ -232,10 +235,10 @@ int clFlowClass::Update() {
     case STATE_CLEAR_OTHERS:
         for (int i=0;i<3;++i) {
             if (this->sprites[i] && !this->sprites[i]->AdvanceAnim(0.0165f) && i != this->selection) {
-                Sprite_Destroy(this->sprites[i],1); this->sprites[i]=0; --this->count;
+                delete this->sprites[i]; this->sprites[i]=0; --this->count;
             }
         }
-        if (this->extra && !this->extra->AdvanceAnim(0.0165f)) { Sprite_Destroy(this->extra,1); this->extra=0; --this->count; }
+        if (this->extra && !this->extra->AdvanceAnim(0.0165f)) { delete this->extra; this->extra=0; --this->count; }
         if (this->count==0) this->advance=1;
         break;
     case STATE_CONFIRM: {
@@ -259,9 +262,9 @@ int clFlowClass::Update() {
         if (this->extra) this->extra->AdvanceAnim(0.0165f);
         if (g_currentSceneState==FLOW_CLASS + 1) {
             SetSyncTarget(FLOW_CLASS + 1);
-            if (IsSyncReached()) { g_ccClass=(SyncSlot_GetRecv()[1] >> 1) & 3; this->result=FLOW_CHARA; }
+            if (IsSyncReached()) { g_ccClass = (CcClass)SyncSlot_GetRecv()->choice.bytes.mode; this->result=FLOW_CHARA; }
             if (this->result != FLOW_CLASS + 1) {
-                Sprite_Destroy(this->extra,1); this->extra=0;
+                delete this->extra; this->extra=0;
                 this->selection=g_ccClass; this->advance=1; this->ticks=0; this->fading=0;
                 EndScreenFade(0);
                 for (int i=0;i<3;++i) {
@@ -283,7 +286,7 @@ int clFlowClass::Update() {
                 if (i==this->selection) {
                     AnimIds anims = {{ 12, 2, 7 }};
                     this->sprites[i]->SetupAnim(anims.values[i],1,0); this->sprites[i]->SetFlag(1);
-                } else { Sprite_Destroy(this->sprites[i],1); this->sprites[i]=0; }
+                } else { delete this->sprites[i]; this->sprites[i]=0; }
             }
         }
         ++this->ticks;
@@ -299,7 +302,7 @@ int clFlowClass::Update() {
         break;
     case STATE_VS_EXIT:
         if (this->sprites[this->selection] && !this->sprites[this->selection]->AdvanceAnim(0.0165f)) {
-            Sprite_Destroy(this->sprites[this->selection],1); this->sprites[this->selection]=0; --this->count;
+            delete this->sprites[this->selection]; this->sprites[this->selection]=0; --this->count;
         }
         if (this->count==0) return this->result;
         break;
@@ -359,7 +362,7 @@ int clFlowClass::TickConfirm() {
     AnimIds normal = {{10, 0, 5}};
     if (this->result != -1) return this->result;
     this->timeLeft -= 0.016666668f;
-    InputMgr_GetPlayer(GetInputManager(), 0);
+    GetInputManager()->GetPlayer(0);
     if (MenuInput_Get()->held == 1 || this->timeLeft < 0.0f) {
         SetRumbleMode(0, 1, 1);
         if (MenuInput_Get()) {
@@ -390,11 +393,11 @@ int clFlowClass::TickConfirm() {
         if (this->selectedSpecial) SpriteHandle_Destroy(this->selectedSpecial);
         if (this->indicatorStarted) SpriteHandle_Destroy(this->indicatorStarted);
         if (this->extra) this->extra->SetupAnim(0x45, 1, 0);
-        Sprite_Destroy(this->indicator, 1);
+        delete this->indicator;
         this->indicator = 0;
         this->selectedSpecial = 0;
         this->indicatorStarted = 0;
-        this->timeLeft = (-1.0f);
+        this->timeLeft = -1.0f;
         g_flowHintFade = -1;
         PlayDecideSE();
     }

@@ -8,7 +8,7 @@ C_REGION_BEGIN
 C_REGION_END
 
 typedef float Mtx[3][4];
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/types/text_word.h"
 
 extern "C" {
@@ -21,9 +21,6 @@ const unsigned int kConfettiColors[6] = {
 #include "game/OrthoCam.h"
 #include "game/PreviewLight.h"
 
-
-
-
 /* sysdolphin state function: only another unit's private header declares it */
 extern void HSD_StateSetCullMode(int mode);
 #include "sysdolphin/baselib/displayfunc.h"
@@ -31,9 +28,7 @@ extern void HSD_StateSetCullMode(int mode);
 /* SDK, C library and runtime prototypes: this unit cannot include the dolphin
  * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
  * include path), and no shared game header declares these. */
-extern void HSD_CObjGetViewingMtx(void *cam, Mtx m);
-extern void PSMTXIdentity(Mtx m);
-extern float Vec3_Dot(const Vec3f *a, const Vec3f *b);
+#include "game/types/mtx_fns.h"
 #include "game/objview/part_render_private.h"
 #include "game/MemoryManager_Alloc.h"
 }
@@ -104,8 +99,8 @@ void ConfettiField::Draw() {
 
 void ConfettiField::Update() {
     Mtx rot;
-    Vec3f v;
-    Vec3f up;
+    Vec v;
+    Vec up;
     float aspect;
     float t;
     float tx;
@@ -143,21 +138,21 @@ void ConfettiField::Update() {
             PSMTXRotRad(rot, 'Z', spinSpeed * pieces[i].rot[2]);
             PSMTXConcat(pieces[i].mtx, rot, pieces[i].mtx);
             up.x = 0.0f;
-            up.y = (-1.0f);
+            up.y = -1.0f;
             up.z = 0.0f;
             v.x = pieces[i].mtx[0][2];
             v.y = pieces[i].mtx[1][2];
             v.z = pieces[i].mtx[2][2];
-            d = Vec3_Dot(&v, &up);
+            d = PSVECDotProduct(&v, &up);
             pieces[i].mtx[1][3] -= fallSpeed * (0.2f + (1.0f - (d < 0.0f ? -d : d)));
             v.x = pieces[i].mtx[0][0];
             v.y = pieces[i].mtx[1][0];
             v.z = pieces[i].mtx[2][0];
-            d = Vec3_Dot(&v, &up);
+            d = PSVECDotProduct(&v, &up);
             v.x = pieces[i].mtx[0][1];
             v.y = pieces[i].mtx[1][1];
             v.z = pieces[i].mtx[2][1];
-            pieces[i].mtx[0][3] -= swaySpeed * (d * Vec3_Dot(&v, &up));
+            pieces[i].mtx[0][3] -= swaySpeed * (d * PSVECDotProduct(&v, &up));
             if (pieces[i].mtx[1][3] < bottom - size) {
                 pieces[i].active = 0;
             }

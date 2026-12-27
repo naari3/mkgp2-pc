@@ -8,6 +8,7 @@ C_REGION_END
 #include "game/types/FinalLapBanner.h"
 #pragma cplusplus reset
 #include "game/LapBanner.h"
+#include "game/KartItem.h"
 C_REGION_BEGIN
 /*
  * LapBannerScene @ 0x800882B8..0x80088700 (.text)
@@ -25,7 +26,7 @@ C_REGION_BEGIN
  *   0x800886A0 LapBannerScene_Dtor              (0x60)
  *
  * The JObj setter idiom (assert line numbers 0x3B8/0x3C6/0x3D4/0x2B8/0x2B9/
- * 0x25D) matches the already-matched src/game/Object_SetJObjRotation.c.
+ * 0x25D) is the one of Object_SetJObjRotationX/Y/Z (clNormal3D.cpp).
  */
 
 #include "game/speed_curves.h"
@@ -33,7 +34,7 @@ C_REGION_BEGIN
 
 typedef FinalLapBanner LapBannerScene;
 
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 
 #include "sysdolphin/baselib/debug.h"
@@ -72,7 +73,7 @@ static inline void set_mtx_dirty(HSD_JObj *jobj) {
 }
 
 static inline void set_position_x(struct clNormal3D *obj, float v) {
-    HSD_JObj *jobj = Archive_GetRootJObj(obj);
+    HSD_JObj *jobj = Object_GetRootJObj(obj);
 
     if (jobj == 0) {
         __assert("jobj.h", 0x3B8, "jobj");
@@ -82,7 +83,7 @@ static inline void set_position_x(struct clNormal3D *obj, float v) {
 }
 
 static inline void set_position_y(struct clNormal3D *obj, float v) {
-    HSD_JObj *jobj = Archive_GetRootJObj(obj);
+    HSD_JObj *jobj = Object_GetRootJObj(obj);
 
     if (jobj == 0) {
         __assert("jobj.h", 0x3C6, "jobj");
@@ -92,7 +93,7 @@ static inline void set_position_y(struct clNormal3D *obj, float v) {
 }
 
 static inline void set_position_z(struct clNormal3D *obj, float v) {
-    HSD_JObj *jobj = Archive_GetRootJObj(obj);
+    HSD_JObj *jobj = Object_GetRootJObj(obj);
 
     if (jobj == 0) {
         __assert("jobj.h", 0x3D4, "jobj");
@@ -102,7 +103,7 @@ static inline void set_position_z(struct clNormal3D *obj, float v) {
 }
 
 static inline void set_rotation_y(struct clNormal3D *obj, float v) {
-    HSD_JObj *jobj = Archive_GetRootJObj(obj);
+    HSD_JObj *jobj = Object_GetRootJObj(obj);
 
     if (jobj == 0) {
         __assert("jobj.h", 0x2B8, "jobj");
@@ -125,9 +126,6 @@ C_REGION_END
 #include "game/types/operator_new.h"
 
 
-extern "C" {
-}
-
 #include "game/JObjInline.h"
 static inline void dirty_matrix(HSD_JObj *jobj)
 {
@@ -140,7 +138,7 @@ FinalLapBanner::FinalLapBanner(void *drv)
 {
     obj = 0;
     active = 0;
-    if (isJapanese() == 0) {
+    if (isEnglishVersion() == 0) {
         obj = new clNormal3D("jugem_finalrap.dat", 0);
     } else {
         obj = new clNormal3D("jugem_finalrap_usa.dat", 0);
@@ -149,8 +147,8 @@ FinalLapBanner::FinalLapBanner(void *drv)
         return;
     }
     clNormal3D_SetAnimLoop(obj, 0.0f, 0, 1.0f, 0.0f, 150.0f);
-    Vec3 pos = { 0.8f, 0.8f, 0.8f };
-    HSD_JObjSetScale(Archive_GetRootJObj(obj), &pos);
+    Vec pos = { 0.8f, 0.8f, 0.8f };
+    HSD_JObjSetScale(Object_GetRootJObj(obj), &pos);
     driver = (KartDriver *)drv; /* the constructor takes a void * (__ct__14FinalLapBannerFPv) */
 }
 #pragma cplusplus reset
@@ -170,9 +168,9 @@ void *LapBannerScene_Dtor(LapBannerScene *self, short flag) {
 int LapBannerScene_UpdateAndDriveAnim(LapBannerScene *self) {
     float *mtx;
     struct clCamera *cobj;
-    Vec3 at;
-    Vec3 eye;
-    Vec3 dir;
+    Vec at;
+    Vec eye;
+    Vec dir;
 
     if (self->obj == 0) {
         return 0;
@@ -196,9 +194,9 @@ int LapBannerScene_UpdateAndDriveAnim(LapBannerScene *self) {
     if (cobj != 0) {
         CObj_GetEyePosition(cobj, &eye);
         CObj_GetInterest(cobj, &at);
-        Vec3_Subtract(&at, &eye, &dir);
+        PSVECSubtract(&at, &eye, &dir);
         dir.y = 0.0f;
-        Vec3_Normalize(&dir, &dir);
+        PSVECNormalize(&dir, &dir);
         set_rotation_y(self->obj, 3.1415927f + (float)atan2(dir.x, dir.z));
     }
 

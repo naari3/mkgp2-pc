@@ -38,13 +38,11 @@ struct clMnHandleFont;
 extern "C" {
 extern const int kCountdownDigitResIds[10];
 extern const int kCountdownLightResIds[15];
-unsigned char SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer);
 #include "game/SpriteHandle.h"
 #include "game/types/tween_set_order.h"
 #include "game/clFloatCntScheduler.h"
 extern const float kCountdownLightOffsets[15][2];
 extern const float kCountdownDigitOffsets[2][2];
-void ResCtrl_Clear(ResCtrl *ctrl);
 }
 
 /* Sprite overlay drawn on top of clMnPedalSprTask (types 0..2). */
@@ -71,7 +69,7 @@ struct clMnPedalFontRight {
         PreloadResource(0x88D);
         PreloadResource(0x88E);
         PreloadResource(0x88F);
-        Tween_Set(scale.get(), 0xA, 0.8f, 0.7f);
+        scale.get()->Set(0.8f, 0.7f, 0xA);
         fade->Set(0xCC, 0xCC, 0xA);
     }
     void SetPos(float px, float py) {
@@ -104,7 +102,7 @@ struct clMnPedalFontLeft {
         PreloadResource(0x88C);
         PreloadResource(0x890);
         PreloadResource(0x8A7);
-        Tween_Set(scale.get(), 0x46, 0.8f, 0.8f);
+        scale.get()->Set(0.8f, 0.8f, 0x46);
         fade->Set(0xCC, 0xCC, 0x46);
     }
     void SetPos(float px, float py) {
@@ -113,10 +111,10 @@ struct clMnPedalFontLeft {
     }
 };
 
-#include "game/types/CountdownResStep.h"
+#include "game/types/AnimResStep.h"
 
 extern "C" {
-extern const CountdownResStep kPedalAnimSteps[14];
+extern const AnimResStep kPedalAnimSteps[14];
 
 
 

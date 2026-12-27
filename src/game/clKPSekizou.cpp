@@ -4,7 +4,7 @@
 
 #include "game/types/clNormal3D.h"
 #include "game/types/clMapEffectParts.h"
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 
 extern "C" {
 #include "game/clGame.h"
@@ -32,9 +32,9 @@ clKPSekizou::clKPSekizou(HSD_JObj *at) {
             model->SetJObjPositionZ(HSD_JObjGetTranslationZ(at));
         }
         if (g_reverseRoundFlag == 0) {
-            Object_SetJObjRotationY(model, -0.785398f);
+            model->SetJObjRotationY(-0.785398f);
         } else {
-            Object_SetJObjRotationY(model, 1.570796f);
+            model->SetJObjRotationY(1.570796f);
         }
     }
 }
@@ -50,11 +50,11 @@ clKPSekizou::~clKPSekizou() {
 void clKPSekizou::Update() {}
 
 void clKPSekizou::Draw() {
-    Vec3f pos;
+    Vec pos;
     if (model) {
-        Object_GetJObjPositionVec(model, &pos);
+        model->GetJObjPositionVec(&pos);
         if (Cull_SphereVisible(&pos, 450.0f)) {
-            Object_RenderJObjTree(model, 7);
+            model->RenderJObjTree(7);
         }
     }
 }

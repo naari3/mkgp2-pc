@@ -47,13 +47,26 @@ public:
     const char * GetArchive();
 };
 
-extern "C" {
-}
 
 class cLNormal3DWrap_Slot {
 public:
     cLNormal3DWrap_Slot();
     ~cLNormal3DWrap_Slot();
+    void Render();
+    void AdvanceAnimFrame();
+    void GetPosition(float *out);
+    void SetPosition(float x, float y, float z);
+    void SetScale(float x, float y, float z);
+    void SetRotation(float x, float y, float z);
+    void SetRotationZ(float z);
+    void SetRenderFlags(int flags);
+    void AdvanceUVScrollWrapped(float du, float dv);
+    void SetColor(float r, float g, float b, float a);
+    void SetMatrixSource(void *src);
+    void ClearMatrixSource();
+    void SetAnimFrame(float frame);
+    void SetAnimSpeed(float speed);
+    void ResolveJoint(const char *name);
 
     inline void ScrollUV(float du, float dv)
     {
@@ -106,10 +119,7 @@ public:
         uvMtxValid = 0;
         model = h;
         matrixSource = 0;
-        color[0] = 1.0f;
-        color[1] = 1.0f;
-        color[2] = 1.0f;
-        color[3] = 1.0f;
+        for (int k = 0; k < 4; k++) color[k] = 1.0f;
         pos.x = 0.0f;
         pos.y = 0.0f;
         pos.z = 0.0f;
@@ -168,93 +178,84 @@ const char * ModelHandle::GetArchive() {
     return this->m_archive;
 }
 
-extern "C" void cLNormal3DWrap_Slot_Render(cLNormal3DWrap_Slot *slot)
-{
-    clNormal3D *obj = slot->model->GetInstance();
+void cLNormal3DWrap_Slot::Render() {
+    clNormal3D *obj = model->GetInstance();
 
-    if (slot->matrixSource != 0) {
-        Object_BindMatrixSource(obj, slot->matrixSource, 0);
-        Object_DriveAnimMatrix(obj);
+    if (matrixSource != 0) {
+        obj->BindMatrixSource(matrixSource, 0);
+        obj->DriveAnimMatrix();
     } else {
-        Object_ClearAnimBinding(obj);
-        Object_SetJObjPositionVec(obj, &slot->pos);
-        obj->SetJObjScaleVec(slot->scale);
-        JObj_SetRotationQuat(obj, slot->rot[0], slot->rot[1], slot->rot[2]);
+        obj->ClearAnimBinding();
+        obj->SetJObjPositionVec(&pos);
+        obj->SetJObjScaleVec(scale);
+        obj->SetRotationQuat(rot[0], rot[1], rot[2]);
     }
-    Object_SetColorRGBA(obj, 0, slot->color[0], slot->color[1], slot->color[2], slot->color[3]);
+    obj->SetColorRGBA(0, color[0], color[1], color[2], color[3]);
     obj->ClearJObjFlagsAll(0x800);
-    obj->SetJObjFlagsAll(slot->renderFlags);
-    if (slot->uvMtxValid == 1) {
-        HSD_TObjSetUVMtx(slot->uvMtx);
+    obj->SetJObjFlagsAll(renderFlags);
+    if (uvMtxValid == 1) {
+        HSD_TObjSetUVMtx(uvMtx);
     }
-    clNormal3D_SetAnimLoop(obj, slot->animFrame, 0, 1.0f, 0.0f, 0.0f);
-    obj = slot->model->GetInstance();
-    if (slot->joint == 0) {
-        Object_RenderJObjTree(obj, 7);
+    obj->SetAnimLoop(animFrame, 0, 1.0f, 0.0f, 0.0f);
+    obj = model->GetInstance();
+    if (joint == 0) {
+        obj->RenderJObjTree(7);
     } else {
-        obj->RenderJObjEx(slot->joint, 7);
+        obj->RenderJObjEx(joint, 7);
     }
     HSD_TObjSetUVMtx(0);
 }
 
-extern "C" void cLNormal3DWrap_Slot_AdvanceAnimFrame(cLNormal3DWrap_Slot *slot)
-{
-    slot->animFrame += slot->animSpeed;
+void cLNormal3DWrap_Slot::AdvanceAnimFrame() {
+    animFrame += animSpeed;
 }
 
-extern "C" void cLNormal3DWrap_Slot_GetOrLoadJointTransform(cLNormal3DWrap_Slot *slot, float *out)
-{
-    if (slot->matrixSource == 0) {
-        out[0] = slot->pos.x;
-        out[1] = slot->pos.y;
-        out[2] = slot->pos.z;
+void cLNormal3DWrap_Slot::GetPosition(float *out) {
+    if (matrixSource == 0) {
+        out[0] = pos.x;
+        out[1] = pos.y;
+        out[2] = pos.z;
     } else {
-        HSD_MtxGetTranslate(slot->matrixSource, out);
+        HSD_MtxGetTranslate(matrixSource, out);
     }
 }
 
-extern "C" void cLNormal3DWrap_Slot_SetPositionXYZ(cLNormal3DWrap_Slot *slot, float x, float y, float z)
-{
-    slot->pos.x = x;
-    slot->pos.y = y;
-    slot->pos.z = z;
+void cLNormal3DWrap_Slot::SetPosition(float x, float y, float z) {
+    pos.x = x;
+    pos.y = y;
+    pos.z = z;
 }
 
-extern "C" void cLNormal3DWrap_Slot_SetScaleVec3(cLNormal3DWrap_Slot *slot, float x, float y, float z)
-{
-    slot->scale[0] = x;
-    slot->scale[1] = y;
-    slot->scale[2] = z;
+void cLNormal3DWrap_Slot::SetScale(float x, float y, float z) {
+    scale[0] = x;
+    scale[1] = y;
+    scale[2] = z;
 }
 
-extern "C" void cLNormal3DWrap_Slot_SetRotationXYZ(cLNormal3DWrap_Slot *slot, float x, float y, float z)
-{
-    slot->rot[0] = x;
-    slot->rot[1] = y;
-    slot->rot[2] = z;
+void cLNormal3DWrap_Slot::SetRotation(float x, float y, float z) {
+    rot[0] = x;
+    rot[1] = y;
+    rot[2] = z;
 }
 
-extern "C" void cLNormal3DWrap_Slot_SetRotationZ(cLNormal3DWrap_Slot *slot, float z)
-{
-    slot->rot[2] = z;
+void cLNormal3DWrap_Slot::SetRotationZ(float z) {
+    rot[2] = z;
 }
 
-extern "C" void cLNormal3DWrap_Slot_SetRenderFlags(cLNormal3DWrap_Slot *slot, int flags)
-{
-    slot->renderFlags = flags;
+void cLNormal3DWrap_Slot::SetRenderFlags(int flags) {
+    renderFlags = flags;
 }
 
-extern "C" void cLNormal3DWrap_Slot_AdvanceUVScrollWrapped(cLNormal3DWrap_Slot *slot, float du, float dv)
-{
+void cLNormal3DWrap_Slot::AdvanceUVScrollWrapped(float du, float dv) {
     float u;
     float v;
 
-    if (slot->uvMtxValid == 0) {
-        PSMTXIdentity(slot->uvMtx);
-        slot->uvMtxValid = 1;
+    if (uvMtxValid == 0) {
+        PSMTXIdentity(uvMtx);
+        uvMtxValid = 1;
     }
-    u = slot->uvMtx[0][3] + du;
-    v = slot->uvMtx[1][3] + dv;
+    u = uvMtx[0][3] + du;
+    v = uvMtx[1][3] + dv;
     if (u > 0.0f) {
         while (u > 1.0f) {
             u -= 1.0f;
@@ -273,41 +274,35 @@ extern "C" void cLNormal3DWrap_Slot_AdvanceUVScrollWrapped(cLNormal3DWrap_Slot *
             v += 1.0f;
         }
     }
-    slot->uvMtx[0][3] = u;
-    slot->uvMtx[1][3] = v;
+    uvMtx[0][3] = u;
+    uvMtx[1][3] = v;
 }
 
-extern "C" void cLNormal3DWrap_Slot_SetRotationQuat(cLNormal3DWrap_Slot *slot, float r, float g, float b, float a)
-{
-    slot->color[0] = r;
-    slot->color[1] = g;
-    slot->color[2] = b;
-    slot->color[3] = a;
+void cLNormal3DWrap_Slot::SetColor(float r, float g, float b, float a) {
+    color[0] = r;
+    color[1] = g;
+    color[2] = b;
+    color[3] = a;
 }
 
-extern "C" void cLNormal3DWrap_Slot_SetMatrixSource(cLNormal3DWrap_Slot *slot, void *src)
-{
-    slot->matrixSource = (float (*)[4])src;
+void cLNormal3DWrap_Slot::SetMatrixSource(void *src) {
+    matrixSource = (float (*)[4])src;
 }
 
-extern "C" void cLNormal3DWrap_Slot_ClearMatrixSource(cLNormal3DWrap_Slot *slot)
-{
-    slot->matrixSource = 0;
+void cLNormal3DWrap_Slot::ClearMatrixSource() {
+    matrixSource = 0;
 }
 
-extern "C" void cLNormal3DWrap_Slot_SetAnimFrame(cLNormal3DWrap_Slot *slot, float frame)
-{
-    slot->animFrame = frame;
+void cLNormal3DWrap_Slot::SetAnimFrame(float frame) {
+    animFrame = frame;
 }
 
-extern "C" void cLNormal3DWrap_Slot_SetAnimSpeed(cLNormal3DWrap_Slot *slot, float speed)
-{
-    slot->animSpeed = speed;
+void cLNormal3DWrap_Slot::SetAnimSpeed(float speed) {
+    animSpeed = speed;
 }
 
-extern "C" void cLNormal3DWrap_Slot_ResolveJoint(cLNormal3DWrap_Slot *slot, const char *name)
-{
-    slot->joint = ResolveJointByName(slot->model->GetInstance(), name);
+void cLNormal3DWrap_Slot::ResolveJoint(const char *name) {
+    joint = model->GetInstance()->ResolveJointByName(name);
 }
 
 cLNormal3DWrap_Slot::cLNormal3DWrap_Slot()
@@ -425,5 +420,11 @@ extern "C" int cLNormal3DWrap_Mgr_GetPeakActiveCount(void)
  * expanded, where the image calls them (12-25; nothing else in the file
  * decides between auto and noauto). A ModelHandle.cpp of its own does not fit
  * either: its code lies between this file's functions and the map members.
+ * Also possible (12-27): the default settings, not deferred, with the functions
+ * in address order. ModelHandle's members then follow their callers and are
+ * called, the map's members are expanded, and every function has the target's
+ * code without a pragma. What is missing there: clNormal3DNodeManager's table
+ * and names come behind its base's, unless something that stores the table (a
+ * second constructor, dropped by the linker) stands before the destructor.
  * natural: no pragma. */
 #pragma auto_inline on

@@ -1,9 +1,13 @@
 /* clFlashViewer: sprite animation browser, original deferred translation unit. */
 #include "game/sprite/Sprite.h"
+#include "game/types/InputManager.h"
 #include "game/SpriteBrowser_private.h"
 #include "game/types/clJobRunner.h"
 #include "game/BootDispatcher.h"
 
+
+/* The number of sprite animations the viewer steps through. */
+enum FlashViewerLimit { FLASH_ANIMATION_COUNT = 0x1EC };
 
 struct clFlashViewer : clJobRunner {
     virtual int Update();
@@ -24,55 +28,66 @@ struct clFlashViewer : clJobRunner {
     }
 };
 
-extern "C" clFlashViewer *clFlashViewer_Create() {
-    return new clFlashViewer;
-}
+extern "C" clFlashViewer *clFlashViewer_Create() { return new clFlashViewer; }
 
-clFlashViewer::~clFlashViewer() {
-    Sprite_Destroy(sprite, 1);
-}
-
+clFlashViewer::~clFlashViewer() { delete sprite; }
 
 int clFlashViewer::Update() {
     float dt = 0.016666f;
     unsigned char changed = 0;
-    clInputInterface *in = InputMgr_GetPlayer(GetInputManager(), 0);
+    clInputInterface *in = GetInputManager()->GetPlayer(0);
     if (in->GetAccelerator() > 0.6f) {
         if (in->IsPressed(0x2000)) {
-            if ((animation += 10) >= 0x1EC) animation -= 0x1EC;
+            if ((animation += 10) >= FLASH_ANIMATION_COUNT) {
+                animation -= FLASH_ANIMATION_COUNT;
+            }
             changed = 1;
         }
         if (in->IsPressed(0x400)) {
-            if ((animation -= 10) < 0) animation += 0x1EC;
+            if ((animation -= 10) < 0) {
+                animation += FLASH_ANIMATION_COUNT;
+            }
             changed = 1;
         }
         if (repeat <= 0) {
             if (in->GetSteering() >= 0.5) {
-                if ((animation += 10) >= 0x1EC) animation -= 0x1EC;
+                if ((animation += 10) >= FLASH_ANIMATION_COUNT) {
+                    animation -= FLASH_ANIMATION_COUNT;
+                }
                 changed = 1;
                 repeat = 10;
-            } else if (in->GetSteering() <= (-0.5f)) {
-                if ((animation -= 10) < 0) animation += 0x1EC;
+            } else if (in->GetSteering() <= -0.5f) {
+                if ((animation -= 10) < 0) {
+                    animation += FLASH_ANIMATION_COUNT;
+                }
                 changed = 1;
                 repeat = 10;
             }
         }
     } else {
         if (in->IsPressed(0x2000)) {
-            if ((++animation) >= 0x1EC) animation = 0;
+            if ((++animation) >= FLASH_ANIMATION_COUNT) {
+                animation = 0;
+            }
             changed = 1;
         }
         if (in->IsPressed(0x400)) {
-            if ((--animation) < 0) animation = 0x1EB;
+            if ((--animation) < 0) {
+                animation = FLASH_ANIMATION_COUNT - 1;
+            }
             changed = 1;
         }
         if (repeat <= 0) {
             if (in->GetSteering() >= 0.5) {
-                if ((++animation) >= 0x1EC) animation -= 0x1EC;
+                if ((++animation) >= FLASH_ANIMATION_COUNT) {
+                    animation -= FLASH_ANIMATION_COUNT;
+                }
                 changed = 1;
                 repeat = 10;
-            } else if (in->GetSteering() <= (-0.5f)) {
-                if ((--animation) < 0) animation += 0x1EC;
+            } else if (in->GetSteering() <= -0.5f) {
+                if ((--animation) < 0) {
+                    animation += FLASH_ANIMATION_COUNT;
+                }
                 changed = 1;
                 repeat = 10;
             }
@@ -83,10 +98,15 @@ int clFlashViewer::Update() {
         sprite->SetFlag(1);
         dt = 0.0f;
     }
-    if (repeat > 0) repeat--;
+    if (repeat > 0) {
+        repeat--;
+    }
     if (in->IsPressed(0x800)) {
-        if (sprite->IsLooping()) sprite->SetFlag(0);
-        else sprite->SetFlag(1);
+        if (sprite->IsLooping()) {
+            sprite->SetFlag(0);
+        } else {
+            sprite->SetFlag(1);
+        }
     }
     SprSlot_ClearAll();
     sprite->AdvanceAnim(dt);
@@ -95,7 +115,7 @@ int clFlashViewer::Update() {
 
 void clFlashViewer::Draw() {
     const char *states[2] = {"OFF", "ON"};
-    if (InputMgr_GetPlayer(GetInputManager(), 0)->GetBrake() <= 0.6f) {
+    if (GetInputManager()->GetPlayer(0)->GetBrake() <= 0.6f) {
         OverlayText(2, 0, 0, "[FLASH TEST MODE]");
         OverlayText(2, 0, 1, " NAME-%03d : %s", animation, sprite->GetName());
         OverlayText(2, 0, 2, " FRAME    : %f (MAX %f)", sprite->GetTime(), sprite->GetLength());

@@ -1,21 +1,27 @@
 /*
- * Character-class selector flow task @ 0x80202180..0x80202BCC.
+ * clMnLabel @ 0x80202180..0x80202CC0: the menu's title label (one of the
+ * kMnLabelResIds sprites). clMnLabel_Select switches it, sliding the old
+ * title out and the new one in; the card menu (clMnCardT0) picks 0x10..0x12.
  */
 
 #define GAME_FLOWFADERF_DEFAULT_CTOR_OUT_OF_LINE
 #include "game/FlowCountdown.h"
 #include "game/GameIds.h"
+#include "game/clMnLabel.h"
 #include "game/types/clMnTaskInterface.h"
+#include "game/types/clMnTaskManager.h"
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
-/* --- owned .rodata 0x803C0300..0x803C038A (tools/own_data.py) --- */
-extern "C" const unsigned int kMnLabelResIds[22] = { 0x000008A9, 0x000008A9, 0x000008AA, 0x000008AB, 0x000008AC, 0x000008AD, 0x000008AE, 0x000008AF, 0x000008B0, 0x000008B1, 0x000008B2, 0x000008B3, 0x000008B4, 0x000008B5, 0x000008B6, 0x000008B7, 0x000008B8, 0x000008B9, 0x000008BA, 0x000008BB, 0x000008BC, 0x00001ADB };
+extern "C" const unsigned int kMnLabelResIds[22] = {
+    0x8A9, 0x8A9, 0x8AA, 0x8AB, 0x8AC, 0x8AD, 0x8AE, 0x8AF, 0x8B0, 0x8B1, 0x8B2,
+    0x8B3, 0x8B4, 0x8B5, 0x8B6, 0x8B7, 0x8B8, 0x8B9, 0x8BA, 0x8BB, 0x8BC, 0x1ADB
+};
 extern "C" {
-FlowSceneList *g_labelTasks;
+clMnTaskManager *g_labelTasks;
 int g_labelLayer;
 }
 
-/* Character-class selector (vtable __vt__9clMnLabel). */
+/* The title label task (vtable __vt__9clMnLabel). */
 struct clMnLabel : clMnTaskInterface {
     std::auto_ptr<FlowSceneList> list;
     int cur;
@@ -35,103 +41,91 @@ struct clMnLabel : clMnTaskInterface {
 
 /* Hold a counter at 1 or 0. Plain static: generated here, so 1.0 and 0.0
  * open the pool, then inlined into Update and the ctor. */
-static void HoldOne(clFloatCounter *c) {
-    Tween_Set(c, 1, 1.0f, 1.0f);
-}
+static void HoldOne(clFloatCounter *c) { c->Set(1.0f, 1.0f, 1); }
 
-static void HoldZero(clFloatCounter *c) {
-    Tween_Set(c, 1, 0.0f, 0.0f);
-}
+static void HoldZero(clFloatCounter *c) { c->Set(0.0f, 0.0f, 1); }
 
-static inline clMnLabel *CastMnLabel(clMnTaskInterface *task) {
-    return dynamic_cast<clMnLabel *>(task);
-}
+static inline clMnLabel *CastMnLabel(clMnTaskInterface *task) { return dynamic_cast<clMnLabel *>(task); }
 
 static inline void SetScaleXY(ResCtrl &c, float sx, float sy) {
     c.scaleX = sx;
     c.scaleY = sy;
 }
 
-void clMnLabel::Draw() {
-    this->list->Draw();
-}
+void clMnLabel::Draw() { list->Draw(); }
 
 void clMnLabel::Update() {
     ResCtrl ctrl;
-    int col = -1;
-    if (this->cur == 0) {
+    int col = -1; /* white; the first label is drawn yellow */
+    if (cur == 0) {
         col = -0x100;
     }
-    if (this->prev != this->cur) {
-        int res = kMnLabelResIds[this->prev];
-        float px = 284.0f + Tween_GetValue(this->slideOut.get());
-        float s = Tween_GetValue(this->scale.get());
-        ResCtrl_Clear(&ctrl);
+    if (prev != cur) {
+        int res = kMnLabelResIds[prev];
+        float px = 284.0f + slideOut->Value();
+        float s = scale->Value();
+        ctrl.Clear();
         ctrl.resId = res;
         ctrl.Show(px, 60.0f, 1.0f);
         SetScaleXY(ctrl, s, 1.0f);
-        if (this->prev == 0) {
+        if (prev == 0) {
             ctrl.SetColor(-0x100);
         } else {
             ctrl.SetColor(-1);
         }
-        SpriteHandle_DrawOnce(&ctrl, this->layer);
-        res = kMnLabelResIds[this->cur];
-        ResCtrl_Clear(&ctrl);
+        ctrl.DrawOnce(layer);
+        res = kMnLabelResIds[cur];
+        ctrl.Clear();
         ctrl.resId = res;
-        ctrl.Show(284.0f + Tween_GetValue(this->slideIn.get()), 60.0f, 1.0f);
+        ctrl.Show(284.0f + slideIn->Value(), 60.0f, 1.0f);
         ctrl.SetColor(col);
-        SpriteHandle_DrawOnce(&ctrl, this->layer);
+        ctrl.DrawOnce(layer);
     } else {
-        int res = kMnLabelResIds[this->cur];
-        ResCtrl_Clear(&ctrl);
+        int res = kMnLabelResIds[cur];
+        ctrl.Clear();
         ctrl.resId = res;
         ctrl.Show(284.0f, 60.0f, 1.0f);
         ctrl.SetColor(col);
-        SpriteHandle_DrawOnce(&ctrl, this->layer);
+        ctrl.DrawOnce(layer);
     }
-    this->slideOut->Step();
-    this->slideIn->Step();
-    this->scale->Step();
-    if (this->slideOut->Done()) {
-        float v = Tween_GetValue(this->slideOut.get());
+    slideOut->Step();
+    slideIn->Step();
+    scale->Step();
+    if (slideOut->Done()) {
+        float v = slideOut->Value();
         if (50.0f == v) {
-            Tween_Set(this->slideOut.get(), 6, 50.0f, (-117.0f));
-            Tween_Set(this->scale.get(), 6, 0.94f, 1.0f);
-        } else if ((-117.0f) == v) {
-            Tween_Set(this->slideOut.get(), 4, (-117.0f), (-309.0f));
-            HoldOne(this->scale.get());
-        } else if ((-309.0f) == v) {
-            Tween_Set(this->slideOut.get(), 3, (-309.0f), (-640.0f));
-        } else if ((-640.0f) == v) {
-            Tween_Set(this->slideOut.get(), 0xA, (-640.0f), (-641.0f));
-        } else if ((-641.0f) == v) {
-            HoldZero(this->slideOut.get());
+            slideOut->Set(50.0f, -117.0f, 6);
+            scale->Set(0.94f, 1.0f, 6);
+        } else if (-117.0f == v) {
+            slideOut->Set(-117.0f, -309.0f, 4);
+            HoldOne(scale.get());
+        } else if (-309.0f == v) {
+            slideOut->Set(-309.0f, -640.0f, 3);
+        } else if (-640.0f == v) {
+            slideOut->Set(-640.0f, -641.0f, 10);
+        } else if (-641.0f == v) {
+            HoldZero(slideOut.get());
         }
     }
-    if (this->slideIn->Done()) {
-        float v = Tween_GetValue(this->slideIn.get());
+    if (slideIn->Done()) {
+        float v = slideIn->Value();
         if (640.0f == v) {
-            Tween_Set(this->slideIn.get(), 0xF, 640.0f, (-20.0f));
-        } else if ((-20.0f) == v) {
-            Tween_Set(this->slideIn.get(), 5, (-2.0f), 0.1f);
+            slideIn->Set(640.0f, -20.0f, 15);
+        } else if (-20.0f == v) {
+            slideIn->Set(-2.0f, 0.1f, 5);
         } else if (0.1f == v) {
-            HoldZero(this->slideIn.get());
-            this->prev = this->cur;
+            HoldZero(slideIn.get());
+            prev = cur;
         }
     }
-    this->list->Update();
+    list->Update();
 }
 
 /* Dim the background over a second; plain static, generated before the
  * ctor that inlines it. */
-static void DimBackground(clFloatCounter *c) {
-    Tween_Set(c, 0x3C, 1.0f, 0.6f);
-}
+static void DimBackground(clFloatCounter *c) { c->Set(1.0f, 0.6f, 60); }
 
-void clMnLabel::Finish() {
-    delete this;
-}
+void clMnLabel::Finish() { delete this; }
 
 clMnLabel::~clMnLabel() {
     if (g_ccClass != CCCLASS_50) {
@@ -143,14 +137,14 @@ clMnLabel::~clMnLabel() {
 
 clMnLabel::clMnLabel(int cur_, int layer_, int id)
     : clMnTaskInterface(id), list(new clMnTaskManager), cur(cur_), prev(cur_), layer(layer_),
-      fade(new clFloatCounter(0.0f)), slideOut(new clFloatCounter(0.0f)),
-      slideIn(new clFloatCounter(0.0f)), scale(new clFloatCounter(0.0f)) {
+      fade(new clFloatCounter(0.0f)), slideOut(new clFloatCounter(0.0f)), slideIn(new clFloatCounter(0.0f)),
+      scale(new clFloatCounter(0.0f)) {
     if (g_ccClass != CCCLASS_50) {
         PreloadResource(0x8C5);
     }
     bg = new clFloatCounter[2];
-    Tween_Set(bg, 0x1E0, 320.0f, (-320.0f));
-    Tween_Set(bg + 1, 0x1E0, 960.0f, 320.0f);
+    bg->Set(320.0f, -320.0f, 480);
+    (bg + 1)->Set(960.0f, 320.0f, 480);
     DimBackground(fade.get());
     HoldZero(slideOut.get());
     HoldZero(slideIn.get());
@@ -184,9 +178,9 @@ extern "C" int clMnLabel_Select(int sel) {
         c->prev = old;
         c->cur = next;
         if (c->prev != c->cur) {
-            Tween_Set(c->slideOut.get(), 7, 0.0f, 50.0f);
-            Tween_Set(c->slideIn.get(), 0xA, 640.0f, 640.0f);
-            Tween_Set(c->scale.get(), 7, 1.0f, 0.94f);
+            c->slideOut->Set(0.0f, 50.0f, 7);
+            c->slideIn->Set(640.0f, 640.0f, 10);
+            c->scale->Set(1.0f, 0.94f, 7);
         }
         return 1;
     }
@@ -200,4 +194,25 @@ extern "C" int clMnLabel_Add(int cur) {
     int layer = g_labelLayer;
     g_labelTasks->Add(new clMnLabel(cur, layer, 0), 2);
     return 1;
+}
+
+extern "C" void clMnLabelManager_Free(void) {
+    if (g_labelTasks) {
+        delete g_labelTasks;
+        g_labelTasks = 0;
+    }
+    g_labelLayer = 0;
+    ReleaseResource(0x867);
+    ReleaseResource(0x868);
+    ReleaseResource(0x8A9);
+}
+
+extern "C" void clMnLabelManager_Load(int layer) {
+    if (g_labelTasks == 0) {
+        g_labelTasks = new clMnTaskManager;
+    }
+    g_labelLayer = layer;
+    PreloadResource(0x867);
+    PreloadResource(0x868);
+    PreloadResource(0x8A9);
 }

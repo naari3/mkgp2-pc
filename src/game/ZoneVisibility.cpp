@@ -1,5 +1,17 @@
-/* ---- ZoneVisibilityUpdate.cpp ---- */
+/*
+ * ZoneVisibility (0x80173FA4..0x80174698: Update, the destructors of
+ * ZoneVisibility and Zone, the constructor at 0x801742FC, Zone::Append):
+ * shows or hides course joints depending on which floor zone the camera is
+ * in. The constructor picks a joint-name list and a zone list for the
+ * current cup and round (the Mario and DK cups have none), resolves the
+ * joints, and builds a linked list of zones; each frame the first zone
+ * containing the camera decides which joints are visible (Update). Real C++
+ * for the inlined zone deletes; mangled names are bridged in
+ * tools/extab_user_renames.json.
+ */
 #include "game/mapobject/mapobject.h"
+#include "game/clNormal3D.h"
+#include "game/types/clCamera.h"
 #include "game/Scene3D.h"
 #include "game/GameIds.h"
 
@@ -10,13 +22,13 @@ extern "C" {
 #include "sysdolphin/baselib/jobj.h"
 
 void ZoneVisibility::Update() {
-    Vec3f pos;
+    Vec pos;
     unsigned int mask;
     Zone *zone;
     if (!this->zones) return;
     clCamera *scene = GetCourseScene3D();
     if (!scene) return;
-    CObj_GetEyePosition(scene, &pos);
+    scene->GetEyePosition(&pos);
     this->cur = -1;
     for (zone = this->zones; zone; zone = zone->next) {
         unsigned char contains;
@@ -38,22 +50,10 @@ void ZoneVisibility::Update() {
 }
 }
 
-/* ---- ZoneVisibility.cpp ---- */
-/*
- * 0x80174090..0x80174698: the zone visibility table that shows or hides
- * course joints depending on which floor zone the camera is in. The
- * constructor picks a joint-name list and a
- * zone list for the current cup and round, resolves the joints, and builds a
- * linked list of zones; each frame the first zone containing the camera
- * decides which joints are visible (Update, at the top of the file).
- * Real C++ for the inlined zone deletes; mangled names are bridged in
- * tools/extab_user_renames.json.
- */
-
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 
 struct ZoneDesc {
-    Vec3f corners[4];
+    Vec corners[4];
     float height[3];
     unsigned int mask;
 };
@@ -76,7 +76,6 @@ static const char *sCityNames[16] = {
     "WC_dcity_wc_neon_rc_joint",
     0,
 };
-
 
 static const ZoneDesc sCityZones[11] = {
     {{{-140.0f, 0.0f, -1190.0f}, {140.0f, 0.0f, -1190.0f}, {140.0f, 0.0f, 10.0f}, {-140.0f, 0.0f, 10.0f}}, {0.0f, 0.0f, 0.0f}, 0x2A7},
@@ -156,7 +155,6 @@ static const char *sPacReverseNames[10] = {
     0,
 };
 
-
 static const ZoneDesc sPacZones[3] = {
     {{{5860.0f, 0.0f, -14175.0f}, {12040.0f, 0.0f, -14175.0f}, {12040.0f, 0.0f, 4254.0f}, {5860.0f, 0.0f, 4254.0f}}, {0.0f, 0.0f, 0.0f}, 0x60},
     {{{-5177.0f, 0.0f, -7943.0f}, {1004.0f, 0.0f, -7943.0f}, {1004.0f, 0.0f, 888.0f}, {-5177.0f, 0.0f, 888.0f}}, {0.0f, 0.0f, 0.0f}, 0x9F},
@@ -181,7 +179,6 @@ static const char *sCastleNames[12] = {
     "KP_castle_kp_obj11_joint",
     0,
 };
-
 
 static const ZoneDesc sCastleZones[11] = {
     {{{-1440.0f, 0.0f, 65.0f}, {-801.0f, 0.0f, 65.0f}, {-801.0f, 0.0f, 2300.0f}, {-1440.0f, 0.0f, 2300.0f}}, {0.0f, 0.0f, 0.0f}, 0x607},
@@ -266,7 +263,6 @@ static const char *sRoadLongReverseNames[11] = {
     0,
 };
 
-
 static const ZoneDesc sRoadZones[5] = {
     {{{3008.0f, 0.0f, -3537.0f}, {5323.0f, 0.0f, -3537.0f}, {5323.0f, 0.0f, 2694.0f}, {3008.0f, 0.0f, 2694.0f}}, {0.0f, 0.0f, 0.0f}, 0x50F},
     {{{-7603.0f, 0.0f, -2549.0f}, {-2567.0f, 0.0f, -2549.0f}, {-2567.0f, 0.0f, -226.0f}, {-7603.0f, 0.0f, -226.0f}}, {0.0f, 0.0f, 0.0f}, 0x2F0},
@@ -308,11 +304,6 @@ static const ZoneDesc sRoadLongReverseZones[11] = {
     {{{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}}, {0.0f, 0.0f, 0.0f}, 0x0},
 };
 
-#include "game/types/ZoneVolume.h"
-
-
-#include "game/types/ZoneVisibility.h"
-
 inline Zone::Zone(const ZoneDesc *desc, int id) {
     next = 0;
     vol = 0;
@@ -333,7 +324,7 @@ inline Zone::~Zone() {
     }
 }
 
-inline unsigned char Zone::Contains(Vec3f *pos) {
+inline unsigned char Zone::Contains(Vec *pos) {
     if (vol) {
         return vol->Contains(pos);
     }
@@ -347,11 +338,6 @@ inline void Zone::Append(Zone *zone) {
         next = zone;
     }
 }
-
-
-extern "C" {
-}
-
 
 ZoneVisibility::~ZoneVisibility() {
     if (zones) {
@@ -468,7 +454,7 @@ ZoneVisibility::ZoneVisibility(clNormal3D *root) {
     }
     joints = new HSD_JObj *[count];
     for (j = 0; j < count; j++) {
-        joints[j] = ResolveJointByName(root, names[j]);
+        joints[j] = root->ResolveJointByName(names[j]);
     }
     for (i = 0, desc = descs;; desc++, i++) {
         Zone *zone;

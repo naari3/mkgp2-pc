@@ -5,7 +5,7 @@
 
 struct CarObject; struct ChallengeGoalCamera; struct CourseEnvironment; struct HSD_LObj; struct HudManager; struct LakituStart; struct BananaField; struct RCDirLine; struct RCQuadEdges; struct clCamera; struct clShadow;
 
-/* The WC reverse-run challenge (src/game/ReverseChallenge.cpp). */
+/* The WC reverse-run challenge (src/game/clCGameWC.cpp). */
 struct clCGameWC : clCGame {
     virtual int Update();
     virtual void Draw();
@@ -21,7 +21,7 @@ struct clCGameWC : clCGame {
     RCDirLine *dirLine;
     RCQuadEdges *edges;
     BananaField *banana;
-    Vec3 prevPos;          /* the kart's position last frame: the banana check sweeps from it */
+    Vec prevPos;          /* the kart's position last frame: the banana check sweeps from it */
     unsigned char started; /* set by the first Update; Draw waits for it */
     unsigned char finished;/* past the goal or out of time */
     unsigned char cleared; /* reached the goal in time */

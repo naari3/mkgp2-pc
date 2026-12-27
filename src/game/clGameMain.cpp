@@ -1,4 +1,5 @@
 #include "game/clGameMain.h"
+#include "game/RaceClock.h"
 #include "game/objtable/ZoneTable.h"
 #include "game/types/clCarObject.h"
 /* clGameMain: the race game mode job (clJobRunner) and the race scene globals
@@ -7,9 +8,9 @@
  * GameMode_DispatchSceneInit.c, CarObjects_FindByEventType.c,
  * RaceScene_PlayerSlots.c, CourseData_GetDefaultPathKey_Safe.c and
  * CourseData.c, in address order (normal mode). It owns the built-in light
- * GetCourseDataPtr() returns, the clGameMain vtable and the per-player slot
+ * GetCourseLightDesc() returns, the clGameMain vtable and the per-player slot
  * tables. kRaceParamsTable comes right after the vtable in .data, so it is
- * not this unit's (RaceScene_RenderPass.cpp, the next unit, defines it). */
+ * not this unit's (clGameSingle.cpp, the next unit, defines it). */
 #include "game/sprite/Sprite.h"
 #include "game/GameIds.h"
 #include "game/types/size_t.h"
@@ -32,16 +33,12 @@ struct Scene {
 class clRankLog;
 
 extern "C" {
-#include "game/CardRegister_Session_Tick.h"
-struct clObjCollChecker *g_objCollChecker;
+#include "game/Sci2CardRW.h"
 #include "game/Backup.h"
 #include "sysdolphin/baselib/fobj.h"
-extern int g_tamagoPickCursor;
-extern int g_vsSharedSeed;
 #include "game/types/RoundResult.h"
 #include "game/ChallengeDemo_Create.h"
 #include "game/RankLog.h"
-#include "game/Sci2CardRW.h"
 #include "game/clDrawManager.h"
 #include "game/PlayStats.h"
 #include "game/PathCursor.h"
@@ -50,7 +47,22 @@ extern int g_vsSharedSeed;
 
 #include "game/types/clDrawManager.h"
 
-/* The built-in light GetCourseDataPtr() returns and HSD_LObjLoadDesc() reads:
+HudManager *g_raceHud;
+float g_raceTimeRemaining;
+float g_lapBonusTimeDelta;
+float g_bestLapTime;
+float g_currentLapTime;
+float g_totalRaceTime;
+int g_finalRacePosition;
+int g_currentLap;
+int g_totalLaps;
+int g_tamagoPickCursor;
+int g_vsSharedSeed;
+unsigned char g_finalLapBannerShown;
+unsigned char g_lapChangePending;
+struct clObjCollChecker *g_objCollChecker;
+
+/* The built-in light GetCourseLightDesc() returns and HSD_LObjLoadDesc() reads:
  * an HSD_WObjDesc for its position and an HSD_LightDesc (layouts as in
  * libs/melee/src/sysdolphin/baselib/wobj.h and lobj.h). flags 0x000D with
  * attnflags 0; the union member is the pointer to the shininess float. */
@@ -58,7 +70,7 @@ float g_courseLightShininess = 16.0f;
 BuiltinWObjDesc g_courseLightWObj = {
     0, { 0.0f, 10000.0f, 0.0f }, 0
 };
-BuiltinLightDesc g_courseDataInstance = {
+BuiltinLightDesc g_courseLightDesc = {
     0,
     0,
     0x000D,
@@ -107,7 +119,7 @@ public:
     virtual ~clGameMain();
 };
 
-/* Same singleton accessor as TitleNameHud and ContinueScene. */
+/* Same singleton accessor as TitleNameHud and RsContinue00. */
 
 void clGameMain::Draw() {
     if (scene != 0) {
@@ -126,7 +138,7 @@ int clGameMain::Update() {
     ret = scene->Update();
     log = RankLog_Get();
     if (log != 0) {
-        RankLog_UpdatePerFrame(log);
+        log->UpdatePerFrame();
     }
     return ret;
 }
@@ -169,7 +181,7 @@ extern "C" void *GameMode_DispatchSceneInit(void) {
     rec = RankLog_Get();
     if (rec != 0) {
         rec->initStartRace();
-        PlayerData_RefreshDerivedStats(rec);
+        rec->RefreshDerivedStats();
     }
     return new clGameMain;
 }
@@ -182,7 +194,7 @@ struct ItemSelect *g_itemSelects[4];
 int g_carPathIds[4];
 }
 
-extern "C" KartDriver *CarObjects_FindByEventType(int type, int *outIndex) {
+extern "C" KartDriver *CarObjects_FindBySlot(int type, int *outIndex) {
     int i;
 
     for (i = 0; i < 4; i++) {
@@ -228,6 +240,6 @@ extern "C" void *CourseData_GetDefaultPathKey_Safe(void) {
     return CourseData_GetDefaultPathKey(ptr);
 }
 
-extern "C" BuiltinLightDesc *GetCourseDataPtr(void) {
-    return &g_courseDataInstance;
+extern "C" BuiltinLightDesc *GetCourseLightDesc(void) {
+    return &g_courseLightDesc;
 }

@@ -2,9 +2,10 @@
  * functions in reverse source order (target: draw, update, destructor,
  * constructor). */
 #include "game/miyazakishare/DListUtil.h"
+#include "game/types/clCamera.h"
 #include "game/MtxTranslationInline.h"
 #include "game/Scene3D.h"
-#include "game/EffectFA_private.h"
+#include "game/MapEffectFAPrivate.h"
 
 /* The model and joint the effects share, and how many effects use them. */
 extern "C" {
@@ -79,16 +80,16 @@ const MapEffectDef g_magicEffectDefs[6] = {
 static inline void InitModels() {
     for (int i = 0; i < 3; i++) {
         g_mapEffectFAModels[i] = new clNormal3D(g_magicEffectFiles[i], 0);
-        HSD_JObjSetFlagsAll(Archive_GetRootJObj(g_mapEffectFAModels[i]), JOBJ_BILLBOARD);
-        JObjTree_SetMObjBuffers(Archive_GetRootJObj(g_mapEffectFAModels[i]), g_mobjBufferMode1);
+        HSD_JObjSetFlagsAll(g_mapEffectFAModels[i]->GetRootJObj(), JOBJ_BILLBOARD);
+        JObjTree_SetMObjBuffers(g_mapEffectFAModels[i]->GetRootJObj(), g_mobjBufferMode1);
     }
 }
 
 MapEffectFA::MapEffectFA() {
     if (g_mapEffectFARefCount == 0) {
         g_mapEffectFASharedModel = new clNormal3D("KPC_kameck.dat", 1);
-        clNormal3D_SetAnimLoop(g_mapEffectFASharedModel, 0.0f, 0, 1.0f, 0.0f, 0.0f);
-        g_mapEffectFASharedJoint = ResolveJointByName(g_mapEffectFASharedModel, "KPC_chara_stick_null_joint");
+        g_mapEffectFASharedModel->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+        g_mapEffectFASharedJoint = g_mapEffectFASharedModel->ResolveJointByName("KPC_chara_stick_null_joint");
         MObjDefaultClass_Override();
         InitModels();
         MObjDefaultClass_Restore();
@@ -106,7 +107,7 @@ MapEffectFA::MapEffectFA() {
     int i;
     const MapEffectDef *defs = g_magicEffectDefs;
     for (i = 0; i < 6; i++) {
-        parts[i].joint = ResolveJointByName(g_mapEffectFAModels[defs[i].model], defs[i].joint);
+        parts[i].joint = g_mapEffectFAModels[defs[i].model]->ResolveJointByName(defs[i].joint);
         parts[i].frame = -1;
         parts[i].time = 0.0f;
         parts[i].x = 0.0f;
@@ -196,11 +197,11 @@ void MapEffectFA::Update() {
         break;
     }
     clCamera *scene = GetCourseScene3D();
-    Vec3f delta = {0.0f, 0.0f, 0.0f};
+    Vec delta = {0.0f, 0.0f, 0.0f};
     if (scene) {
-        Vec3f camera;
-        CObj_GetEyePosition(scene, &camera);
-        Vec3_Subtract(&camera, &this->position, &delta);
+        Vec camera;
+        scene->GetEyePosition(&camera);
+        PSVECSubtract(&camera, &this->position, &delta);
         this->yaw = atan2(delta.x, delta.z);
     }
     if (this->state == STATE_CAST && this->phase > 30.0f && !this->soundPlayed) {
@@ -253,24 +254,17 @@ extern "C" {
 }
 #include "game/JObjInline.h"
 
-static inline void SetupMatrix(HSD_JObj *j) {
-    if (!j) return;
-    if (HSD_JObjMtxIsDirty(j)) HSD_JObjSetupMatrixSub(j);
-}
-static inline void Dirty(HSD_JObj *j) {
-    if (j && !HSD_JObjMtxIsDirty(j)) HSD_JObjSetMtxDirtySub(j);
-}
 void MapEffectFA::Draw() {
     if (this->state == STATE_IDLE) return;
-    Object_SetJObjPositionVec(g_mapEffectFASharedModel, &this->position);
-    Object_SetJObjRotationY(g_mapEffectFASharedModel, this->yaw);
-    Object_SetJObjScaleXYZ(g_mapEffectFASharedModel, this->radius, this->radius, this->radius);
-    Object_SetColorAlphaOnly(g_mapEffectFASharedModel, this->alpha, 0);
+    g_mapEffectFASharedModel->SetJObjPositionVec(&this->position);
+    g_mapEffectFASharedModel->SetJObjRotationY(this->yaw);
+    g_mapEffectFASharedModel->SetJObjScaleXYZ(this->radius, this->radius, this->radius);
+    g_mapEffectFASharedModel->SetColorAlphaOnly(this->alpha, 0);
     g_mapEffectFASharedModel->SetAnimFrame(this->phase);
-    clNormal3D_Exec(g_mapEffectFASharedModel);
-    Object_RenderJObjTree(g_mapEffectFASharedModel, 7);
+    g_mapEffectFASharedModel->Exec();
+    g_mapEffectFASharedModel->RenderJObjTree(7);
     float (*matrix)[4] = HSD_JObjGetMtxPtr(g_mapEffectFASharedJoint);
-    Vec3f position;
+    Vec position;
     Mtx_GetTranslation(&position, matrix);
     for (int i = 0; i < 6; i++) {
         MapEffectPart *p = &this->parts[i];

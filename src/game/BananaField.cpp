@@ -17,24 +17,24 @@ void BananaField::Render() {
     if (this->model == 0 || this->items == 0 || this->count == 0) {
         return;
     }
-    Object_SetJObjRotationX(this->model, 0.0f);
-    Object_SetJObjRotationZ(this->model, 0.0f);
-    Object_SetColorAlphaOnly(this->model, 1.0f, 0);
+    this->model->SetJObjRotationX(0.0f);
+    this->model->SetJObjRotationZ(0.0f);
+    this->model->SetColorAlphaOnly(1.0f, 0);
     b = this->items;
-    yofs = (-5.0f);
+    yofs = -5.0f;
     for (; b < this->items + this->count; b++) {
         if (b->state == BANANA_IDLE) {
-            Object_SetJObjPositionXYZ(this->model, b->pos.x, yofs + b->pos.y, b->pos.z);
-            Object_RenderJObjTree(this->model, 7);
+            this->model->SetJObjPositionXYZ(b->pos.x, yofs + b->pos.y, b->pos.z);
+            this->model->RenderJObjTree(7);
         }
     }
     for (b = this->items; b < this->items + this->count; b++) {
         if (b->state == BANANA_HIT) {
-            Object_SetJObjPositionXYZ(this->model, b->pos.x, 10.0f * LUT_Sin12Bit(4.5f * b->timer) + b->pos.y, b->pos.z);
-            Object_SetJObjRotationX(this->model, 0.017453292f * (5.0f * b->timer) * LookupCos(b->angle));
-            Object_SetJObjRotationZ(this->model, 0.017453292f * (5.0f * b->timer) * LookupSin(b->angle));
-            Object_SetColorAlphaOnly(this->model, 1.0f - 0.05f * b->timer, 0);
-            Object_RenderJObjTree(this->model, 7);
+            this->model->SetJObjPositionXYZ(b->pos.x, 10.0f * LUT_Sin12Bit(4.5f * b->timer) + b->pos.y, b->pos.z);
+            this->model->SetJObjRotationX(0.017453292f * (5.0f * b->timer) * LookupCos(b->angle));
+            this->model->SetJObjRotationZ(0.017453292f * (5.0f * b->timer) * LookupSin(b->angle));
+            this->model->SetColorAlphaOnly(1.0f - 0.05f * b->timer, 0);
+            this->model->RenderJObjTree(7);
         }
     }
 }
@@ -43,7 +43,6 @@ void BananaField::Render() {
  * and starts its hit animation. */
 
 #include "game/types/Vec.h"
-#include "game/types/Vec3.h"
 
 #include "game/clGame.h"
 extern bool BananaField_TestHitBox(int chara, float (*mtx)[4], Vec *pos, float radius);
@@ -52,7 +51,7 @@ extern bool BananaField_TestHitBox(int chara, float (*mtx)[4], Vec *pos, float r
  * include path), and no shared game header declares these. */
 extern double atan2(double, double);
 
-void BananaField::CheckCollision(float (*kart)[4], Vec3 *delta) {
+void BananaField::CheckCollision(float (*kart)[4], Vec *delta) {
     Banana *b;
     Vec pos;
 
@@ -184,11 +183,11 @@ BananaField::BananaField(int course) {
     count = 0;
     hit = 0;
     model = new clNormal3D("it_a_01_banana.dat", 1);
-    Object_SetJObjScaleXYZ(model, 2.5f, 2.5f, 2.5f);
-    Object_SetJObjRotationY(model, 3.141592f);
-    clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    model->SetJObjScaleXYZ(2.5f, 2.5f, 2.5f);
+    model->SetJObjRotationY(3.141592f);
+    model->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     model->SetAnimFrame(153.0f);
-    clNormal3D_Exec(model);
+    model->Exec();
     spawn = g_bananaSpawnTables[course];
     count = 0;
     while (1) {
@@ -217,9 +216,7 @@ extern "C" {
 /* BananaField_TestHitBox (0x80196F60): oriented-box test of a point against the kart
  * matrix, using the per-character half extents in g_bananaKartHalfExtents. */
 
-extern float Vec3_Dot(const Vec *a, const Vec *b);
-extern float Vec3_Magnitude(const Vec *v);
-extern void PSVECScale(const Vec *src, Vec *dst, float s);
+#include "game/types/mtx_fns.h"
 
 bool BananaField_TestHitBox(int chara, float (*mtx)[4], Vec *pos, float radius) {
     const Vec *ext = &g_bananaKartHalfExtents[chara];
@@ -235,17 +232,17 @@ bool BananaField_TestHitBox(int chara, float (*mtx)[4], Vec *pos, float radius) 
     axis.x = mtx[0][1];
     axis.y = mtx[1][1];
     axis.z = mtx[2][1];
-    if (Vec3_Dot(&rel, &axis) < -radius) {
+    if (PSVECDotProduct(&rel, &axis) < -radius) {
         return 0;
     }
     axis.x = mtx[0][0];
     axis.y = mtx[1][0];
     axis.z = mtx[2][0];
-    mag = Vec3_Magnitude(&axis);
+    mag = PSVECMag(&axis);
     if (0.0f != mag) {
         PSVECScale(&axis, &axis, 1.0f / mag);
     }
-    d = Vec3_Dot(&rel, &axis);
+    d = PSVECDotProduct(&rel, &axis);
     lim = ext->z * mag + radius;
     if (d > lim) {
         return 0;
@@ -256,11 +253,11 @@ bool BananaField_TestHitBox(int chara, float (*mtx)[4], Vec *pos, float radius) 
     axis.x = mtx[0][2];
     axis.y = mtx[1][2];
     axis.z = mtx[2][2];
-    mag = Vec3_Magnitude(&axis);
+    mag = PSVECMag(&axis);
     if (0.0f != mag) {
         PSVECScale(&axis, &axis, 1.0f / mag);
     }
-    d = Vec3_Dot(&rel, &axis);
+    d = PSVECDotProduct(&rel, &axis);
     if (d > ext->x * mag + radius) {
         return 0;
     }

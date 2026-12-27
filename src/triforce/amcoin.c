@@ -1,3 +1,5 @@
+/* Triforce coin and credit accounting: coin chutes, credits per play, service
+ * credits, the operator settings and the coin event queue. */
 #include <triforce/amcoin_private.h>
 #include "triforce/amcoin.h"
 #include <stdio.h>
@@ -642,15 +644,9 @@ s32 AmCoin_Init(CoinConfig* cfg, CoinSlot* slots, CoinStats* stats) {
         c = &Coin.chute[i];
         Coin.chuteMode[i] = AMCOIN_CHUTE_PER_INPUT;
         if (i == 0) {
-            c->count[0] = 0;
-            c->count[1] = 0;
-            c->count[2] = 0;
-            c->count[3] = 0;
+            for (n = 0; n < 4; n++) c->count[n] = 0;
         } else {
-            c->count[0] = 0x8000;
-            c->count[1] = 0x8000;
-            c->count[2] = 0x8000;
-            c->count[3] = 0x8000;
+            for (n = 0; n < 4; n++) c->count[n] = 0x8000;
         }
         c->timer = 13;
     }

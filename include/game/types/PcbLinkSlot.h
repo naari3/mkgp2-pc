@@ -49,7 +49,7 @@ typedef struct TCPConn {
 } TCPConn;
 
 /* The four bytes every cabinet sends first (PCBComm_BuildBroadcastSlot
- * fills them; PCBCheck.c names the same bits). */
+ * fills them). */
 typedef struct PcbHeadByte {
     BITFIELDS5(unsigned char active:1, unsigned char role:3, unsigned char commHost:1 /* g_isCommHost */, unsigned char flag2:1, unsigned char low:2)
 } PcbHeadByte;
@@ -58,17 +58,18 @@ typedef struct PcbStateByte {
                unsigned char active:1, unsigned char entryPressed:1 /* g_pcbEntryPressed */, unsigned char creditChanged:1 /* g_pcbCreditChanged */, unsigned char flag0:1)
 } PcbStateByte;
 typedef struct PcbStatusByte {
-    BITFIELDS8(unsigned char cardUse:1, unsigned char camera:1 /* g_playerData.camera != 0 */, unsigned char confirmed:1 /* g_confirmFlag and the VBlank flag */, unsigned char cardRw:1,
+    BITFIELDS8(unsigned char cardUse:1, unsigned char camera:1 /* g_playerData.camera != 0 */, unsigned char confirmed:1 /* g_confirmFlag and the camera available and on */, unsigned char cardRw:1,
                unsigned char unused3:1, unsigned char flag2:1, unsigned char pcbHost:1 /* g_isPcbHost */, unsigned char vsBonus:1)
 } PcbStatusByte;
 /* word: the scene sits in bits 22..15 (PCB_HDR_SCENE in pcb_link.h). */
 typedef union PcbLinkHeader {
     unsigned int word;
+    struct { BITFIELDS3(unsigned int upper:9, unsigned int scene:8, unsigned int lower:15) } fields;
     struct { PcbHeadByte head; unsigned char second; PcbStateByte state; PcbStatusByte status; } bytes;
 } PcbLinkHeader;
 
 /* The 0x28 bytes after the header word, as PCBComm_BuildBroadcastSlot fills
- * them (PCBCheck.c's BroadcastSlot). Offsets are from the slot.
+ * them. Offsets are from the slot.
  * classes.half.wins crosses a byte: read it with PCB_SLOT_WINS. */
 typedef struct PcbLinkInfo {
     /* 0x04 */ struct { BITFIELDS2(unsigned char character:4 /* g_characterId */, unsigned char screen:4 /* display buffer index */) } display;
@@ -111,10 +112,12 @@ typedef union PcbLinkFlags {
  * SyncSlot_GetRecv). choice.half.track crosses a byte: PCB_CHOICE_TRACK. */
 typedef struct PcbSyncSnapshot {
     /* 0x00 */ union {
+        unsigned short value;
         struct { BITFIELDS3(unsigned short upper:5, unsigned short track:7, unsigned short lower:4) } half;
-        struct { unsigned char byte0; BITFIELDS4(unsigned char upper:4, unsigned char option:1, unsigned char mode:2, unsigned char lower:1) } bytes;
+        struct { BITFIELDS2(unsigned char phase:5 /* of a race; menus: 1 */, unsigned char trackHigh:3) BITFIELDS4(unsigned char upper:4, unsigned char option:1, unsigned char mode:2, unsigned char lower:1) } bytes;
     } choice;
-    /* 0x02 */ unsigned char pad_02[2];
+    /* 0x02 */ struct { BITFIELDS2(unsigned char ready:1 /* race start */, unsigned char rest:7) } start;
+    /* 0x03 */ unsigned char pad_03;
     /* 0x04 */ int commonItem;
     /* 0x08 */ unsigned char scene;
     /* 0x09 */ unsigned char position[4];
@@ -144,7 +147,7 @@ typedef struct PcbLinkSlot {
 #ifdef __cplusplus
 extern "C" {
 #endif
-extern PcbLinkSlot g_pcbLinkSlots[4]; /* one per cabinet, PCBCheck.c */
+extern PcbLinkSlot g_pcbLinkSlots[4]; /* one per cabinet, PCBCheck.cpp */
 PcbLinkSlot *PcbSlot_GetByIndex(int index);
 PcbSyncSnapshot *SyncSlot_GetRecv(void);
 #ifdef __cplusplus

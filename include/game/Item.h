@@ -32,10 +32,10 @@ void *FindNearestDriverWithinConeAndRadius(Vec pos, void *kart, int flag, float 
 #else
 void *FindNearestDriverWithinConeAndRadius(const Vec *pos, void *kart, int flag, float yaw, float cone, float radius);
 #endif
-void GabyouItem_BuildLocalTransformFromHandJoint(float height, float yaw, float scale, struct ItemObject *self, int flag);
+void Item_BuildLocalTransformFromHandJoint(float height, float yaw, float scale, struct ItemObject *self, int flag);
 int ItemCollision_Check(struct ItemObject *self);
 void ItemHit_Dispatch(struct ItemObject *self, signed char kind, Vec *pos, struct KartDriver *kart);
-struct ItemObject *ItemObject_AllocGabyou(void);
+struct ItemObject *ItemObject_AllocItemSetEffect(void);
 void ItemObject_DecrementCategoryBudget(struct ItemObject *self);
 void Item_AccelClampVelocity(struct ItemObject *self, float accel, float maxv);
 int Item_AdvanceFallingDrop(struct ItemObject *self, float clearance, int *landed, float *outGroundY);
@@ -52,10 +52,10 @@ int Item_CheckWallCollision(struct ItemObject *self, Vec *outNormal, Vec *outHit
 #ifndef ITEM_VECS_BY_VALUE /* set by a unit that declares these two with the vectors by value */
 void Item_ComputeYawRelativeApproach(Vec *out, struct KartDriver *kart, const Vec *position, const Vec *direction);
 #endif
-void Item_DecayVelocityScalar(struct ItemObject *self, float k);
+void Item_EaseScale(struct ItemObject *self, float k);
 void Item_ComputeBiasedTargetPos(Vec *out, const Vec *target, struct KartDriver *driver);
 void ItemObject_TargetFirstHomingMatch(struct ItemObject *self, void *target);
-float KartCharacterParam_GetKinopioBoostBonus(const struct KartDriver *self);
+float KartCharacterParam_GetHeldItemScale(const struct KartDriver *self);
 void ItemHitRegistry_PruneStale(void);
 void ItemHitRegistry_Reset(void);
 void KartDriver_GrantItemIfBounded(struct KartDriver *kart, int id, unsigned char force);
@@ -78,7 +78,7 @@ void Item_RenderCharacterScaledFromJoint12(struct ItemObject *item, Vec offset, 
 #else
 void Item_RenderCharacterScaledFromJoint12(struct ItemObject *item, const void *offset, const void *euler, int mode, float scale);
 #endif
-void Item_RenderFlyingFromKart(struct ItemObject *self, void *obj, int mode, float x, float y, float z);
+void Item_RenderFlyingFromKart(struct ItemObject *self, struct ItemObject *held, int mode, float height, float yaw, float scale);
 #ifdef ITEM_RENDER_BY_VALUE
 void Item_RenderHandheldByCharacter(struct ItemObject *self, Vec offset, Vec rotation, int mode, float baseScale);
 #else

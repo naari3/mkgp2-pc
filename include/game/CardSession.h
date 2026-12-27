@@ -9,6 +9,7 @@
 extern "C" {
 #endif
 
+void CardSession_Reset(void);
 void CardSession_Step(void);
 int CardSession_AbortForService(void);
 int CardSession_GetEjectError(void);
@@ -17,7 +18,7 @@ unsigned char CardSession_IsFinished(void);
 unsigned char CardSession_IsRwDone(void);
 unsigned char CardSession_IsRwStarted(void);
 void CardSession_RequestEject(void);
-void CardSession_Start(int force); /* 1: even for a card with no plays left or an old format */
+void CardSession_Start(unsigned char force); /* 1: even for a card with no plays left or an old format */
 
 #ifdef __cplusplus
 }

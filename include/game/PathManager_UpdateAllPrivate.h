@@ -11,23 +11,16 @@ typedef struct UpdateManager {
     int bonusLap;
 } UpdateManager;
 extern int g_gameMode, g_cupId, g_longRoundFlag, g_reverseRoundFlag;
-extern int g_totalLaps, g_currentLap, g_finalRacePosition, g_courseObjectLap;
-extern unsigned char g_isCommHost, g_playDemoActive, g_lapChangePending;
-extern float g_raceTimeRemaining, g_lapBonusTimeDelta, g_currentLapTime;
-extern float g_bestLapTime, g_totalRaceTime;
+#include "game/RaceClock.h"
+extern int g_courseObjectLap;
+extern unsigned char g_isCommHost, g_playDemoActive;
 float *GetFinishLineSegment(void);
 #include "game/clGame.h"
-int PathManager_HasPathLoaded(PathCursor *path);
-int Path_GetTotalCount(PathCursor *path);
-int Waypoint_FindBestAhead(void *, int, int, int, float, float, float, float *);
 signed char CommBroadcast_GetKartLap(int);
 void CommBroadcast_SetKartLap(int, signed char);
 int CommBroadcast_GetKartRankNibble(int);
 void CommBroadcast_SetKartRankNibble(int, int);
 unsigned char Math_Segment2DIntersect(float, float, float, float, float, float, float, float, float *, float *);
-int KartMovement_CalcFinishPosition(KartDriver *, int);
 #include "game/KartItem.h"
 #include "game/ISESlot.h"
-void KartItem_SetGoalReached(KartDriver *, int);
-void KartMovement_SetRemainingLaps(KartDriver *, int);
 #endif

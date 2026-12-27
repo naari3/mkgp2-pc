@@ -23,10 +23,8 @@ void __assert(char *,int,char *);
 typedef float Mtx[3][4];
 #include "game/types/GXChannel.h"
 extern "C" {
-/* on Vec3f and the local Mtx typedef; see above */
-void Vec3_Subtract(Vec3f *, Vec3f *, Vec3f *);
-void PSVECScale(Vec3f *, Vec3f *, float);
-void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
+/* on Vec and the local Mtx typedef; see above */
+#include "game/types/mtx_fns.h"
 double atan2(double, double);
 
 /* as above */
@@ -35,7 +33,6 @@ void HSD_DObjClearFlags(HSD_DObj *, int);
 #include "game/Cull_SphereInFrustum.h"
 
 /* as above */
-void PSMTXScale(Mtx, float, float, float);
 
 }
 
@@ -46,16 +43,16 @@ clKPBubble::clKPBubble(HSD_JObj *root) {
     int k;
     HSD_DObj *d;
     DebugPrintf(" CreateMapEffect : clKPBubble\n");
-    splash = 0; modelA = 0; modelB = 0; archive = 0;
+    splash = 0; sphere = 0; fireBubble = 0; drop = 0;
     nodes = 0; selected = 0; slots = 0; count = 0;
-    modelA = new clNormal3D("red_sphere.dat", 0);
-    modelB = new clNormal3D("bubble_fire.dat", 0);
-    archive = new clNormal3D("bubble_fire_drop.dat", 0);
-    if (!modelA || !modelB || !archive) return;
-    Object_SetJObjScaleXYZ(modelA,3.0f,3.0f,3.0f);
-    Object_SetJObjScaleXYZ(modelB,3.0f,3.0f,3.0f);
-    HSD_JObjSetFlags(Archive_GetRootJObj(archive), JOBJ_BILLBOARD);
-    nodes = HSD_JObjGetDObj(Archive_GetRootJObj(modelB));
+    sphere = new clNormal3D("red_sphere.dat", 0);
+    fireBubble = new clNormal3D("bubble_fire.dat", 0);
+    drop = new clNormal3D("bubble_fire_drop.dat", 0);
+    if (!sphere || !fireBubble || !drop) return;
+    sphere->SetJObjScaleXYZ(3.0f, 3.0f, 3.0f);
+    fireBubble->SetJObjScaleXYZ(3.0f, 3.0f, 3.0f);
+    HSD_JObjSetFlags(drop->GetRootJObj(), JOBJ_BILLBOARD);
+    nodes = HSD_JObjGetDObj(fireBubble->GetRootJObj());
     for (d = nodes; d; d = d->next) HSD_DObjSetFlags(d,1);
     for (HSD_JObj *j = (root == 0 ? 0 : root->child); j; j = j->next) ++count;
     if (count == 0) return;
@@ -96,9 +93,9 @@ clKPBubble::clKPBubble(HSD_JObj *root) {
 }
 
 clKPBubble::~clKPBubble() {
-    if (modelA) delete modelA;
-    if (modelB) delete modelB;
-    if (archive) delete archive;
+    if (sphere) delete sphere;
+    if (fireBubble) delete fireBubble;
+    if (drop) delete drop;
     if (slots) MemoryManager_Free(slots);
     DebugPrintf(" DeleteMapEffect : clKPBubble\n");
 }
@@ -107,7 +104,7 @@ void clKPBubble::Update() {
     BoxSlot *it;
     int i;
     int spawned;
-    Vec3f d;
+    Vec d;
 
     if (count == 0) {
         return;
@@ -129,7 +126,7 @@ void clKPBubble::Update() {
                 }
                 it->delay = 60;
             }
-            Vec3_Subtract(&it->points[2], &it->points[1], &d);
+            PSVECSubtract(&it->points[2], &it->points[1], &d);
             PSVECScale(&d, &it->pos, it->t);
             PSVECAdd(&it->points[1], &it->pos, &it->pos);
             it->pos.y += (it->points[0].y - it->pos.y) * LookupSin(3.1415927f * it->t);
@@ -205,25 +202,25 @@ void clKPBubble::Draw() {
 
     for (it = slots; it <= &slots[count - 1]; it++) {
         if (it->visible) {
-            Object_SetJObjPositionVec(modelA, &it->pos);
-            Object_SetJObjRotationX(modelA, it->rx);
-            Object_SetJObjRotationY(modelA, it->ry);
-            Object_SetJObjRotationZ(modelA, it->rz);
-            Object_RenderJObjTree(modelA, 7);
+            sphere->SetJObjPositionVec(&it->pos);
+            sphere->SetJObjRotationX(it->rx);
+            sphere->SetJObjRotationY(it->ry);
+            sphere->SetJObjRotationZ(it->rz);
+            sphere->RenderJObjTree(7);
         }
     }
 
     for (it = slots; it <= &slots[count - 1]; it++) {
         if (it->visible) {
-            Object_SetJObjPositionVec(modelB, &it->pos);
-            Object_SetJObjRotationX(modelB, it->rx);
-            Object_SetJObjRotationY(modelB, it->ry);
-            Object_SetJObjRotationZ(modelB, it->rz);
-            Object_RenderJObjTree(modelB, 7);
+            fireBubble->SetJObjPositionVec(&it->pos);
+            fireBubble->SetJObjRotationX(it->rx);
+            fireBubble->SetJObjRotationY(it->ry);
+            fireBubble->SetJObjRotationZ(it->rz);
+            fireBubble->RenderJObjTree(7);
         }
     }
 
-    GXChannel ch(Archive_GetRootJObj(archive), HSD_JObjGetDObj(Archive_GetRootJObj(archive)), 0x40000000, 1);
+    GXChannel ch(drop->GetRootJObj(), HSD_JObjGetDObj(drop->GetRootJObj()), 0x40000000, 1);
 
     for (it = slots; it <= &slots[count - 1]; it++) {
         for (i = 0; i < 10; i++) {

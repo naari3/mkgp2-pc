@@ -10,7 +10,8 @@ extern "C" {
 #endif
 
 void JobRunner_Destroy(void);
-struct FlowObject *clYokome_Create(void);
+struct JobRunner *JobRunner_GetInstance(void);
+struct clJobRunner *clYokome_Create(void);
 
 #ifdef __cplusplus
 }

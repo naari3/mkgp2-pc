@@ -1,6 +1,7 @@
+/* FlashFx (g_flashFx): the animated backdrop of the result screens, a body
+ * sprite chosen by game mode and a ring (0x4B once, then 0x4C looping).
+ * Show fades it in, FadeOut fades it out, Hide clears it at once. */
 #include "game/FlashFx_rescue.h"
-
-/* ---- FlashFx.cpp ---- */
 
 void FlashFx::Restart() {
     speed = 0.0f;
@@ -24,9 +25,7 @@ void FlashFx::Hide() {
     ring.p->alpha = 0.0f;
 }
 
-void FlashFx::FadeOut() {
-    speed = (-0.025f);
-}
+void FlashFx::FadeOut() { speed = -0.025f; }
 
 void FlashFx::Show() {
     if (speed > 0.0f || 1.0f == alpha) {
@@ -45,8 +44,6 @@ void FlashFx::Draw() {
         ring.p->Draw();
     }
 }
-
-/* ---- FlashFx_nm1.cpp ---- */
 
 void FlashFx::Update() {
     if (state == 0 && !ring.p->IsPlaying()) {
@@ -82,12 +79,9 @@ extern "C" void FlashFx_Destroy(void) {
     }
 }
 
-/* ---- FlashFx_m1.cpp ---- */
-
 extern "C" FlashFx *FlashFx_GetInstance(void) {
     if (g_flashFx == 0) {
         g_flashFx = new FlashFx;
     }
     return g_flashFx;
 }
-

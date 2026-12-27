@@ -1,7 +1,7 @@
+/* clPCGrass (0x8018D068..0x8018D64C): the PC course's grass. */
 #include "game/miyazakishare/DListUtil.h"
 #include "game/JObjTree.h"
 #include "game/types/clMapEffectParts.h"
-#include "game/ObjViewS22_private.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/clPCGrass.h"
 #include "game/clNormal3D.h"
@@ -24,7 +24,7 @@ void clPCGrass::Draw() {
     }
     for (i = 0; i < count; i++) {
         if (models[i] != 0) {
-            Object_RenderJObjTree(models[i], 7);
+            models[i]->RenderJObjTree(7);
         }
     }
 }
@@ -43,7 +43,7 @@ void clPCGrass::Update() {
     for (i=0; i<count; i++) {
         if (models[i]) {
             n=0;
-            root=Archive_GetRootJObj(models[i]);
+            root=models[i]->GetRootJObj();
             for (j=JObjChild(root); j; j=JObjNext(j)) {
                 if (n & 1) HSD_JObjSetScaleY(j, odd);
                 else HSD_JObjSetScaleY(j, even);

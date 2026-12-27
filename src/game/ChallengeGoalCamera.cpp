@@ -28,9 +28,9 @@ void ChallengeGoalCamera_Update(struct ChallengeGoalCamera *self, clCamera *cam,
         return;
     }
     PSMTXCopy((const float (*)[4])mtx, m);
-    Vec3_Normalize((Vec *)m[0], (Vec *)m[0]);
-    Vec3_Normalize((Vec *)m[1], (Vec *)m[1]);
-    Vec3_Normalize((Vec *)m[2], (Vec *)m[2]);
+    PSVECNormalize((Vec *)m[0], (Vec *)m[0]);
+    PSVECNormalize((Vec *)m[1], (Vec *)m[1]);
+    PSVECNormalize((Vec *)m[2], (Vec *)m[2]);
     a = self->scene;
     {
         float f = a->frame;
@@ -50,12 +50,12 @@ void ChallengeGoalCamera_Update(struct ChallengeGoalCamera *self, clCamera *cam,
         HSD_CObjReqAnim(a->cobj, a->frame);
         HSD_CObjAnim(a->cobj);
     }
-    CObj_GetEyePosition((struct clCamera *)self->scene, &proj);
-    CObj_GetInterest((struct clCamera *)self->scene, &scissor);
+    self->scene->GetEyePosition(&proj);
+    self->scene->GetInterest(&scissor);
     PSMTXMultVec(m, &proj, &proj);
     PSMTXMultVec(m, &scissor, &scissor);
-    CObj_LoadIntoGX(cam, &proj);
-    CObj_ApplyViewport(cam, &scissor);
+    cam->SetEyePosition(&proj);
+    cam->SetInterest(&scissor);
     if (g_raceCamera != 0) {
         g_raceCamera->SetViewport(m[0][3], m[1][3], m[2][3], m[0][1], m[1][1], m[2][1]);
     }
@@ -80,12 +80,10 @@ ChallengeGoalCamera::~ChallengeGoalCamera()
 /* ChallengeGoalCamera::ChallengeGoalCamera (0x80124CF4): creates the challenge goal
  * camera scene and starts its camera animation. */
 
-extern "C" {
-}
 
 ChallengeGoalCamera::ChallengeGoalCamera()
 {
-    this->scene = new clACamera("cam_challenge_goal.dat", (-1.0f), 0.0f);
+    this->scene = new clACamera("cam_challenge_goal.dat", -1.0f, 0.0f);
     clACamera *s = this->scene;
     if (s != 0) {
         s->Start(0.0f, 1.0f);

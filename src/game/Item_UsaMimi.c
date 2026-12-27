@@ -27,7 +27,7 @@ static void Item_UsaMimi_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
@@ -43,7 +43,7 @@ void Item_UsaMimi_DropAndFade(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_SETUP:
         self->step++;
     case ITEM_STEP_RUN:
-        self->velocity.y += (-0.1f);
+        self->velocity.y += -0.1f;
         if (ItemObject_GetGroundTypeAt(self->position, &groundY, 0)) {
             if (self->position.y - 3.0f * self->scale < groundY) {
                 self->position.y = groundY + 3.0f * self->scale;
@@ -68,7 +68,7 @@ void Item_UsaMimi_DropAndFade(ItemObject *self, ItemWorkCommon *sub)
         }
         break;
     case 3:
-        self->velocity.y += (-0.1f);
+        self->velocity.y += -0.1f;
         self->sprite.alpha = self->sprite.alpha - 0.1f;
         if (self->sprite.alpha < 0.0f) {
             self->sprite.animated = 0;
@@ -78,7 +78,7 @@ void Item_UsaMimi_DropAndFade(ItemObject *self, ItemWorkCommon *sub)
         }
         break;
     }
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
 }
 
 #include "game/DrawEffectSpriteFx.h"
@@ -90,7 +90,7 @@ extern struct ItemObject *ItemObject_AllocFromPool(void (*fn)(struct ItemObject 
 
 static inline void SetForward(void *p, float z)
 {
-    GetSpawnPosition(p, 0.0f, 0.0f, z);
+    Vec3_Set(p, 0.0f, 0.0f, z);
 }
 
 void Item_UsaMimi_HitRebound(ItemObject *self, ItemWorkCommon *sub)
@@ -119,14 +119,14 @@ void Item_UsaMimi_HitRebound(ItemObject *self, ItemWorkCommon *sub)
                 if (e) {
                     Vec3_Copy(&e->pos, &hand);
                     SetForward(&e->vel, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
-                    Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat((-60.0f), 0.0f));
-                    Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f));
-                    e->flags[0] = 0;
-                    e->flags[1] = 1;
-                    e->driver = sub->target;
-                    e->flags[2] = 1;
-                    GetSpawnPosition(&e->offset, 1.0f, 1.0f, 1.0f);
-                    e->flags[3] = 1;
+                    Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-60.0f, 0.0f));
+                    Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
+                    e->work.flags[0] = 0;
+                    e->work.flags[1] = 1;
+                    e->work.driver = sub->target;
+                    e->work.flags[2] = 1;
+                    Vec3_Set(&e->work.offset, 1.0f, 1.0f, 1.0f);
+                    e->work.flags[3] = 1;
                 }
             }
             SoundMgr_PlaySE_Positional(0x87, self->position, 0);
@@ -145,7 +145,7 @@ void Item_UsaMimi_HitRebound(ItemObject *self, ItemWorkCommon *sub)
     }
     Vec3_AddNormalizedXZ(self, &sub->vel, sub->anchor);
     Vec3_Add_DestFirst(&self->position, &root, &sub->vel);
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
 }
 
 #include "game/ItemAlias.h"
@@ -178,7 +178,7 @@ void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *sub)
     Item_HomingScanAndSteer(self, &self->rotation.y, 0);
     Item_AccelForClass(self, 17.0f, 22.0f);
     RaceVoice_OnItemMove(&self->position.x);
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
     collision = ItemCollision_Check(self);
     switch (collision) {
     case ITEMCOLL_HIT:
@@ -245,10 +245,7 @@ void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *sub)
     Item_React(self, ITEM_REACT_TIMEOUT);
 }
 
-extern void Item_UsaMimi_Homing(ItemObject *self, ItemWorkCommon *sub);
-extern void Item_UsaMimi_HitRebound(ItemObject *self, ItemWorkCommon *sub);
-extern void Item_UsaMimi_DropAndFade(ItemObject *self, ItemWorkCommon *sub);
-extern void SpriteSlot_Container_Free(ItemObject *self); /* with ItemObjectManager.h in place of this copy the unit does not build the same */
+extern void ItemObject_FreeToPool(ItemObject *self); /* with ItemObjectManager.h in place of this copy the unit does not build the same */
 
 void Item_Tick_UsaMimi(ItemObject *self)
 {
@@ -268,11 +265,11 @@ void Item_Tick_UsaMimi(ItemObject *self)
                 Item_ShowFadingIn(self);
                 self->subStep++;
             case ITEM_STEP_RUN:
-                GabyouItem_BuildLocalTransformFromHandJoint(3.0f, 2.7925262f, 1.5f, self, 1);
+                Item_BuildLocalTransformFromHandJoint(3.0f, 2.7925262f, 1.5f, self, 1);
                 Item_HideDuringCoinJump(self, sub->driver);
                 switch (sub->launch) {
                 case 1:
-                    Item_Throw(self, &sub->launch, 1e+01f, 0.0f, 0);
+                    Item_Throw(self, &sub->launch, 10.0f, 0.0f, 0);
                     break;
                 case 2:
                     Item_Discard(self, &sub->launch);

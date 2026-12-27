@@ -4,11 +4,11 @@ struct HSD_JObj;
 struct HSD_MObj;
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/HSD_JObj.h"
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 #include "game/types/HSD_TObj.h"
 #include "game/types/HSD_DObj.h"
 #include "game/types/clNormal3D.h"
-#include "game/types/TexWrap.h"
+#include "game/types/RainLayer.h"
 #include "game/types/RainScreen.h"
 
 extern "C" {
@@ -29,27 +29,25 @@ void RainScreen::Draw() {
                     if (j == i) HSD_DObjClearFlags(this->dobjs[j], 1);
                     else HSD_DObjSetFlags(this->dobjs[j], 1);
                 }
-                Object_SetJObjPositionXYZ(this->model, this->pos.x, this->pos.y, this->pos.z);
-                Object_SetJObjScaleXYZ(this->model, this->scale, this->scale, this->scale);
-                Object_RenderJObjTree(this->model, 7);
+                this->model->SetJObjPositionXYZ(this->pos.x, this->pos.y, this->pos.z);
+                this->model->SetJObjScaleXYZ(this->scale, this->scale, this->scale);
+                this->model->RenderJObjTree(7);
             }
         }
     }
 }
 
-
 #include "game/types/CameraFrustum.h"
 
 /* The two rain layers: distance, texture repeat and scroll. */
-TexWrap g_rainScreenParams[2] = {
+RainLayer g_rainScreenParams[2] = {
     {-1.0f, 2, 1, {0, 0}, 0.0f, -0.1f},
     {-150.0f, 3, 3, {0, 0}, 0.0f, -0.1f},
+};
 /* SDK, C library and runtime prototypes: this unit cannot include the dolphin
  * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
  * include path), and no shared game header declares these. */
-};
-extern void PSMTXInverse(float (*src)[4], float (*dst)[4]);
-extern void PSMTXMultVec(float (*m)[4], Vec3 *src, Vec3 *dst);
+#include "game/types/mtx_fns.h"
 #include "sysdolphin/baselib/mobj.h"
 
 static inline void *GetMObj(HSD_DObj *h) {
@@ -60,39 +58,37 @@ static inline void *GetMObj(HSD_DObj *h) {
 }
 
 /* Update: puts the overlay on the camera's view axis at the
- * distance g_rainScreenParams[0], sizes it to the view and scrolls the drops. */
-void RainScreen::Update(CameraFrustum *frustum, float (*m)[4]) {
+ * distance of the first rain layer, sizes it to the view and scrolls the drops. */
+void RainScreen::Update(CameraFrustum *frustum, float (*view)[4]) {
     float inv[3][4];
-    float *R;
-    if (frustum == 0 || m == 0) {
+    RainLayer *layer;
+    if (frustum == 0 || view == 0) {
         return;
     }
-    PSMTXInverse(m, inv);
-    R = (float *)g_rainScreenParams;
+    PSMTXInverse(view, inv);
+    layer = g_rainScreenParams;
     if (this->dobjs[0] == 0) {
         return;
     }
     this->pos.x = 0.0f;
     this->pos.y = 0.0f;
-    this->pos.z = R[0];
+    this->pos.z = layer->depth;
     PSMTXMultVec(inv, &this->pos, &this->pos);
-    this->scale = frustum->left.z * -R[0] / frustum->left.x / 5.0f;
-    TObjTranslate(HSD_MObjGetTObj((HSD_MObj *)GetMObj(this->dobjs[0])), R[2], R[3]);
+    this->scale = frustum->left.z * -layer->depth / frustum->left.x / 5.0f;
+    TObjTranslate(HSD_MObjGetTObj((HSD_MObj *)GetMObj(this->dobjs[0])), layer->u, layer->v);
 }
-
-
 
 /* Frees the model. */
 extern "C++" RainScreen::~RainScreen() {
     if (model != 0) {
-        Object_DtorWithGXSync(model, 1);
+        delete model;
     }
 }
 }
 
 extern "C" {
 #include "sysdolphin/baselib/jobj.h"
-/* DListUtil.c's; it takes its own FlagObj view of the material object */
+/* miyazakishare.cpp's; it takes its own FlagObj view of the material object */
 void MObj_SetRenderModeFlags(HSD_MObj *mobj, unsigned int flags);
 }
 
@@ -114,7 +110,7 @@ RainScreen::RainScreen() {
     clNormal3D *m = new clNormal3D("rain_l.dat", 0);
     model = m;
     if (m != 0) {
-        jobj = Archive_GetRootJObj(model);
+        jobj = model->GetRootJObj();
         i = 0;
         HSD_JObjSetFlags(jobj, JOBJ_BILLBOARD);
         for (dobj = HSD_JObjGetDObj(jobj); dobj != 0; dobj = HSD_DObjGetNext(dobj)) {

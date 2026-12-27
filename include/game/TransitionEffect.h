@@ -7,8 +7,8 @@
 /* The screen transitions (clScreenEffect, game/types/clScreenEffect.h). */
 struct clScreenEffect;
 
-/* clScreenEffect::mode, the effect CameraEffect_Apply (or, for QUAD,
- * ShadowBillboard_SetEffectParams) started last; TransitionEffect_RenderPass
+/* clScreenEffect::mode, the effect TransitionEffect_Start (or, for QUAD,
+ * TransitionEffect_SetQuadColor) started last; TransitionEffect_RenderPass
  * draws the effect its pass names, at that point of the frame. */
 enum ScreenEffectKind {
     SCREENFX_NONE = 0,
@@ -24,12 +24,24 @@ enum ScreenEffectKind {
 extern "C" {
 #endif
 
-int CameraEffect_Apply(struct clScreenEffect *self, float duration, int mode);
-int ShadowBillboard_SetEffectParams(struct clScreenEffect *self, int mode, float, float, float, float);
 struct clScreenEffect *TransitionEffect_GetOrCreate(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#ifdef __cplusplus
+#ifndef TESINGLETON_OWN /* for units with their own teSingleton */
+#include "game/types/clScreenEffect.h"
+#endif
+extern "C" {
+#endif
+/* Methods of clScreenEffect (C++ calls the members), by the C names their symbols
+ * keep: the C units call these. */
+int TransitionEffect_Start(struct clScreenEffect *self, float duration, int mode);
+int TransitionEffect_SetQuadColor(struct clScreenEffect *self, int mode, float r, float g, float b, float alpha);
 void TransitionEffect_RenderPass(struct clScreenEffect *self, int pass);
 void TransitionEffect_Tick(struct clScreenEffect *self);
-
 #ifdef __cplusplus
 }
 #endif

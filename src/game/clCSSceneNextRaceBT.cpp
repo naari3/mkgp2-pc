@@ -1,4 +1,13 @@
+/*
+ * 0x802253EC..0x8022664C: clCSSceneNextRaceBT, the scene before the next
+ * versus race on linked cabinets: a scrolling "waiting for host" text, the
+ * player icons of clCSPartsContPlayerBT, a countdown and the coin popup
+ * (NetJoinPopup) the player can open while waiting. The class and its
+ * helpers are in NetJoin_private.h.
+ */
 #include "game/FlowPanelMsg.h"
+#include "game/types/FlowPanel.h"
+#include "game/types/ResCtrl.h"
 #include "game/ChoicePanelClass.h"
 #include "game/NetJoin_private.h"
 #include "game/ChoicePanelInline.h"
@@ -33,7 +42,7 @@ void clCSSceneNextRaceBT::Update() {
     }
     if (count < 30) {
         if (++count == 30) {
-            SetSyncTarget(0x32);
+            SetSyncTarget(SYNC_NEXT_RACE);
         }
     }
     bool pressed;
@@ -43,9 +52,9 @@ void clCSSceneNextRaceBT::Update() {
     pressed = in->held == 1;
     if (state >= STATE_WAIT) {
         if (pressed == 1) {
-            SetPcbMode(4);
+            ButtonLamp_SetMode(LAMP_FLICKER);
         } else {
-            SetPcbMode(1);
+            ButtonLamp_SetMode(LAMP_ON);
         }
     }
     switch (state) {
@@ -53,16 +62,16 @@ void clCSSceneNextRaceBT::Update() {
         if (time >= 30.0f) {
             time = 0.0f;
             state = STATE_WAIT;
-            SetPcbSub(1);
+            ButtonLamp_SetMode1(LAMP_ON);
         }
         break;
     case STATE_WAIT:
         if (pressed) {
-            SetPcbMode(4);
+            ButtonLamp_SetMode(LAMP_FLICKER);
             PCBComm_SetEntryPressed();
         }
         if (in->held == 3 && t >= 1.5f && timing == 0) {
-            SetPcbSub(4);
+            ButtonLamp_SetMode1(LAMP_FLICKER);
             state = STATE_JOIN_POPUP;
             joined = 1;
             if (popup == 0) {
@@ -75,7 +84,8 @@ void clCSSceneNextRaceBT::Update() {
             t0 = OSGetTime();
             waiter->BeginClose();
         }
-        if (timing == 1 && (float)OSTicksToMilliseconds(OSGetTime() - t0) / 1000.0f >= 0.5f && PCBComm_ConfirmHostBattle() == 1) {
+        if (timing == 1 && (float)OSTicksToMilliseconds(OSGetTime() - t0) / 1000.0f >= 0.5f &&
+            PCBComm_ConfirmHostBattle() == 1) {
             t0 = OSGetTime();
             time = 0.0f;
             state = STATE_DECIDED;
@@ -112,7 +122,7 @@ void clCSSceneNextRaceBT::Update() {
                 SetInput(1);
                 state = STATE_WAIT;
                 time = 0.0f;
-                SetPcbSub(1);
+                ButtonLamp_SetMode1(LAMP_ON);
             }
             if (popup) {
                 delete popup;
@@ -131,24 +141,25 @@ void clCSSceneNextRaceBT::Update() {
         }
         break;
     case STATE_DECIDED:
-        if (panel->state == FlowPanel::STATE_CLOSED && (float)OSTicksToMilliseconds(OSGetTime() - t0) / 1000.0f >= 0.6f) {
+        if (panel->state == FlowPanel::STATE_CLOSED &&
+            (float)OSTicksToMilliseconds(OSGetTime() - t0) / 1000.0f >= 0.6f) {
             g_continueChosen = 1;
             UiSE_Decide2();
             if (joined == 1) {
-                SetSyncTarget(0xD);
+                SetSyncTarget(FLOW_CHARA);
                 SetLocalPcbRole(0);
                 g_continueAsBattleGuest = 0;
             }
             waiter->BeginClose();
             clRankLog *log = RankLog_Get();
             if (log) {
-                RankLog_OnRoundComplete(log);
+                log->OnRoundComplete();
                 log->ResetRaceStagingState();
             }
             time = 0.0f;
             state = STATE_DONE;
-            SetPcbMode(0);
-            SetPcbSub(0);
+            ButtonLamp_SetMode(LAMP_OFF);
+            ButtonLamp_SetMode1(LAMP_OFF);
         }
         break;
     }
@@ -157,7 +168,7 @@ void clCSSceneNextRaceBT::Update() {
         if (scroll <= -scrollMin) {
             scroll = scrollMin;
         }
-        (text->tm())->SetPos(scroll, 320.0f);
+        text->tm()->SetPos(scroll, 320.0f);
         waiter->Update();
         panel->Update(0);
         box->Cull();
@@ -210,9 +221,9 @@ clCSSceneNextRaceBT::~clCSSceneNextRaceBT() {
 clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
     state = STATE_INTRO;
     time = 0.0f;
-    x10 = 0;
-    x14 = 1;
-    x18 = g_nextRaceCountdownFrames + 1;
+    unused10 = 0;
+    unused14 = 1;
+    unused18 = g_nextRaceCountdownFrames + 1;
     x1c = 0;
     scroll = 640.0f;
     joined = 0;
@@ -230,7 +241,7 @@ clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
     waiter = new clCSPartsContPlayerBT;
     waiter->SetLayer(1);
     panel = new FlowPanel;
-    clFlowKart_SetupTextLayout(panel, FLOWMSG_PICTURE_18CF);
+    panel->SetLayout(FLOWMSG_PICTURE_18CF);
     panel->SetPos(320.0f, 180.0f);
     panel->autoClose = 0;
     panel->SetLayer(1);
@@ -242,32 +253,30 @@ clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
     box->Cull();
     text = new TextSprite;
     text->font = 1;
-    ((TextManager *)text)->SetTexture(GetTextureByIdAndLang(0x74, -1)); /* not tm(): one more inline call here changes the image (checked 12-25) */
-    (text->tm())->SetPos(scroll, 320.0f);
+    ((TextManager *)text)
+        ->SetTexture(GetLangText(
+            0x74, -1)); /* not tm(): one more inline call here changes the image (checked 12-25) */
+    text->tm()->SetPos(scroll, 320.0f);
     prompt = new SpritePairOwner(0x73, 0x14, 0x1B1F, 0x1B1E, 1);
     prompt->SetFrontPos(170.0f, 450.0f);
     prompt->SetFrontHandlePos(254.0f, 452.0f);
     prompt->SetBackPos(347.0f, 450.0f);
     prompt->SetBackHandlePos(433.0f, 452.0f);
-    SpritePairOwner_Reset(prompt);
+    prompt->Reset();
     prompt->FadeIn();
-    (text->tm())->SetAlign(2);
-    (text->tm())->ApplyAlign();
+    text->tm()->SetAlign(2);
+    text->tm()->ApplyAlign();
     scrollMin = -text->cursorX;
-    (text->tm())->SetAlign(0);
-    (text->tm())->ApplyAlign();
-    SetSyncTarget(0x31);
+    text->tm()->SetAlign(0);
+    text->tm()->ApplyAlign();
+    SetSyncTarget(FLOW_ENTRY_BT);
     SetLocalPcbRole(5);
     PlayStats_IncPlayCount();
 }
 
-void clCSSceneNextRaceBT::Destroy() {
-    delete this;
-}
+void clCSSceneNextRaceBT::Destroy() { delete this; }
 
-extern "C" clSceneInterface *clCSSceneNextRaceBT_Create(void) {
-    return new clCSSceneNextRaceBT;
-}
+extern "C" clSceneInterface *clCSSceneNextRaceBT_Create(void) { return new clCSSceneNextRaceBT; }
 
 void NetJoinPopup::Draw() {
     if (spr) {
@@ -291,7 +300,7 @@ static SpriteBox *MakeDim(ResCtrl *rc) {
 }
 
 static SpriteBox *MakeTitle(ResCtrl *rc) {
-    ResCtrl_Clear(rc);
+    rc->Clear();
     rc->resId = 0x1AEA;
     rc->Show(320.0f, 130.0f, 1.0f);
     return new SpriteBox(rc, 2);
@@ -382,7 +391,7 @@ NetJoinPopup::NetJoinPopup() {
     spr->layer = 2;
     ResCtrl rc;
     boxes[2] = MakeDim(&rc);
-    ResCtrl_Clear(&rc);
+    rc.Clear();
     rc.resId = 0x1E88;
     rc.Show(320.0f, 250.0f, 1.0f);
     boxes[0] = new SpriteBox(&rc, 2);
@@ -395,5 +404,5 @@ NetJoinPopup::NetJoinPopup() {
     if (RankLog_Get()) {
         (RankLog_Get())->ResetRaceStagingState();
     }
-    SetPcbSub(0);
+    ButtonLamp_SetMode1(LAMP_OFF);
 }

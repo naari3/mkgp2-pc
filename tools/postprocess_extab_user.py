@@ -34,12 +34,16 @@ Two steps via llvm-objcopy:
    we fall back to scanning all rename keys against the object's local
    symbols if `.file` is missing.
 
+   The compiler's own symbols (@N) need no mapping: they are named from the
+   split target object (target_names).
+
 Idempotent: if no .extab_user/.extabindex_user sections are present and no
 mapped symbols match, this is a no-op.
 """
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -179,6 +183,134 @@ def restore_mw_symbol_attributes(obj, records):
     obj.write_bytes(data)
 
 
+def exception_table_names(elf, renames=None) -> dict[str, list[tuple[str, str]]]:
+    """Function name -> its (extabindex symbol, extab symbol) pairs."""
+    from reorder_extab import parse_relas
+
+    renames = renames or {}
+    syms = elf.symbols()
+    at: dict[tuple[int, int], str] = {}
+    for s in syms:
+        if s["name"] and (s["info"] & 15) in (0, 1, 2):
+            at.setdefault((s["shndx"], s["value"]), s["name"])
+
+    def target(reloc) -> str:
+        s = syms[reloc["info"] >> 8]
+        if s["name"] and (s["info"] & 15) != 3 and reloc["addend"] == 0:
+            return s["name"]
+        return at.get((s["shndx"], s["value"] + reloc["addend"]), "")
+
+    out: dict[str, list[tuple[str, str]]] = {}
+    for rs in elf.secs:
+        if rs["type"] != 4 or elf.secs[rs["info"]]["name"] not in ("extabindex", ".extabindex_user"):
+            continue
+        rows: dict[int, dict[int, str]] = {}
+        for r in parse_relas(rs):
+            rows.setdefault(r["off"] // 12, {})[r["off"] % 12] = target(r)
+        for row, cells in sorted(rows.items()):
+            fn = cells.get(0, "")
+            name = renames.get(fn, fn)
+            if name:
+                out.setdefault(name, []).append((at.get((rs["info"], row * 12), ""), cells.get(8, "")))
+    return out
+
+
+DATA_SECTIONS = (".rodata", ".data", ".sdata", ".sbss", ".bss", ".sbss2", ".sdata2")
+
+
+def data_places(elf, renames) -> dict[tuple[str, int], tuple[str, int]]:
+    """(section, offset) -> (symbol, size) of the data objects."""
+    out: dict[tuple[str, int], tuple[str, int]] = {}
+    for s in elf.symbols():
+        if s["name"] and (s["info"] & 15) in (0, 1) and 0 < s["shndx"] < len(elf.secs):
+            section = elf.secs[s["shndx"]]["name"]
+            if section in DATA_SECTIONS:
+                out.setdefault((section, s["value"]), (renames.get(s["name"], s["name"]), s["size"]))
+    return out
+
+
+def references(elf, renames) -> list[tuple[str, int, str]]:
+    """(function or data object, offset in it, symbol a relocation there names)."""
+    from reorder_extab import parse_relas
+
+    syms = elf.symbols()
+    owners: dict[int, list] = {}
+    at: dict[tuple[int, int], str] = {}
+    for s in syms:
+        if s["name"] and (s["info"] & 15) in (0, 1) and s["shndx"]:
+            at.setdefault((s["shndx"], s["value"]), s["name"])
+        if (s["info"] & 15) in (1, 2) and s["size"]:
+            owners.setdefault(s["shndx"], []).append((s["value"], s["value"] + s["size"], s["name"]))
+    out: list[tuple[str, int, str]] = []
+    for rs in elf.secs:
+        if rs["type"] != 4 or elf.secs[rs["info"]]["name"] not in (".text", *DATA_SECTIONS):
+            continue
+        spans = sorted(owners.get(rs["info"], ()))
+        k = 0
+        for r in sorted(parse_relas(rs), key=lambda r: r["off"]):
+            while k < len(spans) and spans[k][1] <= r["off"]:
+                k += 1
+            s = syms[r["info"] >> 8]
+            name = at.get((s["shndx"], s["value"] + r["addend"]), "" if r["addend"] else s["name"])
+            if k < len(spans) and spans[k][0] <= r["off"] and name:
+                owner = spans[k][2]
+                out.append((renames.get(owner, owner), r["off"] - spans[k][0], name))
+    return out
+
+
+def target_names(obj: Path, elf, renames) -> dict[str, str]:
+    """The compiler's anonymous @N symbols -> the names the target has.
+
+    The target is the split object (build/<version>/obj/...) of the same
+    unit. Exception table symbols (dtk calls them @etb_<address> and
+    @eti_<address>) are paired by function name; strings, tables and
+    literals by the relocations of the functions and tables that name them,
+    then by section and offset. Only objdiff and the names in main.elf depend on
+    this, the linked bytes do not.
+    """
+    from reorder_extab import Elf
+
+    parts = list(obj.parts)
+    if "src" not in parts:
+        return {}
+    parts[parts.index("src")] = "obj"
+    split = Path(*parts)
+    if not split.is_file():
+        return {}
+    target = Elf(split.read_bytes())
+    names: dict[str, str] = {}
+    taken = {renames.get(s["name"], s["name"]) for s in elf.symbols()}
+
+    def pair(mine: str, wanted: str) -> None:
+        if re.fullmatch(r"@\d+", mine) and mine not in renames and mine not in names and wanted not in taken:
+            names[mine] = wanted
+            taken.add(wanted)
+
+    theirs = exception_table_names(target)
+    for fn, pairs in exception_table_names(elf, renames).items():
+        for a, b in zip(pairs, theirs.get(fn, ())):
+            for mine, wanted in zip(a, b):
+                if wanted.startswith(("@etb_", "@eti_")):
+                    pair(mine, wanted)
+
+    places = data_places(target, {})
+    known = {name for name, _size in places.values() if not name.startswith(("@", "."))}
+    wanted_at = {(owner, off): name for owner, off, name in references(target, {})}
+    mine_at = references(elf, renames)
+    found = -1
+    while found != len(names):  # a table named in one round names its strings in the next
+        found = len(names)
+        for owner, off, mine in mine_at:
+            wanted = wanted_at.get((names.get(owner, owner), off))
+            if wanted in known:
+                pair(mine, wanted)
+    for where, (mine, size) in data_places(elf, {}).items():
+        wanted, wanted_size = places.get(where, ("", 0))
+        if wanted in known and size == wanted_size and where[0] != ".sdata2":
+            pair(mine, wanted)  # .sdata2: weak constants the linker drops shift the offsets
+    return names
+
+
 def force_active(obj: Path, names: list[str]) -> None:
     """Set MWCC's force_active flag (0x08 at +5 of the 8-byte per-symbol
     record in .comment, see docs/comment_section.md) on the named symbols, so
@@ -226,14 +358,17 @@ def main() -> int:
     renames = load_tu_renames(obj)
     externs: list[str] = []
     actives: list[str] = []
-    # "#align4": ".rodata,.data" pins those sections to 4-byte alignment
-    # (tools/postprocess_data_align4_keep_comment.py) for a TU whose section
-    # starts on a 4-byte boundary in the target; MWCC always emits 8.
-    align4 = renames.pop("#align4", "")
+    # objcopy can reorder the symbol table, and .comment holds the linker's
+    # per-symbol attributes (alignment, weak, force_active) by symbol index:
+    # read them by name here, write them back below.
+    from reorder_extab import Elf
+    elf = Elf(obj.read_bytes())
+    plain = {src: dst.split(":", 1)[1] if dst.startswith(("extern:", "active:", "global:")) else dst
+             for src, dst in renames.items()}
+    renames = {**target_names(obj, elf, plain), **renames}
     records = None
-    if renames.pop("#preserve_comment", ""):
-        from reorder_extab import Elf
-        records = mw_symbol_attributes(Elf(obj.read_bytes()), renames)
+    if any(section["name"] == ".comment" for section in elf.secs):
+        records = mw_symbol_attributes(elf, renames)
     for src, dst in renames.items():
         # "active:<name>" renames a TU-local object and sets its force_active
         # flag: the target keeps it although nothing references it.
@@ -277,15 +412,6 @@ def main() -> int:
         restore_mw_symbol_attributes(obj, records)
     if actives:
         force_active(obj, actives)
-    # "extab:syms" also pins the object symbols in the section (MWCC sometimes
-    # gives one extab entry 8-byte alignment; mwld then pads before it).
-    for section in filter(None, align4.split(",")):
-        section, _, syms = section.partition(":")
-        subprocess.check_call([
-            sys.executable,
-            str(Path(__file__).resolve().parent / "postprocess_data_align4_keep_comment.py"),
-            str(obj), section,
-        ] + ([syms] if syms else []))
     # Fakematch: functions moved into a declared .text order (tools/text_order.json,
     # tools/reorder_text.py). Runs before reorder_extab so the extab entries are
     # keyed by the final function names.

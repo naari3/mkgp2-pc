@@ -111,7 +111,7 @@ void Dossun_State2_Drop(ItemObject *self, DossunWork *w)
         }
         break;
     }
-    Item_DecayVelocityScalar(self, 5.0f);
+    Item_EaseScale(self, 5.0f);
     switch (self->mode) {
     case ITEM_REACT_ITEM_HIT:
         self->velocity.y += -0.1f;
@@ -216,7 +216,7 @@ void Dossun_State1And2_HeldOrFly(ItemObject *self, DossunWork *w)
             SpriteSlot_SetAnimFrameAndApplyScale(&self->sprite, 0, 0.0f);
             self->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(-1.0f, 2.8797927f, 1.0f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(-1.0f, 2.8797927f, 1.0f, self, 1);
             Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
@@ -256,8 +256,11 @@ void Dossun_State1And2_HeldOrFly(ItemObject *self, DossunWork *w)
         }
         Item_HomingScanAndSteer(self, 0, 1);
         self->rotation.y = BuildOrientationFromYaw(0.17453289f + self->rotation.y);
-        Item_DecayVelocityScalar(self, 5.0f);
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        Item_EaseScale(self, 5.0f);
+        /* fakematch (copy): this block spells out Dossun_Kick.
+         * natural: Dossun_Kick(...) (12-27, lane 2: the call changes the
+         * function). */
+        if (self->hitState == ITEMHIT_HIT) {
             self->hitState = ITEMHIT_OFF;
             SoundMgr_PlaySE_Positional(0xCB, self->position, 0);
             Item_ApplyHitImpulse(self);
@@ -316,15 +319,15 @@ void Dossun_State1And2_HeldOrFly(ItemObject *self, DossunWork *w)
             }
             if (self->position.y + self->velocity.y < w->groundY - 3.0f || w->stopped != 0) {
                 if (w->stopped == 0) {
-                    unsigned char *e;
+                    DrawEffect *e;
 
                     SoundMgr_PlaySE_Positional(0xB5, self->position, 0);
                     DrawEffect_ItemHitBurst_Spawn(self->position, self->velocity, 3);
                     self->position.y = w->groundY - 3.0f;
                     if (w->hitKart != 0) {
-                        e = (void *)DrawEffect_SpawnDirect(DrawEffect_Cb_ItemBoxBurstSpawner);
+                        e = DrawEffect_SpawnDirect(DrawEffect_Cb_ItemBoxBurstSpawner);
                         if (e != 0) {
-                            Vec3_Copy(&((DrawEffect *)e)->pos, &self->position);
+                            Vec3_Copy(&e->pos, &self->position);
                         }
                     }
                 }
@@ -374,7 +377,7 @@ void Dossun_State1And2_HeldOrFly(ItemObject *self, DossunWork *w)
             }
             break;
         }
-        Item_DecayVelocityScalar(self, 5.0f);
+        Item_EaseScale(self, 5.0f);
         self->rotation.y = AngleStepForward_OrSnap(self->rotation.y, w->u18.yaw, 0.17453289f);
         if (self->subStep == 1 || self->subStep == 2) {
             self->rotation.x = AngleStepTowards_Shortest(self->rotation.x, Dossun_ClampPitch(Item_ProbeForwardGroundPitch(self->position, self->rotation.y, 10.0f, self->position.y - w->groundY)), 0.017453289f);
@@ -415,7 +418,7 @@ void Dossun_State1And2_HeldOrFly(ItemObject *self, DossunWork *w)
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             ItemTracker_ReleaseLock(self);
             Dossun_Kick(self, w);
         }
@@ -428,8 +431,6 @@ void Dossun_State1And2_HeldOrFly(ItemObject *self, DossunWork *w)
  * sub-state, sub-state 3 reels the item back to the kart's joint 13 before
  * it is retired. */
 
-extern void Dossun_State1And2_HeldOrFly(ItemObject *self, DossunWork *w);
-extern void Dossun_State2_Drop(ItemObject *self, DossunWork *w);
 
 void ItemObject_Tick_Kind3b_Dossun(ItemObject *self)
 {
@@ -481,11 +482,8 @@ void ItemObject_Tick_Kind3b_Dossun(ItemObject *self)
             Vec pos = *&self->position;
             Mtx44_Translate(m, m, &pos);
         }
-        DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m);
+        Mtx_TransposeFromMtx44(self->sprite.matrix, m);
     }
-    if (w->timers[0] != 0) w->timers[0]--;
-    if (w->timers[1] != 0) w->timers[1]--;
-    if (w->timers[2] != 0) w->timers[2]--;
-    if (w->timers[3] != 0) w->timers[3]--;
+    DrawEffect_TickTimers(w->timers);
 }
 

@@ -135,13 +135,15 @@ void GXSetProjectionv(float *p);
 extern void GXSetViewport(float left, float top, float width, float height, float nearZ, float farZ);
 void GXSetTexCoordGen2(int dst, int func, int src, int mtx, int normalize, int postmtx);
 
+/* An accessor: read straight into `count`, the member takes the register the
+ * target gives the loop's offset. */
+static inline int DisplayContext_EntryCount(DisplayContext *self) { return self->count; }
 void DisplayContext_Flush(DisplayContext *self)
 {
     Mtx texture;
     Mtx position;
     Mtx44 projection;
     DebugFontHeader *font;
-    int offset;
     int count;
     int i;
 
@@ -178,9 +180,9 @@ void DisplayContext_Flush(DisplayContext *self)
         GXSetVtxDescv(sDebugVtxDesc);
         GXSetVtxAttrFmtv(0, sDebugVtxFmt);
         GXSetArray(11, (void *)sDebugColors, 2);
-        count = self->count;
-        for (i = 0, offset = 0; i < count; offset += sizeof(TextEntry), i++) {
-            TextRenderer_DrawEntry(self, (TextEntry *)((char *)self->entries + offset));
+        count = DisplayContext_EntryCount(self);
+        for (i = 0; i < count; i++) {
+            TextRenderer_DrawEntry(self, &self->entries[i]);
         }
         GXSetChanCtrl(4, 1, 1, 1, 1, 2, 2);
         GXSetScissor(self->scissor[0], self->scissor[1], self->scissor[2], self->scissor[3]);
@@ -200,11 +202,11 @@ extern int vsprintf(char *, const char *, va_list);
 extern char *strncpy(char *, const char *, unsigned long);
 
 void DrawText(DisplayContext *ctx, int x, int y, int color, float scale, const char *fmt, ...) {
-    char buf[0x74];
+    char buf[sizeof(ctx->current.text)];
     va_list args;
     int enabled;
 
-    if (ctx->count < 0x7F) {
+    if (ctx->count < DISPLAY_TEXT_ENTRIES - 1) {
         enabled = OSDisableInterrupts();
         va_start(args, fmt);
         vsprintf(buf, fmt, args);
@@ -246,7 +248,7 @@ DisplayContext::DisplayContext() { /* DisplayContext_Init */
     this->current.y = 0;
     this->current.color = 0xFF;
     this->current.scale = 1.0f;
-    memset(this->current.text, 0, 0x74);
+    memset(this->current.text, 0, sizeof(this->current.text));
     this->count = 0;
     if (this->font == 0) {
         if (OSGetFontEncode() == 1) {
@@ -259,8 +261,8 @@ DisplayContext::DisplayContext() { /* DisplayContext_Init */
             this->font = 0;
         }
     }
-    memset(&this->current, 0, 0x84);
-    this->entries = (TextEntry *)OSAllocFromHeap(__OSCurrHeap, 0x4200);
+    memset(&this->current, 0, sizeof(this->current));
+    this->entries = (TextEntry *)OSAllocFromHeap(__OSCurrHeap, DISPLAY_TEXT_ENTRIES * sizeof(TextEntry));
 
 }
 

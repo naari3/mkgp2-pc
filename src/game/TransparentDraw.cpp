@@ -16,7 +16,8 @@
 
 extern "C" {
 #include "game/TransparentDraw.h"
-#include "game/types/Vec3.h"
+#include "game/types/clCamera.h"
+#include "game/types/Vec.h"
 #include "game/Scene3D.h"
 
 #include "game/types/TDrawEntry.h"
@@ -28,12 +29,12 @@ extern unsigned char g_transparentDrawActive;  /* .sbss: transparent draw system
 extern TDrawObj *g_transparentDrawHead;      /* .sbss: draw chain head */
 extern TDrawSlot g_transparentDrawSlots[32];  /* .bss: slot table */
 
-/* kept local: with sysdolphin/baselib/lobj.h in place of the local copies this unit does not build */
+/* sysdolphin/baselib/lobj.h returns struct HSD_LObj *; this unit keeps the light as its TDrawObj view */
 extern TDrawObj *HSD_LObjLoadDesc(void *);
 #include "game/MemoryManager_Alloc.h"
 #include "game/clGame.h"
 #include "game/types/mtx_fns.h"
-/* kept local: with sysdolphin/baselib/lobj.h in place of the local copies this unit does not build */
+/* see HSD_LObjLoadDesc: lobj.h takes void * / struct HSD_LObj *, this unit its TDrawObj view */
 extern void HSD_LObjDeleteCurrentAll(int);
 extern void HSD_LObjAddCurrent(TDrawObj *);
 
@@ -50,10 +51,7 @@ int TransparentDraw_InitEntry(TDrawEntry *self, BuiltinLightDesc *desc) {
     self->desc.next = 0;
     self->desc.flags = desc->flags;
     self->desc.attnflags = desc->attnflags;
-    self->desc.color[0] = desc->color[0];
-    self->desc.color[1] = desc->color[1];
-    self->desc.color[2] = desc->color[2];
-    self->desc.color[3] = desc->color[3];
+    for (int k = 0; k < 4; k++) self->desc.color[k] = desc->color[k];
 
     if (desc->position != 0) {
         self->desc.position = &self->position;
@@ -168,8 +166,8 @@ int TransparentDraw_SortAndDispatch(void) {
     TDrawObj *chain;
     int i;
     float mtx[3][4];
-    Vec3 cam;
-    Vec3 v;
+    Vec cam;
+    Vec v;
 
     if (g_transparentDrawActive == 0) {
         return 0;
@@ -194,11 +192,11 @@ int TransparentDraw_SortAndDispatch(void) {
         return 0;
     }
 
-    PSMTXCopy(CObj_GetViewMatrix_Cached(GetCourseScene3D()), mtx);
+    PSMTXCopy(GetCourseScene3D()->GetViewMatrix_Cached(), mtx);
     mtx[2][3] = 0.0f;
     mtx[1][3] = 0.0f;
     mtx[0][3] = 0.0f;
-    CObj_GetEyePosition(GetCourseScene3D(), &cam);
+    GetCourseScene3D()->GetEyePosition(&cam);
 
     for (i = 0; i < 32; i++) {
         TDrawPos *pos;

@@ -1,24 +1,17 @@
 /* clWCBlossom: deferred generation, definitions in reverse address order.
  * The compiler emits the vtable, base list, RTTI records and class names. */
 #include "game/miyazakishare/DListUtil.h"
+#include "game/types/clCamera.h"
 #include "game/Scene3D.h"
 #include "game/mapobject/mapobject.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clWCBlossom.h"
 extern "C" {
-/* a .rodata table (symbols.txt) no source file defines yet */
-extern struct BlossomEmitter kBlossomEmitters[7];
 #include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
 }
-#ifndef __MWERKS__ /* the names other units use (tools/alias_census.py) */
-#define kEmitters kBlossomEmitters
-#endif
-#ifdef __MWERKS__
-static const BlossomEmitter kEmitters[7] = {
-#else /* declared above without const */
-BlossomEmitter kEmitters[7] = {
-#endif
+/* The lines petals start from. */
+static const BlossomEmitter kBlossomEmitters[7] = {
     {{222.0f, 130.0f, -1600.0f}, {100.0f, 70.0f, -1700.0f}},
     {{222.0f, 130.0f, -1300.0f}, {100.0f, 70.0f, -1300.0f}},
     {{222.0f, 130.0f, -998.0f}, {100.0f, 70.0f, -900.0f}},
@@ -33,7 +26,7 @@ extern "C" {
 /* SDK, C library and runtime prototypes: this unit cannot include the dolphin
  * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
  * include path), and no shared game header declares these. */
-extern void Vec3_Normalize(const Vec3f *, Vec3f *);
+#include "game/types/mtx_fns.h"
 }
 clWCBlossom::clWCBlossom() {
     int i;
@@ -56,8 +49,8 @@ clWCBlossom::clWCBlossom() {
     directions = (BlossomWind *)AllocArray(0x70);
     particles = (BlossomPetal *)AllocArray(0x13B0);
     for (i = 0; i < 7; i++) {
-        Vec3_Subtract(&kEmitters[i].end, &kEmitters[i].start, &directions[i].direction);
-        Vec3_Normalize(&directions[i].direction, &directions[i].direction);
+        PSVECSubtract(&kBlossomEmitters[i].end, &kBlossomEmitters[i].start, &directions[i].direction);
+        PSVECNormalize(&directions[i].direction, &directions[i].direction);
         directions[i].cooldown = 0;
     }
     for (i = 0; i < 70; i++) {
@@ -74,9 +67,6 @@ clWCBlossom::~clWCBlossom() {
 
 extern "C" {
 /* SDK and C library prototypes; see the note above */
-float PSVECSquareMag(const Vec3f *);
-float Vec3_Dot(const Vec3f *, const Vec3f *);
-void PSMTXMultVec(const Mtx, const Vec3f *, Vec3f *);
 float Saturate_Double(float, float, float);
 }
 
@@ -109,18 +99,18 @@ static inline float PhaseRandom(clWCBlossom *self, float scale, float base) {
 void clWCBlossom::Update() {
     clCamera *scene = GetCourseScene3D();
     if (scene == 0) return;
-    Vec3f camera;
-    Vec3f delta;
+    Vec camera;
+    Vec delta;
     Mtx rotation;
-    CObj_GetEyePosition(scene, &camera);
+    scene->GetEyePosition(&camera);
     for (int i = 0; i < 7; i++) {
         if (this->directions[i].cooldown > 0) {
             this->directions[i].cooldown--;
             continue;
         }
-        Vec3_Subtract(&camera, &kBlossomEmitters[i].start, &delta);
+        PSVECSubtract(&camera, &kBlossomEmitters[i].start, &delta);
         float distance = PSVECSquareMag(&delta);
-        float facing = Vec3_Dot(&delta, &this->directions[i].direction);
+        float facing = PSVECDotProduct(&delta, &this->directions[i].direction);
         if (distance < 9000000.0f && facing >= 0.0f) {
             BlossomPetal *p = FindFreeParticle(this);
             if (p != 0) {
@@ -175,12 +165,11 @@ extern "C" {
 #include "sysdolphin/baselib/jobj.h"
 #include "game/Cull_SphereInFrustum.h"
 /* SDK and C library prototypes; see the note above */
-extern void PSMTXScale(Mtx m, float x, float y, float z);
 struct clNormal3D;
 }
 
 void clWCBlossom::Draw() {
-    GXChannel ch(Archive_GetRootJObj(model), HSD_JObjGetDObj(Archive_GetRootJObj(model)), 0x40000000, 1);
+    GXChannel ch(model->GetRootJObj(), HSD_JObjGetDObj(model->GetRootJObj()), 0x40000000, 1);
     BlossomPetal *e;
     Mtx tmp;
     Mtx m;
@@ -197,7 +186,7 @@ void clWCBlossom::Draw() {
             m[0][3] = e->position.x;
             m[1][3] = e->position.y;
             m[2][3] = e->position.z;
-            Object_SetColorAlphaOnly(model, e->alpha, 0);
+            model->SetColorAlphaOnly(e->alpha, 0);
             ch.PushTransform(m);
         }
     }

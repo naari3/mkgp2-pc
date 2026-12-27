@@ -1,9 +1,11 @@
-/* The boot file, 0x8002CFB8..0x8002F9B4. It starts with the frame flag
- * accessors (once VBlank.c: their bytes stand between the boot variables in
+/* The boot file, 0x8002CFB8..0x8002F9B4. It starts with the setting flag
+ * accessors for the card reader, the camera and the service menu (once
+ * VBlank.c: their bytes stand between the boot variables in
  * .sbss, so they are this file's), then ServiceButton_Handler.cpp, Camera.c
  * and BackupBuffer_InitAsTexture.c. */
 #define BOOTDISPATCHER_OWNER
 #include "game/BootDispatcher.h"
+#include "game/os_time.h"
 #include "game/GameIds.h"
 #include "game/clstream/ClStream.h"
 #include "game/StrPcbDevice.h"
@@ -23,12 +25,12 @@ extern "C" {
 #include "game/types/CardTaskManager.h"
 void BootStateStruct_RefreshIfDue();
 #include "dolphin/base/PPCArch.h"
-void AmBoot_GetSavedRegion(void *); /* triforce/amboot.h with the definition's declaration did not replace this here (tried 12-25) */
+#include "triforce/amboot.h"
 int AcLib_Init(int, int, BootError *);
 unsigned int AmJvs_GetBaseStatus();
-void *AmBoot_GetRenderMode(int); /* triforce/amboot.h with the definition's declaration did not replace this here (tried 12-25) */
+void *AmBoot_GetRenderMode(int); /* amboot.c returns a const GXRenderModeObj *, and dolphin's GX headers clash with this unit's own GXTexObj; triforce/amboot.h leaves it out */
 #include "triforce/amcoin.h"
-/* kept local: with triforce/amsys.h in place of the local copies this unit does not build */
+/* triforce/amsys.h returns an AmInfo *; this unit reads it as its BootState view */
 BootState *AmSys_GetInfo();
 int AmSys_IsStarted();
 #include "game/acLib.h"
@@ -38,19 +40,16 @@ void *OSGetArenaHi(); /* dolphin/os.h clashes with this unit's own GXTexObj */
 void *OSGetArenaLo(); /* dolphin/os.h clashes with this unit's own GXTexObj */
 #include "dolphin/os/OSAlloc.h"
 void OSSetArenaLo(void *); /* dolphin/os.h clashes with this unit's own GXTexObj */
-void HSD_SetInitParameter(int, ...); /* sysdolphin/baselib/initialize.h with the definition's declaration did not replace this here (tried 12-25) */
-void HSD_InitComponent(void *); /* sysdolphin/baselib/initialize.h with the definition's declaration did not replace this here (tried 12-25) */
+void HSD_InitComponent(void *); /* initialize.c takes a GXRenderModeObj *, which this unit keeps as void * (see AmBoot_GetRenderMode) */
 void VIWaitForRetrace(); /* dolphin/vi/vifuncs.h clashes with this unit's own GXTexObj */
 #include "game/Backup.h"
 #include "game/PlayStats.h"
-void RaceContext_EnsureSingleton(void);
-#include "game/Sci2Card_BuildRetryReceiptLine.h"
+#include "game/Sci2CardRW.h"
 #include "game/InputMgr.h"
 #include "game/clInputJAMMA.h"
 #include "game/types/InputManager.h"
-void HSD_VISetBlack(int); /* sysdolphin/baselib/video.h with the definition's declaration did not replace this here (tried 12-25) */
+#include "sysdolphin/baselib/video.h"
 #include "game/TextRenderer_Draw.h"
-void SpriteHandle_InitSystem(void);
 
 
 #include "sysdolphin/baselib/initialize.h"
@@ -61,8 +60,6 @@ void GXSetTexCopyDst(int,int,int,int);
 void GXCopyTex(void *, int);
 void GXDrawDone();
 #include "game/types/ZProbe.h"
-void HSD_VICopyXFBAsync(int); /* sysdolphin/baselib/video.h with the definition's declaration did not replace this here (tried 12-25) */
-void HSD_VIDrawDoneXFBAll(); /* sysdolphin/baselib/video.h with the definition's declaration did not replace this here (tried 12-25) */
 /* dolphin/gx/GXTexture.h clashes with this unit's own GXTexObj */
 void GXInvalidateTexAll();
 #define SCI2CARD_GETORCREATE_ARG
@@ -76,16 +73,13 @@ void GXInitTexObjLOD(GXTexObj *, int, int, float, float, float, unsigned char, u
 #include "game/clGame.h"
 #include "game/types/clGame.h"
 #include "game/TCPConn.h"
-void AmBoot_Reboot(int,void *); /* triforce/amboot.h with the definition's declaration did not replace this here (tried 12-25) */
 void *DVDGetFSTLocation(); /* with dolphin/dvd.h the code changes */
 #include "triforce/acsocket.h"
-void AmSrv_LinkARequest106(); /* triforce/amsrv.h with the definition's declaration did not replace this here (tried 12-25) */
-void BootPCBCheck_Init(void);
-void BootPCBCheck_Display(void);
-unsigned char BootPCBCheck_Poll(void);
+#include "triforce/amsrv.h"
+unsigned char BootPCBCheck_Poll(void); /* defined int; read as int (PCBCheck.h form) the caller changes */
 #include "game/PCBCheck.h"
 #include "game/DisplayContext.h"
-extern void (*g_dvdLoadCallback)();
+extern void (*g_dvdLoadCallback)(); /* .sbss 0x806D2238, a stretch no unit owns yet: no owner header */
 
 
 /* The file's zero data, in address order (.bss 0x804FE060, .sbss 0x806D0F88). */
@@ -102,15 +96,15 @@ BootState g_bootState;
  * the linker kept this file's copy of its static. */
 float g_flashUpAngle;
 signed char g_flashUpAngleInit;
-unsigned char g_serviceButtonExtra;
+unsigned char g_serviceMenuOpen;
 unsigned char g_bootStatsOverlay;
 CardTaskManager *g_cardTaskManager;
-unsigned char g_serviceEnable;
-unsigned char vblank_flag;
-unsigned char g_serviceLatchAux96;
-unsigned char g_serviceLatchAux97;
-unsigned char g_serviceValue;
-unsigned char g_vblankValue;
+unsigned char g_cardRwAvailable;
+unsigned char g_cameraAvailable;
+unsigned char g_cardRwCheckFailed;
+unsigned char g_cameraCheckFailed;
+unsigned char g_cardRwOff;
+unsigned char g_cameraOff;
 BootTimer *g_bootTimer;
 /* 0 when the boot skips the device check ("no device check"). */
 unsigned char g_bootDeviceCheck;
@@ -133,75 +127,77 @@ void Frame_SetClearColor(unsigned char r, unsigned char g, unsigned char b, unsi
     g_frameClearColor.a = a;
 }
 
-unsigned char BootConfigFlag_Get(void) {
+unsigned char BootDeviceCheck_Get(void) {
     return g_bootDeviceCheck;
 }
 
-int ServiceLatch_CheckTriggered(void) {
-    if (g_serviceEnable == 0) {
+int CardRw_IsOn(void) {
+    if (g_cardRwAvailable == 0) {
         return 0;
     }
-    return g_serviceValue != 1;
+    return g_cardRwOff != 1;
 }
 
-void VBlankValue_Set(int value) {
-    if (vblank_flag != 0) {
-        g_vblankValue = value;
+void CameraOff_Set(int value) {
+    if (g_cameraAvailable != 0) {
+        g_cameraOff = value;
     }
 }
 
-void ServiceLatchAux97_Set(unsigned char value) {
-    g_serviceLatchAux97 = value;
+/* Set when the boot camera check times out; nothing reads it. */
+void CameraCheckFailed_Set(unsigned char value) {
+    g_cameraCheckFailed = value;
 }
 
-void VBlankEnable_Set(unsigned char enable) {
-    vblank_flag = enable;
+void CameraAvailable_Set(unsigned char enable) {
+    g_cameraAvailable = enable;
     if (enable == 0) {
-        g_vblankValue = 1;
+        g_cameraOff = 1;
     }
 }
 
-unsigned char VBlankValue_Get(void) {
-    return g_vblankValue;
+unsigned char CameraOff_Get(void) {
+    return g_cameraOff;
 }
 
-unsigned char GetVBlankFlag(void) {
-    return vblank_flag;
+unsigned char CameraAvailable_Get(void) {
+    return g_cameraAvailable;
 }
 
-void ServiceValue_Set(int value) {
-    g_serviceValue = g_serviceEnable != 0 ? value : 1;
+void CardRwOff_Set(int value) {
+    g_cardRwOff = g_cardRwAvailable != 0 ? value : 1;
 }
 
-void ServiceLatchAux96_Set(unsigned char value) {
-    g_serviceLatchAux96 = value;
+/* Set when the boot card reader check fails; nothing reads it. */
+void CardRwCheckFailed_Set(unsigned char value) {
+    g_cardRwCheckFailed = value;
 }
 
-void ServiceEnable_Set(unsigned char enable) {
-    g_serviceEnable = enable;
+void CardRwAvailable_Set(unsigned char enable) {
+    g_cardRwAvailable = enable;
     if (enable == 0) {
-        g_serviceValue = 1;
+        g_cardRwOff = 1;
     }
 }
 
-unsigned char ServiceValue_Get(void) {
-    return g_serviceValue;
+unsigned char CardRwOff_Get(void) {
+    return g_cardRwOff;
 }
 
-unsigned char ServiceEnable_Get(void) {
-    return g_serviceEnable;
+unsigned char CardRwAvailable_Get(void) {
+    return g_cardRwAvailable;
 }
 
 void *BootStateStruct_Get(void) {
     return &g_bootState;
 }
 
-unsigned char ServiceButtonExtra_Get(void) {
-    return g_serviceButtonExtra;
+unsigned char ServiceMenuOpen_Get(void) {
+    return g_serviceMenuOpen;
 }
 
-void ServiceButtonExtra_Set(unsigned char value) {
-    g_serviceButtonExtra = value;
+void ServiceMenuOpen_Set(unsigned char value) {
+    g_serviceMenuOpen = value;
 }
 
 }
@@ -215,6 +211,7 @@ static const char *g_bootNoticeLines[10] = {
  * points at them); they keep address names because nothing tells what they
  * were. 802E908C looks like 18 speed curves of seven (distance, speed) points. */
 static const float lbl_802E905C[4][3] = {{0.0f,0.0f,-300.0f},{0.0f,0.0f,0.0f},{0.0f,0.0f,0.0f},{1.0f,0.7f,0.9f}};
+/* unread (see above): keeps its address name */
 static const float lbl_802E908C[18][7][2] = {
     {{0.0f,0.0f},{500.0f,66.66667f},{1000.0f,66.66667f},{2000.0f,66.66667f},{3000.0f,66.66667f},{4000.0f,66.66667f},{5000.0f,66.66667f}},
     {{0.0f,0.0f},{500.0f,66.66667f},{1000.0f,66.66667f},{2000.0f,66.66667f},{3000.0f,66.66667f},{4000.0f,66.66667f},{5000.0f,66.66667f}},
@@ -245,6 +242,7 @@ static const char lbl_802E94C8[0xC] = "DONKEY KONG";
 static const char lbl_802E94D4[0xB] = "Ms.PAC-MAN";
 static const char lbl_802E94E0[0xE] = "Take Standard";
 static const char lbl_802E94F0[0x9] = "Take All";
+/* unread (see above): keeps its address name */
 static const unsigned char lbl_802E94FC[0x10] = {1,42,0,10,1,1,1,1,2,1,1,1,1,1,1,1};
 /* The two messages of Frame_PostDraw_BackupBuffer keep their names: as
  * literals they come out behind the "BD ID" strings of the overlay, whose
@@ -270,9 +268,7 @@ extern "C" BootTextBuffer *g_bootTextBuffer;
 static inline unsigned char BootState_IsDue(void)
 {
     BootTimer *timer = g_bootTimer;
-    if ((float)((OSGetTick() - timer->lastTick) * 8 /
-                (*(unsigned int *)0x800000F8 / 4 / 125000)) /
-            1e+06f >= SAFE) {
+    if ((float)OSTicksToMicroseconds(OSGetTick() - timer->lastTick) / 1000000.0f >= SAFE) {
         return 1;
     }
     return 0;
@@ -294,8 +290,8 @@ static inline void UpdatePerFrameState()
     struct Sci2Card *card = Sci2Card_Singleton_Get();
     if (card) {
         unsigned char active;
-        if (!g_serviceEnable) active=0;
-        else if (g_serviceValue==1) active=0;
+        if (!g_cardRwAvailable) active=0;
+        else if (g_cardRwOff==1) active=0;
         else active=1;
         if (active==1) Sci2Card_Tick(card);
     }
@@ -303,7 +299,7 @@ static inline void UpdatePerFrameState()
     InputManager *input=GetInputManager();
     if (input) input->TickAndDispatch();
     struct StrPcb *pcb=StrPcb_GetInstance();
-    if (pcb) StrPcb_OutputTick(pcb);
+    if (pcb) pcb->OutputTick();
     ClSound_Update();
     FrameUpdate();
     CreditMgr_PollInsertAndPlay(0);
@@ -357,11 +353,11 @@ static inline void Shutdown()
  * above. */
 extern "C" unsigned char ServiceButton_Handler() {
     if (g_currentSceneState==SYNC_SERVICE_MENU) return 0;
-    if (g_serviceButtonExtra==1) return 0;
+    if (g_serviceMenuOpen==1) return 0;
     struct Sci2Card *card = Sci2Card_Singleton_Get();
     if (card && !Sci2Card_IsIdleOrExhausted(card)) return 0;
-    if (InputMgr_GetPlayer(GetInputManager(),0)->IsHeld(0x800)) {
-        if (InputMgr_GetPlayer(GetInputManager(),0)->IsPressed(0x1000)) {
+    if (GetInputManager()->GetPlayer(0)->IsHeld(0x800)) {
+        if (GetInputManager()->GetPlayer(0)->IsPressed(0x1000)) {
             AcLib_DisableCoinInput();
             clTestMode *menu=new clTestMode(11);
             SetSyncTarget(SYNC_SERVICE_MENU);
@@ -377,7 +373,7 @@ extern "C" unsigned char ServiceButton_Handler() {
             Shutdown();
             return 0;
         }
-    } else if (InputMgr_GetPlayer(GetInputManager(),0)->IsPressed(0x1000)) {
+    } else if (GetInputManager()->GetPlayer(0)->IsPressed(0x1000)) {
         SetSyncTarget(SYNC_SERVICE_MENU);
         for (int i=0;i<6;i++) {
             Timer_Decrement();
@@ -391,14 +387,14 @@ extern "C" unsigned char ServiceButton_Handler() {
 }
 
 /* Sets frame hook `idx` (0 = begin, 1 = end) and returns the old one. */
-extern "C" clCallback *SetActiveCamera(int idx, clCallback *hook) {
+extern "C" clCallback *Frame_SetHook(int idx, clCallback *hook) {
     clCallback *old = (&g_frameHooks.begin)[idx];
     (&g_frameHooks.begin)[idx] = hook;
     return old;
 }
 
 /* ASSUMED: a function the linker dropped. The file's pool has the profile
- * timer's constants (1e6f and the tick conversion double) in front of the
+ * timer's constants (1000000.0f and the tick conversion double) in front of the
  * 0.0f of BackupBuffer_InitAsTexture, and the first surviving function with
  * a ScopedTimer (Frame_PostDraw_BackupBuffer) comes after it. A timed
  * function generated here explains that order; a dropped function leaves no
@@ -494,12 +490,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
     g_memoryManagerReady=1;
     HSD_SetInitParameter(0,0x40000);
     HSD_SetInitParameter(1,2);
-    g_serviceEnable=0;
-    vblank_flag=0;
-    g_vblankValue=1;
-    g_serviceValue=1;
-    g_serviceLatchAux96=0;
-    g_serviceLatchAux97=0;
+    g_cardRwAvailable=0;
+    g_cameraAvailable=0;
+    g_cameraOff=1;
+    g_cardRwOff=1;
+    g_cardRwCheckFailed=0;
+    g_cameraCheckFailed=0;
     HSD_InitComponent(component);
     VIWaitForRetrace(); VIWaitForRetrace();
     g_bootTimer=(BootTimer *)Alloc(4);
@@ -511,14 +507,14 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
     }
     GameBoot_Init();
     PlayStats_LoadOrInitForBoot();
-    RaceContext_EnsureSingleton();
+    clGame_GetOrCreate();
     if (g_backupData.card.receiptTest==1) Sci2Card_FlagReceiptTestEnable();
     BackupData *config=&g_backupData;
-    ServiceEnable_Set(config->cardRwAvailable);
-    VBlankEnable_Set(1);
-    ServiceValue_Set(config->cardRw ? 0 : 1);
-    if (config->camera) g_vblankValue = 0;
-    else g_vblankValue = 1;
+    CardRwAvailable_Set(config->cardRwAvailable);
+    CameraAvailable_Set(1);
+    CardRwOff_Set(config->cardRw ? 0 : 1);
+    if (config->camera) g_cameraOff = 0;
+    else g_cameraOff = 1;
     InputMgr_Init();
     StrPcb_EnsureInstance();
     /* The cast keeps the address in a register instead of folding it into
@@ -527,8 +523,8 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
     clInputJAMMA::SetSteeringCalibration(calibration->steerCalib);
     clInputJAMMA::SetAccelCalibration(calibration->accelCalib);
     clInputJAMMA::SetBrakeCalibration(calibration->brakeCalib);
-    StrPcb_SetPositionTarget(StrPcb_GetInstance(),(short)calibration->posCalib);
-    StrPcb_SetIntensityMode(StrPcb_GetInstance(),config->steeringPower);
+    StrPcb_GetInstance()->SetPositionTarget((short)calibration->posCalib);
+    StrPcb_GetInstance()->SetIntensityMode(config->steeringPower);
     ClSound_InitSoundSystem();
     clSound_setSystemVolume((unsigned char)((g_backupData.volume<<7)/15));
     ClSound_SetGameVolume((unsigned char)((g_backupData.volume<<7)/15));
@@ -547,8 +543,8 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
     }
     TextRenderer_GetInstance();
     int effect=g_backupData.cabinet-1;
-    StrPcb_BeginEffect(StrPcb_GetInstance(),effect);
-    StrPcb_DrainInputBuffer(StrPcb_GetInstance());
+    StrPcb_GetInstance()->BeginEffect(effect);
+    StrPcb_GetInstance()->DrainInputBuffer();
     if (service==1) {
         *serviceMode=1;
         DebugPrintf("enter test mode\n");
@@ -556,18 +552,18 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
         return;
     }
     if ((~AmJvs_GetBaseStatus())&1) {
-        g_serviceEnable=0;
-        g_serviceValue=1;
-        vblank_flag=0;
-        g_vblankValue=1;
+        g_cardRwAvailable=0;
+        g_cardRwOff=1;
+        g_cameraAvailable=0;
+        g_cameraOff=1;
         g_bootDeviceCheck=0;
         DebugPrintf("no device check\n");
     } else g_bootDeviceCheck=1;
     SpriteHandle_InitSystem();
     if (g_bootDeviceCheck==1) {
         unsigned char card=1, other=1;
-        if (!g_serviceEnable || g_serviceValue==1) card=0;
-        if (!vblank_flag || g_vblankValue==1) other=0;
+        if (!g_cardRwAvailable || g_cardRwOff==1) card=0;
+        if (!g_cameraAvailable || g_cameraOff==1) other=0;
         g_cardTaskManager=new CardTaskManager(g_backupData.steeringPower!=0,card,other);
         int state=g_cardTaskManager->Tick();
         while (state==2) {
@@ -590,13 +586,13 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
     DebugPrintf("dvd location adrs %08x\n",DVDGetFSTLocation());
     for (;;) {
         BootState state=*AmSys_GetInfo();
-        if (((unsigned char *)&state)[0x14] && ((unsigned char *)&state)[0x15]) break;
+        if (state.netVer.part[0] && state.netVer.part[1]) break;
         BootWait wait;
         wait.Start();
         while (wait.Done() == 0) {}
         RefreshBootState();
     }
-    AcSock_CloseAll(); AmSrv_LinkARequest106(); InitGlobalTimer(); PCBComm_Init();
+    AcSock_CloseAll(); AmSrv_LinkARequest106(); TCPConn_InitBuffers(); PCBComm_Init();
     SetBootColor(g_frameClearColor);
     BootPCBCheck_Init();
     while (BootPCBCheck_Poll()) {
@@ -608,7 +604,7 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
             Frame_UpdatePerFrameState();
         if (ServiceButton_Handler()==1) Game_Shutdown();
     }
-    BootNotice_CheckEnterCondition();
+    BootPCBCheck_Exit();
     if (!g_backupData.debugDisplay) {
         SetSyncTarget(55);
         BootNotice notice;
@@ -664,7 +660,7 @@ extern "C" int HeapStats_DumpForTag(const char *tag)
     return 0;
 }
 
-extern "C" int isJapanese(void)
+extern "C" int isEnglishVersion(void)
 {
     return 0;
 }
@@ -674,7 +670,12 @@ extern "C" void DebugLog_LvIdMsg(int lv, int id, const char *msg)
     DebugPrintf("lv %d id %d msg:%s\n", lv, id, msg);
 }
 
-/* Three strings nothing in the linked program uses. */
-static const char lbl_802E9664[0x18] = "all alloc memory %d[kb]";
-static const char lbl_802E967C[0x18] = "max alloc memory %d[kb]";
-static const char lbl_802E9694[0x14] = "memory block     %d";
+/* ASSUMED: a memory report nothing calls (the linker drops it); only its
+ * three format strings are left in the target, kept by "active:" renames in
+ * tools/extab_user_renames.json. */
+static void DebugLog_MemoryReport(int allKb, int maxKb, int blocks)
+{
+    DebugPrintf("all alloc memory %d[kb]", allKb);
+    DebugPrintf("max alloc memory %d[kb]", maxKb);
+    DebugPrintf("memory block     %d", blocks);
+}

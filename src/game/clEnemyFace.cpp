@@ -3,18 +3,15 @@
  * Built with -inline deferred: the definitions are in the reverse of their
  * .text order. */
 #include "game/types/clEnemyFace.h"
+#include "game/types/KartDriver.h"
 #include "game/types/clCamera.h"
 #include "libc/stddef.h"
 #include "game/types/PathManager.h"
 
-clEFace3D::~clEFace3D() {
-    delete model;
-}
+clEFace3D::~clEFace3D() { delete model; }
 
 FaceRequest g_enemyFaceRequests[4];
-static inline unsigned char FaceHidden(KartDriver *k) {
-    return (k->itemBus->mask & 0x8000000000ULL) == 0 ? 0 : 1;
-}
+static inline unsigned char FaceHidden(KartDriver *k) { return (k->itemBus->mask & 0x8000000000ULL) == 0 ? 0 : 1; }
 
 static inline void FaceScale(clEFacePoly *model, float scale) {
     model->scale = scale;
@@ -28,17 +25,17 @@ static inline void FacePosition(clEFacePoly *model, clEFace3D *face) {
 }
 
 static inline void FaceDepthRange(clCamera *scene) {
-    HSDObj *cobj = scene->cobj;
+    struct HSD_CObj *cobj = scene->cobj;
     HSD_CObjGetNear(cobj);
     HSD_CObjGetFar(cobj);
 }
 
-clEnemyFace::clEnemyFace(PathManager *path, int p) : state(1), param(p), holder(0) {
+clEnemyFace::clEnemyFace(PathManager *path, int p) : state(1), prio(p), holder(0) {
     for (int i = 0; i < 4; i++) {
         karts[i] = 0;
         faces[i] = 0;
-        icons[i] = 0;
-        rings[i] = 0;
+        names[i] = 0;
+        badges[i] = 0;
         order[i] = 0;
     }
     if (path == 0) {
@@ -51,14 +48,14 @@ clEnemyFace::clEnemyFace(PathManager *path, int p) : state(1), param(p), holder(
             int slot = e->kart->slot;
             if (slot != GetDisplayBufferIndex(e->kart) && slot != 6) {
                 karts[i] = e->kart;
-                faces[i] = new clEFace3D(e->kart, param);
-                icons[i] = new clEName3D(e->kart, param);
-                rings[i] = new clENo3D(e->kart, param);
+                faces[i] = new clEFace3D(e->kart, prio);
+                names[i] = new clEName3D(e->kart, prio);
+                badges[i] = new clENo3D(e->kart, prio);
             }
         }
         dist[i] = 0.0f;
         order[i] = i;
-        iconScale[i] = 1.0f;
+        labelScale[i] = 1.0f;
         g_enemyFaceRequests[i].kart = 0;
         g_enemyFaceRequests[i].arg = 0;
     }
@@ -69,17 +66,15 @@ clEnemyFace::~clEnemyFace() {
         if (faces[i]) {
             delete faces[i];
             faces[i] = 0;
-            delete icons[i];
-            icons[i] = 0;
-            delete rings[i];
-            rings[i] = 0;
+            delete names[i];
+            names[i] = 0;
+            delete badges[i];
+            badges[i] = 0;
         }
     }
 }
 
-clEnemyFace *EnemyFace_Create(PathManager *path, int param) {
-    return new clEnemyFace(path, param);
-}
+clEnemyFace *EnemyFace_Create(PathManager *path, int prio) { return new clEnemyFace(path, prio); }
 
 void EnemyFace_Preload() {
     PreloadResource(0xC2F);
@@ -97,39 +92,39 @@ void clEnemyFace::Sort() {
     }
     const float *m;
     FaceDepthRange(scene);
-    Vec3f eye;
-    CObj_GetEyePosition(scene, &eye);
+    Vec eye;
+    scene->GetEyePosition(&eye);
     KartDriver *player = g_playerRenderObj;
     for (int i = 0; i < 4; i++) {
         if (karts[i]) {
-            m = KartDriver_GetKartRootMtx(karts[i]);
+            m = karts[i]->GetKartRootMtx();
             world[i].x = m[3];
             world[i].y = 60.0f + m[7];
             world[i].z = m[11];
             float w;
             Vec3c p(world[i].x, world[i].y, world[i].z);
-            CObj_ProjectPoint(scene, &screen[i].x, &screen[i].y, &w, &screen[i].z, p.x, p.y, p.z);
+            scene->ProjectPoint(&screen[i].x, &screen[i].y, &w, &screen[i].z, p.x, p.y, p.z);
             if (screen[i].z > 1.0f) {
-                iconScale[i] = 0.0f;
+                labelScale[i] = 0.0f;
                 faceScale[i] = 0.0f;
             } else if (karts[i]->visible == 0) {
-                iconScale[i] = 0.0f;
+                labelScale[i] = 0.0f;
                 faceScale[i] = 0.0f;
                 dist[i] = 0.0f;
             } else {
                 float d = -1.0f * w;
                 if (d > 3000.0f || d < 60.0f) {
-                    iconScale[i] = 0.0f;
+                    labelScale[i] = 0.0f;
                     faceScale[i] = 0.0f;
                     dist[i] = 0.0f;
                 } else {
                     faceScale[i] = (500.0f + d) / 1000.0f;
-                    iconScale[i] = (2500.0f - d) / 2500.0f;
-                    world[i].y = -(15.0f * iconScale[i] - world[i].y);
+                    labelScale[i] = (2500.0f - d) / 2500.0f;
+                    world[i].y = -(15.0f * labelScale[i] - world[i].y);
                     p.y = 38.0f * faceScale[i] + world[i].y;
-                    CObj_ProjectPoint(scene, &screen[i].x, &screen[i].y, &w, &screen[i].z, p.x, p.y, p.z);
-                    float dx = m[3] - KartDriver_GetKartRootMtx(player)[3];
-                    float dz = m[11] - KartDriver_GetKartRootMtx(player)[11];
+                    scene->ProjectPoint(&screen[i].x, &screen[i].y, &w, &screen[i].z, p.x, p.y, p.z);
+                    float dx = m[3] - player->GetKartRootMtx()[3];
+                    float dz = m[11] - player->GetKartRootMtx()[11];
                     dist[i] = dx * dx + dz * dz;
                 }
             }
@@ -192,8 +187,8 @@ void clEnemyFace::Update() {
                 FaceScale(f->model, s);
                 f->model->Update();
             }
-            icons[k]->Draw();
-            rings[k]->Draw();
+            names[k]->Draw();
+            badges[k]->Draw();
         }
     }
 }
@@ -210,14 +205,14 @@ void clEnemyFace::Draw() {
     for (int i = 0; i < 4; i++) {
         int k = order[i];
         if (faces[k]) {
-            icons[k]->Update();
-            rings[k]->Update();
+            names[k]->Update();
+            badges[k]->Update();
             *(Vec3c *)&faces[k]->position.x = world[k]; /* struct copy into x/y/z */
-            icons[k]->SetPos(&screen[k].x);
-            rings[k]->SetPos(&screen[k].x);
+            names[k]->SetPos(&screen[k].x);
+            badges[k]->SetPos(&screen[k].x);
             faces[k]->scale = faceScale[k];
-            icons[k]->scale = iconScale[k];
-            rings[k]->scale = iconScale[k];
+            names[k]->scale = labelScale[k];
+            badges[k]->scale = labelScale[k];
         }
     }
     for (int i = 0; i < 4; i++) {
@@ -248,4 +243,3 @@ void EnemyFace_Request(KartDriver *kart, int arg) {
         }
     }
 }
-

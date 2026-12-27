@@ -1,9 +1,8 @@
 #ifndef GAME_TRANSITIONEFFECTMEMBERS_H
 #define GAME_TRANSITIONEFFECTMEMBERS_H
 
-/* Member holders of clScreenEffect (TransitionEffect.cpp). Under -sym on
+/* Member holders of clScreenEffect (clScreenEffect.cpp). Under -sym on
  * their out-of-line destructors go to this header's .text. */
-extern "C" void Object_DtorWithGXSync(void *, int);
 
 extern "C++" { /* includers wrap this header in extern "C" */
 
@@ -15,7 +14,7 @@ extern "C++" { /* includers wrap this header in extern "C" */
 template <class T> struct TransitionModelOwnerT {
     struct clNormal3D *object;
     TransitionModelOwnerT() : object((struct clNormal3D *)new T) {}
-    ~TransitionModelOwnerT() throw() { Object_DtorWithGXSync(object, 1); }
+    ~TransitionModelOwnerT() throw() { delete object; }
 };
 
 template <class T> struct TransitionOwner {

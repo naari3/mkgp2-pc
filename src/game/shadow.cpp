@@ -23,12 +23,8 @@ struct HSD_Shadow {
 extern "C" {
 #include "sysdolphin/baselib/debug.h"
 #include "game/Debug.h"
-HSD_Shadow *HSD_ShadowAlloc(void); /* sysdolphin/baselib/shadow.h with the definition's declaration did not replace this here (tried 12-25) */
-void HSD_ShadowSetSize(HSD_Shadow *shadow, unsigned short w, unsigned short h); /* sysdolphin/baselib/shadow.h with the definition's declaration did not replace this here (tried 12-25) */
-void HSD_ShadowSetActive(HSD_Shadow *shadow, int active); /* sysdolphin/baselib/shadow.h with the definition's declaration did not replace this here (tried 12-25) */
-void HSD_CObjSetProjectionType(HSD_CObj *cobj, int type); /* sysdolphin/baselib/cobj.h with the definition's declaration did not replace this here (tried 12-25) */
-void HSD_CObjSetNear(HSD_CObj *cobj, float near); /* sysdolphin/baselib/cobj.h with the definition's declaration did not replace this here (tried 12-25) */
-void HSD_CObjSetFar(HSD_CObj *cobj, float far); /* sysdolphin/baselib/cobj.h with the definition's declaration did not replace this here (tried 12-25) */
+#include "sysdolphin/baselib/shadow.h"
+#include "sysdolphin/baselib/cobj.h"
 }
 
 
@@ -57,10 +53,8 @@ typedef struct SRViewingRect {
     float top, bottom, left, right;
     int bits;
 } SRViewingRect;
-#include "sysdolphin/baselib/cobj.h"
-void HSD_CObjGetUpVector(HSD_CObj *cobj, Vec *out); /* sysdolphin/baselib/cobj.h with the definition's declaration did not replace this here (tried 12-25) */
 #include "sysdolphin/baselib/initialize.h"
-/* kept local: with sysdolphin/baselib/mtx.h in place of the local copies this unit does not build */
+/* sysdolphin/baselib/mtx.h takes a float (*)[4] and a float *; this unit passes a void * matrix and a Vec * */
 void HSD_MtxGetTranslate(void *mtx, Vec *out);
 void HSD_ShadowInit(HSD_Shadow *shadow);
 void HSD_ShadowStartRender(HSD_Shadow *shadow);
@@ -76,9 +70,8 @@ void HSD_ViewingRectAddSphere(SRViewingRect *rect, Vec *position, float radius);
 
 
 extern "C" {
-void HSD_ShadowRemove(HSD_Shadow *); /* sysdolphin/baselib/shadow.h with the definition's declaration did not replace this here (tried 12-25) */
-void HSD_ShadowDeleteObject(HSD_Shadow *, void *); /* sysdolphin/baselib/shadow.h with the definition's declaration did not replace this here (tried 12-25) */
-void HSD_ShadowAddObject(HSD_Shadow *, void *); /* sysdolphin/baselib/shadow.h with the definition's declaration did not replace this here (tried 12-25) */
+void HSD_ShadowDeleteObject(HSD_Shadow *, void *); /* shadow.c takes an HSD_JObj *; clShadow::AddObject and DeleteObject hand on their void * argument (sysdolphin/baselib/shadow.h leaves these two out) */
+void HSD_ShadowAddObject(HSD_Shadow *, void *); /* shadow.c takes an HSD_JObj *; clShadow::AddObject and DeleteObject hand on their void * argument (sysdolphin/baselib/shadow.h leaves these two out) */
 }
 
 clShadow::clShadow(float far, float near, int width, int height, HSD_LObj *lobj)

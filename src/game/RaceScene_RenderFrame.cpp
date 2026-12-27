@@ -1,5 +1,5 @@
 /* RaceScene_RenderFrame (0x8009DD64): VS-mode counterpart of
- * RaceScene_RenderPass. Only draws once the scene is running, and draws
+ * clGameSingle::Draw. Only draws once the scene is running, and draws
  * the other karts before the local one. */
 
 #include "game/SceneFog.h"
@@ -17,8 +17,7 @@
 extern "C" {
 #include "game/clGameBattle.h"
 #include "game/GameIds.h"
-extern int g_totalLaps;
-extern int g_currentLap;
+#include "game/RaceClock.h"
 #include "game/types/clDrawManager.h"
 #include "game/types/clScreenEffect.h"
 
@@ -57,6 +56,9 @@ static inline struct clDrawManager *DrawMan(void)
 #include "game/singleton/ScreenEffect.h"
 
 #include "game/SceneDrawInline.h"
+#include "game/types/JyugemuFlag.h"
+#include "game/types/JyugemuReverseFlag.h"
+#include "game/types/ItemShowcase.h"
 
 extern "C" void RaceScene_RenderFrame(clGameBattle *self)
 {
@@ -65,7 +67,7 @@ extern "C" void RaceScene_RenderFrame(clGameBattle *self)
 
     if (g_currentSceneState >= SYNC_RACE_RUN && g_vsSeedDelay == 0 && g_vsFirstFrameDone == 1) {
         if (self->scene->Ready() == 1) {
-            clDrawMan_Buckets_Reset(DrawMan());
+            DrawMan()->ResetBuckets();
             Scene_DrawTransparentAndFog(&self->scene);
             if (g_cupId == 0) {
                 IsTimerModeEnabled();
@@ -74,15 +76,15 @@ extern "C" void RaceScene_RenderFrame(clGameBattle *self)
             if (self->lakitu != 0) {
                 Object_RenderJObjIfWithinRange(self->lakitu);
             }
-            Jyugemu_Flag_Render(self->flag);
-            Jyugemu_ReverseFlag_Render(self->reverseFlag);
+            self->flag->Render();
+            self->reverseFlag->Render();
             LapBannerScene_RenderIfActive(self->lapBanner);
             self->environment->RenderObjects_Timed();
             self->environment->RenderSubsystemPass2_Timed();
             ItemObjectManager_Render();
             AISystem_RenderAll(self->ai, 1);
             CollisionMgr_Render(self->collision);
-            SoundDirection_DebugDraw();
+            AutoDrive_DebugDraw();
             DrawEffect_TickAndCull();
             for (i = 0; i < 4; i++) {
                 if (i != g_vsMyPcb && g_carObjects[i] != 0) {
@@ -92,18 +94,18 @@ extern "C" void RaceScene_RenderFrame(clGameBattle *self)
             for (j = 0; j < 8; j++) {
                 KartDriver *kart = RaceSlot_GetDriverPtr(j);
                 if (kart != 0) {
-                    KartItem_TriggerStateAction(kart);
-                    KartItem_IsAtStartSlot(kart);
+                    kart->UpdateHomingMarker();
+                    kart->DrawHomingMarker();
                 }
             }
             g_carObjects[g_vsMyPcb]->Render(0);
             CoinRows_DrawTimed();
             clItemBoxManager_Draw(ItemBoxManager_Get());
             clDrawMan_EndFrame_NoOp(DrawMan());
-            clDrawMan_Buckets_Dispatch(DrawMan());
+            DrawMan()->Dispatch();
             self->environment->RenderSubsystemPass4_Timed();
-            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_QUAD);
-            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_FLASH);
+            ScreenEffect_Get()->RenderPass(SCREENFX_QUAD);
+            ScreenEffect_Get()->RenderPass(SCREENFX_FLASH);
             if (IsRaceStarted() == 1) {
                 self->hud->DrawMasked(g_hudPartMask0);
             }
@@ -114,15 +116,15 @@ extern "C" void RaceScene_RenderFrame(clGameBattle *self)
             self->hud->DrawMasked(g_hudPartMask2 | g_hudPartMask1 | g_hudPartMask10 | g_hudPartMask11 | g_hudPartMask13 |
                                        g_hudPartMask7 | g_hudPartMask14 | g_hudPartMask15);
             self->hud->DrawMasked(g_hudPartMask12);
-            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_IRIS);
-            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_SHAKE);
-            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_ROULETTE);
+            ScreenEffect_Get()->RenderPass(SCREENFX_IRIS);
+            ScreenEffect_Get()->RenderPass(SCREENFX_SHAKE);
+            ScreenEffect_Get()->RenderPass(SCREENFX_ROULETTE);
             self->scene->Render();
         }
         self->hud->DrawMasked(g_hudPartMask16);
-        TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_FADE);
+        ScreenEffect_Get()->RenderPass(SCREENFX_FADE);
         if (self->finalObject != 0) {
-            ItemShowcase_Draw(self->finalObject);
+            self->finalObject->Draw();
         }
         HSD_StateInvalidate(0x7F);
     }

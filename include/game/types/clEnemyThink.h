@@ -2,7 +2,7 @@
 #define GAME_TYPES_CLENEMYTHINK_H
 
 /* clEnemyThink: the controller of one computer kart (clEnemyThink.cpp).
- * The AI system (ThinkBoxCreate.cpp) owns eight of them in Read_U32 and
+ * The AI system (clEnemyThinkBox.cpp) owns eight of them in Read_U32 and
  * calls their C-named accessors. */
 #include "game/types/EnemyKartParts.h"
 #include "game/types/DriveBehavior.h"
@@ -22,13 +22,36 @@ struct TornadoEffect;
 struct KartDriver;
 class clEnemyThink : public clItemBoxResponder, clHitReaction {
 public:
-    clEnemyThink(int chara, int id, int character, int arg);
+    clEnemyThink(int chara, int id, int character, int slot);
     virtual int Respond(float *x, float *y, float *z);
     virtual ~clEnemyThink();
     virtual unsigned char ApplyIncomingItem(ItemObject *item, int id);
     virtual unsigned char Collide(KartDriver *other);
     virtual int CancelItem();
     virtual unsigned char GrantItem(int item, unsigned char force);
+    void TimedUpdate();
+    void Update();
+    void Render(int arg);
+    void PickRunChance();
+    int GetPathId();
+    KartDriver *GetDriver();
+    void *GetCollidedObject();
+    unsigned char HasItemBoxHit();
+    bool HasItem();
+    void *GetPosition();
+    float GetYaw();
+    float GetYawF();
+    float GetMatrixYaw();
+    void SetAvoidance(unsigned char v);
+    void SetTargetSpeed(float min, float max);
+    void SetItemBoxHit(unsigned char v);
+    void SetItemRestore(int enable);
+    void SetItemTarget(void *target);
+    void SetPosition(float *pos);
+    void SetYaw(float v);
+    void SetMatrixYaw(float v);
+    unsigned char IsItemIdle();
+    void UpdateItemEffects();
 
     AIOwn<KartDriver> driver;               /* 0x10 */
     AIOwn<TornadoEffect> tornado;             /* 0x14 */
@@ -42,7 +65,8 @@ public:
     AIPosition previous;                  /* 0x3C */
     float matrix[12];                     /* 0x48 */
     PathManager *path;                    /* 0x78 */
-    int pathId, kartId, characterId, arg7;
+    int pathId, kartId, characterId;
+    int slot;                             /* 0x88: the kart slot again (clEnemyThinkBox passes i twice) */
     float maxSpeed, minSpeed;             /* 0x8C: target speeds (straight, sharpest corner) */
     unsigned char itemBoxHit;                 /* 0x94: set when an item box hits */
     int restoreTimer;                     /* 0x98 */
@@ -50,11 +74,11 @@ public:
     int cooldown;                         /* 0xA0 */
     float fa4;                            /* 0xA4: bounds scale */
     int category;                         /* 0xA8: item effect now shown */
-    int timer52, timer1B, timer23, timer1D, timer1C;   /* 0xAC */
-    int timer1A, timer22, timer55, timer75, speedTimer; /* 0xC0 */
-    int timer26, timer99, timer9A, timer8C, timer9B, timer9D; /* 0xD4 */
+    int highBeamTimer, nurunuruTimer, hansyaShieldTimer, heavyTimer, toumeiTimer;   /* 0xAC */
+    int kyuusyuuTimer, shieldTimer, rakugakiTimer, hanakusoTimer, speedTimer; /* 0xC0 */
+    int specialCoinTimer, starTimer, magnetTimer, uniboTimer, bananaTrainTimer, pumpTimer; /* 0xD4 */
     int itemTimer;                        /* 0xEC: EnemyParam_RollRandRange result; the item-use logic counts it down */
-    int hitTimer;                         /* 0xF0: 120 after a hit; counted down by the item-use logic (ThinkBoxCreate) */
+    int hitTimer;                         /* 0xF0: 120 after a hit; counted down by the item-use logic (clEnemyThinkBox) */
 };
 }
 

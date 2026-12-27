@@ -20,9 +20,9 @@ inline CoinContinue::CoinContinue()
     prompt.p->SetFrontHandlePos(400.0f, 450.0f);
     prompt.p->SetBackPos(193.0f, 450.0f);
     prompt.p->SetBackHandlePos(244.0f, 450.0f);
-    SpritePairOwner_Reset(prompt.p);
+    prompt.p->Reset();
     prompt.p->FadeIn();
-    FadeObj *o = new TextNode(320.0f, 92.0f, (const unsigned short *)GetTextureByIdAndLang(0x75, -1), 20);
+    FadeObj *o = new TextNode(320.0f, 92.0f, (const unsigned short *)GetLangText(0x75, -1), 20);
     o->tracks[0].Set(0.0f, 1.0f, 0.06666667f);
     ((TextNode *)o)->layer = 5;
     ((TextNode *)o)->scale = 0.9f;
@@ -36,7 +36,7 @@ inline CoinContinue::CoinContinue()
     objs.push_back(o);
     TextSprite tmp;
     tmp.font = 1;
-    (tmp.tm())->SetTexture((const char *)GetTextureByIdAndLang(0x75, -1));
+    (tmp.tm())->SetTexture((const char *)GetLangText(0x75, -1));
     TexMgr_Apply(&tmp);
     (tmp.tm())->SetTexture((const char *)TaPassword_GetText());
     TexMgr_Apply(&tmp);
@@ -58,7 +58,7 @@ inline void CoinContinue::Select() {
         TaPassword_ClearSavedText();
         state = 2;
     } else if (detail.p->Choice() == 0) {
-        *(TaEntry *)&g_playerData.raceTime = g_taRaceRecord;
+        StoreTaRun(g_playerData, g_taRaceRecord);
         state = 2;
     }
     if (state == 2) {
@@ -93,7 +93,7 @@ inline void CoinContinue::Update() {
     if (state != 1) {
         ChoicePanel_Update(detail.p, 0, 0);
     }
-    SpritePairOwner_Tick(prompt.p);
+    prompt.p->Tick();
     for (std::vector<FadeObj *>::iterator it = objs.begin(); it != objs.end(); it++) {
         (*it)->Tick();
     }

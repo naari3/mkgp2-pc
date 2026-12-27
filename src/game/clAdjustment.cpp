@@ -1,14 +1,11 @@
 /* clAdjustment: compiler-owned vtable and RTTI. */
 #include "game/types/operator_new.h"
-
 #include "game/types/clAdjustment.h"
 #include "game/SpriteHandle.h"
 
 extern "C" const int resourceIds[4] = {0, 1, 3, 2};
 
-clAdjustment::~clAdjustment() {
-    SpriteHandle_ResetAll();
-}
+clAdjustment::~clAdjustment() { SpriteHandle_ResetAll(); }
 
 clAdjustment::clAdjustment(int mode) {
     count = 4;

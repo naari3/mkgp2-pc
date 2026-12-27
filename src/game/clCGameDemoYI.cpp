@@ -1,11 +1,16 @@
 /*
- * 0x80210078..0x80210A50: clCGameDemoYI, the kart demo scene on a course
- * with collision and a line of coins. A real class like clCGameDemoDN
- * (anon_8020F44C.cpp): the unit emits its base lists, vtable, RTTI and
+ * 0x80210078..0x80210A50: clCGameDemoYI, the demo scene of the coin
+ * challenge minigame (clCGameYI; challenge_demo_YI.dat): the player's kart
+ * on the course with collision and a line of coins. A real class like clCGameDemoDN
+ * (clCGameDemoDN.cpp): the unit emits its base lists, vtable, RTTI and
  * names. -inline deferred, so the members are in reverse address order.
  */
 
 #include "game/DemoKartScene.h"
+#include "game/types/clDrawManager.h"
+#include "game/types/KartDriver.h"
+#include "game/types/InputManager.h"
+#include "game/clNormal3D.h"
 #include "game/DrawManagerFrame.h"
 #include "game/MtxTranslationInline.h"
 #include "game/Scene3D.h"
@@ -24,18 +29,17 @@ struct LineBuffer {
 #include "game/types/CollisionFile.h"
 #include "game/types/clCGameDemoYI.h"
 #include "game/JObjInline.h"
-
 #include "game/types/str_fns.h"
 /* Not from CObjLineBuffer.h, Cull_SphereInFrustum.h and CoinSystem.h: this
  * unit reads the camera's frustum as a LineBuffer and hands CoinSystem_Init
  * its DemoCoinSet, where the headers say CameraFrustum, float * and CoinSpawn *. */
 extern "C" {
-LineBuffer *CObj_GetLineBufferPtr(clCamera *scene);
+LineBuffer *CObj_GetFrustum(clCamera *scene);
 void Cull_BeginFrame(void *view, LineBuffer *buf);
 void CoinRows_DrawTimed(void);
 void CoinSystem_TimedUpdate(void);
-void CoinSystem_Shutdown(void);
 void CoinRows_CollectAll(void);
+#include "game/types/clCSPlayDemoDeleteView.h"
 #include "game/clGame.h"
 void CoinSystem_Init(DemoCoinSet *coins, int mode); /* see above */
 }
@@ -54,19 +58,19 @@ clCGameDemoYI::clCGameDemoYI() {
     scene = new clACamera(g_demoYIDatName, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
     normal = new clNormal3D(g_demoYIDatName, 0);
-    clNormal3D_SetAnimLoop(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     collision = new CollisionFile(GetCollisionFilename());
     Collision_SetGlobalData(collision->collision, 0);
     driver = new DemoDriver(g_characterId, matrix);
     tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
-    joint = ResolveJointByName(normal, g_demoYIPlayerJointName);
+    joint = normal->ResolveJointByName(g_demoYIPlayerJointName);
     ProcessSystemTick(0);
     DemoScene_FinishSetup(&scene, &normal, &drawHandle);
     for (int i = 0; i < 50; i++) {
         char name[0x40];
         sprintf(name, "%s_%d_joint", g_demoYICoinJointPrefix, i);
-        HSD_JObj *jobj = ResolveJointByName(normal, name);
+        HSD_JObj *jobj = normal->ResolveJointByName(name);
         if (jobj) {
             coins.entries[i].x = HSD_JObjGetTranslationX(jobj);
             coins.entries[i].y = HSD_JObjGetTranslationY(jobj);
@@ -84,7 +88,7 @@ clCGameDemoYI::clCGameDemoYI() {
 }
 
 clCGameDemoYI::~clCGameDemoYI() {
-    SetActiveCamera(0, 0);
+    Frame_SetHook(0, 0);
     if (drawHandle >= 0) {
         TransparentDraw_RemoveByOwner(drawHandle);
     }
@@ -108,7 +112,7 @@ int clCGameDemoYI::Update() {
         }
     }
     normal->SetAnimFrame(time);
-    clNormal3D_Exec(normal);
+    normal->Exec();
     DemoScene_SeekCamera(scene, time);
     scene->Tick(-1.0f);
     Vec prev;
@@ -120,46 +124,43 @@ int clCGameDemoYI::Update() {
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
     Vec d;
-    Vec3_Subtract(&cur, &prev, &d);
-    float dist = Vec3_Magnitude(&d);
+    PSVECSubtract(&cur, &prev, &d);
+    float dist = PSVECMag(&d);
     if (0.0f != dist && time > 0.0f) {
         Vec fwd;
         fwd.x = matrix[0][2];
         fwd.y = matrix[1][2];
         fwd.z = matrix[2][2];
-        Vec3_Normalize(&d, &d);
-        Vec3_Normalize(&fwd, &fwd);
+        PSVECNormalize(&d, &d);
+        PSVECNormalize(&fwd, &fwd);
         Vec c;
         PSVECCrossProduct(&d, &fwd, &c);
         asin(c.x + c.y + c.z);
     }
     float speed = 0.06981111f * dist;
-    RenderObj_ItemStateMachine_Timed(driver, 0, 0.0f, speed);
+    driver->ItemStateMachine_Timed(0, 0.0f, speed);
     TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
     CoinSystem_TimedUpdate();
     Vec eye;
     Vec target;
-    CObj_GetEyePosition(scene, &eye);
-    CObj_GetInterest(scene, &target);
+    scene->GetEyePosition(&eye);
+    scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x400) ? 0xF : -2;
+    return GetInputManager()->GetPlayer(0)->IsPressed(0x400) ? 0xF : -2;
 }
 
 void clCGameDemoYI::Draw() {
     if (scene->Ready() == 1) {
-        clDrawMan_Buckets_Reset(DrawManager_Get());
+        DrawManager_Get()->ResetBuckets();
         TransparentDraw_SortAndDispatch();
         scene->DebugFlush();
-        LineBuffer buf = *CObj_GetLineBufferPtr(scene);
-        buf.rect[0] += 20.0f;
-        buf.rect[1] += 20.0f;
-        buf.rect[2] += 20.0f;
-        buf.rect[3] += 20.0f;
-        Cull_BeginFrame(CObj_GetViewMatrix_Cached(scene), &buf);
+        LineBuffer buf = *CObj_GetFrustum(scene);
+        for (int k = 0; k < 4; k++) buf.rect[k] += 20.0f;
+        Cull_BeginFrame(scene->GetViewMatrix_Cached(), &buf);
         SceneFog_Apply();
-        Object_RenderJObjTree(normal, 7);
-        KartDriver_RenderTimed(driver, 0, 1);
+        normal->RenderJObjTree(7);
+        driver->RenderTimed(0, 1);
         CoinRows_DrawTimed();
         Scene_DrawItemsAndFlush();
         float t = time;

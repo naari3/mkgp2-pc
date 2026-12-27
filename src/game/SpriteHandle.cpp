@@ -29,7 +29,7 @@ int g_tlutNameIds[16] = {
 
 extern unsigned char IsValidResourceId(int id);
 extern int ResourceTable_GetSlotIndex(int id); /* the definition returns short; with the definitions' types for these four the unit's code changes */
-#include "game/ResourceTable_GetFlagsByte.h"
+#include "game/ResourceTable.h"
 extern int ResourceTable_GetGroupKey(int id); /* the definition returns short; with the definitions' types for these four the unit's code changes */
 extern int ResourceTable_GetChainNextId(int id); /* the definition returns short; with the definitions' types for these four the unit's code changes */
 #include "game/texPalette.h"
@@ -432,6 +432,19 @@ void SpriteHandle::Draw() {
     }
 }
 
+/* Puts back the GX state the 2D pass changed and the one saved before it. */
+static inline void SpriteHandle_End2D(void) {
+    GXSetChanCtrl(GX_COLOR0A0, 1, GX_SRC_VTX, GX_SRC_VTX, 1, GX_DF_CLAMP, GX_AF_NONE);
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    GXSetZCompLoc(1);
+    GXSetZMode(1, GX_LEQUAL, 1);
+    GXSetScissor(g_spriteSavedGXState.scissor[0], g_spriteSavedGXState.scissor[1], g_spriteSavedGXState.scissor[2], g_spriteSavedGXState.scissor[3]);
+    GXSetViewport(g_spriteSavedGXState.viewport[0], g_spriteSavedGXState.viewport[1], g_spriteSavedGXState.viewport[2], g_spriteSavedGXState.viewport[3], g_spriteSavedGXState.viewport[4], g_spriteSavedGXState.viewport[5]);
+    GXSetProjectionv(g_spriteSavedGXState.proj);
+    GXSetCullMode(g_spriteSavedGXState.cullMode);
+    HSD_StateInvalidate(-1);
+}
+
 extern "C" void SpriteHandle_DrawDefault(SpriteHandle *h) {
     int is3D = 0;
     int useColor = 0;
@@ -471,16 +484,7 @@ extern "C" void SpriteHandle_DrawDefault(SpriteHandle *h) {
     g_spriteCachedUseTex2 = useTex2;
 
     if (modeChanged) {
-        GXSetChanCtrl(GX_COLOR0A0, 1, GX_SRC_VTX, GX_SRC_VTX, 1, GX_DF_CLAMP, GX_AF_NONE);
-        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-        GXSetZCompLoc(1);
-        GXSetZMode(1, GX_LEQUAL, 1);
-        GXSetScissor(g_spriteSavedGXState.scissor[0], g_spriteSavedGXState.scissor[1], g_spriteSavedGXState.scissor[2], g_spriteSavedGXState.scissor[3]);
-        GXSetViewport(g_spriteSavedGXState.viewport[0], g_spriteSavedGXState.viewport[1], g_spriteSavedGXState.viewport[2],
-            g_spriteSavedGXState.viewport[3], g_spriteSavedGXState.viewport[4], g_spriteSavedGXState.viewport[5]);
-        GXSetProjectionv(g_spriteSavedGXState.proj);
-        GXSetCullMode(g_spriteSavedGXState.cullMode);
-        HSD_StateInvalidate(-1);
+        SpriteHandle_End2D();
         SpriteHandle_Begin2D(h->posMode);
     }
     GXSetBlendMode(h->blendType, h->blendSrc, h->blendDst, h->blendOp);
@@ -636,15 +640,13 @@ struct TlutObjData {
     unsigned int words[3];
 };
 
-typedef ResourceSlot ResEntry;
-
 #include "game/types/TEXHeader.h"
 
 #include "game/types/TEXDescriptor.h"
 
 #include "game/types/SavedGXState.h"
 
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 
 
@@ -661,7 +663,6 @@ void GXGetProjectionv(float *); /* SDK; dolphin headers need MSL C */
 void GXGetScissor(unsigned int *, unsigned int *, unsigned int *, unsigned int *); /* SDK; dolphin headers need MSL C */
 void GXGetViewportv(float *); /* SDK; dolphin headers need MSL C */
 extern unsigned int g_spriteCachedTexSlots[];
-extern ResEntry g_spriteResSlots[600];
 extern int g_spriteResRefCounts[600];
 #include "game/LUT_Trig.h"
 signed char ResourceTable_GetFlagsByte(int id); /* the definition returns unsigned char; with the definitions' types for the four ResourceTable_* the unit's code changes */
@@ -676,13 +677,12 @@ SpriteListHolder g_spriteListHolder;
 extern "C" {
 unsigned int g_spriteCachedTexSlots[0x10];
 SavedGXState g_spriteSavedGXState;
-ResEntry g_spriteResSlots[600];
+ResourceSlot g_spriteResSlots[600];
 int g_spriteResRefCounts[600];
 SpriteHandle g_SpriteHandlePool[500];
 int g_spriteHandleTypeCounts[8];
 void SpriteHandle_DrawAllLayers(void);
 void SpriteHandle_DrawLayerMask(unsigned int mask);
-int SpriteHandle_CreateEx(ResCtrl *res, int type, unsigned char keep);
 void ResEntry_ReleaseAll(void);
 void SpriteHandle_InitSystem(void);
 int SpriteResId_Resolve(int x);
@@ -764,23 +764,15 @@ extern "C" void SpriteHandle_DrawAllLayers(void) {
     for (i = 0; i < 8; i++) {
         SpriteHandle_DrawLayer(i);
     }
-    GXSetChanCtrl(GX_COLOR0A0, 1, GX_SRC_VTX, GX_SRC_VTX, 1, GX_DF_CLAMP, GX_AF_NONE);
-    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-    GXSetZCompLoc(1);
-    GXSetZMode(1, GX_LEQUAL, 1);
-    GXSetScissor(g_spriteSavedGXState.scissor[0], g_spriteSavedGXState.scissor[1], g_spriteSavedGXState.scissor[2], g_spriteSavedGXState.scissor[3]);
-    GXSetViewport(g_spriteSavedGXState.viewport[0], g_spriteSavedGXState.viewport[1], g_spriteSavedGXState.viewport[2], g_spriteSavedGXState.viewport[3], g_spriteSavedGXState.viewport[4], g_spriteSavedGXState.viewport[5]);
-    GXSetProjectionv(g_spriteSavedGXState.proj);
-    GXSetCullMode(g_spriteSavedGXState.cullMode);
-    HSD_StateInvalidate(-1);
+    SpriteHandle_End2D();
 }
 
 extern "C" void SpriteHandle_Begin2D(unsigned char posMode) {
     float proj[4][4];
     float view[3][4];
-    Vec3 pos;
-    Vec3 up;
-    Vec3 at;
+    Vec pos;
+    Vec up;
+    Vec at;
     float n;
     float f;
     int i;
@@ -892,22 +884,12 @@ extern "C" void SpriteHandle_SetActiveFlag(int h, unsigned char on) {
     }
 }
 
-static inline ResEntry *FindResEntry(int id) {
-    int key = ResourceTable_GetGroupKey(id);
-    int i;
-    for (i = 0; i < 600; i++) {
-        if (key == g_spriteResSlots[i].group) {
-            return &g_spriteResSlots[i];
-        }
-    }
-    return 0;
-}
 
 extern "C" void SpriteLayer_SetResource(int h, int id) {
     if (h != 0) {
         SpriteHandle *s = &g_SpriteHandlePool[(h - 1) % 500];
         if (s->tevMode != 2 && s->resId != id && IsValidResourceId(id)) {
-            ResEntry *e = FindResEntry(id);
+            ResourceSlot *e = FindSlot(ResourceTable_GetGroupKey(id));
             unsigned int slot;
             TEXDescriptor *d;
             float texW, texH;
@@ -916,7 +898,7 @@ extern "C" void SpriteLayer_SetResource(int h, int id) {
                 if (!PreloadResource(id)) {
                     return;
                 }
-                e = FindResEntry(id);
+                e = FindSlot(ResourceTable_GetGroupKey(id));
             }
             s->baseResId = id;
             s->resId = id;
@@ -956,10 +938,10 @@ extern "C" void SpriteLayer_SetResource(int h, int id) {
             s->hasTex2 = 0;
             id = ResourceTable_GetChainNextId(id);
             if (id != -1) {
-                ResEntry *e2 = FindResEntry(id);
+                ResourceSlot *e2 = FindSlot(ResourceTable_GetGroupKey(id));
                 if (e2 == 0) {
                     PreloadResource(id);
-                    e2 = FindResEntry(id);
+                    e2 = FindSlot(ResourceTable_GetGroupKey(id));
                 }
                 if (e2 != 0) {
                     float w2, h2;
@@ -1012,20 +994,20 @@ extern "C" void SpriteLayer_SetResource(int h, int id) {
 extern "C" void SpriteHandle_SetCornerAlpha(int h, unsigned char a) {
     if (h != 0) {
         SpriteHandle *s = GetHandle(h);
-        s->color[0] = (s->color[0] & 0xFFFFFF00) | a;
-        s->color[1] = (s->color[1] & 0xFFFFFF00) | a;
-        s->color[2] = (s->color[2] & 0xFFFFFF00) | a;
-        s->color[3] = (s->color[3] & 0xFFFFFF00) | a;
+        int i;
+        for (i = 0; i < 4; i++) {
+            s->color[i] = (s->color[i] & 0xFFFFFF00) | a;
+        }
     }
 }
 
 extern "C" void SpriteHandle_SetRGB(int h, unsigned char r, unsigned char g, unsigned char b) {
     if (h != 0) {
         SpriteHandle *s = GetHandle(h);
-        s->color[0] = (s->color[0] & 0xFF) | (r << 24) | (g << 16) | (b << 8);
-        s->color[1] = (s->color[1] & 0xFF) | (r << 24) | (g << 16) | (b << 8);
-        s->color[2] = (s->color[2] & 0xFF) | (r << 24) | (g << 16) | (b << 8);
-        s->color[3] = (s->color[3] & 0xFF) | (r << 24) | (g << 16) | (b << 8);
+        int i;
+        for (i = 0; i < 4; i++) {
+            s->color[i] = (s->color[i] & 0xFF) | (r << 24) | (g << 16) | (b << 8);
+        }
     }
 }
 
@@ -1033,12 +1015,9 @@ extern "C" void SpriteHandle_SetUV(int h, float *uv) {
     if (h != 0) {
         SpriteHandle *s = GetHandle(h);
         s->hasUV = 1;
-        s->uv[0] = uv[0];
-        s->uv[1] = uv[1];
-        s->uv[2] = uv[2];
-        s->uv[3] = uv[3];
-        s->uv[4] = uv[4];
-        s->uv[5] = uv[5];
+        for (int i = 0; i < 6; i++) {
+            s->uv[i] = uv[i];
+        }
         s->dirty = 1;
     }
 }
@@ -1091,15 +1070,7 @@ extern "C" void SpriteHandle_DrawLayerMask(unsigned int mask) {
             SpriteHandle_DrawLayer(i);
         }
     }
-    GXSetChanCtrl(GX_COLOR0A0, 1, GX_SRC_VTX, GX_SRC_VTX, 1, GX_DF_CLAMP, GX_AF_NONE);
-    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-    GXSetZCompLoc(1);
-    GXSetZMode(1, GX_LEQUAL, 1);
-    GXSetScissor(g_spriteSavedGXState.scissor[0], g_spriteSavedGXState.scissor[1], g_spriteSavedGXState.scissor[2], g_spriteSavedGXState.scissor[3]);
-    GXSetViewport(g_spriteSavedGXState.viewport[0], g_spriteSavedGXState.viewport[1], g_spriteSavedGXState.viewport[2], g_spriteSavedGXState.viewport[3], g_spriteSavedGXState.viewport[4], g_spriteSavedGXState.viewport[5]);
-    GXSetProjectionv(g_spriteSavedGXState.proj);
-    GXSetCullMode(g_spriteSavedGXState.cullMode);
-    HSD_StateInvalidate(-1);
+    SpriteHandle_End2D();
 }
 
 extern "C" void SpriteHandle_DrawSingleLayer(int type) {
@@ -1109,15 +1080,7 @@ extern "C" void SpriteHandle_DrawSingleLayer(int type) {
     }
     SpriteHandle_Begin2D(g_spriteCachedPosMode);
     SpriteHandle_DrawLayer(t);
-    GXSetChanCtrl(GX_COLOR0A0, 1, GX_SRC_VTX, GX_SRC_VTX, 1, GX_DF_CLAMP, GX_AF_NONE);
-    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-    GXSetZCompLoc(1);
-    GXSetZMode(1, GX_LEQUAL, 1);
-    GXSetScissor(g_spriteSavedGXState.scissor[0], g_spriteSavedGXState.scissor[1], g_spriteSavedGXState.scissor[2], g_spriteSavedGXState.scissor[3]);
-    GXSetViewport(g_spriteSavedGXState.viewport[0], g_spriteSavedGXState.viewport[1], g_spriteSavedGXState.viewport[2], g_spriteSavedGXState.viewport[3], g_spriteSavedGXState.viewport[4], g_spriteSavedGXState.viewport[5]);
-    GXSetProjectionv(g_spriteSavedGXState.proj);
-    GXSetCullMode(g_spriteSavedGXState.cullMode);
-    HSD_StateInvalidate(-1);
+    SpriteHandle_End2D();
 }
 
 extern "C" void SpriteHandle_DrawAllLayersThunk1(void) {
@@ -1128,12 +1091,12 @@ extern "C" void SpriteHandle_DrawAllLayersThunk2(void) {
     SpriteHandle_DrawAllLayers();
 }
 
-extern "C" int SpriteHandle_CreateDefault(ResCtrl *ctrl, int layer) {
-    return SpriteHandle_CreateEx(ctrl, layer, 1);
+int ResCtrl::CreateHandle(int layer) {
+    return CreateHandleEx(layer, 1);
 }
 
-extern "C" unsigned char SpriteHandle_DrawOnce(ResCtrl *ctrl, int layer) {
-    return SpriteHandle_CreateEx(ctrl, layer, 0) != 0;
+unsigned char ResCtrl::DrawOnce(int layer) {
+    return CreateHandleEx(layer, 0) != 0;
 }
 
 inline SpriteNode *SpriteList::Alloc() {
@@ -1171,22 +1134,22 @@ static inline int MakeHandleId(int type, int idx) {
     return type * 500 + idx + 1;
 }
 
-extern "C" int SpriteHandle_CreateEx(ResCtrl *res, int type, unsigned char keep) {
+int ResCtrl::CreateHandleEx(int type, unsigned char keep) {
     AccumTimer total(0);
     ScopedTimer timer(0xD);
     if (g_spriteList->count >= g_spriteList->capacity) {
         return 0;
     }
-    if (res == 0) {
+    if (this == 0) {
         return 0;
     }
-    if (!keep && !res->IsOnScreen()) {
+    if (!keep && !this->IsOnScreen()) {
         return 0;
     }
-    int id = res->resId;
+    int id = this->resId;
     int resId = id;
     int baseId = id;
-    if (res->mode == 2) {
+    if (this->mode == 2) {
         resId = 0x1B8C;
         baseId = 0x1B8C;
     }
@@ -1194,12 +1157,12 @@ extern "C" int SpriteHandle_CreateEx(ResCtrl *res, int type, unsigned char keep)
         return 0;
     }
     ResourceTable_GetGroupKey(baseId);
-    ResEntry *e = FindResEntry(resId);
+    ResourceSlot *e = FindSlot(ResourceTable_GetGroupKey(resId));
     if (e == 0) {
         if (!PreloadResource(resId)) {
             return 0;
         }
-        e = FindResEntry(resId);
+        e = FindSlot(ResourceTable_GetGroupKey(resId));
     }
     SpriteNode *node = g_spriteList->Alloc();
     int index = node->index;
@@ -1221,30 +1184,29 @@ extern "C" int SpriteHandle_CreateEx(ResCtrl *res, int type, unsigned char keep)
         h->tlut = 0;
     }
     h->texFmt = e->tlutNames[slot];
-    h->tevMode = res->mode;
-    h->posMode = res->textMode != 0;
-    h->posMode_026 = res->flag;
-    h->x = res->x;
-    h->y = res->y;
-    h->z = res->z;
-    h->rot = res->rotation;
+    h->tevMode = this->mode;
+    h->posMode = this->textMode != 0;
+    h->posMode_026 = this->flag;
+    h->x = this->x;
+    h->y = this->y;
+    h->z = this->z;
+    h->rot = this->rotation;
     if (h->tevMode == 2) {
-        h->texW = res->width;
-        h->texH = res->height;
+        h->texW = this->width;
+        h->texH = this->height;
     } else {
         ResourceTable_GetSizeXY(baseId, &h->texW, &h->texH);
     }
-    h->scaleX = res->scaleX;
-    h->scaleY = res->scaleY;
-    h->color[0] = res->colors[0];
-    h->color[1] = res->colors[1];
-    h->color[2] = res->colors[2];
-    h->color[3] = res->colors[3];
+    h->scaleX = this->scaleX;
+    h->scaleY = this->scaleY;
+    for (int i = 0; i < 4; i++) {
+        h->color[i] = this->colors[i];
+    }
     h->flip = 0;
-    if (res->flipX) {
+    if (this->flipX) {
         h->flip |= 1;
     }
-    if (res->flipY) {
+    if (this->flipY) {
         h->flip |= 2;
     }
     h->hasUV = 0;
@@ -1254,13 +1216,13 @@ extern "C" int SpriteHandle_CreateEx(ResCtrl *res, int type, unsigned char keep)
     h->uv[3] = 0.0f;
     h->uv[4] = 1.0f;
     h->uv[5] = 0.0f;
-    if (res->blendMode == 1) {
+    if (this->blendMode == 1) {
         h->blendType = 1;
-        h->blendSrc = res->blendSrc;
-        h->blendDst = res->blendDst;
+        h->blendSrc = this->blendSrc;
+        h->blendDst = this->blendDst;
     } else {
         h->blendType = 2;
-        h->blendOp = res->blendOp;
+        h->blendOp = this->blendOp;
     }
     h->UpdateClipFlags();
     if (h->tevMode != 2) {
@@ -1290,17 +1252,17 @@ extern "C" int SpriteHandle_CreateEx(ResCtrl *res, int type, unsigned char keep)
             h->texUV[1][1] = t;
         }
     }
-    if (res->chainId == -1) {
-        res->chainId = ResourceTable_GetChainNextId(baseId);
+    if (this->chainId == -1) {
+        this->chainId = ResourceTable_GetChainNextId(baseId);
     }
     h->hasTex2 = 0;
     if (h->tevMode != 2) {
-        resId = res->chainId;
+        resId = this->chainId;
         if (resId != -1) {
-            ResEntry *e2 = FindResEntry(resId);
+            ResourceSlot *e2 = FindSlot(ResourceTable_GetGroupKey(resId));
             if (e2 == 0) {
                 PreloadResource(resId);
-                e2 = FindResEntry(resId);
+                e2 = FindSlot(ResourceTable_GetGroupKey(resId));
             }
             if (e2 != 0) {
                 float w2;
@@ -1330,12 +1292,12 @@ extern "C" int SpriteHandle_CreateEx(ResCtrl *res, int type, unsigned char keep)
                 uv[0][1] = ih2 * uv[0][1];
                 uv[1][0] = iw2 * (w2 - 1.0f) + uv[0][0];
                 uv[1][1] = ih2 * (h2 - 1.0f) + uv[0][1];
-                if (res->flipX) {
+                if (this->flipX) {
                     float t = uv[0][0];
                     uv[0][0] = uv[1][0];
                     uv[1][0] = t;
                 }
-                if (res->flipY) {
+                if (this->flipY) {
                     float t = uv[0][1];
                     uv[0][1] = uv[1][1];
                     uv[1][1] = t;
@@ -1404,7 +1366,7 @@ extern "C" void SpriteHandle_GetResourceSize(int id, float *x, float *y) {
 extern "C" void ResEntry_ReleaseAll(void) {
     int i;
     for (i = 0; i < 600; i++) {
-        ResEntry *e = &g_spriteResSlots[i];
+        ResourceSlot *e = &g_spriteResSlots[i];
         if (e->palette != 0 && e->id < 0x2B00) {
             TEXReleasePalette(&e->palette);
         }
@@ -1437,7 +1399,7 @@ extern "C" int ReleaseResource(int id) {
         ReleaseResource(n);
     }
     int key = ResourceTable_GetGroupKey(SpriteResId_Resolve(a));
-    ResEntry *e = g_spriteResSlots;
+    ResourceSlot *e = g_spriteResSlots;
     for (int i = 0; i < 600; e++, i++) {
         if (key == e->group) {
             g_spriteResRefCounts[i]--;
@@ -1544,13 +1506,13 @@ void SpriteHandle::UpdateClipFlags() {
     }
     float w = sx * (this->texW * (float)__fabs(this->scaleX));
     float h = sy * (this->texH * (float)__fabs(this->scaleY));
-    float cs = LUT_Cosine(this->rot);
-    float sn = LUT_Sine(this->rot);
+    float sn = LUTTrig_SinRad(this->rot);
+    float cs = LUTTrig_CosRad(this->rot);
     if (kind == 9) {
         float c9[4][2] = { { -0.5f, 0.5f }, { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f } };
         for (i = 0; i < 4; i++) {
-            this->corner[i][0] = sn * (w * c9[i][0]) - cs * (h * c9[i][1]);
-            this->corner[i][1] = cs * (w * c9[i][0]) + sn * (h * c9[i][1]);
+            this->corner[i][0] = cs * (w * c9[i][0]) - sn * (h * c9[i][1]);
+            this->corner[i][1] = sn * (w * c9[i][0]) + cs * (h * c9[i][1]);
             if (this->posMode_026 == 1) {
                 this->corner[i][0] += this->x;
                 this->corner[i][1] += this->y;
@@ -1580,8 +1542,8 @@ void SpriteHandle::UpdateClipFlags() {
             float yy = h * cb[i][1];
             xx += w * o[0];
             yy += h * o[1];
-            this->corner[i][0] = xx * sn - yy * cs;
-            this->corner[i][1] = xx * cs + yy * sn;
+            this->corner[i][0] = xx * cs - yy * sn;
+            this->corner[i][1] = xx * sn + yy * cs;
             this->corner[i][0] += this->x;
             this->corner[i][1] += this->y;
         }
@@ -1610,8 +1572,8 @@ unsigned char ResCtrl::IsOnScreen() {
     float maxX;
     float minY;
     float maxY;
-    float c;
     float sn;
+    float c;
     float hh;
     float hw;
     float ex;
@@ -1636,12 +1598,12 @@ unsigned char ResCtrl::IsOnScreen() {
     maxX = x;
     minY = y;
     maxY = y;
-    c = LUT_Cosine(this->rotation);
-    sn = LUT_Sine(this->rotation);
+    sn = LUTTrig_SinRad(this->rotation);
+    c = LUTTrig_CosRad(this->rotation);
     hw = w * sx;
     hh = h * sy;
-    ex = 0.5f * (sn * hw - c * hh);
-    ey = 0.5f * (c * hw + sn * hh);
+    ex = 0.5f * (c * hw - sn * hh);
+    ey = 0.5f * (sn * hw + c * hh);
     if (!this->flag) {
         minX += 0.5f * hw;
         minY += 0.5f * hh;
@@ -1663,8 +1625,8 @@ unsigned char ResCtrl::IsOnScreen() {
     return 1;
 }
 
-extern "C" void ResCtrl_Clear(ResCtrl *r) {
-    r->Reset();
+void ResCtrl::Clear() {
+    Reset();
 }
 
 extern "C" ResCtrl *ResCtrl_Init(ResCtrl *r) {
@@ -1710,6 +1672,12 @@ void SpriteLists_Clear(void) {
  * corner of the texture each vertex takes, per flip mode). Defined last: its
  * place in .rodata is after the clip tables of SpriteHandle::UpdateClipFlags. */
 extern "C" const SpriteUVTable g_spriteUVTable = { { { {0, 1}, {0, 0}, {1, 0}, {1, 1} }, { {1, 0}, {1, 1}, {0, 1}, {0, 0} }, { {0, 0}, {0, 1}, {1, 1}, {1, 0} }, { {1, 1}, {1, 0}, {0, 0}, {0, 1} } } };
-/* Two debug texts after the table that nothing in the game reads. */
-extern "C" const char lbl_80332650[] = "id:%d, pos:%f,%f rot:%f";
-extern "C" const char lbl_80332668[] = "File = %4d : %s";
+/* ASSUMED: a debug print nothing calls (the linker drops it); only its two
+ * format strings are left in the target, after the table, kept by "active:"
+ * renames in tools/extab_user_renames.json. */
+extern "C" void OSReport(const char *fmt, ...);
+static void SpriteHandle_DebugReport(int id, float x, float y, float rot, int line, const char *file)
+{
+    OSReport("id:%d, pos:%f,%f rot:%f", id, x, y, rot);
+    OSReport("File = %4d : %s", line, file);
+}

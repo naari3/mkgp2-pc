@@ -45,7 +45,7 @@ extern unsigned int __dt__7ResCtrlFv[];
 void __destroy_arr(void *p, void *dtor, unsigned long size, unsigned long n);
 #include "game/BootDispatcher.h"
 #include "game/clGame.h"
-int FaceEffect_GetNameRes(int slot, int chara, int useSlot);
+int FaceEffect_GetNameRes(int slot, int chara, int useSlotWins);
 extern const float g_faceIconScaleX;
 extern const float g_faceIconScaleY;
 extern const float g_resultGPSlotX[6];
@@ -55,13 +55,12 @@ float Saturate_Double(float v, float lo, float hi);
 struct TaEntry *TaRecord_GetEntry_Current(int rank);
 void SpritePairOwner_Tick(void *box);
 class clRankLog;
-unsigned char get_title_result(clRankLog *p, int *a, int *b, int flag);
 void wcscpy(void *dst, const short *src);
 extern clRankLog *g_rankLog;
 void SpritePairOwner_dtor(void *p, int flag);
 int TaRecord_GetLastInsertedRank(void);
 void SpritePairOwner_Reset(struct SpritePairOwner *p);
-extern float g_totalRaceTime;
+#include "game/RaceClock.h"
 void clCSResultGP_Load(void);
 
 }

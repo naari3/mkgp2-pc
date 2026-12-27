@@ -25,6 +25,7 @@
 /* The head of .rodata: tables of shared headers, in this order. Nothing here
  * reads them; the name entry's come with clCSSceneAccoladeTA_types.h. */
 #include "game/speed_curves.h"
+#include "game/types/ResCtrl.h"
 #include "game/shared_param_table.h"
 static const float sZeroVec[3] = { 0.0f, 0.0f, 0.0f };
 #include "game/ItemDisplay.h"
@@ -41,8 +42,7 @@ struct TextManager;
 #include "game/clCSSceneAccoladeTA_types.h"
 #include "game/ChoicePanelInline.h"
 
-// Integer and floating-point arguments occupy independent ABI register banks.
-void DrawResultSprite(int layer, float x, float y, float alpha, int resource, int flags);
+#include "game/misc3d/Draw2D.h"
 /* Shared tables nothing here reads. */
 #include "game/popup_tables.h"
 /* The cup and course title sprites, the values of CSPartsResultStage.cpp's
@@ -57,7 +57,7 @@ static const int sCourseTitleRes[2][8][2] = {
 static const float s_partX[9] = { 165.0f, 206.0f, 243.0f, 274.0f, 315.0f, 361.0f, 399.0f, 440.0f, 483.0f };
 static const short s_courseRes[8][2] = { { 0x1AB6, 0x1AB7 }, { 0x1ABA, 0x1ABB }, { 0x1AC4, 0x1AC5 }, { 0x1AC6, 0x1AC7 }, { 0x1AC8, 0x1AC9 }, { 0x1ACA, 0x1ACB }, { 0x1AB4, 0x1AB5 }, { 0x1AB8, 0x1AB9 } };
 static const float s_rowY[3] = { 244.0f, 278.0f, 312.0f };
-/* The lap and value columns, by isJapanese(). */
+/* The lap and value columns, by isEnglishVersion(). */
 static const float kLapX[2] = { 76.0f, 52.0f };
 static const float kValueX[2] = { 384.0f, 432.0f };
 
@@ -92,19 +92,25 @@ static inline int TA_cc() { return g_ccClass; }
 static inline int TA_kart() { return g_kartVariant; }
 static inline int TA_chara() { return g_characterId; }
 
+/* The run just finished goes on the card. */
+static inline void StoreTaRun(PlayerData &card, const TaEntry &run) {
+    card.raceTime = run.time;
+    card.cup = run.cup;
+    card.longRound = run.longRound;
+    card.reverse = run.reverse;
+    card.ccClass = run.cc;
+    card.character = run.chara;
+    card.kart = run.kart;
+}
 #include "game/CoinContinueInline.h"
-extern "C" clSceneInterface *clCSSceneAccoladeTA_Create(void) {
-    return new clCSSceneAccoladeTA;
-}
-void clCSSceneAccoladeTA::Destroy() {
-    delete this;
-}
+extern "C" clSceneInterface *clCSSceneAccoladeTA_Create(void) { return new clCSSceneAccoladeTA; }
+void clCSSceneAccoladeTA::Destroy() { delete this; }
 void clCSSceneAccoladeTA::DrawResult(float alpha) {
     float k;
     float pulse = 1.0f - LUT_Sin12Bit(3.0f * x14);
     Draw2D_SpriteScaledAlpha(1, 320.0f, 154.0f, 1.25f, 1.0f, alpha, 0x152F, 0);
-    DrawResultSprite(1, 254.0f, 32.0f, alpha, s_courseRes[g_cupId - 1][g_longRoundFlag], 0);
-    DrawResultSprite(1, 173.0f, 132.0f, alpha, 0x1530, 0);
+    Draw2D_SpriteAlpha(1, 254.0f, 32.0f, alpha, s_courseRes[g_cupId - 1][g_longRoundFlag], 0);
+    Draw2D_SpriteAlpha(1, 173.0f, 132.0f, alpha, 0x1530, 0);
     for (int i = 0; i < 9; i++) {
         if (0.0f == k) {
             digits[i]->Start();
@@ -116,71 +122,62 @@ void clCSSceneAccoladeTA::DrawResult(float alpha) {
     }
     Draw2D_SpriteScaledAlpha(1, 320.0f, 102.0f, 1.25f, 1.0f, alpha, 0x1540, 1);
     Draw2D_SpriteScaledAlpha(1, 320.0f, 207.0f, 1.25f, 1.0f, alpha, 0x1540, 1);
-    const float *lx = &kLapX[isJapanese()];
-    const float *vx = &kValueX[isJapanese()];
+    const float *lx = &kLapX[isEnglishVersion()];
+    const float *vx = &kValueX[isEnglishVersion()];
     if (rank >= 0) {
         if (rank < 10) {
-            Draw2D_TextF1RGBA(1, *lx, s_rowY[0], 1.0f, pulse, pulse,
-                        alpha,
-                        (const char *)GetTextureByIdAndLang(0x3A, -1));
-            Draw2D_TextF1RGBA(1, *vx, s_rowY[0], 1.0f, pulse, pulse,
-                        alpha,
-                        (const char *)GetTextureByIdAndLang(0x3B, -1), rank + 1);
+            Draw2D_TextF1RGBA(1, *lx, s_rowY[0], 1.0f, pulse, pulse, alpha,
+                              (const char *)GetLangText(0x3A, -1));
+            Draw2D_TextF1RGBA(1, *vx, s_rowY[0], 1.0f, pulse, pulse, alpha,
+                              (const char *)GetLangText(0x3B, -1), rank + 1);
         } else {
-            Draw2D_TextF1RGBA(1, *lx, s_rowY[0], 1.0f, 1.0f, 1.0f,
-                        alpha,
-                        (const char *)GetTextureByIdAndLang(0x3A, -1));
-            Draw2D_TextF1RGBA(1, *vx, s_rowY[0], 1.0f, 1.0f, 1.0f,
-                        alpha,
-                        (const char *)GetTextureByIdAndLang(0x3B, -1), rank + 1);
+            Draw2D_TextF1RGBA(1, *lx, s_rowY[0], 1.0f, 1.0f, 1.0f, alpha,
+                              (const char *)GetLangText(0x3A, -1));
+            Draw2D_TextF1RGBA(1, *vx, s_rowY[0], 1.0f, 1.0f, 1.0f, alpha, (const char *)GetLangText(0x3B, -1),
+                              rank + 1);
         }
     }
     if (time < best || best < 0.0f) {
-        Draw2D_TextF1RGBA(1, *lx, s_rowY[1], 1.0f, pulse, pulse,
-                    alpha,
-                    (const char *)(GetTextureByIdAndLang(0x40, -1)));
+        Draw2D_TextF1RGBA(1, *lx, s_rowY[1], 1.0f, pulse, pulse, alpha,
+                          (const char *)(GetLangText(0x40, -1)));
         Draw2D_TimeRGBA(1, 0, *vx, s_rowY[1], 1.0f, pulse, pulse, alpha, time);
     } else {
-        Draw2D_TextF1RGBA(1, *lx, s_rowY[1], 1.0f, 1.0f, 1.0f,
-                    alpha,
-                    (const char *)(GetTextureByIdAndLang(0x40, -1)));
+        Draw2D_TextF1RGBA(1, *lx, s_rowY[1], 1.0f, 1.0f, 1.0f, alpha, (const char *)(GetLangText(0x40, -1)));
         Draw2D_TimeRGBA(1, 0, *vx, s_rowY[1], 1.0f, 1.0f, 1.0f, alpha, best);
     }
     if (g_ccClass != CCCLASS_50) {
         Saturate_Double((x10 - 125.0f) / 25.0f, 0.0f, 1.0f);
         if (rank == 0) {
-            if (isJapanese() == 1) {
-                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, pulse,
-                            pulse, alpha, (const char *)(GetTextureByIdAndLang(0x3C, -1)));
+            if (isEnglishVersion() == 1) {
+                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, pulse, pulse, alpha,
+                                  (const char *)(GetLangText(0x3C, -1)));
             } else {
-                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, pulse,
-                            pulse, alpha, (const char *)(GetTextureByIdAndLang(0x3C, -1)));
+                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, pulse, pulse, alpha,
+                                  (const char *)(GetLangText(0x3C, -1)));
             }
-            Draw2D_TimeRGBA(1, 0, *vx, s_rowY[2], 1.0f, pulse, pulse, alpha,
-                        TaRecord_GetTime_Current(0));
+            Draw2D_TimeRGBA(1, 0, *vx, s_rowY[2], 1.0f, pulse, pulse, alpha, TaRecord_GetTime_Current(0));
         } else {
-            if (isJapanese() == 1) {
-                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, 1.0f,
-                            1.0f, alpha, (const char *)(GetTextureByIdAndLang(0x3C, -1)));
+            if (isEnglishVersion() == 1) {
+                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, 1.0f, 1.0f, alpha,
+                                  (const char *)(GetLangText(0x3C, -1)));
             } else {
-                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, 1.0f,
-                            1.0f, alpha, (const char *)(GetTextureByIdAndLang(0x3C, -1)));
+                Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, 1.0f, 1.0f, alpha,
+                                  (const char *)(GetLangText(0x3C, -1)));
             }
-            Draw2D_TimeRGBA(1, 0, *vx, s_rowY[2], 1.0f, 1.0f, 1.0f, alpha,
-                        TaRecord_GetTime_Current(0));
+            Draw2D_TimeRGBA(1, 0, *vx, s_rowY[2], 1.0f, 1.0f, 1.0f, alpha, TaRecord_GetTime_Current(0));
         }
     }
     if (rank == 0) {
-        DrawResultSprite(1, 298.0f, 363.0f, alpha, 0x153D, 0);
-        DrawResultSprite(1, 504.0f, 363.0f, alpha, 0x153E, 0);
-        DrawResultSprite(1, 320.0f, 362.0f, alpha, 0x153F, 0);
+        Draw2D_SpriteAlpha(1, 298.0f, 363.0f, alpha, 0x153D, 0);
+        Draw2D_SpriteAlpha(1, 504.0f, 363.0f, alpha, 0x153E, 0);
+        Draw2D_SpriteAlpha(1, 320.0f, 362.0f, alpha, 0x153F, 0);
     }
 }
 RecordBanner::RecordBanner() : flash(new Sprite(0x49, 1, 0)), glow(0), label(0), state(0), timer(0), done(0) {
 
     rows[0].SetPos(290.0f, 178.0f);
     rows[1].SetPos(290.0f, 209.0f);
-    if (isJapanese() == 1) {
+    if (isEnglishVersion() == 1) {
         TextRow_AddText(&rows[0], "Staff ghost car", 0xE0, 0x20, 0x20, -2.0f);
         TextRow_AddText(&rows[1], "is available !", 0xFF, 0xFF, 0xFF, -2.0f);
     } else {
@@ -201,13 +198,13 @@ RecordBanner::RecordBanner() : flash(new Sprite(0x49, 1, 0)), glow(0), label(0),
     rc.Show(320.0f, 230.0f, 1.0f);
     label = new SpriteBox(&rc, 6);
     label->SetActive(0);
-    ResCtrl_Clear(&rc);
+    rc.Clear();
     rc.resId = 0x1D08;
     rc.Show(190.0f, 228.0f, 1.0f);
     glow = new SpriteBox(&rc, 6);
     glow->SetActive(0);
-    ResCtrl_Clear(&rc);
-    rc.mode = 2;
+    rc.Clear();
+    rc.mode = RESCTRL_TEV_COLOR;
     rc.SetSize(640.0f, 480.0f);
     rc.Show(320.0f, 240.0f, 1.0f);
     rc.SetColor(0);
@@ -385,20 +382,12 @@ void clCSSceneAccoladeTA::Update() {
             unsigned short *p = buf;
             StripNameSpaces(p);
             name.c[0] = *p;
-            name.c[1] = buf[1];
-            name.c[2] = buf[2];
-            name.c[3] = buf[3];
-            name.c[4] = buf[4];
+            for (int k = 1; k < 5; k++) name.c[k] = buf[k];
             delete entry;
             entry = 0;
             ItemDisplay_GetOrCreate()->Hide();
             RecName *rec = TaRecord_GetEntry_Current(rank);
-            rec->c[0] = name.c[0];
-            rec->c[1] = name.c[1];
-            rec->c[2] = name.c[2];
-            rec->c[3] = name.c[3];
-            rec->c[4] = name.c[4];
-            rec->c[5] = name.c[5];
+            for (int k = 0; k < 6; k++) rec->c[k] = name.c[k];
             SetInput(1);
             state = STATE_NAME_ENTERED;
             timer = 0.0f;
@@ -503,8 +492,9 @@ void clCSSceneAccoladeTA::Update() {
             int cc = TA_cc();
             int kart = TA_kart();
             int chara = TA_chara();
-            TaPassword_Build(&g_playerData, chara, kart, cc, cup, lng, rev, GetCoinMilage(&g_playerData) + GetEarnedCoins(),
-                        g_playerData.title, g_playerData.titleParam, g_playerData.titleName, 1, g_totalRaceTime);
+            TaPassword_Build(&g_playerData, chara, kart, cc, cup, lng, rev,
+                             GetCoinMilage(&g_playerData) + GetEarnedCoins(), g_playerData.title,
+                             g_playerData.titleParam, g_playerData.titleName, 1, g_totalRaceTime);
             DebugPrintf("password : %s\n", TaPassword_GetText());
             coin = new CoinContinue;
         }
@@ -542,13 +532,12 @@ void clCSSceneAccoladeTA::Update() {
     }
     timer += 1.0f;
     course.p->AdvanceAnim(0.0165f);
-    SpritePairOwner_Tick(prompt.p);
+    prompt.p->Tick();
     RumbleUpdate();
     Blink *b = blink.p;
     if (b->active) {
         if (b->t <= 8) {
-            float a = b->closing == 0 ? b->t / 8.0f
-                                      : 1.0f - b->t / 8.0f;
+            float a = b->closing == 0 ? b->t / 8.0f : 1.0f - b->t / 8.0f;
             b->spr->alpha = a;
             if (b->t++ == 8 && b->closing) {
                 b->active = 0;
@@ -566,7 +555,7 @@ void clCSSceneAccoladeTA::Draw() {
         bg.SetSize(640.0f, 480.0f);
         bg.Show(320.0f, 240.0f, 1.0f);
         bg.SetColor(c);
-        SpriteHandle_DrawOnce(&bg, 7);
+        bg.DrawOnce(7);
     }
     if (done != 1) {
         course.p->Draw();
@@ -577,7 +566,7 @@ void clCSSceneAccoladeTA::Draw() {
             band.SetSize(640.0f, 480.0f);
             band.Show(320.0f, 240.0f, 1.0f);
             band.SetColor(c2);
-            SpriteHandle_DrawOnce(&band, 0);
+            band.DrawOnce(0);
         }
         prompt.p->Draw();
         if (banner != 0) {
@@ -603,21 +592,19 @@ void clCSSceneAccoladeTA::Draw() {
     }
 }
 clCSSceneAccoladeTA::clCSSceneAccoladeTA()
-    : state(STATE_FADE_IN), timer(0.0f), x18(0), noRecord(0), rank(-1), showBanner(0), time(0.0f), best(-1.0f), fade(1.0f),
-      credit(0), record(0), banner(0), title(0), coin(0), entry(0), prompt(new SpritePairOwner(0x74, -1, 0x1872, -1, 4)),
-      course(new Sprite(0x14F, 0, 0)), blink(new Blink) {
+    : state(STATE_FADE_IN), timer(0.0f), x18(0), noRecord(0), rank(-1), showBanner(0), time(0.0f), best(-1.0f),
+      fade(1.0f), credit(0), record(0), banner(0), title(0), coin(0), entry(0),
+      prompt(new SpritePairOwner(0x74, -1, 0x1872, -1, 4)), course(new Sprite(0x14F, 0, 0)), blink(new Blink) {
     rank = TaRecord_GetLastInsertedRank();
     noRecord = Card_IsCardInReader();
     showBanner = RoundResult_GetInstance()->firstClear;
     time = g_totalRaceTime;
-    name.c[0] = 0;
-    name.c[1] = 0;
-    name.c[2] = 0;
-    name.c[3] = 0;
-    name.c[4] = 0;
-    name.c[5] = 0;
+    for (int k = 0; k < 6; k++) {
+        name.c[k] = 0;
+    }
     best = time;
-    g_taRaceRecord.Set(g_kartVariant, g_characterId, g_ccClass, TA_isReverse(), g_longRoundFlag, g_cupId, 1000.0f * g_totalRaceTime);
+    g_taRaceRecord.Set(g_kartVariant, g_characterId, g_ccClass, TA_isReverse(), g_longRoundFlag, g_cupId,
+                       1000.0f * g_totalRaceTime);
     if (TaPassword_GetText() != 0) {
         DebugPrintf("%s\n", TaPassword_GetText());
         unsigned short buf[5];
@@ -633,7 +620,7 @@ clCSSceneAccoladeTA::clCSSceneAccoladeTA()
         DebugPrintf("record:%f \n", TaPassword_GetRecord());
     }
     if (noRecord == 0) {
-        *(TaEntry *)&g_playerData.raceTime = g_taRaceRecord;
+        StoreTaRun(g_playerData, g_taRaceRecord);
     }
     int res;
     TA_makeDigits(this, res);
@@ -642,7 +629,7 @@ clCSSceneAccoladeTA::clCSSceneAccoladeTA()
     record->Start();
     title = dynamic_cast<clCSSceneGetTitle *>(clCSSceneGetTitle_Create());
     showBanner = RoundResult_GetInstance()->firstClear;
-    SpritePairOwner_Reset(prompt.p);
+    prompt.p->Reset();
     prompt.p->SetFrontPos(286.0f, 454.0f);
     prompt.p->SetFrontHandlePos(345.0f, 450.0f);
     entry = 0;

@@ -45,10 +45,10 @@ extern "C" void Draw2D_Sprite(int layer, float x, float y, int id, unsigned int 
     if (flags & 2) {
         r.mode = RESCTRL_TEV_TINT;
     }
-    SpriteHandle_DrawOnce(&r, layer);
+    r.DrawOnce(layer);
 }
 
-extern "C" void Draw2D_SpriteScaled(int layer, float x, float y, float w2, float w3, int id, unsigned int flags) {
+extern "C" void Draw2D_SpriteScaled(int layer, float x, float y, float sx, float sy, int id, unsigned int flags) {
     if (id < 0) {
         return;
     }
@@ -58,8 +58,8 @@ extern "C" void Draw2D_SpriteScaled(int layer, float x, float y, float w2, float
     r.x = x;
     r.y = y;
     r.z = 1.0f;
-    r.scaleX = w2;
-    r.scaleY = w3;
+    r.scaleX = sx;
+    r.scaleY = sy;
     if (flags & 1) {
         r.blendMode = 1;
         r.blendSrc = 4;
@@ -68,10 +68,10 @@ extern "C" void Draw2D_SpriteScaled(int layer, float x, float y, float w2, float
     if (flags & 2) {
         r.mode = RESCTRL_TEV_TINT;
     }
-    SpriteHandle_DrawOnce(&r, layer);
+    r.DrawOnce(layer);
 }
 
-extern "C" void Draw2D_SpriteRotated(int layer, float x, float y, float w, int id, unsigned int flags) {
+extern "C" void Draw2D_SpriteRotated(int layer, float x, float y, float rotation, int id, unsigned int flags) {
     if (id < 0) {
         return;
     }
@@ -81,7 +81,7 @@ extern "C" void Draw2D_SpriteRotated(int layer, float x, float y, float w, int i
     r.x = x;
     r.y = y;
     r.z = 1.0f;
-    r.rotation = w;
+    r.rotation = rotation;
     if (flags & 1) {
         r.blendMode = 1;
         r.blendSrc = 4;
@@ -90,7 +90,7 @@ extern "C" void Draw2D_SpriteRotated(int layer, float x, float y, float w, int i
     if (flags & 2) {
         r.mode = RESCTRL_TEV_TINT;
     }
-    SpriteHandle_DrawOnce(&r, layer);
+    r.DrawOnce(layer);
 }
 
 extern "C" {
@@ -99,10 +99,10 @@ void Draw2D_SpriteAlpha(int layer, float x, float y, float alpha, int id, unsign
     ResCtrl r;
     r.resId = id;
     r.Show(x, y, 1.0f);
-    r.SetColor(0xFFFFFF00 | (unsigned char)(int)(255.0f * alpha));
+    r.SetColor(0xFFFFFF00 | (unsigned char)(255.0f * alpha));
     if (flags & 1) { r.blendMode = 1; r.blendSrc = 4; r.blendDst = 1; }
     if (flags & 2) r.mode = RESCTRL_TEV_TINT;
-    SpriteHandle_DrawOnce(&r, layer);
+    r.DrawOnce(layer);
 }
 }
 
@@ -112,10 +112,10 @@ void Draw2D_SpriteRGBA(int layer, float x, float y, float red, float green, floa
     ResCtrl r;
     r.resId = id;
     r.Show(x, y, 1.0f);
-    r.SetColor(((unsigned char)(int)(255.0f * red) << 24) | ((unsigned char)(int)(255.0f * green) << 16) | ((unsigned char)(int)(255.0f * blue) << 8) | (unsigned char)(int)(255.0f * alpha));
+    r.SetColor(((unsigned char)(255.0f * red) << 24) | ((unsigned char)(255.0f * green) << 16) | ((unsigned char)(255.0f * blue) << 8) | (unsigned char)(255.0f * alpha));
     if (flags & 1) { r.blendMode = 1; r.blendSrc = 4; r.blendDst = 1; }
     if (flags & 2) r.mode = RESCTRL_TEV_TINT;
-    SpriteHandle_DrawOnce(&r, layer);
+    r.DrawOnce(layer);
 }
 }
 
@@ -126,10 +126,10 @@ void Draw2D_SpriteScaledAlpha(int layer, float x, float y, float sx, float sy, f
     r.resId = id;
     r.Show(x, y, 1.0f);
     r.SetScaleXY(sx, sy);
-    r.SetColor(0xFFFFFF00 | (unsigned char)(int)(255.0f * alpha));
+    r.SetColor(0xFFFFFF00 | (unsigned char)(255.0f * alpha));
     if (flags & 1) { r.blendMode = 1; r.blendSrc = 4; r.blendDst = 1; }
     if (flags & 2) r.mode = RESCTRL_TEV_TINT;
-    SpriteHandle_DrawOnce(&r, layer);
+    r.DrawOnce(layer);
 }
 }
 
@@ -140,10 +140,10 @@ void Draw2D_SpriteScaledRGBA(int layer, float x, float y, float sx, float sy, fl
     r.resId = id;
     r.Show(x, y, 1.0f);
     r.SetScaleXY(sx, sy);
-    r.SetColor(((unsigned char)(int)(255.0f * red) << 24) | ((unsigned char)(int)(255.0f * green) << 16) | ((unsigned char)(int)(255.0f * blue) << 8) | (unsigned char)(int)(255.0f * alpha));
+    r.SetColor(((unsigned char)(255.0f * red) << 24) | ((unsigned char)(255.0f * green) << 16) | ((unsigned char)(255.0f * blue) << 8) | (unsigned char)(255.0f * alpha));
     if (flags & 1) { r.blendMode = 1; r.blendSrc = 4; r.blendDst = 1; }
     if (flags & 2) r.mode = RESCTRL_TEV_TINT;
-    SpriteHandle_DrawOnce(&r, layer);
+    r.DrawOnce(layer);
 }
 }
 
@@ -155,10 +155,10 @@ void Draw2D_SpriteScaledRotAlpha(int layer, float x, float y, float sx, float sy
     r.Show(x, y, 1.0f);
     r.SetScaleXY(sx, sy);
     r.rotation = rotation;
-    r.SetColor(0xFFFFFF00 | (unsigned char)(int)(255.0f * alpha));
+    r.SetColor(0xFFFFFF00 | (unsigned char)(255.0f * alpha));
     if (flags & 1) { r.blendMode = 1; r.blendSrc = 4; r.blendDst = 1; }
     if (flags & 2) r.mode = RESCTRL_TEV_TINT;
-    SpriteHandle_DrawOnce(&r, layer);
+    r.DrawOnce(layer);
 }
 }
 
@@ -547,7 +547,10 @@ extern "C" {
 /* ASSUMED: the clock helpers the linker dropped. Their digit templates sit in
  * .rodata six before Draw2D_TimeRGBA's and one after it, so eight helpers were
  * defined here; only Draw2D_TimeRGBA is called. The names and the split by font
- * and colour are guesses that follow the text helpers. */
+ * and colour are guesses that follow the text helpers.
+ * The templates are Shift-JIS: \x81\x66 is the minutes mark ('), \x81\x68
+ * the seconds mark ("), \x81\x40 a full-width space in place of a leading
+ * zero, so the clock reads 01'23"456. */
 void Draw2D_TimeF0(int layer, unsigned int flags, float x, float y, float time) {
     struct Digits { int d[7]; };
     Digits init = {0};
@@ -777,11 +780,11 @@ void DrawScreenFill(int layer, float red, float green, float blue, float alpha) 
     r.mode = RESCTRL_TEV_COLOR;
     r.SetSize(640.0f, 480.0f);
     r.Show(320.0f, 240.0f, 1.0f);
-    r.SetColor(((unsigned char)(int)(255.0f * red) << 24) |
-               ((unsigned char)(int)(255.0f * green) << 16) |
-               ((unsigned char)(int)(255.0f * blue) << 8) |
-               (unsigned char)(int)(255.0f * alpha));
-    SpriteHandle_DrawOnce(&r, layer);
+    r.SetColor(((unsigned char)(255.0f * red) << 24) |
+               ((unsigned char)(255.0f * green) << 16) |
+               ((unsigned char)(255.0f * blue) << 8) |
+               (unsigned char)(255.0f * alpha));
+    r.DrawOnce(layer);
 }
 }
 

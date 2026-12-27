@@ -9,17 +9,15 @@
 #include "game/Rumble.h"
 #include "game/FlowScene.h"
 #include "game/os_time.h"
-
 #include "game/types/Sprite.h"
-
 #include "game/types/clInputInterface.h"
 typedef clInputInterface InputPlayer;
 
-/* Flow base (ctor InitializeFrameSelection, dtor __dt__13clFlowProcessFv). */
+/* Flow base (clFlowProcess constructor and destructor). */
 #include "game/types/clFlowProcess.h"
 
 extern "C" {
-int g_figureBTPeerCountFrames[5] = {
+int g_figureBTPeerAnimIds[5] = {
     6936, 6937, 6938, 6939, 7874
 };
 struct InputManager;
@@ -49,7 +47,7 @@ int clFlowFigureBT::Step() {
     if (state != -1) {
         return state;
     }
-    in = InputMgr_GetPlayer(GetInputManager(), 0);
+    in = GetInputManager()->GetPlayer(0);
     if (in->IsHeld(0x400)) {
         SetRumbleMode(1, 1, 1);
     }
@@ -59,12 +57,12 @@ int clFlowFigureBT::Step() {
     } else if (MenuInput_Get()->held == 1) {
         go = 1;
     }
-    if (!g_noCreditAtTitle) {
+    if (!g_creditReadyAtTitle) {
         if (coins != CreditMgr_GetCoinCount(0, -1)) {
             go = 1;
         }
     }
-    if (sync <= 0.0f || PcbSync_CountPeersAtSyncTargetPair_1_or_2() == 0) {
+    if (sync <= 0.0f || PcbSync_CountConfirmedAtEntryOrBattle() == 0) {
         state = FLOW_TITLE;
         SetSyncTarget(state);
         SetLocalPcbRole(0);
@@ -143,7 +141,7 @@ int clFlowFigureBT::Update() {
     }
     if (sprites[3] != 0) {
         if (!sprites[3]->AdvanceAnim(0.0165f)) {
-            Sprite_Destroy(sprites[3], 1);
+            delete sprites[3];
             sprites[3] = 0;
         }
     }
@@ -153,7 +151,7 @@ int clFlowFigureBT::Update() {
     n = CountPeersInBattleWithRole(role);
     if (peerCount != n) {
         if (sprites[1] != 0) {
-            Sprite_SetAnimParam(sprites[1], g_figureBTPeerCountFrames[peerCount], g_figureBTPeerCountFrames[n]);
+            sprites[1]->SetAnimParam(g_figureBTPeerAnimIds[peerCount], g_figureBTPeerAnimIds[n]);
         }
         peerCount = n;
     }
@@ -177,18 +175,18 @@ clFlowFigureBT::~clFlowFigureBT() {
     DestroyRumbleController();
     ReleaseResource(0x1B4C);
     ReleaseResource(0x1E86);
-    Sprite_SetAnimParam(sprites[1], g_figureBTPeerCountFrames[peerCount], 0x1B18);
-    Sprite_Destroy(sprites[0], 1);
-    Sprite_Destroy(sprites[1], 1);
-    Sprite_Destroy(sprites[2], 1);
-    Sprite_Destroy(sprites[3], 1);
-    Sprite_Destroy(sprites[4], 1);
-    FlowTimer_Set((-1.0f));
+    sprites[1]->SetAnimParam(g_figureBTPeerAnimIds[peerCount], 0x1B18);
+    delete sprites[0];
+    delete sprites[1];
+    delete sprites[2];
+    delete sprites[3];
+    delete sprites[4];
+    FlowTimer_Set(-1.0f);
 }
 
 clFlowFigureBT::clFlowFigureBT() {
     SetSyncTarget(FLOW_FIGURE_BT);
-    role = PcbSync_AnyPeerAtState5();
+    role = PcbSync_AnyPeerConfirmed();
     SetLocalPcbRole(role);
     PreloadResource(0x1B4C);
     PreloadResource(0x1E86);
@@ -205,7 +203,7 @@ clFlowFigureBT::clFlowFigureBT() {
     InitRumbleController(1);
     SetRumbleOutput(0, 1);
     SetRumbleOutput(1, 1);
-    Sprite_SetAnimParam(sprites[1], 0x1B18, g_figureBTPeerCountFrames[peerCount]);
+    sprites[1]->SetAnimParam(0x1B18, g_figureBTPeerAnimIds[peerCount]);
     if (MenuInput_Get()) {
         MenuInput_SetEnabled(1);
     }

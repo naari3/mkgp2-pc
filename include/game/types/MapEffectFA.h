@@ -1,7 +1,7 @@
 #ifndef GAME_TYPES_MAPEFFECTFA_H
 #define GAME_TYPES_MAPEFFECTFA_H
 
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/types/HSD_JObj.h"
 
 /* The fairy map effect (magic_stick / magic_pink / magic_white, 0xBC bytes):
@@ -22,7 +22,7 @@ struct MapEffectFA {
         STATE_CAST = 3,
         STATE_FADE_OUT = 4
     };
-    Vec3f position;
+    Vec position;
     float radius;
     unsigned char active, released;
     char pad12[2];

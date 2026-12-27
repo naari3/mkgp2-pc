@@ -1,7 +1,6 @@
 #define VFXSLOT_OWNER
 #include "game/VfxSlot.h"
 #include "game/types/VfxSlot.h"
-#include "game/types/Vec3.h"
 #include "game/types/Vec.h"
 #include "game/ItemModelTables.h"
 #include "game/SpriteSlot.h"
@@ -71,7 +70,7 @@ void VfxSlot_SetRotationZ(float rotation, VfxSlot* vfx)
 /* Rotate a bound VfxSlot's model from a vector. */
 
 
-void VfxSlot_SetRotationXYZFromVec(VfxSlot *self, const Vec3 *rot)
+void VfxSlot_SetRotationXYZFromVec(VfxSlot *self, const Vec *rot)
 {
     void *model = self->slot;
 
@@ -91,7 +90,7 @@ void VfxSlot_SetRotationXYZ(VfxSlot* vfx, float x, float y, float z)
 /* Position a bound VfxSlot's model from a vector. */
 
 
-void VfxSlot_SetPositionFromVec(VfxSlot *self, const Vec3 *pos)
+void VfxSlot_SetPositionFromVec(VfxSlot *self, const Vec *pos)
 {
     void *model = self->slot;
 
@@ -150,7 +149,7 @@ void VfxSlot_RegisterDraw(VfxSlot *self)
         return;
     }
     if (!(flags & 8)) {
-        cLNormal3DWrap_Slot_GetOrLoadJointTransform(self->slot, &pos);
+        cLNormal3DWrap_Slot_GetPosition(self->slot, &pos);
     } else {
         Vec3_Copy(&pos, &self->fixedPos);
     }
@@ -167,7 +166,7 @@ void VfxSlot_Render(VfxSlot *self)
 {
     void *model = self->slot;
 
-    cLNormal3DWrap_Slot_SetRotationQuat(model, self->color.x, self->color.y, self->color.z,
+    cLNormal3DWrap_Slot_SetColorRGBA(model, self->color.x, self->color.y, self->color.z,
                                         self->alpha);
     cLNormal3DWrap_Slot_AdvanceUVScrollWrapped(model, self->uvScroll[0], self->uvScroll[1]);
     cLNormal3DWrap_Slot_Render(model);
@@ -218,7 +217,6 @@ void VfxSlot_TickAnim(VfxSlot *self, int update)
 
 struct clNormal3DNodeManager;
 extern struct cLNormal3DWrap_Slot *cLNormal3DWrap_Mgr_AcquireSlot(struct clNormal3DNodeManager *mgr, unsigned char resource, unsigned char flag);
-extern void VfxSlot_RegisterDraw(VfxSlot *self);
 
 void VfxSlot_BindResource(VfxSlot *self, int resource)
 {
@@ -230,7 +228,7 @@ void VfxSlot_BindResource(VfxSlot *self, int resource)
     self->scale = 1.0f;
     self->visible = 1;
     self->alpha = 1.0f;
-    GetSpawnPosition(&self->color, 1.0f, 1.0f, 1.0f);
+    Vec3_Set(&self->color, 1.0f, 1.0f, 1.0f);
     if (self->slot != 0) {
         self->animDone = 0;
         self->animFrame = 0.0f;
@@ -262,7 +260,7 @@ void VfxSlot_BindResourceEx(VfxSlot *self, int resource, int lit)
     self->scale = 1.0f;
     self->visible = 1;
     self->alpha = 1.0f;
-    GetSpawnPosition(&self->color, 1.0f, 1.0f, 1.0f);
+    Vec3_Set(&self->color, 1.0f, 1.0f, 1.0f);
     if (self->slot != 0) {
         self->animDone = 0;
         self->animFrame = 0.0f;

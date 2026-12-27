@@ -10,22 +10,24 @@
 
 typedef struct HSD_TExp HSD_TExp;
 
+/* sysdolphin/baselib/jobj.h and mobj.h declare these with their own class
+ * types; this unit reads them through its MJObj / MObjClassView views and
+ * does not build with the sysdolphin class headers (see below). */
 extern HSD_JObjInfo hsdJObj;
 extern MObjClassView hsdMObj;
 char *g_mobjLoadOwner;
 
-/* kept local: with sysdolphin/baselib/class.h in place of the local copies this unit does not build */
+/* sysdolphin/baselib/class.h declares these on HSD's class types; this unit passes its MObjClassView / HSD_JObjInfo views ("illegal implicit conversion") */
 extern int hsdObjIsDescendantOf(void *obj, void *info);
 extern char *hsdNew(void *);
-/* kept local: with sysdolphin/baselib/class.h in place of the local copies this unit does not build */
+/* see hsdObjIsDescendantOf above */
 extern void hsdInitClassInfo(void *, void *, const char *, const char *, unsigned int, unsigned int);
 #include "sysdolphin/baselib/mobj.h"
-/* kept local: with sysdolphin/baselib/jobj.h in place of the local copies this unit does not build */
+/* sysdolphin/baselib/jobj.h declares these on struct HSD_JObj / HSD_Joint / the anim joints; this unit holds them as void * */
 extern void *HSD_JObjLoadJoint(void *);
 extern void HSD_JObjAddAnimAll(void *jobj, void *anim, void *matAnim, void *shapeAnim);
 extern void HSD_JObjAddChild(void *, void *);
 #include "sysdolphin/baselib/texp.h"
-extern void HSD_TExpOrder(HSD_TExp *, int, int); /* sysdolphin/baselib/texp.h with the definition's declaration did not replace this here (tried 12-25) */
 #include "sysdolphin/baselib/debug.h"
 
 void MJObj_SetColorRGBA(MJObj *self, int r, int g, int b, int a);
@@ -125,14 +127,14 @@ int MJObj_InitMember_RGBA(void *obj)
 {
     MJObj *self = obj;
     int ret = hsdJObj.parent.init(self);
+    int i;
 
     if (ret != 0) {
         return ret;
     }
-    self->rgba[0] = 0xff;
-    self->rgba[1] = 0xff;
-    self->rgba[2] = 0xff;
-    self->rgba[3] = 0xff;
+    for (i = 0; i < 4; i++) {
+        self->rgba[i] = 0xff;
+    }
     return 0;
 }
 

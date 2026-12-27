@@ -1,13 +1,12 @@
 /*
  * EggItem @ 0x800EADB4..0x800EBC00 (unit-claim #71, retrofit).
  *
- * Goro-Egg item (item kind 0x3B/0x3C): EggItem_OnGroundDriftTick_3B3C /
- * EggItem_Tick_HeldAndHoming_3B3C / EggItem_Dispatch_3B3C, promoted from the
- * asm_fn park to true C (automatic extab, -Cpp_exceptions on). Structural twin
- * of the Taru/Shell item units.
+ * Goro-Egg item (item kind 0x38, ITEM_GOROGOR_TAMAGO): EggItem_OnGroundDriftTick /
+ * EggItem_Tick_HeldAndHoming / EggItem_Dispatch (-Cpp_exceptions
+ * on). Structural twin of the Taru/Shell item units.
  *
- * Master state (unsigned char)self->state: 0 init, 1 active, 2 hit, 3 free.
- * Hit type (unsigned char)self->mode: 0 rebound, 3 tether, 4/7 shatter, 5/9 ground drift.
+ * Master state self->state: 0 init, 1 active, 2 hit, 3 free.
+ * Hit type self->mode: 0 rebound, 3 tether, 4/7 shatter, 5/9 ground drift.
  * Work area sub = self->work (ItemWorkCommon; rollSeCh = SE 200 channel).
  */
 
@@ -28,8 +27,7 @@
 #include "game/ItemObjectManager.h"
 #include "game/clGame.h"
 
-/* --- extern decls: callees --- */
-extern void DrawEffect_ItemHitOriented_Spawn(float *pos, float *vel, int mode);
+#include "game/DrawEffectCallbacks.h"
 #include "game/ItemAlias.h"
 #include "game/KartItem.h"
 #include "game/SoundMgr_SE.h"
@@ -42,13 +40,10 @@ extern void DrawEffect_ItemHitOriented_Spawn(float *pos, float *vel, int mode);
 struct ItemWorkCommon;
 #include "game/ShellPile.h"
 
-/* --- extern decls: sdata2 float tuning bank --- */
-
-/* --- extern decls: other data --- */
 extern const char g_goroEggJointName[]; /* "item_goro_egg" joint name */
 extern const char g_goroEggShardJointName[]; /* "item_goro_egg_hahen" joint name */
 
-/* Plain static helpers of EggItem_Dispatch_3B3C, inlined there: defined
+/* Plain static helpers of EggItem_Dispatch, inlined there: defined
  * here, their constants open the unit's pool. */
 static void EggItem_TetherToKart(ItemObject *self, ItemWorkCommon *sub)
 {
@@ -88,12 +83,12 @@ static void EggItem_ReboundHit(ItemObject *self, ItemWorkCommon *sub)
     } else {
         Vec3_AddNormalizedXZ(self, &sub->vel, sub->anchor);
         Vec3_Add_DestFirst(&self->position, &kartPos, &sub->vel);
-        Item_DecayVelocityScalar(self, 3.0f);
+        Item_EaseScale(self, 3.0f);
         self->rotation.x = BuildOrientationFromYaw(0.26179934f + self->rotation.x);
     }
 }
 
-void EggItem_OnGroundDriftTick_3B3C(ItemObject *self, ItemWorkCommon *sub)
+void EggItem_OnGroundDriftTick(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec wallResult;
     Vec wallVec;
@@ -104,7 +99,7 @@ void EggItem_OnGroundDriftTick_3B3C(ItemObject *self, ItemWorkCommon *sub)
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        if ((int)(unsigned char)self->mode != ITEM_REACT_TIMEOUT) {
+        if (self->mode != ITEM_REACT_TIMEOUT) {
             sub->timers[0] = 10;
         } else {
             sub->timers[0] = 0;
@@ -126,7 +121,7 @@ void EggItem_OnGroundDriftTick_3B3C(ItemObject *self, ItemWorkCommon *sub)
     self->rotation.x = BuildOrientationFromYaw(0.26179934f + self->rotation.x);
     self->rotation.y =
         AngleStepTowards_Shortest(self->rotation.y, Vec3_ToYaw(&self->velocity), 0.17453289f);
-    Item_DecayVelocityScalar(self, 3.0f);
+    Item_EaseScale(self, 3.0f);
     if (Item_CheckWallCollision(self, &wallResult, 0) != 0) {
         wallVec = wallResult;
         Item_BounceOffWall(0.5f, 0.0f, self, &wallVec, 0, 0);
@@ -157,7 +152,7 @@ static inline void EggItem_StopRollSE(ItemWorkCommon *sub)
     }
 }
 
-void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
+void EggItem_Tick_HeldAndHoming(ItemObject *self, ItemWorkCommon *sub)
 {
     Vec wallResult;
     Vec localPos;
@@ -185,13 +180,13 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
             self->subStep = (unsigned char)self->subStep + 1;
             /* fallthrough */
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(3.0f, 0.0f, 1.2f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(3.0f, 0.0f, 1.2f, self, 1);
             Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
                 self->sprite.animated = 1;
                 sub->launch = 0;
-                Item_DetachAndLaunch(self, 5.0f, (-0.17453289f), &sub->anchor);
+                Item_DetachAndLaunch(self, 5.0f, -0.17453289f, &sub->anchor);
                 self->step = (unsigned char)self->step + 1;
                 self->subStep = 0;
                 return;
@@ -224,7 +219,7 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
         self->rotation.x = BuildOrientationFromYaw(0.26179934f + self->rotation.x);
         self->rotation.y =
             AngleStepTowards_Shortest(self->rotation.y, Vec3_ToYaw(&self->velocity), 0.17453289f);
-        Item_DecayVelocityScalar(self, 3.0f);
+        Item_EaseScale(self, 3.0f);
         collision = ItemCollision_Check(self);
         switch (collision) {
         case ITEMCOLL_HIT:
@@ -291,7 +286,7 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
                 if (sub->timers[1] == 0) {
                     burstVel = self->velocity;
                     burstPos = self->position;
-                    DrawEffect_ItemHitOriented_Spawn((float *)&burstPos, (float *)&burstVel, 3);
+                    DrawEffect_ItemHitOriented_Spawn(&burstPos, &burstVel, 3);
                     sub->timers[1] = 3;
                 }
                 self->velocity.y *= -0.1f;
@@ -334,7 +329,7 @@ void EggItem_Tick_HeldAndHoming_3B3C(ItemObject *self, ItemWorkCommon *sub)
     }
 }
 
-void EggItem_Dispatch_3B3C(ItemObject *self)
+void EggItem_Dispatch(ItemObject *self)
 {
     Vec pos;
     Vec rot;
@@ -348,7 +343,7 @@ void EggItem_Dispatch_3B3C(ItemObject *self)
         Item_StartActiveWithPriority(self, 4);
         /* fallthrough */
     case ITEM_STATE_ACTIVE:
-        EggItem_Tick_HeldAndHoming_3B3C(self, sub);
+        EggItem_Tick_HeldAndHoming(self, sub);
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
@@ -367,10 +362,10 @@ void EggItem_Dispatch_3B3C(ItemObject *self)
             Item_Finish(self);
             break;
         case ITEM_REACT_FELL:
-            EggItem_OnGroundDriftTick_3B3C(self, sub);
+            EggItem_OnGroundDriftTick(self, sub);
             break;
         case ITEM_REACT_TIMEOUT:
-            EggItem_OnGroundDriftTick_3B3C(self, sub);
+            EggItem_OnGroundDriftTick(self, sub);
             break;
         }
         break;

@@ -11,6 +11,7 @@
  * two functions are the last code of the unit (0x80162D90, 0x8016303C).
  */
 #include "game/types/teSingleton.h"
+#include "game/types/InputManager.h"
 #include "game/types/clRankLog.h"
 #include "game/MenuInput.h"
 #include "game/CupRoundTable.h"
@@ -19,7 +20,7 @@
 #include "game/CSParts.h"
 #include "game/DemoKartScene.h"
 #include "game/singleton.h"
-#include "game/Scene_8016234CPrivate.h"
+#include "game/clCSSceneNextRacePrivate.h"
 
 #include "game/speed_curves.h"
 
@@ -35,7 +36,7 @@ class clRankLog;
 
 
 #define LABEL(p, slot, text, y) p->DrawText(slot, text, -105.0f, y, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f)
-#define COUNT_LABEL(p, text, y) p->DrawText(0, text, -105.0f, y, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, p->credits)
+#define COUNT_LABEL(p, text, y) p->DrawText(0, text, -105.0f, y, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, p->coinsNeeded)
 #define TEXTURE(p, slot, text, x) p->DrawText(slot, text, x, 46.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f)
 
 /* Yes/no window (table 0x8048EFD4). IsReady and DrawExtra are its last two
@@ -44,42 +45,48 @@ class clRankLog;
 #include "game/singleton/RankLog.h"
 
 struct clCSPartsYNWindowNR;
-static inline unsigned char HasNoCredits(const clCSPartsYNWindowNR *panel);
+static inline unsigned char IsCreditReady(const clCSPartsYNWindowNR *panel);
 
 struct clCSPartsYNWindowNR : clCSPartsYNWindow {
-    int credits;
-    unsigned char noCredits, expired, multiple, changed, confirmed;
+    int coinsNeeded;
+    unsigned char creditReady, expired, multiple, changed, confirmed;
     clCSPartsYNWindowNR() : clCSPartsYNWindow(0) {
         this->SetTimer(1200);
-        credits = CreditMgr_GetCreditCount(1);
+        coinsNeeded = CreditMgr_GetCoinsNeeded(1);
         changed = 0;
         int coins = CreditMgr_GetCoinsPerCredit(1);
-        if (coins > 1 && coins != credits) changed = 1;
-        noCredits = 0;
+        if (coins > 1 && coins != coinsNeeded) changed = 1;
+        creditReady = 0;
         expired = 0;
         multiple = g_backupData.coin;
         confirmed = 0;
         CreditMgr_SetActiveSlot(CREDIT_SLOT_NEXT_RACE);
     }
     virtual ~clCSPartsYNWindowNR();
+    /* fakematch (goto): both presses jump to the closing code after the
+     * timer branch. Moving it into an inline member changes the code.
+     * natural: `return Finish();` with the closing code in bool Finish().
+     * 12-27: a done flag, or the timer branch in a helper that returns whether
+     * to close, keeps the flag in a register (1 to 7 instructions more);
+     * `do { ... break; } while (0)` gives the same code as the goto. */
     virtual bool IsReady() {
-    int oldCredits = credits;
-    credits = CreditMgr_GetCreditCount(1);
-    if (oldCredits != credits) {
+    int oldNeeded = coinsNeeded;
+    coinsNeeded = CreditMgr_GetCoinsNeeded(1);
+    if (oldNeeded != coinsNeeded) {
         changed = 1;
         SetTimer(1200);
     }
-    unsigned char noCredits = HasNoCredits(this);
+    unsigned char creditReady = IsCreditReady(this);
     int state = 0;
     unsigned char pressed = 0;
     if (MenuInput_Get()) state = MenuInput_Get()->dir;
-    if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x100) ||
-        InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x2000)) pressed = 1;
+    if (GetInputManager()->GetPlayer(0)->IsPressed(0x100) ||
+        GetInputManager()->GetPlayer(0)->IsPressed(0x2000)) pressed = 1;
     if (!TickTimer()) {
         SetCursor(1);
     } else {
         if (GetCursor() == 0) {
-            if (credits > 0) {
+            if (coinsNeeded > 0) {
                 if (pressed) {
                     SetRumbleMode(0, 1, 1);
                     StartSlotAnim(0);
@@ -100,22 +107,22 @@ struct clCSPartsYNWindowNR : clCSPartsYNWindow {
             }
             if (state == -1) {
                 SetCursor(0);
-            } else if (noCredits && noCredits != this->noCredits && !expired) {
+            } else if (creditReady && creditReady != this->creditReady && !expired) {
                 expired = 1;
                 SetCursor(0);
             }
         }
-        this->noCredits = noCredits;
+        this->creditReady = creditReady;
         return 0;
     }
 finish:
     if (GetCursor() == 0) {
-        if (credits <= 0 && CreditMgr_TryConfirmPlay(1)) {
+        if (coinsNeeded <= 0 && CreditMgr_TryConfirmPlay(1)) {
             g_continueChosen = 1;
             clRankLog *t = RankLog_Get();
             if (t) {
                 t->ResetRaceStagingState();
-                RankLog_OnRoundComplete(t);
+                t->OnRoundComplete();
             }
         } else {
             SetCursor(1);
@@ -125,8 +132,8 @@ finish:
 }
     virtual void DrawExtra() {
     DrawSprite(0, 0x737, 0, 4.0f, -29.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
-    if (credits > 0) {
-        if (isJapanese() == 1) {
+    if (coinsNeeded > 0) {
+        if (isEnglishVersion() == 1) {
             if (changed) {
                 LABEL(this, 0, "Please insert", 46.0f);
                 COUNT_LABEL(this, "　　more %d coin(s)", 76.0f);
@@ -152,22 +159,24 @@ finish:
             }
         }
     } else {
-        if (isJapanese() == 1) {
-            if (credits < 0) {
+        if (isEnglishVersion() == 1) {
+            if (coinsNeeded < 0) {
                 LABEL(this, 0, "Step on gas pedal", 46.0f);
                 LABEL(this, 0, "　　　　　　to start", 76.0f);
             }
         } else {
-            TEXTURE(this, 0, (const char *)GetTextureByIdAndLang(0x4f, -1), -45.0f);
+            TEXTURE(this, 0, (const char *)GetLangText(0x4f, -1), -45.0f);
         }
     }
     DrawSprite(1, 0x73d, 0, 4.0f, -29.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
-    TEXTURE(this, 1, (const char *)GetTextureByIdAndLang(0x50, -1), -57.0f);
+    TEXTURE(this, 1, (const char *)GetLangText(0x50, -1), -57.0f);
 }
 };
 
-static inline unsigned char HasNoCredits(const clCSPartsYNWindowNR *panel) {
-    return panel->credits <= 0;
+/* coinsNeeded is the coins still missing (CreditMgr_GetCoinsNeeded): 0 or less
+ * means the next race can be paid for. */
+static inline unsigned char IsCreditReady(const clCSPartsYNWindowNR *panel) {
+    return panel->coinsNeeded <= 0;
 }
 
 struct clCSSceneNextRace : clSceneInterface {
@@ -181,10 +190,10 @@ struct clCSSceneNextRace : clSceneInterface {
     unsigned char pad11[3];
     /* phase: the title slides in, the credit fades in, the yes/no window
      * asks, everything slides out, then done. */
-    enum Phase { PHASE_TITLE_IN, PHASE_CREDIT_IN, PHASE_ASK, PHASE_LEAVE, PHASE_DONE = 99 };
+    enum Phase { PHASE_TITLE_IN, PHASE_INFO_IN, PHASE_ASK, PHASE_LEAVE, PHASE_DONE = 99 };
     int phase;
     float timer;
-    unsigned char service;
+    unsigned char cardRw;  /* card reader usable: without it no reward item is picked or shown */
     unsigned char pad1D[3];
     int cup, round;  /* the next race (RoundResult) */
     int course, variant;  /* from CupRoundTable; -1 without the table */
@@ -207,8 +216,8 @@ inline clCSSceneNextRace::clCSSceneNextRace() {
     active = 0;
     phase = PHASE_TITLE_IN;
     timer = 0.0f;
-    service = 1;
-    if (!ServiceEnable_Get() || ServiceValue_Get() == 1) service = 0;
+    cardRw = 1;
+    if (!CardRwAvailable_Get() || CardRwOff_Get() == 1) cardRw = 0;
     cup = RoundResult_GetInstance()->nextCup;
     round = RoundResult_GetInstance()->nextRound;
     course = -1;
@@ -221,7 +230,7 @@ inline clCSSceneNextRace::clCSSceneNextRace() {
         item = CardReward_Pick(cup, round);
         if (item <= 0 || item >= 0x115) {
             item = 0;
-        } else if (service == 0) {
+        } else if (cardRw == 0) {
             item = 0;
         }
         CupRoundTable_Destroy();
@@ -238,17 +247,17 @@ clCSSceneNextRace::~clCSSceneNextRace() {
     if (panel) delete panel;
     DestroyRumbleController();
 }
-static inline void DrawCredit162(clCSSceneNextRace *s, float alpha) {
+static inline void DrawNextRaceInfo(clCSSceneNextRace *s, float alpha) {
     Draw2D_SpriteAlpha(0, 104.0f, 113.0f, alpha, Cup_GetSpriteResource(s->cup, s->course, s->variant), 0);
     Draw2D_TextF1Alpha(0, 185.0f, 93.0f, alpha, "%s　%s", Round_GetName(s->round, -1), Course_GetName(s->cup, s->course, -1));
-    if (s->service && s->item != 0) {
+    if (s->cardRw && s->item != 0) {
         int special = (s->item >= 159) ? 1 : 0;
         int descriptor = Item_GetTier(s->item);
         Item_GetOverlayIcon(s->item);
         ItemClassColor *color = ItemClass_GetColor(descriptor);
         Draw2D_SpriteAlpha(0, 281.0f, 134.0f, alpha, Item_GetIconSprite(s->item, 0), 0);
         if (special) Draw2D_SpriteAlpha(0, 301.0f, 120.0f, alpha, 0x7c5, 0);
-        Draw2D_TextF0Alpha(0, 332.0f, 121.0f, alpha, (const char *)GetTextureByIdAndLang(0x4c, -1));
+        Draw2D_TextF0Alpha(0, 332.0f, 121.0f, alpha, (const char *)GetLangText(0x4c, -1));
         if (color) {
             Draw2D_TextF0RGBA(0, 332.0f, 141.0f, color->r, color->g, color->b, color->a * alpha, Item_GetLocalizedName(s->item));
         } else {
@@ -264,12 +273,12 @@ void clCSSceneNextRace::Update() {
     switch (phase) {
     case PHASE_TITLE_IN:
         Draw2D_Sprite(0, 640.0f * (1.0f - timer / 30.0f) + 284.0f, 46.0f, 0x8a9, 0);
-        if (timer >= 30.0f) { phase = PHASE_CREDIT_IN; timer = 0.0f; }
+        if (timer >= 30.0f) { phase = PHASE_INFO_IN; timer = 0.0f; }
         break;
-    case PHASE_CREDIT_IN:
+    case PHASE_INFO_IN:
         {
             t = timer / 30.0f;
-            DrawCredit162(this, t);
+            DrawNextRaceInfo(this, t);
         }
         Draw2D_Sprite(0, 284.0f, 46.0f, 0x8a9, 0);
         if (timer >= 30.0f) {
@@ -283,7 +292,7 @@ void clCSSceneNextRace::Update() {
         break;
     case PHASE_ASK:
         {
-            DrawCredit162(this, 1.0f);
+            DrawNextRaceInfo(this, 1.0f);
         }
         Draw2D_Sprite(0, 284.0f, 46.0f, 0x8a9, 0);
         if (panel) {
@@ -293,7 +302,7 @@ void clCSSceneNextRace::Update() {
         break;
     case PHASE_LEAVE: {
         t = timer / 30.0f;
-        DrawCredit162(this, 1.0f - t);
+        DrawNextRaceInfo(this, 1.0f - t);
         Draw2D_Sprite(0, 284.0f - 640.0f * t, 46.0f, 0x8a9, 0);
         if (timer >= 30.0f) { phase = PHASE_DONE; timer = 0.0f; }
         break;

@@ -26,7 +26,7 @@ static void Hanakuso_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 1.0f);
+    Item_EaseScale(self, 1.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.0f, 0.0f)) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
@@ -82,7 +82,7 @@ void Item_HanakusoBakudan_StickAndFade(ItemObject *self, ItemWorkCommon *sub)
     }
     if (sub->target == 0) {
         if (self->mode == 4 || self->mode == 9) {
-            self->velocity.y += (-0.1f);
+            self->velocity.y += -0.1f;
         }
     } else {
         if (FinalLapCoinJump_CheckActiveForObject(sub->target)) {
@@ -93,7 +93,7 @@ void Item_HanakusoBakudan_StickAndFade(ItemObject *self, ItemWorkCommon *sub)
         Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(sub->target));
         Mtx44_TransformVec3(&self->position, m, sub->anchor);
     }
-    Item_DecayVelocityScalar(self, 1.0f);
+    Item_EaseScale(self, 1.0f);
 }
 
 #include "game/ItemAlias.h"
@@ -121,7 +121,7 @@ void Item_HanakusoBakudan_Dropped(ItemObject *self, ItemWorkCommon *sub)
             case 1:
                 sub->launch = 0;
                 Mtx44_GetTranslation_RowMajor(&self->position, KartDriver_GetJointByIdx(sub->driver, 12));
-                Item_InitLaunchFromKart(1e+01f, 0.0f, self, &sub->anchor);
+                Item_InitLaunchFromKart(10.0f, 0.0f, self, &sub->anchor);
                 Item_NextStep(self);
                 break;
             case 2:
@@ -210,8 +210,6 @@ void Item_HanakusoBakudan_Dropped(ItemObject *self, ItemWorkCommon *sub)
     }
 }
 
-extern void Item_HanakusoBakudan_Dropped(ItemObject *self, ItemWorkCommon *sub);
-extern void Item_HanakusoBakudan_StickAndFade(ItemObject *self, ItemWorkCommon *sub);
 
 void Item_Tick_HanakusoBakudan(ItemObject *self)
 {

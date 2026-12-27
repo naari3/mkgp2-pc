@@ -1,6 +1,8 @@
 extern "C" {
 #include "game/OSAlloc_Game.h"
 
+/* ClStream (0x80194184..0x801954F4): the streamed audio players, five
+ * slots read from DVD into a ring buffer (g_ClStreams). */
 #include "game/types/ClStream.h"
 
 int ClStream_FillCallback(int unused0, unsigned int avail, int unused2, unsigned int extra, ClStream *s) {
@@ -32,7 +34,6 @@ int ClStream_FillCallback(int unused0, unsigned int avail, int unused2, unsigned
 #include "game/clsound/ClSound.h"
 #include "game/clsound_s25_private.h"
 #include "game/types/StreamInfo.h"
-#include "game/types/ClStream.h"
 ClStream g_ClStreams[5];
 unsigned char g_ClStream_Initialized;
 unsigned char g_clStreamAttractMode;
@@ -215,7 +216,6 @@ void ClStream::FillChunk() {
     }
 }
 
-
 int ClStream_IsActive(unsigned int i) {
     if (!g_ClStream_Initialized) {
         return 0;
@@ -256,10 +256,6 @@ int ClStream_SetVolume(unsigned int i, unsigned char vol) {
     }
     return 1;
 }
-
-/* MusyX, see the note above sndStreamMixParameter */
-extern void sndStreamMixParameter(unsigned int stid, unsigned char vol, unsigned char pan, unsigned char span, unsigned char fxvol);
-extern void sndStreamDeactivate(unsigned int stid);
 
 static inline void StopStream(ClStream *s) {
     if (s->state != CLSTREAM_IDLE) {
@@ -318,10 +314,6 @@ int ClStream_FadeOut(unsigned int index, unsigned char speed) {
     return 1;
 }
 
-
-/* dolphin/os.h needs the MSL C headers too */
-extern int OSRestoreInterrupts(int level);
-
 static inline void Lock(void) {
     if (g_ClStream_LockDepth++ == 0) {
         g_ClStream_SavedInterruptLevel = OSDisableInterrupts();
@@ -347,7 +339,7 @@ static inline unsigned int AllocStream(void) {
             g_ClStreams[i].mask = 0;
             g_ClStreams[i].pos = 0;
             g_ClStreams[i].fill = 0;
-            g_ClStreams[i].x68 = 0;
+            g_ClStreams[i].unused68 = 0;
             return i;
         }
     }
@@ -401,7 +393,6 @@ int ClStream_PlayStereo(const char *left, const char *right, unsigned char rate)
     return i;
 }
 
-
 int ClStream_PlayMono(const char *path, unsigned char rate, unsigned char bus) {
     unsigned int i;
     ClStream *s;
@@ -427,14 +418,11 @@ int ClStream_PlayMono(const char *path, unsigned char rate, unsigned char bus) {
     return i;
 }
 
-
 void ClStream_SetAttractMode(unsigned char v) {
     if (g_clStreamAttractMode != v) {
         g_clStreamAttractMode = v;
     }
 }
-
-extern unsigned char g_clStreamBus1Volume;
 
 void ClStream_SetBus1Volume(unsigned char v) {
     if (g_clStreamBus1Volume != v) {
@@ -442,23 +430,17 @@ void ClStream_SetBus1Volume(unsigned char v) {
     }
 }
 
-extern unsigned char g_clStreamBus0Volume;
-
 void ClStream_SetBus0Volume(unsigned char v) {
     if (g_clStreamBus0Volume != v) {
         g_clStreamBus0Volume = v;
     }
 }
 
-extern unsigned char g_clStreamAttractVolume;
-
 void ClStream_SetAttractVolume(unsigned char v) {
     if (g_clStreamAttractVolume != v) {
         g_clStreamAttractVolume = v;
     }
 }
-
-extern unsigned char g_clStreamGameVolume;
 
 void ClStream_SetGameVolume(unsigned char v) {
     if (g_clStreamGameVolume != v) {
@@ -489,7 +471,6 @@ void ClStream_Shutdown(void) {
     }
     g_ClStream_Initialized = 0;
 }
-
 
 /* MusyX, see the note above sndStreamMixParameter */
 extern unsigned int sndStreamAllocEx(unsigned int, void *, unsigned int, unsigned int,

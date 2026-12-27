@@ -70,7 +70,7 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
         sub->timers[0] = 10;
         sub->timers[1] = 20;
         if (sub->fx != 0) {
-            sub->fx->flags[0] = 1;
+            sub->fx->work.flags[0] = 1;
         }
         for (i = 0; i < 0x80; i++) {
             slot = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), i);
@@ -81,9 +81,9 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
 
                     for (j = 0; j < 6; j++) {
                         eff = DrawEffect_SpawnDirect(Effect_KartGlow_Update);
-                        eff->turn.yaw = 1.0471973f * j;
-                        eff->timers[0] = 0x28;
-                        eff->driver = kart;
+                        eff->work.turn.yaw = 1.0471973f * j;
+                        eff->work.timers[0] = 0x28;
+                        eff->work.driver = kart;
                     }
                 }
             }
@@ -121,7 +121,7 @@ void HeartCompoundItem_TickReleasePhase(ItemObject *self, ItemWorkCommon *sub) {
             return;
         }
     }
-    Item_DecayVelocityScalar(self, 0.8f);
+    Item_EaseScale(self, 0.8f);
     if (sub->driver != 0) {
         Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(sub->driver));
         Mtx44_TransformVec3(&self->position, m, sub->anchor);
@@ -205,7 +205,7 @@ void HeartCompoundItem_Update(ItemObject *self) {
         }
         sub->fx = 0;
         sub->driver->noItems = 0;
-        SpriteSlot_Container_Free(self);
+        ItemObject_FreeToPool(self);
         return;
     }
 

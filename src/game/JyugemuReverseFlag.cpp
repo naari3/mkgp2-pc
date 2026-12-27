@@ -6,7 +6,7 @@
 #include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
 #include "game/MathInline.h"
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 #include "game/types/clNormal3D.h"
 
 extern "C" {
@@ -24,6 +24,7 @@ unsigned char g_jyugemuReverseFlagEnabled = 1;
 #include "game/types/JointTransform.h"
 static inline JointTransform *Transform(HSD_JObj *j) { return (JointTransform *)&j->rotate; }
 #include "game/JObjInline.h"
+#include "game/types/clCamera.h"
 
 void JyugemuReverseFlag::SetEnable(unsigned char enable) {
     g_jyugemuReverseFlagEnabled = enable;
@@ -34,13 +35,13 @@ JyugemuReverseFlag::JyugemuReverseFlag(void *driver_) {
     this->model = 0;
     this->phase = 1.0f;
     this->timer = 180;
-    WeatherSystem_SetReverseWarning(0);
+    RaceSound_SetReverseWarning(0);
     this->state = 0;
     this->model = new clNormal3D("jyugemu_reverse.dat", 0);
     if (this->model == 0) return;
-    clNormal3D_SetAnimLoop(this->model, 0.0f, 0, 1.0f, 0.0f, 100.0f);
-    Vec3 scale = { 0.75f, 0.75f, 0.75f };
-    HSD_JObjSetScale(Archive_GetRootJObj(this->model), &scale);
+    this->model->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 100.0f);
+    Vec scale = { 0.75f, 0.75f, 0.75f };
+    HSD_JObjSetScale(this->model->GetRootJObj(), &scale);
     this->driver = (KartDriver *)driver_; /* the constructor takes a void * (FPv) */
 }
 
@@ -53,7 +54,7 @@ int JyugemuReverseFlag::Tick() {
     float bob;
     float *matrix;
     clCamera *camera;
-    Vec3 target, eye, direction;
+    Vec target, eye, direction;
     if (!this->model) return 0;
     if (!this->driver) return 0;
     if (!g_jyugemuReverseFlagEnabled) return 0;
@@ -72,21 +73,21 @@ int JyugemuReverseFlag::Tick() {
         }
     }
     bob = 40.0f * (float)sin(this->phase);
-    matrix = KartDriver_GetKartRootMtx(this->driver);
-    HSD_JObjSetTranslateX(Archive_GetRootJObj(this->model), matrix[3]);
-    HSD_JObjSetTranslateY(Archive_GetRootJObj(this->model), 28.0f + matrix[7] + bob);
-    HSD_JObjSetTranslateZ(Archive_GetRootJObj(this->model), matrix[11]);
+    matrix = this->driver->GetKartRootMtx();
+    HSD_JObjSetTranslateX(this->model->GetRootJObj(), matrix[3]);
+    HSD_JObjSetTranslateY(this->model->GetRootJObj(), 28.0f + matrix[7] + bob);
+    HSD_JObjSetTranslateZ(this->model->GetRootJObj(), matrix[11]);
     camera = GetCourseScene3D();
     if (camera) {
-        CObj_GetEyePosition(camera, &eye);
-        CObj_GetInterest(camera, &target);
-        Vec3_Subtract(&target, &eye, &direction);
+        camera->GetEyePosition(&eye);
+        camera->GetInterest(&target);
+        PSVECSubtract(&target, &eye, &direction);
         direction.y = 0.0f;
-        Vec3_Normalize(&direction, &direction);
-        HSD_JObjSetRotationY(Archive_GetRootJObj(this->model), 3.1415927f + (float)atan2(direction.x, direction.z));
+        PSVECNormalize(&direction, &direction);
+        HSD_JObjSetRotationY(this->model->GetRootJObj(), 3.1415927f + (float)atan2(direction.x, direction.z));
     }
-    clNormal3D_Exec(this->model);
-    Object_DriveAnimMatrix(this->model);
+    this->model->Exec();
+    this->model->DriveAnimMatrix();
     return 1;
 }
 
@@ -101,7 +102,7 @@ int JyugemuReverseFlag::Render() {
     if (g_jyugemuReverseFlagEnabled == 0) {
         return 0;
     }
-    Object_RenderJObjTree(model, 7);
+    model->RenderJObjTree(7);
     return 1;
 }
 
@@ -117,9 +118,9 @@ void JyugemuReverseFlag::SetState(unsigned char state_) {
     }
 
     if (state_ == 1) {
-        WeatherSystem_SetReverseWarning(1);
+        RaceSound_SetReverseWarning(1);
     } else {
-        WeatherSystem_SetReverseWarning(0);
+        RaceSound_SetReverseWarning(0);
     }
     this->state = state_;
 }

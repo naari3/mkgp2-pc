@@ -6,8 +6,8 @@
 #include "game/types/clNormal3D.h"
 
 extern "C" {
-float Jyugemu_Flag_Ctor_data_806CEFB8 = 1.0f;
-float Jyugemu_Flag_Ctor_data_806CEFBC = 120.0f;
+float g_jyugemuFlagAnimSpeed = 1.0f;
+float g_jyugemuFlagAnimEndFrame = 120.0f;
 #include "sysdolphin/baselib/debug.h"
 #include "game/KartItem.h"
 }
@@ -31,8 +31,7 @@ JyugemuFlag::JyugemuFlag(clCamera *scene_) {
     if (n == 0) {
         return;
     }
-    clNormal3D_SetAnimLoop(n, 0.0f, 0, Jyugemu_Flag_Ctor_data_806CEFB8,
-                        0.0f, Jyugemu_Flag_Ctor_data_806CEFBC);
+    n->SetAnimLoop(0.0f, 0, g_jyugemuFlagAnimSpeed, 0.0f, g_jyugemuFlagAnimEndFrame);
     this->scene = scene_;
     this->driver = 0;
 }
@@ -50,13 +49,13 @@ inline int JyugemuFlag::Update() {
     if (!this->model) return 0;
     if (!this->driver) return 0;
     scene = this->scene;
-    matrix = KartDriver_GetKartRootMtx(this->driver);
-    HSD_JObjSetTranslateX(Archive_GetRootJObj(this->model), scene->offsetX + matrix[3]);
-    HSD_JObjSetTranslateY(Archive_GetRootJObj(this->model), scene->offsetY + matrix[7]);
-    HSD_JObjSetTranslateZ(Archive_GetRootJObj(this->model), scene->offsetZ + matrix[11]);
-    HSD_JObjSetRotationY(Archive_GetRootJObj(this->model), 0.017453292f * this->scene->yaw);
-    clNormal3D_Exec(this->model);
-    Object_DriveAnimMatrix(this->model);
+    matrix = this->driver->GetKartRootMtx();
+    HSD_JObjSetTranslateX(this->model->GetRootJObj(), scene->offsetX + matrix[3]);
+    HSD_JObjSetTranslateY(this->model->GetRootJObj(), scene->offsetY + matrix[7]);
+    HSD_JObjSetTranslateZ(this->model->GetRootJObj(), scene->offsetZ + matrix[11]);
+    HSD_JObjSetRotationY(this->model->GetRootJObj(), 0.017453292f * this->scene->yaw);
+    this->model->Exec();
+    this->model->DriveAnimMatrix();
     return 1;
 }
 
@@ -71,7 +70,7 @@ int JyugemuFlag::Render() {
     if (this->driver == 0) {
         return 0;
     }
-    Object_RenderJObjTree(this->model, 7);
+    this->model->RenderJObjTree(7);
     return 1;
 }
 

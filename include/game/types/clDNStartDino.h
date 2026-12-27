@@ -1,7 +1,7 @@
 #ifndef GAME_TYPES_CLDNSTARTDINO_H
 #define GAME_TYPES_CLDNSTARTDINO_H
 
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/types/FirePuff.h"
 #include "game/types/clMapEffectParts.h"
 
@@ -19,8 +19,8 @@ struct clDNStartDino : clMapEffectParts {
     HSD_JObj *fireL;
     HSD_JObj *fireR;
     float f1C;
-    Vec3f firePos[2];
-    Vec3f fireDir[2];
+    Vec firePos[2];
+    Vec fireDir[2];
     int rnd;
     unsigned char fireOn;
     int cooldown;

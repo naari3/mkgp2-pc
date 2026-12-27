@@ -9,7 +9,6 @@
 #include "game/SpriteSlotAnim.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/Vec.h"
-#include "game/types/Vec3.h"
 #include "game/types/c_region.h"
 #include "game/types/size_t.h"
 #include "game/ItemModelTables.h"
@@ -29,7 +28,7 @@ void SpriteSlot_SetScale(SpriteSlot *slot, float scale)
 /* SpriteSlot_SetAnimFrameAndApplyScale (0x800D657C): select an animation of
  * a sprite slot, clamp the requested frame to the animation's end, and push
  * the resulting frame to the model. The same body is inlined into
- * SpriteSlot_TickAnim (see SpriteSlot_TickAnim.c). */
+ * SpriteSlot_TickAnim (further down). */
 
 void SpriteSlot_SetAnimFrameAndApplyScale(SpriteSlot *slot, int anim, float frame)
 {
@@ -131,12 +130,11 @@ int JointByName_GetWorldPosition(Vec *out, SpriteSlot *holder, const char *name)
 
 struct KartDriver;
 #include "game/KartItem.h"
-static inline void Mtx44_Translate_ByValue__KartDriver_BuildJoint12EulerTransform(float dst[4][4], float src[4][4], Vec t) { Mtx44_Translate(dst, src, &t); }
-#define Mtx44_Translate Mtx44_Translate_ByValue__KartDriver_BuildJoint12EulerTransform
-#include "game/DbgScene_CopyMatrix3x4Transpose.h"
+#include "game/byvalue/Mtx44_Translate.h"
+#include "game/Mtx_TransposeFromMtx44.h"
 #include "game/singleton/DrawManager.h"
 
-void KartDriver_BuildJoint12EulerTransform(unsigned char *obj, struct KartDriver *driver, const Vec *offset,
+void KartDriver_BuildJoint12EulerTransform(SpriteSlot *slot, struct KartDriver *driver, const Vec *offset,
                                            const Vec *euler, float scale)
 {
     float joint[4][4];
@@ -144,7 +142,7 @@ void KartDriver_BuildJoint12EulerTransform(unsigned char *obj, struct KartDriver
     Vec t;
 
     scale = scale / KartFxParam_GetConst1p5(driver);
-    KartDriver_GetJointMatrix4x3(driver, 12, joint);
+    KartDriver_GetJointMatrixTransposed(driver, 12, joint);
     Matrix4_Identity(m);
     Matrix4_PreMultiplyRotY(euler->y, m, m);
     Matrix4_PreMultiplyRotZ(euler->z, m, m);
@@ -152,9 +150,9 @@ void KartDriver_BuildJoint12EulerTransform(unsigned char *obj, struct KartDriver
     Vec3_Scale(scale, &t, offset);
     Mtx44_Translate(m, m, t);
     Matrix4_Multiply(joint, m, joint);
-    DbgScene_CopyMatrix3x4Transpose(obj + 0x34, joint);
-    PSMTXScale((float (*)[4])m, scale, scale, scale);
-    PSMTXConcat((float (*)[4])(obj + 0x34), (float (*)[4])m, (float (*)[4])(obj + 0x34));
+    Mtx_TransposeFromMtx44(slot->matrix, joint);
+    PSMTXScale(m, scale, scale, scale);
+    PSMTXConcat(slot->matrix, m, slot->matrix);
 }
 
 /* ---- SpriteSlot_SetMatrixSourceEnabled_WithReseed.c ---- */
@@ -188,7 +186,7 @@ void SpriteSlot_SetJointScaleByName(SpriteSlot *self, const char *name, float x,
     HSD_JObj *jobj;
 
     if (self != 0) {
-        jobj = ResolveJointByName(self->object, (char *)name);
+        jobj = ResolveJointByName(self->object, name);
         if (jobj != 0) {
             JObj_SetScale(self->object, jobj, x, y, z);
         }
@@ -204,7 +202,7 @@ void SpriteSlot_SetJointVisibilityByName(SpriteSlot *self, const char *name, int
     HSD_JObj *jobj;
 
     if (self != 0) {
-        jobj = ResolveJointByName(self->object, (char *)name);
+        jobj = ResolveJointByName(self->object, name);
         if (jobj != 0) {
             if (hide) {
                 JObj_Hide(self->object, jobj, flag);
@@ -226,7 +224,7 @@ static inline void position_xyz__SpriteSlot_SetTransform(struct clNormal3D *join
     }
 }
 
-static inline void set_position__SpriteSlot_SetTransform(SpriteSlot *slot, Vec3 v)
+static inline void set_position__SpriteSlot_SetTransform(SpriteSlot *slot, Vec v)
 {
     position_xyz__SpriteSlot_SetTransform(slot->object, v.x, v.y, v.z);
 }
@@ -238,13 +236,13 @@ static inline void rotation_xyz__SpriteSlot_SetTransform(struct clNormal3D *join
     }
 }
 
-static inline void set_rotation__SpriteSlot_SetTransform(SpriteSlot *slot, Vec3 v)
+static inline void set_rotation__SpriteSlot_SetTransform(SpriteSlot *slot, Vec v)
 {
     rotation_xyz__SpriteSlot_SetTransform(slot->object, v.x, v.y, v.z);
 }
 
-void SpriteSlot_SetTransform(SpriteSlot *slot, const Vec3 *position,
-                             const Vec3 *rotation, float scale)
+void SpriteSlot_SetTransform(SpriteSlot *slot, const Vec *position,
+                             const Vec *rotation, float scale)
 {
     set_position__SpriteSlot_SetTransform(slot, *position);
     set_rotation__SpriteSlot_SetTransform(slot, *rotation);
@@ -280,7 +278,7 @@ static inline void SpriteSlot_SetRotationQuatFromVec_Apply__SpriteSlot_SetRotati
     }
 }
 
-void SpriteSlot_SetRotationQuatFromVec(SpriteSlot *self, const Vec3 *v)
+void SpriteSlot_SetRotationQuatFromVec(SpriteSlot *self, const Vec *v)
 {
     SpriteSlot_SetRotationQuatFromVec_Apply__SpriteSlot_SetRotationQuatFromVec(self->object, v->x, v->y, v->z);
 }
@@ -302,7 +300,7 @@ static inline void SpriteSlot_SetPositionFromVec_Apply__SpriteSlot_SetPositionFr
     }
 }
 
-void SpriteSlot_SetPositionFromVec(SpriteSlot *self, const Vec3 *v)
+void SpriteSlot_SetPositionFromVec(SpriteSlot *self, const Vec *v)
 {
     SpriteSlot_SetPositionFromVec_Apply__SpriteSlot_SetPositionFromVec(self->object, v->x, v->y, v->z);
 }
@@ -453,7 +451,7 @@ void SpriteSlot_InitLoop(SpriteSlot *self, unsigned char modelIndex)
     self->speed = 1.0f;
     self->animated = 1;
     self->alpha = 1.0f;
-    GetSpawnPosition((Vec *)&self->r, 1.0f, 1.0f, 1.0f);
+    Vec3_Set((Vec *)&self->r, 1.0f, 1.0f, 1.0f);
     if (self->object != 0) {
         SpriteSlot_SelectRow(self, 0, 0.0f);
         float scaleFrame = SpriteSlot_GetRowFrame(self);
@@ -482,7 +480,7 @@ void SpriteSlot_InitNonLoop(SpriteSlot *self, unsigned char modelIndex)
     self->speed = 1.0f;
     self->animated = 1;
     self->alpha = 1.0f;
-    GetSpawnPosition((Vec *)&self->r, 1.0f, 1.0f, 1.0f);
+    Vec3_Set((Vec *)&self->r, 1.0f, 1.0f, 1.0f);
     if (self->object != 0) {
         SpriteSlot_SelectRow(self, 0, 0.0f);
         float scaleFrame = SpriteSlot_GetRowFrame(self);

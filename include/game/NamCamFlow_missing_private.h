@@ -34,14 +34,14 @@ static inline void NamCamTexCoord(unsigned char index) {
 
 extern "C" {
 #include "game/types/BackupData.h"
-unsigned char IsSyncReached();
-void GX_BeginDraw();
+bool IsSyncReached();
+void G2D_End();
 #include "game/G2DLoad.h"
 void *GetDisplayContext(int);
 void DrawNamCamImage(void *, void *, int, int, int,
     unsigned short, unsigned short, unsigned short, unsigned short, int, int, int);
-void ResetIOPorts();
-int NamCam_GetImageHandle(void **, int);
+void PCBComm_ResendDisplayContext();
+int NamCam_PollImage(void **, int);
 int NamCam_LoadImage(void *, void *, void *);
 extern const float lbl_806DA580, lbl_806DA584, lbl_806DA58C;
 extern const float lbl_806DA5B4, lbl_806DA5B8, lbl_806DA5BC, lbl_806DA5C0;

@@ -42,9 +42,8 @@ typedef enum PObjSetupFlag {
 extern const PObjSetupFlag g_lightingSetupFlags;
 
 #include "game/types/mtx_fns.h"
-extern u32 PSMTXInvXpose(Mtx src, Mtx dst);
-extern void HSD_JObjMakePositionMtx(HSD_JObj *jobj, MtxPtr vmtx, Mtx pmtx); /* sysdolphin/baselib/displayfunc.h with the definition's declaration did not replace this here (tried 12-25) */
-extern void HSD_LObjSetupSpecularInit(Mtx pmtx); /* sysdolphin/baselib/lobj.h with the definition's declaration did not replace this here (tried 12-25) */
+#include "sysdolphin/baselib/displayfunc.h"
+#include "sysdolphin/baselib/lobj.h"
 /* dolphin/gx/GXTransform.h clashes with this unit's own u32 */
 extern void GXSetCurrentMtx(u32 id);
 extern void GXLoadPosMtxImm(Mtx mtx, u32 id);
@@ -159,12 +158,7 @@ extern void GXSetTevKColor(int id, GXColor color);
 #include "sysdolphin/baselib/state.h"
 int g_tevKColorIds[4] = { 0, 1, 2, 3 }; /* GX_KCOLOR0..3 */
 
-/* --- function index (1 fns, .text 0x8007D2AC..0x8007D7BC) ---
- * [  0] 0x8007D2AC size:0x510   global GXChannel_PushChannelColors
- */
-
-
-static const int id2[3] = { 1, 2, 3 }; /* GX_TEVREG0..2 */
+static const int kTevColorRegs[3] = { 1, 2, 3 }; /* GX_TEVREG0..2 */
 
 /* Game-side copy of sysdolphin's HSD_TExpSetReg (texp.c), built in extlib.cpp. */
 void GXChannel_PushChannelColors(TECnst *clist)
@@ -293,7 +287,7 @@ void GXChannel_PushChannelColors(TECnst *clist)
         }
         for (i = 4; i < 7; i++) {
             if (changed & (1 << i)) {
-                GXSetTevColor(id2[i - 4], reg[i]);
+                GXSetTevColor(kTevColorRegs[i - 4], reg[i]);
             }
         }
         HSD_StateInvalidate(0x10);

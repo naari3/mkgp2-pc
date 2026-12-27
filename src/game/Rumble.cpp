@@ -51,8 +51,6 @@ void SetRumbleOutput(unsigned int ch, bool on) {
 
 }
 
-extern "C" {
-}
 static inline void RumbleApply(RumbleState *r) {
     if (r->useJvs) {
         clButtonLamp_GetInstance()->SetLamp0(r->out[0]);
@@ -65,8 +63,8 @@ static inline void RumbleApply(RumbleState *r) {
         if (r->out[1]) on |= 8;
         if (!r->out[1]) off |= 8;
         if (StrPcb_GetInstance()) {
-            if (on) StrPcb_SetStatusBits(StrPcb_GetInstance(), on, 0);
-            if (off) StrPcb_ClearStatusBits(StrPcb_GetInstance(), off);
+            if (on) StrPcb_GetInstance()->SetStatusBits(on, 0);
+            if (off) StrPcb_GetInstance()->ClearStatusBits(off);
         }
     }
 }
@@ -78,27 +76,28 @@ inline RumbleState::~RumbleState() {
 }
 inline void RumbleState::operator delete(void *p) { MemoryManager_TimedFree(p); }
 
-extern "C" void RumbleUpdate(void) {
+static inline void Rumble_Tick(RumbleState *r) {
     int ch;
-    RumbleState *cursor;
-    RumbleState *r = g_rumble;
-    if (!r) return;
     /* r->mode[ch], r->timer[ch], r->duration[ch] compile differently (tried
      * 2026-12-25): the cursor is the original's. */
-    for (ch = 0, cursor = r; ch < 2; cursor = (RumbleState *)((char *)cursor + 4), ++ch) {
-        switch (cursor->mode[0]) {
-        case 1: r->out[ch] = !r->out[ch]; cursor->mode[0] = 0; break;
-        case 2: if (cursor->timer[0] % 10 == 0) r->out[ch] = !r->out[ch]; break;
-        case 3: if (cursor->timer[0] % 4 == 0) r->out[ch] = !r->out[ch]; break;
+    for (ch = 0; ch < 2; ++ch) {
+        switch (r->mode[ch]) {
+        case 1: r->out[ch] = !r->out[ch]; r->mode[ch] = 0; break;
+        case 2: if (r->timer[ch] % 10 == 0) r->out[ch] = !r->out[ch]; break;
+        case 3: if (r->timer[ch] % 4 == 0) r->out[ch] = !r->out[ch]; break;
         case 4: r->out[ch] = !r->out[ch]; break;
         default: r->out[ch] = r->base[ch]; break;
         }
-        if (cursor->mode[0]) {
-            ++cursor->timer[0];
-            if (cursor->duration[0] >= 0 && cursor->timer[0] >= cursor->duration[0]) cursor->mode[0] = 0;
+        if (r->mode[ch]) {
+            ++r->timer[ch];
+            if (r->duration[ch] >= 0 && r->timer[ch] >= r->duration[ch]) r->mode[ch] = 0;
         }
     }
     RumbleApply(r);
+}
+
+extern "C" void RumbleUpdate(void) {
+    if (g_rumble) Rumble_Tick(g_rumble);
 }
 
 extern "C" void DestroyRumbleController(void) {
@@ -117,12 +116,6 @@ extern "C" {
  * the device id in useJvs and clears both channels (the unrolled channel
  * loop gives the target's mixed byte/word store order). Returns 1 if the
  * buffer is (now) non-NULL, otherwise 0.
- *
- * Singleton dtk reversed-extab group `auto_InitRumbleController_text` --
- * the function has an extab/extabindex entry (Large-Frame flag, saved
- * GPR range r31). #pragma exceptions on/reset wraps the function so CW
- * auto-emits the extab/extabindex entry (same pattern as AI_GetYaw.c,
- * GetCourseSectionType.c).
  */
 
 int InitRumbleController(int deviceId) {

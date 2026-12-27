@@ -1,7 +1,7 @@
 #ifndef GAME_TYPES_CLCSRESULTTA_H
 #define GAME_TYPES_CLCSRESULTTA_H
 
-/* The time attack result board (game/RaceHudResultTA.cpp). */
+/* The time attack result board (game/clCSResultTA.cpp). */
 #include "game/types/clYTaskInterface.h"
 
 struct clCSParts;
@@ -30,14 +30,14 @@ public:
     unsigned char noRecord;   /* Card_IsCardInReader (card flag): skip the name entry */
     unsigned char ghostAppeared;
     float time;
-    float f30;
+    float unused30;  /* written, never read */
     clCTaskInterface *text; /* the goal logo, clCSPartsGoal */
     clCSParts *gauge;      /* clCSPartsResultStage */
     clCSParts *digits[9];  /* clCSPartsResultTimeNum */
     clCSPartsAppearGhost *ghostMsg;
-    int f64;
+    int unused64;    /* written, never read */
     SpritePairOwner *box;
-    int f6C;
+    int unused6C;    /* written, never read */
     short name[6];
     clCSResultTA(int layer, int id);
     virtual void Draw();

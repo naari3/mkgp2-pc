@@ -1,11 +1,13 @@
+/* clCrsDisp, the course minimap HUD (layout in game/types/clCrsDisp.h). */
 #include "game/types/clCrsDisp.h"
+#include "game/types/KartDriver.h"
+#include "game/types/ResCtrl.h"
 #include "game/GameIds.h"
 #include "game/types/PathManager.h"
 
 clCrsDisp::clCrsDisp(int unused, int layer_)
-    : state(STATE_WAIT), layer(layer_), variant(0), resId(0), order(0), path(0), self(0), x(0.0f),
-      y(0.0f), scale(0.0f), blink(new clIntCounter), slide(new clFloatCounter(0.0f)),
-      zoom(new clFloatCounter(0.0f)) {
+    : state(STATE_WAIT), layer(layer_), variant(0), resId(0), order(0), path(0), self(0), x(0.0f), y(0.0f),
+      rotation(0.0f), blink(new clIntCounter), slide(new clFloatCounter(0.0f)), zoom(new clFloatCounter(0.0f)) {
     zoom->Set(1.0f, 1.0f, 1);
     order = new int[8];
     resId = 0xC0C;
@@ -59,39 +61,39 @@ clCrsDisp::clCrsDisp(int unused, int layer_)
         variant = g_longRoundFlag;
     }
     Layout();
-    slideX = (-220.0f);
+    slideX = -220.0f;
     for (int i = 0; i < 8; i++) {
         order[i] = -1;
     }
     blink->Set(0x7F, 0xFF, 30);
     {
-    ResCtrl a;
-    a.resId = resId;
-    sprites[0] = SpriteHandle_CreateDefault(&a, layer);
+        ResCtrl a;
+        a.resId = resId;
+        sprites[0] = a.CreateHandle(layer);
     }
     {
-    ResCtrl b;
-    b.resId = 0xBD1;
-    for (int i = 3; i < 11; i++) {
-        sprites[i] = SpriteHandle_CreateDefault(&b, layer);
-    }
-    }
-    {
-    ResCtrl c;
-    c.resId = 0xBD2;
-    sprites[1] = SpriteHandle_CreateDefault(&c, layer);
+        ResCtrl b;
+        b.resId = 0xBD1;
+        for (int i = 3; i < 11; i++) {
+            sprites[i] = b.CreateHandle(layer);
+        }
     }
     {
-    ResCtrl d;
-    d.resId = 0xBCC;
-    sprites[2] = SpriteHandle_CreateDefault(&d, layer);
+        ResCtrl c;
+        c.resId = 0xBD2;
+        sprites[1] = c.CreateHandle(layer);
+    }
+    {
+        ResCtrl d;
+        d.resId = 0xBCC;
+        sprites[2] = d.CreateHandle(layer);
     }
     for (int i = 0; i < 11; i++) {
         SpriteHandle_SetActiveFlag(sprites[i], 0);
         SpriteHandle_RecomputeCull(sprites[i]);
     }
     for (int i = 0; i < 8; i++) {
-        others[i] = 0;
+        smallMarker[i] = 0;
     }
 }
 
@@ -117,13 +119,9 @@ clCrsDisp::~clCrsDisp() {
     }
 }
 
-extern "C" clCrsDisp *clCrsDisp_Create(int unused, int layer) {
-    return new clCrsDisp(unused, layer);
-}
+extern "C" clCrsDisp *clCrsDisp_Create(int unused, int layer) { return new clCrsDisp(unused, layer); }
 
-static inline bool IsDisplayPlayer(int playerId) {
-    return playerId == GetDisplayBufferIndex();
-}
+static inline bool IsDisplayPlayer(int playerId) { return playerId == GetDisplayBufferIndex(); }
 
 void clCrsDisp::SetPath(PathManager *pm) {
     if (pm == 0) {
@@ -171,7 +169,7 @@ static inline void WorldToMap(clCrsDisp *h, float *ppx, float *ppz) {
     const MapInfo *mi;
     float rot = (mi = &kCourseMapInfo[CupIndex()][h->variant])->rot;
     float ang = 0.017453292f * rot;
-    ang += h->scale;
+    ang += h->rotation;
     float rx;
     float rz;
     RotateMapPoint(ang, ppx, ppz, &rx, &rz);
@@ -194,9 +192,9 @@ static inline void WorldToMap(clCrsDisp *h, float *ppx, float *ppz) {
     pz = h->y + rz;
 }
 
-static inline void SetMarkerVisible(int sprite, int battleCup, bool sameTeam) {
+static inline void SetMarkerVisible(int sprite, int showAll, bool sameSegment) {
     int visible = 0;
-    if (battleCup || sameTeam) {
+    if (showAll || sameSegment) {
         visible = 1;
     }
     SpriteHandle_SetActiveFlag(sprite, visible);
@@ -207,19 +205,19 @@ void clCrsDisp::UpdateMarkers() {
     float pz = 0.0f;
     PathEntry *e;
     struct {
-        int localTeam;
-        int cup7;
+        int mySegment;
+        int showAll;
         int playerId;
     } marker;
     int me;
     int i;
     int slot;
     me = GetDisplayBufferIndex();
-    marker.localTeam = self->lapSegment;
+    marker.mySegment = self->lapSegment;
     if (g_cupId == CUP_YI) {
-        marker.cup7 = 1;
+        marker.showAll = 1;
     } else {
-        marker.cup7 = 0;
+        marker.showAll = 0;
     }
     for (i = 7; i >= 0; i--) {
         if (order[i] == -1) {
@@ -238,7 +236,7 @@ void clCrsDisp::UpdateMarkers() {
                 SpriteLayer_SetResource(sprites[2], res);
             } else {
                 SpriteLayer_SetResource(sprites[slot], marker.playerId + 0xBCD);
-                others[i] = 1;
+                smallMarker[i] = 1;
             }
         } else if (marker.playerId == 4 && e->kart->goalReached == 1) {
             SpriteHandle_SetActiveFlag(sprites[slot], 0);
@@ -246,14 +244,14 @@ void clCrsDisp::UpdateMarkers() {
         } else {
             SpriteLayer_SetResource(sprites[slot], 0xBD1);
             SpriteHandle_SetScale(sprites[slot], 1.0f, 1.0f);
-            others[i] = 0;
+            smallMarker[i] = 0;
         }
-        float *m = KartDriver_GetKartRootMtx(e->kart);
+        float *m = e->kart->GetKartRootMtx();
         px = m[3];
         pz = m[11];
         WorldToMap(this, &px, &pz);
         SpriteHandle_SetPos(sprites[slot], px, pz);
-        SetMarkerVisible(sprites[slot], marker.cup7, marker.localTeam == e->kart->lapSegment);
+        SetMarkerVisible(sprites[slot], marker.showAll, marker.mySegment == e->kart->lapSegment);
         if (marker.playerId == me) {
             SpriteHandle_SetCornerAlpha(sprites[1], blink->Value());
             SpriteHandle_SetPos(sprites[1], px, pz);
@@ -268,7 +266,7 @@ void clCrsDisp::Update() {
     case STATE_WAIT:
         if (g_countdownPhase < 4) {
             state = STATE_SLIDE_IN;
-            slide->Set((-220.0f), 0.0f, 7);
+            slide->Set(-220.0f, 0.0f, 7);
         }
         break;
     case STATE_SLIDE_IN:
@@ -317,12 +315,12 @@ void clCrsDisp::Update() {
     default:
         return;
     }
-    if (id > 0) {
-        id--;
-        if (id <= 0) {
-            id = 0;
+    if (hideTimer > 0) {
+        hideTimer--;
+        if (hideTimer <= 0) {
+            hideTimer = 0;
             state = STATE_SLIDE_OUT;
-            slide->Set(0.0f, (-220.0f), 7);
+            slide->Set(0.0f, -220.0f, 7);
         }
     }
     if (self != 0) {
@@ -363,7 +361,7 @@ void clCrsDisp::Update() {
             Layout();
         }
         SpriteHandle_SetPos(sprites[0], x - slideX, y);
-        SpriteHandle_SetRot(sprites[0], scale);
+        SpriteHandle_SetRot(sprites[0], rotation);
         SpriteLayer_SetResource(sprites[0], res);
         SpriteHandle_SetActiveFlag(sprites[0], 1);
         UpdateMarkers();
@@ -392,7 +390,7 @@ void clCrsDisp::Update() {
     }
     for (int i = 3; i < 11; i++) {
         float s;
-        if (others[i - 3] == 1) {
+        if (smallMarker[i - 3] == 1) {
             s = 0.7f * zoom->Value();
         } else {
             s = zoom->Value();
@@ -402,20 +400,19 @@ void clCrsDisp::Update() {
     }
 }
 
-void clCrsDisp::Draw() {
-}
+void clCrsDisp::Draw() {}
 
 void clCrsDisp::Start(int n) {
     if (state < STATE_SLIDE_OUT) {
-        id = n + 1;
+        hideTimer = n + 1;
     }
 }
 
 extern "C" {
 const float g_crsDispPosByMode[3][2] = {
-    { 561.0f, 2.6e+02f },
-    { 561.0f, 2.6e+02f },
-    { 561.0f, 2.6e+02f }
+    { 561.0f, 260.0f },
+    { 561.0f, 260.0f },
+    { 561.0f, 260.0f }
 };
 const MapInfo kCourseMapInfo[9][3] = {
     {

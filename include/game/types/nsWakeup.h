@@ -70,23 +70,21 @@ int Sci2Card_ClassifyStatusToCode();
 unsigned char Sci2Card_IsCardInReader();
 unsigned char Sci2Card_BeginSpace();
 unsigned char Sci2Card_WaitPingStatus();
-void CardPrintJob_KickFontTransfer();
-unsigned char CardPrintJob_TickFontTransfer(void *);
-void ServiceLatchAux96_Set(int);
-void ServiceLatchAux97_Set(int);
+void CardRwCheckFailed_Set(int);
+void CameraCheckFailed_Set(int);
 #include "game/BootDispatcher.h"
-void VBlankEnable_Set(int);
-void ServiceButtonExtra_Set(int);
-unsigned char ServiceEnable_Get();
-unsigned char GetVBlankFlag();
-unsigned char Backup_GetMinutesSinceBoot(int);
+void CameraAvailable_Set(int);
+void ServiceMenuOpen_Set(int);
+unsigned char CardRwAvailable_Get();
+unsigned char CameraAvailable_Get();
+unsigned char Backup_HoursSinceSaveAtLeast(int);
 #include "game/Sci2CardRW.h"
 void CardPrinterChecker_DrawStatusErrorLabel(int);
 int NamCam_Init();
 void NamCam_End();
-int NamCam_GetImageHandle(void **, int);
+int NamCam_PollImage(void **, int);
 int NamCam_LoadImage(void *, void *, void *);
-int NamCam_TickShutdownCountdown();
+int NamCam_PollEnd();
 #include "game/MemoryManager_Alloc.h"
 int OSDisableInterrupts();
 void OSRestoreInterrupts(int);
@@ -99,7 +97,7 @@ static inline void CardDrawLine(CardTextLine *line) {
         line->r, line->g, line->b, line->a, line->format);
 }
 static inline void CardDrawWelcome(unsigned int offset) {
-    CardDrawLine((CardTextLine *)((unsigned char *)g_steerCheckerLines + offset) + isJapanese());
+    CardDrawLine((CardTextLine *)((unsigned char *)g_steerCheckerLines + offset) + isEnglishVersion());
 }
 static inline void CardDrawFrame() {
     ResCtrl rc;
@@ -107,14 +105,14 @@ static inline void CardDrawFrame() {
     rc.width = 540.0f; rc.height = 380.0f;
     rc.Show(320.0f, 240.0f, 1.0f);
     rc.SetColor(0xFFFFFF7F);
-    SpriteHandle_DrawOnce(&rc, 7);
+    rc.DrawOnce(7);
 }
 #define CardMicroseconds(ticks) (((ticks) * 8) / ((*(unsigned int *)0x800000F8 / 4) / 125000))
 static inline void CardDrawWait(unsigned int offset) {
-    CardDrawLine((CardTextLine *)((unsigned char *)g_buttonCheckerLines + offset) + isJapanese());
+    CardDrawLine((CardTextLine *)((unsigned char *)g_buttonCheckerLines + offset) + isEnglishVersion());
 }
 static inline void CardDrawCamera(unsigned int offset) {
-    CardDrawLine((CardTextLine *)((unsigned char *)g_cameraCheckerTexts + offset) + isJapanese());
+    CardDrawLine((CardTextLine *)((unsigned char *)g_cameraCheckerTexts + offset) + isEnglishVersion());
 }
 #endif
 

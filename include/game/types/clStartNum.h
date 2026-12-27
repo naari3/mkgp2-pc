@@ -1,6 +1,12 @@
 #ifndef GAME_TYPES_CLSTARTNUM_H
 #define GAME_TYPES_CLSTARTNUM_H
 
+/* The countdown sprites: number n (1..3) is RES_START_NUMBER_0 + n. */
+enum StartNumResource {
+    RES_START_NUMBER_0 = 0x13A2,
+    RES_START_GO = 0x13A6
+};
+
 struct clStartGo : clCTaskInterface {
     /* state: the "GO" popup's steps */
     enum State {
@@ -42,17 +48,17 @@ struct clStartNum : clCTaskInterface {
     clStartNum(int kind_, int layer_, int id_)
         : clCTaskInterface(id_), layer(layer_), state(0), kind(kind_), fade(new clIntCounter),
           scale(new clIntCounter) {
-        if (kind > 3 && kind < 1) {
+        if (kind > 3 && kind < 1) { /* never true; the target tests it so */
             kind = 3;
         }
         fade->Set(0x190, 0, 10);
         {
             ResCtrl rc;
-            rc.resId = kind + 0x13A2;
-            sprites[0] = SpriteHandle_CreateDefault(&rc, layer);
-            sprites[1] = SpriteHandle_CreateDefault(&rc, layer);
+            rc.resId = kind + RES_START_NUMBER_0;
+            sprites[0] = rc.CreateHandle(layer);
+            sprites[1] = rc.CreateHandle(layer);
             rc.mode = 3;
-            sprites[2] = SpriteHandle_CreateDefault(&rc, layer);
+            sprites[2] = rc.CreateHandle(layer);
             SpriteHandle_SetActiveFlag(sprites[2], 0);
         }
     }

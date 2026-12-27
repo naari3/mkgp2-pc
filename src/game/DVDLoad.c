@@ -5,7 +5,7 @@
 
 /* A hook on the TEV stage callback: `stage` runs from it with the stage
  * result, `done` runs once when the hook is removed. (The DVDLoad_ names of
- * functions are historical; KartItem_FlushRender is the user.) */
+ * functions are historical; KartItem_FlushPendingRender is the user.) */
 typedef void (*DVDLoadCallback)(int result, void *arg);
 
 int g_tevStageHookResult;             /* last stage result */
@@ -19,13 +19,13 @@ unsigned long g_dvdLastReadPage; /* last read end sector (>> 10) */
 #include "sysdolphin/baselib/mobj.h"
 #include "sysdolphin/baselib/state.h"
 
-void DVDLoad_DrawDoneCallback(int result)
+void TevStageHook_Dispatch(int result)
 {
     g_tevStageHookResult = result;
     g_tevStageHook(result, g_tevStageHookArg);
 }
 
-void DVDLoad_AsyncStop(void)
+void TevStageHook_End(void)
 {
     if (g_tevStageHookDone != 0) {
         g_tevStageHookDone(g_tevStageHookResult, g_tevStageHookArg);
@@ -36,12 +36,12 @@ void DVDLoad_AsyncStop(void)
     HSD_StateInvalidate(-1);
 }
 
-int DVDLoad_AsyncStart(DVDLoadCallback stage, DVDLoadCallback done, void *arg)
+int TevStageHook_Begin(DVDLoadCallback stage, DVDLoadCallback done, void *arg)
 {
     if (stage == 0 || g_tevStageHook != 0) {
         return 0;
     }
-    HSD_MObjSetTevStageCallback(DVDLoad_DrawDoneCallback);
+    HSD_MObjSetTevStageCallback(TevStageHook_Dispatch);
     g_tevStageHook = stage;
     g_tevStageHookDone = done;
     g_tevStageHookArg = arg;
@@ -219,10 +219,7 @@ float DVDLoad_GetLastReadSec(void) {
 
 typedef long long s64;
 
-#define OS_BUS_CLOCK (*(u32 *)0x800000F8)
-#define OS_TIMER_CLOCK (OS_BUS_CLOCK / 4)
-#define OSTicksToMilliseconds(ticks) ((ticks) / (OS_TIMER_CLOCK / 1000))
-#define OSTicksToMicroseconds(ticks) ((ticks) * 8 / (OS_TIMER_CLOCK / 125000))
+#include "game/os_time.h"
 
 extern int DVDReadAsyncPrio(void *info, void *buf, long len, long offset, void *cb, long prio);
 /* dolphin/dvd.h needs MSL's <stdarg.h>, which is not on the game units' include path */
@@ -275,7 +272,7 @@ int DVDLoad_ReadChunkHandle(DVDLoadFile *file, void *dst, s32 length, s32 offset
     u32 end = file->startAddr + file->length - 1;
     int countdown;
     if (g_dvdLastReadPage == (file->startAddr >> 10)) {
-        while (((OSGetTick() - g_dvdLastReadTick) * 8 / (OS_TIMER_CLOCK / 125000)) < 66) {}
+        while (OSTicksToMicroseconds(OSGetTick() - g_dvdLastReadTick) < 66) {}
     }
     if (!DVDReadAsyncPrio(file, dst, length, offset, 0, 2)) return 0;
     countdown = 16;

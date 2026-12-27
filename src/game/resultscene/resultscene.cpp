@@ -1,5 +1,6 @@
-/* ---- resultscene.cpp ---- */
-
+/* resultscene (0x8015BED4..0x8015F0FC): clCSSceneEnding, the ending scene,
+ * and its tasks: the staff roll (clStaffrollTask), the accolade
+ * (clAccoladeTask) and the messages (clMessageTask). */
 /* -inline deferred -sym on. ~SpriteHolder (resultscene_shared.h) and the
  * inline half of clCSSceneEnding::clTaskInterface (types/clCSSceneEnding.h)
  * are generated behind clCSSceneEnding::Update, which names them, and sit
@@ -9,6 +10,8 @@
  * clSceneInterface table (its destructor is generated behind
  * clCSSceneEnding_Create, not last). */
 #include <vector>
+#include "game/types/InputManager.h"
+#include "game/types/ResCtrl.h"
 #define STRIPPED_HEADER_FUNCTION resultscene_StrippedHeaderFunction
 #include "game/sprite/Sprite.h"
 #include "game/GameIds.h"
@@ -142,7 +145,6 @@ extern const int EndingIntroSpriteIds[6] = {
 };
 }
 
-
 void clCSSceneEnding::clTaskInterface::Update() {}
 
 void clCSSceneEnding::clTaskInterface::Draw() {}
@@ -153,7 +155,7 @@ unsigned char clMessageTask::IsFinished() {
 
 void clMessageTask::Draw() {
     if (done != 1) {
-        SpriteHandle_DrawOnce(&message, 3);
+        message.DrawOnce(3);
         ((Sprite *)sprite.s)->Draw();
     }
 }
@@ -161,7 +163,7 @@ void clMessageTask::Draw() {
 void clMessageTask::Update() {
     InputPlayer *pl;
     if (done == 1) return;
-    pl = InputMgr_GetPlayer(GetInputManager(), 0);
+    pl = GetInputManager()->GetPlayer(0);
     switch (phase) {
     case 0: {
         float t = (float)timer / 30.0f;
@@ -212,8 +214,8 @@ void clAccoladeTask::Draw() {
     if (drawPending) {
         platform->Render();
         confetti->Draw();
-        SpriteHandle_DrawOnce(&dim, 0);
-        SpriteHandle_DrawOnce(&fade, 7);
+        dim.DrawOnce(0);
+        fade.DrawOnce(7);
         if (stage >= STAGE_ACCOLADE) sprite->Draw();
         for (i = 0; i < 8; i++) SpriteHandle_DrawSingleLayer(i);
         HSD_StateInvalidate(-1);
@@ -287,7 +289,7 @@ unsigned char clAccoladeTask::IsFinished() {
 }
 
 clAccoladeTask::~clAccoladeTask() {
-    Sprite_Destroy(sprite, 1);
+    delete sprite;
     delete confetti;
     delete platform;
     SpriteHandle_ResetAll();
@@ -300,7 +302,7 @@ void clStaffrollTask::Draw() {
         ResultFlakes_Draw(flakes);
         SpriteHandle_DrawAllLayersThunk2();
         KartSet_Draw(karts);
-        SpriteHandle_DrawOnce(&fadeQuad, 7);
+        fadeQuad.DrawOnce(7);
         HSD_StateInvalidate(-1);
         drawPending = 0;
     }
@@ -438,7 +440,7 @@ void clStaffrollTask::Update() {
             Draw2D_SpriteScaledAlpha(5, 100.5f, 419.5f + a, 1.05f, 1.0f, 1.0f, 0x2afc, 0);
         }
     }
-    if ((InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x2000) || InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x100)) &&
+    if ((GetInputManager()->GetPlayer(0)->IsPressed(0x2000) || GetInputManager()->GetPlayer(0)->IsPressed(0x100)) &&
         fade < 0.0f) {
         if (clStream_IsPlaying(BGM_SYS_END)) clStream_fade(BGM_SYS_END, 1);
         fade = 0.0f;
@@ -487,10 +489,10 @@ clStaffrollTask::clStaffrollTask(int cup) {
     idx = cup;
     timer = 0.0f;
     drawPending = 0;
-    x18 = 0;
+    unused18 = 0;
     wait = 0.0f;
-    x20 = -1;
-    x24 = 0.0f;
+    unused20 = -1;
+    unused24 = 0.0f;
     fade = -1.0f;
     karts = new ResultKartSet;
     slides = new ResultFade(half);
@@ -538,8 +540,6 @@ struct ResultParamsSprite {
 };
 extern "C" {
 #include "game/clGame.h"
-
-
 
 unsigned char IsCardValid(); unsigned char PlayerData_AllCupsCleared3rd(PlayerData *,int);
 /* SDK, C library and runtime prototypes: this unit cannot include the dolphin
@@ -600,10 +600,8 @@ void clCSSceneEnding::Update() {
     }
 }
 
-/* ---- clCSSceneEnding_Draw.cpp ---- */
 /* 0x8015BED4..0x8015BF18: draw the running task of the ending. */
 #include "game/types/clCSSceneEnding.h"
-
 
 void clCSSceneEnding::Draw() {
     if (!done && task) {

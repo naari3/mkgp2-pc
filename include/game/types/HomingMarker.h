@@ -4,7 +4,7 @@
 /* The lock-on marker a homing item shows over its target,
  * KartDriver::homingMarker (HomingMarker.cpp). */
 
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 
 struct KartDriver;
 struct SharedRef;
@@ -13,8 +13,8 @@ struct HomingMarker {
     SharedRef *ref;
     KartDriver *driver;
     KartDriver *kart; /* the locked kart, 0 for none */
-    Vec3f target;
-    Vec3f cur;
+    Vec target;
+    Vec cur;
     float phase;
     unsigned int wobble;
     float blend;

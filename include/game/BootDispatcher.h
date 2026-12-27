@@ -11,6 +11,7 @@ struct clCallback;
 extern "C" {
 #endif
 
+void BootDispatcher(unsigned char *serviceMode);
 void Frame_Begin(void);
 void Frame_PostDrawOverlay(void);
 void Frame_PostDraw_BackupBuffer(void);
@@ -19,20 +20,21 @@ void Frame_SetClearColor(int r, int g, int b, int a);
 #endif
 void Frame_UpdatePerFrameState(void);
 void Game_Shutdown(void);
-unsigned char GetVBlankFlag(void);
+unsigned char CameraAvailable_Get(void);
 #ifndef BOOTDISPATCHER_OWNER /* the callers' view; BootDispatcher.cpp defines it differently */
 int HeapStats_DumpForTag(const char *,int);
 #endif
-unsigned char ServiceEnable_Get(void);
+unsigned char CardRwAvailable_Get(void);
+void CardRwAvailable_Set(unsigned char enable);
 #ifndef BOOTDISPATCHER_OWNER /* the callers' view; BootDispatcher.cpp defines it differently */
-unsigned char ServiceLatch_CheckTriggered(void);
+unsigned char CardRw_IsOn(void);
 #endif
-unsigned char ServiceValue_Get(void);
-void ServiceValue_Set(int);
-struct clCallback *SetActiveCamera(int idx, struct clCallback *hook);
-unsigned char VBlankValue_Get(void);
-void VBlankValue_Set(int);
-int isJapanese(void);
+unsigned char CardRwOff_Get(void);
+void CardRwOff_Set(int);
+struct clCallback *Frame_SetHook(int idx, struct clCallback *hook);
+unsigned char CameraOff_Get(void);
+void CameraOff_Set(int);
+int isEnglishVersion(void);
 
 #ifdef __cplusplus
 }
@@ -60,7 +62,7 @@ extern "C" {
 
 void *BootStateStruct_Get(void);
 void DebugLog_LvIdMsg(int lv, int id, const char *msg);
-unsigned char ServiceButtonExtra_Get(void);
+unsigned char ServiceMenuOpen_Get(void);
 
 #ifdef __cplusplus
 }

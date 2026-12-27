@@ -213,12 +213,12 @@ int ISESlot::Deactivate() {
  *       the owner; a negative link index aborts the init. On success fills
  *       the parameter fields, resets state to 5 and raises the armed
  *       flag.
- *   ISESlot_Dtor      @ 0x80049E40 (size 0x84) -- deleting-dtor shaped
+ *   ISESlot::~ISESlot @ 0x80049E40 (size 0x84) -- deleting-dtor shaped
  *       teardown: same disarm sequence as ISESlot::Deactivate (notify
  *       the bound ItemObject with byte 2 unless type 0x51), then
  *       optionally MemoryManager_TimedFree(self) when the short flag
  *       is > 0. Returns self in r3.
- *   ISESlot_Construct @ 0x80049EC4 (size 0x18) -- zero the pointer/flag
+ *   ISESlot::ISESlot @ 0x80049EC4 (size 0x18) -- zero the pointer/flag
  *       fields (no extab entry, hence #pragma exceptions off).
  *
  * CW 1.3.2, -Cpp_exceptions on (extab entries for Init: 0x280A0000
@@ -266,7 +266,7 @@ ISESlot::~ISESlot() {
     }
 }
 
-/* The constructor (ISESlot_Construct), for KartItem's ten slots. */
+/* The constructor, for KartItem's ten slots. */
 ISESlot::ISESlot() {
     owner = 0;
     kartIdx = 0;
@@ -276,8 +276,8 @@ ISESlot::ISESlot() {
 
 /* The final-lap coin jump on the player's kart: the camera shows it every
  * other call while it is armed. (camera.p, not camera.get(): a call to an
- * inline member moves this function after CoinJumpFlasher_SetArmed.) */
-extern "C" void CoinJumpFlasher_Toggle(clCarObject *self) {
+ * inline member moves this function after CarObject_SetIsPlayer.) */
+extern "C" void CarObject_ToggleCoinJump(clCarObject *self) {
     if (self->isPlayer != 0) {
         if (self->coinJumpEnabled == 1) {
             self->coinJumpEnabled = 0;
@@ -288,6 +288,8 @@ extern "C" void CoinJumpFlasher_Toggle(clCarObject *self) {
     }
 }
 
-extern "C" void CoinJumpFlasher_SetArmed(clCarObject *self, unsigned char armed) {
-    self->isPlayer = armed;
+/* Cleared when the kart finishes or the demo ends: the wheel's force
+ * feedback and the other player-only effects stop for this kart. */
+extern "C" void CarObject_SetIsPlayer(clCarObject *self, unsigned char on) {
+    self->isPlayer = on;
 }

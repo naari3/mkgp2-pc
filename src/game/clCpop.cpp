@@ -15,14 +15,10 @@
 #include "game/types/clCTaskManager.h"
 #include "game/types/TextManager.h"
 #include "game/types/TextRow.h"
-#include "game/types/clYTaskInterface.h"
 #include "game/types/clFloatCntScheduler.h"
 #include "game/types/clCpop.h"
 
 /* Deferred generation: out-of-line definitions follow reverse target order. */
-
-/* ---- "insert card" prompt ---- */
-
 
 /* Where the prompt sprites sit: the unit's first .rodata object. */
 static const float sPromptPos[6] = { 320.0f, 250.0f, 275.0f, 134.0f, 387.0f, 240.0f };
@@ -33,24 +29,21 @@ extern "C" {
 #include "game/SpriteHandle.h"
 }
 
-static inline unsigned int PackGray(unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+static inline unsigned int PackRGBA(unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
     return (r << 24) | (g << 16) | (b << 8) | a;
 }
 
-static inline int PromptRes() {
-    return IsCardValid() == 1 ? 0xB1A : 0xCD7;
-}
-
+static inline int PromptRes() { return IsCardValid() == 1 ? 0xB1A : 0xCD7; }
 
 /* Card logo bouncing in (vtable __vt__11clCpopFail1). */
 struct clCpopFail1 : clCTaskInterface {
     int layer;
-    std::auto_ptr<clFloatCntSchedule> key1;
-    std::auto_ptr<clFloatCntScheduler> seq1;
-    std::auto_ptr<clFloatCntSchedule> key2;
-    std::auto_ptr<clFloatCntScheduler> seq2;
-    std::auto_ptr<clFloatCntSchedule> key3;
-    std::auto_ptr<clFloatCntScheduler> seq3;
+    std::auto_ptr<clFloatCntSchedule> yKeys;
+    std::auto_ptr<clFloatCntScheduler> yAnim;
+    std::auto_ptr<clFloatCntSchedule> scaleXKeys;
+    std::auto_ptr<clFloatCntScheduler> scaleXAnim;
+    std::auto_ptr<clFloatCntSchedule> scaleYKeys;
+    std::auto_ptr<clFloatCntScheduler> scaleYAnim;
     clCpopFail1(int layer_, int id_);
     ~clCpopFail1();
     void Finish();
@@ -61,31 +54,27 @@ struct clCpopFail1 : clCTaskInterface {
 #include "src/game/clCpop_counterctor.inc"
 #include "src/game/clCpop_failfinish.inc"
 
-
 clCpopFail1::clCpopFail1(int layer_, int id_) : clCTaskInterface(id_), layer(layer_) {
-    key1.reset(new clFloatCntSchedule(11, -5.0f, 310.0f));
-    key1->Append(8, 280.0f);
-    key1->Append(7, 310.0f);
-    key1->Append(0x5A, 310.0f);
-    key2.reset(new clFloatCntSchedule(11, 1.0f, 1.2f));
-    key2->Append(8, 0.8f);
-    key2->Append(7, 1.0f);
-    key2->Append(0x5A, 1.0f);
-    key3.reset(new clFloatCntSchedule(11, 1.0f, 0.6f));
-    key3->Append(8, 1.25f);
-    key3->Append(7, 1.0f);
-    key3->Append(0x5A, 1.0f);
-    seq1.reset(new clFloatCntScheduler(key1.get(), false));
-    seq2.reset(new clFloatCntScheduler(key2.get(), false));
-    seq3.reset(new clFloatCntScheduler(key3.get(), false));
+    yKeys.reset(new clFloatCntSchedule(11, -5.0f, 310.0f));
+    yKeys->Append(8, 280.0f);
+    yKeys->Append(7, 310.0f);
+    yKeys->Append(90, 310.0f);
+    scaleXKeys.reset(new clFloatCntSchedule(11, 1.0f, 1.2f));
+    scaleXKeys->Append(8, 0.8f);
+    scaleXKeys->Append(7, 1.0f);
+    scaleXKeys->Append(90, 1.0f);
+    scaleYKeys.reset(new clFloatCntSchedule(11, 1.0f, 0.6f));
+    scaleYKeys->Append(8, 1.25f);
+    scaleYKeys->Append(7, 1.0f);
+    scaleYKeys->Append(90, 1.0f);
+    yAnim.reset(new clFloatCntScheduler(yKeys.get(), false));
+    scaleXAnim.reset(new clFloatCntScheduler(scaleXKeys.get(), false));
+    scaleYAnim.reset(new clFloatCntScheduler(scaleYKeys.get(), false));
 }
 
-clCpopFail1::~clCpopFail1() {
-}
+clCpopFail1::~clCpopFail1() {}
 
-void clCpopFail1::Finish() {
-    delete this;
-}
+void clCpopFail1::Finish() { delete this; }
 
 void clCpopFail1::Update() {
     ResCtrl rc;
@@ -96,27 +85,25 @@ void clCpopFail1::Update() {
     } else {
         rc.resId = 0xCD8;
     }
-    rc.Show(320.0f, seq1->tween->Value(), 1.0f);
-    rc.SetScaleXY(seq2->tween->Value(), seq3->tween->Value());
-    SpriteHandle_DrawOnce(&rc, layer);
-    seq1->Update();
-    seq2->Update();
-    seq3->Update();
-    if (seq1->Done()) {
+    rc.Show(320.0f, yAnim->tween->Value(), 1.0f);
+    rc.SetScaleXY(scaleXAnim->tween->Value(), scaleYAnim->tween->Value());
+    rc.DrawOnce(layer);
+    yAnim->Update();
+    scaleXAnim->Update();
+    scaleYAnim->Update();
+    if (yAnim->Done()) {
         finishState = 1;
     }
 }
 
-void clCpopFail1::Draw() {
-}
+void clCpopFail1::Draw() {}
 
 clCpopFail::clCpopFail(int layer_, int id_) : clCTaskInterface(id_), list(new clCTaskManager) {
     clCTaskManager *l = list.get();
     l->Add(new clCpopFail1(layer_, 0), 0);
 }
 
-clCpopFail::~clCpopFail() {
-}
+clCpopFail::~clCpopFail() {}
 
 extern "C" void clCpopFail_Preload(void) {
     if (g_cupId == CUP_RB_CHALLENGE) {
@@ -136,8 +123,7 @@ void clCpopFail::Update() {
     list->Draw();
 }
 
-void clCpopFail::Draw() {
-}
+void clCpopFail::Draw() {}
 
 clCpopSuccess::clCpopSuccess(int layer_, int id_) : clCTaskInterface(id_), layer(layer_), state(0) {
     alpha = new clIntCounter[4];
@@ -176,21 +162,21 @@ void clCpopSuccess::Intro() {
     rc.SetScaleXY(sx, sy);
     rc.Show(sPromptPos[0], sPromptPos[1], 1.0f);
     rc.SetColor(a0 | 0xFFFFFF00);
-    SpriteHandle_DrawOnce(&rc, layer);
-    rc.mode = 3;
+    rc.DrawOnce(layer);
+    rc.mode = RESCTRL_TEV_TINT;
     rc.SetColor(a1 | 0xFFFFFF00);
-    SpriteHandle_DrawOnce(&rc, layer);
+    rc.DrawOnce(layer);
     float gs = scale[2].Value();
     unsigned char g = alpha[2].Value();
-    ResCtrl_Clear(&rc);
+    rc.Clear();
     rc.resId = PromptRes();
     rc.SetScaleXY(gs, gs);
     rc.blendMode = 1;
     rc.blendSrc = 1;
     rc.blendDst = 1;
     rc.Show(sPromptPos[0], sPromptPos[1], 1.0f);
-    rc.SetColor(PackGray(g, g, g, 0xFF));
-    SpriteHandle_DrawOnce(&rc, layer);
+    rc.SetColor(PackRGBA(g, g, g, 0xFF));
+    rc.DrawOnce(layer);
     alpha[2].Step();
     scale[2].Step();
     if (scale[2].Done()) {
@@ -246,25 +232,25 @@ void clCpopSuccess::Hold() {
     rc.SetScaleXY(sx, sy);
     rc.Show(sPromptPos[0], sPromptPos[1], 1.0f);
     rc.SetColor(a0 | 0xFFFFFF00);
-    SpriteHandle_DrawOnce(&rc, layer);
-    rc.mode = 3;
+    rc.DrawOnce(layer);
+    rc.mode = RESCTRL_TEV_TINT;
     rc.SetColor(a1 | 0xFFFFFF00);
-    SpriteHandle_DrawOnce(&rc, layer);
+    rc.DrawOnce(layer);
     float gx = scale[2].Value();
     float gy = scale[3].Value();
     float off = scale[4].Value();
     unsigned char g = alpha[2].Value();
-    ResCtrl_Clear(&rc);
+    rc.Clear();
     rc.resId = PromptRes();
     rc.SetScaleXY(gx, gy);
     rc.blendMode = 1;
     rc.blendSrc = 1;
     rc.blendDst = 1;
     rc.Show(sPromptPos[0] + off, sPromptPos[1], 1.0f);
-    rc.SetColor(PackGray(g, g, g, 0xFF));
-    SpriteHandle_DrawOnce(&rc, layer);
+    rc.SetColor(PackRGBA(g, g, g, 0xFF));
+    rc.DrawOnce(layer);
     rc.Show(sPromptPos[0] - off, sPromptPos[1], 1.0f);
-    SpriteHandle_DrawOnce(&rc, layer);
+    rc.DrawOnce(layer);
     alpha[0].Step();
     alpha[1].Step();
     scale[0].Step();
@@ -298,8 +284,6 @@ void clCpopSuccess::Update() {
     }
 }
 
-void clCpopSuccess::Draw() {
-}
-
+void clCpopSuccess::Draw() {}
 
 #include "src/game/clCpop_successfinish.inc"

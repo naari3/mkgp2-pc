@@ -1,13 +1,18 @@
 /*
- * 0x8020F44C..0x80210078: kart demo scene with extra course objects and
- * three background models.
+ * 0x8020F44C..0x80210078: clCGameDemoDN, the demo scene of the
+ * jump-distance minigame (clCGameDN) in the Dino Dino Jungle stadium
+ * (challenge_demo_dn.dat): the player's kart, the
+ * stadium's flashes, lens flare and start camera, and the first three of
+ * the stadium props (the Waluigi TV hangs from its joint).
  */
 
 #include "game/DemoKartScene.h"
+#include "game/types/KartDriver.h"
+#include "game/types/InputManager.h"
+#include "game/clNormal3D.h"
 #include "game/DrawManagerFrame.h"
 #include "game/MtxTranslationInline.h"
 #include "game/types/clCGameDemoDN.h"
-
 #include "game/types/clDNFlash.h"
 #include "game/types/clDNLensflare.h"
 #include "game/types/clDNStartCamera.h"
@@ -39,26 +44,26 @@ clCGameDemoDN::clCGameDemoDN() {
     scene = new clACamera(g_demoDNDatName, -1.0f, 0.0f);
     scene->Start(0.0f, 1.0f);
     normal = new clNormal3D(g_demoDNDatName, 0);
-    clNormal3D_SetAnimLoop(normal, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
     tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
-    joint = ResolveJointByName(normal, g_demoDNWaluigiJointName);
+    joint = normal->ResolveJointByName(g_demoDNWaluigiJointName);
     g_playerRenderObj = driver;
-    objs.push_back(new clDNFlash(ResolveJointByName(normal, "DN_stadium_DNA_all_joint")));
+    objs.push_back(new clDNFlash(normal->ResolveJointByName("DN_stadium_DNA_all_joint")));
     objs.push_back(new clDNLensflare);
-    objs.push_back(new clDNStartCamera(ResolveJointByName(normal, "DN_stadium_DNA_all_joint")));
+    objs.push_back(new clDNStartCamera(normal->ResolveJointByName("DN_stadium_DNA_all_joint")));
     ProcessSystemTick(0);
     clNormal3D *m = 0;
     for (int i = 0; i < 3; i++) {
         m = new clNormal3D(g_demoDNStadiumModels[i], 0);
-        clNormal3D_SetAnimLoop(m, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+        m->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
         models.push_back(m);
     }
     DemoScene_FinishSetup(&scene, &normal, &drawHandle);
 }
 clCGameDemoDN::~clCGameDemoDN() {
-    SetActiveCamera(0, 0);
+    Frame_SetHook(0, 0);
     g_playerRenderObj = 0;
     if (drawHandle >= 0) {
         TransparentDraw_RemoveByOwner(drawHandle);
@@ -87,7 +92,7 @@ int clCGameDemoDN::Update() {
         }
     }
     normal->SetAnimFrame(time);
-    clNormal3D_Exec(normal);
+    normal->Exec();
     DemoScene_SeekCamera(scene, time);
     scene->Tick(-1.0f);
     Vec prev;
@@ -99,49 +104,49 @@ int clCGameDemoDN::Update() {
     Vec cur;
     Mtx_GetTranslation(&cur, matrix);
     Vec d;
-    Vec3_Subtract(&cur, &prev, &d);
-    float dist = Vec3_Magnitude(&d);
+    PSVECSubtract(&cur, &prev, &d);
+    float dist = PSVECMag(&d);
     if (0.0f != dist && time > 0.0f) {
         Vec fwd;
         fwd.x = matrix[0][2];
         fwd.y = matrix[1][2];
         fwd.z = matrix[2][2];
-        Vec3_Normalize(&d, &d);
-        Vec3_Normalize(&fwd, &fwd);
+        PSVECNormalize(&d, &d);
+        PSVECNormalize(&fwd, &fwd);
         Vec c;
         PSVECCrossProduct(&d, &fwd, &c);
         asin(c.x + c.y + c.z);
     }
     float speed = 0.06981111f * dist;
-    RenderObj_ItemStateMachine_Timed(driver, 0, 0.0f, speed);
+    driver->ItemStateMachine_Timed(0, 0.0f, speed);
     TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
     Vec eye;
     Vec target;
-    CObj_GetEyePosition(scene, &eye);
-    CObj_GetInterest(scene, &target);
+    scene->GetEyePosition(&eye);
+    scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
     for (clNormal3D **m = models.begin(); m != models.end(); m++) {
-        clNormal3D_Exec(*m);
-        Object_DriveAnimMatrix(*m);
+        (*m)->Exec();
+        (*m)->DriveAnimMatrix();
     }
     for (clMapEffectParts **o = objs.begin(); o != objs.end(); o++) {
         (*o)->Update();
     }
-    return InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x400) ? 0xF : -2;
+    return GetInputManager()->GetPlayer(0)->IsPressed(0x400) ? 0xF : -2;
 }
 
 void clCGameDemoDN::Draw() {
     if (scene->Ready() == 1) {
         DemoScene_BeginDraw(&scene);
-        Object_RenderJObjTree(normal, 7);
+        normal->RenderJObjTree(7);
         for (clNormal3D **m = models.begin(); m != models.end(); m++) {
-            Object_RenderJObjTree(*m, 7);
+            (*m)->RenderJObjTree(7);
         }
         for (clMapEffectParts **o = objs.begin(); o != objs.end(); o++) {
             (*o)->Draw();
         }
-        KartDriver_RenderTimed(driver, 0, 1);
+        driver->RenderTimed(0, 1);
         Scene_DrawItemsAndFlush();
         float t = time;
         unsigned char alpha = 0;
@@ -158,4 +163,3 @@ void clCGameDemoDN::Draw() {
         HSD_StateInvalidate(0x7F);
     }
 }
-

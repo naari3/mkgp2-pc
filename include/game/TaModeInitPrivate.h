@@ -30,7 +30,7 @@ void operator delete(void *);
 #include "game/types/CourseEnvironment.h"
 
 #include "game/types/clShadow.h"
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 
 #include "game/types/PathManager.h"
@@ -49,7 +49,7 @@ void operator delete(void *);
 
 #include "game/types/ItemSelect.h"
 
-#include "game/types/WeatherSystem.h"
+#include "game/types/RaceSound.h"
 
 #include "game/HudManager.h"
 
@@ -64,7 +64,7 @@ extern const float lbl_806D47EC;
 extern const float lbl_806D47F4;
 
 #include "sysdolphin/baselib/random.h"
-extern int g_raceSceneContextSwitch;
+extern int g_raceRandSeed;
 extern int g_frameCounter;
 extern int g_vsPeerLap;
 extern int g_playerKartSlot;
@@ -77,20 +77,10 @@ extern clObjCollChecker *g_objCollChecker;
 extern int g_sceneTransitionTimer;
 extern int g_raceEndExitTimer;
 extern unsigned char g_rendererActivated;
-extern int g_finalRacePosition;
-extern float g_bestLapTime;
-extern float g_currentLapTime;
-extern float g_totalRaceTime;
-extern int g_currentLap;
+#include "game/RaceClock.h"
 extern int g_raceResultCode;
-extern unsigned char g_finalLapBannerShown;
-extern unsigned char g_lapChangePending;
-extern int g_totalLaps;
-extern float g_raceTimeRemaining;
-extern float g_lapBonusTimeDelta;
-extern WeatherSystem *g_weatherSystem;
-extern int g_raceFrameCounterLo2digits;
-extern HudManager *g_raceHud;
+extern RaceSound *g_raceSound;
+extern int g_battleRouletteCounter;
 extern unsigned char g_fullThrottleHoldFlag;
 extern unsigned int g_prevFrameTimestampLo;
 extern unsigned int g_prevFrameTimestampHi;
@@ -100,22 +90,20 @@ void SetSyncTarget(int target);
 #include "game/clGame.h"
 void RaceScene_ClearPlayerSlotPointers(void);
 void SetResourceLoadingFlag(int flag);
-void DMAChannelManager_Init(void);
+void SceneDrawList_Init(void);
 #include "game/TransitionEffect.h"
-void SoundChannels_ClearAll(void);
+void ClRomTable_ClearPaths(void);
 void ItemObjectManager_Init(void);
-void CourseObjectManager_Init(void);
+void VfxSlotMgr_Init(void);
 void *CourseData_GetOrCreate(int cup, int longRound, int reverse);
 #include "sysdolphin/baselib/lobj.h"
 void CoinSystem_Init(int table, int mode);
 int GetKartStartSlot(int displayIdx);
 struct KartDriver;
-void KartItem_SetPlayerName(struct KartDriver *renderObj, PlayerData *playerData);
-void KartItem_SetRankIcon(struct KartDriver *renderObj, int displayIdx);
 void *CourseData_GetDefaultPathKey_Safe(void);
 struct KartModelFiles *GetKartModelNameEntry(int charId, int variant);
 
-void CourseBgm_Load(void);
+void AutoDrivePath_Load(void);
 void PreloadEffectResources(int set);
 
 void PreloadItemResources(int item);
@@ -124,7 +112,7 @@ unsigned char PreloadResource(int id);
 void PlayStats_OnRaceSceneInit_Stub(void);
 void DebugPrintf(const char *fmt, ...);
 #include "game/Tachometer.h"
-void HitMessageOverlay_Init(void);
+#include "game/HitMessageOverlay.h"
 long long OSGetTime(void);
 int TEXPalette_GetTotalLoadedSize(void);
 #include "game/CardReward.h"
@@ -145,9 +133,8 @@ extern ItemSelectChildSprite *g_taSound;
 extern float g_taFinishTime;
 extern unsigned long long g_taIdleSince; /* OSTime: when the player last let go of the pedals */
 void RaceSlot_ResetAll();
-unsigned char GetVBlankFlag();
+unsigned char CameraAvailable_Get();
 void *DVDFile_LoadSync(const char *);
-int KartMovement_EquipItem(struct KartDriver *kart, int item);
 int IsTimerModeEnabled();
 void PlayStats_IncTaPlay();
 }

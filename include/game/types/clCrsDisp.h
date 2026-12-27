@@ -4,7 +4,7 @@
 #include "game/GameIds.h"
 /*
  * 0x80218F40..0x80219FF4: course minimap HUD (vtable clCrsDisp_vtable_804EDC2C, base
- * __vt__16clCDispInterface shared with the start countdown in anon_8021550C.cpp).
+ * __vt__16clCDispInterface shared with the start countdown in clRaceCountNum.cpp).
  *
  * sprites[0] is the course map, [1] the blinking own-kart ring, [2] the
  * own-kart marker and [3..10] the other karts in path order.
@@ -68,8 +68,8 @@ struct clCrsDisp : clCDispInterface {
     KartDriver *self;
     float x;
     float y;
-    float scale;
-    unsigned char others[8];
+    float rotation;              /* of the map, in radians */
+    unsigned char smallMarker[8]; /* another player's marker, drawn at 0.7 */
     std::auto_ptr<clIntCounter> blink;
     std::auto_ptr<clFloatCounter> slide;
     std::auto_ptr<clFloatCounter> zoom;
@@ -90,7 +90,7 @@ struct clCrsDisp : clCDispInterface {
         }
         x = g_crsDispPosByMode[m][0];
         y = g_crsDispPosByMode[m][1];
-        scale = 0.0f;
+        rotation = 0.0f;
         float w, h;
         SpriteHandle_GetResourceSize(resId, &w, &h);
     }

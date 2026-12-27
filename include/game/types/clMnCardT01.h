@@ -21,7 +21,7 @@ extern "C" {
 #include "game/UISeHelpers.h"
 extern const char *g_noCardWarningText[][3];
 #include "game/BootDispatcher.h"
-void CreditHud_SetActiveSlot(int mode);
+void CreditHud_SetActiveSlot(int slot);
 
 void SpritePairOwner_dtor(SpritePairOwner *p, int flag);
 
@@ -33,9 +33,7 @@ void SpritePairOwner_Tick(SpritePairOwner *p);
 
 #include "game/types/ChoicePanel.h"
 
-static inline clTimerDisp *ItemMsg_Get() {
-    return g_flowCardFader ? g_flowCardFader : (g_flowCardFader = new clTimerDisp);
-}
+#include "game/singleton/TimerDisp.h"
 
 struct clMnCardT01 : clMnCardT0Interface {
     /* Buy a card: yes writes a new one (card_save_trigger(0)). */
@@ -58,11 +56,11 @@ struct clMnCardT01 : clMnCardT0Interface {
         SAVE_WAIT_POPUP
     };
     int resumeState;
-    unsigned char creditOnly; char pad2D[3];
+    unsigned char creditReady; char pad2D[3];
     int retries;
     TextManager *texts;
     int coins;
-    unsigned char creditOnlyShown; char pad3D[3];
+    unsigned char readyShown; char pad3D[3];
     int lightTimer;
     CoinCounter *counter;
     ChoicePanel *detail;

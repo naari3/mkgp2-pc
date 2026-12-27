@@ -37,7 +37,7 @@ enum PlayerCardVersion {
 typedef struct PlayerData PlayerData;
 struct PlayerData {
     /* 0x000 */ unsigned short name[6]; /* NAME, six UTF-16 units */
-    /* 0x00C */ unsigned char volume; /* VOLUME, 0..4, default 2 (WeatherSystem_PickVariant maps it to a stream volume) */
+    /* 0x00C */ unsigned char volume; /* VOLUME, 0..4, default 2 (ClSound_CardVolumeLevel maps it to a stream volume) */
     /* 0x00D */ unsigned char lastGetItem; /* LAST-GET-ITEM, an item index, PLAYERDATA_NO_LAST_ITEM for none */
     /* 0x00E */ unsigned short wins; /* WINS */
     /* 0x010 */ unsigned short losses; /* LOSE */
@@ -58,18 +58,22 @@ struct PlayerData {
     /* 0x19A */ unsigned char missGp; /* MISS-GP */
     /* 0x19B */ unsigned char title; /* TITLE (decoded by TitleDecode) */
     /* 0x19C */ unsigned char titleParam; /* TITLE-PARAM, default 0xFF */
-    /* 0x19D */ unsigned char camera; /* CAMERA-TAG: NamCam photo on, default 1 */
+#ifdef __cplusplus
+    /* 0x19D */ bool camera; /* CAMERA-TAG: NamCam photo on, default 1 */
+#else
+    unsigned char camera; /* the same; C has no bool */
+#endif
     /* 0x19E */ unsigned char live; /* LIVE-TAG: voice stream on, default 1 */
-    /* 0x19F */ unsigned char volumeFlag; /* passed to SetCardUse */
+    /* 0x19F */ unsigned char cardUse; /* the game runs with a card (g_cardUse, SetCardUse) */
     /* 0x1A0 */ unsigned char locTestCard; /* set when a version 0 card was read: a location test card (the card texts say so; the test menu shows "THIS CARD IS A SPECIAL CARD"); its data is not saved and the card flows offer a renewal (slot 4) */
-    /* 0x1A4 */ unsigned int country; /* COUNTRY, isJapanese() at reset */
+    /* 0x1A4 */ unsigned int country; /* COUNTRY, isEnglishVersion() at reset */
     /* 0x1A8 */ unsigned char allItems; /* set when every item is unlocked */
     /* 0x1AC */ int playCount; /* PLAYCOUNT-TAG */
-    /* 0x1B0 */ unsigned char special; /* PlayerData::Construct's locTest (the card-create pages' LOC TEST row): no plays left, no rewards granted */
+    /* 0x1B0 */ unsigned char writeLocTest; /* PlayerData::Construct's locTest (the card-create pages' LOC TEST row): no plays left, no rewards; the next write saves the card as version 0, a location test card, and clears it */
     /* 0x1B1 */ unsigned char titleName; /* third TitleDecode output */
     /* 0x1B4 */ int coinMilage; /* COIN_MILAGE_TAG */
-    /* 0x1B8 */ signed char variant; /* LAST_CHARA_TAG */
-    /* 0x1B9 */ signed char kartVariant; /* LAST_KART_TAG */
+    /* 0x1B8 */ signed char lastCharacter; /* LAST_CHARA_TAG: the character last played (enum CharacterId) */
+    /* 0x1B9 */ signed char lastKart; /* LAST_KART_TAG: the kart variant last played (g_kartVariant, 0..3; the card keeps bit 0) */
     /* 0x1BA */ unsigned char cupRank[3][8]; /* RESULT-GP-50/100/150-xx */
     /* 0x1D4 */ unsigned int lastClearCupClass; /* LAST-CLEAR-CUP-CLASS-TAG */
     /* 0x1D8 */ unsigned char lastClearCupUra; /* LAST-CLEAR-CUP-URA-TAG (round >= 4) */
@@ -86,12 +90,12 @@ struct PlayerData {
     void SetMissGp();
     void GrantSpecialItems(unsigned char goldTarai, unsigned char goldKoura, unsigned char goldBanana, int unused);
     void IncPlayCount();
-    void SetVariant(int v);
+    void SetLastCharacter(int character); /* out of range (0..12) stores 0 */
     void IncStreak();
     int GetCupRank(int cc, int cup);
     unsigned char IsCupCleared150(int cup, int ura);
     unsigned char FromLegacyCard(struct LegacyCardData *card);
-    void Reset(unsigned char updateVolume);
+    void Reset(unsigned char updateCardUse);
     void GrantItem(int id, unsigned char select);
     unsigned char HasExtraItem();
     int CountItems();
@@ -101,7 +105,7 @@ struct PlayerData {
 
 typedef char PlayerData_size_check[sizeof(PlayerData) == 0x1DC ? 1 : -1];
 
-/* The record of the card in play (clGame.c). */
+/* The record of the card in play (clGame.cpp). */
 #ifdef __cplusplus
 extern "C" {
 #endif

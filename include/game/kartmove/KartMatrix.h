@@ -2,7 +2,7 @@
 #define GAME_KARTMOVE_KARTMATRIX_H
 
 /* Kart physics 4x4 matrix operations (inline functions, see types/Vec3c.h). */
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 #include "game/types/Matrix44.h"
 #include "game/types/Mtx44S.h"
 #include "game/MathInline.h"
@@ -16,7 +16,7 @@ struct MovementQuat {
 
 extern "C" {
 
-inline void Car_Mtx44TransformPoint(const Matrix44 *a, Vec3 *out, const Vec3 *v) {
+inline void Car_Mtx44TransformPoint(const Matrix44 *a, Vec *out, const Vec *v) {
     float vx = v->x;
     float vy = v->y;
     float vz = v->z;

@@ -8,9 +8,10 @@
  */
 
 #include "game/miyazakishare/DListUtil.h"
+#include "game/types/clCamera.h"
 #include "game/Scene3D.h"
 #include "game/CObjLineBuffer.h"
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 
 #include "game/types/HSD_JObj.h"
 
@@ -38,19 +39,18 @@ void __assert(char *, int, char *);
 #include "game/Debug.h"
 #include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
-/* DListUtil.c's; it takes its own FlagObj view of the material object */
+/* miyazakishare.cpp's; it takes its own FlagObj view of the material object */
 void MObj_SetRenderModeFlags(void *, unsigned int);
 /* baselib/dobj.h would redefine types/HSD_DObj.h */
 void HSD_DObjSetFlags(HSD_DObj *, int);
 void HSD_DObjClearFlags(HSD_DObj *, int);
 #include "game/clGame.h"
 /* SDK and C library prototypes; see the note above */
-void PSMTXMultVec(void *, Vec3f *, Vec3f *);
-void Vec3_Subtract(Vec3f *, Vec3f *, Vec3f *);
+#include "game/types/mtx_fns.h"
 double atan2(double, double);
 }
 
-static inline void HSD_JObjGetTranslation(HSD_JObj *jobj, Vec3f *translate) {
+static inline void HSD_JObjGetTranslation(HSD_JObj *jobj, Vec *translate) {
     if (jobj == 0) {
         __assert("jobj.h", 0x3E4, "jobj");
     }
@@ -103,8 +103,8 @@ clLensFlare::clLensFlare(const char *res, float x, float y, float z, float scale
     model = new clNormal3D(res, 0);
     MObjDefaultClass_Restore();
     if (model) {
-        Object_SetJObjScaleXYZ(model, 0.01f, 0.01f, 0.01f);
-        for (dobj = HSD_JObjGetDObj(Archive_GetRootJObj(model)); dobj; dobj = HSD_DObjGetNext(dobj)) {
+        model->SetJObjScaleXYZ(0.01f, 0.01f, 0.01f);
+        for (dobj = HSD_JObjGetDObj(model->GetRootJObj()); dobj; dobj = HSD_DObjGetNext(dobj)) {
             if (dobjCount < 10) {
                 MObj_SetRenderModeFlags(HSD_DObjGetMObj(dobj), 0x28000000);
                 dobjs[dobjCount] = dobj;
@@ -145,8 +145,8 @@ clLensFlare::clLensFlare(const char *res, HSD_JObj *at, float scale, float sprea
         model = new clNormal3D(res, 0);
         MObjDefaultClass_Restore();
         if (model) {
-            Object_SetJObjScaleXYZ(model, 0.01f, 0.01f, 0.01f);
-            for (dobj = HSD_JObjGetDObj(Archive_GetRootJObj(model)); dobj; dobj = HSD_DObjGetNext(dobj)) {
+            model->SetJObjScaleXYZ(0.01f, 0.01f, 0.01f);
+            for (dobj = HSD_JObjGetDObj(model->GetRootJObj()); dobj; dobj = HSD_DObjGetNext(dobj)) {
                 if (dobjCount < 10) {
                     MObj_SetRenderModeFlags(HSD_DObjGetMObj(dobj), 0x28000000);
                     dobjs[dobjCount] = dobj;
@@ -179,10 +179,10 @@ clLensFlare::~clLensFlare() {
 
 void clLensFlare::Update() {
     clCamera *scene;
-    void *view;
-    void *proj;
+    float (*view)[4];
+    float (*proj)[4];
     CameraFrustum *pp;
-    Vec3f v;
+    Vec v;
     float halfW;
     float halfH;
     int a;
@@ -196,9 +196,9 @@ void clLensFlare::Update() {
         probe.active = 0;
         return;
     }
-    view = CObj_GetViewMatrix_Cached(scene);
-    proj = CObj_GetProjMatrix_Cached(scene);
-    pp = CObj_GetLineBufferPtr(scene);
+    view = scene->GetViewMatrix_Cached();
+    proj = scene->GetProjMatrix_Cached();
+    pp = CObj_GetFrustum(scene);
     PSMTXMultVec(view, &pos, &v);
     if (v.z > 0.0f) {
         probe.active = 0;
@@ -217,8 +217,8 @@ void clLensFlare::Update() {
     edgeNeg.z = -1.0f;
     PSMTXMultVec(proj, &edge, &edge);
     PSMTXMultVec(proj, &edgeNeg, &edgeNeg);
-    Vec3_Subtract(&edgeNeg, &edge, &edgeNeg);
-    Object_SetJObjRotationZ(model, 4.712389f + (float)atan2(v.y, v.x));
+    PSVECSubtract(&edgeNeg, &edge, &edgeNeg);
+    model->SetJObjRotationZ(4.712389f + (float)atan2(v.y, v.x));
     if (probe.z < 0xFFFD34) {
         alpha -= 0x20;
     } else {
@@ -267,12 +267,10 @@ void clLensFlare::Draw() {
                 } else {
                     t = (float)(i - 1) / (float)(dobjCount - 2);
                 }
-                Object_SetJObjPositionXYZ(model, edgeNeg.x * t + edge.x,
-                                          edgeNeg.y * t + edge.y,
-                                          edgeNeg.z * t + edge.z);
+                model->SetJObjPositionXYZ(edgeNeg.x * t + edge.x, edgeNeg.y * t + edge.y, edgeNeg.z * t + edge.z);
                 t = scale * (0.01f * (1.5f * ((float)i / (float)dobjCount) + 1.0f));
-                Object_SetJObjScaleXYZ(model, t, t, t);
-                Object_RenderJObjTree(model, 7);
+                model->SetJObjScaleXYZ(t, t, t);
+                model->RenderJObjTree(7);
             }
         }
     }

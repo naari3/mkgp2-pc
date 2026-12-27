@@ -11,7 +11,7 @@
 #include "game/types/size_t.h"
 extern "C" {
 unsigned char g_roundResultBuffer[0x24] __attribute__((aligned(32))); /* the one RoundResult */
-extern int g_finalRacePosition;
+#include "game/RaceClock.h"
 #include "game/types/PlayerData.h"
 #include "game/Debug.h"
 #include "game/types/mem_fns.h"
@@ -25,32 +25,30 @@ unsigned char RoundCupIsCompleted(PlayerData *data, int cc, int cup, int mode);
 
 extern "C" { RoundResult *g_roundResult; int g_cc150RaceCount; }
 /* The ending the next result screen plays, -1 for none (.sdata
- * 0x806D09C8). PlayerData.cpp sets it and KartChoiceFinish.cpp clears it;
- * its place between BattleContinueScene.cpp's and ItemBanner.cpp's small
+ * 0x806D09C8). card2.cpp sets it and clGameOver.cpp clears it;
+ * its place between RsContinueTaskBT.cpp's and clRubDisp.cpp's small
  * data puts the definition in this file. */
 extern "C" { int g_pendingEnding = -1; }
 
-void RoundResult::operator delete(void *) {
-    memset(g_roundResultBuffer, 0, 0x24);
-}
+void RoundResult::operator delete(void *) { memset(g_roundResultBuffer, 0, sizeof(g_roundResultBuffer)); }
 
 static inline bool ShouldShowResult() {
     PlayerData *pd = &g_playerData;
     int mode = g_gameMode;
     int cup = g_cupId;
     int round = g_roundIndex;
-    if (mode == 0) {
+    if (mode == GAMEMODE_GP) {
         if (cup >= CUP_MR && cup <= CUP_DN) {
             if (round >= 0 && round <= 2 && g_finalRacePosition == 0) {
                 return 1;
             }
         } else {
-            int cc = g_ccClass;
+            CcClass cc = g_ccClass;
             if (!RoundCupIsCompleted(pd, cc, cup, PlayerData_AllCupsCleared3rd(pd, cc)) && g_raceEnded) {
                 return 1;
             }
         }
-    } else if (mode == 2) {
+    } else if (mode == GAMEMODE_VS) {
         if (g_finalRacePosition == 0) {
             return 1;
         }
@@ -58,9 +56,7 @@ static inline bool ShouldShowResult() {
     return 0;
 }
 
-void RoundResult::UpdateShowResult() {
-    this->showResult = ShouldShowResult();
-}
+void RoundResult::UpdateShowResult() { showResult = ShouldShowResult(); }
 
 extern "C" void RoundResult_Destroy(void) {
     if (g_roundResult) {

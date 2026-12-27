@@ -4,14 +4,15 @@
  * source runs from clTPLLoad (the last address) back to OverlayView_Setup. */
 /* clTPLexp: a counted handle on a loaded TPL palette. clTPLLoad: the same
  * plus one texture descriptor per palette entry, with half-texel UV bounds.
- * One unit (.text 0x801F6860..0x801F6BD0, .rodata 0x803BED98..0x803BEDB0,
+ * One unit (.text 0x801F6574..0x801F6BD0, .rodata 0x803BED98..0x803BEDB0,
  * .data 0x804E54F0..0x804E5518, .sdata 0x806D0090..0x806D00A0, .sdata2
- * 0x806DA700..0x806DA708), compiled with -inline deferred: the definitions
+ * 0x806DA6B0..0x806DA710, .bss 0x80679698..0x806796F0), compiled with -inline deferred: the definitions
  * are in reverse address order. docs/notes/rtti_classes.md, "clTPLLoad". */
 #define CLTPLLOAD_OWNER
 #include "game/clTPLLoad.h"
 #include "game/types/size_t.h"
 #include "game/types/clTPLLoad.h"
+#include "game/types/clEnemyFace.h"
 void *operator new[](size_t);
 #include "game/types/operator_new.h"
 void operator delete[](void *);
@@ -32,40 +33,42 @@ clTPLexp::~clTPLexp() {
 /* Deferred code generation: the functions are in reverse address order. */
 static float InvSize(unsigned short n);
 clTPLLoad::clTPLLoad(const char *name) : clTPLexp(name) {
-    textures=0;
+    textures = 0;
     int i;
-    TEXPalette *pal=palette;
-    int num=count;
+    TEXPalette *pal = palette;
+    int num = count;
     TPLTexture *out;
-    textures=(TPLTexture *)AllocArray(num*sizeof(TPLTexture));
-    out=textures;
-    for(i=0;i<num;i++,out++) {
-        TEXDescriptor *entry=TEXGetPaletteEntry(pal,i);
-        if(entry->clut) TEXBindPaletteEntry_CI(pal,&out->texObj,&out->tlutObj,0,i);
-        else TEXBindPaletteEntry_RGB(pal,&out->texObj,i);
-        out->x=0; out->y=0;
-        out->width=entry->tex->width;
-        out->height=entry->tex->height;
+    textures = (TPLTexture *)AllocArray(num * sizeof(TPLTexture));
+    out = textures;
+    for (i = 0; i < num; i++, out++) {
+        TEXDescriptor *entry = TEXGetPaletteEntry(pal, i);
+        if (entry->clut) {
+            TEXBindPaletteEntry_CI(pal, &out->texObj, &out->tlutObj, 0, i);
+        } else {
+            TEXBindPaletteEntry_RGB(pal, &out->texObj, i);
+        }
+        out->x = 0;
+        out->y = 0;
+        out->width = entry->tex->width;
+        out->height = entry->tex->height;
         float invH;
-        float invW=1.0f/(float)out->width;
-        invH=InvSize(out->height);
-        float u0=0.5f+out->x;
+        float invW = 1.0f / (float)out->width;
+        invH = InvSize(out->height);
+        float u0 = 0.5f + out->x;
         u0 *= invW;
-        out->u0=u0;
-        out->u1=invW*((float)out->x+out->width-0.5f);
-        float v0=0.5f+out->y;
+        out->u0 = u0;
+        out->u1 = invW * ((float)out->x + out->width - 0.5f);
+        float v0 = 0.5f + out->y;
         v0 *= invH;
-        out->v0=v0;
-        out->v1=invH*((float)out->y+out->height-0.5f);
+        out->v0 = v0;
+        out->v1 = invH * ((float)out->y + out->height - 0.5f);
     }
 }
 
 /* An ordinary helper: compiled before the constructor (deferred order), so the
  * unsigned conversion constant takes its pool slot ahead of the 0.5. The
  * constructor gets it inlined; the linker drops the copy. */
-static float InvSize(unsigned short n) {
-    return 1.0f/(float)n;
-}
+static float InvSize(unsigned short n) { return 1.0f / (float)n; }
 
 clTPLLoad::~clTPLLoad() {
     if (textures != 0) {
@@ -74,7 +77,6 @@ clTPLLoad::~clTPLLoad() {
     }
 }
 
-/* ---- NamCamTexture_ctor ---- */
 #pragma cplusplus off
 #include "game/types/c_region.h"
 C_REGION_BEGIN
@@ -95,17 +97,16 @@ void NamCamTexture_ctor(void *self_) {
     GXGetScissor(&self->gx.scissor[0], &self->gx.scissor[1], &self->gx.scissor[2], &self->gx.scissor[3]);
 }
 
-/* ---- NamCamTexture_Restore ---- */
 /* Puts back the GX state NamCamTexture_ctor saved. */
 void GXSetScissor(unsigned int x, unsigned int y, unsigned int w, unsigned int h);
 void GXSetViewport(float x, float y, float w, float h, float nz, float fz);
 void GXSetProjectionv(const float *p);
-void GXSetCullMode(int mode);
 
 void NamCamTexture_Restore(NamCamTexture *s) {
     if (s->saved) {
         GXSetScissor(s->gx.scissor[0], s->gx.scissor[1], s->gx.scissor[2], s->gx.scissor[3]);
-        GXSetViewport(s->gx.viewport[0], s->gx.viewport[1], s->gx.viewport[2], s->gx.viewport[3], s->gx.viewport[4], s->gx.viewport[5]);
+        GXSetViewport(s->gx.viewport[0], s->gx.viewport[1], s->gx.viewport[2], s->gx.viewport[3], s->gx.viewport[4],
+                      s->gx.viewport[5]);
         GXSetProjectionv(s->gx.proj);
         GXSetCullMode(s->gx.cullMode);
     }
@@ -113,7 +114,6 @@ void NamCamTexture_Restore(NamCamTexture *s) {
 C_REGION_END
 #pragma cplusplus reset
 
-/* ---- OverlayView_Setup ---- */
 /* Overlay projection and camera setup (OverlayView_Setup).
  * Owns the view rectangle, rotation and matrix .bss pool at
  * 0x80679698..0x806796F0, addressed from one section base.
@@ -144,41 +144,55 @@ RotData g_overlayRotation;
 float g_overlayViewMtx[3][4];
 }
 /* SDK and C library functions: their headers need MSL's <stdarg.h>, which game units do not see (docs/open_work.md). */
-extern "C" void C_MTXOrtho(float [4][4],float,float,float,float,float,float);
 extern "C" void GXSetProjection(float [4][4],int);
-extern "C" void C_MTXLookAt(float [3][4],const float *,const float *,const float *);
 extern "C" void GXLoadPosMtxImm(float [3][4],int);
 extern "C" void GXSetCurrentMtx(int);
 extern "C" void OverlayView_Setup(unsigned int mode) {
     float projection[4][4];
     GXSetCullMode(2);
-    GXSetViewport(0.0f,0.0f,640.0f,480.0f,0.0f,1.0f);
-    g_overlayView.left=2048.0f; g_overlayView.right=1024.0f; g_overlayView.bottom=g_overlayView.right; g_overlayView.top=512.0f;
+    GXSetViewport(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1.0f);
+    g_overlayView.left = 2048.0f;
+    g_overlayView.right = 1024.0f;
+    g_overlayView.bottom = g_overlayView.right;
+    g_overlayView.top = 512.0f;
     if (!(mode & 255)) {
-        C_MTXOrtho(projection,240.0f,-240.0f,-320.0f,320.0f,100.0f,1000.0f);
-        GXSetProjection(projection,1);
+        C_MTXOrtho(projection, 240.0f, -240.0f, -320.0f, 320.0f, 100.0f, 1000.0f);
+        GXSetProjection(projection, 1);
     } else {
-        C_MTXOrtho(projection,240.0f,-240.0f,-320.0f,320.0f,300.0f,301.0f);
-        GXSetProjection(projection,1);
+        C_MTXOrtho(projection, 240.0f, -240.0f, -320.0f, 320.0f, 300.0f, 301.0f);
+        GXSetProjection(projection, 1);
     }
-    g_overlayView.x=0; g_overlayView.y=0; g_overlayView.width=640; g_overlayView.height=480;
-    GXSetScissor(0,0,640,480);
+    g_overlayView.x = 0;
+    g_overlayView.y = 0;
+    g_overlayView.width = 640;
+    g_overlayView.height = 480;
+    GXSetScissor(0, 0, 640, 480);
     {
-        float dy; float dx; float cosine; float sine;
-        OverlayRotation rotation(320.0f,240.0f,0.0f,-1.0f);
-        dx=((640-g_overlayView.width)>>1)-g_overlayView.x;
-        dy=((480-g_overlayView.height)>>1)-g_overlayView.y;
-        float target[3]; float up[3]; float eye[3];
-        g_overlayRotation=rotation;
-        up[0]=0.0f; up[1]=-1.0f; up[2]=0.0f;
-        sine=g_overlayRotation.values[2]; cosine=g_overlayRotation.values[3];
-        eye[0]=320.0f-sine*dy-cosine*dx;
-        eye[1]=240.0f+sine*dx-cosine*dy;
-        eye[2]=-300.0f;
-        target[0]=eye[0]; target[1]=eye[1]; target[2]=0.0f;
-        C_MTXLookAt(g_overlayViewMtx,eye,up,target);
+        float dy;
+        float dx;
+        float cosine;
+        float sine;
+        OverlayRotation rotation(320.0f, 240.0f, 0.0f, -1.0f);
+        dx = ((640 - g_overlayView.width) >> 1) - g_overlayView.x;
+        dy = ((480 - g_overlayView.height) >> 1) - g_overlayView.y;
+        Vec target;
+        Vec up;
+        Vec eye;
+        g_overlayRotation = rotation;
+        up.x = 0.0f;
+        up.y = -1.0f;
+        up.z = 0.0f;
+        sine = g_overlayRotation.values[2];
+        cosine = g_overlayRotation.values[3];
+        eye.x = 320.0f - sine * dy - cosine * dx;
+        eye.y = 240.0f + sine * dx - cosine * dy;
+        eye.z = -300.0f;
+        target.x = eye.x;
+        target.y = eye.y;
+        target.z = 0.0f;
+        C_MTXLookAt(g_overlayViewMtx, &eye, &up, &target);
     }
-    GXLoadPosMtxImm(g_overlayViewMtx,0);
+    GXLoadPosMtxImm(g_overlayViewMtx, 0);
     GXSetCurrentMtx(0);
 }
 

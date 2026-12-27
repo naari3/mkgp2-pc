@@ -1,3 +1,5 @@
+/* clFlowTitle (0x801B785C..0x801B7B04): the title step of the flow, which
+ * runs the attract loop (clAttract) until a player joins. */
 #include "game/types/clFlowProcess.h"
 #include "game/GameIds.h"
 #include "game/StrPcbDevice.h"
@@ -37,7 +39,6 @@ static inline void CreateInputState() {
 
 extern "C" {
 #include "game/CreditMgr.h"
-extern unsigned char g_flowTitleActive;
 #include "game/clFlow.h"
 /* Returns the attract-mode clAttract (ZoneList_Attract.cpp), a clJobRunner. */
 clJobRunner *clAttract_Create(void);
@@ -59,10 +60,10 @@ clFlowTitle::clFlowTitle() {
     g_continueChosen = 0;
     g_continueAsBattleGuest = 0;
     g_continueAfterGpClear = 0;
-    g_noCreditAtTitle = CreditMgr_GetCreditCount(0) <= 0;
+    g_creditReadyAtTitle = CreditMgr_GetCoinsNeeded(0) <= 0;
     if (MenuInput_Get()) {
-        StrPcb_ResetCommands_Zero(StrPcb_GetInstance(), 1);
-        StrPcb_ResetCommands_NeutralDefault(StrPcb_GetInstance());
+        StrPcb_GetInstance()->ResetCommandsZero(1);
+        StrPcb_GetInstance()->ResetCommandsNeutralDefault();
     }
     delete g_pInputState;
     g_pInputState = 0;
@@ -77,8 +78,8 @@ clFlowTitle::~clFlowTitle() {
     if (MenuInput_Get() == 0) {
         CreateInputState();
     }
-    StrPcb_ForceRun_Neutral(StrPcb_GetInstance());
-    StrPcb_ResetCommands_Neutral(StrPcb_GetInstance(), 1);
+    StrPcb_GetInstance()->ForceRunNeutral();
+    StrPcb_GetInstance()->ResetCommandsNeutral(1);
     SpriteHandle_ResetAll();
     g_flowTitleActive = 0;
 }

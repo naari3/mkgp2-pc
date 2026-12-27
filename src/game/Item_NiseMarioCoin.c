@@ -2,7 +2,7 @@
 #include "game/ItemMotionInline.h"
 #include "game/ItemOrbitInline.h"
 #include "game/Item.h"
-#include "game/DbgScene_CopyMatrix3x4Transpose.h"
+#include "game/Mtx_TransposeFromMtx44.h"
 #include "game/Mtx_TransposeToMtx44.h"
 #include "game/MathLib.h"
 #include "game/ItemTimer.h"
@@ -47,16 +47,16 @@ static void Item_NiseMarioCoin_BobFade(ItemObject *self, BobItemWork *sub)
 {
     float s;
 
-    Item_DecayVelocityScalar(self, 0.8f);
-    s = sin(0.017453289f * (7.2e+02f * sub->phase));
+    Item_EaseScale(self, 0.8f);
+    s = sin(0.017453289f * (720.0f * sub->phase));
     self->position.y = self->position.y - (5.0f * s + 5.0f);
     sub->phase += 0.004166667f;
     if (1.0f <= sub->phase) {
         sub->phase = 0.0f;
     }
-    s = sin(0.017453289f * (7.2e+02f * sub->phase));
+    s = sin(0.017453289f * (720.0f * sub->phase));
     self->position.y = self->position.y + (5.0f * s + 5.0f);
-    s = sin(0.017453289f * (3.6e+02f * sub->phase));
+    s = sin(0.017453289f * (360.0f * sub->phase));
     self->rotation.y = 0.2f * s + self->rotation.y;
     if (self->rotation.y < 6.283184f) {
         self->rotation.y += 6.283184f;
@@ -79,7 +79,7 @@ static void Item_NiseMarioCoin_OrbitBack(ItemObject *self, BobItemWork *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 0.8f);
+    Item_EaseScale(self, 0.8f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -112,7 +112,7 @@ extern "C" void Item_NiseMarioCoin_FloatSine(ItemObject *self, BobItemWork *w)
         break;
     }
     self->velocity.y = -1.0f;
-    Item_DecayVelocityScalar(self, 0.8f);
+    Item_EaseScale(self, 0.8f);
     hit = ItemCollision_Check(self);
     switch (hit) {
     case ITEMCOLL_HIT:
@@ -140,7 +140,7 @@ extern "C" void Item_NiseMarioCoin_FloatSine(ItemObject *self, BobItemWork *w)
     if (w->timers[1] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if ((signed char)self->hitState == ITEMHIT_HIT) {
+    if (self->hitState == ITEMHIT_HIT) {
         Item_HitOffAndStop(self);
         if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
             Item_React(self, ITEM_REACT_ITEM_HIT);
@@ -192,7 +192,7 @@ void Item_NiseMarioCoin_Held(ItemObject *self, BobItemWork *sub)
         sub->phase = 0.0f;
         self->subStep++;
     case ITEM_STEP_RUN:
-        GabyouItem_BuildLocalTransformFromHandJoint(7.0f, 2.6179934f, 0.3f, self, 1);
+        Item_BuildLocalTransformFromHandJoint(7.0f, 2.6179934f, 0.3f, self, 1);
         sub->phase += 0.004166667f;
         if (1.0f <= sub->phase) {
             sub->phase = 0.0f;
@@ -208,7 +208,7 @@ void Item_NiseMarioCoin_Held(ItemObject *self, BobItemWork *sub)
         Matrix4_Identity(m0);
         Matrix4_PreMultiplyRotY(self->rotation.y, m0, m0);
         Matrix4_Multiply(m1, m0, m1);
-        DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m1);
+        Mtx_TransposeFromMtx44(self->sprite.matrix, m1);
         Item_HideDuringCoinJump(self, sub->driver);
         switch (sub->launch) {
         case 1:
@@ -227,7 +227,6 @@ void Item_NiseMarioCoin_Held(ItemObject *self, BobItemWork *sub)
     }
 }
 
-extern void Item_NiseMarioCoin_Held(ItemObject *self, BobItemWork *sub);
 extern void Item_NiseMarioCoin_FloatSine(ItemObject *self, BobItemWork *sub);
 
 void Item_Tick_NiseMarioCoin(ItemObject *self)

@@ -78,26 +78,16 @@ double asin(double x);
 void HSD_StateInvalidate(int state);
 void SetResourceLoadingFlag(unsigned char on);
 clDrawManager *DrawManager_GetOrCreate(void);
-void DMAChannelManager_Init(void);
-void SoundChannels_ClearAll(void);
+void SceneDrawList_Init(void);
+void ClRomTable_ClearPaths(void);
 #include "game/ItemObjectManager.h"
-void CourseObjectManager_Init(void);
-int clNormal3D_SetAnimLoop(struct clNormal3D *self, float frame, struct clNormal3D *source, float speed, float loopFrame, float endFrame);
-int clNormal3D_Exec(struct clNormal3D *self);
-int Object_RenderJObjTree(struct clNormal3D *self, int mode);
-void Object_DriveAnimMatrix(clNormal3D *n);
-void Object_DtorWithGXSync(void *n, int del);
-HSD_JObj *ResolveJointByName(clNormal3D *n, const char *name);
+void VfxSlotMgr_Init(void);
 #include "game/SceneDrawList.h"
 #include "game/TransparentDraw.h"
 #include "game/BootDispatcher.h"
-void clDrawMan_Buckets_Reset(clDrawManager *dm);
 void clDrawMan_EndFrame_NoOp(clDrawManager *dm);
-void clDrawMan_Buckets_Dispatch(clDrawManager *dm);
-void KartDriver_RenderTimed(KartDriver *driver, int mode, int context);
-int RenderObj_ItemStateMachine_Timed(KartDriver *driver, int a, float b, float c);
 void TornadoEffect_Tick(TornadoEffect *t, int disp);
-void VisualEffectHolder_Dtor(TornadoEffect *t, int del);
+void TornadoEffect_Dtor(TornadoEffect *t, int del);
 void DrawEffect_TickAndCull(void);
 #ifdef __MWERKS__
 void VfxSlotMgr_Update(Vec eye, Vec target);
@@ -129,10 +119,10 @@ static inline void DemoScene_InitManagers(void)
 {
     SetResourceLoadingFlag(0);
     DrawManager_GetOrCreate();
-    DMAChannelManager_Init();
-    SoundChannels_ClearAll();
+    SceneDrawList_Init();
+    ClRomTable_ClearPaths();
     ItemObjectManager_Init();
-    CourseObjectManager_Init();
+    VfxSlotMgr_Init();
 }
 
 /* What a demo scene's destructor gives back at the end: the item
@@ -156,7 +146,7 @@ static inline void DemoScene_ReleaseManagers(void)
  * member after the two calls. */
 static inline void DemoScene_BeginDraw(clACamera **scene)
 {
-    clDrawMan_Buckets_Reset(DrawManager_Get());
+    DrawManager_Get()->ResetBuckets();
     TransparentDraw_SortAndDispatch();
     (*scene)->DebugFlush();
     SceneFog_Apply();

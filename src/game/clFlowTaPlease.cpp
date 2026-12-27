@@ -1,3 +1,5 @@
+/* clFlowTaPlease (0x801CDDC4..0x801CE800): the time attack's panel before
+ * the race: the course, its best time and item 0x7D's name and texts. */
 #include "game/sprite/Sprite.h"
 #include "game/GameIds.h"
 #include "game/TextRenderer_Draw.h"
@@ -26,7 +28,6 @@ inline C8SpriteBox::C8SpriteBox() {
     sprite=new C8ParamSprite(0x9E,1);
 }
 #include "game/types/PlayerData.h"
-#include "game/GpPleaseUpdate_private.h"
 #include "game/clFlow.h"
 #include "game/types/SpriteAnimSample.h"
 extern "C" {
@@ -257,12 +258,12 @@ static const int taRounds[8][2] = {
 {0x1e67, 0x1e69}
 };
 static inline void SetTrackLabels(clFlowTaPlease *self, unsigned int round, int cup) {
-    Sprite_SetAnimParam(self->sprite,0xA9C,(short)taLabels[cup][round][0]);
-    Sprite_SetAnimParam(self->sprite,0xA9D,(short)taLabels[cup][round][1]);
-    Sprite_SetAnimParam(self->sprite,0x1E5B,(short)taRounds[cup][round]);
-    Sprite_SetAnimParam(self->sprite,0x1AB4,(short)taSymbols[cup][round]);
+    self->sprite->SetAnimParam(0xA9C,(short)taLabels[cup][round][0]);
+    self->sprite->SetAnimParam(0xA9D,(short)taLabels[cup][round][1]);
+    self->sprite->SetAnimParam(0x1E5B,(short)taRounds[cup][round]);
+    self->sprite->SetAnimParam(0x1AB4,(short)taSymbols[cup][round]);
 }
-inline void C8SetDigit(Sprite *s, int value, short *digit) { Sprite_SetAnimParam(s,*digit,(short)(value+0x1A9A)); }
+inline void C8SetDigit(Sprite *s, int value, short *digit) { s->SetAnimParam(*digit,(short)(value+0x1A9A)); }
 clFlowTaPlease::clFlowTaPlease() : prompt(new SpritePairOwner(0x74,-1,0x1872,-1,5)), box(new C8SpriteBox) {
     SetSyncTarget(FLOW_TA_PLEASE);
     InputState *input=MenuInput_Get();
@@ -275,7 +276,7 @@ clFlowTaPlease::clFlowTaPlease() : prompt(new SpritePairOwner(0x74,-1,0x1872,-1,
     text->color=0xE02020FF;
     for(int i=0;i<3;i++) {
         texts[i]=new C8Text;
-        texts[i]->SetTexture(Item_GetLocalizedAsset(0x7D,i));
+        texts[i]->SetTexture(Item_GetShortDescription(0x7D,i));
     }
     params[0]=sprite->FindParam(0x1ECD);
     params[1]=sprite->FindParam(0x1ECF);
@@ -297,9 +298,9 @@ clFlowTaPlease::clFlowTaPlease() : prompt(new SpritePairOwner(0x74,-1,0x1872,-1,
     C8SetDigit(sprite,Time_GetClockDigit(4,time),digit3);
     C8SetDigit(sprite,Time_GetClockDigit(5,time),digit4);
     C8SetDigit(sprite,Time_GetClockDigit(7,time),digit5);
-    Sprite_SetAnimParam(sprite,0x13B9,0x13DE);
-    Sprite_SetAnimParam(sprite,0x1E1D,0x1E20);
-    Sprite_SetAnimParam(sprite,0x17A4,0x17A6);
+    sprite->SetAnimParam(0x13B9,0x13DE);
+    sprite->SetAnimParam(0x1E1D,0x1E20);
+    sprite->SetAnimParam(0x17A4,0x17A6);
     sprite->Preload();
     prompt->SetFrontPos(256.0f,454.0f);
     prompt->SetFrontHandlePos(345.0f,450.0f);
@@ -344,8 +345,8 @@ static inline void EnterRace(int seed) {
     g_lakituStartAnimDone = 0;
     g_autoAccelerate = 0;
     InitPlayerSlot(seed, g_characterId);
-    g_rendererGateFlag = 1;
-    ((PlayerCharacterView *)&g_playerData)->SetCharacter(g_characterId);
+    g_raceTimerOn = 1;
+    g_playerData.lastCharacter = g_characterId;
     FlowCoinDisplay_Show(-1);
 }
 static inline void UpdateFade(clFlowTaPlease *self) {
@@ -371,7 +372,7 @@ int clFlowTaPlease::Update() {
     this->sprite->Sample((int)(*this->params[3]), &pos);
     this->texts[2]->SetPos(pos.x, pos.y);
     this->sprite->AdvanceAnim(0.0165f);
-    SpritePairOwner_Tick(this->prompt.get());
+    this->prompt.get()->Tick();
     C8SpriteBox *badge = this->box.get();
     if (badge->enabled) {
         if (badge->timer <= 8) {
@@ -389,7 +390,7 @@ int clFlowTaPlease::Update() {
     if (this->selection != -1) return this->selection;
     UpdateFade(this);
     if (this->flag == 1 && this->state > 30.0f) {
-        EnterRace(VSMode_SeedRandomItemSequence(0, g_characterId, 0));
+        EnterRace(RaceSlot_FillRandomCpus(0, g_characterId, 0));
         this->selection = 42;
     }
     return this->selection;
@@ -418,7 +419,7 @@ void clFlowTaPlease::Draw()
         ctrl.SetSize(640.0f, 480.0f);
         ctrl.Show(320.0f, 240.0f, 1.0f);
         ctrl.SetColor((unsigned char)(255.0f * FadeRatio(this)));
-        SpriteHandle_DrawOnce(&ctrl, 7);
+        ctrl.DrawOnce(7);
     }
 }
 

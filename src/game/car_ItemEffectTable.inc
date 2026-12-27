@@ -1,10 +1,10 @@
 /* ItemSecondaryLane::Handle and ItemEffectTable: what an item does to the kart
  * that uses it or is hit by it. Included by car.cpp. */
-static inline unsigned char HIE_IsRunKind(ItemEffectTable *tbl) {
-    if (tbl->run18 == 0x98) {
+static inline unsigned char HIE_IsTibikkoOrGunyaRunning(ItemEffectTable *tbl) {
+    if (tbl->effectItemId == ITEM_GUNYA_GUMMI) {
         return 1;
     }
-    if (tbl->run18 == 0x92) {
+    if (tbl->effectItemId == ITEM_TIBIKKO_GUSURI) {
         return 1;
     }
     return 0;
@@ -32,7 +32,7 @@ inline int ItemSecondaryLane::Handle(int itemId) { /* 0x8004F858 size:0x7B8  Han
         return 1;
     }
     found2 = 0;
-    p = CarObject_HandleItemEffect_data_803F75D0;
+    p = g_itemsUsableUnderTibikkoGunya;
     for (j = 0; j < 13; j++) {
         if (itemId == *p) {
             found2 = 1;
@@ -40,7 +40,7 @@ inline int ItemSecondaryLane::Handle(int itemId) { /* 0x8004F858 size:0x7B8  Han
         }
         p++;
     }
-    if (HIE_IsRunKind(this->owner->effectTable.p) == 1 && !found2) {
+    if (HIE_IsTibikkoOrGunyaRunning(this->owner->effectTable.p) == 1 && !found2) {
         return 1;
     }
     ok = 1;
@@ -49,18 +49,18 @@ inline int ItemSecondaryLane::Handle(int itemId) { /* 0x8004F858 size:0x7B8  Han
     }
     this->blend = 0.0f;
     switch (itemId) {
-    case 0x17:
+    case ITEM_DASH_KINOKO:
         ok = this->owner->ApplyBoost(5, 3.0f);
         break;
-    case 0x24: case 0x15: case 0x1F: case 0x1E: case 0x20: case 0x16: case 0x10: case 0x0E: case 0x28:
+    case ITEM_STAR: case ITEM_PRINCESS_DRINK: case ITEM_SHELL_BODY: case ITEM_WARIO_CAR: case ITEM_TAMAGO_BODY: case ITEM_MIRACLE_KINOKO: case ITEM_STAR_BANANA: case ITEM_POWER_ESA: case ITEM_MONSTER_SHIELD:
         this->blend = 6.0f;
         ok = this->owner->CancelEffects();
         break;
-    case 0x26: case 0x25: case 0x0C: case 0x14: case 0x0D: case 0x11: case 0x18: case 0x13: case 0x27: case 0x0F: case 0x8B: case 0x91:
+    case ITEM_SPECIAL_COIN_M: case ITEM_SPECIAL_COIN_L: case ITEM_CAKE: case ITEM_NIKU: case ITEM_NINNIKU: case ITEM_MELON: case ITEM_GENKI_KINOKO: case ITEM_OISII_BANANA: case ITEM_FAIRY: case ITEM_MONSTER_ESA: case ITEM_EIYO_DRINK: case ITEM_MAME_DRINK:
         this->blend = 0.5f;
         ok = this->owner->CancelEffects();
         break;
-    case 0x19:
+    case ITEM_KYODAIKA_KINOKO:
         this->blend = 8.0f;
         this->owner->movement.p->scale = 1.5f;
         break;
@@ -68,46 +68,46 @@ inline int ItemSecondaryLane::Handle(int itemId) { /* 0x8004F858 size:0x7B8  Han
         this->owner->CancelEffects();
         ok = this->owner->ApplyBoost(6, 3.0f);
         break;
-    case 0x1B:
+    case ITEM_NURUNURU_KINOKO:
         this->blend = 8.0f;
         break;
-    case 0x1A:
+    case ITEM_KYUUSYUU_KINOKO:
         this->blend = 8.0f;
         break;
     case 0x142:
         ok = this->owner->ApplyBoost(6, 3.0f);
         break;
-    case 0x21:
+    case ITEM_REIKONKA:
         this->blend = 5.0f;
         break;
-    case 0x1C:
+    case ITEM_TOUMEI_KINOKO:
         this->blend = 8.0f;
         break;
-    case 0x1D:
+    case ITEM_HEAVY_KINOKO:
         this->blend = 5.0f;
         break;
-    case 0x23:
+    case ITEM_HANSYA_SHIELD:
         this->blend = 5.0f;
         break;
-    case 0x22:
+    case ITEM_SHIELD:
         this->blend = 7.0f;
         break;
-    case 0x52:
+    case ITEM_HIGH_BEAM:
         this->blend = 10.0f;
         break;
-    case 0x99:
+    case ITEM_SUPER_STAR:
         this->blend = 10.0f;
         break;
-    case 0x9A:
+    case ITEM_MAGNET:
         this->blend = 10.0f;
         break;
-    case 0x8C:
+    case ITEM_UNIBO:
         this->blend = 5.0f;
         break;
-    case 0x9D:
+    case ITEM_PUMP:
         this->blend = 10.0f;
         break;
-    case 0x9B:
+    case ITEM_BANANA_TRAIN:
         this->blend = 10.0f;
         break;
     default:
@@ -117,7 +117,7 @@ inline int ItemSecondaryLane::Handle(int itemId) { /* 0x8004F858 size:0x7B8  Han
         return 1;
     }
     this->itemId = itemId;
-    TornadoEffect_ApplyItemVisual_Compact(this->owner->tornado.p, this->itemId, 1);
+    TornadoEffect_SetPrimaryItemVisual(this->owner->tornado.p, this->itemId, 1);
     KartItemAudio_PlayThrowConfirmSE(this->owner->audio.p, this->itemId);
     ItemEffectBus_ApplyItemConfirm(this->owner->driver.p->itemBus, this->itemId);
     return 2;
@@ -172,7 +172,7 @@ inline int ItemEffectTable::SelectAndDispatch(int itemId, void *itemObj, int dur
     if (id != -1) {
         ItemObject msg;
         clCarObject *o = this->owner;
-        float *pos = o->movement->orientation[3];
+        float *pos = o->movement->orientation.m[3];
         msg.kind = id;
         msg.position.x = pos[0];
         msg.position.y = pos[1];
@@ -188,7 +188,7 @@ inline int ItemEffectTable::GenericHandler(int itemId, void *itemObj, int durati
     ItemEffectDesc *desc;
 
     if (owner->stateBlock->guard.get()->IsActive() == 0 &&
-        run14 <= 0 && itemId == ITEM_DASH_KINOKO) {
+        hitGuardFrames <= 0 && itemId == ITEM_DASH_KINOKO) {
         owner->ApplyBoost(5, 3.0f);
         return 2;
     }
@@ -196,7 +196,7 @@ inline int ItemEffectTable::GenericHandler(int itemId, void *itemObj, int durati
     for (n = 0; n < 0x3a; n++) {
         if ((unsigned char)(desc->itemId == itemId) == 1) {
             if (owner->stateBlock->guard.get()->IsActive() == 1 ||
-                run14 > 0) {
+                hitGuardFrames > 0) {
                 return 2;
             }
             return OnHit(desc, itemId, itemObj, duration);
@@ -219,46 +219,46 @@ inline int ItemEffectTable::OnHit(const ItemEffectDesc *desc, int itemId, void *
     owner = this->owner;
     id = lane->itemId;
     if (id >= 0) {
-        TornadoEffect_ApplyItemVisual_Primary(owner->tornado.get(), id);
+        TornadoEffect_ClearItemVisual(owner->tornado.get(), id);
         KartItemAudio_StopSEByItemId(owner->audio.get(), id);
         ItemEffectBus_ApplyItemEventClear(owner->driver->itemBus, id);
         EffectState_ReleaseAndClear(effectState);
-        MediaBoard_SendAndCheck(mediaReq);
-        ShadowBillboard_SetHeightOffset(owner->camera.get(), 0.0f);
+        EffectSpeed_Stop(mediaReq);
+        PlayCamera_SetHeightOffset(owner->camera.get(), 0.0f);
         lane->itemId = -1;
-        lane->itemKind = -1;
-        lane->state8 = 0;
-        lane->stateC = 0;
-        lane->state10 = 0;
+        lane->timer = -1;
+        lane->desc = 0;
+        lane->itemObj = 0;
+        lane->mode = 0;
         lane->blend = 1.0f;
     }
     this->intensity10 *= -1.0f;
     ItemEffect_Dispatch(lane, this->owner, this->laneKindC, this->steering, this->speed, desc, itemId, itemObj, duration, this->intensity10);
-    if (this->run14 < desc->priorityC) {
-        this->run14 = desc->priorityC;
+    if (this->hitGuardFrames < desc->hitGuardFrames) {
+        this->hitGuardFrames = desc->hitGuardFrames;
     }
-    this->run18 = itemId;
+    this->effectItemId = itemId;
     return 0;
 }
 
 inline void ItemEffect_Dispatch(ItemEffectLane *lane_, clCarObject *owner, unsigned char kind, struct EffectSteering *effectState, struct SpeedInitOwner *mediaReq, const ItemEffectDesc *desc, int itemId, void *itemObj, int duration, float intensity) { /* 0x80050410 size:0x53C */
-    ItemEffectLaneRun *lane = (ItemEffectLaneRun *)lane_;
+    ItemEffectLane *lane = lane_;
 
     lane->itemId = itemId;
     lane->itemObj = itemObj;
     lane->desc = desc;
     if (duration < 0) {
-        lane->timer = lane->desc->duration10;
+        lane->timer = lane->desc->defaultDuration;
     } else {
         lane->timer = duration;
     }
-    if (lane->desc->kind14 == 1) {
+    if (lane->desc->bySide == 1) {
         if (lane->itemObj != 0) {
             ItemObject *o = (ItemObject *)lane->itemObj;
             float mtx[16];
             float d[3];
             float dir[3];
-            float *t = owner->movement.p->orientation[0];
+            float *t = owner->movement.p->orientation.m[0];
             int i;
             for (i = 0; i < 16; i++) mtx[i] = t[i];
             {
@@ -297,14 +297,14 @@ inline void ItemEffect_Dispatch(ItemEffectLane *lane_, clCarObject *owner, unsig
         lane->blend = 1.0f;
     }
 
-    if (lane->desc->strPcbKind8 == 1) {
+    if (lane->desc->slowsKart == 1) {
         KartMovement *mov;
 
         owner->ShakeWheel();
         mov = owner->movement.p;
         Car_ScaleSpeed(mov, 0.35f);
         if (owner->itemHitCooldown <= 0) {
-            KartMovement_PitchUpAndLift(owner->movement.p, 0.0f, 0.0f, 0.0f);
+            owner->movement.p->PitchUpAndLift(0.0f, 0.0f, 0.0f);
             owner->itemHitCooldown = 0x2d;
         }
     } else {
@@ -361,7 +361,7 @@ inline void ItemEffect_Dispatch(ItemEffectLane *lane_, clCarObject *owner, unsig
                 EffectSpeed_ApplySpeedScale(mediaReq, d2->speedParam38, d2->speedParam3c);
                 break;
             case 2:
-                InterpolationStep(mediaReq, d2->speedParam38, d2->speedParam3c);
+                EffectSpeed_ApplyGripScale(mediaReq, d2->speedParam38, d2->speedParam3c);
                 break;
             }
         }
@@ -372,15 +372,15 @@ inline void ItemEffect_Dispatch(ItemEffectLane *lane_, clCarObject *owner, unsig
                 float f44 = d4->camParam44;
                 switch (camk) {
                 case 3:
-                    ShadowBillboard_TriggerSpinFlash(owner->camera.p);
-                    TornadoEffect_SetColorY(owner->tornado.p, 0.5f);
+                    PlayCamera_TriggerSpinFlash(owner->camera.p);
+                    TornadoEffect_SetSquashY(owner->tornado.p, 0.5f);
                     break;
                 case 1: {
                     clScreenEffect *cam;
                     if ((cam = g_screenEffect) == 0) {
                         cam = 0;
                     }
-                    CameraEffect_Apply(cam, f44, 1);
+                    TransitionEffect_Start(cam, f44, 1);
                     break;
                 }
                 case 2: {
@@ -388,7 +388,7 @@ inline void ItemEffect_Dispatch(ItemEffectLane *lane_, clCarObject *owner, unsig
                     if ((cam = g_screenEffect) == 0) {
                         cam = 0;
                     }
-                    CameraEffect_Apply(cam, f44, 3);
+                    TransitionEffect_Start(cam, f44, 3);
                     break;
                 }
                 }
@@ -441,10 +441,11 @@ inline void ItemEffectTable::TickLanes() { /* 0x8005094C size:0x3A4  TickLanes__
     unsigned int expired;
     unsigned int i;
 
-    if (this->run14 > 0) {
-        this->run14 = this->run14 - 1;
+    if (this->hitGuardFrames > 0) {
+        this->hitGuardFrames = this->hitGuardFrames - 1;
     }
     this->TickStatus();
+    /* fakematch (byte offset): the lanes are walked through a view based at the table, 0x28 bytes before lanes[0], stepped by 0x18. natural: &this->lanes[i] / &this->lanes[n], or a cursor started at lanes and incremented. 12-27, lane 1: both change the code. this->lanes[i] / this->lanes[n] written out at every use (no row pointer) differs only in registers: the walker lands in r31 where the target has r27; the same with int i or i and expired declared first. */
     cursor = (ItemLaneRunCursor *)this;
     expired = 0;
     for (i = 0; i < 2; i++) {
@@ -466,12 +467,12 @@ inline void ItemEffectTable::TickLanes() { /* 0x8005094C size:0x3A4  TickLanes__
             est = this->steering;
             own = this->owner;
             if (id >= 0) {
-                TornadoEffect_ApplyItemVisual_Primary(own->tornado.get(), id);
+                TornadoEffect_ClearItemVisual(own->tornado.get(), id);
                 KartItemAudio_StopSEByItemId(own->audio.get(), id);
                 ItemEffectBus_ApplyItemEventClear(own->driver->itemBus, id);
                 EffectState_ReleaseAndClear(est);
-                MediaBoard_SendAndCheck(mreq);
-                ShadowBillboard_SetHeightOffset(own->camera.get(), 0.0f);
+                EffectSpeed_Stop(mreq);
+                PlayCamera_SetHeightOffset(own->camera.get(), 0.0f);
                 cursor->itemId = -1;
                 cursor->timer = -1;
                 cursor->desc = 0;
@@ -536,7 +537,7 @@ inline void ItemEffectTable::TickLanes() { /* 0x8005094C size:0x3A4  TickLanes__
                                     EffectSpeed_ApplySpeedScale(mreq2, d2->speedParam38, d2->speedParam3c);
                                     break;
                                 case 2:
-                                    InterpolationStep(mreq2, d2->speedParam38, d2->speedParam3c);
+                                    EffectSpeed_ApplyGripScale(mreq2, d2->speedParam38, d2->speedParam3c);
                                     break;
                                 }
                             }
@@ -547,15 +548,15 @@ inline void ItemEffectTable::TickLanes() { /* 0x8005094C size:0x3A4  TickLanes__
                                     float f44 = d4->camParam44;
                                     switch (camk) {
                                     case 3:
-                                        ShadowBillboard_TriggerSpinFlash(own2->camera.get());
-                                        TornadoEffect_SetColorY(own2->tornado.get(), 0.5f);
+                                        PlayCamera_TriggerSpinFlash(own2->camera.get());
+                                        TornadoEffect_SetSquashY(own2->tornado.get(), 0.5f);
                                         break;
                                     case 1: {
                                         clScreenEffect *cam;
                                         if ((cam = g_screenEffect) == 0) {
                                             cam = 0;
                                         }
-                                        CameraEffect_Apply(cam, f44, 1);
+                                        TransitionEffect_Start(cam, f44, 1);
                                         break;
                                     }
                                     case 2: {
@@ -563,7 +564,7 @@ inline void ItemEffectTable::TickLanes() { /* 0x8005094C size:0x3A4  TickLanes__
                                         if ((cam = g_screenEffect) == 0) {
                                             cam = 0;
                                         }
-                                        CameraEffect_Apply(cam, f44, 3);
+                                        TransitionEffect_Start(cam, f44, 3);
                                         break;
                                     }
                                     }
@@ -578,7 +579,7 @@ inline void ItemEffectTable::TickLanes() { /* 0x8005094C size:0x3A4  TickLanes__
                                 }
                             }
                         }
-                        TornadoEffect_ApplyItemVisual_Secondary(own2->tornado.get(), other->itemId, 1);
+                        TornadoEffect_SetSecondaryItemVisual(own2->tornado.get(), other->itemId, 1);
                     }
                 }
             }
@@ -586,7 +587,7 @@ inline void ItemEffectTable::TickLanes() { /* 0x8005094C size:0x3A4  TickLanes__
         cursor = (ItemLaneRunCursor *)((char *)cursor + 0x18);
     }
     if (expired == 2) {
-        this->run18 = -1;
+        this->effectItemId = -1;
     }
 }
 
@@ -600,7 +601,7 @@ static inline unsigned char KartItem_PlayLandingBoostSE(clCarObject *owner) {
     if (stats) {
         TitleStats_IncTotalRaces(stats, owner->kartSlot);
     }
-    SoundObj_PlaySE_Direct(owner->audio.get(), 0x56);
+    KartAudioChannel_PlaySE(owner->audio.get(), 0x56);
     return 1;
 }
 
@@ -617,15 +618,15 @@ inline void ItemEffectTable::TickStatus() { /* 0x80050CF0 size:0x410  TickStatus
         unsigned long long fl = bus->mask;
         if (Flags_Test(fl, 0x200000ULL) == 1 && Flags_Test(fl, 0x4000000000000000ULL) == 1) {
             if (this->Apply(0x118, 0, -1) == 0) {
-                TornadoEffect_ApplyItemVisual_Secondary(fx, 0x118, 1);
+                TornadoEffect_SetSecondaryItemVisual(fx, 0x118, 1);
             }
         }
     }
     if (ItemBus_TestFlags(bus, 0x8ULL) == 1) {
         hit = 1;
-        this->run1c++;
-        if (this->run1c > 20) {
-            this->run1c = 0;
+        this->wheelWobbleFrames++;
+        if (this->wheelWobbleFrames > 20) {
+            this->wheelWobbleFrames = 0;
             if (HSD_Randf() < 0.5f) {
                 hit = 0;
             }
@@ -639,22 +640,22 @@ inline void ItemEffectTable::TickStatus() { /* 0x80050CF0 size:0x410  TickStatus
         }
     }
     if (ItemBus_TestFlags(bus, 0x100000000000ULL) == 1) {
-        this->runBlend20 += 0.008333334f;
-        if (this->runBlend20 > 1.0f) {
-            this->runBlend20 -= 1.0f;
+        this->squashPhase += 0.008333334f;
+        if (this->squashPhase > 1.0f) {
+            this->squashPhase -= 1.0f;
         }
-        s = sin(3.1415927f * this->runBlend20);
+        s = sin(3.1415927f * this->squashPhase);
         c = 1.0f - s;
-        ShadowBillboard_SetHeightOffset(this->owner->camera.get(), 4.0f - 4.0f * c);
+        PlayCamera_SetHeightOffset(this->owner->camera.get(), 4.0f - 4.0f * c);
         c = 1.1f * c + 0.1f;
         s = 1.1f * s + 0.1f;
-        TornadoEffect_SetColorRGBLerp(fx, 1, s, c, 1.0f);
+        TornadoEffect_SetScale(fx, 1, s, c, 1.0f);
     }
     if (ItemBus_TestFlags(bus, 0x2000000000000ULL) == 1) {
-        this->runBlend24 += 0.016666668f;
-        if (this->runBlend24 > 0.5f) {
+        this->landingSeTimer += 0.016666668f;
+        if (this->landingSeTimer > 0.5f) {
             if (KartItem_PlayLandingBoostSE(this->owner) == 1) {
-                this->runBlend24 = 0.0f;
+                this->landingSeTimer = 0.0f;
             }
         }
     }
@@ -666,7 +667,7 @@ inline void ItemEffectTable::TickStatus() { /* 0x80050CF0 size:0x410  TickStatus
     }
     if (ItemBus_TestFlags(bus, 0x1000000000000000ULL) == 1) {
         if (this->laneKindC == 1) {
-            CameraEffect_Apply(SINGLETON_INSTANCE(g_screenEffect), 1.0f, 1);
+            TransitionEffect_Start(SINGLETON_INSTANCE(g_screenEffect), 1.0f, 1);
         }
     }
 }
@@ -676,8 +677,8 @@ int ItemEffectDesc_OnApply_MushroomBoost(const ItemEffectDesc *desc, clCarObject
         return desc->itemId;
     }
     if (owner->stateBlock->guard.get()->IsActive() != 1) {
-        SoundObj_PlaySE(owner->audio.get(), 5);
-        SoundObj_PlaySE_Direct(owner->audio.get(), 0x55);
+        KartAudioChannel_PlayVoice(owner->audio.get(), 5);
+        KartAudioChannel_PlaySE(owner->audio.get(), 0x55);
         owner->fade.get()->Apply(5, 3.0f);
         owner->boosting = 1;
         owner->engineVolume = 0.858f;
@@ -690,7 +691,7 @@ int ItemEffectDesc_OnApply_FreezeKartOrSlowdown(const ItemEffectDesc *desc, clCa
         return desc->itemId;
     }
     if ((unsigned char)ItemObject_GetWorkByte((struct ItemObject *)itemObj, 0) == 0) {
-        TornadoEffect_SetColorY(owner->tornado.get(), 0.01f);
+        TornadoEffect_SetSquashY(owner->tornado.get(), 0.01f);
         EffectSpeed_ApplySpeedScale((struct SpeedInitOwner *)mediaReq, 0.1f, 0.6f);
     } else {
         KartMovement *mov;
@@ -710,7 +711,8 @@ int ItemEffectDesc_OnApply_FreezeKartOrSlowdown(const ItemEffectDesc *desc, clCa
     return desc->itemId;
 }
 
-int ItemEffectDesc_OnApply_BoostLandingSE(const ItemEffectDesc *desc, clCarObject *owner, void *effectState, void *mediaReq, void *itemObj, unsigned char kind, unsigned char isPrimary) { /* 0x80051100 size:0x84 */
+/* The klaxon (ITEM_KLAXON) makes the kart jump. */
+int ItemEffectDesc_OnApply_KlaxonJump(const ItemEffectDesc *desc, clCarObject *owner, void *effectState, void *mediaReq, void *itemObj, unsigned char kind, unsigned char isPrimary) { /* 0x80051100 size:0x84 */
     if (isPrimary == 1) {
         if (owner->movement.get()->TryJump(1.0f) != 0) {
             clRankLog *stats;
@@ -721,7 +723,7 @@ int ItemEffectDesc_OnApply_BoostLandingSE(const ItemEffectDesc *desc, clCarObjec
             if (stats != 0) {
                 TitleStats_IncTotalRaces(stats, owner->kartSlot);
             }
-            SoundObj_PlaySE_Direct(owner->audio.get(), 0x56);
+            KartAudioChannel_PlaySE(owner->audio.get(), 0x56);
         }
     }
     return desc->itemId;

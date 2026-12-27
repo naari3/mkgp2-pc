@@ -11,10 +11,11 @@
  * emits the class names, RTTI, base list and vtable.
  */
 #include "game/miyazakishare/DListUtil.h"
+#include "game/types/clCamera.h"
 #include "game/Scene3D.h"
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clNormal3D.h"
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 
 /* The part of HSD_JObj this unit touches. */
 #include "game/types/HSD_JObj.h"
@@ -27,7 +28,7 @@ extern "C" {
 #include "game/Cull_SphereInFrustum.h"
 #include "game/KartItem.h"
 #include "game/clGame.h"
-float Vec3_Dot(const Vec3f *, const Vec3f *);
+#include "game/types/mtx_fns.h"
 #include "game/Debug.h"
 #include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
@@ -39,7 +40,7 @@ float Vec3_Dot(const Vec3f *, const Vec3f *);
 static inline void JObjSetMtxDirty(HSD_JObj *j) {
     if (j && !HSD_JObjMtxIsDirty(j)) HSD_JObjSetMtxDirtySub(j);
 }
-static inline void JObjSetTranslate(HSD_JObj *j, const Vec3f *p) {
+static inline void JObjSetTranslate(HSD_JObj *j, const Vec *p) {
     if (!j) __assert("jobj.h", 0x3a9, "jobj");
     if (!p) __assert("jobj.h", 0x3aa, "translate");
     j->translate.x = p->x; j->translate.y = p->y; j->translate.z = p->z;
@@ -48,9 +49,9 @@ static inline void JObjSetTranslate(HSD_JObj *j, const Vec3f *p) {
 /* One ostrich: its run from start to end. */
 struct OstrichDesc {
     const char *joint;
-    Vec3f start;
+    Vec start;
     float rot;
-    Vec3f end;
+    Vec end;
     float unused;
 };
 
@@ -59,7 +60,7 @@ struct Ostrich {
     HSD_JObj *joint;
     int state; /* enum State: waits for a kart in its zone, runs, gone until out of view */
     float unused, frame;
-    Vec3f pos;
+    Vec pos;
     float rot;
 };
 
@@ -82,12 +83,12 @@ static const OstrichDesc sDescs[2] = {
 clDKOstrich::clDKOstrich() {
     DebugPrintf(" CreateMapEffect : clDKOstrich\n");
     model = new clNormal3D(sModel, 0);
-    clNormal3D_SetAnimLoop(model, 0.0f, 0, 1.0f, 0.0f, 0.0f);
+    model->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     zone = new ZoneVolume((const ZoneSrc *)sZone, 1);
     birds = (Ostrich *)AllocArray(0x40);
     const OstrichDesc *desc = sDescs;
     for (int i = 0; i < 2; ++i) {
-        birds[i].joint = ResolveJointByName(model, desc[i].joint);
+        birds[i].joint = model->ResolveJointByName(desc[i].joint);
         birds[i].pos = desc[i].start;
         birds[i].rot = desc[i].rot;
         birds[i].state = Ostrich::STATE_WAIT;
@@ -111,10 +112,10 @@ void clDKOstrich::Update() {
     for (i=0; i<8; ++i) {
         KartDriver *kart = RaceSlot_GetDriverPtr(i);
         if (kart) {
-            Vec3f p;
-            p.x = KartDriver_GetKartRootMtx(kart)[3];
-            p.y = KartDriver_GetKartRootMtx(kart)[7];
-            p.z = KartDriver_GetKartRootMtx(kart)[11];
+            Vec p;
+            p.x = kart->GetKartRootMtx()[3];
+            p.y = kart->GetKartRootMtx()[7];
+            p.z = kart->GetKartRootMtx()[11];
             if (zone->Contains(&p)) hit = 1;
         }
     }
@@ -139,13 +140,13 @@ void clDKOstrich::Update() {
             if (!hit) {
                 clCamera *cam = GetCourseScene3D();
                 if (cam) {
-                    Vec3f p, dir;
-                    CObj_GetEyePosition(cam, &p);
-                    Vec3_Subtract(&d->start, &p, &p);
-                    dir.x = CObj_GetViewMatrix_Cached(cam)[0][2];
-                    dir.y = CObj_GetViewMatrix_Cached(cam)[1][2];
-                    dir.z = CObj_GetViewMatrix_Cached(cam)[2][2];
-                    if (Vec3_Dot(&p, &dir) < 0.0f) {
+                    Vec p, dir;
+                    cam->GetEyePosition(&p);
+                    PSVECSubtract(&d->start, &p, &p);
+                    dir.x = cam->GetViewMatrix_Cached()[0][2];
+                    dir.y = cam->GetViewMatrix_Cached()[1][2];
+                    dir.z = cam->GetViewMatrix_Cached()[2][2];
+                    if (PSVECDotProduct(&p, &dir) < 0.0f) {
                         birds[i].pos = d->start;
                         birds[i].rot = d->rot;
                         birds[i].state = Ostrich::STATE_WAIT;
@@ -160,7 +161,7 @@ void clDKOstrich::Update() {
 }
 
 void clDKOstrich::Draw() {
-    Vec3f view;
+    Vec view;
     for (int i=0; i<2; ++i) {
         if (birds[i].state != Ostrich::STATE_GONE && Cull_SphereVisibleEx(&birds[i].pos, &view, 30.0f)) {
             HSD_JObjReqAnimAll(birds[i].joint, birds[i].frame);
