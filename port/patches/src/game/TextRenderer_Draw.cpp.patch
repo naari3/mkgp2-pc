@@ -1,6 +1,6 @@
 --- a/src/game/TextRenderer_Draw.cpp
 +++ b/src/game/TextRenderer_Draw.cpp
-@@ -1075,11 +1075,61 @@ void TextManager::SetMode(int mode) {
+@@ -1076,11 +1076,61 @@ void TextManager::SetMode(int mode) {
      this->mode = mode;
  }
  
@@ -59,12 +59,12 @@
      int glyph = 0;
      int i;
      for (i = 0; i < 654; ++i) {
--        if (*(const unsigned short *)cursor == g_glyphTable[i].code) {
-+        if (PORT_WORD(cursor, bytes) == g_glyphTable[i].code) {
-             glyph = g_glyphTable[i].card;
+-        if (*(const unsigned short *)cursor == sGlyphTable[i].code) {
++        if (PORT_WORD(cursor, bytes) == sGlyphTable[i].code) {
+             glyph = sGlyphTable[i].card;
              break;
          }
-@@ -1102,9 +1152,10 @@ static inline unsigned short LookupNarrow(const char *cursor) {
+@@ -1103,9 +1153,10 @@ static inline unsigned short LookupNarrow(const char *cursor) {
  static inline void DecodeText(TextManager *self, char *cursor) {
      unsigned short *out = self->glyphs;
      int count = 0;

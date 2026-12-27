@@ -8,7 +8,7 @@
  }
  
  void SpriteHandle::Draw() {
-@@ -445,6 +446,8 @@ extern "C" void SpriteHandle_DrawDefault(SpriteHandle *h) {
+@@ -458,6 +459,8 @@ extern "C" void SpriteHandle_DrawDefault(SpriteHandle *h) {
      int coord;
      int map;
  

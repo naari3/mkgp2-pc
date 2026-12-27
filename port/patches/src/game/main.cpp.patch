@@ -1,0 +1,15 @@
+--- a/src/game/main.cpp
++++ b/src/game/main.cpp
+@@ -98,6 +98,12 @@ main(void)
+     if (serviceMode[0] == 1) {
+         mode = 12;
+     }
++#ifndef __MWERKS__
++    {
++        extern "C" int mkgp2pc_debug_start_scene(int mode); /* port: MKGP2PC_START_SCENE */
++        mode = mkgp2pc_debug_start_scene(mode);
++    }
++#endif
+     dispatcher = FlowDispatcher_Create(g_sceneDefs, mode);
+     MainGameLoop(dispatcher);
+     delete dispatcher;

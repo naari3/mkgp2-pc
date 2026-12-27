@@ -1,6 +1,6 @@
---- a/src/game/clGame.c
-+++ b/src/game/clGame.c
-@@ -6198,6 +6198,15 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
+--- a/src/game/clGame.cpp
++++ b/src/game/clGame.cpp
+@@ -6195,6 +6195,15 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
      if (kart == 3) {
          k = 2;
      }

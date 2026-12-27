@@ -1,6 +1,6 @@
 --- a/src/game/PathManager.cpp
 +++ b/src/game/PathManager.cpp
-@@ -564,6 +564,9 @@ extern "C++" void PathManager::ResetCursorForKart(int kart)
+@@ -557,6 +557,9 @@ extern "C++" void PathManager::ResetCursorForKart(int kart)
   * The free-slot search is a plain loop; mwcc fully unrolls it. */
  
  #include "game/KartItem.h"
@@ -10,10 +10,10 @@
  
  int PathManager::RegisterCarObject(float *px, float *py, float *pz, void *obj, void *kart, int slot)
  {
-@@ -587,6 +590,25 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, void *obj, v
+@@ -580,6 +583,25 @@ int PathManager::RegisterCarObject(float *px, float *py, float *pz, void *obj, v
      e = &this->entries[slot];
      this->bonusLap = 0;
-     e->node = Waypoint_FindBestAhead(this, 0, 0, 3, *px, *py, *pz, &e->distance);
+     e->node = cursor.FindBestAhead(0, 0, 3, *px, *py, *pz, &e->distance);
 +#ifndef __MWERKS__
 +    /* PC port: the search above covers the first pieces of the path only.
 +     * The normal game starts six karts; the developers' set-up page starts

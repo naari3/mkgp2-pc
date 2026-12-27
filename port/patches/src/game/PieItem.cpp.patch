@@ -1,0 +1,13 @@
+--- a/src/game/PieItem.cpp
++++ b/src/game/PieItem.cpp
+@@ -167,7 +167,9 @@ void PieItem_ReturnToHandTick(ItemObject *item, ItemWorkCommon *context)
+ {
+     PieReturnMatrix world;
+     PieReturnMatrix inverse;
+-    PieReturnTable radius;
++    /* PC port: 11 entries, index 0..12 (KartCharacterParam_GetIdentityIndex); the arcade program reads stale stack words for the last two characters. Here they are zero. */
++    struct { PieReturnTable table; float past_end[2]; } radius_ = {};
++    PieReturnTable &radius = radius_.table;
+     Vec hand;
+     float yaw;
+     Mtx_TransposeToMtx44(world.m, KartDriver_GetJointByIdx(context->target, 15));

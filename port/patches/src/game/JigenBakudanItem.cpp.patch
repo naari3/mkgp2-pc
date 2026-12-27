@@ -1,6 +1,6 @@
---- a/src/game/GabyouItemHeld.cpp
-+++ b/src/game/GabyouItemHeld.cpp
-@@ -405,7 +405,12 @@ void GabyouItem_Tick_HeldAndHoming_2Eto31(ItemObject *item, ItemWorkCommon *cont
+--- a/src/game/JigenBakudanItem.cpp
++++ b/src/game/JigenBakudanItem.cpp
+@@ -405,7 +405,12 @@ void JigenBakudanItem_Tick_HeldAndHoming(ItemObject *item, ItemWorkCommon *conte
      }
      case 3: {
          /* Copied whole (132 bytes) before the subphase dispatch. */

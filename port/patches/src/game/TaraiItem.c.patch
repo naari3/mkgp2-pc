@@ -1,8 +1,8 @@
---- a/src/game/MukadeItem.c
-+++ b/src/game/MukadeItem.c
-@@ -54,7 +54,10 @@ static void MukadeItem_OrbitBack(ItemObject *item, ItemWorkCommon *state)
+--- a/src/game/TaraiItem.c
++++ b/src/game/TaraiItem.c
+@@ -55,7 +55,10 @@ static void TaraiItem_OrbitBack(ItemObject *item, ItemWorkCommon *state)
  
- void MukadeItem_Tick_HeldAndHoming_3839(ItemObject *item, ItemWorkCommon *state)
+ void TaraiItem_Tick_HeldAndHoming(ItemObject *item, ItemWorkCommon *state)
  {
 -    struct Heights { float values[11]; } heights;
 +    /* PC port: the table has 11 heights and the index runs to 12; for the
@@ -12,11 +12,11 @@
      Vec root, joint;
      Mtx44_GetTranslation_RowMajor(&root, KartDriver_GetKartRootMtx(state->target));
      if (FinalLapCoinJump_CheckActiveForObject(state->target)) item->sprite.animated = 0;
-@@ -89,7 +92,7 @@ void MukadeItem_Tick_HeldAndHoming_3839(ItemObject *item, ItemWorkCommon *state)
+@@ -90,7 +93,7 @@ void TaraiItem_Tick_HeldAndHoming(ItemObject *item, ItemWorkCommon *state)
              state->u18.lift += state->u1C.gravity;
              if (state->u18.lift <= 0.0f) state->u18.lift = 0.0f;
          }
--        heights = *(const struct Heights *)g_mukadeHeadHeights;
+-        heights = *(const struct Heights *)g_taraiHeadHeights;
 +        __builtin_memcpy(heights.values, g_taraiHeadHeights, sizeof heights.values);
          Mtx44_GetTranslation_RowMajor(&joint, KartDriver_GetJointByIdx(state->target, 15));
          joint.y += state->u18.lift + heights.values[KartCharacterParam_GetIdentityIndex(state->target)];

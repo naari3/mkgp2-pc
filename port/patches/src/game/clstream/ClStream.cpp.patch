@@ -5,7 +5,7 @@
  extern "C" {
  #include "game/OSAlloc_Game.h"
  
-@@ -95,6 +96,7 @@ void ClStream_UpdateAll(void) {
+@@ -96,6 +97,7 @@ void ClStream_UpdateAll(void) {
              switch (s->state) {
              case CLSTREAM_OPEN:
                  if ((unsigned int)DVDReadPrio(&s->file, g_clStreamReadBuffer, 0x60, 0, 2) != 0x60) break;
