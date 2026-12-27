@@ -1173,10 +1173,17 @@ def cxx_renames(built):
             if lines or to_global:
                 f = obj + ".cxxsyms"
                 open(f, "w").writelines(lines)
-                # (matched against the names before the rename; llvm-objcopy
-                # cannot make a COFF symbol global, binutils can)
-                subprocess.run([tc.tool("objcopy") if WIN and to_global else "llvm-objcopy", "--redefine-syms=" + f]
-                               + ["--globalize-symbol=" + g for g in to_global] + [obj], check=True)
+                # (matched against the names before the rename. llvm-objcopy
+                # cannot make a COFF symbol global, binutils can, but binutils
+                # given both in one call renames first and then finds nothing
+                # to make global: `sGlyphTable` of TextRenderer_Draw.cpp stayed
+                # local under its new name and the Windows link had no
+                # `g_glyphTable`, 2026-12-27. So two calls there.)
+                if WIN and to_global:
+                    subprocess.run([tc.tool("objcopy")] + ["--globalize-symbol=" + g for g in to_global] + [obj], check=True)
+                    subprocess.run(["llvm-objcopy", "--redefine-syms=" + f, obj], check=True)
+                else:
+                    subprocess.run(["llvm-objcopy", "--redefine-syms=" + f] + ["--globalize-symbol=" + g for g in to_global] + [obj], check=True)
             if st:
                 st["made"] = {"nm": out, "dem": dem_text, "lines": lh, "copy": True}
         syms = sorted({l.split()[0] for l in out.splitlines() if l.startswith("_Z")})
