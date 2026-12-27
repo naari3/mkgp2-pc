@@ -8,18 +8,16 @@
  * clCSPartsInerface is keyed in clCSPartsPedal.cpp.
  */
 #include "game/sprite/Sprite.h"
-#include "game/SpriteAnimParamBlock.h"
 #include "game/CSParts.h"
 #include "game/clGame.h"
 
 #define SPRITE_HANDLE_OUTLINE
 #include "game/SpriteAnimHandle_private.h"
-
 #include "game/PCBCheck.h"
 
 /* Value of sprite key 0x157A per icon state. */
 extern "C" const int g_contPlayerIconKeyByState[4] = {
-    5499, 5498, 5497, 5498
+    0x157B, 0x157A, 0x1579, 0x157A
 };
 
 struct TeamIcon {
@@ -86,70 +84,69 @@ static inline int QuerySlotTeam(int i) {
     int t = 0;
     int syncRole = PcbSyncTable_Ptr()[i + 4];
     if (syncRole == role) {
-        if (PcbSlot_GetSceneByIndex(i) == 0x2D || PcbSlot_GetSceneByIndex(i) == 0x2E ||
-            PcbSlot_GetSceneByIndex(i) == 0x2F) {
+        if (PcbSlot_GetSceneByIndex(i) == SYNC_RACE_EXIT || PcbSlot_GetSceneByIndex(i) == 0x2E ||
+            PcbSlot_GetSceneByIndex(i) == SYNC_COIN_MILAGE) {
             t = 1;
         }
-        if (PcbSlot_GetSceneByIndex(i) == 0x31) {
+        if (PcbSlot_GetSceneByIndex(i) == FLOW_ENTRY_BT) {
             t = 1;
         }
-        if (PcbSlot_GetSceneByIndex(i) == 0x32) {
+        if (PcbSlot_GetSceneByIndex(i) == SYNC_NEXT_RACE) {
             t = 2;
         }
     }
-    if (PcbSlot_GetSceneByIndex(i) == 0x30) {
+    if (PcbSlot_GetSceneByIndex(i) == FLOW_FIGURE_BT) {
         t = 3;
     }
     return t;
 }
 
+static inline void SetTeam(TeamIcon *ic, int t) {
+    if (ic->state == t) {
+        return;
+    }
+    if (t == 0) {
+        ic->locked = 0;
+    }
+    if (ic->locked == 1) {
+        return;
+    }
+    if (ic->state == 3 && t == 1) {
+        ic->state = 2;
+        ic->locked = 1;
+    } else {
+        ic->state = t;
+    }
+    if (ic->state == 0) {
+        ic->anim->SetKey(0x1567, 0x156B);
+        if (ic->isMe == 0) {
+            ic->anim->SetKey(0x156D, ic->slot + 0x1575);
+        }
+    } else {
+        ic->anim->SetKey(0x1567, ic->slot + 0x1567);
+        if (ic->isMe == 0) {
+            ic->anim->SetKey(0x156D, ic->slot + 0x156D);
+        } else {
+            ic->anim->SetKey(0x156D, ic->slot + 0x1571);
+        }
+    }
+    if (ic->state != 1 && ic->state != 3) {
+        ic->anim->SetKey(0x156C, RES_BLANK);
+    } else {
+        ic->anim->SetKey(0x156C, 0x156C);
+    }
+    ic->anim->SetKey(0x157A, g_contPlayerIconKeyByState[ic->state]);
+}
+
 void clCSPartsContPlayerBT::Update() {
-    TeamIcon *ic;
-    clCSPartsContPlayerBT *cursor;
     switch (state) {
     case STATE_INIT:
         state = STATE_TRACK;
         break;
     case STATE_TRACK: {
-        int i = 0;
-        for (cursor = this; i < 4; i++, cursor = (clCSPartsContPlayerBT *)((char *)cursor + sizeof(int))) {
-            cursor->team[0] = QuerySlotTeam(i);
-            ic = cursor->icons[0];
-            int t = cursor->team[0];
-            if (ic->state == t) {
-                continue;
-            }
-            if (t == 0) {
-                ic->locked = 0;
-            }
-            if (ic->locked == 1) {
-                continue;
-            }
-            if (ic->state == 3 && t == 1) {
-                ic->state = 2;
-                ic->locked = 1;
-            } else {
-                ic->state = t;
-            }
-            if (ic->state == 0) {
-                ic->anim->SetKey(0x1567, 0x156B);
-                if (ic->isMe == 0) {
-                    ic->anim->SetKey(0x156D, ic->slot + 0x1575);
-                }
-            } else {
-                ic->anim->SetKey(0x1567, ic->slot + 0x1567);
-                if (ic->isMe == 0) {
-                    ic->anim->SetKey(0x156D, ic->slot + 0x156D);
-                } else {
-                    ic->anim->SetKey(0x156D, ic->slot + 0x1571);
-                }
-            }
-            if (ic->state != 1 && ic->state != 3) {
-                ic->anim->SetKey(0x156C, 0x1ECD);
-            } else {
-                ic->anim->SetKey(0x156C, 0x156C);
-            }
-            ic->anim->SetKey(0x157A, g_contPlayerIconKeyByState[ic->state]);
+        for (int i = 0; i < 4; i++) {
+            team[i] = QuerySlotTeam(i);
+            SetTeam(icons[i], team[i]);
         }
         break;
     }
@@ -185,7 +182,7 @@ clCSPartsContPlayerBT::~clCSPartsContPlayerBT() {
 
 clCSPartsContPlayerBT::clCSPartsContPlayerBT() {
     state = STATE_INIT;
-    x1C = 0.0f;
+    unused1C = 0.0f;
     frame = 0;
     timer = 0;
     closing = 0;

@@ -2,15 +2,15 @@
 #define GAME_TYPES_SHOT_H
 
 #include "game/types/Trail.h"
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 typedef struct Shot {
     char pad0[0x14];
     int active;
     char pad18[4];
     int timer;
-    Vec3 pos;
-    Vec3 vel;
+    Vec pos;
+    Vec vel;
     float rot;
     float alpha;
     Trail trail[18];

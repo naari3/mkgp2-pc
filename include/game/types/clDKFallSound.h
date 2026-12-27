@@ -3,12 +3,12 @@
 
 #include "game/types/clMapEffectParts.h"
 
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 struct HSD_JObj;
 
 /* The DK course's waterfall sound sources (clDKFallSound.cpp). */
 struct clDKFallSound : clMapEffectParts {
-    Vec3f *positions;
+    Vec *positions;
     int count;
     unsigned char playing;
     virtual ~clDKFallSound();

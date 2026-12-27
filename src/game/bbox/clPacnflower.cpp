@@ -27,9 +27,6 @@ extern "C" const Vec sPacnPos[5] = {
 extern "C" const float sPacnRot[5] = {0.6200003f, 0.069999926f, -0.6099996f, 2.8231854f, -2.219989f};
 
 
-extern "C" {
-}
-
 clPacnflower::clPacnflower() {
     const char *resource;
     DebugPrintf(" CreateMapEffect : clPacnflower\n");
@@ -44,16 +41,16 @@ clPacnflower::clPacnflower() {
     switch (g_cupId) {
     case CUP_MR:
         resource = g_pacnflowerModelName;
-        pos = (Vec *)sPacnflowerPos;
-        rot = (float *)sPacnflowerRot;
+        pos = sPacnflowerPos;
+        rot = sPacnflowerRot;
         count = 2;
         radius = 90.0f;
         yoff = 45.0f;
         break;
     case CUP_DK:
         resource = g_pacnModelName;
-        pos = (Vec *)sPacnPos;
-        rot = (float *)sPacnRot;
+        pos = sPacnPos;
+        rot = sPacnRot;
         count = 5;
         radius = 90.0f;
         yoff = 45.0f;
@@ -63,7 +60,7 @@ clPacnflower::clPacnflower() {
     }
     if (!resource || !pos || !rot || count == 0) return;
     model = new clNormal3D(resource,0);
-    clNormal3D_SetAnimLoop(model,0.0f,0,1.0f,0.0f,0.0f);
+    model->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     frames = (ObjViewFrame *)AllocArray(count * sizeof(ObjViewFrame));
     for (int i=0; i<count; i++) {
         frames[i].active = 0;
@@ -87,13 +84,12 @@ extern "C" {
  * and the vector helpers no shared header declares */
 extern unsigned char SoundMgr_IsActive(unsigned int id);
 extern unsigned char SoundMgr_PlaySE(int);
-extern void SoundMgr_SetPosNearest(int, Vec *, int);
+extern void SoundMgr_SetPosNearest(int, const Vec *, int);
 #include "game/KartItem.h"
 /* as above */
-extern void Vec3_Subtract(Vec *, Vec *, Vec *);
-extern float PSVECSquareMag(Vec *);
+#include "game/types/mtx_fns.h"
 extern unsigned char SoundMgr_IsReady(int);
-extern unsigned char SoundMgr_Calc3DParams(int, Vec *, unsigned char *, unsigned char *, unsigned char *);
+extern unsigned char SoundMgr_Calc3DParams(int, const Vec *, unsigned char *, unsigned char *, unsigned char *);
 extern void SoundMgr_SetVolume(int, unsigned char);
 extern int SoundMgr_SetPan(unsigned int id, unsigned char pan);
 extern int SoundMgr_SetSurround(unsigned int id, unsigned char surround);
@@ -125,10 +121,10 @@ void clPacnflower::Update() {
             kart = RaceSlot_GetDriverPtr(j);
             if (kart) {
                 Vec p;
-                p.x = KartDriver_GetKartRootMtx(kart)[3];
-                p.y = KartDriver_GetKartRootMtx(kart)[7];
-                p.z = KartDriver_GetKartRootMtx(kart)[11];
-                Vec3_Subtract(&p, &pos[i], &p);
+                p.x = kart->GetKartRootMtx()[3];
+                p.y = kart->GetKartRootMtx()[7];
+                p.z = kart->GetKartRootMtx()[11];
+                PSVECSubtract(&p, &pos[i], &p);
                 if (PSVECSquareMag(&p) < 90000.0f) {
                     if (f->active == 0) {
                         f->active = 1;
@@ -169,17 +165,17 @@ void clPacnflower::Draw() {
         return;
     }
     for (i = 0; i < count; i++) {
-        Vec *src = &pos[i];
+        const Vec *src = &pos[i];
         p.x = src->x;
         p.y = src->y;
         p.z = src->z;
         p.y = p.y + yoff;
         if (Cull_SphereVisible(&p, radius)) {
             model->SetAnimFrame(frames[i].time);
-            clNormal3D_Exec(model);
-            Object_SetJObjPositionVec(model, &pos[i]);
-            Object_SetJObjRotationY(model, rot[i]);
-            Object_RenderJObjTree(model, 7);
+            model->Exec();
+            model->SetJObjPositionVec(&pos[i]);
+            model->SetJObjRotationY(rot[i]);
+            model->RenderJObjTree(7);
         }
     }
 }

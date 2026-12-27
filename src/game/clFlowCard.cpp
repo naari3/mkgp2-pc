@@ -17,7 +17,7 @@
 #include <vector>
 #include <memory>
 /*
- * 0x801BAA88..0x801C1F88: clFlowCard, the card flow that runs after
+ * 0x801BA9A0..0x801C1F88: clFlowCard, the card flow that runs after
  * credits go in: it reads (or cleans) the player's magnetic card, offers
  * the "insert card / play without card" choice, prints a new card and
  * shows card reader errors.  Each step is its own small scene object
@@ -73,8 +73,7 @@ extern "C" {
 #include "game/Debug.h"
 #include "game/SpriteHandle.h"
 #include "game/TextRenderer_Draw.h"
-#include "game/GetTextureByIdAndLang.h"
-#include "game/FlowPanel.h"
+#include "game/GetLangText.h"
 
 #include "game/ContinueScene.h"
 #include "game/TimerDisp.h"
@@ -114,14 +113,14 @@ typedef nsMenuUtil::clStringNode TextNode;
         rc.SetSize(640.0f, 480.0f);                         \
         rc.Show(320.0f, 240.0f, 1.0f);              \
         rc.SetColor(0xFF);                                              \
-        SpriteHandle_DrawOnce(&rc, 6);                                            \
+        rc.DrawOnce(6);                                            \
         TextManager t;                                                  \
         t.SetAlign(1);                                             \
         t.font = 1;                                                     \
         t.advance = -2.0f;                                       \
         t.color = 0xFFFFFFFF;                                           \
         t.SetPos(320.0f, 240.0f);                    \
-        t.SetTexture(GetTextureByIdAndLang(0x99, -1));         \
+        t.SetTexture(GetLangText(0x99, -1));         \
         t.ApplyAlign();                                                \
         TextRenderer_Draw(TextRenderer_GetInstance(), &t, 7);                              \
         t.SetPos(320.0f, 270.0f);                    \
@@ -161,13 +160,13 @@ struct CardEntry {
     unsigned char withItems;
     int errCode;
     const char *errTex;
-    unsigned char x2C;
+    unsigned char unused2C; /* cleared by the constructor, never read */
     CardEntry(unsigned char withItems);
     ~CardEntry();
     bool IsDone() { return state == STATE_DONE ? true : false; }
     void SetError(int code, int tex) {
         errCode = code;
-        errTex = GetTextureByIdAndLang(tex, -1);
+        errTex = GetLangText(tex, -1);
         state = STATE_ERROR;
     }
 };
@@ -207,16 +206,14 @@ struct CardBuy {
     bool IsDone() { return state == STATE_DONE ? true : false; }
     void SetError(int code, int tex) {
         errCode = code;
-        errTex = GetTextureByIdAndLang(tex, -1);
+        errTex = GetLangText(tex, -1);
         state = STATE_ERROR;
     }
 };
 
 extern "C" {
 #include "game/CreditMgr.h"
-#include "game/card_save_trigger.h"
 #include "game/CardSave_Tick.h"
-#include "game/CardRW_GetSubState.h"
 }
 
 extern "C" void CardBuy_Finish(CardBuy *self);
@@ -275,7 +272,7 @@ struct CoinWait {
     bool IsDone() { return state == STATE_DONE ? true : false; }
     void SetError(int code, int tex) {
         errCode = code;
-        errTex = GetTextureByIdAndLang(tex, -1);
+        errTex = GetLangText(tex, -1);
         state = STATE_ERROR;
     }
 };
@@ -326,7 +323,7 @@ struct CardRead {
     bool IsDone() { return state == STATE_DONE ? true : false; }
     void SetError(int code, int tex) {
         errCode = code;
-        errTex = GetTextureByIdAndLang(tex, -1);
+        errTex = GetLangText(tex, -1);
         state = STATE_ERROR;
     }
     void Eject(int text) {
@@ -334,14 +331,12 @@ struct CardRead {
         if (msg->state == FlowPanel::STATE_CLOSED) {
             msg.p->Close();
         }
-        clFlowKart_SetupTextLayout(msg.p, text);
+        msg.p->SetLayout(text);
         card_eject_init();
     }
 };
 
 extern "C" {
-#include "game/Sci2Card_WaitPingStatus.h"
-#include "game/Sci2Card_BeginSpace.h"
 #include "game/Sci2Card.h"
 #include "game/Sci2Card_Status.h"
 }
@@ -353,7 +348,6 @@ extern "C" unsigned char CardRead_ConsumeRetry(CardRead *self);
 
 extern "C" {
 #include "game/clRom.h"
-#include "game/CardRegister_KickoffArm.h"
 #include "game/SpriteGroupCreate.h"
 }
 
@@ -376,7 +370,7 @@ struct KeyLabel {
 /* .rodata 0x80399870..0x8039A300: the tables this TU defines, in address order. */
 
 /* The head of .rodata: a zero vector, then the tables of two shared headers
- * (nothing here reads them; CardCreditFlow.cpp and ContinueScene.cpp have
+ * (nothing here reads them; MnCardRenew.cpp and RsContinue00.cpp have
  * them too), then the name entry's tables. */
 static const float sZeroVec[3] = { 0.0f, 0.0f, 0.0f };
 #include "game/shared_param_table.h"
@@ -418,7 +412,7 @@ struct SpritePairOwner;
 #include "game/ChoicePanelInline.h"
 
 
-/* CardEntry's caption layout per language, indexed by isJapanese(), which
+/* CardEntry's caption layout per language, indexed by isEnglishVersion(), which
  * is 0 in this Japanese build: [0] Japanese, [1] English. */
 const float g_cardEntryCaptionScale[2] = { 0.8f, 0.65f };
 const float g_cardEntryCaptionX[2] = { 340.0f, 392.0f };
@@ -445,7 +439,7 @@ template <class T> void ShowLabels(const T *list, int n, int layer) {
     const T *p = list;
     for (int i = 0; i < n; i++) {
         ResCtrl r = p->MakeResCtrl();
-        SpriteHandle_DrawOnce(&r, layer);
+        r.DrawOnce(layer);
         p++;
     }
 }
@@ -499,7 +493,7 @@ int clFlowCard::Update() {
             read = 0;
             SpriteHandle_ResetAll();
             clRom_PurgeAll();
-            if (ServiceValue_Get() == 1 || !ServiceEnable_Get()) {
+            if (CardRwOff_Get() == 1 || !CardRwAvailable_Get()) {
                 state = STATE_DONE;
             } else if (g_gameMode == GAMEMODE_VS) {
                 state = STATE_DONE;

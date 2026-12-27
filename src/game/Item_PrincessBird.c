@@ -21,7 +21,7 @@
 #include "game/DrawEffectSmokeFx.h"
 #include "game/DrawEffectSpawn.h"
 #include "game/ItemFinish.h"
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
+#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 #define SOUNDMGR_PLAYSE_POS_PTR
@@ -38,7 +38,7 @@ static void Item_PrincessBird_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -100,7 +100,7 @@ void Item_PrincessBird_HitRebound(ItemObject *self, ItemWorkCommon *sub)
                 e = DrawEffect_SpawnDirect(EffectVfx88_DustHelix_Tick);
                 if (e) {
                     Vec3_Copy(&e->pos, &self->position);
-                    e->driver = sub->target;
+                    e->work.driver = sub->target;
                 }
             }
             pos = self->position;
@@ -120,7 +120,7 @@ void Item_PrincessBird_HitRebound(ItemObject *self, ItemWorkCommon *sub)
         self->velocity.y += 0.1f;
         break;
     }
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
 }
 
 #include "game/ItemAlias.h"
@@ -152,7 +152,7 @@ void Item_PrincessBird_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             Item_ShowFadingIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(2.0f, -0.6108651f, 1.0f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(2.0f, -0.6108651f, 1.0f, self, 1);
             Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
@@ -195,7 +195,7 @@ void Item_PrincessBird_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             RaceVoice_OnItemMove(&self->position);
             break;
         }
-        Item_DecayVelocityScalar(self, 2.0f);
+        Item_EaseScale(self, 2.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT:
@@ -235,7 +235,7 @@ void Item_PrincessBird_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         if (sub->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_ApplyHitImpulse(self);
@@ -269,8 +269,6 @@ void Item_PrincessBird_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
     }
 }
 
-extern void Item_PrincessBird_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
-extern void Item_PrincessBird_HitRebound(ItemObject *self, ItemWorkCommon *sub);
 
 void Item_Tick_PrincessBird(ItemObject *self)
 {

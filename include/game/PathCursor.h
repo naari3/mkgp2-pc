@@ -1,7 +1,7 @@
 #ifndef GAME_PATHCURSOR_H
 #define GAME_PATHCURSOR_H
 
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 #include "game/types/PathCursor.h"
 
@@ -80,13 +80,23 @@ struct Waypoint;
 extern "C" {
 #endif
 
-int PathIndex_AdvanceCircular(struct PathCursor *path, int delta);
 int Path_CountWaypointsAndSnapGround(struct Waypoint *list);
+
+#ifdef __cplusplus
+}
+#endif
+
+#ifdef __cplusplus
+#include "game/types/PathCursor.h"
+extern "C" {
+#endif
+/* Methods of PathCursor (C++ calls the members), by the C names their symbols
+ * keep: the C units call these. */
+int PathIndex_AdvanceCircular(struct PathCursor *path, int delta);
 int Path_GetCurrentIndex(struct PathCursor *path);
 int Path_GetTotalCount(struct PathCursor *path);
 struct Waypoint *Path_GetWaypointPtr(struct PathCursor *path, int index);
 int Waypoint_FindNearest(struct PathCursor *path, float *outDist, float x, float y, float z, float maxDist);
-
 #ifdef __cplusplus
 }
 #endif

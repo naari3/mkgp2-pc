@@ -8,7 +8,7 @@
 #include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 #include "game/types/clRom.h"
-#include "game/types/TerrainGrid.h"
+#include "game/Terrain.h"
 
 #include "game/types/HSD_JObj.h"
 #include "game/types/HSD_DObj.h"
@@ -24,17 +24,16 @@ int g_romActiveCount;     /* live count */
 int g_romActiveCountPeak; /* peak count */
 unsigned char g_resourceLoadingFlag;
 #include "game/clPlaneHitManager.h"
-extern CollisionGlobals g_collisionData;
 /* libc/string.h needs MSL's <stddef.h>, which is not on the game units' include path */
 int strcmp(const char *a, const char *b);
 #include "game/DVDLoad.h"
 #include "game/MemoryManager_Alloc.h"
 #include "game/Debug.h"
 #include "game/Profiler.h"
-/* kept local: with sysdolphin/baselib/archive.h in place of the local copies this unit does not build */
+/* sysdolphin/baselib/archive.h takes a struct Archive *; this unit passes void * */
 void HSD_ArchiveFree(void *archive);
 #include "sysdolphin/baselib/memory.h"
-void *HSD_ArchiveTakeData(void *archive); /* sysdolphin/baselib/archive.h with the definition's declaration did not replace this here (tried 12-25) */
+void *HSD_ArchiveTakeData(void *archive); /* sysdolphin/baselib/archive.h does not declare it, and this unit does not build with that header (see HSD_ArchiveFree) */
 
 HSD_JObj *JObj_GetNext(HSD_JObj *self)
 {
@@ -60,7 +59,7 @@ HSD_DObj *DObj_GetNext(HSD_DObj *self)
     return 0;
 }
 
-unsigned int clRom_GetActiveCount(void)
+unsigned int clRom_GetPeakCount(void)
 {
     return g_romActiveCountPeak;
 }
@@ -191,7 +190,9 @@ extern "C" clRom *FileLoader_Open(const char *name)
     return p;
 }
 
-extern "C" void Object_ReleaseAnimResource_Impl(clRom *p)
+/* Keeps only the archive's data block (HSD_ArchiveTakeData) and frees the
+ * archive around it; rawBlock marks the rom as holding the bare block. */
+extern "C" void clRom_TakeArchiveData(clRom *p)
 {
     if (p->archive == 0 || p->rawBlock == 1) {
         return;

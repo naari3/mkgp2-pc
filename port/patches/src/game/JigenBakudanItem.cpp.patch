@@ -1,0 +1,15 @@
+--- a/src/game/JigenBakudanItem.cpp
++++ b/src/game/JigenBakudanItem.cpp
+@@ -405,7 +405,12 @@ void JigenBakudanItem_Tick_HeldAndHoming(ItemObject *item, ItemWorkCommon *conte
+     }
+     case 3: {
+         /* Copied whole (132 bytes) before the subphase dispatch. */
++#ifdef __MWERKS__
+         Vec radii[11] = {
++#else
++        /* PC port: 11 entries, index 0..12 (KartCharacterParam_GetIdentityIndex); the arcade program reads stale stack words for the last two characters. Here they are zero. */
++        Vec radii[13] = {
++#endif
+             { 0.0f, 2.5f, 0.0f },
+             { 0.0f, 3.0f, 0.0f },
+             { 0.0f, 1.5f, 0.0f },

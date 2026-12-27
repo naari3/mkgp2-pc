@@ -14,14 +14,14 @@ inline CoinWait::CoinWait()
     CreditMgr_SetActiveSlot(CREDIT_SLOT_CARD_BUY);
     FlowCoinDisplay_Show(-1);
     FlowCoinDisplay_Show(2);
-    if (ServiceValue_Get()) {
+    if (CardRwOff_Get()) {
         msg->autoClose = 1;
-        clFlowKart_SetupTextLayout(msg.p, FLOWMSG_CARDS_UNAVAILABLE);
+        msg.p->SetLayout(FLOWMSG_CARDS_UNAVAILABLE);
         state = STATE_NOTICE;
         timeLeft = -1.0f;
     } else if (Sci2Card_GetReceiptTestFlag() == 1) {
         msg->autoClose = 1;
-        clFlowKart_SetupTextLayout(msg.p, FLOWMSG_NO_NEW_CARDS);
+        msg.p->SetLayout(FLOWMSG_NO_NEW_CARDS);
         state = STATE_NOTICE;
         timeLeft = -1.0f;
     } else {
@@ -34,7 +34,7 @@ inline CoinWait::CoinWait()
 extern "C" inline void CoinWait_ShowReceiptTest(CoinWait *self) {
     self->state = CoinWait::STATE_NOTICE;
     self->timeLeft = -1.0f;
-    clFlowKart_SetupTextLayout(self->msg.p, FLOWMSG_NO_NEW_CARDS);
+    self->msg.p->SetLayout(FLOWMSG_NO_NEW_CARDS);
     self->msg->autoClose = 1;
     ChoicePanel_Choose(self->panel.p, 1, 0);
     ChoicePanel_Close(self->panel.p);
@@ -55,7 +55,7 @@ extern "C" inline void CoinWait_TickPanelOpen(CoinWait *self) {
  * "An enum-typed local is not propagated"). */
 extern "C" inline void CoinWait_TickChoice(CoinWait *self) {
     InputState *in = GetInput();
-    InputMgr_GetPlayer(GetInputManager(), 0);
+    GetInputManager()->GetPlayer(0);
     bool press = in->Decided();
     InputStep dir = in->dir;
     ChoicePanel_Update(self->panel.p, dir, press);
@@ -70,8 +70,8 @@ extern "C" inline void CoinWait_TickChoice(CoinWait *self) {
     if (self->panel->Choice() == 1) {
         CoinWait_Finish(self);
     } else if (self->panel->Choice() == 0) {
-        if (CreditMgr_GetCreditCount(CREDIT_SLOT_CARD_BUY) > 0) {
-            CoinCounter_Show(self->credit.p);
+        if (CreditMgr_GetCoinsNeeded(CREDIT_SLOT_CARD_BUY) > 0) {
+            self->credit.p->Show();
             self->state = CoinWait::STATE_CREDIT;
             self->panel->state = 1;
             if (GetInput()) {
@@ -84,9 +84,9 @@ extern "C" inline void CoinWait_TickChoice(CoinWait *self) {
             FlowTimer_Set(-1.0f);
             if (PlayerData_HasItem(&g_playerData, ITEM_GOLD_BANANA, 0) == 1 || PlayerData_HasItem(&g_playerData, ITEM_GOLD_TARAI, 0) == 1 ||
                 PlayerData_HasItem(&g_playerData, ITEM_GOLD_KOURA, 0) == 1) {
-                clFlowKart_SetupTextLayout(self->msg.p, FLOWMSG_GOLD_ITEM);
+                self->msg.p->SetLayout(FLOWMSG_GOLD_ITEM);
             } else {
-                clFlowKart_SetupTextLayout(self->msg.p, FLOWMSG_BASIC_ITEM);
+                self->msg.p->SetLayout(FLOWMSG_BASIC_ITEM);
             }
             return;
         }
@@ -181,7 +181,7 @@ extern "C" inline void CoinWait_Update(CoinWait *self) {
         ChoicePanel_Update(self->panel.p, 0, 0);
     }
     self->msg.p->Update(0);
-    CoinCounter_Draw(self->credit.p);
+    self->credit.p->Update();
 }
 
 inline CoinWait::~CoinWait() {
@@ -196,7 +196,7 @@ extern "C" inline void CoinWait_Draw(CoinWait *self) {
             ChoicePanel_Draw(self->panel.p);
         }
         self->msg.p->Draw();
-        CoinCounter_Update(self->credit.p);
+        self->credit.p->Draw();
     }
 }
 

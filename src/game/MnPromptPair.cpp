@@ -1,6 +1,6 @@
-/* ---- MnPromptPair_Prompts.cpp ---- */
 /*
- * 0x80167310..0x801674AC: MnPromptPair, opening and closing its prompts
+ * 0x80167310..0x80167744: MnPromptPair, opening and closing its prompts,
+ * then its Draw, Update, destructor and constructor
  * (types/MnPromptPair.h).
  */
 #include "game/types/clMnPedalTasks.h"
@@ -8,7 +8,7 @@
 
 extern "C" {
 
-/* Where the menus put the handle and pedal prompts (ResultFx.cpp too); the
+/* Where the menus put the handle and pedal prompts (clCSPartsChallenge.cpp too); the
  * shared .sdata2 block at 0x806DA848 holds them. */
 extern const float g_handlePromptX, g_handlePromptY;
 extern const float g_pedalPromptX, g_pedalPromptY;
@@ -53,14 +53,11 @@ void MnPromptPair::ShowPedalAlt() {
 
 }
 
-/* ---- MnPromptPair.cpp ---- */
 /*
  * 0x801674AC..0x80167744: MnPromptPair's draw, update, deleting destructor
  * and constructor (types/MnPromptPair.h). A prompt that has finished is
  * deleted (Finish) and dropped.
  */
-#include "game/types/clMnPedalTasks.h"
-#include "game/types/MnPromptPair.h"
 
 extern "C" {
 

@@ -14,8 +14,8 @@ static inline HSD_JObj *GetChild(HSD_JObj *j) {
 
 clKPThunder::clKPThunder(HSD_JObj *at) {
     DebugPrintf(" CreateMapEffect : clKPThunder\n");
-    modelA = 0;
-    modelB = 0;
+    volcano = 0;
+    thunder = 0;
     for (int i = 0; i < 5; i++) {
         sparks[i].active = 0;
     }
@@ -30,21 +30,21 @@ clKPThunder::clKPThunder(HSD_JObj *at) {
         count++;
     }
     MObjDefaultClass_Override();
-    modelB = new clNormal3D("skythunder.dat", 0);
+    thunder = new clNormal3D("skythunder.dat", 0);
     MObjDefaultClass_Restore();
-    modelA = new clNormal3D("KP_sky_kasan.dat", 1);
-    if (modelB) {
-        Object_SetJObjScaleXYZ(modelB, 0.08f, 0.08f, 0.08f);
-        joints[0] = ResolveJointByName(modelB, "ef_sky_thunder_thunder1_joint");
-        joints[1] = ResolveJointByName(modelB, "ef_sky_thunder_thunder2_joint");
-        joints[2] = ResolveJointByName(modelB, "ef_sky_thunder_thunder3_joint");
-        joints[3] = ResolveJointByName(modelB, "ef_sky_thunder_thunder4_joint");
+    volcano = new clNormal3D("KP_sky_kasan.dat", 1);
+    if (thunder) {
+        thunder->SetJObjScaleXYZ(0.08f, 0.08f, 0.08f);
+        joints[0] = thunder->ResolveJointByName("ef_sky_thunder_thunder1_joint");
+        joints[1] = thunder->ResolveJointByName("ef_sky_thunder_thunder2_joint");
+        joints[2] = thunder->ResolveJointByName("ef_sky_thunder_thunder3_joint");
+        joints[3] = thunder->ResolveJointByName("ef_sky_thunder_thunder4_joint");
     }
 }
 
 clKPThunder::~clKPThunder() {
-    if (modelA) delete modelA;
-    if (modelB) delete modelB;
+    if (volcano) delete volcano;
+    if (thunder) delete thunder;
     DebugPrintf(" DeleteMapEffect : clKPThunder\n");
 }
 
@@ -55,7 +55,7 @@ void clKPThunder::Update() {
     int v;
     unsigned char found;
     CourseSpark *s;
-    if (this->modelB == 0) return;
+    if (this->thunder == 0) return;
     for (i = 0; i < 5; i++) {
         s = &this->sparks[i];
         if (s->active) {
@@ -95,35 +95,32 @@ static inline void Check(HSD_JObj *j, int line) {
 #define Clamp01(value) ((value) < 0.0f ? 0.0f : ((value) > 1.0f ? 1.0f : (value)))
 static inline void ApplyTransform(clKPThunder *s, HSD_JObj *j) {
     Check(j, 0x3F1);
-    s->modelB->SetJObjPositionX(j->translate.x);
+    s->thunder->SetJObjPositionX(j->translate.x);
     Check(j, 0x3FD);
-    s->modelB->SetJObjPositionY(j->translate.y);
+    s->thunder->SetJObjPositionY(j->translate.y);
     Check(j, 0x409);
-    s->modelB->SetJObjPositionZ(j->translate.z);
+    s->thunder->SetJObjPositionZ(j->translate.z);
     Check(j, 0x2EC);
-    Object_SetJObjRotationX(s->modelB, j->rotate.x);
+    s->thunder->SetJObjRotationX(j->rotate.x);
     Check(j, 0x2FA);
-    Object_SetJObjRotationY(s->modelB, j->rotate.y);
+    s->thunder->SetJObjRotationY(j->rotate.y);
     Check(j, 0x308);
-    Object_SetJObjRotationZ(s->modelB, j->rotate.z);
+    s->thunder->SetJObjRotationZ(j->rotate.z);
     Check(j, 0x3F1);
-    s->modelA->SetJObjPositionX(j->translate.x);
+    s->volcano->SetJObjPositionX(j->translate.x);
     Check(j, 0x3FD);
-    s->modelA->SetJObjPositionY(j->translate.y);
+    s->volcano->SetJObjPositionY(j->translate.y);
     Check(j, 0x409);
-    s->modelA->SetJObjPositionZ(j->translate.z);
+    s->volcano->SetJObjPositionZ(j->translate.z);
     Check(j, 0x2EC);
-    Object_SetJObjRotationX(s->modelA, j->rotate.x);
+    s->volcano->SetJObjRotationX(j->rotate.x);
     Check(j, 0x2FA);
-    Object_SetJObjRotationY(s->modelA, j->rotate.y);
+    s->volcano->SetJObjRotationY(j->rotate.y);
     Check(j, 0x308);
-    Object_SetJObjRotationZ(s->modelA, j->rotate.z);
-}
-static inline void SetAlpha(clNormal3D *m, unsigned char alpha) {
-    Object_SetColorAlphaOnly(m, (float)alpha / 255.0f, 0);
+    s->volcano->SetJObjRotationZ(j->rotate.z);
 }
 void clKPThunder::Draw() {
-    if (this->modelB == 0 || this->modelA == 0) return;
+    if (this->thunder == 0 || this->volcano == 0) return;
     for (int i=0; i<5; i++) {
         CourseSpark *spark = &this->sparks[i];
         if (spark->active) {
@@ -154,11 +151,11 @@ void clKPThunder::Draw() {
                     HSD_JObjClearFlags(b, JOBJ_HIDDEN);
                 }
                 if (j) ApplyTransform(this,j);
-                Object_RenderJObjTree(this->modelB,7);
+                this->thunder->RenderJObjTree(7);
                 int alpha = (unsigned char)alphaA > (unsigned char)alphaB ? alphaA : alphaB;
                 float opacity = (float)(unsigned char)alpha / 255.0f;
-                Object_SetColorAlphaOnly(this->modelA, opacity, 0);
-                Object_RenderJObjTree(this->modelA,7);
+                this->volcano->SetColorAlphaOnly(opacity, 0);
+                this->volcano->RenderJObjTree(7);
             }
         }
     }

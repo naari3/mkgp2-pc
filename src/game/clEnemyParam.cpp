@@ -1,5 +1,5 @@
 /*
- * The AI enemy parameters @ 0x801DCB18..0x801DE7B0: the rule tables and
+ * The AI enemy parameters @ 0x801DC888..0x801DE7B0: the rule tables and
  * their lookups, the two singletons (the per-player parameters and the
  * item-list table clEnemyParam) with their release and getter, and the
  * per-race item-list and speed tuning tables.
@@ -8,7 +8,6 @@
 #include "game/MathLib.h"
 #include "game/GameIds.h"
 #include "game/types/clEnemyParam.h"
-
 #include "game/types/operator_new.h"
 
 extern "C" {
@@ -24,9 +23,11 @@ struct clEnemyParam4Player {
     }
 };
 
-extern "C" { clEnemyParam *g_clEnemyParam;
+extern "C" {
+clEnemyParam *g_clEnemyParam;
 clEnemyParam4Player *g_enemyParam4Player;
-int g_tableVariant; }
+int g_tableVariant;
+}
 
 #include "game/ThinkBoxCreate.h"
 extern "C" {
@@ -42,14 +43,12 @@ extern "C" {
 #include "game/types/RivalPatternEntry.h"
 #include "game/types/PathCond.h"
 #include "game/types/LateralOffsetEntry.h"
-
 #include "game/types/PathVariantEntry.h"
-
 #include "game/clGame.h"
 #include "game/types/HitCooldownEntry.h"
-/* ---- the hit cooldown and path rule lookups (0x801DC888, formerly
- * AI_GetHitCooldown.c and PathRule.c): they search tables this file
- * defines, and their counts stand between the other tables' counts. ---- */
+/* The hit cooldown and path rule lookups (0x801DC888): they search tables
+ * this file defines, and their counts stand between the other tables'
+ * counts. */
 extern int g_aiHitCooldownCount;
 extern HitCooldownEntry g_aiHitCooldownTable[];
 
@@ -498,9 +497,9 @@ int clEnemyParam4Player_GetHitPenaltyFrames(clEnemyParam4Player *self) {
         return 0;
     }
     if (g_nonFirstFinishFlag) {
-        return t->value2;
+        return t->hitFrames2;
     }
-    return t->value;
+    return t->hitFrames;
 }
 
 float clEnemyParam4Player_GetHitPenalty(clEnemyParam4Player *self) {
@@ -509,9 +508,9 @@ float clEnemyParam4Player_GetHitPenalty(clEnemyParam4Player *self) {
         return 0.0f;
     }
     if (g_nonFirstFinishFlag) {
-        return t->bonus2Alt;
+        return t->hitPenalty2;
     }
-    return t->bonusAlt;
+    return t->hitPenalty;
 }
 
 int clEnemyParam4Player_GetBonkPenaltyFrames(clEnemyParam4Player *self) {
@@ -520,9 +519,9 @@ int clEnemyParam4Player_GetBonkPenaltyFrames(clEnemyParam4Player *self) {
         return 0;
     }
     if (g_nonFirstFinishFlag) {
-        return t->count2;
+        return t->bonkFrames2;
     }
-    return t->count;
+    return t->bonkFrames;
 }
 
 float clEnemyParam4Player_GetBonkPenalty(clEnemyParam4Player *self) {
@@ -531,9 +530,9 @@ float clEnemyParam4Player_GetBonkPenalty(clEnemyParam4Player *self) {
         return 0.0f;
     }
     if (g_nonFirstFinishFlag) {
-        return t->bonus2;
+        return t->bonkPenalty2;
     }
-    return t->bonus;
+    return t->bonkPenalty;
 }
 
 float clEnemyParam4Player_GetTrailGap(clEnemyParam4Player *self) {
@@ -619,7 +618,7 @@ static inline int EnemyItemList_Pick(int kart) {
     return 0;
 }
 
-void clEnemyParam_FillItemListIds(clEnemyParam *param, int mode, int cup, int round) {
+void clEnemyParam::FillItemListIds(int mode, int cup, int round) {
     int kart;
 
     for (kart = 0; kart < 6; kart++) {
@@ -630,7 +629,6 @@ void clEnemyParam_FillItemListIds(clEnemyParam *param, int mode, int cup, int ro
 
 extern "C" {
 #include "game/types/KartTuningEntry.h"
-
 #include "game/types/ItemList.h"
 
 extern ItemList g_aiItemLists[];
@@ -3737,12 +3735,12 @@ ItemList g_aiBattleTaItemList21 = {{ITEM_TERESA, ITEM_MIDORI_KOURA, ITEM_TARAI, 
 ItemList g_aiBattleTaItemList22 = {{ITEM_TERESA, ITEM_MIDORI_KOURA, ITEM_TARAI, 0xFFFFFFFF}};
 ItemList g_aiBattleTaItemList23 = {{ITEM_TERESA, ITEM_MIDORI_KOURA, ITEM_TARAI, 0xFFFFFFFF}};
 
-ItemList *AI_GetItemList(clEnemyParam *param, int mode, int cup, int round, int kart) {
+int *clEnemyParam::GetItemList(int mode, int cup, int round, int kart) {
     int idx = g_clEnemyParam->itemListIds[kart];
     if (idx < 0) {
-        return g_aiItemLists;
+        return g_aiItemLists[0].ids;
     }
-    return &g_aiItemLists[idx];
+    return g_aiItemLists[idx].ids;
 }
 
 static inline KartTuningEntry *TuningEntry(int cup, int round, int kart) {
@@ -3761,15 +3759,15 @@ static inline KartTuningEntry *TuningEntry(int cup, int round, int kart) {
     return &g_kartTuningTableNonRace[cup];
 }
 
-GPSpeedParams *GetKartTuningGPSpeedParams(clEnemyParam *param, int cup, int round, int kart) {
+struct GPSpeedParams *clEnemyParam::GetKartTuningGPSpeedParams(int cup, int round, int kart) {
     return &TuningEntry(cup, round, kart)->gpSpeed;
 }
 
-float GetKartTuningSpeedFactor(clEnemyParam *param, int cup, int round, int kart) {
+float clEnemyParam::GetKartTuningSpeedFactor(int cup, int round, int kart) {
     return TuningEntry(cup, round, kart)->speedFactor;
 }
 
-KartTuningEntry *GetKartTuningEntry(clEnemyParam *param, int cup, int round, int kart) {
+struct KartTuningEntry *clEnemyParam::GetKartTuningEntry(int cup, int round, int kart) {
     return TuningEntry(cup, round, kart);
 }
 
@@ -3791,17 +3789,17 @@ static inline const AIBaseSpeed *BaseSpeedEntry(int cup, int round) {
     return p;
 }
 
-float GetBaseSpeedMax(clEnemyParam *param, int cup, int round) {
+float clEnemyParam::GetBaseSpeedMax(int cup, int round) {
     return BaseSpeedEntry(cup, round)->max;
 }
 
-float GetBaseSpeedMin(clEnemyParam *param, int cup, int round) {
+float clEnemyParam::GetBaseSpeedMin(int cup, int round) {
     return BaseSpeedEntry(cup, round)->min;
 }
 
 /* Gates clEnemyThink's "GRID %d: speed ..." overlay; off in this build. */
-int EnemyParam_IsDebugTextOn(clEnemyParam *param) {
-    return 0;
+bool clEnemyParam::IsDebugTextOn() {
+    return false;
 }
 }
 
@@ -3836,12 +3834,7 @@ void clEnemyParam_Release(void) {
 
 inline clEnemyParam::clEnemyParam() {
     DebugPrintf("clEnemyParam _ct\n");
-    itemListIds[0] = -1;
-    itemListIds[1] = -1;
-    itemListIds[2] = -1;
-    itemListIds[3] = -1;
-    itemListIds[4] = -1;
-    itemListIds[5] = -1;
+    for (int k = 0; k < 6; k++) itemListIds[k] = -1;
 }
 
 extern "C" clEnemyParam *GetEnemyParam(void) {

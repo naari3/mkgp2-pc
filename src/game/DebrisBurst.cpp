@@ -7,7 +7,7 @@
  */
 
 #include "game/miyazakishare/DListUtil.h"
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 
 #include "game/types/HSD_JObj.h"
 
@@ -15,7 +15,7 @@ struct Debris {
     HSD_JObj *jobj;
     unsigned char alive;
     char pad05[0x3];
-    Vec3f vel;
+    Vec vel;
     char pad14[0xC];
 };
 
@@ -28,7 +28,7 @@ struct DebrisGroup {
 
 struct DebrisSpawn {
     int count;
-    Vec3f pos;
+    Vec pos;
 };
 
 #include "game/types/clNormal3D.h"
@@ -44,13 +44,11 @@ extern "C" {
 void __assert(char *, int, char *);
 #include "game/clNormal3D.h"
 /* SDK and C library prototypes; see the note above */
-void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
+#include "game/types/mtx_fns.h"
 #include "sysdolphin/baselib/jobj.h"
 #include "game/MemoryManager_Alloc.h"
 /* SDK and C library prototypes; see the note above */
 int sprintf(char *, const char *, ...);
-void Vec3_Subtract(Vec3f *, const Vec3f *, Vec3f *);
-float PSVECSquareMag(Vec3f *);
 }
 
 static const DebrisSpawn sDebrisSpawn[4] = {
@@ -75,14 +73,14 @@ static inline float DebrisBurst_Rand(CastleDebris *self) {
 extern "C" {
 
 void CastleDebris::Draw() {
-    Object_RenderJObjTree(this->model, 7);
+    this->model->RenderJObjTree(7);
     this->splash->Draw();
 }
 
 void CastleDebris::Update() {
     unsigned int g;
     int i;
-    Vec3f pos;
+    Vec pos;
 
     for (g = 0; g < 4; g++) {
         if (this->groups[g].active) {
@@ -106,17 +104,17 @@ void CastleDebris::Update() {
     this->splash->Update();
 }
 
-int CastleDebris::TriggerNear(Vec3 *at, float radius) {
+int CastleDebris::TriggerNear(Vec *at, float radius) {
     unsigned int g;
     int i;
     float range;
-    Vec3f d;
+    Vec d;
 
     range = 10.0f + radius;
     range = range * range;
     for (g = 0; g < 4; g++) {
         if (!this->groups[g].active) {
-            Vec3_Subtract(at, &sDebrisSpawn[g].pos, &d);
+            PSVECSubtract(at, &sDebrisSpawn[g].pos, &d);
             d.y = 0.0f;
             if (PSVECSquareMag(&d) < range) {
                 HSD_JObjSetFlagsAll(this->groups[g].root, JOBJ_HIDDEN);
@@ -182,12 +180,12 @@ CastleDebris::CastleDebris() {
     groups = (DebrisGroup *)AllocArray(sizeof(DebrisGroup) * 4);
     for (g = 0; g < 4; g++) {
         sprintf(name, sDebrisGroupJoint, g + 1);
-        groups[g].root = ResolveJointByName(model, name);
+        groups[g].root = model->ResolveJointByName(name);
         groups[g].active = 0;
         groups[g].items = (Debris *)AllocArray(sDebrisSpawn[g].count * sizeof(Debris));
         for (i = 0; i < sDebrisSpawn[g].count; i++) {
             sprintf(name, sDebrisItemJoint, g + 1, i);
-            groups[g].items[i].jobj = ResolveJointByName(model, name);
+            groups[g].items[i].jobj = model->ResolveJointByName(name);
             HSD_JObjSetFlags(groups[g].items[i].jobj, JOBJ_HIDDEN);
         }
     }

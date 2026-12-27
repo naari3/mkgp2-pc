@@ -4,9 +4,9 @@
 +#include "game/types/port_hooks.h"
  #define CLSCENEINTERFACE_WEAK_TABLE
  #include "game/types/KartModelFiles.h"
- #include "game/DrawManagerFrame.h"
-@@ -375,6 +376,7 @@ DemoRace::DemoRace(int demo, int record) {
-                     DVDLoad_WaitIfSamePage(file.start);
+ #include "game/types/clEnemyParam.h"
+@@ -196,6 +197,7 @@ DemoRace::DemoRace(int demo, int record) {
+                     DVDLoad_WaitIfSamePage(file.startAddr);
                      int count = DVDReadPrio(&file, buffer, size, 0, 2);
                      DVDLoad_RecordOpStart(end);
 +                    PORT_DATA_LOADED(PORT_DATA_DEMO_INPUT, buffer, size);

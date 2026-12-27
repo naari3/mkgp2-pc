@@ -5,11 +5,11 @@
 #include "game/MemoryManager_Alloc.h"
 
 extern "C" {
-/* kept local: with game/ShadowBillboard.h in place of the local copies this unit does not build */
-void ShadowBillboard_SetHeightOffset(clPlayCamera *camera, float offset);
-void ShadowBillboard_BeginFadeCleanup(clPlayCamera *camera);
-void ShadowBillboard_BeginBoostScale(clPlayCamera *camera);
-extern struct clScreenEffect *g_screenEffect;
+/* game/ShadowBillboard.h declares these on another camera type than this unit's clPlayCamera ("illegal function overloading") */
+void PlayCamera_SetHeightOffset(clPlayCamera *camera, float offset);
+void PlayCamera_BeginFadeCleanup(clPlayCamera *camera);
+void PlayCamera_BeginBoostScale(clPlayCamera *camera);
+#include "game/types/clScreenEffect.h"
 }
 
 /* ASSUMED: a function the linker dropped. The unit's literal pool starts
@@ -30,38 +30,40 @@ void KartEffectFadeTransit::Tick()
         limit = 8.0f / 60.0f;
         this->elapsed += 1.0f / 60.0f;
         if (this->elapsed <= limit) {
-            ShadowBillboard_SetHeightOffset(
+            PlayCamera_SetHeightOffset(
                 this->shadow,
                 -3.0f * ((limit - this->elapsed) / limit));
         }
         if (this->elapsed >= this->duration) {
-            ShadowBillboard_SetHeightOffset(this->shadow, 0.0f);
+            PlayCamera_SetHeightOffset(this->shadow, 0.0f);
             Clear();
 
             owner = this->kart;
-            if (owner->numSpeedCurves > 0) {
-                if (owner->progress < 0.0f) {
-                    owner->progress = 0.0f;
+            if (owner->speedCurve.numSpeedCurves > 0) {
+                if (owner->speedCurve.progress < 0.0f) {
+                    owner->speedCurve.progress = 0.0f;
                 }
-                owner->speedClass = 0;
+                owner->speedCurve.speedClass = 0;
             }
-            KartBody_SetWarpTransitFlag(this->body, 0);
-            ShadowBillboard_BeginFadeCleanup(this->shadow);
+            TornadoEffect_SetWarpTransit(this->body, 0);
+            PlayCamera_BeginFadeCleanup(this->shadow);
         }
     }
 }
 
-extern "C" unsigned char KartItem_Stub_Returns0(void)
+/* car.cpp asks this whether a drift should shake the wheel, passing the
+ * fade object and the drift time; in the shipped game it always says no. */
+extern "C" unsigned char KartEffectFade_CheckDriftShake(void)
 {
     return 0;
 }
 
 static inline void kart_set_level(KartMovement *kart, int level, float minTimer) {
-    if (level >= 0 && level < kart->numSpeedCurves) {
-        if (kart->progress < minTimer) {
-            kart->progress = minTimer;
+    if (level >= 0 && level < kart->speedCurve.numSpeedCurves) {
+        if (kart->speedCurve.progress < minTimer) {
+            kart->speedCurve.progress = minTimer;
         }
-        kart->speedClass = level;
+        kart->speedCurve.speedClass = level;
     }
 }
 
@@ -81,11 +83,11 @@ void KartEffectFadeTransit::Apply(int level, float duration) {
         this->elapsed = 0.0f;
         this->kart->response = 0.6f;
         kart_set_level(this->kart, this->level, 0.0f);
-        KartBody_SetWarpTransitFlag(this->body, 1);
-        ShadowBillboard_BeginBoostScale(this->shadow);
+        TornadoEffect_SetWarpTransit(this->body, 1);
+        PlayCamera_BeginBoostScale(this->shadow);
         if (this->isPlayer == 1) {
-            CameraEffect_Apply(camera_effect(), 0.25f, SCREENFX_SHAKE);
-            ShadowBillboard_SetHeightOffset(this->shadow, -3.0f);
+            camera_effect()->Start(0.25f, SCREENFX_SHAKE);
+            PlayCamera_SetHeightOffset(this->shadow, -3.0f);
         }
     }
 }

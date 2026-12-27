@@ -30,7 +30,7 @@ static void PetitMonster_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 5.0f);
+    Item_EaseScale(self, 5.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[1], 0.0f, 0.34906578f)) {
         Item_Finish(self);
     }
@@ -84,7 +84,7 @@ void Item_PetitMonster_HitRebound(ItemObject *self, ItemWorkCommon *sub)
         case ITEM_STEP_RUN:
             break;
         }
-        sub->anchor.y += (-0.1f);
+        sub->anchor.y += -0.1f;
         Vec3_Add_DestFirst(&sub->vel, &sub->vel, &sub->anchor);
         if (sub->timers[1] == 0) {
             self->sprite.alpha = self->sprite.alpha - 0.05f;
@@ -98,7 +98,7 @@ void Item_PetitMonster_HitRebound(ItemObject *self, ItemWorkCommon *sub)
     Mtx44_GetTranslation_RowMajor(&t, KartDriver_GetKartRootMtx(sub->target));
     Vec3_Add_DestFirst(&self->position, &t, &sub->vel);
     self->rotation.y = BuildOrientationFromYaw(0.34906578f + self->rotation.y);
-    Item_DecayVelocityScalar(self, 5.0f);
+    Item_EaseScale(self, 5.0f);
     if (FinalLapCoinJump_CheckActiveForObject(sub->target)) {
         self->sprite.animated = 0;
     } else {
@@ -132,7 +132,7 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
             Item_ShowFadingIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(0.5f, 2.8797927f, 1.6666666f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(0.5f, 2.8797927f, 1.6666666f, self, 1);
             Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
@@ -163,7 +163,7 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         }
         Item_AccelForClass(self, 17.0f, 22.0f);
         self->rotation.y = BuildOrientationFromYaw(0.34906578f + self->rotation.y);
-        Item_DecayVelocityScalar(self, 5.0f);
+        Item_EaseScale(self, 5.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT:
@@ -200,7 +200,7 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         if (sub->timers[2] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_KnockUp(self, 0.1f);
@@ -228,8 +228,6 @@ void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
     }
 }
 
-extern void Item_PetitMonster_HeldThrown(ItemObject *self, ItemWorkCommon *sub);
-extern void Item_PetitMonster_HitRebound(ItemObject *self, ItemWorkCommon *sub);
 
 #include "game/Item_WaraiBukuro.h"
 
@@ -271,7 +269,7 @@ static inline void Item_TickFallFade(ItemObject *self, ItemWorkCommon *sub)
         sub->u14.groundY = gy;
     }
     self->rotation.y = BuildOrientationFromYaw(0.34906578f + self->rotation.y);
-    Item_DecayVelocityScalar(self, 5.0f);
+    Item_EaseScale(self, 5.0f);
 }
 
 void Item_Tick_PetitMonster(ItemObject *self)

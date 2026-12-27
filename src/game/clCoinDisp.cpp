@@ -1,4 +1,5 @@
-/* Countdown HUD, retained after the result-popup class split. */
+/* clCoinDisp: the coin count HUD (two digits, sliding in from the right
+ * during the start countdown). */
 #include "game/FlowScene.h"
 #include "game/types/clYTaskInterface.h"
 #include "game/GameIds.h"
@@ -7,8 +8,6 @@ extern "C" {
 #include "game/clFloatCntScheduler.h"
 #include "game/Tachometer.h"
 }
-
-/* ---- start countdown ---- */
 
 #define CLCDISPINTERFACE_WEAK_TABLE
 #include "game/types/clCDispInterface.h"
@@ -39,24 +38,23 @@ static const CountPos countPos[2][6] = {
 
 /* Deferred code generation: definitions are in reverse address order. */
 clCoinDisp::clCoinDisp(int layer_)
-    : layer(layer_), state(STATE_WAIT), value(0), slide(new clFloatCounter(0.0f)),
-      zoom(new clFloatCounter(0.0f)) {
+    : layer(layer_), state(STATE_WAIT), value(0), slide(new clFloatCounter(0.0f)), zoom(new clFloatCounter(0.0f)) {
     PreloadResource(0xB74);
     PreloadResource(0xB73);
     PreloadResource(0xBD4);
-    slide->Set((-220.0f), 0.0f, 7);
+    slide->Set(-220.0f, 0.0f, 7);
     zoom->Set(1.0f, 1.0f, 1);
-    Tachometer_SetDisplaySpeedRef(slide->Value());
+    Tachometer_SetSlideX(slide->Value());
     if (g_gameMode == GAMEMODE_VS) {
         {
             ResCtrl a;
             a.resId = 0xBD4;
-            sprites[4] = SpriteHandle_CreateDefault(&a, layer);
+            sprites[4] = a.CreateHandle(layer);
         }
         {
             ResCtrl b;
             b.resId = 0xBD5;
-            sprites[5] = SpriteHandle_CreateDefault(&b, layer);
+            sprites[5] = b.CreateHandle(layer);
         }
     } else {
         sprites[4] = 0;
@@ -65,18 +63,18 @@ clCoinDisp::clCoinDisp(int layer_)
     {
         ResCtrl c;
         c.resId = 0xB73;
-        sprites[0] = SpriteHandle_CreateDefault(&c, layer);
+        sprites[0] = c.CreateHandle(layer);
     }
     {
         ResCtrl d;
         d.resId = 0xB74;
-        sprites[1] = SpriteHandle_CreateDefault(&d, layer);
+        sprites[1] = d.CreateHandle(layer);
     }
     {
         ResCtrl e;
         e.resId = 0xB69;
-        sprites[2] = SpriteHandle_CreateDefault(&e, layer);
-        sprites[3] = SpriteHandle_CreateDefault(&e, layer);
+        sprites[2] = e.CreateHandle(layer);
+        sprites[3] = e.CreateHandle(layer);
     }
     for (int i = 0; i < 6; i++) {
         SpriteHandle_SetActiveFlag(sprites[i], 0);
@@ -90,9 +88,7 @@ clCoinDisp::~clCoinDisp() {
     }
 }
 
-extern "C" clCoinDisp *clCoinDisp_Create(int layer) {
-    return new clCoinDisp(layer);
-}
+extern "C" clCoinDisp *clCoinDisp_Create(int layer) { return new clCoinDisp(layer); }
 
 extern "C" void clCoinDisp_Load(void) {
     PreloadResource(0xB74);
@@ -152,12 +148,12 @@ void clCoinDisp::Update() {
     case STATE_HIDDEN:
         return;
     }
-    if (id > 0) {
-        id--;
-        if (id <= 0) {
-            id = 0;
+    if (hideTimer > 0) {
+        hideTimer--;
+        if (hideTimer <= 0) {
+            hideTimer = 0;
             state = STATE_SLIDE_OUT;
-            slide->Set(0.0f, (-220.0f), 7);
+            slide->Set(0.0f, -220.0f, 7);
         }
     }
     if (state >= STATE_HIDDEN) {
@@ -179,7 +175,7 @@ void clCoinDisp::Update() {
         SpriteHandle_SetActiveFlag(sprites[i], 1);
         SpriteHandle_RecomputeCull(sprites[i]);
     }
-    Tachometer_SetDisplaySpeedRef(off);
+    Tachometer_SetSlideX(off);
     Tachometer_SetMaxSpeedRef(zoom->Value());
     zoom->Step();
     if (zoom->Done()) {
@@ -192,11 +188,10 @@ void clCoinDisp::Update() {
     }
 }
 
-void clCoinDisp::Draw() {
-}
+void clCoinDisp::Draw() {}
 
-void clCoinDisp::Start(int n) {
+void clCoinDisp::Start(int delay) {
     if (state < STATE_SLIDE_OUT) {
-        id = n + 1;
+        hideTimer = delay + 1; /* frames until it slides out */
     }
 }

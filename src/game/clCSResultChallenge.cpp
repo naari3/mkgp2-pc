@@ -1,8 +1,8 @@
 
-/* sdata symbols referenced from asm */
 /*
- * 0x80147470..0x8014CE74: race HUD controllers (lap/record panels,
- * countdowns and their text holders).
+ * 0x801477BC..0x801493B0: clCSResultChallenge, the challenge-mode result
+ * panel (score, record digits and the cup labels), with the record panel's
+ * sprite set (HudResSet) and the ResTrio holder it draws with.
  */
 
 #include "game/GameIds.h"
@@ -21,10 +21,8 @@
 
 struct HudResSet;
 
-/* TOP-END */
-
 extern "C" {
-#include "game/GetTextureByIdAndLang.h"
+#include "game/GetLangText.h"
 #include "game/SpriteHandle.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/clGame.h"
@@ -34,7 +32,6 @@ struct InputManager;
 #include "game/LUT_Trig.h"
 /* MSL's <stdlib.h> is not on the game units' include path */
 int rand(void);
-extern void CardName_ReleaseTexture();
 #include "game/StrPcbDevice.h"
 #include "game/CoinMilage.h"
 #include "game/Debug.h"
@@ -46,7 +43,7 @@ extern unsigned long strlen(const char *);
 }
 
 /* The record panel's sprite set, as real classes: the constructor
- * (HudResSet_ctor) builds the member arrays itself and its exception table
+ * (the HudResSet constructor) builds the member arrays itself and its exception table
  * names their destructors (game/types/HudResSet.h). */
 #include "game/types/ResCtrl.h"
 
@@ -86,15 +83,16 @@ static inline clCTaskInterface *CreateCpopFail(int layer) {
     return new clCpopFail(layer, 0);
 }
 
-struct TexIdPair {
-    int a;
-    int b;
+/* The text ids shown before and after the score (GetLangText). */
+struct ScoreTextIds {
+    int before;
+    int after;
 };
 
 /* .rodata 0x80362778..0x80362858 (record HUD). */
 extern const float clCSResultChallenge_rodata_80362778[3] = {0.0f, 0.0f, 0.0f};
 static const float sRecordModelPos[3] = {0.0f, 0.0f, -5.0f};
-extern const TexIdPair g_challengeCupTexIds[8] = {
+extern const ScoreTextIds g_challengeScoreTextIds[8] = {
     {0, 0}, {0x8D, 0x92}, {0x8E, 0x93}, {0x8E, 0x93},
     {0x8F, 0x94}, {0, 0}, {0x8B, 0x90}, {0x8C, 0x91},
 };
@@ -131,9 +129,9 @@ static inline void HudTail_SetScale(HudResSet *o, float sx, float sy) {
 }
 
 inline void ResTrio::Draw(int layer) {
-    SpriteHandle_DrawOnce(&this->res[0], layer);
-    SpriteHandle_DrawOnce(&this->res[1], layer);
-    SpriteHandle_DrawOnce(&this->res[2], layer);
+    this->res[0].DrawOnce(layer);
+    this->res[1].DrawOnce(layer);
+    this->res[2].DrawOnce(layer);
 }
 
 inline void HudResSet_Draw(HudResSet *res) {
@@ -144,7 +142,7 @@ inline void HudResSet_Draw(HudResSet *res) {
         TextRenderer_Draw(ctx, &res->texts[i], res->layer);
     }
     for (i = 0; i < 11; i++) {
-        SpriteHandle_DrawOnce(&res->res[i], res->layer);
+        res->res[i].DrawOnce(res->layer);
     }
 }
 
@@ -166,7 +164,7 @@ inline void Record_DrawSparks(clCSResultChallenge *self) {
  * with 90 and the int-to-float constant (Record_SpawnSpark), then 180, 0
  * (Record_WaitExit) and 160 (Record_WaitIntro), in front of the HudManager
  * functions' literals; the rise's 60 200 550 30 70 108 0.75 138 stand
- * between ChallengeResultHud_AnimExtra's and Draw's. -inline deferred
+ * between HudResSet::AnimExtra's and Draw's. -inline deferred
  * compiles the file from the bottom up, so these were ordinary functions at
  * those places, expanded into Update by automatic inlining and dropped by
  * the linker. The names are ours. */
@@ -231,7 +229,7 @@ HudResSet::HudResSet(int coins, int score, int ly) : HudResState(ly) {
     for (i = 0; i < 11; i++) {
         HudRes_FillColors(&res[i], 0xFFFFFF00);
     }
-    texts[0].SetTexture(GetTextureByIdAndLang(0x8A, -1));
+    texts[0].SetTexture(GetLangText(0x8A, -1));
     texts[0].SetPos(80.0f, 380.0f);
     if (idx == 1 || idx == 6) {
         skipCheck = 0;
@@ -247,17 +245,17 @@ HudResSet::HudResSet(int coins, int score, int ly) : HudResState(ly) {
         res[4].Show(450.0f, 355.0f, 1.0f);
         res[0].Show(535.0f, 360.0f, 1.0f);
     } else {
-        float w = isJapanese() == 0 ? 12.0f : 20.0f;
+        float w = isEnglishVersion() == 0 ? 12.0f : 20.0f;
         int len1, len2, n, m, total;
         float x0, x;
         skipCheck = 1;
-        len1 = strlen(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
-        len2 = strlen(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
+        len1 = strlen(GetLangText(g_challengeScoreTextIds[idx - 1].before, -1));
+        len2 = strlen(GetLangText(g_challengeScoreTextIds[idx - 1].after, -1));
         n = 1;
         if (score / 10 > 0) n = 2;
         if (score / 100 > 0) n = 3;
         m = n;
-        if (!isJapanese()) m = n * 2;
+        if (!isEnglishVersion()) m = n * 2;
         x0 = 320.0f - 0.5f * (w * (float)(len1 + m + len2 + 1));
         texts[1].SetPos(x0, 330.0f);
         x = (float)(len1 + 1) * w + x0;
@@ -276,11 +274,11 @@ HudResSet::HudResSet(int coins, int score, int ly) : HudResState(ly) {
             x += (float)m * w / (float)n;
         }
         texts[2].SetPos(x, 330.0f);
-        texts[1].SetTexture(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
-        texts[2].SetTexture(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
+        texts[1].SetTexture(GetLangText(g_challengeScoreTextIds[idx - 1].before, -1));
+        texts[2].SetTexture(GetLangText(g_challengeScoreTextIds[idx - 1].after, -1));
     }
-    if (isJapanese() == 1) {
-        texts[0].advance = (-4.0f);
+    if (isEnglishVersion() == 1) {
+        texts[0].advance = -4.0f;
     }
     for (i = 0; i < 3; i++) {
         texts[i].color = 0xFFFFFF00;
@@ -292,7 +290,7 @@ HudResSet::HudResSet(int coins, int score, int ly) : HudResState(ly) {
 clCSResultChallenge::clCSResultChallenge(int ly, unsigned char act, int score, int id)
     : clCTaskInterface(id), active(act), layer(ly), state(STATE_COUNT), t(0.0f), score(score),
       coinModel(new clCSModel((void *)"mario_coin.dat", 0)), sparkModel(new clCSModel((void *)"k_kira13.dat", 1)),
-      confetti(new ConfettiField), counter(0), step(new HudResSet(Clamp_Int(GetCoinCount(), 0, 15), score, ly)) {
+      confetti(new ConfettiField), counter(0), step(new HudResSet(Clamp_Int(GetChallengeCoins(), 0, 15), score, ly)) {
     int i;
     glow = 0;
     if (active == 1) {
@@ -383,7 +381,7 @@ void clCSResultChallenge::Draw() {
     rc.mode = RESCTRL_TEV_COLOR;
     rc.SetSize(640.0f, 480.0f);
     rc.Show(320.0f, 240.0f, 1.0f);
-    SpriteHandle_DrawOnce(&rc, this->layer);
+    rc.DrawOnce(this->layer);
     SpriteHandle_DrawSingleLayer(this->layer);
     if (this->state == STATE_COUNT && this->counter->CanDraw() == 1) {
         this->counter->Draw();
@@ -402,7 +400,7 @@ static void Record_Rise(clCSResultChallenge *self) {
     float t = self->t;
     int frame = (int)t;
     if (t < 60.0f) {
-        self->cy = 550.0f * Sinf_LUT_Wrap(90.0f * (t / 60.0f)) + 200.0f;
+        self->cy = 550.0f * LUTTrig_CosDeg(90.0f * (t / 60.0f)) + 200.0f;
         self->rotSpeed = 30.0f;
         if ((frame & 3) == 0) {
             Record_SpawnSpark(self);
@@ -527,7 +525,7 @@ inline void HudResSet::Update() {
         AnimResult();
         break;
     case HUD_FINISH: {
-        clInputInterface *in = InputMgr_GetPlayer(GetInputManager(), 0);
+        clInputInterface *in = GetInputManager()->GetPlayer(0);
         if (!(in->GetAccelerator() >= 0.7f)) {
             in->IsPressed(0x2000);
         }
@@ -558,13 +556,13 @@ extern "C" void clCSResultChallenge_Load(void) {
     PreloadResource(0x16D2);
     TextManager tm;
     tm.font = 1;
-    tm.SetTexture(GetTextureByIdAndLang(0x8A, -1));
+    tm.SetTexture(GetLangText(0x8A, -1));
     TexMgr_Apply(&tm);
     int idx = g_cupId - 8;
     if (idx != 9 && idx != 6) {
-        tm.SetTexture(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].a, -1));
+        tm.SetTexture(GetLangText(g_challengeScoreTextIds[idx - 1].before, -1));
         TexMgr_Apply(&tm);
-        tm.SetTexture(GetTextureByIdAndLang(g_challengeCupTexIds[idx - 1].b, -1));
+        tm.SetTexture(GetLangText(g_challengeScoreTextIds[idx - 1].after, -1));
         TexMgr_Apply(&tm);
     }
 }
@@ -588,8 +586,8 @@ static void Record_SpawnSpark(clCSResultChallenge *self) {
     for (i = 0; i < 5; i++) {
         if (self->sparks[i].life < 0) {
             float ang = rand() % 360;
-            self->sparks[i].x = 90.0f * Cosf_LUT_Wrap(ang) + self->cx;
-            self->sparks[i].y = 90.0f * Sinf_LUT_Wrap(ang) + self->cy;
+            self->sparks[i].x = 90.0f * LUTTrig_SinDeg(ang) + self->cx;
+            self->sparks[i].y = 90.0f * LUTTrig_CosDeg(ang) + self->cy;
             self->sparks[i].life = 0;
             return;
         }

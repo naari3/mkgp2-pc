@@ -1,4 +1,8 @@
+/* Item_MameBlock (0x80198ABC..0x801998F8): the MameBlock item: its tick
+ * (Item_Tick_MameBlock, with the seek for the nearest kart ahead) and its
+ * hit on a kart (Item_MameBlock_HitKart). */
 #define MATHLIB_VEC3_LERP_BY_VALUE
+#include "game/ItemTimer.h"
 #include "game/MathLib.h"
 #include "game/ItemMotionInline.h"
 #include "game/ItemOrbitInline.h"
@@ -53,7 +57,7 @@ static void Drop(ItemObject *self, ItemWorkCommon *state) {
         state->u14.groundY = self->position.y - state->u14.groundY;
         self->step++;
     case ITEM_STEP_RUN:
-        Item_DecayVelocityScalar(self, 2.0f);
+        Item_EaseScale(self, 2.0f);
         Item_AdvanceProjectileSimple(7.0f, 1.0f, self, &state->u14.groundY);
         {
             self->sprite.alpha -= 0.1f;
@@ -78,7 +82,7 @@ static void Orbit(ItemObject *self, ItemWorkCommon *state) {
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &state->anchor, state->timers[0], 0.26179934f, 0.26179934f)) {
         self->sprite.animated = 0;
         self->state = ITEM_STATE_DONE;
@@ -93,8 +97,8 @@ static void Fade(ItemObject *self, ItemWorkCommon *state) {
         state->timers[0] = 10;
         self->step++;
     case ITEM_STEP_RUN:
-        self->velocity.y += (-0.1f);
-        Item_DecayVelocityScalar(self, 2.0f);
+        self->velocity.y += -0.1f;
+        Item_EaseScale(self, 2.0f);
         if (state->timers[0] == 0) {
             self->sprite.alpha -= 0.1f;
             if (self->sprite.alpha < 0.0f) {
@@ -122,7 +126,7 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
         case 2:
             break;
         case 0:
-            state->u14.groundY = 0.0f;
+            state->u14.t = 0.0f;
             state->u18.lift = 11.0f;
             state->timers[0] = 20;
             state->u1C.gravity = 0.0f;
@@ -133,10 +137,10 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
         }
         {
             float step, value;
-            value = state->u14.groundY;
+            value = state->u14.t;
             step = 0.2f;
-            state->u14.groundY = value + step;
-            if (1.0f < state->u14.groundY) state->u14.groundY = 1.0f;
+            state->u14.t = value + step;
+            if (1.0f < state->u14.t) state->u14.t = 1.0f;
         }
         if (state->timers[0] == 0) state->u1C.gravity += -0.1f;
         {
@@ -148,7 +152,7 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
         }
         Mtx44_GetTranslation_RowMajor(&joint, KartDriver_GetJointByIdx(state->target, 15));
         joint.y += self->scale + (state->u18.lift + kMameBlockCharacterLift[KartCharacterParam_GetIdentityIndex(state->target)]);
-        Vec3_Lerp(&self->position, joint, self->position, state->u14.groundY);
+        Vec3_Lerp(&self->position, joint, self->position, state->u14.t);
         if (state->u18.lift <= 0.0f) {
             result = KartItem_QueryEffectStateFromIse(state->target);
             KartItem_ApplyEffectToTarget(self, state->target, result);
@@ -162,7 +166,7 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
                 if (effect != 0) {
                     Vec3_Copy(&effect->pos, &self->position);
                     effect->scale = self->scale;
-                    effect->driver = state->target;
+                    effect->work.driver = state->target;
                 }
                 break;
             case ITEMCOLL_BLOCKED:
@@ -174,7 +178,7 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
             case ITEMCOLL_NO_HIT:
                 Item_SetStep(self, 2);
                 state->u00.count = 1;
-                state->u14.groundY = state->u1C.gravity;
+                state->u14.vy = state->u1C.gravity;
                 Vec3_Subtract_DestFirst(&state->anchor, &self->position, &root);
                 return;
             }
@@ -192,7 +196,7 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
     case 2:
         switch (self->subStep) {
         case 0:
-            if (state->u00.count == 0) state->u14.groundY = 2.0f;
+            if (state->u00.count == 0) state->u14.vy = 2.0f;
             state->timers[0] = 10;
             self->subStep++;
             break;
@@ -208,12 +212,12 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
                 return;
             }
         }
-        state->u14.groundY += -0.1f;
-        state->anchor.y += state->u14.groundY;
+        state->u14.vy += -0.1f;
+        state->anchor.y += state->u14.vy;
         Vec3_Add_DestFirst(&self->position, &root, &state->anchor);
         break;
     }
-    Item_DecayVelocityScalar(self, 5.0f);
+    Item_EaseScale(self, 5.0f);
     if (FinalLapCoinJump_CheckActiveForObject(state->target)) {
         self->sprite.animated = 0;
     } else {
@@ -257,7 +261,7 @@ void Item_MameBlock_Seek(ItemObject *self, ItemWorkCommon *state) {
     maxv = g_ccClass == CCCLASS_50 ? 1.0f : 2.0f;
     accel = g_ccClass == CCCLASS_50 ? 17.0f : 22.0f;
     Item_AccelClampVelocity(self, accel, maxv);
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
     state->target = FindNearestDriverWithinConeAndRadius(self->position, state->driver, 0, Vec3_ToYaw(&self->velocity), 0.785398f, 30.0f);
     if (state->target != 0) {
         self->hitState = ITEMHIT_OFF;
@@ -315,8 +319,6 @@ float g_mameBlockHeldScale = 2.0f;
 #include "game/ItemSpriteInline.h"
 /* Item.h functions, see the note at the top */
 struct SpriteSlot;
-extern void Item_MameBlock_Seek(ItemObject *, ItemWorkCommon *);
-extern void Item_MameBlock_HitKart(ItemObject *, ItemWorkCommon *);
 void Item_Tick_MameBlock(ItemObject *self) {
     /* Preserve the by-value vector copies used by these pointer ABIs. */
     Vec transformPos;
@@ -402,9 +404,6 @@ void Item_Tick_MameBlock(ItemObject *self) {
     transformRot = self->rotation;
     transformPos = self->position;
     SpriteSlot_SetTransform(&self->sprite, &transformPos, &transformRot, self->scale);
-    if (state->timers[0] != 0) state->timers[0]--;
-    if (state->timers[1] != 0) state->timers[1]--;
-    if (state->timers[2] != 0) state->timers[2]--;
-    if (state->timers[3] != 0) state->timers[3]--;
+    ItemObject_TickTimers(state->timers);
 }
 

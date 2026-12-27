@@ -6,7 +6,6 @@
 #include "game/types/size_t.h"
 #include "game/singleton.h"
 
-/* sdata symbols referenced from asm */
 /*
  * 0x80144430..0x80146160: clCSPartsTARanking (the time attack ranking board)
  * and its rows, nsMenuUtil::clMenuNode / clSpriteNode. Compiled with
@@ -30,7 +29,7 @@ struct Cursor {
         FADE_OUT = 1
     };
     Cursor();
-    ~Cursor() { Sprite_Destroy(sprite, 1); }
+    ~Cursor() { delete sprite; }
     Sprite *sprite;
     unsigned char on;
     unsigned char state;
@@ -39,11 +38,8 @@ struct Cursor {
 };
 typedef std::auto_ptr<Cursor> CursorPtr;
 struct clCSPartsTARanking;
-typedef clCSPartsTARanking RankPanel;
 #define FADETRACK_EXTERN_CTOR
 #include "game/types/FadeTrack.h"
-
-/* TOP-END */
 
 extern "C" {
 #include "game/SpriteHandle.h"
@@ -58,8 +54,6 @@ extern const short kTaRankingCourseAnims[][2];
 /* C++ view of the record panel for its constructors (__ct__18clCSPartsTARankingFv, __ct__18clCSPartsTARankingFiii). */
 
 #include "game/types/Sprite.h"
-extern "C" {
-}
 
 inline Cursor::Cursor() {
     on = 0; state = FADE_IN; timer = 0;
@@ -104,17 +98,7 @@ static inline void DrawItem(PanelItem *p)
         }
     }
 }
-static inline void SetEntry(PanelItem *e, float y)
-{
-    e->tracks[0].from = 1.0f;
-    e->tracks[0].to = 0.0f;
-    e->tracks[0].speed = y;
-    e->tracks[0].t = 0.0f;
-    e->tracks[0].value = 1.0f;
-    e->tracks[0].active = 1;
-}
 
-#define RP_F(x) (*(float *)&(x))
 static inline void PanelItem_Tick(PanelItem *p)
 {
     if (p->delay > 0) {
@@ -165,7 +149,7 @@ extern "C++" clCSPartsTARanking::clCSPartsTARanking(int, int, int) : visible(0),
 {
     Sprite *s = new Sprite(0x1c5, 0, 0);
     LoadColumns(s);
-    if (isJapanese()) {
+    if (isEnglishVersion()) {
         float x = xs[7];
         for (int i = 0; i < 0x16; i++) {
             xs[7 + i] = x;
@@ -181,7 +165,7 @@ extern "C++" clCSPartsTARanking::clCSPartsTARanking() : visible(0), timer(0.0f),
 {
     Sprite *s = new Sprite(0x1c5, 0, 0);
     LoadColumns(s);
-    if (isJapanese()) {
+    if (isEnglishVersion()) {
         float x = xs[7];
         for (int i = 0; i < 0x16; i++) {
             xs[7 + i] = x;
@@ -200,7 +184,7 @@ extern "C++" clCSPartsTARanking::clCSPartsTARanking() : visible(0), timer(0.0f),
  * are guesses. */
 extern "C++" void clCSPartsTARanking::AdjustColumns()
 {
-    if (isJapanese()) {
+    if (isEnglishVersion()) {
         float x = xs[7];
         for (int i = 0; i < 0x16; i++) {
             xs[7 + i] = x;
@@ -243,7 +227,7 @@ void clCSPartsTARanking::Show() {
             PreloadResource(res);
         }
         if (mgr)
-            title = get_title_name(mgr, entry->title, entry->titleCount, entry->chara, entry->titleName);
+            title = mgr->GetTitleName(entry->title, entry->titleCount, entry->chara, entry->titleName);
         if (!IsCardValid())
             title = "";
         /* title: one label per character (2-byte SJIS or 1-byte ASCII), padded with blanks */

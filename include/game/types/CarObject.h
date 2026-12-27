@@ -1,7 +1,7 @@
 #ifndef GAME_TYPES_CAROBJECT_H
 #define GAME_TYPES_CAROBJECT_H
 
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 /* A race kart: CarObject_Init (0x8004E618, car.cpp) is its
  * constructor. The C view of clCarObject (types/clCarObject.h): same member
@@ -48,8 +48,8 @@ struct CarObject {
     /* 0x058 */ struct CollisionObject *probe58;
     /* 0x05C */ struct CollisionObject *probe5c;
     /* 0x060 */ float worldMatrix[12];  /* KartMovement::orientation transposed to 4x3 */
-    /* 0x090 */ Vec3 position;  /* copied from the orientation's translation row */
-    /* 0x09C */ float steerInput;  /* ApplyInput__11clCarObjectFfffUc: steering, accelerator, brake, passed to KartMovement_PhysicsStep */
+    /* 0x090 */ Vec position;  /* copied from the orientation's translation row */
+    /* 0x09C */ float steerInput;  /* ApplyInput__11clCarObjectFfffUc: steering, accelerator, brake, passed to KartMovement::PhysicsStep */
     /* 0x0A0 */ float accelInput;
     /* 0x0A4 */ float brakeInput;
     /* 0x0A8 */ unsigned char raceStarted;  /* the start signal has gone; the rocket start is judged when it turns on */
@@ -75,7 +75,7 @@ struct CarObject {
     /* 0x0E0 */ int boostBlend;  /* KartMovement_UpdateBoostVisualBlend state (game mode 2) */
     /* 0x0E4 */ float rumbleSign;  /* +-1: the wheel shake direction on rough ground, flipped each time */
     /* 0x0E8 */ float shownSteering;  /* steering the driver model shows */
-    /* 0x0EC */ int unkEC;
+    /* 0x0EC */ int unkEC;    /* 0 in the constructor; nothing reads it */
     /* 0x0F0 */ int prevRank;  /* rank last frame: dropping a place sets item bus bit 31 */
     /* 0x0F4 */ unsigned char inWarpZone;
     /* 0x0F5 */ char pad_0F5[0x3];
@@ -83,8 +83,8 @@ struct CarObject {
     /* 0x0FC */ unsigned char fellOff;  /* OnFallOff__11clCarObjectFv */
     /* 0x0FD */ unsigned char coinSePending;  /* PlayCoinResultSE__11clCarObjectFi clears it */
     /* 0x0FE */ unsigned char coinBonusEnabled;  /* the coin bonus is passed to the movement */
-    /* 0x0FF */ unsigned char coinJumpEnabled;  /* the final-lap coin jump flasher (CoinJumpFlasher_Toggle) */
-    /* 0x100 */ int unk100;
+    /* 0x0FF */ unsigned char coinJumpEnabled;  /* the final-lap coin jump flasher (CarObject_ToggleCoinJump) */
+    /* 0x100 */ int unk100;   /* 0 in the constructor; nothing reads it */
     /* 0x104 */ struct ItemSelect *itemSelect;  /* the kart's ItemSelect (VS mode links them after creation) */
     /* 0x108 */ unsigned char autoDrive;  /* the extra kart of the attract demo drives itself (no path, slot 4, game mode 1) */
     /* 0x109 */ unsigned char resultSePlayed;  /* PlayCoinResultSE__11clCarObjectFi sets it */

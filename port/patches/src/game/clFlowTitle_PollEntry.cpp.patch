@@ -1,6 +1,6 @@
 --- a/src/game/clFlowTitle_PollEntry.cpp
 +++ b/src/game/clFlowTitle_PollEntry.cpp
-@@ -11,6 +11,84 @@ extern "C" unsigned char PcbSync_AnyJoinedPcbHasReadyFlagBit1(void);
+@@ -13,6 +13,84 @@ extern "C" unsigned char PcbSync_AnyJoinedIsHost(void);
  
  #include "game/types/clFlowTitle.h"
  
@@ -85,10 +85,10 @@
  int clFlowTitle::PollEntry() {
      unsigned char ready;
      InputPlayer *player;
-@@ -24,6 +102,12 @@ int clFlowTitle::PollEntry() {
+@@ -26,6 +104,12 @@ int clFlowTitle::PollEntry() {
          ready = 1;
      }
-     player = InputMgr_GetPlayer(GetInputManager(), 0);
+     player = GetInputManager()->GetPlayer(0);
 +#ifndef __MWERKS__
 +    if (mkgp2pc_linkflow_choosing()) {
 +        PortApplyChoice(this, mkgp2pc_linkflow_choose(player->IsPressed(0x10), player->IsPressed(0x20), player->IsPressed(0x2100)));
@@ -96,9 +96,9 @@
 +    }
 +#endif
      confirmed = 0;
-     if (g_noCreditAtTitle == 1) {
+     if (g_creditReadyAtTitle == 1) {
          if (player->IsPressed(0x2100) && CreditMgr_TryConfirmPlay(0)) {
-@@ -34,6 +118,16 @@ int clFlowTitle::PollEntry() {
+@@ -36,6 +120,16 @@ int clFlowTitle::PollEntry() {
      }
      if (confirmed) {
          g_playConfirmed = 1;

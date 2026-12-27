@@ -1,5 +1,5 @@
-#include "game/singleton.h"
 /* Convert a version 0/1 card record into PlayerData. */
+#include "game/singleton.h"
 #include "game/types/PlayerData.h"
 #include "game/types/LegacyCardData.h"
 class clRankLog;
@@ -14,13 +14,8 @@ static inline clRankLog *GetSnapshotRankLog() {
 }
 unsigned char PlayerData::FromLegacyCard(LegacyCardData *card) {
     if (card == 0) return 0;
-    this->name[0] = card->name[0];
-    this->name[1] = card->name[1];
-    this->name[2] = card->name[2];
-    this->name[3] = card->name[3];
-    this->name[4] = card->name[4];
-    this->name[5] = card->name[5];
-    this->variant = card->chara;
+    for (int i = 0; i < 6; i++) this->name[i] = card->name[i];
+    this->lastCharacter = card->chara;
     for (int i = 0; i < 60; i++) {
         int item = Items_ResolveOwnedAlias(card, i);
         if (Items_PlayerOwnsAnyAlias(card, item, 1) == 1) {
@@ -64,7 +59,7 @@ unsigned char PlayerData::FromLegacyCard(LegacyCardData *card) {
     int a = 0;
     int b = 0;
     int c = 0;
-    get_title_result(GetSnapshotRankLog(), &a, &b, &c);
+    GetSnapshotRankLog()->GetTitleResult(&a, &b, &c);
     this->title = 0x71;
     this->titleName = c;
     this->playsLeft = card->remain;

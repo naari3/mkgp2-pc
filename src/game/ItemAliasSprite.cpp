@@ -1,31 +1,29 @@
-/* ---- ItemAliasSprite.c ---- */
 /* The item tables (descriptor, names, descriptions in both languages, the
  * unlock grid) open the unit's .rodata; their short strings and the
  * floats below make its .sdata2 (-rostr). */
 extern "C" {
 #include "game/types/ItemDescriptor.h"
+#include "game/GameIds.h"
+#include "game/types/ResCtrl.h"
 #include "src/game/ItemAliasSprite_tables.inc"
 
-/* ---- ItemAliasSprite_Render.c ---- */
 /* Item-alias sprite render hook, called by ItemSelectChildSprite::Draw before
  * the sprite layer is drawn. It is empty: the sprite handles are drawn by
  * SpriteHandle_DrawSingleLayer. */
-void ItemAliasSprite_Render(void) {
-}
+void ItemAliasSprite_Render(void) {}
 
-/* ---- ItemAliasSpriteDraw.cpp ---- */
 #pragma push
 #pragma exceptions on
 } /* extern "C" */
 #include "game/ItemAliasSprite.h"
 static inline void DrawPrimarySprite(ItemAliasSprite *self) {
-    SpriteLayer_SetResource(self->handles[0],self->resource);
-    SpriteHandle_SetPos(self->handles[0],self->x,self->y);
-    SpriteHandle_SetScale(self->handles[0],self->scaleX,self->scaleY);
-    unsigned int color=self->color;
-    SpriteHandle_SetRGB(self->handles[0],color>>24,(color>>16)&255,(color>>8)&255);
-    SpriteHandle_SetCornerAlpha(self->handles[0],color&255);
-    SpriteHandle_SetActiveFlag(self->handles[0],self->active);
+    SpriteLayer_SetResource(self->handles[0], self->resource);
+    SpriteHandle_SetPos(self->handles[0], self->x, self->y);
+    SpriteHandle_SetScale(self->handles[0], self->scaleX, self->scaleY);
+    unsigned int color = self->color;
+    SpriteHandle_SetRGB(self->handles[0], color >> 24, (color >> 16) & 255, (color >> 8) & 255);
+    SpriteHandle_SetCornerAlpha(self->handles[0], color & 255);
+    SpriteHandle_SetActiveFlag(self->handles[0], self->active);
     SpriteHandle_RecomputeCull(self->handles[0]);
 }
 
@@ -51,7 +49,10 @@ static inline void DrawPrimarySprite(ItemAliasSprite *self) {
  * temporary of an inline that copy propagation cannot fold into `this`
  * (here the loop's `last`). A getter or a helper returning its argument,
  * with or without a local, is folded (92 lines); `p = 0; if (s) p = s;`
- * gives the target's registers but keeps the test (14 lines). */
+ * gives the target's registers but keeps the test (14 lines).
+ * 12-27: `this ? this : 0`, a skipped or taken draw flag, `&s[i]` with i 0,
+ * an auto_ptr, a cast through int (all this in r29); an index loop that runs
+ * once (`self = this + i;`) puts this in r30. */
 static inline ItemAliasSprite *DrawPrimarySprites(ItemAliasSprite *sprites, int count) {
     ItemAliasSprite *last = 0;
     while (count-- > 0) {
@@ -64,81 +65,97 @@ static inline ItemAliasSprite *DrawPrimarySprites(ItemAliasSprite *sprites, int 
 void ItemAliasSprite::Draw() {
     ItemAliasSprite *self = DrawPrimarySprites(this, 1);
     unsigned int color;
-    unsigned char show=0;
+    unsigned char show = 0;
     if (self->alias) {
         int resource;
-        float x,y;
-        show=1;
-        if (self->style==0) {
-            resource=0x7C5;
-            x=20.0f*self->scaleX+self->x;
-            y=-14.0f*self->scaleY+self->y;
+        float x, y;
+        show = 1;
+        if (self->style == 0) {
+            resource = 0x7C5;
+            x = 20.0f * self->scaleX + self->x;
+            y = -14.0f * self->scaleY + self->y;
         } else {
-            resource=0xB69;
-            x=19.0f*self->scaleX+self->x;
-            y=-13.0f*self->scaleY+self->y;
+            resource = 0xB69;
+            x = 19.0f * self->scaleX + self->x;
+            y = -13.0f * self->scaleY + self->y;
         }
-        SpriteLayer_SetResource(self->handles[1],resource);
-        SpriteHandle_SetPos(self->handles[1],x,y);
-        SpriteHandle_SetScale(self->handles[1],self->scaleX,self->scaleY);
-        color=self->color;
-        SpriteHandle_SetRGB(self->handles[1],color>>24,(color>>16)&255,(color>>8)&255);
-        SpriteHandle_SetCornerAlpha(self->handles[1],color&255);
+        SpriteLayer_SetResource(self->handles[1], resource);
+        SpriteHandle_SetPos(self->handles[1], x, y);
+        SpriteHandle_SetScale(self->handles[1], self->scaleX, self->scaleY);
+        color = self->color;
+        SpriteHandle_SetRGB(self->handles[1], color >> 24, (color >> 16) & 255, (color >> 8) & 255);
+        SpriteHandle_SetCornerAlpha(self->handles[1], color & 255);
     }
-    int on=0;
-    if (self->active && show) on=1;
-    SpriteHandle_SetActiveFlag(self->handles[1],on);
+    int on = 0;
+    if (self->active && show) {
+        on = 1;
+    }
+    SpriteHandle_SetActiveFlag(self->handles[1], on);
     SpriteHandle_RecomputeCull(self->handles[1]);
 }
 #pragma pop
 extern "C" {
 
-/* ---- ItemAliasSprite.cpp ---- */
 #pragma push
 #pragma exceptions on
 } /* extern "C" */
 #include "game/ItemAliasSprite.h"
 static inline int ResolveItem(int item, signed char *alias) {
-    if (alias) *alias=0;
+    if (alias) {
+        *alias = 0;
+    }
     unsigned int index;
     unsigned char scratch;
-    if (item<0 || item>=0x147) index=0x146;
-    else {
-        int source=ItemAlias_DestToSource((unsigned char)item,&scratch);
-        if (alias && item!=0) *alias=scratch;
-        index=g_itemIdToIndexTable[source];
+    if (item < 0 || item >= 0x147) {
+        index = 0x146;
+    } else {
+        int source = ItemAlias_DestToSource((unsigned char)item, &scratch);
+        if (alias && item != 0) {
+            *alias = scratch;
+        }
+        index = g_itemIdToIndexTable[source];
     }
     return g_itemDescriptors[index].spriteId;
 }
 void ItemAliasSprite::SetItem(int item) {
-    this->item=item;
-    if (!((item>0 && item<0x115) || (item>0x115 && item<0x137))) this->item=0;
-    if (item>0x115 && item<0x137) {
-        this->resource=sAliasSpriteIds[item-0x115];
-        this->alias=0;
-    } else this->resource=ResolveItem(this->item,&this->alias);
+    this->item = item;
+    if (!((item > 0 && item < 0x115) || (item > 0x115 && item < 0x137))) {
+        this->item = 0;
+    }
+    if (item > 0x115 && item < 0x137) {
+        resource = sAliasSpriteIds[item - 0x115];
+        alias = 0;
+    } else {
+        resource = ResolveItem(this->item, &alias);
+    }
 }
 ItemAliasSprite::~ItemAliasSprite() {
-    for(int i=0;i<2;++i) SpriteHandle_Destroy(handles[i]);
+    for (int i = 0; i < 2; ++i) {
+        SpriteHandle_Destroy(handles[i]);
+    }
 }
-ItemAliasSprite::ItemAliasSprite(int style_,int layer_) {
-    style=style_; layer=layer_;
-    x=0.0f; y=0.0f;
-    scaleX=1.0f; scaleY=1.0f;
-    color=0xFFFFFFFF; active=1; item=0;
-    resource=ResolveItem(0,&alias);
+ItemAliasSprite::ItemAliasSprite(int style_, int layer_) {
+    style = style_;
+    layer = layer_;
+    x = 0.0f;
+    y = 0.0f;
+    scaleX = 1.0f;
+    scaleY = 1.0f;
+    color = 0xFFFFFFFF;
+    active = 1;
+    item = 0;
+    resource = ResolveItem(0, &alias);
     ResCtrl rc;
-    ResCtrl_Clear(&rc);
-    rc.resId=0x1422;
-    for (int i=0;i<2;++i) {
-        handles[i]=SpriteHandle_CreateDefault(&rc,layer);
-        SpriteHandle_SetActiveFlag(handles[i],0);
+    rc.Clear();
+    rc.resId = 0x1422;
+    for (int i = 0; i < 2; ++i) {
+        handles[i] = rc.CreateHandle(layer);
+        SpriteHandle_SetActiveFlag(handles[i], 0);
     }
 }
 #pragma pop
 extern "C" {
 
-/* ---- ItemTables.c ---- */
 #pragma push
 #pragma exceptions on
 /*
@@ -152,7 +169,7 @@ extern "C" {
 
 #include "game/ItemAlias.h"
 
-int GetCourseSectionType(int idx) {
+int Item_GetCategory(int idx) {
     if (idx < 0 || 0x115 < idx) {
         return 0;
     }
@@ -163,16 +180,18 @@ int GetCourseSectionType(int idx) {
 /* Find a table row by the player-resolved ID. The special ID 0x24 has no row. */
 #include "game/PlayerData.h"
 
-int ItemUnlockGrid_FindRow(int id)
-{
+int ItemUnlockGrid_FindRow(int id) {
     PlayerData *playerData;
     int row, column;
-    if (id == 0x24) return -1;
+    if (id == ITEM_STAR) {
+        return -1;
+    }
     playerData = &g_playerData;
     for (row = 0; row < 13; ++row) {
         for (column = 0; column < 6; ++column) {
-            if (id == PlayerData_ResolveUnlockedIdByIndex(playerData, g_itemUnlockGrid[row][column]))
+            if (id == PlayerData_ResolveUnlockedIdByIndex(playerData, g_itemUnlockGrid[row][column])) {
                 return row;
+            }
         }
     }
     return -1;
@@ -180,28 +199,27 @@ int ItemUnlockGrid_FindRow(int id)
 
 /* Raw item-unlock table queries. The 13 rows each contain six item IDs. */
 
-int ItemUnlock_FindColumn(int id)
-{
+int ItemUnlock_FindColumn(int id) {
     int row, column;
     for (row = 0; row < 13; ++row) {
         for (column = 0; column < 6; ++column) {
-            if (id == g_itemUnlockGrid[row][column]) return column;
+            if (id == g_itemUnlockGrid[row][column]) {
+                return column;
+            }
         }
     }
     return 0;
 }
 
-int ItemUnlock_Get(int row, int column)
-{
-    return g_itemUnlockGrid[row][column];
-}
+int ItemUnlock_Get(int row, int column) { return g_itemUnlockGrid[row][column]; }
 
-unsigned char ItemUnlock_Contains(int id)
-{
+unsigned char ItemUnlock_Contains(int id) {
     int row, column;
     for (row = 0; row < 13; ++row) {
         for (column = 1; column < 6; ++column) {
-            if (id == g_itemUnlockGrid[row][column]) return 1;
+            if (id == g_itemUnlockGrid[row][column]) {
+                return 1;
+            }
         }
     }
     return id == g_itemUnlockGrid[0][0];
@@ -214,19 +232,14 @@ unsigned char ItemUnlock_Contains(int id)
  * path for a key. */
 extern const char *ItemRes_LookupDatPathByKey(int key);
 
-const char *ItemRes_GetDatPathByKey(int key) {
-    return ItemRes_LookupDatPathByKey(key);
-}
+const char *ItemRes_GetDatPathByKey(int key) { return ItemRes_LookupDatPathByKey(key); }
 
-const char *ItemRes_LookupByKey_Thunk(int key) {
-    return ItemRes_LookupDatPathByKey(key);
-}
+const char *ItemRes_LookupByKey_Thunk(int key) { return ItemRes_LookupDatPathByKey(key); }
 
-/* Localized asset rows contain three variant pointers (12-byte stride).
- * Alias lookup writes a byte flag; its returned word selects the index table.
- */
+/* An item's description (three lines), in Japanese while
+ * isEnglishVersion() is 0. Unknown ids show row 0x146. */
 
-const char *Item_GetLocalizedVariantText(int id, int variant) {
+const char *Item_GetDescription(int id, int variant) {
     int index;
     unsigned char aliasScratch[8];
 
@@ -238,18 +251,17 @@ const char *Item_GetLocalizedVariantText(int id, int variant) {
     if (variant < 0 || variant > 2) {
         variant = 0;
     }
-    if (isJapanese() == 0) {
+    if (isEnglishVersion() == 0) {
         return g_itemDescTextJp[index][variant];
     } else {
         return g_itemDescTextEn[index][variant];
     }
 }
 
-/* Localized asset rows contain three variant pointers (12-byte stride).
- * Alias lookup writes a byte flag; its returned word selects the index table.
- */
+/* An item's short description (three lines; the item screens and
+ * KartInfoPanel show it), in Japanese while isEnglishVersion() is 0. */
 
-const char *Item_GetLocalizedAsset(int id, int variant) {
+const char *Item_GetShortDescription(int id, int variant) {
     int index;
     unsigned char aliasScratch[8];
 
@@ -261,42 +273,32 @@ const char *Item_GetLocalizedAsset(int id, int variant) {
     if (variant < 0 || variant > 2) {
         variant = 0;
     }
-    if (isJapanese() == 0) {
-        return g_itemAssetTable_EN[index][variant];
+    if (isEnglishVersion() == 0) {
+        return g_itemShortDescJp[index][variant];
     } else {
-        return g_itemAssetTable_JP[index][variant];
+        return g_itemShortDescEn[index][variant];
     }
 }
 
-
 const char *Item_GetLocalizedName(int id) {
     int index;
-    if (id < 0 || id >= 0x147) index = 0x146;
-    else index = g_itemIdToIndexTable[id];
-    if (isJapanese() == 0) return g_itemNameTextJp[index];
-    else return g_itemNameTextEn[index];
+    if (id < 0 || id >= 0x147) {
+        index = 0x146;
+    } else {
+        index = g_itemIdToIndexTable[id];
+    }
+    if (isEnglishVersion() == 0) {
+        return g_itemNameTextJp[index];
+    } else {
+        return g_itemNameTextEn[index];
+    }
 }
 
 /*
- * Item descriptor field accessors (paired).
- *
- *   Item_GetOverlayIcon @ 0x8023DB24 (size 0x64)
- *   Item_GetTier @ 0x8023DB88 (size 0x64)
- *
- * Both clamp itemDestId to [0..0x146], else fall back to sentinel index
- * 0x146.  In-range ids are routed through ItemAlias_DestToSource (with an
- * 8-byte alias scratch buffer on the stack) and then indexed into
- * g_itemIdToIndexTable[0x804EB6B0] to obtain a slot index into the global
- * ItemDescriptor array at 0x803DC530 (stride 0x10).
- *
- * The two fns differ only by which struct field they fetch
- * (Item_GetOverlayIcon -> overlayIcon, Item_GetTier ->
- * tier).
+ * Item descriptor fields, looked up by item id. An id outside 0..0x146 reads
+ * the last row (0x146); other ids are first mapped from alias to source item
+ * (ItemAlias_DestToSource), then through g_itemIdToIndexTable to a row.
  */
-
-
-
-
 
 unsigned int Item_GetOverlayIcon(unsigned int itemDestId) {
     unsigned int descriptorIndex;
@@ -326,10 +328,6 @@ unsigned int Item_GetTier(unsigned int itemDestId) {
     return g_itemDescriptors[descriptorIndex].tier;
 }
 
-
-
-
-
 unsigned int Item_GetResourceId(unsigned int itemDestId) {
     unsigned int descriptorIndex;
     int aliasedItemId;
@@ -345,29 +343,9 @@ unsigned int Item_GetResourceId(unsigned int itemDestId) {
 }
 
 /*
- * Item descriptor field accessor (spriteId, field_0).
- *
- *   Item_GetIconSprite @ 0x8023DC50 (size 0x9C)
- *
- * Clamps itemDestId to [0..0x146] (sentinel index 0x146 on out-of-range).
- * In-range ids are routed through ItemAlias_DestToSource (with a 16-byte
- * alias scratch buffer on the stack -- larger than the sibling
- * Item_GetOverlayIcon/Item_GetTier's 8-byte buf), then indexed into
- * g_itemIdToIndexTable to obtain a slot index into the global
- * ItemDescriptor array at 0x803DC530 (stride 0x10).
- *
- * Unlike the OverlayIcon/Tier pair this fn also takes an `outAliasByte`
- * out-param: when non-NULL it is pre-cleared to 0, then (only if
- * itemDestId != 0) overwritten with aliasScratch[0] -- the per-alias
- * flag byte set by ItemAlias_DestToSource. The id==0 short-circuit
- * leaves *outAliasByte at the pre-cleared 0.
- *
- * Returns ItemDescriptor[descriptorIdx].spriteId (field_0).
+ * The same lookup for the icon sprite. outAliasByte, when given, receives the
+ * alias flag byte that ItemAlias_DestToSource writes (0 for item id 0).
  */
-
-
-
-
 
 unsigned int Item_GetIconSprite(unsigned int itemDestId, unsigned char *outAliasByte) {
     unsigned int descriptorIndex;

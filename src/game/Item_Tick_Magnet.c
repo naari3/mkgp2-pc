@@ -6,7 +6,7 @@
 #include "game/DrawEffectSpawn.h"
 extern void TripleBladeRing_Update(void); /* with DrawEffectSpriteFx.h in place of this copy the unit does not build the same */
 #include "game/MathLib.h"
-#include "game/DbgScene_CopyMatrix3x4Transpose.h"
+#include "game/Mtx_TransposeFromMtx44.h"
 extern void TripleBladeRing_SetWorldYaw(DrawEffect *self, void *mtx, float yaw); /* with DrawEffectSpriteFx.h in place of this copy the unit does not build the same */
 #include "game/types/CameraView.h"
 #include "game/Item.h"
@@ -29,7 +29,7 @@ void Item_Tick_Magnet(ItemObject *self)
         w->fx = DrawEffect_SpawnDirect((DrawEffectCallback)TripleBladeRing_Update);
         self->state = ITEM_STATE_ACTIVE;
     case ITEM_STATE_ACTIVE:
-        GabyouItem_BuildLocalTransformFromHandJoint(1.0f, 0.0f, 1.0f, self, 1);
+        Item_BuildLocalTransformFromHandJoint(1.0f, 0.0f, 1.0f, self, 1);
         cam = &g_drawEffectCamera.eye;
         self->rotation.x = Vec3_PitchTo(cam, &self->position);
         self->rotation.y = Vec3_HorizontalYawTo(cam, &self->position);
@@ -38,7 +38,7 @@ void Item_Tick_Magnet(ItemObject *self)
         Matrix4_PreMultiplyRotX(self->rotation.x, m, m);
         Matrix4_PreMultiplyRotY(self->rotation.y, m, m);
         Mtx44_Translate(m, m, self->position);
-        DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m);
+        Mtx_TransposeFromMtx44(self->sprite.matrix, m);
         Item_HideDuringCoinJump(self, w->driver);
         if (w->fx) {
             if (self->sprite.animated) {
@@ -51,7 +51,7 @@ void Item_Tick_Magnet(ItemObject *self)
             if (w->fx) {
                 w->fx->finished = 1;
             }
-            SpriteSlot_Container_Free(self);
+            ItemObject_FreeToPool(self);
         }
         break;
     }

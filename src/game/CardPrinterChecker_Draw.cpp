@@ -1,8 +1,10 @@
+/* The card printer check's text (0x8008F5D4..0x8008FA2C): the error labels
+ * E51..E55 and the reader's status bytes. */
 extern "C" {
 #include "game/types/text_word.h"
 #include "game/TextRenderer_Draw.h"
 /* --- owned .rodata 0x803134C0..0x80313648 (tools/own_data.py) --- */
-/* [error code - 1][isJapanese() == 0 ? Japanese : English][line] */
+/* [error code - 1][isEnglishVersion() == 0 ? Japanese : English][line] */
 const char *const g_printerErrorLabels[6][2][2] = {
     { { "リーダライタの接続を確認してください", "E５１" }, { "Please confirm card R/W connections.", "E５１" } },
     { { "データを正しく保存できませんでした", "E５２" }, { "Data save failure", "E５２" } },
@@ -30,7 +32,7 @@ const char *const g_printerErrorLabels[6][2][2] = {
 #include "game/BootDispatcher.h"
 
 extern "C" {
-extern const char *const g_printerErrorLabels[][2][2]; /* status error labels [code - 1][isJapanese][line] */
+extern const char *const g_printerErrorLabels[][2][2]; /* status error labels [code - 1][isEnglishVersion][line] */
 
 extern int OSDisableInterrupts(void);
 extern void OSRestoreInterrupts(int);
@@ -39,6 +41,7 @@ extern unsigned long strlen(const char *s);
 #include "game/Sci2Card.h"
 #include "game/Sci2Card_Status.h"
 #include "game/CardRwResult.h"
+#include "game/types/Sci2Card.h"
 void TexMgr_DrawText_Format_Variant4(int mode, float x, float y, const char *fmt, ...);
 }
 
@@ -68,10 +71,10 @@ extern "C" void CardPrinterChecker_DrawStatusErrorLabel(int code)
 
     if (code != PRINTERSTAT_OK) {
         code--;
-        x = (24 - strlen(g_printerErrorLabels[code][isJapanese()][0])) * 4 + 232;
-        label = g_printerErrorLabels[code][isJapanese()][0];
+        x = (24 - strlen(g_printerErrorLabels[code][isEnglishVersion()][0])) * 4 + 232;
+        label = g_printerErrorLabels[code][isEnglishVersion()][0];
         TexMgr_DrawText_Format_Variant4(0, x, 200.0f, "%s", label);
-        TexMgr_DrawText_Format_Variant4(0, 308.0f, 296.0f, "%s", g_printerErrorLabels[code][isJapanese()][1]);
+        TexMgr_DrawText_Format_Variant4(0, 308.0f, 296.0f, "%s", g_printerErrorLabels[code][isEnglishVersion()][1]);
     }
 }
 
@@ -79,19 +82,19 @@ extern "C" int Sci2Card_ClassifyStatusToCode(void)
 {
     struct Sci2Card *card = Sci2Card_Singleton_Get();
 
-    if (Sci2Card_IsReplyOk(card) == 1) {
+    if (card->IsReplyOk() == 1) {
         return PRINTERSTAT_OK;
     }
-    if (Sci2Card_IsRetryExhausted(card) == 1) {
+    if (card->IsRetryExhausted() == 1) {
         return PRINTERSTAT_LINK;
     }
-    if (Sci2Card_IsWriteError(card) == 1) {
+    if (card->IsWriteError() == 1) {
         return PRINTERSTAT_WRITE;
     }
-    if (Sci2Card_IsCardJam(card) == 1) {
+    if (card->IsCardJam() == 1) {
         return PRINTERSTAT_JAM;
     }
-    return Sci2Card_IsPrinterError(card) == 1 ? (int)PRINTERSTAT_PRINTER : (int)PRINTERSTAT_SYSTEM;
+    return card->IsPrinterError() == 1 ? (int)PRINTERSTAT_PRINTER : (int)PRINTERSTAT_SYSTEM;
 }
 
 extern "C" void CardPrinterChecker_DrawResponseStatusBytes(unsigned char s1, unsigned char s2, unsigned char s3)

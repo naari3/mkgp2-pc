@@ -14,7 +14,7 @@
 
 
 extern int SoundMgr_CountActiveSEInstances(int se); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
+#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
@@ -95,7 +95,7 @@ void Item_Tick_UniboAttached(ItemObject *self)
                 w->seCh = -1;
             }
             ItemTracker_ReleaseLock(self);
-            SpriteSlot_Container_Free(self);
+            ItemObject_FreeToPool(self);
             return;
         }
     }
@@ -104,7 +104,7 @@ void Item_Tick_UniboAttached(ItemObject *self)
         w->u14.t = 1.0f;
     }
     w->u18.angle = BuildOrientationFromYaw(-0.087266445f + w->u18.angle);
-    GetSpawnPosition(&self->position, 0.0f, 5.0f, 1e+01f * w->u14.t);
+    Vec3_Set(&self->position, 0.0f, 5.0f, 10.0f * w->u14.t);
     Vec2_RotateY(&self->position, &self->position, w->u18.angle);
     Mtx_TransposeToMtx44(m, KartDriver_GetKartRootMtx(w->driver));
     v = self->position;
@@ -112,10 +112,7 @@ void Item_Tick_UniboAttached(ItemObject *self)
     self->rotation.y = BuildOrientationFromYaw(-0.17453289f + self->rotation.y);
     self->scale = 0.8f * w->u14.t;
     ApplyTransform(self);
-    ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[2]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
+    ItemObject_TickTimers(w->timers);
 }
 
 
@@ -146,9 +143,9 @@ void Item_Tick_Unibo(ItemObject *self)
                 }
             }
         }
-        SpriteSlot_Container_Free(self);
+        ItemObject_FreeToPool(self);
     } else {
-        GabyouItem_BuildLocalTransformFromHandJoint(5.0f, 0.0f, 0.5f, self, 1);
+        Item_BuildLocalTransformFromHandJoint(5.0f, 0.0f, 0.5f, self, 1);
     }
 }
 

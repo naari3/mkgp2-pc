@@ -1,29 +1,23 @@
+/*
+ * 0x8022664C..0x80226954: clCSSceneNextRaceGP, the scene before the next
+ * Grand Prix race. Its constructor counts the race (g_raceCounter, the
+ * 150cc count, the round in the rank log, the play count); the scene then
+ * shows one FlowPanel message and is done.
+ * The TU owns the vtable and RTTI (0x804EDF58..0x804EDF80, .sdata 0x806D0530;
+ * clCSSceneNextRaceGP : clSceneInterface).
+ */
 #include "game/FlowPanelMsg.h"
 #include "game/types/size_t.h"
 #include "game/GameIds.h"
 #include "game/singleton.h"
-/*
- * 0x80226670..0x80226954: single-play join message scene (vtable
- * __vt__19clCSSceneNextRaceGP, base clSceneInterface __vt__16clSceneInterface). Shows one FlowPanel
- * message and counts the join. RTTI names: clCSSceneNextRaceGP : clSceneInterface.
- * The TU owns the vtable and RTTI (0x804EDF58..0x804EDF80, .sdata 0x806D0530).
- */
-
 #include "game/types/operator_new.h"
-
 #include "game/types/InputState.h"
-
 #include "game/types/FlowPanel.h"
-
-class clRankLog;
 
 extern "C" {
 #include "game/RoundResult.h"
-#include "game/FlowPanel.h"
 #include "game/PlayStats.h"
 }
-
-
 
 #include "game/types/clSceneInterface.h"
 #include "game/RankLog.h"
@@ -51,14 +45,9 @@ struct clCSSceneNextRaceGP : clSceneInterface {
     void Draw();
 };
 
-void clCSSceneNextRaceGP::Draw() {
-    panel->Draw();
-}
+void clCSSceneNextRaceGP::Draw() { panel->Draw(); }
 
-static void NextRaceGP_CountFrame(float *time)
-{
-    *time += 1.0f;
-}
+static void NextRaceGP_CountFrame(float *time) { *time += 1.0f; }
 
 void clCSSceneNextRaceGP::Update() {
     bool pressed = MenuInput_Get()->held == 1;
@@ -74,7 +63,7 @@ void clCSSceneNextRaceGP::Update() {
         if (time >= 30.0f) {
             time = 0.0f;
             state = STATE_MESSAGE;
-            clFlowKart_SetupTextLayout(panel, FLOWMSG_PICTURE_18D1);
+            panel->SetLayout(FLOWMSG_PICTURE_18D1);
         }
         break;
     case STATE_MESSAGE:
@@ -101,9 +90,7 @@ clCSSceneNextRaceGP::~clCSSceneNextRaceGP() {
     }
 }
 
-void clCSSceneNextRaceGP::Destroy() {
-    delete this;
-}
+void clCSSceneNextRaceGP::Destroy() { delete this; }
 
 inline clCSSceneNextRaceGP::clCSSceneNextRaceGP() {
     state = STATE_INTRO;
@@ -115,12 +102,10 @@ inline clCSSceneNextRaceGP::clCSSceneNextRaceGP() {
         g_cc150RaceCount++;
     }
     if (RankLog_Get()) {
-        RankLog_OnRoundComplete(RankLog_Get());
-        (RankLog_Get())->ResetRaceStagingState();
+        RankLog_Get()->OnRoundComplete();
+        RankLog_Get()->ResetRaceStagingState();
     }
     PlayStats_IncPlayCount();
 }
 
-extern "C" clSceneInterface *clCSSceneNextRaceGP_Create(void) {
-    return new clCSSceneNextRaceGP;
-}
+extern "C" clSceneInterface *clCSSceneNextRaceGP_Create(void) { return new clCSSceneNextRaceGP; }

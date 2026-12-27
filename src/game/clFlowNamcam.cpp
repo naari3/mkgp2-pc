@@ -112,19 +112,19 @@ clFlowNamcam::clFlowNamcam() {
     for(int i=0;i<11;i++) {
         if(i==0) {
             icons[i]=new Sprite(0x1b2,0,0);
-            Sprite_SetAnimParam(icons[i],0xc32,mileageCharacter[g_characterId][1]); icons[i]->Preload();
+            icons[i]->SetAnimParam(0xc32,mileageCharacter[g_characterId][1]); icons[i]->Preload();
             labels[i]=new Sprite(0x1ae,0,0);
-            Sprite_SetAnimParam(labels[i],0x1cb7,mileageCharacter[g_characterId][0]); labels[i]->Preload();
+            labels[i]->SetAnimParam(0x1cb7,mileageCharacter[g_characterId][0]); labels[i]->Preload();
         } else {
             if(available[i]) {
                 icons[i]=new Sprite(0x1b3,0,0);
-                Sprite_SetAnimParam(icons[i],0xc3f,mileageEntries[i-1].label); icons[i]->Preload();
+                icons[i]->SetAnimParam(0xc3f,mileageEntries[i-1].label); icons[i]->Preload();
                 icons[i]->alpha=0.7f;
                 icons[i]->SetScale(0.6f);
                 count++;
             } else icons[i]=new Sprite(0x1b1,1,0);
             labels[i]=new Sprite(0x1ae,0,0);
-            Sprite_SetAnimParam(labels[i],0x1cb7,mileageEntries[i-1].title); labels[i]->Preload();
+            labels[i]->SetAnimParam(0x1cb7,mileageEntries[i-1].title); labels[i]->Preload();
         }
         icons[i]->SetPos(51.0f*(float)i+65.0f,308.0f);
         icons[i]->SetFlag(1);
@@ -145,7 +145,7 @@ clFlowNamcam::clFlowNamcam() {
     SetupBgSprites(0); g_confirmFlag=0;
     unsigned char allow=1;
     if(g_gameMode != GAMEMODE_VS && !g_playerData.camera) allow=0;
-    if(!allow || !GetVBlankFlag() || VBlankValue_Get() == 1) {
+    if(!allow || !CameraAvailable_Get() || CameraOff_Get() == 1) {
         if(g_gameMode == GAMEMODE_GP) next=FLOW_CUP;
         else if(g_gameMode == GAMEMODE_TA) next=FLOW_COURSE;
         skip=1; prompt=0; ticks=0xd2;
@@ -221,7 +221,7 @@ int clFlowNamcam::Update() {
         } else {
             if (--syncWait <= 0) {
                 if (captured != 0) {
-                    ResetIOPorts();
+                    PCBComm_ResendDisplayContext();
                 }
                 next = FLOW_COURSE_BT;
             }
@@ -386,7 +386,7 @@ int clFlowNamcam::Confirm() {
         PlaySoundDSP(0x278);
     }
     confirmed = 0;
-    player = InputMgr_GetPlayer(GetInputManager(), 0);
+    player = GetInputManager()->GetPlayer(0);
     if (cursorL != 0) {
         if (cursorL->AdvanceAnim(0.0165f) == 0) {
             confirmed = 1;
@@ -413,13 +413,13 @@ int clFlowNamcam::Confirm() {
             int cfgY;
             int cfgX;
 
-            GX_BeginDraw();
+            G2D_End();
             GXTexModeSync();
             cfgX = g_backupData.namCamOffsetX;
             cfgY = g_backupData.namCamOffsetY;
             ctx = GetDisplayContext(GetDisplayBufferIndex());
             DrawNamCamFrame(ctx, namcam->tex, cfgX, cfgY);
-            GX_EndDraw(0);
+            G2D_Begin(0);
             captured = 1;
             SoundMgr_Play(0x16);
             g_namCamFlag = 1;

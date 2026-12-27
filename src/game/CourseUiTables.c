@@ -1,3 +1,5 @@
+/* The course screens' id tables: course preview animations, cup panels,
+ * round labels, short course names and the record cursor's x position. */
 #define COURSEUITABLES_OWNER
 #include "game/CourseUiTables.h"
 /* --- owned .rodata 0x8039EA10..0x8039ECC8 (tools/own_data.py) --- */
@@ -20,26 +22,18 @@ const short g_coursePreviewAnimIds[17][8][2] = {
     { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } }, /* CUP_YI_CHALLENGE */
     { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } } /* CUP_DN_CHALLENGE */
 };
-const short g_cupPanelSpriteIds[18] = { 5929, 5930, 5932, 5933, 5934, 5935, 5936, 5929, 5931, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-const short g_roundLabelAnimIds[8] = { 5938, 5939, 5940, 5941, 5938, 5939, 5940, 5941 };
-const short g_courseShortIds[8][2] = { 5864, 5863, 5867, 5868, 5885, 5886, 5887, 5888, 5889, 5890, 5891, 5892, 5861, 5862, 5865, 5866 };
+const short g_cupPanelSpriteIds[18] = { 0x1729, 0x172A, 0x172C, 0x172D, 0x172E, 0x172F, 0x1730, 0x1729, 0x172B, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+const short g_roundLabelAnimIds[8] = { 0x1732, 0x1733, 0x1734, 0x1735, 0x1732, 0x1733, 0x1734, 0x1735 };
+const short g_courseShortIds[8][2] = { 0x16E8, 0x16E7, 0x16EB, 0x16EC, 0x16FD, 0x16FE, 0x16FF, 0x1700, 0x1701, 0x1702, 0x1703, 0x1704, 0x16E5, 0x16E6, 0x16E9, 0x16EA };
 const float g_courseRecordCursorX[17] = { 450.0f, 420.0f, 376.0f, 460.0f, 430.0f, 386.0f, 430.0f, 460.0f, 490.0f, 418.0f, 500.0f, 516.0f, 410.0f, 415.0f, 460.0f, 510.0f, 0.0f };
 
-float Course_GetRecordCursorX(int cup, int longRound) {
-    return g_courseRecordCursorX[(cup - 1) * 2 + longRound];
-}
+float Course_GetRecordCursorX(int cup, int longRound) { return g_courseRecordCursorX[(cup - 1) * 2 + longRound]; }
 
-short GetCourseShortIdByCupAndMirror(int cup, int round) {
-    return g_courseShortIds[cup - 1][round % 2];
-}
+short GetCourseShortIdByCupAndMirror(int cup, int round) { return g_courseShortIds[cup - 1][round % 2]; }
 
-int Round_GetLabelAnimId(int i) {
-    return g_roundLabelAnimIds[i];
-}
+short Round_GetLabelAnimId(int i) { return g_roundLabelAnimIds[i]; }
 
-short Cup_GetPanelSpriteId(int i) {
-    return g_cupPanelSpriteIds[i];
-}
+short Cup_GetPanelSpriteId(int i) { return g_cupPanelSpriteIds[i]; }
 
 short Course_GetPreviewAnimId(int cup, int round, int second) {
     if (second == 0) {

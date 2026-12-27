@@ -1,12 +1,12 @@
 #ifndef GAME_TYPES_BRESSPARTICLE_H
 #define GAME_TYPES_BRESSPARTICLE_H
 
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 
 typedef struct BressParticle {
     unsigned char active;
-    Vec3f v;
-    Vec3f pos;
+    Vec v;
+    Vec pos;
     float scale;
     float alpha;
     float c[3];

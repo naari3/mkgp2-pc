@@ -12,13 +12,13 @@ struct YIState {
     float timedSeVolume;
     int shortSeFrames;
     int timedSeFrames;
-    int x28;
-    int x2c;
+    int unused28; /* never used */
+    int unused2C; /* cleared, never read */
 
     YIState() {
         shortSeFrames = 0;
         timedSeFrames = 0;
-        x2c = 0;
+        unused2C = 0;
         introSeOn = 0;
         shortSeOn = 0;
         loopSeOn = 0;
@@ -49,7 +49,7 @@ static inline float QuadCross(float edgeX, float posZ, float edgeZ, float posX) 
     return edgeX * posZ - edgeZ * posX;
 }
 
-static inline unsigned char InQuad(const float *q, const Vec3f *p) {
+static inline unsigned char InQuad(const float *q, const Vec *p) {
     float z0, x3, z3, x2, z2, pz, px, x1, z1, x0;
     x0 = q[0]; px = p->x; z0 = q[1]; z1 = q[3]; x1 = q[2]; pz = p->z;
     if ((QuadCross(x1 - x0, pz - z0, z1 - z0, px - x0) <= 0.0f) == 0) {
@@ -70,7 +70,7 @@ static inline unsigned char InQuad(const float *q, const Vec3f *p) {
 }
 
 inline void YIState::Update() {
-    Vec3f pos;
+    Vec pos;
 
     if (!IsRaceStarted()) {
         if (!introSeOn) {
@@ -86,7 +86,7 @@ inline void YIState::Update() {
             SoundMgr_Stop(0x3E);
         }
     }
-    CObj_GetEyePosition(GetCourseScene3D(), &pos);
+    GetCourseScene3D()->GetEyePosition(&pos);
     if (!g_longRoundFlag) {
         if (InQuad(kYIShortRoundSoundQuad, &pos) == 1) {
             if (++shortSeFrames >= 0x78) {

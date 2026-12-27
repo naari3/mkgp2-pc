@@ -1,4 +1,4 @@
-/* ---- Backup.c ---- */
+/* ---- Backup.cpp ---- */
 /* The backup record (g_backupData, published as g_backupShadowCopy)
  * @ 0x80073F6C..0x8007593C: the PCB id to IP address table lookups, factory defaults, publishing, the card capture
  * stamp, the time attack records, the clear commands of the test mode, the
@@ -66,7 +66,7 @@ OperationClockState g_operationClock;
 unsigned char g_scheduleGateReload = 1;
 unsigned char g_scheduleGateValue = 1;
 
-/* kept local: with triforce/amcoin.h in place of the local copies this unit does not build */
+/* triforce/amcoin.h takes a CoinStats *; this unit fills its own CoinCounters view */
 extern void AmCoin_GetStats(CoinCounters *out);
 #include "game/types/mem_fns.h"
 extern unsigned int wcslen(const wchar *s); /* MSL_C/wstring.h needs MSL's cstddef, not on the game units' include path */
@@ -253,7 +253,7 @@ static inline unsigned int CalendarSeconds(const OSCalendarTime *time)
         + time->hour * 3600 + time->min * 60 + time->sec;
 }
 
-unsigned char Backup_GetMinutesSinceBoot(unsigned int threshold)
+unsigned char Backup_HoursSinceSaveAtLeast(unsigned int threshold)
 {
     OSCalendarTime boot;
     OSCalendarTime now;
@@ -430,12 +430,7 @@ int Backup_ClearHiScores(void)
                         times[rank] = 599.999f;
                         if (rank < 10) {
                             HiScoreName *rec = &names[rank];
-                            rec->name[0] = 0;
-                            rec->name[1] = 0;
-                            rec->name[2] = 0;
-                            rec->name[3] = 0;
-                            rec->name[4] = 0;
-                            rec->name[5] = 0;
+                            for (int k = 0; k < 6; k++) rec->name[k] = 0;
                             for (c = 0; c < wcslen(g_defaultHiScoreNames[course]) && c < 5; c++) {
                                 rec->name[c] = g_defaultHiScoreNames[course][c];
                             }
@@ -516,12 +511,12 @@ void ServiceMode_UpdateScheduleGate(void) {
     OSCalendarTime time;
 
     if (PcbSync_AlwaysZero_Stub() || g_scheduleGateReload != 0) {
-        g_scheduleGateValue = ServiceValue_Get();
+        g_scheduleGateValue = CardRwOff_Get();
         g_scheduleGateReload = 0;
     }
-    if (ServiceEnable_Get() && g_scheduleGateValue != 1) {
+    if (CardRwAvailable_Get() && g_scheduleGateValue != 1) {
         OSTicksToCalendarTime(OSGetTime(), &time);
-        ServiceValue_Set(in_window(&time));
+        CardRwOff_Set(in_window(&time));
     }
 }
 
@@ -660,7 +655,7 @@ struct BootHead {
     BootPair pair;
     int a20, a24;
     unsigned short a28;
-    unsigned char a2a;
+    unsigned char debugDisplay; /* BackupData::debugDisplay */
     BootPackedSeven packed2b;
     int a34, a38, a3c, a40, a44, a48, a4c;
     unsigned short a50;
@@ -676,9 +671,9 @@ typedef char BootBackupSizeCheck[sizeof(BootBackup) == 0x6a20 ? 1 : -1];
 struct BootDescriptor { unsigned int words[2]; int size, type; };
 extern "C" {
 BootDescriptor g_backupReadDesc;
-/* kept local: with game/CreditMgr.h in place of the local copies this unit does not build */
+/* game/CreditMgr.h declares it with no argument; this unit's call passes one */
 void CreditMgr_ResetState(int);
-/* kept local: with triforce/ambackup.h in place of the local copies this unit does not build */
+/* triforce/ambackup.h takes (unsigned long, void *, struct BackupConfig *); this unit passes its BootBackup / BootDescriptor views */
 int BackupReadConfigured(int, BootBackup *, BootDescriptor *);
 }
 #define g_backupData (*(BootBackup *)&g_backupData)
@@ -698,6 +693,7 @@ static inline void SnapshotBootBackup() {
     g_backupShadowCopy.large = g_backupData.large;
     g_backupShadowCopy.tail = g_backupData.tail;
 }
+/* fakematch (byte offset): byte 0x2A is BootHead::debugDisplay. natural: a BootBackup * argument and backup->head.debugDisplay = 0. 12-27, lane 1: that changes the code; so does g_backupData.head.debugDisplay = 0 written in GameBoot_Init (both store through r30, the address kept from earlier, where the target loads g_backupData's address afresh into r4 and passes that same register to BackupWriteSlot1). */
 static inline void FinishBootBackup(char *backup) {
     backup[0x2a] = 0;
     if (g_backupAvailable && g_backupBusy == 0) {

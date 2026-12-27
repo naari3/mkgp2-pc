@@ -7,7 +7,7 @@
  *
  * RESCTRL_EXTERN_DTOR: only declare the destructor. A -sym on unit then
  * defines it where its copy must be placed: inline in the unit's own file
- * (csSceneCoinMilage.cpp, ResultFx.cpp), or out of line in
+ * (csSceneCoinMilage.cpp, clCSPartsChallenge.cpp), or out of line in
  * game/ResCtrlDtor.h (CreditMgr.c). */
 typedef struct ResCtrl ResCtrl;
 /* ResCtrl::mode, the sprite's TEV setup (SpriteHandle's tevMode). Macros,
@@ -82,6 +82,10 @@ struct ResCtrl {
 #ifdef __cplusplus
     void Reset();
     void Draw(int layer); /* inline in game/ChoicePanelInline.h: SpriteHandle_DrawOnce(this, layer) */
+    int CreateHandle(int layer);
+    unsigned char DrawOnce(int layer);
+    int CreateHandleEx(int type, unsigned char keep);
+    void Clear();
 #endif
 };
 

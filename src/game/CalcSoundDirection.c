@@ -1,22 +1,22 @@
-/* Course BGM direction, 0x80064D28..0x80064F58: the pan and volume of the
- * course's positional BGM from the kart's place on the path, and the load
- * and release of the course BGM blob. */
+/* Auto drive, 0x80064D28..0x80064F58: the steering and accelerator that
+ * drive a kart along the course path (the attract demo, a finished kart in
+ * VS, the TA ghost), and the load and release of the course's
+ * *_Auto.bin path file. (The file name is the old one; the mkgp2-pc port
+ * patches it under that name.) */
 #include "game/CalcSoundDirection.h"
 #include "game/types/PathEntry.h"
 
-#include "game/types/RivalWaypoint.h"
+#include "game/types/PathCursor.h"
 
-int g_soundDirLookahead = 6;
-int g_soundDirLastSegment = -1;
-int *g_courseBgmSize;          /* .sbss 0x806D10EC: the same pointer again */
-int *g_courseBgm;              /* .sbss 0x806D10E8 */
-RivalWaypoint *g_soundDirPoint;    /* .sbss 0x806D10E4 */
-int g_courseBgmLeadingZeroWords;  /* .sbss: leading empty entries */
+int g_autoDriveLookahead = 6;
+int g_autoDriveLastSegment = -1;
+int *g_autoDrivePathCopy;          /* .sbss 0x806D10EC: the same pointer again */
+int *g_autoDrivePath;              /* .sbss 0x806D10E8 */
+Waypoint *g_autoDriveTarget;    /* .sbss 0x806D10E4 */
+int g_autoDrivePathEmptyEntries;  /* .sbss: leading empty entries */
 #include "game/PathManager.h"
 #include "game/KartItem.h"
-/* dolphin/mtx.h needs MSL's <stdarg.h>, which is not on the game units' include path */
-extern void PSMTXCopy(float (*src)[4], float (*dst)[4]);
-extern void PSMTXMultVec(float (*mtx)[4], float *src, float *dst);
+#include "game/types/mtx_fns.h"
 #include "game/types/math_fns.h"
 #include "game/MemoryManager_Alloc.h"
 #include "game/clGame.h"
@@ -25,79 +25,83 @@ extern void PSMTXMultVec(float (*mtx)[4], float *src, float *dst);
 /* ASSUMED to be this file's first function: a global render hook without
  * arguments, empty in this build, that the race scenes call each frame
  * between the collision and item passes; it stands right before
- * CalcSoundDirection (a debug drawing of the BGM direction would fit). The
+ * AutoDrive_CalcInput (a debug drawing of the target point would fit). The
  * file before it ends with its header functions. No exception table entry. */
-void SoundDirection_DebugDraw(void) {
+void AutoDrive_DebugDraw(void) {
 }
 
-float CalcSoundDirection(struct KartDriver *kart, struct PathManager *path, float *outVolume, int index) {
-    float out[3];
-    float vec[3];
+/* The auto drive's input for the kart: steers towards a path point a few
+ * nodes ahead. Returns the steering (-1..1, full lock beyond 13 degrees)
+ * and writes the accelerator (0.9 less 0.6 per unit of steering) to
+ * *outAccel. */
+float AutoDrive_CalcInput(struct KartDriver *kart, struct PathManager *path, float *outAccel, int index) {
+    Vec out;
+    Vec vec;
     float mtx[3][4];
     PathEntry *entry;
-    RivalWaypoint *point;
+    Waypoint *point;
     int segment;
-    float pan;
+    float steer;
 
     if (kart == 0) {
         return 0.0f;
     }
     entry = PathManager_GetEntrySubStruct(path, index);
     segment = entry->maxNode;
-    if (g_soundDirLastSegment != -1 && segment != g_soundDirLastSegment && g_soundDirLookahead > 3) {
-        g_soundDirLookahead--;
+    if (g_autoDriveLastSegment != -1 && segment != g_autoDriveLastSegment && g_autoDriveLookahead > 3) {
+        g_autoDriveLookahead--;
     }
-    g_soundDirLastSegment = segment;
-    point = Path_LookupMaxProgressOffset(path, index, g_soundDirLookahead);
-    g_soundDirPoint = point;
-    vec[0] = point->x;
-    vec[1] = 0.0f;
-    vec[2] = point->z;
+    g_autoDriveLastSegment = segment;
+    point = Path_LookupMaxProgressOffset(path, index, g_autoDriveLookahead);
+    g_autoDriveTarget = point;
+    vec.x = point->x;
+    vec.y = 0.0f;
+    vec.z = point->z;
     PSMTXCopy((float (*)[4])KartDriver_GetKartRootMtx(kart), mtx);
-    vec[0] = -(vec[0] - mtx[0][3]);
-    vec[2] = vec[2] - mtx[2][3];
+    vec.x = -(vec.x - mtx[0][3]);
+    vec.z = vec.z - mtx[2][3];
     mtx[0][3] = 0.0f;
     mtx[1][3] = 0.0f;
     mtx[2][3] = 0.0f;
-    PSMTXMultVec(mtx, vec, out);
-    pan = 57.29577951308232 * (float)atan2(out[0], out[2]);
-    if (pan > 13.0f) {
-        pan = 1.0f;
-    } else if (pan < -13.0f) {
-        pan = -1.0f;
+    PSMTXMultVec(mtx, &vec, &out);
+    steer = 57.29577951308232 * (float)atan2(out.x, out.z);
+    if (steer > 13.0f) {
+        steer = 1.0f;
+    } else if (steer < -13.0f) {
+        steer = -1.0f;
     } else {
-        pan = pan / 13.0f;
+        steer = steer / 13.0f;
     }
-    *outVolume = 0.9f - 0.6f * (float)__fabs(pan);
-    return pan;
+    *outAccel = 0.9f - 0.6f * (float)__fabs(steer);
+    return steer;
 }
 
-void CourseBgm_Free(void) {
-    MemoryManager_Free(g_courseBgm);
-    g_courseBgm = 0;
-    g_courseBgmSize = 0;
+void AutoDrivePath_Free(void) {
+    MemoryManager_Free(g_autoDrivePath);
+    g_autoDrivePath = 0;
+    g_autoDrivePathCopy = 0;
 }
 
-/* Load the course BGM blob and count its leading empty 16-byte entries;
- * without a file the pointers are cleared. Resets the direction state. */
-void CourseBgm_Load(void) {
+/* Load the course auto drive path and count its leading empty 16-byte entries;
+ * without a file the pointers are cleared. Resets the lookahead state. */
+void AutoDrivePath_Load(void) {
     char *path;
     int *p;
 
-    path = GetCourseBgmFilePath();
+    path = GetCourseAutoDrivePath();
     if (path != 0) {
-        g_courseBgm = DVDFile_LoadSync(path);
-        g_courseBgmSize = g_courseBgm;
-        g_courseBgmLeadingZeroWords = 0;
-        for (p = g_courseBgm; *p == 0; p += 4) {
-            g_courseBgmLeadingZeroWords = g_courseBgmLeadingZeroWords + 1;
+        g_autoDrivePath = DVDFile_LoadSync(path);
+        g_autoDrivePathCopy = g_autoDrivePath;
+        g_autoDrivePathEmptyEntries = 0;
+        for (p = g_autoDrivePath; *p == 0; p += 4) {
+            g_autoDrivePathEmptyEntries = g_autoDrivePathEmptyEntries + 1;
         }
     } else {
-        g_courseBgm = 0;
-        g_courseBgmSize = 0;
-        g_courseBgmLeadingZeroWords = 0;
+        g_autoDrivePath = 0;
+        g_autoDrivePathCopy = 0;
+        g_autoDrivePathEmptyEntries = 0;
     }
-    g_soundDirLookahead = 6;
-    g_soundDirLastSegment = -1;
-    g_soundDirPoint = 0;
+    g_autoDriveLookahead = 6;
+    g_autoDriveLastSegment = -1;
+    g_autoDriveTarget = 0;
 }

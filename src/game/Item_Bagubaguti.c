@@ -25,7 +25,7 @@
 static void Item_Bagubaguti_Fade(ItemObject *self)
 {
     int landed;
-    Item_DecayVelocityScalar(self, 2.4f);
+    Item_EaseScale(self, 2.4f);
     if (Item_AdvanceFallingDrop(self, 0.0f, &landed, 0) && landed) {
         self->velocity.y = 0.0f;
     }
@@ -75,11 +75,11 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
         sn = cos(self->rotation.y);
         self->velocity.z = 0.5f * (3.0f * sn);
         d = Vec3_HorizontalDistance(&self->position, &sub->anchor);
-        if (1e+02f < d) {
+        if (100.0f < d) {
             dir.x = self->position.x - sub->anchor.x;
             dir.z = self->position.z - sub->anchor.z;
-            dir.x = 1e+02f * (dir.x / d);
-            dir.z = 1e+02f * (dir.z / d);
+            dir.x = 100.0f * (dir.x / d);
+            dir.z = 100.0f * (dir.z / d);
             self->position.x = sub->anchor.x + dir.x;
             self->position.z = sub->anchor.z + dir.z;
             sub->u14.angle = BuildOrientationFromYaw(1.570796f + sub->u14.angle);
@@ -87,7 +87,7 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
         break;
     }
     self->velocity.y += -0.1f;
-    Item_DecayVelocityScalar(self, 2.4f);
+    Item_EaseScale(self, 2.4f);
     if (sub->seCh < 0) {
         sub->seCh = SoundMgr_CountActiveSEInstances(0xD2);
         if (sub->seCh >= 0) {
@@ -144,7 +144,6 @@ void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub)
     }
 }
 
-extern void Item_Bagubaguti_Dropped(ItemObject *self, ItemWorkCommon *sub);
 
 void Item_Tick_Bagubaguti(ItemObject *self)
 {
@@ -166,7 +165,7 @@ void Item_Tick_Bagubaguti(ItemObject *self)
                 Item_BeginFadeIn(self);
                 self->subStep++;
             case ITEM_STEP_RUN:
-                GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.0943947f, 1.0f, self, 1);
+                Item_BuildLocalTransformFromHandJoint(0.0f, 2.0943947f, 1.0f, self, 1);
                 Item_HideDuringCoinJump(self, sub->driver);
                 switch (sub->launch) {
                 case 1:

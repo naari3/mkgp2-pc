@@ -112,7 +112,7 @@ extern "C" void DebugOverlay_Dispatch(FlowDispatcher *self)
         Profiler_DrawBar(2, 10, 39);
         Profiler_DrawBar(2, 11, 19);
         Profiler_DrawBar(2, 12, 15);
-        OverlayText(1, 2, 16, "clRom          %04d", clRom_GetActiveCount());
+        OverlayText(1, 2, 16, "clRom          %04d", clRom_GetPeakCount());
         OverlayText(1, 2, 17, "cLNormal3DWrap %04d", cLNormal3DWrap_Mgr_GetPeakActiveCount());
         break;
     case 3:
@@ -194,14 +194,12 @@ extern "C" void DebugOverlay_Dispatch(FlowDispatcher *self)
     }
 }
 
-/* ---- FlowDispatcher_Dtor.cpp ---- */
 #include "game/MemoryManager_Alloc.h"
 
-#include "game/types/FlowObject.h"
+#include "game/types/clJobRunner.h"
 
 #include "game/types/FlowDispatcher.h"
 
-/* 0x8002C554, linked as FlowDispatcher_Dtor (main.c calls it by that name). */
 FlowDispatcher::~FlowDispatcher()
 {
     if (current != 0) {
@@ -218,11 +216,10 @@ FlowDispatcher::~FlowDispatcher()
 #include "game/CreditHud.h"
 extern "C" {
 #include "game/types/BackupData.h"
-#include "game/Sci2Card_PollAndAdvanceState.h"
+#include "game/Sci2CardRW.h"
 #include "game/BootDispatcher.h"
-#include "game/Scene_Draw.h"
-int Vtable_CallSlot2(FlowObject *); /* defined on a VtableSlot2 view (Vtable_CallSlot2.cpp); this unit passes its FlowObject */
-void GXDrawDone(); /* dolphin/gx/GXManage.h needs MSL's stdarg.h, not on the game units' include path */
+#include "game/clJobRunner.h"
+#include "dolphin/gx/GXManage.h"
 void Flow_TransitionTo(FlowDispatcher *, int);
 void DebugOverlay_Dispatch(FlowDispatcher *);
 #include "game/PCBCheck.h"
@@ -230,8 +227,8 @@ unsigned char ServiceButton_Handler(void);
 struct InputManager;
 #include "game/WrapInRange.h"
 #include "game/StrPcbDevice.h"
-unsigned char BootConfigFlag_Get(void);
-void CardTaskWelcome_DrawStatus(REG_ARGS1(void *unused)); /* the register-argument view of its definition; no header declares it */
+unsigned char BootDeviceCheck_Get(void);
+void StrPcb_DrawErrorScreen(REG_ARGS1(void *unused)); /* the register-argument view of its definition; no header declares it */
 #include "game/SpriteHandle.h"
 }
 #include "game/types/clInputInterface.h"
@@ -256,7 +253,7 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
             Frame_PostDraw_BackupBuffer();
             {
                 ScopedTimer update(6);
-                int next = Vtable_CallSlot2(self->current);
+                int next = Scene_Update(self->current);
                 if (!self) DebugPrintf("run after 0\n");
                 if (next != -2) {
                     if (next == -3) {
@@ -284,7 +281,7 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
                 Profiler_ResetWriteIndex();
             }
             if (g_backupData.debugDisplay) {
-                clInputInterface *input = InputMgr_GetPlayer(GetInputManager(), 0);
+                clInputInterface *input = GetInputManager()->GetPlayer(0);
                 int change = 0;
                 if (input->IsPressed(0x40) == 1) change = -1;
                 else if (input->IsPressed(0x80) == 1) change = 1;
@@ -292,10 +289,10 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
             }
         }
         StrPcb *pcb = StrPcb_GetInstance();
-        if (pcb && BootConfigFlag_Get() == 1) {
-            StrPcb_GetErrorCodeString(pcb);
-            if (StrPcb_HasError(pcb) == 1) error = 1;
-            if (StrPcb_GetCommErrorFlag(pcb) == 1) error = 1;
+        if (pcb && BootDeviceCheck_Get() == 1) {
+            pcb->GetErrorCodeString();
+            if (pcb->HasError() == 1) error = 1;
+            if (pcb->GetCommErrorFlag() == 1) error = 1;
         }
     }
     if (error == 1) {
@@ -304,7 +301,7 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
         do {
             Frame_Begin();
             if (g_pcbLinkError) DrawLinkErrorOverlay();
-            else CardTaskWelcome_DrawStatus(REG_ARGS1(0)); /* the callee ignores its parameter */
+            else StrPcb_DrawErrorScreen(REG_ARGS1(0)); /* the callee ignores its parameter */
             hud->Update();
             hud->Draw();
             for (int i = 0; i < 8; ++i) SpriteHandle_DrawSingleLayer(i);
@@ -317,7 +314,7 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
             }
             Frame_PostDrawOverlay();
             Frame_UpdatePerFrameState();
-        } while (!InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x1000));
+        } while (!GetInputManager()->GetPlayer(0)->IsPressed(0x1000));
         delete hud;
         Frame_PostDrawOverlay();
         Frame_UpdatePerFrameState();
@@ -331,19 +328,6 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
  * out-of-line copy (0x8002CCD8) is emitted after FlowDispatcher_Create. */
 #include "game/types/size_t.h"
 extern "C" const char g_emptyLabel[];
-/* === extracted from auto_FlowDispatcher_Creat_text === */
-/* Copy into the TU between forward decls and function bodies; */
-/* keep emit order = target section layout (do not sort). */
-
-/* --- extern decls: branch callees (bl/b targets) --- */
-/* Open prototype (`extern void Foo();`) accepts any call signature; */
-/* refine if the real prototype matters for header consumers. */
-
-/* --- extern decls: sda21-referenced data --- */
-
-/* --- extern decls: large-data refs (@ha/@l pairs) --- */
-/* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
-/* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
 
 #include "game/types/FlowEntry.h"
 
@@ -351,13 +335,13 @@ extern "C" const char g_emptyLabel[];
 
 #include "game/types/FlowDispatcher.h"
 
-inline FlowDispatcher::FlowDispatcher(const FlowEntry *t, int s) {
-    entries = t;
-    currentIndex = s;
+inline FlowDispatcher::FlowDispatcher(const FlowEntry *table, int start) {
+    entries = table;
+    currentIndex = start;
     DebugPrintf(s_applicationLabel);
     HeapStats_DumpForTag(g_emptyLabel, 0);
-    menu = (FlowObject *)new clMenu((MenuEntry *)entries);
-    if (s == -4) {
+    menu = (clJobRunner *)new clMenu((MenuEntry *)entries);
+    if (start == -4) {
         current = menu;
     } else {
         current = entries[currentIndex].create();

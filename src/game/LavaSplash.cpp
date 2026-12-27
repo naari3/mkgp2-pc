@@ -7,7 +7,7 @@
  * mangled names are bridged in tools/extab_user_renames.json.
  */
 
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/types/HSD_JObj.h"
 
 #include "game/types/clNormal3D.h"
@@ -27,7 +27,7 @@ extern "C" {
 /* SDK, C library and runtime prototypes: this unit cannot include the dolphin
  * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
  * include path), and no shared game header declares these. */
-void PSVECAdd(Vec3f *, Vec3f *, Vec3f *);
+#include "game/types/mtx_fns.h"
 double sin(double);
 double cos(double);
 #include "game/clNormal3D.h"
@@ -40,7 +40,6 @@ void HSD_JObjClearFlags(void *, int);
 HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
 #include "game/Cull_SphereInFrustum.h"
 /* SDK and C library prototypes; see the note above */
-void PSMTXScale(Mtx, float, float, float);
 }
 
 /* fakematch (stand-in classes): the lava falls and the lava lake. Nothing
@@ -76,28 +75,28 @@ clLavaSplash::clLavaSplash() {
     char name[0x20];
 
     DebugPrintf(" CreateMapEffect : clLavaSplash\n");
-    modelA = new clNormal3D("magma_fluid_in.dat", 0);
-    modelB = new clNormal3D("magma_fluid_out.dat", 0);
-    modelC = new clNormal3D("magma_drop.dat", 0);
+    fluidIn = new clNormal3D("magma_fluid_in.dat", 0);
+    fluidOut = new clNormal3D("magma_fluid_out.dat", 0);
+    drop = new clNormal3D("magma_drop.dat", 0);
     for (i = 0; i < 30; i++) {
         bursts[i].active = 0;
     }
-    if (modelB) {
+    if (fluidOut) {
         for (i = 0; i < 8; i++) {
             sprintf(name, "magma_fluid3_mf%d_joint", i + 1);
-            joints[i] = ResolveJointByName(modelB, name);
+            joints[i] = fluidOut->ResolveJointByName(name);
         }
     }
-    if (modelC) {
-        HSD_JObjSetFlags(Archive_GetRootJObj(modelC), JOBJ_BILLBOARD);
+    if (drop) {
+        HSD_JObjSetFlags(drop->GetRootJObj(), JOBJ_BILLBOARD);
     }
     randIdx = 0;
 }
 
 clLavaSplash::~clLavaSplash() {
-    if (modelA) delete modelA;
-    if (modelB) delete modelB;
-    if (modelC) delete modelC;
+    if (fluidIn) delete fluidIn;
+    if (fluidOut) delete fluidOut;
+    if (drop) delete drop;
     DebugPrintf(" DeleteMapEffect : clLavaSplash\n");
 }
 
@@ -105,7 +104,7 @@ int clLavaSplash::Spawn(float x, float y, float z, float size) {
     int i;
     int j;
 
-    if (modelA == 0 || modelB == 0 || modelC == 0) {
+    if (fluidIn == 0 || fluidOut == 0 || drop == 0) {
         return 0;
     }
     for (i = 0; i < 30; i++) {
@@ -141,7 +140,7 @@ void clLavaSplash::Update() {
     int i;
     int j;
 
-    if (modelA == 0 || modelB == 0 || modelC == 0) {
+    if (fluidIn == 0 || fluidOut == 0 || drop == 0) {
         return;
     }
     for (i = 0; i < 30; i++) {
@@ -172,7 +171,7 @@ void clLavaSplash::Draw() {
     int i;
     Mtx m;
 
-    if (modelA == 0 || modelB == 0 || modelC == 0) {
+    if (fluidIn == 0 || fluidOut == 0 || drop == 0) {
         return;
     }
     for (b = bursts; b <= &bursts[29]; b++) {
@@ -182,7 +181,7 @@ void clLavaSplash::Draw() {
         }
     }
     {
-        GXChannel ch(Archive_GetRootJObj(modelA), HSD_JObjGetDObj(Archive_GetRootJObj(modelA)), 0x40000000, 1);
+        GXChannel ch(fluidIn->GetRootJObj(), HSD_JObjGetDObj(fluidIn->GetRootJObj()), 0x40000000, 1);
 
         for (b = bursts; b <= &bursts[29]; b++) {
             if (b->visible && b->scale > 0.0f) {
@@ -200,13 +199,13 @@ void clLavaSplash::Draw() {
                 HSD_JObjSetFlags(joints[i], JOBJ_HIDDEN);
             }
             HSD_JObjClearFlags(joints[(int)(b->t / 2.0f)], JOBJ_HIDDEN);
-            Object_SetJObjPositionVec(modelB, &b->pos);
-            Object_SetJObjScaleXYZ(modelB, b->size, b->size, b->size);
-            Object_RenderJObjTree(modelB, 7);
+            fluidOut->SetJObjPositionVec(&b->pos);
+            fluidOut->SetJObjScaleXYZ(b->size, b->size, b->size);
+            fluidOut->RenderJObjTree(7);
         }
     }
     {
-        GXChannel ch(Archive_GetRootJObj(modelC), HSD_JObjGetDObj(Archive_GetRootJObj(modelC)), 0x40000000, 1);
+        GXChannel ch(drop->GetRootJObj(), HSD_JObjGetDObj(drop->GetRootJObj()), 0x40000000, 1);
 
         for (b = bursts; b <= &bursts[29]; b++) {
             if (b->visible) {

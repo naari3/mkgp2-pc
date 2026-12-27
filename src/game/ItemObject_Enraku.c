@@ -59,7 +59,7 @@ static void Enraku_OrbitBack(ItemObject *self, EnrakuWork *w)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &w->anchor, w->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -118,7 +118,7 @@ static void Enraku_Fall(ItemObject *self, EnrakuWork *w)
     }
     self->velocity.y += -0.1f;
     self->rotation.x = BuildOrientationFromYaw(0.34906578f + self->rotation.x);
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
     if (w->timers[0] == 0) {
         Item_FadeOut(self, 0.05f);
     }
@@ -172,7 +172,7 @@ void Enraku_State1_Held(ItemObject *self, EnrakuWork *w)
         self->velocity.y += -0.1f;
         Item_HomingScanAndSteer(self, &self->rotation.y, 1);
         self->rotation.x = BuildOrientationFromYaw(0.34906578f + self->rotation.x);
-        Item_DecayVelocityScalar(self, 2.0f);
+        Item_EaseScale(self, 2.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT:
@@ -203,7 +203,7 @@ void Enraku_State1_Held(ItemObject *self, EnrakuWork *w)
         if (w->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_React(self, ITEM_REACT_ITEM_HIT);
@@ -241,7 +241,6 @@ void Enraku_State1_Held(ItemObject *self, EnrakuWork *w)
  * cloud effect follows the item's "enraku_smoke" joint. */
 
 #include "game/BananaTriple.h"
-extern void Enraku_State1_Held(ItemObject *self, EnrakuWork *w);
 #ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
@@ -251,7 +250,6 @@ static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot,
 void ItemObject_Tick_Kind40_Enraku(ItemObject *self)
 {
     EnrakuWork *w = (EnrakuWork *)(self->work);
-    ItemObject *o;
     Vec jp;
     Vec d;
 
@@ -287,24 +285,7 @@ void ItemObject_Tick_Kind40_Enraku(ItemObject *self)
             Enraku_Fall(self, w);
             break;
         case ITEM_REACT_TIMEOUT:
-            switch (self->step) {
-            case ITEM_STEP_SETUP:
-                o = ItemObject_SpawnWithAlias(0x65, 0xFF);
-                if (o != 0) {
-                    o->common.aliased = w->shellColor;
-                    o->common.aliasKind = w->shellTimer;
-                    Vec3_Copy(&o->position, &self->position);
-                    Vec3_Copy(&o->velocity, &self->velocity);
-                    o->common.owner = w->owner;
-                    o->common.driver = w->driver;
-                }
-                Enraku_KillSmoke(w);
-                self->step++;
-            case ITEM_STEP_RUN:
-                break;
-            }
-            Vec3_Scale(0.5f, &self->velocity, &self->velocity);
-            Item_FadeOut(self, 0.1f);
+            Enraku_SpawnAndFade(self, w);
             break;
         }
         break;

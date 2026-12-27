@@ -12,32 +12,27 @@
 
 /* Scene object with a done flag (base vtable __vt__16clSceneInterface). */
 #include "game/types/clSceneInterface.h"
-#include "game/types/clSceneInterface.h"
 
 #include "game/types/clMnSetting.h"
 
 #include "game/types/PlayerData.h"
 
-#include "game/types/SyncSlot.h"
+#include "game/types/PcbLinkSlot.h"
 
 #include "game/types/InputState.h"
 
+#include "game/clMnLabel.h"
 extern "C" {
 extern void *teSingleton_clMenuInput_vtable_803FDF28[];
 extern void *clMenuInput_vtable_803FDF40[];
 #include "game/MemoryManager_Alloc.h"
 void DebugPrintf(const char *fmt, ...);
-SyncSlot *SyncSlot_GetRecv(void);
-SyncSlot *SyncSlot_GetHostSend(void);
-void clMnLabelManager_Update(void);
-void clMnLabelManager_Free(void);
-void clMnLabelManager_Load(int layer);
-int clMnLabel_Add(int cur);
+#include "game/PCBCheck.h"
 clMnTaskInterface *clMnBackTask_Create(int id);
 void clMnTaskManager_Kill(FlowSceneList *list, int id);
 #include "game/clMnSetting.h"
 clSceneInterface *clMnCard_Create(void);
-clSceneInterface *clEzNamCam2_Create(int chara, int mode);
+clSceneInterface *clEzNamCam2_Create(int player, int mode);
 #include "game/SpriteHandle.h"
 #include "game/BootDispatcher.h"
 unsigned char Sci2Card_IsCardInReader(void);

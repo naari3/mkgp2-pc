@@ -10,7 +10,7 @@
  * 0x14 bytes.
  *
  * The card, continue and menu screens drive lamp 0 (on while waiting for
- * the player, flickering while a prompt counts down); KartChoiceFinish and
+ * the player, flickering while a prompt counts down); clGameOver and
  * the rumble code also set lamp 1.
  *
  * CLBUTTONLAMP_CTOR: the inline constructor, for the unit that declares
@@ -58,6 +58,18 @@ extern "C" {
 clButtonLamp *clButtonLamp_GetInstance(void);
 void clButtonLamp_Destroy(void);
 void StatusOutput_Update(clButtonLamp *self);
+}
+
+/* Set lamp 0 (LAMP_*), as the card and continue screens do each frame. */
+inline void ButtonLamp_SetMode(int mode) {
+    clButtonLamp *lamp = clButtonLamp_GetInstance();
+    lamp->mode[0] = mode;
+}
+
+/* The same for lamp 1. */
+inline void ButtonLamp_SetMode1(int mode) {
+    clButtonLamp *lamp = clButtonLamp_GetInstance();
+    lamp->mode[1] = mode;
 }
 
 #endif /* GAME_TYPES_CLBUTTONLAMP_H */

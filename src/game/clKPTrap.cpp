@@ -34,14 +34,14 @@ static inline HSD_PObj *GetPObj(HSD_DObj *d) {
 static inline HSD_PObj *GetJointPObj(HSD_JObj *j) {
     return GetPObj(HSD_JObjGetDObj(j));
 }
-static inline Vec3f *GetPosition(HSD_JObj *j) {
+static inline Vec *GetPosition(HSD_JObj *j) {
     if (!j) __assert("jobj.h",0x3E4,"jobj");
     return &j->translate;
 }
 
 extern "C" {
 /* a .sbss word no source file defines yet (symbols.txt only); its users declare it */
-extern int g_totalLaps;
+#include "game/RaceClock.h"
 #include "game/clGame.h"
 #include "game/KartItem.h"
 #include "game/clPlaneHitManager.h"
@@ -98,11 +98,11 @@ clKPTrap::clKPTrap() {
             GrowEntry *e=&entries[used];
             char name[32];
             sprintf(name,"KP_castle_jkabe_%02d_atari_joint",bit);
-            HSD_JObj *a=ResolveJointByName(model,name);
+            HSD_JObj *a=model->ResolveJointByName(name);
             sprintf(name,"KP_castle_jkabe_%02d_hani_joint",bit);
-            HSD_JObj *b=ResolveJointByName(model,name);
+            HSD_JObj *b=model->ResolveJointByName(name);
             sprintf(name,"KP_castle_jkabe_%02d_joint",bit);
-            e->jobj=ResolveJointByName(model,name);
+            e->jobj=model->ResolveJointByName(name);
             if (!e->jobj || !a || !b) continue;
             DListQuadInfo face;
             if (DList_GetWorldQuads(b,GetJointPObj(b),&face,1)) {
@@ -115,12 +115,12 @@ clKPTrap::clKPTrap() {
                 int n=DList_GetWorldFaces(a,pobj,e->faces,e->faceCount);
                 if (n<e->faceCount) e->faceCount=n;
             }
-            /* The target copies the joint position into a stack Vec3 member by
+            /* The target copies the joint position into a stack Vec member by
              * member (lfs/stfs) and keeps it in memory across the MapEffectFA
              * allocation; a plain struct copy uses lwz/stw instead. */
-            Vec3f *pp=GetPosition(e->jobj);
-            Vec3f pos;
-            Vec3f *ppos=&pos;
+            Vec *pp=GetPosition(e->jobj);
+            Vec pos;
+            Vec *ppos=&pos;
             ppos->x=pp->x; ppos->y=pp->y; ppos->z=pp->z;
             e->sub=new MapEffectFA;
             e->sub->position=*ppos;
@@ -168,10 +168,10 @@ void clKPTrap::Update() {
             for (k = 0; k < 8; k++) {
                 KartDriver *kart = RaceSlot_GetDriverPtr(k);
                 if (kart && kart->lap < g_totalLaps) {
-                    Vec3f p;
-                    p.x = KartDriver_GetKartRootMtx(kart)[3];
-                    p.y = KartDriver_GetKartRootMtx(kart)[7];
-                    p.z = KartDriver_GetKartRootMtx(kart)[11];
+                    Vec p;
+                    p.x = kart->GetKartRootMtx()[3];
+                    p.y = kart->GetKartRootMtx()[7];
+                    p.z = kart->GetKartRootMtx()[11];
                     if (e->trigger->Contains(&p)) {
                         e->state = GROW_TRIGGERED;
                         e->sub->active = 1;

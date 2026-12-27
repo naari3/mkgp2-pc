@@ -1,3 +1,5 @@
+/* Triforce JVS I/O over SI channel 0: packet building, the send and receive
+ * rings, baseboard requests and the decoding of JVS replies. */
 #include "game/types/shared_data.h"
 #include "triforce/jvsio.h"
 #ifndef __MWERKS__ /* the names other units use (tools/alias_census.py) */
@@ -301,7 +303,7 @@ static inline void jvsFailReplies(u8 res, int *nodeIndex, int *commandIndex) {
                     cmd.queue[cmd.qwr].node = (*nodeIndex);
                     cmd.queue[cmd.qwr].cmd = c;
                     cmd.queue[cmd.qwr].err = res;
-                    cmd.queue[cmd.qwr++].pad = 0;
+                    cmd.queue[cmd.qwr++].detail = 0;
                 }
             }
             cmd.req[cmd.cur[(*nodeIndex)]][(*nodeIndex)].n = 0;
@@ -357,7 +359,7 @@ static inline void jvsQueueReplyError(u8 node, u8 commandCode, u8 error, u8 deta
         cmd.queue[cmd.qwr].node = node;
         cmd.queue[cmd.qwr].cmd = commandCode;
         cmd.queue[cmd.qwr].err = error;
-        cmd.queue[cmd.qwr++].pad = detail;
+        cmd.queue[cmd.qwr++].detail = detail;
     }
 }
 
@@ -544,7 +546,7 @@ void JvsRx_DecodeReplies(void) {
                     u8 c = cmd.req[cmd.cur[i]][i].cmd[j];
                     if (cmd.qwr + 1 != cmd.qrd) {
                         cmd.queue[cmd.qwr].node = i; cmd.queue[cmd.qwr].cmd = c;
-                        cmd.queue[cmd.qwr].err = 8; cmd.queue[cmd.qwr++].pad = 0;
+                        cmd.queue[cmd.qwr].err = 8; cmd.queue[cmd.qwr++].detail = 0;
                     }
                 }
             } else if (status[i] == 4) {
@@ -552,7 +554,7 @@ void JvsRx_DecodeReplies(void) {
                     u8 c = cmd.req[cmd.cur[i]][i].cmd[j];
                     if (cmd.qwr + 1 != cmd.qrd) {
                         cmd.queue[cmd.qwr].node = i; cmd.queue[cmd.qwr].cmd = c;
-                        cmd.queue[cmd.qwr].err = 0x10; cmd.queue[cmd.qwr++].pad = 0;
+                        cmd.queue[cmd.qwr].err = 0x10; cmd.queue[cmd.qwr++].detail = 0;
                     }
                 }
             }

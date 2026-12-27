@@ -38,10 +38,6 @@ struct Vec;
 #include "game/ItemObjectPool.h"
 const Vec g_handOverDirection = { 0.0f, 7.0f, 10.0f };
 
-static inline float LerpF(float a, float b, float t)
-{
-    return a * (1.0f - t) + b * t;
-}
 
 
 void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
@@ -69,7 +65,7 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
             Item_BeginFadeIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(1.0f, -0.26179934f, 1.5f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(1.0f, -0.26179934f, 1.5f, self, 1);
             Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
@@ -240,7 +236,6 @@ void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub)
 #include "game/ItemObjectManager.h"
 #include "game/ItemStateInline.h"
 
-extern void HandOverItem_HandToHandTick(ItemObject *self, HandOverWork *sub);
 
 void HandOverItem_Tick(ItemObject *self)
 {
@@ -257,7 +252,7 @@ void HandOverItem_Tick(ItemObject *self)
     case ITEM_STATE_DONE:
         ItemObject_DecrementCategoryBudget(self);
         sub->driver->noItems = 0;
-        SpriteSlot_Container_Free(self);
+        ItemObject_FreeToPool(self);
         return;
     }
     Item_PlaceSprite(self);

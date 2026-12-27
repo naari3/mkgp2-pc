@@ -33,14 +33,16 @@ extern "C" {
 #include "game/TextRenderer_Draw.h"
 }
 
-static const char *internationalLabels[13] = {
+/* Draw shows kanaLabels when isEnglishVersion() returns 0, as it always does
+ * on this board (BootDispatcher.cpp). */
+static const char *kanaLabels[13] = {
     "マリオ", "ルイージ", "ワリオ", "ピーチ",
     "クッパ", "キノピオ", "ドンキー",
     "ヨッシー", "パックマン",
     "ミズパック", "アカベイ",
     "ワルイージ", "まめっち"
 };
-static const char *japaneseLabels[13] = {
+static const char *latinLabels[13] = {
     "ＭＡＲＩＯ", "ＬＵＩＧＩ",
     "ＷＡＲＩＯ", "ＰＥＡＣＨ",
     "ＫＩＮＧ", "ＴＯＡＤ", "ＤＫ",
@@ -117,22 +119,29 @@ public:
 };
 
 clNoDisp::clNoDisp(int layer_)
-    : layer(layer_), sprite(0), state(STATE_WAIT), index(1),
-      slide(new clFloatCounter(0.0f)), scale(new clFloatCounter(0.0f)) {
+    : layer(layer_), sprite(0), state(STATE_WAIT), index(1), slide(new clFloatCounter(0.0f)),
+      scale(new clFloatCounter(0.0f)) {
     PreloadResource(0xC29);
     slide->Set(220.0f, 0.0f, 7);
     scale->Set(1.0f, 1.0f, 1);
     int resource = 0xC29;
     int idx = GetDisplayBufferIndex();
-    if (idx >= 0 && idx <= 3) resource = idx + 0xC29;
-    else state = STATE_HIDDEN;
-    if (ServiceEnable_Get() && !ServiceValue_Get() && Sci2Card_IsCardInReader()) index = 0;
+    if (idx >= 0 && idx <= 3) {
+        resource = idx + 0xC29;
+    } else {
+        state = STATE_HIDDEN;
+    }
+    if (CardRwAvailable_Get() && !CardRwOff_Get() && Sci2Card_IsCardInReader()) {
+        index = 0;
+    }
     ResCtrl ctrl;
     ctrl.resId = resource;
-    sprite = SpriteHandle_CreateDefault(&ctrl, layer);
+    sprite = ctrl.CreateHandle(layer);
     SpriteHandle_SetActiveFlag(sprite, 0);
     SpriteHandle_RecomputeCull(sprite);
-    if (g_gameMode != GAMEMODE_VS) state = STATE_HIDDEN;
+    if (g_gameMode != GAMEMODE_VS) {
+        state = STATE_HIDDEN;
+    }
 }
 
 clNoDisp::~clNoDisp() {
@@ -164,10 +173,12 @@ void clNoDisp::Update() {
         }
         break;
     case STATE_POP:
-        if (scale->Done() && scale->Value() == 1.0f)
+        if (scale->Done() && scale->Value() == 1.0f) {
             state = STATE_SHOWN;
+        }
         break;
-    case STATE_SHOWN: break;
+    case STATE_SHOWN:
+        break;
     case STATE_SLIDE_OUT:
         slide->Step();
         if (slide->Done()) {
@@ -177,11 +188,13 @@ void clNoDisp::Update() {
             return;
         }
         break;
-    case STATE_HIDDEN: return;
-    default: return;
+    case STATE_HIDDEN:
+        return;
+    default:
+        return;
     }
-    if (id > 0 && --id <= 0) {
-        id = 0;
+    if (hideTimer > 0 && --hideTimer <= 0) {
+        hideTimer = 0;
         state = STATE_SLIDE_OUT;
         slide->Set(0.0f, 220.0f, 7);
     }
@@ -193,22 +206,24 @@ void clNoDisp::Update() {
     scale->Step();
     if (scale->Done()) {
         float value = scale->Value();
-        if (1.2f == value)
+        if (1.2f == value) {
             scale->Set(1.2f, 1.0f, 4);
-        else if (1.0f == value)
+        } else if (1.0f == value) {
             scale->Set(1.0f, 1.0f, 1);
+        }
     }
 }
 
 void clNoDisp::Draw() {}
 
 void clNoDisp::Start(int delay) {
-    if (state < STATE_SLIDE_OUT) id = delay + 1;
+    if (state < STATE_SLIDE_OUT) {
+        hideTimer = delay + 1;
+    }
 }
 
 clNameDisp::clNameDisp(int layer_)
-    : layer(layer_), state(STATE_WAIT), index(1), slide(new clFloatCounter(0.0f)),
-      fade(new clFloatCounter(0.0f)) {
+    : layer(layer_), state(STATE_WAIT), index(1), slide(new clFloatCounter(0.0f)), fade(new clFloatCounter(0.0f)) {
     text = new TextManager;
     context = TextRenderer_GetInstance();
     slide->Set(220.0f, 0.0f, 7);
@@ -217,11 +232,12 @@ clNameDisp::clNameDisp(int layer_)
         text->SetTextureW(g_playerData.name);
     } else {
         int character = g_characterId;
-        const char *s = isJapanese() == 0 ? internationalLabels[character] : japaneseLabels[character];
+        const char *s = isEnglishVersion() == 0 ? kanaLabels[character] : latinLabels[character];
         text->SetTexture(s);
     }
-    if (ServiceEnable_Get() && !ServiceValue_Get() && Sci2Card_IsCardInReader())
+    if (CardRwAvailable_Get() && !CardRwOff_Get() && Sci2Card_IsCardInReader()) {
         index = 0;
+    }
     if (g_gameMode == GAMEMODE_VS) {
         index += 2;
         text->SetAlign(0);
@@ -235,7 +251,9 @@ clNameDisp::clNameDisp(int layer_)
 }
 
 clNameDisp::~clNameDisp() {
-    if (text) MemoryManager_TimedFree(text);
+    if (text) {
+        MemoryManager_TimedFree(text);
+    }
     CardName_ReleaseTexture();
     context = 0;
 }
@@ -245,7 +263,9 @@ extern "C" clNameDisp *clNameDisp_Create(int layer) { return new clNameDisp(laye
 void clNameDisp::Update() {
     switch (state) {
     case STATE_WAIT:
-        if (g_countdownPhase <= 3) state = STATE_SLIDE_IN;
+        if (g_countdownPhase <= 3) {
+            state = STATE_SLIDE_IN;
+        }
         return;
     case STATE_SLIDE_IN:
         slide->Step();
@@ -261,7 +281,9 @@ void clNameDisp::Update() {
         }
         break;
     case STATE_POP:
-        if (fade->Done() && fade->Value() == 1.0f) state = STATE_SHOWN;
+        if (fade->Done() && fade->Value() == 1.0f) {
+            state = STATE_SHOWN;
+        }
         break;
     case STATE_SLIDE_OUT:
         slide->Step();
@@ -277,24 +299,26 @@ void clNameDisp::Update() {
     case STATE_SHOWN:
         break;
     }
-    if (id > 0) {
-        if (--id <= 0) {
-            id = 0;
+    if (hideTimer > 0) {
+        if (--hideTimer <= 0) {
+            hideTimer = 0;
             state = STATE_SLIDE_OUT;
             slide->Set(0.0f, 220.0f, 7);
         }
     }
     float value = slide->Value();
-    text->SetPos(g_nameDispTextPos[index].x - value,
-                g_nameDispTextPos[index].y);
+    text->SetPos(g_nameDispTextPos[index].x - value, g_nameDispTextPos[index].y);
     float alpha = fade->Value();
     text->SetScale(alpha, alpha);
     TextRenderer_Draw(context, text, layer);
     fade->Step();
     if (fade->Done()) {
         float v = fade->Value();
-        if (1.2f == v) fade->Set(1.2f, 1.0f, 4);
-        else if (1.0f == v) fade->Set(1.0f, 1.0f, 1);
+        if (1.2f == v) {
+            fade->Set(1.2f, 1.0f, 4);
+        } else if (1.0f == v) {
+            fade->Set(1.0f, 1.0f, 1);
+        }
     }
 }
 
@@ -312,21 +336,38 @@ static void *ProbeCounter() {
      * target uses it; its weak table (0x804EE898, slots all zero), record and
      * name sit between clCDispInterface's and clNoDisp's. */
     class clCounterInterface {
-    public:
+      public:
         clCounterInterface() {}
-        virtual void f0() = 0; virtual void f1() = 0; virtual void f2() = 0; virtual void f3() = 0;
-        virtual void f4() = 0; virtual void f5() = 0; virtual void f6() = 0; virtual void f7() = 0;
-        virtual void f8() = 0; virtual void f9() = 0;
+        virtual void f0() = 0;
+        virtual void f1() = 0;
+        virtual void f2() = 0;
+        virtual void f3() = 0;
+        virtual void f4() = 0;
+        virtual void f5() = 0;
+        virtual void f6() = 0;
+        virtual void f7() = 0;
+        virtual void f8() = 0;
+        virtual void f9() = 0;
     };
     /* A counter keyed in some other unit (no table emitted here). */
     class clCounter : public clCounterInterface {
-    public:
-        virtual void f0(); virtual void f1(); virtual void f2(); virtual void f3(); virtual void f4();
-        virtual void f5(); virtual void f6(); virtual void f7(); virtual void f8(); virtual void f9();
+      public:
+        virtual void f0();
+        virtual void f1();
+        virtual void f2();
+        virtual void f3();
+        virtual void f4();
+        virtual void f5();
+        virtual void f6();
+        virtual void f7();
+        virtual void f8();
+        virtual void f9();
     };
     return new clCounter;
 }
 
 void clNameDisp::Start(int delay) {
-    if (state < STATE_SLIDE_OUT) id = delay + 1;
+    if (state < STATE_SLIDE_OUT) {
+        hideTimer = delay + 1;
+    }
 }

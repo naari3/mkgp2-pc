@@ -3,7 +3,7 @@
 
 #include "game/types/clMapEffectParts.h"
 
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 struct clNormal3D;
 struct ZoneVolume;
 
@@ -23,7 +23,7 @@ struct clWCSnow : clMapEffectParts {
     int delay;
     unsigned char reset, enabled;
     unsigned char pad16[2];
-    Vec3f position;
+    Vec position;
     int randomX, randomY, randomParam, randomDelay;
     clWCSnow();
     virtual ~clWCSnow();

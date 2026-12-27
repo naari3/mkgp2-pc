@@ -16,8 +16,6 @@
 extern "C" {
 #include "game/types/mem_fns.h"
 #include "game/types/str_fns.h"
-/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
-unsigned int OSGetTick(void);
 #include "game/Profiler.h"
 #include "game/clRom.h"
 struct InputManager;
@@ -36,15 +34,12 @@ JobRunner g_jobRunnerStorage __attribute__((aligned(32)));
 /* ---- clJobRunner debug mode ---- */
 
 #include "game/types/InputPlayer.h"
-
 #include "game/InputMgr.h"
-
 #include "game/types/clResultType00.h"
 
 /* The scenes the mode select menu starts. */
 #include "game/ItemViewer.h"
 #include "game/clMnSystem.h"
-
 #include "game/types/JobEntry.h"
 
 /* .rodata 0x803C2840, the first object of this unit: the speed table every
@@ -70,10 +65,7 @@ static const JobEntry g_yokomeJobs[14] = {
     { 13, "Old sprite sample." }
 };
 
-#define OS_BUS_CLOCK (*(unsigned int *)0x800000F8)
-#define OS_TIMER_CLOCK (OS_BUS_CLOCK / 4)
-#define OSTicksToMicroseconds(ticks) (((ticks) * 8) / (OS_TIMER_CLOCK / 125000))
-
+#include <dolphin/os.h>
 #include "game/types/clJobRunner.h"
 
 class clYokome : public clJobRunner {
@@ -116,18 +108,15 @@ static inline clSceneInterface *CreateJob(int type) {
     }
 }
 
-extern "C" clJobRunner *clYokome_Create(void) {
-    return new clYokome;
-}
+extern "C" clJobRunner *clYokome_Create(void) { return new clYokome; }
 
-clYokome::~clYokome() {
-}
+clYokome::~clYokome() {}
 
 int clYokome::Update() {
     InputPlayer *in;
 
     updateStart = OSGetTick();
-    in = InputMgr_GetPlayer(GetInputManager(), 0);
+    in = GetInputManager()->GetPlayer(0);
     if (task == 0) {
         if (in->IsPressed(1) == 1) {
             task = CreateJob(g_yokomeJobs[sel].type);

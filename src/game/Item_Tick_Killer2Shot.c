@@ -74,7 +74,7 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub)
         self->hitState = ITEMHIT_OFF;
         self->sprite.castShadow = 1;
         Item_SpawnGroundExplosionAndFX(self);
-        speed = (g_ccClass == CCCLASS_50) ? 3e+01f : 4e+01f;
+        speed = (g_ccClass == CCCLASS_50) ? 30.0f : 40.0f;
         mag = 1.0f / Vec3_Magnitude_Wrapper(&self->velocity);
         Vec3_Scale(mag * speed, &self->velocity, &self->velocity);
         self->sprite.animated = 1;
@@ -127,7 +127,7 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub)
     if (sub->timers[0] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if (sub->timers[1] == 0 && (signed char)self->hitState == ITEMHIT_OFF) {
+    if (sub->timers[1] == 0 && self->hitState == ITEMHIT_OFF) {
         self->hitState = ITEMHIT_ACTIVE;
     }
     if ((int)self->hitState == ITEMHIT_HIT) {
@@ -146,7 +146,6 @@ void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub)
 }
 
 #include "game/SpriteSlot.h"
-extern void Item_Killer2Shot_Fly(ItemObject *self, ItemWorkCommon *sub);
 #include "game/DrawEffectPool.h"
 struct SpriteSlot;
 #include "game/Item_WaraiBukuro.h"
@@ -227,7 +226,7 @@ void Item_Tick_Killer2Shot(ItemObject *self)
         break;
     case ITEM_STATE_DONE:
         DrawEffect_FreeAndClear(&sub->fx);
-        SpriteSlot_Container_Free(self);
+        ItemObject_FreeToPool(self);
         return;
     }
     Item_Move(self);

@@ -52,7 +52,7 @@ void clCSResultGP::Update() {
             if (slot->character >= 0 && this->e[i].phase == clCSResultGPEntry::PHASE_NONE) {
                 this->e[i].phase = clCSResultGPEntry::PHASE_WAIT;
                 this->e[i].obj = new clCSKartModel(slot->character, 1);
-                if (slot->active) {
+                if (slot->localPlayer) {
                     this->e[i].obj->SetScale(0.014f, 0.014f, 0.014f);
                     this->e[i].obj->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
                     this->highlight = i;
@@ -149,7 +149,7 @@ void clCSResultGP::Update() {
                     Draw2D_WTextF0(this->layer + 1, -30.0f + x, 408.0f, slot->name);
                     nx = -20.0f + x;
                     Draw2D_Sprite(this->layer + 1, nx, 380.0f, i + 0x96B, 0);
-                    if (slot->active) {
+                    if (slot->localPlayer) {
                         Draw2D_SpriteRGBA(this->layer + 1, nx, 380.0f, 1.0f, 1.0f, 1.0f, 0.8f * LUT_Sin12Bit(2.0f * this->e[i].t), i + 0x96B, 2);
                     }
                     if (this->e[i].t >= 90.0f) {
@@ -190,7 +190,7 @@ clCSResultGP::clCSResultGP(int ly, int id) : clCTaskInterface(id) {
     gauge = new clCSPartsResultRank;
     gauge->SetLayer(ly);
     gauge->Start();
-    f28 = 0;
+    unused28 = 0;
     for (i = 0; i < 6; i++) {
         e[i].phase = clCSResultGPEntry::PHASE_NONE;
         e[i].t = 0.0f;

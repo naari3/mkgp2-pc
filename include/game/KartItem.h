@@ -14,21 +14,48 @@ struct clNormal3D;
 extern "C" {
 #endif
 
-unsigned char JObj_IsForwardDotBelowThreshold(struct KartDriver *render, struct Vec *from, struct Vec *to);
 void KartDriver_Dtor(void *, int);
-struct clNormal3D *KartDriver_GetJObjRootIfReady(struct KartDriver *);
 void *KartDriver_GetJointByIdx(void *kart, int idx);
+
+#ifdef __cplusplus
+}
+#endif
+
+/* Declarations of this unit's functions that other units call (written
+ * by tools/owner_header.py from the callers' own declarations). */
+
+#include "game/types/KartDriver.h"
+#include "game/types/Vec.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void ItemUseStats_DecrementForItem(struct ItemUseStats *budget, int category);
+
+#ifdef __cplusplus
+}
+#endif
+
+#ifdef __cplusplus
+#include "game/types/KartDriver.h"
+extern "C" {
+#endif
+/* Methods of KartDriver (C++ calls the members), by the C names their symbols
+ * keep: the C units call these. */
+unsigned char JObj_IsForwardDotBelowThreshold(struct KartDriver *render, struct Vec *from, struct Vec *to);
+struct clNormal3D *KartDriver_GetJObjRootIfReady(struct KartDriver *);
 void KartDriver_GetJointPosition(struct KartDriver *, int, struct Vec *);
 float *KartDriver_GetKartRootMtx(struct KartDriver *kart);
 void KartDriver_RenderTimed(struct KartDriver *driver, int mode, int context);
 int KartItem_CancelAndQueueDefault(struct KartDriver *kart);
 int KartItem_CancelIfNotForced(struct KartDriver *render);
 struct ISESlot *KartItem_GetCurrentISESlot(struct KartDriver *obj);
-int KartItem_IsAtStartSlot(struct KartDriver *kart);
+int KartItem_DrawHomingMarker(struct KartDriver *kart);
 void KartItem_SetParticipantIndex(struct KartDriver *kart, int slot);
 void KartItem_SetRankIcon(struct KartDriver *renderObj, int displayIdx);
 void KartItem_SetPlayerName(struct KartDriver *renderObj, unsigned short *name);
-void KartItem_TriggerStateAction(struct KartDriver *kart);
+void KartItem_UpdateHomingMarker(struct KartDriver *kart);
 unsigned char KartMovement_CanReceiveItem(struct KartDriver *km, int checkNoItems);
 unsigned char KartMovement_EquipItem(struct KartDriver *obj, int item);
 int KartMovement_GetCurrentItemId(struct KartDriver *kart);
@@ -42,34 +69,17 @@ unsigned char RenderObj_UseItem(struct KartDriver *driver, unsigned char force, 
 int SetAnimSpin(struct KartDriver *kart);
 int SetAnimWallHitA(struct KartDriver *kart);
 int SetAnimWallHitB(struct KartDriver *kart);
-
-#ifdef __cplusplus
-}
-#endif
-
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
-#include "game/types/KartDriver.h"
-#include "game/types/Vec3.h"
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 int GetAnimState(KartDriver *);
-void ItemCategoryBudget_Decrement(struct ItemUseStats *budget, int category);
 void ItemHit_CommonKnockdown(void *owner, int slot);
-void KartDriver_GetJointMatrix4x3(struct KartDriver *driver, int joint, float m[4][4]);
+void KartDriver_GetJointMatrixTransposed(struct KartDriver *driver, int joint, float m[4][4]);
 void KartDriver_Init(void *drv, int a, int kart, float (*mtx)[4], int slot, int b, int c);
 void KartDriver_SetUniformScale_4Wheels(struct KartDriver *kart, float s);
 void KartItem_BroadcastParamToCarAndISE(struct KartDriver *kart, int param);
-int KartItem_GetOrAssignId(struct KartDriver *kart);
-void KartItem_SetVelocity(KartDriver *kart, Vec3 *vec);
+int KartDriver_RecordRank(struct KartDriver *kart);
+void KartItem_SetVelocity(KartDriver *kart, Vec *vec);
 void KartReaction_Front(KartDriver *);
 void KartReaction_Side(KartDriver *);
 void RenderObj_ToggleLapSegment(KartDriver *obj, int seg);
-
 #ifdef __cplusplus
 }
 #endif

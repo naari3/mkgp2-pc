@@ -19,16 +19,13 @@
  * with a spin, bouncing off walls a few times and leaving the flying
  * state on a kart hit, a wall stop, a fall or a timeout. */
 
-#ifdef __MWERKS__
 struct Vec;
 #ifdef __MWERKS__ /* the host calls wrap the pointer form */
 #define ITEM_BEND_BY_VALUE
-#endif
-#ifdef __MWERKS__ /* the host calls wrap the pointer form */
 #define ITEM_LOCALY0_BY_VALUE
 #endif
 #include "game/Item.h"
-#else
+#ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline void Item_BendVelocityByGroundProbe_ByValue(struct Vec *vel, Vec pos, float yaw, float speed, float pitch) { Item_BendVelocityByGroundProbe(vel, &pos, yaw, speed, pitch); }
 #define Item_BendVelocityByGroundProbe Item_BendVelocityByGroundProbe_ByValue
@@ -70,8 +67,7 @@ static inline void GreenShell_StopRollSE(GreenShellWork *w)
 extern void Effect_SparkSprayCompound_Update(struct DrawEffect *); /* with DrawEffectHitFx.h in place of this copy the unit does not build the same */
 #include "game/DrawEffectCoinFx.h"
 extern void GreenShell_State1_Held(ItemObject *self, GreenShellWork *w);
-static inline void Vec3_Lerp_ByValue(void *dst, Vec first, Vec second, float t) { Vec3_Lerp(dst, &first, &second, t); }
-#define Vec3_Lerp Vec3_Lerp_ByValue
+#include "game/byvalue/Vec3_Lerp.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 #include "game/byvalue/Vec3_AddNormalizedXZ.h"
 #include "game/ItemFinish.h"
@@ -102,7 +98,7 @@ static inline void GreenShell_Spin(ItemObject *self, GreenShellWork *w)
     self->rotation.y = BuildOrientationFromYaw(self->rotation.y + w->spin);
     w->phase = BuildOrientationFromYaw(0.5235987f + w->phase);
     self->rotation.x = 0.785398f * sinf(w->phase);
-    Item_DecayVelocityScalar(self, 1.75f);
+    Item_EaseScale(self, 1.75f);
 }
 
 static inline void GreenShell_Shatter(ItemObject *self, GreenShellWork *w, int copyTimer)
@@ -121,13 +117,13 @@ static inline void GreenShell_Shatter(ItemObject *self, GreenShellWork *w, int c
             if (e != 0) {
                 e->variant = self->kind;
                 Vec3_Copy(&e->pos, &self->position);
-                GetSpawnPosition(&v, 0.0f, 0.0f, Rand_RangeFloatMax(7.0f));
+                Vec3_Set(&v, 0.0f, 0.0f, Rand_RangeFloatMax(7.0f));
                 Vec2_RotateX(&v, &v, 0.017453289f * Rand_RangeFloat(-90.0f, -30.0f));
                 Vec2_RotateY(&v, &v, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
                 Vec3_Scale(0.2f, &s, &self->velocity);
                 Vec3_Lerp(&e->vel, v, s, 0.5f);
                 e->scale = 0.4f * self->scale;
-                e->driver = w->target;
+                e->work.driver = w->target;
             }
         }
         break;
@@ -163,7 +159,7 @@ static void GreenShell_OrbitBack(ItemObject *self, GreenShellWork *w)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 1.75f);
+    Item_EaseScale(self, 1.75f);
     if (Item_OrbitAnchorKart(self, &w->launchPos, w->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -266,25 +262,25 @@ void GreenShell_State1_Held(ItemObject *self, GreenShellWork *w)
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            w->gabyou = ItemObject_AllocGabyou();
+            w->setEffect = ItemObject_AllocItemSetEffect();
             Item_BeginFadeIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            Item_RenderFlyingFromKart(self, w->gabyou, 1, 0.8f, 0.5235987f, 1.0f);
+            Item_RenderFlyingFromKart(self, w->setEffect, 1, 0.8f, 0.5235987f, 1.0f);
             Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
                 self->sprite.animated = 1;
                 w->launch = 0;
                 SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 0);
-                Item_FreeAndClear(&w->gabyou);
+                Item_FreeAndClear(&w->setEffect);
                 Mtx44_GetTranslation_RowMajor(&self->position, KartDriver_GetJointByIdx(w->driver, 12));
                 Item_InitLaunchFromKart(5.0f, 0.0f, self, &w->launchPos);
                 Item_NextStep(self);
                 break;
             case 2:
                 w->launch = 0;
-                Item_FreeAndClear(&w->gabyou);
+                Item_FreeAndClear(&w->setEffect);
                 Item_Finish(self);
                 break;
             default:
@@ -324,13 +320,13 @@ void GreenShell_State1_Held(ItemObject *self, GreenShellWork *w)
                 }
                 switch (self->kind) {
                 case ITEM_MIDORI_KOURA:
-                    GetSpawnPosition(&w->eff->slot.color, 0.0f, 1.0f, 0.0f);
+                    Vec3_Set(&w->eff->slot.color, 0.0f, 1.0f, 0.0f);
                     break;
                 case ITEM_BLACK_KOURA:
-                    GetSpawnPosition(&w->eff->slot.color, 0.2f, 0.0f, 1.0f);
+                    Vec3_Set(&w->eff->slot.color, 0.2f, 0.0f, 1.0f);
                     break;
                 case ITEM_GOLD_KOURA:
-                    GetSpawnPosition(&w->eff->slot.color, 1.0f, 1.0f, 0.0f);
+                    Vec3_Set(&w->eff->slot.color, 1.0f, 1.0f, 0.0f);
                     break;
                 }
             }
@@ -381,7 +377,7 @@ void GreenShell_State1_Held(ItemObject *self, GreenShellWork *w)
         if (w->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_KnockUp(self, 0.1f);

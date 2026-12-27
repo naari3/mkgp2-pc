@@ -22,7 +22,7 @@ extern "C" {
 #endif
 
 void *CourseData_GetDefaultPathKey_Safe(void);
-struct BuiltinLightDesc *GetCourseDataPtr(void);
+struct BuiltinLightDesc *GetCourseLightDesc(void);
 void RaceScene_ClearPlayerSlotPointers(void);
 
 #ifdef __cplusplus
@@ -65,7 +65,7 @@ extern int g_carPathIds[];
 extern "C" {
 #endif
 
-struct KartDriver *CarObjects_FindByEventType(int type, int *outIndex);
+struct KartDriver *CarObjects_FindBySlot(int type, int *outIndex);
 void *GameMode_DispatchSceneInit(void);
 struct clCarObject *GetPlayerCarBySlot(int slot);
 

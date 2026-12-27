@@ -1,5 +1,7 @@
+/* clWCSnow (0x80197130..0x80197F24): the falling snow particles. */
 // clWCSnow: compiler-emitted RTTI and virtual table, deferred function order.
 #include "game/miyazakishare/DListUtil.h"
+#include "game/types/clCamera.h"
 #include "game/Scene3D.h"
 #include "game/objview/part_render_private.h"
 #include "game/types/clMapEffectParts.h"
@@ -12,8 +14,7 @@
 #include "game/types/clWCSnow.h"
 extern "C" {
 /* SDK and C library prototypes; see the note above */
-void Vec3_Normalize(const Vec3f *, Vec3f *);
-float Vec3_Dot(const Vec3f *, const Vec3f *);
+#include "game/types/mtx_fns.h"
 #include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
 }
@@ -75,6 +76,11 @@ static inline float RandomParam(clWCSnow *o, float lo, float hi) {
     return (hi - lo) * g_randTable48[o->randomParam++] + lo;
 }
 
+/* fakematch (byte offset): the flakes are walked by a byte offset kept
+ * beside the index.
+ * natural: `p = &particles[i]` in a loop of Update itself, which is one
+ * instruction off (docs/thread_tips.md, "An array walked by an offset that is
+ * copied from the index"). */
 static inline void UpdateParticles(clWCSnow *o, float motion) {
     {
         int j;
@@ -122,24 +128,24 @@ void clWCSnow::Update() {
     scene = GetCourseScene3D();
     if (scene == 0) return;
     if (reset) {
-        CObj_GetEyePosition(scene, &position);
+        scene->GetEyePosition(&position);
         reset = 0;
     } else {
-        Vec3f oldPosition;
-        Vec3f eye;
-        Vec3f delta;
-        Vec3f direction;
+        Vec oldPosition;
+        Vec eye;
+        Vec delta;
+        Vec direction;
         enabled = table->Contains(&position);
         oldPosition.x = position.x;
         oldPosition.y = position.y;
         oldPosition.z = position.z;
-        CObj_GetEyePosition(scene, &position);
-        CObj_GetInterest(scene, &eye);
-        Vec3_Subtract(&position, &oldPosition, &delta);
-        Vec3_Subtract(&eye, &position, &direction);
+        scene->GetEyePosition(&position);
+        scene->GetInterest(&eye);
+        PSVECSubtract(&position, &oldPosition, &delta);
+        PSVECSubtract(&eye, &position, &direction);
         if (delta.x != 0.0f || delta.y != 0.0f || delta.z != 0.0f) {
-            Vec3_Normalize(&direction, &direction);
-            motion = Vec3_Dot(&delta, &direction);
+            PSVECNormalize(&direction, &direction);
+            motion = PSVECDotProduct(&delta, &direction);
             if (motion > 0.0f) {
                 if (enabled) motion *= 0.05f;
                 else motion *= 0.3f;
@@ -195,14 +201,14 @@ void clWCSnow::Draw() {
     float height;
     scene = GetCourseScene3D();
     if (scene != 0) {
-        view = CObj_GetProjMatrix_Cached(scene);
+        view = scene->GetProjMatrix_Cached();
         float angle;
         float aspect;
-        Vec3f pos;
-        Scene3D_GetCameraPos(scene, &angle, &aspect);
+        Vec pos;
+        scene->GetPerspective(&angle, &aspect);
         height = tan(0.5f * (0.01745329238474369f * angle));
         width = height * aspect;
-        GXChannel ch(Archive_GetRootJObj(model), HSD_JObjGetDObj(Archive_GetRootJObj(model)), 0x40000000, 1);
+        GXChannel ch(model->GetRootJObj(), HSD_JObjGetDObj(model->GetRootJObj()), 0x40000000, 1);
         Mtx m;
         for (i = 0; i < 50; i++) {
             p = &particles[i];
@@ -218,7 +224,7 @@ void clWCSnow::Draw() {
                 float z, py, px;
                 px = pos.x; py = pos.y; z = pos.z;
                 m[0][3] = px; m[1][3] = py; m[2][3] = z;
-                Object_SetColorAlphaOnly(model, p->alpha, 0);
+                model->SetColorAlphaOnly(p->alpha, 0);
                 ch.PushTransform(m);
             }
         }

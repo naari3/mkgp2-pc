@@ -12,8 +12,8 @@
  * and vtable.
  */
 #include "game/types/clMapEffectParts.h"
+#include "game/types/clCamera.h"
 #include "game/Scene3D.h"
-#include "game/types/clNormal3D.h"
 #include "game/types/HSD_TObj.h"
 #include "game/types/HSD_DObj.h"
 
@@ -24,7 +24,7 @@ typedef float Mtx[3][4];
 #pragma cplusplus off
 #include "game/types/c_region.h"
 C_REGION_BEGIN
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 C_REGION_END
 #pragma cplusplus on
 #include "game/mapeffect/WeatherSystem.h"
@@ -48,19 +48,12 @@ void MObj_SetRenderModeFlags(HSD_MObj *mobj, unsigned int flags);
 /* as above */
 void HSD_DObjSetFlags(HSD_DObj *dobj, unsigned int flags);
 void HSD_DObjClearFlags(HSD_DObj *dobj, unsigned int flags);
-void PSMTXInverse(float (*src)[4], float (*dst)[4]);
-void PSMTXMultVec(float (*m)[4], Vec3 *src, Vec3 *dst);
-HSD_CObj *HSD_CObjGetCurrent(void);
-Mtx *HSD_CObjGetInvViewingMtxPtr(HSD_CObj *cobj);
-void PSMTXCopy(const Mtx src, Mtx dst);
+#include "game/types/mtx_fns.h"
+#include "sysdolphin/baselib/cobj.h"
 #include "game/Cull_SphereInFrustum.h"
 /* as above */
-void PSMTXScale(Mtx m, float x, float y, float z);
-void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
 #include "game/clGame.h"
 /* as above */
-void Vec3_Subtract(const Vec3 *, const Vec3 *, Vec3 *);
-float PSVECSquareMag(const Vec3 *);
 void __assert(char *, int, char *);
 #include "game/MemoryManager_Alloc.h"
 #include "game/Debug.h"
@@ -85,7 +78,7 @@ static const float amplitude[BUBBLE_SIZES] = {2.0f, 1.5f, 1.0f};
 static const float fadeStart[BUBBLE_SIZES] = {60.0f, 90.0f, 120.0f};
 static const float fadeEnd[BUBBLE_SIZES] = {90.0f, 120.0f, 150.0f};
 static const char *sJointName = "RB_road_rb_bubble_joint";
-static const Vec3 origin = {0.0f, 0.0f, 0.0f};
+static const Vec origin = {0.0f, 0.0f, 0.0f};
 
 struct BubbleEmitter {
     HSD_JObj *joint;
@@ -96,7 +89,7 @@ struct BubbleEmitter {
 struct BubbleParticle {
     unsigned char type;
     char pad[3];
-    Vec3 pos;
+    Vec pos;
     float age, scale, speed, frequency, amplitude, offset, alpha;
 };
 
@@ -111,7 +104,7 @@ clRBBubble::clRBBubble(clNormal3D *root) {
     DebugPrintf(" CreateMapEffect : clRBBubble\n");
     emitters = 0; count = 0; models = 0; parts = 0; rand64 = 0; rand48 = 0;
     if (root == 0) return;
-    HSD_JObj *joint = ResolveJointByName(root, sJointName);
+    HSD_JObj *joint = root->ResolveJointByName(sJointName);
     if (joint == 0) return;
     HSD_JObj *j;
     for (j = child(joint); j; j = next(j)) count++;
@@ -176,12 +169,12 @@ static inline HSD_JObj *GetJoint(BubbleEmitter *e) {
 /* The joint is read through two inline levels: its temp is then created
  * after UpdateParticles' locals (inlines expand level by level), so it is
  * coloured just before the final loop's offset IV and frees r26 for it. */
-static inline void CopyPos(Vec3 *pos, HSD_JObj *joint) {
+static inline void CopyPos(Vec *pos, HSD_JObj *joint) {
     pos->x=joint->translate.x; pos->y=joint->translate.y; pos->z=joint->translate.z;
 }
 void clRBBubble::Update() {
     clCamera *camera;
-    Vec3 eye, pos, delta, nearest;
+    Vec eye, pos, delta, nearest;
     float best, dist, r;
     int i;
     BubbleEmitter *e;
@@ -189,13 +182,13 @@ void clRBBubble::Update() {
     if (!count) return;
     camera=GetCourseScene3D();
     if (!camera) return;
-    CObj_GetEyePosition(camera,&eye);
+    camera->GetEyePosition(&eye);
     nearest=origin;
-    best=(-1.0f);
+    best=-1.0f;
     for(i=0;i<count;i++) {
         e=&emitters[i];
         CopyPos(&pos, GetJoint(e));
-        Vec3_Subtract(&pos,&eye,&delta);
+        PSVECSubtract(&pos,&eye,&delta);
         dist=PSVECSquareMag(&delta);
         if(best<0.0f || dist<best) { best=dist; nearest.x=pos.x; nearest.y=pos.y; nearest.z=pos.z; }
         if(e->delay) { e->delay--; continue; }
@@ -235,12 +228,12 @@ void clRBBubble::Draw() {
     if (count == 0) return;
     cobj = HSD_CObjGetCurrent();
     if (cobj == 0) return;
-    PSMTXCopy(*HSD_CObjGetInvViewingMtxPtr(cobj), inv);
+    PSMTXCopy(HSD_CObjGetInvViewingMtxPtr(cobj), inv);
     inv[0][3] = 0.0f;
     inv[1][3] = 0.0f;
     inv[2][3] = 0.0f;
     for (i = 0; i < BUBBLE_SIZES; i++) {
-        GXChannel ch(Archive_GetRootJObj(models[i]), HSD_JObjGetDObj(Archive_GetRootJObj(models[i])), 0x40000000, 1);
+        GXChannel ch(models[i]->GetRootJObj(), HSD_JObjGetDObj(models[i]->GetRootJObj()), 0x40000000, 1);
         for (j = 0; j < BUBBLE_PARTICLES; j++) {
             p = &parts[j];
             if (p->type == i && Cull_SphereVisible(&p->pos, 10.0f)) {
@@ -249,7 +242,7 @@ void clRBBubble::Draw() {
                 m[0][3] = p->offset * inv[0][0] + p->pos.x;
                 m[1][3] = p->pos.y;
                 m[2][3] = p->offset * inv[2][0] + p->pos.z;
-                Object_SetColorAlphaOnly(models[i], p->alpha, 0);
+                models[i]->SetColorAlphaOnly(p->alpha, 0);
                 ch.PushTransform(m);
             }
         }

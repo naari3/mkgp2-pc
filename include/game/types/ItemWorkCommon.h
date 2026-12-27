@@ -36,6 +36,7 @@ struct ItemWorkCommon {
         float spin;     /* shell pile piece: tumble speed */
         float height;   /* rising or falling: offset added to the position */
         float size;     /* Pooka: grows to 5; the scale is size times the ratio in u18 or u1C */
+        float vy;       /* flying off after a hit: vertical speed */
     } u14;
     /* 0x018 */ union {
         float f;
@@ -59,7 +60,7 @@ struct ItemWorkCommon {
     } u1C;
     /* 0x020 */ union {
         float gain;    /* tracked homing: steering gain */
-        float wobble;  /* swing phase (MukadeItem) */
+        float wobble;  /* swing phase (TaraiItem) */
     };
     /* 0x024 */ int seCh;  /* looping SE channel, -1 = none */
     /* 0x028 */ unsigned char pad_028[0x8];

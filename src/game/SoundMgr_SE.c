@@ -3,13 +3,13 @@
 /* Stop an SE id (tagged with its channel in bits 27..30); id 0xBF stops the
  * special channel instead. Id 0 is "no sound". */
 extern int SoundMgr_Stop(unsigned int id);
-extern void WeatherSystem_CountDuckLoopBF(int on);
+extern void RaceSound_CountDuckLoopBF(int on);
 
 void SoundMgr_StopSE_OrSpecial(unsigned int id, int channel)
 {
     if (id != 0) {
         if (id == 0xbf) {
-            WeatherSystem_CountDuckLoopBF(0);
+            RaceSound_CountDuckLoopBF(0);
         } else {
             if (channel > 0) {
                 id |= (channel & 0xf) << 27;
@@ -24,7 +24,7 @@ void SoundMgr_StopSE_OrSpecial(unsigned int id, int channel)
  * 0xBF are "no sound". */
 #include "game/SoundMgr_SE.h"
 #include "game/types/Vec.h"
-extern int SoundMgr_SetPos(unsigned int id, const void *pos); /* mapeffect/WeatherSystem.cpp has no header; the callers' scalar types differ from the definitions' (docs/open_work.md) */
+extern int SoundMgr_SetPos(unsigned int id, const void *pos); /* as this unit reads it; game/mapeffect/WeatherSystem.h declares other scalar types (docs/open_work.md) */
 
 void SoundMgr_PlaySE_WithChannel(unsigned int id, Vec pos, int channel)
 {
@@ -54,12 +54,11 @@ typedef unsigned int u32;
 
 #include "game/DrawEffectPool.h"
 
-extern void SoundMgr_PlaySE(u32 se); /* mapeffect/WeatherSystem.cpp has no header; the callers' scalar types differ from the definitions' (docs/open_work.md) */
-static inline void Mtx44_TransformVec3_ByValue(Vec *out, float m[4][4], Vec in) { Mtx44_TransformVec3(out, m, &in); }
-#define Mtx44_TransformVec3 Mtx44_TransformVec3_ByValue
-extern int SoundMgr_SetVolume(unsigned int id, int volume); /* mapeffect/WeatherSystem.cpp has no header; the callers' scalar types differ from the definitions' (docs/open_work.md) */
-extern void SoundMgr_SetPan(u32 se, int pan); /* mapeffect/WeatherSystem.cpp has no header; the callers' scalar types differ from the definitions' (docs/open_work.md) */
-extern void SoundMgr_SetSurround(u32 se, int pan); /* mapeffect/WeatherSystem.cpp has no header; the callers' scalar types differ from the definitions' (docs/open_work.md) */
+extern void SoundMgr_PlaySE(u32 se); /* as this unit reads it; game/mapeffect/WeatherSystem.h declares other scalar types (docs/open_work.md) */
+#include "game/byvalue/Mtx44_TransformVec3.h"
+extern int SoundMgr_SetVolume(unsigned int id, int volume); /* as this unit reads it; game/mapeffect/WeatherSystem.h declares other scalar types (docs/open_work.md) */
+extern void SoundMgr_SetPan(u32 se, int pan); /* as this unit reads it; game/mapeffect/WeatherSystem.h declares other scalar types (docs/open_work.md) */
+extern void SoundMgr_SetSurround(u32 se, int pan); /* as this unit reads it; game/mapeffect/WeatherSystem.h declares other scalar types (docs/open_work.md) */
 
 void SoundMgr_PlaySE_Positional(u32 se, Vec pos, int ch)
 {
@@ -72,7 +71,7 @@ void SoundMgr_PlaySE_Positional(u32 se, Vec pos, int ch)
         return;
     }
     if (se == 0xBF) {
-        WeatherSystem_CountDuckLoopBF(1);
+        RaceSound_CountDuckLoopBF(1);
         return;
     }
     if (ch > 0) {

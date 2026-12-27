@@ -6,8 +6,9 @@
 #include "game/SpriteHandle.h"
 
 extern "C" {
-extern const int kRaceCountNumResIds[6] = {2846, 2846, 2847, 2848, 2849, 2850};
-#include "game/clFloatCntScheduler.h"
+/* The sprite resource of each kind (1..5); the constructor turns any other
+ * kind into 1, so entry 0 is never read. */
+extern const int kRaceCountNumResIds[6] = {0xB1E, 0xB1E, 0xB1F, 0xB20, 0xB21, 0xB22};
 #include "game/Tachometer.h"
 }
 
@@ -31,16 +32,13 @@ struct clRaceCountNum : clCTaskInterface {
     void Draw();
 };
 
-clRaceCountNum::~clRaceCountNum() {
-}
+clRaceCountNum::~clRaceCountNum() {}
 
 extern "C" clRaceCountNum *clRaceCountNum_Create(int kind, int layer, int id) {
     return new clRaceCountNum(kind, layer, id);
 }
 
-void clRaceCountNum::Finish() {
-    delete this;
-}
+void clRaceCountNum::Finish() { delete this; }
 
 extern "C" void clRaceCountNum_Load(void) {
     PreloadResource(0xB1E);
@@ -66,7 +64,7 @@ void clRaceCountNum::Update() {
     rc.Show(320.0f, 160.0f, 1.0f);
     rc.SetColor(c);
     rc.SetScale(s);
-    SpriteHandle_DrawOnce(&rc, layer);
+    rc.DrawOnce(layer);
     alpha->Step();
     scale->Step();
     if (scale->Done()) {

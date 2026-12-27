@@ -26,7 +26,7 @@
 
 #include "game/DrawEffectHitFx.h"
 #include "game/DrawEffectSpawn.h"
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
+#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 #define SOUNDMGR_PLAYSE_POS_PTR
@@ -78,28 +78,28 @@ void Item_Kumo_Burst(ItemObject *self, CloudItemWork *sub)
     }
     switch (self->kind) {
     case ITEM_RAI_UN:
-        GetSpawnPosition(&vel, 0.6f, 0.6f, 0.7f);
+        Vec3_Set(&vel, 0.6f, 0.6f, 0.7f);
         break;
     case ITEM_YUKI_GUMO:
-        GetSpawnPosition(&vel, 1.0f, 1.2f, 1.5f);
+        Vec3_Set(&vel, 1.0f, 1.2f, 1.5f);
         break;
     case ITEM_AMA_GUMO:
-        GetSpawnPosition(&vel, 0.7f, 0.8f, 1.0f);
+        Vec3_Set(&vel, 0.7f, 0.8f, 1.0f);
         break;
     }
     for (i = 0; i < 4; i++) {
         e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
         if (e) {
             Vec3_Copy(&e->pos, &pos);
-            GetSpawnPosition(&e->vel, 0.0f, 0.0f, Rand_RangeFloat(0.7f, 1.3f));
+            Vec3_Set(&e->vel, 0.0f, 0.0f, Rand_RangeFloat(0.7f, 1.3f));
             Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
             Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-            e->flags[0] = 1;
-            e->flags[1] = 2;
-            e->flags[2] = 0;
-            e->driver = sub->target;
-            Vec3_Copy(&e->offset, &vel);
-            e->flags[3] = 1;
+            e->work.flags[0] = 1;
+            e->work.flags[1] = 2;
+            e->work.flags[2] = 0;
+            e->work.driver = sub->target;
+            Vec3_Copy(&e->work.offset, &vel);
+            e->work.flags[3] = 1;
         }
     }
     spos = self->position;
@@ -164,7 +164,7 @@ static void Item_Kumo_OrbitBack(ItemObject *self, CloudItemWork *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 3.0f);
+    Item_EaseScale(self, 3.0f);
     if (Item_OrbitAnchorKart(self, &sub->offset, sub->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -226,14 +226,14 @@ void Item_Kumo_FollowKart(ItemObject *self, CloudItemWork *sub)
             case ITEM_YUKI_GUMO:
                 sub->fx = DrawEffect_SpawnDirect(Effect_Res7Eor62_Variant_Init);
                 if (sub->fx != 0) {
-                    sub->fx->flags[0] = 1;
+                    sub->fx->work.flags[0] = 1;
                     sub->fx->variant = 1;
                 }
                 break;
             case ITEM_AMA_GUMO:
                 sub->fx = DrawEffect_SpawnDirect(Effect_Res7Eor62_Variant_Init);
                 if (sub->fx != 0) {
-                    sub->fx->flags[0] = 1;
+                    sub->fx->work.flags[0] = 1;
                 }
                 sub->seLoop = 1;
                 break;
@@ -247,14 +247,14 @@ void Item_Kumo_FollowKart(ItemObject *self, CloudItemWork *sub)
                 ItemEffectBus_OrMask(sub->target->itemBus, 0x4000000000000000ULL);
             }
             if (sub->fx != 0) {
-                sub->fx->flags[1] = 1;
+                sub->fx->work.flags[1] = 1;
             }
             SoundMgr_PlaySE_Positional_ByValue(0x93, self->position, 0);
             sub->timers[1] = 60;
         }
         if (sub->timers[0] == 0) {
             if ((self->kind == ITEM_AMA_GUMO || self->kind == ITEM_YUKI_GUMO) && sub->fx != 0) {
-                sub->fx->flags[0] = 0;
+                sub->fx->work.flags[0] = 0;
             }
             if (self->kind == ITEM_RAI_UN) {
                 if (sub->seCh >= 0) {
@@ -329,14 +329,14 @@ void Item_Kumo_FollowKart(ItemObject *self, CloudItemWork *sub)
 
     Mtx44_GetTranslation_RowMajor(&kartPos, KartDriver_GetKartRootMtx(sub->target));
     offset = sFollowOffset;
-    camera = (Vec *)(&g_drawEffectCamera.eye);
+    camera = &g_drawEffectCamera.eye;
     Vec2_RotateY(&offset, &offset, Vec3_HorizontalYawTo(&kartPos, camera));
     Vec3_Add_DestFirst(&target, &kartPos, &offset);
     Vec3_Lerp(&self->position, target, self->position, sub->u14.grow);
     yaw = Vec3_HorizontalYawTo(camera, &target);
     self->rotation.x = BuildOrientationFromYaw(self->rotation.x * (1.0f - sub->u14.grow) + -0.26179934f * sub->u14.grow);
     self->rotation.y = BuildOrientationFromYaw(yaw * sub->u14.grow + self->rotation.y * (1.0f - sub->u14.grow));
-    Item_DecayVelocityScalar(self, 1.2f * KartFxParam_GetConst1p5(sub->target));
+    Item_EaseScale(self, 1.2f * KartFxParam_GetConst1p5(sub->target));
     if (self->sprite.state == SPRITE_ANIM_DONE) {
         Item_StartSpriteAnim(self, 0);
     }
@@ -462,7 +462,7 @@ static void Item_TickFallFade(ItemObject *self, CloudItemWork *sub)
         self->position.y = self->position.y + (gy - sub->u14.grow);
         sub->u14.grow = gy;
     }
-    Item_DecayVelocityScalar(self, 3.0f);
+    Item_EaseScale(self, 3.0f);
 }
 
 void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub)
@@ -480,7 +480,7 @@ void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub)
             Item_BeginFadeIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(0.5f, -0.26179934f, 1.7f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(0.5f, -0.26179934f, 1.7f, self, 1);
             Item_HideDuringCoinJump(self, sub->driver);
             switch (sub->launch) {
             case 1:
@@ -518,7 +518,7 @@ void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub)
             break;
         }
         Item_HomingScanAndSteer(self, &self->rotation.y, 0);
-        Item_DecayVelocityScalar(self, 3.0f);
+        Item_EaseScale(self, 3.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT:
@@ -557,7 +557,7 @@ void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub)
         if (sub->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_Stop(self);
@@ -584,8 +584,6 @@ void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub)
     }
 }
 
-extern void Item_Kumo_HeldThrown(ItemObject *self, CloudItemWork *sub);
-extern void Item_Kumo_FollowKart(ItemObject *self, CloudItemWork *sub);
 
 void Item_Tick_Kumo(ItemObject *self)
 {

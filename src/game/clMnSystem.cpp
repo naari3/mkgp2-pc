@@ -4,6 +4,8 @@
  * clMnSystem is private, so its RTTI is absent from the public base list while
  * MWCC still emits its deleting-destructor adjustment. */
 #include "game/singleton.h"
+#include "game/types/StrPcb.h"
+#include "game/types/ResCtrl.h"
 #include "game/CardRwResult.h"
 #include "game/GameIds.h"
 #include "game/types/clMnSystem.h"
@@ -11,10 +13,11 @@
 
 int g_cardMode;
 
-
 static inline int SelectCardMode(RoundResult *cfg) {
     int mode = 1;
-    if (cfg->hasNext) mode = 2;
+    if (cfg->hasNext) {
+        mode = 2;
+    }
     return mode;
 }
 
@@ -30,8 +33,8 @@ clMnSystem::clMnSystem() : task(0), state(0) {
         g_playConfirmed = 0;
         state = 0;
     } else {
-        (clMnSetting_GetInstance())->Reset();
-        if (clMnSetting_GetInstance()->mode == 0) {
+        clMnSetting_GetInstance()->Reset();
+        if (clMnSetting_GetInstance()->mode == GAMEMODE_GP) {
             g_ccClass = CCCLASS_150;
         }
         role = g_localPcbRole;
@@ -73,13 +76,9 @@ clMnSystem::~clMnSystem() {
     g_pInputState = 0;
 }
 
-extern "C" clSceneInterface *clMnSystem_Create(void) {
-    return new clMnSystem;
-}
+extern "C" clSceneInterface *clMnSystem_Create(void) { return new clMnSystem; }
 
-void clMnSystem::Destroy() {
-    delete this;
-}
+void clMnSystem::Destroy() { delete this; }
 
 void clMnSystem::Update() {
     if (MenuInput_Get()) {
@@ -132,7 +131,7 @@ void clMnSystem::StartTask(int st) {
             }
             OperationClock_Commit();
             RaceFlow_ResetState_FullColdInit();
-            (clMnSetting_GetInstance())->Reset();
+            clMnSetting_GetInstance()->Reset();
             task = clCSSceneAttract_Create();
             break;
         case 1:
@@ -181,11 +180,11 @@ void clMnSystem::OnTaskDone(int st) {
                 role = 0;
                 SetLocalPcbRole(0);
                 {
-                    clMnSetting *st = clMnSetting_GetInstance();
-                    st->role = 0;
+                    clMnSetting *setting = clMnSetting_GetInstance(); /* the scope matters */
+                    setting->role = 0;
                 }
-                StrPcb_ForceRun_Neutral(StrPcb_GetInstance());
-                StrPcb_ResetCommands_Neutral(StrPcb_GetInstance(), 1);
+                StrPcb_GetInstance()->ForceRunNeutral();
+                StrPcb_GetInstance()->ResetCommandsNeutral(1);
                 state = 3;
             } else {
                 state = 1;
@@ -195,7 +194,7 @@ void clMnSystem::OnTaskDone(int st) {
             role = clMnSetting_GetInstance()->role;
             if (g_playConfirmed) {
                 if (role > 0) {
-                    mode = 2;
+                    mode = GAMEMODE_VS;
                     clMnSetting_GetInstance()->mode = mode;
                 }
                 state = 3;
@@ -227,15 +226,12 @@ void clMnSystem::OnTaskDone(int st) {
 }
 
 #include "game/FlowScene.h"
-
 #include "game/types/clMnSystem01.h"
-
 #include "game/types/clMnSetting.h"
-
 #include "game/clMnLabel.h"
 #include "game/ModelBank.h"
+#include "game/PCBCheck.h"
 extern "C" {
-unsigned char PcbSyncTable_MyFlagIsSet(void);
 clSceneInterface *clMnSystem01Battle_Create(void);
 clSceneInterface *clMnSystem01Single_Create(void);
 }
@@ -244,13 +240,13 @@ clMnSystem01::clMnSystem01() : task(0) {
     ModelBank_GetInstance();
     ItemModelSet_GetInstance();
     if (g_localPcbRole > 1 || PcbSyncTable_MyFlagIsSet() > 1) {
-        mode = 2;
+        mode = GAMEMODE_VS;
         clMnSetting_GetInstance()->mode = mode;
     } else {
-        mode = 0;
+        mode = GAMEMODE_GP;
         clMnSetting_GetInstance()->mode = mode;
     }
-    if (clMnSetting_GetInstance()->mode == 2) {
+    if (clMnSetting_GetInstance()->mode == GAMEMODE_VS) {
         task = clMnSystem01Battle_Create();
     } else {
         task = clMnSystem01Single_Create();
@@ -262,13 +258,9 @@ clMnSystem01::~clMnSystem01() {
     ModelBank_Destroy();
 }
 
-extern "C" clMnSystem01 *clMnSystem01_Create(void) {
-    return new clMnSystem01;
-}
+extern "C" clMnSystem01 *clMnSystem01_Create(void) { return new clMnSystem01; }
 
-void clMnSystem01::Destroy() {
-    delete this;
-}
+void clMnSystem01::Destroy() { delete this; }
 
 void clMnSystem01::Update() {
     if (task != 0) {
@@ -303,9 +295,7 @@ void clMnSystem01::Draw() {
 
 #include "game/types/clMnSystem01Single.h"
 
-static inline void AddInitialTask(FlowSceneList *l) {
-    l->Add(clMnBackTask_Create(0), 2);
-}
+static inline void AddInitialTask(FlowSceneList *l) { l->Add(clMnBackTask_Create(0), 2); }
 
 clMnSystem01Single::clMnSystem01Single() : list(new clMnTaskManager), fade(new clIntCounter), task(0), state(0) {
     clMnLabelManager_Load(0);
@@ -341,30 +331,27 @@ clMnSystem01Single::~clMnSystem01Single() {
     clMnLabelManager_Free();
 }
 
-extern "C" clSceneInterface *clMnSystem01Single_Create(void) {
-    return new clMnSystem01Single;
-}
+extern "C" clSceneInterface *clMnSystem01Single_Create(void) { return new clMnSystem01Single; }
 
-void clMnSystem01Single::Destroy() {
-    delete this;
-}
+void clMnSystem01Single::Destroy() { delete this; }
 
 void clMnSystem01Single::OnTaskDone(int st) {
     if (task != 0) {
         PlayerData *pd = &g_playerData;
         switch (st) {
         case 0:
-            state = 0xB;
+            state = 11;
             break;
         case 1:
-            if (Sci2Card_GetUnpackStatusCode() == CARDREAD_VALID || Sci2Card_GetUnpackStatusCode() == CARDREAD_REWRITTEN) {
+            if (Sci2Card_GetUnpackStatusCode() == CARDREAD_VALID ||
+                Sci2Card_GetUnpackStatusCode() == CARDREAD_REWRITTEN) {
                 state = 5;
             } else {
                 state = 2;
             }
             break;
         case 2:
-            pd->variant = clMnSetting_GetInstance()->chara;
+            pd->lastCharacter = clMnSetting_GetInstance()->chara;
             if (Sci2Card_GetUnpackStatusCode() == CARDREAD_NEW_CARD) {
                 state = 3;
             } else if (g_playerData.camera == 0) {
@@ -375,7 +362,7 @@ void clMnSystem01Single::OnTaskDone(int st) {
             }
             break;
         case 3:
-            (clMnSetting_GetInstance())->CopyName(pd);
+            clMnSetting_GetInstance()->CopyName(pd);
             state = 5;
             card_force_backup_now();
             break;
@@ -404,10 +391,10 @@ void clMnSystem01Single::OnTaskDone(int st) {
             state = 0;
             break;
         case 6:
-            state = 0xB;
+            state = 11;
             break;
         case 11:
-            state = 0xC;
+            state = 12;
             break;
         case 12:
             state = -1;
@@ -452,7 +439,7 @@ void clMnSystem01Single::Update() {
     ctrl.SetSize(640.0f, 480.0f);
     ctrl.Show(320.0f, 240.0f, 1.0f);
     ctrl.SetColor(a);
-    SpriteHandle_DrawOnce(&ctrl, 7);
+    ctrl.DrawOnce(7);
     fade->Step();
 }
 
@@ -474,14 +461,14 @@ clMnSystem01Battle::clMnSystem01Battle() : list(new clMnTaskManager), fade(new c
     if (MenuInput_Get() == 0) {
         CreateInputState();
     }
-    if (ServiceEnable_Get() && !ServiceValue_Get()) {
+    if (CardRwAvailable_Get() && !CardRwOff_Get()) {
         state = 1;
     } else {
         state = 2;
     }
     fade->Set(0xFF, 0, 0xF);
     if (SyncSlot_GetHostSend() != 0) {
-        SyncSlot_GetHostSend()->kind = 1;
+        SyncSlot_GetHostSend()->choice.bytes.phase = 1;
     }
     bgmStarted = false;
     AddInitialTask(list.p);
@@ -493,20 +480,16 @@ clMnSystem01Battle::~clMnSystem01Battle() {
     clMnLabelManager_Free();
 }
 
-extern "C" clSceneInterface *clMnSystem01Battle_Create(void) {
-    return new clMnSystem01Battle;
-}
+extern "C" clSceneInterface *clMnSystem01Battle_Create(void) { return new clMnSystem01Battle; }
 
-void clMnSystem01Battle::Destroy() {
-    delete this;
-}
+void clMnSystem01Battle::Destroy() { delete this; }
 
 void clMnSystem01Battle::OnTaskDone(int st) {
     if (task != 0) {
         PlayerData *pd = &g_playerData;
         switch (st) {
         case 0:
-            if (ServiceEnable_Get() && !ServiceValue_Get()) {
+            if (CardRwAvailable_Get() && !CardRwOff_Get()) {
                 if (Sci2Card_IsCardInReader()) {
                     state = 4;
                 } else {
@@ -517,7 +500,8 @@ void clMnSystem01Battle::OnTaskDone(int st) {
             }
             break;
         case 1:
-            if (Sci2Card_GetUnpackStatusCode() == CARDREAD_VALID || Sci2Card_GetUnpackStatusCode() == CARDREAD_REWRITTEN ||
+            if (Sci2Card_GetUnpackStatusCode() == CARDREAD_VALID ||
+                Sci2Card_GetUnpackStatusCode() == CARDREAD_REWRITTEN ||
                 Sci2Card_GetUnpackStatusCode() == CARDREAD_NO_PLAYS) {
                 state = 4;
             } else {
@@ -525,7 +509,7 @@ void clMnSystem01Battle::OnTaskDone(int st) {
             }
             break;
         case 2:
-            pd->variant = clMnSetting_GetInstance()->chara;
+            pd->lastCharacter = clMnSetting_GetInstance()->chara;
             if (Sci2Card_GetUnpackStatusCode() == CARDREAD_NEW_CARD) {
                 state = 3;
             } else {
@@ -533,7 +517,7 @@ void clMnSystem01Battle::OnTaskDone(int st) {
             }
             break;
         case 3:
-            (clMnSetting_GetInstance())->CopyName(pd);
+            clMnSetting_GetInstance()->CopyName(pd);
             state = 4;
             break;
         case 4:
@@ -543,10 +527,10 @@ void clMnSystem01Battle::OnTaskDone(int st) {
             break;
         case 7:
             fade->Set(0xFF, 0, 0xF);
-            state = 0xB;
+            state = 11;
             break;
         case 11:
-            state = 0xC;
+            state = 12;
             break;
         case 12:
             state = -1;
@@ -562,7 +546,7 @@ void clMnSystem01Battle::OnTaskDone(int st) {
 
 void clMnSystem01Battle::Update() {
     if (!bgmStarted) {
-        if (SyncSlot_GetRecv()->kind == 1) {
+        if (SyncSlot_GetRecv()->choice.bytes.phase == 1) {
             ClSound_PlayBgmStream(BGM_SYS_SLT, 0);
             clStream_setVolume(BGM_SYS_SLT, ClSound_GetBgmVolume());
             bgmStarted = true;
@@ -591,7 +575,7 @@ void clMnSystem01Battle::Update() {
     ctrl.SetSize(640.0f, 480.0f);
     ctrl.Show(320.0f, 240.0f, 1.0f);
     ctrl.SetColor(a);
-    SpriteHandle_DrawOnce(&ctrl, 7);
+    ctrl.DrawOnce(7);
     fade->Step();
 }
 

@@ -1,6 +1,8 @@
 /*
- * 0x8020DAA0..0x8020E2D8: card cleaning flow. Waits for the peers, then lets
- * the operator open the cleaning dialog and runs the card cleaning command.
+ * 0x8020DAA0..0x8020E2D8: battle entry flow. Shows how many cabinets have
+ * joined and waits for the linked cabinets to sync; button 0x400 opens a
+ * dialog that leaves for a solo Grand Prix instead. While it waits it also
+ * runs the card reader's cleaning command when the service settings ask for it.
  */
 
 #include "game/ChoicePanelClass.h"
@@ -10,15 +12,12 @@
 #include "game/Rumble.h"
 #include "game/FlowScene.h"
 #include "game/os_time.h"
-
 #include "game/types/Sprite.h"
-
 #include "game/types/ChoicePanel.h"
-
 #include "game/types/clInputInterface.h"
 typedef clInputInterface InputPlayer;
 
-/* Flow base (ctor InitializeFrameSelection, dtor __dt__13clFlowProcessFv). */
+/* Flow base (clFlowProcess constructor and destructor). */
 #include "game/types/clFlowProcess.h"
 
 extern "C" {
@@ -33,7 +32,6 @@ struct InputManager;
 }
 
 #include "game/types/clFlowEntryBT.h"
-#include "game/PCBCheck.h"
 #include "game/BootDispatcher.h"
 #include "game/clFlow.h"
 #include "game/clGame.h"
@@ -43,7 +41,7 @@ struct InputManager;
 int clFlowEntryBT::Step() {
     SetSyncTarget(FLOW_ENTRY_BT + 1);
     if (waiting) {
-        if (PcbSync_CountPeersAtSyncTargetPair_0_or_1() == 0) {
+        if (PcbSync_CountConfirmedAtEntryOrFigure() == 0) {
             delete dialog;
             waiting = 0;
             startTime = OSGetTime();
@@ -90,7 +88,7 @@ int clFlowEntryBT::Update() {
     n = CountPeersInBattleWithRole(g_localPcbRole);
     if (peerCount != n) {
         if (icon != 0) {
-            Sprite_SetAnimParam(icon, g_entryBTPeerAnimIds[peerCount], g_entryBTPeerAnimIds[n]);
+            icon->SetAnimParam(g_entryBTPeerAnimIds[peerCount], g_entryBTPeerAnimIds[n]);
         }
         peerCount = n;
     }
@@ -111,7 +109,7 @@ int clFlowEntryBT::Update() {
             return state;
         }
     }
-    in = InputMgr_GetPlayer(GetInputManager(), 0);
+    in = GetInputManager()->GetPlayer(0);
     if (waiting) {
         int st = state;
         if (st == -1) {
@@ -188,12 +186,12 @@ clFlowEntryBT::~clFlowEntryBT() {
         MenuInput_SetEnabled(0);
     }
     if (icon != 0) {
-        Sprite_SetAnimParam(icon, g_entryBTPeerAnimIds[peerCount], 0x1B18);
+        icon->SetAnimParam(g_entryBTPeerAnimIds[peerCount], 6936);
     }
     delete dialog;
-    Sprite_Destroy(icon, 1);
-    Sprite_Destroy(fade, 1);
-    FlowTimer_Set((-1.0f));
+    delete icon;
+    delete fade;
+    FlowTimer_Set(-1.0f);
 }
 
 clFlowEntryBT::clFlowEntryBT() {
@@ -210,8 +208,8 @@ clFlowEntryBT::clFlowEntryBT() {
     fade = new Sprite(0x5B, 0, 320.0f, 240.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     state = -1;
     cleaning = 1;
-    Sprite_SetAnimParam(icon, 0x1B18, g_entryBTPeerAnimIds[peerCount]);
-    if (!ServiceEnable_Get() || ServiceValue_Get()) {
+    icon->SetAnimParam(6936, g_entryBTPeerAnimIds[peerCount]);
+    if (!CardRwAvailable_Get() || CardRwOff_Get()) {
         cleaning = 0;
     } else if (!g_backupData.cardRwAvailable || !g_backupData.cardRw) {
         cleaning = 0;
@@ -226,6 +224,6 @@ clFlowEntryBT::clFlowEntryBT() {
     if (cleaning) {
         card_send_cleaning_cmd_init();
     } else {
-        Sprite_SetAnimParam(icon, 0x1B21, 0x1B20);
+        icon->SetAnimParam(6945, 6944);
     }
 }

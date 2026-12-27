@@ -24,7 +24,6 @@ extern const YesNoPos g_yesNoArrowStartPos;
 #include "game/types/tween_set_order.h"
 void Tween_Set(clCounterInterface *fader, int frames, float from, float to);
 #include "game/SpriteHandle.h"
-void ResCtrl_Clear(ResCtrl *ctrl);
 }
 
 struct clMnYesNoInterface : clMnTaskInterface {
@@ -71,26 +70,26 @@ struct clMnYesNoInterface : clMnTaskInterface {
     }
     /* Draws resource res at the absolute position (px, py). */
     void PutAbs(ResCtrl &c, int res, unsigned int col, float px, float py, int lay) {
-        ResCtrl_Clear(&c);
+        c.Clear();
         c.resId = res;
         c.SetColor(col);
         c.SetScaleXY(scaleX, scaleY);
         c.Show(px, py, 1.0f);
-        SpriteHandle_DrawOnce(&c, lay);
+        c.DrawOnce(lay);
     }
 
     void SetSelected(bool sel) {
         if (selected != sel) {
             if (sel) {
-                Tween_Set(fade.get(), 5, 0.0f, (-1.0f));
-                Tween_Set(pulse.get(), 5, 0.8f, 0.73f);
-                Tween_Set(zoomX.get(), 0xF, 1.0f, 1.06f);
-                Tween_Set(zoomY.get(), 0xF, 1.0f, 1.04f);
+                fade.get()->Set(0.0f, (-1.0f), 5);
+                pulse.get()->Set(0.8f, 0.73f, 5);
+                zoomX.get()->Set(1.0f, 1.06f, 0xF);
+                zoomY.get()->Set(1.0f, 1.04f, 0xF);
             } else {
-                Tween_Set(fade.get(), 5, 20.0f, 30.0f);
-                Tween_Set(pulse.get(), 5, 1.0f, 1.06f);
-                Tween_Set(zoomX.get(), 1, 1.0f, 1.0f);
-                Tween_Set(zoomY.get(), 1, 1.0f, 1.0f);
+                fade.get()->Set(20.0f, 30.0f, 5);
+                pulse.get()->Set(1.0f, 1.06f, 5);
+                zoomX.get()->Set(1.0f, 1.0f, 1);
+                zoomY.get()->Set(1.0f, 1.0f, 1);
             }
         }
         selected = sel;
@@ -99,25 +98,25 @@ struct clMnYesNoInterface : clMnTaskInterface {
 
 /* Draws resource res of a clMnYesNoInterface member function at (ox, oy) in button space. */
 #define YN_PUT(c, res, col, ox, oy, lay) \
-    ResCtrl_Clear(&c);                    \
+    c.Clear();                    \
     c.resId = res;                      \
     Place(c, col, ox, oy);              \
-    SpriteHandle_DrawOnce(&c, lay)
+    c.DrawOnce(lay)
 
 /* Same as clMnYesNoInterface::SetSelected, with the condition re-evaluated in place. */
 #define YESNO_SET_SELECTED(b, cond)                                                     \
     do {                                                                                \
         if ((b)->selected != (bool)(cond)) {                                            \
             if (cond) {                                                                 \
-                Tween_Set((b)->fade.get(), 5, 0.0f, (-1.0f));                \
-                Tween_Set((b)->pulse.get(), 5, 0.8f, 0.73f);                \
-                Tween_Set((b)->zoomX.get(), 0xF, 1.0f, 1.06f);            \
-                Tween_Set((b)->zoomY.get(), 0xF, 1.0f, 1.04f);            \
+                ((b)->fade.get())->Set(0.0f, (-1.0f), 5);                \
+                ((b)->pulse.get())->Set(0.8f, 0.73f, 5);                \
+                ((b)->zoomX.get())->Set(1.0f, 1.06f, 0xF);            \
+                ((b)->zoomY.get())->Set(1.0f, 1.04f, 0xF);            \
             } else {                                                                    \
-                Tween_Set((b)->fade.get(), 5, 20.0f, 30.0f);                \
-                Tween_Set((b)->pulse.get(), 5, 1.0f, 1.06f);                \
-                Tween_Set((b)->zoomX.get(), 1, 1.0f, 1.0f);              \
-                Tween_Set((b)->zoomY.get(), 1, 1.0f, 1.0f);              \
+                ((b)->fade.get())->Set(20.0f, 30.0f, 5);                \
+                ((b)->pulse.get())->Set(1.0f, 1.06f, 5);                \
+                ((b)->zoomX.get())->Set(1.0f, 1.0f, 1);              \
+                ((b)->zoomY.get())->Set(1.0f, 1.0f, 1);              \
             }                                                                           \
         }                                                                               \
         (b)->selected = (cond);                                                         \
@@ -130,20 +129,20 @@ struct clMnSelYes : clMnYesNoInterface {
     std::auto_ptr<clFloatCounter> fader74;
     std::auto_ptr<clFloatCounter> fader78;
     TextManager *texts;
-    bool noCredits;
+    bool creditReady; /* no more coins needed: the button shows its own text */
     clMnSelYes(int kind_, int layer_) : clMnYesNoInterface(kind_, 1, layer_, 0), promptActive(0), showText(1),
         fader70(new clIntCounter), fader74(new clFloatCounter(0.0f)), fader78(new clFloatCounter(0.0f)) {
         PreloadResource(0x729);
         PreloadResource(0x730);
         fader70->Set(0, 0, 1);
-        Tween_Set(fader74.get(), 1, 0.5f, 0.5f);
-        Tween_Set(fader78.get(), 1, 0.5f, 0.5f);
+        fader74.get()->Set(0.5f, 0.5f, 1);
+        fader78.get()->Set(0.5f, 0.5f, 1);
         texts = new TextManager[2];
         texts[0].font = 1;
-        TexMgr_SetTexture(&texts[0], text0);
+        texts[0].SetTexture(text0);
         texts[1].font = 1;
-        TexMgr_SetTexture(&texts[1], text1);
-        noCredits = 0;
+        texts[1].SetTexture(text1);
+        creditReady = 0;
     }
     ~clMnSelYes();
     virtual void Finish();
@@ -160,9 +159,9 @@ struct clMnSelNo : clMnYesNoInterface {
         PreloadResource(0x72A);
         texts = new TextManager[2];
         texts[0].font = 1;
-        TexMgr_SetTexture(&texts[0], text0);
+        texts[0].SetTexture(text0);
         texts[1].font = 1;
-        TexMgr_SetTexture(&texts[1], text1);
+        texts[1].SetTexture(text1);
     }
     ~clMnSelNo();
     virtual void Finish();
@@ -182,9 +181,9 @@ struct clMnCdAllowDraw : clMnTaskInterface {
     clMnCdAllowDraw(int id, int layer_, float x_, float y_, unsigned char flag_)
         : clMnTaskInterface(id), offset(new clFloatCounter(0.0f)), scale(new clFloatCounter(0.0f)), alpha(new clFloatCounter(0.0f)),
           layer(layer_), x(x_), y(y_), flag(flag_) {
-        Tween_Set(offset.get(), 0x14, 0.0f, 32.0f);
-        Tween_Set(scale.get(), 0xA, 0.8f, 1.0f);
-        Tween_Set(alpha.get(), 0xA, 0.0f, 1.0f);
+        offset.get()->Set(0.0f, 32.0f, 0x14);
+        scale.get()->Set(0.8f, 1.0f, 0xA);
+        alpha.get()->Set(0.0f, 1.0f, 0xA);
     }
     ~clMnCdAllowDraw();
     virtual void Finish();

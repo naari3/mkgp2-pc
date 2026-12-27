@@ -36,7 +36,7 @@ static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot,
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
 
-static inline void Item80107040_Smoke(ItemObject *self)
+static inline void Item_RarryX_Smoke(ItemObject *self)
 {
     ItemWorkCommon *w = (ItemWorkCommon *)self->work;
     DrawEffect *e;
@@ -48,7 +48,7 @@ static inline void Item80107040_Smoke(ItemObject *self)
             e->variant = 0;
             Vec3_Copy(&e->pos, &self->position);
             e->scale = self->scale;
-            e->driver = w->target;
+            e->work.driver = w->target;
         }
         SoundMgr_PlaySE_Positional(0x87, self->position, 0);
         self->step++;
@@ -63,7 +63,7 @@ static inline void Item80107040_Smoke(ItemObject *self)
 
 /* Class 98 (no row tick): the smoke Item_Tick_RarryX drops three times, 30
  * frames apart, between the kart's joints 10 and 11; it stays 900 frames as a
- * hit area (compare RalySmokeVariant_Tick, the driver's Rally-X smoke). */
+ * hit area (compare DrawEffect_Cb_RalySmokeVariant_Tick, the driver's Rally-X smoke). */
 void Item_Tick_RarryXSmoke(ItemObject *self)
 {
     ItemWorkCommon *w = (ItemWorkCommon *)self->work;
@@ -88,7 +88,7 @@ void Item_Tick_RarryXSmoke(ItemObject *self)
         case ITEM_STEP_RUN:
             break;
         }
-        Item_DecayVelocityScalar(self, 2.0f);
+        Item_EaseScale(self, 2.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT:
@@ -116,7 +116,7 @@ void Item_Tick_RarryXSmoke(ItemObject *self)
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_React(self, ITEM_REACT_ITEM_HIT);
@@ -126,13 +126,13 @@ void Item_Tick_RarryXSmoke(ItemObject *self)
         } else if (ItemHitRegistry_RemoveEntry(self, w->timers[0], 0)) {
             Item_HitOff(self);
             SoundMgr_PlaySE_Positional(0x87, self->position, 0);
-            SpriteSlot_Container_Free(self);
+            ItemObject_FreeToPool(self);
         }
         break;
     case ITEM_STATE_REACT:
         switch (self->mode) {
         case ITEM_REACT_HIT_KART:
-            Item80107040_Smoke(self);
+            Item_RarryX_Smoke(self);
             break;
         case ITEM_REACT_TETHER:
             switch (self->step) {
@@ -147,7 +147,7 @@ void Item_Tick_RarryXSmoke(ItemObject *self)
             }
             break;
         case ITEM_REACT_ITEM_HIT:
-            Item80107040_Smoke(self);
+            Item_RarryX_Smoke(self);
             break;
         case ITEM_REACT_PUSHED:
             switch (self->step) {
@@ -157,36 +157,28 @@ void Item_Tick_RarryXSmoke(ItemObject *self)
             case ITEM_STEP_RUN:
                 break;
             }
-            Item_DecayVelocityScalar(self, 2.0f);
+            Item_EaseScale(self, 2.0f);
             if (Item_OrbitAnchorKart(self, &w->anchor, w->timers[0], 0.0f, 0.0f)) {
                 Item_Finish(self);
             }
             break;
         case ITEM_REACT_TIMEOUT:
-            Item80107040_Smoke(self);
+            Item_RarryX_Smoke(self);
             break;
         }
         break;
     case ITEM_STATE_DONE:
-        SpriteSlot_Container_Free(self);
+        ItemObject_FreeToPool(self);
         return;
     }
     Item_Move(self);
     SpriteSlot_SetTransform(&self->sprite, self->position, self->rotation, self->scale);
-    ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[2]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
+    ItemObject_TickTimers(w->timers);
 }
 
-static inline void Vec3_Lerp_ByValue(void *dst, Vec first, Vec second, float t) { Vec3_Lerp(dst, &first, &second, t); }
-#define Vec3_Lerp Vec3_Lerp_ByValue
+#include "game/byvalue/Vec3_Lerp.h"
 #include "game/Item_WaraiBukuro.h"
 
-static inline void RenderHeld(ItemObject *self)
-{
-    Item_RenderHandheldByCharacter(self, g_rarryXHeldOffset, g_rarryXHeldRotation, 2, 0.8f);
-}
 
 void Item_Tick_RarryX(ItemObject *self)
 {
@@ -231,7 +223,7 @@ void Item_Tick_RarryX(ItemObject *self)
                 self->subStep++;
             case ITEM_STEP_RUN:
                 if (w->timers[0] == 0) {
-                    o = ItemObject_AllocFromPool((void (*)())Item_Tick_RarryXSmoke);
+                    o = ItemObject_AllocFromPool(Item_Tick_RarryXSmoke);
                     if (o) {
                         *(unsigned char *)&o->common.aliased = w->aliased; /* stored as a plain byte: the target reloads after it */
                         o->common.aliasKind = w->aliasKind;

@@ -4,8 +4,8 @@
 /* A race kart (car.cpp). The scenes create it with `new clCarObject`
  * (the constructor keeps its name CarObject_Init through the scenes' rename
  * keys) and hold it as clCarObject * (g_carObjects, GetPlayerCarObject).
- * The DK, DN and MR challenge scenes do the same; BiribiriLand and
- * ReverseChallenge build it through BLPlayerCar / RCPlayerCar helpers derived
+ * The DK, DN and MR challenge scenes do the same; clCGamePC and
+ * clCGameWC build it through BLPlayerCar / RCPlayerCar helpers derived
  * from the view below (their targets read g_characterId before
  * GetDisplayBufferIndex, as a helper's parameter does) and keep it as
  * clCarObject * after one cast.
@@ -75,11 +75,11 @@ public:
     unsigned char boosting;                  /* 0xdc */
     int boostBlend;                            /* 0xe0 */
     float rumbleSign, shownSteering;                     /* 0xe4 */
-    int unkEC, prevRank;                       /* 0xec */
+    int unkEC, prevRank;                       /* 0xec (unkEC: 0 in the constructor; nothing reads it) */
     unsigned char inWarpZone;                  /* 0xf4 */
     int rumbleCooldown;                            /* 0xf8 */
     unsigned char fellOff, coinSePending, coinBonusEnabled, coinJumpEnabled;   /* 0xfc */
-    int unk100;                           /* 0x100 */
+    int unk100;                           /* 0x100: 0 in the constructor; nothing reads it */
     struct ItemSelect *itemSelect;            /* 0x104: the kart's ItemSelect */
     bool autoDrive;
     unsigned char resultSePlayed;     /* 0x108 */
@@ -102,7 +102,7 @@ public:
     float GetSpeedRatio();
     void SetGripScale(float v);
     void SetSpeedScale(float v);
-    void SetVelocity(Vec3 *v);
+    void SetVelocity(Vec *v);
     void SetTireColorY(float y);
     unsigned char TryHop(unsigned char spin);
     void SetMaxFallSpeed(float v);
@@ -124,9 +124,9 @@ public:
     int CancelEffects();
     unsigned char ApplyBoost(int id, float amount);
     void OnFallOff();
-    void UpdateCamera(void *scene, int arg3);
-    void ApplyInputAI(unsigned char active, float in1, float in2, float in3, float in4);
-    void ApplyInput(float in1, float in2, float in3, unsigned char active);
+    void UpdateCamera(void *lineCam, int worldObj); /* worldObj: a second camera that gets the kart root matrix view; every caller passes 0 */
+    void ApplyInputAI(unsigned char active, float steer, float shownSteer, float accel, float brake);
+    void ApplyInput(float steer, float accel, float brake, unsigned char active);
     void Render(int);
     void UpdateCoinBonus();
     void ProcessWarp();
@@ -134,7 +134,7 @@ public:
     void StartDrift();
     void EndDrift();
     int HandleObstacleHit(ObstacleHitEvent *evt);
-    void GetVelocity(Vec3 *out);
+    void GetVelocity(Vec *out);
     clCarObject(int slot, int character, float x, float y, float z, int a18, int a1c, unsigned char isPlayer, int pathId, unsigned char camArg, unsigned char keepWheelState);
     /* ApplyIncomingItem is the key function (first declared, defined here
      * as a member, so the vtable, the RTTI and the `this -= 12` thunks are

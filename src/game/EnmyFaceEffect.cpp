@@ -31,16 +31,12 @@ extern "C" {
 #include "game/EnemyItemTable.h"
 }
 
-#include "game/types/Vec3.h"
-
+#include "game/types/Vec.h"
 #include "game/types/Vec3c.h"
-
 #include "game/types/KartDriver.h"
 #include "game/ItemEffectBusPrivate.h"
-
 #include "game/KartVariantBindings.h"
 #include "game/FaceEffect.h"
-
 #include "game/types/clNormal3D.h"
 
 /* Shared float table of a common header: every TU that includes it carries a
@@ -59,7 +55,7 @@ static const float sUnusedCorners[4][3] = {
 /* Sprite ids: [0..8] item faces, [9] 0xC28, [10] 0xC49, [11] 0xC32. */
 static const int sFaceSprites[24] = {0xC68, 0xC69, 0xC66, 0xC67, 0xC63, 0xC65, 0xC64, 0xC6A, 0xC6B, 0xC28, 0xC49, 0xC32, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0};
 /* Quads: two rows of four corners each (upper half, lower half). */
-static const Vec3 sQuadNormal[16] = {
+static const Vec sQuadNormal[16] = {
     {-31.0f, 0.0f, 0.0f},
     {31.0f, 0.0f, 0.0f},
     {31.0f, 38.0f, 0.0f},
@@ -77,7 +73,7 @@ static const Vec3 sQuadNormal[16] = {
     {35.649998f, 0.0f, 0.0f},
     {-35.649998f, 0.0f, 0.0f}
 };
-static const Vec3 sQuadStandard[8] = {
+static const Vec sQuadStandard[8] = {
     {-35.649998f, 0.0f, 0.0f},
     {35.649998f, 0.0f, 0.0f},
     {35.649998f, 42.877224f, 0.0f},
@@ -87,7 +83,7 @@ static const Vec3 sQuadStandard[8] = {
     {35.649998f, 0.0f, 0.0f},
     {-35.649998f, 0.0f, 0.0f}
 };
-static const Vec3 sQuadRight[8] = {
+static const Vec sQuadRight[8] = {
     {-35.649998f, 0.0f, 0.0f},
     {35.649998f, 0.0f, 0.0f},
     {35.649998f, 43.17611f, 0.0f},
@@ -97,7 +93,7 @@ static const Vec3 sQuadRight[8] = {
     {35.649998f, 0.0f, 0.0f},
     {-35.649998f, 0.0f, 0.0f}
 };
-static const Vec3 sQuadWide[8] = {
+static const Vec sQuadWide[8] = {
     {-50.70222f, 0.0f, 0.0f},
     {50.70222f, 0.0f, 0.0f},
     {50.70222f, 50.70222f, 0.0f},
@@ -107,9 +103,9 @@ static const Vec3 sQuadWide[8] = {
     {50.70222f, 0.0f, 0.0f},
     {-50.70222f, 0.0f, 0.0f}
 };
-static const Vec3 sQuadTop[4] = {
-    {-31.0f, 2e+01f, 0.0f},
-    {31.0f, 2e+01f, 0.0f},
+static const Vec sQuadTop[4] = {
+    {-31.0f, 20.0f, 0.0f},
+    {31.0f, 20.0f, 0.0f},
     {31.0f, 61.0f, 0.0f},
     {-31.0f, 61.0f, 0.0f}
 };
@@ -130,7 +126,7 @@ static unsigned char sLoaded;
 /* The rotation part of a face matrix from three angles. */
 #include "game/FaceRotMtx.h"
 
-static inline void MakeMtx(Mtx out, float s, const Vec3 &p, const Vec3 &r) {
+static inline void MakeMtx(Mtx out, float s, const Vec &p, const Vec &r) {
     Mtx tr, sc, rot;
     PSMTXIdentity(rot);
     PSMTXScale(sc, s, s, s);
@@ -140,6 +136,7 @@ static inline void MakeMtx(Mtx out, float s, const Vec3 &p, const Vec3 &r) {
     PSMTXConcat(tr, out, out);
 }
 
+/* MakeMtx again for Vec3c arguments; calling MakeMtx does not match. */
 static inline void MakeMtxVec(Mtx out, float s, const Vec3c &p, Vec3c &r) {
     Mtx tr, sc, rot;
     PSMTXIdentity(rot);
@@ -150,7 +147,7 @@ static inline void MakeMtxVec(Mtx out, float s, const Vec3c &p, Vec3c &r) {
     PSMTXConcat(tr, out, out);
 }
 
-static inline void MakeMtxPivot(Mtx out, Mtx pivot, float s, const Vec3 &p, const Vec3 &r) {
+static inline void MakeMtxPivot(Mtx out, Mtx pivot, float s, const Vec &p, const Vec &r) {
     Mtx tr, sc, rot;
     PSMTXIdentity(rot);
     PSMTXScale(sc, s, s, s);
@@ -762,13 +759,9 @@ void clEFacePolyEffect::UpdWobble() {
 /* Plain static helpers: generated where they are defined (in reverse,
  * under -inline deferred), so their constants are pooled here, then
  * inlined into Update. */
-static void FadeOutSlow(clEFacePolyEffect *e) {
-    e->alpha -= 0.033333335f;
-}
+static void FadeOutSlow(clEFacePolyEffect *e) { e->alpha -= 0.033333335f; }
 
-static void FadeOutFast(clEFacePolyEffect *e) {
-    e->alpha -= 0.04f;
-}
+static void FadeOutFast(clEFacePolyEffect *e) { e->alpha -= 0.04f; }
 
 void clEFacePolyEffect::UpdSlide() {
     switch (state) {
@@ -777,14 +770,14 @@ void clEFacePolyEffect::UpdSlide() {
         case 0:
             timer = 0;
             if (type == TYPE_RAKUGAKI_PEN) {
-                mode = 0;
+                mode = PEN_RAKUGAKI;
                 pos2.x = sPosA.x;
                 pos2.y = sPosA.y;
                 pos2.z = sPosA.z;
                 scale2 = 1.5f;
                 sub = 1;
             } else {
-                mode = 1;
+                mode = PEN_PENCIL;
                 pos2.x = sPosB.x;
                 pos2.y = sPosB.y;
                 pos2.z = sPosB.z;
@@ -795,12 +788,12 @@ void clEFacePolyEffect::UpdSlide() {
         case 1:
             if (done == 1) {
                 state = 1;
-                mode = -1;
+                mode = PEN_NONE;
                 anim = 2;
             }
             break;
         case 2:
-            pos2.x = 20.0f * Cosf_LUT_Wrap(7.0f * timer) + sPosB.x;
+            pos2.x = 20.0f * LUTTrig_SinDeg(7.0f * timer) + sPosB.x;
             pos2.y -= 0.3f;
             if (++timer >= 120) {
                 timer = 0;
@@ -813,7 +806,7 @@ void clEFacePolyEffect::UpdSlide() {
             if (++timer >= 30) {
                 state = 1;
                 timer = 0;
-                mode = -1;
+                mode = PEN_NONE;
                 anim = 3;
             }
             break;
@@ -836,9 +829,7 @@ void clEFacePolyEffect::UpdSlide() {
     }
 }
 
-static void FadeIn(clEFacePolyEffect *e) {
-    e->alpha += 0.025f;
-}
+static void FadeIn(clEFacePolyEffect *e) { e->alpha += 0.025f; }
 
 static void RiseStep(Vec3c &v) {
     v.z += -0.25f;
@@ -850,11 +841,11 @@ static void RiseStart(Vec3c &v) {
     v.y = -30.0f;
 }
 
-clEFacePoly::clEFacePoly(KartDriver *o, int a, int b, int c) {
+clEFacePoly::clEFacePoly(KartDriver *o, int name, int photo, int emblem) {
     hasPal = 0;
-    face = a;
-    left = b;
-    right = c;
+    nameRes = name;
+    photoRes = photo;
+    emblemRes = emblem;
     scale = 0.0f;
     palIdx = 0;
     kart = o;
@@ -866,11 +857,11 @@ clEFacePoly::clEFacePoly(KartDriver *o, int a, int b, int c) {
     PreloadResource(0xC28);
     PreloadResource(0xC49);
     PreloadResource(0xC32);
-    PreloadResource(face);
-    PreloadResource(left);
-    hasPal = FaceEffect_IsEmblemId__Fi(face);
+    PreloadResource(nameRes);
+    PreloadResource(photoRes);
+    hasPal = FaceEffect_IsEmblemId(nameRes);
     if (hasPal) {
-        palIdx = FaceEffect_EmblemIndex__Fi(face);
+        palIdx = FaceEffect_EmblemIndex(nameRes);
     }
 }
 
@@ -915,42 +906,27 @@ void clEFacePoly::Update() {
     }
 }
 
-/* ---- drawing (was EnemyFaceDraw.cpp / fn_8022CDE4.c); -inline deferred
- * emits the functions below first. ---- */
-typedef Vec3 FaceDrawVec;
+/* Drawing. -inline deferred emits the functions below first. */
+typedef Vec FaceDrawVec;
 typedef Mtx FaceMtx;
 union FaceDrawPipe { float f32; unsigned int u32; };
 #include "game/types/at_address.h"
-#include "game/ResourceTable_GetFlagsByte.h"
-volatile FaceDrawPipe GXWGFifo AT_ADDRESS(0xCC008000); /* the GX write-gather port, as the SDK names it, seen through this unit's union */
+#include "game/ResourceTable.h"
+#include "dolphin/gx/GXVert.h"
+/* The face quads write their vertices through a float temporary `f`: with
+ * GXPosition3f32 / GXColor1u32 / GXTexCoord2f32, or with the stores written
+ * straight to GXWGFifo, the loads are scheduled differently (tried 2026-12-27). */
 #define FIFO GXWGFifo
 extern "C" {
-/* SDK and sysdolphin functions as this unit calls them: the SDK headers need
- * MSL's <stdarg.h>, which game units do not see, and sysdolphin has no
- * header for these here (docs/open_work.md). */
-void GXSetCullMode(int);
-void GXClearVtxDesc();
-void GXSetVtxDesc(int,int);
-void GXSetVtxAttrFmt(int,int,int,int,int);
-void GXSetNumChans(int);
-void GXSetChanCtrl(int,int,int,int,int,int,int);
-void GXSetNumTevStages(int);
-void GXSetBlendMode(int,int,int,int);
-void GXSetTevOrder(int,int,int,int);
-void GXSetTevOp(int,int);
-void GXSetNumTexGens(int);
-void GXSetTexCoordGen2(int,int,int,int,int,int);
-void GXSetCurrentMtx(int);
-void GXLoadPosMtxImm(FaceMtx,int);
-void GXBegin(int,int,int);
-void HSD_StateInvalidate(int);
+#include <dolphin/gx.h>
+#include "sysdolphin/baselib/state.h"
 #include "game/clGame.h"
-/* The same for these (see above). */
-void HSD_CObjGetViewingMtx(void *,FaceMtx);
+#include "sysdolphin/baselib/cobj.h"
 #include "game/clNormal3D.h"
 }
 
-static inline void BuildFaceQuads(clEFacePoly *self, FaceDrawVec *vertexBase, const FaceDrawVec *alternateBase, FaceMtx *world) {
+static inline void BuildFaceQuads(clEFacePoly *self, FaceDrawVec *vertexBase, const FaceDrawVec *alternateBase,
+                                  FaceMtx *world) {
     FaceMtx *matrix;
     const FaceDrawVec *standard;
     const FaceDrawVec *alternate;
@@ -958,183 +934,283 @@ static inline void BuildFaceQuads(clEFacePoly *self, FaceDrawVec *vertexBase, co
     FaceDrawVec *out;
     const FaceDrawVec *s, *a, *n;
     int i;
-    out=vertexBase; normal=sQuadNormal; alternate=alternateBase; standard=sQuadStandard; matrix=world;
-    for (i=0;i<2;++i) {
+    out = vertexBase;
+    normal = sQuadNormal;
+    alternate = alternateBase;
+    standard = sQuadStandard;
+    matrix = world;
+    for (i = 0; i < 2; ++i) {
         int j;
         FaceDrawVec *q;
-        q=out; n=normal; a=alternate; s=standard;
-        for (j=0;j<4;++j) {
-            if (self->left<0) PSMTXMultVec(*matrix,n,q);
-            else if (self->hasPal==1) PSMTXMultVec(*matrix,a,q);
-            else PSMTXMultVec(*matrix,s,q);
-            ++q; ++n; ++a; ++s;
+        q = out;
+        n = normal;
+        a = alternate;
+        s = standard;
+        for (j = 0; j < 4; ++j) {
+            if (self->photoRes < 0) {
+                PSMTXMultVec(*matrix, n, q);
+            } else if (self->hasPal == 1) {
+                PSMTXMultVec(*matrix, a, q);
+            } else {
+                PSMTXMultVec(*matrix, s, q);
+            }
+            ++q;
+            ++n;
+            ++a;
+            ++s;
         }
-        out+=4; normal+=4; alternate+=4; standard+=4; ++matrix;
+        out += 4;
+        normal += 4;
+        alternate += 4;
+        standard += 4;
+        ++matrix;
     }
 }
 static inline void TransformQuads(FaceDrawVec *vertices, const FaceDrawVec *quads, FaceMtx *world, int &i, int &j) {
     FaceMtx *matrix;
     const FaceDrawVec *src;
     FaceDrawVec *out;
-    src=quads; matrix=world; out=vertices;
-    for (i=0;i<2;++i) {
+    src = quads;
+    matrix = world;
+    out = vertices;
+    for (i = 0; i < 2; ++i) {
         const FaceDrawVec *p;
         FaceDrawVec *q;
-        q=out; p=src;
-        for (j=0;j<4;++j) { PSMTXMultVec(*matrix,p,q); ++q; ++p; }
-        out+=4; src+=4; ++matrix;
+        q = out;
+        p = src;
+        for (j = 0; j < 4; ++j) {
+            PSMTXMultVec(*matrix, p, q);
+            ++q;
+            ++p;
+        }
+        out += 4;
+        src += 4;
+        ++matrix;
     }
 }
 static inline void FillFaceUV(float *uv, const float *rect) {
     float mid = 0.5f * (rect[3] - rect[1]) + rect[1];
-    uv[0]=rect[0]; uv[1]=mid; uv[2]=rect[2]; uv[3]=mid;
-    uv[4]=rect[2]; uv[5]=rect[1]; uv[6]=rect[0]; uv[7]=rect[1];
-    uv[8]=rect[0]; uv[9]=rect[3]; uv[10]=rect[2]; uv[11]=rect[3];
-    uv[12]=rect[2]; uv[13]=mid; uv[14]=rect[0]; uv[15]=mid;
+    uv[0] = rect[0];
+    uv[1] = mid;
+    uv[2] = rect[2];
+    uv[3] = mid;
+    uv[4] = rect[2];
+    uv[5] = rect[1];
+    uv[6] = rect[0];
+    uv[7] = rect[1];
+    uv[8] = rect[0];
+    uv[9] = rect[3];
+    uv[10] = rect[2];
+    uv[11] = rect[3];
+    uv[12] = rect[2];
+    uv[13] = mid;
+    uv[14] = rect[0];
+    uv[15] = mid;
 }
 
 static inline void FillFaceUVExpanded(float *uv, const float *rect) {
     float bottom, left, right, top, factor, mid, difference;
-    top=rect[1]; bottom=rect[3]; left=rect[0];
-    difference=bottom-top;
-    factor=0.5f;
-    mid=factor*difference+top;
-    right=rect[2];
-    uv[0]=left; uv[1]=mid; uv[2]=right; uv[3]=mid;
-    uv[4]=right; uv[5]=top; uv[6]=left; uv[7]=top;
-    uv[8]=left; uv[9]=bottom; uv[10]=right; uv[11]=bottom;
-    uv[12]=right; uv[13]=mid; uv[14]=left; uv[15]=mid;
+    top = rect[1];
+    bottom = rect[3];
+    left = rect[0];
+    difference = bottom - top;
+    factor = 0.5f;
+    mid = factor * difference + top;
+    right = rect[2];
+    uv[0] = left;
+    uv[1] = mid;
+    uv[2] = right;
+    uv[3] = mid;
+    uv[4] = right;
+    uv[5] = top;
+    uv[6] = left;
+    uv[7] = top;
+    uv[8] = left;
+    uv[9] = bottom;
+    uv[10] = right;
+    uv[11] = bottom;
+    uv[12] = right;
+    uv[13] = mid;
+    uv[14] = left;
+    uv[15] = mid;
 }
 
+/* FillFaceUVExpanded's body written out (calling it does not match), then
+ * the offset doubled. */
 static inline void FillDisplacedFaceUV(float *uv, const float *rect, FaceDrawVec *offset) {
     float bottom, left, mid, top, factor, right, difference;
-    top=rect[1]; bottom=rect[3]; left=rect[0];
-    difference=bottom-top;
-    factor=0.5f;
-    mid=factor*difference+top;
-    right=rect[2];
-    uv[0]=left; uv[1]=mid; uv[2]=right; uv[3]=mid;
-    uv[4]=right; uv[5]=top; uv[6]=left; uv[7]=top;
-    uv[8]=left; uv[9]=bottom; uv[10]=right; uv[11]=bottom;
-    uv[12]=right; uv[13]=mid; uv[14]=left; uv[15]=mid;
-    offset->x+=offset->x; offset->z+=offset->z;
+    top = rect[1];
+    bottom = rect[3];
+    left = rect[0];
+    difference = bottom - top;
+    factor = 0.5f;
+    mid = factor * difference + top;
+    right = rect[2];
+    uv[0] = left;
+    uv[1] = mid;
+    uv[2] = right;
+    uv[3] = mid;
+    uv[4] = right;
+    uv[5] = top;
+    uv[6] = left;
+    uv[7] = top;
+    uv[8] = left;
+    uv[9] = bottom;
+    uv[10] = right;
+    uv[11] = bottom;
+    uv[12] = right;
+    uv[13] = mid;
+    uv[14] = left;
+    uv[15] = mid;
+    offset->x += offset->x;
+    offset->z += offset->z;
 }
 
 static inline void FillTopFaceUV(float *uv, const float *rect) {
     float top, left, right, bottom;
-    left=rect[0]; bottom=rect[3]; right=rect[2]; top=rect[1];
-    uv[0]=left; uv[1]=bottom; uv[2]=right; uv[3]=bottom;
-    uv[4]=right; uv[5]=top; uv[6]=left; uv[7]=top;
+    left = rect[0];
+    bottom = rect[3];
+    right = rect[2];
+    top = rect[1];
+    uv[0] = left;
+    uv[1] = bottom;
+    uv[2] = right;
+    uv[3] = bottom;
+    uv[4] = right;
+    uv[5] = top;
+    uv[6] = left;
+    uv[7] = top;
 }
 
-/* Keep each vertex attribute write together; snapshot displacement after GXBegin. */
-static inline void WriteFaceVertex(FaceDrawVec *p, float *uv, float x, float z, unsigned int color) {
-    FIFO.f32=x+p->x; FIFO.f32=p->y; FIFO.f32=z+p->z;
-    FIFO.u32=color; FIFO.f32=uv[0]; FIFO.f32=uv[1];
-}
-static inline void WriteFaceVertexPlain(FaceDrawVec *p, float *uv, unsigned int color) {
-    FIFO.f32=p->x; FIFO.f32=p->y; FIFO.f32=p->z;
-    FIFO.u32=color; FIFO.f32=uv[0]; FIFO.f32=uv[1];
-}
 static inline void DrawFaceQuad(FaceDrawVec *p, float *uv, FaceDrawVec *offset, unsigned int color) {
-    GXBegin(0x80,0,4);
-    float z, x; x=offset->x; z=offset->z;
-    float f, u, v;
-    u = uv[0]; v = uv[1];
-    f = p[0].x; f = x + f; FIFO.f32=f;
-    f = p[0].y; FIFO.f32=f;
-    f = p[0].z; f = z + f; FIFO.f32=f;
-    FIFO.u32=color; FIFO.f32=u; FIFO.f32=v;
-    u = uv[2]; v = uv[3];
-    f = p[1].x; f = x + f; FIFO.f32=f;
-    f = p[1].y; FIFO.f32=f;
-    f = p[1].z; f = z + f; FIFO.f32=f;
-    FIFO.u32=color; FIFO.f32=u; FIFO.f32=v;
-    u = uv[4]; v = uv[5];
-    f = p[2].x; f = x + f; FIFO.f32=f;
-    f = p[2].y; FIFO.f32=f;
-    f = p[2].z; f = z + f; FIFO.f32=f;
-    FIFO.u32=color; FIFO.f32=u; FIFO.f32=v;
-    u = uv[6]; v = uv[7];
-    f = p[3].x; f = x + f; FIFO.f32=f;
-    f = p[3].y; FIFO.f32=f;
-    f = p[3].z; f = z + f; FIFO.f32=f;
-    FIFO.u32=color; FIFO.f32=u; FIFO.f32=v;
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    float z, x;
+    x = offset->x;
+    z = offset->z;
+    float f;
+    for (int k = 0; k < 4; ++k) {
+        f = x + p[k].x;
+        FIFO.f32 = f;
+        f = p[k].y;
+        FIFO.f32 = f;
+        f = z + p[k].z;
+        FIFO.f32 = f;
+        FIFO.u32 = color;
+        f = uv[k * 2];
+        FIFO.f32 = f;
+        f = uv[k * 2 + 1];
+        FIFO.f32 = f;
+    }
 }
 static inline void DrawFaceQuadCached(FaceDrawVec *p, float *uv, FaceDrawVec *offset, unsigned int color) {
-    DrawFaceQuad(p,uv,offset,color);
+    DrawFaceQuad(p, uv, offset, color);
 }
 static inline void DrawFaceQuadPlain(FaceDrawVec *p, float *uv, FaceDrawVec *offset, unsigned int color) {
-    GXBegin(0x80,0,4);
-    float f, u, v;
-    u = uv[0]; v = uv[1];
-    f = p[0].x; FIFO.f32=f;
-    f = p[0].y; FIFO.f32=f;
-    f = p[0].z; FIFO.f32=f;
-    FIFO.u32=color; FIFO.f32=u; FIFO.f32=v;
-    u = uv[2]; v = uv[3];
-    f = p[1].x; FIFO.f32=f;
-    f = p[1].y; FIFO.f32=f;
-    f = p[1].z; FIFO.f32=f;
-    FIFO.u32=color; FIFO.f32=u; FIFO.f32=v;
-    u = uv[4]; v = uv[5];
-    f = p[2].x; FIFO.f32=f;
-    f = p[2].y; FIFO.f32=f;
-    f = p[2].z; FIFO.f32=f;
-    FIFO.u32=color; FIFO.f32=u; FIFO.f32=v;
-    u = uv[6]; v = uv[7];
-    f = p[3].x; FIFO.f32=f;
-    f = p[3].y; FIFO.f32=f;
-    f = p[3].z; FIFO.f32=f;
-    FIFO.u32=color; FIFO.f32=u; FIFO.f32=v;
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    float f;
+    for (int k = 0; k < 4; ++k) {
+        f = p[k].x;
+        FIFO.f32 = f;
+        f = p[k].y;
+        FIFO.f32 = f;
+        f = p[k].z;
+        FIFO.f32 = f;
+        FIFO.u32 = color;
+        f = uv[k * 2];
+        FIFO.f32 = f;
+        f = uv[k * 2 + 1];
+        FIFO.f32 = f;
+    }
 }
 
 static inline void DrawPlainQuads(FaceDrawVec *&draw, float *tex, FaceDrawVec *offset, int &i) {
-    for (i=0;i<2;++i) { DrawFaceQuadPlain(draw,tex,offset,0xffffffff); tex+=8; draw+=4; }
+    for (i = 0; i < 2; ++i) {
+        DrawFaceQuadPlain(draw, tex, offset, 0xffffffff);
+        tex += 8;
+        draw += 4;
+    }
 }
 static inline void DrawQuads(FaceDrawVec *&draw, float *tex, FaceDrawVec *offset, int &i) {
-    for (i=0;i<2;++i) { DrawFaceQuad(draw,tex,offset,0xffffffff); tex+=8; draw+=4; }
+    for (i = 0; i < 2; ++i) {
+        DrawFaceQuad(draw, tex, offset, 0xffffffff);
+        tex += 8;
+        draw += 4;
+    }
 }
-static inline void BuildOverlayQuads(clEFacePoly *self, FaceDrawVec *vertexBase, const FaceDrawVec *&alternateBase, FaceMtx scale, FaceMtx translation, FaceMtx temporary, FaceMtx copy) {
+/* A matrix by its rows. The class is assumed: built by value from the local
+ * `source`, it keeps that a variable of its own, the one neighbour more that
+ * colours DrawPoly's `kind` ahead of `this`. */
+struct FaceMtxRef {
+    float (*rows)[4];
+    FaceMtxRef(float (*matrix)[4]) : rows(matrix) {}
+};
+static inline void BuildOverlayQuads(clEFacePoly *self, FaceDrawVec *vertexBase, const FaceDrawVec *&alternateBase,
+                                     FaceMtx scale, FaceMtx translation, FaceMtx temporary, FaceMtx copy) {
     int j;
     int i;
-    FaceDrawVec *dstRow=vertexBase;
+    FaceDrawVec *dstRow = vertexBase;
     int matrixOffset;
-    for (i=0, matrixOffset=0;i<2;++i) {
-        int rowOffset=matrixOffset+offsetof(clEFacePolyEffect,mtx);
-        PSMTXCopy(*(FaceMtx *)((unsigned long)self->effect+rowOffset),copy);
+    for (i = 0, matrixOffset = 0; i < 2; ++i) {
+        float(*source)[4] = ((clEFacePolyEffect *)((char *)self->effect + matrixOffset))->mtx[0];
+        PSMTXCopy(FaceMtxRef(source).rows, copy);
         Vec3c localOffset(self->effect->riseOffset);
-        copy[0][3]+=localOffset.x; copy[1][3]+=localOffset.y; copy[2][3]+=localOffset.z;
-        PSMTXConcat(scale,copy,temporary);
-        PSMTXConcat(translation,temporary,temporary);
+        copy[0][3] += localOffset.x;
+        copy[1][3] += localOffset.y;
+        copy[2][3] += localOffset.z;
+        PSMTXConcat(scale, copy, temporary);
+        PSMTXConcat(translation, temporary, temporary);
         const FaceDrawVec *p;
         FaceDrawVec *q;
-        q=dstRow; p=alternateBase;
-        for (j=0;j<4;++j) { PSMTXMultVec(temporary,p,q); ++q; ++p; }
-        matrixOffset+=sizeof(FaceMtx); dstRow+=4; alternateBase+=4;
+        q = dstRow;
+        p = alternateBase;
+        for (j = 0; j < 4; ++j) {
+            PSMTXMultVec(temporary, p, q);
+            ++q;
+            ++p;
+        }
+        matrixOffset += sizeof(FaceMtx);
+        dstRow += 4;
+        alternateBase += 4;
     }
 }
 static inline void DrawCachedQuads(FaceDrawVec *&vertexBase, float *&uvBase, FaceDrawVec *offset, unsigned int color) {
-    for (int i=0;i<2;++i) { DrawFaceQuadCached(vertexBase,uvBase,offset,color); uvBase+=8; vertexBase+=4; }
+    for (int i = 0; i < 2; ++i) {
+        DrawFaceQuadCached(vertexBase, uvBase, offset, color);
+        uvBase += 8;
+        vertexBase += 4;
+    }
 }
-void clEFacePoly::Draw() {
-    DrawPoly();
+void clEFacePoly::Draw() { DrawPoly(); }
+
+/* The pen or the pencil that scribbles on the face, while it is out. */
+inline void clEFacePoly::DrawPen(const int &pen, FaceMtx &projection, FaceMtx &translation, FaceMtx &temporary) {
+    if (pen != clEFacePolyEffect::PEN_NONE) {
+        float frame = ++timer;
+        if (pen == clEFacePolyEffect::PEN_RAKUGAKI) {
+            frame += 360.0f;
+        }
+        PSMTXConcat(projection, effect->mtxC, temporary);
+        PSMTXConcat(translation, temporary, temporary);
+        models[pen]->SetAnimBinding(temporary, 0);
+        models[pen]->SetAnimFrame(frame);
+        if (pen == clEFacePolyEffect::PEN_RAKUGAKI) {
+            models[pen]->Exec();
+            if (timer >= 160) {
+                effect->done = 1;
+            }
+        } else if (pen == clEFacePolyEffect::PEN_PENCIL) {
+            models[pen]->Exec();
+            if (timer >= 360) {
+                effect->done = 1;
+            }
+        }
+        models[pen]->DriveAnimMatrix();
+        models[pen]->RenderJObjTree(7);
+    }
 }
 
-/* The quad writers reuse `f`, `u`, `v` for every vertex and the target keeps
-   one register per variable (v f0, u f1, f f2, x f3, z f4 = declaration order
-   z, x, f, u, v), with the next u/v loaded right after the previous one is
-   stored: live ranges are not split and the copies are not propagated. */
-/* fakematch (pragma): opt_lifetimes off opt_propagation off only around this function; the target
- * does not come out without it. natural: the same code without the pragma.
- * Measured 12-24 (lane 3): without both pragmas 644 lines differ, with only
- * opt_lifetimes off 160, with only opt_propagation off 476.
- * 12-25 17:30Z (lane 3): the quad writers reading u/v and the vertices
- * through cursors advanced by hand (`u = *uv++;`, `f = p->x; ... ++p;`)
- * do not stand in for either pragma: 676 lines without them. */
-#pragma push
-#pragma opt_lifetimes off
-#pragma opt_propagation off
+/* The quad writers are loops over the four vertices, unrolled by the compiler,
+ * with one float for every value written. */
 void clEFacePoly::DrawPoly() {
     FaceDrawVec vertices[8];
     FaceMtx world[2], view, temporary, scale, translation, projection;
@@ -1142,124 +1218,139 @@ void clEFacePoly::DrawPoly() {
     FaceMtx copy;
     float rect[4];
     FaceDrawVec offset, eye;
-    if (!this->kart) return;
+    if (!kart) {
+        return;
+    }
     if (this->scale <= 0.0f) {
-        if (this->effect->mode == 0) {
-            if (++this->timer >= 160) this->effect->done=1;
-        } else if (this->effect->mode == 1) {
-            if (++this->timer >= 360) this->effect->done=1;
+        if (effect->mode == clEFacePolyEffect::PEN_RAKUGAKI) {
+            if (++timer >= 160) {
+                effect->done = 1;
+            }
+        } else if (effect->mode == clEFacePolyEffect::PEN_PENCIL) {
+            if (++timer >= 360) {
+                effect->done = 1;
+            }
         }
         return;
     }
-    GXSetCullMode(0); GXClearVtxDesc();
-    GXSetVtxDesc(9,1); GXSetVtxAttrFmt(0,9,1,4,0);
-    GXSetVtxDesc(11,1); GXSetVtxAttrFmt(0,11,0,5,0);
-    GXSetVtxDesc(13,1); GXSetVtxAttrFmt(0,13,1,4,0);
-    GXSetNumChans(1); GXSetChanCtrl(4,0,1,1,0,0,2);
-    GXSetNumTevStages(1); GXSetBlendMode(1,4,5,0);
-    GXSetTevOrder(0,0,0,4); GXSetTevOp(0,0);
-    GXSetNumTexGens(1); GXSetTexCoordGen2(0,1,4,0x3c,0,0x7d);
-    GXSetCurrentMtx(0);
-    HSD_CObjGetViewingMtx(GetCourseScene3D()->cobj,view);
-    GXLoadPosMtxImm(view,0);
-    PSMTXScale(scale,this->scale*g_faceIconScaleX,this->scale*g_faceIconScaleY,this->scale);
-    PSMTXTrans(translation,this->pos.x,this->pos.y,this->pos.z);
-    PSMTXCopy(CObj_GetProjMatrix_Cached(GetCourseScene3D()),projection);
-    projection[2][3]=0.0f; projection[1][3]=0.0f; projection[0][3]=0.0f;
-    PSMTXConcat(projection,scale,scale);
-    PSMTXConcat(scale,this->effect->mtx[0],world[0]);
-    PSMTXConcat(translation,world[0],world[0]);
-    PSMTXConcat(scale,this->effect->mtx[1],world[1]);
-    PSMTXConcat(translation,world[1],world[1]);
-    offset.z=0.0f; offset.y=0.0f; offset.x=0.0f;
-    clCamera *scene=GetCourseScene3D();
+    GXSetCullMode(GX_CULL_NONE);
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+    GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGB, GX_RGBA8, 0);
+    GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+    GXSetNumChans(1);
+    GXSetChanCtrl(GX_COLOR0A0, 0, GX_SRC_VTX, GX_SRC_VTX, 0, GX_DF_NONE, GX_AF_NONE);
+    GXSetNumTevStages(1);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GXSetTevOp(GX_TEVSTAGE0, GX_MODULATE);
+    GXSetNumTexGens(1);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, 0, GX_PTIDENTITY);
+    GXSetCurrentMtx(GX_PNMTX0);
+    HSD_CObjGetViewingMtx(GetCourseScene3D()->cobj, view);
+    GXLoadPosMtxImm(view, GX_PNMTX0);
+    PSMTXScale(scale, this->scale * g_faceIconScaleX, this->scale * g_faceIconScaleY, this->scale);
+    PSMTXTrans(translation, pos.x, pos.y, pos.z);
+    PSMTXCopy(GetCourseScene3D()->GetProjMatrix_Cached(), projection);
+    projection[2][3] = 0.0f;
+    projection[1][3] = 0.0f;
+    projection[0][3] = 0.0f;
+    PSMTXConcat(projection, scale, scale);
+    PSMTXConcat(scale, effect->mtx[0], world[0]);
+    PSMTXConcat(translation, world[0], world[0]);
+    PSMTXConcat(scale, effect->mtx[1], world[1]);
+    PSMTXConcat(translation, world[1], world[1]);
+    offset.z = 0.0f;
+    offset.y = 0.0f;
+    offset.x = 0.0f;
+    clCamera *scene = GetCourseScene3D();
     if (scene) {
-        CObj_GetEyePosition(scene,&eye);
-        offset.x=eye.x-this->pos.x; offset.z=eye.z-this->pos.z;
-        Vec3_Normalize(&offset,&offset);
-        offset.x*=0.1f; offset.z*=0.1f;
+        scene->GetEyePosition(&eye);
+        offset.x = eye.x - pos.x;
+        offset.z = eye.z - pos.z;
+        PSVECNormalize(&offset, &offset);
+        offset.x *= 0.1f;
+        offset.z *= 0.1f;
     }
-    if (this->left>0) {
-        FaceDrawVec *draw=vertices;
-        int i, j;
-        TransformQuads(draw,sQuadNormal,world,i,j);
-        if (!Resource_LoadTexUV(this->left,rect,0)) {
-            DebugPrintf("clSprManager::SetTexture Error!! - imamura/EnmyFaceEffect.cpp, %d",0x5e2);
-            HSD_StateInvalidate(0x7e); return;
+    if (photoRes > 0) {
+        FaceDrawVec *draw = vertices;
+        int i, j, quad;
+        TransformQuads(draw, sQuadNormal, world, i, j);
+        if (!Resource_LoadTexUV(photoRes, rect, 0)) {
+            DebugPrintf("clSprManager::SetTexture Error!! - imamura/EnmyFaceEffect.cpp, %d", 0x5e2);
+            HSD_StateInvalidate(0x7e);
+            return;
         }
-        FillFaceUV(uv,rect);
-        DrawPlainQuads(draw,uv,&offset,i);
+        FillFaceUV(uv, rect);
+        DrawPlainQuads(draw, uv, &offset, quad);
     }
-    if (this->right>0) {
-        FaceDrawVec *draw=vertices;
-        int i, j;
-        TransformQuads(draw,sQuadRight,world,i,j);
-        Resource_LoadTexUV(this->right,rect,0);
-        FillFaceUV(uv,rect);
-        DrawQuads(draw,uv,&offset,i);
+    if (emblemRes > 0) {
+        FaceDrawVec *draw = vertices;
+        int i, j, quad;
+        TransformQuads(draw, sQuadRight, world, i, j);
+        Resource_LoadTexUV(emblemRes, rect, 0);
+        FillFaceUV(uv, rect);
+        DrawQuads(draw, uv, &offset, quad);
     }
-    FaceDrawVec *vertexBase=vertices;
+    FaceDrawVec *vertexBase = vertices;
     float *uvBase;
-    const FaceDrawVec *alternateBase=sQuadWide;
-    BuildFaceQuads(this,vertexBase,alternateBase,world);
-    Resource_LoadTexUV(this->face,rect,0);
-    uvBase=uv;
-    FillDisplacedFaceUV(uvBase,rect,&offset);
+    const FaceDrawVec *alternateBase = sQuadWide;
+    BuildFaceQuads(this, vertexBase, alternateBase, world);
+    Resource_LoadTexUV(nameRes, rect, 0);
+    uvBase = uv;
+    FillDisplacedFaceUV(uvBase, rect, &offset);
     {
-        FaceDrawVec *draw=vertexBase;
-        float *tex=uvBase;
-        for (int i=0;i<2;++i) { DrawFaceQuad(draw,tex,&offset,0xffffffff); tex+=8; draw+=4; }
-    }
-    if (this->kart->rank==0) {
-        FaceDrawVec *q=vertexBase;
-        const FaceDrawVec *p=sQuadTop;
-        for (int i=0;i<4;++i) { PSMTXMultVec(world[0],p,q); ++q; ++p; }
-        Resource_LoadTexUV(sFaceSprites[9],rect,0);
-        FillTopFaceUV(uvBase,rect);
-        offset.x+=offset.x; offset.z+=offset.z;
-        DrawFaceQuad(vertexBase,uvBase,&offset,0xffffffff);
-    }
-    int kind=this->effect->anim;
-    if (kind!=-1) {
-        BuildOverlayQuads(this,vertexBase,alternateBase,scale,translation,temporary,copy);
-        Resource_LoadTexUV(sFaceSprites[kind],rect,0);
-        offset.x+=offset.x; offset.z+=offset.z;
-        FillFaceUVExpanded(uvBase,rect);
-        unsigned int color=0xffffff00;
-        color=(color&~0xff)|((int)(255.0f*this->effect->alpha)&0xff);
-        DrawCachedQuads(vertexBase,uvBase,&offset,color);
-    }
-    HSD_StateInvalidate(0x7e); GXSetCullMode(2);
-    kind=this->effect->mode;
-    if (kind!=-1) {
-        float frame=++this->timer;
-        if (kind==0) frame+=360.0f;
-        PSMTXConcat(projection,this->effect->mtxC,temporary);
-        PSMTXConcat(translation,temporary,temporary);
-        this->models[kind]->SetAnimBinding(temporary, 0);
-        this->models[kind]->SetAnimFrame(frame);
-        if (kind==0) {
-            clNormal3D_Exec(this->models[kind]);
-            if (this->timer>=160) this->effect->done=1;
-        } else if (kind==1) {
-            clNormal3D_Exec(this->models[kind]);
-            if (this->timer>=360) this->effect->done=1;
+        FaceDrawVec *draw = vertexBase;
+        float *tex = uvBase;
+        for (int i = 0; i < 2; ++i) {
+            DrawFaceQuad(draw, tex, &offset, 0xffffffff);
+            tex += 8;
+            draw += 4;
         }
-        Object_DriveAnimMatrix(this->models[kind]);
-        Object_RenderJObjTree(this->models[kind],7);
     }
+    if (kart->rank == 0) {
+        FaceDrawVec *q = vertexBase;
+        const FaceDrawVec *p = sQuadTop;
+        for (int i = 0; i < 4; ++i) {
+            PSMTXMultVec(world[0], p, q);
+            ++q;
+            ++p;
+        }
+        Resource_LoadTexUV(sFaceSprites[9], rect, 0);
+        FillTopFaceUV(uvBase, rect);
+        offset.x += offset.x;
+        offset.z += offset.z;
+        DrawFaceQuad(vertexBase, uvBase, &offset, 0xffffffff);
+    }
+    int kind = effect->anim;
+    if (kind != -1) {
+        BuildOverlayQuads(this, vertexBase, alternateBase, scale, translation, temporary, copy);
+        Resource_LoadTexUV(sFaceSprites[kind], rect, 0);
+        offset.x += offset.x;
+        offset.z += offset.z;
+        FillFaceUVExpanded(uvBase, rect);
+        unsigned int color = 0xffffff00;
+        color = (color & ~0xff) | ((int)(255.0f * effect->alpha) & 0xff);
+        DrawCachedQuads(vertexBase, uvBase, &offset, color);
+    }
+    HSD_StateInvalidate(0x7e);
+    GXSetCullMode(GX_CULL_BACK);
+    DrawPen(effect->mode, projection, translation, temporary);
 }
-#pragma pop
 
 /*
- * Never called, so the linker strips the code, but its format string
+ * fakematch (assumed function): an invented print function that only places
+ * a string (matching_rules §0, 2026-12-02 12:55Z). Never called, so the
+ * linker strips the code, but its format string
  * stays in .rodata between the clEFacePoly RTTI name and the model names.
  * The real body is unknown; it follows the draw function in the source
- * (its string precedes the draw function's).
+ * (its string precedes the draw function's). Tried 12-27: the text as a
+ * const char array of its own lands in another section.
  */
-static void ReportLoadErrors(int line) {
-    OSReport("Can't Load File!! - EnmyFaceEffect.cpp,&d\n", line);
-}
+static void ReportLoadErrors(int line) { OSReport("Can't Load File!! - EnmyFaceEffect.cpp,&d\n", line); }
 
 /* clEFacePoly::Trigger (0x8022BF2C): start the item reaction on the face
  * polygon and reset both models. Last in the source, first in the text. */
@@ -1267,7 +1358,7 @@ static void ReportLoadErrors(int line) {
 void clEFacePoly::Trigger(int item) {
     effect->Start(item);
     for (int i = 0; i < 2; i++) {
-        clNormal3D_SetAnimLoop(models[i], 0.0f, 0, 1.0f, 0.0f, 0.0f);
+        models[i]->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     }
     timer = 0;
 }

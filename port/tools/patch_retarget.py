@@ -16,8 +16,11 @@ here: upstream's lines, the port's additions between them. The added lines
 are not rewritten, so read them: one that names what upstream renamed
 (`self->data`) no longer compiles. What is left carries conflict markers
 (`<<<<<<< port` / `||||||| old` / `=======` / `>>>>>>> upstream`) and is
-listed; edit those by hand. A file upstream removed is listed as GONE: its
-code moved (upstream's docs/notes/unit_moves.md) or the patch is not needed.
+listed; edit those by hand. A file upstream renamed is followed (the merge
+goes into the file under its new name, and `patch_edit.py save` then writes
+the patch under that name and drops the old one). A file upstream removed
+is listed as GONE: its code moved (upstream's docs/notes/unit_moves.md) or
+the patch is not needed.
 
 `patch_edit.py save` afterwards turns the tree back into patch files.
 """
@@ -44,6 +47,18 @@ def settle(m):
         else:
             out.append(line)
     return "".join(out) if i == len(old) else m.group(0)
+
+
+_renamed = {}
+
+
+def renamed(old):
+    """Files upstream renamed since `old` (by content, as git finds them): old path -> new path."""
+    if old not in _renamed:
+        out = subprocess.run(["git", "diff", "-M40%", "--name-status", "--diff-filter=R", old, "HEAD", "--", "src", "include"],
+                             capture_output=True, text=True).stdout
+        _renamed[old] = {l.split("\t")[1]: l.split("\t")[2] for l in out.splitlines() if l.count("\t") == 2}
+    return _renamed[old]
 
 
 def main():
@@ -74,13 +89,19 @@ def main():
                 print(f"DOES NOT APPLY TO {old}: {pf}: {r.stderr.strip()[:200]}")
                 left += 1
                 continue
+            new = tgt
             if not os.path.exists(tgt):
-                print(f"GONE: {tgt}")
-                left += 1
-                continue
+                new = renamed(old).get(tgt)
+                if new is None or not os.path.exists(new):
+                    print(f"GONE: {tgt}")
+                    left += 1
+                    continue
             subprocess.run(["git", "merge-file", "--diff3", "-L", "port", "-L", "old", "-L", "upstream",
-                            os.path.join(work, tgt), os.path.join(d, "base"), tgt])
+                            os.path.join(work, tgt), os.path.join(d, "base"), new])
             text = open(os.path.join(work, tgt), encoding="utf-8", errors="surrogateescape", newline="").read()
+        if new != tgt:
+            print(f"renamed upstream: {tgt} -> {new}")
+            tgt = new
         before = len(BLOCK.findall(text))
         text = BLOCK.sub(settle, text)
         after = len(BLOCK.findall(text))

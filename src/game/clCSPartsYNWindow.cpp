@@ -2,7 +2,7 @@
 #include "game/types/c_region.h"
 C_REGION_BEGIN
 /*
- * 0x80146410..0x80147468: clCSPartsYNWindow, the yes/no (continue) window.
+ * 0x8014640C..0x801477BC: clCSPartsYNWindow, the yes/no (continue) window.
  */
 C_REGION_END
 #include <stdarg.h>
@@ -10,8 +10,6 @@ C_REGION_END
 #include "game/types/InputPlayer.h"
 #include "game/types/clMnTimeSprTask.h"
 #include "game/types/SelSlot.h"
-
-/* TOP-END */
 
 #include "game/clMnBackTask.h"
 extern "C" {
@@ -69,7 +67,7 @@ enum YNWindowMode {
 inline void Select(clCSPartsYNWindow *self, int idx) {
     if (self->mode == YNWIN_SELECTING && self->cur != idx) {
         if (self->slots[self->cur].t >= 0.0f) {
-            self->slots[self->cur].t = (-1.0f);
+            self->slots[self->cur].t = -1.0f;
         }
         self->cur = idx;
         self->modeTimer = 0.0f;
@@ -84,11 +82,11 @@ bool clCSPartsYNWindow::IsReady()
         return 1;
     }
     if (this->cur == 0) {
-        if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x20)) {
+        if (GetInputManager()->GetPlayer(0)->IsPressed(0x20)) {
             Select(this, 1);
         }
     } else {
-        if (InputMgr_GetPlayer(GetInputManager(), 0)->IsPressed(0x10)) {
+        if (GetInputManager()->GetPlayer(0)->IsPressed(0x10)) {
             Select(this, 0);
         }
     }

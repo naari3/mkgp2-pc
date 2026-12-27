@@ -30,7 +30,7 @@ struct SpriteSlot;
 #define SPRITESLOT_TRANSFORM_BY_VALUE
 #endif
 #include "game/SpriteSlot.h"
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
+#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
@@ -53,15 +53,15 @@ static void Teresa_Burst(ItemObject *self, TeresaWork *sub)
         e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
         if (e != 0) {
             Vec3_Copy(&e->pos, &jpos);
-            GetSpawnPosition(&e->vel, 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
+            Vec3_Set(&e->vel, 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
             Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
             Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-            e->flags[0] = 1;
-            e->flags[1] = 2;
-            e->flags[2] = 1;
-            e->driver = sub->target;
-            GetSpawnPosition(&e->offset, 1.0f, 1.0f, 1.0f);
-            e->flags[3] = 1;
+            e->work.flags[0] = 1;
+            e->work.flags[1] = 2;
+            e->work.flags[2] = 1;
+            e->work.driver = sub->target;
+            Vec3_Set(&e->work.offset, 1.0f, 1.0f, 1.0f);
+            e->work.flags[3] = 1;
         }
     }
     se = self->position;
@@ -81,7 +81,7 @@ static void Teresa_OrbitBack(ItemObject *self, TeresaWork *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 1.0f);
+    Item_EaseScale(self, 1.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.0f, 0.26179934f) != 0) {
         Item_Finish(self);
     }
@@ -113,10 +113,6 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
     Vec se1;
     Vec se2;
     Vec local;
-    Vec se3;
-    Vec jpos;
-    DrawEffect *e;
-    int i;
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
@@ -159,25 +155,7 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
     if (sub->target != 0 && sub->timers[2] == 0) {
         ItemEffectBus *st = sub->target->itemBus;
         if (ItemEffectBus_HasFlag(st, 0x10000ULL)) {
-            JointByName_GetWorldPosition(&jpos, &self->sprite, "teresa_4_center_joint");
-            for (i = 0; i < 6; i++) {
-                e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
-                if (e != 0) {
-                    Vec3_Copy(&e->pos, &jpos);
-                    GetSpawnPosition(&e->vel, 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
-                    Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-                    Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-                    e->flags[0] = 1;
-                    e->flags[1] = 2;
-                    e->flags[2] = 1;
-                    e->driver = sub->target;
-                    GetSpawnPosition(&e->offset, 1.0f, 1.0f, 1.0f);
-                    e->flags[3] = 1;
-                }
-            }
-            se3 = self->position;
-            SoundMgr_PlaySE_Positional(0x87, &se3, 0);
-            Item_Finish(self);
+            Teresa_Burst(self, sub);
             return;
         } else if (!(st->mask & 2ULL)) {
             sub->timers[0] = 0;
@@ -186,7 +164,7 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
     if (sub->target != 0) {
         Mtx_TransposeToMtx44(root, KartDriver_GetJointByIdx(sub->target, 13));
         Mtx44_GetTranslation_ColMajor(&trans, root);
-        GetSpawnPosition(&target, 0.0f, 0.0f, -0.1f);
+        Vec3_Set(&target, 0.0f, 0.0f, -0.1f);
         local = target;
         Mtx44_TransformVec3(&target, root, &local);
         sub->u14.groundY += 0.05f;
@@ -202,7 +180,7 @@ void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub)
         }
         self->rotation.y = AngleStepTowards_Shortest(self->rotation.y, Vec3_HorizontalYawTo(&self->position, &trans), 0.785398f);
     }
-    Item_DecayVelocityScalar(self, 0.6f * KartFxParam_GetConst1p5(sub->target));
+    Item_EaseScale(self, 0.6f * KartFxParam_GetConst1p5(sub->target));
 }
 
 /* ItemObject_Teresa_GrabAndArc_Sub (0x800E40C8): Teresa (Boo) item held in
@@ -229,7 +207,7 @@ static void Teresa_Fade(ItemObject *self, TeresaWork *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 1.0f);
+    Item_EaseScale(self, 1.0f);
     Vec3_Scale(0.9f, &self->velocity, &self->velocity);
     if (sub->timers[0] == 0) {
         Item_FadeOut(self, 0.05f);
@@ -260,7 +238,7 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
             Item_BeginFadeIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(-0.5f, -0.26179934f, 0.7f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(-0.5f, -0.26179934f, 0.7f, self, 1);
             if (FinalLapCoinJump_CheckActiveForObject(sub->driver)) {
                 self->sprite.flags |= 2;
             } else {
@@ -305,7 +283,7 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
         }
 
         Item_HomingScanAndSteer(self, &self->rotation.y, 0);
-        Item_DecayVelocityScalar(self, 1.0f);
+        Item_EaseScale(self, 1.0f);
         switch (ItemCollision_Check(self)) {
         case ITEMCOLL_HIT:
             alias = ItemAlias_HitRemapLookup(self->kind);
@@ -372,8 +350,6 @@ void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub)
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
-extern void ItemObject_Teresa_GrabAndArc_Sub(ItemObject *self, TeresaWork *sub);
-extern void ItemObject_Teresa_TrackToKart_Sub(ItemObject *self, TeresaWork *sub);
 
 void ItemObject_Tick_Kind2b_Teresa(ItemObject *self)
 {

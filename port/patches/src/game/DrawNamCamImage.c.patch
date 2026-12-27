@@ -1,13 +1,13 @@
 --- a/src/game/DrawNamCamImage.c
 +++ b/src/game/DrawNamCamImage.c
-@@ -49,6 +49,10 @@ void DrawNamCamImage(void *dst, void *src, unsigned short width, unsigned short
-     GXSetBlendMode(1, 4, 5, 0);
+@@ -48,6 +48,10 @@ void DrawNamCamImage(void *dst, void *src, unsigned short width, unsigned short
+     GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
      PSMTXScale(model, 1.0f, 1.0f, 1.0f);
-     GXLoadPosMtxImm(model, 0);
+     GXLoadPosMtxImm(model, GX_PNMTX0);
 +    /* The quad is transformed by matrix 0, which the function loads but
 +     * does not select. On the PC another matrix is current here and the
 +     * quad lands off the image (docs/port/camera.md). */
 +    GXSetCurrentMtx(0);
-     GXBegin(0x80, 0, 4);
+     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
      {
          float z, negX, negY;

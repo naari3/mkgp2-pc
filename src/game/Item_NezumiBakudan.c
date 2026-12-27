@@ -50,7 +50,7 @@ static void Item_NezumiBakudan_OrbitBack(ItemObject *self, OrbitItemWork *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 3.0f);
+    Item_EaseScale(self, 3.0f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -107,7 +107,7 @@ extern "C" void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWor
         break;
     }
     self->velocity.y += -0.1f;
-    Item_DecayVelocityScalar(self, 3.0f);
+    Item_EaseScale(self, 3.0f);
     hit = ItemCollision_Check(self);
     switch (hit) {
     case ITEMCOLL_HIT:
@@ -136,7 +136,7 @@ extern "C" void Item_NezumiBakudan_CircleOnGround(ItemObject *self, OrbitItemWor
     if (w->timers[1] == 0) {
         ItemTracker_SetTrackPhase(self, 1);
     }
-    if ((signed char)self->hitState == ITEMHIT_HIT) {
+    if (self->hitState == ITEMHIT_HIT) {
         Item_HitOffAndStop(self);
         if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
             Item_React(self, ITEM_REACT_ITEM_HIT);
@@ -203,7 +203,7 @@ void Item_Tick_NezumiBakudan(ItemObject *self)
                 Item_BeginFadeIn(self);
                 self->subStep++;
             case ITEM_STEP_RUN:
-                GabyouItem_BuildLocalTransformFromHandJoint(0.5f, 2.0943947f, 1.0f, self, 1);
+                Item_BuildLocalTransformFromHandJoint(0.5f, 2.0943947f, 1.0f, self, 1);
                 Item_HideDuringCoinJump(self, sub->driver);
                 switch (sub->launch) {
                 case 1:

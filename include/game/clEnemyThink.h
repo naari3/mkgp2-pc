@@ -11,30 +11,40 @@
 extern "C" {
 #endif
 
-int AI_GetCollidedObject(struct clEnemyThink *);
-int AI_GetItemType(struct clEnemyThink *);
-int AI_GetLapDifference(struct clEnemyThink *);
-float AI_GetMatrixYaw(struct clEnemyThink *);
+int AI_GetItemType(struct clEnemyThink *self);
+int AI_GetWaypointIndex(struct clEnemyThink *self);
+
+#ifdef __cplusplus
+}
+#endif
+
+#ifdef __cplusplus
+#include "game/types/clEnemyThink.h"
+extern "C" {
+#endif
+/* Methods of clEnemyThink (C++ calls the members), by the C names their symbols
+ * keep: the C units call these. */
+void *AI_GetCollidedObject(struct clEnemyThink *self);
+float AI_GetMatrixYaw(struct clEnemyThink *self);
 int AI_GetPathId(clEnemyThink *);
-int AI_GetPosition(struct clEnemyThink *);
-float AI_GetYaw(struct clEnemyThink *);
-float AI_GetYawF(struct clEnemyThink *);
+void *AI_GetPosition(struct clEnemyThink *self);
+float AI_GetYaw(struct clEnemyThink *self);
+float AI_GetYawF(struct clEnemyThink *self);
 unsigned char AI_HasItem(struct clEnemyThink *);
 unsigned char AI_HasItemBoxHit(struct clEnemyThink *);
 unsigned char AI_IsItemIdle(struct clEnemyThink *);
 void AI_PickRunChance(clEnemyThink *);
-void AI_Render(struct clEnemyThink *kart, int arg);
+void AI_Render(struct clEnemyThink *self, int arg);
 void AI_SetAvoidance(clEnemyThink *, unsigned char);
-void AI_SetItemBoxHit(struct clEnemyThink *, int);
-void AI_SetItemRestore(struct clEnemyThink *kart, int v);
-void AI_SetMatrixYaw(struct clEnemyThink *kart, float v);
-void AI_SetPosition(struct clEnemyThink *kart, int v);
-void AI_SetYaw(struct clEnemyThink *kart, float v);
-void AI_UseItem(struct clEnemyThink *, void *);
-KartDriver *KartController_GetRenderObj(struct clEnemyThink *);
-void KartController_SetTargetSpeed(struct clEnemyThink *kart, float min, float max);
-void KartController_TimedUpdate(struct clEnemyThink *kart);
-
+void AI_SetItemBoxHit(struct clEnemyThink *self, unsigned char v);
+void AI_SetItemRestore(struct clEnemyThink *self, int enable);
+void AI_SetMatrixYaw(struct clEnemyThink *self, float v);
+void AI_SetPosition(struct clEnemyThink *self, float *pos);
+void AI_SetYaw(struct clEnemyThink *self, float v);
+void AI_SetItemTarget(struct clEnemyThink *, void *);
+KartDriver *AI_GetDriver(struct clEnemyThink *);
+void KartController_SetTargetSpeed(struct clEnemyThink *self, float min, float max);
+void KartController_TimedUpdate(struct clEnemyThink *self);
 #ifdef __cplusplus
 }
 #endif

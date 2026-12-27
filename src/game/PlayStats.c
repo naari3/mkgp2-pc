@@ -49,7 +49,7 @@ void PlayStats_AccumulatePlayTime(unsigned char catchUp) {
     int n;
     int i;
 
-    if ((int)g_backupData.region == 2 || g_playerData.volumeFlag == 0) {
+    if ((int)g_backupData.region == 2 || g_playerData.cardUse == 0) {
         g_playStatsFinishRank = 1;
         return;
     }
@@ -435,7 +435,6 @@ void PlayStats_AddTotalPlaySeconds(unsigned int seconds)
 
 #include "game/OperationClockState.h"
 #include "game/Backup.h"
-void PlayStats_AccumulateFinishByRank(void);
 
 typedef struct PlayStatsPair {
     unsigned int a;
@@ -636,16 +635,15 @@ void PlayStats_ShutdownStub(void) {
 /* ---- PlayStats_LoadOrInitForBoot.c ---- */
 #include "game/types/BackupData.h"
 #include "game/PCBCheck.h"
-extern char g_operationClock[];
 #include "game/BootDispatcher.h"
 
 void PlayStats_LoadOrInitForBoot(void) {
     PlayStats_CopyStatsBlock((PlayStatsBlock *)&g_playStats, (const PlayStatsBlock *)&g_backupData.stats);
-    if (ServiceButtonExtra_Get() == 1) {
+    if (ServiceMenuOpen_Get() == 1) {
         g_playStatsEnabled = 0;
     } else {
         g_playStatsEnabled = 1;
-        g_playStatsClock = g_operationClock;
+        g_playStatsClock = &g_operationClock;
         g_playSessionActive = 0;
         g_playSessionStartSeconds = 0;
     }

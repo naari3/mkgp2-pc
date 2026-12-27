@@ -10,6 +10,7 @@
  */
 
 #include "game/types/text_word.h"
+#include "game/GameIds.h"
 #include "game/clGame.h"
 #include "game/CoinMilestone.h"
 #include "game/FlowScene.h"
@@ -21,38 +22,42 @@
  * comes after them in .rodata. */
 extern "C" {
 
-/* Display colour and coin milestone scale pairs preceding the reward tables. */
 /* Three zero floats next to the table in .rodata. Nothing reads them
  * (ASSUMED: one more unused static constant of a shared header). */
 static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
 #include "game/speed_curves.h"
-static const int kWinBonus[3] = {
+static const int kCoinGoalBonus[3] = {
     5, 5, 5,
 };
+/* By class (150cc after the first 150cc race in the last row), then rank. */
 static const int kPositionGP[4][4] = {
-    10, 8, 6, 5, 10, 8, 6, 5,
-    10, 8, 6, 5, 10, 8, 6, 5,
+    { 10, 8, 6, 5 },
+    { 10, 8, 6, 5 },
+    { 10, 8, 6, 5 },
+    { 10, 8, 6, 5 },
 };
 static const int kPositionVS[3][4] = {
-    20, 15, 12, 10, 20, 15, 12, 10,
+    { 20, 15, 12, 10 },
+    { 20, 15, 12, 10 },
+    { 20, 15, 12, 10 },
+};
+static const int kTaTimeBonus100cc[4] = {
     20, 15, 12, 10,
 };
-static const int kTimeBonusA[4] = {
-    20, 15, 12, 10,
-};
-static const int kTimeBonusB[4] = {
+static const int kTaTimeBonus150cc[4] = {
     25, 20, 15, 10,
 };
 static const int kPerfectBonus[3] = {
     10, 10, 10,
 };
+/* By cup, short and long. */
 static const float kParTime[8][2] = {
-    114.0f, 116.0f, 126.0f, 117.0f, 117.0f, 142.0f, 125.0f, 150.0f,
-    130.0f, 157.0f, 137.0f, 144.0f, 135.0f, 132.0f, 144.0f, 142.0f,
+    { 114.0f, 116.0f }, { 126.0f, 117.0f }, { 117.0f, 142.0f }, { 125.0f, 150.0f },
+    { 130.0f, 157.0f }, { 137.0f, 144.0f }, { 135.0f, 132.0f }, { 144.0f, 142.0f },
 };
 extern const int g_coinMilestoneCharas[13] = { 0, 3, 6, 9, 11, 7, 4, 12, 8, 10, 2, 5, 1 };
 extern const int g_coinMilestoneTickets[10] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
-extern const int g_coinTicketAnimIds[10] = { 3140, 3136, 3135, 3137, 3138, 3141, 3143, 3139, 3144, 3142 };
+extern const int g_coinTicketAnimIds[10] = { 0xC44, 0xC40, 0xC3F, 0xC41, 0xC42, 0xC45, 0xC47, 0xC43, 0xC48, 0xC46 };
 extern const char kTicketChonmage[12] = "ちょんまげ";
 extern const char kTicketWanted[16] = "ウォンテッド";
 extern const char kTicketGeisha[12] = "げいしゃ";
@@ -101,22 +106,33 @@ static const CoinTimeTable kTimesRev = {{
     { { 2, "ta_yi_shortR.bin", 7558, 123.9f }, { 4, "ta_yi_longR.bin", 8199, 134.6f } },
     { { 11, "ta_dn_shortR.bin", 7708, 126.4f }, { 0, "ta_dn_longR.bin", 7687, 126.1f } },
 }};
-/* Ticket label per kind, [i][isJapanese()]. */
-extern "C" const char * g_coinTicketTexts[10][2] = { kTicketChonmage, "Special", kTicketWanted, "Special", "アフロ", "Special", kTicketGeisha, "Special", kTicketKaizoku, "Special", "かぶと", "Special", kTicketKumachan, "Special", kTicketNekomimi, "Special", kTicketMagician, "Special", kTicketKyouryuu, "Special" };
+/* Ticket label per kind, [i][isEnglishVersion()]. */
+extern "C" const char *g_coinTicketTexts[10][2] = {
+    { kTicketChonmage, "Special" },
+    { kTicketWanted, "Special" },
+    { "アフロ", "Special" },
+    { kTicketGeisha, "Special" },
+    { kTicketKaizoku, "Special" },
+    { "かぶと", "Special" },
+    { kTicketKumachan, "Special" },
+    { kTicketNekomimi, "Special" },
+    { kTicketMagician, "Special" },
+    { kTicketKyouryuu, "Special" },
+};
 } /* extern "C" */
 
 #include "game/types/PlayerData.h"
 extern "C" {
 
 /* The bonuses of the last race; -1 = not awarded. */
-int winBonus = -1;
-int positionBonus = -1;
-int g_extraCoinsToAdd = -1;
-int battleBonus = -1;
-int extraBattleBonus = -1;
+int g_coinGoalBonus = -1;
+int g_positionBonus = -1;
+int g_challengeCoins = -1;
+int g_taTimeBonus = -1;
+int g_taExtraBonus = -1;
 int g_coinMilestoneRewardPos;
 int g_earnedCoins;
-int baseCoins;
+int g_baseCoins;
 int g_coinMilageBeforeRace;
 
 extern int g_coinMilestoneRewards[57];
@@ -125,50 +141,49 @@ extern int g_coinMilestoneRewards[57];
 #include "game/CardReward.h"
 #include "game/Debug.h"
 
-void SetCoinCount(int n) {
-    g_extraCoinsToAdd = n;
-}
+} /* extern "C" */
 
-int GetCoinMilageBeforeRace(void) {
-    return g_coinMilageBeforeRace;
-}
+#include "game/types/RoundResult.h"
+#include "game/types/RankSlot.h"
 
-int GetExtraBattleBonus(void) {
-    return extraBattleBonus;
-}
+extern "C" {
 
-int GetBattleBonus(void) {
-    return battleBonus;
-}
+#include "game/types/RaceHud_support.h"
+#include "game/RoundResult.h"
 
-int GetCoinCount(void) {
-    return g_extraCoinsToAdd;
-}
-
-int GetPositionBonus(void) {
-    return positionBonus;
-}
-
-int GetWinBonus(void) {
-    return winBonus;
-}
-
-int GetBaseCoins(void) {
-    return baseCoins;
-}
-
-int GetEarnedCoins(void) {
-    return g_earnedCoins;
-}
-
-int CoinMilestone_PopUnlocked(void) {
-    if (g_coinMilestoneRewardPos >= 56) {
-        return -1;
+static inline int TimeRank(float d) {
+    if (d < 0.0f) {
+        return 0;
     }
-    return g_coinMilestoneRewards[g_coinMilestoneRewardPos++];
+    if (d < 5.0f) {
+        return 1;
+    }
+    if (d < 10.0f) {
+        return 2;
+    }
+    return 3;
 }
 
-static inline CoinMilestone *GetMilestone(int i) {
+static inline int CourseClearIndex(int course, int reverse, int isLong) { return isLong + course * 4 + reverse * 2; }
+
+static inline unsigned char IsCourseCleared(int index) { return (&g_playerData.completed[1][0][0])[index]; }
+
+} /* extern "C" */
+
+/* The coin ticket and milestone tables and their lookups. */
+/* --- owned .data 0x804EDB40..0x804EDB90 (tools/own_data.py) --- */
+#include "game/types/CoinTimeTable.h"
+
+extern "C" {
+
+void CheckCoinMilestones(PlayerData *playerData, int add);
+
+/* The functions stand highest address first: the file is built with
+ * -inline deferred,auto, which generates them last definition first, and
+ * CheckCoinMilestones expands CoinMilestone_FindIndex and CoinMilestone_Get
+ * by itself. */
+
+CoinMilestone *CoinMilestone_Get(int i) {
     if (i < 0) {
         return 0;
     }
@@ -178,7 +193,7 @@ static inline CoinMilestone *GetMilestone(int i) {
     return &g_coinMilestones[i];
 }
 
-static inline int FindMilestone(int mileage) {
+int CoinMilestone_FindIndex(int mileage) {
     int i;
     for (i = 0; i < 93; i++) {
         if (mileage < g_coinMilestones[i].threshold) {
@@ -187,6 +202,105 @@ static inline int FindMilestone(int mileage) {
     }
     return -1;
 }
+
+int CoinMilestone_GetTicket(int i) { return g_coinMilestoneTickets[i]; }
+
+int CoinMilestone_GetChara(int i) { return g_coinMilestoneCharas[i]; }
+
+const char *CoinTicket_GetText(int i) { return g_coinTicketTexts[i][isEnglishVersion()]; }
+
+int CoinTicket_GetAnimId(int i) { return g_coinTicketAnimIds[i]; }
+
+int CalcEarnedCoins(void) {
+    int cc;
+    int rank;
+    int i;
+    int mode;
+
+    g_earnedCoins = 0;
+    g_baseCoins = 0;
+    g_coinGoalBonus = 0;
+    g_positionBonus = -1;
+    g_challengeCoins = -1;
+    g_taTimeBonus = -1;
+    g_taExtraBonus = -1;
+    g_coinMilageBeforeRace = GetCoinMilage(&g_playerData);
+    cc = g_ccClass;
+    g_baseCoins = RoundResult_GetInstance()->coins;
+    g_coinGoalBonus = 0;
+    {
+        RoundResult *r = RoundResult_GetInstance();
+        if (r->coins >= r->coinGoal) {
+            g_coinGoalBonus = kCoinGoalBonus[cc];
+        }
+    }
+    rank = 3;
+    for (i = 0; i < 3; i++) {
+        if (RankSlot_GetByIndex(i)->localPlayer == 1) {
+            rank = i;
+        }
+    }
+    mode = g_gameMode;
+    if (mode == GAMEMODE_GP) {
+        int c = cc;
+        if (cc == CCCLASS_150 && g_cc150RaceCount > 0) {
+            c = 3;
+        }
+        g_positionBonus = kPositionGP[c][rank];
+    } else if (mode == GAMEMODE_VS) {
+        g_positionBonus = kPositionVS[cc][rank];
+    }
+    if (mode == GAMEMODE_TA && cc == CCCLASS_100) {
+        int k = TimeRank(g_totalRaceTime - kParTime[g_cupId - 1][g_longRoundFlag]);
+        if (!g_raceEnded) {
+            k = 3;
+        }
+        g_taTimeBonus = kTaTimeBonus100cc[k];
+    }
+    if (mode == GAMEMODE_TA && cc == CCCLASS_150) {
+        CoinTimeTable fwd = kTimesFwd;
+        CoinTimeTable rev = kTimesRev;
+        const CoinTimeEntry *t;
+        int k;
+        if (g_reverseRoundFlag == 0) {
+            t = &fwd.t[g_cupId - 1][g_longRoundFlag];
+        } else {
+            t = &rev.t[g_cupId - 1][g_longRoundFlag];
+        }
+        k = TimeRank(g_totalRaceTime - t->time);
+        if (!g_raceEnded) {
+            k = 3;
+        }
+        g_taTimeBonus = kTaTimeBonus150cc[k];
+        if (!RoundResult_GetInstance()->firstClear) {
+            if (IsCourseCleared(CourseClearIndex(g_cupId - 1, g_reverseRoundFlag, g_longRoundFlag)) == 1) {
+                g_taExtraBonus = RankSlot_GetByIndex(0)->localPlayer ? kPerfectBonus[cc] : 0;
+            }
+        }
+    }
+    g_earnedCoins = g_baseCoins + g_coinGoalBonus;
+    if (g_positionBonus >= 0) {
+        g_earnedCoins += g_positionBonus;
+    }
+    if (g_taTimeBonus >= 0) {
+        g_earnedCoins += g_taTimeBonus;
+    }
+    if (g_taExtraBonus >= 0) {
+        g_earnedCoins += g_taExtraBonus;
+    }
+}
+
+void AddChallengeCoins(void) {
+    int total;
+    if (g_challengeCoins < 0) {
+        g_challengeCoins = 0;
+    }
+    total = g_earnedCoins;
+    total += g_challengeCoins;
+    g_earnedCoins = total;
+}
+
+void CheckEarnedCoinMilestones(PlayerData *playerData) { CheckCoinMilestones(playerData, g_earnedCoins); }
 
 void CheckCoinMilestones(PlayerData *playerData, int add) {
     int i;
@@ -202,8 +316,8 @@ void CheckCoinMilestones(PlayerData *playerData, int add) {
     g_coinMilestoneRewardPos = 0;
     count = 0;
     end = add + GetCoinMilage(playerData);
-    index = FindMilestone(GetCoinMilage(playerData));
-    m = GetMilestone(index);
+    index = CoinMilestone_FindIndex(GetCoinMilage(playerData));
+    m = CoinMilestone_Get(index);
     if (m == 0) {
         return;
     }
@@ -211,7 +325,7 @@ void CheckCoinMilestones(PlayerData *playerData, int add) {
         if (mileage >= m->threshold) {
             if (m->type == 1) {
                 int id;
-                CardReward_PickForCategory(g_characterId);
+                CardReward_PickForCharacter(g_characterId);
                 id = CardReward_GetPicked();
                 if (id < 0) {
                     id = 0;
@@ -221,7 +335,7 @@ void CheckCoinMilestones(PlayerData *playerData, int add) {
                 }
                 g_coinMilestoneRewards[count++] = id;
             }
-            m = GetMilestone(++index);
+            m = CoinMilestone_Get(++index);
             if (m == 0) {
                 return;
             }
@@ -230,185 +344,29 @@ void CheckCoinMilestones(PlayerData *playerData, int add) {
     g_coinMilestoneRewards[count] = -1;
 }
 
-void CheckEarnedCoinMilestones(PlayerData *playerData) {
-    CheckCoinMilestones(playerData, g_earnedCoins);
+int CoinMilestone_PopUnlocked(void) {
+    if (g_coinMilestoneRewardPos >= 56) {
+        return -1;
+    }
+    return g_coinMilestoneRewards[g_coinMilestoneRewardPos++];
 }
 
-void AddCoinsFromExtraStage(void) {
-    int total;
-    if (g_extraCoinsToAdd < 0) {
-        g_extraCoinsToAdd = 0;
-    }
-    total = g_earnedCoins;
-    total += g_extraCoinsToAdd;
-    g_earnedCoins = total;
-}
+int GetEarnedCoins(void) { return g_earnedCoins; }
 
-} /* extern "C" */
+int GetBaseCoins(void) { return g_baseCoins; }
 
-#include "game/types/RoundResult.h"
+int GetCoinGoalBonus(void) { return g_coinGoalBonus; }
 
-#include "game/types/RankSlot.h"
+int GetPositionBonus(void) { return g_positionBonus; }
 
-#include "game/types/PlayerData.h"
+int GetChallengeCoins(void) { return g_challengeCoins; }
 
-extern "C" {
+int GetTaTimeBonus(void) { return g_taTimeBonus; }
 
+int GetTaExtraBonus(void) { return g_taExtraBonus; }
 
-/* no unit defines the race timers yet (docs/open_work.md) */
-extern float g_totalRaceTime;
-#include "game/RoundResult.h"
-
-
-static inline int TimeRank(float d) {
-    if (d < 0.0f) {
-        return 0;
-    }
-    if (d < 5.0f) {
-        return 1;
-    }
-    if (d < 10.0f) {
-        return 2;
-    }
-    return 3;
-}
-
-static inline int CourseClearIndex(int course, int reverse, int isLong) {
-    return isLong + course * 4 + reverse * 2;
-}
-
-static inline unsigned char IsCourseCleared(int index) {
-    return (&g_playerData.completed[1][0][0])[index];
-}
-
-int CalcEarnedCoins(void) {
-    int cc;
-    int rank;
-    int i;
-    int mode;
-
-    g_earnedCoins = 0;
-    baseCoins = 0;
-    winBonus = 0;
-    positionBonus = -1;
-    g_extraCoinsToAdd = -1;
-    battleBonus = -1;
-    extraBattleBonus = -1;
-    g_coinMilageBeforeRace = GetCoinMilage(&g_playerData);
-    cc = g_ccClass;
-    baseCoins = RoundResult_GetInstance()->coins;
-    winBonus = 0;
-    {
-        RoundResult *r = RoundResult_GetInstance();
-        if (r->coins >= r->coinGoal) {
-            winBonus = kWinBonus[cc];
-        }
-    }
-    rank = 3;
-    for (i = 0; i < 3; i++) {
-        if (RankSlot_GetByIndex(i)->active == 1) {
-            rank = i;
-        }
-    }
-    mode = g_gameMode;
-    if (mode == 0) {
-        int c = cc;
-        if (cc == 2 && g_cc150RaceCount > 0) {
-            c = 3;
-        }
-        positionBonus = kPositionGP[c][rank];
-    } else if (mode == 2) {
-        positionBonus = kPositionVS[cc][rank];
-    }
-    if (mode == 1 && cc == 1) {
-        int k = TimeRank(g_totalRaceTime - kParTime[g_cupId - 1][g_longRoundFlag]);
-        if (!g_raceEnded) {
-            k = 3;
-        }
-        battleBonus = kTimeBonusA[k];
-    }
-    if (mode == 1 && cc == 2) {
-        CoinTimeTable fwd = kTimesFwd;
-        CoinTimeTable rev = kTimesRev;
-        const CoinTimeEntry *t;
-        int k;
-        if (g_reverseRoundFlag == 0) {
-            t = &fwd.t[g_cupId - 1][g_longRoundFlag];
-        } else {
-            t = &rev.t[g_cupId - 1][g_longRoundFlag];
-        }
-        k = TimeRank(g_totalRaceTime - t->time);
-        if (!g_raceEnded) {
-            k = 3;
-        }
-        battleBonus = kTimeBonusB[k];
-        if (!RoundResult_GetInstance()->firstClear) {
-            if (IsCourseCleared(CourseClearIndex(g_cupId - 1, g_reverseRoundFlag, g_longRoundFlag)) == 1) {
-                extraBattleBonus = RankSlot_GetByIndex(0)->active ? kPerfectBonus[cc] : 0;
-            }
-        }
-    }
-    g_earnedCoins = baseCoins + winBonus;
-    if (positionBonus >= 0) {
-        g_earnedCoins += positionBonus;
-    }
-    if (battleBonus >= 0) {
-        g_earnedCoins += battleBonus;
-    }
-    if (extraBattleBonus >= 0) {
-        g_earnedCoins += extraBattleBonus;
-    }
-}
-
-} /* extern "C" */
-
-/* The coin ticket and milestone tables and their lookups. */
-/* --- owned .data 0x804EDB40..0x804EDB90 (tools/own_data.py) --- */
-#include "game/types/CoinTimeTable.h"
-
-
-#include "game/types/RankSlot.h"
-
-#include "game/types/PlayerData.h"
-
-extern "C" {
-
-
-int CoinTicket_GetAnimId(int i) {
-    return g_coinTicketAnimIds[i];
-}
-
-const char *CoinTicket_GetText(int i) {
-    return g_coinTicketTexts[i][isJapanese()];
-}
-
-int CoinMilestone_GetChara(int i) {
-    return g_coinMilestoneCharas[i];
-}
-
-int CoinMilestone_GetTicket(int i) {
-    return g_coinMilestoneTickets[i];
-}
-
-int CoinMilestone_FindIndex(int mileage) {
-    int i;
-    for (i = 0; i < 93; i++) {
-        if (mileage < g_coinMilestones[i].threshold) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-CoinMilestone *CoinMilestone_Get(int i) {
-    if (i < 0) {
-        return 0;
-    }
-    if (i >= 93) {
-        return 0;
-    }
-    return &g_coinMilestones[i];
-}
+int GetCoinMilageBeforeRace(void) { return g_coinMilageBeforeRace; }
+void SetChallengeCoins(int n) { g_challengeCoins = n; }
 
 /* The milestone table (type 0..4, param = index within the type). Its
  * entries are constructed, so the compiler fills it from the unit's static

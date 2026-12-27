@@ -1,6 +1,6 @@
 /* FlowPanel: the three-line text panel of the flow screens (kart select and
  * friends), 0x801D8DF8..0x801DA1C4 in address order: SetText, SetPos, SetLayer, Close,
- * Open, clFlowKart_SetupTextLayout, Draw, Update, Destroy, ctor.
+ * Open, FlowPanel_SetLayout, Draw, Update, Destroy, ctor.
  * Joined 2026-12-04 from nine units that share one float pool. The C pieces
  * (SetLayer, Destroy) are extern "C" functions in C++ regions.
  *
@@ -13,7 +13,6 @@
  * starts with " ", "" and then the constructor's four constants, ahead of
  * SetPos's, which this order does not give (docs/thread_tips.md). */
 #include "game/FlowPanelMsg.h"
-#include "game/FlowPanel.h"
 #include "game/sprite/Sprite.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/types/FlowPanel.h"
@@ -27,7 +26,6 @@
 #include "game/SpriteHandle.h"
 
 static inline void InitIcons(FlowPanel *panel) {
-    FlowPanel *cursor = panel;
     panel->state = FlowPanel::STATE_CLOSED;
     panel->layout = 0;
     panel->timer = 0;
@@ -35,30 +33,29 @@ static inline void InitIcons(FlowPanel *panel) {
     panel->layer = 5;
     panel->showBg = 0;
     panel->autoClose = 1;
-    panel->labelB = 0;
-    panel->labelA = 0;
+    panel->busyIcon = 0;
+    panel->frame = 0;
     for (int i = 0; i < 3; i++) {
-        cursor->icons[0] = new ResCtrl;
-        cursor = (FlowPanel *)((char *)cursor + sizeof(ResCtrl *));
+        panel->icons[i] = new ResCtrl;
     }
 }
 
 /* The texts' advance and scale, English or Japanese. Defined at the end of
  * the file (generated first, so its literals open the pool) and expanded
  * here. */
-void FlowPanel_GetTextStyle(float &scale, float &spacing);
+void FlowPanel_GetTextStyle(float &advance, float &scale);
 
 FlowPanel::FlowPanel() {
     InitIcons(this);
+    float advance;
     float scale;
-    float spacing;
-    FlowPanel_GetTextStyle(scale, spacing);
+    FlowPanel_GetTextStyle(advance, scale);
     for (int i = 0; i < 3; i++) {
         texts[i] = new TextManager;
         texts[i]->SetTexture("");
-        texts[i]->advance = scale;
+        texts[i]->advance = advance;
         texts[i]->font = 1;
-        texts[i]->SetScale(spacing, spacing);
+        texts[i]->SetScale(scale, scale);
     }
     nextLayout = -1;
     queued = 0;
@@ -67,10 +64,9 @@ FlowPanel::FlowPanel() {
     pending.text[0] = "";
     pending.text[1] = "";
     pending.text[2] = "";
-    pending.mode = 0;
-    pending.state = -1;
+    pending.align = 0;
+    pending.iconMode = -1;
 }
-
 
 static inline void FreeBuffer(void *p) {
     if (p != 0) {
@@ -81,13 +77,13 @@ static inline void FreeBuffer(void *p) {
 FlowPanel::~FlowPanel() {
     int i;
 
-    if (labelB != 0) {
-        Sprite_Destroy(labelB, 1);
-        labelB = 0;
+    if (busyIcon != 0) {
+        delete busyIcon;
+        busyIcon = 0;
     }
-    if (labelA != 0) {
-        Sprite_Destroy(labelA, 1);
-        labelA = 0;
+    if (frame != 0) {
+        delete frame;
+        frame = 0;
     }
     for (i = 0; i < 3; i++) {
         if (icons[i] != 0) {
@@ -110,130 +106,146 @@ static inline void ClosePanel(FlowPanel *self) {
         self->timer = 0;
         self->alpha = 128;
         self->layout = -1;
-        if (self->labelA) self->labelA->SetupAnim(15, 1, 0);
-        else self->labelA = new Sprite(15, 1, 0);
-        self->labelA->SetAnimTime(0.0f);
-        self->labelA->layer = self->layer;
+        if (self->frame) {
+            self->frame->SetupAnim(15, 1, 0);
+        } else {
+            self->frame = new Sprite(15, 1, 0);
+        }
+        self->frame->SetAnimTime(0.0f);
+        self->frame->layer = self->layer;
         for (int i = 0; i < 3; i++) {
             self->texts[i]->SetTexture("");
             self->texts[i]->color = 0xFFFFFF00;
         }
-        ResCtrl_Clear(self->icons[1]);
-        ResCtrl_Clear(self->icons[0]);
-        ResCtrl_Clear(self->icons[2]);
-        if (self->labelB) self->labelB->Release();
+        self->icons[1]->Clear();
+        self->icons[0]->Clear();
+        self->icons[2]->Clear();
+        if (self->busyIcon) {
+            self->busyIcon->Release();
+        }
         UiSE_PanelClose();
     }
 }
 void FlowPanel::Update(bool pressed) {
-    switch (this->state) {
-    case STATE_CLOSED: this->timer = 0; break;
+    switch (state) {
+    case STATE_CLOSED:
+        timer = 0;
+        break;
     case STATE_OPENING:
-        if (this->timer <= 10) {
-            this->alpha = (int)(128.0f * (this->timer / 10.0f));
+        if (timer <= 10) {
+            this->alpha = (int)(128.0f * (timer / 10.0f));
         }
-        if (this->timer >= 8) {
-            float t = ((float)this->timer - 8.0f) / 8.0f;
-            if (t > 1.0f) t = 1.0f;
+        if (timer >= 8) {
+            float t = ((float)timer - 8.0f) / 8.0f;
+            if (t > 1.0f) {
+                t = 1.0f;
+            }
+            /* White with alpha 255*t; the plain (c & ~0xFF) | a spelling
+             * builds the mask in a different order, so __rlwimi stays. */
             unsigned int c = __rlwimi(0xFFFFFF00, (int)(255.0f * t), 0, 24, 31);
-            this->texts[0]->color = c;
-            this->texts[1]->color = c;
-            this->texts[2]->color = c;
+            texts[0]->color = c;
+            texts[1]->color = c;
+            texts[2]->color = c;
         }
-        if (!this->labelA->IsPlaying()) {
-            this->state = STATE_OPEN;
-            this->timer = 0;
-            this->labelA->Release();
-            this->icons[0]->resId = 0x1E86;
-            this->texts[0]->color = -1;
-            this->texts[1]->color = -1;
-            this->texts[2]->color = -1;
+        if (!frame->IsPlaying()) {
+            state = STATE_OPEN;
+            timer = 0;
+            frame->Release();
+            icons[0]->resId = 0x1E86;
+            texts[0]->color = -1;
+            texts[1]->color = -1;
+            texts[2]->color = -1;
         }
         break;
     case STATE_OPEN:
-        if ((this->timer >= 180 || pressed) && this->autoClose == 1) ClosePanel(this);
+        if ((timer >= 180 || pressed) && autoClose == 1) {
+            ClosePanel(this);
+        }
         break;
     case STATE_CLOSING:
-        if (this->timer <= 15) {
-            this->alpha = (int)(128.0f * (1.0f - this->timer / 15.0f));
+        if (timer <= 15) {
+            this->alpha = (int)(128.0f * (1.0f - timer / 15.0f));
         }
         {
-            float t = 1.0f - this->timer / 15.0f;
-            if (t < 0.0f) t = 0.0f;
+            float t = 1.0f - timer / 15.0f;
+            if (t < 0.0f) {
+                t = 0.0f;
+            }
             unsigned int c = __rlwimi(0xFFFFFF00, (int)(255.0f * t), 0, 24, 31);
-            this->texts[0]->color = c;
-            this->texts[1]->color = c;
-            this->texts[2]->color = c;
+            texts[0]->color = c;
+            texts[1]->color = c;
+            texts[2]->color = c;
         }
-        if (!this->labelA->IsPlaying() || this->timer >= 20) {
-            this->state = STATE_CLOSED;
-            this->timer = 0;
-            this->labelA->Release();
-            if (this->queued == 1) {
-                this->Open(&this->pending);
-                this->layout = this->nextLayout;
-                this->nextLayout = -1;
-                this->queued = 0;
-                this->pending.resource[0] = 0;
-                this->pending.resource[1] = 0;
-                this->pending.text[0] = "";
-                this->pending.text[1] = "";
-                this->pending.text[2] = "";
-                this->pending.mode = 0;
-                this->pending.state = -1;
+        if (!frame->IsPlaying() || timer >= 20) {
+            state = STATE_CLOSED;
+            timer = 0;
+            frame->Release();
+            if (queued == 1) {
+                Open(&pending);
+                layout = nextLayout;
+                nextLayout = -1;
+                queued = 0;
+                pending.resource[0] = 0;
+                pending.resource[1] = 0;
+                pending.text[0] = "";
+                pending.text[1] = "";
+                pending.text[2] = "";
+                pending.align = 0;
+                pending.iconMode = -1;
             }
         }
         break;
     }
-    if (this->labelA) this->labelA->AdvanceAnim(0.0165f);
-    if (this->labelB) this->labelB->AdvanceAnim(0.0165f);
-    this->timer++;
+    if (frame) {
+        frame->AdvanceAnim(0.0165f);
+    }
+    if (busyIcon) {
+        busyIcon->AdvanceAnim(0.0165f);
+    }
+    timer++;
 }
-
-
 
 void FlowPanel::Draw() {
     int i;
 
-    if (this->showBg == 1) {
+    if (showBg == 1) {
         ResCtrl rc;
         unsigned int color;
-        rc.mode = 2;
+        rc.mode = RESCTRL_TEV_COLOR;
         rc.width = 640.0f;
         rc.height = 480.0f;
         rc.flag = 1;
         rc.x = 320.0f;
         rc.y = 240.0f;
         rc.z = 1.0f;
-        color = (unsigned char)this->alpha;
-        rc.colors[0] = color;
-        rc.colors[1] = color;
-        rc.colors[2] = color;
-        rc.colors[3] = color;
-        SpriteHandle_DrawOnce(&rc, this->layer);
+        color = (unsigned char)alpha;
+        for (int k = 0; k < 4; k++) {
+            rc.colors[k] = color;
+        }
+        rc.DrawOnce(layer);
     }
-    if (this->labelA != 0) {
-        this->labelA->Draw();
+    if (frame != 0) {
+        frame->Draw();
     }
-    if (this->labelB != 0) {
-        this->labelB->Draw();
+    if (busyIcon != 0) {
+        busyIcon->Draw();
     }
     for (i = 0; i < 3; i++) {
-        ResCtrl *icon = this->icons[i];
-        if (icon != 0 && this->state == STATE_OPEN && (int)icon->resId != -1) {
-            SpriteHandle_DrawOnce(icon, this->layer);
+        ResCtrl *icon = icons[i];
+        if (icon != 0 && state == STATE_OPEN && (int)icon->resId != -1) {
+            icon->DrawOnce(layer);
         }
     }
     {
         void *mgr = TextRenderer_GetInstance();
         for (i = 0; i < 3; i++) {
-            TextRenderer_Draw(mgr, this->texts[i], this->layer);
+            TextRenderer_Draw(mgr, texts[i], layer);
         }
     }
 }
 
 /* The panel texts of each layout, Japanese and English
- * (clFlowKart_SetupTextLayout picks one by isJapanese()). */
+ * (FlowPanel_SetLayout picks one by isEnglishVersion()). */
 static const FlowPanelEntry sPanelTextsJP[32] = {
     {{0x1AEB, 0x1D04}, {" ", "基本アイテム　ゲット！", " "}, 0, 0},
     {{0x1AEB, 0x1D04}, {" ", "ゴールドアイテム　ゲット！", " "}, 0, 0},
@@ -303,7 +315,7 @@ static const FlowPanelEntry sPanelTextsEN[32] = {
     {{-1, 0x1D00}, {"Please call an attendant.", "Please confirm card", "R/W connections."}, 0, 0},
 };
 /* The panel layout: the panel position, then the text and icon offsets. */
-extern "C" const FKPosition g_flowKartPositions[10] = {
+extern "C" const FKPosition g_flowPanelOffsets[10] = {
     { 320.0f, 230.0f },
     { 0.0f, -45.0f },
     { 0.0f, -5.0f },
@@ -318,183 +330,198 @@ extern "C" const FKPosition g_flowKartPositions[10] = {
 extern "C" FlowPanelEntry *g_flowPanelTexts[2] = {
     (FlowPanelEntry *)sPanelTextsJP, (FlowPanelEntry *)sPanelTextsEN
 };
-extern "C" void clFlowKart_SetupTextLayout(FlowPanel *self, int kind)
-{
-    if (self->Open(&g_flowPanelTexts[isJapanese()][kind]) == 1) {
-        self->layout = kind;
+void FlowPanel::SetLayout(int kind) {
+    if (Open(&g_flowPanelTexts[isEnglishVersion()][kind]) == 1) {
+        layout = kind;
     } else {
-        self->nextLayout = kind;
+        nextLayout = kind;
     }
-    if (isJapanese() == 1 && self->layout == FLOWMSG_RENEW_DUE) {
+    if (isEnglishVersion() == 1 && layout == FLOWMSG_RENEW_DUE) {
         FKPosition p;
-        p = g_flowKartPositions[0] + g_flowKartPositions[4];
-        self->texts[0]->SetPos(p.x - 10.0f, p.y);
-        p = g_flowKartPositions[0] + g_flowKartPositions[5];
-        self->texts[1]->SetPos(p.x - 10.0f, p.y);
-        p = g_flowKartPositions[0] + g_flowKartPositions[6];
-        self->texts[2]->SetPos(p.x - 10.0f, p.y);
+        p = g_flowPanelOffsets[0] + g_flowPanelOffsets[4];
+        texts[0]->SetPos(p.x - 10.0f, p.y);
+        p = g_flowPanelOffsets[0] + g_flowPanelOffsets[5];
+        texts[1]->SetPos(p.x - 10.0f, p.y);
+        p = g_flowPanelOffsets[0] + g_flowPanelOffsets[6];
+        texts[2]->SetPos(p.x - 10.0f, p.y);
         for (int i = 0; i < 3; i++) {
-            self->texts[i]->SetScale(0.7f, 0.7f);
+            texts[i]->SetScale(0.7f, 0.7f);
         }
     }
 }
 
-
 unsigned char FlowPanel::Open(const FlowPanelEntry *entry) {
     int i;
     FKPosition p;
-    if (this->state != STATE_CLOSED) {
-        memcpy(&this->pending,entry,0x1C);
-        this->nextLayout=-1;
-        this->queued=0;
+    if (state != STATE_CLOSED) {
+        memcpy(&pending, entry, sizeof(pending));
+        nextLayout = -1;
+        queued = 0;
         return 0;
     }
-    this->layout=-1;
-    this->state=STATE_OPENING;
-    this->timer=0;
-    this->alpha=0;
-    this->mode=entry->mode;
-    if (this->labelA) this->labelA->SetupAnim(0x10,1,0);
-    else this->labelA=new Sprite(0x10,1,0);
-    this->labelA->SetPos(g_flowKartPositions[0].x, g_flowKartPositions[0].y);
-    this->labelA->layer=this->layer;
-    this->texts[0]->SetTexture(entry->text[0]);
-    this->texts[1]->SetTexture(entry->text[1]);
-    this->texts[2]->SetTexture(entry->text[2]);
-    for(i=0;i<3;++i) this->texts[i]->SetAlign(entry->mode);
-    if (entry->mode==1) {
-        p = g_flowKartPositions[0] + g_flowKartPositions[1];
-        FKPlaceText(this->texts[0], p);
-        p = g_flowKartPositions[0] + g_flowKartPositions[2];
-        FKPlaceText(this->texts[1], p);
-        p = g_flowKartPositions[0] + g_flowKartPositions[3];
-        FKPlaceText(this->texts[2], p);
+    layout = -1;
+    state = STATE_OPENING;
+    timer = 0;
+    alpha = 0;
+    align = entry->align;
+    if (frame) {
+        frame->SetupAnim(0x10, 1, 0);
     } else {
-        p = g_flowKartPositions[0] + g_flowKartPositions[4];
-        FKPlaceText(this->texts[0], p);
-        p = g_flowKartPositions[0] + g_flowKartPositions[5];
-        FKPlaceText(this->texts[1], p);
-        p = g_flowKartPositions[0] + g_flowKartPositions[6];
-        FKPlaceText(this->texts[2], p);
+        frame = new Sprite(0x10, 1, 0);
+    }
+    frame->SetPos(g_flowPanelOffsets[0].x, g_flowPanelOffsets[0].y);
+    frame->layer = layer;
+    texts[0]->SetTexture(entry->text[0]);
+    texts[1]->SetTexture(entry->text[1]);
+    texts[2]->SetTexture(entry->text[2]);
+    for (i = 0; i < 3; ++i) {
+        texts[i]->SetAlign(entry->align);
+    }
+    if (entry->align == 1) {
+        p = g_flowPanelOffsets[0] + g_flowPanelOffsets[1];
+        FKPlaceText(texts[0], p);
+        p = g_flowPanelOffsets[0] + g_flowPanelOffsets[2];
+        FKPlaceText(texts[1], p);
+        p = g_flowPanelOffsets[0] + g_flowPanelOffsets[3];
+        FKPlaceText(texts[2], p);
+    } else {
+        p = g_flowPanelOffsets[0] + g_flowPanelOffsets[4];
+        FKPlaceText(texts[0], p);
+        p = g_flowPanelOffsets[0] + g_flowPanelOffsets[5];
+        FKPlaceText(texts[1], p);
+        p = g_flowPanelOffsets[0] + g_flowPanelOffsets[6];
+        FKPlaceText(texts[2], p);
     }
     float scale;
-    if (isJapanese() == 0) scale=0.9f; else scale=0.75f;
-    for(i=0;i<3;++i) {
-        this->texts[i]->SetScale(scale,scale);
-        this->texts[i]->ApplyAlign();
-        this->texts[i]->color=0xFFFFFF00;
+    if (isEnglishVersion() == 0) {
+        scale = 0.9f;
+    } else {
+        scale = 0.75f;
     }
-    ResCtrl_Clear(this->icons[1]);
-    this->icons[1]->resId=entry->resource[1];
-    p = g_flowKartPositions[0] + g_flowKartPositions[7];
-    FKShowIcon(this->icons[1], p);
-    this->icons[0]->resId=0x1E86;
-    p = g_flowKartPositions[0] + g_flowKartPositions[9];
-    FKShowIcon(this->icons[0], p);
-    ResCtrl_Clear(this->icons[2]);
-    this->icons[2]->resId=entry->resource[0];
-    p = g_flowKartPositions[0] + g_flowKartPositions[8];
-    FKShowIcon(this->icons[2], p);
-    this->iconMode=entry->state;
-    if (this->iconMode==2) FKShowIcon(this->icons[1],g_flowKartPositions[0]+g_flowKartPositions[9]);
-    if (entry->state==3) {
-        if (this->labelB) this->labelB->SetupAnim(0x19,1,0);
-        else this->labelB=new Sprite(0x19,1,0);
-        this->labelB->SetFlag(1);
-        this->labelB->layer=6;
-        FKSetSpritePos(this->labelB,g_flowKartPositions[0]+g_flowKartPositions[7]);
+    for (i = 0; i < 3; ++i) {
+        texts[i]->SetScale(scale, scale);
+        texts[i]->ApplyAlign();
+        texts[i]->color = 0xFFFFFF00;
     }
-    if (this->layout==13) this->icons[1]->SetScale(0.9f);
+    icons[1]->Clear();
+    icons[1]->resId = entry->resource[1];
+    p = g_flowPanelOffsets[0] + g_flowPanelOffsets[7];
+    FKShowIcon(icons[1], p);
+    icons[0]->resId = 0x1E86;
+    p = g_flowPanelOffsets[0] + g_flowPanelOffsets[9];
+    FKShowIcon(icons[0], p);
+    icons[2]->Clear();
+    icons[2]->resId = entry->resource[0];
+    p = g_flowPanelOffsets[0] + g_flowPanelOffsets[8];
+    FKShowIcon(icons[2], p);
+    iconMode = entry->iconMode;
+    if (iconMode == 2) {
+        FKShowIcon(icons[1], g_flowPanelOffsets[0] + g_flowPanelOffsets[9]);
+    }
+    if (entry->iconMode == 3) {
+        if (busyIcon) {
+            busyIcon->SetupAnim(0x19, 1, 0);
+        } else {
+            busyIcon = new Sprite(0x19, 1, 0);
+        }
+        busyIcon->SetFlag(1);
+        busyIcon->layer = 6;
+        FKSetSpritePos(busyIcon, g_flowPanelOffsets[0] + g_flowPanelOffsets[7]);
+    }
+    /* Never true: layout was set to -1 above and FlowPanel_SetLayout sets
+     * it only after Open returns. */
+    if (layout == FLOWMSG_PICTURE_18D1) {
+        icons[1]->SetScale(0.9f);
+    }
     UiSE_PanelOpen();
     return 1;
 }
 
 #include "game/types/operator_new.h"
 
-
-
 void FlowPanel::Close() {
     int i;
 
-    if (this->state == STATE_CLOSED || this->state == STATE_CLOSING) {
+    if (state == STATE_CLOSED || state == STATE_CLOSING) {
         return;
     }
-    this->state = STATE_CLOSING;
-    this->timer = 0;
-    this->alpha = 0x80;
-    this->layout = -1;
-    if (this->labelA != 0) {
-        this->labelA->SetupAnim(0xF, 1, 0);
+    state = STATE_CLOSING;
+    timer = 0;
+    alpha = 0x80;
+    layout = -1;
+    if (frame != 0) {
+        frame->SetupAnim(0xF, 1, 0);
     } else {
-        this->labelA = new Sprite(0xF, 1, 0);
+        frame = new Sprite(0xF, 1, 0);
     }
-    this->labelA->SetAnimTime(0.0f);
-    this->labelA->layer = this->layer;
+    frame->SetAnimTime(0.0f);
+    frame->layer = layer;
     for (i = 0; i < 3; i++) {
-        this->texts[i]->SetTexture("");
-        this->texts[i]->color = -0x100;
+        texts[i]->SetTexture("");
+        texts[i]->color = -0x100;
     }
-    ResCtrl_Clear(this->icons[1]);
-    ResCtrl_Clear(this->icons[0]);
-    ResCtrl_Clear(this->icons[2]);
-    if (this->labelB != 0) {
-        this->labelB->Release();
+    icons[1]->Clear();
+    icons[0]->Clear();
+    icons[2]->Clear();
+    if (busyIcon != 0) {
+        busyIcon->Release();
     }
     UiSE_PanelClose();
 }
 
 /* FlowPanel (types/FlowPanel.h): set the layer of the panel and of its
- * label sprite. */
+ * frame sprite. */
 
 void FlowPanel::SetLayer(int v) {
     Sprite *p;
-    this->layer = v;
-    p = this->labelA;
+    layer = v;
+    p = frame;
     if (p != 0) {
-        p->layer = this->layer;
+        p->layer = layer;
     }
 }
-
 
 void FlowPanel::SetPos(float x, float y) {
     FKPosition p;
-    if (this->labelA) this->labelA->SetPos(x, y);
-    if (this->mode == 1) {
-        p = FKOffset(x, y, g_flowKartPositions[1]);
-        FKPlaceText(this->texts[0], p);
-        p = FKOffset(x, y, g_flowKartPositions[2]);
-        FKPlaceText(this->texts[1], p);
-        p = FKOffset(x, y, g_flowKartPositions[3]);
-        FKPlaceText(this->texts[2], p);
-    } else {
-        p = FKOffset(x, y, g_flowKartPositions[4]);
-        FKPlaceText(this->texts[0], p);
-        p = FKOffset(x, y, g_flowKartPositions[5]);
-        FKPlaceText(this->texts[1], p);
-        p = FKOffset(x, y, g_flowKartPositions[6]);
-        FKPlaceText(this->texts[2], p);
+    if (frame) {
+        frame->SetPos(x, y);
     }
-    p = FKOffset(x, y, g_flowKartPositions[7]);
-    FKShowIconAt(this->icons[1], p);
-    p = FKOffset(x, y, g_flowKartPositions[9]);
-    FKShowIconAt(this->icons[0], p);
-    p = FKOffset(x, y, g_flowKartPositions[8]);
-    FKShowIconAt(this->icons[2], p);
-    if (this->iconMode == 2) FKShowIconAt(this->icons[1],FKOffset(x,y,g_flowKartPositions[9]));
-    if (this->iconMode == 3) FKSetSpritePos(this->labelB,FKOffset(x,y,g_flowKartPositions[7]));
+    if (align == 1) {
+        p = FKOffset(x, y, g_flowPanelOffsets[1]);
+        FKPlaceText(texts[0], p);
+        p = FKOffset(x, y, g_flowPanelOffsets[2]);
+        FKPlaceText(texts[1], p);
+        p = FKOffset(x, y, g_flowPanelOffsets[3]);
+        FKPlaceText(texts[2], p);
+    } else {
+        p = FKOffset(x, y, g_flowPanelOffsets[4]);
+        FKPlaceText(texts[0], p);
+        p = FKOffset(x, y, g_flowPanelOffsets[5]);
+        FKPlaceText(texts[1], p);
+        p = FKOffset(x, y, g_flowPanelOffsets[6]);
+        FKPlaceText(texts[2], p);
+    }
+    p = FKOffset(x, y, g_flowPanelOffsets[7]);
+    FKShowIconAt(icons[1], p);
+    p = FKOffset(x, y, g_flowPanelOffsets[9]);
+    FKShowIconAt(icons[0], p);
+    p = FKOffset(x, y, g_flowPanelOffsets[8]);
+    FKShowIconAt(icons[2], p);
+    if (iconMode == 2) {
+        FKShowIconAt(icons[1], FKOffset(x, y, g_flowPanelOffsets[9]));
+    }
+    if (iconMode == 3) {
+        FKSetSpritePos(busyIcon, FKOffset(x, y, g_flowPanelOffsets[7]));
+    }
 }
 
+void FlowPanel::SetText(const char *text, int idx) { texts[idx]->SetTexture(text); }
 
-
-void FlowPanel::SetText(const char *text, int idx) {
-    this->texts[idx]->SetTexture(text);
-}
-
-void FlowPanel_GetTextStyle(float &scale, float &spacing) {
-    spacing = 0.9f;
-    scale = -4.0f;
-    if (isJapanese()) {
-        scale = -2.3f;
-        spacing = 0.75f;
+void FlowPanel_GetTextStyle(float &advance, float &scale) {
+    scale = 0.9f;
+    advance = -4.0f;
+    if (isEnglishVersion()) {
+        advance = -2.3f;
+        scale = 0.75f;
     }
 }

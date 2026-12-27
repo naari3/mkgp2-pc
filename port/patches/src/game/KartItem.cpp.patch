@@ -1,14 +1,14 @@
 --- a/src/game/KartItem.cpp
 +++ b/src/game/KartItem.cpp
-@@ -359,7 +359,11 @@ int ItemHandler_Star(KartDriver *kart, int buttons)
-     KARTITEM_ASSERT(kart->itemResult >= 0);
-     KARTITEM_ASSERT(kart->starLocked <= 1);
-     if (kart->starLocked == 1) {
+@@ -357,7 +357,11 @@ int KartDriver::HandleStar(int buttons) {
+     KARTITEM_ASSERT(this->itemResult >= 0);
+     KARTITEM_ASSERT(this->starLocked <= 1);
+     if (this->starLocked == 1) {
 +#ifdef __MWERKS__
          return;
-+#else /* C++ needs a value: r3 still holds kart here (matching_rules 54) */
-+        return (int)(unsigned long)kart;
++#else /* C++ needs a value: r3 still holds this here (matching_rules 54) */
++        return (int)(unsigned long)this;
 +#endif
      }
      if (Input_IsItemButtonPressed(buttons)) {
-         RenderObj_UseItem(kart, 0, 0);
+         UseItem(0, 0);

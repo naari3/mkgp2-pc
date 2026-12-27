@@ -8,7 +8,7 @@
 struct clNormal3D;
 
 extern "C" {
-void PSMTXIdentity(Mtx m);
+#include "game/types/mtx_fns.h"
 int rand(void);
 }
 
@@ -34,6 +34,12 @@ public:
         TYPE_HIGE_MISSILE = 14,
         TYPE_HANAKUSO_BAKUDAN = 15
     };
+    /* clEFacePoly::models, the one drawn over the face */
+    enum Pen {
+        PEN_NONE = -1,
+        PEN_RAKUGAKI = 0,
+        PEN_PENCIL = 1
+    };
     virtual ~clEFacePolyEffect();
 
     int timer;
@@ -51,7 +57,7 @@ public:
     Vec3c pos2;
     float scale2;
     Mtx mtxC;
-    int mode;
+    Pen mode;
     unsigned char done;
     float alpha;
     int anim;
@@ -62,7 +68,7 @@ public:
         speed = 0.0f;
         scale = 1.0f;
         scale2 = 1.0f;
-        mode = -1;
+        mode = PEN_NONE;
         done = 0;
         alpha = 1.0f;
         anim = -1;
@@ -86,7 +92,7 @@ public:
         scale = 1.0f;
         scale2 = 1.0f;
         alpha = 1.0f;
-        mode = -1;
+        mode = PEN_NONE;
         anim = -1;
         type = 0;
         done = 0;
@@ -121,9 +127,9 @@ public:
     virtual ~clEFacePoly();
 
     unsigned char hasPal;
-    int face;  /* resource ids of the face and of its two side parts */
-    int left;
-    int right;
+    int nameRes;   /* FaceEffect_GetRes: the name plate (or emblem) */
+    int photoRes;  /* the NamCam photo, -1 without one */
+    int emblemRes;
     Vec3c pos;
     float scale;
     int palIdx;
@@ -132,9 +138,10 @@ public:
     clNormal3D *models[2];
     int timer;
 
-    clEFacePoly(KartDriver *o, int a, int b, int c);
+    clEFacePoly(KartDriver *o, int nameRes, int photoRes, int emblemRes);
     void Update();
     void Draw();
+    void DrawPen(const int &pen, float (&projection)[3][4], float (&translation)[3][4], float (&temporary)[3][4]);
     void DrawPoly();
     void Trigger(int item);
 };

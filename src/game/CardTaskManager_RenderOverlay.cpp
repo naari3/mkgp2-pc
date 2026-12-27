@@ -1,21 +1,10 @@
+/* CardTaskManager (0x80089C58..0x8008C930): the start-up device checks that
+ * BootDispatcher runs as nsWakeup tasks (the steering handle, the buttons,
+ * the card reader and the camera), with the CHECKING / OK / NG overlay. */
 #include "game/types/nsWakeup.h"
 #include "game/types/text_word.h"
 extern "C" {
 
-/* sdata symbols referenced from asm */
-/* === extracted from auto_CardTaskManager_Rend_text === */
-/* Copy into the TU between forward decls and function bodies; */
-/* keep emit order = target section layout (do not sort). */
-
-/* --- extern decls: branch callees (bl/b targets) --- */
-/* Open prototype (`extern void Foo();`) accepts any call signature; */
-/* refine if the real prototype matters for header consumers. */
-
-/* --- extern decls: sda21-referenced data --- */
-
-/* --- extern decls: large-data refs (@ha/@l pairs) --- */
-/* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
-/* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
 /* owned pool .rodata 0x80312850..0x80312DEC (tools/data2c.py) */
 extern const char kMsgChecking[12] = "CHECKING...";
 static const char *const g_cardTaskStateNames[6] = {
@@ -124,8 +113,6 @@ extern const char g_printerExecModeErrorMsg[] = "error exec mode %d\n";
 #include "game/types/CardTaskEntry.h"
 #include "game/types/CardTaskManager.h"
 #include "game/types/CardTaskFactory.h"
-extern "C" {
-}
 /* One header per nsWakeup task class: states inline in the class body (the
  * compiler's pointer-to-member constants for them are this unit's .data from
  * 803FE5C0), virtuals inline after it. Built with -inline deferred and
@@ -138,9 +125,9 @@ extern "C" {
 #include "game/nsWakeup/clCameraChecker.h"
 extern "C" {
 CardTaskFactory g_cardTaskFactories[BOOTCHECK_COUNT] = {
-    { CardTaskWelcome_New, "HANDLE" },
-    { CardTaskWaitInput_New, "BUTTON" },
-    { CardTaskPrintJob_New, "CARD" },
+    { clSteerChecker_New, "HANDLE" },
+    { clButtonChecker_New, "BUTTON" },
+    { clCardPrinterChecker_New, "CARD" },
     { CameraChecker_Alloc, "CAMERA" },
 };
 }
@@ -200,7 +187,7 @@ int CardTaskManager::Tick() {
     state = task->state;
     if (state == CHECK_OK || state == CHECK_NG || state == CHECK_ABORT) {
         task->After();
-        ServiceButtonExtra_Set(0);
+        ServiceMenuOpen_Set(0);
         if (state == CHECK_ABORT) {
             return BOOTRUN_TEST_MODE;
         }

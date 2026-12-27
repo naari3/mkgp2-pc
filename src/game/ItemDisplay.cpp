@@ -1,13 +1,11 @@
 /*
  * 0x8020AA98..0x8020AF08: the ItemDisplay singleton, the roulette sprite of
  * the item window (stop, hide, start, draw, per-frame update, destroy,
- * get-or-create). Joined from ItemDisplay::Stop.c, ItemDisplay.cpp,
- * ItemDisplay_m1.cpp, ItemDisplay_Destroy.c and ItemDisplay_GetOrCreate.c.
+ * get-or-create).
  */
 
 #include "game/sprite/Sprite.h"
 #include "game/ItemDisplay.h"
-
 #include "game/types/Sprite.h"
 
 extern "C" {
@@ -34,7 +32,7 @@ void ItemDisplay::Hide() {
     }
     state = STATE_CLOSE;
     sprite->SetupAnim(0xC7, 1, 0);
-    Sprite_SetAnimParam(sprite, 0x1AD4, currentItemId);
+    sprite->SetAnimParam(0x1AD4, currentItemId);
 }
 
 void ItemDisplay::Start(int item) {
@@ -45,15 +43,15 @@ void ItemDisplay::Start(int item) {
     state = STATE_OPEN;
     if (sprite == 0) {
         sprite = new Sprite(0xC8, 0, 0);
-        Sprite_SetAnimParam(sprite, 0x1AD4, item);
+        sprite->SetAnimParam(0x1AD4, item);
         sprite->Preload();
     } else {
         sprite->SetupAnim(0xC8, 1, 0);
-        Sprite_SetAnimParam(sprite, 0x1AD4, item);
+        sprite->SetAnimParam(0x1AD4, item);
     }
     currentItemId = item;
     pendingItemId = -1;
-    Sprite_SetPos(sprite, (-26.0f), 45.0f);
+    Sprite_SetPos(sprite, -26.0f, 45.0f);
     sprite->layer = styleId;
 }
 
@@ -70,7 +68,7 @@ void ItemDisplay::Update() {
     case STATE_OPEN:
         if (!sprite->IsPlaying()) {
             sprite->SetupAnim(0x1DD, 1, 0);
-            Sprite_SetAnimParam(sprite, 0x1AD4, currentItemId);
+            sprite->SetAnimParam(0x1AD4, currentItemId);
             state = STATE_SHOWN;
         }
         break;
@@ -103,7 +101,7 @@ extern "C" void ItemDisplay_Destroy(void) {
         ItemDisplay *self = g_pItemDisplay;
         if (self) {
             if (self->sprite) {
-                Sprite_Destroy(self->sprite, 1);
+                delete self->sprite;
             }
             MemoryManager_TimedFree(self);
         }
@@ -114,7 +112,7 @@ extern "C" void ItemDisplay_Destroy(void) {
 extern "C" ItemDisplay *ItemDisplay_GetOrCreate(void) {
     ItemDisplay *self;
     if (g_pItemDisplay == 0) {
-        self = (ItemDisplay *)Alloc(0x14);
+        self = (ItemDisplay *)Alloc(sizeof(ItemDisplay));
         if (self != 0) {
             self->sprite = 0;
             self->state = ItemDisplay::STATE_IDLE;

@@ -14,9 +14,12 @@
 #include "game/types/operator_new.h"
 
 extern "C" {
-void ServiceButtonExtra_Set(unsigned char value);
+/* BootDispatcher.cpp's function. BootDispatcher.h does not carry it:
+ * types/nsWakeup.h declares it with int, and CardTaskManager::RenderOverlay
+ * includes both headers. */
+void ServiceMenuOpen_Set(unsigned char value);
 #include "game/clGame.h"
-#include "game/Sci2Card_PrintReceipt.h"
+#include "game/Sci2CardRW.h"
 }
 
 #define CLMENUINPUT_DTOR_DEFINED
@@ -28,17 +31,17 @@ clMenuInput::~clMenuInput() {}
 
 extern "C" void *OpenFullServiceMenu(void)
 {
-    ServiceButtonExtra_Set(1);
+    ServiceMenuOpen_Set(1);
     SetSyncTarget(SYNC_SERVICE_MENU);
     return new clTestMode(-1);
 }
 
-extern "C" void PostRace_StartScoreEntryFlow(void)
+extern "C" void Sci2Card_StartFullReceipt(void)
 {
     Sci2Card_PrintReceipt_StartFlow(3, 1, 0);
 }
 
-extern "C" void PostRace_StartScoreEntryFlow_WithCardSave(void)
+extern "C" void Sci2Card_StartTestReceipt(void)
 {
     Sci2Card_PrintReceipt_StartFlow(3, 1, 1);
 }

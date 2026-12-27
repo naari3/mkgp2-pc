@@ -1,14 +1,13 @@
 #ifndef GAME_TYPES_SHAREDREF_H
 #define GAME_TYPES_SHAREDREF_H
 
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/types/RefSub.h"
 
 /* A homing marker's reference to the shared homing effect
  * (g_homingSharedEffect, counted by g_homingSharedEffectRefs): state id,
  * timer, active flag, target position and five sub-markers. The inline
- * members are defined in the units that use them (HomingMarker.cpp,
- * HomingTarget_Update.cpp). */
+ * members are defined in the unit that uses them (HomingMarker.cpp). */
 struct SharedRef {
     /* id: the marker's phase. Update steps APPEAR to SEARCH; while active
      * (the marker reached its kart) SEARCH goes on to LOCKING and LOCKED;
@@ -24,7 +23,7 @@ struct SharedRef {
     int id; /* Phase */
     float t;
     unsigned char active;
-    Vec3f pos;
+    Vec pos;
     RefSub subs[5];
 
     inline void SetActive(unsigned char on);

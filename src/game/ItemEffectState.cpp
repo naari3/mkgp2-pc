@@ -1,4 +1,5 @@
 #include "game/ItemEffectState.h"
+#include "game/types/ItemClassRow.h"
 #include "game/KartMovement.h"
 #include "game/KartItem.h"
 #include "game/ItemEffectBusPrivate.h"
@@ -11,7 +12,7 @@
  * over the eight kart slots and the nearest hit becomes the current target.
  *
  * The three `&RearTargetPicker::FindRearTarget_vN` constants of
- * RearTargetPicker_Init are the 12-byte records at .data 0x803FE078
+ * the RearTargetPicker constructor are the 12-byte records at .data 0x803FE078
  * (the compiler writes them in the order the function names them). */
 
 extern "C" {
@@ -29,7 +30,7 @@ static inline unsigned char HasRearTargetFlag(ItemEffectBus *flags, unsigned lon
 }
 
 int RearTargetPicker::FindRearTarget_v1(KartDriver *target, RearTarget *result) {
-    Vec3 right, forward, delta;
+    Vec right, forward, delta;
     float *matrix;
     float dot;
     if (!target) return 0;
@@ -38,12 +39,12 @@ int RearTargetPicker::FindRearTarget_v1(KartDriver *target, RearTarget *result) 
     if (hidden) return 0;
     if ((target->itemBus->mask & 0x8000000000ULL) != 0) return 0;
     result->kart = target;
-    matrix = KartDriver_GetKartRootMtx(kart);
-    KartDriver_GetJointPosition(target, -1, &delta);
+    matrix = kart->GetKartRootMtx();
+    target->GetJointPosition(-1, &delta);
     delta.x -= matrix[3];
     delta.y = 0.0f;
     delta.z -= matrix[11];
-    result->distance = Vec3_Magnitude(&delta);
+    result->distance = PSVECMag(&delta);
     if (result->distance > 820.0f) return 0;
     right.x = matrix[0];
     right.y = 0.0f;
@@ -51,19 +52,19 @@ int RearTargetPicker::FindRearTarget_v1(KartDriver *target, RearTarget *result) 
     forward.x = matrix[2];
     forward.y = 0.0f;
     forward.z = matrix[10];
-    Vec3_Normalize(&delta, &delta);
-    Vec3_Normalize(&right, &right);
-    Vec3_Normalize(&forward, &forward);
-    dot = Vec3_Dot(&right, &delta);
-    if (Vec3_Dot(&forward, &delta) < 0.0f) return 0;
+    PSVECNormalize(&delta, &delta);
+    PSVECNormalize(&right, &right);
+    PSVECNormalize(&forward, &forward);
+    dot = PSVECDotProduct(&right, &delta);
+    if (PSVECDotProduct(&forward, &delta) < 0.0f) return 0;
     if ((float)__fabs(dot) < 0.6f) result->side = 0;
-    else if (dot < 0.0f) SetAnimWallHitA(target);
-    else SetAnimWallHitB(target);
+    else if (dot < 0.0f) target->SetAnimWallHitA();
+    else target->SetAnimWallHitB();
     return 1;
 }
 
 int RearTargetPicker::FindRearTarget_v2(KartDriver *target, RearTarget *result) {
-    Vec3 right, forward, delta;
+    Vec right, forward, delta;
     float *matrix;
     float dot;
     if (!target) return 0;
@@ -72,13 +73,13 @@ int RearTargetPicker::FindRearTarget_v2(KartDriver *target, RearTarget *result) 
     if (hidden) return 0;
     if ((target->itemBus->mask & 0x8000000000ULL) != 0) return 0;
     result->kart = target;
-    matrix = KartDriver_GetKartRootMtx(kart);
-    KartDriver_GetJointPosition(target, -1, &delta);
+    matrix = kart->GetKartRootMtx();
+    target->GetJointPosition(-1, &delta);
     if ((float)__fabs(delta.y - matrix[7]) > 40.0f) return 0;
     delta.x -= matrix[3];
     delta.y = 0.0f;
     delta.z -= matrix[11];
-    result->distance = Vec3_Magnitude(&delta);
+    result->distance = PSVECMag(&delta);
     if (result->distance > 80.0f) return 0;
     right.x = matrix[0];
     right.y = 0.0f;
@@ -86,11 +87,11 @@ int RearTargetPicker::FindRearTarget_v2(KartDriver *target, RearTarget *result) 
     forward.x = matrix[2];
     forward.y = 0.0f;
     forward.z = matrix[10];
-    Vec3_Normalize(&delta, &delta);
-    Vec3_Normalize(&right, &right);
-    Vec3_Normalize(&forward, &forward);
-    dot = Vec3_Dot(&right, &delta);
-    if (Vec3_Dot(&forward, &delta) < 0.0f && (float)__fabs(dot) < 0.5f) return 1;
+    PSVECNormalize(&delta, &delta);
+    PSVECNormalize(&right, &right);
+    PSVECNormalize(&forward, &forward);
+    dot = PSVECDotProduct(&right, &delta);
+    if (PSVECDotProduct(&forward, &delta) < 0.0f && (float)__fabs(dot) < 0.5f) return 1;
     if ((float)__fabs(dot) < 0.6f) result->side = 0;
     else if (dot < 0.0f) result->side = 2;
     else result->side = 1;
@@ -98,7 +99,7 @@ int RearTargetPicker::FindRearTarget_v2(KartDriver *target, RearTarget *result) 
 }
 
 int RearTargetPicker::FindRearTarget_v3(KartDriver *target, RearTarget *result) {
-    Vec3 right, forward, delta;
+    Vec right, forward, delta;
     float *matrix;
     float dot;
     if (!target) return 0;
@@ -107,13 +108,13 @@ int RearTargetPicker::FindRearTarget_v3(KartDriver *target, RearTarget *result) 
     if (hidden) return 0;
     if ((target->itemBus->mask & 0x8000000000ULL) != 0) return 0;
     result->kart = target;
-    matrix = KartDriver_GetKartRootMtx(kart);
-    KartDriver_GetJointPosition(target, -1, &delta);
+    matrix = kart->GetKartRootMtx();
+    target->GetJointPosition(-1, &delta);
     if ((float)__fabs(delta.y - matrix[7]) > 40.0f) return 0;
     delta.x -= matrix[3];
     delta.y = 0.0f;
     delta.z -= matrix[11];
-    result->distance = Vec3_Magnitude(&delta);
+    result->distance = PSVECMag(&delta);
     if (result->distance > 40.0f) return 0;
     right.x = matrix[0];
     right.y = 0.0f;
@@ -121,11 +122,11 @@ int RearTargetPicker::FindRearTarget_v3(KartDriver *target, RearTarget *result) 
     forward.x = matrix[2];
     forward.y = 0.0f;
     forward.z = matrix[10];
-    Vec3_Normalize(&delta, &delta);
-    Vec3_Normalize(&right, &right);
-    Vec3_Normalize(&forward, &forward);
-    dot = Vec3_Dot(&right, &delta);
-    if (Vec3_Dot(&forward, &delta) < 0.0f && (float)__fabs(dot) < 0.5f) return 1;
+    PSVECNormalize(&delta, &delta);
+    PSVECNormalize(&right, &right);
+    PSVECNormalize(&forward, &forward);
+    dot = PSVECDotProduct(&right, &delta);
+    if (PSVECDotProduct(&forward, &delta) < 0.0f && (float)__fabs(dot) < 0.5f) return 1;
     if ((float)__fabs(dot) < 0.5f) result->side = 0;
     else if (dot < 0.0f) result->side = 2;
     else result->side = 1;
@@ -134,7 +135,7 @@ int RearTargetPicker::FindRearTarget_v3(KartDriver *target, RearTarget *result) 
 
 
 /* 0x8007B44C */
-extern "C" RearTarget *ItemEffectMgr_GetPickedSlot(RearTargetPicker *self)
+extern "C" RearTarget *RearTargetPicker_GetTarget(RearTargetPicker *self)
 {
     if (self->cur.kart == 0) {
         return 0;
@@ -143,19 +144,19 @@ extern "C" RearTarget *ItemEffectMgr_GetPickedSlot(RearTargetPicker *self)
 }
 
 /* 0x8007B468: start over for an item type and choose its range test. */
-extern "C" void ItemEffectState_Init(RearTargetPicker *self, int type)
+extern "C" void RearTargetPicker_Init(RearTargetPicker *self, int type)
 {
     self->cur.Reset();
     self->type = type;
     self->picked = -1;
     switch (self->type) {
-    case 1:
+    case ITEMTARGET_MELEE:
         self->find = PMF_OF(&RearTargetPicker::FindRearTarget_v3);
         break;
-    case 9:
+    case ITEMTARGET_TONGUE:
         self->find = PMF_OF(&RearTargetPicker::FindRearTarget_v2);
         break;
-    case 6:
+    case ITEMTARGET_RANGED:
         self->find = PMF_OF(&RearTargetPicker::FindRearTarget_v1);
         break;
     default:
@@ -164,10 +165,10 @@ extern "C" void ItemEffectState_Init(RearTargetPicker *self, int type)
     }
 }
 
-/* ItemEffectMgr_TickPickLowestTimer @ 0x8007B534: runs the test over every
+/* RearTargetPicker_PickNearest @ 0x8007B534: runs the test over every
  * kart slot and picks the nearest hit, keeping the previous pick when it
  * still passes. */
-extern "C" int ItemEffectMgr_TickPickLowestTimer(RearTargetPicker *self)
+extern "C" int RearTargetPicker_PickNearest(RearTargetPicker *self)
 {
     RearTarget entries[8];
     int i;

@@ -4,7 +4,7 @@
 /*
  * The pedal and steering-wheel prompts of a yes/no or message window, as
  * one 0xC-byte object (game/MnPromptPair.cpp). Users: clCSPartsYNWindow.cpp,
- * PushPrompt.cpp.
+ * clCSPartsMsgWindow.cpp.
  */
 struct clMnPedalSprTask;
 struct clMnHandleTask;
@@ -18,6 +18,9 @@ struct MnPromptPair {
     void CloseHandle();
     void ShowHandle();
     void ClosePedal();
+    /* Both restart the pedal prompt; they differ only in its label sprite:
+     * type 0 (resource 0x88D, the yes/no window) or type 1 (0x88E, the
+     * message window). */
     void ShowPedal();
     void ShowPedalAlt();
     void Draw();

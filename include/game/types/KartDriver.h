@@ -103,9 +103,9 @@ struct KartDriver {
     /* 0x238 */ int effectsEnabled;  /* kart effects (sparks, dust, horn) are drawn while set; the challenge modes set it after creating the kart */
     /* 0x23C */ int rank;  /* race position, 0 = first (was airState; also: slot) */
     /* 0x240 */ int lap;
-    /* 0x244 */ unsigned char rankFixed;  /* 1 once the finish rank is recorded (KartItem_GetOrAssignId) */
+    /* 0x244 */ unsigned char rankFixed;  /* 1 once the finish rank is recorded (KartDriver_RecordRank) */
     /* 0x248 */ int raceSlot;  /* index into the race entry / AI item slot tables */
-    /* 0x24C */ int lapSegment;  /* which of the two alternating paths (cup 7) the kart is on; RenderObj_ToggleLapSegment flips it, PathManager, RivalRun and clCrsDisp read it */
+    /* 0x24C */ int lapSegment;  /* which of the two alternating paths (cup 7) the kart is on; RenderObj_ToggleLapSegment flips it, PathManager, clCGameRB and clCrsDisp read it */
     /* 0x250 */ unsigned char pad_250[0x40];
     /* 0x290 */ int itemResult;  /* 1 = an item it fired hit a kart; the demo resets it to -1; the item effect stages and ItemHandler_Star also count it down */
     /* 0x294 */ float stageLength;  /* item effect stage length (KartItem_TickEffectStage_b) */
@@ -124,11 +124,11 @@ struct KartDriver {
     /* 0x2B8 */ unsigned char goalReached;  /* clCrsDisp hides the marker of kart slot 4 while it is set */
     /* 0x2BC */ float a2BC;  /* set when an item is equipped (KartMovement_EquipItem) */
     /* 0x2C0 */ long currentItemId;
-    /* 0x2C4 */ signed char itemKind;
+    /* 0x2C4 */ signed char itemKind;  /* enum ItemTargetPick of the held item (game/types/ItemClassRow.h) */
     /* 0x2C5 */ unsigned char finished;
     /* 0x2C8 */ int currentISESlot;  /* index into seSlots, -1 when none */
     /* 0x2CC */ int coins;  /* also: section */
-    /* 0x2D0 */ unsigned char localPlayer;  /* 1: the kart this cabinet drives (raceSlot == g_kartStartSlot); was forceDraw. Coin.h: human, WeatherSystem: player */
+    /* 0x2D0 */ unsigned char localPlayer;  /* 1: the kart this cabinet drives (raceSlot == g_kartStartSlot); was forceDraw. Coin.h: human, RaceSound: player */
     /* 0x2D4 */ float turnTransition;  /* 1 at Init; turnTransition/turnBank: RenderObj_ItemStateMachine */
     /* 0x2D8 */ int turnBank;    /* 5 at Init */
     /* 0x2DC */ struct ISESlot *seSlots[10];  /* item effect (ISE) slots */
@@ -183,6 +183,59 @@ struct KartDriver {
     int SetTireYaw(float value);
     int SetTirePitchAndPropeller(float pitch);
     int InitFull(int id,int characterId,float (*matrix)[4],int slot,int a22C,int mode);
+    unsigned char IsForwardDotBelowThreshold(struct Vec *from, struct Vec *to);
+    int SetExpressionByIndex(int index);
+    int UpdateEquipped();
+    int HandleStar(int buttons);
+    int TickEffectStage_a();
+    int HandleShell();
+    int TickEffectStage_b();
+    int TickStunStateMachine();
+    int TickTrailingFx();
+    int CleanupItem(int cleanupMode);
+    void BroadcastParamToCarAndISE(int itemId);
+    void ToggleLapSegment(int segment);
+    void SetRankIcon(int value);
+    void SetPlayerName(unsigned short *src);
+    void SetGoalReached(unsigned char value);
+    struct ISESlot *GetCurrentISESlot();
+    void SetParticipantIndex(int value);
+    int RecordRank();
+    int RecordFinishRank(unsigned char finished);
+    void SetRemainingLaps(int laps);
+    float GetVelocityMagnitude();
+    struct Vec *GetVelocityPtr();
+    int SetVelocity(struct Vec *vec);
+    int DrawHomingMarker();
+    void UpdateHomingMarker();
+    unsigned char CanReceiveItem(unsigned char checkNoItems);
+    int GetAnimState();
+    int CancelAndQueueDefault();
+    unsigned char UseItem(unsigned char force, unsigned char throwBack);
+    unsigned char EquipItem(int item);
+    int CancelIfNotForced();
+    int GetCurrentItemId();
+    void ResetOnTimeout();
+    void ResetOnGoal();
+    int KnockDown();
+    int SetAnimWallHitA();
+    int SetAnimWallHitB();
+    int SetAnimSpin();
+    int ReactFront();
+    int ReactSide();
+    int ReactRear();
+    void GetJointPosition(int idx, struct Vec *out);
+    void GetJointMatrixTransposed(int idx, float out[4][4]);
+    float *GetKartRootMtx();
+    int SetUniformScale_4Wheels(float s);
+    int SetRightTireStage(int value);
+    int SetLeftTireStage(int value);
+    int SetTiresVisible(int value);
+    struct clNormal3D *GetJObjRootIfReady();
+    void RenderTimed(int mode, int context);
+    int ItemStateMachine(int input, float steering, float spin);
+    int ItemStateMachine_Timed(int input, float steering, float spin);
+    int InitModels(int id, int characterId, float (*matrix)[4], int slot, int unused, int mode);
 #endif
 };
 

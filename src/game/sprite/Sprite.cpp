@@ -1,4 +1,6 @@
-/* ---- Sprite.cpp ---- */
+/* Sprite (0x8019F5BC..0x801A1798): the 2D animated sprite played from the
+ * sprite animation files, and the SprSlot_ calls that build one
+ * (g_sprSlotState, defined at the end). */
 extern "C" {
 #include "game/sprite/Sprite.h"
 #include "game/types/SpriteAnimData.h"
@@ -11,7 +13,6 @@ extern "C" {
 #define SPRITEHANDLE_RGB_INT
 #include "game/SpriteHandle.h"
 #include "game/types/BackupData.h"
-
 
 #include "game/types/ResCtrl.h"
 
@@ -757,6 +758,11 @@ void SprSlot_Commit(void) {
     }
 }
 
+static inline void OffsetChannel(short &value, float base, short offset) {
+    value = (int)(255.0f * base) + offset;
+    if (value > 255) value -= 255;
+    if (value < 0) value = 0;
+}
 
 void SprSlot_SetColorOffset(short r, short g, short b, short a) {
     short red, green, blue, alpha;
@@ -765,18 +771,10 @@ void SprSlot_SetColorOffset(short r, short g, short b, short a) {
         g_sprSlotState.greenOffset = g;
         g_sprSlotState.blueOffset = b;
         g_sprSlotState.alphaOffset = a;
-        red = (int)(255.0f * g_sprSlotState.red) + r;
-        if (red > 255) red -= 255;
-        if (red < 0) red = 0;
-        green = (int)(255.0f * g_sprSlotState.green) + g;
-        if (green > 255) green -= 255;
-        if (green < 0) green = 0;
-        blue = (int)(255.0f * g_sprSlotState.blue) + b;
-        if (blue > 255) blue -= 255;
-        if (blue < 0) blue = 0;
-        alpha = (int)(255.0f * g_sprSlotState.alpha) + a;
-        if (alpha > 255) alpha -= 255;
-        if (alpha < 0) alpha = 0;
+        OffsetChannel(red, g_sprSlotState.red, r);
+        OffsetChannel(green, g_sprSlotState.green, g);
+        OffsetChannel(blue, g_sprSlotState.blue, b);
+        OffsetChannel(alpha, g_sprSlotState.alpha, a);
         SpriteHandle_SetRGB(g_sprSlotHandles[g_sprSlotCount], red & 0xFF, green & 0xFF, blue & 0xFF);
         SpriteHandle_SetCornerAlpha(g_sprSlotHandles[g_sprSlotCount], (unsigned char)alpha);
     }
@@ -793,13 +791,11 @@ void SprSlot_SetColor(float r, float g, float b, float a) {
     }
 }
 
-
 void SprSlot_SetUV(void *uv) {
     if (g_sprSlotHandles[g_sprSlotCount] != -1) {
         SpriteHandle_SetUV(g_sprSlotHandles[g_sprSlotCount], (float *)uv);
     }
 }
-
 
 void SprSlot_SetScale(float x, float y) {
     if (g_sprSlotHandles[g_sprSlotCount] != -1) {
@@ -809,7 +805,6 @@ void SprSlot_SetScale(float x, float y) {
     }
 }
 
-
 void SprSlot_SetPos(float x, float y) {
     if (g_sprSlotHandles[g_sprSlotCount] != -1) {
         g_sprSlotState.x = x;
@@ -818,45 +813,36 @@ void SprSlot_SetPos(float x, float y) {
     }
 }
 
-
-
-static inline int IsSpecial(int id) {
+/* Listed sprites are drawn additively, the others with a plain blend. */
+static inline void SetSlotBlend(int id) {
     int i;
     for (i = 0; i < 24; i++) {
         if (id == g_sprSlotSpecialIds[i]) {
-            return 1;
+            g_sprSlotState.rc.blendMode = 1;
+            g_sprSlotState.rc.blendSrc = 4;
+            g_sprSlotState.rc.blendDst = 1;
+            return;
         }
     }
-    return 0;
+    g_sprSlotState.rc.blendMode = 1;
+    g_sprSlotState.rc.blendSrc = 4;
+    g_sprSlotState.rc.blendDst = 5;
 }
 
 void SprSlot_Create(int id, int layer, short a, short b, short c) {
     ResCtrl *rc;
-    int i;
     if (g_sprSlotCount < 199) {
         g_sprSlotState.id = id;
         rc = &g_sprSlotState.rc;
-        ResCtrl_Clear(rc);
+        rc->Clear();
         rc->resId = id;
         if (a > 0 || b > 0 || c > 0) {
             g_sprSlotState.rc.mode = RESCTRL_TEV_ADD;
         }
-        for (i = 0; i < 24; i++) {
-            if (id == g_sprSlotSpecialIds[i]) {
-                g_sprSlotState.rc.blendMode = 1;
-                g_sprSlotState.rc.blendSrc = 4;
-                g_sprSlotState.rc.blendDst = 1;
-                goto done;
-            }
-        }
-        g_sprSlotState.rc.blendMode = 1;
-        g_sprSlotState.rc.blendSrc = 4;
-        g_sprSlotState.rc.blendDst = 5;
-    done:
-        g_sprSlotHandles[g_sprSlotCount] = SpriteHandle_CreateDefault(rc, layer);
+        SetSlotBlend(id);
+        g_sprSlotHandles[g_sprSlotCount] = rc->CreateHandle(layer);
     }
 }
-
 
 void SprSlot_ClearAll(void) {
     int i;
@@ -969,11 +955,9 @@ int SpriteSystem_EnsureInit(void) {
 }
 }
 
-/* ---- SprMgr_global.cpp ---- */
 /* The sprite slot manager's global object, 0x801A1714..0x801A1798: a static
  * initializer that constructs its ResCtrl member and registers the object
  * for destruction at exit, and the implicit destructor after it. */
-#include "game/types/SprMgr.h"
 
 extern "C" {
 SprMgr g_sprSlotState;

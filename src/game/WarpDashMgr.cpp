@@ -20,14 +20,14 @@ extern "C" {
 #include "game/types/math_fns.h"
 
 
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/MathInline.h"
 
 /* Course-side warp node: four ground corners plus entry/exit points. */
 typedef struct WarpNode {
-    Vec3f corner[4]; /* 0x00 */
-    Vec3f exitPos;   /* 0x30 */
-    Vec3f exitAim;   /* 0x3C */
+    Vec corner[4]; /* 0x00 */
+    Vec exitPos;   /* 0x30 */
+    Vec exitAim;   /* 0x3C */
     float speed;     /* 0x48 */
 } WarpNode;
 
@@ -243,7 +243,7 @@ struct WarpVec {
     ~WarpVec() {}
 };
 
-static inline float WarpVec_Dot(const WarpVec &a, const Vec3 &b) {
+static inline float WarpVec_Dot(const WarpVec &a, const Vec &b) {
     float x = a.x * b.x;
     float y = a.y * b.y;
     float z = a.z * b.z;
@@ -364,21 +364,11 @@ extern "C" WarpDashMgr *WarpDashMgr_GetOrCreate(int cup, unsigned char course, u
 
 clWarpAutoRun::~clWarpAutoRun() {}
 
-/* fakematch (scheduling): the index is added to a zero, a local assigned
- * twice. The zero is dead once the addition is folded, and removing it makes
- * the compiler schedule the function a second time; the target needs that
- * (`li r0,0; lfs; stw; li r0,-1`, where one pass loads both integers first).
- * natural: `mgrId = id;`, 6 lines off under GC/2.6, 1.3.2, 2.0, 2.5 and 2.7
- * alike. `|=` for `+=` matches too, so does an inline that counts this way;
- * a bool or unsigned char local does not (6 lines), nor does `id != 0` (16)
- * or `if (id) index++` (18). Any unused intrinsic result
- * (`float d = __fabs(0.0f);`) also matches, and so does `#pragma scheduling
- * 603` on this function alone (on the whole file it breaks six others).
- * No match in 300000 forms without a value of this kind (2026-12-25: member
- * constructors, base classes, helpers, loops over `vel`, unused locals). */
+/* `index` is a char: the constructor is scheduled as if the bool went through
+ * one (assigned directly, or through an int or unsigned char, the first
+ * stores come in another order). */
 clWarpAutoRun::clWarpAutoRun(bool id) {
-    int index = 0;
-    index += id;
+    char index = id;
     state = WARPRUN_IDLE;
     zone = -1;
     timer = 0.0f;
@@ -521,13 +511,13 @@ unsigned char clWarpAutoRun::HasZone() {
     return zone != -1;
 }
 
-static inline void WarpZone_SetVec(Vec3 *v, float x, float y, float z) {
+static inline void WarpZone_SetVec(Vec *v, float x, float y, float z) {
     v->x = x;
     v->y = y;
     v->z = z;
 }
 
-static inline void WarpZone_Normalize(Vec3 *v) {
+static inline void WarpZone_Normalize(Vec *v) {
     float len = MathInline_sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
     if (len <= 0.0f) {
         v->z = 0.0f;

@@ -5,7 +5,7 @@
  * (unused) and a display slot that must be the local player's.
  *
  * -inline deferred: the functions are defined in reverse address order. */
-#define RANKLOG_OWNER
+#define TESINGLETON_OWN
 #include "game/RankLog.h"
 #include "game/mapeffect/clItemboxCheck.h"
 #include "game/GameIds.h"
@@ -106,8 +106,8 @@ char g_titleTextBuf[0x200];
 
 typedef struct TitleEntry {
     int type;
-    char *en;
-    char *jp;
+    const char *jp;
+    const char *en;
 } TitleEntry;
 
 #include "src/game/RankLog_rodata.inc"
@@ -339,7 +339,7 @@ extern void OSTicksToCalendarTime(long long t, OSCalendarTime *td); /* dolphin/o
 #include "game/Backup.h"
 extern int wcscmp(const void *a, const void *b); /* MSL_C/wstring.h needs MSL's cstddef, not on the game units' include path */
 
-int DateTitle_GetMonthSeasonIndex(void);
+int DateTitle_GetHourSlot(void);
 
 static inline void SetTitle(int id, int param)
 {
@@ -393,22 +393,22 @@ static inline char *NameStr(int name)
     if (name < 0 || name >= 0x26) {
         return g_rankLogEmptyText;
     }
-    if (isJapanese() == 0) {
-        return g_titleNames[name].en;
+    if (isEnglishVersion() == 0) {
+        return g_titleNames[name].jp;
     }
-    return g_titleNames[name].jp;
+    return g_titleNames[name].en;
 }
 
 
-static inline char *TitleStr(int title)
+static inline const char *TitleStr(int title)
 {
     if (title < 0 || title >= 0xBB) {
         return g_rankLogEmptyText;
     }
-    if (isJapanese() == 0) {
-        return RankLog_titleEntries[title].en;
+    if (isEnglishVersion() == 0) {
+        return RankLog_titleEntries[title].jp;
     }
-    return RankLog_titleEntries[title].jp;
+    return RankLog_titleEntries[title].en;
 }
 
 
@@ -574,7 +574,7 @@ static inline clRankLog *tracker(void)
 }
 
 extern "C" {
-int DateTitle_GetMonthSeasonIndex(void)
+int DateTitle_GetHourSlot(void)
 {
     OSCalendarTime td;
     long long now;
@@ -705,8 +705,7 @@ clRankLog *TitleTracker_GetOrCreateSingleton(void)
     return tracker();
 }
 
-int get_title_result(clRankLog *self, int *title, int *param, int *name)
-{
+bool clRankLog::GetTitleResult(int *title, int *param, int *name) {
     if (g_titleResultDetermined == 0) {
         DetermineTitle(1);
         g_titleResultDetermined = 1;
@@ -724,18 +723,14 @@ int get_title_result(clRankLog *self, int *title, int *param, int *name)
 
 /* get_title_name_global is the five-argument variant expanded in place (both
  * carry the same "Line.719" / "Line.723" messages). */
-char *get_title_name(clRankLog *self, int title, unsigned char count, int unused, int name);
 
-char *get_title_name_global(clRankLog *self)
-{
-    return get_title_name(self, g_playerData.title, g_playerData.titleParam, 0, g_playerData.titleName);
+char *clRankLog::GetTitleNameGlobal() {
+    return GetTitleName(g_playerData.title, g_playerData.titleParam, 0, g_playerData.titleName);
 }
 
-char *get_title_name(clRankLog *self, int title, unsigned char count, int unused, int name)
-{
-    int off;
-    const TitleEntry *tbl;
-    char *tstr;
+char *clRankLog::GetTitleName(int title, unsigned char count, int unused, int name) {
+    const TitleEntry *entry;
+    const char *tstr;
 
     if (title < 0 || title >= 0xBB) {
         DebugPrintf("TitleID error %d - game/ranklog.cpp Line.719\n", title);
@@ -745,10 +740,9 @@ char *get_title_name(clRankLog *self, int title, unsigned char count, int unused
         DebugPrintf("NameID error %d - game/ranklog.cpp Line.723\n", name);
         return "";
     }
-    tbl = RankLog_titleEntries;
-    off = title * (int)sizeof(TitleEntry);
+    entry = &RankLog_titleEntries[title];
     tstr = TitleStr(title);
-    switch (((const TitleEntry *)((const char *)tbl + off))->type) {
+    switch (entry->type) {
     case 0:
         sprintf(g_titleTextBuf, "%s%s", tstr, NameStr(name));
         break;
@@ -844,8 +838,7 @@ void TitleTracker_Empty_PreFinalizeHook(unsigned int tracker, int kartSlot)
 {
 }
 
-void TitleStats_FinalizeRace_WithRankSnapshot(clRankLog *self)
-{
+void clRankLog::FinalizeRaceWithRankSnapshot() {
     if (g_totalScore <= 0) {
         g_playCount = 0;
     } else if (g_totalScore <= 3) {
@@ -858,8 +851,7 @@ void TitleStats_FinalizeRace_WithRankSnapshot(clRankLog *self)
     DetermineTitle(0);
 }
 
-void TitleStats_FinalizeRace_PlayCountThenTitle(void)
-{
+void clRankLog::FinalizeRacePlayCountThenTitle() {
     if (g_totalScore <= 0) {
         g_playCount = 0;
     } else if (g_totalScore <= 3) {
@@ -868,8 +860,7 @@ void TitleStats_FinalizeRace_PlayCountThenTitle(void)
     DetermineTitle(0);
 }
 
-void race_result_handler(clRankLog *self, int result, int running)
-{
+void clRankLog::HandleRaceResult(int result, int running) {
     PlayerData *pd = &g_playerData;
 
     g_raceResult = result;
@@ -901,13 +892,11 @@ extern "C++" void clRankLog::CaptureRoundContext(int v, float f)
     g_titleRoundReverse = g_reverseRoundFlag;
 }
 
-void PlayerData_RefreshDerivedStats(clRankLog *self)
-{
+void clRankLog::RefreshDerivedStats() {
     g_playerData.IncPlayCount();
 }
 
-void RankLog_OnRoundComplete(void)
-{
+void clRankLog::OnRoundComplete() {
     g_prevPrevRaceResult = g_prevRaceResult;
     g_prevRaceResult = g_raceResult;
     g_roundCount++;
@@ -1002,8 +991,7 @@ extern "C++" void clRankLog::OnPlayerDefeated(int slot)
     }
 }
 
-void TitleStats_AccumDistanceCounter(clRankLog *self, int slot, unsigned char moving)
-{
+void clRankLog::AccumDistanceCounter(int slot, unsigned char moving) {
     if (IsLocalSlot(slot) == 1) {
         if (moving) {
             if (g_totalDistance < 900) {
@@ -1047,9 +1035,9 @@ extern "C++" void clRankLog::SetRaceResult(int slot, int result, int score)
     }
 }
 
-void TitleTracker_OnAttract_Stub(clRankLog *self) {}
+void clRankLog::OnAttract() {}
 
-void TitleTracker_OnRaceStart_Stub(clRankLog *self) {}
+void clRankLog::OnRaceStart() {}
 }
 
 /* Title-check tables; defined last so that they follow the
@@ -1057,31 +1045,31 @@ void TitleTracker_OnRaceStart_Stub(clRankLog *self) {}
 extern "C" {
 /* The title checks DetermineTitle runs, per game mode. */
 TitleCheckFn RankLog_GpTitleChecks[32] = {
-    TitleCheck_FirstPlayEver, CheckTitle_OriginalKartCoinMilage, TitleCheck_BattleWinsMilestone, TitleCheck_UndefeatedStreak15,
+    TitleCheck_FirstPlayEver, TitleCheck_CoinMilage, TitleCheck_RoundCountMilestone, TitleCheck_UndefeatedStreak15,
     TitleCheck_ResultRightAfterJump, TitleCheck_ThreePerfects, TitleCheck_HazardPasses, TitleCheck_AllCoursesCleared,
     TitleCheck_SecondPlay, TitleCheck_FiftyRaces, TitleCheck_PrevScoreZero, TitleCheck_SixSpecificDefeats,
     TitleCheck_NoMatchesNoDefeats, TitleCheck_Distance900, TitleCheck_TenGpWinsNoLoss, TitleCheck_SixGhostDefeats,
     TitleCheck_HeavyLossWithWin, TitleCheck_Coins180, TitleCheck_WinAfterNonWin, TitleCheck_ScoreUpLowRank,
     TitleCheck_SevenHits, TitleCheck_ScoreOverQuarterTarget, TitleCheck_TechGrade0, TitleCheck_TechGrade1,
-    TitleCheck_TechGradeMax_NoLoss, TitleCheck_AllRecordsCleared, TitleCheck_ConsecutiveWinsTier, TitleCheck_RankingPosition,
-    TitleCheck_FirstPlayToday_TA, TitleCheck_MidpointMilestone, TitleCheck_CupCleared, TitleCheck_AlwaysFalse
+    TitleCheck_TechGradeMax_NoLoss, TitleCheck_CoinsOneShort, TitleCheck_ConsecutiveWinsTier, TitleCheck_RankingPosition,
+    TitleCheck_SundayThirdRound, TitleCheck_MidpointMilestone, TitleCheck_CupCleared, TitleCheck_AlwaysFalse
 };
 TitleCheckFn RankLog_TaTitleChecks[16] = {
-    TitleCheck_FirstPlayEver, TitleCheck_NewClearedCountStep, CheckTitle_OriginalKartCoinMilage, TitleCheck_BattleWinsMilestone,
+    TitleCheck_FirstPlayEver, TitleCheck_NewClearedCountStep, TitleCheck_CoinMilage, TitleCheck_RoundCountMilestone,
     TitleCheck_HazardPasses, TitleCheck_AllCoursesCleared, TitleCheck_SecondPlay, TitleCheck_FiftyRaces,
     TitleCheck_Distance900, TitleCheck_TechGrade0, TitleCheck_TechGrade1, TitleCheck_TechGradeMax_NoLoss,
-    TitleCheck_AllRecordsCleared, TitleCheck_ConsecutiveWinsTier, TitleCheck_FirstPlayToday_TA, TitleCheck_AlwaysFalse
+    TitleCheck_CoinsOneShort, TitleCheck_ConsecutiveWinsTier, TitleCheck_SundayThirdRound, TitleCheck_AlwaysFalse
 };
 TitleCheckFn RankLog_BtTitleChecks[40] = {
     TitleCheck_FirstPlayEver, TitleCheck_ThreeWinsNoLoss, TitleCheck_NewLossWithTitle2E, TitleCheck_WinsMilestone,
-    TitleCheck_ConsecutiveWins, TitleCheck_WinAfterTwoNonWins, TitleCheck_TotalPlaysMilestone, CheckTitle_OriginalKartCoinMilage,
-    TitleCheck_BattleWinsMilestone, TitleCheck_UndefeatedStreak15, TitleCheck_ResultRightAfterJump, TitleCheck_ThreePerfects,
+    TitleCheck_ConsecutiveWins, TitleCheck_WinAfterTwoNonWins, TitleCheck_TotalPlaysMilestone, TitleCheck_CoinMilage,
+    TitleCheck_RoundCountMilestone, TitleCheck_UndefeatedStreak15, TitleCheck_ResultRightAfterJump, TitleCheck_ThreePerfects,
     TitleCheck_HazardPasses, TitleCheck_AllCoursesCleared, TitleCheck_SecondPlay, TitleCheck_FiftyRaces,
     TitleCheck_PrevScoreZero, TitleCheck_SixSpecificDefeats, TitleCheck_NoMatchesNoDefeats, TitleCheck_Distance900,
     TitleCheck_TenGpWinsNoLoss, TitleCheck_SixGhostDefeats, TitleCheck_HeavyLossWithWin, TitleCheck_Coins180,
-    TitleCheck_WinAfterNonWin, CheckTitle_EnhancedKartTA, TitleCheck_ScoreUpLowRank, TitleCheck_SevenHits,
+    TitleCheck_WinAfterNonWin, TitleCheck_UpgradedKartVsWin, TitleCheck_ScoreUpLowRank, TitleCheck_SevenHits,
     TitleCheck_ScoreOverQuarterTarget, TitleCheck_TechGrade0, TitleCheck_TechGrade1, TitleCheck_TechGradeMax_NoLoss,
-    TitleCheck_AllRecordsCleared, TitleCheck_ConsecutiveWinsTier, TitleCheck_RankingPosition, TitleCheck_FirstPlayToday_TA,
+    TitleCheck_CoinsOneShort, TitleCheck_ConsecutiveWinsTier, TitleCheck_RankingPosition, TitleCheck_SundayThirdRound,
     TitleCheck_FirstResult, TitleCheck_MidpointMilestone, TitleCheck_CupCleared, TitleCheck_AlwaysFalse
 };
 }
@@ -1095,8 +1083,7 @@ TitleCheckFn RankLog_BtTitleChecks[40] = {
 clRankLog::~clRankLog() {}
 
 extern "C" {
-void RankLog_UpdatePerFrame(clRankLog *self)
-{
+void clRankLog::UpdatePerFrame() {
     int section;
     int air;
     clCarObject *car;
@@ -1117,7 +1104,7 @@ void RankLog_UpdatePerFrame(clRankLog *self)
     }
     air = car->GetDriver()->rank;
     section = car->GetDriver()->coins;
-    float *m = KartDriver_GetKartRootMtx(car->GetDriver());
+    float *m = car->GetDriver()->GetKartRootMtx();
     Vec pos = {0.0f, 0.0f, 0.0f};
     pos.x = m[3];
     pos.y = m[7];
@@ -1134,7 +1121,7 @@ void RankLog_UpdatePerFrame(clRankLog *self)
             g_airStateFrames = 0;
         }
     }
-    if (0.0f == KartMovement_GetVelocityMagnitude(car->GetDriver()) && air == 0) {
+    if (0.0f == car->GetDriver()->GetVelocityMagnitude() && air == 0) {
         g_rankLogStandstillFrames++;
         if (g_rankLogStandstillFrames > g_maxCoins) {
             g_maxCoins = g_rankLogStandstillFrames;

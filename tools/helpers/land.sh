@@ -9,7 +9,7 @@
 #   2. builds (incremental when tools/extab_slices.py exists, i.e. ninja
 #      tracks the extab jsons; otherwise or with --clean: rm -rf build/GNLJ82/src);
 #   3. checks ninja's exit code AND "main.dol: OK";
-#      on failure runs tools/extab_renumber.py on the changed TUs + doldiff;
+#      on failure prints the first differing DOL bytes;
 #   4. prints matched-function / complete-unit totals and every changed TU's
 #      functions with their %, ready to paste into the report;
 #   5. pushes HEAD to origin main (retry 2/4/8/16 s; on a race it re-fetches,
@@ -61,12 +61,6 @@ build() {
   if [ $rc -ne 0 ] || ! grep -q 'main.dol: OK' build/land.log; then
     echo "land: BUILD/SHA FAILED (ninja rc=$rc). Tail of build/land.log:"
     tail -15 build/land.log
-    local changed
-    changed=$(git diff --name-only origin/main -- src | grep -E '\.(c|cpp)$')
-    if [ -n "$changed" ] && [ -f tools/extab_renumber.py ]; then
-      echo "--- extab @N renames of changed TUs (fix: tools/extab_renumber.py <src> --write) ---"
-      python3 tools/extab_renumber.py $changed
-    fi
     if [ -f build/GNLJ82/main.dol ]; then
       echo "--- first differing DOL bytes (file off, vaddr, orig, built) ---"
       python3 - <<'PY'
@@ -81,7 +75,7 @@ for i in range(min(len(a),len(b))):
         print(hex(i),hex(va),a[i],b[i]); n+=1
         if n>8: break
 PY
-      echo "(hint: DOL larger by a weak fn's size = unrenamed weak copy; off by 4/0x20 = DATA_ALIGN4_TUS; see TIPS.md)"
+      echo "(hint: DOL larger by a weak fn's size = unrenamed weak copy; off by 4/0x20 = a section that starts at 4 mod 8, so the unit is not whole; see TIPS.md)"
     fi
     return 1
   fi

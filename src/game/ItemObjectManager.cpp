@@ -70,12 +70,12 @@ void ItemObject::CheckKartCollision(ItemObject *item) {
     if (item->hitPriority == 1 || item->hitPriority == 2 || item->hitPriority == 3) {
         item->hitState = ITEMHIT_HIT;
         item->hitSource = ITEMHIT_SRC_KART;
-        GetSpawnPosition(&item->hitImpulse, 0.0f, 1.0f, 0.0f);
+        Vec3_Set(&item->hitImpulse, 0.0f, 1.0f, 0.0f);
         item->hitBy = this;
     } else if (item->hitPriority == 4) {
         this->hitState = ITEMHIT_HIT;
         this->hitSource = ITEMHIT_SRC_ITEM;
-        GetSpawnPosition(&this->hitImpulse, 0.0f, 0.0f, 0.0f);
+        Vec3_Set(&this->hitImpulse, 0.0f, 0.0f, 0.0f);
     }
 }
 
@@ -211,7 +211,7 @@ ItemObject *ItemObject_SpawnWithAlias(int id, int aliasKind)
 /* ---- SpriteSlot_Container_Free.c ---- */
 #include "game/ItemObjectPool.h"
 
-void SpriteSlot_Container_Free(ItemObject *item)
+void ItemObject_FreeToPool(ItemObject *item)
 {
     if (item != 0) {
         ItemPool_Release(item);
@@ -233,8 +233,6 @@ ItemObject *ItemObject_AllocFromPool(void (*tick)(ItemObject *))
 #include "game/os_time.h"
 #include "game/types/clNormal3D.h"
 
-extern "C" {
-}
 #define SCOPEDTIMER_DIVISOR 1000000.0f
 #include "game/types/ScopedTimer.h"
 static inline void DestroySlots(ItemObject *first)
@@ -309,13 +307,10 @@ extern "C" {
 #include "game/types/ItemObjectManager.h"
 #include "game/ItemGroundProbe.h"
 
-#include "game/DbgScene_CopyMatrix3x4Transpose.h"
-static inline float Item_ProbeForwardGroundPitch_ByValue(Vec pos, float yaw, float distance, float heightAdjustment) { return Item_ProbeForwardGroundPitch(&pos, yaw, distance, heightAdjustment); }
-#define Item_ProbeForwardGroundPitch Item_ProbeForwardGroundPitch_ByValue
-static inline float Item_ProbeLateralGroundPitch_ByValue(Vec pos, float yaw, float distance, float heightAdjustment) { return Item_ProbeLateralGroundPitch(&pos, yaw, distance, heightAdjustment); }
-#define Item_ProbeLateralGroundPitch Item_ProbeLateralGroundPitch_ByValue
-static inline void Mtx44_Translate_ByValue(float (*dst)[4], float (*src)[4], Vec v) { Mtx44_Translate(dst, src, &v); }
-#define Mtx44_Translate Mtx44_Translate_ByValue
+#include "game/Mtx_TransposeFromMtx44.h"
+#include "game/byvalue/Item_ProbeForwardGroundPitch.h"
+#include "game/byvalue/Item_ProbeLateralGroundPitch.h"
+#include "game/byvalue/Mtx44_Translate.h"
 #include "game/SpriteSlot.h"
 #include "game/Cull_SphereInFrustum.h"
 
@@ -342,17 +337,17 @@ static inline void DrawShadow(ItemObjectManager *mgr, ItemObject *slot, float sc
     float mtx[3][4];
 
     slot->center.y += 1.0f;
-    Object_BindMatrixSource(mgr->shadowObj, mtx, 0);
+    mgr->shadowObj->BindMatrixSource(mtx, 0);
     Matrix4_Identity(m);
-    Matrix4_PreMultiplyRotX((-1.570796f), m, m);
+    Matrix4_PreMultiplyRotX(-1.570796f, m, m);
     Mtx44_Scale_Uniform(scale, m, m);
     Matrix4_PreMultiplyRotZ(lat, m, m);
     Matrix4_PreMultiplyRotX(fwd, m, m);
     Mtx44_Translate(m, m, slot->center);
-    DbgScene_CopyMatrix3x4Transpose(mtx, m);
-    Object_DriveAnimMatrix(mgr->shadowObj);
-    Object_SetColorRGBA(mgr->shadowObj, 0, 0.0f, 0.0f, 0.0f, alpha * (0.5f * slot->sprite.alpha));
-    Object_RenderJObjTree(mgr->shadowObj, 7);
+    Mtx_TransposeFromMtx44(mtx, m);
+    mgr->shadowObj->DriveAnimMatrix();
+    mgr->shadowObj->SetColorRGBA(0, 0.0f, 0.0f, 0.0f, alpha * (0.5f * slot->sprite.alpha));
+    mgr->shadowObj->RenderJObjTree(7);
 }
 
 void ItemObjectManager::RenderImpl()
@@ -403,7 +398,7 @@ void ItemObjectManager::RenderImpl()
 }
 
 /* ---- ItemObjectManager_TickActiveItems.c ---- */
-/* ItemObjectManager_TickActiveItems (0x800D85B8): per-frame update of the
+/* ItemObjectManager::TickActiveItems (0x800D85B8): per-frame update of the
  * 256 item objects: run each live item's tick callbacks and sprite anim,
  * refresh its world position (optionally from a named joint) and collision
  * radius, then test every live pair once for item/item or item/kart hits. */

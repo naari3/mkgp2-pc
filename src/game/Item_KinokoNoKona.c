@@ -34,7 +34,7 @@ static void Item_KinokoNoKona_OrbitBack(ItemObject *self, ItemWorkCommon *w)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &w->anchor, w->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -54,7 +54,7 @@ static void Item_KinokoNoKona_TetherToKart(ItemObject *self, ItemWorkCommon *w)
     }
 }
 
-static void Item80100828_SpawnAndFade(ItemObject *self, ItemWorkCommon *w)
+static void Item_KinokoNoKona_SpawnAndFade(ItemObject *self, ItemWorkCommon *w)
 {
     ItemObject *p;
 
@@ -88,7 +88,7 @@ static void Item_KinokoNoKona_Fall(ItemObject *self, ItemWorkCommon *w)
     }
     self->velocity.y += -0.1f;
     self->rotation.x = BuildOrientationFromYaw(0.087266445f + self->rotation.x);
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
     if (w->timers[0] == 0) {
         Item_FadeOut(self, 0.05f);
     }
@@ -107,7 +107,7 @@ void Item_KinokoNoKona_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
             SpriteSlot_SetMatrixSourceEnabled_WithReseed(&self->sprite, 1);
-            sub->child = ItemObject_AllocGabyou();
+            sub->child = ItemObject_AllocItemSetEffect();
             SpriteSlot_SetScale(&self->sprite, 0.0f);
             Item_BeginFadeIn(self);
             self->subStep++;
@@ -150,7 +150,7 @@ void Item_KinokoNoKona_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         self->velocity.y += -0.1f;
         Item_HomingScanAndSteer(self, &self->rotation.y, 1);
         self->rotation.x = BuildOrientationFromYaw(0.087266445f + self->rotation.x);
-        Item_DecayVelocityScalar(self, 2.0f);
+        Item_EaseScale(self, 2.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT:
@@ -182,7 +182,7 @@ void Item_KinokoNoKona_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
         if (sub->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_React(self, ITEM_REACT_ITEM_HIT);
@@ -213,7 +213,6 @@ void Item_KinokoNoKona_HeldThrown(ItemObject *self, ItemWorkCommon *sub)
     }
 }
 
-extern void Item_KinokoNoKona_HeldThrown(ItemObject *self, ItemWorkCommon *w);
 #ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
@@ -236,28 +235,28 @@ void Item_Tick_KinokoNoKona(ItemObject *self)
     case ITEM_STATE_REACT:
         switch (self->mode) {
         case ITEM_REACT_HIT_KART:
-            Item80100828_SpawnAndFade(self, w);
+            Item_KinokoNoKona_SpawnAndFade(self, w);
             break;
         case ITEM_REACT_TETHER:
             Item_KinokoNoKona_TetherToKart(self, w);
             break;
         case ITEM_REACT_ITEM_HIT:
-            Item80100828_SpawnAndFade(self, w);
+            Item_KinokoNoKona_SpawnAndFade(self, w);
             break;
         case ITEM_REACT_PUSHED:
             Item_KinokoNoKona_OrbitBack(self, w);
             break;
         case ITEM_REACT_WALL:
-            Item80100828_SpawnAndFade(self, w);
+            Item_KinokoNoKona_SpawnAndFade(self, w);
             break;
         case ITEM_REACT_LANDED:
-            Item80100828_SpawnAndFade(self, w);
+            Item_KinokoNoKona_SpawnAndFade(self, w);
             break;
         case ITEM_REACT_FELL:
             Item_KinokoNoKona_Fall(self, w);
             break;
         case ITEM_REACT_TIMEOUT:
-            Item80100828_SpawnAndFade(self, w);
+            Item_KinokoNoKona_SpawnAndFade(self, w);
             break;
         }
         break;

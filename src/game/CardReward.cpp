@@ -6,9 +6,7 @@
  * the five former units share the helpers below and the .data tables. */
 extern "C" {
 
-int CardReward_GetPicked(void) {
-    return g_cardRewardPicked;
-}
+int CardReward_GetPicked(void) { return g_cardRewardPicked; }
 }
 
 static inline int *MakeShuffledItems(int *table, int count) {
@@ -30,7 +28,7 @@ static inline int *MakeShuffledItems(int *table, int count) {
     return items;
 }
 
-int CardReward_PickForCategory(int chara) {
+int CardReward_PickForCharacter(int chara) {
     if (chara < 0 || chara >= CHARA_COUNT) {
         return -1;
     }
@@ -41,7 +39,7 @@ int CardReward_PickForCategory(int chara) {
     }
     if (result < 0) {
         int *ids = new int[5];
-        Shuffle(ids, g_cardRewardCategoryItems + chara * 5, 5);
+        Shuffle(ids, g_cardRewardCharaItems + chara * 5, 5);
         for (int i = 0; i < 5; i++) {
             if (!PlayerData_HasItem(pd, ids[i], 0)) {
                 result = ids[i];
@@ -51,7 +49,7 @@ int CardReward_PickForCategory(int chara) {
         delete[] ids;
     }
     if (result < 0) {
-        int *ids = MakeShuffledItems(g_cardRewardCategoryItems, 65);
+        int *ids = MakeShuffledItems(g_cardRewardCharaItems, 65);
         for (int i = 0; i < 65; i++) {
             if (!PlayerData_HasItem(pd, ids[i], 0)) {
                 result = ids[i];
@@ -63,7 +61,6 @@ int CardReward_PickForCategory(int chara) {
     g_cardRewardPicked = result;
     return result;
 }
-
 
 static inline bool HasAllItems(PlayerData *pd) {
     for (unsigned int k = 0; k < sizeof(g_rewardItemLists) / sizeof(g_rewardItemLists[0]); k++) {
@@ -125,7 +122,9 @@ int CardSnapshot_ResolveCommonItems(void **cards) {
     int *ids = new int[n];
     Shuffle(ids, g_rewardItemLists[category].items, n);
     int found[4];
-    for (int i = 0; i < 4; i++) found[i] = 0;
+    for (int i = 0; i < 4; i++) {
+        found[i] = 0;
+    }
     for (int i = 0; i < n; i++) {
         int item = ids[i];
         int c = CountOwners(snaps, item);
@@ -152,7 +151,6 @@ int CardReward_GetItem(void) {
     }
     return g_cardRewardItem;
 }
-
 
 extern "C" int g_cardRewardRoundItems[32];
 
@@ -201,7 +199,6 @@ int CardReward_Pick(int cup, int round) {
     return result;
 }
 
-
 // Shared reward tables: 0x804EC568..0x804EC754.
 // The category table is also read by the preceding picker TU.
 extern "C" {
@@ -220,8 +217,8 @@ int g_cardRewardRoundItems[32] = {
     ITEM_OJAMA_FRAME, ITEM_KAMEN, ITEM_USA_MIMI, ITEM_SUPER_STAR,
     ITEM_GUNYA_GUMMI, ITEM_PUMP, ITEM_BIKURI_HAKO, ITEM_MAGNET
 };
-/* Five items per character (the CardReward_PickForCategory argument). */
-int g_cardRewardCategoryItems[65] = {
+/* Five items per character (CardReward_PickForCharacter). */
+int g_cardRewardCharaItems[65] = {
     /* CHARA_MARIO */ ITEM_HAMMER_M, ITEM_BLOCK_M, ITEM_SPECIAL_COIN_M, ITEM_FIRE_BALL_M, ITEM_WANWAN,
     /* CHARA_LUIGI */ ITEM_HAMMER_L, ITEM_BLOCK_L, ITEM_SPECIAL_COIN_L, ITEM_FIRE_BALL_L, ITEM_WANWAN,
     /* CHARA_WARIO */ ITEM_BIYOYON_PUNCH, ITEM_ONARA, ITEM_NINNIKU, ITEM_HANAKUSO_BAKUDAN, ITEM_BOM_HEI,
@@ -306,8 +303,7 @@ void CardReward_RollRandomItem(void) {
             rows = specialRows;
             k = 0;
             for (i = 0; i < 4; i++) {
-                if (!PlayerData_HasItem(pd, items[i], 0) &&
-                    PlayerData_HasReachedRound(pd, 0, rows[i], cols[i]) &&
+                if (!PlayerData_HasItem(pd, items[i], 0) && PlayerData_HasReachedRound(pd, 0, rows[i], cols[i]) &&
                     PlayerData_HasReachedRound(pd, 1, rows[i], cols[i])) {
                     list[k++] = items[i];
                 }

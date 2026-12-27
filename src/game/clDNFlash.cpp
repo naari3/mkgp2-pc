@@ -1,5 +1,6 @@
 #include "game/DNFlash_private.h"
-
+#include "game/types/KartDriver.h"
+#include "game/clNormal3D.h"
 #include "game/speed_curves.h"
 /* Three zero floats next to the table in .rodata. Nothing reads them
  * (ASSUMED: one more unused static constant of a shared header). */
@@ -18,12 +19,20 @@ static inline int SpawnArea(const float *xLimits, const float *zLimits, float x,
     int ix = -1;
     int iz = ix;
     for (int i = 0; i < 3; i++) {
-        if (x < g_dnFlashAreaX[i]) { ix = i; break; }
+        if (x < xLimits[i]) {
+            ix = i;
+            break;
+        }
     }
     for (int i = 0; i < 3; i++) {
-        if (z > g_dnFlashAreaZ[i]) { iz = i; break; }
+        if (z > zLimits[i]) {
+            iz = i;
+            break;
+        }
     }
-    if (ix < 0 || iz < 0) return -1;
+    if (ix < 0 || iz < 0) {
+        return -1;
+    }
     return ix + iz * 3;
 }
 
@@ -40,20 +49,18 @@ static inline void StartPart(FlashPart *p, FlashPoint *pt) {
 /* Deferred code generation: the definitions below are in reverse address
  * order (docs/notes/rtti_classes.md, clDNFlash). */
 
-template <class T> T Max(const T &a, const T &b) {
-    return a > b ? a : b;
-}
+template <class T> T Max(const T &a, const T &b) { return a > b ? a : b; }
 
 #define BOX(i) g_dnFlashTriggerBoxes[i]
 /* Bounds of the trigger boxes. Dynamically initialized: the compiler's
  * static initializer is __sinit_clDNFlash_cpp, Min<float> / Max<float> follow it. */
-const Vec3f g_dnFlashAreaMin[4] = {
+const Vec g_dnFlashAreaMin[4] = {
     { Min(BOX(0).a.x, BOX(0).b.x), 0.0f, Min(BOX(0).a.z, BOX(0).b.z) },
     { Min(BOX(1).a.x, BOX(1).b.x), 0.0f, Min(BOX(1).a.z, BOX(1).b.z) },
     { Min(BOX(2).a.x, BOX(2).b.x), 0.0f, Min(BOX(2).a.z, BOX(2).b.z) },
     { Min(BOX(3).a.x, BOX(3).b.x), 0.0f, Min(BOX(3).a.z, BOX(3).b.z) },
 };
-const Vec3f g_dnFlashAreaMax[4] = {
+const Vec g_dnFlashAreaMax[4] = {
     { Max(BOX(0).a.x, BOX(0).b.x), 0.0f, Max(BOX(0).a.z, BOX(0).b.z) },
     { Max(BOX(1).a.x, BOX(1).b.x), 0.0f, Max(BOX(1).a.z, BOX(1).b.z) },
     { Max(BOX(2).a.x, BOX(2).b.x), 0.0f, Max(BOX(2).a.z, BOX(2).b.z) },
@@ -72,9 +79,7 @@ void FlashPart::Init() {
     owner = 0;
 }
 
-void FlashPart::Start(FlashPoint *pt) {
-    StartPart(this, pt);
-}
+void FlashPart::Start(FlashPoint *pt) { StartPart(this, pt); }
 
 void FlashPart::Tick() {
     if (!active) {
@@ -99,8 +104,8 @@ clDNFlash::clDNFlash(HSD_JObj *) {
     burst = 0;
     DebugPrintf(" CreateMapEffect : clDNFlash\n");
     fx = new clNormal3D("ef_camflash.dat", 1);
-    JObjTree_SetMObjBufferPreset(Archive_GetRootJObj(fx), 1);
-    HSD_JObjSetFlags(Archive_GetRootJObj(fx), 0x200);
+    JObjTree_SetMObjBufferPreset(fx->GetRootJObj(), 1);
+    HSD_JObjSetFlags(fx->GetRootJObj(), 0x200);
     for (int i = 0; i < 20; i++) {
         parts[i].active = 0;
         parts[i].owner = 0;
@@ -111,10 +116,10 @@ clDNFlash::clDNFlash(HSD_JObj *) {
     free[0] = free[1] = 0;
     clNormal3D *path = new clNormal3D("DNA_cameraF_trans.dat", 0);
     float(*lm)[4] = path->GetJObjLocalMatrix();
-    HSD_JObj *jobj = Archive_GetRootJObj(path);
+    HSD_JObj *jobj = path->GetRootJObj();
     HSD_JObj *next = 0;
     for (; jobj; jobj = next) {
-        Vec3f p;
+        Vec p;
         GetTranslation(jobj, &p);
         PSMTXMultVec(lm, &p, &p);
         int area = AreaIndexV(p);
@@ -133,7 +138,7 @@ clDNFlash::clDNFlash(HSD_JObj *) {
             next = JObjChild(jobj);
         }
     }
-    Object_DtorWithGXSync(path, 1);
+    delete path;
 }
 
 clDNFlash::~clDNFlash() {
@@ -182,7 +187,7 @@ void clDNFlash::Spawn() {
     if (g_playerRenderObj == 0) {
         return;
     }
-    const float *m = KartDriver_GetKartRootMtx(g_playerRenderObj);
+    const float *m = g_playerRenderObj->GetKartRootMtx();
     int area = SpawnArea(g_dnFlashAreaX, g_dnFlashAreaZ, m[3], m[11]);
     if (area < 0) {
         return;
@@ -243,7 +248,7 @@ unsigned char clDNFlash::Check() {
     if ((k = g_playerRenderObj) == 0) {
         return 0;
     }
-    const float *m = KartDriver_GetKartRootMtx(k);
+    const float *m = k->GetKartRootMtx();
     int t = 0;
     float x = m[3];
     float z = m[11];
@@ -272,8 +277,8 @@ unsigned char clDNFlash::Check() {
     float dx = g_dnFlashTriggerBoxes[t].b.x - g_dnFlashTriggerBoxes[t].a.x;
     nz = g_dnFlashTriggerBoxes[t].b.z - g_dnFlashTriggerBoxes[t].a.z;
     nx = -dx;
-    nx *= KartMovement_GetVelocityPtr(k)[2];
-    if (nz * KartMovement_GetVelocityPtr(k)[0] + nx < 0.0f) {
+    nx *= k->GetVelocityPtr()->z;
+    if (nz * k->GetVelocityPtr()->x + nx < 0.0f) {
         return 0;
     }
     inside = 1;
@@ -286,14 +291,14 @@ void clDNFlash::Draw() {
     if (fx == 0) {
         return;
     }
-    GXChannel ch(Archive_GetRootJObj(fx), HSD_JObjGetDObj(Archive_GetRootJObj(fx)), 0x40000000, 1);
+    GXChannel ch(fx->GetRootJObj(), HSD_JObjGetDObj(fx->GetRootJObj()), 0x40000000, 1);
     for (int i = 0; i < 20; i++) {
         if (parts[i].active && parts[i].owner) {
             PSMTXScale(m, parts[i].scale, parts[i].scale, parts[i].scale);
             m[0][3] = parts[i].owner->pos.x;
             m[1][3] = parts[i].owner->pos.y;
             m[2][3] = parts[i].owner->pos.z;
-            Object_SetColorAlphaOnly(fx, parts[i].alpha, 0);
+            fx->SetColorAlphaOnly(parts[i].alpha, 0);
             ch.PushTransform(m);
         }
     }

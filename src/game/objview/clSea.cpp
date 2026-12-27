@@ -81,8 +81,8 @@ struct WaveTex {
         speedV = 3.0f;
         scaleU = 5e-6f;
         scaleV = 5e-6f;
-        ampU = 5e-4f;
-        ampV = 5e-4f;
+        ampU = 0.0005f;
+        ampV = 0.0005f;
         freqU = 32.0f;
         freqV = 32.0f;
     }
@@ -184,14 +184,14 @@ clSea::clSea() {
     }
     if (name == 0 || joint == 0) return;
     model = new clNormal3D(name, 0);
-    JObjTree_SetMObjBufferPreset(Archive_GetRootJObj(model), 1);
-    wave = new WaveTex(ResolveJointByName(model, joint));
+    JObjTree_SetMObjBufferPreset(model->GetRootJObj(), 1);
+    wave = new WaveTex(model->ResolveJointByName(joint));
     wave->speedU = 1.0f;
     wave->speedV = 1.2f;
-    wave->scaleU = 1e-4f;
-    wave->scaleV = 1e-4f;
-    wave->ampU = 1e-3f;
-    wave->ampV = 1e-3f;
+    wave->scaleU = 0.0001f;
+    wave->scaleV = 0.0001f;
+    wave->ampU = 0.001f;
+    wave->ampV = 0.001f;
     wave->freqU = 32.0f;
     wave->freqV = 32.0f;
 }
@@ -217,6 +217,6 @@ void clSea::Update() {
 
 void clSea::Draw() {
     if (model != 0) {
-        Object_RenderJObjTree(model, 7);
+        model->RenderJObjTree(7);
     }
 }

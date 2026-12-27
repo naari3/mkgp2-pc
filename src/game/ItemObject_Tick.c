@@ -49,8 +49,8 @@ static const PulseTable s_pulseTable = { {
       { 1.0f, 2.6036f, 1.381f, 1.8801f, 1.6317f, 1.7006f, 1.7006f, 0.8881f, 1.0f } },
 } };
 static const Vec s_lightAttachmentRestOffset = { 0.0f, 15.0f, 10.0f };
-static const Vec s_hornHeldOffset = { 0.0f, 0.4f, 0.0f };
-static const Vec s_hornHeldRotations = { 0.0f, 2.6179934f, 0.0f };
+static const Vec s_congaHeldOffset = { 0.0f, 0.4f, 0.0f };
+static const Vec s_congaHeldRotations = { 0.0f, 2.6179934f, 0.0f };
 
 /* Held-item and shell poses (.data 0x80420808..0x80420F28). */
 ShellPose g_shellPoses[13] = {
@@ -115,16 +115,17 @@ HandheldPose g_handheldPosesKind24[6] = {
 };
 ScaleCurve g_lightAttachmentScaleCurve = { { 1.0f, 0.736f, 1.0834f, 1.26709f, 1.0f }, { 1.0f, 0.69324f, 1.3203f, 0.6579f, 1.0f }, { 1.0f, 0.985f, 0.8814f, 1.19209f, 1.0f }, { 80.0f, 97.0f, 108.0f, 115.0f, 120.0f } };
 
-/* ItemObject_TickHornBlastShockwave (0x800DFF34): horn shockwave item.
- * Phase 0 shows the horn in the character's hand and fades it in, starting
- * the horn SE once it is triggered. Phase 1 grows the ring over the kart
+/* ItemObject_Tick_Kind2a_Conga (0x800DFF34): the conga (item 0x2A,
+ * it_r_05_conga.dat), a drum whose beat hits karts around the holder.
+ * Phase 0 shows the conga in the character's hand and fades it in, starting
+ * its SE once it is triggered. Phase 1 grows the ring over the kart
  * (scaled by the Kinopio boost bonus) and hits drivers in range every 30
  * frames, then fades out. */
 
 extern void SpriteSlot_InitNonLoop(struct SpriteSlot *slot, int animId);
 struct SpriteSlot;
 extern void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, signed char enabled);
-#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_PlaySE_Positional.c) */
+#ifndef __MWERKS__ /* this unit passes the position as the address of its own copy (SoundMgr_SE.c) */
 #define SoundMgr_PlaySE_Positional SoundMgr_PlaySE_Positional_ByAddress
 #endif
 extern void SoundMgr_PlaySE_Positional(int se, Vec *pos, int ch); /* with SoundMgr_SE.h in place of this copy the unit does not build the same */
@@ -142,7 +143,7 @@ static inline void Item_RenderHandheldByCharacter_ByValue(ItemObject *self, Vec 
 #include "game/types/mem_fns.h"
 struct KartDriver;
 
-void ItemObject_TickHornBlastShockwave(ItemObject *self)
+void ItemObject_Tick_Kind2a_Conga(ItemObject *self)
 {
     int i;
     HornWork *w = (HornWork *)self->work;
@@ -196,7 +197,7 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
                 }
                 break;
             }
-            Item_RenderHandheldByCharacter(self, s_hornHeldOffset, s_hornHeldRotations, 0, 1.4f);
+            Item_RenderHandheldByCharacter(self, s_congaHeldOffset, s_congaHeldRotations, 0, 1.4f);
             break;
         case ITEM_STEP_RUN:
             switch (self->subStep) {
@@ -233,7 +234,7 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
                 }
                 break;
             }
-            self->scale = 1.5f * KartCharacterParam_GetKinopioBoostBonus(w->driver);
+            self->scale = 1.5f * KartCharacterParam_GetHeldItemScale(w->driver);
             Mtx_TransposeToMtx44(root, KartDriver_GetKartRootMtx(w->driver));
             Matrix4_Identity(m);
             Matrix4_PreMultiplyRotY(3.141592f, m, m);
@@ -242,7 +243,7 @@ void ItemObject_TickHornBlastShockwave(ItemObject *self)
             Matrix4_Identity(m);
             Mtx44_Scale_Uniform(self->scale, m, m);
             Matrix4_Multiply(root, m, root);
-            DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, root);
+            Mtx_TransposeFromMtx44(self->sprite.matrix, root);
             Mtx44_GetTranslation_RowMajor(&self->position, self->sprite.matrix);
             break;
         }
@@ -431,7 +432,7 @@ void ItemObject_Tick_Kind28_BananaTrioChild(ItemObject *self)
             break;
         }
         self->sprite.alpha = 0.0f;
-        GetSpawnPosition(&w->offset, 0.0f, 3.0f, 5.0f);
+        Vec3_Set(&w->offset, 0.0f, 3.0f, 5.0f);
         if (self->variant == 1) {
             Vec2_RotateY(&w->offset, &w->offset, 2.0943947f);
         }
@@ -465,7 +466,7 @@ void ItemObject_Tick_Kind28_BananaTrioChild(ItemObject *self)
             self->sprite.alpha -= 0.1f;
             if (self->sprite.alpha < 0.0f) {
                 self->sprite.animated = 0;
-                SpriteSlot_Container_Free(self);
+                ItemObject_FreeToPool(self);
                 return;
             }
         }
@@ -474,10 +475,7 @@ void ItemObject_Tick_Kind28_BananaTrioChild(ItemObject *self)
 
     Item_HideDuringCoinJump(self, w->driver);
     SpriteSlot_SetTransform(&self->sprite, self->position, self->rotation, self->scale);
-    ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[2]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
+    ItemObject_TickTimers(w->timers);
 }
 
 /* ItemObject_Tick_Kind28_BananaTrioSpawner (0x800E0B10): the triple-banana
@@ -507,7 +505,7 @@ void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork
         if (w->u14.angle < 3.141592f) {
             int i;
             for (i = 0; i < 3; i++) {
-                ItemObject *child = (void *)ItemObject_AllocFromPool((void (*)())ItemObject_Tick_Kind28_BananaTrioChild);
+                ItemObject *child = ItemObject_AllocFromPool(ItemObject_Tick_Kind28_BananaTrioChild);
                 if (child != 0) {
                     child->variant = (unsigned char)i;
                     child->common.driver = w->driver;
@@ -629,10 +627,10 @@ void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork *sub)
         self->rotation.y = AngleStepTowards_Shortest(self->rotation.y, BuildOrientationFromYaw(1.570796f + (sub->u14.angle + Mtx44_GetYawOfPosZ(root))), 1.570796f);
     }
     if (sub->timers[0] == 0) {
-        e = (void *)DrawEffect_SpawnDirect(Effect_KartOrbitSpark_Update);
+        e = DrawEffect_SpawnDirect(Effect_KartOrbitSpark_Update);
         if (e != 0) {
             Vec3_Copy(&e->pos, &self->position);
-            e->driver = sub->driver;
+            e->work.driver = sub->driver;
         }
         sub->timers[0] = 2;
     }
@@ -720,7 +718,7 @@ void ItemObject_Tick_Kind2426_FastDrop(ItemObject *self, HandheldItemWork *work)
         spark = DrawEffect_SpawnDirect(Effect_KartOrbitSpark_Update);
         if (spark != 0) {
             Vec3_Copy(&spark->pos, &self->position);
-            spark->driver = work->driver;
+            spark->work.driver = work->driver;
         }
         work->timers[1] = 5;
     }
@@ -738,10 +736,6 @@ extern void Effect_SparkSprayCompound_Init(struct DrawEffect *);
 extern void Effect_BindRes25_Init(struct DrawEffect *);
 #endif
 #include "game/types/math_fns.h"
-extern void ItemObject_Tick_Kind2426_FastDrop(ItemObject *self, HandheldItemWork *sub);
-extern void ItemObject_Tick_Kind27_TimedDrop(ItemObject *self, HandheldItemWork *sub);
-extern void ItemObject_Tick_Kind28_BananaTrioSpawner(ItemObject *self, HandheldItemWork *sub);
-extern void ItemObject_Tick_Kind29_LightAttachment(ItemObject *self, HandheldItemWork *sub);
 #ifndef __MWERKS__ /* before the macros below rename its declarations */
 #include "game/DrawEffectCoinFx.h"
 #endif
@@ -924,7 +918,7 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
     if (sub->fx != 0) {
         switch (self->kind) {
         case ITEM_STAR:
-            GetSpawnPosition(&v, 0.0f, 2.5f, 0.0f);
+            Vec3_Set(&v, 0.0f, 2.5f, 0.0f);
             Mtx44_TransformVec3_ByValue(&v, m, v);
             if (self->sprite.animated) {
                 Effect_TwoChildPlace_AndForward_E4(sub->fx, v, 2.0f * self->scale, self->sprite.alpha);
@@ -934,7 +928,7 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
             break;
         case ITEM_SPECIAL_COIN_L:
         case ITEM_SPECIAL_COIN_M:
-            GetSpawnPosition(&v, 0.0f, 2.5f, 0.0f);
+            Vec3_Set(&v, 0.0f, 2.5f, 0.0f);
             Mtx44_TransformVec3_ByValue(&v, m, v);
             if (self->sprite.animated) {
                 Effect_BuildYawPitchScaleMtx_48(sub->fx, v, 2.5f * self->scale, self->sprite.alpha);
@@ -943,7 +937,7 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
             }
             break;
         case ITEM_FAIRY:
-            GetSpawnPosition(&v, 0.0f, 1.5f, 0.0f);
+            Vec3_Set(&v, 0.0f, 1.5f, 0.0f);
             Mtx44_TransformVec3_ByValue(&v, m, v);
             if (self->sprite.animated) {
                 Effect_BuildYawPitchScaleMtx_48(sub->fx, v, 1.3f * self->scale, self->sprite.alpha);
@@ -952,7 +946,7 @@ void ItemObject_Tick_Dispatch24To29(ItemObject *self)
             }
             break;
         case ITEM_MONSTER_SHIELD:
-            GetSpawnPosition(&v, 0.0f, 1.0f, 0.0f);
+            Vec3_Set(&v, 0.0f, 1.0f, 0.0f);
             Mtx44_TransformVec3_ByValue(&v, m, v);
             if (self->sprite.animated) {
                 Effect_TwoChildPlace_AndForward_E4(sub->fx, v, self->scale, self->sprite.alpha);
@@ -1089,7 +1083,7 @@ void ItemObject_Tick_Dispatch1eTo23(ItemObject *self)
     if (w->fx != 0) {
         switch (self->kind) {
         case ITEM_WARIO_CAR:
-            GetSpawnPosition(&v, 0.0f, 1.0f, 0.0f);
+            Vec3_Set(&v, 0.0f, 1.0f, 0.0f);
             Mtx44_TransformVec3_ByValue(&v, m, v);
             if (self->sprite.animated) {
                 Effect_TwoChildPlace_AndForward_E4(w->fx, v, 2.0f * self->scale, self->sprite.alpha);
@@ -1105,7 +1099,7 @@ void ItemObject_Tick_Dispatch1eTo23(ItemObject *self)
             }
             break;
         case ITEM_TAMAGO_BODY:
-            GetSpawnPosition(&v, 0.0f, 4.0f, 0.0f);
+            Vec3_Set(&v, 0.0f, 4.0f, 0.0f);
             Mtx44_TransformVec3_ByValue(&v, m, v);
             if (self->sprite.animated) {
                 Effect_TwoChildPlace_AndForward_E4(w->fx, v, 1.1f * (4.0f * self->scale), self->sprite.alpha);
@@ -1215,7 +1209,7 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
         case ITEM_NURUNURU_KINOKO:
             SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_a_nuru_k_joint", JOBJ_HIDDEN, 0);
             SpriteSlot_SetJointVisibilityByName(&self->sprite, "item_b_nuru_effect_joint", JOBJ_HIDDEN, 1);
-            w->child = (void *)ItemObject_AllocFromPool((void (*)())ItemObject_NullTick);
+            w->child = ItemObject_AllocFromPool(ItemObject_NullTick);
             if (w->child != 0) {
                 SpriteSlot_InitNonLoop(&w->child->sprite, 0x1B);
                 SpriteSlot_SetTranslateDxDy(&w->child->sprite, 0.0f, -0.008333334f);
@@ -1241,9 +1235,9 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
         return;
     }
     if (self->kind == ITEM_MIRACLE_KINOKO) {
-        GabyouItem_BuildLocalTransformFromHandJoint(1.0f, 2.8797927f, 1.0f, self, 0);
+        Item_BuildLocalTransformFromHandJoint(1.0f, 2.8797927f, 1.0f, self, 0);
     } else {
-        GabyouItem_BuildLocalTransformFromHandJoint(0.0f, 2.8797927f, 1.0f, self, 0);
+        Item_BuildLocalTransformFromHandJoint(0.0f, 2.8797927f, 1.0f, self, 0);
     }
     if (self->kind == ITEM_KYODAIKA_KINOKO) {
         tbl = s_pulseTable;
@@ -1269,7 +1263,7 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
         Matrix4_Identity(sm);
         Mtx44_Scale_PerAxis(sm, sm, s.x, s.y, s.z);
         Matrix4_Multiply(m, sm, m);
-        DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m);
+        Mtx_TransposeFromMtx44(self->sprite.matrix, m);
         w->phase += 1.0f;
         if (101.0f <= w->phase) {
             w->phase = 101.0f;
@@ -1324,11 +1318,11 @@ void ItemObject_Tick_Dispatch16To1d(ItemObject *self)
             } else {
                 w->child->sprite.alpha = 0.0f;
             }
-            Vec3_Subtract_DestFirst(&d, (Vec *)(&g_drawEffectCamera.eye), &w->child->position);
+            Vec3_Subtract_DestFirst(&d, &g_drawEffectCamera.eye, &w->child->position);
             Vec3_Scale(0.1f * (1.0f / Vec3_Magnitude_Wrapper(&d)), &d, &d);
             Mtx_TransposeToMtx44(tm, w->child->sprite.matrix);
             Mtx44_Translate(tm, tm, d);
-            DbgScene_CopyMatrix3x4Transpose(w->child->sprite.matrix, tm);
+            Mtx_TransposeFromMtx44(w->child->sprite.matrix, tm);
         }
         if (w->timers[0] == 0) {
             w->timers[0] = 60;
@@ -1482,7 +1476,7 @@ void ItemObject_Tick_DispatchcTo15(ItemObject *self)
     if (1.0f < self->sprite.alpha) {
         self->sprite.alpha = 1.0f;
     }
-    self->scale = g_handheldItemPoses[self->variant].scale * KartFxParam_GetConst1p5(w->driver) * KartCharacterParam_GetKinopioBoostBonus(w->driver);
+    self->scale = g_handheldItemPoses[self->variant].scale * KartFxParam_GetConst1p5(w->driver) * KartCharacterParam_GetHeldItemScale(w->driver);
     if (g_handheldItemPoses[self->variant].onKart) {
         Mtx44_GetTranslation_RowMajor(&self->position, KartDriver_GetJointByIdx(w->driver, 12));
         Vec3_Copy(&ofs, &g_handheldItemPoses[self->variant].ofs);
@@ -1509,7 +1503,7 @@ void ItemObject_Tick_DispatchcTo15(ItemObject *self)
         JointByName_GetWorldPosition(&v, &self->sprite, "item_center_joint");
         break;
     default:
-        GetSpawnPosition(&v, 0.0f, g_effectAnchorsKind0C[self->variant].y, 0.0f);
+        Vec3_Set(&v, 0.0f, g_effectAnchorsKind0C[self->variant].y, 0.0f);
         Mtx_TransposeToMtx44(m, self->sprite.matrix);
         Mtx44_TransformVec3_ByValue(&v, m, v);
         break;
@@ -1538,10 +1532,7 @@ void ItemObject_Tick_DispatchcTo15(ItemObject *self)
         }
         break;
     }
-    ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[2]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
+    ItemObject_TickTimers(w->timers);
 }
 
 /* ItemObject_Tick_DispatchShellGroup (0x800E33C4): shell-type items held
@@ -1725,7 +1716,7 @@ void ItemObject_Tick_DispatchShellGroup(ItemObject *self)
     } else {
         self->sprite.animated = 1;
     }
-    self->scale = g_shellPoses[self->variant].scale * KartFxParam_GetConst1p5(w->driver) * KartCharacterParam_GetKinopioBoostBonus(w->driver);
+    self->scale = g_shellPoses[self->variant].scale * KartFxParam_GetConst1p5(w->driver) * KartCharacterParam_GetHeldItemScale(w->driver);
     if (w->grow < 1.0f) {
         self->scale = self->scale * (1.0f + sinf(3.141592f * w->grow));
     }
@@ -1750,10 +1741,7 @@ void ItemObject_Tick_DispatchShellGroup(ItemObject *self)
         }
         Shell_TrailSE(self);
     }
-    ItemObject_TickTimer((unsigned int *)(&w->timers[0]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[1]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[2]));
-    ItemObject_TickTimer((unsigned int *)(&w->timers[3]));
+    ItemObject_TickTimers(w->timers);
 }
 
 /* ---- ItemObject_Tick_AwaitInitThenFree.c ---- */
@@ -1767,7 +1755,7 @@ void ItemObject_Tick_AwaitInitThenFree(ItemObject *self)
     case ITEM_STATE_ACTIVE:
         if (self->common.launch) {
             self->common.launch = 0;
-            SpriteSlot_Container_Free(self);
+            ItemObject_FreeToPool(self);
         }
         break;
     }

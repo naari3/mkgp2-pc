@@ -2,8 +2,8 @@
 #define GAME_TYPES_CLMNTASKMANAGER_H
 
 /* clMnTaskManager: a clYTaskManager of menu tasks. Its key function and
- * table are in game/clMnPopup.cpp; the destructor is generated in
- * game/NamCamFlow.cpp. */
+ * table are in game/clMnTaskInterface.cpp; the destructor is generated in
+ * game/clEzNamCam2.cpp. */
 #include "game/types/FlowSceneList.h"
 
 class clMnTaskManager : public clYTaskManager<clMnTaskInterface> {

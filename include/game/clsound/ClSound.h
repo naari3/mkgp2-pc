@@ -6,7 +6,7 @@
  * camera listener, the BGM stream slots and the volume settings. Only
  * the functions other files call are declared here.
  *
- * mapeffect/WeatherSystem.c keeps its own prototypes: its SoundMgr_*
+ * mapeffect/WeatherSystem.cpp keeps its own prototypes: its SoundMgr_*
  * wrappers pass the volume as an int and read SoundMgr_Play and
  * ClSound_IsActive as int, and the target shows that view there. */
 
@@ -43,7 +43,7 @@ unsigned char ClSound_GetDefaultVolume(int i);
 void ClSound_SetReverb(unsigned char v);
 
 /* 3D placement against the listener (the course camera). */
-void Fog_UpdateFromCourseScene3D(void);
+void ClSound_UpdateListenerFromCourseCamera(void);
 int ClSound_SetPos(unsigned int id, const struct ClSoundVec *pos);
 int ClSound_SetPosXYZ(unsigned int id, float x, float y, float z);
 int ClSound_SetPosNearest(unsigned int id, const struct ClSoundVec *pts, int n);
@@ -59,7 +59,7 @@ unsigned char clStream_IsPlaying(unsigned int id);
 
 /* Volume settings. */
 unsigned char ClSound_GetBgmVolume(void);
-unsigned char WeatherSystem_PickVariant(int forcedId);
+unsigned char ClSound_CardVolumeLevel(int forcedId);
 void ClSound_SetGameVolume(unsigned char v);
 void ClSound_SetAttractMode(unsigned char v);
 void clSound_setAttractVolume(unsigned char v);

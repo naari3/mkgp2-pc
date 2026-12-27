@@ -2,10 +2,10 @@
 #define GAME_TYPES_CLMRPUKUPUKU_H
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clNormal3D.h"
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 struct PukupukuPlacement {
-    Vec3 pos;
+    Vec pos;
     float bob, yaw, roll, t;
     int timer;
 };

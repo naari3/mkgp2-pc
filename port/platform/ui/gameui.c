@@ -75,7 +75,7 @@ void TexMgr_Apply(void* text);                         /* PreloadResource for ev
 void TextRenderer_Draw(void* unused, void* text, int layer); /* queue the characters */
 void TextDraw_ReleaseLargeGlyphs(void* text);                          /* release, 24 pixel font */
 void TextDraw_ReleaseNormalGlyphs(void* text);                          /* release, 16 pixel font */
-int isJapanese(void);
+int isEnglishVersion(void);
 
 #define GLYPH_WIDE 654   /* entries 0..653: full-width characters */
 #define GLYPH_COUNT 739  /* 654..738: ASCII */
@@ -161,10 +161,10 @@ void mkgp2pc_gameui_end(void) {
 }
 
 /* Which of the game's two sets of texts is in use. The function the
- * decompilation calls isJapanese returns 0 on this (Japanese) program, and
+ * decompilation calls isEnglishVersion returns 0 on this (Japanese) program, and
  * the game's text drawing takes the full-cell spacing then; the other value
  * selects the `E_` resources. */
-int mkgp2pc_gameui_english(void) { return isJapanese() != 0; }
+int mkgp2pc_gameui_english(void) { return isEnglishVersion() != 0; }
 
 /* ---- sprites ------------------------------------------------------------ */
 
@@ -458,7 +458,7 @@ static int find_glyph(int code) {
 /* How far the game's text drawing (TextRenderer_Draw) moves on after a character. */
 static float advance_of(int font, int glyph) {
   float wide, narrow;
-  if (isJapanese()) {
+  if (isEnglishVersion()) {
     wide = font == GAMEUI_FONT_24 ? 20.0f : 12.0f;
     narrow = 10.0f;
   } else {

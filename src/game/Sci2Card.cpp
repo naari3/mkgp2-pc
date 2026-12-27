@@ -14,30 +14,12 @@
  */
 
 extern "C" {
-/* MemoryManager_Alloc.h takes an unsigned long size; with it Sci2Port's inline
- * constructor no longer matches, so this unit keeps the unsigned int view. */
-void *AllocArray(unsigned int size);
-void MemoryManager_Free(void *ptr);
 /* SDK, C library and runtime prototypes: this unit cannot include the dolphin
  * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
  * include path), and no shared game header declares these. */
-void *memset(void *dst, int val, unsigned int n);
 void *memcpy(void *dst, const void *src, unsigned int n);
 unsigned int strlen(const char *s);
-#include "game/Debug.h"
 #include "game/CardTrack.h"
-/* The UART functions (triforce/amuart.c) as Sci2Port and Sci2Card's inlines
- * call them: triforce/amuart.h takes long and long * (types/Sci2Card.h passes
- * an int *) and does not declare AmUart_Open1. */
-int AmUart_SetMaxRead(int ch, int arg);
-int AmUart_Close1(void);
-int AmUart_PutByte(int ch, unsigned char c);
-int AmUart_GetRxCount(int ch, int *count);
-unsigned char AmUart_GetByte(int ch);
-int AmUart_Open1(unsigned char *rxBuf, unsigned short rxSize, unsigned char *txBuf,
-                unsigned short txSize, void *port);
-
-
 }
 
 #include "game/types/Sci2Card.h"
@@ -118,9 +100,11 @@ unsigned char Sci2Card::BuildPacket(unsigned char *buf, int *outLen, unsigned ch
     return 1;
 }
 
-/* The singleton pointer lives in .sdata2. Declaring it const (and writing
- * through a cast) gives the load scheduling and no-reload-after-store
- * behaviour of the original code. */
+/* fakematch (cast): the singleton pointer lives in .sdata2. Declaring it
+ * const (and writing through a cast) gives the load scheduling and
+ * no-reload-after-store behaviour of the original code.
+ * natural: a plain `static Sci2Card *s_card;`, which goes to .sbss and
+ * reloads after each store. */
 extern "C" Sci2Card *const g_sci2CardInstance;
 #define s_card (*(Sci2Card **)&g_sci2CardInstance)
 
@@ -155,11 +139,15 @@ extern "C" Sci2Card *Sci2Card_Singleton_Get(void)
 
 /* 0x80076BBC: the link state machine. Sends the pending frame and ENQ,
  * waits for the card reader, then receives and verifies its reply. */
-#ifdef __MWERKS__
-#pragma push
-#pragma opt_loop_invariants off
-#pragma opt_common_subs off
-#endif
+/* Tick's ENQ byte and the count of the receive loop. The type's name is made
+ * up. That the two share an object is known from the byte's store, which waits
+ * for m_rxLen = 0. The count is reached through a pointer: the address
+ * `&command.available` would be taken once before the loop. */
+struct EnqBuffer {
+    unsigned char enq;
+    int available;
+};
+
 void Sci2Card::Tick()
 {
     unsigned char *data;
@@ -170,10 +158,8 @@ void Sci2Card::Tick()
         int available;
         int ack;
     } counts;
-    struct {
-        unsigned char enq;
-        int available;
-    } command;
+    EnqBuffer command;
+    EnqBuffer *commandPtr;
     int r;
     int i;
 
@@ -222,7 +208,8 @@ void Sci2Card::Tick()
         SetState(SCI2CARD_RECV);
         break;
     case SCI2CARD_RECV:
-        r = ReceiveRef(i, counts.available, command.available);
+        commandPtr = &command;
+        r = ReceiveRef(i, counts.available, commandPtr->available);
         if (r == 2) {
             if (!(m_status[1] == 0x30 && m_status[2] == 0x33)) {
                 SetState(SCI2CARD_IDLE);
@@ -244,9 +231,6 @@ void Sci2Card::Tick()
         break;
     }
 }
-#ifdef __MWERKS__
-#pragma pop
-#endif
 
 /* The command senders. Each builds its frame into m_txBuf and queues it for
  * Tick (StartCommand); they refuse while a command is still running. */

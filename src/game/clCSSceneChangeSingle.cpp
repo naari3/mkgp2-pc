@@ -1,26 +1,20 @@
-#include "game/FlowPanelMsg.h"
-#include "game/types/size_t.h"
-#include "game/singleton.h"
 /*
  * 0x8021ED88..0x8021F088: clCSSceneChangeSingle (vtable __vt__21clCSSceneChangeSingle, base
  * clSceneInterface __vt__16clSceneInterface). Shows one FlowPanel message, then drops
  * the local PCB role back to 0.
  */
-
+#include "game/FlowPanelMsg.h"
+#include "game/types/size_t.h"
+#include "game/singleton.h"
 #include "game/types/operator_new.h"
-
 #include "game/types/InputState.h"
-
 #include "game/types/FlowPanel.h"
 
 extern "C" {
-#include "game/FlowPanel.h"
 #include "game/clGame.h"
 #include "game/clFlow.h"
 #include "game/MenuInput.h"
 }
-
-
 
 #include "game/types/clSceneInterface.h"
 #include "game/MenuInputEnable.h"
@@ -34,9 +28,10 @@ struct clCSSceneChangeSingle : clSceneInterface {
         STATE_DONE = 3
     };
     int state;
-    float xc;
-    int x10;
-    int x14;
+    /* unusedC..14: written by the constructor, never read */
+    float unusedC;
+    int unused10;
+    int unused14;
     FlowPanel *panel;
     clCSSceneChangeSingle();
     ~clCSSceneChangeSingle();
@@ -45,14 +40,12 @@ struct clCSSceneChangeSingle : clSceneInterface {
     void Draw();
 };
 
-extern "C" clSceneInterface *clCSSceneChangeSingle_Create(void) {
-    return new clCSSceneChangeSingle;
-}
+extern "C" clSceneInterface *clCSSceneChangeSingle_Create(void) { return new clCSSceneChangeSingle; }
 inline clCSSceneChangeSingle::clCSSceneChangeSingle() {
     state = STATE_INTRO;
-    xc = 0.0f;
-    x10 = 0;
-    x14 = 1;
+    unusedC = 0.0f;
+    unused10 = 0;
+    unused14 = 1;
     panel = 0;
     panel = new FlowPanel;
     if (MenuInput_Get()) {
@@ -60,9 +53,7 @@ inline clCSSceneChangeSingle::clCSSceneChangeSingle() {
     }
 }
 
-void clCSSceneChangeSingle::Destroy() {
-    delete this;
-}
+void clCSSceneChangeSingle::Destroy() { delete this; }
 
 clCSSceneChangeSingle::~clCSSceneChangeSingle() {
     if (panel) {
@@ -85,7 +76,7 @@ void clCSSceneChangeSingle::Update() {
     bool pressed = MenuInput_Get()->held == 1;
     switch (state) {
     case STATE_INTRO:
-        clFlowKart_SetupTextLayout(panel, FLOWMSG_NO_CHALLENGER);
+        panel->SetLayout(FLOWMSG_NO_CHALLENGER);
         panel->showBg = 0;
         state = STATE_MESSAGE;
         break;

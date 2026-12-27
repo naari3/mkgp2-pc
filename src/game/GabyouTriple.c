@@ -52,7 +52,7 @@ struct DrawEffect;
 #include "game/DrawEffectPool.h"
 #include "game/DrawEffectSmokeFx.h"
 #include "game/byvalue/Mtx44_Translate.h"
-#include "game/DbgScene_CopyMatrix3x4Transpose.h"
+#include "game/Mtx_TransposeFromMtx44.h"
 #include "game/Mtx_TransposeToMtx44.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 #include "game/byvalue/Mtx44_TransformVec3.h"
@@ -88,7 +88,7 @@ void GabyouTripleParent_Update(ItemObject *self)
         self->scale = 0.6f;
         self->sprite.alpha = 0.0f;
         for (i = 0; i < 3; i++) {
-            sub->items[i] = ItemObject_AllocFromPool((void (*)())ItemObject_NullTick);
+            sub->items[i] = ItemObject_AllocFromPool(ItemObject_NullTick);
             if (sub->items[i] != 0) {
                 SpriteSlot_InitNonLoop(&sub->items[i]->sprite, 0x49);
                 sub->items[i]->sprite.flags = 4;
@@ -97,13 +97,13 @@ void GabyouTripleParent_Update(ItemObject *self)
                 sub->items[i]->scale = self->scale;
             }
         }
-        sub->held = ItemObject_AllocGabyou();
+        sub->held = ItemObject_AllocItemSetEffect();
         if (sub->held != 0) {
             sub->held->variant = 1;
         }
         self->state++;
     case ITEM_STATE_ACTIVE:
-        Item_RenderFlyingFromKart(self, sub->held, 1, (-0.5f), 0.0f, 0.6f);
+        Item_RenderFlyingFromKart(self, sub->held, 1, -0.5f, 0.0f, 0.6f);
         if (sub->held != 0) {
             self->sprite.frame = sub->held->sprite.frame;
         }
@@ -121,7 +121,7 @@ void GabyouTripleParent_Update(ItemObject *self)
         if (sub->launch) {
             if (sub->launch == 1) {
                 for (i = 0; i < 3; i++) {
-                    c = ItemObject_AllocFromPool((void (*)())GabyouTripleChild_Update);
+                    c = ItemObject_AllocFromPool(GabyouTripleChild_Update);
                     if (c != 0) {
                         c->variant = i;
                         WORK(c)->aliased = sub->aliased;
@@ -142,11 +142,11 @@ void GabyouTripleParent_Update(ItemObject *self)
                 }
             }
             for (i = 0; i < 3; i++) {
-                SpriteSlot_Container_Free(sub->items[i]);
+                ItemObject_FreeToPool(sub->items[i]);
                 sub->items[i] = 0;
             }
             Item_FreeAndClear(&sub->held);
-            SpriteSlot_Container_Free(self);
+            ItemObject_FreeToPool(self);
         }
         break;
     }
@@ -201,7 +201,7 @@ void GabyouTripleChild_Update(ItemObject *self)
         if (self->variant == 0) {
             ItemObject_DecrementCategoryBudget(self);
         }
-        SpriteSlot_Container_Free(self);
+        ItemObject_FreeToPool(self);
         return;
     }
     Item_Move(self);
@@ -212,7 +212,7 @@ void GabyouTripleChild_Update(ItemObject *self)
         Matrix4_PreMultiplyRotX(self->rotation.x, m44, m44);
         Matrix4_PreMultiplyRotY(self->rotation.y, m44, m44);
         Mtx44_Translate(m44, m44, self->position);
-        DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m44);
+        Mtx_TransposeFromMtx44(self->sprite.matrix, m44);
     }
     if (sub->fx != 0) {
         Vec trail = { 0.0f, 4.0f, 0.0f };
@@ -281,13 +281,13 @@ void GabyouTripleChild_TickActive(ItemObject *self, ItemWorkCommon *sub)
         ItemHitRegistry_AddEntry(self, (unsigned char)self->subStep++);
         /* fall through */
     case ITEM_STEP_RUN:
-        self->velocity.y += (-0.1f);
+        self->velocity.y += -0.1f;
         Item_HomingScanAndSteer(self, &self->rotation.y, 1);
         break;
     case 2:
         break;
     }
-    Item_DecayVelocityScalar(self, 1.5f);
+    Item_EaseScale(self, 1.5f);
     hit = ItemCollision_Check(self);
     switch (hit) {
     case ITEMCOLL_HIT:
@@ -408,7 +408,7 @@ void GabyouTripleChild_TickActive(ItemObject *self, ItemWorkCommon *sub)
         if (self->variant == 0) {
             ItemObject_DecrementCategoryBudget(self);
         }
-        SpriteSlot_Container_Free(self);
+        ItemObject_FreeToPool(self);
     }
     }
 }
@@ -448,7 +448,7 @@ void GabyouTripleChild_TickHitResolve(ItemObject *self, ItemWorkCommon *sub)
             return;
         }
     }
-    Item_DecayVelocityScalar(self, 1.5f);
+    Item_EaseScale(self, 1.5f);
     switch (self->mode) {
     case 0:
         self->rotation.x = BuildOrientationFromYaw(self->rotation.x - 0.087266445f);
@@ -469,7 +469,7 @@ void GabyouTripleChild_TickHitResolve(ItemObject *self, ItemWorkCommon *sub)
     }
     if (sub->target == 0) {
         if (self->mode != ITEM_REACT_TIMEOUT) {
-            self->velocity.y += (-0.1f);
+            self->velocity.y += -0.1f;
         }
         pos2 = self->position;
         if (ItemObject_GetGroundTypeAt(&pos2, &groundY, 0) != 0) {
@@ -477,7 +477,7 @@ void GabyouTripleChild_TickHitResolve(ItemObject *self, ItemWorkCommon *sub)
             sub->u14.groundY = groundY;
         }
     } else {
-        sub->vel.y += (-0.1f);
+        sub->vel.y += -0.1f;
         Vec3_Add_DestFirst(&sub->anchor, &sub->anchor, &sub->vel);
         Mtx44_GetTranslation_RowMajor(&kartPos2, KartDriver_GetKartRootMtx(sub->target));
         Vec3_Add_DestFirst(&self->position, &kartPos2, &sub->anchor);
@@ -512,7 +512,7 @@ static void GabyouTriple_OrbitBack(ItemObject *self, ItemWorkCommon *sub)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 1.5f);
+    Item_EaseScale(self, 1.5f);
     if (Item_OrbitAnchorKart(self, &sub->anchor, sub->timers[0], 0.26179934f, 0.26179934f) != 0) {
         Item_Finish(self);
     }

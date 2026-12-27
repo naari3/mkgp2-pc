@@ -1,11 +1,7 @@
 #include "game/Tachometer.h"
 #include "game/types/c_region.h"
 C_REGION_BEGIN
-/* === extracted from auto_03_800AB17C_text === */
-/* Copy into the TU between forward decls and function bodies; */
-/* keep emit order = target section layout (do not sort). */
 
-/* --- extern decls: sda21-referenced data --- */
 /* .sdata: the speed the needle's full scale stands for, and the reference
  * speed the game sets (also the digit scale). */
 float g_tachometer_maxDisplaySpeed = 1.0f;
@@ -15,25 +11,17 @@ extern unsigned int g_tachometer_coinCount;
 extern unsigned int g_tachometer_coinTier;
 extern unsigned char g_tachometer_isInitialized;
 
-/* --- function index (3 fns, .text 0x800AB17C..0x800AB220) ---
- * [  0] 0x800AB17C size:0x20    global Tachometer_SetMaxSpeedRef
- * [  1] 0x800AB19C size:0x20    global Tachometer_SetDisplaySpeedRef
- * [  2] 0x800AB1BC size:0x64    global Tachometer_SetCoinCount
- */
-
-/* --- forward decls --- */
 int Tachometer_SetMaxSpeedRef(float value);
-int Tachometer_SetDisplaySpeedRef(float value);
+int Tachometer_SetSlideX(float value);
 int Tachometer_SetCoinCount(int count);
 
-/* --- asm function bodies (.text order = fn address order) --- */
 int Tachometer_SetMaxSpeedRef(float value) { /* 0x800AB17C size:0x20 */
     if (!g_tachometer_isInitialized) return 0;
     g_tachometer_maxSpeedRef = value;
     return 1;
 }
 
-int Tachometer_SetDisplaySpeedRef(float value) { /* 0x800AB19C size:0x20 */
+int Tachometer_SetSlideX(float value) { /* 0x800AB19C size:0x20 */
     if (!g_tachometer_isInitialized) return 0;
     g_tachometer_slideX = value;
     return 1;
@@ -136,25 +124,21 @@ static TachGlyphPos s_tachPos[40] = {
     { 26, 621.0f, 383.0f }
 };
 static int s_tachGlyph[10] = { 28, 29, 30, 31, 32, 33, 34, 35, 36, 37 };
-extern void SpriteHandle_RecomputeCull(int h); /* game/SpriteHandle.h declares it with other types than this unit uses */
-extern void SpriteHandle_SetActiveFlag(int h, unsigned char on); /* game/SpriteHandle.h declares it with other types than this unit uses */
-extern void SpriteLayer_SetResource(int h, int res); /* game/SpriteHandle.h declares it with other types than this unit uses */
+extern void SpriteHandle_RecomputeCull(int h); /* game/SpriteHandle.h declares it the same way, but in this C part it forward-declares struct ResCtrl, which Tachometer_Init.inc then defines in C++ (tag redefined) */
+extern void SpriteHandle_SetActiveFlag(int h, unsigned char on); /* game/SpriteHandle.h declares it the same way, but in this C part it forward-declares struct ResCtrl, which Tachometer_Init.inc then defines in C++ (tag redefined) */
+extern void SpriteLayer_SetResource(int h, int res); /* game/SpriteHandle.h declares it the same way, but in this C part it forward-declares struct ResCtrl, which Tachometer_Init.inc then defines in C++ (tag redefined) */
 
-extern void SpriteHandle_SetScale(int h, float sx, float sy); /* game/SpriteHandle.h declares it with other types than this unit uses */
+extern void SpriteHandle_SetScale(int h, float sx, float sy); /* game/SpriteHandle.h declares it the same way, but in this C part it forward-declares struct ResCtrl, which Tachometer_Init.inc then defines in C++ (tag redefined) */
 
-extern void SpriteHandle_SetPos(int h, float x, float y); /* game/SpriteHandle.h declares it with other types than this unit uses */
+extern void SpriteHandle_SetPos(int h, float x, float y); /* game/SpriteHandle.h declares it the same way, but in this C part it forward-declares struct ResCtrl, which Tachometer_Init.inc then defines in C++ (tag redefined) */
 
-/* --- extern decls: sda21-referenced data --- */
 extern float g_tachometer_maxSpeedRef;
 extern float g_tachometer_offsetX;
 extern float g_tachometer_offsetY;
-extern float g_tachometer_slideX;
 #include "game/clGame.h"
 extern float g_tachometer_displaySpeed;
-extern unsigned char g_tachometer_isInitialized;
 extern unsigned char g_tachUnit;
 
-/* --- extern decls: large-data refs (@ha/@l pairs) --- */
 extern int g_tachGlyphRes[38][2];
 extern unsigned int g_tachSprites[];
 

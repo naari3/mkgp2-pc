@@ -2,7 +2,9 @@
 #define GAME_GAMEIDS_H
 
 /* Ids the game keeps in plain ints (g_gameMode, g_ccClass, g_cupId, ...).
- * Variables stay int: only the values are named, so the code is the same.
+ * Most variables stay int and only the values are named. g_ccClass and
+ * g_characterId have their enum type: clCSSceneAccolade.cpp and
+ * clFlowItem.cpp read them through a conversion that int does not give.
  * Each name comes from a string or table in the game; see the comments. */
 
 /* g_gameMode. PlayStats counts gp*, ta* and vs* plays by these values. */
@@ -22,7 +24,7 @@ enum CcClass {
 
 /* g_cupId. 1-8: the stages, named after the clMapEffect class each one
  * creates (mapeffect.cpp); 9-16: their challenge games, after the clCGame
- * class MiniGame_CreateByCourseid creates. "MARIO STAGE", "DK STAGE",
+ * class MiniGame_CreateByCupId creates. "MARIO STAGE", "DK STAGE",
  * "WARIO STAGE", "PAC-MAN STAGE", "BOWSER STAGE" and "RAINBOW STAGE" are
  * the menu names of 1-6. */
 enum CupId {
@@ -105,6 +107,26 @@ enum RaceSyncStep {
     SYNC_RACE_WAIT = 0x2B,
     SYNC_RACE_RUN = 0x2C,
     SYNC_RACE_EXIT = 0x2D
+};
+
+/* The sync targets of the scenes after a race, named after the scenes that
+ * set them: the coin mileage scene waits for the peers; the player goes on
+ * to the next linked race; the player goes to the card menu; the player's
+ * play is over (game over, continue declined, a challenge minigame
+ * finished). The continue screens of a linked game set FLOW_ENTRY_BT.
+ * clCSPartsContPlayerBT also reads 0x2E, which no unit of the game sets. */
+/* The empty image: a sprite or animation slot set to it shows nothing
+ * (digits hidden in front of a number, unused name plates, ...). Animation
+ * slots that start out empty are also looked up by this id. */
+enum CommonResource {
+    RES_BLANK = 0x1ECD
+};
+
+enum ResultSyncTarget {
+    SYNC_COIN_MILAGE = 0x2F,
+    SYNC_NEXT_RACE = 0x32,
+    SYNC_TO_CARD = 0x33,
+    SYNC_PLAY_END = 0x34
 };
 
 /* Sync targets outside the flow and the race: the service (test) menu is

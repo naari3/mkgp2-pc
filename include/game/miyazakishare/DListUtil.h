@@ -1,7 +1,7 @@
 #ifndef GAME_MIYAZAKISHARE_DLISTUTIL_H
 #define GAME_MIYAZAKISHARE_DLISTUTIL_H
 
-/* Shared helpers of the miyazaki code (src/game/miyazakishare/DListUtil.c):
+/* Shared helpers of the miyazaki code (src/game/miyazakishare/miyazakishare.cpp):
  * table sine/cosine, curve points, JObj/MObj/TObj tree helpers and the
  * debug screen fill, and the display-list walkers that read a polygon
  * object's faces in world space.
@@ -9,7 +9,7 @@
  * The byte arguments of SetMObjFlag, SetJObjDObjsFlag and
  * JObjTree_SetAdjustColorAlpha are declared int, the way most callers pass
  * them (the definitions store only the low byte). clCGameDemoKP.cpp and
- * Scene_80163C68Private.h redeclare one function with the byte or int view
+ * clCSScenePlayDemoPrivate.h redeclare one function with the byte or int view
  * their call sites show, renaming this declaration out of the way. */
 
 #ifdef __cplusplus

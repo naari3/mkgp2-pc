@@ -5,7 +5,7 @@
 /* Debug menu stack (Miyazaki's console): a chain of menus from the root to
  * the top one, plus one optional popup.
  * Built with deferred inlining, which emits the functions in reverse source
- * order: the file reads from DbgMenu_Push down to DbgMenu_DeleteChildren. */
+ * order: the file reads from DbgMenu_Push down to Menu::DeleteChildren. */
 
 #include "game/types/clInputInterface.h"
 #include "game/InputButtons.h"
@@ -114,7 +114,7 @@ extern "C" void DbgMenu_Update(void) {
 #define REPEAT() (++g_dbgMenuRepeatTimer > 15 && g_dbgMenuRepeatTimer % 5 == 0)
 
 unsigned int Menu::ReadInput() {
-    clInputInterface *in = InputMgr_GetPlayer(GetInputManager(), 0);
+    clInputInterface *in = GetInputManager()->GetPlayer(0);
 
     if (in->IsPressed(INPUT_STEER_MINUS)) {
         g_dbgMenuBlinkTimer = 0;
@@ -321,11 +321,11 @@ Menu::~Menu() {
     Clear();
 }
 
-extern "C" void DbgMenu_SetCallback(Menu *m, MenuCallback callback) {
-    m->callback = callback;
+void Menu::SetCallback(MenuCallback newCallback) {
+    callback = newCallback;
 }
 
-extern "C" void DbgMenu_AddItem(Menu *m, const char *name) {
+void Menu::AddItem(const char *name) {
     MenuItem *it = new MenuItem;
     unsigned long i;
     if (it == 0) {
@@ -339,14 +339,14 @@ extern "C" void DbgMenu_AddItem(Menu *m, const char *name) {
         }
     }
     it->name[i] = 0;
-    if (m->count == 0) {
-        m->head = it;
-        m->tail = it;
+    if (count == 0) {
+        head = it;
+        tail = it;
     } else {
-        m->tail->next = it;
-        m->tail = it;
+        tail->next = it;
+        tail = it;
     }
-    m->count++;
+    count++;
 }
 
 void Menu::Clear() {

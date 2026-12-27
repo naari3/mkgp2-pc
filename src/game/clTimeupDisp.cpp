@@ -1,6 +1,6 @@
 /*
  * clTimeupDisp (0x8020E2D8..0x8020F02C): the "time up" logo task (resource
- * 0x2AFA) and the clTimeupTime task it runs in a clCTaskManager.
+ * RES_TIMEUP_LOGO) and the clTimeupTime task it runs in a clCTaskManager.
  *
  * Real classes: the compiler emits the base lists, vtables and RTTI of
  * clTimeupDisp, clTimeupTime and clTimeupInterface, the weak
@@ -26,8 +26,9 @@
 #include "game/FlowScene.h"
 #include "game/types/clFloatCntScheduler.h"
 
-extern "C" {
-}
+/* The "time up" logo. */
+enum TimeupResource { RES_TIMEUP_LOGO = 0x2AFA };
+
 
 class clTimeupInterface : public clCTaskInterface {
 public:
@@ -55,7 +56,8 @@ public:
 
 #include "game/types/clTimeupDisp.h"
 
-inline clTimeupDisp::clTimeupDisp(int layer_, int id_) : clCTaskInterface(id_), layer(layer_), list(new clCTaskManager) {
+inline clTimeupDisp::clTimeupDisp(int layer_, int id_)
+    : clCTaskInterface(id_), layer(layer_), list(new clCTaskManager) {
     clCTaskManager *l = list.get();
     l->Add(new clTimeupTime(layer_, 0), 0);
 }
@@ -63,11 +65,10 @@ inline clTimeupDisp::clTimeupDisp(int layer_, int id_) : clCTaskInterface(id_), 
 /* Not inline: clTimeupInterface's key function, so its table, base list and
  * record are queued here, in front of clTimeupTime's. The default inliner
  * still expands it in ~clTimeupTime. */
-clTimeupInterface::~clTimeupInterface() {
-}
+clTimeupInterface::~clTimeupInterface() {}
 
 clTimeupTime::clTimeupTime(int layer_, int id_) : clTimeupInterface(layer_, id_) {
-    key1.reset(new clFloatCntSchedule(11, (-5.0f), 310.0f));
+    key1.reset(new clFloatCntSchedule(11, -5.0f, 310.0f));
     key1->Append(8, 280.0f);
     key1->Append(7, 310.0f);
     key1->Append(0x5A, 310.0f);
@@ -89,16 +90,14 @@ clTimeupTime::clTimeupTime(int layer_, int id_) : clTimeupInterface(layer_, id_)
 #include "src/game/clTimeupDisp_dtor.inc"
 #include "game/SpriteHandle.h"
 
-void clTimeupTime::Finish() {
-    delete this;
-}
+void clTimeupTime::Finish() { delete this; }
 
 void clTimeupTime::Update() {
     ResCtrl rc;
-    rc.resId = 0x2AFA;
+    rc.resId = RES_TIMEUP_LOGO;
     rc.Show(320.0f, seq1->tween->Value(), 1.0f);
     rc.SetScaleXY(seq2->tween->Value(), seq3->tween->Value());
-    SpriteHandle_DrawOnce(&rc, layer);
+    rc.DrawOnce(layer);
     seq1->Update();
     seq2->Update();
     seq3->Update();
@@ -107,27 +106,17 @@ void clTimeupTime::Update() {
     }
 }
 
-void clTimeupTime::Draw() {
-}
+void clTimeupTime::Draw() {}
 
-clTimeupDisp::~clTimeupDisp() {
-}
+clTimeupDisp::~clTimeupDisp() {}
 
-clTimeupDisp *clTimeupDisp::Create(int layer, int id) {
-    return new clTimeupDisp(layer, id);
-}
+clTimeupDisp *clTimeupDisp::Create(int layer, int id) { return new clTimeupDisp(layer, id); }
 
-void clTimeupDisp::Preload() {
-    PreloadResource(0x2AFA);
-}
+void clTimeupDisp::Preload() { PreloadResource(RES_TIMEUP_LOGO); }
 
-void clTimeupDisp::Unload() {
-    ReleaseResource(0x2AFA);
-}
+void clTimeupDisp::Unload() { ReleaseResource(RES_TIMEUP_LOGO); }
 
-void clTimeupDisp::Finish() {
-    delete this;
-}
+void clTimeupDisp::Finish() { delete this; }
 
 void clTimeupDisp::Update() {
     if (list->Count() <= 0) {
@@ -136,6 +125,4 @@ void clTimeupDisp::Update() {
     list->Update();
 }
 
-void clTimeupDisp::Draw() {
-    list->Draw();
-}
+void clTimeupDisp::Draw() { list->Draw(); }

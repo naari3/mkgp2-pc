@@ -5,7 +5,7 @@
 
 typedef struct DListJObjMatrix { char pad[0x44]; float mtx[3][4]; } DListJObjMatrix;
 
-#include "game/types/DListVec.h"
+#include "game/types/Vec.h"
 #include "game/types/SpecialFaceSource.h"
 #include "game/types/DListVtxDesc.h"
 #include "game/types/VtxAttrEntry.h"
@@ -15,12 +15,12 @@ typedef VtxAttrEntry DListAttrEntry;
 extern DListAttrEntry g_dlistVtxAttrs[22];
 extern unsigned int g_dlistVtxSize;
 extern void DList_SetupVtxLayout(VtxDesc *verts);
-extern const char lbl_80376F9C[], lbl_80376FB0[];
+extern const char g_miyazakishareFileName[], g_dlistUnknownCommandMsg[];
 extern void OSPanic(const char *, int, const char *, ...);
 extern void __assert(const char *, int, const char *);
-extern void PSMTXMultVec(float (*)[4], const DListVec *, DListVec *);
+#include "game/types/mtx_fns.h"
 
-static inline void ReadPosition__Faces(unsigned char *p, DListVec *out) {
+static inline void ReadPosition__Faces(unsigned char *p, Vec *out) {
     int i;
     for (i = 0; i < 22; ++i) {
         if (!g_dlistVtxAttrs[i].desc || g_dlistVtxAttrs[i].desc->attr == 255) break;
@@ -88,7 +88,7 @@ static inline unsigned int CmdSize__Faces(unsigned char *p) {
     case 0xb8:
         return 0;
     }
-    OSPanic(lbl_80376F9C, 0x103, lbl_80376FB0);
+    OSPanic(g_miyazakishareFileName, 0x103, g_dlistUnknownCommandMsg);
     return 0;
 }
 

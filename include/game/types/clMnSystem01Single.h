@@ -17,7 +17,6 @@
 
 #include "game/types/PlayerData.h"
 
-#include "game/types/SyncSlot.h"
 
 #include "game/types/InputState.h"
 
@@ -28,14 +27,11 @@ extern int g_cardMode;
 void card_force_backup_now(void);
 unsigned char PlayerData_AllCupsCleared3rd(PlayerData *pd, int ccClass);
 void clMnSetting_SetCup(clMnSetting *mgr, int cup);
-void clMnLabelManager_Free(void);
-void clMnLabelManager_Load(int layer);
-int clMnLabel_Add(int cur);
 clMnTaskInterface *clMnBackTask_Create(int id);
 void clMnTaskManager_Kill(FlowSceneList *list, int id);
 #include "game/clMnSetting.h"
 clSceneInterface *clMnCard_Create(void);
-clSceneInterface *clEzNamCam2_Create(int chara, int mode);
+clSceneInterface *clEzNamCam2_Create(int player, int mode);
 clSceneInterface *clCSSceneCardBrowse_Create(void);
 #include "game/SpriteHandle.h"
 #include "game/BootDispatcher.h"
@@ -80,7 +76,7 @@ struct clMnSystem01Single : clSceneInterface {
         SetMode(g_gameMode);
     }
     void SelectFirstState() {
-        if (ServiceEnable_Get() && !ServiceValue_Get()) {
+        if (CardRwAvailable_Get() && !CardRwOff_Get()) {
             state = 1;
         } else {
             state = 2;

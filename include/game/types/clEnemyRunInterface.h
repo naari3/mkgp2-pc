@@ -10,7 +10,7 @@ extern "C++" { /* includers may wrap this header in extern "C" */
 #include <memory>
 }
 #include "game/types/PathFollower.h"
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 struct KartDriver;
 struct TornadoEffect;
@@ -25,7 +25,7 @@ public:
     KartDriver *owner;
     TornadoEffect *tornado;
     int kartId,pathId,characterId;
-    Vec3 corners[4];             /* 0x1C: ground probe points (KartPhysics_AlignToGround) */
+    Vec corners[4];             /* 0x1C: ground probe points (KartPhysics_AlignToGround) */
     Vec3c position,previous;
     unsigned char active;
     char reserved65[3];
@@ -43,7 +43,7 @@ public:
     Vec3c push,collision;
     EnemyRunMatrix world;
     void *collidedObject;        /* 0x124: set by clEnemyRunInterface::SetCollidedObject */
-    void *collidedKart;          /* 0x128: render object of the kart hit this frame */
+    KartDriver *collidedKart;    /* 0x128: driver of the kart hit this frame */
     Vec3c vector12C;
     unsigned char wallHit;       /* 0x138 */
     char reserved139[3];
@@ -56,7 +56,7 @@ public:
     float fallingVelocity;
     unsigned char airborne;
     char reserved16D[3];
-    Vec3 targetPosition,velocity;
+    Vec targetPosition,velocity;
     unsigned char warped;
     char reserved189[3];
     int currentPath,previousPath;
@@ -65,8 +65,8 @@ public:
     void StartSpin();
     void SetAccel(unsigned char value);
     void SetBrake(unsigned char value);
-    void AccelInterpolate(float a, float b);
-    void SetSpeedImmediate(float a, float b);
+    void AccelInterpolate(float minSpeed, float maxSpeed);
+    void SetSpeedImmediate(float minSpeed, float maxSpeed);
     void SetYawBias(float v);
     void SetTurnStep(float v);
     void SetGrounded(unsigned char v);
@@ -81,8 +81,8 @@ public:
     void AddPush(const float *v);
     void SetWarped(unsigned char v);
     int IsColliding();
-    int GetCollidedObject();
-    int GetCollisionKartIdx();
+    void *GetCollidedObject();
+    KartDriver *GetCollidedKart();
     float GetHeading();
     float GetYaw();
     float GetYawF();
@@ -92,6 +92,17 @@ public:
     int GetPath();
     int GetWaypointIndex() const;
     void PickRunChance();
+    void UpdateSmoothing();
+    void GroundedMovement();
+    float CalcRivalAvoidance();
+    void ApplyMovementForce();
+    void ApplyCollisionForce();
+    void AlignToGround(struct Vec *position, struct PhysicsGroundMatrix *orientation, float yaw);
+    void WallCollisionCheck();
+    bool KartCollisionCheck();
+    void RenewLine();
+    Vec3c *GetPositionPtr();
+    EnemyRunMatrix *GetOrientMatrixPtr();
 };
 
 class clEnemyRunType1 : public clEnemyRunInterface {

@@ -14,7 +14,7 @@ struct clMrrFace {
     unsigned char active;
     float x, y, scale;
     unsigned char flip;
-    int resource, alias, variant, texture;
+    int resource, photo, variant, texture;
     struct clMrrCaution *caution; /* pulsing warning over the face (ItemPanel_DrawCaution) */
     VObject *unusedObject;
     struct clMrrItem *item;       /* the item the rival holds */
@@ -22,11 +22,8 @@ struct clMrrFace {
     clMrrFace(KartDriver *, int);
 };
 struct RivalPosition { float x, y, z; };
-#include "game/types/RivalWaypoint.h"
+#include "game/types/PathCursor.h"
 extern "C" {
-int Path_GetTotalCount(PathManager *);
-RivalWaypoint *Path_GetWaypointPtr(PathManager *, int);
-int Waypoint_FindNearest(PathManager *, int, float, float, float, float);
 #include "game/clGame.h"
 #include "game/KartItem.h"
 #include "game/types/tween_set_order.h"
@@ -46,14 +43,14 @@ inline clMrrFace::clMrrFace(KartDriver *render_, int layer_) :
     mark = new clFaceEffect(render_, layer_);
     variant = render_->slot;
     if (g_gameMode == GAMEMODE_GP) {
-        if (!FaceEffect_GetRes(&alias, &resource, &texture, variant, render_->chara, 0)) {
+        if (!FaceEffect_GetRes(&photo, &resource, &texture, variant, render_->chara, 0)) {
             resource = FaceEffect_GetNameRes(6, render_->chara, 0);
         }
     } else if (g_gameMode == GAMEMODE_VS) {
-        if (!FaceEffect_GetSlotRes(&alias, &resource, &texture, variant, render_->chara)) {
+        if (!FaceEffect_GetSlotRes(&photo, &resource, &texture, variant, render_->chara)) {
             resource = FaceEffect_GetNameRes(6, render_->chara, 0);
         }
     }
-    flip = FaceEffect_IsEmblemId__Fi(resource);
+    flip = FaceEffect_IsEmblemId(resource);
 }
 #endif

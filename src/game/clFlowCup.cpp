@@ -1,15 +1,13 @@
-/* ---- clFlowCup.cpp ---- */
-
+/* clFlowCup (0x801C64DC..0x801C9288): the cup select page of the flow, with
+ * the figure screen's per-cup round availability (RefreshUnlocks). */
 /* Figure screen: the first label of each cup (+8 for the second page). */
 extern "C" const short g_figureCupLabelIds[8] = {7842, 7843, 7844, 7845, 7846, 7847, 7848, 7849};
 
-/* sdata symbols referenced from asm */
-/* clFlowCup extab bundle: generated from target assembly. */
 /*
  * clFlowCup::Draw    @ 0x801C7360 (0x3CC)
  * clFlowCup::Update  @ 0x801C772C (0x11C8)
  * clFlowCup::~clFlowCup @ 0x801C88F4 (0x1C0)
- * clFlowCup_Init   @ 0x801C8AB4 (0x7D4)
+ * clFlowCup::clFlowCup @ 0x801C8AB4 (0x7D4)
  *
  * Keep fragment order equal to target extab/extabindex and .text order.
  */
@@ -33,35 +31,16 @@ extern "C" const short g_figureCupLabelIds[8] = {7842, 7843, 7844, 7845, 7846, 7
 struct CupName {
     short id0;
     short id1;
-    float xEn;
     float xJp;
+    float xEn;
 };
 
 extern "C" {
 extern CupName g_cupNames[];
 #include "game/SpriteHandle.h"
 
-/* === extracted from auto_clFlowCup_Draw_text === */
-/* Copy into the TU between forward decls and function bodies; */
-/* keep emit order = target section layout (do not sort). */
-
-/* --- extern decls: branch callees (bl/b targets) --- */
-/* Open prototype (`extern void Foo();`) accepts any call signature; */
-/* refine if the real prototype matters for header consumers. */
 #include "game/BootDispatcher.h"
 
-/* --- extern decls: sda21-referenced data --- */
-
-/* --- extern decls: large-data refs (@ha/@l pairs) --- */
-/* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
-/* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
-
-/* --- function index (1 fns, .text 0x801C7360..0x801C772C) ---
- * [  0] 0x801C7360 size:0x3CC   global Draw__9clFlowCupFv
- */
-
-/* --- forward decls --- */
-/* --- asm function bodies (.text order = fn address order) --- */
 static inline void DrawSprite(void *spr) {
     if (spr != 0) {
         ((Sprite *)spr)->Draw();
@@ -111,13 +90,11 @@ CupName g_cupNames[9] = {
 #include "game/clGame.h"
 #include "game/PlayerDataCard.h"
 
-
 /* === clFlowCup::Update === */
 struct InputManager;
 #include "game/InputMgr.h"
 #include "game/MenuInputEnable.h"
 #include "game/PlayerData_AllCupsCleared3rd.h"
-
 
 const CupSide g_cupArrowPositions[8] = {
     { 52.0f, 192.0f, -130.0f, 132.0f, 192.0f, -50.0f },
@@ -130,12 +107,6 @@ const CupSide g_cupArrowPositions[8] = {
     { 508.0f, 195.0f, 130.0f, 604.0f, 195.0f, 50.0f }
 };
 extern short g_cupMusicIds[];
-
-/* --- function index (1 fns, .text 0x801C772C..0x801C88F4) ---
- * [  0] 0x801C772C size:0x11C8  global Update__9clFlowCupFv
- */
-
-/* --- forward decls --- */
 
 static inline void SetPairAlpha(clFlowCup *self, float a) {
     self->pairs[0].a->alpha = a;
@@ -154,7 +125,7 @@ static inline void PlayCupMusic(clFlowCup *self, int sel) {
     if (self->music != 0 && self->musicState == 1) {
         self->musicSel = sel;
         self->music->SetupAnim(0x183, 0, 0);
-        Sprite_SetAnimParam(self->music, 0x1744, g_cupMusicIds[self->musicSel]);
+        self->music->SetAnimParam(0x1744, g_cupMusicIds[self->musicSel]);
         self->music->Preload();
         self->music->SetFlag(1);
     }
@@ -165,28 +136,6 @@ static inline void SetX(Sprite *spr, float x) {
 }
 
 #include "game/SpritePosInline.h"
-
-
-
-/* === extracted from auto_clFlowCup_Dtor_text === */
-/* Copy into the TU between forward decls and function bodies; */
-/* keep emit order = target section layout (do not sort). */
-
-/* --- extern decls: branch callees (bl/b targets) --- */
-/* Open prototype (`extern void Foo();`) accepts any call signature; */
-/* refine if the real prototype matters for header consumers. */
-
-/* --- extern decls: sda21-referenced data --- */
-
-/* --- extern decls: large-data refs (@ha/@l pairs) --- */
-/* Open array (`[]`) avoids sda21 strict-mode link errors when a future */
-/* promote rewrites the asm_fn to C and references the symbol as `arr[i]`. */
-
-/* --- function index (1 fns, .text 0x801C88F4..0x801C8AB4) ---
- * [  0] 0x801C88F4 size:0x1C0   global __dt__9clFlowCupFv
- */
-
-/* --- forward decls --- */
 
 static void TurnArrow(Sprite **arrow, float deg);
 static void CreateMusic(clFlowCup *self);
@@ -234,12 +183,10 @@ static inline int GetRound(clFlowCup *self) {
     return round;
 }
 
-/* === clFlowCup_Init (C++ ctor) === */
+/* === clFlowCup::clFlowCup === */
 /* === .data 0x8049AD58..0x8049AE70 (owned by this TU) === */
 
 }
-
-
 
 clFlowCup::clFlowCup() {
     int i;
@@ -332,401 +279,396 @@ clFlowCup::clFlowCup() {
     this->RefreshUnlocks(round);
     for (int k = 0; k < 9; k++) {
         icons[k] = new Sprite(0x180, 1, 0);
-        Sprite_SetAnimParam(icons[k], 0x1777, g_cupIconIds[k].label);
+        icons[k]->SetAnimParam(0x1777, g_cupIconIds[k].label);
         Sprite_SetPos(icons[k], 640.0f + g_cupIconIds[k].x, g_cupIconIds[k].y);
         icons[k]->SetScale(0.7f);
     }
     switchBack = new Sprite(0x18F, 1, 962.0f, 225.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     switchTitle = new Sprite(0x18E, 1, 960.0f, 191.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-    switchCaption = new Sprite(0x1C7, 0, (-666.0f), 45.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    switchCaption = new Sprite(0x1C7, 0, -666.0f, 45.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     if (mode == clFlowCup::PAGE_SECOND) {
         pageTitle = new Sprite(0x3A, 0, 320.0f, 191.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-        pageCaption = new Sprite(0x1C7, 0, (-26.0f), 45.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+        pageCaption = new Sprite(0x1C7, 0, -26.0f, 45.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     } else {
         pageTitle = new Sprite(0x38, 0, 320.0f, 191.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-        pageCaption = new Sprite(0xC8, 0, (-26.0f), 45.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-        Sprite_SetAnimParam(pageCaption, 0x1AD4, 0x1AE3);
+        pageCaption = new Sprite(0xC8, 0, -26.0f, 45.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+        pageCaption->SetAnimParam(0x1AD4, 0x1AE3);
     }
     if (MenuInput_Get() != 0) {
         MenuInput_SetEnabled(1);
     }
     InitBGM();
-    FlowTimer_Set((-1.0f));
+    FlowTimer_Set(-1.0f);
     SetupBgSprites(1);
     CreateMusic(this);
     InitRumbleController(1);
 }
 
-#define self this
 clFlowCup::~clFlowCup() {
     int round;
     int i;
     int j;
 
     DestroyRumbleController();
-    g_roundIndex = GetRound(self);
+    g_roundIndex = GetRound(this);
     if (MenuInput_Get() != 0) {
         MenuInput_SetEnabled(0);
     }
-    FlowTimer_Set((-1.0f));
+    FlowTimer_Set(-1.0f);
     ReleaseResource(g_cupNames[0].id1);
     ReleaseResource(g_cupNames[0].id0);
-    Sprite_Destroy(self->arrowLeft, 1);
-    Sprite_Destroy(self->arrowRight, 1);
-    Sprite_Destroy(self->pageBack, 1);
-    Sprite_Destroy(self->pageTitle, 1);
-    Sprite_Destroy(self->pageCaption, 1);
-    Sprite_Destroy(self->message, 1);
-    Sprite_Destroy(self->music, 1);
-    Sprite_Destroy(self->switchBack, 1);
-    Sprite_Destroy(self->switchTitle, 1);
-    Sprite_Destroy(self->switchCaption, 1);
+    delete this->arrowLeft;
+    delete this->arrowRight;
+    delete this->pageBack;
+    delete this->pageTitle;
+    delete this->pageCaption;
+    delete this->message;
+    delete this->music;
+    delete this->switchBack;
+    delete this->switchTitle;
+    delete this->switchCaption;
     for (i = 0; i < 9; i++) {
-        Sprite_Destroy(self->slots[i].sprite, 1);
-        Sprite_Destroy(self->icons[i], 1);
+        delete this->slots[i].sprite;
+        delete this->icons[i];
     }
     for (j = 0; j < 4; j++) {
-        Sprite_Destroy(self->pairs[j].a, 1);
-        Sprite_Destroy(self->pairs[j].b, 1);
+        delete this->pairs[j].a;
+        delete this->pairs[j].b;
     }
     SpriteSystem_ReleaseResources();
 }
-#undef self
 
-#define self this
 int clFlowCup::Update() {
     int i;
     int j;
 
     RumbleUpdate();
-    if (self->advance != 0) {
-        self->state++;
-        self->advance = 0;
+    if (this->advance != 0) {
+        this->state++;
+        this->advance = 0;
     }
-    self->timer++;
-    switch (self->state) {
+    this->timer++;
+    switch (this->state) {
     case clFlowCup::STATE_OPEN:
-        if (self->timer == 1) {
-            self->SetTileState(0, TILE_APPEAR);
+        if (this->timer == 1) {
+            this->SetTileState(0, TILE_APPEAR);
         }
-        if (self->timer == 6) {
-            self->SetTileState(1, TILE_APPEAR);
+        if (this->timer == 6) {
+            this->SetTileState(1, TILE_APPEAR);
         }
-        if (self->timer == 10) {
-            self->SetTileState(2, TILE_APPEAR);
+        if (this->timer == 10) {
+            this->SetTileState(2, TILE_APPEAR);
         }
-        if (self->timer == 14) {
-            self->SetTileState(3, TILE_APPEAR);
+        if (this->timer == 14) {
+            this->SetTileState(3, TILE_APPEAR);
         }
-        if (self->timer == 18) {
-            self->SetTileState(4, TILE_APPEAR);
+        if (this->timer == 18) {
+            this->SetTileState(4, TILE_APPEAR);
         }
-        if (self->timer == 20) {
-            self->SetTileState(5, TILE_APPEAR);
+        if (this->timer == 20) {
+            this->SetTileState(5, TILE_APPEAR);
         }
-        if (self->timer == 22) {
-            self->SetTileState(6, TILE_APPEAR);
+        if (this->timer == 22) {
+            this->SetTileState(6, TILE_APPEAR);
         }
-        if (self->timer == 26) {
-            self->SetTileState(7, TILE_APPEAR);
+        if (this->timer == 26) {
+            this->SetTileState(7, TILE_APPEAR);
         }
-        if (self->timer == 30) {
-            if (self->mode == clFlowCup::PAGE_SECOND) {
-                self->pageTitle->SetupAnim(0x18E, 1, 0);
-                self->pageCaption->SetupAnim(0x1C7, 1, 0);
+        if (this->timer == 30) {
+            if (this->mode == clFlowCup::PAGE_SECOND) {
+                this->pageTitle->SetupAnim(0x18E, 1, 0);
+                this->pageCaption->SetupAnim(0x1C7, 1, 0);
             } else {
-                self->pageTitle->SetupAnim(0x184, 1, 0);
-                self->pageCaption->SetupAnim(0x1DD, 1, 0);
-                Sprite_SetAnimParam(self->pageCaption, 0x1AD4, 0x1AE3);
+                this->pageTitle->SetupAnim(0x184, 1, 0);
+                this->pageCaption->SetupAnim(0x1DD, 1, 0);
+                this->pageCaption->SetAnimParam(0x1AD4, 0x1AE3);
             }
         }
-        if (self->timer == 40) {
-            if (self->mode == clFlowCup::PAGE_SECOND) {
-                self->pageBack = new Sprite(0x18F, 1, 322.0f, 225.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+        if (this->timer == 40) {
+            if (this->mode == clFlowCup::PAGE_SECOND) {
+                this->pageBack = new Sprite(0x18F, 1, 322.0f, 225.0f, 1.0f, 1.0f, 0.0f, 1.0f);
             } else {
-                self->pageBack = new Sprite(0x185, 1, 322.0f, 225.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+                this->pageBack = new Sprite(0x185, 1, 322.0f, 225.0f, 1.0f, 1.0f, 0.0f, 1.0f);
             }
-            self->showPageBack = 1;
+            this->showPageBack = 1;
         }
-        if (self->timer == 60) {
-            self->arrowLeft = new Sprite(0x9C, 1, 0);
-            self->arrowRight = new Sprite(0x9C, 1, 0);
-            self->arrowLeft->SetFlag(1);
-            self->arrowRight->SetFlag(1);
-            self->SetTileState(self->round, TILE_SELECTED);
-            UpdateSides(self);
-            FlowTimer_Set(self->timeLeft);
+        if (this->timer == 60) {
+            this->arrowLeft = new Sprite(0x9C, 1, 0);
+            this->arrowRight = new Sprite(0x9C, 1, 0);
+            this->arrowLeft->SetFlag(1);
+            this->arrowRight->SetFlag(1);
+            this->SetTileState(this->round, TILE_SELECTED);
+            UpdateSides(this);
+            FlowTimer_Set(this->timeLeft);
             g_flowHintFade = 1;
             g_flowHintVariant = 0;
-            self->advance = 1;
+            this->advance = 1;
             SetRumbleOutput(0, 1);
         }
-        if (self->timer >= 18 && self->timer <= 30) {
-            SetPairAlpha(self, ((float)self->timer - 18.0f) / 12.0f);
+        if (this->timer >= 18 && this->timer <= 30) {
+            SetPairAlpha(this, ((float)this->timer - 18.0f) / 12.0f);
         }
         break;
     case clFlowCup::STATE_SELECT: {
-        int prev = self->round;
+        int prev = this->round;
         int st;
 
         if (MenuInput_Get() != 0) {
-            { InputState *st = MenuInput_Get(); self->round += st->dir; }
-            if (self->round > 6) {
-                if (self->mode == clFlowCup::PAGE_FIRST && self->lastCupOpen == 0) {
-                    self->round = 6;
+            { InputState *st = MenuInput_Get(); this->round += st->dir; }
+            if (this->round > 6) {
+                if (this->mode == clFlowCup::PAGE_FIRST && this->lastCupOpen == 0) {
+                    this->round = 6;
                 }
-                if (self->mode == clFlowCup::PAGE_SECOND && self->lastCupOpenSecond == 0) {
-                    self->round = 6;
-                }
-            }
-            if (self->round > 7) {
-                self->round = 7;
-                if (self->mode == clFlowCup::PAGE_FIRST && PlayerData_AllCupsCleared3rd(&g_playerData, g_ccClass) == 1) {
-                    self->switchBack->SetupAnim(0x18F, 1, 0);
-                    self->switchTitle->SetupAnim(0x18E, 1, 0);
-                    self->switchCaption->SetupAnim(0x1C7, 1, 0);
-                    self->mode = clFlowCup::PAGE_SECOND;
-                    self->round = 0;
-                    self->state = clFlowCup::STATE_PAGE_TURN;
-                    self->timer = 0;
+                if (this->mode == clFlowCup::PAGE_SECOND && this->lastCupOpenSecond == 0) {
+                    this->round = 6;
                 }
             }
-            if (self->round < 0) {
-                self->round = 0;
-                if (self->mode == clFlowCup::PAGE_SECOND) {
-                    self->switchBack->SetupAnim(0x185, 1, 0);
-                    self->switchTitle->SetupAnim(0x184, 1, 0);
-                    self->switchCaption->SetupAnim(0x1DD, 1, 0);
-                    Sprite_SetAnimParam(self->switchCaption, 0x1AD4, 0x1AE3);
-                    self->mode = clFlowCup::PAGE_FIRST;
-                    self->round = 7;
-                    self->state = clFlowCup::STATE_PAGE_TURN;
-                    self->timer = 0;
+            if (this->round > 7) {
+                this->round = 7;
+                if (this->mode == clFlowCup::PAGE_FIRST && PlayerData_AllCupsCleared3rd(&g_playerData, g_ccClass) == 1) {
+                    this->switchBack->SetupAnim(0x18F, 1, 0);
+                    this->switchTitle->SetupAnim(0x18E, 1, 0);
+                    this->switchCaption->SetupAnim(0x1C7, 1, 0);
+                    this->mode = clFlowCup::PAGE_SECOND;
+                    this->round = 0;
+                    this->state = clFlowCup::STATE_PAGE_TURN;
+                    this->timer = 0;
+                }
+            }
+            if (this->round < 0) {
+                this->round = 0;
+                if (this->mode == clFlowCup::PAGE_SECOND) {
+                    this->switchBack->SetupAnim(0x185, 1, 0);
+                    this->switchTitle->SetupAnim(0x184, 1, 0);
+                    this->switchCaption->SetupAnim(0x1DD, 1, 0);
+                    this->switchCaption->SetAnimParam(0x1AD4, 0x1AE3);
+                    this->mode = clFlowCup::PAGE_FIRST;
+                    this->round = 7;
+                    this->state = clFlowCup::STATE_PAGE_TURN;
+                    this->timer = 0;
                 }
             }
         }
-        if (prev != self->round) {
-            self->SetTileState(prev, TILE_UNSELECTED);
-            self->SetTileState(self->round, TILE_SELECTED);
-            PlayCupMusic(self, self->round);
-            UpdateSides(self);
+        if (prev != this->round) {
+            this->SetTileState(prev, TILE_UNSELECTED);
+            this->SetTileState(this->round, TILE_SELECTED);
+            PlayCupMusic(this, this->round);
+            UpdateSides(this);
             PlaySelectChangeSE();
         }
-        st = self->nextScene;
+        st = this->nextScene;
         switch (st) {
         case -1:
-            CountDown(self);
-            InputMgr_GetPlayer(GetInputManager(), 0);
-            if (MenuInput_Get()->held == 1 || self->timeLeft < 0.0f) {
+            CountDown(this);
+            GetInputManager()->GetPlayer(0);
+            if (MenuInput_Get()->held == 1 || this->timeLeft < 0.0f) {
                 SetRumbleMode(0, 1, 1);
                 if (MenuInput_Get() != 0) {
                     MenuInput_SetEnabled(0);
                 }
-                if (self->round == 0) {
+                if (this->round == 0) {
                     SetCourseParams(7, 0, 0, 0);
                 }
-                if (self->round == 1) {
+                if (this->round == 1) {
                     SetCourseParams(1, 0, 0, 0);
                 }
-                if (self->round == 2) {
+                if (this->round == 2) {
                     SetCourseParams(8, 0, 0, 0);
                 }
-                if (self->round == 3) {
+                if (this->round == 3) {
                     SetCourseParams(2, 0, 0, 0);
                 }
-                if (self->round == 4) {
+                if (this->round == 4) {
                     SetCourseParams(3, 0, 0, 0);
                 }
-                if (self->round == 5) {
+                if (this->round == 5) {
                     SetCourseParams(4, 0, 0, 0);
                 }
-                if (self->round == 6) {
+                if (this->round == 6) {
                     SetCourseParams(5, 0, 0, 0);
                 }
-                if (self->round == 7) {
+                if (this->round == 7) {
                     SetCourseParams(6, 0, 0, 0);
                 }
-                StopTimer(self);
+                StopTimer(this);
             }
-            FlowTimer_Set(self->timeLeft);
-            st = self->nextScene;
+            FlowTimer_Set(this->timeLeft);
+            st = this->nextScene;
             break;
         }
         if (st != -1) {
             for (i = 0; i < 9; i++) {
-                if (i == self->round) {
-                    self->SetTileState(i, TILE_CHOSEN);
+                if (i == this->round) {
+                    this->SetTileState(i, TILE_CHOSEN);
                 } else {
-                    self->SetTileState(i, TILE_DISMISS);
+                    this->SetTileState(i, TILE_DISMISS);
                 }
             }
-            Sprite_Destroy(self->pageBack, 1);
-            Sprite_Destroy(self->arrowLeft, 1);
-            Sprite_Destroy(self->arrowRight, 1);
-            self->pageBack = 0;
-            self->timer = 0;
-            self->arrowLeft = 0;
-            self->arrowRight = 0;
-            self->advance = 1;
+            delete this->pageBack;
+            delete this->arrowLeft;
+            delete this->arrowRight;
+            this->pageBack = 0;
+            this->timer = 0;
+            this->arrowLeft = 0;
+            this->arrowRight = 0;
+            this->advance = 1;
             g_flowHintFade = -1;
-            FlowCaption_Open(0x15, self->mode, 0);
+            FlowCaption_Open(0x15, this->mode, 0);
         }
         break;
     }
     case clFlowCup::STATE_DECIDED:
-        if (self->timer == 60) {
-            self->SetTileState(self->round, TILE_LEAVE);
+        if (this->timer == 60) {
+            this->SetTileState(this->round, TILE_LEAVE);
             FlowGuide_Close();
-            if (self->music != 0 && self->musicState == 1) {
-                self->musicState = 2;
-                self->music->SetupAnim(0x35, 0, 0);
-                Sprite_SetAnimParam(self->music, 0x1744, g_cupMusicIds[self->musicSel]);
-                self->music->Preload();
+            if (this->music != 0 && this->musicState == 1) {
+                this->musicState = 2;
+                this->music->SetupAnim(0x35, 0, 0);
+                this->music->SetAnimParam(0x1744, g_cupMusicIds[this->musicSel]);
+                this->music->Preload();
             }
-            self->showPageBack = 0;
-            self->timer = 0;
-            self->advance = 1;
+            this->showPageBack = 0;
+            this->timer = 0;
+            this->advance = 1;
             SetRumbleOutput(0, 0);
         }
         break;
     case clFlowCup::STATE_CLOSE:
-        if (self->timer <= 10) {
-            SetPairAlpha(self, 1.0f - (float)self->timer / 10.0f);
-            self->frameSlideX = (-640.0f) * ((float)self->timer / 10.0f);
+        if (this->timer <= 10) {
+            SetPairAlpha(this, 1.0f - (float)this->timer / 10.0f);
+            this->frameSlideX = -640.0f * ((float)this->timer / 10.0f);
         }
-        if (self->timer >= 22 && self->music == 0) {
-            return self->nextScene;
+        if (this->timer >= 22 && this->music == 0) {
+            return this->nextScene;
         }
         break;
     case clFlowCup::STATE_PAGE_TURN: {
         float base;
         const CupIcon *mark;
 
-        if (self->mode == clFlowCup::PAGE_SECOND) {
-            self->cupSlideX = (-640.0f) * ((float)self->timer / 20.0f);
+        if (this->mode == clFlowCup::PAGE_SECOND) {
+            this->cupSlideX = -640.0f * ((float)this->timer / 20.0f);
         } else {
-            self->cupSlideX = 640.0f * ((float)self->timer / 20.0f);
+            this->cupSlideX = 640.0f * ((float)this->timer / 20.0f);
         }
-        if (self->timer <= 10) {
-            self->frameSlideX = (-640.0f) * ((float)self->timer / 10.0f);
+        if (this->timer <= 10) {
+            this->frameSlideX = -640.0f * ((float)this->timer / 10.0f);
         }
-        if (self->timer >= 20) {
-            self->cupSlideX = 0.0f;
-            self->frameSlideX = 0.0f;
-            self->state = clFlowCup::STATE_SELECT;
-            self->timer = 0;
-            if (self->mode == clFlowCup::PAGE_FIRST) {
-                self->round = 7;
-                self->pageBack->SetupAnim(0x185, 1, 0);
-                self->pageTitle->SetupAnim(0x184, 1, 0);
-                self->pageCaption->SetupAnim(0x1DD, 0, 0);
-                Sprite_SetAnimParam(self->pageCaption, 0x1AD4, 0x1AE3);
-                self->pageCaption->Preload();
+        if (this->timer >= 20) {
+            this->cupSlideX = 0.0f;
+            this->frameSlideX = 0.0f;
+            this->state = clFlowCup::STATE_SELECT;
+            this->timer = 0;
+            if (this->mode == clFlowCup::PAGE_FIRST) {
+                this->round = 7;
+                this->pageBack->SetupAnim(0x185, 1, 0);
+                this->pageTitle->SetupAnim(0x184, 1, 0);
+                this->pageCaption->SetupAnim(0x1DD, 0, 0);
+                this->pageCaption->SetAnimParam(0x1AD4, 0x1AE3);
+                this->pageCaption->Preload();
             } else {
-                self->round = 0;
-                self->pageBack->SetupAnim(0x18F, 1, 0);
-                self->pageTitle->SetupAnim(0x18E, 1, 0);
-                self->pageCaption->SetupAnim(0x1C7, 1, 0);
+                this->round = 0;
+                this->pageBack->SetupAnim(0x18F, 1, 0);
+                this->pageTitle->SetupAnim(0x18E, 1, 0);
+                this->pageCaption->SetupAnim(0x1C7, 1, 0);
             }
         }
-        base = 640.0f + self->cupSlideX;
-        if (self->mode == clFlowCup::PAGE_FIRST) {
-            base = (-640.0f) + self->cupSlideX;
+        base = 640.0f + this->cupSlideX;
+        if (this->mode == clFlowCup::PAGE_FIRST) {
+            base = -640.0f + this->cupSlideX;
         }
         for (i = 0; i < 8; i++) {
-            SetX(self->slots[i].sprite, self->cupSlideX + g_cupIconIds[i].x);
-            SetX(self->icons[i], base + g_cupIconIds[i].x);
+            SetX(this->slots[i].sprite, this->cupSlideX + g_cupIconIds[i].x);
+            SetX(this->icons[i], base + g_cupIconIds[i].x);
         }
         {
             float x = 322.0f + base;
 
-            self->switchBack->x = x;
-            self->switchTitle->x = x;
+            this->switchBack->x = x;
+            this->switchTitle->x = x;
         }
-        if (self->timer >= 10) {
-            self->switchCaption->x = 640.0f * ((float)(self->timer - 10) / 10.0f) + (-666.0f);
+        if (this->timer >= 10) {
+            this->switchCaption->x = 640.0f * ((float)(this->timer - 10) / 10.0f) + (-666.0f);
         } else {
-            self->switchCaption->x = (-666.0f);
+            this->switchCaption->x = -666.0f;
         }
         break;
     }
     }
-    if (self->pageCaption != 0) {
-        self->pageCaption->x = (-26.0f) + self->frameSlideX;
-        self->pageCaption->AdvanceAnim(0.0165f);
+    if (this->pageCaption != 0) {
+        this->pageCaption->x = -26.0f + this->frameSlideX;
+        this->pageCaption->AdvanceAnim(0.0165f);
     }
-    if (self->pageTitle != 0) {
-        self->pageTitle->x = 320.0f + self->cupSlideX;
-        self->pageTitle->AdvanceAnim(0.0165f);
+    if (this->pageTitle != 0) {
+        this->pageTitle->x = 320.0f + this->cupSlideX;
+        this->pageTitle->AdvanceAnim(0.0165f);
     }
-    if (self->pageBack != 0) {
-        Sprite_SetPos(self->pageBack, 322.0f + self->cupSlideX, 225.0f);
-        self->pageBack->AdvanceAnim(0.0165f);
+    if (this->pageBack != 0) {
+        Sprite_SetPos(this->pageBack, 322.0f + this->cupSlideX, 225.0f);
+        this->pageBack->AdvanceAnim(0.0165f);
     }
     for (i = 0; i < 9; i++) {
-        self->TickSlot(i);
+        this->TickSlot(i);
     }
-    if (self->music != 0 && self->music->AdvanceAnim(0.0165f) == 0) {
-        if (self->musicState == 0) {
-            self->musicState++;
-            PlayCupMusic(self, self->musicSel);
+    if (this->music != 0 && this->music->AdvanceAnim(0.0165f) == 0) {
+        if (this->musicState == 0) {
+            this->musicState++;
+            PlayCupMusic(this, this->musicSel);
         }
-        if (self->musicState == 2) {
-            Sprite_Destroy(self->music, 1);
-            self->music = 0;
-            self->musicState++;
+        if (this->musicState == 2) {
+            delete this->music;
+            this->music = 0;
+            this->musicState++;
         }
     }
     for (j = 0; j < 4; j++) {
-        if (self->roundState[j] != -1) {
-            ((&self->pairs[j].a)[self->roundState[j]])->AdvanceAnim(0.0165f);
+        if (this->roundState[j] != -1) {
+            ((&this->pairs[j].a)[this->roundState[j]])->AdvanceAnim(0.0165f);
         }
     }
-    if (self->message != 0) {
-        self->message->AdvanceAnim(0.0165f);
+    if (this->message != 0) {
+        this->message->AdvanceAnim(0.0165f);
     }
-    if (self->arrowLeft != 0) {
-        self->arrowLeft->AdvanceAnim(0.0165f);
+    if (this->arrowLeft != 0) {
+        this->arrowLeft->AdvanceAnim(0.0165f);
     }
-    if (self->arrowRight != 0) {
-        self->arrowRight->AdvanceAnim(0.0165f);
+    if (this->arrowRight != 0) {
+        this->arrowRight->AdvanceAnim(0.0165f);
     }
     return -1;
 }
-#undef self
 
-#define self this
 void clFlowCup::Draw() {
     int i;
     int j;
     int k;
 
-    if (self->pageTitle != 0) {
-        self->pageTitle->Draw();
+    if (this->pageTitle != 0) {
+        this->pageTitle->Draw();
     }
-    if (self->pageBack != 0) {
-        self->pageBack->Draw();
+    if (this->pageBack != 0) {
+        this->pageBack->Draw();
     }
-    if (self->music != 0) {
-        self->music->Draw();
+    if (this->music != 0) {
+        this->music->Draw();
     }
-    if (self->pageCaption != 0) {
-        self->pageCaption->Draw();
+    if (this->pageCaption != 0) {
+        this->pageCaption->Draw();
     }
     for (i = 0; i < 9; i++) {
-        if (i != self->round && self->slots[i].sprite != 0) {
-            DrawSprite(self->slots[i].sprite);
+        if (i != this->round && this->slots[i].sprite != 0) {
+            DrawSprite(this->slots[i].sprite);
         }
     }
-    if (self->state != clFlowCup::STATE_PAGE_TURN && self->round % 2 == 1) {
-        DrawSide(self);
+    if (this->state != clFlowCup::STATE_PAGE_TURN && this->round % 2 == 1) {
+        DrawSide(this);
     }
-    if (self->slots[self->round].sprite != 0) {
-        self->slots[self->round].sprite->Draw();
-        if (self->mode == clFlowCup::PAGE_SECOND) {
+    if (this->slots[this->round].sprite != 0) {
+        this->slots[this->round].sprite->Draw();
+        if (this->mode == clFlowCup::PAGE_SECOND) {
             SpriteAnimSample info;
 
-            self->slots[self->round].sprite->Sample((int)g_cupIconIds[self->round].sub, &info);
+            this->slots[this->round].sprite->Sample((int)g_cupIconIds[this->round].sub, &info);
             SprSlot_Create(0x15F4, 5, 0, 0, 0);
             SprSlot_SetPos(info.x - 40.0f, 42.0f + info.y);
             SprSlot_SetScale(0.8f, 0.8f);
@@ -734,57 +676,51 @@ void clFlowCup::Draw() {
             SprSlot_Commit();
         }
     }
-    if (self->state != clFlowCup::STATE_PAGE_TURN && self->round % 2 == 0) {
-        DrawSide(self);
+    if (this->state != clFlowCup::STATE_PAGE_TURN && this->round % 2 == 0) {
+        DrawSide(this);
     }
-    SprSlot_Create(g_cupNames[self->round].id0, 4, 0, 0, 0);
+    SprSlot_Create(g_cupNames[this->round].id0, 4, 0, 0, 0);
     SprSlot_SetPos(425.0f, 338.0f);
-    SprSlot_SetColor(1.0f, 1.0f, 1.0f, self->pairAlpha);
+    SprSlot_SetColor(1.0f, 1.0f, 1.0f, this->pairAlpha);
     SprSlot_Commit();
-    SprSlot_Create(g_cupNames[self->round].id1, 4, 0, 0, 0);
-    if (isJapanese() == 0) {
-        SprSlot_SetPos(g_cupNames[self->round].xEn, 338.0f);
+    SprSlot_Create(g_cupNames[this->round].id1, 4, 0, 0, 0);
+    if (isEnglishVersion() == 0) {
+        SprSlot_SetPos(g_cupNames[this->round].xJp, 338.0f);
     } else {
-        SprSlot_SetPos(g_cupNames[self->round].xJp, 338.0f);
+        SprSlot_SetPos(g_cupNames[this->round].xEn, 338.0f);
     }
-    SprSlot_SetColor(1.0f, 1.0f, 1.0f, self->pairAlpha);
+    SprSlot_SetColor(1.0f, 1.0f, 1.0f, this->pairAlpha);
     SprSlot_Commit();
     SprSlot_Create(0x174C, 4, 0, 0, 0);
     SprSlot_SetPos(274.0f, 386.0f);
-    SprSlot_SetColor(1.0f, 1.0f, 1.0f, self->pairAlpha);
+    SprSlot_SetColor(1.0f, 1.0f, 1.0f, this->pairAlpha);
     SprSlot_Commit();
     for (j = 0; j < 4; j++) {
-        if (self->roundState[j] != -1) {
-            ((&self->pairs[j].a)[self->roundState[j]])->Draw();
+        if (this->roundState[j] != -1) {
+            ((&this->pairs[j].a)[this->roundState[j]])->Draw();
         }
     }
-    if (self->message != 0) {
-        self->message->Draw();
+    if (this->message != 0) {
+        this->message->Draw();
     }
-    if (self->state == clFlowCup::STATE_PAGE_TURN) {
-        self->switchTitle->Draw();
-        self->switchBack->Draw();
-        self->switchCaption->Draw();
+    if (this->state == clFlowCup::STATE_PAGE_TURN) {
+        this->switchTitle->Draw();
+        this->switchBack->Draw();
+        this->switchCaption->Draw();
         for (k = 0; k < 9; k++) {
-            self->icons[k]->Draw();
+            this->icons[k]->Draw();
         }
     }
 }
-#undef self
 
 /* -inline deferred emits functions in reverse order of definition: these two come first in .text. */
-#include "game/sprite/Sprite.h"
-#include "game/types/Sprite.h"
-extern "C" {
-#include "game/clGame.h"
-}
 
 /* Plain static helpers: each is generated on its own (in reverse source
  * order under -inline deferred), which is what puts their constants in the
  * target .sdata2 order, then inlined into its caller and stripped. */
 static void StopTimer(clFlowCup *self) {
     self->nextScene = FLOW_ROUND;
-    self->timeLeft = (-1.0f);
+    self->timeLeft = -1.0f;
     PlayDecideSE();
 }
 
@@ -799,11 +735,11 @@ static inline void ShowTile(clFlowCup *self, CupSlot *slot, int index, int anim,
     if (!slot->sprite) slot->sprite = new Sprite(anim, 0, 0);
     else slot->sprite->SetupAnim(anim, 0, 0);
     if (self->mode == clFlowCup::PAGE_FIRST && index == 7 && self->lastCupOpen == 0)
-        Sprite_SetAnimParam(slot->sprite, 0x1777, g_cupIconIds[index + 1].label);
+        slot->sprite->SetAnimParam(0x1777, g_cupIconIds[index + 1].label);
     else if (self->mode == clFlowCup::PAGE_SECOND && index == 7 && self->lastCupOpenSecond == 0)
-        Sprite_SetAnimParam(slot->sprite, 0x1777, g_cupIconIds[index + 1].label);
-    else Sprite_SetAnimParam(slot->sprite, 0x1777, g_cupIconIds[index].label);
-    Sprite_SetAnimParam(slot->sprite, 0x1780, g_cupIconIds[index].sub);
+        slot->sprite->SetAnimParam(0x1777, g_cupIconIds[index + 1].label);
+    else slot->sprite->SetAnimParam(0x1777, g_cupIconIds[index].label);
+    slot->sprite->SetAnimParam(0x1780, g_cupIconIds[index].sub);
     slot->sprite->Preload();
     slot->sprite->SetPos(g_cupIconIds[index].x, dy + g_cupIconIds[index].y);
 }
@@ -860,17 +796,17 @@ unsigned char clFlowCup::TickSlot(int index) {
         slot->sprite->SetFlag(1);
         break;
     case TILE_DISMISS:
-        Sprite_Destroy(slot->sprite,1); slot->state=TILE_NONE; slot->sprite=0; return 0;
+        delete slot->sprite; slot->state=TILE_NONE; slot->sprite=0; return 0;
     case TILE_CHOSEN:
         if(slot->phase == 0) {
             if(!slot->sprite) slot->sprite=new Sprite(0x181,0,0);
             else slot->sprite->SetupAnim(0x181,0,0);
             if(this->mode == clFlowCup::PAGE_FIRST && index == 7 && !this->lastCupOpen)
-                Sprite_SetAnimParam(slot->sprite,0x1777,g_cupIconIds[index+1].label);
+                slot->sprite->SetAnimParam(0x1777, g_cupIconIds[index+1].label);
             else if(this->mode == clFlowCup::PAGE_SECOND && index == 7 && !this->lastCupOpenSecond)
-                Sprite_SetAnimParam(slot->sprite,0x1777,g_cupIconIds[index+1].label);
-            else Sprite_SetAnimParam(slot->sprite,0x1777,g_cupIconIds[index].label);
-            Sprite_SetAnimParam(slot->sprite,0x1780,g_cupIconIds[index].sub);
+                slot->sprite->SetAnimParam(0x1777, g_cupIconIds[index+1].label);
+            else slot->sprite->SetAnimParam(0x1777, g_cupIconIds[index].label);
+            slot->sprite->SetAnimParam(0x1780, g_cupIconIds[index].sub);
             slot->sprite->Preload();
             slot->sprite->SetPos(g_cupIconIds[index].x,15.0f+g_cupIconIds[index].y);
             slot->sprite->SetScale(1.0f);
@@ -888,15 +824,13 @@ unsigned char clFlowCup::TickSlot(int index) {
     case TILE_LEAVE:
         slot->ticks++;
         slot->sprite->SetPos(320.0f-640.0f*(float)slot->ticks/12.0f,260.0f);
-        if(slot->ticks>=12) { Sprite_Destroy(slot->sprite,1); slot->state=TILE_NONE; slot->sprite=0; }
+        if(slot->ticks>=12) { delete slot->sprite; slot->state=TILE_NONE; slot->sprite=0; }
         return 0;
     case TILE_UNSELECTED: case TILE_SELECTED: default: break;
     }
     return 1;
 }
 
-/* ---- clFlowFigure_Unlocks.c ---- */
-#include "game/types/PlayerData.h"
 /* Figure flow round availability, 801C64DC: which rounds of the cup page are
  * open. Under -inline deferred it is generated last, so it comes first in
  * .text. */
@@ -948,7 +882,7 @@ static void CreateMusic(clFlowCup *self) {
         self->musicState = 0;
         self->musicSel = 0;
         self->music = new Sprite(0x36, 0, 0);
-        Sprite_SetAnimParam(self->music, 0x1744, g_cupMusicIds[0]);
+        self->music->SetAnimParam(0x1744, g_cupMusicIds[0]);
         self->music->Preload();
         Sprite_SetPos(self->music, 320.0f, 370.0f);
     }

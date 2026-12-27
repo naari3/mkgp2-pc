@@ -1,5 +1,15 @@
+/*
+ * clLiveTest (0x801B70EC..0x801B76C8): the "Live Test" entry of the debug scene list
+ * (main.cpp), a browser for the race voice clips. Steering scrolls the clip
+ * list, the accelerator and brake lengthen or shorten the selected clip's
+ * length, button 0x800 steps to the next clip, 0x2000 plays the selected one
+ * and 0x400 calls RaceVoice_LiveTestButton. Draw lists five clips around the
+ * selection and the play time of the voice stream. The destructor deletes
+ * g_displayContext only when it is already null, so the context is kept.
+ */
 #include "game/voice/RaceVoice.h"
-#include "game/VoiceBrowser_private.h"
+#include "game/types/InputManager.h"
+#include "game/clLiveTestPrivate.h"
 #include "game/types/clJobRunner.h"
 
 #include "game/types/DisplayContext.h"
@@ -38,16 +48,16 @@ clLiveTest::~clLiveTest() {
 }
 
 int clLiveTest::Update() {
-    InputPlayer *input = InputMgr_GetPlayer(GetInputManager(), 0);
+    InputPlayer *input = GetInputManager()->GetPlayer(0);
     VoiceClip *clip = VoiceClip_Get(selection);
     float step = 0.1f * input->GetSteering();
-    if ((-0.025f) < step && step < 0.025f)
+    if (-0.025f < step && step < 0.025f)
         step = 0.0f;
     fraction += step;
     if (fraction >= 0.8f) {
         selection++;
         fraction -= 1.0f;
-    } else if (fraction <= (-0.8f)) {
+    } else if (fraction <= -0.8f) {
         selection--;
         fraction += 1.0f;
     }
@@ -74,7 +84,7 @@ int clLiveTest::Update() {
 
 void clLiveTest::Draw() {
     if (context) {
-        float axis = InputMgr_GetPlayer(GetInputManager(), 0)->GetSteering();
+        float axis = GetInputManager()->GetPlayer(0)->GetSteering();
         if (axis < (-0.8f))
             DrawText(context, 60, 90, 4, 1.0f, "      +++++++++++++++++++++");
         else if (axis < (-0.25f))

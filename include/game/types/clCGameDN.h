@@ -2,7 +2,7 @@
 #define GAME_TYPES_CLCGAMEDN_H
 
 #include "game/types/clCGame.h"
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 /* The jump-distance mini-game (MiniGame "DN"): drive off the ramp, the
  * distance flown past the goal line is scored and paid out in coins.
@@ -28,8 +28,8 @@ struct clCSModel;
 struct JDCamera {
     int state;
     clCamera *cobj;
-    Vec3 pos;
-    Vec3 vel;
+    Vec pos;
+    Vec vel;
     float t;
     JDCamera(clCamera *s);
 };
@@ -38,9 +38,9 @@ struct JDCamera {
 
 /* A line across the course; normal points the way the kart must cross. */
 struct GoalLine {
-    const Vec3 *pts;
-    Vec3 normal;
-    Vec3 dir;
+    const Vec *pts;
+    Vec normal;
+    Vec dir;
     GoalLine(const GoalLinePair *pair);
 };
 
@@ -78,7 +78,7 @@ struct LandingGrid {
     ~LandingGrid();
     GridCell cells[15];
     GridCell cells2[15];
-    LandingGrid(const char *m0, const char *m1, const Vec3 *pos, const float *xs, const float *ys);
+    LandingGrid(const char *m0, const char *m1, const Vec *pos, const float *xs, const float *ys);
     void Update();
 };
 
@@ -112,12 +112,12 @@ struct clCGameDN : clCGame {
     int state;
     float target;
     float distance;
-    Vec3 last;
+    Vec last;
     float speed;
-    unsigned char x6C, x6D;
+    unsigned char unused6C, unused6D;   /* only cleared, by the constructor */
     KartMovement *sim;
     float launchTimer;
-    unsigned char x78;
+    unsigned char unused78;             /* the same */
     LandingGrid *grid;
     int coinIdx;
     int coinCount;

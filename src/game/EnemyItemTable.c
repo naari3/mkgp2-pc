@@ -1,4 +1,9 @@
-/* ---- EnemyItemTable.c ---- */
+/*
+ * 0x801DB800..0x801DB928: the enemy item table, g_enemyItemTable (.data
+ * 0x8049BC30..), one EnemyItemReaction per item id; its field getters,
+ * and the release and lazy getter of the empty singleton that the
+ * getters take as their owner.
+ */
 #include "game/types/EnemyItemReaction.h"
 #include "game/EnemyItemTable.h"
 
@@ -174,7 +179,6 @@ int EnemyItemTable_GetCooldown(EnemyItemTable *self, int idx) { return g_enemyIt
 int EnemyItemTable_GetPosture(EnemyItemTable *self, int idx) { return g_enemyItemTable[idx].posture; }
 int EnemyItemTable_GetDuration(EnemyItemTable *self, int idx) { return g_enemyItemTable[idx].duration; }
 
-/* ---- EnemyItemTable_Release.c ---- */
 #include "game/MemoryManager_Alloc.h"
 EnemyItemTable *g_enemyItemTableInstance;
 
@@ -185,7 +189,6 @@ void EnemyItemTable_Release(void) {
     g_enemyItemTableInstance = 0;
 }
 
-/* ---- EnemyItemTable_Get.c ---- */
 
 EnemyItemTable *EnemyItemTable_Get(void) {
     if (g_enemyItemTableInstance == 0) {

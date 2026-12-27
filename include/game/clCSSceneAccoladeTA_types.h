@@ -146,14 +146,12 @@ extern "C" {
 extern TaEntry g_taRaceRecord;
 #include "game/clFlowItem.h"
 #include "game/types/FlashFx.h"
-extern float g_totalRaceTime;
+#include "game/RaceClock.h"
 #include "game/clGame.h"
 #include "game/BootDispatcher.h"
 void DebugPrintf(const char *fmt, ...);
 void HSD_StateInvalidate(int state);
 #include "game/SpriteHandle.h"
-unsigned char SpriteHandle_DrawOnce(ResCtrl *r, int layer);
-void ResCtrl_Clear(ResCtrl *r);
 clSceneInterface *clCSSceneGetTitle_Create(void);
 void ChoicePanel_Update(ChoicePanel *p, int dir, bool confirm);
 short Course_GetPreviewAnimId(int cup, int round, int second);
@@ -169,7 +167,7 @@ void TextRow_AddText(TextRow *row, const char *text, unsigned char r, unsigned c
 void TextRow_Draw(TextRow *row);
 void SpritePairOwner_Tick(SpritePairOwner *p);
 void SpritePairOwner_Reset(SpritePairOwner *p);
-const char *GetTextureByIdAndLang(unsigned int id, int lang);
+const char *GetLangText(unsigned int id, int lang);
 int GetEarnedCoins(void);
 int GetCoinMilage(PlayerData *pd);
 int TaRecord_GetLastInsertedRank(void);
@@ -318,6 +316,8 @@ struct clCSSceneAccoladeTA : clSceneInterface {
     };
     int state;
     float timer;
+    /* x10 and x14 are read (both in DrawResult, x10 for a discarded value) but nothing
+     * writes them; x18 is only cleared by the constructor. */
     float x10;
     float x14;
     unsigned char x18;

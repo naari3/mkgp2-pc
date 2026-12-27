@@ -28,16 +28,16 @@ extern "C" inline void CGameCoin_ProcessInput(InputState *s)
 
     if (!(CoinPcbGain() < 1.0f)) {
         if (--s->idleTimer <= 0) {
-            CoinStrPcb *pcb = StrPcb_GetInstance();
+            StrPcb *pcb = StrPcb_GetInstance();
             if (pcb != 0) {
-                StrPcb_ResetCommands_Neutral(pcb, 0);
+                pcb->ResetCommandsNeutral(0);
             }
         }
     }
     if (!s->enabled) {
         return;
     }
-    pl = InputMgr_GetPlayer(GetInputManager(), 0);
+    pl = GetInputManager()->GetPlayer(0);
     s->dir = INPUT_STEP_NONE;
     target = Clamp_Int((int)(3.0f * pl->GetSteering()), -3, 3);
     notch = s->notch;
@@ -103,11 +103,11 @@ extern "C" inline void CGameCoin_ProcessInput(InputState *s)
     if (flipped == 1) {
         s->idleTimer = 0;
         if (!(CoinPcbGain() < 1.0f)) {
-            CoinStrPcb *pcb;
+            StrPcb *pcb;
             s->idleTimer = 2;
             pcb = StrPcb_GetInstance();
             if (pcb != 0) {
-                StrPcb_ResetCommands_Zero(pcb, 0);
+                pcb->ResetCommandsZero(0);
             }
         }
     }

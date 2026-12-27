@@ -1,8 +1,8 @@
 --- a/src/game/clGameBattle.cpp
 +++ b/src/game/clGameBattle.cpp
-@@ -597,6 +597,14 @@ struct InputManager;
+@@ -570,6 +570,14 @@ struct InputManager;
  #include "game/ISESlot.h"
- void VIWaitForRetrace(void); /* see OSGetTime */
+ #include "dolphin/vi/vifuncs.h"
  #include "game/TCPConn.h"
 +#ifndef __MWERKS__
 +/* PC port, port/platform/triforce/netlink.c */
@@ -15,7 +15,7 @@
  #include "game/AIItemSlot.h"
  #include "game/ThinkBoxCreate.h"
  #include "game/clObjCollChecker.h"
-@@ -703,9 +711,24 @@ int clGameBattle::Update()
+@@ -672,9 +680,24 @@ int clGameBattle::Update()
                  if (g_carObjects[i] != 0) {
                      CommKartSlot *slot = RingBuffer_GetKartSlot(i);
                      held[i] |= slot->held;
@@ -40,8 +40,8 @@
                  }
              }
              if (lag < 2) {
-@@ -752,7 +775,16 @@ int clGameBattle::Update()
-             ((VsSyncBits *)SyncSlot_GetHostSend())->ready = 1;
+@@ -721,7 +744,16 @@ int clGameBattle::Update()
+             SyncSlot_GetHostSend()->start.ready = 1;
          }
      }
 +#ifndef __MWERKS__
@@ -49,15 +49,15 @@
 +     * their karts' positions take different times back to the host. Each
 +     * cabinet holds its countdown a little longer, so that on the host all
 +     * karts leave together ("The start" in netlink.c). */
-+    if (g_vsWaitingForReady && ((VsSyncBits *)SyncSlot_GetRecv())->ready == 1 &&
++    if (g_vsWaitingForReady && SyncSlot_GetRecv()->start.ready == 1 &&
 +        mkgp2pc_link_start_due(g_isCommHost == 1, RingBuffer_GetKartSlot(g_vsMyPcb))) {
 +#else
-     if (g_vsWaitingForReady && ((VsSyncBits *)SyncSlot_GetRecv())->ready == 1) {
+     if (g_vsWaitingForReady && SyncSlot_GetRecv()->start.ready == 1) {
 +#endif
          if (lakitu != 0) {
              LakituStart_SetCountdownHoldFrames(lakitu, -1);
          }
-@@ -868,6 +900,16 @@ int clGameBattle::Update()
+@@ -837,6 +869,16 @@ int clGameBattle::Update()
          if (g_carObjects[i] == 0) {
              continue;
          }
@@ -74,7 +74,7 @@
          if (g_vsNoInputFrames > 0) {
              /* first frames after the start sync: no input */
              g_vsNoInputFrames--;
-@@ -916,13 +958,23 @@ int clGameBattle::Update()
+@@ -885,13 +927,23 @@ int clGameBattle::Update()
          }
  
          if (g_isCommHost == 1) {
@@ -99,8 +99,8 @@
              g_carObjects[i]->SetPosition(slot->pos);
              g_carObjects[i]->SetYaw(slot->yaw);
          }
-@@ -933,6 +985,24 @@ int clGameBattle::Update()
-             g_carObjects[i]->ApplyInputAI(started, accel, accel, steer, brake);
+@@ -902,6 +954,24 @@ int clGameBattle::Update()
+             g_carObjects[i]->ApplyInputAI(started, steering, steering, pedal, brake);
          }
          g_carObjects[i]->FrameUpdate(h);
 +#ifndef __MWERKS__
@@ -122,5 +122,5 @@
 +        }
 +#endif
          if (i == g_vsMyPcb) {
-             g_itemSelects[i]->ProcessPickup(g_carObjects[i], 0, h, 1, steer);
+             g_itemSelects[i]->ProcessPickup(g_carObjects[i], 0, h, 1, pedal);
          } else {

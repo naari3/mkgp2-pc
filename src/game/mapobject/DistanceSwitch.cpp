@@ -2,6 +2,8 @@
  * distance (SwitchList). A unit of its own: the clModel code after it
  * (mapobject.cpp) reaches its .rodata from its own section start. */
 #include "game/mapobject/mapobject.h"
+#include "game/clNormal3D.h"
+#include "game/types/clCamera.h"
 #include "game/Scene3D.h"
 #include "game/GameIds.h"
 
@@ -9,16 +11,16 @@
 extern "C" {
 #include "game/clGame.h"
 #include "game/Cull_SphereInFrustum.h"
-float PSVECSquareMag(const Vec3f *);
+#include "game/types/mtx_fns.h"
 #include "sysdolphin/baselib/jobj.h"
 
 void SwitchList::Update() {
     for (SwitchNode *entry = this->head; entry; entry = entry->next) {
         if (0.0f != entry->radius) {
             if (Cull_SphereInFrustum(&entry->center, entry->radius)) {
-                Vec3f pos;
-                CObj_GetEyePosition(GetCourseScene3D(), &pos);
-                Vec3_Subtract(&entry->center, &pos, &pos);
+                Vec pos;
+                GetCourseScene3D()->GetEyePosition(&pos);
+                PSVECSubtract(&entry->center, &pos, &pos);
                 if (PSVECSquareMag(&pos) > entry->distanceSquared) {
                     HSD_JObjClearFlags(entry->lowDetail, JOBJ_HIDDEN);
                     HSD_JObjSetFlags(entry->highDetail, JOBJ_HIDDEN);
@@ -61,15 +63,15 @@ SwitchList::SwitchList(clNormal3D *root) {
             break;
         case CUP_MR:
             if (g_longRoundFlag==1) {
-                AppendSwitchPair(this, ResolveJointByName(root,"MR_highway_jungle_low_joint"),
-                                 ResolveJointByName(root,"MR_highway_jungle_hi_joint"));
-                AppendSwitchPair(this, ResolveJointByName(root,"MR_highway_seahouse_low_joint"),
-                                 ResolveJointByName(root,"MR_highway_seahouse_hi_joint"));
+                AppendSwitchPair(this, root->ResolveJointByName("MR_highway_jungle_low_joint"),
+                                 root->ResolveJointByName("MR_highway_jungle_hi_joint"));
+                AppendSwitchPair(this, root->ResolveJointByName("MR_highway_seahouse_low_joint"),
+                                 root->ResolveJointByName("MR_highway_seahouse_hi_joint"));
             } else {
-                HSD_JObjClearFlags(ResolveJointByName(root,"MR_highway_jungle_low_joint"), JOBJ_HIDDEN);
-                HSD_JObjSetFlags(ResolveJointByName(root,"MR_highway_jungle_hi_joint"), JOBJ_HIDDEN);
-                HSD_JObjClearFlags(ResolveJointByName(root,"MR_highway_seahouse_low_joint"), JOBJ_HIDDEN);
-                HSD_JObjSetFlags(ResolveJointByName(root,"MR_highway_seahouse_hi_joint"), JOBJ_HIDDEN);
+                HSD_JObjClearFlags(root->ResolveJointByName("MR_highway_jungle_low_joint"), JOBJ_HIDDEN);
+                HSD_JObjSetFlags(root->ResolveJointByName("MR_highway_jungle_hi_joint"), JOBJ_HIDDEN);
+                HSD_JObjClearFlags(root->ResolveJointByName("MR_highway_seahouse_low_joint"), JOBJ_HIDDEN);
+                HSD_JObjSetFlags(root->ResolveJointByName("MR_highway_seahouse_hi_joint"), JOBJ_HIDDEN);
             }
             break;
         }

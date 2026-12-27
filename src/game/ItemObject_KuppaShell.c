@@ -106,7 +106,7 @@ static void KuppaShell_RollFade(ItemObject *self, KuppaShellWork *w)
     self->velocity.y += -0.2f;
     Item_AccelClampVelocity(self, g_ccClass == CCCLASS_50 ? 12.0f : 17.0f, g_ccClass == CCCLASS_50 ? 1.0f : 2.0f);
     self->rotation.y = BuildOrientationFromYaw(0.26179934f + self->rotation.y);
-    Item_DecayVelocityScalar(self, 8.0f);
+    Item_EaseScale(self, 8.0f);
     if (Item_CheckWallCollision(self, &n, 0)) {
         Item_BounceOffWall(0.5f, 0.0f, self, n, 0, 0);
     }
@@ -139,7 +139,7 @@ void KuppaShell_State1_Held(ItemObject *self, KuppaShellWork *w)
             Item_ShowFadingIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(1.5f, 0.17453289f, 1.4f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(1.5f, 0.17453289f, 1.4f, self, 1);
             Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
@@ -172,7 +172,7 @@ void KuppaShell_State1_Held(ItemObject *self, KuppaShellWork *w)
         Item_AccelClampVelocity(self, g_ccClass == CCCLASS_50 ? 12.0f : 17.0f, g_ccClass == CCCLASS_50 ? 1.0f : 2.0f);
         RaceVoice_OnItemMove(&self->position);
         self->rotation.y = BuildOrientationFromYaw(0.26179934f + self->rotation.y);
-        Item_DecayVelocityScalar(self, 8.0f);
+        Item_EaseScale(self, 8.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT:
@@ -204,7 +204,7 @@ void KuppaShell_State1_Held(ItemObject *self, KuppaShellWork *w)
         if (w->timers[2] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOffAndStop(self);
             KuppaShell_StopRollSE(w);
             Item_React(self, ITEM_REACT_ITEM_HIT);
@@ -268,7 +268,6 @@ void KuppaShell_State1_Held(ItemObject *self, KuppaShellWork *w)
  * it left the flying state: tether back to the kart, break into a shell
  * pile, or keep rolling while it fades out. */
 
-extern void KuppaShell_State1_Held(ItemObject *self, KuppaShellWork *w);
 extern void ShellPile_Spawn(ItemObject *self, KuppaShellWork *w);
 #ifndef __MWERKS__
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */

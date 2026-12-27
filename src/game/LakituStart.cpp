@@ -8,6 +8,7 @@ extern "C" {
 #include "game/types/mtx_fns.h"
 
 #include "game/PCBCheck.h"
+#include "game/types/PcbLinkSlot.h"
 #include "game/clNormal3D.h"
 /* Tuning of the start sequence: the frame Lakitu lets go, the frame the
  * animation ends, his offset from the start position and his heading. */
@@ -23,6 +24,10 @@ const char *g_lakituCountdownJointNames[6] = {
     "jugem_start_red_1_joint", "jugem_start_red_2_joint", "jugem_start_red_3_joint",
     "jugem_start_blue_1_joint", "jugem_start_blue_2_joint", "jugem_start_blue_3_joint"
 };
+/* The lap the other player is on. ASSUMED to be this unit's: its .sbss slot
+ * lies between PathManager's and PathCursor's, where the only units are this
+ * one and KartItem.cpp, and only this one handles the linked cabinet. */
+int g_vsPeerLap;
 }
 
 extern "C" void LakituStart_SetCountdownHoldFrames(LakituStart *self, int frames) {
@@ -38,7 +43,7 @@ extern "C" int Object_RenderJObjIfWithinRange(LakituStart *self)
     if (self->frame >= g_lakituStartEndFrame) {
         return 0;
     }
-    Object_RenderJObjTree(self->model, 7);
+    self->model->RenderJObjTree(7);
     return 1;
 }
 
@@ -48,9 +53,8 @@ static inline void Dirty(HSD_JObj *j) {
 }
 static inline void HideCountdown(LakituStart *self) {
     for (unsigned i = 0; i < 6; ++i)
-        JObj_Hide(self->model, ResolveJointByName(self->model, g_lakituCountdownJointNames[i]), JOBJ_HIDDEN);
+        self->model->HideJObj(self->model->ResolveJointByName(g_lakituCountdownJointNames[i]), JOBJ_HIDDEN);
 }
-struct SyncFlags { BITFIELDS2(unsigned char countdown:5, unsigned char flags:3) };
 unsigned char LakituStart::UpdateCountdown() {
     if (!this->model) return 0;
     if (this->frame >= g_lakituStartEndFrame) return 0;
@@ -62,13 +66,13 @@ unsigned char LakituStart::UpdateCountdown() {
     g_lakituDropStarted = 1;
     clCamera *cam = GetCourseScene3D();
     if (cam) {
-        Vec3f offset, result;
-        Vec3f eye, at, dir;
-        CObj_GetEyePosition(cam, &eye);
-        CObj_GetInterest(cam, &at);
-        Vec3_Subtract(&at, &eye, &dir);
+        Vec offset, result;
+        Vec eye, at, dir;
+        cam->GetEyePosition(&eye);
+        cam->GetInterest(&at);
+        PSVECSubtract(&at, &eye, &dir);
         dir.y = 0.0f;
-        Vec3_Normalize(&dir, &dir);
+        PSVECNormalize(&dir, &dir);
         offset.x = g_lakituStartOffsetX + this->x;
         offset.z = g_lakituStartOffsetZ + this->z;
         const float dy = dir.y;
@@ -76,22 +80,22 @@ unsigned char LakituStart::UpdateCountdown() {
         float height;
         height = g_lakituStartOffsetY + this->y;
         result.x = dx * offset.z + (-dir.z * offset.x + eye.x);
-        HSD_JObjSetTranslateX(Archive_GetRootJObj(this->model), result.x);
+        HSD_JObjSetTranslateX(this->model->GetRootJObj(), result.x);
         result.y = height + (dir.y * offset.z + (dy * offset.x + eye.y));
-        HSD_JObjSetTranslateY(Archive_GetRootJObj(this->model), result.y);
+        HSD_JObjSetTranslateY(this->model->GetRootJObj(), result.y);
         result.z = dir.z * offset.z + (dx * offset.x + eye.z);
-        HSD_JObjSetTranslateZ(Archive_GetRootJObj(this->model), result.z);
-        Vec3f rotation;
+        HSD_JObjSetTranslateZ(this->model->GetRootJObj(), result.z);
+        Vec rotation;
         rotation.y = g_lakituStartYawOffset + (float)atan2(dir.x, dir.z);
-        HSD_JObjSetRotationY(Archive_GetRootJObj(this->model), rotation.y);
+        HSD_JObjSetRotationY(this->model->GetRootJObj(), rotation.y);
     }
     this->frame = this->model->GetAnimFrame();
     if (0.0f == this->released && this->frame >= g_lakituStartReleaseFrame) {
         this->released = 1.0f;
         SetRaceStartFlag(1);
         if (SyncSlot_GetHostSend()) {
-            ((SyncFlags *)SyncSlot_GetHostSend())->countdown = 3;
-        } else WeatherSystem_StartRace();
+            SyncSlot_GetHostSend()->choice.bytes.phase = 3;
+        } else RaceSound_StartRace();
     }
     if (this->frame < 120.0f) {
         if (this->phase < LAKITU_PHASE_DROP) {
@@ -104,7 +108,7 @@ unsigned char LakituStart::UpdateCountdown() {
             this->phase = LAKITU_PHASE_COUNT_3;
             HideCountdown(this);
             g_countdownPhase = 3;
-            JObj_Show(this->model, ResolveJointByName(this->model, g_lakituCountdownJointNames[0]), JOBJ_HIDDEN);
+            this->model->ShowJObj(this->model->ResolveJointByName(g_lakituCountdownJointNames[0]), JOBJ_HIDDEN);
             SoundMgr_PlaySE(69);
         }
     }
@@ -113,8 +117,8 @@ unsigned char LakituStart::UpdateCountdown() {
             this->phase = LAKITU_PHASE_COUNT_2;
             HideCountdown(this);
             g_countdownPhase = 2;
-            JObj_Show(this->model, ResolveJointByName(this->model, g_lakituCountdownJointNames[0]), JOBJ_HIDDEN);
-            JObj_Show(this->model, ResolveJointByName(this->model, g_lakituCountdownJointNames[1]), JOBJ_HIDDEN);
+            this->model->ShowJObj(this->model->ResolveJointByName(g_lakituCountdownJointNames[0]), JOBJ_HIDDEN);
+            this->model->ShowJObj(this->model->ResolveJointByName(g_lakituCountdownJointNames[1]), JOBJ_HIDDEN);
             SoundMgr_PlaySE(69);
         }
     }
@@ -123,9 +127,9 @@ unsigned char LakituStart::UpdateCountdown() {
             this->phase = LAKITU_PHASE_COUNT_1;
             HideCountdown(this);
             g_countdownPhase = 1;
-            JObj_Show(this->model, ResolveJointByName(this->model, g_lakituCountdownJointNames[0]), JOBJ_HIDDEN);
-            JObj_Show(this->model, ResolveJointByName(this->model, g_lakituCountdownJointNames[1]), JOBJ_HIDDEN);
-            JObj_Show(this->model, ResolveJointByName(this->model, g_lakituCountdownJointNames[2]), JOBJ_HIDDEN);
+            this->model->ShowJObj(this->model->ResolveJointByName(g_lakituCountdownJointNames[0]), JOBJ_HIDDEN);
+            this->model->ShowJObj(this->model->ResolveJointByName(g_lakituCountdownJointNames[1]), JOBJ_HIDDEN);
+            this->model->ShowJObj(this->model->ResolveJointByName(g_lakituCountdownJointNames[2]), JOBJ_HIDDEN);
             SoundMgr_PlaySE(69);
         }
     }
@@ -134,14 +138,14 @@ unsigned char LakituStart::UpdateCountdown() {
             this->phase = LAKITU_PHASE_GO;
             HideCountdown(this);
             g_countdownPhase = 0;
-            JObj_Show(this->model, ResolveJointByName(this->model, g_lakituCountdownJointNames[3]), JOBJ_HIDDEN);
-            JObj_Show(this->model, ResolveJointByName(this->model, g_lakituCountdownJointNames[4]), JOBJ_HIDDEN);
-            JObj_Show(this->model, ResolveJointByName(this->model, g_lakituCountdownJointNames[5]), JOBJ_HIDDEN);
+            this->model->ShowJObj(this->model->ResolveJointByName(g_lakituCountdownJointNames[3]), JOBJ_HIDDEN);
+            this->model->ShowJObj(this->model->ResolveJointByName(g_lakituCountdownJointNames[4]), JOBJ_HIDDEN);
+            this->model->ShowJObj(this->model->ResolveJointByName(g_lakituCountdownJointNames[5]), JOBJ_HIDDEN);
             SoundMgr_PlaySE(70);
         }
     }
-    clNormal3D_Exec(this->model);
-    Object_DriveAnimMatrix(this->model);
+    this->model->Exec();
+    this->model->DriveAnimMatrix();
     if (this->frame >= g_lakituStartEndFrame) g_lakituStartAnimDone = 1;
     return 1;
 }
@@ -170,13 +174,13 @@ LakituStart::LakituStart(const char *desc, int start, float px, float py, float 
     g_lakituDropStarted = 0;
     model = new clNormal3D(desc, 0);
     if (model) {
-        clNormal3D_SetAnimLoop(model, 0.0f, 0, g_lakituStartInitScale, 0.0f, 0.0f);
+        model->SetAnimLoop(0.0f, 0, g_lakituStartInitScale, 0.0f, 0.0f);
         float sz, sx;
         GetStartPosition(start, &sx, 0, &sz);
         matrix[0][3] = sx + g_lakituStartOffsetX;
         matrix[1][3] = 0.0f;
         matrix[2][3] = sz + g_lakituStartOffsetZ;
-        Vec3f p;
+        Vec p;
         p.x = sx;
         p.z = sz;
         Terrain_GetGroundHeight(&p, &p.y, 0, 0);

@@ -42,7 +42,7 @@ extern void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *w);
 #include "game/byvalue/Vec3_AddNormalizedXZ.h"
 #include "game/SoundMgr_SE.h"
 #include "game/byvalue/Mtx44_Translate.h"
-#include "game/DbgScene_CopyMatrix3x4Transpose.h"
+#include "game/Mtx_TransposeFromMtx44.h"
 #include "game/Mtx_TransposeToMtx44.h"
 #include "game/ItemFinish.h"
 #include "game/ItemStateInline.h"
@@ -61,7 +61,7 @@ extern void DrawEffect_ApplyScaleAndIntensity(DrawEffect *effect, Vec pos, float
 
 /* The part breaks into six pieces: which piece model each one uses, by part
  * kind, and the pieces' scales. */
-static inline void Item8010376C_SpawnPieces(ItemObject *self, ThrownItemWork *w)
+static inline void Item_KartPart_SpawnPieces(ItemObject *self, ThrownItemWork *w)
 {
     unsigned char idx[3][6] = { { 0, 0, 1, 1, 2, 2 }, { 0, 0, 1, 1, 1, 1 }, { 0, 0, 5, 5, 5, 5 } };
     BurstPos pos = { { { 1.5f, 1.5f, 1.5f }, { 0.3f, 0.2f, 0.3f }, { 0.5f, 0.0f, 1.0f },
@@ -74,12 +74,12 @@ static inline void Item8010376C_SpawnPieces(ItemObject *self, ThrownItemWork *w)
         e = DrawEffect_SpawnDirect(Effect_ExplosionPiece_Update);
         if (e != 0) {
             Vec3_Copy(&e->pos, &self->position);
-            GetSpawnPosition(&e->vel, 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
+            Vec3_Set(&e->vel, 0.0f, 0.0f, 0.6f * Rand_RangeFloat(0.7f, 1.3f));
             Vec2_RotateX(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
             Vec2_RotateY(&e->vel, &e->vel, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
-            e->flags[0] = 1;
-            e->flags[1] = 2;
-            e->driver = w->target;
+            e->work.flags[0] = 1;
+            e->work.flags[1] = 2;
+            e->work.driver = w->target;
             switch (self->kind) {
             case ITEM_ONBORO_HANDLE:
                 k = idx[0][i];
@@ -92,27 +92,27 @@ static inline void Item8010376C_SpawnPieces(ItemObject *self, ThrownItemWork *w)
                 break;
             }
             if (k == 0) {
-                e->flags[2] = 2;
+                e->work.flags[2] = 2;
             } else {
-                e->flags[2] = 0;
+                e->work.flags[2] = 0;
             }
-            Vec3_Copy(&e->offset, &pos.v[k]);
-            e->flags[3] = 1;
+            Vec3_Copy(&e->work.offset, &pos.v[k]);
+            e->work.flags[3] = 1;
         }
     }
     SoundMgr_PlaySE_Positional(0x87, self->position, 0);
     Item_SetState(self, ITEM_STATE_DONE);
 }
 
-static inline void Item8010376C_Burst(ItemObject *self, ThrownItemWork *w)
+static inline void Item_KartPart_Burst(ItemObject *self, ThrownItemWork *w)
 {
     self->sprite.animated = 0;
-    Item8010376C_SpawnPieces(self, w);
+    Item_KartPart_SpawnPieces(self, w);
 }
 
-static void Item8010376C_Explode(ItemObject *self, ThrownItemWork *w)
+static void Item_KartPart_Explode(ItemObject *self, ThrownItemWork *w)
 {
-    Item8010376C_Burst(self, w);
+    Item_KartPart_Burst(self, w);
 }
 
 static void Item_KartPart_OrbitBack(ItemObject *self, ThrownItemWork *w)
@@ -124,7 +124,7 @@ static void Item_KartPart_OrbitBack(ItemObject *self, ThrownItemWork *w)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
     if (Item_OrbitAnchorKart(self, &w->anchor, w->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -146,7 +146,7 @@ static void Item_KartPart_TetherToKart(ItemObject *self, ThrownItemWork *w)
     }
 }
 
-static void Item8010376C_Rebound(ItemObject *self, ThrownItemWork *w)
+static void Item_KartPart_Rebound(ItemObject *self, ThrownItemWork *w)
 {
     Vec p;
 
@@ -163,7 +163,7 @@ static void Item8010376C_Rebound(ItemObject *self, ThrownItemWork *w)
             if (w->bounces) {
                 self->step++;
             } else {
-                Item8010376C_Burst(self, w);
+                Item_KartPart_Burst(self, w);
                 return;
             }
         }
@@ -179,10 +179,10 @@ static void Item8010376C_Rebound(ItemObject *self, ThrownItemWork *w)
     }
     Mtx44_GetTranslation_RowMajor(&p, KartDriver_GetKartRootMtx(w->target));
     Vec3_Add_DestFirst(&self->position, &p, &w->offset);
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
 }
 
-static void Item8010376C_GroundFade(ItemObject *self, ThrownItemWork *w)
+static void Item_KartPart_GroundFade(ItemObject *self, ThrownItemWork *w)
 {
     float gy;
 
@@ -216,7 +216,7 @@ static void Item8010376C_GroundFade(ItemObject *self, ThrownItemWork *w)
         self->position.y = self->position.y + (gy - w->u18.groundY);
         w->u18.groundY = gy;
     }
-    Item_DecayVelocityScalar(self, 2.0f);
+    Item_EaseScale(self, 2.0f);
 }
 
 void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *w)
@@ -235,9 +235,9 @@ void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *w)
             self->subStep++;
         case ITEM_STEP_RUN:
             if (self->kind != ITEM_ONBORO_HANDLE) {
-                GabyouItem_BuildLocalTransformFromHandJoint(3.0f, -0.785398f, 1.2f, self, 1);
+                Item_BuildLocalTransformFromHandJoint(3.0f, -0.785398f, 1.2f, self, 1);
             } else {
-                GabyouItem_BuildLocalTransformFromHandJoint(3.0f, -0.26179934f, 1.2f, self, 1);
+                Item_BuildLocalTransformFromHandJoint(3.0f, -0.26179934f, 1.2f, self, 1);
             }
             Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
@@ -285,7 +285,7 @@ void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *w)
             break;
         }
         Item_HomingScanAndSteer(self, &self->rotation.y, 0);
-        Item_DecayVelocityScalar(self, 2.0f);
+        Item_EaseScale(self, 2.0f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT:
@@ -321,7 +321,7 @@ void Item_KartPart_HeldThrown(ItemObject *self, ThrownItemWork *w)
         if (w->timers[1] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_React(self, ITEM_REACT_ITEM_HIT);
@@ -395,25 +395,25 @@ void Item_Tick_KartPart(ItemObject *self)
     case ITEM_STATE_REACT:
         switch (self->mode) {
         case ITEM_REACT_HIT_KART:
-            Item8010376C_Rebound(self, w);
+            Item_KartPart_Rebound(self, w);
             break;
         case ITEM_REACT_TETHER:
             Item_KartPart_TetherToKart(self, w);
             break;
         case ITEM_REACT_ITEM_HIT:
-            Item8010376C_Explode(self, w);
+            Item_KartPart_Explode(self, w);
             break;
         case ITEM_REACT_PUSHED:
             Item_KartPart_OrbitBack(self, w);
             break;
         case ITEM_REACT_WALL:
-            Item8010376C_Explode(self, w);
+            Item_KartPart_Explode(self, w);
             break;
         case ITEM_REACT_FELL:
-            Item8010376C_GroundFade(self, w);
+            Item_KartPart_GroundFade(self, w);
             break;
         case ITEM_REACT_TIMEOUT:
-            Item8010376C_GroundFade(self, w);
+            Item_KartPart_GroundFade(self, w);
             break;
         }
         break;
@@ -437,7 +437,7 @@ void Item_Tick_KartPart(ItemObject *self)
         Matrix4_PreMultiplyRotX(self->rotation.x, m, m);
         Matrix4_PreMultiplyRotY(self->rotation.y, m, m);
         Mtx44_Translate(m, m, self->position);
-        DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, m);
+        Mtx_TransposeFromMtx44(self->sprite.matrix, m);
     }
     if (self->kind == ITEM_DEKATIBI_TIYA) {
         if (self->sprite.anim != 1) {
@@ -463,7 +463,7 @@ void Item_Tick_KartPart(ItemObject *self)
         Matrix4_Identity(mB);
         Mtx44_Scale_PerAxis(mB, mB, scale.x, scale.y, scale.z);
         Matrix4_Multiply(mA, mB, mA);
-        DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, mA);
+        Mtx_TransposeFromMtx44(self->sprite.matrix, mA);
     }
     SpriteSlot_TickAnim(&self->sprite);
     switch (self->kind) {
@@ -479,11 +479,11 @@ void Item_Tick_KartPart(ItemObject *self)
     }
     if (w->fx != 0) {
         if (self->kind == ITEM_DEKATIBI_TIYA) {
-            w->fx->ramp.t = w->frame / 140.0f;
+            w->fx->work.ramp.t = w->frame / 140.0f;
         } else {
-            w->fx->ramp.t += 0.007142857f;
-            if (1.0f < w->fx->ramp.t) {
-                w->fx->ramp.t -= 1.0f;
+            w->fx->work.ramp.t += 0.007142857f;
+            if (1.0f < w->fx->work.ramp.t) {
+                w->fx->work.ramp.t -= 1.0f;
             }
         }
         if (self->sprite.animated) {

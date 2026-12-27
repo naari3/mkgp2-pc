@@ -26,7 +26,7 @@ struct PhysicsCollisionBody {
     char pad00[0x2C];
     int kartIndex;              /* 0x2C: index into Read_U32 (the kart controllers) */
     char pad30[0x1C];
-    Vec3 center;     /* 0x4C */
+    Vec center;     /* 0x4C */
 };
 /* The record PhysicsState_SetCollidedObject stores (clEnemyRunInterface 0x124). */
 struct PhysicsCollisionHit {
@@ -34,25 +34,21 @@ struct PhysicsCollisionHit {
     char pad01[3];
     PhysicsCollisionBody *other; /* 0x04 */
     float penetration;          /* 0x08 */
-    Vec3 direction;  /* 0x0C */
+    Vec direction;  /* 0x0C */
 };
 
 extern "C" {
-extern const Vec3 g_enemyRunGroundCorners[4];
-extern void *Read_U32[];
+extern const Vec g_enemyRunGroundCorners[4];
+extern struct clEnemyThink *Read_U32[];
 extern struct clObjCollChecker *g_objCollChecker;
-void *KartController_GetRenderObj(void *);
 PhysicsCollisionCar *GetPlayerCarBySlot(int);
 void Mtx4x4_TransposeTo4x3(const void *, void *);
 void HSD_MtxGetRotation(const void *, void *);
 #include "game/clObjCollChecker.h"
 #include "game/types/mtx_fns.h"
-float Vec3_Distance(const void *, const void *);
 void TornadoEffect_SpawnHitEffect(void *, float, float, float, float, float, float, float);
 double atan2(double, double);
 struct KartDriver;
-void KartReaction_Front(struct KartDriver *);
-void KartReaction_Side(struct KartDriver *);
 #include "game/KartItem.h"
 double cos(double);
 double sin(double);

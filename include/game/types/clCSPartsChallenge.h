@@ -1,7 +1,7 @@
 #ifndef GAME_TYPES_CLCSPARTSCHALLENGE_H
 #define GAME_TYPES_CLCSPARTSCHALLENGE_H
 
-/* clCSPartsChallenge (game/ResultFx.cpp): the cup trophy part of the result
+/* clCSPartsChallenge (game/clCSPartsChallenge.cpp): the cup trophy part of the result
  * screens, with the cup title and caption. 0x44 bytes. */
 #include "game/types/clCSPartsInerface.h"
 
@@ -24,8 +24,8 @@ public:
     virtual void Update();
     virtual void Draw();
     virtual void Render();
-    void DrawCaption(float a);
-    void DrawTitle(float a);
+    void DrawCaption(float fade);
+    void DrawTitle(float fade); /* fade: 0 transparent .. 1 opaque */
 };
 
 #endif /* GAME_TYPES_CLCSPARTSCHALLENGE_H */

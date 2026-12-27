@@ -1,9 +1,9 @@
 --- a/src/game/BootDispatcher.cpp
 +++ b/src/game/BootDispatcher.cpp
-@@ -86,6 +86,10 @@ unsigned char BootPCBCheck_Poll(void);
+@@ -80,6 +80,10 @@ unsigned char BootPCBCheck_Poll(void); /* defined int; read as int (PCBCheck.h f
  #include "game/PCBCheck.h"
  #include "game/DisplayContext.h"
- extern void (*g_dvdLoadCallback)();
+ extern void (*g_dvdLoadCallback)(); /* .sbss 0x806D2238, a stretch no unit owns yet: no owner header */
 +#ifndef __MWERKS__
 +void mkgp2pc_boot_phase(int on);
 +int mkgp2pc_boot_skip(void);
@@ -11,7 +11,7 @@
  
  
  /* The file's zero data, in address order (.bss 0x804FE060, .sbss 0x806D0F88). */
-@@ -564,6 +568,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -560,6 +564,11 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          DebugPrintf("no device check\n");
      } else g_bootDeviceCheck=1;
      SpriteHandle_InitSystem();
@@ -22,11 +22,11 @@
 +#endif
      if (g_bootDeviceCheck==1) {
          unsigned char card=1, other=1;
-         if (!g_serviceEnable || g_serviceValue==1) card=0;
-@@ -609,6 +618,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+         if (!g_cardRwAvailable || g_cardRwOff==1) card=0;
+@@ -605,6 +614,12 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
          if (ServiceButton_Handler()==1) Game_Shutdown();
      }
-     BootNotice_CheckEnterCondition();
+     BootPCBCheck_Exit();
 +#ifndef __MWERKS__
 +    if (mkgp2pc_boot_skip()) {
 +        mkgp2pc_boot_phase(0);
@@ -36,7 +36,7 @@
      if (!g_backupData.debugDisplay) {
          SetSyncTarget(55);
          BootNotice notice;
-@@ -622,6 +637,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
+@@ -618,6 +633,9 @@ extern "C" void BootDispatcher(unsigned char *serviceMode)
              Frame_UpdatePerFrameState();
          }
      }
@@ -46,7 +46,7 @@
  }
  
  /* Keep this block here: a declaration behind BootDispatcher makes the
-@@ -658,7 +676,16 @@ extern "C" int HeapStats_DumpForTag(const char *tag)
+@@ -654,7 +672,16 @@ extern "C" int HeapStats_DumpForTag(const char *tag)
      MemoryHeap_GetStats(__OSCurrHeap, &total, &used, &count);
      total /= 1024;
      used /= 1024;

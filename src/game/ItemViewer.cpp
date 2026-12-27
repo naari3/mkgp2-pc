@@ -12,15 +12,10 @@
 #include "game/FlowScene.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/types/clSceneInterface.h"
-
 #include "game/types/clCSModel.h"
-
 #include "game/types/ShowXform.h"
-
 #include "game/types/ViewerEntry.h"
-
 #include "game/types/InputPlayer.h"
-
 #include "game/types/TextManager.h"
 #include "game/SpriteHandle.h"
 #include "game/KartPreview.h"
@@ -98,13 +93,9 @@ static inline float WrapUnit(float v) {
     return v;
 }
 
-extern "C" clItemViewer *clItemViewer_Create(void) {
-    return new clItemViewer;
-}
+extern "C" clItemViewer *clItemViewer_Create(void) { return new clItemViewer; }
 
-void clItemViewer::Destroy() {
-    delete this;
-}
+void clItemViewer::Destroy() { delete this; }
 
 clItemViewer::~clItemViewer() {
     if (model) {
@@ -119,7 +110,7 @@ void clItemViewer::Update() {
     if (done == 1) {
         return;
     }
-    pad = InputMgr_GetPlayer(GetInputManager(), 0);
+    pad = GetInputManager()->GetPlayer(0);
     d = pad->GetBrake();
     d = pad->GetAccelerator() - d;
     if (pad->IsPressed(0x800)) {
@@ -202,14 +193,13 @@ void clItemViewer::Update() {
 void clItemViewer::Draw() {
     ResCtrl rc;
     unsigned int c;
-    rc.mode = 2;
+    rc.mode = RESCTRL_TEV_COLOR;
     rc.SetSize(640.0f, 480.0f);
     rc.Show(320.0f, 240.0f, 1.0f);
-    c = ((unsigned char)(int)(255.0f * color[0]) << 24) |
-        ((unsigned char)(int)(255.0f * color[1]) << 16) |
+    c = ((unsigned char)(int)(255.0f * color[0]) << 24) | ((unsigned char)(int)(255.0f * color[1]) << 16) |
         ((unsigned char)(int)(255.0f * color[2]) << 8) | 0xFF;
     rc.SetColor(c);
-    SpriteHandle_DrawOnce(&rc, 0);
+    rc.DrawOnce(0);
     SpriteHandle_DrawSingleLayer(0);
     if (model) {
         model->Draw();
@@ -219,7 +209,7 @@ void clItemViewer::Draw() {
         TextManager text;
         text.color = 0xFFFFFFFF;
         text.SetPos(20.0f, 20.0f * field + 50.0f);
-        text.SetTexture("ここ"); /* "ここ" */
+        text.SetTexture("ここ"); /* "here": marks the selected field */
         TextRenderer_Draw(ctx, &text, 7);
         text.SetPos(50.0f, 50.0f);
         text.SetTexture("Pos   x=%3.1f", pos[0]);

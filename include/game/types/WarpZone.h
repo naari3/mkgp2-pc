@@ -2,7 +2,7 @@
 #define GAME_TYPES_WARPZONE_H
 
 #include "game/types/Vec3c.h"
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 /* One warp/dash zone (0x50): its course node, the four edge vectors between
  * the node's corners, the plane normal and the exit direction. */
@@ -11,8 +11,8 @@ struct WarpNode;
 struct WarpZone {
     const WarpNode *node;        /* 0x00 */
     Vec3c edge[4];          /* 0x04 */
-    Vec3 normal;      /* 0x34 */
-    Vec3 dir;         /* 0x40 */
+    Vec normal;      /* 0x34 */
+    Vec dir;         /* 0x40 */
     float pad4C;                 /* 0x4C */
     WarpZone(const WarpNode *n);
     WarpZone &operator=(const WarpZone &rhs);

@@ -1,3 +1,4 @@
+/* clMRLightHouse (0x80187754..0x8018791C): the MR course's lighthouse beam. */
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clNormal3D.h"
 
@@ -13,7 +14,7 @@ clMRLightHouse::clMRLightHouse() {
     jobj = 0;
     rot = 0.0f;
     jobj = new clNormal3D("MRA_lighthouse_C.dat", 0);
-    Object_SetJObjPositionXYZ(jobj, -1258.0f, 458.0f, -4584.0f);
+    jobj->SetJObjPositionXYZ(-1258.0f, 458.0f, -4584.0f);
 }
 
 clMRLightHouse::~clMRLightHouse() {
@@ -29,12 +30,12 @@ void clMRLightHouse::Update() {
         if (rot >= 6.2831855f) {
             rot -= 6.2831855f;
         }
-        Object_SetJObjRotationY(jobj, rot);
+        jobj->SetJObjRotationY(rot);
     }
 }
 
 void clMRLightHouse::Draw() {
     if (jobj) {
-        Object_RenderJObjTree(jobj, 7);
+        jobj->RenderJObjTree(7);
     }
 }

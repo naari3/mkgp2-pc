@@ -1,3 +1,4 @@
+#include "game/ItemTimer.h"
 #include "game/types/ItemObject.h"
 #include "game/ItemSpriteInline.h"
 #include "game/types/DrawEffect.h"
@@ -22,7 +23,7 @@ unsigned int g_superStarSpriteClass = 0x93;
 float g_superStarHandScale = 1.5f;
 float g_superStarSparkScale = 1.5f;
 float g_superStarRiseAccel = 0.02f;
-float g_superStarFadeHeight = 1e+01f;
+float g_superStarFadeHeight = 10.0f;
 float g_superStarVelDecay = 1.8000001f;
 
 void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub)
@@ -61,11 +62,11 @@ void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub)
         e = DrawEffect_SpawnDirect(Effect_KartOrbitSpark_Update);
         if (e) {
             Vec3_Copy(&e->pos, &self->position);
-            e->driver = sub->driver;
+            e->work.driver = sub->driver;
         }
         sub->timers[0] = 5;
     }
-    Item_DecayVelocityScalar(self, g_superStarVelDecay);
+    Item_EaseScale(self, g_superStarVelDecay);
     if (sub->driver) {
         Vec3_Copy(&v, &sub->anchor);
         v.y += sub->u14.height;
@@ -104,7 +105,6 @@ struct SpriteSlot;
 static inline void SpriteSlot_SetTransform_ByValue(void *slot, Vec pos, Vec rot, float scale) { SpriteSlot_SetTransform(slot, &pos, &rot, scale); }
 #define SpriteSlot_SetTransform SpriteSlot_SetTransform_ByValue
 #endif
-extern void Item_SuperStar_OrbitKart(ItemObject *self, ItemWorkCommon *sub);
 SparkOffsets g_superStarHandOffsets = {
     { 0.0f, 0.5f, 0.0f }, { 0.0f, 2.6179934f, 0.0f }, { 0.0f, 3.0f, 0.0f },
 };
@@ -155,7 +155,7 @@ void Item_Tick_SuperStar(ItemObject *self)
             sub->fx->finished = 1;
         }
         sub->fx = 0;
-        SpriteSlot_Container_Free(self);
+        ItemObject_FreeToPool(self);
         return;
     }
     Item_HideDuringCoinJump(self, sub->driver);
@@ -169,9 +169,6 @@ void Item_Tick_SuperStar(ItemObject *self)
             Effect_SparkSpray_PlaceChildren(sub->fx, pos, self->scale * g_superStarSparkScale, 0.0f);
         }
     }
-    if (sub->timers[0]) (sub->timers[0])--;
-    if (sub->timers[1]) (sub->timers[1])--;
-    if (sub->timers[2]) (sub->timers[2])--;
-    if (sub->timers[3]) (sub->timers[3])--;
+    ItemObject_TickTimers(sub->timers);
 }
 

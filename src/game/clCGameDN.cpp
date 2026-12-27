@@ -1,3 +1,11 @@
+/*
+ * 0x80210A50..0x802143E4: clCGameDN, the jump-distance minigame mode
+ * (types/clCGameDN.h): drive off the ramp, and the distance flown past the
+ * goal line is scored and paid out in coins. The constructor (0x80213210)
+ * builds the player kart, camera, HUD, goal lines and landing-grid
+ * objects; then Update, Draw, the per-frame physics, the gameplay states
+ * and the landing prediction.
+ */
 #include "game/LUT_Trig.h"
 #include "game/DrawManagerFrame.h"
 #include "game/types/KartModelFiles.h"
@@ -12,18 +20,14 @@
 #include "game/clsound/ClSound.h"
 #include "game/singleton.h"
 #include "game/HudPartMask.h"
-/* clCGameDN::clCGameDN (0x80213210): constructor of the jump-distance
- * minigame mode. Builds the player kart, camera, HUD, goal lines and
- * landing-grid objects. */
 
 #include "game/types/size_t.h"
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 #include "game/types/XZ.h"
 #include "game/MiniGame.h"
 #include "game/types/Rect.h"
 #include "game/types/clInputInterface.h"
 #include "game/types/ResCtrl.h"
-
 #include "game/types/operator_new.h"
 
 extern "C" {
@@ -51,12 +55,12 @@ extern const float g_jumpDistanceHudPos[14] = {
 };
 static const float s_gridX[5] = { 490.0f, 523.0f, 556.0f, 589.0f, 622.0f };
 static const float s_gridY[3] = { 43.0f, 78.0f, 113.0f };
-static const Vec s_markerScale = { 0.0f, 0.0f, -5.0f };
+static const Vec s_markerPos = { 0.0f, 0.0f, -5.0f };
 extern const Rect g_jumpDistanceStartZone = { 300.0f, -7500.0f, 1000.0f, -800.0f };
 extern const float g_jumpDistanceGoalZone[7] = { 1900.0f, -7800.0f, 2100.0f, -7400.0f, 0.0f, 0.0f, 0.0f };
 
 
-extern float g_raceTimeRemaining;
+#include "game/RaceClock.h"
 
 #include "game/clDrawManager.h"
 #include "game/clRom.h"
@@ -77,14 +81,13 @@ struct clCamera;
 }
 
 #include "game/types/KartDriver.h"
-
 #include "game/types/CourseEnvironment.h"
 #include "game/types/clShadow.h"
 #include "game/types/clCarObject.h"
+/* Read through inlines in the clCarObject call: written in place, the globals
+ * are loaded at another point and the code changes. */
 static inline int GetCC() { return g_ccClass; }
 static inline int GetChara() { return g_characterId; }
-extern "C" {
-}
 #include "game/ItemSelectChildSprite.h"
 #include "game/types/LakituStart.h"
 #include "game/types/clCamera.h"
@@ -94,8 +97,12 @@ extern "C" {
 #include "game/HudManager.h"
 struct SpriteHandle;
 #include "game/types/clCGameDN.h"
-inline TimerDisplay::~TimerDisplay() { for (int i=0;i<7;i++) SpriteHandle_Destroy(digits[i]); }
-#include "game/types/WeatherSystem.h"
+inline TimerDisplay::~TimerDisplay() {
+    for (int i = 0; i < 7; i++) {
+        SpriteHandle_Destroy(digits[i]);
+    }
+}
+#include "game/types/RaceSound.h"
 #include "game/types/clCSModel.h"
 
 inline JDCamera::JDCamera(clCamera *s) {
@@ -106,33 +113,40 @@ inline JDCamera::JDCamera(clCamera *s) {
 }
 
 inline GoalLine::GoalLine(const GoalLinePair *pair) {
-        pts = g_reverseRoundFlag == 0 ? pair->fwd : pair->rev;
-        Vec3_Subtract(&pts[1], &pts[0], &dir);
-        Vec3_Normalize(&dir, &dir);
-        normal.x = -dir.z;
-        normal.y = dir.y;
-        normal.z = dir.x;
+    pts = g_reverseRoundFlag == 0 ? pair->fwd : pair->rev;
+    PSVECSubtract(&pts[1], &pts[0], &dir);
+    PSVECNormalize(&dir, &dir);
+    normal.x = -dir.z;
+    normal.y = dir.y;
+    normal.z = dir.x;
 }
 
-inline JumpGauge::~JumpGauge() { if (SoundMgr_IsActive(0x42)) SoundMgr_Stop(0x42); }
+inline JumpGauge::~JumpGauge() {
+    if (SoundMgr_IsActive(0x42)) {
+        SoundMgr_Stop(0x42);
+    }
+}
 inline void JumpGauge::Set(int n) {
-        count = n;
-        div = n;
-        step = 1.0f / div;
+    count = n;
+    div = n;
+    step = 1.0f / div;
 }
 inline JumpGauge::JumpGauge() {
-        start = 0;
-        running = 0;
-        landed = 0;
-        count = 0;
-        div = 1;
-        step = 1.0f;
-        spin = 0.0f;
-        lift = 0.0f;
-        Set(3);
+    start = 0;
+    running = 0;
+    landed = 0;
+    count = 0;
+    div = 1;
+    step = 1.0f;
+    spin = 0.0f;
+    lift = 0.0f;
+    Set(3);
 }
 
-inline LandingGrid::~LandingGrid() { delete markers[0]; delete markers[1]; }
+inline LandingGrid::~LandingGrid() {
+    delete markers[0];
+    delete markers[1];
+}
 
 inline LandingGrid::LandingGrid(const char *m0, const char *m1, const Vec *pos, const float *xs, const float *ys) {
     int i;
@@ -158,14 +172,9 @@ inline LandingGrid::LandingGrid(const char *m0, const char *m1, const Vec *pos, 
         cells[i].alpha = cells2[i].alpha = 0.0f;
         cells[i].frame = cells2[i].frame = 0;
         cells[i].visible = cells2[i].visible = 0;
-        cells[i].slots[0].age = cells2[i].slots[0].age = -1;
-        cells[i].slots[1].age = cells2[i].slots[1].age = -1;
-        cells[i].slots[2].age = cells2[i].slots[2].age = -1;
-        cells[i].slots[3].age = cells2[i].slots[3].age = -1;
-        cells[i].slots[4].age = cells2[i].slots[4].age = -1;
+        for (int k = 0; k < 5; k++) cells[i].slots[k].age = cells2[i].slots[k].age = -1;
     }
 }
-
 
 #include "game/types/VObj.h"
 #include "game/types/HsdObj.h"
@@ -192,7 +201,9 @@ extern "C" {
  * away, but it splits the block, so the tens digit stays computed before
  * the reset call instead of being substituted into its use. */
 static inline void ResetDesc(ResCtrl *rc) {
-    if (rc) ResCtrl_Clear(rc);
+    if (rc) {
+        rc->Clear();
+    }
 }
 inline TimerDisplay::TimerDisplay(int input) {
     value = 0;
@@ -205,37 +216,39 @@ inline TimerDisplay::TimerDisplay(int input) {
     desc.x = g_jumpDistanceHudPos[0];
     desc.y = g_jumpDistanceHudPos[1];
     desc.z = 1.0f;
-    digits[0] = SpriteHandle_CreateDefault(&desc, 4);
+    digits[0] = desc.CreateHandle(4);
     ResetDesc(&desc);
     desc.resId = 0x1ecd;
     desc.flag = 1;
     desc.x = g_jumpDistanceHudPos[2];
     desc.y = g_jumpDistanceHudPos[3];
     desc.z = 1.0f;
-    digits[1] = SpriteHandle_CreateDefault(&desc, 4);
+    digits[1] = desc.CreateHandle(4);
     desc.flag = 1;
     desc.x = g_jumpDistanceHudPos[4];
     desc.y = g_jumpDistanceHudPos[5];
     desc.z = 1.0f;
-    digits[2] = SpriteHandle_CreateDefault(&desc, 4);
+    digits[2] = desc.CreateHandle(4);
     ResetDesc(&desc);
     desc.resId = 0x1b73;
     desc.flag = 1;
     desc.x = g_jumpDistanceHudPos[6];
     desc.y = g_jumpDistanceHudPos[7];
     desc.z = 1.0f;
-    digits[3] = SpriteHandle_CreateDefault(&desc, 4);
+    digits[3] = desc.CreateHandle(4);
     int digit = (input / 100) % 10;
     ResetDesc(&desc);
     int id = 0x1ecd;
-    if (digit != 0) id = digit + 0x1b73;
+    if (digit != 0) {
+        id = digit + 0x1b73;
+    }
     desc.resId = id;
     desc.flag = 1;
     desc.x = g_jumpDistanceHudPos[8];
     desc.y = g_jumpDistanceHudPos[9];
     desc.z = 1.0f;
     desc.scaleY = desc.scaleX = 0.7f;
-    digits[4] = SpriteHandle_CreateDefault(&desc, 4);
+    digits[4] = desc.CreateHandle(4);
     int tens = (input / 10) % 10;
     ResetDesc(&desc);
     desc.resId = tens + 0x1b73;
@@ -244,7 +257,7 @@ inline TimerDisplay::TimerDisplay(int input) {
     desc.y = g_jumpDistanceHudPos[11];
     desc.z = 1.0f;
     desc.scaleY = desc.scaleX = 0.7f;
-    digits[5] = SpriteHandle_CreateDefault(&desc, 4);
+    digits[5] = desc.CreateHandle(4);
     ResetDesc(&desc);
     desc.resId = input % 10 + 0x1b73;
     desc.flag = 1;
@@ -252,7 +265,7 @@ inline TimerDisplay::TimerDisplay(int input) {
     desc.y = g_jumpDistanceHudPos[13];
     desc.z = 1.0f;
     desc.scaleY = desc.scaleX = 0.7f;
-    digits[6] = SpriteHandle_CreateDefault(&desc, 4);
+    digits[6] = desc.CreateHandle(4);
 }
 
 #include "game/RaceGameSetup.h"
@@ -285,20 +298,21 @@ clCGameDN::clCGameDN() {
     target = 100.0f;
     distance = 0.0f;
     speed = 0.0f;
-    x6C = 0;
-    x6D = 0;
+    unused6C = 0;
+    unused6D = 0;
     sim = 0;
     launchTimer = 0.0f;
-    x78 = 0;
+    unused78 = 0;
     pastGoal = 0;
     RaceGame_InitManagers();
     env = new CourseEnvironment;
-    lights = HSD_LObjLoadDesc(GetCourseDataPtr());
+    lights = HSD_LObjLoadDesc(GetCourseLightDesc());
     shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
     RaceGame_StartWithCamera(&shadow);
     g_kartStartSlot = GetKartStartSlot(GetDisplayBufferIndex());
     GetStartPosition(0, &pos.x, &pos.y, &pos.z);
-    car = new clCarObject(GetDisplayBufferIndex(), GetChara(), pos.x, pos.z, GetCourseStartYaw(), GetCC(), 0, 1, 7, 0, 0);
+    car =
+        new clCarObject(GetDisplayBufferIndex(), GetChara(), pos.x, pos.z, GetCourseStartYaw(), GetCC(), 0, 1, 7, 0, 0);
     car->SetPosition(&pos);
     {
         KartDriver *r = car->GetDriver();
@@ -308,7 +322,7 @@ clCGameDN::clCGameDN() {
         KartDriver *r = car->GetDriver();
         r->localPlayer = 1;
     }
-    KartMovement_EquipItem(car->GetDriver(), ITEM_DASH_KINOKO);
+    car->GetDriver()->EquipItem(ITEM_DASH_KINOKO);
     itemSlot = new ItemSelectChildSprite(0);
     itemSlot->SetItem(ITEM_DASH_KINOKO, 0);
     SetPlayerCarObject(car);
@@ -322,9 +336,9 @@ clCGameDN::clCGameDN() {
     lines[1] = new GoalLine(&sGoalLine1);
     lines[2] = new GoalLine(&sGoalLine2);
     ProcessSystemTick(0);
-    Scene3D_GetCameraPos(scene, &camA, &camB);
+    scene->GetPerspective(&camA, &camB);
     camA += 10.0f;
-    Scene3D_SetupProjection(scene, camA, camB);
+    scene->SetPerspective(camA, camB);
     hud = new HudManager(0);
     hud->RegisterOverlay(HUD_TIMER, 0);
     hud->RegisterOverlay(HUD_UNUSED_17, 0);
@@ -344,11 +358,11 @@ clCGameDN::clCGameDN() {
     }
     timer = new TimerDisplay(target);
     gauge = new JumpGauge;
-    grid = new LandingGrid("mario_coin.dat", "k_kira13.dat", &s_markerScale, s_gridX, s_gridY);
+    grid = new LandingGrid("mario_coin.dat", "k_kira13.dat", &s_markerPos, s_gridX, s_gridY);
     coinIdx = 0;
     coinCount = 0;
-    if (g_weatherSystem == 0) {
-        g_weatherSystem = new WeatherSystem(1);
+    if (g_raceSound == 0) {
+        g_raceSound = new RaceSound(1);
     }
     SetResourceLoadingFlag(1);
     InitRumbleController(0);
@@ -362,11 +376,11 @@ clCGameDN::~clCGameDN() {
     SetRumbleOutput(0, 0);
     SetRumbleOutput(1, 0);
     DestroyRumbleController();
-    if (g_weatherSystem != 0) {
-        delete g_weatherSystem;
-        g_weatherSystem = 0;
+    if (g_raceSound != 0) {
+        delete g_raceSound;
+        g_raceSound = 0;
     }
-    SetActiveCamera(0, 0);
+    Frame_SetHook(0, 0);
     delete grid;
     delete sim;
     if (introCam != 0) {
@@ -406,56 +420,46 @@ clCGameDN::~clCGameDN() {
     g_drawManager = 0;
 }
 
-
-
-
 #include "game/types/Vec3c.h"
-
-extern "C" {
-
-
-}
-
-
 #include "game/types/mem_fns.h"
-static inline float MultiplySpeed(float factor, float speed) {
-    return factor * speed;
-}
-
-static inline void AddLift(clCarObject *car, float lift) {
-    car->GetDriver()->swayPhase += lift;
-}
+static inline float MultiplySpeed(float factor, float speed) { return factor * speed; }
 
 void JumpGauge::Update(clCarObject *car) {
-    if ((this->running || this->start) && car != 0) {
+    if ((running || start) && car != 0) {
         Vec3c pos;
-        float *m = KartDriver_GetKartRootMtx(car->GetDriver());
+        float *m = car->GetDriver()->GetKartRootMtx();
         pos.Set(m[3], m[7], m[11]);
-        if (this->start == 1) {
-            this->start = 0;
-            if (!this->running && !this->landed) {
-                this->running = 1;
-                car->GetDriver()->animStep = this->step;
-                car->GetDriver()->dt = this->step;
+        if (start == 1) {
+            start = 0;
+            if (!running && !landed) {
+                running = 1;
+                car->GetDriver()->animStep = step;
+                car->GetDriver()->dt = step;
                 {
                     float speed = car->GetDriver()->GetSpeed();
-                    float factor = this->step;
+                    float factor = step;
                     factor = MultiplySpeed(factor, speed);
                     car->GetDriver()->speed = factor;
                 }
-                this->lift = -(98.67f * (1.0f - this->step));
+                this->lift = -(98.67f * (1.0f - step));
             }
         }
-        if (this->running == 1 && this->landed == 1) {
-            this->start = 0;
-            this->running = 0;
-            this->landed = 0;
+        if (running == 1 && landed == 1) {
+            start = 0;
+            running = 0;
+            landed = 0;
             car->physicsOn = 1;
-            { KartDriver *r = car->GetDriver(); r->animStep = 1.0f; }
-            { KartDriver *r = car->GetDriver(); r->dt = 1.0f; }
+            {
+                KartDriver *r = car->GetDriver();
+                r->animStep = 1.0f;
+            }
+            {
+                KartDriver *r = car->GetDriver();
+                r->dt = 1.0f;
+            }
             {
                 float speed = car->GetDriver()->GetSpeed();
-                float factor = this->div;
+                float factor = div;
                 factor = MultiplySpeed(factor, speed);
                 car->GetDriver()->speed = factor;
             }
@@ -464,10 +468,10 @@ void JumpGauge::Update(clCarObject *car) {
             }
             return;
         }
-        if (++this->count >= this->div) {
-            this->count = 0;
+        if (++count >= div) {
+            count = 0;
             float h = TornadoEffect_GetSpinAngle(car->GetTornado());
-            memcpy(this->mtx, car->GetTransformMatrix(), 0x40);
+            memcpy(mtx, car->GetTransformMatrix(), 0x40);
             car->physicsOn = 1;
             car->FrameUpdate(0);
             car->physicsOn = 0;
@@ -475,41 +479,41 @@ void JumpGauge::Update(clCarObject *car) {
                 if (SoundMgr_IsActive(0x42) == 1) {
                     SoundMgr_FadeOut(0x42, 1);
                 }
-                this->landed = 1;
+                landed = 1;
             }
-            m = KartDriver_GetKartRootMtx(car->GetDriver());
+            m = car->GetDriver()->GetKartRootMtx();
             float x = m[3];
             float y = m[7];
             float z = m[11];
             float cur[16];
             memcpy(cur, car->GetTransformMatrix(), 0x40);
             for (int i = 0; i < 16; i++) {
-                this->delta[i] = this->step * (cur[i] - this->mtx[i]);
+                delta[i] = step * (cur[i] - mtx[i]);
             }
-            this->delta[12] = this->step * (x - pos.x);
-            this->delta[13] = this->step * (y - pos.y);
-            this->delta[14] = this->step * (z - pos.z);
-            this->spin = this->step * (TornadoEffect_GetSpinAngle(car->GetTornado()) - h);
+            delta[12] = step * (x - pos.x);
+            delta[13] = step * (y - pos.y);
+            delta[14] = step * (z - pos.z);
+            spin = step * (TornadoEffect_GetSpinAngle(car->GetTornado()) - h);
             {
                 float lift = this->lift;
                 KartDriver *r = car->GetDriver();
                 r->swayPhase += lift;
             }
             if (car->GetDriver()->ponytail != 0) {
-                (car->GetDriver()->ponytail)->SetAnimSpeed(this->step);
+                (car->GetDriver()->ponytail)->SetAnimSpeed(step);
             }
         }
         float lift = this->lift;
         KartDriver *r = car->GetDriver();
         r->swayPhase += lift;
-        this->mtx[12] = pos.x;
-        this->mtx[13] = pos.y;
-        this->mtx[14] = pos.z;
+        mtx[12] = pos.x;
+        mtx[13] = pos.y;
+        mtx[14] = pos.z;
         for (int i = 0; i < 16; i++) {
-            this->mtx[i] += this->delta[i];
+            mtx[i] += delta[i];
         }
-        car->SetMatrix(this->mtx);
-        (car->GetDriver())->AddTireSpin(this->spin * this->count);
+        car->SetMatrix(mtx);
+        (car->GetDriver())->AddTireSpin(spin * count);
     }
 }
 
@@ -531,94 +535,86 @@ void LandingGrid::Update() {
         float rise = 0.3f;
         for (int i = 0; i < 15; i++) {
             for (int j = 0; j < 5; j++) {
-                TickSlot(&this->cells[i].slots[j], rise);
+                TickSlot(&cells[i].slots[j], rise);
             }
-            if (this->cells[i].visible > 0) {
-                this->cells[i].y -= 0.5f * Cosf_LUT_Wrap(2.25f * this->cells[i].frame);
-                this->cells[i].rot += 10.0f;
-                this->cells[i].alpha = 1.0f - this->cells[i].frame / 40.0f;
-                if ((this->cells[i].frame & 3) == 0) {
+            if (cells[i].visible > 0) {
+                cells[i].y -= 0.5f * LUTTrig_SinDeg(2.25f * cells[i].frame);
+                cells[i].rot += 10.0f;
+                cells[i].alpha = 1.0f - cells[i].frame / 40.0f;
+                if ((cells[i].frame & 3) == 0) {
                     for (int j = 0; j < 5; j++) {
-                        if (this->cells[i].slots[j].age < 0) {
-                            this->cells[i].slots[j].age = 0;
-                            this->cells[i].slots[j].x = 10.0f * LUT_Sin12Bit(360.0f * g_randTable64[this->sparkle]) + this->cells[i].x;
-                            this->cells[i].slots[j].y = 5.0f * LUT_Sin12Bit(360.0f * g_randTable64[this->sparkle]) + this->cells[i].y;
-                            if (++this->sparkle >= 64) {
-                                this->sparkle = 0;
+                        if (cells[i].slots[j].age < 0) {
+                            cells[i].slots[j].age = 0;
+                            cells[i].slots[j].x =
+                                10.0f * LUT_Sin12Bit(360.0f * g_randTable64[sparkle]) + cells[i].x;
+                            cells[i].slots[j].y =
+                                5.0f * LUT_Sin12Bit(360.0f * g_randTable64[sparkle]) + cells[i].y;
+                            if (++sparkle >= 64) {
+                                sparkle = 0;
                             }
                             break;
                         }
                     }
                 }
-                if (this->cells[i].frame >= 50) {
-                    this->cells2[i].visible = 1;
-                    this->cells[i].visible = 0;
+                if (cells[i].frame >= 50) {
+                    cells2[i].visible = 1;
+                    cells[i].visible = 0;
                 }
-                if (this->cells[i].frame < 300) {
-                    this->cells[i].frame++;
+                if (cells[i].frame < 300) {
+                    cells[i].frame++;
                 }
             }
-            if (this->cells2[i].visible > 0) {
-                if (this->cells2[i].frame < 40) {
-                    this->cells2[i].alpha = this->cells2[i].frame / 40.0f;
+            if (cells2[i].visible > 0) {
+                if (cells2[i].frame < 40) {
+                    cells2[i].alpha = cells2[i].frame / 40.0f;
                 }
-                this->cells2[i].rot = this->spin;
-                if (this->cells2[i].frame < 300) {
-                    this->cells2[i].frame++;
+                cells2[i].rot = spin;
+                if (cells2[i].frame < 300) {
+                    cells2[i].frame++;
                 }
             }
         }
-        this->spin += 1.0f;
-        if (this->spin > 360.0f) {
-            this->spin -= 360.0f;
+        spin += 1.0f;
+        if (spin > 360.0f) {
+            spin -= 360.0f;
         }
-        if (this->pending > 0 && this->delay <= 0) {
-            this->cells[this->next].visible = 1;
-            this->next++;
-            this->pending--;
-            this->delay = 10;
+        if (pending > 0 && delay <= 0) {
+            cells[next].visible = 1;
+            next++;
+            pending--;
+            delay = 10;
             if (SoundMgr_IsActive(0xAB) == 1) {
                 SoundMgr_Stop(0xAB);
             }
             SoundMgr_PlaySE(0xAB);
         }
-        if (this->delay > 0) {
-            this->delay--;
+        if (delay > 0) {
+            delay--;
         }
     }
 }
 
-
-
 extern "C" {
 
-/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 #include "game/Terrain.h"
 #include "game/LakituStart.h"
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void VfxSlotMgr_Update(Vec3 *, Vec3 *);
-static inline void VfxSlotMgr_Update_ByValue(Vec3 position, Vec3 target) { VfxSlotMgr_Update(&position, &target); }
-#define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
+#include "game/byvalue/VfxSlotMgr_Update.h"
 
 #include "game/CoinMilage.h"
-
 #include "game/CObjLineBuffer.h"
 }
 
 #include "game/MathInline.h"
 #include "game/singleton/ScreenEffect.h"
 
-
-static inline float Wave(const JDCamera *c) {
-    return LUT_Sine(0.017453292f * c->t);
-}
+static inline float Wave(const JDCamera *c) { return LUTTrig_CosRad(0.017453292f * c->t); }
 
 /* Takes a reference: by value, z * z lands in f1 and x * x in f2. */
 static inline float Square(const float &a) { return a * a; }
 
 static inline void UpdateIntroCamera(JDCamera *cam) {
-    Vec3 eye, at, pos, d;
-    Vec3 save, hit, normal;
+    Vec eye, at, pos, d;
+    Vec save, hit, normal;
     switch (cam->state) {
     case 0:
         break;
@@ -626,22 +622,22 @@ static inline void UpdateIntroCamera(JDCamera *cam) {
         float len;
         float r;
 
-        CObj_GetInterest(cam->cobj, &eye);
-        CObj_GetEyePosition(cam->cobj, &at);
-        Vec3_Subtract(&eye, &at, &d);
+        cam->cobj->GetInterest(&eye);
+        cam->cobj->GetEyePosition(&at);
+        PSVECSubtract(&eye, &at, &d);
         len = MathInline_sqrtf(Square(d.x) + Square(d.z));
         r = 1.4f * len;
-        pos.x = r * LUT_Cosine(1.570796f) + eye.x;
-        pos.z = r * LUT_Sine(1.570796f) + eye.z;
+        pos.x = r * LUTTrig_SinRad(1.570796f) + eye.x;
+        pos.z = r * LUTTrig_CosRad(1.570796f) + eye.z;
         pos.y = eye.y;
-        CObj_LoadIntoGX(cam->cobj, &pos);
+        cam->cobj->SetEyePosition(&pos);
         break;
     }
     case 2:
         cam->state = 3;
         break;
     case 3:
-        CObj_LoadIntoGX(cam->cobj, &cam->pos);
+        cam->cobj->SetEyePosition(&cam->pos);
         break;
     case 4:
         if (cam->t < 90.0f) {
@@ -658,7 +654,7 @@ static inline void UpdateIntroCamera(JDCamera *cam) {
                 cam->t = 90.0f;
             }
         }
-        CObj_LoadIntoGX(cam->cobj, &cam->pos);
+        cam->cobj->SetEyePosition(&cam->pos);
         break;
     }
 }
@@ -668,11 +664,14 @@ static inline void UpdateTimer(TimerDisplay *timer) {
     if (timer->exiting == 1) {
         float k;
 
-        if (timer->slide >= 1.0f) return;
+        if (timer->slide >= 1.0f) {
+            return;
+        }
         k = -640.0f;
         timer->slide += 0.1f;
         for (i = 0; i < 7; i++) {
-            SpriteHandle_SetPos(timer->digits[i], k * timer->slide + g_jumpDistanceHudPos[i * 2], g_jumpDistanceHudPos[i * 2 + 1]);
+            SpriteHandle_SetPos(timer->digits[i], k * timer->slide + g_jumpDistanceHudPos[i * 2],
+                                g_jumpDistanceHudPos[i * 2 + 1]);
         }
     }
     {
@@ -680,7 +679,7 @@ static inline void UpdateTimer(TimerDisplay *timer) {
         int hundreds = value / 100 % 10;
         int tens = value / 10 % 10;
         int ones = value % 10;
-        int hundredsRes = 0x1ECD;
+        int hundredsRes = RES_BLANK;
         int tensRes = hundredsRes;
 
         if (hundreds != 0) {
@@ -703,7 +702,7 @@ static inline void UpdateTimer(TimerDisplay *timer) {
 
 int clCGameDN::Update() {
     int i;
-    Vec3 projection, scissor;
+    Vec eye, interest;
 
     if (ready == 0) {
         ready = 1;
@@ -712,17 +711,17 @@ int clCGameDN::Update() {
     gauge->Update(car);
     itemSlot->Update(ready);
     HandlePhysics();
-    Fog_UpdateFromCourseScene3D();
+    ClSound_UpdateListenerFromCourseCamera();
     UpdateIntroCamera(introCam);
     lakitu->UpdateCountdown();
     env->UpdateAndCullZones_Timed();
     if (g_raceEnded == 0) {
         UpdateGameplay();
     }
-    CObj_GetEyePosition(scene, &projection);
-    CObj_GetInterest(scene, &scissor);
+    scene->GetEyePosition(&eye);
+    scene->GetInterest(&interest);
     ItemObjectManager_Update();
-    VfxSlotMgr_Update(projection, scissor);
+    VfxSlotMgr_Update(eye, interest);
     if (IsRaceStarted() == 1 && g_raceEnded != 1 && state < STATE_FLIGHT && g_raceTimeRemaining >= 0.0f) {
         if (gauge->running == 0) {
             g_raceTimeRemaining = g_raceTimeRemaining - 0.016666668f;
@@ -735,13 +734,13 @@ int clCGameDN::Update() {
         }
     }
     grid->Update();
-    hud->SetSpeed(g_raceTimeRemaining);
+    hud->SetTimeLeft(g_raceTimeRemaining);
     hud->SetSpeedPercent(100.0f * car->GetSpeedRatio());
     hud->SetKartSpeed(car->GetCurrentSpeed());
     hud->FrameUpdate();
     UpdateTimer(timer);
     RumbleUpdate();
-    TransitionEffect_Tick(ScreenEffect_Get());
+    ScreenEffect_Get()->Tick();
     if (g_raceEnded == 1) {
         if (endDelay > 0) {
             endDelay--;
@@ -754,16 +753,16 @@ int clCGameDN::Update() {
                     coinCount = 15;
                 }
                 grid->pending = coinCount - grid->next;
-                SetCoinCount(coinCount);
+                SetChallengeCoins(coinCount);
                 ok = MiniGame_GetTargetDistance();
                 distance = this->distance;
                 ok = distance >= (float)ok;
                 if (reached != 0) {
                     hud->ShowChallengeResult(1, CalcResultText(1, ok), (int)distance);
-                    KartMovement_ResetOnGoal(car->GetDriver());
+                    car->GetDriver()->ResetOnGoal();
                 } else {
                     hud->ShowChallengeResult(0, CalcResultText(0, ok), (int)distance);
-                    KartMovement_ResetOnTimeout(car->GetDriver());
+                    car->GetDriver()->ResetOnTimeout();
                 }
                 SaveResult(coinCount, reached);
                 {
@@ -779,8 +778,8 @@ int clCGameDN::Update() {
             resultFrames++;
         }
     }
-    if (g_weatherSystem) {
-        g_weatherSystem->Update();
+    if (g_raceSound) {
+        g_raceSound->Update();
     }
     return -2;
 }
@@ -794,12 +793,8 @@ extern "C" {
 #include "game/CourseEnvironment.h"
 #include "game/singleton/ItemBoxManager.h"
 #include "game/singleton/DrawManager.h"
-/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
-void HSD_StateInvalidate(int state);
+#include "sysdolphin/baselib/state.h"
 }
-
-
-
 
 static inline void DrawDigit(LandingGrid *d, GridCell *g) {
     GridCell *h = g;
@@ -822,8 +817,8 @@ static inline void DrawDigit(LandingGrid *d, GridCell *g) {
 void clCGameDN::Draw() {
     if (ready) {
         if (scene->Ready() == 1) {
-            clDrawMan_Buckets_Reset(DrawManager_Get());
-            clDrawMan_SetMaxClipZ(DrawManager_Get(), 2000.0f);
+            DrawManager_Get()->ResetBuckets();
+            DrawManager_Get()->SetMaxClipZ(2000.0f);
             Scene_DrawTransparentAndFog(&scene);
             car->Render(0);
             Object_RenderJObjIfWithinRange(lakitu);
@@ -833,8 +828,8 @@ void clCGameDN::Draw() {
             env->RenderSubsystemPass2_Timed();
             Scene_DrawItemsAndFlush();
             env->RenderSubsystemPass4_Timed();
-            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_IRIS);
-            TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_SHAKE);
+            ScreenEffect_Get()->RenderPass(SCREENFX_IRIS);
+            ScreenEffect_Get()->RenderPass(SCREENFX_SHAKE);
             hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
             scene->Render();
         }
@@ -852,7 +847,7 @@ void clCGameDN::Draw() {
         }
         hud->DrawMasked(g_hudPartMask16);
         hud->DrawAll();
-        TransitionEffect_RenderPass(ScreenEffect_Get(), SCREENFX_FADE);
+        ScreenEffect_Get()->RenderPass(SCREENFX_FADE);
         HSD_StateInvalidate(0x7F);
     }
 }
@@ -862,10 +857,7 @@ void clCGameDN::Draw() {
 extern "C" {
 struct InputManager;
 #include "game/InputMgr.h"
-/* SDK, C library and sysdolphin functions as this unit calls them: the SDK headers need MSL's <stdarg.h>, which game units do not see, and the sysdolphin ones are declared with other types (docs/open_work.md). */
 #include "game/ChallengeGoalCamera.h"
-/* KartMovement.cpp defines it on its MovementInit view with an unsigned char flag, and KartMovement.h does not declare it; this unit steps its own KartMovement copy */
-void KartMovement_PhysicsStep(KartMovement *km, float steering, float throttle, float brake, int flag);
 }
 
 static inline float WrapAngle(float a) {
@@ -879,13 +871,13 @@ static inline float WrapAngle(float a) {
 }
 
 static inline unsigned char IsInFront(GoalLine *goal, float *mtx) {
-    Vec3 pos = {0.0f, 0.0f, 0.0f};
-    Vec3 d;
+    Vec pos = {0.0f, 0.0f, 0.0f};
+    Vec d;
 
     pos.x = mtx[3];
     pos.z = mtx[11];
-    Vec3_Subtract(&pos, goal->pts, &d);
-    return Vec3_Dot(&d, &goal->normal) > 0.0f ? 1 : 0;
+    PSVECSubtract(&pos, goal->pts, &d);
+    return PSVECDotProduct(&d, &goal->normal) > 0.0f ? 1 : 0;
 }
 
 static inline unsigned char InRect(const Rect *r, const XZ &p) {
@@ -923,8 +915,8 @@ void clCGameDN::HandlePhysics() {
     float goalSteer;
     float *mtx;
 
-    pad = InputMgr_GetPlayer(GetInputManager(), 0);
-    if (g_raceEnded != 1 && this->state < STATE_HOP) {
+    pad = GetInputManager()->GetPlayer(0);
+    if (g_raceEnded != 1 && state < STATE_HOP) {
         steer = pad->GetSteering();
         brake = pad->GetBrake();
         if (g_autoAccelerate == 0) {
@@ -939,31 +931,31 @@ void clCGameDN::HandlePhysics() {
         if (HandleBrakeInput(braking) == 1) {
             accel = 1.0f;
         }
-        this->car->ApplyInput(steer, accel, brake, IsRaceStarted());
+        car->ApplyInput(steer, accel, brake, IsRaceStarted());
         buttons = 0;
         if (IsRaceStarted() == 1) {
             buttons = pad->GetPressed(0xE7FF);
-            if (Input_IsItemButtonPressed(pad->GetPressed(0xE3FF)) && RenderObj_UseItem(this->car->GetDriver(), 0, 0)) {
-                this->car->ApplyBoost(5, 3.0f);
-                this->itemSlot->SetItem(-1, 0);
+            if (Input_IsItemButtonPressed(pad->GetPressed(0xE3FF)) && car->GetDriver()->UseItem(0, 0)) {
+                car->ApplyBoost(5, 3.0f);
+                itemSlot->SetItem(-1, 0);
                 SetRumbleOutput(0, 0);
                 SetRumbleOutput(1, 0);
             }
         }
-        this->car->FrameUpdate(buttons);
-        this->car->UpdateCamera(this->scene, 0);
-    } else if (this->state == STATE_HOP || this->state == STATE_FLIGHT) {
-        this->car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
-        this->car->FrameUpdate(0);
-        this->car->UpdateCamera(this->scene, 0);
-    } else if (this->state == STATE_LANDED) {
+        car->FrameUpdate(buttons);
+        car->UpdateCamera(scene, 0);
+    } else if (state == STATE_HOP || state == STATE_FLIGHT) {
+        car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
+        car->FrameUpdate(0);
+        car->UpdateCamera(scene, 0);
+    } else if (state == STATE_LANDED) {
         float heading;
 
-        if (KartMovement_GetVelocityMagnitude(this->car->GetDriver()) > this->speed) {
-            this->speed = KartMovement_GetVelocityMagnitude(this->car->GetDriver());
+        if (car->GetDriver()->GetVelocityMagnitude() > speed) {
+            speed = car->GetDriver()->GetVelocityMagnitude();
         }
         steer = 0.0f;
-        heading = this->car->movement.p->yaw;
+        heading = car->movement->yaw;
         heading = WrapAngle(heading);
         if (g_reverseRoundFlag == 0) {
             if (heading <= 175.0f) {
@@ -978,89 +970,72 @@ void clCGameDN::HandlePhysics() {
                 steer = 0.5f;
             }
         }
-        this->car->ApplyInput(steer, this->speed, 0.0f, 1);
-        this->car->FrameUpdate(0);
-        this->car->UpdateCamera(this->scene, 0);
-        if (this->speed < 0.8f) {
-            this->speed += 0.02f;
+        car->ApplyInput(steer, speed, 0.0f, 1);
+        car->FrameUpdate(0);
+        car->UpdateCamera(scene, 0);
+        if (speed < 0.8f) {
+            speed += 0.02f;
         }
-    } else if (this->state == STATE_STOPPING) {
+    } else if (state == STATE_STOPPING) {
         KartDriver *ro;
 
         goalSteer = 0.0f;
-        ro = this->car->GetDriver();
-        goal = this->lines[2];
-        if (IsInFront(goal, KartDriver_GetKartRootMtx(ro)) == 1) {
+        ro = car->GetDriver();
+        goal = lines[2];
+        if (IsInFront(goal, ro->GetKartRootMtx()) == 1) {
             if (g_reverseRoundFlag == 0) {
                 goalSteer = 0.0f;
-                if (KartMovement_GetVelocityPtr(this->car->GetDriver())->z > 0.0f) {
+                if (car->GetDriver()->GetVelocityPtr()->z > 0.0f) {
                     goalSteer = 0.0f;
                 }
             } else {
                 goalSteer = -0.0f;
-                if (KartMovement_GetVelocityPtr(this->car->GetDriver())->z < 0.0f) {
+                if (car->GetDriver()->GetVelocityPtr()->z < 0.0f) {
                     goalSteer = 0.0f;
                 }
             }
         }
-        this->car->ApplyInput(goalSteer, this->speed > 0.8f ? 0.8f : this->speed, 0.0f, 1);
-        this->car->FrameUpdate(0);
-        this->car->UpdateCamera(this->scene, 0);
-        if (this->speed > 0.0f) {
-            this->speed -= 0.02f;
+        car->ApplyInput(goalSteer, speed > 0.8f ? 0.8f : speed, 0.0f, 1);
+        car->FrameUpdate(0);
+        car->UpdateCamera(scene, 0);
+        if (speed > 0.0f) {
+            speed -= 0.02f;
         }
     } else {
-        this->car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
-        this->car->FrameUpdate(0);
-        ChallengeGoalCamera_Update(this->goalCam, this->scene, KartDriver_GetKartRootMtx(this->car->GetDriver()));
+        car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
+        car->FrameUpdate(0);
+        ChallengeGoalCamera_Update(goalCam, scene, car->GetDriver()->GetKartRootMtx());
     }
-    mtx = KartDriver_GetKartRootMtx(this->car->GetDriver());
+    mtx = car->GetDriver()->GetKartRootMtx();
     {
         XZ p = {0.0f, 0.0f};
 
         p.x = mtx[3];
         p.z = mtx[11];
         if (InRect((const Rect *)g_jumpDistanceGoalZone, p) == 1) {
-            this->pastGoal = 1;
+            pastGoal = 1;
         }
     }
 }
-
 
 static inline unsigned char IsLeaving(clCGameDN *self) {
     KartDriver *ro = self->car->GetDriver();
     GoalLine *goal = self->lines[0];
 
-    return InStartZone(KartDriver_GetKartRootMtx(ro)) == 0 ? 1 : (Vec3_Dot(KartMovement_GetVelocityPtr(ro), &goal->normal) < 0.0f ? 1 : 0);
-}
-
-static inline void CheckTakeoff(clCGameDN *self) {
-    KartDriver *ro;
-    GoalLine *goal;
-
-    if (self->pastGoal == 0) {
-        ro = self->car->GetDriver();
-        goal = self->lines[0];
-        if (IsInFront(goal, KartDriver_GetKartRootMtx(ro)) == 1) {
-            if (InStartZone(KartDriver_GetKartRootMtx(self->car->GetDriver())) == 1) {
-                self->speed = KartMovement_GetVelocityMagnitude(self->car->GetDriver());
-                self->PredictLanding();
-                self->introCam->state = 2;
-                self->state = clCGameDN::STATE_FLIGHT;
-            }
-        }
-    }
+    return InStartZone(ro->GetKartRootMtx()) == 0
+               ? 1
+               : (PSVECDotProduct(ro->GetVelocityPtr(), &goal->normal) < 0.0f ? 1 : 0);
 }
 
 static unsigned char AddDistance(clCGameDN *self);
 
 void clCGameDN::UpdateGameplay() {
-    switch (this->state) {
+    switch (state) {
     case STATE_DRIVE:
-        if (this->car->IsAirborne() == 1) {
+        if (car->IsAirborne() == 1) {
             if (IsLeaving(this) != 1) {
-                float *mtx = KartDriver_GetKartRootMtx(this->car->GetDriver());
-                Vec3 pos;
+                float *mtx = car->GetDriver()->GetKartRootMtx();
+                Vec pos;
                 float ground;
 
                 pos.x = mtx[3];
@@ -1071,92 +1046,92 @@ void clCGameDN::UpdateGameplay() {
                 if (pos.y - ground >= 6.0f) {
                     JumpGauge *landing;
 
-                    this->last = pos;
-                    landing = this->gauge;
+                    last = pos;
+                    landing = gauge;
                     if (SoundMgr_IsActive(0x42) == 0) {
                         SoundMgr_PlaySE(0x42);
                         SoundMgr_SetVolumeScale(0x42, 0.8f);
                     }
                     landing->start = 1;
                     landing->count = landing->div;
-                    this->introCam->state = 1;
-                    this->state = STATE_HOP;
-                    this->launchTimer = 0.016666668f;
+                    introCam->state = 1;
+                    state = STATE_HOP;
+                    launchTimer = 0.016666668f;
                 }
             }
         } else {
             {
-            KartDriver *ro;
-            GoalLine *goal;
-        
-            if (this->pastGoal == 0) {
-                ro = this->car->GetDriver();
-                goal = this->lines[0];
-                if (IsInFront(goal, KartDriver_GetKartRootMtx(ro)) == 1) {
-                    if (InStartZone(KartDriver_GetKartRootMtx(this->car->GetDriver())) == 1) {
-                        this->speed = KartMovement_GetVelocityMagnitude(this->car->GetDriver());
-                        PredictLanding();
-                        this->introCam->state = 2;
-                        this->state = STATE_FLIGHT;
+                KartDriver *ro;
+                GoalLine *goal;
+
+                if (pastGoal == 0) {
+                    ro = car->GetDriver();
+                    goal = lines[0];
+                    if (IsInFront(goal, ro->GetKartRootMtx()) == 1) {
+                        if (InStartZone(car->GetDriver()->GetKartRootMtx()) == 1) {
+                            speed = car->GetDriver()->GetVelocityMagnitude();
+                            PredictLanding();
+                            introCam->state = 2;
+                            state = STATE_FLIGHT;
+                        }
                     }
                 }
             }
-                }
         }
         break;
     case STATE_HOP:
         AddDistance(this);
-        this->launchTimer += 0.016666668f;
-        if (this->gauge->running == 0) {
-            this->introCam->state = 0;
-            this->launchTimer = 0.0f;
-            this->state = STATE_DRIVE;
+        launchTimer += 0.016666668f;
+        if (gauge->running == 0) {
+            introCam->state = 0;
+            launchTimer = 0.0f;
+            state = STATE_DRIVE;
         }
         {
-    KartDriver *ro;
-    GoalLine *goal;
+            KartDriver *ro;
+            GoalLine *goal;
 
-    if (this->pastGoal == 0) {
-        ro = this->car->GetDriver();
-        goal = this->lines[0];
-        if (IsInFront(goal, KartDriver_GetKartRootMtx(ro)) == 1) {
-            if (InStartZone(KartDriver_GetKartRootMtx(this->car->GetDriver())) == 1) {
-                this->speed = KartMovement_GetVelocityMagnitude(this->car->GetDriver());
-                PredictLanding();
-                this->introCam->state = 2;
-                this->state = STATE_FLIGHT;
+            if (pastGoal == 0) {
+                ro = car->GetDriver();
+                goal = lines[0];
+                if (IsInFront(goal, ro->GetKartRootMtx()) == 1) {
+                    if (InStartZone(car->GetDriver()->GetKartRootMtx()) == 1) {
+                        speed = car->GetDriver()->GetVelocityMagnitude();
+                        PredictLanding();
+                        introCam->state = 2;
+                        state = STATE_FLIGHT;
+                    }
+                }
             }
-        }
-    }
         }
         break;
     case STATE_FLIGHT:
-        if (this->car->IsAirborne() == 0) {
-            this->state = STATE_LANDED;
-            this->introCam->state = 4;
+        if (car->IsAirborne() == 0) {
+            state = STATE_LANDED;
+            introCam->state = 4;
             break;
         }
         AddDistance(this);
         break;
     case STATE_LANDED: {
-        KartDriver *ro = this->car->GetDriver();
-        GoalLine *goal = this->lines[1];
+        KartDriver *ro = car->GetDriver();
+        GoalLine *goal = lines[1];
 
-        if (IsInFront(goal, KartDriver_GetKartRootMtx(ro)) == 1) {
-            this->state = STATE_STOPPING;
+        if (IsInFront(goal, ro->GetKartRootMtx()) == 1) {
+            state = STATE_STOPPING;
         }
         break;
     }
     case STATE_STOPPING:
-        if (0.0f == KartMovement_GetVelocityMagnitude(this->car->GetDriver())) {
-            this->introCam->state = 0;
+        if (0.0f == car->GetDriver()->GetVelocityMagnitude()) {
+            introCam->state = 0;
             g_raceEnded = 1;
-            this->reached = 1;
+            reached = 1;
             if (IsCardValid() == 0) {
-                this->reached = this->target < this->distance;
+                reached = target < distance;
             }
-            this->endDelay = 30;
-            this->state = STATE_FINISHED;
+            endDelay = 30;
+            state = STATE_FINISHED;
         }
         break;
     case STATE_FINISHED:
@@ -1164,7 +1139,7 @@ void clCGameDN::UpdateGameplay() {
     }
 }
 
-static inline float DistXZ(const Vec3 *a, const Vec3 *b) {
+static inline float DistXZ(const Vec *a, const Vec *b) {
     return MathInline_sqrtf((a->x - b->x) * (a->x - b->x) + (a->z - b->z) * (a->z - b->z));
 }
 
@@ -1172,8 +1147,8 @@ static inline float DistXZ(const Vec3 *a, const Vec3 *b) {
  * stand-alone copy is still emitted (it numbers the sqrt doubles, 3.6f and 100.0f
  * in the float pool before the caller's 6.0f) and dropped by the linker. */
 static unsigned char AddDistance(clCGameDN *self) {
-    float *mtx = KartDriver_GetKartRootMtx(self->car->GetDriver());
-    Vec3 pos;
+    float *mtx = self->car->GetDriver()->GetKartRootMtx();
+    Vec pos;
     float len;
     int shown;
     TimerDisplay *display;
@@ -1217,40 +1192,41 @@ void clCGameDN::PredictLanding() {
     float camY;
     const float off = 50.0f;
 
-    memcpy(this->sim, this->car->GetMovement(), sizeof(KartMovement));
+    memcpy(sim, car->GetMovement(), sizeof(KartMovement));
     grounded = 0;
     for (i = 0; i < 0xFFFF; i++) {
-        if (this->launchTimer < 1.0f) {
-            this->launchTimer += 0.016666668f;
-            if (this->launchTimer >= 1.0f) {
-                this->sim->maxFallSpeed = 80.0f;
+        if (launchTimer < 1.0f) {
+            launchTimer += 0.016666668f;
+            if (launchTimer >= 1.0f) {
+                sim->maxFallSpeed = 80.0f;
             }
         }
-        KartMovement_PhysicsStep(this->sim, 0.0f, 0.0f, 0.0f, 1);
-        if (this->sim->hit == 1) {
+        sim->PhysicsStep(0.0f, 0.0f, 0.0f, 1);
+        if (sim->hit == 1) {
             grounded = 1;
         }
-        if (this->sim->airborne == 0) {
+        if (sim->airborne == 0) {
             break;
         }
     }
-    land.x = this->sim->posXYZ.x;
-    land.y = this->sim->posXYZ.y;
-    land.z = this->sim->posXYZ.z;
-    m = KartDriver_GetKartRootMtx(this->car->GetDriver());
+    land.x = sim->posXYZ.x;
+    land.y = sim->posXYZ.y;
+    land.z = sim->posXYZ.z;
+    m = car->GetDriver()->GetKartRootMtx();
     root.x = m[3];
     root.y = m[7];
     root.z = m[11];
-    Vec3_Subtract(&land, &root, &dir);
+    PSVECSubtract(&land, &root, &dir);
     dir.y = 0.0f;
-    Vec3_Normalize(&dir, &dir);
+    PSVECNormalize(&dir, &dir);
     tgt.x = off * dir.z + land.x;
     tgt.z = off * dir.x + land.z;
     tgt.y = 5.0f + land.y;
     if (grounded == 1) {
         tgt.z = off * -dir.x + land.z;
     }
-    if (Terrain_RaycastWall(&root, &tgt, &hitPos, &hitN) == 1 || Terrain_RaycastWall(&land, &tgt, &hitPos, &hitN) == 1) {
+    if (Terrain_RaycastWall(&root, &tgt, &hitPos, &hitN) == 1 ||
+        Terrain_RaycastWall(&land, &tgt, &hitPos, &hitN) == 1) {
         tgt.x = off * -dir.z + land.x;
     }
     if (!grounded) {
@@ -1262,7 +1238,7 @@ void clCGameDN::PredictLanding() {
         camY = 0.5f;
         camZ = 0.1f * (land.z - tgt.z);
     }
-    cam = this->introCam;
+    cam = introCam;
     cam->pos.x = tgt.x;
     cam->pos.y = tgt.y;
     cam->pos.z = tgt.z;

@@ -561,13 +561,13 @@ BuiltinMObjDesc g_kartItemFadeMObjDesc = {
  */
 
 /* The callbacks take nothing (Pre), the TEV stage (Post) or the stage and a
- * channel (Mode1_Post); the Post ones are cast to the common type. */
+ * channel (KartItem_RenderCb_Mode1_Post); the Post ones are cast to the common type. */
 typedef void (*KartItemRenderCb)();
 
 
-extern void DVDLoad_AsyncStart(KartItemRenderCb post, KartItemRenderCb pre, int arg); /* game/DVDLoad.h with the definition's declaration did not replace this here (tried 12-25) */
+extern void TevStageHook_Begin(KartItemRenderCb post, KartItemRenderCb pre, int arg); /* game/DVDLoad.h does not declare it; DVDLoad.c defines it returning int with its own DVDLoadCallback type, and this unit casts its callbacks to KartItemRenderCb */
 #include "game/DVDLoad.h"
-extern void HSD_MObjSetOverride(void *sound); /* sysdolphin/baselib/tev.h with the definition's declaration did not replace this here (tried 12-25) */
+extern void HSD_MObjSetOverride(void *sound); /* tev.c takes an HSD_MObjDesc *, and no game header declares tev.c's functions */
 
 
 /* dolphin/gx/GXTev.h clashes with this unit's own GXColor */
@@ -580,11 +580,11 @@ extern void GXSetTevSwapMode(int stage, int sel, int swap);
 #include "sysdolphin/baselib/mobj.h"
 struct DrawEffect;
 #include "game/DrawEffectKartFx.h"
-extern void HSD_MObjClearOverride(void); /* sysdolphin/baselib/tev.h with the definition's declaration did not replace this here (tried 12-25) */
+extern void HSD_MObjClearOverride(void); /* no game header declares tev.c's functions (see HSD_MObjSetOverride) */
 }
 
 
-/* The kart's visual controller is destroyed here (VisualEffectHolder_Dtor):
+/* The kart's visual controller is destroyed here (TornadoEffect_Dtor):
  * the draw effect lets go of its callbacks and the tornado model goes. */
 TornadoEffect::~TornadoEffect() {
     DrawEffect_ReleaseCallbackResources(effect);
@@ -625,7 +625,7 @@ void KartItem_RenderCb_Mode1_Post(int stage, unsigned int channel)
     }
     GXSetTevColor(GX_TEVREG0, color);
     GXSetTevColorIn(stage, GX_CC_ONE, GX_CC_ZERO, GX_CC_CPREV, GX_CC_C0);
-    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 void KartItem_RenderCb_Mode1_Pre(int stage)
@@ -642,7 +642,7 @@ void KartItem_RenderCb_Mode2or4_Post(int stage)
     GXSetTevOrder(stage, GX_TEXCOORD_NULL, GX_TEX_DISABLE, GX_COLOR_ZERO);
     GXSetTevColor(GX_TEVREG0, color);
     GXSetTevColorIn(stage, GX_CC_CPREV, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
-    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 void KartItem_RenderCb_Mode2or4_Pre(void)
@@ -656,7 +656,7 @@ void KartItem_RenderCb_Mode6_Post(int stage) {
     GXSetTevOrder(stage, GX_TEXCOORD_NULL, GX_TEX_DISABLE, GX_COLOR_ZERO);
     GXSetTevColor(GX_TEVREG0, color);
     GXSetTevColorIn(stage, GX_CC_CPREV, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
-    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 void KartItem_RenderCb_Mode6_Pre(void)
@@ -670,7 +670,7 @@ void KartItem_RenderCb_Mode5_Post(int stage) {
     GXSetTevOrder(stage, GX_TEXCOORD_NULL, GX_TEX_DISABLE, GX_COLOR_ZERO);
     GXSetTevColor(GX_TEVREG0, color);
     GXSetTevColorIn(stage, GX_CC_CPREV, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
-    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 void KartItem_RenderCb_Mode5_Pre(void)
@@ -684,7 +684,7 @@ void KartItem_RenderCb_Mode3_Post(int stage) {
     GXSetTevOrder(stage, GX_TEXCOORD_NULL, GX_TEX_DISABLE, GX_COLOR_ZERO);
     GXSetTevColor(GX_TEVREG0, color);
     GXSetTevColorIn(stage, GX_CC_CPREV, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
-    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 void KartItem_RenderCb_Mode3_Pre(void)
@@ -698,7 +698,7 @@ void KartItem_RenderCb_DefaultCycle_Post(int stage) {
     GXSetTevOrder(stage, GX_TEXCOORD_NULL, GX_TEX_DISABLE, GX_COLOR_ZERO);
     GXSetTevColor(GX_TEVREG0, color);
     GXSetTevColorIn(stage, GX_CC_CPREV, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
-    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 void KartItem_RenderCb_DefaultCycle_Pre(void)
@@ -714,7 +714,7 @@ void KartItem_RenderCb_Mode7_Post(int stage) {
     GXSetTevColor(GX_TEVREG0, color1);
     GXSetTevColor(GX_TEVREG1, tmp);
     GXSetTevColorIn(stage, GX_CC_CPREV, GX_CC_C0, GX_CC_C1, GX_CC_ZERO);
-    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, 1, GX_TEVPREV);
+    GXSetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 void KartItem_RenderCb_Mode7_Pre(void)
@@ -727,35 +727,35 @@ void KartItem_DispatchEffectRenderByState(TornadoEffect *item)
     if (item->secondaryVisualState != 10) {
         if (item->itemCooldown > 0) {
             if (item->itemCooldown % 6 <= 3) {
-                DVDLoad_AsyncStart((KartItemRenderCb)KartItem_RenderCb_DefaultCycle_Post, (KartItemRenderCb)KartItem_RenderCb_DefaultCycle_Pre,
+                TevStageHook_Begin((KartItemRenderCb)KartItem_RenderCb_DefaultCycle_Post, (KartItemRenderCb)KartItem_RenderCb_DefaultCycle_Pre,
                                    item->characterId);
             }
         } else {
             switch (item->visualState) {
             case 1:
                 if (item->visualStateFrames % 8 <= 4) {
-                    DVDLoad_AsyncStart((KartItemRenderCb)KartItem_RenderCb_Mode1_Post, (KartItemRenderCb)KartItem_RenderCb_Mode1_Pre, item->characterId);
+                    TevStageHook_Begin((KartItemRenderCb)KartItem_RenderCb_Mode1_Post, (KartItemRenderCb)KartItem_RenderCb_Mode1_Pre, item->characterId);
                 }
                 break;
             case 2:
-                DVDLoad_AsyncStart((KartItemRenderCb)KartItem_RenderCb_Mode2or4_Post, (KartItemRenderCb)KartItem_RenderCb_Mode2or4_Pre, item->characterId);
+                TevStageHook_Begin((KartItemRenderCb)KartItem_RenderCb_Mode2or4_Post, (KartItemRenderCb)KartItem_RenderCb_Mode2or4_Pre, item->characterId);
                 break;
             case 3:
-                DVDLoad_AsyncStart((KartItemRenderCb)KartItem_RenderCb_Mode3_Post, (KartItemRenderCb)KartItem_RenderCb_Mode3_Pre, item->characterId);
+                TevStageHook_Begin((KartItemRenderCb)KartItem_RenderCb_Mode3_Post, (KartItemRenderCb)KartItem_RenderCb_Mode3_Pre, item->characterId);
                 break;
             case 4:
-                DVDLoad_AsyncStart((KartItemRenderCb)KartItem_RenderCb_Mode2or4_Post, (KartItemRenderCb)KartItem_RenderCb_Mode2or4_Pre, item->characterId);
+                TevStageHook_Begin((KartItemRenderCb)KartItem_RenderCb_Mode2or4_Post, (KartItemRenderCb)KartItem_RenderCb_Mode2or4_Pre, item->characterId);
                 break;
             case 5:
-                DVDLoad_AsyncStart((KartItemRenderCb)KartItem_RenderCb_Mode5_Post, (KartItemRenderCb)KartItem_RenderCb_Mode5_Pre, item->characterId);
+                TevStageHook_Begin((KartItemRenderCb)KartItem_RenderCb_Mode5_Post, (KartItemRenderCb)KartItem_RenderCb_Mode5_Pre, item->characterId);
                 break;
             case 6:
-                DVDLoad_AsyncStart((KartItemRenderCb)KartItem_RenderCb_Mode6_Post, (KartItemRenderCb)KartItem_RenderCb_Mode6_Pre, item->characterId);
+                TevStageHook_Begin((KartItemRenderCb)KartItem_RenderCb_Mode6_Post, (KartItemRenderCb)KartItem_RenderCb_Mode6_Pre, item->characterId);
                 break;
             default:
                 if (item->shadowAreaFrames > 0) {
                     item->visualState = 7;
-                    DVDLoad_AsyncStart((KartItemRenderCb)KartItem_RenderCb_Mode7_Post, (KartItemRenderCb)KartItem_RenderCb_Mode7_Pre, 0);
+                    TevStageHook_Begin((KartItemRenderCb)KartItem_RenderCb_Mode7_Post, (KartItemRenderCb)KartItem_RenderCb_Mode7_Pre, 0);
                 }
                 break;
             }
@@ -777,7 +777,7 @@ void KartItem_DispatchEffectRenderByState(TornadoEffect *item)
 void KartItem_EndRenderOverride(TornadoEffect *item)
 {
     if (item->secondaryVisualState != 10 && (item->visualState != 0 || item->itemCooldown % 6 <= 3)) {
-        DVDLoad_AsyncStop();
+        TevStageHook_End();
     }
     if (item->secondaryVisualState != 0) {
         HSD_MObjSetOverride(0);
@@ -799,7 +799,7 @@ void KartItem_FlushPendingRender(TornadoEffect *item)
 
     if ((state == 10 || item->visualState == 0) && state != 9) {
         if (state != 10 && (item->visualState != 0 || item->itemCooldown % 6 <= 3)) {
-            DVDLoad_AsyncStop();
+            TevStageHook_End();
         }
         if (item->secondaryVisualState != 0) {
             HSD_MObjSetOverride(0);

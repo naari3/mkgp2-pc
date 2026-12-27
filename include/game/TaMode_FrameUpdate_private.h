@@ -12,17 +12,9 @@ extern "C" {
 extern int g_sceneTransitionTimer;
 extern struct clScreenEffect *g_screenEffect;
 extern clCarObject *g_carObjects[];
-extern float g_raceTimeRemaining;
-extern int g_currentLap;
-extern int g_totalLaps;
-extern float g_currentLapTime;
-extern float g_bestLapTime;
-extern float g_totalRaceTime;
-extern int g_finalRacePosition;
-extern unsigned char g_finalLapBannerShown;
+#include "game/RaceClock.h"
 extern int g_raceResultCode;
-extern unsigned char g_lapChangePending;
-extern WeatherSystem *g_weatherSystem;
+extern RaceSound *g_raceSound;
 extern unsigned char g_ezTopUseMenuSystem;
 
 void SetSyncTarget(int target);
@@ -45,13 +37,13 @@ extern void VfxSlotMgr_Update(Vec *, Vec *);
 static inline void VfxSlotMgr_Update_ByValue(Vec a, Vec b) { VfxSlotMgr_Update(&a, &b); }
 #define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
 #endif
-void WeatherSystem_OnFinish(int flag);
+void RaceSound_OnFinish(int on);
 #include "game/Tachometer.h"
 #include "game/TransitionEffect.h"
 void Jyugemu_Flag_SetKartDriver(void *flag, void *render);
 void RankLog_SetRaceResult(clRankLog *stats, int display, int pos, int time);
-void WeatherSystem_OnFinalLap(void);
-void WeatherSystem_OnLap(void);
+void RaceSound_OnFinalLap(void);
+void RaceSound_OnLap(void);
 void TitleTracker_ResetPerRound(clRankLog *stats, int display, int lap);
 void CoinSystem_TimedUpdate(void);
 }
@@ -65,7 +57,6 @@ void CoinSystem_TimedUpdate(void);
 #include "game/QuantizeInput.h"
 
 
-struct TaBookend { Vec eye, target; };
 extern "C" {
 struct TaRecord { int character; const char *name; int score; float time; };
 extern Vec g_taCamEye, g_taCamInterest;
@@ -81,15 +72,12 @@ extern unsigned char g_taGhostEnabled, g_taFirstFrameDone, g_taAutoAccel;
 extern unsigned long long g_taIdleSince; /* OSTime: when the player last let go of the pedals */
 extern float g_taFinishTime;
 int __ptmf_test(const void *);
-int KartMovement_GetCurrentItemId(KartDriver *);
-unsigned char RenderObj_UseItem(KartDriver *kart, unsigned char force, unsigned char throwBack);
 void RankLog_OnPlayerVictory(clRankLog *, int, int);
-TaBookend *TaMode_GetDemoCameraBookend(void);
+#include "game/TaDemoCamera.h"
 #include "game/types/mtx_fns.h"
 int TaRecord_InsertResult(PlayerData *, int, int, int, int, float);
 
 void PlayStats_IncTaBestRecord(void);
 void TitleStats_CaptureRoundContext(clRankLog *, int, float);
-void TitleStats_FinalizeRace_PlayCountThenTitle(void *);
 }
 #endif

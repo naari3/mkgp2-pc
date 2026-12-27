@@ -25,22 +25,22 @@ inline int ItemStateBlock::TryStart(int itemId, void *source) { /* 0x800512E4 si
  * it makes MWCC give the idx<<4 offset r29 and the billboard r27. */
 static inline void TryStartBossGrab(ItemStateBlock *self, void *source, int idx) {
     clPlayCamera *bb2;
-    ItemEffect_BossGrab(self->guard.get(), self->owner->movement->orientation[0], source, sBossGrabItems[idx].valA);
+    ItemEffect_BossGrab(self->guard.get(), &self->owner->movement->orientation, source, sBossGrabItems[idx].valA);
     bb2 = self->owner->camera.get();
-    ShadowBillboard_SetHoldMode(bb2, 4);
+    PlayCamera_SetHoldMode(bb2, 4);
     {
         Vec3c vg;
         {
             KartMovement *m3 = self->owner->movement.get();
             float gz, gy, gx;
-            gz = m3->orientation[3][2];
-            gy = m3->orientation[3][1];
-            gx = m3->orientation[3][0];
+            gz = m3->orientation.m[3][2];
+            gy = m3->orientation.m[3][1];
+            gx = m3->orientation.m[3][0];
             vg.x = gx;
             vg.y = gy;
             vg.z = gz;
         }
-        ShadowBillboard_SetFixedPosition(bb2, &vg);
+        PlayCamera_SetFixedPosition(bb2, &vg);
     }
     self->owner->ShakeWheel();
     {
@@ -102,7 +102,7 @@ inline int ItemStateBlock::TryStartByCategory(int itemId, void *source) { /* 0x8
             return 2;
         }
         this->curItemId = itemId;
-        ItemEffect_TornadoLift(this->guard.get(), this->owner->movement->orientation[0]);
+        ItemEffect_TornadoLift(this->guard.get(), &this->owner->movement->orientation);
         this->owner->ShakeWheel();
         {
             KartMovement *m = this->owner->movement.get();
@@ -117,19 +117,19 @@ inline int ItemStateBlock::TryStartByCategory(int itemId, void *source) { /* 0x8
             m->movementOffset.z = 0.0f;
         }
         bb = this->owner->camera.get();
-        ShadowBillboard_SetHoldMode(bb, 2);
+        PlayCamera_SetHoldMode(bb, 2);
         Vec3c vt;
         {
             KartMovement *m2 = this->owner->movement.get();
             float fx, fy, fz;
-            fz = m2->orientation[3][2];
-            fy = m2->orientation[3][1];
-            fx = m2->orientation[3][0];
+            fz = m2->orientation.m[3][2];
+            fy = m2->orientation.m[3][1];
+            fx = m2->orientation.m[3][0];
             vt.x = fx;
             vt.y = fy;
             vt.z = fz;
         }
-        ShadowBillboard_SetFixedPosition(bb, &vt);
+        PlayCamera_SetFixedPosition(bb, &vt);
         this->activeId = sTornadoItems[idx].valA;
         this->activeFlag = sTornadoItems[idx].valB;
         return 0;
@@ -172,12 +172,12 @@ static inline float ItemVecNormalize(float *v) {
     v[0] *= inv; v[1] *= inv; v[2] *= inv;
     return len;
 }
-static inline void ItemVec3Set(Vec3 *const v, float x, float y, float z) { v->x = x; v->y = y; v->z = z; }
+static inline void ItemVec3Set(Vec *const v, float x, float y, float z) { v->x = x; v->y = y; v->z = z; }
 static inline void ItemVecFrom(Vec3c *const v, const float *const src) { v->x = src[0]; v->y = src[1]; v->z = src[2]; }
 
 /* The kart's velocity, through a plain copy. */
 static inline void ItemGetVelocity(Vec3c *const out, const KartMovement *mv) {
-    Vec3 velocity;
+    Vec velocity;
     ItemVec3Set(&velocity, mv->velocity.x, mv->velocity.y, mv->velocity.z);
     ItemVecFrom(out, &velocity.x);
 }
@@ -207,7 +207,7 @@ inline void ItemStateBlock::Explosion(int idx, const void *source) { /* 0x800516
         d.y = d.y * inv;
         d.z = d.z * inv;
     }
-    ItemStateSlotC_TryArm(this->guard.get(), &a, &d, (struct Matrix44 *)this->owner->movement->orientation[0]);
+    ItemStateSlotC_TryArm(this->guard.get(), &a, &d, &this->owner->movement->orientation);
     this->owner->ShakeWheel();
     {
         KartMovement *m = this->owner->movement.get();
@@ -222,19 +222,19 @@ inline void ItemStateBlock::Explosion(int idx, const void *source) { /* 0x800516
         m->movementOffset.z = 0.0f;
     }
     bb = this->owner->camera.get();
-    ShadowBillboard_SetHoldMode(bb, 3);
+    PlayCamera_SetHoldMode(bb, 3);
     Vec3c p; /* sp+0xc */
     {
         KartMovement *m2 = this->owner->movement.get();
         float fx, fy, fz;
-        fz = m2->orientation[3][2];
-        fy = m2->orientation[3][1];
-        fx = m2->orientation[3][0];
+        fz = m2->orientation.m[3][2];
+        fy = m2->orientation.m[3][1];
+        fx = m2->orientation.m[3][0];
         p.x = fx;
         p.y = fy;
         p.z = fz;
     }
-    ShadowBillboard_SetFixedPosition(bb, &p);
+    PlayCamera_SetFixedPosition(bb, &p);
     *(IdFlagPair *)&this->activeId = *(const IdFlagPair *)&sExplosionItems[idx].valA;
 }
 
@@ -249,7 +249,7 @@ inline void ItemStateBlock::Trap(int idx, void *source) { /* 0x80051834 size:0x2
         float mtx[16];
         float d[3];
         float dir[3];
-        float *t = this->owner->movement->orientation[0];
+        float *t = this->owner->movement->orientation.m[0];
         for (i = 0; i < 16; i++) mtx[i] = t[i];
         {
             float *q = mtx;
@@ -278,8 +278,7 @@ inline void ItemStateBlock::Trap(int idx, void *source) { /* 0x80051834 size:0x2
         ItemGetVelocity(&v, mv);
         Proj_scale(&v.x, 1.0f / 60.0f);
         Proj_scale(&v.x, sTrapItems[idx].scaleA);
-        /* the declared sixth float (k) is not set up by this caller: f3 holds a leftover product */
-        ((void (*)(void *, float *, int, float, float))ItemEffectDamp_TryArm)(this->guard.get(), &v.x, sTrapItems[idx].mode, mv->yaw, scale);
+        ItemEffectDamp_TryArm(this->guard.get(), &v, sTrapItems[idx].mode, mv->yaw, scale);
     }
     {
         this->owner->driver->itemBus->slipYawRate = scale;
@@ -299,7 +298,7 @@ inline void ItemStateBlock::Projectile(int idx, void *source) { /* 0x80051A70 si
     Proj_scale(&d.x, KI_len3(&ownVelocity.x));
     Proj_scale(&d.x, 1.0f / 60.0f);
     Proj_scale(&d.x, sProjectileItems[idx].scaleA);
-    ItemEffectImpact_TryArm(this->guard.get(), &d.x, this->owner->movement->orientation[0], sProjectileItems[idx].mode8);
+    ItemEffectImpact_TryArm(this->guard.get(), &d, &this->owner->movement->orientation, sProjectileItems[idx].mode8);
     {
         *(IdFlagPair *)&this->activeId = *(const IdFlagPair *)&sProjectileItems[idx].valC;
     }

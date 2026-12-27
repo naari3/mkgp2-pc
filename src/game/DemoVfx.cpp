@@ -7,8 +7,9 @@
 typedef float Mtx[3][4];
 
 #include "game/miyazakishare/DListUtil.h"
+#include "game/types/clCamera.h"
 #include "game/Scene3D.h"
-#include "game/types/Vec3f.h"
+#include "game/types/Vec.h"
 #include "game/types/HSD_JObj.h"
 
 #include "game/types/clNormal3D.h"
@@ -26,10 +27,7 @@ extern "C" {
 /* SDK and C library prototypes; see the note above */
 double tan(double);
 #include "sysdolphin/baselib/jobj.h"
-/* SDK and C library prototypes; see the note above */
-void PSMTXMultVec(float *, Vec3f *, Vec3f *);
-void PSMTXScale(Mtx, float, float, float);
-void PSMTXConcat(Mtx, float *, Mtx);
+#include "game/types/mtx_fns.h"
 #include "game/clNormal3D.h"
 #include "game/MemoryManager_Alloc.h"
 }
@@ -54,7 +52,7 @@ void DemoVfx::Draw() {
     int layer;
     int i;
     clCamera *scene;
-    float *proj;
+    float (*proj)[4];
     float fov;
     float aspect;
     float tanHalf;
@@ -64,8 +62,8 @@ void DemoVfx::Draw() {
         return;
     }
     scene = GetCourseScene3D();
-    proj = CObj_GetProjMatrix_Cached(scene)[0];
-    Scene3D_GetCameraPos(scene, &fov, &aspect);
+    proj = scene->GetProjMatrix_Cached();
+    scene->GetPerspective(&fov, &aspect);
     tanHalf = tan(0.5f * (0.017453292f * fov));
     tanHalfX = tanHalf * aspect;
     for (layer = 0; layer < 3; layer++) {
@@ -73,7 +71,7 @@ void DemoVfx::Draw() {
 
         for (i = 0; i < 60; i++) {
             if (this->parts[i].active && this->parts[i].layer == layer) {
-                Vec3f pos;
+                Vec pos;
                 Mtx m;
                 float z = this->parts[i].depth;
                 float hh;
@@ -90,7 +88,7 @@ void DemoVfx::Draw() {
                 m[0][3] = pos.x;
                 m[1][3] = pos.y;
                 m[2][3] = pos.z;
-                Object_SetColorAlphaOnly(this->model, this->parts[i].alpha, 0);
+                this->model->SetColorAlphaOnly(this->parts[i].alpha, 0);
                 ch.PushTransform(m);
             }
         }
@@ -161,10 +159,10 @@ DemoVfx::DemoVfx() {
     int i;
 
     model = new clNormal3D(sHinokoModel, 1);
-    JObjTree_SetMObjBufferPreset(Archive_GetRootJObj(model), 1);
-    roots[0] = ResolveJointByName(model, "_hinoko_o_joint");
-    roots[1] = ResolveJointByName(model, "_hinoko_r_joint");
-    roots[2] = ResolveJointByName(model, "_hinoko_y_joint");
+    JObjTree_SetMObjBufferPreset(model->GetRootJObj(), 1);
+    roots[0] = model->ResolveJointByName("_hinoko_o_joint");
+    roots[1] = model->ResolveJointByName("_hinoko_r_joint");
+    roots[2] = model->ResolveJointByName("_hinoko_y_joint");
     for (i = 0; i < 60; i++) {
         parts[i].active = 0;
         parts[i].scale = 0.01f;

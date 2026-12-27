@@ -18,20 +18,19 @@
 #include "game/GameIds.h"
 #include "game/types/clWater.h"
 #include "game/types/clNormal3D.h"
-#include "game/types/Vec3.h"
+#include "game/types/Vec.h"
 
 struct HSD_JObj;
 
 extern "C" {
 #include "game/Debug.h"
 #include "game/clNormal3D.h"
-/* DListUtil.c's; it takes its own BoundsVec view of the corners */
-void JObjTree_GetBounds(HSD_JObj *jobj, Vec3 *min, Vec3 *max);
+/* miyazakishare.cpp's; it takes its own Vec view of the corners */
+void JObjTree_GetBounds(HSD_JObj *jobj, Vec *min, Vec *max);
 /* SDK, C library and runtime prototypes: this unit cannot include the dolphin
  * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
  * include path), and no shared game header declares these. */
-void Vec3_Subtract(Vec3 *a, Vec3 *b, Vec3 *out);
-float Vec3_Magnitude(Vec3 *v);
+#include "game/types/mtx_fns.h"
 #include "sysdolphin/baselib/jobj.h"
 #include "game/Cull_SphereInFrustum.h"
 #include "game/clGame.h"
@@ -56,7 +55,7 @@ struct WaterItem {
     WaterItem *next;
     const WaterJointParams *params;
     HSD_JObj *jobj;
-    Vec3 pos;
+    Vec pos;
     float radius;
 
     WaterItem(const WaterJointParams *p, clNormal3D *model) {
@@ -68,15 +67,15 @@ struct WaterItem {
         radius = 0.0f;
         params = p;
         if (params->name == 0) {
-            jobj = Archive_GetRootJObj(model);
+            jobj = model->GetRootJObj();
         } else {
-            jobj = ResolveJointByName(model, params->name);
+            jobj = model->ResolveJointByName(params->name);
         }
         if (jobj == 0) {
             DebugPrintf(" ****** ERROR : symbol is not found!\n");
         } else {
-            Vec3 min;
-            Vec3 max;
+            Vec min;
+            Vec max;
             min.x = 0.0f;
             min.y = 0.0f;
             min.z = 0.0f;
@@ -87,8 +86,8 @@ struct WaterItem {
             pos.x = 0.5f * (min.x + max.x);
             pos.y = 0.5f * (min.y + max.y);
             pos.z = 0.5f * (min.z + max.z);
-            Vec3_Subtract(&max, &pos, &min);
-            radius = Vec3_Magnitude(&min);
+            PSVECSubtract(&max, &pos, &min);
+            radius = PSVECMag(&min);
             HSD_JObjClearFlags(jobj, JOBJ_HIDDEN);
         }
     }
@@ -250,7 +249,7 @@ void clWater::Update() {
 
     if (type == CUP_DN) {
         if ((kart = g_playerRenderObj) != 0 && IsRaceStarted() == 1) {
-            m = KartDriver_GetKartRootMtx(kart);
+            m = kart->GetKartRootMtx();
             inside = 1;
             if (m[3] < sBounds[0]) return;
             if (m[3] > sBounds[1]) return;

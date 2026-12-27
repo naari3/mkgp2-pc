@@ -30,37 +30,37 @@ void Item_FireBall_SpawnHitFlash(ItemObject *src, ThrownItemWork *work, signed c
                 e->variant = 4;
             }
             Vec3_Copy(&e->pos, &src->position);
-            GetSpawnPosition(&dir, 0.0f, 0.0f,
+            Vec3_Set(&dir, 0.0f, 0.0f,
                              1.5f * Rand_RangeFloat(0.8f, 1.2f));
             switch (type) {
             case 0:
             case 2:
             case 3:
             case 4:
-                Vec2_RotateX(&dir, &dir, 0.017453289f * Rand_RangeFloat((-90.0f), (-30.0f)));
-                Vec2_RotateY(&dir, &dir, 0.017453289f * Rand_RangeFloat((-180.0f), 180.0f));
+                Vec2_RotateX(&dir, &dir, 0.017453289f * Rand_RangeFloat(-90.0f, -30.0f));
+                Vec2_RotateY(&dir, &dir, 0.017453289f * Rand_RangeFloat(-180.0f, 180.0f));
                 break;
             case 1:
             case 5:
-                Vec2_RotateX(&dir, &dir, 0.017453289f * Rand_RangeFloat((-90.0f), (-30.0f)));
+                Vec2_RotateX(&dir, &dir, 0.017453289f * Rand_RangeFloat(-90.0f, -30.0f));
                 Vec2_RotateY(&dir, &dir,
                              BuildOrientationFromYaw(0.017453289f * Rand_RangeFloat(90.0f, 270.0f) + yaw));
                 break;
             case 6:
-                GetSpawnPosition(&dir, 0.0f, 0.0f, 0.0f);
+                Vec3_Set(&dir, 0.0f, 0.0f, 0.0f);
                 break;
             }
             Vec3_Copy(&e->vel, &dir);
             if (type == 0) {
-                e->driver = work->driver;
+                e->work.driver = work->driver;
             } else {
-                e->driver = work->target;
+                e->work.driver = work->target;
             }
             if (type == 6) {
-                e->target = (unsigned char *)src->hitBy;
+                e->work.target = (unsigned char *)src->hitBy;
             }
             if (type == 3 || type == 4 || type == 5) {
-                e->flags[0] = 1;
+                e->work.flags[0] = 1;
             }
         }
     }
@@ -92,7 +92,7 @@ static void Item_FireBall_OrbitBack(ItemObject *self, ThrownItemWork *w)
     case ITEM_STEP_RUN:
         break;
     }
-    Item_DecayVelocityScalar(self, 1.2f);
+    Item_EaseScale(self, 1.2f);
     if (Item_OrbitAnchorKart(self, &w->anchor, w->timers[0], 0.26179934f, 0.26179934f)) {
         Item_Finish(self);
     }
@@ -114,7 +114,7 @@ static void Item_FireBall_TetherToKart(ItemObject *self, ThrownItemWork *w)
     }
 }
 
-static void Item8010670C_GroundFade(ItemObject *self, ThrownItemWork *w)
+static void Item_FireBall_GroundFade(ItemObject *self, ThrownItemWork *w)
 {
     int landed;
     float gy;
@@ -151,7 +151,7 @@ static void Item8010670C_GroundFade(ItemObject *self, ThrownItemWork *w)
         self->position.y += self->velocity.y;
     }
     self->velocity.y += -0.5f;
-    Item_DecayVelocityScalar(self, 1.2f);
+    Item_EaseScale(self, 1.2f);
 }
 
 void Item_FireBall_HeldThrown(ItemObject *self, ThrownItemWork *w)
@@ -172,7 +172,7 @@ void Item_FireBall_HeldThrown(ItemObject *self, ThrownItemWork *w)
             Item_BeginFadeIn(self);
             self->subStep++;
         case ITEM_STEP_RUN:
-            GabyouItem_BuildLocalTransformFromHandJoint(4.0f, 0.0f, 0.7f, self, 1);
+            Item_BuildLocalTransformFromHandJoint(4.0f, 0.0f, 0.7f, self, 1);
             Item_HideDuringCoinJump(self, w->driver);
             switch (w->launch) {
             case 1:
@@ -206,7 +206,7 @@ void Item_FireBall_HeldThrown(ItemObject *self, ThrownItemWork *w)
             Vec3_Copy(&w->anchor, &self->velocity);
             SpriteSlot_SetScale(&self->sprite, 1.0f);
             Item_FireBall_SpawnHitFlash(self, w, 0, 0.0f);
-            w->fx = (void *)DrawEffect_SpawnDirect(Effect_Cluster16_Update);
+            w->fx = DrawEffect_SpawnDirect(Effect_Cluster16_Update);
             if (w->fx != 0) {
                 switch (self->kind) {
                 case ITEM_FIRE_BALL_M:
@@ -216,7 +216,7 @@ void Item_FireBall_HeldThrown(ItemObject *self, ThrownItemWork *w)
                     w->fx->variant = 3;
                     break;
                 }
-                GetSpawnPosition(&w->fx->slot.color, 1.0f, 1.0f, 1.0f);
+                Vec3_Set(&w->fx->slot.color, 1.0f, 1.0f, 1.0f);
             }
             SoundMgr_PlaySE_Positional(0xA9, self->position, 0);
             self->subStep++;
@@ -233,7 +233,7 @@ void Item_FireBall_HeldThrown(ItemObject *self, ThrownItemWork *w)
             }
             break;
         }
-        Item_DecayVelocityScalar(self, 1.2f);
+        Item_EaseScale(self, 1.2f);
         hit = ItemCollision_Check(self);
         switch (hit) {
         case ITEMCOLL_HIT:
@@ -270,7 +270,7 @@ void Item_FireBall_HeldThrown(ItemObject *self, ThrownItemWork *w)
         if (w->timers[3] == 0) {
             ItemTracker_SetTrackPhase(self, 1);
         }
-        if ((signed char)self->hitState == ITEMHIT_HIT) {
+        if (self->hitState == ITEMHIT_HIT) {
             Item_HitOff(self);
             if ((signed char)self->hitSource == ITEMHIT_SRC_ITEM) {
                 Item_KnockUp(self, 0.2f);
@@ -336,17 +336,16 @@ void Item_FireBall_HeldThrown(ItemObject *self, ThrownItemWork *w)
     }
 }
 
-extern void Item_FireBall_HeldThrown(ItemObject *self, ThrownItemWork *w);
 #include "game/byvalue/Vec3_AddNormalizedXZ.h"
 #include "game/types/math_fns.h"
 /* The definition takes these structs by address; see docs/notes/port_abi.md. */
 static inline void SpriteSlot_SetPositionFromVec_ByValue(void *slot, Vec pos) { SpriteSlot_SetPositionFromVec(slot, &pos); }
 #define SpriteSlot_SetPositionFromVec SpriteSlot_SetPositionFromVec_ByValue
 #include "game/Mtx_TransposeToMtx44.h"
-#include "game/DbgScene_CopyMatrix3x4Transpose.h"
+#include "game/Mtx_TransposeFromMtx44.h"
 #include "game/ItemDispose.h"
 
-static inline void Item8010670C_Finish(ItemObject *self, ThrownItemWork *w)
+static inline void Item_FireBall_Finish(ItemObject *self, ThrownItemWork *w)
 {
     switch (self->mode) {
     case 1:
@@ -362,7 +361,7 @@ static inline void Item8010670C_Finish(ItemObject *self, ThrownItemWork *w)
     Item_Finish(self);
 }
 
-static inline void Item8010670C_Rebound(ItemObject *self, ThrownItemWork *w)
+static inline void Item_FireBall_Rebound(ItemObject *self, ThrownItemWork *w)
 {
     Vec tp;
 
@@ -383,7 +382,7 @@ static inline void Item8010670C_Rebound(ItemObject *self, ThrownItemWork *w)
     Vec3_AddNormalizedXZ(self, &w->offset, w->anchor);
     Mtx44_GetTranslation_RowMajor(&tp, KartDriver_GetKartRootMtx(w->target));
     Vec3_Add_DestFirst(&self->position, &tp, &w->offset);
-    Item_DecayVelocityScalar(self, 1.2f);
+    Item_EaseScale(self, 1.2f);
 }
 
 void Item_Tick_FireBall(ItemObject *self)
@@ -414,28 +413,28 @@ void Item_Tick_FireBall(ItemObject *self)
     case ITEM_STATE_REACT:
         switch (self->mode) {
         case ITEM_REACT_HIT_KART:
-            Item8010670C_Rebound(self, w);
+            Item_FireBall_Rebound(self, w);
             break;
         case ITEM_REACT_BLOCKED:
-            Item8010670C_Finish(self, w);
+            Item_FireBall_Finish(self, w);
             break;
         case ITEM_REACT_TETHER:
             Item_FireBall_TetherToKart(self, w);
             break;
         case ITEM_REACT_ITEM_HIT:
-            Item8010670C_Finish(self, w);
+            Item_FireBall_Finish(self, w);
             break;
         case ITEM_REACT_PUSHED:
             Item_FireBall_OrbitBack(self, w);
             break;
         case ITEM_REACT_WALL:
-            Item8010670C_Finish(self, w);
+            Item_FireBall_Finish(self, w);
             break;
         case ITEM_REACT_FELL:
-            Item8010670C_GroundFade(self, w);
+            Item_FireBall_GroundFade(self, w);
             break;
         case ITEM_REACT_TIMEOUT:
-            Item8010670C_GroundFade(self, w);
+            Item_FireBall_GroundFade(self, w);
             break;
         }
         break;
@@ -459,14 +458,14 @@ void Item_Tick_FireBall(ItemObject *self)
         Matrix4_Identity(mB);
         Mtx44_Scale_Uniform(s, mB, mB);
         Matrix4_Multiply(mA, mB, mA);
-        DbgScene_CopyMatrix3x4Transpose(self->sprite.matrix, mA);
+        Mtx_TransposeFromMtx44(self->sprite.matrix, mA);
     }
     if (w->fx != 0) {
         Vec3_Copy(&w->fx->pos, &self->position);
         w->fx->scale = self->scale;
         w->fx->slot.alpha = self->sprite.alpha;
         *(unsigned char *)&w->fx->slot.visible = self->sprite.animated; /* stored as a plain byte: the target reloads after it */
-        w->fx->param[1] = self->sprite.frame / 15.0f;
+        w->fx->work.param[1] = self->sprite.frame / 15.0f;
     }
     for (i = 0; i < 4; i++) {
         ItemObject_TickTimer(&w->timers[i]);
