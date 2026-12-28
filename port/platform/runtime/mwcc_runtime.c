@@ -7,14 +7,15 @@
  * object; destructor -1: destroy without freeing), and `new[]` blocks carry
  * a 16-byte header {element size, count}.
  *
- * The game's allocator is behind operator new / delete: Alloc and
- * MemoryManager_TimedFree (tools/extab_user_renames.json).
+ * The game's allocator is its global operator new / delete, which
+ * port/tools/link_census.py names mkgp2pc_game_new and mkgp2pc_game_delete
+ * (GAME_NEW_DELETE).
  */
 #include <stddef.h>
 #include <stdint.h>
 
-void* Alloc(unsigned long size);
-void MemoryManager_TimedFree(void* p);
+void* mkgp2pc_game_new(unsigned long size);
+void mkgp2pc_game_delete(void* p);
 
 typedef void* (*CtorDtor)(void*, int);
 
@@ -65,7 +66,7 @@ void __destroy_new_array(void* block, CtorDtor dtor) {
       dtor(p, -1);
     }
   }
-  MemoryManager_TimedFree(head);
+  mkgp2pc_game_delete(head);
 }
 
 void* __copy(char* dest, char* src, uint32_t size) {
@@ -145,9 +146,8 @@ uint64_t __mod2u(uint64_t a, uint64_t b) { return b != 0 ? a % b : 0; }
 /* The game's global operator new / delete are the game's own now
  * (src/game/MemoryManager_Alloc.cpp); port/tools/link_census.py gives them
  * the names mkgp2pc_game_new, _new_array, _delete and _delete_array
- * (GAME_NEW_DELETE) and wires Alloc, AllocArray, MemoryManager_TimedFree
- * and MemoryManager_Free to them (PORT_ALIASES). Until the 2026-12 sync
- * three of the four were stand-ins written here. */
+ * (GAME_NEW_DELETE); every game unit calls them as operators since
+ * upstream's 2026-12-28 change, and the port's C code by those names. */
 
 /*
  * __dynamic_cast of the MWCC runtime (0x80271340 in the image, unnamed in

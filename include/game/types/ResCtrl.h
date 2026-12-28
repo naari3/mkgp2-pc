@@ -2,13 +2,8 @@
 #define GAME_TYPES_RESCTRL_H
 
 /* A 2D sprite draw request: resource id, position, size, scale, corner
- * colours. The constructor (ResCtrl_Clear) is out of line; the empty
- * destructor is inline.
- *
- * RESCTRL_EXTERN_DTOR: only declare the destructor. A -sym on unit then
- * defines it where its copy must be placed: inline in the unit's own file
- * (csSceneCoinMilage.cpp, clCSPartsChallenge.cpp), or out of line in
- * game/ResCtrlDtor.h (CreditMgr.c). */
+ * colours. The constructor (ResCtrl::Clear) is out of line; the empty
+ * destructor is inline. */
 typedef struct ResCtrl ResCtrl;
 /* ResCtrl::mode, the sprite's TEV setup (SpriteHandle's tevMode). Macros,
  * not an enum: an enum here adds debug records to every -sym on unit. */
@@ -18,6 +13,7 @@ typedef struct ResCtrl ResCtrl;
 #define RESCTRL_TEV_TINT 3     /* vertex colour + the texture colour, faded towards the texture alpha by vertex alpha */
 #define RESCTRL_TEV_ADD 4      /* vertex colour + texture colour */
 
+struct SpriteBox;
 struct ResCtrl {
     int resId;
     int chainId;        /* resolved animation chain id, -1 until looked up */
@@ -26,28 +22,19 @@ struct ResCtrl {
     unsigned char flag; /* 1: x, y is the centre; 0: the top-left corner */
     float x, y, z, width, height, rotation, scaleX, scaleY;
     unsigned int colors[4];
-#ifdef __cplusplus
     bool flipX;
     bool flipY;
-#else
-    unsigned char flipX;
-    unsigned char flipY;
-#endif /* 0x46..0x47 padding: no pad arrays, so a struct copy stays member-wise */
-    /* Blending (SpriteHandle_CreateEx): blendMode 1 blends with
-     * blendSrc / blendDst (GX blend factors, e.g. 4, 1 = additive), else
-     * blendOp is the logic op. Separate members, not an array, for the same
+    /* Blending (ResCtrl::CreateHandleEx): blendMode GX_BM_BLEND blends with
+     * the GX factors blendSrc / blendDst (GX_BL_SRCALPHA, GX_BL_ONE =
+     * additive; the default is GX_BL_INVSRCALPHA, plain alpha), else
+     * blendOp is the GX logic op. Separate members, not an array, for the same
      * member-wise copy. */
     int blendMode;
     int blendSrc;
     int blendDst;
     int blendOp;
-#ifdef __cplusplus
     ResCtrl();
-#ifdef RESCTRL_EXTERN_DTOR
-    ~ResCtrl();
-#else
     ~ResCtrl() {}
-#endif
     void Show(float px, float py, float pz) {
         flag = 1;
         x = px;
@@ -77,16 +64,16 @@ struct ResCtrl {
         y = py;
         z = pz;
     }
-#endif
     unsigned char IsOnScreen();
-#ifdef __cplusplus
     void Reset();
-    void Draw(int layer); /* inline in game/ChoicePanelInline.h: SpriteHandle_DrawOnce(this, layer) */
+    void Draw(int layer); /* inline in game/ChoicePanelInline.h: DrawOnce(layer) */
     int CreateHandle(int layer);
     unsigned char DrawOnce(int layer);
     int CreateHandleEx(int type, unsigned char keep);
     void Clear();
-#endif
+    void FillColors(unsigned int c);
+    SpriteBox *MakeTitle();
+    SpriteBox *MakeDim();
 };
 
 #endif /* GAME_TYPES_RESCTRL_H */

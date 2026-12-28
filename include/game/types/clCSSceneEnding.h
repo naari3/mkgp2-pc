@@ -8,19 +8,12 @@
  *   without a card: clStaffrollTask, then clMessageTask on even endings
  *                   when every cup was cleared in 3rd place or better.
  * The scene and its tasks are defined in game/resultscene/resultscene.cpp.
- *
- * CLCSSCENEENDING_INLINE_CTOR: the inline scene constructor, for the unit
- * that declares g_cupId and DebugPrintf (resultscene_shared.h).
  */
 #include "game/types/clSceneInterface.h"
-/* No weak copy of the base destructor in these units. */
-#ifndef GAME_TYPES_CLCSPARTSINERFACE_H
-#define CLCSPARTS_EXTERN_DTOR
-#endif
 #include "game/types/clCSPartsPlatform.h"
 #include "game/types/ConfettiField.h"
 #include "game/types/ResCtrl.h"
-#include "game/types/SpriteHolder.h"
+#include <memory>
 
 struct ResultKartSet;
 struct ResultFade;
@@ -28,7 +21,6 @@ struct ResultFlakes;
 
 struct clCSSceneEnding : clSceneInterface {
     struct clTaskInterface;
-#ifdef CLCSSCENEENDING_INLINE_CTOR
     clCSSceneEnding(int c) {
         cup = c;
         state = 0;
@@ -39,7 +31,6 @@ struct clCSSceneEnding : clSceneInterface {
             cup = 0;
         }
     }
-#endif
     virtual ~clCSSceneEnding();
     virtual void Destroy();
     virtual void Update();
@@ -50,7 +41,6 @@ struct clCSSceneEnding : clSceneInterface {
 };
 
 struct clCSSceneEnding::clTaskInterface {
-#ifdef CLTASKINTERFACE_INLINE
     /* The defining unit (resultscene.cpp): the destructor and IsFinished
      * are the class body's, Update and Draw (the key function) are in the
      * .cpp. Measured there; see docs/thread_tips.md. */
@@ -58,12 +48,6 @@ struct clCSSceneEnding::clTaskInterface {
     virtual void Update();
     virtual void Draw();
     virtual unsigned char IsFinished() { return 1; }
-#else
-    virtual ~clTaskInterface();
-    virtual void Update();
-    virtual void Draw();
-    virtual unsigned char IsFinished();
-#endif
 };
 
 /* The winner on the podium under falling confetti, then the accolade
@@ -134,7 +118,7 @@ struct clMessageTask : clCSSceneEnding::clTaskInterface {
     int phase;              /* 0 fade in, 1 hold, 2 fade out */
     unsigned char done;
     ResCtrl message;        /* the message picture (0x179F or 0x17A0) */
-    SpriteHolder sprite;
+    std::auto_ptr<Sprite> sprite;
 };
 
 #endif /* GAME_TYPES_CLCSSCENEENDING_H */

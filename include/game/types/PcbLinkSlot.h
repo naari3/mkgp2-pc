@@ -3,19 +3,19 @@
 
 #include "game/types/bitfields.h"
 #include "game/types/PcbConnState.h"
+#include "triforce/acsocket.h"
 
-/* A TCP connection of the cabinet link (TCPConn_*, PcbConn.cpp; the C++
- * destructor there sees it as class PcbConn). 0x60 bytes: PCBComm_Init
- * allocates one per peer and direction. */
-/* TCPConn::mode: the connecting side only sends (TCPConn_PollSend and the
+/* A TCP connection of the cabinet link (PcbConn.cpp). 0x60 bytes:
+ * PCBComm_Init allocates one per peer and direction. */
+/* TCPConn::mode: the connecting side only sends (PollSend and the
  * send queue), the listening side, made from an accepted socket, only
- * receives (TCPConn_PollRecv, TCPConn_ConsumeRxMessage). */
+ * receives (PollRecv, ConsumeRxMessage). */
 enum TCPConnMode {
     TCPCONN_SEND = 0,
     TCPCONN_RECV = 1
 };
 
-typedef struct TCPConn {
+struct TCPConn {
     /* 0x00 */ int socket;
     /* 0x04 */ int retry;        /* failed closesocket calls */
     /* 0x08 */ int mode;         /* TCPConnMode */
@@ -41,12 +41,32 @@ typedef struct TCPConn {
     /* 0x4C */ unsigned char sendPending;
     /* 0x4D */ unsigned char recvPending;
     /* 0x4E */ unsigned char pad_4E[2];
-    /* 0x50 */ unsigned char addressLength;  /* the peer's socket address */
-    /* 0x51 */ unsigned char addressFamily;
-    /* 0x52 */ unsigned short port;
-    /* 0x54 */ unsigned int address;
-    /* 0x58 */ unsigned char addressTail[8];
-} TCPConn;
+    /* 0x50 */ AcSockAddrIn address;  /* the peer's, port 5000 + portCycle */
+
+    TCPConn();
+    ~TCPConn();
+    const char *GetStateName();
+    int PollRecvComplete();
+    int PollRecv();
+    int TryReceiveAck();
+    int PollSend();
+    unsigned char ConsumeRxMessage();
+    unsigned short PeekRxMessage(unsigned short *out_msgType, unsigned char **out_payload);
+    int EnqueueMessage(unsigned short type, unsigned short length, const void *source);
+    int RecycleIfOver();
+    int Reset();
+    unsigned char Poll(unsigned char tick);
+    void Close();
+    void Init(int channel, int socket, int mode);
+
+private:
+    unsigned char PollConnect(); /* the steps of Poll */
+    unsigned char PollClose();
+    unsigned char PollOpen();
+    void ResetTransfer();
+    unsigned short *PeekHeader();
+    void CloseSocket();
+};
 
 /* The four bytes every cabinet sends first (PCBComm_BuildBroadcastSlot
  * fills them). */
@@ -76,7 +96,7 @@ typedef struct PcbLinkInfo {
     /* 0x05 */ struct { BITFIELDS2(unsigned char round:7 /* g_syncCupId */, unsigned char reverse:1 /* g_reverseRoundFlag */) } round;
     /* 0x06 */ union {
         struct {
-            BITFIELDS5(unsigned char mode:2, unsigned char cc:2 /* g_ccClass */, unsigned char allCleared:1, unsigned char kart:2 /* g_kartVariant */, unsigned char low:1)
+            BITFIELDS5(unsigned char mode:2, unsigned char cc:2 /* g_ccClass */, unsigned char allCleared:1, unsigned char kart:2 /* g_kartVariant, enum KartType */, unsigned char low:1)
             unsigned char second;
         } bytes;
         struct { BITFIELDS3(unsigned short upper:7, unsigned short wins:4 /* g_consecutiveWinsTier */, unsigned short low:5) } half;
@@ -87,7 +107,7 @@ typedef struct PcbLinkInfo {
     /* 0x16 */ unsigned short name[6];
     /* 0x22 */ unsigned short wins;
     /* 0x24 */ unsigned short losses;
-    /* 0x26 */ unsigned char title[3]; /* get_title_name arguments */
+    /* 0x26 */ unsigned char title[3]; /* clRankLog::GetTitleName arguments */
     /* 0x29 */ unsigned char pad_29[3];
 } PcbLinkInfo;
 
@@ -114,7 +134,7 @@ typedef struct PcbSyncSnapshot {
     /* 0x00 */ union {
         unsigned short value;
         struct { BITFIELDS3(unsigned short upper:5, unsigned short track:7, unsigned short lower:4) } half;
-        struct { BITFIELDS2(unsigned char phase:5 /* of a race; menus: 1 */, unsigned char trackHigh:3) BITFIELDS4(unsigned char upper:4, unsigned char option:1, unsigned char mode:2, unsigned char lower:1) } bytes;
+        struct { BITFIELDS2(unsigned char phase:5 /* of a race; menus: 1 */, unsigned char trackHigh:3) BITFIELDS4(unsigned char upper:4, unsigned char reverse:1 /* the course vote */, unsigned char cc:2 /* enum CcClass, the class vote */, unsigned char lower:1) } bytes;
     } choice;
     /* 0x02 */ struct { BITFIELDS2(unsigned char ready:1 /* race start */, unsigned char rest:7) } start;
     /* 0x03 */ unsigned char pad_03;
@@ -129,7 +149,10 @@ typedef struct PcbSyncSnapshot {
     /* 0x1B */ unsigned char randomSeed;
 } PcbSyncSnapshot;
 
-/* One cabinet's link slot (g_pcbLinkSlots[4]): the received
+/* Cabinets of a versus link (g_myPcbId 1..4). */
+enum { LINK_PCBS = 4 };
+
+/* One cabinet's link slot (g_pcbLinkSlots[LINK_PCBS]): the received
  * header, a ring of 64 input samples and the two connections to that cabinet. */
 typedef struct PcbLinkSlot {
     PcbLinkHeader hdr;
@@ -142,16 +165,15 @@ typedef struct PcbLinkSlot {
     signed char readIndex;
     signed char writeIndex;
     unsigned char pad_A3A[2];
+    void ClearSlotData(int index);
+    void InitSlot(int i);
+    void ResetScratchSlot(int index);
 } PcbLinkSlot;
 
-#ifdef __cplusplus
 extern "C" {
-#endif
-extern PcbLinkSlot g_pcbLinkSlots[4]; /* one per cabinet, PCBCheck.cpp */
+extern PcbLinkSlot g_pcbLinkSlots[LINK_PCBS]; /* one per cabinet, PCBCheck.cpp */
 PcbLinkSlot *PcbSlot_GetByIndex(int index);
 PcbSyncSnapshot *SyncSlot_GetRecv(void);
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_TYPES_PCBLINKSLOT_H */

@@ -1,23 +1,27 @@
 #ifndef GAME_FLOW_CARD_CHECK_INTERFACE_H
 #define GAME_FLOW_CARD_CHECK_INTERFACE_H
 
+/* The base of the card check pages (clFlowCCBattle, clFlowCCGP,
+ * clFlowCCCharaItem and the rest in FlowCardCheckPages_private.h) that
+ * clFlowCardCheck slides in and out. */
+
 class clFlowCCInterface {
 public:
     clFlowCCInterface() : dir(0), inTimer(0), outTimer(0), active(0) {
         slide = -1000.0f;
-        f8 = 0.0f;
+        unused08 = 0.0f;
     }
     virtual ~clFlowCCInterface();
-    virtual int Update() = 0;
+    virtual int Update() = 0;  /* no page returns a value; clFlowCardCheck ignores it */
     virtual void Draw() = 0;
-    virtual void Unk14() = 0;
+    virtual void Unused14() = 0;  /* empty in every page; nothing calls it */
     virtual void SlideIn() {}
     virtual void SlideOut() {}
     virtual void OnShown() {}
     virtual void OnHidden() {}
 
     float slide;
-    float f8;
+    float unused08;  /* only cleared */
     int dir;
     int inTimer;
     int outTimer;

@@ -5,16 +5,10 @@
  * by tools/owner_header.py from the callers' own declarations). */
 
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 int Fraction_GetDigit(int value, int pos);
-float Tween_GetValue(clCounterInterface *fader);
-void Tween_Set(clCounterInterface *fader, int frames, float from, float to);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_CLFLOATCNTSCHEDULER_H */

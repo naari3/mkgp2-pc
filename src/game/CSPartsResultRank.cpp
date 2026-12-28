@@ -1,22 +1,19 @@
-#include "game/types/c_region.h"
-#include "game/GameIds.h"
-#include "game/types/CSAnimKey.h"
-C_REGION_BEGIN
 /*
  * 0x8014388C..0x80143F8C: clCSParts (the model-chain result part, its
  * forwarding virtuals and dtor) and clCSPartsResultRank, the rank badge on
  * the result screen. clCSPartsResultRank_Preload preloads the resources the badge can use.
  * Built with deferred inlining, so functions are emitted in reverse order,
  * and with -sym on: clCSParts's members are in the class body
- * (CSPARTS_MEMBERS) and go to CSParts.h's .text after this file's.
+ * and go to CSParts.h's .text after this file's.
  */
-C_REGION_END
+#include "game/GameIds.h"
+#include "game/types/CSAnimKey.h"
 
-#define CSPARTS_MEMBERS
 #include "game/CSParts.h"
 
+#include "game/clGame.h"
+#include "game/types/RankSlot.h"
 extern "C" {
-extern unsigned char *RankSlot_GetByIndex(int i);
 #include "game/CourseTables.h"
 }
 
@@ -127,6 +124,7 @@ static const CSAnimKey sEffectKeys3[11] = {
     { CSANIM_GOTO, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }
 };
 
+/* The badges for 2nd to 6th place. */
 static const int sRankSpriteIds[5] = {0x1E94, 0x1E96, 0x1E98, 0x1E9A, 0x1E9C};
 
 #include "game/types/clCSPartsResultRank.h"
@@ -137,21 +135,24 @@ extern "C" void clCSPartsResultRank_Preload(void) {
     int mode;
     int i;
 
-    mode = (unsigned)(-g_gameMode | g_gameMode) >> 31;
+    mode = (unsigned)(-g_gameMode | g_gameMode) >> 31; /* g_gameMode != GAMEMODE_GP */
     cup = g_cupId;
 
-    PreloadResource(0x1E91);
+    PreloadResource(RES_RESULT_LAUREL);
     PreloadResource(0x1E90);
     n = (g_gameMode == GAMEMODE_VS) ? 3 : 5;
     for (i = 0; i < n; i++) {
         PreloadResource(sRankSpriteIds[i]);
     }
     if (g_gameMode != GAMEMODE_VS) {
-        PreloadResource(0x96A);
+        PreloadResource(RES_RESULT_SPARKLE);
     }
     PreloadResource(Cup_GetModelResource(cup, mode));
 }
 
+/* slot is the place of the first kart driven on this cabinet (the rank slots
+ * are in finishing order; 5 if none). A win gets the title, cup model and
+ * panel, with sparkles outside versus; any other place gets its badge. */
 clCSPartsResultRank::clCSPartsResultRank() {
     int i;
 
@@ -163,15 +164,15 @@ clCSPartsResultRank::clCSPartsResultRank() {
     }
     slot = 5;
     for (i = 0; i < 6; i++) {
-        if (*RankSlot_GetByIndex(i)) {
+        if (RankSlot_GetByIndex(i)->localPlayer) {
             slot = i;
             break;
         }
     }
     if (slot == 0) {
-        PreloadResource(0x1E91);
-        Add(new clCSAnim(0x1E91, 0, 0, sTitleKeys, 0));
-        Add(new clCSAnim(0x1E91, 3, 0, sTitleKeysB, 0));
+        PreloadResource(RES_RESULT_LAUREL);
+        Add(new clCSAnim(RES_RESULT_LAUREL, 0, 0, sTitleKeys, 0));
+        Add(new clCSAnim(RES_RESULT_LAUREL, 3, 0, sTitleKeysB, 0));
         if (Cup_GetModelResource(cup, mode) != -1) {
             PreloadResource(Cup_GetModelResource(cup, mode));
             Add(new clCSAnim(Cup_GetModelResource(cup, mode), 0, 0, sCupKeys, 0));
@@ -182,10 +183,10 @@ clCSPartsResultRank::clCSPartsResultRank() {
         Add(new clCSAnim(0x1E90, 3, 0, sPanelKeysB, 0));
         Add(new clCSAnim(0x1E90, 0, 1, sPanelKeysC, 0));
         if (g_gameMode != GAMEMODE_VS) {
-            PreloadResource(0x96A);
-            Add(new clCSAnim(0x96A, 0, 1, sEffectKeys1, 0));
-            Add(new clCSAnim(0x96A, 0, 1, sEffectKeys2, 0));
-            Add(new clCSAnim(0x96A, 0, 1, sEffectKeys3, 0));
+            PreloadResource(RES_RESULT_SPARKLE);
+            Add(new clCSAnim(RES_RESULT_SPARKLE, 0, 1, sEffectKeys1, 0));
+            Add(new clCSAnim(RES_RESULT_SPARKLE, 0, 1, sEffectKeys2, 0));
+            Add(new clCSAnim(RES_RESULT_SPARKLE, 0, 1, sEffectKeys3, 0));
         }
     } else {
         PreloadResource(sRankSpriteIds[slot - 1]);

@@ -2,7 +2,7 @@
 #define GAME_TYPES_TIRESPRITE_H
 
 typedef struct TireSprite {
-    signed char flip;
+    signed char cell; /* the picture in the 2x4 atlas: bit 0 right half, bit 1 row 2, bit 2 row 3 */
     char pad01[0x14 - 1];
     signed char visible;
     float alpha;
@@ -14,6 +14,7 @@ typedef struct TireSprite {
     float px;
     float py;
     float pz;
+    void DrawVertices(unsigned int color, float u, float v);
 } TireSprite;
 
 #endif /* GAME_TYPES_TIRESPRITE_H */

@@ -9,10 +9,11 @@
 
 #include "game/types/Vec.h"
 #include "game/types/HSD_JObj.h"
+#include "game/types/math_fns.h"
 
 #include "game/types/clNormal3D.h"
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
 #include "game/types/GXChannel.h"
 
@@ -28,10 +29,8 @@ extern "C" {
  * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
  * include path), and no shared game header declares these. */
 #include "game/types/mtx_fns.h"
-double sin(double);
-double cos(double);
 #include "game/clNormal3D.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 #include "game/Debug.h"
 /* SDK and C library prototypes; see the note above */
 int sprintf(char *, const char *, ...);
@@ -39,7 +38,6 @@ void HSD_JObjSetFlags(void *, int);
 void HSD_JObjClearFlags(void *, int);
 HSD_DObj *HSD_JObjGetDObj(HSD_JObj *);
 #include "game/Cull_SphereInFrustum.h"
-/* SDK and C library prototypes; see the note above */
 }
 
 /* fakematch (stand-in classes): the lava falls and the lava lake. Nothing
@@ -69,7 +67,6 @@ clLavaLake::clLavaLake() {
 }
 clLavaLake::~clLavaLake() {}
 
-
 clLavaSplash::clLavaSplash() {
     int i;
     char name[0x20];
@@ -94,9 +91,15 @@ clLavaSplash::clLavaSplash() {
 }
 
 clLavaSplash::~clLavaSplash() {
-    if (fluidIn) delete fluidIn;
-    if (fluidOut) delete fluidOut;
-    if (drop) delete drop;
+    if (fluidIn) {
+        delete fluidIn;
+    }
+    if (fluidOut) {
+        delete fluidOut;
+    }
+    if (drop) {
+        delete drop;
+    }
     DebugPrintf(" DeleteMapEffect : clLavaSplash\n");
 }
 
@@ -120,8 +123,8 @@ int clLavaSplash::Spawn(float x, float y, float z, float size) {
                 if (randIdx >= 64) {
                     randIdx = 0;
                 }
-                bursts[i].sparks[j].vel.x = size * (float)sin(angle);
-                bursts[i].sparks[j].vel.z = size * (float)cos(angle);
+                bursts[i].sparks[j].vel.x = size * sinf(angle);
+                bursts[i].sparks[j].vel.z = size * cosf(angle);
                 bursts[i].sparks[j].vel.y = size * (1.5f + g_randTable64[randIdx]);
                 bursts[i].sparks[j].pos.x = x;
                 bursts[i].sparks[j].pos.y = y;
@@ -160,7 +163,7 @@ void clLavaSplash::Update() {
             }
             for (j = 0; j < 10; j++) {
                 PSVECAdd(&bursts[i].sparks[j].vel, &bursts[i].sparks[j].pos, &bursts[i].sparks[j].pos);
-                bursts[i].sparks[j].vel.y = bursts[i].sparks[j].vel.y - bursts[i].sparks[j].gravity;
+                bursts[i].sparks[j].vel.y -= bursts[i].sparks[j].gravity;
             }
         }
     }

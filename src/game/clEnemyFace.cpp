@@ -2,35 +2,36 @@
  * .text is TireSprite.cpp.
  * Built with -inline deferred: the definitions are in the reverse of their
  * .text order. */
+#include "game/ItemEffectFlags.h"
 #include "game/types/clEnemyFace.h"
 #include "game/types/KartDriver.h"
 #include "game/types/clCamera.h"
-#include "libc/stddef.h"
 #include "game/types/PathManager.h"
+#include "game/GameIds.h"
 
 clEFace3D::~clEFace3D() { delete model; }
 
 FaceRequest g_enemyFaceRequests[4];
-static inline unsigned char FaceHidden(KartDriver *k) { return (k->itemBus->mask & 0x8000000000ULL) == 0 ? 0 : 1; }
+static inline unsigned char FaceHidden(KartDriver *k) { return !k->itemBus->HasFlag(ITEMFX_INVISIBLE) ? 0 : 1; }
 
-static inline void FaceScale(clEFacePoly *model, float scale) {
-    model->scale = scale;
-    model->effect->faceScale = scale;
+inline void clEFacePoly::FaceScale(float scale) {
+    this->scale = scale;
+    effect->faceScale = scale;
 }
 
-static inline void FacePosition(clEFacePoly *model, clEFace3D *face) {
-    model->pos.x = face->position.x;
-    model->pos.y = face->position.y;
-    model->pos.z = face->position.z;
+inline void clEFacePoly::FacePosition(clEFace3D *face) {
+    pos = face->position;
 }
 
-static inline void FaceDepthRange(clCamera *scene) {
-    struct HSD_CObj *cobj = scene->cobj;
+inline void clCamera::FaceDepthRange() {
+    HSD_CObj *cobj = this->cobj;
     HSD_CObjGetNear(cobj);
     HSD_CObjGetFar(cobj);
 }
 
-clEnemyFace::clEnemyFace(PathManager *path, int p) : state(1), prio(p), holder(0) {
+/* The floating faces over the linked cabinets' karts: a face, name and rank
+ * badge for each of the first four path entries that is another cabinet's player. */
+clEnemyFace::clEnemyFace(PathManager *path, int p) : state(1), prio(p), tasks(0) {
     for (int i = 0; i < 4; i++) {
         karts[i] = 0;
         faces[i] = 0;
@@ -46,7 +47,7 @@ clEnemyFace::clEnemyFace(PathManager *path, int p) : state(1), prio(p), holder(0
         karts[i] = 0;
         if (e && e->node != -1) {
             int slot = e->kart->slot;
-            if (slot != GetDisplayBufferIndex(e->kart) && slot != 6) {
+            if (slot != GetDisplayBufferIndex() && slot != 6) {
                 karts[i] = e->kart;
                 faces[i] = new clEFace3D(e->kart, prio);
                 names[i] = new clEName3D(e->kart, prio);
@@ -77,30 +78,34 @@ clEnemyFace::~clEnemyFace() {
 clEnemyFace *EnemyFace_Create(PathManager *path, int prio) { return new clEnemyFace(path, prio); }
 
 void EnemyFace_Preload() {
-    PreloadResource(0xC2F);
-    PreloadResource(0xC30);
-    PreloadResource(0xC31);
-    PreloadResource(0xC29);
-    PreloadResource(0xC49);
-    PreloadResource(0xC32);
+    PreloadResource(RES_CP_SWIRL);
+    PreloadResource(RES_CP_SPLASH);
+    PreloadResource(RES_CP_DROP);
+    PreloadResource(RES_CP_RANK_BADGE_1);
+    PreloadResource(RES_CP_FACE_MARIO);
+    PreloadResource(RES_CP_MARIO_CAP);
 }
 
+/* Projects each face to the screen, sizes it by its distance from the camera
+ * (hidden nearer than 60 or farther than 3000) and orders them far to near
+ * from the player. Bug: the sort swaps order[] but compares dist[] by
+ * position, so the order is not fully sorted. */
 void clEnemyFace::Sort() {
     clCamera *scene = GetCourseScene3D();
     if (scene == 0) {
         return;
     }
-    const float *m;
-    FaceDepthRange(scene);
+    float (*m)[4];
+    scene->FaceDepthRange();
     Vec eye;
     scene->GetEyePosition(&eye);
     KartDriver *player = g_playerRenderObj;
     for (int i = 0; i < 4; i++) {
         if (karts[i]) {
             m = karts[i]->GetKartRootMtx();
-            world[i].x = m[3];
-            world[i].y = 60.0f + m[7];
-            world[i].z = m[11];
+            world[i].x = m[0][3];
+            world[i].y = 60.0f + m[1][3];
+            world[i].z = m[2][3];
             float w;
             Vec3c p(world[i].x, world[i].y, world[i].z);
             scene->ProjectPoint(&screen[i].x, &screen[i].y, &w, &screen[i].z, p.x, p.y, p.z);
@@ -123,8 +128,8 @@ void clEnemyFace::Sort() {
                     world[i].y = -(15.0f * labelScale[i] - world[i].y);
                     p.y = 38.0f * faceScale[i] + world[i].y;
                     scene->ProjectPoint(&screen[i].x, &screen[i].y, &w, &screen[i].z, p.x, p.y, p.z);
-                    float dx = m[3] - player->GetKartRootMtx()[3];
-                    float dz = m[11] - player->GetKartRootMtx()[11];
+                    float dx = m[0][3] - player->GetKartRootMtx()[0][3];
+                    float dz = m[2][3] - player->GetKartRootMtx()[2][3];
                     dist[i] = dx * dx + dz * dz;
                 }
             }
@@ -148,6 +153,8 @@ void clEnemyFace::Sort() {
     }
 }
 
+/* Passes the queued face reactions (EnemyFace_Request) to their karts and
+ * updates the faces; hidden karts get a face of size 0. Stops after Start. */
 void clEnemyFace::Update() {
     if (!IsRaceStarted()) {
         return;
@@ -179,12 +186,12 @@ void clEnemyFace::Update() {
         clEFace3D *f = faces[k];
         if (f) {
             if (FaceHidden(f->kart) == 1) {
-                FaceScale(f->model, 0.0f);
+                f->model->FaceScale(0.0f);
                 f->model->Update();
             } else {
-                FacePosition(f->model, f);
+                f->model->FacePosition(f);
                 float s = 1.2240002f * f->scale;
-                FaceScale(f->model, s);
+                f->model->FaceScale(s);
                 f->model->Update();
             }
             names[k]->Draw();
@@ -222,13 +229,14 @@ void clEnemyFace::Draw() {
     }
 }
 
-void clEnemyFace::Enable(int on) {
+void clEnemyFace::Start(int delay) {
     if (state < 2) {
         state = 2;
     }
 }
 
-void EnemyFace_Request(KartDriver *kart, int arg) {
+/* Queues a face reaction (the item hit) for another cabinet's kart; up to four a frame. */
+void EnemyFace_Request(KartDriver *kart, int resource) {
     if (kart == 0) {
         return;
     }
@@ -238,7 +246,7 @@ void EnemyFace_Request(KartDriver *kart, int arg) {
     for (int i = 0; i < 4; i++) {
         if (g_enemyFaceRequests[i].kart == 0) {
             g_enemyFaceRequests[i].kart = kart;
-            g_enemyFaceRequests[i].arg = arg;
+            g_enemyFaceRequests[i].arg = resource;
             return;
         }
     }

@@ -3,6 +3,7 @@
 
 #include "game/types/PakkunFlowerWork.h"
 #include "game/types/ItemWorkCommon.h"
+#include "game/types/ItemLaunch.h"
 #include "game/types/SpriteSlot.h"
 #include "game/types/Vec.h"
 
@@ -32,15 +33,16 @@ enum ItemHitSource {
     ITEMHIT_SRC_KART = 2  /* a kart's collision cone (CheckKartCollision) */
 };
 
+struct KartDriver;
 struct ItemObject {
     /* 0x000 */ signed char inUse;
     /* 0x001 */ unsigned char pad_001[0x3];
     /* 0x004 */ void (*tick)(ItemObject *self);
-    /* 0x008 */ int kind;
+    /* 0x008 */ int kind;  /* ItemId */
     /* 0x00C */ int released;
     /* 0x010 */ int variant;
     /* 0x014 */ SpriteSlot sprite;
-    /* 0x078 */ void (*draw)(void *arg);  /* replaces SpriteSlot_RegisterDraw */
+    /* 0x078 */ void (*draw)(void *arg);  /* replaces SpriteSlot::RegisterDraw */
     /* 0x07C */ void *drawArg;  /* passed to draw instead of &sprite */
     /* 0x080 */ unsigned char pad_080[0xC];
     /* 0x08C */ signed char hitPriority;  /* the lower one is pushed away */
@@ -53,8 +55,8 @@ struct ItemObject {
     /* 0x0AC */ Vec rotation;
     /* 0x0B8 */ Vec velocity;
     /* 0x0C4 */ float scale;
-    /* 0x0C8 */ signed char state;
-    /* 0x0C9 */ signed char step;
+    /* 0x0C8 */ signed char state;  /* ITEM_STATE_* */
+    /* 0x0C9 */ signed char step;  /* ITEM_STEP_* within the state (some items count further) */
     /* 0x0CA */ signed char subStep;
     /* 0x0CB */ signed char mode;  /* ItemReaction in ITEM_STATE_REACT */
     /* 0x0CC */ Vec center;  /* collision / culling sphere */
@@ -68,16 +70,24 @@ struct ItemObject {
         unsigned char work[0x100];
         ItemWorkCommon common;
         PakkunFlowerWork pakkunFlower;
-        struct PakkunFlowerReturnState flowerReturn;  /* hand part of the pakkun flower, kind 0x57 */
+        struct PakkunFlowerReturnState flowerReturn;  /* hand part of the pakkun flower, ITEM_PAKKUN_FLOWER_HIT */
         struct {
             unsigned char pad_00[0x20];
             float radiusScale;  /* scales both ends of the kart collision cone */
         } kartCollision;
     };
-#ifdef __cplusplus
     void CheckKartCollision(ItemObject *item);
     void CheckPairCollision(ItemObject *b);
-#endif
+    float HomingSteerAngle(const Vec *origin, float currentYaw, int scanEnabled);
+    void LogDefeat(int team);
+    float GetGain();
+    void SetVelocityAlongGround(const Vec *origin, float yaw);
+    ItemObject *FindStuckOnTarget(KartDriver *target);
+    void FadeIn(float rate);
+    void ClampLaunchPosition(struct KartDriver *kart, Vec position, float matrix[4][4], float inverse[4][4]);
+    float ProbeForward();
+    float ProbeLateral();
+    void DestroySlots();
 };
 
 /* ItemObject::state, as every item's tick dispatches it: 0 binds the sprite
@@ -91,16 +101,16 @@ enum ItemState {
     ITEM_STATE_DONE = 3
 };
 
-/* ItemCollision_Check's result (Item.c): how the item met a kart this
+/* ItemCollision_Check's result (Item.cpp): how the item met a kart this
  * frame. 4 is handled by many items (they tether to the kart) but
  * ItemCollision_Check never returns it. */
 enum ItemCollisionResult {
     ITEMCOLL_NONE = 0,
     ITEMCOLL_HIT = 1,       /* hit the kart; the hit is reported */
     ITEMCOLL_BLOCKED = 2,   /* the kart is protected (or has finished) */
-    ITEMCOLL_DEFLECTED = 3, /* item bus bit 0x400: the item glances off */
+    ITEMCOLL_DEFLECTED = 3, /* ITEMFX_HANSYA_SHIELD: the item glances off */
     ITEMCOLL_HELD = 4,
-    ITEMCOLL_NO_HIT = 5     /* contact without a kart, or item bus bit 0x80 */
+    ITEMCOLL_NO_HIT = 5     /* contact without a kart, or ITEMFX_REIKONKA */
 };
 
 /* ItemObject::mode in ITEM_STATE_REACT: what the item reacts to, set with
@@ -109,7 +119,7 @@ enum ItemCollisionResult {
 enum ItemReaction {
     ITEM_REACT_HIT_KART = 0, /* ITEMCOLL_HIT, often ITEMCOLL_BLOCKED too */
     ITEM_REACT_BLOCKED = 1,  /* ITEMCOLL_BLOCKED */
-    ITEM_REACT_TETHER = 3,   /* ITEMCOLL_HELD: held at the kart (*_TetherToKart) */
+    ITEM_REACT_TETHER = 3,   /* ITEMCOLL_HELD, so never: the item would shrink into the kart, which gets it (*_TetherToKart) */
     ITEM_REACT_ITEM_HIT = 4, /* hit by another item (ITEMHIT_SRC_ITEM) */
     ITEM_REACT_TIMEOUT = 5,  /* the item's life timer ran out */
     ITEM_REACT_PUSHED = 6,   /* pushed by a kart (ITEMHIT_SRC_KART); orbits back (*_OrbitBack) */
@@ -124,6 +134,57 @@ enum ItemReaction {
 enum ItemStepPhase {
     ITEM_STEP_SETUP = 0,
     ITEM_STEP_RUN = 1
+};
+
+/* The first steps of a held item's active state: in the kart's hand
+ * (until work->launch says thrown or dropped), then let go. Steps after
+ * these are the item's own. */
+enum ItemHeldStep {
+    ITEM_STEP_HELD = 1,
+    ITEM_STEP_THROWN = 2
+};
+
+/* The same two for the items whose tick holds them from step 0 on (the
+ * bag, the surprise box, the mask, the mouse bomb, the rabbit ears, the
+ * shrinking potion and the obstruction frame). */
+enum ItemHandStep {
+    ITEM_STEP_IN_HAND = 0,
+    ITEM_STEP_LET_GO = 1
+};
+
+/* The steps of an item bouncing off the kart it hit (Item_PrepareHitRebound
+ * at step 0): it slides off along the hit, then fades out. */
+enum ItemReboundStep {
+    ITEM_REBOUND_SLIDE = 1,
+    ITEM_REBOUND_FADE = 2
+};
+
+/* The sub steps of an item left on the course: it slides on for 10 frames
+ * (timers[2]), then does its own thing there. */
+enum ItemDroppedSubStep {
+    ITEM_DROPPED_SLIDE = 1,
+    ITEM_DROPPED_SETTLED = 2
+};
+
+/* The sub steps of a thrown item that plays its start animation before it
+ * runs at its target (falling off or the time-out end it only then). */
+enum ItemChaseSubStep {
+    ITEM_CHASE_WIND_UP = 1,
+    ITEM_CHASE_RUN = 2
+};
+
+/* The sub steps of a thrown item that lies where it lands until its hit
+ * registry entry (900 frames) runs out. */
+enum ItemTossSubStep {
+    ITEM_TOSS_FLY = 1,
+    ITEM_TOSS_LANDED = 2
+};
+
+/* The step after ITEM_STEP_RUN of an item riding the kart it hit: an item
+ * striking that kart (ITEMFX_ITEM_STRUCK) knocks it off, and it falls away
+ * and fades. */
+enum ItemClingStep {
+    ITEM_CLING_KNOCKED_OFF = 2
 };
 
 #endif /* GAME_TYPES_ITEMOBJECT_H */

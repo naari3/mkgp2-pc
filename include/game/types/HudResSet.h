@@ -3,7 +3,7 @@
 
 /*
  * HudResSet: the challenge result record panel's sprite set
- * (game/clCSResultChallenge.cpp). The constructor (HudResSet_ctor) builds
+ * (game/clCSResultChallenge.cpp). The constructor builds
  * the member arrays itself and its exception table names their
  * destructors.
  *
@@ -29,12 +29,13 @@ struct HudResSet : HudResState {
     ResCtrl res[11];
     TextManager texts[3];
     ResTrio tail;
-    ~HudResSet() {}
     void Update();
+    void Draw();
     void AnimResult();
     void AnimExtra();
     void SetScale(int first, int end, float scale);        /* of res[first..end) */
     void SetColor(int first, int end, unsigned int color);
+    void SetTailScale(float sx, float sy);
 };
 
 #endif /* GAME_TYPES_HUDRESSET_H */

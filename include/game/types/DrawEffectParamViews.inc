@@ -1,6 +1,6 @@
 /* Members of the DrawEffectWork param union: one view per
  * effect family, types in game/types/DrawEffectParams.h. */
-        struct DrawEffectParams_foot foot;
+        struct DrawEffectParams_hitFlash hitFlash;
         struct DrawEffectParams_scaled scaled;
         struct DrawEffectParams_scaledFade scaledFade;
         struct DrawEffectParams_flash flash;
@@ -9,8 +9,8 @@
         struct DrawEffectParams_turn turn;
         struct DrawEffectParams_ramp ramp;
         struct DrawEffectParams_sparkle sparkle;
-        struct DrawEffectParams_coinJump coinJump;
-        struct DrawEffectParams_twoChild twoChild;
+        struct DrawEffectParams_kyuusyuu kyuusyuu;
+        struct DrawEffectParams_guruSwirl guruSwirl;
         struct DrawEffectParams_pulse pulse;
         struct DrawEffectParams_twinkle twinkle;
         struct DrawEffectParams_piece piece;
@@ -44,4 +44,4 @@
         struct DrawEffectParams_tint tint;
         struct DrawEffectParams_fadeOut fadeOut;
         struct DrawEffectParams_starTrail starTrail;
-        struct DrawEffectParams_wheelPair wheelPair;
+        struct DrawEffectParams_kakukaku kakukaku;

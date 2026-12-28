@@ -8,19 +8,25 @@
 
 #include "game/types/ItemObject.h"
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 void ItemObject_FreeToPool(struct ItemObject *self);
-#ifdef __cplusplus
 }
-#endif
 
 static inline void Item_Finish(ItemObject *item)
 {
     item->sprite.animated = 0;
     item->state = ITEM_STATE_DONE;
     item->step = ITEM_STEP_SETUP;
+}
+
+/* Fade the sprite out by `step`; true once it is gone. */
+static inline bool Item_FadeStep(ItemObject *item, float step)
+{
+    item->sprite.alpha -= step;
+    if (item->sprite.alpha < 0.0f) {
+        return true;
+    }
+    return false;
 }
 
 /* Fade the sprite out by `step`; once it is gone, end the object. */

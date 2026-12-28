@@ -1,6 +1,5 @@
 #ifndef GAME_RACE_DIGITS_PRIVATE_H
 #define GAME_RACE_DIGITS_PRIVATE_H
-#define GAME_FLOWFADERF_DEFAULT_CTOR_OUT_OF_LINE
 #include "game/FlowScene.h"
 extern "C++" {
 #include <list>
@@ -15,7 +14,7 @@ extern const DigitMap g_raceDigitMap;
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
 /* Defined in clFloatCntScheduler.cpp, which has no header. */
-int RecTime_GetDigit(int, float);
+unsigned int RecTime_GetDigit(int pos, float time);
 }
 struct DigitPanel {
     /* state: the race HUD panel's steps (the same in clRecDisp, DigitPanel,
@@ -46,6 +45,8 @@ struct DigitPanel {
     }
     void SetPos(const DigitPosition &v) { float a=v.x; float b=v.y; position.x=a; position.y=b; }
     void Update();
+    void CopyPosition(const DigitPosition &src);
+    void BeginHide();
 };
 typedef std::auto_ptr<DigitPanel> DigitOwner;
 struct DigitHudBase {

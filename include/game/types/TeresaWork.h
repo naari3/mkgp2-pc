@@ -4,8 +4,8 @@
 #include "game/types/KartDriver.h"
 #include "game/types/Vec.h"
 
-/* Work area (ItemObject::work) of the Teresa (Boo) item, kind 0x2B
- * (ItemObject_Tick_Kind2b_Teresa and its _GrabAndArc / _TrackToKart subs). */
+/* Work area (ItemObject::work) of the Teresa (Boo) item, ITEM_TERESA
+ * (ItemObject_Tick_Teresa and its _GrabAndArc / _TrackToKart subs). */
 typedef struct TeresaWork TeresaWork;
 struct TeresaWork {
     /* 0x000 */ unsigned char pad_000[0x4];
@@ -19,11 +19,11 @@ struct TeresaWork {
     /* 0x01C */ unsigned char pad_01C[0x18];
     /* 0x034 */ Vec anchor;  /* launch point / offset from the orbited item */
     /* 0x040 */ unsigned char pad_040[0x3C];
-    /* 0x07C */ unsigned int approach;
+    /* 0x07C */ struct KartDriver *homing;  /* ItemWorkCommon::homing: kart homed on, cleared when deflected */
     /* 0x080 */ unsigned char pad_080[0x18];
     /* 0x098 */ KartDriver *driver;
     /* 0x09C */ KartDriver *target;
-    /* 0x0A0 */ signed char launch;
+    /* 0x0A0 */ signed char launch;  /* enum ItemLaunch */
 };
 
 #endif /* GAME_TYPES_TERESAWORK_H */

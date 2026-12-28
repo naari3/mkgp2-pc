@@ -4,7 +4,7 @@
  * the requests kept here. Two places in the game's sources ask, through
  * port/patches:
  *
- *   MainGameLoop          at the top of every frame: is another of the
+ *   MainLoop__14FlowDispatcherFv          at the top of every frame: is another of the
  *                         top-level flows wanted (mkgp2pc_nav_flow_hook)
  *   Update__6clFlowFv    after the current selection screen's update: is
  *                         the screen before it wanted (mkgp2pc_nav_scene_hook)
@@ -21,7 +21,7 @@
 
 static int s_flowWanted, s_flowPending;
 static int s_flowEntry;
-static int s_flowNow = -1;      /* the flow MainGameLoop is running */
+static int s_flowNow = -1;      /* the flow MainLoop__14FlowDispatcherFv is running */
 static unsigned s_flowTicks;    /* counts the hook's calls */
 
 void mkgp2pc_nav_request_flow(int flow, int entry) {

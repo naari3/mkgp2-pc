@@ -2,6 +2,7 @@
  * One original deferred translation unit (0x801D3A70..0x801D4118): the
  * factory, destructor, Update and Draw, written in reverse address order
  * because -inline deferred emits functions last-to-first. */
+#include "game/InputButtons.h"
 #include "game/sprite/Sprite.h"
 #include "game/types/InputManager.h"
 #include "game/ResourceTable.h"
@@ -36,7 +37,7 @@ struct clSpriteViewer : clJobRunner {
         g_spriteViewerResList[0] = resource;
         sprite = new Sprite(SPRITE_VIEWER_ANIMATION, 1, g_spriteViewerResList);
         sprite->SetPos(100.0f, 100.0f);
-        sprite->SetFlag(1);
+        sprite->SetLoop(1);
     }
     void Reload() {
         sprite->Release();
@@ -50,20 +51,20 @@ struct clSpriteViewer : clJobRunner {
     }
 };
 
-extern "C" clSpriteViewer *clSpriteViewer_Create() { return new clSpriteViewer; }
+extern "C" clJobRunner *clSpriteViewer_Create() { return new clSpriteViewer; }
 
 clSpriteViewer::~clSpriteViewer() { delete sprite; }
 
 int clSpriteViewer::Update() {
     clInputInterface *in = GetInputManager()->GetPlayer(0);
     if (in->GetAccelerator() > 0.6f) {
-        if (in->IsPressed(0x2000)) {
+        if (in->IsPressed(INPUT_ITEM)) {
             if ((resource += 50) >= SPRITE_VIEWER_RESOURCE_COUNT) {
                 resource -= SPRITE_VIEWER_RESOURCE_COUNT;
             }
             Reload();
         }
-        if (in->IsPressed(0x400)) {
+        if (in->IsPressed(INPUT_CANCEL)) {
             if ((resource -= 50) < 0) {
                 resource += SPRITE_VIEWER_RESOURCE_COUNT;
             }
@@ -85,13 +86,13 @@ int clSpriteViewer::Update() {
             }
         }
     } else {
-        if (in->IsPressed(0x2000)) {
+        if (in->IsPressed(INPUT_ITEM)) {
             if ((++resource) >= SPRITE_VIEWER_RESOURCE_COUNT) {
                 resource -= SPRITE_VIEWER_RESOURCE_COUNT;
             }
             Reload();
         }
-        if (in->IsPressed(0x400)) {
+        if (in->IsPressed(INPUT_CANCEL)) {
             if ((--resource) < 0) {
                 resource += SPRITE_VIEWER_RESOURCE_COUNT;
             }
@@ -113,7 +114,7 @@ int clSpriteViewer::Update() {
             }
         }
     }
-    if (in->IsPressed(0x800)) {
+    if (in->IsPressed(INPUT_SERVICE)) {
         resource = 0;
     }
     if (in->GetBrake() > 0.6f) {

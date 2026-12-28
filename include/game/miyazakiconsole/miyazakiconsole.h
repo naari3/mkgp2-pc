@@ -1,9 +1,10 @@
 #ifndef MIYAZAKICONSOLE_H
 #define MIYAZAKICONSOLE_H
 
+#include "libc/string.h"
+#include "game/types/operator_new.h"
+
 extern "C" {
-unsigned long strlen(const char *);
-#include "game/MemoryManager_Alloc.h"
 /* miyazakiconsole.cpp: printf-style text at a console cell */
 void DbgConsole_Printf(int x, int y, const char *fmt, ...);
 void DbgConsole_Init(void);
@@ -41,7 +42,7 @@ enum DbgMenuKey {
     DBGMENU_KEY_CANCEL = 11  /* button 0x400; closes a popup */
 };
 
-typedef void (*MenuCallback)(int msg, void *user, int cursor, int arg3, int arg4);
+typedef int (*MenuCallback)(int msg, void *user, int cursor, int arg3, unsigned int arg4);
 
 struct MenuItem {
     char name[0x24];
@@ -65,6 +66,8 @@ struct Menu {
     MenuCallback callback;
     void *user;
 
+    void CursorUp();
+    void CursorDown();
     Menu(const char *name) {
         unsigned long i = 0;
         if (name != 0) {
@@ -91,6 +94,8 @@ struct Menu {
     void DeleteChildren();
     void SetCallback(MenuCallback newCallback);
     void AddItem(const char *name);
+    void AddSoundKinds();
+    void AddFxIdItem(char *title,unsigned int id);
 };
 
 #endif

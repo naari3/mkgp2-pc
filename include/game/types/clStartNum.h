@@ -4,7 +4,8 @@
 /* The countdown sprites: number n (1..3) is RES_START_NUMBER_0 + n. */
 enum StartNumResource {
     RES_START_NUMBER_0 = 0x13A2,
-    RES_START_GO = 0x13A6
+    RES_START_GO = 0x13A6,
+    RES_START_GO_GLOW = 0x13AF   /* "GO!" in white (tpl2_goal_a.tpl): clStartGo releases it but never loads it */
 };
 
 struct clStartGo : clCTaskInterface {
@@ -43,7 +44,7 @@ struct clStartNum : clCTaskInterface {
     int state;
     int sprites[3];
     int kind;
-    std::auto_ptr<clIntCounter> fade;
+    std::auto_ptr<clIntCounter> fade;   /* in STATE_SLIDE_IN the halves' distance, then the alpha */
     std::auto_ptr<clIntCounter> scale;
     clStartNum(int kind_, int layer_, int id_)
         : clCTaskInterface(id_), layer(layer_), state(0), kind(kind_), fade(new clIntCounter),
@@ -57,7 +58,7 @@ struct clStartNum : clCTaskInterface {
             rc.resId = kind + RES_START_NUMBER_0;
             sprites[0] = rc.CreateHandle(layer);
             sprites[1] = rc.CreateHandle(layer);
-            rc.mode = 3;
+            rc.mode = RESCTRL_TEV_TINT;
             sprites[2] = rc.CreateHandle(layer);
             SpriteHandle_SetActiveFlag(sprites[2], 0);
         }

@@ -1,14 +1,12 @@
 #ifndef FLOW_DISPATCHER_PRIVATE_H
 #define FLOW_DISPATCHER_PRIVATE_H
+#include "game/Debug.h"
+
+#include "game/SceneFlow.h"
+#include "game/SpriteHandle.h"
 #include "game/types/FlowDispatcher.h"
 extern "C" {
 extern const char g_emptyLabel[4];
-void DebugPrintf(const char *, ...);
-void SpriteHandlePool_GC();
-void SpriteHandle_ResetAll();
-void SceneFlow_DefaultGetZero(int);
-void SceneFlow_InitCleanupList();
-void SceneFlow_SetCleanupTag(int);
 #include "game/BootDispatcher.h"
 }
 #endif

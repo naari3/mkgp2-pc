@@ -1,8 +1,9 @@
 #ifndef GAME_TYPES_OPERATIONCLOCKSTATE_H
 #define GAME_TYPES_OPERATIONCLOCKSTATE_H
 
-/* Merged from 3 per-TU views by tools/struct_merge.py: members are
- * the ones some TU accesses; the size is the largest any view declared. */
+/* The operation clock (g_operationClock, OperationClockState.cpp): times
+ * a play in seconds for the play-time statistics (Backup.cpp adds
+ * deltaSeconds to the total). */
 /* OperationClockState::state: Reset makes it READY, StartTick RUNNING (from
  * READY only), CommitDelta STOPPED (from RUNNING only, keeping the seconds
  * since the start). */
@@ -18,6 +19,11 @@ struct OperationClockState {
     /* 0x004 */ unsigned int start;
     /* 0x008 */ unsigned int currentSeconds;
     /* 0x00C */ unsigned int deltaSeconds;
+
+    int CommitDelta();
+    int RefreshCurrent();
+    int StartTick();
+    void Reset();
 };
 
 #endif /* GAME_TYPES_OPERATIONCLOCKSTATE_H */

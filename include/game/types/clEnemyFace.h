@@ -1,7 +1,10 @@
 #ifndef GAME_TYPES_CLENEMYFACE_H
 #define GAME_TYPES_CLENEMYFACE_H
+#include <memory>
+#include <dolphin/gx.h>
 
-#include "game/singleton/DrawManager.h"
+#include "game/types/teSingleton.h"
+class clDrawManager;
 
 // Shared class definitions for the converted EnemyFace methods and face destructor.
 // The remaining renderer units retain their existing private views.
@@ -9,11 +12,9 @@
 #include "game/types/size_t.h"
 #include "game/Scene3D.h"
 extern "C++" {
-void *operator new(size_t size);
-void operator delete(void *p) throw();
 }
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
 #include "game/texPalette.h"
 #include "game/types/WGPipe.h"
@@ -33,37 +34,16 @@ typedef float Mtx[3][4];
 #include "game/EnemyFaceClasses.h"
 
 extern "C" {
-extern void *g_tireSpriteTextures[2];
+extern GXTexObj *g_tireSpriteTextures[2];
 extern TEXPalette *g_tireSpritePalettes[2];
-extern void *g_tireSpriteTluts[2];
+extern GXTlutObj *g_tireSpriteTluts[2];
 
 extern FaceRequest g_enemyFaceRequests[4];
 extern int g_gameMode;
 extern KartDriver *g_playerRenderObj;
 void DebugPrintf(const char *fmt, ...);
 const char *ResourceTable_GetFilePathPtr(int id);
-#include "game/MemoryManager_Alloc.h"
-void GXSetCullMode(int mode);
-void GXClearVtxDesc(void);
-void GXSetVtxDesc(int attr, int type);
-void GXSetVtxAttrFmt(int fmt, int attr, int cnt, int type, int frac);
-void GXSetNumChans(int n);
-void GXSetChanCtrl(int chan, int enable, int amb, int mat, int lights, int diff, int attn);
-void GXSetNumTevStages(int n);
-void GXSetBlendMode(int type, int src, int dst, int op);
-void GXSetTevOrder(int stage, int coord, int map, int color);
-void GXSetTevOp(int stage, int mode);
-void GXSetNumTexGens(int n);
-void GXSetTexCoordGen2(int dst, int func, int src, int mtx, int norm, int pt);
-void GXSetTevColorIn(int stage, int a, int b, int c, int d);
-void GXSetTevColorOp(int stage, int op, int bias, int scale, int clamp, int reg);
-void GXSetTevAlphaIn(int stage, int a, int b, int c, int d);
-void GXSetTevAlphaOp(int stage, int op, int bias, int scale, int clamp, int reg);
-void GXLoadTexObj(void *obj, int map);
-void GXLoadTlut(void *obj, int name);
-void GXSetCurrentMtx(int id);
-void GXLoadPosMtxImm(Mtx m, int id);
-void GXBegin(int prim, int fmt, int n);
+#include "game/types/operator_new.h"
 void HSD_StateInvalidate(int state);
 #include "sysdolphin/baselib/cobj.h"
 struct clCamera;
@@ -72,7 +52,7 @@ clCamera *GetCourseScene3D(void);
 unsigned char IsRaceStarted(void);
 #include "game/KartItem.h"
 #include "game/SpriteHandle.h"
-int GetDisplayBufferIndex(KartDriver *k);
+int GetDisplayBufferIndex(void);
 #include "game/FaceEffect.h"
 }
 

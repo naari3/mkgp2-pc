@@ -5,27 +5,11 @@
 
 #include "game/FlowScene.h"
 #include "game/types/clMnTaskInterface.h"
-#include "game/types/VHolder.h"
+#include "game/GameIds.h"
 
 struct LObjList;
 
-template <> struct VHolder<LObjList> {
-    LObjList *p;
-    VHolder() : p(0) {}
-    VHolder(LObjList *q) : p(q) {}
-    ~VHolder() throw();
-    void Reset(LObjList *q) throw();
-};
 struct clCamera;
-
-template <> struct VHolder<clCamera> {
-    clCamera *p;
-    VHolder() : p(0) {}
-    VHolder(clCamera *q) : p(q) {}
-    ~VHolder() throw();
-    void Reset(clCamera *q) throw();
-};
-
 
 struct clMnPedalFontLeft;
 struct clMnPedalFontRight;
@@ -39,7 +23,6 @@ extern "C" {
 extern const int kCountdownDigitResIds[10];
 extern const int kCountdownLightResIds[15];
 #include "game/SpriteHandle.h"
-#include "game/types/tween_set_order.h"
 #include "game/clFloatCntScheduler.h"
 extern const float kCountdownLightOffsets[15][2];
 extern const float kCountdownDigitOffsets[2][2];
@@ -60,15 +43,15 @@ struct clMnPedalFontRight {
     std::auto_ptr<clIntCounter> fade;
     clMnPedalFontRight(int type_, int layer_)
         : layer(layer_), unused0C(0), x(0.0f), y(0.0f), counter(0),
-          scale(new clFloatCounter(0.0f)), fade(new clIntCounter) {
+          scale(new clFloatCounter), fade(new clIntCounter) {
         if (type_ <= -1 || type_ >= 6) {
             type = 0;
         } else {
             type = type_;
         }
-        PreloadResource(0x88D);
-        PreloadResource(0x88E);
-        PreloadResource(0x88F);
+        PreloadResource(RES_SEL_CAPTION_OK);
+        PreloadResource(RES_SEL_CAPTION_SKIP);
+        PreloadResource(RES_SEL_CAPTION_DONE);
         scale.get()->Set(0.8f, 0.7f, 0xA);
         fade->Set(0xCC, 0xCC, 0xA);
     }
@@ -93,15 +76,15 @@ struct clMnPedalFontLeft {
     std::auto_ptr<clIntCounter> fade;
     clMnPedalFontLeft(int type_, int layer_)
         : layer(layer_), unused0C(0), x(0.0f), y(0.0f), counter(0),
-          scale(new clFloatCounter(0.0f)), fade(new clIntCounter) {
+          scale(new clFloatCounter), fade(new clIntCounter) {
         if (type_ <= -1 || type_ >= 6) {
             type = 0;
         } else {
             type = type_;
         }
-        PreloadResource(0x88C);
-        PreloadResource(0x890);
-        PreloadResource(0x8A7);
+        PreloadResource(RES_SEL_CAPTION_CANCEL);
+        PreloadResource(RES_SEL_CAPTION_BACK);
+        PreloadResource(RES_SEL_CAPTION_ERASE);
         scale.get()->Set(0.8f, 0.8f, 0x46);
         fade->Set(0xCC, 0xCC, 0x46);
     }
@@ -122,7 +105,7 @@ extern const AnimResStep kPedalAnimSteps[14];
 
 /* Animated countdown banner. */
 struct clMnPedalSprTask : clMnTaskInterface {
-    /* state: scales in, stays until _Close, scales out */
+    /* state: scales in, stays until Close, scales out */
     enum State {
         STATE_OPENING = 0,
         STATE_OPEN = 1,
@@ -146,15 +129,16 @@ struct clMnPedalSprTask : clMnTaskInterface {
     }
     clMnPedalSprTask(int type_, int layer_, int id);
     ~clMnPedalSprTask();
+    void Close();
     virtual void Finish();
     virtual void Update();
     virtual void Draw();
 };
 
 /* The steering-wheel prompt (vtable __vt__14clMnHandleTask); built by
- * clMnHandleTask_Create, faded out by clMnHandleTask_Close. */
+ * clMnHandleTask_Create, faded out by Close. */
 struct clMnHandleTask : clMnTaskInterface {
-    /* state: scales in, stays until _Close, scales out */
+    /* state: scales in, stays until Close, scales out */
     enum State {
         STATE_OPENING = 0,
         STATE_OPEN = 1,
@@ -164,7 +148,7 @@ struct clMnHandleTask : clMnTaskInterface {
     int layer;
     int state;
     std::auto_ptr<clMnHandleFont> part;
-    std::auto_ptr<FlowSceneList> list;
+    std::auto_ptr<clMnTaskManager> list;
     std::auto_ptr<clFloatCounter> scale;
     float x;
     float y;
@@ -175,6 +159,7 @@ struct clMnHandleTask : clMnTaskInterface {
     }
     clMnHandleTask(int layer_, int id);
     ~clMnHandleTask();
+    void Close();
     virtual void Finish();
     virtual void Update();
     virtual void Draw();
@@ -182,9 +167,7 @@ struct clMnHandleTask : clMnTaskInterface {
 
 extern "C" {
 clMnHandleTask *clMnHandleTask_Create(int layer, int id);
-void clMnHandleTask_Close(clMnHandleTask *self);
 clMnPedalSprTask *clMnPedalSprTask_Create(int type, int layer, int id);
-void clMnPedalSprTask_Close(clMnPedalSprTask *self);
 }
 
 #endif

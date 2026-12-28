@@ -2,7 +2,7 @@
 #define GAME_TYPES_RACEHUD_SUPPORT_H
 
 #include "game/misc3d/Backup_Region.h"
-#include "game/KartPreview.h"
+#include "game/PreviewModel.h"
 #include "game/StrPcbDevice.h"
 
 #include "game/miyazakishare/DListUtil.h"
@@ -13,13 +13,11 @@
 
 #include "game/types/PlayerData.h"
 #include "game/types/RoundResult.h"
-/* sdata symbols referenced from asm */
 /*
  * 0x80147470..0x8014CE74: race HUD controllers (lap/record panels,
  * countdowns and their text holders).
  */
 
-#include "game/types/VObj.h"
 #include "game/types/clCSKartModel.h"
 
 #include "game/types/LapSlot.h"
@@ -32,12 +30,9 @@
 
 #include "game/types/KartDriver.h"
 
-/* TOP-END */
-
 extern "C" {
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 #include "game/SpriteHandle.h"
-extern unsigned int TextManager_Dtor[];
 struct InputManager;
 struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
@@ -45,21 +40,18 @@ extern unsigned int __dt__7ResCtrlFv[];
 void __destroy_arr(void *p, void *dtor, unsigned long size, unsigned long n);
 #include "game/BootDispatcher.h"
 #include "game/clGame.h"
-int FaceEffect_GetNameRes(int slot, int chara, int useSlotWins);
+int FaceEffect_GetNameRes(int slot, int chara, unsigned char useSlotWins);
 extern const float g_faceIconScaleX;
 extern const float g_faceIconScaleY;
 extern const float g_resultGPSlotX[6];
 void clCSPartsGoal_Load(void);
 void clCSPartsResultRank_Preload(void);
-float Saturate_Double(float v, float lo, float hi);
 struct TaEntry *TaRecord_GetEntry_Current(int rank);
-void SpritePairOwner_Tick(void *box);
 class clRankLog;
 void wcscpy(void *dst, const short *src);
-extern clRankLog *g_rankLog;
-void SpritePairOwner_dtor(void *p, int flag);
+#include "game/types/teSingleton.h"
+class clRankLog;
 int TaRecord_GetLastInsertedRank(void);
-void SpritePairOwner_Reset(struct SpritePairOwner *p);
 #include "game/RaceClock.h"
 void clCSResultGP_Load(void);
 

@@ -33,10 +33,6 @@ struct clEzMenu : clSceneInterface {
     virtual void Destroy() { delete this; }
     virtual void Update();
     virtual void Draw();
-    /* Three additional null vtable slots in the target; original names unknown. */
-    virtual void Slot18() = 0;
-    virtual void Slot1C() = 0;
-    virtual void Slot20() = 0;
     TPLHolder *context;
     G2DSprite *sprites;
     std::auto_ptr<clIntCounter> fade;
@@ -67,6 +63,11 @@ struct clEzMenu : clSceneInterface {
     void DrawOptionAndLevel();
     void DrawLevel();
     void DrawNone();
+    void SetColorRange(int from, int to, unsigned int c);
+    void SetAlphaRange(int from, int to, unsigned char alpha);
+    void DrawRange(int from, int to, float z);
+    void SetOption();
+    void DrawFirstSprites();
 };
 
 /* Defined in this header (not the .cpp), as the original: with -sym on
@@ -76,11 +77,9 @@ PMF_TYPE(clEzMenuMethod, clEzMenu, void, ());
 typedef clEzMenuMethod MenuMethod801F;
 extern "C" {
 extern char clEzMenu_data_804E4C28[];
-extern char clEzMenu_data_804E4D30[];
-void DebugHook_EzMenuDone(clEzMenu *);
+void DebugHook_EzMenuDone(clEzMenu *menu);
 void DebugHook_Flush();
-void DebugHook_SetPhase(int);
-void TPLHolder_dtor(void *, int);
+void DebugHook_SetPhase(int phase);
 #include "game/G2DLoad.h"
 void G2D_End();
 }

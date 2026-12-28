@@ -3,10 +3,11 @@
 
 /* The record a version 0/1 card unpacks into (0x1A0 bytes): PlayerData_LoadFromCard
  * resets it with CardData_InitDefaults, card_unpack_legacy_dispatch fills
- * it (CardSaveData_Parser, card_unpack_v1) and PlayerData_FromLegacyCard converts it into
+ * it (CardSaveData_Parser, card_unpack_v1) and PlayerData::FromLegacyCard converts it into
  * PlayerData. Member names follow the card field names the parser reads
  * (the tag strings in CardSaveData_Parser's pool). Course order in the
  * [6] arrays is MR, DK, WC, PC, KP, RB. */
+struct AliasRow;
 typedef struct LegacyCardData {
     /* 0x000 */ unsigned short name[6]; /* NAME, five units and a terminator */
     /* 0x00C */ signed char chara; /* CHARA */
@@ -44,15 +45,16 @@ typedef struct LegacyCardData {
     /* 0x17C */ unsigned char titleParam; /* TITLE-PARAM, bit 3 from TITLE-PARAM2 */
     /* 0x17D */ unsigned char camera; /* CAMERA-TAG */
     /* 0x17E */ unsigned char cardUse;
-    /* 0x17F */ unsigned char byte17F;
+    /* 0x17F */ unsigned char unused17F; /* only cleared, by CardData_InitDefaults (also 184, 198) */
     /* 0x180 */ int language;
-    /* 0x184 */ unsigned char byte184;
+    /* 0x184 */ unsigned char unused184;
     /* 0x188 */ int playSundayCount; /* PLAY-SUNDAYCOUNT-TAG */
     /* 0x18C */ int playCount; /* PLAYCOUNT-TAG */
     /* 0x190 */ int playTotal; /* their sum */
     /* 0x194 */ unsigned int itemPackLast; /* ITEMPACK-LAST-TAG */
-    /* 0x198 */ unsigned char byte198;
+    /* 0x198 */ unsigned char unused198;
     /* 0x199 */ unsigned char pad199[7];
+    int OwnedAlias(const AliasRow* row, int item);
 } LegacyCardData;
 
 typedef char LegacyCardData_size_check[sizeof(LegacyCardData) == 0x1A0 ? 1 : -1];

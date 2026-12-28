@@ -1,3 +1,11 @@
+/*
+ * 0x80144430..0x80146160: clCSPartsTARanking (the time attack ranking board)
+ * and its rows, nsMenuUtil::clMenuNode / clSpriteNode. Compiled with
+ * -inline deferred,auto: the definitions are written in reverse address
+ * order and the compiler emits the RTTI, vtables and base lists of all five
+ * classes (0x8048EEE8..0x8048EF78, 0x806CF750..0x806CF788).
+ */
+#include "game/GameIds.h"
 #include "game/sprite/Sprite.h"
 #include "game/Rumble.h"
 #include "game/misc3d/Draw2D.h"
@@ -6,40 +14,16 @@
 #include "game/types/size_t.h"
 #include "game/singleton.h"
 
-/*
- * 0x80144430..0x80146160: clCSPartsTARanking (the time attack ranking board)
- * and its rows, nsMenuUtil::clMenuNode / clSpriteNode. Compiled with
- * -inline deferred,auto: the definitions are written in reverse address
- * order and the compiler emits the RTTI, vtables and base lists of all five
- * classes (0x8048EEE8..0x8048EF78, 0x806CF750..0x806CF788).
- */
 
-#include "game/types/nsMenuUtil.h"
+#include "game/types/clMenuNode.h"
 typedef nsMenuUtil::clMenuNode PanelItem;
 typedef nsMenuUtil::clSpriteNode PanelIcon;
 #include <string.h>
 #include <vector>
 #include <memory>
 typedef std::vector<PanelItem *> EntryVec;
-struct Sprite;
-struct Cursor {
-    /* state: the highlight fades in, or fades out and turns off. */
-    enum Fade {
-        FADE_IN = 0,
-        FADE_OUT = 1
-    };
-    Cursor();
-    ~Cursor() { delete sprite; }
-    Sprite *sprite;
-    unsigned char on;
-    unsigned char state;
-    char pad6[2];
-    int timer;
-};
-typedef std::auto_ptr<Cursor> CursorPtr;
+#include "game/types/ReverseMark.h"
 struct clCSPartsTARanking;
-#define FADETRACK_EXTERN_CTOR
-#include "game/types/FadeTrack.h"
 
 extern "C" {
 #include "game/SpriteHandle.h"
@@ -55,10 +39,6 @@ extern const short kTaRankingCourseAnims[][2];
 
 #include "game/types/Sprite.h"
 
-inline Cursor::Cursor() {
-    on = 0; state = FADE_IN; timer = 0;
-    sprite = new Sprite(0x9e, 1, 394.0f, 394.0f, 1.0f, 1.0f, 0.0f, 0.0f);
-}
 #include "game/CSParts.h"
 #include "game/types/clCSPartsTARanking.h"
 
@@ -86,8 +66,7 @@ extern const float kTaRankingSlideX[2][3] = {
 };
 }
 
-static inline void DrawItem(PanelItem *p)
-{
+static inline void DrawItem(PanelItem *p) {
     if (p->active) {
         if (p->sprite) {
             p->sprite->Draw();
@@ -99,8 +78,7 @@ static inline void DrawItem(PanelItem *p)
     }
 }
 
-static inline void PanelItem_Tick(PanelItem *p)
-{
+static inline void PanelItem_Tick(PanelItem *p) {
     if (p->delay > 0) {
         p->delay--;
         return;
@@ -113,11 +91,21 @@ static inline void PanelItem_Tick(PanelItem *p)
     }
     p->Update();
     if (p->sprite) {
-        if (p->tracks[0].active == 1) p->sprite->alpha = p->tracks[0].Get();
-        if (p->tracks[1].active == 1) p->sprite->scaleX = p->tracks[1].Get();
-        if (p->tracks[2].active == 1) p->sprite->scaleY = p->tracks[2].Get();
-        if (p->tracks[3].active == 1) p->sprite->x = p->tracks[3].Get();
-        if (p->tracks[4].active == 1) p->sprite->y = p->tracks[4].Get();
+        if (p->tracks[0].active == 1) {
+            p->sprite->alpha = p->tracks[0].Get();
+        }
+        if (p->tracks[1].active == 1) {
+            p->sprite->scaleX = p->tracks[1].Get();
+        }
+        if (p->tracks[2].active == 1) {
+            p->sprite->scaleY = p->tracks[2].Get();
+        }
+        if (p->tracks[3].active == 1) {
+            p->sprite->x = p->tracks[3].Get();
+        }
+        if (p->tracks[4].active == 1) {
+            p->sprite->y = p->tracks[4].Get();
+        }
         p->sprite->AdvanceAnim(0.0165f);
     }
 }
@@ -132,27 +120,30 @@ extern "C" {
 #include "game/CourseTables.h"
 #include "game/RankLog.h"
 #include "game/CourseUiTables.h"
-#include "game/singleton/RankLog.h"
+#include "game/types/teSingleton.h"
+class clRankLog;
 }
 
 using namespace std;
 
+/* Columns of a record row in xs: place, character, five name glyphs, the
+ * title's glyphs, then the nine time digits. */
+enum {
+    TACOL_TITLE = 7,
+    TACOL_TITLE_GLYPHS = 0x16,
+    TACOL_TIME = TACOL_TITLE + TACOL_TITLE_GLYPHS
+};
+
 /* Definitions in reverse address order: -inline deferred emits them backwards. */
 
-extern "C++" void nsMenuUtil::clMenuNode::Update() {}
-
-extern "C++" void nsMenuUtil::clMenuNode::Draw() {}
-
-extern "C++" nsMenuUtil::clSpriteNode::~clSpriteNode() {}
-
-extern "C++" clCSPartsTARanking::clCSPartsTARanking(int, int, int) : visible(0), timer(0.0f), state(STATE_HIDDEN), done(0), cursor(new Cursor)
+extern "C++" clCSPartsTARanking::clCSPartsTARanking(int, int, int) : visible(0), timer(0.0f), state(STATE_HIDDEN), done(0), reverseMark(new ReverseMark)
 {
     Sprite *s = new Sprite(0x1c5, 0, 0);
     LoadColumns(s);
     if (isEnglishVersion()) {
-        float x = xs[7];
-        for (int i = 0; i < 0x16; i++) {
-            xs[7 + i] = x;
+        float x = xs[TACOL_TITLE];
+        for (int i = 0; i < TACOL_TITLE_GLYPHS; i++) {
+            xs[TACOL_TITLE + i] = x;
             x += 9.0f;
         }
     } else {
@@ -161,14 +152,14 @@ extern "C++" clCSPartsTARanking::clCSPartsTARanking(int, int, int) : visible(0),
     delete s;
 }
 
-extern "C++" clCSPartsTARanking::clCSPartsTARanking() : visible(0), timer(0.0f), state(STATE_HIDDEN), done(0), cursor(new Cursor)
+extern "C++" clCSPartsTARanking::clCSPartsTARanking() : visible(0), timer(0.0f), state(STATE_HIDDEN), done(0), reverseMark(new ReverseMark)
 {
     Sprite *s = new Sprite(0x1c5, 0, 0);
     LoadColumns(s);
     if (isEnglishVersion()) {
-        float x = xs[7];
-        for (int i = 0; i < 0x16; i++) {
-            xs[7 + i] = x;
+        float x = xs[TACOL_TITLE];
+        for (int i = 0; i < TACOL_TITLE_GLYPHS; i++) {
+            xs[TACOL_TITLE + i] = x;
             x += 9.0f;
         }
     } else {
@@ -178,16 +169,16 @@ extern "C++" clCSPartsTARanking::clCSPartsTARanking() : visible(0), timer(0.0f),
 }
 
 /* ASSUMED: a function the linker dropped. The pool has 9 and 16 in front of
- * 394, but both constructors load 394 (the cursor sprite) first, so a function
+ * 394, but both constructors load 394 (the reverse mark) first, so a function
  * compiled before them used 9 and 16. The constructors do not call it: with
  * the call the loop counter and the offset swap r3/r4. Name and exact body
  * are guesses. */
 extern "C++" void clCSPartsTARanking::AdjustColumns()
 {
     if (isEnglishVersion()) {
-        float x = xs[7];
-        for (int i = 0; i < 0x16; i++) {
-            xs[7 + i] = x;
+        float x = xs[TACOL_TITLE];
+        for (int i = 0; i < TACOL_TITLE_GLYPHS; i++) {
+            xs[TACOL_TITLE + i] = x;
             x += 9.0f;
         }
     } else {
@@ -195,9 +186,12 @@ extern "C++" void clCSPartsTARanking::AdjustColumns()
     }
 }
 
-/* This unit's copy of the menu node track constructor (linked as Tween_ctor). */
-FadeTrack::FadeTrack() : speed(0.0f), t(0.0f) {}
-
+/* Builds the board once: for each of the ten records its place
+ * (0x1CDE + row), character icon, five name glyphs, title (22 glyphs,
+ * blank when card play is off) and time digits (0x1CE8 + digit), 36 apart
+ * from y 90 and starting off screen to the right; then the course banner,
+ * the highlight bar on the newest record (0x1CF4), the button sprite and
+ * the "skip" caption, and places the reverse mark. */
 void clCSPartsTARanking::Show() {
     float time;
     TaEntry *entry;
@@ -208,12 +202,13 @@ void clCSPartsTARanking::Show() {
     int rank;
     clRankLog *mgr;
 
-    if (this->visible == 1)
+    if (this->visible == 1) {
         return;
+    }
     this->visible = 1;
     title = "";
     PanelItem *item = 0;
-    mgr = RankLog_Get();
+    mgr = teSingleton<clRankLog>::GetInstance();
     rank = TaRecord_GetLastInsertedRank();
     y = 90.0f;
     for (row = 0; row < 10; row++) {
@@ -226,35 +221,41 @@ void clCSPartsTARanking::Show() {
             this->vec.push_back(new PanelIcon(960.0f + this->xs[2 + part], y, res, 7));
             PreloadResource(res);
         }
-        if (mgr)
+        if (mgr) {
             title = mgr->GetTitleName(entry->title, entry->titleCount, entry->chara, entry->titleName);
-        if (!IsCardValid())
+        }
+        if (!IsCardPlayAvailable()) {
             title = "";
+        }
         /* title: one label per character (2-byte SJIS or 1-byte ASCII), padded with blanks */
         int pos = 0;
         int n;
-        for (n = 0; n < 0x16; n++) {
+        for (n = 0; n < TACOL_TITLE_GLYPHS; n++) {
             const char *c = title + pos;
             unsigned short ch;
             int wide;
-            if (*c == 0)
+            if (*c == 0) {
                 break;
+            }
             SJIS_WORD_LOAD(ch, c);
             wide = ch & 0x8000;
-            if (wide)
+            if (wide) {
                 pos++;
-            if (!wide)
+            }
+            if (!wide) {
                 ch = *c;
+            }
             pos++;
             res = Glyph_GetNormalResource(ch);
-            this->vec.push_back(new PanelIcon(960.0f + this->xs[7 + n], y, res, 7));
+            this->vec.push_back(new PanelIcon(960.0f + this->xs[TACOL_TITLE + n], y, res, 7));
             PreloadResource(res);
         }
-        for (; n < 0x16; n++)
-            this->vec.push_back(new PanelIcon(960.0f + this->xs[7 + n], y, 0x1ecd, 7));
+        for (; n < TACOL_TITLE_GLYPHS; n++) {
+            this->vec.push_back(new PanelIcon(960.0f + this->xs[TACOL_TITLE + n], y, RES_BLANK, 7));
+        }
         for (int d = 0; d < 9; d++) {
             int digit = Time_GetClockDigit(d, time);
-            this->vec.push_back(new PanelIcon(960.0f + this->xs[0x1d + d], y, 0x1ce8 + digit, 7));
+            this->vec.push_back(new PanelIcon(960.0f + this->xs[TACOL_TIME + d], y, 0x1ce8 + digit, 7));
         }
         y += 36.0f;
     }
@@ -269,21 +270,20 @@ void clCSPartsTARanking::Show() {
     this->vec.push_back(item);
 
     Sprite *sprite = new Sprite(0x74, 1, 0);
-    sprite->x = 286.0f;
-    sprite->y = 454.0f;
-    sprite->SetFlag(1);
+    sprite->SetPos(286.0f, 454.0f);
+    sprite->SetLoop(1);
     item = new PanelItem(sprite, 0x2d);
     item->tracks[0].Set(0.0f, 1.0f, 0.1f);
     this->vec.push_back(item);
 
-    item = new PanelIcon(345.0f, 450.0f, 0x1872, 7, 0x2d);
+    item = new PanelIcon(345.0f, 450.0f, RES_JOU_CAPTION_SKIP, 7, 0x2d);
     item->tracks[0].Set(0.0f, 1.0f, 0.1f);
     this->vec.push_back(item);
 
-    this->cursor->sprite->layer = 6;
+    this->reverseMark->sprite->layer = 6;
     float cursorX = Course_GetRecordCursorX(g_cupId, g_longRoundFlag);
-    this->cursor->sprite->x = cursorX;
-    this->cursor->sprite->y = 32.0f;
+    this->reverseMark->sprite->x = cursorX;
+    this->reverseMark->sprite->y = 32.0f;
     SetRumbleOutput(0, 1);
 }
 
@@ -306,23 +306,22 @@ extern "C++" void clCSPartsTARanking::Close() {
     e->tracks[0].SetAll(1.0f, 0.0f, 0.1f, 0.0f, 1.0f);
     e = this->vec.at(0x17f);
     e->tracks[0].SetAll(1.0f, 0.0f, 0.1f, 0.0f, 1.0f);
-    Cursor *c = this->cursor.get();
-    if (c->on && c->state != Cursor::FADE_OUT) {
-        c->state = Cursor::FADE_OUT;
-        c->timer = 0;
-    }
+    this->reverseMark->FadeOut();
 }
 
 extern "C++" void clCSPartsTARanking::Update() {
     if (this->state != STATE_HIDDEN && this->visible) {
-        int row = IsCardValid() == 1 ? 0 : 1;
+        int row = IsCardPlayAvailable() == 1 ? 0 : 1;
         switch (this->state) {
         case STATE_OPEN:
             for (int i = 0; i < 10; i++) {
                 if ((int)this->timer == i * 2) {
                     int off = i * 0x26;
                     for (int k = 0; k < 0x26; k++) {
-                        (this->vec.at(off + k))->tracks[3].Set(this->xs[k] + kTaRankingSlideX[row][0], this->xs[k] + kTaRankingSlideX[row][1], 0.06666667f);
+                        (this->vec.at(off + k))
+                            ->tracks[3]
+                            .Set(this->xs[k] + kTaRankingSlideX[row][0],
+                                 this->xs[k] + kTaRankingSlideX[row][1], 0.06666667f);
                     }
                     break;
                 }
@@ -331,12 +330,7 @@ extern "C++" void clCSPartsTARanking::Update() {
                 this->timer = 0.0f;
                 this->state = STATE_SHOWN;
                 if (g_reverseRoundFlag == 1) {
-                    Cursor *c = this->cursor.get();
-                    if (c->on != 1 || c->state != Cursor::FADE_IN) {
-                        c->on = 1;
-                        c->state = Cursor::FADE_IN;
-                        c->timer = 0;
-                    }
+                    this->reverseMark->FadeIn();
                 }
             }
             break;
@@ -346,7 +340,10 @@ extern "C++" void clCSPartsTARanking::Update() {
                 if ((int)this->timer == i * 2) {
                     int off = i * 0x26;
                     for (int k = 0; k < 0x26; k++) {
-                        (this->vec.at(off + k))->tracks[3].Set(this->xs[k] + kTaRankingSlideX[row][1], this->xs[k] + kTaRankingSlideX[row][2], 0.06666667f);
+                        (this->vec.at(off + k))
+                            ->tracks[3]
+                            .Set(this->xs[k] + kTaRankingSlideX[row][1],
+                                 this->xs[k] + kTaRankingSlideX[row][2], 0.06666667f);
                     }
                     break;
                 }
@@ -362,23 +359,7 @@ extern "C++" void clCSPartsTARanking::Update() {
         for (PanelItem **it = this->vec.begin(); it != this->vec.end(); it++) {
             PanelItem_Tick(*it);
         }
-        Cursor *c = this->cursor.get();
-        if (c->on) {
-            if (c->timer <= 8) {
-                float a;
-                if (c->state == Cursor::FADE_IN) {
-                    a = (float)c->timer / 8.0f;
-                } else {
-                    a = 1.0f - (float)c->timer / 8.0f;
-                }
-                c->sprite->alpha = a;
-                if (c->timer++ == 8 && c->state != Cursor::FADE_IN) {
-                    c->on = 0;
-                    c->state = Cursor::FADE_IN;
-                }
-            }
-            c->sprite->AdvanceAnim(0.0165f);
-        }
+        this->reverseMark->Update();
     }
 }
 
@@ -387,8 +368,6 @@ extern "C++" void clCSPartsTARanking::Draw() {
         for (PanelItem **it = this->vec.begin(); it != this->vec.end(); it++) {
             DrawItem(*it);
         }
-        if (this->cursor->on) {
-            this->cursor->sprite->Draw();
-        }
+        this->reverseMark->Draw();
     }
 }

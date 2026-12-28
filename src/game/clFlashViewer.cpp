@@ -1,4 +1,5 @@
 /* clFlashViewer: sprite animation browser, original deferred translation unit. */
+#include "game/InputButtons.h"
 #include "game/sprite/Sprite.h"
 #include "game/types/InputManager.h"
 #include "game/SpriteBrowser_private.h"
@@ -23,12 +24,12 @@ struct clFlashViewer : clJobRunner {
         animation = 0;
         repeat = 0;
         sprite = new Sprite(0, 1, 0);
-        sprite->SetFlag(1);
+        sprite->SetLoop(1);
         sprite->SetPos(320.0f, 240.0f);
     }
 };
 
-extern "C" clFlashViewer *clFlashViewer_Create() { return new clFlashViewer; }
+extern "C" clJobRunner *clFlashViewer_Create() { return new clFlashViewer; }
 
 clFlashViewer::~clFlashViewer() { delete sprite; }
 
@@ -37,13 +38,13 @@ int clFlashViewer::Update() {
     unsigned char changed = 0;
     clInputInterface *in = GetInputManager()->GetPlayer(0);
     if (in->GetAccelerator() > 0.6f) {
-        if (in->IsPressed(0x2000)) {
+        if (in->IsPressed(INPUT_ITEM)) {
             if ((animation += 10) >= FLASH_ANIMATION_COUNT) {
                 animation -= FLASH_ANIMATION_COUNT;
             }
             changed = 1;
         }
-        if (in->IsPressed(0x400)) {
+        if (in->IsPressed(INPUT_CANCEL)) {
             if ((animation -= 10) < 0) {
                 animation += FLASH_ANIMATION_COUNT;
             }
@@ -65,13 +66,13 @@ int clFlashViewer::Update() {
             }
         }
     } else {
-        if (in->IsPressed(0x2000)) {
+        if (in->IsPressed(INPUT_ITEM)) {
             if ((++animation) >= FLASH_ANIMATION_COUNT) {
                 animation = 0;
             }
             changed = 1;
         }
-        if (in->IsPressed(0x400)) {
+        if (in->IsPressed(INPUT_CANCEL)) {
             if ((--animation) < 0) {
                 animation = FLASH_ANIMATION_COUNT - 1;
             }
@@ -95,17 +96,17 @@ int clFlashViewer::Update() {
     }
     if (changed) {
         sprite->SetupAnim(animation, 1, 0);
-        sprite->SetFlag(1);
+        sprite->SetLoop(1);
         dt = 0.0f;
     }
     if (repeat > 0) {
         repeat--;
     }
-    if (in->IsPressed(0x800)) {
+    if (in->IsPressed(INPUT_SERVICE)) {
         if (sprite->IsLooping()) {
-            sprite->SetFlag(0);
+            sprite->SetLoop(0);
         } else {
-            sprite->SetFlag(1);
+            sprite->SetLoop(1);
         }
     }
     SprSlot_ClearAll();

@@ -9,19 +9,19 @@
  * in reverse address order (docs/notes/rtti_classes.md, "clItemViewer").
  */
 
+#include "game/InputButtons.h"
 #include "game/FlowScene.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/types/clSceneInterface.h"
 #include "game/types/clCSModel.h"
-#include "game/types/ShowXform.h"
+#include "game/types/stCSItemData.h"
 #include "game/types/ViewerEntry.h"
 #include "game/types/InputPlayer.h"
 #include "game/types/TextManager.h"
 #include "game/SpriteHandle.h"
-#include "game/KartPreview.h"
+#include "game/PreviewModel.h"
 #include "game/ItemTables.h"
-/* An included header sets TEXTMANAGER_EXTERN_DTOR; this unit emits the destructor. */
-inline TextManager::~TextManager() {}
+#include "game/ColorPack.h"
 
 extern "C" {
 #pragma push
@@ -93,7 +93,7 @@ static inline float WrapUnit(float v) {
     return v;
 }
 
-extern "C" clItemViewer *clItemViewer_Create(void) { return new clItemViewer; }
+extern "C" clSceneInterface *clItemViewer_Create(void) { return new clItemViewer; }
 
 void clItemViewer::Destroy() { delete this; }
 
@@ -113,16 +113,16 @@ void clItemViewer::Update() {
     pad = GetInputManager()->GetPlayer(0);
     d = pad->GetBrake();
     d = pad->GetAccelerator() - d;
-    if (pad->IsPressed(0x800)) {
+    if (pad->IsPressed(INPUT_SERVICE)) {
         field++;
         if (field > 10) {
             field = 0;
         }
     }
-    if (pad->IsPressed(0x2000)) {
+    if (pad->IsPressed(INPUT_ITEM)) {
         showInfo = showInfo != 1;
     }
-    if (pad->IsPressed(0x400)) {
+    if (pad->IsPressed(INPUT_CANCEL)) {
         done = 1;
     }
     if (printWait > 0) {
@@ -196,8 +196,7 @@ void clItemViewer::Draw() {
     rc.mode = RESCTRL_TEV_COLOR;
     rc.SetSize(640.0f, 480.0f);
     rc.Show(320.0f, 240.0f, 1.0f);
-    c = ((unsigned char)(int)(255.0f * color[0]) << 24) | ((unsigned char)(int)(255.0f * color[1]) << 16) |
-        ((unsigned char)(int)(255.0f * color[2]) << 8) | 0xFF;
+    c = Color_PackRGBA((int)(255.0f * color[0]), (int)(255.0f * color[1]), (int)(255.0f * color[2]), 0xFF);
     rc.SetColor(c);
     rc.DrawOnce(0);
     SpriteHandle_DrawSingleLayer(0);
@@ -255,36 +254,36 @@ void clItemViewer::LoadModel() {
         model = 0;
     }
     if (item < 0x9F) {
-        ShowXform *xf = Item_GetDisplayXform(item);
+        stCSItemData *xf = Item_GetDisplayXform(item);
         s = 0.02f * xf->scale;
         model = new clCSModel(ItemRes_LookupByKey_Thunk(item), 0);
         model->SetScreenScale(0.0f, 1.0f);
         model->SetScreenPos(320.0f, 240.0f);
-        model->SetPos(0.02f * xf->pos[0], 0.02f * xf->pos[1], 0.02f * xf->pos[2]);
-        model->SetRotation(0.017453292f * xf->rot[0], 0.017453292f * xf->rot[1], 0.017453292f * xf->rot[2]);
+        model->SetPos(0.02f * xf->pos.x, 0.02f * xf->pos.y, 0.02f * xf->pos.z);
+        model->SetRotation(0.017453292f * xf->rot.x, 0.017453292f * xf->rot.y, 0.017453292f * xf->rot.z);
         model->SetScale(s, s, s);
-        pos[0] = xf->pos[0];
-        pos[1] = xf->pos[1];
-        pos[2] = xf->pos[2];
-        rot[0] = xf->rot[0];
-        rot[1] = xf->rot[1];
-        rot[2] = xf->rot[2];
+        pos[0] = xf->pos.x;
+        pos[1] = xf->pos.y;
+        pos[2] = xf->pos.z;
+        rot[0] = xf->rot.x;
+        rot[1] = xf->rot.y;
+        rot[2] = xf->rot.z;
         scale = xf->scale;
     } else {
         const ViewerEntry *e = &g_itemViewerEntries[item - 0x9F];
         s = 0.02f * e->xf.scale;
-        model = new clCSModel((void *)e->file, 0);
+        model = new clCSModel(e->file, 0);
         model->SetScreenScale(0.0f, 1.0f);
         model->SetScreenPos(320.0f, 240.0f);
-        model->SetPos(0.02f * e->xf.pos[0], 0.02f * e->xf.pos[1], 0.02f * e->xf.pos[2]);
-        model->SetRotation(0.017453292f * e->xf.rot[0], 0.017453292f * e->xf.rot[1], 0.017453292f * e->xf.rot[2]);
+        model->SetPos(0.02f * e->xf.pos.x, 0.02f * e->xf.pos.y, 0.02f * e->xf.pos.z);
+        model->SetRotation(0.017453292f * e->xf.rot.x, 0.017453292f * e->xf.rot.y, 0.017453292f * e->xf.rot.z);
         model->SetScale(s, s, s);
-        pos[0] = e->xf.pos[0];
-        pos[1] = e->xf.pos[1];
-        pos[2] = e->xf.pos[2];
-        rot[0] = e->xf.rot[0];
-        rot[1] = e->xf.rot[1];
-        rot[2] = e->xf.rot[2];
+        pos[0] = e->xf.pos.x;
+        pos[1] = e->xf.pos.y;
+        pos[2] = e->xf.pos.z;
+        rot[0] = e->xf.rot.x;
+        rot[1] = e->xf.rot.y;
+        rot[2] = e->xf.rot.z;
         scale = e->xf.scale;
     }
 }

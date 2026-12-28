@@ -7,6 +7,7 @@
  */
 
 #include "game/DemoKartScene.h"
+#include "game/InputButtons.h"
 #include "game/types/clDrawManager.h"
 #include "game/types/KartDriver.h"
 #include "game/types/InputManager.h"
@@ -16,34 +17,26 @@
 #include "game/Scene3D.h"
 #include "game/Terrain.h"
 #include "game/types/clCGameDemo.h"
-/* The model file, the camera path joint and the coin joint prefix. */
-char *g_demoYIDatName = "challenge_demo_YI.dat";
-char *g_demoYIPlayerJointName = "YI_challengete_player_set_joint";
-char *g_demoYICoinJointPrefix = "YI_challengete_coin";
-struct LineBuffer {
-    unsigned int words[12];
-    float rect[4];
-    unsigned int tail[2];
-};
-
 #include "game/types/CollisionFile.h"
 #include "game/types/clCGameDemoYI.h"
 #include "game/JObjInline.h"
 #include "game/types/str_fns.h"
-/* Not from CObjLineBuffer.h, Cull_SphereInFrustum.h and CoinSystem.h: this
- * unit reads the camera's frustum as a LineBuffer and hands CoinSystem_Init
- * its DemoCoinSet, where the headers say CameraFrustum, float * and CoinSpawn *. */
+#include "game/types/clCamera.h"
+#include "game/Cull_SphereInFrustum.h"
+/* The model file, the camera path joint and the coin joint prefix. */
+char *g_demoYIDatName = "challenge_demo_YI.dat";
+char *g_demoYIPlayerJointName = "YI_challengete_player_set_joint";
+char *g_demoYICoinJointPrefix = "YI_challengete_coin";
+
 extern "C" {
-LineBuffer *CObj_GetFrustum(clCamera *scene);
-void Cull_BeginFrame(void *view, LineBuffer *buf);
-void CoinRows_DrawTimed(void);
-void CoinSystem_TimedUpdate(void);
-void CoinRows_CollectAll(void);
+#include "game/CoinSystem.h"
 #include "game/types/clCSPlayDemoDeleteView.h"
 #include "game/clGame.h"
-void CoinSystem_Init(DemoCoinSet *coins, int mode); /* see above */
 }
 
+/* The intro of the Yoshi Island challenge game: the camera run with the
+ * player's kart on a joint, and the 50 coins placed on the
+ * g_demoYICoinJointPrefix joints. */
 clCGameDemoYI::clCGameDemoYI() {
     first = 1;
     time = 0.0f;
@@ -51,7 +44,7 @@ clCGameDemoYI::clCGameDemoYI() {
     drawHandle = -1;
     normal = 0;
     driver = 0;
-    tornado = 0;
+    visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
     DemoScene_InitManagers();
@@ -63,7 +56,7 @@ clCGameDemoYI::clCGameDemoYI() {
     collision = new CollisionFile(GetCollisionFilename());
     Collision_SetGlobalData(collision->collision, 0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
     joint = normal->ResolveJointByName(g_demoYIPlayerJointName);
     ProcessSystemTick(0);
     DemoScene_FinishSetup(&scene, &normal, &drawHandle);
@@ -72,25 +65,25 @@ clCGameDemoYI::clCGameDemoYI() {
         sprintf(name, "%s_%d_joint", g_demoYICoinJointPrefix, i);
         HSD_JObj *jobj = normal->ResolveJointByName(name);
         if (jobj) {
-            coins.entries[i].x = HSD_JObjGetTranslationX(jobj);
-            coins.entries[i].y = HSD_JObjGetTranslationY(jobj);
-            coins.entries[i].z = HSD_JObjGetTranslationZ(jobj);
+            coins[i].x = HSD_JObjGetTranslationX(jobj);
+            coins[i].y = HSD_JObjGetTranslationY(jobj);
+            coins[i].z = HSD_JObjGetTranslationZ(jobj);
         } else {
-            coins.entries[i].x = 0.0f;
-            coins.entries[i].y = 0.0f;
-            coins.entries[i].z = 0.0f;
+            coins[i].x = 0.0f;
+            coins[i].y = 0.0f;
+            coins[i].z = 0.0f;
         }
-        coins.entries[i].flags = 1;
+        coins[i].flags = 1;
     }
-    coins.mode = 2;
-    CoinSystem_Init(&coins, 1);
+    coins[50].flags = 2;
+    CoinSystem_Init(coins, COIN_KIND_ITEM);
     CoinRows_CollectAll();
 }
 
 clCGameDemoYI::~clCGameDemoYI() {
     Frame_SetHook(0, 0);
     if (drawHandle >= 0) {
-        TransparentDraw_RemoveByOwner(drawHandle);
+        SceneLights_RemoveByOwner(drawHandle);
     }
     CoinSystem_Shutdown();
     SetPlayerCarObject(0);
@@ -98,11 +91,13 @@ clCGameDemoYI::~clCGameDemoYI() {
     delete scene;
     delete collision;
     delete normal;
-    delete tornado;
+    delete visual;
     delete driver;
     DemoScene_ReleaseManagers();
 }
 
+/* As clCGameDemoDN::Update, over 300 frames and with the kart scaled 1.45;
+ * the same thrown-away asin is here too. */
 int clCGameDemoYI::Update() {
     if (first) {
         first = 0;
@@ -128,9 +123,7 @@ int clCGameDemoYI::Update() {
     float dist = PSVECMag(&d);
     if (0.0f != dist && time > 0.0f) {
         Vec fwd;
-        fwd.x = matrix[0][2];
-        fwd.y = matrix[1][2];
-        fwd.z = matrix[2][2];
+        Mtx_GetAxisZ(&fwd, matrix);
         PSVECNormalize(&d, &d);
         PSVECNormalize(&fwd, &fwd);
         Vec c;
@@ -139,7 +132,7 @@ int clCGameDemoYI::Update() {
     }
     float speed = 0.06981111f * dist;
     driver->ItemStateMachine_Timed(0, 0.0f, speed);
-    TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
+    visual->Tick(GetDisplayBufferIndex());
     CoinSystem_TimedUpdate();
     Vec eye;
     Vec target;
@@ -147,33 +140,25 @@ int clCGameDemoYI::Update() {
     scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return GetInputManager()->GetPlayer(0)->IsPressed(0x400) ? 0xF : -2;
+    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? 0xF : -2;
 }
 
 void clCGameDemoYI::Draw() {
     if (scene->Ready() == 1) {
-        DrawManager_Get()->ResetBuckets();
-        TransparentDraw_SortAndDispatch();
+        teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
+        SceneLights_SelectNearest();
         scene->DebugFlush();
-        LineBuffer buf = *CObj_GetFrustum(scene);
-        for (int k = 0; k < 4; k++) buf.rect[k] += 20.0f;
-        Cull_BeginFrame(scene->GetViewMatrix_Cached(), &buf);
+        CameraFrustum frustum = *scene->GetFrustum();
+        /* sic: adds to the top plane's x, y, z and d. Widening the frustum
+         * would add to the d of each of the four planes. */
+        for (int k = 0; k < 4; k++) (&frustum.top.x)[k] += 20.0f;
+        Cull_BeginFrame(scene->GetViewMatrix_Cached(), &frustum);
         SceneFog_Apply();
         normal->RenderJObjTree(7);
         driver->RenderTimed(0, 1);
         CoinRows_DrawTimed();
         Scene_DrawItemsAndFlush();
-        float t = time;
-        unsigned char alpha = 0;
-        if (t < 30.0f) {
-            alpha = 255.0f - 255.0f * DemoClamp(t / 30.0f, 0.0f, 1.0f);
-        }
-        if (t > 270.0f) {
-            alpha = 255.0f - 255.0f * DemoClamp((300.0f - t) / 30.0f, 0.0f, 1.0f);
-        }
-        if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
-        }
+        DemoScene_DrawFade(&scene, time, 300.0f);
         scene->Render();
         HSD_StateInvalidate(0x7F);
     }

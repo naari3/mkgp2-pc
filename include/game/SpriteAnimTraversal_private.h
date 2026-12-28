@@ -4,27 +4,16 @@
 /* Animation records consumed by the traversal routines. */
 #include "game/types/SpriteAnimData.h"
 #include "game/types/SpriteAnim.h"
-typedef struct SpriteAnimFrame {
-    unsigned char flags;
-    signed char layer;
-    signed char count;
-    unsigned char reserved3;
-    short resource;
-    short reserved6;
-    struct SpriteAnimFrame *child;
-    float time;
-    float x, y, scaleX, scaleY, rotation;
-    float red, green, blue, alpha;
-    short redOffset, greenOffset, blueOffset, alphaOffset;
-    float matrix[6];
-} SpriteAnimFrame;
-
 #include "game/types/SpriteAnimSample.h"
 
 extern double cos(double);
 extern double sin(double);
-extern unsigned char SpriteAnim_SampleTree(SpriteAnim *, SpriteAnimFrame *, short, short, short, short, int, SpriteAnimSample *, float, float, float, float, float, float);
-extern void SpriteAnim_DrawFrames(SpriteAnim *, SpriteAnimFrame *, float *, short, short, short, short, float);
+extern unsigned char SpriteAnim_SampleTree(SpriteAnim *s, SpriteAnimFrame *frames, short r, short g,
+                                           short b, short a, int wanted, SpriteAnimSample *out,
+                                           float x, float y, float sx, float sy, float angle,
+                                           float alpha);
+extern void SpriteAnim_DrawFrames(SpriteAnim *s, SpriteAnimFrame *frames, float *matrix, short r,
+                                  short g, short b, short a, float alpha);
 
 /* Compose two affine 2D transforms, permitting the output to alias either input. */
 static inline void SpriteAnim_Concat(float *out, const float *a, const float *b) {

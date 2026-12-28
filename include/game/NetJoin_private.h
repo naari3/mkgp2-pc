@@ -25,7 +25,7 @@ extern "C" OSTime OSGetTime(void);
 
 struct SpriteBox;
 
-#include "game/types/TextSprite.h"
+#include "game/types/TextManager.h"
 
 #include "game/types/SpritePairOwner.h"
 
@@ -51,26 +51,16 @@ extern const int g_nextRaceCountdownFrames;
 #include "game/PlayStats.h"
 #include "game/GetLangText.h"
 #include "game/UISeHelpers.h"
-void ChoicePanel_Update(ChoicePanel *p, int dir, bool confirm);
-void SpriteHandle_Destroy(int sprite);
+#include "game/SpriteHandle.h"
 void SpriteLayer_SetResource(int sprite, int id);
-void SpriteHandle_SetActiveFlag(int sprite, int active);
-void SpriteHandle_SetCornerAlpha(int sprite, int alpha);
-void SpriteHandle_RecomputeCull(int sprite);
 }
 
 #include "game/types/SpriteBox.h"
 
 #include "game/singleton/TimerDisp.h"
 
-#include "game/singleton/RankLog.h"
-
-static inline void SetInput(unsigned char en) {
-    InputState *in = MenuInput_Get();
-    in->enabled = en;
-    in->held = 0;
-    in->edge = 0;
-}
+#include "game/types/teSingleton.h"
+class clRankLog;
 
 struct NetJoinPopup {
     /* state: the join prompt's steps */
@@ -118,11 +108,11 @@ struct clCSSceneNextRaceBT : clSceneInterface {
     OSTime t0;
     unsigned char timing;
     int count;
-    FlowSceneList *list;
+    clMnTaskManager *list;
     clCSPartsContPlayerBT *waiter;
     FlowPanel *panel;
     SpriteBox *box;
-    TextSprite *text;
+    TextManager *text;
     SpritePairOwner *prompt;
     NetJoinPopup *popup;
     clCSSceneNextRaceBT();

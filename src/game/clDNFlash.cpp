@@ -2,9 +2,7 @@
 #include "game/types/KartDriver.h"
 #include "game/clNormal3D.h"
 #include "game/speed_curves.h"
-/* Three zero floats next to the table in .rodata. Nothing reads them
- * (ASSUMED: one more unused static constant of a shared header). */
-static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/unused_zero.h"
 extern const float g_dnFlashScales[3] = {9.0f, 11.0f, 7.0f};
 extern const float g_dnFlashAreaX[3] = {2000.0f, 3300.0f, 10000.0f};
 extern const float g_dnFlashAreaZ[3] = {-3700.0f, -5700.0f, -15000.0f};
@@ -15,6 +13,7 @@ extern const TriggerBox g_dnFlashTriggerBoxes[4] = {
     {{3150.0f, 0.0f, -3577.0f}, {3220.0f, 0.0f, -3683.0f}},
 };
 
+/* The cell of a 3 x 3 grid over the course that (x, z) is in, or -1. */
 static inline int SpawnArea(const float *xLimits, const float *zLimits, float x, float z) {
     int ix = -1;
     int iz = ix;
@@ -36,20 +35,18 @@ static inline int SpawnArea(const float *xLimits, const float *zLimits, float x,
     return ix + iz * 3;
 }
 
-static inline void StartPart(FlashPart *p, FlashPoint *pt) {
+inline void FlashPart::StartPart(FlashPoint *pt) {
     pt->used = 1;
-    p->owner = pt;
-    p->active = 1;
-    p->life = 8;
-    p->scale = g_dnFlashScales[rand() % 3];
-    p->dscale = 3.0f;
-    p->alpha = 1.0f;
+    owner = pt;
+    active = 1;
+    life = 8;
+    scale = g_dnFlashScales[rand() % 3];
+    dscale = 3.0f;
+    alpha = 1.0f;
 }
 
 /* Deferred code generation: the definitions below are in reverse address
  * order (docs/notes/rtti_classes.md, clDNFlash). */
-
-template <class T> T Max(const T &a, const T &b) { return a > b ? a : b; }
 
 #define BOX(i) g_dnFlashTriggerBoxes[i]
 /* Bounds of the trigger boxes. Dynamically initialized: the compiler's
@@ -79,7 +76,7 @@ void FlashPart::Init() {
     owner = 0;
 }
 
-void FlashPart::Start(FlashPoint *pt) { StartPart(this, pt); }
+void FlashPart::Start(FlashPoint *pt) { StartPart(pt); }
 
 void FlashPart::Tick() {
     if (!active) {
@@ -120,7 +117,7 @@ clDNFlash::clDNFlash(HSD_JObj *) {
     HSD_JObj *next = 0;
     for (; jobj; jobj = next) {
         Vec p;
-        GetTranslation(jobj, &p);
+        HSD_JObjGetTranslation(jobj, &p);
         PSMTXMultVec(lm, &p, &p);
         int area = AreaIndexV(p);
         if (area < 0) {
@@ -133,9 +130,9 @@ clDNFlash::clDNFlash(HSD_JObj *) {
             points[area][counts[area]].used = 0;
             counts[area]++;
         }
-        next = JObjNext(jobj);
+        next = HSD_JObjGetNext(jobj);
         if (next == 0) {
-            next = JObjChild(jobj);
+            next = HSD_JObjGetChild(jobj);
         }
     }
     delete path;
@@ -149,6 +146,8 @@ clDNFlash::~clDNFlash() {
     DebugPrintf(" DeleteMapEffect : clDNFlash\n");
 }
 
+/* A flash at a random interval (0-9 frames), and one every frame for 180
+ * frames after the player crosses the trigger line; then ages the 20 flashes. */
 void clDNFlash::Update() {
     if (Check() == 1) {
         burst = 180;
@@ -181,14 +180,16 @@ void clDNFlash::Update() {
     }
 }
 
+/* A camera flash at a free point in the player's row or column of the grid
+ * (the five cells of that cross, starting at a random one). */
 void clDNFlash::Spawn() {
     int list[5];
 
     if (g_playerRenderObj == 0) {
         return;
     }
-    const float *m = g_playerRenderObj->GetKartRootMtx();
-    int area = SpawnArea(g_dnFlashAreaX, g_dnFlashAreaZ, m[3], m[11]);
+    const float (*m)[4] = g_playerRenderObj->GetKartRootMtx();
+    int area = SpawnArea(g_dnFlashAreaX, g_dnFlashAreaZ, m[0][3], m[2][3]);
     if (area < 0) {
         return;
     }
@@ -233,13 +234,15 @@ void clDNFlash::Spawn() {
     }
     for (int i = 0; i < 2; i++) {
         if (free[i]) {
-            StartPart(free[i], pt);
+            free[i]->StartPart(pt);
             free[i] = 0;
             return;
         }
     }
 }
 
+/* 1 on the frame the player enters the course's trigger area driving across
+ * its line (the box depends on the long and reverse flags). */
 unsigned char clDNFlash::Check() {
     if (burst > 0) {
         return 0;
@@ -248,10 +251,10 @@ unsigned char clDNFlash::Check() {
     if ((k = g_playerRenderObj) == 0) {
         return 0;
     }
-    const float *m = k->GetKartRootMtx();
+    const float (*m)[4] = k->GetKartRootMtx();
     int t = 0;
-    float x = m[3];
-    float z = m[11];
+    float x = m[0][3];
+    float z = m[2][3];
     if (g_longRoundFlag == 1) {
         t = 2;
     }

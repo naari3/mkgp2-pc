@@ -7,14 +7,12 @@
  * base list, clDKBirdB table) and .sdata (model name pointer, two records).
  *
  * -inline deferred, so the definitions below are in reverse address order.
- * clMapEffectParts is declared in game/types/clMapEffectParts.h (inline dtor) and
- * its Update and Draw are defined in game/clMapEffectParts_impl.h, included
- * last: the key function Update is then seen last, its inline destructor is
- * generated first, and under -sym on the two headers' .text follows the
- * file's (Enable, defined here first, is the file's last function).
+ * clMapEffectParts's members are inline in game/types/clMapEffectParts.h, and
+ * -sym on puts them in that header's .text after the file's.
  */
 
 #include "game/miyazakishare/DListUtil.h"
+#include "game/mapobject/mapobject.h"
 #include "game/types/Vec.h"
 
 #include "game/types/MarkerPath.h"
@@ -45,12 +43,8 @@ extern "C" {
 #include "game/clNormal3D.h"
 #include "game/clGame.h"
 #include "game/KartItem.h"
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
 #include "game/types/mtx_fns.h"
-extern double atan2(double, double);
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 #include "game/Debug.h"
 }
 
@@ -70,13 +64,11 @@ static const MarkerPath sPaths[3] = {
  * when a kart comes close. */
 #include "game/types/clDKBirdB.h"
 
-void clMapEffectParts::Enable(bool) {}
-
 clDKBirdB::clDKBirdB() {
     DebugPrintf(" CreateMapEffect : clDKBirdB\n");
     model = new clNormal3D(sModelName, 0);
     model->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    markers = (DKBirdMarker *)AllocArray(sizeof(DKBirdMarker) * 3);
+    markers = new DKBirdMarker[3];
     markers[0].state = DKBIRD_WAIT;
     markers[1].state = DKBIRD_WAIT;
     markers[2].state = DKBIRD_WAIT;
@@ -84,10 +76,15 @@ clDKBirdB::clDKBirdB() {
 
 clDKBirdB::~clDKBirdB() {
     delete model;
-    MemoryManager_Free(markers);
+    delete[] markers;
     DebugPrintf(" DeleteMapEffect : clDKBirdB\n");
 }
 
+/* Only the first local player's kart counts: the inner loop reuses i and
+ * the function returns after it. A waiting bird takes off when that kart
+ * is within 1000 units of the middle point of its path and flies the sine
+ * arc start - middle - end in 180 frames, facing along its motion; a
+ * landed bird waits again once the kart is farther away than that. */
 void clDKBirdB::Update() {
     int i;
     KartDriver *kart;
@@ -97,9 +94,9 @@ void clDKBirdB::Update() {
     for (i = 0; i < 8; i++) {
         kart = RaceSlot_GetDriverPtr(i);
         if (kart && kart->localPlayer) {
-            kp.x = kart->GetKartRootMtx()[3];
-            kp.y = kart->GetKartRootMtx()[7];
-            kp.z = kart->GetKartRootMtx()[11];
+            kp.x = kart->GetKartRootMtx()[0][3];
+            kp.y = kart->GetKartRootMtx()[1][3];
+            kp.z = kart->GetKartRootMtx()[2][3];
             for (i = 0; i < 3; i++) {
                 PSVECSubtract(&sPaths[i].trigger, &kp, &d);
                 if (PSVECSquareMag(&d) < 1000000.0f) {
@@ -119,10 +116,10 @@ void clDKBirdB::Update() {
                         d.x = this->markers[i].pos.x;
                         d.y = this->markers[i].pos.y;
                         d.z = this->markers[i].pos.z;
-                        Curve_SinArcPoint(&sPaths[i].start, &sPaths[i].trigger, &sPaths[i].end, &this->markers[i].pos,
-                                    this->markers[i].t);
-                        this->markers[i].rotY = atan2(this->markers[i].pos.x - d.x,
-                                                      this->markers[i].pos.z - d.z);
+                        Curve_SinArcPoint(&sPaths[i].start, &sPaths[i].trigger, &sPaths[i].end,
+                                          &this->markers[i].pos, this->markers[i].t);
+                        this->markers[i].rotY =
+                            atan2(this->markers[i].pos.x - d.x, this->markers[i].pos.z - d.z);
                     } else {
                         this->markers[i].state = DKBIRD_LANDED;
                     }
@@ -147,14 +144,30 @@ void clDKBirdB::Draw() {
     }
 }
 
-/* ASSUMED: a function the linker dropped. The pool starts with 1.0f and
- * 0.0f, in that order, ahead of Draw's 30; under -inline deferred that is
- * code written after Draw (generated first). Its name and body are not
- * known; this one restarts a marker's flight. */
-void clDKBirdB_RestartMarker(DKBirdMarker *m) {
-    m->state = DKBIRD_FLY;
-    m->frame = 1.0f;
-    m->t = 0.0f;
+/* ASSUMED: a second map effect, written last in the file, that nothing uses
+ * and the linker dropped whole. What shows it: the base's table and name stand
+ * in front of clDKBirdB's, which takes another class whose table is made
+ * first; the base's inline members come out as Enable, destructor, Update,
+ * Draw only when that class overrides Update and Draw and not Enable; and the
+ * pool starts with 1.0f and 0.0f, ahead of clDKBirdB::Draw's 30. Its name,
+ * its members and the bodies are not known. */
+class clDroppedMapEffect : public clMapEffectParts {
+public:
+    clDroppedMapEffect();
+    virtual ~clDroppedMapEffect();
+    virtual void Update();
+    virtual void Draw();
+    float scale;
+    float frame;
+};
+
+clDroppedMapEffect::clDroppedMapEffect() {
+    scale = 1.0f;
+    frame = 0.0f;
 }
 
-#include "game/clMapEffectParts_impl.h"
+clDroppedMapEffect::~clDroppedMapEffect() {}
+
+void clDroppedMapEffect::Update() {}
+
+void clDroppedMapEffect::Draw() {}

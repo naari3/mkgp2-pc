@@ -9,17 +9,17 @@ struct clNormal3D;
 struct KartDriver;
 struct JyugemuReverseFlag {
     clNormal3D *model;
-    struct KartDriver *driver;
+    KartDriver *driver;
     unsigned char state;
     int timer;
     float phase;
 
     static void SetEnable(unsigned char enable);
-    JyugemuReverseFlag(void *driver);
-    ~JyugemuReverseFlag(); /* Jyugemu_ReverseFlag_Dtor */
+    JyugemuReverseFlag(struct KartDriver *driver);
+    ~JyugemuReverseFlag();
     int Tick();
     int Render();
-    void SetState(unsigned char state);
+    void SetReversing(unsigned char reversing); /* 1 while the kart drives the wrong way: the flag shows after 180 frames */
 };
 
 #endif /* GAME_TYPES_JYUGEMUREVERSEFLAG_H */

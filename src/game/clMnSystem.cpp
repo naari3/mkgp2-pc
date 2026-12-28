@@ -9,29 +9,38 @@
 #include "game/CardRwResult.h"
 #include "game/GameIds.h"
 #include "game/types/clMnSystem.h"
-#include "game/MenuInputEnable.h"
+#include "game/types/clMenuInput.h"
+#include "game/FlowScene.h"
+#include "game/types/clMnSystem01.h"
+#include "game/types/clMnSetting.h"
+#include "game/clMnLabel.h"
+#include "game/ModelBank.h"
+#include "game/PCBCheck.h"
+#include "game/types/clMnSystem01Single.h"
+#include "game/types/clMnSystem01Battle.h"
+#include "game/clGame.h"
 
 int g_cardMode;
 
-static inline int SelectCardMode(RoundResult *cfg) {
+inline int RoundResult::SelectCardMode() {
     int mode = 1;
-    if (cfg->hasNext) {
+    if (hasNext) {
         mode = 2;
     }
     return mode;
 }
 
-clMnSystem::clMnSystem() : task(0), state(0) {
+clMnSystem::clMnSystem() : task(0), state(MNSYSTEM_ATTRACT) {
     RoundResult *cfg;
-    clButtonLamp_GetInstance();
-    clButtonLamp *d = clButtonLamp_GetInstance();
+    clButtonLamp::GetInstance();
+    clButtonLamp *d = clButtonLamp::GetInstance();
     d->enabled = 1;
     clMnSetting_GetInstance();
     cfg = RoundResult_GetInstance();
     if (cfg->flagE == 0) {
         g_cardMode = 0;
         g_playConfirmed = 0;
-        state = 0;
+        state = MNSYSTEM_ATTRACT;
     } else {
         clMnSetting_GetInstance()->Reset();
         if (clMnSetting_GetInstance()->mode == GAMEMODE_GP) {
@@ -42,9 +51,9 @@ clMnSystem::clMnSystem() : task(0), state(0) {
         if (cfg->flagF) {
             state = 1;
         } else {
-            state = 3;
-            g_cardMode = SelectCardMode(cfg);
-            if (MenuInput_Get() == 0) {
+            state = MNSYSTEM_MENU;
+            g_cardMode = cfg->SelectCardMode();
+            if (teSingleton<clMenuInput>::GetInstance() == 0) {
                 CreateInputState();
             }
             if (!clStream_IsPlaying(BGM_SYS_SLT)) {
@@ -71,9 +80,8 @@ clMnSystem::~clMnSystem() {
         clStream_stop(BGM_SYS_SLT);
     }
     SpriteHandle_ResetAll();
-    clButtonLamp_Destroy();
-    delete g_pInputState;
-    g_pInputState = 0;
+    clButtonLamp::Destroy();
+    teSingleton<clMenuInput>::DeleteInstance();
 }
 
 extern "C" clSceneInterface *clMnSystem_Create(void) { return new clMnSystem; }
@@ -81,15 +89,15 @@ extern "C" clSceneInterface *clMnSystem_Create(void) { return new clMnSystem; }
 void clMnSystem::Destroy() { delete this; }
 
 void clMnSystem::Update() {
-    if (MenuInput_Get()) {
-        InputState *in = g_pInputState;
-        CGameCoin_ProcessInput(SINGLETON_INSTANCE(in));
+    if (teSingleton<clMenuInput>::GetInstance()) {
+        clMenuInput *in = teSingleton<clMenuInput>::ms_instance;
+        SINGLETON_INSTANCE(in)->ProcessInput();
     }
     if (task == 0) {
         int st = state;
-        if (st == -1) {
+        if (st == MNSYSTEM_DONE) {
             done = true;
-        } else if (st != 5) {
+        } else if (st != MNSYSTEM_EJECT) {
             StartTask(st);
         }
     }
@@ -104,10 +112,10 @@ void clMnSystem::Update() {
         if (task != 0) {
             OnTaskDone(state);
         }
-        state = 5;
+        state = MNSYSTEM_EJECT;
     }
     UpdateScenes();
-    StatusOutput_Update(clButtonLamp_GetInstance());
+    clButtonLamp::GetInstance()->Update();
 }
 
 void clMnSystem::Draw() {
@@ -123,7 +131,7 @@ void clMnSystem::StartTask(int st) {
         Frame_PostDrawOverlay();
         Frame_UpdatePerFrameState();
         switch (st) {
-        case 0:
+        case MNSYSTEM_ATTRACT:
             DemoFlow_ResetTwoFlags();
             if (g_localPcbRole != 0) {
                 role = 0;
@@ -140,9 +148,9 @@ void clMnSystem::StartTask(int st) {
         case 2:
             DemoFlow_ResetTwoFlags();
             break;
-        case 3:
-            if (MenuInput_Get()) {
-                MenuInput_SetEnabled(1);
+        case MNSYSTEM_MENU:
+            if (teSingleton<clMenuInput>::GetInstance()) {
+                teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
             }
             task = clMnSystem01_Create();
             break;
@@ -157,7 +165,7 @@ void clMnSystem::StartTask(int st) {
 
 void clMnSystem::OnTaskDone(int st) {
     if (task != 0) {
-        if (st == 3) {
+        if (st == MNSYSTEM_MENU) {
             clMnSystem01 *menu = static_cast<clMnSystem01 *>(dynamic_cast<clEzTopInterface *>(task));
             mode = clMnSetting_GetInstance()->mode;
             character = clMnSetting_GetInstance()->chara;
@@ -170,10 +178,10 @@ void clMnSystem::OnTaskDone(int st) {
         task->Destroy();
         task = 0;
         switch (st) {
-        case 0:
+        case MNSYSTEM_ATTRACT:
             CreditHud_Load();
             ServiceMode_UpdateScheduleGate();
-            if (MenuInput_Get() == 0) {
+            if (teSingleton<clMenuInput>::GetInstance() == 0) {
                 CreateInputState();
             }
             if (clMnSetting_GetInstance()->standalone) {
@@ -185,7 +193,7 @@ void clMnSystem::OnTaskDone(int st) {
                 }
                 StrPcb_GetInstance()->ForceRunNeutral();
                 StrPcb_GetInstance()->ResetCommandsNeutral(1);
-                state = 3;
+                state = MNSYSTEM_MENU;
             } else {
                 state = 1;
             }
@@ -197,20 +205,20 @@ void clMnSystem::OnTaskDone(int st) {
                     mode = GAMEMODE_VS;
                     clMnSetting_GetInstance()->mode = mode;
                 }
-                state = 3;
+                state = MNSYSTEM_MENU;
             } else {
-                state = 0;
+                state = MNSYSTEM_ATTRACT;
             }
             break;
         case 2:
             role = clMnSetting_GetInstance()->role;
             if (g_playConfirmed) {
-                state = 3;
+                state = MNSYSTEM_MENU;
             } else {
-                state = 0;
+                state = MNSYSTEM_ATTRACT;
             }
             break;
-        case 3: {
+        case MNSYSTEM_MENU: {
             int i;
             for (i = 0; i < 3; i++) {
                 items[i] = clMnSetting_GetInstance()->items[i];
@@ -219,18 +227,12 @@ void clMnSystem::OnTaskDone(int st) {
             break;
         }
         case 4:
-            state = -1;
+            state = MNSYSTEM_DONE;
             break;
         }
     }
 }
 
-#include "game/FlowScene.h"
-#include "game/types/clMnSystem01.h"
-#include "game/types/clMnSetting.h"
-#include "game/clMnLabel.h"
-#include "game/ModelBank.h"
-#include "game/PCBCheck.h"
 extern "C" {
 clSceneInterface *clMnSystem01Battle_Create(void);
 clSceneInterface *clMnSystem01Single_Create(void);
@@ -293,9 +295,7 @@ void clMnSystem01::Draw() {
     SpriteHandle_DrawAllLayersThunk2();
 }
 
-#include "game/types/clMnSystem01Single.h"
-
-static inline void AddInitialTask(FlowSceneList *l) { l->Add(clMnBackTask_Create(0), 2); }
+inline void clMnTaskManager::AddInitialTask() { Add(clMnBackTask_Create(0), 2); }
 
 clMnSystem01Single::clMnSystem01Single() : list(new clMnTaskManager), fade(new clIntCounter), task(0), state(0) {
     clMnLabelManager_Load(0);
@@ -315,7 +315,7 @@ clMnSystem01Single::clMnSystem01Single() : list(new clMnTaskManager), fade(new c
     fade->Set(0xFF, 0, 0xF);
     ClSound_PlayBgmStream(BGM_SYS_SLT, 0);
     clStream_setVolume(BGM_SYS_SLT, ClSound_GetBgmVolume());
-    AddInitialTask(list.get());
+    list->AddInitialTask();
     int id = state;
     int mode;
     int chara;
@@ -340,12 +340,12 @@ void clMnSystem01Single::OnTaskDone(int st) {
         PlayerData *pd = &g_playerData;
         switch (st) {
         case 0:
-            state = 11;
+            state = MNFACTORY_CLASS;
             break;
-        case 1:
+        case MNFACTORY_CARD:
             if (Sci2Card_GetUnpackStatusCode() == CARDREAD_VALID ||
                 Sci2Card_GetUnpackStatusCode() == CARDREAD_REWRITTEN) {
-                state = 5;
+                state = MNFACTORY_CARD_BROWSE;
             } else {
                 state = 2;
             }
@@ -358,12 +358,12 @@ void clMnSystem01Single::OnTaskDone(int st) {
                 state = 0;
             } else {
                 fade->Set(0, 0xFF, 0xF);
-                state = 7;
+                state = MNFACTORY_NAMCAM;
             }
             break;
         case 3:
             clMnSetting_GetInstance()->CopyName(pd);
-            state = 5;
+            state = MNFACTORY_CARD_BROWSE;
             card_force_backup_now();
             break;
         case 4:
@@ -372,32 +372,32 @@ void clMnSystem01Single::OnTaskDone(int st) {
                     state = 0;
                 } else {
                     fade->Set(0, 0xFF, 0xF);
-                    state = 7;
+                    state = MNFACTORY_NAMCAM;
                 }
             } else {
-                state = 5;
+                state = MNFACTORY_CARD_BROWSE;
             }
             break;
-        case 5:
+        case MNFACTORY_CARD_BROWSE:
             if (pd->camera == 0) {
                 state = 0;
             } else {
                 fade->Set(0, 0xFF, 0xF);
-                state = 7;
+                state = MNFACTORY_NAMCAM;
             }
             break;
-        case 7:
+        case MNFACTORY_NAMCAM:
             fade->Set(0xFF, 0, 0xF);
             state = 0;
             break;
         case 6:
-            state = 11;
+            state = MNFACTORY_CLASS;
             break;
-        case 11:
+        case MNFACTORY_CLASS:
             state = 12;
             break;
         case 12:
-            state = -1;
+            state = MNFACTORY_END;
             fade->Set(0, 0xFF, 0xF);
             break;
         }
@@ -412,8 +412,8 @@ void clMnSystem01Single::Update() {
     clMnLabelManager_Update();
     list->Update();
     if (task == 0) {
-        if (state == -1 && fade->Value() == 0xFF) {
-            clMnTaskManager_Kill(list.get(), 0);
+        if (state == MNFACTORY_END && fade->Value() == 0xFF) {
+            list->Kill(0);
             done = true;
         } else {
             int id = state;
@@ -435,7 +435,7 @@ void clMnSystem01Single::Update() {
     }
     ResCtrl ctrl;
     unsigned char a = fade->Value();
-    ctrl.mode = 2;
+    ctrl.mode = RESCTRL_TEV_COLOR;
     ctrl.SetSize(640.0f, 480.0f);
     ctrl.Show(320.0f, 240.0f, 1.0f);
     ctrl.SetColor(a);
@@ -452,17 +452,15 @@ void clMnSystem01Single::Draw() {
 }
 
 /* Same menuFactory machine for the battle menu. */
-#include "game/types/clMnSystem01Battle.h"
-#include "game/clGame.h"
 
 clMnSystem01Battle::clMnSystem01Battle() : list(new clMnTaskManager), fade(new clIntCounter), task(0), state(0) {
     clMnLabelManager_Load(0);
     clMnLabel_Add(0);
-    if (MenuInput_Get() == 0) {
+    if (teSingleton<clMenuInput>::GetInstance() == 0) {
         CreateInputState();
     }
     if (CardRwAvailable_Get() && !CardRwOff_Get()) {
-        state = 1;
+        state = MNFACTORY_CARD;
     } else {
         state = 2;
     }
@@ -471,12 +469,12 @@ clMnSystem01Battle::clMnSystem01Battle() : list(new clMnTaskManager), fade(new c
         SyncSlot_GetHostSend()->choice.bytes.phase = 1;
     }
     bgmStarted = false;
-    AddInitialTask(list.p);
+    list->AddInitialTask();
     Factory();
 }
 
 clMnSystem01Battle::~clMnSystem01Battle() {
-    list.p->KillAll();
+    list->KillAll();
     clMnLabelManager_Free();
 }
 
@@ -493,13 +491,13 @@ void clMnSystem01Battle::OnTaskDone(int st) {
                 if (Sci2Card_IsCardInReader()) {
                     state = 4;
                 } else {
-                    state = 1;
+                    state = MNFACTORY_CARD;
                 }
             } else {
                 state = 4;
             }
             break;
-        case 1:
+        case MNFACTORY_CARD:
             if (Sci2Card_GetUnpackStatusCode() == CARDREAD_VALID ||
                 Sci2Card_GetUnpackStatusCode() == CARDREAD_REWRITTEN ||
                 Sci2Card_GetUnpackStatusCode() == CARDREAD_NO_PLAYS) {
@@ -523,17 +521,17 @@ void clMnSystem01Battle::OnTaskDone(int st) {
         case 4:
         case 5:
             fade->Set(0, 0xFF, 0xF);
-            state = 7;
+            state = MNFACTORY_NAMCAM;
             break;
-        case 7:
+        case MNFACTORY_NAMCAM:
             fade->Set(0xFF, 0, 0xF);
-            state = 11;
+            state = MNFACTORY_CLASS;
             break;
-        case 11:
+        case MNFACTORY_CLASS:
             state = 12;
             break;
         case 12:
-            state = -1;
+            state = MNFACTORY_END;
             fade->Set(0, 0xFF, 0xF);
             break;
         }
@@ -553,10 +551,10 @@ void clMnSystem01Battle::Update() {
         }
     }
     clMnLabelManager_Update();
-    list.p->Update();
+    list->Update();
     if (task == 0) {
-        if (state == -1 && fade->Value() == 0xFF) {
-            clMnTaskManager_Kill(list.p, 0);
+        if (state == MNFACTORY_END && fade->Value() == 0xFF) {
+            list->Kill(0);
             done = true;
         } else {
             Factory();
@@ -571,7 +569,7 @@ void clMnSystem01Battle::Update() {
     }
     ResCtrl ctrl;
     unsigned char a = fade->Value();
-    ctrl.mode = 2;
+    ctrl.mode = RESCTRL_TEV_COLOR;
     ctrl.SetSize(640.0f, 480.0f);
     ctrl.Show(320.0f, 240.0f, 1.0f);
     ctrl.SetColor(a);
@@ -580,7 +578,7 @@ void clMnSystem01Battle::Update() {
 }
 
 void clMnSystem01Battle::Draw() {
-    list.p->Draw();
+    list->Draw();
     if (task != 0) {
         task->Draw();
     }

@@ -1,8 +1,8 @@
-/* FlowPanel: the three-line text panel of the flow screens (kart select and
- * friends), 0x801D8DF8..0x801DA1C4 in address order: SetText, SetPos, SetLayer, Close,
- * Open, FlowPanel_SetLayout, Draw, Update, Destroy, ctor.
- * Joined 2026-12-04 from nine units that share one float pool. The C pieces
- * (SetLayer, Destroy) are extern "C" functions in C++ regions.
+/* FlowPanel: the three-line message panel of the flow and card screens
+ * (FlowPanel.h lists its users), 0x801D8DF8..0x801DA1C4 in address order: SetText, SetPos, SetLayer, Close,
+ * Open, FlowPanel::SetLayout, Draw, Update, Destroy, ctor.
+ * One unit: all of them share one float pool. SetLayer and Destroy are
+ * extern "C" functions.
  *
  * Built with -inline deferred and -rostr, so the definitions below run from
  * the constructor up to SetText (code comes out in reverse). The panel text
@@ -13,30 +13,33 @@
  * starts with " ", "" and then the constructor's four constants, ahead of
  * SetPos's, which this order does not give (docs/thread_tips.md). */
 #include "game/FlowPanelMsg.h"
+#include "game/GameIds.h"
 #include "game/sprite/Sprite.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/types/FlowPanel.h"
 #include "game/types/TextManager.h"
-#include "game/FlowKartPosition_private.h"
+#include "game/FlowPanelLayout_private.h"
 #include "game/types/Sprite.h"
 #include "game/types/size_t.h"
-#include "game/FlowKartSetup_private.h"
+#include "game/FlowPanelSetup_private.h"
 #include "game/types/ResCtrl.h"
 #include "game/FlowPanelNative.h"
 #include "game/SpriteHandle.h"
+#include "game/UISeHelpers.h"
+#include "game/types/operator_new.h"
 
-static inline void InitIcons(FlowPanel *panel) {
-    panel->state = FlowPanel::STATE_CLOSED;
-    panel->layout = 0;
-    panel->timer = 0;
-    panel->alpha = 0;
-    panel->layer = 5;
-    panel->showBg = 0;
-    panel->autoClose = 1;
-    panel->busyIcon = 0;
-    panel->frame = 0;
+inline void FlowPanel::InitMembers() {
+    state = FlowPanel::STATE_CLOSED;
+    layout = 0;
+    timer = 0;
+    alpha = 0;
+    layer = 5;
+    showBg = 0;
+    autoClose = 1;
+    busyIcon = 0;
+    frame = 0;
     for (int i = 0; i < 3; i++) {
-        panel->icons[i] = new ResCtrl;
+        icons[i] = new ResCtrl;
     }
 }
 
@@ -46,7 +49,7 @@ static inline void InitIcons(FlowPanel *panel) {
 void FlowPanel_GetTextStyle(float &advance, float &scale);
 
 FlowPanel::FlowPanel() {
-    InitIcons(this);
+    InitMembers();
     float advance;
     float scale;
     FlowPanel_GetTextStyle(advance, scale);
@@ -68,12 +71,6 @@ FlowPanel::FlowPanel() {
     pending.iconMode = -1;
 }
 
-static inline void FreeBuffer(void *p) {
-    if (p != 0) {
-        MemoryManager_TimedFree(p);
-    }
-}
-
 FlowPanel::~FlowPanel() {
     int i;
 
@@ -87,45 +84,48 @@ FlowPanel::~FlowPanel() {
     }
     for (i = 0; i < 3; i++) {
         if (icons[i] != 0) {
-            FreeBuffer(icons[i]);
+            delete icons[i];
             icons[i] = 0;
         }
     }
     for (i = 0; i < 3; i++) {
         if (texts[i] != 0) {
-            FreeBuffer(texts[i]);
+            delete texts[i];
             texts[i] = 0;
         }
     }
 }
 
-#include "game/UISeHelpers.h"
-static inline void ClosePanel(FlowPanel *self) {
-    if (self->state != FlowPanel::STATE_CLOSED && self->state != FlowPanel::STATE_CLOSING) {
-        self->state = FlowPanel::STATE_CLOSING;
-        self->timer = 0;
-        self->alpha = 128;
-        self->layout = -1;
-        if (self->frame) {
-            self->frame->SetupAnim(15, 1, 0);
+/* Starts the closing animation (the same as Close). */
+inline void FlowPanel::ClosePanel() {
+    if (state != FlowPanel::STATE_CLOSED && state != FlowPanel::STATE_CLOSING) {
+        state = FlowPanel::STATE_CLOSING;
+        timer = 0;
+        alpha = 128;
+        layout = -1;
+        if (frame) {
+            frame->SetupAnim(15, 1, 0);
         } else {
-            self->frame = new Sprite(15, 1, 0);
+            frame = new Sprite(15, 1, 0);
         }
-        self->frame->SetAnimTime(0.0f);
-        self->frame->layer = self->layer;
+        frame->SetAnimTime(0.0f);
+        frame->layer = layer;
         for (int i = 0; i < 3; i++) {
-            self->texts[i]->SetTexture("");
-            self->texts[i]->color = 0xFFFFFF00;
+            texts[i]->SetTexture("");
+            texts[i]->color = 0xFFFFFF00;
         }
-        self->icons[1]->Clear();
-        self->icons[0]->Clear();
-        self->icons[2]->Clear();
-        if (self->busyIcon) {
-            self->busyIcon->Release();
+        icons[1]->Clear();
+        icons[0]->Clear();
+        icons[2]->Clear();
+        if (busyIcon) {
+            busyIcon->Release();
         }
         UiSE_PanelClose();
     }
 }
+/* OPENING: the backdrop and texts fade in while the frame opens. OPEN: an
+ * autoClose panel closes after 180 frames or a press. CLOSING: fades out,
+ * then opens the queued message if there is one. */
 void FlowPanel::Update(bool pressed) {
     switch (state) {
     case STATE_CLOSED:
@@ -140,9 +140,9 @@ void FlowPanel::Update(bool pressed) {
             if (t > 1.0f) {
                 t = 1.0f;
             }
-            /* White with alpha 255*t; the plain (c & ~0xFF) | a spelling
-             * builds the mask in a different order, so __rlwimi stays. */
-            unsigned int c = __rlwimi(0xFFFFFF00, (int)(255.0f * t), 0, 24, 31);
+            /* White with alpha 255*t. */
+            unsigned int c = (int)(255.0f * t);
+            c = 0xFFFFFF00 | (c & 0xFF);
             texts[0]->color = c;
             texts[1]->color = c;
             texts[2]->color = c;
@@ -151,7 +151,7 @@ void FlowPanel::Update(bool pressed) {
             state = STATE_OPEN;
             timer = 0;
             frame->Release();
-            icons[0]->resId = 0x1E86;
+            icons[0]->resId = RES_PLATE_BLUE;
             texts[0]->color = -1;
             texts[1]->color = -1;
             texts[2]->color = -1;
@@ -159,7 +159,7 @@ void FlowPanel::Update(bool pressed) {
         break;
     case STATE_OPEN:
         if ((timer >= 180 || pressed) && autoClose == 1) {
-            ClosePanel(this);
+            ClosePanel();
         }
         break;
     case STATE_CLOSING:
@@ -171,7 +171,8 @@ void FlowPanel::Update(bool pressed) {
             if (t < 0.0f) {
                 t = 0.0f;
             }
-            unsigned int c = __rlwimi(0xFFFFFF00, (int)(255.0f * t), 0, 24, 31);
+            unsigned int c = (int)(255.0f * t);
+            c = 0xFFFFFF00 | (c & 0xFF);
             texts[0]->color = c;
             texts[1]->color = c;
             texts[2]->color = c;
@@ -205,6 +206,8 @@ void FlowPanel::Update(bool pressed) {
     timer++;
 }
 
+/* The darkened screen (black at alpha, when showBg), the frame, the busy
+ * icon, the layout's pictures (only while open) and its three text lines. */
 void FlowPanel::Draw() {
     int i;
 
@@ -212,12 +215,8 @@ void FlowPanel::Draw() {
         ResCtrl rc;
         unsigned int color;
         rc.mode = RESCTRL_TEV_COLOR;
-        rc.width = 640.0f;
-        rc.height = 480.0f;
-        rc.flag = 1;
-        rc.x = 320.0f;
-        rc.y = 240.0f;
-        rc.z = 1.0f;
+        rc.SetSize(640.0f, 480.0f);
+        rc.Show(320.0f, 240.0f, 1.0f);
         color = (unsigned char)alpha;
         for (int k = 0; k < 4; k++) {
             rc.colors[k] = color;
@@ -232,7 +231,7 @@ void FlowPanel::Draw() {
     }
     for (i = 0; i < 3; i++) {
         ResCtrl *icon = icons[i];
-        if (icon != 0 && state == STATE_OPEN && (int)icon->resId != -1) {
+        if (icon != 0 && state == STATE_OPEN && icon->resId != -1) {
             icon->DrawOnce(layer);
         }
     }
@@ -245,7 +244,7 @@ void FlowPanel::Draw() {
 }
 
 /* The panel texts of each layout, Japanese and English
- * (FlowPanel_SetLayout picks one by isEnglishVersion()). */
+ * (FlowPanel::SetLayout picks one by isEnglishVersion()). */
 static const FlowPanelEntry sPanelTextsJP[32] = {
     {{0x1AEB, 0x1D04}, {" ", "基本アイテム　ゲット！", " "}, 0, 0},
     {{0x1AEB, 0x1D04}, {" ", "ゴールドアイテム　ゲット！", " "}, 0, 0},
@@ -273,7 +272,7 @@ static const FlowPanelEntry sPanelTextsJP[32] = {
     {{-1, 0x1D06}, {" ", "このカードでゲームを", "することはできません。"}, 0, 0},
     {{-1, 0x1D04}, {" ", "データを引継ぎました。", " "}, 0, 0},
     {{-1, 0x1D06}, {" ", "カードを使用せずに", "ゲームをスタートします"}, 0, 0},
-    {{-1, 0x1D08}, {" ", "スタッフゴーストが出現", "するようになりました。"}, 0, 0},
+    {{-1, RES_CARD_IMG_01}, {" ", "スタッフゴーストが出現", "するようになりました。"}, 0, 0},
     {{-1, 0x1D00}, {"係員を呼んでください。", "データを正しく保存", "できませんでした。"}, 0, 0},
     {{-1, 0x1D00}, {"係員を呼んでください。", "カードが詰まりました。", " "}, 0, 0},
     {{-1, 0x1D00}, {"係員を呼んでください。", "データを正しく印字", "できませんでした。"}, 0, 0},
@@ -307,7 +306,7 @@ static const FlowPanelEntry sPanelTextsEN[32] = {
     {{-1, 0x1D06}, {" ", "This card cannot be used.", " "}, 0, 0},
     {{-1, 0x1D04}, {" ", "Data transferred.", " "}, 0, 0},
     {{-1, 0x1D06}, {" ", "Start game with out", "using card."}, 0, 0},
-    {{-1, 0x1D08}, {" ", "スタッフゴーストが出現", "するようになりました。"}, 0, 0},
+    {{-1, RES_CARD_IMG_01}, {" ", "スタッフゴーストが出現", "するようになりました。"}, 0, 0},
     {{-1, 0x1D00}, {"Please call an attendant.", "Data save failure.", " "}, 0, 0},
     {{-1, 0x1D00}, {"Please call an attendant.", "Card jam.", " "}, 0, 0},
     {{-1, 0x1D00}, {"Please call an attendant.", "Card printing has failed.", " "}, 0, 0},
@@ -315,7 +314,7 @@ static const FlowPanelEntry sPanelTextsEN[32] = {
     {{-1, 0x1D00}, {"Please call an attendant.", "Please confirm card", "R/W connections."}, 0, 0},
 };
 /* The panel layout: the panel position, then the text and icon offsets. */
-extern "C" const FKPosition g_flowPanelOffsets[10] = {
+extern "C" const FlowPanelOffset g_flowPanelOffsets[10] = {
     { 320.0f, 230.0f },
     { 0.0f, -45.0f },
     { 0.0f, -5.0f },
@@ -330,6 +329,8 @@ extern "C" const FKPosition g_flowPanelOffsets[10] = {
 extern "C" FlowPanelEntry *g_flowPanelTexts[2] = {
     (FlowPanelEntry *)sPanelTextsJP, (FlowPanelEntry *)sPanelTextsEN
 };
+/* Opens message kind (FLOWMSG_*) in the cabinet's language; the English
+ * renewal notice is set smaller. */
 void FlowPanel::SetLayout(int kind) {
     if (Open(&g_flowPanelTexts[isEnglishVersion()][kind]) == 1) {
         layout = kind;
@@ -337,7 +338,7 @@ void FlowPanel::SetLayout(int kind) {
         nextLayout = kind;
     }
     if (isEnglishVersion() == 1 && layout == FLOWMSG_RENEW_DUE) {
-        FKPosition p;
+        FlowPanelOffset p;
         p = g_flowPanelOffsets[0] + g_flowPanelOffsets[4];
         texts[0]->SetPos(p.x - 10.0f, p.y);
         p = g_flowPanelOffsets[0] + g_flowPanelOffsets[5];
@@ -350,9 +351,12 @@ void FlowPanel::SetLayout(int kind) {
     }
 }
 
+/* Opens the panel with an entry's texts and pictures; 0 if the panel is busy.
+ * Bug: a busy panel copies the entry to pending but leaves queued at 0, and
+ * nothing sets it to 1, so the queued message is never shown. */
 unsigned char FlowPanel::Open(const FlowPanelEntry *entry) {
     int i;
-    FKPosition p;
+    FlowPanelOffset p;
     if (state != STATE_CLOSED) {
         memcpy(&pending, entry, sizeof(pending));
         nextLayout = -1;
@@ -379,18 +383,18 @@ unsigned char FlowPanel::Open(const FlowPanelEntry *entry) {
     }
     if (entry->align == 1) {
         p = g_flowPanelOffsets[0] + g_flowPanelOffsets[1];
-        FKPlaceText(texts[0], p);
+        PanelPlaceText(texts[0], p);
         p = g_flowPanelOffsets[0] + g_flowPanelOffsets[2];
-        FKPlaceText(texts[1], p);
+        PanelPlaceText(texts[1], p);
         p = g_flowPanelOffsets[0] + g_flowPanelOffsets[3];
-        FKPlaceText(texts[2], p);
+        PanelPlaceText(texts[2], p);
     } else {
         p = g_flowPanelOffsets[0] + g_flowPanelOffsets[4];
-        FKPlaceText(texts[0], p);
+        PanelPlaceText(texts[0], p);
         p = g_flowPanelOffsets[0] + g_flowPanelOffsets[5];
-        FKPlaceText(texts[1], p);
+        PanelPlaceText(texts[1], p);
         p = g_flowPanelOffsets[0] + g_flowPanelOffsets[6];
-        FKPlaceText(texts[2], p);
+        PanelPlaceText(texts[2], p);
     }
     float scale;
     if (isEnglishVersion() == 0) {
@@ -406,17 +410,17 @@ unsigned char FlowPanel::Open(const FlowPanelEntry *entry) {
     icons[1]->Clear();
     icons[1]->resId = entry->resource[1];
     p = g_flowPanelOffsets[0] + g_flowPanelOffsets[7];
-    FKShowIcon(icons[1], p);
-    icons[0]->resId = 0x1E86;
+    PanelShowIcon(icons[1], p);
+    icons[0]->resId = RES_PLATE_BLUE;
     p = g_flowPanelOffsets[0] + g_flowPanelOffsets[9];
-    FKShowIcon(icons[0], p);
+    PanelShowIcon(icons[0], p);
     icons[2]->Clear();
     icons[2]->resId = entry->resource[0];
     p = g_flowPanelOffsets[0] + g_flowPanelOffsets[8];
-    FKShowIcon(icons[2], p);
+    PanelShowIcon(icons[2], p);
     iconMode = entry->iconMode;
     if (iconMode == 2) {
-        FKShowIcon(icons[1], g_flowPanelOffsets[0] + g_flowPanelOffsets[9]);
+        PanelShowIcon(icons[1], g_flowPanelOffsets[0] + g_flowPanelOffsets[9]);
     }
     if (entry->iconMode == 3) {
         if (busyIcon) {
@@ -424,11 +428,11 @@ unsigned char FlowPanel::Open(const FlowPanelEntry *entry) {
         } else {
             busyIcon = new Sprite(0x19, 1, 0);
         }
-        busyIcon->SetFlag(1);
+        busyIcon->SetLoop(1);
         busyIcon->layer = 6;
-        FKSetSpritePos(busyIcon, g_flowPanelOffsets[0] + g_flowPanelOffsets[7]);
+        PanelSetSpritePos(busyIcon, g_flowPanelOffsets[0] + g_flowPanelOffsets[7]);
     }
-    /* Never true: layout was set to -1 above and FlowPanel_SetLayout sets
+    /* Never true: layout was set to -1 above and FlowPanel::SetLayout sets
      * it only after Open returns. */
     if (layout == FLOWMSG_PICTURE_18D1) {
         icons[1]->SetScale(0.9f);
@@ -437,8 +441,9 @@ unsigned char FlowPanel::Open(const FlowPanelEntry *entry) {
     return 1;
 }
 
-#include "game/types/operator_new.h"
-
+/* Starts the closing animation (frame anim 0xF): clears the texts and
+ * pictures, drops the busy icon and plays the close sound. Does nothing if
+ * already closing or closed. */
 void FlowPanel::Close() {
     int i;
 
@@ -481,37 +486,38 @@ void FlowPanel::SetLayer(int v) {
     }
 }
 
+/* Moves the frame, texts and pictures together. */
 void FlowPanel::SetPos(float x, float y) {
-    FKPosition p;
+    FlowPanelOffset p;
     if (frame) {
         frame->SetPos(x, y);
     }
     if (align == 1) {
-        p = FKOffset(x, y, g_flowPanelOffsets[1]);
-        FKPlaceText(texts[0], p);
-        p = FKOffset(x, y, g_flowPanelOffsets[2]);
-        FKPlaceText(texts[1], p);
-        p = FKOffset(x, y, g_flowPanelOffsets[3]);
-        FKPlaceText(texts[2], p);
+        p = PanelOffsetAt(x, y, g_flowPanelOffsets[1]);
+        PanelPlaceText(texts[0], p);
+        p = PanelOffsetAt(x, y, g_flowPanelOffsets[2]);
+        PanelPlaceText(texts[1], p);
+        p = PanelOffsetAt(x, y, g_flowPanelOffsets[3]);
+        PanelPlaceText(texts[2], p);
     } else {
-        p = FKOffset(x, y, g_flowPanelOffsets[4]);
-        FKPlaceText(texts[0], p);
-        p = FKOffset(x, y, g_flowPanelOffsets[5]);
-        FKPlaceText(texts[1], p);
-        p = FKOffset(x, y, g_flowPanelOffsets[6]);
-        FKPlaceText(texts[2], p);
+        p = PanelOffsetAt(x, y, g_flowPanelOffsets[4]);
+        PanelPlaceText(texts[0], p);
+        p = PanelOffsetAt(x, y, g_flowPanelOffsets[5]);
+        PanelPlaceText(texts[1], p);
+        p = PanelOffsetAt(x, y, g_flowPanelOffsets[6]);
+        PanelPlaceText(texts[2], p);
     }
-    p = FKOffset(x, y, g_flowPanelOffsets[7]);
-    FKShowIconAt(icons[1], p);
-    p = FKOffset(x, y, g_flowPanelOffsets[9]);
-    FKShowIconAt(icons[0], p);
-    p = FKOffset(x, y, g_flowPanelOffsets[8]);
-    FKShowIconAt(icons[2], p);
+    p = PanelOffsetAt(x, y, g_flowPanelOffsets[7]);
+    PanelShowIconAt(icons[1], p);
+    p = PanelOffsetAt(x, y, g_flowPanelOffsets[9]);
+    PanelShowIconAt(icons[0], p);
+    p = PanelOffsetAt(x, y, g_flowPanelOffsets[8]);
+    PanelShowIconAt(icons[2], p);
     if (iconMode == 2) {
-        FKShowIconAt(icons[1], FKOffset(x, y, g_flowPanelOffsets[9]));
+        PanelShowIconAt(icons[1], PanelOffsetAt(x, y, g_flowPanelOffsets[9]));
     }
     if (iconMode == 3) {
-        FKSetSpritePos(busyIcon, FKOffset(x, y, g_flowPanelOffsets[7]));
+        PanelSetSpritePos(busyIcon, PanelOffsetAt(x, y, g_flowPanelOffsets[7]));
     }
 }
 

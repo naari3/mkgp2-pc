@@ -1,8 +1,8 @@
 
-/* sdata symbols referenced from asm */
-/*
- * 0x801313D0..0x801341E4: Suika ball minigame.
- */
+/* 0x801313D0..0x801341E4: clCGameMR, the challenge game of the MARIO
+ * STAGE (CUP_MR_CHALLENGE, MiniGame_CreateByCupId): push the watermelon
+ * ball (MRO_suikaball.dat) through four checkpoints and over the goal
+ * line, for coins. */
 
 #include "game/SceneFog.h"
 #include "game/MtxTranslationInline.h"
@@ -14,15 +14,13 @@
 #include "game/types/clCarObject.h"
 #include "game/HudManager.h"
 #include "game/miyazakishare/DListUtil.h"
-#include "game/mapeffect/WeatherSystem.h"
+#include "game/RaceSound.h"
 #include "game/clsound/ClSound.h"
 #include "game/types/Vec.h"
 #include "game/HudPartMask.h"
 #include "game/types/LakituStart.h"
 #include "game/types/ChallengeGoalCamera.h"
 #include "game/types/Trail.h"
-#include "game/types/Shot.h"
-#include "game/types/ShotSet.h"
 
 #include "game/types/clItemBoxManager.h"
 
@@ -51,32 +49,26 @@ struct clCamera; struct clShadow;
 struct clCGameMRCoin; struct CourseEnvironment;
 #include "game/types/clCGameMR.h"
 
-/* TOP-END */
-
 extern "C" {
 #include "game/CourseEnvironment.h"
 #include "game/DrawEffectPoolFns.h"
 #include "dolphin/gx/GXGeometry.h"
-extern void GXLoadPosMtxImm(void *mtx, unsigned int id); /* SDK; dolphin headers need MSL C */
+#include "dolphin/gx/GXTransform.h"
 #include "dolphin/gx/GXPixel.h"
-/* SDK prototypes: the dolphin headers need the MSL C headers, which this unit builds without. */
-extern void GXSetChanCtrl(int chan, unsigned char enable, int amb, int mat, unsigned int lights, int diff, int attn);
-extern void GXSetCullMode(int mode);
-extern void GXSetCurrentMtx(unsigned int id);
-extern void GXSetNumChans(unsigned char n);
+#include "dolphin/gx/GXLighting.h"
+#include "dolphin/gx/GXCull.h"
 #include "dolphin/gx/GXTev.h"
 #include "sysdolphin/baselib/cobj.h"
 #include "sysdolphin/baselib/state.h"
 #include "game/SpriteGroupCreate.h"
 #include "game/car.h"
-#include "game/LakituStart.h"
 #include "game/TransitionEffect.h"
 #include "game/TransparentDraw.h"
 #include "sysdolphin/baselib/debug.h"
 #include "game/clDrawManager.h"
 #include "game/types/clScreenEffect.h"
 #include "game/types/clDrawManager.h"
-extern const Vec g_suikaBallFenceEdges[4][2];
+extern const Vec g_suikaBallCheckpoints[4][2];
 #include "game/ChallengeGoalCamera.h"
 #include "game/Debug.h"
 struct InputManager;
@@ -85,12 +77,10 @@ struct InputManager;
 #include "game/KartItem.h"
 #include "game/LUT_Trig.h"
 #include "game/MiniGame.h"
-#include "game/CObjLineBuffer.h"
 #include "game/CoinMilage.h"
-extern void SuikaBallObj_UpdatePhysics(SuikaBallObj *ball, float (*mtx)[4], Vec *delta, float radius); /* SuikaBallObj.cpp has no header for it */
+struct SuikaBallObj;
 #include "game/PathCursor.h"
 #include "game/types/mtx_fns.h"
-#include "game/byvalue/VfxSlotMgr_Update.h"
 #include "game/types/math_fns.h"
 #include "game/clGame.h"
 #include "game/types/KartModelFiles.h"
@@ -98,7 +88,7 @@ extern void SuikaBallObj_UpdatePhysics(SuikaBallObj *ball, float (*mtx)[4], Vec 
 struct RaceSound; extern RaceSound *g_raceSound;
 Vec g_suikaCamEye;
 Vec g_suikaCamInterest;
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 #include "game/SceneDrawList.h"
 #include "game/clRom.h"
 #include "sound/SoundChannels.h"
@@ -107,8 +97,8 @@ Vec g_suikaCamInterest;
 #include "game/clItemBoxManager.h"
 #include "game/PreloadEffectResources.h"
 #include "sysdolphin/baselib/jobj.h"
-#include "game/clCGameDK.h"
 #include "game/Terrain.h"
+#include "game/RaceSoundInline.h"
 
 #pragma section R ".extab_user"
 
@@ -124,9 +114,7 @@ struct JointSetDesc {
     int count;
 };
 #include "game/speed_curves.h"
-/* Three zero floats next to the table in .rodata. Nothing reads them
- * (ASSUMED: one more unused static constant of a shared header). */
-static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/unused_zero.h"
 extern "C" const char *const g_kinopioJointNames[20] = {
     "MH_challenge_kino_a_joint", "MH_challenge_kino_set_a1_joint",
     "MH_challenge_kino_a_joint", "MH_challenge_kino_set_a2_joint",
@@ -162,7 +150,8 @@ static const JointSetDesc s_jointSets[3] = {
     { "MH_challenge_monte.dat", "MH_challenge_monte_set.dat", g_monteJointNames, 6 },
     { "MH_challenge_poihana.dat", "MH_challenge_poihana_set.dat", g_poihanaJointNames, 8 },
 };
-extern "C" const Vec g_suikaBallFenceEdges[4][2] = {
+/* The four checkpoint lines the ball has to cross in order (end points). */
+extern "C" const Vec g_suikaBallCheckpoints[4][2] = {
     { { 1603.87f, 0.0f, 875.05f }, { 1659.19f, 0.0f, 958.76f } },
     { { 1166.56f, 0.0f, 949.29f }, { 1142.48f, 0.0f, 1045.98f } },
     { { 648.89f, 0.0f, 991.32f }, { 684.98f, 0.0f, 1083.0f } },
@@ -173,9 +162,10 @@ extern "C" const Vec g_suikaBallFenceEdges[4][2] = {
 
 #include <dolphin/gx/GXVert.h>
 
-static inline void DrawCardWalls(void)
-{
-    struct HSD_CObj *cobj;
+/* Red bands across the four checkpoints (y -180 to -200); drawn only while
+ * the cabinet plays with cards. */
+static inline void DrawCheckpointBands() {
+    HSD_CObj *cobj;
     float top;
     float bottom;
     int i;
@@ -186,7 +176,7 @@ static inline void DrawCardWalls(void)
     GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
     GXSetNumChans(1);
-    GXSetChanCtrl(GX_COLOR0A0, 0, GX_SRC_VTX, GX_SRC_VTX, 0, GX_DF_NONE, GX_AF_NONE);
+    GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
     GXSetNumTexGens(0);
     GXSetNumTevStages(1);
     GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
@@ -203,13 +193,13 @@ static inline void DrawCardWalls(void)
     bottom = -200.0f;
     for (i = 0; i < 4; i++) {
         GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-        GXPosition3f32(g_suikaBallFenceEdges[i][1].x, top, g_suikaBallFenceEdges[i][1].z);
+        GXPosition3f32(g_suikaBallCheckpoints[i][1].x, top, g_suikaBallCheckpoints[i][1].z);
         GXColor1u32(0xE0202000);
-        GXPosition3f32(g_suikaBallFenceEdges[i][0].x, top, g_suikaBallFenceEdges[i][0].z);
+        GXPosition3f32(g_suikaBallCheckpoints[i][0].x, top, g_suikaBallCheckpoints[i][0].z);
         GXColor1u32(0xE0202000);
-        GXPosition3f32(g_suikaBallFenceEdges[i][0].x, bottom, g_suikaBallFenceEdges[i][0].z);
+        GXPosition3f32(g_suikaBallCheckpoints[i][0].x, bottom, g_suikaBallCheckpoints[i][0].z);
         GXColor1u32(0xE0202080);
-        GXPosition3f32(g_suikaBallFenceEdges[i][1].x, bottom, g_suikaBallFenceEdges[i][1].z);
+        GXPosition3f32(g_suikaBallCheckpoints[i][1].x, bottom, g_suikaBallCheckpoints[i][1].z);
         GXColor1u32(0xE0202080);
     }
     GXSetCullMode(GX_CULL_BACK);
@@ -234,18 +224,16 @@ struct GoalSegment {
         Set(a, b);
     }
     void Set(Vec a, Vec b) {
-        p0.x = a.x;
-        p0.y = a.y;
-        p0.z = a.z;
-        p1.x = b.x;
-        p1.y = b.y;
-        p1.z = b.z;
+        p0 = a;
+        p1 = b;
         PSVECSubtract(&p1, &p0, &dir);
         PSVECNormalize(&dir, &dir);
         normal.x = -dir.z;
         normal.y = dir.y;
         normal.z = dir.x;
     }
+    float Side(Vec *pos);
+    bool IsPassed(Vec *pos);
 };
 struct GoalLineSet {
     GoalSegment *lines[4];
@@ -256,29 +244,27 @@ struct GoalLineSet {
             lines[i] = new GoalSegment(tbl[i][0], tbl[i][1]);
         }
     }
+    bool UpdateGates(Vec *pos);
 };
-static inline float Gate_Side(GoalSegment *gate, Vec *pos)
-{
+inline float GoalSegment::Side(Vec *pos) {
     Vec rel;
-    PSVECSubtract(pos, &gate->p0, &rel);
-    return PSVECDotProduct(&rel, &gate->normal);
+    PSVECSubtract(pos, &p0, &rel);
+    return PSVECDotProduct(&rel, &normal);
 }
 
-static inline bool Gate_IsPassed(GoalSegment *gate, Vec *pos)
-{
-    if (Gate_Side(gate, pos) > 0.0f) {
+inline bool GoalSegment::IsPassed(Vec *pos) {
+    if (Side(pos) > 0.0f) {
         return true;
     }
     return false;
 }
 
-static inline bool GateList_Update(GoalLineSet *list, Vec *pos)
-{
-    if (list->next >= 4) {
+inline bool GoalLineSet::UpdateGates(Vec *pos) {
+    if (next >= 4) {
         return false;
     }
-    if (Gate_IsPassed(list->lines[list->next], pos) == true) {
-        list->next++;
+    if (lines[next]->IsPassed(pos) == true) {
+        next++;
         return true;
     }
     return false;
@@ -286,18 +272,15 @@ static inline bool GateList_Update(GoalLineSet *list, Vec *pos)
 
 #include "game/HsdRefInline.h"
 
-
-
-static inline void FreeBufs(clCGameMR *self)
-{
-    GoalLineSet *bufs = self->checkpoints;
+inline void clCGameMR::FreeBufs() {
+    GoalLineSet *bufs = checkpoints;
     if (bufs != 0) {
         for (int i = 0; i < 4; i++) {
             if (bufs->lines[i] != 0) {
-                MemoryManager_TimedFree(bufs->lines[i]);
+                delete bufs->lines[i];
             }
         }
-        MemoryManager_TimedFree(bufs);
+        delete bufs;
     }
 }
 
@@ -306,15 +289,16 @@ static inline void FreeBufs(clCGameMR *self)
 #include "game/types/CourseEnvironment.h"
 #include "game/types/clShadow.h"
 
-static inline int GetChara() { return g_characterId; }
+#include "game/RaceSelection.h"
 
 #include "game/types/clCamera.h"
-#include "game/HudManager.h"
 #include "game/types/RaceSound.h"
 #include "game/types/clNormal3D.h"
 
 #include "game/types/ShotVec.h"
-inline void ShotVec::Zero() { x = y = z = 0.0f; }
+inline void ShotVec::Zero() {
+    x = y = z = 0.0f;
+}
 
 /* The coin base's constructor clears with this unit's own zero (float pool,
  * as ShotVec::Zero above). */
@@ -322,19 +306,13 @@ inline void ShotVec::Zero() { x = y = z = 0.0f; }
 #define CGAMECOIN_MR
 #include "game/CGameCoin.hpp"
 
-struct JointSet {
-    clNormal3D *a;
-    clNormal3D *b;
-    void **ja;
-    void **jb;
-    int count;
-};
 #include "game/types/clSea.h"
 #include "game/types/clRipple.h"
 #include "game/BootDispatcher.h"
 #include "game/JObjInline.h"
-#include "game/singleton/ScreenEffect.h"
-#include "game/singleton/DrawManager.h"
+class clScreenEffect;
+#include "game/types/teSingleton.h"
+class clDrawManager;
 
 /*
  * clCGameMR::clCGameMR: the mode's constructor. The goal line is built from
@@ -350,9 +328,8 @@ inline void clCGameMR::AddBallToCamera(clShadow *cam) {
 }
 
 /* Deferred code generation emits these in target address order. */
-static inline void Fireworks_Launch(clCGameCoinBase *fw, Vec *pos, float kx, float kz, float spread)
-{
-    if (IsCardValid()) {
+inline void clCGameCoinBase::Launch(Vec *pos, float kx, float kz, float spread) {
+    if (IsCardPlayAvailable()) {
         int i;
         float heading;
         float angle;
@@ -363,31 +340,35 @@ static inline void Fireworks_Launch(clCGameCoinBase *fw, Vec *pos, float kx, flo
         SoundMgr_PlaySE(0xab);
         i = 0;
         for (int k = 0; k < 6; k++) {
-            if (fw->shots[k].active == 0) {
+            if (shots[k].active == 0) {
                 i = k;
                 break;
             }
         }
-        heading = atan2(kx - pos->x, kz - pos->z);
+        heading = atan2f(kx - pos->x, kz - pos->z);
         angle = heading + spread;
-        fw->shots[i].active = 1;
-        fw->shots[i].timer = 0;
-        fw->shots[i].alpha = 0.0f;
-        fw->shots[i].rot = 0.0f;
-        fw->shots[i].pos.x = pos->x;
-        fw->shots[i].pos.y = pos->y;
-        fw->shots[i].pos.z = pos->z;
-        fw->shots[i].vel.x = 0.7f * LUTTrig_SinRad(angle);
-        fw->shots[i].vel.z = 0.7f * LUTTrig_CosRad(angle);
-        fw->shots[i].vel.y = 1.8199999f;
+        shots[i].active = 1;
+        shots[i].timer = 0;
+        shots[i].alpha = 0.0f;
+        shots[i].rot = 0.0f;
+        shots[i].pos.x = pos->x;
+        shots[i].pos.y = pos->y;
+        shots[i].pos.z = pos->z;
+        shots[i].vel.x = 0.7f * LUTTrig_SinRad(angle);
+        shots[i].vel.z = 0.7f * LUTTrig_CosRad(angle);
+        shots[i].vel.y = 1.8199999f;
     }
 }
 
 #include "game/RaceGameSetup.h"
+#include "game/ChallengeSetup.h"
 
+/* Builds the challenge: course, light and shadow, the kart at the start,
+ * Lakitu, camera, HUD, the ball, sea and ripples, the goal line and
+ * checkpoints, the Toad, Monty and Poihana figures and the coin
+ * bursts. */
 clCGameMR::clCGameMR() {
     Vec pos;
-    float camA, camB;
 
     courseData = (const MRCourseData *)MiniGame_GetCourseData();
     RaceGame_InitManagers();
@@ -396,7 +377,8 @@ clCGameMR::clCGameMR() {
     shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
     RaceGame_StartWithCamera(&shadow);
     GetStartPosition(0, &pos.x, &pos.y, &pos.z);
-    car = new clCarObject(GetDisplayBufferIndex(), GetChara(), pos.x, pos.z, GetCourseStartYaw(), 0, 0, 1, 0, 0, 0);
+    car = new clCarObject(GetDisplayBufferIndex(), GetChara(), pos.x, pos.z, GetCourseStartYaw(), 0, 0, 1, 0,
+                          0, 0);
     car->SetPosition(&pos);
     {
         KartDriver *r = car->GetDriver();
@@ -407,14 +389,8 @@ clCGameMR::clCGameMR() {
     scene = new clCamera(GetKartModelNameEntry(g_characterId, -1)->full);
     goalCamera = new ChallengeGoalCamera;
     ProcessSystemTick(0);
-    scene->GetPerspective(&camA, &camB);
-    camA += 10.0f;
-    scene->SetPerspective(camA, camB);
-    hud = new HudManager(0);
-    hud->RegisterOverlay(HUD_TIMER, 0);
-    hud->RegisterOverlay(HUD_UNUSED_17, 0);
-    hud->RegisterOverlay(HUD_UNUSED_18, 0);
-    hud->RegisterOverlay(HUD_UNUSED_14, 0);
+    ChallengeGame_WidenView(&scene);
+    ChallengeGame_CreateHud(&hud);
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(scene);
     g_raceEnded = 0;
@@ -435,29 +411,30 @@ clCGameMR::clCGameMR() {
         suikaBall->SetPos(1950.6f, -195.0f, 539.1f);
         AddBallToCamera(g_raceCamera);
         if (courseData != 0) {
-            suikaBall->SetParams(courseData->inner, courseData->outer, courseData->restitution, courseData->gravity, courseData->airDrag, courseData->groundDrag);
+            suikaBall->SetParams(courseData->inner, courseData->outer, courseData->restitution,
+                                 courseData->gravity, courseData->airDrag, courseData->groundDrag);
         }
     }
     sea = new clSea;
     ripple = new clRipple;
     goalLine = new GoalSegment(-150.37912f, -195.0f, 752.06f, -184.21106f, -195.0f, 842.5418f);
-    slots = (SuikaSlot *)AllocArray(sizeof(JointSet) * 3);
+    slots = new SuikaSlot[3];
     for (unsigned int i = 0; i < 3; i++) {
-        JointSet *s = (JointSet *)&slots[i];
-        s->a = new clNormal3D(s_jointSets[i].model, 0);
-        s->a->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-        s->b = new clNormal3D(s_jointSets[i].setModel, 0);
-        s->b->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+        SuikaSlot *s = &slots[i];
+        s->objA = new clNormal3D(s_jointSets[i].model, 0);
+        s->objA->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
+        s->objB = new clNormal3D(s_jointSets[i].setModel, 0);
+        s->objB->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
         s->count = s_jointSets[i].count;
-        s->ja = (void **)AllocArray(s->count * 4);
-        s->jb = (void **)AllocArray(s->count * 4);
+        s->bufA = new HSD_JObj *[s->count];
+        s->bufB = new HSD_JObj *[s->count];
         for (int j = 0; j < s->count; j++) {
-            s->ja[j] = s->a->ResolveJointByName(s_jointSets[i].joints[j * 2]);
-            s->jb[j] = s->b->ResolveJointByName(s_jointSets[i].joints[j * 2 + 1]);
+            s->bufA[j] = s->objA->ResolveJointByName(s_jointSets[i].joints[j * 2]);
+            s->bufB[j] = s->objB->ResolveJointByName(s_jointSets[i].joints[j * 2 + 1]);
         }
     }
     coinBurst = new clCGameMRCoin("mario_coin.dat", "k_kira13.dat");
-    checkpoints = new GoalLineSet(g_suikaBallFenceEdges);
+    checkpoints = new GoalLineSet(g_suikaBallCheckpoints);
     coins = 0;
     if (g_raceSound == 0) {
         g_raceSound = new RaceSound(1);
@@ -467,65 +444,63 @@ clCGameMR::clCGameMR() {
 
 #include "game/RaceGameTeardown.h"
 
-clCGameMR::~clCGameMR()
-{
-        delete this->coinBurst;
-        FreeBufs(this);
-        SoundMgr_Stop(0x24);
-        if (g_raceSound != 0) {
-            delete g_raceSound;
-            g_raceSound = 0;
-        }
-        Frame_SetHook(0, 0);
-        delete this->scene;
-        delete this->lakitu;
-        delete this->goalCamera;
-        SetPlayerCarObject(0);
-        delete this->car;
-        g_raceCamera = 0;
-        if (this->shadow != 0) {
-            delete this->shadow;
-        }
-        if (this->lights != 0) {
-            HsdRef_Unref(this->lights);
-        }
-        delete this->environment;
-        delete this->hud;
-        delete this->suikaBall;
-        if (this->goalLine != 0) {
-            MemoryManager_TimedFree(this->goalLine);
-        }
-        delete this->sea;
-        delete this->ripple;
-        if (this->slots != 0) {
-            for (unsigned int i = 0; i < 3; i++) {
-                if (this->slots[i].bufA != 0) {
-                    MemoryManager_Free(this->slots[i].bufA);
-                }
-                if (this->slots[i].bufB != 0) {
-                    MemoryManager_Free(this->slots[i].bufB);
-                }
-                if (this->slots[i].objA != 0) {
-                    delete this->slots[i].objA;
-                }
-                if (this->slots[i].objB != 0) {
-                    delete this->slots[i].objB;
-                }
+/* Frees all of it again and purges the ROM cache. */
+clCGameMR::~clCGameMR() {
+    delete this->coinBurst;
+    FreeBufs();
+    SoundMgr_Stop(0x24);
+    RaceSound_Destroy();
+    Frame_SetHook(0, 0);
+    delete this->scene;
+    delete this->lakitu;
+    delete this->goalCamera;
+    SetPlayerCarObject(0);
+    delete this->car;
+    g_raceCamera = 0;
+    if (this->shadow != 0) {
+        delete this->shadow;
+    }
+    if (this->lights != 0) {
+        HsdRef_Unref(this->lights);
+    }
+    delete this->environment;
+    delete this->hud;
+    delete this->suikaBall;
+    if (this->goalLine != 0) {
+        delete this->goalLine;
+    }
+    delete this->sea;
+    delete this->ripple;
+    if (this->slots != 0) {
+        for (unsigned int i = 0; i < 3; i++) {
+            if (this->slots[i].bufA != 0) {
+                delete[] this->slots[i].bufA;
             }
-            MemoryManager_Free(this->slots);
+            if (this->slots[i].bufB != 0) {
+                delete[] this->slots[i].bufB;
+            }
+            if (this->slots[i].objA != 0) {
+                delete this->slots[i].objA;
+            }
+            if (this->slots[i].objB != 0) {
+                delete this->slots[i].objB;
+            }
         }
-        RaceGame_ReleaseManagers();
-        SetResourceLoadingFlag(0);
-        clRom_PurgeAll();
-        delete g_drawManager;
-        g_drawManager = 0;
-
+        delete[] this->slots;
+    }
+    RaceGame_ReleaseManagers();
+    SetResourceLoadingFlag(0);
+    clRom_PurgeAll();
+    teSingleton<clDrawManager>::DeleteInstance();
 }
 
-int clCGameMR::Update()
-{
+/* One frame: course music before the start, drives the kart and pushes the
+ * ball with it (a bump slows the kart to 0.3, sound 0x5D), pays 2 coins for
+ * each of the first three checkpoints and 4 for the fourth, 5 for the goal,
+ * counts the time down and shows the result. */
+int clCGameMR::Update() {
     InputPlayer *pad;
-    float (*mtx)[4];
+    float(*mtx)[4];
     Vec delta;
     Vec pos;
 
@@ -543,7 +518,7 @@ int clCGameMR::Update()
         ClSound_FadeOut(0xd5, 1);
         this->bgmOn = 0;
     }
-    ItemObjectManager_PerFrameUpdate(GetRaceContextPtr());
+    GetRaceContextPtr()->PerFrameUpdate();
     pad = GetInputManager()->GetPlayer(0);
     if (g_raceEnded != 1 && this->state >= 0) {
         float accel;
@@ -574,19 +549,17 @@ int clCGameMR::Update()
         this->car->ApplyInput(0.0f, 0.0f, 0.0f, 1);
         this->car->SetSpeedScale(0.5f);
         this->car->FrameUpdate(0);
-        ChallengeGoalCamera_Update(this->goalCamera, this->scene, this->car->GetDriver()->GetKartRootMtx());
+        this->goalCamera->Update(this->scene, this->car->GetDriver()->GetKartRootMtx());
     }
     ClSound_UpdateListenerFromCourseCamera();
     this->lakitu->UpdateCountdown();
     this->environment->UpdateAndCullZones_Timed();
 
-    mtx = (float (*)[4])this->car->GetDriver()->GetKartRootMtx();
+    mtx = (float(*)[4])this->car->GetDriver()->GetKartRootMtx();
     Mtx_GetTranslation(&pos, mtx);
     PSVECSubtract(&pos, &this->prevPos, &delta);
-    this->prevPos.x = pos.x;
-    this->prevPos.y = pos.y;
-    this->prevPos.z = pos.z;
-    SuikaBallObj_UpdatePhysics(this->suikaBall, mtx, &delta, 12.0f);
+    this->prevPos = pos;
+    this->suikaBall->UpdatePhysics(mtx, &delta, 12.0f);
     if (this->suikaBall->hit) {
         this->car->GetDriver()->ReactRear();
         SoundMgr_PlaySE(0x5d);
@@ -605,34 +578,32 @@ int clCGameMR::Update()
         float kx;
         float kz;
 
-        mtx = (float (*)[4])this->car->GetDriver()->GetKartRootMtx();
+        mtx = (float(*)[4])this->car->GetDriver()->GetKartRootMtx();
         kx = mtx[0][3];
         kz = mtx[2][3];
-        pos.x = this->suikaBall->pos.x;
-        pos.y = this->suikaBall->pos.y;
-        pos.z = this->suikaBall->pos.z;
-        if (Gate_Side(this->goalLine, &pos) > 0.0f) {
+        pos = this->suikaBall->pos;
+        if (this->goalLine->Side(&pos) > 0.0f) {
             this->suikaBall->goal = 1;
             this->goalReached = 1;
             this->finished = 1;
             this->state = -50;
             this->coins += 5;
-            Fireworks_Launch(this->coinBurst, &pos, kx, kz, 0.0f);
-            Fireworks_Launch(this->coinBurst, &pos, kx, kz, 0.5235987f);
-            Fireworks_Launch(this->coinBurst, &pos, kx, kz, -0.5235987f);
-            Fireworks_Launch(this->coinBurst, &pos, kx, kz, 1.570796f);
-            Fireworks_Launch(this->coinBurst, &pos, kx, kz, -1.570796f);
+            this->coinBurst->Launch(&pos, kx, kz, 0.0f);
+            this->coinBurst->Launch(&pos, kx, kz, 0.5235987f);
+            this->coinBurst->Launch(&pos, kx, kz, -0.5235987f);
+            this->coinBurst->Launch(&pos, kx, kz, 1.570796f);
+            this->coinBurst->Launch(&pos, kx, kz, -1.570796f);
         }
-        if (GateList_Update(this->checkpoints, &pos) == true) {
+        if (this->checkpoints->UpdateGates(&pos) == true) {
             if (this->checkpoints->next <= 3) {
-                Fireworks_Launch(this->coinBurst, &pos, kx, kz, 0.5235987f);
-                Fireworks_Launch(this->coinBurst, &pos, kx, kz, -0.5235987f);
+                this->coinBurst->Launch(&pos, kx, kz, 0.5235987f);
+                this->coinBurst->Launch(&pos, kx, kz, -0.5235987f);
                 this->coins += 2;
             } else {
-                Fireworks_Launch(this->coinBurst, &pos, kx, kz, 0.5235987f);
-                Fireworks_Launch(this->coinBurst, &pos, kx, kz, -0.5235987f);
-                Fireworks_Launch(this->coinBurst, &pos, kx, kz, 1.570796f);
-                Fireworks_Launch(this->coinBurst, &pos, kx, kz, -1.570796f);
+                this->coinBurst->Launch(&pos, kx, kz, 0.5235987f);
+                this->coinBurst->Launch(&pos, kx, kz, -0.5235987f);
+                this->coinBurst->Launch(&pos, kx, kz, 1.570796f);
+                this->coinBurst->Launch(&pos, kx, kz, -1.570796f);
                 this->coins += 4;
             }
         }
@@ -660,7 +631,7 @@ int clCGameMR::Update()
     this->hud->SetSpeedPercent(100.0f * this->car->GetSpeedRatio());
     this->hud->SetKartSpeed(this->car->GetCurrentSpeed());
     this->hud->FrameUpdate();
-    ScreenEffect_Get()->Tick();
+    teSingleton<clScreenEffect>::GetInstance()->Tick();
     if (this->finished != 0) {
         if (this->state == 0) {
             SetChallengeCoins(this->coins);
@@ -668,11 +639,11 @@ int clCGameMR::Update()
             if (this->goalReached != 0) {
                 this->car->GetDriver()->ResetOnGoal();
                 this->hud->ShowChallengeResult(1, CalcResultText(1, 0), 0);
-                this->scene->SetMode(1);
+                this->scene->SetMode(CAMERA_ORBIT);
                 SoundMgr_Play(0xd6);
             } else {
                 this->hud->ShowChallengeResult(0, CalcResultText(0, 0), 0);
-                this->scene->SetMode(1);
+                this->scene->SetMode(CAMERA_ORBIT);
             }
             SaveResult(this->coins, this->goalReached);
             g_raceEnded = 1;
@@ -690,16 +661,17 @@ int clCGameMR::Update()
 
 #include "game/SceneDrawInline.h"
 
-void clCGameMR::Draw()
-{
+/* Draws the course, kart, Lakitu, items, ball, sea, the figures (posed from
+ * their animated copies) and the coin bursts, then the HUD. */
+void clCGameMR::Draw() {
     if (this->active == 0) {
         return;
     }
     if (this->scene->Ready() == 1) {
-        DrawManager_Get()->ResetBuckets();
+        teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
         Scene_DrawTransparentAndFog(&this->scene);
         this->car->Render(0);
-        Object_RenderJObjIfWithinRange(this->lakitu);
+        this->lakitu->RenderJObjIfWithinRange();
         this->environment->RenderObjects_Timed();
         this->environment->RenderSubsystemPass2_Timed();
         ItemObjectManager_Render();
@@ -724,19 +696,19 @@ void clCGameMR::Draw()
         }
         this->hud->DrawMasked(g_hudPartMask6);
         DrawEffect_TickAndCull();
-        if (IsCardValid()) {
-            DrawCardWalls();
+        if (IsCardPlayAvailable()) {
+            DrawCheckpointBands();
         }
         this->coinBurst->Draw();
         DrawManager_FlushFrame();
         this->environment->RenderSubsystemPass4_Timed();
-        ScreenEffect_Get()->RenderPass(SCREENFX_IRIS);
-        ScreenEffect_Get()->RenderPass(SCREENFX_SHAKE);
+        teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_IRIS);
+        teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_SHAKE);
         this->hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
         this->scene->Render();
     }
     this->hud->DrawMasked(g_hudPartMask16);
     this->hud->DrawAll();
-    ScreenEffect_Get()->RenderPass(SCREENFX_FADE);
+    teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_FADE);
     HSD_StateInvalidate(0x7f);
 }

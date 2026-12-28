@@ -13,10 +13,10 @@ struct clModelGroup {
     clNormal3D *obj;
     clModel *models;
     clModelGroup(ModelEntry *entry);
-#ifdef CLMODELGROUP_DTOR
     ~clModelGroup();
-#endif
     void Append(clModelGroup *node);
+    void UpdateGroup();
+    void DrawGroup(int mask);
 };
 
 #endif /* GAME_TYPES_CLMODELGROUP_H */

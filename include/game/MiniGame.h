@@ -47,44 +47,26 @@ typedef struct RIRivalInfo {
     int farWeight[3];   /* 0x28 */
 } RIRivalInfo;
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 int IsUraCourseFromSubMode(void);
-const float *MiniGame_GetCourseData(void);
+/* a course data struct above, or a float (YI: the coins to collect, DN) */
+const void *MiniGame_GetCourseData(void);
 int MiniGame_GetTargetDistance(void);
 int MiniGame_GetTimerValue(void);
 union CoinTable *NokoNokoChallenge_GetCoinDivisor(void);
-void __dt__7clCGameFv(void *, int);
 
-#ifdef __cplusplus
 }
-#endif
-
-/* Data of this unit that other units use (tools/data_header.py, from the
- * users' own declarations). */
-#ifdef __cplusplus
-extern "C" {
-#endif
-extern char MiniGame_data_8048E138[];
-extern unsigned int __vt__7clCGame[];
-#ifdef __cplusplus
-}
-#endif
 
 /* Declarations of this unit's functions that other units call (written
  * by tools/owner_header.py from the callers' own declarations). */
 
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
-void *MiniGame_CreateByCupId(void);
+struct clJobRunner;
+struct clJobRunner *MiniGame_CreateByCupId(void);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_MINIGAME_H */

@@ -5,7 +5,7 @@
  * helpers and the decimal digit helpers. The definitions run in reverse
  * address order (deferred code generation reverses them).
  *
- * A unit of its own, split from clYokome.cpp on 2026-12-22: its .rodata
+ * Not part of clYokome.cpp: its .rodata
  * starts on an 8-byte boundary right after clYokome's format strings (4
  * bytes of padding), and clYokome's class names sit in front of those
  * strings, which a single unit cannot produce.
@@ -27,6 +27,8 @@ const unsigned int kYokomeDigitUnits[7] = {
 };
 }
 
+/* Digit pos of time (seconds) shown as mm:ss.mmm, from the tens of minutes
+ * (0) to the thousandths (6). An hour or more shows 59:59.999. */
 extern "C" unsigned int RecTime_GetDigit(int pos, float time) {
     unsigned int r = 0;
     unsigned int v;
@@ -81,63 +83,66 @@ void clFloatCntSchedule::Append(int dur, float to) {
 }
 
 void clIntCounter::Set(int f, int t, short d) {
-    x = f;
-    y = t;
+    range.from = f;
+    range.to = t;
     duration = d;
     frame = 0;
-    z = ((t - f) << 16) / d;
+    range.rate = ((t - f) << 16) / d;
 }
 
+/* from at frame 0 and before, to from duration on, linear in between (the
+ * rate is 16.16 fixed point). */
 int clIntCounter::Value() {
     short n = duration;
     short t = frame;
     int result;
 
     if (t <= 0) {
-        result = x;
+        result = range.from;
     } else if (t >= n) {
-        result = y;
+        result = range.to;
     } else {
-        int value = z * t;
+        int value = range.rate * t;
         int step = value >> 16;
-        value = step + x;
+        value = step + range.from;
         result = value;
     }
     return result;
 }
 
-void Tween::Set(float f, float t, short d) {
-    from = f;
-    to = t;
+void clFloatCounter::Set(float f, float t, short d) {
+    range.from = f;
+    range.to = t;
     duration = d;
     frame = 0;
-    rate = (8.0f * (t - f)) / d;
+    range.rate = (8.0f * (t - f)) / d;
 }
 
-extern "C" float Tween_GetValue(const clFloatCounter *self) {
-    int t = self->frame;
-    int n = self->duration;
+/* As clIntCounter::Value; the rate is kept times 8. */
+float clFloatCounter::Value() const {
+    int t = frame;
+    int n = duration;
     float value;
     if ((short)t <= 0) {
-        value = self->x;
+        value = range.from;
     } else if (t >= n) {
-        value = self->y;
+        value = range.to;
     } else {
-        float step = self->z * t;
-        step = self->x + 0.125f * step;
+        float step = range.rate * t;
+        step = range.from + 0.125f * step;
         value = step;
     }
     return value;
 }
 
 clFloatCntScheduler::clFloatCntScheduler(clFloatCntSchedule *h, bool l)
-    : clCntSchedulerInterface(l), head(h), cur(head), tween(new Tween(0.0f)) {
+    : clCntSchedulerInterface(l), head(h), cur(head), tween(new clFloatCounter) {
     Load();
 }
 
 bool clFloatCntScheduler::Done() {
     if (!loop) {
-        Tween *t = tween.get();
+        clFloatCounter *t = tween.get();
         return t->Done() && cur == 0;
     }
     return false;

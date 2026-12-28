@@ -12,7 +12,7 @@ lbl_806D0FE0	g_romListHead	head of the clRom / FileLoader list
 lbl_806D0FE4	g_romListTail	tail of the clRom / FileLoader list
 lbl_806D0FE8	g_romActiveCount	live clRom count (++ in FileLoader_Open, -- in clRom_Release)
 lbl_806D0FEC	g_romActiveCountPeak	highest g_romActiveCount seen
-lbl_805987E0	g_transparentDrawSlots	TDrawSlot[32] of TransparentDraw_SortAndDispatch / SceneDrawList
+lbl_805987E0	g_sceneLightSlots	SceneLightSlot[32]: the scene light pool (SceneLights_*)
 lbl_8059F480	g_backupShadowCopy	copy of the backup block written by Backup_PublishShadowCopy
 lbl_806CED58	g_collisionData	the two pointers set by Collision_SetGlobalData, read by Terrain_*
 lbl_806D1060	g_shadowAreaMgr	ShadowAreaMgr singleton
@@ -21,10 +21,10 @@ lbl_806D11A0	g_ringWriteIdx	write index of the PCB broadcast ring (pairs with g_
 lbl_80594080	g_bootState	struct returned by BootStateStruct_Get
 lbl_806D121C	g_cardCmdResult	result of the last Sci2Card_SendCmd*
 lbl_806CF0D8	g_cardRwSubState	returned by CardRW_GetSubState / card_rw_get_substate
-lbl_806D1226	g_cardReceiptTestFlag	Sci2Card_FlagReceiptTestEnable / Sci2Card_GetReceiptTestFlag
+lbl_806D1226	g_cardDispenserEmpty	Sci2Card_SetDispenserEmpty / Sci2Card_IsDispenserEmpty
 lbl_806D122C	g_cardSaveStartTick	OSGetTick() at the start of a card save
-lbl_806D1218	g_cardReceiptLine	receipt line being printed
-lbl_806CF0EC	g_cardReceiptMode	receipt layout selected by Sci2Card_PrintReceipt_StartFlow
+lbl_806D1218	g_cardFaceLine	card-face line being printed
+lbl_806CF0EC	g_cardFaceMode	card-face part selected by Sci2Card_PrintCardFace_StartFlow
 lbl_806D1140	g_dvdLastReadPage	last DVD offset >> 10 (DVDLoad_WaitIfSamePage)
 lbl_806D1144	g_dvdLastReadTick	OSGetTick() of the last DVD read
 lbl_806D1148	g_dvdLastReadSec	DVDLoad_GetLastReadSec
@@ -37,7 +37,7 @@ lbl_803FE3C0	__vt__29teSingleton<14clScreenEffect>	vptr stored by TransitionEffe
 lbl_803F9D00	clItemBoxResponder_vtable_803F9D00	vptr stored by __ct__18clItemBoxResponderFPf
 lbl_80411DD0	WarpZone_vtable_80411DD0	vptr restored by WarpZone_VtableTrim / dtor
 lbl_803F5658	ObjectBase_vtable_803F5658	base vptr stored by GameMode_BaseInit / ObjectBase_Dtor
-lbl_803F7738	KartItemSubObject_vtable_803F7738	base vptr stored by __ct__12C7ItemOwnersFPv and the ItemEffect* dtors
+lbl_803F7738	KartItemSubObject_vtable_803F7738	base vptr stored by __ct__16CarDamageActionsFP11clCarObject and the ItemEffect* dtors
 lbl_806D14A8	g_normal3DWrapMgr	cLNormal3DWrap_Mgr singleton (VfxSlot_BindResource acquires slots from it)
 lbl_803F57E0	g_mjobjClassInfo	HSD class info initialised by model_jobj_ClassInit
 lbl_803F5888	g_mobj1ClassInfo	HSD class info initialised by MObj1_ClassInit
@@ -48,7 +48,7 @@ lbl_806D2238	g_dvdLoadCallback	function pointer called around DVD loads (DVDLoad
 lbl_804FE080	g_backupBufferTexture	640x480 framebuffer copy (BackupBuffer_InitAsTexture, GXCopyTex)
 lbl_80677CC8	g_coinsCollectedBySlot	per kart slot coin counters (CoinSystem_UpdateAll)
 lbl_806D0F90	g_cardTaskManager	CardTaskManager destroyed by Game_Shutdown / ServiceButton_Handler
-lbl_806D10F4	g_sceneDrawListNextId	next archive id handed out by SceneDrawList_RegisterArchive
+lbl_806D10F4	g_sceneLightsNextId	next owner id handed out by SceneLights_RegisterArchive
 lbl_803FE7E8	g_cardTaskFactories	{text, create} table used by the CardTaskManager constructor
 lbl_80598678	g_clRomTable	table cleared by ClRomTable_PurgeAll
 lbl_806CEFA0	g_texPaletteHeap	heap handle used by TEXLoadPalette / TEXReleasePalette
@@ -86,8 +86,8 @@ lbl_806CEE10	teSingleton_clCollPlayer_RTTI_806CEE10	teSingleton<T> type_info rec
 RankLog_data_806CF228	teSingleton_clRankLog_RTTI_806CF228	teSingleton<T> type_info record (tools/extab_user_renames.json __RTTI__ key)
 ShadowAreaMgr_data_806CF248	teSingleton_clShadowManager_RTTI_806CF248	teSingleton<T> type_info record (tools/extab_user_renames.json __RTTI__ key)
 CarBodyDamage_data_806CEE20	clDamageAction_RTTI_806CEE20	type_info record (tools/extab_user_renames.json __RTTI__ key)
-STLContainer_data_806CED60	exception_RTTI_806CED60	type_info record (tools/extab_user_renames.json __RTTI__ key)
-STLContainer_data_806CED68	logic_error_RTTI_806CED68	type_info record (tools/extab_user_renames.json __RTTI__ key)
+STLContainer_data_806CED60	__RTTI__Q23std9exception	type_info record (tools/extab_user_renames.json __RTTI__ key)
+STLContainer_data_806CED68	__RTTI__Q23std11logic_error	type_info record (tools/extab_user_renames.json __RTTI__ key)
 clCSPartsTARanking_data_806CF760	clMenuNode_RTTI_806CF760	type_info record (tools/extab_user_renames.json __RTTI__ key)
 clCSPartsTARanking_data_806CF770	exception_RTTI_806CF770	type_info record (tools/extab_user_renames.json __RTTI__ key)
 clCSSceneAccolade_data_806CF818	clCSSceneGetTitle_RTTI_806CF818	type_info record (tools/extab_user_renames.json __RTTI__ key)
@@ -156,9 +156,9 @@ lbl_806D03A0	clJobRunner_RTTI_806D03A0	type_info record (tools/extab_user_rename
 lbl_806D09A8	clYTaskInterface_RTTI_806D09A8	type_info record (tools/extab_user_renames.json __RTTI__ key)
 lbl_806D09B0	clMnTaskInterface_RTTI_806D09B0	type_info record (tools/extab_user_renames.json __RTTI__ key)
 mapeffect_data_806CFAD0	clMapEffect_RTTI_806CFAD0	type_info record (tools/extab_user_renames.json __RTTI__ key)
-g_cardSaveMode	g_cardSaveRewrite	card_save_trigger(1) rewrites the card in the reader, (0) writes a new one
+g_cardSaveMode	g_cardSaveRewrite	card_save_trigger(1) renews the card in the reader (written as updated, ejected, then a new card), (0) sells a new one
 g_monitorTestItems	g_ioTestItems	the I/O TEST menu (renamed first)
 g_lampTestItems	g_monitorTestItems	the MONITOR TEST menu
 g_cabinetSettingItems	g_cardCostItems	the CARD COST SETTING menu
 g_clockSettingItems	g_closeSettingItems	the CLOSE SETTING menu
-g_receiptErrorSource	g_receiptPartAtSave	the receipt part (enum ReceiptPart) still to print when the card is saved
+g_receiptErrorSource	g_cardFacePartAtSave	the card-face part (enum CardFacePart) still to print when the card is saved

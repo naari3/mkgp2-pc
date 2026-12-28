@@ -1,8 +1,8 @@
 #ifndef GAME_TYPES_REARTARGETPICKER_H
 #define GAME_TYPES_REARTARGETPICKER_H
 
-/* KartDriver::effectState: picks the kart an item thrown backwards goes
- * for (ItemEffectState.cpp). One of three range tests is chosen by the item
+/* KartDriver::targetPicker: picks the kart an item thrown backwards goes
+ * for (RearTargetPicker.cpp). One of three range tests is chosen by the item
  * type and kept as a pointer to member function. C++ only. */
 #include "game/types/RearTarget.h"
 #include "game/types/pmf.h"
@@ -26,9 +26,13 @@ struct RearTargetPicker {
         }
         e->Reset();
     }
-    int FindRearTarget_v1(KartDriver *target, RearTarget *result);
-    int FindRearTarget_v2(KartDriver *target, RearTarget *result);
-    int FindRearTarget_v3(KartDriver *target, RearTarget *result);
+    int FindRangedTarget(KartDriver *target, RearTarget *result);
+    int FindTongueTarget(KartDriver *target, RearTarget *result);
+    int FindMeleeTarget(KartDriver *target, RearTarget *result);
+
+    RearTarget *GetTarget();
+    void Init(int type);
+    int PickNearest();
 };
 
 #endif /* GAME_TYPES_REARTARGETPICKER_H */

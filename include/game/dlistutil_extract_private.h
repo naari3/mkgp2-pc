@@ -13,22 +13,14 @@ typedef Vec Vec;
 #include "game/types/DListVtxDesc.h"
 
 #include "game/types/VtxAttrEntry.h"
-typedef VtxAttrEntry DListVtxEntry;
 
 #include "game/types/DListPObj.h"
 
-typedef struct DListQuad {
-    Vec vertex[4];
-} DListQuad;
+#include "game/types/DListQuad.h"
 
 #include "game/types/DListQuadInfo.h"
 
-extern DListVtxEntry g_dlistVtxAttrs[22];
-extern unsigned int g_dlistVtxSize;
-extern void DList_SetupVtxLayout(VtxDesc *verts);
-extern const char g_miyazakishareFileName[], g_dlistUnknownCommandMsg[];
-extern void OSPanic(const char *, int, const char *, ...);
-extern void __assert(const char *, int, const char *);
+#include "game/DListBoundsPrivate.h"
 #include "sysdolphin/baselib/jobj.h"
 
 static inline unsigned int DListCmdSize(unsigned char *p) {
@@ -71,18 +63,10 @@ static inline unsigned char DListGetPosition(unsigned char *p, Vec *out) {
     return 0;
 }
 
-static inline unsigned char DListMatrixDirty(HSD_JObj *jobj) {
-    int dirty;
-    if (!jobj) __assert("jobj.h", 0x25d, "jobj");
-    dirty = 0;
-    if (!(jobj->flags & JOBJ_USER_DEFINED_MTX) && (jobj->flags & JOBJ_MTX_DIRTY)) dirty = 1;
-    return dirty;
-}
+#include "game/JObjInline.h"
 
 static inline MtxPtr DListGetMatrix(HSD_JObj *jobj) {
-    if (!jobj) __assert("jobj.h", 0x47c, "jobj");
-    if (jobj && DListMatrixDirty(jobj)) HSD_JObjSetupMatrixSub(jobj);
-    return jobj->mtx;
+    return HSD_JObjGetMtxPtr(jobj);
 }
 
 #endif

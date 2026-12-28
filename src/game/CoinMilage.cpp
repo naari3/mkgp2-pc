@@ -9,22 +9,22 @@
  * CheckCoinMilestones comes after the reward tables in .rodata.
  */
 
-#include "game/types/text_word.h"
 #include "game/GameIds.h"
 #include "game/clGame.h"
 #include "game/CoinMilestone.h"
 #include "game/FlowScene.h"
 #include "game/types/clYTaskInterface.h"
 #include "game/types/CoinTimeTable.h"
+#include "game/types/PlayerData.h"
+#include "game/types/RoundResult.h"
+#include "game/types/RankSlot.h"
 
 /* The reward tables and the time trial records (the constant pool of
  * CalcEarnedCoins), defined first: the debug string of CheckCoinMilestones
  * comes after them in .rodata. */
 extern "C" {
 
-/* Three zero floats next to the table in .rodata. Nothing reads them
- * (ASSUMED: one more unused static constant of a shared header). */
-static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/unused_zero.h"
 #include "game/speed_curves.h"
 static const int kCoinGoalBonus[3] = {
     5, 5, 5,
@@ -55,17 +55,25 @@ static const float kParTime[8][2] = {
     { 114.0f, 116.0f }, { 126.0f, 117.0f }, { 117.0f, 142.0f }, { 125.0f, 150.0f },
     { 130.0f, 157.0f }, { 137.0f, 144.0f }, { 135.0f, 132.0f }, { 144.0f, 142.0f },
 };
-extern const int g_coinMilestoneCharas[13] = { 0, 3, 6, 9, 11, 7, 4, 12, 8, 10, 2, 5, 1 };
+extern const int g_coinMilestoneCharas[CHARA_COUNT] = {
+    CHARA_MARIO, CHARA_PEACH, CHARA_DK, CHARA_MSPACMAN, CHARA_WALUIGI, CHARA_YOSHI, CHARA_BOWSER,
+    CHARA_MAMETCH, CHARA_PACMAN, CHARA_BLINKY, CHARA_WARIO, CHARA_TOAD, CHARA_LUIGI
+};
 extern const int g_coinMilestoneTickets[10] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 extern const int g_coinTicketAnimIds[10] = { 0xC44, 0xC40, 0xC3F, 0xC41, 0xC42, 0xC45, 0xC47, 0xC43, 0xC48, 0xC46 };
-extern const char kTicketChonmage[12] = "ちょんまげ";
-extern const char kTicketWanted[16] = "ウォンテッド";
-extern const char kTicketGeisha[12] = "げいしゃ";
-extern const char kTicketKaizoku[12] = "かいぞく";
-extern const char kTicketKumachan[12] = "くまちゃん";
-extern const char kTicketNekomimi[12] = "ネコミミ";
-extern const char kTicketMagician[12] = "マジシャン";
-extern const char kTicketKyouryuu[16] = "きょうりゅう";
+/* Ticket label per kind, [i][isEnglishVersion()]. */
+const char *g_coinTicketTexts[10][2] = {
+    { "ちょんまげ", "Special" },
+    { "ウォンテッド", "Special" },
+    { "アフロ", "Special" },
+    { "げいしゃ", "Special" },
+    { "かいぞく", "Special" },
+    { "かぶと", "Special" },
+    { "くまちゃん", "Special" },
+    { "ネコミミ", "Special" },
+    { "マジシャン", "Special" },
+    { "きょうりゅう", "Special" },
+};
 static const CoinTimeTable kTimesFwdShort = {{
     { { 0, "ta_mr_short.bin", 7128, 117.0f }, { 1, "ta_mr_long.bin", 7192, 118.0f } },
     { { 6, "ta_dk_short.bin", 6653, 111.0f }, { 6, "ta_dk_long.bin", 6976, 120.0f } },
@@ -106,22 +114,8 @@ static const CoinTimeTable kTimesRev = {{
     { { 2, "ta_yi_shortR.bin", 7558, 123.9f }, { 4, "ta_yi_longR.bin", 8199, 134.6f } },
     { { 11, "ta_dn_shortR.bin", 7708, 126.4f }, { 0, "ta_dn_longR.bin", 7687, 126.1f } },
 }};
-/* Ticket label per kind, [i][isEnglishVersion()]. */
-extern "C" const char *g_coinTicketTexts[10][2] = {
-    { kTicketChonmage, "Special" },
-    { kTicketWanted, "Special" },
-    { "アフロ", "Special" },
-    { kTicketGeisha, "Special" },
-    { kTicketKaizoku, "Special" },
-    { "かぶと", "Special" },
-    { kTicketKumachan, "Special" },
-    { kTicketNekomimi, "Special" },
-    { kTicketMagician, "Special" },
-    { kTicketKyouryuu, "Special" },
-};
 } /* extern "C" */
 
-#include "game/types/PlayerData.h"
 extern "C" {
 
 /* The bonuses of the last race; -1 = not awarded. */
@@ -142,9 +136,6 @@ extern int g_coinMilestoneRewards[57];
 #include "game/Debug.h"
 
 } /* extern "C" */
-
-#include "game/types/RoundResult.h"
-#include "game/types/RankSlot.h"
 
 extern "C" {
 
@@ -172,7 +163,6 @@ static inline unsigned char IsCourseCleared(int index) { return (&g_playerData.c
 
 /* The coin ticket and milestone tables and their lookups. */
 /* --- owned .data 0x804EDB40..0x804EDB90 (tools/own_data.py) --- */
-#include "game/types/CoinTimeTable.h"
 
 extern "C" {
 
@@ -211,6 +201,11 @@ const char *CoinTicket_GetText(int i) { return g_coinTicketTexts[i][isEnglishVer
 
 int CoinTicket_GetAnimId(int i) { return g_coinTicketAnimIds[i]; }
 
+/* The coins this race earns: coins picked up, a bonus for reaching the coin
+ * goal, a placing bonus (GP, versus; places past 3rd get the last column),
+ * and in time attack a time bonus against the course's par time (100cc,
+ * 150cc) and, at 150cc on a course already cleared, a bonus for 1st.
+ * A bonus that does not apply stays -1. Declared int but returns nothing. */
 int CalcEarnedCoins(void) {
     int cc;
     int rank;
@@ -302,6 +297,9 @@ void AddChallengeCoins(void) {
 
 void CheckEarnedCoinMilestones(PlayerData *playerData) { CheckCoinMilestones(playerData, g_earnedCoins); }
 
+/* Walks the coin mileage from the card's value up to value + add and, for
+ * each item milestone passed, gives the card an item for the character.
+ * The items given are listed in g_coinMilestoneRewards, ended by -1. */
 void CheckCoinMilestones(PlayerData *playerData, int add) {
     int i;
     int count;
@@ -323,7 +321,7 @@ void CheckCoinMilestones(PlayerData *playerData, int add) {
     }
     for (mileage = GetCoinMilage(playerData); mileage <= end; mileage++) {
         if (mileage >= m->threshold) {
-            if (m->type == 1) {
+            if (m->type == MILESTONE_ITEM) {
                 int id;
                 CardReward_PickForCharacter(g_characterId);
                 id = CardReward_GetPicked();
@@ -366,105 +364,105 @@ int GetTaTimeBonus(void) { return g_taTimeBonus; }
 int GetTaExtraBonus(void) { return g_taExtraBonus; }
 
 int GetCoinMilageBeforeRace(void) { return g_coinMilageBeforeRace; }
-void SetChallengeCoins(int n) { g_challengeCoins = n; }
+void SetChallengeCoins(int coins) { g_challengeCoins = coins; }
 
-/* The milestone table (type 0..4, param = index within the type). Its
+/* The milestone table (param = index within the type). Its
  * entries are constructed, so the compiler fills it from the unit's static
  * initializer. */
 CoinMilestone g_coinMilestones[93] = {
-    CoinMilestone(30, 3, 0),
-    CoinMilestone(70, 0, 0),
-    CoinMilestone(110, 1, 0),
-    CoinMilestone(150, 3, 1),
-    CoinMilestone(190, 1, 1),
-    CoinMilestone(230, 1, 2),
-    CoinMilestone(270, 3, 2),
-    CoinMilestone(310, 0, 1),
-    CoinMilestone(350, 1, 3),
-    CoinMilestone(390, 3, 3),
-    CoinMilestone(430, 1, 4),
-    CoinMilestone(470, 1, 5),
-    CoinMilestone(510, 3, 4),
-    CoinMilestone(550, 0, 2),
-    CoinMilestone(590, 1, 6),
-    CoinMilestone(630, 3, 5),
-    CoinMilestone(670, 1, 7),
-    CoinMilestone(710, 1, 8),
-    CoinMilestone(750, 3, 6),
-    CoinMilestone(790, 0, 3),
-    CoinMilestone(830, 1, 9),
-    CoinMilestone(870, 3, 7),
-    CoinMilestone(910, 1, 10),
-    CoinMilestone(950, 1, 11),
-    CoinMilestone(990, 3, 8),
-    CoinMilestone(1030, 0, 4),
-    CoinMilestone(1070, 1, 12),
-    CoinMilestone(1110, 3, 9),
-    CoinMilestone(1150, 1, 13),
-    CoinMilestone(1190, 1, 14),
-    CoinMilestone(1230, 3, 10),
-    CoinMilestone(1270, 0, 5),
-    CoinMilestone(1310, 1, 15),
-    CoinMilestone(1350, 3, 11),
-    CoinMilestone(1390, 1, 16),
-    CoinMilestone(1430, 1, 17),
-    CoinMilestone(1470, 3, 12),
-    CoinMilestone(1510, 0, 6),
-    CoinMilestone(1550, 1, 18),
-    CoinMilestone(1590, 4, 0),
-    CoinMilestone(1630, 1, 19),
-    CoinMilestone(1670, 1, 20),
-    CoinMilestone(1710, 4, 1),
-    CoinMilestone(1750, 0, 7),
-    CoinMilestone(1790, 1, 21),
-    CoinMilestone(1830, 4, 2),
-    CoinMilestone(1870, 1, 22),
-    CoinMilestone(1910, 1, 23),
-    CoinMilestone(1950, 4, 3),
-    CoinMilestone(1990, 0, 8),
-    CoinMilestone(2030, 1, 24),
-    CoinMilestone(2070, 4, 4),
-    CoinMilestone(2110, 1, 25),
-    CoinMilestone(2150, 1, 26),
-    CoinMilestone(2190, 4, 5),
-    CoinMilestone(2230, 0, 9),
-    CoinMilestone(2270, 1, 27),
-    CoinMilestone(2310, 4, 6),
-    CoinMilestone(2350, 1, 28),
-    CoinMilestone(2390, 1, 29),
-    CoinMilestone(2430, 4, 7),
-    CoinMilestone(2470, 1, 30),
-    CoinMilestone(2510, 1, 31),
-    CoinMilestone(2550, 4, 8),
-    CoinMilestone(2590, 1, 32),
-    CoinMilestone(2630, 1, 33),
-    CoinMilestone(2670, 4, 9),
-    CoinMilestone(2710, 1, 34),
-    CoinMilestone(2750, 1, 35),
-    CoinMilestone(2790, 4, 10),
-    CoinMilestone(2830, 1, 36),
-    CoinMilestone(2870, 1, 37),
-    CoinMilestone(2910, 4, 11),
-    CoinMilestone(2950, 1, 38),
-    CoinMilestone(2990, 1, 39),
-    CoinMilestone(3030, 4, 12),
-    CoinMilestone(3070, 1, 40),
-    CoinMilestone(3110, 1, 41),
-    CoinMilestone(3150, 1, 42),
-    CoinMilestone(3190, 1, 43),
-    CoinMilestone(3230, 1, 44),
-    CoinMilestone(3270, 1, 45),
-    CoinMilestone(3310, 1, 46),
-    CoinMilestone(3350, 1, 47),
-    CoinMilestone(3390, 1, 48),
-    CoinMilestone(3430, 1, 49),
-    CoinMilestone(3470, 1, 50),
-    CoinMilestone(3510, 1, 51),
-    CoinMilestone(3550, 1, 52),
-    CoinMilestone(3590, 1, 53),
-    CoinMilestone(3630, 1, 54),
-    CoinMilestone(3670, 1, 55),
-    CoinMilestone(4000, 2, 0),
+    CoinMilestone(30, MILESTONE_ORIGINAL_KART, 0),
+    CoinMilestone(70, MILESTONE_TICKET, 0),
+    CoinMilestone(110, MILESTONE_ITEM, 0),
+    CoinMilestone(150, MILESTONE_ORIGINAL_KART, 1),
+    CoinMilestone(190, MILESTONE_ITEM, 1),
+    CoinMilestone(230, MILESTONE_ITEM, 2),
+    CoinMilestone(270, MILESTONE_ORIGINAL_KART, 2),
+    CoinMilestone(310, MILESTONE_TICKET, 1),
+    CoinMilestone(350, MILESTONE_ITEM, 3),
+    CoinMilestone(390, MILESTONE_ORIGINAL_KART, 3),
+    CoinMilestone(430, MILESTONE_ITEM, 4),
+    CoinMilestone(470, MILESTONE_ITEM, 5),
+    CoinMilestone(510, MILESTONE_ORIGINAL_KART, 4),
+    CoinMilestone(550, MILESTONE_TICKET, 2),
+    CoinMilestone(590, MILESTONE_ITEM, 6),
+    CoinMilestone(630, MILESTONE_ORIGINAL_KART, 5),
+    CoinMilestone(670, MILESTONE_ITEM, 7),
+    CoinMilestone(710, MILESTONE_ITEM, 8),
+    CoinMilestone(750, MILESTONE_ORIGINAL_KART, 6),
+    CoinMilestone(790, MILESTONE_TICKET, 3),
+    CoinMilestone(830, MILESTONE_ITEM, 9),
+    CoinMilestone(870, MILESTONE_ORIGINAL_KART, 7),
+    CoinMilestone(910, MILESTONE_ITEM, 10),
+    CoinMilestone(950, MILESTONE_ITEM, 11),
+    CoinMilestone(990, MILESTONE_ORIGINAL_KART, 8),
+    CoinMilestone(1030, MILESTONE_TICKET, 4),
+    CoinMilestone(1070, MILESTONE_ITEM, 12),
+    CoinMilestone(1110, MILESTONE_ORIGINAL_KART, 9),
+    CoinMilestone(1150, MILESTONE_ITEM, 13),
+    CoinMilestone(1190, MILESTONE_ITEM, 14),
+    CoinMilestone(1230, MILESTONE_ORIGINAL_KART, 10),
+    CoinMilestone(1270, MILESTONE_TICKET, 5),
+    CoinMilestone(1310, MILESTONE_ITEM, 15),
+    CoinMilestone(1350, MILESTONE_ORIGINAL_KART, 11),
+    CoinMilestone(1390, MILESTONE_ITEM, 16),
+    CoinMilestone(1430, MILESTONE_ITEM, 17),
+    CoinMilestone(1470, MILESTONE_ORIGINAL_KART, 12),
+    CoinMilestone(1510, MILESTONE_TICKET, 6),
+    CoinMilestone(1550, MILESTONE_ITEM, 18),
+    CoinMilestone(1590, MILESTONE_KART_TUNE, 0),
+    CoinMilestone(1630, MILESTONE_ITEM, 19),
+    CoinMilestone(1670, MILESTONE_ITEM, 20),
+    CoinMilestone(1710, MILESTONE_KART_TUNE, 1),
+    CoinMilestone(1750, MILESTONE_TICKET, 7),
+    CoinMilestone(1790, MILESTONE_ITEM, 21),
+    CoinMilestone(1830, MILESTONE_KART_TUNE, 2),
+    CoinMilestone(1870, MILESTONE_ITEM, 22),
+    CoinMilestone(1910, MILESTONE_ITEM, 23),
+    CoinMilestone(1950, MILESTONE_KART_TUNE, 3),
+    CoinMilestone(1990, MILESTONE_TICKET, 8),
+    CoinMilestone(2030, MILESTONE_ITEM, 24),
+    CoinMilestone(2070, MILESTONE_KART_TUNE, 4),
+    CoinMilestone(2110, MILESTONE_ITEM, 25),
+    CoinMilestone(2150, MILESTONE_ITEM, 26),
+    CoinMilestone(2190, MILESTONE_KART_TUNE, 5),
+    CoinMilestone(2230, MILESTONE_TICKET, 9),
+    CoinMilestone(2270, MILESTONE_ITEM, 27),
+    CoinMilestone(2310, MILESTONE_KART_TUNE, 6),
+    CoinMilestone(2350, MILESTONE_ITEM, 28),
+    CoinMilestone(2390, MILESTONE_ITEM, 29),
+    CoinMilestone(2430, MILESTONE_KART_TUNE, 7),
+    CoinMilestone(2470, MILESTONE_ITEM, 30),
+    CoinMilestone(2510, MILESTONE_ITEM, 31),
+    CoinMilestone(2550, MILESTONE_KART_TUNE, 8),
+    CoinMilestone(2590, MILESTONE_ITEM, 32),
+    CoinMilestone(2630, MILESTONE_ITEM, 33),
+    CoinMilestone(2670, MILESTONE_KART_TUNE, 9),
+    CoinMilestone(2710, MILESTONE_ITEM, 34),
+    CoinMilestone(2750, MILESTONE_ITEM, 35),
+    CoinMilestone(2790, MILESTONE_KART_TUNE, 10),
+    CoinMilestone(2830, MILESTONE_ITEM, 36),
+    CoinMilestone(2870, MILESTONE_ITEM, 37),
+    CoinMilestone(2910, MILESTONE_KART_TUNE, 11),
+    CoinMilestone(2950, MILESTONE_ITEM, 38),
+    CoinMilestone(2990, MILESTONE_ITEM, 39),
+    CoinMilestone(3030, MILESTONE_KART_TUNE, 12),
+    CoinMilestone(3070, MILESTONE_ITEM, 40),
+    CoinMilestone(3110, MILESTONE_ITEM, 41),
+    CoinMilestone(3150, MILESTONE_ITEM, 42),
+    CoinMilestone(3190, MILESTONE_ITEM, 43),
+    CoinMilestone(3230, MILESTONE_ITEM, 44),
+    CoinMilestone(3270, MILESTONE_ITEM, 45),
+    CoinMilestone(3310, MILESTONE_ITEM, 46),
+    CoinMilestone(3350, MILESTONE_ITEM, 47),
+    CoinMilestone(3390, MILESTONE_ITEM, 48),
+    CoinMilestone(3430, MILESTONE_ITEM, 49),
+    CoinMilestone(3470, MILESTONE_ITEM, 50),
+    CoinMilestone(3510, MILESTONE_ITEM, 51),
+    CoinMilestone(3550, MILESTONE_ITEM, 52),
+    CoinMilestone(3590, MILESTONE_ITEM, 53),
+    CoinMilestone(3630, MILESTONE_ITEM, 54),
+    CoinMilestone(3670, MILESTONE_ITEM, 55),
+    CoinMilestone(4000, MILESTONE_VIEW_UNLOCK, 0),
 };
 int g_coinMilestoneRewards[57];
 

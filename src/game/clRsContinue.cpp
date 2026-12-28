@@ -1,7 +1,6 @@
 /* The continue scenes after a result: clRsContinue and its GP, TA and
  * battle variants. */
 #include "game/ItemDisplay.h"
-#include "game/types/clRsCardT1.h"
 #include "game/types/PlayerData.h"
 #include "game/types/clRsContinue.h"
 #include "game/SceneRoleTransitions.h"
@@ -16,23 +15,25 @@ extern "C" {
 #include "game/ContinueScene.h"
 #include "game/clCSSceneChangeSingle.h"
 #include "game/clCSSceneNextRaceGP.h"
+struct clSceneInterface;
 clSceneInterface *clRsCard_Create(); /* clRsCard.cpp (card units) has no header yet */
 #include "game/clGame.h"
 #include "sysdolphin/baselib/state.h"
 #include "game/clMnPopup.h"
+#include "game/GameIds.h"
 }
 inline clRsContinue::clRsContinue()
     : child(0), route(ROUTE_CONTINUE), list(new clMnTaskManager), fader(new clIntCounter) {
     PreloadResource(RES_BLANK);
-    PreloadResource(0x72F);
-    PreloadResource(0x734);
-    PreloadResource(0x730);
+    PreloadResource(RES_SEL3_SHADOW);
+    PreloadResource(RES_SEL_CARD_MARIO);
+    PreloadResource(RES_SEL3_GLOW);
     /* the `== 1` on the comparison is in the code (a cror and a test) */
     if ((0.0f == g_flashFx->alpha) == 1) {
         fader->Set(255, 0, 15);
     }
     card_force_backup_now();
-    CardSession_AbortForService();
+    CardSession_PrintResults();
 }
 inline clRsContinueBT::clRsContinueBT() {
     if (g_continueAfterGpClear) {
@@ -61,18 +62,21 @@ inline clRsContinueGP::clRsContinueGP() {
 clRsContinue::~clRsContinue() {
     list->KillAll();
     ItemDisplay_GetOrCreate()->Hide();
-    ReleaseResource(0x72F);
-    ReleaseResource(0x734);
-    ReleaseResource(0x730);
+    ReleaseResource(RES_SEL3_SHADOW);
+    ReleaseResource(RES_SEL_CARD_MARIO);
+    ReleaseResource(RES_SEL3_GLOW);
 }
 
+/* Runs the child scene of the current route; when it is done, Finish picks
+ * the next route, and the last fades the screen out. A full-screen fade is
+ * drawn over everything. */
 void clRsContinue::Update() {
     list->Update();
     if (!child) {
         if (route == ROUTE_FADE_OUT) {
             g_flashFx->FadeOut();
             if (0.0f == g_flashFx->alpha && fader->Value() == 255) {
-                clMnTaskManager_Kill(list.get(), 0);
+                list->Kill(0);
                 done = 1;
             }
         } else {
@@ -88,7 +92,7 @@ void clRsContinue::Update() {
     }
     ResCtrl ctrl;
     unsigned char color = fader->Value();
-    ctrl.mode = 2;
+    ctrl.mode = RESCTRL_TEV_COLOR;
     ctrl.SetSize(640.0f, 480.0f);
     ctrl.Show(320.0f, 240.0f, 1.0f);
     ctrl.SetColor(color);
@@ -108,10 +112,11 @@ void clRsContinue::Draw() {
 
 clRsContinueGP::~clRsContinueGP() {}
 
-extern "C" clRsContinueGP *clRsContinueGP_Create() { return new clRsContinueGP; }
+extern "C" clSceneInterface *clRsContinueGP_Create() { return new clRsContinueGP; }
 
 void clRsContinueGP::Destroy() { delete this; }
 
+/* The scene of each route: the next race, the continue choice, or the card save. */
 void clRsContinueGP::Start(int route) {
     if (!child) {
         switch (route) {
@@ -132,6 +137,9 @@ void clRsContinueGP::Start(int route) {
     }
 }
 
+/* After the next race or the card: fade out. After the continue choice: fade
+ * out when the player continued, else go to the card save if the card reader
+ * is fitted and on. */
 void clRsContinueGP::Finish(int route) {
     if (child) {
         switch (route) {
@@ -245,6 +253,8 @@ void clRsContinueBT::Start(int route) {
     }
 }
 
+/* Like GP, but a player who continues without being a guest of the link goes
+ * through the change to a single game first. */
 void clRsContinueBT::Finish(int route) {
     if (child) {
         switch (route) {
@@ -288,8 +298,3 @@ void clRsContinueBT::Finish(int route) {
         }
     }
 }
-
-/* The code of this function follows clRsCard.cpp's static initialiser, so it
- * belongs to this file or to a header's inline copy; as an inline of
- * types/clRsCardT1.h it came out in front of the initialiser. */
-void clRsCardT1::Finish() { delete this; }

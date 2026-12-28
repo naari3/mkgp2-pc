@@ -11,6 +11,7 @@
  * -sym on their out-of-line destructors follow the file's .text; the dead
  * out-of-line constructor at the end generates them where the target has
  * them (docs/notes/rtti_classes.md, "clScreenEffect"). */
+#include "game/Clamp.h"
 #include "game/TransitionEffect.h"
 #include "game/types/clCamera.h"
 #include "game/types/size_t.h"
@@ -18,45 +19,36 @@
 #include "game/singleton.h"
 
 #include "game/types/operator_new.h"
-
-extern "C" {
-#include "game/MemoryManager_Alloc.h"
-#include "game/clTPLLoad.h"
-}
-
 #include "game/types/clScreenEffect.h"
-inline clScreenEffect *clScreenEffect::Create()
-{
-    if (SINGLETON_INSTANCE(ms_instance) == 0) new clScreenEffect;
-    return SINGLETON_INSTANCE(ms_instance);
-}
-
-
-
 #include "game/types/ScopedTimer.h"
-
-
-
-
-/* GX setup shared by the screen-space effects. */
 #include <dolphin/gx.h>
 #include <dolphin/mtx.h>
-extern "C" {
-#include "game/types/math_fns.h"
-#include "game/clGame.h"
-#include "game/clNormal3D.h"
-GXTexObj *BackupBuffer_InitAsTexture(void); /* game/BootDispatcher.h does not declare it: BootDispatcher.cpp has its own GXTexObj, and the header's other users see dolphin's */
-}
 #include "game/types/TransitionTextureVertex.h"
 #include "game/StrPcbDevice.h"
 
-static inline void ScreenProjection(Mtx44 projection)
-{
-    C_MTXOrtho(projection, 240.0f, -240.0f, -320.0f,
-               320.0f, 100.0f, 1000.0f);
+#include "game/types/operator_new.h"
+#include "game/clTPLLoad.h"
+#include "game/types/math_fns.h"
+#include "game/clGame.h"
+#include "game/clNormal3D.h"
+#include "sysdolphin/baselib/state.h"
+
+inline clScreenEffect *clScreenEffect::Create() {
+    if (GetInstance() == 0) {
+        new clScreenEffect;
+    }
+    return GetInstance();
+}
+
+/* GX setup shared by the screen-space effects. */
+extern "C" {
+GXTexObj *BackupBuffer_InitAsTexture(); /* BootDispatcher.cpp; its header stays free of the GX types */
+}
+
+static inline void ScreenProjection(Mtx44 projection) {
+    C_MTXOrtho(projection, 240.0f, -240.0f, -320.0f, 320.0f, 100.0f, 1000.0f);
     GXSetProjection(projection, GX_ORTHOGRAPHIC);
-    GXSetViewport(0.0f, 0.0f, 640.0f, 480.0f,
-                  0.0f, 1.0f);
+    GXSetViewport(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1.0f);
     GXSetScissor(0, 0, 640, 480);
 }
 /* One look-at camera per effect. Each helper has its own eye, up and target
@@ -64,71 +56,64 @@ static inline void ScreenProjection(Mtx44 projection)
  * it reads the function, so the eighteen vectors at .rodata 0x80311CA0 stand
  * in the order of these definitions, not in the order of the calls, and
  * the flash and the quad pass share the three of FlashCamera. */
-static inline void IrisCamera(Mtx view, double angle)
-{
+static inline void IrisCamera(Mtx view, double angle) {
     Vec eye = { 0.0f, 0.0f, -300.0f };
     Vec up = { 0.0f, 0.0f, 0.0f };
-    up.x = (float)cos(angle);
-    up.y = -(float)sin(angle);
+    up.x = cosf(angle);
+    up.y = -sinf(angle);
     Vec target = { 0.0f, 0.0f, 0.0f };
     C_MTXLookAt(view, &eye, &up, &target);
     GXLoadPosMtxImm(view, GX_PNMTX0);
 }
-static inline void FadeCamera(Mtx view)
-{
+static inline void FadeCamera(Mtx view) {
     Vec eye = { 0.0f, 0.0f, -300.0f };
     static float angle = 90.0f;
     Vec up = { 0.0f, 0.0f, 0.0f };
-    up.x = (float)cos((float)(0.017453292519943295 * angle));
-    up.y = -(float)sin((float)(0.017453292519943295 * angle));
+    up.x = cosf(0.017453292519943295 * angle);
+    up.y = -sinf(0.017453292519943295 * angle);
     Vec target = { 0.0f, 0.0f, 0.0f };
     C_MTXLookAt(view, &eye, &up, &target);
     GXLoadPosMtxImm(view, GX_PNMTX0);
 }
-static inline void ShakeCamera(Mtx view)
-{
+static inline void ShakeCamera(Mtx view) {
     Vec eye = { 0.0f, 0.0f, -300.0f };
     static float angle = 90.0f;
     Vec up = { 0.0f, 0.0f, 0.0f };
-    up.x = (float)cos((float)(0.017453292519943295 * angle));
-    up.y = -(float)sin((float)(0.017453292519943295 * angle));
+    up.x = cosf(0.017453292519943295 * angle);
+    up.y = -sinf(0.017453292519943295 * angle);
     Vec target = { 0.0f, 0.0f, 0.0f };
     C_MTXLookAt(view, &eye, &up, &target);
     GXLoadPosMtxImm(view, GX_PNMTX0);
 }
-static inline void FlashCamera(Mtx view, double angle)
-{
+static inline void FlashCamera(Mtx view, double angle) {
     Vec eye = { 0.0f, 0.0f, -300.0f };
     Vec up = { 0.0f, 0.0f, 0.0f };
-    up.x = (float)cos(angle);
-    up.y = -(float)sin(angle);
+    up.x = cosf(angle);
+    up.y = -sinf(angle);
     Vec target = { 0.0f, 0.0f, 0.0f };
     C_MTXLookAt(view, &eye, &up, &target);
     GXLoadPosMtxImm(view, GX_PNMTX0);
 }
-static inline void RouletteQuadCamera(Mtx view, double angle)
-{
+static inline void RouletteQuadCamera(Mtx view, double angle) {
     Vec eye = { 0.0f, 0.0f, -300.0f };
     Vec up = { 0.0f, 0.0f, 0.0f };
-    up.x = (float)cos(angle);
-    up.y = -(float)sin(angle);
+    up.x = cosf(angle);
+    up.y = -sinf(angle);
     Vec target = { 0.0f, 0.0f, 0.0f };
     C_MTXLookAt(view, &eye, &up, &target);
     GXLoadPosMtxImm(view, GX_PNMTX0);
 }
-static inline void RouletteOverlayCamera(Mtx view)
-{
+static inline void RouletteOverlayCamera(Mtx view) {
     Vec eye = { 0.0f, 0.0f, -300.0f };
     static float angle = 90.0f;
     Vec up = { 0.0f, 0.0f, 0.0f };
-    up.x = (float)cos((float)(0.017453292519943295 * angle));
-    up.y = -(float)sin((float)(0.017453292519943295 * angle));
+    up.x = cosf(0.017453292519943295 * angle);
+    up.y = -sinf(0.017453292519943295 * angle);
     Vec target = { 0.0f, 0.0f, 0.0f };
     C_MTXLookAt(view, &eye, &up, &target);
     GXLoadPosMtxImm(view, GX_PNMTX0);
 }
-static inline void ScreenVertexFormat(bool textured)
-{
+static inline void ScreenVertexFormat(bool textured) {
     GXClearVtxDesc();
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_F32, 0);
     GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
@@ -139,20 +124,12 @@ static inline void ScreenVertexFormat(bool textured)
         GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
     }
 }
-static inline void RestoreScreenChannel()
-{
-    GXSetChanCtrl(GX_COLOR0A0, GX_ENABLE, GX_SRC_VTX, GX_SRC_VTX,
-                  GX_LIGHT0, GX_DF_CLAMP, GX_AF_NONE);
+static inline void RestoreScreenChannel() {
+    GXSetChanCtrl(GX_COLOR0A0, GX_ENABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT0, GX_DF_CLAMP, GX_AF_NONE);
 }
-extern "C" void TransitionEffect_DrawCarRouletteAndQuad(TransitionRouletteInit *self, float fade, float angle);
 
-extern "C" {
-#include "sysdolphin/baselib/state.h"
-}
-extern "C" void TransitionEffect_DrawCarRouletteOverlay(TransitionRouletteInit *);
 
-static inline void ScreenFlatMaterial(GXBlendFactor dst)
-{
+static inline void ScreenFlatMaterial(GXBlendFactor dst) {
     GXSetNumTevStages(1);
     GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
     GXSetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
@@ -163,8 +140,7 @@ static inline void ScreenFlatMaterial(GXBlendFactor dst)
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_F32, 0);
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
 }
-static inline void ScreenTexturedMaterial()
-{
+static inline void ScreenTexturedMaterial() {
     GXLoadTexObj(BackupBuffer_InitAsTexture(), GX_TEXMAP0);
     GXSetNumTexGens(1);
     GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_TEX0, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
@@ -173,8 +149,8 @@ static inline void ScreenTexturedMaterial()
     GXSetTevOp(GX_TEVSTAGE0, GX_MODULATE);
     GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_SET);
 }
-static inline void ScreenFlatQuad(unsigned char r, unsigned char g, unsigned char b, unsigned char a)
-{
+/* One 640x480 quad of colour (r, g, b, a) over the screen. */
+static inline void ScreenFlatQuad(unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     float y1, x1, y0, x0;
     x0 = -320.0f;
@@ -182,34 +158,27 @@ static inline void ScreenFlatQuad(unsigned char r, unsigned char g, unsigned cha
     x1 = 320.0f;
     y1 = 240.0f;
     GXPosition2f32(x0, y0);
-    GXColor4u8(r,g,b,a);
+    GXColor4u8(r, g, b, a);
     GXPosition2f32(x1, y0);
-    GXColor4u8(r,g,b,a);
+    GXColor4u8(r, g, b, a);
     GXPosition2f32(x1, y1);
-    GXColor4u8(r,g,b,a);
+    GXColor4u8(r, g, b, a);
     GXPosition2f32(x0, y1);
-    GXColor4u8(r,g,b,a);
+    GXColor4u8(r, g, b, a);
 }
-static inline void ScreenTableQuad(float ox, float oy)
-{
+/* Four textured quads that frame a 140x60 hole in the middle of the screen
+ * (bright at the edges, faint at the hole), shifted by (ox, oy). */
+static inline void ScreenTableQuad(float ox, float oy) {
     GXBegin(GX_QUADS, GX_VTXFMT0, 16);
     static TransitionTextureVertex verts[16] = {
-        { -5.0f, -5.0f, 5.0f, 5.0f, 0xFFFFFFF0 },
-        { 645.0f, -5.0f, 635.0f, 5.0f, 0xFFFFFFF0 },
-        { 390.0f, 210.0f, 390.0f, 210.0f, 0xFFFFFF40 },
-        { 250.0f, 210.0f, 250.0f, 210.0f, 0xFFFFFF40 },
-        { 250.0f, 270.0f, 250.0f, 270.0f, 0xFFFFFF40 },
-        { 390.0f, 270.0f, 390.0f, 270.0f, 0xFFFFFF40 },
-        { 645.0f, 485.0f, 635.0f, 475.0f, 0xFFFFFFF0 },
-        { -5.0f, 485.0f, 5.0f, 475.0f, 0xFFFFFFF0 },
-        { 250.0f, 210.0f, 250.0f, 210.0f, 0xFFFFFF40 },
-        { 250.0f, 270.0f, 250.0f, 270.0f, 0xFFFFFF40 },
-        { -5.0f, 485.0f, 5.0f, 475.0f, 0xFFFFFFF0 },
-        { -5.0f, -5.0f, 5.0f, 5.0f, 0xFFFFFFF0 },
-        { 645.0f, -5.0f, 635.0f, 5.0f, 0xFFFFFFF0 },
-        { 645.0f, 485.0f, 635.0f, 475.0f, 0xFFFFFFF0 },
-        { 390.0f, 270.0f, 390.0f, 270.0f, 0xFFFFFF40 },
-        { 390.0f, 210.0f, 390.0f, 210.0f, 0xFFFFFF40 }
+        { -5.0f, -5.0f, 5.0f, 5.0f, 0xFFFFFFF0 },       { 645.0f, -5.0f, 635.0f, 5.0f, 0xFFFFFFF0 },
+        { 390.0f, 210.0f, 390.0f, 210.0f, 0xFFFFFF40 }, { 250.0f, 210.0f, 250.0f, 210.0f, 0xFFFFFF40 },
+        { 250.0f, 270.0f, 250.0f, 270.0f, 0xFFFFFF40 }, { 390.0f, 270.0f, 390.0f, 270.0f, 0xFFFFFF40 },
+        { 645.0f, 485.0f, 635.0f, 475.0f, 0xFFFFFFF0 }, { -5.0f, 485.0f, 5.0f, 475.0f, 0xFFFFFFF0 },
+        { 250.0f, 210.0f, 250.0f, 210.0f, 0xFFFFFF40 }, { 250.0f, 270.0f, 250.0f, 270.0f, 0xFFFFFF40 },
+        { -5.0f, 485.0f, 5.0f, 475.0f, 0xFFFFFFF0 },    { -5.0f, -5.0f, 5.0f, 5.0f, 0xFFFFFFF0 },
+        { 645.0f, -5.0f, 635.0f, 5.0f, 0xFFFFFFF0 },    { 645.0f, 485.0f, 635.0f, 475.0f, 0xFFFFFFF0 },
+        { 390.0f, 270.0f, 390.0f, 270.0f, 0xFFFFFF40 }, { 390.0f, 210.0f, 390.0f, 210.0f, 0xFFFFFF40 }
     };
     TransitionTextureVertex *v = verts;
     for (int i = 0; i < 16; ++i) {
@@ -219,39 +188,44 @@ static inline void ScreenTableQuad(float ox, float oy)
         ++v;
     }
 }
-static inline void ScreenFlashSetup()
-{
+static inline void ScreenFlashSetup() {
     Mtx44 projection3;
     Mtx view3;
     ScreenProjection(projection3);
     FlashCamera(view3, 1.5707963705062866);
 }
 
-
-
-
-
+/* Start a timed effect (seconds): a fade after `duration`, an iris that
+ * closes and opens again over `duration`, a flash, a shake, or the roulette
+ * (restarting it only refreshes its time). The colour quad has no time: it
+ * takes SetQuadColor, and Start returns 0 for it. */
 int clScreenEffect::Start(float duration, int mode) {
     switch (mode) {
-    case SCREENFX_NONE: break;
+    case SCREENFX_NONE:
+        break;
     case SCREENFX_FADE: {
-        TransitionFade *p = fade.p;
+        TransitionFade *p = fade.get();
         p->delay = duration;
         p->remaining = 1.0f;
         break;
     }
     case SCREENFX_IRIS: {
-        TransitionIris *p = iris.p;
+        TransitionIris *p = iris.get();
         p->closing = 0;
         p->remaining = 1.0f;
         p->step = 1.0f / (60.0f * duration);
         break;
     }
-    case SCREENFX_FLASH: flash.p->remaining = duration; break;
-    case SCREENFX_SHAKE: shake.p->remaining = duration; break;
-    case SCREENFX_QUAD: return 0;
+    case SCREENFX_FLASH:
+        flash->remaining = duration;
+        break;
+    case SCREENFX_SHAKE:
+        shake->remaining = duration;
+        break;
+    case SCREENFX_QUAD:
+        return 0;
     case SCREENFX_ROULETTE: {
-        TransitionRouletteInit *p = roulette.p;
+        TransitionRouletteInit *p = roulette.get();
         if (p->remaining > 0.0f) {
             p->remaining = duration;
         } else {
@@ -271,12 +245,20 @@ int clScreenEffect::Start(float duration, int mode) {
     return 1;
 }
 
+/* Turn on the full-screen colour quad (SCREENFX_QUAD only; 0 for the timed
+ * effects). */
 int clScreenEffect::SetQuadColor(int mode, float r, float g, float b, float alpha) {
     switch (mode) {
-    case SCREENFX_NONE: break;
-    case SCREENFX_FADE: case SCREENFX_IRIS: case SCREENFX_FLASH: case SCREENFX_SHAKE: case SCREENFX_ROULETTE: return 0;
+    case SCREENFX_NONE:
+        break;
+    case SCREENFX_FADE:
+    case SCREENFX_IRIS:
+    case SCREENFX_FLASH:
+    case SCREENFX_SHAKE:
+    case SCREENFX_ROULETTE:
+        return 0;
     case SCREENFX_QUAD: {
-        TransitionQuad *p = quad.p;
+        TransitionQuad *p = quad.get();
         p->r = r;
         p->g = g;
         p->b = b;
@@ -291,21 +273,23 @@ int clScreenEffect::SetQuadColor(int mode, float r, float g, float b, float alph
     return 1;
 }
 
-extern "C" void TransitionEffect_DrawCarRouletteAndQuad(TransitionRouletteInit *self, float fade, float angle)
-{
-    MtxPtr matrix = GetCourseScene3D()->GetProjMatrix_Cached();
+/* The roulette model in front of the course camera, coming from 1000 to
+ * 500 units away and fading in with fade, turned by angle; then a cyan
+ * quad over the screen. */
+void TransitionRouletteInit::DrawCarAndQuad(float fade, float angle) {
+    MtxPtr matrix = GetCourseScene3D()->GetInvViewMatrix();
     Vec position;
     position.x = 0.0f;
     position.y = 0.0f;
     position.z = -500.0f * fade + (-1000.0f) * (1.0f - fade);
     PSMTXMultVec(matrix, &position, &position);
-    self->holder.object->SetJObjPositionXYZ(position.x, position.y, position.z);
-    self->holder.object->SetJObjScaleXYZ(40.0f, 40.0f, 40.0f);
-    self->holder.object->SetColorRGBA(0, fade, fade, fade, fade);
-    self->holder.object->TranslateAndMul(0.0f, angle, 0);
-    self->holder.object->RenderJObjTree(7);
+    model->SetJObjPositionXYZ(position.x, position.y, position.z);
+    model->SetJObjScaleXYZ(40.0f, 40.0f, 40.0f);
+    model->SetColorRGBA(0, fade, fade, fade, fade);
+    model->TranslateAndMul(0.0f, angle, 0);
+    model->RenderJObjTree(7);
     float c;
-    float alpha = 0.8f * self->fade;
+    float alpha = 0.8f * this->fade;
     GXSetZMode(GX_DISABLE, GX_ALWAYS, GX_ENABLE);
     GXSetZCompLoc(GX_FALSE);
     GXSetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
@@ -316,20 +300,22 @@ extern "C" void TransitionEffect_DrawCarRouletteAndQuad(TransitionRouletteInit *
     RouletteQuadCamera(view, 1.5707963705062866);
     ScreenFlatMaterial(GX_BL_ONE);
     unsigned int a, b, g, r;
-    r = (int)Saturate_Double(0.0f, 0.0f, 255.0f);
+    r = (int)Saturate<float>(0.0f, 0.0f, 255.0f);
     c = 255.0f * alpha;
-    g = (int)Saturate_Double(c, 0.0f, 255.0f);
-    b = (int)Saturate_Double(c, 0.0f, 255.0f);
-    a = (int)Saturate_Double(255.0f * (0.7f * alpha), 0.0f, 255.0f);
+    g = (int)Saturate<float>(c, 0.0f, 255.0f);
+    b = (int)Saturate<float>(c, 0.0f, 255.0f);
+    a = (int)Saturate<float>(255.0f * (0.7f * alpha), 0.0f, 255.0f);
     ScreenFlatQuad(r, g, b, a);
     RestoreScreenChannel();
 }
 
-extern "C" void TransitionEffect_DrawCarRouletteOverlay(TransitionRouletteInit *self)
-{
-    if (self->remaining <= 0.0f) return;
-    TransitionEffect_DrawCarRouletteAndQuad(self, self->fade, self->speed);
-    if (self->active != 1) return;
+/* The roulette transition: the turning model (DrawCarAndQuad)
+ * and, while active, a frame of four quads over it, nearly opaque at the
+ * screen's edges and fading towards a 140 x 60 hole in the middle. */
+void TransitionRouletteInit::Draw() {
+    if (remaining <= 0.0f) return;
+    DrawCarAndQuad(fade, speed);
+    if (active != 1) return;
     GXSetZMode(GX_DISABLE, GX_NEVER, GX_DISABLE);
     GXSetZCompLoc(GX_FALSE);
     GXSetCullMode(GX_CULL_BACK);
@@ -337,13 +323,7 @@ extern "C" void TransitionEffect_DrawCarRouletteOverlay(TransitionRouletteInit *
     Mtx44 projection;
     ScreenProjection(projection);
     RouletteOverlayCamera(view);
-    GXLoadTexObj(BackupBuffer_InitAsTexture(), GX_TEXMAP0);
-    GXSetNumTexGens(1);
-    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_TEX0, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
-    GXSetNumTevStages(1);
-    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
-    GXSetTevOp(GX_TEVSTAGE0, GX_MODULATE);
-    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_SET);
+    ScreenTexturedMaterial();
     GXSetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
     GXSetNumChans(1);
     ScreenVertexFormat(true);
@@ -376,6 +356,8 @@ extern "C" void TransitionEffect_DrawCarRouletteOverlay(TransitionRouletteInit *
     RestoreScreenChannel();
 }
 
+/* Draw the current effect if it is `pass`; every effect but the flash draws
+ * in the 2D overlay view and restores the render state afterwards. */
 void clScreenEffect::RenderPass(int pass) {
     unsigned int fadeAlpha;
     unsigned int r, g, b, a;
@@ -389,18 +371,23 @@ void clScreenEffect::RenderPass(int pass) {
     Mtx44 projection4;
     Mtx view5;
     Mtx44 projection5;
-    ScopedTimer timer(0x2C);
-    if (mode != pass) return;
+    ScopedTimer timer(METRIC_SCREFF_DRAW);
+    if (mode != pass) {
+        return;
+    }
     if (mode != SCREENFX_FLASH) {
-        NamCamTexture_ctor(&renderState);
+        renderState.Save();
         OverlayView_Setup(0);
     }
     switch (pass) {
-    case SCREENFX_NONE: break;
+    case SCREENFX_NONE:
+        break;
     case SCREENFX_FADE: {
         TransitionFade *payload;
-        payload = fade.p;
-        if (payload->delay <= 0.0f && payload->remaining <= 0.0f) break;
+        payload = fade.get();
+        if (payload->delay <= 0.0f && payload->remaining <= 0.0f) {
+            break;
+        }
         GXSetZMode(GX_DISABLE, GX_ALWAYS, GX_ENABLE);
         GXSetZCompLoc(GX_FALSE);
         GXSetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
@@ -416,7 +403,7 @@ void clScreenEffect::RenderPass(int pass) {
         GXSetTevOp(GX_TEVSTAGE0, GX_MODULATE);
         GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_SET);
         ScreenVertexFormat(true);
-        fadeAlpha = (int)Saturate_Double(200.0f * payload->remaining, 0.0f, 200.0f);
+        fadeAlpha = (int)Saturate<float>(200.0f * payload->remaining, 0.0f, 200.0f);
         GXBegin(GX_QUADS, GX_VTXFMT0, 4);
         float y1, t1, x1, t0, y0, x0;
         x0 = -320.0f;
@@ -426,24 +413,26 @@ void clScreenEffect::RenderPass(int pass) {
         t1 = 1.0f;
         y1 = 240.0f;
         GXPosition2f32(x0, y0);
-        GXColor4u8(255,255,255,fadeAlpha);
+        GXColor4u8(255, 255, 255, fadeAlpha);
         GXTexCoord2f32(t0, t0);
         GXPosition2f32(x1, y0);
-        GXColor4u8(255,255,255,fadeAlpha);
+        GXColor4u8(255, 255, 255, fadeAlpha);
         GXTexCoord2f32(t1, t0);
         GXPosition2f32(x1, y1);
-        GXColor4u8(255,255,255,fadeAlpha);
+        GXColor4u8(255, 255, 255, fadeAlpha);
         GXTexCoord2f32(t1, t1);
         GXPosition2f32(x0, y1);
-        GXColor4u8(255,255,255,fadeAlpha);
+        GXColor4u8(255, 255, 255, fadeAlpha);
         GXTexCoord2f32(t0, t1);
         RestoreScreenChannel();
         break;
     }
     case SCREENFX_IRIS: {
         TransitionIris *payload;
-        payload = iris.p;
-        if (payload->remaining <= 0.0f && payload->closing == 1) break;
+        payload = iris.get();
+        if (payload->remaining <= 0.0f && payload->closing == 1) {
+            break;
+        }
         GXSetZMode(GX_DISABLE, GX_ALWAYS, GX_ENABLE);
         GXSetZCompLoc(GX_FALSE);
         GXSetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
@@ -470,24 +459,28 @@ void clScreenEffect::RenderPass(int pass) {
     }
     case SCREENFX_FLASH: {
         TransitionFlash *payload;
-        payload = flash.p;
-        if (!payload->active) break;
+        payload = flash.get();
+        if (!payload->active) {
+            break;
+        }
         GXSetZMode(GX_DISABLE, GX_ALWAYS, GX_ENABLE);
         GXSetZCompLoc(GX_FALSE);
         GXSetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
         GXSetCullMode(GX_CULL_BACK);
         ScreenFlashSetup();
         ScreenFlatMaterial(GX_BL_INVSRCALPHA);
-        r = (int)Saturate_Double(255.0f * payload->r, 0.0f, 255.0f);
-        g = (int)Saturate_Double(255.0f * payload->g, 0.0f, 255.0f);
-        b = (int)Saturate_Double(255.0f * payload->b, 0.0f, 255.0f);
-        a = (int)Saturate_Double(255.0f * payload->alpha, 0.0f, 255.0f);
-        ScreenFlatQuad(r,g,b,a);
+        r = (int)Saturate<float>(255.0f * payload->r, 0.0f, 255.0f);
+        g = (int)Saturate<float>(255.0f * payload->g, 0.0f, 255.0f);
+        b = (int)Saturate<float>(255.0f * payload->b, 0.0f, 255.0f);
+        a = (int)Saturate<float>(255.0f * payload->alpha, 0.0f, 255.0f);
+        ScreenFlatQuad(r, g, b, a);
         RestoreScreenChannel();
         break;
     }
     case SCREENFX_SHAKE: {
-        if (shake.p->remaining <= 0.0f) break;
+        if (shake->remaining <= 0.0f) {
+            break;
+        }
         GXSetZMode(GX_DISABLE, GX_NEVER, GX_DISABLE);
         GXSetZCompLoc(GX_FALSE);
         GXSetCullMode(GX_CULL_BACK);
@@ -503,8 +496,10 @@ void clScreenEffect::RenderPass(int pass) {
     }
     case SCREENFX_QUAD: {
         TransitionQuad *payload;
-        payload = quad.p;
-        if (!payload->active) break;
+        payload = quad.get();
+        if (!payload->active) {
+            break;
+        }
         GXSetZMode(GX_DISABLE, GX_ALWAYS, GX_ENABLE);
         GXSetZCompLoc(GX_FALSE);
         GXSetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
@@ -512,20 +507,22 @@ void clScreenEffect::RenderPass(int pass) {
         ScreenProjection(projection5);
         FlashCamera(view5, 1.5707963705062866);
         ScreenFlatMaterial(GX_BL_INVSRCALPHA);
-        quadR = (int)Saturate_Double(255.0f * payload->r, 0.0f, 255.0f);
-        quadG = (int)Saturate_Double(255.0f * payload->g, 0.0f, 255.0f);
-        quadB = (int)Saturate_Double(255.0f * payload->b, 0.0f, 255.0f);
-        quadA = (int)Saturate_Double(255.0f * payload->alpha, 0.0f, 255.0f);
-        ScreenFlatQuad(quadR,quadG,quadB,quadA);
+        quadR = (int)Saturate<float>(255.0f * payload->r, 0.0f, 255.0f);
+        quadG = (int)Saturate<float>(255.0f * payload->g, 0.0f, 255.0f);
+        quadB = (int)Saturate<float>(255.0f * payload->b, 0.0f, 255.0f);
+        quadA = (int)Saturate<float>(255.0f * payload->alpha, 0.0f, 255.0f);
+        ScreenFlatQuad(quadR, quadG, quadB, quadA);
         RestoreScreenChannel();
         break;
     }
-    case SCREENFX_ROULETTE: TransitionEffect_DrawCarRouletteOverlay(roulette.p); break;
+    case SCREENFX_ROULETTE:
+        roulette->Draw();
+        break;
     }
     if (mode != SCREENFX_FLASH) {
         HSD_StateInvalidate(-1);
         GXSetZMode(GX_ENABLE, GX_LEQUAL, GX_ENABLE);
-        NamCamTexture_Restore(&renderState);
+        renderState.Restore();
     }
 }
 
@@ -534,100 +531,139 @@ extern "C" clScreenEffect *TransitionEffect_GetOrCreate()
     return clScreenEffect::Create();
 }
 
-void clScreenEffect::Tick() {
-    ScopedTimer timer(0x2B);
-    unsigned char fadeActive;
-    TransitionFade *fade = this->fade.p;
-    if (fade->delay <= 0.0f && fade->remaining <= 0.0f) {
-        fadeActive = 0;
+/* One frame of each effect: 0 once it has run out. */
+inline unsigned char TransitionFade::Tick() {
+    if (delay <= 0.0f && remaining <= 0.0f) {
+        return 0;
     } else {
-        fade->delay -= 0.016666668f;
-        if (fade->delay <= 0.0f) {
-            fade->delay = 0.0f;
-            fade->remaining -= 0.016666668f;
-            if (fade->remaining <= 0.0f) fade->remaining = 0.0f;
-        }
-        fadeActive = 1;
-    }
-    TransitionIris *iris = this->iris.p;
-    unsigned char irisActive;
-    if (iris->remaining <= 0.0f) irisActive = 0;
-    else {
-        iris->remaining -= iris->step;
-        if (iris->closing == 1) {
-            iris->radius = 480.0f * (1.0f - iris->remaining);
-            iris->alpha = (unsigned int)(255.0f * iris->remaining);
-        } else {
-            iris->radius = 480.0f * iris->remaining;
-            iris->alpha = (unsigned int)(255.0f * (1.0f - iris->remaining));
-            if (iris->remaining <= 0.0f) {
-                iris->closing = 1;
-                iris->remaining = 1.0f;
+        delay -= 0.016666668f;
+        if (delay <= 0.0f) {
+            delay = 0.0f;
+            remaining -= 0.016666668f;
+            if (remaining <= 0.0f) {
+                remaining = 0.0f;
             }
         }
-        irisActive = 1;
+        return 1;
     }
-    TransitionFlash *flash = this->flash.p;
-    unsigned int flashActive;
-    flash->remaining -= 0.016666668f;
-    if (flash->remaining <= 0.0f) {
-        flash->active = flashActive = 0;
-        flash->remaining = 0.0f;
+}
+
+inline unsigned char TransitionIris::Tick() {
+    if (remaining <= 0.0f) {
+        return 0;
     } else {
-        float alpha = 0.9f * flash->remaining;
-        if (alpha > 0.9f) alpha = 0.9f;
-        flash->r = 1.0f;
-        flash->g = 1.0f;
-        flash->b = 1.0f;
-        flash->alpha = alpha;
-        flash->active = flashActive = 1;
-    }
-    float *shake = &this->shake.p->remaining;
-    unsigned char shakeActive;
-    if (*shake <= 0.0f) shakeActive = 0;
-    else { *shake -= 0.016666668f; shakeActive = 1; }
-    TransitionRouletteInit *roulette = this->roulette.p;
-    unsigned char quadActive = quad.p->active;
-    unsigned char rouletteActive;
-    if (roulette->remaining <= 0.0f) rouletteActive = 0;
-    else {
-        roulette->remaining -= 0.016666668f;
-        if (roulette->remaining > 1.0f) {
-            roulette->fade += 0.04f;
-            if (roulette->fade > 1.0f) roulette->fade = 1.0f;
+        remaining -= step;
+        if (closing == 1) {
+            radius = 480.0f * (1.0f - remaining);
+            alpha = (unsigned int)(255.0f * remaining);
         } else {
-            roulette->fade -= 0.04f;
-            if (roulette->fade < 0.0f) roulette->fade = 0.0f;
+            radius = 480.0f * remaining;
+            alpha = (unsigned int)(255.0f * (1.0f - remaining));
+            if (remaining <= 0.0f) {
+                closing = 1;
+                remaining = 1.0f;
+            }
         }
-        if (roulette->fade >= 1.0f) roulette->speed += 0.0005f;
-        if (roulette->speed > 0.04f) roulette->speed = 0.04f;
-        roulette->elapsed += 0.016666668f;
-        switch (roulette->phase) {
+        return 1;
+    }
+}
+
+inline unsigned char TransitionFlash::Tick() {
+    remaining -= 0.016666668f;
+    if (remaining <= 0.0f) {
+        active = 0;
+        remaining = 0.0f;
+        return 0;
+    } else {
+        float level = 0.9f * remaining;
+        if (level > 0.9f) {
+            level = 0.9f;
+        }
+        r = 1.0f;
+        g = 1.0f;
+        b = 1.0f;
+        alpha = level;
+        active = 1;
+        return 1;
+    }
+}
+
+inline unsigned char TransitionShakeInit::Tick() {
+    if (remaining <= 0.0f) {
+        return 0;
+    } else {
+        remaining -= 0.016666668f;
+        return 1;
+    }
+}
+
+inline unsigned char TransitionRouletteInit::Tick() {
+    if (remaining <= 0.0f) {
+        return 0;
+    } else {
+        remaining -= 0.016666668f;
+        if (remaining > 1.0f) {
+            fade += 0.04f;
+            if (fade > 1.0f) {
+                fade = 1.0f;
+            }
+        } else {
+            fade -= 0.04f;
+            if (fade < 0.0f) {
+                fade = 0.0f;
+            }
+        }
+        if (fade >= 1.0f) {
+            speed += 0.0005f;
+        }
+        if (speed > 0.04f) {
+            speed = 0.04f;
+        }
+        elapsed += 0.016666668f;
+        switch (phase) {
         case 0:
-            if (roulette->elapsed > 1.0f) {
-                ++roulette->phase;
-                roulette->elapsed = 0.0f;
-                roulette->active = 0;
+            if (elapsed > 1.0f) {
+                ++phase;
+                elapsed = 0.0f;
+                active = 0;
             }
             break;
         case 1:
-            if (roulette->elapsed > 0.1f) {
-                ++roulette->phase;
-                roulette->elapsed = 0.0f;
+            if (elapsed > 0.1f) {
+                ++phase;
+                elapsed = 0.0f;
             }
             break;
         }
-        rouletteActive = 1;
+        return 1;
     }
-    if (!fadeActive && !irisActive && !shakeActive && !(unsigned char)flashActive && !quadActive && !rouletteActive)
-        mode = SCREENFX_NONE;
 }
 
-/* An ordinary out-of-line constructor: deferred mode inlines it into
+/* Advance every effect one frame (1/60 s): the fade waits out its delay and
+ * then counts down, the iris shrinks and grows back, the white flash fades
+ * from 0.9, the roulette fades in, speeds up and fades out over its last
+ * second. Once nothing runs, mode goes back to SCREENFX_NONE. */
+void clScreenEffect::Tick() {
+    ScopedTimer timer(METRIC_SCREFF_EXEC);
+    unsigned char fadeActive = fade->Tick();
+    unsigned char irisActive = iris->Tick();
+    unsigned char flashActive = flash->Tick();
+    unsigned char shakeActive = shake->Tick();
+    unsigned char quadActive = quad->active;
+    unsigned char rouletteActive = roulette->Tick();
+    if (!fadeActive && !irisActive && !shakeActive && !flashActive && !quadActive &&
+        !rouletteActive) {
+        mode = SCREENFX_NONE;
+    }
+}
+
+/* An ordinary out-of-line constructor: it is expanded in
  * TransitionEffect_GetOrCreate and mwld strips this copy, but it is generated
  * right after the destructor, and its cleanup generates the member and base
  * destructors (in destruction order) there, as in the target. */
-clScreenEffect::clScreenEffect() {
+clScreenEffect::clScreenEffect()
+    : fade(new TransitionFadeInit), iris(new TransitionIrisInit), shake(new TransitionShakeInit),
+      flash(new TransitionFlashInit), quad(new TransitionQuadInit), roulette(new TransitionRouletteInit) {
     mode = SCREENFX_NONE;
     duration = 0.0f;
 }

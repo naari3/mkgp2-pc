@@ -5,7 +5,7 @@
  * TextManager object of the game (TextRenderer_Draw queues one sprite per
  * character from the 16 or 24 pixel font, outline included), the 64 pixel
  * characters, panels, cursors and control hints are sprite resources queued
- * with SpriteHandle_DrawOnce, exactly as the game's menus do. Nothing is read from
+ * with DrawOnce__7ResCtrlFi, exactly as the game's menus do. Nothing is read from
  * files by the port and no picture is kept in the repository; the textures
  * come from the disc through the game's resource loader, and the
  * high-resolution option (MKGP2PC_HIRES) replaces them like any other.
@@ -52,25 +52,29 @@ typedef struct Text {
   int font; /* 0: 16 pixel, 1: 24 pixel */
   int field1C;
   unsigned int color;
-  unsigned short glyphs[256]; /* indices into g_glyphTable, 0xFFFF ends */
+  unsigned short glyphs[256]; /* indices into sGlyphTable, 0xFFFF ends */
   float z;
   int mode;
   float advance;
   int spare[4];
 } Text;
 
-/* g_glyphTable (include/game/types/CardCharEntry.h). */
+/* sGlyphTable (include/game/types/CardCharEntry.h). */
 typedef struct Glyph {
   unsigned short card, code;
   int res16, res24, res64;
 } Glyph;
 
-extern Glyph g_glyphTable[];
-Sprite* ResCtrl_Init(Sprite* s);
-unsigned char SpriteHandle_DrawOnce(Sprite* s, int layer); /* queue for this frame */
+/* The table is a file-local object of the units that include
+ * include/game/GlyphTable.h; the port's addition to TextRenderer_Draw.cpp
+ * hands out that unit's copy (port/patches). */
+Glyph* mkgp2pc_glyph_table(void);
+#define sGlyphTable (mkgp2pc_glyph_table())
+Sprite* __ct__7ResCtrlFv(Sprite* s);
+unsigned char DrawOnce__7ResCtrlFi(Sprite* s, int layer); /* queue for this frame */
 unsigned char PreloadResource(int id);           /* takes a reference */
 int ReleaseResource(int id);                         /* gives it back */
-void TexMgr_Init(void* text);
+void Init__11TextManagerFv(void* text);
 void TexMgr_Apply(void* text);                         /* PreloadResource for every character */
 void TextRenderer_Draw(void* unused, void* text, int layer); /* queue the characters */
 void TextDraw_ReleaseLargeGlyphs(void* text);                          /* release, 24 pixel font */
@@ -174,7 +178,7 @@ void mkgp2pc_gameui_sprite(int res, float x, float y, float scaleX, float scaleY
     return;
   }
   hold(res);
-  ResCtrl_Init(&s);
+  __ct__7ResCtrlFv(&s);
   s.resId = res;
   s.flag = 1;
   s.x = x;
@@ -183,7 +187,7 @@ void mkgp2pc_gameui_sprite(int res, float x, float y, float scaleX, float scaleY
   s.scaleX = scaleX;
   s.scaleY = scaleY;
   s.colors[0] = s.colors[1] = s.colors[2] = s.colors[3] = rgba;
-  SpriteHandle_DrawOnce(&s, s_layer);
+  DrawOnce__7ResCtrlFi(&s, s_layer);
 }
 
 void mkgp2pc_gameui_fill(float x, float y, float width, float height, unsigned int rgba) {
@@ -191,7 +195,7 @@ void mkgp2pc_gameui_fill(float x, float y, float width, float height, unsigned i
   if (!s_open) {
     return;
   }
-  ResCtrl_Init(&s);
+  __ct__7ResCtrlFv(&s);
   s.mode = 2;
   s.flag = 1;
   s.x = x;
@@ -200,7 +204,7 @@ void mkgp2pc_gameui_fill(float x, float y, float width, float height, unsigned i
   s.width = width;
   s.height = height;
   s.colors[0] = s.colors[1] = s.colors[2] = s.colors[3] = rgba;
-  SpriteHandle_DrawOnce(&s, s_layer);
+  DrawOnce__7ResCtrlFi(&s, s_layer);
 }
 
 /* The whole picture darkened, as under the game's message windows; also
@@ -243,7 +247,7 @@ typedef struct Handle {
   int tail[2];
 } Handle;
 extern Handle g_SpriteHandlePool[];
-int SpriteHandle_CreateEx(Sprite* s, int layer, unsigned char keep); /* queue; returns the handle's number */
+int CreateHandleEx__7ResCtrlFiUc(Sprite* s, int layer, unsigned char keep); /* queue; returns the handle's number */
 
 /* The part (sx0,sy0)-(sx1,sy1) of a picture of w x h, drawn into
  * (dx0,dy0)-(dx1,dy1) on the screen. */
@@ -254,14 +258,14 @@ static void piece(int res, float w, float h, float sx0, float sy0, float sx1, fl
   float u0, v0, du, dv;
   int n;
   hold(res);
-  ResCtrl_Init(&s);
+  __ct__7ResCtrlFv(&s);
   s.resId = res;
   s.flag = 1;
   s.x = (dx0 + dx1) * 0.5f;
   s.y = (dy0 + dy1) * 0.5f;
   s.z = 1.0f;
   s.colors[0] = s.colors[1] = s.colors[2] = s.colors[3] = rgba;
-  n = SpriteHandle_CreateEx(&s, s_layer, 0);
+  n = CreateHandleEx__7ResCtrlFiUc(&s, s_layer, 0);
   if (n == 0) {
     return;
   }
@@ -519,7 +523,7 @@ static Label* label_for(int font, const char* utf8) {
   strcpy(l->utf8, utf8);
   l->count = 0;
   l->span = 0.0f;
-  TexMgr_Init(&l->text);
+  Init__11TextManagerFv(&l->text);
   l->text.font = font == GAMEUI_FONT_24 ? 1 : 0;
   p = (const unsigned char*)utf8;
   while (*p && l->count < 255) {
@@ -532,7 +536,7 @@ static Label* label_for(int font, const char* utf8) {
   l->text.glyphs[l->count] = 0xFFFF;
   if (font == GAMEUI_FONT_64) {
     for (i = 0; i < l->count; i++) {
-      hold(g_glyphTable[l->text.glyphs[i]].res64);
+      hold(sGlyphTable[l->text.glyphs[i]].res64);
     }
   } else {
     TexMgr_Apply(&l->text);
@@ -570,7 +574,7 @@ void mkgp2pc_gameui_text(int font, int align, float x, float y, float scale, uns
   if (font == GAMEUI_FONT_64) {
     int i;
     for (i = 0; i < l->count; i++) {
-      int res = g_glyphTable[l->text.glyphs[i]].res64;
+      int res = sGlyphTable[l->text.glyphs[i]].res64;
       if (res != GLYPH_NO_64) {
         mkgp2pc_gameui_sprite(res, x + (float)i * PITCH_64 * scale, y, scale, scale, rgba);
       }

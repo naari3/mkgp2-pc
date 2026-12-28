@@ -1,0 +1,18 @@
+--- a/src/game/clsound/ClSound.cpp
++++ b/src/game/clsound/ClSound.cpp
+@@ -7,6 +7,7 @@
+ #include "game/types/ClStreamSlot.h"
+ #include "game/types/SoundEvent.h"
+ #include "game/clsound_spatial_private.h"
++#include "game/types/port_hooks.h"
+ #include "game/clsound_s25_private.h"
+ #include "dolphin/ai.h"
+ #include "dolphin/ar.h"
+@@ -645,6 +646,7 @@ static inline void LoadSoundFile(const char *name, void **output) {
+             DVDLoad_WaitIfSamePage(file.startAddr);
+             result = DVDReadPrio(&file, data, size, 0, 2);
+             DVDLoad_RecordOpStart(end);
++            PORT_DATA_LOADED(PORT_DATA_SOUND_FILE, data, size);
+             if (result <= 0) {
+                 DebugPrintf("ERROR: Failed to read data from '%s'\n", name);
+                 OSFreeToHeap(__OSCurrHeap, data);

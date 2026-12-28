@@ -1,15 +1,15 @@
-/* TextManager's out-of-line constructor (TextManager::TextManager) is not emitted here. */
-#define TEXTMANAGER_EXTERN_CTOR
 /*
- * clMnCardErr, the card-error result task, @ 0x801FD500..0x801FD800 (its base
- * clMnCardT0Interface is clMnCardT0Interface.cpp, 0x801FD32C..0x801FD500).
+ * clMnCardErr, the card error screen, @ 0x801FD500..0x801FD800 (its base
+ * clMnCardT0Interface is clMnCardT0Interface.cpp, 0x801FD32C..0x801FD500):
+ * "please call an attendant" over "CARD EMPTY" or the E code in
+ * g_cardErrorCode. It also defines g_cardErrorCode and g_cardErrorAction,
+ * which the error checks of MnCardSys.cpp set.
  */
 
 #include "game/types/clMnCardClasses.h"
 #include "game/CardRwResult.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/types/PlayerData.h"
-#include "game/types/FlowController.h"
 
 extern "C" {
 int g_cardErrorCode;
@@ -57,9 +57,13 @@ clMnCardErr::clMnCardErr(int id) : clMnTaskInterface(id) {
     }
 }
 
-clMnCardErr::~clMnCardErr() { delete[] texts; }
+clMnCardErr::~clMnCardErr() {
+    delete[] texts;
+}
 
-void clMnCardErr::Finish() { delete this; }
+void clMnCardErr::Finish() {
+    delete this;
+}
 
 void clMnCardErr::Update() {
     TextRenderer_Draw(TextRenderer_GetInstance(), &texts[0], 7);

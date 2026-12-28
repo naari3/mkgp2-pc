@@ -1,4 +1,4 @@
-/* BBox.cpp, 0x80189808..0x8018A32C: the octree node of the shadow set.
+/* BBox.cpp, 0x801891C4..0x8018A32C: the octree node of the shadow set.
  *
  * Built with -inline deferred: the functions stand in the reverse of their
  * address order. */
@@ -7,7 +7,7 @@
 #include "game/types/Vec.h"
 
 extern "C" {
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 
 /* The eight corner directions of a box (.data). */
 Vec g_bboxOctantDirs[8] = {
@@ -24,26 +24,23 @@ Vec g_bboxOctantDirs[8] = {
 int g_bboxEntryCount;
 int g_bboxNodeCount;
 
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
 #include "game/types/mtx_fns.h"
 }
 
 /* The octant of `box` that holds the sphere, or -1 when it touches several. */
-static inline int FindOctant(BBox *box, Vec *pos, float radius) {
+inline int BBox::FindOctant(Vec *pos, float radius) {
     float cx, hz, hy, hx;
-    hx = 0.25f * (box->max.x - box->min.x);
-    hy = 0.25f * (box->max.y - box->min.y);
-    hz = 0.25f * (box->max.z - box->min.z);
-    for (box->cursor = 0; box->cursor < 8; box->cursor++) {
-        int oct = box->cursor;
+    hx = 0.25f * (max.x - min.x);
+    hy = 0.25f * (max.y - min.y);
+    hz = 0.25f * (max.z - min.z);
+    for (cursor = 0; cursor < 8; cursor++) {
+        int oct = cursor;
         float cy, cz;
-        cx = hx * g_bboxOctantDirs[oct].x + box->center.x;
-        cy = hy * g_bboxOctantDirs[oct].y + box->center.y;
-        cz = hz * g_bboxOctantDirs[oct].z + box->center.z;
-        if (pos->x - radius > cx - hx && pos->y - radius > cy - hy && pos->z - radius > cz - hz
-            && pos->x + radius < cx + hx && pos->y + radius < cy + hy && pos->z + radius < cz + hz) {
+        cx = hx * g_bboxOctantDirs[oct].x + center.x;
+        cy = hy * g_bboxOctantDirs[oct].y + center.y;
+        cz = hz * g_bboxOctantDirs[oct].z + center.z;
+        if (pos->x - radius > cx - hx && pos->y - radius > cy - hy && pos->z - radius > cz - hz &&
+            pos->x + radius < cx + hx && pos->y + radius < cy + hy && pos->z + radius < cz + hz) {
             return oct;
         }
     }
@@ -88,15 +85,13 @@ BBox::~BBox() {
     g_bboxNodeCount--;
 }
 
+/* Empties the box and gives it new bounds, with its centre and the radius of
+ * the sphere around it. */
 void BBox::SetBounds(Vec *min, Vec *max) {
     Vec d;
     Clear();
-    this->min.x = min->x;
-    this->min.y = min->y;
-    this->min.z = min->z;
-    this->max.x = max->x;
-    this->max.y = max->y;
-    this->max.z = max->z;
+    this->min = *min;
+    this->max = *max;
     this->center.x = 0.5f * (this->max.x + this->min.x);
     this->center.y = 0.5f * (this->max.y + this->min.y);
     this->center.z = 0.5f * (this->max.z + this->min.z);
@@ -104,6 +99,8 @@ void BBox::SetBounds(Vec *min, Vec *max) {
     this->radius = PSVECMag(&d);
 }
 
+/* Deletes the box's children and the boxes after it, frees its shadow entries
+ * and zeroes its bounds. */
 void BBox::Clear() {
     if (next) {
         delete next;
@@ -125,7 +122,7 @@ void BBox::Clear() {
 
 /* Files a display object under the smallest box that holds its sphere. */
 void BBox::Insert(FlagObject *jobj, FlagObject *dobj, Vec *pos, float radius) {
-    int oct = FindOctant(this, pos, radius);
+    int oct = FindOctant(pos, radius);
     if (oct >= 0) {
         BBox *c;
         EnsureChild(oct);
@@ -137,29 +134,27 @@ void BBox::Insert(FlagObject *jobj, FlagObject *dobj, Vec *pos, float radius) {
         }
     }
     if (!this->head) {
-        ShadowEntry *entry = (ShadowEntry *)Alloc(sizeof(ShadowEntry));
+        ShadowEntry *entry = new ShadowEntry;
         if (entry) {
             g_bboxEntryCount++;
             entry->next = 0;
             entry->dobj = dobj;
-            entry->pos.x = pos->x;
-            entry->pos.y = pos->y;
-            entry->pos.z = pos->z;
+            entry->pos = *pos;
             entry->radius = radius;
             entry->jobj = jobj;
         }
         this->head = entry;
     } else {
         ShadowEntry *l = this->head;
-        while (l->next) l = l->next;
-        ShadowEntry *entry = (ShadowEntry *)Alloc(sizeof(ShadowEntry));
+        while (l->next) {
+            l = l->next;
+        }
+        ShadowEntry *entry = new ShadowEntry;
         if (entry) {
             g_bboxEntryCount++;
             entry->next = 0;
             entry->dobj = dobj;
-            entry->pos.x = pos->x;
-            entry->pos.y = pos->y;
-            entry->pos.z = pos->z;
+            entry->pos = *pos;
             entry->radius = radius;
             entry->jobj = jobj;
         }
@@ -167,13 +162,14 @@ void BBox::Insert(FlagObject *jobj, FlagObject *dobj, Vec *pos, float radius) {
     }
 }
 
+/* Frees the box's own shadow entries. */
 void BBox::FreeEntries() {
     ShadowEntry *l = this->head;
     while (l != 0) {
         ShadowEntry *next = l->next;
         if (l != 0) {
             g_bboxEntryCount--;
-            MemoryManager_TimedFree(l);
+            delete l;
         }
         l = next;
     }
@@ -190,7 +186,9 @@ void BBox::EnsureChild(int oct) {
     float cx, cy, cz;
     for (c = this->child; c != 0; c = c->next) {
         int o = c->oct & 0xf;
-        if (o == oct) return;
+        if (o == oct) {
+            return;
+        }
     }
     hx = 0.25f * (this->max.x - this->min.x);
     hy = 0.25f * (this->max.y - this->min.y);
@@ -211,5 +209,63 @@ void BBox::EnsureChild(int oct) {
         for (c = this->child; c->next != 0; c = c->next) {
         }
         c->next = nb;
+    }
+}
+
+/* Visible shows or hides each shadow of a box by its own sphere test and
+ * recurses into the children; a box outside the frustum is hidden whole
+ * with Hide, which sets the hidden bit on every shadow of the box and its
+ * children (HideList).
+ *
+ * ASSUMED: HideList and Hide carry one compiled-out assertion each. Nothing
+ * of an assertion is left in a release build, but the inliner counts the
+ * empty statement, and that weight gives the expansion depth of both
+ * recursive functions (docs/thread_tips.md, "Draw utility TU, solved"). */
+extern "C" {
+#include "game/Cull_SphereInFrustum.h"
+}
+#define BBOX_ASSERT(cond) ((void)0)
+
+void BBox::Visible() {
+    if (Cull_SphereInFrustum(&center, radius)) {
+        {
+            ShadowEntry *l;
+            for (l = head; l; l = l->next) {
+                if (!(l->jobj->flags & 0x10)) {
+                    if (Cull_SphereVisible(&l->pos, l->radius)) {
+                        l->dobj->flags &= ~1;
+                    } else {
+                        l->dobj->flags |= 1;
+                    }
+                }
+            }
+        }
+        {
+            BBox *c;
+            for (c = child; c; c = c->next) {
+                c->Visible();
+            }
+        }
+    } else {
+        Hide();
+    }
+}
+
+void BBox::HideList() {
+    ShadowEntry *l;
+    BBOX_ASSERT(this);
+    for (l = head; l; l = l->next) {
+        l->dobj->flags |= 1;
+    }
+}
+
+void BBox::Hide() {
+    BBOX_ASSERT(this);
+    HideList();
+    {
+        BBox *c;
+        for (c = child; c; c = c->next) {
+            c->Hide();
+        }
     }
 }

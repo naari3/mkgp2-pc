@@ -11,13 +11,9 @@
 #include "game/ItemStateInline.h"
 #include "game/ItemMotionInline.h"
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 int RaceVoice_OnItemHeld(struct KartDriver *kart, struct KartDriver *target);
-#ifdef __cplusplus
 }
-#endif
 
 /* Take the tracker lock and start hitting. */
 static inline void Item_HitOn(ItemObject *item)
@@ -71,6 +67,17 @@ static inline void Item_ReportHitKeepTarget(ItemObject *item, struct KartDriver 
 {
     RaceVoice_OnItemHeld(*driver, ItemTracker_GetTargetKart(item));
     Item_HitOffKeepTarget(item, target);
+}
+
+/* Notes in `*directHit` whether the item hit the kart itself (1) or was
+ * stopped by what the kart held (0). `hit` is an ITEMCOLL_*. */
+static inline void Item_NoteDirectHit(unsigned char *directHit, int hit)
+{
+    if (hit == ITEMCOLL_HIT) {
+        *directHit = 1;
+    } else {
+        *directHit = 0;
+    }
 }
 
 #endif /* GAME_ITEMHITINLINE_H */

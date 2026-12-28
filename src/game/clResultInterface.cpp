@@ -4,36 +4,36 @@
 #include "game/singleton.h"
 #include "game/types/clResultType01.h"
 #include "game/RaceHudMethodsPrivate.h"
-#include "game/MenuInputEnable.h"
+#include "game/types/clMenuInput.h"
+#include "game/singleton/TimerDisp.h"
 clResultInterface::clResultInterface() : state(RESULT_NONE), child(0) {
-    if (!MenuInput_Get()) {
+    if (!teSingleton<clMenuInput>::GetInstance()) {
         CreateHudInput();
     }
-    if (MenuInput_Get()) {
-        MenuInput_SetEnabled(1);
+    if (teSingleton<clMenuInput>::GetInstance()) {
+        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
     }
-    clButtonLamp_GetInstance();
-    clButtonLamp_GetInstance()->SetEnabled(1);
-    clButtonLamp_GetInstance()->SetStatus(1);
+    clButtonLamp::GetInstance();
+    clButtonLamp::GetInstance()->SetEnabled(1);
+    clButtonLamp::GetInstance()->SetStatus(1);
     FlashFx_GetInstance();
     ItemDisplay_GetOrCreate();
     g_timerDisp ? g_timerDisp : (g_timerDisp = new clTimerDisp);
 }
 clResultInterface::~clResultInterface() {
-    if (g_timerDisp) {
-        delete g_timerDisp;
-        g_timerDisp = 0;
-    }
+    TimerDisp_Destroy();
     SpriteHandle_TeardownHook();
-    clButtonLamp_GetInstance()->SetStatus(0);
-    clButtonLamp_Destroy();
+    clButtonLamp::GetInstance()->SetStatus(0);
+    clButtonLamp::Destroy();
     FlashFx_Destroy();
     ItemDisplay_Destroy();
 }
+/* Runs the current child scene, entering the next one from Leave's choice;
+ * a card eject request cuts in and takes over (RESULT_CARD_EJECT). */
 void clResultInterface::Update() {
-    if (MenuInput_Get()) {
-        InputState *in = g_pInputState;
-        CGameCoin_ProcessInput(SINGLETON_INSTANCE(in));
+    if (teSingleton<clMenuInput>::GetInstance()) {
+        clMenuInput *in = teSingleton<clMenuInput>::ms_instance;
+        SINGLETON_INSTANCE(in)->ProcessInput();
     }
     if (!done) {
         g_flashFx->Update();
@@ -59,7 +59,7 @@ void clResultInterface::Update() {
             state = RESULT_CARD_EJECT;
         }
         UpdateScenes();
-        StatusOutput_Update(clButtonLamp_GetInstance());
+        clButtonLamp::GetInstance()->Update();
     }
 }
 void clResultInterface::Draw() {

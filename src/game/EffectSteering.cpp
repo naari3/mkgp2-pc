@@ -1,31 +1,27 @@
-/* nsEffectSteering action family, 0x8005B288..0x8005D954.
+/* clEffectSteering and its actions, 0x8005B118..0x8005D954: the effects a
+ * kart's clEffectSteering (types/clEffectSteering.h) plays on the cabinet's
+ * steering wheel. Each clAction drives the wheel's force, damper or vibration
+ * through clCarObject (scaled by StrPcbDevice's intensity), or reshapes the
+ * steering input the kart reads (delay, scale, split, lock).
  *
- * Nondeferred code generation preserves address-order function definitions.
- * Each derived destructor is the first non-inline virtual (the vtable key).
- * The base destructor becomes inline before the derived destructors are
- * generated: its first vptr reference is therefore lazy. The class-action
- * stack emits Delay/Scale/InputViscosity/Shake/Split/Viscosity/Vibrate/base/Lock.
- * Keep the base definition here and the derived destructors in target order.
+ * clEffectSteering owns one action per effect type through std::auto_ptr<T>; each
+ * action takes the steering wheel over in its own way while it is `input`.
  *
- * The constructor's cleanup references emit the weak base destructor after
- * the constructor. ESRing's extra weak destructor and EH are discarded by
- * MWLD. All Reset/Step slots below are real members.
- *
- * EffectSteering owns one action per effect type through AIOwn<T>. Its
- * constructor news each action inside the member's initializer, the delay
- * action last, so the delay holder is the one member the constructor's
- * cleanup never names. Built with -sym on, the holders' destructors follow
- * the constructor in extab and sit in AIOwn.h's .text after this file's
- * functions.
+ * The actions are written wholly in their classes. That is why their
+ * functions stand where they do in the image: each is generated behind the
+ * first function that needs it (Reset behind the Init* that calls it, the
+ * destructors behind the owner's), the rest with the tables behind the
+ * owner's constructor. Built with -sym on, the holders' destructors sit in
+ * <memory>'s .text after this file's functions.
  */
+#include "game/Clamp.h"
 #include "game/types/size_t.h"
-void *operator new(size_t); void *operator new[](size_t);
-void operator delete(void *); void operator delete[](void *);
+#include "game/types/operator_new.h"
 #include "game/types/nsEffectSteering_clAction.h"
 #include "game/types/clCarObject.h"
 #include "game/StrPcbDevice.h"
-inline nsEffectSteering::clAction::~clAction() {}
-#include "game/types/EffectSteering.h"
+#include "game/types/clEffectSteering.h"
+#include "game/Debug.h"
 struct ESRing {
     ESRing(int n) : count(n)
     {
@@ -48,7 +44,7 @@ struct ESRing {
 
     void Pop(float *out)
     {
-        if (IsFull() == 1 && IsEmpty() != 1) {
+        if (out && IsFull() == 1 && IsEmpty() != 1) {
             *out = samples[readIndex++];
             if (readIndex >= count) {
                 readIndex = 0;
@@ -68,312 +64,306 @@ struct ESRing {
         }
     }
 };
+/* A call to MSL's abs (arith.c), not libc/stdlib.h's inline __abs. */
+extern "C" int abs(int v);
+
+inline void clEffectSteering::SetForce(float v) {
+    owner->SetWheelForce(v * StrPcb_GetInstance()->GetIntensityScale());
+}
+
+inline void clEffectSteering::SetDamper(float v) {
+    owner->SetWheelDamper(v * StrPcb_GetInstance()->GetIntensityScale());
+}
+
+inline void clEffectSteering::SetVibration(float v) {
+    owner->SetWheelVibration(v * StrPcb_GetInstance()->GetIntensityScale());
+}
+
 namespace nsEffectSteering {
 
 struct clActionDelay : clAction {
-    virtual ~clActionDelay();
-    virtual void Reset();
-    virtual void Step();
-    EffectSteering *owner;
+    clActionDelay(clEffectSteering *p, int n) : owner(p), ring(n) {}
+    virtual ~clActionDelay() {}
+    virtual void Reset() {
+        owner->ResetWheel();
+        ring.writeIndex = 0;
+        ring.readIndex = 0;
+        ring.remaining = 0;
+    }
+    virtual void Step() {
+        float out = 0.0f;
+
+        ring.Pop(&out);
+        ring.Push(owner->owner->steerInput);
+        owner->steer = out;
+    }
+    clEffectSteering *owner;
     ESRing ring;
     int sampleCount;
-    clActionDelay(EffectSteering*p,int n):owner(p),ring(n){}
 };
 
 struct clActionScale : clAction {
-    virtual ~clActionScale();
-    virtual void Reset();
-    virtual void Step();
-    EffectSteering *owner;
+    clActionScale(clEffectSteering *p) : owner(p) {}
+    virtual ~clActionScale() {}
+    virtual void Reset() {
+        owner->ResetWheel();
+    }
+    virtual void Step() {
+        owner->steer = scale * owner->KartSteer();
+    }
+    clEffectSteering *owner;
     float scale;
-    clActionScale(EffectSteering*p):owner(p){}
 };
 
 struct clActionInputViscosity : clAction {
-    virtual ~clActionInputViscosity();
-    virtual void Reset();
-    virtual void Step();
-    EffectSteering *owner;
-    float value,target,hi,lo,out;
-    clActionInputViscosity(EffectSteering*p):owner(p){}
+    clActionInputViscosity(clEffectSteering *p) : owner(p) {}
+    virtual ~clActionInputViscosity() {}
+    virtual void Reset() {
+        owner->ResetWheel();
+    }
+    virtual void Step() {
+        value = Saturate<float>(value + (target > value ? 0.01f : -0.01f), lo, hi);
+        owner->SetDamper(value);
+        owner->steer = owner->owner->steerInput;
+        owner->force = 0.0f;
+        owner->SetForce(out);
+    }
+    clEffectSteering *owner;
+    float value, target, hi, lo, out;
 };
 
 struct clActionShake : clAction {
-    virtual ~clActionShake();
-    virtual void Reset();
-    virtual void Step();
-    EffectSteering *owner;
+    clActionShake(clEffectSteering *p) : owner(p) {}
+    virtual ~clActionShake() {}
+    virtual void Reset() {
+        /* The shared zero literal can be loaded in the function prologue. */
+        amp = 0.0f;
+        period = 0;
+        accum = 0.0f;
+        owner->ResetWheel();
+    }
+    virtual void Step() {
+        if (!counter.Tick()) {
+            int period = this->period;
+            counter.Restart(period);
+            amp = -amp;
+        }
+        accum += amp;
+        owner->owner->SetWheelPosition(accum);
+        owner->steer = owner->owner->steerInput;
+        owner->force = accum;
+        owner->SetForce(out);
+    }
+    clEffectSteering *owner;
     float amp;
     int period;
-    ESCounter counter;
-    float accum,out;
-    clActionShake(EffectSteering*p):owner(p){}
+    FrameCounter counter;
+    float accum, out;
 };
 
 struct clActionSplit : clAction {
-    virtual ~clActionSplit();
-    virtual void Reset();
-    virtual void Step();
-    EffectSteering *owner;
-    int steps,value,timer;
-    clActionSplit(EffectSteering*p):owner(p){} unsigned char SetValue(int v);
+    clActionSplit(clEffectSteering *p) : owner(p) {}
+    virtual ~clActionSplit() {}
+    virtual void Reset() {
+        owner->ResetWheel();
+        value = 0;
+        timer = 0;
+    }
+    virtual void Step() {
+        clEffectSteering *s = owner;
+        float speed = s->owner->steerInput;
+        int t = 1000.0f * speed;
+
+        if (t != 0) {
+            int q = 1000 / steps;
+            int n = t / q;
+            s->steer = (float)(n * q) / 1000.0f;
+        } else {
+            s->steer = 0.0f;
+        }
+        if (SetValue(Clamp<int>(speed * steps, -steps, steps)) == 1) {
+            timer = 2;
+            owner->SetDamper(0.0f);
+            owner->force = 0.0f;
+            owner->SetForce(0.0f);
+        }
+        if (timer > 0) {
+            timer--;
+            if (timer <= 0) {
+                timer = 0;
+                owner->ResetWheel();
+                owner->SetForce(0.7f);
+                owner->SetDamper(1.0f);
+            }
+        }
+    }
+    clEffectSteering *owner;
+    int steps, value, timer;
+    unsigned char SetValue(int v) {
+        unsigned char grew = 0;
+        if (abs(v) > abs(value)) {
+            grew = 1;
+        }
+        value = v;
+        return grew;
+    }
 };
 
 struct clActionViscosity : clAction {
-    virtual ~clActionViscosity();
-    virtual void Reset();
-    virtual void Step();
-    EffectSteering *owner;
-    float value,hi,lo,vel,out;
-    clActionViscosity(EffectSteering*p):owner(p){}
+    clActionViscosity(clEffectSteering *p) : owner(p) {}
+    virtual ~clActionViscosity() {}
+    virtual void Reset() {
+        owner->ResetWheel();
+    }
+    virtual void Step() {
+        float v = value + vel;
+
+        if (v > hi) {
+            value = hi;
+            vel = -vel;
+        } else if (v < lo) {
+            value = lo;
+            vel = -vel;
+        } else {
+            value = v;
+        }
+        owner->SetDamper(value);
+        owner->steer = owner->owner->steerInput;
+        owner->force = 0.0f;
+        owner->SetForce(out);
+    }
+    clEffectSteering *owner;
+    float value, hi, lo, vel, out;
 };
 
 struct clActionVibrate : clAction {
-    virtual ~clActionVibrate();
-    virtual void Reset();
-    virtual void Step();
-    EffectSteering *owner;
-    ESCounter counter;
+    clActionVibrate(clEffectSteering *p) : owner(p) {}
+    virtual ~clActionVibrate() {}
+    virtual void Reset() {
+        owner->ResetWheel();
+    }
+    virtual void Step() {
+        if (!counter.Tick()) {
+            amp = -amp;
+            counter.cur = counter.start;
+            counter.active = 1;
+        }
+        owner->steer = owner->owner->steerInput;
+        owner->SetVibration(amp);
+        owner->force = amp;
+        owner->SetForce(0.0f);
+    }
+    clEffectSteering *owner;
+    FrameCounter counter;
     float amp;
     int frames;
-    clActionVibrate(EffectSteering*p):owner(p){}
 };
 
 struct clActionLock : clAction {
-    virtual ~clActionLock();
-    virtual void Reset();
-    virtual void Step();
-    EffectSteering *owner;
+    clActionLock(clEffectSteering *p) : owner(p) {}
+    virtual ~clActionLock() {}
+    virtual void Reset() {
+        owner->ResetWheel();
+    }
+    virtual void Step() {
+        owner->steer = owner->owner->steerInput - offset;
+        owner->force = owner->owner->steerInput - offset;
+        owner->owner->SetWheelPosition(-offset);
+    }
+    clEffectSteering *owner;
     float offset;
-    clActionLock(EffectSteering*p):owner(p){}
 };
 }
 using namespace nsEffectSteering;
-inline float EffectSteering::Speed() { return owner->steerInput; }
 
-extern "C" {
-int abs(int v);
+inline nsEffectSteering::clAction::~clAction() {}
 
+inline void clEffectSteering::ResetWheel() {
+    owner->ResetWheel();
+    force = 0.0f;
 }
 
-/* The owner's three small functions, 0x8005B118..0x8005B288 (they were the
- * units EffectState.cpp and EffectSpeed_TickAndGet.cpp). */
+inline float clEffectSteering::KartSteer() {
+    return owner->steerInput;
+}
 
-/* Drop the input listener. */
-extern "C" void EffectState_ReleaseAndClear(EffectSteering *s)
-{
-    if (s->input != 0) {
-        s->input->Reset();
+clEffectSteering::clEffectSteering(clCarObject *p, unsigned char m) :
+    owner(p), mode(m), inputMode(ESINPUT_NONE), input(0), lock(new clActionLock(this)),
+    vibrate(new clActionVibrate(this)), viscosity(new clActionViscosity(this)),
+    split(new clActionSplit(this)), shake(new clActionShake(this)),
+    inputViscosity(new clActionInputViscosity(this)), scale(new clActionScale(this)),
+    delay(new clActionDelay(this, 13)) {
+    steer = 0.0f;
+}
+
+clEffectSteering::~clEffectSteering() {
+    if (inputMode != ESINPUT_NONE) {
+        input->Reset();
     }
-    s->input = 0;
-    s->inputMode = 0;
 }
-
-extern "C" unsigned char EffectState_HasContent(EffectSteering *s)
-{
-    return s->inputMode != 0;
-}
-
-/* The speed the kart runs at: its own, or `value` while the input listener
- * is set and the counter runs. */
-extern "C" float EffectSpeed_TickAndGet(EffectSteering *s)
-{
-    if (s->inputMode == 0) {
-        return s->owner->steerInput;
-    }
-    s->input->Step();
-    if (!s->counter.Tick()) {
-        if (s->input != 0) {
-            s->input->Reset();
-        }
-        s->input = 0;
-        s->inputMode = 0;
-        return s->owner->steerInput;
-    }
-    return s->speed;
-}
-
-static inline void ESSetForce(EffectSteering *s, float v)
-{
-    s->owner->SetWheelForce(v * StrPcb_GetInstance()->GetIntensityScale());
-}
-
-static inline void ESSetDamper(EffectSteering *s, float v)
-{
-    s->owner->SetWheelDamper(v * StrPcb_GetInstance()->GetIntensityScale());
-}
-
-static inline void ESSetVibration(EffectSteering *s, float v)
-{
-    s->owner->SetWheelVibration(v * StrPcb_GetInstance()->GetIntensityScale());
-}
-
-
-#include "game/Debug.h"
-
-
 
 /* clEffectSteering::initStandard, inlined into every Init* below: restart
    the frame counter if it has run out, then pick the input for the mode. */
-static inline unsigned char EffectSteering_InitStandard(EffectSteering *self, int mode, float duration) {
-    if (self->inputMode != 0) self->input->Reset();
-    self->inputMode = mode;
-    self->counter.Restart((int)(60.0f * duration));
-    switch (self->inputMode) {
-    case 1: self->input = self->lock.p; break;
-    case 2:
-    case 4: self->input = self->vibrate.p; break;
-    case 3: self->input = self->viscosity.p; break;
-    case 5: self->input = self->split.p; break;
-    case 6: self->input = self->shake.p; break;
-    case 7: self->input = self->inputViscosity.p; break;
-    case 8: self->input = self->scale.p; break;
-    case 9: self->input = self->delay.p; break;
-    default: DebugPrintf("clEffectSteering::initStandard type err\n"); return 0;
+inline unsigned char clEffectSteering::InitStandard(ESInputMode mode,
+                                                        float duration) {
+    if (inputMode != ESINPUT_NONE) {
+        input->Reset();
+    }
+    inputMode = mode;
+    counter.Restart((int)(60.0f * duration));
+    switch (inputMode) {
+    case ESINPUT_LOCK:
+        input = lock.get();
+        break;
+    case ESINPUT_VIBRATE:
+    case ESINPUT_VIBRATE_UNTIMED:
+        input = vibrate.get();
+        break;
+    case ESINPUT_VISCOSITY:
+        input = viscosity.get();
+        break;
+    case ESINPUT_SPLIT:
+        input = split.get();
+        break;
+    case ESINPUT_SHAKE:
+        input = shake.get();
+        break;
+    case ESINPUT_INPUT_VISCOSITY:
+        input = inputViscosity.get();
+        break;
+    case ESINPUT_SCALE:
+        input = scale.get();
+        break;
+    case ESINPUT_DELAY:
+        input = delay.get();
+        break;
+    default:
+        DebugPrintf("clEffectSteering::initStandard type err\n");
+        return 0;
     }
     return 1;
 }
 
-/* Initialization methods and Reset slots follow target text order. */
-extern "C" int EffectSteering_InitForDelay(EffectSteering *self, int sample_count, float duration) {
-    clActionDelay *input;
-    if (!EffectSteering_InitStandard(self, 9, duration)) return 0;
-    input = self->delay.p;
-    input->sampleCount = sample_count;
-    if (input->sampleCount >= 13) input->sampleCount = 12;
+/* The Init* each start one steering effect for duration seconds. Lock:
+ * holds the wheel at value. */
+int clEffectSteering::InitForLock(float duration, float value) {
+    clActionLock *input;
+    if (!InitStandard(ESINPUT_LOCK, duration)) {
+        return 0;
+    }
+    input = this->lock.get();
     input->Reset();
-    return 1;
-}
-void clActionDelay::Reset() { /* 0x8005B43C size:0x54 */
-    EffectSteering *s = owner;
-    s->owner->ResetWheel();
-    s->force = 0.0f;
-    ring.writeIndex = 0;
-    ring.readIndex = 0;
-    ring.remaining = 0;
-}
-
-
-extern "C" int EffectSteering_InitForScale(EffectSteering *self, float duration, float value) {
-    if (!EffectSteering_InitStandard(self, 8, duration)) return 0;
-    self->scale.p->scale = value;
+    input->offset = value;
     return 1;
 }
 
-extern "C" int EffectSteering_InitForShake(EffectSteering *self, float duration, float value, float cycle, float final_value) {
-    clActionShake *shake;
-    if (!EffectSteering_InitStandard(self, 6, duration)) return 0;
-    shake = self->shake.p;
-    shake->Reset();
-    shake->amp = value;
-    shake->out = final_value;
-    shake->period = (int)(2.0f * (60.0f * cycle));
-    shake->counter.Restart(shake->period / 2);
-    return 1;
-}
-
-
-void clActionShake::Reset() { /* 0x8005B880 size:0x4C */
-    EffectSteering *s;
-    /* The shared zero literal can be loaded in the function prologue. */
-    amp = 0.0f;
-    period = 0;
-    accum = 0.0f;
-    s = owner;
-    s->owner->ResetWheel();
-    s->force = 0.0f;
-}
-
-
-extern "C" int EffectSteering_InitForSplit(EffectSteering *self, int value, float duration) {
-    clActionSplit *input;
-    if (!EffectSteering_InitStandard(self, 5, duration)) return 0;
-    input = self->split.p;
-    input->Reset();
-    input->steps = value;
-    ESSetForce(input->owner, 0.7f);
-    ESSetDamper(input->owner, 1.0f);
-    return 1;
-}
-
-
-void clActionSplit::Reset() { /* 0x8005BAB0 size:0x50 */
-    EffectSteering *s = owner;
-    s->owner->ResetWheel();
-    s->force = 0.0f;
-    value = 0;
-    timer = 0;
-}
-
-
-extern "C" void EffectSteering_SetInputViscosityTarget(EffectSteering *self, float value) {
-    self->inputViscosity.p->target = value;
-}
-
-extern "C" int EffectSteering_InitForViscosity(EffectSteering *self, float duration,
-                                                float value8, float value10,
-                                                float valueC, float value14,
-                                                float value18);
-
-extern "C" int EffectSteering_InitForViscosity(EffectSteering *self, float duration,
-                                                float value8, float value10,
-                                                float valueC, float value14,
-                                                float value18) {
-    clActionViscosity *input;
-    if (!EffectSteering_InitStandard(self, 3, duration)) return 0;
-    input = self->viscosity.p;
-    input->value = value8;
-    input->hi = valueC;
-    input->lo = value10;
-    input->vel = value14;
-    input->out = value18;
-    return 1;
-}
-
-extern "C" int EffectSteering_InitForViscosity_Uniform(EffectSteering *self, float duration,
-                                                        float uniform_value, float value18);
-
-extern "C" int EffectSteering_InitForViscosity_Uniform(EffectSteering *self, float duration,
-                                                        float uniform_value, float value18) {
-    clActionViscosity *input;
-    if (!EffectSteering_InitStandard(self, 3, duration)) return 0;
-    input = self->viscosity.p;
-    input->value = uniform_value;
-    input->hi = uniform_value;
-    input->lo = uniform_value;
-    input->vel = 0.0f;
-    input->out = value18;
-    return 1;
-}
-
-extern "C" int EffectSteering_InitForVibrate_Sub(EffectSteering *self, float duration, float value);
-
-extern "C" int EffectSteering_InitForVibrate_Sub(EffectSteering *self, float duration, float value) {
+/* Vibrate at amplitude value for input_duration seconds. */
+int clEffectSteering::InitForVibrate(float duration, float value, float input_duration) {
     clActionVibrate *input;
-    if (!EffectSteering_InitStandard(self, 4, duration)) return 0;
-    input = self->vibrate.p;
-    input->Reset();
-    input->amp = value;
-    input->counter.Restart(10000);
-    return 1;
-}
-
-
-void clActionVibrate::Reset() { /* 0x8005C0C4 size:0x38 */
-    EffectSteering *s = owner;
-    s->owner->ResetWheel();
-    s->force = 0.0f;
-}
-
-
-extern "C" int EffectSteering_InitForVibrate(EffectSteering *self, float duration,
-                                              float value, float input_duration);
-
-extern "C" int EffectSteering_InitForVibrate(EffectSteering *self, float duration,
-                                              float value, float input_duration) {
-    clActionVibrate *input;
-    if (!EffectSteering_InitStandard(self, 2, duration)) return 0;
-    input = self->vibrate.p;
+    if (!InitStandard(ESINPUT_VIBRATE, duration)) {
+        return 0;
+    }
+    input = this->vibrate.get();
     input->Reset();
     input->amp = value;
     input->frames = (int)(60.0f * input_duration);
@@ -382,165 +372,124 @@ extern "C" int EffectSteering_InitForVibrate(EffectSteering *self, float duratio
     return 1;
 }
 
-extern "C" int EffectSteering_InitForLock(EffectSteering *self, float duration, float value);
-
-extern "C" int EffectSteering_InitForLock(EffectSteering *self, float duration, float value) {
-    clActionLock *input;
-    if (!EffectSteering_InitStandard(self, 1, duration)) return 0;
-    input = self->lock.p;
+/* Vibrate at amplitude value with no time of its own. */
+int clEffectSteering::InitForVibrate_Untimed(float duration, float value) {
+    clActionVibrate *input;
+    if (!InitStandard(ESINPUT_VIBRATE_UNTIMED, duration)) {
+        return 0;
+    }
+    input = this->vibrate.get();
     input->Reset();
-    input->offset = value;
+    input->amp = value;
+    input->counter.Restart(10000);
     return 1;
 }
 
-void clActionLock::Reset() {
-    EffectSteering *s = owner;
-    s->owner->ResetWheel();
-    s->force = 0.0f;
+/* A constant heavy wheel (damper value), with force out. */
+int clEffectSteering::InitForViscosity_Uniform(float duration, float value, float out) {
+    return InitForViscosity(duration, value, value, value, 0.0f, out);
 }
 
-EffectSteering::~EffectSteering()
-{
-    if (inputMode != 0) {
-        input->Reset();
+/* A heavy wheel (damper starting at value, kept within lo..hi), with
+ * force out. */
+int clEffectSteering::InitForViscosity(float duration, float value, float lo, float hi, float vel,
+                                       float out) {
+    clActionViscosity *input;
+    if (!InitStandard(ESINPUT_VISCOSITY, duration)) {
+        return 0;
     }
+    input = this->viscosity.get();
+    input->value = value;
+    input->hi = hi;
+    input->lo = lo;
+    input->vel = vel;
+    input->out = out;
+    return 1;
 }
 
-clActionLock::~clActionLock() {}
-clActionVibrate::~clActionVibrate() {}
-clActionViscosity::~clActionViscosity() {}
-clActionSplit::~clActionSplit() {}
-clActionShake::~clActionShake() {}
-clActionInputViscosity::~clActionInputViscosity() {}
-clActionScale::~clActionScale() {}
-clActionDelay::~clActionDelay() {}
-EffectSteering::EffectSteering(clCarObject *p, unsigned char m)
-    : owner(p), mode(m), inputMode(0), input(0),
-      lock(new clActionLock(this)), vibrate(new clActionVibrate(this)),
-      viscosity(new clActionViscosity(this)), split(new clActionSplit(this)),
-      shake(new clActionShake(this)),
-      inputViscosity(new clActionInputViscosity(this)),
-      scale(new clActionScale(this)), delay(new clActionDelay(this, 13))
-{
-    speed = 0.0f;
+void clEffectSteering::SetInputViscosityTarget(float value) {
+    this->inputViscosity->target = value;
 }
-inline unsigned char clActionSplit::SetValue(int v)
-    {
-        unsigned char grew = 0;
-        if (abs(v) > abs(value)) {
-            grew = 1;
-        }
-        value = v;
-        return grew;
-    }
-void clActionDelay::Step() {
-    /* The pointer local is what keeps `out` in memory: with `ring.Pop(&out)`
-     * the inlined Pop holds it in a register (260 bytes for 280). */
-    float out = 0.0f;
-    float *p = &out;
 
-    ring.Pop(p);
-    ring.Push(owner->owner->steerInput);
-    owner->speed = out;
-}
-void clActionScale::Reset() {
-    EffectSteering *s = owner;
-    s->owner->ResetWheel();
-    s->force = 0.0f;
-}
-void clActionScale::Step() {
-    owner->speed = scale * owner->Speed();
-}
-void clActionInputViscosity::Reset() {
-    EffectSteering *s = owner;
-    s->owner->ResetWheel();
-    s->force = 0.0f;
-}
-void clActionInputViscosity::Step() {
-    value = Saturate_Double(value + (target > value ? 0.01f : -0.01f),
-                                  lo, hi);
-    ESSetDamper(owner, value);
-    owner->speed = owner->owner->steerInput;
-    owner->force = 0.0f;
-    ESSetForce(owner, out);
-}
-void clActionShake::Step() {
-    if (!counter.Tick()) {
-        int period = this->period;
-        counter.Restart(period);
-        amp = -amp;
+/* The steering in value steps a side, with a jolt at each new step (force
+ * 0.7, damper 1). */
+int clEffectSteering::InitForSplit(int value, float duration) {
+    clActionSplit *input;
+    if (!InitStandard(ESINPUT_SPLIT, duration)) {
+        return 0;
     }
-    accum += amp;
-    owner->owner->SetWheelPosition(accum);
-    owner->speed = owner->owner->steerInput;
-    owner->force = accum;
-    ESSetForce(owner, out);
+    input = this->split.get();
+    input->Reset();
+    input->steps = value;
+    input->owner->SetForce(0.7f);
+    input->owner->SetDamper(1.0f);
+    return 1;
 }
-void clActionSplit::Step() {
-    EffectSteering *s = owner;
-    float speed = s->owner->steerInput;
-    int t = 1000.0f * speed;
 
-    if (t != 0) {
-        int q = 1000 / steps;
-        int n = t / q;
-        s->speed = (float)(n * q) / 1000.0f;
-    } else {
-        s->speed = 0.0f;
+/* Rocks the wheel back and forth by value a frame, turning every 2 x cycle
+ * seconds (the first time after cycle), with force final_value. */
+int clEffectSteering::InitForShake(float duration, float value, float cycle, float final_value) {
+    clActionShake *shake;
+    if (!InitStandard(ESINPUT_SHAKE, duration)) {
+        return 0;
     }
-    if (SetValue(Clamp_Int(speed * steps, -steps, steps)) == 1) {
-        timer = 2;
-        ESSetDamper(owner, 0.0f);
-        owner->force = 0.0f;
-        ESSetForce(owner, 0.0f);
-    }
-    if (timer > 0) {
-        timer--;
-        if (timer <= 0) {
-            timer = 0;
-            s = owner;
-            s->owner->ResetWheel();
-            s->force = 0.0f;
-            ESSetForce(owner, 0.7f);
-            ESSetDamper(owner, 1.0f);
-        }
-    }
+    shake = this->shake.get();
+    shake->Reset();
+    shake->amp = value;
+    shake->out = final_value;
+    shake->period = (int)(2.0f * (60.0f * cycle));
+    shake->counter.Restart(shake->period / 2);
+    return 1;
 }
-void clActionViscosity::Reset() {
-    EffectSteering *s = owner;
-    s->owner->ResetWheel();
-    s->force = 0.0f;
-}
-void clActionViscosity::Step() {
-    float v = value + vel;
 
-    if (v > hi) {
-        value = hi;
-        vel = -vel;
-    } else if (v < lo) {
-        value = lo;
-        vel = -vel;
-    } else {
-        value = v;
+/* Scales the steering by value. */
+int clEffectSteering::InitForScale(float duration, float value) {
+    if (!InitStandard(ESINPUT_SCALE, duration)) {
+        return 0;
     }
-    ESSetDamper(owner, value);
-    owner->speed = owner->owner->steerInput;
-    owner->force = 0.0f;
-    ESSetForce(owner, out);
+    this->scale->scale = value;
+    return 1;
 }
-void clActionVibrate::Step() {
-    if (!counter.Tick()) {
-        amp = -amp;
-        counter.cur = counter.start;
-        counter.active = 1;
+
+/* Delays the steering by sample_count frames (at most 12). */
+int clEffectSteering::InitForDelay(int sample_count, float duration) {
+    clActionDelay *input;
+    if (!InitStandard(ESINPUT_DELAY, duration)) {
+        return 0;
     }
-    owner->speed = owner->owner->steerInput;
-    ESSetVibration(owner, amp);
-    owner->force = amp;
-    ESSetForce(owner, 0.0f);
+    input = this->delay.get();
+    input->sampleCount = sample_count;
+    if (input->sampleCount >= 13) {
+        input->sampleCount = 12;
+    }
+    input->Reset();
+    return 1;
 }
-void clActionLock::Step() {
-    owner->speed = owner->owner->steerInput - offset;
-    owner->force = owner->owner->steerInput - offset;
-    owner->owner->SetWheelPosition(-offset);
+
+/* The steering the kart reads (car.cpp's steerInput): its own input, or what
+ * the running action made of it (`steer`) until the effect's frames are up. */
+float clEffectSteering::TickAndGet() {
+    if (this->inputMode == ESINPUT_NONE) {
+        return this->owner->steerInput;
+    }
+    this->input->Step();
+    if (!this->counter.Tick()) {
+        ReleaseAndClear();
+        return this->owner->steerInput;
+    }
+    return this->steer;
+}
+
+unsigned char clEffectSteering::HasContent() {
+    return this->inputMode != ESINPUT_NONE;
+}
+
+
+/* Drop the input listener. */
+void clEffectSteering::ReleaseAndClear() {
+    if (this->input != 0) {
+        this->input->Reset();
+    }
+    this->input = 0;
+    this->inputMode = ESINPUT_NONE;
 }

@@ -1,6 +1,6 @@
 /*
  * 0x8021A430..0x8021B568: clCSOrgKartModel, the kart + driver model shown
- * on the result / course select screens (vtable __vt__16clCSOrgKartModel, base
+ * on the character select (clFlowChara) and coin mileage screens (vtable __vt__16clCSOrgKartModel, base
  * __vt__18clCSModelInterface). One TU, built with -inline deferred and -RTTI on, so the
  * functions are written in reverse address order (ctor, dtor, Update, Draw).
  * The class action (RTTI + vtable) runs before the deferred ctor is
@@ -33,14 +33,19 @@ extern "C" {
 
 static const int animIds[4] = {0, 5, 42, 43};
 
-static const char *drivers[13] = {"mario", "luigi", "wario", "peach", "koopa", "kinopio", "donkey", "yoshi", "pacman", "mspacman", "monster", "waluigi", "mametch"};
-static const char *tireFiles[13] = {"sp_tire_set_mario.dat", "sp_tire_set_luigi.dat", "sp_tire_set_wario.dat", "sp_tire_set_peach.dat", "sp_tire_set_koopa.dat", "sp_tire_set_kinopio.dat", "sp_tire_set_donkey.dat", "sp_tire_set_yoshi.dat", "sp_tire_set_pacman.dat", "sp_tire_set_mspacman.dat", "sp_tire_set_monster.dat", "sp_tire_set_waluigi.dat", "sp_tire_set_mametch.dat"};
+static const char *drivers[CHARA_COUNT] = {"mario", "luigi", "wario", "peach", "koopa", "kinopio", "donkey", "yoshi", "pacman", "mspacman", "monster", "waluigi", "mametch"};
+static const char *tireFiles[CHARA_COUNT] = {"sp_tire_set_mario.dat", "sp_tire_set_luigi.dat", "sp_tire_set_wario.dat", "sp_tire_set_peach.dat", "sp_tire_set_koopa.dat", "sp_tire_set_kinopio.dat", "sp_tire_set_donkey.dat", "sp_tire_set_yoshi.dat", "sp_tire_set_pacman.dat", "sp_tire_set_mspacman.dat", "sp_tire_set_monster.dat", "sp_tire_set_waluigi.dat", "sp_tire_set_mametch.dat"};
 
+/* A kart for the select screens, optionally with its driver (and Peach's
+ * pony tail). Variant 2 and up use the character's own tyre set, others the
+ * shared one; the tyres are moved onto the kart's tyre joints and every
+ * special tyre shape in the file (big, square, oil, punk, snow) is hidden.
+ * The driver starts in the pose at frame 30 of anims[0], with only the
+ * "pa" and "fin" hands hidden. */
 clCSOrgKartModel::clCSOrgKartModel(int character_, int variant, unsigned char withDriver, unsigned char flag) {
     OrthoCam_Acquire();
     PreviewLight_Acquire();
-    viewX = 0.0f;
-    viewY = 0.0f;
+    SetViewOffset(0.0f, 0.0f);
     character = character_;
     animSel = 0;
     animTime = 0.0f;
@@ -170,6 +175,9 @@ clCSOrgKartModel::~clCSOrgKartModel() {
     PreviewLight_Release();
 }
 
+/* Plays the driver animation for animSel (2 and 3 their own, anything else
+ * anims[1]) on a loop of animEnd frames. With kartMtx the kart follows that
+ * matrix (it sits in a 3D scene) instead of the preview camera. */
 void clCSOrgKartModel::Update() {
     if (kartMtx != 0) {
         kart->SetAnimBinding(kartMtx, 0);
@@ -210,7 +218,7 @@ void clCSOrgKartModel::Draw() {
         } else {
             OrthoCam_GetView()->ShiftFrustum(viewX, viewY);
             if (OrthoCam_GetView()->Begin()) {
-                PreviewLight_Apply(PreviewLight_Get());
+                PreviewLight_Get()->Apply();
                 OrthoCam_GetView()->SetupLights();
                 kart->RenderJObjTree(7);
                 tires->RenderJObjTree(7);
@@ -219,7 +227,7 @@ void clCSOrgKartModel::Draw() {
                 }
                 DrawPony();
                 OrthoCam_GetView()->End();
-                PreviewLight_Deactivate(PreviewLight_Get());
+                PreviewLight_Get()->Deactivate();
             }
         }
     }
@@ -230,74 +238,74 @@ void clCSOrgKartModel::SetViewOffset(float x, float y) {
     viewY = y;
 }
 
-/* 0x8021A430..0x8021A7BC (once ObjGroup.c): the setters that apply a
+/* 0x8021A430..0x8021A7BC: the setters that apply a
  * colour or a transform to every model of the kart (kart and tires, then
  * the driver pair, then the pony). Emitted first, so written last. */
-extern "C" void ObjGroup_SetPos(clCSOrgKartModel *g, float x, float y, float z) {
-    if (g->kart != 0) {
-        g->kart->SetJObjPositionXYZ(x, y, z);
-        g->tires->SetJObjPositionXYZ(x, y, z);
-        if (g->driver != 0) {
-            g->driver->SetJObjPositionXYZ(x, y, z);
-            g->driverAnim->SetJObjPositionXYZ(x, y, z);
+void clCSOrgKartModel::SetPos(float x, float y, float z) {
+    if (this->kart != 0) {
+        this->kart->SetJObjPositionXYZ(x, y, z);
+        this->tires->SetJObjPositionXYZ(x, y, z);
+        if (this->driver != 0) {
+            this->driver->SetJObjPositionXYZ(x, y, z);
+            this->driverAnim->SetJObjPositionXYZ(x, y, z);
         }
     }
 }
 
-extern "C" void ObjGroup_SetScale(clCSOrgKartModel *g, float x, float y, float z) {
-    if (g->kart != 0) {
-        g->kart->SetJObjScaleXYZ(x, y, z);
-        g->tires->SetJObjScaleXYZ(x, y, z);
-        if (g->driver != 0) {
-            g->driver->SetJObjScaleXYZ(x, y, z);
-            g->driverAnim->SetJObjScaleXYZ(x, y, z);
-            if (g->pony != 0) {
-                g->pony->SetJObjScaleXYZ(x, y, z);
+void clCSOrgKartModel::SetScale(float x, float y, float z) {
+    if (this->kart != 0) {
+        this->kart->SetJObjScaleXYZ(x, y, z);
+        this->tires->SetJObjScaleXYZ(x, y, z);
+        if (this->driver != 0) {
+            this->driver->SetJObjScaleXYZ(x, y, z);
+            this->driverAnim->SetJObjScaleXYZ(x, y, z);
+            if (this->pony != 0) {
+                this->pony->SetJObjScaleXYZ(x, y, z);
             }
         }
     }
 }
 
-extern "C" void ObjGroup_SetRotation(clCSOrgKartModel *g, float x, float y, float z) {
-    if (g->kart != 0) {
-        g->kart->SetJObjRotationX(x);
-        g->kart->SetJObjRotationY(y);
-        g->kart->SetJObjRotationZ(z);
-        g->tires->SetJObjRotationX(x);
-        g->tires->SetJObjRotationY(y);
-        g->tires->SetJObjRotationZ(z);
-        if (g->driver != 0) {
-            g->driver->SetJObjRotationX(x);
-            g->driver->SetJObjRotationY(y);
-            g->driver->SetJObjRotationZ(z);
-            g->driverAnim->SetJObjRotationX(x);
-            g->driverAnim->SetJObjRotationY(y);
-            g->driverAnim->SetJObjRotationZ(z);
+void clCSOrgKartModel::SetRotation(float x, float y, float z) {
+    if (this->kart != 0) {
+        this->kart->SetJObjRotationX(x);
+        this->kart->SetJObjRotationY(y);
+        this->kart->SetJObjRotationZ(z);
+        this->tires->SetJObjRotationX(x);
+        this->tires->SetJObjRotationY(y);
+        this->tires->SetJObjRotationZ(z);
+        if (this->driver != 0) {
+            this->driver->SetJObjRotationX(x);
+            this->driver->SetJObjRotationY(y);
+            this->driver->SetJObjRotationZ(z);
+            this->driverAnim->SetJObjRotationX(x);
+            this->driverAnim->SetJObjRotationY(y);
+            this->driverAnim->SetJObjRotationZ(z);
         }
     }
 }
 
-extern "C" void ObjGroup_SetColor(clCSOrgKartModel *g, float r, float gr, float b, float a) {
-    if (g->kart != 0) {
-        g->kart->SetColorRGBA(0, r, gr, b, a);
-        g->tires->SetColorRGBA(0, r, gr, b, a);
-        if (g->driver != 0) {
-            g->driver->SetColorRGBA(0, r, gr, b, a);
-            if (g->pony != 0) {
-                g->pony->SetColorRGBA(0, r, gr, b, a);
+void clCSOrgKartModel::SetColor(float r, float gr, float b, float a) {
+    if (this->kart != 0) {
+        this->kart->SetColorRGBA(0, r, gr, b, a);
+        this->tires->SetColorRGBA(0, r, gr, b, a);
+        if (this->driver != 0) {
+            this->driver->SetColorRGBA(0, r, gr, b, a);
+            if (this->pony != 0) {
+                this->pony->SetColorRGBA(0, r, gr, b, a);
             }
         }
     }
 }
 
-extern "C" void ObjGroup_SetAlpha(clCSOrgKartModel *g, float a) {
-    if (g->kart != 0) {
-        g->kart->SetColorAlphaOnly(a, 0);
-        g->tires->SetColorAlphaOnly(a, 0);
-        if (g->driver != 0) {
-            g->driver->SetColorAlphaOnly(a, 0);
-            if (g->pony != 0) {
-                g->pony->SetColorAlphaOnly(a, 0);
+void clCSOrgKartModel::SetAlpha(float a) {
+    if (this->kart != 0) {
+        this->kart->SetColorAlphaOnly(a, 0);
+        this->tires->SetColorAlphaOnly(a, 0);
+        if (this->driver != 0) {
+            this->driver->SetColorAlphaOnly(a, 0);
+            if (this->pony != 0) {
+                this->pony->SetColorAlphaOnly(a, 0);
             }
         }
     }

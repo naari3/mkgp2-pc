@@ -16,6 +16,7 @@
  * section, after this file's functions, while their exception-table entries
  * stay in generation order.
  */
+#include "game/GameIds.h"
 #include "game/misc3d/Draw2D.h"
 #include "game/types/size_t.h"
 
@@ -40,6 +41,9 @@ void clCSPartsPageChange::Update() {
     }
 }
 
+/* The red button being pressed and let go (frames 0..45 of the timer,
+ * the lit frame fading in and out), and the PAGE caption beside it pulsing
+ * in size and opacity. */
 void clCSPartsPageChange::Draw() {
     float t;
     float u;
@@ -50,23 +54,23 @@ void clCSPartsPageChange::Draw() {
 
     t = timer;
     if (t < 10.0f) {
-        DrawPartSprite(this, 0x896, alpha);
+        DrawPartSprite(this, RES_SEL_RED_BUTTON_0, alpha);
     } else if (t < 15.0f) {
-        DrawPartSprite(this, 0x897, alpha);
+        DrawPartSprite(this, RES_SEL_RED_BUTTON_0 + 1, alpha);
     } else if (t < 25.0f) {
-        DrawPartSprite(this, 0x898, alpha);
+        DrawPartSprite(this, RES_SEL_RED_BUTTON_0 + 2, alpha);
         u = (t - 15.0f) / 10.0f;
-        DrawPartSprite(this, 0x899, u * alpha);
+        DrawPartSprite(this, RES_SEL_RED_BUTTON_0 + 3, u * alpha);
     } else if (t < 35.0f) {
-        DrawPartSprite(this, 0x898, alpha);
+        DrawPartSprite(this, RES_SEL_RED_BUTTON_0 + 2, alpha);
         u = (t - 25.0f) / 10.0f;
-        DrawPartSprite(this, 0x899, (1.0f - u) * alpha);
+        DrawPartSprite(this, RES_SEL_RED_BUTTON_0 + 3, (1.0f - u) * alpha);
     } else if (t < 40.0f) {
-        DrawPartSprite(this, 0x897, alpha);
+        DrawPartSprite(this, RES_SEL_RED_BUTTON_0 + 1, alpha);
     } else if (t < 45.0f) {
-        DrawPartSprite(this, 0x896, alpha);
+        DrawPartSprite(this, RES_SEL_RED_BUTTON_0, alpha);
     } else {
-        DrawPartSprite(this, 0x896, alpha);
+        DrawPartSprite(this, RES_SEL_RED_BUTTON_0, alpha);
     }
 
     t = timer;
@@ -100,7 +104,8 @@ void clCSPartsPageChange::Draw() {
         opacity = sx;
         dy = -4.0f;
     }
-    Draw2D_SpriteScaledRGBA(obj, x + dx, y + dy, sx, sx, 1.0f, 1.0f, 1.0f, opacity * alpha, 0x8A8, 0);
+    Draw2D_SpriteScaledRGBA(obj, x + dx, y + dy, sx, sx, 1.0f, 1.0f, 1.0f, opacity * alpha,
+                            RES_SEL_CAPTION_PAGE, 0);
 }
 
 clCSPartsHandle::clCSPartsHandle(int mode) {
@@ -113,12 +118,14 @@ void clCSPartsHandle::Update() {
         flags &= ~2;
         return;
     }
-    float t = (timer += 1.0f);
-    if (t >= 120.0f) {
+    if ((timer += 1.0f) >= 120.0f) {
         timer = 0.0f;
     }
 }
 
+/* The wheel turned one way and back, then the other way and back, over 120
+ * frames, and the SELECT caption pulsing every 60 frames on the side flag 4
+ * picks. */
 void clCSPartsHandle::Draw() {
     float t;
     float u;
@@ -129,31 +136,31 @@ void clCSPartsHandle::Draw() {
 
     t = timer;
     if (t < 24.0f) {
-        DrawPartSprite(this, 0x89D, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 2, alpha);
     } else if (t < 28.0f) {
-        DrawPartSprite(this, 0x89E, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 3, alpha);
     } else if (t < 32.0f) {
-        DrawPartSprite(this, 0x89F, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 4, alpha);
     } else if (t < 45.0f) {
-        DrawPartSprite(this, 0x8A0, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 5, alpha);
     } else if (t < 50.0f) {
-        DrawPartSprite(this, 0x89F, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 4, alpha);
     } else if (t < 58.0f) {
-        DrawPartSprite(this, 0x89E, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 3, alpha);
     } else if (t < 84.0f) {
-        DrawPartSprite(this, 0x89D, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 2, alpha);
     } else if (t < 88.0f) {
-        DrawPartSprite(this, 0x89C, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 1, alpha);
     } else if (t < 92.0f) {
-        DrawPartSprite(this, 0x89B, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0, alpha);
     } else if (t < 105.0f) {
-        DrawPartSprite(this, 0x8A1, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 6, alpha);
     } else if (t < 110.0f) {
-        DrawPartSprite(this, 0x89B, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0, alpha);
     } else if (t < 116.0f) {
-        DrawPartSprite(this, 0x89C, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 1, alpha);
     } else {
-        DrawPartSprite(this, 0x89D, alpha);
+        DrawPartSprite(this, RES_SEL_WHEEL_0 + 2, alpha);
     }
 
     t = timer;
@@ -215,7 +222,8 @@ void clCSPartsHandle::Draw() {
             dy = 0.0f;
         }
     }
-    Draw2D_SpriteScaledRGBA(obj, x + dx, y + dy, sx, sx, 1.0f, 1.0f, 1.0f, opacity * alpha, 0x8A2, 0);
+    Draw2D_SpriteScaledRGBA(obj, x + dx, y + dy, sx, sx, 1.0f, 1.0f, 1.0f, opacity * alpha,
+                            RES_SEL_CAPTION_SELECT, 0);
 }
 
 clCSPartsPedal::clCSPartsPedal() {
@@ -228,12 +236,13 @@ void clCSPartsPedal::Update() {
         flags &= ~2;
         return;
     }
-    float t = (timer += 1.0f);
-    if (t >= 60.0f) {
+    if ((timer += 1.0f) >= 60.0f) {
         timer = 0.0f;
     }
 }
 
+/* The pedal pressed down and let go (frames 0..50), with the brake pedal's
+ * lit picture fading in and out over it, and its caption pulsing. */
 void clCSPartsPedal::Draw() {
     float s;
     float t;
@@ -245,19 +254,19 @@ void clCSPartsPedal::Draw() {
 
     t = timer;
     if (t < 10.0f) {
-        DrawPartSprite(this, 0x883, alpha);
+        DrawPartSprite(this, RES_SEL_PEDALS_0, alpha);
     } else if (t < 14.0f) {
-        DrawPartSprite(this, 0x884, alpha);
+        DrawPartSprite(this, RES_SEL_PEDALS_0 + 1, alpha);
     } else if (t < 18.0f) {
-        DrawPartSprite(this, 0x885, alpha);
+        DrawPartSprite(this, RES_SEL_PEDALS_0 + 2, alpha);
     } else if (t < 40.0f) {
-        DrawPartSprite(this, 0x886, alpha);
+        DrawPartSprite(this, RES_SEL_PEDALS_0 + 3, alpha);
     } else if (t < 44.0f) {
-        DrawPartSprite(this, 0x885, alpha);
+        DrawPartSprite(this, RES_SEL_PEDALS_0 + 2, alpha);
     } else if (t < 50.0f) {
-        DrawPartSprite(this, 0x884, alpha);
+        DrawPartSprite(this, RES_SEL_PEDALS_0 + 1, alpha);
     } else {
-        DrawPartSprite(this, 0x883, alpha);
+        DrawPartSprite(this, RES_SEL_PEDALS_0, alpha);
     }
 
     t = timer;
@@ -271,7 +280,7 @@ void clCSPartsPedal::Draw() {
         s = 0.0f;
     }
     if (s > 0.0f) {
-        DrawPartSprite(this, 0x88A, s * alpha);
+        DrawPartSprite(this, RES_SEL_PEDALS_BRAKE_LIT, s * alpha);
     }
 
     t = timer;
@@ -305,7 +314,8 @@ void clCSPartsPedal::Draw() {
         dx = -54.0f;
         dy = -2.0f;
     }
-    Draw2D_SpriteScaledRGBA(obj, x + dx, y + dy, sx, sx, 1.0f, 1.0f, 1.0f, opacity * alpha, 0x8A2, 0);
+    Draw2D_SpriteScaledRGBA(obj, x + dx, y + dy, sx, sx, 1.0f, 1.0f, 1.0f, opacity * alpha,
+                            RES_SEL_CAPTION_SELECT, 0);
 }
 
 clCSPartsPedal::~clCSPartsPedal() {}

@@ -5,33 +5,25 @@
 #include "game/types/clFlowProcess.h"
 #include "game/singleton.h"
 #include "game/types/SpritePairOwner.h"
-/* types/Sprite.h's layout, built through its own two-argument inline ctor
- * (Sprite_CreateWithParams with fixed position, scale and angle). */
-struct C8ParamSprite {
-    int field0,layer; float time,x,y,scaleX,scaleY,rot,alpha; char pad[0xC];
-    C8ParamSprite(int,int); ~C8ParamSprite();
-};
-struct C8SpriteBox {
-    /* mode: the badge fades in, or fades out and turns off. */
-    enum Fade { FADE_IN = 0, FADE_OUT = 1 };
-    C8ParamSprite *sprite;
-    unsigned char enabled,mode; int timer;
-    C8SpriteBox();
-    ~C8SpriteBox() { delete sprite; }
-};
+#include "game/types/Sprite.h"
+#include "game/types/ReverseMark.h"
 typedef TextManager C8Text;
+/* The time attack's panel before the race (clFlowTaPlease.cpp). */
 struct clFlowTaPlease : clFlowProcess {
-    int state,selection;
+    int frames;         /* counts up; again from 0 once leaving */
+    int selection;      /* the next FlowStep, -1 until chosen */
     Sprite *sprite;
     C8Text *text;
     C8Text *texts[3];
     short *params[4];
-    unsigned char flag;
+    unsigned char leaving;  /* fading to the race (after 240 frames, or the pedal after 120) */
     std::auto_ptr<SpritePairOwner> prompt;
-    std::auto_ptr<C8SpriteBox> box;
+    std::auto_ptr<ReverseMark> reverseMark;
     virtual ~clFlowTaPlease();
     virtual int Update();
     virtual void Draw();
     clFlowTaPlease();
+    void SetTrackLabels(unsigned int round, int cup);
+    void UpdateFade();
 };
 #endif

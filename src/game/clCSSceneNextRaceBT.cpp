@@ -4,8 +4,10 @@
  * player icons of clCSPartsContPlayerBT, a countdown and the coin popup
  * (NetJoinPopup) the player can open while waiting. The class and its
  * helpers are in NetJoin_private.h.
- */
+ * Built with -inline deferred: the functions stand in the reverse of their
+ * .text order. */
 #include "game/FlowPanelMsg.h"
+#include "game/GameIds.h"
 #include "game/types/FlowPanel.h"
 #include "game/types/ResCtrl.h"
 #include "game/ChoicePanelClass.h"
@@ -21,17 +23,236 @@ extern "C" {
 extern const int g_nextRaceCountdownFrames = g_countdownFrames;
 }
 
-void clCSSceneNextRaceBT::Draw() {
-    waiter->Draw();
-    panel->Draw();
-    TextRenderer_Draw(TextRenderer_GetInstance(), text->tm(), 1);
-    prompt->Draw();
-    list->Draw();
+
+/* The "play by yourself?" yes/no popup of the versus next-race screen. ok is
+ * the answer once state reaches STATE_DONE. */
+NetJoinPopup::NetJoinPopup() {
+    state = STATE_OPEN;
+    timer = 0;
+    ok = 1;
+    popup = 0;
+    spr = 0;
+    spr = new Sprite(0x12, 1, 0);
+    spr->SetPos(320.0f, 250.0f);
+    spr->layer = 2;
+    ResCtrl rc;
+    boxes[2] = rc.MakeDim();
+    rc.Clear();
+    rc.resId = RES_PLATE_BLUE_LARGE;
+    rc.Show(320.0f, 250.0f, 1.0f);
+    boxes[0] = new SpriteBox(&rc, 2);
+    boxes[0]->SetActive(0);
+    boxes[1] = rc.MakeTitle();
+    boxes[1]->SetActive(0);
+    for (int i = 0; i < 3; i++) {
+        boxes[i]->Cull();
+    }
+    if (teSingleton<clRankLog>::GetInstance()) {
+        teSingleton<clRankLog>::GetInstance()->ResetRaceStagingState();
+    }
+    ButtonLamp_SetMode1(LAMP_OFF);
+}
+
+NetJoinPopup::~NetJoinPopup() {
+    if (popup) {
+        delete popup;
+        popup = 0;
+    }
+    if (spr) {
+        delete spr;
+        spr = 0;
+    }
+    for (int i = 0; i < 3; i++) {
+        if (boxes[i]) {
+            delete boxes[i];
+            boxes[i] = 0;
+        }
+    }
+}
+
+void NetJoinPopup::Update() {
+    clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
+    bool pressed = in->held == 1;
+    switch (state) {
+    case STATE_OPEN:
+        if (timer <= 10) {
+            boxes[2]->SetAlpha(128.0f * (timer / 10.0f));
+        }
+        if (!spr->IsPlaying()) {
+            boxes[0]->SetActive(1);
+            boxes[1]->SetActive(1);
+            spr->alpha = 0.0f;
+            popup = new ChoicePanel(0, 1, 9);
+            state = STATE_CHOOSE;
+            timer = 0;
+        }
+        break;
+    case STATE_CHOOSE:
+        ok = popup->Choice() == 0;
+        if (popup->Choice() != 2) {
+            state = STATE_CLOSE_PANEL;
+            timer = 0;
+        }
+        break;
+    case STATE_CLOSE_PANEL:
+        if (popup->Closed() == 1) {
+            spr->SetupAnim(0x11, 1, 0);
+            boxes[0]->SetActive(0);
+            boxes[1]->SetActive(0);
+            state = STATE_CLOSE;
+            timer = 0;
+        }
+        break;
+    case STATE_CLOSE:
+        if (timer <= 10) {
+            boxes[2]->SetAlpha(128.0f * (1.0f - timer / 10.0f));
+        }
+        if (timer >= 10 && !spr->IsPlaying()) {
+            state = STATE_DONE;
+            timer = 0;
+        }
+        break;
+    }
+    timer++;
+    if (popup) {
+        popup->Update(in->dir, pressed);
+    }
+    if (spr) {
+        spr->AdvanceAnim(0.0165f);
+    }
+    for (int i = 0; i < 3; i++) {
+        if (boxes[i]) {
+            boxes[i]->Cull();
+        }
+    }
+}
+
+inline SpriteBox *ResCtrl::MakeTitle() {
+    Clear();
+    resId = RES_SOLO_PLAY_QUESTION;
+    Show(320.0f, 130.0f, 1.0f);
+    return new SpriteBox(this, 2);
+}
+
+/* Both helpers are expanded in the NetJoinPopup constructor; their stand-alone
+ * copies are emitted here (480, 240 and 130 sit in the float pool before
+ * Update's values, the constructor's own 250 after them) and dropped by the
+ * linker. */
+inline SpriteBox *ResCtrl::MakeDim() {
+    mode = RESCTRL_TEV_COLOR;
+    SetSize(640.0f, 480.0f);
+    Show(320.0f, 240.0f, 1.0f);
+    SetColor(0);
+    return new SpriteBox(this, 2);
+}
+
+void NetJoinPopup::Draw() {
+    if (spr) {
+        spr->Draw();
+    }
     if (popup) {
         popup->Draw();
     }
 }
 
+extern "C" clSceneInterface *clCSSceneNextRaceBT_Create(void) { return new clCSSceneNextRaceBT; }
+
+void clCSSceneNextRaceBT::Destroy() { delete this; }
+
+clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
+    state = STATE_INTRO;
+    time = 0.0f;
+    unused10 = 0;
+    unused14 = 1;
+    unused18 = g_nextRaceCountdownFrames + 1;
+    x1c = 0;
+    scroll = 640.0f;
+    joined = 0;
+    scrollMin = 0.0f;
+    t0 = 0;
+    timing = 0;
+    count = 0;
+    list = new clMnTaskManager;
+    waiter = 0;
+    panel = 0;
+    box = 0;
+    prompt = 0;
+    popup = 0;
+    teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
+    waiter = new clCSPartsContPlayerBT;
+    waiter->SetLayer(1);
+    panel = new FlowPanel;
+    panel->SetLayout(FLOWMSG_PICTURE_18CF);
+    panel->SetPos(320.0f, 180.0f);
+    panel->autoClose = 0;
+    panel->SetLayer(1);
+    ResCtrl rc;
+    rc.resId = RES_POPUP_BAR;
+    rc.Show(320.0f, 320.0f, 1.0f);
+    rc.SetScaleXY(1.25f, 1.0f);
+    box = new SpriteBox(&rc, 1);
+    box->Cull();
+    text = new TextManager;
+    text->font = 1;
+    text
+        ->SetTexture(GetLangText(
+            LANG_WAIT_OTHERS, -1)); /* not tm(): one more inline call here changes the image (checked 12-25) */
+    text->SetPos(scroll, 320.0f);
+    prompt = new SpritePairOwner(0x73, 0x14, 0x1B1F, 0x1B1E, 1);
+    prompt->SetFrontPos(170.0f, 450.0f);
+    prompt->SetFrontHandlePos(254.0f, 452.0f);
+    prompt->SetBackPos(347.0f, 450.0f);
+    prompt->SetBackHandlePos(433.0f, 452.0f);
+    prompt->Reset();
+    prompt->FadeIn();
+    text->SetAlign(2);
+    text->ApplyAlign();
+    scrollMin = -text->cursorX;
+    text->SetAlign(0);
+    text->ApplyAlign();
+    SetSyncTarget(FLOW_ENTRY_BT);
+    SetLocalPcbRole(5);
+    PlayStats_IncPlayCount();
+}
+
+clCSSceneNextRaceBT::~clCSSceneNextRaceBT() {
+    teSingleton<clMenuInput>::GetInstance()->SetEnabled(0);
+    if (popup) {
+        delete popup;
+        popup = 0;
+    }
+    if (prompt) {
+        delete prompt;
+        prompt = 0;
+    }
+    if (text) {
+        delete text;
+        text = 0;
+    }
+    if (panel) {
+        delete panel;
+        panel = 0;
+    }
+    if (box) {
+        delete box;
+        box = 0;
+    }
+    if (waiter) {
+        delete waiter;
+        waiter = 0;
+    }
+    if (list) {
+        delete list;
+        list = 0;
+    }
+}
+
+/* Versus "waiting for the others" screen after a race. Pressing the button
+ * enters the next battle; once no cabinet is still deciding (and the host
+ * confirms) the battle goes ahead, with this cabinet as a guest unless it is
+ * the host. With time left (t >= 1.5) the player can instead open the popup
+ * and choose to play alone, which leaves the group (role 0) and goes to the
+ * character select. */
 void clCSSceneNextRaceBT::Update() {
     if (done == 1) {
         return;
@@ -46,9 +267,9 @@ void clCSSceneNextRaceBT::Update() {
         }
     }
     bool pressed;
-    InputState *in;
+    clMenuInput *in;
     float t = PcbSyncTable_LookupValueByState(g_localPcbRole);
-    in = MenuInput_Get();
+    in = teSingleton<clMenuInput>::GetInstance();
     pressed = in->held == 1;
     if (state >= STATE_WAIT) {
         if (pressed == 1) {
@@ -119,7 +340,7 @@ void clCSSceneNextRaceBT::Update() {
                 t0 = 0;
                 panel->Close();
             } else {
-                SetInput(1);
+                teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
                 state = STATE_WAIT;
                 time = 0.0f;
                 ButtonLamp_SetMode1(LAMP_ON);
@@ -151,7 +372,7 @@ void clCSSceneNextRaceBT::Update() {
                 g_continueAsBattleGuest = 0;
             }
             waiter->BeginClose();
-            clRankLog *log = RankLog_Get();
+            clRankLog *log = teSingleton<clRankLog>::GetInstance();
             if (log) {
                 log->OnRoundComplete();
                 log->ResetRaceStagingState();
@@ -168,7 +389,7 @@ void clCSSceneNextRaceBT::Update() {
         if (scroll <= -scrollMin) {
             scroll = scrollMin;
         }
-        text->tm()->SetPos(scroll, 320.0f);
+        text->SetPos(scroll, 320.0f);
         waiter->Update();
         panel->Update(0);
         box->Cull();
@@ -186,223 +407,13 @@ void clCSSceneNextRaceBT::Update() {
     time += 1.0f;
 }
 
-clCSSceneNextRaceBT::~clCSSceneNextRaceBT() {
-    SetInput(0);
+void clCSSceneNextRaceBT::Draw() {
+    waiter->Draw();
+    panel->Draw();
+    TextRenderer_Draw(TextRenderer_GetInstance(), text, 1);
+    prompt->Draw();
+    list->Draw();
     if (popup) {
-        delete popup;
-        popup = 0;
+        popup->Draw();
     }
-    if (prompt) {
-        delete prompt;
-        prompt = 0;
-    }
-    if (text) {
-        delete text;
-        text = 0;
-    }
-    if (panel) {
-        delete panel;
-        panel = 0;
-    }
-    if (box) {
-        delete box;
-        box = 0;
-    }
-    if (waiter) {
-        delete waiter;
-        waiter = 0;
-    }
-    if (list) {
-        delete list;
-        list = 0;
-    }
-}
-
-clCSSceneNextRaceBT::clCSSceneNextRaceBT() {
-    state = STATE_INTRO;
-    time = 0.0f;
-    unused10 = 0;
-    unused14 = 1;
-    unused18 = g_nextRaceCountdownFrames + 1;
-    x1c = 0;
-    scroll = 640.0f;
-    joined = 0;
-    scrollMin = 0.0f;
-    t0 = 0;
-    timing = 0;
-    count = 0;
-    list = new clMnTaskManager;
-    waiter = 0;
-    panel = 0;
-    box = 0;
-    prompt = 0;
-    popup = 0;
-    SetInput(1);
-    waiter = new clCSPartsContPlayerBT;
-    waiter->SetLayer(1);
-    panel = new FlowPanel;
-    panel->SetLayout(FLOWMSG_PICTURE_18CF);
-    panel->SetPos(320.0f, 180.0f);
-    panel->autoClose = 0;
-    panel->SetLayer(1);
-    ResCtrl rc;
-    rc.resId = 0x157C;
-    rc.Show(320.0f, 320.0f, 1.0f);
-    rc.SetScaleXY(1.25f, 1.0f);
-    box = new SpriteBox(&rc, 1);
-    box->Cull();
-    text = new TextSprite;
-    text->font = 1;
-    ((TextManager *)text)
-        ->SetTexture(GetLangText(
-            0x74, -1)); /* not tm(): one more inline call here changes the image (checked 12-25) */
-    text->tm()->SetPos(scroll, 320.0f);
-    prompt = new SpritePairOwner(0x73, 0x14, 0x1B1F, 0x1B1E, 1);
-    prompt->SetFrontPos(170.0f, 450.0f);
-    prompt->SetFrontHandlePos(254.0f, 452.0f);
-    prompt->SetBackPos(347.0f, 450.0f);
-    prompt->SetBackHandlePos(433.0f, 452.0f);
-    prompt->Reset();
-    prompt->FadeIn();
-    text->tm()->SetAlign(2);
-    text->tm()->ApplyAlign();
-    scrollMin = -text->cursorX;
-    text->tm()->SetAlign(0);
-    text->tm()->ApplyAlign();
-    SetSyncTarget(FLOW_ENTRY_BT);
-    SetLocalPcbRole(5);
-    PlayStats_IncPlayCount();
-}
-
-void clCSSceneNextRaceBT::Destroy() { delete this; }
-
-extern "C" clSceneInterface *clCSSceneNextRaceBT_Create(void) { return new clCSSceneNextRaceBT; }
-
-void NetJoinPopup::Draw() {
-    if (spr) {
-        spr->Draw();
-    }
-    if (popup) {
-        ChoicePanel_Draw(popup);
-    }
-}
-
-/* Both helpers are expanded in the NetJoinPopup constructor; their stand-alone
- * copies are emitted here (480, 240 and 130 sit in the float pool before
- * Update's values, the constructor's own 250 after them) and dropped by the
- * linker. */
-static SpriteBox *MakeDim(ResCtrl *rc) {
-    rc->mode = 2;
-    rc->SetSize(640.0f, 480.0f);
-    rc->Show(320.0f, 240.0f, 1.0f);
-    rc->SetColor(0);
-    return new SpriteBox(rc, 2);
-}
-
-static SpriteBox *MakeTitle(ResCtrl *rc) {
-    rc->Clear();
-    rc->resId = 0x1AEA;
-    rc->Show(320.0f, 130.0f, 1.0f);
-    return new SpriteBox(rc, 2);
-}
-
-void NetJoinPopup::Update() {
-    InputState *in = MenuInput_Get();
-    bool pressed = in->held == 1;
-    switch (state) {
-    case STATE_OPEN:
-        if (timer <= 10) {
-            boxes[2]->SetAlpha((int)(128.0f * (timer / 10.0f)));
-        }
-        if (!spr->IsPlaying()) {
-            boxes[0]->SetActive(1);
-            boxes[1]->SetActive(1);
-            spr->alpha = 0.0f;
-            popup = new ChoicePanel(0, 1, 9);
-            state = STATE_CHOOSE;
-            timer = 0;
-        }
-        break;
-    case STATE_CHOOSE:
-        ok = popup->Choice() == 0;
-        if (popup->Choice() != 2) {
-            state = STATE_CLOSE_PANEL;
-            timer = 0;
-        }
-        break;
-    case STATE_CLOSE_PANEL:
-        if (popup->Closed() == 1) {
-            spr->SetupAnim(0x11, 1, 0);
-            boxes[0]->SetActive(0);
-            boxes[1]->SetActive(0);
-            state = STATE_CLOSE;
-            timer = 0;
-        }
-        break;
-    case STATE_CLOSE:
-        if (timer <= 10) {
-            boxes[2]->SetAlpha((int)(128.0f * (1.0f - timer / 10.0f)));
-        }
-        if (timer >= 10 && !spr->IsPlaying()) {
-            state = STATE_DONE;
-            timer = 0;
-        }
-        break;
-    }
-    timer++;
-    if (popup) {
-        ChoicePanel_Update(popup, in->dir, pressed);
-    }
-    if (spr) {
-        spr->AdvanceAnim(0.0165f);
-    }
-    for (int i = 0; i < 3; i++) {
-        if (boxes[i]) {
-            boxes[i]->Cull();
-        }
-    }
-}
-
-NetJoinPopup::~NetJoinPopup() {
-    if (popup) {
-        delete popup;
-        popup = 0;
-    }
-    if (spr) {
-        delete spr;
-        spr = 0;
-    }
-    for (int i = 0; i < 3; i++) {
-        if (boxes[i]) {
-            delete boxes[i];
-            boxes[i] = 0;
-        }
-    }
-}
-
-NetJoinPopup::NetJoinPopup() {
-    state = STATE_OPEN;
-    timer = 0;
-    ok = 1;
-    popup = 0;
-    spr = 0;
-    spr = new Sprite(0x12, 1, 0);
-    spr->SetPos(320.0f, 250.0f);
-    spr->layer = 2;
-    ResCtrl rc;
-    boxes[2] = MakeDim(&rc);
-    rc.Clear();
-    rc.resId = 0x1E88;
-    rc.Show(320.0f, 250.0f, 1.0f);
-    boxes[0] = new SpriteBox(&rc, 2);
-    boxes[0]->SetActive(0);
-    boxes[1] = MakeTitle(&rc);
-    boxes[1]->SetActive(0);
-    for (int i = 0; i < 3; i++) {
-        boxes[i]->Cull();
-    }
-    if (RankLog_Get()) {
-        (RankLog_Get())->ResetRaceStagingState();
-    }
-    ButtonLamp_SetMode1(LAMP_OFF);
 }

@@ -1,11 +1,9 @@
-#include "game/misc3d/Draw2D.h"
-#include "game/types/c_region.h"
-C_REGION_BEGIN
 /*
- * A small sprite animation object (resource 0x139F): two layers of the
- * same sprite are scaled and faded in, held, and scaled back out from a
- * frame timer: clCSPartsGoal : clCTaskInterface : clYTaskInterface. The unit
- * emits all three vtables, records and names.
+ * 0x80141450..0x80141A6C: the goal logo (resource 0x139F) that the GP and
+ * time-attack result boards put up (clCSResultGP, clCSResultTA): two
+ * layers of the same sprite are scaled and faded in, held, and split apart
+ * to the sides from a frame timer. clCSPartsGoal : clCTaskInterface :
+ * clYTaskInterface; the unit emits all three vtables, records and names.
  *
  * Built with `-inline deferred` and `-sym on` like the original, so the
  * definitions below are in reverse address order, and the inline members
@@ -18,7 +16,7 @@ C_REGION_BEGIN
  * hands out f28..f31 from that (regalloc_patterns 51). The release helper
  * is C++ `delete` through the virtual destructor.
  */
-C_REGION_END
+#include "game/misc3d/Draw2D.h"
 
 extern "C" {
 #include "game/SpriteHandle.h"
@@ -26,9 +24,7 @@ extern "C" {
 
 /* The first user of the task interfaces in link order: it emits their weak
  * tables and destructors, and clCTaskInterface frees through
- * MemoryManager_TimedFree. */
-#define CLYTASK_EMIT_VTABLES
-#define CLYTASK_CLASS_DELETE
+ * the game's operator delete. */
 #include "game/types/clCSPartsGoal.h"
 
 extern "C" void clCSPartsGoal_Load(void) {
@@ -67,7 +63,8 @@ extern "C++" void clCSPartsGoal::Update() {
             Draw2D_SpriteScaledRGBA(this->layer, 320.0f, 300.0f, s, s, 1.0f, 1.0f, 1.0f, 1.0f, 0x139F, 2);
         } else if (t < 35.0f) {
             Draw2D_Sprite(this->layer, 320.0f, 300.0f, 0x139F, 0);
-            Draw2D_SpriteRGBA(this->layer, 320.0f, 300.0f, 1.0f, 1.0f, 1.0f, 1.0f - (t - 21.0f) / 14.0f, 0x139F, 2);
+            Draw2D_SpriteRGBA(this->layer, 320.0f, 300.0f, 1.0f, 1.0f, 1.0f, 1.0f - (t - 21.0f) / 14.0f,
+                              0x139F, 2);
         } else if (t < 100.0f) {
             Draw2D_Sprite(this->layer, 320.0f, 300.0f, 0x139F, 0);
         } else if (t < 105.0f) {
@@ -75,7 +72,8 @@ extern "C++" void clCSPartsGoal::Update() {
             outSx = 1.0f - 0.05f * outT;
             outSy = 0.15f * outT + 1.0f;
             Draw2D_SpriteScaled(this->layer, 320.0f, 300.0f, outSx, outSy, 0x139F, 0);
-            Draw2D_SpriteScaledRGBA(this->layer, 320.0f, 300.0f, outSx, outSy, 1.0f, 1.0f, 1.0f, outT, 0x139F, 2);
+            Draw2D_SpriteScaledRGBA(this->layer, 320.0f, 300.0f, outSx, outSy, 1.0f, 1.0f, 1.0f, outT, 0x139F,
+                                    2);
         }
     }
     t = this->t;
@@ -86,17 +84,21 @@ extern "C++" void clCSPartsGoal::Update() {
     } else if (t < 18.0f) {
         a = (t - 12.0f) / 6.0f;
         s = 0.15f * a + 1.1f;
-        Draw2D_SpriteScaledRGBA(this->layer, 320.0f, 300.0f, s, s, 1.0f, 1.0f, 1.0f, 1.0f - 0.5f * a, 0x139F, 1);
+        Draw2D_SpriteScaledRGBA(this->layer, 320.0f, 300.0f, s, s, 1.0f, 1.0f, 1.0f, 1.0f - 0.5f * a, 0x139F,
+                                1);
     } else if (t < 23.0f) {
         a = (t - 18.0f) / 5.0f;
         s = 0.25f * a + 1.25f;
-        Draw2D_SpriteScaledRGBA(this->layer, 320.0f, 300.0f, s, s, 1.0f, 1.0f, 1.0f, 0.5f - 0.5f * a, 0x139F, 1);
+        Draw2D_SpriteScaledRGBA(this->layer, 320.0f, 300.0f, s, s, 1.0f, 1.0f, 1.0f, 0.5f - 0.5f * a, 0x139F,
+                                1);
     } else if (t >= 105.0f) {
         splitT = (t - 105.0f) / 10.0f;
         splitSx = 0.85f * splitT + 0.95f;
         splitSy = 1.15f - 0.75f * splitT;
-        Draw2D_SpriteScaledRGBA(this->layer, 320.0f - 106.0f * splitT, splitY = 300.0f - 4.0f * splitT, splitSx, splitSy, 1.0f, 1.0f, 1.0f, splitT, 0x139F, 1);
-        Draw2D_SpriteScaledRGBA(this->layer, 114.0f * splitT + 320.0f, splitY, splitSx, splitSy, 1.0f, 1.0f, 1.0f, splitT, 0x139F, 1);
+        Draw2D_SpriteScaledRGBA(this->layer, 320.0f - 106.0f * splitT, splitY = 300.0f - 4.0f * splitT,
+                                splitSx, splitSy, 1.0f, 1.0f, 1.0f, splitT, 0x139F, 1);
+        Draw2D_SpriteScaledRGBA(this->layer, 114.0f * splitT + 320.0f, splitY, splitSx, splitSy, 1.0f, 1.0f,
+                                1.0f, splitT, 0x139F, 1);
     }
     this->t += 1.0f;
     if (this->t > 115.0f) {

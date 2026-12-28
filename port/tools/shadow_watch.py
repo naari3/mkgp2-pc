@@ -85,7 +85,7 @@ def sample(c):
     drv = u32(c, '0x%x' % (car + 0x2c))[0]
     bus = u32(c, '0x%x' % (drv + 0x304))[0]
     mask = u32(c, '0x%x' % (bus + 0x10), 2)
-    coin = u32(c, 'g_finalLapCoinJumpEnabled')[0] & 0xff
+    coin = u32(c, 'g_firstPersonView')[0] & 0xff
     return dict(status=st, own=own, interest=interest, mtx=mtx, objs=objs, mask=(mask[1] << 32) | mask[0], coin=coin)
 
 def uv(mtx, p):

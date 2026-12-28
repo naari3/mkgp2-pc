@@ -114,12 +114,12 @@ extern const char lbl_80368C50[];
 extern const char lbl_80368C60[];
 extern const char lbl_80368C74[];
 extern const int EndingIntroSpriteIds[6];
-extern const PopupAnim g_titlePopupAnims[4] __attribute__((aligned(8)));
+extern const PopupAnim g_titlePopupAnims[4];
 
 }
 
-/* Private declarations and inline bodies shared by the two remaining
- * NonMatching result-scene groups. The independent message-length initializer
+/* Private declarations and inline bodies shared by the two
+ * result-scene groups. The independent message-length initializer
  * occupies 0x8015E928..0x8015F0FC between those groups. */
 
 #include "game/types/clCSModel.h"
@@ -135,17 +135,13 @@ extern void DebugPrintf(const char *fmt, ...);
 extern void SpriteHandle_DrawSingleLayer(int i);
 }
 
-#define CLCSSCENEENDING_INLINE_CTOR
 #include "game/types/clCSSceneEnding.h"
 
 extern "C" {
 extern void SpriteHandle_ResetAll(void);
 }
 
-#include "game/types/SpriteHolder.h"
-
-extern "C" {
-}
+#include <memory>
 
 #include "game/types/ResCtrl.h"
 
@@ -153,13 +149,11 @@ extern "C" {
 
 #include "game/types/SpritePairOwner.h"
 
-#define CHOICEPANEL_PART SpriteHolder
 #include "game/types/ChoicePanel.h"
 
 extern "C" {
 #include "game/clFlowItem.h"
-extern void SpriteAnimHandle_Destroy(void *h, int flag);
-extern void SpriteHandle_Destroy(void *h);
+#include "game/SpriteHandle.h"
 extern int ReleaseResource(int id);
 }
 
@@ -201,7 +195,7 @@ struct clCSPartsGetTitle : clCTaskInterface {
     bool titleChanged;
     char pad2e[2];
     int title, rank, character;
-    void *sprite;
+    int sprite;
     TextManager *texts[2];
     struct SpriteAnimHandle *anims[3];
     SpritePairOwner *prompt;
@@ -219,62 +213,38 @@ extern struct InputManager *GetInputManager(void);
 
 }
 
-#define CLCSSCENEGETTITLE_INLINE_CTOR
 #include "game/types/clCSSceneGetTitle.h"
+inline clCSSceneGetTitle::clCSSceneGetTitle() {
+    started = 0;
+    sub = new clCSPartsGetTitle(0, 0);
+}
 
 extern "C" {
 
-#include "game/MemoryManager_Alloc.h"
-extern void ChoicePanel_Update(ChoicePanel *o, int n, bool confirm);
-extern void ChoicePanel_StartConfirm(ChoicePanel *self);
+#include "game/types/operator_new.h"
 
-int ChoicePanel_Choose(ChoicePanel *o, int v, bool unused);
 
-void ChoicePanel_Close(ChoicePanel *o);
 
 clSceneInterface *clCSSceneGetTitle_Create(void) ;
 
 clSceneInterface *clCSSceneEnding_Create(int cup) ;
 
-extern void ChoicePanel_Draw(ChoicePanel *p);
 
-extern void SpriteHandle_DrawOnce_r(ResCtrl *r, int n);
 
-void ChoicePanel_Draw(ChoicePanel *o) ;
 
 extern PopupInfo *g_popupInfoByLang[2];
-extern const PopupAnim g_titlePopupAnims[];
 #include "game/BootDispatcher.h"
-extern void ChoicePanel_RefreshLayout(ChoicePanel *o);
 
-static inline PopupInfo *PopupInfo_Get(int k) {
-    return &g_popupInfoByLang[isEnglishVersion()][k];
-}
+#include "game/PopupInline.h"
 
-void ChoicePanel_TickHide(ChoicePanel *o) ;
-
-void ChoicePanel_StartConfirm(ChoicePanel *o) ;
 
 extern void UiSE_Decide2(void);
 
-void ChoicePanel_TickConfirm(ChoicePanel *o) ;
 
-extern void ChoicePanel_PlaceTexts(ChoicePanel *o);
-
-static inline void PopupSprite_SetPos(Sprite *s, float x, float y) {
-    s->x = x;
-    s->y = y;
-}
-
-
-static inline void PopupText_SetCol(TextManager *t, unsigned int c) {
-    t->color = c;
-}
 
 #define POPUP_SPR(o, i) ((o)->sprites.at(i))
 #define POPUP_TXT(o, i) ((o)->labels.at(i))
 
-void ChoicePanel_RefreshLayout(ChoicePanel *o) ;
 
 }
 
@@ -350,66 +320,29 @@ static inline void ResultFlakes_Draw(ResultFlakes *p) {
     for (i = 0; i < 3; i++) ResultStar_Draw(p, &p->e[i]);
 }
 
-}
-
-extern "C" {
 #include "game/types/clRankLog.h"
 
-#include "game/singleton/RankLog.h"
+#include "game/types/teSingleton.h"
+class clRankLog;
 
-int has_title_changed(void) ;
-}
+unsigned char has_title_changed();
 
-extern "C" {
 
-void ChoicePanel_PlaceTexts(ChoicePanel *o) ;
-}
-
-extern "C" {
 #include "game/CreditMgr.h"
-#include "game/MenuInput.h"
-
-#include "game/MenuInput.h"
+#include "game/types/clMenuInput.h"
 
 
-void ChoicePanel_UpdateCredits(ChoicePanel *o) ;
-}
 
-extern "C" {
-extern int Clamp_Int(int v, int lo, int hi);
 extern void UiSE_SelectChange(void);
 
-static inline int Popup_CountIdle(ChoicePanel *o) {
-    int cnt = 0;
-    void **it;
-    for (it = (void **)o->sprites.begin(); it != (void **)o->sprites.end(); ++it) {
-        if (!((struct Sprite *)*it)->IsRunning()) cnt++;
-    }
-    return cnt;
-}
 
-void ChoicePanel_Update(ChoicePanel *o, int step, bool confirm) ;
-}
-
-extern "C" {
-}
-
-extern "C" {
 extern unsigned char PreloadResource(int id);
 extern int g_titleResultGroup0Id[1], g_titleResultGroup1Id[1], g_titleResultGroup2Id[1];
 extern void SpriteGroup_CreateOrInit(SpriteAnimHandle **out, const int *resource, int mode, float x, float y);
-extern void SpriteHandle_SetActiveFlag(void *, int);
-extern void SpriteHandle_SetPos(void *, float, float);
-extern void SpriteHandle_RecomputeCull(void *);
-}
 
-extern "C" {
-
-extern void SpriteHandle_SetCornerAlpha(void *, int);
-extern void SpritePairOwner_Tick(SpritePairOwner *);
 #include "game/types/FlashFx.h"
 
-static inline bool RSInput_Pressed(InputState *in) {
+static inline bool RSInput_Pressed(clMenuInput *in) {
     return in->held == 1;
 }
 
@@ -421,9 +354,8 @@ static inline bool RSDetail_Accept(ChoicePanel *d) {
     return RSDetail_Mode(d) == 0;
 }
 
-
 static inline void RSSub_SaveTitle(clCSPartsGetTitle *s) {
-    clRankLog *t = RankLog_Get();
+    clRankLog *t = teSingleton<clRankLog>::GetInstance();
     if (s->titleChanged == 1 && t && t->GetTitleResult(&s->title, &s->rank, &s->character) == 1) {
         g_playerData.title = s->title;
         g_playerData.titleParam = s->rank;
@@ -438,12 +370,8 @@ static inline void RSSub_DeletePrompt(clCSPartsGetTitle *s) {
     }
 }
 
-void ChoicePanel_Close(ChoicePanel *o) ;
 
-int ChoicePanel_Choose(ChoicePanel *o, int v, bool unused) ;
-}
 
-extern "C" {
 extern int rand(void);
 
 static inline void ResultSparkle_Reset(ResultSparkle *sub) {
@@ -483,16 +411,11 @@ static inline void ResultFlakes_Spawn(ResultFlakes *p) {
     }
 }
 
-}
-
-extern "C" {
 extern unsigned long strlen(const char *text);
 extern ResultMessageRecord g_resultMessageRecords[99];
 
 /* Initialize cached lengths for the existing result-message records. */
-}
 
-extern "C" {
 extern const float kStaffRollColors[][4];
 
 void EndingText_Draw(void *unused, float x, float y, int color, const char *text) ;
@@ -533,21 +456,6 @@ struct ResultKartSlot {
     float m[3][4];
 };
 
-static inline void KartSlot_Place(ResultKartSlot *k, int i) {
-    float t[3][4];
-    k->x = 30.0f * (float)i + 70.0f;
-    PSMTXTrans(t, k->x, -33.0f, -40.0f);
-    PSMTXConcat(t, k->m, k->out);
-}
-static inline void KartSlot_Init(ResultKartSlot **slot, int id, int i) {
-    float t[3][4];
-    ResultKartSlot *k;
-    *slot = new ResultKartSlot(id);
-    (*slot)->x = 30.0f * (float)i + 70.0f;
-    k = *slot;
-    PSMTXTrans(t, k->x, -33.0f, -40.0f);
-    PSMTXConcat(t, k->m, k->out);
-}
 static inline void KartSlot_Init2(ResultKartSlot **karts, int i) {
     float t[3][4];
     ResultKartSlot *k;
@@ -643,17 +551,13 @@ static inline void Fade_Draw(ResultFade *f) {
     f->a.DrawOnce(0);
 }
 
-static inline void Flake_SetPos(clCSModel *f, const Vec &v) {
-    f->SetPos(v.x, v.y, v.z);
-}
-
 inline ResultFlakes::ResultFlakes() {
     int i;
     stopped = 0;
     timer = 0;
     interval = 0x78;
-    a = new clCSModel((void *)"it_l_00_star.dat", 1);
-    b = new clCSModel((void *)"k_kira13.dat", 1);
+    a = new clCSModel("it_l_00_star.dat", 1);
+    b = new clCSModel("k_kira13.dat", 1);
     a->SetScreenScale(0.0f, 1.0f);
     { const Vec *v = (const Vec *)kResultModelPosA; a->SetPos(kResultModelPosA[0], v->y, v->z); }
     a->SetScale(0.05f, 0.05f, 0.05f);
@@ -665,7 +569,6 @@ inline ResultFlakes::ResultFlakes() {
 
 extern "C" {
 
-extern float Saturate_Double(float v, float lo, float hi);
 
 static inline void Slot_ResetPose(ResultKartSlot *k) {
     float s[3][4];
@@ -701,8 +604,8 @@ static inline void Slot_Place(ResultKartSlot *k) {
 }
 
 static inline void Slot_Tick(ResultKartSlot *k) {
-    k->driver->TriggerSlotC3Action(0.15f);
-    k->driver->AddTirePitch(0.15f);
+    k->driver->AddRearTireSpin(0.15f);
+    k->driver->AddFrontTireSpin(0.15f);
     k->driver->ItemStateMachine_Timed(0, 0.0f, 0.0f);
 }
 
@@ -741,7 +644,7 @@ static inline void Fade_Next(ResultFade *f) {
     f->a.colors[2] = -0x100;
     f->a.colors[3] = -0x100;
     if (f->step >= 13) {
-        f->a.resId = 0x1ecd;
+        f->a.resId = RES_BLANK;
     } else {
         f->a.resId = f->step++ + g_resultFrameAnimBase[f->half];
     }
@@ -771,12 +674,5 @@ static inline void Fade_Update(ResultFade *f) {
 
 }
 
-/* Keep the primary destructor in the first group. The later group also needs
- * this body available for the original member-destructor inline expansion. */
-#ifdef RESULTSCENE_INLINE_SPRITE_HOLDER
-inline SpriteHolder::~SpriteHolder() throw() {
-    delete (Sprite *)s;
-}
-#endif
 
 #endif

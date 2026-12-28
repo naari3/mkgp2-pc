@@ -1,11 +1,11 @@
+/* 0x801801CC..0x80181790. Debug menu stack (Miyazaki's console): a chain of
+ * menus from the root to the top one, plus one optional popup.
+ * Built with deferred inlining, which emits the functions in reverse source
+ * order: the file reads from DbgMenu_Push down to Menu::DeleteChildren. */
 #include "game/miyazakiconsole/miyazakiconsole.h"
 #include "game/miyazakiconsole/DbgMenu.h"
 #include "game/miyazakiconsole/console_draw_private.h"
 
-/* Debug menu stack (Miyazaki's console): a chain of menus from the root to
- * the top one, plus one optional popup.
- * Built with deferred inlining, which emits the functions in reverse source
- * order: the file reads from DbgMenu_Push down to Menu::DeleteChildren. */
 
 #include "game/types/clInputInterface.h"
 #include "game/InputButtons.h"
@@ -20,9 +20,6 @@ int g_dbgMenuBlinkTimer;
 unsigned int g_dbgMenuRepeatTimer;
 int g_dbgMenuX;
 int g_dbgMenuY;
-/* MSL's <string.h> is not on the game units' include path */
-char *strncat(char *, const char *, unsigned long);
-struct InputManager;
 #include "game/InputMgr.h"
 
 }
@@ -70,6 +67,11 @@ extern "C" void DbgMenu_CloseAll(void) {
     }
 }
 
+/* Steps the cursor blink. While active, an open popup takes the input
+ * alone: decide closes it and reports its line to the top menu's callback
+ * (DBGMENU_MSG_POPUP), cancel just closes it, and nothing else runs that
+ * frame. Otherwise a key goes to the top menu's callback (DBGMENU_MSG_KEY),
+ * and that callback then gets DBGMENU_MSG_UPDATE. */
 extern "C" void DbgMenu_Update(void) {
     if (g_dbgMenuRoot == 0) {
         return;
@@ -110,9 +112,30 @@ extern "C" void DbgMenu_Update(void) {
         m->callback(DBGMENU_MSG_UPDATE, m->user, m->cursor, 1, 0);
     }
 }
+void Menu::CursorUp() {
+    if (this->cursor != 0) {
+        this->cursor--;
+    } else {
+        this->cursor = this->count - 1;
+    }
+}
+
+void Menu::CursorDown() {
+    if (this->cursor < this->count - 1) {
+        this->cursor++;
+    } else {
+        this->cursor = 0;
+    }
+}
+
 
 #define REPEAT() (++g_dbgMenuRepeatTimer > 15 && g_dbgMenuRepeatTimer % 5 == 0)
 
+/* One key a frame, in this order: steering left / right, then buttons 0x40
+ * / 0x80 as up / down, which also move the cursor (wrapping); these four
+ * repeat while held (every 5th frame from the 20th). Buttons 1, 2, 4 and
+ * 8, the pedals and 0x400 (cancel) count only when pressed. A key restarts
+ * the blink; no key resets the repeat count. */
 unsigned int Menu::ReadInput() {
     clInputInterface *in = GetInputManager()->GetPlayer(0);
 
@@ -136,43 +159,27 @@ unsigned int Menu::ReadInput() {
         }
     } else if (in->IsPressed(0x40)) {
         if (this->count != 0) {
-            if (this->cursor != 0) {
-                this->cursor--;
-            } else {
-                this->cursor = this->count - 1;
-            }
+            CursorUp();
             g_dbgMenuBlinkTimer = 0;
             g_dbgMenuRepeatTimer = 0;
             return DBGMENU_KEY_UP;
         }
     } else if (in->IsHeld(0x40)) {
         if (this->count != 0 && REPEAT()) {
-            if (this->cursor != 0) {
-                this->cursor--;
-            } else {
-                this->cursor = this->count - 1;
-            }
+            CursorUp();
             g_dbgMenuBlinkTimer = 0;
             return DBGMENU_KEY_UP;
         }
     } else if (in->IsPressed(0x80)) {
         if (this->count != 0) {
-            if (this->cursor < this->count - 1) {
-                this->cursor++;
-            } else {
-                this->cursor = 0;
-            }
+            CursorDown();
             g_dbgMenuBlinkTimer = 0;
             g_dbgMenuRepeatTimer = 0;
             return DBGMENU_KEY_DOWN;
         }
     } else if (in->IsHeld(0x80)) {
         if (this->count != 0 && REPEAT()) {
-            if (this->cursor < this->count - 1) {
-                this->cursor++;
-            } else {
-                this->cursor = 0;
-            }
+            CursorDown();
             g_dbgMenuBlinkTimer = 0;
             return DBGMENU_KEY_DOWN;
         }
@@ -246,7 +253,7 @@ extern "C" void DbgMenu_DrawAll(void) {
 }
 
 static inline void DrawBorderFrame(int x, int y, int lines) {
-    TextBuffer buf = {0};
+    TextBuffer buf = { 0 };
     int col;
     int row;
     for (row = 0; row < lines; row++) {
@@ -254,11 +261,17 @@ static inline void DrawBorderFrame(int x, int y, int lines) {
         col = 0;
         do {
             if (row == 0 || row == lines - 1) {
-                if (col == 0 || col == 34) strncat(buf.text, "+", 1);
-                else strncat(buf.text, "-", 1);
+                if (col == 0 || col == 34) {
+                    strncat(buf.text, "+", 1);
+                } else {
+                    strncat(buf.text, "-", 1);
+                }
             } else {
-                if (col == 0 || col == 34) strncat(buf.text, "|", 1);
-                else strncat(buf.text, " ", 1);
+                if (col == 0 || col == 34) {
+                    strncat(buf.text, "|", 1);
+                } else {
+                    strncat(buf.text, " ", 1);
+                }
             }
         } while (++col < 35);
         DbgConsole_Printf(x, y + row, buf.text);
@@ -267,41 +280,47 @@ static inline void DrawBorderFrame(int x, int y, int lines) {
 void Menu::Draw(int x, int y, unsigned char dim) {
     if (this->count == 0) {
         DrawBorderFrame(x, y, 4);
-        DbgConsole_Printf(x+22, y, "[0000/0000]");
-        DbgConsole_Printf(x+1, y+1, this->title);
-        DbgConsole_Printf(x+2, y+2, "None Item...");
+        DbgConsole_Printf(x + 22, y, "[0000/0000]");
+        DbgConsole_Printf(x + 1, y + 1, this->title);
+        DbgConsole_Printf(x + 2, y + 2, "None Item...");
     } else {
         unsigned int start = 0;
         int lines;
         lines = (this->count < 9 ? this->count : 9) + 3;
         DrawBorderFrame(x, y, lines);
-        DbgConsole_Printf(x+22, y, "[%04d/%04d]", this->cursor+1, this->count);
+        DbgConsole_Printf(x + 22, y, "[%04d/%04d]", this->cursor + 1, this->count);
         if (this->count > 9) {
-            if (this->cursor < 4) start=0;
-            else if (this->cursor+4 >= this->count) start=this->count-9;
-            else start=this->cursor-4;
+            if (this->cursor < 4) {
+                start = 0;
+            } else if (this->cursor + 4 >= this->count) {
+                start = this->count - 9;
+            } else {
+                start = this->cursor - 4;
+            }
         }
-        DbgConsole_Printf(x+1, y+1, this->title);
+        DbgConsole_Printf(x + 1, y + 1, this->title);
         int top;
         int i;
         MenuItem *item;
-        item=this->head;
-        top=y+2;
-        for (i=0; i<this->count; i++) {
+        item = this->head;
+        top = y + 2;
+        for (i = 0; i < this->count; i++) {
             if (item != 0) {
-                if (i>=start && i<start+9) {
-                    if (i==this->cursor) {
-                        if (g_dbgMenuBlinkTimer<=15 || !dim) DbgConsole_Printf(x+1, top+i-start, ">");
+                if (i >= start && i < start + 9) {
+                    if (i == this->cursor) {
+                        if (g_dbgMenuBlinkTimer <= 15 || !dim) {
+                            DbgConsole_Printf(x + 1, top + i - start, ">");
+                        }
                     }
-                    DbgConsole_Printf(x+2, top+i-start, item->name);
+                    DbgConsole_Printf(x + 2, top + i - start, item->name);
                 }
-                item=item->next;
+                item = item->next;
             }
         }
     }
 }
 
-extern "C" Menu *DbgMenu_OpenPopup(const char *name, unsigned char flag) {
+extern "C" Menu *DbgMenu_OpenPopup(const char *name, unsigned char atCursor) {
     if (g_dbgMenuRoot == 0) {
         return 0;
     }
@@ -310,7 +329,7 @@ extern "C" Menu *DbgMenu_OpenPopup(const char *name, unsigned char flag) {
         g_dbgMenuPopup = 0;
     }
     g_dbgMenuPopup = new Menu(name);
-    g_dbgMenuPopupAtCursor = flag;
+    g_dbgMenuPopupAtCursor = atCursor;
     return g_dbgMenuPopup;
 }
 

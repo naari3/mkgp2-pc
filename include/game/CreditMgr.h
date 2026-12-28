@@ -1,62 +1,29 @@
 #ifndef GAME_CREDITMGR_H
 #define GAME_CREDITMGR_H
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
+/* Credit manager (CreditMgr.cpp): coins, credits and the coin banner. */
 
 #include "game/CreditIds.h"
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
-#ifndef CREDITMGR_OWNER /* the callers' view; CreditMgr.c defines it as `int CreditMgr_AcceptorIsAbsent(void)` */
-unsigned char CreditMgr_AcceptorIsAbsent(void);
-#endif
-#ifndef CREDITMGR_OWNER /* the callers' view; CreditMgr.c defines it as `int CreditMgr_GetCoinCount(unsigned char noClamp)` */
-int CreditMgr_GetCoinCount(int a, int b);
-#endif
-int CreditMgr_GetCoinsPerCredit(int);
-int CreditMgr_GetCoinsNeeded(int slot);
-int CreditMgr_GetPlayState(int slot);
-int CreditMgr_PollAcceptor(void);
-#ifndef CREDITMGR_OWNER /* the callers' view; CreditMgr.c defines it as `int CreditMgr_SetActiveSlot(int slot)` */
-void CreditMgr_SetActiveSlot(int slot);
-#endif
-#ifndef CREDITMGR_OWNER /* the callers' view; CreditMgr.c defines it as `int CreditMgr_TryConfirmPlay(int slot)` */
-unsigned char CreditMgr_TryConfirmPlay(int slot);
-#endif
-
-#ifdef __cplusplus
-}
-#endif
-
-/* Data of this unit that other units use (tools/data_header.py, from the
- * users' own declarations). */
-#ifdef __cplusplus
-extern "C" {
-#endif
-#ifndef CREDITMGR_OWNER /* the callers' view; CreditMgr.c is C, which has no bool, and defines an unsigned char */
 extern bool g_creditReadyAtTitle;
-#endif
-#ifdef __cplusplus
-}
-#endif
+extern bool g_testModeActive;
 
-/* Declarations of this unit's functions that other units call (written
- * by tools/owner_header.py from the callers' own declarations). */
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-void CreditMgr_DrawCoinCreditBanner(int slot, unsigned int color, int frame);
+bool CreditMgr_AcceptorIsAbsent();
+void CreditMgr_DrawCoinCreditBanner(int slot, unsigned int color, int joined);
+/* player is not used; the callers pass -1 or their player number. */
+int CreditMgr_GetCoinCount(bool noClamp, int player);
+int CreditMgr_GetCoinsNeeded(int slot);
+int CreditMgr_GetCoinsPerCredit(int slot);
+int CreditMgr_GetPlayState(int slot);
+int CreditMgr_PollAcceptor();
 void CreditMgr_PollInsertAndPlay(unsigned char silent);
-int CreditMgr_ResetState(void);
+/* initialized is not used; GameBoot_Init passes 1 when it had to write a fresh backup. */
+int CreditMgr_ResetState(int initialized);
+bool CreditMgr_SetActiveSlot(int slot);
+bool CreditMgr_TryConfirmPlay(int slot);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_CREDITMGR_H */

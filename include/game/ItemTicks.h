@@ -1,15 +1,13 @@
 #ifndef GAME_ITEMTICKS_H
 #define GAME_ITEMTICKS_H
 
-/* The tick callbacks g_itemClassTable (ItemClassTable.c) hands out, one per
+/* The tick callbacks g_itemClassTable (ItemClassTable.cpp) hands out, one per
  * item kind. Each is defined in the unit of its item (Item_<Kind>.c,
- * <Kind>Item.c, ItemObject_*.c). */
+ * <Kind>Item.cpp, ItemObject_*.cpp). */
 
 struct ItemObject;
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 void BananaTriple_Dispatch(struct ItemObject *self);
 void OnaraItem_Tick(struct ItemObject *self);
@@ -59,7 +57,7 @@ void Item_Tick_PumpShot(struct ItemObject *self);
 void Item_Tick_RarryX(struct ItemObject *self);
 void Item_Tick_SealMissile(struct ItemObject *self);
 void Item_Tick_SuperStar(struct ItemObject *self);
-void Item_Tick_SwarmCloud(struct ItemObject *self);
+void Item_Tick_SmokeCloud(struct ItemObject *self);
 void Item_Tick_TibikkoGusuri(struct ItemObject *self);
 void Item_Tick_Triple(struct ItemObject *self);
 void Item_Tick_Unibo(struct ItemObject *self);
@@ -67,21 +65,21 @@ void Item_Tick_UniboAttached(struct ItemObject *self);
 void Item_Tick_UsaMimi(struct ItemObject *self);
 void Item_Tick_WaraiBukuro(struct ItemObject *self);
 void ItemObject_Tick_AwaitInitThenFree(struct ItemObject *self);
-void ItemObject_Tick_Dispatch16To1d(struct ItemObject *self);
-void ItemObject_Tick_Dispatch1eTo23(struct ItemObject *self);
-void ItemObject_Tick_Dispatch24To29(struct ItemObject *self);
-void ItemObject_Tick_DispatchcTo15(struct ItemObject *self);
-void ItemObject_Tick_DispatchShellGroup(struct ItemObject *self);
-void ItemObject_Tick_Kind2b_Teresa(struct ItemObject *self);
-void ItemObject_Tick_Kind2c_Horn(struct ItemObject *self);
-void ItemObject_Tick_Kind2d_Harisenbon(struct ItemObject *self);
-void ItemObject_Tick_Kind3b_Dossun(struct ItemObject *self);
-void ItemObject_Tick_Kind3c_OnchiSpeaker(struct ItemObject *self);
-void ItemObject_Tick_Kind3dTo3f_GreenShell(struct ItemObject *self);
-void ItemObject_Tick_Kind40_Enraku(struct ItemObject *self);
-void ItemObject_Tick_Kind41_KuppaShell(struct ItemObject *self);
-void ItemObject_Tick_Kind2a_Conga(struct ItemObject *self);
-void KartImpactRingItem_Update(struct ItemObject *self);
+void ItemObject_Tick_Mushroom(struct ItemObject *self);
+void ItemObject_Tick_KartGear(struct ItemObject *self);
+void ItemObject_Tick_Powerup(struct ItemObject *self);
+void ItemObject_Tick_Food(struct ItemObject *self);
+void ItemObject_Tick_Hammer(struct ItemObject *self);
+void ItemObject_Tick_Teresa(struct ItemObject *self);
+void ItemObject_Tick_Klaxon(struct ItemObject *self);
+void ItemObject_Tick_Harisenbon(struct ItemObject *self);
+void ItemObject_Tick_Dossun(struct ItemObject *self);
+void ItemObject_Tick_OnchiSpeaker(struct ItemObject *self);
+void ItemObject_Tick_Shell(struct ItemObject *self);
+void ItemObject_Tick_Enraku(struct ItemObject *self);
+void ItemObject_Tick_KuppaShell(struct ItemObject *self);
+void ItemObject_Tick_Conga(struct ItemObject *self);
+void HonooNoMotoFlame_Update(struct ItemObject *self);
 void TaraiItem_Dispatch(struct ItemObject *self);
 void NebanebaOilItem_Update(struct ItemObject *self);
 void DokuKinokoItem_Update(struct ItemObject *self);
@@ -90,8 +88,6 @@ void TaruItem_Dispatch(struct ItemObject *self);
 void TornadoItem_HoldTick(struct ItemObject *self);
 void WanwanItem_Tick(struct ItemObject *self);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_ITEMTICKS_H */

@@ -3,201 +3,17 @@
 
 #include "game/types/PcbListener.h"
 #include "triforce/acsocket.h"
-extern "C" {
-
-/* ---- PcbListener_GetStateName.c ---- */
+#include "game/types/mem_fns.h"
 #include "game/TCPConn.h"
-
-const char *PcbListener_GetStateName(TCPListenState *self)
-{
-    return PcbConnStateIdToName(self->state);
-}
-
-/* ---- PcbListenerAccept.c ---- */
-
-int PcbListener_TakeAcceptedSocket(TCPListenState* self)
-{
-    if (self->state != PCBCONN_ACTIVE) {
-        return -1;
-    }
-    return self->acceptedSocket;
-}
-
-int PcbListener_Rearm(TCPListenState* self)
-{
-    if (self->socket < 0) {
-        return 0;
-    }
-    if (self->state == PCBCONN_ACTIVE) {
-        self->pending = 0;
-        self->state = PCBCONN_ACCEPT;
-    } else if (self->state == PCBCONN_WAIT) {
-        self->pending = 0;
-        self->state = PCBCONN_OPEN;
-    }
-    return 1;
-}
-
-/* ---- TCPListen_Poll.c ---- */
-
-/* The five steps of the poll, in the order of their error strings in .sdata2
- * (accept, listen, bind, close, open). They are ordinary functions: the
- * compiler numbers a string when it compiles the function that holds it, so
- * `inline` helpers would number them in the order the switch below reaches
- * them (close first). -inline auto puts every one into TCPListen_Poll and the
- * linker drops the unused copies. */
-static unsigned char acceptListener(TCPListenState *self)
-{
-    if (self->socket < 0) return 0;
-    if (self->state == PCBCONN_ACTIVE) return 1;
-    if (self->pending == 0) {
-        memset(&self->acceptedLength, 0, 16);
-        acAccept(self->socket, &self->acceptedLength, (unsigned int *)&self->addressSize);
-        ++self->pending;
-    }
-    if (self->pending == 1) {
-        if (acPollResponse(self->socket) == 1) {
-            self->acceptedSocket = acReadResponse(self->socket);
-            if (self->acceptedSocket < 0) {
-                TCPConn_LogError(self->acceptedSocket, self->socket, "accept");
-                self->pending = 0;
-                if (++self->retries > self->timeout) self->state = PCBCONN_CLOSE;
-                return 0;
-            }
-            self->state = PCBCONN_ACTIVE;
-            ++self->pending;
-            return 1;
-        }
-    }
-    return 0;
-}
-static unsigned char listenListener(TCPListenState *self)
-{
-    int result;
-    if (self->socket < 0) return 0;
-    result = acListen(self->socket, 5);
-    if (result < 0) {
-        TCPConn_LogError(result, self->socket, "listen");
-        self->state = PCBCONN_CLOSE;
-        return 0;
-    }
-    self->retries = 0;
-    return 1;
-}
-static unsigned char bindListener(TCPListenState *self)
-{
-    int result;
-    if (self->socket < 0) return 0;
-    result = acBind(self->socket, &self->addressLength, 16);
-    if (result < 0) {
-        TCPConn_LogError(result, self->socket, "bind");
-        self->state = PCBCONN_CLOSE;
-        return 0;
-    }
-    return 1;
-}
-static unsigned char closeListener(TCPListenState *self)
-{
-    int result;
-    if (self->socket < 0) return 1;
-    result = acClosesocket(self->socket);
-    if (result < 0) {
-        TCPConn_LogError(result, self->socket, "close");
-        ++self->retries;
-        if (self->retries < 8) return 0;
-    }
-    if (++self->portCycle > 8) self->portCycle = 0;
-    self->port = 5000 + self->portCycle;
-    self->socket = -1;
-    self->state = PCBCONN_OPEN;
-    self->pending = 0;
-    return 1;
-}
-static unsigned char openListener(TCPListenState *self)
-{
-    int result;
-    if (self->socket >= 0) return 1;
-    result = acSocket(2, 1, 0);
-    self->socket = result;
-    if (result < 0) {
-        TCPConn_LogError(self->socket, 0, "open");
-        return 0;
-    }
-    acSetTimeOuts(self->socket, 10000, 10000, 10000);
-    self->pending = 0;
-    self->timeout = 6000;
-    self->retries = 0;
-    return 1;
-}
-unsigned char TCPListen_Poll(TCPListenState *self, unsigned char pause)
-{
-    if (pause == 1) return 0;
-    switch (self->state) {
-    case PCBCONN_WAIT: return 0;
-    case PCBCONN_ACTIVE: return 1;
-    case PCBCONN_CUTTING: return 0;
-    case PCBCONN_CONNECT_WAIT:
-        if (closeListener(self) == 1) self->state = PCBCONN_WAIT;
-        else return 0;
-    case PCBCONN_CLOSE:
-        if (closeListener(self) == 1) self->state = PCBCONN_OPEN;
-        else return 0;
-    case PCBCONN_OPEN:
-        if (openListener(self) == 1) self->state = PCBCONN_BIND;
-        else return 0;
-    case PCBCONN_BIND:
-        if (bindListener(self) == 1) self->state = PCBCONN_LISTEN;
-        else return 0;
-    case PCBCONN_LISTEN:
-        if (listenListener(self) == 1) self->state = PCBCONN_ACCEPT;
-        else return 0;
-    case PCBCONN_ACCEPT:
-        if (acceptListener(self) == 1) return 1;
-    }
-    return 0;
-}
-
-/* ---- PcbListenerLifetime.c ---- */
 #include "game/types/BackupData.h"
-/* Only the listener fields observed in the authoritative lifetime routines. */
-} /* extern "C" */
-extern "C" {
 #include "game/Backup.h"
-}
 
+/* ---- accept ---- */
 
-inline void PcbListener::closeSocket()
-{
-    if (socket >= 0) {
-        int result = acClosesocket(socket);
-        if (result < 0) {
-            TCPConn_LogError(result, socket, "close");
-            ++retries;
-            if (retries < 8) {
-                return;
-            }
-        }
-        if (++portCycle > 8) {
-            portCycle = 0;
-        }
-        port = 5000 + portCycle;
-        socket = -1;
-        state = PCBCONN_OPEN;
-        pending = 0;
-    }
-}
-
-PcbListener::~PcbListener()
-{
-    if (state == PCBCONN_ACCEPT) {
-        g_backupData.listenSocket = socket;
-        Backup_PublishShadowCopy_Inline();
-    }
-    closeSocket();
-}
-
-PcbListener::PcbListener()
-{
+/* A listener on port 5000. One that a previous listener left open (kept in
+ * g_backupData.listenSocket by the destructor) is taken over, already
+ * accepting. */
+PcbListener::PcbListener() {
     socket = -1;
     retries = 0;
     state = PCBCONN_OPEN;
@@ -206,10 +22,10 @@ PcbListener::PcbListener()
     acceptedSocket = -1;
     portCycle = 0;
     addressSize = 16;
-    memset(&addressLength, 0, 16);
-    addressFamily = 2;
-    port = 5000 + portCycle;
-    address = 0;
+    memset(&address, 0, sizeof(address));
+    address.family = AC_AF_INET;
+    address.port = 5000 + portCycle;
+    address.addr = 0;
     if (g_backupData.listenSocket != -1) {
         socket = g_backupData.listenSocket;
         state = PCBCONN_ACCEPT;
@@ -218,4 +34,206 @@ PcbListener::PcbListener()
         g_backupData.listenSocket = -1;
         Backup_PublishShadowCopy_Inline();
     }
+}
+
+PcbListener::~PcbListener() {
+    if (state == PCBCONN_ACCEPT) {
+        g_backupData.listenSocket = socket;
+        Backup_PublishShadowCopy_Inline();
+    }
+    CloseSocket();
+}
+
+/* One step of the listener (nothing while `pause`): the states fall through
+ * close, open, bind, listen and accept as each step succeeds. 1 once a peer
+ * is connected. */
+unsigned char PcbListener::Poll(unsigned char pause) {
+    if (pause == 1) {
+        return 0;
+    }
+    switch (state) {
+    case PCBCONN_WAIT:
+        return 0;
+    case PCBCONN_ACTIVE:
+        return 1;
+    case PCBCONN_CUTTING:
+        return 0;
+    case PCBCONN_CONNECT_WAIT:
+        if (CloseSocket() == 1) {
+            state = PCBCONN_WAIT;
+        } else {
+            return 0;
+        }
+    case PCBCONN_CLOSE:
+        if (CloseSocket() == 1) {
+            state = PCBCONN_OPEN;
+        } else {
+            return 0;
+        }
+    case PCBCONN_OPEN:
+        if (PollOpen() == 1) {
+            state = PCBCONN_BIND;
+        } else {
+            return 0;
+        }
+    case PCBCONN_BIND:
+        if (PollBind() == 1) {
+            state = PCBCONN_LISTEN;
+        } else {
+            return 0;
+        }
+    case PCBCONN_LISTEN:
+        if (PollListen() == 1) {
+            state = PCBCONN_ACCEPT;
+        } else {
+            return 0;
+        }
+    case PCBCONN_ACCEPT:
+        if (PollAccept() == 1) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The five steps of the poll. Their error strings lie in .sdata2 in the
+ * reverse of this order (accept, listen, bind, close, open), because the
+ * functions are generated last to first. They are not `inline`: the compiler
+ * numbers a string when it compiles the function that holds it, so `inline`
+ * helpers would number them in the order the switch above reaches them
+ * (close first). -inline auto puts every one into PcbListener::Poll and the
+ * linker drops the unused copies. */
+unsigned char PcbListener::PollOpen() {
+    int result;
+    if (socket >= 0) {
+        return 1;
+    }
+    result = acSocket(2, 1, 0);
+    socket = result;
+    if (result < 0) {
+        TCPConn_LogError(socket, 0, "open");
+        return 0;
+    }
+    acSetTimeOuts(socket, 10000, 10000, 10000);
+    pending = 0;
+    timeout = 6000;
+    retries = 0;
+    return 1;
+}
+
+/* Close the socket (0 while a failed close is retried, up to 8 times) and
+ * move on to the next port, 5000 to 5008. */
+unsigned char PcbListener::CloseSocket() {
+    int result;
+    if (socket < 0) {
+        return 1;
+    }
+    result = acClosesocket(socket);
+    if (result < 0) {
+        TCPConn_LogError(result, socket, "close");
+        ++retries;
+        if (retries < 8) {
+            return 0;
+        }
+    }
+    if (++portCycle > 8) {
+        portCycle = 0;
+    }
+    address.port = 5000 + portCycle;
+    socket = -1;
+    state = PCBCONN_OPEN;
+    pending = 0;
+    return 1;
+}
+
+/* Binds the socket to our address; on failure logs it and closes. */
+unsigned char PcbListener::PollBind() {
+    int result;
+    if (socket < 0) {
+        return 0;
+    }
+    result = acBind(socket, &address, sizeof(address));
+    if (result < 0) {
+        TCPConn_LogError(result, socket, "bind");
+        state = PCBCONN_CLOSE;
+        return 0;
+    }
+    return 1;
+}
+
+/* Starts listening (backlog 5); on failure logs it and closes. */
+unsigned char PcbListener::PollListen() {
+    int result;
+    if (socket < 0) {
+        return 0;
+    }
+    result = acListen(socket, 5);
+    if (result < 0) {
+        TCPConn_LogError(result, socket, "listen");
+        state = PCBCONN_CLOSE;
+        return 0;
+    }
+    retries = 0;
+    return 1;
+}
+
+/* Starts one acAccept and polls it: 1 once a peer is accepted (ACTIVE).
+ * A failed accept is logged and retried; past `timeout` failures the
+ * listener closes. */
+unsigned char PcbListener::PollAccept() {
+    if (socket < 0) {
+        return 0;
+    }
+    if (state == PCBCONN_ACTIVE) {
+        return 1;
+    }
+    if (pending == 0) {
+        memset(&accepted, 0, sizeof(accepted));
+        acAccept(socket, &accepted, (unsigned int *)&addressSize);
+        ++pending;
+    }
+    if (pending == 1) {
+        if (acPollResponse(socket) == 1) {
+            acceptedSocket = acReadResponse(socket);
+            if (acceptedSocket < 0) {
+                TCPConn_LogError(acceptedSocket, socket, "accept");
+                pending = 0;
+                if (++retries > timeout) {
+                    state = PCBCONN_CLOSE;
+                }
+                return 0;
+            }
+            state = PCBCONN_ACTIVE;
+            ++pending;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Listen for the next peer: accept again after a connection, start over
+ * from WAIT. */
+int PcbListener::Rearm() {
+    if (socket < 0) {
+        return 0;
+    }
+    if (state == PCBCONN_ACTIVE) {
+        pending = 0;
+        state = PCBCONN_ACCEPT;
+    } else if (state == PCBCONN_WAIT) {
+        pending = 0;
+        state = PCBCONN_OPEN;
+    }
+    return 1;
+}
+
+int PcbListener::TakeAcceptedSocket() {
+    if (state != PCBCONN_ACTIVE) {
+        return -1;
+    }
+    return acceptedSocket;
+}
+
+const char *PcbListener::GetStateName() {
+    return PcbConnStateIdToName(state);
 }

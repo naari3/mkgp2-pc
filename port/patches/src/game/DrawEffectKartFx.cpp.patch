@@ -1,0 +1,15 @@
+--- a/src/game/DrawEffectKartFx.cpp
++++ b/src/game/DrawEffectKartFx.cpp
+@@ -3231,7 +3231,12 @@ void KartFx_StarTick(DrawEffect *effect) {
+     for (i = 0; i < 3; ++i) {
+         Vec yaw = { 0.0f, 2.0943947f, 4.1887894f };
+         Vec pitch = { -0.17453289f, 0.0f, 0.17453289f };
++#ifdef __MWERKS__
+         Vec offsets[11] = {
++#else
++        /* PC port: 11 entries, index 0..12 (GetCharaIndex__10KartDriverCFv); the arcade program reads stale stack words for the last two characters. Here they are zero. */
++        Vec offsets[13] = {
++#endif
+             { 0.0f, 5.0f, 4.0f },
+             { 0.0f, 5.0f, 4.0f },
+             { 0.0f, 3.0f, 5.0f },

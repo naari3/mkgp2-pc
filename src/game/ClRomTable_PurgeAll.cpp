@@ -8,24 +8,21 @@
 #include "game/types/ClRomEntry.h"
 #include "game/types/clRom.h"
 
+#include "libc/string.h"
 extern "C" {
 ClRomEntry g_clRomTable[40];
-
-/* libc/string.h needs MSL's <stddef.h>, which is not on the game units' include path */
-#include "libc/string.h"
 }
 
-
-static inline ClRomEntry *ClRomTable_Find(const char *path)
-{
+static inline ClRomEntry *ClRomTable_Find(const char *path) {
     for (int j = 0; j < 40; j++) {
-        if (g_clRomTable[j].path != 0 && strcmp(g_clRomTable[j].path, path) == 0) return &g_clRomTable[j];
+        if (g_clRomTable[j].path != 0 && strcmp(g_clRomTable[j].path, path) == 0) {
+            return &g_clRomTable[j];
+        }
     }
     return 0;
 }
 
-static inline void ClRomTable_Remove(const char *path)
-{
+static inline void ClRomTable_Remove(const char *path) {
     ClRomEntry *found = ClRomTable_Find(path);
     if (found != 0) {
         delete found->rom;
@@ -34,7 +31,7 @@ static inline void ClRomTable_Remove(const char *path)
     }
 }
 
-extern "C" int ClRomTable_PurgeAll(void)
+extern "C" int ClRomTable_PurgeAll()
 {
     int count = 0;
     for (int i = 0; i < 40; i++) {

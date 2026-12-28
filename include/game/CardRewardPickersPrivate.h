@@ -10,6 +10,7 @@
 #include "game/GameIds.h"
 #include "game/types/PlayerData.h"
 
+/* One reward table: g_rewardItemLists[0] for rounds 0..3, [1] for 4..7. */
 struct RewardItemList {
     const int *items;
     int count;
@@ -18,7 +19,6 @@ struct RewardItemList {
 extern "C" {
 extern int g_roundIndex;
 extern RewardItemList g_rewardItemLists[2];
-unsigned char PlayerData_LoadFromCard(PlayerData *pd, void *src, int publish);
 #include "game/SpriteGroupCreate.h"
 #include "game/PlayerData.h"
 #include "game/Rand.h"
@@ -27,21 +27,16 @@ unsigned char PlayerData_LoadFromCard(PlayerData *pd, void *src, int publish);
 extern int g_cardRewardItem;
 
 #include "game/CardReward.h"
-int CardSnapshot_ResolveCommonItems(void **cards);
 extern int g_cardRewardPicked;
 extern int g_cardRewardCharaItems[65];
 extern enum CcClass g_ccClass;
 extern int g_cardRewardCommonItems;
 extern int g_cardRewardRandomItem;
-/* PlayerDataCard.h declares card_pack(void *, void *, int) returning a
- * pointer; CardReward.cpp calls it with the PlayerData first, so this unit
- * keeps its own declarations of that unit's functions. */
-unsigned char PlayerData_HasReachedRound(PlayerData *pd, int cc, int cup, int round);
-void card_pack(PlayerData *pd, void *buf, int mode);
+#include "game/PlayerDataCard.h"
 }
 
 static inline bool CardOK() {
-    if (IsCardValid()) {
+    if (IsCardPlayAvailable()) {
         return true;
     }
     return false;

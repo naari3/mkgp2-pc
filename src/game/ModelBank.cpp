@@ -1,34 +1,21 @@
 /* Frees the global model bank and every model pair it holds. */
 #include "game/types/clNormal3D.h"
 #include "game/types/ModelBank.h"
-inline ModelPair::~ModelPair() {
-    int i;
+#include "game/GameIds.h"
+#include "game/mapobject/mapobject.h"
+#include "game/types/shared_data.h"
+#include "game/types/ObjEntry.h"
+#include "sysdolphin/baselib/aobj.h"
+#include "game/types/ItemModelSet.h"
+#include "game/types/operator_new.h"
+#include "game/speed_curves.h"
 
-    for (i = 0; i < 2; i++) {
-        if (models[i]) {
-            delete models[i];
-            models[i] = 0;
-        }
-    }
-}
+static const char *const characterNames[CHARA_COUNT] = {"MARIO", "LUIGI", "WARIO", "PEACH", "KOOPA", "KINOPIO", "DONKEY", "YOSHI", "PACMAN", "MSPACMAN", "MONSTER", "WALUIGI", "MAMETCH"};
+static const char *const demoModels[CHARA_COUNT] = {"kart_demo_mario.dat", "kart_demo_luigi.dat", "kart_demo_wario.dat", "kart_demo_peach.dat", "kart_demo_koopa.dat", "kart_demo_kinopio.dat", "kart_demo_donkey.dat", "kart_demo_yoshi.dat", "kart_demo_pacman.dat", "kart_demo_mspacman.dat", "kart_demo_monster.dat", "kart_demo_waluigi.dat", "kart_demo_mametch.dat"};
+static const char *const selectModels[CHARA_COUNT] = {"select_mario.dat", "select_luigi.dat", "select_wario.dat", "select_peach.dat", "select_koopa.dat", "select_kinopio.dat", "select_donkey.dat", "select_yoshi.dat", "select_pacman.dat", "select_mspacman.dat", "select_monster.dat", "select_waluigi.dat", "select_mametch.dat"};
 
 extern "C" {
-/* destroyLog further down: a literal in the inline destructor would go to
- * the start of the string pool, and the target has it after the model names. */
-extern const char lbl_803BFB08[];
 #include "game/Debug.h"
-}
-
-inline ModelBank::~ModelBank() {
-    ModelPair *p;
-    int i;
-
-    for (i = 12; i >= 0; i--) {
-        p = pairs[i];
-        delete p;
-        pairs[i] = 0;
-    }
-    DebugPrintf(lbl_803BFB08);
 }
 
 struct ItemModelSet;
@@ -36,94 +23,11 @@ extern "C" {
 ItemModelSet *g_itemModelSet;
 ModelBank *g_modelBank;
 }
-
-extern "C" void ModelBank_Destroy(void) {
-    if (g_modelBank) {
-        delete g_modelBank;
-        g_modelBank = 0;
-    }
-}
-
-#include "game/mapobject/mapobject.h"
-/* Shared animation and model resource pool. */
-static const float animationScale[3] = {1.0f, 0.7f, 0.9f};
-struct AnimationKey { float frame, value; };
-static const AnimationKey animationKeys[18][7] = {
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 66.66667f}, {1000.0f, 66.66667f}, {2000.0f, 66.66667f}, {3000.0f, 66.66667f}, {4000.0f, 66.66667f}, {5000.0f, 66.66667f} },
-    { {0.0f, 0.0f}, {500.0f, 83.333336f}, {1000.0f, 83.333336f}, {2000.0f, 83.333336f}, {3000.0f, 83.333336f}, {4000.0f, 83.333336f}, {5000.0f, 83.333336f} },
-    { {0.0f, 0.0f}, {500.0f, 83.333336f}, {1000.0f, 83.333336f}, {2000.0f, 83.333336f}, {3000.0f, 83.333336f}, {4000.0f, 83.333336f}, {5000.0f, 83.333336f} },
-    { {0.0f, 0.0f}, {500.0f, 83.333336f}, {1000.0f, 83.333336f}, {2000.0f, 83.333336f}, {3000.0f, 83.333336f}, {4000.0f, 83.333336f}, {5000.0f, 83.333336f} },
-    { {0.0f, 0.0f}, {500.0f, 83.333336f}, {1000.0f, 83.333336f}, {2000.0f, 83.333336f}, {3000.0f, 83.333336f}, {4000.0f, 83.333336f}, {5000.0f, 83.333336f} },
-    { {0.0f, 0.0f}, {500.0f, 83.333336f}, {1000.0f, 83.333336f}, {2000.0f, 83.333336f}, {3000.0f, 83.333336f}, {4000.0f, 83.333336f}, {5000.0f, 83.333336f} },
-    { {0.0f, 0.0f}, {500.0f, 83.333336f}, {1000.0f, 83.333336f}, {2000.0f, 83.333336f}, {3000.0f, 83.333336f}, {4000.0f, 83.333336f}, {5000.0f, 83.333336f} },
-};
-static const char *const characterNames[13] = {"MARIO", "LUIGI", "WARIO", "PEACH", "KOOPA", "KINOPIO", "DONKEY", "YOSHI", "PACMAN", "MSPACMAN", "MONSTER", "WALUIGI", "MAMETCH"};
-static const char *const demoModels[13] = {"kart_demo_mario.dat", "kart_demo_luigi.dat", "kart_demo_wario.dat", "kart_demo_peach.dat", "kart_demo_koopa.dat", "kart_demo_kinopio.dat", "kart_demo_donkey.dat", "kart_demo_yoshi.dat", "kart_demo_pacman.dat", "kart_demo_mspacman.dat", "kart_demo_monster.dat", "kart_demo_waluigi.dat", "kart_demo_mametch.dat"};
-static const char *const selectModels[13] = {"select_mario.dat", "select_luigi.dat", "select_wario.dat", "select_peach.dat", "select_koopa.dat", "select_kinopio.dat", "select_donkey.dat", "select_yoshi.dat", "select_pacman.dat", "select_mspacman.dat", "select_monster.dat", "select_waluigi.dat", "select_mametch.dat"};
-#include "game/types/shared_data.h"
-#ifndef __MWERKS__ /* the names other units use (tools/alias_census.py) */
-#define destroyLog lbl_803BFB08
-#endif
-SHARED_STATIC const char destroyLog[] = "clCharSelTank _dt\n";
-
-#include "game/types/ModelBank.h"
-inline ModelPair::ModelPair(int n) : id(n) {
-    models[0] = 0;
-    models[1] = 0;
-    const char *desc;
-    for (int i = 0; i < 2; i++) {
-        desc = 0;
-        int index = id;
-        if (!models[i]) {
-            switch (i) {
-            case 0:
-                if (!(index > -1 && index < 13)) {
-                    index = 0;
-                }
-                desc = demoModels[index];
-                break;
-            case 1:
-                if (!(index > -1 && index < 13)) {
-                    index = 0;
-                }
-                desc = selectModels[index];
-                break;
-            }
-            if (desc) {
-                models[i] = new clNormal3D(desc, 0);
-            }
-        }
-    }
-}
-inline ModelBank::ModelBank() {
-    DebugPrintf("clCharSelTank _ct\n");
-    for (int i = 0; i < 13; i++) {
-        pairs[i] = new ModelPair(i);
-    }
-}
 extern "C" ModelBank *g_modelBank;
-extern "C" ModelBank *ModelBank_GetInstance() {
-    if (!g_modelBank) {
-        g_modelBank = new ModelBank;
-    }
-    return g_modelBank;
-}
 
 /* --- .data 0x804EB6B0..0x804EBD68: the item id to table index map, and the
  * models (item id, count) of the item boxes, ending with { -1, -1 }: three
  * sets for the service mode and three for normal play. --- */
-#include "game/types/ObjEntry.h"
 extern "C" {
 unsigned int g_itemIdToIndexTable[328] = {
     0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7,
@@ -178,13 +82,18 @@ static ObjEntry sDefaultModels2[] = { { 50, 14 }, { 105, 13 }, { 74, 13 }, { 64,
 extern "C" ObjEntry *g_itemModelSetsService[3] = { sServiceModels0, sServiceModels1, sServiceModels2 };
 extern "C" ObjEntry *g_itemModelSetsDefault[3] = { sDefaultModels0, sDefaultModels1, sDefaultModels2 };
 
-#include "sysdolphin/baselib/aobj.h"
-#include "game/types/ObjEntry.h"
-#include "game/types/ItemModelSet.h"
 extern "C" {
 #include "game/clNormal3D.h"
 #include "game/BootDispatcher.h"
 #include "game/Debug.h"
+}
+
+extern "C" {
+extern ItemModelSet *g_itemModelSet;
+}
+
+extern "C" {
+#include "game/ItemUnlockGrid.h"
 }
 
 inline ItemModelSet::~ItemModelSet() {
@@ -209,25 +118,9 @@ inline ItemModelSet::~ItemModelSet() {
     DebugPrintf("Destroy item model...\n");
 }
 
-extern "C" {
-extern ItemModelSet *g_itemModelSet;
-}
-
-#include "game/types/operator_new.h"
-
-extern "C" void ItemModelSet_Destroy(void) {
-    if (g_itemModelSet != 0) {
-        delete g_itemModelSet;
-        g_itemModelSet = 0;
-    }
-}
-
-#include "game/mapobject/mapobject.h"
-#include "game/types/ObjEntry.h"
-extern "C" {
-#include "game/ItemUnlockGrid.h"
-}
-#include "game/types/ItemModelSet.h"
+/* The item models of the 3 item sets, from the card-play lists when the card
+ * reader is fitted and on, else the default lists, each with an item box
+ * (its broken-shell joint hidden). */
 inline ItemModelSet::ItemModelSet() {
     for (int i = 0; i < 3; i++) {
         clNormal3D **o;
@@ -254,9 +147,91 @@ inline ItemModelSet::ItemModelSet() {
     }
     DebugPrintf("Create item model...\n");
 }
+
 extern "C" ItemModelSet *ItemModelSet_GetInstance() {
     if (!g_itemModelSet) {
         g_itemModelSet = new ItemModelSet;
     }
     return g_itemModelSet;
+}
+
+extern "C" void ItemModelSet_Destroy(void) {
+    if (g_itemModelSet != 0) {
+        delete g_itemModelSet;
+        g_itemModelSet = 0;
+    }
+}
+
+inline ModelPair::~ModelPair() {
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        if (models[i]) {
+            delete models[i];
+            models[i] = 0;
+        }
+    }
+}
+
+inline ModelBank::~ModelBank() {
+    ModelPair *p;
+    int i;
+
+    for (i = 12; i >= 0; i--) {
+        p = pairs[i];
+        delete p;
+        pairs[i] = 0;
+    }
+    DebugPrintf("clCharSelTank _dt\n");
+}
+
+/* Character n's demo and select-screen models (character 0's for a bad n). */
+inline ModelPair::ModelPair(int n) : id(n) {
+    models[0] = 0;
+    models[1] = 0;
+    const char *desc;
+    for (int i = 0; i < 2; i++) {
+        desc = 0;
+        int index = id;
+        if (!models[i]) {
+            switch (i) {
+            case 0:
+                if (!(index > -1 && index < CHARA_COUNT)) {
+                    index = 0;
+                }
+                desc = demoModels[index];
+                break;
+            case 1:
+                if (!(index > -1 && index < CHARA_COUNT)) {
+                    index = 0;
+                }
+                desc = selectModels[index];
+                break;
+            }
+            if (desc) {
+                models[i] = new clNormal3D(desc, 0);
+            }
+        }
+    }
+}
+
+inline ModelBank::ModelBank() {
+    DebugPrintf("clCharSelTank _ct\n");
+    for (int i = 0; i < CHARA_COUNT; i++) {
+        pairs[i] = new ModelPair(i);
+    }
+}
+
+extern "C" ModelBank *ModelBank_GetInstance() {
+    if (!g_modelBank) {
+        g_modelBank = new ModelBank;
+    }
+    return g_modelBank;
+}
+
+extern "C" void ModelBank_Destroy(void) {
+    if (g_modelBank) {
+        delete g_modelBank;
+        g_modelBank = 0;
+    }
 }

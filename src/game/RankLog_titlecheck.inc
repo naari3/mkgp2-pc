@@ -172,9 +172,9 @@ unsigned char TitleCheck_NewClearedCountStep(void)
         return 0;
     }
     if (g_ccClass == CCCLASS_100) {
-        int cur = PlayerData_GetStreak(&g_playerData);
+        signed char cur = PlayerData_GetStreak(&g_playerData);
 
-        if (cur != PlayerData_GetStreak(&g_playerDataAtRaceStart) && (signed char)cur > 0 && cur <= 16) {
+        if (cur != (signed char)PlayerData_GetStreak(&g_playerDataAtRaceStart) && cur > 0 && cur <= 16) {
             SetTitle(cur + 0x1B, 0);
             return 1;
         }
@@ -231,7 +231,7 @@ unsigned char TitleCheck_CoinMilage(void)
         SetTitle(id + 0x3C, 0);
         return 1;
     }
-    if (g_kartVariant != 2) {
+    if (g_kartVariant != KART_ORIGINAL) {
         return 0;
     }
     if (g_characterId < 0 || g_characterId >= CHARA_COUNT) {
@@ -258,18 +258,20 @@ unsigned char TitleCheck_RoundCountMilestone(void)
     return 0;
 }
 
-unsigned char TitleCheck_UndefeatedStreak15(void)
+unsigned char TitleCheck_FifteenLadyBumps(void)
 {
-    if (g_undefeatedStreak >= 15) {
+    if (g_ladyBumps >= 15) {
         SetTitle(0x46, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_ResultRightAfterJump(void)
+/* Title 0x47 (result above 0) or 0x48 (result 0) when the kart took or lost
+ * first place in the last 60 frames before the result. */
+unsigned char TitleCheck_LeadChangedAtFinish(void)
 {
-    if (g_airStateFrames >= 0 && g_airStateFrames < 60) {
+    if (g_leadChangeFrames >= 0 && g_leadChangeFrames < 60) {
         if (g_raceResult > 0) {
             SetTitle(0x47, 0);
             return 1;
@@ -282,9 +284,9 @@ unsigned char TitleCheck_ResultRightAfterJump(void)
     return 0;
 }
 
-unsigned char TitleCheck_ThreePerfects(void)
+unsigned char TitleCheck_ThreeShieldBlocks(void)
 {
-    if (g_perfectCount >= 3) {
+    if (g_shieldBlocks >= 3) {
         SetTitle(0x49, 0);
         return 1;
     }
@@ -311,9 +313,9 @@ unsigned char TitleCheck_HazardPasses(void)
     return 0;
 }
 
-unsigned char TitleCheck_AllCoursesCleared(void)
+unsigned char TitleCheck_LongDrift(void)
 {
-    if (g_allCoursesCleared == 1) {
+    if (g_longDriftDone == 1) {
         SetTitle(0x4B, 0);
         return 1;
     }
@@ -329,86 +331,87 @@ unsigned char TitleCheck_SecondPlay(void)
     return 0;
 }
 
-unsigned char TitleCheck_FiftyRaces(void)
+unsigned char TitleCheck_FiftyJumps(void)
 {
-    if (g_totalRaces >= 50) {
+    if (g_jumpCount >= 50) {
         SetTitle(0x4D, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_PrevScoreZero(void)
+unsigned char TitleCheck_NoItemUsed(void)
 {
-    if (g_prevRaceScore == 0) {
+    if (g_itemsUsed == 0) {
         SetTitle(0x4E, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_SixSpecificDefeats(void)
+unsigned char TitleCheck_SixKartGearHits(void)
 {
-    if (g_specificDefeatCount >= 6) {
+    if (g_kartGearHits >= 6) {
         SetTitle(0x4F, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_NoMatchesNoDefeats(void)
+unsigned char TitleCheck_NoBumpsNoWalls(void)
 {
-    if (g_matchCount + g_defeatCount == 0) {
+    if (g_kartBumps + g_wallHits == 0) {
         SetTitle(0x50, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_Distance900(void)
+unsigned char TitleCheck_WrongWay900(void)
 {
-    if (g_totalDistance >= 900) {
+    if (g_wrongWayFrames >= 900) {
         SetTitle(0x51, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_TenGpWinsNoLoss(void)
+unsigned char TitleCheck_TenThrowsNoHit(void)
 {
-    if (g_gpWinCount >= 10 && g_gpLossCount == 0) {
+    if (g_throwItemsUsed >= 10 && g_throwItemHits == 0) {
         SetTitle(0x52, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_SixGhostDefeats(void)
+unsigned char TitleCheck_SixHammerHits(void)
 {
-    if (g_ghostDefeatCount >= 6) {
+    if (g_hammerHits >= 6) {
         SetTitle(0x53, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_HeavyLossWithWin(void)
+unsigned char TitleCheck_NineThrowHits(void)
 {
     int target = TargetScore();
 
     if (target <= 0) {
         return 0;
     }
-    if (g_gpWinCount > 0 && g_gpLossCount >= 9) {
+    if (g_throwItemsUsed > 0 && g_throwItemHits >= 9) {
         SetTitle(0x54, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_Coins180(void)
+/* Title 0x55 after standing still in first place for 180 frames. */
+unsigned char TitleCheck_StoodStillLeading180(void)
 {
-    if (g_maxCoins >= 180) {
+    if (g_longestLeadStandstill >= 180) {
         SetTitle(0x55, 0);
         return 1;
     }
@@ -426,7 +429,7 @@ unsigned char TitleCheck_WinAfterNonWin(void)
 
 unsigned char TitleCheck_UpgradedKartVsWin(void)
 {
-    if (g_kartVariant == 3 && g_gameMode == GAMEMODE_VS && g_raceResult == 0 &&
+    if (g_kartVariant == KART_ORIGINAL_ENHANCED && g_gameMode == GAMEMODE_VS && g_raceResult == 0 &&
         g_totalScore >= g_scoreThreshold + 5) {
         SetTitle(0x57, 0);
         return 1;
@@ -434,59 +437,63 @@ unsigned char TitleCheck_UpgradedKartVsWin(void)
     return 0;
 }
 
-unsigned char TitleCheck_ScoreUpLowRank(void)
+unsigned char TitleCheck_ItemsLeftLowRank(void)
 {
-    if (g_currentRaceScore > g_prevRaceScore && g_raceResult >= 4) {
+    if (g_boxItems > g_itemsUsed && g_raceResult >= 4) {
         SetTitle(0x58, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_SevenHits(void)
+unsigned char TitleCheck_HitSevenTimes(void)
 {
-    if (g_hitCount >= 7) {
+    if (g_timesHit >= 7) {
         SetTitle(0x59, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_ScoreOverQuarterTarget(void)
+unsigned char TitleCheck_FewBoxItems(void)
 {
     int target = TargetScore();
 
     if (target <= 0) {
         return 0;
     }
-    if (g_currentRaceScore <= target / 4) {
+    if (g_boxItems <= target / 4) {
         SetTitle(0x5A, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_TechGrade0(void)
+/* Coin grades (g_coinTitleGrade): 0 = every coin of the course taken in
+ * round 1, 1 = as many coins held at the result as the course has, 2 = no coin
+ * taken all race. Grade 0 gives title 0x5B, grade 1 0x5C, grade 2 with
+ * result 0 0x5D. */
+unsigned char TitleCheck_CoinGrade0(void)
 {
-    if (g_technicalTitleGrade == 0) {
+    if (g_coinTitleGrade == 0) {
         SetTitle(0x5B, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_TechGrade1(void)
+unsigned char TitleCheck_CoinGrade1(void)
 {
-    if (g_technicalTitleGrade == 1) {
+    if (g_coinTitleGrade == 1) {
         SetTitle(0x5C, 0);
         return 1;
     }
     return 0;
 }
 
-unsigned char TitleCheck_TechGradeMax_NoLoss(void)
+unsigned char TitleCheck_CoinGrade2_NoLoss(void)
 {
-    if (g_technicalTitleGrade == 2 && g_raceResult == 0) {
+    if (g_coinTitleGrade == 2 && g_raceResult == 0) {
         SetTitle(0x5D, 0);
         return 1;
     }
@@ -595,7 +602,7 @@ unsigned char TitleCheck_CupCleared(void)
 
 unsigned char TitleCheck_NewClearedRecord_Race(void)
 {
-    static const int courses[8] = {7, 1, 8, 2, 3, 4, 5, 6};
+    static const int courses[8] = {CUP_YI, CUP_MR, CUP_DN, CUP_DK, CUP_WC, CUP_PC, CUP_KP, CUP_RB};
     PlayerData *pd = &g_playerData;
     int base = pd->missGp == 0 ? 0 : 6;
     int j;

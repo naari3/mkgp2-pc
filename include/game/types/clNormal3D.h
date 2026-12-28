@@ -7,8 +7,7 @@ struct Quat;
 struct Vec;
 
 /* A model loaded from a .dat archive (clNormal3D::Load). 0x5C bytes. The
- * class file is src/game/clNormal3D.cpp; the destructor there is
- * Object_DtorWithGXSync. */
+ * class file is src/game/clNormal3D.cpp. */
 struct clNormal3D {
     unsigned char _pad_00;        /* +0x00 */
     unsigned char quatRotations;  /* +0x01: the joint rotations were converted to
@@ -22,7 +21,7 @@ struct clNormal3D {
     float loopFrame;      /* +0x0c: where the frame goes back to past endFrame */
     float endFrame;       /* +0x10: 0 = no loop */
     float speed;          /* +0x14: added to frame by Exec */
-    float (*mtx)[4];      /* +0x18: copied into boundJoint each frame (Object_BindMatrixSource);
+    float (*mtx)[4];      /* +0x18: copied into boundJoint each frame (clNormal3D::BindMatrixSource);
                            * when set, the getters use it, not the root joint */
     float (*animMtx)[4];  /* +0x1c: the same, set by SetAnimBinding */
     Quat *savedRotation;  /* +0x20: joint rotations kept across Exec */
@@ -31,8 +30,8 @@ struct clNormal3D {
     HSD_JObj *root;       /* +0x2c */
     HSD_JObj *model;      /* +0x30: built by clModelM_Construct; used instead of root when set */
     AnimRow *row;         /* +0x34: the attached animation */
-    unsigned char flag_38;        /* +0x38 */
-    unsigned char flag_39;        /* +0x39 */
+    unsigned char unused38;       /* +0x38 */
+    unsigned char ownsModel;       /* +0x39 */
     unsigned char _pad_3a[2];     /* +0x3a */
     HSD_JObj *boundJoint; /* +0x3c: the joint mtx/animMtx drive (the root by default) */
     HSD_JObj **table;     /* +0x40: every joint of the model */
@@ -57,6 +56,7 @@ struct clNormal3D {
     void SetJObjPositionX(float x);
     void SetJObjPositionY(float y);
     void SetJObjPositionZ(float z);
+    void SetJointScale(HSD_JObj *jobj, float x, float y, float z);
     void SetJObjScaleVec(float *scale);
     float GetJObjRotationX();
     float GetJObjRotationZ();
@@ -67,8 +67,8 @@ struct clNormal3D {
     int RenderJObjEx(HSD_JObj *jobj, int mode);
     HSD_JObj *GetFirstChildJObj(HSD_JObj *target);
     void TranslateAndMul(float x, float y, HSD_JObj *jobj);
-    void SetColorRGBA(void *model, float r, float g, float b, float a);
-    void SetColorAlphaOnly(float a, void *model);
+    void SetColorRGBA(HSD_JObj *model, float r, float g, float b, float a);
+    void SetColorAlphaOnly(float a, HSD_JObj *model);
     void ShowJObj(HSD_JObj *jobj, unsigned int flags);
     void HideJObj(HSD_JObj *jobj, unsigned int flags);
     void SetRotationQuat(float x, float y, float z);
@@ -82,6 +82,9 @@ struct clNormal3D {
     int GetJObjPositionVec(Vec *position);
     void BlendOrCopyTimed(HSD_JObj *source, HSD_JObj *destination, float weight, HSD_JObj *blend);
     void BlendQuatLerp(HSD_JObj *src, HSD_JObj *dst, HSD_JObj *blend, float weight);
+    /* The joint trees below, blended or, without a blend tree, copied. */
+    void BlendOrCopy(HSD_JObj *src, HSD_JObj *dst, HSD_JObj *blend, float weight);
+    void CopyTransform(HSD_JObj *src, HSD_JObj *dst);
     int CountJObjs(HSD_JObj *jobj, int count);
     int StartAnim(float frame, float speed, float endFrame);
     int Exec();
@@ -92,6 +95,16 @@ struct clNormal3D {
     int BindMatrixSource(float (*mtx)[4], HSD_JObj *jobj);
     int RenderJObjTree(int mode);
     int DriveAnimMatrix();
+    void SetPositionX(float v);
+    void SetPositionY(float v);
+    void SetPositionZ(float v);
+    void SetRotationY(float v);
+    void SetModelAlpha(float a);
+    void Attach(AnimRow *row);
+    void ClearRotationFlags();
+    void RestoreRotations();
+    void ConvertRotations();
+    void SaveRotations();
 };
 
 #endif /* GAME_TYPES_CLNORMAL3D_H */

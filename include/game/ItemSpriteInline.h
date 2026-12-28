@@ -7,14 +7,9 @@
 #include "game/types/ItemObject.h"
 
 struct KartDriver;
-#ifdef __cplusplus
 extern "C" {
-#endif
-unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *kart);
-void SpriteSlot_SetMatrixSourceEnabled_WithReseed(struct SpriteSlot *slot, signed char enabled);
-#ifdef __cplusplus
+unsigned char Kart_IsFirstPersonViewer(struct KartDriver *kart);
 }
-#endif
 
 /* Start fading the sprite in: transparent now, alpha animated from here. */
 static inline void Item_BeginFadeIn(ItemObject *item)
@@ -26,15 +21,15 @@ static inline void Item_BeginFadeIn(ItemObject *item)
 /* Put the sprite back on its matrix source and start fading it in. */
 static inline void Item_ShowFadingIn(ItemObject *item)
 {
-    SpriteSlot_SetMatrixSourceEnabled_WithReseed(&item->sprite, 1);
+    item->sprite.SetMatrixSourceEnabled(1);
     Item_BeginFadeIn(item);
 }
 
-/* Hide the sprite while `kart` is in its final-lap coin jump, show it
- * otherwise. */
-static inline void Item_HideDuringCoinJump(ItemObject *item, struct KartDriver *kart)
+/* Hide the sprite while the race is seen from `kart`'s driver seat (the
+ * first-person view), show it otherwise. */
+static inline void Item_HideInFirstPerson(ItemObject *item, struct KartDriver *kart)
 {
-    if (FinalLapCoinJump_CheckActiveForObject(kart) != 0) {
+    if (Kart_IsFirstPersonViewer(kart) != 0) {
         item->sprite.animated = 0;
     } else {
         item->sprite.animated = 1;

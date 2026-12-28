@@ -1,4 +1,7 @@
-/* The table of extra zone volumes that some courses add (g_zoneTable). */
+/* 0x8019032C..0x80190768: the table of extra zone volumes that some courses
+ * add (g_zoneTable), built for the current cup and round. RankLog sets a
+ * zone's bit in g_hazardZonesTouched when a kart is inside it at less than
+ * half its top speed. */
 #include "game/MathInline.h"
 #include "game/GameIds.h"
 
@@ -6,21 +9,7 @@
 
 extern "C" {
 extern int g_cupId, g_longRoundFlag;
-#include "game/MemoryManager_Alloc.h"
-}
-
-inline ZoneTable::~ZoneTable() {
-    if (count > 0) {
-        for (int i = 0; i < count; i++) {
-            if (items[i] != 0) {
-                delete items[i];
-                items[i] = 0;
-            }
-        }
-        MemoryManager_Free(items);
-    }
-    items = 0;
-    count = 0;
+#include "game/types/operator_new.h"
 }
 
 ZoneTable *g_zoneTable;
@@ -106,17 +95,35 @@ static const ZoneSrc sRBZones2[1] = {
     {{{3839.0f, 0.0f, 443.0f}, {4086.0f, 0.0f, 634.0f}, {4086.0f, 0.0f, 1148.0f}, {3839.0f, 0.0f, 1345.0f}}, 4, 0.0f, 0.0f},
 };
 
-int ZoneTable::FindContaining(Vec *pos) {
-    int i;
-    if (count == 0) {
-        return -1;
-    }
-    for (i = 0; i < count; i++) {
-        if (items[i] != 0 && items[i]->Contains(pos)) {
-            return i;
+inline ZoneTable::~ZoneTable() {
+    if (count > 0) {
+        for (int i = 0; i < count; i++) {
+            if (items[i] != 0) {
+                delete items[i];
+                items[i] = 0;
+            }
         }
+        delete[] items;
     }
-    return -1;
+    items = 0;
+    count = 0;
+}
+
+extern "C" void ZoneTable_Create(void) {
+    if (g_zoneTable == 0) {
+        g_zoneTable = new ZoneTable();
+    }
+}
+
+extern "C" void ZoneTable_Destroy(void) {
+    if (g_zoneTable != 0) {
+        delete g_zoneTable;
+        g_zoneTable = 0;
+    }
+}
+
+extern "C" ZoneTable *ZoneTable_Get(void) {
+    return g_zoneTable;
 }
 
 ZoneTable::ZoneTable() {
@@ -126,14 +133,14 @@ ZoneTable::ZoneTable() {
     case CUP_DK:
         if (g_longRoundFlag == 1) {
             count = 1;
-            items = (ZoneVolume **)AllocArray(4);
+            items = new ZoneVolume *[1];
             items[0] = new ZoneVolume(sDKLongZones, 7);
         }
         break;
     case CUP_PC:
         if (g_longRoundFlag == 1) {
             count = 6;
-            items = (ZoneVolume **)AllocArray(24);
+            items = new ZoneVolume *[6];
             items[0] = new ZoneVolume(sPCLongZones1, 10);
             items[1] = new ZoneVolume(sPCLongZones2, 10);
             items[2] = new ZoneVolume(sPCLongZones3, 4);
@@ -145,33 +152,29 @@ ZoneTable::ZoneTable() {
     case CUP_KP:
         if (g_longRoundFlag == 1) {
             count = 2;
-            items = (ZoneVolume **)AllocArray(8);
+            items = new ZoneVolume *[2];
             items[0] = new ZoneVolume(sKPLongZones1, 1);
             items[1] = new ZoneVolume(sKPLongZones2, 1);
         }
         break;
     case CUP_RB:
         count = 2;
-        items = (ZoneVolume **)AllocArray(8);
+        items = new ZoneVolume *[2];
         items[0] = new ZoneVolume(sRBZones1, 1);
         items[1] = new ZoneVolume(sRBZones2, 1);
         break;
     }
 }
 
-extern "C" ZoneTable *ZoneTable_Get(void) {
-    return g_zoneTable;
-}
-
-extern "C" void ZoneTable_Destroy(void) {
-    if (g_zoneTable != 0) {
-        delete g_zoneTable;
-        g_zoneTable = 0;
+int ZoneTable::FindContaining(Vec *pos) {
+    int i;
+    if (count == 0) {
+        return -1;
     }
-}
-
-extern "C" void ZoneTable_Create(void) {
-    if (g_zoneTable == 0) {
-        g_zoneTable = new ZoneTable();
+    for (i = 0; i < count; i++) {
+        if (items[i] != 0 && items[i]->Contains(pos)) {
+            return i;
+        }
     }
+    return -1;
 }

@@ -1,35 +1,35 @@
 /* clLapDisp, the race HUD's lap counter (current lap / total laps). */
 #include "game/FlowScene.h"
 #include "game/types/clCDispInterface.h"
+#include "game/types/clLapDisp.h"
+#include "game/SpriteHandle.h"
+#include "game/GameIds.h"
 extern "C" {
 #include "game/clGame.h"
-#include "game/types/tween_set_order.h"
 }
 static const float sLapDispBasePos[3][2] = {{530.0f,145.0f},{530.0f,145.0f},{530.0f,145.0f}};
 static const float sLapDispSpriteOffsets[3][2] = {{0.0f,0.0f},{44.0f,-14.0f},{73.0f,-4.0f}};
-#include "game/types/clLapDisp.h"
-#include "game/SpriteHandle.h"
 clLapDisp::clLapDisp(int mode_, int layer_)
-    : layer(layer_), state(STATE_WAIT), position(mode_), fade(new clFloatCounter(0.0f)),
-      scale(new clFloatCounter(0.0f)), currentLap(0), currentLapFloor(1) {
-    PreloadResource(0xB3B);
-    PreloadResource(0xB3C);
+    : layer(layer_), state(STATE_WAIT), gameMode(mode_), slide(new clFloatCounter),
+      scale(new clFloatCounter), currentLap(0), minLap(1) {
+    PreloadResource(RES_CP_LAP);
+    PreloadResource(RES_CP_LAP_1);
     if (g_longRoundFlag == 1) {
         totalLaps = 6;
     } else {
         totalLaps = 9;
     }
-    fade->Set(-220.0f, 0.0f, 7);
+    slide->Set(-220.0f, 0.0f, 7);
     scale->Set(1.0f, 1.2f, 4);
     ResCtrl res;
     res.Clear();
-    res.resId = 0xB3B;
+    res.resId = RES_CP_LAP;
     for (int i = 0; i < 3; ++i) {
         sprites[i] = res.CreateHandle(layer);
         SpriteHandle_SetActiveFlag(sprites[i], 0);
         SpriteHandle_RecomputeCull(sprites[i]);
     }
-    SpriteLayer_SetResource(sprites[0], 0xB3B);
+    SpriteLayer_SetResource(sprites[0], RES_CP_LAP);
 }
 
 clLapDisp::~clLapDisp() {
@@ -43,12 +43,12 @@ void clLapDisp::SetCurrentLap(int currentLap) {
     if (currentLap > totalLaps) {
         clamped = totalLaps;
     }
-    if (currentLap < currentLapFloor) {
-        clamped = currentLapFloor;
+    if (currentLap < minLap) {
+        clamped = minLap;
     }
     if (clamped != this->currentLap) {
         this->currentLap = clamped;
-        SpriteLayer_SetResource(sprites[1], this->currentLap + 0xB3B);
+        SpriteLayer_SetResource(sprites[1], this->currentLap + RES_CP_LAP);
     }
 }
 void clLapDisp::SetTotalLaps(int totalLaps) {
@@ -60,8 +60,10 @@ void clLapDisp::SetTotalLaps(int totalLaps) {
         clamped = 1;
     }
     this->totalLaps = clamped;
-    SpriteLayer_SetResource(sprites[2], this->totalLaps + 0xB44);
+    SpriteLayer_SetResource(sprites[2], this->totalLaps + RES_CP_LAP_TOTAL_0);
 }
+/* The lap counter: slides in during the countdown, pops at "GO", slides out
+ * when hideTimer runs out. Positions are only refreshed while it moves. */
 void clLapDisp::Update() {
     switch (state) {
     case STATE_WAIT:
@@ -70,8 +72,8 @@ void clLapDisp::Update() {
         }
         return;
     case STATE_SLIDE_IN:
-        fade->Step();
-        if (fade->Done()) {
+        slide->Step();
+        if (slide->Done()) {
             state = STATE_READY;
         }
         break;
@@ -95,8 +97,8 @@ void clLapDisp::Update() {
         }
         break;
     case STATE_SLIDE_OUT:
-        fade->Step();
-        if (fade->Done()) {
+        slide->Step();
+        if (slide->Done()) {
             state = STATE_HIDDEN;
             for (int i = 0; i < 3; i++) {
                 SpriteHandle_SetActiveFlag(sprites[i], 0);
@@ -116,16 +118,16 @@ void clLapDisp::Update() {
         if (hideTimer <= 0) {
             hideTimer = 0;
             state = STATE_SLIDE_OUT;
-            fade->Set(0.0f, -220.0f, 7);
+            slide->Set(0.0f, -220.0f, 7);
         }
     }
     if (state != STATE_SHOWN) {
-        int position = this->position;
-        float offset = fade->Value();
+        int gameMode = this->gameMode;
+        float offset = slide->Value();
         float scale = this->scale->Value();
         for (int i = 0; i < 3; i++) {
-            SpriteHandle_SetPos(sprites[i], sLapDispBasePos[position][0] + sLapDispSpriteOffsets[i][0] - offset,
-                                sLapDispBasePos[position][1] + sLapDispSpriteOffsets[i][1]);
+            SpriteHandle_SetPos(sprites[i], sLapDispBasePos[gameMode][0] + sLapDispSpriteOffsets[i][0] - offset,
+                                sLapDispBasePos[gameMode][1] + sLapDispSpriteOffsets[i][1]);
             SpriteHandle_SetScale(sprites[i], scale, scale);
         }
     }
@@ -134,13 +136,13 @@ void clLapDisp::Update() {
         SpriteHandle_RecomputeCull(sprites[i]);
     }
 }
-void clLapDisp::IsDone() {
+void clLapDisp::Draw() {
     if (state == STATE_HIDDEN) {
         return;
     }
 }
-void clLapDisp::SetTimeout(int time) {
+void clLapDisp::Start(int delay) {
     if (state < STATE_SLIDE_OUT) {
-        hideTimer = time + 1;
+        hideTimer = delay + 1;
     }
 }

@@ -1,31 +1,35 @@
 #ifndef GAME_TYPES_SPRITESLOT_H
 #define GAME_TYPES_SPRITESLOT_H
 
-/* Merged from 14 per-TU views by tools/struct_merge.py: members are
- * the ones some TU accesses; the size is the largest any view declared. */
+#include "game/types/Vec.h"
+
+/* An item or effect model with its animation state, colour, UV offset
+ * and bound matrix (SpriteSlot.cpp). VfxSlot has the same first 0x64
+ * bytes. */
 struct clNormal3D;
 typedef struct SpriteSlot SpriteSlot;
 
-/* SpriteSlot::state, set by SpriteSlot_TickAnim when the frame reaches the
- * end of the animation row: a row whose `loop` is 0 goes to WRAP and starts
- * over on the next tick, any other row stops at its end (DONE). */
+/* SpriteSlot::state, set by SpriteSlot::TickAnim when the frame reaches the
+ * end of the animation row: a row whose `once` is 0 goes to WRAP and starts
+ * over on the next tick, a `once` row stops at its end (DONE). */
 enum SpriteAnimState {
     SPRITE_ANIM_PLAYING = 0,
     SPRITE_ANIM_DONE = 1,
     SPRITE_ANIM_WRAP = 2
 };
+struct SpriteAnimEntry;
 struct SpriteSlot {
-    /* 0x000 */ unsigned char flags;
-    /* 0x001 */ unsigned char mode;  /* 0 = SpriteSlot_InitLoop, 1 = SpriteSlot_InitNonLoop */
+    /* 0x000 */ unsigned char flags;  /* RegisterDraw: 1 sorted without depth bias, 2 hidden */
+    /* 0x001 */ unsigned char mode;  /* 0 = SpriteSlot::InitBillboard, 1 = SpriteSlot::Init; never read */
     /* 0x002 */ unsigned char pad_002[0x2];
     /* 0x004 */ struct clNormal3D *object;  /* the model */
-    /* 0x008 */ unsigned char cls;
+    /* 0x008 */ unsigned char modelIndex;  /* row of g_itemDescriptorTable */
     /* 0x009 */ signed char anim;
     /* 0x00A */ signed char state;  /* SpriteAnimState */
     /* 0x00B */ unsigned char pad_00B[0x1];
     /* 0x00C */ float frame;
-    /* 0x010 */ float speed;  /* also: scale */
-    /* 0x014 */ signed char animated;  /* also: visible */
+    /* 0x010 */ float speed;
+    /* 0x014 */ signed char animated;
     /* 0x015 */ unsigned char pad_015[0x3];
     /* 0x018 */ float alpha;
     /* 0x01C */ float r;
@@ -33,9 +37,34 @@ struct SpriteSlot {
     /* 0x024 */ float b;
     /* 0x028 */ signed char castShadow;  /* item objects: draw the ground shadow */
     /* 0x029 */ unsigned char pad_029[0x3];
-    /* 0x02C */ float translate_dx;  /* also: u */
-    /* 0x030 */ float translate_dy;  /* also: v */
-    /* 0x034 */ float matrix[3][4];  /* bound by SpriteSlot_SetMatrixSourceEnabled */
+    /* 0x02C */ float translate_dx;
+    /* 0x030 */ float translate_dy;
+    /* 0x034 */ float matrix[3][4];  /* SpriteSlot::SetMatrixSourceEnabled */
+
+    void SetSpeed(float speed);
+    void SetAnim(signed char anim, float frame);
+    void ClearAnimSpeed();
+    void SetMatrixSourceEnabled(signed char enabled);
+    void SetTranslateDxDy(float dx, float dy);
+    void SetJointScaleByName(const char *name, float x, float y, float z);
+    void SetJointVisibilityByName(const char *name, int flag, signed char hide);
+    void SetTransform(Vec position, Vec rotation, float scale);
+    void SetScaleUniform(float scale);
+    void SetScaleXYZ(float x, float y, float z);
+    void SetRotationQuatFromVec(Vec v);
+    void SetRotationQuat(float x, float y, float z);
+    void SetPositionFromVec(Vec v);
+    void SetPosition(float x, float y, float z);
+    void Destroy();
+    void RegisterDraw();
+    void TickAnim();
+    void AdvanceFrame();
+    void InitBillboard(unsigned char modelIndex);
+    void Init(unsigned char modelIndex);
+
+    void BuildJoint12EulerTransform(struct KartDriver *driver, Vec offset, Vec euler, float scale);
+    SpriteAnimEntry *GetAnim();
+    float GetFrame();
 };
 
 #endif /* GAME_TYPES_SPRITESLOT_H */

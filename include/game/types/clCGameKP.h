@@ -3,7 +3,7 @@
 
 #include "game/types/clCGame.h"
 
-struct BossKoopa; struct ChallengeGoalCamera; struct HSD_LObj; struct HSD_JObj; struct CoinShell; struct CoinVObj; struct CourseEnvironment; struct CastleDebris; struct DefeatDemo; struct DemoVfx; struct HudManager; struct InputCmd; struct KPCourseData; struct KartPreview; struct KartAudioChannel; struct KartDriver; struct LakituStart; struct TornadoEffect; struct clCGameCoinBase; struct clCGameKPCoin; struct clCamera; struct clJobRunner;
+struct BossKoopa; struct ChallengeGoalCamera; struct HSD_LObj; struct HSD_JObj; struct BlackShell; struct CoinVObj; struct CourseEnvironment; struct CastleDebris; struct DefeatDemo; struct DemoVfx; struct HudManager; struct InputCmd; struct KPCourseData; struct KPPlayerKart; struct KartAudioChannel; struct KartDriver; struct LakituStart; struct KartVisual; struct clCGameCoinBase; struct clCGameKPCoin; struct clCamera; struct clJobRunner;
 
 /* The Koopa coin challenge (src/game/clCGameKP.cpp). The destructor is declared first, so it is the key function. */
 struct clCGameKP : clCGame {
@@ -14,11 +14,11 @@ struct clCGameKP : clCGame {
     void InitFields();
     InputCmd *cmd;              /* 0x08 */
     KartDriver *driver;         /* 0x0C */
-    TornadoEffect *tornado;     /* 0x10 */
+    KartVisual *visual;     /* 0x10 */
     KartAudioChannel *audio;    /* 0x14 */
     float kartMtx[3][4];        /* 0x18 */
-    KartPreview *rival;         /* 0x48: the kart preview model */
-    CoinShell *shellSet;     /* 0x4C */
+    KPPlayerKart *playerKart;   /* 0x48: the player's kart and driver models, which throw the shells */
+    BlackShell *blackShell;     /* 0x4C */
     LakituStart *lakitu;        /* 0x50 */
     CourseEnvironment *env;          /* 0x54 */
     clCamera *scene;            /* 0x58 */
@@ -43,9 +43,9 @@ struct clCGameKP : clCGame {
     float hitT;                 /* 0x98 */
     int shellWait;              /* 0x9C */
     float yaw;                  /* 0xA0 */
-    struct HSD_JObj *lavaJointA;           /* 0xA4 */
-    struct HSD_JObj *lavaJointB;           /* 0xA8 */
-    struct HSD_JObj *lavaJointC;           /* 0xAC */
+    HSD_JObj *lavaJointA;           /* 0xA4 */
+    HSD_JObj *lavaJointB;           /* 0xA8 */
+    HSD_JObj *lavaJointC;           /* 0xAC */
     HSD_JObj *skydome;          /* 0xB0 */
     HSD_JObj *skycloud;         /* 0xB4 */
     float skydomeAngle;         /* 0xB8 */

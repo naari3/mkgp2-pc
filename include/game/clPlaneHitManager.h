@@ -10,27 +10,18 @@ struct SpecialFaceSource;
 struct clPlaneHitManager;
 struct FaceSourceGroup;
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
-unsigned char clPlaneHitManager_AddFace(struct clPlaneHitManager *, const struct SpecialFaceSource *);
-unsigned char clPlaneHitManager_RaycastThunk(struct clPlaneHitManager *mesh, const Vec *from, const Vec *to, Vec *hit, Vec *normal);
-void clPlaneHitManager_Create(struct FaceSourceGroup *src, int extra);
+void clPlaneHitManager_Create(FaceSourceGroup *src, int extra);
 
-#ifdef __cplusplus
 }
-#endif
 
 /* Data of this unit that other units use (tools/data_header.py, from the
  * users' own declarations). */
-#ifdef __cplusplus
 extern "C" {
-#endif
 struct clPlaneHitManager;
-extern struct clPlaneHitManager *g_specialFaceMesh;
-#ifdef __cplusplus
+#include "game/types/teSingleton.h"
+class clPlaneHitManager;
 }
-#endif
 
 #endif /* GAME_CLPLANEHITMANAGER_H */

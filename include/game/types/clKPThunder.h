@@ -3,12 +3,15 @@
 #include "game/types/clMapEffectParts.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/clNormal3D.h"
+/* One lightning flash of clKPThunder: lit for 0x50 frames at root's child
+ * joint `index`, picked at random among those not already lit. */
 struct CourseSpark {
     unsigned char active;
-    unsigned char pad[3];
     int timer;
     int index;
 };
+/* The lightning over the volcano on the Bowser cup's course
+ * (clKPThunder.cpp). */
 struct clKPThunder : clMapEffectParts {
     HSD_JObj *root;
     int count;
@@ -19,6 +22,7 @@ struct clKPThunder : clMapEffectParts {
     virtual ~clKPThunder();
     virtual void Update();
     virtual void Draw();
-    clKPThunder(HSD_JObj *);
+    clKPThunder(HSD_JObj *at);
+    void ApplyTransform(HSD_JObj *j);
 };
 #endif

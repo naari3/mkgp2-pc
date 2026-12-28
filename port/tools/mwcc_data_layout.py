@@ -20,7 +20,7 @@ _GLOBAL = re.compile(
 
 
 # String literals. MWCC starts each on a 4-byte boundary and fills up with
-# zeros; the host puts them back to back. TexMgr_SetTextureW copies its
+# zeros; the host puts them back to back. SetTextureW__11TextManagerFPCve copies its
 # format as 16-bit words up to a zero word and is handed plain Shift-JIS
 # strings: after an even number of bytes the end mark it finds is the
 # string's zero byte plus one byte of that padding. Without the padding the
@@ -110,7 +110,7 @@ _UNIT_RENAMES = {}
 def unit_renames(root, path):
     """name in the unit's source -> name in symbols.txt, for the data the
     matching build renames after the compile (tools/extab_user_renames.json:
-    `"cameraOrigin": "global:CObj_GlobalProjPushFrame_rodata_802E96B8"`).
+    `"cameraOrigin": "global:clCamera_rodata_802E96B8"`).
     link_census.py renames the symbol in the object file later; the section
     that places the object has to carry the final name."""
     import json

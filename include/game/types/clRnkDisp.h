@@ -25,13 +25,13 @@ struct clRnkDisp : clCDispInterface {
     virtual ~clRnkDisp();
     virtual void Update();
     virtual void Draw();
-    virtual void Finish();
+    virtual void Start(int delay);
     int layer;
     int sprites[2];
     int state, position;
     float offset;
     int countdown;
-    std::auto_ptr<clFloatCounter> fade, scale, rotation;
+    std::auto_ptr<clFloatCounter> slide, scale, rotation;
     std::auto_ptr<clIntCounter> alpha;
     clRnkDisp(int);
     void SetPosition(int);

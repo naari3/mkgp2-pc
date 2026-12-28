@@ -13,11 +13,12 @@
 #include "game/FlowScene.h"
 #include "game/GameIds.h"
 #include "game/types/Vec2.h"
+#include "game/types/clCDispInterface.h"
+#include "game/types/clTimDisp.h"
 
 extern "C" {
 #include "game/clGame.h"
 #include "game/SpriteHandle.h"
-#include "game/types/tween_set_order.h"
 #include "game/clFloatCntScheduler.h"
 }
 
@@ -61,8 +62,6 @@ static const Vec2 sTimerDigitPos[2][9] = {
     }
 };
 
-#include "game/types/clCDispInterface.h"
-
 struct LastSecondsDigit {
     int sprite;
     std::auto_ptr<clFloatCounter> scale;
@@ -70,7 +69,7 @@ struct LastSecondsDigit {
     unsigned char active;
     float x;
     LastSecondsDigit(int layer)
-        : scale(new clFloatCounter(0.0f)), fade(new clIntCounter), active(0), x(0.0f) {
+        : scale(new clFloatCounter), fade(new clIntCounter), active(0), x(0.0f) {
         ResCtrl rc;
         rc.resId = RES_LAST_DIGIT_0;
         rc.mode = RESCTRL_TEV_ADD;
@@ -120,11 +119,9 @@ struct LastSecondsDigit {
     }
 };
 
-#include "game/types/clTimDisp.h"
-
 clTimDisp::clTimDisp(int layer_)
-    : layer(layer_), state(STATE_WAIT), slide(new clFloatCounter(0.0f)), digitScale(new clFloatCounter(0.0f)),
-      iconScale(new clFloatCounter(0.0f)), value(0.0f), mark(0) {
+    : layer(layer_), state(STATE_WAIT), slide(new clFloatCounter), digitScale(new clFloatCounter),
+      iconScale(new clFloatCounter), timeLeft(0.0f), mark(0) {
     int i;
     PreloadResource(RES_TIME_ICON);
     PreloadResource(RES_TIME_ICON_LAST);
@@ -154,16 +151,19 @@ clTimDisp::~clTimDisp() {
 
 extern "C" clTimDisp *clTimDisp_Create(int layer) { return new clTimDisp(layer); }
 
-void clTimDisp::SetValue(float v) {
+void clTimDisp::SetTimeLeft(float v) {
     if (v > 999.0f) {
         v = 999.0f;
     }
     if (v < 0.0f) {
         v = 0.0f;
     }
-    value = v;
+    timeLeft = v;
 }
 
+/* The race time-left counter (on the other side of the screen in time
+ * attack): three digits from 100 up, two below, and for the last 6 seconds
+ * the big countdown mark instead, with the icon switched to its "last" look. */
 void clTimDisp::Update() {
     int side;
     int j;
@@ -231,7 +231,7 @@ void clTimDisp::Update() {
     }
     {
         float off, x;
-        float v = value;
+        float v = timeLeft;
         float ds, is;
         if (v > 6.0f) {
             lastSeconds = 0;
@@ -310,8 +310,8 @@ void clTimDisp::Update() {
 
 void clTimDisp::Draw() {}
 
-void clTimDisp::SetDelay(int n) {
+void clTimDisp::Start(int delay) {
     if (state < STATE_SLIDE_OUT) {
-        hideTimer = n + 1;
+        hideTimer = delay + 1;
     }
 }

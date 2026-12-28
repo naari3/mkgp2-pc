@@ -27,62 +27,27 @@
  */
 
 extern "C++" {
-void *operator new(size_t size);
-void operator delete(void *p) throw();
+#include "game/types/operator_new.h"
 }
 
-#include "game/types/InputState.h"
+#include "game/types/clMenuInput.h"
 
 #include "game/types/ResCtrl.h"
 
-/* 0x30-byte animated sprite (dtor Sprite_Destroy). */
 #include "game/types/Sprite.h"
 
-template <class T> struct Own {
-    T *p;
-    Own(T *q) : p(q) {}
-    ~Own() throw() { delete p; }
-    T *get() const throw() { return p; }
-    T *operator->() const throw() { return p; }
-};
+extern "C++" {
+#include <memory>
+}
 
-#include "game/types/PtrVec.h"
+#include "game/types/TextManager.h"
 
-#include "game/types/TextSprite.h"
-
-/* 0x230-byte text manager (ctor __ct__11TextManagerFv, dtor TextManager_Dtor). */
-#define TEXTMANAGER_EXTERN_DTOR
+/* 0x230-byte text manager. */
 #include "game/types/TextManager.h"
 #include "game/TexMgr.h"
+#include "game/TextRenderer_Draw.h"
 
-/* Row of text sprites (ctor TextRow_ctor, dtor __dt__7TextRowFv). */
-struct TextRow {
-    PtrVec<TextSprite *> sprites;
-    int layer;
-    int align;
-    int visible;
-    unsigned char alpha;
-    float x;
-    float y;
-    float sx;
-    float sy;
-    unsigned char dirty;
-    TextRow();
-    ~TextRow();
-    void SetPos(float px, float py) {
-        dirty = 1;
-        x = px;
-        y = py;
-    }
-    void SetVisible(int v) {
-        dirty = 1;
-        visible = v;
-    }
-    void SetLayer(int l) {
-        dirty = 1;
-        layer = l;
-    }
-};
+#include "game/types/TextRow.h"
 
 struct SpriteBox;
 
@@ -90,7 +55,6 @@ struct SpriteBox;
 
 #include "game/CreditHud.h"
 
-#define CLCSPARTS_EXTERN_DTOR
 #include "game/types/clCSPartsInerface.h"
 
 #include "game/types/clCSPartsResultTimeNum.h"
@@ -107,21 +71,12 @@ struct SpriteBox;
 
 #include "game/types/ChoicePanel.h"
 
-struct DetailHolder {
-    ChoicePanel *p;
-    DetailHolder(ChoicePanel *q) : p(q) {}
-#ifdef CHOICEPANEL_INLINE
-    ~DetailHolder() { delete p; }
-#else
-    ~DetailHolder();
-#endif
-};
-
 
 struct NameEntry;
 
 /* The time attack record, laid out like PlayerData raceTime..kart. */
-struct TaEntry {
+#include <memory>
+struct TaRun {
     int time;
     unsigned char cup;
     bool longRound;
@@ -142,8 +97,9 @@ struct RecName {
 struct ItemDisplay;
 
 extern "C" {
-#include "game/MenuInput.h"
-extern TaEntry g_taRaceRecord;
+#include "game/types/teSingleton.h"
+#include "game/types/clMenuInput.h"
+extern TaRun g_taRaceRecord;
 #include "game/clFlowItem.h"
 #include "game/types/FlashFx.h"
 #include "game/RaceClock.h"
@@ -153,44 +109,26 @@ void DebugPrintf(const char *fmt, ...);
 void HSD_StateInvalidate(int state);
 #include "game/SpriteHandle.h"
 clSceneInterface *clCSSceneGetTitle_Create(void);
-void ChoicePanel_Update(ChoicePanel *p, int dir, bool confirm);
-short Course_GetPreviewAnimId(int cup, int round, int second);
+short Course_GetBgImage(int cup, int round, int half);
 float Course_GetRecordCursorX(int cup, int lng);
-void TexMgr_SetTextureW(TextSprite *t, const unsigned short *s, ...);
-void TexMgr_Apply(void *mgr);
 
-
-
-void TextRow_SetAlpha(TextRow *row, int alpha);
-void TextRow_Layout(TextRow *row);
-void TextRow_AddText(TextRow *row, const char *text, unsigned char r, unsigned char g, unsigned char b, float spacing);
-void TextRow_Draw(TextRow *row);
-void SpritePairOwner_Tick(SpritePairOwner *p);
-void SpritePairOwner_Reset(SpritePairOwner *p);
-const char *GetLangText(unsigned int id, int lang);
+#include "game/GetLangText.h"
 int GetEarnedCoins(void);
 int GetCoinMilage(PlayerData *pd);
 int TaRecord_GetLastInsertedRank(void);
 float TaRecord_GetTime_Current(int idx);
 RecName *TaRecord_GetEntry_Current(int rank);
-unsigned char has_title_changed(void);
-float Saturate_Double(float x, float lo, float hi);
+unsigned char has_title_changed();
 }
 
 static inline void SetCourseAnim(Sprite *s, int key, int idx) {
-    s->SetAnimParam(key, Course_GetPreviewAnimId(g_cupId, g_roundIndex, idx));
-}
-
-static inline int IsReverse() {
-    return g_reverseRoundFlag == 1;
+    s->SetAnimParam(key, Course_GetBgImage(g_cupId, g_roundIndex, idx));
 }
 
 #include "game/flowcard/menu_input.hpp"
 
-/* NameEntry's sprite owner. clFlowCard.cpp uses std::auto_ptr<Sprite>; here
- * the inlined ~NameEntry needs Own<Sprite>: with auto_ptr the destructor's
- * extab gets one more exception-spec region (+0xc) than the target. */
-typedef Own<Sprite> OwnedSprite;
+/* NameEntry's sprite owner. */
+typedef std::auto_ptr<Sprite> OwnedSprite;
 
 #include "game/types/SpriteBox.h"
 
@@ -198,7 +136,7 @@ typedef Own<Sprite> OwnedSprite;
 struct RecordBanner {
     TextManager text[3];
     TextRow rows[2];
-    Own<Sprite> flash;
+    std::auto_ptr<Sprite> flash;
     SpriteBox *glow;
     SpriteBox *label;
     SpriteBox *back;
@@ -223,48 +161,17 @@ struct RecordBanner {
     void Update();
     void Draw() {
         if (state == 0 || state == 2) {
-            flash.p->Draw();
+            flash->Draw();
         }
-        TextRow_Draw(&rows[0]);
-        TextRow_Draw(&rows[1]);
+        rows[0].Draw();
+        rows[1].Draw();
     }
 };
 
-struct Blink {
-    Sprite *spr;
-    unsigned char active;
-    unsigned char closing;
-    int t;
-    Blink() : active(0), closing(0), t(0) { spr = new Sprite(0x9E, 1, 394.0f, 394.0f, 1.0f, 1.0f, 0.0f, 0.0f); }
-    ~Blink() { delete spr; }
-    void Open() {
-        if (active == 1 && closing == 0) {
-            return;
-        }
-        active = 1;
-        closing = 0;
-        t = 0;
-    }
-    void Close() {
-        if (active == 0 || closing == 1) {
-            return;
-        }
-        closing = 1;
-        t = 0;
-    }
-};
+#include "game/types/ReverseMark.h"
 
-#include "game/types/FadeTrack.h"
-
-/* The menu rows are nsMenuUtil::clMenuNode (keyed in game/clCSPartsTARanking.cpp). */
-#define MENUNODE_FRAME_DT 0.0165f
 #include "game/types/clMenuNode.h"
-inline nsMenuUtil::clMenuNode::~clMenuNode() { delete sprite; }
 typedef nsMenuUtil::clMenuNode FadeObj;
-#define NSMENUUTIL_SPRITENODE_INLINE_DTOR
-#include "game/types/nsMenuUtilNodes.h"
-#define NSMENUUTIL_STRINGNODE_INLINE
-#include "game/types/nsMenuUtilStringNode.h"
 typedef nsMenuUtil::clStringNode TextNode;
 #include "game/flowcard/name_entry.hpp"
 
@@ -273,8 +180,8 @@ typedef nsMenuUtil::clStringNode TextNode;
 struct CoinContinue {
     int state;
     float timer;
-    DetailHolder detail;
-    Own<SpritePairOwner> prompt;
+    std::auto_ptr<ChoicePanel> detail;
+    std::auto_ptr<SpritePairOwner> prompt;
     std::vector<FadeObj *> objs;
     CoinContinue();
     ~CoinContinue();
@@ -335,15 +242,16 @@ struct clCSSceneAccoladeTA : clSceneInterface {
     CoinContinue *coin;
     RecName name;
     NameEntry *entry;
-    Own<SpritePairOwner> prompt;
-    Own<Sprite> course;
-    Own<Blink> blink;
+    std::auto_ptr<SpritePairOwner> prompt;
+    std::auto_ptr<Sprite> course;
+    std::auto_ptr<ReverseMark> reverseMark;
     clCSSceneAccoladeTA();
     ~clCSSceneAccoladeTA();
     void Destroy();
     void Update();
     void Draw();
     void DrawResult(float alpha);
+    void MakeDigits(int &res);
 };
 
 

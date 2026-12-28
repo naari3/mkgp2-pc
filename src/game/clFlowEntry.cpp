@@ -1,9 +1,14 @@
-/* clFlowEntry, 0x801BA1A4..0x801BA9A0: Poll, then Draw, Update, the
- * destructor and the constructor.
+/* clFlowEntry (0x801BA1A4..0x801BA9A0): the entry countdown, in which
+ * linked cabinets gather (button 0x2000 sends this one's entry). When it
+ * ends the race is a versus while this cabinet keeps its link role
+ * (g_localPcbRole), else a Grand Prix; button 0x400 opens a choice whose
+ * option 0 drops the role and leaves at once for a Grand Prix alone. Poll, then
+ * Draw, Update, the destructor and the constructor.
  * Deferred compilation emits the definitions below in reverse source order.
  * The compiler owns the vtable, base list, RTTI records and class-name pool;
  * per-TU symbol bridges retain the names used by the other flow units.
  */
+#include "game/InputButtons.h"
 #include "game/ChoicePanelClass.h"
 #include "game/GameIds.h"
 #include "game/ChoicePanel.h"
@@ -30,8 +35,10 @@ struct InputManager;
 #include "game/clGame.h"
 unsigned char PCBComm_ConfirmHostLobby();
 #include "game/types/BackupData.h"
-#include "game/MenuInput.h"
-#include "game/MenuInputEnable.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clMenuInput.h"
+#include "game/MenuInputReset.h"
+#include "game/types/clMenuInput.h"
 #include "game/BootDispatcher.h"
 }
 
@@ -47,22 +54,22 @@ clFlowEntry::clFlowEntry() {
     sprite = new Sprite(0x1E5, 1, 0.0f, 0.0f);
     fade = new Sprite(0x5B, 0, 320.0f, 240.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     next = -1;
-    clean = 1;
+    takeCard = 1;
     sprite->SetAnimParam(0x1B18, (short)g_entryPeerAnimIds[peers]);
     if (!CardRwAvailable_Get() || CardRwOff_Get()) {
-        clean = 0;
-    } else if (!g_backupData.cardRwAvailable || !g_backupData.cardRw) {
-        clean = 0;
+        takeCard = 0;
+    } else if (!g_backupData.options.cardRwAvailable || !g_backupData.options.cardRw) {
+        takeCard = 0;
     }
-    if (MenuInput_Get()) {
-        MenuInput_SetEnabled(1);
+    if (teSingleton<clMenuInput>::GetInstance()) {
+        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
     }
     SetupBgSprites(1);
     InitRumbleController(1);
     SetRumbleOutput(0, 1);
     SetRumbleOutput(1, 1);
-    if (clean) {
-        card_send_cleaning_cmd_init();
+    if (takeCard) {
+        card_send_insert_cmd_init();
     } else {
         sprite->SetAnimParam(0x1B21, 0x1B20);
     }
@@ -72,9 +79,7 @@ clFlowEntry::~clFlowEntry() {
     SetRumbleOutput(0, 0);
     SetRumbleOutput(1, 0);
     DestroyRumbleController();
-    if (MenuInput_Get()) {
-        MenuInput_SetEnabled(0);
-    }
+    MenuInput_Disable();
     if (sprite) sprite->SetAnimParam((short)g_entryPeerAnimIds[peers], 0x1B18);
     delete choice;
     delete sprite;
@@ -82,9 +87,14 @@ clFlowEntry::~clFlowEntry() {
     FlowTimer_Set(-1.0f);
 }
 
+/* Follows the shared countdown and the number of linked cabinets, fading
+ * in the last 6 seconds. Button 0x400, with more than 3 seconds left,
+ * opens the choice; under 1.5 seconds it closes on option 1. Once done,
+ * waits for the host to confirm the lobby, sets versus or Grand Prix and
+ * returns FLOW_CARD; returns -1 until then. */
 int clFlowEntry::Update() {
     RumbleUpdate();
-    if (this->clean) card_cleaning_state_machine();
+    if (this->takeCard) card_insert_state_machine();
     int peers = CountPeersWithRole(1);
     if (this->peers != peers) {
         if (this->sprite) this->sprite->SetAnimParam((short)g_entryPeerAnimIds[this->peers], (short)g_entryPeerAnimIds[peers]);
@@ -108,21 +118,21 @@ int clFlowEntry::Update() {
                     this->cardMode = 0;
                 }
             } else if (this->timeLeft < 1.5f) {
-                ChoicePanel_Choose(this->choice, 1, 0);
-                ChoicePanel_Close(this->choice);
+                this->choice->Choose(1, 0);
+                this->choice->Close();
                 this->cardDone = 1;
             } else {
-                InputState *input = MenuInput_Get();
+                clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
                 if (input) {
                     dir = input->dir;
                     held = input->Decided();
-                    if (held) SetRumbleMode(0, 1, 1);
+                    if (held) SetRumbleMode(0, RUMBLE_FLASH, 1);
                 }
             }
-            if (this->choice) ChoicePanel_Update(this->choice, dir, held);
+            if (this->choice) this->choice->Update(dir, held);
         } else if (!this->done && this->timeLeft > 3.0f) {
-            if (pad->GetPressed(0x400)) {
-                SetRumbleMode(1, 1, 1);
+            if (pad->GetPressed(INPUT_CANCEL)) {
+                SetRumbleMode(1, RUMBLE_FLASH, 1);
                 this->cardMode = 1;
                 this->choice = new ChoicePanel(1, 0, 9);
                 this->choice->showFrame = 1;
@@ -133,7 +143,7 @@ int clFlowEntry::Update() {
     } else {
         if (this->choice) {
             if (this->choice->state == 6) return this->next;
-            else ChoicePanel_Update(this->choice, 0, 0);
+            else this->choice->Update(0, 0);
         } else return this->next;
     }
     if (this->done) {
@@ -150,11 +160,10 @@ int clFlowEntry::Update() {
 void clFlowEntry::Draw() {
     if (sprite) sprite->Draw();
     if (timeLeft < 6.0f && fade) fade->Draw();
-    if (choice) ChoicePanel_Draw(choice);
+    if (choice) choice->Draw();
 }
 
 /* ---- clFlowEntry::Poll (first in .text: -inline deferred emits in reverse order) ---- */
-#include "game/types/reg_args.h"
 typedef clInputInterface InputPlayer;
 
 /* Update calls this and does not inline it: the unit is built with
@@ -174,18 +183,18 @@ int clFlowEntry::Poll() {
         this->done = 1;
     } else if (this->cardMode && !this->cardDone) {
         if (this->choice->Choice() == 1) {
-            ChoicePanel_Close(this->choice);
+            this->choice->Close();
             this->cardDone = 1;
         } else if (this->choice->Choice() == 0) {
-            ChoicePanel_Close(this->choice);
+            this->choice->Close();
             this->cardDone = 1;
             g_gameMode = GAMEMODE_GP;
             SetTimerModeEnabled(0);
             SetLocalPcbRole(0);
             this->next = FLOW_CARD;
         }
-    } else if (pad->GetPressed(0x2000) != 0) {
-        SetRumbleMode(0, 1, 1);
+    } else if (pad->GetPressed(INPUT_ITEM) != 0) {
+        SetRumbleMode(0, RUMBLE_FLASH, 1);
         PCBComm_SetEntryPressed();
     }
     return this->next;

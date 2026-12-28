@@ -11,10 +11,6 @@ extern "C++" { /* includers may wrap this header in extern "C" */
 
 struct KartDriver;
 
-struct FollowerCursor : PathCursor {
-    FollowerCursor(void *);
-    ~FollowerCursor();
-};
 struct PathFollower {
     /* mode: the kind of the course path rule (PathRule_GetKind) the kart
      * follows now; it drops back to RULE_NONE when the condition ends.
@@ -30,9 +26,9 @@ struct PathFollower {
     KartDriver *driver;
     int index;
     int path;
-    std::auto_ptr<FollowerCursor> cursor;
+    std::auto_ptr<PathCursor> cursor;
     int cooldown;
-    int selection;
+    int rank;                   /* the race position the path was last chosen for; -1 makes Update choose again */
     int mode;
     int requested;
     PathFollower(KartDriver *, int);
@@ -40,12 +36,13 @@ struct PathFollower {
     void RequestPath(int value);
     int FindNearestWaypoint(float x, float y, float z, float maxDist);
     Waypoint *GetWaypointAhead(int offset);
-    FollowerCursor *GetCursor();
+    PathCursor *GetCursor();
     int GetWaypointIndex() const;
     int GetPath();
     void SetWaypointIndex(int index);
     void AdvanceWaypoint();
     void Update();
+    void ResetFollower();
 };
 
 #endif /* GAME_TYPES_PATHFOLLOWER_H */

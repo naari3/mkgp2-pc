@@ -6,14 +6,11 @@
 
 #include "game/types/clEnemyRunInterface.h"
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
-unsigned int EnemyRun_GetWaypointIndex(clEnemyRunInterface *ctx);
+struct clEnemyRunInterface;
+int EnemyRun_GetWaypointIndex(const struct clEnemyRunInterface *self);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_CLENEMYRUNINTERFACE_H */

@@ -1,93 +1,116 @@
-/* Transparent draw list, 0x8006609C..0x80066350: the slot pool and the
- * registration of an archive's draw nodes. */
+/* The scene light pool's slots, 0x8006609C..0x80066350 (the file name is an
+ * old guess): set up, cleared, and filled with the lights of an archive's
+ * scene_data. TransparentDraw.cpp makes them current each frame. */
 #include "game/SceneDrawList.h"
-#include "game/types/TDrawEntry.h"
-#include "game/types/TDrawSlot.h"
+#include "game/types/SceneLightEntry.h"
+#include "game/types/SceneLightSlot.h"
+#include "game/clRom.h"
+#include "game/types/clRom.h"
+#include "game/TransparentDraw.h"
 extern "C" {
 /* The list's zero data: .sbss 0x806D10F0 and the slot table at .bss
  * 0x805987E0. TransparentDraw.cpp (the entry class and the sort) uses the
  * table, the flag and the chain head from here. */
-unsigned char g_transparentDrawActive;
-int g_sceneDrawListNextId;
-struct TDrawObj *g_transparentDrawHead;
-TDrawSlot g_transparentDrawSlots[32];
-unsigned int DMAChannelManager_Init_data_806CEF20 = 8;
-#include "game/clRom.h"
-#include "game/types/clRom.h"
+unsigned char g_sceneLightsActive;
+int g_sceneLightsNextId;
+SceneLightObj *g_sceneLightsHead;
+SceneLightSlot g_sceneLightSlots[SCENE_LIGHT_SLOTS];
+unsigned int g_sceneLightsUnreadLimit = 8; /* set to 8 here and in Init, never read */
 /* sysdolphin/baselib/archive.h returns void *, which C++ does not convert to this unit's BuiltinSceneDesc * */
 BuiltinSceneDesc* HSD_ArchiveGetPublicAddress(void*, const char*);
-#include "game/TransparentDraw.h"
 }
-static inline TDrawSlot* FindSlot() {
-    for (int i=0;i<32;i++) {
-        if (g_transparentDrawSlots[i].owner == -1 && g_transparentDrawSlots[i].entry)
-            return &g_transparentDrawSlots[i];
+
+/* Set up the 32 light slots (stride 0x14): each gets a
+ * `new SceneLightEntry`. */
+extern "C" void SceneLights_Init() {
+    int i;
+
+    if (g_sceneLightsActive == 1) {
+        return;
+    }
+    for (i = 0; i < 0x20; i++) {
+        if (g_sceneLightSlots[i].owner != -1) {
+            g_sceneLightSlots[i].owner = -1;
+            g_sceneLightSlots[i].state = 5;
+        }
+        g_sceneLightSlots[i].entry = new SceneLightEntry;
+    }
+    g_sceneLightsUnreadLimit = 8;
+    g_sceneLightsNextId = 0;
+    g_sceneLightsHead = 0;
+    g_sceneLightsActive = 1;
+}
+
+/* Frees every slot's entry, marks the slots free (state 5) and turns the
+ * pool off. */
+extern "C" void SceneLights_Reset() {
+    if (g_sceneLightsActive) {
+        for (int i = 0; i < SCENE_LIGHT_SLOTS; i++) {
+            SceneLightSlot *slot = &g_sceneLightSlots[i];
+            if (slot->owner != -1) {
+                slot->owner = -1;
+                slot->state = 5;
+            }
+            if (slot->entry) {
+                delete slot->entry;
+            }
+            slot->entry = 0;
+        }
+        g_sceneLightsNextId = 0;
+        g_sceneLightsHead = 0;
+        g_sceneLightsActive = 0;
+    }
+}
+
+static inline SceneLightSlot *FindSlot() {
+    for (int i = 0; i < SCENE_LIGHT_SLOTS; i++) {
+        if (g_sceneLightSlots[i].owner == -1 && g_sceneLightSlots[i].entry) {
+            return &g_sceneLightSlots[i];
+        }
     }
     return 0;
 }
-extern "C" int SceneDrawList_RegisterArchive(struct clRom *archive, int mode) {
+
+/* Copies every light of the archive's scene_data into a free slot, all under
+ * one new owner id, which it returns (-1 if nothing fitted; the owner goes to
+ * SceneLights_RemoveByOwner). With state 4 the ambient lights (type 0) get
+ * state 0; with any other state they are skipped. */
+extern "C" int SceneLights_RegisterArchive(struct clRom *archive, int mode) {
     if (!archive) return -1;
-    BuiltinSceneDesc* desc=HSD_ArchiveGetPublicAddress(archive->GetCurrent(),"scene_data");
+    BuiltinSceneDesc *desc = HSD_ArchiveGetPublicAddress(archive->GetCurrent(), "scene_data");
     if (!desc) return -1;
     if (!desc->lights) return -1;
-    int count=0;
-    for (int i=0;desc->lights[i];i++) {
-        for (BuiltinLightDesc* node=desc->lights[i]->desc;node;node=node->next) {
+    int count = 0;
+    for (int i = 0; desc->lights[i]; i++) {
+        for (BuiltinLightDesc *node = desc->lights[i]->desc; node; node = node->next) {
             int selected;
-            if (mode==4) {
-                if (!(node->flags&3)) selected=0;
-                else selected=mode;
+            if (mode == 4) {
+                if (!(node->flags & 3)) {
+                    selected = 0;
+                } else {
+                    selected = mode;
+                }
             } else {
-                if (!(node->flags&3)) selected=5;
-                else selected=mode;
+                if (!(node->flags & 3)) {
+                    selected = 5;
+                } else {
+                    selected = mode;
+                }
             }
-            if (selected!=5) {
-                TDrawSlot* slot=FindSlot();
+            if (selected != 5) {
+                SceneLightSlot *slot = FindSlot();
                 if (!slot) {
-                    if (count) return g_sceneDrawListNextId++;
+                    if (count) {
+                        return g_sceneLightsNextId++;
+                    }
                     return -1;
                 }
-                TransparentDraw_InitEntry(slot->entry,node);
-                slot->owner=g_sceneDrawListNextId;
-                slot->state=selected;
+                slot->entry->Init(node);
+                slot->owner = g_sceneLightsNextId;
+                slot->state = selected;
                 count++;
             }
         }
     }
-    return g_sceneDrawListNextId++;
-}
-extern "C" void SceneDrawList_Reset() {
-    if (g_transparentDrawActive) {
-        for (int i=0;i<32;i++) {
-            TDrawSlot* slot=&g_transparentDrawSlots[i];
-            if (slot->owner!=-1) { slot->owner=-1; slot->state=5; }
-            if (slot->entry) TransparentDraw_DestroyEntry(slot->entry,1);
-            slot->entry=0;
-        }
-        g_sceneDrawListNextId=0;
-        g_transparentDrawHead=0;
-        g_transparentDrawActive=0;
-    }
-}
-
-/* Set up the 32 transparent-draw slots (stride 0x14): each gets a
- * `new TDrawEntry` (operator new = Alloc, constructor =
- * TransparentDraw_ResetEntry through tools/extab_user_renames.json). */
-extern "C" void SceneDrawList_Init(void) {
-    int i;
-
-    if (g_transparentDrawActive == 1) {
-        return;
-    }
-    for (i = 0; i < 0x20; i++) {
-        if (g_transparentDrawSlots[i].owner != -1) {
-            g_transparentDrawSlots[i].owner = -1;
-            g_transparentDrawSlots[i].state = 5;
-        }
-        g_transparentDrawSlots[i].entry = new TDrawEntry;
-    }
-    DMAChannelManager_Init_data_806CEF20 = 8;
-    g_sceneDrawListNextId = 0;
-    g_transparentDrawHead = 0;
-    g_transparentDrawActive = 1;
+    return g_sceneLightsNextId++;
 }

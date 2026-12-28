@@ -4,18 +4,15 @@
 #define GAME_ITEMSELECTALLOWED_PRIVATE_H
 /* The original rodata block combines eight cups, four rounds, three slots,
  * the default slot IDs, and two diagnostic format strings. */
-struct ItemSelectionDefaults { int values[3]; };
-/* g_roundIndex: rounds 0-3 of a cup and the same four again as 4-7. */
-enum RoundIndex {
-    ROUND_INDEX_FIRST = 0,
-    ROUND_INDEX_LAST = 7
-};
 #include "game/clGame.h"
 extern unsigned char g_cardUse;
-extern unsigned char PlayerData_HasItem(PlayerData *, int, int);
-extern void DebugPrintf(const char *, ...);
+#include "game/PlayerData.h"
+extern "C" void DebugPrintf(const char *, ...);
 
-static inline unsigned char IsSpecialItemRound(void) {
+/* The rounds whose items the player picks with a card in (the debug string
+ * calls it IsItemSelect): every fourth round, the Koopa cup, and the first
+ * round of the RB cup. */
+static inline unsigned char IsItemSelectRound(void) {
     if (g_roundIndex == 3 || g_roundIndex == 7) return 1;
     if (g_cupId == CUP_KP) return 1;
     if (g_cupId == CUP_RB && (g_roundIndex == 0 || g_roundIndex == 4)) return 1;

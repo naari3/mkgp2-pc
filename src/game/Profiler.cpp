@@ -7,13 +7,14 @@
  * format buffer in that order, which two units linked one after the other
  * cannot give (the format buffer's functions come first in .text). */
 #include "game/Profiler.h"
-#include "game/types/reg_args.h"
+extern "C" unsigned char IsDisplayModeEnabled(int mode); /* Scene3D.cpp */
 #include "game/types/va_list.h"
 #include "game/types/BackupData.h"
 
 extern "C" {
-/* game/CObjLineBuffer.h does not build here: it brings game/types/nsWakeup.h, which needs <memory> */
-extern unsigned char IsDisplayModeEnabled(REG_ARGS1(int mode));
+/* Not from dolphin/os.h or MSL_C/printf.h: with dolphin/os.h this unit
+ * declares __va_list twice (game/types/va_list.h), and printf.h needs MSL's
+ * ansi_files.h, not on the game units' include path. */
 extern int OSDisableInterrupts(void);
 extern void OSRestoreInterrupts(int);
 extern int vsprintf(char *, const char *, va_list);
@@ -24,57 +25,10 @@ extern unsigned char g_profilerBuf[0x2004];
 extern unsigned short sDeadCounterB[4];
 /* Eight bytes; only the first word is ever written. */
 unsigned int g_overlayTextColor[2] = { 7, 0 };
-
-void DebugTextOutput(int channel, const char *fmt, ...) {
-    va_list args;
-    int enabled;
-
-    if (IsDisplayModeEnabled(REG_ARGS1(channel)) && g_backupData.debugDisplay != 0) {
-        enabled = OSDisableInterrupts();
-        va_start(args, fmt);
-        vsprintf(g_debugTextBuffer, fmt, args);
-        va_end(args);
-        OSRestoreInterrupts(enabled);
-        OSReport("%s", g_debugTextBuffer);
-    }
 }
 
-void OverlayText(int layer, int x, int y, const char *fmt, ...) {
-    va_list args;
-    int enabled;
-
-    if (IsDisplayModeEnabled(REG_ARGS1(layer)) && g_backupData.debugDisplay != 0) {
-        enabled = OSDisableInterrupts();
-        va_start(args, fmt);
-        vsprintf(g_debugTextBuffer, fmt, args);
-        va_end(args);
-        OSRestoreInterrupts(enabled);
-    }
-}
-
-/* The colour of the next OverlayText line (the sound queue view sets 4, 7
- * or 0); nothing reads it back in this build. */
-void OverlayText_SetColor(unsigned int color) {
-    g_overlayTextColor[0] = color;
-}
-
-void Profiler_ResetWriteIndex(void) {
-    g_profilerBuf[0] = 0;
-}
-
-void DeadCounter_SetIfPositive(int v) {
-    if (v <= 0) return;
-    sDeadCounterB[0] = (unsigned short)v;
-}
-
-void DeadCounters_PostBootReset(void) {
-    sDeadCounterB[0] = 0x10;
-    g_profilerBuf[0] = 0;
-}
-}
-
-/* The four functions above have no exception table entry; the initializer
- * and the destructor have one. */
+/* The four small functions below have no exception table entry; the
+ * initializer and the destructor have one. */
 /* ASSUMED: two words. The object takes eight bytes of .sbss (the counter
  * behind it is not 8-aligned by itself); nothing reads them. */
 struct CleanupObject {
@@ -88,3 +42,52 @@ CleanupObject sProfilerCleanup;
 unsigned char g_profilerBuf[0x2004];
 char g_debugTextBuffer[0x2010];
 unsigned short sDeadCounterB[4];
+
+void DeadCounters_PostBootReset(void) {
+    sDeadCounterB[0] = 0x10;
+    g_profilerBuf[0] = 0;
+}
+
+void DeadCounter_SetIfPositive(int v) {
+    if (v <= 0) return;
+    sDeadCounterB[0] = (unsigned short)v;
+}
+
+void Profiler_ResetWriteIndex(void) {
+    g_profilerBuf[0] = 0;
+}
+
+/* The colour of the next OverlayText line (the sound queue view sets 4, 7
+ * or 0); nothing reads it back in this build. */
+void OverlayText_SetColor(unsigned int color) {
+    g_overlayTextColor[0] = color;
+}
+
+void OverlayText(int layer, int x, int y, const char *fmt, ...) {
+    va_list args;
+    int enabled;
+
+    if (IsDisplayModeEnabled(layer) && g_backupData.options.debugDisplay != 0) {
+        enabled = OSDisableInterrupts();
+        va_start(args, fmt);
+        vsprintf(g_debugTextBuffer, fmt, args);
+        va_end(args);
+        OSRestoreInterrupts(enabled);
+    }
+}
+
+/* DebugPrintf for one display channel: only while that channel's display
+ * mode and the debug display option are on (formats into g_debugTextBuffer). */
+void DebugTextOutput(int channel, const char *fmt, ...) {
+    va_list args;
+    int enabled;
+
+    if (IsDisplayModeEnabled(channel) && g_backupData.options.debugDisplay != 0) {
+        enabled = OSDisableInterrupts();
+        va_start(args, fmt);
+        vsprintf(g_debugTextBuffer, fmt, args);
+        va_end(args);
+        OSRestoreInterrupts(enabled);
+        OSReport("%s", g_debugTextBuffer);
+    }
+}

@@ -10,7 +10,6 @@ struct ZoneVolume;
 /* One snowflake, swaying as it falls. */
 struct SnowParticle {
     unsigned char active;
-    unsigned char pad[3];
     float x, y, depth, alpha;
     float speed, amplitude, angle, angularSpeed;
 };
@@ -22,13 +21,18 @@ struct clWCSnow : clMapEffectParts {
     SnowParticle *particles;
     int delay;
     unsigned char reset, enabled;
-    unsigned char pad16[2];
     Vec position;
     int randomX, randomY, randomParam, randomDelay;
     clWCSnow();
     virtual ~clWCSnow();
     virtual void Update();
     virtual void Draw();
+    SnowParticle *FindFree();
+    float RandomX(float lo, float hi);
+    float RandomY(float lo, float hi);
+    float RandomDelay(float lo, float hi);
+    float RandomParam(float lo, float hi);
+    void UpdateParticle(SnowParticle *q, float motion);
 };
 
 #endif /* GAME_TYPES_CLWCSNOW_H */

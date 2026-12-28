@@ -5,20 +5,19 @@
 #include "sysdolphin/baselib/jobj.h"
 #include "game/types/clNormal3D.h"
 
+#include "sysdolphin/baselib/debug.h"
+#include "game/KartItem.h"
+#include "game/types/clCamera.h"
+#include "game/types/JyugemuFlag.h"
+#include "game/types/JointTransform.h"
+#include "game/clNormal3D.h"
+#include "game/JObjInline.h"
 extern "C" {
 float g_jyugemuFlagAnimSpeed = 1.0f;
 float g_jyugemuFlagAnimEndFrame = 120.0f;
-#include "sysdolphin/baselib/debug.h"
-#include "game/KartItem.h"
 }
 
-#include "game/types/clCamera.h"
-#include "game/types/JyugemuFlag.h"
-
-#include "game/types/JointTransform.h"
-#include "game/clNormal3D.h"
-static inline JointTransform *Transform(HSD_JObj *j) { return (JointTransform *)&j->rotate; }
-#include "game/JObjInline.h"
+/* Loads the flag model (looping its animation) when there is a scene. */
 JyugemuFlag::JyugemuFlag(clCamera *scene_) {
     clNormal3D *n;
 
@@ -45,14 +44,18 @@ JyugemuFlag::~JyugemuFlag() {
  * member does, so the work sits in an inline member. */
 inline int JyugemuFlag::Update() {
     clCamera *scene;
-    float *matrix;
-    if (!this->model) return 0;
-    if (!this->driver) return 0;
+    float(*matrix)[4];
+    if (!this->model) {
+        return 0;
+    }
+    if (!this->driver) {
+        return 0;
+    }
     scene = this->scene;
     matrix = this->driver->GetKartRootMtx();
-    HSD_JObjSetTranslateX(this->model->GetRootJObj(), scene->offsetX + matrix[3]);
-    HSD_JObjSetTranslateY(this->model->GetRootJObj(), scene->offsetY + matrix[7]);
-    HSD_JObjSetTranslateZ(this->model->GetRootJObj(), scene->offsetZ + matrix[11]);
+    HSD_JObjSetTranslateX(this->model->GetRootJObj(), scene->offsetX + matrix[0][3]);
+    HSD_JObjSetTranslateY(this->model->GetRootJObj(), scene->offsetY + matrix[1][3]);
+    HSD_JObjSetTranslateZ(this->model->GetRootJObj(), scene->offsetZ + matrix[2][3]);
     HSD_JObjSetRotationY(this->model->GetRootJObj(), 0.017453292f * this->scene->yaw);
     this->model->Exec();
     this->model->DriveAnimMatrix();

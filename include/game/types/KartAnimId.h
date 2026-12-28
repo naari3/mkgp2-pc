@@ -7,8 +7,10 @@
  * list with every slot filled). Named after those files: KARTANIM_JUMP is
  * "<chara>_jump.dat". FART / PICK are Wario's item variants of the slot
  * before them, ITEM_ the variants while holding an item, PA / GOO the open
- * and closed hand. TAMB_* are the steering poses (centre, left, right);
- * SetAnimState adds KartDriver::hitDir to HANDLE (0) to pick one of them. */
+ * and closed hand. TAMB_* are the steering poses (centre, left, right).
+ * The groups of five (HANDLE, TAMB_CEN, TAMB_L, TAMB_R, ...) go empty hands,
+ * open hand, fist, FART, PICK: SetAnimState and ItemStateMachine add
+ * KartDriver::holdPose to the group's first slot. */
 enum KartAnimId {
     KARTANIM_NONE = -1,
     KARTANIM_HANDLE = 0,
@@ -59,7 +61,18 @@ enum KartAnimId {
     KARTANIM_BIYOYONPUNCH,
     KARTANIM_ITEM_EAT,
     KARTANIM_FART_ATTACK,
+    KARTANIM_CONGA,     /* only Donkey Kong has it (donkey_conga.dat) */
     KARTANIM_COUNT = 49
+};
+
+/* KartDriver::holdPose: how the driver holds the current item, the offset
+ * added to the first slot of a group of five KartAnimId poses. */
+enum KartHoldPose {
+    HOLDPOSE_EMPTY = 0, /* empty hands */
+    HOLDPOSE_PA = 1,    /* open hand (items with throwType 0) */
+    HOLDPOSE_GOO = 2,   /* fist */
+    HOLDPOSE_FART = 3,  /* Wario's fart, DK's jumbo banana, Yoshi's tongue */
+    HOLDPOSE_PICK = 4   /* Wario's nose bomb */
 };
 
 #endif /* GAME_TYPES_KARTANIMID_H */

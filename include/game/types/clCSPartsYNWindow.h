@@ -32,7 +32,7 @@ class clCSPartsYNWindow : public clCSPartsInerface {
 public:
     int mode;
     float modeTimer;
-    int cur;
+    int cur;                /* 0: yes, 1: no (steering right moves to no) */
     XfSlot slots[2];
     int timer;
     clMnTimeSprTask *cd;    /* the countdown timer */
@@ -43,14 +43,19 @@ public:
     virtual void Update();
     virtual void Draw();
     virtual void Render();
+    /* Polled while selecting; true ends the choice. Here: once the
+     * countdown has run out, the steering moving the cursor until then. */
     virtual bool IsReady();
     virtual void DrawExtra();
-    void DrawText(int idx, const char *fmt, float x, float y, float sx, float sy,
-                  float c0, float c1, float c2, float c3, ...);
-    void DrawSprite(int idx, int id, int flags, float x, float y, float sx, float sy,
-                    float c0, float c1, float c2, float c3);
+    /* Text or a sprite in window slot 0 or 1: the position and scale go
+     * through the slot's offset and scale, the colour is multiplied by the
+     * slot's. */
+    void DrawText(int slot, const char *fmt, float x, float y, float sx, float sy,
+                  float red, float green, float blue, float alpha, ...);
+    void DrawSprite(int slot, int id, int flags, float x, float y, float sx, float sy,
+                    float red, float green, float blue, float alpha);
     int GetCursor();
-    int SetCursor(int idx);
+    int SetCursor(int idx); /* 1 when the window takes the move (selecting) */
     void StartSlotAnim(int idx);
     unsigned char TickTimer(); /* the caller tests the low byte */
     void SetTimer(int frames);

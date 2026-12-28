@@ -5,11 +5,11 @@
  /* CollisionFile, 0x801F98E8..0x801F9AAC: the destructor, then
   * the constructor @ 0x801F9954. */
  extern "C" {
-@@ -90,6 +91,7 @@ CollisionFile::CollisionFile(const char *path) : size(0), data(0), collision(0)
-         result = DVDReadPrio(&file, this->data, length, 0, 2);
+@@ -82,6 +83,7 @@ inline void CollisionFile::Load(const char *path, CollisionDVDFileInfo *file) {
+         int result = DVDReadPrio(file, data, length, 0, 2);
          DVDLoad_RecordOpStart(last);
          if (result >= 0) {
 +            PORT_DATA_LOADED(PORT_DATA_COLLISION, this->data, length);
-             this->collision = CollisionFile_FixupPointers(this->data);
-             goto close;
+             collision = CollisionFile_FixupPointers(data);
+             return;
          }

@@ -19,6 +19,8 @@ struct RoundSlot {
     Sprite *spr;
 };
 
+/* The round select flow of a cup: a tile per round, cleared, next or locked
+ * (clFlowRound.cpp). */
 struct clFlowRound : clFlowProcess {
     /* phase: Update's steps; nextPhase moves to the next one. */
     enum Phase {
@@ -33,7 +35,7 @@ struct clFlowRound : clFlowProcess {
     int phase;           /* 0x1C */
     unsigned char nextPhase; /* 0x20: advance the phase next frame */
     int phaseTimer;      /* 0x24: frames in this phase */
-    Sprite *spr28;
+    Sprite *spr28;  /* sprite 0x1C0 at (275, 211), deleted once a round is chosen */
     RoundSlot slots[4];
     int nextScene;
     int titleState;
@@ -42,9 +44,9 @@ struct clFlowRound : clFlowProcess {
     unsigned char timerOn;
     float timeLeft;
     ResCtrl cupPanel;       /* cup picture, by how far the cup is cleared */
-    Sprite *sprEC;
-    Sprite *sprF0;
-    ResCtrl modePanel;      /* mode 1 only (0x15F4); 0x1ECD (nothing) otherwise */
+    Sprite *sprEC;  /* sprite 0x85 at (575, 266), only when the fourth round is unlocked */
+    Sprite *guide;          /* the guide bar (sprite 0x1DD, as clFlow's), message 0x1AE4 */
+    ResCtrl modePanel;      /* mode 1 only (0x15F4); RES_BLANK otherwise */
     enum Rounds { ROUNDS_NORMAL, ROUNDS_URA };
     unsigned char mode;     /* ROUNDS_URA: the URA rounds (g_roundIndex 4-7) */
     float cupBannerAlpha;
@@ -60,6 +62,7 @@ struct clFlowRound : clFlowProcess {
     virtual int Update();
     virtual void Draw();
     int SetTileState(int index, int state);
+    void SetTitle(int idx);
 };
 
 #endif

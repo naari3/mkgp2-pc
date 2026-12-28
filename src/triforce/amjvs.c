@@ -11,6 +11,8 @@ u32 g_amJvsInitTimer;
 u32 g_amJvsInitNode;
 s16 g_amJvsCoinBuf[4];
 
+/* The public calls below take the lock around their NoLock or inline
+ * version. AmJvs_SetGpOut: see AmJvs_SetGpOutNoLock. */
 s32 AmJvs_SetGpOut(s32 node, u8 n, u8* data) {
     OSSemaphore* sem = &Mgr.sem;
     s32 ret;
@@ -21,6 +23,9 @@ s32 AmJvs_SetGpOut(s32 node, u8 n, u8* data) {
     return ret;
 }
 
+/* Queues n bytes of general-purpose output (lamps and the like) for node's
+ * next request. 1 for a bad node or size, 4 if already queued this frame or
+ * the node's buffer (256 bytes) is full. */
 s32 AmJvs_SetGpOutNoLock(s32 node, u8 n, u8* data) {
     u8* count = Jvs_GetNodeCountPtr();
     JvsNode* nodes = Jvs_GetNodes();
@@ -48,6 +53,8 @@ s32 AmJvs_SetGpOutNoLock(s32 node, u8 n, u8* data) {
     return 0;
 }
 
+/* Analog channel ch of node (16 bits, big-endian in the reply), or
+ * 0x80000000 for a bad node or channel. */
 s32 AmJvs_GetAnalog(s32 node, u32 ch) {
     OSSemaphore* sem = &Mgr.sem;
     u8* count;
@@ -72,7 +79,8 @@ s32 AmJvs_GetAnalog(s32 node, u32 ch) {
     return ret;
 }
 
-s32 AmJvs_GetAnalogInfo(s32 node, u8* slots, u8* bits) {
+/* Node's analog channel count and bits per channel (1 for a bad node). */
+s32 AmJvs_GetAnalogInfo(s32 node, u8* chans, u8* bits) {
     OSSemaphore* sem = &Mgr.sem;
     u8* count;
     JvsNode* nodes;
@@ -84,8 +92,8 @@ s32 AmJvs_GetAnalogInfo(s32 node, u8* slots, u8* bits) {
     if (node < 1 || node > *count) {
         ret = 1;
     } else {
-        if (slots != NULL) {
-            *slots = nodes[node].analogCh;
+        if (chans != NULL) {
+            *chans = nodes[node].analogCh;
         }
         if (bits != NULL) {
             *bits = nodes[node].analogBits;
@@ -96,6 +104,7 @@ s32 AmJvs_GetAnalogInfo(s32 node, u8* slots, u8* bits) {
     return ret;
 }
 
+/* See AmJvs_DecCoinNoLock. */
 s32 AmJvs_DecCoin(s32 node, u8 idx, s16 v) {
     OSSemaphore* sem = &Mgr.sem;
     s32 ret;
@@ -106,6 +115,8 @@ s32 AmJvs_DecCoin(s32 node, u8 idx, s16 v) {
     return ret;
 }
 
+/* Queues "decrease coin counter idx by v" for node's next request; codes as
+ * AmJvs_SetGpOutNoLock. */
 s32 AmJvs_DecCoinNoLock(s32 node, u8 idx, s16 v) {
     u8* count = Jvs_GetNodeCountPtr();
     JvsNode* nodes = Jvs_GetNodes();
@@ -133,6 +144,7 @@ s32 AmJvs_DecCoinNoLock(s32 node, u8 idx, s16 v) {
     return 0;
 }
 
+/* See ReadCoins. */
 s32 AmJvs_GetCoins(s32 node, s16** out, u8* count) {
     OSSemaphore* sem = &Mgr.sem;
     s32 ret;
@@ -143,6 +155,8 @@ s32 AmJvs_GetCoins(s32 node, s16** out, u8* count) {
     return ret;
 }
 
+/* The coin counters of node (up to 4, as host-order values in CoinBuf).
+ * 5 while the node has not answered yet. */
 static inline s32 ReadCoins(s32 node, s16** out, u8* chans) {
     u8* count = Jvs_GetNodeCountPtr();
     JvsNode* nodes = Jvs_GetNodes();
@@ -183,6 +197,7 @@ s32 AmJvs_GetCoinsNoLock(s32 node, s16** out, u8* chans) {
     return ReadCoins(node, out, chans);
 }
 
+/* Coin counter ch of node (coin and card slots), or 0x80000000. */
 s32 AmJvs_GetCoin(s32 node, u32 ch) {
     OSSemaphore* sem = &Mgr.sem;
     u8* count;
@@ -207,6 +222,7 @@ s32 AmJvs_GetCoin(s32 node, u32 ch) {
     return ret;
 }
 
+/* Node's coin slot count. */
 s32 AmJvs_GetCoinSlotCount(s32 node, u8* chans) {
     OSSemaphore* sem = &Mgr.sem;
     u8* count;
@@ -228,6 +244,8 @@ s32 AmJvs_GetCoinSlotCount(s32 node, u8* chans) {
     return ret;
 }
 
+/* The switch reply of node: sw[0] the system byte, then each player's
+ * bytes. 5 while the node has not answered yet. */
 s32 AmJvs_GetSwitches(s32 node, u8** sw, u8* players, u8* bits) {
     OSSemaphore* sem = &Mgr.sem;
     u8* count;
@@ -257,6 +275,7 @@ s32 AmJvs_GetSwitches(s32 node, u8** sw, u8* players, u8* bits) {
     return ret;
 }
 
+/* Switch byte byte of player (0xFF: the system byte), or 0x80000000. */
 static inline s32 ReadSwitch(s32 node, u8 player, u8 byte) {
     s32 ret;
     u8* count;
@@ -281,6 +300,7 @@ static inline s32 ReadSwitch(s32 node, u8 player, u8 byte) {
     return ret;
 }
 
+/* See ReadSwitch. */
 s32 AmJvs_GetSwitchByte(s32 node, u8 player, u8 byte) {
     OSSemaphore* sem = &Mgr.sem;
     s32 ret;
@@ -290,6 +310,7 @@ s32 AmJvs_GetSwitchByte(s32 node, u8 player, u8 byte) {
     return ret;
 }
 
+/* Node's player count and switch bits per player. */
 s32 AmJvs_GetSwitchInfo(s32 node, u8* players, u8* bits) {
     OSSemaphore* sem = &Mgr.sem;
     u8* count;
@@ -314,6 +335,7 @@ s32 AmJvs_GetSwitchInfo(s32 node, u8* players, u8* bits) {
     return ret;
 }
 
+/* Sets the baseboard outputs sent with the next AmJvs_Update. */
 s32 AmJvs_SetBaseOutput(JvsOutCfg* out) {
     s32 ret;
     OSSemaphore* sem = &Mgr.sem;
@@ -330,14 +352,17 @@ s32 AmJvs_SetBaseOutput(JvsOutCfg* out) {
     return ret;
 }
 
+/* The baseboard's status byte (reply 0x10). */
 u8 AmJvs_GetBaseStatus(void) {
     return *Jvs_GetBaseStatusPtr();
 }
 
+/* How many I/O nodes got an address. */
 u8 AmJvs_GetNodeCount(void) {
     return *Jvs_GetNodeCountPtr();
 }
 
+/* Node's error counts (see UpdateErrorStats). */
 s32 AmJvs_GetErrorStats(s32 node, JvsStats* out) {
     OSSemaphore* sem;
 
@@ -351,6 +376,10 @@ s32 AmJvs_GetErrorStats(s32 node, JvsStats* out) {
     return 0;
 }
 
+/* Counts this frame's JVS errors per node from the event queue: total,
+ * frames with errors (runs) and the current streak. With filter the errors
+ * expected while the bus starts (reset and address with no reply, the main
+ * board id) are left out. */
 static inline void UpdateErrorStats(BOOL filter) {
     s32 n;
     OSSemaphore* sem = &Mgr.sem;
@@ -392,6 +421,8 @@ void AmJvs_UpdateErrorStats(BOOL filter) {
     UpdateErrorStats(filter);
 }
 
+/* Hands the reply to a vendor command (0x60-0x7F) to its handler. No
+ * handler is registered in this game. */
 s32 AmJvs_DispatchVendorReply(u8 node, u8 idx) {
     JvsCmd* c = Jvs_GetCmdState();
     s32 cur = c->cur[node];
@@ -410,6 +441,7 @@ s32 AmJvs_DispatchVendorReply(u8 node, u8 idx) {
     return fn(node, idx, resp);
 }
 
+/* The reply length registered for raw command cmd (0x20-0x3F), 0 if none. */
 static inline u8 HandlerRlen(s32 cmd) {
     if (cmd < 0x20 || cmd > 0x3F || Mgr.handler[cmd - 0x20].fn == NULL) {
         return 0;
@@ -417,6 +449,9 @@ static inline u8 HandlerRlen(s32 cmd) {
     return Mgr.handler[cmd - 0x20].rlen;
 }
 
+/* Builds node's request for this frame: the inputs it has (switches, coins,
+ * analog, ...) and whatever outputs and counter changes were queued, then
+ * clears the queue. 5 before the bus is up, 1 if the request did not fit. */
 s32 AmJvs_QueueNodeRequests(s32 node) {
     JvsNode* nodes = Jvs_GetNodes();
     JvsMgrNode* m;
@@ -535,6 +570,8 @@ s32 AmJvs_QueueNodeRequests(s32 node) {
     return !ok;
 }
 
+/* Once a frame: queues every node's request, the baseboard outputs and a
+ * pending analog read, runs the UART and sends the frame. */
 s32 AmJvs_Update(void) {
     u8* count = Jvs_GetNodeCountPtr();
     OSSemaphore* sem;
@@ -597,6 +634,10 @@ enum AmJvsInitState {
     InitNode = 0
 
 
+/* One step of bringing up the JVS bus (call until it returns 0; 5 means not
+ * yet): reset, address the nodes one by one along the sense line, then ask
+ * each for its identity, versions and features, and poll the inputs each
+ * one has. */
 s32 AmJvs_InitStep(void) {
     u8* res = Jvs_GetTxResultPtr();
     u8* count = Jvs_GetNodeCountPtr();
@@ -786,6 +827,9 @@ static inline void Delay(void) {
     }
 }
 
+/* Starts the JVS I/O and waits for the baseboard: its status, versions,
+ * serial and board info, default outputs, then the ready bit (status byte
+ * 0x17 bit 4). 2 if the I/O did not start, 3 for an unknown board. */
 s32 AmJvs_Init(void) {
     u8* res;
 

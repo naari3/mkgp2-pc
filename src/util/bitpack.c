@@ -21,9 +21,6 @@
  *   bitpack_init          - populate per-entry offsets, derive totals,
  *                            optionally zero the destination buffer
  *
- * bitpack_write_field and bitpack_init each own one extab/extabindex entry
- * (`#pragma exceptions on`; the two leaf accessors get none).
- *
  * bitpack_write_field is C: the tag lookup and the per-bit write loop are
  * static inline helpers (the inlined helper parameters give the target's
  * register assignment: entry r3 / dest r4 / value copy r11); the 6-GPR
@@ -102,6 +99,9 @@ int bitpack_read_field_by_name(Bitpack *ctx, const char *name, unsigned int *out
     return ctx->options != 1;
 }
 
+/* Writes the entry's width bits of value into dest just below bit position
+ * bit: value's lowest bit goes to position bit - 1, the next to bit - 2, and
+ * so on (position 0 is the top bit of dest[0]). */
 static inline void bitpack_put_bits(BitpackEntry *entry, unsigned char *dest, int bit, unsigned int value) {
     int byte;
     int i;

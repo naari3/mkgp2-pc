@@ -1,8 +1,3 @@
-#include "game/types/c_region.h"
-#include "game/LObjList.h"
-#include "game/Scene3D.h"
-#include "game/GameIds.h"
-C_REGION_BEGIN
 /*
  * 0x8014219C..0x8014388C: clCSPartsPlatform, the podium of the result
  * screen. A camera fly-in over a stage
@@ -15,12 +10,15 @@ C_REGION_BEGIN
  * the RTTI names are made when the first member function is read, before the
  * file names the constructor and Spawn pool when they are generated.
  */
+#include "game/types/str_fns.h"
+#include "game/DemoKartScene.h"
+#include "game/LObjList.h"
+#include "game/Scene3D.h"
+#include "game/GameIds.h"
 #include "game/types/size_t.h"
-C_REGION_END
 #include "game/miyazakishare/DListUtil.h"
 
-typedef float Mtx[3][4];
-typedef float (*MtxPtr)[4];
+#include "game/types/MtxTypes.h"
 
 #include "game/types/Vec.h"
 
@@ -62,68 +60,18 @@ HSD_JObj *g_podiumPropJointA;
 HSD_JObj *g_podiumPropJointB;
 int g_podiumPropRefs;
 
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
-extern void __assert(const char *file, int line, const char *expr);
 #include "sysdolphin/baselib/jobj.h"
 #include "game/clNormal3D.h"
 #include "game/LUT_Trig.h"
-/* SDK and C library prototypes; see the note above */
-extern int sprintf(char *buf, const char *fmt, ...);
 #include "game/types/mtx_fns.h"
 }
 
 #include "game/JObjInline.h"
 
-static inline void JObjSetMtxDirty(HSD_JObj *jobj) {
-    if (jobj && !HSD_JObjMtxIsDirty(jobj)) {
-        HSD_JObjSetMtxDirtySub(jobj);
-    }
-}
-
 static inline void JObjCopyMtx(HSD_JObj *jobj, MtxPtr mtx) {
-    if (!jobj) {
-        __assert("jobj.h", 0x495, "jobj");
-    }
-    if (!mtx) {
-        __assert("jobj.h", 0x496, "mtx");
-    }
-    PSMTXCopy(mtx, jobj->mtx);
+    HSD_JObjCopyMtx(jobj, mtx);
     jobj->flags |= 0x03800000;
-    JObjSetMtxDirty(jobj);
-}
-
-static inline float JObjGetScaleX(HSD_JObj *jobj) {
-    if (!jobj) {
-        __assert("jobj.h", 0x383, "jobj");
-    }
-    return jobj->scale.x;
-}
-
-static inline float JObjGetScaleY(HSD_JObj *jobj) {
-    if (!jobj) {
-        __assert("jobj.h", 0x38F, "jobj");
-    }
-    return jobj->scale.y;
-}
-
-static inline float JObjGetScaleZ(HSD_JObj *jobj) {
-    if (!jobj) {
-        __assert("jobj.h", 0x39B, "jobj");
-    }
-    return jobj->scale.z;
-}
-
-static inline HSD_JObj *JObjGetParent(HSD_JObj *jobj) {
-    return !jobj ? 0 : jobj->parent;
-}
-
-static inline float JObjGetRotationY(HSD_JObj *jobj) {
-    if (!jobj) {
-        __assert("jobj.h", 0x2FA, "jobj");
-    }
-    return jobj->rotate.y;
+    HSD_JObjSetMtxDirty(jobj);
 }
 
 /* Inverse of the accumulated joint scale, so a prop keeps its own size. */
@@ -132,10 +80,10 @@ static inline void InvWorldScale(HSD_JObj *jobj, Mtx m) {
         float sx, sy, sz;
         sx = sy = sz = 1.0f;
         do {
-            sx *= JObjGetScaleX(jobj);
-            sy *= JObjGetScaleY(jobj);
-            sz *= JObjGetScaleZ(jobj);
-            jobj = JObjGetParent(jobj);
+            sx *= HSD_JObjGetScaleX(jobj);
+            sy *= HSD_JObjGetScaleY(jobj);
+            sz *= HSD_JObjGetScaleZ(jobj);
+            jobj = HSD_JObjGetParent(jobj);
         } while (jobj);
         PSMTXIdentity(m);
         PSMTXScale(m, 1.0f / sx, 1.0f / sy, 1.0f / sz);
@@ -148,8 +96,7 @@ static inline void InvWorldScale(HSD_JObj *jobj, Mtx m) {
 
 /* .rodata 0x803608D0..0x80360C70 (TU-owned). The PoseChar ctor addresses the
  * scale table (+0x164), the joint-name format table (+0x2B4) and the two
- * prop file names (+0x384/+0x394) from the section start, so they are statics.
- * A C ctor draft that is 13 FPR instructions off is in the gave_up notes. */
+ * prop file names (+0x384/+0x394) from the section start, so they are statics. */
 static const float sPoseScale[13] = {
     0.9f, 0.9f, 0.9f, 0.9f, 1.0f, 1.0f, 1.0f, 0.9f, 0.9f, 0.9f, 1.0f, 0.87f, 1.0f,
 };
@@ -251,8 +198,12 @@ void clCSPartsPlatform::Start() {
     started = 1;
 }
 
-PoseChar::PoseChar(int kind, int place, const Vec *pos, const Vec *rot, float *scale)
-{
+/* Loads the character's podium model at its own scale times *scale and
+ * keeps the pose for the place (head joint and hand joints), hiding the
+ * other three. Place 1 (2nd) takes the "3st" pose and place 2 (3rd) the
+ * "2st" one; anything else the "other" pose. Nothing is loaded for a kind
+ * out of range. */
+PoseChar::PoseChar(int kind, int place, const Vec *pos, const Vec *rot, float *scale) {
     char nameA[32];
     char nameB[32];
     char nameC[32];
@@ -262,12 +213,8 @@ PoseChar::PoseChar(int kind, int place, const Vec *pos, const Vec *rot, float *s
     PodiumProps_Acquire();
     this->kind = kind;
     this->place = place;
-    this->pos.x = pos->x;
-    this->pos.y = pos->y;
-    this->pos.z = pos->z;
-    this->rot.x = rot->x;
-    this->rot.y = rot->y;
-    this->rot.z = rot->z;
+    this->pos = *pos;
+    this->rot = *rot;
     model = 0;
     head = 0;
     propJointB = 0;
@@ -347,6 +294,9 @@ void PoseChar::Draw() {
     }
 }
 
+/* Draw for Mametchi: like Draw, but the trophy (first place) and the
+ * flowers are drawn at 0.7 of their size with the world scale of the prop
+ * joints taken out. */
 void PoseChar::DrawScaled() {
     Mtx a;
     Mtx b;
@@ -387,22 +337,20 @@ clCSPartsPlatform::clCSPartsPlatform(unsigned char setCam) {
     stage = 0;
     cam = 0;
     lights = 0;
-    for (int k = 0; k < 6; k++) chars[k] = 0;
+    for (int k = 0; k < 6; k++) {
+        chars[k] = 0;
+    }
     stage = new clNormal3D("ceremony.dat", 0);
-    stage->ClearJObjFlagsAll(0x10);
+    stage->ClearJObjFlagsAll(JOBJ_HIDDEN);
     stage->SetFlags(0x40000000, 0);
     stage->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     cam = new clCamera("ceremony.dat");
     lights = new LObjList("ceremony.dat", 1);
     if (setCam == 1) {
         Vec v;
-        v.x = g_podiumCamEyeAt[0].x;
-        v.y = g_podiumCamEyeAt[0].y;
-        v.z = g_podiumCamEyeAt[0].z;
+        v = g_podiumCamEyeAt[0];
         cam->SetEyePosition(&v);
-        v.x = g_podiumCamEyeAt[1].x;
-        v.y = g_podiumCamEyeAt[1].y;
-        v.z = g_podiumCamEyeAt[1].z;
+        v = g_podiumCamEyeAt[1];
         cam->SetInterest(&v);
     }
 }
@@ -420,6 +368,10 @@ clCSPartsPlatform::~clCSPartsPlatform() {
     }
 }
 
+/* Places character kind at ceremony joint slot (0-5); slots 0-2 are the
+ * podium places (the winner a little forward, second and third at 0.9 of
+ * their size), 3-5 face half a turn from their joint. 0 for a bad slot or
+ * kind, or a slot already taken. */
 unsigned char clCSPartsPlatform::Spawn(int slot, int kind) {
     float scale;
     Vec pos;
@@ -458,12 +410,16 @@ unsigned char clCSPartsPlatform::Spawn(int slot, int kind) {
         scale = 0.9f;
     }
     if (place == -1) {
-        rot.y = JObjGetRotationY(joint) - 3.1415927f;
+        rot.y = HSD_JObjGetRotationY(joint) - 3.1415927f;
     }
     chars[slot] = new PoseChar(kind, place, &pos, &rot, &scale);
     return 1;
 }
 
+/* Animates the stage and the characters: the winner's pose plays to frame
+ * 180 and then loops 120-179, the others loop their first 30 frames (60
+ * for Waluigi and Mametchi). Once started, the camera waits, swings its
+ * eye over the arc and holds (see CamPhase). */
 void clCSPartsPlatform::Update() {
     PoseChar *c;
     int i;
@@ -509,7 +465,8 @@ void clCSPartsPlatform::Update() {
             }
             break;
         case CAM_SWEEP: {
-            t = 0.5f * LUTTrig_CosDeg(180.0f * (1.0f - (float)timer / (float)g_podiumCamPhaseFrames[1])) + 0.5f;
+            t = 0.5f * LUTTrig_CosDeg(180.0f * (1.0f - (float)timer / (float)g_podiumCamPhaseFrames[1])) +
+                0.5f;
             p0 = g_podiumCamEyeAt[0];
             p1 = g_podiumCamEyeAt[2];
             p2 = g_podiumCamEyeAt[4];
@@ -551,6 +508,8 @@ void clCSPartsPlatform::Update() {
     }
 }
 
+/* Draws the podium's back half, then the characters, then its front half
+ * over them. */
 void clCSPartsPlatform::Render() {
     HSD_JObj *root;
     HSD_JObj *front;
@@ -578,4 +537,3 @@ void clCSPartsPlatform::Render() {
 bool clCSPartsPlatform::IsDone() {
     return state == CAM_DONE;
 }
-

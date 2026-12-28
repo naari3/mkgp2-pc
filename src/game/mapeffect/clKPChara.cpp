@@ -2,27 +2,24 @@
  * 0x8016E1C0..0x8016EACC: clKPChara, the Koopa course characters (Para-Troopas,
  * Koopa Troopas and Mecha-Koopas) standing by the track. Each one is a
  * clKPCharaData node with its placement and animation frame; the effect draws
- * them with one shared model per kind. The Koopa Troopas wake up when Koopa
- * (character 4) drives by.
+ * them with one shared model per kind. The Koopa Troopas and Para-Troopas
+ * react when Bowser (CHARA_BOWSER) comes within 500 units.
  *
- * One TU (was Scene_8016E1C0.cpp, mapeffect/CoursePropCtor.cpp,
- * misc3d/fn_8016E7E4.c and misc3d/fn_8016E8E0.c). It owns .rodata
- * 0x8036D728..0x8036D91C, .data 0x80491150..0x80491200 and .sdata
- * 0x806CFA50..0x806CFA78; the compiler emits the class names, RTTI, base
- * lists and vtables.
+ * It owns .rodata 0x8036D728..0x8036D91C, .data
+ * 0x80491150..0x80491200 and .sdata 0x806CFA50..0x806CFA78; the compiler
+ * emits the class names, RTTI, base lists and vtables.
  */
-/* The base class has only inline virtuals here: its weak table is the
+/* The base class has only inline virtuals: this unit's dropped table is the
  * six zero words behind the clKPCharaData table (.data 0x80491200). */
-#define CLMAPEFFECTPARTS_WEAK_TABLE
 #include "game/types/clMapEffectParts.h"
 #include "game/GameIds.h"
 #include "game/types/clNormal3D.h"
-#include "game/types/clKPCharaData.h"
+#include "game/types/CoursePropData.h"
 #include "game/types/CoursePropResource.h"
 #include "game/types/Vec.h"
 #include "game/types/KartDriver.h"
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
 extern "C" {
 #include "game/Cull_SphereInFrustum.h"
@@ -30,38 +27,34 @@ extern "C" {
 #include "game/Debug.h"
 #include "game/clGame.h"
 #include "game/KartItem.h"
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
 #include "game/types/mtx_fns.h"
 }
 
-/* Model, culling radius, height and scale of each kind. */
 /* CoursePropData::kind of the Koopa course characters: index into sKinds. */
 enum KPCharaKind {
-    KPCHARA_PATA = 0,
-    KPCHARA_NOKO = 1,
-    KPCHARA_MKOOPA = 2
+    KPCHARA_PATA = 0,  /* Para-Troopa */
+    KPCHARA_NOKO = 1,  /* Koopa Troopa */
+    KPCHARA_MKOOPA = 2 /* Mecha-Koopa */
 };
+/* Model, culling radius, height and scale of each kind. */
 static const CoursePropResource sKinds[3] = {
     { "KPC_pata.dat", 20.0f, 20.0f, 1.0f },
     { "KPC_noko.dat", 20.0f, 15.0f, 1.0f },
     { "KPC_mec_koopa.dat", 15.0f, 7.0f, 5.0f }
 };
 
-/* kind: 0 Koopa Troopa, 1 Para-Troopa, 2 Mecha-Koopa. */
-static const CoursePropData sNokoPata0 = { { 734.0f, 23.5f, -1962.5f }, -0.2617994f, 1 };
-static const CoursePropData sNokoPata0Rev = { { 153.0f, 24.0f, 2282.5f }, 3.1415927f, 1 };
-static const CoursePropData sNokoPata0Long = { { 972.0f, 23.5f, -1797.0f }, -1.5707964f, 1 };
-static const CoursePropData sNokoPata0LongRev = { { 931.0f, 42.5f, -1614.0f }, -2.3561945f, 1 };
-static const CoursePropData sNokoPata1 = { { 795.5f, 23.5f, -1944.0f }, -0.2617994f, 0 };
-static const CoursePropData sNokoPata1Rev = { { 184.5f, 24.0f, 2279.0f }, 3.8397243f, 0 };
-static const CoursePropData sNokoPata1Long = { { 963.5f, 23.5f, -1742.0f }, -1.5707964f, 0 };
-static const CoursePropData sNokoPata1LongRev = { { 901.5f, 41.0f, -1528.0f }, -2.3561945f, 0 };
-static const CoursePropData sMKoopa0 = { { -674.0f, 111.0f, -420.0f }, 0.0f, 2 };
-static const CoursePropData sMKoopa1 = { { -590.5f, 111.0f, -515.5f }, 1.5707964f, 2 };
-static const CoursePropData sMKoopa2 = { { -568.0f, 111.0f, 481.0f }, 3.4906585f, 2 };
-static const CoursePropData sMKoopa3 = { { -461.5f, 111.5f, 555.0f }, 2.3561945f, 2 };
+static const CoursePropData sNokoPata0 = { { 734.0f, 23.5f, -1962.5f }, -0.2617994f, KPCHARA_NOKO };
+static const CoursePropData sNokoPata0Rev = { { 153.0f, 24.0f, 2282.5f }, 3.1415927f, KPCHARA_NOKO };
+static const CoursePropData sNokoPata0Long = { { 972.0f, 23.5f, -1797.0f }, -1.5707964f, KPCHARA_NOKO };
+static const CoursePropData sNokoPata0LongRev = { { 931.0f, 42.5f, -1614.0f }, -2.3561945f, KPCHARA_NOKO };
+static const CoursePropData sNokoPata1 = { { 795.5f, 23.5f, -1944.0f }, -0.2617994f, KPCHARA_PATA };
+static const CoursePropData sNokoPata1Rev = { { 184.5f, 24.0f, 2279.0f }, 3.8397243f, KPCHARA_PATA };
+static const CoursePropData sNokoPata1Long = { { 963.5f, 23.5f, -1742.0f }, -1.5707964f, KPCHARA_PATA };
+static const CoursePropData sNokoPata1LongRev = { { 901.5f, 41.0f, -1528.0f }, -2.3561945f, KPCHARA_PATA };
+static const CoursePropData sMKoopa0 = { { -674.0f, 111.0f, -420.0f }, 0.0f, KPCHARA_MKOOPA };
+static const CoursePropData sMKoopa1 = { { -590.5f, 111.0f, -515.5f }, 1.5707964f, KPCHARA_MKOOPA };
+static const CoursePropData sMKoopa2 = { { -568.0f, 111.0f, 481.0f }, 3.4906585f, KPCHARA_MKOOPA };
+static const CoursePropData sMKoopa3 = { { -461.5f, 111.5f, 555.0f }, 2.3561945f, KPCHARA_MKOOPA };
 
 static const CoursePropData *sNormalProps[7] = {
     &sNokoPata0, &sNokoPata1, &sMKoopa0, &sMKoopa1, &sMKoopa2, &sMKoopa3, 0
@@ -71,6 +64,43 @@ static const CoursePropData *sReverseProps[7] = {
 };
 static const CoursePropData *sLongProps[3] = { &sNokoPata0Long, &sNokoPata1Long, 0 };
 static const CoursePropData *sLongReverseProps[3] = { &sNokoPata0LongRev, &sNokoPata1LongRev, 0 };
+
+/* One animated character of clKPChara:
+ * a list node with its course placement and animation frame. */
+class clKPCharaData {
+public:
+    /* state (clKPCharaData_NokoPata::Update): idle loop until a kart comes
+     * within 500, a turn towards it, a watching loop while it stays near,
+     * and a turn back once it has gone. */
+    enum State {
+        STATE_IDLE = 0,
+        STATE_NOTICE = 1,
+        STATE_WATCH = 2,
+        STATE_RETURN = 3
+    };
+    clKPCharaData *next;
+    int state; /* State */
+    const CoursePropData *data;
+    float frame;
+    virtual void Update() {}
+    clKPCharaData(const CoursePropData *d) : next(0), state(STATE_IDLE), data(d), frame(0.0f) {}
+    ~clKPCharaData() {
+        if (next) {
+            delete next;
+        }
+    }
+    void Append(clKPCharaData *item);
+};
+class clKPCharaData_MKoopa : public clKPCharaData {
+public:
+    virtual void Update();
+    clKPCharaData_MKoopa(const CoursePropData *d) : clKPCharaData(d) {}
+};
+class clKPCharaData_NokoPata : public clKPCharaData {
+public:
+    virtual void Update();
+    clKPCharaData_NokoPata(const CoursePropData *d) : clKPCharaData(d) {}
+};
 
 #include "game/types/clKPChara.h"
 
@@ -82,11 +112,17 @@ static const CoursePropData *sLongReverseProps[3] = { &sNokoPata0LongRev, &sNoko
 
 static inline const CoursePropData **SelectCourseProps() {
     if (!g_longRoundFlag) {
-        if (!g_reverseRoundFlag) return sNormalProps;
-        else return sReverseProps;
+        if (!g_reverseRoundFlag) {
+            return sNormalProps;
+        } else {
+            return sReverseProps;
+        }
     } else {
-        if (!g_reverseRoundFlag) return sLongProps;
-        else return sLongReverseProps;
+        if (!g_reverseRoundFlag) {
+            return sLongProps;
+        } else {
+            return sLongReverseProps;
+        }
     }
 }
 
@@ -95,15 +131,16 @@ inline void clKPCharaData_NokoPata::Update() {
     unsigned char near = 0;
     int i;
     Vec v;
-    float nt;
     for (i = 0; i < 8; i++) {
         k = RaceSlot_GetDriverPtr(i);
         if (k != 0 && k->chara == CHARA_BOWSER) {
-            v.x = k->GetKartRootMtx()[3];
-            v.y = k->GetKartRootMtx()[7];
-            v.z = k->GetKartRootMtx()[11];
+            v.x = k->GetKartRootMtx()[0][3];
+            v.y = k->GetKartRootMtx()[1][3];
+            v.z = k->GetKartRootMtx()[2][3];
             PSVECSubtract(&v, (const Vec *)data, &v);
-            if (PSVECSquareMag(&v) < 250000.0f) near = 1;
+            if (PSVECSquareMag(&v) < 250000.0f) {
+                near = 1;
+            }
             break;
         }
     }
@@ -113,13 +150,13 @@ inline void clKPCharaData_NokoPata::Update() {
             state = STATE_NOTICE;
             frame = 41.0f;
         } else {
-            nt = (frame += 1.0f);
-            if (nt > 40.0f) frame = 0.0f;
+            if ((frame += 1.0f) > 40.0f) {
+                frame = 0.0f;
+            }
         }
         break;
     case STATE_NOTICE:
-        nt = (frame += 1.0f);
-        if (nt > 59.0f) {
+        if ((frame += 1.0f) > 59.0f) {
             state = STATE_WATCH;
             frame = 60.0f;
         }
@@ -129,13 +166,13 @@ inline void clKPCharaData_NokoPata::Update() {
             state = STATE_RETURN;
             frame = 101.0f;
         } else {
-            nt = (frame += 1.0f);
-            if (nt > 100.0f) frame = 60.0f;
+            if ((frame += 1.0f) > 100.0f) {
+                frame = 60.0f;
+            }
         }
         break;
     case STATE_RETURN:
-        nt = (frame += 1.0f);
-        if (nt > 120.0f) {
+        if ((frame += 1.0f) > 120.0f) {
             state = STATE_IDLE;
             frame = 0.0f;
         }
@@ -148,8 +185,7 @@ inline void clKPCharaData_NokoPata::Update() {
 }
 
 inline void clKPCharaData_MKoopa::Update() {
-    float t = (frame += 1.0f);
-    if (t > 59.0f) {
+    if ((frame += 1.0f) > 59.0f) {
         frame = 0.0f;
     }
 }
@@ -173,13 +209,24 @@ clKPChara::clKPChara() {
     while (*items) {
         clKPCharaData *node;
         switch ((*items)->kind) {
-        case KPCHARA_NOKO: node = new clKPCharaData_NokoPata(*items); break;
-        case KPCHARA_PATA: node = new clKPCharaData_NokoPata(*items); break;
-        case KPCHARA_MKOOPA: node = new clKPCharaData_MKoopa(*items); break;
-        default: node = new clKPCharaData(*items); break;
+        case KPCHARA_NOKO:
+            node = new clKPCharaData_NokoPata(*items);
+            break;
+        case KPCHARA_PATA:
+            node = new clKPCharaData_NokoPata(*items);
+            break;
+        case KPCHARA_MKOOPA:
+            node = new clKPCharaData_MKoopa(*items);
+            break;
+        default:
+            node = new clKPCharaData(*items);
+            break;
         }
-        if (nodes) nodes->Append(node);
-        else nodes = node;
+        if (nodes) {
+            nodes->Append(node);
+        } else {
+            nodes = node;
+        }
         items++;
     }
 }
@@ -213,16 +260,15 @@ void clKPChara::Draw() {
         const CoursePropData *d = node->data;
         Vec pos;
 
-        pos.x = d->position.x;
-        pos.y = d->position.y;
-        pos.z = d->position.z;
-        pos.y = pos.y + sKinds[d->kind].height;
+        pos = d->position;
+        pos.y += sKinds[d->kind].height;
         if (Cull_SphereVisible(&pos, sKinds[d->kind].radius)) {
             models[d->kind]->SetAnimFrame(node->frame);
             models[d->kind]->Exec();
             models[d->kind]->SetJObjPositionVec(&d->position);
             models[d->kind]->SetJObjRotationY(d->yaw);
-            models[d->kind]->SetJObjScaleXYZ(sKinds[d->kind].scale, sKinds[d->kind].scale, sKinds[d->kind].scale);
+            models[d->kind]->SetJObjScaleXYZ(sKinds[d->kind].scale, sKinds[d->kind].scale,
+                                             sKinds[d->kind].scale);
             models[d->kind]->RenderJObjTree(7);
         }
     }

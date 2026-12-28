@@ -1,10 +1,10 @@
 #ifndef GAME_TYPES_CLFLOWCHARA_H
 #define GAME_TYPES_CLFLOWCHARA_H
 
+#include "game/types/MtxTypes.h"
 #include "game/types/clFlowProcess.h"
 #include "game/types/ResCtrl.h"
 
-typedef float CharaMatrix[3][4];
 
 struct Sprite;
 struct clCamera;
@@ -30,7 +30,6 @@ public:
     int selection;                  /* 0x004 */
     int state;                      /* 0x008 State */
     unsigned char pending;          /* 0x00C */
-    unsigned char padD[3];
     int frame;                      /* 0x010 */
     Sprite* sprites[13];       /* 0x014 */
     Sprite* leftArrow;         /* 0x048 */
@@ -40,13 +39,12 @@ public:
     int result;                     /* 0x060 */
     unsigned char complete;         /* 0x064 */
     unsigned char display;          /* 0x065 */
-    unsigned char pad66[2];
     int cursor;                  /* 0x068 */
     float timeLeft;               /* 0x06C */
     clCamera* owner;                /* 0x070 the 3D scene camera */
     LObjList* lightList;            /* 0x074 */
-    CharaMatrix matrix;             /* 0x078 */
-    int variants[13];               /* 0x0A8 */
+    Mtx matrix;             /* 0x078 */
+    int variants[13];               /* 0x0A8 each kart's level by coin mileage: 0, 1 or 2 (1 without card play) */
     clNormal3D* normals[13];       /* 0x0DC */
     clNormal3D* alternateNormals[13]; /* 0x110 */
     clCSOrgKartModel* models[13];         /* 0x144 */
@@ -61,7 +59,7 @@ public:
     int HandleConfirm();
     void SetFrameSprite(int slot, int anim, int index, float scale);
     void SetupCharacterDisplay(int character);
-    int GetFrameIdxFromVisualIdx(int visualIdx);
+    int CharacterAtSlot(int visualIdx);
 };
 
 #endif

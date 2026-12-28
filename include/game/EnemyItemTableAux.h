@@ -1,17 +1,12 @@
 #ifndef GAME_ENEMYITEMTABLEAUX_H
 #define GAME_ENEMYITEMTABLEAUX_H
 
-/* Functions of EnemyItemTableAux.c that other units call. */
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-void *EnemyItemTable_GetAux(void);
-void EnemyItemTable_ReleaseAux(void);
-
-#ifdef __cplusplus
-}
-#endif
+/* A second empty singleton next to EnemyItemTable; nothing reads it, its
+ * owner (clEnemyThinkBox) only creates and releases it. */
+class EnemyItemTableAux {
+public:
+    static void Release(void);
+    static EnemyItemTableAux *Get(void);
+};
 
 #endif /* GAME_ENEMYITEMTABLEAUX_H */

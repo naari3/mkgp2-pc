@@ -1,9 +1,8 @@
 #ifndef GAME_TYPES_PATHENTRY_H
 #define GAME_TYPES_PATHENTRY_H
 
-/* Merged from 2 per-TU views by tools/struct_merge.py: members are
- * the ones some TU accesses; the size is the largest any view declared.
- * PathManager.cpp's UpdateAll uses it directly (was its UpdateEntry view). */
+/* The path manager's record of one kart (PathManager.cpp): where it is on
+ * the course path, its lap times and lap, and its progress. */
 struct KartDriver;
 typedef struct PathEntry PathEntry;
 struct PathEntry {
@@ -36,6 +35,7 @@ struct PathEntry {
     /* 0x08C */ struct clCarObject *item;  /* the kart */
     /* 0x090 */ struct KartDriver *kart;
     /* 0x094 */ int unused94;
+    void SetSegmentNode(int segment, int first, int second, int reverseFirst, int reverseSecond);
 };
 
 #endif /* GAME_TYPES_PATHENTRY_H */

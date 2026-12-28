@@ -9,9 +9,7 @@
 
 struct Vec;
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 void NokoNoko_Init(float speed);
 void NokoNoko_Shutdown(void);
@@ -19,13 +17,11 @@ void NokoNoko_UpdateAll(void);
 void NokoNoko_Render(void);
 void NokoNoko_StopAllAlive(void);
 int NokoNoko_CountDefeated(void);
-/* Defined returning int (NokoNoko.cpp); clCGameDK's target masks the
- * result to a byte, so its callers see unsigned char. */
-unsigned char NokoNoko_FindNearest(const struct Vec *pos, struct Vec *out);
-unsigned char NokoNoko_CheckHitAndKill(struct Vec *pos, struct Vec *out, float radius);
+/* The position of the live NokoNoko nearest to pos goes to out; 0 when
+ * none is left (or pos or out is null). */
+unsigned char NokoNoko_FindNearest(const Vec *pos, Vec *out);
+unsigned char NokoNoko_CheckHitAndKill(Vec *pos, Vec *out, float radius);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_NOKONOKO_NOKONOKO_H */

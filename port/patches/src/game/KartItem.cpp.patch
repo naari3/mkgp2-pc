@@ -1,11 +1,11 @@
 --- a/src/game/KartItem.cpp
 +++ b/src/game/KartItem.cpp
-@@ -357,7 +357,11 @@ int KartDriver::HandleStar(int buttons) {
+@@ -2431,7 +2431,11 @@ int KartDriver::TickKlaxon(int buttons) {
      KARTITEM_ASSERT(this->itemResult >= 0);
      KARTITEM_ASSERT(this->starLocked <= 1);
      if (this->starLocked == 1) {
 +#ifdef __MWERKS__
-         return;
+         return; /* no value, as in the target: `return 0;` does not match (12-27) */
 +#else /* C++ needs a value: r3 still holds this here (matching_rules 54) */
 +        return (int)(unsigned long)this;
 +#endif

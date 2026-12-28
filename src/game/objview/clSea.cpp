@@ -113,42 +113,74 @@ static const char *sNightJoint = "MR_highway_kaimen_ni_joint";
 
 /* Definitions in reverse address order: -inline deferred emits them backwards. */
 
+/* Needs the joint's first polygon object to have texture coordinates 0
+ * (attribute 13) as two floats (count 1 = GX_TEX_ST, format 4 = GX_F32).
+ * Keeps each vertex's original UV index, renumbers the display list's
+ * UV indices 0, 1, 2 and so on, and points a copy of the attribute list
+ * at a UV array of its own (one entry per vertex) for UpdateUV to write.
+ * Anything missing leaves it empty (Reset). */
 WaveTex::WaveTex(HSD_JObj *joint) {
     int i, bytes, attr;
     Reset();
     node = HSD_JObjGetDObj(joint);
     handle = node ? node->pobj : 0;
-    if (!handle) goto fail;
+    if (!handle) {
+        goto fail;
+    }
     original = handle->verts;
     for (i = 0; (attr = original[i].attr) != 255; i++) {
         VtxDesc *a = &original[i];
         if (attr == 13) {
-            if (a->count != 1) goto fail;
-            if (a->format != 4) goto fail;
+            if (a->count != 1) {
+                goto fail;
+            }
+            if (a->format != 4) {
+                goto fail;
+            }
             attrIndex = i;
             input = (UV *)original[i].array;
         }
     }
-    if (i <= 0 || attrIndex < 0) goto fail;
+    if (i <= 0 || attrIndex < 0) {
+        goto fail;
+    }
     bytes = (i + 1) * 24;
     copy = (VtxDesc *)HSD_MemAlloc(bytes);
-    if (!copy) goto fail;
+    if (!copy) {
+        goto fail;
+    }
     memcpy(copy, original, bytes);
     count = DList_CountVertices(handle);
-    if (count <= 0) goto fail;
+    if (count <= 0) {
+        goto fail;
+    }
     indices = (unsigned short *)HSD_MemAlloc(count * 2);
-    if (!indices) goto fail;
+    if (!indices) {
+        goto fail;
+    }
     output = (UV *)HSD_MemAlloc(count * original[attrIndex].stride);
-    if (!output) goto fail;
-    if (!DList_GetIndices(handle, 13, indices, count)) goto fail;
-    if (!DList_SetSequentialIndices(handle, 13)) goto fail;
+    if (!output) {
+        goto fail;
+    }
+    if (!DList_GetIndices(handle, 13, indices, count)) {
+        goto fail;
+    }
+    if (!DList_SetSequentialIndices(handle, 13)) {
+        goto fail;
+    }
     handle->verts = copy;
     copy[attrIndex].array = (float *)output;
     return;
 fail:
-    if (copy) HSD_Free(copy);
-    if (indices) HSD_Free(indices);
-    if (output) HSD_Free(output);
+    if (copy) {
+        HSD_Free(copy);
+    }
+    if (indices) {
+        HSD_Free(indices);
+    }
+    if (output) {
+        HSD_Free(output);
+    }
     Reset();
 }
 
@@ -182,7 +214,9 @@ clSea::clSea() {
         joint = sDayJoint;
         break;
     }
-    if (name == 0 || joint == 0) return;
+    if (name == 0 || joint == 0) {
+        return;
+    }
     model = new clNormal3D(name, 0);
     JObjTree_SetMObjBufferPreset(model->GetRootJObj(), 1);
     wave = new WaveTex(model->ResolveJointByName(joint));
@@ -197,8 +231,12 @@ clSea::clSea() {
 }
 
 clSea::~clSea() {
-    if (wave != 0) delete wave;
-    if (model != 0) delete model;
+    if (wave != 0) {
+        delete wave;
+    }
+    if (model != 0) {
+        delete model;
+    }
     DebugPrintf(" DeleteMapEffect : clSea\n");
 }
 
@@ -206,10 +244,14 @@ void clSea::Update() {
     WaveTex *w = wave;
     if (w && w->node) {
         w->phaseU += w->speedU;
-        if (w->phaseU >= 360.0f) w->phaseU -= 360.0f;
+        if (w->phaseU >= 360.0f) {
+            w->phaseU -= 360.0f;
+        }
         w->phaseV += w->speedV;
-        if (w->phaseV >= 360.0f) w->phaseV -= 360.0f;
-        TObjTranslate((HSD_TObj *)(HSD_MObjGetTObj(w->node ? w->node->mobj : 0)), w->scaleU, w->scaleV);
+        if (w->phaseV >= 360.0f) {
+            w->phaseV -= 360.0f;
+        }
+        TObjTranslate((HSD_MObjGetTObj(w->node ? w->node->mobj : 0)), w->scaleU, w->scaleV);
         w->UpdateUV();
         DCFlushRange(w->output, w->count * 8);
     }

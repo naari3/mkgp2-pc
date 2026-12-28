@@ -1,21 +1,21 @@
-/* clMRPukupuku, 0x8018791C..0x80187D2C. Deferred emission reverses
- * these out-of-line definitions. The compiler owns the vtable and RTTI. */
+/* clMRPukupuku (0x8018791C..0x80187D2C): the three Cheep Cheeps
+ * ("pukupuku", MRA_puku.dat) that leap out of the water by the Mario cup's
+ * course, each along its own arc (g_pukupukuArcs) for 90 frames, wiggling,
+ * then under water for 60 frames before the next leap. Deferred emission
+ * reverses these out-of-line definitions. */
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clMRPukupuku.h"
 #include "game/types/Path.h"
 #include "game/types/size_t.h"
 #include "game/types/operator_new.h"
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
+#include "game/types/math_fns.h"
 extern "C" {
 #include "game/Debug.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 #include "game/clNormal3D.h"
 #include "game/Cull_SphereInFrustum.h"
 struct clNormal3D;
-/* SDK and C library prototypes; see the note above */
-double atan2(double, double);
+/* An SDK or C library function that no game header declares. */
 }
 
 extern const Path g_pukupukuArcs[3] = {
@@ -30,9 +30,13 @@ clMRPukupuku::clMRPukupuku() {
     model = 0;
     slots = 0;
     model = new clNormal3D("MRA_puku.dat", 0);
-    if (model == 0) return;
-    slots = (PukupukuPlacement *)AllocArray(0x60);
-    if (slots == 0) return;
+    if (model == 0) {
+        return;
+    }
+    slots = new PukupukuPlacement[3];
+    if (slots == 0) {
+        return;
+    }
     for (i = 0; i < 3; i++) {
         slots[i].pos.x = 0.0f;
         slots[i].pos.y = 0.0f;
@@ -46,37 +50,40 @@ clMRPukupuku::clMRPukupuku() {
 }
 
 clMRPukupuku::~clMRPukupuku() {
-    if (model != 0) delete model;
-    if (slots != 0) MemoryManager_Free(slots);
+    if (model != 0) {
+        delete model;
+    }
+    if (slots != 0) {
+        delete[] slots;
+    }
     DebugPrintf(" DeleteMapEffect : clMRPukupuku\n");
-}
-
-static inline void Vec3Copy(Vec *d, const Vec *s) {
-    d->x = s->x;
-    d->y = s->y;
-    d->z = s->z;
 }
 
 void clMRPukupuku::Update() {
     int i;
     PukupukuPlacement *s;
     float ox, oz;
-    if (slots == 0) return;
+    if (slots == 0) {
+        return;
+    }
     for (i = 0; i < 3; i++) {
         s = &slots[i];
         if (s->timer > 0 && --s->timer == 0) {
             s->t = 0.0f;
-            Vec3Copy(&s->pos, &g_pukupukuArcs[i].p0);
+            s->pos = g_pukupukuArcs[i].p0;
         }
         if (s->timer == 0) {
             s->t += 0.011111111f;
             ox = s->pos.x;
             oz = s->pos.z;
-            Curve_SinArcPoint(&g_pukupukuArcs[i].p0, &g_pukupukuArcs[i].p1, &g_pukupukuArcs[i].p2, &s->pos, s->t);
-            s->yaw = atan2(s->pos.x - ox, s->pos.z - oz);
+            Curve_SinArcPoint(&g_pukupukuArcs[i].p0, &g_pukupukuArcs[i].p1, &g_pukupukuArcs[i].p2, &s->pos,
+                              s->t);
+            s->yaw = atan2f(s->pos.x - ox, s->pos.z - oz);
             s->bob = 3.1415927f * LookupSin(1.5707964f * s->t) - 1.5707964f;
             s->yaw = 0.5235988f * LookupSin(6.0f * (6.2831855f * s->t)) + s->yaw;
-            if (s->t > 1.0f) s->timer = 0x3c;
+            if (s->t > 1.0f) {
+                s->timer = 0x3c;
+            }
         }
     }
 }

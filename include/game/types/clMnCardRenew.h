@@ -10,7 +10,7 @@ struct clMnCardRenew : clMnCardT0Interface {
     enum State {
         STATE_INTRO,          /* the renew (or rewrite) explanation */
         STATE_INTRO_WAIT,
-        STATE_RECEIPT_NOTICE, /* the receipt test is on: say so and eject */
+        STATE_NO_NEW_CARD, /* the dispenser has no new card: say so and eject */
         STATE_OPEN_CHOICE,
         STATE_START,          /* SCN_START */
         STATE_MAIN,           /* SCN_MAIN: the yes / no choice */
@@ -35,11 +35,20 @@ struct clMnCardRenew : clMnCardT0Interface {
         SUB_FINISH,
         SUB_FINISHED
     };
-    int resumeState,mode,delay,coins;
-    unsigned char first; char pad39[3]; int slot;
-    unsigned char readyShown,creditReady; char pad42[2]; int inputDelay;
-    CoinCounter *prompt; ChoicePanel *choice; FlowPanel *text; SpritePairOwner *mark;
-    clMnCardRenew(int mode,int id);
+    int resumeState;            /* 0x28: where ChooseYes / ChooseNo go back to */
+    int mode;                   /* 0x2C: 1 = the card was not saved (eject after "no") */
+    int delay;                  /* 0x30: frames STATE_NO_NEW_CARD holds its text */
+    int coins;                  /* 0x34: the coin count last seen; a change restarts the timer */
+    unsigned char first;        /* 0x38: 1 until the coin prompt has restarted the timer once */
+    int slot;                   /* 0x3C: CREDIT_SLOT_CARD_RENEW or _CARD_REWRITE */
+    unsigned char readyShown;   /* 0x40: the choice already jumped to "yes" once */
+    unsigned char creditReady;  /* 0x41: CreditReady() last frame */
+    int inputDelay;             /* 0x44: frames the button lamp stays lit after a press */
+    CoinCounter *prompt;        /* 0x48: the coin prompt */
+    ChoicePanel *choice;        /* 0x4C: the yes / no choice */
+    FlowPanel *text;            /* 0x50: the message window */
+    SpritePairOwner *mark;      /* 0x54: the prompt sprites (SpritePairOwner.h) */
+    clMnCardRenew(int mode, int id);
     virtual ~clMnCardRenew();
     virtual void Finish() { delete this; }
     virtual void Update();
@@ -49,5 +58,6 @@ struct clMnCardRenew : clMnCardT0Interface {
     void ChooseNo();
     void ChooseYes();
     void Select();
+    inline bool CreditReady();
 };
 #endif

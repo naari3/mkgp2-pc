@@ -1,7 +1,7 @@
 #ifndef GAME_CARDRWRESULT_H
 #define GAME_CARDRWRESULT_H
 
-/* g_cardPrintErrorCode: the outcome of the last card R/W command. The
+/* g_cardJobResult: the outcome of the last card R/W command. The
  * texts are CardRW_ErrorDisplay's and the card printer checker's. */
 enum CardRwResult {
     CARDRW_PENDING = 0,            /* not determined yet */
@@ -18,7 +18,10 @@ enum CardRwResult {
     CARDRW_ERR_UNUSABLE_CARD = 103, /* THIS CARD CAN NOT BE USED (status 2 '1') */
     CARDRW_ERR_JAM = 104,          /* E53 CARD R/W CARD JAM ERROR */
     CARDRW_ERR_PRINTER = 105,      /* E54 CARD R/W PRINTER ERROR */
-    CARDRW_ERR_SYSTEM = 106        /* E55 CARD R/W SYSTEM ERROR */
+    CARDRW_ERR_SYSTEM = 106,       /* E55 CARD R/W SYSTEM ERROR */
+    /* Nothing in the image stores it, but the readers handle it: shown as
+     * E55 by the card flows, "ERROR : ???" by CardCreate_Page. */
+    CARDRW_ERR_UNKNOWN = 255
 };
 
 /* g_cardUnpackStatus (Sci2Card_GetUnpackStatusCode): what the last card
@@ -51,10 +54,10 @@ enum CardErrAction {
  * card." for the eject steps. */
 enum CardCmdSubStep {
     CARDCMD_WRITE = 0,
-    CARDCMD_PRINT = 1,            /* the receipt line */
+    CARDCMD_PRINT = 1,            /* a line on the card face */
     CARDCMD_EJECT_START = 2,
     CARDCMD_EJECT = 3,            /* the eject is under way */
-    CARDCMD_CLEANING = 4,
+    CARDCMD_DISPENSE = 4,         /* a new card is dispensed */
     CARDCMD_DONE = 5
 };
 
@@ -75,19 +78,19 @@ enum CardCmdRetries {
 /* g_cardSaveStep: which half of the card save CardSave_Tick runs. */
 enum CardSaveStep {
     CARDSAVE_START = 0,   /* CardSave_Tick_CaptureAndStart: snapshot the player and start the write */
-    CARDSAVE_CLEANING = 1 /* CardSave_Tick_PollCleaningResult */
+    CARDSAVE_DISPENSE = 1 /* CardSave_Tick_PollDispenseResult: dispense the new card, then stock the next */
 };
 
-/* g_cardReceiptMode (the mode Sci2Card_PrintReceipt_StartFlow takes): which
- * lines of the score receipt to print. The receipt can be printed in parts:
+/* g_cardFaceMode (the mode Sci2Card_PrintCardFace_StartFlow takes): which
+ * lines of the card face to print. The face can be printed in parts:
  * the name when the card is registered, the stats if the game is aborted,
- * and the rest when the card is saved. g_receiptPartAtSave holds the part
+ * and the rest when the card is saved. g_cardFacePartAtSave holds the part
  * still to print at the save. */
-enum ReceiptPart {
-    RECEIPT_HEADER = 0,  /* lines 0-1: the name */
-    RECEIPT_BODY = 1,    /* lines 2-8: title, mileage, wins, items, ranks */
-    RECEIPT_RECORDS = 2, /* line 9 */
-    RECEIPT_FULL = 3     /* lines 0-9 */
+enum CardFacePart {
+    CARDFACE_HEADER = 0,  /* lines 0-1: the name */
+    CARDFACE_BODY = 1,    /* lines 2-8: title, mileage, wins, items, ranks */
+    CARDFACE_RECORDS = 2, /* line 9 */
+    CARDFACE_FULL = 3     /* lines 0-9 */
 };
 
 /* The error number the card screens show as E51..E55 (g_cardErrorCode,

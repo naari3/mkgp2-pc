@@ -7,17 +7,16 @@
 
 #include "game/Rumble.h"
 #include "game/types/size_t.h"
-/* Private layouts and declarations shared by the scene-update and page TUs. */
+/* FlowCardCheck.cpp's declarations: the card check pages and what they call
+ * (once shared by the scene-update and page units, now one file). */
 
 extern "C++" {
-void *operator new(size_t size);
-void operator delete(void *p) throw();
+#include "game/types/operator_new.h"
 }
 
 #include "game/types/Vec2.h"
 
 #include "game/types/Sprite.h"
-#define SPRITE_HANDLE_OUTLINE
 #include "game/SpriteAnimHandle_private.h"
 
 #include "game/types/TextManager.h"
@@ -27,14 +26,14 @@ void operator delete(void *p) throw();
 #include "game/types/clInputInterface.h"
 typedef clInputInterface InputPlayer;
 
-#include "game/types/InputState.h"
+#include "game/types/clMenuInput.h"
 
 #include "game/types/ResCtrl.h"
 
 #include "game/types/SpritePairOwner.h"
 
 extern "C" {
-#include "game/MenuInput.h"
+#include "game/types/clMenuInput.h"
 struct InputManager;
 struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
@@ -44,11 +43,11 @@ struct InputManager *GetInputManager(void);
 #include "game/SpriteHandle.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/GetLangText.h"
-#include "game/PlayerData_AllCupsCleared3rd.h"
+#include "game/PlayerData_IsUraUnlocked.h"
 #include "game/SpriteGroupCreate.h"
 void SetSyncTarget(int target); /* clGame.cpp's */
 #include "game/BootDispatcher.h"
-extern unsigned char g_allCupsComplete[4];
+extern unsigned char g_allCupsComplete[3]; /* by CcClass */
 }
 
 #include "game/FlowCardCheckInterface.h"
@@ -65,7 +64,8 @@ extern "C" const Vec2 g_cardCheckTitlePos;
 extern "C" {
 
 class clRankLog;
-extern clRankLog *g_rankLog;
+#include "game/types/teSingleton.h"
+class clRankLog;
 }
 
 class clFlowCCBattle;
@@ -74,10 +74,11 @@ class clFlowCCCharaItem;
 class clFlowCCItem;
 class clFlowCCDate;
 
+/* The versus page: wins and the number of races. */
 class clFlowCCBattle : public clFlowCCInterface {
 public:
-    int blink;
-    float grid[101];
+    int blink;        /* the shine's clock: 0-15 lit, then 120 frames dark */
+    float grid[101];  /* the anim time of each win mark (20 x 5); [100] feeds the shine in */
     SpriteAnimHandle *grp[3];
     TextManager *text[7];
 
@@ -85,11 +86,12 @@ public:
     virtual ~clFlowCCBattle();
     virtual int Update();
     virtual void Draw();
-    virtual void Unk14();
+    virtual void Unused14();
     virtual void SlideIn();
     virtual void OnHidden();
 };
 
+/* The Grand Prix page: the rank of each cup in class cc. */
 class clFlowCCGP : public clFlowCCInterface {
 public:
     int cc;
@@ -102,11 +104,12 @@ public:
     virtual ~clFlowCCGP();
     virtual int Update();
     virtual void Draw();
-    virtual void Unk14();
+    virtual void Unused14();
     virtual void SlideIn();
     virtual void OnHidden();
 };
 
+/* A character item page: which character group's items are unlocked. */
 class clFlowCCCharaItem : public clFlowCCInterface {
 public:
     int which, unlockedCount, cursorGroup, cursorSlot;
@@ -121,11 +124,13 @@ public:
     virtual ~clFlowCCCharaItem();
     virtual int Update();
     virtual void Draw();
-    virtual void Unk14();
+    virtual void Unused14();
     virtual void SlideIn();
     virtual void OnHidden();
+    void SetPageCharaGroup(int index);
 };
 
+/* The item page: the grid of the 60 items, owned ones selectable. */
 class clFlowCCItem : public clFlowCCInterface {
 public:
     int cursorColumn, cursorRow;
@@ -144,17 +149,20 @@ public:
     virtual ~clFlowCCItem();
     virtual int Update();
     virtual void Draw();
-    virtual void Unk14();
+    virtual void Unused14();
     virtual void SlideIn();
     virtual void SlideOut();
     virtual void OnHidden();
+    void ProcessItemInput();
 };
 
+/* The basic data page: name, plays left and coins. */
 class clFlowCCDate : public clFlowCCInterface {
 public:
-    bool datePage;            /* PlayerData::camera while the page is open */
-    unsigned char dateMode, leverLatched;
-    int flashTimer;
+    bool camera;              /* PlayerData::camera while the page is open; the brake flips it */
+    unsigned char live;       /* PlayerData::live, set by steering */
+    unsigned char brakeLatched;
+    int flashTimer;           /* "setting changed" (text 11) shows for 120 frames after a live change */
     SpritePairOwner *indicator;
     SpriteAnimHandle *grp[6];
     TextManager *text[12];
@@ -163,19 +171,11 @@ public:
     virtual ~clFlowCCDate();
     virtual int Update();
     virtual void Draw();
-    virtual void Unk14();
+    virtual void Unused14();
     virtual void SlideIn();
     virtual void OnHidden();
 };
 
 #include "game/singleton.h"
-
-static inline InputState *input_state() {
-    return SINGLETON_INSTANCE(g_pInputState);
-}
-
-static inline PlayerData *GetPlayerData() {
-    return &g_playerData;
-}
 
 #endif

@@ -88,13 +88,13 @@ public:
     inline void SetSendSize(int size)
     {
         m_txSize = size;
-        m_txBuf = (unsigned char *)AllocArray(m_txSize);
+        m_txBuf = new unsigned char[m_txSize];
         memset(m_txBuf, 0, m_txSize);
     }
     inline void SetRecvSize(int size)
     {
         m_rxSize = size;
-        m_rxBuf = (unsigned char *)AllocArray(m_rxSize);
+        m_rxBuf = new unsigned char[m_rxSize];
         memset(m_rxBuf, 0, m_rxSize);
     }
     /* UART clock / (16 * baud rate) */
@@ -110,7 +110,7 @@ public:
             if (AmUart_Open1(m_rxBuf, m_rxSize, m_txBuf, m_txSize, this) == 1) {
                 DebugPrintf("clTriforceSci2Device::open::acSciPortInit2 error\n");
             } else {
-                if (AmUart_SetMaxRead(1, 0x52) != 0) {
+                if (AmUart_SetMaxSend(1, 0x52) != 0) {
                     DebugPrintf("warning send size\n");
                 }
                 m_open = 1;
@@ -135,9 +135,9 @@ public:
             Close();
             m_open = 0;
         }
-        MemoryManager_Free(m_txBuf);
+        delete[] m_txBuf;
         m_txBuf = 0;
-        MemoryManager_Free(m_rxBuf);
+        delete[] m_rxBuf;
         m_rxBuf = 0;
     }
 

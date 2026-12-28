@@ -1,7 +1,9 @@
 /*
- * 0x80127584..0x80127ECC: challenge demo where the kart spins up its
- * tornado at frame 150 and releases it at frame 190.
+ * 0x80127584..0x80127ECC: challenge demo where the kart hops at
+ * frame 150 (SetAnimJump, tyre effects off) and lands at frame 190.
  */
+#include "game/TerrainFlags.h"
+#include "game/ItemEffectBusPrivate.h"
 #include "game/DemoKartScene.h"
 #include "game/types/InputManager.h"
 #include "game/clNormal3D.h"
@@ -9,18 +11,19 @@
 #include "game/MtxTranslationInline.h"
 #include "game/types/KartDriver.h"
 #include "game/types/clCGameDemo.h"
+#include "game/types/clCGameDemoPC.h"
+#include "game/JObjInline.h"
+#include "game/types/math_fns.h"
 
+#include "game/types/KartVisual.h"
+#include "game/KartItem.h"
 extern "C" {
 const char *g_challengeMapPLFile = "PL_challenge_map.dat";
 const char *g_challengeDemoPLPlayerJoint = "PL_challenge_player_set_joint";
-#include "game/TornadoEffect.h"
-#include "game/KartItem.h"
 }
 
-#include "game/types/clCGameDemoPC.h"
-#include "game/ItemEffectBus.h"
-#include "game/JObjInline.h"
-
+/* Loads the challenge map with its camera, the challenge object and the
+ * player's kart on the map's player joint. */
 clCGameDemoPC::clCGameDemoPC() {
     first = 1;
     time = 0.0f;
@@ -28,7 +31,7 @@ clCGameDemoPC::clCGameDemoPC() {
     drawHandle = -1;
     normal = 0;
     driver = 0;
-    tornado = 0;
+    visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
     DemoScene_InitManagers();
@@ -38,9 +41,9 @@ clCGameDemoPC::clCGameDemoPC() {
     normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
-    TornadoEffect_ResetTireStrength(tornado, 0.0f, 1.0f);
-    TornadoEffect_SetTerrainTypes(tornado, 1, 1);
+    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
+    visual->ResetTireStrength(0.0f, 1.0f);
+    visual->SetTerrainTypes(TERRAINF_ROAD, TERRAINF_ROAD);
     joint = normal->ResolveJointByName(g_challengeDemoPLPlayerJoint);
     ProcessSystemTick(0);
     obj = new clNormal3D("PL_challenge_obj.dat", 0);
@@ -50,20 +53,18 @@ clCGameDemoPC::clCGameDemoPC() {
 }
 
 clCGameDemoPC::~clCGameDemoPC() {
-    Frame_SetHook(0, 0);
-    if (drawHandle >= 0) {
-        TransparentDraw_RemoveByOwner(drawHandle);
-    }
-    SetPlayerCarObject(0);
-    SetCourseScene3D(0);
+    DemoScene_Detach(drawHandle);
     delete scene;
     delete normal;
     delete obj;
-    delete tornado;
+    delete visual;
     delete driver;
     DemoScene_ReleaseManagers();
 }
 
+/* One frame: the map, camera and object at frame `time`, the kart on the
+ * joint, hopping at frame 150 and landing at 190. Returns 15 after 300
+ * frames or when INPUT_CANCEL skips the demo, -2 otherwise. */
 int clCGameDemoPC::Update() {
     if (first) {
         first = 0;
@@ -92,33 +93,31 @@ int clCGameDemoPC::Update() {
     float dist = PSVECMag(&d);
     if (0.0f != dist && time > 0.0f) {
         Vec fwd;
-        fwd.x = matrix[0][2];
-        fwd.y = matrix[1][2];
-        fwd.z = matrix[2][2];
+        Mtx_GetAxisZ(&fwd, matrix);
         PSVECNormalize(&d, &d);
         PSVECNormalize(&fwd, &fwd);
         Vec c;
         PSVECCrossProduct(&d, &fwd, &c);
-        angle = 4.0f * (float)asin(c.x + c.y + c.z);
+        angle = 4.0f * asinf(c.x + c.y + c.z);
     }
-    ItemEffectBus_SnapshotAndFullReset(driver->itemBus);
+    driver->itemBus->SnapshotAndFullReset();
     driver->ItemStateMachine_Timed(0, angle, 0.06981111f * dist);
-    TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
+    visual->Tick(GetDisplayBufferIndex());
     if (150.0f == time) {
-        driver->SetAnimSpin();
-        TornadoEffect_SuppressTireEffect(tornado);
+        driver->SetAnimJump();
+        visual->SuppressTireEffect();
     }
     if (190.0f == time) {
-        TornadoEffect_ResumeTireEffect(tornado, 1.0f);
+        visual->ResumeTireEffect(1.0f);
     }
-    ItemEffectBus_TickTornadoCooldown(driver->itemBus);
+    driver->itemBus->TickStruckFrames();
     Vec eye;
     Vec target;
     scene->GetEyePosition(&eye);
     scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    if (GetInputManager()->GetPlayer(0)->IsPressed(0x400)) {
+    if (GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL)) {
         return 0xF;
     }
     return -2;
@@ -131,17 +130,7 @@ void clCGameDemoPC::Draw() {
         driver->RenderTimed(KART_RENDER_ALL, 1);
         Scene_DrawItemsAndFlush();
         obj->RenderJObjTree(7);
-        float t = time;
-        unsigned char alpha = 0;
-        if (t < 30.0f) {
-            alpha = 255.0f - 255.0f * DemoClamp(t / 30.0f, 0.0f, 1.0f);
-        }
-        if (t > 270.0f) {
-            alpha = 255.0f - 255.0f * DemoClamp((300.0f - t) / 30.0f, 0.0f, 1.0f);
-        }
-        if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
-        }
+        DemoScene_DrawFade(&scene, time, 300.0f);
         scene->Render();
         HSD_StateInvalidate(0x7F);
     }

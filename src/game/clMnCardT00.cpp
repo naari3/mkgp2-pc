@@ -1,4 +1,7 @@
-/* clMnCardT00 card read/print/cleaning task; RTTI and vtable emitted by C++. */
+/* clMnCardT00 (0x801FAB58..0x801FB720): the card menu's read task: the reader
+ * takes in a card while a yes/no lets the player stop, then the card read; an
+ * unreadable or unusable card gets its message and is ejected, and the read
+ * is tried again. */
 #include "game/types/size_t.h"
 #include "game/types/PlayerData.h"
 #include "game/types/InputPlayer.h"
@@ -25,9 +28,16 @@ clMnCardT00::~clMnCardT00() {}
 
 extern "C" clMnCardT00 *clMnCardT00_Create(int id) { return new clMnCardT00(id); }
 
-void clMnCardT00::Finish() { delete this; }
+void clMnCardT00::Finish() {
+    delete this;
+}
 
-void clMnCardT00::CleanCard() {
+/* STATE_INSERT: the yes / no choice while the reader waits for a card.
+ * The proceed button on no ends the wait (STATE_FINISH_INSERT); on yes it
+ * lights the prompt and, the first time only, restarts the timer. Once the
+ * insert command ends, no error starts the read and a link or device error
+ * closes the menu. Running out of time also ends the wait. */
+void clMnCardT00::InsertCard() {
     InputPlayer *input = GetInputManager()->GetPlayer(0);
     unsigned char busy = YesNo_GetPromptActive();
     int prev = cursor;
@@ -43,10 +53,10 @@ void clMnCardT00::CleanCard() {
         cursor = 1;
     }
     YesNo_SetChoice(cursor);
-    done = card_cleaning_state_machine();
+    done = card_insert_state_machine();
     if (input->IsPressed(g_mnProceedButtons[0])) {
         if (cursor == 1) {
-            state = STATE_FINISH_CLEANING;
+            state = STATE_FINISH_INSERT;
             done = 0;
         } else if (!busy) {
             if (retries < 1) {
@@ -62,7 +72,7 @@ void clMnCardT00::CleanCard() {
         if (timer <= 1) {
             retry = 0;
         }
-        switch (CardErr_CheckCleaning(Sci2Card_GetPrintErrorCode(), retry)) {
+        switch (CardErr_CheckInsert(Sci2Card_GetJobResult(), retry)) {
         case CARDACT_NONE:
             MsgPopup_Close();
             YesNo_SetChoice(0);
@@ -85,16 +95,22 @@ void clMnCardT00::CleanCard() {
         UiSE_SelectChange();
     }
     if (timer <= 0) {
-        state = STATE_FINISH_CLEANING;
+        state = STATE_FINISH_INSERT;
     }
 }
 
+/* STATE_READ: reads the card. On a read error it counts the check, shows
+ * that error's popup (another one from the third failed check on), resets
+ * the player data and ejects the card; after "Take card." it waits for a
+ * card again while fewer than three checks failed and time is left, and
+ * otherwise finishes with the reset data (READ_OK). A link or device error
+ * closes the menu at once. */
 void clMnCardT00::ReadCard() {
     InputPlayer *input = GetInputManager()->GetPlayer(0);
     int step = subState;
     /* Per error: the popup for the first tries, then the one after three. */
-    int popups[8] = {POPUP_TRY_OTHER_CARD_C, POPUP_NO_CARD_C, POPUP_TRY_OTHER_CARD_D, POPUP_NO_CARD_D,
-                     POPUP_CHECK_CARD_SIDE,  POPUP_NO_CARD_A, POPUP_TRY_OTHER_CARD_B, POPUP_NO_CARD_B};
+    int popups[8] = { POPUP_TRY_OTHER_CARD_C, POPUP_NO_CARD_C, POPUP_TRY_OTHER_CARD_D, POPUP_NO_CARD_D,
+                      POPUP_CHECK_CARD_SIDE,  POPUP_NO_CARD_A, POPUP_TRY_OTHER_CARD_B, POPUP_NO_CARD_B };
     int popup;
     int sel;
 
@@ -109,7 +125,7 @@ void clMnCardT00::ReadCard() {
         if (card_read_tick()) {
             MsgPopup_Close();
             subState = READ_CHECK;
-            CardRegister_KickoffArm();
+            CardPrint_QueueName();
         }
         break;
     case READ_CHECK:
@@ -117,7 +133,7 @@ void clMnCardT00::ReadCard() {
             break;
         }
         sel = -1;
-        switch (CardErr_CheckRead(Sci2Card_GetPrintErrorCode())) {
+        switch (CardErr_CheckRead(Sci2Card_GetJobResult())) {
         case CARDACT_NONE:
             clMnSetting_GetInstance()->IncCardCheckCount();
             clMnSetting_GetInstance()->Reset();
@@ -174,7 +190,7 @@ void clMnCardT00::ReadCard() {
         if (!card_eject_state_machine()) {
             break;
         }
-        switch (CardErr_CheckEject(Sci2Card_GetPrintErrorCode())) {
+        switch (CardErr_CheckEject(Sci2Card_GetJobResult())) {
         case CARDACT_NONE:
             fader->Set(0, 0x78, 0x78);
             subState = READ_TAKE_CARD;
@@ -208,9 +224,9 @@ void clMnCardT00::ReadCard() {
         if (MsgPopup_GetCurrent() == -1) {
             timer = g_cardMenuRetryTimeouts[0] + 1;
             YesNo_ShowButtonText(1);
-            card_send_cleaning_cmd_init();
+            card_send_insert_cmd_init();
             reading = 0;
-            state = STATE_CLEAN;
+            state = STATE_INSERT;
             subState = READ_WAIT;
         }
         break;
@@ -242,26 +258,26 @@ void clMnCardT00::Update() {
     case -1:
         break;
     case STATE_OPEN:
-        YesNo_Open(0, 1);
+        YesNo_Open(YESNO_HAVE_CARD, 1);
         if (g_yesNoHideButtonText) {
             YesNo_ShowButtonText(0);
         }
-        card_send_cleaning_cmd_init();
+        card_send_insert_cmd_init();
         fader->Set(0, 30, 30);
         this->state = STATE_FADE_IN;
         break;
     case STATE_FADE_IN:
         fader->Step();
         if (fader->frame >= fader->duration) {
-            this->state = STATE_CLEAN;
+            this->state = STATE_INSERT;
         }
         break;
-    case STATE_CLEAN:
-        CleanCard();
+    case STATE_INSERT:
+        InsertCard();
         break;
-    case STATE_FINISH_CLEANING:
-        if (card_cleaning_state_machine() == 1) {
-            switch (CardErr_CheckCleaning(Sci2Card_GetPrintErrorCode(), 0)) {
+    case STATE_FINISH_INSERT:
+        if (card_insert_state_machine() == 1) {
+            switch (CardErr_CheckInsert(Sci2Card_GetJobResult(), 0)) {
             case CARDACT_NONE:
                 MsgPopup_Close();
                 YesNo_SetChoice(0);
@@ -277,17 +293,17 @@ void clMnCardT00::Update() {
                 this->state = STATE_DONE;
                 break;
             case CARDACT_RETRY:
-                card_send_ping_cmd_init();
-                this->state = STATE_PING;
+                card_send_cancel_cmd_init();
+                this->state = STATE_CANCEL;
                 break;
-            case 8:
+            case 8: /* no CardErr_Check* function returns 8 */
                 break;
             }
         }
         break;
-    case STATE_PING:
-        if (card_ping_state_machine()) {
-            switch (CardErr_CheckPing()) {
+    case STATE_CANCEL:
+        if (card_cancel_state_machine()) {
+            switch (CardErr_CheckCancel()) {
             default:
                 YesNo_SetChoice(0);
                 cursor = 0;
@@ -365,14 +381,17 @@ void clMnCardT00::Update() {
         }
         break;
     }
-    if (this->state >= STATE_CLEAN && timer > 0 && !reading) {
+    if (this->state >= STATE_INSERT && timer > 0 && !reading) {
         timer--;
     }
-    if (timer <= 0 && Sci2Card_PollResponseStatusTri() == 2) {
+    /* the countdown does not run out while a card command is under way */
+    if (timer <= 0 && Sci2Card_GetCommandRunning() == 2) {
         timer = 1;
     }
     UiSE_CountdownTick(timer);
     list->Update();
 }
 
-void clMnCardT00::Draw() { list->Draw(); }
+void clMnCardT00::Draw() {
+    list->Draw();
+}

@@ -1,17 +1,34 @@
 #ifndef GAME_TYPES_PCBLISTENER_H
 #define GAME_TYPES_PCBLISTENER_H
 
-/* PcbListener: the listening socket of the cabinet link (PcbListener.cpp).
- * The C functions of that unit see the same object as TCPListenState.
- * C++ only. */
-extern "C" {
-#include "game/TCPListenPoll.h"
-}
+/* The listening socket of the cabinet link (PcbListener.cpp). C++ only. */
+#include "game/types/PcbConnState.h"
+#include "triforce/acsocket.h"
 
-struct PcbListener : TCPListenState {
+struct PcbListener {
+    /* 0x00 */ int socket;
+    /* 0x04 */ int state;  /* PcbConnState: OPEN .. ACCEPT, ACTIVE once a peer is accepted */
+    /* 0x08 */ int pending;
+    /* 0x0C */ int acceptedSocket;
+    /* 0x10 */ int addressSize;  /* acAccept's in/out length */
+    /* 0x14 */ int retries;
+    /* 0x18 */ int portCycle;  /* port 5000 + portCycle */
+    /* 0x1C */ int timeout;
+    /* 0x20 */ AcSockAddrIn address;   /* ours, port 5000 + portCycle */
+    /* 0x30 */ AcSockAddrIn accepted;  /* the peer acAccept returned */
+
     PcbListener();
     ~PcbListener();
-    void closeSocket();
+
+    const char *GetStateName();
+    int TakeAcceptedSocket();
+    int Rearm();
+    unsigned char PollAccept();
+    unsigned char PollListen();
+    unsigned char PollBind();
+    unsigned char CloseSocket();
+    unsigned char PollOpen();
+    unsigned char Poll(unsigned char pause);
 };
 
 #endif /* GAME_TYPES_PCBLISTENER_H */

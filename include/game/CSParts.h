@@ -10,8 +10,7 @@
  */
 
 extern "C++" {
-void *operator new(size_t);
-void operator delete(void *);
+#include "game/types/operator_new.h"
 }
 
 #include "game/types/clCSAnim.h"
@@ -25,43 +24,24 @@ extern int g_gameMode;
 
 #include "game/types/clCSPartsInerface.h"
 
-/*
- * CSPartsResultRank.cpp (CSPARTS_MEMBERS) has every member in the class body:
- * its exception table has the four forwarders first and the dtor after the
- * badge constructor, as inline members give under -inline deferred, and
- * -sym on puts them in this header's .text after the unit's own. Users
- * before it in link order (clCSPartsPlatform, clCSPartsChallenge) must not see them, and the
- * others define CSPARTS_INLINE_DTOR and see only the dtor inline.
- */
-#ifdef CSPARTS_MEMBERS
-extern "C" {
-
-}
-#endif
+/* Every member is in the class body, so each user writes weak copies. The
+ * linker keeps CSPartsResultRank.cpp's, the first in link order; -sym on puts
+ * them in this header's .text after that unit's own. A user that deletes a
+ * derived part must hold it by its own type: `delete` through a clCSParts *
+ * writes ~clCSParts and the base's class name into the user's unit. */
 struct clCSParts : clCSPartsInerface {
     clCSAnim *model;
 
     clCSParts() { model = 0; }
-#if defined(CSPARTS_INLINE_DTOR) || defined(CSPARTS_MEMBERS)
     virtual ~clCSParts() {
         if (model) {
             delete model;
         }
     }
-#else
-    virtual ~clCSParts();
-#endif
-#ifdef CSPARTS_MEMBERS
     virtual void Start() { model->PlayTrack(-1); }
     virtual void Close() { model->ResetTrack(-1); }
     virtual void Update() { model->update(x, y, alpha); }
     virtual void Draw() { model->DrawTrack(obj, -1); }
-#else
-    virtual void Start();
-    virtual void Close();
-    virtual void Update();
-    virtual void Draw();
-#endif
     void Add(clCSAnim *m) {
         if (model) {
             model->Append(m);

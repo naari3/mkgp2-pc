@@ -30,6 +30,7 @@ struct MovementOffset : Vec3c {
     }
 };
 
+struct Vec;
 struct KartMovement {
     /* +0x000 */ int kartSlot;
     /* +0x004 */ const KartParamSet *config;
@@ -107,10 +108,11 @@ struct KartMovement {
     /* +0x320 */ KartAudioChannel *audioChannel;
     /* No copy constructor of its own: clCGameDN's jump-distance mode copies
      * the kart with the compiler-generated one (__ct__12KartMovementFRC12KartMovement, emitted in clCGameDN.cpp). */
-    /* KartMovement_Init (car.cpp creates one per kart). */
+    /* The constructor (car.cpp creates one per kart). */
     KartMovement(int slot, const KartParamSet *params, KartAudioChannel *audio, float x, float z, float angle);
     ~KartMovement();
     void SetReverse(int v);
+    void DrawDebugOverlay();
     float CalcMaxSpeed(int);  /* the callers pass 1 */
     float CalcCurrentSpeed(int) const;
     float CalcSpeedWithCoinBonus(unsigned char bonus) const;
@@ -119,10 +121,17 @@ struct KartMovement {
     void SetTravelProgress(float p);
     unsigned char TryJump(float f);
     void SyncPrevMatrices();
+    void ClearVelocity()
+    {
+        velocity.Set(0.0f, 0.0f, 0.0f);
+        fallVelocity.Set(0.0f, 0.0f, 0.0f);
+        movementOffset.Set(0.0f, 0.0f, 0.0f);
+    }
     void SetMatrix(float *m);
     void SetRotation(float *m);
     void OrientFromCorners();
     void RotateByYaw(float angle);
+    void UpdateYaw();
     void PitchUpAndLift(float, float, float); /* the arguments are not used */
     void AddHorizontalImpulse(const Vec *input);
     void CollisionUpdate();
@@ -130,6 +139,13 @@ struct KartMovement {
     void UpdateGroundContact();
     void ApplyYaw();
     void PhysicsStep(float steering, float throttle, float brake, unsigned char active);
+    void SetLevel(int level, float minTimer);
+    void AddImpactClamped(const Vec3c &v);
+    void SetWarpVelocity(const Vec3c &v);
+    float CalcKeySpeedFromTable();
+    float MinimumResponse();
+    void ApplyDisplacement(Vec &displacement, float scale);
+    float LookupSpeed();
 };
 
 typedef char KartMovementSizeCheck[(sizeof(KartMovement) == 0x324) ? 1 : -1];

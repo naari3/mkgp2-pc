@@ -14,17 +14,13 @@
  */
 
 extern "C++" { /* includers may wrap this header in extern "C" */
-void *operator new(size_t size);
-void operator delete(void *p) throw();
-void *operator new[](size_t size);
-void operator delete[](void *p) throw();
+#include "game/types/operator_new.h"
 }
 
-#include "game/types/VObject.h"
 
-#include "game/MenuInput.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clMenuInput.h"
 
-#include "game/MenuInput.h"
 
 /* Owning pointer whose dtor deletes through the virtual dtor. */
 extern "C++" { /* includers may wrap this header in extern "C" */
@@ -34,38 +30,28 @@ extern "C++" { /* includers may wrap this header in extern "C" */
 /* The menu task bases. */
 #include "game/types/clYTaskInterface.h"
 
-/* 0x230-byte text manager (ctor __ct__11TextManagerFv, dtor TextManager_Dtor). */
-#define TEXTMANAGER_EXTERN_DTOR
+/* 0x230-byte text manager. */
 #include "game/types/TextManager.h"
 #include "game/TexMgr.h"
 
 extern "C" {
 #include "game/BootDispatcher.h"
-void CreditMgr_SetActiveSlot(int slot);
-int CreditMgr_GetCoinCount(int slot, int mode);
+#include "game/CreditMgr.h"
 }
 
-#include "game/types/FlowSceneList.h"
+#include "game/types/clMnTaskManager.h"
 
 /* clMnTaskManager: the menus' task list. */
 #include "game/types/clMnTaskManager.h"
 
-/* The counters: clCounterInterface and its float / int children. A unit
- * that sees another declaration of them (game/NamCamCounters.h) defines
- * FLOWSCENE_NO_COUNTERS and gets only the names here. */
-#ifdef FLOWSCENE_NO_COUNTERS
-class clCounterInterface;
-class clFloatCounter;
-class clIntCounter;
-#else
+/* The counters: clCounterInterface and its float / int children. */
 #include "game/types/clCounters.h"
-#endif /* FLOWSCENE_NO_COUNTERS */
 
 /* Base of the card / continue flow scenes; ctor and the key destructor are
  * in game/clMnCardT0Interface.cpp. */
 struct clMnCardT0Interface : clMnTaskInterface {
     virtual ~clMnCardT0Interface();
-    std::auto_ptr<FlowSceneList> list;
+    std::auto_ptr<clMnTaskManager> list;
     std::auto_ptr<clIntCounter> fader;
     int state;
     int subState;

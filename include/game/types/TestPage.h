@@ -87,7 +87,7 @@ typedef struct TestPage {
     int coins; /* 0x28 */
     int step; /* 0x2C */
     int initError; /* 0x30 */
-    int variant; /* 0x34 */
+    int region; /* 0x34: BackupData::options.region (0 JPN, 1 ENG(A), 2 ENG) */
     int state; /* 0x38 */
     int flash; /* 0x3C */
     unsigned int lastCoin; /* 0x40 */
@@ -95,8 +95,8 @@ typedef struct TestPage {
     int brake; /* 0x48 */
     int accel; /* 0x4C */
     unsigned char openedByExtra; /* 0x50 (clTestMode's constructor) */
-    unsigned char itemLamp; /* 0x51 LAMP TEST: ITEM BUTTON lamp on (StrPcb status bit 4) */
-    unsigned char cancelLamp; /* 0x52 LAMP TEST: CANCEL BUTTON lamp on (status bit 8) */
+    unsigned char itemLamp; /* 0x51 LAMP TEST: ITEM BUTTON lamp on (STRPCB_LAMP_BLUE) */
+    unsigned char cancelLamp; /* 0x52 LAMP TEST: CANCEL BUTTON lamp on (STRPCB_LAMP_RED) */
     unsigned char pad53[0x8];
     unsigned char failed; /* 0x5B */
     unsigned char ready; /* 0x5C */
@@ -107,11 +107,20 @@ typedef struct TestPage {
     CardBackup keptCard; /* 0x60 */
     struct DisplayContext *text; /* 0x270 */
     struct BackupData *data; /* 0x274: &g_backupData (clTestMode's constructor) */
-    class clAdjustment *lampTester; /* 0x278 */
+    class clAdjustment *monitorTest; /* 0x278 */
     CardRWStepFn tick; /* 0x27C */
     struct CardCreateState *createState; /* 0x280 */
     int error; /* 0x284 */
     int status; /* 0x288 */
+    void DrawMenu(MenuItem *items);
+    unsigned int VersusPlayCount();
+    void DrawHMS(int y, unsigned int secs);
+    unsigned char HasFatalError();
+    BackupData *GetBackup();
+    int BeginCardDataTransfer(int st);
+    void DrawItems(int sel);
+    void DrawCardDataCheckItems();
+    void DrawStandardItems(MenuItem *items);
 } TestPage;
 
 typedef char TestPage_size_check[sizeof(TestPage) == 0x28C ? 1 : -1];

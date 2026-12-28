@@ -8,52 +8,53 @@
 #include "game/GameIds.h"
 #include "game/ThinkBoxCreate.h"
 #include "game/types/AIPairRecord.h"
+#include "game/clEnemyParam.h"
+#include "game/EnemyParamAux.h"
 
 extern "C" {
 #include "game/PathCursor.h"
 }
 
-void PathFollower::RequestPath(int value) { requested = value; }
-
-int PathFollower::FindNearestWaypoint(float x, float y, float z, float maxDist) {
-    return cursor->FindNearest(0, x, y, z, maxDist);
-}
-
-Waypoint *PathFollower::GetWaypointAhead(int offset) {
-    FollowerCursor *path = cursor.get();
-    int total = path->GetTotalCount();
-    return path->GetWaypointPtr((offset + path->GetTotalCount()) % total);
-}
-
-FollowerCursor *PathFollower::GetCursor() { return cursor.get(); }
-
-int PathFollower::GetWaypointIndex() const { return cursor->GetCurrentIndex(); }
-
-int PathFollower::GetPath() { return path; }
-
-void PathFollower::SetWaypointIndex(int index) { cursor->SetIndex(index); }
-
-void PathFollower::AdvanceWaypoint() { cursor->Advance(); }
-#include "game/clEnemyParam.h"
 extern "C" {
 #include "game/clGame.h"
 #include "game/RaceClock.h"
 extern const int g_pathFollowerCooldown;
 }
 
-static inline void ResetFollower(PathFollower *self) {
-    void *pathData = PathData_GetByContext(PathFollower_EnsureGlobalAlloc(), self->path);
-    if (self->cursor.get()) {
-        PathCursor_ResetToPath(self->cursor.get(), pathData);
+inline void PathFollower::ResetFollower() {
+    Waypoint *pathData = PathData::Get()->GetByContext(path);
+    if (cursor.get()) {
+        cursor->ResetToPath(pathData);
     } else {
-        self->cursor.reset(new FollowerCursor(pathData));
+        cursor.reset(new PathCursor(pathData));
     }
     Vec position;
-    Mtx44_GetTranslation_RowMajor(&position, self->driver->GetKartRootMtx());
-    FollowerLocate(self->cursor.get(), &position);
-    self->cursor->Advance();
+    Mtx44_GetTranslation_RowMajor(&position, driver->GetKartRootMtx());
+    FollowerLocate(cursor.get(), &position);
+    cursor->Advance();
 }
 
+/* Built with -inline deferred, which generates the functions from the last to
+ * the first: they stand in the reverse of their order in the image. */
+PathFollower::PathFollower(KartDriver *owner, int id) {
+    driver = owner;
+    index = id;
+    rank = driver->rank;
+    path = PathVariant_Select(rank);
+    ResetFollower();
+    mode = RULE_NONE;
+    cooldown = 0;
+    requested = -1;
+}
+
+PathFollower::~PathFollower() {}
+
+/* GP only: picks the racing line a CPU kart follows. A course rule can
+ * force a path while its condition holds (behind or ahead of the player,
+ * first, second-to-last or final lap); otherwise the path is the one for the
+ * kart's current rank. After a switch it waits g_pathFollowerCooldown frames.
+ * A rule that stops holding only clears the mode; the rank path comes back
+ * on the next frame. */
 void PathFollower::Update() {
     if (g_gameMode != GAMEMODE_GP) {
         return;
@@ -64,7 +65,7 @@ void PathFollower::Update() {
     }
     if (requested != -1) {
         path = requested;
-        ResetFollower(this);
+        ResetFollower();
         requested = -1;
         cooldown = g_pathFollowerCooldown;
     }
@@ -73,42 +74,42 @@ void PathFollower::Update() {
     case RULE_BEHIND_PLAYER:
         if (input->rankDifference < 0) {
             mode = RULE_NONE;
-            selection = -1;
+            rank = -1;
         }
         return;
     case RULE_AHEAD_OF_PLAYER:
         if (input->rankDifference > 0) {
             mode = RULE_NONE;
-            selection = -1;
+            rank = -1;
         }
         return;
     case RULE_FINAL_LAP:
         if (g_totalLaps - driver->lap != 0) {
             mode = RULE_NONE;
-            selection = -1;
+            rank = -1;
         }
         return;
     case RULE_FIRST_LAP:
         if (g_totalLaps - 1 != g_totalLaps - driver->lap) {
             mode = RULE_NONE;
-            selection = -1;
+            rank = -1;
         }
         return;
     case RULE_SECOND_TO_LAST_LAP:
         if (g_totalLaps - driver->lap != 1) {
             mode = RULE_NONE;
-            selection = -1;
+            rank = -1;
         }
         return;
     }
-    int candidate = PathRule_FindNext(selection, -1);
+    int candidate = PathRule_FindNext(rank, -1);
     while (candidate != -1) {
         switch (PathRule_GetKind(candidate)) {
         case RULE_BEHIND_PLAYER:
             if (input->rankDifference > 0) {
                 mode = RULE_BEHIND_PLAYER;
                 path = PathRule_GetPath(candidate);
-                ResetFollower(this);
+                ResetFollower();
                 cooldown = g_pathFollowerCooldown;
                 return;
             }
@@ -117,7 +118,7 @@ void PathFollower::Update() {
             if (input->rankDifference < 0) {
                 mode = RULE_AHEAD_OF_PLAYER;
                 path = PathRule_GetPath(candidate);
-                ResetFollower(this);
+                ResetFollower();
                 cooldown = g_pathFollowerCooldown;
                 return;
             }
@@ -126,7 +127,7 @@ void PathFollower::Update() {
             if (g_totalLaps - driver->lap == 0) {
                 mode = RULE_FINAL_LAP;
                 path = PathRule_GetPath(candidate);
-                ResetFollower(this);
+                ResetFollower();
                 cooldown = g_pathFollowerCooldown;
                 return;
             }
@@ -135,7 +136,7 @@ void PathFollower::Update() {
             if (g_totalLaps - 1 == g_totalLaps - driver->lap) {
                 mode = RULE_FIRST_LAP;
                 path = PathRule_GetPath(candidate);
-                ResetFollower(this);
+                ResetFollower();
                 cooldown = g_pathFollowerCooldown;
                 return;
             }
@@ -144,42 +145,42 @@ void PathFollower::Update() {
             if (g_totalLaps - driver->lap == 1) {
                 mode = RULE_SECOND_TO_LAST_LAP;
                 path = PathRule_GetPath(candidate);
-                ResetFollower(this);
+                ResetFollower();
                 cooldown = g_pathFollowerCooldown;
                 return;
             }
             break;
         }
-        candidate = PathRule_FindNext(selection, candidate);
+        candidate = PathRule_FindNext(rank, candidate);
     }
-    if (selection != driver->rank) {
-        selection = driver->rank;
-        path = PathVariant_Select(selection);
-        ResetFollower(this);
+    if (rank != driver->rank) {
+        rank = driver->rank;
+        path = PathVariant_Select(rank);
+        ResetFollower();
     }
 }
 
-PathFollower::~PathFollower() {}
+void PathFollower::AdvanceWaypoint() { cursor->Advance(); }
 
-PathFollower::PathFollower(KartDriver *owner, int id) {
-    driver = owner;
-    index = id;
-    selection = driver->rank;
-    path = PathVariant_Select(selection);
-    void *pathData = PathData_GetByContext(PathFollower_EnsureGlobalAlloc(), path);
-    if (cursor.get()) {
-        PathCursor_ResetToPath(cursor.get(), pathData);
-    } else {
-        cursor.reset(new FollowerCursor(pathData));
-    }
-    Vec position;
-    Mtx44_GetTranslation_RowMajor(&position, driver->GetKartRootMtx());
-    FollowerLocate(cursor.get(), &position);
-    cursor->Advance();
-    mode = RULE_NONE;
-    cooldown = 0;
-    requested = -1;
+void PathFollower::SetWaypointIndex(int index) { cursor->SetIndex(index); }
+
+int PathFollower::GetPath() { return path; }
+
+int PathFollower::GetWaypointIndex() const { return cursor->GetCurrentIndex(); }
+
+PathCursor *PathFollower::GetCursor() { return cursor.get(); }
+
+Waypoint *PathFollower::GetWaypointAhead(int offset) {
+    PathCursor *path = cursor.get();
+    int total = path->GetTotalCount();
+    return path->GetWaypointPtr((offset + path->GetTotalCount()) % total);
 }
+
+int PathFollower::FindNearestWaypoint(float x, float y, float z, float maxDist) {
+    return cursor->FindNearest(0, x, y, z, maxDist);
+}
+
+void PathFollower::RequestPath(int value) { requested = value; }
 
 /*
  * The two cooldown lengths of the path follower in frames (static
@@ -188,7 +189,6 @@ PathFollower::PathFollower(KartDriver *owner, int id) {
  * const object allows: constants initialised from calls the compiler could
  * not fold. Nothing reads the second.
  */
-#include "game/EnemyParamAux.h"
 
 extern const int g_pathFollowerCooldown = PathFollower_GetCooldownSeconds() * 60;
 extern const int g_pathFollowerCooldown2 = PathFollower_GetCooldown2Seconds() * 60;

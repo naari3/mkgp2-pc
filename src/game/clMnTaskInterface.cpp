@@ -1,5 +1,4 @@
 /* clMnTaskInterface's tables leave Finish/Update/Draw pure (null slots). */
-#define CLYTASK_EMIT_VTABLES
 #include "game/FlowScene.h"
 #include "game/types/clMnTaskInterface.h"
 #include "game/types/clMnTaskManager.h"
@@ -73,13 +72,14 @@ void clMnTaskManager::Draw() {
     }
 }
 
+/* Orders the tasks by id, lowest first (an exchange sort over the list). */
 void clMnTaskManager::Sort() {
     std::list<clMnTaskInterface *>::iterator a = tasks.begin();
     std::list<clMnTaskInterface *>::iterator last = tasks.end();
     --last;
     for (; a != last; ++a) {
         std::list<clMnTaskInterface *>::iterator b = a;
-        for (++b; b != tasks.end(); ++b) {
+        for (b++; b != tasks.end(); b++) {
             clMnTaskInterface *ta;
             clMnTaskInterface *tb;
             tb = *b;

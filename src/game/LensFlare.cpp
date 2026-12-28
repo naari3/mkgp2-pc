@@ -1,7 +1,9 @@
 /*
  * 0x80171754..0x8017218C: clLensFlare, a screen-space flare that follows a
- * world position: draw, update (projects the anchor to the screen and fades
- * in or out), destructor and two constructors. Real C++ ctors for their EH
+ * world position (a sun joint): draw, update, destructor and two
+ * constructors. Update turns the flare toward the anchor's screen position
+ * and fades it in while the anchor is on screen and not covered (its ZProbe
+ * reads the far plane there) and out otherwise. Real C++ ctors for their EH
  * actions. Deferred generation emits the definitions in reverse source order;
  * the compiler owns the vtable and RTTI. Mangled names are bridged in
  * tools/extab_user_renames.json.
@@ -10,19 +12,14 @@
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clCamera.h"
 #include "game/Scene3D.h"
-#include "game/CObjLineBuffer.h"
 #include "game/types/Vec.h"
+#include "game/types/math_fns.h"
 
 #include "game/types/HSD_JObj.h"
 
 #include "game/types/HSD_DObj.h"
 
-struct GXRenderModeObj {
-    unsigned int viTVmode;
-    unsigned short fbWidth;
-    unsigned short efbHeight;
-    unsigned short xfbHeight;
-};
+#include <dolphin/gx/GXStruct.h> /* GXRenderModeObj */
 
 #include "game/types/CameraFrustum.h"
 
@@ -34,30 +31,20 @@ extern "C" {
 /* SDK, C library and runtime prototypes: this unit cannot include the dolphin
  * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
  * include path), and no shared game header declares these. */
+/* video.c defines HSD_VIData as HSD_VIInfo, which starts with the current
+ * render mode (current.vi.rmode); this unit reads only that part. */
 extern GXRenderModeObj HSD_VIData;
 void __assert(char *, int, char *);
 #include "game/Debug.h"
 #include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
-/* miyazakishare.cpp's; it takes its own FlagObj view of the material object */
-void MObj_SetRenderModeFlags(void *, unsigned int);
 /* baselib/dobj.h would redefine types/HSD_DObj.h */
 void HSD_DObjSetFlags(HSD_DObj *, int);
 void HSD_DObjClearFlags(HSD_DObj *, int);
 #include "game/clGame.h"
 /* SDK and C library prototypes; see the note above */
 #include "game/types/mtx_fns.h"
-double atan2(double, double);
-}
-
-static inline void HSD_JObjGetTranslation(HSD_JObj *jobj, Vec *translate) {
-    if (jobj == 0) {
-        __assert("jobj.h", 0x3E4, "jobj");
-    }
-    if (translate == 0) {
-        __assert("jobj.h", 0x3E5, "translate");
-    }
-    *translate = jobj->translate;
+#include "game/JObjInline.h"
 }
 
 static inline void *HSD_DObjGetMObj(HSD_DObj *dobj) {
@@ -106,7 +93,7 @@ clLensFlare::clLensFlare(const char *res, float x, float y, float z, float scale
         model->SetJObjScaleXYZ(0.01f, 0.01f, 0.01f);
         for (dobj = HSD_JObjGetDObj(model->GetRootJObj()); dobj; dobj = HSD_DObjGetNext(dobj)) {
             if (dobjCount < 10) {
-                MObj_SetRenderModeFlags(HSD_DObjGetMObj(dobj), 0x28000000);
+                MObj_SetRenderModeFlags((HSD_MObj *)HSD_DObjGetMObj(dobj), 0x28000000);
                 dobjs[dobjCount] = dobj;
                 dobjCount++;
             } else {
@@ -148,7 +135,7 @@ clLensFlare::clLensFlare(const char *res, HSD_JObj *at, float scale, float sprea
             model->SetJObjScaleXYZ(0.01f, 0.01f, 0.01f);
             for (dobj = HSD_JObjGetDObj(model->GetRootJObj()); dobj; dobj = HSD_DObjGetNext(dobj)) {
                 if (dobjCount < 10) {
-                    MObj_SetRenderModeFlags(HSD_DObjGetMObj(dobj), 0x28000000);
+                    MObj_SetRenderModeFlags((HSD_MObj *)HSD_DObjGetMObj(dobj), 0x28000000);
                     dobjs[dobjCount] = dobj;
                     dobjCount++;
                 } else {
@@ -177,10 +164,15 @@ clLensFlare::~clLensFlare() {
     DebugPrintf(" DeleteMapEffect : clLensFlare\n");
 }
 
+/* alpha moves 0x20 a frame: down while the anchor is behind the camera or
+ * the depth the probe read last frame is nearer than 0xFFFD34, up
+ * otherwise. The probe is pointed at the anchor's pixel on the 640x480
+ * screen while it is in view. The flare is turned to point along the
+ * anchor's direction from the screen centre. */
 void clLensFlare::Update() {
     clCamera *scene;
-    float (*view)[4];
-    float (*proj)[4];
+    float(*view)[4];
+    float(*proj)[4];
     CameraFrustum *pp;
     Vec v;
     float halfW;
@@ -197,8 +189,8 @@ void clLensFlare::Update() {
         return;
     }
     view = scene->GetViewMatrix_Cached();
-    proj = scene->GetProjMatrix_Cached();
-    pp = CObj_GetFrustum(scene);
+    proj = scene->GetInvViewMatrix();
+    pp = scene->GetFrustum();
     PSMTXMultVec(view, &pos, &v);
     if (v.z > 0.0f) {
         probe.active = 0;
@@ -218,7 +210,7 @@ void clLensFlare::Update() {
     PSMTXMultVec(proj, &edge, &edge);
     PSMTXMultVec(proj, &edgeNeg, &edgeNeg);
     PSVECSubtract(&edgeNeg, &edge, &edgeNeg);
-    model->SetJObjRotationZ(4.712389f + (float)atan2(v.y, v.x));
+    model->SetJObjRotationZ(4.712389f + atan2f(v.y, v.x));
     if (probe.z < 0xFFFD34) {
         alpha -= 0x20;
     } else {
@@ -246,12 +238,12 @@ void clLensFlare::Update() {
 
 void clLensFlare::Draw() {
     int j;
-    int frame;
+    unsigned char frame;
     int i;
     float t;
 
     if (model != 0 && alpha != 0) {
-        frame = (int)((float)alpha * spread);
+        frame = (float)alpha * spread;
         for (i = 0; i < dobjCount; i++) {
             if (dobjs[i]) {
                 for (j = 0; j < dobjCount; j++) {
@@ -261,13 +253,14 @@ void clLensFlare::Draw() {
                         HSD_DObjSetFlags(dobjs[j], 1);
                     }
                 }
-                SetMObjFlag((HSD_MObj *)(HSD_DObjGetMObj(dobjs[i])), frame);
+                MObj_SetAdjustColorAlpha((HSD_MObj *)(HSD_DObjGetMObj(dobjs[i])), frame);
                 if (i < 2) {
                     t = 0.0f;
                 } else {
                     t = (float)(i - 1) / (float)(dobjCount - 2);
                 }
-                model->SetJObjPositionXYZ(edgeNeg.x * t + edge.x, edgeNeg.y * t + edge.y, edgeNeg.z * t + edge.z);
+                model->SetJObjPositionXYZ(edgeNeg.x * t + edge.x, edgeNeg.y * t + edge.y,
+                                          edgeNeg.z * t + edge.z);
                 t = scale * (0.01f * (1.5f * ((float)i / (float)dobjCount) + 1.0f));
                 model->SetJObjScaleXYZ(t, t, t);
                 model->RenderJObjTree(7);

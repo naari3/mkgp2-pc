@@ -6,28 +6,24 @@
  * function's address.
  */
 #include "game/sprite/Sprite.h"
+#include "game/MenuInputReset.h"
 #include "game/clGame.h"
 #include "game/GameIds.h"
 #include "game/clsound/ClSound.h"
-#include "game/types/c_region.h"
 #include "game/types/PlayerData.h"
 #include "game/types/clButtonLamp.h"
-C_REGION_BEGIN
-/* 18 TUs merged by tools/merge_tus.py, .text 0x801b7ef8..0x801ba034.
- * Each section is the preprocessed original TU with its names suffixed _pN
- * (tools/extab_user_renames.json maps the symbols back). */
+/* Made from 18 units by tools/merge_tus.py (they held .text
+ * 0x801B7EF8..0x801BA034). */
 /* ==== .bss pool: countdown sprites, used through the section anchor by FlowTimer_UpdateDigits and __ct__6clFlowFv ==== */
 /* defined in C++ mode: a C++ TU lays .bss out in definition order, a C TU in first-use order */
 #include "game/types/size_t.h"
-C_REGION_END
 #include "game/types/Sprite.h"
 extern "C" {
 Sprite *g_flowTimerDigitSprites[3];
 Sprite *g_flowTimerRingSprites[4];
 short *g_flowTimerDigitParams[5];
 }
-C_REGION_BEGIN
-
+extern "C" {
 /* .sdata: reset to -1 when the flow ends (clFlow::~clFlow). */
 int g_flowBannerState = -1;
 #include "game/types/CupCourseEntry.h"
@@ -45,26 +41,25 @@ CupCourseEntry g_cupCourseEntries[9][8] = {
 };
 
 CourseSelectEntry g_courseSelectEntries[16] = {
-    { 7, 0, 0, 0x1B4F, 0x1B4F, 0x1729 },
-    { 7, 1, 0, 0x1B4F, 0x1B4F, 0x1729 },
-    { 1, 0, 0, 0x1B4F, 0x1B4F, 0x172A },
-    { 1, 1, 0, 0x1B4F, 0x1B4F, 0x172A },
-    { 8, 0, 0, 0x1B4F, 0x1B4F, 0x172B },
-    { 8, 1, 0, 0x1B4F, 0x1B4F, 0x172B },
-    { 2, 0, 0, 0x1B4F, 0x1B4F, 0x172C },
-    { 2, 1, 0, 0x1B4F, 0x1B4F, 0x172C },
-    { 3, 0, 0, 0x1B4F, 0x1B4F, 0x172D },
-    { 3, 1, 0, 0x1B4F, 0x1B4F, 0x172D },
-    { 4, 0, 0, 0x1B4F, 0x1B4F, 0x172E },
-    { 4, 1, 0, 0x1B4F, 0x1B4F, 0x172E },
-    { 5, 0, 0, 0x1B4F, 0x1B4F, 0x172F },
-    { 5, 1, 0, 0x1B4F, 0x1B4F, 0x172F },
-    { 6, 0, 0, 0x1B4F, 0x1B4F, 0x1730 },
-    { 6, 1, 0, 0x1B4F, 0x1B4F, 0x1730 }
+    { CUP_YI, 0, 0, 0x1B4F, 0x1B4F, 0x1729 },
+    { CUP_YI, 1, 0, 0x1B4F, 0x1B4F, 0x1729 },
+    { CUP_MR, 0, 0, 0x1B4F, 0x1B4F, 0x172A },
+    { CUP_MR, 1, 0, 0x1B4F, 0x1B4F, 0x172A },
+    { CUP_DN, 0, 0, 0x1B4F, 0x1B4F, 0x172B },
+    { CUP_DN, 1, 0, 0x1B4F, 0x1B4F, 0x172B },
+    { CUP_DK, 0, 0, 0x1B4F, 0x1B4F, 0x172C },
+    { CUP_DK, 1, 0, 0x1B4F, 0x1B4F, 0x172C },
+    { CUP_WC, 0, 0, 0x1B4F, 0x1B4F, 0x172D },
+    { CUP_WC, 1, 0, 0x1B4F, 0x1B4F, 0x172D },
+    { CUP_PC, 0, 0, 0x1B4F, 0x1B4F, 0x172E },
+    { CUP_PC, 1, 0, 0x1B4F, 0x1B4F, 0x172E },
+    { CUP_KP, 0, 0, 0x1B4F, 0x1B4F, 0x172F },
+    { CUP_KP, 1, 0, 0x1B4F, 0x1B4F, 0x172F },
+    { CUP_RB, 0, 0, 0x1B4F, 0x1B4F, 0x1730 },
+    { CUP_RB, 1, 0, 0x1B4F, 0x1B4F, 0x1730 }
 };
 
 #include "game/types/clJobRunner.h"
-#define CLFLOWPROCESS_PURE
 #include "game/types/clFlowProcess.h"
 /* The menu flow: owns the current menu scene (child) and the countdown,
  * coin and fade sprites shared by the menu screens. */
@@ -80,7 +75,7 @@ public:
 
 clFlowProcess::clFlowProcess() {}
 clFlowProcess::~clFlowProcess() {}
-extern "C" clFlow *clFlow_Create(void) {
+extern "C" struct clJobRunner *clFlow_Create(void) {
     return new clFlow;
 }
 
@@ -129,8 +124,9 @@ CourseSelectEntry *GetCourseSelectEntry(int idx) {
 
 } /* extern "C" */
 
+}
+
 /* ==== clFlow::clFlow (0x801B9928) ==== */
-C_REGION_END
 #include "game/types/operator_new.h"
 #include "game/types/MenuMode.h"
 #include "game/ItemSelectChildSprite.h"
@@ -141,8 +137,6 @@ extern "C"{
 #include "game/DisplayBuffer.h"
 #include "game/AIItemSlot.h"
 /* the int views SpritePairOwner.h and ItemAliasSprite.h already give here */
-#define SPRITEHANDLE_ALPHA_INT
-#define SPRITEHANDLE_RGB_INT
 #include "game/SpriteHandle.h"
 #include "game/clRom.h"
 #include "game/clJobRunner.h"
@@ -236,53 +230,24 @@ int FlowTimer_Set(float);
 void FlowCoinDisplay_Show(int);
 }
 
-inline Sprite::Sprite(int anim, int loop, float x, float y) {
-    float scale = 1.0f;
-    Sprite_CreateWithParams(this, anim, loop, x, y, scale, scale, 0.0f, 0.0f);
-}
-extern "C"{ extern void *teSingleton_clMenuInput_vtable_803FDF28[], *clMenuInput_vtable_803FDF40[]; void *Alloc(unsigned long); }
-inline void CourseEnsureInput() {
-    if (((g_pInputState) == 0 ? 0 : (g_pInputState)) == 0) {
-        InputState *p = (InputState *)Alloc(0x28);
-        if (p) {
-            *(void **)p = teSingleton_clMenuInput_vtable_803FDF28;
-            g_pInputState = p;
-            *(void **)p = clMenuInput_vtable_803FDF40;
-            p->enabled = 0;
-            p->flag5 = 1;
-            p->armed = 1;
-            p->notch = 0;
-            p->idleTimer = 0;
-            p->cooldown = 0;
-            p->dir = INPUT_STEP_NONE;
-            p->held = 0;
-            p->edge = 0;
-            p->buttons = 0;
-            p->prevButtons = 0;
-        }
-    }
-    StrPcb_GetInstance()->ForceRunNeutral();
-    StrPcb_GetInstance()->ResetCommandsNeutral(1);
-}
 clFlow::clFlow() {
     Frame_SetClearColor(0, 0, 0, 0);
-    delete g_pInputState;
-    g_pInputState = 0;
-    clButtonLamp_Destroy();
+    teSingleton<clMenuInput>::DeleteInstance();
+    clButtonLamp::Destroy();
     SpriteHandle_ResetAll();
     clRom_PurgeAll();
     ProcessSystemTick(0);
     PcbSlot_ResetScratchAreas();
     CommBroadcast_ClearTable();
     SyncSlot_Reset();
-    PreloadResource(0x186E);
-    PreloadResource(0x186F);
-    PreloadResource(0x1870);
-    PreloadResource(0x1871);
-    PreloadResource(0x1872);
-    PreloadResource(0x1873);
-    PreloadResource(0x1874);
-    PreloadResource(0x1875);
+    PreloadResource(RES_JOU_CAPTION_CANCEL);
+    PreloadResource(RES_JOU_CAPTION_CANCEL_WIDE);
+    PreloadResource(RES_JOU_CAPTION_BACK);
+    PreloadResource(RES_JOU_CAPTION_PAGE);
+    PreloadResource(RES_JOU_CAPTION_SKIP);
+    PreloadResource(RES_JOU_CAPTION_ERASE);
+    PreloadResource(RES_JOU_CAPTION_OK);
+    PreloadResource(RES_JOU_CAPTION_SELECT);
     ProcessSystemTick(0);
     finished = 0;
     g_flowActive = 1;
@@ -319,15 +284,15 @@ clFlow::clFlow() {
         for (i = 0; i < 3; i++) g_flowTimerDigitSprites[i]->SetPos(584.0f, 64.0f);
         for (i = 0; i < 4; i++) g_flowTimerRingSprites[i]->SetPos(584.0f, 56.0f);
     }
-    g_flowHintSpriteA = new Sprite(0x74, 1, 346.0f, 454.0f);
-    g_flowHintSpriteB = new Sprite(0x4A, 1, 192.0f, 450.0f);
+    g_flowHintSpriteA = new Sprite(0x74, 1, 346.0f, 454.0f, 1.0f, 1.0f, 0.0f, 0.0f);
+    g_flowHintSpriteB = new Sprite(0x4A, 1, 192.0f, 450.0f, 1.0f, 1.0f, 0.0f, 0.0f);
     g_flowHintAlpha = 0.0f;
     g_flowHintFade = 0;
     g_flowHintVariant = 9;
     ProcessSystemTick(0);
     if (g_continueChosen) {
         if (g_continueAsBattleGuest) {
-            CourseEnsureInput();
+            MenuInput_CreateNeutral();
             if (CountPeersWithRole(-1) == 1) {
                 SetLocalPcbRole(0);
                 g_gameMode = GAMEMODE_GP;
@@ -335,17 +300,17 @@ clFlow::clFlow() {
             }
             child = new clFlowClass;
         } else if (g_gameMode == GAMEMODE_VS) {
-            CourseEnsureInput();
+            MenuInput_CreateNeutral();
             g_gameMode = GAMEMODE_GP;
             child = new clFlowClass;
         } else if (g_continueAfterGpClear) {
-            CourseEnsureInput();
+            MenuInput_CreateNeutral();
             if (PlayerData_IsCurrentCupStageCleared(&g_playerData))
                 child = new clFlowCup;
             else
                 child = new clFlowRound;
         } else {
-            CourseEnsureInput();
+            MenuInput_CreateNeutral();
             child = new clFlowChara;
         }
     } else
@@ -354,8 +319,8 @@ clFlow::clFlow() {
     g_continueAsBattleGuest = 0;
     g_continueAfterGpClear = 0;
     FlowCoinDisplay_Show(0);
-    clButtonLamp_GetInstance()->SetEnabled(1);
-    clButtonLamp_GetInstance()->SetStatus(1);
+    clButtonLamp::GetInstance()->SetEnabled(1);
+    clButtonLamp::GetInstance()->SetStatus(1);
 }
 
 /* ==== clFlow::~clFlow (0x801B9740) ==== */
@@ -364,14 +329,14 @@ extern Sprite *g_flowTimerDigitSprites[3];
 extern Sprite *g_flowTimerRingSprites[4];
 }
 clFlow::~clFlow() {
-    ReleaseResource(0x186E);
-    ReleaseResource(0x186F);
-    ReleaseResource(0x1870);
-    ReleaseResource(0x1871);
-    ReleaseResource(0x1872);
-    ReleaseResource(0x1873);
-    ReleaseResource(0x1874);
-    ReleaseResource(0x1875);
+    ReleaseResource(RES_JOU_CAPTION_CANCEL);
+    ReleaseResource(RES_JOU_CAPTION_CANCEL_WIDE);
+    ReleaseResource(RES_JOU_CAPTION_BACK);
+    ReleaseResource(RES_JOU_CAPTION_PAGE);
+    ReleaseResource(RES_JOU_CAPTION_SKIP);
+    ReleaseResource(RES_JOU_CAPTION_ERASE);
+    ReleaseResource(RES_JOU_CAPTION_OK);
+    ReleaseResource(RES_JOU_CAPTION_SELECT);
     if (g_flowBgmStarted) {
         if (clStream_IsPlaying(BGM_SYS_SLT)) {
             clStream_stop(BGM_SYS_SLT);
@@ -404,16 +369,13 @@ clFlow::~clFlow() {
         delete g_flowTimerRingSprites[j];
         g_flowTimerRingSprites[j] = 0;
     }
-    delete g_pInputState;
-    g_pInputState = 0;
-    clButtonLamp_Destroy();
+    teSingleton<clMenuInput>::DeleteInstance();
+    clButtonLamp::Destroy();
     SpriteHandle_ResetAll();
     clRom_PurgeAll();
 }
-C_REGION_BEGIN
 
 /* ==== clFlow::Update (0x801B8EC0) ==== */
-C_REGION_END
 #include "game/SpritePairOwner.h"
 extern "C"{
 extern signed char g_flowTimerDigitStyle, g_flowTimerRingStyle;
@@ -421,12 +383,8 @@ extern signed char g_flowTimerDigitStyle, g_flowTimerRingStyle;
 }
 extern "C"{
 /* types/CoinInput.h defines it inline; the flow calls it out of line */
-void CGameCoin_ProcessInput(InputState *);
 #include "game/CardSession.h"
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
-void GXDrawDone();
+#include <dolphin/gx/GXManage.h>
 
 int FlowTimer_UpdateDigits();
 #include "game/CreditMgr.h"
@@ -435,12 +393,19 @@ extern short g_flowCaptionParam;
 extern short *g_flowCoinTensDigit, *g_flowCoinUnitsDigit, *g_flowCostTensDigit, *g_flowCostUnitsDigit;
 }
 
+/* One frame of the menu flow: coin input, the card session and the button
+ * lamp, then the current step (child). When the step returns the id of the
+ * next one (FLOW_*), deletes it, frees the sprites and loaded files, and
+ * makes the next step; FLOW_FINISHED ends the flow. Then the shared parts the
+ * steps leave running: the background banner, the guide and caption sprites,
+ * the countdown digits, the coin and credit counts and the hint's fade.
+ * Returns 4 once finished, else -2. */
 int clFlow::Update() {
     if (finished) return 4;
-    if (MenuInput_Get()) CGameCoin_ProcessInput(MenuInput_Get());
+    if (teSingleton<clMenuInput>::GetInstance()) teSingleton<clMenuInput>::GetInstance()->ProcessInput();
     SprSlot_ClearAll();
     CardSession_Step();
-    StatusOutput_Update(clButtonLamp_GetInstance());
+    clButtonLamp::GetInstance()->Update();
     int next = -1;
     if (child) next = child->Update();
     if (next != -1) {
@@ -519,7 +484,7 @@ int clFlow::Update() {
             if (g_flowBannerState == 0) {
                 if (!g_flowBannerSprite->AdvanceAnim(0.0165f)) {
                     g_flowBannerSprite->SetupAnim(0x4C, 1, 0);
-                    g_flowBannerSprite->SetFlag(1);
+                    g_flowBannerSprite->SetLoop(1);
                     ++g_flowBannerState;
                 }
             } else if (g_flowBannerState == 1)
@@ -530,12 +495,11 @@ int clFlow::Update() {
         unsigned char active = g_flowGuideSprite->AdvanceAnim(0.0165f);
         if (g_flowGuideState == 0 && !active) {
             g_flowGuideSprite->SetupAnim(0x1DD, 0, 0);
-            g_flowGuideSprite->SetAnimParam(0x1AD4, (short)g_flowGuideMsgId);
+            g_flowGuideSprite->SetAnimParam(RES_TITLE_CARD_QUESTION, (short)g_flowGuideMsgId);
             g_flowGuideSprite->Preload();
             Sprite *sprite = g_flowGuideSprite;
-            sprite->x = -26.0f;
-            sprite->y = 45.0f;
-            g_flowGuideSprite->SetFlag(1);
+            sprite->SetPos(-26.0f, 45.0f);
+            g_flowGuideSprite->SetLoop(1);
             ++g_flowGuideState;
         }
         if (g_flowGuideState == 2 && !active) {
@@ -549,7 +513,7 @@ int clFlow::Update() {
         if (g_flowCaptionState == 0 && !active) {
             if (g_flowCaptionKind == 13) {
                 g_flowCaptionSprite->SetupAnim(0x167, 1, 0);
-                g_flowCaptionSprite->SetAnimParam(0x1D3E, g_flowCaptionParam);
+                g_flowCaptionSprite->SetAnimParam(RES_CHARA_PORTRAIT_MARIO, g_flowCaptionParam);
             }
             if (g_flowCaptionKind == 21) {
                 if (g_flowCaptionAlt)
@@ -557,7 +521,7 @@ int clFlow::Update() {
                 else
                     g_flowCaptionSprite->SetupAnim(0x184, 1, 0);
             }
-            g_flowCaptionSprite->SetFlag(1);
+            g_flowCaptionSprite->SetLoop(1);
             ++g_flowCaptionState;
         }
         if (g_flowCaptionState == 2) {
@@ -565,9 +529,8 @@ int clFlow::Update() {
             if (g_flowCaptionKind == 13 && !active) {
                 g_flowCaptionSprite->SetupAnim(0x150, 1, 0);
                 Sprite *sprite = g_flowCaptionSprite;
-                sprite->x = 320.0f;
-                sprite->y = 265.0f;
-                g_flowCaptionSprite->SetFlag(1);
+                sprite->SetPos(320.0f, 265.0f);
+                g_flowCaptionSprite->SetLoop(1);
             }
             if (g_flowCaptionKind == 21) {
                 int frame = g_flowCaptionTimer;
@@ -643,10 +606,8 @@ int clFlow::Update() {
     }
     return -2;
 }
-C_REGION_BEGIN
 
 /* ==== clFlow::Draw (0x801B8BD8) ==== */
-C_REGION_END
 void clFlow::Draw() {
     if (g_flowBgSprite) g_flowBgSprite->Draw();
     if (g_flowBannerSprite) g_flowBannerSprite->Draw();
@@ -695,10 +656,8 @@ void clFlow::Draw() {
     }
     SpriteHandle_DrawAllLayersThunk1();
 }
-C_REGION_BEGIN
 
 /* ==== SetupBgSprites (0x801B8A80) ==== */
-C_REGION_END
 extern "C" int SetupBgSprites(unsigned char enable) {
     if (g_flowBannerState >= 0 && enable == 1) {
         return 0;
@@ -730,7 +689,6 @@ extern "C" int SetupBgSprites(unsigned char enable) {
     }
     return 1;
 }
-C_REGION_BEGIN
 
 /* ==== FlowModeBanner_SetAnim (0x801B89C8) ==== */
 extern "C" {
@@ -760,11 +718,6 @@ int FlowModeBanner_SetAnim(unsigned char flag) {
 } /* extern "C" */
 
 /* ==== FlowGuide_Open (0x801B8918) ==== */
-C_REGION_END
-static inline void SpriteObj_SetPos(Sprite *sprite, float x, float y) {
-    sprite->x = x;
-    sprite->y = y;
-}
 extern "C" int FlowGuide_Open(int value) {
     if (!g_flowActive) {
         return 0;
@@ -772,17 +725,16 @@ extern "C" int FlowGuide_Open(int value) {
     delete g_flowGuideSprite;
     g_flowGuideMsgId = value;
     g_flowGuideSprite = new Sprite(0xC8, 0, 0);
-    g_flowGuideSprite->SetAnimParam(0x1AD4, value);
+    g_flowGuideSprite->SetAnimParam(RES_TITLE_CARD_QUESTION, value);
     g_flowGuideSprite->Preload();
-    SpriteObj_SetPos(g_flowGuideSprite, -26.0f, 45.0f);
+    g_flowGuideSprite->SetPos(-26.0f, 45.0f);
     g_flowGuideState = 0;
     return 1;
 }
-C_REGION_BEGIN
 
 /* ==== FlowGuide_SetText (0x801B8874) ==== */
 extern "C" {
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 int FlowGuide_SetText(int value) {
     struct Sprite *sprite = g_flowGuideSprite;
     if (sprite == 0) {
@@ -793,10 +745,10 @@ int FlowGuide_SetText(int value) {
     }
     g_flowGuideMsgId = value;
     sprite->SetupAnim(0x1DD, 0, 0);
-    g_flowGuideSprite->SetAnimParam(0x1AD4, (short)value);
+    g_flowGuideSprite->SetAnimParam(RES_TITLE_CARD_QUESTION, (short)value);
     g_flowGuideSprite->Preload();
-    SpriteObj_SetPos(g_flowGuideSprite, -26.0f, 45.0f);
-    g_flowGuideSprite->SetFlag(1);
+    g_flowGuideSprite->SetPos(-26.0f, 45.0f);
+    g_flowGuideSprite->SetLoop(1);
     return 1;
 }
 } /* extern "C" */
@@ -812,16 +764,16 @@ int FlowGuide_Close(void) {
         return 0;
     }
     sprite->SetupAnim(0xC7, 0, 0);
-    g_flowGuideSprite->SetAnimParam(0x1AD4, (short)g_flowGuideMsgId);
+    g_flowGuideSprite->SetAnimParam(RES_TITLE_CARD_QUESTION, (short)g_flowGuideMsgId);
     g_flowGuideSprite->Preload();
-    SpriteObj_SetPos(g_flowGuideSprite, -26.0f, 45.0f);
-    g_flowGuideSprite->SetFlag(0);
+    g_flowGuideSprite->SetPos(-26.0f, 45.0f);
+    g_flowGuideSprite->SetLoop(0);
     g_flowGuideState = 2;
     return 1;
 }
 
 /* ==== FlowGuide_IsActive (0x801B87B0) ==== */
-int FlowGuide_IsActive(void) {
+unsigned char FlowGuide_IsActive(void) {
     if (g_flowGuideSprite != 0) {
         return 1;
     }
@@ -830,7 +782,6 @@ int FlowGuide_IsActive(void) {
 } /* extern "C" */
 
 /* ==== FlowCaption_Open (0x801B85DC) ==== */
-C_REGION_END
 extern "C"{
 int FlowCaption_Open(int kind, unsigned char alt, short param);
 }
@@ -850,14 +801,14 @@ int FlowCaption_Open(int kind, unsigned char alt, short param) {
         }
         g_flowCaptionSprite->SetPos(320.0f, 210.0f);
         g_flowCaptionSprite->SetScaleY(0.0f);
-        g_flowCaptionSprite->SetFlag(1);
+        g_flowCaptionSprite->SetLoop(1);
         g_flowCaptionState = 2;
         return 1;
     }
     if (kind == 0xD) {
         Sprite *s = new Sprite(0x1C, 1, 0);
         g_flowCaptionSprite = s;
-        s->SetAnimParam(0x1D3E, param);
+        s->SetAnimParam(RES_CHARA_PORTRAIT_MARIO, param);
         g_flowCaptionSprite->SetPos(320.0f, 348.0f);
     }
     if (kind == 0x15) {
@@ -871,7 +822,6 @@ int FlowCaption_Open(int kind, unsigned char alt, short param) {
     g_flowCaptionState = 0;
     return 1;
 }
-C_REGION_BEGIN
 
 /* ==== FlowCaption_Decide (0x801B8540) ==== */
 extern "C" {
@@ -887,7 +837,7 @@ int FlowCaption_Decide(short value) {
     g_flowCaptionState = 2;
     if (g_flowCaptionKind == 0xD) {
         sprite->SetupAnim(0x1A, 0, 0);
-        g_flowCaptionSprite->SetAnimParam(0x1D3E, value);
+        g_flowCaptionSprite->SetAnimParam(RES_CHARA_PORTRAIT_MARIO, value);
         g_flowCaptionSprite->Preload();
     }
     return 1;
@@ -903,9 +853,9 @@ int FlowCaption_SetValue(short value) {
         return 0;
     }
     sprite->SetupAnim(0x167, 0, 0);
-    g_flowCaptionSprite->SetAnimParam(0x1D3E, value);
+    g_flowCaptionSprite->SetAnimParam(RES_CHARA_PORTRAIT_MARIO, value);
     g_flowCaptionSprite->Preload();
-    g_flowCaptionSprite->SetFlag(1);
+    g_flowCaptionSprite->SetLoop(1);
     return 1;
 }
 
@@ -935,7 +885,7 @@ int FlowCaption_Close(short value) {
     }
     if (g_flowCaptionState <= 1) {
         sprite->SetupAnim(0x1B, 0, 0);
-        g_flowCaptionSprite->SetAnimParam(0x1D3E, value);
+        g_flowCaptionSprite->SetAnimParam(RES_CHARA_PORTRAIT_MARIO, value);
         g_flowCaptionSprite->Preload();
     } else {
         sprite->SetupAnim(0x13, 1, 0);
@@ -1003,7 +953,8 @@ int FlowTimer_Set(float value) {
 }
 
 /* ==== FlowTimer_UpdateDigits (0x801B7EF8) ==== */
-/* MSL's <math.h> is not on the game units' include path */
+/* not <math.h>: MWCC takes it, but the host build's <math.h> then rejects
+ * the modf call below (tried) */
 extern double modf(double, double *);
 
 int FlowTimer_UpdateDigits(void) {
@@ -1049,7 +1000,6 @@ int FlowTimer_UpdateDigits(void) {
 
 } /* extern "C" */
 
-C_REGION_END
 
 extern "C" void FlowCoinDisplay_Show(int player) {
     if (player != -1 && g_flowCoinSprite != 0) return;
@@ -1067,8 +1017,8 @@ extern "C" void FlowCoinDisplay_Show(int player) {
         g_flowCoinUnitsDigit = g_flowCoinSprite->FindParam(0x1D64);
         g_flowCostTensDigit = g_flowCoinSprite->FindParam(0x1D65);
         g_flowCostUnitsDigit = g_flowCoinSprite->FindParam(0x1D66);
-        SpriteObj_SetPos(g_flowCoinSprite, 560.0f, 453.0f);
-        g_flowCoinSprite->SetFlag(1);
+        g_flowCoinSprite->SetPos(560.0f, 453.0f);
+        g_flowCoinSprite->SetLoop(1);
         g_flowCoinSprite->layer = 7;
         if (cost != -1) {
             if (coinsTens != 0) {
@@ -1086,7 +1036,7 @@ extern "C" void FlowCoinDisplay_Show(int player) {
                 *g_flowCostUnitsDigit = -1;
             }
         } else {
-            g_flowCoinSprite->SetAnimParam(0x1D62, 0x1D6D);
+            g_flowCoinSprite->SetAnimParam(RES_CREDITS, 0x1D6D);
             *g_flowCoinTensDigit = -1;
             *g_flowCoinUnitsDigit = -1;
             *g_flowCostTensDigit = -1;
@@ -1122,51 +1072,54 @@ void PlayNameDecideSE(void) {
 
 /* Plays the course-name voice for a course index. */
 
-void PlayCourseNameVoice(unsigned int course) {
+/* Says the chosen character's name (clFlowChara passes g_characterId; the
+ * parameter stays unsigned, as the switch compares it). Blinky has a Japanese
+ * and an English line. */
+void PlayCharacterNameVoice(unsigned int chara) {
     int id;
 
-    switch (course) {
-    case 1:
+    switch (chara) {
+    case CHARA_LUIGI:
         id = 0xEC;
         break;
-    case 2:
+    case CHARA_WARIO:
         id = 0x101;
         break;
-    case 3:
+    case CHARA_PEACH:
         id = 0x116;
         break;
-    case 4:
+    case CHARA_BOWSER:
         id = 0x12B;
         break;
-    case 5:
+    case CHARA_TOAD:
         id = 0x141;
         break;
-    case 6:
+    case CHARA_DK:
         id = 0x156;
         break;
-    case 7:
+    case CHARA_YOSHI:
         id = 0x16B;
         break;
-    case 8:
+    case CHARA_PACMAN:
         id = 0x180;
         break;
-    case 9:
+    case CHARA_MSPACMAN:
         id = 0x195;
         break;
-    case 10:
+    case CHARA_BLINKY:
         if (isEnglishVersion() == 0) {
             id = 0x1AA;
         } else {
             id = 0x1BF;
         }
         break;
-    case 11:
+    case CHARA_WALUIGI:
         id = 0x1C0;
         break;
-    case 12:
+    case CHARA_MAMETCH:
         id = 0x1D5;
         break;
-    case 0:
+    case CHARA_MARIO:
     default:
         id = 0xD7;
         break;

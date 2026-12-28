@@ -2,22 +2,23 @@
 #define GAME_TYPES_PATHCURSOR_H
 
 /* One course path waypoint; a list ends at the first negative flag. */
-typedef struct Waypoint {
+struct Waypoint {
     int flag;
     float x, y, z;
-} Waypoint;
+    float SegmentYaw(const Waypoint *b) const;
+    float WaypointDistance(float x, float y, float z) const;
+};
 
-/* Cursor over a course path's waypoint list (PathCursor_InitFromPath /
- * PathCursor_ResetToPath set it up). The path manager embeds one at 0. */
+/* Cursor over a course path's waypoint list (constructor and
+ * PathCursor::ResetToPath set it up). The path manager embeds one at 0. */
 typedef struct PathCursor PathCursor;
 struct PathCursor {
-    /* 0x000 */ int count;        /* CourseData_ResolveByKey: number of waypoints */
+    /* 0x000 */ int count;        /* clLineManager::ResolveByKey: number of waypoints */
     /* 0x004 */ int cursor;       /* current waypoint, -1 before the first */
     /* 0x008 */ int progress;
     /* 0x00C */ Waypoint *points;
-#ifdef __cplusplus
-    PathCursor(Waypoint *points);  /* PathCursor_InitFromPath */
-    ~PathCursor();                 /* PathCursor_Free */
+    PathCursor(Waypoint *points);
+    ~PathCursor();
     void ResetToPath(Waypoint *points);
     int HasPathLoaded();
     int AdvanceIndex(int delta);
@@ -28,7 +29,9 @@ struct PathCursor {
     Waypoint *Advance();
     int FindBestAhead(int start, int from, int to, float x, float y, float z, float *outDist);
     int FindNearest(float *outDist, float x, float y, float z, float maxDist);
-#endif
+    float Distance(float x, float y, float z);
+    float OffsetDistance(int step, float x, float y, float z);
+    float ProjectAlongSegment(int step, float x, float z);
 };
 
 #endif /* GAME_TYPES_PATHCURSOR_H */

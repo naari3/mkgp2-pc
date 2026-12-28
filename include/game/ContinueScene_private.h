@@ -1,5 +1,7 @@
 #ifndef CONTINUE_SCENE_PRIVATE_H
 #define CONTINUE_SCENE_PRIVATE_H
+
+#include "game/types/clRankLog.h"
 #include "game/ItemDisplay.h"
 
 #include "game/ChoicePanel.h"
@@ -35,49 +37,39 @@ extern unsigned char g_continueChosen;
 extern unsigned char g_continueAsBattleGuest;
 extern unsigned char g_continueAfterGpClear;
 #include "game/clGame.h"
-extern clRankLog *g_rankLog;
+#include "game/types/teSingleton.h"
+class clRankLog;
 extern PlayerData g_playerData;
 extern const char *g_continueCreditFormats[2];
 #include "game/types/BackupData.h"
 extern BackupData g_backupData;
-int CreditMgr_GetPlayState(int slot);
-int CreditMgr_GetCoinsNeeded(int slot);
-bool CreditMgr_TryConfirmPlay(int slot);
+#include "game/CreditMgr.h"
 
 
 
 
 
 
-void SpritePairOwner_dtor(SpritePairOwner *p, int flag);
-void SpritePairOwner_Reset(SpritePairOwner *p);
 
 
 void UiSE_CountdownTick(int t);
-void TitleStats_ResetRaceStagingState(clRankLog *log);
 void DebugPrintf(const char *fmt, ...);
 int sprintf(char *buf, const char *fmt, ...);
-unsigned char PlayerData_AllCupsCleared3rd(PlayerData *data, int cc);
-unsigned char PlayerData_HasReachedRound(PlayerData *data, int cc, int cup, int round);
+bool PlayerData_IsUraUnlocked(PlayerData *data, int cc);
+struct PlayerData;
+unsigned char PlayerData_HasReachedRound(struct PlayerData *pd, int cc, int cup, int round);
 }
 
 #include "game/singleton/TimerDisp.h"
 
-#include "game/singleton/RankLog.h"
+class clRankLog;
 
 #include "game/CreditIds.h"
-/* Free play, or no more coins needed for one more race. */
-static inline bool HasEnoughCredit() {
-    if (CreditMgr_GetPlayState(CREDIT_SLOT_GAME) == PLAYSTATE_FREE_PLAY) {
-        return 1;
-    }
-    if (CreditMgr_GetCoinsNeeded(CREDIT_SLOT_NEXT_RACE) == 0) {
-        return 1;
-    }
-    return 0;
+#include "game/CreditReady.h"
+extern "C++" {
+#include <memory>
 }
-
-#include "game/types/CoinPromptHolder.h"
+#include "game/types/SpritePairOwner.h"
 
 #include "game/types/CoinCounter.h"
 
@@ -88,7 +80,7 @@ struct ContinueScene : clMnCardT0Interface {
     unsigned char started;
     CoinCounter *counter;
     ChoicePanel *detail;
-    CoinPromptHolder prompt;
+    std::auto_ptr<SpritePairOwner> prompt;
     ContinueScene(int id);
     ~ContinueScene();
     virtual void _key4();

@@ -4,20 +4,29 @@
 /* PrintState: the card printer's cleaning job (game/PrintState.cpp). The
  * symbols __ct__10PrintStateFv and __dt__10PrintStateFv name the class; the
  * job keeps the state it runs as a pointer to a member function and calls it
- * every frame (IsRunning). nsWakeup's clCardPrinterChecker owns one through
+ * every frame (Step, which returns true once the job has ended).
+ * nsWakeup's clCardPrinterChecker owns one through
  * std::auto_ptr<PrintState>.
  *
- * Members, from their uses: `stage` picks the overlay's text in
- * DrawErrorOverlay (2 inserting, 3 cleaning, 4 complete); `errorCode` is the
+ * Members, from their uses: `stage` picks the text of the cleaning screen
+ * (DrawCleaningScreen, CleaningStage); `errorCode` is the
  * Sci2Card status code of a failed job and 0 after a good one (IsSuccess).
  * The method names are guesses that follow the names the functions had as C
- * functions (they are renamed back to those names in
- * tools/extab_user_renames.json). The states and IsRunning return bool: the
- * caller tests IsRunning's result as a byte while IsRunning passes the
- * state's result through untouched. IsSuccess returns unsigned char (a bool
- * `errorCode == 0` compiles differently). Fail() is the error transition
- * the three waiting states share (inlined; its name is a guess). */
+ * functions (Step was IsRunning, the opposite of what it returns). The
+ * states and Step return bool: the caller tests
+ * Step's result as a byte while Step passes the state's result
+ * through untouched. IsSuccess returns unsigned char (a bool `errorCode ==
+ * 0` compiles differently). Fail() is the error transition the three waiting
+ * states share (inlined; its name is a guess). */
 #include "game/types/pmf.h"
+
+/* PrintState::stage: the cleaning overlay's text. */
+enum CleaningStage {
+    CLEANSTAGE_NONE = 0,
+    CLEANSTAGE_INSERT = 2,    /* "PLASE INSERT CLEANING CARD" */
+    CLEANSTAGE_CLEANING = 3,  /* "NOW CLEANING" */
+    CLEANSTAGE_COMPLETE = 4   /* "PLEASE REMOVE CLEANING CARD" */
+};
 
 class PrintState;
 PMF_TYPE(PrintStateStep, PrintState, bool, ());
@@ -34,9 +43,9 @@ public:
     bool StateFinished();
     bool StateCardEjectWait();
     bool StateCleaningWait();
-    bool StateCardResetWait();
-    void DrawErrorOverlay();
-    bool IsRunning();
+    bool StateCardInsertWait();
+    void DrawCleaningScreen();
+    bool Step();
     unsigned char IsSuccess();
     void StartCleaning();
     bool Fail();

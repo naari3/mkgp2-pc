@@ -8,6 +8,7 @@
  * (nsMenuUtil::clMenuNode), and for the inline destructor SetInput,
  * g_timerDisp and SetRumbleOutput. */
 #include "game/types/KeyBoard.h"
+#include "game/singleton/TimerDisp.h"
 
 extern "C" int Glyph_GetLargeResource(unsigned short code);
 
@@ -112,11 +113,8 @@ struct NameEntry {
                 delete keys[i][j];
             }
         }
-        SetInput(0);
-        if (g_timerDisp != 0) {
-            delete g_timerDisp;
-            g_timerDisp = 0;
-        }
+        teSingleton<clMenuInput>::GetInstance()->SetEnabled(0);
+        TimerDisp_Destroy();
         SetRumbleOutput(0, 0);
         SetRumbleOutput(1, 0);
     }

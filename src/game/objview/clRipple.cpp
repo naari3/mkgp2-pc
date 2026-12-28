@@ -4,13 +4,11 @@
  * and forth (a morph between two copies of the same mesh) while their
  * materials fade.
  *
- * One TU (was objview/fn_8018F1B0.c, fn_8018F1E0.c, fn_8018F4A4.c,
- * fn_8018F614.cpp, zprobe/fn_8018F7D4.c and objview/fn_8018F8A8.c),
- * compiled with -inline deferred: the definitions are in reverse address
- * order. It owns .rodata 0x80378210..0x80378524, .data
+ * Compiled with -inline deferred: the definitions are in reverse
+ * address order. It owns .rodata 0x80378210..0x80378524, .data
  * 0x80495ED0..0x80495EF8, .sdata 0x806CFC58..0x806CFC78 and .sdata2
- * 0x806D9488..0x806D94C0; the compiler emits the class names, RTTI, base
- * list and vtable.
+ * 0x806D9488..0x806D94C0; the compiler emits the class names, RTTI, base list
+ * and vtable.
  */
 #include "game/miyazakishare/DListUtil.h"
 #include "game/GameIds.h"
@@ -26,16 +24,12 @@ struct HSD_JObj;
 
 extern "C" {
 #include "game/Debug.h"
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
+/* HSD runtime prototypes: no shared game header declares these. */
 void *HSD_MemAlloc(unsigned int size);
 void HSD_Free(void *p);
-void *memcpy(void *dst, const void *src, unsigned int n);
 #include "sysdolphin/baselib/jobj.h"
-/* SDK and C library prototypes; see the note above */
-void DCFlushRange(void *p, unsigned int n);
-void GXInvalidateVtxCache(void);
+#include <dolphin/os/OSCache.h>
+#include <dolphin/gx/GXGeometry.h>
 #include "game/clNormal3D.h"
 #include "game/clGame.h"
 }
@@ -135,6 +129,8 @@ struct MorphNode {
             next = item;
         }
     }
+    void Blend(int side, float blend);
+    void Sides(float angles[2]);
 };
 
 struct RippleJointPair {
@@ -163,49 +159,60 @@ static const RippleJointPair sNightPairs[3] = {
 };
 
 static inline float Clamp(float f) {
-    return f<0.0f ? 0.0f : (f>1.0f ? 1.0f : f);
+    return f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f);
 }
 static inline void BlendVector(Vec *dst, const Vec *b, const Vec *a, float blend) {
     int component;
-    float *out=(float *)dst;
-    const float *to=(const float *)a;
-    const float *from=(const float *)b;
-    for (component=0;component<3;component++) {
-        GXDATA_SET_F32(&out[component],blend*(GXDATA_F32(&to[component])-GXDATA_F32(&from[component]))+GXDATA_F32(&from[component]));
+    float *out = (float *)dst;
+    const float *to = (const float *)a;
+    const float *from = (const float *)b;
+    for (component = 0; component < 3; component++) {
+        GXDATA_SET_F32(&out[component], blend * (GXDATA_F32(&to[component]) - GXDATA_F32(&from[component])) +
+                                            GXDATA_F32(&from[component]));
     }
 }
-static inline void MorphBlend(MorphNode *n, int side, float blend) {
+/* Side side's vertices, blend of the way from the first shape's to the
+ * second's. */
+inline void MorphNode::Blend(int side, float blend) {
     int i;
-    for (i=0;i<n->count;i++) {
-        Vec *a=&n->input[0][n->indices[0][i]];
-        Vec *b=&n->input[1][n->indices[1][i]];
-        Vec *dst=&n->output[side][i];
-        BlendVector(dst,b,a,blend);
+    for (i = 0; i < count; i++) {
+        Vec *a = &input[0][indices[0][i]];
+        Vec *b = &input[1][indices[1][i]];
+        Vec *dst = &output[side][i];
+        BlendVector(dst, b, a, blend);
     }
 }
-static inline void MorphSides(MorphNode *n, float angles[2]) {
+/* Each side's blend and alpha from its angle: below 90 and from 270
+ * degrees the shape follows the sine and fades in twice as fast; from 90
+ * to 270 it stays within a fifth of the second shape while it fades out. */
+inline void MorphNode::Sides(float angles[2]) {
     int side;
-    for (side=0;side<2;side++) {
-        float blend,alpha;
+    for (side = 0; side < 2; side++) {
+        float blend, alpha;
         void *material;
-        blend=0.5f*(1.0f+LUT_Sin12Bit(angles[side]));
-        if (angles[side]<90.0f || angles[side]>=270.0f) {
-            alpha=2.0f*blend;
+        blend = 0.5f * (1.0f + LUT_Sin12Bit(angles[side]));
+        if (angles[side] < 90.0f || angles[side] >= 270.0f) {
+            alpha = 2.0f * blend;
         } else {
-            float t=(angles[side]-90.0f)/180.0f;
-            blend=1.0f-0.20000000298023224f*(1.0f-blend);
-            alpha=1.0f-1.5f*t;
+            float t = (angles[side] - 90.0f) / 180.0f;
+            blend = 1.0f - 0.20000000298023224f * (1.0f - blend);
+            alpha = 1.0f - 1.5f * t;
         }
-        blend=Clamp(blend);
-        alpha=Clamp(alpha);
-        material=n->obj[side] ? n->obj[side]->mobj : 0;
-        if (material) SetMObjFlag((HSD_MObj *)material,(int)(255.0f*alpha));
-        MorphBlend(n,side,blend);
+        blend = Clamp(blend);
+        alpha = Clamp(alpha);
+        material = obj[side] ? obj[side]->mobj : 0;
+        if (material) {
+            MObj_SetAdjustColorAlpha((HSD_MObj *)material, 255.0f * alpha);
+        }
+        Blend(side, blend);
     }
 }
 
 /* Definitions in reverse address order: -inline deferred emits them backwards. */
 
+/* Loads the ripple model of the Mario stage's time of day (day, twilight or
+ * night; the challenge game uses the day one) and links a MorphNode for every
+ * joint pair the model has. Other stages get no model. */
 clRipple::clRipple() {
     const char *cursor;
     HSD_JObj *b;
@@ -214,30 +221,55 @@ clRipple::clRipple() {
     const char *name;
     int count;
     DebugPrintf(" CreateMapEffect : clRipple\n");
-    model=0; head=0; phase=0.0f;
-    name=0; pairs=0; count=0;
+    model = 0;
+    head = 0;
+    phase = 0.0f;
+    name = 0;
+    pairs = 0;
+    count = 0;
     switch (g_cupId) {
     case CUP_MR:
         switch (g_courseVariantIdx) {
-        case 0: name=sDayModel; pairs=sDayPairs; count=3; break;
-        case 1: name=sTwilightModel; pairs=sTwilightPairs; count=3; break;
-        case 2: name=sNightModel; pairs=sNightPairs; count=3; break;
+        case 0:
+            name = sDayModel;
+            pairs = sDayPairs;
+            count = 3;
+            break;
+        case 1:
+            name = sTwilightModel;
+            pairs = sTwilightPairs;
+            count = 3;
+            break;
+        case 2:
+            name = sNightModel;
+            pairs = sNightPairs;
+            count = 3;
+            break;
         }
         break;
-    case CUP_MR_CHALLENGE: name=sDayModel; pairs=sDayPairs; count=3; break;
+    case CUP_MR_CHALLENGE:
+        name = sDayModel;
+        pairs = sDayPairs;
+        count = 3;
+        break;
     }
-    if (!name || !pairs) return;
+    if (!name || !pairs) {
+        return;
+    }
     MObjDefaultClass_Override();
-    model=new clNormal3D(name,0);
+    model = new clNormal3D(name, 0);
     MObjDefaultClass_Restore();
-    cursor=(const char *)pairs;
-    for (int i=0;i<count;cursor+=8,i++) {
-        a=model->ResolveJointByName(((const RippleJointPair *)cursor)->a);
-        b=model->ResolveJointByName(((const RippleJointPair *)cursor)->b);
+    cursor = (const char *)pairs;
+    for (int i = 0; i < count; cursor += 8, i++) {
+        a = model->ResolveJointByName(((const RippleJointPair *)cursor)->a);
+        b = model->ResolveJointByName(((const RippleJointPair *)cursor)->b);
         if (a && b) {
-            MorphNode *n=new MorphNode(a,b);
-            if (head) head->Append(n);
-            else head=n;
+            MorphNode *n = new MorphNode(a, b);
+            if (head) {
+                head->Append(n);
+            } else {
+                head = n;
+            }
         }
     }
 }
@@ -251,27 +283,37 @@ clRipple::~clRipple() {
         n = n->next;
         delete cur;
     }
-    if (model != 0) delete model;
+    if (model != 0) {
+        delete model;
+    }
     model = 0;
     head = 0;
     DebugPrintf(" DeleteMapEffect : clRipple\n");
 }
 
+/* Turns the phase 2/3 degree a frame (a 540-frame cycle). The two halves
+ * of each pair run half a turn apart: each blends its mesh between the two
+ * copies by the sine of its angle and fades in while the sine rises, then
+ * stays near the second copy and fades out while it falls (Sides). */
 void clRipple::Update() {
     MorphNode *n;
     if (model) {
         phase += 0.6666666865348816f;
-        if (phase>=360.0f) phase-=360.0f;
-        for (n=head;n;n=n->next) {
-            float p=phase;
+        if (phase >= 360.0f) {
+            phase -= 360.0f;
+        }
+        for (n = head; n; n = n->next) {
+            float p = phase;
             if (n->obj[0] && n->obj[1]) {
                 float angles[2];
-                angles[0]=p;
-                angles[1]=180.0f+p;
-                if (angles[1]>=360.0f) angles[1]-=360.0f;
-                MorphSides(n,angles);
-                DCFlushRange(n->output[0],n->count*12);
-                DCFlushRange(n->output[1],n->count*12);
+                angles[0] = p;
+                angles[1] = 180.0f + p;
+                if (angles[1] >= 360.0f) {
+                    angles[1] -= 360.0f;
+                }
+                n->Sides(angles);
+                DCFlushRange(n->output[0], n->count * 12);
+                DCFlushRange(n->output[1], n->count * 12);
             }
         }
         GXInvalidateVtxCache();

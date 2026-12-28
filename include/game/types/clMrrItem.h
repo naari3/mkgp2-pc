@@ -6,12 +6,7 @@
 #include "game/types/ItemUseStats.h"
 #include "game/types/KartDriver.h"
 extern "C" {
-int Item_GetResourceId(int);
-int ItemUseStats_GetUsedItemId(ItemUseStats *);
-int ItemUseStats_GetCountCat5_6_8(ItemUseStats *);
-int ItemUseStats_GetCountCat7_9(ItemUseStats *);
-int ItemUseStats_GetCountBanana(ItemUseStats *);
-int ItemUseStats_GetCountShell(ItemUseStats *);
+int Item_GetResourceId(int itemDestId);
 }
 struct clMrrItemEffect;
 struct clMrrItem {
@@ -28,9 +23,18 @@ struct clMrrItem {
     virtual ~clMrrItem();
     KartDriver *owner;
     int layer;
-    int state, item, cat568, cat79, bananas, shells, category;
+    /* category: which of the kart's ItemUseStats counts went up. */
+    enum Use {
+        USE_NONE = 0,
+        USE_THROWN = 1,
+        USE_DROPPED = 2,
+        USE_SELF = 3,    /* a hammer or an item used on the kart itself */
+        USE_GONE = 4     /* the item has been used up (CheckUsed) */
+    };
+    /* last*: the kart's ItemUseStats counts when last looked at. */
+    int state, item, lastThrown, lastDropped, lastHammer, lastSelfUse, category;
     float x,y,scale;
-    std::auto_ptr<clFloatCounter> fade;
+    std::auto_ptr<clFloatCounter> zoom;
     std::auto_ptr<clIntCounter> alpha;
     std::auto_ptr<clFloatCounter> size;
     std::auto_ptr<clIntCounter> color, flash;
@@ -41,5 +45,6 @@ struct clMrrItem {
     void Draw(unsigned char);
     void Update();
     void Trigger();
+    void CheckUsed();
 };
 #endif

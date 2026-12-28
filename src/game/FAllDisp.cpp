@@ -1,41 +1,36 @@
 /*
- * 0x80231D4C..0x802321D4: clFAllDisp, the pulsing "ALL" banner (resource
- * 0xC6F) that slides in above the face icons.
- * Owns .rodata 0x803DB630..0x803DB6E0: the leading block holds the RTTI names
- * of weak classes whose copies the linker dropped.
+ * 0x80231D4C..0x802321D4: clFAllDisp ("fall"), the pulsing drop-point mark
+ * (RES_DROP_POINT, tpl2_drop_point) that shows where the held item will land. The
+ * local player's KartDriver shows it while it holds a pie, a dropped item or
+ * the Killer 2 (KartItem.cpp).
  */
-#include "game/types/text_word.h"
-
 #include "game/FlowScene.h"
+#include "game/GameIds.h"
 #include "game/SpriteHandle.h"
 #include "game/clGame.h"
-
-
-#pragma force_active on
-/* Class name strings (clFloatCounter, clCounterInterface, clIntCounter,
- * clCTaskInterface, clYTaskInterface, clFaceNRightEye, clFaceNamidaITask,
- * clFaceNLeftEye, clFaceNTears), packed as words.
- * fakematch (hand-written class names): these are the RTTI names of classes
- * the unit used, kept in .rodata after the linker dropped their tables; the
- * clFaceN* classes appear nowhere else in the binary. natural: the classes
- * themselves, with their weak tables, as dead-stripped users marked ASSUMED
- * (matching_rules §0, 12-02 00:07Z); not tried yet. */
-extern const unsigned int kFAllDisp_classNames[40] = {TEXT_WORD('c', 'l', 'F', 'l'), TEXT_WORD('o', 'a', 't', 'C'), TEXT_WORD('o', 'u', 'n', 't'), TEXT_WORD('e', 'r', 0, 0), TEXT_WORD('c', 'l', 'C', 'o'), TEXT_WORD('u', 'n', 't', 'e'), TEXT_WORD('r', 'I', 'n', 't'), TEXT_WORD('e', 'r', 'f', 'a'), TEXT_WORD('c', 'e', 0, 0), TEXT_WORD('c', 'l', 'I', 'n'), TEXT_WORD('t', 'C', 'o', 'u'), TEXT_WORD('n', 't', 'e', 'r'), 0x00000000, TEXT_WORD('c', 'l', 'C', 'T'), TEXT_WORD('a', 's', 'k', 'I'), TEXT_WORD('n', 't', 'e', 'r'), TEXT_WORD('f', 'a', 'c', 'e'), 0x00000000, TEXT_WORD('c', 'l', 'Y', 'T'), TEXT_WORD('a', 's', 'k', 'I'), TEXT_WORD('n', 't', 'e', 'r'), TEXT_WORD('f', 'a', 'c', 'e'), 0x00000000, TEXT_WORD('c', 'l', 'F', 'a'), TEXT_WORD('c', 'e', 'N', 'R'), TEXT_WORD('i', 'g', 'h', 't'), TEXT_WORD('E', 'y', 'e', 0), TEXT_WORD('c', 'l', 'F', 'a'), TEXT_WORD('c', 'e', 'N', 'a'), TEXT_WORD('m', 'i', 'd', 'a'), TEXT_WORD('I', 'T', 'a', 's'), TEXT_WORD('k', 0, 0, 0), TEXT_WORD('c', 'l', 'F', 'a'), TEXT_WORD('c', 'e', 'N', 'L'), TEXT_WORD('e', 'f', 't', 'E'), TEXT_WORD('y', 'e', 0, 0), TEXT_WORD('c', 'l', 'F', 'a'), TEXT_WORD('c', 'e', 'N', 'T'), TEXT_WORD('e', 'a', 'r', 's'), 0x00000000};
-#pragma force_active reset
-
 #include "game/types/clFAllDisp.h"
 
-/* Called once per frame from the kart driver; empty. */
-void clFAllDisp::Update() {}
+clFAllDisp::clFAllDisp()
+    : visible(0), x(0.0f), y(0.0f), fade(new clIntCounter), slide(new clFloatCounter),
+      scale(new clFloatCounter) {
+    PreloadResource(RES_DROP_POINT);
+    fade->Set(0, 0xFF, 15);
+    slide->Set(0.0f, 32.0f, 15);
+    scale->Set(0.6f, 1.08f, 15);
+}
 
+clFAllDisp::~clFAllDisp() { ReleaseResource(RES_DROP_POINT); }
+
+/* The drop-point mark: bobs 32 pixels up and down, growing and fading as it
+ * goes; not drawn in the first-person view. */
 void clFAllDisp::Draw() {
-    if (g_finalLapCoinJumpEnabled == 1) {
+    if (g_firstPersonView == 1) {
         return;
     }
     if (visible) {
         ResCtrl r;
         float s = scale->Value();
-        r.resId = 0xC6F;
+        r.resId = RES_DROP_POINT;
         float px = x;
         float dy = -19.2f;
         r.Show(px, (y + dy) + slide->Value(), 1.0f);
@@ -61,13 +56,5 @@ void clFAllDisp::Draw() {
     }
 }
 
-clFAllDisp::~clFAllDisp() { ReleaseResource(0xC6F); }
-
-clFAllDisp::clFAllDisp()
-    : visible(0), x(0.0f), y(0.0f), fade(new clIntCounter), slide(new clFloatCounter(0.0f)),
-      scale(new clFloatCounter(0.0f)) {
-    PreloadResource(0xC6F);
-    fade->Set(0, 0xFF, 15);
-    slide->Set(0.0f, 32.0f, 15);
-    scale->Set(0.6f, 1.08f, 15);
-}
+/* Called once per frame from the kart driver; empty. */
+void clFAllDisp::Update() {}

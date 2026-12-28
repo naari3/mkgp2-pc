@@ -4,12 +4,10 @@
  * joint is an emitter, particles of three sizes rise and sway, and the vent
  * nearest to the camera carries the bubble sound.
  *
- * One TU (was objview/fn_8018D968.cpp, fn_8018DAD0.c, misc3d/fn_8018DFC4.c,
- * objview/fn_8018E000.c and fn_8018E108.cpp), compiled with -inline deferred:
- * the definitions are in reverse address order. It owns .rodata
- * 0x80377F70..0x80378078, .data 0x80495E50..0x80495E80 and .sdata
- * 0x806CFC18..0x806CFC30; the compiler emits the class names, RTTI, base list
- * and vtable.
+ * Compiled with -inline deferred: the definitions are in reverse
+ * address order. It owns .rodata 0x80377F70..0x80378078, .data
+ * 0x80495E50..0x80495E80 and .sdata 0x806CFC18..0x806CFC30; the compiler
+ * emits the class names, RTTI, base list and vtable.
  */
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clCamera.h"
@@ -17,17 +15,10 @@
 #include "game/types/HSD_TObj.h"
 #include "game/types/HSD_DObj.h"
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
-/* A C aggregate, as in the old C units: `nearest = origin` is then a word
- * copy (lwz/stw), not a float member copy. */
-#pragma cplusplus off
-#include "game/types/c_region.h"
-C_REGION_BEGIN
 #include "game/types/Vec.h"
-C_REGION_END
-#pragma cplusplus on
-#include "game/mapeffect/WeatherSystem.h"
+#include "game/RaceSound.h"
 #include "game/miyazakishare/DListUtil.h"
 struct HSD_JObj;
 struct HSD_MObj;
@@ -43,7 +34,6 @@ extern "C" {
 /* SDK and sysdolphin prototypes on the game-side types this file uses:
  * baselib/dobj.h redefines types/HSD_DObj.h, and dolphin/mtx.h needs the
  * MSL C headers, which this unit builds without. */
-void MObj_SetRenderModeFlags(HSD_MObj *mobj, unsigned int flags);
 #include "sysdolphin/baselib/mobj.h"
 /* as above */
 void HSD_DObjSetFlags(HSD_DObj *dobj, unsigned int flags);
@@ -51,11 +41,10 @@ void HSD_DObjClearFlags(HSD_DObj *dobj, unsigned int flags);
 #include "game/types/mtx_fns.h"
 #include "sysdolphin/baselib/cobj.h"
 #include "game/Cull_SphereInFrustum.h"
-/* as above */
 #include "game/clGame.h"
-/* as above */
 void __assert(char *, int, char *);
-#include "game/MemoryManager_Alloc.h"
+#include "game/JObjInline.h"
+#include "game/types/operator_new.h"
 #include "game/Debug.h"
 }
 
@@ -78,59 +67,84 @@ static const float amplitude[BUBBLE_SIZES] = {2.0f, 1.5f, 1.0f};
 static const float fadeStart[BUBBLE_SIZES] = {60.0f, 90.0f, 120.0f};
 static const float fadeEnd[BUBBLE_SIZES] = {90.0f, 120.0f, 150.0f};
 static const char *sJointName = "RB_road_rb_bubble_joint";
-static const Vec origin = {0.0f, 0.0f, 0.0f};
 
 struct BubbleEmitter {
     HSD_JObj *joint;
     unsigned char delay, burst;
-    char pad[2];
+
+    void GetPosition(Vec *pos) const { HSD_JObjGetTranslation(joint, pos); }
 };
 
 struct BubbleParticle {
     unsigned char type;
-    char pad[3];
     Vec pos;
     float age, scale, speed, frequency, amplitude, offset, alpha;
 };
 
 #include "game/types/clRBBubble.h"
 
-static inline HSD_JObj *child(HSD_JObj *p) { if (p == 0) return 0; return p->child; }
-static inline HSD_JObj *next(HSD_JObj *p) { if (p == 0) return 0; return p->next; }
+#include "game/JObjNav.h"
 
 /* Definitions in reverse address order: -inline deferred emits them backwards. */
 
 clRBBubble::clRBBubble(clNormal3D *root) {
     DebugPrintf(" CreateMapEffect : clRBBubble\n");
-    emitters = 0; count = 0; models = 0; parts = 0; rand64 = 0; rand48 = 0;
-    if (root == 0) return;
-    HSD_JObj *joint = root->ResolveJointByName(sJointName);
-    if (joint == 0) return;
-    HSD_JObj *j;
-    for (j = child(joint); j; j = next(j)) count++;
-    if (count == 0) return;
-    emitters = (BubbleEmitter *)AllocArray(count * sizeof(BubbleEmitter));
-    int i;
-    for (i = 0, j = child(joint); j && i < count; j = next(j), i++) {
-        emitters[i].joint = j; emitters[i].delay = 0; emitters[i].burst = 0;
+    emitters = 0;
+    count = 0;
+    models = 0;
+    parts = 0;
+    rand64 = 0;
+    rand48 = 0;
+    if (root == 0) {
+        return;
     }
-    models = (clNormal3D **)AllocArray(BUBBLE_SIZES * sizeof(clNormal3D *));
-    for (i = 0; i < BUBBLE_SIZES; i++) models[i] = new clNormal3D(sBubbleModels[i], 1);
-    parts = (BubbleParticle *)AllocArray(BUBBLE_PARTICLES * sizeof(BubbleParticle));
-    for (i = 0; i < BUBBLE_PARTICLES; i++) parts[i].type = BUBBLE_FREE;
+    HSD_JObj *joint = root->ResolveJointByName(sJointName);
+    if (joint == 0) {
+        return;
+    }
+    HSD_JObj *j;
+    for (j = HSD_JObjGetChild(joint); j; j = HSD_JObjGetNext(j)) {
+        count++;
+    }
+    if (count == 0) {
+        return;
+    }
+    emitters = new BubbleEmitter[count];
+    int i;
+    for (i = 0, j = HSD_JObjGetChild(joint); j && i < count; j = HSD_JObjGetNext(j), i++) {
+        emitters[i].joint = j;
+        emitters[i].delay = 0;
+        emitters[i].burst = 0;
+    }
+    models = new clNormal3D *[BUBBLE_SIZES];
+    for (i = 0; i < BUBBLE_SIZES; i++) {
+        models[i] = new clNormal3D(sBubbleModels[i], 1);
+    }
+    parts = new BubbleParticle[BUBBLE_PARTICLES];
+    for (i = 0; i < BUBBLE_PARTICLES; i++) {
+        parts[i].type = BUBBLE_FREE;
+    }
 }
 
 clRBBubble::~clRBBubble() {
     int i;
-    if (SoundMgr_IsActive(0x38)) SoundMgr_Stop(0x38);
-    if (emitters != 0) MemoryManager_Free(emitters);
+    if (SoundMgr_IsActive(0x38)) {
+        SoundMgr_Stop(0x38);
+    }
+    if (emitters != 0) {
+        delete[] emitters;
+    }
     if (models != 0) {
         for (i = 0; i < BUBBLE_SIZES; i++) {
-            if (models[i] != 0) delete models[i];
+            if (models[i] != 0) {
+                delete models[i];
+            }
         }
-        MemoryManager_Free(models);
+        delete[] models;
     }
-    if (parts != 0) MemoryManager_Free(parts);
+    if (parts != 0) {
+        delete[] parts;
+    }
     DebugPrintf(" DeleteMapEffect : clRBBubble\n");
 }
 
@@ -140,80 +154,108 @@ void clRBBubble::Enable(bool on) {
     }
 }
 
-static inline BubbleParticle *FreeParticle(clRBBubble *o) {
+inline BubbleParticle *clRBBubble::FreeParticle() {
     int i;
-    for(i=0;i<BUBBLE_PARTICLES;i++) if(o->parts[i].type==BUBBLE_FREE) return &o->parts[i];
+    for (i = 0; i < BUBBLE_PARTICLES; i++) {
+        if (parts[i].type == BUBBLE_FREE) {
+            return &parts[i];
+        }
+    }
     return 0;
 }
-static inline void UpdateParticles(clRBBubble *o) {
+/* Each live bubble rises at its speed and sways from side to side; it fades
+ * out between its type's fade start and end ages, then is freed. */
+inline void clRBBubble::UpdateParticles() {
     BubbleParticle *p;
     int i;
-    for(i=0;i<BUBBLE_PARTICLES;i++) {
+    for (i = 0; i < BUBBLE_PARTICLES; i++) {
         float start;
-        p=&o->parts[i];
-        if(p->type==BUBBLE_FREE) continue;
-        p->pos.y+=p->speed;
-        p->offset=p->amplitude*LUT_Sin12Bit(p->age*p->frequency);
-        start=fadeStart[p->type];
-        if(p->age<start) p->alpha=1.0f;
-        else p->alpha=1.0f-(p->age-start)/(fadeEnd[p->type]-start);
-        { float age=(p->age+=1.0f);
-        if(age>=fadeEnd[p->type]) p->type=BUBBLE_FREE; }
+        p = &parts[i];
+        if (p->type == BUBBLE_FREE) {
+            continue;
+        }
+        p->pos.y += p->speed;
+        p->offset = p->amplitude * LUT_Sin12Bit(p->age * p->frequency);
+        start = fadeStart[p->type];
+        if (p->age < start) {
+            p->alpha = 1.0f;
+        } else {
+            p->alpha = 1.0f - (p->age - start) / (fadeEnd[p->type] - start);
+        }
+        {
+            if ((p->age += 1.0f) >= fadeEnd[p->type]) {
+                p->type = BUBBLE_FREE;
+            }
+        }
     }
 }
-static inline HSD_JObj *GetJoint(BubbleEmitter *e) {
-    HSD_JObj *joint=e->joint;
-    if(!joint) __assert("jobj.h",0x3e4,"jobj");
-    return joint;
-}
-/* The joint is read through two inline levels: its temp is then created
- * after UpdateParticles' locals (inlines expand level by level), so it is
- * coloured just before the final loop's offset IV and frees r26 for it. */
-static inline void CopyPos(Vec *pos, HSD_JObj *joint) {
-    pos->x=joint->translate.x; pos->y=joint->translate.y; pos->z=joint->translate.z;
-}
+/* Each vent within 1500 units of the camera releases a bubble of a random
+ * size every 10 frames, then rests 60 frames after 15. Its speed, scale
+ * and sway vary by up to 10 percent from the size's. Sound 0x38 plays
+ * from the vent nearest the camera. */
 void clRBBubble::Update() {
     clCamera *camera;
-    Vec eye, pos, delta, nearest;
+    Vec eye, pos, delta;
     float best, dist, r;
-    int i;
-    BubbleEmitter *e;
-    BubbleParticle *p;
-    if (!count) return;
-    camera=GetCourseScene3D();
-    if (!camera) return;
-    camera->GetEyePosition(&eye);
-    nearest=origin;
-    best=-1.0f;
-    for(i=0;i<count;i++) {
-        e=&emitters[i];
-        CopyPos(&pos, GetJoint(e));
-        PSVECSubtract(&pos,&eye,&delta);
-        dist=PSVECSquareMag(&delta);
-        if(best<0.0f || dist<best) { best=dist; nearest.x=pos.x; nearest.y=pos.y; nearest.z=pos.z; }
-        if(e->delay) { e->delay--; continue; }
-        if (!(dist<2250000.0f)) continue;
-        p=FreeParticle(this);
-        if(!p) continue;
-        if(++rand64>=64) rand64=0;
-        r=0.2f*g_randTable64[rand64]-0.1f;
-        p->pos.x=pos.x; p->pos.y=pos.y; p->pos.z=pos.z;
-        if(++rand48>=48) rand48=0;
-        p->type=(int)(3.0f*g_randTable48[rand48]);
-        p->age=0.0f;
-        p->scale=r*scale[p->type]+scale[p->type];
-        p->speed=r*speed[p->type]+speed[p->type];
-        p->frequency=frequency[p->type]-r*frequency[p->type];
-        p->amplitude=amplitude[p->type]-r*amplitude[p->type];
-        p->offset=0.0f;
-        p->alpha=1.0f;
-        e->burst++;
-        if(e->burst>=15) { e->burst=0; e->delay=60; }
-        else e->delay=10;
+    if (!count) {
+        return;
     }
-    if(!SoundMgr_IsActive(0x38)) SoundMgr_PlaySE(0x38);
-    SoundMgr_SetPos(0x38,&nearest);
-    UpdateParticles(this);
+    camera = GetCourseScene3D();
+    if (!camera) {
+        return;
+    }
+    camera->GetEyePosition(&eye);
+    Vec nearest = {0.0f, 0.0f, 0.0f};
+    best = -1.0f;
+    for (int i = 0; i < count; i++) {
+        BubbleEmitter *e = &emitters[i];
+        e->GetPosition(&pos);
+        PSVECSubtract(&pos, &eye, &delta);
+        dist = PSVECSquareMag(&delta);
+        if (best < 0.0f || dist < best) {
+            best = dist;
+            nearest = pos;
+        }
+        if (e->delay) {
+            e->delay--;
+            continue;
+        }
+        if (!(dist < 2250000.0f)) {
+            continue;
+        }
+        BubbleParticle *p = FreeParticle();
+        if (!p) {
+            continue;
+        }
+        if (++rand64 >= 64) {
+            rand64 = 0;
+        }
+        r = 0.2f * g_randTable64[rand64] - 0.1f;
+        p->pos = pos;
+        if (++rand48 >= 48) {
+            rand48 = 0;
+        }
+        p->type = (int)(3.0f * g_randTable48[rand48]);
+        p->age = 0.0f;
+        p->scale = r * scale[p->type] + scale[p->type];
+        p->speed = r * speed[p->type] + speed[p->type];
+        p->frequency = frequency[p->type] - r * frequency[p->type];
+        p->amplitude = amplitude[p->type] - r * amplitude[p->type];
+        p->offset = 0.0f;
+        p->alpha = 1.0f;
+        e->burst++;
+        if (e->burst >= 15) {
+            e->burst = 0;
+            e->delay = 60;
+        } else {
+            e->delay = 10;
+        }
+    }
+    if (!SoundMgr_IsActive(0x38)) {
+        SoundMgr_PlaySE(0x38);
+    }
+    SoundMgr_SetPos(0x38, &nearest);
+    UpdateParticles();
 }
 
 void clRBBubble::Draw() {
@@ -225,9 +267,13 @@ void clRBBubble::Draw() {
     int j;
     BubbleParticle *p;
 
-    if (count == 0) return;
+    if (count == 0) {
+        return;
+    }
     cobj = HSD_CObjGetCurrent();
-    if (cobj == 0) return;
+    if (cobj == 0) {
+        return;
+    }
     PSMTXCopy(HSD_CObjGetInvViewingMtxPtr(cobj), inv);
     inv[0][3] = 0.0f;
     inv[1][3] = 0.0f;

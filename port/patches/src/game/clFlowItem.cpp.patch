@@ -1,6 +1,6 @@
 --- a/src/game/clFlowItem.cpp
 +++ b/src/game/clFlowItem.cpp
-@@ -829,10 +829,16 @@ static inline void StoreSelection(PlayerData *p, const ItemSelectState::Slot *s)
+@@ -814,10 +814,16 @@ static inline void StoreSelection(PlayerData *p, const ItemSelectState::Slot *s)
  
  ItemSelectState::~ItemSelectState() {
      PlayerData *player=&g_playerData;

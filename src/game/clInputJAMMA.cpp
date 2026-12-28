@@ -10,13 +10,15 @@
 #include "game/clInputJAMMA.h"
 #include "game/types/clInputInterface.h"
 #include "game/types/RawButtonMap.h"
+#include "game/InputButtons.h"
 
 #include "game/JvsInput.h"
+#include "game/types/clInputJAMMA.h"
 
-extern "C" {
 #include "game/Debug.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 #include "game/types/BackupData.h"
+extern "C" {
 int g_steeringMaxRange;
 int g_steeringCenterRaw;
 int g_accelCenterRaw;
@@ -24,8 +26,6 @@ int g_accelRange;
 int g_brakeCenterRaw;
 int g_brakeRange;
 }
-
-#include "game/types/clInputJAMMA.h"
 
 RawButtonMap kRawGameMap_Raw0[5] = {
     { 0x200, 0x8400 },
@@ -36,8 +36,7 @@ RawButtonMap kRawGameMap_Raw0[5] = {
 };
 
 /* Default analog calibration values. */
-void clInputJAMMA::Initialize()
-{
+void clInputJAMMA::Initialize() {
     JvsInput_ClearBuffers();
     g_steeringCenterRaw = 0x7724;
     g_steeringMaxRange = 0x5000;
@@ -52,10 +51,11 @@ void clInputJAMMA::Initialize()
 
 void clInputJAMMA::Finalize() {}
 
-void clInputJAMMA::Tick() { JvsInput_Poll(); }
+void clInputJAMMA::Tick() {
+    JvsInput_Poll();
+}
 
-clInputJAMMA::clInputJAMMA(int port)
-{
+clInputJAMMA::clInputJAMMA(int port) {
     mPort = port;
     mPressed = 0;
     mHeld = 0;
@@ -69,8 +69,7 @@ clInputJAMMA::clInputJAMMA(int port)
 
 clInputJAMMA::~clInputJAMMA() {}
 
-void clInputJAMMA::SetSteeringCalibration(int raw)
-{
+void clInputJAMMA::SetSteeringCalibration(int raw) {
     int range = 0x5000;
     g_steeringCenterRaw = raw;
     if (raw > raw + 0x5000) {
@@ -80,22 +79,25 @@ void clInputJAMMA::SetSteeringCalibration(int raw)
     DebugPrintf("clInputJAMMA::AX %d %d\n", raw, range);
 }
 
-void clInputJAMMA::SetAccelCalibration(int raw)
-{
+void clInputJAMMA::SetAccelCalibration(int raw) {
     g_accelCenterRaw = raw + 0x800;
     g_accelRange = 0x4000;
     DebugPrintf("clInputJAMMA::R %d %d\n", g_accelCenterRaw, 0x4000);
 }
 
-void clInputJAMMA::SetBrakeCalibration(int raw)
-{
+void clInputJAMMA::SetBrakeCalibration(int raw) {
     g_brakeCenterRaw = raw + 0x800;
     g_brakeRange = 0x4000;
     DebugPrintf("clInputJAMMA::L %d %d\n", g_brakeCenterRaw, 0x4000);
 }
 
-void clInputJAMMA::Read()
-{
+/* One frame of the cabinet's controls: wheel, accelerator and brake from
+ * their analog channels and calibration (wheel -1..1, pedals 0..1), the
+ * player's switches mapped to game bits, the item buttons (masked when off
+ * in the settings; a press in the 18 frames after one is let go is
+ * ignored), the operator switches, and the pedal / wheel bits; then the
+ * pressed edges. */
+void clInputJAMMA::Read() {
     unsigned int bits;
     unsigned short op;
     int d;
@@ -147,30 +149,30 @@ void clInputJAMMA::Read()
         }
     }
 
-    if (g_backupData.itemButtonBlue == 1) {
-        if (mPrev & 0x4000) {
+    if (g_backupData.panel.itemButtonBlue == 1) {
+        if (mPrev & INPUT_ITEM_BLUE) {
             mRepeatA = 0x12;
         } else if (mRepeatA != 0) {
             mRepeatA--;
-            if (bits & 0x4000) {
-                bits &= ~0x4000;
+            if (bits & INPUT_ITEM_BLUE) {
+                bits &= ~INPUT_ITEM_BLUE;
             }
         }
     } else {
-        bits &= ~0x4000;
+        bits &= ~INPUT_ITEM_BLUE;
     }
 
-    if (g_backupData.itemButtonRed == 1) {
-        if (mPrev & 0x8000) {
+    if (g_backupData.panel.itemButtonRed == 1) {
+        if (mPrev & INPUT_ITEM_RED) {
             mRepeatB = 0x12;
         } else if (mRepeatB != 0) {
             mRepeatB--;
-            if (bits & 0x8000) {
-                bits &= ~0x8000;
+            if (bits & INPUT_ITEM_RED) {
+                bits &= ~INPUT_ITEM_RED;
             }
         }
     } else {
-        bits &= ~0x8000;
+        bits &= ~INPUT_ITEM_RED;
     }
 
     if (mBrake > 0.7f && (bits & 1)) {
@@ -179,21 +181,21 @@ void clInputJAMMA::Read()
     }
     op = g_jvsOperatorBits[0];
     if (op & 0x4080) {
-        bits |= 0x1000;
+        bits |= INPUT_TEST;
     }
     if ((op & 0x8000) || (g_jvsPlayerButtons[mPort * 4] & 0x40)) {
-        bits |= 0x800;
+        bits |= INPUT_SERVICE;
     }
     if (mAccelerator > 0.7f) {
-        bits |= 0x100;
+        bits |= INPUT_ACCEL;
     }
     if (mBrake > 0.7f) {
-        bits |= 0x200;
+        bits |= INPUT_BRAKE;
     }
     if (mSteering > 0.6f) {
-        bits |= 0x20;
+        bits |= INPUT_STEER_PLUS;
     } else if (mSteering < -0.6f) {
-        bits |= 0x10;
+        bits |= INPUT_STEER_MINUS;
     }
     prev = mPrev;
     mPrev = bits;
@@ -201,10 +203,24 @@ void clInputJAMMA::Read()
     mHeld = bits;
 }
 
-float clInputJAMMA::GetSteering() { return mSteering; }
-float clInputJAMMA::GetAccelerator() { return mAccelerator; }
-float clInputJAMMA::GetBrake() { return mBrake; }
-unsigned char clInputJAMMA::IsPressed(unsigned int mask) { return (mask & mPressed) != 0; }
-unsigned char clInputJAMMA::IsHeld(unsigned int mask) { return (mask & mHeld) != 0; }
-unsigned int clInputJAMMA::GetPressed(unsigned int mask) { return mPressed & mask; }
-unsigned int clInputJAMMA::GetHeld(unsigned int mask) { return mHeld & mask; }
+float clInputJAMMA::GetSteering() {
+    return mSteering;
+}
+float clInputJAMMA::GetAccelerator() {
+    return mAccelerator;
+}
+float clInputJAMMA::GetBrake() {
+    return mBrake;
+}
+unsigned char clInputJAMMA::IsPressed(unsigned int mask) {
+    return (mask & mPressed) != 0;
+}
+unsigned char clInputJAMMA::IsHeld(unsigned int mask) {
+    return (mask & mHeld) != 0;
+}
+unsigned int clInputJAMMA::GetPressed(unsigned int mask) {
+    return mPressed & mask;
+}
+unsigned int clInputJAMMA::GetHeld(unsigned int mask) {
+    return mHeld & mask;
+}

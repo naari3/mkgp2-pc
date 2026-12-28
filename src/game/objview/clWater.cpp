@@ -1,17 +1,15 @@
 /*
  * 0x801954F4..0x80196028: clWater, the animated water models of the DK
  * courses (puddles, the jungle waterfall and its ripples, the dinosaur
- * course's ripples). Each model is a WaterGroup; each named joint of it an WaterItem
- * that is drawn only when its bounding sphere is in view and whose texture
+ * course's ripples). Each model is a WaterGroup; each named joint of it a
+ * WaterItem, drawn only when its bounding sphere is in view, whose texture
  * scrolls by the WaterItem's speed.
  *
- * One TU (was objview/fn_801954F4.c, fn_8019561C.c, fn_8019571C.c,
- * fn_801957AC.cpp, fn_80195A7C.cpp, MapWaterEffect_Init.c, fn_80195CD4.c,
- * fn_80195DA8.cpp and fn_80195F54.c), compiled with -inline deferred: the
- * definitions are in reverse address order. It owns .rodata
- * 0x8037D220..0x8037D884, .data 0x80495F48..0x80495F98, .sdata
- * 0x806CFCB0..0x806CFCC0 and .sdata2 0x806D9550..0x806D9560; the compiler
- * emits the class names, RTTI, base list and vtable.
+ * Compiled with -inline deferred: the definitions are in reverse
+ * address order. It owns .rodata 0x8037D220..0x8037D884, .data
+ * 0x80495F48..0x80495F98, .sdata 0x806CFCB0..0x806CFCC0 and .sdata2
+ * 0x806D9550..0x806D9560; the compiler emits the class names, RTTI, base list
+ * and vtable.
  */
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/HSD_JObj.h"
@@ -25,11 +23,6 @@ struct HSD_JObj;
 extern "C" {
 #include "game/Debug.h"
 #include "game/clNormal3D.h"
-/* miyazakishare.cpp's; it takes its own Vec view of the corners */
-void JObjTree_GetBounds(HSD_JObj *jobj, Vec *min, Vec *max);
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
 #include "game/types/mtx_fns.h"
 #include "sysdolphin/baselib/jobj.h"
 #include "game/Cull_SphereInFrustum.h"
@@ -228,22 +221,32 @@ clWater::clWater() {
         }
         break;
     }
-    if (params == 0 || count == 0) return;
+    if (params == 0 || count == 0) {
+        return;
+    }
     for (i = 0; i < count; i++) {
         WaterGroup *g = new WaterGroup((WaterModelParams *)&params[i]);
-        if (groups) groups->Append(g);
-        else groups = g;
+        if (groups) {
+            groups->Append(g);
+        } else {
+            groups = g;
+        }
     }
 }
 
 clWater::~clWater() {
-    if (groups != 0) delete groups;
+    if (groups != 0) {
+        delete groups;
+    }
     DebugPrintf(" DeleteMapEffect : clWater\n");
 }
 
+/* On cup 8 (CUP_DN), sets inside while the race has started and the
+ * player's kart is within sBounds on x and z; Draw then skips the water.
+ * The loops over the items do nothing. */
 void clWater::Update() {
     struct KartDriver *kart;
-    float *m;
+    float(*m)[4];
     WaterGroup *g;
     WaterItem *e;
 
@@ -251,10 +254,18 @@ void clWater::Update() {
         if ((kart = g_playerRenderObj) != 0 && IsRaceStarted() == 1) {
             m = kart->GetKartRootMtx();
             inside = 1;
-            if (m[3] < sBounds[0]) return;
-            if (m[3] > sBounds[1]) return;
-            if (m[11] < sBounds[2]) return;
-            if (m[11] > sBounds[3]) return;
+            if (m[0][3] < sBounds[0]) {
+                return;
+            }
+            if (m[0][3] > sBounds[1]) {
+                return;
+            }
+            if (m[2][3] < sBounds[2]) {
+                return;
+            }
+            if (m[2][3] > sBounds[3]) {
+                return;
+            }
         }
         inside = 0;
         for (g = groups; g != 0; g = g->next) {
@@ -262,10 +273,10 @@ void clWater::Update() {
             }
         }
     } else {
-        WaterItem *e2;
-        WaterGroup *g2;
-        for (g2 = groups; g2 != 0; g2 = g2->next) {
-            for (e2 = g2->items; e2 != 0; e2 = e2->next) {
+        WaterItem *item;
+        WaterGroup *group;
+        for (group = groups; group != 0; group = group->next) {
+            for (item = group->items; item != 0; item = item->next) {
             }
         }
     }

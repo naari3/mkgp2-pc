@@ -7,17 +7,16 @@
 #include "game/types/clSceneInterface.h"
 #include "game/types/RoundResult.h"
 #include "game/types/clGameOver.h"
+#include "game/types/FlashFx.h"
 extern "C" {
 #include "game/clGame.h"
 extern unsigned char g_continueChosen;
-#include "game/types/FlashFx.h"
-
 #include "game/clCSSceneCreators.h"
 #include "game/AIItemSlot.h"
 /* resultscene_nm1.cpp returns an int; its callers here take the result as a
  * byte, as the target compares it. */
 unsigned char has_title_changed();
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 }
 /* The result screens' music: the system-select stream, started at its
  * configured volume, unless it is already playing. */

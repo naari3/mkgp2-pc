@@ -77,8 +77,8 @@ unsigned char IsRaceStarted(void);
 extern void* g_pathManager;
 extern void* g_vsPathManager;
 extern void* g_taPathManager;
-int Path_GetTotalCount(void* manager);
-float* Path_GetWaypointPtr(void* manager, int node); /* a node: [1] x, [2] y, [3] z */
+int GetTotalCount__10PathCursorFv(void* manager);
+float* GetWaypointPtr__10PathCursorFi(void* manager, int node); /* a node: [1] x, [2] y, [3] z */
 extern unsigned char g_backupData[]; /* +0x21: the cabinet's number in a link (GameBoot_Init) */
 
 #define MAX_CLIENTS 4
@@ -188,7 +188,7 @@ static int nearest_node(void* manager, int total, int first, int count, const fl
   *best = 0;
   for (int k = 0; k < count; k++) {
     int i = ((first + k) % total + total) % total;
-    const float* node = Path_GetWaypointPtr(manager, i);
+    const float* node = GetWaypointPtr__10PathCursorFi(manager, i);
     float dx, dy, dz, d;
     if (node == NULL) {
       continue;
@@ -244,7 +244,7 @@ static void auto_tick(void) {
    * (a fall, a hit, a short cut) can be far from all of those while the
    * ranking's node stands still; then the whole path is searched. */
   {
-    int total = Path_GetTotalCount(manager);
+    int total = GetTotalCount__10PathCursorFv(manager);
     static float point[4];
     float best = 0, along, left, ax, az, len, t;
     const float *a, *b;
@@ -263,15 +263,15 @@ static void auto_tick(void) {
     }
     /* The kart's place on the line through the nodes: on the piece that
      * ends at the nearest node or on the one that begins there. */
-    a = Path_GetWaypointPtr(manager, at);
-    b = Path_GetWaypointPtr(manager, (at + 1) % total);
+    a = GetWaypointPtr__10PathCursorFi(manager, at);
+    b = GetWaypointPtr__10PathCursorFi(manager, (at + 1) % total);
     ax = b[1] - a[1], az = b[3] - a[3];
     len = sqrtf(ax * ax + az * az);
     t = len > 1e-3f ? ((m[12] - a[1]) * ax + (m[14] - a[3]) * az) / len : 0;
     if (t < 0) {
       at = (at + total - 1) % total;
-      a = Path_GetWaypointPtr(manager, at);
-      b = Path_GetWaypointPtr(manager, (at + 1) % total);
+      a = GetWaypointPtr__10PathCursorFi(manager, at);
+      b = GetWaypointPtr__10PathCursorFi(manager, (at + 1) % total);
       ax = b[1] - a[1], az = b[3] - a[3];
       len = sqrtf(ax * ax + az * az);
       t = len > 1e-3f ? ((m[12] - a[1]) * ax + (m[14] - a[3]) * az) / len : 0;
@@ -286,7 +286,7 @@ static void auto_tick(void) {
      * road beyond it. */
     left = s_auto.lookahead;
     if (len > AUTO_GAP) {
-      const float* p = Path_GetWaypointPtr(manager, (at + total - 1) % total);
+      const float* p = GetWaypointPtr__10PathCursorFi(manager, (at + total - 1) % total);
       float px = a[1] - p[1], pz = a[3] - p[3], plen = sqrtf(px * px + pz * pz);
       if (plen <= AUTO_GAP && plen > 1e-3f) {
         float on = ((m[12] - a[1]) * px + (m[14] - a[3]) * pz) / plen;
@@ -307,8 +307,8 @@ static void auto_tick(void) {
         target = point;
         break;
       }
-      na = Path_GetWaypointPtr(manager, (at + k) % total);
-      nb = Path_GetWaypointPtr(manager, (at + k + 1) % total);
+      na = GetWaypointPtr__10PathCursorFi(manager, (at + k) % total);
+      nb = GetWaypointPtr__10PathCursorFi(manager, (at + k + 1) % total);
       nx = nb[1] - na[1], nz = nb[3] - na[3];
       nlen = sqrtf(nx * nx + nz * nz);
       if (nlen > AUTO_GAP && len <= AUTO_GAP && len > 1e-3f) {
@@ -784,7 +784,7 @@ static void command(Client* c, char* line) {
     void* car = own >= 0 && own < 4 ? g_carObjects[own] : NULL;
     const float* m = car != NULL ? GetTransformMatrix__11clCarObjectFv(car) : NULL;
     void* manager = m != NULL ? path_of(m, &entry) : NULL;
-    int total = manager != NULL ? Path_GetTotalCount(manager) : 0;
+    int total = manager != NULL ? GetTotalCount__10PathCursorFv(manager) : 0;
     sscanf(arg, "%d %d", &first, &count);
     if (total <= 0) {
       say(c, "error no race with a path is running");
@@ -792,7 +792,7 @@ static void command(Client* c, char* line) {
     }
     say(c, "= nodes %d", total);
     for (int i = 0; first >= 0 && i < count && i < 400 && first + i < total; i++) {
-      const float* n = Path_GetWaypointPtr(manager, first + i);
+      const float* n = GetWaypointPtr__10PathCursorFi(manager, first + i);
       say(c, "= node %d x %.1f y %.1f z %.1f flag %d", first + i, (double)n[1], (double)n[2], (double)n[3], *(const int*)n);
     }
     say(c, "ok");

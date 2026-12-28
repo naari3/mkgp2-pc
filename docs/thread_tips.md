@@ -147,8 +147,8 @@ If an inline function (e.g. an inline base dtor) gets a weak out-of-line copy in
 - A local aggregate initializer copied from a zero .rodata template (`lwz` x12 then `stw`) can be written as `Quad q = lbl_template;` (`extern const Quad`) followed by per-field stores. The TU does not need to own the .rodata (NokoNoko_Update).
 - A value that `x = a*b; p->f = x; if (x >= K)` compares without a reload needs a local temp. With `p->f += ...; if (p->f >= K)` CW reloads.
 - bf2/fd normalization artefacts, not real diffs: `subi rX,rY,0x1` vs `addi -1`, `psq_st/psq_l` disassembled as `xs*`/`lq`.
-- (PR #263/#273) Pool base hoisted to the function entry (`lis/addi rX, lbl_A@ha/@l`, then `addi rY,rX,off`): the TU must DEFINE the objects (static or global) and the function must reference at least 3 distinct ones directly. Add `.rodata`/`.data start..end` to the TU in splits.txt. Labels other TUs use become global (`extern const T lbl = {...}` in C++). Split the defined objects the way the target addresses them: `addi rX,base,0x30; lhau` means a separate object at +0x30, and an `addi base,0x14C` __vt__9clCGameKP store means the __vt__9clCGameKP is its own object (clFlowRound).
-- A __vt__9clCGameKP you now define in the TU, whose only remaining user is an asm ctor reaching it through the pool base, gets dead-stripped together with the virtuals: main.dol shrinks and functions vanish from the elf. Wrap it in `#pragma force_active on/reset` until the ctor is C.
+- (PR #263/#273) Pool base hoisted to the function entry (`lis/addi rX, lbl_A@ha/@l`, then `addi rY,rX,off`): the TU must DEFINE the objects (static or global) and the function must reference at least 3 distinct ones directly. Add `.rodata`/`.data start..end` to the TU in splits.txt. Labels other TUs use become global (`extern const T lbl = {...}` in C++). Split the defined objects the way the target addresses them: `addi rX,base,0x30; lhau` means a separate object at +0x30, and an `addi base,0x14C` vtable store means the vtable is its own object (clFlowRound).
+- A vtable you now define in the TU, whose only remaining user is an asm ctor reaching it through the pool base, gets dead-stripped together with the virtuals: main.dol shrinks and functions vanish from the elf. Wrap it in `#pragma force_active on/reset` until the ctor is C.
 - Load order of two globals passed to an inline ctor (JumpDistanceMode_Init PlayerCar): reading one of them through a `static inline int GetCC() { return g_ccClass; }` getter changed which one is loaded first. The arg/param order alone did not.
 - lit.py writes files back with LF. On CRLF sources (clFlowRound.c, clFlowItemSelect_*.c, clFlowChara_Update.c) it leaves a whole-file diff even when nothing matched: `git checkout` those.
 - (clFlowKart_Init) A ctor whose pool base is loaded in the prologue (before the first call) needs the TU to OWN the .rodata range; then the old "pool initializes after the first call / Vec copy folds offsets / table index reassociates" residues all disappear. Unused neighbour objects stay global (extern "C") so they are emitted in place; a path literal ("cone.dat") at the end of the range works as a plain literal with `#pragma readonly_strings on`. A table load the target does AFTER a call (`ch = g_characterId; if (GetCoinMilage() < tbl[ch])`) must index the array directly: an inline `indexed_value(tbl, ch)` helper let CW hoist the load above the call.
@@ -192,7 +192,7 @@ Remaining in range (not done, why), as of PR #247:
 - CW register numbering follows declaration order. Declaring loop locals at function top in the target's order (earlier = higher reg) fixed nested-loop allocation.
 - Volatile sqrt stack slots: deeper inline nesting gets lower slots. Match the slot order by flattening or nesting the inline sqrt helper.
 - Next unsplit work in G6 starts at 0x80209A84 (card reward state, then FlowFader fn_8020A6CC.. and ItemDisplay). Parked residuals are listed in PRs #198/#203/#210/#220.
-- (G3 wrap-up) Group 3 stopped at 0x8014388C. Next unit 0x8014388C..0x80144430 = ModelFx family (base __vt__9clCGameKP EE48: __dt__9clCSPartsFv + 4 thin wrappers, derived dtors 8014388C/80143F8C/80144258, ctors 8014393C/8014403C/80144308). The derived ctors index rodata struct CSPartsResultStage_rodata_80361970 (0x29C) with `addi base,off; lwzx` = 2D member arrays [cup][mode]. Unmatched list for G3 range: 0x801077C8–0x801223E8 and 0x8014388C–0x8015A6E4.
+- (G3 wrap-up) Group 3 stopped at 0x8014388C. Next unit 0x8014388C..0x80144430 = ModelFx family (base vtable EE48: __dt__9clCSPartsFv + 4 thin wrappers, derived dtors 8014388C/80143F8C/80144258, ctors 8014393C/8014403C/80144308). The derived ctors index rodata struct CSPartsResultStage_rodata_80361970 (0x29C) with `addi base,off; lwzx` = 2D member arrays [cup][mode]. Unmatched list for G3 range: 0x801077C8–0x801223E8 and 0x8014388C–0x8015A6E4.
 - (G3) "Pooled" rodata access (`lis/addi r31` once, then `addi r3,r31,0x2b4; lwz r4,8(r3)` or `addi r4,r31,0x164; lfsx`) did not reproduce with an extern struct (CW folds the offsets). PoseChar ctor (fn_80143450) stays asm for that reason; likely needs the TU to own the .rodata.
 - (G3) HSD JObj inlines with exact asserts (0x25D dirty, 0x47C GetMtxPtr, 0x495/0x496 CopyMtx, 0x383/0x38F/0x39B GetScaleXYZ, 0x3E4 GetTranslation, 0x2FA GetRotationY) are in src/game/PodiumPose.c — take MtxPtr (float(*)[4]) params, not float*, so the stack-mtx null assert folds away; use extern lbl_806D7AA0/AA8/AC0 not string literals (literals land in .sdata).
 
@@ -362,7 +362,7 @@ Source: their commits + docs/notes/*-20261026.md. They took UNSPLIT auto_* range
 - A u8 arg used directly (no clrlwi on entry): declare the param as `unsigned char`, including in pass-through callers.
 - A function whose target uses a *different* label for the same double magic constant (lbl_806D8840 vs lbl_806D86D0): tools/postprocess_sdata2.py now retargets those relocs (commit 871a9a6). Rebuild the .o after editing the tool (ninja does not track it).
 - An extra var copy like `float d = y - k; alpha -= d * c;` can flip FPR order of a sub/mul pair.
-- 8-byte `subi r3,r3,N; b target` functions are CW multiple-inheritance thunks. Write `struct B0 { pad; virtual void key(); }; struct B1 { virtual ~B1(); virtual ... }; struct C : B0, B1 { virtual void key(); overrides... }; void C::key() { delete this; }` so the __vt__9clCGameKP and its `@N@method__1CF...` thunks are emitted in the TU, then map the thunk and its callee names in tools/extab_user_renames.json. The TU needs `.cpp`, `extab_padding=b""` and `-Cpp_exceptions on` (the key function must generate an extab, otherwise `dtk extab clean` fails). Function-level 100%; TU stays NonMatching (commit 1ed4905).
+- 8-byte `subi r3,r3,N; b target` functions are CW multiple-inheritance thunks. Write `struct B0 { pad; virtual void key(); }; struct B1 { virtual ~B1(); virtual ... }; struct C : B0, B1 { virtual void key(); overrides... }; void C::key() { delete this; }` so the vtable and its `@N@method__1CF...` thunks are emitted in the TU, then map the thunk and its callee names in tools/extab_user_renames.json. The TU needs `.cpp`, `extab_padding=b""` and `-Cpp_exceptions on` (the key function must generate an extab, otherwise `dtk extab clean` fails). Function-level 100%; TU stays NonMatching (commit 1ed4905).
 
 ## autosweep.py: unattended sweep of mechanical fixes (2026-11-07)
 - `tools/helpers/autosweep.py` (needs cperm.py beside it). Run from the repo root after a full build:
@@ -389,7 +389,7 @@ Source: their commits + docs/notes/*-20261026.md. They took UNSPLIT auto_* range
 - A free-standing draft can be diffed without touching the TU: compile it with the TU's ninja command line into a scratch dir and diff the mangled name against the target fn (bl targets normalized).
 
 ## Pooled-data `lis` scheduled early in a ctor = the TU owns its .rodata (R2, 2026-11-07)
-- Symptom: target ctor does `lis rA, base_vt@ha; lis rB, own_vt@ha; stw r0; lis rC, lbl_POOL@ha; ... addi rX, rC, lbl_POOL@l` (pool lis/addi interleaved with, or ahead of, the __vt__9clCGameKP stores and member-ctor calls), while ours puts the pool lis/addi after them. `pool + 0x5a4` on an `extern const char lbl_POOL[]` can never reproduce it.
+- Symptom: target ctor does `lis rA, base_vt@ha; lis rB, own_vt@ha; stw r0; lis rC, lbl_POOL@ha; ... addi rX, rC, lbl_POOL@l` (pool lis/addi interleaved with, or ahead of, the vtable stores and member-ctor calls), while ours puts the pool lis/addi after them. `pool + 0x5a4` on an `extern const char lbl_POOL[]` can never reproduce it.
 - Cause: the original TU defined that rodata itself and CW addresses it through the section anchor (`...rodata.0`). Fix: give the TU a `.rodata start:..end:` split covering the whole pool (start = the base the code uses, end = where the next TU's rodata starts), define every object in the TU with its exact bytes (strings as literals, tables as typed arrays; pointers in tables as real initializers), and reference the objects by name, not via `base + off`. Any symbol other TUs (or auto sdata/data) reference must keep its `lbl_XXXXXXXX` name (extern "C").
 - The class's other functions (draw/update/dtor, often separate split TUs right before the ctor) belong to the same TU: merge them (one source, one split entry, drop their Object lines). If some of them need `-use_lmw_stmw on` and the ctor does not, wrap them in `#pragma use_lmw_stmw on` / `reset`.
 - Landed: f7f294f SoundProp (objview/fn_8018A70C + its dtor), 16b4f8d Cave16A (mapeffect, + Scene_8016ACD4). Candidates with the same shape: Jungle16A, objview __ct__11clWCYukinkoFv/fn_801967F0/fn_8018CFC4/fn_80187410, resultscene ResultPartY ctor __ct__15clStaffrollTaskFi (pool resultscene_rodata_803682B0, rodata 0x803682B0..0x80369238, two pointer tables at 0x80368EAC/0x80369054).
@@ -412,14 +412,14 @@ Source: their commits + docs/notes/*-20261026.md. They took UNSPLIT auto_* range
 ## Local declaration order decides register coloring (asm→C thread B, 2026-11-07)
 - For a diff that is only a register permutation (e.g. one loop pointer r25 vs r26), move every local to C-style declarations at the top of the function and brute-force their ORDER. CW numbers user variables by declaration order, and that number breaks coloring ties. CharaSelect_SetupCharacterDisplay (4 lines, R1 had tried permuter + GC/2.6) matched with 1 of 1500 random orders (664ab80). Keep a comment that the order is load-bearing.
 - Script: write N shuffled copies, then `xargs -P6` over a compile+diff helper (~25 compiles/s on 4 cores). It does NOT move compiler temps (CSE'd `kart*4`, pool bases): clFlowKart_UpdateDisplay and clFlowRound_Update did not budge.
-- Over-split class TU merge recipe (clFlowChara 07e057e, 8 TUs): one .cpp in .text order with per-function `#pragma exceptions on/off` and `#pragma use_lmw_stmw on/reset`; unify duplicate extern "C" prototypes (use void* params and casts at call sites); rename clashing local typedefs; move the old TUs' tools/extab_user_renames.json entries under the new path; list every function (plus weak inline dtors such as `dtor_800869D0`) in tools/extab_order.json. A __vt__9clCGameKP only reached through a pool base (`base+0x224`) needs `#pragma force_active on`, or mwld deadstrips it together with the virtuals. After a json change, delete the .o (ninja does not track the json).
+- Over-split class TU merge recipe (clFlowChara 07e057e, 8 TUs): one .cpp in .text order with per-function `#pragma exceptions on/off` and `#pragma use_lmw_stmw on/reset`; unify duplicate extern "C" prototypes (use void* params and casts at call sites); rename clashing local typedefs; move the old TUs' tools/extab_user_renames.json entries under the new path; list every function (plus weak inline dtors such as `dtor_800869D0`) in tools/extab_order.json. A vtable only reached through a pool base (`base+0x224`) needs `#pragma force_active on`, or mwld deadstrips it together with the virtuals. After a json change, delete the .o (ninja does not track the json).
 
 ## One shared loop index across several loops (R2, 032ddac)
 - Effect_KartAuraCompound_Update was 94.7% with the regs of the hoisted `li 0`/`li 1` constants swapped and a `li r29,0; mr r31,r29` index init. Declaration-order brute force did nothing. Using ONE function-scope `int i;` for all three `for` loops (instead of `for (int i ...)` in each) matched it exactly. Try this whenever a function has several sibling loops and only constant/index registers are off.
 
 ## Dead `b` after an early return = an unrolled 1-iteration loop (R2, bb39da1)
 If the target has `li r3,1; b end; b next` (an unreachable branch) and the data is indexed by a channel with count 1, write the original loop `for (chan = 0; chan < 1; chan++)`. In ambackup_nm3, one loop per if/else branch matched; one loop around the whole if/else hoisted the address constants instead.
-- (thread B, 2026-11-07) 0x8020E2D8..0x8020F220 (anon_8020E2D8/E3D0*/fn_8020E388/E3AC, the "FadeLogo" classes) was ONE RTTI TU (the duplicate clYTaskManager name/type_info is just CW emitting the template twice; earlier note saying "two TUs" was wrong). Real names from the type_info: PopupRoot=clYTaskInterface, PopupTask=clCTaskInterface, FadeLogoScene=clTimeupDisp, TaskListBase=clYTaskManager<clCTaskInterface>, FadeTaskBase=clTimeupInterface, FadeLogo=clTimeupTime, TaskListImpl=clCTaskManager. A full RTTI re-merge was abandoned (data/rodata/sdata emission order never matched). Instead nm2 was flipped in place (6621d03): keep every __vt__9clCGameKP out of the TU with undefined key stubs (`virtual void _keyB();` etc., new slots appended last so offsets don't move; a stub must be declared FIRST in the class to beat a non-inline dtor as key function), and when a weak inline copy (here ~TaskListBase, fn_8020EC70) would otherwise only be emitted with the __vt__9clCGameKP (at TU end), emit it in place with a same-layout twin class whose non-inline dtor has the same body and whose __vt__ is renamed to the real lbl_. Linking a TU that emits RTTI/vtable data you don't own shifts all .data (local @NNN names + __RTTI__ can't dedupe). Update (lane 3, 2026-12-01): it is two TUs after all, `clTimeupDisp.cpp` (0x8020E2D8..0x8020F02C) and `clCTaskManager.cpp` (0x8020F02C..0x8020F220), both real classes now; see docs/notes/rtti_classes.md, "clTimeupDisp".
+- (thread B, 2026-11-07) 0x8020E2D8..0x8020F220 (anon_8020E2D8/E3D0*/fn_8020E388/E3AC, the "FadeLogo" classes) was ONE RTTI TU (the duplicate clYTaskManager name/type_info is just CW emitting the template twice; earlier note saying "two TUs" was wrong). Real names from the type_info: PopupRoot=clYTaskInterface, PopupTask=clCTaskInterface, FadeLogoScene=clTimeupDisp, TaskListBase=clYTaskManager<clCTaskInterface>, FadeTaskBase=clTimeupInterface, FadeLogo=clTimeupTime, TaskListImpl=clCTaskManager. A full RTTI re-merge was abandoned (data/rodata/sdata emission order never matched). Instead nm2 was flipped in place (6621d03): keep every vtable out of the TU with undefined key stubs (`virtual void _keyB();` etc., new slots appended last so offsets don't move; a stub must be declared FIRST in the class to beat a non-inline dtor as key function), and when a weak inline copy (here ~TaskListBase, fn_8020EC70) would otherwise only be emitted with the vtable (at TU end), emit it in place with a same-layout twin class whose non-inline dtor has the same body and whose __vt__ is renamed to the real lbl_. Linking a TU that emits RTTI/vtable data you don't own shifts all .data (local @NNN names + __RTTI__ can't dedupe). Update (lane 3, 2026-12-01): it is two TUs after all, `clTimeupDisp.cpp` (0x8020E2D8..0x8020F02C) and `clCTaskManager.cpp` (0x8020F02C..0x8020F220), both real classes now; see docs/notes/rtti_classes.md, "clTimeupDisp".
 
 ## pragmasweep.py: compiler x opt_* pragma x declaration-order sweep (2026-11-07, mid-range thread)
 - In the repo: `tools/pragmasweep.py`. Run from the repo root after a normal build. It never edits the repo: each variant is compiled from a scratch copy next to the source with the TU's own `ninja -t commands` line (about 0.01 s per compile with wibo, so ~220 variants take 2 s).
@@ -494,8 +494,8 @@ If the target clamps into a temp and then `clrlwi`s into the value (`li r0,0xff 
 `int val; ... val = (x > 0xFF ? 0xFF : x < 0 ? 0 : x) & 0xFF;`. A `u8 val` gives the same instructions but recolors the whole function, and `val &= 0xFF` as its own statement puts the clamp straight into val.
 For `a.r = a.g = val` chains, the store evaluated first (the rightmost) reuses the early-loaded index register and the rest reload it: pick the chain order to match.
 
-### TU owns .data with a __vt__9clCGameKP it can't emit (asm-A, clMiyoshiCardCreate, wip/asm-a/miyoshi_tick_data_1insn.patch)
-When a switch jump table sits after other .data objects that belong to the TU (tables, __RTTI__12clGameSingle, __vt__9clCGameKP), define them all as plain C data in address order before the function, and add the `.data` split. The compiler's own switch table (`@N`) then lands right after them. A __vt__9clCGameKP the compiler won't emit (undefined key function) can be defined as `void *__vt__11Class[] = {...}` and referenced by its mangled name. The same goes for dtor slots (`__dt__11ClassFv`). The existing extab_user_renames entries map both to the target names. .data came out 100% on the first try.
+### TU owns .data with a vtable it can't emit (asm-A, clMiyoshiCardCreate, wip/asm-a/miyoshi_tick_data_1insn.patch)
+When a switch jump table sits after other .data objects that belong to the TU (tables, typeinfo, vtable), define them all as plain C data in address order before the function, and add the `.data` split. The compiler's own switch table (`@N`) then lands right after them. A vtable the compiler won't emit (undefined key function) can be defined as `void *__vt__11Class[] = {...}` and referenced by its mangled name. The same goes for dtor slots (`__dt__11ClassFv`). The existing extab_user_renames entries map both to the target names. .data came out 100% on the first try.
 
 ## KartPreview ctor (autopipe3, 2026-11-08): signs of a real C++ ctor in an "asm + manual extab" fn
 - Early return whose `mr r3,this` is hoisted ABOVE the test (`mr r3,r28; ...; lwz r0,..; cmpwi; blt epilog; cmpwi; blt body; b epilog`, test value in r0 not r3) = a real C++ ctor with `if (a < 0 || a >= N) return;`. An extern "C" function returning `p` never hoists it.
@@ -538,7 +538,7 @@ It dumps MWCC's AST / per-pass PCode / colouring order (GC/1.3.2 code is debugge
   `docs/sweeps/leversweep/anchor_detect.md`. Full rerun after the TU merges (169 fns): 0 matches;
   TaMode_Init 99.63 -> 99.66 landed.
 - Not automated (need a decision a regex cannot make): rolled loop + unroll budget (which loop),
-  base __vt__9clCGameKP store in the ctor body, avoiding IRO CSE temps, pool-owner TU merges.
+  base vtable store in the ctor body, avoiding IRO CSE temps, pool-owner TU merges.
 - Do not run bare `python3 configure.py`: it regenerates build.ninja with the compiler download
   rule (blocked host). Use `--binutils build/binutils --compilers build/compilers --wrapper build/tools/wibo`.
 
@@ -575,7 +575,7 @@ It dumps MWCC's AST / per-pass PCode / colouring order (GC/1.3.2 code is debugge
   definition (hoist the section's struct above the pool); `(*(T (*)[])&lbl)[i]` over a `void *[]` definition
   gives `addi r0,r3,0 / slwi r3,r4,3` instead of `addi r3,r3,0 / slwi r0,r0,3`.
 - Unreferenced string literals in the target's .rodata (debug format strings between two referenced objects): put them in a never-called `static` function at the right source position. MWCC emits the function and its strings, mwld strips the function; keep the strings with an `"@N": "active:lbl_XXXXXXXX"` rename (tools/postprocess_extab_user.py sets the force_active flag in .comment; `scope:global`/`force_active` in symbols.txt gets rewritten away by dtk). `"#align4": ".rodata"` in the same rename block pins a section to 4-byte alignment. Example: src/game/EnmyFaceEffect.cpp.
-- Vtable sits between two functions' switch tables in .data (not at the end of the TU's .data): the TU was built with `-inline deferred -RTTI on`, where each __vt__9clCGameKP/RTTI name is emitted with the class's key function. Reverse the function order in the source (deferred emits last-defined first). Example: src/game/EnmyFaceEffect.cpp (clEFacePoly __vt__9clCGameKP, jump tables, clEFacePolyEffect __vt__9clCGameKP). Rule `deferred-__vt__9clCGameKP-key-function-order`.
+- Vtable sits between two functions' switch tables in .data (not at the end of the TU's .data): the TU was built with `-inline deferred -RTTI on`, where each vtable/RTTI name is emitted with the class's key function. Reverse the function order in the source (deferred emits last-defined first). Example: src/game/EnmyFaceEffect.cpp (clEFacePoly vtable, jump tables, clEFacePolyEffect vtable). Rule `deferred-vtable-key-function-order`.
 - A unit whose functions are all 100% but which cannot be flipped: compare exception tables per function with the split object (`objdump -t/-r` on `build/GNLJ82/obj/UNIT.o` vs `build/GNLJ82/src/UNIT.o`, entry size per function). Smaller entries on our side mean missing actions: DELETEPOINTER = the site is a real `new T(args)` (declare a small class whose ctor is renamed to the init function), DESTROYBASE = the class has a base with a dtor, DESTROYLOCAL with no dtor call in the code = the local's class has an empty inline dtor (`ResCtrl` / dtor_80082960); the PC range of that action gives the block scope of the local. A weak dtor whose table entry sits first in the target goes into tools/extab_order.json. Worked example: src/game/DbgMenu.cpp.
 - Flip fails with main.dol LONGER than the target: a weak inline copy (`__dt__...` in `objdump -t`, flag `w`) has no rename to the address of the shared copy, so mwld keeps it as a new function. Rename it in tools/extab_user_renames.json (template arguments change the mangled length, e.g. `__dt__21VHolder<10FlowFaderI>Fv`). Flip fails with main.dol SHORTER: an unreferenced object was stripped; a file-scope `const` array is internal in C++ (write `extern const`) and needs `#pragma force_active on/reset`. Examples: DNLensflare.cpp, FAllDisp.cpp (11-09).
 - float literals, not `extern const float lbl_806Dxxxx` (FlashFadeOverlay_Draw 99.65 -> 100, 11-09): a constant read
@@ -594,6 +594,7 @@ It dumps MWCC's AST / per-pass PCode / colouring order (GC/1.3.2 code is debugge
   prunes against the stale object and drops every new rename (rebuild them from `nm` + `merge_tus.unsuffix_mangled`, chaining
   through the unsuffixed entry, e.g. `__ct__15ServiceMenu_p34Fi` -> `ServiceMenu_Init`); (2) `__declspec(weak)` gets suffixed
   (`weak_p27`): strip it; (3) a section that switches to `#pragma cplusplus off` half way needs `struct T_pN` in the pool casts.
+- A unit built with the MSL C++ headers can still include the dolphin SDK headers, but only after the MSL ones: dolphin/types.h brings libc/stdarg.h, which steps aside when MSL's va_list is already there, while MSL's prefix header included later redeclares `__va_list` (clEzNamCam2, clCSSceneTest, SpriteHandle, 12-27). So put `#include <dolphin/...>` after the headers that pull in `<list>`, `<memory>` or `<vector>`.
 - The containers in the game are the real Metrowerks MSL C++ (`std::deque`, `Metrowerks::cdeque`, `std::vector`, `std::length_error`); the genuine CW GC 2.5 headers compiled with GC/2.6 reproduce them exactly (7 stuck deque functions at once). Do not hand-write them: `python3 tools/fetch_msl.py`, name mapping and instantiation-order rules in `docs/notes/msl_cpp.md`.
 - KartMovement_RotateByYaw 100% (11-10), matrix/vector inline shapes worth porting to other kartmove near misses:
   (1) vector transform: copy the input first and store straight into the vector, one expression per component with the
@@ -744,6 +745,7 @@ trees take about 10 GB with `--keep`.
 - `python3 -I tools/rename_fn.py [--write] OLD=NEW ...` renames a function or data symbol in symbols.txt, src/, include/ and the three tools JSON files that list function names (text edits only). It refuses a name that already exists.
 - `python3 -I tools/rename_unit.py [--write] --auto` renames every `fn_<addr>.c(pp)` unit whose function now has a plain name (git mv, configure.py, splits.txt, tools data); give `OLD=NEW` when the unit holds more than one function.
 - After either: `rm -rf build/GNLJ82/src`, full build, `cmp` main.dol, then land.sh. Put the evidence for a name in a comment next to the definition.
+- A renamed member function changes its mangled name, so `python3 -I tools/symbols_from_elf.py --write` rewrites symbols.txt after that build and ninja splits the target objects again. The TU itself is not rebuilt, and its exception table names were paired by function name with the old split object, so report.json shows the TU's extab and extabindex below 100 % (main.dol is still identical). `touch` the TU and run ninja once more (lane 2, 12-28).
 - `python3 -I tools/hand_merge.py OUT.c PIECE.c ...` joins over-split units as they are (no `_pN` renaming) and rewires splits.txt and configure.py; then fix what the compiler and the main.dol compare report. Seen on acsocket (16 pieces): `#pragma pop` does not restore `#pragma cplusplus on` (use `cplusplus reset`), and a piece that ends with an open `#pragma push` leaks its options into the pieces after it.
 - Order of uninitialised globals in the object (amjvs, amcoin, TaPassword, 2026-12-03): one defined before its first use is emitted where it is first used; the ones defined after all their uses (or never used in the TU) come last, in reverse order of definition. amcoin_state.c turned out to be the data of amcoin.c: defining Coin, Event and StrBuf at the end of amcoin.c (after all their uses) gives the target's reverse order, and the two format strings are const globals at the top (12-23). amcoin_tables.c was its .rodata (DefaultConfig, CoinTable) and is merged too; amuart_state.c likewise into amuart.c. A 4-byte gap in .sbss between two pieces (dvdlow_data.c) is the alignment between two real translation units: do not merge across it.
 - Game-side merges (debugdraw 4 -> 1, dlistutil 13 -> 5, 2026-12-03): pieces that share a private header merge at once after `hand_merge.py --dedupe`; pieces with different private headers (three copies of the same types under other names in dlistutil) first need those headers unified, so merge per header family and leave the rest for a later pass.
@@ -799,16 +801,8 @@ trees take about 10 GB with `--keep`.
   `DrawEffectWork *work = &self->work;` once and index `children[]` from it.
 - Effect code passes `Vec` BY VALUE to `Mtx44_TransformVec3`,
   `VfxSlot_SetPositionFromVec`, `VfxSlot_SetRotationXYZFromVec`, `Vec3_Lerp`
-  and the ground probes: the `c1 = pos; f(&pos, m, &c1)` named copies in the
-  sources are stand-ins for those argument temporaries. MWCC lays the
-  temporaries out below every named local, in order of use (first use
-  highest). So in one function either every such call is spelled with a named
-  copy (declared in order of use, last) or every one is by value; mixing the
-  two moves stack slots. Where a file needs both, keep the pointer prototype
-  and call the by-value sites through a `static inline f_ByValue(..., Vec v)`
-  wrapper: its parameter is allocated like an argument temporary
-  (DrawEffectItemFx.c). A proper restoration would make the prototypes
-  by-value in DrawEffectAccess.h (44 users).
+  and the ground probes: never write the
+  copy as a local. See "Vectors by value" at the end of this page.
 - `-inline deferred` C++ class files: Jyugemu flags (JyugemuFlag.cpp,
   JyugemuReverseFlag.cpp) follow the MapEffectFA pattern; when a member
   only matches as "wrapper calling an inline member", keep the inline member
@@ -1003,7 +997,7 @@ trees take about 10 GB with `--keep`.
 - `0.0f + x` written with a literal is folded away, while the target keeps the `fadds`. The addition comes from an inline function called with 0.0f (`SpriteSlot_SelectRow(self, 0, 0.0f)`): an inlined parameter is not folded. A piece that used an `extern` float for a pooled zero in an addition is a hint for such an inline.
 - A `static` helper that every caller inlines still gets an out-of-line copy unless it is `static inline`. The function-by-function comparison does not notice an extra function, only the dol comparison does.
 - The source uses plain literals (0.0f, 1.0f, "jobj.h", "jobj" with `-rostr`, which puts strings of up to 8 bytes in .sdata2), but the TU does not own its .sdata2 0x806D5960..0x806D5978 yet: the compiler pools 1.0f before 0.0f, the game has 0.0f first. tools/postprocess_sdata2.py turns the literals into references to the autodata objects, so the build still matches.
-- What was learned about pool order (all of GC/1.3.2..2.7 agree): entries are numbered in the order functions are emitted and, inside a function, in source order of the expression, not in the order of the final loads (`g(o, x, 0, 1.0f, 0.0f, 0.0f)` loads f3 before f2 and still pools 1.0f first). Literals of inline functions count where they are expanded; an unused inline, a dead initialiser, default arguments and locals holding the constant change nothing; `static const float` objects are folded to literals, non-static ones are emitted and folded as well. With `-inline deferred` the order follows emission (reverse source) too. So the first emitted function that uses a float decides, and here that is SpriteSlot_SetAnimFrameAndApplyScale with 1.0f first. The likely explanation is a function emitted before it and stripped by the linker; that cannot be restored without inventing one, so the pool stays in autodata.
+- What was learned about pool order (all of GC/1.3.2..2.7 agree): entries are numbered in the order functions are emitted and, inside a function, in source order of the expression, not in the order of the final loads (`g(o, x, 0, 1.0f, 0.0f, 0.0f)` loads f3 before f2 and still pools 1.0f first). Literals of inline functions count where they are expanded; an unused inline, a dead initialiser, default arguments and locals holding the constant change nothing; `static const float` objects are folded to literals, non-static ones are emitted and folded as well. With `-inline deferred` the order follows emission (reverse source) too. So the first emitted function that uses a float decides, and here that is SpriteSlot_SetAnim with 1.0f first. The likely explanation is a function emitted before it and stripped by the linker; that cannot be restored without inventing one, so the pool stays in autodata.
 - Trap while testing: `ninja -t commands` keeps the old flags until configure runs again (b.sh), so a flag edited in configure.py is not in the command line yet.
 
 ## 2D draw TU: game/misc3d/Draw2D.cpp, 0x80167744..0x80169978 (2026-12-03)
@@ -1476,7 +1470,7 @@ EnemyParamAux.c, KartInfoPanel.cpp (5 units, owns its kinds table now),
 UISeHelpers.c (+ the three UI_PlaySe units), ItemTables.c (8 item table
 accessors), CoinMilage.cpp (CoinBonus, AddCoinsFromExtraStage, CoinReward,
 CoinMilestoneTable: imamura/CoinMilage.cpp by its debug string), clCpop.cpp
-(+ TextRow_SetAlpha, FlowFaderI_ctor), SpriteGroupCreate.cpp (+ CreateOnce,
+(+ TextRow_SetAlpha, FlowFaderI_ctor), SpriteAnimHandle.cpp (+ CreateOnce,
 IsCardValid, CardSlotFlag), RaceDigitList.cpp (+ RaceFloatListInsert,
 RaceDigitPositions), CupRoundTable.c (its getters moved out of
 GlyphLookup.c), CollisionFile.cpp, clButtonLamp.cpp (StatusOutput_Update +
@@ -1498,8 +1492,8 @@ PcbLink), TexMgr.cpp (+ TexMgr_ApplyAlign), PlayerData_GrantItem.c
   and the link failed (undefined g_jvsCmd). It gates on jvsio now.
 - Weak inline copies that land in the middle of a joined unit's .text are
   fine: the linker drops them (KartInfoPanel's TextManager dtor).
-- Not joined: clMnCardFadeLength (clMnCardT02's inline Finish comes before
-  the initializer, so the initializer is a unit of its own),
+- Not joined: clMnCardFadeLength (joined 12-28: with -sym on, __sinit follows
+  the inline Finish's section),
   clMnCardRenewFadeLength (same shape), TaskBucket_Init (JointTracks),
   FaceIcon_Reset (nothing ties it to EName3D), PlayerData.c into
   PlayerData_GrantItem.c (Construct's typed pool view changes its code).
@@ -1512,7 +1506,8 @@ PcbLink), TexMgr.cpp (+ TexMgr_ApplyAlign), PlayerData_GrantItem.c
 Backup.c (12-18, lane 2): Backup_LoadFromMemoryOrInit + PublishShadowCopy +
 GetMinutesSinceBoot + card_backup (card.c). g_backupData and
 g_backupShadowCopy are BackupData now; the publish code reads the packed
-`BackupWords` view through `BACKUP_WORDS(obj)` (game/BackupShadowCopy.h).
+`BackupWords` view through `BACKUP_WORDS(obj)` (game/BackupShadowCopy.h; gone
+since 12-28, it was a plain struct assignment, see "What turned the last files round").
 PublishShadowCopy's `time` store has to go through that view as well, or
 &g_backupData is not kept in r14 across OSGetTime. Then TaRecord.c,
 Backup_Clear.c, OperationClock.cpp (C in `extern "C"`),
@@ -2366,7 +2361,7 @@ for "inline member of a class from a later header".
 
 Joined later the same day: PlayCamera_ShakeSpinDtors.c and
 FinalLapCoinJump_SetEnable.c are the first functions of the play camera file
-(ShadowBillboard.c, playcamera.cpp in the original). The setter's object is
+(playcamera.cpp). The setter's object is
 CarObject +0x38, the camera (CarObject_ToggleCoinJump passes it), and it writes
 the camera's flag18/flag19. The two destructors are real out-of-line C++
 destructors now (`PCShake::~PCShake() {}`), with the member classes defined
@@ -2449,10 +2444,10 @@ clInputInterface.cpp, not part of clInputJAMMA.cpp).
 
 ### nsEffectSpeed.cpp (was EffectSpeedAction_SpeedScale_Dtor.cpp) (12-18)
 
-C7SpeedOwners_Dtor.cpp, the unit before it, was SpeedInitOwner's destructor
+C7SpeedOwners_Dtor.cpp, the unit before it, was clEffectSpeed's destructor
 (same layout: 0x20 bytes of state and two owning pointers). The file is
 `-inline deferred`, so the function at the lowest address is the LAST one in
-the source: `SpeedInitOwner::~SpeedInitOwner() {}` after the two action
+the source: `clEffectSpeed::~clEffectSpeed() {}` after the two action
 destructors matched at once. When a small unit sits right before a deferred
 file, try it as that file's last definition.
 
@@ -3086,7 +3081,7 @@ sits in front of the first function's own constants is a dropped function.
   small vectors and tables); those stay in autodata, declared non-const.
 - When an autodata file loses its last object that another unit names, the
   linker drops the whole file. An object nothing references (the card pack
-  messages, `kCardPackMessages` in CardSaveData_Parser.cpp) needs a config.yml
+  messages that stood in CardSaveData_Parser.cpp until 12-28) needs a config.yml
   `force_active` line. Sign: one section of main.dol is shorter by exactly the
   object's size. In a .cpp the definition also needs `extern const`, since a
   namespace-scope const has internal linkage there.
@@ -3301,7 +3296,7 @@ sits in front of the first function's own constants is a dropped function.
 - Left in autodata sdata2_806D3578.c: Sci2Card_BuildRetryReceiptLine.c's
   part (0x806D3578..0x806D3600, lane 2).
 
-## Constants in an order no function explains: look for functions the linker dropped (ShadowBillboard.c)
+## Constants in an order no function explains: look for functions the linker dropped (playcamera.cpp)
 
 The constants of playcamera.cpp (.sdata2 0x806D2B68..0x806D2C18) start with
 0.5, 1.0, -1.0, 0.0, 0.1 and the degree-to-radian double, although the first
@@ -4495,11 +4490,9 @@ with the functions written highest address first.
   it, so it comes out right behind that function (the HudResSet holder's
   destructor behind the constructor, ResTrio's destructor and TextManager's
   constructor behind the HudResSet constructor).
-- PtrHolder's destructor is the last function generated and is expanded in
-  the class destructor: it is a plain (not inline) function read before
-  every other function, in a file of its own (its .text is the unit's
-  last), and the unit inlines automatically. clCSSceneAccolade.cpp calls
-  the same copy.
+- The clCSModel holder's destructor is generated last. It is an ordinary
+  `std::auto_ptr<clCSModel>` (solved 12-28; before, a plain function in an
+  included file of its own): see "Read the stack backwards" below.
 - A function whose .text lies at the end of the main file's (ResTrio's
   destructor) is an inline function defined in the main file.
 - `use_lmw_stmw` pragmas around single functions can be the unit's flag:
@@ -4521,11 +4514,33 @@ with the functions written highest address first.
   inline function). Compiled-out assertions (`((void)0);`) stop the
   inlining only from somewhere between 21 and 32 statements, far too
   many to be believed, so the pragma stays. With `-inline deferred,noauto`
-  everything else is right but PtrHolder's destructor is not expanded
-  (class destructor 368 instead of 456); declared `inline` it is expanded
-  but generated behind the constructor instead of last, also when an
-  inline function uses it before its definition. Explicit instantiation of
-  a template holder does not move its destructor either.
+  the class destructor does not get its holder's destructor expanded.
+
+### Read the stack backwards: a function that comes out late was named early (12-28)
+
+One generated function pushes everything it names for the first time, in the
+order it names it, and the last pushed comes out first. So the functions
+between two source functions, read backwards, are the order in which the
+first one names them, and a function that sits "in the wrong place" between
+two ordinary functions says that those are pushed the same way, i.e. they are
+inline too:
+
+- clCSResultChallenge: behind the class constructor come ~HudResSet holder,
+  the HudResSet constructor (with ~ResTrio and TextManager's constructor),
+  then ~auto_ptr<clCSModel>. Backwards: the models are named first, then the
+  1848-byte HudResSet constructor, then the holder. The constructor is an
+  `inline` one (too large to be expanded) and nothing else is needed.
+- ef_speed: behind ~clEffectSpeed come ~clActionSpeedScale and
+  ~clActionMueScale; behind the constructor ~auto_ptr<Mue>, Mue::Reset,
+  ~auto_ptr<SpeedScale>, SpeedScale::Reset. Both action classes and their
+  base are inline throughout, also the base's destructor (that puts the three
+  vtables in the target's order Mue, clAction, SpeedScale).
+- clMnBackTask: the two auto_ptr destructors come first because a function
+  read last (dropped by the linker) names them.
+
+So before inventing a plain (not inline) destructor in a file of its own, make
+the neighbours inline. `gord`: list the functions in generation order by
+sorting the .extabindex relocations by their extab offset.
 
 ## Coin classes of the challenge games live in CGameCoin.hpp (12-22)
 
@@ -4630,11 +4645,12 @@ deferred unit with `-sym on` whose coin class is an inline class in a header:
   `__sinit` go into the section of the function generated last. With plain
   `-inline auto` the `__sinit` stays in the main file's section whatever
   was generated last. clEnemyThink.cpp shows the deferred rule in the
-  target: its constructor is generated last, the AIOwn destructors it names
-  follow, and `__sinit` sits behind them in AIOwn.h's section.
+  target: its constructor is generated last, the std::auto_ptr destructors it names
+  follow, and `__sinit` sits behind them in <memory>'s section.
 - So the original generated something last, from an included file, that is
   not in the image. Under deferred inlining that is the first function
-  read. include/game/types/StrippedHeaderFunction.h stands in for it (marked
+  read. (Gone 12-28, see below: the real headers' inlines do it now.)
+  include/game/types/StrippedHeaderFunction.h stood in for it (marked
   fakematch: which function it was is not known). MWLD strips an
   unreferenced GLOBAL function symbol by symbol and keeps an unreferenced
   STATIC one, and it only strips at all when the object still has its
@@ -5431,6 +5447,13 @@ real ones and watch which functions stop moving.
 
 ## StrippedHeaderFunction stand-ins reviewed with the generation rules (12-23)
 
+**Overtaken 12-28: all five stand-ins are deleted and the image is identical.**
+Since 12-23 the units took the real headers instead of private views, and an
+inline function of those headers, whose weak copy the linker drops, is now
+generated last. That was reading 3 below ("a weak copy the linker dropped").
+Lesson: a stand-in for "something unknown" has to be tried without again after
+each round of real headers; `tools/restoration.py` counts it for ever otherwise.
+
 The five stand-ins stay (clGame, resultscene, HudFlow, HudResultFlow,
 HudAlternate). What the rules above say about them, tested on clGame.c:
 
@@ -5857,7 +5880,7 @@ the C++ conversion first.
   `x[i + 1].field` next to `x[i].other`, or a constructor argument stored
   through a cast into the first array element.
 
-- 12-23, more done: SpriteAnimHandle destructor (SpriteAnimParamBlock.cpp;
+- 12-23, more done: SpriteAnimHandle destructor (SpriteAnimHandle.cpp;
   its users still call SpriteAnimHandle_Destroy(x, 1) and can become
   `delete x` with the `__dt__16SpriteAnimHandleFv` key), TextRow constructor
   (clCpop.cpp; the vector member constructs itself, no stores for it),
@@ -6451,24 +6474,13 @@ change needed, for the next stand-in that turns out to be an MSL class:
   under `#pragma exceptions off` (clCarObject::Tick), an inline `get()` that
   was parsed with exceptions on gives the function an 8-byte extab entry.
 
-Left as VHolder, with what was tried:
+The two that were left as VHolder matched on 2026-12-28 (fakematch thread), and
+VHolder.h is gone. The difference was never in the owner:
 
-- `VHolder<clCamera>` and `VHolder<LObjList>` (clMnPedalTasks.h): explicit
-  specialisations whose destructors clMnBackTask_holders.inc writes out of
-  line. Tried as plain std::auto_ptr members: every function matches and
-  the two destructors land at their addresses (0x8020203C, 0x802020B8) by
-  themselves, so the .text side needs no device. Only the unit's extab
-  order differs: the target has the two destructors' entries first, before
-  clMnBackTask::Draw's; as template instances their entries come last,
-  after the constructor's. What makes them be generated that early is the
-  open question.
-- `clCSResultChallenge::step`: with auto_ptr, Draw swaps r28/r29 in the
-  spark loop. Tried `HudResSet_Draw(step.get())`, `(&*step)`, a local
-  pointer first, and the helper as a member `step->Draw()`.
-- `clMnSystem01Battle::list`: with auto_ptr the constructor keeps the list
-  in r28 instead of r30 around `AddInitialTask`. Tried the call written out
-  (`MnTaskManager_Add(list.get(), ...)`) and a helper taking the auto_ptr by
-  reference. clMnSystem01Single's constructor matches with the same line.
+- `clCSResultChallenge::step`: Draw's spark loop stands in Draw itself; it had
+  been written as an inline helper.
+- `clMnSystem01Battle::list`: Factory reads the mode and the character through
+  inline getters (`clMnSetting::GetMode()` / `GetChara()`).
 
 Other holders checked the same day (each was a struct with `T *p` and
 `~X() throw() { delete p; }`):
@@ -6478,45 +6490,23 @@ Other holders checked the same day (each was a struct with `T *p` and
   CoinWindowHolder (the last two hold a FlowPanel; its destructor's home is
   still named `__dt__15Own<9FlowPanel>Fv` in clFlowCard, reached through a
   key in each unit's block).
-- The `Own<T>` of clCSSceneAccoladeTA_types.h (clCSSceneAccoladeTA): with auto_ptr
-  the constructor differs by 24 bytes at 0x8021C4FC. Left as it is.
-- NamCamFlow's three (NamCamSessionHolder, NamCamScaleHolder,
-  NamCamListHolder) compile to the same code as auto_ptr but the unit's
-  weak destructors change order. Target: ~SessionHolder, ~BufferOwner,
-  ~ImageOwner, ~ByteHolder, ~auto_ptr<clFloatCounter>,
-  ~auto_ptr<FlowSceneList>. With auto_ptr for Scale and List only, the two
-  auto_ptr destructors come first; with Session as auto_ptr too, all three
-  come first. So either the session holder is not auto_ptr, or BufferOwner,
-  ImageOwner and ByteHolder are templates of the same header as well. Left
-  as they are.
-- AIOwn (clCarObject, clEnemyThink) has auto_ptr's interface, but see the
-  clCarObject::Tick note above before converting it.
-- C7Owner (CarBodyDamage.cpp, `-sym on`): with auto_ptr the four destructors
-  land where the target has them and everything matches except one swap:
-  `clSlipDamage::Init` (0x80053E68) is emitted before ItemEffectDamp_TryArm
-  (0x80053D80), which is defined just before it and calls it after
-  `owners->damp.get()`. The other four TryArm functions use `get()` too and
-  stay in place. Left as it is.
-- clFlowCard's Own and OwnX (flowcard/own.hpp): as std::auto_ptr all 68
-  functions match, but the four destructors land in front of ~KeyBoard and
-  ~KeyboardGroups where the target has them behind (0x801C1D40..). Reason:
-  under `-sym on` the per-file .text sections of a unit are ordered by the
-  first function each file emits, not by inclusion. `OwnedSprite` is
-  already std::auto_ptr<Sprite>, its destructor is the first thing emitted
-  from `<memory>` (ahead of ~KeyBoard, which needs it), so everything else
-  from `<memory>` follows it there. With OwnedSprite as a class of another
-  file the four auto_ptr destructors do land behind the keyboard and the
-  whole image matches (tried, cmp 0). So the target only says that the
-  sprite holder and the four panel holders come from two different files;
-  which of the two is `<memory>` cannot be read from it. Kept as it is
-  (sprite holder = auto_ptr, panels = Own in own.hpp), which also keeps
-  the host build's unique_ptr branch working.
-  The same rule explains NamCamFlow's holders and C7Owner above: moving a
-  destructor into `<memory>` moves it to where `<memory>`'s first function
-  was emitted.
-- Not tried yet: OwnPtr, PrintOwn (no
-  constructor, so not auto_ptr as written), and the ones without `throw()`
-  (ImageOwner, TransitionOwner, DetailHolder).
+- clEzNamCam2's six (session, image, buffers, two one-byte owners, counter,
+  task list) are std::auto_ptr since 2026-12-28. Changing three of them had
+  put the destructors in two groups; with all six in `<memory>` they come out
+  in the target's order. The extra null check of the one-byte owner's
+  destructor means that what it owns has an empty destructor of its own.
+- AIOwn (clCarObject, clEnemyThink) became `std::auto_ptr` on 2026-12-28,
+  see "clCarObject's owners as std::auto_ptr" at the end of this file.
+- C7Owner (CarBodyDamage.cpp) is std::auto_ptr since 2026-12-28.
+- clFlowCard's Own and OwnX became std::auto_ptr on 2026-12-28. The four
+  destructors had landed in front of ~KeyBoard; the cause was an empty
+  `~KeyBoard() {}` that somebody had written out. An explicit destructor is a
+  function of its header and gets that header's .text section; the implicit one
+  goes to the section that is open when it is generated, here `<memory>`'s,
+  between ~auto_ptr<Sprite> and the other owners, as in the target.
+- clCSSceneAccoladeTA's Own<Sprite> and DetailHolder and clRsCard's PrintOwn
+  are std::auto_ptr too since then. The exception-spec region that used to be
+  one too many does not appear any more.
 - A header change needs `rm -rf build/GNLJ82/src` before judging: a stale
   object of another unit made this batch look 36,000 bytes off.
 
@@ -7042,7 +7032,7 @@ SlideIn(int) was that (docs/notes/function_renames.md).
 
 sdata2_806DA848.c held eleven `const int` / `const float` objects that six
 units read and none could own (moving a part to one reader gave a dtk
-link-order cycle). They are not anybody's literals: clMnCardFadeLength.cpp
+link-order cycle). They are not anybody's literals: clMnCardT02.cpp
 copies one of them in a static initialiser, so the value was not visible
 there, which is what an `extern const` defined in another file gives. The
 block sits between clCardErrCheck.cpp's pool and clMnBackTask.cpp's, and
@@ -7056,6 +7046,10 @@ other shared autodata block: find the units whose .text lies between the
 adjacent, is the home.
 
 ## One accessor per singleton (12-25 00:05Z, fable thread)
+
+Checked 12-28 (lane 2): the accessors below (`MenuInput_Get`, `RankLog_Get`,
+`ScreenEffect_Get`, `ItemBoxManager_Get`, `DrawManager_Get`) were replaced on
+12-28 by `teSingleton<T>::GetInstance()` (docs/matching_rules.md, 12-28 02:50Z).
 
 - The null-checked read of a manager singleton (`SINGLETON_INSTANCE(g)`,
   game/singleton.h) was written as a file-local inline under many names:
@@ -7130,11 +7124,6 @@ before), then tools/fix_at_keys.py on the users and a full link:
   1 of the 10 places written with `(unsigned int *)` casts.
 - `Item_BeginOrbitHitter(item, &work->anchor)` (game/ItemOrbitInline.h):
   zero velocity, shadow off, offset from hitBy, 29 of 31.
-- `Item_PlaceSprite(item)` (game/ItemPlaceSprite.h): rot/pos copies and
-  SpriteSlot_SetTransform, 15 of 28; elsewhere the inline's own locals
-  move the frame (retried with the header declaring only
-  SpriteSlot_SetTransform: the same 13). The caller's pos/rot locals can
-  then be deleted.
 - Second round (03:30Z): `Item_HitOffKeepTarget(item, &work->target)` and
   `Item_HitOnWithShadow(item)` (game/ItemHitInline.h), 67 of 67 and 41 of
   41; `Item_HideDuringCoinJump(item, kart)` (game/ItemSpriteInline.h), the
@@ -7162,7 +7151,7 @@ before), then tools/fix_at_keys.py on the users and a full link:
   CoinChallenge share fifteen lines), so it is left written out.
 - `DrawManager_FlushFrame()` (game/DrawManagerFrame.h): EndFrame_NoOp and
   Buckets_Dispatch on the draw manager, 22 places in 17 units.
-- game/JObjTree.h's JObjChild / JObjNext replace the file-local copies
+- game/JObjNav.h's accessors replace the file-local copies
   in clRBShootingStar, clPCGrass and clRBSatellite; clRBBubble's copies
   stay (its text changes with the header).
 - 04:20Z: `Item_BeginReturnToOwner(item, &w->u14.tether, &w->u18.tetherScale)`
@@ -7173,7 +7162,7 @@ before), then tools/fix_at_keys.py on the users and a full link:
 - 04:30Z: `Item_FaceVelocityOffTrack(item)` (game/ItemMotionInline.h), 32
   places; one header each for the file-local copies of `IsIdleInput`
   (game/ChallengeInput.h `Input_IsIdle`), `SetPos` on a Sprite
-  (game/SpritePosInline.h `Sprite_SetPos`), `PackColor` with int arguments
+  (`Sprite::SetPos`, `Sprite::SetScale`), `PackColor` with int arguments
   (game/ColorPack.h `Color_PackRGBA`), `ItemAlias_FindSource`
   (game/ItemAliasInline.h) and `DegToRad` (game/DegToRad.h);
   ItemEffectBus_HasFlag also took RaceVoice's HasFlag and KartAlertPanel's
@@ -7229,7 +7218,7 @@ before), then tools/fix_at_keys.py on the users and a full link:
   the file-local `Bus_TestFlag` / `Ise_HasFlag` (ItemEffectBus_HasFlag),
   `ItemBoxMgr` / `Transition` (game/singleton ItemBoxManager_Get /
   ScreenEffect_Get), `RotMtx` (game/FaceRotMtx.h) and the jobj dirty
-  copies (game/JObjMtxDirty.h). What is left from the pair count is mostly
+  copies (then in game/JObjMtxDirty.h, now game/JObjInline.h). What is left from the pair count is mostly
   runs whose operands differ per item (ground probes through differently
   named copies, RaceVoice result calls followed by different fields).
 - 08:00Z, globals at 0x801D0000 and up: the local extern lines that a
@@ -7267,21 +7256,10 @@ before), then tools/fix_at_keys.py on the users and a full link:
 - Not foldable: `SpriteHandle_SetActiveFlag(h, on); SpriteHandle_RecomputeCull(h);`
   (53 places in 16 HUD units). As an inline taking the handle, every
   place changes: the handle (`sprites[i]`) is read once instead of twice.
-- Not foldable either: the `#ifdef __MWERKS__` by-value extern blocks of
-  Item_ProbeLateralGroundPitch / Item_ProbeForwardGroundPitch /
-  Item_RenderHandheldByCharacter in eleven item units. Replaced by the
-  game/byvalue/ header (whose helper copies the Vec and passes its
-  address), every one of those units changes: under MWCC these units
-  pass the struct by value to the extern directly, and that is the code
-  the target has.
 - A new inline header should declare the few functions it calls rather
   than include their owner header: many item units keep by-value
   declarations of SpriteSlot functions that clash with game/SpriteSlot.h,
   and the first try of ItemSpriteAnim.h failed in 9 units for that alone.
-- Not folded: the file-local `VfxSlot_SetPositionFromVec_ByValue` copies
-  in DrawEffectHitFx, SmokeFx, KartFx and ItemFx: game/byvalue's header
-  `#define`s the plain name to the by-value one, and these units also
-  call the pointer form.
 - Also repeated, not tried yet: `Item_HitOn(o);
   o->sprite.castShadow = 1;` (37), `o->rotation.y =
   Vec3_ToYaw(&o->velocity); ItemTracker_SetTrackPhase(o, 0);` (27), the
@@ -7959,6 +7937,7 @@ const pointer / const reference / value for parameters and locals):
 | ClSound SoundQueue_Push | 324 | 84 lines |
 | KartMovement_Init without the unroll limit: product as a function, a member, with the source pointer passed in | 4600 | 20 lines: the row pointer is set after the two trig calls (r7), the target has it before them (r30) |
 | clDNStartDino Hinoko::Spawn: the step per component as an inline (value, reference and pointer parameters) | 3800 | 12 lines: the product takes the velocity's register, not the scale's |
+| clDNStartDino Hinoko::Spawn, random forms compiled alone (12-28, about 100,000: vector class operators, references, by-value copies of the scale, helpers with value and `const float &` parameters, order of the loads and stores) | as in the unit | literals: 16 words at best (`r = Rand(); r -= 0.5f; velocityZ = r * 0.7f + dir.z`, the constants take f1/f2 where the target has f4/f5); named constants without the cast: 11 |
 | car.cpp MainUpdate without inline_max_size | 6000 | 8 lines (order of three adds) or 20 (one register), see the comment on the mark |
 | EnmyFaceEffect DrawPoly without its two pragmas, one vertex inline | 160 | same length; 144 lines with the registers masked (the loads of one vertex move ahead of the stores of the one before) |
 | clMrrDisp2 CalcCenter projection copy (lane 1) | 1556 | 12 lines (end.y / end.z in f6/f7 swapped) |
@@ -8026,14 +8005,12 @@ Same day, no luck: clEnemyRunInterface.cpp SetScaledWallVector, 16 forms
 three-argument constructor, scaled in place member by member or through
 Set, with and without the same form for the corner offset).
 
-## Joint tree accessors with an early return: game/JObjTree.h (12-25 03:10Z, fable thread)
+## Joint tree accessors: game/JObjNav.h (12-28 11:45Z)
 
-`JObjNext` / `JObjChild` written as `if (jobj == 0) return 0; return
-jobj->next;` were copied under four names in clDNFlash's private header,
-clKPThunder, clKPTrap, clNormal3D and objview/clPCFruit. They are now one
-pair in `game/JObjTree.h`, same object everywhere. The `?:` spelling of
-`game/JObjNav.h` does not match in these units (tried 12-25), so the two
-headers stay apart.
+`if (jobj == 0) { return 0; } return jobj->next;` is the form that matches in
+every unit. The `?:` spelling the header had before did not, which is why
+there was a second header (JObjTree.h) for a while. game/DObjNav.h has the
+DObj pair as `dobj != 0 ? dobj->next : 0`.
 
 ## HSD unref copies: game/HsdRefInline.h (12-25 02:45Z, fable thread)
 
@@ -8141,7 +8118,7 @@ o->fx = 0;` (13, 5 files).
 - `InputState *in = MenuInput_Get(); in->enabled = N; in->held = 0;
   in->edge = 0;` stood in 18 flow and menu units (33 places) and as a
   `SetInput` inline in clCSSceneChangeSingle.cpp. All call
-  `MenuInput_SetEnabled(N)` from game/MenuInputEnable.h now, same
+  `MenuInput_SetEnabled(N)` (since 12-28 the member `clMenuInput::SetEnabled`), same
   objects. CardSetupFlowDraw.cpp's `SetInput` differs with it and stays.
 - The inline was first added to game/MenuInput.h itself. Every raw
   object stayed the same, but FlowScene.h and other headers include
@@ -8272,12 +8249,8 @@ o->fx = 0;` (13, 5 files).
 - game/JObjNav.h has `return jobj == 0 ? 0 : jobj->child;` (next, parent
   the same). ShadowTree.cpp and DListUtil.c had that form under their own
   names and use the header now.
-- Seven units (clKPThunder, clKPTrap, clPCFruit, clPCGrass, clRBBubble,
-  clRBSatellite, clRBShootingStar) write `if (jobj == 0) return 0;
-  return jobj->child;`. That is another inline: with the header's form
-  every one of them differs. They keep their copies; do not retry
-  JObjNav.h there. A second header with the if form would be the way to
-  fold those.
+- The units that did not match with it needed the early return form, which the
+  header has now for all (12-28).
 
 ## By-value helpers in one header each (12-24 23:05Z, fable thread)
 
@@ -8972,6 +8945,12 @@ A look at every `#pragma` in src/game that has no fakematch mark above it.
 
 ## The order of class tables at the end of a unit (clEzMenu, 12-24 15:50Z, fable thread)
 
+SOLVED 12-27 20:10Z: clEzMenu's table is 0x18 long. The three words behind it
+that were declared as pure slots are the dropped clCounterInterface table,
+which mwld fills with zeros in place, so the order MWCC gives was right all
+along and tools/data_order.json is gone. What follows is kept for its
+measurements.
+
 UPDATE 12-25 17:30Z: the unit is built with `-inline deferred` and its source
 runs the other way round (constructor first, the PMF table's functions
 last). With that, extab, .rodata, .sdata, .sdata2 and .data come out in the
@@ -9207,7 +9186,7 @@ table and g_namCamTexCoords (0x804E5290..0x804E52C0) are three things:
   not in clFlowBtPlease's pool, so that file never saw the body.
 - Five zero words with no base list in front are a class with no base:
   here nsMenuUtil::clMenuNode with Update and Draw inline
-  (MENUNODE_WEAK_TABLE). A zero word after it is the section's padding.
+  (every unit has them inline now). A zero word after it is the section's padding.
 - Trying it costs one scratch compile: the object's .data and .rodata
   grow by exactly the leftover's size and nothing else moves
   (compare section sizes of the two objects, then run the full build).
@@ -10367,7 +10346,7 @@ or a macro); nothing in the three units shows which.
   dedups need the same members in every copy, or a full rebuild
   (`rm -rf build/GNLJ82/src`) to catch this.
 - The `*SpeedCurves` bases are local aggregate initializer templates:
-  KartFx_DispatchGroupD_RingBurst copies 8 words from base+0x588 (a
+  KartFx_DispatchLanding copies 8 words from base+0x588 (a
   `float angles[8]` template of zeros) and, after the eight
   BuildOrientationFromYaw calls, `color[3] = {0.5, 1.0, 1.6}` and
   `order[8] = {1, 1}` from base+0x5A8. Writing those locals (C89: the second
@@ -10385,6 +10364,10 @@ Lane 1 pools (12-22): SpriteSlot, KartPreview and DbgMenu own their .sdata2.
   0.0f)` became a plain `static` helper defined above the inline
   (SpriteSlotAnim.h), so its 0.0f is pooled first (see "Static helpers place
   their literals where they are defined").
+  12-28: better. The file is reversed; InitBillboard (was InitLoop), TickAnim and the reseed call
+  the member SetAnim itself, SetTransform calls the three
+  setters above it, and the 0.0f comes from a small member at the end of the
+  file (ClearAnimSpeed) that is inline everywhere and that the linker dropped.
 - `x = x + 1.0f` loads the constant first; the target's `lfs x; lfs c` order is
   `x += 1.0f` (DbgMenu TplTest_UpdateCamera) or `t = x; t += 1.0f`
   (KartPreview Animate).
@@ -11643,8 +11626,8 @@ What the first pass did:
   carry marks.
 - `__rlwimi(0xFFFFFF00, a, 0, 24, 31)`: plain `0xFFFFFF00 | (a & 0xFF)`
   matches in KartInfoPanel and clCSSceneAccolade; NamCamFlow still needs the
-  intrinsic (marked); FlowPanel (lane 2) and ChoicePanelInline.h (fable
-  thread) untouched.
+  intrinsic (marked). FlowPanel and ChoicePanelInline.h have plain forms
+  since 2026-12-28 (see "No `__rlwimi` in game code any more").
 - One-step loops over a one-entry array (clCSSceneGetRace, clFlowRoulette)
   and over one peer (PCBCheck) read as the original's constant-count loops;
   left alone. RaceVoice's `do { } while (0)` lines are expanded macros in a
@@ -11737,6 +11720,11 @@ has to find and fix it. Check the units you touched before you push:
     python3 -I tools/host_check.py src/game/Foo.cpp --show   # clang's messages with line numbers
     python3 -I tools/host_check.py --all        # every unit, about 10 s
 
+Give it only .c / .cpp units as arguments: a header named on the command line
+is compiled on its own and reports errors ("NEW include/...h: 101 errors")
+that no build has. For changed headers run it without arguments; it then
+checks the units that include them (12-28).
+
 It needs a mkgp2-pc checkout for the port's flags and compatibility headers
 (`$MKGP2PC`, `../mkgp2-pc`, or a shallow clone it makes in build/mkgp2-pc).
 It exits 1 only for a unit that is not in tools/host_check_baseline.txt or
@@ -11750,12 +11738,8 @@ What the fixes look like (all keep the objects identical):
   `extern "C" { }`: wrap it in `extern "C++" { }` in the header. MWCC takes
   templates under C linkage, clang does not. Never wrap the whole header:
   its plain function declarations must keep C linkage.
-- A mixed unit (`#pragma cplusplus on/off/reset`) is one C++ file for clang.
-  The parts MWCC compiles as C need `C_REGION_BEGIN/END`
-  (include/game/types/c_region.h, `tools/c_regions.py`). Count `reset` as
-  "back to what it was before the last on/off", which `c_regions.py` gets
-  wrong when resets nest (CoinSystem.c, Scene3D.c, BananaTriple.c,
-  SpriteHandle.cpp, Tachometer.c were placed by hand).
+- src/game has no unit left that switches language (12-28: the C parts of
+  .cpp files are C++ too, and the C_REGION markers are gone).
 - Code in a C part still compiles as C++ on the host, so `void *` to a typed
   pointer needs a cast: `(HSD_JObj *)Object_GetRootJObj(obj)`. A function
   passed as `void *`: `DrawEffect_SpawnDirect((void *)Fn)`. A string in a
@@ -11953,6 +11937,62 @@ sorted, the file's own function brace style); run it until it prints
 "none". It changes no code, but a file with a PC port patch then fails that
 patch's hunks, so leave patched files alone (CardCreate_Page, KartItem and
 Sci2Card_BuildRetryReceiptLine were done on 12-23).
+`python3 -I tools/format_bodies.py FILE...` goes further for code that is
+indented but crammed (`if(x) a=b; else c;`, several statements per line): it
+clang-formats every function body to one statement per line with braces on
+every if/for/while (inside extern "C" and namespace blocks too), and leaves
+file-scope tables, struct bodies and comments alone. Lane 2 ran it on about
+95 files in 0x80140000..0x801D0000 on 12-28 with the dol unchanged; the
+same PC-patch caution applies (ClSound.c was skipped). On a rebase conflict
+between a formatting commit and a code change, keep the side with the code
+change (`git checkout --theirs` for your own commit being replayed onto a
+formatted main, `--ours` when you replay a formatting commit onto main's
+change) and run the tool on that file again.
+It also reformats the arguments of a macro that stringizes them (`#cond`),
+so the string in .rodata changes: OSAlloc_Game.cpp's ASSERTREPORT calls do
+that, and lane 1 left that file unformatted on 12-28.
+Since 12-28 03:07Z the tool leaves preprocessor lines and calls of a macro
+that stringifies an argument as written (it finds such macros in the file
+and in include/ and src/ headers), so those strings no longer change.
+`python3 -I tools/hoist_includes.py FILE...` moves the file-scope `#include`
+lines of headers that merged units carry between their pieces up to the
+leading block (repeats dropped; `.inc` pieces and includes inside `#if`,
+`extern "C" {` or other braces stay). Lane 1 ran it on the units below
+0x80140000 on 12-28. Where a header only compiles after something a later
+piece declares, the build stops; give the header what it needs or leave the
+unit (JObjInline.h cannot take sysdolphin/baselib/debug.h, other units
+declare __assert differently). The dol changed for CourseEnvironment.cpp
+and RankLog.cpp, and host_check failed for clGameSingle.cpp
+(SceneDrawInline.h); those were left as they are. Leave files with a PC
+port patch alone, as with the formatting tools.
+Headers carry their own `extern "C"` now, so the `extern "C" {` blocks that
+merged units put around `#include` lines can go: lane 1 took the includes
+out of them in about 60 units on 12-28 and moved them up with the tool. Where
+a header still declares C functions without it, the link fails with an
+undefined mangled name: give that header the linkage (sysdolphin
+baselib/dobj.h and fobj.h got `#ifdef __cplusplus extern "C"`, and
+GXChannelPrivate.h a block, for car.cpp, clCGame.cpp, clGameMain.cpp and
+extlib.cpp). DrawEffectPool.cpp and ItemSelect.cpp keep their blocks: host_check
+reports a linkage clash in clGame.h without them.
+`python3 -I tools/unwrap_extern_c.py FILE...` drops the `extern "C" {`
+blocks that hold only member functions, static functions and data, types,
+comments and preprocessor lines (none of those take C linkage); lane 1 ran
+it on 11 units on 12-28 with the dol unchanged.
+`python3 -I tools/untypedef_struct.py FILE...` turns the C idiom
+`typedef struct X { ... } X;` (or an untagged one) into `struct X { ... };`;
+lane 1 ran it on 28 units below 0x80140000 on 12-28 (51 types, dol and
+host_check unchanged).
+Lane 1 also wrote empty parameter lists as `()` instead of `(void)` in its
+units and their own headers. A header that a C file still includes keeps
+`(void)`, or the C file loses the prototype: game/ClRomTable_PurgeAll.h
+(sound/SoundChannels.c) and game/OSAlloc_Game.h (MSL_C/GCN_mem_alloc.c).
+
+A sprite view whose own inline constructor calls Sprite_CreateWithParams
+with constants can be a plain `Sprite` built with Sprite's four-argument
+constructor, `new Sprite(anim, loop, x, y)`, when the unit defines that
+inline as clFlow.cpp does (scale 1, rotation and alpha 0). On 12-28 this
+replaced clFlowTaPlease's C8ParamSprite (kept on 12-03 for its two-argument
+constructor) and resultscene's ResultParamsSprite with the dol unchanged.
 
 ## Free functions left as they are, and why (lane 2, 12-23)
 
@@ -12011,7 +12051,7 @@ Sci2Card_BuildRetryReceiptLine were done on 12-23).
 - RaceDigitList_Insert: returns the iterator by hidden pointer; clRecDisp
   and RaceDigitGapPrivate.h call it with their own DigitList/LapNode views.
 - ResourceSlot_Load/Clear: in a C region of SpriteHandle.cpp.
-- PtrHolder_Destroy: a deleting destructor written out by hand (flag
+- PtrHolder_Destroy (removed 12-28, nothing called it): a deleting destructor written out by hand (flag
   argument, returns this).
 - ItemStateGuard_IsActive/PruneIfDeadAndReport: members of C7ItemOwners
   since 12-24 (types/C7ItemOwners.h is the shared header; Prune returns
@@ -12376,7 +12416,7 @@ Still declared (tools/data_order.json). Two readings checked:
   (CInline_GenerateDeferredFuncs). Class data in front of function data is
   therefore what deferred code generation gives: with `-inline deferred`
   clCarObject's vtable moves in front of clCollPlayer's. But the unit then
-  expands functions defined after their callers (GenericHandler,
+  expands functions defined after their callers (ApplyTableEffect,
   SelectAndDispatch, TryStartByCategory, Handle, PerFrameStep change; with
   `deferred,noauto` still five), CmuMainBody is not expanded and the text
   order falls apart (188 lines). Not followed further. Note the two jump
@@ -12491,7 +12531,7 @@ extab order is
     94 95 96 85
 
 (58 ItemSecondaryLane::Handle, 59..63 ItemEffectTable::Apply,
-SelectAndDispatch, GenericHandler, OnHit, ItemEffect_Dispatch, 64/65
+SelectAndDispatch, ApplyTableEffect, OnHit, ItemEffect_Dispatch, 64/65
 TickLanes/TickStatus, 66..68 the three OnApply functions, 69..73
 ItemStateBlock). Every jump is the known rule: an inline function that is
 referenced but not expanded is generated right after its first user. The
@@ -12519,7 +12559,7 @@ per function, objdump labels a multi-section object wrongly):
 - TickLanes/TickStatus defined the same way right after MainUpdate give
   `80 82 93 64 65` (target `80 82 64 65 93`): Quat_Dtor, still pending from
   MainUpdate, is generated when the next definition starts.
-- Handle and GenericHandler expand ApplyBoost in the target although
+- Handle and ApplyTableEffect expand ApplyBoost in the target although
   ApplyBoost (45) is generated much later. An inline helper with
   ApplyBoost's body, defined before the include and called by Handle,
   GenericHandler and ApplyBoost, gives both handlers the target's calls.
@@ -12882,6 +12922,7 @@ kind (car.cpp, clCSSceneAttract.cpp, clFlowCard.cpp):
   puts its header's block first: the class and the free functions next to it in
   the image belong in the same header. That is why Car_Vec3* are in
   types/Vec3c.h and Car_Mtx44* are next to MovementQuat in KartMatrix.h.
+  (12-28: they are members, see "One vector class and one matrix class".)
 - A dropped weak function leaves no table, so the target cannot say where it
   was. The reading "the target has the destructors last" was wrong.
 - A named local raises the estimate without changing the code. Use that when a
@@ -13617,6 +13658,12 @@ takes no @ number. If a failed build already ran chk.sh's apply, restore
 tools/extab_user_renames.json and take the snapshot again on the
 unedited file before applying.
 
+2026-12-27 (lane 3): a named enum is not always free either. Five
+enumerators added to two named enums in game/GameIds.h shifted the @N data
+keys of clFlow.cpp by five (main.dol still matched, data_key_check showed
+2 fixable). After adding enum values to a shared header, run
+`python3 -I tools/data_key_check.py` and fix with `--write`.
+
 - A byte-offset walker next to a counter (`p = (T *)((char *)base + off); off += sizeof(T)`): when `&base[i]` swaps the counter's or the count's register with the walker's, read the count through an inline accessor (`count = EntryCount(self)`; DisplayContext_Flush, exact, 11 lines without). When the walker is written inside the innermost of nested loops, drop the pointer and write `self->entries[j].x` each time (PathManager_UpdateAll, exact; a named `PathEntry *scan` is 20 lines off). Two walkers in one struct (`dy += 30; byteOffset += sizeof`) were a plain `line * 30` and `texts[line]` (clMnPopup). When the inner loop walks a list found through the outer element, write both loops with an index: with only the outer one indexed, the two walkers swap (CourseEnvironment::UpdateAndCullZones, exact with `&objects[n]`, 23 lines with `++objects`). Still open with the same swap: CoinSystem_Init (36 lines with the loop written in Init), clWCSnow (13 as an inline, 3 in Update), clRBShootingStar (7), FreeBoostChildren (19).
 
 ### Three more byte-offset forms written naturally (12-27)
@@ -13780,9 +13827,9 @@ it first; and a header with `extern "C++"` must not be reached for the first
 time inside a namespace (clMiyazaki.cpp's views): MWCC takes it, the host does
 not.
 
-Units with their own teSingleton template (car.cpp, RankLog.cpp) define
-TESINGLETON_OWN before RankLog.h / TransitionEffect.h, which then only
-forward-declare the class.
+RankLog.cpp defines TESINGLETON_DTOR_SPECIALIZED before the first header: its
+~teSingleton<clRankLog> is an explicit specialization, because the template's
+own destructor puts its extab entry last instead of third.
 
 ## A type name out of order can mean two files (12-27, fable thread)
 
@@ -13831,10 +13878,8 @@ three open points of the earlier tries go away with two changes:
 The same sign elsewhere: a base class's name alone in front of the function
 strings, its derived class's name behind them.
 
-Not solved: clRsCardT1::Finish follows the static initialiser. As an inline of
-its header it gets a .text section of its own (-sym on), which comes out in
-front of the initialiser; that one joins the section of the function generated
-last (a std::vector<KeyGroup> helper here). It stays in clRsContinue.cpp.
+clRsCardT1::Finish follows the static initialiser: solved 12-28, see "A wrong
+file boundary can look like a dropped function".
 
 How to list such units: every section start in config/GNLJ82/splits.txt that
 is not 8-aligned and does not follow an autodata file. That gave
@@ -13843,24 +13888,114 @@ its DATA_ALIGN4_TUS entry in configure.py is gone) and main.cpp (the scene
 table, main() and GameMode_TitleSelect.cpp: four files before 12-27). An 8-byte
 .sbss slot no file defined, next to such a file, was main.cpp's as well.
 
-### An array walked by an offset that is copied from the index (12-27)
+### An array walked by an offset that is copied from the index (solved 12-28)
 
-clWCSnow::Update and clRBShootingStar::Update (and, by the look of it,
-CoinSystem_Init and CourseEnvironment::Load) walk an array as
-`li j,0; mr off,j; ... add p,base,off; ... addi off,off,size; addi j,j,1`.
-Only a hand-written offset gives that so far (fakematch). About 17,000 forms
-were compiled; what they show about GC/2.6:
+`li i,0; mr off,i; ... add p,base,off; ... addi off,off,size; addi i,i,1` is
+plain indexing. Six functions that needed a hand-written offset match with it:
+clWCSnow::Update, clRBShootingStar::Update, CoinSystem_Init,
+KartFx_TripleStreakTick, CourseEnvironment::Load and clNormal3D::Exec. What the
+plain form needs is not in the loop itself:
 
-- `p = &array[j]` makes the same loop. The compiler's own offset is newer than
-  the function's variables and older than the locals of an inlined function,
-  and newer variables get the better register. So the loop has to stand in the
-  function itself, with p declared before j, to get the image's registers.
-- There `j = 0` is folded into the offset (`li off,0`), when j is set by one
-  constant only. A j that an earlier loop used too keeps the `mr`, but it then
-  counts as a new variable, which swaps it with p.
-- Nothing gave both. The best form is one instruction off in both functions;
-  accessors, references, templates, nested inlines and other index types all
-  fall into the groups above.
+- **The index is one variable of the whole function.** `mr off,i` instead of
+  `li off,0` means an earlier loop used the same `i`: the compiler splits it, the
+  copy of the second loop is a new variable, and its 0 is no longer folded. In
+  KartFx_TripleStreakTick all three loops share `i`, in CoinSystem_Init the loop
+  that counts the table's rows does (`for (i = 0; !table[i].IsEnd(); i++)`), in
+  the two particle effects the loop that starts new particles.
+- **The first access spells the element out**: `if (particles[i].active)
+  UpdateParticle(this, &particles[i], motion);`, not `p = &particles[i]; if
+  (p->active)`. Then the address is a temporary of the compiler, coloured before
+  the split index. clRBShootingStar::Draw next to it was written like that and
+  had the target's register order all along.
+
+How it was found, after about 17,000 forms of the loop alone: search the built
+objects for the same instruction pattern with the same register order, and read
+the source of a function that has it.
+
+### `add p,base,off` for some fields, a walked pointer for others (12-28)
+
+In a loop over a struct of parallel arrays (`c->t[i]`, `c->x[i]`), the target
+reads one array through a walked pointer and the others through `base + offset`.
+The source reads the second group through **a const pointer copy**:
+`const ScaleCurve *key = c; ... key->x[i + 1]`. Adding const is a type
+conversion, so the copy is not merged with `c` and gets an induction variable of
+its own; a copy of the same type is merged and changes nothing. Examples:
+ItemObject_Tick_Kind29_LightAttachment, FlameCurve_Segment.
+
+### A loop that matches except for its registers, with a goto after it (12-28)
+
+`hit = 0; goto tested;` chains are an inlined function's returns. Written as a
+function, its locals also get their own register order: TerrainStepper::
+TriangleEdgeTest solved a byte cursor that no declaration order in the caller
+could. Declare each local where it is first needed (`unsigned int edges = ...`
+after the null test) and pass the argument directly (`sample->triangle`), not
+through a local of the caller.
+
+### A loop written out beside a helper with the same body (12-28)
+
+clNormal3D::SetAnimLoop had three loops of its own (two request loops and
+`Animate()` written out with a hand cursor) because replacing one of them by the
+unit's helper changed 14 to 23 lines. Replacing all three at once
+(`RequestJoints`, `RequestJoints`, `AnimateJoints`, as DriveAnimAndSkin next to
+it calls them) matches. A form that is wrong alone can be right together with
+the others: before keeping a written-out body, try the whole set.
+
+### `long` and `int` are different types: a parameter that is not replaced (12-28)
+
+An inline function's parameter is normally replaced by the caller's variable
+(u32 argument, u32 parameter). When the types differ the call makes a
+conversion, and the parameter stays a variable of its own, numbered with the
+caller's locals. MWCC keeps `int` and `long` apart, so a `long` parameter does
+this for a `u32` value without adding an instruction:
+
+    static inline bool CardFlag(long word) { return word != 0; }
+
+This replaced a class with a converting constructor and `operator bool` in
+CardSaveData_Parser (`int` as the parameter type gives 18 lines, `long` 0; the
+wrapping inline has to take its words by `const u32 &`). Same mechanism as the
+`const T *k = c;` pointer copy. Try `int` / `long` / `u32` for a value whose
+register is numbered on the wrong side of its neighbours.
+
+### A function that is called, although it is small (12-28)
+
+clMnCardT0::Start read its members through a `self` copy because `this->` made
+Update longer by 128 lines: Start became small enough to be inlined into
+Update. Any named local does the same, e.g. the natural
+`clMnSetting *setting = clMnSetting_GetInstance();`. So look at which function
+differs: if the edit of one function changes its caller, it is the inline size.
+
+### A written pointer in .sdata2: a mutable member of a const object (12-28)
+
+g_sci2CardInstance lies in .sdata2 and is written at run time. It was a
+`Sci2Card *const` written through a cast. `struct Sci2CardPtr { mutable
+Sci2Card *p; }; const Sci2CardPtr g = {0};` gives the same code with plain
+reads, writes and `delete g.p`: MWCC treats the pointer as constant (it reads it
+again for every use of the inlined destructor's `this`) and still puts it in
+.sdata2.
+
+### `delete` on a `void *` and `operator delete(p)` are leftovers (12-28)
+
+`static inline void Free(void *p) { if (p) delete p; }` and
+`if (p) operator delete(p);` stood for a plain `delete p` of a class with an
+inline destructor (empty, or the one that prints "... _dt"). Ten of them went
+in one pass, all at the first try (clButtonLamp, clEnemyParam, FlowPanel,
+PathData, clNameDisp, Sci2Card). Also try the real type for every `void *`
+parameter of a small inline: most of the casts inside were not needed.
+
+### Which gotos are real (12-28)
+
+- `goto advance` in front of `jobj = next` at the end of a loop body is
+  `continue` in `for (jobj = root; jobj; jobj = next)`: the four joint tree walks.
+- A goto out of an inner loop to the end of the outer body is a `break`
+  (clCSAnim::update), and `default: goto` out of a switch is a return of an
+  inlined function (clMrrItem::CheckUsed, AcLib_RunMediaRequest,
+  CollisionFile::Load).
+- Not solved that way: clRsContinueTask::Select, clRsContinueTaskBT::Select,
+  clMnCardT01::Select (the confirm code sits after the last return; as an inline
+  member that returns bool the body is too large to be expanded).
+
+CardData_InitDefaults' run of twelve `items[k] = 1` is a walked pointer,
+`*item++ = 1`; indexing changes the epilogue's restore order.
 
 ## Alignment options removed (2026-12-27, fable thread)
 
@@ -13911,3 +14046,1330 @@ unchanged (try each one by itself).
   `jumptable_...`) of files you edited keep main's old numbers. main.dol
   still matches, so only `python3 -I tools/data_key_check.py` shows it;
   `--write` fixes the `FIX` lines it prints.
+
+## 12-27: class names in .rodata with no class in the binary
+
+FAllDisp.cpp began with a hand-written block of nine class names. They were
+the end of FaceEffect.cpp, the unit before it: clFaceNamidaITask and three
+children stand at the top of that source, unused, so the linker dropped their
+code, tables and records.
+- Why the names stay: a unit whose functions reach .rodata through the pool
+  base (`...rodata.0` in the object) keeps all of its .rodata. In a unit
+  without a pool the linker drops a name that only a dropped record refers to
+  (an object nothing refers to at all stays, for example the format strings of
+  a static function the compiler left out). So look for the owner among the
+  neighbours with a pool, in front of the names.
+- The order of the names gives the source: tables are written last referred
+  first, each with its own name and then those of the bases not named yet.
+  Searching generated sources (members in the base or in the children, slots
+  inline or not, factory function in front or behind) found it in about 6000
+  compiles; one form in the first 300 already had 33 of the 36 pairs right.
+- A unit deferred with `-inline deferred` puts classes at the top of the
+  source behind everything else.
+
+## A base's name ahead of the first helper class: a sibling's weak table was dropped (12-27 20:35Z, fable thread)
+
+- Three probes and one helper in clFlowGpPlease.cpp went at once: the unit
+  constructs clSpriteNode, whose virtuals are inline, so it writes a weak
+  copy of the table that the linker drops. In a unit that reads neither
+  .data nor .rodata through a section base the drop leaves no gap at all:
+  table, base list, record and own name go, and only the base's name stays,
+  at the place the dropped class had. So "there is no room for a dropped
+  table in .data" is not an argument against one.
+- When a base class's name stands ahead of the first derived class, or a
+  constant stands ahead of its only user, first look for a class the unit
+  constructs whose destructor is declared out of line in our header, and
+  give it its inline destructor and virtuals.
+- clCSSceneAttract.cpp: `delete g_pInputState` through the real class (not
+  VObj) gives the place of clMenuInput's weak tables. The callees of a
+  function are asked for from the last to the first, so the first statement
+  of the constructor comes after the scenes it creates below.
+
+## Constants nobody seems to use can name the inline function they came from (12-27 20:40Z, fable thread)
+
+clCSSceneAttract.cpp had a FAKEMATCH that only placed seven constants (320,
+100, 1000, 640, 480, 90, 16) between clCSPartsNamcam2::Draw and Update. What
+the seven are was one search away: `python3 -I tools/const_users.py 320,100,...` lists, for every function of the game, the
+.sdata2 floats it reads, and look for the function that has them all. Exactly
+one did, FlashFadeOverlay_Draw, which clCSPartsNamcam2::Draw calls. So it was
+an inline member of a shared header (NamCamCapture::Draw), too big to be
+expanded: every unit that calls it writes a weak copy and the linker keeps
+the first (CardCreate_Page.cpp's). The same member explains:
+
+- the 36 bytes (0, 0, -300 and two zero vectors) in the .rodata of four units,
+  which we had as `sSharedUnusedVecs`: a function's `Vec v = {...}` templates
+  are written when the function is read, in every unit that includes the
+  header, used or not;
+- the angle and its guard at the head of BootDispatcher.cpp's .sbss: a static
+  local of an inline function is written in every including unit too, and the
+  linker keeps the first unit's. In an inline function CodeWarrior gives a
+  float static a guard byte even when its value is a constant;
+- the assumed `clFlowNamcam_ResetSprite` (240, 0, 1 between Draw's and
+  Update's constants in clFlowNamcam.cpp), gone too.
+
+A callee that stays a call although it is inline has an estimate over 512
+(tools/inltrace.py). Here it was 507 without two things that leave no code:
+`GXEnd()` after the vertices, and MSL's inline cosf / sinf, whose expansion is
+the `(float)cos((float)x)` we had written out.
+
+Where to look next with this: other small vectors or statics that "nothing
+reads" at the place of a header (`sUnusedZero` behind the speed curves in
+FaceEffect.cpp and clCSSceneAttract.cpp), and pool-order stand-ins. 17 units
+have that one zero vector right before or behind the speed curves (the course
+games clCGameDK / DN / MR, clRubStar, CoinMilage, TireSprite, clDNFlash and
+others), so it is one more inline function with a `Vec v = {0, 0, 0}`; which
+one is not known, no unit that expands it was recognised (12-27).
+
+Checked the same way without a match (for each, every function the unit calls
+and the constants it reads, in order): clCSPartsTARanking, clDKBirdB,
+CourseEnvironment, KartBoost, Terrain, ef_speed, Draw2D, NokoNoko.
+
+clMnYesNoWindow.cpp is one more case of "a one-line Create stays a call when the
+constructor has 30 statements or fewer and an estimate over 512" (12-25 section
+on `-inline noauto`): its constructor had 44 written out. With the buttons'
+place as a member and the two button blocks as a step of the constructor it has
+28, and the `auto_inline off` pragma around clMnYesNoWindow_Create went.
+`MWCC_TRACE_STMT=<name> python3 -I tools/inltrace.py UNIT AUTO` lists the
+statements by source line.
+
+### clNameDisp: dropped weak tables between kept locals (12-27)
+
+In a unit that reads .data through a section base, a dropped weak table leaves
+zero bytes while the local data around it stays. A derived class whose table
+is dropped still has its base list ({base record, 0, 0}, a local) there. So
+"{record, 0, ten zero words}" was never a table with ten pure slots: it is
+clFloatCounter's base list, its dropped table (0xC) and clCDispInterface's
+dropped table (0x18, four slots), with clCounterInterface's (0xC) in front.
+Read every "table" with a record and only zero slots this way first; add up the
+sizes of the weak tables the unit's inline constructors ask for.
+
+The size also showed that clCDispInterface has four slots in every unit. With
+the real base, HudManager.cpp needs no view class for its parts. Its casts
+then gave the class names in the wrong order; the target's order is the
+functions' reverse, so the file is -inline deferred with the functions written
+last to first (`names in reverse function order` is the sign to look for).
+
+`delete p` on a class whose destructor is inline writes the weak destructor in
+that unit. clCSSceneTest's title preview did that ahead of clCoinDisp.cpp,
+whose copy the target keeps, so its pointer has the derived class's type
+(clTitleDisp2 *), whose destructor is not inline.
+
+### Header switches that were not needed (12-27)
+
+Many shared class headers had a switch (`#define X_WEAK_TABLE`,
+`X_EXTERN_DTOR`, `X_INLINE_DTOR`) so that some units would see a declaration
+only and write no weak table or destructor. The linker drops such copies by
+itself, in most units without leaving a gap, so one form is right everywhere.
+Resolved both ways and rebuilt, one switch at a time: clSceneInterface,
+clCDispInterface, the counters, clCSPartsInerface's and clACamera's
+destructors, TextManager's constructor and eight more needed none.
+When only one unit objects to the common form, its class names usually come out
+in the other order: that unit is -inline deferred with its functions written
+last to first (HudManager, clCSSceneNextRaceGP / BT, clCSSceneGetRace).
+A unit whose json has an "@N" key needs the new number (MnCardSys).
+
+### A destructor nobody wrote sits in the unit's own .text (12-27)
+
+With -sym on, an inline member written in a header goes to that header's
+.text section. The destructor the compiler makes for a class that declares
+none (the base's is virtual) is weak too, but goes to the unit's main .text,
+after the functions, whatever header the class is in. So a small weak
+destructor at the end of a unit's main .text, while the class's other inline
+members are in the header's section, means the class has no written
+destructor: remove the declaration and any empty definition.
+nsMenuUtil::clSpriteNode was one: clCSPartsTARanking.cpp had it, and
+clMenuNode's empty Update and Draw, as strong definitions, and two header
+switches gave the other units their weak forms. With no destructor in the
+class and `Update() {}` / `Draw() {}` in clMenuNode, one form fits all units.
+
+### A base table ahead of the unit's own: a dropped class written last (12-27)
+
+clDKBirdB.cpp had two oddities: the base clMapEffectParts's table and name
+stood in front of the unit's own class, and the base's small functions came in
+the order Enable, destructor, Update, Draw. A header with strong definitions
+and a switch imitated that. With every member of the base inline in its class
+(one form for all units), a second class derived from the same base and
+written last in an `-inline deferred` file gives both at once: its table is
+made first and pulls the base's ahead, and the base's inline functions come
+out in the order in which that class's table and then the unit's need them.
+Of the 31 choices of members to declare, only those that override Update and
+Draw and not Enable give the target's order. The linker drops the unused class
+whole, table, name and functions; only its float constants stay in the pool.
+So "the base's name or table is first" plus "constants no function reads" is
+the mark of a dropped last class.
+The common form also owned 0x18 bytes that no source named (dnBress.cpp's
+dropped table) and showed clPCGrass.cpp to be -inline deferred,noauto, written
+last to first.
+
+### One header for a class family (12-27)
+
+The menu rows (nsMenuUtil::clMenuNode, clSpriteNode, clFilterNode, FadeTrack)
+had five headers and every unit defined ~clMenuNode, FadeTrack's constructor
+or clFilterNode's members itself, "where its -sym on .text wants them". Six
+special placements were one fact: a function the compiler writes by itself
+(an implicit constructor or destructor) has no file, so under -sym on it lands
+in the section of the function generated just before it. FadeTrack's
+constructor is such a one: in clFlowCard it follows NameEntry's constructor,
+in clCSPartsTARanking it stands in the middle of the main .text, and in the
+other four it follows the dropped ~clMenuNode, which made it look like a
+section of its own. With no constructor written (the two zeroed fields are a
+member that has one) and every row class whole in types/clMenuNode.h, all six
+units come out right with no definition of their own.
+So when the same small function wants a different place in every unit, ask
+first whether anybody wrote it. And put a class's inline members back in the
+class: definitions spread over private headers to place them are a sign that
+one other function in the family is described wrongly.
+
+## A constructor that lands behind other files' functions was not written (12-27)
+
+Under -sym on each file's functions get their own .text section. A default
+constructor that comes out right behind another file's function (behind
+clCpopFail::Finish in clCpop.cpp, behind ~auto_ptr<clCamera> in
+clMnBackTask.cpp) belongs to no file: the compiler made it, for
+`new T[n]`. Two forms do that:
+
+- the class declares no constructor and a member has one (this is what
+  clFloatCounter and clIntCounter are: clCounterRange<T>);
+- a constructor whose arguments all have default values. The function is then
+  `__defctor__...` instead of `__ct__...`, and its registers differ a little.
+
+A `.inc` file that only holds one function "to give it its own section" is a
+sign that the function belongs in a header (the two Finish of types/clCpop.h).
+Such an inline function goes back in its class once the classes around it are
+right.
+
+Holder destructors that come out where nothing uses them (LObjList and
+clCamera in clMnBackTask.cpp) come from a dropped class's constructor. The
+order inside the initializer list matters: `fades(new clFloatCounter[2])`
+before the holders puts the array's constructor behind the holders'
+destructors.
+
+A function that loads its members before `stwu` may be a const member
+function (clFloatCounter::Value).
+
+## One prototype per function (2026-12-27)
+
+A caller that seems to need its own prototype ("int alpha here, unsigned char
+there") nearly always had the types wrong around the call. `python3
+tools/helpers/proto_check.py` lists what is left. What settled about 350 of 477:
+
+- `f(255.0f * x)` into an `unsigned char` parameter compiles to `fctiwz; stfd;
+  lwz r4` with no `clrlwi`; `f((int)(255.0f * x))` adds the `clrlwi`. So a call
+  "with an int prototype" after a float is the byte prototype without the cast.
+- A byte variable passed to a byte parameter is a plain `mr`; an `int`
+  variable adds `clrlwi`. No `clrlwi` means the variable is that small type
+  itself, and so is the parameter it came from: follow it up through the
+  callers (SpriteHandle_SetActiveFlag -> ApplyLayout -> Update ->
+  ItemSelect::ProcessPickup are all `unsigned char active`).
+- A value converted into `unsigned char v` and then stored in a register as
+  is, with no `clrlwi` before the first use, went through a small inline
+  setter that takes the byte (SetSpriteAlpha in clFlowItem.cpp).
+- `x == 1` compiled as `clrlwi; cmplwi` where the definition "returns int":
+  the definition's result variable is a byte too (NokoNoko_CheckHitAndKill).
+  `neg; or; srwi` before the call is a `bool` parameter
+  (RaceVoice_OnItemHitKart); `srwi r3,r0,5` without a mask in the definition
+  is a `bool` result (RaceVoice_IsSilent).
+- An argument the definition does not have can be the register of the
+  statement before: `ItemHitRegistry_AddEntry(self, self->subStep++)` was
+  `self->subStep++; ItemHitRegistry_AddEntry(self);`.
+- An argument the call really sets up is an unused parameter of the
+  definition (TornadoEffect_SpawnHitEffect's last four floats).
+- Compare whole objects, not only `objdump -d` by function name: a unit with
+  weak members has several `.text` sections, objdump takes labels from the
+  wrong one, and a tool that keys on the name silently skips code.
+
+## Vectors by value (2026-12-27)
+
+- MWCC passes a struct argument as the address of a copy the caller makes,
+  so `void f(Vec p)` and `void f(const Vec *p)` compile the same body, and
+  `Vec tmp = x; f(&tmp);` looks like `f(x)`. It is `f(x)`. 51 functions
+  (Item.c, SpriteSlot.c, MathLib.c, SoundMgr_SE.c, DrawEffect*.c) had a
+  pointer definition, a by-value view and copies by hand; they are by value.
+- Find more: a function whose callers always pass `&tmp` where `tmp` was
+  assigned just before and is not read again (Vec3_OrthoProjectThenScaleByLen,
+  DrawEffect_TrailDot_Spawn and eight more were found that way).
+- The stack slots then say which code sat in a helper. From high to low:
+  the outer function's locals and its by-value copies in source order, then
+  each inlined helper in call order (its by-value copies above its locals),
+  then the helpers' own helpers. A copy that sits too low is in a helper, one
+  that sits too high is written in the outer function.
+- That gave back, in Item_Pooka, Item_HigeMissile, TaruItem, BlockItem,
+  Item_BikuriHako, Item_Tick_Killer2Shot, Item_KannsyakuDama and
+  Item_MameBlock, one static function per reaction (Rebound, HitByItem,
+  HitWall ...), even where two of them only call the same Shatter: with the
+  call in the switch itself the slots are in another order.
+- And it removes helpers that were invented to make a copy (PCPath_Lerp,
+  LerpPos, SetLaunchGround, DeflectSpeaker, ApplyTransform).
+- Mtx44_FromEulerXYZTrans is Matrix4_PreMultiplyRotX/Y/Z and Mtx44_Translate
+  called one after the other. With the calls the stack was right at once and
+  23 instructions differed; they matched when Matrix4_Multiply copied its
+  result element by element instead of calling Matrix4_Copy (its own code is
+  the same either way). An inlining caller can tell apart two spellings that
+  the function alone cannot.
+- Dossun_State1And2_HeldOrFly: both "kick" blocks have their sound's position
+  among the outer function's copies, so there is no Kick helper.
+A hand-built menu input (`Alloc(0x28)`, then both clMenuInput tables stored
+through `*(void **)p`) can be `new clMenuInput` (12-27, lane 1 in main.cpp,
+lane 2 in clFlow and clFlowTitle): (12-28: the class has
+one form for every unit, no switch) and give the unit's section of
+tools/extab_user_renames.json the four keys clCGameKP.cpp has
+(`__vt__11clMenuInput`, `__vt__26teSingleton<11clMenuInput>`,
+`__dt__26teSingleton<11clMenuInput>Fv`,
+`ms_instance__26teSingleton<11clMenuInput>`). Check that the function you
+change is one the game calls: main.cpp's copy is never called.
+
+## Turning a C-named function back into a member function
+
+When tools/extab_user_renames.json maps a member's mangled name to a C name
+(`"Update__8CardReadFv": "CardRead_Update"`) and the function is written as
+`extern "C" ... CardRead_Update(CardRead *self)`, it can become the member
+again without changing main.dol:
+
+1. `python3 -I tools/at_label_remap.py snapshot` on the defining unit and
+   every unit that calls it.
+2. Write it as a member (`self` becomes `this`, calls become `p->Update()`),
+   declare it in the class and drop the C prototypes.
+3. `python3 -I tools/rename_fn.py --write CardRead_Update=Update__8CardReadFv`
+   (or `--file pairs.tsv`). The json keys that now map a name to itself can
+   be deleted by hand.
+4. `python3 -I tools/at_label_remap.py apply --write` on the same units: the
+   edit renumbers the `@N` labels, and without this the build stops on
+   "symbols not found".
+5. Clean build, check the sha1, add a line to docs/notes/function_renames.md.
+
+Examples: clCardErrCheck's DrawScenes/UpdateScenes/HasEjectTask
+(MnCardSys.cpp) and the 32 step functions of the card flow
+(game/flowcard/*.hpp, extern "C" inline before), both matched first time.
+
+The same goes for a member that the source already defines as a member but
+whose symbol carries a C name through the json (`"__ct__9NameEntryFi":
+"NameEntry_ctor"` in every unit that uses it): rename the symbol to the
+mangled name and delete the keys that then map a name to itself. Leave the
+C name when a C unit calls the function by it (see also "Member functions
+with free-function symbol names" above, and `tools/symcheck.py`).
+
+A file's `static inline` helpers that take `clFlowCup *self` can become
+inline members the same way (12-27: DrawSide, UpdateSides, ShowTile and
+three more: body `self` becomes `this`, calls
+`F(this, ...)` to `F(...)`, declarations into the class). Leave the plain
+`static` ones that the target keeps out of line (clFlowCup's CountDown,
+CreateMusic, StopTimer are local functions in the object): as inline members
+they were inlined and main.dol changed, although the report did not show it.
+
+## Bit tricks in the source are comparisons (2026-12-27)
+
+Nobody wrote `(-x | x) >> 31`; it is what GC/2.6 makes of a comparison whose
+value is used. All five places of src/game that spelled one out match with
+the plain form, but which plain form matters:
+
+| target | source |
+| --- | --- |
+| `neg`, `or`, `srwi 31` (`x != 0`), then tested | `x ? true : false`, or an inline `if (x) return true; return false;`. `x != 0`, `(bool)x` and `!x` are folded into the test (clCSPartsChallenge::HasPedal). |
+| the same, stored | `x ? 1 : 0` (GameTestTopMenu_Page's `vsBonus`) |
+| `neg`, `andc`, `srwi 31` (`x > 0`) | `x > 0` returned (GlobalTimer_IsRunning); `x > 0 ? 1 : 0` when it goes into an int variable that is masked later (clCGame::SaveResult; plain `x > 0` leaves one more instruction) |
+| `srwi 31`, `addi -1`, `and` (negative to 0) | `x = x >= 0 ? x : 0;`. `if (x < 0) x = 0;` and `x < 0 ? 0 : x` branch (clCSSceneCardBrowse::DrawBasicData) |
+
+A square root spelled out over a variable (`len = x*x + y*y; if (len > 0.0f)
+{ ... __frsqrte ... len = y; }`) is the inline sqrtf **called with the whole
+expression**: `len = MathInline_sqrtf(x*x + y*y);`. `len = ...; len =
+MathInline_sqrtf(len);` leaves an extra register copy, which is why 13 copies
+of the body had stayed written out as "does not match" (Terrain, car,
+Vec3c.h, clEnemyThink, clEnemyRunInterface, KartMovement). When a statement
+stood between the sum and the root, it goes before both. clObjCollChecker's
+Col_Normalize is the one copy left (spill slots of TestPair).
+
+## A C region turned into C++: zero vectors and const Vec copies (2026-12-28)
+
+playcamera.cpp (ShadowBillboard.c) was kept a `.c` with C regions because two
+functions got an extra stack temporary as C++. The temporary did not come from
+the function that returns a Vec, where it was looked for, but from two other
+places in the same functions:
+
+- `Vec zero = {0, 0, 0}; *out = zero;` in a helper taking `Vec *` is six
+  instructions longer as C++. As `inline Vec ZeroVec() { Vec zero = {...};
+  return zero; }` with `Vec at = ZeroVec();` it is the target's word copy.
+- `Vec p; p = kConst;` (assignment) copies through a temporary or floats;
+  `Vec p = kConst;` (initialisation) copies the words.
+
+So when a frame is 0x10 too big, change every Vec assignment of the function
+into an initialisation first. The order of the constants tells the rest: as
+C++ a header's inline functions put their constants in .sdata2 where the
+header is included (here types/Mtx34Orthonormalize.h, after LerpView).
+
+## From .c to .cpp (2026-12-28)
+
+The game was C++; the `.c` files under src/game are a leftover of matching
+function by function. 83 of 136 matched as C++ with nothing changed but the
+file name. What to look at when converting one:
+
+- Functions other units call need `extern "C"`: include the header that
+  declares them before their definition, with the same parameter types.
+- Local functions get mangled names: rename the symbol in symbols.txt.
+- Zero data (.bss, .sbss) is laid out in the order of the definitions in C++,
+  in reverse in C: turn the block around.
+- A file-scope `const` is internal in C++: write `extern const` in the
+  definition when another unit uses it.
+- When a function changes, look for Vec assignments (next to this section,
+  "zero vectors and const Vec copies") and hand-written reference counting
+  (game/HsdRefInline.h matches as C++).
+- Declare variables where they are first used, one by one, in the block that
+  uses them. This settled the stack layout of nearly every unit that differed
+  (Item_KartPart, HandOverItem, TaraiItem, ItemObject_OnchiSpeaker,
+  DrawEffectKartFx).
+- A comparison kept in an int: `if (a >= b) x = 1; else x = 0;`
+  (Item_BikuriHako, Item_NazoNoTamago), or `x = a == b ? ONE : ZERO` with an
+  enum variable (TornadoEffect, ParticleBurst_Update). The plain
+  `x = a == b` goes through bool in C++.
+- `return (mask & BIT) == 0;` from an int function: `if (mask & BIT) return 0;
+  return 1;` (ItemEffectBus_ArmTornadoAndQuery).
+- A call that takes a struct by value inside `&&` makes a bool temporary in
+  C++: nest the ifs (Item_SealMissile).
+- A flag that is tested and set around the filling of a table is a static
+  local with an initialiser that is not constant: write
+  `static T table[2] = { {..}, kBase };`. Its data then lands between the
+  tables of the functions before and after it, which also tells where those
+  tables were defined (DrawEffectKartFx, s_rayColors).
+- A function that copies a struct word by word is the operator= the compiler
+  makes. It copies member by member, without a loop, when no member is an
+  array of arrays or of structs, so the size of its scheduling groups tells
+  how the members are grouped (PlayStats: one member per cup and character).
+- `int` parameters that are passed on as an enum need the enum type in the
+  parameter list; a cast in the call costs a register copy (DrawNamCamImage).
+- The host compiler rejects a jump past an initialised local: put braces
+  around the case body. The code stays the same.
+- An assignment of a struct that holds an array or another struct makes the
+  compiler write its operator=, and the function doing it is emitted after
+  the ones that follow it. If the target has the function in its own place,
+  copy with STRUCT_COPY (game/types/struct_copy.h: CoinRows_Draw's matrix
+  rotation, AcLib_Update).
+- A struct passed by value needs no copy made by hand: `f(pos)` gives the
+  code that C needed `posCopy = pos; f(posCopy)` for (Item.cpp).
+- Three hand variants of one queue loop in ClSound.c became one inline
+  function with array indexing. When callers of a C helper each need their own
+  form, try the plain one again as C++.
+- Constant tables used by a local initialiser (`Float3 d = {..}`) stand in
+  .rodata where the compiler parses them. Tables ahead of a named table mean
+  the inline function that holds them is defined ahead of it
+  (Item_HomingSteerAngle in Item.cpp).
+- `unsigned char x = a == 0` or a call `f(a == 0)` with an int parameter goes
+  through bool: `f(a == 0 ? 1 : 0)` (CameraOff_Set in CardCreate_Page.cpp).
+
+## A unit that holds only the weak copies of a class (2026-12-28)
+
+clMenuInput.cpp was the end of CardCreate_Page.cpp. The signs: with the
+class's inline destructor visible, CardCreate_Page.o grew by exactly the
+vtables, RTTI records and type names that clMenuInput.cpp began with, at the
+right offsets of .rodata, .data and .sdata; the two were neighbours in every
+section; and in .text the class's destructor came first, then three small
+functions, then the base's destructor, which is the order in which
+`-inline deferred` works off its queue (the functions it still has, then what
+the first weak destructor needed). So a small unit whose .rodata starts with
+type names is worth joining to the one in front of it. It also ends the need
+for a header switch that hides the inline destructor from some units.
+
+## Names, holders and headers: what was tried on 2026-12-28
+
+- Before writing a json rename for a generated function, look at
+  symbols.txt: if the target symbol there has a hand-made name and the source
+  generates the real one, rename the symbol. That took about 60 symbols and
+  half of tools/extab_user_renames.json. `tools/prune_rename_keys.py --write`
+  drops the keys that name nothing any more.
+- When a rename makes main.dol differ from the first address on, some weak
+  copy is no longer dropped. Compare the extabindex of main.elf with the
+  DOL's as a list of function sizes: the entry that is only on one side is the
+  copy. (Two copies of the same std function at two addresses, such as
+  car.cpp's `StlList_*` and the ones of clItemBoxManager.cpp, need a json name
+  for the unit that does not share.)
+- `Sprite::SetAnimParam(short, short)` stays a C function
+  (`Sprite_SetAnimParam`): as a member every unit matches except
+  clPlayerPlate's constructor, whose two calls with `params[screen][0/1]`
+  take other registers (about 45 forms tried; with `const short` parameters it
+  is clFlow, clFlowChara, clFlowCup and three more that differ).
+- A statement `x = f(...)` whose target goes through auto_ptr's `operator->`
+  evaluates in another order than through a plain pointer. Take the value into
+  a local first: `float markX = ...; reverseMark->sprite->x = markX;`.
+- A `__declspec(weak)` function is still inlined, so the clamp functions that
+  only StrippedHeaderFunction.h keeps cannot be explained by it.
+- A template's static member may be defined in the header
+  (`template <class T> T *teSingleton<T>::ms_instance;`): every unit gets a weak
+  copy and the linker keeps the first in link order. An explicit
+  specialization is strong. When .sbss moves, look at which of the two the
+  target has: an address inside a later unit's section means a strong one there.
+- MWCC expands a template's member function inside another inline function only
+  if an earlier function of the unit has already instantiated it. Otherwise a
+  call stays (8 or 12 bytes short per use). Moving the caller behind a function
+  that uses it helps; adding a function just for that does not count.
+- After taking keys out of tools/extab_user_renames.json the old objects keep
+  the renames: delete build/GNLJ82/src, main.dol and ok, then build.
+- C functions with a `self` argument (12-28): with src/game all C++, the old
+  reasons to keep them ("a caller is C", "the callers' prototype differs") are
+  gone, and about 160 became members with the same code. Where a caller then
+  differs, the C prototype was wrong somewhere: SpriteSlot::SetAnim
+  takes `signed char`, and three `(unsigned char)` casts had hidden that.
+  An `inline` step function numbers its strings where it is expanded, an
+  ordinary member where it is defined (PcbListener::Poll).
+  Tried and left: WarpZone_* on WarpDashMgr (as members they come out in
+  source order, the target has them reversed), NamCam_* on NamCamFlow (.sbss
+  order), JointByName_* (the slot is the second argument in r4, so they are free
+  functions), Scene_Update/Scene_Draw (null-check wrappers of the virtuals).
+  Also left: ItemObject_* and ItemTracker_* (ItemTracker.cpp, ItemObjectManager.cpp).
+  Every one of them tests its first argument for null, and the item ticks are
+  plain `void (*)(ItemObject *)` callbacks, so a C-style interface is at least as
+  likely as members. The code is the same either way: SpriteSlot and DrawEffect,
+  which became members on 12-28, have a few such tests too, so their member form
+  is a choice for reading, not a finding.
+
+## A wrong file boundary can look like a dropped function (12-28)
+
+clCSSceneAttract.cpp ended with an invented function that called
+clTaskInterface's Update, IsDone and Draw, because the class's weak members
+come out in that order. The two functions just in front of the unit's first
+one (ModelView_UpdateDone and ModelView_Draw, then the last of
+clCSSceneAccolade.cpp) do exactly that. They are clCSSceneAttract::UpdatePage
+and DrawPage now, the boundary moved from 0x8014D540 to 0x8014D4B8 (two extab
+entries with it), and the invented function is gone. Before inventing a
+function that nothing calls, read the neighbours on both sides of the unit:
+one that has no string, no pool literal and no data of its own fits either
+file. The sign was a type of the other unit that this unit could not include
+without emitting its weak functions.
+
+tools/helpers/boundary_owners.py lists such edges. Moved on 12-28, all with the
+same main.dol: clCarObject::SetIsPlayer / ToggleCoinJump from ISESlot.cpp to
+car.cpp (`camera->` works there, the old unit needed `camera.p`), clMnSetting::SetCup
+from UISeHelpers.cpp, CObjLineBuffer.cpp into Scene3D.cpp, BBox_HideAll.cpp into
+BBox.cpp, clFlowTitle_PollEntry.cpp into clFlowTitle.cpp, RaceScene_RenderFrame.cpp
+into clGameBattle.cpp, BtMode_RenderFrame.cpp into clGameTimeAttack.cpp and
+DebugOverlay_KartPhysics.cpp into KartMovement.cpp. Three of them were listed above
+as "known not joinable" or with flags that differ: the flags of a small unit are
+often only one of several that fit, so try the big unit's flags first.
+An initializer after a class's inline functions is not a unit of its own either:
+with -sym on the header functions get sections after the unit's own .text, and
+__sinit comes after those. DbgScene_InitAnimSlotArray.cpp was DbgMenu.cpp's and
+clMnCardFadeLength.cpp was clMnCardT02.cpp's; both match with the definitions
+at the end of the big file.
+clRsCardT1::Finish was the first function of clRsContinue.cpp but is the inline
+of types/clRsCardT1.h, generated in clRsCard.cpp behind its __sinit. How -sym on
+places __sinit:
+- It is generated last and joins the section of the last template member
+  generated (here __vector_deleter<KeyGroup>'s, <vector>); with none it gets a
+  section of its own at the end (DbgMenu, clMnCardT02).
+- Sections stand in the order they were created. Template members come at the
+  very end, but a plain inline of the same header creates the section early:
+  ~__vector_pod, which a constructor with a std::vector member needs for its
+  exception table. clRsCard.cpp's dropped scene class has such a constructor
+  now, and Finish follows the initializer. A push_back alone, or a vector used
+  through a pointer, does not do it.
+- An inline function a unit only calls costs nothing in the image: the linker
+  drops its weak copy, and the literals and tables only it uses one by one. So
+  look for the header a call comes from, and include it. What stays visible is
+  the order: name_entry.hpp's NameEntry(int) in clRsCard.cpp puts 320 and 300 in
+  front of DrawError's 640, so only its tables (name_tables.h) are included.
+Left: PlayerData_FromLegacyCard.cpp. ItemBoxSpawn.cpp is a unit
+of its own (clItemBox.cpp's __sinit stands in front of it); its two functions
+are SpawnRow's.
+
+## clEzNamCam2 without its NamCamFlow view (lane 3, 12-28)
+
+- The helpers and Update used to read the scene through `#define self
+  ((NamCamFlow *)this)`, a plain struct copy of the layout (the comment said
+  a local alias moved the first `mr`). Written against the real members
+  (`capture.p`, `list.p`, `done`, `fade->`) the object is unchanged, so the
+  view struct is gone. Where a local shadows a member (`player` in
+  DrawLabels, `capture` and `color` in Update) the member is written
+  `this->`; a bare name there silently reads the local.
+
+## Retry the natural form of an old fakematch first (12-28, fable thread)
+
+A note "the natural form is N lines off" ages: member conversions, real headers
+and new inline functions change the registers around it. Two marks fell just by
+writing the plain form again (ItemAliasSprite::Draw, the StrippedHeaderFunction
+stand-ins). `tools/helpers/natdiff.py UNIT 'edit of s'` does the retry in under
+a second: it compiles the unit as it is and edited, outside the tree, and lists
+the functions whose instructions differ.
+
+When only two registers are swapped (an array's byte offset against some other
+local), look at the *other* local instead of the loop. In DList_GetPObjWorldQuads
+the plain `out[count].vertex[i]` matched once the matrix came from the inline
+function's return value, `matrix = DListGetMatrix(jobj)`, and not from
+`jobj->mtx` after the call.
+
+ItemEffectTable::TickLanes (car.cpp) walked its lanes through a view of the
+table, and `lanes[i].field` at every use left the walker in another register.
+Nearly every statement of it exists a second time in the file, as
+ItemEffectLane::Clear and as the end of ItemEffect_Dispatch. With the loop body
+written as member functions of the element (`lanes[i].Tick()`, `.Clear(...)`,
+`lanes[below].Resume(...)`) it was 11 of 219 off at once, and the rest was read
+from the diff: the order in which the arguments are loaded gives the parameter
+order (last parameter first), and `ended = 0` stands after TickStatus(). So
+before permuting a loop, look for its body elsewhere in the unit.
+
+CourseEnvironment::Load was the same (12-28). It walked its zones by a byte
+offset, and `this` once per slot. With plain `zones[i]` and `slots[slotCount]`
+every instruction was right and three registers rotated. They fell into place
+when the loop over a zone's objects became an inline member taking the count by
+reference. What decided the last instructions, in the order they were found:
+- the objects are read into a local that is tested and passed on
+  (`ZoneObject *objects = zones[i].objects; if (objects) ...`), as the unit's
+  UpdateAndCullZones does: that gives `lwz r0; cmplwi r0; mr rX,r0`. Testing
+  inside the inline function gives `lwz rX; cmplwi rX`.
+- the search index belongs to the caller. As a local of the inline function it
+  is created after the compiler's own pointer into slots[] and they swap.
+
+clNormal3D::Exec and DriveAnimAndSkin (12-28) had three loops over the joint
+table with hand-written byte offsets, inside up to five wrappers that only set
+the nesting depth. Written plainly one at a time, each was 3 to 20 lines off,
+which is why the mark stayed. The loops depend on each other: an offset the
+compiler makes takes the lowest saved register in use *so far*, so a cursor
+written by hand in a later loop (AnimateJoints' `++cursor`) moves the offset of
+an earlier one. With every loop of the function plain (`table[index]`, and
+the loop body in a function of the joint where the body is long) all wrappers
+could go and both functions match. So convert all loops of a function
+together, keep the best form of each even if it makes the count worse alone,
+and compare which register is first used where, not only the number of lines.
+
+Still open with this, best plain form so far:
+- KartFx_BurnoutChargeTick: 2 of 1139, `li i,1` one instruction early.
+- Terrain_GetGroundHeightWithPenetration: 330 more forms (g_collisionData.grid
+  used directly, the two cell indices from inline functions), none closer.
+- Changing a parameter type changes the mangled name. main.dol stays OK, but
+  the function disappears from the matched count until symbols.txt has the new
+  name: `tools/helpers/missing_names.sh` lists such functions after a build.
+  A `void *` parameter of a method was in nearly every case (about 25 on
+  12-28) the type the body cast it to, with an identical object.
+- A struct with member functions is copied differently by the two ways of
+  writing it: `T copy; copy = *p;` goes member by member (arrays through
+  `__copy`), `T copy = *p;` is one block copy. HandleObstacleHit's 0x1EC-byte
+  "event" with a `char raw[]` union was simply an ItemObject initialized that
+  way, after the early returns.
+- Where a constant lies in .rodata tells whether it was a local's
+  initializer. A `static const` at file scope is emitted at its definition, an
+  initializer (`Vec up = { 0, 1, 0 };`, `int d[4] = { 0 };`, `char b[64] = "";`)
+  where its function is parsed, and the strings of a table just before the
+  table. So `*(Buf40 *)buf = *(const Buf40 *)kZeros;` is plain
+  `char buf[0x40] = "";`. When all of a file's constants are written that way
+  and one still lands in the wrong place, the order of the functions is wrong
+  or that code was an inline function defined further up
+  (ItemWnd::SetGotItemText, clCSSceneAttract's parts).
+- A unit's .rodata range can end too early or start too late in splits.txt:
+  every unit's .rodata starts 8-byte aligned, so a "padding word" at the end
+  of a table, or a neighbour that has to define and export constants only this
+  unit reads, is a wrong boundary. The item units (Taru, Egg, Tarai, Onchi
+  speaker, Enraku, RarryX, Kannsyaku-dama, Petit monster, Garaga, Killer2)
+  each got their offsets, zero vectors and joint names back this way. A unit
+  whose string literals belong in .rodata needs `-rostr` in configure.py.
+- Three .cpp files' text in one: RankLog's title checks and the singleton's
+  destructor merge into RankLog.cpp with identical .text (the checks before
+  DetermineTitle, DateTitle_GetHourSlot after them, the destructor's
+  specialization between), but the destructor's extab entry then comes later
+  than third. So the .inc files stay.
+- Octal escapes in strings are Shift-JIS text; write it as text
+  (sjiswrap converts it). RankLog's 149 names were the last ones.
+- An unused `static const char *names[]` (not const itself) in a header is
+  dropped, and so are its strings of eight characters and less (.sdata2); the
+  longer strings stay in .rodata. So a run of strings nothing reads, short
+  names missing from it, is a header's table: DebugCardNames.h in
+  BootDispatcher, the unread popup texts, clKPTrap's joint names, clGame's
+  "FREE RUN". Unused `static const char *const` scalars go the same way; a
+  const array of them stays.
+- A run of named strings ahead of a function's literals usually belongs to a
+  table defined there: move the table's definition to the strings (clGame's
+  daytime labels, clFlowBtPlease's and CoinMilage's names, each nsWakeup
+  checker's texts in its own header).
+
+### A const table copied whole into a local is the local's initializer (12-28)
+
+`static const Vec sZero = {..};` with one use, `Vec pos = sZero;` (or
+`*(const X *)table`), is a local array or struct with its own initializer.
+Written that way the compiler places the data at the same address when the
+function comes in the right order: done in clFlowChara (captions; the stat
+cells behind them are a function-local `static const int[]`), clCSScenePlayDemo,
+DokuKinokoItem and clRBBubble. It does not fit where the unit's strings follow
+the table (Item_KartPart, Item_Kumo, RakugakiPenItem, Item, CoinMilage: the
+initializers come out behind them) nor in playcamera (Tick's zero stands in
+front of GetOffset's), TaraiItem and Item_WaraiBukuro (another table of a
+different function is on the wrong side): those stay at file scope.
+
+### One local used again for the next call is not the same as two (12-28)
+
+clEzNamCam2's constructor places two labels, `SetPos(table[0], table[1])` and
+`SetPos(table[2], table[3])`; the target loads Y before X for the first. One
+`float y;` assigned before each of the two calls gives it; a new local per
+call, or one assigned once, is folded into the call and X comes first. A load
+that needs `y = y;` or a volatile read to keep its place is a sign of a local
+that the original assigned again further down: look for the second assignment.
+
+### Measure an old natural form again before looking for a new one (12-28)
+
+RIRival's constructor carried a permuter form with two volatile accesses and
+several thousand recorded tries. Today the plain statements (`holdFrames =
+info->holdFrames; itemCooldown = info->itemCooldown; if (course->driftBoost >
+0.0f) ...`) give the target's code: what decided it changed in the meantime
+with the types and headers around it (the exact change was not looked for).
+With the zero a literal again the unit owns its pool, 0x806D7380..0x806D73E0.
+So `natural:` lines in fakematch comments go stale; run them through
+tools/helpers/natdiff.py first.
+
+### The same table in several units is a static const of a header (12-28)
+
+`tools/helpers/shared_tables.py` lists objects of different units with the
+same bytes. Most were one header under several local names: seven more copies
+of the speed curves (one cut into a struct with the RGB table and the three
+zero floats in front of it), the kart's bounds and corners, clFlowChara's and
+clFlowKart's mileage and weight class tables, the item pools of card2 and
+CardSaveData_Parser, and three unused zero floats in 26 units. What is left on
+the list are non-const tables, or tables two authors wrote for themselves (no
+common neighbours in .rodata).
+
+### A copy the target keeps of a walking pointer is an indexed loop (12-28)
+
+Sci2Card::Tick kept `mr r30,r3` between the buffer's address and the pointer
+that walks it. Writing `p = data; ... *p; p++` in an inline loses that copy,
+and only Tick's own locals passed by reference kept it (four hand-made
+helpers). The original loop indexes: `for (i = 0; n > 0;) { if (SendByte(p[i])
+== 0) { i++; n--; } }`. The compiler turns `p[i]` into a walking copy of `p`,
+so the base and the copy are two registers. The index leaves no other trace.
+With it the store of the ENQ byte, its address and the receive loop's counter
+all fell into place, so three differences that looked unrelated had one cause.
+To find such a form, let a generator vary every loop between `*p++`, `*p; p++`
+and `p[i]`: 11,500 random forms without the indexed one stopped at 3 lines.
+
+### Name every register of an inline asm block, or none (12-28)
+
+THPDec's planar row had thirteen physical registers and one named temporary in
+its IDCT block, found by a search and marked. With all fourteen named and
+declared as tmp0..tmp13 the compiler gives them f0..f13 in that order. A block
+that mixes physical and named registers usually means that all were named.
+
+## `addi rN,rM,0` and `rotlwi rN,rM,0` (2026-12-28)
+
+A register copy is normally `mr`. When the target has an add or rotate of zero
+instead, a constant became zero after the pass that would have removed it:
+
+- `addi rN,rM,0`: the index of a one-turn loop, folded after unrolling
+  (`for (i = 1; i < 2; i++) x = base + (i - 1);`), or a data member pointer.
+- `rotlwi rN,rM,0`: `(x + a - 1) & ~(a - 1)` where `a` is a local set to 1.
+
+Seen in src/triforce/acsocket.c (GC/1.3.2, `-O4,p`); its natural source is
+still unknown.
+
+## The compiler never unrolls a loop with a call in it (2026-12-28)
+
+`for (i = 4; i < 8; i++) t[i]->f(" ");` stays a loop with GC/1.3.2, 2.0, 2.5,
+2.6 and 2.7 at `-O4,p`, also with `ppc_unroll_instructions_limit 200`,
+`ppc_unroll_factor_limit 16`, `ppc_unroll_speculative on`, `opt_unroll_count 8`
+or `opt_unroll_instr_count 200`. So a run of the same call with rising indices
+in the target was written out in the source (or came from a macro); it is not
+an unrolled loop. This holds for the places marked "fakematch (unrolled)".
+
+## A small function that is called where it should be expanded (2026-12-28)
+
+With automatic inlining on, a small function stays a call for a reason, and
+the reason is usually visible in the source. Nine files that needed
+`-inline noauto`, a pragma, an assumed assertion or address order were solved
+with one of these; try them in this order:
+
+1. **It is a template.** A function template, or a member of a class template
+   that is defined outside the class, is generated at the end of the file
+   that uses it, so its callers never see a body. Signs: it stands behind the
+   file's other functions (behind the header's destructors, before
+   `__sinit_`), or its first user in link order owns the only copy and the
+   whole game calls it. `Saturate` and `Clamp` (game/Clamp.h, copies in
+   StrPcbDevice.cpp), WrapRange/ClampRange in HomingMarker.cpp, AbsValue in
+   clPCGrass.cpp, clRefNode<K, V> (ModelHandle) in cLNormal3DWrap.cpp.
+   - Function templates come out in the REVERSE order of their definitions,
+     members of a class template in the order the class DECLARES them.
+   - Under `-sym on` they go to the `.text` of the file that holds the
+     definition: behind the .cpp's own functions when defined there, behind
+     the headers' functions when defined in a header.
+   - A member defined inside the class is `inline` and is expanded.
+2. **It is over 30 statements.** Count what the original may have written
+   longer: a clamp or swap as a macro with if / else if / else (model.cpp's
+   `CLAMP_U8`, four of them), `a[i++] = b[j++] = c;` as two statements
+   (StrPcb::InputTick), a `default: break;` in a switch (OjamaFrame's
+   OrbitKart, RakugakiPen's Item_SpawnHitBurstParticles).
+3. **Its estimate is over 512.** The estimate includes every inline function
+   it calls, so `it++` on an std::list iterator weighs far more than `++it`
+   and gives the same code (clMnTaskManager::Sort).
+
+### Tables and class names in the wrong order: the virtuals belong in the class
+
+A reversed file whose code agrees but whose vtables, RTTI records or class
+name strings come out in the opposite order has its virtual functions written
+outside the class. A strong function that is the class's key makes the table
+come out in the order of the SOURCE; functions written in the class (or marked
+`inline`) make it come out behind the first function that needs it, in the
+order of the code. Signs in the image: a class's functions stand behind the
+first function that uses them (a `Reset` behind the one `Init` that calls it,
+a row of destructors behind the owner's destructor), the rest class by class
+at the end. Written that way EffectSteering, CourseEnvironment
+(clMapEffect), clAreaData and mapobject turn; all four had looked like proof
+of address order. The functions come out in the order the class declares them.
+
+`python3 -I tools/helpers/reverse_check.py UNIT` shows whether a file turns.
+Its verdict on RTTI names is stricter than main.dol, so build before giving up.
+Still in address order (1, 12-28 19:46Z): DVDLoad. clFloatCntSchedule was one, with its two destructors as
+strong functions; both are inline, and its own functions (a constructor and a
+destructor of an owner) are dropped.
+clNormal3D turned with its joint walkers as members (BlendOrCopy,
+CopyTransform) and BlendQuatLerp reading the two sides of each axis into
+locals before it blends them: that passes the 30 statements.
+Not solved: clRsCard (noauto; RewriteOldCard and more), clFlowCourseBanner.h
+(`dont_inline`; CourseBanner::Update is 5 statements short of the limit),
+DVDLoad (DVDLoad_ReadFileTimed is 9 to 12 short once it calls
+DVDLoad_WaitIfSamePage and DVDLoad_RecordOpStart, which it does contain),
+ItemEffectBus::Commit (4), KartDriver::TickKlaxon (5), BBox::Hide and
+HideList, MObj_SetBuffer and its two callers, ResourceSlot::Load (2).
+
+## No `__rlwimi` in game code any more (2026-12-28)
+
+Inserting an alpha byte into a colour has plain forms that give the same
+`rlwimi`, but the variable the result lands in and the order of the `|` matter:
+
+- into white: `unsigned int c = (int)(255.0f * t); c = 0xFFFFFF00 | (c & 0xFF);`
+  (FlowPanel::Update). One statement, or a second variable for the alpha, is
+  12 lines off there.
+- into an existing colour: `c = ((int)(255.0f * a) & 0xFF) | (c & 0xFFFFFF00);`
+  (ChoicePanel_PlaceTexts). With the two sides of the `|` swapped it is 12
+  lines off.
+
+## `-inline auto` was on for the game (measured 2026-12-28)
+
+Compiled with `noauto`, 207 of 465 game files give the same object and 258 do
+not. In 60 of the 258 (46 deferred, 14 plain) a function that the image keeps
+as an ordinary (strong) symbol is also expanded inside another function of the
+file, which only automatic inlining does. Three of the four files that needed
+`noauto` then are solved ("A small function that is called where it should be
+expanded", above); clRsCard is left.
+
+## A copy of a later function: the file is upside down (2026-12-28)
+
+The compiler expands a function only where it has already seen its body. A
+function that contains the written-out body of one at a HIGHER address was
+therefore compiled after it: the source runs from the high addresses to the
+low ones, with `-inline deferred`. Found in two files that were in address
+order until then:
+
+- KartItem.cpp: six copies of `KartDriver::GetKartRootMtx()` and two of
+  `GetJointPosition(-1, &pos)`, all below them in address order. Reversed,
+  every one is a plain call.
+- Item.cpp: the middle of Item_OrbitAnchorKart is
+  `Item_AdvanceTrackedHomingState(self->hitBy, off, 1.0f)`, with the step
+  folded in. The copy had needed a dead `if (off && off && off) {}`; that is
+  what is left of the callee's own test of its pointer. Item_AdvanceTetherToJoint13
+  has GrantItemIfBounded in the same way.
+- Item.cpp's .rodata says the same. The aggregate initialisers of local
+  variables come first, in the order of the source (a `static inline` helper
+  at the top of the file first of all, then the functions from the highest
+  address down), and a file-scope table comes where it stands. In address
+  order three of them had to be file-scope constants placed by hand; reversed,
+  `Vec pos = { 0.0f, 0.0f, 0.0f };` is enough and the hit table stands with
+  the registry at the end of the file.
+
+To find more: `repeated_runs.py` on the unit, and look for a run that is the
+whole body of another function. `reverse_check.py UNIT` says whether the unit
+can be turned as it is; when only .rodata or symbols differ, look for
+constants that were moved to file scope to get their place.
+
+The other way round, `written_out.py` takes the small functions that already
+have a name (header inlines such as Item_Finish, Item_HitOff, Item_FadeStep,
+and the static ones of a file) and finds their bodies written out elsewhere;
+`--apply` puts the call in wherever main.dol stays the same. The first run over
+the item files replaced about 200 places. The ones it refuses mostly sit in a
+large function, past the size limit on inlining.
+
+Constants in .sdata2 follow the same rule. A `const` scalar local that the
+compiler does not fold (a 64-bit one, or an `unsigned int` whose address or
+reference is taken) gets its place when the function is generated, together
+with the function's float literals; a brace-initialised local gets it when the
+source is read, before all of those. ItemEffectBus had its 26 masks at file
+scope, in address order, four of them in a one-member struct. Reversed, each
+function declares its own masks and all of that goes away; the four 32-bit
+ones are passed by `const unsigned int &`.
+
+The reaction ticks of the items (`*_OrbitBack`, `*_TetherToKart`) are nearly
+the same in 40 files, but each file has its own function in the image, so they
+are real copies; a shared header inline does not match.
+
+## What turned the last files round (12-28 11:20Z)
+
+Backup, BootDispatcher, playcamera, SpriteHandle, mapeffect, CarBodyDamage and
+Sprite were turned after these were known:
+
+- A C++ struct assignment is a memberwise copy: it skips alignment holes and
+  copies each nested struct as one block. A routine that copies field by field
+  and leaves the holes out is one `a = b;` (Backup's publish, BootDispatcher's
+  AmInfo). Read the types from it: a run of bytes copied in words is a nested
+  struct (BackupGameOptions, BackupSoundOptions, ...), and an array copied as
+  a block sits in one (`BackupSchedule`). Named padding is copied, so leave it
+  out, or use an unnamed bit-field (`int : 32;`) where another compiler needs it.
+- A small function that is called where it should be expanded can mark a file
+  boundary (Sprite.cpp / SpriteAnimData.cpp). Check the split against the
+  8-alignment and the order of .sbss, .sdata and .sdata2.
+- The class's tables are emitted with its first virtual function *declared* in
+  the class that is not inline and not pure. In a derived class the
+  declaration order is free, the slots stay the inherited ones, so tables at
+  the wrong place can mean another declaration order (CarBodyDamage: Tick
+  before Init and the destructor). A class that has no such function has weak
+  tables; they come after the first strong one, in the order of need, bases
+  after the derived ones.
+- An `inline` function defined in the .cpp is written out behind the first function
+  that calls it; one that only a vtable needs comes at the end of the file. A
+  weak table whose destructor stands in the middle of the file therefore shows
+  a dropped function that deletes such an object (MnCardSys).
+- Under `-sym on` the functions of an included file come after those of the
+  .cpp. The same place holds inline functions of a header that are too long to
+  expand (Mtx34_Orthonormalize, AccumTimer): they are not the file's own.
+- A constant table or zero vector out of place in .rodata/.sdata2 is the
+  initializer of a local variable of the function that uses it.
+- A `static` copy that only one exported function wraps is that exported
+  function; its other callers call the exported one and get it expanded.
+- After turning a file, the "@N" keys in tools/extab_user_renames.json have
+  other numbers.
+- Strings that nothing uses, behind the strings of the last function: the file
+  had one more function, which the linker dropped. Written as a function (after
+  the version of it that is still in the image, if there is one) it puts them
+  there without a table (card_pack_legacy in CardSaveData_Parser.cpp).
+- Tiny accessors behind a file's own functions, or at the start of the next
+  unit's range (HSD_JObjGetNext, HSD_JObjGetChild and HSD_DObjGetNext at
+  0x80034A24, taken for clRom's), are the out-of-line copies of a header's
+  `static inline` functions. The compiler still calls them where the inline
+  depth runs out, for example in a recursive function that expands itself.
+  Several levels of a walk written out by hand next to such accessors are plain
+  recursion (clNormal3D's SetFlags).
+
+## jobj.h's inlines are one header: game/JObjInline.h (12-28 11:45Z)
+
+- Many units had their own copies, because the header's forms did not
+  match there. What was wrong was the assert: HSD_ASSERT is an expression,
+  `((cond) ? ((void)0) : __assert(file, line, #cond))`. With an `if` the
+  compiler keeps the string even where the condition is known to hold (the
+  address of a local), so the second assert ("translate", "scale",
+  "rotate") left strings in units that do not have them, and
+  was left out of the header. As an expression both asserts fit everywhere.
+- The vectors and the quaternion are copied whole (`jobj->translate =
+  *translate;`).
+- Before you keep a local copy of a library inline, try the library's own
+  text, assert macro included.
+- With it every written-out copy matched as a call: clNormal3D's setters and
+  getters, KartItem, KartTireFX, KartPreview, LapBanner, mapobject,
+  mapeffect, clMapAnim, clMRAirShip, clCSPartsPlatform, clFlowChara,
+  clKPBubble, clWCYukinko, clDNStartDino and the DN start camera. A setter
+  that takes three floats fills a local Vec and passes it
+  (`Vec v; v.x = x; ...; HSD_JObjSetTranslate(jobj, &v);`).
+  JObjMtxDirty.h is gone.
+
+## Written-out copies that are one call or one assignment (12-28 12:15Z)
+
+- `clMenuInput::SetEnabled(on)`: the three stores (enabled, held, edge) in 37
+  files. It replaces game/MenuInputEnable.h and the local SetInput functions.
+- `teSingleton<T>::DeleteInstance()`: `delete ms_instance; ms_instance = 0;`,
+  about 45 places. `teSingleton<T>::GetInstance()` now also stands where a
+  file had its own getter or a written-out null test. Still written out, tried
+  12-28: clResultInterface::Update and clMnSystem::Update (the menu input
+  passed to CGameCoin_ProcessInput) and the clItemBoxManager uses of
+  clCSSceneAttract.cpp.
+- `Mtx_GetTranslation(&v, m)` (game/MtxTranslationInline.h) for the reads of
+  m[0][3], m[1][3], m[2][3]. Where the matrix comes from a call the member
+  form stays (clKPTrap, clDKBirdB, CoinSystem: the call is repeated).
+  `Mtx_GetAxisX/Y/Z` in the same header read the other three columns; not in
+  BananaField, ConfettiField, CoinSystem and clDKOstrich.
+- `a = b;` for Vec, member by member before, about 80 places; the compiler makes the
+  same float copies. What does not match that way: a Vec3c built from three
+  members (car.cpp, clEnemyThink, clItemBox, clEnemyFace), and a local Vec
+  that must stay in memory (clKPTrap reads and writes it through a pointer).
+- An object used only as the argument of an accessor whose result is unused
+  (`GetJObj(model);` in dnBress) is a copy the compiler dropped:
+  `Vec pos; HSD_JObjGetTranslation(joint, &pos);`.
+- The looping sound block (CountActiveSEInstances, PlaySE_Positional or
+  PlaySE_WithChannel) in 13 item and effect files does not match as an inline
+  that takes the channel by address; it stays.
+- `sinf`, `cosf`, `tanf`, `asinf`, `atanf`, `atan2f`: MSL's <math.h> has them
+  inline, so the target calls the double function and rounds. They now stand
+  in game/types/math_fns.h, and about 75 files write `sinf(x)` instead of
+  `(float)sin(x)` or `(float)sin((float)(0.0174 * x))`. Not `static`: units
+  with the sysdolphin headers have already seen `extern float sinf(float)`.
+  Four calls keep the cast because sinf/cosf gives other code there
+  (CarBodyDamage, clEnemyRunInterface, KartMovement, HitPostureMgr.h).
+  `fabsf` is there too, for `(float)__fabs(x)`; about ten places keep the
+  cast (G2DLoad, SpriteHandle, KartItem, WarpDashMgr, CalcSoundDirection,
+  playcamera), the inline gives other code there. `MathInline_sqrtf` is now
+  called `sqrtf`.
+- ResCtrl's `Show`, `SetSize`, `SetScale`, `SetScaleXY`, `SetColor` and
+  `Vec3c::Set` for the member stores they are made of, about 27 files.
+- `ScaleCounter_ContinuePop(scale)` (game/CounterPop.h): the 1.2-and-back pop
+  of seven HUD displays; it takes the auto_ptr by reference, so the pointer is
+  read again after each call as in the target.
+- `Color_PackRGBA(r, g, b, a)` (game/ColorPack.h) for the written-out shifts;
+  csSceneCoinMilage, clCpop, two uses in clEzMenu and Draw2D's
+  float-to-colour function keep their own.
+- Challenge and demo scenes: `ChallengeGame_WidenView`,
+  `ChallengeGame_CreateHud` (game/ChallengeSetup.h) and `DemoScene_DrawFade`
+  (game/DemoKartScene.h). The order of the two floats declared in WidenView
+  is their stack order. The demo scenes' block that moves the kart to its
+  joint does not match as an inline (8 forms), so each scene has its own.
+
+## One vector class and one matrix class (12-28 13:15Z)
+
+The per-file vector and matrix structs of src/game are mostly copies of two
+classes, and their functions were ordinary members that the compiler expanded.
+Use these first; a new file-local Mtx/Vec struct is probably one of them.
+
+- `Vec3c` (types/Vec3c.h): Set, Scale, Add, Sub, Dot, Length, Normalize. The
+  form matters for units not converted yet: `Dot` puts each product in its own
+  variable and returns zz + (xx + yy), and Length and Normalize call it. For
+  a plain Vec use Car_Vec3Length / Car_Vec3Normalize; those add up in one
+  expression, and CarBodyDamage needs them for four of its vectors.
+  Gone: WarpVec, clShadowManager's Vec3f, about 30 local helpers. Not Vec3c:
+  QuadFrame's QuadVector (its function has no ~Vec3c in the exception
+  table), OrthoVec, clMrrDisp2's RivalVector (its copies go through more
+  float registers, 32 forms tried).
+- `Matrix44` (types/Matrix44.h): Identity, Set, SetScale, Scale, Translate,
+  SetTranslation, SetRotationX/Y/Z, RotateX/Y/Z, Rotate, SetRotation (from a
+  Quatc), SetTransposed, operator*=, Transform, TransformPoint. One form of
+  each serves every user (14:15Z; earlier versions of this note listed a
+  second product, a second Identity called Init and hand-written rotations):
+  operator*= is the plain index form, `value += a[i][k] * b[k][j]`, with no
+  row pointer; the rotations take cosf. Matrix44Inline.h, KartMatrix.h,
+  Quatc.h and Mtx44S.h are gone, and so are EnemyRunMatrix,
+  WallCollisionMatrix, PhysicsGroundMatrix, Mtx44f, DriveMtx, CollisionMatrix,
+  Mtx44S, HitMtx44, PieReturnMatrix, CmuMtx, KCMatrix.
+- A pointer that comes from an inline getter is coloured differently from the
+  same pointer read as a member, because its local gets a later number. Two
+  registers swapped in a long function: try the getter. That is how
+  KartDriver::GetItemBus() was found (KartVisual, car, CoinSystem,
+  clEnemyThink all want it).
+- Still written out: the quaternion to matrix steps in KartMovement::ApplyYaw
+  and in CarBodyDamage's ItemEffectImpact_TryArmInit (f29/f30/f31 rotate).
+  ApplyYaw's best natural form (14:46Z): `float angle = target.Cross(direction)`,
+  a Quatc member that loads az, ay, ax, scales each in place and stores x, y,
+  z, w, then `rotation.SetRotation(q.X(), q.Y(), q.Z(), q.W())` with four float
+  parameters and getters that return double. Only registers differ then: angle
+  is f31, wanted f28, and the three loads use the products' registers. The
+  getters must return double (float ones reload q from the stack); with a
+  `const Quatc &` parameter it is the same as with float getters.
+- The out-of-line functions behind KartMovement.cpp are these members:
+  0x8019E9C0 Vec3c::Cross, 0x8019EA08 Length, 0x8019EA8C Normalize,
+  0x8019EB9C Matrix44::TransformPoint, 0x8019EC18 RotateY. PhysicsStep calls
+  them, every other user expands them. The register order (this, out, v) gives
+  the argument order of TransformPoint and Rotate.
+- ~Quatc is in Matrix44.h: under -sym on a header's block stands where its
+  first function was generated. With Quatc in a header of its own the matrix
+  functions come out behind SpeedCurve_UpdateSpeedCap.
+- Vec3c::Cross needs `const Vec &b = v;`: without it its size estimate is below
+  the limit and PhysicsStep expands it.
+- car.cpp's `float *pd = &d.x`, `float mtx[16]` and "read through a pointer"
+  helpers were stand-ins for the members. With Vec3c and Matrix44 the plain
+  text matches in Trap, Explosion, Projectile, ItemEffect_Dispatch,
+  ApplyImpact and Tick. In Collide only the difference vector is assigned
+  field by field from three float locals.
+- KartVisual::ComposeRenderMatrix is `pose.RotateZ(angle); pose *= *out;
+  out->Set(pose);`. The order of its stack slots (matrix, product, rotation,
+  product) is that of the temporaries inside RotateZ; with the steps written
+  out it needed product buffers declared in the caller.
+- Transform and TransformPoint were the same function: every user matches with
+  `a*x + b*y + c*z + d`.
+- KartMovement's products on its own members keep the free function
+  Multiply(a, b): as operator*= the row pointer starts at the member.
+- Still a free function on a Vec: Car_Vec3Length in Terrain.cpp and
+  RaceContext.cpp. With a Vec3c there: 241 and 25 lines.
+
+## Static inline helpers that take one class are members (12-28 15:15Z)
+
+About 320 `static inline X_Do(T *self, ...)` helpers in src/game became
+`inline T::Do(...)`, defined where the helper stood, with one declaration line
+in the class. Nothing changes in the code: MWCC expands both alike. Write a new
+helper on one class this way from the start.
+
+- Not converted: helpers that test their argument for null (`if (self == 0)`:
+  a free function in the original more likely than not, and a modern compiler
+  drops the test on `this`), helpers of one item on ItemObject (the items are free callback
+  functions), helpers that index their argument as an array, vector and
+  quaternion helpers of one file (they would only crowd Vec3c), helpers on SDK
+  and HSD types, helpers whose address is taken, and those that assign to the
+  parameter.
+- These did not match as members: ResetRankSlot (clGame), midpoint (QuadFrame),
+  NkFireShot (clCGameDK), also Col_GetType (clObjCollChecker),
+  ItemVoiceCharacterForEntry and TickRankOf (RaceVoice).
+
+## Statements written out identically in several functions (12-28 15:45Z)
+
+Find them by comparing windows of 4 to 6 lines over src/game, put the block in
+one inline function and build. What decided whether it matched:
+
+- Pass by const reference first when a by-value parameter does not match. The
+  argument is then read where the body uses it, as in the written-out text;
+  a by-value parameter is a local that is loaded once at the call.
+  DemoScene_Detach(const int &lights), ToCupRankColumn(int &cup) (the by-value
+  form matched 7 of 10) and KPPlayerKart::StartAnim (0 of 7 by value) are this.
+- A block that ends in `return` cannot become a function that returns bool:
+  the result is built in a register and tested again. Tried on the items' hit
+  reaction, Item_FadeStep followed by Item_Finish (51 places) and the job
+  checks of Sci2CardRW. Those stay written out.
+- Matched: ItemEffectBus::HasFlag / HasOrHadFlag (eight copies and about 90
+  open tests), Item_ReactToKart, Item_SetFadeDelay, *_HideInFirstPerson,
+  RaceSound_Destroy, Draw2D's SetDrawFlags, clTestMode's ResetCardTest,
+  RearTargetPicker's GetFlatAxes and SetSide, clEzTopForText::StepItem,
+  clEFacePolyEffect::FadeInAndHold.
+- The locals of an inline function get their stack slots after the caller's own
+  locals and after the caller's temporaries, and in the opposite order. So the
+  same declarations need reversing when they move into the inline function
+  (clTestMode's ShowCardRwStatus: status1, status2, status3 there, 3, 2, 1
+  when written out). It also proves some blocks really were written out: in the
+  demo scenes' Update the locals of the repeated blocks lie above the copies
+  made for VfxSlotMgr_Update's by-value parameters.
+- The same slots test a guess: an inline function that copies a struct (a Vec
+  passed by value) puts the copy after the caller's own copies. Moving an item
+  with the ground (`if (ItemObject_GetGroundTypeAt(self->position, &y, 0)) ..`)
+  as an inline function matches in the 9 files with one such copy and swaps
+  the slots in the 10 files with two, so that block was written out; the
+  height above the ground at a reaction's start likewise (23 files).
+  Item_OrbitHitter and Item_ReturnToOwner (ItemReactInline.h) match in all 40.
+- Look for the body of an existing function written out elsewhere before
+  inventing a new helper: clCarObject::ResetWheel, clEffectSteering's wheel
+  reset, PathFollower::ResetFollower, BlackShell::EndFlight and
+  G2DSprite::LoadMatrix all stood beside copies of themselves, and the call
+  gives the same code.
+- An inline function added to a header changes units that never call it (a
+  static member in clMenuInput.h moved another unit's code). Put it in its
+  own header and build main.dol, not only the objects that use it.
+- The parameter type's const matters: `const RowLayout *` swaps the load of
+  the value and the `li` of the id before it (SetRowPictures).
+- Matching only with a reference to a pointer (`clCSModel *const &model`) says
+  that the member is read again at each call, which is what written-out text
+  does; the display pose of an item model (5 files) is left written out for
+  that reason. Pass the object that owns the pointer instead where there is
+  one (SetRowPictures takes the CourseSlot).
+- Not matched in any form tried: Draw2D's clock digits, the child slots of
+  DrawEffectFollowFx, KartDriver's steering wheel blocks.
+## An index or argument read through a getter (12-28 16:45Z)
+
+`g_raceEntryArray[kart->raceSlot].car` gives `add; lwz off(r)`. The target of
+RaceVoice had `addi rB,base,OFF; lwzx`, which earlier passes could only get by
+adding offsetof() to a byte cursor. The plain form is a getter of the class
+that holds the index: `g_raceEntryArray[kart->GetRaceSlot()].car`. The value
+of an inline call is a temporary of its own, and that changes both the
+address form and the registers.
+
+- `Voice_LookupCharacterLine(d->GetChara(), d->GetSlot(), 1)` replaced a helper
+  that copied both members to locals first; with one getter only, or with the
+  getters inside a helper, the registers differ. Try every subset.
+- `kart->GetParticipantIndex()` (the getter was there already) replaced an
+  offset computed once and shared by two calls, and `IsGoalReached()` a
+  local copy of the array's address.
+- So before writing an offsetof, a cursor or a copy to a local, try getters
+  for each member the expression reads.
+- No use for: Terrain_GetGroundHeightWithPenetration (2,400 forms; `x` through
+  a getter alone gives the two swapped pairs of the 12-24 note), the
+  children loop of KartFx_ShieldTick (583 forms, 2 lines), LoadCam_ of
+  clCSSceneAttract (288 forms, 10 lines; indexing self->objs[mode] has every
+  instruction and only other registers).
+
+Macros that stand for functions, tried the same day. As plain functions:
+Lerp, HasBoth's block as CountPairOnce, LoadPaletteSet, PrintParts,
+SelectTaRecord returning the record. Only written out (or as a macro):
+RANGE and NORMAL of PathManager, PCB_IS_JOINED, REPEAT of the debug menu,
+Clamp01 of clKPThunder, CLAMP_U8 of model.cpp, WITHIN_SPAN and the voice queue
+calls of RaceVoice, DRAW_CARD_ERROR of clFlowCard, CHECK_WORD of clGame.
+
+## Element accessors, null tests and loops by index (12-28 17:10Z)
+
+Four more plain forms that replace a pointer kept only for its register:
+
+- **Element through an accessor.** `ray.End(1).x` with `const Vec3c &End(int i)
+  const { return endpoints[i]; }` replaced a pointer moved over the array, and
+  `StarSparkle *Particle(int i) { return &particles[i]; }`, used for the pointer
+  *and* for the test, an element spelled out again (clPlaneHitManager Raycast,
+  clRBShootingStar Draw). An accessor returning the float itself, or both
+  through references, gives other registers there.
+- **Loop by index.** `while (count-- > 0) { v = &vertices[count]; ...
+  edges[count] ... }` gives the one descending pointer with two displacements;
+  the byte cast from the vertex to the edge was the strength reduction
+  written out by hand (SpecialFaceNative::RaycastSegment).
+- **Null test in the inline.** `void Pop(float *out) { if (out && ...) }` called
+  with `&local`: the test folds away, but it splits the block and the local
+  stays in memory. It replaced `float *p = &local` (ESRing::Pop, clKPTrap).
+- **The step in an inline.** `NextWaypointIndex(path, i)` as an inline, count
+  included, replaced a `long` copy (clMrrDisp2 CalcCenter); with only the `%`
+  in the inline, or no inline, two registers swap.
+
+- **const on the parameter of the caller.** A value read through a pointer
+  inside a loop (`pts[i].x - pos->x`) is moved in front of the loop only when
+  the pointer is to const, and after inlining it is the *caller's* pointer that
+  counts. With `CalcDistance(const Vec *, const Vec *)` one RR_FindNearest
+  serves both functions of clCGameRB; with `Vec *` there it took a second copy
+  with the position in locals in another order and a helper for the minimum.
+  The direction of the route, written out three times, is one inline too
+  (indexed; with a `const Vec *c = &pts[i]` inside it does not match).
+
+Also check whether an old local or an old note is still true: `char index = id`
+in clWarpAutoRun's constructor and copies of a parameter in Collide,
+TaPassword_GetName and ShowLabels were not needed, and "registers come out in
+another order" about calling PlayerData_HasReachedRound was right for one of
+three functions only (IsCupCleared150). A free function that starts with
+`T *x = x_;` may be a member: ItemEffect_Dispatch was ItemEffectLane::Start.
+The copy does matter in PreviewModel_Queue, LandingGrid::DrawDigit,
+AnimState::Init, Console_PutRow and Path_CountWaypointsAndSnapGround, and
+TexMgr_Apply and TextDraw_Release*Glyphs do not match as members, with or
+without a glyph getter (16 forms). ItemEffectLane::Start calling ApplyEffects:
+14 forms of its head, best 35 lines.
+
+`tools/helpers/shared_bodies.py` lists the functions of one file that share a
+run of statements. From its list: SpriteList's Release and Alloc are Unlink and
+Append of two chains {head, tail}. Left: clFlowCourse's rows (6 forms of a
+PlayRow, all longer), CreditMgr's free-slot test (8 forms), clFlowCup's round to
+cup selection (fits in Update, not in RefreshUnlocks, so it stays written out).
+
+- **A setter that calls the general setter.** G2DLoad.cpp: InitSprite is
+  SelectTexture, SetPos(320, 240, 1), SetAngle(0), SetColor(-1); both pointer
+  forms of SetRect and the texture selection call `SetRect(x, y, w, h, flipX,
+  flipY)`. The trace of a call with constants is arithmetic nobody writes:
+  `0.5f * invW` next to `(0.0f + w) - 0.5f` (the compiler folds constant plus
+  constant, not zero plus variable), or `while (angle > 2pi)` right after
+  `angle = 0.0f`. SetPos(const pointer) loading y before x is the argument
+  order of `SetPos(pos->x, pos->y, z)`.
+- **Compound assignment.** `x += k; if (1.0f < x) x = 1.0f;` replaces `cur = x;
+  step = k; x = cur + step; if ...` (keep the operand order of the test). `x *=
+  0.2f`, `x += -0.2f` and a division by a constant (`/ 8.0f`) give the operand
+  order that locals holding 0.2f or 0.125f were there for. `if ((x += k) >= y)`
+  replaces `v = x + k; x = v; if (v >= y)`; also `if (n-- > 0)`, `++x >= n`.
+  126 of 127 `x = x op y` in src/game match as `x op= y`; the one that does
+  not is mapeffect's `prio &= ~0x40`.
+- **Float locals assigned one literal once**: 45 were not needed. These are
+  (tested one by one): ConfettiField z; ParticleBurst_Update edge and _Draw
+  zero, h; DbgScene_DrawTexturedQuad; CarBodyDamage half; FAllDisp dy; Scene3D
+  step; clCSSceneGetRace alpha; clCGameDN PredictLanding off; clCGameMR top,
+  bottom; clFlowNamcam's and clCSSceneAttract's rectangles; clScreenEffect;
+  ApplyCollisionForce gain; DrawNamCamImage halfFovy, z.
+
+`tools/helpers/written_out_calls.py` lists functions whose whole body stands
+inside another function of the file, whatever the receiver and the arguments
+are called. On 12-28 about 80 of its hits, nearly every one tried, were calls:
+the Setup of G2DLoad's nodes in TPLHolder::Draw, StrPcb's level setters,
+clEffectSteering's uniform viscosity, setters in constructors, a debris spawn.
+Run it again after renaming or typing a file, since it compares member names.
+Vec3c's Set, Add, Sub and Scale fit where the statements are plain, not where
+the operands are other members of the same object (clEnemyRunInterface).
+Left: KartDriver::BlendRoots (4 lines), G2DSprite::SetCenter through SetPos
+(10), NokoNoko::SpawnHitEffect in TryHit (58), Mtx44_Translate through
+Matrix4_PreMultiplyTranslation (144).
+
+- **Spill slots tell how deep an inline call was.** The volatile `y` of sqrtf
+  gets a stack slot per expansion, and the slots are handed out by the depth of
+  the inline call, deepest first, then in the order of the code. Where only
+  those slots change places, one of the calls goes through one more function.
+  In clObjCollChecker the tests call `Sqrt(float)` (the C++ library's sqrt for
+  a float, which calls sqrtf) and Col_Normalize calls sqrtf itself; until 12-28
+  the root was written out by hand in Col_Normalize for the same effect.
+- **An inline over the size limit stays a call** (COL_RESOLVE as a member:
+  GetSupport inside makes it too big), so such a macro is code the original
+  wrote twice, or a macro of its own.
+
+Tried with these and left (best line count): KartFx_ShieldTick with null tests
+(614 forms, 2), clCGame CupIndexAt (5,400, 9), LoadCam_ (12 more, 83),
+clMnCardT0::Start's const locals (13, 23), clEnemyRunInterface `previous.x` as a
+float (5, 15) and the const pointer to `candidate` (4), CourseEnvironment slot by
+reference (4, 22), Terrain_GetSlipFactor's long (4, 14), BootDispatcher's
+calibration cast (6), clKPTrap's and csSceneCoinMilage's shared counters.
+KartVisual's ClearItemVisual calling SetPrimaryItemVisual (22), ShellPile's pile
+lookup (24), KartTireFX left/right stage helper (2,700), RearTargetPicker
+CanTarget (886) and FindClose (836), the two logo Draws of clCSSceneAttract as
+one inline (15,000), InitSprite calling SelectTexture (60 forms, 13).
+car.cpp's CameraArg: every mix of .p, get(), -> and &* leaves the camera loaded
+last (60 forms, 4); ItemEffectTable's constructor with the parts as parameters
+in every order (90 forms, 4: isPlayer is loaded first).
+
+## Naming numbered steps with enums (12-28 15:55Z, lane 2)
+
+- A `case N:` label, `state = N;` and `state == N` take an enum constant
+  without any change to the code. A conditional expression whose two
+  operands are enum constants does not: in csSceneCoinMilage's StateLines,
+  `sub = hasPerfect == 1 ? LINES_PERFECT : LINES_BONUS1;` changed the
+  function (97.7 %), so those two choices keep their numbers.
+- Name only the steps whose code says what they do (a sub scene it creates,
+  the text it draws, a fade in or out). The rest keep their numbers. For
+  example, MenuFactoryId names the menuFactory steps that make a sub scene.
+
+## A function the linker drops can decide where a weak function stands (12-28)
+
+clCSModel.cpp had its own three-level list class because the real
+`std::list<clCSModelInterface *>` gave every function but put the list's
+implicit destructor in the wrong place. A compiler-made destructor is
+generated right behind its first user, and with `-inline deferred` the users
+are generated from the last function of the file to the first. The target has
+it ahead of the last C function, so its first user stood behind that function
+in the source and is not in the image: `PreviewLists::PreviewLists()` and
+`~PreviewLists()` are ordinary functions defined there. Every call to them is
+expanded (automatic inlining) and the linker drops the two copies. The extab
+order of the list's constructor gives their order. So before writing a stand-in
+container because of a destructor's address, try the owner's constructor and
+destructor as ordinary functions at the place the address names.
+
+Two forms that came with it: a parameter copied to a local for no reason
+(`T *v = m; push_back(v);`) was the parameter of an expanded member function,
+and `lists[i]` spelled out in a member gives the address of the list's end
+node once where a reference to the list computes it twice.
+
+## A row of owner destructors is auto_ptr when they stand together (12-28)
+
+clScreenEffect kept two hand-written owner templates because one real
+`std::auto_ptr` among them got its own .text section under `-sym on`. With all
+seven owners as `auto_ptr` they share the section of `<memory>`, which is what
+the image shows. So change every owner of a class at once; one at a time looks
+like a failure. An owned struct needs its own (empty) destructor to lose the
+second null check inside the expanded destructor. The registers of the long
+Tick came right when each effect's part became a member function.
+
+## clCarObject's owners as std::auto_ptr (12-28 19:15Z, fakematch thread)
+
+AIOwn is gone: the parts of clCarObject, clEnemyThink and clEffectSteering are
+`std::auto_ptr`. Reading AIOwn's public `p` had hidden what the source really
+looked like. After the change five functions of car.cpp differed, only in
+registers, and each time the reason was a small function that had been written
+out by hand:
+
+- `bus = driver->itemBus` next to a `visual.get()` or `effectTable.get()`: both
+  have to come out of an inline function, so it is `driver->GetItemBus()`
+  (TickStatus, MainUpdate, ApplyImpact). A `get()` temporary is numbered after
+  every plain local; when it trades registers with a plain load, look for the
+  accessor of the other value first.
+- The last block of ItemEffectLane::Start (desc, itemObj, owner copied to
+  locals) is the body of an inline function (ApplyDescImpact); the parameter
+  order does not matter.
+- `if (curItemId >= 0) { int id = curItemId; ...` instead of a getter in front
+  of the test (CancelCurItem).
+- `float volume = TickEngineVolume();` ahead of `audio->SetEngineVolume(volume)`:
+  the object is loaded after the call only if the argument is computed first.
+- ItemEffectTable's constructor (about 150 forms) wants its two pointers as
+  locals apart from get()'s temporary; only a cast on the get() keeps them
+  apart. The real form is still unknown, as is the one of CameraArg.
+
+Order for such a conversion: first change the reads to `->` / `get()` while the
+old class is still there (identical code), then the type, then the symbols.
+- When a `get()` value and another value trade registers, the expression with
+  `get()` is right and the other value's level of inlining is wrong: it needs
+  an accessor (GetItemBus, GetMode), or its helper has to be written out in
+  the caller (clCSResultChallenge::Draw's spark loop).
+- Weak destructors in the wrong order under `-sym on`: look for an empty
+  destructor written out in one of the owned classes and take it out, before
+  giving up on std::auto_ptr.
+- A local filled from `get()` is merged with get()'s temporary, so its place in
+  the declarations has no effect. If the target only comes out with the local
+  numbered by its declaration, a cast on the `get()` keeps the two apart
+  (ItemEffectTable's constructor, clEzNamCam2::Update). It is a last resort:
+  try accessors and expanded helpers first.
+
+## One class per unit, one destructor kept in another (2026-12-28)
+
+- A class in an unnamed namespace gives each unit its own copy of its inline
+  constructor under its own name, so the linker keeps them all. That is why
+  FadeTrack's constructor is in the target six times; no rename after the
+  compiler is needed.
+- A list element whose erase calls no destructor, while arrays of the same
+  class pass one: the class has `~T() {}` written in it. The compiler leaves
+  out the call to an empty destructor it can see, and still emits the copy
+  where an array needs its address (G2DSprite: clCSSceneAttract's list,
+  HomingMarker's and clEzMenu's arrays). A view struct "without the
+  destructor" is not needed. The linked copy is the first unit's; if nothing
+  kept in that unit uses it, a dropped function did (SpriteHandle.cpp).
+- A list element with only an assignment operator copies through it when its
+  copy constructor is `T(const T &o) { *this = o; }`.

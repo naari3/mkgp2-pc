@@ -15,23 +15,23 @@
  * file's in that order (generation: Show, FrameUpdate, Destroy,
  * ~clFloatCounter, Init, ~clCounterInterface).
  */
+#include <dolphin/gx/GXEnum.h>
 #include "game/HitMessageOverlay.h"
-#include "game/mapeffect/WeatherSystem.h"
+#include "game/RaceSound.h"
 #include "game/GameIds.h"
 #include "game/types/PhotoResTable.h"
 
 #include "game/types/KartDriver.h"
-
-extern "C" {
-#include "game/MemoryManager_Alloc.h"
-}
-
-#define CLCOUNTERS_INLINE_DTORS /* this unit emits the counters' tables */
+#include "game/types/RaceContextSlot.h"
 #include "game/types/clCounters.h"
-
-/* Sprite draw request (ResCtrl_Init / __dt__7ResCtrlFv). */
 #include "game/types/ResCtrl.h"
 
+#include "game/types/operator_new.h"
+
+#include "game/FaceEffect.h"
+#include "game/SpriteHandle.h"
+#include "game/clGame.h"
+#include "game/clFloatCntScheduler.h"
 extern "C" {
 /* Sound effect per character, the frame-update scale per name kind and the
  * camera photo resources (a local of Show). */
@@ -57,14 +57,11 @@ clFloatCounter *g_hitMessageBlinkTween;
 int g_hitMessageEmblemRes;
 int g_hitMessageScaleIndex;
 
-#include "game/FaceEffect.h"
-#include "game/types/tween_set_order.h"
-#include "game/SpriteHandle.h"
-#include "game/clGame.h"
-#include "game/clFloatCntScheduler.h"
 }
 
-extern "C" int HitMessageOverlay_Init(void)
+/* Sets the hit message up once (its tweens, nothing shown yet) and loads
+ * the cut-in burst sprites. 0 when it is already set up. */
+extern "C" int HitMessageOverlay_Init()
 {
     if (g_hitMessageActive == 1) {
         return 0;
@@ -79,13 +76,15 @@ extern "C" int HitMessageOverlay_Init(void)
     g_hitMessageSwingSpeed = 0.2f;
     g_hitMessageSlideTween = new clFloatCounter;
     g_hitMessageBlinkTween = new clFloatCounter;
-    PreloadResource(0xC6C);
-    PreloadResource(0xC6D);
-    PreloadResource(0xC6E);
+    PreloadResource(RES_CUTIN_POP_BURST);
+    PreloadResource(RES_CUTIN_POP_BURST_ALPHA);
+    PreloadResource(RES_CUTIN_POP_GLOW);
     return 1;
 }
 
-extern "C" int HitMessageOverlay_Destroy(void)
+/* Frees the two tweens and releases the three cut-in textures
+ * HitMessageOverlay_Init loaded; 0 when it was not set up. */
+extern "C" int HitMessageOverlay_Destroy()
 {
     if (g_hitMessageActive == 0) {
         return 0;
@@ -95,23 +94,25 @@ extern "C" int HitMessageOverlay_Destroy(void)
     g_hitMessageBlinkTween = 0;
     g_hitMessageSlideTween = 0;
     g_hitMessageActive = 0;
-    ReleaseResource(0xC6C);
-    ReleaseResource(0xC6D);
-    ReleaseResource(0xC6E);
+    ReleaseResource(RES_CUTIN_POP_BURST);
+    ReleaseResource(RES_CUTIN_POP_BURST_ALPHA);
+    ReleaseResource(RES_CUTIN_POP_GLOW);
     return 1;
 }
 
-static inline void Tween_Tick(clFloatCounter *t)
-{
+inline void clFloatCounter::TickTween() {
     short lim;
-    t->frame++;
-    lim = t->duration;
-    if (t->frame >= lim) {
-        t->frame = lim;
+    frame++;
+    lim = duration;
+    if (frame >= lim) {
+        frame = lim;
     }
 }
 
-extern "C" int HitMessageOverlay_FrameUpdate(void)
+/* Draws the message while one is shown: it slides down over 16 frames and
+ * sways, its glow and photo, emblem and name in front, the burst blinking
+ * every 20 frames; at frame 166 it slides back up and is gone at 182. */
+extern "C" int HitMessageOverlay_FrameUpdate()
 {
     ResCtrl c;
     float off;
@@ -127,7 +128,7 @@ extern "C" int HitMessageOverlay_FrameUpdate(void)
     }
 
     g_hitMessageFrame++;
-    Tween_Tick(g_hitMessageSlideTween);
+    g_hitMessageSlideTween->TickTween();
     if (g_hitMessageFrame == 0xA6) {
         g_hitMessageSlideTween->Set(0.0f, 140.0f, 0x10);
     }
@@ -144,7 +145,7 @@ extern "C" int HitMessageOverlay_FrameUpdate(void)
         g_hitMessageSwingSpeed = 1.0f;
     }
 
-    Tween_Tick(g_hitMessageBlinkTween);
+    g_hitMessageBlinkTween->TickTween();
     g_hitMessageBlinkFrame = (g_hitMessageBlinkFrame + 1) % 20;
     if (g_hitMessageBlinkFrame == 0) {
         g_hitMessageBlinkTween->Set(0.0f, 1.0f, 10);
@@ -157,10 +158,10 @@ extern "C" int HitMessageOverlay_FrameUpdate(void)
     }
 
     c.Clear();
-    c.resId = 0xC6E;
-    c.blendMode = 1;
-    c.blendSrc = 4;
-    c.blendDst = 1;
+    c.resId = RES_CUTIN_POP_GLOW;
+    c.blendMode = GX_BM_BLEND;
+    c.blendSrc = GX_BL_SRCALPHA;
+    c.blendDst = GX_BL_ONE;
     c.Show(450.0f, 36.0f + (34.0f - g_hitMessageSlideTween->Value()), 1.0f);
     c.SetScaleXY(0.78999996f, 0.85f);
     c.rotation = 0.017453292f * g_hitMessageSwing;
@@ -201,7 +202,7 @@ extern "C" int HitMessageOverlay_FrameUpdate(void)
         float blink = g_hitMessageBlinkTween->Value();
         unsigned int col = (unsigned int)(255.0f * blink) | 0xFFFFFF00;
         c.Clear();
-        c.resId = 0xC6C;
+        c.resId = RES_CUTIN_POP_BURST;
         c.Show(450.0f, 56.0f + (34.0f - g_hitMessageSlideTween->Value()), 1.0f);
         c.SetScale(0.4f * blink + 0.8f);
         c.SetColor(col);
@@ -210,6 +211,12 @@ extern "C" int HitMessageOverlay_FrameUpdate(void)
     return 1;
 }
 
+/* src hit this cabinet's player dst (another cabinet's kart or a CPU, not
+ * the player itself): shows who it was. In a grand prix that is the
+ * player's camera photo, name and emblem once a photo was taken, in versus
+ * the entry of that cabinet's player (FaceEffect_GetSlotRes); otherwise,
+ * and for a CPU, the character's name. With playSe, src's character sound
+ * plays. 1 when shown. */
 extern "C" int HitMessageOverlay_Show(KartDriver *src, KartDriver *dst, unsigned char playSe)
 {
     int nameRes;
@@ -234,29 +241,30 @@ extern "C" int HitMessageOverlay_Show(KartDriver *src, KartDriver *dst, unsigned
     PhotoResTable photos = { { 11008, 11009, 11010, 11011 } };
     set = src->slot;
     if (g_gameMode == GAMEMODE_GP) {
-        if (set != 6 && g_namCamFlag == 1) {
+        if (set != RACESLOT_CPU_KART && g_namCamPhotoTaken == 1) {
             nameRes = FaceEffect_GetNameRes(set, src->chara, 1);
             g_hitMessagePhotoRes = photos.res[set];
             g_hitMessageEmblemRes = FaceEffect_GetEmblemRes(set);
             g_hitMessageScaleIndex = (FaceEffect_IsEmblemId(nameRes) == 1 ? 1 : 0) + 1;
         } else {
-            nameRes = FaceEffect_GetNameRes(6, src->chara, 1);
+            nameRes = FaceEffect_GetNameRes(RACESLOT_CPU_KART, src->chara, 1);
             g_hitMessagePhotoRes = -1;
             g_hitMessageEmblemRes = -1;
             g_hitMessageScaleIndex = 0;
         }
     }
     if (g_gameMode == GAMEMODE_VS) {
-        if (set != 6) {
-            if (FaceEffect_GetSlotRes(&g_hitMessagePhotoRes, &nameRes, &g_hitMessageEmblemRes, set, src->chara) == 0) {
-                nameRes = FaceEffect_GetNameRes(6, src->chara, 0);
+        if (set != RACESLOT_CPU_KART) {
+            if (FaceEffect_GetSlotRes(&g_hitMessagePhotoRes, &nameRes, &g_hitMessageEmblemRes, set,
+                                      src->chara) == 0) {
+                nameRes = FaceEffect_GetNameRes(RACESLOT_CPU_KART, src->chara, 0);
                 g_hitMessageEmblemRes = FaceEffect_GetEmblemRes(src->slot);
                 g_hitMessageScaleIndex = 0;
             } else {
                 g_hitMessageScaleIndex = (FaceEffect_IsEmblemId(nameRes) == 1 ? 1 : 0) + 1;
             }
         } else {
-            nameRes = FaceEffect_GetNameRes(6, src->chara, 1);
+            nameRes = FaceEffect_GetNameRes(RACESLOT_CPU_KART, src->chara, 1);
             g_hitMessagePhotoRes = -1;
             g_hitMessageEmblemRes = -1;
             g_hitMessageScaleIndex = 0;

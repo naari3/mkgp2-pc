@@ -5,7 +5,7 @@
 
 extern "C" {
 #include "sysdolphin/baselib/jobj.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 #include "game/clNormal3D.h"
 HSD_JObj *HSD_JObjAlloc();
 void HSD_JObjReqAnim(HSD_JObj *, float);
@@ -19,8 +19,6 @@ void HSD_JObjAnim(HSD_JObj *);
 }
 
 extern "C++" {
-void *operator new(size_t);
-void operator delete(void *);
 }
 
 // The canonical JObj header leaves the transform portion opaque.
@@ -28,25 +26,16 @@ void operator delete(void *);
 static inline JointTransform *Transform(HSD_JObj *j) {
     return (JointTransform *)&j->rotate;
 }
-static inline unsigned char NeedsMatrix(HSD_JObj *j) {
-    if (!j) __assert("jobj.h", 0x25D, "jobj");
-    unsigned int flags = j->flags;
-    unsigned char result = 0;
-    if (!(flags & 0x800000) && (flags & 0x40)) result = 1;
-    return result;
-}
+#include "game/JObjInline.h"
+
 static inline void DirtyMatrix(HSD_JObj *j) {
-    if (j && !NeedsMatrix(j)) HSD_JObjSetMtxDirtySub(j);
+    HSD_JObjSetMtxDirty(j);
 }
 static inline float (*Matrix(HSD_JObj *j))[4] {
-    if (!j) __assert("jobj.h", 0x47C, "jobj");
-    if (j && NeedsMatrix(j)) HSD_JObjSetupMatrixSub(j);
-    return Transform(j)->matrix;
+    return HSD_JObjGetMtxPtr(j);
 }
 static inline void SetMatrix(HSD_JObj *j, float (*m)[4]) {
-    if (!j) __assert("jobj.h", 0x495, "jobj");
-    if (!m) __assert("jobj.h", 0x496, "mtx");
-    PSMTXCopy(m, Transform(j)->matrix);
+    HSD_JObjCopyMtx(j, m);
     j->flags |= (JOBJ_USER_DEFINED_MTX | JOBJ_MTX_INDEPEND_PARNT | JOBJ_MTX_INDEPEND_SRT);
     DirtyMatrix(j);
 }
@@ -80,6 +69,7 @@ struct clMapAnim : clMapAnimBase {
     const TrackSet *tracks;
     TrackState state[9];
     std::vector<MatrixChild *> children;
+    void AddChild(HSD_JObj *child) { children.push_back(new MatrixChild(joint, child)); }
     clMapAnim(HSD_JObj *j, const TrackSet *t) : clMapAnimBase(j), tracks(t) {
         state[0].frame = 0; state[0].key = 0;
         state[1].frame = 0; state[1].key = 0;

@@ -1,66 +1,50 @@
 #ifndef GAME_TYPES_CLCOUNTERS_H
 #define GAME_TYPES_CLCOUNTERS_H
 
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 
 /*
  * The frame counters of the menu and flow tasks: clCounterInterface (a
- * duration and the frames run so far) and its float / int tweens
- * (clFloatCounter: Tween_Set / Tween_GetValue).
+ * duration and the frames run so far) and its float / int tweens.
  *
- * The destructors and a `_key2` slot are declared out of line so that the
- * units including this emit no tables; the tables and weak copies come
- * from the units that construct them. Knobs:
- *   GAME_FLOWFADERF_DEFAULT_CTOR_OUT_OF_LINE  clFloatCounter() declared only;
- *   GAME_FLOWFADERI_CTOR_OUT_OF_LINE          clIntCounter() declared only;
- *   CLCOUNTERS_INLINE_BASE_DTOR               ~clCounterInterface() inline;
- *   CLCOUNTERS_INLINE_DTORS                   all three destructors inline,
- *       no _key2 (game/NamCamCounters.h, HitMessageOverlay.cpp).
+ * All destructors are inline, so every unit that constructs a counter writes
+ * weak tables and destructors and the linker keeps the first ones
+ * (HitMessageOverlay.cpp, clEzMenu.cpp). Neither has a written
+ * constructor: for `new clFloatCounter[n]` the compiler makes one itself,
+ * which belongs to no file and so lands, under -sym on, in the section of the
+ * function made just before it.
  * The base class is types/clCounterInterface.h: under -sym on a weak
  * destructor's .text is filed under the header that defines it, and the
  * base's must stay apart from the float / int counters'.
  */
-#ifdef CLCOUNTERS_INLINE_DTORS
-#define CLCOUNTERS_INLINE_BASE_DTOR
-#endif
 #include "game/types/clCounterInterface.h"
+
+/* ASSUMED: what a counter runs through. Its own constructor clears it (the
+ * counters' constructors are the compiler's); its name is not known. */
+extern "C++" { /* includers may wrap this header in extern "C" */
+template <class T> struct clCounterRange {
+    T from;
+    T to;
+    T rate; /* per frame, scaled: 1/8 (float), 16.16 (int) */
+    clCounterRange() : from(0), to(0), rate(0) {}
+};
+}
 
 /* Fade helper variant with three floats (vtable __vt__14clFloatCounter). */
 struct clFloatCounter : clCounterInterface {
-    float x;
-    float y;
-    float z;
-    clFloatCounter(float v) : x(v), y(v), z(v) {}
-#ifdef GAME_FLOWFADERF_DEFAULT_CTOR_OUT_OF_LINE
-    clFloatCounter();
-#else
-    clFloatCounter() : x(0.0f), y(0.0f), z(0.0f) {}
-#endif
-#ifdef CLCOUNTERS_INLINE_DTORS
+    clCounterRange<float> range;
     virtual ~clFloatCounter() {}
-#else
-    virtual void _key2();
-#endif
-    float Value();                       /* Tween_GetValue */
-    void Set(float from, float to, short dur); /* Tween_Set */
+    float Value() const;
+    void Set(float from, float to, short dur);
+    void TickTween();
 };
 
 struct clIntCounter : clCounterInterface {
-    int x;
-    int y;
-    int z;
-#ifdef GAME_FLOWFADERI_CTOR_OUT_OF_LINE
-    clIntCounter();                        /* FlowFaderI_ctor */
-#else
-    clIntCounter() : x(0), y(0), z(0) {}
-#endif
-#if defined(CLCOUNTERS_INLINE_DTORS)
+    clCounterRange<int> range;
     virtual ~clIntCounter() {}
-#else
-    virtual void _key2();
-#endif
     int Value();
     void Set(int from, int to, short dur);
+    void TickFade();
 };
 
 #endif /* GAME_TYPES_CLCOUNTERS_H */

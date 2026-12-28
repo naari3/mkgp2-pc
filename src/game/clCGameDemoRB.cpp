@@ -1,7 +1,11 @@
 /*
- * 0x80127ECC..0x801287F8: challenge demo on the normal or ura course
- * object model; the kart keeps its tornado cooldown ticking.
+ * 0x80127ECC..0x801287F8: the RB challenge demo: the kart follows
+ * RL_demo_plyer_set_joint of the animated challenge map beside Robo Mario
+ * (robo_mario_b.dat, robo_mario_w.dat on the ura course), steered by its
+ * own turn, for 490 frames or until INPUT_CANCEL is pressed.
  */
+#include "game/TerrainFlags.h"
+#include "game/ItemEffectBusPrivate.h"
 #include "game/DemoKartScene.h"
 #include "game/types/InputManager.h"
 #include "game/clNormal3D.h"
@@ -9,13 +13,17 @@
 #include "game/MtxTranslationInline.h"
 #include "game/types/KartDriver.h"
 #include "game/types/clCGameDemo.h"
+#include "game/types/clCGameDemoRB.h"
+#include "game/MiniGame.h"
+#include "game/JObjInline.h"
+#include "game/types/math_fns.h"
 
+#include "game/types/KartVisual.h"
 extern "C" {
 extern const char *g_roboMarioBFile;
 extern const char *g_roboMarioWFile;
 extern const char *g_challengeMapFile;
 extern const char *g_challengeDemoRLPlayerJoint;
-#include "game/TornadoEffect.h"
 }
 
 extern "C" {
@@ -25,11 +33,8 @@ const char *g_roboMarioBFile = "robo_mario_b.dat";
 const char *g_roboMarioWFile = "robo_mario_w.dat";
 }
 
-#include "game/types/clCGameDemoRB.h"
-#include "game/MiniGame.h"
-#include "game/ItemEffectBus.h"
-#include "game/JObjInline.h"
-
+/* Loads the challenge map with its camera, Robo Mario (the white one on the
+ * ura course) and the player's kart on the map's player joint. */
 clCGameDemoRB::clCGameDemoRB() {
     first = 1;
     time = 0.0f;
@@ -38,7 +43,7 @@ clCGameDemoRB::clCGameDemoRB() {
     normal = 0;
     obj = 0;
     driver = 0;
-    tornado = 0;
+    visual = 0;
     PSMTXIdentity(matrix);
     joint = 0;
     DemoScene_InitManagers();
@@ -48,9 +53,9 @@ clCGameDemoRB::clCGameDemoRB() {
     normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
-    TornadoEffect_ResetTireStrength(tornado, 0.0f, 1.0f);
-    TornadoEffect_SetTerrainTypes(tornado, 1, 1);
+    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 1, 0.0f);
+    visual->ResetTireStrength(0.0f, 1.0f);
+    visual->SetTerrainTypes(TERRAINF_ROAD, TERRAINF_ROAD);
     joint = normal->ResolveJointByName(g_challengeDemoRLPlayerJoint);
     ProcessSystemTick(0);
     if (IsUraCourseFromSubMode() == 0) {
@@ -63,20 +68,18 @@ clCGameDemoRB::clCGameDemoRB() {
 }
 
 clCGameDemoRB::~clCGameDemoRB() {
-    Frame_SetHook(0, 0);
-    if (drawHandle >= 0) {
-        TransparentDraw_RemoveByOwner(drawHandle);
-    }
-    SetPlayerCarObject(0);
-    SetCourseScene3D(0);
+    DemoScene_Detach(drawHandle);
     delete scene;
     delete normal;
     delete obj;
-    delete tornado;
+    delete visual;
     delete driver;
     DemoScene_ReleaseManagers();
 }
 
+/* One frame: the map, camera and Robo Mario at frame `time`, the kart on
+ * the joint, steered by its own turn. Returns 15 after 490 frames or when
+ * INPUT_CANCEL skips the demo, -2 otherwise. */
 int clCGameDemoRB::Update() {
     if (first) {
         first = 0;
@@ -105,26 +108,24 @@ int clCGameDemoRB::Update() {
     float dist = PSVECMag(&d);
     if (0.0f != dist && time > 0.0f) {
         Vec fwd;
-        fwd.x = matrix[0][2];
-        fwd.y = matrix[1][2];
-        fwd.z = matrix[2][2];
+        Mtx_GetAxisZ(&fwd, matrix);
         PSVECNormalize(&d, &d);
         PSVECNormalize(&fwd, &fwd);
         Vec c;
         PSVECCrossProduct(&d, &fwd, &c);
-        angle = 4.0f * (float)asin(c.x + c.y + c.z);
+        angle = 4.0f * asinf(c.x + c.y + c.z);
     }
-    ItemEffectBus_SnapshotAndFullReset(driver->itemBus);
+    driver->itemBus->SnapshotAndFullReset();
     driver->ItemStateMachine_Timed(0, angle, 0.06981111f * dist);
-    TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
-    ItemEffectBus_TickTornadoCooldown(driver->itemBus);
+    visual->Tick(GetDisplayBufferIndex());
+    driver->itemBus->TickStruckFrames();
     Vec eye;
     Vec target;
     scene->GetEyePosition(&eye);
     scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return GetInputManager()->GetPlayer(0)->IsPressed(0x400) ? 0xF : -2;
+    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? 0xF : -2;
 }
 
 void clCGameDemoRB::Draw() {
@@ -134,17 +135,7 @@ void clCGameDemoRB::Draw() {
         driver->RenderTimed(KART_RENDER_ALL, 1);
         Scene_DrawItemsAndFlush();
         obj->RenderJObjTree(7);
-        float t = time;
-        unsigned char alpha = 0;
-        if (t < 30.0f) {
-            alpha = 255.0f - 255.0f * DemoClamp(t / 30.0f, 0.0f, 1.0f);
-        }
-        if (t > 460.0f) {
-            alpha = 255.0f - 255.0f * DemoClamp((490.0f - t) / 30.0f, 0.0f, 1.0f);
-        }
-        if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
-        }
+        DemoScene_DrawFade(&scene, time, 490.0f);
         scene->Render();
         HSD_StateInvalidate(0x7F);
     }

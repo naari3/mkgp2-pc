@@ -90,13 +90,13 @@ const DigitPosition g_raceDigitPositions[2][4] = {
 }
 
 DigitPanel::DigitPanel(int layer_)
-    : layer(layer_), state(STATE_WAIT), variant(0), slide(new clFloatCounter(0.0f)), reveal(new clIntCounter) {
+    : layer(layer_), state(STATE_WAIT), variant(0), slide(new clFloatCounter), reveal(new clIntCounter) {
     offset = 220.0f;
     scale = 1.0f;
     number = 0.0f;
     position.x = 0.0f;
     position.y = 0.0f;
-    PreloadResource(0xB3B);
+    PreloadResource(RES_CP_LAP);
     tweens = new clFloatCounter[10];
     if (!IsRaceStarted()) {
         slide->Set(220.0f, 0.0f, 7);
@@ -116,10 +116,8 @@ DigitPanel::DigitPanel(int layer_)
     ResCtrl ctrl;
     ctrl.Clear();
     ctrl.flag = 0;
-    ctrl.x = 0.0f;
-    ctrl.y = 0.0f;
-    ctrl.z = 1.0f;
-    ctrl.resId = 0xB53;
+    ctrl.SetPos(0.0f, 0.0f, 1.0f);
+    ctrl.resId = RES_CP_REC_DIGIT_0;
     for (int i = 0; i < 10; i++) {
         sprites[i] = ctrl.CreateHandle(layer);
         SpriteHandle_SetActiveFlag(sprites[i], 0);
@@ -128,6 +126,11 @@ DigitPanel::DigitPanel(int layer_)
     SpriteHandle_SetActiveFlag(sprites[0], 0);
 }
 
+/* A time readout (m'ss"mmm): the digits slide in one after another during the
+ * countdown, pop at "GO" and slide out the same way. Sprite 0 (the tens of
+ * minutes) is never shown; in time attack's variant 1 the thousandths side
+ * is drawn at 0.7. Bug: the slide-out hides only sprites 0-3 and leaves the
+ * other six active where the slide left them. */
 void DigitPanel::Update() {
     switch (state) {
     case STATE_WAIT:
@@ -205,18 +208,18 @@ void DigitPanel::Update() {
         float size = scale;
         if (style == 2) {
             if (map.digits[i] >= 0) {
-                resource = RecTime_GetDigit(map.digits[i], number) + 0xBE5;
+                resource = RecTime_GetDigit(map.digits[i], number) + RES_CP_REC_TA_DIGIT_0;
             } else {
-                resource = 0xBEF;
+                resource = RES_CP_REC_TA_SEPARATOR;
             }
             if (i >= 5) {
                 size *= 0.7f;
             }
         } else {
             if (map.digits[i] >= 0) {
-                resource = RecTime_GetDigit(map.digits[i], number) + 0xB53;
+                resource = RecTime_GetDigit(map.digits[i], number) + RES_CP_REC_DIGIT_0;
             } else {
-                resource = 0xB5D;
+                resource = RES_CP_REC_SEPARATOR;
             }
         }
         float value = tweens[i].Value();
@@ -229,47 +232,47 @@ void DigitPanel::Update() {
     }
 }
 
-static inline float PositionX(const DigitPosition &src) { return src.x; }
-static inline float PositionY(const DigitPosition &src) { return src.y; }
-static inline void CopyPosition(DigitPanel *dst, const DigitPosition &src) {
-    float x = PositionX(src);
-    float y = PositionY(src);
-    dst->position.x = x;
-    dst->position.y = y;
+inline float DigitPosition::GetX() const { return x; }
+inline float DigitPosition::GetY() const { return y; }
+inline void DigitPanel::CopyPosition(const DigitPosition &src) {
+    float x = src.GetX();
+    float y = src.GetY();
+    position.x = x;
+    position.y = y;
 }
 
 clRecDisp::clRecDisp(int mode_, int layer_)
-    : layer(layer_), state(STATE_WAIT), mode(mode_), offset(220.0f), scale(1.0f), slide(new clFloatCounter(0.0f)),
-      lastLap(0), list(5), main(0) {
-    PreloadResource(0xB53);
-    PreloadResource(0xBD3);
+    : layer(layer_), state(STATE_WAIT), gameMode(mode_), offset(220.0f), scale(1.0f), slide(new clFloatCounter),
+      lastLap(0), lapTimes(5), totalPanel(0) {
+    PreloadResource(RES_CP_REC_DIGIT_0);
+    PreloadResource(RES_CP_REC_PANEL);
     if (g_gameMode == GAMEMODE_TA) {
-        PreloadResource(0xBE5);
-        PreloadResource(0xBF1);
+        PreloadResource(RES_CP_REC_TA_DIGIT_0);
+        PreloadResource(RES_CP_REC_TA_PANEL);
     }
     {
         ResCtrl a;
-        a.resId = 0xBD3;
+        a.resId = RES_CP_REC_PANEL;
         sprites[2] = a.CreateHandle(layer);
     }
     {
         ResCtrl b;
         if (g_gameMode == GAMEMODE_TA) {
-            b.resId = 0xBF1;
+            b.resId = RES_CP_REC_TA_PANEL;
             sprites[3] = b.CreateHandle(layer);
         } else {
-            b.resId = 0xBD3;
+            b.resId = RES_CP_REC_PANEL;
             sprites[3] = b.CreateHandle(layer);
         }
     }
     {
         ResCtrl c;
-        c.resId = 0xB52;
+        c.resId = RES_CP_REC_LAP_TIME;
         sprites[0] = c.CreateHandle(layer);
     }
     {
         ResCtrl d;
-        d.resId = g_gameMode == GAMEMODE_TA ? 0xBF0 : 0xB51;
+        d.resId = g_gameMode == GAMEMODE_TA ? RES_CP_REC_TA_TOTAL_TIME : RES_CP_REC_TOTAL_TIME;
         sprites[1] = d.CreateHandle(layer);
     }
     for (int i = 0; i < 4; i++) {
@@ -280,11 +283,11 @@ clRecDisp::clRecDisp(int mode_, int layer_)
     if (g_gameMode == GAMEMODE_TA) {
         variant++;
     }
-    main.reset(new DigitPanel(layer));
-    CopyPosition(main.get(), g_recDigitPanelPositions[variant].total);
-    main->variant = 1;
-    others[0].reset(new DigitPanel(layer));
-    CopyPosition(others[0].get(), g_recDigitPanelPositions[variant].laps[0]);
+    totalPanel.reset(new DigitPanel(layer));
+    totalPanel->CopyPosition(g_recDigitPanelPositions[variant].total);
+    totalPanel->variant = 1;
+    lapPanels[0].reset(new DigitPanel(layer));
+    lapPanels[0]->CopyPosition(g_recDigitPanelPositions[variant].laps[0]);
     slide->Set(220.0f, 0.0f, 7);
 }
 
@@ -292,11 +295,13 @@ clRecDisp::~clRecDisp() {
     for (int i = 0; i < 4; ++i) {
         SpriteHandle_Destroy(sprites[i]);
     }
-    list.clear();
+    lapTimes.clear();
 }
 
 extern "C" clRecDisp *clRecDisp_Create(int mode, int layer) { return new clRecDisp(mode, layer); }
 
+/* Sets the running time of lap (clamped to 0-599.999); a new lap is pushed
+ * to the front of lapTimes and gets its own panel (up to 5). */
 void clRecDisp::SetLapTime(int lap, float input) {
     float value = input;
     if (lap >= g_totalLaps) {
@@ -309,42 +314,46 @@ void clRecDisp::SetLapTime(int lap, float input) {
         value = 599.999f;
     }
     if (lastLap == lap) {
-        list.front() = value;
+        lapTimes.front() = value;
     } else {
         lastLap = lap;
-        list.push_front(value);
-        if (lap < 5 && !others[lap].get()) {
-            others[lap].reset(new DigitPanel(layer));
+        lapTimes.push_front(value);
+        if (lap < 5 && !lapPanels[lap].get()) {
+            lapPanels[lap].reset(new DigitPanel(layer));
             int variant = 0;
             if (g_gameMode == GAMEMODE_TA) {
                 variant++;
             }
-            CopyPosition(others[lap].get(), g_recDigitPanelPositions[variant].laps[lap]);
+            lapPanels[lap]->CopyPosition(g_recDigitPanelPositions[variant].laps[lap]);
         }
     }
 }
 
-static inline void BeginHidePanel(DigitPanel &panel) {
-    if (panel.state < DigitPanel::STATE_SLIDE_OUT) {
-        panel.state = DigitPanel::STATE_SLIDE_OUT;
-        panel.slide->Set(0.0f, 220.0f, 7);
+inline void DigitPanel::BeginHide() {
+    if (state < DigitPanel::STATE_SLIDE_OUT) {
+        state = DigitPanel::STATE_SLIDE_OUT;
+        slide->Set(0.0f, 220.0f, 7);
         for (int i = 0; i < 10; i++) {
-            panel.tweens[i].Set(0.0f, 220.0f, 7);
+            tweens[i].Set(0.0f, 220.0f, 7);
         }
-        panel.reveal->Set(10, 0, 20);
+        reveal->Set(10, 0, 20);
     }
 }
-static inline void ShowHudSprites(clRecDisp &hud, int variant) {
+inline void clRecDisp::ShowHudSprites(int variant) {
     for (int renderIndex = 0; renderIndex < 4; renderIndex++) {
         float x;
         float y;
         y = g_raceDigitPositions[variant][renderIndex].y;
-        x = g_raceDigitPositions[variant][renderIndex].x - hud.offset;
-        SpriteHandle_SetScale(hud.sprites[renderIndex], hud.scale, hud.scale);
-        SpriteHandle_SetActiveFlag(hud.sprites[renderIndex], 1);
-        SpriteHandle_SetPos(hud.sprites[renderIndex], x, y);
+        x = g_raceDigitPositions[variant][renderIndex].x - offset;
+        SpriteHandle_SetScale(sprites[renderIndex], scale, scale);
+        SpriteHandle_SetActiveFlag(sprites[renderIndex], 1);
+        SpriteHandle_SetPos(sprites[renderIndex], x, y);
     }
 }
+/* The race time panel: the total of lapTimes and a panel per lap. Panel i
+ * shows the i-th newest time, so the top row is always the current lap.
+ * Note: STATE_HIDDEN does not return, so the four label sprites are made
+ * active again every frame at the slid-out position. */
 void clRecDisp::Update() {
     int cullIndex;
     switch (state) {
@@ -409,12 +418,12 @@ void clRecDisp::Update() {
             hideTimer = 0;
             state = STATE_SLIDE_OUT;
             slide->Set(0.0f, 220.0f, 7);
-            if (main.get()) {
-                BeginHidePanel(*main.get());
+            if (totalPanel.get()) {
+                totalPanel->BeginHide();
             }
             for (int i = 0; i < 5; i++) {
-                if (others[i].get()) {
-                    BeginHidePanel(*others[i].get());
+                if (lapPanels[i].get()) {
+                    lapPanels[i]->BeginHide();
                 }
             }
         }
@@ -424,14 +433,14 @@ void clRecDisp::Update() {
         variant = 1;
     }
     if (state != STATE_SHOWN) {
-        ShowHudSprites(*this, variant);
+        ShowHudSprites(variant);
     }
     for (cullIndex = 0; cullIndex < 4; cullIndex++) {
         SpriteHandle_RecomputeCull(sprites[cullIndex]);
     }
-    std::list<float>::iterator end = list.end();
-    std::list<float>::iterator node = list.begin();
-    if (main.get()) {
+    std::list<float>::iterator end = lapTimes.end();
+    std::list<float>::iterator node = lapTimes.begin();
+    if (totalPanel.get()) {
         float total = 0.0f;
         for (; node != end; ++node) {
             total += *node;
@@ -442,12 +451,12 @@ void clRecDisp::Update() {
         if (total > 599.999f) {
             total = 599.999f;
         }
-        main->number = total;
-        main->Update();
+        totalPanel->number = total;
+        totalPanel->Update();
     }
-    node = list.begin();
+    node = lapTimes.begin();
     for (int i = 0; i < 5; i++, ++node) {
-        if (others[i].get()) {
+        if (lapPanels[i].get()) {
             float value = *node;
             if (value < 0.0f) {
                 value = 0.0f;
@@ -455,8 +464,8 @@ void clRecDisp::Update() {
             if (value > 599.999f) {
                 value = 599.999f;
             }
-            others[i]->number = value;
-            others[i]->Update();
+            lapPanels[i]->number = value;
+            lapPanels[i]->Update();
         }
     }
 }

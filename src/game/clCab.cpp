@@ -7,27 +7,18 @@
  * and the TU's string pool (pedal names, "clJobRunner", overlay formats)
  * are all owned here. */
 
-
-/* backup shadow block @ g_backupData, calibration slice */
-
 #include "game/types/InputPlayer.h"
+#include "game/types/clJobRunner.h"
+#include "game/StrPcbDevice.h"
 
-extern "C" {
 #include "game/Profiler.h"
-struct InputManager;
 #include "game/InputMgr.h"
 #include "game/Backup.h"
-
 #include "game/types/BackupData.h"
-/* g_jvsOperatorBits: the operator inputs; 4 = steering, 5 = accel, 6 = brake. */
 #include "game/clInputJAMMA.h"
-}
 
 static const char *const s_pedalNames[2] = { "RIGHT PEDAL", "LEFT  PEDAL" };
 static const char *const s_jobRunnerName = "clJobRunner";
-
-#include "game/types/clJobRunner.h"
-#include "game/StrPcbDevice.h"
 
 /* The lowest and highest raw value seen on one analog channel. */
 struct CalibrationRange {
@@ -71,25 +62,27 @@ struct clCab : clJobRunner {
     virtual ~clCab();
 };
 
-void clCab::Draw()
+extern "C" struct clJobRunner *VolumeCalibration_Ctor()
 {
-    const char *const *name;
-    int row;
-    int i;
-
-    OverlayText(2, 1, 0, "Volume caribration");
-    OverlayText(2, 1, 10, "===== Now Setting Parameter");
-    OverlayText(2, 1, 11, "HANDLE NOW    %d", steer / 64);
-    i = 0;
-    name = s_pedalNames;
-    row = 15;
-    for (; i < 2; i++, name++, row += 3) {
-        OverlayText(2, 1, row + 1, "%s NOW %08x", *name, pedalRange[i].max);
-    }
+    return new clCab;
 }
 
-int clCab::Update()
-{
+clCab::~clCab() {
+    clInputJAMMA::SetSteeringCalibration(steer);
+    clInputJAMMA::SetAccelCalibration(pedalRange[0].min);
+    clInputJAMMA::SetBrakeCalibration(pedalRange[1].min);
+    StrPcb_GetInstance()->SetPositionTarget((short)posData);
+    g_backupData.steerCalib = steer;
+    g_backupData.posCalib = posData;
+    g_backupData.accelCalib = pedalRange[0].min;
+    g_backupData.brakeCalib = pedalRange[1].min;
+    Backup_PublishShadowCopy_Inline();
+}
+
+/* Reads the wheel and the two pedals and widens their ranges, takes the
+ * position data the steering board sent; button 0x40 sends it status bits
+ * 0xC. Returns -4 when the page is left (0x401), else -2. */
+int clCab::Update() {
     InputPlayer *pad;
     int pedals[2] = { g_jvsOperatorBits[5], g_jvsOperatorBits[6] };
     int wheel = g_jvsOperatorBits[4];
@@ -106,25 +99,24 @@ int clCab::Update()
     }
     posData = StrPcb_GetInstance()->GetReceivedPosData();
     if (pad->IsPressed(0x40) == 1) {
-        StrPcb_GetInstance()->SetStatusBits(0xC, 0);
+        StrPcb_GetInstance()->SetStatusBits(STRPCB_LAMP_BLUE | STRPCB_LAMP_RED, 0);
     }
     return -2;
 }
 
-clCab::~clCab()
-{
-    clInputJAMMA::SetSteeringCalibration(steer);
-    clInputJAMMA::SetAccelCalibration(pedalRange[0].min);
-    clInputJAMMA::SetBrakeCalibration(pedalRange[1].min);
-    StrPcb_GetInstance()->SetPositionTarget((short)posData);
-    g_backupData.steerCalib = steer;
-    g_backupData.posCalib = posData;
-    g_backupData.accelCalib = pedalRange[0].min;
-    g_backupData.brakeCalib = pedalRange[1].min;
-    Backup_PublishShadowCopy_Inline();
-}
+/* The page: the wheel's current value (/64) and each pedal's highest value. */
+void clCab::Draw() {
+    const char *const *name;
+    int row;
+    int i;
 
-extern "C" clCab *VolumeCalibration_Ctor(void)
-{
-    return new clCab;
+    OverlayText(2, 1, 0, "Volume caribration");
+    OverlayText(2, 1, 10, "===== Now Setting Parameter");
+    OverlayText(2, 1, 11, "HANDLE NOW    %d", steer / 64);
+    i = 0;
+    name = s_pedalNames;
+    row = 15;
+    for (; i < 2; i++, name++, row += 3) {
+        OverlayText(2, 1, row + 1, "%s NOW %08x", *name, pedalRange[i].max);
+    }
 }
