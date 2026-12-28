@@ -1,0 +1,19 @@
+--- a/src/game/clRubStar.cpp
++++ b/src/game/clRubStar.cpp
+@@ -214,7 +214,16 @@ void clRubStar::Refresh() {
+             int chr = kart->chara;
+             tex = isEnglishVersion() == 0 ? g_alertPanelKanaNames[chr] : g_alertPanelRomanNames[chr];
+         }
++#ifdef __MWERKS__
+         unsigned short name[6] = {0xFFFF, 0, 0, 0, 0, 0};
++#else
++        /* port: wcsncpy below copies 12 units, and pads with 0 to 12, into this
++         * buffer of 6 (docs/notes/original_bugs.md, clRubStar::Refresh): the
++         * console writes the other 6 over its own stack frame and shows them,
++         * up to the first 0, after the name. 12 units hold the same text; the
++         * 13th ends it where the console would read on into the frame. */
++        unsigned short name[13] = {0xFFFF};
++#endif
+         if (local) {
+             PcbLinkSlot *p = PcbSlot_GetByIndex(slot);
+             if (p->hdr.bytes.status.cardUse) {

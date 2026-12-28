@@ -1,0 +1,19 @@
+--- a/src/game/EName3D.cpp
++++ b/src/game/EName3D.cpp
+@@ -122,7 +122,16 @@ clEName3D::clEName3D(KartDriver *k, int p) {
+     } else {
+         name = kNamesE[chara];
+     }
++#ifdef __MWERKS__
+     unsigned short wname[6] = {0xFFFF};
++#else
++    /* port: wcsncpy below copies 12 units, and pads with 0 to 12, into this
++     * buffer of 6 (docs/notes/original_bugs.md, clRubStar::Refresh): the
++     * console writes the other 6 over its own stack frame and shows them,
++     * up to the first 0, after the name. 12 units hold the same text; the
++     * 13th ends it where the console would read on into the frame. */
++    unsigned short wname[13] = {0xFFFF};
++#endif
+     if (k->slot != RACESLOT_CPU_KART) {
+         PcbLinkSlot *s = PcbSlot_GetByIndex(k->slot);
+         if (s->hdr.bytes.head.role == g_localPcbRole && s->hdr.bytes.status.cardUse) {
