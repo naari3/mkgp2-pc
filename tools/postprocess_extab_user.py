@@ -394,7 +394,7 @@ def main() -> int:
         cmd.append(f"--redefine-sym={src}={dst}")
     cmd.append(str(obj))
     # Windows CreateProcess caps the command line at 32767 chars (WinError
-    # 206). Merged TUs (e.g. game/voice/RaceVoice.c, ~1300 renames) exceed
+    # 206). Merged TUs (e.g. game/voice/RaceVoice.cpp, ~1300 renames) exceed
     # it, so pass the options through an llvm response file there.
     rsp = None
     if sys.platform == "win32" and sum(len(a) + 3 for a in cmd) > 30000:
@@ -412,21 +412,6 @@ def main() -> int:
         restore_mw_symbol_attributes(obj, records)
     if actives:
         force_active(obj, actives)
-    # Fakematch: functions moved into a declared .text order (tools/text_order.json,
-    # tools/reorder_text.py). Runs before reorder_extab so the extab entries are
-    # keyed by the final function names.
-    subprocess.check_call([
-        sys.executable,
-        str(Path(__file__).resolve().parent / "reorder_text.py"),
-        str(obj),
-    ])
-    # Fakematch: data objects moved into a declared order (tools/data_order.json,
-    # tools/reorder_data.py).
-    subprocess.check_call([
-        sys.executable,
-        str(Path(__file__).resolve().parent / "reorder_data.py"),
-        str(obj),
-    ])
     # Mixed auto/manual extab TUs: consolidate entries into fn-address order
     # (no-op for single-pair or already-sorted objects). See
     # tools/reorder_extab.py and docs/archive/large_tu_cpp_conversion.md Phase 1.

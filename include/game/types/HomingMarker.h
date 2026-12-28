@@ -7,10 +7,10 @@
 #include "game/types/Vec.h"
 
 struct KartDriver;
-struct SharedRef;
+struct HomingReticle;
 
 struct HomingMarker {
-    SharedRef *ref;
+    HomingReticle *reticle;
     KartDriver *driver;
     KartDriver *kart; /* the locked kart, 0 for none */
     Vec target;
@@ -23,7 +23,7 @@ struct HomingMarker {
     ~HomingMarker();
     void Update();
     void Draw();
-    void SetTarget(void *kart);
+    void SetTarget(struct KartDriver *kart);
     unsigned char IsLockedOn();
     void Stop();
     int Start();

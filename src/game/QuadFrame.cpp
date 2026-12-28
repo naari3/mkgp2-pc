@@ -3,6 +3,8 @@
  * addresses. The copy of Vec3c's inline destructor (0x80036E40) is the first
  * in link order; every other unit's is dropped by the linker. */
 #include "game/types/Vec3c.h"
+#include "dolphin/mtx.h"
+#include "game/MathInline.h"
 
 struct QuadVector {
     float x, y, z;
@@ -29,6 +31,8 @@ struct QuadVector {
     QuadVector operator-(const QuadVector &v) const {
         return QuadVector(*this, v, Difference);
     }
+    float Length() const;
+    QuadVector &Normalize();
 };
 
 extern "C" void QuadFrame_FromCornerPtrs(QuadVector *a, QuadVector *b, QuadVector *c,
@@ -38,44 +42,40 @@ extern "C" void QuadFrame_FromCornerPtrs(QuadVector *a, QuadVector *b, QuadVecto
  * the file asks for the out-of-line ~Vec3c it holds, and the destructor's
  * exception table comes last, so what asked for it was generated last: a
  * function with a Vec3c alive over a call. Its name and body are not known. */
-extern "C" void PSVECCrossProduct(const Vec *a, const Vec *b, Vec *out);
 extern "C" void QuadFrame_UnusedVector(float *frame) {
     Vec3c side;
     PSVECCrossProduct((Vec *)&frame[3], (Vec *)&frame[6], &side);
     *(Vec *)frame = side;
 }
 
-#include "game/MathInline.h"
-
 static inline QuadVector midpoint(const QuadVector *p, const QuadVector *q, float half) {
     const QuadVector &a = *p;
     const QuadVector &b = *q;
-    return QuadVector(half * a.x + half * b.x,
-                      half * a.y + half * b.y,
-                      half * a.z + half * b.z);
+    return QuadVector(half * a.x + half * b.x, half * a.y + half * b.y, half * a.z + half * b.z);
 }
 
-static inline float length(const QuadVector &v) {
-    float xx = v.x * v.x;
-    float yy = v.y * v.y;
-    float zz = v.z * v.z;
+inline float QuadVector::Length() const {
+    float xx = x * x;
+    float yy = y * y;
+    float zz = z * z;
     float xy = xx + yy;
-    return MathInline_sqrtf(zz + xy);
+    return sqrtf(zz + xy);
 }
 
-static inline QuadVector &normalize(QuadVector &v) {
-    float len = length(v);
+/* Unit length, or the zero vector when the length is not positive. */
+inline QuadVector &QuadVector::Normalize() {
+    float len = Length();
     if (len <= 0.0f) {
-        v.z = 0.0f;
-        v.y = 0.0f;
-        v.x = 0.0f;
+        z = 0.0f;
+        y = 0.0f;
+        x = 0.0f;
     } else {
         float scale = 1.0f / len;
-        v.x *= scale;
-        v.y *= scale;
-        v.z *= scale;
+        x *= scale;
+        y *= scale;
+        z *= scale;
     }
-    return v;
+    return *this;
 }
 
 /* A frame from four corners: a and b are the front pair, c and d the back
@@ -91,18 +91,18 @@ extern "C" void QuadFrame_FromCornerPtrs(QuadVector *a, QuadVector *b, QuadVecto
 
     /* Bind the value temporaries to keep their storage alive through normalization. */
     const QuadVector &forwardDelta = ab - cd;
-    QuadVector &forward = normalize(const_cast<QuadVector &>(forwardDelta));
+    QuadVector &forward = (const_cast<QuadVector &>(forwardDelta)).Normalize();
     out[6] = forward.x;
     out[7] = forward.y;
     out[8] = forward.z;
 
     const QuadVector &right = bd - ac;
-    QuadVector &side = normalize(const_cast<QuadVector &>(right));
+    QuadVector &side = (const_cast<QuadVector &>(right)).Normalize();
     out[0] = side.x;
     out[1] = side.y;
     out[2] = side.z;
     forward = QuadVector(side, forward, QuadVector::Cross);
-    normalize(forward);
+    forward.Normalize();
     *height = (b->y + a->y + d->y + c->y) / 4.0f;
 }
 

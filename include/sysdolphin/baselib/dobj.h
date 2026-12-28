@@ -1,7 +1,9 @@
 #ifndef SYSDOLPHIN_BASELIB_DOBJ_H
 #define SYSDOLPHIN_BASELIB_DOBJ_H
 
-typedef unsigned int u32;
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct HSD_MObj HSD_MObj;
 typedef struct HSD_PObj HSD_PObj;
@@ -24,16 +26,20 @@ typedef struct HSD_DObj {
     HSD_MObj*         mobj;       /* +0x08 */
     HSD_PObj*         pobj;       /* +0x0C */
     HSD_AObj*         aobj;       /* +0x10 */
-    u32               flags;      /* +0x14 */
+    unsigned int               flags;      /* +0x14 */
 } HSD_DObj;
 
 /* Placeholder symbol names are kept while game code still refers to them. */
 void HSD_DObjSetCurrent(HSD_DObj* dobj);                    /* HSD_DObjSetCurrent */
-void HSD_DObjSetFlags(HSD_DObj* dobj, u32 flags);         /* HSD_DObjSetFlags */
-void HSD_DObjClearFlags(HSD_DObj* dobj, u32 flags);         /* HSD_DObjClearFlags */
+void HSD_DObjSetFlags(HSD_DObj* dobj, unsigned int flags);         /* HSD_DObjSetFlags */
+void HSD_DObjClearFlags(HSD_DObj* dobj, unsigned int flags);         /* HSD_DObjClearFlags */
 void HSD_DObjAddAnimAll(HSD_DObj* dobj, HSD_MatAnim* matanim,
                  HSD_ShapeAnimDObj* shapeanimdobj);  /* HSD_DObjAddAnimAll */
-void HSD_DObjReqAnimAllByFlags(HSD_DObj* dobj, float frame, u32 flags);
+void HSD_DObjReqAnimAllByFlags(HSD_DObj* dobj, float frame, unsigned int flags);
 void HSD_DObjAnimAll(HSD_DObj* dobj);                    /* HSD_DObjAnimAll */
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

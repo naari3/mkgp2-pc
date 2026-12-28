@@ -24,21 +24,19 @@
  */
 /* The head of .rodata: tables of shared headers, in this order. Nothing here
  * reads them; the name entry's come with clCSSceneAccoladeTA_types.h. */
+#include "game/Clamp.h"
 #include "game/speed_curves.h"
 #include "game/types/ResCtrl.h"
 #include "game/shared_param_table.h"
-static const float sZeroVec[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/unused_zero.h"
 #include "game/ItemDisplay.h"
 #include "game/GameIds.h"
 #include <vector>
 /* The panel as the class it is: std::vector lists, owning sprite slots and
  * the inline functions of game/ChoicePanelInline.h. */
-#define CHOICEPANEL_INLINE
 struct Sprite;
 struct TextManager;
-#define RESULTSCENE_INLINE_SPRITE_HOLDER
-#include "game/types/SpriteHolder.h"
-#define CHOICEPANEL_PART SpriteHolder
+#include <memory>
 #include "game/clCSSceneAccoladeTA_types.h"
 #include "game/ChoicePanelInline.h"
 
@@ -61,19 +59,20 @@ static const float s_rowY[3] = { 244.0f, 278.0f, 312.0f };
 static const float kLapX[2] = { 76.0f, 52.0f };
 static const float kValueX[2] = { 384.0f, 432.0f };
 
-TaEntry g_taRaceRecord; /* the time attack run just finished */
+TaRun g_taRaceRecord; /* the time attack run just finished */
 
+#include "game/RaceSelection.h"
 static inline int TA_isReverse() { return g_reverseRoundFlag == 1 ? 1 : 0; }
 /* The digit loop is an inline in the original: only then is the strength-
  * reduced offset counter initialised with `mr` from `i` (regalloc_patterns 94).
  * `res` is the caller's local (reference parameter), so it is coloured after
  * the inline temps. */
-static inline void TA_makeDigits(clCSSceneAccoladeTA *self, int &res) {
+inline void clCSSceneAccoladeTA::MakeDigits(int &res) {
     for (int i = 0; i < 9; i++) {
-        res = Time_GetClockDigit(8 - i, self->time) + 0x1531;
-        self->digits[i] = new clCSPartsResultTimeNum(res);
-        self->digits[i]->obj = 1;
-        self->digits[i]->Start();
+        res = Time_GetClockDigit(8 - i, time) + 0x1531;
+        digits[i] = new clCSPartsResultTimeNum(res);
+        digits[i]->obj = 1;
+        digits[i]->Start();
     }
 }
 
@@ -85,15 +84,9 @@ static inline void StripNameSpaces(unsigned short *buf) {
     }
 }
 
-static inline int TA_rev() { return g_reverseRoundFlag; }
-static inline int TA_lng() { return g_longRoundFlag; }
-static inline int TA_cup() { return g_cupId; }
-static inline int TA_cc() { return g_ccClass; }
-static inline int TA_kart() { return g_kartVariant; }
-static inline int TA_chara() { return g_characterId; }
 
 /* The run just finished goes on the card. */
-static inline void StoreTaRun(PlayerData &card, const TaEntry &run) {
+static inline void StoreTaRun(PlayerData &card, const TaRun &run) {
     card.raceTime = run.time;
     card.cup = run.cup;
     card.longRound = run.longRound;
@@ -105,12 +98,16 @@ static inline void StoreTaRun(PlayerData &card, const TaEntry &run) {
 #include "game/CoinContinueInline.h"
 extern "C" clSceneInterface *clCSSceneAccoladeTA_Create(void) { return new clCSSceneAccoladeTA; }
 void clCSSceneAccoladeTA::Destroy() { delete this; }
+/* The time attack result: course, time, ranking, own record and (above 50cc)
+ * the cabinet record, new records pulsing red, and the course record banner
+ * for rank 0. Bug: k is never set, so whether the digits restart depends on
+ * whatever the register holds (the matched code compares it too). */
 void clCSSceneAccoladeTA::DrawResult(float alpha) {
     float k;
     float pulse = 1.0f - LUT_Sin12Bit(3.0f * x14);
-    Draw2D_SpriteScaledAlpha(1, 320.0f, 154.0f, 1.25f, 1.0f, alpha, 0x152F, 0);
+    Draw2D_SpriteScaledAlpha(1, 320.0f, 154.0f, 1.25f, 1.0f, alpha, RES_TA_BAND, 0);
     Draw2D_SpriteAlpha(1, 254.0f, 32.0f, alpha, s_courseRes[g_cupId - 1][g_longRoundFlag], 0);
-    Draw2D_SpriteAlpha(1, 173.0f, 132.0f, alpha, 0x1530, 0);
+    Draw2D_SpriteAlpha(1, 173.0f, 132.0f, alpha, RES_TA_TIME, 0);
     for (int i = 0; i < 9; i++) {
         if (0.0f == k) {
             digits[i]->Start();
@@ -120,86 +117,87 @@ void clCSSceneAccoladeTA::DrawResult(float alpha) {
         digits[i]->Update();
         digits[i]->Draw();
     }
-    Draw2D_SpriteScaledAlpha(1, 320.0f, 102.0f, 1.25f, 1.0f, alpha, 0x1540, 1);
-    Draw2D_SpriteScaledAlpha(1, 320.0f, 207.0f, 1.25f, 1.0f, alpha, 0x1540, 1);
+    Draw2D_SpriteScaledAlpha(1, 320.0f, 102.0f, 1.25f, 1.0f, alpha, RES_TA_LINE, 1);
+    Draw2D_SpriteScaledAlpha(1, 320.0f, 207.0f, 1.25f, 1.0f, alpha, RES_TA_LINE, 1);
     const float *lx = &kLapX[isEnglishVersion()];
     const float *vx = &kValueX[isEnglishVersion()];
     if (rank >= 0) {
         if (rank < 10) {
             Draw2D_TextF1RGBA(1, *lx, s_rowY[0], 1.0f, pulse, pulse, alpha,
-                              (const char *)GetLangText(0x3A, -1));
+                              GetLangText(LANG_RANKING, -1));
             Draw2D_TextF1RGBA(1, *vx, s_rowY[0], 1.0f, pulse, pulse, alpha,
-                              (const char *)GetLangText(0x3B, -1), rank + 1);
+                              GetLangText(LANG_RANK_OF_50, -1), rank + 1);
         } else {
             Draw2D_TextF1RGBA(1, *lx, s_rowY[0], 1.0f, 1.0f, 1.0f, alpha,
-                              (const char *)GetLangText(0x3A, -1));
-            Draw2D_TextF1RGBA(1, *vx, s_rowY[0], 1.0f, 1.0f, 1.0f, alpha, (const char *)GetLangText(0x3B, -1),
+                              GetLangText(LANG_RANKING, -1));
+            Draw2D_TextF1RGBA(1, *vx, s_rowY[0], 1.0f, 1.0f, 1.0f, alpha, GetLangText(LANG_RANK_OF_50, -1),
                               rank + 1);
         }
     }
     if (time < best || best < 0.0f) {
         Draw2D_TextF1RGBA(1, *lx, s_rowY[1], 1.0f, pulse, pulse, alpha,
-                          (const char *)(GetLangText(0x40, -1)));
+                          GetLangText(LANG_OWN_RECORD, -1));
         Draw2D_TimeRGBA(1, 0, *vx, s_rowY[1], 1.0f, pulse, pulse, alpha, time);
     } else {
-        Draw2D_TextF1RGBA(1, *lx, s_rowY[1], 1.0f, 1.0f, 1.0f, alpha, (const char *)(GetLangText(0x40, -1)));
+        Draw2D_TextF1RGBA(1, *lx, s_rowY[1], 1.0f, 1.0f, 1.0f, alpha, GetLangText(LANG_OWN_RECORD, -1));
         Draw2D_TimeRGBA(1, 0, *vx, s_rowY[1], 1.0f, 1.0f, 1.0f, alpha, best);
     }
     if (g_ccClass != CCCLASS_50) {
-        Saturate_Double((x10 - 125.0f) / 25.0f, 0.0f, 1.0f);
+        Saturate<float>((x10 - 125.0f) / 25.0f, 0.0f, 1.0f);
         if (rank == 0) {
             if (isEnglishVersion() == 1) {
                 Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, pulse, pulse, alpha,
-                                  (const char *)(GetLangText(0x3C, -1)));
+                                  GetLangText(LANG_CABINET_RECORD, -1));
             } else {
                 Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, pulse, pulse, alpha,
-                                  (const char *)(GetLangText(0x3C, -1)));
+                                  GetLangText(LANG_CABINET_RECORD, -1));
             }
             Draw2D_TimeRGBA(1, 0, *vx, s_rowY[2], 1.0f, pulse, pulse, alpha, TaRecord_GetTime_Current(0));
         } else {
             if (isEnglishVersion() == 1) {
                 Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, 1.0f, 1.0f, alpha,
-                                  (const char *)(GetLangText(0x3C, -1)));
+                                  GetLangText(LANG_CABINET_RECORD, -1));
             } else {
                 Draw2D_TextF1RGBA(1, *lx, s_rowY[2], 1.0f, 1.0f, 1.0f, alpha,
-                                  (const char *)(GetLangText(0x3C, -1)));
+                                  GetLangText(LANG_CABINET_RECORD, -1));
             }
             Draw2D_TimeRGBA(1, 0, *vx, s_rowY[2], 1.0f, 1.0f, 1.0f, alpha, TaRecord_GetTime_Current(0));
         }
     }
     if (rank == 0) {
-        Draw2D_SpriteAlpha(1, 298.0f, 363.0f, alpha, 0x153D, 0);
-        Draw2D_SpriteAlpha(1, 504.0f, 363.0f, alpha, 0x153E, 0);
-        Draw2D_SpriteAlpha(1, 320.0f, 362.0f, alpha, 0x153F, 0);
+        Draw2D_SpriteAlpha(1, 298.0f, 363.0f, alpha, RES_TA_BANNER, 0);
+        Draw2D_SpriteAlpha(1, 504.0f, 363.0f, alpha, RES_TA_BANNER_TIP, 0);
+        Draw2D_SpriteAlpha(1, 320.0f, 362.0f, alpha, RES_TA_NEW_COURSE_RECORD, 0);
     }
 }
+/* The "staff ghost is now available" banner. */
 RecordBanner::RecordBanner() : flash(new Sprite(0x49, 1, 0)), glow(0), label(0), state(0), timer(0), done(0) {
 
     rows[0].SetPos(290.0f, 178.0f);
     rows[1].SetPos(290.0f, 209.0f);
     if (isEnglishVersion() == 1) {
-        TextRow_AddText(&rows[0], "Staff ghost car", 0xE0, 0x20, 0x20, -2.0f);
-        TextRow_AddText(&rows[1], "is available !", 0xFF, 0xFF, 0xFF, -2.0f);
+        rows[0].AddText("Staff ghost car", 0xE0, 0x20, 0x20, -2.0f);
+        rows[1].AddText("is available !", 0xFF, 0xFF, 0xFF, -2.0f);
     } else {
-        TextRow_AddText(&rows[0], "スタッフゴースト", 0xE0, 0x20, 0x20, -2.0f);
-        TextRow_AddText(&rows[0], "が出現", 0xFF, 0xFF, 0xFF, -2.0f);
-        TextRow_AddText(&rows[1], "するようになりました！", 0xFF, 0xFF, 0xFF, -2.0f);
+        rows[0].AddText("スタッフゴースト", 0xE0, 0x20, 0x20, -2.0f);
+        rows[0].AddText("が出現", 0xFF, 0xFF, 0xFF, -2.0f);
+        rows[1].AddText("するようになりました！", 0xFF, 0xFF, 0xFF, -2.0f);
     }
     for (int i = 0; i < 2; i++) {
-        rows[i].SetVisible(1);
+        rows[i].SetFont(1);
         rows[i].SetLayer(6);
-        TextRow_SetAlpha(&rows[i], 0);
-        TextRow_Layout(&rows[i]);
+        rows[i].SetAlpha(0);
+        rows[i].Layout();
     }
     flash->SetPos(320.0f, 230.0f);
     flash->layer = 5;
     ResCtrl rc;
-    rc.resId = 0x192A;
+    rc.resId = RES_PLATE_GREEN;
     rc.Show(320.0f, 230.0f, 1.0f);
     label = new SpriteBox(&rc, 6);
     label->SetActive(0);
     rc.Clear();
-    rc.resId = 0x1D08;
+    rc.resId = RES_CARD_IMG_01;
     rc.Show(190.0f, 228.0f, 1.0f);
     glow = new SpriteBox(&rc, 6);
     glow->SetActive(0);
@@ -210,8 +208,10 @@ RecordBanner::RecordBanner() : flash(new Sprite(0x49, 1, 0)), glow(0), label(0),
     rc.SetColor(0);
     back = new SpriteBox(&rc, 5);
 }
+/* Darkens the screen and opens the banner, shows the text for 240 frames (or
+ * until the button), then closes; done is set at the end. */
 inline void RecordBanner::Update() {
-    InputState *in = GetInput();
+    clMenuInput *in = GetInput();
     switch (state) {
     case 0: {
         int a = 128.0f * (timer / 6.0f);
@@ -230,9 +230,9 @@ inline void RecordBanner::Update() {
     }
     case 1:
         if (timer <= 10) {
-            int a = 255.0f * (timer / 10.0f);
-            TextRow_SetAlpha(&rows[0], a);
-            TextRow_SetAlpha(&rows[1], a);
+            unsigned char a = 255.0f * (timer / 10.0f);
+            rows[0].SetAlpha(a);
+            rows[1].SetAlpha(a);
         }
         if (in->held == 1 || timer >= 240) {
             state++;
@@ -244,9 +244,9 @@ inline void RecordBanner::Update() {
         break;
     case 2: {
         if (timer <= 10) {
-            int a = 255.0f * (1.0f - timer / 10.0f);
-            TextRow_SetAlpha(&rows[0], a);
-            TextRow_SetAlpha(&rows[1], a);
+            unsigned char a = 255.0f * (1.0f - timer / 10.0f);
+            rows[0].SetAlpha(a);
+            rows[1].SetAlpha(a);
         }
         int a = 128.0f * (1.0f - timer / 6.0f);
         if (a < 0) {
@@ -270,6 +270,9 @@ inline void RecordBanner::Update() {
     timer++;
 }
 
+/* The result, then the banners earned (staff ghost), the name entry for a
+ * course record, the record list, a fade out; after that the next unlock is
+ * revealed (title or coins) before the scene finishes. */
 void clCSSceneAccoladeTA::Update() {
     if (done) {
         return;
@@ -280,7 +283,7 @@ void clCSSceneAccoladeTA::Update() {
         return;
     }
     if (GetInput()->held == 1) {
-        SetRumbleMode(0, 1, 1);
+        SetRumbleMode(0, RUMBLE_FLASH, 1);
         pressed = 1;
     }
     switch (state) {
@@ -291,7 +294,7 @@ void clCSSceneAccoladeTA::Update() {
             state = STATE_RESULT_IN;
             SetRumbleOutput(0, 1);
             if (g_reverseRoundFlag == 1) {
-                blink.p->Open();
+                reverseMark->FadeIn();
             }
         }
         break;
@@ -300,13 +303,13 @@ void clCSSceneAccoladeTA::Update() {
         if (timer >= 40.0f) {
             timer = 0.0f;
             state = STATE_RESULT;
-            prompt.p->FadeIn();
+            prompt->FadeIn();
         }
         break;
     case STATE_RESULT:
         DrawResult(1.0f);
         if (timer >= 300.0f || pressed) {
-            prompt.p->FadeOut();
+            prompt->FadeOut();
             timer = 0.0f;
             if (showBanner == 1) {
                 state = STATE_BANNER_IN;
@@ -314,7 +317,7 @@ void clCSSceneAccoladeTA::Update() {
                 state = STATE_RESULT_OUT;
             }
             if (g_reverseRoundFlag == 1) {
-                blink.p->Close();
+                reverseMark->FadeOut();
             }
         }
         break;
@@ -388,7 +391,7 @@ void clCSSceneAccoladeTA::Update() {
             ItemDisplay_GetOrCreate()->Hide();
             RecName *rec = TaRecord_GetEntry_Current(rank);
             for (int k = 0; k < 6; k++) rec->c[k] = name.c[k];
-            SetInput(1);
+            teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
             state = STATE_NAME_ENTERED;
             timer = 0.0f;
         }
@@ -426,7 +429,7 @@ void clCSSceneAccoladeTA::Update() {
         }
         break;
     case STATE_COURSE_RESET:
-        course.p->alpha = 0.0f;
+        course->alpha = 0.0f;
         timer = 0.0f;
         state = STATE_REVEAL;
         if (has_title_changed() == 1 || noRecord != 0) {
@@ -484,15 +487,13 @@ void clCSSceneAccoladeTA::Update() {
     case STATE_COIN_IN:
         if (coin == 0) {
             TaPassword_Clear();
-            /* inline getters: these six are coloured before the loop temps
-             * (regalloc_patterns 89) */
-            int rev = TA_rev();
-            int lng = TA_lng();
-            int cup = TA_cup();
-            int cc = TA_cc();
-            int kart = TA_kart();
-            int chara = TA_chara();
-            TaPassword_Build(&g_playerData, chara, kart, cc, cup, lng, rev,
+            int rev = GetReverseRound();
+            int lng = GetLongRound();
+            int cup = GetCupId();
+            int cc = GetCcClass();
+            int kart = GetKartVariant();
+            int chara = GetChara();
+            TaPassword_Build(g_playerData.name, chara, kart, cc, cup, lng, rev,
                              GetCoinMilage(&g_playerData) + GetEarnedCoins(), g_playerData.title,
                              g_playerData.titleParam, g_playerData.titleName, 1, g_totalRaceTime);
             DebugPrintf("password : %s\n", TaPassword_GetText());
@@ -531,44 +532,33 @@ void clCSSceneAccoladeTA::Update() {
         banner->Update();
     }
     timer += 1.0f;
-    course.p->AdvanceAnim(0.0165f);
-    prompt.p->Tick();
+    course->AdvanceAnim(0.0165f);
+    prompt->Tick();
     RumbleUpdate();
-    Blink *b = blink.p;
-    if (b->active) {
-        if (b->t <= 8) {
-            float a = b->closing == 0 ? b->t / 8.0f : 1.0f - b->t / 8.0f;
-            b->spr->alpha = a;
-            if (b->t++ == 8 && b->closing) {
-                b->active = 0;
-                b->closing = 0;
-            }
-        }
-        b->spr->AdvanceAnim(0.0165f);
-    }
+    reverseMark->Update();
 }
 void clCSSceneAccoladeTA::Draw() {
     {
         ResCtrl bg;
         unsigned int c = 255.0f * fade;
-        bg.mode = 2;
+        bg.mode = RESCTRL_TEV_COLOR;
         bg.SetSize(640.0f, 480.0f);
         bg.Show(320.0f, 240.0f, 1.0f);
         bg.SetColor(c);
         bg.DrawOnce(7);
     }
     if (done != 1) {
-        course.p->Draw();
+        course->Draw();
         {
             ResCtrl band;
-            unsigned int c2 = Color_PackRGBA(0x3C, 0x28, 0x0A, (int)(64.0f * course.p->alpha));
-            band.mode = 2;
+            unsigned int c2 = Color_PackRGBA(0x3C, 0x28, 0x0A, (int)(64.0f * course->alpha));
+            band.mode = RESCTRL_TEV_COLOR;
             band.SetSize(640.0f, 480.0f);
             band.Show(320.0f, 240.0f, 1.0f);
             band.SetColor(c2);
             band.DrawOnce(0);
         }
-        prompt.p->Draw();
+        prompt->Draw();
         if (banner != 0) {
             banner->Draw();
         }
@@ -584,17 +574,14 @@ void clCSSceneAccoladeTA::Draw() {
         if (state >= STATE_RECORD_IN && state <= STATE_RECORD_OUT) {
             record->Draw();
         }
-        Blink *b = blink.p;
-        if (b->active) {
-            b->spr->Draw();
-        }
+        reverseMark->Draw();
         HSD_StateInvalidate(-1);
     }
 }
 clCSSceneAccoladeTA::clCSSceneAccoladeTA()
     : state(STATE_FADE_IN), timer(0.0f), x18(0), noRecord(0), rank(-1), showBanner(0), time(0.0f), best(-1.0f),
       fade(1.0f), credit(0), record(0), banner(0), title(0), coin(0), entry(0),
-      prompt(new SpritePairOwner(0x74, -1, 0x1872, -1, 4)), course(new Sprite(0x14F, 0, 0)), blink(new Blink) {
+      prompt(new SpritePairOwner(0x74, -1, RES_JOU_CAPTION_SKIP, -1, 4)), course(new Sprite(0x14F, 0, 0)), reverseMark(new ReverseMark) {
     rank = TaRecord_GetLastInsertedRank();
     noRecord = Card_IsCardInReader();
     showBanner = RoundResult_GetInstance()->firstClear;
@@ -623,26 +610,27 @@ clCSSceneAccoladeTA::clCSSceneAccoladeTA()
         StoreTaRun(g_playerData, g_taRaceRecord);
     }
     int res;
-    TA_makeDigits(this, res);
+    MakeDigits(res);
     record = new clCSPartsTARanking;
     record->obj = 1;
     record->Start();
     title = dynamic_cast<clCSSceneGetTitle *>(clCSSceneGetTitle_Create());
     showBanner = RoundResult_GetInstance()->firstClear;
-    prompt.p->Reset();
-    prompt.p->SetFrontPos(286.0f, 454.0f);
-    prompt.p->SetFrontHandlePos(345.0f, 450.0f);
+    prompt->Reset();
+    prompt->SetFrontPos(286.0f, 454.0f);
+    prompt->SetFrontHandlePos(345.0f, 450.0f);
     entry = 0;
-    course.p->layer = 0;
-    course.p->SetPos(320.0f, 240.0f);
-    SetCourseAnim(course.p, 0xA9C, 0);
-    SetCourseAnim(course.p, 0xA9D, 1);
-    course.p->Preload();
-    course.p->alpha = 1.0f;
-    blink.p->spr->layer = 5;
-    blink.p->spr->x = Course_GetRecordCursorX(g_cupId, g_longRoundFlag);
-    blink.p->spr->y = 32.0f;
-    SetInput(1);
+    course->layer = 0;
+    course->SetPos(320.0f, 240.0f);
+    SetCourseAnim(course.get(), RES_BGIMG_MH_5A, 0);
+    SetCourseAnim(course.get(), RES_BGIMG_MH_5B, 1);
+    course->Preload();
+    course->alpha = 1.0f;
+    reverseMark->sprite->layer = 5;
+    float markX = Course_GetRecordCursorX(g_cupId, g_longRoundFlag);
+    reverseMark->sprite->x = markX;
+    reverseMark->sprite->y = 32.0f;
+    teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
 }
 clCSSceneAccoladeTA::~clCSSceneAccoladeTA() {
     for (int i = 0; i < 9; i++) {

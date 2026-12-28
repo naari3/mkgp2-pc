@@ -1,5 +1,6 @@
 #ifndef GAME_CLMRRFACE_H
 #define GAME_CLMRRFACE_H
+#include "game/types/VObject.h"
 #include "game/FlowScene.h"
 #include "game/clEnemyParam.h"
 #include "game/GameIds.h"
@@ -15,24 +16,23 @@ struct clMrrFace {
     float x, y, scale;
     unsigned char flip;
     int resource, photo, variant, texture;
-    struct clMrrCaution *caution; /* pulsing warning over the face (ItemPanel_DrawCaution) */
+    struct clMrrCaution *caution; /* pulsing warning over the face (DrawCaution) */
     VObject *unusedObject;
     struct clMrrItem *item;       /* the item the rival holds */
     clFaceEffect *mark;
     clMrrFace(KartDriver *, int);
+    void DrawItemPanel();
+    void DrawCaution(float x, float y, float scale);
+    void DrawPanelItem(float x, float y, float scale);
 };
 struct RivalPosition { float x, y, z; };
 #include "game/types/PathCursor.h"
 extern "C" {
 #include "game/clGame.h"
 #include "game/KartItem.h"
-#include "game/types/tween_set_order.h"
-void Tween_Set(clCounterInterface *, int, float, float);
-float Tween_GetValue(clCounterInterface *);
 int ReleaseResource(int id);
-int Item_GetResourceId(int);
-}
-extern "C" {
+int Item_GetResourceId(int itemDestId);
+
 int GetDisplayBufferIndex(void);
 #include "game/FaceEffect.h"
 }

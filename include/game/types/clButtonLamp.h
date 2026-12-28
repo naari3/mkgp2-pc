@@ -3,19 +3,17 @@
 
 /*
  * clButtonLamp (its constructor prints "clButtonLamp _ct"): the two cabinet
- * button lamps, a singleton behind clButtonLamp_GetInstance
- * (game/clButtonLamp.cpp). Each frame StatusOutput_Update
- * (game/clButtonLamp.cpp) turns mode[] into on/off states and sends
- * them to the PCB through StrPcb_SetStatusBits / StrPcb_ClearStatusBits.
+ * button lamps, a singleton behind GetInstance
+ * (game/clButtonLamp.cpp). Each frame Update turns mode[] into on/off states and sends
+ * them to the PCB through StrPcb::SetStatusBits / StrPcb::ClearStatusBits.
  * 0x14 bytes.
  *
  * The card, continue and menu screens drive lamp 0 (on while waiting for
  * the player, flickering while a prompt counts down); clGameOver and
  * the rumble code also set lamp 1.
- *
- * CLBUTTONLAMP_CTOR: the inline constructor, for the unit that declares
- * DebugPrintf (clButtonLamp.cpp).
  */
+
+#include "game/Debug.h"
 
 /* mode[] values */
 enum {
@@ -27,7 +25,7 @@ enum {
 };
 
 struct clButtonLamp {
-    unsigned char enabled;  /* StatusOutput_Update does nothing while 0 */
+    unsigned char enabled;  /* Update does nothing while 0 */
     int frame;              /* 0..59 */
     int mode[2];            /* per lamp, LAMP_* */
     bool out[2];            /* the state last sent */
@@ -40,7 +38,6 @@ struct clButtonLamp {
     void SetLamp0(int v) { mode[0] = v; }
     void SetLamp1(int v) { mode[1] = v; }
 
-#ifdef CLBUTTONLAMP_CTOR
     clButtonLamp() {
         enabled = 0;
         frame = 0;
@@ -51,24 +48,21 @@ struct clButtonLamp {
         status = 0;
         DebugPrintf("clButtonLamp _ct\n");
     }
-#endif
+    inline ~clButtonLamp(); /* lamps off; clButtonLamp.cpp */
+    void Update();
+    static void Destroy(void);
+    static clButtonLamp *GetInstance(void);
 };
-
-extern "C" {
-clButtonLamp *clButtonLamp_GetInstance(void);
-void clButtonLamp_Destroy(void);
-void StatusOutput_Update(clButtonLamp *self);
-}
 
 /* Set lamp 0 (LAMP_*), as the card and continue screens do each frame. */
 inline void ButtonLamp_SetMode(int mode) {
-    clButtonLamp *lamp = clButtonLamp_GetInstance();
+    clButtonLamp *lamp = clButtonLamp::GetInstance();
     lamp->mode[0] = mode;
 }
 
 /* The same for lamp 1. */
 inline void ButtonLamp_SetMode1(int mode) {
-    clButtonLamp *lamp = clButtonLamp_GetInstance();
+    clButtonLamp *lamp = clButtonLamp::GetInstance();
     lamp->mode[1] = mode;
 }
 

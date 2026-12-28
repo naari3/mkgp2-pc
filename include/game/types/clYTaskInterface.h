@@ -8,32 +8,17 @@
  *
  * clYTaskInterface and clCTaskInterface have an inline destructor and pure
  * slots; their tables (__vt__16clYTaskInterface, __vt__16clCTaskInterface)
- * and inline destructors were emitted weak by game/LogoAnim.cpp, the first
- * user in link order. A unit placed earlier in the link would emit the weak
- * copies itself and win, so by default the slots are declared non-pure
- * here: Finish() then is the key function (defined nowhere) and the unit
- * emits neither table. A unit that must emit them defines
- * CLYTASK_EMIT_VTABLES before including this header.
- *
- * The result-scene units (types/clResultTask.h, clCSPartsGoal.h) see
- * clCTaskInterface with a class operator delete that frees through
- * MemoryManager_TimedFree; they define CLYTASK_CLASS_DELETE. The other
- * units delete through the global operator.
+ * and inline destructors are weak; the linker keeps the ones of
+ * game/LogoAnim.cpp, the first user in link order.
  */
 
-#include "game/MemoryManager_Alloc.h"
-
-#ifdef CLYTASK_EMIT_VTABLES
-#define CLYTASK_SLOT = 0
-#else
-#define CLYTASK_SLOT
-#endif
+#include "game/types/operator_new.h"
 
 struct clYTaskInterface {
     virtual ~clYTaskInterface() {}
-    virtual void Finish() CLYTASK_SLOT;
-    virtual void Update() CLYTASK_SLOT;
-    virtual void Draw() CLYTASK_SLOT;
+    virtual void Finish() = 0;
+    virtual void Update() = 0;
+    virtual void Draw() = 0;
     unsigned int id; /* sort key: clCTaskManager compares it unsigned */
     int wait;
     int finishState;
@@ -62,20 +47,18 @@ struct clYTaskInterface {
 struct clCTaskInterface : clYTaskInterface {
     clCTaskInterface(int id_) : clYTaskInterface(id_) {}
     virtual ~clCTaskInterface() {}
-    virtual void Finish() CLYTASK_SLOT;
-    virtual void Update() CLYTASK_SLOT;
-    virtual void Draw() CLYTASK_SLOT;
-#ifdef CLYTASK_CLASS_DELETE
-    static void operator delete(void *p) { MemoryManager_TimedFree(p); }
-#endif
+    virtual void Finish() = 0;
+    virtual void Update() = 0;
+    virtual void Draw() = 0;
 };
 
 /* Menu tasks; ctor and the key destructor are in game/clMnTaskInterface.cpp. */
 struct clMnTaskInterface : clYTaskInterface {
     clMnTaskInterface(int id);
     virtual ~clMnTaskInterface();
+    void SetTaskTimer(int timer);
+    void ClosePedalTask();
+    void CloseHandleTask();
 };
-
-#undef CLYTASK_SLOT
 
 #endif /* GAME_TYPES_CLYTASKINTERFACE_H */

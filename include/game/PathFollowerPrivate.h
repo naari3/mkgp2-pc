@@ -1,15 +1,15 @@
 #ifndef GAME_PATHFOLLOWERPRIVATE_H
 #define GAME_PATHFOLLOWERPRIVATE_H
+
+#include "game/types/PathCursor.h"
 #include <game/PathCursor.h>
 #include "game/MathLib.h"
 
 #include "game/types/KartDriver.h"
 #include "game/types/PathFollower.h"
+#include "game/PathData.h"
 extern "C" {
-int PathVariant_Select(int);
-void *PathFollower_EnsureGlobalAlloc(void);
-void *PathData_GetByContext(void *, int);
-void PathCursor_ResetToPath(PathCursor *, void *);
+int PathVariant_Select(int rank);
 #include "game/KartItem.h"
 }
 

@@ -6,10 +6,10 @@
 struct clACamera;
 struct clNormal3D;
 struct KartDriver;
-struct TornadoEffect;
+struct KartVisual;
 struct HSD_JObj;
 struct clWCBlossom;
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
 /* The WC challenge cup's opening demo (clCGameDemoWC.cpp). */
 struct clCGameDemoWC : clCGameDemo {
@@ -19,7 +19,7 @@ struct clCGameDemoWC : clCGameDemo {
     int drawHandle;
     clNormal3D *normal;
     KartDriver *driver;
-    TornadoEffect *tornado;
+    KartVisual *visual;
     Mtx matrix;
     HSD_JObj *joint;
     int event;

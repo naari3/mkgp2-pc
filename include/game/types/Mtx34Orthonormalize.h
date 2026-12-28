@@ -1,9 +1,8 @@
 #ifndef GAME_TYPES_MTX34ORTHONORMALIZE_H
 #define GAME_TYPES_MTX34ORTHONORMALIZE_H
-/* Mtx34_Orthonormalize (0x80064920), defined in a header in the original:
- * ShadowBillboard.c (-sym on) generates it first but places it last. */
+/* Mtx34_Orthonormalize (0x80064920): over the size limit of
+ * inlining, so playcamera.cpp emits it after its own functions. */
 #pragma cplusplus on
-#pragma exceptions on
 
 struct OrthoVec {
     float x, y, z;
@@ -30,7 +29,7 @@ struct OrthoVec {
         z = cz;
     }
     void Normalize() {
-        float len = MathInline_sqrtf(Dot(*this));
+        float len = sqrtf(Dot(*this));
         if (len <= 0.0f) {
             z = 0.0f;
             y = 0.0f;
@@ -44,7 +43,7 @@ struct OrthoVec {
     }
 };
 
-extern "C" void Mtx34_Orthonormalize(float (*m)[4]) {
+extern "C" inline void Mtx34_Orthonormalize(float (*m)[4]) {
     OrthoVec x(m[0][0], m[0][1], m[0][2]);
     OrthoVec y(m[1][0], m[1][1], m[1][2]);
     OrthoVec z(m[2][0], m[2][1], m[2][2]);
@@ -67,6 +66,5 @@ extern "C" void Mtx34_Orthonormalize(float (*m)[4]) {
     m[2][2] = z.z;
 }
 
-#pragma exceptions reset
 #pragma cplusplus reset
 #endif

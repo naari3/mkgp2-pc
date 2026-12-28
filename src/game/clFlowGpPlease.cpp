@@ -6,12 +6,9 @@
  * `-inline deferred,noauto -sym on`, GC/2.6, definitions in reverse address
  * order. The row classes live in three headers so that their inline
  * functions get per-header .text sections in the target's order.
- * One marked FAKEMATCH (docs/notes/rtti_classes.md, "clFlowGpPlease"):
- * - The never-called dynamic_cast probes at the end of the file allocate
- *   the RTTI names in the target's order (clMenuNode before clItemInfoNode).
- *   Without them only those two names swap. 12-27: where clItemInfoNode's
- *   constructor, destructor and Draw stand (12 forms) does not change that,
- *   and .data has no room for a dropped table that would name clMenuNode.
+ * clSpriteNode's weak table and functions, which the linker drops, fix the
+ * order of the class names and of the float pool (docs/notes/rtti_classes.md,
+ * "clFlowGpPlease").
  */
 #include <list>
 #include "game/GameIds.h"
@@ -23,11 +20,7 @@
 extern "C" {
 #include "game/clGame.h"
 #include "game/CourseUiTables.h"
-/* for the inline clMenuNode destructor in FlowGpPleaseNodes.h, which passes its void * sprite */
-void Sprite_Destroy(void *, int);
 #include "game/CardReward.h"
-
-
 }
 
 #include "game/FlowGpPleaseNodes.h"
@@ -35,8 +28,9 @@ void Sprite_Destroy(void *, int);
 #include "game/FlowGpPleaseItemInfo.h"
 #include "game/SpriteHandle.h"
 #include "game/clFlow.h"
-#include "game/MenuInput.h"
-#include "game/MenuInputEnable.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clMenuInput.h"
+#include "game/types/clMenuInput.h"
 
 inline void nsFlowGpPlease::clItemInfoNode::Draw() {
     holder->SetAlpha(tracks[0].value);
@@ -62,19 +56,21 @@ public:
 
 clFlowGpPlease::clFlowGpPlease() {
     SetSyncTarget(FLOW_GP_PLEASE);
-    active = 0; timer = 0; next = -1;
+    active = 0;
+    timer = 0;
+    next = -1;
     SetupBgSprites(0);
-    MenuInput_SetEnabled(1);
+    teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
     Sprite *sprite = new Sprite(0x14f, 0, 0);
-    sprite->x = 320.0f; sprite->y = 240.0f;
-    sprite->SetAnimParam(0xa9c, Course_GetPreviewAnimId(g_cupId, g_roundIndex, 0));
-    sprite->SetAnimParam(0xa9d, Course_GetPreviewAnimId(g_cupId, g_roundIndex, 1));
+    sprite->SetPos(320.0f, 240.0f);
+    sprite->SetAnimParam(0xa9c, Course_GetBgImage(g_cupId, g_roundIndex, 0));
+    sprite->SetAnimParam(0xa9d, Course_GetBgImage(g_cupId, g_roundIndex, 1));
     sprite->Preload();
     sprite->layer = 0;
     nsMenuUtil::clMenuNode *panel = new nsMenuUtil::clMenuNode(sprite, 0);
     list.push_back(panel);
     sprite = new Sprite(0x193, 1, 0);
-    sprite->x = 320.0f; sprite->y = 384.0f;
+    sprite->SetPos(320.0f, 384.0f);
     panel = new nsMenuUtil::clMenuNode(sprite, 10);
     FadeNodeIn(panel);
     list.push_back(panel);
@@ -86,25 +82,25 @@ clFlowGpPlease::clFlowGpPlease() {
         list.push_back(panel);
     }
     sprite = new Sprite(0x195, 1, 0);
-    sprite->x = 320.0f; sprite->y = 150.0f;
+    sprite->SetPos(320.0f, 150.0f);
     sprite->SetAnimParam(0x1732, Round_GetLabelAnimId(g_roundIndex));
     panel = new nsMenuUtil::clMenuNode(sprite, 20);
     list.push_back(panel);
     sprite = new Sprite(0x194, 1, 0);
-    sprite->x = 320.0f; sprite->y = 280.0f;
-    sprite->scaleX = 1.05f; sprite->scaleY = 1.0f;
+    sprite->SetPos(320.0f, 280.0f);
+    sprite->SetScale(1.05f, 1.0f);
     panel = new nsMenuUtil::clMenuNode(sprite, 20);
     list.push_back(panel);
     panel = new nsMenuUtil::clSpriteNode(320.0f, 114.0f, 0x17ae, 7, 20);
     panel->tracks[1].SetAll(0.0f, 1.05f, 0.05f, 0.0f, 0.0f);
     FadeNodeIn(panel);
     list.push_back(panel);
-    panel = new nsMenuUtil::clSpriteNode(320.0f, 90.0f, Cup_GetPanelSpriteId(g_cupId), 7, 20);
+    panel = new nsMenuUtil::clSpriteNode(320.0f, 90.0f, Cup_GetNameSprite(g_cupId), 7, 20);
     FadeNodeIn(panel);
     list.push_back(panel);
     if (g_roundIndex >= 4) {
         panel->tracks[3].SetAll(350.0f, 350.0f, 1.0e39f, 0.0f, 350.0f);
-        panel = new nsMenuUtil::clSpriteNode(220.0f, 90.0f, 0x15f4, 7, 20);
+        panel = new nsMenuUtil::clSpriteNode(220.0f, 90.0f, RES_CARDINFO_URA_STAR, 7, 20);
         FadeNodeIn(panel);
         list.push_back(panel);
     }
@@ -119,32 +115,12 @@ clFlowGpPlease::~clFlowGpPlease() {
     for (GpNodeList::iterator it = list.begin(); it != list.end(); ++it) {
         delete *it;
     }
-    MenuInput_SetEnabled(0);
+    teSingleton<clMenuInput>::GetInstance()->SetEnabled(0);
 }
 
 static inline void TickNodes(GpNodeList::iterator it, GpNodeList::iterator end) {
     for (; it != end; ++it) {
-        nsMenuUtil::clMenuNode *entry = *it;
-        if (entry->delay > 0) { --entry->delay; }
-        else {
-            if (entry->delay <= 0) entry->active = 1;
-            for (int i = 0; i < 5; ++i) {
-                if (entry->tracks[i].active == 1) {
-                    entry->tracks[i].value = entry->tracks[i].from * (1.0f - entry->tracks[i].t) + entry->tracks[i].to * entry->tracks[i].t;
-                    entry->tracks[i].t += entry->tracks[i].speed;
-                    if (entry->tracks[i].t > 1.0f) entry->tracks[i].t = 1.0f;
-                }
-            }
-            entry->Update();
-            if (entry->sprite) {
-                if (entry->tracks[0].active == 1) entry->sprite->alpha = entry->tracks[0].value;
-                if (entry->tracks[1].active == 1) entry->sprite->scaleX = entry->tracks[1].value;
-                if (entry->tracks[2].active == 1) entry->sprite->scaleY = entry->tracks[2].value;
-                if (entry->tracks[3].active == 1) entry->sprite->x = entry->tracks[3].value;
-                if (entry->tracks[4].active == 1) entry->sprite->y = entry->tracks[4].value;
-                entry->sprite->AdvanceAnim(0.0165f);
-            }
-        }
+        (*it)->Tick();
     }
 }
 int clFlowGpPlease::Update() {
@@ -155,39 +131,39 @@ int clFlowGpPlease::Update() {
 
 static inline void DrawNodes(GpNodeList::iterator it, GpNodeList::iterator end) {
     for (; it != end; ++it) {
-        nsMenuUtil::clMenuNode *e = *it;
-        if (e->active) {
-            if (e->sprite != 0) {
-                e->sprite->Draw();
-            }
-            e->Draw();
-            if (e->flush == 1) {
-                SpriteHandle_DrawAllLayersThunk2();
-            }
-        }
+        (*it)->Render();
     }
 }
 void clFlowGpPlease::Draw() {
     DrawNodes(list.begin(), list.end());
 }
 
+/* After 300 frames (180 with a press) fades the panel out over 30 frames,
+ * then sets up the race: CPUs in the other slots, the player's slot with
+ * the round's three chosen items, the timer on, and the character kept as
+ * the card's last one. Returns FLOW_FINISHED from then on, else -1. */
 int clFlowGpPlease::Poll() {
     int character;
     int slot;
-    if (next != -1) return next;
-    InputState *input = MenuInput_Get();
+    if (next != -1) {
+        return next;
+    }
+    clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
     unsigned char pressed = input->held == 1;
     ++timer;
     if ((timer >= 300 || (pressed == 1 && timer >= 180)) && active == 0) {
-        active = 1; timer = 0;
+        active = 1;
+        timer = 0;
         nsMenuUtil::clMenuNode *p = new nsMenuUtil::clFilterNode(0, 0, 0, 0, 7);
         p->tracks[0].SetAll(0.0f, 1.0f, 0.033333335f, 0.0f, 0.0f);
         list.push_back(p);
     }
     if (active == 1 && timer > 31) {
         slot = RaceSlot_FillRandomCpus(0, g_characterId, 5);
-        FlowCoinDisplay_Show(-1); SetTimerModeEnabled(1);
-        g_lakituStartAnimDone = 0; g_autoAccelerate = 0;
+        FlowCoinDisplay_Show(-1);
+        SetTimerModeEnabled(1);
+        g_lakituStartAnimDone = 0;
+        g_autoAccelerate = 0;
         character = g_characterId;
         RaceSlot_InitSlot(slot, GetDisplayBufferIndex(), character, 1, 0);
         g_itemChoiceMode = 1;
@@ -197,13 +173,7 @@ int clFlowGpPlease::Poll() {
         g_raceTimerOn = 1;
         g_playerData.lastCharacter = g_characterId;
         next = FLOW_FINISHED;
-        MenuInput_SetEnabled(0);
+        teSingleton<clMenuInput>::GetInstance()->SetEnabled(0);
     }
     return next;
 }
-
-/* FAKEMATCH: never called, see the top of the file. Parsing the casts
- * allocates the RTTI names in the target's order. */
-static inline void *clFlowGpPlease_Probe(clFlowGpPlease *p) { return dynamic_cast<void *>(p); }
-static inline void *clFlowProcess_Probe(clFlowProcess *p) { return dynamic_cast<void *>(p); }
-static inline void *clMenuNode_Probe(nsMenuUtil::clMenuNode *p) { return dynamic_cast<void *>(p); }

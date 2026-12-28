@@ -1,17 +1,22 @@
 #ifndef GAME_TYPES_CLCSRESULTTA_H
 #define GAME_TYPES_CLCSRESULTTA_H
 
-/* The time attack result board (game/clCSResultTA.cpp). */
 #include "game/types/clYTaskInterface.h"
 
-struct clCSParts;
+struct clCSPartsResultTimeNum;
+struct clCSPartsResultStage;
 struct clCSPartsAppearGhost;
 struct SpritePairOwner;
 
+/* The time attack result board: the race time and the rank it took
+ * (clCSResultTA.cpp). */
 class clCSResultTA : public clCTaskInterface {
 public:
     /* Update's steps: the rank board, its fade out, the ghost notice, the
-     * record banner (in, then out), the wait for a button, done. */
+     * record banner (in, then out), the wait for a button, done. Only the
+     * first is ever set before WAIT and DONE: the rank board goes straight
+     * to WAIT, so the fade out, the ghost notice and the record banner
+     * (and the record store in RECORD_IN) are never reached. */
     enum State {
         STATE_RANK = 0,
         STATE_RANK_FADE_OUT = 1,
@@ -27,13 +32,13 @@ public:
     float blinkT;
     int state;  /* enum State */
     int rank;
-    unsigned char noRecord;   /* Card_IsCardInReader (card flag): skip the name entry */
+    unsigned char cardInReader;   /* Card_IsCardInReader: with a card the name entry is skipped */
     unsigned char ghostAppeared;
     float time;
     float unused30;  /* written, never read */
-    clCTaskInterface *text; /* the goal logo, clCSPartsGoal */
-    clCSParts *gauge;      /* clCSPartsResultStage */
-    clCSParts *digits[9];  /* clCSPartsResultTimeNum */
+    clCTaskInterface *goal;  /* the goal logo, clCSPartsGoal */
+    clCSPartsResultStage *banner;  /* the cup banner */
+    clCSPartsResultTimeNum *digits[9];
     clCSPartsAppearGhost *ghostMsg;
     int unused64;    /* written, never read */
     SpritePairOwner *box;

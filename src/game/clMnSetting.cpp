@@ -1,30 +1,31 @@
 /* clMnSetting and clMnCardInfo: original deferred card-settings unit. */
 #include "game/types/size_t.h"
 #include "game/singleton.h"
-#include "game/types/InputState.h"
+#include "game/types/clMenuInput.h"
 #include "game/types/operator_new.h"
-typedef unsigned char u8;
 #include "game/clYokome.h"
+#include "game/types/clMnSetting.h"
+#include "game/clMnSetting.h"
+#include "game/BootDispatcher.h"
+typedef unsigned char u8;
 extern "C" {
 #include "game/CupRoundTable.h"
 /* MSL <wchar.h>, which game units do not see; declared with the types this unit passes. */
 void wcsncpy(void *, const void *, int);
-#include "game/MenuInput.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clMenuInput.h"
 }
-#include "game/types/clMnSetting.h"
-#include "game/clMnSetting.h"
-#include "game/BootDispatcher.h"
 
 extern "C" { clMnSetting *g_mnSetting; }
 
 /* The menu's timing and layout settings, read by the card menu pages, the
  * name camera, the result screen and the prompt pair. They are objects with
- * a value no other file sees (clMnCardFadeLength.cpp copies one at start-up),
+ * a value no other file sees (clMnCardT02.cpp copies one at start-up),
  * and their .sdata2 block follows MnCardSys.cpp's and precedes
  * clMnBackTask.cpp's. ASSUMED: this file defines them; by link order
- * UISeHelpers.c, clFloatCntSchedule.cpp or the head of clMnBackTask.cpp
+ * UISeHelpers.cpp, clFloatCntSchedule.cpp or the head of clMnBackTask.cpp
  * could as well. */
-/* Fade length of the card menus (clMnCardT01, the two *FadeLength units, clRsCard). */
+/* Fade length of the card menus (clMnCardT01, clMnCardT02, clRsCard). */
 extern const int g_mnFadeFrames = 120;
 /* The name camera's timers (clEzNamCam2.cpp), in frames: the menu's time
  * (the short one without a camera or with the camera off),
@@ -45,8 +46,8 @@ extern const float g_pedalPromptX = 315.0f;
 extern const float g_pedalPromptY = 457.0f;
 /* The input is not read: the direction comes from the shared input state. */
 extern "C" int MenuInput_GetDir(clInputInterface *input) {
-    InputState *p;
-    p = SINGLETON_INSTANCE(g_pInputState);
+    clMenuInput *p;
+    p = teSingleton<clMenuInput>::GetInstance();
     return p->dir;
 }
 void clMnCardInfo::Init() {
@@ -129,7 +130,7 @@ void clMnCardInfo::Reset() {}
 void clMnCardInfo::CopyName(void *dst) { wcsncpy(dst, name, 5); }
 clMnSetting::~clMnSetting() {
     JobRunner_Destroy();
-    CupRoundTable_Destroy();
+    CupRoundTable::Destroy();
     DebugPrintf("clMnSetting _dt\n");
 }
 extern "C" clMnSetting *clMnSetting_GetInstance(void) {
@@ -145,3 +146,5 @@ extern "C" void clMnSetting_Destroy(void) {
         g_mnSetting = 0;
     }
 }
+
+void clMnSetting::SetCup(int value) { cup = value; }

@@ -23,7 +23,6 @@ extern "C" {
 #include "game/FlowScene.h"
 #include "game/singleton.h"
 #include "game/types/clSceneInterface.h"
-#include "game/types/reg_args.h"
 #include "game/RankLog.h"
 #include "game/clGame.h"
 #include "game/ChoicePanelInline.h"
@@ -31,7 +30,7 @@ extern "C" {
  * them too. Nothing here reads them; they open the file's .rodata
  * (0x803EFEA0), and the short texts of the popup tables open its .sdata2. */
 #include "game/speed_curves.h"
-static const float sZeroVec[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/unused_zero.h"
 #include "game/shared_param_table.h"
 #include "game/popup_tables.h"
 
@@ -46,13 +45,11 @@ extern const int g_continueTimerStart = g_countdownFrames;
 }
 
 CoinCounter::CoinCounter(int s) : slot(s), timer(0), done(1), window(0) {
-    InputState *in;
+    clMenuInput *in;
     window = new FlowPanel;
     window->showBg = 1;
-    in = MenuInput_Get();
-    in->enabled = 1;
-    in->held = 0;
-    in->edge = 0;
+    in = teSingleton<clMenuInput>::GetInstance();
+    in->SetEnabled(1);
 }
 
 CoinCounter::~CoinCounter() {
@@ -79,9 +76,9 @@ void CoinCounter::Update() {
     char buf[0x80];
     int idx;
     int coinsNeeded = CreditMgr_GetCoinsNeeded(slot);
-    window->Update(MenuInput_Get()->held == 1);
+    window->Update(teSingleton<clMenuInput>::GetInstance()->held == 1);
     if (done != 1) {
-        idx = g_backupData.coin ? 1 : 0;
+        idx = g_backupData.options.coin ? 1 : 0;
         if (isEnglishVersion() == 0) {
             sprintf(buf, g_continueCreditFormats[idx], coinsNeeded);
             window->SetText(buf, 1);
@@ -116,11 +113,11 @@ clRsContinueTask::clRsContinueTask(int id)
     CreditMgr_SetActiveSlot(CREDIT_SLOT_NEXT_RACE);
     counter = new CoinCounter(CREDIT_SLOT_NEXT_RACE);
     TimerDisp_GetOrCreate()->SetTime((float)timer / 60.0f);
-    prompt.p->SetFrontPos(346.0f, 454.0f);
-    prompt.p->SetFrontHandlePos(400.0f, 450.0f);
-    prompt.p->SetBackPos(193.0f, 450.0f);
-    prompt.p->SetBackHandlePos(244.0f, 450.0f);
-    prompt.p->Reset();
+    prompt->SetFrontPos(346.0f, 454.0f);
+    prompt->SetFrontHandlePos(400.0f, 450.0f);
+    prompt->SetBackPos(193.0f, 450.0f);
+    prompt->SetBackHandlePos(244.0f, 450.0f);
+    prompt->Reset();
 }
 
 clRsContinueTask::~clRsContinueTask() {
@@ -135,13 +132,20 @@ extern "C" clRsContinueTask *clRsContinueTask_Create(int id) { return new clRsCo
 
 void clRsContinueTask::Finish() { delete this; }
 
+/* The continue choice (cursor 0 yes, 1 no) under a countdown that restarts
+ * when a coin goes in. Yes with credit plays on; yes without credit shows the
+ * coin count (and the first time gives the countdown once more); no closes.
+ * When the countdown ends on yes the play is confirmed, on no it closes. In GP
+ * a continue makes this round the next one (RoundResult::SetNext) while the
+ * card has not reached the cup's last round (the URA rounds count once
+ * unlocked). */
 void clRsContinueTask::Select() {
     bool ready;
-    InputState *in;
+    clMenuInput *in;
     bool active;
     int mode;
     int c;
-    in = MenuInput_Get();
+    in = teSingleton<clMenuInput>::GetInstance();
     mode = detail->Choice();
     active = mode != 0;
 
@@ -156,7 +160,7 @@ void clRsContinueTask::Select() {
         timer = g_continueTimerStart + 1;
     }
     coins = c;
-    ready = HasEnoughCredit();
+    ready = CreditMgr_IsReady(CREDIT_SLOT_NEXT_RACE);
     if (timer > 0) {
         timer--;
     }
@@ -182,16 +186,16 @@ void clRsContinueTask::Select() {
                         retries++;
                         timer = g_continueTimerStart + 1;
                     }
-                    ChoicePanel_Choose(detail, 0, 0);
+                    detail->Choose(0, 0);
                 }
             }
         } else {
             g_continueChosen = 0;
             state = STATE_CLOSE;
             {
-                clRankLog *log = RankLog_Get();
+                clRankLog *log = teSingleton<clRankLog>::GetInstance();
                 if (log) {
-                    TitleStats_ResetRaceStagingState(log);
+                    log->ResetRaceStagingState();
                 }
             }
         }
@@ -203,12 +207,12 @@ void clRsContinueTask::Select() {
             state = STATE_CONFIRM;
         } else {
             state = STATE_CLOSE;
-            ChoicePanel_Close(detail);
+            detail->Close();
         }
         {
-            clRankLog *log = RankLog_Get();
+            clRankLog *log = teSingleton<clRankLog>::GetInstance();
             if (log) {
-                TitleStats_ResetRaceStagingState(log);
+                log->ResetRaceStagingState();
             }
         }
     }
@@ -216,7 +220,7 @@ void clRsContinueTask::Select() {
     return;
 
 confirmed:
-    ChoicePanel_Close(detail);
+    detail->Close();
     g_continueChosen = 1;
     {
         RoundResult *res = RoundResult_GetInstance();
@@ -226,11 +230,11 @@ confirmed:
             cup = g_cupId;
             clear = 0;
             DebugPrintf("GPContinue : %d, imamura/RsContinue00.cpp - %d\n", ++g_raceCounter, 0x244);
-            if (!res->done && cup >= 1 && cup <= 8) {
-                unsigned char all = PlayerData_AllCupsCleared3rd(&g_playerData, g_ccClass);
-                int m = 3;
+            if (!res->done && cup >= CUP_MR && cup <= CUP_DN) {
+                unsigned char all = PlayerData_IsUraUnlocked(&g_playerData, g_ccClass);
+                int m = ROUND_INDEX_LAST_NORMAL;
                 if (all == 1) {
-                    m = 7;
+                    m = ROUND_INDEX_LAST;
                 }
                 if (!PlayerData_HasReachedRound(&g_playerData, g_ccClass, g_cupId, m)) {
                     clear = 1;
@@ -246,17 +250,17 @@ confirmed:
     }
     state = STATE_CLOSE;
     {
-        clRankLog *log = RankLog_Get();
+        clRankLog *log = teSingleton<clRankLog>::GetInstance();
         if (log) {
             log->OnRoundComplete();
-            TitleStats_ResetRaceStagingState(log);
+            log->ResetRaceStagingState();
         }
     }
     ItemDisplay_GetOrCreate()->Hide();
 }
 
 void clRsContinueTask::Cancel() {
-    ChoicePanel_Choose(detail, 0, 0);
+    detail->Choose(0, 0);
     fader->Step();
     if (fader->Done()) {
         cursor = 0;
@@ -265,8 +269,8 @@ void clRsContinueTask::Cancel() {
 }
 
 void clRsContinueTask::Confirm() {
-    ChoicePanel_Choose(detail, 1, 0);
-    ChoicePanel_Close(detail);
+    detail->Choose(1, 0);
+    detail->Close();
     fader->Step();
     if (fader->Done()) {
         cursor = 1;
@@ -275,8 +279,9 @@ void clRsContinueTask::Confirm() {
     ItemDisplay_GetOrCreate()->Hide();
 }
 
+/* The continue screen's states; the start button lamp flickers while held. */
 void clRsContinueTask::Update() {
-    InputState *in = MenuInput_Get();
+    clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
     if (in->held == 1) {
         ButtonLamp_SetMode(LAMP_FLICKER);
     } else {
@@ -295,9 +300,9 @@ void clRsContinueTask::Update() {
                 timer = g_continueTimerStart + 1;
             }
             this->coins = coins;
-            creditReady = HasEnoughCredit();
+            creditReady = CreditMgr_IsReady(CREDIT_SLOT_NEXT_RACE);
             state = STATE_SELECT;
-            prompt.p->FadeIn();
+            prompt->FadeIn();
         }
         break;
     case STATE_SELECT:
@@ -316,8 +321,8 @@ void clRsContinueTask::Update() {
         break;
     case STATE_CLOSE:
         TimerDisp_GetOrCreate()->Reset();
-        prompt.p->FadeOut();
-        ChoicePanel_Close(this->detail);
+        prompt->FadeOut();
+        this->detail->Close();
         state = STATE_FINISH;
         ItemDisplay_GetOrCreate()->Hide();
         break;
@@ -331,13 +336,13 @@ void clRsContinueTask::Update() {
         break;
     }
     list->Update();
-    prompt.p->Tick();
+    prompt->Tick();
     if (this->detail) {
         if (state == STATE_COIN_COUNT) {
-            ChoicePanel_Update(this->detail, 0, 0);
+            this->detail->Update(0, 0);
         } else {
-            InputState *in = MenuInput_Get();
-            ChoicePanel_Update(this->detail, in->dir, 0);
+            clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
+            this->detail->Update(in->dir, 0);
         }
     }
     counter->Update();
@@ -345,9 +350,9 @@ void clRsContinueTask::Update() {
 
 void clRsContinueTask::Draw() {
     list->Draw();
-    prompt.p->Draw();
+    prompt->Draw();
     if (detail) {
-        ChoicePanel_Draw(detail);
+        detail->Draw();
     }
     if (counter) {
         counter->Draw();
@@ -359,7 +364,7 @@ struct clRsContinue00 : clSceneInterface {
     virtual void Destroy();
     virtual void Update();
     virtual void Draw();
-    std::auto_ptr<FlowSceneList> list;
+    std::auto_ptr<clMnTaskManager> list;
     int result;
     unsigned char missing;
     unsigned char align11[3];
@@ -373,28 +378,27 @@ extern "C" {
 #include "game/clFlow.h"
 #include "sysdolphin/baselib/state.h"
 #include "game/CardSession.h"
-#include "game/singleton/RankLog.h"
-#include "game/MenuInputEnable.h"
-/* clGame.cpp defines it with an int argument, which the call below leaves in r3 (reg_args.h); clGame.h does not declare it */
-void PcbRole_PromoteToClientConfirmed(REG_ARGS1(int arg));
+#include "game/types/teSingleton.h"
+class clRankLog;
+#include "game/types/clMenuInput.h"
+#include "game/clGame.h"
 #include "game/PCBCheck.h"
 #include "game/types/clRankLog.h"
 }
 
 clRsContinue00::clRsContinue00() : list(new clMnTaskManager), result(0), missing(0) {
     ItemDisplay_GetOrCreate()->Start(0x1ADC);
-    MenuInput_SetEnabled(1);
-    CardSession_AbortForService();
+    teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
+    CardSession_PrintResults();
     CardSession_Start(0);
     if (g_gameMode == GAMEMODE_VS) {
         SetSyncTarget(FLOW_ENTRY_BT);
-        PcbRole_PromoteToClientConfirmed(
-            REG_ARGS1(0)); /* the callee only returns its argument, and the result is dropped */
+        PcbRole_PromoteToClientConfirmed();
         PCBComm_PromoteToClientConfirmed();
-        FlowSceneList *target = list.get();
+        clMnTaskManager *target = list.get();
         target->Add(clRsContinueTaskBT_Create(0), 0x28);
     } else {
-        FlowSceneList *target = list.get();
+        clMnTaskManager *target = list.get();
         target->Add(clRsContinueTask_Create(0), 0x28);
     }
 }
@@ -407,6 +411,8 @@ clRsContinue00::~clRsContinue00() {
 extern "C" clSceneInterface *clRsContinue00_Create() { return new clRsContinue00; }
 void clRsContinue00::Destroy() { delete this; }
 
+/* Follows the continue task's cursor into result until the task is gone, then
+ * resets the rank log (keeping the race set-up if the player continued). */
 void clRsContinue00::Update() {
     if (!done) {
         clMnTaskInterface *task = list->Find(0);
@@ -419,10 +425,10 @@ void clRsContinue00::Update() {
         if (list->Count() <= 0) {
             done = 1;
             ItemDisplay_GetOrCreate()->Hide();
-            clRankLog *log = RankLog_Get();
+            clRankLog *log = teSingleton<clRankLog>::GetInstance();
             if (log) {
                 if (g_continueChosen == 1) {
-                    TitleStats_ResetRaceStagingState(log);
+                    log->ResetRaceStagingState();
                 } else {
                     log->Reset();
                 }

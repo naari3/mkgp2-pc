@@ -8,6 +8,10 @@
 #include "game/types/KartDriver.h"
 #include "game/types/size_t.h"
 #include "game/types/operator_new.h"
+#include "game/types/clEnemyItemDegu.h"
+#include "game/clNormal3D.h"
+#include "game/AIItemSlot.h"
+#include "game/clGame.h"
 extern "C" {
 #include "game/RaceContext.h"
 int g_deguItemIndex;
@@ -16,13 +20,9 @@ int g_deguItemIndex;
 #include <dolphin/mtx.h>
 }
 static int g_deguItemCooldownSecs[10] = {6, 2, 3, 1, 5, 4, 2, 4, 1, 5};
-#include "game/types/clEnemyItemDegu.h"
-#include "game/clNormal3D.h"
-#include "game/AIItemSlot.h"
-#include "game/clGame.h"
 inline clEnemyItemInterface::clEnemyItemInterface(unsigned int o, int a, int b, int c) {
     kart = (KartDriver *)o;
-    tornado = a;
+    visual = a;
     kartId = b;
     characterId = c;
     targetId = -1;
@@ -31,7 +31,7 @@ inline clEnemyItemInterface::clEnemyItemInterface(unsigned int o, int a, int b, 
     grantedItem = 0;
     cooldown = 0;
     for (int i = 0; i < 0x80; i++) {
-        RaceContextSlot *p = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), i);
+        RaceContextSlot *p = GetRaceContextPtr()->GetIfAlive(i);
         if (p != 0 && (unsigned int)p->ownerKart == o) {
             selfId = i;
             break;
@@ -40,6 +40,9 @@ inline clEnemyItemInterface::clEnemyItemInterface(unsigned int o, int a, int b, 
 }
 extern "C" void EnemyItemDegu_ResetItemCycle() { g_deguItemIndex = 0; }
 
+/* Once a frame after the start: tries to use the held item; once used and
+ * the kart can take a new one, the item slot is free again and the target
+ * lock released. grantedItem is the used item for this one frame. */
 void clEnemyItemDegu::Tick() {
     RaceContextSlot *slot;
     RaceContextSlot *link;
@@ -53,7 +56,7 @@ void clEnemyItemDegu::Tick() {
             if (kart->CanReceiveItem(0)) {
                 state = STATE_EMPTY;
                 grantedItem = pendingItem;
-                slot = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), selfId);
+                slot = GetRaceContextPtr()->GetIfAlive(selfId);
                 if (slot->targetSlot != 0) {
                     slot->targetSlot->lockedBy = 0;
                     link = slot->targetSlot;
@@ -78,31 +81,20 @@ unsigned char clEnemyItemDegu::IsIdle() { return state == STATE_EMPTY; }
 
 void clEnemyItemDegu::SetItem(int item, unsigned char arg) {
     if (g_gameMode == GAMEMODE_VS && g_isCommHost == 0) {
-        /* Equip's body written out: the slot is fetched before pendingItem is
-         * stored, and calling Equip after the store does not match. */
-        RaceContextSlot *slot = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), selfId);
+        RaceContextSlot *slot = GetRaceContextPtr()->GetIfAlive(selfId);
         pendingItem = item;
-        slot->target = 0;
-        if (kart->EquipItem(item)) {
-            state = STATE_HELD;
-            g_deguItemIndex++;
-            g_deguItemIndex %= 10;
-            cooldown = g_deguItemCooldownSecs[g_deguItemIndex] * 60 + 120;
-            cooldown = 60;
-        }
-        slot->target = -1;
+        Equip(slot, item);
         return;
     }
     if (state == STATE_EMPTY) {
         pendingItem = item;
         if (kart->CanReceiveItem(arg) && item > 0 && item < 0x115) {
-            Equip(item);
+            Equip(GetRaceContextPtr()->GetIfAlive(selfId), item);
         }
     }
 }
 
-inline void clEnemyItemDegu::Equip(int item) {
-    RaceContextSlot *slot = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), selfId);
+inline void clEnemyItemDegu::Equip(RaceContextSlot *slot, int item) {
     slot->target = 0;
     if (kart->EquipItem(item)) {
         state = STATE_HELD;
@@ -116,23 +108,26 @@ inline void clEnemyItemDegu::Equip(int item) {
 
 void clEnemyItemDegu::Cancel() {
     if (state == STATE_HELD) {
-        kart->CancelIfNotForced();
-        kart->CancelAndQueueDefault();
+        kart->CancelHeldItem();
+        kart->ResetHoldPose();
         state = STATE_EMPTY;
     }
 }
 
-unsigned int clEnemyItemDegu::GetEffectCategory() { return grantedItem; }
+unsigned int clEnemyItemDegu::GetGrantedItem() { return grantedItem; }
 
 bool clEnemyItemDegu::HasItem() { return state == STATE_HELD; }
 
 int clEnemyItemDegu::GetItemType() { return pendingItem; }
 
-clEnemyItemDegu::clEnemyItemDegu(KartDriver *o, TornadoEffect *a, int b, int c)
+clEnemyItemDegu::clEnemyItemDegu(KartDriver *o, KartVisual *a, int b, int c)
     : clEnemyItemInterface((unsigned int)o, (int)a, b, c) {}
 
 clEnemyItemDegu::~clEnemyItemDegu() {}
 
+/* Uses the held item on targetId when the kart can. In versus the host
+ * decides and passes the target to the guests through the item slot, and a
+ * guest fires when it sees one. Outside versus the target is locked first. */
 void clEnemyItemDegu::Update() {
     RaceContextSlot *src;
     RaceContextSlot *dst;
@@ -158,8 +153,8 @@ void clEnemyItemDegu::Update() {
     } else if (CanUse() && k->GetAnimState() == 0) {
         target = targetId;
         if (target >= 0) {
-            src = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), selfId);
-            dst = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), target);
+            src = GetRaceContextPtr()->GetIfAlive(selfId);
+            dst = GetRaceContextPtr()->GetIfAlive(target);
             dstDriver = dst->ownerKart;
             Vec b, a;
             kart->GetJObjRootIfReady()->GetJObjPositionVec(&a);
@@ -184,7 +179,7 @@ void clEnemyItemDegu::SetTarget(unsigned int id) {
     if (state == STATE_HELD) {
         targetId = -1;
         for (i = 0; i < 0x80; i++) {
-            slot = RaceContextSlot_GetIfAlive(GetRaceContextPtr(), i);
+            slot = GetRaceContextPtr()->GetIfAlive(i);
             if (slot != 0 && (unsigned int)slot->ownerKart == id) {
                 targetId = i;
                 return;

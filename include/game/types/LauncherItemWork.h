@@ -21,13 +21,13 @@ struct LauncherItemWork {
     /* 0x020 */ unsigned char pad_020[0x3C];
     /* 0x05C */ struct ItemObject *child;  /* second sprite following the mount */
     /* 0x060 */ unsigned char pad_060[0xC];
-    /* 0x06C */ void *animA;  /* AnimStatePool entries scaling two joints */
-    /* 0x070 */ void *animB;
+    /* 0x06C */ struct AnimState *animA;  /* AnimStatePool entries scaling two joints */
+    /* 0x070 */ struct AnimState *animB;
     /* 0x074 */ unsigned char pad_074[0x20];
     /* 0x094 */ void *owner;
     /* 0x098 */ KartDriver *driver;
     /* 0x09C */ KartDriver *target;
-    /* 0x0A0 */ signed char launch;
+    /* 0x0A0 */ signed char launch;  /* enum ItemLaunch */
 };
 
 #endif /* GAME_TYPES_LAUNCHERITEMWORK_H */

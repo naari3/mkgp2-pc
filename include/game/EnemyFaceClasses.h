@@ -1,13 +1,15 @@
 #ifndef GAME_ENEMYFACECLASSES_H
 #define GAME_ENEMYFACECLASSES_H
 /* The EnemyFace classes, shared by the EnemyFace units through
- * types/clEnemyFace.h; the includer defines Vec3c (types/Vec3c.h) and
- * KartDriver first. */
+ * types/clEnemyFace.h. */
+#include <memory>
+#include "game/types/Vec3c.h"
+#include "game/types/KartDriver.h"
 #include "game/types/clEName3D.h"
 
 #include "game/GameIds.h"
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 #include "game/types/clEFacePoly.h"
 
 extern "C" {
@@ -37,7 +39,7 @@ struct clEFace3D {
     }
 };
 
-#include "game/types/FaceHolder.h"
+#include "game/types/clCTaskManager.h"
 
 #include "game/types/clCDispInterface.h"
 
@@ -45,7 +47,7 @@ struct clEnemyFace : clCDispInterface {
     virtual void Update();
     int state;
     int prio;   /* sprite draw priority, passed to the name plate and badge */
-    FaceHolder holder;
+    std::auto_ptr<clCTaskManager> tasks;
     clEName3D *names[8];   /* the driver name plates */
     clENo3D *badges[8];    /* the player-number badges (network battle) */
     clEFace3D *faces[8];
@@ -61,7 +63,7 @@ struct clEnemyFace : clCDispInterface {
     clEnemyFace(struct PathManager *path, int prio);
     virtual ~clEnemyFace();
     virtual void Draw();
-    virtual void Enable(int on);
+    virtual void Start(int delay);
     void Sort();
 };
 

@@ -5,27 +5,30 @@
  * speed and steering along the path its PathFollower picks. clEnemyThink
  * owns one, of either steering variant. C++ only. */
 #include "game/types/Vec3c.h"
-#include "game/types/EnemyRunMatrix.h"
+#include "game/types/Matrix44.h"
 extern "C++" { /* includers may wrap this header in extern "C" */
 #include <memory>
 }
 #include "game/types/PathFollower.h"
 #include "game/types/Vec.h"
+#include "game/types/CollisionObject.h"
 
 struct KartDriver;
-struct TornadoEffect;
+struct KartVisual;
+struct Matrix44;
 
+struct RivalAvoidanceCandidate;
 class clEnemyRunInterface {
 public:
-    clEnemyRunInterface(KartDriver *owner, TornadoEffect *tornado, int kart, int pathIndex, int character);
+    clEnemyRunInterface(KartDriver *owner, KartVisual *visual, int kart, int pathIndex, int character);
     virtual ~clEnemyRunInterface();
     virtual float CalcSteering(float input);
 
     std::auto_ptr<PathFollower> path;
     KartDriver *owner;
-    TornadoEffect *tornado;
+    KartVisual *visual;
     int kartId,pathId,characterId;
-    Vec corners[4];             /* 0x1C: ground probe points (KartPhysics_AlignToGround) */
+    Vec corners[4];             /* 0x1C: ground probe points (clEnemyRunInterface::AlignToGround) */
     Vec3c position,previous;
     unsigned char active;
     char reserved65[3];
@@ -39,18 +42,20 @@ public:
     unsigned char grounded,spinning; /* spinning: set by clEnemyRunInterface::StartSpin */
     char reservedA6[2];
     Vec3c vectorA8,vectorB4;
-    int collisionTimer,itemHitMode,transitTimer;
+    int collisionTimer;
+    int itemBoost;  /* 2: SetItemBoost(1) asked for a boost: boostTimer starts at 120 */
+    int boostTimer; /* frames left; movement is scaled by 1 + 0.0125 * boostTimer */
     Vec3c push,collision;
-    EnemyRunMatrix world;
-    void *collidedObject;        /* 0x124: set by clEnemyRunInterface::SetCollidedObject */
+    Matrix44 world;
+    CollisionObject *collidedObject; /* 0x124: the kart collision shape that hit this kart */
     KartDriver *collidedKart;    /* 0x128: driver of the kart hit this frame */
     Vec3c vector12C;
     unsigned char wallHit;       /* 0x138 */
     char reserved139[3];
     float scale,lateralPosition,lateralWander;
     int wanderTimer,avoidanceMode,avoidanceTimer;
-    float runChanceRate;
-    int runChanceFrames;
+    float startDashSpeed;
+    int startDashFrames;
     float avoidanceOffset;
     int selectedPath,previousSelectedPath;
     float fallingVelocity;
@@ -74,14 +79,14 @@ public:
     void AddYaw(float v);
     void SetYaw(float v);
     void SetMatrixYaw(float v);
-    void SetCollidedObject(void *obj);
+    void SetCollidedObject(CollisionObject *obj);
     void SetAvoidance(unsigned char v);
-    void SetItemHitMode(unsigned char flag);
+    void SetItemBoost(unsigned char flag);
     void SetScale(float v);
     void AddPush(const float *v);
     void SetWarped(unsigned char v);
     int IsColliding();
-    void *GetCollidedObject();
+    CollisionObject *GetCollidedObject();
     KartDriver *GetCollidedKart();
     float GetHeading();
     float GetYaw();
@@ -91,30 +96,32 @@ public:
     float GetSpeed();
     int GetPath();
     int GetWaypointIndex() const;
-    void PickRunChance();
+    void PickStartDash();
     void UpdateSmoothing();
     void GroundedMovement();
     float CalcRivalAvoidance();
     void ApplyMovementForce();
     void ApplyCollisionForce();
-    void AlignToGround(struct Vec *position, struct PhysicsGroundMatrix *orientation, float yaw);
+    void AlignToGround(Vec *position, Matrix44 *orientation, float yaw);
     void WallCollisionCheck();
     bool KartCollisionCheck();
     void RenewLine();
     Vec3c *GetPositionPtr();
-    EnemyRunMatrix *GetOrientMatrixPtr();
+    Matrix44 *GetOrientMatrixPtr();
+    unsigned char FindRival(RivalAvoidanceCandidate &candidate);
+    void ApplyPush(Vec *const push);
 };
 
 class clEnemyRunType1 : public clEnemyRunInterface {
 public:
-    clEnemyRunType1(KartDriver *owner, TornadoEffect *tornado, int kart, int pathIndex, int character);
+    clEnemyRunType1(KartDriver *owner, KartVisual *visual, int kart, int pathIndex, int character);
     virtual ~clEnemyRunType1() {}
     virtual float CalcSteering(float input);
 };
 
 class clEnemyRunType2 : public clEnemyRunInterface {
 public:
-    clEnemyRunType2(KartDriver *owner, TornadoEffect *tornado, int kart, int pathIndex, int character);
+    clEnemyRunType2(KartDriver *owner, KartVisual *visual, int kart, int pathIndex, int character);
     virtual ~clEnemyRunType2();
     virtual float CalcSteering(float input);
 };

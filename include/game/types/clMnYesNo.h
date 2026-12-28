@@ -2,6 +2,7 @@
 #define GAME_TYPES_CLMNYESNO_H
 
 #include "game/types/clMnYesNoSupport.h"
+#include "game/GameIds.h"
 
 /*
  * Two-choice selector (0x80204474..0x80207324): clMnYesNoWindow owns a task list
@@ -21,11 +22,10 @@ extern "C" {
 #include "game/types/YesNoPos.h"
 extern const YesNoPos g_yesNoArrowStartPos;
 
-#include "game/types/tween_set_order.h"
-void Tween_Set(clCounterInterface *fader, int frames, float from, float to);
 #include "game/SpriteHandle.h"
 }
 
+struct ResCtrl;
 struct clMnYesNoInterface : clMnTaskInterface {
     int layer;
     int kind;
@@ -50,7 +50,7 @@ struct clMnYesNoInterface : clMnTaskInterface {
     std::auto_ptr<clFloatCounter> pulse;
     std::auto_ptr<clFloatCounter> zoomX;
     std::auto_ptr<clFloatCounter> zoomY;
-    clMnYesNoInterface(int kind_, bool flag, int layer_, int id);
+    clMnYesNoInterface(int kind_, bool yes, int layer_, int id);
     ~clMnYesNoInterface();
 
     void Animate();
@@ -78,6 +78,16 @@ struct clMnYesNoInterface : clMnTaskInterface {
         c.DrawOnce(lay);
     }
 
+    /* The button's place in a window of this kind. */
+    void Place(int kind, float px) {
+        if (kind == 0xD) {
+            x = px;
+            y = 242.0f;
+        } else {
+            x = px;
+            y = 262.0f;
+        }
+    }
     void SetSelected(bool sel) {
         if (selected != sel) {
             if (sel) {
@@ -94,6 +104,13 @@ struct clMnYesNoInterface : clMnTaskInterface {
         }
         selected = sel;
     }
+    float ButtonX(float offset) const;
+    float ButtonY(float offset) const;
+    void PlaceButton(ResCtrl &c, unsigned int col, float ox, float oy);
+    float SpriteX(float offset) const;
+    float SpriteY(float offset) const;
+    void PlaceButtonSprite(ResCtrl &c, unsigned int col, float ox, float oy);
+    float SlidingX(float offset, float slide) const;
 };
 
 /* Draws resource res of a clMnYesNoInterface member function at (ox, oy) in button space. */
@@ -131,9 +148,9 @@ struct clMnSelYes : clMnYesNoInterface {
     TextManager *texts;
     bool creditReady; /* no more coins needed: the button shows its own text */
     clMnSelYes(int kind_, int layer_) : clMnYesNoInterface(kind_, 1, layer_, 0), promptActive(0), showText(1),
-        fader70(new clIntCounter), fader74(new clFloatCounter(0.0f)), fader78(new clFloatCounter(0.0f)) {
-        PreloadResource(0x729);
-        PreloadResource(0x730);
+        fader70(new clIntCounter), fader74(new clFloatCounter), fader78(new clFloatCounter) {
+        PreloadResource(RES_SEL3_YES);
+        PreloadResource(RES_SEL3_GLOW);
         fader70->Set(0, 0, 1);
         fader74.get()->Set(0.5f, 0.5f, 1);
         fader78.get()->Set(0.5f, 0.5f, 1);
@@ -150,13 +167,14 @@ struct clMnSelYes : clMnYesNoInterface {
     virtual void Draw();
     void DrawCredits();
     void DrawLabel();
+    void DrawBackground();
 };
 
 struct clMnSelNo : clMnYesNoInterface {
     TextManager *texts;
     bool showText;
     clMnSelNo(int kind_, int layer_) : clMnYesNoInterface(kind_, 0, layer_, 1), showText(1) {
-        PreloadResource(0x72A);
+        PreloadResource(RES_SEL3_NO);
         texts = new TextManager[2];
         texts[0].font = 1;
         texts[0].SetTexture(text0);
@@ -168,6 +186,7 @@ struct clMnSelNo : clMnYesNoInterface {
     virtual void Update();
     virtual void Draw();
     void DrawLabel();
+    void DrawButtonSprites();
 };
 
 struct clMnCdAllowDraw : clMnTaskInterface {
@@ -177,10 +196,10 @@ struct clMnCdAllowDraw : clMnTaskInterface {
     int layer;
     float x;
     float y;
-    unsigned char flag;
-    clMnCdAllowDraw(int id, int layer_, float x_, float y_, unsigned char flag_)
-        : clMnTaskInterface(id), offset(new clFloatCounter(0.0f)), scale(new clFloatCounter(0.0f)), alpha(new clFloatCounter(0.0f)),
-          layer(layer_), x(x_), y(y_), flag(flag_) {
+    unsigned char toRight;  /* moves right; 0: moves left, drawn mirrored */
+    clMnCdAllowDraw(int id, int layer_, float x_, float y_, unsigned char toRight_)
+        : clMnTaskInterface(id), offset(new clFloatCounter), scale(new clFloatCounter), alpha(new clFloatCounter),
+          layer(layer_), x(x_), y(y_), toRight(toRight_) {
         offset.get()->Set(0.0f, 32.0f, 0x14);
         scale.get()->Set(0.8f, 1.0f, 0xA);
         alpha.get()->Set(0.0f, 1.0f, 0xA);
@@ -192,7 +211,7 @@ struct clMnCdAllowDraw : clMnTaskInterface {
 };
 
 struct clMnCdAllow : clMnTaskInterface {
-    std::auto_ptr<FlowSceneList> list;
+    std::auto_ptr<clMnTaskManager> list;
     std::auto_ptr<clIntCounter> timer;
     int layer;
     float x;
@@ -201,7 +220,7 @@ struct clMnCdAllow : clMnTaskInterface {
     clMnCdAllow(int layer_)
         : clMnTaskInterface(0xA), list(new clMnTaskManager), timer(new clIntCounter), layer(layer_),
           x(g_yesNoArrowStartPos.x), y(g_yesNoArrowStartPos.y), visible(1) {
-        PreloadResource(0x8A3);
+        PreloadResource(RES_SEL_ARROW_RIGHT_ORANGE);
         timer->Set(0, 0x3C, 0x3C);
     }
     ~clMnCdAllow();
@@ -211,7 +230,7 @@ struct clMnCdAllow : clMnTaskInterface {
 };
 
 struct clMnYesNoWindow : clMnTaskInterface {
-    std::auto_ptr<FlowSceneList> list;
+    std::auto_ptr<clMnTaskManager> list;
     int layer;
     int kind;
     int choice;
@@ -221,6 +240,10 @@ struct clMnYesNoWindow : clMnTaskInterface {
     virtual void Finish();
     virtual void Update();
     virtual void Draw();
+    /* A step of the constructor (ASSUMED), expanded there: without it the
+     * constructor has over 30 statements, and then clMnYesNoWindow_Create
+     * would be expanded in YesNo_Open. */
+    inline void InitButtons(int kind_);
 };
 
 #endif

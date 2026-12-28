@@ -11,113 +11,16 @@
 #include "game/types/clCSModel.h"
 #include "game/types/ItemHolders.h"
 #include "game/types/clCSAnim.h"
-#include "game/types/ShowXform.h"
+#include "game/types/stCSItemData.h"
+#include "game/types/ItemShowcase.h"
+#include "game/SpriteHandle.h"
+#include "game/PreviewModel.h"
+#include "game/ItemTables.h"
+#include "game/clGame.h"
 
 extern "C" {
 #include "game/csAnim.h"
 }
-
-#include "game/types/ItemShowcase.h"
-#include "game/SpriteHandle.h"
-#include "game/KartPreview.h"
-#include "game/ItemTables.h"
-#include "game/clGame.h"
-
-ItemShowcase::~ItemShowcase() {
-    if (model != 0) {
-        delete model;
-    }
-    if (triple != 0) {
-        delete triple;
-    }
-    if (pair != 0) {
-        delete pair;
-    }
-    PreviewModel_FreeLists();
-    if (loaded) {
-        ReleaseResource(0xBFF);
-    }
-    ReleaseResource(0x96A);
-    if (anim != 0) {
-        delete anim;
-    }
-}
-
-void ItemShowcase::Draw() {
-    if (timer != 0) {
-        if (loaded) {
-            SpriteHandle_DrawAllLayersThunk2();
-        }
-        if (model != 0) {
-            PreviewModel_RenderLayer(7);
-        }
-        if (triple != 0) {
-            triple->Queue();
-            PreviewModel_RenderLayer(7);
-        }
-        if (pair != 0) {
-            pair->Queue();
-            PreviewModel_RenderLayer(7);
-        }
-        PreviewModel_RenderAll();
-        if (anim != 0) {
-            anim->DrawTrack(4, -1);
-        }
-        SpriteHandle_DrawAllLayersThunk2();
-    }
-}
-
-bool ItemShowcase::Update() {
-    if (timer == 0) {
-        return true;
-    }
-    timer--;
-    if (timer < 20.0f) {
-        anim->ResetTrack(-1);
-        glow -= 0.05f;
-        if (glow < 0.0f) {
-            glow = 0.0f;
-        }
-        alpha -= 0.05f;
-        if (alpha < 0.0f) {
-            alpha = 0.0f;
-        }
-    } else {
-        glow += 0.05f;
-        if (1.0f < glow) {
-            glow = 1.0f;
-        }
-        alpha += 0.05f;
-        if (1.0f < alpha) {
-            alpha = 1.0f;
-        }
-    }
-    if (loaded) {
-        Draw2D_SpriteScaledAlpha(0, 320.0f, 166.0f, 0.9f, 0.9f, glow, 0xBFF, 0);
-    }
-    if (model != 0) {
-        model->SetAlpha(alpha);
-        PreviewModel_Queue(model, 7);
-    }
-    if (triple != 0) {
-        triple->SetAlpha(alpha);
-        triple->Update();
-    }
-    if (pair != 0) {
-        pair->SetAlpha(alpha);
-        pair->Update();
-    }
-    if (anim != 0) {
-        anim->update(0.0f, 0.0f, alpha);
-    }
-    return false;
-}
-
-/*
- * 0x8020AF08..0x8020B4F8: item showcase (spinning item model / shell
- * effect with a sparkle animation set) shown on the item get screen.
- */
-
 
 extern "C" {
 
@@ -179,6 +82,9 @@ static const ShowAnimCommand sparkleC[11] = {
     {3, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
 };
 
+/* Shows the item won this race (g_raceRewardItem) as a turning 3D model
+ * with sparkles for t frames; nothing if no item was won. Banana train and
+ * pump have their own multi-model holders. */
 ItemShowcase::ItemShowcase(int t) {
     timer = 0;
     itemId = 0;
@@ -204,12 +110,12 @@ ItemShowcase::ItemShowcase(int t) {
         pair = new PairHolder(7, 320.0f, 150.0f, 0.028f);
         pair->SetAlpha(alpha);
     } else {
-        ShowXform *xf = Item_GetDisplayXform(id);
+        stCSItemData *xf = Item_GetDisplayXform(id);
         model = new clCSModel(ItemRes_LookupByKey_Thunk(itemId), 1);
         model->SetScreenScale(0.0f, 1.0f);
         model->SetScreenPos(320.0f, 150.0f);
-        model->SetPos(0.028f * xf->pos[0], 0.028f * xf->pos[1], 0.028f * xf->pos[2]);
-        model->SetRotation(0.017453292f * xf->rot[0], 0.017453292f * xf->rot[1], 0.017453292f * xf->rot[2]);
+        model->SetPos(0.028f * xf->pos.x, 0.028f * xf->pos.y, 0.028f * xf->pos.z);
+        model->SetRotation(0.017453292f * xf->rot.x, 0.017453292f * xf->rot.y, 0.017453292f * xf->rot.z);
         float s = 0.028f * xf->scale;
         model->SetScale(s, s, s);
         if (itemId == ITEM_TRIPLE_TERESA) {
@@ -218,11 +124,104 @@ ItemShowcase::ItemShowcase(int t) {
             model->SetAlpha(alpha);
         }
     }
-    PreloadResource(0xBFF);
+    PreloadResource(RES_CP_DEMO_PRIZE);
     loaded = true;
-    PreloadResource(0x96A);
+    PreloadResource(RES_RESULT_SPARKLE);
     anim = new clCSAnim(0x96A, 0, 1, sparkleA, 0);
     anim->Append(new clCSAnim(0x96A, 0, 1, sparkleB, 0));
     anim->Append(new clCSAnim(0x96A, 0, 1, sparkleC, 0));
     anim->PlayTrack(-1);
+}
+
+/* Fades in, then out over the last 20 frames. Returns true once the time is
+ * up (or there was nothing to show). SetAlpha keeps the triple Boo's
+ * brighter colour from the constructor. */
+bool ItemShowcase::Update() {
+    if (timer == 0) {
+        return true;
+    }
+    timer--;
+    if (timer < 20.0f) {
+        anim->ResetTrack(-1);
+        glow -= 0.05f;
+        if (glow < 0.0f) {
+            glow = 0.0f;
+        }
+        alpha -= 0.05f;
+        if (alpha < 0.0f) {
+            alpha = 0.0f;
+        }
+    } else {
+        glow += 0.05f;
+        if (1.0f < glow) {
+            glow = 1.0f;
+        }
+        alpha += 0.05f;
+        if (1.0f < alpha) {
+            alpha = 1.0f;
+        }
+    }
+    if (loaded) {
+        Draw2D_SpriteScaledAlpha(0, 320.0f, 166.0f, 0.9f, 0.9f, glow, RES_CP_DEMO_PRIZE, 0);
+    }
+    if (model != 0) {
+        model->SetAlpha(alpha);
+        PreviewModel_Queue(model, 7);
+    }
+    if (triple != 0) {
+        triple->SetAlpha(alpha);
+        triple->Update();
+    }
+    if (pair != 0) {
+        pair->SetAlpha(alpha);
+        pair->Update();
+    }
+    if (anim != 0) {
+        anim->update(0.0f, 0.0f, alpha);
+    }
+    return false;
+}
+
+void ItemShowcase::Draw() {
+    if (timer != 0) {
+        if (loaded) {
+            SpriteHandle_DrawAllLayersThunk2();
+        }
+        if (model != 0) {
+            PreviewModel_RenderLayer(7);
+        }
+        if (triple != 0) {
+            triple->Queue();
+            PreviewModel_RenderLayer(7);
+        }
+        if (pair != 0) {
+            pair->Queue();
+            PreviewModel_RenderLayer(7);
+        }
+        PreviewModel_RenderAll();
+        if (anim != 0) {
+            anim->DrawTrack(4, -1);
+        }
+        SpriteHandle_DrawAllLayersThunk2();
+    }
+}
+
+ItemShowcase::~ItemShowcase() {
+    if (model != 0) {
+        delete model;
+    }
+    if (triple != 0) {
+        delete triple;
+    }
+    if (pair != 0) {
+        delete pair;
+    }
+    PreviewModel_FreeLists();
+    if (loaded) {
+        ReleaseResource(RES_CP_DEMO_PRIZE);
+    }
+    ReleaseResource(RES_RESULT_SPARKLE);
+    if (anim != 0) {
+        delete anim;
+    }
 }

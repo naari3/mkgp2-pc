@@ -19,20 +19,28 @@ struct StarSparkle {
     float age, scale, alpha;
     Vec pos;
     float speed, maxAlpha;
+    void UpdateParticle();
 };
 
 /* The RB course's shooting stars (objview/clRBShootingStar.cpp). */
+struct clCamera;
 class clRBShootingStar : public clMapEffectParts {
 public:
     virtual ~clRBShootingStar();
     virtual void Update();
     virtual void Draw();
-    clRBShootingStar(clNormal3D *);
-    clNormal3D *model, *billboard;
-    int count;
-    ShootingStar *matrices;
-    StarSparkle *particles;
-    int delay, randomIndex, variationIndex;
+    clRBShootingStar(clNormal3D *root);
+    clNormal3D *model, *billboard; /* shooting_star.dat, star_dust.dat */
+    int count;                     /* star joints */
+    ShootingStar *matrices;        /* one per star joint */
+    StarSparkle *particles;        /* 60 sparkles */
+    int delay;                     /* frames until the next launch */
+    int randomIndex, variationIndex; /* g_randTable64 / g_randTable48 positions */
+    StarSparkle *Particle(int i) { return &particles[i]; }
+    float Variation();
+    void FreeParticle(StarSparkle *&out);
+    void InitializeMatrix(clCamera *scene, int index);
+    void UpdateMatrices(int &i);
 };
 
 #endif /* GAME_TYPES_CLRBSHOOTINGSTAR_H */

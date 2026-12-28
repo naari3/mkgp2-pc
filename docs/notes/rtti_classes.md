@@ -93,6 +93,8 @@ Rules found on the way (GC/1.3.2):
 
 ### Second class: clMenuInput (4 minutes, 2 compiles)
 
+(12-28: the file is the end of CardCreate_Page.cpp and is joined to it; what
+follows describes it while it stood alone.)
 `src/game/clMenuInput.cpp` replaces four one-function units and the first
 function of a fifth. Differences from clScreenEffect:
 
@@ -554,12 +556,10 @@ How it matches:
 - **Weak tables.** The unit also emits weak tables for clMenuInput (with
   teSingleton<clMenuInput>) and clACamera (with clCamera's RTTI), which mwld
   drops and zero-fills in place; only the local type_info of the bases and
-  the base lists survive, as in the target. clMenuInput's must be queued
-  between clCSPartsSales and clCSPartsNintendo, so the two
-  `delete g_pInputState` in the constructors go through `VObj *` and
-  `clCSSceneAttract::Draw` references clMenuInput through
-  `DropMenuInput(0)`, an inline call with no code (fakematch). A `delete`
-  in an `if (0)` block is queued at the wrong time.
+  the base lists survive, as in the target. clMenuInput's come
+  between clCSPartsSales and clCSPartsNintendo, which the plain
+  `delete g_pInputState` of the constructors gives (2026-12-27; the
+  `DropMenuInput(0)` helper used before is gone).
 - **NamCamTexture's destructor is inline and empty**: the target's
   constructors name the out-of-line copy 0x80080330 in their unwind actions
   but the page destructors never call it.
@@ -1435,6 +1435,15 @@ GC/2.6 (checked by switching their `mw_version`), so one compiler is fine.
   (~clItemInfoNode). clItemInfoNode::Draw is an `inline` defined in the
   .cpp so it stays in the main file's section, right after Init.
   The extab came out right with no declaration.
+- **Name order solved, no probes (2026-12-27).** The unit builds
+  nsMenuUtil::clSpriteNode rows, and that class's virtuals are all inline, so the unit writes a weak copy of
+  its table. The linker drops the table, its base list, its record and its
+  name without leaving a gap (nothing in this unit reads .data or .rodata
+  through a section base), but the base's name "nsMenuUtil::clMenuNode",
+  made with it, stays and stands in front of clItemInfoNode's. The dropped
+  copy of clSpriteNode::Draw is also what puts 255 ahead of
+  clFilterNode::Draw's 640 and 480, so the assumed `FilterAlpha` went too,
+  and the rows come from the shared `game/types/nsMenuUtil.h`.
 
 ### clInputJAMMA (GC/1.3.2, 2026-12-01, lane 2)
 
@@ -1888,6 +1897,10 @@ both are marked FAKEMATCHes:
   (`tools/reorder_text.py`); `tools/extab_order.json` already puts the base
   destructor's extab entry first.
 
+**12-27: simpler.** The base is all inline in types/clMapEffectParts.h and the
+file ends with a second, dropped map effect class (docs/thread_tips.md, "A base
+table ahead of the unit's own"). What follows is the earlier form.
+
 Solved 2026-12-02 without either FAKEMATCH or order tool: `-inline deferred`
 with the definitions in reverse address order, `-sym on`, the class in
 `game/clMapEffectParts.h` with only the destructor inline, Unk14 defined in
@@ -2073,7 +2086,7 @@ and `autodata/data_804E4A28.c`, `sdata_806CFF90.c`, `rodata_803BD7C8.c`.
 controller; clHitReaction is a private base, which is why the base list names
 only clItemBoxResponder). The compiler emits the base list, the 0x44 vtable,
 both RTTI records, the names, the five `this -= 12` thunks and the weak
-`AIOwn<T>` destructors.
+`std::auto_ptr<T>` destructors.
 
 - **Compiler: GC/2.6.** Every unit compiled as C++ under one flag set
   (`-use_lmw_stmw on -RTTI on -rostr -Cpp_exceptions on`) matches with 2.0
@@ -2102,13 +2115,13 @@ both RTTI records, the names, the five `this -= 12` thunks and the weak
   stays out of line).
 - (Text order solved 2026-12-02, no text_order entry.) With `-sym on` the
   weak `~clEnemyItemInterface` is the .text of
-  game/types/clEnemyItemInterface.h and the AIOwn destructors that of
-  game/AIOwn.h, so both land after the constructor. __sinit_clEnemyThink_cpp is the real
+  game/types/clEnemyItemInterface.h and the std::auto_ptr destructors that of
+  <memory>, so both land after the constructor. __sinit_clEnemyThink_cpp is the real
   `__sinit_clEnemyThink_cpp` of two globals initialized from the float
   constants (`float clEnemyThink_bss_806D1910 = lbl_806DA3C0;`, .sbss 806D1910..1918 now
   in this unit's split); being compiler-generated it and the `this -= 12`
-  thunks go to the section of the last generated function (AIOwn.h's), after
-  the AIOwn destructors, as in the target.
+  thunks go to the section of the last generated function (<memory>'s), after
+  the std::auto_ptr destructors, as in the target.
 - The accessors (fn_801E6B0C .. fn_801E6E4C), Respond, GrantItem,
   CancelItem, Collide, ApplyIncomingItem and AI_UpdateItemEffects use the
   class members (item timers 0x98..0xEC named after the old
@@ -2266,6 +2279,10 @@ address); `PrintJob` got its third virtual `Draw`. The TU now owns extab
 
 ### clNameDisp + clNoDisp: 7 units merged into clNameDisp.cpp (lane 2, landed 2026-12-02)
 
+(2026-12-27: the "ten-slot clCounterInterface" below was wrong. 0x804EE898 is
+clFloatCounter's base list followed by two dropped weak tables; see
+docs/thread_tips.md, "clNameDisp: dropped weak tables between kept locals".)
+
 - One TU 0x80245834..0x80246460 (was HudSelectionStep.c,
   HudSelectionUpdate.cpp, FlowAdvance10.c, HudFlow20Update.cpp,
   HudFlow20Factory.cpp, HudFlow20Dtor.cpp, AdvanceCardCtor.cpp and the
@@ -2345,14 +2362,14 @@ RankingCtorTables_801D286C.h are gone.
   the base lists can point at it. A real inline definition would need our
   mwld to zero-fill dropped weak tables instead of removing them, and the
   records would still come out of a GC/1.3.2 compile.
-  **12-24 (fable thread): done that way.** Our mwld does zero-fill them,
+  (12-27: the row classes are whole in types/clMenuNode.h, bodies included, in every unit.) **12-24 (fable thread): done that way.** Our mwld does zero-fill them,
   and it drops the three records because they are the last objects of the
   unit's .sdata. The unit declares the three row classes with inline
-  virtuals it never defines (NSMENUUTIL_SPRITENODE_INLINE_DTOR,
+  virtuals it never defines (clSpriteNode's destructor,
   NSMENUUTIL_STRINGNODE_INLINE, no NSMENUUTIL_FILTERNODE_EXTERN): their
   Draw functions' literals (640, 480, 255) are not in this unit's pool,
   so the bodies were not seen here. clMenuNode's Update and Draw are
-  inline too (MENUNODE_WEAK_TABLE): its weak table is the five zero words
+  inline too (in every unit since 12-27): its weak table is the five zero words
   at 0x8049B5B0, and the unit's .data ends at 0x8049B5C8. Both autodata
   files and their force_active entries are gone.
 - Kept as before: the clPlayerPlate argument computation in the

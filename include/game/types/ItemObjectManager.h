@@ -5,15 +5,17 @@
 
 struct clNormal3D;
 
-typedef struct ItemObjectManager {
-    ItemObject slots[256];
+/* Items alive at once: the slot table of g_itemObjectManager. */
+enum { ITEM_OBJECT_SLOTS = 256 };
+
+struct ItemObjectManager {
+    ItemObject slots[ITEM_OBJECT_SLOTS];
     struct clNormal3D *shadowObj;
     int frame;
 
-#ifdef __cplusplus
     void RenderImpl();
     void TickActiveItems();
-#endif
-} ItemObjectManager;
+    void DrawShadow(ItemObject *slot, float scale, float alpha, float fwd, float lat);
+};
 
 #endif /* GAME_TYPES_ITEMOBJECTMANAGER_H */

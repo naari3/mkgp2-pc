@@ -1,5 +1,5 @@
 /*
- * A unit of its own between DrawNamCamImage.c and extlib.cpp,
+ * A unit of its own between DrawNamCamImage.cpp and extlib.cpp,
  * 0x8007D0D4..0x8007D11C. Its original name is not known. What shows it:
  * - extlib.cpp and texPalette.cpp read g_lightingSetupFlags and
  *   g_texPaletteCompressed from memory. Defined in the file that reads them,
@@ -12,7 +12,6 @@
  *   lies in front of it (.sdata 0x806CEF98, the variable at 0x806CEFA0).
  *   So the class belongs to this unit as well.
  */
-#define CLSCENEINTERFACE_WEAK_TABLE
 #include "game/types/clSceneInterface.h"
 
 /*
@@ -20,15 +19,11 @@
  * compiler emit the weak table and the destructor; the linker dead-stripped
  * that user and this stands in for it. The virtual (unqualified) destructor
  * call makes the compiler emit the weak destructor right after it, as in the
- * target; without exceptions so that it has no extab entry, which the
- * target does not have either.
+ * target.
  */
-#pragma exceptions off
-void SceneInterfaceUser(clSceneInterface *p)
-{
+void SceneInterfaceUser(clSceneInterface *p) {
     p->~clSceneInterface();
 }
-#pragma exceptions reset
 
 extern "C" {
 

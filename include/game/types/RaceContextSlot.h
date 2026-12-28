@@ -4,13 +4,14 @@
 #include "game/types/Vec.h"
 
 /* RaceContextSlot::type: the kart slot a KartDriver was made for
- * (KartDriver_Init's id: 0-3 the race karts, 4 the time-attack ghost, 6 a
+ * (KartDriver::InitModels's id: 0-3 the race karts, 4 the time-attack ghost, 6 a
  * CPU kart), or an item. Items home in on and lock onto the race karts and
  * the CPU karts. */
 enum RaceSlotType {
     RACESLOT_FREE = -1,
     RACESLOT_KART_FIRST = 0,
     RACESLOT_KART_LAST = 3,
+    RACESLOT_TA_GHOST = 4,
     RACESLOT_CPU_KART = 6,
     RACESLOT_ITEM = 7
 };
@@ -37,7 +38,7 @@ struct KartDriver;
 struct ItemObject;
 typedef struct RaceContextSlot RaceContextSlot;
 struct RaceContextSlot {
-    /* 0x000 */ int type;  /* also: kind */
+    /* 0x000 */ int type;
     /* 0x004 */ int id;
     /* 0x008 */ int phase;
     /* 0x00C */ int modeTimer;
@@ -53,7 +54,7 @@ struct RaceContextSlot {
         void *position;
     };
     /* 0x084 */ int driverIndex;
-    /* 0x088 */ unsigned int word88;
+    /* 0x088 */ unsigned int word88;  /* word88, word8C: cleared with the slot, never read */
     /* 0x08C */ unsigned int word8C;
     /* 0x090 */ int target;
     /* 0x094 */ int lockedBy;  /* index of the slot locked onto this one (-1: none) */
@@ -69,10 +70,15 @@ struct RaceContextSlot {
     };
     /* 0x0B4 */ struct KartDriver *ownerKart;  /* the kart itself, or the kart that owns the item */
     /* 0x0B8 */ struct KartDriver *targetKart;
-#ifdef __cplusplus
-    RaceContextSlot();  /* RaceContextSlot_Init */
-    ~RaceContextSlot(); /* RaceContextSlot_Dtor */
-#endif
+    RaceContextSlot();
+    ~RaceContextSlot();
+    void Clear();
+    unsigned char IsAlive();
+    void TryLock(int index, RaceContextSlot *other, float radius);
+
+    int TryAcquireTarget(float maxDist, float halfAngle, int selfIndex, int targetIndex, RaceContextSlot *target);
+
+    int GetScaledForward(RaceContextSlot *target, Vec *out, float scale);
 };
 
 #endif /* GAME_TYPES_RACECONTEXTSLOT_H */

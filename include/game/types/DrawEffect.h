@@ -9,6 +9,7 @@ struct KartDriver;
 struct AnimState;
 struct ItemObject;
 struct DebrisResponder;
+struct BurstParticle;
 
 /* An effect: one entry of the DrawEffect pool (0x200 entries of 0x1CC
  * bytes at g_drawEffectSlots, DrawEffectPool.h). The callback runs once a
@@ -23,16 +24,14 @@ typedef void (*DrawEffectCallback)(DrawEffect *);
  * common use. */
 typedef struct DrawEffectWork {
     /* 0x00 */ union {
-        unsigned char *target;  /* object the effect follows */
+        void *target;  /* object the effect follows */
         struct ItemObject *item;  /* item the effect follows (hit and homing effects) */
         struct DebrisResponder *responder;  /* item-box debris (DebrisArray_Update) */
+        struct BurstParticle *particles;  /* ParticleBurst_Update's 36 particles */
         struct AnimState *animations[2];
     };
     /* 0x08 */ unsigned char pad_08[0x8];
-    /* 0x10 */ union {
-        unsigned char *child;   /* first effect this one spawned */
-        DrawEffect *children[16];  /* effects this one spawned */
-    };
+    /* 0x10 */ DrawEffect *children[16];  /* effects this one spawned; [0] can be the effect it belongs to */
     /* 0x50 */ struct KartDriver *driver;  /* kart the effect belongs to */
     /* 0x54 */ Vec offset;   /* from the kart or the origin; also a velocity */
     /* 0x60 */ Vec origin;
@@ -50,6 +49,18 @@ typedef struct DrawEffectWork {
     /* 0xC8 */ unsigned char pad_C8[0x38];
 } DrawEffectWork;
 
+/* The work area of the rotating magnet ring that follows the magnet
+ * item: its two model effects, the phases and the item's matrix. */
+typedef struct MagnetRingWork {
+    /* 0x00 */ DrawEffect *slotA;  /* model 0x90, ef_magnet_glow.dat */
+    /* 0x04 */ DrawEffect *slotB;  /* model 0x91, ef_magnet_ring.dat */
+    /* 0x08 */ float masterPhase;  /* counts 0..90 by one a frame */
+    /* 0x0C */ float phaseSin;     /* sin-shaped phase */
+    /* 0x10 */ float phases[3];    /* per-arm phases */
+    /* 0x1C */ float mtx[16];      /* the item's matrix (4x4) */
+} MagnetRingWork;
+
+struct DustCurve;
 struct DrawEffect {
     /* 0x000 */ signed char active;
     /* 0x001 */ unsigned char pad_001[0x3];
@@ -70,7 +81,27 @@ struct DrawEffect {
     /* 0x0C8 */ signed char inView;  /* result of the test */
     /* 0x0C9 */ signed char finished;  /* set by the owner to end the effect */
     /* 0x0CA */ unsigned char pad_0CA[0x2];
-    /* 0x0CC */ DrawEffectWork work;
+    /* 0x0CC */ union {
+        DrawEffectWork work;
+        MagnetRingWork ring;  /* MagnetRing_* (DrawEffectSpriteFx.cpp) */
+    };
+
+    void ReleaseCallbackResources();
+    DrawEffect *SetTarget(int value);
+    void SetAverageTireStrength(float left, float right);
+    void SetTerrainTypes(signed char left, signed char right);
+    void SetDrawSpecialEffect(unsigned char value);
+    void SetDashFx(unsigned char value);
+    void SetPendingTireStrength(float value);
+    void SetVariant(unsigned char variant);
+    void Free();
+    void ReleaseSprayChildren(DrawEffectWork *group);
+    int AnimDone();
+    void ResetShadow();
+    int Expired(float decay);
+    int GetDoneFlag();
+    void UpdateChild(DrawEffectWork *group, Vec *delta, int i, const DustCurve *curve, const Vec *globalPosition);
+    void PlaceAtNozzle(ItemObject *self);
 };
 
 /* The first two values of DrawEffect::state (and step): the first case of an

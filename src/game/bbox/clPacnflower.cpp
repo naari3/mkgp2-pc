@@ -1,10 +1,15 @@
+/* clPacnflower (0x8018A32C..0x8018A8D4): the Piranha Plant ("pakkun")
+ * props by the road: two of MRA_pacnflower.dat on the Mario cup's course,
+ * five of DKA_pacn.dat on the DK cup's. A kart within 300 units makes one
+ * snap (its animation jumps to frame 45, and sound 41 plays at the loudest
+ * of the props set off that frame); sound 40 loops at the nearest one. */
 #include "game/types/clPacnflower.h"
 #include "game/GameIds.h"
 extern "C" {
 #include "game/clGame.h"
 #include "game/Debug.h"
 #include "game/clNormal3D.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 }
 /* This TU owns its rodata pool (0x803776C8..0x80377BC0); the ctor reaches
  * it through the section anchor, which is what puts the pool `lis` ahead of
@@ -25,7 +30,6 @@ extern "C" const Vec sPacnPos[5] = {
     {205.2887f, 1.6334f, -1755.09f},
 };
 extern "C" const float sPacnRot[5] = {0.6200003f, 0.069999926f, -0.6099996f, 2.8231854f, -2.219989f};
-
 
 clPacnflower::clPacnflower() {
     const char *resource;
@@ -58,11 +62,13 @@ clPacnflower::clPacnflower() {
     case CUP_WC: /* no sound props on this course */
         break;
     }
-    if (!resource || !pos || !rot || count == 0) return;
-    model = new clNormal3D(resource,0);
+    if (!resource || !pos || !rot || count == 0) {
+        return;
+    }
+    model = new clNormal3D(resource, 0);
     model->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
-    frames = (ObjViewFrame *)AllocArray(count * sizeof(ObjViewFrame));
-    for (int i=0; i<count; i++) {
+    frames = new ObjViewFrame[count];
+    for (int i = 0; i < count; i++) {
         frames[i].active = 0;
         frames[i].time = 0.0f;
     }
@@ -73,57 +79,59 @@ clPacnflower::~clPacnflower() {
         delete model;
     }
     if (frames != 0) {
-        MemoryManager_Free(frames);
+        delete[] frames;
     }
     DebugPrintf(" DeleteMapEffect : clPacnflower\n");
 }
 
 extern "C" {
 
-/* the sound wrappers as this file reads them (see mapeffect/WeatherSystem.h),
- * and the vector helpers no shared header declares */
-extern unsigned char SoundMgr_IsActive(unsigned int id);
-extern unsigned char SoundMgr_PlaySE(int);
-extern void SoundMgr_SetPosNearest(int, const Vec *, int);
+#include "game/RaceSound.h"
 #include "game/KartItem.h"
-/* as above */
 #include "game/types/mtx_fns.h"
-extern unsigned char SoundMgr_IsReady(int);
-extern unsigned char SoundMgr_Calc3DParams(int, const Vec *, unsigned char *, unsigned char *, unsigned char *);
-extern void SoundMgr_SetVolume(int, unsigned char);
-extern int SoundMgr_SetPan(unsigned int id, unsigned char pan);
-extern int SoundMgr_SetSurround(unsigned int id, unsigned char surround);
 }
 static inline float AdvanceFrameTime(ObjViewFrame *frame, float step) {
-    step = frame->time + step;
-    frame->time = step;
-    return step;
+    return frame->time += step;
 }
+/* Keeps sound 40 looping at the nearest prop. Each prop loops its idle
+ * frames 0-44; a kart within 300 units of an idle one starts its snap at
+ * frame 45, which runs to 90 and returns to idle. Sound 41 plays once for
+ * the props that snapped this frame, with the volume, pan and surround of
+ * the loudest of them. */
 void clPacnflower::Update() {
     unsigned int triggered;
     int i;
-    if (count == 0) return;
-    if (!SoundMgr_IsActive(40)) SoundMgr_PlaySE(40);
+    if (count == 0) {
+        return;
+    }
+    if (!SoundMgr_IsActive(40)) {
+        SoundMgr_PlaySE(40);
+    }
     SoundMgr_SetPosNearest(40, pos, count);
     triggered = 0;
-    for (i=0; i<count; i++) {
+    for (i = 0; i < count; i++) {
         ObjViewFrame *f = &frames[i];
         KartDriver *kart;
         int j;
         if (f->active == 0) {
             float time = AdvanceFrameTime(f, 1.0f);
-            if (time > 44.0f) f->time = 0.0f;
+            if (time > 44.0f) {
+                f->time = 0.0f;
+            }
         } else {
             float time = AdvanceFrameTime(f, 1.0f);
-            if (time > 90.0f) { f->time = 0.0f; f->active = 0; }
+            if (time > 90.0f) {
+                f->time = 0.0f;
+                f->active = 0;
+            }
         }
-        for (j=0; j<8; j++) {
+        for (j = 0; j < 8; j++) {
             kart = RaceSlot_GetDriverPtr(j);
             if (kart) {
                 Vec p;
-                p.x = kart->GetKartRootMtx()[3];
-                p.y = kart->GetKartRootMtx()[7];
-                p.z = kart->GetKartRootMtx()[11];
+                p.x = kart->GetKartRootMtx()[0][3];
+                p.y = kart->GetKartRootMtx()[1][3];
+                p.z = kart->GetKartRootMtx()[2][3];
                 PSVECSubtract(&p, &pos[i], &p);
                 if (PSVECSquareMag(&p) < 90000.0f) {
                     if (f->active == 0) {
@@ -137,18 +145,22 @@ void clPacnflower::Update() {
         }
     }
     if (triggered && SoundMgr_IsReady(41)) {
-        unsigned char best=0, pan, pitch;
+        unsigned char best = 0, pan, surround;
         int k;
-        for (k=0; k<count; k++) {
+        for (k = 0; k < count; k++) {
             if (triggered & (1 << k)) {
                 unsigned char volume, p, q;
                 if (SoundMgr_Calc3DParams(41, &pos[k], &volume, &p, &q) && volume > best) {
-                    pan=p; best=volume; pitch=q;
+                    pan = p;
+                    best = volume;
+                    surround = q;
                 }
             }
         }
         if (best && SoundMgr_PlaySE(41)) {
-            SoundMgr_SetVolume(41,best); SoundMgr_SetPan(41,pan); SoundMgr_SetSurround(41,pitch);
+            SoundMgr_SetVolume(41, best);
+            SoundMgr_SetPan(41, pan);
+            SoundMgr_SetSurround(41, surround);
         }
     }
 }
@@ -166,10 +178,8 @@ void clPacnflower::Draw() {
     }
     for (i = 0; i < count; i++) {
         const Vec *src = &pos[i];
-        p.x = src->x;
-        p.y = src->y;
-        p.z = src->z;
-        p.y = p.y + yoff;
+        p = *src;
+        p.y += yoff;
         if (Cull_SphereVisible(&p, radius)) {
             model->SetAnimFrame(frames[i].time);
             model->Exec();
@@ -179,4 +189,3 @@ void clPacnflower::Draw() {
         }
     }
 }
-

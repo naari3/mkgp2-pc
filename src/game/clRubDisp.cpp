@@ -1,7 +1,7 @@
 /*
  * In-race item banner @ 0x8024F618..0x802506F8, for the local player's
- * kart only: TornadoEffect_Tick passes itemBus->heldItemType through
- * KartItem_BroadcastParamToCarAndISE to Show, and the banner appears for a
+ * kart only: KartVisual::Tick passes itemBus->heldItemType through
+ * KartDriver::BroadcastParamToCarAndISE to Show, and the banner appears for a
  * time bomb (ITEM_JIGEN_BAKUDAN_SMALL / _BIG), ITEM_HANDLE_KIN or
  * ITEM_MEMAI_KIN. Not a result screen banner.
  *
@@ -11,6 +11,8 @@
 
 #include "game/FlowCountdown.h"
 #include "game/SpriteHandle.h"
+#include "game/GameIds.h"
+#include "game/types/clRubDisp.h"
 
 extern "C" {
 extern const int kItemBannerResIds[4][2];
@@ -21,8 +23,7 @@ const int kItemBannerResIds[4][2] = {
 const float kItemBannerOffsets[4][2] = {
     { 81.0f, 9.0f }, { 84.0f, 10.0f }, { 81.0f, 16.0f }, { 86.0f, 4.0f },
 };
-/* Not from ItemAlias.h, which takes unsigned char *: this caller's out value is an int. */
-int ItemAlias_DestToSource(int item, int *out);
+#include "game/ItemAlias.h"
 }
 
 struct clRubBack {
@@ -37,7 +38,7 @@ struct clRubBack {
     std::auto_ptr<clFloatCounter> scale;
     std::auto_ptr<clIntCounter> fade;
     clRubBack()
-        : active(0), x(320.0f), y(118.0f), frame(0), loop(0), loops(6), scale(new clFloatCounter(0.0f)),
+        : active(0), x(320.0f), y(118.0f), frame(0), loop(0), loops(6), scale(new clFloatCounter),
           fade(new clIntCounter) {
         scale->Set(0.0f, 1.4f, 0xD);
         fade->Set(0, 0xFF, 0xD);
@@ -69,10 +70,8 @@ struct clRubMark {
     void Show(int item);
 };
 
-#include "game/types/clRubDisp.h"
-
 clRubMark::clRubMark()
-    : active(0), x(320.0f), y(118.0f), item(0), kind(-1), frame(0), loop(0), scale(new clFloatCounter(0.0f)),
+    : active(0), x(320.0f), y(118.0f), item(0), kind(-1), frame(0), loop(0), scale(new clFloatCounter),
       fade0(new clIntCounter), fade1(new clIntCounter) {
     int i;
     scale->Set(3.5f, 1.0f, 0xD);
@@ -101,17 +100,20 @@ clRubMark::~clRubMark() {
     }
 }
 
+/* Shown while the player carries an item that is passed on by bumping
+ * another kart (the dimension bombs, the handle and dizzy germs): the item
+ * banner zooms in from 3.5x. Any other item hides it. */
 void clRubMark::Show(int id) {
-    int tmp;
+    signed char tmp;
     int src = ItemAlias_DestToSource((unsigned char)id, &tmp);
-    if (src != 0x2E && src != 0x2F && src != 0x30 && src != 0x31) {
+    if (src != ITEM_JIGEN_BAKUDAN_SMALL && src != ITEM_JIGEN_BAKUDAN_BIG && src != ITEM_HANDLE_KIN && src != ITEM_MEMAI_KIN) {
         for (int i = 0; i < 4; i++) {
             SpriteHandle_SetActiveFlag(sprites[i], 0);
             SpriteHandle_RecomputeCull(sprites[i]);
         }
         active = 0;
     } else if (!active) {
-        int vis;
+        unsigned char vis;
         active = 1;
         item = src;
         frame = 0;
@@ -121,18 +123,19 @@ void clRubMark::Show(int id) {
         fade1->Set(0, 0, 9);
         kind = -1;
         switch (item) {
-        case 0x2E:
+        case ITEM_JIGEN_BAKUDAN_SMALL:
             kind = 0;
             break;
-        case 0x2F:
+        case ITEM_JIGEN_BAKUDAN_BIG:
             kind = 1;
             break;
-        case 0x30:
+        case ITEM_HANDLE_KIN:
             kind = 3;
             break;
-        case 0x31:
+        case ITEM_MEMAI_KIN:
             kind = 2;
             break;
+        /* never reached: only the four items above get past the check */
         case 0xB9:
             kind = 0;
             break;
@@ -159,6 +162,8 @@ void clRubMark::Show(int id) {
     }
 }
 
+/* Blinks the banner's highlight, a longer first cycle then 6 short ones, and
+ * then hides it. */
 void clRubMark::Update() {
     int i;
     if (!active) {
@@ -233,6 +238,7 @@ void clRubMark::Update() {
 
 clRubBack::~clRubBack() { SpriteHandle_Destroy(sprite); }
 
+/* The flash behind the mark: pulses with it for loops cycles, then hides. */
 void clRubBack::Update() {
     if (active) {
         float px = x;
@@ -279,17 +285,17 @@ void clRubBack::Update() {
 
 clRubDisp::clRubDisp() : icon(new clRubMark), flash(new clRubBack) {
     if (isEnglishVersion() == 0) {
-        PreloadResource(0x1557);
+        PreloadResource(RES_POP_HIT_THE_RIVAL);
     } else {
-        PreloadResource(0xD77);
+        PreloadResource(RES_POP_HIT_THE_RIVAL_E);
     }
 }
 
 clRubDisp::~clRubDisp() {
     if (isEnglishVersion() == 0) {
-        ReleaseResource(0x1557);
+        ReleaseResource(RES_POP_HIT_THE_RIVAL);
     } else {
-        ReleaseResource(0xD77);
+        ReleaseResource(RES_POP_HIT_THE_RIVAL_E);
     }
 }
 

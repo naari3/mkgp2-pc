@@ -3,14 +3,15 @@
  * ended normally), new title, coin mileage, new race unlocked, ending,
  * continue, and game over when the player does not continue.
  */
-#define STRIPPED_HEADER_FUNCTION HudFlow_StrippedHeaderFunction
 #include "game/ItemDisplay.h"
-#include "game/types/StrippedHeaderFunction.h"
 #include "game/GameIds.h"
 #include "game/types/clResultType00.h"
+/* The first step: the accolade after a finished race, else (challenge
+ * games, or a race that did not reach the goal) the new title or the coin
+ * mileage. A race that did not reach the goal also selects lap bonus set 1. */
 clResultType00::clResultType00() {
     int cup = g_cupId;
-    SetTableVariant(0);
+    AI_SetLapBonusSet(0);
     if (cup >= CUP_MR_CHALLENGE) {
         if (has_title_changed() == 1) {
             state = RESULT_GET_TITLE;
@@ -23,7 +24,7 @@ clResultType00::clResultType00() {
         } else {
             state = RESULT_COIN_MILAGE;
         }
-        SetTableVariant(1);
+        AI_SetLapBonusSet(1);
     } else {
         state = RESULT_ACCOLADE;
     }
@@ -90,12 +91,12 @@ void clResultType00::Leave(unsigned int state) {
             break;
         case RESULT_COIN_MILAGE:
             self->state = RESULT_CONTINUE;
-            if (RoundResult_GetInstance()->rankImproved == 1 && g_roundIndex != 3 && g_roundIndex != 7 &&
+            if (RoundResult_GetInstance()->rankImproved == 1 && g_roundIndex != ROUND_INDEX_LAST_NORMAL && g_roundIndex != ROUND_INDEX_LAST &&
                 g_cupId < CUP_MR_CHALLENGE) {
                 g_flashFx->FadeOut();
                 self->state = RESULT_GET_RACE;
             }
-            if ((unsigned char)(RoundResult_GetInstance()->ending >= 0) == 1) {
+            if (RoundResult_GetInstance()->HasEnding() == 1) {
                 if (clStream_IsPlaying(BGM_SYS_SLT)) {
                     clStream_stop(BGM_SYS_SLT);
                 }

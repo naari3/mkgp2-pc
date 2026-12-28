@@ -20,7 +20,8 @@ listed; edit those by hand. A file upstream renamed is followed (the merge
 goes into the file under its new name, and `patch_edit.py save` then writes
 the patch under that name and drops the old one). A file upstream removed
 is listed as GONE: its code moved (upstream's docs/notes/unit_moves.md) or
-the patch is not needed.
+the patch is not needed. A `.c` that is a `.cpp` now is followed, and
+`<patch> --to <new source path>` on the command line names the place by hand.
 
 `patch_edit.py save` afterwards turns the tree back into patch files.
 """
@@ -61,8 +62,15 @@ def renamed(old):
     return _renamed[old]
 
 
+MOVED = {}   # patch file -> new source path, from `--to` on the command line
+
+
 def main():
     args = sys.argv[1:]
+    while "--to" in args:           # <patch> --to <new source path>: where a GONE file's code went
+        i = args.index("--to")
+        MOVED[args[i - 1]] = args[i + 1]
+        del args[i:i + 2]
     if not args or args[0] in ("-h", "--help"):
         sys.exit(__doc__)
     old, patches = args[0], args[1:]
@@ -92,6 +100,10 @@ def main():
             new = tgt
             if not os.path.exists(tgt):
                 new = renamed(old).get(tgt)
+                if new is None and tgt.endswith(".c") and os.path.exists(tgt + "pp"):
+                    new = tgt + "pp"    # the same unit as C++, rewritten too far for git to pair
+                if new is None and pf in MOVED:
+                    new = MOVED[pf]
                 if new is None or not os.path.exists(new):
                     print(f"GONE: {tgt}")
                     left += 1

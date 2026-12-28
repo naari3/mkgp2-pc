@@ -1,6 +1,16 @@
 --- a/src/game/clFlowEntry.cpp
 +++ b/src/game/clFlowEntry.cpp
-@@ -68,7 +68,14 @@ clFlowEntry::clFlowEntry() {
+@@ -9,6 +9,9 @@
+  * per-TU symbol bridges retain the names used by the other flow units.
+  */
+ #include "game/InputButtons.h"
++#ifndef __MWERKS__
++extern "C" void mkgp2pc_linkflow_idle(void);
++#endif
+ #include "game/ChoicePanelClass.h"
+ #include "game/GameIds.h"
+ #include "game/ChoicePanel.h"
+@@ -75,7 +78,14 @@ clFlowEntry::clFlowEntry() {
      }
  }
  
@@ -15,17 +25,7 @@
      SetRumbleOutput(0, 0);
      SetRumbleOutput(1, 0);
      DestroyRumbleController();
-@@ -82,6 +89,9 @@ clFlowEntry::~clFlowEntry() {
-     FlowTimer_Set(-1.0f);
- }
- 
-+#ifndef __MWERKS__
-+extern "C" void mkgp2pc_linkflow_idle(void);
-+#endif
- int clFlowEntry::Update() {
-     RumbleUpdate();
-     if (this->clean) card_cleaning_state_machine();
-@@ -140,17 +150,32 @@ int clFlowEntry::Update() {
+@@ -150,17 +160,32 @@ int clFlowEntry::Update() {
          SetSyncTarget(FLOW_ENTRY + 1);
          if (PCBComm_ConfirmHostLobby() == 1) {
              if (g_localPcbRole) { g_gameMode = GAMEMODE_VS; SetTimerModeEnabled(1); }
@@ -52,14 +52,14 @@
  void clFlowEntry::Draw() {
      if (sprite) sprite->Draw();
      if (timeLeft < 6.0f && fade) fade->Draw();
-     if (choice) ChoicePanel_Draw(choice);
+     if (choice) choice->Draw();
 +#ifndef __MWERKS__
 +    mkgp2pc_linkflow_lobby_draw();
 +#endif
  }
  
  /* ---- clFlowEntry::Poll (first in .text: -inline deferred emits in reverse order) ---- */
-@@ -159,6 +184,11 @@ typedef clInputInterface InputPlayer;
+@@ -168,6 +193,11 @@ typedef clInputInterface InputPlayer;
  
  /* Update calls this and does not inline it: the unit is built with
   * -inline deferred,noauto, so only functions marked inline are inlined. */
@@ -71,7 +71,7 @@
  int clFlowEntry::Poll() {
      InputPlayer *pad;
      int peers;
-@@ -168,9 +198,20 @@ int clFlowEntry::Poll() {
+@@ -177,9 +207,20 @@ int clFlowEntry::Poll() {
      }
      pad = GetInputManager()->GetPlayer(0);
      peers = CountPeersWithRole(1);
@@ -92,15 +92,15 @@
          this->done = 1;
      } else if (this->cardMode && !this->cardDone) {
          if (this->choice->Choice() == 1) {
-@@ -184,7 +225,11 @@ int clFlowEntry::Poll() {
+@@ -193,7 +234,11 @@ int clFlowEntry::Poll() {
              SetLocalPcbRole(0);
              this->next = FLOW_CARD;
          }
 +#ifndef __MWERKS__
 +    } else if (pad->IsPressed(0x2000) != 0 && mkgp2pc_linkflow_lobby_button()) {
 +#else
-     } else if (pad->GetPressed(0x2000) != 0) {
+     } else if (pad->GetPressed(INPUT_ITEM) != 0) {
 +#endif
-         SetRumbleMode(0, 1, 1);
+         SetRumbleMode(0, RUMBLE_FLASH, 1);
          PCBComm_SetEntryPressed();
      }

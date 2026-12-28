@@ -7,16 +7,16 @@
  * It owns its whole .sdata2 pool. The 1.0f before 0.1f order comes from
  * IsIdleInput: a 0.1f compared twice in Update's own body is CSE'd early and
  * created before 1.0f; inside an inline helper it is created after.
- * Merged 2026-11-09 from CoinChallengeRender.cpp, CoinChallengeUpdate.cpp,
- * anon_80214B3C.cpp and CoinChallengeInit.cpp; 2026-12-03 ScoreDisplay.cpp
- * (CoinIcons::CoinIcons, last in .text, 0x802151C8..0x80215508).
+ * CoinIcons::CoinIcons is last in .text (0x802151C8..0x80215508).
  */
+#include "game/Clamp.h"
+#include "game/GameIds.h"
 #include "game/types/KartModelFiles.h"
 #include "game/SceneFog.h"
 #include "game/types/clItemBoxManager.h"
 #include "game/Scene3D.h"
 #include "game/HudManager.h"
-#include "game/mapeffect/WeatherSystem.h"
+#include "game/RaceSound.h"
 #include "game/clsound/ClSound.h"
 #include "game/types/size_t.h"
 #include "game/HudPartMask.h"
@@ -24,9 +24,9 @@
 
 #include "game/types/operator_new.h"
 
-#include "game/types/CoinSpawn.h"
+#include "game/types/SpawnRow.h"
 /* --- owned .data 0x804ECC20..0x804EDA78 (tools/own_data.py) --- */
-extern "C" CoinSpawn g_coinChallengeCoinsClass0[76] = {
+extern "C" SpawnRow g_coinChallengeCoinsClass0[76] = {
     {-541.5566f, 0.0f, -4344.612f, 1},
     {-534.7105f, 0.0f, -4582.087f, 1},
     {-540.5416f, 0.0f, -4815.255f, 1},
@@ -104,7 +104,7 @@ extern "C" CoinSpawn g_coinChallengeCoinsClass0[76] = {
     {-535.9207f, 0.0f, -4133.316f, 1},
     {0.0f, 0.0f, 0.0f, 2}
 };
-extern "C" CoinSpawn g_coinChallengeCoinsClass1[76] = {
+extern "C" SpawnRow g_coinChallengeCoinsClass1[76] = {
     {-514.0044f, 0.0f, -4377.231f, 1},
     {-521.1787f, 0.0f, -4607.368f, 1},
     {-532.2858f, 0.0f, -4831.117f, 1},
@@ -182,7 +182,7 @@ extern "C" CoinSpawn g_coinChallengeCoinsClass1[76] = {
     {-733.5922f, 0.0f, -5752.212f, 1},
     {0.0f, 0.0f, 0.0f, 2}
 };
-extern "C" CoinSpawn g_coinChallengeCoinsClass2[76] = {
+extern "C" SpawnRow g_coinChallengeCoinsClass2[76] = {
     {-436.2071f, 0.0f, -4612.894f, 1},
     {-437.6294f, 0.0f, -4889.757f, 1},
     {-493.8167f, 0.0f, -5126.498f, 1},
@@ -261,7 +261,7 @@ extern "C" CoinSpawn g_coinChallengeCoinsClass2[76] = {
     {0.0f, 0.0f, 0.0f, 2}
 };
 /* per cc class: the coin table for the short and the long round (the same one) */
-extern "C" CoinSpawn *g_coinChallengeCoinSets[3][2] = {
+extern "C" SpawnRow *g_coinChallengeCoinSets[3][2] = {
     {g_coinChallengeCoinsClass0, g_coinChallengeCoinsClass0},
     {g_coinChallengeCoinsClass1, g_coinChallengeCoinsClass1},
     {g_coinChallengeCoinsClass2, g_coinChallengeCoinsClass2}
@@ -274,7 +274,6 @@ extern "C" CoinSpawn *g_coinChallengeCoinSets[3][2] = {
 #include "game/types/clInputInterface.h"
 typedef clInputInterface InputPlayer;
 #include "game/types/KartDriver.h"
-#include "game/types/VObj.h"
 #include "game/types/clCamera.h"
 #include "game/types/clCarObject.h"
 #include "game/types/clShadow.h"
@@ -308,11 +307,9 @@ struct InputManager;
 #include "game/InputMgr.h"
 #include "game/MiniGame.h"
 #include "game/ChallengeGoalCamera.h"
-#include "game/LakituStart.h"
 #include "game/SpriteGroupCreate.h"
-#include "game/byvalue/VfxSlotMgr_Update.h"
+#include "game/DrawEffectPoolFns.h"
 #include "game/CoinMilage.h"
-#include "game/CObjLineBuffer.h"
 
 /* destructor */
 #include "game/BootDispatcher.h"
@@ -328,23 +325,15 @@ struct InputManager;
 #include "game/DrawEffectPoolFns.h"
 #include "game/clGameMain.h"
 #include "sysdolphin/baselib/lobj.h"
-struct CICar;
 #include "game/PreloadEffectResources.h"
+#include "game/RaceSoundInline.h"
 
 #include "game/CoinSystem.h"
 }
 
 /* Construction views: the kart and the scene are built in place by their
  * init functions, without a vtable store of their own. */
-struct CICar {
-    unsigned char opaque[0x118];
-    CICar(const float* x,const float* z) {
-        int character=g_characterId;
-        float yaw=GetCourseStartYaw();
-        int display=GetDisplayBufferIndex();
-        CarObject_Init(this,display,character,*x,*z,yaw,0,0,1,6,0,0);
-    }
-};
+#include "game/RaceSelection.h"
 
 /* Coin counter sprites: [4] tens digit, [5] ones digit. */
 struct CoinIcons {
@@ -358,13 +347,15 @@ struct CoinIcons {
         }
         SpriteHandle_ResetAll();
     }
+    void SetIcons(int shown);
+    void UpdateIcons();
 };
 
 #include "game/types/clJobRunner.h"
 #include "game/types/clCGame.h"
 #include "game/types/clCGameYI.h"
 
-/* Read by CoinIcons::CoinIcons and UpdateCoinIcons below. */
+/* Read by CoinIcons::CoinIcons and UpdateIcons below. */
 extern "C" const float g_coinChallengeHudPos[18] = {
     320.0f, 71.25f, 250.0f, 69.25f, 320.0f, 33.25f, 285.0f, 71.25f, 315.0f, 69.25f,
     345.0f, 69.25f, 365.0f, 76.25f, 380.0f, 83.25f, 398.0f, 83.25f
@@ -373,50 +364,50 @@ extern "C" const float g_coinChallengeHudPos[18] = {
 #include "game/FlowScene.h"
 #include "game/KartItem.h"
 #include "game/StrPcbDevice.h"
-#include "game/singleton/ScreenEffect.h"
+#include "game/types/teSingleton.h"
+class clScreenEffect;
 
 /* Last in .text (0x802151C8), so first under -inline deferred. */
 CoinIcons::CoinIcons(int n) {
-    PreloadResource(0x14B9);
-    PreloadResource(0x14C4);
-    PreloadResource(0x14C6);
+    PreloadResource(RES_CH_COUNTER_PLATE);
+    PreloadResource(RES_CH_COUNTER_SLASH);
+    PreloadResource(RES_CHALLENGE_COIN);
     ResCtrl rc;
-    rc.resId = 0x14B9;
+    rc.resId = RES_CH_COUNTER_PLATE;
     rc.Show(g_coinChallengeHudPos[0], g_coinChallengeHudPos[1], 1.0f);
     icons[0] = rc.CreateHandle(0);
     rc.Clear();
-    rc.resId = 0x14C6;
+    rc.resId = RES_CHALLENGE_COIN;
     rc.Show(g_coinChallengeHudPos[2], g_coinChallengeHudPos[3], 1.0f);
     icons[1] = rc.CreateHandle(0);
     rc.Clear();
-    rc.resId = 0x14C8;
+    rc.resId = RES_CH_COUNTER_COIN_CAPTION;
     rc.Show(g_coinChallengeHudPos[4], g_coinChallengeHudPos[5], 1.0f);
     icons[2] = rc.CreateHandle(0);
     rc.Clear();
-    rc.resId = 0x14C5;
+    rc.resId = RES_CH_COUNTER_TIMES;
     rc.Show(g_coinChallengeHudPos[6], g_coinChallengeHudPos[7], 1.0f);
     icons[3] = rc.CreateHandle(0);
     rc.Clear();
-    rc.resId = 0x14BA;
+    rc.resId = RES_COIN_DIGIT_0;
     rc.Show(g_coinChallengeHudPos[8], g_coinChallengeHudPos[9], 1.0f);
     icons[4] = rc.CreateHandle(0);
     rc.Clear();
-    rc.resId = 0x14BA;
+    rc.resId = RES_COIN_DIGIT_0;
     rc.Show(g_coinChallengeHudPos[10], g_coinChallengeHudPos[11], 1.0f);
     icons[5] = rc.CreateHandle(0);
     rc.Clear();
-    rc.resId = 0x14C4;
-    float s = 0.8f;
+    rc.resId = RES_CH_COUNTER_SLASH;
     rc.Show(g_coinChallengeHudPos[12], g_coinChallengeHudPos[13], 1.0f);
-    rc.SetScale(s);
+    rc.SetScale(0.8f);
     icons[6] = rc.CreateHandle(0);
     rc.Clear();
-    rc.resId = n / 10 + 0x14BA;
+    rc.resId = n / 10 + RES_COIN_DIGIT_0;
     rc.Show(g_coinChallengeHudPos[14], g_coinChallengeHudPos[15], 1.0f);
     rc.SetScale(0.6f);
     icons[7] = rc.CreateHandle(0);
     rc.Clear();
-    rc.resId = n % 10 + 0x14BA;
+    rc.resId = n % 10 + RES_COIN_DIGIT_0;
     rc.Show(g_coinChallengeHudPos[16], g_coinChallengeHudPos[17], 1.0f);
     rc.SetScale(0.6f);
     icons[8] = rc.CreateHandle(0);
@@ -424,12 +415,8 @@ CoinIcons::CoinIcons(int n) {
     slide = 0.0f;
 }
 
-template <class T> static inline T *PresentOrNull(T *p) {
-    if (!p) p = 0;
-    return p;
-}
-
 #include "game/RaceGameSetup.h"
+#include "game/ChallengeSetup.h"
 
 /* -inline deferred: functions are emitted in reverse source order. */
 clCGameYI::clCGameYI() {
@@ -439,29 +426,25 @@ clCGameYI::clCGameYI() {
     shadow=new clShadow(1000.0f, 0.1f, 256, 256, lights);
     RaceGame_StartWithCamera(&shadow);
     float x,z; GetStartPosition(0,&x,0,&z);
-    car=(clCarObject*)new CICar(&x,&z); car->coinSePending=0; car->coinBonusEnabled=0;
+    car=new clCarObject(GetDisplayBufferIndex(),GetChara(),x,z,GetCourseStartYaw(),0,0,1,6,0,0); car->losesCoins=0; car->coinBonusEnabled=0;
     {KartDriver*r=car->GetDriver(); r->effectsEnabled=1;}
     {KartDriver*r=car->GetDriver(); r->localPlayer=1;}
     SetPlayerCarObject(car);
     lakitu=new LakituStart("jyugemu_start.dat",0,0.0f,0.0f,0.0f);
     scene=new clCamera(GetKartModelNameEntry(g_characterId,-1)->full); goalCam=new ChallengeGoalCamera; ProcessSystemTick(0);
-    float projectionX,projectionZ;
-    scene->GetPerspective(&projectionX, &projectionZ);
-    projectionX+=10.0f; scene->SetPerspective(projectionX, projectionZ);
-    hud=new HudManager(0);
-    hud->RegisterOverlay(HUD_TIMER, 0); hud->RegisterOverlay(HUD_UNUSED_17, 0);
-    hud->RegisterOverlay(HUD_UNUSED_18, 0); hud->RegisterOverlay(HUD_UNUSED_14, 0);
+    ChallengeGame_WidenView(&scene);
+    ChallengeGame_CreateHud(&hud);
     g_lakituStartAnimDone=0; SetCourseScene3D(scene); g_raceEnded=0;
     g_courseObjectLap=1; active=0; won=0; endDelay=0; resultFrames=0;
     g_raceTimeRemaining=(float)MiniGame_GetTimerValue();
     PreloadEffectResources(9); PreloadEffectResources(10);
-    targetCoins=(int)*MiniGame_GetCourseData(); icons=new CoinIcons(targetCoins);
+    targetCoins=(int)*(const float *)MiniGame_GetCourseData(); icons=new CoinIcons(targetCoins);
     CoinIcons* display=icons;
-    SpriteLayer_SetResource(display->icons[5],0x14BA);
-    SpriteLayer_SetResource(display->icons[4],RES_BLANK);
+    SpriteLayer_SetResource(display->icons[5], RES_COIN_DIGIT_0);
+    SpriteLayer_SetResource(display->icons[4], RES_BLANK);
     awards=0; divisor=NokoNokoChallenge_GetCoinDivisor()->divisor;
-    int highRound=(g_roundIndex>=4) ? 1 : 0;
-    CoinSystem_Init(g_coinChallengeCoinSets[g_ccClass][highRound],1);
+    int highRound=(g_roundIndex >= ROUND_INDEX_URA_FIRST) ? 1 : 0;
+    CoinSystem_Init(g_coinChallengeCoinSets[g_ccClass][highRound], COIN_KIND_ITEM);
     CoinSystem_RespawnWaitingCoins();
     if(!g_raceSound) g_raceSound=new RaceSound(1);
     SetResourceLoadingFlag(1);
@@ -470,10 +453,7 @@ clCGameYI::clCGameYI() {
 #include "game/RaceGameTeardown.h"
 
 clCGameYI::~clCGameYI() {
-    if (g_raceSound != 0) {
-        delete g_raceSound;
-        g_raceSound = 0;
-    }
+    RaceSound_Destroy();
     Frame_SetHook(0, 0);
     delete scene;
     delete lakitu;
@@ -494,40 +474,43 @@ clCGameYI::~clCGameYI() {
     RaceGame_ReleaseManagers();
     SetResourceLoadingFlag(0);
     clRom_PurgeAll();
-    delete g_drawManager;
-    g_drawManager = 0;
+    teSingleton<clDrawManager>::DeleteInstance();
 }
 
 
-static inline void SetCoinIcons(CoinIcons *sprites, int shown) {
+inline void CoinIcons::SetIcons(int shown) {
     if (shown > 99) shown = 99;
     int tens = shown / 10;
-    SpriteLayer_SetResource(sprites->icons[5], shown % 10 + 0x14ba);
-    short tensResource = 0x1ecd;
-    if (tens > 0) tensResource = tens + 0x14ba;
-    SpriteLayer_SetResource(sprites->icons[4], tensResource);
+    SpriteLayer_SetResource(icons[5], shown % 10 + RES_DK_COIN_DIGIT_0);
+    short tensResource = RES_BLANK;
+    if (tens > 0) tensResource = tens + RES_DK_COIN_DIGIT_0;
+    SpriteLayer_SetResource(icons[4], tensResource);
 }
 
-static inline void UpdateCoinIcons(CoinIcons *sprites) {
+inline void CoinIcons::UpdateIcons() {
     int *cursor;
     int i;
-    if (sprites->exiting != 0) {
-        if (sprites->slide >= 1.0f) return;
-        float offscreen = 640.0f;
+    if (exiting != 0) {
+        if (slide >= 1.0f) return;
         const float *positions = g_coinChallengeHudPos;
-        cursor = sprites->icons;
-        sprites->slide += 0.1f;
+        cursor = icons;
+        slide += 0.1f;
         for (int j = 0; j < 9; ++j, positions += 2, ++cursor)
-            SpriteHandle_SetPos(*cursor, offscreen * sprites->slide + positions[0], positions[1]);
+            SpriteHandle_SetPos(*cursor, 640.0f * slide + positions[0], positions[1]);
     }
     {
         for (i = 0; i < 9; ++i)
-            SpriteHandle_RecomputeCull(sprites->icons[i]);
+            SpriteHandle_RecomputeCull(icons[i]);
     }
 }
 
 #include "game/ChallengeInput.h"
 
+/* The Yoshi Island coin challenge: drive and pick up targetCoins coins before
+ * the time runs out. With a card, every divisor coins earns an award (the
+ * coin before each step makes the next one the award coin, with its own
+ * sound). After the goal or time-out the result overlay shows, then the
+ * scene goes to the result. */
 int clCGameYI::Update() {
     int before;
     int after;
@@ -535,7 +518,7 @@ int clCGameYI::Update() {
     float accelerator, brake;
     Vec eye, interest;
     if (active == 0) active = 1;
-    ItemObjectManager_PerFrameUpdate(GetRaceContextPtr());
+    GetRaceContextPtr()->PerFrameUpdate();
     if (g_raceEnded != 1) {
         input = GetInputManager()->GetPlayer(0);
         if (g_autoAccelerate == 0) accelerator = input->GetAccelerator();
@@ -552,7 +535,7 @@ int clCGameYI::Update() {
         car->SetSpeedScale(0.2f);
         car->FrameUpdate(0);
         if (endDelay > 0) car->UpdateCamera(scene, 0);
-        else ChallengeGoalCamera_Update(goalCam, scene, car->GetDriver()->GetKartRootMtx());
+        else goalCam->Update(scene, car->GetDriver()->GetKartRootMtx());
     }
     ClSound_UpdateListenerFromCourseCamera();
     lakitu->UpdateCountdown();
@@ -561,8 +544,8 @@ int clCGameYI::Update() {
     CoinSystem_TimedUpdate();
     if (g_raceEnded != 1) {
         after = car->GetDriver()->coins;
-        SetCoinIcons(icons, Clamp_Int(after, 0, targetCoins));
-        if (after != before && IsCardValid() == 1) {
+        icons->SetIcons(Clamp<int>(after, 0, targetCoins));
+        if (after != before && IsCardPlayAvailable() == 1) {
             if (divisor - 1 == after % divisor) g_coinChallengeBonusPending[0] = 1;
             if (before / divisor != after / divisor) ++awards;
         }
@@ -591,8 +574,8 @@ int clCGameYI::Update() {
     hud->SetSpeedPercent(100.0f * car->GetSpeedRatio());
     hud->SetKartSpeed(car->GetCurrentSpeed());
     hud->FrameUpdate();
-    UpdateCoinIcons(icons);
-    ScreenEffect_Get()->Tick();
+    icons->UpdateIcons();
+    teSingleton<clScreenEffect>::GetInstance()->Tick();
     if (g_raceEnded == 1) {
         if (endDelay > 0) --endDelay;
         else {
@@ -609,7 +592,7 @@ int clCGameYI::Update() {
                 }
                 SaveResult(awards, won);
                 icons->exiting = 1;
-                scene->SetMode(1);
+                scene->SetMode(CAMERA_ORBIT);
                 g_lakituStartAnimDone = 0;
             } else if (hud->ResultOverlayDone()) return TransitionToResult();
             ++resultFrames;
@@ -624,30 +607,30 @@ int clCGameYI::Update() {
 void clCGameYI::Draw() {
     if (active) {
         if (scene->Ready() == 1) {
-            PresentOrNull(g_drawManager)->ResetBuckets();
-            PresentOrNull(g_drawManager)->SetMaxClipZ(2000.0f);
+            teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
+            teSingleton<clDrawManager>::GetInstance()->SetMaxClipZ(2000.0f);
             Scene_DrawTransparentAndFog(&scene);
             car->Render(0);
-            Object_RenderJObjIfWithinRange(lakitu);
+            lakitu->RenderJObjIfWithinRange();
             env->RenderObjects_Timed();
             CoinRows_DrawTimed();
-            clItemBoxManager_Draw(PresentOrNull(g_itemBoxManager));
+            teSingleton<clItemBoxManager>::GetInstance()->Draw();
             env->RenderSubsystemPass2_Timed();
             ItemObjectManager_Render();
             DrawEffect_TickAndCull();
-            clDrawMan_EndFrame_NoOp(PresentOrNull(g_drawManager));
-            PresentOrNull(g_drawManager)->Dispatch();
+            clDrawMan_EndFrame_NoOp(teSingleton<clDrawManager>::GetInstance());
+            teSingleton<clDrawManager>::GetInstance()->Dispatch();
             env->RenderSubsystemPass4_Timed();
-            PresentOrNull(g_screenEffect)->RenderPass(SCREENFX_IRIS);
-            PresentOrNull(g_screenEffect)->RenderPass(SCREENFX_SHAKE);
-            PresentOrNull(g_screenEffect)->RenderPass(SCREENFX_ROULETTE);
+            teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_IRIS);
+            teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_SHAKE);
+            teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_ROULETTE);
             hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
             SpriteHandle_DrawSingleLayer(1);
             scene->Render();
         }
         hud->DrawMasked(g_hudPartMask16);
         hud->DrawAll();
-        PresentOrNull(g_screenEffect)->RenderPass(SCREENFX_FADE);
+        teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_FADE);
         HSD_StateInvalidate(0x7f);
     }
 }

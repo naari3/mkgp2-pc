@@ -8,7 +8,7 @@
  *   'H' hi lo   current wheel position, 0..0x3FF, centre 0x1FF
  * It also gives up when nothing has arrived for a while.
  *
- * The game's power-on check (StrPcb_TimerTick) raises output bit 0x80 of the
+ * The game's power-on check (TimerTick__6StrPcbFv) raises output bit 0x80 of the
  * I/O board and waits for "C01", then ramps the strength down, drops the bit
  * and waits for "C06". This stand-in therefore answers every packet with
  * "C01" while the bit is high and "C06" while it is low. That is inferred

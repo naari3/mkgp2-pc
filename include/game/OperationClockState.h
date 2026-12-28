@@ -6,18 +6,10 @@
 
 #include "game/types/OperationClockState.h"
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 int DailyClock_GetCurrentSeconds(void *clock);
-int OperationClockState_CommitDelta(OperationClockState *st);
-int OperationClockState_RefreshCurrent(OperationClockState *st);
-void OperationClockState_Reset(OperationClockState *st);
-int OperationClockState_StartTick(OperationClockState *st);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_OPERATIONCLOCKSTATE_H */

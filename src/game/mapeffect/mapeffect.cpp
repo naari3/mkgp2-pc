@@ -14,6 +14,7 @@
  * Mangled names are bridged in tools/extab_user_renames.json.
  */
 
+#include "game/types/DrawEffect.h"
 #include "game/SceneFog.h"
 #include "game/types/clCamera.h"
 #include "game/Scene3D.h"
@@ -36,23 +37,13 @@ void __assert(const char *, int, const char *);
 #include "sysdolphin/baselib/jobj.h"
 /* DrawEffectPool.h is not included: its inline functions renumber this
  * unit's compiler labels. */
-DrawEffect *DrawEffect_SpawnWithMatrix(int id, float (*mtx)[4]);
-void DrawEffect_SetVariant(DrawEffect *, unsigned char);
-/* WeatherSystem.cpp's sound wrappers as this file reads them (byte results,
- * int pan); WeatherSystem.h's declarations change the code here. */
-unsigned char SoundMgr_PlaySE(int id);
-unsigned char SoundMgr_IsActive(unsigned int id);
-int SoundMgr_Stop(unsigned int id);
-unsigned char SoundMgr_FadeOut(int id, int mode);
-int SoundMgr_SetVolume(unsigned int id, int volume);
-void SoundMgr_SetPan(int id, int pan);
-void SoundMgr_SetVolumeScale(int id, float vol);
+struct DrawEffect *DrawEffect_SpawnWithMatrix(unsigned char type, float (*mtx)[4]);
+#include "game/RaceSound.h"
 #include "game/clGame.h"
 }
 
 #include "game/speed_curves.h"
-/* Three zero floats follow the table in this unit. */
-static const float sZero3[3] = {0.0f, 0.0f, 0.0f};
+#include "game/unused_zero.h"
 /* x, z corners of the quads whose crossing plays or stops the Yoshi Island
  * ambient sounds (YIState.h). */
 extern const float kYIShortRoundSoundQuad[8] = {
@@ -185,75 +176,6 @@ static const ZoneSrc sReverbDNLong[1] = {
     {{{3100.0f, 0.0f, -3600.0f}, {4300.0f, 0.0f, -3600.0f}, {4300.0f, 0.0f, -2000.0f}, {3100.0f, 0.0f, -2000.0f}}, 0, 0.0f, 0.0f},
 };
 
-static inline unsigned char JObjMtxIsDirty(HSD_JObj *jobj) {
-    unsigned char result;
-
-    if (!jobj) {
-        __assert("jobj.h", 0x25D, "jobj");
-    }
-    result = 0;
-    if (!(jobj->flags & 0x800000) && (jobj->flags & 0x40)) {
-        result = 1;
-    }
-    return result;
-}
-
-static inline void JObjSetupMatrix(HSD_JObj *jobj) {
-    if (!jobj) {
-        return;
-    }
-    if (JObjMtxIsDirty(jobj)) {
-        HSD_JObjSetupMatrixSub(jobj);
-    }
-}
-
-static inline void JObjSetMtxDirty(HSD_JObj *jobj) {
-    if (jobj && !JObjMtxIsDirty(jobj)) {
-        HSD_JObjSetMtxDirtySub(jobj);
-    }
-}
-
-static inline void JObjSetRotationY(HSD_JObj *jobj, float y) {
-    if (!jobj) {
-        __assert("jobj.h", 0x2B8, "jobj");
-    }
-    if (jobj->flags & 0x20000) {
-        __assert("jobj.h", 0x2B9, "!(jobj->flags & JOBJ_USE_QUATERNION)");
-    }
-    jobj->rotate.y = y;
-    if (!(jobj->flags & 0x2000000)) {
-        JObjSetMtxDirty(jobj);
-    }
-}
-
-static inline void JObjSetScaleX(HSD_JObj *jobj, float x) {
-    if (!jobj) {
-        __assert("jobj.h", 0x325, "jobj");
-    }
-    jobj->scale.x = x;
-    if (!(jobj->flags & 0x2000000)) {
-        JObjSetMtxDirty(jobj);
-    }
-}
-
-static inline void JObjSetScaleZ(HSD_JObj *jobj, float z) {
-    if (!jobj) {
-        __assert("jobj.h", 0x341, "jobj");
-    }
-    jobj->scale.z = z;
-    if (!(jobj->flags & 0x2000000)) {
-        JObjSetMtxDirty(jobj);
-    }
-}
-
-static inline float (*JObjGetMtxPtr(HSD_JObj *jobj))[4] {
-    if (!jobj) {
-        __assert("jobj.h", 0x47C, "jobj");
-    }
-    JObjSetupMatrix(jobj);
-    return jobj->mtx;
-}
-
 #include "game/types/Vec.h"
 
 #include "game/types/clMapEffectParts.h"
@@ -348,7 +270,7 @@ struct clMoveTex : clMapEffectParts {
 
 #include "game/types/PartsList.h"
 
-#include "game/types/PartsCtx.h"
+#include "game/types/ZoneVisibility.h"
 
 #include "game/types/clMapEffect.h"
 
@@ -377,12 +299,33 @@ struct clMoveTex : clMapEffectParts {
 #include "game/types/clMapEffectPCC.h"
 
 #include "game/types/clMapEffectDKC.h"
+#include "game/JObjInline.h"
 
+/* The three ground rectangles of Bowser's castle where the fog closes in
+ * (clMapEffectKP::Update). */
 inline ZoneVolume *NewKPZone() {
     static const ZoneSrc sKPZones[3] = {
-        {{{-1420.0f, 0.0f, -2800.0f}, {-1420.0f, 0.0f, -1164.0f}, {-157.0f, 0.0f, -1164.0f}, {-157.0f, 0.0f, -2800.0f}}, 0, 0.0f, 0.0f},
-        {{{607.0f, 0.0f, -3150.0f}, {607.0f, 0.0f, -1981.0f}, {1094.0f, 0.0f, -1981.0f}, {1094.0f, 0.0f, -3150.0f}}, 0, 0.0f, 0.0f},
-        {{{201.0f, 0.0f, 290.0f}, {201.0f, 0.0f, 555.0f}, {1235.0f, 0.0f, 555.0f}, {1235.0f, 0.0f, 290.0f}}, 0, 0.0f, 0.0f},
+        { { { -1420.0f, 0.0f, -2800.0f },
+            { -1420.0f, 0.0f, -1164.0f },
+            { -157.0f, 0.0f, -1164.0f },
+            { -157.0f, 0.0f, -2800.0f } },
+          0,
+          0.0f,
+          0.0f },
+        { { { 607.0f, 0.0f, -3150.0f },
+            { 607.0f, 0.0f, -1981.0f },
+            { 1094.0f, 0.0f, -1981.0f },
+            { 1094.0f, 0.0f, -3150.0f } },
+          0,
+          0.0f,
+          0.0f },
+        { { { 201.0f, 0.0f, 290.0f },
+            { 201.0f, 0.0f, 555.0f },
+            { 1235.0f, 0.0f, 555.0f },
+            { 1235.0f, 0.0f, 290.0f } },
+          0,
+          0.0f,
+          0.0f },
     };
     return new ZoneVolume(sKPZones, 3);
 }
@@ -450,7 +393,7 @@ inline clMapEffectDN::clMapEffectDN(clNormal3D *root, int zones) {
         }
     }
     SceneFog_Create(0);
-    SceneFog_SetType(2);
+    SceneFog_SetType(2 /* GX_FOG_PERSP_LIN */);
     SceneFog_SetStart(1000.0f);
     SceneFog_SetEnd(15000.0f);
     SceneFog_SetColor(0xB9, 0xFF, 0xFF);
@@ -473,10 +416,10 @@ inline clMapEffectYI::clMapEffectYI(clNormal3D *root, int zones) {
 
 inline clMapEffectRB::clMapEffectRB(clNormal3D *root, int zones) {
     parts = 0;
-    ctx = 0;
+    zoneVis = 0;
     done = 0;
     parts = new PartsList();
-    ctx = (PartsCtx *)zones;
+    zoneVis = (ZoneVisibility *)zones;
     if (parts) {
         parts->Add(1, 1, new clRBShootingStar(root));
         parts->Add(2, 2, new clRBBubble(root));
@@ -554,11 +497,11 @@ inline clMapEffectKP::clMapEffectKP(clNormal3D *root, int zones) {
 
         p = root->ResolveJointByName("KP_castle_Ef_M2_06_isekifire_joint");
         for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-            DrawEffect_SpawnWithMatrix(8, JObjGetMtxPtr(j));
+            DrawEffect_SpawnWithMatrix(8 /* DRAWFX_ISEKI_FIRE */, HSD_JObjGetMtxPtr(j));
         }
     }
     SceneFog_Create(0);
-    SceneFog_SetType(0);
+    SceneFog_SetType(0 /* GX_FOG_NONE */);
     SceneFog_SetStart(65535.0f);
     SceneFog_SetEnd(65535.0f);
     SceneFog_SetColor(0xFF, 0x7F, 0);
@@ -578,9 +521,9 @@ inline clMapEffectParts *PartsNode::Find(unsigned int kind) {
 
 inline clMapEffectPC::clMapEffectPC(clNormal3D *root, int zones) {
     parts = 0;
-    ctx = 0;
+    zoneVis = 0;
     parts = new PartsList();
-    ctx = (PartsCtx *)zones;
+    zoneVis = (ZoneVisibility *)zones;
     done = 0;
     if (parts) {
         parts->Add(4, 2, new clPCGrass());
@@ -625,7 +568,8 @@ inline clMapEffectDK::clMapEffectDK(clNormal3D *root, int zones) {
             parts->Add(2, 2, new clDKOstrich());
             parts->Add(4, 2, new clDKBirdB());
         } else {
-            parts->Add(0x100, 0, new clDKFallSound(root->ResolveJointByName("DK_jungle_Ef_M2_02_kiri_joint")));
+            parts->Add(0x100, 0,
+                       new clDKFallSound(root->ResolveJointByName("DK_jungle_Ef_M2_02_kiri_joint")));
             parts->Add(0, 0, new clReverbCtrl(sReverbDKLong, 4));
         }
         parts->Add(0x10, 2, new clWater());
@@ -636,21 +580,21 @@ inline clMapEffectDK::clMapEffectDK(clNormal3D *root, int zones) {
     switch (g_courseVariantIdx) {
     case 0:
         SceneFog_Create(0);
-        SceneFog_SetType(2);
+        SceneFog_SetType(2 /* GX_FOG_PERSP_LIN */);
         SceneFog_SetStart(0.0f);
         SceneFog_SetEnd(10000.0f);
         SceneFog_SetColor(0xC0, 0xC0, 0xC0);
         break;
     case 1:
         SceneFog_Create(0);
-        SceneFog_SetType(2);
+        SceneFog_SetType(2 /* GX_FOG_PERSP_LIN */);
         SceneFog_SetStart(0.0f);
         SceneFog_SetEnd(3000.0f);
         SceneFog_SetColor(0xC0, 0xC0, 0xC0);
         break;
     case 2:
         SceneFog_Create(0);
-        SceneFog_SetType(2);
+        SceneFog_SetType(2 /* GX_FOG_PERSP_LIN */);
         SceneFog_SetStart(0.0f);
         SceneFog_SetEnd(10000.0f);
         SceneFog_SetColor(0xC0, 0xC0, 0xC0);
@@ -661,23 +605,23 @@ inline clMapEffectDK::clMapEffectDK(clNormal3D *root, int zones) {
 
     p = root->ResolveJointByName("DK_jungle_Ef_M2_02_fire_joint");
     for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-        DrawEffect_SetVariant(DrawEffect_SpawnWithMatrix(8, JObjGetMtxPtr(j)), 0);
+        (DrawEffect_SpawnWithMatrix(8 /* DRAWFX_ISEKI_FIRE */, HSD_JObjGetMtxPtr(j)))->SetVariant(0);
     }
     p = root->ResolveJointByName("DK_jungle_Ef_M2_02_fire_a_joint");
     for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-        DrawEffect_SetVariant(DrawEffect_SpawnWithMatrix(8, JObjGetMtxPtr(j)), 1);
+        (DrawEffect_SpawnWithMatrix(8 /* DRAWFX_ISEKI_FIRE */, HSD_JObjGetMtxPtr(j)))->SetVariant(1);
     }
     p = root->ResolveJointByName("DK_jungle_Ef_M2_02_fire_b_joint");
     for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-        DrawEffect_SetVariant(DrawEffect_SpawnWithMatrix(8, JObjGetMtxPtr(j)), 2);
+        (DrawEffect_SpawnWithMatrix(8 /* DRAWFX_ISEKI_FIRE */, HSD_JObjGetMtxPtr(j)))->SetVariant(2);
     }
     p = root->ResolveJointByName("DK_jungle_Ef_M2_02_kiri_joint");
     for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-        DrawEffect_SpawnWithMatrix(7, JObjGetMtxPtr(j));
+        DrawEffect_SpawnWithMatrix(7 /* DRAWFX_FOG */, HSD_JObjGetMtxPtr(j));
     }
     p = root->ResolveJointByName("DK_jungle_Ef_M2_08_noroshi_joint");
     for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-        DrawEffect_SpawnWithMatrix(10, JObjGetMtxPtr(j));
+        DrawEffect_SpawnWithMatrix(10 /* DRAWFX_SMOKE_SMALL */, HSD_JObjGetMtxPtr(j));
     }
 }
 
@@ -690,10 +634,14 @@ inline clMapEffectMR::clMapEffectMR(clNormal3D *root, int zones) {
     if (parts) {
         switch (g_courseVariantIdx) {
         case 0:
-            parts->Add(4, 4, new clLensFlare("halation.dat", root->ResolveJointByName("MR_highway_sun_joint"), 1.0f, 1.0f));
+            parts->Add(4, 4,
+                       new clLensFlare("halation.dat", root->ResolveJointByName("MR_highway_sun_joint"), 1.0f,
+                                       1.0f));
             break;
         case 1:
-            parts->Add(4, 4, new clLensFlare("halation_tw.dat", root->ResolveJointByName("MR_highway_sun_joint"), 1.0f, 1.0f));
+            parts->Add(4, 4,
+                       new clLensFlare("halation_tw.dat", root->ResolveJointByName("MR_highway_sun_joint"),
+                                       1.0f, 1.0f));
             break;
         case 2:
             parts->Add(0x40, 2, new clMRLightHouse());
@@ -711,7 +659,7 @@ inline clMapEffectMR::clMapEffectMR(clNormal3D *root, int zones) {
     }
     j = root->ResolveJointByName("MR_highway_volcano_joint");
     if (j) {
-        DrawEffect_SpawnWithMatrix(0xB, JObjGetMtxPtr(j));
+        DrawEffect_SpawnWithMatrix(0xB /* DRAWFX_SMOKE_LARGE */, HSD_JObjGetMtxPtr(j));
     }
 }
 
@@ -806,6 +754,10 @@ inline clMapEffectDK::~clMapEffectDK() {
     }
 }
 
+/* DK jungle: sound 0x27 plays at a random volume (64-127) and pan after a
+ * random 60-1059 frame pause; the pause and the volume read the same
+ * random entry, so a long pause always comes with a loud call. Sound 0x2C
+ * plays before the race starts and fades out after. */
 inline void clMapEffectDK::Update() {
     if (parts) {
         parts->Update();
@@ -814,11 +766,11 @@ inline void clMapEffectDK::Update() {
         seDelay--;
     } else if (!SoundMgr_IsActive(0x27)) {
         unsigned char vol;
-        int pan;
+        unsigned char pan;
 
         seDelay = (int)(1000.0f * g_randTable64[volumeRand]) + 60;
         vol = (int)(64.0f * g_randTable64[volumeRand]) + 64;
-        pan = (int)(127.0f * g_randTable48[panRand]);
+        pan = 127.0f * g_randTable48[panRand];
         SoundMgr_PlaySE(0x27);
         SoundMgr_SetVolume(0x27, vol);
         SoundMgr_SetPan(0x27, pan);
@@ -904,8 +856,8 @@ inline void clMapEffectPC::Update() {
         SoundMgr_FadeOut(0x31, 1);
         done = 0;
     }
-    if (ctx) {
-        if (ctx->mode == 0) {
+    if (zoneVis) {
+        if (zoneVis->cur == 0) {
             if (!SoundMgr_IsActive(0x32)) {
                 SoundMgr_PlaySE(0x32);
             }
@@ -914,11 +866,11 @@ inline void clMapEffectPC::Update() {
         }
     }
     if (parts) {
-        if (ctx) {
-            if (ctx->mode == 1) {
+        if (zoneVis) {
+            if (zoneVis->cur == 1) {
                 parts->SetHidden(7, 0);
                 parts->SetHidden(8, 1);
-            } else if (ctx->mode == 0) {
+            } else if (zoneVis->cur == 0) {
                 parts->SetHidden(7, 1);
                 parts->SetHidden(8, 0);
             } else {
@@ -935,12 +887,14 @@ inline void PartsList::SetHidden(int mask, unsigned char hide) {
     }
 }
 
+/* Hides or shows every part in the list whose kind is in mask; bit 0x40 of
+ * prio marks a part this hid. */
 inline void PartsNode::SetHidden(int mask, unsigned char hide) {
     if (mask & kind) {
         if (hide) {
             if (!(prio & 0x40)) {
                 parts->Enable(0);
-                prio = prio | 0x40;
+                prio |= 0x40;
             }
         } else if (prio & 0x40) {
             parts->Enable(1);
@@ -974,6 +928,12 @@ inline clMapEffectKP::~clMapEffectKP() {
     }
 }
 
+/* Bowser's castle: the fragments under fragJoint pulse (z scale the sine
+ * of a phase stepping 30 degrees a frame, x scale shrinking by up to 0.2),
+ * the sky dome and the clouds turn slowly, and while the camera is in the
+ * zone the fog closes in (start 3000 to 100, end 10000 to 7000) and sound
+ * 0x33 rises with it, over 60 frames each way. Sound 0x36 plays before the
+ * race starts and fades out after. */
 inline void clMapEffectKP::Update() {
     if (parts) {
         parts->Update();
@@ -991,8 +951,8 @@ inline void clMapEffectKP::Update() {
         sx = 1.0f - 0.2f * (s < 0.0f ? -s : s);
         HSD_JObj *p = fragJoint;
         for (j = p == 0 ? 0 : p->child; j; j = j == 0 ? 0 : j->next) {
-            JObjSetScaleZ(j, s);
-            JObjSetScaleX(j, sx);
+            HSD_JObjSetScaleZ(j, s);
+            HSD_JObjSetScaleX(j, sx);
         }
     }
     if (skydome) {
@@ -1000,14 +960,14 @@ inline void clMapEffectKP::Update() {
         if (skydomeYaw >= 6.283184f) {
             skydomeYaw -= 6.283184f;
         }
-        JObjSetRotationY(skydome, skydomeYaw);
+        HSD_JObjSetRotationY(skydome, skydomeYaw);
     }
     if (skycloud) {
         skycloudYaw += 0.0005817763f;
         if (skycloudYaw >= 6.283184f) {
             skycloudYaw -= 6.283184f;
         }
-        JObjSetRotationY(skycloud, skycloudYaw);
+        HSD_JObjSetRotationY(skycloud, skycloudYaw);
     }
     if (GetCourseScene3D()) {
         Vec pos;
@@ -1020,14 +980,14 @@ inline void clMapEffectKP::Update() {
         }
         zoneFog = zoneFog < 0.0f ? 0.0f : (zoneFog > 1.0f ? 1.0f : zoneFog);
         if (zoneFog > 0.0f) {
-            SceneFog_SetType(2);
+            SceneFog_SetType(2 /* GX_FOG_PERSP_LIN */);
         } else {
-            SceneFog_SetType(0);
+            SceneFog_SetType(0 /* GX_FOG_NONE */);
         }
         SceneFog_SetStart(3000.0f - 2900.0f * zoneFog);
         SceneFog_SetEnd(10000.0f - 3000.0f * zoneFog);
         if (zoneFog > 0.0f) {
-            int vol = (int)(127.0f * zoneFog);
+            unsigned char vol = 127.0f * zoneFog;
 
             if (!zoneSe) {
                 zoneSe = SoundMgr_PlaySE(0x33);
@@ -1063,8 +1023,8 @@ inline clMapEffectRB::~clMapEffectRB() {
 
 inline void clMapEffectRB::Update() {
     if (parts) {
-        if (ctx) {
-            if (ctx->mode == 0) {
+        if (zoneVis) {
+            if (zoneVis->cur == 0) {
                 parts->SetHidden(5, 0);
                 parts->SetHidden(2, 1);
             } else {
@@ -1236,8 +1196,7 @@ inline void clMapEffectKPC::Update() {
     }
 }
 
-inline void clMapEffectKPC::Draw(int mask) {
-}
+inline void clMapEffectKPC::Draw(int mask) {}
 
 inline clMapEffectPCC::~clMapEffectPCC() {
     if (SoundMgr_IsActive(0x32)) {
@@ -1256,8 +1215,7 @@ inline void clMapEffectPCC::Update() {
     }
 }
 
-inline void clMapEffectPCC::Draw(int mask) {
-}
+inline void clMapEffectPCC::Draw(int mask) {}
 
 inline clMapEffectDKC::~clMapEffectDKC() {
     SceneFog_Release();
@@ -1266,17 +1224,20 @@ inline clMapEffectDKC::~clMapEffectDKC() {
     }
 }
 
+/* The DK challenge: before the start, the same random jungle calls as
+ * clMapEffectDK::Update (sound 0x27) and sound 0x2C; 0x2C fades out once
+ * the race starts. */
 inline void clMapEffectDKC::Update() {
     if (!IsRaceStarted()) {
         if (wait > 0) {
             wait--;
         } else if (!SoundMgr_IsActive(0x27)) {
             unsigned char vol;
-            int pan;
+            unsigned char pan;
 
             wait = (int)(1000.0f * g_randTable64[volIdx]) + 60;
             vol = (int)(64.0f * g_randTable64[volIdx]) + 64;
-            pan = (int)(127.0f * g_randTable48[panIdx]);
+            pan = 127.0f * g_randTable48[panIdx];
             SoundMgr_PlaySE(0x27);
             SoundMgr_SetVolume(0x27, vol);
             SoundMgr_SetPan(0x27, pan);
@@ -1296,7 +1257,7 @@ inline void clMapEffectDKC::Update() {
     }
 }
 
-/* zones: the course's ZoneVisibility (CourseEnvironment), passed as an int; the RB and PC effects keep it as their PartsCtx. */
+/* zones: the course's ZoneVisibility (CourseEnvironment), passed as an int; the RB and PC effects keep it (zoneVis). */
 extern "C" clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int zones) {
     if (!root) {
         return 0;
@@ -1336,5 +1297,4 @@ extern "C" clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int zones) {
     return 0;
 }
 
-inline void clMapEffectDKC::Draw(int mask) {
-}
+inline void clMapEffectDKC::Draw(int mask) {}

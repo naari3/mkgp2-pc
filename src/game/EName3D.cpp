@@ -9,20 +9,26 @@
  * clEName3D's (0x802300C8) is defined last.
  */
 
+#include "game/types/RaceContextSlot.h"
 #include "game/types/size_t.h"
 #include "game/GameIds.h"
 #include "game/types/operator_new.h"
+#include "game/ItemEffectBusPrivate.h"
+#include "game/types/KartDriver.h"
+#include "game/types/PcbLinkSlot.h"
+#include "game/types/TextManager.h"
+#include "game/types/Vec3c.h"
+#include "game/types/clEName3D.h"
+#include "game/types/ResCtrl.h"
+#include "game/BootDispatcher.h"
+#include "game/SpriteHandle.h"
+#include "game/clGame.h"
 
 extern "C" {
 /* MSL <wchar.h>, which game units do not see. */
 void *wcsncpy(unsigned short *dst, const unsigned short *src, unsigned long n);
 #include "game/TextRenderer_Draw.h"
 }
-
-#include "game/ItemEffectBusPrivate.h"
-#include "game/types/KartDriver.h"
-#include "game/types/PcbLinkSlot.h"
-#include "game/types/TextManager.h"
 
 static const char *kNamesJ[13] = {
     "マリオ", "ルイージ", "ワリオ", "ピーチ", "クッパ", "キノピオ", "ドンキー",
@@ -36,34 +42,24 @@ static const char *kNamesE[13] = {
 
 static const float kOffsetX[4] = {7.0f, 0.0f, 14.0f, 0.0f};
 
-#include "game/types/Vec3c.h"
-#include "game/types/clEName3D.h"
-
 /*
  * clENo3D (0x80230400..0x80230644): the player-number badge drawn next to a
  * rival's face icon in network battle mode.
  */
 static const float kBadgeOffsetX[2] = {-35.0f, -51.0f};
 
-#include "game/types/ResCtrl.h"
-#include "game/BootDispatcher.h"
-#include "game/SpriteHandle.h"
-#include "game/clGame.h"
-
 clENo3D::clENo3D(KartDriver *k, int p) {
     kart = k;
-    pos.x = 0.0f;
-    pos.y = 0.0f;
-    pos.z = 0.0f;
+    pos.Set(0.0f, 0.0f, 0.0f);
     scale = 1.0f;
     prio = p;
     enabled = 1;
     resId = -1;
     int slot = k->slot;
-    if (slot != 6) {
+    if (slot != RACESLOT_CPU_KART) {
         PcbLinkSlot *s = PcbSlot_GetByIndex(slot);
         if (s->hdr.bytes.head.role == g_localPcbRole) {
-            resId = slot + 0xC29;
+            resId = slot + RES_CP_RANK_BADGE_1;
         }
     }
     if (resId < 0) {
@@ -77,15 +73,15 @@ clENo3D::clENo3D(KartDriver *k, int p) {
 clENo3D::~clENo3D() {}
 
 void clENo3D::SetPos(const float *p) {
-    pos.x = p[0];
-    pos.y = p[1];
-    pos.z = p[2];
+    pos.Set(p[0], p[1], p[2]);
 }
 
+/* Not drawn while the kart is invisible or the icon is drawn small (scale
+ * under 0.5). */
 void clENo3D::Draw() {
     if (enabled) {
         unsigned char hidden;
-        if ((kart->itemBus->mask & 0x8000000000ULL) == 0) {
+        if ((kart->itemBus->mask & ITEMFX_INVISIBLE) == 0) {
             hidden = 0;
         } else {
             hidden = 1;
@@ -113,9 +109,7 @@ void clENo3D::Update() {}
 /* clEName3D (0x802300CC..0x80230400). */
 clEName3D::clEName3D(KartDriver *k, int p) {
     kart = k;
-    pos.x = 0.0f;
-    pos.y = 0.0f;
-    pos.z = 0.0f;
+    pos.Set(0.0f, 0.0f, 0.0f);
     scale = 1.0f;
     prio = p;
     big = 0;
@@ -129,7 +123,7 @@ clEName3D::clEName3D(KartDriver *k, int p) {
         name = kNamesE[chara];
     }
     unsigned short wname[6] = {0xFFFF};
-    if (k->slot != 6) {
+    if (k->slot != RACESLOT_CPU_KART) {
         PcbLinkSlot *s = PcbSlot_GetByIndex(k->slot);
         if (s->hdr.bytes.head.role == g_localPcbRole && s->hdr.bytes.status.cardUse) {
             wcsncpy(wname, s->info.name, 12);
@@ -160,15 +154,13 @@ clEName3D::~clEName3D() {
 }
 
 void clEName3D::SetPos(const float *v) {
-    pos.x = v[0];
-    pos.y = v[1];
-    pos.z = v[2];
+    pos.Set(v[0], v[1], v[2]);
 }
 
 void clEName3D::Draw() {
     unsigned char hidden;
     float s = 1.5300002f * scale;
-    if ((kart->itemBus->mask & 0x8000000000ULL) == 0) {
+    if ((kart->itemBus->mask & ITEMFX_INVISIBLE) == 0) {
         hidden = 0;
     } else {
         hidden = 1;

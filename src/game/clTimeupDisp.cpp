@@ -21,13 +21,12 @@
 
 /* clTimeupInterface leaves Finish/Update/Draw pure: its table holds null
  * slots, so the interfaces are declared with pure slots here. */
-#define CLYTASK_EMIT_VTABLES
 #include "game/types/clCTaskManager.h"
 #include "game/FlowScene.h"
 #include "game/types/clFloatCntScheduler.h"
-
-/* The "time up" logo. */
-enum TimeupResource { RES_TIMEUP_LOGO = 0x2AFA };
+#include "game/types/clTimeupDisp.h"
+#include "game/SpriteHandle.h"
+#include "game/GameIds.h"
 
 
 class clTimeupInterface : public clCTaskInterface {
@@ -54,8 +53,6 @@ public:
     std::auto_ptr<clFloatCntScheduler> seq3;
 };
 
-#include "game/types/clTimeupDisp.h"
-
 inline clTimeupDisp::clTimeupDisp(int layer_, int id_)
     : clCTaskInterface(id_), layer(layer_), list(new clCTaskManager) {
     clCTaskManager *l = list.get();
@@ -67,6 +64,9 @@ inline clTimeupDisp::clTimeupDisp(int layer_, int id_)
  * still expands it in ~clTimeupTime. */
 clTimeupInterface::~clTimeupInterface() {}
 
+/* The time-up word's motion: key1 moves it from -5 to 310 with a bounce back
+ * to 280, key2/key3 squash and stretch it as it lands, then all hold 90
+ * frames. */
 clTimeupTime::clTimeupTime(int layer_, int id_) : clTimeupInterface(layer_, id_) {
     key1.reset(new clFloatCntSchedule(11, -5.0f, 310.0f));
     key1->Append(8, 280.0f);
@@ -88,7 +88,6 @@ clTimeupTime::clTimeupTime(int layer_, int id_) : clTimeupInterface(layer_, id_)
 /* The key function, in a file of its own: under -sym on its .text section
  * is created when it is generated, after clCTaskManager.h's. */
 #include "src/game/clTimeupDisp_dtor.inc"
-#include "game/SpriteHandle.h"
 
 void clTimeupTime::Finish() { delete this; }
 

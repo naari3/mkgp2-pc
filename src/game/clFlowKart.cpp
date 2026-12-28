@@ -1,6 +1,6 @@
 /*
- * 0x801D7920..0x801D878C: clFlowKart, the character select step of the
- * menu flow: the 3D kart of the selected character, its stats by
+ * 0x801D7920..0x801D878C: clFlowKart, the kart select step of the menu
+ * flow: the chosen character's normal or original kart in 3D, its stats by
  * enhancement level (g_kartSelectStatTable), its weight class and the
  * coin mileage of its enhancements.
  * The class's methods, tables and compiler-made RTTI are all here; the
@@ -20,77 +20,22 @@
 #include "game/types/operator_new.h"
 #include "game/types/clCamera.h"
 #include "game/types/KartDriver.h"
-#define TEXTMANAGER_EXTERN_CTOR
 #include "game/types/TextManager.h"
 #include "game/types/LObjList.h"
 #include "game/types/clFlowKart.h"
-/* .rodata 0x8039E508..0x8039E9F8 */
-extern "C" {
-/* tables used by other clFlowKart functions */
-#include "game/speed_curves.h"
-/* coin mileage for the first enhancement level per character */
-extern const int g_kartEnhancedFirstLevelMileage[13];
-const int g_kartEnhancedFirstLevelMileage[13] = {
-    30,    /* CHARA_MARIO */
-    1470,  /* CHARA_LUIGI */
-    1230,  /* CHARA_WARIO */
-    150,   /* CHARA_PEACH */
-    750,   /* CHARA_BOWSER */
-    1350,  /* CHARA_TOAD */
-    270,   /* CHARA_DK */
-    630,   /* CHARA_YOSHI */
-    990,   /* CHARA_PACMAN */
-    390,   /* CHARA_MSPACMAN */
-    1110,  /* CHARA_BLINKY */
-    510,   /* CHARA_WALUIGI */
-    870,   /* CHARA_MAMETCH */
-};
-/* coin mileage needed per character */
-extern const int g_kartEnhancedSecondLevelMileage[13];
-const int g_kartEnhancedSecondLevelMileage[13] = {
-    1590,  /* CHARA_MARIO */
-    3030,  /* CHARA_LUIGI */
-    2790,  /* CHARA_WARIO */
-    1710,  /* CHARA_PEACH */
-    2310,  /* CHARA_BOWSER */
-    2910,  /* CHARA_TOAD */
-    1830,  /* CHARA_DK */
-    2190,  /* CHARA_YOSHI */
-    2550,  /* CHARA_PACMAN */
-    1950,  /* CHARA_MSPACMAN */
-    2670,  /* CHARA_BLINKY */
-    2070,  /* CHARA_WALUIGI */
-    2430,  /* CHARA_MAMETCH */
-};
-/* weight class per character (0 light .. 3 heavy, by the values: Toad, Ms.
- * Pac-Man and Mametchi 0; Wario, Bowser and DK 3), the text 0x95 + class */
-extern const int g_characterWeightClass[13];
-const int g_characterWeightClass[13] = {
-    2,     /* CHARA_MARIO */
-    2,     /* CHARA_LUIGI */
-    3,     /* CHARA_WARIO */
-    1,     /* CHARA_PEACH */
-    3,     /* CHARA_BOWSER */
-    0,     /* CHARA_TOAD */
-    3,     /* CHARA_DK */
-    1,     /* CHARA_YOSHI */
-    2,     /* CHARA_PACMAN */
-    0,     /* CHARA_MSPACMAN */
-    1,     /* CHARA_BLINKY */
-    2,     /* CHARA_WALUIGI */
-    0,     /* CHARA_MAMETCH */
-};
-/* No code in the image reads these 12 zero bytes (an unused table or Vec), so there is nothing to name it after. */
-extern const int lbl_8039E9A0[3] = {
-    0x00000000, 0x00000000, 0x00000000,
-};
-}
-static const Vec s_position = { 10.0f, -5.5f, 3.0f };
-
 #include "game/types/clFlowProcess.h"
-#include "game/types/InputState.h"
+#include "game/types/clMenuInput.h"
+#include "game/MenuInputReset.h"
 #include "game/types/Sprite.h"
 #include "game/types/ResCtrl.h"
+/* .rodata 0x8039E508..0x8039E9F8 */
+extern "C" {
+/* The shared tables come first. */
+#include "game/speed_curves.h"
+#include "game/kart_class_tables.h"
+#include "game/unused_zero.h"
+}
+static const Vec s_position = { 10.0f, -5.5f, 3.0f };
 
 extern "C" {
 #include "game/clGame.h"
@@ -104,17 +49,18 @@ extern "C" {
 struct InputManager;
 #include "game/InputMgr.h"
 #include "game/SpriteGroupCreate.h"
-#include "game/MenuInput.h"
-#include "game/MenuInputEnable.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clMenuInput.h"
+#include "game/types/clMenuInput.h"
 #include "game/LObjList.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 }
 static inline void copy_position(Vec *destination, const Vec *source) { *destination = *source; }
-static inline void ApplyFlowInput(clFlowKart *self, InputState *state) { self->selection += state->dir; }
+inline void clFlowKart::ApplyInput(clMenuInput *state) { selection += state->dir; }
 struct FKParams { int v[5]; };
 
 extern "C" {
-signed char g_kartSelectStatTable[3][13][3] = {
+signed char g_kartSelectStatTable[3][CHARA_COUNT][3] = {
     { /* level 0 */
         { 3, 3, 3 }, /* CHARA_MARIO */
         { 3, 3, 3 }, /* CHARA_LUIGI */
@@ -168,12 +114,14 @@ short g_kartSelectCharaSprites[14] = {
 
 }
 
+/* The kart choice (normal or original kart) for the chosen character, with
+ * 20 seconds on the clock. The "tuned" mark on the original kart is drawn
+ * tinted until the card's coin mileage reaches the character's second level. */
 clFlowKart::clFlowKart() {
     Vec vector;
-    float z, initialScale;
     int character;
     SetSyncTarget(FLOW_KART);
-    PreloadResource(0x167f);
+    PreloadResource(RES_CHARA_NAME);
     selection = 1;
     result = -1;
     state = STATE_OPEN;
@@ -181,20 +129,18 @@ clFlowKart::clFlowKart() {
     drivers[0] = 0;
     drivers[1] = 0;
     scene = new clCamera("cone.dat");
-    model = new LObjList("cone.dat", 0);
-    initialScale = 20.0f;
-    z = 50.0f;
+    lights = new LObjList("cone.dat", 0);
     sprites[0] = 0;
     sprites[1] = 0;
     sprites[2] = 0;
-    timeLeft = initialScale;
+    timeLeft = 20.0f;
     frame = 0;
     sprites[3] = 0;
     sprites[4] = 0;
     sprites[5] = 0;
     vector.x = 0.0f;
     vector.y = 0.0f;
-    vector.z = z;
+    vector.z = 50.0f;
     scene->SetEyePosition(&vector);
     vector.x = 0.0f;
     vector.y = 0.0f;
@@ -202,24 +148,20 @@ clFlowKart::clFlowKart() {
     scene->SetInterest(&vector);
     character = g_characterId;
     SetupDrivers(character);
-    if (MenuInput_Get()) {
-        MenuInput_SetEnabled(1);
+    if (teSingleton<clMenuInput>::GetInstance()) {
+        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
     }
     FlowTimer_Set(-1.0f);
     FlowGuide_Open(0x1ae2);
     classText = new TextManager;
-    classText->SetTexture(GetLangText(g_characterWeightClass[g_characterId] + 0x95, -1));
+    classText->SetTexture(GetLangText(sCharacterWeightClass[g_characterId] + LANG_KART_CLASS, -1));
     classText->SetPos(80.0f, 347.0f);
     classText->advance = !isEnglishVersion() ? -2.0f : -2.5f;
-    enhancedMark.resId = 0x1d5c;
-    enhancedMark.scaleX = 0.7f;
-    enhancedMark.scaleY = 0.7f;
-    enhancedMark.flag = 1;
-    enhancedMark.x = 330.0f;
-    enhancedMark.y = 192.0f;
-    enhancedMark.z = 1.0f;
+    enhancedMark.resId = RES_COIN_PRIZE_TUNE;
+    enhancedMark.SetScale(0.7f);
+    enhancedMark.Show(330.0f, 192.0f, 1.0f);
     character = g_characterId;
-    if (GetCoinMilage(&g_playerData) < g_kartEnhancedSecondLevelMileage[character]) {
+    if (GetCoinMilage(&g_playerData) < sKartSecondLevelMileage[character]) {
         enhancedMark.SetColor(-256);
     }
     InitRumbleController(1);
@@ -227,9 +169,7 @@ clFlowKart::clFlowKart() {
 
 clFlowKart::~clFlowKart() {
     DestroyRumbleController();
-    if (MenuInput_Get() != 0) {
-        MenuInput_SetEnabled(0);
-    }
+    MenuInput_Disable();
     FlowTimer_Set(-1.0f);
     delete sprites[0];
     delete sprites[1];
@@ -237,23 +177,24 @@ clFlowKart::~clFlowKart() {
     delete drivers[0];
     delete drivers[1];
     delete scene;
-    delete model;
+    delete lights;
     delete sprites[3];
     delete sprites[4];
     delete sprites[5];
-    if (classText != 0) {
-        MemoryManager_TimedFree(classText);
-    }
-    ReleaseResource(0x167F);
+    delete classText;
+    ReleaseResource(RES_CHARA_NAME);
 }
 
+/* The kart choice between the normal and the original kart: opens over 30
+ * frames, then the selection; a choice (or the flow timer) closes it over 50
+ * frames. Returns the next flow once done, -1 until then. */
 int clFlowKart::Update() {
     RumbleUpdate();
     if (pending) {
-        state += 1;
+        state++;
         pending = 0;
     }
-    frame += 1;
+    frame++;
     switch (state) {
     case STATE_OPEN:
         if (frame == 1) {
@@ -272,8 +213,8 @@ int clFlowKart::Update() {
         break;
     case STATE_SELECT: {
         int previous = selection;
-        if (MenuInput_Get()) {
-            ApplyFlowInput(this, MenuInput_Get());
+        if (teSingleton<clMenuInput>::GetInstance()) {
+            ApplyInput(teSingleton<clMenuInput>::GetInstance());
             if (selection > 1) {
                 selection = 1;
             }
@@ -358,13 +299,15 @@ int clFlowKart::Update() {
     return -1;
 }
 
+/* The selected kart in 3D, the character's name and weight class, and the
+ * panel of the selected side. */
 void clFlowKart::Draw() {
     SpriteHandle_DrawAllLayersThunk2();
     SprSlot_ClearAll();
     if (scene != 0) {
         SetCourseScene3D(scene);
         if (scene->Ready()) {
-            model->ApplyForCObj();
+            lights->ApplyForCObj();
             scene->DebugFlush();
             if (drivers[selection] != 0) {
                 drivers[selection]->RenderTimed(KART_RENDER_ALL, 1);
@@ -374,7 +317,7 @@ void clFlowKart::Draw() {
         SetCourseScene3D(0);
     }
     if (state == STATE_OPEN || state == STATE_SELECT || state == STATE_CLOSE) {
-        SprSlot_Create(0x16ad, 4, 0, 0, 0);
+        SprSlot_Create(RES_CHARASEL_BAR, 4, 0, 0, 0);
         SprSlot_SetPos(240.0f, 347.0f);
         SprSlot_Commit();
         SprSlot_Create(g_kartSelectCharaSprites[g_characterId], 4, 0, 0, 0);
@@ -408,8 +351,12 @@ void clFlowKart::Draw() {
     }
 }
 
+/* On a press or when time runs out: the kart variant (the original kart's
+ * upgrade from the card's coin mileage) and the next flow, the name camera
+ * in a linked game, without a card or when the card keeps a photo, else the
+ * cup or course choice. -1 until then. */
 int clFlowKart::HandleConfirm() {
-    InputState *state;
+    clMenuInput *state;
     PlayerData *pd;
     unsigned char flag;
 
@@ -418,14 +365,14 @@ int clFlowKart::HandleConfirm() {
     }
     timeLeft -= 0.016666668f;
     GetInputManager()->GetPlayer(0);
-    state = MenuInput_Get();
+    state = teSingleton<clMenuInput>::GetInstance();
     if (state->held == 1 || timeLeft < 0.0f) {
-        SetRumbleMode(0, 1, 1);
+        SetRumbleMode(0, RUMBLE_FLASH, 1);
         if (selection == 0) {
             SetKartVariant(0);
         } else {
             int chara = g_characterId;
-            if (GetCoinMilage(&g_playerData) >= g_kartEnhancedSecondLevelMileage[chara]) {
+            if (GetCoinMilage(&g_playerData) >= sKartSecondLevelMileage[chara]) {
                 SetKartVariant(3);
             } else {
                 SetKartVariant(2);
@@ -475,8 +422,8 @@ void clFlowKart::SetupDrivers(int character) {
     PSMTXRotRad(rotation, 'y', 5.5850534f);
     PSMTXConcat(rotation, this->matrix, this->matrix);
     PSMTXConcat(translation, this->matrix, this->matrix);
-    this->drivers[0] = new KartDriver(6, character, this->matrix, 0, 0, 0);
-    this->drivers[1] = new KartDriver(6, character, this->matrix, 0, 0, 2);
+    this->drivers[0] = new KartDriver(6, character, this->matrix, 0, 0, KART_NORMAL);
+    this->drivers[1] = new KartDriver(6, character, this->matrix, 0, 0, KART_ORIGINAL);
     if (this->drivers[0]) {
         this->drivers[0]->ItemStateMachine_Timed(0, 0.0f, 0.0f);
     }
@@ -485,17 +432,19 @@ void clFlowKart::SetupDrivers(int character) {
     }
 }
 
+/* The three stat bars (5 steps each) of the chosen kart; the original kart's
+ * grow with the coin mileage (level 1 without card play). */
 void clFlowKart::UpdateDisplay(int kart) {
 
     int level = 0;
     if (selection >= 1) {
-        if (GetCoinMilage(&g_playerData) >= g_kartEnhancedFirstLevelMileage[kart]) {
+        if (GetCoinMilage(&g_playerData) >= sKartFirstLevelMileage[kart]) {
             level = 1;
         }
-        if (GetCoinMilage(&g_playerData) >= g_kartEnhancedSecondLevelMileage[kart]) {
+        if (GetCoinMilage(&g_playerData) >= sKartSecondLevelMileage[kart]) {
             level = 2;
         }
-        if (!IsCardValid()) {
+        if (!IsCardPlayAvailable()) {
             level = 1;
         }
     }

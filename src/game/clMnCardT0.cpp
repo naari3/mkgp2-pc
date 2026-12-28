@@ -13,6 +13,9 @@
 #include "game/types/clMnTimeSprTask.h"
 #include "game/types/clMnPedalTasks.h"
 #include "game/clMnYesNoWindow.h"
+#include "game/types/clInputInterface.h"
+#include "game/clMnLabel.h"
+#include "game/clMnBackTask.h"
 extern "C" {
 int g_cardMenuStep;
 #include "game/clGame.h"
@@ -22,9 +25,10 @@ int g_cardMenuStep;
 #include "sysdolphin/baselib/state.h"
 }
 struct clMnCardT0 : clMnTaskInterface {
-    /* Steps of the card menu: open, show a notice (service mode / receipt
-     * test) or fade in, then run the read (clMnCardT00), save (clMnCardT01)
-     * or renew (clMnCardT02) screen until it removes itself. */
+    /* Steps of the card menu: open, show a notice (cards off, or no new
+     * cards in the dispenser) or fade in, then run the read (clMnCardT00),
+     * buy (clMnCardT01) or renew (clMnCardT02) screen until it removes
+     * itself. */
     enum State {
         STATE_DONE = -1,
         STATE_OPEN = 0,
@@ -45,7 +49,7 @@ struct clMnCardT0 : clMnTaskInterface {
         TASK_PEDAL = 9,
         TASK_HANDLE = 10
     };
-    std::auto_ptr<FlowSceneList> seq;
+    std::auto_ptr<clMnTaskManager> seq;
     std::auto_ptr<clIntCounter> fade;
     int state, result;
     virtual ~clMnCardT0();
@@ -57,16 +61,13 @@ struct clMnCardT0 : clMnTaskInterface {
     void Close();
     clMnCardT0() : clMnTaskInterface(0), seq(new clMnTaskManager), fade(new clIntCounter), state(STATE_OPEN), result(0) {
         PreloadResource(RES_BLANK);
-        PreloadResource(0x72F);
-        PreloadResource(0x734);
-        PreloadResource(0x730);
+        PreloadResource(RES_SEL3_SHADOW);
+        PreloadResource(RES_SEL_CARD_MARIO);
+        PreloadResource(RES_SEL3_GLOW);
         fade->Set(0, 0, 1);
     }
 };
 
-#include "game/types/clInputInterface.h"
-#include "game/clMnLabel.h"
-#include "game/clMnBackTask.h"
 extern "C" {
 #include "game/clMnSetting.h"
 struct InputManager;
@@ -77,77 +78,82 @@ struct InputManager;
 #include "game/clMnCardT00.h"
 }
 
-void clMnCardT0::Finish() { delete this; }
+void clMnCardT0::Finish() {
+    delete this;
+}
 clMnCardT0::~clMnCardT0() {
     seq->KillAll();
-    ReleaseResource(0x72F);
-    ReleaseResource(0x734);
-    ReleaseResource(0x730);
+    ReleaseResource(RES_SEL3_SHADOW);
+    ReleaseResource(RES_SEL_CARD_MARIO);
+    ReleaseResource(RES_SEL3_GLOW);
 }
-/* Start reads the members through `self`: with `this->` the function
- * comes out longer. */
+/* `setting` is a named local: without it Start is small enough to be
+ * inlined into Update, which the target calls. */
 void clMnCardT0::Start() {
-    clMnCardT0 *self = this;
-
-    int mode;
-    clMnTaskInterface *p;
-
     if (CardRwOff_Get()) {
-        self->fade->Set(0, 0x78, 0x78);
+        fade->Set(0, 0x78, 0x78);
         MsgPopup_Open(POPUP_CARDS_UNAVAILABLE);
-        self->state = STATE_NOTICE;
+        state = STATE_NOTICE;
         return;
     }
-    mode = clMnSetting_GetInstance()->mode;
+    clMnSetting *setting = clMnSetting_GetInstance();
+    int mode = setting->mode;
     /* The list pointers are const locals: a const local keeps its own
      * register number (below `mode`, so mode is coloured first and takes
      * r30), where a plain local is replaced by get()'s temporary, which is
      * numbered above mode (docs/thread_tips.md, "A const local is not
      * replaced by the value it copies"). */
     {
-        FlowSceneList *const seq = self->seq.get();
-        seq->Add(clMnTimeSprTask_Create(0, TASK_TIMER), 0);
+        clMnTaskManager *const tasks = seq.get();
+        tasks->Add(clMnTimeSprTask_Create(0, TASK_TIMER), 0);
     }
-    p = self->seq->Find(TASK_TIMER);
+    clMnTaskInterface *p = seq->Find(TASK_TIMER);
     if (p != 0) {
-        clMnTimeSprTask_SetTimer(dynamic_cast<clMnTimeSprTask *>(p), g_cardMenuTimeouts[0] + 1);
+        dynamic_cast<clMnTimeSprTask *>(p)->SetTimer(g_cardMenuTimeouts[0] + 1);
     }
     {
-        FlowSceneList *const seq = self->seq.get();
-        seq->Add(clMnPedalSprTask_Create(0, 0, TASK_PEDAL), 0x32);
+        clMnTaskManager *const tasks = seq.get();
+        tasks->Add(clMnPedalSprTask_Create(0, 0, TASK_PEDAL), 0x32);
     }
     {
-        FlowSceneList *const seq = self->seq.get();
-        seq->Add(clMnHandleTask_Create(0, TASK_HANDLE), 0x32);
+        clMnTaskManager *const tasks = seq.get();
+        tasks->Add(clMnHandleTask_Create(0, TASK_HANDLE), 0x32);
     }
     if (mode == GAMEMODE_VS) {
-        FlowSceneList *const seq = self->seq.get();
-        seq->Add(clMnCardT00_Create(TASK_READ), 0x28);
+        clMnTaskManager *const tasks = seq.get();
+        tasks->Add(clMnCardT00_Create(TASK_READ), 0x28);
     } else if (Sci2Card_GetUnpackStatusCode() == CARDREAD_NO_PLAYS) {
-        FlowSceneList *list = self->seq.get();
-        list->Add(new clMnCardT02(0, TASK_RENEW), 0x28);
+        clMnTaskManager *tasks = seq.get();
+        tasks->Add(new clMnCardT02(0, TASK_RENEW), 0x28);
     } else {
-        FlowSceneList *const seq = self->seq.get();
-        seq->Add(clMnCardT00_Create(TASK_READ), 0x28);
+        clMnTaskManager *const tasks = seq.get();
+        tasks->Add(clMnCardT00_Create(TASK_READ), 0x28);
     }
-    self->fade->Set(0, 0x3C, 0x3C);
-    self->state = STATE_FADE_IN;
+    fade->Set(0, 0x3C, 0x3C);
+    state = STATE_FADE_IN;
 }
 
+/* Removes the timer, closes the pedal and wheel prompts and the popup, and
+ * starts closing the screen. */
 inline void clMnCardT0::Close() {
-    clMnTaskManager_Kill(seq.get(), TASK_TIMER);
+    seq->Kill(TASK_TIMER);
     clMnTaskInterface *p = seq->Find(TASK_PEDAL);
     if (p) {
-        clMnPedalSprTask_Close(dynamic_cast<clMnPedalSprTask *>(p));
+        dynamic_cast<clMnPedalSprTask *>(p)->Close();
     }
     p = seq->Find(TASK_HANDLE);
     if (p) {
-        clMnHandleTask_Close(dynamic_cast<clMnHandleTask *>(p));
+        dynamic_cast<clMnHandleTask *>(p)->Close();
     }
     MsgPopup_Close();
     state = STATE_CLOSING;
 }
 
+/* STATE_READ: mirrors the read screen's choice and timer. When it has
+ * ended: after yes (choice 0, a card was read), a card with no plays left
+ * gets the renew screen (clMnCardT02), except in versus, and any other card
+ * closes the menu. After no: versus closes; an empty dispenser shows the
+ * no-new-cards notice; otherwise the buy screen (clMnCardT01) opens. */
 void clMnCardT0::Advance() {
 
     int mode;
@@ -161,7 +167,7 @@ void clMnCardT0::Advance() {
     }
     clMnTaskInterface *o = seq->Find(TASK_TIMER);
     if (o) {
-        clMnTimeSprTask_SetTimer(dynamic_cast<clMnTimeSprTask *>(o), n);
+        dynamic_cast<clMnTimeSprTask *>(o)->SetTimer(n);
     }
     if (!p) {
         mode = clMnSetting_GetInstance()->mode;
@@ -170,7 +176,7 @@ void clMnCardT0::Advance() {
                 if (mode == GAMEMODE_VS) {
                     state = STATE_CLOSE;
                 } else {
-                    FlowSceneList *list = seq.get();
+                    clMnTaskManager *list = seq.get();
                     list->Add(new clMnCardT02(0, TASK_RENEW), 0);
                     clMnLabel_Select(0x10);
                     state = STATE_RENEW;
@@ -180,19 +186,23 @@ void clMnCardT0::Advance() {
             }
         } else if (mode == GAMEMODE_VS) {
             state = STATE_CLOSE;
-        } else if (Sci2Card_GetReceiptTestFlag()) {
+        } else if (Sci2Card_IsDispenserEmpty()) {
             fade->Set(0, 0x78, 0x78);
             MsgPopup_Open(POPUP_NO_NEW_CARDS);
             state = STATE_NOTICE;
         } else {
-            FlowSceneList *list = seq.get();
-            list->Add((clMnTaskInterface *)clMnCardT01_Create(TASK_SAVE), 0);
+            clMnTaskManager *list = seq.get();
+            list->Add(clMnCardT01_Create(TASK_SAVE), 0);
             state = STATE_SAVE;
             clMnLabel_Select(0x11);
         }
     }
 }
 
+/* Opens, fades in to the read (or a renew screen already queued), then
+ * follows the running screen, copying its choice to result and its timer
+ * to the timer sprite, and closes once that screen has ended. Sets
+ * finishState when every task and popup is gone. */
 void clMnCardT0::Update() {
 
     int saveTimer;
@@ -241,7 +251,7 @@ void clMnCardT0::Update() {
         }
         clMnTaskInterface *q = seq->Find(TASK_TIMER);
         if (q) {
-            clMnTimeSprTask_SetTimer(dynamic_cast<clMnTimeSprTask *>(q), saveTimer);
+            dynamic_cast<clMnTimeSprTask *>(q)->SetTimer(saveTimer);
         }
         if (!saveTask) {
             state = STATE_CLOSE;
@@ -260,7 +270,7 @@ void clMnCardT0::Update() {
         }
         clMnTaskInterface *q = seq->Find(TASK_TIMER);
         if (q) {
-            clMnTimeSprTask_SetTimer(dynamic_cast<clMnTimeSprTask *>(q), n);
+            dynamic_cast<clMnTimeSprTask *>(q)->SetTimer(n);
         }
         if (!p) {
             state = STATE_CLOSE;
@@ -280,14 +290,16 @@ void clMnCardT0::Update() {
     seq->Update();
 }
 
-void clMnCardT0::Draw() { seq->Draw(); }
+void clMnCardT0::Draw() {
+    seq->Draw();
+}
 
 struct clMnCard : clSceneInterface {
     virtual ~clMnCard();
     virtual void Destroy();
     virtual void Update();
     virtual void Draw();
-    std::auto_ptr<FlowSceneList> seq;
+    std::auto_ptr<clMnTaskManager> seq;
     int step;
     clMnCard() : seq(new clMnTaskManager), step(0) {
         SetSyncTarget(FLOW_CARD);
@@ -295,12 +307,12 @@ struct clMnCard : clSceneInterface {
         TextRenderer_GetInstance();
         clMnYesNoManager_Load(6);
         clMnPopupManager_Load(7);
-        FlowSceneList *list = seq.get();
+        clMnTaskManager *list = seq.get();
         list->Add(new clMnCardT0, 0);
         clMnTaskInterface *task = seq->Find(0);
         if (task) {
             int n = step;
-            dynamic_cast<clMnCardT0 *>((clMnTaskInterface *)task)->result = n;
+            dynamic_cast<clMnCardT0 *>(task)->result = n;
         }
     }
 };
@@ -311,8 +323,10 @@ clMnCard::~clMnCard() {
     clMnYesNoManager_Free();
     CardName_ReleaseTexture();
 }
-extern "C" clMnCard *clMnCard_Create() { return new clMnCard; }
-void clMnCard::Destroy() { delete this; }
+extern "C" clSceneInterface *clMnCard_Create() { return new clMnCard; }
+void clMnCard::Destroy() {
+    delete this;
+}
 void clMnCard::Update() {
     if (done == 0) {
         clMnTaskInterface *p = seq->Find(0);

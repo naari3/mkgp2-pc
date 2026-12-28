@@ -11,6 +11,7 @@ struct ZoneTable {
     int count;
     ZoneTable();
     ~ZoneTable();
+    /* The first zone that contains pos, or -1. */
     int FindContaining(Vec *pos);
 };
 

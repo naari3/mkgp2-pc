@@ -16,11 +16,10 @@
  */
 
 extern "C++" {
-void *operator new(size_t size);
-void operator delete(void *p) throw();
+#include "game/types/operator_new.h"
 }
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
 #include "game/types/Vec.h"
 
@@ -64,27 +63,7 @@ extern const TriggerBox g_dnFlashTriggerBoxes[4];
 template <class T> T Min(const T &a, const T &b) {
     return a < b ? a : b;
 }
-
-static inline int AreaIndex(float x, float z) {
-    int ix = -1;
-    int iz = ix;
-    for (int i = 0; i < 3; i++) {
-        if (x < g_dnFlashAreaX[i]) {
-            ix = i;
-            break;
-        }
-    }
-    for (int i = 0; i < 3; i++) {
-        if (z > g_dnFlashAreaZ[i]) {
-            iz = i;
-            break;
-        }
-    }
-    if (ix < 0 || iz < 0) {
-        return -1;
-    }
-    return ix + iz * 3;
-}
+template <class T> T Max(const T &a, const T &b) { return a > b ? a : b; }
 
 static inline int AreaIndexV(const Vec &p) {
     int ix = -1;
@@ -107,13 +86,8 @@ static inline int AreaIndexV(const Vec &p) {
     return ix + iz * 3;
 }
 
-static inline void GetTranslation(HSD_JObj *jobj, Vec *out) {
-    if (jobj == 0) {
-        __assert("jobj.h", 0x3E4, "jobj");
-    }
-    *out = jobj->translate;
-}
+#include "game/JObjInline.h"
 
-#include "game/JObjTree.h"
+#include "game/JObjNav.h"
 
 #endif

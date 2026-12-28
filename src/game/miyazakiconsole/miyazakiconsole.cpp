@@ -1,10 +1,9 @@
-/* miyazakiconsole.cpp (the name its OSPanic reports): Miyazaki's debug
- * console, a character grid that DbgMenu prints into and that is flushed to
- * the overlay text each frame. */
-/* 0x8017FF10: printf into the debug console's character grid at (x, y).
- * Characters outside the grid are clipped. */
+/* miyazakiconsole.cpp (the name its OSPanic reports), 0x8017FF10..0x801801CC:
+ * Miyazaki's debug console, a character grid that DbgMenu prints into and
+ * that is flushed to the overlay text each frame. */
 
 #include "game/types/va_list.h"
+#include "game/types/Sci2Card.h"
 
 extern "C" {
 
@@ -19,16 +18,15 @@ extern int vsprintf(char *buf, const char *fmt, va_list ap);
 /* MSL's <string.h> is not on the game units' include path */
 extern char *strncat(char *, const char *, unsigned long);
 #include "game/Profiler.h"
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
-extern void *memset(void *, int, unsigned long);
 #include "sysdolphin/baselib/memory.h"
 
 /* Under the unit's -inline deferred the functions are generated last
  * to first: Printf, Flush, Clear, Free, Init in .text. */
 
 void DbgConsole_Clear(void);
+/* The debug console: a grid of g_dbgConsoleCols x g_dbgConsoleRows
+ * characters, drawn with the overlay text by DbgConsole_Flush. Init makes the
+ * grid once and blanks it. */
 void DbgConsole_Init(void) {
     if (g_dbgConsoleBuf == 0) {
         g_dbgConsoleBuf = (char *)HSD_MemAlloc(g_dbgConsoleCols * g_dbgConsoleRows);
@@ -49,6 +47,7 @@ void DbgConsole_Clear(void) {
     }
 }
 
+/* Draws the grid, one overlay text row a line. */
 void DbgConsole_Flush(void) {
     unsigned int x;
     unsigned int y;
@@ -65,25 +64,35 @@ void DbgConsole_Flush(void) {
     }
 }
 
+/* Writes n characters at column x of row, clipped to the grid. It never moves
+ * on in s, so the row gets n copies of the first character. */
 static inline void Console_PutRow(char *row, int x, const char *s, int n) {
     int i;
     const char *p = s;
     for (i = 0; i < n; i++) {
         int c = i + x;
-        if (c >= 0 && (unsigned int)c < g_dbgConsoleCols) row[c] = *p;
+        if (c >= 0 && (unsigned int)c < g_dbgConsoleCols) {
+            row[c] = *p;
+        }
         p++;
     }
 }
 
+/* printf into the grid at (x, y); characters outside the grid are clipped. */
 void DbgConsole_Printf(int x, int y, const char *fmt, ...) {
     va_list ap;
     int n;
-    if (g_dbgConsoleBuf == 0) return;
-    if (y < 0 || (unsigned int)y >= g_dbgConsoleRows) return;
+    if (g_dbgConsoleBuf == 0) {
+        return;
+    }
+    if (y < 0 || (unsigned int)y >= g_dbgConsoleRows) {
+        return;
+    }
     va_start(ap, fmt);
     n = vsprintf(g_dbgConsolePrintBuf, fmt, ap);
-    if (n >= 0x100) OSPanic("miyazakiconsole.cpp", 0x4c, "buffer over!!\n");
+    if (n >= 0x100) {
+        OSPanic("miyazakiconsole.cpp", 0x4c, "buffer over!!\n");
+    }
     Console_PutRow(g_dbgConsoleBuf + y * g_dbgConsoleCols, x, g_dbgConsolePrintBuf, n);
 }
-
 }

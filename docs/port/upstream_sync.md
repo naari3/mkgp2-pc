@@ -4,7 +4,7 @@ mkgp2-pc is mkgp2-decomp plus `port/` and `docs/port/`. The decompilation
 keeps moving (units are joined and renamed, data gets names and types,
 classes come back), and the port follows by merging it. This page is the
 procedure; what each sync ran into is in [`census.md`](census.md)
-(sections 42, 48, 49, 53 to 55).
+(sections 42, 48, 49, 53 to 56).
 
 The rule for the result: the merged build gets through everything the build
 before the merge got through. CI in this repository builds the port's own
@@ -48,7 +48,11 @@ sync; the checks below do.
    In a patch only the added lines are rewritten, file names are left
    alone, and names behind the linker's `__wrap_` / `__real_` prefixes are
    found too. Read the diff afterwards all the same: a comment that names a
-   file by a function's old name is now wrong in a new way.
+   file by a function's old name is now wrong in a new way, an old symbol
+   with the name of an ordinary word (`dtor`, 2026-12-28) is replaced
+   wherever the word stands, and a name with template brackets cannot be
+   written into C source (the code that defined such a name is probably
+   not needed any more; see what the link asks for).
 
 4. **Patches.** `port/patches/<source path>.patch` name upstream files.
    Upstream's `docs/notes/unit_moves.md` and `function_renames.md` say where
@@ -97,7 +101,10 @@ sync; the checks below do.
 6. **What the merge lost.** A link that succeeds proves little: every name
    nothing defines is filled with a stub. Four comparisons, all of which
    found faults in the 2026-12-23 sync (and `stub_diff.py` again a day
-   later, [`census.md`](census.md) section 49):
+   later, [`census.md`](census.md) section 49). The two censuses that read
+   the build folder read every file in it: after upstream renamed or
+   removed units, delete `build/pc-*/src__*` of sources that no longer
+   exist first.
 
    ```
    python3 port/tools/stub_diff.py ../pc-base/build/pc-census/stubs.c

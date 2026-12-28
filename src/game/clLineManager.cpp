@@ -2,7 +2,7 @@
 #include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 extern "C" {
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 #include "game/types/mem_fns.h"
 #include "game/Debug.h"
 struct Waypoint;
@@ -14,10 +14,9 @@ struct Waypoint;
 #include "game/clLineManager.h"
 #include "game/types/clLineManager.h"
 struct CoursePathSource { const void *data; unsigned long size; };
-static const char pathFile0[] = "mr_highway_short_line.bin";
 static const char *const pathFiles[9][2][2] = {
  {{0,0},{0,0}},
- {{pathFile0,"mr_highway_short_b_line.bin"},{"mr_highway_long_line.bin","mr_highway_long_b_line.bin"}},
+ {{"mr_highway_short_line.bin","mr_highway_short_b_line.bin"},{"mr_highway_long_line.bin","mr_highway_long_b_line.bin"}},
  {{"dk_jungle_short_line.bin","dk_jungle_short_b_line.bin"},{"dk_jungle_long_line.bin","dk_jungle_long_b_line.bin"}},
  {{"wc_dcity_short_line.bin","wc_dcity_short_b_line.bin"},{"wc_dcity_long_line.bin","wc_dcity_long_b_line.bin"}},
  {{"pc_land_short_line.bin","pc_land_short_b_line.bin"},{"pc_land_long_line.bin","pc_land_long_b_line.bin"}},
@@ -41,76 +40,71 @@ static const CoursePathSource pathSources[9][2][2] = {
  {{{0,0},{0,0}},{{0,0},{0,0}}},
  {{{0,0},{0,0}},{{0,0},{0,0}}},
 };
-static inline void *CourseData_Current() {
-    if (teSingleton<clLineManager>::ms_instance == 0) return 0;
-    return teSingleton<clLineManager>::ms_instance;
-}
 extern "C" void *CourseData_GetOrCreate(int first, int second, int third) {
     DebugPrintf("create line manager\n");
-    if (CourseData_Current() == 0) {
+    if (teSingleton<clLineManager>::GetInstance() == 0) {
         new clLineManager(first, second, third);
     }
-    return CourseData_Current();
+    return teSingleton<clLineManager>::GetInstance();
 }
 
-extern "C" Waypoint *CourseData_GetPath(clLineManager *p, int idx) {
+Waypoint *clLineManager::GetPath(int idx) {
     if (idx < 0 || idx >= 6) return 0;
-    return ((Waypoint **)p->keys)[idx];
+    return keys[idx];
 }
 
-extern "C" void *CourseData_GetDefaultPathKey(clLineManager *p) {
-    return ((void **)p->keys)[6];
+Waypoint *clLineManager::GetDefaultPathKey() {
+    return keys[6];
 }
 
-extern "C" int CourseData_ResolveByKey(clLineManager *p, const Waypoint *path) {
-    Waypoint **keys = (Waypoint **)p->keys;
+int clLineManager::ResolveByKey(const Waypoint *path) {
+    Waypoint **keys = this->keys;
     int i;
     for (i = 0; keys[i] != 0; i++) {
         if (keys[i] == path) {
-            return p->values[i];
+            return this->values[i];
         }
     }
     return -1;
 }
 
 clLineManager::~clLineManager() {
-    MemoryManager_Free(values);
-    MemoryManager_Free(keys);
+    delete[] values;
+    delete[] keys;
 }
 
 
 
-static inline unsigned char LoadMemoryTable(clLineManager *self, int course, int variant, int alternate, const char *pool);
-static inline void LoadFileData(clLineManager *self, const char *file, unsigned long &size);
-static inline void LoadFileTable(clLineManager *self, int course, int variant, int alternate, const char *pool);
 clLineManager::clLineManager(int course, int variant, int alternate) : keys(0) {
-    const char *pool = pathFile0;
-    if (LoadMemoryTable(this, course, variant, alternate, pool) != 1) {
-        LoadFileTable(this, course, variant, alternate, pool);
+    const char *pool = "mr_highway_short_line.bin";
+    if (LoadMemoryTable(course, variant, alternate, pool) != 1) {
+        LoadFileTable(course, variant, alternate, pool);
     }
 }
 
-static inline void LoadFileTable(clLineManager *self, int course, int variant, int alternate, const char *pool) {
+inline void clLineManager::LoadFileTable(int course, int variant, int alternate, const char *pool) {
 
     const char *file;
     unsigned long size;
     if (alternate == 0) file = pathFiles[course][variant][0];
     else file = pathFiles[course][variant][1];
-    LoadFileData(self, file, size);
+    LoadFileData(file, size);
 }
 
 
-static inline void LoadFileData(clLineManager *self, const char *file, unsigned long &size) {
+inline void clLineManager::LoadFileData(const char *file, unsigned long &size) {
     if (file) {
         size = (DVDLoad_GetFileLength(file) + 31) & ~31;
-        self->keys = AllocArray(size);
+        keys = (Waypoint **)new char[size];
         DebugPrintf("line data load file is %s size %d\n", file, size);
-        DVDLoad_ReadFileTimed(file, self->keys, size, 0, 0);
-        self->SetupLines();
+        DVDLoad_ReadFileTimed(file, keys, size, 0, 0);
+        SetupLines();
     }
 }
 
-static inline unsigned char LoadMemoryTable(clLineManager *self, int course, int variant, int alternate, const char *pool) {
+/* LoadMemory from the built-in path data of course and variant (the
+ * alternate set when alternate). */
+inline unsigned char clLineManager::LoadMemoryTable(int course, int variant, int alternate, const char *pool) {
 
     const void *source;
     unsigned long size;
@@ -122,18 +116,21 @@ static inline unsigned char LoadMemoryTable(clLineManager *self, int course, int
         size = pathSources[course][variant][1].size;
     }
 
-    return self->LoadMemory(source, size, pool);
+    return LoadMemory(source, size, pool);
 }
 
 inline unsigned char clLineManager::LoadMemory(const void *source, unsigned long size, const char *pool) {
     if (!source) return 0;
-    keys = AllocArray(size);
+    keys = (Waypoint **)new char[size];
     memcpy(keys, source, size);
     DebugPrintf("line data raw is %s size %d\n", source, size);
     SetupLines();
     return 1;
 }
 
+/* The loaded data starts with a 0-ended list of line offsets: turns them
+ * into addresses and counts each line's waypoints (snapping them to the
+ * ground). */
 void clLineManager::SetupLines() {
     unsigned long *base = (unsigned long *)keys;
     int count = 0;
@@ -142,7 +139,7 @@ void clLineManager::SetupLines() {
         ++count;
     }
     DebugPrintf("------------------------------------------- line data member %d\n", count);
-    values = (int *)AllocArray(count * sizeof(int));
+    values = new int[count];
     for (int i = 0; i < count; ++i) {
         base[i] = (unsigned long)base + base[i];
         values[i] = Path_CountWaypointsAndSnapGround((Waypoint *)base[i]);

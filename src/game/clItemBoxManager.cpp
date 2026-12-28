@@ -9,47 +9,45 @@
 #include "game/clItemBoxManager.h"
 #include "game/mapeffect/clItemboxCheck.h"
 #include <list>
-#include "game/ItemBoxSpawn.h"
+#include "game/types/clItemBox.h"
+#include "game/types/SpawnRow.h"
 #include "game/types/size_t.h"
 
 /* A kart's item box pickup (clItemBoxResponder.cpp). */
 #include "game/types/clItemBoxResponder.h"
 
 extern "C" {
-#include "game/clItemBoxResponder.h"
 #include "game/clItemBox.h"
 }
 #include "game/types/ScopedTimer.h"
 
-/* One instance, registered by the constructor (g_itemBoxManager). */
+/* One instance, registered by the constructor (teSingleton<clItemBoxManager>::ms_instance). */
 #include "game/singleton.h"
 #include "game/types/clItemBoxManager.h"
-/* The instance pointer (g_itemBoxManager): this unit is its first user in
+/* The instance pointer (teSingleton<clItemBoxManager>::ms_instance): this unit is its first user in
  * link order, so its .sbss holds it. */
 template <> clItemBoxManager *teSingleton<clItemBoxManager>::ms_instance;
 
 
 #include "game/types/Vec3c.h"
 
-static inline clItemBoxManager *clItemBoxManager_Get(void)
+extern "C" clItemBoxManager *clItemBoxManager_GetOrCreate(const SpawnRow *table)
 {
-    return SINGLETON_INSTANCE(teSingleton<clItemBoxManager>::ms_instance);
-}
-
-extern "C" clItemBoxManager *clItemBoxManager_GetOrCreate(void *table)
-{
-    if (clItemBoxManager_Get() == 0) {
+    if (teSingleton<clItemBoxManager>::GetInstance() == 0) {
         new clItemBoxManager(table);
     }
-    return clItemBoxManager_Get();
+    return teSingleton<clItemBoxManager>::GetInstance();
 }
 
-extern "C" void clItemBoxManager_Update(clItemBoxManager *self)
+void clItemBoxManager::Update()
 {
-    ScopedTimer timer(0x24);
-    self->Update_Inner();
+    ScopedTimer timer(METRIC_ITEMBOX);
+    this->Update_Inner();
 }
 
+/* Steps every box; a box within 15 of a responder (a kart) is picked up by
+ * the first ready one and bursts (one already gone has its timer reset
+ * instead). Then the responders' cooldowns. */
 void clItemBoxManager::Update_Inner() {
     if (!this->active) {
         return;
@@ -64,17 +62,15 @@ void clItemBoxManager::Update_Inner() {
         }
         for (std::list<clItemBoxResponder *>::iterator rt = this->responders.begin(); rt != this->responders.end(); ++rt) {
             clItemBoxResponder *responder = *rt;
-            float *p = responder->GetBoundPosVec3();
+            float *p = responder->GetPosition();
             Vec3c d(p[0], p[1], p[2]);
-            d.x -= box->position.x;
-            d.y -= box->position.y;
-            d.z -= box->position.z;
+            d.Sub(box->position);
             if (d.x * d.x + d.y * d.y + d.z * d.z < 225.0f) {
                 if (box->IsPickedUp() == 1) {
                     box->ResetTimer();
-                } else if (responder->IsCmdSlotFree() == 1) {
+                } else if (responder->IsReady() == 1) {
                     float x, y, z;
-                    clItemBoxResponder_CmdGetWorldPos(responder, &x, &y, &z);
+                    responder->PickUp(&x, &y, &z);
                     box->TransitionToDebris(x, y, z);
                 }
                 break;
@@ -82,56 +78,57 @@ void clItemBoxManager::Update_Inner() {
         }
     }
     for (std::list<clItemBoxResponder *>::iterator rt = this->responders.begin(); rt != this->responders.end(); ++rt) {
-        (*rt)->CmdSlotCountdown();
+        (*rt)->TickCooldown();
     }
 }
 
-extern "C" void clItemBoxManager_Draw(clItemBoxManager *self)
+void clItemBoxManager::Draw()
 {
-    ScopedTimer timer(0x24);
-    self->Draw_Inner();
+    ScopedTimer timer(METRIC_ITEMBOX);
+    this->Draw_Inner();
 }
 
+/* Draws all boxes three times, once in each of the three materials. */
 void clItemBoxManager::Draw_Inner() {
     if (this->boxes.empty()) {
         return;
     }
     std::list<clItemBox *>::iterator end = this->boxes.end();
-    clItemBoxManager_Bind(0);
+    clItemBoxManager_Bind(ITEMBOX_CHANNEL_A);
     for (std::list<clItemBox *>::iterator it = this->boxes.begin(); it != end; ++it) {
         (*it)->Draw();
     }
     clItemBoxManager_UnbindCurrent();
-    clItemBoxManager_Bind(1);
+    clItemBoxManager_Bind(ITEMBOX_CHANNEL_B);
     for (std::list<clItemBox *>::iterator it = this->boxes.begin(); it != end; ++it) {
         (*it)->Draw();
     }
     clItemBoxManager_UnbindCurrent();
-    clItemBoxManager_Bind(2);
+    clItemBoxManager_Bind(ITEMBOX_CHANNEL_DEBRIS);
     for (std::list<clItemBox *>::iterator it = this->boxes.begin(); it != end; ++it) {
         (*it)->Draw();
     }
     clItemBoxManager_UnbindCurrent();
 }
 
-extern "C" void clItemBoxManager_RegisterResponder(clItemBoxManager *self, clItemBoxResponder *responder)
+void clItemBoxManager::RegisterResponder(clItemBoxResponder *responder)
 {
-    self->responders.push_back(responder);
+    this->responders.push_back(responder);
 }
 
-extern "C" void clItemBoxManager_UnregisterResponder(clItemBoxManager *self, clItemBoxResponder *responder)
+void clItemBoxManager::UnregisterResponder(clItemBoxResponder *responder)
 {
-    self->responders.remove(responder);
+    this->responders.remove(responder);
 }
 
-clItemBoxManager::clItemBoxManager(void *table)
+clItemBoxManager::clItemBoxManager(const SpawnRow *table)
 {
     active = 1;
     if (table != 0) {
-        const ItemBoxSpawnEntry *entry;
+        const SpawnRow *entry;
         clItemBoxManager_LoadAssets();
-        for (entry = static_cast<const ItemBoxSpawnEntry *>(table); !IsSpawnTableTerminator(entry); ++entry) {
-            boxes.push_back(clItemBox_FactoryCreate(entry));
+        for (entry = table; !entry->IsEnd(); ++entry) {
+            boxes.push_back(entry->CreateItemBox());
         }
         clItemboxCheck_Create(table);
     }

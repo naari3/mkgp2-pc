@@ -3,8 +3,8 @@
 
 #include "game/types/Vec.h"
 
-/* Merged from 2 per-TU views by tools/struct_merge.py: members are
- * the ones some TU accesses; the size is the largest any view declared. */
+/* Work area (ItemObject::work) of the Koopa shell
+ * (ItemObject_KuppaShell.cpp); the shared slots are those of ItemWorkCommon. */
 typedef struct KuppaShellWork KuppaShellWork;
 struct KuppaShellWork {
     /* 0x000 */ unsigned char bounces;
@@ -18,8 +18,9 @@ struct KuppaShellWork {
     /* 0x040 */ unsigned char pad_040[0x58];
     /* 0x098 */ struct KartDriver *driver;
     /* 0x09C */ struct KartDriver *target;
-    /* 0x0A0 */ signed char launch;
+    /* 0x0A0 */ signed char launch;  /* enum ItemLaunch */
     /* 0x0A1 */ unsigned char pad_0A1[0x3];
+    void StopRollSE();
 };
 
 #endif /* GAME_TYPES_KUPPASHELLWORK_H */

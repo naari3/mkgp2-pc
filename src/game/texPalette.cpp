@@ -22,82 +22,23 @@ unsigned int g_texPaletteTotalLoadedSize;
 int DVDOpen(const char *, DVDFileInfo *); /* dolphin/dvd.h needs MSL's stdarg.h, not on the game units' include path */
 void DVDClose(DVDFileInfo *); /* dolphin/dvd.h needs MSL's stdarg.h, not on the game units' include path */
 #include "game/DVDLoad.h"
-unsigned char DVDLoad_ReadChunkHandle(DVDFileInfo *, void *, unsigned int, unsigned int, int);
-void ZlibInflate_BufferToBuffer(void *, void *, unsigned int); /* defined as void *(const unsigned char *, void *, int); this unit calls it with these types */
-/* dolphin/os/OSCache.h needs MSL's <stdarg.h>, which is not on the game units' include path */
+int DVDLoad_ReadChunkHandle(struct DVDLoadFile *file, void *dst, int length, int offset, int stage); /* not in game/DVDLoad.h */
+void *ZlibInflate_BufferToBuffer(const void *src, void *dst, int srcLen); /* no header declares it */
 #include "dolphin/os/OSCache.h"
 #include "game/Debug.h"
-/* dolphin/gx/GXTexture.h needs MSL's <stdarg.h>, which is not on the game units' include path */
-void GXInitTlutObj(void *tlut, void *data, int format, unsigned short count); /* dolphin/gx/GXTexture.h needs MSL's stdarg.h, not on the game units' include path */
-void GXInitTexObj(void *obj, void *data, unsigned short width, unsigned short height, int format,
-                  int wrapS, int wrapT, unsigned char mipmap);
-void GXInitTexObjCI(void *obj, void *data, unsigned short width, unsigned short height, int format, /* GXTexture.h: as above */
-                    int wrapS, int wrapT, unsigned char mipmap, unsigned int tlutName); /* GXTexture.h: as above */
-void GXInitTexObjLOD(void *obj, int minFilter, int magFilter, float minLod, float maxLod,
-                     float lodBias, unsigned char biasClamp, unsigned char edgeLod, int maxAniso); /* GXTexture.h: as above */
+#include <dolphin/gx/GXTexture.h>
 
 #include "game/texPalette.h"
 }
 
-/* The SDK's TEXGetGXTexObjFromPaletteCI. */
-void TEXBindPaletteEntry_CI(TEXPalette *pal, void *obj, void *tlutObj, unsigned int tlutName, int id)
+/* Calls TEXLoadPalette until it gives a palette: a failed open or read
+ * leaves *pal null, and this tries again without end. */
+void TEXLoadPalette_Retry(TEXPalette **pal, const char *path)
 {
-    TEXDescriptor *tdp = &pal->descriptorArray[id];
-    unsigned char mipMap;
-    TEXHeader *tex;
-    CLUTHeader *clut;
-
-    if (tdp->tex->minLOD == tdp->tex->maxLOD) {
-        mipMap = 0;
-    } else {
-        mipMap = 1;
+    while (!*pal) {
+        *pal = 0;
+        TEXLoadPalette(pal, path);
     }
-    clut = tdp->clut;
-    GXInitTlutObj(tlutObj, clut->data, clut->format, clut->numEntries);
-    tex = tdp->tex;
-    GXInitTexObjCI(obj, tex->data, tex->width, tex->height, tex->format, tex->wrapS, tex->wrapT, mipMap,
-                   tlutName);
-    tex = tdp->tex;
-    GXInitTexObjLOD(obj, tex->minFilter, tex->magFilter, tex->minLOD, tex->maxLOD, tex->lodBias, 0,
-                    tex->edgeLODEnable, 0);
-}
-
-/* The SDK's TEXGetGXTexObjFromPalette. */
-void TEXBindPaletteEntry_RGB(TEXPalette *pal, void *obj, int id)
-{
-    TEXDescriptor *descriptors = pal->descriptorArray;
-    unsigned char mipMap;
-    TEXHeader *tex;
-
-    if (descriptors[id].tex->minLOD == descriptors[id].tex->maxLOD) {
-        mipMap = 0;
-    } else {
-        mipMap = 1;
-    }
-    tex = descriptors[id].tex;
-    GXInitTexObj(obj, tex->data, tex->width, tex->height, tex->format, tex->wrapS, tex->wrapT, mipMap);
-    tex = descriptors[id].tex;
-    GXInitTexObjLOD(obj, tex->minFilter, tex->magFilter, tex->minLOD, tex->maxLOD, tex->lodBias, 0,
-                    tex->edgeLODEnable, 0);
-}
-
-void TEXReleasePalette(TEXPalette **pal)
-{
-    char buf[0x200];
-
-    sprintf(buf, "TEXReleasePalette %08x %08x\n", pal, *pal);
-    if (g_texPaletteHeap == -1) {
-        OSFreeToHeap(__OSCurrHeap, *pal);
-    } else {
-        OSFreeToHeap(g_texPaletteHeap, *pal);
-    }
-    *pal = 0;
-}
-
-/* The SDK's TEXGet. */
-TEXDescriptor *TEXGetPaletteEntry(TEXPalette *pal, unsigned int id)
-{
-    return &pal->descriptorArray[id];
 }
 
 /* Turns the file's offsets into pointers (the SDK's UnpackTexPalette). */
@@ -162,7 +103,7 @@ void TEXLoadPalette(TEXPalette **pal, const char *path)
     if (g_texPaletteCompressed == 1) DVDClose(&file);
     g_texPaletteTotalLoadedSize += size;
     if (g_texPaletteCompressed == 0) {
-        if (!DVDLoad_ReadChunkHandle(&file, *pal, size, 0, 9)) {
+        if (!(unsigned char)DVDLoad_ReadChunkHandle((struct DVDLoadFile *)&file, *pal, size, 0, 9)) {
             OSFreeToHeap(__OSCurrHeap, *pal);
             *pal = 0;
             DVDClose(&file);
@@ -183,10 +124,63 @@ void TEXLoadPalette(TEXPalette **pal, const char *path)
     UnpackTexPalette(*pal);
 }
 
-void TEXLoadPalette_Retry(TEXPalette **pal, const char *path)
+/* The SDK's TEXGet. */
+TEXDescriptor *TEXGetPaletteEntry(TEXPalette *pal, unsigned int id)
 {
-    while (!*pal) {
-        *pal = 0;
-        TEXLoadPalette(pal, path);
+    return &pal->descriptorArray[id];
+}
+
+void TEXReleasePalette(TEXPalette **pal)
+{
+    char buf[0x200];
+
+    sprintf(buf, "TEXReleasePalette %08x %08x\n", pal, *pal);
+    if (g_texPaletteHeap == -1) {
+        OSFreeToHeap(__OSCurrHeap, *pal);
+    } else {
+        OSFreeToHeap(g_texPaletteHeap, *pal);
     }
+    *pal = 0;
+}
+
+/* The SDK's TEXGetGXTexObjFromPalette. */
+void TEXBindPaletteEntry_RGB(TEXPalette *pal, GXTexObj *obj, int id)
+{
+    TEXDescriptor *descriptors = pal->descriptorArray;
+    unsigned char mipMap;
+    TEXHeader *tex;
+
+    if (descriptors[id].tex->minLOD == descriptors[id].tex->maxLOD) {
+        mipMap = 0;
+    } else {
+        mipMap = 1;
+    }
+    tex = descriptors[id].tex;
+    GXInitTexObj(obj, tex->data, tex->width, tex->height, (GXTexFmt)tex->format, tex->wrapS, tex->wrapT, mipMap);
+    tex = descriptors[id].tex;
+    GXInitTexObjLOD(obj, tex->minFilter, tex->magFilter, tex->minLOD, tex->maxLOD, tex->lodBias, GX_FALSE,
+                    tex->edgeLODEnable, GX_ANISO_1);
+}
+
+/* The SDK's TEXGetGXTexObjFromPaletteCI. */
+void TEXBindPaletteEntry_CI(TEXPalette *pal, GXTexObj *obj, GXTlutObj *tlutObj, unsigned int tlutName, int id)
+{
+    TEXDescriptor *tdp = &pal->descriptorArray[id];
+    unsigned char mipMap;
+    TEXHeader *tex;
+    CLUTHeader *clut;
+
+    if (tdp->tex->minLOD == tdp->tex->maxLOD) {
+        mipMap = 0;
+    } else {
+        mipMap = 1;
+    }
+    clut = tdp->clut;
+    GXInitTlutObj(tlutObj, clut->data, clut->format, clut->numEntries);
+    tex = tdp->tex;
+    GXInitTexObjCI(obj, tex->data, tex->width, tex->height, (GXCITexFmt)tex->format, tex->wrapS, tex->wrapT,
+                   mipMap, tlutName);
+    tex = tdp->tex;
+    GXInitTexObjLOD(obj, tex->minFilter, tex->magFilter, tex->minLOD, tex->maxLOD, tex->lodBias, GX_FALSE,
+                    tex->edgeLODEnable, GX_ANISO_1);
 }

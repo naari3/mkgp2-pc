@@ -1,26 +1,21 @@
 /* clObjCollChecker and CollisionObject, 0x80207E3C..0x80209330: the
  * sphere/box overlap tests, the pair test and the per-frame update of the
  * collision lists, and the collision object setters. */
-#define CLOBJCOLLCHECKER_OWNER
 #include "game/clObjCollChecker.h"
+#include "game/types/Vec3c.h"
 #include "game/Collision.h"
 #include "game/CollisionObjectPrivate.h"
 
-
 #include "game/MathInline.h"
 
+/* The C++ library's sqrt for a float: a call of sqrtf. The tests use it and
+ * Col_Normalize uses sqrtf: the compiler hands out the spill slots by the depth
+ * of the inline calls, which tells the two apart. */
+static inline float Sqrt(float x) { return sqrtf(x); }
+
+/* Makes v unit length (a zero vector stays zero). */
 static inline void Col_Normalize(Vec *v) {
-    float len = v->x * v->x + v->y * v->y + v->z * v->z;
-    /* MathInline_sqrtf written out: calling it does not match. */
-    if (len > 0.0f) {
-        volatile float y;
-        double guess = __frsqrte(len);
-        guess = 0.5 * guess * (3.0 - len * (guess * guess));
-        guess = 0.5 * guess * (3.0 - len * (guess * guess));
-        guess = 0.5 * guess * (3.0 - len * (guess * guess));
-        y = (float)(len * guess);
-        len = y;
-    }
+    float len = sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
     if (0.0f != len) {
         float inv = 1.0f / len;
         v->x *= inv;
@@ -30,21 +25,21 @@ static inline void Col_Normalize(Vec *v) {
 }
 
 /* Box support offset along dir, with ext added to the half extents. */
-static inline void Col_BoxSupport(CollisionObject *o, Vec *ext, Vec *dir, Vec *out, Vec &row) {
+inline void CollisionObject::BoxSupport(Vec *ext, Vec *dir, Vec *out, Vec &row) {
     Mtx s;
     Mtx r;
     Mtx t;
-    PSVECAdd(ext, &o->half, ext);
+    PSVECAdd(ext, &half, ext);
     PSMTXIdentity(s);
     s[0][0] = ext->x;
     s[1][1] = ext->y;
     s[2][2] = ext->z;
     PSMTXIdentity(r);
-    PSMTXRotRad(t, 'z', -o->rot.z);
+    PSMTXRotRad(t, 'z', -rot.z);
     PSMTXConcat(r, t, r);
-    PSMTXRotRad(t, 'x', -o->rot.x);
+    PSMTXRotRad(t, 'x', -rot.x);
     PSMTXConcat(r, t, r);
-    PSMTXRotRad(t, 'y', -o->rot.y);
+    PSMTXRotRad(t, 'y', -rot.y);
     PSMTXConcat(r, t, r);
     PSMTXConcat(s, r, s);
     row.x = s[0][0];
@@ -63,77 +58,28 @@ static inline void Col_BoxSupport(CollisionObject *o, Vec *ext, Vec *dir, Vec *o
 
 static inline int Col_GetType(const CollisionObject *o) { return o->type; }
 
-static inline void Col_Support(CollisionObject *o, Vec *dir, Vec *out) {
+inline void CollisionObject::Support(Vec *dir, Vec *out, float margin) {
     Vec ext;
     Vec row;
-    if (Col_GetType(o) != 1) {
+    if (Col_GetType(this) != COLL_BOX) {
         out->x = 0.0f;
         out->y = 0.0f;
         out->z = 0.0f;
     } else {
-        ext.x = 0.0f;
-        ext.y = 0.0f;
-        ext.z = 0.0f;
-        Col_BoxSupport(o, &ext, dir, out, row);
+        ext.x = margin;
+        ext.y = margin;
+        ext.z = margin;
+        BoxSupport(&ext, dir, out, row);
     }
 }
 
-float clObjCollChecker::CalcPenetration(CollisionObject *a, CollisionObject *b) {
-    float dist = MathInline_sqrtf(PSVECSquareDistance(&a->pos, &b->pos));
-    Vec dir;
-    Vec sup;
-    PSVECSubtract(&b->pos, &a->pos, &dir);
-    Col_Normalize(&dir);
-    Col_Support(a, &dir, &sup);
-    float ra = PSVECMag(&sup);
-    PSVECSubtract(&a->pos, &b->pos, &dir);
-    Col_Normalize(&dir);
-    Col_Support(b, &dir, &sup);
-    float sum = ra + PSVECMag(&sup);
-    sum = sum * sum;
-    float d = MathInline_sqrtf(sum) - dist;
-    if (d < 0.0f) {
-        d = -1.0f;
-    }
-    return d;
-}
-
-float clObjCollChecker::SphereBox(CollisionObject *a, CollisionObject *b) {
-    float dist = MathInline_sqrtf(PSVECSquareDistance(&a->pos, &b->pos));
-    Vec dir;
-    Vec sup;
-    PSVECSubtract(&a->pos, &b->pos, &dir);
-    Col_Normalize(&dir);
-    float r = a->radius;
-    if (b->type != 1) {
-        sup.x = 0.0f;
-        sup.y = 0.0f;
-        sup.z = 0.0f;
-    } else {
-        Vec row;
-        Vec ext;
-        ext.x = r;
-        ext.y = r;
-        ext.z = r;
-        Col_BoxSupport(b, &ext, &dir, &sup, row);
-    }
-    float d = PSVECMag(&sup) - dist;
-    if (d < 0.0f) {
-        d = -1.0f;
-    }
-    return d;
-}
-
-
-/* Box support offset along dir, with ext added to the half extents. */
-
-static inline void Col_GetSupport(CollisionObject *o, Vec *dir, Vec *out) {
-    switch (o->type) {
-    case 0:
-        PSVECScale(dir, out, o->radius);
+inline void CollisionObject::GetSupport(Vec *dir, Vec *out) {
+    switch (type) {
+    case COLL_SPHERE:
+        PSVECScale(dir, out, radius);
         break;
-    case 1:
-        Col_Support(o, dir, out);
+    case COLL_BOX:
+        Support(dir, out);
         break;
     default:
         out->x = 0.0f;
@@ -143,22 +89,33 @@ static inline void Col_GetSupport(CollisionObject *o, Vec *dir, Vec *out) {
     }
 }
 
-/* Writes o's contact against other, pushing out from `from` toward `to`. */
-static inline float Col_SphereSphere(CollisionObject *a, CollisionObject *b) {
-    float dsq = PSVECSquareDistance(&a->pos, &b->pos);
-    float rs = a->radius + b->radius;
-    float d = MathInline_sqrtf(rs * rs) - MathInline_sqrtf(dsq);
+inline float CollisionObject::SphereSphere(CollisionObject *b) {
+    float dsq = PSVECSquareDistance(&pos, &b->pos);
+    float rs = radius + b->radius;
+    float d = Sqrt(rs * rs) - Sqrt(dsq);
     if (d < 0.0f) {
         return -1.0f;
     }
     return d;
 }
 
+/* Clears the last test's result. Parsed before Update, so its zero vector
+ * is the first object of the unit's .rodata and Update's own is the second. */
+inline void CollisionObject::ClearHit() {
+    Vec zero = {0.0f, 0.0f, 0.0f};
+    hit = 0;
+    depth = 0.0f;
+    normal = zero;
+    contact = zero;
+    other = 0;
+}
+
+/* Writes o's contact against other, pushing out from `from` toward `to`. */
 #define COL_RESOLVE(o, oth, from, to, dep)              \
     do {                                                \
         PSVECSubtract(from, to, &dir);                  \
         Col_Normalize(&dir);                            \
-        Col_GetSupport(o, &dir, &sup);                  \
+        o->GetSupport(&dir, &sup);                  \
         PSVECAdd(&sup, &(o)->pos, &sup);                \
         (o)->hit = 1;                                   \
         (o)->depth = dep;                               \
@@ -167,60 +124,55 @@ static inline float Col_SphereSphere(CollisionObject *a, CollisionObject *b) {
         (o)->other = oth;                               \
     } while (0)
 
-void clObjCollChecker::TestPair(CollisionObject *a, CollisionObject *b) {
-    if (a == 0 || b == 0) {
-        return;
-    }
-    if (a == b) {
-        return;
-    }
-    if (a->hit && b->hit) {
-        return;
-    }
-    float depth = 0.0f;
-    switch (a->type) {
-    case 0:
-        if (b->type == 0) {
-            depth = Col_SphereSphere(a, b);
-        } else if (b->type == 1) {
-            depth = SphereBox(a, b);
-        }
-        break;
-    case 1:
-        if (b->type == 0) {
-            depth = SphereBox(b, a);
-        } else if (b->type == 1) {
-            depth = CalcPenetration(a, b);
-        }
-        break;
-    }
-    if (depth >= 0.0f) {
-        Vec dir;
-        Vec sup;
-        Vec *pa = &a->pos;
-        Vec *pb = &b->pos;
-        if (!a->hit) {
-            COL_RESOLVE(a, b, pa, pb, depth);
-        }
-        if (!b->hit) {
-            COL_RESOLVE(b, a, pb, pa, depth);
-        }
-    }
+CollisionObject::CollisionObject(int type, int ownerId) {
+    next = 0;
+    this->type = type;
+    this->ownerId = ownerId;
+    pos.x = 0.0f;
+    pos.y = 0.0f;
+    pos.z = 0.0f;
+    radius = 0.0f;
+    half.x = 0.0f;
+    half.y = 0.0f;
+    half.z = 0.0f;
+    rot.x = 0.0f;
+    rot.y = 0.0f;
+    rot.z = 0.0f;
+    ClearHit();
 }
 
-extern "C" void CollisionMgr_Render(void) {}
+CollisionObject::~CollisionObject() {}
 
-/* Clears the last test's result. Parsed before Update, so its zero vector
- * is the first object of the unit's .rodata and Update's own is the second. */
-static inline void ClearHit(CollisionObject *o) {
-    Vec zero = {0.0f, 0.0f, 0.0f};
-    o->hit = 0;
-    o->depth = 0.0f;
-    o->normal = zero;
-    o->contact = zero;
-    o->other = 0;
+void CollisionObject::SetPosAndBounds(const Vec *pos, const Vec *rot, float hx, float hy, float hz) {
+    type = COLL_BOX;
+    half.x = hx;
+    half.y = hy;
+    half.z = hz;
+    this->pos = *pos;
+    SetVec(&this->rot, rot->x, rot->y, rot->z);
 }
 
+void CollisionObject::SetBox(const Vec *pos, const Vec *rot, float hx, float hy, float hz) {
+    type = COLL_BOX;
+    half.x = hx;
+    half.y = hy;
+    half.z = hz;
+    float x = pos->x, y = pos->y, z = pos->z;
+    this->pos.x = x;
+    this->pos.y = y;
+    this->pos.z = z;
+    SetVec(&this->rot, rot->x, rot->y, rot->z);
+}
+
+clObjCollChecker::clObjCollChecker() {}
+
+clObjCollChecker::~clObjCollChecker() {}
+
+void clObjCollChecker::Add(CollisionObject *obj, int list) { lists[list].push_back(obj); }
+
+/* Once a frame: clears every object's hit, then tests each pair of objects
+ * added to the same list (objects in different lists never meet) and empties
+ * the lists; they are added again every frame. */
 void clObjCollChecker::Update() {
     std::vector<CollisionObject *> *v = lists;
     for (int i = 0; i < 2; i++, v++) {
@@ -256,54 +208,85 @@ void clObjCollChecker::Update() {
     }
 }
 
-void clObjCollChecker::Add(CollisionObject *obj, int list) { lists[list].push_back(obj); }
+/* The debug draw: empty in this build. */
+void clObjCollChecker::Render() {}
 
-clObjCollChecker::~clObjCollChecker() {}
-
-clObjCollChecker::clObjCollChecker() {}
-
-static inline void SetVector(Vec *dst, float x, float y, float z) {
-    dst->x = x;
-    dst->y = y;
-    dst->z = z;
+/* Resolves one pair: the overlap depth by their shapes, then each object not
+ * already hit this frame records the other, the depth and the normal. */
+void clObjCollChecker::TestPair(CollisionObject *a, CollisionObject *b) {
+    if (a == 0 || b == 0) {
+        return;
+    }
+    if (a == b) {
+        return;
+    }
+    if (a->hit && b->hit) {
+        return;
+    }
+    float depth = 0.0f;
+    switch (a->type) {
+    case COLL_SPHERE:
+        if (b->type == COLL_SPHERE) {
+            depth = a->SphereSphere(b);
+        } else if (b->type == COLL_BOX) {
+            depth = SphereBox(a, b);
+        }
+        break;
+    case COLL_BOX:
+        if (b->type == COLL_SPHERE) {
+            depth = SphereBox(b, a);
+        } else if (b->type == COLL_BOX) {
+            depth = CalcPenetration(a, b);
+        }
+        break;
+    }
+    if (depth >= 0.0f) {
+        Vec dir;
+        Vec sup;
+        Vec *pa = &a->pos;
+        Vec *pb = &b->pos;
+        if (!a->hit) {
+            COL_RESOLVE(a, b, pa, pb, depth);
+        }
+        if (!b->hit) {
+            COL_RESOLVE(b, a, pb, pa, depth);
+        }
+    }
 }
 
-void CollisionObject::SetBox(const Vec *pos, const Vec *rot, float hx, float hy, float hz) {
-    type = 1;
-    half.x = hx;
-    half.y = hy;
-    half.z = hz;
-    float x = pos->x, y = pos->y, z = pos->z;
-    this->pos.x = x;
-    this->pos.y = y;
-    this->pos.z = z;
-    SetVector(&this->rot, rot->x, rot->y, rot->z);
+/* The overlap of sphere a and box b along the line between their centres
+ * (the box's extent that way plus the radius, minus the distance); -1 if apart. */
+float clObjCollChecker::SphereBox(CollisionObject *a, CollisionObject *b) {
+    float dist = Sqrt(PSVECSquareDistance(&a->pos, &b->pos));
+    Vec dir;
+    Vec sup;
+    PSVECSubtract(&a->pos, &b->pos, &dir);
+    Col_Normalize(&dir);
+    b->Support(&dir, &sup, a->radius);
+    float d = PSVECMag(&sup) - dist;
+    if (d < 0.0f) {
+        d = -1.0f;
+    }
+    return d;
 }
 
-void CollisionObject::SetPosAndBounds(const Vec *pos, const Vec *rot, float hx, float hy, float hz) {
-    type = 1;
-    half.x = hx;
-    half.y = hy;
-    half.z = hz;
-    this->pos = *pos;
-    SetVector(&this->rot, rot->x, rot->y, rot->z);
-}
-
-CollisionObject::~CollisionObject() {}
-
-CollisionObject::CollisionObject(int type, int ownerId) {
-    next = 0;
-    this->type = type;
-    this->ownerId = ownerId;
-    pos.x = 0.0f;
-    pos.y = 0.0f;
-    pos.z = 0.0f;
-    radius = 0.0f;
-    half.x = 0.0f;
-    half.y = 0.0f;
-    half.z = 0.0f;
-    rot.x = 0.0f;
-    rot.y = 0.0f;
-    rot.z = 0.0f;
-    ClearHit(this);
+/* The same for two boxes, from both extents along the centre line. */
+float clObjCollChecker::CalcPenetration(CollisionObject *a, CollisionObject *b) {
+    float dist = Sqrt(PSVECSquareDistance(&a->pos, &b->pos));
+    Vec dir;
+    Vec sup;
+    PSVECSubtract(&b->pos, &a->pos, &dir);
+    Col_Normalize(&dir);
+    a->Support(&dir, &sup);
+    float ra = PSVECMag(&sup);
+    PSVECSubtract(&a->pos, &b->pos, &dir);
+    Col_Normalize(&dir);
+    b->Support(&dir, &sup);
+    float sum = ra + PSVECMag(&sup);
+    sum *= sum;
+    float d = Sqrt(sum) - dist;
+    if (d < 0.0f) {
+        d = -1.0f;
+    }
+    return d;
 }

@@ -15,8 +15,8 @@ unsigned char g_roundResultBuffer[0x24] __attribute__((aligned(32))); /* the one
 #include "game/types/PlayerData.h"
 #include "game/Debug.h"
 #include "game/types/mem_fns.h"
-#include "game/PlayerData_AllCupsCleared3rd.h"
-unsigned char RoundCupIsCompleted(PlayerData *data, int cc, int cup, int mode);
+#include "game/PlayerData_IsUraUnlocked.h"
+unsigned char RoundCupIsCompleted(PlayerData *data, int cc, int cup, int ura);
 }
 
 #define ROUNDRESULT_IMPL
@@ -30,8 +30,23 @@ extern "C" { RoundResult *g_roundResult; int g_cc150RaceCount; }
  * data puts the definition in this file. */
 extern "C" { int g_pendingEnding = -1; }
 
-void RoundResult::operator delete(void *) { memset(g_roundResultBuffer, 0, sizeof(g_roundResultBuffer)); }
+extern "C" RoundResult *RoundResult_GetInstance(void) {
+    if (g_roundResult == 0) {
+        g_roundResult = new RoundResult;
+    }
+    return g_roundResult;
+}
 
+extern "C" void RoundResult_Destroy(void) {
+    if (g_roundResult) {
+        delete g_roundResult;
+        g_roundResult = 0;
+    }
+}
+
+/* Whether the round result screen follows: in GP after winning one of the
+ * first three rounds of a cup, or for a challenge cup not yet completed once
+ * its race is over; in versus after winning. */
 static inline bool ShouldShowResult() {
     PlayerData *pd = &g_playerData;
     int mode = g_gameMode;
@@ -44,7 +59,7 @@ static inline bool ShouldShowResult() {
             }
         } else {
             CcClass cc = g_ccClass;
-            if (!RoundCupIsCompleted(pd, cc, cup, PlayerData_AllCupsCleared3rd(pd, cc)) && g_raceEnded) {
+            if (!RoundCupIsCompleted(pd, cc, cup, PlayerData_IsUraUnlocked(pd, cc)) && g_raceEnded) {
                 return 1;
             }
         }
@@ -58,16 +73,4 @@ static inline bool ShouldShowResult() {
 
 void RoundResult::UpdateShowResult() { showResult = ShouldShowResult(); }
 
-extern "C" void RoundResult_Destroy(void) {
-    if (g_roundResult) {
-        delete g_roundResult;
-        g_roundResult = 0;
-    }
-}
-
-extern "C" RoundResult *RoundResult_GetInstance(void) {
-    if (g_roundResult == 0) {
-        g_roundResult = new RoundResult;
-    }
-    return g_roundResult;
-}
+void RoundResult::operator delete(void *) { memset(g_roundResultBuffer, 0, sizeof(g_roundResultBuffer)); }

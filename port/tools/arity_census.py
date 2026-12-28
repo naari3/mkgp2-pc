@@ -3,8 +3,8 @@
 
 The matching build only compares machine code, so a call written through a
 local prototype with fewer parameters still matches when the missing argument
-happens to be in the right register already (`buf = Alloc(n);
-DisplayContext_Init();`). On PC the callee then reads garbage. This compiles
+happens to be in the right register already (`buf = __nw__FUl(n);
+__ct__14DisplayContextFv();`). On PC the callee then reads garbage. This compiles
 every unit to LLVM IR with the census flags and compares each direct call's
 argument count with the definition's parameter count.
 

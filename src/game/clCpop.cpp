@@ -2,11 +2,9 @@
  * The card prompts of the challenge result (clCpopSuccess, clCpopFail,
  * clCpopFail1), 0x802174F4..0x80218B5C. The text sprite row they draw is
  * TextRow.cpp, the unit in front. Built with -inline deferred and -sym on:
- * the functions are generated in the reverse of this order, and those
- * defined in the .inc files get .text sections of their own after the main
- * file's functions.
+ * the functions are generated in the reverse of this order, and the two
+ * Finish of types/clCpop.h get a .text section of their own after them.
  */
-#define GAME_FLOWFADERI_CTOR_OUT_OF_LINE
 #include "game/CoinMilestone.h"
 #include "game/TextRenderer_Draw.h"
 #include "game/GameIds.h"
@@ -27,13 +25,14 @@ extern "C" {
 #include "game/clGame.h"
 #include "game/SpriteGroupCreate.h"
 #include "game/SpriteHandle.h"
+#include <dolphin/gx/GXEnum.h>
 }
 
 static inline unsigned int PackRGBA(unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
     return (r << 24) | (g << 16) | (b << 8) | a;
 }
 
-static inline int PromptRes() { return IsCardValid() == 1 ? 0xB1A : 0xCD7; }
+static inline int PromptRes() { return IsCardPlayAvailable() == 1 ? RES_POP_FINISH : RES_POP_SUCCESS_E; }
 
 /* Card logo bouncing in (vtable __vt__11clCpopFail1). */
 struct clCpopFail1 : clCTaskInterface {
@@ -51,8 +50,6 @@ struct clCpopFail1 : clCTaskInterface {
     void Draw();
 };
 
-#include "src/game/clCpop_counterctor.inc"
-#include "src/game/clCpop_failfinish.inc"
 
 clCpopFail1::clCpopFail1(int layer_, int id_) : clCTaskInterface(id_), layer(layer_) {
     yKeys.reset(new clFloatCntSchedule(11, -5.0f, 310.0f));
@@ -79,11 +76,11 @@ void clCpopFail1::Finish() { delete this; }
 void clCpopFail1::Update() {
     ResCtrl rc;
     if (g_cupId == CUP_RB_CHALLENGE) {
-        rc.resId = 0x14B6;
-    } else if (IsCardValid() == 1) {
-        rc.resId = 0xB1B;
+        rc.resId = RES_POP_MISS;
+    } else if (IsCardPlayAvailable() == 1) {
+        rc.resId = RES_POP_TIME_UP;
     } else {
-        rc.resId = 0xCD8;
+        rc.resId = RES_POP_FAILURE_E;
     }
     rc.Show(320.0f, yAnim->tween->Value(), 1.0f);
     rc.SetScaleXY(scaleXAnim->tween->Value(), scaleYAnim->tween->Value());
@@ -107,11 +104,11 @@ clCpopFail::~clCpopFail() {}
 
 extern "C" void clCpopFail_Preload(void) {
     if (g_cupId == CUP_RB_CHALLENGE) {
-        PreloadResource(0x14B6);
-    } else if (IsCardValid() == 1) {
-        PreloadResource(0xB1B);
+        PreloadResource(RES_POP_MISS);
+    } else if (IsCardPlayAvailable() == 1) {
+        PreloadResource(RES_POP_TIME_UP);
     } else {
-        PreloadResource(0xCD8);
+        PreloadResource(RES_POP_FAILURE_E);
     }
 }
 
@@ -145,13 +142,16 @@ clCpopSuccess::~clCpopSuccess() {
 }
 
 extern "C" void clCpopSuccess_Preload(void) {
-    if (IsCardValid() == 1) {
-        PreloadResource(0xB1A);
+    if (IsCardPlayAvailable() == 1) {
+        PreloadResource(RES_POP_FINISH);
     } else {
-        PreloadResource(0xCD7);
+        PreloadResource(RES_POP_SUCCESS_E);
     }
 }
 
+/* The challenge "SUCCESS" (with a card "FINISH") word: grows in from 0.3 with
+ * a bounce and a white flash, an additive copy swelling and fading behind
+ * it, then holds about 80 frames before the squash that starts Hold. */
 void clCpopSuccess::Intro() {
     float sx = scale[0].Value();
     float sy = scale[1].Value();
@@ -171,9 +171,9 @@ void clCpopSuccess::Intro() {
     rc.Clear();
     rc.resId = PromptRes();
     rc.SetScaleXY(gs, gs);
-    rc.blendMode = 1;
-    rc.blendSrc = 1;
-    rc.blendDst = 1;
+    rc.blendMode = GX_BM_BLEND;
+    rc.blendSrc = GX_BL_ONE;
+    rc.blendDst = GX_BL_ONE;
     rc.Show(sPromptPos[0], sPromptPos[1], 1.0f);
     rc.SetColor(PackRGBA(g, g, g, 0xFF));
     rc.DrawOnce(layer);
@@ -222,6 +222,8 @@ void clCpopSuccess::Intro() {
     }
 }
 
+/* The word squashes, then vanishes as two additive copies stretch and slide
+ * apart (106 pixels each way); finishState is set at the end. */
 void clCpopSuccess::Hold() {
     float sx = scale[0].Value();
     float sy = scale[1].Value();
@@ -243,9 +245,9 @@ void clCpopSuccess::Hold() {
     rc.Clear();
     rc.resId = PromptRes();
     rc.SetScaleXY(gx, gy);
-    rc.blendMode = 1;
-    rc.blendSrc = 1;
-    rc.blendDst = 1;
+    rc.blendMode = GX_BM_BLEND;
+    rc.blendSrc = GX_BL_ONE;
+    rc.blendDst = GX_BL_ONE;
     rc.Show(sPromptPos[0] + off, sPromptPos[1], 1.0f);
     rc.SetColor(PackRGBA(g, g, g, 0xFF));
     rc.DrawOnce(layer);
@@ -286,4 +288,3 @@ void clCpopSuccess::Update() {
 
 void clCpopSuccess::Draw() {}
 
-#include "src/game/clCpop_successfinish.inc"

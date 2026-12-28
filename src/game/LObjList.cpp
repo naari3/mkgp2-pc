@@ -2,34 +2,14 @@
 #include "game/LObjList.h"
 #include "game/types/hsd_desc.h"
 #include "game/types/LObjList.h"
-extern "C" {
 #include "sysdolphin/baselib/lobj.h"
 #include "game/clRom.h"
 #include "game/types/clRom.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
+#include "sysdolphin/baselib/archive.h"
+extern "C" {
 /* The head of the scene's light list (.sbss 0x806D1130). */
-struct HSD_LObj *g_sceneLights;
-
-int LObjList::ApplyForCObj() {
-    if (!this->archive) return 0;
-    HSD_LObjDeleteCurrentAll(0);
-    for (int i = 0; i < 8; ++i) {
-        if (this->lights[i]) HSD_LObjAddCurrent(this->lights[i]);
-    }
-    return 1;
-}
-extern "C++" LObjList::~LObjList() {
-    if (archive) {
-        for (int i = 0; i < 8; ++i) {
-            if (lights[i]) HSD_LObjRemoveAll(lights[i]);
-        }
-        clRom_Release(archive);
-    }
-    if (g_sceneLights) {
-        HSD_LObjRemoveAll(g_sceneLights);
-        g_sceneLights = 0;
-    }
-}
+HSD_LObj *g_sceneLights;
 }
 
 /* The constructor loads a scene archive and its lights into the list. */
@@ -50,43 +30,81 @@ BuiltinLightDesc g_sceneFillLightDesc = {
 BuiltinLightDesc g_sceneDefaultLightDesc = {
     0, &g_sceneFillLightDesc, 0x0004, 0, { 0xFF, 0xFF, 0xFF, 0xFF }, 0, 0, 0
 };
-extern "C" {
-#include "sysdolphin/baselib/archive.h"
 
-static inline void LoadSeparateLights(LObjList* self) {
+inline void LObjList::LoadSeparateLights() {
     int i;
-    for (i = 0; i < 8; ++i) {
-        BuiltinSceneLight* entry = self->scene->lights[i];
-        if (!entry) break;
-        if (entry->desc) self->lights[i] = HSD_LObjLoadDesc(entry->desc);
-    }
-}
-static inline void LoadSceneLights(LObjList* self, unsigned char chainLights) {
-    int i;
-    if (self->scene->lights) {
-        if (chainLights == 1) {
-            BuiltinLightDesc* prev = self->scene->lights[0]->desc;
-            if (!prev) return;
-            for (i = 1; self->scene->lights[i]; ++i) {
-                prev->next = self->scene->lights[i]->desc;
-                prev = self->scene->lights[i]->desc;
-            }
-            self->lights[0] = HSD_LObjLoadDesc(self->scene->lights[0]->desc);
-        } else {
-            LoadSeparateLights(self);
+    for (i = 0; i < LOBJ_LIST_LIGHTS; ++i) {
+        BuiltinSceneLight *entry = scene->lights[i];
+        if (!entry) {
+            break;
         }
-        if (!g_sceneLights) g_sceneLights = HSD_LObjLoadDesc(&g_sceneDefaultLightDesc);
+        if (entry->desc) {
+            lights[i] = HSD_LObjLoadDesc(entry->desc);
+        }
     }
 }
 
-extern "C++" LObjList::LObjList(const char* path, unsigned char chainLights) {
+/* Loads the scene's lights: chained into one light list from the first, or
+ * one by one; and the default scene light once. */
+inline void LObjList::LoadSceneLights(unsigned char chainLights) {
+    int i;
+    if (scene->lights) {
+        if (chainLights == 1) {
+            BuiltinLightDesc *prev = scene->lights[0]->desc;
+            if (!prev) {
+                return;
+            }
+            for (i = 1; scene->lights[i]; ++i) {
+                prev->next = scene->lights[i]->desc;
+                prev = scene->lights[i]->desc;
+            }
+            lights[0] = HSD_LObjLoadDesc(scene->lights[0]->desc);
+        } else {
+            LoadSeparateLights();
+        }
+        if (!g_sceneLights) {
+            g_sceneLights = HSD_LObjLoadDesc(&g_sceneDefaultLightDesc);
+        }
+    }
+}
+
+LObjList::LObjList(const char* path, unsigned char chainLights) {
     int i;
     archive = 0;
-    for (i = 0; i < 8; ++i) lights[i] = 0;
+    for (i = 0; i < LOBJ_LIST_LIGHTS; ++i) lights[i] = 0;
     archive = FileLoader_Open(path);
     if (archive) {
-        scene = (BuiltinSceneDesc*)HSD_ArchiveGetPublicAddress(archive->GetCurrent(), "scene_data");
-        LoadSceneLights(this, chainLights);
+        scene = (BuiltinSceneDesc *)HSD_ArchiveGetPublicAddress(archive->GetCurrent(), "scene_data");
+        LoadSceneLights(chainLights);
     }
 }
+
+/* Removes the loaded lights and releases the archive, and the default
+ * scene light. */
+LObjList::~LObjList() {
+    if (archive) {
+        for (int i = 0; i < LOBJ_LIST_LIGHTS; ++i) {
+            if (lights[i]) {
+                HSD_LObjRemoveAll(lights[i]);
+            }
+        }
+        archive->Release();
+    }
+    if (g_sceneLights) {
+        HSD_LObjRemoveAll(g_sceneLights);
+        g_sceneLights = 0;
+    }
+}
+
+int LObjList::ApplyForCObj() {
+    if (!this->archive) {
+        return 0;
+    }
+    HSD_LObjDeleteCurrentAll(0);
+    for (int i = 0; i < LOBJ_LIST_LIGHTS; ++i) {
+        if (this->lights[i]) {
+            HSD_LObjAddCurrent(this->lights[i]);
+        }
+    }
+    return 1;
 }

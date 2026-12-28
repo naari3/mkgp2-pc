@@ -4,8 +4,8 @@
 struct ItemObject;
 
 /* ItemClassRow::targetPick, KartDriver::itemKind and RearTargetPicker::type:
- * which other kart the held item aims at. RearTargetPicker_Init chooses the
- * range test from it (FindRearTarget_v3 / _v2 / _v1), and a thrown item
+ * which other kart the held item aims at. RearTargetPicker::Init chooses the
+ * range test from it (FindMeleeTarget / FindTongueTarget / FindRangedTarget), and a thrown item
  * homes on the picked kart when the value is ITEMTARGET_RANGED (KartItem).
  * The '***' rows hold 0. */
 enum ItemTargetPick {
@@ -27,7 +27,7 @@ typedef struct ItemClassRow {
     signed char targetPick; /* enum ItemTargetPick */
     unsigned char pad9[3];
     const char *name;
-    unsigned char effect;
+    unsigned char effect;  /* DrawEffectType of its hit flash; only the DRAWFX_HIT_FLASH_* values spawn one */
     unsigned char pad11[3];
 } ItemClassRow;
 

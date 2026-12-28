@@ -1,10 +1,12 @@
 /*
- * Kart alert panel @ 0x802506F8..0x80250F34 (vtable __vt__9clRubStar).
+ * Super star panel @ 0x802506F8..0x80250F34 (vtable __vt__9clRubStar).
  *
- * Watches the kart slots for a kart carrying the 0x8000 state flag and
- * shows its driver's name (or character name) with two sprites; OnItem
- * keeps the panel up while the local kart holds a time bomb or a handle or
- * dizzy germ (items 0x2E..0x31).
+ * Watches the kart slots for a kart under the super star (ITEMFX_SUPER_STAR)
+ * and shows its driver's name (or character name) with two sprites. OnItem
+ * hides the panel while the local kart holds a time bomb or a handle or
+ * dizzy germ (items 0x2E..0x31), until the timer runs out or the germ no
+ * longer sticks (ITEMFX_KIN_STUCK); the debug prints call this "Super Star
+ * Stop" and "Restart".
  *
  * Built with -inline deferred: the functions are in the reverse of their
  * .text order. The unit's .rodata starts with the speed table of
@@ -14,10 +16,8 @@
 /* The counters' destructors are inline here: the unit writes weak tables
  * for clCounterInterface and clFloatCounter, which the linker drops; their
  * names stay at the end of .rodata (0x803F1048). */
-#define CLCOUNTERS_INLINE_DTORS
-#define SPRITEHANDLE_ALPHA_INT /* see game/SpriteHandle.h */
-#define SPRITEHANDLE_ACTIVE_UCHAR
 #include "game/types/bitfields.h"
+#include "game/GameIds.h"
 #include "game/TextRenderer_Draw.h"
 
 #include "game/FlowScene.h"
@@ -31,12 +31,11 @@ extern "C" {
 /* MSL <wchar.h>, which game units do not see. */
 unsigned short *wcsncpy(unsigned short *dst, const unsigned short *src, unsigned long n);
 #include "game/SpriteHandle.h"
-#include "game/types/tween_set_order.h"
 #include "game/Debug.h"
 }
 
 #include "game/speed_curves.h"
-static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/unused_zero.h"
 
 /* Character names (kana, then upper-case romaji), indexed by character id. */
 extern "C" {
@@ -60,16 +59,13 @@ static const Vec2 sBase = { 320.0f, 118.0f };
 #include "game/types/SpriteBox.h"
 #include "game/types/TextManager.h"
 #include "game/clGame.h"
-/* An included header sets TEXTMANAGER_EXTERN_DTOR; here the destructor is inlined. */
-inline TextManager::~TextManager() {}
+#include "game/types/RaceContextSlot.h"
 
-static inline bool HasFlag(KartDriver *k, unsigned long long mask) { return (k->itemBus->mask & mask) != 0; }
 
-#include "game/ItemEffectBusInline.h"
 #include "game/types/clRubStar.h"
 
 clRubStar::clRubStar()
-    : active(0), hold(0), hidden(1), fader(new clFloatCounter(0.0f)), text(0), kart(0), timer(0), item(-1) {
+    : active(0), hold(0), hidden(1), fader(new clFloatCounter), text(0), kart(0), timer(0), item(-1) {
     ResCtrl rc;
     rc.resId = RES_BLANK;
     rc.Show(sBase.x + sOffsets[0].x, sBase.y + sOffsets[0].y, 1.0f);
@@ -100,6 +96,9 @@ clRubStar::~clRubStar() {
 
 static void StarRestart(clRubStar *self);
 
+/* The "super star" alert is put on hold while the player carries a
+ * bump-to-pass item, and comes back when the hold times out (154 frames) or
+ * the item is gone. */
 void clRubStar::OnItem(int id, KartDriver *k) {
     if (k) {
         KartDriver *pl = g_playerRenderObj;
@@ -124,7 +123,7 @@ void clRubStar::OnItem(int id, KartDriver *k) {
                 StarRestart(this);
             }
             if (pl) {
-                if (!HasFlag(pl, 0x0800000000000000ULL)) {
+                if (!pl->itemBus->HasFlag(ITEMFX_KIN_STUCK)) {
                     StarRestart(this);
                 }
             }
@@ -140,6 +139,7 @@ static void StarRestart(clRubStar *self) {
     DebugPrintf("Super Star Restart\n");
 }
 
+/* Fades the alert in and out and draws the name; hidden while on hold. */
 void clRubStar::Update() {
     unsigned char vis = 1;
     Refresh();
@@ -155,7 +155,7 @@ void clRubStar::Update() {
         timer--;
     }
     {
-        int alpha = 255.0f * fader->Value();
+        unsigned char alpha = 255.0f * fader->Value();
         int i;
         for (i = 0; i < 2; i++) {
             sprites[i]->SetAlpha(alpha);
@@ -169,13 +169,17 @@ void clRubStar::Update() {
     }
 }
 
+/* Finds a kart with the super star and shows its alert: the live window,
+ * the cabinet slot picture for a kart of this group, and the card name (or
+ * the character's name). Fades out when no kart has the star any more.
+ * Note: wcsncpy copies up to 12 characters into the 6-character name. */
 void clRubStar::Refresh() {
     unsigned char found = 0;
     KartDriver *k;
     int i;
     for (i = 0; i < 6; i++) {
         k = RaceSlot_GetDriverPtr(i);
-        if (k && ItemEffectBus_HasFlag(k->itemBus, 0x800000000000ULL) == 1) {
+        if (k && k->itemBus->HasFlag(ITEMFX_SUPER_STAR) == 1) {
             found = 1;
             break;
         }
@@ -200,7 +204,7 @@ void clRubStar::Refresh() {
         hidden = 0;
         local = 0;
         slot = kart->slot;
-        if (slot != 6) {
+        if (slot != RACESLOT_CPU_KART) {
             int role = PcbSlot_GetByIndex(slot)->hdr.bytes.head.role;
             if (role == g_localPcbRole) {
                 local = 1;
@@ -217,9 +221,9 @@ void clRubStar::Refresh() {
                 wcsncpy(name, p->info.name, 0xC);
             }
         }
-        sprites[0]->SetResource(0x14AB);
+        sprites[0]->SetResource(RES_CP_LIVE_WINDOW);
         if (local == 1) {
-            sprites[1]->SetResource(0x14AC + slot);
+            sprites[1]->SetResource(RES_CP_LIVE_SLOT_1 + slot);
         } else {
             sprites[1]->SetResource(RES_BLANK);
         }

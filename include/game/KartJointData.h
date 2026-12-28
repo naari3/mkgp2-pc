@@ -3,9 +3,7 @@
 
 /* Data of this unit that other units use (tools/data_header.py, from the
  * users' own declarations). */
-#ifdef __cplusplus
 extern "C" {
-#endif
 extern const char *chara_mario_hand_fin_joint[];
 extern const char *chara_mario_hand_goo_joint[];
 extern const char *chara_mario_hand_pa_joint[];
@@ -17,15 +15,6 @@ extern const char *mario_cart_tire_fl_joint[];
 extern const char *mario_cart_tire_fr_joint[];
 extern const char *mario_cart_tire_rl_joint[];
 extern const char *mario_cart_tire_rr_joint[];
-#ifdef __cplusplus
-}
-#endif
-
-/* Data of this unit that other units use (tools/data_header.py, from the
- * users' own declarations). */
-#ifdef __cplusplus
-extern "C" {
-#endif
 extern const char *chara_mario_head_null_joint[];
 extern float g_kartAnimDamageBlendIn;
 extern float g_kartAnimDamageBlendOut;
@@ -80,8 +69,6 @@ extern const char *mario_cart_muffler_l_joint[];
 extern const char *mario_cart_muffler_r_joint[];
 extern const char *mario_cart_position_joint[];
 extern const char *mario_cart_teresa_null_joint[];
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_KARTJOINTDATA_H */

@@ -9,71 +9,71 @@
  * from 0xCC on hold this state. KartFx_MasterTick passes it to the
  * dispatch groups (KartFxDispatchA/B, KartFx_DispatchByStateBits, D, E),
  * which spawn the kart's effects into these slots;
- * DrawEffect_ReleaseCallbackResources ends them all. TornadoEffect fills
- * some of it through setters named for what it passes: terrain types
- * (state), draw special effect (auxAccel), average tire strength (charge),
- * warp transit (active) and pending tire strength (strength). */
+ * DrawEffect::ReleaseCallbackResources ends them all. KartVisual fills
+ * terrain, drawSpecial, tireStrength, dashFx and pendingTireStrength
+ * through the DrawEffect setters of the same names. */
 typedef struct KartFxState KartFxState;
 struct KartFxState {
     /* 0x000 */ KartDriver *kart;
     /* 0x004 */ unsigned char pad_004[0x4];
-    /* 0x008 */ signed char state[2];  /* state byte this frame and last (ring kind) */
+    /* 0x008 */ signed char terrain[2];  /* enum TerrainType of the left and right wheels (KartVisual: SetTerrainTypes) */
     /* 0x00A */ unsigned char pad_00A[0x2];
     /* 0x00C */ Vec prevRoot;   /* kart root position last frame */
     /* 0x018 */ Vec travel;     /* moved since last frame */
     /* 0x024 */ float speed;    /* length of travel, at most 15 */
     /* 0x028 */ Vec viewPos;    /* kart position in view space */
     /* 0x034 */ float viewDist;
-    /* 0x038 */ signed char auxAccel;
+    /* 0x038 */ signed char drawSpecial;  /* SetDrawSpecialEffect */
     /* 0x039 */ unsigned char pad_039[0x3];
-    /* 0x03C */ float charge;
-    /* 0x040 */ signed char active;
+    /* 0x03C */ float tireStrength;  /* average of both wheels (SetAverageTireStrength) */
+    /* 0x040 */ signed char dashFx;  /* SetDashFx: flames, dash lines (KartFx_DispatchDash) */
     /* 0x041 */ unsigned char pad_041[0x3];
-    /* 0x044 */ float strength;    /* ring burst */
+    /* 0x044 */ float pendingTireStrength;  /* SetPendingTireStrength; the ring burst reads and clears it */
     /* 0x048 */ float sparkAccum;  /* drift spark spawn accumulator */
-    /* 0x04C */ DrawEffect *horn;
-    /* 0x050 */ DrawEffect *drift;
+    /* 0x04C */ DrawEffect *spin;
+    /* 0x050 */ DrawEffect *elec;   /* KartFx_ElecTick: dengeki stick or thunder strike */
     /* 0x054 */ unsigned char flashDelay;
     /* 0x055 */ unsigned char flashIndex;
     /* 0x056 */ unsigned char landDelay;
     /* 0x057 */ unsigned char boostPrevious[2];
     /* 0x059 */ unsigned char pad_059[0x3];
-    /* 0x05C */ DrawEffect *streak;
-    /* 0x060 */ DrawEffect *spark;
+    /* 0x05C */ DrawEffect *dizzyStars;
+    /* 0x060 */ DrawEffect *tint;  /* KartFx_KartTintTick: red, green or blue kart tint */
     /* 0x064 */ unsigned char auxDelay;
     /* 0x065 */ unsigned char pad_065[0x3];
-    /* 0x068 */ DrawEffect *wheel;
+    /* 0x068 */ DrawEffect *kakukaku;
     /* 0x06C */ unsigned char wheelPrevious;
     /* 0x06D */ unsigned char wheelDelay;
     /* 0x06E */ unsigned char pad_06E[0x2];
-    /* 0x070 */ DrawEffect *fire;
-    /* 0x074 */ DrawEffect *status;
-    /* 0x078 */ DrawEffect *matrix;
-    /* 0x07C */ DrawEffect *trail;
+    /* 0x070 */ DrawEffect *guruSwirl;
+    /* 0x074 */ DrawEffect *freeze;
+    /* 0x078 */ DrawEffect *itemSeal;
+    /* 0x07C */ DrawEffect *onchiSound;
     /* 0x080 */ unsigned char timer;
-    /* 0x081 */ unsigned char previousActive;
+    /* 0x081 */ unsigned char previousDashFx;
     /* 0x082 */ unsigned char mutekiCooldown;
     /* 0x083 */ unsigned char pad_083[0x1];
-    /* 0x084 */ DrawEffect *coinJump;
+    /* 0x084 */ DrawEffect *kyuusyuu;
     /* 0x088 */ DrawEffect *effect88;  /* released with the others; no spawner seen yet */
-    /* 0x08C */ DrawEffect *burnoutA;
-    /* 0x090 */ DrawEffect *burnoutB;
+    /* 0x08C */ DrawEffect *shield;        /* KartFx_ShieldTick variant 0, while ITEMFX_SHIELD */
+    /* 0x090 */ DrawEffect *reflectShield; /* variant 1, while ITEMFX_HANSYA_SHIELD */
     /* 0x094 */ unsigned char smokeCooldown;
     /* 0x095 */ unsigned char pad_095[0x3];
-    /* 0x098 */ DrawEffect *chain[3][2];
-    /* 0x0B0 */ DrawEffect *flamePair;
+    /* 0x098 */ DrawEffect *tireMark[3][2];  /* KartFx_TireMarkTick per mark kind (terrain 1, 3, 2) and wheel */
+    /* 0x0B0 */ DrawEffect *sideWater;
     /* 0x0B4 */ unsigned char hitCooldown;
-    /* 0x0B5 */ unsigned char mushroomCooldown;
+    /* 0x0B5 */ unsigned char mudCooldown;  /* KartFx_MudTick on TERRAIN_MUD_SPLASH */
     /* 0x0B6 */ unsigned char pad_0B6[0x2];
-    /* 0x0B8 */ DrawEffect *starAura;
+    /* 0x0B8 */ DrawEffect *grassAhead;
     /* 0x0BC */ unsigned char starCooldown;
     /* 0x0BD */ unsigned char driftCooldown;
     /* 0x0BE */ unsigned char driftSide;
     /* 0x0BF */ unsigned char pad_0BF[0x1];
     /* 0x0C0 */ float driftGrowth;
-    /* 0x0C4 */ DrawEffect *chargeTrail;  /* EffectVfx10_KartTrail_Tick while charged */
-    /* 0x0C8 */ float exhaustGrowth;  /* KartFx_BoostExhaustRayTick strength */
+    /* 0x0C4 */ DrawEffect *driftGlow;  /* KartFx_DriftGlowTick while charged */
+    /* 0x0C8 */ float exhaustGrowth;  /* KartFx_DriftBlurTick strength */
     /* 0x0CC */ unsigned char pad_0CC[0x34];
+    void ReleaseTrailGroup();
 };
 
 /* The state of a kart effect controller; effects linked to the controller

@@ -22,13 +22,14 @@ struct clLapDisp : clCDispInterface {
     };
     virtual ~clLapDisp();
     virtual void Update();
-    virtual void IsDone();
-    virtual void SetTimeout(int);
+    virtual void Draw();
+    virtual void Start(int delay);
     int layer;
     int sprites[3];
-    int state, position;
-    std::auto_ptr<clFloatCounter> fade, scale;
-    int currentLap, totalLaps, currentLapFloor;
+    int state;
+    int gameMode;  /* g_gameMode when created: the row of sLapDispBasePos (all three alike) */
+    std::auto_ptr<clFloatCounter> slide, scale;
+    int currentLap, totalLaps, minLap;
     clLapDisp(int, int);
     void SetCurrentLap(int);
     void SetTotalLaps(int);

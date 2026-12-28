@@ -1,4 +1,6 @@
-/* clPCFruit: animated fruit joints in Pac-Man Stadium. */
+/* clPCFruit (0x8018CD68..0x8018D068): the fruits of the Pac-Man course
+ * (PCA_anim_fruits.dat). Each child of PC_land_anim_fruits_joint turns 2
+ * degrees about Y per frame and is drawn when its position is in view. */
 #include "game/types/Vec.h"
 #include "game/types/HSD_JObj.h"
 #include "game/types/clMapEffectParts.h"
@@ -14,20 +16,8 @@ void __assert(const char *, int, const char *);
 }
 #include "game/types/clPCFruit.h"
 #include "game/clNormal3D.h"
-#include "game/JObjTree.h"
-
-
+#include "game/JObjNav.h"
 #include "game/JObjInline.h"
-
-static inline void JObjAddRotationZ(HSD_JObj *jobj, float z) {
-    if (!jobj) {
-        __assert("jobj.h", 0x41d, "jobj");
-    }
-    jobj->rotate.y += z;
-    if (!(jobj->flags & 0x2000000)) {
-        HSD_JObjSetMtxDirty(jobj);
-    }
-}
 
 clPCFruit::clPCFruit() {
     DebugPrintf(" CreateMapEffect : clPCFruit\n");
@@ -37,7 +27,9 @@ clPCFruit::clPCFruit() {
     joint = model->ResolveJointByName("PC_land_anim_fruits_joint");
 }
 clPCFruit::~clPCFruit() {
-    if (model != 0) delete model;
+    if (model != 0) {
+        delete model;
+    }
     DebugPrintf(" DeleteMapEffect : clPCFruit\n");
 }
 void clPCFruit::Update() {
@@ -46,8 +38,8 @@ void clPCFruit::Update() {
     if (model == 0 || joint == 0) {
         return;
     }
-    for (jobj = JObjChild(joint); jobj != 0; jobj = JObjNext(jobj)) {
-        JObjAddRotationZ(jobj, 0.034906585f);
+    for (jobj = HSD_JObjGetChild(joint); jobj != 0; jobj = HSD_JObjGetNext(jobj)) {
+        HSD_JObjAddRotationY(jobj, 0.034906585f);
     }
 }
 void clPCFruit::Draw() {
@@ -57,7 +49,7 @@ void clPCFruit::Draw() {
     if (model == 0 || joint == 0) {
         return;
     }
-    for (jobj = JObjChild(joint); jobj != 0; jobj = JObjNext(jobj)) {
+    for (jobj = HSD_JObjGetChild(joint); jobj != 0; jobj = HSD_JObjGetNext(jobj)) {
         HSD_JObjGetTranslation(jobj, &v);
         if (Cull_SphereVisible(&v, 200.0f)) {
             model->RenderJObjEx(jobj, 7);

@@ -5,15 +5,9 @@
  * by tools/owner_header.py from the callers' own declarations). */
 
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-void TireSprite_Load(void);
-void TireSprite_Queue(void);
-
-#ifdef __cplusplus
-}
-#endif
+struct TireSprite;
+void TireSprite_Load();
+void TireSprite_Release();
+void TireSprite_Queue(TireSprite *s);
 
 #endif /* GAME_TIRESPRITE_H */

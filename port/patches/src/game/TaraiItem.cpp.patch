@@ -1,0 +1,14 @@
+--- a/src/game/TaraiItem.cpp
++++ b/src/game/TaraiItem.cpp
+@@ -310,7 +310,10 @@ void TaraiItem_DropOnKart(ItemObject *item, ItemWorkCommon *state)
+         }
+         {
+             /* How far above the head joint it rides, by character. */
+-            float heights[11] = {
++            /* PC port: the table has 11 heights and the index runs to 12; for the
++             * last two characters the arcade program reads the two stack words after
++             * its copy, which this function never writes. Here they are zero. */
++            float heights[13] = {
+                 2.5f, 3.0f, 1.5f, 2.0f, 0.5f, 2.0f, 1.0f, 2.0f, 3.0f, 3.0f, 1.0f
+             };
+             Mtx44_GetTranslation_RowMajor(&joint, KartDriver_GetJointByIdx(state->target, 15));

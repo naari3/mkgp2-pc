@@ -1,86 +1,88 @@
-#define CLDRAWMANAGER_OWNER
+/* clDrawManager: the singleton that collects draw callbacks into depth
+ * buckets and runs them back to front. 0x80079B24..0x8007ADC0. */
 #include "game/clDrawManager.h"
 #include "game/types/clCamera.h"
 #include "game/types/size_t.h"
 #include "game/Scene3D.h"
 
-/* clDrawManager: the singleton that collects draw callbacks into depth
- * buckets and runs them back to front. 0x80079B24..0x8007ADC0. */
 
 #include "game/types/operator_new.h"
-void *operator new[](size_t);
-void operator delete[](void *);
+#include "game/types/clDrawManager.h"
+#include "game/types/ScopedTimer.h"
 
-extern "C" {
 #include "game/Debug.h"
 #include "game/StrPcbDevice.h"
 #include "game/clGame.h"
-}
 
-#include "game/types/clDrawManager.h"
-
-#include "game/types/ScopedTimer.h"
-
-inline void DrawBucket::Dispatch()
-{
-    ScopedTimer total(20);
-    ScopedTimer draw(42);
+inline void DrawBucket::Dispatch() {
+    ScopedTimer total(METRIC_DRAWMAN);
+    ScopedTimer draw(METRIC_DRAWMAN_DRAW);
     DrawNode *node = head.next;
     DrawNode *end = &tail;
     while (node != end) {
-        if (node->callback) node->callback(node->object);
+        if (node->callback) {
+            node->callback(node->object);
+        }
         node = node->next;
     }
 }
-
 
 /* Deferred code generation: the functions below are in reverse address order. */
 
 /* The two no-bias variants test clipping before applying the depth bias. */
 
-int clDrawManager::AddSorted_DepthRange(DrawCallback callback, void *object, float x, float y, float z, float bias) {
-    ScopedTimer total(20);
-    ScopedTimer sort(41);
-    if (!GetCourseScene3D()) return 0;
+int clDrawManager::AddSorted_DepthRange(DrawCallback callback, void *object, float x, float y, float z,
+                                        float bias) {
+    ScopedTimer total(METRIC_DRAWMAN);
+    ScopedTimer sort(METRIC_DRAWMAN_ENTRY);
+    if (!GetCourseScene3D()) {
+        return 0;
+    }
     float xx, yy, zz;
     GetCourseScene3D()->UnprojectPoint(x, y, z, &xx, &yy, &zz);
     zz = -zz;
-    if (zz < minClipZ || zz > maxClipZ) return 0;
+    if (zz < minClipZ || zz > maxClipZ) {
+        return 0;
+    }
     return Insert(callback, object, zz + bias);
 }
 
-int clDrawManager::AddSorted_NoDepthBias(DrawCallback callback, void *object, float x, float y, float z, float bias) {
-    ScopedTimer total(20);
-    ScopedTimer sort(41);
-    if (!GetCourseScene3D()) return 0;
+int clDrawManager::AddSorted_NoDepthBias(DrawCallback callback, void *object, float x, float y, float z,
+                                         float bias) {
+    ScopedTimer total(METRIC_DRAWMAN);
+    ScopedTimer sort(METRIC_DRAWMAN_ENTRY);
+    if (!GetCourseScene3D()) {
+        return 0;
+    }
     float xx, yy, zz;
     GetCourseScene3D()->UnprojectPoint(x, y, z, &xx, &yy, &zz);
     zz = -zz;
-    if (zz < minClipZ) return 0;
+    if (zz < minClipZ) {
+        return 0;
+    }
     return Insert(callback, object, zz + bias);
 }
 
+/* Queues callback(object) sorted by the view depth of (x, y, z) plus bias;
+ * 0 when nearer than minClipZ or there is no course camera. */
 int clDrawManager::AddSorted(DrawCallback callback, void *object, float x, float y, float z, float bias) {
-    ScopedTimer total(20);
-    ScopedTimer sort(41);
-    if (!GetCourseScene3D()) return 0;
+    ScopedTimer total(METRIC_DRAWMAN);
+    ScopedTimer sort(METRIC_DRAWMAN_ENTRY);
+    if (!GetCourseScene3D()) {
+        return 0;
+    }
     float xx, yy, zz;
     GetCourseScene3D()->UnprojectPoint(x, y, z, &xx, &yy, &zz);
     zz = -zz;
     zz += bias;
-    if (zz < minClipZ) return 0;
+    if (zz < minClipZ) {
+        return 0;
+    }
     return Insert(callback, object, zz);
 }
 
 void clDrawManager::SetMaxClipZ(float z) {
     maxClipZ = z;
-}
-
-static inline DrawManager *CurrentDrawManager()
-{
-    DrawManager *manager = teSingleton<clDrawManager>::ms_instance;
-    if (!manager) manager = 0;
-    return manager;
 }
 
 void clDrawManager::Dispatch() {
@@ -95,12 +97,12 @@ void clDrawManager::ResetBuckets() {
     Reset();
 }
 
-extern "C" void clDrawMan_EndFrame_NoOp(DrawManager *) {}
+extern "C" void clDrawMan_EndFrame_NoOp(clDrawManager *) {}
 
-extern "C" DrawManager *DrawManager_GetOrCreate()
+extern "C" struct clDrawManager *DrawManager_GetOrCreate()
 {
-    if (!CurrentDrawManager()) new DrawManager;
-    return CurrentDrawManager();
+    if (!teSingleton<clDrawManager>::GetInstance()) new DrawManager;
+    return teSingleton<clDrawManager>::GetInstance();
 }
 
 /* An ordinary out-of-line constructor: deferred mode inlines it into
@@ -119,8 +121,12 @@ clDrawManager::clDrawManager() {
     Reset();
 }
 
-DrawBucket::DrawBucket() { Reset(); }
-DrawNode::DrawNode() { Reset(); }
+DrawBucket::DrawBucket() {
+    Reset();
+}
+DrawNode::DrawNode() {
+    Reset();
+}
 
 /* ASSUMED: the depth range the constructor sets is a function of its own.
  * Deferred mode compiles the file from its end, and the float pool
@@ -128,9 +134,8 @@ DrawNode::DrawNode() { Reset(); }
  * four values in this order was compiled before the DrawNode constructor
  * (which would otherwise put 0 first). The constructor inlines it, nothing
  * else calls it and the linker drops the copy. Name is a guess. */
-void clDrawManager::SetDefaultRange()
-{
-    maxClipZ = 1000.0f;
+void clDrawManager::SetDefaultRange() {
+    SetMaxClipZ(1000.0f);
     minClipZ = 0.0f;
     depthStep = 10.0f;
     inverseStep = 1.0f / depthStep;
@@ -139,8 +144,7 @@ void clDrawManager::SetDefaultRange()
 DrawBucket::~DrawBucket() {}
 DrawNode::~DrawNode() {}
 
-clDrawManager::~clDrawManager()
-{
+clDrawManager::~clDrawManager() {
     DebugPrintf("clDrawMan destructor\n");
     delete[] buckets;
     buckets = 0;

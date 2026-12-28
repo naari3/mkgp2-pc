@@ -4,33 +4,28 @@
  * of the selector and its clJobRunner base lead this TU's .rodata; with
  * -inline deferred the functions are written in reverse .text order. */
 
-extern "C" {
 #include "game/clGame.h"
 #include "game/WrapInRange.h"
 #include "game/Profiler.h"
-}
 
 #include "game/types/InputPlayer.h"
 
-extern "C" {
-struct InputManager;
 #include "game/InputMgr.h"
-}
-
 #include "game/types/clJobRunner.h"
+struct InputManager;
 
 struct clGameRuleSelector : clJobRunner {
     int cursor;
-    int course;
-    int type;
-    int param3;
+    int cup;        /* g_cupId to start; 0x11 values (CUP_TEST .. CUP_DN_CHALLENGE) */
+    int longRound;  /* 0 short, 1 long */
+    int variant;    /* never changed from 0 */
     int player;
 
     clGameRuleSelector() {
         cursor = 0;
-        course = 0;
-        type = 0;
-        param3 = 0;
+        cup = 0;
+        longRound = 0;
+        variant = 0;
         player = 0;
     }
     virtual int Update();
@@ -38,27 +33,29 @@ struct clGameRuleSelector : clJobRunner {
     virtual ~clGameRuleSelector();
 };
 
-extern "C" clGameRuleSelector *VSModeIntro_Ctor(void)
+extern "C" struct clJobRunner *VSModeIntro_Ctor()
 {
     return new clGameRuleSelector;
 }
 
-int clGameRuleSelector::Update()
-{
+/* The debug rule page: button 1 steps the row under the cursor (stage 0..16,
+ * short or long, player 0..14), 0x40 / 0x80 move the cursor; -1 when left
+ * with 0x400, else -2. */
+int clGameRuleSelector::Update() {
     InputPlayer *pad = GetInputManager()->GetPlayer(0);
     unsigned char pressed = pad->IsPressed(1);
 
     switch (cursor) {
     case 0:
         if (pressed == 1) {
-            course++;
-            course = WrapInRange(course, 0, 0x10);
+            cup++;
+            cup = WrapInRange(cup, 0, 0x10);
         }
         break;
     case 1:
         if (pressed == 1) {
-            type++;
-            type = WrapInRange(type, 0, 1);
+            longRound++;
+            longRound = WrapInRange(longRound, 0, 1);
         }
         break;
     case 2:
@@ -76,22 +73,19 @@ int clGameRuleSelector::Update()
     }
     cursor = WrapInRange(cursor, 0, 2);
 
-    if (pad->IsPressed(0x400) == 1) {
+    if (pad->IsPressed(INPUT_CANCEL) == 1) {
         return -1;
     }
-    OverlayText(2, 2, 4, "Select stage %d max %d", course, 0x11);
-    OverlayText(2, 2, 5, "Select type  0 is short 1 is long %d", type);
+    OverlayText(2, 2, 4, "Select stage %d max %d", cup, 0x11);
+    OverlayText(2, 2, 5, "Select type  0 is short 1 is long %d", longRound);
     OverlayText(2, 2, 6, "Select player %d", player);
     OverlayText(2, 0, cursor + 4, "=>");
     return -2;
 }
 
-void clGameRuleSelector::Draw()
-{
-}
+void clGameRuleSelector::Draw() {}
 
-clGameRuleSelector::~clGameRuleSelector()
-{
-    SetCourseParams(course, type, param3, 0);
+clGameRuleSelector::~clGameRuleSelector() {
+    SetCourseParams(cup, longRound, variant, 0);
     RaceSlot_InitSlot(7, 0, player, 1, 0);
 }

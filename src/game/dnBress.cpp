@@ -14,7 +14,7 @@
  * radii, turn rates and the smoke box sizes are dynamically initialized
  * (the static initializer at 0x80227FA4 is the compiler's).
  */
-#include "game/mapeffect/WeatherSystem.h"
+#include "game/RaceSound.h"
 #include "game/MtxTranslationInline.h"
 #include "game/KartItem.h"
 #include "game/clNormal3D.h"
@@ -26,7 +26,7 @@
 #include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
 #include "game/types/Vec.h"
 #include "game/types/HSD_JObj.h"
@@ -38,25 +38,12 @@ typedef float Mtx[3][4];
 #include "game/types/clMapEffectParts.h"
 #include "game/types/clDNBress.h"
 
-struct FireFuncs {
-    SpawnFn spawn;
-    UpdFn upd;
-};
-
 extern "C" {
 #include "sysdolphin/baselib/debug.h"
 #include "sysdolphin/baselib/jobj.h"
 #include "game/types/mtx_fns.h"
 #include "game/LUT_Trig.h"
 #include "game/Debug.h"
-}
-
-static inline HSD_JObj *GetJObj(clNormal3D *m) {
-    HSD_JObj *jobj = m->GetFirstChildJObj(0);
-    if (jobj == 0) {
-        __assert("jobj.h", 0x3E4, "jobj");
-    }
-    return jobj;
 }
 
 static inline bool InRect(float x, float z, const float *r) {
@@ -178,6 +165,9 @@ float g_dnBressSmokeSpread[2][3] = {
 };
 }
 
+/* The fire-breathing dinosaur of the long Dino course (none on the short
+ * one); the reverse course has its own model and breath (SpawnFire1, the
+ * forward course SpawnFire2). Both branches look up the same breath joint. */
 clDNBress::clDNBress(HSD_JObj *) {
     type = 0;
     unusedC = 0;
@@ -275,13 +265,16 @@ clDNBress::~clDNBress() {
     DebugPrintf(" DeleteMapEffect : clDNBress\n");
 }
 
+/* The breathing phase, four breath cycles long: new breath is spawned (and
+ * heard, except in a linked game) only while the player is inside the area;
+ * sePlaying doubles as that flag. */
 void clDNBress::Breathe() {
     anim->Update();
     hidden = 1;
     KartDriver *k;
     if ((k = g_playerRenderObj) != 0) {
-        float x = k->GetKartRootMtx()[3];
-        float z = k->GetKartRootMtx()[11];
+        float x = k->GetKartRootMtx()[0][3];
+        float z = k->GetKartRootMtx()[2][3];
         if (InRect(x, z, g_dnBressPlayerAreaRect) == 1) {
             hidden = 0;
             if (!sePlaying) {
@@ -332,6 +325,8 @@ void clDNBress::Breathe() {
     }
 }
 
+/* Forward course: a breath puff thrown out and down from the mouth, spread
+ * sideways by a random angle; every 4 frames. */
 void clDNBress::SpawnFire2() {
     BressParticle *p = freeSlot;
     if (p == 0) {
@@ -360,6 +355,7 @@ void clDNBress::SpawnFire2() {
     freeSlot = 0;
 }
 
+/* Arcs down, slows, and turns from the breath colour to red as it fades. */
 void clDNBress::UpdFire2(BressParticle *p) {
     if (p == 0) {
         return;
@@ -391,6 +387,7 @@ void clDNBress::UpdFire2(BressParticle *p) {
     p->alpha -= 0.02f;
 }
 
+/* Reverse course: a bigger puff, drifting sideways at random and pushed up. */
 void clDNBress::SpawnFire1() {
     BressParticle *p = freeSlot;
     if (p == 0) {
@@ -421,6 +418,7 @@ void clDNBress::SpawnFire1() {
     freeSlot = 0;
 }
 
+/* Rises faster and faster, slows sideways, reddens and fades. */
 void clDNBress::UpdFire1(BressParticle *p) {
     if (p == 0) {
         return;
@@ -451,6 +449,9 @@ void clDNBress::UpdFire1(BressParticle *p) {
     p->alpha -= 0.02f;
 }
 
+/* Moves the 20 breath particles (remembering a free one for the next spawn)
+ * and, outside linked games, the four smoke puffs, which rise, grow and fade
+ * and start again after their delay. */
 void clDNBress::Tick() {
     for (int i = 0; i < 20; i++) {
         if (!breath[i].active) {
@@ -513,6 +514,9 @@ static inline KartDriver *FindLeaderKart() {
     return kart;
 }
 
+/* WAIT_KART until the leader (or the player) is within the trigger distance,
+ * then WINDUP (roar at its sound frame), BREATHE, RECOVER, REST, and again
+ * from WINDUP. */
 void clDNBress::Update() {
     if (model == 0 || fx == 0) {
         return;
@@ -524,14 +528,11 @@ void clDNBress::Update() {
             kart = (GetPlayerCarObject())->GetDriver();
         }
         if (kart) {
-            HSD_JObj *jobj = GetJObj(model);
             Vec d;
-            d.x = jobj->translate.x;
-            d.y = jobj->translate.y;
-            d.z = jobj->translate.z;
-            d.x = kart->GetKartRootMtx()[3] - d.x;
+            HSD_JObjGetTranslation(model->GetFirstChildJObj(0), &d);
+            d.x = kart->GetKartRootMtx()[0][3] - d.x;
             d.y = 0.0f;
-            d.z = kart->GetKartRootMtx()[11] - d.z;
+            d.z = kart->GetKartRootMtx()[2][3] - d.z;
             if (PSVECSquareMag(&d) < g_dnBressTriggerDistSq[type]) {
                 state = STATE_WINDUP;
             }
@@ -549,9 +550,7 @@ void clDNBress::Update() {
         } else if (timer == g_dnBressWindupSoundFrame[type]) {
             HSD_JObj *jobj = joint;
             HSD_JObjSetupMatrix(jobj);
-            pos.x = jobj->mtx[0][3];
-            pos.y = jobj->mtx[1][3];
-            pos.z = jobj->mtx[2][3];
+            Mtx_GetTranslation(&pos, jobj->mtx);
             if (g_gameMode != GAMEMODE_VS) {
                 SoundMgr_PlaySE(0x3D);
                 SoundMgr_SetPos(0x3D, &pos);
@@ -605,7 +604,8 @@ void clDNBress::Draw() {
     if (hidden == 1) {
         return;
     }
-    GetJObj(model);
+    Vec pos;
+    HSD_JObjGetTranslation(model->GetFirstChildJObj(0), &pos);
     model->RenderJObjTree(7);
     if (fx == 0) {
         return;

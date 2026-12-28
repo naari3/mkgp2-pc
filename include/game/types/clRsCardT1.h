@@ -3,6 +3,7 @@
 #include "game/types/clMnCardClasses.h"
 #include "game/types/FlowPanel.h"
 
+/* The card print screen of the card setup scene (clRsCard.cpp). */
 struct clRsCardT1 : clMnTaskInterface {
     /* Steps of the card print screen: wait for the card R/W to start, show
      * its progress and check for errors, wait for the card to come out, fade,
@@ -18,15 +19,16 @@ struct clRsCardT1 : clMnTaskInterface {
         PHASE_CLOSE = 14
     };
     virtual ~clRsCardT1(); /* key function: the table is in clRsCard.cpp */
-    virtual void Finish(); /* in clRsContinue.cpp, see there */
+    virtual void Finish() { delete this; }
     virtual void Update();
     virtual void Draw();
-    std::auto_ptr<FlowSceneList> list;
+    std::auto_ptr<clMnTaskManager> list;
     std::auto_ptr<clIntCounter> fader;
     std::auto_ptr<FlowPanel> message;
     int phase, error;
     clRsCardT1();
     void DrawError();
     void CheckErrors();
+    void SetError(int error);
 };
 #endif

@@ -11,19 +11,17 @@
 #include "game/FlowScene.h"
 #include "game/types/TextManager.h"
 #include "game/types/TextRow.h"
+#include "game/ColorPack.h"
 
 /* FlowScene.h declares these on TextManager; same object. */
-static inline void SetText(TextManager *t, const char *s) { t->SetTexture(s); }
+inline void TextManager::SetText(const char *s) { SetTexture(s); }
 
-static inline void SetPos(TextManager *t, float x, float y) { t->SetPos(x, y); }
 
 static inline void SetAlign(TextManager *t, int mode) { t->SetAlign(mode); }
 
-#include "game/ColorPack.h"
-
-static inline float Advance(TextManager *t, float gap) {
-    float delta = gap - t->cursorX;
-    return delta + t->advance;
+inline float TextManager::Advance(float gap) {
+    float delta = gap - cursorX;
+    return delta + advance;
 }
 
 TextRow::TextRow() {
@@ -37,7 +35,6 @@ TextRow::TextRow() {
 }
 
 /* FlowScene.h declares the destructor out of line; here it is inlined. */
-inline TextManager::~TextManager() {}
 
 TextRow::~TextRow() {
     for (std::vector<TextManager *>::iterator it = sprites.begin(); it != sprites.end(); it++) {
@@ -45,69 +42,70 @@ TextRow::~TextRow() {
     }
 }
 
-extern "C" void TextRow_Draw(TextRow *row) {
+void TextRow::Draw() {
     void *list = TextRenderer_GetInstance();
-    for (std::vector<TextManager *>::iterator it = row->sprites.begin(); it != row->sprites.end(); it++) {
-        TextRenderer_Draw(list, *it, row->layer);
+    for (std::vector<TextManager *>::iterator it = this->sprites.begin(); it != this->sprites.end(); it++) {
+        TextRenderer_Draw(list, *it, this->layer);
     }
 }
 
-extern "C" void TextRow_AddText(TextRow *row, const char *text, unsigned char r, unsigned char g, unsigned char b,
-                                float spacing) {
-    row->dirty = 1;
+void TextRow::AddText(const char *text, unsigned char r, unsigned char g, unsigned char b, float spacing) {
+    this->dirty = 1;
     TextManager *t = new TextManager;
-    SetText(t, text);
-    t->color = Color_PackRGBA(r, g, b, row->alpha);
-    SetPos(t, row->x, row->y);
-    t->SetScale(row->sx, row->sy);
-    t->font = row->font;
-    SetAlign(t, row->align);
+    t->SetText(text);
+    t->color = Color_PackRGBA(r, g, b, this->alpha);
+    t->SetPos(this->x, this->y);
+    t->SetScale(this->sx, this->sy);
+    t->font = this->font;
+    SetAlign(t, this->align);
     t->advance = spacing;
-    row->sprites.push_back(t);
+    this->sprites.push_back(t);
 }
 
-extern "C" void TextRow_Layout(TextRow *row) {
+/* Lays the pieces out side by side from (x, y), left, centred (align 1) or
+ * right (align 2) as a whole; pieces are spaced by Advance(16 or 24 by font). */
+void TextRow::Layout() {
     float gap;
     float width = 0.0f;
-    float x = row->x;
+    float x = this->x;
     std::vector<TextManager *>::iterator it;
-    if (row->font == 0) {
+    if (this->font == 0) {
         gap = 16.0f;
     } else {
         gap = 24.0f;
     }
-    row->dirty = 0;
-    for (it = row->sprites.begin(); it != row->sprites.end(); it++) {
-        (*it)->font = row->font;
+    this->dirty = 0;
+    for (it = this->sprites.begin(); it != this->sprites.end(); it++) {
+        (*it)->font = this->font;
         SetAlign(*it, 2);
         (*it)->ApplyAlign();
         width += (*it)->cursorX;
     }
-    if (row->align == 1) {
+    if (this->align == 1) {
         x -= 0.5f * width;
-    } else if (row->align == 2) {
+    } else if (this->align == 2) {
         x -= width;
     }
-    for (it = row->sprites.begin(); it != row->sprites.end(); it++) {
+    for (it = this->sprites.begin(); it != this->sprites.end(); it++) {
         SetAlign(*it, 0);
-        SetPos(*it, x, row->y);
-        x += Advance(*it, gap);
+        (*it)->SetPos(x, this->y);
+        x += (*it)->Advance(gap);
         (*it)->ApplyAlign();
     }
 }
 
 static inline unsigned int PackColorB(unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
-    return ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF);
+    return Color_PackRGBA(r, g, b, a);
 }
 
-extern "C" void TextRow_SetAlpha(TextRow *row, unsigned char alpha) {
+void TextRow::SetAlpha(unsigned char alpha) {
     TextManager *sprite;
-    row->alpha = alpha;
-    for (std::vector<TextManager *>::iterator it = row->sprites.begin(); it != row->sprites.end(); it++) {
+    this->alpha = alpha;
+    for (std::vector<TextManager *>::iterator it = this->sprites.begin(); it != this->sprites.end(); it++) {
         unsigned char a;
         unsigned int color;
         sprite = *it;
-        a = row->alpha;
+        a = this->alpha;
         color = sprite->color;
         sprite->color = PackColorB(color >> 24, color >> 16, color >> 8, a);
     }

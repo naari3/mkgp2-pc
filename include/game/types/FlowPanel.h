@@ -10,7 +10,7 @@ struct TextManager;
 typedef struct FlowPanelEntry {
     int resource[2];
     const char *text[3];
-    int align;    /* text alignment (TexMgr_SetAlign); 1 centres the rows */
+    int align;    /* text alignment (TextManager::SetAlign); 1 centres the rows */
     int iconMode; /* 2: the left icon sits in the middle; 3: the busy icon (saving) is shown */
 } FlowPanelEntry;
 
@@ -35,7 +35,6 @@ typedef struct FlowPanel {
     /* 0x4C */ struct Sprite *frame;    /* the panel frame: open / close animation */
     /* 0x50 */ struct ResCtrl *icons[3];
     /* 0x5C */ struct TextManager *texts[3];
-#ifdef __cplusplus
     enum State {
         STATE_CLOSED = 0,
         STATE_OPENING = 1,   /* Open: until the frame animation ends */
@@ -52,7 +51,9 @@ typedef struct FlowPanel {
     void SetPos(float x, float y);
     void SetText(const char *text, int idx);
     void SetLayout(int kind);
-#endif
+    void InitMembers();
+    void ClosePanel();
+    unsigned char IsClosed() const { return state == STATE_CLOSED; }
 } FlowPanel;
 
 #endif /* GAME_TYPES_FLOWPANEL_H */

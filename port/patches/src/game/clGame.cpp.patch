@@ -1,8 +1,8 @@
 --- a/src/game/clGame.cpp
 +++ b/src/game/clGame.cpp
-@@ -6195,6 +6195,15 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
-     if (kart == 3) {
-         k = 2;
+@@ -6170,6 +6170,15 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
+     if (kart == KART_ORIGINAL_ENHANCED) {
+         k = KART_ORIGINAL;
      }
 +    /* port: gold_waluigi.dat and gold_mametch.dat on the disc are copies of
 +     * gold_mario.dat, their joints are named mario_cart_*; the kart set-up

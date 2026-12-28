@@ -18,7 +18,7 @@ struct clCGameMR : clCGame {
     ChallengeGoalCamera *goalCamera;
     clShadow *shadow;
     HSD_LObj *lights;
-    int x28;
+    int x28;  /* nothing reads or writes it (nor x38) */
     struct HudManager *hud;
     unsigned char active, bgmOn, finished, goalReached;
     int state, x38;
@@ -34,5 +34,6 @@ struct clCGameMR : clCGame {
     int coins;
     clCGameMR();
     void AddBallToCamera(class clShadow *cam);
+    void FreeBufs();
 };
 #endif /* GAME_TYPES_CLCGAMEMR_H */

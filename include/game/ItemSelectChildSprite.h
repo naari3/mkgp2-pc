@@ -2,7 +2,7 @@
 #define GAME_ITEMSELECTCHILDSPRITE_H
 #include "game/ItemAliasSprite.h"
 
-/* Private observed layouts for the item-selection child at 0x8023DCEC. */
+/* Private types of the item-selection child at 0x8023DCEC. */
 struct ItemSelectChildEffect {
     unsigned char active;
     float x, y, scale;
@@ -50,33 +50,23 @@ struct ItemSelectChildSprite {
     float x, baseY;
     ItemSelectChildSprite(int mode);
     ~ItemSelectChildSprite();
-    void ApplyLayout(int active);
+    void ApplyLayout(unsigned char active);
     void OnItemDecided();
     void OnRouletteStart();
     void SetItem(int item, unsigned char changed);
     void Draw();
-    void Update(int active);
+    void Update(unsigned char active);
+    void DrawEffect(unsigned char active);
+    void DrawOverlay(unsigned char active);
+    void SetWidgetPosition(float x, float y);
 };
 extern "C" {
-float Tween_GetValue(clCounterInterface *);
-#include "game/types/tween_set_order.h"
-void Tween_Set(clCounterInterface *, int, float, float);
-void ItemAliasSprite_Render(ItemAliasSprite *);
+struct ItemAliasSprite;
 void SpriteHandle_DrawSingleLayer(int);
 }
 /* Declarations of this unit's functions that other units call (written
  * by tools/owner_header.py from the callers' own declarations). */
 
 struct MenuWidget;
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-void __dt__21ItemSelectChildSpriteFv(struct MenuWidget *, int);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

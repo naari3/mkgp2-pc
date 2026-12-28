@@ -1,5 +1,11 @@
 #ifndef GAME_CLGAMEBATTLE_PRIVATE_H
 #define GAME_CLGAMEBATTLE_PRIVATE_H
+#include "game/Rand.h"
+
+#include "game/Debug.h"
+#include "game/CalcSoundDirection.h"
+#include "game/CoinSystem.h"
+#include "game/SpriteHandle.h"
 
 #include "game/types/SceneRefObject.h"
 #include "game/types/clLineManager.h"
@@ -8,18 +14,13 @@
 #include "game/RaceContext.h"
 
 extern "C" {
-extern const char lbl_80369C94[], lbl_80369CCC[];
-extern struct clScreenEffect *g_screenEffect;
+#include "game/types/teSingleton.h"
+class clScreenEffect;
 #include "game/PathCursor.h"
-void DebugPrintf(const char *, ...);
-#include "game/MemoryManager_Alloc.h"
-void SceneFlow_SetPlayDemoActive(unsigned char);
+#include "game/types/operator_new.h"
+void SceneFlow_SetPlayDemoActive(unsigned char flag);
 #include "game/clGame.h"
-void CoinSystem_Shutdown();
-void AutoDrivePath_Free();
 void HSD_FObjForceLinearInterp(int);
-void RandSeedDebug_SetEnable(unsigned char);
-void SpriteHandle_ResetAll();
 }
 
 

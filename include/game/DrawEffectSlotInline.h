@@ -8,29 +8,22 @@
 
 struct KartDriver;
 
-#ifdef __cplusplus
 extern "C" {
-#endif
-void VfxSlot_SetRotationZ(float angle, struct VfxSlot *slot);
-void VfxSlot_SetScaleUniform(float scale, struct VfxSlot *slot);
-unsigned char FinalLapCoinJump_CheckActiveForObject(struct KartDriver *kart);
-void DrawEffect_Free(struct DrawEffect *self);
-#ifdef __cplusplus
+unsigned char Kart_IsFirstPersonViewer(struct KartDriver *kart);
 }
-#endif
 
 /* Copy the effect's roll and uniform scale into its slot. */
 static inline void DrawEffect_UpdateSlotRotScale(DrawEffect *e)
 {
-    VfxSlot_SetRotationZ(e->rot.z, &e->slot);
-    VfxSlot_SetScaleUniform(e->scale, &e->slot);
+    e->slot.SetRotationZ(e->rot.z);
+    e->slot.SetScaleUniform(e->scale);
 }
 
-/* Hide the slot while `kart` is in its final-lap coin jump, show it
- * otherwise. */
-static inline void DrawEffect_HideDuringCoinJump(DrawEffect *e, struct KartDriver *kart)
+/* Hide the slot while the race is seen from `kart`'s driver seat (the
+ * first-person view), show it otherwise. */
+static inline void DrawEffect_HideInFirstPerson(DrawEffect *e, struct KartDriver *kart)
 {
-    if (FinalLapCoinJump_CheckActiveForObject(kart)) e->slot.visible = 0;
+    if (Kart_IsFirstPersonViewer(kart)) e->slot.visible = 0;
     else e->slot.visible = 1;
 }
 
@@ -38,7 +31,7 @@ static inline void DrawEffect_HideDuringCoinJump(DrawEffect *e, struct KartDrive
 static inline void DrawEffect_HideAndFree(DrawEffect *e)
 {
     e->slot.visible = 0;
-    DrawEffect_Free(e);
+    e->Free();
 }
 
 #endif /* GAME_DRAWEFFECTSLOTINLINE_H */

@@ -4,10 +4,11 @@
 /* A kart's item roulette (0x88 bytes; ItemSelect.cpp has its members, the
  * race scenes create it). Slot 3 is also the direct-give staging slot. */
 struct KartDriver;
-typedef struct ItemSlot { int itemId; int uses; } ItemSlot;
+struct ItemSlot { int itemId; int uses; };
 /* ItemSelect::usesLeft during a spin: set from the item once the roulette stops. */
 #define ITEMSELECT_USES_PENDING (-2)
-typedef struct ItemSelect {
+struct clCarObject;
+struct ItemSelect {
     int kart;                 /* 0x00 the kart's start slot */
     ItemSlot slots[10];       /* 0x04 */
     int slot, lastSlot, result; /* 0x54 */
@@ -18,25 +19,23 @@ typedef struct ItemSelect {
     int queuedItem;           /* 0x70 */
     int unused74;             /* 0x74: 0 in the constructor; nothing reads it */
     struct ItemSelectChildSprite *hud; /* 0x78 */
-    unsigned char playSE, pad7d[3]; /* 0x7C: the player's roulette (sound, button lights) */
-    int cooldown;             /* 0x80 */
-    unsigned char visible;    /* 0x84: blink phase of the lights; set when a drop is cancelled */
-#ifdef __cplusplus
+    unsigned char isPlayer, pad7d[3]; /* 0x7C: the player's roulette (sound, button lights) */
+    int cooldown;             /* 0x80: frames the display and lights still blink after an item is used or cancelled */
+    unsigned char visible;    /* 0x84: blink phase of the display and lights */
     ItemSelect(int kart, int player);
     ~ItemSelect();
-#endif
-#ifdef __cplusplus
-    unsigned char OnDropAllCancel(KartDriver *kart);
+    unsigned char CancelItem(KartDriver *kart);
     unsigned char GiveItemOrQueueDrop(KartDriver *kart, int item, unsigned char queue);
-    int StartRouletteSpin(KartDriver *kart, int unused, int forced);
+    int StartRouletteSpin(KartDriver *kart, int unused, int hostSlot);
     int GetSlotItemId(int idx);
     int AddSlotItem(int itemId, int uses);
     void Reset(unsigned char newValue);
     unsigned char IsBusy(KartDriver *kart);
     void RollSlot();
-    void DrawUIHelperIfActive();
-    void ProcessPickup(struct clCarObject *car, int unused, unsigned int buttons, int frame, float value);
-#endif
-} ItemSelect;
+    void DrawHud();
+    void ProcessPickup(struct clCarObject *car, int unused, unsigned int buttons, unsigned char active, float value);
+    void PutGivenItem(int item);
+    unsigned char UseItem(clCarObject *car, int slot, float value);
+};
 
 #endif /* GAME_TYPES_ITEMSELECT_H */

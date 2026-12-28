@@ -5,17 +5,17 @@
  /* Course path-table constructor; memory-table and file loading paths. */
  #include "game/types/size_t.h"
  #include "game/types/operator_new.h"
-@@ -106,6 +107,7 @@ static inline void LoadFileData(clLineManager *self, const char *file, unsigned
-         self->keys = AllocArray(size);
+@@ -98,6 +99,7 @@ inline void clLineManager::LoadFileData(const char *file, unsigned long &size) {
+         keys = (Waypoint **)new char[size];
          DebugPrintf("line data load file is %s size %d\n", file, size);
-         DVDLoad_ReadFileTimed(file, self->keys, size, 0, 0);
-+        PORT_DATA_LOADED(PORT_DATA_PATH_TABLE, self->keys, size);
-         self->SetupLines();
+         DVDLoad_ReadFileTimed(file, keys, size, 0, 0);
++        PORT_DATA_LOADED(PORT_DATA_PATH_TABLE, keys, size);
+         SetupLines();
      }
  }
-@@ -129,6 +131,10 @@ inline unsigned char clLineManager::LoadMemory(const void *source, unsigned long
+@@ -123,6 +125,10 @@ inline unsigned char clLineManager::LoadMemory(const void *source, unsigned long
      if (!source) return 0;
-     keys = AllocArray(size);
+     keys = (Waypoint **)new char[size];
      memcpy(keys, source, size);
 +    /* The table built into the program (kp_castle short, forward) is in the
 +     * format of the *_line.bin files too, big-endian: it needs the same

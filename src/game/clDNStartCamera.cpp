@@ -1,11 +1,11 @@
 #include "game/DNStartCameraPrivate.h"
 #include "game/types/KartDriver.h"
 #include "game/clNormal3D.h"
+#include "game/types/math_fns.h"
 
-/* Three zero floats next to the table in .rodata. Nothing reads them
- * (ASSUMED: one more unused static constant of a shared header). */
-static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/unused_zero.h"
 #include "game/speed_curves.h"
+#include "game/MtxTranslationInline.h"
 extern const float g_dnStartCameraArea[4] = {300.0f, -7900.0f, 1500.0f, -300.0f};
 
 /* Deferred code generation: the definitions below are in reverse address
@@ -23,9 +23,9 @@ clDNStartCamera::clDNStartCamera(HSD_JObj *at) {
     HSD_JObjSetFlags(flash->GetRootJObj(), 0x200);
     cam->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     if (at) {
-        cam->SetJObjPositionX(JObjGetTranslationX(at));
-        cam->SetJObjPositionY(JObjGetTranslationY(at));
-        cam->SetJObjPositionZ(JObjGetTranslationZ(at));
+        cam->SetJObjPositionX(HSD_JObjGetTranslationX(at));
+        cam->SetJObjPositionY(HSD_JObjGetTranslationY(at));
+        cam->SetJObjPositionZ(HSD_JObjGetTranslationZ(at));
     }
     char c = 'a';
     for (int i = 0; i < 10; i++) {
@@ -53,6 +53,8 @@ clDNStartCamera::~clDNStartCamera() {
     }
 }
 
+/* One camera flash: fires at its joint after a random wait (under 60
+ * frames); while the press area is hidden it waits a full second instead. */
 static inline void UpdateFlash(clDNStartCamera *self, int i) {
     FlashPart *fp = &self->flashes[i].fp;
     if (!fp->active) {
@@ -64,10 +66,8 @@ static inline void UpdateFlash(clDNStartCamera *self, int i) {
             return;
         }
         HSD_JObj *j = self->flashJoints[i];
-        JObjSetupMatrix(j);
-        self->flashes[i].pt.pos.x = j->mtx[0][3];
-        self->flashes[i].pt.pos.y = j->mtx[1][3];
-        self->flashes[i].pt.pos.z = j->mtx[2][3];
+        HSD_JObjSetupMatrix(j);
+        Mtx_GetTranslation(&self->flashes[i].pt.pos, j->mtx);
         self->flashes[i].fp.Start(&self->flashes[i].pt);
     } else {
         fp->Tick();
@@ -77,6 +77,9 @@ static inline void UpdateFlash(clDNStartCamera *self, int i) {
     }
 }
 
+/* The press photographers at the Dino stadium start: while the player's kart
+ * is inside g_dnStartCameraArea they are shown and all ten turn to face it,
+ * and their cameras flash. */
 void clDNStartCamera::Update() {
     KartDriver *k;
     if ((k = g_playerRenderObj) == 0) {
@@ -84,17 +87,17 @@ void clDNStartCamera::Update() {
         return;
     }
     hidden = 1;
-    const float *m = k->GetKartRootMtx();
+    const float (*m)[4] = k->GetKartRootMtx();
     float a;
-    float x = m[3];
-    float z = m[11];
+    float x = m[0][3];
+    float z = m[2][3];
     if (x >= g_dnStartCameraArea[0] && x <= g_dnStartCameraArea[2] && z >= g_dnStartCameraArea[1] &&
         z <= g_dnStartCameraArea[3]) {
         hidden = 0;
         for (int i = 0; i < 10; i++) {
-            a = JObjGetTranslationX(men[i]) - x;
-            a = atan2(a, JObjGetTranslationZ(men[i]) - z);
-            JObjSetRotationY(men[i], 3.141592f + a);
+            a = HSD_JObjGetTranslationX(men[i]) - x;
+            a = atan2f(a, HSD_JObjGetTranslationZ(men[i]) - z);
+            HSD_JObjSetRotationY(men[i], 3.141592f + a);
         }
     }
     for (int i = 0; i < 6; i++) {

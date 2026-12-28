@@ -3,9 +3,9 @@
 
 #include "game/types/KartDriver.h"
 
-/* Work area (ItemObject::work) of the klaxon, kind 0x2C
- * (ItemObject_Tick_Kind2c_Horn), and the conga, kind 0x2A
- * (ItemObject_Tick_Kind2a_Conga): both blast a ring around the kart. */
+/* Work area (ItemObject::work) of the klaxon, ITEM_KLAXON
+ * (ItemObject_Tick_Klaxon), and the conga, ITEM_CONGA
+ * (ItemObject_Tick_Conga): both blast a ring around the kart. */
 typedef struct HornWork HornWork;
 struct HornWork {
     /* 0x000 */ unsigned char blast;  /* blow the horn this frame */
@@ -16,7 +16,7 @@ struct HornWork {
     /* 0x034 */ unsigned char pad_034[0x64];
     /* 0x098 */ KartDriver *driver;
     /* 0x09C */ unsigned char pad_09C[0x4];
-    /* 0x0A0 */ signed char launch;
+    /* 0x0A0 */ signed char launch;  /* enum ItemLaunch */
     /* 0x0A1 */ unsigned char pad_0A1[0x4F];
     /* 0x0F0 */ signed char aliased;  /* hits as another kind (ItemWorkCommon) */
 };

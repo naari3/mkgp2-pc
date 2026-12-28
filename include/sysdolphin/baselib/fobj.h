@@ -1,10 +1,11 @@
 #ifndef SYSDOLPHIN_BASELIB_FOBJ_H
 #define SYSDOLPHIN_BASELIB_FOBJ_H
 
-typedef unsigned char  u8;
-typedef unsigned short u16;
-typedef signed short   s16;
-typedef unsigned int   u32;
+#include <dolphin/types.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define TYPE_ROBJ 1
 #define TYPE_JOBJ 12
@@ -33,5 +34,9 @@ typedef struct HSD_FObj {
 
 void HSD_FObjReqAnimAll(HSD_FObj* fobj, float startframe);
 void HSD_FObjForceLinearInterp(int on);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

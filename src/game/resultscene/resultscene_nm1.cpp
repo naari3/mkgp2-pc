@@ -1,30 +1,63 @@
+/* 0x8015F0FC..0x801622C8: the get-title scene (clCSSceneGetTitle) and the
+ * choice panel's functions (game/resultscene_gettitle_panel.h). */
 #include <vector>
 #include "game/types/clRankLog.h"
 #include "game/types/ResCtrl.h"
-/* This unit holds the choice panel's functions
- * (game/resultscene_gettitle_panel.h). */
 struct Sprite;
 struct TextManager;
-#define CLSCENEINTERFACE_WEAK_TABLE
-#define RESULTSCENE_INLINE_SPRITE_HOLDER
 #include "game/resultscene_shared.h"
 #include "game/resultscene_gettitle_panel.h"
 #include "game/resultscene/resultscene_nm1.h"
 #include "game/types/SpriteAnimSample.h"
 #include "game/SpriteAnimHandle_private.h"
-#include "src/game/resultscene/resultscene_gettitle_rodata.inc"
+extern "C" {
+extern const PopupAnim g_titlePopupAnims[4] = {
+    {137, 135, 134, 136, 106, 436, 105},
+    {141, 139, 138, 140, 108, 437, 107},
+    {145, 143, 142, 144, 110, 438, 109},
+    {149, 147, 146, 148, 112, 439, 111},
+};
+extern const PopupInfo g_popupInfoJP[12] = {
+    {0, 0x1CFB, " ", " ", 0, 0x1D05, " ", " "},
+    {2, 0x1CFD, "カードを", "入れてください", 1, 0x1D05, "持っていない", " "},
+    {2, 0x1CFE, "コインを%d枚", "入れてください", 1, 0x1D05, "作らない", " "},
+    {2, 0x1CFE, "%d00円", "入れてください", 1, 0x1D05, "作らない", " "},
+    {1, 0x1CFB, "作る", " ", 1, 0x1D05, "作らない", " "},
+    {1, 0x1D03, "更新する", " ", 1, 0x1D05, "更新しない", " "},
+    {1, 0x1D03, "書きかえる", " ", 1, 0x1D05, "書きかえない", " "},
+    {2, 0x1D02, "コンティニュー", "する", 2, 0x1D05, "コンティニュー", "しない"},
+    {1, 0x1D02, "対戦する", " ", 1, 0x1D05, "対戦しない", " "},
+    {0, 0x1D01, " ", " ", 0, 0x1D07, " ", " "},
+    {1, 0x1D03, "書きかえる", " ", 1, 0x1D05, "書きかえない", " "},
+    {1, 0x1CFF, "記録する", " ", 1, 0x1D05, "記録しない", " "},
+};
+extern const PopupInfo g_popupInfoEN[12] = {
+    {0, 0x1CFB, " ", " ", 0, 0x1D05, " ", " "},
+    {2, 0x1CFD, "Please", "insert card", 0, 0x1D05, " ", " "},
+    {2, 0x1CFE, "Please insert", "%d coin(s)", 0, 0x1D05, " ", " "},
+    {2, 0x1CFE, "Please insert", "%d coin(s)", 0, 0x1D05, " ", " "},
+    {0, 0x1CFB, " ", " ", 0, 0x1D05, " ", " "},
+    {0, 0x1D03, " ", " ", 0, 0x1D05, " ", " "},
+    {0, 0x1D03, " ", " ", 0, 0x1D05, " ", " "},
+    {0, 0x1D02, " ", " ", 0, 0x1D05, " ", " "},
+    {0, 0x1D02, " ", " ", 0, 0x1D05, " ", " "},
+    {0, 0x1D01, " ", " ", 0, 0x1D07, " ", " "},
+    {0, 0x1D03, " ", " ", 0, 0x1D05, " ", " "},
+    {0, 0x1CFF, " ", " ", 0, 0x1D05, " ", " "},
+};
+}
 /* .sdata: the popup texts by language (Japanese first). */
 PopupInfo *g_popupInfoByLang[2] = { (PopupInfo *)g_popupInfoJP, (PopupInfo *)g_popupInfoEN };
 
 extern "C" {
-int has_title_changed(void) {
-    int a;
-    int c;
-    int b;
-    clRankLog *t = RankLog_Get();
-    if (!t || !t->GetTitleResult(&a, &b, &c)) return 0;
-    if (a == 0) return 0;
-    if (a == g_playerData.title && b == g_playerData.titleParam && c == g_playerData.titleName) return 0;
+unsigned char has_title_changed(void) {
+    int title;
+    int titleName;
+    int titleParam;
+    clRankLog *t = teSingleton<clRankLog>::GetInstance();
+    if (!t || !t->GetTitleResult(&title, &titleParam, &titleName)) return 0;
+    if (title == 0) return 0;
+    if (title == g_playerData.title && titleParam == g_playerData.titleParam && titleName == g_playerData.titleName) return 0;
     return 1;
 }
 }
@@ -35,24 +68,32 @@ clSceneInterface *clCSSceneGetTitle_Create(void) {
 }
 }
 
-void clCSSceneGetTitle::Destroy() { delete this; }
+void clCSSceneGetTitle::Destroy() {
+    delete this;
+}
 
 clCSSceneGetTitle::~clCSSceneGetTitle() {
-        if (sub) sub->Finish();
+    if (sub) {
+        sub->Finish();
     }
+}
 
 void clCSSceneGetTitle::Update() {
-        if (!started) started = 1;
-        sub->Update();
-        if (sub->state == clCSPartsGetTitle::STATE_DONE) done = 1;
+    if (!started) {
+        started = 1;
     }
+    sub->Update();
+    if (sub->state == clCSPartsGetTitle::STATE_DONE) {
+        done = 1;
+    }
+}
 
 void clCSSceneGetTitle::Draw() {
-        if (started) {
-            sub->Draw();
-            HSD_StateInvalidate(-1);
-        }
+    if (started) {
+        sub->Draw();
+        HSD_StateInvalidate(-1);
     }
+}
 
 clCSPartsGetTitle::clCSPartsGetTitle(int mode, int id) : clCTaskInterface(id) {
     this->mode = mode;
@@ -66,13 +107,17 @@ clCSPartsGetTitle::clCSPartsGetTitle(int mode, int id) : clCTaskInterface(id) {
     title = 0;
     rank = 0;
     character = 0;
-    sprite = (void *)-1;
+    sprite = -1;
     scale = -1.0f;
     alpha = 0.0f;
     detail = 0;
-    if (!g_playerData.title) hasTitle = 0;
-    clRankLog *tracker = RankLog_Get();
-    if (tracker) tracker->GetTitleResult(&title, &rank, &character);
+    if (!g_playerData.title) {
+        hasTitle = 0;
+    }
+    clRankLog *tracker = teSingleton<clRankLog>::GetInstance();
+    if (tracker) {
+        tracker->GetTitleResult(&title, &rank, &character);
+    }
     InitRumbleController(1);
     PreloadResource(0x1ad9);
     PreloadResource(0x1ada);
@@ -84,10 +129,10 @@ clCSPartsGetTitle::clCSPartsGetTitle(int mode, int id) : clCTaskInterface(id) {
     SpriteGroup_CreateOrInit(&anims[2], g_titleResultGroup2Id, 0, -26.0f, 45.0f);
     anims[2]->SetAnimParamCached(0x1ad4, 0x1ad9);
     anims[1]->sprite->alpha = 0.0f;
-    anims[1]->sprite->SetFlag(1);
+    anims[1]->sprite->SetLoop(1);
     texts[0] = new TextManager;
     int charId = g_characterId;
-    texts[0]->SetTexture(RankLog_Get()->GetTitleName(title, rank, charId, character));
+    texts[0]->SetTexture(teSingleton<clRankLog>::GetInstance()->GetTitleName(title, rank, charId, character));
     texts[0]->color = 0xFFFFFF00;
     texts[0]->font = 1;
     texts[0]->SetAlign(1);
@@ -97,17 +142,20 @@ clCSPartsGetTitle::clCSPartsGetTitle(int mode, int id) : clCTaskInterface(id) {
     }
     texts[0]->ApplyAlign();
     texts[1] = new TextManager;
-    texts[1]->SetTexture(RankLog_Get()->GetTitleNameGlobal());
+    texts[1]->SetTexture(teSingleton<clRankLog>::GetInstance()->GetTitleNameGlobal());
     texts[1]->color = 0xFFFFFF00;
     texts[1]->SetAlign(1);
     texts[1]->advance = -1.0f;
-    if (!isEnglishVersion()) texts[1]->SetPos(355.0f, 191.0f);
-    else texts[1]->SetPos(370.0f, 191.0f);
+    if (!isEnglishVersion()) {
+        texts[1]->SetPos(355.0f, 191.0f);
+    } else {
+        texts[1]->SetPos(370.0f, 191.0f);
+    }
     texts[1]->ApplyAlign();
     PreloadResource(0x152c);
     ResCtrl r;
     r.resId = 0x152c;
-    sprite = (void *)r.CreateHandle(1);
+    sprite = r.CreateHandle(1);
     SpriteHandle_SetActiveFlag(sprite, 0);
     SpriteHandle_SetPos(sprite, 320.0f, 191.0f);
     SpriteHandle_RecomputeCull(sprite);
@@ -119,8 +167,12 @@ clCSPartsGetTitle::clCSPartsGetTitle(int mode, int id) : clCTaskInterface(id) {
 
 clCSPartsGetTitle::~clCSPartsGetTitle() {
     int i;
-    if (prompt) delete prompt;
-    if (detail) delete detail;
+    if (prompt) {
+        delete prompt;
+    }
+    if (detail) {
+        delete detail;
+    }
     for (i = 0; i < 3; i++) {
         if (anims[i]) {
             delete anims[i];
@@ -145,13 +197,17 @@ clCSPartsGetTitle::~clCSPartsGetTitle() {
 }
 
 void clCSPartsGetTitle::Update() {
-    InputState *in = MenuInput_Get();
+    clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
     bool pressed = RSInput_Pressed(in);
     int i;
-    if (pressed == 1) SetRumbleMode(0, 1, 1);
+    if (pressed == 1) {
+        SetRumbleMode(0, RUMBLE_FLASH, 1);
+    }
     switch (state) {
     case STATE_OPEN:
-        if (0.0f == timer) prompt->SetFrontHandleActive(1);
+        if (0.0f == timer) {
+            prompt->SetFrontHandleActive(1);
+        }
         {
             float a = timer / 15.0f;
             anims[1]->sprite->alpha = a;
@@ -216,8 +272,8 @@ void clCSPartsGetTitle::Update() {
             anims[2]->SetAnimParamCached(0x1ad4, 0x1ada);
         }
         if (timer >= 20.0f) {
-            int v = (int)(255.0f * ((timer - 20.0f) / 10.0f));
-            texts[1]->color = (0xFFFFFF00 | (unsigned char)(v));
+            unsigned char v = 255.0f * ((timer - 20.0f) / 10.0f);
+            texts[1]->color = 0xFFFFFF00 | v;
             SpriteHandle_SetCornerAlpha(sprite, v);
         }
         if (timer >= 30.0f) {
@@ -238,8 +294,8 @@ void clCSPartsGetTitle::Update() {
         scale -= 0.016666668f;
         if (scale <= 0.0f) {
             scale = -1.0f;
-            ChoicePanel_Choose(detail, 1, 0);
-            ChoicePanel_Close(detail);
+            detail->Choose(1, 0);
+            detail->Close();
         }
         if (RSDetail_Mode(detail) != 2 || scale <= 0.0f) {
             titleChanged = RSDetail_Accept(detail);
@@ -269,12 +325,19 @@ void clCSPartsGetTitle::Update() {
     }
     timer += 1.0f;
     for (i = 0; i < 3; i++) {
-        if (anims[i]) anims[i]->sprite->AdvanceAnim(0.0165f);
+        if (anims[i]) {
+            anims[i]->sprite->AdvanceAnim(0.0165f);
+        }
     }
-    if (prompt) prompt->Tick();
+    if (prompt) {
+        prompt->Tick();
+    }
     if (detail) {
-        if (state == STATE_ASK) ChoicePanel_Update(detail, in->dir, RSInput_Pressed(in));
-        else ChoicePanel_Update(detail, 0, 0);
+        if (state == STATE_ASK) {
+            detail->Update(in->dir, RSInput_Pressed(in));
+        } else {
+            detail->Update(0, 0);
+        }
     }
     SpriteHandle_RecomputeCull(sprite);
     RumbleUpdate();
@@ -292,11 +355,17 @@ int g_titleResultGroup2Id[1] = { 200 };
 
 void clCSPartsGetTitle::Draw() {
     int i;
-    if (state == STATE_DONE) return;
-    for (i = 0; i < 3; i++) {
-        if (anims[i]) anims[i]->sprite->Draw();
+    if (state == STATE_DONE) {
+        return;
     }
-    if (prompt) prompt->Draw();
+    for (i = 0; i < 3; i++) {
+        if (anims[i]) {
+            anims[i]->sprite->Draw();
+        }
+    }
+    if (prompt) {
+        prompt->Draw();
+    }
     if (anims[0]) {
         SpriteAnimSample pos;
         void *mgr;
@@ -304,8 +373,12 @@ void clCSPartsGetTitle::Draw() {
         anims[0]->sprite->Sample(0x23e5, &pos);
         texts[0]->SetPos(pos.x, 12.0f + pos.y);
         mgr = TextRenderer_GetInstance();
-        for (j = 0; j < 2; j++) TextRenderer_Draw(mgr, texts[j], 6);
+        for (j = 0; j < 2; j++) {
+            TextRenderer_Draw(mgr, texts[j], 6);
+        }
     }
-    if (detail) ChoicePanel_Draw(detail);
+    if (detail) {
+        detail->Draw();
+    }
     DrawScreenFill(7, 0.0f, 0.0f, 0.0f, alpha);
 }

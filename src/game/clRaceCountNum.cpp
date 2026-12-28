@@ -10,6 +10,7 @@ extern "C" {
  * kind into 1, so entry 0 is never read. */
 extern const int kRaceCountNumResIds[6] = {0xB1E, 0xB1E, 0xB1F, 0xB20, 0xB21, 0xB22};
 #include "game/Tachometer.h"
+#include "game/GameIds.h"
 }
 
 struct clRaceCountNum : clCTaskInterface {
@@ -19,7 +20,7 @@ struct clRaceCountNum : clCTaskInterface {
     std::auto_ptr<clFloatCounter> scale;
     clRaceCountNum(int kind_, int layer_, int id_)
         : clCTaskInterface(id_), layer(layer_), kind(kind_), alpha(new clIntCounter),
-          scale(new clFloatCounter(0.0f)) {
+          scale(new clFloatCounter) {
         if (kind_ < 1 || kind_ > 5) {
             kind = 1;
         }
@@ -34,28 +35,30 @@ struct clRaceCountNum : clCTaskInterface {
 
 clRaceCountNum::~clRaceCountNum() {}
 
-extern "C" clRaceCountNum *clRaceCountNum_Create(int kind, int layer, int id) {
+extern "C" clCTaskInterface *clRaceCountNum_Create(int kind, int layer, int id) {
     return new clRaceCountNum(kind, layer, id);
 }
 
 void clRaceCountNum::Finish() { delete this; }
 
 extern "C" void clRaceCountNum_Load(void) {
-    PreloadResource(0xB1E);
-    PreloadResource(0xB1F);
-    PreloadResource(0xB20);
-    PreloadResource(0xB21);
-    PreloadResource(0xB22);
+    PreloadResource(RES_COUNT_1);
+    PreloadResource(RES_COUNT_1 + 1);
+    PreloadResource(RES_COUNT_1 + 2);
+    PreloadResource(RES_COUNT_1 + 3);
+    PreloadResource(RES_COUNT_1 + 4);
 }
 
 extern "C" void clRaceCountNum_Unload(void) {
-    ReleaseResource(0xB1E);
-    ReleaseResource(0xB1F);
-    ReleaseResource(0xB20);
-    ReleaseResource(0xB21);
-    ReleaseResource(0xB22);
+    ReleaseResource(RES_COUNT_1);
+    ReleaseResource(RES_COUNT_1 + 1);
+    ReleaseResource(RES_COUNT_1 + 2);
+    ReleaseResource(RES_COUNT_1 + 3);
+    ReleaseResource(RES_COUNT_1 + 4);
 }
 
+/* One countdown number: settles from 1.1 to 1.0, holds 20 frames, shrinks,
+ * then grows to 1.5 while it fades out; finishState is set at the end. */
 void clRaceCountNum::Update() {
     ResCtrl rc;
     unsigned int c = alpha->Value() | 0xFFFFFF00;

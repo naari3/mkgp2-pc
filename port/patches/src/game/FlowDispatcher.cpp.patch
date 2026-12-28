@@ -1,6 +1,6 @@
 --- a/src/game/FlowDispatcher.cpp
 +++ b/src/game/FlowDispatcher.cpp
-@@ -2,6 +2,48 @@
+@@ -3,6 +3,48 @@
  #include "game/TCPConn.h"
  #include "game/clsound/ClSound.h"
  #include "game/FlowDispatcher_private.h"
@@ -49,15 +49,56 @@
  
  /* .rodata 0x802E89A0..0x802E8F38: the shared speed curve table, the build
   * stamp, the label the constructor prints, then the string literals of the
-@@ -29,6 +71,24 @@ extern "C" void Flow_TransitionTo(FlowDispatcher *self, int index)
+@@ -46,6 +88,14 @@ struct InputManager;
+ #include "game/StrPcbDevice.h"
+ void StrPcb_DrawErrorScreen(void); /* no header declares it */
+ #include "game/SpriteHandle.h"
++/* PC port: the port's menu may ask for another flow (port/platform/nav/nav.c).
++ * The three flags are the game's own "continue" switches, read once by the
++ * menu flow's constructor to choose its first screen. */
++int mkgp2pc_nav_flow_hook(int current, int *entry);
++extern unsigned char g_continueChosen, g_continueAsBattleGuest, g_continueAfterGpClear;
++/* PC port: the port's menu drawn with the game's fonts
++ * (port/platform/ui/gamemenu.c); one call is one frame of a stopped game. */
++int mkgp2pc_gamemenu_frame(void);
+ }
+ #include "game/types/clInputInterface.h"
+ #include "game/InputMgr.h"
+@@ -117,6 +167,25 @@ extern "C" FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int sta
+ void FlowDispatcher::MainLoop() {
+     unsigned char error = 0;
+     while (!error) {
++        /* PC port: while the port's menu is open the game stands still
++         * here, between two frames. */
++        while (mkgp2pc_gamemenu_frame()) {
++        }
++        {
++            /* PC port: before anything of the frame is drawn, so that no
++             * drawing command still refers to the flow that is deleted. */
++            int entry;
++            int wanted = mkgp2pc_nav_flow_hook(currentIndex, &entry);
++            if (wanted != -2) {
++                if (entry >= 0) {
++                    g_continueChosen = entry != 0;
++                    g_continueAsBattleGuest = entry == 1;
++                    g_continueAfterGpClear = entry == 2;
++                }
++                GXDrawDone();
++                TransitionTo(wanted);
++            }
++        }
+         DrawDebugOverlay();
+         MetricsTable_ResetAll();
+         CardPrint_TickResults();
+@@ -357,6 +426,24 @@ void FlowDispatcher::TransitionTo(int index) {
      SceneFlow_InitCleanupList();
-     ++self->cleanupTag;
-     SceneFlow_SetCleanupTag(self->cleanupTag);
+     ++cleanupTag;
+     SceneFlow_SetCleanupTag(cleanupTag);
 +    if (index == MKGP2PC_FLOW_RACE) { /* PC port */
 +        int character = GetKartSlotCharId(GetKartStartSlot(GetDisplayBufferIndex()));
 +        /* VSMode_Init builds the kart slots from the peer records after the
 +         * selection flow has finished. A developer jump has no such grid. */
-+        bool versusGridPending = self->currentIndex == MKGP2PC_FLOW_MENU &&
++        bool versusGridPending = currentIndex == MKGP2PC_FLOW_MENU &&
 +                                 g_gameMode == 2 && mkgp2pc_nav_current_scene() == MKGP2PC_SCENE_DONE;
 +        if ((!versusGridPending && (character < 0 || character >= 13)) || g_ccClass < 0 || g_ccClass >= 3) {
 +            mkgp2pc_nav_refused(index, character, g_ccClass);
@@ -71,47 +112,6 @@
 +            }
 +        }
 +    }
-     if (index == -4) {
+     if (index == FLOWJUMP_MENU) {
          DebugPrintf("return main menu\n");
-         self->currentIndex = -4;
-@@ -230,6 +290,14 @@ struct InputManager;
- unsigned char BootDeviceCheck_Get(void);
- void StrPcb_DrawErrorScreen(REG_ARGS1(void *unused)); /* the register-argument view of its definition; no header declares it */
- #include "game/SpriteHandle.h"
-+/* PC port: the port's menu may ask for another flow (port/platform/nav/nav.c).
-+ * The three flags are the game's own "continue" switches, read once by the
-+ * menu flow's constructor to choose its first screen. */
-+int mkgp2pc_nav_flow_hook(int current, int *entry);
-+extern unsigned char g_continueChosen, g_continueAsBattleGuest, g_continueAfterGpClear;
-+/* PC port: the port's menu drawn with the game's fonts
-+ * (port/platform/ui/gamemenu.c); one call is one frame of a stopped game. */
-+int mkgp2pc_gamemenu_frame(void);
- }
- #include "game/types/clInputInterface.h"
- #include "game/InputMgr.h"
-@@ -238,6 +306,25 @@ extern "C" void MainGameLoop(FlowDispatcher *self)
- {
-     unsigned char error = 0;
-     while (!error) {
-+        /* PC port: while the port's menu is open the game stands still
-+         * here, between two frames. */
-+        while (mkgp2pc_gamemenu_frame()) {
-+        }
-+        {
-+            /* PC port: before anything of the frame is drawn, so that no
-+             * drawing command still refers to the flow that is deleted. */
-+            int entry;
-+            int wanted = mkgp2pc_nav_flow_hook(self->currentIndex, &entry);
-+            if (wanted != -2) {
-+                if (entry >= 0) {
-+                    g_continueChosen = entry != 0;
-+                    g_continueAsBattleGuest = entry == 1;
-+                    g_continueAfterGpClear = entry == 2;
-+                }
-+                GXDrawDone();
-+                Flow_TransitionTo(self, wanted);
-+            }
-+        }
-         DebugOverlay_Dispatch(self);
-         MetricsTable_ResetAll();
-         Sci2Card_PollAndAdvanceState();
+         currentIndex = FLOWJUMP_MENU;

@@ -5,11 +5,11 @@
 #include "game/types/clButtonLamp.h"
 #include "game/types/PlayerData.h"
 #include "game/types/clInputInterface.h"
+#include "game/clMnSetting.h"
 extern "C" {
 struct InputManager;
 #include "game/InputMgr.h"
 }
-#include "game/clMnSetting.h"
 extern "C" {
 unsigned char g_cardT02PopupAlt;
 int g_cardT02WaitStep;
@@ -23,11 +23,12 @@ int g_cardT02WaitStep;
 #include "game/UISeHelpers.h"
 }
 
-static inline unsigned char CardCreditReady(clMnCardT02 *self) {
+/* 1 when the renewal is paid for: free play, or no coins still needed. */
+inline unsigned char clMnCardT02::CardCreditReady() {
     if (CreditMgr_GetPlayState(CREDIT_SLOT_GAME) == PLAYSTATE_FREE_PLAY) {
         return 1;
     }
-    if (CreditMgr_GetCoinsNeeded(self->slot) == 0) {
+    if (CreditMgr_GetCoinsNeeded(this->slot) == 0) {
         return 1;
     }
     return 0;
@@ -49,8 +50,16 @@ clMnCardT02::clMnCardT02(int mode_, int id) : clMnCardT0Interface(id) {
     CreditMgr_SetActiveSlot(slot);
 }
 
-clMnCardT02::~clMnCardT02() { CreditMgr_SetActiveSlot(CREDIT_SLOT_GAME); }
+clMnCardT02::~clMnCardT02() {
+    CreditMgr_SetActiveSlot(CREDIT_SLOT_GAME);
+}
 
+/* STATE_MAIN: renew (cursor 0) or eject (cursor 1). Inserted coins restart
+ * the 1200-frame timer, and the first time the credit is complete while the
+ * cursor is on eject, the cursor moves to renew. Proceed on renew spends the
+ * credit and renews the card (STATE_SAVE), or without enough credit lights
+ * the prompt (the first time also restarting the timer). Eject, and the
+ * timer running out, drop the player data and the settings and eject. */
 void clMnCardT02::Select() {
     clInputInterface *input = GetInputManager()->GetPlayer(0);
     unsigned char promptActive = YesNo_GetPromptActive();
@@ -69,7 +78,7 @@ void clMnCardT02::Select() {
         timer = 1201;
     }
     this->coins = coins;
-    unsigned char ready = CardCreditReady(this);
+    unsigned char ready = CardCreditReady();
     if (ready && creditReady != ready && !readyShown && cursor > 0) {
         fader->Set(0, 15, 15);
         readyShown = 1;
@@ -127,6 +136,9 @@ void clMnCardT02::Select() {
     creditReady = ready;
 }
 
+/* STATE_EJECT: "Take card." (or the renewed card's notice after a renew),
+ * ejects the card and finishes once the popup is closed by the proceed
+ * button or the fade. A link or device error closes the menu. */
 void clMnCardT02::Eject() {
     clInputInterface *input = GetInputManager()->GetPlayer(0);
     switch (subState) {
@@ -145,7 +157,7 @@ void clMnCardT02::Eject() {
         break;
     case STEP_EJECTING:
         if (card_eject_state_machine()) {
-            switch (CardErr_CheckEject(Sci2Card_GetPrintErrorCode())) {
+            switch (CardErr_CheckEject(Sci2Card_GetJobResult())) {
             case CARDACT_NONE:
                 fader->Set(0, g_cardFadeLength, (short)g_cardFadeLength);
                 subState = STEP_EJECTED;
@@ -178,6 +190,10 @@ void clMnCardT02::Eject() {
     }
 }
 
+/* STATE_SAVE: rewrites the card with the renew notice up; while the write
+ * runs, "Take card." shows from the eject until the card is out. Finishes
+ * when the proceed button or the fade closes the popup. A link or device
+ * error closes the menu. */
 void clMnCardT02::Save() {
     clInputInterface *input = GetInputManager()->GetPlayer(0);
     switch (subState) {
@@ -192,7 +208,7 @@ void clMnCardT02::Save() {
         break;
     case STEP_SAVING:
         if (CardSave_Tick()) {
-            switch (CardErr_CheckSave(Sci2Card_GetPrintErrorCode())) {
+            switch (CardErr_CheckRewrite(Sci2Card_GetJobResult())) {
             case CARDACT_NONE:
                 subState = STEP_SAVED;
                 fader->Set(0, g_cardFadeLength, (short)g_cardFadeLength);
@@ -279,18 +295,18 @@ void clMnCardT02::Update() {
         }
         fader->Step();
         if (fader->frame >= fader->duration || input->IsPressed(g_mnProceedButtons[0])) {
-            if (Sci2Card_GetReceiptTestFlag()) {
+            if (Sci2Card_IsDispenserEmpty()) {
                 MsgPopup_Open(POPUP_NO_NEW_CARDS);
                 fader->Set(0, g_cardFadeLength, (short)g_cardFadeLength);
                 waitTimer = 180;
-                this->state = STATE_RECEIPT_NOTICE;
+                this->state = STATE_NO_NEW_CARD;
             } else {
                 MsgPopup_Close();
                 this->state = STATE_OPEN_CHOICE;
             }
         }
         break;
-    case STATE_RECEIPT_NOTICE:
+    case STATE_NO_NEW_CARD:
         if (input->IsPressed(g_mnProceedButtons[0])) {
             ButtonLamp_SetMode(LAMP_OFF);
         } else {
@@ -313,15 +329,15 @@ void clMnCardT02::Update() {
         if (MsgPopup_GetCurrent() == -1) {
             if (g_currentSceneState < 44) {
                 if (slot == CREDIT_SLOT_CARD_RENEW) {
-                    YesNo_Open(10, 1);
+                    YesNo_Open(YESNO_RENEW_CARD_START, 1);
                 } else {
-                    YesNo_Open(12, 1);
+                    YesNo_Open(YESNO_REWRITE_CARD_START, 1);
                 }
             } else {
                 if (slot == CREDIT_SLOT_CARD_RENEW) {
-                    YesNo_Open(2, 1);
+                    YesNo_Open(YESNO_RENEW_CARD_END, 1);
                 } else {
-                    YesNo_Open(11, 1);
+                    YesNo_Open(YESNO_REWRITE_CARD_END, 1);
                 }
             }
             fader->Set(0, 30, 30);
@@ -336,7 +352,7 @@ void clMnCardT02::Update() {
                 timer = 1201;
             }
             this->coins = coins;
-            creditReady = CardCreditReady(this);
+            creditReady = CardCreditReady();
             this->state = STATE_MAIN;
         }
         break;
@@ -382,4 +398,11 @@ void clMnCardT02::Update() {
     list->Update();
 }
 
-void clMnCardT02::Draw() { list->Draw(); }
+void clMnCardT02::Draw() {
+    list->Draw();
+}
+
+/* The message fade length of the card tasks. The loads above are kept across
+ * stores, which only a const object allows; its value is copied from the
+ * settings file's constant by this file's static initializer. */
+extern const int g_cardFadeLength = g_mnFadeFrames;

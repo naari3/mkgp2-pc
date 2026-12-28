@@ -741,6 +741,34 @@ prototypes above the port's are `game/AIItemSlot.h` now),
 lookup is the real `RaceVoice_FindEntryByPlayer`; the port's "nobody" entry
 sits behind its prototype).
 
+### 2026-12-28: after upstream d006dc22b
+
+38 files in `port/patches`.
+
+Dropped: `Item.c` (upstream's `Item.cpp` has the `return 0;` under the same
+conditional), `clItemBoxManager.cpp` (the four list functions are not
+called by name any more).
+
+Moved because the unit is C++ now: `CalcSoundDirection`, `DVDLoad`, `Debug`,
+`DrawEffectKartFx`, `DrawNamCamImage`, `EnemyItemTable`, `TaraiItem`,
+`clsound/ClSound`, `objview/Item_MameBlock` (`.c` to `.cpp`). Moved with
+the code: `clFlowTitle_PollEntry.cpp` to `clFlowTitle.cpp`,
+`sprite/Sprite.cpp` to `sprite/SpriteAnimData.cpp`.
+
+Put back by function after upstream reordered or rewrote the file:
+`Backup`, `BootDispatcher`, `Debug`, `EnemyItemTable` (the eight getters
+are members; the range check is in each), `FlowDispatcher` (`TransitionTo`
+and `MainLoop` are members), `KartItem`, `PathManager`, `PieItem`,
+`Profiler`, `SpriteHandle` (`DrawDefault` is a member), `TaraiItem` (the
+heights are a local array, 13 entries here), `TextRenderer_Draw` (plus
+`mkgp2pc_glyph_table`), `clFlow`, `clFlowEntry`, `clFlowTitle`,
+`clGameBattle`, `ClSound` (the hook was in twice), `ClStream`,
+`Item_MameBlock`, `RaceVoice`, `clLineManager`.
+
+Upstream took one hunk over on the same day (after this sync's commit):
+the argument order of `DebugPrintf` in `HeapStats_DumpForTag`
+(`BootDispatcher.cpp`). It leaves the patch at the next sync.
+
 ### 2026-12-27: after upstream 148a05166
 
 41 files in `port/patches`.

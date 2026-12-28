@@ -1,7 +1,7 @@
 --- a/src/game/clGameBattle.cpp
 +++ b/src/game/clGameBattle.cpp
-@@ -570,6 +570,14 @@ struct InputManager;
- #include "game/ISESlot.h"
+@@ -560,6 +560,14 @@ struct InputManager;
+ #include "game/types/ISESlot.h"
  #include "dolphin/vi/vifuncs.h"
  #include "game/TCPConn.h"
 +#ifndef __MWERKS__
@@ -13,9 +13,9 @@
 +int mkgp2pc_link_start_due(int host, const CommKartSlot *ownSlot);
 +#endif
  #include "game/AIItemSlot.h"
- #include "game/ThinkBoxCreate.h"
  #include "game/clObjCollChecker.h"
-@@ -672,9 +680,24 @@ int clGameBattle::Update()
+ #include "game/ItemSelect.h"
+@@ -654,9 +662,24 @@ int clGameBattle::Update()
                  if (g_carObjects[i] != 0) {
                      CommKartSlot *slot = RingBuffer_GetKartSlot(i);
                      held[i] |= slot->held;
@@ -40,7 +40,7 @@
                  }
              }
              if (lag < 2) {
-@@ -721,7 +744,16 @@ int clGameBattle::Update()
+@@ -703,7 +726,16 @@ int clGameBattle::Update()
              SyncSlot_GetHostSend()->start.ready = 1;
          }
      }
@@ -55,9 +55,9 @@
      if (g_vsWaitingForReady && SyncSlot_GetRecv()->start.ready == 1) {
 +#endif
          if (lakitu != 0) {
-             LakituStart_SetCountdownHoldFrames(lakitu, -1);
+             lakitu->SetCountdownHoldFrames(-1);
          }
-@@ -837,6 +869,16 @@ int clGameBattle::Update()
+@@ -819,6 +851,16 @@ int clGameBattle::Update()
          if (g_carObjects[i] == 0) {
              continue;
          }
@@ -74,13 +74,13 @@
          if (g_vsNoInputFrames > 0) {
              /* first frames after the start sync: no input */
              g_vsNoInputFrames--;
-@@ -885,13 +927,23 @@ int clGameBattle::Update()
+@@ -867,13 +909,23 @@ int clGameBattle::Update()
          }
  
          if (g_isCommHost == 1) {
 +#ifndef __MWERKS__
 +            if (placing == 2) {
-+                g_carObjects[i]->SetPosition(slot->pos);
++                g_carObjects[i]->SetPosition((Vec *)slot->pos);
 +                g_carObjects[i]->SetYaw(slot->yaw);
 +            }
 +#endif
@@ -96,10 +96,10 @@
 +        if (placing != 1)
 +#endif
 +        {
-             g_carObjects[i]->SetPosition(slot->pos);
+             g_carObjects[i]->SetPosition((Vec *)slot->pos);
              g_carObjects[i]->SetYaw(slot->yaw);
          }
-@@ -902,6 +954,24 @@ int clGameBattle::Update()
+@@ -884,6 +936,24 @@ int clGameBattle::Update()
              g_carObjects[i]->ApplyInputAI(started, steering, steering, pedal, brake);
          }
          g_carObjects[i]->FrameUpdate(h);

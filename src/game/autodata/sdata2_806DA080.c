@@ -5,72 +5,16 @@
  * range in splits.txt). */
 #include "game/autodata.h"
 
-/* anchor pool cut into its strings and numbers by value (text, floats, small integers),
- * not from code */
-typedef struct lbl_806DA080_Pool {
-    char s_000[8];
-} lbl_806DA080_Pool;
 
-/* anchor pool cut into its strings and numbers by value (text, floats, small integers),
- * not from code */
-typedef struct lbl_806DA088_Pool {
-    char s_000[8];
-} lbl_806DA088_Pool;
-
-/* anchor pool cut into its strings and numbers by value (text, floats, small integers),
- * not from code */
-typedef struct lbl_806DA090_Pool {
-    char s_000[8];
-} lbl_806DA090_Pool;
-
-/* anchor pool cut into its strings and numbers by value (text, floats, small integers),
- * not from code */
-typedef struct lbl_806DA098_Pool {
-    char s_000[8];
-} lbl_806DA098_Pool;
-
-/* anchor pool cut into its strings and numbers by value (text, floats, small integers),
- * not from code */
-typedef struct lbl_806DA0A0_Pool {
-    char s_000[8];
-} lbl_806DA0A0_Pool;
-
-/* anchor pool cut into its strings and numbers by value (text, floats, small integers),
- * not from code */
-typedef struct lbl_806DA0B0_Pool {
-    char s_000[8];
-} lbl_806DA0B0_Pool;
-
-/* anchor pool cut into its strings and numbers by value (text, floats, small integers),
- * not from code */
-typedef struct lbl_806DA0B8_Pool {
-    char s_000[8];
-} lbl_806DA0B8_Pool;
-
-
-const lbl_806DA080_Pool lbl_806DA080 = {
-    "まりお"
-};
-const lbl_806DA088_Pool lbl_806DA088 = {
-    "るいじ"
-};
-const lbl_806DA090_Pool lbl_806DA090 = {
-    "わりお"
-};
-const lbl_806DA098_Pool lbl_806DA098 = {
-    "ぴーち"
-};
-const lbl_806DA0A0_Pool lbl_806DA0A0 = {
-    "くっぱ"
-};
+const char g_defaultNameMario[8] = "まりお";
+const char g_defaultNameLuigi[8] = "るいじ";
+const char g_defaultNameWario[8] = "わりお";
+const char g_defaultNamePeach[8] = "ぴーち";
+const char g_defaultNameKoopa[8] = "くっぱ";
 /* Shift-JIS text */
-const char lbl_806DA0A8[8] = "ｄｋ";
-const lbl_806DA0B0_Pool lbl_806DA0B0 = {
-    "ｐａｃ"
-};
-const lbl_806DA0B8_Pool lbl_806DA0B8 = {
-    "ｒｅｄ"
-};
+const char g_defaultNameDk[8] = "ｄｋ";
+const char g_defaultNamePac[8] = "ｐａｃ";
+const char g_defaultNameRed[8] = "ｒｅｄ";
 const char g_cardTagVersion[] = "VERSION";
 const char g_cardTagCountry[] = "COUNTRY";
 const char g_cardTagRemain[] = "REMAIN";

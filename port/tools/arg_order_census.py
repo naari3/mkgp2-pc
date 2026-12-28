@@ -130,7 +130,7 @@ def main():
                 continue
             # a definition under a C++ name counts under the C name the link
             # census gave it (`Tween::Set(float, float, short)` is
-            # `Tween_Set`, which 30 units declare `(void *, int, float, float)`)
+            # `Set__14clFloatCounterFffs`, which 30 units declare `(void *, int, float, float)`)
             oname = renamed[unit].get(m.group(2), m.group(2)) if m.group(1) == "define" else m.group(2)
             if oname.startswith(("llvm.", "_Z", "__mw")):
                 continue
@@ -166,7 +166,7 @@ def main():
     print(f"{n} functions called with fewer arguments than they take")
     # The other direction is harmless by itself, but not when the function
     # hands its caller's extra arguments on in the registers
-    # (clItemBoxResponder_CmdGetWorldPos(self) calls self->GetWorldPos(),
+    # (PickUp__18clItemBoxResponderFPfPfPf(self) calls self->GetWorldPos(),
     # which stores through r4..r6): every entry needs a look at its body.
     n = 0
     for name in sorted(calls):

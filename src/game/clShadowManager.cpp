@@ -8,36 +8,27 @@
  * 0x806CF248..0x806CF258; the compiler emits the class names, RTTI, base
  * list and vtables.
  */
-#include "game/ShadowAreaMgr_private.h"
+#include "sysdolphin/baselib/jobj.h"
+#include "sysdolphin/baselib/dobj.h"
+#include "game/types/operator_new.h"
+#include "game/types/clShadowManager.h"
+#include "game/ShadowAreaMgr.h"
+#include "game/types/clNormal3D.h"
+#include "game/types/HSD_PObj.h"
+#include <memory>
 #include "game/clNormal3D.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "libc/stddef.h"
 
 #include "game/Debug.h"
-
-ShadowAreaEntry::ShadowAreaEntry() : valid(0)
-{
-}
-
 #include "game/MathInline.h"
 
-inline void Vec3f::Normalize()
-{
-    float len = MathInline_sqrtf(Dot(*this));
-    if (len <= 0.0f) {
-        z = 0.0f;
-        y = 0.0f;
-        x = 0.0f;
-    } else {
-        float s = 1.0f / len;
-        x *= s;
-        y *= s;
-        z *= s;
-    }
-}
+#include "game/DObjNav.h"
+#include "game/PObjNav.h"
 
-static inline void CrossInto(Vec3f *o, const Vec3f &a, const Vec3f &b)
-{
+ShadowAreaEntry::ShadowAreaEntry() : valid(0) {}
+
+static inline void CrossInto(Vec3c *o, const Vec3c &a, const Vec3c &b) {
     float cx, cy, cz;
     cy = a.z * b.x - a.x * b.z;
     cz = a.x * b.y - a.y * b.x;
@@ -45,7 +36,10 @@ static inline void CrossInto(Vec3f *o, const Vec3f &a, const Vec3f &b)
     o->Set(cx, cy, cz);
 }
 
-int ShadowAreaEntry::ComputeEdgeNormals(ShadowAreaSrc *src) {
+/* Once per entry: for each of the six faces of the shadow box, keeps its
+ * first corner and its normal (from the first three corners) and copies the
+ * faces. 1 when done now, 0 when the entry was set up already. */
+int ShadowAreaEntry::ComputeEdgeNormals(ShadowAreaFaces *src) {
     int i;
     ShadowAreaEdge *edge;
 
@@ -53,71 +47,72 @@ int ShadowAreaEntry::ComputeEdgeNormals(ShadowAreaSrc *src) {
         return 0;
     }
     for (i = 0; i < 6; i++) {
-        ShadowAreaSrc *s = &src[i];
+        const DListQuad *s = &src->quads[i];
         edge = &this->edges[i];
-        edge->point.Set(s->origin.x, s->origin.y, s->origin.z);
-        Vec3f a(s->a.x - s->origin.x, s->a.y - s->origin.y,
-                s->a.z - s->origin.z);
+        edge->point.Set(s->vertex[0].x, s->vertex[0].y, s->vertex[0].z);
+        Vec3c a(s->vertex[1].x - s->vertex[0].x, s->vertex[1].y - s->vertex[0].y,
+                s->vertex[1].z - s->vertex[0].z);
         a.Normalize();
-        Vec3f b(s->b.x - s->origin.x, s->b.y - s->origin.y,
-                s->b.z - s->origin.z);
+        Vec3c b(s->vertex[2].x - s->vertex[0].x, s->vertex[2].y - s->vertex[0].y,
+                s->vertex[2].z - s->vertex[0].z);
         b.Normalize();
         CrossInto(&b, a, b);
-        edge->normal.Set(b.x, b.y, b.z);
+        edge->normal = b;
     }
-    this->src = *(ShadowAreaMesh *)src;
+    this->faces = *src;
     this->valid = 1;
     return 1;
 }
 
-extern "C" int ShadowAreaMgr_GetOrCreate(void *archive)
+extern "C" int ShadowAreaMgr_GetOrCreate(const char *archive)
 {
     if (teSingleton<clShadowManager>::ms_instance == 0) {
-        teSingleton<clShadowManager>::ms_instance = new ShadowAreaMgr(archive);
+        teSingleton<clShadowManager>::ms_instance = new clShadowManager(archive);
     }
     return 1;
 }
 
-extern "C" int ShadowAreaMgr_Destroy(void)
+extern "C" int ShadowAreaMgr_Destroy()
 {
-    delete teSingleton<clShadowManager>::ms_instance;
-    teSingleton<clShadowManager>::ms_instance = 0;
+    teSingleton<clShadowManager>::DeleteInstance();
     return 1;
 }
 
-inline u8 ShadowAreaEntry::Contains(const Vec3f &p) const
-{
+/* Whether p is on the inner side of all six faces. */
+inline unsigned char ShadowAreaEntry::Contains(const Vec3c &p) const {
     if (!valid) {
-        return FALSE;
+        return 0;
     }
     for (int i = 0; i < 6; i++) {
-        Vec3f d;
+        Vec3c d;
         d.x = p.x - edges[i].point.x;
         d.y = p.y - edges[i].point.y;
         d.z = p.z - edges[i].point.z;
         if (d.Dot(edges[i].normal) < 0.0f) {
-            return FALSE;
+            return 0;
         }
     }
-    return TRUE;
+    return 1;
 }
 
-extern "C" int ShadowAreaMgr_QueryPoint(const ShadowAreaMgr *self, float x, float y, float z)
-{
-    Vec3f p(x, y, z);
-    int i = self->count;
+unsigned char clShadowManager::QueryPoint(float x, float y, float z) const {
+    Vec3c p(x, y, z);
+    int i = count;
     while (i > 0) {
         i--;
-        if (self->entries[i].Contains(p) == TRUE) {
+        if (entries[i].Contains(p) == 1) {
             return 1;
         }
     }
     return 0;
 }
 
-int clShadowManager::BuildFromArchive(void *archive)
-{
-    u8 buf[0x120];
+/* Loads archive and makes one shadow box from each polygon object of the
+ * top-level joints, at most 64; returns the number of boxes. A polygon
+ * object whose world quads cannot be read is tried again forever (the loop
+ * moves on only after a success). */
+int clShadowManager::BuildFromArchive(const char *archive) {
+    ShadowAreaFaces faces;
     HSD_JObj *root;
     int count;
     HSD_DObj *node;
@@ -126,38 +121,34 @@ int clShadowManager::BuildFromArchive(void *archive)
     if (archive == 0) {
         return 0;
     }
-    std::auto_ptr<clNormal3D> model(new clNormal3D((const char *)archive, 0));
-    root = model.get()->GetRootJObj();
+    std::auto_ptr<clNormal3D> model(new clNormal3D(archive, 0));
+    root = model->GetRootJObj();
     count = 0;
     while (root != 0) {
         node = HSD_JObjGetDObj(root);
         while (node != 0) {
-            it = DObjGetPObj(node);
+            it = HSD_DObjGetPObj(node);
             while (it != 0) {
-                if (DList_GetPObjWorldQuads(root, it, (struct DListQuad *)buf) == 1) {
-                    (&entries[count])->ComputeEdgeNormals((ShadowAreaSrc *)buf);
-                    it = PObjNext(it);
+                if (DList_GetPObjWorldQuads(root, it, faces.quads) == 1) {
+                    entries[count].ComputeEdgeNormals(&faces);
+                    it = HSD_PObjGetNext(it);
                     count++;
                     if (count >= 0x40) {
                         return count;
                     }
                 }
             }
-            node = DObjNext(node);
+            node = HSD_DObjGetNext(node);
         }
         root = root == 0 ? 0 : root->next;
     }
     return count;
 }
 
-
-clShadowManager::clShadowManager(void *archive)
-{
+clShadowManager::clShadowManager(const char *archive) {
     count = 0;
     count = BuildFromArchive(archive);
     DebugPrintf("all shadow area object %d\n", count);
 }
 
-clShadowManager::~clShadowManager()
-{
-}
+clShadowManager::~clShadowManager() {}

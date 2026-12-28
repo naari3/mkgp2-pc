@@ -19,18 +19,22 @@ struct CoinShot {
 };
 
 
+struct Vec;
 struct clCGameCoinBase {
     virtual ~clCGameCoinBase();
     virtual void Update()=0;
     virtual void Draw()=0;
     clNormal3D *model;
     clNormal3D *trailModel;
-    int xC;
+    int xC;   /* xC, x10: nothing in the game reads or writes them */
     int x10;
     CoinShot shots[6];
     int trailCount;
     clCGameCoinBase(const char *modelFile, const char *trailFile);
     clCGameCoinBase(const char *modelFile, const char *trailFile, int trails); /* clCGameKPCoin */
+    int FindFreeShot();
+    void Spawn(int kind, const Vec &pos, float angle);
+    void Launch(Vec *pos, float kx, float kz, float spread);
 };
 
 #endif /* GAME_TYPES_CLGAMECOINBASE_H */

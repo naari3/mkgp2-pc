@@ -5,27 +5,27 @@
  * shows one FlowPanel message and is done.
  * The TU owns the vtable and RTTI (0x804EDF58..0x804EDF80, .sdata 0x806D0530;
  * clCSSceneNextRaceGP : clSceneInterface).
- */
+ * Built with -inline deferred: the functions stand in the reverse of their
+ * .text order. */
 #include "game/FlowPanelMsg.h"
 #include "game/types/size_t.h"
 #include "game/GameIds.h"
 #include "game/singleton.h"
 #include "game/types/operator_new.h"
-#include "game/types/InputState.h"
+#include "game/types/clMenuInput.h"
 #include "game/types/FlowPanel.h"
+#include "game/types/clSceneInterface.h"
+#include "game/RankLog.h"
+#include "game/clGame.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clRankLog.h"
 
 extern "C" {
 #include "game/RoundResult.h"
 #include "game/PlayStats.h"
 }
 
-#include "game/types/clSceneInterface.h"
-#include "game/RankLog.h"
-#include "game/clGame.h"
-#include "game/types/teSingleton.h"
-#include "game/types/clRankLog.h"
-#include "game/MenuInput.h"
-#include "game/singleton/RankLog.h"
+class clRankLog;
 
 struct clCSSceneNextRaceGP : clSceneInterface {
     /* state: shows one FlowPanel message, then is done */
@@ -45,12 +45,39 @@ struct clCSSceneNextRaceGP : clSceneInterface {
     void Draw();
 };
 
-void clCSSceneNextRaceGP::Draw() { panel->Draw(); }
+static void NextRaceGP_CountFrame(float *time);
 
-static void NextRaceGP_CountFrame(float *time) { *time += 1.0f; }
+inline clCSSceneNextRaceGP::clCSSceneNextRaceGP() {
+    state = STATE_INTRO;
+    time = 0.0f;
+    panel = 0;
+    panel = new FlowPanel;
+    g_raceCounter++;
+    if (g_ccClass == CCCLASS_150) {
+        g_cc150RaceCount++;
+    }
+    if (teSingleton<clRankLog>::GetInstance()) {
+        teSingleton<clRankLog>::GetInstance()->OnRoundComplete();
+        teSingleton<clRankLog>::GetInstance()->ResetRaceStagingState();
+    }
+    PlayStats_IncPlayCount();
+}
 
+extern "C" clSceneInterface *clCSSceneNextRaceGP_Create(void) { return new clCSSceneNextRaceGP; }
+
+void clCSSceneNextRaceGP::Destroy() { delete this; }
+
+clCSSceneNextRaceGP::~clCSSceneNextRaceGP() {
+    if (panel) {
+        delete panel;
+        panel = 0;
+    }
+}
+
+/* Waits 30 frames, shows the next-race message (picture 0x18D1) until it is
+ * closed, then waits 30 more frames. */
 void clCSSceneNextRaceGP::Update() {
-    bool pressed = MenuInput_Get()->held == 1;
+    bool pressed = teSingleton<clMenuInput>::GetInstance()->held == 1;
     if (done == 1) {
         return;
     }
@@ -83,29 +110,6 @@ void clCSSceneNextRaceGP::Update() {
     panel->Update(pressed);
 }
 
-clCSSceneNextRaceGP::~clCSSceneNextRaceGP() {
-    if (panel) {
-        delete panel;
-        panel = 0;
-    }
-}
+static void NextRaceGP_CountFrame(float *time) { *time += 1.0f; }
 
-void clCSSceneNextRaceGP::Destroy() { delete this; }
-
-inline clCSSceneNextRaceGP::clCSSceneNextRaceGP() {
-    state = STATE_INTRO;
-    time = 0.0f;
-    panel = 0;
-    panel = new FlowPanel;
-    g_raceCounter++;
-    if (g_ccClass == CCCLASS_150) {
-        g_cc150RaceCount++;
-    }
-    if (RankLog_Get()) {
-        RankLog_Get()->OnRoundComplete();
-        RankLog_Get()->ResetRaceStagingState();
-    }
-    PlayStats_IncPlayCount();
-}
-
-extern "C" clSceneInterface *clCSSceneNextRaceGP_Create(void) { return new clCSSceneNextRaceGP; }
+void clCSSceneNextRaceGP::Draw() { panel->Draw(); }

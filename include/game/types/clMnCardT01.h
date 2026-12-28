@@ -16,25 +16,27 @@
 struct ChoicePanel;
 
 extern "C" {
-#include "game/MenuInput.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clMenuInput.h"
 #include "game/clFlowItem.h"
 #include "game/UISeHelpers.h"
 extern const char *g_noCardWarningText[][3];
 #include "game/BootDispatcher.h"
 void CreditHud_SetActiveSlot(int slot);
 
-void SpritePairOwner_dtor(SpritePairOwner *p, int flag);
 
-void SpritePairOwner_Reset(SpritePairOwner *p);
-void SpritePairOwner_Tick(SpritePairOwner *p);
 }
 
-#include "game/types/CoinPromptHolder.h"
+extern "C++" {
+#include <memory>
+}
+#include "game/types/SpritePairOwner.h"
 
 #include "game/types/ChoicePanel.h"
 
 #include "game/singleton/TimerDisp.h"
 
+/* The card menu's buy screen (clMnCardT01.cpp). */
 struct clMnCardT01 : clMnCardT0Interface {
     /* Buy a card: yes writes a new one (card_save_trigger(0)). */
     enum State {
@@ -56,16 +58,16 @@ struct clMnCardT01 : clMnCardT0Interface {
         SAVE_WAIT_POPUP
     };
     int resumeState;
-    unsigned char creditReady; char pad2D[3];
+    unsigned char creditReady;
     int retries;
     TextManager *texts;
     int coins;
-    unsigned char readyShown; char pad3D[3];
+    unsigned char readyShown;
     int lightTimer;
     CoinCounter *counter;
     ChoicePanel *detail;
     std::auto_ptr<FlowPanel> window;
-    CoinPromptHolder prompt;
+    std::auto_ptr<SpritePairOwner> prompt;
     clMnCardT01(int id);
     virtual ~clMnCardT01();
     virtual void Finish();
@@ -74,5 +76,6 @@ struct clMnCardT01 : clMnCardT0Interface {
     void ChooseNo();
     void ChooseYes();
     void Select();
+    void StepSaveFade(clMenuInput *input);
 };
 #endif

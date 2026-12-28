@@ -1,61 +1,57 @@
-/* Four display-buffer descriptors, their links, and render state, and the
- * lookup of one descriptor by index.
+/* The four display buffers as texture palettes: each palette has one
+ * descriptor, whose header is a 128x128 GX_TF_RGB565 texture over the display
+ * context of that buffer. The lookup returns one palette by index.
  * The TU owns the three .bss arrays, so the loop addresses them from one pooled base.
  * Built as C++: C++ lays out the uninitialized arrays in definition order (C uses first-use order). */
-typedef struct DisplayBufferState {
-    unsigned short width, height;
-    int mode;
-    void *context;
-    int a,b,c,d;
-    float scale;
-    unsigned char flags[4];
-} DisplayBufferState;
-typedef struct BufferLink { DisplayBufferState *buffer; int value; } BufferLink;
-typedef struct BufferEntry { int a,b; BufferLink *link; } BufferEntry;
-extern "C" {
-BufferEntry g_displayBufferEntries[4];
-BufferLink g_displayBufferLinks[4];
-DisplayBufferState g_displayBufferStates[4];
-}
+#include "game/DisplayBuffer.h"
+#include "game/types/TEXDescriptor.h"
+#include "game/types/TEXHeader.h"
 #include "game/clGame.h"
+extern "C" {
+TEXPalette g_displayBufferEntries[4];
+TEXDescriptor g_displayBufferLinks[4];
+TEXHeader g_displayBufferStates[4];
+}
+
+/* Wraps each of the 4 screens' 128x128 RGB565 buffers (GetDisplayContext)
+ * in a one-texture TPL so they can be drawn like any other texture. */
+extern "C" void DisplayBuffers_Reset(void) {
+    TEXHeader *header;
+    TEXDescriptor *descriptor;
+    TEXPalette *palette;
+    int i;
+    header = g_displayBufferStates;
+    descriptor = g_displayBufferLinks;
+    palette = g_displayBufferEntries;
+    for (i = 0; i <= 3; i++) {
+        header->height = 128;
+        header->width = 128;
+        header->format = GX_TF_RGB565;
+        header->data = GetDisplayContext(i);
+        header->wrapS = GX_CLAMP;
+        header->wrapT = GX_CLAMP;
+        header->minFilter = GX_NEAR;
+        header->magFilter = GX_NEAR;
+        header->lodBias = 0.0f;
+        header->edgeLODEnable = 0;
+        header->minLOD = 0;
+        palette->versionNumber = 0;
+        header->maxLOD = 0;
+        descriptor->tex = header;
+        palette->numDescriptors = 1;
+        header->unpacked = 0;
+        palette->descriptorArray = descriptor;
+        descriptor->clut = 0;
+        header++;
+        palette++;
+        descriptor++;
+    }
+}
 
 /* Out of range [0, 3]: the current display buffer. */
-extern "C" int *DisplayBuffer_GetByIndex(int idx) {
+extern "C" TEXPalette *DisplayBuffer_GetByIndex(int idx) {
     if (idx < 0 || idx > 3) {
         idx = GetDisplayBufferIndex();
     }
-    return &g_displayBufferEntries[idx].a;
-}
-
-extern "C" void DisplayBuffers_Reset(void) {
-    DisplayBufferState *state;
-    BufferLink *link;
-    BufferEntry *entry;
-    int i;
-    state = g_displayBufferStates;
-    link = g_displayBufferLinks;
-    entry = g_displayBufferEntries;
-    for (i = 0; i <= 3; i++) {
-        state->width = 128;
-        state->height = 128;
-        state->mode = 4;
-        state->context = GetDisplayContext(i);
-        state->a = 0;
-        state->b = 0;
-        state->c = 0;
-        state->d = 0;
-        state->scale = 0.0f;
-        state->flags[0] = 0;
-        state->flags[1] = 0;
-        entry->a = 0;
-        state->flags[2] = 0;
-        link->buffer = state;
-        entry->b = 1;
-        state->flags[3] = 0;
-        entry->link = link;
-        link->value = 0;
-        state++;
-        entry++;
-        link++;
-    }
+    return &g_displayBufferEntries[idx];
 }

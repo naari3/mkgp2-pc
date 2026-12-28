@@ -7,6 +7,7 @@
  */
 
 #include "game/DemoKartScene.h"
+#include "game/InputButtons.h"
 #include "game/types/KartDriver.h"
 #include "game/types/InputManager.h"
 #include "game/clNormal3D.h"
@@ -30,6 +31,9 @@ const char *g_demoDNStadiumModels[9] = {
 };
 }
 
+/* The intro of the Dino challenge game: the stadium camera run with the
+ * player's kart on Waluigi's joint. Only the first 3 of
+ * g_demoDNStadiumModels are loaded. */
 clCGameDemoDN::clCGameDemoDN() {
     first = 1;
     time = 0.0f;
@@ -37,7 +41,7 @@ clCGameDemoDN::clCGameDemoDN() {
     drawHandle = -1;
     normal = 0;
     driver = 0;
-    tornado = 0;
+    visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
     DemoScene_InitManagers();
@@ -47,7 +51,7 @@ clCGameDemoDN::clCGameDemoDN() {
     normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
     joint = normal->ResolveJointByName(g_demoDNWaluigiJointName);
     g_playerRenderObj = driver;
     objs.push_back(new clDNFlash(normal->ResolveJointByName("DN_stadium_DNA_all_joint")));
@@ -66,7 +70,7 @@ clCGameDemoDN::~clCGameDemoDN() {
     Frame_SetHook(0, 0);
     g_playerRenderObj = 0;
     if (drawHandle >= 0) {
-        TransparentDraw_RemoveByOwner(drawHandle);
+        SceneLights_RemoveByOwner(drawHandle);
     }
     SetPlayerCarObject(0);
     SetCourseScene3D(0);
@@ -78,11 +82,15 @@ clCGameDemoDN::~clCGameDemoDN() {
     }
     delete scene;
     delete normal;
-    delete tornado;
+    delete visual;
     delete driver;
     DemoScene_ReleaseManagers();
 }
 
+/* Plays 270 frames (cancel skips) and returns 0xF when done, -2 meanwhile.
+ * The kart's speed for its wheel animation comes from how far the joint
+ * moved. The asin of the summed cross product is computed and thrown away
+ * (a left-over turn angle; a cross product's sum is no angle anyway). */
 int clCGameDemoDN::Update() {
     if (first) {
         first = 0;
@@ -108,9 +116,7 @@ int clCGameDemoDN::Update() {
     float dist = PSVECMag(&d);
     if (0.0f != dist && time > 0.0f) {
         Vec fwd;
-        fwd.x = matrix[0][2];
-        fwd.y = matrix[1][2];
-        fwd.z = matrix[2][2];
+        Mtx_GetAxisZ(&fwd, matrix);
         PSVECNormalize(&d, &d);
         PSVECNormalize(&fwd, &fwd);
         Vec c;
@@ -119,7 +125,7 @@ int clCGameDemoDN::Update() {
     }
     float speed = 0.06981111f * dist;
     driver->ItemStateMachine_Timed(0, 0.0f, speed);
-    TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
+    visual->Tick(GetDisplayBufferIndex());
     Vec eye;
     Vec target;
     scene->GetEyePosition(&eye);
@@ -133,7 +139,7 @@ int clCGameDemoDN::Update() {
     for (clMapEffectParts **o = objs.begin(); o != objs.end(); o++) {
         (*o)->Update();
     }
-    return GetInputManager()->GetPlayer(0)->IsPressed(0x400) ? 0xF : -2;
+    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? 0xF : -2;
 }
 
 void clCGameDemoDN::Draw() {
@@ -148,17 +154,7 @@ void clCGameDemoDN::Draw() {
         }
         driver->RenderTimed(0, 1);
         Scene_DrawItemsAndFlush();
-        float t = time;
-        unsigned char alpha = 0;
-        if (t < 30.0f) {
-            alpha = 255.0f - 255.0f * DemoClamp(t / 30.0f, 0.0f, 1.0f);
-        }
-        if (t > 240.0f) {
-            alpha = 255.0f - 255.0f * DemoClamp((270.0f - t) / 30.0f, 0.0f, 1.0f);
-        }
-        if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
-        }
+        DemoScene_DrawFade(&scene, time, 270.0f);
         scene->Render();
         HSD_StateInvalidate(0x7F);
     }

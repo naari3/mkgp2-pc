@@ -1,7 +1,7 @@
 #ifndef GAME_TYPES_CLTIMDISP_H
 #define GAME_TYPES_CLTIMDISP_H
 
-/* clTimDisp: the speed gauge of the race HUD (game/clTimDisp.cpp). */
+/* clTimDisp: the time-left display of the race HUD (game/clTimDisp.cpp). */
 extern "C++" { /* includers may wrap this header in extern "C" */
 #include <memory>
 }
@@ -27,17 +27,17 @@ struct clTimDisp : clCDispInterface {
     std::auto_ptr<clFloatCounter> slide;
     std::auto_ptr<clFloatCounter> digitScale;
     std::auto_ptr<clFloatCounter> iconScale;
-    float value;
+    float timeLeft;  /* seconds, 0..999 */
     unsigned char showDigits;
     unsigned char lastSeconds; /* 6 seconds or less: only the big digit */
     int lastDigit;
     LastSecondsDigit *mark;
     clTimDisp(int layer_);
     ~clTimDisp();
-    void SetValue(float v);
+    void SetTimeLeft(float v);
     virtual void Update();
     virtual void Draw();
-    virtual void SetDelay(int n);
+    virtual void Start(int delay);
 };
 
 #endif /* GAME_TYPES_CLTIMDISP_H */

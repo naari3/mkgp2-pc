@@ -1227,7 +1227,7 @@ void __wrap_GXParam4f32(const f32 x, const f32 y, const f32 z, const f32 w) {
  * shadow image, pictures rendered for textures) are not touched.
  *
  * What the game still does for 4:3 and what is done about it:
- *  - Its culling frustum (Frustum_Build, built from the camera's aspect) would
+ *  - Its culling frustum (Build__13CameraFrustumFffff, built from the camera's aspect) would
  *    drop objects inside the side areas: the aspect it is given is widened.
  *  - 2D primitives (orthographic projection, vertices written one by one)
  *    are kept until their last vertex has come. A quad (or triangle, or
@@ -1247,7 +1247,7 @@ void __wrap_GXParam4f32(const f32 x, const f32 y, const f32 z, const f32 w) {
  *  - MKGP2PC_TRACE_WIDE=1 prints how each kept primitive was classified.
  *  - GXGetProjectionv gives back what the game set, not the narrowed
  *    matrix: the game saves and restores projections with it, and
- *    CObj_ProjectPoint computes 640x480 positions with it, which then land
+ *    ProjectPoint__8clCameraFPfPfPfPffff computes 640x480 positions with it, which then land
  *    where the 2D layer draws them.
  */
 extern "C" {
@@ -1258,7 +1258,7 @@ void __real_GXSetViewport(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz
 void __real_GXSetViewportJitter(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz, u32 field);
 void __real_GXSetCurrentMtx(u32 id);
 void __real_GXSetScissor(u32 left, u32 top, u32 wd, u32 ht);
-void __real_Frustum_Build(float* frustum, float fovy, float aspect, float zfar, float znear);
+void __real_Build__13CameraFrustumFffff(float* frustum, float fovy, float aspect, float zfar, float znear);
 }
 namespace {
 bool sFullView = true;
@@ -1410,7 +1410,7 @@ void __wrap_GXSetProjectionv(const f32* p) {
   wide_census_projection(__builtin_return_address(0));
   mkgp2pc_wide_projection();
 }
-void __wrap_Frustum_Build(float* frustum, float fovy, float aspect, float zfar, float znear) {
+void __wrap_Build__13CameraFrustumFffff(float* frustum, float fovy, float aspect, float zfar, float znear) {
   /* MKGP2PC_WIDE_CULL=x widens the frustum x times more (investigation:
    * does something missing at the sides come back). */
   static float extra = 0.0f;
@@ -1418,7 +1418,7 @@ void __wrap_Frustum_Build(float* frustum, float fovy, float aspect, float zfar, 
     const char* e = getenv("MKGP2PC_WIDE_CULL");
     extra = e != nullptr && atof(e) > 0 ? static_cast<float>(atof(e)) : 1.0f;
   }
-  __real_Frustum_Build(frustum, fovy, aspect * mkgp2pc_wide_k * (mkgp2pc_wide_on ? extra : 1.0f), zfar, znear);
+  __real_Build__13CameraFrustumFffff(frustum, fovy, aspect * mkgp2pc_wide_k * (mkgp2pc_wide_on ? extra : 1.0f), zfar, znear);
 }
 
 }
@@ -1511,7 +1511,7 @@ static void wide_census_frame() {
  * settings page of the port menu through mkgp2pc_wide_hud_set): in its 4:3
  * place (the default) or moved out to the left and right edges of the
  * screen. The HUD is what the game draws inside DrawMasked__10HudManagerFUi (the HUD
- * manager's draw, all layers) and ItemSelect_DrawUIHelperIfActive (the
+ * manager's draw, all layers) and DrawHud__10ItemSelectFv (the
  * item box); both are wrapped and counted in sHudDepth. Other 2D of a race
  * (marks that follow karts, effects) is drawn elsewhere and stays put.
  * Inside, a primitive is moved by where its centre is: fully out when it
@@ -1521,7 +1521,7 @@ static void wide_census_frame() {
  */
 extern "C" {
 void __real_DrawMasked__10HudManagerFUi(void* hud, u32 layers);
-void __real_ItemSelect_DrawUIHelperIfActive(void* select);
+void __real_DrawHud__10ItemSelectFv(void* select);
 }
 namespace {
 int sHudDepth;
@@ -1549,9 +1549,9 @@ void __wrap_DrawMasked__10HudManagerFUi(void* hud, u32 layers) {
   __real_DrawMasked__10HudManagerFUi(hud, layers);
   sHudDepth--;
 }
-void __wrap_ItemSelect_DrawUIHelperIfActive(void* select) {
+void __wrap_DrawHud__10ItemSelectFv(void* select) {
   sHudDepth++;
-  __real_ItemSelect_DrawUIHelperIfActive(select);
+  __real_DrawHud__10ItemSelectFv(select);
   sHudDepth--;
 }
 static bool hud_edge() { return sHudDepth > 0 && mkgp2pc_wide_hud_get() != 0; }

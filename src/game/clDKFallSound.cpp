@@ -1,12 +1,15 @@
-/* clDKFallSound: waterfall sound positions collected from child joints. */
-#include "game/mapeffect/WeatherSystem.h"
+/* clDKFallSound (0x8016A2C0..0x8016A654): the waterfall sound on the DK
+ * course. The constructor takes the world position of every child joint of
+ * the given joint; Update keeps sound 0x2A playing and places it at the
+ * position nearest the listener (SoundMgr_SetPosNearest). */
+#include "game/RaceSound.h"
 #include "game/mapobject/mapobject.h"
 #include "game/types/clMapEffectParts.h"
 
 #include "game/types/operator_new.h"
 #include "game/types/clDKFallSound.h"
 extern "C" {
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 }
 
 extern "C" {
@@ -19,17 +22,23 @@ clDKFallSound::clDKFallSound(HSD_JObj *root) {
     positions = 0;
     count = 0;
     playing = 0;
-    if (!root) return;
+    if (!root) {
+        return;
+    }
     HSD_JObj *j;
-    for (j=(root == 0 ? 0 : root->child); j; j=(j == 0 ? 0 : j->next)) count++;
+    for (j = (root == 0 ? 0 : root->child); j; j = (j == 0 ? 0 : j->next)) {
+        count++;
+    }
     if (count) {
-        positions=(Vec *)AllocArray(count * sizeof(Vec));
-        int i=0;
-        for (j=(root == 0 ? 0 : root->child); j; j=(j == 0 ? 0 : j->next)) {
-            if (i >= count) break;
-            positions[i].x=HSD_JObjGetMtxPtr(j)[0][3];
-            positions[i].y=HSD_JObjGetMtxPtr(j)[1][3];
-            positions[i].z=HSD_JObjGetMtxPtr(j)[2][3];
+        positions = new Vec[count];
+        int i = 0;
+        for (j = (root == 0 ? 0 : root->child); j; j = (j == 0 ? 0 : j->next)) {
+            if (i >= count) {
+                break;
+            }
+            positions[i].x = HSD_JObjGetMtxPtr(j)[0][3];
+            positions[i].y = HSD_JObjGetMtxPtr(j)[1][3];
+            positions[i].z = HSD_JObjGetMtxPtr(j)[2][3];
             ++i;
         }
     }
@@ -37,7 +46,7 @@ clDKFallSound::clDKFallSound(HSD_JObj *root) {
 
 clDKFallSound::~clDKFallSound() {
     if (positions) {
-        MemoryManager_Free(positions);
+        delete[] positions;
     }
     if (playing) {
         SoundMgr_Stop(0x2A);

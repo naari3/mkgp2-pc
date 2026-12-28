@@ -1,9 +1,9 @@
 --- a/src/game/Backup.cpp
 +++ b/src/game/Backup.cpp
-@@ -728,6 +728,18 @@ extern "C" void GameBoot_Init() {
-         g_backupWriteDelay = 4;
-     } else CreditMgr_ResetState(0);
-     SnapshotBootBackup();
+@@ -107,6 +107,18 @@ void GameBoot_Init(void) {
+         CreditMgr_ResetState(0);
+     }
+     g_backupShadowCopy = g_backupData;
 +#ifndef __MWERKS__
 +    /* PC port: the cabinet number (test menu, PCB ID) can also be given at
 +     * start-up, over the one in the backup memory
@@ -17,5 +17,5 @@
 +    }
 +#endif
      PcbIdToIpAndModify(0);
-     FinishBootBackup((char *)&g_backupData);
-     /* __TIME__ and __DATE__ of the original build. */
+     g_backupData.options.debugDisplay = 0;
+     Backup_PublishShadowCopy_Inline();

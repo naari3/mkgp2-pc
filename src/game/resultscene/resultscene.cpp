@@ -1,29 +1,22 @@
 /* resultscene (0x8015BED4..0x8015F0FC): clCSSceneEnding, the ending scene,
  * and its tasks: the staff roll (clStaffrollTask), the accolade
  * (clAccoladeTask) and the messages (clMessageTask). */
-/* -inline deferred -sym on. ~SpriteHolder (resultscene_shared.h) and the
+/* -inline deferred -sym on. ~auto_ptr<Sprite> and the
  * inline half of clCSSceneEnding::clTaskInterface (types/clCSSceneEnding.h)
  * are generated behind clCSSceneEnding::Update, which names them, and sit
- * in their headers' .text behind this file's. The static initializer
- * follows them: see types/StrippedHeaderFunction.h (fakematch, a stand-in
- * for whatever the original generated last). Tried instead: the weak
- * clSceneInterface table (its destructor is generated behind
- * clCSSceneEnding_Create, not last). */
+ * in their headers' .text behind this file's; the static initializer follows
+ * them. */
+#include "game/InputButtons.h"
+#include "game/Clamp.h"
 #include <vector>
 #include "game/types/InputManager.h"
 #include "game/types/ResCtrl.h"
-#define STRIPPED_HEADER_FUNCTION resultscene_StrippedHeaderFunction
 #include "game/sprite/Sprite.h"
 #include "game/GameIds.h"
-#include "game/types/StrippedHeaderFunction.h"
-#define RESULTSCENE_INLINE_SPRITE_HOLDER
-#define CLTASKINTERFACE_INLINE
 #include "game/resultscene_shared.h"
 
 #include "game/speed_curves.h"
-/* Three zero floats next to the table in .rodata. Nothing reads them
- * (ASSUMED: one more unused static constant of a shared header). */
-static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/unused_zero.h"
 extern "C" {
 extern const int kResultKartOrder[13] = {0, 8, 12, 1, 5, 3, 6, 7, 9, 10, 2, 11, 4};
 extern const float kResultModelPosA[3] = {0.0f, 0.0f, -5.0f};
@@ -156,19 +149,21 @@ unsigned char clMessageTask::IsFinished() {
 void clMessageTask::Draw() {
     if (done != 1) {
         message.DrawOnce(3);
-        ((Sprite *)sprite.s)->Draw();
+        sprite->Draw();
     }
 }
 
 void clMessageTask::Update() {
     InputPlayer *pl;
-    if (done == 1) return;
+    if (done == 1) {
+        return;
+    }
     pl = GetInputManager()->GetPlayer(0);
     switch (phase) {
     case 0: {
         float t = (float)timer / 30.0f;
         unsigned int c;
-        ((Sprite *)sprite.s)->alpha = t;
+        sprite->alpha = t;
         c = (0xFFFFFF00 | (unsigned char)((int)(255.0f * t)));
         message.SetColor(c);
         if (timer >= 30) {
@@ -178,7 +173,7 @@ void clMessageTask::Update() {
         break;
     }
     case 1:
-        if (timer >= 600 || pl->GetPressed(0x2000) || pl->GetAccelerator() >= 0.7f) {
+        if (timer >= 600 || pl->GetPressed(INPUT_ITEM) || pl->GetAccelerator() >= 0.7f) {
             timer = 0;
             phase++;
         }
@@ -186,7 +181,7 @@ void clMessageTask::Update() {
     case 2: {
         float t = 1.0f - (float)timer / 30.0f;
         unsigned int c;
-        ((Sprite *)sprite.s)->alpha = t;
+        sprite->alpha = t;
         c = (0xFFFFFF00 | (unsigned char)((int)(255.0f * t)));
         message.SetColor(c);
         if (timer >= 30) {
@@ -198,7 +193,7 @@ void clMessageTask::Update() {
     }
     }
     timer++;
-    ((Sprite *)sprite.s)->AdvanceAnim(0.0165f);
+    sprite->AdvanceAnim(0.0165f);
 }
 
 clMessageTask::~clMessageTask() {
@@ -216,19 +211,27 @@ void clAccoladeTask::Draw() {
         confetti->Draw();
         dim.DrawOnce(0);
         fade.DrawOnce(7);
-        if (stage >= STAGE_ACCOLADE) sprite->Draw();
-        for (i = 0; i < 8; i++) SpriteHandle_DrawSingleLayer(i);
+        if (stage >= STAGE_ACCOLADE) {
+            sprite->Draw();
+        }
+        for (i = 0; i < 8; i++) {
+            SpriteHandle_DrawSingleLayer(i);
+        }
         HSD_StateInvalidate(-1);
         drawPending = 0;
     }
 }
 
 void clAccoladeTask::Update() {
-    if (stage == STAGE_DONE) return;
-    if (!soundStarted) {
-        if (SoundMgr_Play(sound)) soundStarted = 1;
+    if (stage == STAGE_DONE) {
+        return;
     }
-    bool pressed = MenuInput_Get()->held == 1;
+    if (!soundStarted) {
+        if (SoundMgr_Play(sound)) {
+            soundStarted = 1;
+        }
+    }
+    bool pressed = teSingleton<clMenuInput>::GetInstance()->held == 1;
     switch (stage) {
     case STAGE_FADE_IN: {
         unsigned int c = (unsigned char)(int)(255.0f * (1.0f - timer / 30.0f));
@@ -262,7 +265,7 @@ void clAccoladeTask::Update() {
         }
         break;
     case STAGE_SHOW:
-        if (timer >= 60.0f || (unsigned char)pressed == 1) {
+        if (timer >= 60.0f || pressed == 1) {
             timer = 0.0f;
             stage = STAGE_FADE_OUT;
         }
@@ -280,8 +283,12 @@ void clAccoladeTask::Update() {
     timer += 1.0f;
     platform->Update();
     confetti->Update();
-    if (stage >= STAGE_ACCOLADE) sprite->AdvanceAnim(0.0165f);
-    if (!drawPending) drawPending = 1;
+    if (stage >= STAGE_ACCOLADE) {
+        sprite->AdvanceAnim(0.0165f);
+    }
+    if (!drawPending) {
+        drawPending = 1;
+    }
 }
 
 unsigned char clAccoladeTask::IsFinished() {
@@ -404,17 +411,25 @@ void clStaffrollTask::Update() {
         }
         Fade_Update(slides);
     }
-    if (60.0f == timer) karts->on = 1;
-    if (2575.0f == timer) karts->on2 = 1;
+    if (60.0f == timer) {
+        karts->on = 1;
+    }
+    if (2575.0f == timer) {
+        karts->on2 = 1;
+    }
     KartSet_Update(karts);
-    if (2842.0f == timer) flakes->stopped = 1;
+    if (2842.0f == timer) {
+        flakes->stopped = 1;
+    }
     flakes->Update();
     {
         float base = 1.2785f * (timer - 20.0f) + -332.0f;
         for (i = 0;; i++) {
             const char *text = g_resultMessageRecords[i].text;
             float y;
-            if (!text) break;
+            if (!text) {
+                break;
+            }
             y = g_resultMessageRecords[i].y - base;
             if (y > -32.0f && y < 332.0f) {
                 float x = g_resultMessageRecords[i].big == 1 ? 280.0f : 312.0f;
@@ -426,37 +441,46 @@ void clStaffrollTask::Update() {
         backdrop.SetColor(-0x100);
     }
     if (timer > 3042.2917f) {
-        a = 480.0f - Saturate_Double(1.5f * (timer - 3042.2917f), 0.0f, 480.0f);
+        a = 480.0f - Saturate<float>(1.5f * (timer - 3042.2917f), 0.0f, 480.0f);
         if (fade < 0.0f && timer - 3042.2917f - 460.0f >= 0.0f) {
             fade = 0.0f;
         }
         if (region != 0) {
-            Draw2D_SpriteAlpha(5, 320.0f, 165.0f + a, 1.0f, 0xfc1, 0);
-            Draw2D_SpriteAlpha(5, 320.0f, 407.0f + a, 1.0f, 0xfc2, 0);
-            Draw2D_SpriteAlpha(5, 96.0f, 418.0f + a, 1.0f, 0x2afc, 0);
+            Draw2D_SpriteAlpha(5, 320.0f, 165.0f + a, 1.0f, RES_ED_PRODUCED_BY_BNG_E, 0);
+            Draw2D_SpriteAlpha(5, 320.0f, 407.0f + a, 1.0f, RES_ED_TRADEMARKS_E, 0);
+            Draw2D_SpriteAlpha(5, 96.0f, 418.0f + a, 1.0f, RES_ED_YEAR_2007_E, 0);
         } else {
-            Draw2D_SpriteAlpha(5, 320.0f, 165.0f + a, 1.0f, 0x17a1, 0);
-            Draw2D_SpriteAlpha(5, 320.0f, 407.0f + a, 1.0f, 0x17a2, 0);
-            Draw2D_SpriteScaledAlpha(5, 100.5f, 419.5f + a, 1.05f, 1.0f, 1.0f, 0x2afc, 0);
+            Draw2D_SpriteAlpha(5, 320.0f, 165.0f + a, 1.0f, RES_ED_PRODUCED_BY_BNG, 0);
+            Draw2D_SpriteAlpha(5, 320.0f, 407.0f + a, 1.0f, RES_ED_TRADEMARKS, 0);
+            Draw2D_SpriteScaledAlpha(5, 100.5f, 419.5f + a, 1.05f, 1.0f, 1.0f, RES_ED_YEAR_2007_E, 0);
         }
     }
-    if ((GetInputManager()->GetPlayer(0)->IsPressed(0x2000) || GetInputManager()->GetPlayer(0)->IsPressed(0x100)) &&
+    if ((GetInputManager()->GetPlayer(0)->IsPressed(INPUT_ITEM) ||
+         GetInputManager()->GetPlayer(0)->IsPressed(INPUT_ACCEL)) &&
         fade < 0.0f) {
-        if (clStream_IsPlaying(BGM_SYS_END)) clStream_fade(BGM_SYS_END, 1);
+        if (clStream_IsPlaying(BGM_SYS_END)) {
+            clStream_fade(BGM_SYS_END, 1);
+        }
         fade = 0.0f;
     }
     if (fade >= 0.0f) {
         unsigned int c;
-        if ((fade += 1.0f) > 30.0f) fade = 30.0f;
+        if ((fade += 1.0f) > 30.0f) {
+            fade = 30.0f;
+        }
         DrawScreenFill(0, 0.0f, 0.0f, 0.0f, fade / 30.0f);
         c = (unsigned char)(int)(255.0f * (fade / 30.0f));
         fadeQuad.SetColor(c);
     }
-    if (!drawPending) drawPending = 1;
+    if (!drawPending) {
+        drawPending = 1;
+    }
 }
 
 unsigned char clStaffrollTask::IsFinished() {
-    if (timer > 3572.2917f || fade >= 30.0f) return 1;
+    if (timer > 3572.2917f || fade >= 30.0f) {
+        return 1;
+    }
     return 0;
 }
 
@@ -478,8 +502,12 @@ void clCSSceneEnding::Destroy() {
 }
 
 clCSSceneEnding::~clCSSceneEnding() {
-    if (task) delete task;
-    if (clStream_IsPlaying(BGM_SYS_END)) clStream_stop(BGM_SYS_END);
+    if (task) {
+        delete task;
+    }
+    if (clStream_IsPlaying(BGM_SYS_END)) {
+        clStream_stop(BGM_SYS_END);
+    }
 }
 
 clStaffrollTask::clStaffrollTask(int cup) {
@@ -498,105 +526,129 @@ clStaffrollTask::clStaffrollTask(int cup) {
     slides = new ResultFade(half);
     flakes = new ResultFlakes;
     backdrop.mode = RESCTRL_TEV_COLOR;
-    backdrop.width = 370.0f;
-    backdrop.height = 38.0f;
-    backdrop.flag = 1;
-    backdrop.x = 455.0f;
-    backdrop.y = 322.0f;
-    backdrop.z = 1.0f;
+    backdrop.SetSize(370.0f, 38.0f);
+    backdrop.Show(455.0f, 322.0f, 1.0f);
     backdrop.colors[1] = 0;
     backdrop.colors[2] = 0;
     backdrop.colors[0] = 0xff;
     backdrop.colors[3] = 0xff;
     fadeQuad.mode = RESCTRL_TEV_COLOR;
-    fadeQuad.width = 640.0f;
-    fadeQuad.height = 480.0f;
-    fadeQuad.flag = 1;
-    fadeQuad.x = 320.0f;
-    fadeQuad.y = 240.0f;
-    fadeQuad.z = 1.0f;
+    fadeQuad.SetSize(640.0f, 480.0f);
+    fadeQuad.Show(320.0f, 240.0f, 1.0f);
     fadeQuad.SetColor(0);
     int i;
-    for (i = 0; i < 13; i++) PreloadResource(g_resultFrameAnimBase[half] + i);
-    for (i = 0x1da1; i <= 0x1de9; i++) PreloadResource(i);
-    if (region == 2) {
-        PreloadResource(0x358);
-        PreloadResource(0x359);
-        PreloadResource(0x8d9);
-    } else {
-        PreloadResource(0x8d7);
-        PreloadResource(0x8d8);
-        PreloadResource(0x35a);
+    for (i = 0; i < 13; i++) {
+        PreloadResource(g_resultFrameAnimBase[half] + i);
     }
-    PreloadResource(0x50a);
+    for (i = 0x1da1; i <= 0x1de9; i++) {
+        PreloadResource(i);
+    }
+    if (region == 2) {
+        PreloadResource(RES_ED_PLAY_E);
+        PreloadResource(RES_ED_PRODUCED_BY_E);
+        PreloadResource(RES_ED_COPYRIGHT);
+    } else {
+        PreloadResource(RES_ED_PLAY);
+        PreloadResource(RES_ED_PRODUCED_BY);
+        PreloadResource(RES_ED_COPYRIGHT_E);
+    }
+    PreloadResource(RES_NAMCO_LOGO);
     ClSound_PlayBgmStream(BGM_SYS_END, 0);
     clStream_setVolume(BGM_SYS_END, ClSound_GetBgmVolume());
 }
 
-/* The message task's sprite (resource 0x99). */
-struct ResultParamsSprite {
-    char data[0x30];
-    ResultParamsSprite();
-};
 extern "C" {
 #include "game/clGame.h"
 
-unsigned char IsCardValid(); unsigned char PlayerData_AllCupsCleared3rd(PlayerData *,int);
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
+unsigned char IsCardPlayAvailable(); bool PlayerData_IsUraUnlocked(PlayerData *,int);
+/* Not dolphin/gx/GXManage.h: its dolphin/types.h brings libc/string.h, whose
+ * strlen disagrees with game/types/str_fns.h's in the PC port's build. */
 void GXDrawDone();
 }
-inline ResultParamsSprite::ResultParamsSprite() {
-    float size = 1.0f;
-    float alpha = 0.0f;
-    Sprite_CreateWithParams((Sprite *)this,0x99,1,320.0f,240.0f,size,size,alpha,alpha);
-}
-inline clMessageTask::clMessageTask(int i) : idx(i), timer(0), phase(0), done(0), sprite(new ResultParamsSprite) {
-    message.Show(320.0f,240.0f,1.0f);
-    if (idx%2 == 0) { message.resId=0x179f; SoundMgr_Play(0x20); }
-    else { message.resId=0x17a0; SoundMgr_Play(0x21); }
+inline clMessageTask::clMessageTask(int i) :
+    idx(i), timer(0), phase(0), done(0), sprite(new Sprite(0x99, 1, 320.0f, 240.0f, 1.0f, 1.0f, 0.0f, 0.0f)) {
+    message.Show(320.0f, 240.0f, 1.0f);
+    if (idx % 2 == 0) {
+        message.resId = 0x179f;
+        SoundMgr_Play(0x20);
+    } else {
+        message.resId = 0x17a0;
+        SoundMgr_Play(0x21);
+    }
     message.SetColor(0xffffff00);
 }
 inline clAccoladeTask::clAccoladeTask(int i) {
-    SpriteHandle_ResetAll(); idx=i; stage=STAGE_FADE_IN; timer=0.0f; drawPending=0;
-    sound=0x1f; soundStarted=0;
-    confetti=new ConfettiField;
-    platform=new clCSPartsPlatform(0);
-    platform->Spawn(0,g_characterId);
-    sprite=new Sprite(EndingIntroSpriteIds[i],1,0);
-    dim.mode=RESCTRL_TEV_COLOR; dim.SetSize(640.0f,480.0f);
-    dim.Show(320.0f,240.0f,1.0f); dim.SetColor(0);
-    fade.mode=RESCTRL_TEV_COLOR; fade.SetSize(640.0f,480.0f);
-    fade.Show(320.0f,240.0f,1.0f); fade.SetColor(0xff);
+    SpriteHandle_ResetAll();
+    idx = i;
+    stage = STAGE_FADE_IN;
+    timer = 0.0f;
+    drawPending = 0;
+    sound = 0x1f;
+    soundStarted = 0;
+    confetti = new ConfettiField;
+    platform = new clCSPartsPlatform(0);
+    platform->Spawn(0, g_characterId);
+    sprite = new Sprite(EndingIntroSpriteIds[i], 1, 0);
+    dim.mode = RESCTRL_TEV_COLOR;
+    dim.SetSize(640.0f, 480.0f);
+    dim.Show(320.0f, 240.0f, 1.0f);
+    dim.SetColor(0);
+    fade.mode = RESCTRL_TEV_COLOR;
+    fade.SetSize(640.0f, 480.0f);
+    fade.Show(320.0f, 240.0f, 1.0f);
+    fade.SetColor(0xff);
 }
 /* Run the tasks of the ending one after another (see types/clCSSceneEnding.h). */
 void clCSSceneEnding::Update() {
-    if(done) return;
-    if(!task) {
-        if(!IsCardValid()) {
-            switch(state) {
-            case 0: task=new clStaffrollTask(cup); break;
-            case 1:
-                if(cup%2 == 0) {
-                    if(PlayerData_AllCupsCleared3rd(&g_playerData,g_ccClass)==1) task=new clMessageTask(cup);
-                    else ++state;
-                } else ++state;
+    if (done) {
+        return;
+    }
+    if (!task) {
+        if (!IsCardPlayAvailable()) {
+            switch (state) {
+            case 0:
+                task = new clStaffrollTask(cup);
                 break;
-            default: done=1; break;
+            case 1:
+                if (cup % 2 == 0) {
+                    if (PlayerData_IsUraUnlocked(&g_playerData, g_ccClass) == 1) {
+                        task = new clMessageTask(cup);
+                    } else {
+                        ++state;
+                    }
+                } else {
+                    ++state;
+                }
+                break;
+            default:
+                done = 1;
+                break;
             }
         } else {
-            switch(state) {
-            case 0: task=new clAccoladeTask(cup); break;
-            case 1: task=new clStaffrollTask(cup); break;
-            case 2: task=new clMessageTask(cup); break;
-            default: done=1; break;
+            switch (state) {
+            case 0:
+                task = new clAccoladeTask(cup);
+                break;
+            case 1:
+                task = new clStaffrollTask(cup);
+                break;
+            case 2:
+                task = new clMessageTask(cup);
+                break;
+            default:
+                done = 1;
+                break;
             }
         }
     } else {
-        if(task->IsFinished()) {
-            GXDrawDone(); delete task; task=0; ++state;
-        } else task->Update();
+        if (task->IsFinished()) {
+            GXDrawDone();
+            delete task;
+            task = 0;
+            ++state;
+        } else {
+            task->Update();
+        }
     }
 }
 

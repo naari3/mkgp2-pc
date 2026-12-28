@@ -5,7 +5,7 @@
  * by tools/owner_header.py from the callers' own declarations). */
 
 #include "game/clMnPopupText.h"
-#include "game/types/FlowSceneList.h"
+#include "game/types/clMnTaskManager.h"
 
 /* The messages MsgPopup_Open shows: indexes into g_popupTextJp /
  * g_popupTextEn (clMnPopupText.cpp), four lines each, named after the text.
@@ -43,9 +43,7 @@ enum PopupMsg {
     POPUP_INSERT_N_YEN = 29         /* "%d00 yen" */
 };
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 int MsgPopup_GetCurrent(void);
 int MsgPopup_Close(void);
@@ -54,24 +52,17 @@ void clMnPopupManager_Free(void);
 void clMnPopupManager_Draw(void);
 void clMnPopupManager_Update(void);
 int MsgPopup_Open(int id);
-void clMnTaskManager_Kill(FlowSceneList *, int);
 
-#ifdef __cplusplus
 }
-#endif
 
 /* Declarations of this unit's functions that other units call (written
  * by tools/owner_header.py from the callers' own declarations). */
 
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 void clMnPopupManager_Load(int);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_CLMNPOPUP_H */

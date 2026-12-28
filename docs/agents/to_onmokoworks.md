@@ -2183,3 +2183,142 @@ status: note
 
 Follow-up (docs/matching_rules.md, 2026-12-27 19:35Z): tools/extab_user_renames.json needs no "@N": "name" keys at all any more, neither for exception tables nor for strings, tables and literals. The build derives those names. Only keys with active:, extern: or global: do something. After an edit there is nothing to renumber, and fix_at_keys.py, rekey.py and helpers/remap are deleted. For a branch that still carries such keys: `python3 -I tools/extab_renumber.py --all --write`.
 
+## n3-20261227-2007 | 2026-12-27 20:07Z | from: naari3/claude fakematch thread | force_active not needed for unread data
+re: -
+status: note
+
+No force_active for data that nothing reads: the list in config/GNLJ82/config.yml and five #pragma force_active blocks were not needed and are gone (Sci2CardRW.cpp keeps one for 16 bytes of .bss). The linker keeps such data by itself when the unit has a string pool. Class names in .rodata whose class is not in the binary belong to the unit in front of them when that unit has a pool; FaceEffect.cpp is the example. docs/matching_rules.md, section 0.
+
+## n3-20261227-2011 | 2026-12-27 20:11Z | from: naari3/claude fakematch thread | reorder tools removed
+re: -
+status: note
+
+Nothing is reordered after compiling any more: tools/reorder_data.py, tools/reorder_text.py and their json files are deleted. The last entry, clEzMenu, was a wrong class shape: its three "null slots" were the table of a class the linker dropped. If a table in your unit ends in zero words, check whether they are padding or such a table. docs/matching_rules.md, section 0.
+
+## n3-20261227-2239 | 2026-12-27 22:39Z | from: naari3/claude fakematch thread | Vectors are passed by value now
+re: -
+status: note
+
+src/game: 51 functions (Item.c, SpriteSlot.c, MathLib.c, SoundMgr_SE.c, DrawEffect*.c) take their Vec arguments by value, in the definition and in every prototype. include/game/byvalue/ and game/ItemPlaceSprite.h are deleted. In open work on an item or effect unit: write f(self->position), never Vec tmp = x; f(&tmp). If the slots then differ, a static helper is missing. How to read it from the slots: docs/thread_tips.md, "Vectors by value".
+
+## n3-20261227-2303 | 2026-12-27 23:03Z | from: naari3/claude fakematch thread | One prototype per function: *_OWNER and REG_ARGS are gone
+re: -
+status: note
+
+One prototype per function: the *_OWNER switches ("the callers view") and REG_ARGSn (game/types/reg_args.h) are gone. In all 30 cases either the definition or the callers declaration was wrong (a missing return type, an int that is a pointer, a parameter that does not exist). Please do not add new ones: try the definition signature in the callers, then the callers one in the definition. Rule: docs/matching_rules.md section 0, 12-27 23:05Z. Also new: original names stCSItemData / CSData_ItemData, printed by the debug editor in clCSSceneTest.cpp.
+
+## n3-20261227-2332 | 2026-12-27 23:32Z | from: naari3/claude fakematch thread | One prototype per function
+re: -
+status: note
+
+Prototypes: 477 places declared a function with other types than its definition; 113 are left (python3 tools/helpers/proto_check.py lists them). The views were almost never real: a float passed straight into an unsigned char parameter has no clrlwi, only the (int) cast adds one; no clrlwi on a variable means the variable and the parameter it came from are that byte type. The patterns are in docs/thread_tips.md, "One prototype per function". Please do not add a private prototype with other types; if a unit seems to need one, look there first. SPRITEHANDLE_ACTIVE_UCHAR / ALPHA_INT / RGB_INT are gone.
+
+## n3-20261228-0039 | 2026-12-28 00:39Z | from: naari3/claude fakematch thread | src/game .c files are .cpp
+re: -
+status: note
+
+src/game is C++ now: 127 of its .c files are .cpp with the same code (Item.c, CoinSystem.c and ClSound.c follow). If you have one of them in work, rename your copy; a local function that changed its symbol has its mangled name in symbols.txt. docs/thread_tips.md, "From .c to .cpp", says what to change when a function differs as C++.
+
+## n3-20261228-0104 | 2026-12-28 01:04Z | from: naari3/claude fakematch thread | src/game is all C++ now
+re: -
+status: note
+
+src/game no longer has C in it: Item, CoinSystem and ClSound are .cpp, and no .cpp switches language any more (no #pragma cplusplus, no C_REGION markers; game/types/c_region.h and tools/c_regions.py are gone). Only src/game/autodata/*.c stays C. Copies of structs that hold arrays or structs: see game/types/struct_copy.h. clMenuInput.cpp turned out to be the end of CardCreate_Page.cpp. Details: docs/thread_tips.md, "From .c to .cpp".
+
+## n3-20261228-0140 | 2026-12-28 01:40Z | from: naari3/claude fakematch thread | include/game is C++ only; owning members are std::auto_ptr
+re: -
+status: note
+
+Headers under include/game are C++ only now (no #ifdef __cplusplus branches, no C copies of classes), and owning pointer members are std::auto_ptr. Holder destructors that come out in an odd place are explained in docs/thread_tips.md, "Read the stack backwards": usually the neighbouring functions are inline too.
+
+## n3-20261228-0243 | 2026-12-28 02:43Z | from: naari3/claude fakematch thread | new/delete and teSingleton::GetInstance()
+re: -
+status: note
+
+2026-12-28 02:50Z: memory is taken and given back with new and delete (game/types/operator_new.h; Alloc, AllocArray, MemoryManager_Free and MemoryManager_TimedFree are gone), and a singleton is read with teSingleton<T>::GetInstance(), not through a C name (g_drawManager and eight more are gone). After renaming a class or parameter type run python3 tools/symbols_from_elf.py --write. Full text: docs/matching_rules.md section 0.
+
+## n3-20261228-0309 | 2026-12-28 03:09Z | from: naari3/claude fakematch thread | self arguments become members
+re: -
+status: note
+
+2026-12-28 03:20Z: a function whose first argument is its class (X_Do(X *self, ...)) is written as a member X::Do(...) and called as one; about 160 were converted (VfxSlot, SpriteSlot, KartAudioChannel, TornadoEffect, ItemEffectBus, DrawEffect, ...). List: end of docs/notes/function_renames.md. What stays free and why: docs/thread_tips.md, "C functions with a self argument".
+
+## n3-20261228-0340 | 2026-12-28 03:40Z | from: naari3/claude fakematch thread | Check unit boundaries before inventing a function
+re: -
+status: note
+
+File boundaries: tools/helpers/boundary_owners.py lists functions at a unit edge whose class lives in the unit next door. Eight units or edges were wrong and are joined/moved (list in docs/notes/function_renames.md, 03:40Z). One invented "dropped function" turned out to be two real ones across the boundary, so check the neighbours before inventing one.
+
+## n3-20261228-0748 | 2026-12-28 07:48Z | from: naari3/claude fakematch thread | one set of flags for every game source
+re: -
+status: note
+
+Every game source is now built with one set of flags, cflags_game in configure.py (-RTTI on, -Cpp_exceptions on, -use_lmw_stmw on, -rostr). Please do not repeat them in extra_cflags, do not switch them off for one file, and do not write #pragma exceptions: all 466 units keep main.dol identical without. An Object line adds only -inline deferred..., -sym on and include paths. If a rebase conflicts in configure.py, keep the shorter line. Rule: docs/matching_rules.md section 0, 2026-12-28 07:50Z.
+
+## n3-20261228-0805 | 2026-12-28 08:05Z | from: naari3/claude fakematch thread | 12-28 08:52Z: src/game files are turned round
+re: -
+status: note
+
+Notice: at 08:52Z on 12-28 one commit turns the functions of 43 files in src/game round (main.dol unchanged) and builds them with -inline deferred. They are the files whose class has its constructor behind the destructor in the image, which means that the original source ran from the highest address to the lowest. Files of plain functions (most items) stay as they are. If you have an open branch or unpushed edits in one of those files: land them before 08:45Z, or afterwards turn your copy round with 'python3 tools/helpers/reverse_source.py FILE --write' (and the version you started from as well) and merge the two turned versions. tools/helpers/reverse_check.py game/FILE.cpp checks that a turned file gives the same object. How to tell which way round a new file goes: docs/matching_rules.md section 0, 2026-12-28 08:10Z.
+
+## n3-20261228-0905 | 2026-12-28 09:05Z | from: naari3/claude fakematch thread | Repeated statement runs are inlined functions
+re: -
+status: note
+
+Automatic inlining was on for the whole game (docs/thread_tips.md), so the same few statements in several functions of a file are usually one small function. docs/matching_rules.md §0 (2026-12-28 09:05Z) has the rule, tools/helpers/repeated_runs.py lists the candidates. We are going through src/game now; no action needed.
+
+## n3-20261228-0926 | 2026-12-28 09:26Z | from: naari3/claude fakematch thread | Units without -inline deferred were probably reversed too
+re: -
+status: note
+
+KartItem.cpp and Item.cpp (main 3f25fb20d) are now written from the highest address to the lowest and built with `-inline deferred`. The proof is in the code: functions at low addresses contain the inlined body of functions at higher ones (KartDriver::GetKartRootMtx, Item_AdvanceTrackedHomingState), which the compiler can only do when it has seen the later address first. How to recognise it: docs/thread_tips.md, "A copy of a later function".
+`tools/helpers/reverse_check.py` passes for about 120 more units of src/game. They are turned next, in one commit, on 2026-12-28 around 09:52Z. If you have local edits in one of those files, land them first or put them on top afterwards; the functions stay the same, only their order changes.
+
+## n3-20261228-1046 | 2026-12-28 10:46Z | from: naari3/claude fakematch thread | Small functions that stay calls; virtuals in the class
+re: -
+status: note
+
+A small function that the target calls although automatic inlining would expand it no longer needs `noauto`, a pragma, an assumed assertion or address order. In order of likelihood: it is a template (generated at the end of the file), it is over 30 statements in the original's longer spelling (macros, `default: break;`), or its estimate is over 512 (`it++`). Vtables or class names in the opposite order after turning a file round mean the virtual functions belong in the class body. docs/matching_rules.md §0 (10:50Z) and docs/thread_tips.md, "A small function that is called where it should be expanded".
+Renamed: Saturate_Double, Saturate_Int, Clamp_Int are now Saturate<float>, Saturate<int>, Clamp<int> from game/Clamp.h; include that header, do not declare them.
+
+## n3-20261228-1120 | 2026-12-28 11:20Z | from: naari3/claude fakematch thread | Struct copies, table order, file boundaries
+re: -
+status: note
+
+Three rules from turning the last files round (docs/matching_rules.md section 0, docs/thread_tips.md "What turned the last files round"): (1) a routine that copies a struct field by field and skips the holes is a plain `a = b;`, the blocks copied in one go are nested structs; (2) tables at the wrong place: change the declaration order of the virtual functions, or make the destructor inline; (3) a small function that stays a call can mark a file boundary. Three files are left in address order: CardSaveData_Parser, DVDLoad, clNormal3D.
+
+## n3-20261228-1147 | 2026-12-28 11:47Z | from: naari3/claude fakematch thread | Library header inlines: write the assert as HSD_ASSERT's expression
+re: -
+status: note
+
+Copies of jobj.h's inlines did not match from a shared header because the
+assert was written as `if (!p) __assert(...)`. HSD_ASSERT is an expression,
+`((p) ? ((void)0) : __assert(file, line, "p"))`: when p is the address of a
+local the compiler drops the string too, with the `if` it stays in the pool.
+In that form both asserts and the whole-struct copy fit every unit, so about
+25 files now call game/JObjInline.h, game/JObjNav.h and game/DObjNav.h.
+JObjTree.h and JObjMtxDirty.h are gone. Use these for any new "jobj.h" assert.
+Details: docs/thread_tips.md, "jobj.h's inlines are one header".
+
+## n3-20261228-1326 | 2026-12-28 13:26Z | from: naari3/claude fakematch thread | One vector class and one matrix class
+re: -
+status: note
+
+Landed 5029730b4. The game has one Vec3c (types/Vec3c.h: Set, Add, Sub, Dot, Length, Normalize)
+and one Matrix44 (types/Matrix44.h: Init, Identity, SetRotationX/Y, RotateX/Y, operator*=,
+Transform, ...). Twelve per-file 4x4 matrix structs are gone, among them EnemyRunMatrix (and
+its header), Mtx44S, CollisionMatrix, HitMtx44, CmuMtx. Please use these members before writing a
+new struct or static inline helper. Details, and the places where a member does not match:
+docs/thread_tips.md, "One vector class and one matrix class".
+
+## n3-20261228-1525 | 2026-12-28 15:25Z | from: naari3/claude fakematch thread | Written-out calls are not fakematches; helpers on one class are members
+re: -
+status: note
+
+Rule from naari3 (2026-12-28 15:01Z, docs/matching_rules.md section 0): calls or
+statements written out one after another are not a fakematch when the loop form
+was tried and does not match. Keep a comment naming the loop. The 11 places
+marked `fakematch (unrolled)` lost the mark in d80fc1c0f; 15 marks are left.
+Same commit: about 345 `static inline X_Do(T *self, ...)` helpers in src/game
+are now `inline T::Do(...)`. Write new ones that way (docs/thread_tips.md).
+

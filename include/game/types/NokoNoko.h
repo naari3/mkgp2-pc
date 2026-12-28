@@ -6,6 +6,7 @@
 /* Merged from 7 per-TU views by tools/struct_merge.py: members are
  * the ones some TU accesses; the size is the largest any view declared. */
 typedef struct NokoNoko NokoNoko;
+/* The walking Koopa Troopas on the course (nokonoko/NokoNoko.cpp). */
 struct NokoNoko {
     /* 0x000 */ struct NokoNoko *next;
     /* 0x004 */ int kindTable;
@@ -21,7 +22,6 @@ struct NokoNoko {
     /* 0x034 */ int model2; /* NokoModel blended from */
     /* 0x038 */ float blend;
     /* 0x03C */ float frame2;
-#ifdef __cplusplus
     NokoNoko(Vec *pos);
     void Update();
     ~NokoNoko() {}
@@ -30,7 +30,6 @@ struct NokoNoko {
     void Draw();
     void SpawnHitEffect();
     unsigned char TryHit(Vec *pos, float r, Vec *out);
-#endif
 };
 
 #endif /* GAME_TYPES_NOKONOKO_H */

@@ -22,36 +22,41 @@
  * functions the linker dropped. They would stand at the top of this file.
  * They are not reconstructed; their bytes stay in the auto-generated data.
  */
-#include "game/MemoryManager_Alloc.h"
 #include "libc/stddef.h"
 #include "game/types/ScopedTimer.h"
+#include "game/types/operator_new.h"
 
-extern "C" {
 #include "game/Debug.h"
-int snprintf(char *, unsigned long, const char *, ...); /* MSL_C/printf.h needs MSL's ansi_files.h, not on the game units' include path */
-
 #include "game/BootDispatcher.h"
 #include "game/OSAlloc_Game.h"
+extern "C" {
+int snprintf(char *, unsigned long, const char *, ...); /* MSL_C/printf.h needs MSL's ansi_files.h, not on the game units' include path */
+
 }
 
-#include "game/types/operator_new.h"
-void *MemoryManager_AllocMessage(unsigned long size, char *tag);
-
-void *operator new(size_t size)
-{
-    ScopedTimer timer(0x13);
+static inline void MemoryManager_CheckReady(void) {
     char buf[0x200];
-    void *ptr;
-
     if (g_memoryManagerReady == 0) {
         snprintf(buf, 0x200, "memory manager no init\n");
         DebugPrintf(buf);
         DebugPrintf("stop request\n");
-        for (;;) {}
+        for (;;) {
+        }
     }
+}
+
+/* The game's operator new: from the current OS heap (at least 1 byte);
+ * stops for good, with a debug message, before the memory manager is ready
+ * or when the heap is full. Its message says "operator new[]" and
+ * operator new[]'s says "operator new": the two are swapped. */
+void *operator new(size_t size) {
+    ScopedTimer timer(METRIC_ALLOC);
+    void *ptr;
+
+    MemoryManager_CheckReady();
 
     if (size == 0) {
-        size += 1;
+        size++;
     }
 
     ptr = OSAllocFromHeap(__OSCurrHeap, size);
@@ -59,27 +64,22 @@ void *operator new(size_t size)
         DebugPrintf("memory empty\n");
         DebugPrintf("operator new[]\n");
         DebugPrintf("stop request\n");
-        for (;;) {}
+        for (;;) {
+        }
     }
 
     return ptr;
 }
 
-void *operator new[](size_t size)
-{
-    ScopedTimer timer(0x13);
-    char buf[0x200];
+/* As operator new. */
+void *operator new[](size_t size) {
+    ScopedTimer timer(METRIC_ALLOC);
     void *ptr;
 
-    if (g_memoryManagerReady == 0) {
-        snprintf(buf, 0x200, "memory manager no init\n");
-        DebugPrintf(buf);
-        DebugPrintf("stop request\n");
-        for (;;) {}
-    }
+    MemoryManager_CheckReady();
 
     if (size == 0) {
-        size += 1;
+        size++;
     }
 
     ptr = OSAllocFromHeap(__OSCurrHeap, size);
@@ -87,23 +87,19 @@ void *operator new[](size_t size)
         DebugPrintf("memory empty\n");
         DebugPrintf("operator new\n");
         DebugPrintf("stop request\n");
-        for (;;) {}
+        for (;;) {
+        }
     }
 
     return ptr;
 }
 
-void operator delete(void *ptr) throw()
-{
-    ScopedTimer timer(0x13);
-    char buf[0x200];
+/* Back to the current OS heap (nothing for 0); stops before the memory
+ * manager is ready. */
+void operator delete(void *ptr) throw() {
+    ScopedTimer timer(METRIC_ALLOC);
 
-    if (g_memoryManagerReady == 0) {
-        snprintf(buf, 0x200, "memory manager no init\n");
-        DebugPrintf(buf);
-        DebugPrintf("stop request\n");
-        for (;;) {}
-    }
+    MemoryManager_CheckReady();
 
     if (ptr == 0) {
         return;
@@ -112,17 +108,11 @@ void operator delete(void *ptr) throw()
     OSFreeToHeap(__OSCurrHeap, ptr);
 }
 
-void operator delete[](void *ptr) throw()
-{
-    ScopedTimer timer(0x13);
-    char buf[0x200];
+/* As operator delete. */
+void operator delete[](void *ptr) throw() {
+    ScopedTimer timer(METRIC_ALLOC);
 
-    if (g_memoryManagerReady == 0) {
-        snprintf(buf, 0x200, "memory manager no init\n");
-        DebugPrintf(buf);
-        DebugPrintf("stop request\n");
-        for (;;) {}
-    }
+    MemoryManager_CheckReady();
 
     if (ptr == 0) {
         return;
@@ -131,9 +121,9 @@ void operator delete[](void *ptr) throw()
     OSFreeToHeap(__OSCurrHeap, ptr);
 }
 
-void *operator new(size_t size, char *tag)
-{
-    ScopedTimer timer(0x13);
+/* As operator new, with tag in the not-ready message. */
+void *operator new(size_t size, const char *tag, int) {
+    ScopedTimer timer(METRIC_ALLOC);
     char buf[0x200];
     void *ptr;
 
@@ -141,11 +131,12 @@ void *operator new(size_t size, char *tag)
         snprintf(buf, 0x200, "memory manager no init\nmes:%s\n", tag);
         DebugPrintf(buf);
         DebugPrintf("stop request\n");
-        for (;;) {}
+        for (;;) {
+        }
     }
 
     if (size == 0) {
-        size += 1;
+        size++;
     }
 
     ptr = OSAllocFromHeap(__OSCurrHeap, size);
@@ -153,7 +144,8 @@ void *operator new(size_t size, char *tag)
         DebugPrintf("memory empty\n");
         DebugPrintf("operator new\n");
         DebugPrintf("stop request\n");
-        for (;;) {}
+        for (;;) {
+        }
     }
 
     return ptr;
@@ -164,9 +156,8 @@ void *operator new(size_t size, char *tag)
  * first three messages and a ScopedTimer was generated before the tagged
  * operator new (the destructor copy that follows it brings operator
  * delete's message). Its name and exact body are not known. */
-void *MemoryManager_AllocMessage(unsigned long size, char *tag)
-{
-    ScopedTimer timer(0x13);
+void *MemoryManager_AllocMessage(unsigned long size, char *tag) {
+    ScopedTimer timer(METRIC_ALLOC);
     char buf[0x200];
     void *ptr;
 
@@ -174,18 +165,20 @@ void *MemoryManager_AllocMessage(unsigned long size, char *tag)
         snprintf(buf, 0x200, "memory manager no init\nmes:%s\n", tag);
         DebugPrintf(buf);
         DebugPrintf("stop request\n");
-        for (;;) {}
+        for (;;) {
+        }
     }
 
     if (size == 0) {
-        size += 1;
+        size++;
     }
 
     ptr = OSAllocFromHeap(__OSCurrHeap, size);
     if (ptr == 0) {
         DebugPrintf("memory empty\n");
         DebugPrintf("stop request\n");
-        for (;;) {}
+        for (;;) {
+        }
     }
 
     return ptr;

@@ -4,24 +4,19 @@
 #include "game/types/ItemObjectManager.h"
 #include "game/types/size_t.h"
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 extern ItemObjectManager g_itemObjectManager;
 extern int g_itemPoolCursor;
 #include "game/types/mem_fns.h"
-void SpriteSlot_Destroy(SpriteSlot *slot);
-#ifdef __cplusplus
 }
-#endif
 
 static inline ItemObject *ItemPool_Alloc(void)
 {
     int cursor = g_itemPoolCursor;
     int i;
 
-    for (i = 0; i < 256; i++) {
-        int index = (cursor + 1) % 256;
+    for (i = 0; i < ITEM_OBJECT_SLOTS; i++) {
+        int index = (cursor + 1) % ITEM_OBJECT_SLOTS;
         if (g_itemObjectManager.slots[index].inUse == 0) {
             ItemObject *item = &g_itemObjectManager.slots[index];
 
@@ -47,7 +42,7 @@ static inline ItemObject *ItemPool_SetTick(ItemObject *item, void (*tick)(ItemOb
 static inline void ItemPool_Release(ItemObject *item)
 {
     if (item != 0) {
-        SpriteSlot_Destroy(&item->sprite);
+        item->sprite.Destroy();
         item->inUse = 0;
     }
 }

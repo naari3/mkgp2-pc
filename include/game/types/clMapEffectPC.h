@@ -3,13 +3,15 @@
 
 #include "game/types/HSD_JObj.h"
 struct clNormal3D;
-#include "game/types/PartsCtx.h"
+struct ZoneVisibility;
 #include "game/types/PartsList.h"
 #include "game/types/clMapEffect.h"
 
+/* The Pac-Man cup courses' map effects: CreateMapEffect makes one for CUP_PC.
+ * */
 struct clMapEffectPC : clMapEffect {
     PartsList *parts;
-    PartsCtx *ctx;
+    ZoneVisibility *zoneVis; /* the course's; zoneVis->cur picks what is drawn */
     unsigned char done;
 
     virtual ~clMapEffectPC();

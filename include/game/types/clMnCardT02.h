@@ -1,6 +1,7 @@
 #ifndef GAME_TYPES_CLMNCARDT02_H
 #define GAME_TYPES_CLMNCARDT02_H
 #include "game/types/clMnCardClasses.h"
+/* The card menu's renew screen (clMnCardT02.cpp). */
 struct clMnCardT02 : clMnCardT0Interface {
     /* The same steps as clMnCardRenew's (game/types/clMnCardRenew.h) with
      * popups: renew or rewrite the card in the reader, or eject it. */
@@ -8,7 +9,7 @@ struct clMnCardT02 : clMnCardT0Interface {
         STATE_CLOSED = -1,    /* finished, or given up on a link / device error */
         STATE_INTRO,
         STATE_INTRO_WAIT,
-        STATE_RECEIPT_NOTICE, /* the receipt test is on: say so and eject */
+        STATE_NO_NEW_CARD, /* the dispenser has no new card: say so and eject */
         STATE_OPEN_CHOICE,
         STATE_START,
         STATE_MAIN,           /* the yes / no choice (Select) */
@@ -38,13 +39,14 @@ struct clMnCardT02 : clMnCardT0Interface {
     void Save();
     void Eject();
     void Select();
-    int resumeState, mode, waitTimer, coins;
+    int resumeState;
+    int mode; /* 1: the card was not saved (the "not saved" prompts); clMnCardT0 passes 0 */
+    int waitTimer, coins;
     unsigned char firstTry;
-    char pad39[3];
     int slot;
     unsigned char readyShown, creditReady;
-    char pad42[2];
     int lightTimer;
     clMnCardT02(int mode, int id);
+    unsigned char CardCreditReady();
 };
 #endif

@@ -35,12 +35,14 @@ public:
     bool rumble;
     int rogoShown;
 
-    clCSSceneAttract(int mode, void *arg);
+    clCSSceneAttract(int mode, void *variant);
     clCSSceneAttract();
     virtual ~clCSSceneAttract();
     virtual void Destroy();
     virtual void Update();
     virtual void Draw();
+    unsigned char UpdatePage();
+    void DrawPage();
 };
 
 #endif /* GAME_TYPES_CLCSSCENEATTRACT_H */

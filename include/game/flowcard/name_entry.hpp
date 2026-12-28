@@ -9,6 +9,8 @@
  *
  * The includer sets up the sprite and menu node classes first
  * (OwnedSprite, FadeObj; flowcard/menu_input.hpp). */
+#include "game/types/math_fns.h"
+#include <dolphin/gx/GXEnum.h>
 #include "game/BootDispatcher.h"
 #include "game/clFlow.h"
 #include "game/Rumble.h"
@@ -121,17 +123,6 @@ static inline int ConvertKana(unsigned short prev, unsigned short ch, void *out)
     return -1;
 }
 
-extern "C" {
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
-double sin(double x);
-}
-
-static inline float CardSinF(float x) {
-    return sin(x);
-}
-
 static inline void DrawKeyGroup(KeyBoard &board, int g) {
     int res;
     if (g < 3) {
@@ -190,12 +181,6 @@ unsigned short *CopyCardWide(unsigned short *dst, const unsigned short *src, siz
 #endif
 }
 
-#ifdef FADETRACK_EXTERN_CTOR
-/* ASSUMED place: the target has this constructor at the end of this
- * header's .text, behind NameEntry's constructor. */
-inline FadeTrack::FadeTrack() : speed(0.0f), t(0.0f) {}
-#endif
-
 inline NameEntry::NameEntry(int ascii) : board(ascii), started(ascii), frame(new Sprite(0x150, 1, 0)), state(STATE_OPEN), mode((unsigned char)ascii == 1 ? 0 : 2),
       col(0), row(0), timeLeft(99.0f) {
     Sprite *f = frame.get();
@@ -213,7 +198,7 @@ inline NameEntry::NameEntry(int ascii) : board(ascii), started(ascii), frame(new
     ResNode *r;
     {
         s = new Sprite(0x3F, 1, 0);
-        s->SetFlag(1);
+        s->SetLoop(1);
         s->x = 600.0f;
         s->y = 300.0f;
         s->scaleX = 0.9f;
@@ -224,7 +209,7 @@ inline NameEntry::NameEntry(int ascii) : board(ascii), started(ascii), frame(new
     }
     {
         s = new Sprite(0x4A, 1, 0);
-        s->SetFlag(1);
+        s->SetLoop(1);
         s->x = 147.0f;
         s->y = 450.0f;
         o = new FadeObj(s, 30);
@@ -233,7 +218,7 @@ inline NameEntry::NameEntry(int ascii) : board(ascii), started(ascii), frame(new
     }
     {
         s = new Sprite(0x75, 1, 0);
-        s->SetFlag(1);
+        s->SetLoop(1);
         s->x = 269.0f;
         s->y = 454.0f;
         o = new FadeObj(s, 30);
@@ -242,7 +227,7 @@ inline NameEntry::NameEntry(int ascii) : board(ascii), started(ascii), frame(new
     }
     {
         s = new Sprite(0x74, 1, 0);
-        s->SetFlag(1);
+        s->SetLoop(1);
         s->x = 407.0f;
         s->y = 454.0f;
         o = new FadeObj(s, 30);
@@ -315,10 +300,10 @@ inline bool KeyBoard::Navigate() {
         vert = btn == 3 ? 1 : 0;
     }
     if (btn == 1) {
-        SetRumbleMode(0, 1, 1);
+        SetRumbleMode(0, RUMBLE_FLASH, 1);
     }
     if (btn == 3) {
-        SetRumbleMode(1, 1, 1);
+        SetRumbleMode(1, RUMBLE_FLASH, 1);
     }
     if (dx != 0 || vert != 0) {
         PlayCursorMoveSE();
@@ -460,7 +445,7 @@ inline void NameEntry::Update() {
         if ((frame.get())->AdvanceAnim(0.0165f) == 1) {
             return;
         }
-        SetInput(1);
+        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
         state = STATE_KEYS;
         keys[row][col]->Select();
         SetRumbleOutput(0, 1);
@@ -476,10 +461,10 @@ inline void NameEntry::Update() {
         c = col;
         r = row;
         if (btn == 1) {
-            SetRumbleMode(0, 1, 1);
+            SetRumbleMode(0, RUMBLE_FLASH, 1);
         }
         if (btn == 3) {
-            SetRumbleMode(1, 1, 1);
+            SetRumbleMode(1, RUMBLE_FLASH, 1);
         }
         if (dx != 0 || vert != 0) {
             PlayCursorMoveSE();
@@ -608,19 +593,19 @@ inline void NameEntry::DrawKeys() {
             if (k->lit == 1) {
                 rc.resId = 0x1913;
                 rc.Show(k->x, k->y, 1.0f);
-                float a = k->blink == 1 ? 1.0f : CardSinF(3.141592653589793 * k->t2);
-                rc.blendMode = 1;
-                rc.blendSrc = 4;
-                rc.blendDst = 1;
+                float a = k->blink == 1 ? 1.0f : sinf(3.141592653589793 * k->t2);
+                rc.blendMode = GX_BM_BLEND;
+                rc.blendSrc = GX_BL_SRCALPHA;
+                rc.blendDst = GX_BL_ONE;
                 unsigned char al = (int)(255.0f * a);
-                rc.SetColor(PackColor(255, 255, 255, al));
+                rc.SetColor(Color_PackRGBA(255, 255, 255, al));
                 rc.DrawOnce(7);
             }
             rc.Clear();
             rc.resId = k->res;
             rc.Show(k->x, k->y, 1.0f);
-            float sy = k->blink == 1 ? 1.0f : 0.25f * CardSinF(3.141592653589793 * k->t) + 1.0f;
-            float sx = k->blink == 1 ? 1.0f : 0.25f * CardSinF(3.141592653589793 * k->t) + 1.0f;
+            float sy = k->blink == 1 ? 1.0f : 0.25f * sinf(3.141592653589793 * k->t) + 1.0f;
+            float sx = k->blink == 1 ? 1.0f : 0.25f * sinf(3.141592653589793 * k->t) + 1.0f;
             rc.scaleX = sx;
             rc.scaleY = sy;
             rc.DrawOnce(7);
@@ -641,9 +626,9 @@ inline void NameEntry::Draw() {
         if (ch == 0x8140) {
             rc.resId = 0x2AF7;
         } else if (ch != 0x8162) {
-            rc.resId = Glyph_GetAltResource(ch);
+            rc.resId = Glyph_GetFont64Resource(ch);
         } else {
-            rc.resId = Glyph_GetAltResource(0x8151);
+            rc.resId = Glyph_GetFont64Resource(0x8151);
         }
         rc.Show(0xB0 + i * 0x48, 128.0f, 1.0f);
         if (i == name.pos) {

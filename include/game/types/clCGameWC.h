@@ -3,7 +3,7 @@
 
 #include "game/types/clCGame.h"
 
-struct CarObject; struct ChallengeGoalCamera; struct CourseEnvironment; struct HSD_LObj; struct HudManager; struct LakituStart; struct BananaField; struct RCDirLine; struct RCQuadEdges; struct clCamera; struct clShadow;
+struct ChallengeGoalCamera; struct CourseEnvironment; struct HSD_LObj; struct HudManager; struct LakituStart; struct BananaField; struct RCDirLine; struct RCQuadEdges; struct clCamera; struct clShadow;
 
 /* The WC reverse-run challenge (src/game/clCGameWC.cpp). */
 struct clCGameWC : clCGame {
@@ -27,7 +27,7 @@ struct clCGameWC : clCGame {
     unsigned char cleared; /* reached the goal in time */
     unsigned char pad43;
     int resultFrame;       /* frames since finishing; the result is shown at 0 */
-    unsigned char x48, pad49[3];
+    unsigned char x48, pad49[3]; /* x48: only cleared in the constructor */
     clCGameWC();
 };
 #endif /* GAME_TYPES_CLCGAMEWC_H */

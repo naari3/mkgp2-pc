@@ -10,12 +10,15 @@
 #include "game/MtxTranslationInline.h"
 #include "game/types/clCGameDemoMR.h"
 #include "game/JObjInline.h"
+#include "game/types/math_fns.h"
 
 extern "C" {
 const char *g_challengeMapMHFile = "MH_challenge_map.dat";
 const char *g_challengeDemoMHPlayerJoint = "MH_challenge_demo_player_set_joint";
 }
 
+/* Loads the challenge map with its camera, the challenge object and the
+ * player's kart (a demo driver and visual) on the map's player joint. */
 clCGameDemoMR::clCGameDemoMR() {
     first = 1;
     time = 0.0f;
@@ -23,7 +26,7 @@ clCGameDemoMR::clCGameDemoMR() {
     drawHandle = -1;
     normal = 0;
     driver = 0;
-    tornado = 0;
+    visual = 0;
     joint = 0;
     PSMTXIdentity(matrix);
     DemoScene_InitManagers();
@@ -33,7 +36,7 @@ clCGameDemoMR::clCGameDemoMR() {
     normal->SetAnimLoop(0.0f, 0, 1.0f, 0.0f, 0.0f);
     ProcessSystemTick(0);
     driver = new DemoDriver(g_characterId, matrix);
-    tornado = new TornadoEffect(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
+    visual = new KartVisual(0, driver, 0.0f, 0.0f, g_characterId, 0, 0.0f);
     joint = normal->ResolveJointByName(g_challengeDemoMHPlayerJoint);
     ProcessSystemTick(0);
     obj = new clNormal3D("MH_challenge_obj.dat", 0);
@@ -42,20 +45,18 @@ clCGameDemoMR::clCGameDemoMR() {
 }
 
 clCGameDemoMR::~clCGameDemoMR() {
-    Frame_SetHook(0, 0);
-    if (drawHandle >= 0) {
-        TransparentDraw_RemoveByOwner(drawHandle);
-    }
-    SetPlayerCarObject(0);
-    SetCourseScene3D(0);
+    DemoScene_Detach(drawHandle);
     delete scene;
     delete normal;
     delete obj;
-    delete tornado;
+    delete visual;
     delete driver;
     DemoScene_ReleaseManagers();
 }
 
+/* One frame: the map, camera and object at frame `time`, the kart moved to
+ * the joint (scaled 1.45) and steered by how its path turns. Returns 15
+ * after 260 frames or when INPUT_CANCEL skips the demo, -2 otherwise. */
 int clCGameDemoMR::Update() {
     if (first) {
         first = 0;
@@ -84,24 +85,22 @@ int clCGameDemoMR::Update() {
     float dist = PSVECMag(&d);
     if (0.0f != dist && time > 0.0f) {
         Vec fwd;
-        fwd.x = matrix[0][2];
-        fwd.y = matrix[1][2];
-        fwd.z = matrix[2][2];
+        Mtx_GetAxisZ(&fwd, matrix);
         PSVECNormalize(&d, &d);
         PSVECNormalize(&fwd, &fwd);
         Vec c;
         PSVECCrossProduct(&d, &fwd, &c);
-        angle = 4.0f * (float)asin(c.x + c.y + c.z);
+        angle = 4.0f * asinf(c.x + c.y + c.z);
     }
     driver->ItemStateMachine_Timed(0, angle, 0.06981111f * dist);
-    TornadoEffect_Tick(tornado, GetDisplayBufferIndex());
+    visual->Tick(GetDisplayBufferIndex());
     Vec eye;
     Vec target;
     scene->GetEyePosition(&eye);
     scene->GetInterest(&target);
     ItemObjectManager_Update();
     VfxSlotMgr_Update(eye, target);
-    return GetInputManager()->GetPlayer(0)->IsPressed(0x400) ? 0xF : -2;
+    return GetInputManager()->GetPlayer(0)->IsPressed(INPUT_CANCEL) ? 0xF : -2;
 }
 
 void clCGameDemoMR::Draw() {
@@ -111,17 +110,7 @@ void clCGameDemoMR::Draw() {
         obj->RenderJObjTree(7);
         driver->RenderTimed(KART_RENDER_ALL, 1);
         Scene_DrawItemsAndFlush();
-        float t = time;
-        unsigned char alpha = 0;
-        if (t < 30.0f) {
-            alpha = 255.0f - 255.0f * DemoClamp(t / 30.0f, 0.0f, 1.0f);
-        }
-        if (t > 230.0f) {
-            alpha = 255.0f - 255.0f * DemoClamp((260.0f - t) / 30.0f, 0.0f, 1.0f);
-        }
-        if (alpha) {
-            DebugDraw_ScreenFill(scene, 0, 0, 0, alpha, 0, 1.0f);
-        }
+        DemoScene_DrawFade(&scene, time, 260.0f);
         scene->Render();
         HSD_StateInvalidate(0x7F);
     }

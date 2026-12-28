@@ -4,8 +4,8 @@
 #include "game/types/KartDriver.h"
 #include "game/types/Vec.h"
 
-/* Work area (ItemObject::work) of the harisenbon, kind 0x2D
- * (ItemObject_Tick_Kind2d_Harisenbon): thrown, it lunges at a kart,
+/* Work area (ItemObject::work) of the harisenbon, ITEM_HARISENBON
+ * (ItemObject_Tick_Harisenbon): thrown, it lunges at a kart,
  * falls and plants itself, or clamps onto the kart it hit and orbits. */
 typedef struct HarisenbonWork HarisenbonWork;
 struct HarisenbonWork {
@@ -29,11 +29,11 @@ struct HarisenbonWork {
     /* 0x050 */ unsigned char pad_050[0xC];
     /* 0x05C */ struct ItemObject *children[2];  /* the B and C parts */
     /* 0x064 */ unsigned char pad_064[0x18];
-    /* 0x07C */ int approach;
+    /* 0x07C */ struct KartDriver *homing;  /* ItemWorkCommon::homing: kart homed on, cleared when deflected */
     /* 0x080 */ unsigned char pad_080[0x18];
     /* 0x098 */ KartDriver *driver;
     /* 0x09C */ KartDriver *target;
-    /* 0x0A0 */ signed char launch;  /* 1 = throw, 2 = discard */
+    /* 0x0A0 */ signed char launch;  /* enum ItemLaunch */
 };
 
 #endif /* GAME_TYPES_HARISENBONWORK_H */

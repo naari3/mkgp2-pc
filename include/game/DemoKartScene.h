@@ -17,29 +17,22 @@
  */
 
 extern "C++" {
-void *operator new(size_t size);
-void operator delete(void *p) throw();
+#include "game/types/operator_new.h"
 }
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
 #include "game/types/Vec.h"
 
 #include "game/types/HSD_JObj.h"
 
-
-
-/* The course camera: clACamera (DEMO_SCENE_INLINE_DTOR: this unit emits
- * the weak copy of its destructor). */
-#ifndef DEMO_SCENE_INLINE_DTOR
-#define CLACAMERA_EXTERN_DTOR
-#endif
+/* The course camera: clACamera. */
 #include "game/types/clACamera.h"
 
 #include "game/types/clNormal3D.h"
 
 #include "game/types/KartDriver.h"
-#include "game/types/TornadoEffect.h"
+#include "game/types/KartVisual.h"
 
 #include "game/clGame.h"
 
@@ -62,10 +55,12 @@ struct DemoBase : DemoRoot {
 };
 
 #include "game/types/clDrawManager.h"
-#include "game/singleton/DrawManager.h"
+#include "game/types/teSingleton.h"
+class clDrawManager;
 
 #include "game/types/InputPlayer.h"
 
+#include "game/DrawEffectPoolFns.h"
 extern "C" {
 extern class clShadow *g_raceCamera;
 void __assert(char *file, int line, char *expr);
@@ -73,33 +68,20 @@ struct InputManager;
 struct InputManager *GetInputManager(void);
 #include "game/InputMgr.h"
 #include "game/types/mtx_fns.h"
-double asin(double x);
+#include "game/types/math_fns.h"
 #include "sysdolphin/baselib/jobj.h"
 void HSD_StateInvalidate(int state);
 void SetResourceLoadingFlag(unsigned char on);
 clDrawManager *DrawManager_GetOrCreate(void);
-void SceneDrawList_Init(void);
+void SceneLights_Init(void);
 void ClRomTable_ClearPaths(void);
 #include "game/ItemObjectManager.h"
-void VfxSlotMgr_Init(void);
 #include "game/SceneDrawList.h"
 #include "game/TransparentDraw.h"
 #include "game/BootDispatcher.h"
-void clDrawMan_EndFrame_NoOp(clDrawManager *dm);
-void TornadoEffect_Tick(TornadoEffect *t, int disp);
-void TornadoEffect_Dtor(TornadoEffect *t, int del);
-void DrawEffect_TickAndCull(void);
-#ifdef __MWERKS__
-void VfxSlotMgr_Update(Vec eye, Vec target);
-#else
-/* The definition takes these structs by address; see docs/notes/port_abi.md. */
-extern void VfxSlotMgr_Update(Vec *, Vec *);
-static inline void VfxSlotMgr_Update_ByValue(Vec eye, Vec target) { VfxSlotMgr_Update(&eye, &target); }
-#define VfxSlotMgr_Update VfxSlotMgr_Update_ByValue
-#endif
-void VfxSlotMgr_Shutdown(void);
-void ClRomTable_PurgeAll(void);
-void clRom_PurgeAll(void);
+struct KartVisual;
+int ClRomTable_PurgeAll(void);
+int clRom_PurgeAll(void);
 }
 
 static inline float DemoClamp(float v, float lo, float hi) {
@@ -119,7 +101,7 @@ static inline void DemoScene_InitManagers(void)
 {
     SetResourceLoadingFlag(0);
     DrawManager_GetOrCreate();
-    SceneDrawList_Init();
+    SceneLights_Init();
     ClRomTable_ClearPaths();
     ItemObjectManager_Init();
     VfxSlotMgr_Init();
@@ -133,11 +115,22 @@ static inline void DemoScene_ReleaseManagers(void)
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
     ClRomTable_PurgeAll();
-    SceneDrawList_Reset();
-    delete g_drawManager;
-    g_drawManager = 0;
+    SceneLights_Reset();
+    teSingleton<clDrawManager>::DeleteInstance();
     SetResourceLoadingFlag(0);
     clRom_PurgeAll();
+}
+
+/* A demo scene lets go of the course: no frame hook, its scene lights
+ * removed, no player kart and no course scene. */
+static inline void DemoScene_Detach(const int &lights)
+{
+    Frame_SetHook(0, 0);
+    if (lights >= 0) {
+        SceneLights_RemoveByOwner(lights);
+    }
+    SetPlayerCarObject(0);
+    SetCourseScene3D(0);
 }
 
 /* The start of a demo scene's frame: draw buckets cleared, the
@@ -146,8 +139,8 @@ static inline void DemoScene_ReleaseManagers(void)
  * member after the two calls. */
 static inline void DemoScene_BeginDraw(clACamera **scene)
 {
-    DrawManager_Get()->ResetBuckets();
-    TransparentDraw_SortAndDispatch();
+    teSingleton<clDrawManager>::GetInstance()->ResetBuckets();
+    SceneLights_SelectNearest();
     (*scene)->DebugFlush();
     SceneFog_Apply();
 }
@@ -161,7 +154,7 @@ static inline void DemoScene_FinishSetup(clACamera **scene, clNormal3D **normal,
     g_raceCamera = 0;
     g_lakituStartAnimDone = 0;
     SetCourseScene3D(*scene);
-    *drawHandle = SceneDrawList_RegisterArchive((*normal)->archive, 4);
+    *drawHandle = SceneLights_RegisterArchive((*normal)->archive, 4);
     SetResourceLoadingFlag(1);
 }
 
@@ -172,6 +165,22 @@ static inline void DemoScene_SeekCamera(clACamera *s, float t)
     if (!(s->frame < 0.0f) && !(t < 0.0f)) {
         s->restart = 1;
         s->frame = t;
+    }
+}
+
+/* The fade of a demo scene: from black over its first 30 frames, back to
+ * black over the 30 before frame `end`. */
+static inline void DemoScene_DrawFade(clACamera **scene, float t, float end)
+{
+    unsigned char alpha = 0;
+    if (t < 30.0f) {
+        alpha = 255.0f - 255.0f * DemoClamp(t / 30.0f, 0.0f, 1.0f);
+    }
+    if (t > end - 30.0f) {
+        alpha = 255.0f - 255.0f * DemoClamp((end - t) / 30.0f, 0.0f, 1.0f);
+    }
+    if (alpha) {
+        DebugDraw_ScreenFill(*scene, 0, 0, 0, alpha, 0, 1.0f);
     }
 }
 

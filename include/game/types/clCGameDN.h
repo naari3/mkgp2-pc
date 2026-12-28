@@ -1,6 +1,7 @@
 #ifndef GAME_TYPES_CLCGAMEDN_H
 #define GAME_TYPES_CLCGAMEDN_H
 
+#include "game/types/Matrix44.h"
 #include "game/types/clCGame.h"
 #include "game/types/Vec.h"
 
@@ -24,7 +25,18 @@ struct clCSModel;
 
 #include "game/types/TimerDisplay.h"
 
-/* The intro camera: swings round the start (1), then drifts (4). */
+/* The camera of the jump-distance game (clCGameDN::Update sets the state): it
+ * leaves the race camera alone (JDCAM_FOLLOW), watches a hop from the side
+ * (JDCAM_HOP), waits at the predicted landing point (pos, PredictLanding)
+ * during the flight (JDCAM_FLIGHT_START, then JDCAM_FLIGHT), and after the
+ * landing rises away along vel for 30 frames (JDCAM_LANDED). */
+enum {
+    JDCAM_FOLLOW = 0,
+    JDCAM_HOP = 1,
+    JDCAM_FLIGHT_START = 2,
+    JDCAM_FLIGHT = 3,
+    JDCAM_LANDED = 4
+};
 struct JDCamera {
     int state;
     clCamera *cobj;
@@ -32,6 +44,8 @@ struct JDCamera {
     Vec vel;
     float t;
     JDCamera(clCamera *s);
+    float Wave() const;
+    void UpdateJumpCamera();
 };
 
 #include "game/types/GoalLinePair.h"
@@ -53,8 +67,8 @@ struct JumpGauge {
     float step;
     float spin;
     float lift;
-    float delta[16];
-    float mtx[16];
+    Matrix44 delta;
+    Matrix44 mtx;
     ~JumpGauge();
     void Set(int n);
     JumpGauge();
@@ -80,6 +94,7 @@ struct LandingGrid {
     GridCell cells2[15];
     LandingGrid(const char *m0, const char *m1, const Vec *pos, const float *xs, const float *ys);
     void Update();
+    void DrawDigit(GridCell *g);
 };
 
 struct clCGameDN : clCGame {
@@ -104,7 +119,7 @@ struct clCGameDN : clCGame {
     TimerDisplay *timer;
     GoalLine *lines[3];
     JumpGauge *gauge;
-    JDCamera *introCam;
+    JDCamera *jumpCam;
     unsigned char ready;
     unsigned char reached;
     int endDelay;
@@ -129,6 +144,7 @@ struct clCGameDN : clCGame {
     void HandlePhysics();
     void UpdateGameplay();
     void PredictLanding();
+    unsigned char IsLeaving();
 };
 
 #endif /* GAME_TYPES_CLCGAMEDN_H */

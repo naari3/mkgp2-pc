@@ -1,11 +1,14 @@
-/* The fairy map effect. Built with -inline deferred, which emits the
- * functions in reverse source order (target: draw, update, destructor,
- * constructor). */
+/* MapEffectFA (0x8016F158..0x8016FC14): Kamek (KPC_kameck.dat, shared by
+ * all of them) appearing by the Bowser cup's track and casting a spell
+ * (magic_stick, magic_pink, magic_white). clKPTrap gives one to each of its
+ * walls. Built with -inline deferred, which emits the functions in reverse
+ * source order (target: draw, update, destructor, constructor). */
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/clCamera.h"
 #include "game/MtxTranslationInline.h"
 #include "game/Scene3D.h"
 #include "game/MapEffectFAPrivate.h"
+#include "game/types/math_fns.h"
 
 /* The model and joint the effects share, and how many effects use them. */
 extern "C" {
@@ -13,8 +16,7 @@ clNormal3D *g_mapEffectFASharedModel;
 HSD_JObj *g_mapEffectFASharedJoint;
 int g_mapEffectFARefCount;
 }
-/* --- owned .rodata 0x8036D960..0x8036DD8C (tools/own_data.py) --- */
-extern "C" const char EffectFA_Ctor_rodata_8036D960[1020] = { 63, -128, 0, 0, 63, 51, 51, 51, 63, 102, 102, 102, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -123, 85, 86, 68, 122, 0, 0, 66, -123, 85, 86, 68, -6, 0, 0, 66, -123, 85, 86, 69, 59, -128, 0, 66, -123, 85, 86, 69, 122, 0, 0, 66, -123, 85, 86, 69, -100, 64, 0, 66, -123, 85, 86, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85, 0, 0, 0, 0, 0, 0, 0, 0, 67, -6, 0, 0, 66, -90, -86, -85, 68, 122, 0, 0, 66, -90, -86, -85, 68, -6, 0, 0, 66, -90, -86, -85, 69, 59, -128, 0, 66, -90, -86, -85, 69, 122, 0, 0, 66, -90, -86, -85, 69, -100, 64, 0, 66, -90, -86, -85 };
+#include "game/speed_curves.h"
 extern "C" const char *g_magicEffectFiles[3] = { "magic_stick.dat", "magic_pink.dat", "magic_white.dat" };
 extern "C" clNormal3D *g_mapEffectFAModels[3] = { 0, 0, 0 };
 /* Animation keys of the magic effects: type 0 waits, 1 tweens to (x, scale, y)
@@ -119,7 +121,7 @@ MapEffectFA::MapEffectFA() {
 
 extern "C" {
 #include "game/clNormal3D.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 }
 
 static inline void Release(void) {
@@ -145,14 +147,22 @@ MapEffectFA::~MapEffectFA() {
 extern "C" {
 extern const MapEffectDef g_magicEffectDefs[6];
 #include "game/clGame.h"
-/* byte result, as this file reads it (see mapeffect/WeatherSystem.h) */
-unsigned char SoundMgr_PlaySE(int);
+#include "game/RaceSound.h"
 
+/* Kamek fades in over 30 frames once active, casts (phase 161 to 240,
+ * setting released at 210) and fades out over 50 frames, always turned
+ * toward the camera. Sound 0x35 plays once during the cast when the
+ * camera is within about 1130 units. The six spell parts play their key
+ * lists; after its list the first part bobs with the phase. */
 void MapEffectFA::Update() {
-    if (g_mapEffectFASharedModel == 0) return;
+    if (g_mapEffectFASharedModel == 0) {
+        return;
+    }
     switch (this->state) {
     case STATE_IDLE:
-        if (!this->active) return;
+        if (!this->active) {
+            return;
+        }
         this->state = STATE_APPEAR;
         this->phase = 0.0f;
         this->timer = 0.0f;
@@ -173,7 +183,9 @@ void MapEffectFA::Update() {
         break;
     case STATE_LOOP:
         this->phase += 1.0f;
-        if (this->phase > 160.0f) this->phase = 81.0f;
+        if (this->phase > 160.0f) {
+            this->phase = 81.0f;
+        }
         break;
     case STATE_CAST:
         this->phase += 1.0f;
@@ -197,16 +209,18 @@ void MapEffectFA::Update() {
         break;
     }
     clCamera *scene = GetCourseScene3D();
-    Vec delta = {0.0f, 0.0f, 0.0f};
+    Vec delta = { 0.0f, 0.0f, 0.0f };
     if (scene) {
         Vec camera;
         scene->GetEyePosition(&camera);
         PSVECSubtract(&camera, &this->position, &delta);
-        this->yaw = atan2(delta.x, delta.z);
+        this->yaw = atan2f(delta.x, delta.z);
     }
     if (this->state == STATE_CAST && this->phase > 30.0f && !this->soundPlayed) {
         if (delta.x * delta.x + delta.z * delta.z <= 1280000.0f) {
-            if (SoundMgr_PlaySE(0x35)) this->soundPlayed = 1;
+            if (SoundMgr_PlaySE(0x35)) {
+                this->soundPlayed = 1;
+            }
         }
     }
     for (int i = 0; i < 6; i++) {
@@ -255,7 +269,9 @@ extern "C" {
 #include "game/JObjInline.h"
 
 void MapEffectFA::Draw() {
-    if (this->state == STATE_IDLE) return;
+    if (this->state == STATE_IDLE) {
+        return;
+    }
     g_mapEffectFASharedModel->SetJObjPositionVec(&this->position);
     g_mapEffectFASharedModel->SetJObjRotationY(this->yaw);
     g_mapEffectFASharedModel->SetJObjScaleXYZ(this->radius, this->radius, this->radius);
@@ -263,7 +279,7 @@ void MapEffectFA::Draw() {
     g_mapEffectFASharedModel->SetAnimFrame(this->phase);
     g_mapEffectFASharedModel->Exec();
     g_mapEffectFASharedModel->RenderJObjTree(7);
-    float (*matrix)[4] = HSD_JObjGetMtxPtr(g_mapEffectFASharedJoint);
+    float(*matrix)[4] = HSD_JObjGetMtxPtr(g_mapEffectFASharedJoint);
     Vec position;
     Mtx_GetTranslation(&position, matrix);
     for (int i = 0; i < 6; i++) {
@@ -271,7 +287,7 @@ void MapEffectFA::Draw() {
         if (p->joint && !(p->x <= 0.0f)) {
             float alphaFactor = this->alpha;
             float partAlpha = 255.0f * p->x;
-            int alpha = partAlpha * alphaFactor;
+            unsigned char alpha = partAlpha * alphaFactor;
             float scale = this->radius * p->scale;
             HSD_JObjSetTranslate(p->joint, &position);
             HSD_JObjSetScaleX(p->joint, scale);

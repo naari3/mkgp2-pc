@@ -6,10 +6,10 @@
 struct clACamera;
 struct clNormal3D;
 struct KartDriver;
-struct TornadoEffect;
+struct KartVisual;
 struct HSD_JObj;
 struct DemoVfx;
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
 /* The KP challenge cup's opening demo (clCGameDemoKP.cpp). */
 struct clCGameDemoKP : clCGameDemo {
@@ -23,13 +23,13 @@ struct clCGameDemoKP : clCGameDemo {
     HSD_JObj *joint;
     HSD_JObj *effectJoints[5];
     KartDriver *driver;
-    TornadoEffect *tornado;
+    KartVisual *visual;
     Mtx matrix;
     HSD_JObj *anchor;
     DemoVfx *vfx;
-    HSD_JObj *bones[5];
-    float boneFrame;
-    float boneSpeed;
+    HSD_JObj *sceneJoints[5]; /* the three lava flows (texture scroll), the sky dome and the clouds */
+    float skyDomeYaw;
+    float skyCloudYaw;
     clCGameDemoKP();
     virtual int Update();
     virtual void Draw();

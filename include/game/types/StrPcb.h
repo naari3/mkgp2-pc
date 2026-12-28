@@ -1,6 +1,13 @@
 #ifndef GAME_TYPES_STRPCB_H
 #define GAME_TYPES_STRPCB_H
 
+/* The item button lamps in StrPcb::status (SetStatusBits lights one only
+ * where the backup's panel settings have that button). */
+enum StrPcbLamp {
+    STRPCB_LAMP_BLUE = 0x04, /* the ITEM button (g_backupData.panel.itemButtonBlue) */
+    STRPCB_LAMP_RED = 0x08   /* the CANCEL button (g_backupData.panel.itemButtonRed) */
+};
+
 /* StrPcb: the steering wheel board (force feedback), driven over the serial
  * port and the JVS outputs (StrPcbDevice.cpp). */
 #include "game/types/bitfields.h"
@@ -9,7 +16,7 @@
 typedef unsigned char u8;
 
 extern "C++" {
-void operator delete(void *ptr);
+#include "game/types/operator_new.h"
 struct StrPcbBuffer {
     int *p;
 
@@ -34,19 +41,20 @@ class StrPcb {
 public:
     StrPcbFlags flags;
     u8 pad_03;
-    float intensityScale;
-    int intensityMode;
-    int positionTarget;
-    int position;
+    float intensityScale;      /* g_strPcbIntensityScales[intensityMode]: scales force and vibration */
+    int intensityMode;         /* 0-2 (SetIntensityMode); 0: no wheel board, nothing is read or timed */
+    int positionTarget;        /* 0..0x3FF */
+    int position;              /* sent in packet bytes 2-3; moves to target + offset by at most 96 * gain a frame */
     int positionOffset;
-    u8 dirty;
+    u8 dirty;                  /* set by every command setter; OutputTick sends only then */
     u8 pad_19[7];
-    int linkState;
-    u8 status;
+    int linkState;             /* 0 board ready (C01 / E00: the gain ramps), 1 after C06 (position held),
+                                * 3 ForceRun or gain ramped down to 0, 4 error: nothing more is sent */
+    u8 status;                 /* the JVS output byte (StateTick): 0x80 run, enum StrPcbLamp, 0x70 cabinet number */
     u8 statusSent;
-    u8 commError;
-    u8 positionAck;
-    int committedPosition;
+    u8 commError;              /* the JVS output failed or counted 10 errors */
+    u8 positionAck;            /* an H response came since the last output; else position falls back */
+    int committedPosition;     /* the position last acknowledged */
     u8 pad_2C;
     u8 forceLevel;
     u8 damperLevel;
@@ -58,19 +66,19 @@ public:
     u8 pulseLevel;
     u8 pad_3D[3];
     int pulseFrames;
-    int receivedPosData;
-    float gain;
+    int receivedPosData;       /* the last H response's value (0x1FF without a board) */
+    float gain;                /* 0..1, steps by gainStep a frame while linkState is 0 */
     float gainStep;
-    int neutralDone;
-    int neutralTimeout;
-    u8 errorCode[3];
+    int neutralDone;           /* TimerTick: the board answered after BeginTimedNeutral */
+    int neutralTimeout;        /* frames left (3600) before TimerTick gives up with an error */
+    u8 errorCode[3];           /* the last E response other than E00 */
     u8 pad_5B;
-    u8 stickyError;
+    u8 stickyError;            /* an error was seen; GetErrorCodeString gives errorCode or "E20" */
     u8 pad_5D[3];
-    int effectState;
-    float effectTimer;
+    int cabinetIdState;        /* BeginCabinetIdOutput: 1 start, 2 wait 20 s, 3 bits on, wait 20 s, 4 done */
+    float cabinetIdTimer;
     StrPcbBuffer buffer;
-    u8 effectId;
+    u8 cabinetIdBits;
 
     StrPcb(int target);
     ~StrPcb();
@@ -86,23 +94,24 @@ public:
     void ResetCommandsZero(u8 resetValues);
     void ResetCommandsNeutral(u8 resetValues);
     int WaitForState1();
+    int WaitForLinkState(int state);
     int RunAndWaitIdle();
     void ResetCommandsNeutralDefault();
     void ForceRunNeutral();
     void ClearStatusBits(u8 bits);
     void SetStatusBits(u8 bits, u8 force);
-    void StartPulse(float time, int mode);
-    void StartShake(int frames, int period, float time);
+    void StartPulse(float level, int frames);
+    void StartShake(int frames, int period, float level);
     void SetVibrationLevel(u8 value);
     void SetDamperLevel(u8 value);
     void SetForceLevel(u8 value);
     void SetPositionOffset(int value);
     int GetReceivedPosData();
     void SetPositionTarget(short target);
-    u8 IsInErrorState();
+    u8 IsCabinetIdOutputDone();
     float GetIntensityScale();
     void SetIntensityMode(int mode);
-    void BeginEffect(int effect);
+    void BeginCabinetIdOutput(int cabinet);
     void DrainInputBuffer();
     /* inline, defined with their users in StrPcbDevice.cpp and its headers */
     void ClearTransient();
@@ -110,7 +119,6 @@ public:
     void ResetNeutralDefault();
     void ForceRun();
     void SetCommError();
-    void SetVibrationLevelInline(u8 value);
     void SendPacket(u8 *data, int len);
     u8 IsIdle();
     u8 IsRunning();

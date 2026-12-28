@@ -4,6 +4,7 @@
  * fade is a full-screen black sprite that fades in over 30 frames.
  */
 #include "game/sprite/Sprite.h"
+#include "game/InputButtons.h"
 #include "game/GameIds.h"
 #include "game/singleton.h"
 #include "game/types/clButtonLamp.h"
@@ -11,6 +12,7 @@
 #include "game/types/clGameOver.h"
 #include "game/types/clInputInterface.h"
 #include "game/RankLog.h"
+#include "game/clGame.h"
 extern "C" {
 #include "game/RoundResult.h"
 extern int g_gameMode;
@@ -18,23 +20,16 @@ extern unsigned char g_gameOverReturned;
 class clRankLog;
 struct InputManager;
 #include "game/InputMgr.h"
-#define SPRITEHANDLE_ALPHA_INT /* as SpritePairOwner.h above */
 #include "game/SpriteHandle.h"
 #include "game/CardSession.h"
-void SetKartVariant(int); /* clGame.cpp's (see the note on clGame.h below) */
 #include "game/clRom.h"
 #include "game/StrPcbDevice.h"
 #include "game/types/teSingleton.h"
 #include "game/types/clRankLog.h"
-#include "game/singleton/RankLog.h"
-#include "game/MenuInputEnable.h"
-/* clGame.cpp functions, declared here because this file does not include clGame.h (GetDisplayBufferIndex below) */
-void SetSyncTarget(int);
-void ProcessSystemTick(const char *msg);
+class clRankLog;
+#include "game/types/clMenuInput.h"
+#include "game/MenuInputReset.h"
 #include "game/PlayStats.h"
-signed char
-GetDisplayBufferIndex(); /* clGame.h says int, but the caller takes the byte without a sign extension of its own, so this file keeps its own declarations instead of clGame.h */
-void *GetDisplayContext(int);
 #include "game/types/mem_fns.h"
 }
 
@@ -44,32 +39,23 @@ clGameOver::clGameOver() : state(STATE_PLAY), sprite(0), fade(-1), timer(0) {
     ProcessSystemTick(0);
     PlayStats_EndPlaySession();
     ProcessSystemTick(0);
-    clButtonLamp_GetInstance()->SetLamp0(1);
-    clButtonLamp_GetInstance()->SetLamp1(0);
-    if (MenuInput_Get()) {
-        MenuInput_SetEnabled(0);
-    }
+    clButtonLamp::GetInstance()->SetLamp0(1);
+    clButtonLamp::GetInstance()->SetLamp1(0);
+    MenuInput_Disable();
     sprite = new Sprite(0x147, 1, 0);
     Sprite *positioned = sprite;
-    positioned->x = 0.0f;
-    positioned->y = 0.0f;
+    positioned->SetPos(0.0f, 0.0f);
     ResCtrl res;
     res.mode = RESCTRL_TEV_COLOR;
-    res.width = 640.0f;
-    res.height = 480.0f;
-    res.flag = 1;
-    res.x = 320.0f;
-    res.y = 240.0f;
-    res.z = 1.0f;
+    res.SetSize(640.0f, 480.0f);
+    res.Show(320.0f, 240.0f, 1.0f);
     res.SetColor(0);
     fade = res.CreateHandle(5);
     SpriteHandle_SetActiveFlag(fade, 0);
     SpriteHandle_RecomputeCull(fade);
-    int buffer;
     int i;
     for (i = 0; i <= 3; ++i) {
-        buffer = GetDisplayBufferIndex();
-        memset(GetDisplayContext(i), buffer, 0x8000);
+        memset(GetDisplayContext(i), (char)GetDisplayBufferIndex(), 0x8000);
     }
     ProcessSystemTick(0);
 }
@@ -81,8 +67,8 @@ clGameOver::~clGameOver() {
     SetKartVariant(0);
     g_gameMode = GAMEMODE_GP;
     CardSession_Reset();
-    if (RankLog_Get()) {
-        (RankLog_Get())->Reset();
+    if (teSingleton<clRankLog>::GetInstance()) {
+        teSingleton<clRankLog>::GetInstance()->Reset();
     }
     g_pendingEnding = -1;
     g_cc150RaceCount = 0;
@@ -92,9 +78,11 @@ clGameOver::~clGameOver() {
     clRom_PurgeAll();
     SpriteSystem_End(0);
     StrPcb_GetInstance()->WaitForState1();
-    clButtonLamp_GetInstance()->SetLamp0(0);
+    clButtonLamp::GetInstance()->SetLamp0(0);
 }
 
+/* "GAME OVER": plays the animation, waits 40 frames (the item button or the
+ * accelerator skips), fades to black over 30 frames and finishes. */
 void clGameOver::Update() {
     if (done == 1) {
         return;
@@ -102,7 +90,7 @@ void clGameOver::Update() {
     unsigned char pressed;
     clInputInterface *input = GetInputManager()->GetPlayer(0);
     pressed = 1;
-    if (!input->GetPressed(0x2000) && !(input->GetAccelerator() >= 0.5f)) {
+    if (!input->GetPressed(INPUT_ITEM) && !(input->GetAccelerator() >= 0.5f)) {
         pressed = 0;
     }
     switch (state) {
@@ -122,7 +110,7 @@ void clGameOver::Update() {
             timer = 0;
             state = STATE_FADE;
             SpriteHandle_SetActiveFlag(fade, 1);
-            clButtonLamp_GetInstance()->SetLamp0(0);
+            clButtonLamp::GetInstance()->SetLamp0(0);
         }
         break;
     case STATE_FADE:

@@ -8,34 +8,30 @@
  * the data definitions come first, in address order. The whole file is
  * C++; the functions and data the rest of the game names unmangled are in
  * extern "C" blocks. */
-#define CLGAME_OWNER
 #include "game/clGame.h"
 #include "game/types/KartModelFiles.h"
-#include "game/types/text_word.h"
 #include "game/GameIds.h"
+#include "game/InputButtons.h"
 #include "game/CreditMgr.h"
 extern "C" {
 /* .rodata 0x80318270: the speed table every includer of the shared header
  * carries; nothing in this file reads it. */
 #include "game/speed_curves.h"
-#include "game/types/ItemBoxSpawnEntry.h"
-#include "game/types/CoinSpawn.h"
+#include "game/types/SpawnRow.h"
+#include "game/types/SpawnRow.h"
 #include "game/types/Vec.h"
 #include "game/TaDemoCamera.h"
 #include "game/types/CourseObject.h"
 
 /* ==== per-course tables (0x80401118..0x8040E1C4) ==== */
-/* GetCourseFarPlane (0x8009B9D0): per-cup far-plane table
- * lookup; the callers pass the value to CObj_SetFarClip, which stores it
- * as the culling frustum's far plane (not a fovy). The original TU owned the race/course data .data block
- * (0x80401118..0x8040DE94); the function touches five of its per-cup tables,
- * so the compiler addresses them off the pooled section base. The data below
- * is emitted from the target in order (pointers kept as relocations). */
+/* The original TU owned the race/course data .data block
+ * (0x80401118..0x8040DE94); GetCourseFarPlane touches five of its per-cup
+ * tables, so the compiler addresses them off the pooled section base. The
+ * data below is emitted from the target in order (pointers kept as
+ * relocations). */
 
-extern int g_cupId;
-extern int g_longRoundFlag;
 
-extern char *g_mrHighwayChallengeJointNames[];
+extern const char *g_mrHighwayChallengeJointNames[];
 extern const char *mario_handle_dat[];
 extern const char *luigi_handle_dat[];
 extern const char *wario_handle_dat[];
@@ -49,102 +45,102 @@ extern const char *mspacman_handle_dat[];
 extern const char *monster_handle_dat[];
 extern const char *waluigi_handle_dat[];
 extern const char *mametch_handle_dat[];
-extern ItemBoxSpawnEntry g_mrHighwayShortItemBoxes[];
-extern ItemBoxSpawnEntry g_mrHighwayLongItemBoxes[];
-extern ItemBoxSpawnEntry g_dkJungleShortItemBoxes[];
-extern ItemBoxSpawnEntry g_dkJungleLongItemBoxes[];
-extern ItemBoxSpawnEntry g_kpCastleShortItemBoxes[];
-extern ItemBoxSpawnEntry g_kpCastleLongItemBoxes[];
-extern ItemBoxSpawnEntry g_rbRoadShortItemBoxes[];
-extern ItemBoxSpawnEntry g_rbRoadLongItemBoxes[];
-extern ItemBoxSpawnEntry g_wcDcityShortItemBoxes[];
-extern ItemBoxSpawnEntry g_wcDcityLongItemBoxes[];
-extern ItemBoxSpawnEntry g_pcLandShortItemBoxes[];
-extern ItemBoxSpawnEntry g_pcLandLongItemBoxes[];
-extern ItemBoxSpawnEntry g_yiLandShortItemBoxes[];
-extern ItemBoxSpawnEntry g_yiLandLongItemBoxes[];
-extern ItemBoxSpawnEntry g_dnStadiumShortItemBoxes[];
-extern ItemBoxSpawnEntry g_dnStadiumLongItemBoxes[];
-extern ItemBoxSpawnEntry g_mrHighwayShortRevItemBoxes[];
-extern ItemBoxSpawnEntry g_mrHighwayLongRevItemBoxes[];
-extern ItemBoxSpawnEntry g_dkJungleShortRevItemBoxes[];
-extern ItemBoxSpawnEntry g_dkJungleLongRevItemBoxes[];
-extern ItemBoxSpawnEntry g_kpCastleShortRevItemBoxes[];
-extern ItemBoxSpawnEntry g_kpCastleLongRevItemBoxes[];
-extern ItemBoxSpawnEntry g_rbRoadShortRevItemBoxes[];
-extern ItemBoxSpawnEntry g_rbRoadLongRevItemBoxes[];
-extern ItemBoxSpawnEntry g_wcDcityShortRevItemBoxes[];
-extern ItemBoxSpawnEntry g_wcDcityLongRevItemBoxes[];
-extern ItemBoxSpawnEntry g_pcLandShortRevItemBoxes[];
-extern ItemBoxSpawnEntry g_pcLandLongRevItemBoxes[];
-extern ItemBoxSpawnEntry g_yiLandShortRevItemBoxes[];
-extern ItemBoxSpawnEntry g_yiLandLongRevItemBoxes[];
-extern ItemBoxSpawnEntry g_dnStadiumShortRevItemBoxes[];
-extern ItemBoxSpawnEntry g_dnStadiumLongRevItemBoxes[];
-extern CoinSpawn g_mrHighwayShortCoins[];
-extern CoinSpawn g_mrHighwayLongCoins[];
-extern CoinSpawn g_dkJungleShortCoins[];
-extern CoinSpawn g_dkJungleLongCoins[];
-extern CoinSpawn g_kpCastleShortCoins[];
-extern CoinSpawn g_kpCastleLongCoins[];
-extern CoinSpawn g_rbRoadShortCoins[];
-extern CoinSpawn g_rbRoadLongCoins[];
-extern CoinSpawn g_wcDcityShortCoins[];
-extern CoinSpawn g_wcDcityLongCoins[];
-extern CoinSpawn g_pcLandShortCoins[];
-extern CoinSpawn g_pcLandLongCoins[];
-extern CoinSpawn g_yiLandShortCoins[];
-extern CoinSpawn g_yiLandLongCoins[];
-extern CoinSpawn g_dnStadiumShortCoins[];
-extern CoinSpawn g_dnStadiumLongCoins[];
-extern CoinSpawn g_mrHighwayShortRevCoins[];
-extern CoinSpawn g_mrHighwayLongRevCoins[];
-extern CoinSpawn g_dkJungleShortRevCoins[];
-extern CoinSpawn g_dkJungleLongRevCoins[];
-extern CoinSpawn g_kpCastleShortRevCoins[];
-extern CoinSpawn g_kpCastleLongRevCoins[];
-extern CoinSpawn g_rbRoadShortRevCoins[];
-extern CoinSpawn g_rbRoadLongRevCoins[];
-extern CoinSpawn g_wcDcityShortRevCoins[];
-extern CoinSpawn g_wcDcityLongRevCoins[];
-extern CoinSpawn g_pcLandShortRevCoins[];
-extern CoinSpawn g_pcLandLongRevCoins[];
-extern CoinSpawn g_yiLandShortRevCoins[];
-extern CoinSpawn g_yiLandLongRevCoins[];
-extern CoinSpawn g_dnStadiumShortRevCoins[];
-extern CoinSpawn g_dnStadiumLongRevCoins[];
-extern CoinSpawn g_mrHighwayShortCoinsClass2[];
-extern CoinSpawn g_mrHighwayLongCoinsClass2[];
-extern CoinSpawn g_dkJungleShortCoinsClass2[];
-extern CoinSpawn g_dkJungleLongCoinsClass2[];
-extern CoinSpawn g_kpCastleShortCoinsClass2[];
-extern CoinSpawn g_kpCastleLongCoinsClass2[];
-extern CoinSpawn g_rbRoadShortCoinsClass2[];
-extern CoinSpawn g_rbRoadLongCoinsClass2[];
-extern CoinSpawn g_wcDcityShortCoinsClass2[];
-extern CoinSpawn g_wcDcityLongCoinsClass2[];
-extern CoinSpawn g_pcLandShortCoinsClass2[];
-extern CoinSpawn g_pcLandLongCoinsClass2[];
-extern CoinSpawn g_yiLandShortCoinsClass2[];
-extern CoinSpawn g_yiLandLongCoinsClass2[];
-extern CoinSpawn g_dnStadiumShortCoinsClass2[];
-extern CoinSpawn g_dnStadiumLongCoinsClass2[];
-extern CoinSpawn g_mrHighwayShortRevCoinsClass2[];
-extern CoinSpawn g_mrHighwayLongRevCoinsClass2[];
-extern CoinSpawn g_dkJungleShortRevCoinsClass2[];
-extern CoinSpawn g_dkJungleLongRevCoinsClass2[];
-extern CoinSpawn g_kpCastleShortRevCoinsClass2[];
-extern CoinSpawn g_kpCastleLongRevCoinsClass2[];
-extern CoinSpawn g_rbRoadShortRevCoinsClass2[];
-extern CoinSpawn g_rbRoadLongRevCoinsClass2[];
-extern CoinSpawn g_wcDcityShortRevCoinsClass2[];
-extern CoinSpawn g_wcDcityLongRevCoinsClass2[];
-extern CoinSpawn g_pcLandShortRevCoinsClass2[];
-extern CoinSpawn g_pcLandLongRevCoinsClass2[];
-extern CoinSpawn g_yiLandShortRevCoinsClass2[];
-extern CoinSpawn g_yiLandLongRevCoinsClass2[];
-extern CoinSpawn g_dnStadiumShortRevCoinsClass2[];
-extern CoinSpawn g_dnStadiumLongRevCoinsClass2[];
+extern SpawnRow g_mrHighwayShortItemBoxes[];
+extern SpawnRow g_mrHighwayLongItemBoxes[];
+extern SpawnRow g_dkJungleShortItemBoxes[];
+extern SpawnRow g_dkJungleLongItemBoxes[];
+extern SpawnRow g_kpCastleShortItemBoxes[];
+extern SpawnRow g_kpCastleLongItemBoxes[];
+extern SpawnRow g_rbRoadShortItemBoxes[];
+extern SpawnRow g_rbRoadLongItemBoxes[];
+extern SpawnRow g_wcDcityShortItemBoxes[];
+extern SpawnRow g_wcDcityLongItemBoxes[];
+extern SpawnRow g_pcLandShortItemBoxes[];
+extern SpawnRow g_pcLandLongItemBoxes[];
+extern SpawnRow g_yiLandShortItemBoxes[];
+extern SpawnRow g_yiLandLongItemBoxes[];
+extern SpawnRow g_dnStadiumShortItemBoxes[];
+extern SpawnRow g_dnStadiumLongItemBoxes[];
+extern SpawnRow g_mrHighwayShortRevItemBoxes[];
+extern SpawnRow g_mrHighwayLongRevItemBoxes[];
+extern SpawnRow g_dkJungleShortRevItemBoxes[];
+extern SpawnRow g_dkJungleLongRevItemBoxes[];
+extern SpawnRow g_kpCastleShortRevItemBoxes[];
+extern SpawnRow g_kpCastleLongRevItemBoxes[];
+extern SpawnRow g_rbRoadShortRevItemBoxes[];
+extern SpawnRow g_rbRoadLongRevItemBoxes[];
+extern SpawnRow g_wcDcityShortRevItemBoxes[];
+extern SpawnRow g_wcDcityLongRevItemBoxes[];
+extern SpawnRow g_pcLandShortRevItemBoxes[];
+extern SpawnRow g_pcLandLongRevItemBoxes[];
+extern SpawnRow g_yiLandShortRevItemBoxes[];
+extern SpawnRow g_yiLandLongRevItemBoxes[];
+extern SpawnRow g_dnStadiumShortRevItemBoxes[];
+extern SpawnRow g_dnStadiumLongRevItemBoxes[];
+extern SpawnRow g_mrHighwayShortCoins[];
+extern SpawnRow g_mrHighwayLongCoins[];
+extern SpawnRow g_dkJungleShortCoins[];
+extern SpawnRow g_dkJungleLongCoins[];
+extern SpawnRow g_kpCastleShortCoins[];
+extern SpawnRow g_kpCastleLongCoins[];
+extern SpawnRow g_rbRoadShortCoins[];
+extern SpawnRow g_rbRoadLongCoins[];
+extern SpawnRow g_wcDcityShortCoins[];
+extern SpawnRow g_wcDcityLongCoins[];
+extern SpawnRow g_pcLandShortCoins[];
+extern SpawnRow g_pcLandLongCoins[];
+extern SpawnRow g_yiLandShortCoins[];
+extern SpawnRow g_yiLandLongCoins[];
+extern SpawnRow g_dnStadiumShortCoins[];
+extern SpawnRow g_dnStadiumLongCoins[];
+extern SpawnRow g_mrHighwayShortRevCoins[];
+extern SpawnRow g_mrHighwayLongRevCoins[];
+extern SpawnRow g_dkJungleShortRevCoins[];
+extern SpawnRow g_dkJungleLongRevCoins[];
+extern SpawnRow g_kpCastleShortRevCoins[];
+extern SpawnRow g_kpCastleLongRevCoins[];
+extern SpawnRow g_rbRoadShortRevCoins[];
+extern SpawnRow g_rbRoadLongRevCoins[];
+extern SpawnRow g_wcDcityShortRevCoins[];
+extern SpawnRow g_wcDcityLongRevCoins[];
+extern SpawnRow g_pcLandShortRevCoins[];
+extern SpawnRow g_pcLandLongRevCoins[];
+extern SpawnRow g_yiLandShortRevCoins[];
+extern SpawnRow g_yiLandLongRevCoins[];
+extern SpawnRow g_dnStadiumShortRevCoins[];
+extern SpawnRow g_dnStadiumLongRevCoins[];
+extern SpawnRow g_mrHighwayShortCoinsClass2[];
+extern SpawnRow g_mrHighwayLongCoinsClass2[];
+extern SpawnRow g_dkJungleShortCoinsClass2[];
+extern SpawnRow g_dkJungleLongCoinsClass2[];
+extern SpawnRow g_kpCastleShortCoinsClass2[];
+extern SpawnRow g_kpCastleLongCoinsClass2[];
+extern SpawnRow g_rbRoadShortCoinsClass2[];
+extern SpawnRow g_rbRoadLongCoinsClass2[];
+extern SpawnRow g_wcDcityShortCoinsClass2[];
+extern SpawnRow g_wcDcityLongCoinsClass2[];
+extern SpawnRow g_pcLandShortCoinsClass2[];
+extern SpawnRow g_pcLandLongCoinsClass2[];
+extern SpawnRow g_yiLandShortCoinsClass2[];
+extern SpawnRow g_yiLandLongCoinsClass2[];
+extern SpawnRow g_dnStadiumShortCoinsClass2[];
+extern SpawnRow g_dnStadiumLongCoinsClass2[];
+extern SpawnRow g_mrHighwayShortRevCoinsClass2[];
+extern SpawnRow g_mrHighwayLongRevCoinsClass2[];
+extern SpawnRow g_dkJungleShortRevCoinsClass2[];
+extern SpawnRow g_dkJungleLongRevCoinsClass2[];
+extern SpawnRow g_kpCastleShortRevCoinsClass2[];
+extern SpawnRow g_kpCastleLongRevCoinsClass2[];
+extern SpawnRow g_rbRoadShortRevCoinsClass2[];
+extern SpawnRow g_rbRoadLongRevCoinsClass2[];
+extern SpawnRow g_wcDcityShortRevCoinsClass2[];
+extern SpawnRow g_wcDcityLongRevCoinsClass2[];
+extern SpawnRow g_pcLandShortRevCoinsClass2[];
+extern SpawnRow g_pcLandLongRevCoinsClass2[];
+extern SpawnRow g_yiLandShortRevCoinsClass2[];
+extern SpawnRow g_yiLandLongRevCoinsClass2[];
+extern SpawnRow g_dnStadiumShortRevCoinsClass2[];
+extern SpawnRow g_dnStadiumLongRevCoinsClass2[];
 extern float g_mrHighwayFinishLine[];
 extern float g_mrHighwayRevFinishLine[];
 extern Vec g_mrHighwayStartPos[];
@@ -205,18 +201,18 @@ extern float g_testCourseFinishLine[];
 extern Vec g_testCourseStartPos[];
 extern float g_testCourseRevFinishLine[];
 extern Vec g_testCourseRevStartPos[];
-extern char *g_testCourseJointNames[];
-extern char *g_mrHighwayJointNames[];
-extern char *g_dkJungleJointNames[];
-extern char *g_wcDcityJointNames[];
-extern char *g_pcLandJointNames[];
-extern char *g_kpCastleJointNames[];
-extern char *g_rbRoadJointNames[];
-extern char *g_yiLandJointNames[];
-extern char *g_dnStadiumJointNames[];
-extern char *g_dkJungleChallengeJointNames[];
-extern char *g_pcLandChallengeJointNames[];
-extern char *g_kpCastleChallengeJointNames[];
+extern const char *g_testCourseJointNames[];
+extern const char *g_mrHighwayJointNames[];
+extern const char *g_dkJungleJointNames[];
+extern const char *g_wcDcityJointNames[];
+extern const char *g_pcLandJointNames[];
+extern const char *g_kpCastleJointNames[];
+extern const char *g_rbRoadJointNames[];
+extern const char *g_yiLandJointNames[];
+extern const char *g_dnStadiumJointNames[];
+extern const char *g_dkJungleChallengeJointNames[];
+extern const char *g_pcLandChallengeJointNames[];
+extern const char *g_kpCastleChallengeJointNames[];
 
 KartModelFiles g_kartModelFileNames[3][13] = {
     "cart_mario.dat", "cart_mario_mid.dat", "cart_mario_low.dat", "cart_luigi.dat",
@@ -463,7 +459,7 @@ CharacterData g_characterDataTable[15] = {
     { "NO CHARA ", 0, 0, 0, 0, 0, 0, 30.0f, 0, { 0, 0, 0 }, 30.0f, 0 },
     { "NO CHARA ", 0, 0, 0, 0, 0, 0, 30.0f, 0, { 0, 0, 0 }, 30.0f, 0 }
 };
-ItemBoxSpawnEntry g_mrHighwayShortItemBoxes[20] = {
+SpawnRow g_mrHighwayShortItemBoxes[20] = {
     { -52.8986f, 0.0f, -114.6492f, 1 },
     { -25.58319f, 0.0f, -114.0193f, 1 },
     { -0.526509f, 0.0f, -114.2725f, 1 },
@@ -485,7 +481,7 @@ ItemBoxSpawnEntry g_mrHighwayShortItemBoxes[20] = {
     { 1657.901f, 0.0f, 79.91244f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_mrHighwayLongItemBoxes[20] = {
+SpawnRow g_mrHighwayLongItemBoxes[20] = {
     { -52.8986f, 0.0f, -114.6492f, 1 },
     { -25.58319f, 0.0f, -114.0193f, 1 },
     { -0.526509f, 0.0f, -114.2725f, 1 },
@@ -507,7 +503,7 @@ ItemBoxSpawnEntry g_mrHighwayLongItemBoxes[20] = {
     { 1605.852f, 0.0f, -446.185f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_dkJungleShortItemBoxes[20] = {
+SpawnRow g_dkJungleShortItemBoxes[20] = {
     { -86.14835f, 0.0f, -1310.474f, 1 },
     { -54.67465f, 0.0f, -1309.844f, 1 },
     { -20.2619f, 0.0f, -1310.097f, 1 },
@@ -529,7 +525,7 @@ ItemBoxSpawnEntry g_dkJungleShortItemBoxes[20] = {
     { 765.7872f, 0.0f, 793.2784f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_dkJungleLongItemBoxes[16] = {
+SpawnRow g_dkJungleLongItemBoxes[16] = {
     { -1605.618f, 0.0f, -1253.853f, 1 },
     { -1582.971f, 0.0f, -1279.858f, 1 },
     { -1560.627f, 0.0f, -1311.124f, 1 },
@@ -547,7 +543,7 @@ ItemBoxSpawnEntry g_dkJungleLongItemBoxes[16] = {
     { -435.3376f, 0.0f, -358.8423f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_kpCastleShortItemBoxes[23] = {
+SpawnRow g_kpCastleShortItemBoxes[23] = {
     { -1197.941f, 0.0f, -433.7128f, 1 },
     { -1160.287f, 0.0f, -435.1073f, 1 },
     { -1121.238f, 0.0f, -433.7128f, 1 },
@@ -572,7 +568,7 @@ ItemBoxSpawnEntry g_kpCastleShortItemBoxes[23] = {
     { 657.7532f, 0.0f, -358.2309f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_kpCastleLongItemBoxes[24] = {
+SpawnRow g_kpCastleLongItemBoxes[24] = {
     { 2434.549f, 0.0f, 1420.595f, 1 },
     { 2458.731f, 0.0f, 1343.756f, 1 },
     { 2430.826f, 0.0f, 1719.317f, 1 },
@@ -598,7 +594,7 @@ ItemBoxSpawnEntry g_kpCastleLongItemBoxes[24] = {
     { 2451.028f, 0.0f, -2427.442f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_rbRoadShortItemBoxes[50] = {
+SpawnRow g_rbRoadShortItemBoxes[50] = {
     { 3881.94f, 0.0f, -535.4254f, 1 },
     { 3939.386f, 0.0f, -533.2637f, 1 },
     { 4004.455f, 0.0f, -536.3156f, 1 },
@@ -650,7 +646,7 @@ ItemBoxSpawnEntry g_rbRoadShortItemBoxes[50] = {
     { -3754.688f, 0.0f, 4401.783f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_rbRoadLongItemBoxes[50] = {
+SpawnRow g_rbRoadLongItemBoxes[50] = {
     { 5063.242f, 0.0f, -2405.822f, 1 },
     { 4894.982f, 0.0f, -2340.226f, 1 },
     { 4946.633f, 0.0f, -2338.243f, 1 },
@@ -702,7 +698,7 @@ ItemBoxSpawnEntry g_rbRoadLongItemBoxes[50] = {
     { 4973.904f, 0.0f, -2405.289f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_wcDcityShortItemBoxes[16] = {
+SpawnRow g_wcDcityShortItemBoxes[16] = {
     { -63.7765f, 0.0f, -2912.817f, 1 },
     { -26.12251f, 0.0f, -2914.211f, 1 },
     { 12.92642f, 0.0f, -2912.817f, 1 },
@@ -720,7 +716,7 @@ ItemBoxSpawnEntry g_wcDcityShortItemBoxes[16] = {
     { 1216.843f, 0.0f, -723.3733f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_wcDcityLongItemBoxes[23] = {
+SpawnRow g_wcDcityLongItemBoxes[23] = {
     { 1720.178f, 0.0f, -564.0788f, 1 },
     { 1772.604f, 0.0f, -532.8873f, 1 },
     { 1818.266f, 0.0f, -502.4792f, 1 },
@@ -745,7 +741,7 @@ ItemBoxSpawnEntry g_wcDcityLongItemBoxes[23] = {
     { 32.44947f, 0.0f, -2960.232f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_pcLandShortItemBoxes[24] = {
+SpawnRow g_pcLandShortItemBoxes[24] = {
     { -402.2565f, 0.0f, -3614.564f, 1 },
     { -948.6417f, 0.0f, -20.08275f, 1 },
     { -2704.336f, 0.0f, -933.5476f, 1 },
@@ -771,7 +767,7 @@ ItemBoxSpawnEntry g_pcLandShortItemBoxes[24] = {
     { -2285.556f, 0.0f, -6848.841f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_pcLandLongItemBoxes[29] = {
+SpawnRow g_pcLandLongItemBoxes[29] = {
     { -2781.051f, 0.0f, -2621.983f, 1 },
     { 9913.799f, 0.0f, -6907.391f, 1 },
     { 8050.728f, 0.0f, -1089.328f, 1 },
@@ -802,7 +798,7 @@ ItemBoxSpawnEntry g_pcLandLongItemBoxes[29] = {
     { 9955.941f, 0.0f, -6907.391f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_yiLandShortItemBoxes[51] = {
+SpawnRow g_yiLandShortItemBoxes[51] = {
     { -3689.787f, 0.0f, -15250.68f, 1 },
     { -3796.467f, 0.0f, -15271.87f, 1 },
     { -761.1266f, 0.0f, -5926.516f, 1 },
@@ -855,7 +851,7 @@ ItemBoxSpawnEntry g_yiLandShortItemBoxes[51] = {
     { -2795.223f, 0.0f, -11867.68f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_yiLandLongItemBoxes[54] = {
+SpawnRow g_yiLandLongItemBoxes[54] = {
     { 222.3083f, 0.0f, -9327.227f, 1 },
     { -76.54691f, 0.0f, -5985.833f, 1 },
     { -171.4389f, 0.0f, -6038.507f, 1 },
@@ -911,7 +907,7 @@ ItemBoxSpawnEntry g_yiLandLongItemBoxes[54] = {
     { -2891.864f, 0.0f, -9006.142f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_dnStadiumShortItemBoxes[31] = {
+SpawnRow g_dnStadiumShortItemBoxes[31] = {
     { 517.1791f, 0.0f, -6309.389f, 1 },
     { 544.3808f, 0.0f, -6310.094f, 1 },
     { 575.1007f, 0.0f, -6310.022f, 1 },
@@ -944,7 +940,7 @@ ItemBoxSpawnEntry g_dnStadiumShortItemBoxes[31] = {
     { 1864.654f, 0.0f, -764.5389f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_dnStadiumLongItemBoxes[31] = {
+SpawnRow g_dnStadiumLongItemBoxes[31] = {
     { 517.1791f, 0.0f, -6309.389f, 1 },
     { 544.3808f, 0.0f, -6310.094f, 1 },
     { 575.1007f, 0.0f, -6310.022f, 1 },
@@ -977,7 +973,7 @@ ItemBoxSpawnEntry g_dnStadiumLongItemBoxes[31] = {
     { 3051.166f, 0.0f, -603.1381f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_mrHighwayShortRevItemBoxes[20] = {
+SpawnRow g_mrHighwayShortRevItemBoxes[20] = {
     { -64.54198f, 0.0f, 1585.307f, 1 },
     { -37.22655f, 0.0f, 1585.937f, 1 },
     { -12.16991f, 0.0f, 1585.684f, 1 },
@@ -999,7 +995,7 @@ ItemBoxSpawnEntry g_mrHighwayShortRevItemBoxes[20] = {
     { 1680.99f, 0.0f, -1439.778f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_mrHighwayLongRevItemBoxes[29] = {
+SpawnRow g_mrHighwayLongRevItemBoxes[29] = {
     { -64.54198f, 0.0f, 1585.307f, 1 },
     { -37.22655f, 0.0f, 1585.937f, 1 },
     { -12.16991f, 0.0f, 1585.684f, 1 },
@@ -1030,7 +1026,7 @@ ItemBoxSpawnEntry g_mrHighwayLongRevItemBoxes[29] = {
     { -58.59867f, 0.0f, -3162.485f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_dkJungleShortRevItemBoxes[20] = {
+SpawnRow g_dkJungleShortRevItemBoxes[20] = {
     { -86.14835f, 0.0f, -1310.474f, 1 },
     { -54.67465f, 0.0f, -1309.844f, 1 },
     { -20.2619f, 0.0f, -1310.097f, 1 },
@@ -1052,7 +1048,7 @@ ItemBoxSpawnEntry g_dkJungleShortRevItemBoxes[20] = {
     { 765.7872f, 0.0f, 793.2784f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_dkJungleLongRevItemBoxes[27] = {
+SpawnRow g_dkJungleLongRevItemBoxes[27] = {
     { -78.06636f, 0.0f, 1184.412f, 1 },
     { -39.09991f, 0.0f, 1184.398f, 1 },
     { -1.48847f, 0.0f, 1183.317f, 1 },
@@ -1081,7 +1077,7 @@ ItemBoxSpawnEntry g_dkJungleLongRevItemBoxes[27] = {
     { -3552.316f, 0.0f, -2627.13f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_kpCastleShortRevItemBoxes[22] = {
+SpawnRow g_kpCastleShortRevItemBoxes[22] = {
     { 171.0617f, 0.0f, 2018.465f, 1 },
     { 171.5156f, 0.0f, 2174.038f, 1 },
     { 171.3288f, 0.0f, 2070.465f, 1 },
@@ -1105,7 +1101,7 @@ ItemBoxSpawnEntry g_kpCastleShortRevItemBoxes[22] = {
     { 1224.525f, 0.0f, -1618.028f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_kpCastleLongRevItemBoxes[22] = {
+SpawnRow g_kpCastleLongRevItemBoxes[22] = {
     { -1075.438f, 0.0f, 1878.114f, 1 },
     { -1144.81f, 0.0f, 2031.359f, 1 },
     { -1124.049f, 0.0f, 1899.855f, 1 },
@@ -1129,7 +1125,7 @@ ItemBoxSpawnEntry g_kpCastleLongRevItemBoxes[22] = {
     { 909.3392f, 0.0f, -3075.667f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_rbRoadShortRevItemBoxes[52] = {
+SpawnRow g_rbRoadShortRevItemBoxes[52] = {
     { -4750.344f, 0.0f, -533.6391f, 1 },
     { -4750.327f, 0.0f, -490.2535f, 1 },
     { -4747.013f, 0.0f, -439.4047f, 1 },
@@ -1183,7 +1179,7 @@ ItemBoxSpawnEntry g_rbRoadShortRevItemBoxes[52] = {
     { 5094.527f, 0.0f, 1810.665f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_rbRoadLongRevItemBoxes[50] = {
+SpawnRow g_rbRoadLongRevItemBoxes[50] = {
     { 4888.806f, 0.0f, 1851.261f, 1 },
     { 4940.736f, 0.0f, 1850.436f, 1 },
     { 4995.251f, 0.0f, 1852.419f, 1 },
@@ -1235,7 +1231,7 @@ ItemBoxSpawnEntry g_rbRoadLongRevItemBoxes[50] = {
     { -4869.758f, 0.0f, 1624.853f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_wcDcityShortRevItemBoxes[16] = {
+SpawnRow g_wcDcityShortRevItemBoxes[16] = {
     { 248.4622f, 0.0f, -3458.811f, 1 },
     { 266.8169f, 0.0f, -3496.873f, 1 },
     { 287.5316f, 0.0f, -3535.04f, 1 },
@@ -1253,7 +1249,7 @@ ItemBoxSpawnEntry g_wcDcityShortRevItemBoxes[16] = {
     { -210.7415f, 0.0f, 1252.328f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_wcDcityLongRevItemBoxes[24] = {
+SpawnRow g_wcDcityLongRevItemBoxes[24] = {
     { 248.4622f, 0.0f, -3458.811f, 1 },
     { 266.8169f, 0.0f, -3496.873f, 1 },
     { 287.5316f, 0.0f, -3535.04f, 1 },
@@ -1279,7 +1275,7 @@ ItemBoxSpawnEntry g_wcDcityLongRevItemBoxes[24] = {
     { -210.7415f, 0.0f, 1252.328f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_pcLandShortRevItemBoxes[24] = {
+SpawnRow g_pcLandShortRevItemBoxes[24] = {
     { -402.2565f, 0.0f, -3614.564f, 1 },
     { -948.6417f, 0.0f, -20.08275f, 1 },
     { -2704.336f, 0.0f, -933.5476f, 1 },
@@ -1305,7 +1301,7 @@ ItemBoxSpawnEntry g_pcLandShortRevItemBoxes[24] = {
     { -2285.556f, 0.0f, -6848.841f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_pcLandLongRevItemBoxes[29] = {
+SpawnRow g_pcLandLongRevItemBoxes[29] = {
     { -2781.051f, 0.0f, -2621.983f, 1 },
     { 9913.799f, 0.0f, -6907.391f, 1 },
     { 8050.728f, 0.0f, -1089.328f, 1 },
@@ -1336,7 +1332,7 @@ ItemBoxSpawnEntry g_pcLandLongRevItemBoxes[29] = {
     { 9955.941f, 0.0f, -6907.391f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_yiLandShortRevItemBoxes[51] = {
+SpawnRow g_yiLandShortRevItemBoxes[51] = {
     { -3689.787f, 0.0f, -15250.68f, 1 },
     { -3796.467f, 0.0f, -15271.87f, 1 },
     { -761.1266f, 0.0f, -5926.516f, 1 },
@@ -1389,7 +1385,7 @@ ItemBoxSpawnEntry g_yiLandShortRevItemBoxes[51] = {
     { -2795.223f, 0.0f, -11867.68f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_yiLandLongRevItemBoxes[54] = {
+SpawnRow g_yiLandLongRevItemBoxes[54] = {
     { 222.3083f, 0.0f, -9327.227f, 1 },
     { -76.54691f, 0.0f, -5985.833f, 1 },
     { -171.4389f, 0.0f, -6038.507f, 1 },
@@ -1445,7 +1441,7 @@ ItemBoxSpawnEntry g_yiLandLongRevItemBoxes[54] = {
     { -2891.864f, 0.0f, -9006.142f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_dnStadiumShortRevItemBoxes[31] = {
+SpawnRow g_dnStadiumShortRevItemBoxes[31] = {
     { 517.1791f, 0.0f, -6309.389f, 1 },
     { 544.3808f, 0.0f, -6310.094f, 1 },
     { 575.1007f, 0.0f, -6310.022f, 1 },
@@ -1478,7 +1474,7 @@ ItemBoxSpawnEntry g_dnStadiumShortRevItemBoxes[31] = {
     { 1864.654f, 0.0f, -764.5389f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-ItemBoxSpawnEntry g_dnStadiumLongRevItemBoxes[31] = {
+SpawnRow g_dnStadiumLongRevItemBoxes[31] = {
     { 517.1791f, 0.0f, -6309.389f, 1 },
     { 544.3808f, 0.0f, -6310.094f, 1 },
     { 575.1007f, 0.0f, -6310.022f, 1 },
@@ -1511,7 +1507,7 @@ ItemBoxSpawnEntry g_dnStadiumLongRevItemBoxes[31] = {
     { 3051.166f, 0.0f, -603.1381f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_mrHighwayShortCoins[26] = {
+SpawnRow g_mrHighwayShortCoins[26] = {
     { 522.1963f, 0.0f, -2120.407f, 1 },
     { 462.7057f, 0.0f, -2093.516f, 1 },
     { 415.767f, 0.0f, -2069.61f, 1 },
@@ -1539,7 +1535,7 @@ CoinSpawn g_mrHighwayShortCoins[26] = {
     { 1582.126f, 0.0f, -1063.663f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_mrHighwayLongCoins[26] = {
+SpawnRow g_mrHighwayLongCoins[26] = {
     { 1235.602f, 0.0f, -52.04303f, 1 },
     { 1209.693f, 0.0f, 8.371677f, 1 },
     { 1186.795f, 0.0f, 71.49148f, 1 },
@@ -1567,7 +1563,7 @@ CoinSpawn g_mrHighwayLongCoins[26] = {
     { 2657.887f, 0.0f, -1875.35f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dkJungleShortCoins[26] = {
+SpawnRow g_dkJungleShortCoins[26] = {
     { 827.8377f, 0.0f, 52.56108f, 1 },
     { 184.0693f, 0.0f, 1685.152f, 1 },
     { 423.0266f, 0.0f, 1752.358f, 1 },
@@ -1595,7 +1591,7 @@ CoinSpawn g_dkJungleShortCoins[26] = {
     { 894.5462f, 0.0f, -241.5563f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dkJungleLongCoins[26] = {
+SpawnRow g_dkJungleLongCoins[26] = {
     { -2145.232f, 0.0f, -982.1869f, 1 },
     { 704.9206f, 0.0f, 481.2777f, 1 },
     { 652.8345f, 0.0f, 449.996f, 1 },
@@ -1623,7 +1619,7 @@ CoinSpawn g_dkJungleLongCoins[26] = {
     { -2309.112f, 0.0f, -2138.67f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_kpCastleShortCoins[26] = {
+SpawnRow g_kpCastleShortCoins[26] = {
     { 1014.821f, 0.0f, 2133.283f, 1 },
     { 1007.141f, 0.0f, 2067.106f, 1 },
     { 1049.065f, 0.0f, 431.3789f, 1 },
@@ -1651,7 +1647,7 @@ CoinSpawn g_kpCastleShortCoins[26] = {
     { 1649.25f, 0.0f, -615.4512f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_kpCastleLongCoins[26] = {
+SpawnRow g_kpCastleLongCoins[26] = {
     { 2681.821f, 0.0f, 2650.283f, 1 },
     { 2703.141f, 0.0f, 2466.106f, 1 },
     { 2662.065f, 0.0f, -1456.621f, 1 },
@@ -1679,7 +1675,7 @@ CoinSpawn g_kpCastleLongCoins[26] = {
     { 2613.25f, 0.0f, -3113.451f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_rbRoadShortCoins[26] = {
+SpawnRow g_rbRoadShortCoins[26] = {
     { -3913.578f, 0.0f, 2652.972f, 1 },
     { -3921.009f, 0.0f, 2562.389f, 1 },
     { -6062.471f, 0.0f, -1330.389f, 1 },
@@ -1707,7 +1703,7 @@ CoinSpawn g_rbRoadShortCoins[26] = {
     { -3221.727f, 0.0f, -1418.927f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_rbRoadLongCoins[26] = {
+SpawnRow g_rbRoadLongCoins[26] = {
     { -5892.978f, 0.0f, -14.43723f, 1 },
     { -3166.208f, 0.0f, 533.1524f, 1 },
     { -5575.049f, 0.0f, 1108.19f, 1 },
@@ -1735,7 +1731,7 @@ CoinSpawn g_rbRoadLongCoins[26] = {
     { -5335.881f, 0.0f, 2282.992f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_wcDcityShortCoins[26] = {
+SpawnRow g_wcDcityShortCoins[26] = {
     { -165.1694f, 0.0f, -4801.01f, 1 },
     { -108.0797f, 0.0f, -4717.769f, 1 },
     { -82.81734f, 0.0f, -4634.383f, 1 },
@@ -1763,7 +1759,7 @@ CoinSpawn g_wcDcityShortCoins[26] = {
     { 1446.348f, 0.0f, -1262.882f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_wcDcityLongCoins[26] = {
+SpawnRow g_wcDcityLongCoins[26] = {
     { -165.1694f, 0.0f, -4801.01f, 1 },
     { -108.0797f, 0.0f, -4717.769f, 1 },
     { -82.81734f, 0.0f, -4634.383f, 1 },
@@ -1791,7 +1787,7 @@ CoinSpawn g_wcDcityLongCoins[26] = {
     { 2835.269f, 0.0f, -2414.87f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_pcLandShortCoins[26] = {
+SpawnRow g_pcLandShortCoins[26] = {
     { -915.6126f, 0.0f, -4991.996f, 1 },
     { -2072.74f, 0.0f, 47.66587f, 1 },
     { -4196.914f, 0.0f, -664.3542f, 1 },
@@ -1819,7 +1815,7 @@ CoinSpawn g_pcLandShortCoins[26] = {
     { -363.1958f, 0.0f, -4675.803f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_pcLandLongCoins[26] = {
+SpawnRow g_pcLandLongCoins[26] = {
     { -4205.195f, 0.0f, -667.2379f, 1 },
     { -3828.426f, 0.0f, -5159.82f, 1 },
     { 9367.597f, 0.0f, -6268.801f, 1 },
@@ -1847,7 +1843,7 @@ CoinSpawn g_pcLandLongCoins[26] = {
     { 7761.841f, 0.0f, -3729.819f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_yiLandShortCoins[26] = {
+SpawnRow g_yiLandShortCoins[26] = {
     { -3656.109f, 0.0f, -12783.82f, 1 },
     { -1788.054f, 0.0f, -10260.63f, 1 },
     { -2164.248f, 0.0f, -10929.03f, 1 },
@@ -1875,7 +1871,7 @@ CoinSpawn g_yiLandShortCoins[26] = {
     { -3627.256f, 0.0f, -12747.97f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_yiLandLongCoins[26] = {
+SpawnRow g_yiLandLongCoins[26] = {
     { -3904.702f, 0.0f, -14421.76f, 1 },
     { -3829.558f, 0.0f, -14484.68f, 1 },
     { 165.8611f, 0.0f, -9947.515f, 1 },
@@ -1903,7 +1899,7 @@ CoinSpawn g_yiLandLongCoins[26] = {
     { -6108.548f, 0.0f, -12862.4f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dnStadiumShortCoins[26] = {
+SpawnRow g_dnStadiumShortCoins[26] = {
     { 4591.351f, 0.0f, -6498.29f, 1 },
     { 4612.848f, 0.0f, -6561.385f, 1 },
     { 4587.872f, 0.0f, -6558.348f, 1 },
@@ -1931,7 +1927,7 @@ CoinSpawn g_dnStadiumShortCoins[26] = {
     { 1017.008f, 0.0f, -7487.525f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dnStadiumLongCoins[26] = {
+SpawnRow g_dnStadiumLongCoins[26] = {
     { 763.559f, 0.0f, -7175.568f, 1 },
     { 738.7977f, 0.0f, -7118.629f, 1 },
     { 788.7982f, 0.0f, -7229.741f, 1 },
@@ -1959,7 +1955,7 @@ CoinSpawn g_dnStadiumLongCoins[26] = {
     { 4571.285f, 0.0f, -1909.377f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_mrHighwayShortRevCoins[26] = {
+SpawnRow g_mrHighwayShortRevCoins[26] = {
     { 522.1963f, 0.0f, -2120.407f, 1 },
     { 462.7057f, 0.0f, -2093.516f, 1 },
     { 415.767f, 0.0f, -2069.61f, 1 },
@@ -1987,7 +1983,7 @@ CoinSpawn g_mrHighwayShortRevCoins[26] = {
     { 1582.126f, 0.0f, -1063.663f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_mrHighwayLongRevCoins[26] = {
+SpawnRow g_mrHighwayLongRevCoins[26] = {
     { 1235.602f, 0.0f, -52.04303f, 1 },
     { 1209.693f, 0.0f, 8.371677f, 1 },
     { 1186.795f, 0.0f, 71.49148f, 1 },
@@ -2015,7 +2011,7 @@ CoinSpawn g_mrHighwayLongRevCoins[26] = {
     { 2657.887f, 0.0f, -1875.35f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dkJungleShortRevCoins[26] = {
+SpawnRow g_dkJungleShortRevCoins[26] = {
     { 827.8377f, 0.0f, 52.56108f, 1 },
     { 184.0693f, 0.0f, 1685.152f, 1 },
     { 423.0266f, 0.0f, 1752.358f, 1 },
@@ -2043,7 +2039,7 @@ CoinSpawn g_dkJungleShortRevCoins[26] = {
     { 894.5462f, 0.0f, -241.5563f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dkJungleLongRevCoins[26] = {
+SpawnRow g_dkJungleLongRevCoins[26] = {
     { -2145.232f, 0.0f, -982.1869f, 1 },
     { 704.9206f, 0.0f, 481.2777f, 1 },
     { 652.8345f, 0.0f, 449.996f, 1 },
@@ -2071,7 +2067,7 @@ CoinSpawn g_dkJungleLongRevCoins[26] = {
     { -2309.112f, 0.0f, -2138.67f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_kpCastleShortRevCoins[26] = {
+SpawnRow g_kpCastleShortRevCoins[26] = {
     { 1014.821f, 0.0f, 2133.283f, 1 },
     { 1007.141f, 0.0f, 2067.106f, 1 },
     { 1049.065f, 0.0f, 431.3789f, 1 },
@@ -2099,7 +2095,7 @@ CoinSpawn g_kpCastleShortRevCoins[26] = {
     { 1649.25f, 0.0f, -615.4512f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_kpCastleLongRevCoins[26] = {
+SpawnRow g_kpCastleLongRevCoins[26] = {
     { 2681.821f, 0.0f, 2650.283f, 1 },
     { 2703.141f, 0.0f, 2466.106f, 1 },
     { 2662.065f, 0.0f, -1456.621f, 1 },
@@ -2127,7 +2123,7 @@ CoinSpawn g_kpCastleLongRevCoins[26] = {
     { 2613.25f, 0.0f, -3113.451f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_rbRoadShortRevCoins[26] = {
+SpawnRow g_rbRoadShortRevCoins[26] = {
     { -3913.578f, 0.0f, 2652.972f, 1 },
     { -3921.009f, 0.0f, 2562.389f, 1 },
     { -6062.471f, 0.0f, -1330.389f, 1 },
@@ -2155,7 +2151,7 @@ CoinSpawn g_rbRoadShortRevCoins[26] = {
     { -3221.727f, 0.0f, -1418.927f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_rbRoadLongRevCoins[26] = {
+SpawnRow g_rbRoadLongRevCoins[26] = {
     { -5892.978f, 0.0f, -14.43723f, 1 },
     { -3166.208f, 0.0f, 533.1524f, 1 },
     { -5575.049f, 0.0f, 1108.19f, 1 },
@@ -2183,7 +2179,7 @@ CoinSpawn g_rbRoadLongRevCoins[26] = {
     { -5335.881f, 0.0f, 2282.992f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_wcDcityShortRevCoins[26] = {
+SpawnRow g_wcDcityShortRevCoins[26] = {
     { -165.1694f, 0.0f, -4801.01f, 1 },
     { -108.0797f, 0.0f, -4717.769f, 1 },
     { -82.81734f, 0.0f, -4634.383f, 1 },
@@ -2211,7 +2207,7 @@ CoinSpawn g_wcDcityShortRevCoins[26] = {
     { 1446.348f, 0.0f, -1262.882f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_wcDcityLongRevCoins[26] = {
+SpawnRow g_wcDcityLongRevCoins[26] = {
     { -165.1694f, 0.0f, -4801.01f, 1 },
     { -108.0797f, 0.0f, -4717.769f, 1 },
     { -82.81734f, 0.0f, -4634.383f, 1 },
@@ -2239,7 +2235,7 @@ CoinSpawn g_wcDcityLongRevCoins[26] = {
     { 2835.269f, 0.0f, -2414.87f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_pcLandShortRevCoins[26] = {
+SpawnRow g_pcLandShortRevCoins[26] = {
     { -915.6126f, 0.0f, -4991.996f, 1 },
     { -2072.74f, 0.0f, 47.66587f, 1 },
     { -4196.914f, 0.0f, -664.3542f, 1 },
@@ -2267,7 +2263,7 @@ CoinSpawn g_pcLandShortRevCoins[26] = {
     { -363.1958f, 0.0f, -4675.803f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_pcLandLongRevCoins[26] = {
+SpawnRow g_pcLandLongRevCoins[26] = {
     { -4205.195f, 0.0f, -667.2379f, 1 },
     { -3828.426f, 0.0f, -5159.82f, 1 },
     { 9367.597f, 0.0f, -6268.801f, 1 },
@@ -2295,7 +2291,7 @@ CoinSpawn g_pcLandLongRevCoins[26] = {
     { 7761.841f, 0.0f, -3729.819f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_yiLandShortRevCoins[26] = {
+SpawnRow g_yiLandShortRevCoins[26] = {
     { -3656.109f, 0.0f, -12783.82f, 1 },
     { -1788.054f, 0.0f, -10260.63f, 1 },
     { -2164.248f, 0.0f, -10929.03f, 1 },
@@ -2323,7 +2319,7 @@ CoinSpawn g_yiLandShortRevCoins[26] = {
     { -3627.256f, 0.0f, -12747.97f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_yiLandLongRevCoins[26] = {
+SpawnRow g_yiLandLongRevCoins[26] = {
     { -3904.702f, 0.0f, -14421.76f, 1 },
     { -3829.558f, 0.0f, -14484.68f, 1 },
     { 165.8611f, 0.0f, -9947.515f, 1 },
@@ -2351,7 +2347,7 @@ CoinSpawn g_yiLandLongRevCoins[26] = {
     { -6108.548f, 0.0f, -12862.4f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dnStadiumShortRevCoins[26] = {
+SpawnRow g_dnStadiumShortRevCoins[26] = {
     { 4591.351f, 0.0f, -6498.29f, 1 },
     { 4612.848f, 0.0f, -6561.385f, 1 },
     { 4587.872f, 0.0f, -6558.348f, 1 },
@@ -2379,7 +2375,7 @@ CoinSpawn g_dnStadiumShortRevCoins[26] = {
     { 1017.008f, 0.0f, -7487.525f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dnStadiumLongRevCoins[26] = {
+SpawnRow g_dnStadiumLongRevCoins[26] = {
     { 763.559f, 0.0f, -7175.568f, 1 },
     { 738.7977f, 0.0f, -7118.629f, 1 },
     { 788.7982f, 0.0f, -7229.741f, 1 },
@@ -2407,7 +2403,7 @@ CoinSpawn g_dnStadiumLongRevCoins[26] = {
     { 4571.285f, 0.0f, -1909.377f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_mrHighwayShortCoinsClass2[11] = {
+SpawnRow g_mrHighwayShortCoinsClass2[11] = {
     { 415.767f, 0.0f, -2069.61f, 1 },
     { 365.6551f, 0.0f, -2029.172f, 1 },
     { 315.972f, 0.0f, -1993.668f, 1 },
@@ -2420,7 +2416,7 @@ CoinSpawn g_mrHighwayShortCoinsClass2[11] = {
     { 238.3789f, 0.0f, -1911.808f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_mrHighwayLongCoinsClass2[11] = {
+SpawnRow g_mrHighwayLongCoinsClass2[11] = {
     { 1235.602f, 0.0f, -52.04303f, 1 },
     { 1209.693f, 0.0f, 8.371677f, 1 },
     { 1186.795f, 0.0f, 71.49148f, 1 },
@@ -2433,7 +2429,7 @@ CoinSpawn g_mrHighwayLongCoinsClass2[11] = {
     { 2179.718f, 0.0f, -4008.787f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dkJungleShortCoinsClass2[11] = {
+SpawnRow g_dkJungleShortCoinsClass2[11] = {
     { 827.8377f, 0.0f, 52.56108f, 1 },
     { 829.8544f, 0.0f, -34.19059f, 1 },
     { 73.41225f, 0.0f, -1510.865f, 1 },
@@ -2446,7 +2442,7 @@ CoinSpawn g_dkJungleShortCoinsClass2[11] = {
     { 824.1321f, 0.0f, -158.0939f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dkJungleLongCoinsClass2[11] = {
+SpawnRow g_dkJungleLongCoinsClass2[11] = {
     { 652.8345f, 0.0f, 449.996f, 1 },
     { -4664.651f, 0.0f, -2345.689f, 1 },
     { -4657.136f, 0.0f, -2191.832f, 1 },
@@ -2459,7 +2455,7 @@ CoinSpawn g_dkJungleLongCoinsClass2[11] = {
     { 654.0446f, 0.0f, 393.0107f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_kpCastleShortCoinsClass2[11] = {
+SpawnRow g_kpCastleShortCoinsClass2[11] = {
     { 1585.515f, 0.0f, -1420.947f, 1 },
     { 1095.073f, 0.0f, 2067.852f, 1 },
     { 1649.797f, 0.0f, -1363.157f, 1 },
@@ -2472,7 +2468,7 @@ CoinSpawn g_kpCastleShortCoinsClass2[11] = {
     { 1649.25f, 0.0f, -615.4512f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_kpCastleLongCoinsClass2[11] = {
+SpawnRow g_kpCastleLongCoinsClass2[11] = {
     { 2662.065f, 0.0f, -1456.621f, 1 },
     { -296.083f, 0.0f, -2005.012f, 1 },
     { 2695.075f, 0.0f, -1085.005f, 1 },
@@ -2485,7 +2481,7 @@ CoinSpawn g_kpCastleLongCoinsClass2[11] = {
     { 2613.25f, 0.0f, -3113.451f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_rbRoadShortCoinsClass2[11] = {
+SpawnRow g_rbRoadShortCoinsClass2[11] = {
     { -3913.578f, 0.0f, 2652.972f, 1 },
     { -3912.699f, 0.0f, 2565.713f, 1 },
     { -6043.968f, 0.0f, -1275.167f, 1 },
@@ -2498,7 +2494,7 @@ CoinSpawn g_rbRoadShortCoinsClass2[11] = {
     { -3906.603f, 0.0f, 1365.588f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_rbRoadLongCoinsClass2[11] = {
+SpawnRow g_rbRoadLongCoinsClass2[11] = {
     { -5892.978f, 0.0f, -14.43723f, 1 },
     { -3166.208f, 0.0f, 533.1524f, 1 },
     { -5575.049f, 0.0f, 1108.19f, 1 },
@@ -2511,7 +2507,7 @@ CoinSpawn g_rbRoadLongCoinsClass2[11] = {
     { -5615.748f, 0.0f, 1174.319f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_wcDcityShortCoinsClass2[11] = {
+SpawnRow g_wcDcityShortCoinsClass2[11] = {
     { -165.1694f, 0.0f, -4801.01f, 1 },
     { -108.0797f, 0.0f, -4717.769f, 1 },
     { -82.81734f, 0.0f, -4634.383f, 1 },
@@ -2524,7 +2520,7 @@ CoinSpawn g_wcDcityShortCoinsClass2[11] = {
     { 367.6346f, 0.0f, 1539.975f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_wcDcityLongCoinsClass2[11] = {
+SpawnRow g_wcDcityLongCoinsClass2[11] = {
     { 745.1244f, 0.0f, -3275.308f, 1 },
     { 646.2285f, 0.0f, -3323.481f, 1 },
     { 845.9426f, 0.0f, -3230.785f, 1 },
@@ -2537,7 +2533,7 @@ CoinSpawn g_wcDcityLongCoinsClass2[11] = {
     { 2058.726f, 0.0f, -750.3146f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_pcLandShortCoinsClass2[11] = {
+SpawnRow g_pcLandShortCoinsClass2[11] = {
     { -915.6126f, 0.0f, -4991.996f, 1 },
     { -3219.353f, 0.0f, -6163.94f, 1 },
     { -746.7767f, 0.0f, -4884.013f, 1 },
@@ -2550,7 +2546,7 @@ CoinSpawn g_pcLandShortCoinsClass2[11] = {
     { -363.1958f, 0.0f, -4675.803f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_pcLandLongCoinsClass2[11] = {
+SpawnRow g_pcLandLongCoinsClass2[11] = {
     { -3828.426f, 0.0f, -5159.82f, 1 },
     { 9367.597f, 0.0f, -6268.801f, 1 },
     { 8685.529f, 0.0f, -1502.369f, 1 },
@@ -2563,7 +2559,7 @@ CoinSpawn g_pcLandLongCoinsClass2[11] = {
     { 9265.041f, 0.0f, -6237.138f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_yiLandShortCoinsClass2[11] = {
+SpawnRow g_yiLandShortCoinsClass2[11] = {
     { -3701.911f, 0.0f, -12897.41f, 1 },
     { -1266.522f, 0.0f, -7269.989f, 1 },
     { -1248.433f, 0.0f, -7168.922f, 1 },
@@ -2576,7 +2572,7 @@ CoinSpawn g_yiLandShortCoinsClass2[11] = {
     { -1559.41f, 0.0f, -19285.12f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_yiLandLongCoinsClass2[11] = {
+SpawnRow g_yiLandLongCoinsClass2[11] = {
     { 182.1953f, 0.0f, -9715.258f, 1 },
     { 181.3171f, 0.0f, -9834.02f, 1 },
     { 220.1678f, 0.0f, -9717.611f, 1 },
@@ -2589,7 +2585,7 @@ CoinSpawn g_yiLandLongCoinsClass2[11] = {
     { -5953.085f, 0.0f, -12940.02f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dnStadiumShortCoinsClass2[11] = {
+SpawnRow g_dnStadiumShortCoinsClass2[11] = {
     { 4545.684f, 0.0f, -6662.427f, 1 },
     { 4536.095f, 0.0f, -6746.511f, 1 },
     { 748.1428f, 0.0f, -7173.535f, 1 },
@@ -2602,7 +2598,7 @@ CoinSpawn g_dnStadiumShortCoinsClass2[11] = {
     { 963.1362f, 0.0f, -7420.303f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dnStadiumLongCoinsClass2[11] = {
+SpawnRow g_dnStadiumLongCoinsClass2[11] = {
     { 2793.353f, 0.0f, -4759.195f, 1 },
     { 2552.918f, 0.0f, -5603.512f, 1 },
     { 2829.835f, 0.0f, -4770.548f, 1 },
@@ -2615,7 +2611,7 @@ CoinSpawn g_dnStadiumLongCoinsClass2[11] = {
     { 4566.432f, 0.0f, -1783.66f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_mrHighwayShortRevCoinsClass2[11] = {
+SpawnRow g_mrHighwayShortRevCoinsClass2[11] = {
     { 415.767f, 0.0f, -2069.61f, 1 },
     { 365.6551f, 0.0f, -2029.172f, 1 },
     { 315.972f, 0.0f, -1993.668f, 1 },
@@ -2628,7 +2624,7 @@ CoinSpawn g_mrHighwayShortRevCoinsClass2[11] = {
     { 238.3789f, 0.0f, -1911.808f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_mrHighwayLongRevCoinsClass2[11] = {
+SpawnRow g_mrHighwayLongRevCoinsClass2[11] = {
     { 1235.602f, 0.0f, -52.04303f, 1 },
     { 1209.693f, 0.0f, 8.371677f, 1 },
     { 1186.795f, 0.0f, 71.49148f, 1 },
@@ -2641,7 +2637,7 @@ CoinSpawn g_mrHighwayLongRevCoinsClass2[11] = {
     { 2179.718f, 0.0f, -4008.787f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dkJungleShortRevCoinsClass2[11] = {
+SpawnRow g_dkJungleShortRevCoinsClass2[11] = {
     { 827.8377f, 0.0f, 52.56108f, 1 },
     { 829.8544f, 0.0f, -34.19059f, 1 },
     { 73.41225f, 0.0f, -1510.865f, 1 },
@@ -2654,7 +2650,7 @@ CoinSpawn g_dkJungleShortRevCoinsClass2[11] = {
     { 824.1321f, 0.0f, -158.0939f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dkJungleLongRevCoinsClass2[11] = {
+SpawnRow g_dkJungleLongRevCoinsClass2[11] = {
     { 652.8345f, 0.0f, 449.996f, 1 },
     { -4664.651f, 0.0f, -2345.689f, 1 },
     { -4657.136f, 0.0f, -2191.832f, 1 },
@@ -2667,7 +2663,7 @@ CoinSpawn g_dkJungleLongRevCoinsClass2[11] = {
     { 654.0446f, 0.0f, 393.0107f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_kpCastleShortRevCoinsClass2[11] = {
+SpawnRow g_kpCastleShortRevCoinsClass2[11] = {
     { 1585.515f, 0.0f, -1420.947f, 1 },
     { 1095.073f, 0.0f, 2067.852f, 1 },
     { 1649.797f, 0.0f, -1363.157f, 1 },
@@ -2680,7 +2676,7 @@ CoinSpawn g_kpCastleShortRevCoinsClass2[11] = {
     { 1649.25f, 0.0f, -615.4512f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_kpCastleLongRevCoinsClass2[11] = {
+SpawnRow g_kpCastleLongRevCoinsClass2[11] = {
     { 2662.065f, 0.0f, -1456.621f, 1 },
     { -296.083f, 0.0f, -2005.012f, 1 },
     { 2695.075f, 0.0f, -1085.005f, 1 },
@@ -2693,7 +2689,7 @@ CoinSpawn g_kpCastleLongRevCoinsClass2[11] = {
     { 2613.25f, 0.0f, -3113.451f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_rbRoadShortRevCoinsClass2[11] = {
+SpawnRow g_rbRoadShortRevCoinsClass2[11] = {
     { -3913.578f, 0.0f, 2652.972f, 1 },
     { -3912.699f, 0.0f, 2565.713f, 1 },
     { -6043.968f, 0.0f, -1275.167f, 1 },
@@ -2706,7 +2702,7 @@ CoinSpawn g_rbRoadShortRevCoinsClass2[11] = {
     { -3906.603f, 0.0f, 1365.588f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_rbRoadLongRevCoinsClass2[11] = {
+SpawnRow g_rbRoadLongRevCoinsClass2[11] = {
     { -5892.978f, 0.0f, -14.43723f, 1 },
     { -3166.208f, 0.0f, 533.1524f, 1 },
     { -5575.049f, 0.0f, 1108.19f, 1 },
@@ -2719,7 +2715,7 @@ CoinSpawn g_rbRoadLongRevCoinsClass2[11] = {
     { -5615.748f, 0.0f, 1174.319f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_wcDcityShortRevCoinsClass2[11] = {
+SpawnRow g_wcDcityShortRevCoinsClass2[11] = {
     { -165.1694f, 0.0f, -4801.01f, 1 },
     { -108.0797f, 0.0f, -4717.769f, 1 },
     { -82.81734f, 0.0f, -4634.383f, 1 },
@@ -2732,7 +2728,7 @@ CoinSpawn g_wcDcityShortRevCoinsClass2[11] = {
     { 367.6346f, 0.0f, 1539.975f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_wcDcityLongRevCoinsClass2[11] = {
+SpawnRow g_wcDcityLongRevCoinsClass2[11] = {
     { 745.1244f, 0.0f, -3275.308f, 1 },
     { 646.2285f, 0.0f, -3323.481f, 1 },
     { 845.9426f, 0.0f, -3230.785f, 1 },
@@ -2745,7 +2741,7 @@ CoinSpawn g_wcDcityLongRevCoinsClass2[11] = {
     { 2058.726f, 0.0f, -750.3146f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_pcLandShortRevCoinsClass2[11] = {
+SpawnRow g_pcLandShortRevCoinsClass2[11] = {
     { -915.6126f, 0.0f, -4991.996f, 1 },
     { -3219.353f, 0.0f, -6163.94f, 1 },
     { -746.7767f, 0.0f, -4884.013f, 1 },
@@ -2758,7 +2754,7 @@ CoinSpawn g_pcLandShortRevCoinsClass2[11] = {
     { -363.1958f, 0.0f, -4675.803f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_pcLandLongRevCoinsClass2[11] = {
+SpawnRow g_pcLandLongRevCoinsClass2[11] = {
     { -3828.426f, 0.0f, -5159.82f, 1 },
     { 9367.597f, 0.0f, -6268.801f, 1 },
     { 8685.529f, 0.0f, -1502.369f, 1 },
@@ -2771,7 +2767,7 @@ CoinSpawn g_pcLandLongRevCoinsClass2[11] = {
     { 9265.041f, 0.0f, -6237.138f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_yiLandShortRevCoinsClass2[11] = {
+SpawnRow g_yiLandShortRevCoinsClass2[11] = {
     { -3701.911f, 0.0f, -12897.41f, 1 },
     { -1266.522f, 0.0f, -7269.989f, 1 },
     { -1248.433f, 0.0f, -7168.922f, 1 },
@@ -2784,7 +2780,7 @@ CoinSpawn g_yiLandShortRevCoinsClass2[11] = {
     { -1559.41f, 0.0f, -19285.12f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_yiLandLongRevCoinsClass2[11] = {
+SpawnRow g_yiLandLongRevCoinsClass2[11] = {
     { 182.1953f, 0.0f, -9715.258f, 1 },
     { 181.3171f, 0.0f, -9834.02f, 1 },
     { 220.1678f, 0.0f, -9717.611f, 1 },
@@ -2797,7 +2793,7 @@ CoinSpawn g_yiLandLongRevCoinsClass2[11] = {
     { -5953.085f, 0.0f, -12940.02f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dnStadiumShortRevCoinsClass2[11] = {
+SpawnRow g_dnStadiumShortRevCoinsClass2[11] = {
     { 4545.684f, 0.0f, -6662.427f, 1 },
     { 4536.095f, 0.0f, -6746.511f, 1 },
     { 748.1428f, 0.0f, -7173.535f, 1 },
@@ -2810,7 +2806,7 @@ CoinSpawn g_dnStadiumShortRevCoinsClass2[11] = {
     { 963.1362f, 0.0f, -7420.303f, 1 },
     { 0.0f, 0.0f, 0.0f, 2 },
 };
-CoinSpawn g_dnStadiumLongRevCoinsClass2[11] = {
+SpawnRow g_dnStadiumLongRevCoinsClass2[11] = {
     { 2793.353f, 0.0f, -4759.195f, 1 },
     { 2552.918f, 0.0f, -5603.512f, 1 },
     { 2829.835f, 0.0f, -4770.548f, 1 },
@@ -3150,7 +3146,7 @@ CourseObject g_dnStadiumChallengeObjects[9] = {
     { 0, { 0 }, -1.0f, -1.0f, 0, 0, "DNA_airship_as.dat", "DN_stadium_DNA_all_joint" },
     { 0 },
 };
-CoinSpawn *g_courseCoinTables[8][2][2][2] = {
+SpawnRow *g_courseCoinTables[8][2][2][2] = {
     g_mrHighwayShortCoins, g_mrHighwayShortCoinsClass2, g_mrHighwayShortRevCoins, g_mrHighwayShortRevCoinsClass2,
     g_mrHighwayLongCoins, g_mrHighwayLongCoinsClass2, g_mrHighwayLongRevCoins, g_mrHighwayLongRevCoinsClass2,
     g_dkJungleShortCoins, g_dkJungleShortCoinsClass2, g_dkJungleShortRevCoins, g_dkJungleShortRevCoinsClass2,
@@ -3203,91 +3199,91 @@ Vec g_testCourseRevStartPos[8] = {
     { 30.0f, 0.0f, 1360.0f },
     { -30.0f, 0.0f, 1410.0f },
 };
-char *g_testCourseJointNames[18] = {
+const char *g_testCourseJointNames[18] = {
     "MR_highway_share_road_joint", "MR_highway_short_road_joint", "MR_highway_long_road_joint", "MR_highway_short_branch_joint",
     "MR_highway_long_branch_joint", "MR_highway_short_occlusion_joint", "MR_highway_long_occlusion_joint", "MR_highway_short_branch_joint",
     "MR_highway_long_branch_joint", "MR_highway_opac_joint", "MR_highway_alpha_joint", "MR_highway_short_alpha_joint",
     "MR_highway_long_alpha_joint", 0, "MR_highway_short_normal_joint", "MR_highway_long_normal_joint",
     "MR_highway_short_reverse_joint", "MR_highway_long_reverse_joint",
 };
-char *g_mrHighwayJointNames[18] = {
+const char *g_mrHighwayJointNames[18] = {
     "MR_highway_share_road_joint", "MR_highway_short_road_joint", "MR_highway_long_road_joint", "MR_highway_short_branch_joint",
     "MR_highway_long_branch_joint", "MR_highway_short_occlusion_joint", "MR_highway_long_occlusion_joint", "MR_highway_short_branch_joint",
     "MR_highway_long_branch_joint", "MR_highway_opac_joint", "MR_highway_alpha_joint", "MR_highway_short_alpha_joint",
     "MR_highway_long_alpha_joint", 0, "MR_highway_short_normal_joint", "MR_highway_long_normal_joint",
     "MR_highway_short_reverse_joint", "MR_highway_long_reverse_joint",
 };
-char *g_dkJungleJointNames[18] = {
+const char *g_dkJungleJointNames[18] = {
     "DK_jungle_share_road_joint", "DK_jungle_short_road_joint", "DK_jungle_long_road_joint", "DK_jungle_short_branch_joint",
     "DK_jungle_long_branch_joint", "DK_jungle_short_occlusion_joint", "DK_jungle_long_occlusion_joint", "DK_jungle_short_branch_joint",
     "DK_jungle_long_branch_joint", "DK_jungle_opac_joint", "DK_jungle_alpha_joint", "DK_jungle_short_alpha_joint",
     "DK_jungle_long_alpha_joint", 0, "DK_jungle_short_normal_joint", "DK_jungle_long_normal_joint",
     "DK_jungle_short_reverse_joint", "DK_jungle_long_reverse_joint",
 };
-char *g_wcDcityJointNames[18] = {
+const char *g_wcDcityJointNames[18] = {
     "WC_dcity_share_road_joint", "WC_dcity_short_road_joint", "WC_dcity_long_road_joint", "WC_dcity_short_branch_joint",
     "WC_dcity_long_branch_joint", "WC_dcity_short_occlusion_joint", "WC_dcity_long_occlusion_joint", "WC_dcity_short_branch_joint",
     "WC_dcity_long_branch_joint", "WC_dcity_opac_joint", "WC_dcity_alpha_joint", "WC_dcity_short_alpha_joint",
     "WC_dcity_long_alpha_joint", 0, "WC_dcity_short_normal_joint", "WC_dcity_long_normal_joint",
     "WC_dcity_short_reverse_joint", "WC_dcity_long_reverse_joint",
 };
-char *g_pcLandJointNames[18] = {
+const char *g_pcLandJointNames[18] = {
     "PC_land_share_road_joint", "PC_land_short_road_joint", "PC_land_long_road_joint", "PC_land_short_branch_joint",
     "PC_land_long_branch_joint", "PC_land_short_occlusion_joint", "PC_land_long_occlusion_joint", "PC_land_short_branch_joint",
     "PC_land_long_branch_joint", "PC_land_opac_joint", "PC_land_alpha_joint", "PC_land_short_alpha_joint",
     "PC_land_long_alpha_joint", 0, "PC_land_short_normal_joint", "PC_land_long_normal_joint",
     "PC_land_short_reverse_joint", "PC_land_long_reverse_joint",
 };
-char *g_kpCastleJointNames[18] = {
+const char *g_kpCastleJointNames[18] = {
     "KP_castle_share_road_joint", "KP_castle_short_road_joint", "KP_castle_long_road_joint", "KP_castle_short_branch_joint",
     "KP_castle_long_branch_joint", "KP_castle_short_occlusion_joint", "KP_castle_long_occlusion_joint", "KP_castle_short_branch_joint",
     "KP_castle_long_branch_joint", "KP_castle_opac_joint", "KP_castle_alpha_joint", "KP_castle_short_alpha_joint",
     "KP_castle_long_alpha_joint", "KP_castle_nofog_joint", "KP_castle_short_normal_joint", "KP_castle_long_normal_joint",
     "KP_castle_short_reverse_joint", "KP_castle_long_reverse_joint",
 };
-char *g_rbRoadJointNames[18] = {
+const char *g_rbRoadJointNames[18] = {
     "RB_road_share_road_joint", "RB_road_short_road_joint", "RB_road_long_road_joint", "RB_road_short_branch_joint",
     "RB_road_long_branch_joint", "RB_road_short_occlusion_joint", "RB_road_long_occlusion_joint", "RB_road_short_branch_joint",
     "RB_road_long_branch_joint", "RB_road_opac_joint", "RB_road_alpha_joint", "RB_road_short_alpha_joint",
     "RB_road_long_alpha_joint", 0, "RB_road_short_normal_joint", "RB_road_long_normal_joint",
     "RB_road_short_reverse_joint", "RB_road_long_reverse_joint",
 };
-char *g_yiLandJointNames[18] = {
+const char *g_yiLandJointNames[18] = {
     "YI_land_share_road_joint", "YI_land_short_road_joint", "YI_land_long_road_joint", "YI_land_short_branch_joint",
     "YI_land_long_branch_joint", "YI_land_short_occlusion_joint", "YI_land_long_occlusion_joint", "YI_land_short_branch_joint",
     "YI_land_long_branch_joint", "YI_land_opac_joint", "YI_land_alpha_joint", "YI_land_short_alpha_joint",
     "YI_land_long_alpha_joint", 0, "YI_land_short_normal_joint", "YI_land_long_normal_joint",
     "YI_land_short_reverse_joint", "YI_land_long_reverse_joint",
 };
-char *g_dnStadiumJointNames[18] = {
+const char *g_dnStadiumJointNames[18] = {
     "DN_stadium_share_road_joint", "DN_stadium_short_road_joint", "DN_stadium_long_road_joint", "DN_stadium_short_branch_joint",
     "DN_stadium_long_branch_joint", "DN_stadium_short_occlusion_joint", "DN_stadium_long_occlusion_joint", "DN_stadium_short_branch_joint",
     "DN_stadium_long_branch_joint", "DN_stadium_opac_joint", "DN_stadium_alpha_joint", "DN_stadium_short_alpha_joint",
     "DN_stadium_long_alpha_joint", 0, "DN_stadium_short_normal_joint", "DN_stadium_long_normal_joint",
     "DN_stadium_short_reverse_joint", "DN_stadium_long_reverse_joint",
 };
-char *g_mrHighwayChallengeJointNames[18] = {
+const char *g_mrHighwayChallengeJointNames[18] = {
     "MR_highway_share_road_joint", "MR_highway_short_road_joint", "MR_highway_long_road_joint", "MR_highway_short_branch_joint",
     "MR_highway_long_branch_joint", "MR_highway_short_occlusion_joint", "MR_highway_long_occlusion_joint", "MR_highway_short_branch_joint",
     "MR_highway_long_branch_joint", "MR_highway_opac_joint", "MR_highway_alpha_joint", "MR_highway_short_alpha_joint",
     "MR_highway_long_alpha_joint", 0, "MR_highway_short_normal_joint", "MR_highway_long_normal_joint",
     "MR_highway_short_reverse_joint", "MR_highway_long_reverse_joint",
 };
-char *g_dkJungleChallengeJointNames[18] = {
+const char *g_dkJungleChallengeJointNames[18] = {
     "DK_jungle_share_road_joint", "DK_jungle_short_road_joint", "DK_jungle_long_road_joint", "DK_jungle_short_branch_joint",
     "DK_jungle_long_branch_joint", "DK_jungle_short_occlusion_joint", "DK_jungle_long_occlusion_joint", "DK_jungle_short_branch_joint",
     "DK_jungle_long_branch_joint", "DK_jungle_opac_joint", "DK_jungle_alpha_joint", "DK_jungle_short_alpha_joint",
     "DK_jungle_long_alpha_joint", 0, "DK_jungle_short_normal_joint", "DK_jungle_long_normal_joint",
     "DK_jungle_short_reverse_joint", "DK_jungle_long_reverse_joint",
 };
-char *g_pcLandChallengeJointNames[18] = {
+const char *g_pcLandChallengeJointNames[18] = {
     "PC_land_share_road_joint", "PC_land_short_road_joint", "PC_land_long_road_joint", "PC_land_short_branch_joint",
     "PC_land_long_branch_joint", "PC_land_short_occlusion_joint", "PC_land_long_occlusion_joint", "PC_land_short_branch_joint",
     "PC_land_long_branch_joint", "PC_land_opac_joint", "PC_land_alpha_joint", "PC_land_short_alpha_joint",
     "PC_land_long_alpha_joint", 0, "PC_land_short_normal_joint", "PC_land_long_normal_joint",
     "PC_land_short_reverse_joint", "PC_land_long_reverse_joint",
 };
-char *g_kpCastleChallengeJointNames[18] = {
+const char *g_kpCastleChallengeJointNames[18] = {
     "KP_castle_share_road_joint", "KP_castle_short_road_joint", "KP_castle_long_road_joint", "KP_castle_short_branch_joint",
     "KP_castle_long_branch_joint", "KP_castle_short_occlusion_joint", "KP_castle_long_occlusion_joint", "KP_castle_short_branch_joint",
     "KP_castle_long_branch_joint", "KP_castle_opac_joint", "KP_castle_alpha_joint", "KP_castle_short_alpha_joint",
@@ -4332,7 +4328,9 @@ typedef struct RaceKartSlot {
 }
 #include "game/bitread/TaPassword.h"
 extern "C" {
-RaceKartSlot g_raceKartSlots[8];
+/* The karts of a race. */
+enum { RACE_KART_SLOTS = 8 };
+RaceKartSlot g_raceKartSlots[RACE_KART_SLOTS];
 /* The unit's small zero data, 0x806D1258..0x806D12E8, in address order; the
  * rest of the game reads most of it. The singleton pointer and the last
  * three follow the class below. */
@@ -4356,24 +4354,24 @@ unsigned char g_autoAccelerate; /* 806D1290 */
 int g_gameMode; /* 806D1294 */
 int g_roundIndex; /* 806D1298 */
 int g_battleLoadDone; /* 806D129C: 1 once the battle scene is loaded; sent to the other cabinets */
-unsigned char PCBComm_BuildBroadcastSlot_bss_806D12A0; /* 806D12A0 */
+unsigned char g_pcbSendHeadFlag2; /* 806D12A0: sent in every PCB broadcast (PCBComm_BuildBroadcastSlot); nothing sets it */
 int g_localPcbRole; /* 806D12A4 */
-float PCBComm_BuildBroadcastSlot_bss_806D12A8; /* 806D12A8 */
+float g_pcbSendInfoValue; /* 806D12A8: the same, PcbBroadcast::info.value */
 unsigned char g_isCommHost; /* 806D12AC */
 unsigned char g_cardUse; /* 806D12AD */
-unsigned char clGame_bss_806D12AE; /* 806D12AE */
+unsigned char g_pcbSendStateFlag0; /* 806D12AE: the same; only the cold init clears it */
 unsigned char g_cardHasUra; /* 806D12AF */
 unsigned char g_playConfirmed; /* 806D12B0 */
 struct KartDriver *g_playerRenderObj; /* 806D12B4 */
 int g_battleRouletteCounter; /* 806D12B8 */
 int g_pcbSlotMode; /* 806D12BC */
 int g_raceCounter; /* 806D12C0 */
-unsigned char PCBComm_BuildBroadcastSlot_bss_806D12C4; /* 806D12C4 */
+unsigned char g_pcbSendStatusFlag2; /* 806D12C4: the same, nothing sets it */
 signed char g_isPcbHost; /* 806D12C5 */
 int g_raceRewardItem; /* 806D12C8: the item of this race's card reward (ItemShowcase), -1 or 0 for none */
 enum CcClass g_ccClass; /* 806D12CC */
 int g_consecutiveWinsTier; /* 806D12D0 */
-unsigned char g_finalLapCoinJumpEnabled; /* 806D12D4 */
+unsigned char g_firstPersonView; /* 806D12D4 */
 unsigned char g_nonFirstFinishFlag; /* 806D12D5 */
 int g_rankSlotCount; /* 806D12D8 */
 }
@@ -4395,13 +4393,17 @@ RankSlot g_rankSlots[8];
 /* clGame: the race context singleton. */
 #include "game/types/teSingleton.h"
 /* -sym on: ~teSingleton is the header's .text, behind this file's, and
- * the static initializer follows it (types/StrippedHeaderFunction.h). */
-#define STRIPPED_HEADER_FUNCTION clGame_StrippedHeaderFunction
-#include "game/types/StrippedHeaderFunction.h"
+ * the static initializer follows it. */
 #include "game/types/clGame.h"
+inline void RankEntry::Clear(int position) {
+    charId = 0;
+    this->position = position;
+    score = 0.0f;
+    time = 1000.0f;
+}
+
 static inline void SetDefaultCourseParams(void);
 extern "C" {
-/* ==== RaceContext_EnsureSingleton.c ==== */
 #include "game/singleton.h"
 /* Lazily created race context singleton. */
 }
@@ -4409,7 +4411,7 @@ extern "C" {
 /* Generated here, after clGame_GetOrCreate, in the original (the
  * compiler alone would put it after the constructor); see
  * docs/notes/rtti_classes.md (clGame). */
-template <> clGame *teSingleton<clGame>::ms_instance; /* 806D12DC */
+template <> clGame *teSingleton<clGame>::ms_instance; /* 806D12DC, strong: this unit owns it */
 extern "C" {
 unsigned char g_lakituDropStarted; /* 806D12E0 */
 unsigned char g_attractKind13Seen; /* 806D12E1 */
@@ -4419,16 +4421,15 @@ unsigned char g_allCupsComplete[3]; /* 806D12E4 */
 
 extern "C" clGame *clGame_GetOrCreate(void)
 {
-    clGame *instance = SINGLETON_INSTANCE(teSingleton<clGame>::ms_instance);
+    clGame *instance = teSingleton<clGame>::GetInstance();
     if (instance == 0) {
         new clGame;
     }
-    return (clGame *)SINGLETON_INSTANCE(teSingleton<clGame>::ms_instance);
+    return teSingleton<clGame>::GetInstance();
 }
 
 extern "C" {
 
-/* ==== RaceContext_InitDefaults.c ==== */
 }
 
 extern "C" {
@@ -4436,18 +4437,21 @@ extern "C" {
 #include "game/RankLog.h"
 #include "game/types/mem_fns.h"
 extern unsigned char g_displayContextBanksInit, g_autoAccelerate;
-extern unsigned char g_roundItemChoices[3], g_allCupsComplete[3];
 #include "game/types/BackupData.h"
 }
 
 
+/* The game's reset at boot: display context banks filled once, the default
+ * course at 50cc with seven CPU karts and Mario in slot 7 holding a Boo, a
+ * pufferfish and a banana as the three item choices, GP mode, no link, the
+ * flow's player data, the title tracker, and whether credits are ready. */
 clGame::clGame() {
     bool creditReady;
 
     ItemTable_PopulateAliasedSlots();
     if (g_displayContextBanksInit != 1) {
         for (int bank = 0; bank <= 3; ++bank) {
-            char cabinet = g_backupData.cabinet;
+            char cabinet = g_backupData.options.cabinet;
             char fill = cabinet - 1;
             memset(g_displayContextBanks + bank * 0x8000, fill, 0x8000);
         }
@@ -4458,13 +4462,13 @@ clGame::clGame() {
     SetDefaultCourseParams();
 
     g_ccClass = CCCLASS_50;
-    RaceSlot_InitSlot(0, 6, CHARA_LUIGI, 1, 0);
-    RaceSlot_InitSlot(1, 6, CHARA_WARIO, 1, 0);
-    RaceSlot_InitSlot(2, 6, CHARA_PEACH, 1, 0);
-    RaceSlot_InitSlot(3, 6, CHARA_BOWSER, 1, 0);
-    RaceSlot_InitSlot(4, 6, CHARA_TOAD, 1, 0);
-    RaceSlot_InitSlot(5, 6, CHARA_DK, 1, 0);
-    RaceSlot_InitSlot(6, 6, CHARA_YOSHI, 1, 0);
+    RaceSlot_InitSlot(0, RACESLOT_CPU_KART, CHARA_LUIGI, 1, 0);
+    RaceSlot_InitSlot(1, RACESLOT_CPU_KART, CHARA_WARIO, 1, 0);
+    RaceSlot_InitSlot(2, RACESLOT_CPU_KART, CHARA_PEACH, 1, 0);
+    RaceSlot_InitSlot(3, RACESLOT_CPU_KART, CHARA_BOWSER, 1, 0);
+    RaceSlot_InitSlot(4, RACESLOT_CPU_KART, CHARA_TOAD, 1, 0);
+    RaceSlot_InitSlot(5, RACESLOT_CPU_KART, CHARA_DK, 1, 0);
+    RaceSlot_InitSlot(6, RACESLOT_CPU_KART, CHARA_YOSHI, 1, 0);
     RaceSlot_InitSlot(7, 0, CHARA_MARIO, 1, 0);
     RaceSlot_SetItemSlotByte(7, 0, ITEM_TERESA);
     RaceSlot_SetItemSlotByte(7, 1, ITEM_HARISENBON);
@@ -4474,10 +4478,10 @@ clGame::clGame() {
     g_roundItemChoices[2] = ITEM_BANANA;
     g_lakituStartAnimDone = 0;
     g_autoAccelerate = 0;
-    g_itemChoiceMode = 1;
+    g_itemChoiceMode = ITEMCHOICE_THREE;
     g_gameMode = GAMEMODE_GP;
     g_isCommHost = 0;
-    g_currentSceneState = 2;
+    g_currentSceneState = FLOW_TITLE;
     g_isPcbHost = 0;
     g_localPcbRole = 0;
     g_playConfirmed = 0;
@@ -4485,8 +4489,7 @@ clGame::clGame() {
     g_raceRewardItem = -1;
     g_consecutiveWinsTier = 0;
     g_syncCupId = -1;
-    memset(&g_playerData, 0, 0x1DC);
-    g_playerData.Reset(1);
+    PlayerData_ResetForFlow();
     TaPassword_Clear();
     TitleTracker_GetOrCreateSingleton();
     creditReady = CreditMgr_GetCoinsNeeded(0) <= 0;
@@ -4501,20 +4504,16 @@ clGame::clGame() {
 
 extern "C" {
 
-/* ==== RaceContext_Dtor.c ==== */
 }
 /* The title tracker singleton; only its virtual destructor is used here. */
 #include "game/types/clRankLog.h"
-extern "C" clRankLog *g_rankLog;
 
 clGame::~clGame()
 {
-    delete g_rankLog;
-    g_rankLog = 0;
+    teSingleton<clRankLog>::DeleteInstance();
 }
 extern "C" {
 
-/* ==== ProcessSystemTick.c ==== */
 /*
  * ProcessSystemTick @ 0x8009D5F8 (size 0x40).
  *
@@ -4541,23 +4540,13 @@ void ProcessSystemTick(const char *msg) {
 }
 
 
-/* ==== RaceFlow_ResetState_FullColdInit.c ==== */
-/* RaceFlow_ResetState_FullColdInit (0x8009D07C): cold reset of the race
- * flow state. Clears player data, the eight rank slots and the flow flags,
- * then applies the default course (SetDefaultCourseParameters), which on the
- * first call also resets the ranking table. */
-
 
 #include "game/ItemSelectAllowedPrivate.h"
 extern int g_rankSlotCount;
 extern unsigned char g_courseRanksInitialized;
 extern void *g_raceResultLatest;
 extern int SetCourseParams_data_806CF10C;
-extern unsigned char g_namCamFlag;
-extern unsigned char g_isCommHost;
 extern unsigned char g_raceStarted;
-extern int g_reverseRoundFlag;
-extern enum CcClass g_ccClass;
 
 
 static inline void ResetRankSlot(RankSlot *slot, float zero, int finished)
@@ -4584,20 +4573,23 @@ static inline void ResetCourseRanks(RankSlot *rank, float zero, int enabled)
     g_rankSlotCount = 0;
 }
 
+/* RaceFlow_ResetState_FullColdInit (0x8009D07C): cold reset of the race
+ * flow state. Clears player data, the eight rank slots and the flow flags,
+ * then applies the default course (SetDefaultCourseParameters), which on the
+ * first call also resets the ranking table. */
 void RaceFlow_ResetState_FullColdInit(void)
 {
-    memset(&g_playerData, 0, 0x1DC);
-    g_playerData.Reset(1);
-    ResetCourseRanks(g_rankSlots, 0.0f, 1);
+    PlayerData_ResetForFlow();
+    RankSlot_ResetAll();
     TaPassword_Clear();
 
     g_cardUse = 0;
-    clGame_bss_806D12AE = 0;
+    g_pcbSendStateFlag0 = 0;
     g_cardHasUra = 0;
-    g_namCamFlag = 0;
+    g_namCamPhotoTaken = 0;
     g_raceCounter = 0;
     g_isCommHost = 0;
-    g_currentSceneState = 2;
+    g_currentSceneState = FLOW_TITLE;
     g_isPcbHost = 0;
     g_localPcbRole = 0;
     g_consecutiveWinsTier = 0;
@@ -4606,14 +4598,13 @@ void RaceFlow_ResetState_FullColdInit(void)
 
     g_ccClass = CCCLASS_50;
     g_nonFirstFinishFlag = 0;
-    g_finalLapCoinJumpEnabled = 0;
+    g_firstPersonView = 0;
     g_allCupsComplete[0] = 0;
     g_allCupsComplete[1] = 0;
     g_allCupsComplete[2] = 0;
 }
 
 
-/* ==== PlayerData_ResetForFlow.c ==== */
 
 void PlayerData_ResetForFlow(void)
 {
@@ -4622,7 +4613,6 @@ void PlayerData_ResetForFlow(void)
 }
 
 
-/* ==== PlayerData_GetUnlockedItemIdByIndex_U8.c ==== */
 #include "game/PlayerData.h"
 
 unsigned char PlayerData_GetUnlockedItemIdByIndex_U8(int index)
@@ -4631,7 +4621,6 @@ unsigned char PlayerData_GetUnlockedItemIdByIndex_U8(int index)
 }
 
 
-/* ==== PlayerData_ApplyItemUnlockById.c ==== */
 
 void PlayerData_ApplyItemUnlockById(int id)
 {
@@ -4639,9 +4628,7 @@ void PlayerData_ApplyItemUnlockById(int id)
 }
 
 
-/* ==== SetCourseParams.c ==== */
 }
-#define g_raceSlotCounters ((int *)g_raceSlotCounters)
 /* SetCourseParams (0x8009CBFC): select cup/round/variant and reset the
  * per-race kart, lap and rank slots.
  *
@@ -4701,33 +4688,27 @@ static inline void SetDefaultCourseParams(void)
         RoundLength longRound;
 
         for (i = 0; i < 5; ++i, ++p) {
-            p->charId = 0;
-            p->position = 0;
-            p->score = 0.0f;
-            p->time = 1000.0f;
+            p->Clear(0);
         }
         longRound = ROUND_LONG;
         for (i = 0; i < 5; ++i, ++p) {
-            p->charId = 0;
-            p->position = longRound;
-            p->score = 0.0f;
-            p->time = 1000.0f;
+            p->Clear(longRound);
         }
-        g_latestRaceResult.entry.charId = 0;
-        g_latestRaceResult.entry.position = 0;
-        g_latestRaceResult.entry.score = 0.0f;
-        g_latestRaceResult.entry.time = 1000.0f;
+        g_latestRaceResult.entry.Clear(0);
         g_raceResultLatest = (void *)4;
         g_courseRanksInitialized = 1;
         ResetCourseRanks(rank, 0.0f, 1);
     }
 }
 
+/* Sets the course of the next race (cup, short or long round, variant,
+ * reverse) and clears the race slots; the first time also the rank tables.
+ * 0 for a cup or round length out of range. */
 int SetCourseParams(int cup, int longRound, int variant, int reverse)
 {
     int i;
 
-    if (cup < 0 || cup >= 17) {
+    if (cup < 0 || cup >= CUP_COUNT) {
         return 0;
     }
     if (longRound < 0 || longRound >= 2) {
@@ -4747,21 +4728,12 @@ int SetCourseParams(int cup, int longRound, int variant, int reverse)
         RankEntry *p = g_raceResultRankEntries[0];
 
         for (i = 0; i < 5; ++i, ++p) {
-            p->charId = 0;
-            p->position = 0;
-            p->score = 0.0f;
-            p->time = 1000.0f;
+            p->Clear(0);
         }
         for (i = 1; i <= 5; ++i, ++p) {
-            p->charId = 0;
-            p->position = 1;
-            p->score = 0.0f;
-            p->time = 1000.0f;
+            p->Clear(1);
         }
-        g_latestRaceResult.entry.charId = 0;
-        g_latestRaceResult.entry.position = 0;
-        g_latestRaceResult.entry.score = 0.0f;
-        g_latestRaceResult.entry.time = 1000.0f;
+        g_latestRaceResult.entry.Clear(0);
         g_raceResultLatest = (void *)4;
         g_courseRanksInitialized = 1;
         ResetCourseRanks(rank, 0.0f, 1);
@@ -4772,11 +4744,9 @@ int SetCourseParams(int cup, int longRound, int variant, int reverse)
 
 }
 
-#undef g_raceSlotCounters
 extern "C" {
 
 /* ==== constant data of the whole file, .rodata 0x80318270.. (address order) ==== */
-#include "game/types/text_word.h"
 #include "game/NameCheck_ScanBanned_private.h"
 /* .rodata 0x8031866C..0x8031B7C0: the file names of the course tables above,
  * as literals there. */
@@ -5851,20 +5821,31 @@ static const char *const sBannedWords[1067] = {
     "ｗｈｏｒｅ",
     "ｙｏｔｓｕ"
 };
-const char SetCourseParams_rodata_80320604[12] = "MIDNIGHT";
-const char clGame_rodata_80320610[12] = "FREE RUN";
+char *g_debugLongRoundLabels[2] = { "SHORT", "LONG" };
+char *g_debugDaytimeLabels[4] = {
+    "DAYTIME",
+    "EVENING",
+    "NIGHT",
+    "MIDNIGHT",
+};
+/* Never read; the rest of its strings, if it had more, were of eight characters
+ * or less, which the compiler drops with the table. */
+static const char *sDebugModeLabels[1] = { "FREE RUN" };
 /* --- .rodata 0x8032061C..0x80320960: card-name conversion tables and messages --- */
-static const NameCode sLower[26] = {
+/* A card name is NAME_CHARS SJIS characters; the tables are the characters it
+ * may use (the kana tables end in a 0). */
+enum { NAME_CHARS = 5, KANA_CODES = 81, LETTER_CODES = 26, DIGIT_CODES = 10 };
+static const NameCode sLower[LETTER_CODES] = {
     0x8281, 0x8282, 0x8283, 0x8284, 0x8285, 0x8286, 0x8287, 0x8288, 0x8289, 0x828A,  /* ａｂｃｄｅｆｇｈｉｊ */
     0x828B, 0x828C, 0x828D, 0x828E, 0x828F, 0x8290, 0x8291, 0x8292, 0x8293, 0x8294,  /* ｋｌｍｎｏｐｑｒｓｔ */
     0x8295, 0x8296, 0x8297, 0x8298, 0x8299, 0x829A,  /* ｕｖｗｘｙｚ */
 };
-static const NameCode sUpper[26] = {
+static const NameCode sUpper[LETTER_CODES] = {
     0x8260, 0x8261, 0x8262, 0x8263, 0x8264, 0x8265, 0x8266, 0x8267, 0x8268, 0x8269,  /* ＡＢＣＤＥＦＧＨＩＪ */
     0x826A, 0x826B, 0x826C, 0x826D, 0x826E, 0x826F, 0x8270, 0x8271, 0x8272, 0x8273,  /* ＫＬＭＮＯＰＱＲＳＴ */
     0x8274, 0x8275, 0x8276, 0x8277, 0x8278, 0x8279,  /* ＵＶＷＸＹＺ */
 };
-static const NameCode sKatakana[82] = {
+static const NameCode sKatakana[KANA_CODES + 1] = {
     0x8340, 0x8341, 0x8342, 0x8343, 0x8344, 0x8345, 0x8346, 0x8347, 0x8348, 0x8349,  /* ァアィイゥウェエォオ */
     0x834A, 0x834B, 0x834C, 0x834D, 0x834E, 0x834F, 0x8350, 0x8351, 0x8352, 0x8353,  /* カガキギクグケゲコゴ */
     0x8354, 0x8355, 0x8356, 0x8357, 0x8358, 0x8359, 0x835A, 0x835B, 0x835C, 0x835D,  /* サザシジスズセゼソゾ */
@@ -5875,7 +5856,7 @@ static const NameCode sKatakana[82] = {
     0x8387, 0x8388, 0x8389, 0x838A, 0x838B, 0x838C, 0x838D, 0x838E, 0x838F, 0x8392,  /* ョヨラリルレロヮワヲ */
     0x8393, 0x0000,  /* ン */
 };
-static const NameCode sHiragana[82] = {
+static const NameCode sHiragana[KANA_CODES + 1] = {
     0x829F, 0x82A0, 0x82A1, 0x82A2, 0x82A3, 0x82A4, 0x82A5, 0x82A6, 0x82A7, 0x82A8,  /* ぁあぃいぅうぇえぉお */
     0x82A9, 0x82AA, 0x82AB, 0x82AC, 0x82AD, 0x82AE, 0x82AF, 0x82B0, 0x82B1, 0x82B2,  /* かがきぎくぐけげこご */
     0x82B3, 0x82B4, 0x82B5, 0x82B6, 0x82B7, 0x82B8, 0x82B9, 0x82BA, 0x82BB, 0x82BC,  /* さざしじすずせぜそぞ */
@@ -5891,52 +5872,42 @@ static const NameCode sSymbols[26] = {
     0x817C, 0x817E, 0x8180, 0x8181, 0x815E, 0x815F, 0x8151, 0x8144, 0x8145, 0x8147,  /* −×÷＝／＼＿．・； */
     0x8146, 0x8196, 0x819E, 0x815B, 0x8140, 0x0000,  /* ：＊◇ー　 */
 };
-static const NameCode sDigits[10] = {
+static const NameCode sDigits[DIGIT_CODES] = {
     0x824F, 0x8250, 0x8251, 0x8252, 0x8253, 0x8254, 0x8255, 0x8256, 0x8257, 0x8258,  /* ０１２３４５６７８９ */
 };
 static const NameCharacterSets sCharacterSets[10] = {
-    { sHiragana, 81, sKatakana, 81 },
-    { sHiragana, 81, 0, 0 },
-    { sKatakana, 81, 0, 0 },
-    { sUpper, 26, sLower, 26 },
-    { sUpper, 26, 0, 0 },
-    { sLower, 26, 0, 0 },
-    { sDigits, 10, 0, 0 },
-    { sHiragana, 81, sSymbols, 24 },
-    { sUpper, 26, sSymbols, 24 },
-    { sLower, 26, sSymbols, 24 },
+    { sHiragana, KANA_CODES, sKatakana, KANA_CODES },
+    { sHiragana, KANA_CODES, 0, 0 },
+    { sKatakana, KANA_CODES, 0, 0 },
+    { sUpper, LETTER_CODES, sLower, LETTER_CODES },
+    { sUpper, LETTER_CODES, 0, 0 },
+    { sLower, LETTER_CODES, 0, 0 },
+    { sDigits, DIGIT_CODES, 0, 0 },
+    { sHiragana, KANA_CODES, sSymbols, 24 },
+    { sUpper, LETTER_CODES, sSymbols, 24 },
+    { sLower, LETTER_CODES, sSymbols, 24 },
 };
 
 
-/* ==== RaceData_8009BEF4.c ==== */
-#define g_raceSlotCounters ((int *)g_raceSlotCounters)
 /* --- owned .data 0x8040E1C4..0x8040E450 (tools/own_data.py) --- */
-extern const char SetCourseParams_rodata_80320604[12];
 /* --- owned .sdata 0x806CF100..0x806CF130 --- */
-char *g_debugLongRoundLabels[2] = { "SHORT", "LONG" };
 int g_cupId = CUP_MR;
-int SetCourseParams_data_806CF10C = -1;
-int g_itemChoiceMode = 1;
-int g_currentSceneState = 2;
+int SetCourseParams_data_806CF10C = -1; /* only written (0 by SetCourseParams and the cold init) */
+int g_itemChoiceMode = ITEMCHOICE_THREE;
+int g_currentSceneState = FLOW_TITLE;
 int g_kartVariant = -1;
 int g_kartStartSlot = -1;
 int g_spawnedKartCount = 8;
 unsigned char g_raceTimerOn = 1;
-unsigned char g_namCamFlag = 1;
+unsigned char g_namCamPhotoTaken = 1;
 int g_courseObjectLap = -1;
 int g_syncCupId = -1;
-char *g_debugDaytimeLabels[4] = {
-    "DAYTIME",
-    "EVENING",
-    "NIGHT",
-    (char *)SetCourseParams_rodata_80320604,
-};
 /* Left behind by code the original link dropped. */
-char clGame_data_8040E1D4[24] = "ERROR! No stage number.";
-char clGame_data_8040E1EC[24] = "ERROR! No stage type.";
+char g_errNoStageNumber[24] = "ERROR! No stage number.";
+char g_errNoStageType[24] = "ERROR! No stage type.";
 /* Item triples (the three items of a kart slot or a round, as in
- * RaceKartSlot::items and g_roundItemChoices). */
-int clGame_data_8040E204[49][3] = {
+ * RaceKartSlot::items and g_roundItemChoices). Nothing reads the table. */
+int g_itemTripleTable[49][3] = {
     { ITEM_TERESA, ITEM_HARISENBON, ITEM_TARAI },
     { ITEM_TERESA, ITEM_KAKUKAKU_TIYA, ITEM_TARAI },
     { ITEM_HARISENBON, ITEM_DEKATIBI_TIYA, ITEM_AMA_GUMO },
@@ -5999,8 +5970,6 @@ int clGame_data_8040E204[49][3] = {
 #include "game/types/CharacterData.h"
 
 extern int g_timerModeEnabled;
-extern int g_gameMode;
-extern struct clCamera *g_courseScene3D;
 extern struct clCarObject *g_playerCarObj;
 
 
@@ -6072,11 +6041,13 @@ int IsTimerModeEnabled(void)
     return g_timerModeEnabled;
 }
 
+/* Empties the race kart slots: no driver or character, the default items
+ * (star, coins L and M) and counters 0. */
 void RaceSlot_ResetAll(void)
 {
     int i;
 
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < RACE_KART_SLOTS; i++) {
         g_raceKartSlots[i].driverId = -1;
         g_raceKartSlots[i].charId = -1;
         g_raceKartSlots[i].unused08 = 1;
@@ -6085,13 +6056,13 @@ void RaceSlot_ResetAll(void)
         g_raceKartSlots[i].items[2] = ITEM_SPECIAL_COIN_M;
         g_raceKartSlots[i].driver = 0;
 #ifdef __MWERKS__
-        g_raceSlotCounters[i] = 0;
+        ((int *)g_raceSlotCounters)[i] = 0;
 #else
         {
             /* Only four counters exist: this eight-word clear runs on into
              * the first four words of the rank table that follows them. */
             unsigned char *counter = i < 4
-                ? (unsigned char *)g_raceSlotCounters + 4 * i
+                ? g_raceSlotCounters + 4 * i
                 : (unsigned char *)g_rankSlots + 4 * (i - 4);
             for (int byte = 0; byte < 4; ++byte) {
                 counter[byte] = 0;
@@ -6103,7 +6074,7 @@ void RaceSlot_ResetAll(void)
 
 int RaceSlot_InitSlot(int i, int driver, int chara, int unused08, int unused0C)
 {
-    if (i < 0 || i >= 8) {
+    if (i < 0 || i >= RACE_KART_SLOTS) {
         return 0;
     }
     if (driver < 0 || driver >= 8) {
@@ -6122,7 +6093,7 @@ int RaceSlot_InitSlot(int i, int driver, int chara, int unused08, int unused0C)
 
 int RaceSlot_SetItemSlotByte(int i, int slot, unsigned char v)
 {
-    if (i < 0 || i >= 8) {
+    if (i < 0 || i >= RACE_KART_SLOTS) {
         return 0;
     }
     if (slot < 0 || slot >= 3) {
@@ -6134,7 +6105,7 @@ int RaceSlot_SetItemSlotByte(int i, int slot, unsigned char v)
 
 int RaceSlot_SetDriverPtr(int i, struct KartDriver *driver)
 {
-    if (i < 0 || i >= 8) {
+    if (i < 0 || i >= RACE_KART_SLOTS) {
         return 0;
     }
     g_raceKartSlots[i].driver = driver;
@@ -6143,7 +6114,7 @@ int RaceSlot_SetDriverPtr(int i, struct KartDriver *driver)
 
 struct KartDriver *RaceSlot_GetDriverPtr(int i)
 {
-    if (i < 0 || i >= 8) {
+    if (i < 0 || i >= RACE_KART_SLOTS) {
         return 0;
     }
     return g_raceKartSlots[i].driver;
@@ -6151,7 +6122,7 @@ struct KartDriver *RaceSlot_GetDriverPtr(int i)
 
 int RaceSlot_GetDriverId(int i)
 {
-    if (i < 0 || i >= 8) {
+    if (i < 0 || i >= RACE_KART_SLOTS) {
         return -1;
     }
     return g_raceKartSlots[i].driverId;
@@ -6159,7 +6130,7 @@ int RaceSlot_GetDriverId(int i)
 
 int GetKartSlotCharId(int i)
 {
-    if (i < 0 || i >= 8) {
+    if (i < 0 || i >= RACE_KART_SLOTS) {
         return -1;
     }
     return g_raceKartSlots[i].charId;
@@ -6181,6 +6152,10 @@ const char *GetCharacterName(int i)
     return g_characterDataTable[i].name;
 }
 
+/* The model files of a character's kart (enum KartType; -1 is the normal
+ * kart, the enhanced original kart uses the original's models). The test
+ * lets chara 13 and 14 through, the NO CHARA rows of g_characterDataTable,
+ * though this table has only CHARA_COUNT columns. */
 KartModelFiles *GetKartModelNameEntry(int chara, int kart)
 {
     int k;
@@ -6190,14 +6165,15 @@ KartModelFiles *GetKartModelNameEntry(int chara, int kart)
     }
     k = kart;
     if (kart == -1) {
-        k = 0;
+        k = KART_NORMAL;
     }
-    if (kart == 3) {
-        k = 2;
+    if (kart == KART_ORIGINAL_ENHANCED) {
+        k = KART_ORIGINAL;
     }
     return &g_kartModelFileNames[k][chara];
 }
 
+/* The race slot of driver 0 to 5, or -1. */
 int GetKartStartSlot(int driver)
 {
     int i;
@@ -6205,7 +6181,7 @@ int GetKartStartSlot(int driver)
     if (driver <= -1 || driver >= 6) {
         return -1;
     }
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < RACE_KART_SLOTS; i++) {
         if (driver == g_raceKartSlots[i].driverId) {
             return i;
         }
@@ -6213,6 +6189,8 @@ int GetKartStartSlot(int driver)
     return -1;
 }
 
+/* Copies start position i of the course to the non-null outputs; 0 when
+ * there is none. */
 int GetStartPosition(int i, float *x, float *y, float *z)
 {
     Vec *p = GetStartPositionPtr(i);
@@ -6243,6 +6221,9 @@ float GetCourseStartYaw(void)
     return g_courseParamTable[g_cupId][g_longRoundFlag].dir[g_reverseRoundFlag].startYaw;
 }
 
+/* The getters below read the current course's entry of g_courseParamTable
+ * (g_cupId, g_longRoundFlag; most also the direction g_reverseRoundFlag and
+ * the variant g_courseVariantIdx) and return 0 before a course is set. */
 const char *GetCollisionBinFilename(void)
 {
     if (g_cupId < 0) {
@@ -6257,7 +6238,7 @@ const char *GetCollisionBinFilename(void)
     return g_courseParamTable[g_cupId][g_longRoundFlag].collisionBin[g_courseVariantIdx];
 }
 
-char **GetJointNameTable(void)
+const char **GetJointNameTable(void)
 {
     if (g_cupId < 0) {
         return 0;
@@ -6290,6 +6271,9 @@ CourseObject *GetCourseObjectTable(void)
     return g_courseParamTable[g_cupId][g_longRoundFlag].dir[g_reverseRoundFlag].objectTable[g_courseVariantIdx];
 }
 
+/* The course model, from modelTimer in the timer mode (g_timerModeEnabled:
+ * set for the time trial and linked races, cleared for the GP). Every
+ * course of g_courseParamTable lists the same files in both. */
 const char *GetCourseModelFilename(void)
 {
     if (g_cupId < 0) {
@@ -6315,7 +6299,7 @@ float *GetFinishLineSegment(void)
     return g_courseParamTable[g_cupId][g_longRoundFlag].dir[g_reverseRoundFlag].finishLine;
 }
 
-void *CourseVariantTableLookup(void)
+char *CourseVariantTableLookup(void)
 {
     if (g_cupId < 0) {
         return 0;
@@ -6331,7 +6315,7 @@ void *CourseVariantTableLookup(void)
 
 /* The course's item box placement table, passed to
  * clItemBoxManager_GetOrCreate. */
-void *GetCourseItemBoxes(void)
+struct SpawnRow *GetCourseItemBoxes(void)
 {
     if (g_cupId < 0) {
         return 0;
@@ -6345,7 +6329,9 @@ void *GetCourseItemBoxes(void)
     return g_courseParamTable[g_cupId][g_longRoundFlag].dir[g_reverseRoundFlag].itemBoxes[g_courseVariantIdx];
 }
 
-CoinSpawn *GetCoinSpawnTable(void)
+/* The coin layout of this course and round (g_courseCoinTables); the time
+ * trial has its own for 150cc. 0 for the test course. */
+SpawnRow *GetCoinSpawnTable(void)
 {
     int cup = g_cupId - 1;
     int cc = g_ccClass == CCCLASS_150 ? 1 : 0;
@@ -6426,11 +6412,14 @@ void SetPlayerCarObject(struct clCarObject *p)
     g_playerCarObj = p;
 }
 
-RaceContextSlot *GetRaceContextPtr(void)
+RaceContextArray *GetRaceContextPtr(void)
 {
-    return g_raceContexts.slots;
+    return &g_raceContexts;
 }
 
+/* Puts a result into the five best times of this round length, in time
+ * order (an empty entry has time 0). Its place 0..4, or -1 when it is
+ * slower than all five. */
 int RaceResult_InsertSortedRank(int charId, int pos, float score, float time)
 {
     int round = g_longRoundFlag;
@@ -6483,7 +6472,7 @@ void SetRaceResultLatestPtr(void *p)
 
 int GetDisplayBufferIndex(void)
 {
-    return g_backupData.cabinet - 1;
+    return g_backupData.options.cabinet - 1;
 }
 
 void *GetDisplayContext(int i)
@@ -6494,19 +6483,12 @@ void *GetDisplayContext(int i)
     return g_displayContextBanks + (i << 15);
 }
 
-#undef g_raceSlotCounters
-
-/* ==== VSMode_SeedRandomItemSequence.c ==== */
-/* RaceSlot_FillRandomCpus (0x8009BDC0): fill `count` consecutive kart
- * slots starting at `slot` with CPU drivers (driverId 6) whose characters are
- * drawn at random without repetition from the 13 selectable characters;
- * `exclude` (the player's character) is never drawn. Returns the next slot. */
 
 #include "libc/stdlib.h"
 
 static inline void KartSlot_Set(int i, int driver, int chr)
 {
-    if (i < 0 || i >= 8 || chr < 0 || chr >= 15) {
+    if (i < 0 || i >= RACE_KART_SLOTS || chr < 0 || chr >= 15) {
         return;
     }
     g_raceKartSlots[i].driverId = driver;
@@ -6516,6 +6498,11 @@ static inline void KartSlot_Set(int i, int driver, int chr)
     g_raceKartSlots[i].driver = 0;
 }
 
+/* RaceSlot_FillRandomCpus (0x8009BDC0): fill `count` consecutive kart
+ * slots starting at `slot` with CPU drivers (RACESLOT_CPU_KART) whose
+ * characters are drawn at random without repetition from the 13 selectable
+ * characters; `exclude` (the player's character) is never drawn. Returns the
+ * next slot. */
 int RaceSlot_FillRandomCpus(int slot, int exclude, int count)
 {
     unsigned char used[CHARA_COUNT];
@@ -6581,7 +6568,6 @@ int RankSlot_AppendOrUpdate(unsigned char localPlayer, int slotIndex, int charac
 }
 
 
-/* ==== RaceSys_8009BAC4.c ==== */
 /* Race/session accessors and setters (0x8009BAC4..0x8009BD04). */
 
 
@@ -6596,22 +6582,7 @@ RankSlot *RankSlot_GetByIndex(int i)
 
 void RankSlot_ResetAll(void)
 {
-    int i;
-
-    for (i = 0; i < 8; i++) {
-        RankSlot *s = &g_rankSlots[i];
-        s->localPlayer = 0;
-        s->name[0] = 0;
-        s->slot = -1;
-        s->character = -1;
-        s->flag18 = 0;
-        s->flag19 = 0;
-        s->icon = 0;
-        s->value20 = 0.0f;
-        s->value24 = 0.0f;
-        s->finished = 1;
-    }
-    g_rankSlotCount = 0;
+    ResetCourseRanks(g_rankSlots, 0.0f, 1);
 }
 
 void SetSyncTarget(int v)
@@ -6625,13 +6596,13 @@ void SetLocalPcbRole(int role)
     g_isPcbHost = role == 1;
 }
 
-int PcbRole_PromoteToClientConfirmed(int arg)
+/* sic: no return value after the store (the only caller ignores it). */
+int PcbRole_PromoteToClientConfirmed(void)
 {
     if (g_localPcbRole < 2 || g_localPcbRole > 4) {
         return 0;
     }
     g_localPcbRole = 5;
-    return arg;
 }
 
 void SetKartVariant(int v)
@@ -6652,19 +6623,24 @@ int BattleRoulette_TickAndGetCounter(void)
     return g_battleRouletteCounter;
 }
 
+/* An item button in a button mask: either gated item button, or in scene
+ * states 4 and 5 (sync targets the attract scenes set, clCSSceneAttract)
+ * also the plain ITEM bit. */
 unsigned char Input_IsItemButtonPressed(int buttons)
 {
-    if ((g_currentSceneState == 4 || g_currentSceneState == 5) && (buttons & 0x2000)) {
+    if ((g_currentSceneState == 4 || g_currentSceneState == 5) && (buttons & INPUT_ITEM)) {
         return 1;
     }
-    if (buttons & 0xC000) {
+    if (buttons & (INPUT_ITEM_BLUE | INPUT_ITEM_RED)) {
         return 1;
     }
     return 0;
 }
 
 
-/* ==== GetCourseFarPlane ==== */
+/* GetCourseFarPlane (0x8009B9D0): per-cup far-plane table lookup; the
+ * callers pass the value to clCamera::SetFarClip, which stores it as the
+ * culling frustum's far plane (not a fovy). */
 float GetCourseFarPlane(void)
 {
     if (g_cupId < 0) {
@@ -6691,7 +6667,6 @@ float GetCourseFarPlane(void)
     return 65535.0f;
 }
 
-/* ==== TaMode_GetDemoCameraBookend ==== */
 /* Race/session accessors and setters (0x8009B98C..0x8009B9D0). */
 
 #include "game/types/RankSlot.h"
@@ -6709,7 +6684,6 @@ struct TaBookend *TaMode_GetDemoCameraBookend(void)
 }
 
 /* ==== card-name check ==== */
-#include "game/types/text_word.h"
 /* NameCheck: card-name filter (0x80099994..0x8009B98C), merged from
  * NameCheck_CardName.c + NameCheck_ScanBanned.c.
  *
@@ -6723,8 +6697,7 @@ struct TaBookend *TaMode_GetDemoCameraBookend(void)
 
 extern NameCode *wcscpy(NameCode *, const NameCode *); /* MSL_C/wstring.h needs MSL's cstddef, not on the game units' include path */
 #include "game/Debug.h"
-extern unsigned int wcslen(const unsigned short *);
-extern unsigned char NameCheck_ScanBannedWords(unsigned short *);
+extern unsigned int wcslen(const unsigned short *); /* the same as wcscpy above */
 
 
 #include "game/types/namecode_str.h"
@@ -6782,25 +6755,12 @@ static inline NameBool contains_at(const NameCode *p, const NameCode *set, int c
     return found;
 }
 
-static inline NameBool at_boundary(const NameCode *p, const NameCode *set, int count)
-{
-    NameBool found = 0;
-    int i;
-    if (p) {
-        for (i = 0; i < count; i++) {
-            if (*p == *set) { found = 1; break; }
-            set++;
-        }
-    }
-    return found;
-}
-
 static inline int extract_one(const NameCode *buf, NameCode *out, int position,
                              const NameCode *set, int count)
 {
     int cursor;
     int length = 0;
-    for (cursor = position; cursor < 5; cursor++) {
+    for (cursor = position; cursor < NAME_CHARS; cursor++) {
         if (contains(buf[cursor], set, count) == 1) out[length++] = buf[cursor];
         else if (length > 0) break;
     }
@@ -6811,7 +6771,7 @@ static inline int extract_two(const NameCode *buf, NameCode *out, int position,
 {
     int cursor;
     int length = 0;
-    for (cursor = position; cursor < 5; cursor++) {
+    for (cursor = position; cursor < NAME_CHARS; cursor++) {
         if (contains(buf[cursor], a, na) == 1) out[length++] = buf[cursor];
         else if (contains(buf[cursor], b, nb) == 1) out[length++] = buf[cursor];
         else if (length > 0) break;
@@ -6821,7 +6781,7 @@ static inline int extract_two(const NameCode *buf, NameCode *out, int position,
 
 /* A scan may consume several characters while it walks the table. */
 #define COLLECT_RUN(SET, COUNT) \
-    for (k = position; k < 5; k++) { \
+    for (k = position; k < NAME_CHARS; k++) { \
         found = 0; \
         for (j = 0; j < (COUNT); j++) { \
             if (buf[position] == (SET)[j]) { \
@@ -6833,19 +6793,19 @@ static inline int extract_two(const NameCode *buf, NameCode *out, int position,
     }
 
 #define SPLIT_PARTS(WITH_SYMBOLS) \
-    for (word = 0; word < 5; word++) memset(parts[word], 0, 10); \
+    for (word = 0; word < NAME_CHARS; word++) memset(parts[word], 0, sizeof(parts[word])); \
     position = 0; \
-    for (part = 0; part < 5; part++) { \
+    for (part = 0; part < NAME_CHARS; part++) { \
         length = 0; \
-        COLLECT_RUN(sUpper, 26); \
+        COLLECT_RUN(sUpper, LETTER_CODES); \
         if (length > 0) continue; \
-        COLLECT_RUN(sLower, 26); \
+        COLLECT_RUN(sLower, LETTER_CODES); \
         if (length > 0) continue; \
-        COLLECT_RUN(sHiragana, 81); \
+        COLLECT_RUN(sHiragana, KANA_CODES); \
         if (length > 0) continue; \
-        COLLECT_RUN(sKatakana, 81); \
+        COLLECT_RUN(sKatakana, KANA_CODES); \
         if (length > 0) continue; \
-        COLLECT_RUN(sDigits, 10); \
+        COLLECT_RUN(sDigits, DIGIT_CODES); \
         if (length > 0) continue; \
         if (WITH_SYMBOLS) { COLLECT_RUN(sSymbols, 25); } \
     }
@@ -6855,12 +6815,13 @@ static inline int extract_two(const NameCode *buf, NameCode *out, int position,
         if (NAMECODE_STRCMP(sBannedWords[word], (WORD)) == 0) return 1; \
     }
 
-#define PRINT_PARTS() \
-    DebugPrintf("no1:%s\n", parts[0]); \
-    DebugPrintf("no2:%s\n", parts[1]); \
-    DebugPrintf("no3:%s\n", parts[2]); \
-    DebugPrintf("no4:%s\n", parts[3]); \
-    DebugPrintf("no5:%s\n", parts[4])
+static inline void PrintParts(NameCode (*parts)[NAME_CHARS]) {
+    DebugPrintf("no1:%s\n", parts[0]);
+    DebugPrintf("no2:%s\n", parts[1]);
+    DebugPrintf("no3:%s\n", parts[2]);
+    DebugPrintf("no4:%s\n", parts[3]);
+    DebugPrintf("no5:%s\n", parts[4]);
+}
 
 #define CHECK_WORD_V(W, WORD) \
     for (W = 0; W < 1067; W++) { \
@@ -6869,13 +6830,13 @@ static inline int extract_two(const NameCode *buf, NameCode *out, int position,
 
 #define CHECK_PARTS(WITH_SYMBOLS) { NameBool found; int position, length, part; \
     SPLIT_PARTS(WITH_SYMBOLS); \
-    PRINT_PARTS(); \
-    for (k = 0; k < 5; k++) { \
+    PrintParts(parts); \
+    for (k = 0; k < NAME_CHARS; k++) { \
         memset(first, 0, 12); \
         NAMECODE_STRCPY(first, parts[k]); \
         DebugPrintf("%s\n", first); \
         CHECK_WORD(first); \
-        for (j = k + 1; j < 5; j++) { \
+        for (j = k + 1; j < NAME_CHARS; j++) { \
             NAMECODE_STRCAT(first, parts[j]); \
             DebugPrintf("%s\n", first); \
             CHECK_WORD(first); \
@@ -6883,11 +6844,16 @@ static inline int extract_two(const NameCode *buf, NameCode *out, int position,
     } \
 }
 
+/* 1 when the name (up to NAME_CHARS Shift-JIS characters) gives one of
+ * the 1067 banned words (sBannedWords) in any of the ways tried: as it
+ * is, with the characters of one class taken out (sCharacterSets), the
+ * text between a delimiter pair (g_nameDelimiterPairs), around a full-width
+ * "Ｓ" or "ＳＳ", without its symbols, and every run of its characters. */
 NameBool NameCheck_ScanBannedWords(NameCode *name)
 {
     NameCode buf[6];
     NameCode first[6], second[6];
-    NameCode parts[5][5];
+    NameCode parts[NAME_CHARS][NAME_CHARS];
     NameCode single[2];
     NameCode *open;
     const NameCode *boundary_set;
@@ -6898,7 +6864,7 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
     unsigned int group;
     int boundary_count;
     wcscpy(buf, name);
-    buf[5] = 0;
+    buf[NAME_CHARS] = 0;
     CHECK_WORD(buf);
     for (group = 0; group < 10; group++) {
         for (k = 0; k < 6; k++) { second[k] = 0; first[k] = 0; }
@@ -6923,10 +6889,10 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
     }
     for (group = 0; group < 12; group++) {
         boundary_set = sHiragana;
-        boundary_count = 81;
-        if ((int)group >= 11) { boundary_set = sLower; boundary_count = 26; }
-        else if ((int)group >= 10) { boundary_set = sUpper; boundary_count = 26; }
-        else if ((int)group >= 5) { boundary_set = sKatakana; boundary_count = 81; }
+        boundary_count = KANA_CODES;
+        if ((int)group >= 11) { boundary_set = sLower; boundary_count = LETTER_CODES; }
+        else if ((int)group >= 10) { boundary_set = sUpper; boundary_count = LETTER_CODES; }
+        else if ((int)group >= 5) { boundary_set = sKatakana; boundary_count = KANA_CODES; }
         next = find_code(buf, g_nameDelimiterPairs[group].open);
         open = next;
         if (next) {
@@ -6991,13 +6957,13 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
             if (!prefix_found) count = 0;
         }
         if (count >= 2) {
-            for (j = 0; j < 26; j++) {
+            for (j = 0; j < LETTER_CODES; j++) {
                 if (*open == sUpper[j]) { prefix_found = 1; break; }
                 if (prefix_found == 1) break;
             }
             set = sUpper;
-            bcount = 26;
-            if (prefix_found == 1) { set = sLower; bcount = 26; }
+            bcount = LETTER_CODES;
+            if (prefix_found == 1) { set = sLower; bcount = LETTER_CODES; }
             found = 0;
             if (open + 1) {
                 q = set;
@@ -7034,13 +7000,13 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
         }
         DebugPrintf("Counter is%d\n", count);
         if (count >= 1) {
-            for (j = 0; j < 26; j++) {
+            for (j = 0; j < LETTER_CODES; j++) {
                 if (*open == sUpper[j]) { prefix_found = 1; break; }
                 if (prefix_found == 1) break;
             }
             set = sUpper;
-            bcount = 26;
-            if (prefix_found == 1) { set = sLower; bcount = 26; }
+            bcount = LETTER_CODES;
+            if (prefix_found == 1) { set = sLower; bcount = LETTER_CODES; }
             found = 0;
             if (open + 2) {
                 q = set;
@@ -7054,44 +7020,44 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
     }
     CHECK_PARTS(1);
     found = 0;
-    for (k = 0; k < 5; k++) {
-        for (j = 0; j < 81; j++) {
+    for (k = 0; k < NAME_CHARS; k++) {
+        for (j = 0; j < KANA_CODES; j++) {
             if (buf[k] == sHiragana[j]) { found = 1; break; }
         }
         if (found) break;
     }
-    for (k = 0; k < 5; k++) {
-        for (j = 0; j < 81; j++) {
+    for (k = 0; k < NAME_CHARS; k++) {
+        for (j = 0; j < KANA_CODES; j++) {
             if (buf[k] == sKatakana[j]) { found = 1; break; }
         }
         if (found) break;
     }
     if (!found) {
         count = 0;
-        for (k = 0; k < 5; k++) {
-            for (j = 0; j < 26; j++) if (buf[k] == sUpper[j]) { count++; break; }
+        for (k = 0; k < NAME_CHARS; k++) {
+            for (j = 0; j < LETTER_CODES; j++) if (buf[k] == sUpper[j]) { count++; break; }
         }
         if (count >= 2) found = 1;
     }
     if (!found) {
         count = 0;
-        for (k = 0; k < 5; k++) {
-            for (j = 0; j < 26; j++) if (buf[k] == sLower[j]) { count++; break; }
+        for (k = 0; k < NAME_CHARS; k++) {
+            for (j = 0; j < LETTER_CODES; j++) if (buf[k] == sLower[j]) { count++; break; }
         }
         if (count >= 2) found = 1;
     }
     if (!found) {
         count = 0;
-        for (k = 0; k < 5; k++) {
-            for (j = 0; j < 10; j++) if (buf[k] == sDigits[j]) { count++; break; }
+        for (k = 0; k < NAME_CHARS; k++) {
+            for (j = 0; j < DIGIT_CODES; j++) if (buf[k] == sDigits[j]) { count++; break; }
         }
         if (count >= 2) found = 1;
     }
     if (found) {
-        for (k = 0; k < 5;) {
+        for (k = 0; k < NAME_CHARS;) {
             for (j = 0; j < 25; j++) {
                 if (buf[k] == sSymbols[j]) {
-                    for (j = k; j < 5; j++) buf[j] = buf[j + 1];
+                    for (j = k; j < NAME_CHARS; j++) buf[j] = buf[j + 1];
                     break;
                 }
             }
@@ -7102,6 +7068,10 @@ NameBool NameCheck_ScanBannedWords(NameCode *name)
     CHECK_PARTS(0);
     return 0;
 }
+/* 1 when a card name is refused: with its leading and trailing full-width
+ * spaces cut, it is banned as typed, with its katakana read as hiragana, or
+ * with its lower-case letters read as capitals. A name longer than
+ * NAME_CHARS is not checked (0). */
 unsigned char NameCheck_CardName(const unsigned short *name)
 {
     unsigned short buf[6];
@@ -7109,14 +7079,14 @@ unsigned char NameCheck_CardName(const unsigned short *name)
     int leading;
     int i;
     int j;
-    if (wcslen(name) > 5) {
+    if (wcslen(name) > NAME_CHARS) {
         DebugPrintf("checkCardName over name string %d\n", wcslen(name));
         return 0;
     }
     wcscpy(buf, name);
-    buf[5] = 0;
+    buf[NAME_CHARS] = 0;
     cursor = buf;
-    for (leading = 0; leading < 5; leading++) {
+    for (leading = 0; leading < NAME_CHARS; leading++) {
         if (buf[leading] != 0x8140) break;
     }
     if (leading > 0) {
@@ -7128,8 +7098,8 @@ unsigned char NameCheck_CardName(const unsigned short *name)
     }
     if (NameCheck_ScanBannedWords(buf) == 1) return 1;
     /* full-width katakana -> hiragana */
-    for (i = 0; i < 5; i++) {
-        for (j = 0; j < 81; j++) {
+    for (i = 0; i < NAME_CHARS; i++) {
+        for (j = 0; j < KANA_CODES; j++) {
             if (cursor[i] == sKatakana[j]) {
                 cursor[i] = sHiragana[j];
                 break;
@@ -7138,8 +7108,8 @@ unsigned char NameCheck_CardName(const unsigned short *name)
     }
     if (NameCheck_ScanBannedWords(buf) == 1) return 1;
     /* full-width lower case -> upper case */
-    for (i = 0; i < 5; i++) {
-        for (j = 0; j < 26; j++) {
+    for (i = 0; i < NAME_CHARS; i++) {
+        for (j = 0; j < LETTER_CODES; j++) {
             if (*cursor == sLower[j]) {
                 *cursor = sUpper[j];
                 break;

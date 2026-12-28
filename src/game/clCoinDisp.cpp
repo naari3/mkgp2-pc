@@ -3,15 +3,17 @@
 #include "game/FlowScene.h"
 #include "game/types/clYTaskInterface.h"
 #include "game/GameIds.h"
+#include "game/types/clCDispInterface.h"
+#include "game/types/CountPos.h"
+#include "game/types/clCoinDisp.h"
+#include "game/SpriteHandle.h"
+#include "game/clGame.h"
+#include "game/CounterPop.h"
 
 extern "C" {
 #include "game/clFloatCntScheduler.h"
 #include "game/Tachometer.h"
 }
-
-#define CLCDISPINTERFACE_WEAK_TABLE
-#include "game/types/clCDispInterface.h"
-#include "game/types/CountPos.h"
 
 static const CountPos countPos[2][6] = {
     {
@@ -31,29 +33,25 @@ static const CountPos countPos[2][6] = {
         { 607.0f, 450.0f, 1.0f },
     },
 };
+extern "C" void clCoinDisp_Load(void);
 
-#include "game/types/clCoinDisp.h"
-#include "game/SpriteHandle.h"
-#include "game/clGame.h"
 
 /* Deferred code generation: definitions are in reverse address order. */
 clCoinDisp::clCoinDisp(int layer_)
-    : layer(layer_), state(STATE_WAIT), value(0), slide(new clFloatCounter(0.0f)), zoom(new clFloatCounter(0.0f)) {
-    PreloadResource(0xB74);
-    PreloadResource(0xB73);
-    PreloadResource(0xBD4);
+    : layer(layer_), state(STATE_WAIT), coins(0), slide(new clFloatCounter), zoom(new clFloatCounter) {
+    clCoinDisp_Load();
     slide->Set(-220.0f, 0.0f, 7);
     zoom->Set(1.0f, 1.0f, 1);
     Tachometer_SetSlideX(slide->Value());
     if (g_gameMode == GAMEMODE_VS) {
         {
             ResCtrl a;
-            a.resId = 0xBD4;
+            a.resId = RES_CP_COIN_PANEL;
             sprites[4] = a.CreateHandle(layer);
         }
         {
             ResCtrl b;
-            b.resId = 0xBD5;
+            b.resId = RES_CP_COIN_PANEL_END;
             sprites[5] = b.CreateHandle(layer);
         }
     } else {
@@ -62,17 +60,17 @@ clCoinDisp::clCoinDisp(int layer_)
     }
     {
         ResCtrl c;
-        c.resId = 0xB73;
+        c.resId = RES_CP_COINS;
         sprites[0] = c.CreateHandle(layer);
     }
     {
         ResCtrl d;
-        d.resId = 0xB74;
+        d.resId = RES_CP_COIN_ICON;
         sprites[1] = d.CreateHandle(layer);
     }
     {
         ResCtrl e;
-        e.resId = 0xB69;
+        e.resId = RES_CP_COIN_DIGIT_0;
         sprites[2] = e.CreateHandle(layer);
         sprites[3] = e.CreateHandle(layer);
     }
@@ -91,20 +89,23 @@ clCoinDisp::~clCoinDisp() {
 extern "C" clCoinDisp *clCoinDisp_Create(int layer) { return new clCoinDisp(layer); }
 
 extern "C" void clCoinDisp_Load(void) {
-    PreloadResource(0xB74);
-    PreloadResource(0xB73);
-    PreloadResource(0xBD4);
+    PreloadResource(RES_CP_COIN_ICON);
+    PreloadResource(RES_CP_COINS);
+    PreloadResource(RES_CP_COIN_PANEL);
 }
 
-void clCoinDisp::SetValue(int v) {
+void clCoinDisp::SetCoins(int v) {
     if (v > 99) {
         v = 99;
     } else if (v < 0) {
         v = 0;
     }
-    value = v;
+    coins = v;
 }
 
+/* The coin counter: slides in during the countdown, pops at "GO", slides
+ * out when hideTimer runs out (and frees its pictures). The speedometer
+ * follows its slide and zoom. */
 void clCoinDisp::Update() {
     switch (state) {
     case STATE_WAIT:
@@ -135,9 +136,9 @@ void clCoinDisp::Update() {
         slide->Step();
         if (slide->Done()) {
             state = STATE_HIDDEN;
-            ReleaseResource(0xB74);
-            ReleaseResource(0xB73);
-            ReleaseResource(0xBD4);
+            ReleaseResource(RES_CP_COIN_ICON);
+            ReleaseResource(RES_CP_COINS);
+            ReleaseResource(RES_CP_COIN_PANEL);
             for (int i = 0; i < 6; i++) {
                 SpriteHandle_SetActiveFlag(sprites[i], 0);
                 SpriteHandle_RecomputeCull(sprites[i]);
@@ -164,8 +165,8 @@ void clCoinDisp::Update() {
     if (g_gameMode == GAMEMODE_VS) {
         big = 1;
     }
-    SpriteLayer_SetResource(sprites[2], Fraction_GetDigit(value, 1) + 0xB69);
-    SpriteLayer_SetResource(sprites[3], Fraction_GetDigit(value, 0) + 0xB69);
+    SpriteLayer_SetResource(sprites[2], Fraction_GetDigit(coins, 1) + RES_CP_COIN_DIGIT_0);
+    SpriteLayer_SetResource(sprites[3], Fraction_GetDigit(coins, 0) + RES_CP_COIN_DIGIT_0);
     for (int i = 0; i < 6; i++) {
         const CountPos *p = &countPos[big][i];
         float x = p->x - off;
@@ -176,16 +177,9 @@ void clCoinDisp::Update() {
         SpriteHandle_RecomputeCull(sprites[i]);
     }
     Tachometer_SetSlideX(off);
-    Tachometer_SetMaxSpeedRef(zoom->Value());
+    Tachometer_SetScale(zoom->Value());
     zoom->Step();
-    if (zoom->Done()) {
-        float v = zoom->Value();
-        if (1.2f == v) {
-            zoom->Set(1.2f, 1.0f, 4);
-        } else if (1.0f == v) {
-            zoom->Set(1.0f, 1.0f, 1);
-        }
-    }
+    ScaleCounter_ContinuePop(zoom);
 }
 
 void clCoinDisp::Draw() {}

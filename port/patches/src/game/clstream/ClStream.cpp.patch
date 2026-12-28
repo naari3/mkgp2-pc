@@ -4,8 +4,8 @@
 +#include "game/types/port_hooks.h"
  extern "C" {
  #include "game/OSAlloc_Game.h"
- 
-@@ -96,6 +97,7 @@ void ClStream_UpdateAll(void) {
+ #include "game/types/mem_fns.h"
+@@ -430,6 +431,7 @@ extern "C" void ClStream_UpdateAll(void) {
              switch (s->state) {
              case CLSTREAM_OPEN:
                  if ((unsigned int)DVDReadPrio(&s->file, g_clStreamReadBuffer, 0x60, 0, 2) != 0x60) break;

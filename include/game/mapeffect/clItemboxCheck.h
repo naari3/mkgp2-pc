@@ -5,7 +5,7 @@
  * reduced to at most 20 distinct XZ points, built from its spawn table, and
  * the singleton that holds it. */
 
-#include "game/ItemBoxSpawn.h"
+#include "game/types/SpawnRow.h"
 
 struct Vec;
 
@@ -13,15 +13,16 @@ struct clItemboxCheck {
     int count;
     Vec *pts;
 
-    clItemboxCheck(const ItemBoxSpawnEntry *spawn);
+    clItemboxCheck(const SpawnRow *spawn);
     ~clItemboxCheck();
+    /* The first point within 500 units of pos on the XZ plane, or -1. */
     int FindWithinRadiusXZ(const Vec *pos);
 };
 
 extern "C" {
 clItemboxCheck *clItemboxCheck_Get(void);
 void clItemboxCheck_Destroy(void);
-void clItemboxCheck_Create(const void *table); /* the item box table, ItemBoxSpawnEntry rows */
+void clItemboxCheck_Create(const SpawnRow *table);
 }
 
 #endif /* GAME_MAPEFFECT_CLITEMBOXCHECK_H */

@@ -2,12 +2,13 @@
  * Network battle continue scene @ 0x8024E344..0x8024F40C.
  *
  * clRsContinueTaskBT derives from clMnCardT0Interface. The compiler emits
- * its vtable (bridged to __vt__18clRsContinueTaskBT) and RTTI. It
+ * its vtable (__vt__18clRsContinueTaskBT) and RTTI. It
  * reuses CoinCounter from RsContinue00.cpp out of line and waits for the
  * host PCB through a clCSPartsContPlayerBT.
  */
-#define SPRITEHANDLE_ALPHA_INT /* SpritePairOwner.h below declares the int form */
 #include "game/ItemDisplay.h"
+#include "game/InputButtons.h"
+#include "game/GameIds.h"
 #include "game/ChoicePanelClass.h"
 #include "game/ChoicePanel.h"
 #include "game/singleton.h"
@@ -22,9 +23,15 @@
 #include "game/types/clTimerDisp.h"
 #include "game/types/clCSPartsContPlayerBT.h"
 #include "game/types/clInputInterface.h"
-typedef clInputInterface InputPlayer;
-
 #include "game/types/CourseBanner.h"
+#include "game/SpritePairOwner.h"
+#include "game/RankLog.h"
+#include "game/SpriteHandle.h"
+#include "game/clGame.h"
+#include "game/ChoicePanelInline.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clRankLog.h"
+typedef clInputInterface InputPlayer;
 
 /* The countdown length constant (see RsContinue00.cpp, g_continueTimerStart):
  * a dynamic const, so the file ends with its static initializer. Nothing in
@@ -32,9 +39,7 @@ typedef clInputInterface InputPlayer;
  * constant of a header both continue screens include). */
 extern "C" {
 #include "game/clMnSetting.h"
-#pragma force_active on
 extern const int g_battleContinueCountdownFrames = g_countdownFrames;
-#pragma force_active reset
 }
 
 struct ItemDisplay;
@@ -45,7 +50,6 @@ extern "C" {
 #include "game/clFlow.h"
 #include "game/CreditMgr.h"
 }
-#include "game/SpritePairOwner.h"
 extern "C" {
 #include "game/TimerDisp.h"
 #include "game/UISeHelpers.h"
@@ -56,43 +60,23 @@ extern "C" {
 struct InputManager;
 #include "game/InputMgr.h"
 }
-
-static inline clTimerDisp *TimerDisp_Get() {
-    return g_timerDisp ? g_timerDisp : (g_timerDisp = new clTimerDisp);
-}
-
-/* Free play, or no more coins needed for one more race. */
-static inline bool HasEnoughCredit() {
-    if (CreditMgr_GetPlayState(CREDIT_SLOT_GAME) == PLAYSTATE_FREE_PLAY) {
-        return 1;
-    }
-    if (CreditMgr_GetCoinsNeeded(CREDIT_SLOT_NEXT_RACE) == 0) {
-        return 1;
-    }
-    return 0;
-}
-
-#include "game/types/CoinPromptHolder.h"
-#include "game/RankLog.h"
-#include "game/SpriteHandle.h"
-#include "game/clGame.h"
+#include "game/singleton/TimerDisp.h"
+#include "game/CreditReady.h"
 
 inline CourseBanner::CourseBanner() : state(STATE_HIDDEN), timer(0) {
     main.mode = RESCTRL_TEV_COLOR;
     main.SetSize(640.0f, 480.0f);
     main.Show(320.0f, 240.0f, 1.0f);
-    labels[0].resId = 0x1B12;
+    labels[0].resId = RES_VS_WAIT_BAR;
     labels[0].Show(320.0f, 240.0f, 1.0f);
-    labels[1].resId = 0x1B13;
+    labels[1].resId = RES_VS_WAIT_TEXT;
     labels[1].Show(320.0f, 232.0f, 1.0f);
     main.SetColor(0);
     labels[0].SetColor(0xFFFFFF00);
     labels[1].SetColor(0xFFFFFF00);
 }
 
-#include "game/ChoicePanelInline.h"
-#include "game/singleton/RankLog.h"
-#include "game/types/clRankLog.h"
+class clRankLog;
 
 struct clRsContinueTaskBT : clMnCardT0Interface {
     /* state: Update's steps of the battle continue prompt */
@@ -122,7 +106,7 @@ struct clRsContinueTaskBT : clMnCardT0Interface {
     clCSPartsContPlayerBT *waiter;
     CoinCounter *counter;
     ChoicePanel *detail;
-    CoinPromptHolder prompt;
+    std::auto_ptr<SpritePairOwner> prompt;
     std::auto_ptr<CourseBanner> panel;
     clRsContinueTaskBT(int id);
     virtual ~clRsContinueTaskBT();
@@ -152,11 +136,11 @@ clRsContinueTaskBT::clRsContinueTaskBT(int id)
     CreditMgr_SetActiveSlot(CREDIT_SLOT_NEXT_RACE);
     waiter = new clCSPartsContPlayerBT;
     counter = new CoinCounter(CREDIT_SLOT_NEXT_RACE);
-    prompt.p->SetFrontPos(346.0f, 454.0f);
-    prompt.p->SetFrontHandlePos(400.0f, 450.0f);
-    prompt.p->SetBackPos(193.0f, 450.0f);
-    prompt.p->SetBackHandlePos(244.0f, 450.0f);
-    prompt.p->Reset();
+    prompt->SetFrontPos(346.0f, 454.0f);
+    prompt->SetFrontHandlePos(400.0f, 450.0f);
+    prompt->SetBackPos(193.0f, 450.0f);
+    prompt->SetBackHandlePos(244.0f, 450.0f);
+    prompt->Reset();
 }
 
 clRsContinueTaskBT::~clRsContinueTaskBT() {
@@ -176,12 +160,16 @@ clRsContinueTaskBT::~clRsContinueTaskBT() {
     }
 }
 
-extern "C" clRsContinueTaskBT *clRsContinueTaskBT_Create(int id) { return new clRsContinueTaskBT(id); }
+extern "C" clMnTaskInterface *clRsContinueTaskBT_Create(int id) { return new clRsContinueTaskBT(id); }
 
 void clRsContinueTaskBT::Finish() { delete this; }
 
+/* The linked game's continue choice. The countdown is the one shared by the
+ * linked cabinets. A coin that completes a credit continues at once; yes with
+ * credit continues and waits for the others (SYNC_NEXT_RACE); no, or the end
+ * of the countdown with autoQuit, leaves the link (SYNC_PLAY_END). */
 void clRsContinueTaskBT::Select() {
-    InputState *in;
+    clMenuInput *in;
     bool ready;
     bool active;
     int mode;
@@ -190,7 +178,7 @@ void clRsContinueTaskBT::Select() {
     if (confirmed == 1) {
         return;
     }
-    in = MenuInput_Get();
+    in = teSingleton<clMenuInput>::GetInstance();
     mode = detail->Choice();
     active = mode != 0;
     cursor += in->dir;
@@ -206,18 +194,18 @@ void clRsContinueTaskBT::Select() {
                 g_pcbCreditChanged = 1;
             }
             if (coins == CreditMgr_GetCoinsPerCredit(-1) - 1) {
-                ChoicePanel_Update(detail, 0, 0);
-                ChoicePanel_Choose(detail, 0, 0);
+                detail->Update(0, 0);
+                detail->Choose(0, 0);
                 CreditMgr_TryConfirmPlay(1);
                 goto confirmed_;
             }
         }
     }
     coins = CreditMgr_GetCoinCount(0, -1);
-    ready = HasEnoughCredit();
+    ready = CreditMgr_IsReady(CREDIT_SLOT_NEXT_RACE);
     timeLeft = PcbSyncTable_LookupValueByState(g_localPcbRole);
     UiSE_CountdownTick((int)timeLeft);
-    TimerDisp_Get()->SetTime(timeLeft);
+    TimerDisp_GetOrCreate()->SetTime(timeLeft);
     if (timeLeft > 0.5f && ready && creditReady != ready && !started && cursor > 0) {
         fader->Set(0, 0xF, 0xF);
         started = 1;
@@ -236,7 +224,7 @@ void clRsContinueTaskBT::Select() {
                 counter->Show();
                 state = STATE_COIN_COUNT;
                 if (!active) {
-                    ChoicePanel_Choose(detail, 0, 0);
+                    detail->Choose(0, 0);
                 }
             }
         } else {
@@ -246,7 +234,7 @@ void clRsContinueTaskBT::Select() {
             state = STATE_CLOSE;
             cursor = 1;
             {
-                clRankLog *log = RankLog_Get();
+                clRankLog *log = teSingleton<clRankLog>::GetInstance();
                 if (log) {
                     log->ResetRaceStagingState();
                 }
@@ -258,12 +246,12 @@ void clRsContinueTaskBT::Select() {
         g_continueChosen = 0;
         SetLocalPcbRole(0);
         SetSyncTarget(SYNC_PLAY_END);
-        ChoicePanel_Choose(detail, 1, 0);
-        ChoicePanel_Update(detail, 0, 0);
-        ChoicePanel_Close(detail);
+        detail->Choose(1, 0);
+        detail->Update(0, 0);
+        detail->Close();
         state = STATE_CLOSE;
         {
-            clRankLog *log = RankLog_Get();
+            clRankLog *log = teSingleton<clRankLog>::GetInstance();
             if (log) {
                 log->ResetRaceStagingState();
             }
@@ -274,7 +262,7 @@ void clRsContinueTaskBT::Select() {
 
 confirmed_:
     cursor = 0;
-    ChoicePanel_Choose(detail, 0, 1);
+    detail->Choose(0, 1);
     DebugPrintf("Continue  - RsContinueTaskBT.cpp\n");
     {
         CourseBanner *p = panel.get();
@@ -289,7 +277,7 @@ confirmed_:
 }
 
 void clRsContinueTaskBT::Cancel() {
-    ChoicePanel_Choose(detail, 0, 0);
+    detail->Choose(0, 0);
     fader->Step();
     if (fader->Done()) {
         cursor = 0;
@@ -298,8 +286,8 @@ void clRsContinueTaskBT::Cancel() {
 }
 
 void clRsContinueTaskBT::Confirm() {
-    ChoicePanel_Choose(detail, 1, 0);
-    ChoicePanel_Close(detail);
+    detail->Choose(1, 0);
+    detail->Close();
     SetLocalPcbRole(0);
     fader->Step();
     if (fader->Done()) {
@@ -308,8 +296,13 @@ void clRsContinueTaskBT::Confirm() {
     }
 }
 
+/* The versus "continue?" step after a race: choose (Select), pay (the coin
+ * count window), then wait for the other cabinets; once none is still
+ * choosing and the host confirms, the next battle goes ahead (as a guest
+ * unless this is the host). Note: counter->Update runs twice a frame, in
+ * STATE_COIN_COUNT and again below, so its window animates at double speed. */
 void clRsContinueTaskBT::Update() {
-    InputState *in = MenuInput_Get();
+    clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
     if (in->held == 1) {
         ButtonLamp_SetMode(LAMP_FLICKER);
     } else {
@@ -320,21 +313,21 @@ void clRsContinueTaskBT::Update() {
         fader->Step();
         if (fader->Done()) {
             coins = CreditMgr_GetCoinCount(0, -1);
-            creditReady = HasEnoughCredit();
+            creditReady = CreditMgr_IsReady(CREDIT_SLOT_NEXT_RACE);
             state = STATE_SELECT;
-            prompt.p->FadeIn();
+            prompt->FadeIn();
         }
         break;
     case STATE_SELECT:
         Select();
         break;
     case STATE_WAIT_OTHERS:
-        if (GetInputManager()->GetPlayer(0)->GetPressed(0x2000)) {
+        if (GetInputManager()->GetPlayer(0)->GetPressed(INPUT_ITEM)) {
             PCBComm_SetEntryPressed();
         }
         timeLeft = PcbSyncTable_LookupValueByState(g_localPcbRole);
         UiSE_CountdownTick((int)timeLeft);
-        TimerDisp_Get()->SetTime(timeLeft);
+        TimerDisp_GetOrCreate()->SetTime(timeLeft);
         if (waiter->CountFlagged() == 0 && waiting == 0) {
             waiting = 1;
             unused38 = 0;
@@ -355,7 +348,7 @@ void clRsContinueTaskBT::Update() {
                     state = STATE_DECIDED;
                     waitStart = OSGetTime();
                     {
-                        clRankLog *log = RankLog_Get();
+                        clRankLog *log = teSingleton<clRankLog>::GetInstance();
                         if (log) {
                             log->OnRoundComplete();
                             log->ResetRaceStagingState();
@@ -384,9 +377,9 @@ void clRsContinueTaskBT::Update() {
         }
         break;
     case STATE_CLOSE:
-        ChoicePanel_Close(detail);
-        prompt.p->FadeOut();
-        TimerDisp_Get()->Reset();
+        detail->Close();
+        prompt->FadeOut();
+        TimerDisp_GetOrCreate()->Reset();
         ItemDisplay_GetOrCreate()->Hide();
         state = STATE_FINISH;
         break;
@@ -403,24 +396,24 @@ void clRsContinueTaskBT::Update() {
     }
     waiter->Update();
     list->Update();
-    prompt.p->Tick();
+    prompt->Tick();
     if (detail) {
         if (state == STATE_COIN_COUNT) {
-            ChoicePanel_Update(detail, 0, 0);
+            detail->Update(0, 0);
         } else {
-            ChoicePanel_Update(detail, in->dir, 0);
+            detail->Update(in->dir, 0);
         }
     }
     counter->Update();
-    CourseBanner_Update(panel.get());
+    panel->Update();
 }
 
 void clRsContinueTaskBT::Draw() {
     waiter->Draw();
     list->Draw();
-    prompt.p->Draw();
+    prompt->Draw();
     if (detail) {
-        ChoicePanel_Draw(detail);
+        detail->Draw();
     }
     if (counter) {
         counter->Draw();

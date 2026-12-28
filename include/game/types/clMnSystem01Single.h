@@ -14,23 +14,23 @@
 #include "game/types/clSceneInterface.h"
 
 #include "game/types/clMnSetting.h"
+#include "game/types/MenuFactoryId.h"
 
 #include "game/types/PlayerData.h"
 
 
-#include "game/types/InputState.h"
+#include "game/types/clMenuInput.h"
 
 #include "game/clMnLabel.h"
 extern "C" {
 #include "game/clGame.h"
 extern int g_cardMode;
 void card_force_backup_now(void);
-unsigned char PlayerData_AllCupsCleared3rd(PlayerData *pd, int ccClass);
-void clMnSetting_SetCup(clMnSetting *mgr, int cup);
+bool PlayerData_IsUraUnlocked(PlayerData *pd, int ccClass);
 clMnTaskInterface *clMnBackTask_Create(int id);
-void clMnTaskManager_Kill(FlowSceneList *list, int id);
 #include "game/clMnSetting.h"
-clSceneInterface *clMnCard_Create(void);
+struct clSceneInterface;
+struct clSceneInterface *clMnCard_Create(void);
 clSceneInterface *clEzNamCam2_Create(int player, int mode);
 clSceneInterface *clCSSceneCardBrowse_Create(void);
 #include "game/SpriteHandle.h"
@@ -55,11 +55,11 @@ static inline void SetCup(int cup) {
     while (cup >= 9) {
         cup -= 8;
     }
-    clMnSetting_SetCup(clMnSetting_GetInstance(), cup);
+    clMnSetting_GetInstance()->SetCup(cup);
 }
 
 struct clMnSystem01Single : clSceneInterface {
-    std::auto_ptr<FlowSceneList> list;
+    std::auto_ptr<clMnTaskManager> list;
     std::auto_ptr<clIntCounter> fade;
     clSceneInterface *task;
     int state;
@@ -72,12 +72,12 @@ struct clMnSystem01Single : clSceneInterface {
     void OnTaskDone(int st);
     /* The mode is known already: go on to the class and cup menus. */
     void KeepMode() {
-        state = 0xB;
+        state = MNFACTORY_CLASS;
         SetMode(g_gameMode);
     }
     void SelectFirstState() {
         if (CardRwAvailable_Get() && !CardRwOff_Get()) {
-            state = 1;
+            state = MNFACTORY_CARD;
         } else {
             state = 2;
         }
@@ -91,21 +91,21 @@ struct clMnSystem01Single : clSceneInterface {
         case 6:
         case 12:
             break;
-        case 1:
+        case MNFACTORY_CARD:
             task = clMnCard_Create();
             break;
-        case 5:
+        case MNFACTORY_CARD_BROWSE:
             clMnLabel_Select(0xF);
             task = clCSSceneCardBrowse_Create();
             break;
-        case 7:
+        case MNFACTORY_NAMCAM:
             if (fade->Value() == 0xFF) {
                 fade->Set(0, 0, 1);
                 task = clEzNamCam2_Create(chara, 0);
             }
             break;
-        case 11:
-            if (PlayerData_AllCupsCleared3rd(&g_playerData, g_ccClass) == 1) {
+        case MNFACTORY_CLASS:
+            if (PlayerData_IsUraUnlocked(&g_playerData, g_ccClass) == 1) {
                 SetCC(true);
             } else {
                 SetCC(false);

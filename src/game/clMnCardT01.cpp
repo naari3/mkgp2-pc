@@ -1,8 +1,7 @@
 /* clMnCardT01 (0x801FB720..0x801FC614): the card menu's buy screen: asks
  * whether to buy a card and, once the coins are in, writes a new one. */
-/* TextManager's out-of-line constructor (TextManager::TextManager) is not emitted here. */
-#define TEXTMANAGER_EXTERN_CTOR
 #include "game/ItemDisplay.h"
+#include "game/GameIds.h"
 #include "game/FlowPanelMsg.h"
 #include "game/CardRwResult.h"
 #include "game/ChoicePanelClass.h"
@@ -12,6 +11,8 @@
 #include "game/types/PlayerData.h"
 #include "game/types/Sprite.h"
 #include "game/singleton.h"
+#include "game/TextRenderer.h"
+#include "game/ChoicePanelInline.h"
 extern "C" {
 #include "game/clMnSetting.h"
 #include "game/CardSave_Tick.h"
@@ -21,25 +22,28 @@ extern "C" {
 #include "game/clMnPopup.h"
 #include "game/ContinueScene.h"
 }
-#include "game/TextRenderer.h"
-#include "game/ChoicePanelInline.h"
-static inline void BuyFadeTick(clIntCounter *f) { f->Step(); }
-static inline void StepSaveFade(clMnCardT01 *self, InputState *input) {
-    clIntCounter *f = self->fader.get();
-    BuyFadeTick(f);
-    if (input->held == 1 || self->fader->Done()) {
-        self->window->Close();
-        self->subState = clMnCardT01::SAVE_WAIT_POPUP;
+inline void clIntCounter::TickFade() {
+    Step();
+}
+/* The item the new card earned stays up until the fader ends or a button is
+ * pressed; then the window closes. */
+inline void clMnCardT01::StepSaveFade(clMenuInput *input) {
+    clIntCounter *f = this->fader.get();
+    f->TickFade();
+    if (input->held == 1 || this->fader->Done()) {
+        this->window->Close();
+        this->subState = clMnCardT01::SAVE_WAIT_POPUP;
     }
 }
 static inline void UpdateKart(FlowPanel *kart) {
-    InputState *input = SINGLETON_INSTANCE(g_pInputState);
+    clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
     kart->Update(input->dir != 0);
 }
 
 extern "C" {
 #include "game/UISeHelpers.h"
 #include "game/types/FlowPanel.h"
+#include "game/CreditReady.h"
 }
 /* 1 when the card can be bought now: free play, or enough coins are in. */
 static inline unsigned char CardCreditReady() {
@@ -52,17 +56,15 @@ static inline unsigned char CardCreditReady() {
     return 0;
 }
 
-clMnCardT01::clMnCardT01(int id)
-    : clMnCardT0Interface(id), resumeState(STATE_MAIN), creditReady(0), retries(0), coins(CreditMgr_GetCoinCount(0, -1)),
-      readyShown(0), lightTimer(0), counter(0), window(new FlowPanel),
-      prompt(new SpritePairOwner(0x74, 0x4A, 0x1874, 0x1875, 4)) {
-    InputState *in;
+clMnCardT01::clMnCardT01(int id) :
+    clMnCardT0Interface(id), resumeState(STATE_MAIN), creditReady(0), retries(0),
+    coins(CreditMgr_GetCoinCount(0, -1)), readyShown(0), lightTimer(0), counter(0), window(new FlowPanel),
+    prompt(new SpritePairOwner(0x74, 0x4A, RES_JOU_CAPTION_OK, RES_JOU_CAPTION_SELECT, 4)) {
+    clMenuInput *in;
     int jp;
-    in = MenuInput_Get();
-    in->enabled = 1;
-    in->held = 0;
+    in = teSingleton<clMenuInput>::GetInstance();
+    in->SetEnabled(1);
     int initialTimer = g_cardMenuTimeouts[1];
-    in->edge = 0;
     subState = SAVE_WRITE;
     timer = initialTimer + 1;
     cursor = 0;
@@ -86,13 +88,13 @@ clMnCardT01::clMnCardT01(int id)
     CreditMgr_SetActiveSlot(2);
     CreditHud_SetActiveSlot(2);
     counter = new CoinCounter(2);
-    prompt.p->Reset();
-    prompt.p->SetFrontPos(346.0f, 454.0f);
-    prompt.p->SetFrontHandlePos(400.0f, 450.0f);
-    prompt.p->SetBackPos(193.0f, 450.0f);
-    prompt.p->SetBackHandlePos(244.0f, 450.0f);
-    prompt.p->Tick();
-    prompt.p->FadeIn();
+    prompt->Reset();
+    prompt->SetFrontPos(346.0f, 454.0f);
+    prompt->SetFrontHandlePos(400.0f, 450.0f);
+    prompt->SetBackPos(193.0f, 450.0f);
+    prompt->SetBackHandlePos(244.0f, 450.0f);
+    prompt->Tick();
+    prompt->FadeIn();
     window->showBg = 1;
 }
 
@@ -110,11 +112,20 @@ clMnCardT01::~clMnCardT01() {
 
 extern "C" clMnCardT01 *clMnCardT01_Create(int id) { return new clMnCardT01(id); }
 
-void clMnCardT01::Finish() { delete this; }
+void clMnCardT01::Finish() {
+    delete this;
+}
+/* STATE_MAIN: the buy (cursor 0) / don't buy (cursor 1) choice. Inserted
+ * coins restart the timer, and the first time the credit for a card is
+ * complete while the cursor is on don't buy, the cursor moves to buy.
+ * Proceed on buy with the credit complete starts writing the new card
+ * (STATE_SAVE) and sets up the item window; without it, it shows the coin
+ * counter and waits. Proceed on don't buy finishes. When the timer runs
+ * out the cursor moves to don't buy and the screen finishes. */
 void clMnCardT01::Select() {
-    InputState *input;
+    clMenuInput *input;
     unsigned char creditReady;
-    input = MenuInput_Get();
+    input = teSingleton<clMenuInput>::GetInstance();
     int result = detail->Choice();
     bool ready = result == 0;
     int old = cursor;
@@ -152,12 +163,12 @@ void clMnCardT01::Select() {
                         retries++;
                         timer = g_cardMenuRetryTimeouts[1] + 1;
                     }
-                    ChoicePanel_Choose(detail, 0, 0);
+                    detail->Choose(0, 0);
                 }
             }
         } else {
             state = STATE_FINISH;
-            ChoicePanel_Close(detail);
+            detail->Close();
         }
     }
     if (timer > 0) {
@@ -173,11 +184,11 @@ void clMnCardT01::Select() {
             fader->Set(0, 15, 15);
             state = STATE_CHOOSE_NO;
             resumeState = STATE_FINISH;
-            ChoicePanel_Close(detail);
+            detail->Close();
         } else {
             UiSE_Decide2();
             state = STATE_FINISH;
-            ChoicePanel_Close(detail);
+            detail->Close();
         }
     }
     this->creditReady = creditReady;
@@ -185,8 +196,8 @@ void clMnCardT01::Select() {
 purchase:
     ItemDisplay_GetOrCreate()->Hide();
     TimerDisp_GetOrCreate()->SetTime(-1.0f);
-    prompt.p->FadeOut();
-    ChoicePanel_Close(detail);
+    prompt->FadeOut();
+    detail->Close();
     UiSE_Decide2();
     state = STATE_SAVE;
     subState = SAVE_WRITE;
@@ -201,8 +212,11 @@ purchase:
     }
 }
 
+/* The yes/no panel shows the choice of YES while the fader runs; then the
+ * screen goes back to resumeState with the cursor on YES. ChooseNo is the
+ * same for NO. */
 void clMnCardT01::ChooseYes() {
-    ChoicePanel_Choose(detail, 0, 0);
+    detail->Choose(0, 0);
     fader->Step();
     if (fader->Done()) {
         cursor = 0;
@@ -210,7 +224,7 @@ void clMnCardT01::ChooseYes() {
     }
 }
 void clMnCardT01::ChooseNo() {
-    ChoicePanel_Choose(detail, 1, 0);
+    detail->Choose(1, 0);
     fader->Step();
     if (fader->Done()) {
         cursor = 1;
@@ -219,7 +233,7 @@ void clMnCardT01::ChooseNo() {
 }
 
 void clMnCardT01::Update() {
-    InputState *input = SINGLETON_INSTANCE(g_pInputState);
+    clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
     if (input->held == 1) {
         lightTimer = 10;
     }
@@ -240,7 +254,7 @@ void clMnCardT01::Update() {
         break;
     case STATE_FADE_IN: {
         clIntCounter *f = fader.get();
-        BuyFadeTick(f);
+        f->TickFade();
         if (fader->Done()) {
             int coins = CreditMgr_GetCoinCount(0, -1);
             if (this->coins != coins) {
@@ -248,13 +262,7 @@ void clMnCardT01::Update() {
             }
             this->coins = coins;
             unsigned char ready;
-            if (CreditMgr_GetPlayState(CREDIT_SLOT_GAME) == PLAYSTATE_FREE_PLAY) {
-                ready = 1;
-            } else if (CreditMgr_GetCoinsNeeded(CREDIT_SLOT_CARD_BUY) == 0) {
-                ready = 1;
-            } else {
-                ready = 0;
-            }
+            ready = CardCreditReady();
             creditReady = ready;
             state = STATE_MAIN;
         }
@@ -270,11 +278,11 @@ void clMnCardT01::Update() {
         ChooseNo();
         break;
     case STATE_SAVE: {
-        InputState *input = SINGLETON_INSTANCE(g_pInputState);
+        clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
         switch (subState) {
         case SAVE_WRITE:
             if (CardSave_Tick()) {
-                switch (CardErr_CheckSaveAlt(Sci2Card_GetPrintErrorCode())) {
+                switch (CardErr_CheckNewCardSave(Sci2Card_GetJobResult())) {
                 case CARDACT_NONE:
                     subState = SAVE_SHOW_ITEM;
                     fader->Set(0, g_mnFadeFrames, (short)g_mnFadeFrames);
@@ -289,7 +297,7 @@ void clMnCardT01::Update() {
             }
             break;
         case SAVE_SHOW_ITEM: {
-            StepSaveFade(this, input);
+            StepSaveFade(input);
             break;
         }
         case SAVE_WAIT_POPUP:
@@ -307,7 +315,7 @@ void clMnCardT01::Update() {
         }
         break;
     case STATE_FINISH:
-        prompt.p->FadeOut();
+        prompt->FadeOut();
         TimerDisp_GetOrCreate()->SetTime(-1.0f);
         if (detail->state == 6) {
             state = STATE_DONE;
@@ -325,33 +333,31 @@ void clMnCardT01::Update() {
     }
     if (detail) {
         if (state == 5) {
-            ChoicePanel_Update(detail, 0, 0);
+            detail->Update(0, 0);
         } else {
-            ChoicePanel_Update(detail, SINGLETON_INSTANCE(g_pInputState)->dir, 0);
+            detail->Update(teSingleton<clMenuInput>::GetInstance()->dir, 0);
         }
     }
     counter->Update();
     UpdateKart(window.get());
-    prompt.p->Tick();
+    prompt->Tick();
 }
 
 void clMnCardT01::Draw() {
     if (detail) {
-        ChoicePanel_Draw(detail);
+        detail->Draw();
     }
     if (counter) {
         counter->Draw();
     }
     window->Draw();
-    prompt.p->Draw();
+    prompt->Draw();
 }
 
 extern "C" {
 /* 8-aligned in the original: probably the first object of a TU */
-extern const char kMsgNoCardLoseCoinsJa1[36] = "作らない場合、今回レースで獲得した";
-extern const char kMsgNoCardLoseCoinsJa2[36] = "マリオコインはすべてなくなります。";
 const char *g_noCardWarningText[2][3] = {
-    kMsgNoCardLoseCoinsJa1, kMsgNoCardLoseCoinsJa2, " ",
+    "作らない場合、今回レースで獲得した", "マリオコインはすべてなくなります。", " ",
     "If you do not have a card,", "you will lose all MARIO COIN", "received in this race."
 };
 }

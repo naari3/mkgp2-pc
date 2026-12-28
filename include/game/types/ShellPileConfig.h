@@ -13,10 +13,10 @@ struct ShellPilePieceDef {
 };
 
 /* How a shell-type item breaks into pieces (ShellPile_Spawn,
- * ShellPilePiece_Tick); one per item kind in ShellPile.c (sPile37...). */
+ * ShellPilePiece_Tick); one per item kind in ShellPile.cpp (sPile37...). */
 typedef struct ShellPileConfig ShellPileConfig;
 struct ShellPileConfig {
-    /* 0x000 */ unsigned char anim;
+    /* 0x000 */ unsigned char modelIndex;  /* g_itemDescriptorTable row of the whole item */
     /* 0x001 */ char rootJoint[0x40];   /* matrix the pieces start from, if fromJoint */
     /* 0x041 */ char mainJoint[0x40];
     /* 0x081 */ signed char count;

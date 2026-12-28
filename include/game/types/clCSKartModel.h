@@ -4,12 +4,19 @@
 /*
  * clCSKartModel (RTTI): a kart with its driver as a 3D model on the 2D
  * screens (card browser, result podium, accolade). 0x90 bytes; the code is
- * in game/KartPreview.cpp, the setters are clCSKartModel_Set* there.
+ * in game/clCSModel.cpp, the setters are clCSKartModel::Set* there.
  */
 #include "game/types/clCSModelInterface.h"
 
 struct clNormal3D;
 struct HSD_JObj;
+
+/* clCSKartModel::anim_state. */
+enum CSKartAnimState {
+    CSKART_ANIM_IDLE = 0,   /* anims[1] */
+    CSKART_ANIM_WIN = 2,    /* anims[2], PlayWinAnim */
+    CSKART_ANIM_PLACED = 3  /* anims[3], PlayPlacedAnim */
+};
 
 struct clCSKartModel : clCSModelInterface {
     clNormal3D *kart;
@@ -27,7 +34,7 @@ struct clCSKartModel : clCSModelInterface {
     HSD_JObj *handPaJoint;
     HSD_JObj *handFinJoint;
     int chara;
-    int anim_state;
+    int anim_state; /* CSKART_ANIM_*: which of anims[] Animate plays */
     float frame;
     float end_frame;
     unsigned char pad58[0x88 - 0x58];
@@ -47,9 +54,7 @@ struct clCSKartModel : clCSModelInterface {
     void SetAlpha(float a);
 };
 
-/* The setters (game/KartPreview.cpp); they do nothing until the models are
+/* The setters (game/clCSModel.cpp); they do nothing until the models are
  * loaded. */
-extern "C" {
-}
 
 #endif /* GAME_TYPES_CLCSKARTMODEL_H */

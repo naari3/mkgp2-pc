@@ -1,19 +1,20 @@
 --- a/src/game/SpriteHandle.cpp
 +++ b/src/game/SpriteHandle.cpp
-@@ -410,6 +410,7 @@ void SpriteHandle_Begin2D(unsigned char posMode);
- #include "sysdolphin/baselib/state.h"
- extern SavedGXState g_spriteSavedGXState; /* defined further down in this file */
- void SpriteHandle_DrawDefault(SpriteHandle *h);
-+extern int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res; /* port: pool index and resource of the sprite being drawn (wide picture, port/platform/platform.c) */
+@@ -1210,6 +1210,8 @@ extern "C" void SpriteHandle_DrawLayer(int type) {
+     }
  }
  
- void SpriteHandle::Draw() {
-@@ -458,6 +459,8 @@ extern "C" void SpriteHandle_DrawDefault(SpriteHandle *h) {
-     int coord;
-     int map;
++extern "C" int mkgp2pc_wide_sprite, mkgp2pc_wide_sprite_res; /* port: pool index and resource of the sprite being drawn (wide picture, port/platform/platform.c) */
++
+ /* Draws handle h as a textured (or plain colour, tevMode 2) quad with its
+  * corner colours, flip and blend mode, setting only the GX state that
+  * changed since the last one. */
+@@ -1225,6 +1227,8 @@ void SpriteHandle::DrawDefault() {
+     GXTexCoordID coord;
+     GXTexMapID map;
  
-+    mkgp2pc_wide_sprite = (int)(h - g_SpriteHandlePool);
-+    mkgp2pc_wide_sprite_res = *(const int *)((const char *)h + 0x10); /* the resource id (SpriteHandle.cpp) */
-     if (g_spriteCachedPosMode != h->posMode) {
++    mkgp2pc_wide_sprite = (int)(this - g_SpriteHandlePool);
++    mkgp2pc_wide_sprite_res = *(const int *)((const char *)this + 0x10); /* the resource id (SpriteHandle.cpp) */
+     if (g_spriteCachedPosMode != posMode) {
          modeChanged = 1;
      }

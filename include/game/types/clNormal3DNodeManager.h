@@ -4,11 +4,10 @@
 #include "game/types/clNodeManager.h"
 
 struct clNormal3D;
-class ModelHandle;
-class cLNormal3DWrap_Slot;
+#include "game/types/cLNormal3DWrap_Slot.h"
 
 /* The shared model pool (g_normal3DWrapMgr, 0x24 bytes): archive name ->
- * clNormal3D, plus the slot pool that cLNormal3DWrap_Mgr_AcquireSlot /
+ * clNormal3D, plus the slot pool that clNormal3DNodeManager::AcquireSlot /
  * _ReleaseSlot hand out (src/game/cLNormal3DWrap.cpp). */
 class clNormal3DNodeManager : public clNodeManager<char *, clNormal3D *> {
 public:
@@ -28,6 +27,10 @@ public:
     cLNormal3DWrap_Slot *m_slots;
     cLNormal3DWrap_Slot **m_freeList;
     int m_freeCount;
+
+public:
+    cLNormal3DWrap_Slot *AcquireSlot(int index, unsigned char flags);
+    void ReleaseSlot(cLNormal3DWrap_Slot *slot);
 };
 
 #endif /* GAME_TYPES_CLNORMAL3DNODEMANAGER_H */

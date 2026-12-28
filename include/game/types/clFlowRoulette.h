@@ -1,6 +1,8 @@
 #ifndef GAME_TYPES_CLFLOWROULETTE_H
 #define GAME_TYPES_CLFLOWROULETTE_H
 
+#include <memory>
+
 #include "game/types/clFlowProcess.h"
 #include "game/types/ResCtrl.h"
 
@@ -9,13 +11,7 @@ struct SpriteAnimHandle;
 struct TextManager;
 struct RandomState;
 
-/* Owns the "press the button" prompt of the roulette. */
-struct FlowChildOwner {
-    SpritePairOwner *payload;
-    FlowChildOwner();
-    ~FlowChildOwner() throw();
-};
-
+/* The item roulette step of the game flow (clFlowRoulette.cpp). */
 class clFlowRoulette : public clFlowProcess {
 public:
     /* stage counts the button presses (or the time-out) in Decide. The first
@@ -42,7 +38,7 @@ public:
     TextManager *textures[3][4];      /* 0x98 */
     int unlocked[5];             /* 0xC8 */
     RandomState *random[3];      /* 0xDC */
-    FlowChildOwner child;        /* 0xE8 */
+    std::auto_ptr<SpritePairOwner> child; /* 0xE8 the "press the button" prompt */
 
     clFlowRoulette();
     virtual ~clFlowRoulette();

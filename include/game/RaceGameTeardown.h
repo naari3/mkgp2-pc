@@ -19,12 +19,10 @@ static inline void RaceGame_ReleaseManagers(void)
     ItemObjectManager_Reset();
     VfxSlotMgr_Shutdown();
     ClRomTable_PurgeAll();
-    RaceContext_ClearSlots(GetRaceContextPtr());
-    delete g_itemBoxManager;
-    g_itemBoxManager = 0;
-    SceneDrawList_Reset();
-    delete g_screenEffect;
-    g_screenEffect = 0;
+    GetRaceContextPtr()->ClearSlots();
+    teSingleton<clItemBoxManager>::DeleteInstance();
+    SceneLights_Reset();
+    teSingleton<clScreenEffect>::DeleteInstance();
 }
 
 #endif /* GAME_RACEGAMETEARDOWN_H */

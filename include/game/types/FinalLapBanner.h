@@ -5,17 +5,18 @@ struct clNormal3D;
 struct KartDriver;
 
 /* The final-lap banner over the player's kart (0x10 bytes). The
- * constructor and the LapBannerScene_* frame, render and destructor
- * functions are in LapBanner.c. */
+ * members are in LapBanner.cpp. */
 typedef struct FinalLapBanner {
     struct clNormal3D *obj; /* 0x0 the banner model */
     struct KartDriver *driver; /* 0x4 the kart it follows */
     unsigned char active;   /* 0x8 */
     float timer;            /* 0xC */
-#ifdef __cplusplus
-    FinalLapBanner(void *renderObj);
-    ~FinalLapBanner(); /* LapBannerScene_Dtor */
-#endif
+    FinalLapBanner(struct KartDriver *renderObj);
+    ~FinalLapBanner();
+    int UpdateAndDriveAnim();
+    int RenderIfActive();
+    void TriggerBannerAnim();
+    void AdvanceTimer();
 } FinalLapBanner;
 
 #endif /* GAME_TYPES_FINALLAPBANNER_H */

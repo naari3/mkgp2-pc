@@ -4,11 +4,8 @@
 struct SpriteAnimData;
 struct SpriteAnimSample;
 
-/* The 0x30-byte animated 2D sprite (game/sprite/Sprite.cpp). Constructors:
- * Sprite_InitWithAnim (anim, loop, params), SpriteAnim_Create (anim, loop,
- * x, y) and Sprite_CreateWithParams (anim, loop, x, y, scaleX, scaleY, rot,
- * alpha); the destructor is Sprite_Destroy. The C sprite code calls the
- * same object SpriteAnim (game/types/SpriteAnim.h). */
+/* The 0x30-byte animated 2D sprite (game/sprite/Sprite.cpp). The
+ * C sprite code calls the same object SpriteAnim (game/types/SpriteAnim.h). */
 struct Sprite {
     /* 0x00 */ unsigned char loop;  /* the animation restarts at its end */
     /* 0x01 */ unsigned char pad01[0x3];
@@ -23,7 +20,6 @@ struct Sprite {
     /* 0x24 */ const char *name;    /* animation file name */
     /* 0x28 */ struct SpriteAnimData *data;
     /* 0x2C */ int pad2C;
-#ifdef __cplusplus
     Sprite(int anim, unsigned char preload, short *params); /* params: -1 terminated, or none; loop is not set */
     Sprite(int anim, int loop, float x, float y);
     Sprite(int anim, int loop, float x, float y, float scaleX, float scaleY, float rot, float alpha);
@@ -34,9 +30,10 @@ struct Sprite {
     void SetLayer(int l) { layer = l; }
     void SetAlpha(float a) { alpha = a; }
     void SetScaleY(float sy) { scaleY = sy; }
-    void SetAnimParam(short key, short value);
-    /* Members defined in game/sprite/Sprite.cpp; their symbols keep the old
-     * C names (SpriteAnim_* / Sprite_*), which C units still call. */
+    /* Members defined in game/sprite/Sprite.cpp. */
+    /* Replaces the first parameter of the sprite's file equal to key with
+     * value: 1 if one was found, 0 if not or without a file. */
+    int SetAnimParam(short key, short value);
     const char * GetName();
     unsigned char IsPlaying();
     float GetLength();
@@ -44,7 +41,7 @@ struct Sprite {
     int SeekEnd();
     int SetAnimTime(float t);
     unsigned char IsLooping();
-    int SetFlag(int flag);
+    int SetLoop(int flag); /* loop: whether the animation repeats (IsLooping) */
     unsigned char Sample(int wanted, SpriteAnimSample *out);
     int Draw();
     unsigned char IsRunning();
@@ -54,10 +51,7 @@ struct Sprite {
     int Release();
     int Preload();
     unsigned char Load(int id, unsigned char preload, short *params);
-#endif
+    void SetX(float x);
 };
-#ifndef __cplusplus
-typedef struct Sprite Sprite;
-#endif
 
 #endif /* GAME_TYPES_SPRITE_H */

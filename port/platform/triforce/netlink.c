@@ -1561,8 +1561,8 @@ int mkgp2pc_link_backlog(int kart, int queued) {
  * one part to another (the rainbow road's two jumps) keep, per kart, which
  * part it is on: a number that the kart's own step turns over each time it
  * finds the kart inside a jump's zone (ProcessWarp__11clCarObjectFv,
- * RenderObj_ToggleLapSegment), and from whose changes the ranking takes the
- * kart's path node behind the jump (PathManager_UpdateAll). That only works
+ * ToggleLapSegment__10KartDriverFi), and from whose changes the ranking takes the
+ * kart's path node behind the jump (UpdateAll__11PathManagerFv). That only works
  * for a cabinet that steps the kart through the zone exactly once. The host
  * no longer does for a kart that is put where its client says: the place
  * after the jump can arrive without the host's copy ever having been in the

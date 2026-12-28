@@ -21,13 +21,11 @@
 
 #include "game/types/clCardErrCheck.h"
 
-#include "game/types/InputState.h"
+#include "game/types/clMenuInput.h"
 
 extern "C" {
 extern int g_cardMode;
-extern void *teSingleton_clMenuInput_vtable_803FDF28[];
-extern void *clMenuInput_vtable_803FDF40[];
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 #include "game/clMnSetting.h"
 #include "game/SpriteHandle.h"
 void SpriteHandle_TeardownHook(void);
@@ -39,30 +37,20 @@ void ServiceMode_UpdateScheduleGate(void);
 #include "game/Backup.h"
 clSceneInterface *clCSSceneAttract_Create(void);
 clMnSystem01 *clMnSystem01_Create(void);
-void CGameCoin_ProcessInput(InputState *in);
 void SetReverseRoundFlag(int flag);
 void clRom_DumpListOverlay(void);
 }
 
-static inline void CreateInputState() {
-    InputState *p = (InputState *)Alloc(0x28);
-    if (p != 0) {
-        *(void **)p = teSingleton_clMenuInput_vtable_803FDF28;
-        g_pInputState = p;
-        *(void **)p = clMenuInput_vtable_803FDF40;
-        p->enabled = 0;
-        p->flag5 = 1;
-        p->armed = 1;
-        p->notch = 0;
-        p->idleTimer = 0;
-        p->cooldown = 0;
-        p->dir = INPUT_STEP_NONE;
-        p->held = 0;
-        p->edge = 0;
-        p->buttons = 0;
-        p->prevButtons = 0;
-    }
-}
+static inline void CreateInputState() { new clMenuInput; }
+
+/* clMnSystem::state: the task the card mode root scene runs. Steps 1, 2
+ * and 4 make no task and keep their numbers. */
+enum MnSystemStep {
+    MNSYSTEM_DONE = -1,
+    MNSYSTEM_ATTRACT = 0,  /* clCSSceneAttract */
+    MNSYSTEM_MENU = 3,     /* clMnSystem01 (the grand prix or battle menu) */
+    MNSYSTEM_EJECT = 5     /* set while a card eject task runs */
+};
 
 struct clMnSystem : clEzTopInterface, private clCardErrCheck {
     clSceneInterface *task;

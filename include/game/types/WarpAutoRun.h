@@ -1,7 +1,7 @@
 #ifndef GAME_TYPES_WARPAUTORUN_H
 #define GAME_TYPES_WARPAUTORUN_H
 
-#include "game/types/Vec.h"
+#include "game/types/Vec3c.h"
 
 /* The drive after a warp (WarpDashMgr.cpp); one per kart, owned by
  * clCarObject (car.cpp). The name is from the unit's own error message,
@@ -16,7 +16,6 @@ enum WarpAutoRunState {
 };
 
 typedef struct clWarpAutoRun {
-#ifdef __cplusplus
     clWarpAutoRun(bool);
     ~clWarpAutoRun();
     int ProcessAutoRun(float x, float y, float z, float yaw);
@@ -24,13 +23,12 @@ typedef struct clWarpAutoRun {
     void OnEnter(float x, float y, float z, float yaw, float vx, float vy, float vz);
     unsigned char CheckEntry(float x, float y, float z);
     unsigned char HasZone();
-#endif
     int state;           /* 0x00 */
     int zone;            /* 0x04 */
     float timer;         /* 0x08 */
     float yaw;           /* 0x0C */
     float yawTarget;     /* 0x10 */
-    Vec vel;           /* 0x14 */
+    Vec3c vel;           /* 0x14 */
     unsigned char mgrId; /* 0x20 */
 } clWarpAutoRun;
 

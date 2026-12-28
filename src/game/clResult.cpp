@@ -1,13 +1,13 @@
 /* Deferred generation: definitions are in reverse target-address order. */
+#include "game/singleton/TimerDisp.h"
 #include "game/types/clTimerDisp.h"
 #include "game/ItemDisplay.h"
 #include "game/types/clResult.h"
-#include "game/types/InputState.h"
+#include "game/types/clMenuInput.h"
 #include "game/clMnLabel.h"
 #include "game/sprite/Sprite.h"
 extern "C" {
-#include "game/clFlowItem.h"
-#include "game/KartPreview.h"
+#include "game/PreviewModel.h"
 #include "game/clMnSetting.h"
 #include "game/clMnPopup.h"
 #include "game/clMnYesNoWindow.h"
@@ -16,9 +16,9 @@ extern "C" {
 #include "game/bitread/TaPassword.h"
 #include "game/PlayStats.h"
 }
-extern "C" clResult *clResult_Create() { return new clResult; }
+extern "C" clJobRunner *clResult_Create() { return new clResult; }
 clResult::~clResult() {
-    CupRoundTable_Destroy();
+    CupRoundTable::Destroy();
     JobRunner_Destroy();
     PreviewModel_FreeLists();
     clMnSetting_Destroy();
@@ -26,22 +26,21 @@ clResult::~clResult() {
     clMnPopupManager_Free();
     clMnYesNoManager_Free();
     ItemDisplay_Destroy();
-    if (g_timerDisp) {
-        delete g_timerDisp;
-        g_timerDisp = 0;
-    }
+    TimerDisp_Destroy();
     FlashFx_Destroy();
     RoundResult_Destroy();
     PreviewLight_Release();
     CardName_ReleaseTexture();
-    delete g_pInputState;
-    g_pInputState = 0;
+    teSingleton<clMenuInput>::DeleteInstance();
     TaPassword_ClearSavedText();
     delete display;
     if (g_continueChosen == 1) {
         PlayStats_TickActiveSessionSeconds();
     }
 }
+/* Runs the result scene; when it is done, frees the race's sprites and
+ * resources and returns 4 if the cup's challenge game follows (g_cupId is
+ * moved to it), else 3. -2 while running. */
 int clResult::Update() {
     SprSlot_ClearAll();
     if (scene->done) {

@@ -35,21 +35,6 @@ struct clCSOrgKartModel : clCSModelInterface {
     clCSOrgKartModel(int character_, int variant, unsigned char withDriver, unsigned char flag);
     virtual ~clCSOrgKartModel();
     virtual void Draw();
-    /* Five more slots that are null in the table, as pure virtuals give;
-     * yet the class is created with new, so its users see them plain. */
-#ifdef CLCSORGKARTMODEL_IMPL
-    virtual void Slot4() = 0;
-    virtual void Slot5() = 0;
-    virtual void Slot6() = 0;
-    virtual void Slot7() = 0;
-    virtual void Slot8() = 0;
-#else
-    virtual void Slot4();
-    virtual void Slot5();
-    virtual void Slot6();
-    virtual void Slot7();
-    virtual void Slot8();
-#endif
     void Update();
 #ifdef CLCSORGKARTMODEL_IMPL
     void DrawPony() {
@@ -65,6 +50,12 @@ struct clCSOrgKartModel : clCSModelInterface {
     }
 #endif
     void SetViewOffset(float x, float y);
+
+    void SetPos(float x, float y, float z);
+    void SetScale(float x, float y, float z);
+    void SetRotation(float x, float y, float z);
+    void SetColor(float r, float gr, float b, float a);
+    void SetAlpha(float a);
 };
 
 #endif /* GAME_TYPES_CLCSORGKARTMODEL_H */

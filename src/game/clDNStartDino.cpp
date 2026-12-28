@@ -16,15 +16,14 @@
 #include "game/Scene3D.h"
 #include "game/clNormal3D.h"
 #include "game/GameIds.h"
-#include "game/mapeffect/WeatherSystem.h"
+#include "game/RaceSound.h"
 #include "game/types/TrackKey.h"
 #include "game/types/TrackGroup.h"
-#include "game/types/text_word.h"
 
 #include "game/types/size_t.h"
 #include "game/types/operator_new.h"
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
 #include "game/types/Vec.h"
 #include "game/types/HSD_JObj.h"
@@ -98,20 +97,12 @@ struct Hinoko {
         }
     }
     void SetPos(const Vec *p) {
-        pos[0].x = p[0].x;
-        pos[0].y = p[0].y;
-        pos[0].z = p[0].z;
-        pos[1].x = p[1].x;
-        pos[1].y = p[1].y;
-        pos[1].z = p[1].z;
+        pos[0] = p[0];
+        pos[1] = p[1];
     }
     void SetDir(const Vec *d) {
-        dir[0].x = d[0].x;
-        dir[0].y = d[0].y;
-        dir[0].z = d[0].z;
-        dir[1].x = d[1].x;
-        dir[1].y = d[1].y;
-        dir[1].z = d[1].z;
+        dir[0] = d[0];
+        dir[1] = d[1];
     }
     float Rand() {
         if (++rnd >= 64) {
@@ -122,6 +113,7 @@ struct Hinoko {
     void Spawn();
     void Update();
     void MoveEmber(Ember *e);
+    void DrawHinoko();
 };
 
 #include "game/types/clMapEffectParts.h"
@@ -280,7 +272,7 @@ extern const TrackSet kYIA_a_viking_Tracks;
 extern const TrackBinding kYIA_viking_Joints[];
 extern const TrackKey kYIA_ghost_a_Tracks5[];
 extern const TrackKey kYIA_ghost_b_Tracks7[];
-extern const void *const kYIA_ghost_a_Tracks[];
+extern const TrackSet kYIA_ghost_a_Tracks[3];
 extern const TrackSet kYIA_ghost_b_Tracks;
 extern const TrackKey kYIA_ghost_c_Tracks4[];
 extern const TrackKey kYIA_ghost_c_Tracks7[];
@@ -417,7 +409,7 @@ extern const TrackSet kDNA_dino_al_a_Tracks;
 extern const TrackBinding kDNA_dino_al_Joints[];
 extern const TrackBinding kDNA_dino_alr_Joints[];
 extern const TrackKey kDNA_dino_a4_b_Tracks3[];
-extern const void *const kDNA_dino_a4_a_Tracks[];
+extern const TrackSet kDNA_dino_a4_a_Tracks;
 extern const TrackSet kDNA_dino_a4_b_Tracks;
 extern const TrackKey kDNA_dino_a4_c_Tracks3[];
 extern const TrackKey kDNA_dino_a4_c_Tracks4[];
@@ -641,9 +633,9 @@ extern const char *const kDNStartDino_waterfallAnimated[];
 #include "game/speed_curves.h"
 #include "game/clGame.h"
 #include "game/types/clCamera.h"
-/* Three zero floats next to the table in .rodata. Nothing reads them
- * (ASSUMED: one more unused static constant of a shared header). */
-static const float sUnusedZero[3] = { 0.0f, 0.0f, 0.0f };
+#include "game/unused_zero.h"
+#include "game/JObjInline.h"
+#include "game/MtxTranslationInline.h"
 extern const TrackSet kNoTracks = {{0, 0, 0, 0, 0, 0, 0, 0, 0}};
 extern const TrackKey kYIA_booB_a_boo_Tracks0[6] = { { 0, 0, 0.0f }, { 60, 0, -209.85f }, { 120, 0, 0.0f }, { 180, 0, 227.01f }, { 240, 0, 1.87f }, { -1, 0, 0.0f } };
 extern const TrackKey kYIA_booB_a_boo_Tracks1[6] = { { 0, 0, 0.0f }, { 60, 0, 62.72f }, { 120, 0, 0.0f }, { 180, 0, 62.72f }, { 240, 0, 0.52f }, { -1, 0, 0.0f } };
@@ -788,7 +780,8 @@ extern const TrackSet kYIA_a_viking_Tracks = {{0, 0, 0, 0, 0, kYIA_a_viking_Trac
 extern const TrackBinding kYIA_viking_Joints[7] = {{"YIA_a_viking_joint", &kYIA_a_viking_Tracks}, {"YIA_b_viking_kamome_a_joint", &kYIA_b_viking_kamome_a_Tracks}, {"YIA_b_viking_kamome_b_joint", &kYIA_b_viking_kamome_b_Tracks}, {"YIA_b_viking_kamome_c_joint", &kYIA_b_viking_kamome_a_Tracks}, {"YIA_c_viking_nami_joint", &kYIA_c_viking_nami_Tracks}, {"YIA_d_viking_nami_joint", &kYIA_d_viking_nami_Tracks}, {0, &kNoTracks}};
 extern const TrackKey kYIA_ghost_a_Tracks5[14] = { { 0, 0, 11.74f }, { 30, 0, -11.74f }, { 60, 0, 11.74f }, { 90, 0, -11.74f }, { 120, 0, 11.74f }, { 150, 0, -11.74f }, { 180, 0, 11.74f }, { 210, 0, -11.74f }, { 240, 0, 11.74f }, { 270, 0, -11.74f }, { 300, 0, 11.74f }, { 330, 0, -11.74f }, { 360, 0, 11.74f }, { -1, 0, 0.0f } };
 extern const TrackKey kYIA_ghost_b_Tracks7[4] = { { 0, 0, 1.0f }, { 10, 0, 1.3f }, { 30, 0, 1.0f }, { -1, 0, 0.0f } };
-extern const void *const kYIA_ghost_a_Tracks[27] = {(const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, kYIA_ghost_a_Tracks5, (const void *)0x00000000, kYIA_ghost_b_Tracks7, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000};
+/* Two empty joints follow, which nothing refers to. */
+extern const TrackSet kYIA_ghost_a_Tracks[3] = {{0, 0, 0, 0, 0, kYIA_ghost_a_Tracks5, 0, kYIA_ghost_b_Tracks7, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0, 0}};
 extern const TrackSet kYIA_ghost_b_Tracks = {{0, 0, 0, 0, 0, 0, 0, kYIA_ghost_b_Tracks7, 0}};
 extern const TrackKey kYIA_ghost_c_Tracks4[6] = { { 0, 0, 0.0f }, { 160, 0, 0.0f }, { 180, 0, 180.0f }, { 340, 0, 180.0f }, { 360, 0, 0.0f }, { -1, 0, 0.0f } };
 extern const TrackKey kYIA_ghost_c_Tracks7[4] = { { 0, 0, 1.0f }, { 30, 0, 1.3f }, { 60, 0, 1.0f }, { -1, 0, 0.0f } };
@@ -826,7 +819,7 @@ extern const TrackKey kYIA_ghost_candle_fire_Tracks6[6] = { { 0, 0, 1.0f }, { 13
 extern const TrackKey kYIA_ghost_candle_fire_Tracks7[6] = { { 0, 0, 1.0f }, { 13, 0, 2.49f }, { 20, 0, 0.53f }, { 33, 0, 1.79f }, { 40, 0, 1.0f }, { -1, 0, 0.0f } };
 extern const TrackKey kYIA_ghost_candle_fire_Tracks4[3] = { { 0, 0, 0.0f }, { 180, 0, 720.0f }, { -1, 0, 0.0f } };
 extern const TrackSet kYIA_ghost_candle_fire_Tracks = {{0, 0, 0, 0, kYIA_ghost_candle_fire_Tracks4, 0, kYIA_ghost_candle_fire_Tracks6, kYIA_ghost_candle_fire_Tracks7, kYIA_ghost_candle_fire_Tracks6}};
-extern const TrackBinding kYIA_ghost_Joints[16] = {{"YIA_ghost_a_joint", (const TrackSet *)kYIA_ghost_a_Tracks}, {"YIA_ghost_b_joint", &kYIA_ghost_b_Tracks}, {"YIA_ghost_c_joint", &kYIA_ghost_c_Tracks}, {"YIA_ghost_d_joint", &kYIA_ghost_d_Tracks}, {"YIA_ghost_e_joint", &kYIA_ghost_e_Tracks}, {"YIA_ghost_f_joint", &kYIA_ghost_f_Tracks}, {"YIA_ghost_g_joint", &kYIA_ghost_g_Tracks}, {"YIA_ghost_h_joint", &kYIA_ghost_h_Tracks}, {"YIA_ghost_i_joint", &kYIA_ghost_i_Tracks}, {"YIA_ghost_j_joint", &kYIA_ghost_j_Tracks}, {"YIA_ghost_k_joint", &kYIA_ghost_k_Tracks}, {"YIA_ghost_l_joint", &kYIA_ghost_l_Tracks}, {"YIA_ghost_m_joint", &kYIA_ghost_m_Tracks}, {"YIA_ghost_candle_eff_joint", &kYIA_ghost_candle_eff_Tracks}, {"YIA_ghost_candle_fire_joint", &kYIA_ghost_candle_fire_Tracks}, {0, &kNoTracks}};
+extern const TrackBinding kYIA_ghost_Joints[16] = {{"YIA_ghost_a_joint", kYIA_ghost_a_Tracks}, {"YIA_ghost_b_joint", &kYIA_ghost_b_Tracks}, {"YIA_ghost_c_joint", &kYIA_ghost_c_Tracks}, {"YIA_ghost_d_joint", &kYIA_ghost_d_Tracks}, {"YIA_ghost_e_joint", &kYIA_ghost_e_Tracks}, {"YIA_ghost_f_joint", &kYIA_ghost_f_Tracks}, {"YIA_ghost_g_joint", &kYIA_ghost_g_Tracks}, {"YIA_ghost_h_joint", &kYIA_ghost_h_Tracks}, {"YIA_ghost_i_joint", &kYIA_ghost_i_Tracks}, {"YIA_ghost_j_joint", &kYIA_ghost_j_Tracks}, {"YIA_ghost_k_joint", &kYIA_ghost_k_Tracks}, {"YIA_ghost_l_joint", &kYIA_ghost_l_Tracks}, {"YIA_ghost_m_joint", &kYIA_ghost_m_Tracks}, {"YIA_ghost_candle_eff_joint", &kYIA_ghost_candle_eff_Tracks}, {"YIA_ghost_candle_fire_joint", &kYIA_ghost_candle_fire_Tracks}, {0, &kNoTracks}};
 extern const char *const kYIA_ghost_candle_Tracks[15] = {"YIA_ghost_candle_joint", "YIA_ghost_candle_nullA_joint", "YIA_ghost_candle_nullB_joint", "YIA_ghost_candle_nullC_joint", "YIA_ghost_candle_nullD_joint", "YIA_ghost_candle_nullE_joint", "YIA_ghost_candle_nullF_joint", "YIA_ghost_candle_nullG_joint", "YIA_ghost_candle_nullH_joint", "YIA_ghost_candle_nullI_joint", "YIA_ghost_candle_nullJ_joint", "YIA_ghost_candle_nullK_joint", "YIA_ghost_candle_nullL_joint", "YIA_ghost_candle_nullM_joint", 0};
 extern const char *const kYIA_ghost_chandelier_Tracks[4] = {"YIA_ghost_chandelier_joint", "YIA_ghost_chandelier_nullA_joint", "YIA_ghost_chandelier_nullB_joint", 0};
 extern const ChildBinding kYIA_ghost_Extra[3] = {{"YIA_ghost_candle_joint", kYIA_ghost_candle_Tracks}, {"YIA_ghost_chandelier_joint", kYIA_ghost_chandelier_Tracks}, {0, 0}};
@@ -950,7 +943,9 @@ extern const TrackSet kDNA_dino_al_a_Tracks = {{0, 0, 0, 0, 0, 0, kDNA_dino_al_a
 extern const TrackBinding kDNA_dino_al_Joints[23] = {{"DNA_dino_a1_a_joint", &kDNA_dino_a1_a_Tracks}, {"DNA_dino_a1_b_joint", &kDNA_dino_a1_b_Tracks}, {"DNA_dino_a1_c_joint", &kDNA_dino_a1_c_Tracks}, {"DNA_dino_a1_d_joint", &kDNA_dino_a1_d_Tracks}, {"DNA_dino_a2_a_joint", &kDNA_dino_a2_a_Tracks}, {"DNA_dino_a2_b_joint", &kDNA_dino_a2_b_Tracks}, {"DNA_dino_a2_c_joint", &kDNA_dino_a2_c_Tracks}, {"DNA_dino_a2_d_joint", &kDNA_dino_a2_d_Tracks}, {"DNA_dino_a2_e_joint", &kDNA_dino_a2_e_Tracks}, {"DNA_dino_a2_f_joint", &kDNA_dino_a2_f_Tracks}, {"DNA_dino_a3_a_joint", &kDNA_dino_a3_a_Tracks}, {"DNA_dino_a3_b_joint", &kDNA_dino_a3_b_Tracks}, {"DNA_dino_a3_c_joint", &kDNA_dino_a3_c_Tracks}, {"DNA_dino_a3_d_joint", &kDNA_dino_a3_d_Tracks}, {"DNA_dino_al_a_joint", &kDNA_dino_al_a_Tracks}, {"DNA_dino_al_b_joint", &kDNA_dino_al_a_Tracks}, {"DNA_dino_al_c_joint", &kDNA_dino_al_a_Tracks}, {"DNA_dino_al_d_joint", &kDNA_dino_al_a_Tracks}, {"DNA_dino_al_e_joint", &kDNA_dino_al_a_Tracks}, {"DNA_dino_al_f_joint", &kDNA_dino_al_a_Tracks}, {"DNA_dino_al_g_joint", &kDNA_dino_al_a_Tracks}, {"DNA_dino_al_h_joint", &kDNA_dino_al_a_Tracks}, {0, &kNoTracks}};
 extern const TrackBinding kDNA_dino_alr_Joints[19] = {{"DNA_dino_a1_a_joint", &kDNA_dino_a1_a_Tracks}, {"DNA_dino_a1_b_joint", &kDNA_dino_a1_b_Tracks}, {"DNA_dino_a1_c_joint", &kDNA_dino_a1_c_Tracks}, {"DNA_dino_a1_d_joint", &kDNA_dino_a1_d_Tracks}, {"DNA_dino_a2_a_joint", &kDNA_dino_a2_a_Tracks}, {"DNA_dino_a2_b_joint", &kDNA_dino_a2_b_Tracks}, {"DNA_dino_a2_c_joint", &kDNA_dino_a2_c_Tracks}, {"DNA_dino_a2_d_joint", &kDNA_dino_a2_d_Tracks}, {"DNA_dino_a2_e_joint", &kDNA_dino_a2_e_Tracks}, {"DNA_dino_a2_f_joint", &kDNA_dino_a2_f_Tracks}, {"DNA_dino_a3_a_joint", &kDNA_dino_a3_a_Tracks}, {"DNA_dino_a3_b_joint", &kDNA_dino_a3_b_Tracks}, {"DNA_dino_a3_c_joint", &kDNA_dino_a3_c_Tracks}, {"DNA_dino_a3_d_joint", &kDNA_dino_a3_d_Tracks}, {"DNA_dino_alr_a_joint", &kDNA_dino_al_a_Tracks}, {"DNA_dino_alr_b_joint", &kDNA_dino_al_a_Tracks}, {"DNA_dino_alr_c_joint", &kDNA_dino_al_a_Tracks}, {"DNA_dino_alr_d_joint", &kDNA_dino_al_a_Tracks}, {0, &kNoTracks}};
 extern const TrackKey kDNA_dino_a4_b_Tracks3[6] = { { 0, 0, 3.0f }, { 60, 0, 0.0f }, { 180, 0, -1.0f }, { 300, 0, 0.0f }, { 360, 0, 3.0f }, { -1, 0, 0.0f } };
-extern const void *const kDNA_dino_a4_a_Tracks[21] = {(const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, kDNA_dino_a4_b_Tracks3, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x00000000, (const void *)0x41100000, (const void *)HALF_WORDS(60, 0), (const void *)0x00000000, (const void *)HALF_WORDS(180, 0), (const void *)0xC0200000, (const void *)HALF_WORDS(300, 0), (const void *)0x00000000, (const void *)HALF_WORDS(360, 0), (const void *)0x41100000, (const void *)HALF_WORDS(-1, 0), (const void *)0x00000000};
+extern const TrackSet kDNA_dino_a4_a_Tracks = {{0, 0, 0, kDNA_dino_a4_b_Tracks3, 0, 0, 0, 0, 0}};
+/* Nothing reads these keys. */
+extern const TrackKey kDNA_dino_a4_a_UnusedKeys[6] = { { 0, 0, 9.0f }, { 60, 0, 0.0f }, { 180, 0, -2.5f }, { 300, 0, 0.0f }, { 360, 0, 9.0f }, { -1, 0, 0.0f } };
 extern const TrackSet kDNA_dino_a4_b_Tracks = {{0, 0, 0, kDNA_dino_a4_b_Tracks3, 0, 0, 0, 0, 0}};
 extern const TrackKey kDNA_dino_a4_c_Tracks3[6] = { { 0, 0, -3.0f }, { 60, 0, -6.0f }, { 180, 0, -7.0f }, { 300, 0, -6.0f }, { 360, 0, -3.0f }, { -1, 0, 0.0f } };
 extern const TrackKey kDNA_dino_a4_c_Tracks4[6] = { { 0, 0, 0.0f }, { 60, 0, 0.0f }, { 180, 0, 12.0f }, { 300, 0, 12.0f }, { 360, 0, 0.0f }, { -1, 0, 0.0f } };
@@ -968,10 +963,10 @@ extern const TrackKey kDNA_dino_a5_d_Tracks3[12] = { { 0, 0, 25.0f }, { 30, 0, 3
 extern const TrackSet kDNA_dino_a5_d_Tracks = {{0, 0, 0, kDNA_dino_a5_d_Tracks3, 0, 0, 0, 0, 0}};
 extern const TrackKey kDNA_dino_as_a_Tracks6[4] = { { 0, 0, 4.4f }, { 60, 0, 2.4f }, { 90, 0, 4.4f }, { -1, 0, 0.0f } };
 extern const TrackSet kDNA_dino_as_a_Tracks = {{0, 0, 0, 0, 0, 0, kDNA_dino_as_a_Tracks6, kDNA_dino_as_a_Tracks6, 0}};
-extern const TrackBinding kDNA_dino_as_Joints[27] = {{"DNA_dino_a1_a_joint", &kDNA_dino_a1_a_Tracks}, {"DNA_dino_a1_b_joint", &kDNA_dino_a1_b_Tracks}, {"DNA_dino_a1_c_joint", &kDNA_dino_a1_c_Tracks}, {"DNA_dino_a1_d_joint", &kDNA_dino_a1_d_Tracks}, {"DNA_dino_a2_a_joint", &kDNA_dino_a2_a_Tracks}, {"DNA_dino_a2_b_joint", &kDNA_dino_a2_b_Tracks}, {"DNA_dino_a2_c_joint", &kDNA_dino_a2_c_Tracks}, {"DNA_dino_a2_d_joint", &kDNA_dino_a2_d_Tracks}, {"DNA_dino_a2_e_joint", &kDNA_dino_a2_e_Tracks}, {"DNA_dino_a2_f_joint", &kDNA_dino_a2_f_Tracks}, {"DNA_dino_a3_a_joint", &kDNA_dino_a3_a_Tracks}, {"DNA_dino_a3_b_joint", &kDNA_dino_a3_b_Tracks}, {"DNA_dino_a3_c_joint", &kDNA_dino_a3_c_Tracks}, {"DNA_dino_a3_d_joint", &kDNA_dino_a3_d_Tracks}, {"DNA_dino_a4_a_joint", (const TrackSet *)kDNA_dino_a4_a_Tracks}, {"DNA_dino_a4_b_joint", &kDNA_dino_a4_b_Tracks}, {"DNA_dino_a4_c_joint", &kDNA_dino_a4_c_Tracks}, {"DNA_dino_a4_d_joint", &kDNA_dino_a4_d_Tracks}, {"DNA_dino_a5_a_joint", &kDNA_dino_a5_a_Tracks}, {"DNA_dino_a5_b_joint", &kDNA_dino_a5_b_Tracks}, {"DNA_dino_a5_c_joint", &kDNA_dino_a5_c_Tracks}, {"DNA_dino_a5_d_joint", &kDNA_dino_a5_d_Tracks}, {"DNA_dino_as_a_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_as_b_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_as_c_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_as_d_joint", &kDNA_dino_as_a_Tracks}, {0, &kNoTracks}};
+extern const TrackBinding kDNA_dino_as_Joints[27] = {{"DNA_dino_a1_a_joint", &kDNA_dino_a1_a_Tracks}, {"DNA_dino_a1_b_joint", &kDNA_dino_a1_b_Tracks}, {"DNA_dino_a1_c_joint", &kDNA_dino_a1_c_Tracks}, {"DNA_dino_a1_d_joint", &kDNA_dino_a1_d_Tracks}, {"DNA_dino_a2_a_joint", &kDNA_dino_a2_a_Tracks}, {"DNA_dino_a2_b_joint", &kDNA_dino_a2_b_Tracks}, {"DNA_dino_a2_c_joint", &kDNA_dino_a2_c_Tracks}, {"DNA_dino_a2_d_joint", &kDNA_dino_a2_d_Tracks}, {"DNA_dino_a2_e_joint", &kDNA_dino_a2_e_Tracks}, {"DNA_dino_a2_f_joint", &kDNA_dino_a2_f_Tracks}, {"DNA_dino_a3_a_joint", &kDNA_dino_a3_a_Tracks}, {"DNA_dino_a3_b_joint", &kDNA_dino_a3_b_Tracks}, {"DNA_dino_a3_c_joint", &kDNA_dino_a3_c_Tracks}, {"DNA_dino_a3_d_joint", &kDNA_dino_a3_d_Tracks}, {"DNA_dino_a4_a_joint", &kDNA_dino_a4_a_Tracks}, {"DNA_dino_a4_b_joint", &kDNA_dino_a4_b_Tracks}, {"DNA_dino_a4_c_joint", &kDNA_dino_a4_c_Tracks}, {"DNA_dino_a4_d_joint", &kDNA_dino_a4_d_Tracks}, {"DNA_dino_a5_a_joint", &kDNA_dino_a5_a_Tracks}, {"DNA_dino_a5_b_joint", &kDNA_dino_a5_b_Tracks}, {"DNA_dino_a5_c_joint", &kDNA_dino_a5_c_Tracks}, {"DNA_dino_a5_d_joint", &kDNA_dino_a5_d_Tracks}, {"DNA_dino_as_a_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_as_b_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_as_c_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_as_d_joint", &kDNA_dino_as_a_Tracks}, {0, &kNoTracks}};
 extern const TrackKey kDNA_dino_a4_c_Tracks24[6] = { { 0, 0, 0.0f }, { 60, 0, 0.0f }, { 180, 0, -12.0f }, { 300, 0, -12.0f }, { 360, 0, 0.0f }, { -1, 0, 0.0f } };
 extern const TrackSet kDNA_dino_a4_c_Tracks2 = {{0, 0, 0, kDNA_dino_a4_c_Tracks3, kDNA_dino_a4_c_Tracks24, 0, 0, 0, 0}};
-extern const TrackBinding kDNA_dino_asr_Joints[27] = {{"DNA_dino_a1_a_joint", &kDNA_dino_a1_a_Tracks}, {"DNA_dino_a1_b_joint", &kDNA_dino_a1_b_Tracks}, {"DNA_dino_a1_c_joint", &kDNA_dino_a1_c_Tracks}, {"DNA_dino_a1_d_joint", &kDNA_dino_a1_d_Tracks}, {"DNA_dino_a2_a_joint", &kDNA_dino_a2_a_Tracks}, {"DNA_dino_a2_b_joint", &kDNA_dino_a2_b_Tracks}, {"DNA_dino_a2_c_joint", &kDNA_dino_a2_c_Tracks}, {"DNA_dino_a2_d_joint", &kDNA_dino_a2_d_Tracks}, {"DNA_dino_a2_e_joint", &kDNA_dino_a2_e_Tracks}, {"DNA_dino_a2_f_joint", &kDNA_dino_a2_f_Tracks}, {"DNA_dino_a3_a_joint", &kDNA_dino_a3_a_Tracks}, {"DNA_dino_a3_b_joint", &kDNA_dino_a3_b_Tracks}, {"DNA_dino_a3_c_joint", &kDNA_dino_a3_c_Tracks}, {"DNA_dino_a3_d_joint", &kDNA_dino_a3_d_Tracks}, {"DNA_dino_a4_a_joint", (const TrackSet *)kDNA_dino_a4_a_Tracks}, {"DNA_dino_a4_b_joint", &kDNA_dino_a4_b_Tracks}, {"DNA_dino_a4_c_joint", &kDNA_dino_a4_c_Tracks2}, {"DNA_dino_a4_d_joint", &kDNA_dino_a4_d_Tracks}, {"DNA_dino_a5_a_joint", &kDNA_dino_a5_a_Tracks}, {"DNA_dino_a5_b_joint", &kDNA_dino_a5_b_Tracks}, {"DNA_dino_a5_c_joint", &kDNA_dino_a4_c_Tracks2}, {"DNA_dino_a5_d_joint", &kDNA_dino_a5_d_Tracks}, {"DNA_dino_asr_a_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_asr_b_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_asr_c_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_asr_d_joint", &kDNA_dino_as_a_Tracks}, {0, &kNoTracks}};
+extern const TrackBinding kDNA_dino_asr_Joints[27] = {{"DNA_dino_a1_a_joint", &kDNA_dino_a1_a_Tracks}, {"DNA_dino_a1_b_joint", &kDNA_dino_a1_b_Tracks}, {"DNA_dino_a1_c_joint", &kDNA_dino_a1_c_Tracks}, {"DNA_dino_a1_d_joint", &kDNA_dino_a1_d_Tracks}, {"DNA_dino_a2_a_joint", &kDNA_dino_a2_a_Tracks}, {"DNA_dino_a2_b_joint", &kDNA_dino_a2_b_Tracks}, {"DNA_dino_a2_c_joint", &kDNA_dino_a2_c_Tracks}, {"DNA_dino_a2_d_joint", &kDNA_dino_a2_d_Tracks}, {"DNA_dino_a2_e_joint", &kDNA_dino_a2_e_Tracks}, {"DNA_dino_a2_f_joint", &kDNA_dino_a2_f_Tracks}, {"DNA_dino_a3_a_joint", &kDNA_dino_a3_a_Tracks}, {"DNA_dino_a3_b_joint", &kDNA_dino_a3_b_Tracks}, {"DNA_dino_a3_c_joint", &kDNA_dino_a3_c_Tracks}, {"DNA_dino_a3_d_joint", &kDNA_dino_a3_d_Tracks}, {"DNA_dino_a4_a_joint", &kDNA_dino_a4_a_Tracks}, {"DNA_dino_a4_b_joint", &kDNA_dino_a4_b_Tracks}, {"DNA_dino_a4_c_joint", &kDNA_dino_a4_c_Tracks2}, {"DNA_dino_a4_d_joint", &kDNA_dino_a4_d_Tracks}, {"DNA_dino_a5_a_joint", &kDNA_dino_a5_a_Tracks}, {"DNA_dino_a5_b_joint", &kDNA_dino_a5_b_Tracks}, {"DNA_dino_a5_c_joint", &kDNA_dino_a4_c_Tracks2}, {"DNA_dino_a5_d_joint", &kDNA_dino_a5_d_Tracks}, {"DNA_dino_asr_a_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_asr_b_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_asr_c_joint", &kDNA_dino_as_a_Tracks}, {"DNA_dino_asr_d_joint", &kDNA_dino_as_a_Tracks}, {0, &kNoTracks}};
 extern const TrackKey kDNA_dino_c_a_Tracks0[37] = { { 0, 0, 4881.12f }, { 60, 0, 4629.21f }, { 120, 0, 4336.29f }, { 180, 0, 4080.42f }, { 240, 0, 3974.32f }, { 300, 0, 3952.59f }, { 360, 0, 3745.03f }, { 420, 0, 3378.43f }, { 480, 0, 2936.68f }, { 540, 0, 2534.54f }, { 600, 0, 2138.3f }, { 660, 0, 1687.48f }, { 720, 0, 1235.7f }, { 780, 0, 799.54f }, { 840, 0, 550.14f }, { 900, 0, 600.9f }, { 960, 0, 1001.71f }, { 1020, 0, 1368.98f }, { 1080, 0, 1588.86f }, { 1140, 0, 1818.83f }, { 1200, 0, 2182.71f }, { 1260, 0, 2589.52f }, { 1320, 0, 3021.02f }, { 1380, 0, 3462.31f }, { 1440, 0, 3857.79f }, { 1500, 0, 4168.74f }, { 1560, 0, 4344.89f }, { 1620, 0, 4343.12f }, { 1680, 0, 4216.3f }, { 1740, 0, 4035.72f }, { 1800, 0, 3920.68f }, { 1860, 0, 4051.59f }, { 1920, 0, 4435.8f }, { 1980, 0, 4838.84f }, { 2040, 0, 4945.42f }, { 2070, 0, 4881.12f }, { -1, 0, 0.0f } };
 extern const TrackKey kDNA_dino_c_a_Tracks1[37] = { { 0, 0, 519.07f }, { 60, 0, 600.19f }, { 120, 0, 483.28f }, { 180, 0, 187.21f }, { 240, 0, 140.09f }, { 300, 0, 199.33f }, { 360, 0, 312.23f }, { 420, 0, 411.65f }, { 480, 0, 496.57f }, { 540, 0, 542.78f }, { 600, 0, 544.26f }, { 660, 0, 494.37f }, { 720, 0, 434.78f }, { 780, 0, 442.03f }, { 840, 0, 557.24f }, { 900, 0, 726.05f }, { 960, 0, 779.57f }, { 1020, 0, 681.24f }, { 1080, 0, 491.28f }, { 1140, 0, 229.14f }, { 1200, 0, 152.54f }, { 1260, 0, 241.24f }, { 1320, 0, 364.99f }, { 1380, 0, 466.76f }, { 1440, 0, 522.08f }, { 1500, 0, 548.7f }, { 1560, 0, 564.09f }, { 1620, 0, 576.61f }, { 1680, 0, 585.22f }, { 1740, 0, 589.37f }, { 1800, 0, 590.0f }, { 1860, 0, 590.0f }, { 1920, 0, 590.0f }, { 1980, 0, 589.69f }, { 2040, 0, 559.03f }, { 2070, 0, 519.07f }, { -1, 0, 0.0f } };
 extern const TrackKey kDNA_dino_c_a_Tracks2[37] = { { 0, 0, -2858.35f }, { 60, 0, -2490.12f }, { 120, 0, -2154.61f }, { 180, 0, -1788.43f }, { 240, 0, -1347.08f }, { 300, 0, -892.48f }, { 360, 0, -504.8f }, { 420, 0, -249.59f }, { 480, 0, -206.0f }, { 540, 0, -420.82f }, { 600, 0, -653.02f }, { 660, 0, -695.93f }, { 720, 0, -630.66f }, { 780, 0, -736.52f }, { 840, 0, -1094.95f }, { 900, 0, -1507.56f }, { 960, 0, -1658.21f }, { 1020, 0, -1420.48f }, { 1080, 0, -1065.17f }, { 1140, 0, -767.13f }, { 1200, 0, -508.77f }, { 1260, 0, -314.64f }, { 1320, 0, -218.54f }, { 1380, 0, -280.01f }, { 1440, 0, -504.95f }, { 1500, 0, -841.11f }, { 1560, 0, -1262.76f }, { 1620, 0, -1720.68f }, { 1680, 0, -2162.47f }, { 1740, 0, -2586.01f }, { 1800, 0, -3028.8f }, { 1860, 0, -3462.59f }, { 1920, 0, -3688.15f }, { 1980, 0, -3509.52f }, { 2040, 0, -3074.84f }, { 2070, 0, -2858.35f }, { -1, 0, 0.0f } };
@@ -1194,56 +1189,7 @@ extern const float kFireShowArea[4] = {0.0f, -5400.0f, 1200.0f, -3500.0f};
 
 Vec g_emberScale = {30.0f * kEmberScaleBase[0], 80.0f * kEmberScaleBase[1], 0.0f};
 
-static inline float JObjGetTranslationX(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DB574, 0x3F1, lbl_806DB57C);
-    }
-    return jobj->translate.x;
-}
-
-static inline float JObjGetTranslationY(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DB574, 0x3FD, lbl_806DB57C);
-    }
-    return jobj->translate.y;
-}
-
-static inline float JObjGetTranslationZ(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DB574, 0x409, lbl_806DB57C);
-    }
-    return jobj->translate.z;
-}
-
-static inline unsigned char JObjMtxIsDirty(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DB574, 0x25D, lbl_806DB57C);
-    }
-    unsigned int flags = jobj->flags;
-    unsigned char dirty = 0;
-    if (!(flags & 0x00800000) && (flags & 0x40)) {
-        dirty = 1;
-    }
-    return dirty;
-}
-
-static inline void JObjSetupMatrix(HSD_JObj *jobj) {
-    if (jobj == 0) {
-        __assert(lbl_806DB574, 0x47C, lbl_806DB57C);
-    }
-    if (jobj != 0) {
-        if (JObjMtxIsDirty(jobj)) {
-            HSD_JObjSetupMatrixSub(jobj);
-        }
-    }
-}
-
-static inline float (*JObjGetMtx(HSD_JObj *jobj))[4] {
-    JObjSetupMatrix(jobj);
-    return jobj->mtx;
-}
-
-static inline void SetEmberPosition(Ember *ember, const Vec *position, float velocityZ) {
+inline void Ember::SetPosition(const Vec *position, float velocityZ) {
     float half;
     float vx, vy, vz;
     float sx, sy, sz;
@@ -1251,7 +1197,7 @@ static inline void SetEmberPosition(Ember *ember, const Vec *position, float vel
     sx = g_emberScale.x;
     sy = g_emberScale.y;
     sz = g_emberScale.z;
-    ember->vel.z = velocityZ;
+    vel.z = velocityZ;
     /* fakematch (register allocation): the cast changes nothing in the value,
      * but the product then gets a register of its own (the scale's) instead
      * of the velocity's. natural: `vx *= sx;`, 12 lines off, or the product
@@ -1266,32 +1212,36 @@ static inline void SetEmberPosition(Ember *ember, const Vec *position, float vel
      * operators (12-24 and 12-25, about 6000 forms): 6 lines at best
      * (`vx = sx * vx;`, only the operand order of the three products).
      * 12-25 17:10Z (lane 3): stores or loads through a cursor advanced by
-     * hand (`*dst++ = ...`, `vx = *src++;`, both, with `*=`): 12 lines. */
-    vx = ember->vel.x;
+     * hand (`*dst++ = ...`, `vx = *src++;`, both, with `*=`): 12 lines.
+     * 12-28: 900 forms with loops over the three components (unrolled by
+     * the compiler; scale in an array or read in place): 23 at best.
+     * Later 12-28: 60 forms with compound and chained assignments: 6 again
+     * (`vx = sx *= vx;`), 10 with `sx = vx = vx * sx;`. */
+    vx = vel.x;
     vx = (float)(vx * sx);
-    ember->pos.x = half * vx + position->x;
-    vy = ember->vel.y;
+    pos.x = half * vx + position->x;
+    vy = vel.y;
     vy = (float)(vy * sy);
-    ember->pos.y = half * vy + position->y;
-    vz = ember->vel.z;
+    pos.y = half * vy + position->y;
+    vz = vel.z;
     vz = (float)(vz * sz);
-    ember->pos.z = half * vz + position->z;
+    pos.z = half * vz + position->z;
 }
 
-static inline void DrawHinoko(Hinoko *h) {
+inline void Hinoko::DrawHinoko() {
     int c;
     int i;
-    if (h->model && h->joints[0] && h->joints[1] && h->joints[2] && Cull_SphereVisible(h->pos, lbl_806DB540)) {
+    if (model && joints[0] && joints[1] && joints[2] && Cull_SphereVisible(pos, lbl_806DB540)) {
         for (c = 0; c < 3; c++) {
             Mtx em;
-            GXChannel ch(h->joints[c], HSD_JObjGetDObj(h->joints[c]), 0x40000000, 1);
+            GXChannel ch(joints[c], HSD_JObjGetDObj(joints[c]), 0x40000000, 1);
             for (i = 0; i < 20; i++) {
-                if (h->embers[i].active && h->embers[i].color == c) {
-                    PSMTXScale(em, h->embers[i].scale, h->embers[i].scale, h->embers[i].scale);
-                    em[0][3] = h->embers[i].pos.x;
-                    em[1][3] = h->embers[i].pos.y;
-                    em[2][3] = h->embers[i].pos.z;
-                    h->model->SetColorAlphaOnly(h->embers[i].alpha, 0);
+                if (embers[i].active && embers[i].color == c) {
+                    PSMTXScale(em, embers[i].scale, embers[i].scale, embers[i].scale);
+                    em[0][3] = embers[i].pos.x;
+                    em[1][3] = embers[i].pos.y;
+                    em[2][3] = embers[i].pos.z;
+                    model->SetColorAlphaOnly(embers[i].alpha, 0);
                     ch.PushTransform(em);
                 }
             }
@@ -1324,9 +1274,9 @@ clDNStartDino::clDNStartDino(HSD_JObj *at) {
         anim->LoadGroup("DNA_startgate_a.dat", 0, gate, kStartGateMotions);
     }
     if (gate && at) {
-        gate->SetJObjPositionX(JObjGetTranslationX(at));
-        gate->SetJObjPositionY(JObjGetTranslationY(at));
-        gate->SetJObjPositionZ(JObjGetTranslationZ(at));
+        gate->SetJObjPositionX(HSD_JObjGetTranslationX(at));
+        gate->SetJObjPositionY(HSD_JObjGetTranslationY(at));
+        gate->SetJObjPositionZ(HSD_JObjGetTranslationZ(at));
     }
     gate->SetAnimLoop(lbl_806DB524, 0, lbl_806DB534, lbl_806DB524, lbl_806DB524);
     if (gate) {
@@ -1374,6 +1324,9 @@ clDNStartDino::~clDNStartDino() {
     DebugPrintf(" DeleteMapEffect : clDNStartDino\n");
 }
 
+/* Before the start only the gate animates. After it, outside linked games,
+ * the start dinosaur breathes fire from both nostrils while the camera can
+ * see it: 180 frames of fire, then a rest of 125. */
 void clDNStartDino::Update() {
     Vec local;
     if (gate == 0 || fire == 0) {
@@ -1410,16 +1363,12 @@ void clDNStartDino::Update() {
             local.x = g_dnStartDinoFireDirX;
             local.y = g_dnStartDinoFireDirY;
             local.z = g_dnStartDinoFireDirZ;
-            float(*mm)[4] = JObjGetMtx(fireL);
+            float(*mm)[4] = HSD_JObjGetMtxPtr(fireL);
             PSMTXMultVecSR(mm, &local, &fireDir[0]);
-            firePos[0].x = mm[0][3];
-            firePos[0].y = mm[1][3];
-            firePos[0].z = mm[2][3];
-            mm = JObjGetMtx(fireR);
+            Mtx_GetTranslation(&firePos[0], mm);
+            mm = HSD_JObjGetMtxPtr(fireR);
             PSMTXMultVecSR(mm, &local, &fireDir[1]);
-            firePos[1].x = mm[0][3];
-            firePos[1].y = mm[1][3];
-            firePos[1].z = mm[2][3];
+            Mtx_GetTranslation(&firePos[1], mm);
             SoundMgr_SetPos(0x34, firePos);
             hinoko->SetPos(firePos);
             hinoko->SetDir(fireDir);
@@ -1478,7 +1427,7 @@ void clDNStartDino::SpawnFire() {
             if (n < lbl_806DB524) {
                 n = -n;
             }
-            n = n / lbl_806DB54C;
+            n /= lbl_806DB54C;
             float s = lbl_806DB534 - n;
             if (g_randTable48[rnd] >= lbl_806DB558) {
                 s = lbl_806DB554;
@@ -1520,6 +1469,10 @@ void clDNStartDino::MovePuff(FirePuff *p) {
     }
 }
 
+/* Whether the camera is where the fire and the gate can be seen. In the
+ * challenge cups both always show, and the fire joints switch by the camera's z.
+ * Note: jointSet is never written, so the joints are looked up by name every
+ * frame. */
 void clDNStartDino::UpdateVisible() {
     Vec eye;
     Vec challengeEye;
@@ -1579,7 +1532,7 @@ void clDNStartDino::Draw() {
             }
         }
     }
-    DrawHinoko(hinoko);
+    hinoko->DrawHinoko();
 }
 
 void Hinoko::Update() {
@@ -1610,7 +1563,7 @@ void Hinoko::Spawn() {
                 float sample = Rand();
                 float velocityZ = lbl_806DB50C;
                 velocityZ = velocityZ * (sample - lbl_806DB508) + dir[i].z;
-                SetEmberPosition(&embers[k], &pos[i], velocityZ);
+                embers[k].SetPosition(&pos[i], velocityZ);
                 embers[k].color = lbl_806DB528 * Rand();
                 embers[k].speed = lbl_806DB52C;
                 embers[k].scale = lbl_806DB530;

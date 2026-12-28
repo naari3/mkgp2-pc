@@ -10,26 +10,25 @@
  * in the reverse of their address order. */
 #include "game/JvsInput.h"
 
-extern "C" {
 #include "game/types/mem_fns.h"
+#include "triforce/amuart.h"
+extern "C" {
 /* triforce/amjvs.h returns unsigned char from AmJvs_GetBaseStatus and
  * AmJvs_GetNodeCount and takes unsigned long channels; with the header the
  * code changes (12-27), so this unit keeps its own view. */
-int AmJvs_GetBaseStatus(void);
-int AmJvs_GetNodeCount(void);
+int AmJvs_GetBaseStatus();
+int AmJvs_GetNodeCount();
 int AmJvs_GetSwitchInfo(int node, unsigned char *players, unsigned char *width);
 int AmJvs_GetAnalogInfo(int node, unsigned char *channels, unsigned char *width);
 int AmJvs_GetCoinSlotCount(int node, unsigned char *counters);
 int AmJvs_GetSwitchByte(int node, unsigned char player, unsigned char byte);
 int AmJvs_GetAnalog(int node, unsigned char channel);
 int AmJvs_GetCoin(int node, unsigned char counter);
-#include "triforce/amuart.h"
 unsigned short g_jvsOperatorBits[16];
 volatile unsigned short g_jvsPlayerButtons[16];
 }
 
-void JvsInput_ClearBuffers()
-{
+void JvsInput_ClearBuffers() {
     memset((void *)g_jvsPlayerButtons, 0, sizeof(g_jvsPlayerButtons));
     memset(g_jvsOperatorBits, 0, sizeof(g_jvsOperatorBits));
 }
@@ -37,22 +36,24 @@ void JvsInput_ClearBuffers()
 enum { CURRENT, PREVIOUS, PRESSED, RELEASED };
 enum { PLAYER_STRIDE = 4, ANALOG_BASE = 4, COUNTER_BASE = 12 };
 
-static inline int PressedButtons(volatile unsigned short *p)
-{
+static inline int PressedButtons(volatile unsigned short *p) {
     unsigned short current = p[CURRENT];
     unsigned short previous = p[PREVIOUS];
     return current & ~previous;
 }
 
-static inline int ReleasedButtons(volatile unsigned short *p)
-{
+static inline int ReleasedButtons(volatile unsigned short *p) {
     int previous = p[PREVIOUS];
     int current = p[CURRENT];
     return previous & ~current;
 }
 
-int JvsInput_Poll()
-{
+/* Reads the JVS boards once a frame: the operator switches (test, service,
+ * from the base status and each board's system byte), up to 4 players' two
+ * switch bytes, 8 analog channels and 4 coin counters, from the last node
+ * and the one before it; then each player's and the operator's pressed and
+ * released edges, and steps the UART. */
+int JvsInput_Poll() {
     unsigned short *operatorEdges;
     unsigned short operatorBits;
     unsigned int invertedOperatorBits;
@@ -79,11 +80,17 @@ int JvsInput_Poll()
     for (;;) {
         int i;
         AmJvs_GetSwitchInfo(node, &playerCount, &buttonWidth);
-        if (playerCount > 4) playerCount = 4;
+        if (playerCount > 4) {
+            playerCount = 4;
+        }
         AmJvs_GetAnalogInfo(node, &analogCount, 0);
-        if (analogCount > 8) analogCount = 8;
+        if (analogCount > 8) {
+            analogCount = 8;
+        }
         AmJvs_GetCoinSlotCount(node, &counterCount);
-        if (counterCount > 4) counterCount = 4;
+        if (counterCount > 4) {
+            counterCount = 4;
+        }
         operatorBits |= AmJvs_GetSwitchByte(node, 0xFF, 0);
         for (i = 0; i < playerCount; ++i) {
             if (playerIndex < 4) {
@@ -102,7 +109,9 @@ int JvsInput_Poll()
                 g_jvsOperatorBits[COUNTER_BASE + counterIndex++] = AmJvs_GetCoin(node, (unsigned char)i);
             }
         }
-        if (node <= AmJvs_GetNodeCount() - 2) break;
+        if (node <= AmJvs_GetNodeCount() - 2) {
+            break;
+        }
         --node;
     }
     {

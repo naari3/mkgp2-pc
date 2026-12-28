@@ -34,6 +34,15 @@ public:
         TYPE_HIGE_MISSILE = 14,
         TYPE_HANAKUSO_BAKUDAN = 15
     };
+    /* state of the item faces that fade in, stay 600 frames and fade out
+     * (TYPE_PIE, TYPE_PUMP, TYPE_HANAKUSO_BAKUDAN); the Upd* steps, TYPE_KAMEN
+     * and TYPE_HIGE_MISSILE (10-13) number their own steps. */
+    enum ItemFaceStep {
+        ITEMFACE_START = 0,
+        ITEMFACE_FADE_IN = 1,
+        ITEMFACE_HOLD = 2,
+        ITEMFACE_FADE_OUT = 3
+    };
     /* clEFacePoly::models, the one drawn over the face */
     enum Pen {
         PEN_NONE = -1,
@@ -46,17 +55,17 @@ public:
     int state;
     int type;
     int sub;
-    int i14;
+    int unused14;    /* unused14, unused1C: cleared, never read */
     float speed;
-    float f1C;
+    float unused1C;
     float faceScale; /* set by clEnemyFace next to clEFacePoly::scale */
     Vec3c pos;
     Vec3c rot;
     float scale;
     Mtx mtx[2];
-    Vec3c pos2;
-    float scale2;
-    Mtx mtxC;
+    Vec3c pos2;      /* the pen's position, or the missile's rise */
+    float penScale;
+    Mtx penMtx;
     Pen mode;
     unsigned char done;
     float alpha;
@@ -67,7 +76,7 @@ public:
     clEFacePolyEffect(KartDriver *o) : timer(0), state(0), type(0), sub(0) {
         speed = 0.0f;
         scale = 1.0f;
-        scale2 = 1.0f;
+        penScale = 1.0f;
         mode = PEN_NONE;
         done = 0;
         alpha = 1.0f;
@@ -79,18 +88,18 @@ public:
         riseOffset.x = riseOffset.y = riseOffset.z = 0.0f;
         PSMTXIdentity(mtx[0]);
         PSMTXIdentity(mtx[1]);
-        PSMTXIdentity(mtxC);
+        PSMTXIdentity(penMtx);
     }
 
     void Clear() {
         sub = 0;
-        i14 = 0;
+        unused14 = 0;
         speed = 0.0f;
-        f1C = 0.0f;
+        unused1C = 0.0f;
         timer = 0;
         state = 0;
         scale = 1.0f;
-        scale2 = 1.0f;
+        penScale = 1.0f;
         alpha = 1.0f;
         mode = PEN_NONE;
         anim = -1;
@@ -102,7 +111,7 @@ public:
         riseOffset.x = riseOffset.y = riseOffset.z = 0.0f;
         PSMTXIdentity(mtx[0]);
         PSMTXIdentity(mtx[1]);
-        PSMTXIdentity(mtxC);
+        PSMTXIdentity(penMtx);
     }
 
     void Shake() {
@@ -120,8 +129,10 @@ public:
     void UpdSlide();
     void Update();
     void Start(int item);
+    void FadeInAndHold();
 };
 
+struct clEFace3D;
 class clEFacePoly {
 public:
     virtual ~clEFacePoly();
@@ -144,6 +155,8 @@ public:
     void DrawPen(const int &pen, float (&projection)[3][4], float (&translation)[3][4], float (&temporary)[3][4]);
     void DrawPoly();
     void Trigger(int item);
+    void FaceScale(float scale);
+    void FacePosition(clEFace3D *face);
 };
 
 #endif /* GAME_TYPES_CLEFACEPOLY_H */

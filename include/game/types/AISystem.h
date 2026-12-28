@@ -10,14 +10,17 @@ extern "C++" {
 class clEnemyThinkBoxInterface;
 
 /* The CPU kart system (clEnemyThinkBox.cpp): the constructor and
- * destructor, then RankingMgr_UpdatePositions
- * the per-frame update. The karts and pair records it drives are globals
- * (Read_U32, g_aiPairRecords). */
+ * destructor, the per-frame Update and the debug RenderAll. The karts and pair records it drives are globals
+ * (g_enemyThinks, g_aiPairRecords). */
 struct AISystem {
     /* The think box ThinkBox_Create made. */
     std::auto_ptr<clEnemyThinkBoxInterface> box;
     AISystem(PathManager *path, clObjCollChecker *coll, int flag);
     ~AISystem();
+    void RenderAll(int arg);
+    void Update();
+    void UpdateAll();
+    clEnemyThinkBoxInterface *GetThinkBox();
 };
 
 #endif /* GAME_TYPES_AISYSTEM_H */

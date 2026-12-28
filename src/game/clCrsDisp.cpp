@@ -4,56 +4,67 @@
 #include "game/types/ResCtrl.h"
 #include "game/GameIds.h"
 #include "game/types/PathManager.h"
+#include "game/types/math_fns.h"
+#include "game/CounterPop.h"
+
+/* Minimap markers. The map images themselves (RES_CP_MAP_*, one per course and
+ * round length) are picked in the constructor. */
+enum CrsDispResource {
+    RES_MARKER_SELF = 0xBCC,      /* the local player's kart */
+    RES_MARKER_PLAYER_1 = 0xBCD,  /* + slot 0..3; versus uses these, also for the local kart */
+    RES_MARKER_OTHER = 0xBD1,     /* any other kart */
+    RES_MARKER_SELF_GLOW = 0xBD2  /* blinks under the local player's marker */
+};
 
 clCrsDisp::clCrsDisp(int unused, int layer_)
     : state(STATE_WAIT), layer(layer_), variant(0), resId(0), order(0), path(0), self(0), x(0.0f), y(0.0f),
-      rotation(0.0f), blink(new clIntCounter), slide(new clFloatCounter(0.0f)), zoom(new clFloatCounter(0.0f)) {
+      rotation(0.0f), blink(new clIntCounter), slide(new clFloatCounter), zoom(new clFloatCounter) {
     zoom->Set(1.0f, 1.0f, 1);
     order = new int[8];
-    resId = 0xC0C;
+    resId = RES_CP_MAP_MH01;
     int cup = CupIndex();
     int longRound = g_longRoundFlag;
     switch (cup) {
     case CUP_MR:
-        resId = longRound == 0 ? 0xC0C : 0xC0E;
+        resId = longRound == 0 ? RES_CP_MAP_MH01 : RES_CP_MAP_MH02;
         break;
     case CUP_DK:
-        resId = longRound == 0 ? 0xC04 : 0xC06;
+        resId = longRound == 0 ? RES_CP_MAP_DK01 : RES_CP_MAP_DK02;
         break;
     case CUP_WC:
-        resId = longRound == 0 ? 0xC00 : 0xC02;
+        resId = longRound == 0 ? RES_CP_MAP_DC01 : RES_CP_MAP_DC02;
         break;
     case CUP_PC:
-        resId = longRound == 0 ? 0xC10 : 0xC12;
-        if (resId == 0xC12) {
-            PreloadResource(0xC14);
+        resId = longRound == 0 ? RES_CP_MAP_PL01 : RES_CP_MAP_PL02_1;
+        if (resId == RES_CP_MAP_PL02_1) {
+            PreloadResource(RES_CP_MAP_PL02_2);
         }
         break;
     case CUP_KP:
-        resId = longRound == 0 ? 0xC08 : 0xC0A;
+        resId = longRound == 0 ? RES_CP_MAP_KC01 : RES_CP_MAP_KC02;
         break;
     case CUP_RB:
-        PreloadResource(0xC16);
-        resId = longRound == 0 ? 0xC18 : 0xC1A;
+        PreloadResource(RES_CP_MAP_RR00);
+        resId = longRound == 0 ? RES_CP_MAP_RR01 : RES_CP_MAP_RR02;
         PreloadResource(resId);
-        resId = 0xC16;
+        resId = RES_CP_MAP_RR00;
         break;
     case CUP_YI:
-        resId = longRound == 0 ? 0xC20 : 0xC22;
+        resId = longRound == 0 ? RES_CP_MAP_YP01 : RES_CP_MAP_YP02;
         break;
     case CUP_DN:
-        resId = longRound == 0 ? 0xC1C : 0xC1E;
+        resId = longRound == 0 ? RES_CP_MAP_WS01 : RES_CP_MAP_WS02;
         break;
     default:
-        resId = longRound == 0 ? 0xC0C : 0xC0E;
+        resId = longRound == 0 ? RES_CP_MAP_MH01 : RES_CP_MAP_MH02;
         break;
     }
     PreloadResource(resId);
-    PreloadResource(0xBCC);
-    PreloadResource(0xBD2);
-    PreloadResource(0xBD1);
+    PreloadResource(RES_MARKER_SELF);
+    PreloadResource(RES_MARKER_SELF_GLOW);
+    PreloadResource(RES_MARKER_OTHER);
     for (int i = 0; i < 4; i++) {
-        PreloadResource(i + 0xBCD);
+        PreloadResource(i + RES_MARKER_PLAYER_1);
     }
     if (CupIndex() == CUP_RB) {
         variant = 0;
@@ -73,19 +84,19 @@ clCrsDisp::clCrsDisp(int unused, int layer_)
     }
     {
         ResCtrl b;
-        b.resId = 0xBD1;
+        b.resId = RES_MARKER_OTHER;
         for (int i = 3; i < 11; i++) {
             sprites[i] = b.CreateHandle(layer);
         }
     }
     {
         ResCtrl c;
-        c.resId = 0xBD2;
+        c.resId = RES_MARKER_SELF_GLOW;
         sprites[1] = c.CreateHandle(layer);
     }
     {
         ResCtrl d;
-        d.resId = 0xBCC;
+        d.resId = RES_MARKER_SELF;
         sprites[2] = d.CreateHandle(layer);
     }
     for (int i = 0; i < 11; i++) {
@@ -105,17 +116,17 @@ clCrsDisp::~clCrsDisp() {
     ReleaseResource(resId);
     switch (CupIndex()) {
     case CUP_PC:
-        ReleaseResource(0xC14);
+        ReleaseResource(RES_CP_MAP_PL02_2);
         break;
     case CUP_RB:
-        ReleaseResource(0xC16);
+        ReleaseResource(RES_CP_MAP_RR00);
         break;
     }
-    ReleaseResource(0xBCC);
-    ReleaseResource(0xBD2);
-    ReleaseResource(0xBD1);
+    ReleaseResource(RES_MARKER_SELF);
+    ReleaseResource(RES_MARKER_SELF_GLOW);
+    ReleaseResource(RES_MARKER_OTHER);
     for (int j = 0; j < 4; j++) {
-        ReleaseResource(j + 0xBCD);
+        ReleaseResource(j + RES_MARKER_PLAYER_1);
     }
 }
 
@@ -123,6 +134,8 @@ extern "C" clCrsDisp *clCrsDisp_Create(int unused, int layer) { return new clCrs
 
 static inline bool IsDisplayPlayer(int playerId) { return playerId == GetDisplayBufferIndex(); }
 
+/* Collects the karts the course map shows (up to 8, playable characters
+ * only) and remembers the one on this screen. */
 void clCrsDisp::SetPath(PathManager *pm) {
     if (pm == 0) {
         return;
@@ -153,8 +166,8 @@ void clCrsDisp::SetPath(PathManager *pm) {
 
 static inline void RotateMapPoint(float angle, float *px, float *pz, float *rx, float *rz) {
     if (0.0f != angle) {
-        float s = sin(angle);
-        float c = cos(angle);
+        float s = sinf(angle);
+        float c = cosf(angle);
         *rx = *px * c - *pz * s;
         *rz = *px * s + *pz * c;
     } else {
@@ -163,13 +176,15 @@ static inline void RotateMapPoint(float angle, float *px, float *pz, float *rx, 
     }
 }
 
-static inline void WorldToMap(clCrsDisp *h, float *ppx, float *ppz) {
+/* World x/z to screen position on the map: course rotation, per-course scale
+ * and offset, clamped to +-500 before the offset. */
+inline void clCrsDisp::WorldToMap(float *ppx, float *ppz) {
     float &px = *ppx;
     float &pz = *ppz;
     const MapInfo *mi;
-    float rot = (mi = &kCourseMapInfo[CupIndex()][h->variant])->rot;
+    float rot = (mi = &kCourseMapInfo[CupIndex()][variant])->rot;
     float ang = 0.017453292f * rot;
-    ang += h->rotation;
+    ang += rotation;
     float rx;
     float rz;
     RotateMapPoint(ang, ppx, ppz, &rx, &rz);
@@ -187,19 +202,24 @@ static inline void WorldToMap(clCrsDisp *h, float *ppx, float *ppz) {
     }
     rx += mi->ox;
     rz += mi->oy;
-    rx -= h->slideX;
-    px = h->x + rx;
-    pz = h->y + rz;
+    rx -= slideX;
+    px = x + rx;
+    pz = y + rz;
 }
 
 static inline void SetMarkerVisible(int sprite, int showAll, bool sameSegment) {
-    int visible = 0;
+    unsigned char visible = 0;
     if (showAll || sameSegment) {
         visible = 1;
     }
     SpriteHandle_SetActiveFlag(sprite, visible);
 }
 
+/* Places a marker per kart: this screen's own (with the blinking halo in
+ * sprites[1]), other players smaller, CPUs plain; a CPU that has finished is
+ * hidden. Outside Yoshi Island only karts on the same map part are shown.
+ * Note: SetPath packs kart indices into order[], but this tests order[i]
+ * and then reads entry i itself. */
 void clCrsDisp::UpdateMarkers() {
     float px = 0.0f;
     float pz = 0.0f;
@@ -229,27 +249,27 @@ void clCrsDisp::UpdateMarkers() {
         if (marker.playerId >= 0 && marker.playerId <= 3) {
             if (marker.playerId == me) {
                 slot = 2;
-                int res = 0xBCC;
+                int res = RES_MARKER_SELF;
                 if (g_gameMode == GAMEMODE_VS) {
-                    res = marker.playerId + 0xBCD;
+                    res = marker.playerId + RES_MARKER_PLAYER_1;
                 }
                 SpriteLayer_SetResource(sprites[2], res);
             } else {
-                SpriteLayer_SetResource(sprites[slot], marker.playerId + 0xBCD);
+                SpriteLayer_SetResource(sprites[slot], marker.playerId + RES_MARKER_PLAYER_1);
                 smallMarker[i] = 1;
             }
         } else if (marker.playerId == 4 && e->kart->goalReached == 1) {
             SpriteHandle_SetActiveFlag(sprites[slot], 0);
             continue;
         } else {
-            SpriteLayer_SetResource(sprites[slot], 0xBD1);
+            SpriteLayer_SetResource(sprites[slot], RES_MARKER_OTHER);
             SpriteHandle_SetScale(sprites[slot], 1.0f, 1.0f);
             smallMarker[i] = 0;
         }
-        float *m = e->kart->GetKartRootMtx();
-        px = m[3];
-        pz = m[11];
-        WorldToMap(this, &px, &pz);
+        float (*m)[4] = e->kart->GetKartRootMtx();
+        px = m[0][3];
+        pz = m[2][3];
+        WorldToMap(&px, &pz);
         SpriteHandle_SetPos(sprites[slot], px, pz);
         SetMarkerVisible(sprites[slot], marker.showAll, marker.mySegment == e->kart->lapSegment);
         if (marker.playerId == me) {
@@ -260,6 +280,10 @@ void clCrsDisp::UpdateMarkers() {
     }
 }
 
+/* Slides the map in during the countdown, pops it at "GO", and slides it out
+ * when hideTimer runs out. Courses with several map parts (Pac-Man long,
+ * Rainbow Road) switch picture by the own kart's lapSegment. Once hidden it
+ * releases the map picture again on every later frame. */
 void clCrsDisp::Update() {
     int res;
     switch (state) {
@@ -305,10 +329,10 @@ void clCrsDisp::Update() {
         ReleaseResource(resId);
         switch (CupIndex()) {
         case CUP_PC:
-            ReleaseResource(0xC14);
+            ReleaseResource(RES_CP_MAP_PL02_2);
             break;
         case CUP_RB:
-            ReleaseResource(0xC16);
+            ReleaseResource(RES_CP_MAP_RR00);
             break;
         }
         return;
@@ -330,22 +354,22 @@ void clCrsDisp::Update() {
             if (longRound == 1) {
                 if (self->lapSegment == 0) {
                     variant = 1;
-                    resId = 0xC12;
+                    resId = RES_CP_MAP_PL02_1;
                 } else {
                     variant = 2;
-                    resId = 0xC14;
+                    resId = RES_CP_MAP_PL02_2;
                 }
             }
         } else if (cup == CUP_RB) {
             if (self->lapSegment == 0) {
                 variant = 0;
-                resId = 0xC16;
+                resId = RES_CP_MAP_RR00;
             } else if (longRound == 0) {
                 variant = 1;
-                resId = 0xC18;
+                resId = RES_CP_MAP_RR01;
             } else {
                 variant = 2;
-                resId = 0xC1A;
+                resId = RES_CP_MAP_RR02;
             }
         }
     }
@@ -375,14 +399,7 @@ void clCrsDisp::Update() {
         }
     }
     zoom->Step();
-    if (zoom->Done()) {
-        float v = zoom->Value();
-        if (1.2f == v) {
-            zoom->Set(1.2f, 1.0f, 4);
-        } else if (1.0f == v) {
-            zoom->Set(1.0f, 1.0f, 1);
-        }
-    }
+    ScaleCounter_ContinuePop(zoom);
     float z = zoom->Value();
     for (int i = 0; i < 3; i++) {
         SpriteHandle_SetScale(sprites[i], z, z);

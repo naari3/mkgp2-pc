@@ -460,7 +460,7 @@ int mkgp2pc_camera_reply(const uint8_t** data, uint32_t* size) {
 /* ---- the game's still-picture decoder ------------------------------------------
  *
  * The four THP library functions on the camera's path
- * (Asset_LoadAndDecompressByType, type 3). The other three output forms
+ * (Asset_LoadAndDecompressByType__FPUcP10THPDecDescPUcPUcPUcScUlUlUc, type 3). The other three output forms
  * (THPDecDecode, THPDecDecodeYUYV, THPDecDecodePlanar) have no caller that runs.
  */
 typedef struct {

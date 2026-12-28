@@ -5,41 +5,40 @@
  * stand in reverse address order (Reset first, GetCoinMilage last). The data
  * keeps its parse order: the item grant tables with the unit's pool (.rodata
  * 0x8039C718), the default player names, PlayerData::Construct's {0,0,0}
- * template, then the card field tables. The functions keep C linkage.
+ * template, then the card field tables. The free functions keep C linkage.
  * PlayerDataCard.cpp before it reads the same pools, but the GC/1.2.5n unit
- * PlayerData_AllCupsCleared3rd sits between the two.
+ * PlayerData_IsUraUnlocked sits between the two.
  */
 #include "game/clsound/ClSound.h"
 #include "game/GameIds.h"
 #include "game/types/PlayerData.h"
+#include "game/CupRankInline.h"
 
 extern "C" {
 
-#define PAIR(a, b) (p->unlockFlags[a] == 1 && p->unlockFlags[b] == 1)
+static inline void CountPairOnce(PlayerData *p, int a, int b, int &n) {
+    if (p->unlockFlags[a] == 1 && p->unlockFlags[b] == 1) {
+        n--;
+    }
+}
 
+/* Counts each item that has two unlock slots once when both are set: the
+ * slots 0x3D/0x3E, 0x3F/0x40, 0x41/0x42, 0x43/0x44 and 0x64/0x65 hold the
+ * M and L forms of the hammer, block, special coin, fire ball and the
+ * plain and W pikopiko hammer (kItemBaseIdTable). */
 static inline int ExcludePairs(PlayerData *p, int n) {
-    if (PAIR(0x3D, 0x3E)) {
-        n--;
-    }
-    if (PAIR(0x3F, 0x40)) {
-        n--;
-    }
-    if (PAIR(0x41, 0x42)) {
-        n--;
-    }
-    if (PAIR(0x43, 0x44)) {
-        n--;
-    }
-    if (PAIR(0x64, 0x65)) {
-        n--;
-    }
+    CountPairOnce(p, 0x3D, 0x3E, n);
+    CountPairOnce(p, 0x3F, 0x40, n);
+    CountPairOnce(p, 0x41, 0x42, n);
+    CountPairOnce(p, 0x43, 0x44, n);
+    CountPairOnce(p, 0x64, 0x65, n);
     return n;
 }
 
 #include "game/PlayerData_GrantItemPrivate.h"
 #include "game/types/shared_data.h"
 /* Shared player-card constant pool, 0x8039C718..0x8039D8C0. */
-extern const float PlayerData_GrantItem_rodata_8039C718[255] = {
+extern const float cardPool[255] = {
     1.0f, 0.699999988079071f, 0.8999999761581421f, 0.0f, 0.0f, 500.0f, 66.66667175292969f, 1000.0f,
     66.66667175292969f, 2000.0f, 66.66667175292969f, 3000.0f, 66.66667175292969f, 4000.0f, 66.66667175292969f, 5000.0f,
     66.66667175292969f, 0.0f, 0.0f, 500.0f, 66.66667175292969f, 1000.0f, 66.66667175292969f, 2000.0f,
@@ -73,58 +72,7 @@ extern const float PlayerData_GrantItem_rodata_8039C718[255] = {
     83.33333587646484f, 0.0f, 0.0f, 500.0f, 83.33333587646484f, 1000.0f, 83.33333587646484f, 2000.0f,
     83.33333587646484f, 3000.0f, 83.33333587646484f, 4000.0f, 83.33333587646484f, 5000.0f, 83.33333587646484f,
 };
-SHARED_STATIC const int g_grantItemPoolNormal[61] = {
-    ITEM_TARAI, ITEM_TERESA, ITEM_HARISENBON, ITEM_KAKUKAKU_TIYA,
-    ITEM_DEKATIBI_TIYA, ITEM_ONBORO_HANDLE, ITEM_JIGEN_BAKUDAN_SMALL, ITEM_MIDORI_KOURA,
-    ITEM_BANANA, ITEM_TATUMAKI, ITEM_GABYOU, ITEM_NEBANEBA_OIL,
-    ITEM_PIE, ITEM_DENGEKI_STICK, ITEM_AMA_GUMO, ITEM_RAI_UN,
-    ITEM_ONCHI_SPEAKER, ITEM_KLAXON, ITEM_BLACK_KOURA, ITEM_SHIELD,
-    ITEM_NURUNURU_KINOKO, ITEM_HEAVY_KINOKO, ITEM_KANNSYAKU_DAMA, ITEM_ENRAKU,
-    ITEM_DOKU_BANANA_HOU_2, ITEM_HIGH_BEAM, ITEM_MEMAI_KIN, ITEM_KYUUSYUU_KINOKO,
-    ITEM_KYODAIKA_KINOKO, ITEM_AKIKAN, ITEM_YUKI_GUMO, ITEM_MAGIC_HAND,
-    ITEM_TOUMEI_KINOKO, ITEM_JUMP_FUUIN_MISILE, ITEM_POOKA, ITEM_ITEM_FUUIN_MISILE,
-    ITEM_KINOKO_HOU_2, ITEM_HANSYA_SHIELD, ITEM_RAKUGAKI_PEN, ITEM_JIGEN_BAKUDAN_BIG,
-    ITEM_HANDLE_KIN, ITEM_ITEM_FUUIN_MISILE, ITEM_RAKUGAKI_PEN, ITEM_YUKI_GUMO,
-    ITEM_BANANA_HOU_2, ITEM_BLACK_KOURA, ITEM_AKIKAN, ITEM_MAGIC_HAND,
-    ITEM_KINOKO_HOU_2, ITEM_KANNSYAKU_DAMA, ITEM_ENRAKU, ITEM_HIGH_BEAM,
-    ITEM_TOUMEI_KINOKO, ITEM_KYODAIKA_KINOKO, ITEM_HEAVY_KINOKO, ITEM_MEMAI_KIN,
-    ITEM_KYUUSYUU_KINOKO, ITEM_SHIELD, ITEM_HANSYA_SHIELD, ITEM_JUMP_FUUIN_MISILE,
-    ITEM_NURUNURU_KINOKO,
-};
-SHARED_STATIC const int g_grantItemPoolNamco[5] = {
-    ITEM_POWER_ESA, ITEM_PIKOPIKO_HAMMER, ITEM_RARRY_X, ITEM_FAIRY,
-    ITEM_BOSS_GARAGA,
-};
-/* Alias item ids (g_itemAliasTable's third column), nearly all of them the
- * aliases of the normal pool's items in that pool's order (the first is
- * RARRY_X's alias; 0x9F and 0x5E are plain ids). The six-entry table below
- * holds the aliases of the Namco pool's items. */
-SHARED_STATIC const int g_grantItemPoolNormalAlias[44] = {
-    256, 169, 172, 176, 173, 174, 175, 185,
-    159, 160, 161, 178, 179, 168, 180, 192,
-    181, 205, 177, 204, 163, 186, 187, 189,
-    203, 182, 166, 162, 184, 190, 191, 183,
-    170, 167, 197, 199, 200, 188, 196, 201,
-    202, 194, 198, 94,
-};
-SHARED_STATIC const int g_grantItemPoolNamcoAlias[6] = {
-    258, 252, 254, 253, 257, 254,
-};
-SHARED_STATIC const int g_grantItemPoolTripleA[6] = {
-    ITEM_TRIPLE_SHELL, ITEM_TRIPLE_BANANA, ITEM_TRIPLE_TARAI, ITEM_TRIPLE_ENMAKU,
-    ITEM_TRIPLE_TERESA, ITEM_TRIPLE_PIE,
-};
-SHARED_STATIC const int g_grantItemPoolTripleB[6] = {
-    ITEM_TRIPLE_GABYOU, ITEM_TRIPLE_KAKUKAKU_TIYA, ITEM_TRIPLE_HARISENBON, ITEM_TRIPLE_TATUMAKI,
-    ITEM_TRIPLE_KURO_KOURA, ITEM_TRIPLE_RAKUGAKI_PEN,
-};
-SHARED_STATIC const UnlockCategories g_grantItemPoolLists = {
-    {ITEM_GOLD_KOURA, ITEM_GOLD_BANANA, ITEM_GOLD_TARAI}, {
-        {g_grantItemPoolNormal, 61}, {g_grantItemPoolNormalAlias, 44}, {g_grantItemPoolTripleA, 6},
-        {g_grantItemPoolTripleB, 6}, {g_grantItemPoolNamco, 5}, {g_grantItemPoolNamcoAlias, 6},
-        {g_grantItemPoolLists.gold, 3}
-    }
-};
+#include "game/item_pools.h"
 extern const int kItemBaseIdTable[PLAYERDATA_ITEM_COUNT] = {
     ITEM_TARAI, ITEM_TERESA, ITEM_HARISENBON, ITEM_KAKUKAKU_TIYA,
     ITEM_DEKATIBI_TIYA, ITEM_ONBORO_HANDLE, ITEM_MIDORI_KOURA, ITEM_TATUMAKI,
@@ -159,230 +107,258 @@ extern const int kItemBaseIdTable[PLAYERDATA_ITEM_COUNT] = {
     ITEM_TIBIKKO_GUSURI,
 };
 extern const UnlockRemap kItemUnlockRemap[3] = {
-    {61, 0, 63},
-    {50, 1, 51},
-    {57, 2, 58},
+    { ITEM_MIDORI_KOURA, 0, ITEM_GOLD_KOURA },
+    { ITEM_BANANA, 1, ITEM_GOLD_BANANA },
+    { ITEM_TARAI, 2, ITEM_GOLD_TARAI },
 };
 SHARED_STATIC const UnlockGrant kItemUnlockGrants[120] = {
-    {36, 60, 49, -1, -1},
-    {95, 67, 53, -1, -1},
-    {96, 67, 53, -1, -1},
-    {96, 68, 53, -1, -1},
-    {95, 68, 53, -1, -1},
-    {2, 61, 50, -1, -1},
-    {1, 61, 50, -1, -1},
-    {1, 62, 50, -1, -1},
-    {2, 62, 50, -1, -1},
-    {68, 63, 51, -1, -1},
-    {67, 63, 51, -1, -1},
-    {67, 64, 51, -1, -1},
-    {68, 64, 51, -1, -1},
-    {38, 65, 52, -1, -1},
-    {37, 65, 52, -1, -1},
-    {37, 66, 52, -1, -1},
-    {38, 66, 52, -1, -1},
-    {77, 69, 54, -1, -1},
-    {117, 73, 58, -1, -1},
-    {11, 70, 55, -1, -1},
-    {81, 71, 56, -1, -1},
-    {13, 72, 57, -1, -1},
-    {76, 74, 59, -1, -1},
-    {120, 78, 63, -1, -1},
-    {10, 75, 60, -1, -1},
-    {86, 76, 61, -1, -1},
-    {12, 77, 62, -1, -1},
-    {66, 79, 64, -1, -1},
-    {65, 83, 68, -1, -1},
-    {18, 80, 65, -1, -1},
-    {111, 81, 66, -1, -1},
-    {20, 82, 67, -1, -1},
-    {59, 84, 69, -1, -1},
-    {71, 88, 73, -1, -1},
-    {3, 85, 70, -1, -1},
-    {88, 86, 71, -1, -1},
-    {24, 87, 72, -1, -1},
-    {72, 89, 74, -1, -1},
-    {55, 93, 78, -1, -1},
-    {6, 90, 75, -1, -1},
-    {52, 91, 76, -1, -1},
-    {19, 92, 77, -1, -1},
-    {42, 94, 79, -1, -1},
-    {56, 98, 83, -1, -1},
-    {9, 95, 80, -1, -1},
-    {119, 96, 81, -1, -1},
-    {17, 97, 82, -1, -1},
-    {122, 99, 84, -1, -1},
-    {118, 104, 88, -1, -1},
-    {4, 100, 85, -1, -1},
-    {5, 100, 85, -1, -1},
-    {5, 101, 85, -1, -1},
-    {4, 101, 85, -1, -1},
-    {97, 102, 86, -1, -1},
-    {39, 103, 87, -1, -1},
-    {107, 105, 89, -1, -1},
-    {106, 109, 93, -1, -1},
-    {7, 106, 90, -1, -1},
-    {121, 107, 91, -1, -1},
-    {15, 108, 92, -1, -1},
-    {33, 110, 94, -1, -1},
-    {136, 111, 95, -1, -1},
-    {137, 112, 96, -1, -1},
-    {138, 113, 97, -1, -1},
-    {139, 114, 98, -1, -1},
-    {140, 115, 99, -1, -1},
-    {142, 116, 100, -1, -1},
-    {143, 117, 101, -1, -1},
-    {144, 118, 102, -1, -1},
-    {145, 119, 103, -1, -1},
-    {146, 120, 104, -1, -1},
-    {63, 6, 0, -1, -1},
-    {51, 8, 1, -1, -1},
-    {58, 0, 2, -1, -1},
-    {115, 14, 3, -1, -1},
-    {113, 15, 4, -1, -1},
-    {60, 16, 5, -1, -1},
-    {44, 17, 6, -1, -1},
-    {62, 18, 7, -1, -1},
-    {34, 19, 8, -1, -1},
-    {155, 20, 9, -1, -1},
-    {29, 21, 10, -1, -1},
-    {105, 22, 11, -1, -1},
-    {64, 23, 12, -1, -1},
-    {108, 24, 13, -1, -1},
-    {82, 25, 14, -1, -1},
-    {49, 26, 15, -1, -1},
-    {150, 27, 16, -1, -1},
-    {25, 28, 17, -1, -1},
-    {48, 29, 18, -1, -1},
-    {114, 30, 19, -1, -1},
-    {109, 31, 20, -1, -1},
-    {28, 32, 21, -1, -1},
-    {89, 33, 22, -1, -1},
-    {116, 34, 23, -1, -1},
-    {110, 35, 24, -1, -1},
-    {35, 36, 25, -1, -1},
-    {85, 37, 26, -1, -1},
-    {148, 38, 27, -1, -1},
-    {147, 39, 28, -1, -1},
-    {149, 40, 29, -1, -1},
-    {153, 41, 30, -1, -1},
-    {152, 42, 31, -1, -1},
-    {157, 43, 32, -1, -1},
-    {151, 44, 33, -1, -1},
-    {154, 45, 34, -1, -1},
-    {123, 46, 35, -1, -1},
-    {124, 47, 36, -1, -1},
-    {127, 48, 37, -1, -1},
-    {128, 49, 38, -1, -1},
-    {129, 50, 39, -1, -1},
-    {126, 51, 40, -1, -1},
-    {130, 52, 41, -1, -1},
-    {131, 53, 42, -1, -1},
-    {132, 54, 43, -1, -1},
-    {134, 55, 44, -1, -1},
-    {135, 56, 45, -1, -1},
-    {133, 57, 46, -1, -1},
-    {94, 58, 47, -1, -1},
-    {47, 59, 48, -1, -1},
+    { ITEM_STAR, 60, 49, -1, -1 },
+    { ITEM_FIRE_BALL_M, 67, 53, -1, -1 },
+    { ITEM_FIRE_BALL_L, 67, 53, -1, -1 },
+    { ITEM_FIRE_BALL_L, 68, 53, -1, -1 },
+    { ITEM_FIRE_BALL_M, 68, 53, -1, -1 },
+    { ITEM_HAMMER_M, 61, 50, -1, -1 },
+    { ITEM_HAMMER_L, 61, 50, -1, -1 },
+    { ITEM_HAMMER_L, 62, 50, -1, -1 },
+    { ITEM_HAMMER_M, 62, 50, -1, -1 },
+    { ITEM_BLOCK_M, 63, 51, -1, -1 },
+    { ITEM_BLOCK_L, 63, 51, -1, -1 },
+    { ITEM_BLOCK_L, 64, 51, -1, -1 },
+    { ITEM_BLOCK_M, 64, 51, -1, -1 },
+    { ITEM_SPECIAL_COIN_M, 65, 52, -1, -1 },
+    { ITEM_SPECIAL_COIN_L, 65, 52, -1, -1 },
+    { ITEM_SPECIAL_COIN_L, 66, 52, -1, -1 },
+    { ITEM_SPECIAL_COIN_M, 66, 52, -1, -1 },
+    { ITEM_WANWAN, 69, 54, -1, -1 },
+    { ITEM_HANAKUSO_BAKUDAN, 73, 58, -1, -1 },
+    { ITEM_BIYOYON_PUNCH, 70, 55, -1, -1 },
+    { ITEM_ONARA, 71, 56, -1, -1 },
+    { ITEM_NINNIKU, 72, 57, -1, -1 },
+    { ITEM_BOM_HEI, 74, 59, -1, -1 },
+    { ITEM_PRINCESS_BIRD, 78, 63, -1, -1 },
+    { ITEM_FRYING_PAN, 75, 60, -1, -1 },
+    { ITEM_PAKKUN_FLOWER, 76, 61, -1, -1 },
+    { ITEM_CAKE, 77, 62, -1, -1 },
+    { ITEM_HEART, 79, 64, -1, -1 },
+    { ITEM_KUPPA_NO_KOURA, 83, 68, -1, -1 },
+    { ITEM_HONOO_NO_MOTO, 80, 65, -1, -1 },
+    { ITEM_KILLER_2, 81, 66, -1, -1 },
+    { ITEM_NIKU, 82, 67, -1, -1 },
+    { ITEM_DOSSUN, 84, 69, -1, -1 },
+    { ITEM_DOKU_KINOKO, 88, 73, -1, -1 },
+    { ITEM_KINOKO_HAMMER, 85, 70, -1, -1 },
+    { ITEM_KINOKO_NO_KONA, 86, 71, -1, -1 },
+    { ITEM_GENKI_KINOKO, 87, 72, -1, -1 },
+    { ITEM_GENKAKU_KINOKO, 89, 74, -1, -1 },
+    { ITEM_TARU, 93, 78, -1, -1 },
+    { ITEM_10T_HAMMER, 90, 75, -1, -1 },
+    { ITEM_JUMBO_BANANA, 91, 76, -1, -1 },
+    { ITEM_OISII_BANANA, 92, 77, -1, -1 },
+    { ITEM_CONGA, 94, 79, -1, -1 },
+    { ITEM_GOROGOR_TAMAGO, 98, 83, -1, -1 },
+    { ITEM_HARISEN, 95, 80, -1, -1 },
+    { ITEM_NAZO_NO_TAMAGO, 96, 81, -1, -1 },
+    { ITEM_MELON, 97, 82, -1, -1 },
+    { ITEM_BERO, 99, 84, -1, -1 },
+    { ITEM_POOKA, 104, 88, -1, -1 },
+    { ITEM_PIKOPIKO_HAMMER, 100, 85, -1, -1 },
+    { ITEM_PIKOPIKO_HAMMER_W, 100, 85, -1, -1 },
+    { ITEM_PIKOPIKO_HAMMER_W, 101, 85, -1, -1 },
+    { ITEM_PIKOPIKO_HAMMER, 101, 85, -1, -1 },
+    { ITEM_RARRY_X, 102, 86, -1, -1 },
+    { ITEM_FAIRY, 103, 87, -1, -1 },
+    { ITEM_BOSS_GARAGA, 105, 89, -1, -1 },
+    { ITEM_PETIT_MONSTER, 109, 93, -1, -1 },
+    { ITEM_MONSTER_HAMMER, 106, 90, -1, -1 },
+    { ITEM_BIKUURI_BALL, 107, 91, -1, -1 },
+    { ITEM_MONSTER_ESA, 108, 92, -1, -1 },
+    { ITEM_REIKONKA, 110, 94, -1, -1 },
+    { ITEM_HIGE_MISSILE, 111, 95, -1, -1 },
+    { ITEM_SPANNER, 112, 96, -1, -1 },
+    { ITEM_NISE_MARIO_COIN, 113, 97, -1, -1 },
+    { ITEM_EIYO_DRINK, 114, 98, -1, -1 },
+    { ITEM_UNIBO, 115, 99, -1, -1 },
+    { ITEM_MAME_BLOCK, 116, 100, -1, -1 },
+    { ITEM_DODEKA_ENPITU, 117, 101, -1, -1 },
+    { ITEM_BAGUBAGUTI, 118, 102, -1, -1 },
+    { ITEM_MAME_DRINK, 119, 103, -1, -1 },
+    { ITEM_TIBIKKO_GUSURI, 120, 104, -1, -1 },
+    { ITEM_GOLD_KOURA, 6, 0, -1, -1 },
+    { ITEM_GOLD_BANANA, 8, 1, -1, -1 },
+    { ITEM_GOLD_TARAI, 0, 2, -1, -1 },
+    { ITEM_AMA_GUMO, 14, 3, -1, -1 },
+    { ITEM_RAI_UN, 15, 4, -1, -1 },
+    { ITEM_ONCHI_SPEAKER, 16, 5, -1, -1 },
+    { ITEM_KLAXON, 17, 6, -1, -1 },
+    { ITEM_BLACK_KOURA, 18, 7, -1, -1 },
+    { ITEM_SHIELD, 19, 8, -1, -1 },
+    { ITEM_BANANA_TRAIN, 20, 9, -1, -1 },
+    { ITEM_HEAVY_KINOKO, 21, 10, -1, -1 },
+    { ITEM_KANNSYAKU_DAMA, 22, 11, -1, -1 },
+    { ITEM_ENRAKU, 23, 12, -1, -1 },
+    { ITEM_BANANA_HOU_2, 24, 13, -1, -1 },
+    { ITEM_HIGH_BEAM, 25, 14, -1, -1 },
+    { ITEM_MEMAI_KIN, 26, 15, -1, -1 },
+    { ITEM_NEZUMI_BAKUDAN, 27, 16, -1, -1 },
+    { ITEM_KYODAIKA_KINOKO, 28, 17, -1, -1 },
+    { ITEM_HANDLE_KIN, 29, 18, -1, -1 },
+    { ITEM_YUKI_GUMO, 30, 19, -1, -1 },
+    { ITEM_DOKU_BANANA_HOU_2, 31, 20, -1, -1 },
+    { ITEM_TOUMEI_KINOKO, 32, 21, -1, -1 },
+    { ITEM_JUMP_FUUIN_MISILE, 33, 22, -1, -1 },
+    { ITEM_ITEM_FUUIN_MISILE, 34, 23, -1, -1 },
+    { ITEM_KINOKO_HOU_2, 35, 24, -1, -1 },
+    { ITEM_HANSYA_SHIELD, 36, 25, -1, -1 },
+    { ITEM_RAKUGAKI_PEN, 37, 26, -1, -1 },
+    { ITEM_OJAMA_FRAME, 38, 27, -1, -1 },
+    { ITEM_KAMEN, 39, 28, -1, -1 },
+    { ITEM_USA_MIMI, 40, 29, -1, -1 },
+    { ITEM_SUPER_STAR, 41, 30, -1, -1 },
+    { ITEM_GUNYA_GUMMI, 42, 31, -1, -1 },
+    { ITEM_PUMP, 43, 32, -1, -1 },
+    { ITEM_BIKURI_HAKO, 44, 33, -1, -1 },
+    { ITEM_MAGNET, 45, 34, -1, -1 },
+    { ITEM_TRIPLE_SHELL, 46, 35, -1, -1 },
+    { ITEM_TRIPLE_BANANA, 47, 36, -1, -1 },
+    { ITEM_TRIPLE_TARAI, 48, 37, -1, -1 },
+    { ITEM_TRIPLE_ENMAKU, 49, 38, -1, -1 },
+    { ITEM_TRIPLE_TERESA, 50, 39, -1, -1 },
+    { ITEM_TRIPLE_PIE, 51, 40, -1, -1 },
+    { ITEM_TRIPLE_GABYOU, 52, 41, -1, -1 },
+    { ITEM_TRIPLE_KAKUKAKU_TIYA, 53, 42, -1, -1 },
+    { ITEM_TRIPLE_HARISENBON, 54, 43, -1, -1 },
+    { ITEM_TRIPLE_TATUMAKI, 55, 44, -1, -1 },
+    { ITEM_TRIPLE_KURO_KOURA, 56, 45, -1, -1 },
+    { ITEM_TRIPLE_RAKUGAKI_PEN, 57, 46, -1, -1 },
+    { ITEM_WARAI_BUKURO, 58, 47, -1, -1 },
+    { ITEM_JIGEN_BAKUDAN_BIG, 59, 48, -1, -1 },
 };
 #include "game/PlayStats.h"
-static inline int ExcludePairsFlags(PlayerData *p, int n) {
-    if (p->unlockFlags[0x3D] == 1 && p->unlockFlags[0x3E] == 1) n--;
-    if (p->unlockFlags[0x3F] == 1 && p->unlockFlags[0x40] == 1) n--;
-    if (p->unlockFlags[0x41] == 1 && p->unlockFlags[0x42] == 1) n--;
-    if (p->unlockFlags[0x43] == 1 && p->unlockFlags[0x44] == 1) n--;
-    if (p->unlockFlags[0x64] == 1 && p->unlockFlags[0x65] == 1) n--;
-    return n;
-}
-static inline int CountUnlocked(PlayerData *p) {
+inline int PlayerData::CountUnlocked() {
     int n = 0, i;
-    for (i = 0; i < PLAYERDATA_ITEM_COUNT; i++) if (p->unlockFlags[i] == 1) n++;
-    return ExcludePairsFlags(p, n);
-}
-static inline int CheckRemap(PlayerData *p, const UnlockRemap *r, int id) {
-    if (r->baseId == id && p->extraFlags[r->flagIdx] == 1) return r->resultId;
-    return -1;
-}
-static inline int Resolve(PlayerData *p, int idx) {
-    const UnlockRemap *remap;
-    int id, i, r;
-    if (idx < 0 || (unsigned int)idx >= PLAYERDATA_ITEM_COUNT) return 0;
-    id = kItemBaseIdTable[idx];
-    remap = kItemUnlockRemap;
-    for (i = 0; i < 3; i++, remap++) {
-        r = CheckRemap(p, remap, id);
-        if (r >= 0) { id = r; break; }
+    for (i = 0; i < PLAYERDATA_ITEM_COUNT; i++) {
+        if (unlockFlags[i] == 1) {
+            n++;
+        }
     }
-    return id;
+    return ExcludePairs(this, n);
 }
-
-/* The same lookup as Resolve above, for callers that pass the record as
- * bytes. */
-static inline int CheckRemapBytes(unsigned char *self, const UnlockRemap *r, int id) {
-    if (r->baseId == id && ((PlayerData *)self)->extraFlags[r->flagIdx] == 1) {
+inline int PlayerData::CheckRemap(const UnlockRemap *r, int id) {
+    if (r->baseId == id && extraFlags[r->flagIdx] == 1) {
         return r->resultId;
     }
     return -1;
+}
+inline int PlayerData::Resolve(int idx) {
+    const UnlockRemap *remap;
+    int id, i, r;
+    if (idx < 0 || (unsigned int)idx >= PLAYERDATA_ITEM_COUNT) {
+        return 0;
+    }
+    id = kItemBaseIdTable[idx];
+    remap = kItemUnlockRemap;
+    for (i = 0; i < 3; i++, remap++) {
+        r = CheckRemap(remap, id);
+        if (r >= 0) {
+            id = r;
+            break;
+        }
+    }
+    return id;
 }
 
 #include "game/PlayerDataProgressPrivate.h"
 #include "game/RoundResult.h"
 
-#include "game/types/text_word.h"
 
 #include "game/clGame.h"
 #include "game/types/BackupData.h"
 
+/* How far the current class (g_ccClass) is through all eight cup rows:
+ * 1 once every row has its round 3 cleared (cupRank 4), 2 once every row
+ * has round 7 cleared (cupRank 9), else 0. */
 static inline int CompletionStage(void) {
     int stage = 0;
     int count = 0;
     int i;
     for (i = 0; i < 8; i++) {
         int rank = g_playerData.cupRank[g_ccClass][i];
-        if (rank >= 4) count++;
+        if (rank >= 4) {
+            count++;
+        }
     }
-    if (count == 8) stage = 1;
+    if (count == 8) {
+        stage = 1;
+    }
     count = 0;
     for (i = 0; i < 8; i++) {
         int rank = g_playerData.cupRank[g_ccClass][i];
-        if (rank >= 9) count++;
+        if (rank >= 9) {
+            count++;
+        }
     }
-    if (count == 8) stage = 2;
+    if (count == 8) {
+        stage = 2;
+    }
     return stage;
 }
-static inline unsigned char RankReached(PlayerData *p, int cc, int cup) {
+/* The cup's round 3, its last front round, is cleared (cupRank 4), as
+ * PlayerData_HasReachedRound(p, cc, cup, 3). */
+inline unsigned char PlayerData::RankReached(int cc, int cup) {
     int rank;
-    if (cc < CCCLASS_50 || cc > CCCLASS_150) return 0;
-    if (cup < CUP_MR || cup >= CUP_COUNT) return 0;
-    if (cup >= CUP_MR_CHALLENGE) cup -= CUP_MR_CHALLENGE; else cup -= CUP_MR;
-    rank = p->cupRank[(unsigned int)cc][cup];
-    if (rank >= 4) return 1;
+    if (cc < CCCLASS_50 || cc > CCCLASS_150) {
+        return 0;
+    }
+    if (cup < CUP_MR || cup >= CUP_COUNT) {
+        return 0;
+    }
+    ToCupRankColumn(cup);
+    rank = cupRank[(unsigned int)cc][cup];
+    if (rank >= 4) {
+        return 1;
+    }
     return 0;
 }
-static inline unsigned char AllCupsComplete(PlayerData *self, int cc) {
+/* Every cup but CUP_RB has its round 3 cleared in class cc; the callers
+ * then set g_allCupsComplete[cc]. */
+inline unsigned char PlayerData::AllCupsComplete(int cc) {
     unsigned char all = 1;
     int cup;
     for (cup = CUP_MR; cup <= CUP_DN; cup++) {
-        if (cup != CUP_RB && RankReached(self, cc, cup) == 0) { all = 0; break; }
+        if (cup != CUP_RB && RankReached(cc, cup) == 0) {
+            all = 0;
+            break;
+        }
     }
     return all;
 }
 
 /* Same test as RankReached above without the unsigned index of the class
  * row; the two readers were compiled from different spellings. */
-static inline unsigned char RankReachedSigned(PlayerData *p, int cc, int cup) {
-    if (cc < CCCLASS_50 || cc > CCCLASS_150) return 0;
-    if (cup < CUP_MR || cup >= CUP_COUNT) return 0;
-    if (cup >= CUP_MR_CHALLENGE) cup -= CUP_MR_CHALLENGE; else cup -= CUP_MR;
-    { int rank = p->cupRank[cc][cup];
-    if (rank >= 4) return 1; }
+inline unsigned char PlayerData::RankReachedSigned(int cc, int cup) {
+    if (cc < CCCLASS_50 || cc > CCCLASS_150) {
+        return 0;
+    }
+    if (cup < CUP_MR || cup >= CUP_COUNT) {
+        return 0;
+    }
+    ToCupRankColumn(cup);
+    {
+        int rank = cupRank[cc][cup];
+        if (rank >= 4) {
+            return 1;
+        }
+    }
     return 0;
 }
-static inline unsigned char AllCupsCompleteSigned(PlayerData *self, int cc) {
+inline unsigned char PlayerData::AllCupsCompleteSigned(int cc) {
     unsigned char all = 1;
     int cup;
     for (cup = CUP_MR; cup <= CUP_DN; cup++) {
-        if (cup != CUP_RB && RankReachedSigned(self, cc, cup) == 0) { all = 0; break; }
+        if (cup != CUP_RB && RankReachedSigned(cc, cup) == 0) {
+            all = 0;
+            break;
+        }
     }
     return all;
 }
@@ -390,46 +366,44 @@ static inline unsigned char AllCupsCompleteSigned(PlayerData *self, int cc) {
 #include "game/types/UnlockRemap.h"
 
 /* defined further down; -inline deferred inlines it into PlayerData_HasItem */
-int PlayerData_ResolveUnlockedIdByIndex(unsigned char *self, int idx);
+int PlayerData_ResolveUnlockedIdByIndex(PlayerData *self, int idx);
 
-/* ItemAlias.h declares the list as unsigned char *; this unit passes its
-   signed item lists, so it keeps the signed view. */
-extern int ItemAlias_DestToSource(int, signed char *);
+#include "game/ItemAlias.h"
 
 #include "game/CoinMilestone.h"
 /* The default player names (.data 0x8049B608); their strings come right
  * before PlayerData::Construct's pool slot. */
-extern char lbl_806DA080[];
-extern char lbl_806DA088[];
-extern char lbl_806DA090[];
-extern char lbl_806DA098[];
-extern char lbl_806DA0A0[];
-extern char lbl_806DA0A8[];
-extern char lbl_806DA0B0[];
-extern char lbl_806DA0B8[];
+extern const char g_defaultNameMario[];
+extern const char g_defaultNameLuigi[];
+extern const char g_defaultNameWario[];
+extern const char g_defaultNamePeach[];
+extern const char g_defaultNameKoopa[];
+extern const char g_defaultNameDk[];
+extern const char g_defaultNamePac[];
+extern const char g_defaultNameRed[];
 extern const char *g_defaultPlayerNames[13][2] = {
-    lbl_806DA080,
+    g_defaultNameMario,
     "ｍａｒｉｏ",
-    lbl_806DA088,
+    g_defaultNameLuigi,
     "ｌｕｉｇｉ",
-    lbl_806DA090,
+    g_defaultNameWario,
     "ｗａｒｉｏ",
-    lbl_806DA098,
+    g_defaultNamePeach,
     "ｐｅａｃｈ",
-    lbl_806DA0A0,
+    g_defaultNameKoopa,
     "ｋｉｎｇ",
     "きのぴお",
     "ｔｏａｄ",
     "どんきー",
-    lbl_806DA0A8,
+    g_defaultNameDk,
     "よっしー",
     "ｙｏｓｈｉ",
     "ぱっくまん",
-    lbl_806DA0B0,
+    g_defaultNamePac,
     "みずまっく",
     "Ｍｓ．ｐ",
     "あかべい",
-    lbl_806DA0B8,
+    g_defaultNameRed,
     "わるいーじ",
     "ｗａｌｕ",
     "まめっち",
@@ -449,18 +423,21 @@ static inline int RollRareItem(void) {
     return (rand() % 20 == 0) ? 1 : 0;
 }
 
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
 #include "game/types/mem_fns.h"
 
 /* ---- functions, in reverse address order (-inline deferred) ---- */
 void PlayerData::Reset(unsigned char updateCardUse) {
     int i;
     int j;
-    for (i = 0; i < 6; i++) this->name[i] = 0;
-    for (i = 0; i < PLAYERDATA_ITEM_COUNT; i++) this->unlockFlags[i] = 0;
-    for (j = 0; j < PLAYERDATA_EXTRA_COUNT; j++) this->extraFlags[j] = 0;
+    for (i = 0; i < 6; i++) {
+        this->name[i] = 0;
+    }
+    for (i = 0; i < PLAYERDATA_ITEM_COUNT; i++) {
+        this->unlockFlags[i] = 0;
+    }
+    for (j = 0; j < PLAYERDATA_EXTRA_COUNT; j++) {
+        this->extraFlags[j] = 0;
+    }
     this->selected[0] = -1;
     this->selected[1] = -1;
     this->selected[2] = -1;
@@ -479,19 +456,25 @@ void PlayerData::Reset(unsigned char updateCardUse) {
     this->cardState = CARDVER_CURRENT;
     this->streak = 0;
     unsigned char *flag = this->unlockFlags;
-    for (i = 0; i < 14; i++) *flag++ = 1;
+    for (i = 0; i < 14; i++) {
+        *flag++ = 1;
+    }
     this->lastGetItem = PLAYERDATA_NO_LAST_ITEM;
     this->title = 0;
     this->titleParam = 255;
     this->titleName = 0;
     this->cardUse = 0;
-    if (updateCardUse == 1) SetCardUse(this->cardUse);
+    if (updateCardUse == 1) {
+        SetCardUse(this->cardUse);
+    }
     for (int cc = 0; cc < 3; cc++) {
         for (int cup = 0; cup < 8; cup++) {
             this->cupRank[cc][cup] = 0;
         }
     }
-    for (i = 0; i < 3; i++) g_allCupsComplete[i] = 0;
+    for (i = 0; i < 3; i++) {
+        g_allCupsComplete[i] = 0;
+    }
     this->playCount = 0;
     this->allItems = 0;
     this->writeLocTest = 0;
@@ -505,15 +488,19 @@ void PlayerData::Reset(unsigned char updateCardUse) {
  * other registers). used: no plays left; gold: all three gold items, else
  * each by chance; locTest: a location test card (no plays, no rewards);
  * mileage: the coin mileage, granting its milestone items. */
-void PlayerData::Construct(int character, int count, int clears100, int clears150,
-    unsigned char used, unsigned char gold, unsigned char locTest,
-    int wins, int mileage, unsigned char allItems) {
+void PlayerData::Construct(int character, int count, int clears100, int clears150, unsigned char used,
+                           unsigned char gold, unsigned char locTest, int wins, int mileage,
+                           unsigned char allItems) {
     strcpy((char *)this->name, g_defaultPlayerNames[character][isEnglishVersion()]);
     this->wins = wins;
     this->coinMilage = mileage;
     this->writeLocTest = locTest;
-    if (used == 1) this->playsLeft = 0;
-    if (locTest == 1) this->playsLeft = 0;
+    if (used == 1) {
+        this->playsLeft = 0;
+    }
+    if (locTest == 1) {
+        this->playsLeft = 0;
+    }
     if (this->writeLocTest != 1) {
         int modes[3] = { count, clears100, clears150 };
         int cc;
@@ -530,20 +517,27 @@ void PlayerData::Construct(int character, int count, int clears100, int clears15
                         g_cupId = cup;
                         for (round = 0; round < 4; round++) {
                             int r = round;
-                            if (pass == 1) r = round + 4;
+                            if (pass == 1) {
+                                r = round + 4;
+                            }
                             g_roundIndex = r;
                             CardReward_RollRandomItem();
                             CardReward_Pick(cup, round);
                             GrantItem(CardReward_GetItem(), 1);
                         }
-                        this->cupRank[cc][cup - CUP_MR] = pass == 0 ? (int)CUPRANK_CLEARED : (int)CUPRANK_URA_CLEARED;
+                        this->cupRank[cc][cup - CUP_MR] =
+                            pass == 0 ? (int)CUPRANK_CLEARED : (int)CUPRANK_URA_CLEARED;
                     }
                 }
             }
         }
         if (allItems == 1) {
-            for (i = 14; i <= 59; i++) this->unlockFlags[i] = 1;
-            for (i = 3; i <= 48; i++) this->extraFlags[i] = 1;
+            for (i = 14; i <= 59; i++) {
+                this->unlockFlags[i] = 1;
+            }
+            for (i = 3; i <= 48; i++) {
+                this->extraFlags[i] = 1;
+            }
         }
         if (gold == 1) {
             this->extraFlags[0] = 1;
@@ -568,7 +562,7 @@ void PlayerData::Construct(int character, int count, int clears100, int clears15
                     CoinMilestone *entry;
                     maximum = index;
                     entry = CoinMilestone_Get(index);
-                    if (entry != 0 && entry->type == 1) {
+                    if (entry != 0 && entry->type == MILESTONE_ITEM) {
                         CardReward_PickForCharacter(character);
                         int item = CardReward_GetPicked();
                         g_playerData.GrantItem(item, 1);
@@ -580,29 +574,46 @@ void PlayerData::Construct(int character, int count, int clears100, int clears15
     }
 }
 
-unsigned char PlayerData_HasItem(unsigned char *self, int id, unsigned char aliases) {
+/* 1 when one of self's unlocked items is id. With aliases another form of
+ * the same item counts too (ItemAlias_DestToSource), and the gold shell,
+ * tub and banana count as owned with the plain one. */
+unsigned char PlayerData_HasItem(PlayerData *self, int id, unsigned char aliases) {
     signed char idAlias = 0;
     int source = ItemAlias_DestToSource((unsigned char)id, &idAlias);
     int i;
     for (i = 0; i < PLAYERDATA_ITEM_COUNT; i++) {
-        if (self[i + 0xA8] == 1) { /* unlockFlags[i]; the member form computes the address in another order */
+        if (self->unlockFlags[i] == 1) {
             int item = PlayerData_ResolveUnlockedIdByIndex(self, i);
             unsigned char found = 0;
             if (aliases == 0) {
-                if (id == item) found = 1;
+                if (id == item) {
+                    found = 1;
+                }
             } else {
                 signed char itemAlias = 0;
                 int itemSource = ItemAlias_DestToSource((unsigned char)item, &itemAlias);
                 if (itemSource == source) {
-                    if (itemAlias == 1 && idAlias == 0) found = 1;
-                    else if (itemAlias == 0 && idAlias == 0) found = 1;
-                    else if (itemAlias == 1 && idAlias == 1) found = 1;
+                    if (itemAlias == 1 && idAlias == 0) {
+                        found = 1;
+                    } else if (itemAlias == 0 && idAlias == 0) {
+                        found = 1;
+                    } else if (itemAlias == 1 && idAlias == 1) {
+                        found = 1;
+                    }
                 }
-                if (id == ITEM_GOLD_KOURA && itemSource == ITEM_MIDORI_KOURA) found = 1;
-                if (id == ITEM_GOLD_TARAI && itemSource == ITEM_TARAI) found = 1;
-                if (id == ITEM_GOLD_BANANA && itemSource == ITEM_BANANA) found = 1;
+                if (id == ITEM_GOLD_KOURA && itemSource == ITEM_MIDORI_KOURA) {
+                    found = 1;
+                }
+                if (id == ITEM_GOLD_TARAI && itemSource == ITEM_TARAI) {
+                    found = 1;
+                }
+                if (id == ITEM_GOLD_BANANA && itemSource == ITEM_BANANA) {
+                    found = 1;
+                }
             }
-            if (found == 1) return 1;
+            if (found == 1) {
+                return 1;
+            }
         }
     }
     return 0;
@@ -611,48 +622,81 @@ unsigned char PlayerData_HasItem(unsigned char *self, int id, unsigned char alia
 void PlayerData::RefreshAllCupsComplete() {
     int cc;
     for (cc = CCCLASS_50; cc < CCCLASS_COUNT; cc++) {
-        if (AllCupsCompleteSigned(this, cc) == 1) g_allCupsComplete[cc] = 1;
+        if (AllCupsCompleteSigned(cc) == 1) {
+            g_allCupsComplete[cc] = 1;
+        }
     }
 }
 
+/* Records a clear of round (0-7, 4-7 the ura rounds) of cup (0-based) in
+ * the current class: cupRank rises to round + 1, or round + 2 for an ura
+ * round. When it rose, rankImproved is set and an ending may be chosen,
+ * 0, 2 or 4 for 50, 100 or 150cc and one more after round 7: for round 3
+ * or 7 of any cup in region 2 (or region 1 without the card reader, where
+ * the all-cups milestones count only at their completion stage), and
+ * elsewhere only for cup 5 (Rainbow). The ending goes to g_pendingEnding
+ * and the round result. Also refreshes g_allCupsComplete and the last
+ * cleared class and ura flag. Without update it only clears
+ * g_pendingEnding. */
 void PlayerData::RecordRoundClear(int cup, int round, unsigned char update) {
     g_pendingEnding = -1;
     if (update) {
         PlayerData old = *this;
         int award = -1;
         int cc = g_ccClass;
-        if (round <= 3) {
-            if (this->cupRank[cc][cup] < round + 1) this->cupRank[cc][cup] = round + 1;
+        if (round <= ROUND_INDEX_LAST_NORMAL) {
+            if (this->cupRank[cc][cup] < round + 1) {
+                this->cupRank[cc][cup] = round + 1;
+            }
         } else {
-            if (this->cupRank[cc][cup] < round + 2) this->cupRank[cc][cup] = round + 2;
+            if (this->cupRank[cc][cup] < round + 2) {
+                this->cupRank[cc][cup] = round + 2;
+            }
         }
         if (old.cupRank[cc][cup] != this->cupRank[cc][cup]) {
             RoundResult *status = RoundResult_GetInstance();
             status->rankImproved = 1;
-            if (cc == CCCLASS_100) award = 2;
-            else if (cc == CCCLASS_150) award = 4;
-            else award = 0;
-            if ((signed char)g_backupData.region == 2 ||
-                ((signed char)g_backupData.region == 1 && g_backupData.cardRw == 0)) {
-                if (round == 3) {
-                    if (CompletionStage() == 1) PlayStats_IncAllCupsCleared3rdMilestone();
-                } else if (round == 7) {
+            if (cc == CCCLASS_100) {
+                award = 2;
+            } else if (cc == CCCLASS_150) {
+                award = 4;
+            } else {
+                award = 0;
+            }
+            if (g_backupData.options.region == 2 ||
+                (g_backupData.options.region == 1 && g_backupData.options.cardRw == 0)) {
+                if (round == ROUND_INDEX_LAST_NORMAL) {
+                    if (CompletionStage() == 1) {
+                        PlayStats_IncAllCupsCleared3rdMilestone();
+                    }
+                } else if (round == ROUND_INDEX_LAST) {
                     award++;
-                    if (CompletionStage() == 2) PlayStats_IncAllCupsClearedFinalMilestone();
-                } else award = -1;
+                    if (CompletionStage() == 2) {
+                        PlayStats_IncAllCupsClearedFinalMilestone();
+                    }
+                } else {
+                    award = -1;
+                }
             } else if (cup + 1 == 6) {
-                if (round == 3) PlayStats_IncAllCupsCleared3rdMilestone();
-                else if (round == 7) {
+                if (round == ROUND_INDEX_LAST_NORMAL) {
+                    PlayStats_IncAllCupsCleared3rdMilestone();
+                } else if (round == ROUND_INDEX_LAST) {
                     PlayStats_IncAllCupsClearedFinalMilestone();
                     award++;
-                } else award = -1;
-            } else award = -1;
+                } else {
+                    award = -1;
+                }
+            } else {
+                award = -1;
+            }
         }
         if (award >= 0) {
             g_pendingEnding = award;
             RoundResult_GetInstance()->ending = award;
         }
-        if (AllCupsComplete(this, cc) == 1) g_allCupsComplete[cc] = 1;
+        if (AllCupsComplete(cc) == 1) {
+            g_allCupsComplete[cc] = 1;
+        }
         this->lastClearCupClass = cc;
         this->lastClearCupUra = round >= 4;
     }
@@ -665,11 +709,14 @@ void PlayerData::SetMissGp() {
 }
 
 /* The course index runs over the whole [cup][reverse * 2 + long] table of the
- * class, so the cup is left at 0 below. */
+ * class, so the cup is left at 0 below. Only 100cc and 150cc have a row
+ * (row = cc - 1); a 50cc race marks nothing. MarkCourseVisited is the same. */
 void PlayerData::MarkCourseCompleted() {
     int index = (g_cupId - 1) * 4 + g_longRoundFlag + g_reverseRoundFlag * 2;
     int cc = g_ccClass;
-    if (cc <= CCCLASS_50 || cc > CCCLASS_150) return;
+    if (cc <= CCCLASS_50 || cc > CCCLASS_150) {
+        return;
+    }
     int row = cc - 1;
     if (completed[row][0][index] == 0) {
         RoundResult *result = RoundResult_GetInstance();
@@ -681,14 +728,20 @@ void PlayerData::MarkCourseCompleted() {
 void PlayerData::MarkCourseVisited() {
     int index = (g_cupId - 1) * 4 + g_longRoundFlag + g_reverseRoundFlag * 2;
     int cc = g_ccClass;
-    if (cc <= CCCLASS_50 || cc > CCCLASS_150) return;
+    if (cc <= CCCLASS_50 || cc > CCCLASS_150) {
+        return;
+    }
     int row = cc - 1;
     if (visited[row][0][index] == 0) {
         visited[row][0][index] = 1;
     }
 }
 
-void PlayerData_RecordCupClear(PlayerData *self, int cup, int mode, unsigned char update) {
+/* Hands g_pendingEnding to the round result and clears it. With update,
+ * raises cup's rank (a CupId; challenge ids count as their stage) in the
+ * current class to CUPRANK_CLEARED, or CUPRANK_URA_CLEARED with ura (a
+ * round past the fourth), and sets rankImproved when the rank was lower. */
+void PlayerData_RecordCupClear(PlayerData *self, int cup, int ura, unsigned char update) {
     int pending = g_pendingEnding;
     RoundResult *result = RoundResult_GetInstance();
     result->ending = pending;
@@ -697,22 +750,34 @@ void PlayerData_RecordCupClear(PlayerData *self, int cup, int mode, unsigned cha
         PlayerData old = *self;
         int normalized = cup;
         int cc = g_ccClass;
-        if (cup >= CUP_MR_CHALLENGE && cup <= CUP_DN_CHALLENGE) normalized = cup - 8;
-        if (mode == 0) {
+        if (cup >= CUP_MR_CHALLENGE && cup <= CUP_DN_CHALLENGE) {
+            normalized = cup - 8;
+        }
+        if (ura == 0) {
             if (CupRank(&old, cc, normalized) < CUPRANK_CLEARED) {
-                RoundResult *p = RoundResult_GetInstance(); p->rankImproved = 1;
+                RoundResult *p = RoundResult_GetInstance();
+                p->rankImproved = 1;
             }
-            if (self->cupRank[cc][normalized - 1] < CUPRANK_CLEARED) self->cupRank[cc][normalized - 1] = CUPRANK_CLEARED;
+            if (self->cupRank[cc][normalized - 1] < CUPRANK_CLEARED) {
+                self->cupRank[cc][normalized - 1] = CUPRANK_CLEARED;
+            }
         } else {
             if (CupRank(&old, cc, normalized) < CUPRANK_URA_CLEARED) {
-                RoundResult *p = RoundResult_GetInstance(); p->rankImproved = 1;
+                RoundResult *p = RoundResult_GetInstance();
+                p->rankImproved = 1;
             }
-            if (self->cupRank[cc][normalized - 1] < CUPRANK_URA_CLEARED) self->cupRank[cc][normalized - 1] = CUPRANK_URA_CLEARED;
+            if (self->cupRank[cc][normalized - 1] < CUPRANK_URA_CLEARED) {
+                self->cupRank[cc][normalized - 1] = CUPRANK_URA_CLEARED;
+            }
         }
     }
 }
 
-void PlayerData::GrantSpecialItems(unsigned char goldTarai, unsigned char goldKoura, unsigned char goldBanana, int unused) {
+/* Grants each gold item (tarai, shell, banana) whose flag is 1; if any was,
+ * plays sound 1 and gives title 0x72 to a card without a title. Always
+ * marks the card used. */
+void PlayerData::GrantSpecialItems(unsigned char goldTarai, unsigned char goldKoura, unsigned char goldBanana,
+                                   int unused) {
     if (goldTarai == 1) {
         GrantItem(ITEM_GOLD_TARAI, 1);
     }
@@ -735,7 +800,10 @@ void PlayerData::GrantSpecialItems(unsigned char goldTarai, unsigned char goldKo
     }
 }
 
-int PlayerData_ResolveUnlockedIdByIndex(unsigned char *self, int idx) {
+/* The ItemId that unlock slot idx stands for: its kItemBaseIdTable id, or
+ * the first kItemUnlockRemap upgrade whose extra flag the card has; 0 for
+ * a slot out of range. */
+int PlayerData_ResolveUnlockedIdByIndex(PlayerData *self, int idx) {
     int id;
     int i;
     int r;
@@ -747,7 +815,7 @@ int PlayerData_ResolveUnlockedIdByIndex(unsigned char *self, int idx) {
     id = kItemBaseIdTable[idx];
     remap = kItemUnlockRemap;
     for (i = 0; i < 3; i++, remap++) {
-        r = CheckRemapBytes(self, remap, id);
+        r = self->CheckRemap(remap, id);
         if (r >= 0) {
             id = r;
             break;
@@ -756,26 +824,36 @@ int PlayerData_ResolveUnlockedIdByIndex(unsigned char *self, int idx) {
     return id;
 }
 
+/* Sets the unlock and extra flags of every kItemUnlockGrants entry for id.
+ * With select 1 it also becomes lastGetItem, and when the grant unlocked
+ * the last missing item, allItems is set. */
 void PlayerData::GrantItem(int id, unsigned char select) {
-    int before = CountUnlocked(this);
+    int before = CountUnlocked();
     int flagIdx;
     int i;
     for (i = 0; i < 120; i++) {
         const UnlockGrant *grant = &kItemUnlockGrants[i];
         if (id == grant->id) {
             flagIdx = grant->flagIdx;
-            if (flagIdx >= 0) this->unlockFlags[flagIdx] = 1;
+            if (flagIdx >= 0) {
+                this->unlockFlags[flagIdx] = 1;
+            }
             flagIdx = grant->extraIdx;
-            if (flagIdx >= 0) this->extraFlags[flagIdx] = 1;
+            if (flagIdx >= 0) {
+                this->extraFlags[flagIdx] = 1;
+            }
         }
     }
     if (select == 1) {
         int after;
         for (i = 0; i < PLAYERDATA_ITEM_COUNT; i++) {
-            if (id == Resolve(this, i)) { this->lastGetItem = i; break; }
+            if (id == Resolve(i)) {
+                this->lastGetItem = i;
+                break;
+            }
         }
-        after = CountUnlocked(this);
-        if (before != after && after == ExcludePairsFlags(this, PLAYERDATA_ITEM_COUNT)) {
+        after = CountUnlocked();
+        if (before != after && after == ExcludePairs(this, PLAYERDATA_ITEM_COUNT)) {
             this->allItems = 1;
             PlayStats_OnAllItemsUnlocked_Stub();
         }
@@ -789,6 +867,8 @@ unsigned char PlayerData::HasExtraItem() {
     return 0;
 }
 
+/* How many items the card has unlocked, an item with two slots (see
+ * ExcludePairs) counted once when it has both. */
 int PlayerData::CountItems() {
     int n = 0;
     int i;
@@ -824,8 +904,8 @@ void PlayerData_SetLastKart(PlayerData *p, int kart) {
     p->lastKart = kart;
 }
 
-void AddCoinMilage(PlayerData *p, int n) {
-    p->coinMilage += n;
+void AddCoinMilage(PlayerData *p, int coins) {
+    p->coinMilage += coins;
     if (p->coinMilage >= 99999) {
         p->coinMilage = 99999;
     }
@@ -836,14 +916,12 @@ int GetCoinMilage(PlayerData *p) {
 }
 
 /* ---- card field tables ---- */
-/* Several of the tables and strings below are read by nothing;
- * force_active keeps them, as the original link did. */
-#pragma force_active on
+/* Several of the tables and strings below are read by nothing. */
 
 /* .data 0x8049B608..0x8049BB30: the default player names and the card field
  * layout PlayerDataCard.cpp reads. The tags of 8 bytes or less live in .sdata2
  * just before PlayerDataCard's pool (autodata/sdata2_806DA080.c); the tables
- * may belong to one unit with PlayerDataCard.cpp, but PlayerData_AllCupsCleared3rd
+ * may belong to one unit with PlayerDataCard.cpp, but PlayerData_IsUraUnlocked
  * between them is built with another compiler. */
 #include "game/CardFieldTags.h"
 #include "game/types/BitpackEntry.h"
@@ -1002,51 +1080,50 @@ const char *const g_cardBattleResultTags[36] = {
     "RESULT-GP-150-YI",
     "RESULT-GP-150-DN"
 };
-extern const char lbl_8039E068[] = "bad name string\n";
-extern const char lbl_8039E07C[] = "checksum calc %d backup %d\n";
-extern const char lbl_8039E098[] = "check sum error\n";
-extern const char lbl_8039E0AC[] = "app code ";
-extern const char lbl_8039E0B8[] = "version %d\n";
-extern const char lbl_8039E0C4[] = "******** card unpack **********\n";
-extern const char lbl_8039E0E8[] = "memory null\n";
-extern const char lbl_8039E0F8[] = "_gamecard.unpack is failed\n";
-extern const char lbl_8039E114[] = "convertR2 is failed\n";
-extern const char lbl_8039E12C[] = "convert!!\n";
-extern const char lbl_8039E138[] = "no card data\n";
-extern const char lbl_8039E148[] = "card memory %d(byte) %d(bit) remain %d(bit)\n";
-extern const char lbl_8039E178[] = "******** card pack **********\n";
-extern const char lbl_8039E198[] = "card memory %d(byte) %d(bit)\n";
-extern const char lbl_8039E1B8[] = "over card memory %d\n";
-extern const char lbl_8039E1D0[] = "name           : ";
-extern const char lbl_8039E1E4[] = "volume         : %d\n";
-extern const char lbl_8039E1FC[] = "wins           : %d\n";
-extern const char lbl_8039E214[] = "lose           : %d\n";
-extern const char lbl_8039E22C[] = "ta_record      : %d\n";
-extern const char lbl_8039E244[] = "ta_recStg      : %d\n";
-extern const char lbl_8039E25C[] = "ta_recCrs      : %d\n";
-extern const char lbl_8039E274[] = "ta_recDir      : %d\n";
-extern const char lbl_8039E28C[] = "ta_recClass    : %d\n";
-extern const char lbl_8039E2A4[] = "ta_recChara    : %d\n";
-extern const char lbl_8039E2BC[] = "ta_recKart     : %d\n";
-extern const char lbl_8039E2D4[] = "play_count     : %d\n";
-extern const char lbl_8039E2EC[] = "used           : %d\n";
-extern const char lbl_8039E304[] = "update         : %d\n";
-extern const char lbl_8039E31C[] = "miss_gp        : %d\n";
-extern const char lbl_8039E334[] = "title_id       : %d\n";
-extern const char lbl_8039E34C[] = "title_param    : %d\n";
-extern const char lbl_8039E364[] = "title_name     : %d\n";
-extern const char lbl_8039E37C[] = "chara          : %d\n";
-extern const char lbl_8039E394[] = "kart           : %d\n";
-extern const char lbl_8039E3AC[] = "camera_use     : %d\n";
-extern const char lbl_8039E3C4[] = "in_flag        : %d\n";
-extern const char lbl_8039E3DC[] = "location       : %d\n";
-extern const char lbl_8039E3F4[] = "coin_milage    : %d\n";
-extern const char lbl_8039E40C[] = "last_get_item  : %d\n";
-extern const char lbl_8039E424[] = "itempack       : %d, %d, %d\n";
-extern const char lbl_8039E444[] = "所持アイテム数 : %d\n";
-extern const char lbl_8039E45C[] = "保存アイテム数 : %d\n";
-extern const char lbl_8039E474[] = "results(stage%02d) : %d, %d, %d\n";
-extern const char lbl_8039E498[] = "ghost[%d][%02d] - win : %d - %d\n";
-#pragma force_active reset
+extern const char sCardBadNameString[] = "bad name string\n";
+extern const char sCardChecksumCalc[] = "checksum calc %d backup %d\n";
+extern const char sCardChecksumError[] = "check sum error\n";
+extern const char sCardAppCode[] = "app code ";
+extern const char sCardVersion[] = "version %d\n";
+extern const char sCardUnpackBanner[] = "******** card unpack **********\n";
+extern const char sCardMemoryNull[] = "memory null\n";
+extern const char sCardUnpackFailed[] = "_gamecard.unpack is failed\n";
+extern const char sCardConvertR2Failed[] = "convertR2 is failed\n";
+extern const char sCardConvert[] = "convert!!\n";
+extern const char sCardNoData[] = "no card data\n";
+extern const char sCardMemoryRemain[] = "card memory %d(byte) %d(bit) remain %d(bit)\n";
+extern const char sCardPackBanner[] = "******** card pack **********\n";
+extern const char sCardMemorySize[] = "card memory %d(byte) %d(bit)\n";
+extern const char sCardOverMemory[] = "over card memory %d\n";
+extern const char sCardDumpName[] = "name           : ";
+extern const char sCardDumpVolume[] = "volume         : %d\n";
+extern const char sCardDumpWins[] = "wins           : %d\n";
+extern const char sCardDumpLose[] = "lose           : %d\n";
+extern const char sCardDumpTaRecord[] = "ta_record      : %d\n";
+extern const char sCardDumpTaRecStg[] = "ta_recStg      : %d\n";
+extern const char sCardDumpTaRecCrs[] = "ta_recCrs      : %d\n";
+extern const char sCardDumpTaRecDir[] = "ta_recDir      : %d\n";
+extern const char sCardDumpTaRecClass[] = "ta_recClass    : %d\n";
+extern const char sCardDumpTaRecChara[] = "ta_recChara    : %d\n";
+extern const char sCardDumpTaRecKart[] = "ta_recKart     : %d\n";
+extern const char sCardDumpPlayCount[] = "play_count     : %d\n";
+extern const char sCardDumpUsed[] = "used           : %d\n";
+extern const char sCardDumpUpdate[] = "update         : %d\n";
+extern const char sCardDumpMissGp[] = "miss_gp        : %d\n";
+extern const char sCardDumpTitleId[] = "title_id       : %d\n";
+extern const char sCardDumpTitleParam[] = "title_param    : %d\n";
+extern const char sCardDumpTitleName[] = "title_name     : %d\n";
+extern const char sCardDumpChara[] = "chara          : %d\n";
+extern const char sCardDumpKart[] = "kart           : %d\n";
+extern const char sCardDumpCameraUse[] = "camera_use     : %d\n";
+extern const char sCardDumpInFlag[] = "in_flag        : %d\n";
+extern const char sCardDumpLocation[] = "location       : %d\n";
+extern const char sCardDumpCoinMilage[] = "coin_milage    : %d\n";
+extern const char sCardDumpLastGetItem[] = "last_get_item  : %d\n";
+extern const char sCardDumpItemPack[] = "itempack       : %d, %d, %d\n";
+extern const char sCardDumpItemsHeld[] = "所持アイテム数 : %d\n";
+extern const char sCardDumpItemsStored[] = "保存アイテム数 : %d\n";
+extern const char sCardDumpResults[] = "results(stage%02d) : %d, %d, %d\n";
+extern const char sCardDumpGhost[] = "ghost[%d][%02d] - win : %d - %d\n";
 
 }

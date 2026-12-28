@@ -1,12 +1,11 @@
 /* clDKRain (0x8016ACD4..0x8016B0A0): the rain on the DK course. Inside its
  * zones the camera gets the RainScreen streaks and the rain sound; on the
  * long round DK_jungle_rain.dat scrolls down and fades with them. */
-#include "game/mapeffect/WeatherSystem.h"
+#include "game/RaceSound.h"
 #include "game/clNormal3D.h"
 #include "game/types/clCamera.h"
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/RainScreen.h"
-#include "game/types/reg_args.h"
 #include "../src/game/mapeffect/mapfx16a_private.h"
 #include "game/types/clDKRain.h"
 
@@ -26,12 +25,13 @@ extern const ZoneSrc kDKRainZones[6] = {
 }
 
 extern "C" {
-#include "game/CObjLineBuffer.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 
 }
 
-static inline DObj16A *NextDObj(DObj16A *d) { return d ? d->next : 0; }
+static inline DObj16A *NextDObj(DObj16A *d) {
+    return d ? d->next : 0;
+}
 clDKRain::clDKRain() {
     DebugPrintf(" CreateMapEffect : clDKRain\n");
     screen = new RainScreen;
@@ -46,7 +46,10 @@ clDKRain::clDKRain() {
             void *m = d ? d->material : 0;
             if (m) {
                 TObj16A *t = HSD_MObjGetTObj(m);
-                if (t) { t->s = 2; t->t = 1; }
+                if (t) {
+                    t->s = 2;
+                    t->t = 1;
+                }
             }
         }
     }
@@ -56,7 +59,9 @@ clDKRain::~clDKRain() {
     SoundMgr_Stop(0x3A);
     delete screen;
     delete zone;
-    if (jungleRain) delete jungleRain;
+    if (jungleRain) {
+        delete jungleRain;
+    }
     DebugPrintf(" DeleteMapEffect : clDKRain\n");
 }
 
@@ -83,7 +88,7 @@ void clDKRain::Update() {
                 SoundMgr_PlaySE(0x3A);
             }
             SoundMgr_SetVolume(0x3A, 0x64);
-            screen->Update(CObj_GetFrustum(cam), (float (*)[4])view);
+            screen->Update(cam->GetFrustum(), (float(*)[4])view);
         }
     }
     if (jungleRain) {
@@ -92,7 +97,7 @@ void clDKRain::Update() {
         } else {
             alpha = 0.0f;
         }
-        JObjTree_TranslateTObjs(((clNormal3D *)jungleRain)->GetRootJObj(), 0.0f, -0.1f);
+        JObjTree_TranslateTObjs(jungleRain->GetRootJObj(), 0.0f, -0.1f);
     }
 }
 

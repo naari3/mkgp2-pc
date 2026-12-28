@@ -2607,3 +2607,64 @@ reported, and it went away with upstream's rewrite of the link check unit
 for.
 
 Checks (Linux, 32-bit): as in section 49. Not run: Windows.
+
+## 56. Sixth sync with upstream (2026-12-28, daily run)
+
+Upstream `d006dc22b`, 2060 commits after section 55's, in one day: every
+unit of `src/game` is C++ now, most C functions that took `self` are
+members, the headers under `include/game` are C++ only, about 170 files
+have their functions in the opposite order, units were renamed and joined.
+1659 files differ. No merge conflict.
+
+- Names: `upstream_names.py --apply` rewrote 54 names the port uses. Two
+  kinds of its rewrites had to be taken back by hand: the word `dtor`
+  (an old symbol of that name became `__dt__10clFlowKartFv`, and the tool
+  replaced the parameter name in `mwcc_runtime.c` and `mwcc_cxx_abi.py`),
+  and names with template brackets written into C source. Read its diff.
+- Patches: 35 of 41 did not apply. `patch_retarget.py` merged 13; a `.c`
+  that is a `.cpp` now is followed (git no longer pairs the two), and
+  `<patch> --to <new source path>` names the place of a file that went
+  into another. 23 files were left with conflicts, nearly all because the
+  function had moved inside the file; for those the upstream text was
+  taken and the port's lines put back by function. List:
+  `upstream_requests.md`, "2026-12-28".
+- Three units did not compile after that (port lines with `self`, a
+  `float[3]` passed as `Vec *`).
+- Gone from the port: `port/compat/deque_bridge.c` and the list functions
+  in the `clItemBoxManager.cpp` patch. Both gave C names to MSL container
+  code for units that called it by address name; every unit uses the
+  containers of `port/compat/include` directly now.
+- The game's allocator: no C code calls `Alloc` or `MemoryManager_TimedFree`
+  any more (all `new` / `delete`), so `PORT_ALIASES` lost those entries and
+  `mwcc_runtime.c` calls `mkgp2pc_game_delete` itself.
+- `sGlyphTable` is a file-local object of two units now. The port's menu
+  (`gameui.c`) gets the one of `TextRenderer_Draw.cpp` through
+  `mkgp2pc_glyph_table()`, added in that unit's patch.
+- Stale files in the build folders: `anchor_census.py` and
+  `arg_order_census.py` read every object and `.ll` in `build/pc-*`, and
+  those of renamed units were still there (397 units too many). They were
+  deleted by hand; `link_census.py` itself only links the current units.
+- `arity_census.py`: no entry left (the known one is a member call now).
+- Member functions that test `this == 0` as the original does
+  (`SpriteHandle.cpp`, `Item.cpp`, ...): the game units are compiled with
+  `-O0`, where clang keeps such a test. A build with optimisation would
+  need `-fno-delete-null-pointer-checks`.
+- `sinf`, `cosf`, `atan2f`, `fabsf`: upstream's `math_fns.h` defines them
+  inline with C++ linkage as the rounded double functions. The game objects
+  call those (`_Z4sinff`), not the C library's float versions.
+
+**rand().** The time-out check died eight seconds into the race, in
+`KartFx_DispatchLanding` (`DrawEffectKartFx.cpp`): a "random index 0..2"
+was 17607. `Rand15()` (`Rand.cpp`) returns `rand()`, and the game divides
+by 32767 everywhere. MSL's `rand()` gives 15 bits; the host's gives 31 on
+Linux. Until this sync upstream declared `Rand15` as `unsigned short`,
+which cut the host's number to 16 bits: twice the range the game expects,
+so on Linux half of all random draws came out at the top of their range
+(clamped) or, for floats, up to twice too large, without a crash. Windows'
+`rand()` has 15 bits, so the Windows builds were not affected.
+`port/compat/msl_rand.c` now defines `rand` and `srand` as MSL does
+(the arcade program's copy is `src/MSL_C/rand.c`); the link keeps the two
+names out of the dynamic symbol table, as for `port/compat/wchar16.c`.
+
+Checks (Linux, 32-bit): as in section 49. Not run: Windows (cross link
+of the no-graphics executable only).

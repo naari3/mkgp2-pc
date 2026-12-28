@@ -823,7 +823,7 @@ static void keyboard_tick(void) {
   if (pad) {
     /* The keys still work: their wheel adds to the controller's, a pedal
      * key is the pedal to the floor. 0x5000: what the game takes as full
-     * lock (JvsInput_SetSteeringCalibration). */
+     * lock (SetSteeringCalibration__12clInputJAMMAFi). */
     float steer = padSteer + (float)s_wheel / (float)0x5000;
     rec_analog(0, mkgp2pc_jvs_steer_raw(steer));
     rec_analog(1, keyAccel ? 0xFFFF : mkgp2pc_jvs_pedal_raw(0, padAccel));

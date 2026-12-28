@@ -1,17 +1,19 @@
+/* 0x80167744..0x80169978: immediate-mode 2D helpers: clock digits, a screen
+ * fill, sprites and printf-style text. */
 #include "game/misc3d/Draw2D.h"
 #include "game/TextRenderer_Draw.h"
-#include "game/types/text_word.h"
 #include <stdarg.h>
 #include "game/types/Buf256.h"
 #include "game/types/TextManager.h"
 #include "game/types/ResCtrl.h"
 #include "game/FlowScene.h"
+#include "game/ColorPack.h"
 
-/* Immediate-mode 2D helpers: clock digits, a screen fill, sprites and printf-style text. */
 
 extern "C" {
-/* MSL's <stdio.h> and <wchar.h> are not on the game units' include path */
-int vsprintf(char *, const char *, va_list);
+#include <stdio.h>
+/* by hand, not <wchar.h>: the wide texts here are unsigned short, which
+ * MSL's vswprintf (wchar_t) does not take */
 int vswprintf(unsigned short *, unsigned int, const unsigned short *, va_list);
 #include "game/SpriteHandle.h"
 
@@ -24,27 +26,33 @@ int vswprintf(unsigned short *, unsigned int, const unsigned short *, va_list);
 
 /* RGBA colour word from four channel values. */
 static inline unsigned int PackColor(unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
-    return ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF);
+    return Color_PackRGBA(r, g, b, a);
 }
 
+/* flags: 1 the sprite is added to the picture, 2 the TEV tint. */
+static inline void SetDrawFlags(ResCtrl &r, unsigned int flags) {
+    if (flags & 1) {
+        r.blendMode = 1; /* GX_BM_BLEND */
+        r.blendSrc = 4;  /* GX_BL_SRCALPHA */
+        r.blendDst = 1;  /* GX_BL_ONE: added */
+    }
+    if (flags & 2) {
+        r.mode = RESCTRL_TEV_TINT;
+    }
+}
+
+/* The Draw2D_Sprite* calls draw sprite resource id once, centred on (x, y) in
+ * 640 x 480 screen space, on layer, with the flags of SetDrawFlags; the
+ * suffixes add scale, rotation, alpha or a colour (0 to 1). A negative id
+ * draws nothing. */
 extern "C" void Draw2D_Sprite(int layer, float x, float y, int id, unsigned int flags) {
     if (id < 0) {
         return;
     }
     ResCtrl r;
     r.resId = id;
-    r.flag = 1;
-    r.x = x;
-    r.y = y;
-    r.z = 1.0f;
-    if (flags & 1) {
-        r.blendMode = 1;
-        r.blendSrc = 4;
-        r.blendDst = 1;
-    }
-    if (flags & 2) {
-        r.mode = RESCTRL_TEV_TINT;
-    }
+    r.Show(x, y, 1.0f);
+    SetDrawFlags(r, flags);
     r.DrawOnce(layer);
 }
 
@@ -54,20 +62,9 @@ extern "C" void Draw2D_SpriteScaled(int layer, float x, float y, float sx, float
     }
     ResCtrl r;
     r.resId = id;
-    r.flag = 1;
-    r.x = x;
-    r.y = y;
-    r.z = 1.0f;
-    r.scaleX = sx;
-    r.scaleY = sy;
-    if (flags & 1) {
-        r.blendMode = 1;
-        r.blendSrc = 4;
-        r.blendDst = 1;
-    }
-    if (flags & 2) {
-        r.mode = RESCTRL_TEV_TINT;
-    }
+    r.Show(x, y, 1.0f);
+    r.SetScaleXY(sx, sy);
+    SetDrawFlags(r, flags);
     r.DrawOnce(layer);
 }
 
@@ -77,19 +74,9 @@ extern "C" void Draw2D_SpriteRotated(int layer, float x, float y, float rotation
     }
     ResCtrl r;
     r.resId = id;
-    r.flag = 1;
-    r.x = x;
-    r.y = y;
-    r.z = 1.0f;
+    r.Show(x, y, 1.0f);
     r.rotation = rotation;
-    if (flags & 1) {
-        r.blendMode = 1;
-        r.blendSrc = 4;
-        r.blendDst = 1;
-    }
-    if (flags & 2) {
-        r.mode = RESCTRL_TEV_TINT;
-    }
+    SetDrawFlags(r, flags);
     r.DrawOnce(layer);
 }
 
@@ -100,7 +87,11 @@ void Draw2D_SpriteAlpha(int layer, float x, float y, float alpha, int id, unsign
     r.resId = id;
     r.Show(x, y, 1.0f);
     r.SetColor(0xFFFFFF00 | (unsigned char)(255.0f * alpha));
-    if (flags & 1) { r.blendMode = 1; r.blendSrc = 4; r.blendDst = 1; }
+    if (flags & 1) {
+        r.blendMode = 1; /* GX_BM_BLEND */
+        r.blendSrc = 4;  /* GX_BL_SRCALPHA */
+        r.blendDst = 1;  /* GX_BL_ONE: added */
+    }
     if (flags & 2) r.mode = RESCTRL_TEV_TINT;
     r.DrawOnce(layer);
 }
@@ -112,8 +103,12 @@ void Draw2D_SpriteRGBA(int layer, float x, float y, float red, float green, floa
     ResCtrl r;
     r.resId = id;
     r.Show(x, y, 1.0f);
-    r.SetColor(((unsigned char)(255.0f * red) << 24) | ((unsigned char)(255.0f * green) << 16) | ((unsigned char)(255.0f * blue) << 8) | (unsigned char)(255.0f * alpha));
-    if (flags & 1) { r.blendMode = 1; r.blendSrc = 4; r.blendDst = 1; }
+    r.SetColor(Color_PackRGBA((int)(255.0f * red), (int)(255.0f * green), (int)(255.0f * blue), (int)(255.0f * alpha)));
+    if (flags & 1) {
+        r.blendMode = 1; /* GX_BM_BLEND */
+        r.blendSrc = 4;  /* GX_BL_SRCALPHA */
+        r.blendDst = 1;  /* GX_BL_ONE: added */
+    }
     if (flags & 2) r.mode = RESCTRL_TEV_TINT;
     r.DrawOnce(layer);
 }
@@ -127,7 +122,11 @@ void Draw2D_SpriteScaledAlpha(int layer, float x, float y, float sx, float sy, f
     r.Show(x, y, 1.0f);
     r.SetScaleXY(sx, sy);
     r.SetColor(0xFFFFFF00 | (unsigned char)(255.0f * alpha));
-    if (flags & 1) { r.blendMode = 1; r.blendSrc = 4; r.blendDst = 1; }
+    if (flags & 1) {
+        r.blendMode = 1; /* GX_BM_BLEND */
+        r.blendSrc = 4;  /* GX_BL_SRCALPHA */
+        r.blendDst = 1;  /* GX_BL_ONE: added */
+    }
     if (flags & 2) r.mode = RESCTRL_TEV_TINT;
     r.DrawOnce(layer);
 }
@@ -141,7 +140,11 @@ void Draw2D_SpriteScaledRGBA(int layer, float x, float y, float sx, float sy, fl
     r.Show(x, y, 1.0f);
     r.SetScaleXY(sx, sy);
     r.SetColor(((unsigned char)(255.0f * red) << 24) | ((unsigned char)(255.0f * green) << 16) | ((unsigned char)(255.0f * blue) << 8) | (unsigned char)(255.0f * alpha));
-    if (flags & 1) { r.blendMode = 1; r.blendSrc = 4; r.blendDst = 1; }
+    if (flags & 1) {
+        r.blendMode = 1; /* GX_BM_BLEND */
+        r.blendSrc = 4;  /* GX_BL_SRCALPHA */
+        r.blendDst = 1;  /* GX_BL_ONE: added */
+    }
     if (flags & 2) r.mode = RESCTRL_TEV_TINT;
     r.DrawOnce(layer);
 }
@@ -156,7 +159,11 @@ void Draw2D_SpriteScaledRotAlpha(int layer, float x, float y, float sx, float sy
     r.SetScaleXY(sx, sy);
     r.rotation = rotation;
     r.SetColor(0xFFFFFF00 | (unsigned char)(255.0f * alpha));
-    if (flags & 1) { r.blendMode = 1; r.blendSrc = 4; r.blendDst = 1; }
+    if (flags & 1) {
+        r.blendMode = 1; /* GX_BM_BLEND */
+        r.blendSrc = 4;  /* GX_BL_SRCALPHA */
+        r.blendDst = 1;  /* GX_BL_ONE: added */
+    }
     if (flags & 2) r.mode = RESCTRL_TEV_TINT;
     r.DrawOnce(layer);
 }
@@ -552,8 +559,10 @@ extern "C" {
  * the seconds mark ("), \x81\x40 a full-width space in place of a leading
  * zero, so the clock reads 01'23"456. */
 void Draw2D_TimeF0(int layer, unsigned int flags, float x, float y, float time) {
-    struct Digits { int d[7]; };
-    Digits init = {0};
+    struct Digits {
+        int d[7];
+    };
+    Digits init = { 0 };
     int *digits = init.d;
     digits[0] = Time_GetClockDigit(0, time);
     digits[1] = Time_GetClockDigit(1, time);
@@ -563,25 +572,27 @@ void Draw2D_TimeF0(int layer, unsigned int flags, float x, float y, float time) 
     digits[5] = Time_GetClockDigit(7, time);
     digits[6] = Time_GetClockDigit(8, time);
     if (flags & 1) {
-        Draw2D_TextF0(layer, x,y,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF0(layer, x, y, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5], digits[4],
+                      digits[3], digits[2], digits[1], digits[0]);
     } else if (flags & 2) {
         if (digits[6] == 0) {
-            Draw2D_TextF0(layer, x,y,"\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF0(layer, x, y, "\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d", digits[5], digits[4],
+                          digits[3], digits[2], digits[1], digits[0]);
         } else {
-            Draw2D_TextF0(layer, x,y,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF0(layer, x, y, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5], digits[4],
+                          digits[3], digits[2], digits[1], digits[0]);
         }
     } else {
-        Draw2D_TextF0(layer, x,y,"%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF0(layer, x, y, "%d\x81\x66%d%d\x81\x68%d%d%d", digits[5], digits[4], digits[3], digits[2],
+                      digits[1], digits[0]);
     }
 }
 
 void Draw2D_TimeF0Alpha(int layer, unsigned int flags, float x, float y, float alpha, float time) {
-    struct Digits { int d[7]; };
-    Digits init = {0};
+    struct Digits {
+        int d[7];
+    };
+    Digits init = { 0 };
     int *digits = init.d;
     digits[0] = Time_GetClockDigit(0, time);
     digits[1] = Time_GetClockDigit(1, time);
@@ -591,25 +602,28 @@ void Draw2D_TimeF0Alpha(int layer, unsigned int flags, float x, float y, float a
     digits[5] = Time_GetClockDigit(7, time);
     digits[6] = Time_GetClockDigit(8, time);
     if (flags & 1) {
-        Draw2D_TextF0Alpha(layer, x,y,alpha,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF0Alpha(layer, x, y, alpha, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5],
+                           digits[4], digits[3], digits[2], digits[1], digits[0]);
     } else if (flags & 2) {
         if (digits[6] == 0) {
-            Draw2D_TextF0Alpha(layer, x,y,alpha,"\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF0Alpha(layer, x, y, alpha, "\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d", digits[5],
+                               digits[4], digits[3], digits[2], digits[1], digits[0]);
         } else {
-            Draw2D_TextF0Alpha(layer, x,y,alpha,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF0Alpha(layer, x, y, alpha, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5],
+                               digits[4], digits[3], digits[2], digits[1], digits[0]);
         }
     } else {
-        Draw2D_TextF0Alpha(layer, x,y,alpha,"%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF0Alpha(layer, x, y, alpha, "%d\x81\x66%d%d\x81\x68%d%d%d", digits[5], digits[4],
+                           digits[3], digits[2], digits[1], digits[0]);
     }
 }
 
-void Draw2D_TimeF0RGBA(int layer, unsigned int flags, float x, float y, float red, float green, float blue, float alpha, float time) {
-    struct Digits { int d[7]; };
-    Digits init = {0};
+void Draw2D_TimeF0RGBA(int layer, unsigned int flags, float x, float y, float red, float green, float blue,
+                       float alpha, float time) {
+    struct Digits {
+        int d[7];
+    };
+    Digits init = { 0 };
     int *digits = init.d;
     digits[0] = Time_GetClockDigit(0, time);
     digits[1] = Time_GetClockDigit(1, time);
@@ -619,25 +633,27 @@ void Draw2D_TimeF0RGBA(int layer, unsigned int flags, float x, float y, float re
     digits[5] = Time_GetClockDigit(7, time);
     digits[6] = Time_GetClockDigit(8, time);
     if (flags & 1) {
-        Draw2D_TextF0RGBA(layer, x,y,red,green,blue,alpha,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF0RGBA(layer, x, y, red, green, blue, alpha, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6],
+                          digits[5], digits[4], digits[3], digits[2], digits[1], digits[0]);
     } else if (flags & 2) {
         if (digits[6] == 0) {
-            Draw2D_TextF0RGBA(layer, x,y,red,green,blue,alpha,"\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF0RGBA(layer, x, y, red, green, blue, alpha, "\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d",
+                              digits[5], digits[4], digits[3], digits[2], digits[1], digits[0]);
         } else {
-            Draw2D_TextF0RGBA(layer, x,y,red,green,blue,alpha,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF0RGBA(layer, x, y, red, green, blue, alpha, "%d%d\x81\x66%d%d\x81\x68%d%d%d",
+                              digits[6], digits[5], digits[4], digits[3], digits[2], digits[1], digits[0]);
         }
     } else {
-        Draw2D_TextF0RGBA(layer, x,y,red,green,blue,alpha,"%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF0RGBA(layer, x, y, red, green, blue, alpha, "%d\x81\x66%d%d\x81\x68%d%d%d", digits[5],
+                          digits[4], digits[3], digits[2], digits[1], digits[0]);
     }
 }
 
 void Draw2D_TimeF0Scaled(int layer, unsigned int flags, float x, float y, float sx, float sy, float time) {
-    struct Digits { int d[7]; };
-    Digits init = {0};
+    struct Digits {
+        int d[7];
+    };
+    Digits init = { 0 };
     int *digits = init.d;
     digits[0] = Time_GetClockDigit(0, time);
     digits[1] = Time_GetClockDigit(1, time);
@@ -647,25 +663,27 @@ void Draw2D_TimeF0Scaled(int layer, unsigned int flags, float x, float y, float 
     digits[5] = Time_GetClockDigit(7, time);
     digits[6] = Time_GetClockDigit(8, time);
     if (flags & 1) {
-        Draw2D_TextF0Scaled(layer, x,y,sx,sy,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF0Scaled(layer, x, y, sx, sy, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5],
+                            digits[4], digits[3], digits[2], digits[1], digits[0]);
     } else if (flags & 2) {
         if (digits[6] == 0) {
-            Draw2D_TextF0Scaled(layer, x,y,sx,sy,"\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF0Scaled(layer, x, y, sx, sy, "\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d", digits[5],
+                                digits[4], digits[3], digits[2], digits[1], digits[0]);
         } else {
-            Draw2D_TextF0Scaled(layer, x,y,sx,sy,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF0Scaled(layer, x, y, sx, sy, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5],
+                                digits[4], digits[3], digits[2], digits[1], digits[0]);
         }
     } else {
-        Draw2D_TextF0Scaled(layer, x,y,sx,sy,"%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF0Scaled(layer, x, y, sx, sy, "%d\x81\x66%d%d\x81\x68%d%d%d", digits[5], digits[4],
+                            digits[3], digits[2], digits[1], digits[0]);
     }
 }
 
 void Draw2D_Time(int layer, unsigned int flags, float x, float y, float time) {
-    struct Digits { int d[7]; };
-    Digits init = {0};
+    struct Digits {
+        int d[7];
+    };
+    Digits init = { 0 };
     int *digits = init.d;
     digits[0] = Time_GetClockDigit(0, time);
     digits[1] = Time_GetClockDigit(1, time);
@@ -675,25 +693,27 @@ void Draw2D_Time(int layer, unsigned int flags, float x, float y, float time) {
     digits[5] = Time_GetClockDigit(7, time);
     digits[6] = Time_GetClockDigit(8, time);
     if (flags & 1) {
-        Draw2D_TextF1(layer, x,y,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF1(layer, x, y, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5], digits[4],
+                      digits[3], digits[2], digits[1], digits[0]);
     } else if (flags & 2) {
         if (digits[6] == 0) {
-            Draw2D_TextF1(layer, x,y,"\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF1(layer, x, y, "\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d", digits[5], digits[4],
+                          digits[3], digits[2], digits[1], digits[0]);
         } else {
-            Draw2D_TextF1(layer, x,y,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF1(layer, x, y, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5], digits[4],
+                          digits[3], digits[2], digits[1], digits[0]);
         }
     } else {
-        Draw2D_TextF1(layer, x,y,"%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF1(layer, x, y, "%d\x81\x66%d%d\x81\x68%d%d%d", digits[5], digits[4], digits[3], digits[2],
+                      digits[1], digits[0]);
     }
 }
 
 void Draw2D_TimeAlpha(int layer, unsigned int flags, float x, float y, float alpha, float time) {
-    struct Digits { int d[7]; };
-    Digits init = {0};
+    struct Digits {
+        int d[7];
+    };
+    Digits init = { 0 };
     int *digits = init.d;
     digits[0] = Time_GetClockDigit(0, time);
     digits[1] = Time_GetClockDigit(1, time);
@@ -703,24 +723,27 @@ void Draw2D_TimeAlpha(int layer, unsigned int flags, float x, float y, float alp
     digits[5] = Time_GetClockDigit(7, time);
     digits[6] = Time_GetClockDigit(8, time);
     if (flags & 1) {
-        Draw2D_TextF1Alpha(layer, x,y,alpha,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF1Alpha(layer, x, y, alpha, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5],
+                           digits[4], digits[3], digits[2], digits[1], digits[0]);
     } else if (flags & 2) {
         if (digits[6] == 0) {
-            Draw2D_TextF1Alpha(layer, x,y,alpha,"\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF1Alpha(layer, x, y, alpha, "\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d", digits[5],
+                               digits[4], digits[3], digits[2], digits[1], digits[0]);
         } else {
-            Draw2D_TextF1Alpha(layer, x,y,alpha,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF1Alpha(layer, x, y, alpha, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5],
+                               digits[4], digits[3], digits[2], digits[1], digits[0]);
         }
     } else {
-        Draw2D_TextF1Alpha(layer, x,y,alpha,"%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF1Alpha(layer, x, y, alpha, "%d\x81\x66%d%d\x81\x68%d%d%d", digits[5], digits[4],
+                           digits[3], digits[2], digits[1], digits[0]);
     }
 }
-void Draw2D_TimeRGBA(int layer, unsigned int flags, float x, float y, float red, float green, float blue, float alpha, float time) {
-    struct Digits { int d[7]; };
-    Digits init = {0};
+void Draw2D_TimeRGBA(int layer, unsigned int flags, float x, float y, float red, float green, float blue,
+                     float alpha, float time) {
+    struct Digits {
+        int d[7];
+    };
+    Digits init = { 0 };
     int *digits = init.d;
     digits[0] = Time_GetClockDigit(0, time);
     digits[1] = Time_GetClockDigit(1, time);
@@ -730,24 +753,26 @@ void Draw2D_TimeRGBA(int layer, unsigned int flags, float x, float y, float red,
     digits[5] = Time_GetClockDigit(7, time);
     digits[6] = Time_GetClockDigit(8, time);
     if (flags & 1) {
-        Draw2D_TextF1RGBA(layer, x,y,red,green,blue,alpha,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF1RGBA(layer, x, y, red, green, blue, alpha, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6],
+                          digits[5], digits[4], digits[3], digits[2], digits[1], digits[0]);
     } else if (flags & 2) {
         if (digits[6] == 0) {
-            Draw2D_TextF1RGBA(layer, x,y,red,green,blue,alpha,"\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF1RGBA(layer, x, y, red, green, blue, alpha, "\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d",
+                              digits[5], digits[4], digits[3], digits[2], digits[1], digits[0]);
         } else {
-            Draw2D_TextF1RGBA(layer, x,y,red,green,blue,alpha,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF1RGBA(layer, x, y, red, green, blue, alpha, "%d%d\x81\x66%d%d\x81\x68%d%d%d",
+                              digits[6], digits[5], digits[4], digits[3], digits[2], digits[1], digits[0]);
         }
     } else {
-        Draw2D_TextF1RGBA(layer, x,y,red,green,blue,alpha,"%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF1RGBA(layer, x, y, red, green, blue, alpha, "%d\x81\x66%d%d\x81\x68%d%d%d", digits[5],
+                          digits[4], digits[3], digits[2], digits[1], digits[0]);
     }
 }
 void Draw2D_TimeScaled(int layer, unsigned int flags, float x, float y, float sx, float sy, float time) {
-    struct Digits { int d[7]; };
-    Digits init = {0};
+    struct Digits {
+        int d[7];
+    };
+    Digits init = { 0 };
     int *digits = init.d;
     digits[0] = Time_GetClockDigit(0, time);
     digits[1] = Time_GetClockDigit(1, time);
@@ -757,24 +782,25 @@ void Draw2D_TimeScaled(int layer, unsigned int flags, float x, float y, float sx
     digits[5] = Time_GetClockDigit(7, time);
     digits[6] = Time_GetClockDigit(8, time);
     if (flags & 1) {
-        Draw2D_TextF1Scaled(layer, x,y,sx,sy,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF1Scaled(layer, x, y, sx, sy, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5],
+                            digits[4], digits[3], digits[2], digits[1], digits[0]);
     } else if (flags & 2) {
         if (digits[6] == 0) {
-            Draw2D_TextF1Scaled(layer, x,y,sx,sy,"\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF1Scaled(layer, x, y, sx, sy, "\x81\x40%d\x81\x66%d%d\x81\x68%d%d%d", digits[5],
+                                digits[4], digits[3], digits[2], digits[1], digits[0]);
         } else {
-            Draw2D_TextF1Scaled(layer, x,y,sx,sy,"%d%d\x81\x66%d%d\x81\x68%d%d%d",
-              digits[6],digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+            Draw2D_TextF1Scaled(layer, x, y, sx, sy, "%d%d\x81\x66%d%d\x81\x68%d%d%d", digits[6], digits[5],
+                                digits[4], digits[3], digits[2], digits[1], digits[0]);
         }
     } else {
-        Draw2D_TextF1Scaled(layer, x,y,sx,sy,"%d\x81\x66%d%d\x81\x68%d%d%d",
-          digits[5],digits[4],digits[3],digits[2],digits[1],digits[0]);
+        Draw2D_TextF1Scaled(layer, x, y, sx, sy, "%d\x81\x66%d%d\x81\x68%d%d%d", digits[5], digits[4],
+                            digits[3], digits[2], digits[1], digits[0]);
     }
 }
 }
 
 extern "C" {
+/* Covers the whole screen with one colour (0 to 1 a channel), for fades. */
 void DrawScreenFill(int layer, float red, float green, float blue, float alpha) {
     ResCtrl r;
     r.mode = RESCTRL_TEV_COLOR;
@@ -790,17 +816,29 @@ void DrawScreenFill(int layer, float red, float green, float blue, float alpha) 
 
 extern "C" {
 
+/* Digit `digit` of time t seconds written as m'ss"mmm, from the right: 0-2
+ * the thousandths, 4-5 the seconds, 7-8 the minutes; 3 and 6 are the places
+ * of the seconds and minutes marks (0xB and 0xA). */
 int Time_GetClockDigit(unsigned int digit, float t) {
     switch (digit) {
-    case 0: return (int)(1000.0f * t) % 10;
-    case 1: return (int)(100.0f * t) % 10;
-    case 2: return (int)(10.0f * t) % 10;
-    case 4: return (int)t % 10;
-    case 5: return (int)(t / 10.0f) % 6;
-    case 7: return (int)(t / 60.0f) % 10;
-    case 8: return (int)(t / 600.0f) % 6;
-    case 3: return 0xb;
-    case 6: return 0xa;
+    case 0:
+        return (int)(1000.0f * t) % 10;
+    case 1:
+        return (int)(100.0f * t) % 10;
+    case 2:
+        return (int)(10.0f * t) % 10;
+    case 4:
+        return (int)t % 10;
+    case 5:
+        return (int)(t / 10.0f) % 6;
+    case 7:
+        return (int)(t / 60.0f) % 10;
+    case 8:
+        return (int)(t / 600.0f) % 6;
+    case 3:
+        return 0xb;
+    case 6:
+        return 0xa;
     }
     return 0;
 }

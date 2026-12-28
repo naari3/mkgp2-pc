@@ -2,11 +2,9 @@
 #define GAME_MISC3D_DRAW2D_H
 
 /* game/misc3d/Draw2D.cpp: 2D drawing helpers. `layer` is the sprite layer the
- * draw goes to (SpriteHandle_CreateEx stores it as the handle's type). */
+ * draw goes to (ResCtrl::CreateHandleEx stores it as the handle's type). */
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 /* Sprites from the sprite manager, by sprite id. */
 void Draw2D_Sprite(int layer, float x, float y, int id, unsigned int flags);
@@ -44,7 +42,12 @@ void Draw2D_WTextF1Scaled(int layer, float x, float y, float sx, float sy, const
 void Draw2D_WTextF1ScaledAlpha(int layer, float x, float y, float sx, float sy, float alpha, const unsigned short *fmt, ...);
 void Draw2D_WTextF1ScaledRGBA(int layer, float x, float y, float sx, float sy, float red, float green, float blue, float alpha, const unsigned short *fmt, ...);
 
-/* Race times as clock digits. */
+/* Race times as clock digits, M'SS"mmm with Shift-JIS quote marks. flags 1
+ * prints two minute digits; flags 2 too, but a full-width space for a tens
+ * digit of 0; otherwise one minute digit. Time_GetClockDigit gives digit n
+ * of t seconds laid out as "MM'SS\"mmm" read from the right: 0-2 the
+ * milliseconds, 4-5 the seconds, 7-8 the minutes, and 3 and 6 the separator
+ * codes 0xB and 0xA. */
 void Draw2D_Time(int layer, unsigned int flags, float x, float y, float time);
 void Draw2D_TimeAlpha(int layer, unsigned int flags, float x, float y, float alpha, float time);
 void Draw2D_TimeF0(int layer, unsigned int flags, float x, float y, float time);
@@ -58,8 +61,6 @@ int Time_GetClockDigit(unsigned int digit, float t);
 /* A full-screen colour fill. */
 void DrawScreenFill(int layer, float red, float green, float blue, float alpha);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_MISC3D_DRAW2D_H */

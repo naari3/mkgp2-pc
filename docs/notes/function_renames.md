@@ -1779,7 +1779,7 @@ count of each patch is unchanged.
 
 Inline functions only. clCSSceneChangeSingle.cpp's `SetInput` is gone;
 it and 18 more flow and menu units call `MenuInput_SetEnabled` from
-game/MenuInputEnable.h. Of them the port patches only clFlowEntry.cpp,
+game/MenuInputEnable.h (since 12-28 the member `clMenuInput::SetEnabled`, header removed). Of them the port patches only clFlowEntry.cpp,
 whose patch fails on the same three hunks as before.
 
 ## Item hit inlines (12-25 01:10Z, fable thread)
@@ -3351,7 +3351,7 @@ PcbLink_Destroy	clButtonLamp_Destroy
 2026-12-25 (lane 1): ItemSelect::state -> usesLeft (uses of the held item, 1 or 3; ITEMSELECT_USES_PENDING (-2) while the roulette spins), in game/types/ItemSelect.h.
 2026-12-25 (lane 1): NamCam.c AcError_LogIfError reads the media command result by name (lane 2's AcMediaCmdResult).
 2026-12-25 (lane 1): clCSPartsGetTitle::State (STATE_OPEN .. STATE_ASK_FADE_OUT, STATE_DONE = 99) in game/resultscene_shared.h for the get-title panel's state.
-2026-12-25 (lane 1): NamCamSocket::state is enum NamCamSockState (NAMCAM_SOCK_CLOSE, OPEN, CONNECT, SEND, RECV) in game/types/NamCamSocket.h.; clDKOstrich: Ostrich::State (WAIT, RUN, GONE). CoinSystem: Coin::state is enum CoinState (game/types/Coin.h). Debug menu (miyazakiconsole.h): enum DbgMenuMsg for the callback message and enum DbgMenuKey for Menu::ReadInput results, used in DbgMenu.cpp and the clMiyazaki menu callbacks. Cabinet link sockets: TCPConn::state and TCPListenState::state are enum PcbConnState (game/types/PcbConnState.h, names from g_pcbConnStateNames). Items: ItemObject::mode in the reaction state is enum ItemReaction (ITEM_REACT_HIT_KART, BLOCKED, TETHER, ITEM_HIT, TIMEOUT, PUSHED, WALL, LANDED, FELL) in game/types/ItemObject.h, used in Item_React calls and the reaction switches of 42 item files (not in Boomerang, GabyouItemHeld, ChainShellPair, Dossun, Mukade, which also write mode directly). Items: ItemCollision_Check results are enum ItemCollisionResult (ITEMCOLL_NONE, HIT, BLOCKED, DEFLECTED, HELD, NO_HIT) in game/types/ItemObject.h, used in Item.c and the collision switches of 48 item files. Item.c find_homing: the homing item kinds by ItemId. SpriteSlot::state is enum SpriteAnimState (SPRITE_ANIM_PLAYING, DONE, WRAP) in game/types/SpriteSlot.h, used in SpriteSlot.c and 16 item files. ItemObject::hitSource is enum ItemHitSource (ITEMHIT_SRC_ITEM, ITEMHIT_SRC_KART). ItemReaction also in Mukade, Boomerang, GabyouItemHeld and the reaction tests of the fall-and-fade helpers (mode == ITEM_REACT_TIMEOUT etc.). AnimState: track types are enum AnimTrackType (ANIMTRACK_*, game/types/AnimEntry.h), used in AnimState.c and the AnimEntry tables of Item_GunyaGummi, Item_PumpShot, DrawEffectSpriteFx and DbgMenu.cpp; AnimState::timerOn[] is enum AnimTimerState (ANIMTIMER_OFF, RUN, ENDED, RESTART). acGetLastError codes are enum AcSocketError (AC_EINTR ... AC_EALREADY, triforce/acsocket.h, named from the AcError_LogIfError messages). PreloadItemResources: case labels by ItemId (138 of 157; the rest have no name). Item_Tick_Triple and Item_NazoNoTamago: spawned item ids by ItemId. ChainShellWork::smoke and ShellHoldWork::trail are DrawEffect pointers (casts and the +0x8C position read removed); Item_PumpShot writes child work through ItemObject::common. CamView (OrthoCam.h) and OrthoCamObj: a/b/c/d are the frustum left/right/top/bottom; the constructor locals are halfTan, aspect, nearZ. Locals: PathCursor_ProjectAlongSegment point/prev, clCSPartsPedal opacity. RankEntry a/b -> charId/position; ItemBendParam a/b/c -> pitch/yaw/unused. KartAudioChannel: targetVol/vol/playing -> loopTarget/loopLevel/loopPlaying (the looping SE of the mode), targetPitch/pitch -> engineTarget/engineLevel (engine SE 0x50). DossunWork +0x18 is union u18 (tetherScale, spinDir, height, yaw). 17 units below 0x80140000 include their callees' owner headers in place of local prototypes (tools/owner_header.py use, one unit at a time, SHA checked). RaceVoice_OnItemResult3/4 are RaceVoice_OnItemDeflected/RaceVoice_OnItemHeld (called exactly on ITEMCOLL_DEFLECTED / ITEMCOLL_HELD; found by lane 2). New header include/game/KartParamSets.h declares the 141 kart parameter sets (was a local list in GetKartParamBlock.c); data externs moved into the owner headers of clGameMain, CoinSystem, CourseTables, BootDispatcher, PathManager, clGame, ItemClassTable, KartJointData, PathManager_UpdateAllPrivate. RankLog: TitleTracker_Empty_PreFinalizeHook(tracker, kartSlot), TitleStats_FinalizeRace_WithRankSnapshot(self), race_result_handler(self, result, running), Empty_NokoNokoHook(hook, value, text), RankLog_UpdatePerFrame(self), PlayerData_RefreshDerivedStats(self), TitleTracker_OnAttract_Stub(self), TitleTracker_OnRaceStart_Stub(self) now take the arguments their callers pass (were (void) or shorter). New owner headers include/game/PcbConn.h, DrawEffectBurstFx.h, Metrics.h, ItemEffectState.h, ShadowTree.h; many owner headers in the low range gained the functions other units declared by hand, in their defined form. enum KartAnimId (include/game/types/KartAnimId.h) names the kart animation ids after the character animation files; the per-animation tuning globals follow it: g_kartAnimUseCat0B*/UseCat01*/UseCat09*/Knockdown*/FireballHit*/HitSide*/HitFront*/WallHit* are g_kartAnimTurbo*/Hammer*/Bazooka*/Joy*/Damage*/HitL*/HitR*/Surprise* (Speed, BlendIn, BlendOut, Weight). New shared headers include/game/types/mem_fns.h (memset, memcpy, memmove) and math_fns.h (sin, cos, tan, atan, atan2, fmod) replace local libc declarations in the low range; operator new/delete come from game/types/operator_new.h there too. New data headers BananaTriple.h, Item_WaraiBukuro.h, TaMode_FrameUpdate.h, RenderTargetSingleton.h, clCGameDK.h; VfxSlot, DrawEffectSpriteFx, SpriteSlot, BtMode_RenderFrame read g_drawManager / g_screenEffect through game/singleton/*.h. More data headers: clGameBattle.h, extlib.h, texconfig.h, CoinInputConst.h. AIItemSlot.h has the definitions' declarations (SetPosition const void *, GetEntry AIItemSlot *; ThinkBoxCreate keeps an int view under AIITEMSLOT_POSITION_AS_INT); clGameBattle includes it. Item.c, ItemRes_LookupDatPathByKey, Tachometer: indentation only. Owner headers given the definitions' declarations and used by their callers: clItemBox.h, OperationClockState.h, CardPrinterChecker_Draw.h, SceneFlow.h, OSAlloc_Game.h, DrawEffectKartFx.h, Scene_Draw.h, TransparentDraw.h, clItemBoxResponder.h, PcbListener.h, JyugemuReverseFlag.h, KartFootEffect.h. Local prototypes below 0x800D0000 that a header cannot replace carry a comment saying why (MSL header missing, local SDK type copy, extab RISKY, or the calls use other types). 16:30Z: decl_to_header.py over the units below 0x800D0000 (34 files use mtx_fns.h, str_fns.h, math_fns.h and owner headers in place of local copies); unused extern declarations dropped in DbgMenu, TransitionEffect, ReverseChallenge, DrawEffectKartFx, clGame.c. 17:00Z: definition-form declarations added to PathManager.h, clRom.h, PCBCheck.h, clGame.h, Metrics.h, Profiler.h, SceneFlow.h, Backup.h, PlayStats.h, InputMgr.h, acLib.h and used by BootDispatcher, FlowDispatcher, CourseEnvironment, CalcSoundDirection (their `f();` prototypes became `f(void);` first: owner_header.py skips `();`). 17:35Z: jvsboot.h and tobj.h got definition-form declarations (StrPcbDevice, cLNormal3DWrap use them); the remaining low-range prototypes carry a comment saying why their header does not replace them. cLNormal3DWrap.h has the definitions' declarations of the Slot functions VfxSlot and FlowDispatcher call (16 local copies gone). RaceContextSlot::index94 renamed lockedBy (RaceContext.cpp, clEnemyItemDegu.cpp). GameIds.h: enum RaceSyncStep (SYNC_RACE_ENTER/WAIT/RUN/EXIT = 0x2A..0x2D) for SetSyncTarget in the race scenes; KartItem ItemHandler_Star takes int buttons; clGameMain uses RankLog.h. GameIds.h: enum SystemSyncTarget (SYNC_SERVICE_MENU 0x35, SYNC_BOOT_PCB_CHECK 0x36) and enum ItemCategory (ITEMCAT_HAMMER 1 .. ITEMCAT_DASH 11, from g_itemClassTable), used in BootDispatcher, clMenuInput, PCBCheck, KartItem, RaceContext. KartDriver.h: enum KartRenderPass (KART_RENDER_ALL 0, _KART_AND_DRIVER 1, _TIRES 2, _DRIVER 3, _KART 4) for KartDriver::Render and KartDriver_RenderTimed; DrawEffect callbacks name their DrawEffectLinks view links. RaceContextSlot.h: enum RaceSlotType (RACESLOT_FREE -1, _KART_FIRST 0.._KART_LAST 3, _CPU_KART 6, _ITEM 7), RaceSlotItemId (RACESLOT_ID_TRACKER 0xD, _TERESA 0xE), RaceSlotPhase (NONE 0, CAUGHT 1, CAUGHT_BY_TERESA 2, LOCKED 3). enum OperationClockPhase (OPCLOCK_READY 1, _RUNNING 2, _STOPPED 3), enum WarpAutoRunState (WARPRUN_IDLE 0, _DRIVING 1, _ENDED 2), enum ItemBoxState (ITEMBOX_POP_OUT 0, _BOBBING 1, _DEBRIS 2, _GONE 3); Collide sends ITEM_HAMMER_M / ITEM_MIDORI_KOURA. enum LakituStartPhase (LAKITU_PHASE_INIT 0, _DROP 1, _COUNT_3 2, _COUNT_2 3, _COUNT_1 4, _GO 6), enum TCPConnMode (TCPCONN_SEND 0, TCPCONN_RECV 1). PcbConn.h: TCPConn_PeekRxMessage takes unsigned char **out_payload, TCPConn_ConsumeRxMessage returns unsigned char, TCPConn_EnqueueMessage declared there. PCBCheck.h: RingBuffer_GetEntryHead returns struct CommRingEntry *, RingBuffer_GetKartSlot struct CommKartSlot *, RingBuffer_GetRankSlot struct CommCpuSlot * (were void *). nsEffectSpeed.h: enum SpeedEffectMode (SPEEDFX_NONE 0, _SPEED_SCALE 1, _GRIP_SCALE 2). TransitionEffect.h: enum ScreenEffectKind (SCREENFX_NONE 0, _FADE 1, _IRIS 2, _FLASH 3, _SHAKE 4, _QUAD 5, _ROULETTE 6) for CameraEffect_Apply, ShadowBillboard_SetEffectParams and TransitionEffect_RenderPass. 12-26: CreditMgr.c static copies BannerPlayState and BannerCoinCount removed (the banner calls CreditMgr_GetPlayState and CreditMgr_GetCoinCount(0)), banner moved to the end of the file; StrPcbDevice.cpp StrPcb_SetPositionTargetInline removed (constructor calls StrPcb_SetPositionTarget). 12-26: clGame.h now declares RaceContext_EnsureSingleton (clGame *) and the three bss bytes PCBCheck reads; Backup.h declares g_operationClock (struct OperationClockState); TaMode_FrameUpdate.h declares g_taGhostCar; KartItem.cpp calls RenderObj_ItemStateMachine directly (the _p28 alias declaration is gone). 12-26: sysdolphin/baselib/cobj.h now has the definitions' types (struct HSD_CObj *, struct HSD_CObjDesc *, struct Vec *, MtxPtr = float (*)[4], SetCurrent returns int, EndCurrent takes nothing); clCamera::cobj, CamView::cobj (OrthoCam.h) and MapDebugCamera::cobj are struct HSD_CObj *; ViewerVec is struct Vec; clACamera.h's anim helpers return struct HSD_CameraAnim *. 12-26: ItemClassRow::equipEffect is targetPick (enum ItemTargetPick in game/types/ItemClassRow.h). 12-27: JvsEvent::pad is detail (jvsio.c writes the node's reply status there for err 0x20). 12-27: isJapanese is isEnglishVersion (BootDispatcher.cpp; it returns 0 on this build and 0 picks the Japanese texts, nonzero the E_ resources; the old name came from the pre-decomp Ghidra pass, not from the binary), with clTestMode::isJapaneseFlag -> isEnglishFlag. 12-27: TitleName and TitleEntry (RankLog.cpp) members en/jp swapped to jp/en to match their strings (the first is Japanese); BootState::netVer is a union (word, part[2]); BootHead::a2a is debugDisplay (Backup.cpp). ItemEffectBus.c lbl_806D34B8..lbl_806D3504 are kItemClearMask_* and kItemClearGroup_* (symbols.txt too). 12-27 05:00: the LUT_Trig.c names were backwards (g_sineTable is a cosine table): Sinf_LUT_Wrap is now LUTTrig_CosDeg, Cosf_LUT_Wrap LUTTrig_SinDeg, LUT_Sine LUTTrig_CosRad, LUT_Cosine LUTTrig_SinRad, g_sineTable g_cosineTable, g_sineLutIndexMask g_trigLutIndexMask. The meaning was reversed, so the old names are gone on purpose (a port patch that still uses one must not compile); callers keep the same function, swap only the name (old LUT_Sine call = new LUTTrig_CosRad call). Local sine/cosine names at the callers were swapped to match (MathLib, SpriteHandle, FaceRotMtx.h, clEnemyRunInterface, KartMovement). 12-27 (lane 1): SoundChannels_ClearAll -> ClRomTable_ClearPaths (src/sound/SoundChannels.c, 0x8003AD4C; it nulls the path of the 40 ClRomTable entries, nothing to do with sound; header include/sound/SoundChannels.h). 12-27 (lane 1, Ghidra names checked against the bodies): the BootDispatcher setting flags were named after VBlank and a service latch; they are the CARD R/W and CAMERA settings: ServiceEnable_Set/Get -> CardRwAvailable_Set/Get (g_serviceEnable -> g_cardRwAvailable), ServiceValue_Set/Get -> CardRwOff_Set/Get (g_serviceValue -> g_cardRwOff), ServiceLatch_CheckTriggered -> CardRw_IsOn, VBlankEnable_Set -> CameraAvailable_Set, GetVBlankFlag -> CameraAvailable_Get (vblank_flag -> g_cameraAvailable), VBlankValue_Set/Get -> CameraOff_Set/Get (g_vblankValue -> g_cameraOff), ServiceButtonExtra_Get/Set -> ServiceMenuOpen_Get/Set (g_serviceButtonExtra -> g_serviceMenuOpen), BootConfigFlag_Get -> BootDeviceCheck_Get. mkgp2-pc: port/patches/src/game/BootDispatcher.cpp.patch and port/platform/triforce/card_reader.c use the old names. 12-27 (lane 1): SetActiveCamera -> Frame_SetHook (it swaps frame hook 0 = begin / 1 = end and returns the old one; the race scenes pass their camera as the begin hook). 12-27 (lane 1): Vtable_CallSlot2 -> Scene_Update, src/game/Vtable_CallSlot2.cpp -> src/game/Scene_Update.cpp (the flow object's first virtual is Update, returning the next flow index; FlowObject::Init was wrong). 12-27 (lane 1): clCamera members and their C names (Scene3D.c) said other things than the bodies do: SetWorldMatrix -> SetViewMatrix (CObj_SetWorldMatrix -> CObj_SetViewMatrix), LoadIntoGX -> SetEyePosition (CObj_LoadIntoGX -> CObj_SetEyePosition), ApplyViewport -> SetInterest (CObj_ApplyViewport -> CObj_SetInterest), SetupProjection -> SetPerspective (Scene3D_SetupProjection -> Scene3D_SetPerspective), GetCameraPos -> GetPerspective (Scene3D_GetCameraPos -> Scene3D_GetPerspective), UpdatePerspParam -> SetFarClip (CObj_UpdatePerspParam -> CObj_SetFarClip); CObj_GetLineBufferPtr -> CObj_GetFrustum (returns the camera's frustum planes). 12-27 (lane 1): clRom_GetActiveCount -> clRom_GetPeakCount (returns the peak), Object_ReleaseAnimResource_Impl -> clRom_TakeArchiveData (keeps the archive's data block, frees the archive). 12-27 (lane 1): STLContainer.cpp's MSL pieces: ClStrPcb_Dtor is ~std::length_error and SharedPtr_Init the _RefCountedPtr<char> constructor; both now carry their mangled names in symbols.txt (the 22 json keys each that mapped them are gone). The std::map members got StlMap_* names in place of Stub_NoOp_* / STLContainer_* / Allocator_Deallocate. 12-27 (lane 1): KartItem_IsAtStartSlot -> KartItem_DrawHomingMarker, KartItem_TriggerStateAction -> KartItem_UpdateHomingMarker (they draw / update the kart's homing marker). KartItem_GetOrAssignId -> KartDriver_RecordRank, KartMovement_CalcFinishPosition -> KartDriver_RecordFinishRank (both record the kart's rank once), KartDriver_GetJointMatrix4x3 -> KartDriver_GetJointMatrixTransposed (4x4 out, transposed), CoinJumpFlasher_Toggle -> CarObject_ToggleCoinJump, CoinJumpFlasher_SetArmed -> CarObject_SetIsPlayer (it writes isPlayer). ItemEffectDesc_OnApply_BoostLandingSE -> ItemEffectDesc_OnApply_KlaxonJump, InputCmd_GetGlobalConfig / SetGlobalConfig -> InputCmd_GetJumpMode / SetJumpMode, ItemStateGuard_IsActive / PruneIfDeadAndReport -> C7ItemOwners_IsActive / PruneIfDeadAndReport, VisualEffectHolder_Dtor -> TornadoEffect_Dtor; the std::vector<bool> (Bitset_*) and std::list (StlList_*) members in car.cpp now carry their MSL mangled names in symbols.txt. TornadoEffect.c: TornadoEffect_SetColorY -> TornadoEffect_SetSquashY, TornadoEffect_SetColorRGBLerp -> TornadoEffect_SetScale (they set the scale, not a colour), TireEffect_ResetSpin -> TornadoEffect_ResetTireStrength, TornadoEffect_SetMatrixRow0_5c -> TornadoEffect_SetMatrixRow, KartBody_SetWarpTransitFlag -> TornadoEffect_SetWarpTransit. KartAudioChannel.c: AudioChannel_DtorWithSeStop -> KartAudioChannel_Dtor, KartAudioChannel_ResetSEsAndSetFlag -> KartAudioChannel_StopEngineSE, SoundVolumePan_Update -> KartAudioChannel_Update, SoundObj_PlaySE_Direct -> KartAudioChannel_PlaySE, SoundCtrl_SetVolume -> KartAudioChannel_SetEngineVolume, KartAudioChannel_PlayColorMatchSE -> KartAudioChannel_SetSurfaceSE, SoundObj_PlaySE -> KartAudioChannel_PlayVoice, KartAudioChannel_StopSE8a -> KartAudioChannel_StopSkidSE. NamCam_GetImageHandle -> NamCam_PollImage (one step of the HTTP fetch, 1 when a frame is in), NamCam_TickShutdownCountdown -> NamCam_PollEnd, ItemCategoryBudget_Decrement -> ItemUseStats_DecrementForItem (its C++ name), STLContainer_GlobalInit_854 -> __sinit_STLContainer_cpp. ServiceLatchAux97_Set / g_serviceLatchAux97 -> CameraCheckFailed_Set / g_cameraCheckFailed, ServiceLatchAux96_Set / g_serviceLatchAux96 -> CardRwCheckFailed_Set / g_cardRwCheckFailed (set when the boot check fails, never read). Archive_GetRootJObj -> Object_GetRootJObj (it takes the clNormal3D model; 43 files). TornadoEffect_ApplyItemVisual_Primary -> TornadoEffect_ClearItemVisual (it undoes an item's look), _Compact -> TornadoEffect_SetPrimaryItemVisual, _Secondary -> TornadoEffect_SetSecondaryItemVisual, KartItem_Stub_Returns0 -> KartEffectFade_CheckDriftShake. 12-27 09:30 (lane 1): the SDK vector functions carry their SDK names again: Vec3_Subtract -> PSVECSubtract, Vec3_Normalize -> PSVECNormalize, Vec3_Magnitude -> PSVECMag, Vec3_Dot -> PSVECDotProduct, Vec3_Distance -> PSVECDistance (69 files; the #define aliases in src/dolphin/mtx/__mtx_names.h (deleted), sysdolphin mkgp2_names.h and libs/melee dolphin/mtx.h are gone; the game's own declarations keep their vector types under the new names). CreditMgr_GetCreditCount -> CreditMgr_GetCoinsNeeded (it returns the coins still needed to start, 0 when enough), g_noCreditAtTitle -> g_creditReadyAtTitle (the meaning was inverted; found by lane 3). HitMessageOverlay: g_hitMessageLineRes -> g_hitMessagePhotoRes (the NamCam photo, 0x2B00..0x2B03), g_hitMessageRes -> g_hitMessageNameRes, types/LineTable.h -> types/PhotoResTable.h (found by lane 3). Data names: s_vsProj / s_vsScissor -> s_vsCamEye / s_vsCamInterest, sDeadCounterA -> g_overlayTextColor, Jyugemu_Flag_Ctor_data_806CEFB8 / _806CEFBC -> g_jyugemuFlagAnimSpeed / g_jyugemuFlagAnimEndFrame, g_rendererGateFlag -> g_raceTimerOn (the race timer only runs while it is 1; EzTop shows it as "time count", MenuMode::gate -> timerOn), g_coinAlternatingSe -> g_coinVoiceOffsets. g_coinSeAlternate(Init) -> g_coinVoiceAlternate(Init). Auto drive (was 'course BGM'): CalcSoundDirection -> AutoDrive_CalcInput (returns the steering, writes the accelerator), SoundDirection_DebugDraw -> AutoDrive_DebugDraw, CourseBgm_Load / _Free -> AutoDrivePath_Load / _Free, GetCourseBgmFilePath -> GetCourseAutoDrivePath, CourseData::bgmPath -> autoDrivePath (the *_Auto.bin files), g_courseBgm -> g_autoDrivePath, g_courseBgmSize -> g_autoDrivePathCopy, g_courseBgmLeadingZeroWords -> g_autoDrivePathEmptyEntries, g_soundDirLookahead / LastSegment / Point -> g_autoDriveLookahead / LastSegment / Target; the file keeps the name CalcSoundDirection.c. GetCourseBgmEntry -> GetCourseItemBoxes. g_raceSceneContextSwitch -> g_raceRandSeed (HSD_RandSeedPtr points at it), g_raceFrameCounterLo2digits -> g_battleRouletteCounter. Block2 -> g_mrHighwayChallengeJointNames, g_courseDataInstance -> g_courseLightDesc and GetCourseDataPtr -> GetCourseLightDesc (a BuiltinLightDesc). extlib.cpp id2 -> kTevColorRegs. CommKartSlot (types/CommRing.h): accel and steer were swapped; +0x00 is the steering, +0x04 the accelerator (the PcbBroadcast sample copied in by PCBCheck_RecvLinkData); clGameBattle's loop locals follow. car.cpp: CarObject_HandleItemEffect_data_803F75D0 -> g_itemsUsableUnderTibikkoGunya (items that still apply while a tibikko gusuri / gunya gummi effect runs), HIE_IsRunKind -> HIE_IsTibikkoOrGunyaRunning, ItemEffectTable::run18 -> effectItemId (ItemEffectTable_GetRun18 -> ItemEffectTable_GetEffectItemId); clCarObject::ApplyInput/ApplyInputAI parameters named steer/accel/brake (/shownSteer). ItemEffectTable: run14 -> hitGuardFrames (ItemEffectDesc::priorityC -> hitGuardFrames), run1c -> wheelWobbleFrames, runBlend20 -> squashPhase, runBlend24 -> landingSeTimer. car.cpp ItemEffectLane: itemKind/state8/stateC/state10 -> timer/desc/itemObj/mode (the ItemEffectLaneRun view is gone); ItemEffectDesc: strPcbKind8 -> slowsKart, duration10 -> defaultDuration, kind14 -> bySide. clCGameKP::m60 -> coinVObj, m7D -> startSePlaying; Item.c uses ItemObject instead of the HitItem view (types/HitItem.h deleted). 2026-12-27 Vec unification, step 1: Vec3 / Vec3f / ViewerVec / VsVec / AnimVec3 are written Vec in include/game, lane 1 and lane 3 units (types/AnimVec3.h and the unused types/HitVec3.h deleted; Vec3.h, Vec3f.h, ViewerVec.h stay until the last units are done). ShadowAreaMgr_private.h keeps its own Vec3f class (it has methods). Vec unification, step 2: Vec3, Vec3f, ViewerVec and VsVec are gone from src/game and include/game (types/Vec3.h, Vec3f.h, ViewerVec.h deleted); use Vec (game/types/Vec.h, the same struct as dolphin/mtx.h). SDK matrix/vector prototypes: game/types/mtx_fns.h. DListVec / BoundsVec -> Vec (types/DListVec.h deleted); KartPreview::vel is a Vec; clFlowKart::matrix is float[3][4]; 41 units and 13 private headers take SDK prototypes from game/types/mtx_fns.h (kept by hand, with reasons: WeatherSystem, ClSound (ClSoundVec), clNormal3D quaternions, DbgMenu, KartItem's own s32). Item tick functions lose their item-number suffix (12-27): JigenBakudanItem_{Dispatch,OnHitFlush,OnImpactTick,Tick_HeldAndHoming}_2Eto31, BananaTriple_{Dispatch,OnImpactTick,StuckOnDriverTick,Tick_HeldAndHoming}_32to36, TaruItem_{Dispatch,OnGroundDriftTick,Tick_HeldAndHoming}_37, EggItem_{Dispatch,OnGroundDriftTick,Tick_HeldAndHoming}_38, TaraiItem_{Dispatch,TickActive,Tick_HeldAndHoming}_393A -> same names without the suffix. include/game/Scene_801638B4Private.h -> clGameBattlePrivate.h. The play camera's C functions (playcamera.cpp, ShadowBillboard.c) are PlayCamera_*: ShadowBillboard_{BeginBoostScale,BeginFadeCleanup,IsRenderReady,LerpMtx4x4,SetFixedPosition,SetHeightOffset,SetHoldMode,SetTargetSaturation,StepSimple,Tick,TriggerSpinFlash} -> PlayCamera_*.
+2026-12-25 (lane 1): NamCamSocket::state is enum NamCamSockState (NAMCAM_SOCK_CLOSE, OPEN, CONNECT, SEND, RECV) in game/types/NamCamSocket.h.; clDKOstrich: Ostrich::State (WAIT, RUN, GONE). CoinSystem: Coin::state is enum CoinState (game/types/Coin.h). Debug menu (miyazakiconsole.h): enum DbgMenuMsg for the callback message and enum DbgMenuKey for Menu::ReadInput results, used in DbgMenu.cpp and the clMiyazaki menu callbacks. Cabinet link sockets: TCPConn::state and TCPListenState::state are enum PcbConnState (game/types/PcbConnState.h, names from g_pcbConnStateNames). Items: ItemObject::mode in the reaction state is enum ItemReaction (ITEM_REACT_HIT_KART, BLOCKED, TETHER, ITEM_HIT, TIMEOUT, PUSHED, WALL, LANDED, FELL) in game/types/ItemObject.h, used in Item_React calls and the reaction switches of 42 item files (not in Boomerang, GabyouItemHeld, ChainShellPair, Dossun, Mukade, which also write mode directly). Items: ItemCollision_Check results are enum ItemCollisionResult (ITEMCOLL_NONE, HIT, BLOCKED, DEFLECTED, HELD, NO_HIT) in game/types/ItemObject.h, used in Item.c and the collision switches of 48 item files. Item.c find_homing: the homing item kinds by ItemId. SpriteSlot::state is enum SpriteAnimState (SPRITE_ANIM_PLAYING, DONE, WRAP) in game/types/SpriteSlot.h, used in SpriteSlot.c and 16 item files. ItemObject::hitSource is enum ItemHitSource (ITEMHIT_SRC_ITEM, ITEMHIT_SRC_KART). ItemReaction also in Mukade, Boomerang, GabyouItemHeld and the reaction tests of the fall-and-fade helpers (mode == ITEM_REACT_TIMEOUT etc.). AnimState: track types are enum AnimTrackType (ANIMTRACK_*, game/types/AnimEntry.h), used in AnimState.c and the AnimEntry tables of Item_GunyaGummi, Item_PumpShot, DrawEffectSpriteFx and DbgMenu.cpp; AnimState::timerOn[] is enum AnimTimerState (ANIMTIMER_OFF, RUN, ENDED, RESTART). acGetLastError codes are enum AcSocketError (AC_EINTR ... AC_EALREADY, triforce/acsocket.h, named from the AcError_LogIfError messages). PreloadItemResources: case labels by ItemId (138 of 157; the rest have no name). Item_Tick_Triple and Item_NazoNoTamago: spawned item ids by ItemId. ChainShellWork::smoke and ShellHoldWork::trail are DrawEffect pointers (casts and the +0x8C position read removed); Item_PumpShot writes child work through ItemObject::common. CamView (OrthoCam.h) and OrthoCamObj: a/b/c/d are the frustum left/right/top/bottom; the constructor locals are halfTan, aspect, nearZ. Locals: PathCursor_ProjectAlongSegment point/prev, clCSPartsPedal opacity. RankEntry a/b -> charId/position; ItemBendParam a/b/c -> pitch/yaw/unused. KartAudioChannel: targetVol/vol/playing -> loopTarget/loopLevel/loopPlaying (the looping SE of the mode), targetPitch/pitch -> engineTarget/engineLevel (engine SE 0x50). DossunWork +0x18 is union u18 (tetherScale, spinDir, height, yaw). 17 units below 0x80140000 include their callees' owner headers in place of local prototypes (tools/owner_header.py use, one unit at a time, SHA checked). RaceVoice_OnItemResult3/4 are RaceVoice_OnItemDeflected/RaceVoice_OnItemHeld (called exactly on ITEMCOLL_DEFLECTED / ITEMCOLL_HELD; found by lane 2). New header include/game/KartParamSets.h declares the 141 kart parameter sets (was a local list in GetKartParamBlock.c); data externs moved into the owner headers of clGameMain, CoinSystem, CourseTables, BootDispatcher, PathManager, clGame, ItemClassTable, KartJointData, PathManager_UpdateAllPrivate. RankLog: TitleTracker_Empty_PreFinalizeHook(tracker, kartSlot), TitleStats_FinalizeRace_WithRankSnapshot(self), race_result_handler(self, result, running), Empty_NokoNokoHook(hook, value, text), RankLog_UpdatePerFrame(self), PlayerData_RefreshDerivedStats(self), TitleTracker_OnAttract_Stub(self), TitleTracker_OnRaceStart_Stub(self) now take the arguments their callers pass (were (void) or shorter). New owner headers include/game/PcbConn.h, DrawEffectBurstFx.h, Metrics.h, ItemEffectState.h, ShadowTree.h; many owner headers in the low range gained the functions other units declared by hand, in their defined form. enum KartAnimId (include/game/types/KartAnimId.h) names the kart animation ids after the character animation files; the per-animation tuning globals follow it: g_kartAnimUseCat0B*/UseCat01*/UseCat09*/Knockdown*/FireballHit*/HitSide*/HitFront*/WallHit* are g_kartAnimTurbo*/Hammer*/Bazooka*/Joy*/Damage*/HitL*/HitR*/Surprise* (Speed, BlendIn, BlendOut, Weight). New shared headers include/game/types/mem_fns.h (memset, memcpy, memmove) and math_fns.h (sin, cos, tan, atan, atan2, fmod) replace local libc declarations in the low range; operator new/delete come from game/types/operator_new.h there too. New data headers BananaTriple.h, Item_WaraiBukuro.h, TaMode_FrameUpdate.h, RenderTargetSingleton.h, clCGameDK.h; VfxSlot, DrawEffectSpriteFx, SpriteSlot, BtMode_RenderFrame read g_drawManager / g_screenEffect through game/singleton/*.h. More data headers: clGameBattle.h, extlib.h, texconfig.h, CoinInputConst.h. AIItemSlot.h has the definitions' declarations (SetPosition const void *, GetEntry AIItemSlot *; ThinkBoxCreate keeps an int view under AIITEMSLOT_POSITION_AS_INT); clGameBattle includes it. Item.c, ItemRes_LookupDatPathByKey, Tachometer: indentation only. Owner headers given the definitions' declarations and used by their callers: clItemBox.h, OperationClockState.h, CardPrinterChecker_Draw.h, SceneFlow.h, OSAlloc_Game.h, DrawEffectKartFx.h, Scene_Draw.h, TransparentDraw.h, clItemBoxResponder.h, PcbListener.h, JyugemuReverseFlag.h, KartFootEffect.h. Local prototypes below 0x800D0000 that a header cannot replace carry a comment saying why (MSL header missing, local SDK type copy, extab RISKY, or the calls use other types). 16:30Z: decl_to_header.py over the units below 0x800D0000 (34 files use mtx_fns.h, str_fns.h, math_fns.h and owner headers in place of local copies); unused extern declarations dropped in DbgMenu, TransitionEffect, ReverseChallenge, DrawEffectKartFx, clGame.c. 17:00Z: definition-form declarations added to PathManager.h, clRom.h, PCBCheck.h, clGame.h, Metrics.h, Profiler.h, SceneFlow.h, Backup.h, PlayStats.h, InputMgr.h, acLib.h and used by BootDispatcher, FlowDispatcher, CourseEnvironment, CalcSoundDirection (their `f();` prototypes became `f(void);` first: owner_header.py skips `();`). 17:35Z: jvsboot.h and tobj.h got definition-form declarations (StrPcbDevice, cLNormal3DWrap use them); the remaining low-range prototypes carry a comment saying why their header does not replace them. cLNormal3DWrap.h has the definitions' declarations of the Slot functions VfxSlot and FlowDispatcher call (16 local copies gone). RaceContextSlot::index94 renamed lockedBy (RaceContext.cpp, clEnemyItemDegu.cpp). GameIds.h: enum RaceSyncStep (SYNC_RACE_ENTER/WAIT/RUN/EXIT = 0x2A..0x2D) for SetSyncTarget in the race scenes; KartItem ItemHandler_Star takes int buttons; clGameMain uses RankLog.h. GameIds.h: enum SystemSyncTarget (SYNC_SERVICE_MENU 0x35, SYNC_BOOT_PCB_CHECK 0x36) and enum ItemCategory (ITEMCAT_HAMMER 1 .. ITEMCAT_DASH 11, from g_itemClassTable), used in BootDispatcher, clMenuInput, PCBCheck, KartItem, RaceContext. KartDriver.h: enum KartRenderPass (KART_RENDER_ALL 0, _KART_AND_DRIVER 1, _TIRES 2, _DRIVER 3, _KART 4) for KartDriver::Render and KartDriver_RenderTimed; DrawEffect callbacks name their DrawEffectLinks view links. RaceContextSlot.h: enum RaceSlotType (RACESLOT_FREE -1, _KART_FIRST 0.._KART_LAST 3, _CPU_KART 6, _ITEM 7), RaceSlotItemId (RACESLOT_ID_TRACKER 0xD, _TERESA 0xE), RaceSlotPhase (NONE 0, CAUGHT 1, CAUGHT_BY_TERESA 2, LOCKED 3). enum OperationClockPhase (OPCLOCK_READY 1, _RUNNING 2, _STOPPED 3), enum WarpAutoRunState (WARPRUN_IDLE 0, _DRIVING 1, _ENDED 2), enum ItemBoxState (ITEMBOX_POP_OUT 0, _BOBBING 1, _DEBRIS 2, _GONE 3); Collide sends ITEM_HAMMER_M / ITEM_MIDORI_KOURA. enum LakituStartPhase (LAKITU_PHASE_INIT 0, _DROP 1, _COUNT_3 2, _COUNT_2 3, _COUNT_1 4, _GO 6), enum TCPConnMode (TCPCONN_SEND 0, TCPCONN_RECV 1). PcbConn.h: TCPConn_PeekRxMessage takes unsigned char **out_payload, TCPConn_ConsumeRxMessage returns unsigned char, TCPConn_EnqueueMessage declared there. PCBCheck.h: RingBuffer_GetEntryHead returns struct CommRingEntry *, RingBuffer_GetKartSlot struct CommKartSlot *, RingBuffer_GetRankSlot struct CommCpuSlot * (were void *). nsEffectSpeed.h: enum SpeedEffectMode (SPEEDFX_NONE 0, _SPEED_SCALE 1, _GRIP_SCALE 2). TransitionEffect.h: enum ScreenEffectKind (SCREENFX_NONE 0, _FADE 1, _IRIS 2, _FLASH 3, _SHAKE 4, _QUAD 5, _ROULETTE 6) for CameraEffect_Apply, ShadowBillboard_SetEffectParams and TransitionEffect_RenderPass. 12-26: CreditMgr.c static copies BannerPlayState and BannerCoinCount removed (the banner calls CreditMgr_GetPlayState and CreditMgr_GetCoinCount(0)), banner moved to the end of the file; StrPcbDevice.cpp StrPcb_SetPositionTargetInline removed (constructor calls StrPcb_SetPositionTarget). 12-26: clGame.h now declares RaceContext_EnsureSingleton (clGame *) and the three bss bytes PCBCheck reads; Backup.h declares g_operationClock (struct OperationClockState); TaMode_FrameUpdate.h declares g_taGhostCar; KartItem.cpp calls RenderObj_ItemStateMachine directly (the _p28 alias declaration is gone). 12-26: sysdolphin/baselib/cobj.h now has the definitions' types (struct HSD_CObj *, struct HSD_CObjDesc *, struct Vec *, MtxPtr = float (*)[4], SetCurrent returns int, EndCurrent takes nothing); clCamera::cobj, CamView::cobj (OrthoCam.h) and MapDebugCamera::cobj are struct HSD_CObj *; ViewerVec is struct Vec; clACamera.h's anim helpers return struct HSD_CameraAnim *. 12-26: ItemClassRow::equipEffect is targetPick (enum ItemTargetPick in game/types/ItemClassRow.h). 12-27: JvsEvent::pad is detail (jvsio.c writes the node's reply status there for err 0x20). 12-27: isJapanese is isEnglishVersion (BootDispatcher.cpp; it returns 0 on this build and 0 picks the Japanese texts, nonzero the E_ resources; the old name came from the pre-decomp Ghidra pass, not from the binary), with clTestMode::isJapaneseFlag -> isEnglishFlag. 12-27: TitleName and TitleEntry (RankLog.cpp) members en/jp swapped to jp/en to match their strings (the first is Japanese); BootState::netVer is a union (word, part[2]); BootHead::a2a is debugDisplay (Backup.cpp). ItemEffectBus.c lbl_806D34B8..lbl_806D3504 are kItemClearMask_* and kItemClearGroup_* (symbols.txt too). 12-27 05:00: the LUT_Trig.c names were backwards (g_sineTable is a cosine table): Sinf_LUT_Wrap is now LUTTrig_CosDeg, Cosf_LUT_Wrap LUTTrig_SinDeg, LUT_Sine LUTTrig_CosRad, LUT_Cosine LUTTrig_SinRad, g_sineTable g_cosineTable, g_sineLutIndexMask g_trigLutIndexMask. The meaning was reversed, so the old names are gone on purpose (a port patch that still uses one must not compile); callers keep the same function, swap only the name (old LUT_Sine call = new LUTTrig_CosRad call). Local sine/cosine names at the callers were swapped to match (MathLib, SpriteHandle, FaceRotMtx.h, clEnemyRunInterface, KartMovement). 12-27 (lane 1): SoundChannels_ClearAll -> ClRomTable_ClearPaths (src/sound/SoundChannels.c, 0x8003AD4C; it nulls the path of the 40 ClRomTable entries, nothing to do with sound; header include/sound/SoundChannels.h). 12-27 (lane 1, Ghidra names checked against the bodies): the BootDispatcher setting flags were named after VBlank and a service latch; they are the CARD R/W and CAMERA settings: ServiceEnable_Set/Get -> CardRwAvailable_Set/Get (g_serviceEnable -> g_cardRwAvailable), ServiceValue_Set/Get -> CardRwOff_Set/Get (g_serviceValue -> g_cardRwOff), ServiceLatch_CheckTriggered -> CardRw_IsOn, VBlankEnable_Set -> CameraAvailable_Set, GetVBlankFlag -> CameraAvailable_Get (vblank_flag -> g_cameraAvailable), VBlankValue_Set/Get -> CameraOff_Set/Get (g_vblankValue -> g_cameraOff), ServiceButtonExtra_Get/Set -> ServiceMenuOpen_Get/Set (g_serviceButtonExtra -> g_serviceMenuOpen), BootConfigFlag_Get -> BootDeviceCheck_Get. mkgp2-pc: port/patches/src/game/BootDispatcher.cpp.patch and port/platform/triforce/card_reader.c use the old names. 12-27 (lane 1): SetActiveCamera -> Frame_SetHook (it swaps frame hook 0 = begin / 1 = end and returns the old one; the race scenes pass their camera as the begin hook). 12-27 (lane 1): Vtable_CallSlot2 -> Scene_Update, src/game/Vtable_CallSlot2.cpp -> src/game/Scene_Update.cpp (the flow object's first virtual is Update, returning the next flow index; FlowObject::Init was wrong). 12-27 (lane 1): clCamera members and their C names (Scene3D.c) said other things than the bodies do: SetWorldMatrix -> SetViewMatrix (CObj_SetWorldMatrix -> CObj_SetViewMatrix), LoadIntoGX -> SetEyePosition (CObj_LoadIntoGX -> CObj_SetEyePosition), ApplyViewport -> SetInterest (CObj_ApplyViewport -> CObj_SetInterest), SetupProjection -> SetPerspective (Scene3D_SetupProjection -> Scene3D_SetPerspective), GetCameraPos -> GetPerspective (Scene3D_GetCameraPos -> Scene3D_GetPerspective), UpdatePerspParam -> SetFarClip (CObj_UpdatePerspParam -> CObj_SetFarClip); CObj_GetLineBufferPtr -> CObj_GetFrustum (returns the camera's frustum planes). 12-27 (lane 1): clRom_GetActiveCount -> clRom_GetPeakCount (returns the peak), Object_ReleaseAnimResource_Impl -> clRom_TakeArchiveData (keeps the archive's data block, frees the archive). 12-27 (lane 1): STLContainer.cpp's MSL pieces: ClStrPcb_Dtor is ~std::length_error and SharedPtr_Init the _RefCountedPtr<char> constructor; both now carry their mangled names in symbols.txt (the 22 json keys each that mapped them are gone). The std::map members got StlMap_* names in place of Stub_NoOp_* / STLContainer_* / Allocator_Deallocate. 12-27 (lane 1): KartItem_IsAtStartSlot -> KartItem_DrawHomingMarker, KartItem_TriggerStateAction -> KartItem_UpdateHomingMarker (they draw / update the kart's homing marker). KartItem_GetOrAssignId -> KartDriver_RecordRank, KartMovement_CalcFinishPosition -> KartDriver_RecordFinishRank (both record the kart's rank once), KartDriver_GetJointMatrix4x3 -> KartDriver_GetJointMatrixTransposed (4x4 out, transposed), CoinJumpFlasher_Toggle -> CarObject_ToggleCoinJump, CoinJumpFlasher_SetArmed -> CarObject_SetIsPlayer (it writes isPlayer). ItemEffectDesc_OnApply_BoostLandingSE -> ItemEffectDesc_OnApply_KlaxonJump, InputCmd_GetGlobalConfig / SetGlobalConfig -> InputCmd_GetJumpMode / SetJumpMode, ItemStateGuard_IsActive / PruneIfDeadAndReport -> C7ItemOwners_IsActive / PruneIfDeadAndReport, VisualEffectHolder_Dtor -> TornadoEffect_Dtor; the std::vector<bool> (Bitset_*) and std::list (StlList_*) members in car.cpp now carry their MSL mangled names in symbols.txt. TornadoEffect.c: TornadoEffect_SetColorY -> TornadoEffect_SetSquashY, TornadoEffect_SetColorRGBLerp -> TornadoEffect_SetScale (they set the scale, not a colour), TireEffect_ResetSpin -> TornadoEffect_ResetTireStrength, TornadoEffect_SetMatrixRow0_5c -> TornadoEffect_SetMatrixRow, KartBody_SetWarpTransitFlag -> TornadoEffect_SetWarpTransit. KartAudioChannel.c: AudioChannel_DtorWithSeStop -> KartAudioChannel_Dtor, KartAudioChannel_ResetSEsAndSetFlag -> KartAudioChannel_StopEngineSE, SoundVolumePan_Update -> KartAudioChannel_Update, SoundObj_PlaySE_Direct -> KartAudioChannel_PlaySE, SoundCtrl_SetVolume -> KartAudioChannel_SetEngineVolume, KartAudioChannel_PlayColorMatchSE -> KartAudioChannel_SetSurfaceSE, SoundObj_PlaySE -> KartAudioChannel_PlayVoice, KartAudioChannel_StopSE8a -> KartAudioChannel_StopSkidSE. NamCam_GetImageHandle -> NamCam_PollImage (one step of the HTTP fetch, 1 when a frame is in), NamCam_TickShutdownCountdown -> NamCam_PollEnd, ItemCategoryBudget_Decrement -> ItemUseStats_DecrementForItem (its C++ name), STLContainer_GlobalInit_854 -> __sinit_STLContainer_cpp. ServiceLatchAux97_Set / g_serviceLatchAux97 -> CameraCheckFailed_Set / g_cameraCheckFailed, ServiceLatchAux96_Set / g_serviceLatchAux96 -> CardRwCheckFailed_Set / g_cardRwCheckFailed (set when the boot check fails, never read). Archive_GetRootJObj -> Object_GetRootJObj (it takes the clNormal3D model; 43 files). TornadoEffect_ApplyItemVisual_Primary -> TornadoEffect_ClearItemVisual (it undoes an item's look), _Compact -> TornadoEffect_SetPrimaryItemVisual, _Secondary -> TornadoEffect_SetSecondaryItemVisual, KartItem_Stub_Returns0 -> KartEffectFade_CheckDriftShake. 12-27 09:30 (lane 1): the SDK vector functions carry their SDK names again: Vec3_Subtract -> PSVECSubtract, Vec3_Normalize -> PSVECNormalize, Vec3_Magnitude -> PSVECMag, Vec3_Dot -> PSVECDotProduct, Vec3_Distance -> PSVECDistance (69 files; the #define aliases in src/dolphin/mtx/__mtx_names.h (deleted), sysdolphin mkgp2_names.h and libs/melee dolphin/mtx.h are gone; the game's own declarations keep their vector types under the new names). CreditMgr_GetCreditCount -> CreditMgr_GetCoinsNeeded (it returns the coins still needed to start, 0 when enough), g_noCreditAtTitle -> g_creditReadyAtTitle (the meaning was inverted; found by lane 3). HitMessageOverlay: g_hitMessageLineRes -> g_hitMessagePhotoRes (the NamCam photo, 0x2B00..0x2B03), g_hitMessageRes -> g_hitMessageNameRes, types/LineTable.h -> types/PhotoResTable.h (found by lane 3). Data names: s_vsProj / s_vsScissor -> s_vsCamEye / s_vsCamInterest, sDeadCounterA -> g_overlayTextColor, Jyugemu_Flag_Ctor_data_806CEFB8 / _806CEFBC -> g_jyugemuFlagAnimSpeed / g_jyugemuFlagAnimEndFrame, g_rendererGateFlag -> g_raceTimerOn (the race timer only runs while it is 1; EzTop shows it as "time count", MenuMode::gate -> timerOn), g_coinAlternatingSe -> g_coinVoiceOffsets. g_coinSeAlternate(Init) -> g_coinVoiceAlternate(Init). Auto drive (was 'course BGM'): CalcSoundDirection -> AutoDrive_CalcInput (returns the steering, writes the accelerator), SoundDirection_DebugDraw -> AutoDrive_DebugDraw, CourseBgm_Load / _Free -> AutoDrivePath_Load / _Free, GetCourseBgmFilePath -> GetCourseAutoDrivePath, CourseData::bgmPath -> autoDrivePath (the *_Auto.bin files), g_courseBgm -> g_autoDrivePath, g_courseBgmSize -> g_autoDrivePathCopy, g_courseBgmLeadingZeroWords -> g_autoDrivePathEmptyEntries, g_soundDirLookahead / LastSegment / Point -> g_autoDriveLookahead / LastSegment / Target; the file keeps the name CalcSoundDirection.c. GetCourseBgmEntry -> GetCourseItemBoxes. g_raceSceneContextSwitch -> g_raceRandSeed (HSD_RandSeedPtr points at it), g_raceFrameCounterLo2digits -> g_battleRouletteCounter. Block2 -> g_mrHighwayChallengeJointNames, g_courseDataInstance -> g_courseLightDesc and GetCourseDataPtr -> GetCourseLightDesc (a BuiltinLightDesc). extlib.cpp id2 -> kTevColorRegs. CommKartSlot (types/CommRing.h): accel and steer were swapped; +0x00 is the steering, +0x04 the accelerator (the PcbBroadcast sample copied in by PCBCheck_RecvLinkData); clGameBattle's loop locals follow. car.cpp: CarObject_HandleItemEffect_data_803F75D0 -> g_itemsUsableUnderTibikkoGunya (items that still apply while a tibikko gusuri / gunya gummi effect runs), HIE_IsRunKind -> HIE_IsTibikkoOrGunyaRunning, ItemEffectTable::run18 -> effectItemId (ItemEffectTable_GetRun18 -> ItemEffectTable_GetEffectItemId); clCarObject::ApplyInput/ApplyInputAI parameters named steer/accel/brake (/shownSteer). ItemEffectTable: run14 -> hitGuardFrames (ItemEffectDesc::priorityC -> hitGuardFrames), run1c -> wheelWobbleFrames, runBlend20 -> squashPhase, runBlend24 -> landingSeTimer. car.cpp ItemEffectLane: itemKind/state8/stateC/state10 -> timer/desc/itemObj/mode (the ItemEffectLaneRun view is gone); ItemEffectDesc: strPcbKind8 -> slowsKart, duration10 -> defaultDuration, kind14 -> bySide. clCGameKP::m60 -> coinVObj, m7D -> startSePlaying; Item.c uses ItemObject instead of the HitItem view (types/HitItem.h deleted). 2026-12-27 Vec unification, step 1: Vec3 / Vec3f / ViewerVec / VsVec / AnimVec3 are written Vec in include/game, lane 1 and lane 3 units (types/AnimVec3.h and the unused types/HitVec3.h deleted; Vec3.h, Vec3f.h, ViewerVec.h stay until the last units are done). ShadowAreaMgr_private.h keeps its own Vec3f class (it has methods). Vec unification, step 2: Vec3, Vec3f, ViewerVec and VsVec are gone from src/game and include/game (types/Vec3.h, Vec3f.h, ViewerVec.h deleted); use Vec (game/types/Vec.h, the same struct as dolphin/mtx.h). SDK matrix/vector prototypes: game/types/mtx_fns.h. DListVec / BoundsVec -> Vec (types/DListVec.h deleted); KartPreview::vel is a Vec; clFlowKart::matrix is float[3][4]; 41 units and 13 private headers take SDK prototypes from game/types/mtx_fns.h (kept by hand, with reasons: WeatherSystem, ClSound (ClSoundVec), clNormal3D quaternions, DbgMenu, KartItem's own s32). Item tick functions lose their item-number suffix (12-27): JigenBakudanItem_{Dispatch,OnHitFlush,OnImpactTick,Tick_HeldAndHoming}_2Eto31, BananaTriple_{Dispatch,OnImpactTick,StuckOnDriverTick,Tick_HeldAndHoming}_32to36, TaruItem_{Dispatch,OnGroundDriftTick,Tick_HeldAndHoming}_37, EggItem_{Dispatch,OnGroundDriftTick,Tick_HeldAndHoming}_38, TaraiItem_{Dispatch,TickActive,Tick_HeldAndHoming}_393A -> same names without the suffix. include/game/Scene_801638B4Private.h -> clGameBattlePrivate.h. The play camera's C functions (playcamera.cpp, ShadowBillboard.c) are PlayCamera_*: ShadowBillboard_{BeginBoostScale,BeginFadeCleanup,IsRenderReady,LerpMtx4x4,SetFixedPosition,SetHeightOffset,SetHoldMode,SetTargetSaturation,StepSimple,Tick,TriggerSpinFlash} -> PlayCamera_*. Address-named data in lane 1's range renamed: TornadoEffect_bss_806D10A8 = g_tornadoSecondaryVisualCount; CourseEnvironment_data_803F62E8..803F6FB8 (15 statics) = g_zoneObjects_<first>_to_<last>[_N]; BtMode_Init_data_806CF14C = g_btUnreadPcb, BtMode_Init_bss_806D130C = g_btUnreadFlag, VSMode_Init_bss_806D1304/1308 = g_vsUnreadA/B; data_8041A4F8_data_8041C894 = g_dbgParticleResKeys, data_8041A4F8_data_806CF324 = g_dbgParticleResScale; DemoFlow_ResetTwoFlags_bss_806D14A4 = g_demoFlowUnreadFlag; DMAChannelManager_Init_data_806CEF20 = g_sceneDrawListUnreadLimit; PakkunFlower_LaunchAndTickStateMachine_rodata_80330794 = g_pakkunHandPaceKeys; NamCam_GetImageHandle_bss_806D1074 = g_namCamUnreadImage. CreditMgr_DrawCoinCreditBanner's third parameter is joined (was frame). KartDriver_InitFull_data_803F5928 = s_unreadItemOrder. BootDispatcher lbl_802E947C..lbl_802E94FC = sUnread* (50ccUra, ..., BootBytes); clCGameKP_rodata_80356B2C = g_kpUnreadFloats. Stopwatch::ElapsedMs = ElapsedSeconds (it returns seconds). 12-27 (lane 1): EffectSteering_InitForVibrate_Sub is EffectSteering_InitForVibrate_Untimed (mode 4, ESInputMode in types/EffectSteering.h); BananaWork::chained is a DrawEffect *. 12-27 (lane 1): ItemObject_Harisenbon_GrabAndArc_Sub and ItemObject_Teresa_GrabAndArc_Sub are ItemObject_*_Tick_HeldAndHoming; ItemObject_Harisenbon_BoundOrbit_Sub and ItemObject_Teresa_TrackToKart_Sub are ItemObject_*_BoundToVictimTick. 12-27 (lane 1): PCBComm_BuildBroadcastSlot_bss_806D12A0 / _806D12A8 / _806D12C4 and clGame_bss_806D12AE are g_pcbSendHeadFlag2, g_pcbSendInfoValue, g_pcbSendStatusFlag2, g_pcbSendStateFlag0. 12-27 (lane 1): JyugemuReverseFlag::SetState is SetReversing (symbol Jyugemu_ReverseFlag_SetReversing); KartAudioMode, PlayCamHold, PROJ_* added. 12-28 (lane 1): 75 member functions below 0x80140000 take their mangled names in symbols.txt (json keys dropped): RaceContextSlot_Init -> __ct__15RaceContextSlotFv, RaceContextSlot_Dtor -> __dt__15RaceContextSlotFv, C7ItemOwners_PruneIfDeadAndReport -> PruneIfDeadAndReport__12C7ItemOwnersFv, C7ItemOwners_IsActive -> IsActive__12C7ItemOwnersFv, RankLog_InitStartRace -> initStartRace__9clRankLogFv, TransparentDraw_ResetEntry -> __ct__10TDrawEntryFv, ItemSelect_DrawUIHelperIfActive -> DrawUIHelperIfActive__10ItemSelectFv, ItemBox_ProcessPickup -> ProcessPickup__10ItemSelectFP11clCarObjectiUiUcf, Jyugemu_ReverseFlag_SetReversing -> SetReversing__18JyugemuReverseFlagFUc, Camera_RotateByYaw -> RotateByYaw__12clPlayCameraFf, CObj_SetMode -> SetMode__8clCameraFUc, ItemTable_FindProjectileItem -> ItemTable_Find<11ProjFxEntry>__FPC11ProjFxEntryii, ItemTable_FindTrapItem -> ItemTable_Find<11TrapFxEntry>__FPC11TrapFxEntryii, ItemTable_FindExplosionItem -> ItemTable_Find<13ExplosionItem>__FPC13ExplosionItemii, ItemTable_FindTornadoItem -> ItemTable_Find<11TornadoItem>__FPC11TornadoItemii, ItemTable_FindBossGrabItem -> ItemTable_Find<12BossGrabItem>__FPC12BossGrabItemii, KartItem_ResetStrPcbToIdle -> ResetWheel__11clCarObjectFv, KartItem_SetStrPcbIntensityFromSpeed -> SetWheelPosition__11clCarObjectFf, KartItem_SetStrPcbVibrationLevel -> SetWheelVibration__11clCarObjectFf, KartItem_SetStrPcbDamperLevel -> SetWheelDamper__11clCarObjectFf, KartItem_SetStrPcbForceLevel -> SetWheelForce__11clCarObjectFf, PathManager_HasPathLoaded -> HasPathLoaded__10PathCursorFv, Waypoint_FindBestAhead -> FindBestAhead__10PathCursorFiiifffPf, KartMovement_SetRemainingLaps -> SetRemainingLaps__10KartDriverFi, KartItem_SetGoalReached -> SetGoalReached__10KartDriverFUc, KartDriver_RecordFinishRank -> RecordFinishRank__10KartDriverFUc, __dt__5ESDlyFv -> __dt__Q216nsEffectSteering13clActionDelayFv, __dt__5ESRngFv -> __dt__Q216nsEffectSteering13clActionScaleFv, __dt__5ESLckFv -> __dt__Q216nsEffectSteering22clActionInputViscosityFv, __dt__5ESVibFv -> __dt__Q216nsEffectSteering13clActionShakeFv, __dt__5ESVisFv -> __dt__Q216nsEffectSteering13clActionSplitFv, __dt__5ESSplFv -> __dt__Q216nsEffectSteering17clActionViscosityFv, __dt__5ESShaFv -> __dt__Q216nsEffectSteering15clActionVibrateFv, __dt__5ESSclFv -> __dt__Q216nsEffectSteering12clActionLockFv, SpriteAnimParamBlock_SetAnimParamCached -> SetAnimParamCached__16SpriteAnimHandleFii, SpriteAnimHandle_Flush -> Flush__16SpriteAnimHandleFv, SpriteAnimHandle_Destroy -> __dt__16SpriteAnimHandleFv, clCGameKP_DrawRace -> DrawRace__9clCGameKPFv, CGameCoin_InitFields -> InitFields__9clCGameKPFv, clMenuInputSingleton_Dtor -> __dt__26teSingleton<11clMenuInput>Fv, clHidaka_test02_PollInput -> PollInput__15clHidaka_test02Fv, clHidaka_test02_SelectStage -> SelectStage__15clHidaka_test02Fv, clHidaka_test02_UpdateCamera -> UpdateCamera__15clHidaka_test02Fv, DbgMenu_TickSubScene -> Draw__8clHidakaFv, DbgMenu_HandleInput -> Update__8clHidakaFv, JvsInput_SetSteeringCalibration -> SetSteeringCalibration__12clInputJAMMAFi, JvsInput_SetAccelCalibration -> SetAccelCalibration__12clInputJAMMAFi, JvsInput_SetBrakeCalibration -> SetBrakeCalibration__12clInputJAMMAFi, clPlaneHitManager_Raycast -> Raycast__17clPlaneHitManagerFPC3VecPC3VecP3VecP3Vec, SpecialFace_RaycastSegment -> RaycastSegment__17SpecialFaceNativeFPC13FaceRayBoundsPC14FaceRaySegmentP3VecP3Vec, TitleStats_FinalizeRace_PlayCountThenTitle -> FinalizeRacePlayCountThenTitle__9clRankLogFv, TitleTrackerSingleton_Dtor -> __dt__23teSingleton<9clRankLog>Fv, AnimState_UpdateEquipped -> UpdateEquipped__10KartDriverFv, KartItem_TickTrailingFx -> TickTrailingFx__10KartDriverFv, KartItem_TickStunStateMachine -> TickStunStateMachine__10KartDriverFv, KartItem_TickEffectStage_b -> TickEffectStage_b__10KartDriverFv, KartItem_TickEffectStage_a -> TickEffectStage_a__10KartDriverFv, JObj_SetExpressionByIndex -> SetExpressionByIndex__10KartDriverFi, ItemHandler_Star -> HandleStar__10KartDriverFi, ItemHandler_Shell -> HandleShell__10KartDriverFv, RenderObj_CleanupItem -> CleanupItem__10KartDriverFi, ItemUseStats_Decrement -> Decrement__12ItemUseStatsFi, ItemUseStats_Increment -> Increment__12ItemUseStatsFi, ItemUseStats_RegisterUse -> RegisterUse__12ItemUseStatsFv, CardPrinterChecker_State_Finished -> StateFinished__10PrintStateFv, CardPrinterChecker_State_CardEjectWait -> StateCardEjectWait__10PrintStateFv, CardPrinterChecker_State_CleaningWait -> StateCleaningWait__10PrintStateFv, CardPrinterChecker_State_CardResetWait -> StateCardResetWait__10PrintStateFv, CardPrinterChecker_DrawErrorOverlay -> DrawErrorOverlay__10PrintStateFv, CardTaskPrintJob_IsRunning_Thunk -> IsRunning__10PrintStateFv, CardTaskPrintJob_IsSuccess -> IsSuccess__10PrintStateFv, CardPrinterChecker_StartCleaningJob -> StartCleaning__10PrintStateFv, PathCursor_SetIndex -> SetIndex__10PathCursorFi, Waypoint_Advance -> Advance__10PathCursorFv, AnimState_Init -> Init__9AnimStateFP9AnimEntry; json keys of retired classes dropped (__ct__5HUD28Fv, __dt__12PreviewModelFv, __dt__13MenuSceneBaseFv, __dt__14PreviewBaseOOLFv, __dt__6ESBaseFv, __dt__6ESCtorFv); MetricsTable_Init is __sinit_Metrics_cpp; ESOwn1..7 destructors are __dt__NNAIOwn<...>Fv. 12-28 (lane 1): CarObject_Init is __ct__11clCarObjectFiifffiiUciUcUc in symbols.txt; CarObject's constructor takes camArg as unsigned char (__ct__9CarObjectFiifffiiUciUcUc); clCGameYI keeps calling CarObject_Init through a key. 12-28 (lane 1): InputCmdSampleView is InputCmdSample (__ct__14InputCmdSampleFv). 12-28 (lane 1): LapBannerScene_TriggerBannerAnim, _RenderIfActive and _UpdateAndDriveAnim are FinalLapBanner::TriggerBannerAnim, RenderIfActive and UpdateAndDriveAnim (TriggerBannerAnim__14FinalLapBannerFv, ...). 12-28 (lane 1): TripleBladeRing is a DrawEffect entry: include/game/TripleBladeRing.h is gone, its work area is DrawEffect::ring (TripleBladeRingWork, types/DrawEffect.h); TripleBladeRing_SetWorldYaw is TripleBladeRing_FollowItem(DrawEffect *, float itemMtx[3][4], float alpha) (the third argument was always the item's alpha); TripleBladeRing_Draw/DrawCb__FP15TripleBladeRing are __FP10DrawEffect. 12-28 (lane 1): VfxEffect_UpdateTwoChildSpinAndSound_Helper, _UpdateChildPosScaleAlpha_Helper, _UpdateChildVisScale_Helper and _UpdateChildSpinMatrix_Helper are Effect_TwoChild_Res8F_FollowItem, Effect_Res5F_FollowItem, Effect_Res7Eor62_Variant_FollowItem and Effect_Res76_MatrixSource_FollowItem (each is what an item calls each frame for the effect it spawned). 12-28 (lane 1): DrawEffectCoinFx follow functions: Effect_ApplyParentToChildPair_DcDe, Effect_ApplyUvScrollAlong_E4, Effect_TwoChildRotate_FromPhase150, Effect_BuildYawPitchScaleMtx_48 and Effect_TwoChildPlace_AndForward_E4 are Effect_TwoChild_Res35_36_FollowItem, Effect_BindRes31or34_FollowItem, Effect_TwoChild_Res3C_3D_FollowItem, Effect_BindRes25_FollowItem and Effect_SparkSprayCompound_FollowItem. 12-28 (lane 1): KartDriver::TriggerSlotC3Action is AddTireYaw (AddTireYaw__10KartDriverFf; it adds to the tyre effect's yaw, beside AddTirePitch); KartFx_Slot4C_AuxAccelBurstTick, _Slot60_DriftSparkTick, _Slot68_JumpDustSpawner, _Slot50_RingExplodeTick, _Slot5C_TripleStreakTick and _Slot57_BoostFlameTick drop the SlotNN part (KartFx_AuxAccelBurstTick etc.). 12-28 (lane 1): ItemObject_RaycastWallStub is ItemObject_RaycastWall (it is Terrain_RaycastWall with the points by value, not a stub). 12-28 (lane 1): DrawEffect_Cb_KartVfx4B_StubInit is DrawEffect_Cb_ImpactRingSource_Init and DrawEffect_KartImpactRing_SpawnFromVfx is DrawEffect_ImpactRingSource_FollowItem. 12-28 (lane 1): DrawEffect_Cb_KartShadow_TwoSlot is DrawEffect_Cb_DengekiStickGlow_Init, DrawEffect_KartItemTrail_ExplodeAndPropagate is DrawEffect_DengekiStickGlow_FollowItem, DrawEffect_KartImpactRing_AdvanceByVfxDelta is DrawEffect_UVScroll_FollowItem. 12-28 (lane 1): Effect_SeC2_PositionalUpdate is Effect_BossGaraga_Update and Effect_BindRes5Aor5B_AnimSpeed is Effect_BossGaraga_FollowItem. 12-28 (lane 1): VfxEffect_InitVariantAndResetPos is Effect_Cluster16_SetVariantAndColor and DrawEffect_ApplyScaleAndIntensity is Effect_Cluster16_FollowItem. 12-28 (lane 1): ItemObject_Tick_DispatchcTo15 is ItemObject_Tick_Dispatch0cTo15 (kinds 0x0C..0x15, like _Dispatch16To1d), its pool ItemObject_Tick_Dispatch0cTo15_rodata_8032E5EC. 12-28 (lane 1): RearTargetPicker::FindRearTarget_v1, _v2 and _v3 are FindRangedTarget, FindTongueTarget and FindMeleeTarget (the ITEMTARGET_* kind that selects each; ranges 820, 80 and 40). 12-28 (lane 1): clCarObject::PlaySE09 is PlayItemDecidedVoice. 12-28 (lane 1): ItemUseStats counters are named after the ItemCategory groups they count: banana -> hammer, shell -> selfUse, cat5_6_8 -> thrown, cat7_9 -> dropped, with GetCountBanana/Shell/Cat5_6_8/Cat7_9 -> GetCountHammer/SelfUse/Thrown/Dropped; clMrrItem::cat568/cat79/bananas/shells -> lastThrown/lastDropped/lastHammer/lastSelfUse. 12-28 (lane 1): ItemEffectTable::GenericHandler is ApplyTableEffect. 12-28 (lane 1): Vec3_Magnitude_Wrapper is Vec3_Magnitude. 12-28 (lane 1): effect functions named by resource number are named after the model file they bind (g_effectModelTable): Effect_BindRes25_* -> Effect_RefreshStandby_*, Effect_BindRes31or34_* -> Effect_ShieldSphere_*, Effect_Res5F_* -> Effect_ThunderUp_*, Effect_Res7Eor62_Variant_* -> Effect_RainOrSnow_*, Effect_Res76_MatrixSource_* -> Effect_KillerFire_*, Effect_TwoChild_Res35_36_* -> Effect_UsoAlarmLights_*, Effect_TwoChild_Res3C_3D_* -> Effect_GuruSwirl_*, Effect_TwoChild_Res8F_* -> Effect_TipSparkPair_*, Effect_Burst_Res8F_* -> Effect_TipSparkBurst_*, Effect_DriftExplosion_Res79_* -> Effect_ExplosionRing_*, Effect_DriftExplosion_Res7A_JointChain_* -> Effect_ExplosionDrops_*, Effect_FourSpark_Res65_68_* -> Effect_PookaBalloon_*, Effect_KartAttach_Res59_* -> Effect_Kansyakudama_*, Effect_KartJoint15_Res7B_* -> Effect_BombRing_*, Effect_KartTrailRes3A_* -> Effect_KlaxonWave_*, Effect_Res77or78_Variant_* -> Effect_ExplosionRedOrWhite_*, Effect_Spark_Res72_* -> Effect_TipFire_*. 12-28 (lane 1): DrawEffectKartFx effect functions named after the model files they bind: EffectVfx72_ItemStarAura_Tick -> KartFx_TipFireTick, EffectVfx83_ItemWingBurst_Tick -> KartFx_TubuTick, EffectVfx55_HornBlastTrio_Tick -> KartFx_BazookaBlastTick, EffectVfx1C_DriftSparkRing_Tick -> KartFx_LandSmokeTick, EffectVfx84_85_BoostChargeRing_Tick -> KartFx_WaterTipTick, EffectVfx86_BoostRingCenter_Tick -> KartFx_WaterRingTick, EffectVfx6D_KartSmokeSpark_Tick -> KartFx_SmokeTick, EffectVfx134_KartHitBurst_Tick -> KartFx_WaterRingWakeTick, EffectVfx13_14_84_85_BoostSpark_Tick -> KartFx_MudOrWaterTipTick, EffectVfx13or14_MushroomDust_Tick -> KartFx_MudTick, EffectVfx15_StarItemAura_Tick -> KartFx_GrassAheadTick, EffectVfx16_StarItemBurst_Tick -> KartFx_GrassBehindTick, KartFx_BoostExhaustRayTick -> KartFx_DriftBlurTick, KartFx_BurnoutChargeTick -> KartFx_ShieldTick, KartFx_BoostChargeIconTick -> KartFx_SwingTick, KartFx_DriftSparkParticleTick -> KartFx_DashLineTick, KartFx_HornBlastTick -> KartFx_SpinTick, KartFx_DriftPuffTick -> KartFx_ElecTick, KartFx_DriftPuffParticleTick -> KartFx_ElectricTick, KartFx_FlashOrbitTick -> KartFx_FireTick, KartFx_JumpLandPuffPieceTick -> KartFx_SmokePieceTick, KartFx_JumpLandPuffTick -> KartFx_SmokePieceSpawnerTick, KartFx_BoostFlameTick -> KartFx_TireCrashTick, KartFx_TripleStreakTick -> KartFx_StarTick, KartFx_RingExplodeTick -> KartFx_KlaxonWaveTick, KartFx_RingExplodeSparkTick -> KartFx_KlaxonWaveNoteTick, KartFx_RingExplodeRayTick -> KartFx_KlaxonWaveSparkTick, KartFx_JumpDustSpawner -> KartFx_KlaxonNoteSpawner, KartFx_JumpDustSmokeTick -> KartFx_KlaxonNoteTick, KartFx_JumpRingGlowTick -> KartFx_KlaxonSparkTick, KartFx_DustStreamerSpawnerTick -> KartFx_CreamSpawnerTick, KartFx_DustStreamerPieceTick -> KartFx_CreamTick, KartFx_AuxAccelBurstTick -> KartFx_CurseTick, DrawEffect_Cb_WheelSpark_Bind4D -> DrawEffect_Cb_OilSplash, DrawEffect_Cb_KartItemStatus_Bind0C -> DrawEffect_Cb_FreezeKart, DrawEffect_Cb_MatrixSourced_Bind63 -> DrawEffect_Cb_ItemSeal, DrawEffect_Cb_KartTrail_Bind3E -> DrawEffect_Cb_OnchiSound, DrawEffect_Cb_KartVfx_Bind4or5_Variant -> DrawEffect_Cb_Refresh, DrawEffect_Cb_KartVfx_Bind6_YawZ -> DrawEffect_Cb_RefreshBand, DrawEffect_Cb_BurstSpawner_Bind6Then4or5 -> DrawEffect_Cb_RefreshSpawner; KartFxState::burnoutA/burnoutB -> shield/reflectShield, g_burnoutChargeFactors -> g_shieldCharacterScales. 12-28 (lane 1, second batch): effect functions named after the model files they bind: DrawEffect_SparkDescend_Update -> DrawEffect_WaterTip_Update, DrawEffect_SmokePuff_Update -> DrawEffect_WaterRing_Update, DrawEffect_Cb_KartTwoPlaneRing_Tick -> DrawEffect_Cb_YellowAura_Tick, DrawEffect_Cb_KartFlatBurst_Tick -> DrawEffect_Cb_Fog_Tick, DrawEffect_Cb_KartHaloPlate_Init -> DrawEffect_Cb_IsekiFire_Init, DrawEffect_Cb_KartSparkleSpray_Tick -> DrawEffect_Cb_Smoke_Tick, DrawEffect_HitFlash_Update -> DrawEffect_ShellHit_Update, DrawEffect_KartSparkTier_Update -> DrawEffect_MudOrWaterTier_Update, DrawEffect_KartSpark_Update -> DrawEffect_MudOrWater_Update, DrawEffect_KartDustRing_Update -> DrawEffect_KartSmokeRing_Update, Effect_SparkSprayCompound_Init -> Effect_MutekiRings_Init, Effect_DustScatter_Update -> Effect_InkSplat_Update, Effect_ExplosionPiece_Update -> Effect_SmokePiece_Update, Effect_HitFlash_Update -> Effect_HitSplash_Update, DrawEffect_Cb_UVScroll_Tick -> DrawEffect_Cb_OnchiSoundWave_Tick, DrawEffect_UVScroll_FollowItem -> DrawEffect_OnchiSoundWave_FollowItem, DrawEffect_Cb_KartWheelSmokeOrbital_Tick -> DrawEffect_Cb_KlaxonNote_Tick, DrawEffect_Cb_ImpactRingSource_Init -> DrawEffect_Cb_FlameTip_Init, DrawEffect_ImpactRingSource_FollowItem -> DrawEffect_FlameTip_FollowItem, DrawEffect_Cb_KartImpactRing_Tick -> DrawEffect_Cb_KoopaFire_Tick, Effect_KartJoint12_3Stage_Update -> Effect_BazookaBlast_Update, Effect_DustBurst4_Update -> Effect_SurpriseBall_Update, Effect_SmokeRing3_Update -> Effect_StarRing_Update, Effect_KartWaveGlow_Update -> Effect_WarioGas_Update, Effect_KartAuraChild_Update -> Effect_HeartChild_Update, Effect_KartGlow_Update -> Effect_Heart_Update, EffectVfx4E_TextSplash_Tick -> Effect_OilPool_Tick, EffectVfx82_FieldItemDropPuff_Tick -> Effect_RakugakiInk_Tick, DrawEffect_KartWheel_TripleChildSpawn -> DrawEffect_Kakukaku_SpawnChildren, EffectVfx88_DustHelix_Tick -> Effect_PeachFeather_Tick, KartBurstShard_Update -> InkTip_Update, KartFadeInEffect_Update -> PompSquash_Update, TwinSpriteOverlay -> PompInkDrip, CelebPop17_Update -> ToonSmoke_Update, TripleBladeRing -> MagnetRing (TripleBladeRing* and TripleBladeRingWork are MagnetRing* and MagnetRingWork). 12-28 (lane 1): the "final-lap coin jump" names were two unrelated things. First-person (driver seat) view, unlocked at 4000 coin mileage: g_finalLapCoinJumpEnabled -> g_firstPersonView, FinalLapCoinJump_CheckActiveForObject -> Kart_IsFirstPersonViewer, DrawEffect_HideDuringCoinJump -> DrawEffect_HideInFirstPerson, Item_HideDuringCoinJump -> Item_HideInFirstPerson, clCarObject::ToggleCoinJump -> ToggleFirstPersonView, clPlayCamera::SetCoinJumpEnabled -> SetFirstPersonView, clCarObject and clPlayCamera member coinJumpEnabled -> firstPersonView. Kyuusyuu (absorb) rings, ef_9syu_*.dat: FinalLapCoinJump_Tick -> KartFx_KyuusyuuTick, CoinJumpFx_SpawnSlots -> KyuusyuuFx_Init, CoinJumpFx_UpdateParticleGrid -> KyuusyuuFx_Update, DrawEffectParams_coinJump -> DrawEffectParams_kyuusyuu, KartFxState::coinJump -> kyuusyuu. 12-28 (lane 1): DrawEffect_Cb_ItemBoxBurstSpawner -> DrawEffect_Cb_DossunPressSpawner, DrawEffect_Cb_ItemBoxBurstFlash_Tick -> DrawEffect_Cb_DossunPress_Tick (eff_press1.dat), DrawEffect_Cb_CircleFlare_Tick -> DrawEffect_Cb_DossunPressPuff_Tick (eff_press2.dat), Effect_Cluster16_Update/FollowItem/SetVariantAndColor -> Effect_GlowTrail_*. 12-28 (lane 1): KartFxState::drift -> elec (holds KartFx_ElecTick); The copies of ItemEffectBus_HasFlag under other names (DrawEffectKartFx SparkFlag, DriftFlag, Flag, KartState_IsDamaged; Item.cpp ItemCollision_HasFlag; car.cpp ItemBus_TestFlags, OnHit_Test; ItemEffectState HasRearTargetFlag; Item_Kumo ItemBus_Has) are gone, the callers use ItemEffectBus_HasFlag. Item.cpp HitEffect_HasProtected -> HitEffect_IsUnhittable. 12-28 (lane 1): KartFx_DriftSparkTick (0x800B8498, tints the kart red/green/blue) -> KartFx_KartTintTick, EffectVfx9_DriftSpark_Tick (drift_spark.dat) -> KartFx_DriftSparkTick, EffectVfx10_KartTrail_Tick -> KartFx_DriftGlowTick, EffectVfx29_30_Item4SubFlame_Tick -> KartFx_SideWaterTick, DrawEffect_Cb_KartVfx_Bind1_Damage -> DrawEffect_Cb_ChangeSmoke, DrawEffect_Cb_KartItem_Bind6E_3Phase -> DrawEffect_Cb_CurseSmoke, EffectVfx7F_PulseFan_Tick -> Effect_Kira2_Tick, KartFxState::spark -> tint. 12-28 (lane 1): DrawEffect_Cb_KartFlatBurst_Spawner -> DrawEffect_Cb_Fog_Spawner, DrawEffect_Cb_KartSparkleSpray_Spawner -> DrawEffect_Cb_Smoke_Spawner, CelebPop17_SpawnAll -> ToonSmoke_SpawnAll, DrawEffect_Splatter_Update -> DrawEffect_WaterSplash_Update, DrawEffect_Cb_KartRotatingSparkle_Tick -> DrawEffect_Cb_Feather_Tick, DrawEffect_SmokeRingTimed_Update -> DrawEffect_WaterRingTimed_Update, DrawEffect_Cb_KartItemTrail_4Phase -> DrawEffect_Cb_ItemSmoke_4Phase, DrawEffect_Cb_KartItemTrail_SpawnerSwarm -> DrawEffect_Cb_ItemSmoke_Swarm. 12-28 (lane 1): HornBlastCurve (game/types/HornBlastCurve.h) -> BazookaBlastCurve (BazookaBlastCurve.h), g_hornBlastCurves -> g_bazookaBlastCurves, KartBurstShard_SpawnSet -> PompSplat_Spawn, Effect_SparkSprayCompound_FollowItem -> Effect_MutekiRings_FollowItem, Item_FireBall_SpawnHitFlash / NebanebaOilItem_SpawnHitFlash -> *_SpawnHitSplash, Item_PumpShot_DustBurst -> Item_PumpShot_InkSplat. 12-28 (lane 1): DrawEffect_Cb_KartWheel_DualSpawn -> DrawEffect_Cb_Kakukaku_Spawner, DrawEffect_Cb_DualBurstSpawner_2x4 -> DrawEffect_Cb_CurseSmoke_Spawner, DrawEffect_Cb_BurstSpawner_30Frame -> DrawEffect_Cb_SmokePiece_Spawner, EffectItem4SpawnSubFlamePair_Tick -> KartFx_SideWaterPairTick, DrawEffect_Cb_KartFire_WithSE99 -> DrawEffect_Cb_GuruSwirl_Tick (memai kin swirl); KartFxState fields horn -> spin, streak -> dizzyStars, wheel -> kakukaku, fire -> guruSwirl, status -> freeze, matrix -> itemSeal, trail -> onchiSound, flamePair -> sideWater, starAura -> grassAhead, chargeTrail -> driftGlow. 12-28 (lane 1): GameIds.h ItemId gains the hit forms of g_itemAliasTable (ITEM_HONOO_NO_MOTO_HIT 0x45, ITEM_NEBANEBA_OIL_HIT 0x4B, ITEM_TATUMAKI_HIT 0x4F, ITEM_HIGH_BEAM_HIT 0x53, ITEM_BOMB_EXPLOSION 0x63, ITEM_ENRAKU_HIT / ITEM_KINOKO_NO_KONA_HIT / ITEM_ONARA_HIT 0x65..0x67, ITEM_BIKUURI_BALL_HIT 0x68, ITEM_KILLER_2_HIT 0x70, ITEM_UNIBO_HIT 0x8D, ITEM_PUMP_HIT 0x9E); ItemEffectFlags.h gains ITEMFX_HIGH_BEAM_HIT, ITEMFX_ONARA, ITEMFX_PUMP_HIT. 12-28 (lane 1): five more hit forms in GameIds.h (ITEM_BANANA_HOU_2_HIT 0x35, ITEM_DOKU_BANANA_HOU_2_HIT 0x36, ITEM_KINOKO_HOU_2_HIT 0x49, ITEM_PAKKUN_FLOWER_HIT 0x57, ITEM_RARRY_X_HIT 0x62); 0x63 is ITEM_BOMB_EXPLOSION. Bare item ids replaced in BananaTriple, DokuKinokoItem, Item.cpp, ItemObjectManager, Item_Explosion, BombItem_Active. 12-28 (lane 1, from lane 3's reading): ITEMFX_TORNADO -> ITEMFX_ITEM_STRUCK, ItemEffectBus::ArmTornadoAndQuery -> MarkItemStruck, TickTornadoCooldown -> TickStruckFrames, member tornadoCooldown -> struckFrames, kTornadoCooldownClearMask -> kItemStruckClearMask. 12-28 (lane 1): DrawEffect_KartWheel_TripleChildUpdate -> DrawEffect_Kakukaku_Update, DrawEffectParams_wheelPair -> DrawEffectParams_kakukaku (member wheelPair -> kakukaku). 12-28 (lane 1): DrawEffectParams_twoChild -> DrawEffectParams_guruSwirl (member twoChild -> guruSwirl). 12-28 (lane 1): Effect_KartAuraCompound_Update -> Effect_HeartCompound_Update, Effect_CompoundRing_PlaceChildren -> Effect_HeartCompound_PlaceChildren, DrawEffect_Cb_RalySmokeVariant_Tick -> DrawEffect_Cb_RallyXSmoke_Tick. 12-28 (lane 1): KartDriver item-anim handlers named for their items: TickEffectStage_a->TickBeroAttack, HandleShell->TickBiyoyonPunch, TickEffectStage_b->TickHammerAttack, TickStunStateMachine->TickConga, TickTrailingFx->TickHonooNoMoto; KartAnimId gains KARTANIM_CONGA (48, donkey_conga.dat). 12-28 (lane 1): KartDriver::HandleStar->TickKlaxon (ITEM_KLAXON), starTime->klaxonTime (starLocked kept: KartItem.cpp.patch context quotes it). 12-28 (lane 1): KartDriver::effectState->targetPicker (RearTargetPicker); in car.cpp / car_ItemEffectTable.inc the clEffectSteering parameters and locals effectState->steering. 12-28 (lane 1): ISESlot::StartCleanup->RequestRelease, ISESlot pending->releaseRequested, state->releaseMode; KartDriver::CleanupItem->ReleaseHeldItem. 12-28 (lane 1): ISESlot::TickIfActiveNotBattle6->SetHomingTarget. 12-28 (lane 1): ItemSelect::DrawUIHelperIfActive->DrawHud (the port's gx_shim wraps the old C name ItemSelect_DrawUIHelperIfActive). 12-28 (lane 1): VfxLaughInner_Tick->DrawEffect_Cb_WaraiLine (callback of the laugh-line effect, ef_warai_line.dat). 12-28 (lane 1): KartDriver::SetExpressionByIndex->ShowCannonAmmo (shows the bazooka accessory's banana / poison banana / mushroom / killer joint). 12-28 (lane 1): KartDriver::IsForwardDotBelowThreshold->IsBehind, SetEulerY_4Joints_LastMirrored->SetSteerYaw. 12-28 (lane 1): KartDriver::hitDir->holdPose (0 empty hands, 1 open hand, 2 fist, 3 FART poses, 4 PICK poses; added to a KartAnimId group's first slot). 12-28 (lane 1): GameIds.h: ITEM_SMALL_EXPLOSION = 0x64, ITEM_BANANA_TRAIN_CAR = 0x9C; every ItemObject_SpawnWithAlias call uses ITEM names. 12-28 (lane 1): item ticks named for their items without the kind number: ItemObject_Tick_Kind2a_Conga->ItemObject_Tick_Conga, Kind2b_Teresa->_Teresa, Kind2c_Horn->_Klaxon, Kind2d_Harisenbon->_Harisenbon, Kind3b_Dossun->_Dossun, Kind3c_OnchiSpeaker->_OnchiSpeaker, Kind3dTo3f_GreenShell->_Shell, Kind40_Enraku->_Enraku, Kind41_KuppaShell->_KuppaShell (the unit file ItemObject_Tick_Kind2c_Horn.cpp and its rodata label keep their names). 12-28 (lane 1): ItemObject_Tick_Kind2426_FastDrop->ItemObject_Tick_Star, Kind27_TimedDrop->_Fairy, Kind28_BananaTrioSpawner->_MonsterShield, Kind28_BananaTrioChild->_MonsterShieldGhost (pink/orange/light blue ghost joints), Kind29_LightAttachment->_UsoAlarm. 12-28 (lane 1): held-item ticks named for their item groups: ItemObject_Tick_DispatchShellGroup->ItemObject_Tick_Hammer (hammers, stick, harisen, pan, spring punch, spanner, pencil), Dispatch0cTo15->_Food, Dispatch16To1d->_Mushroom, Dispatch1eTo23->_KartGear, Dispatch24To29->_Powerup (rodata label ItemObject_Tick_DispatchcTo15_rodata_* unchanged). 12-28 (lane 1): KartImpactRingItem_Update->HonooNoMotoFlame_Update (tick of ITEM_HONOO_NO_MOTO_HIT; the unit file keeps its name). 12-28 (lane 1): data: g_itemHitKind46Count->g_registeredGabyouCount, g_itemHitKind62Count->g_registeredRallyXHitCount, g_itemHitKind69Count->g_registeredKannsyakuDamaCount, g_handheldPosesKind1E->g_kartGearPoses, g_handheldPosesKind24->g_powerupPoses, g_effectAnchorsKind0C->g_foodEffectAnchors, sHeldOffsetKind34/sHeldRotationKind34->sJumboBananaHeldOffset/Rotation. 12-28 (lane 1): VfxSpritePopup_TickType1->DrawEffect_FadeToBlackA_Tick (effect type 15), VfxSpritePopup_TickType0->DrawEffect_FadeToBlackB_Tick (type 16), CharaPop12_SpawnAll->CharaPop_SpawnParts, CharaPop12_Update->CharaPop_Part_Update. 12-28 (lane 1): VfxBannerSequence_Tick->DrawEffect_FireMovie_Tick (effect type 14), g_vfxBannerFrames->g_fireMovieFrames (tpl2_c26_fire_mov_00..67.tpl). 12-28 (lane 1): KartFxState fields named for their setters: state[2]->terrain[2], auxAccel->drawSpecial, charge->tireStrength, active->warpTransit, strength->pendingTireStrength, previousActive->previousWarpTransit; KartFx_DispatchGroupE_StateByte->KartFx_DispatchByTerrain. 12-28 (lane 1): EffectItemChainIndicator_Tick->KartFx_TireMarkTick, KartFxState::chain->tireMark, g_chainIndicatorScales->g_tireMarkScales. 12-28 (lane 1): new include/game/TerrainFlags.h: enum TerrainFlag (TERRAINF_ROAD .. TERRAINF_SLIP2, from Terrain_FlagsToDebugString's strings) and enum TerrainType (TERRAIN_ROAD, _SAND, _MUD, _WATER_SPLASH, _MUD_SPLASH, _GRASS); KartFxState::mushroomCooldown->mudCooldown. 12-28 (lane 1): SpriteSlot::cls is modelIndex (row of g_itemDescriptorTable, as InitLoop/InitNonLoop's argument); hit-form kinds and ItemTable_PopulateAliasedSlots use ITEM_*_HIT names; TerrainType names in the KartFx smoke/splash/tyre mark callbacks; challenge demos pass TERRAINF_ROAD. 12-28 (lane 1): KartFootEffect.cpp/.h -> ItemHitFlash.cpp/.h (DrawEffect types 2-4 are the green/red/bio item hit flashes, ef_*_hit.dat): KartFootEffect_Spawn -> ItemHitFlash_Spawn, KartFootEffect_Tick -> ItemHitFlash_PartTick, g_kartFootResources -> g_itemHitFlashResources, footKeys -> hitFlashKeys, DrawEffectParams_foot / work.foot -> DrawEffectParams_hitFlash / work.hitFlash. 12-28 (lane 1): enum DrawEffectType (DRAWFX_*, include/game/DrawEffectPool.h) names the g_drawEffectTypeCallbacks rows; used in Item.cpp, ItemHitFlash, DrawEffectBurstFx, TornadoEffect, clCGameDemoDK. 12-28 (lane 1): C7ItemOwners -> CarDamageActions (types/C7ItemOwners.h -> types/CarDamageActions.h), C7Owner<T> -> DamageOwner<T> (C7ItemOwnersPrivate.h -> DamageOwner.h; C7ItemCtorPrivate.h, C7Effect and C7SpeedOwners removed, unused); members quake/jump/damp/spin -> tornado/fly/slip/tractorBeam; TryArm -> TryArmFly, TryArmDamp -> TryArmSlip; ItemStateBlock::guard -> damage. 12-28 (lane 1): include/game/C7Mtx44Inline.h -> MathLibMtx44Inline.h, its C7_Mtx44* helpers and MathLib.cpp's C7_FillX/Y/Z -> MathLib_* (port/platform/runtime/exported_literals.c names the old header in a comment). 12-28 (lane 1): PCSpin/PCShake/PCMtxBuf -> PlayCamSpin/PlayCamShake/PlayCamMtxBuf (types/PCMtxBuf.h -> types/PlayCamMtxBuf.h). 12-28 (lane 1): unit files ItemObject_Tick_Kind2c_Horn.cpp -> ItemObject_Klaxon.cpp, KartImpactRingItem_Update.cpp -> HonooNoMotoFlame.cpp (their functions were renamed earlier today). 12-28 (lane 1): unit files ItemEffectState.cpp -> RearTargetPicker.cpp, ZoneList_Attract.cpp -> clAttract.cpp (after the class each defines). 12-28 (lane 1): unit KartPreview.cpp (clCSKartModel, clCSModel, PreviewModel_*) -> clCSModel.cpp; unit KartPreviewObj.cpp (class KartPreview) -> KartPreview.cpp; header game/KartPreview.h (the PreviewModel_* declarations) -> game/PreviewModel.h; tools/extab_user_renames.json key follows. 12-28 (lane 1): CupId gains CUP_TEST = 0 (the debug test stage). 12-28 (lane 1): g_groundTint1/2/3 -> g_groundTintRoad/Sand/Mud; DrawEffectCallbacks.cpp switches on TerrainType names (ItemObject_GetGroundTypeAt returns a TerrainType). 12-28 (lane 1): RaceSlotType gains RACESLOT_TA_GHOST = 4; ISESlot::Init's mode argument is kartSlot. 12-28 (lane 1): KartAttachedSpin_Update -> BananaTrainScatter_Update (0x800B1444; the banana-train cars thrown off on a hit). 12-28 (lane 1): KartPair3ArmUpdate -> OjamaScreen_Update (0x800B2AF8, ITEM_OJAMA_FRAME's on-screen carrots; its rodata KartPair3ArmUpdate_rodata_803293D0 -> OjamaScreen_rodata_803293D0); CourseInteractMover_Update -> BananaTrainOrbit_Update (0x800B1300). 12-28 (lane 1): KartShellRibbon_Update / KartShellRibbon_DrawCb / KartShellRibbonDraw -> OjamaFrameBoard_Update / OjamaFrameBoard_DrawCb / OjamaFrameBoardDraw (0x800B3AA8 / 0x800B3A0C / 0x800B3250, ITEM_OJAMA_FRAME's board). 12-28 (lane 1): CarrotItemEffect_Render / CarrotItemEffect_AddDraw (+ its rodata _803293DC) -> OjamaScreen_Render / OjamaScreen_AddDraw (0x800B23CC / 0x800B2A64; CarrotItemEffect_Update, the carrot on the head, keeps its name). 12-28 (lane 1): EffectActor_BindKartTargetPair -> OjamaScreen_BindKarts (0x800B3244). 12-28 (lane 1): KartAudioChannel::PlayJumpSE / StopSkidSE -> PlayTireSE / StopTireSE (0x80059FD4 / 0x80059F70), field skidState -> tireSE (the tyre grow/shrink and square-tyre sounds). 12-28 (lane 1): KartAudioChannel::PollCompletion -> SetLoopVolume (0x80059644). 12-28 (lane 1): DrawEffect_Cb_RalySmokeSpawner_4Wheel -> DrawEffect_Cb_RallyXSmokeSpawner_4Wheel (0x800C83FC); DrawEffect_Cb_RalySmokeVariant_Tick_rodata_8032A7E0 / _8032A880 -> DrawEffect_Cb_RallyXSmoke_Tick_rodata_8032A7E0 / _8032A880 (the function that reads them). 12-28 (lane 1): KartDriver::GetConst1p5 -> GetItemSizeFactor (0x800DC818), KartDriver::GetIdentityIndex -> GetCharaIndex (0x800DC9DC; port patches still say KartCharacterParam_GetIdentityIndex). 12-28 (lane 1): ItemObject_TargetFirstHomingMatch -> ItemObject_KnockOffStuckOnTarget (0x800DB2B0). 12-28 (lane 1): 51 stale provisional data names whose users are all below 0x80140000 renamed after their current user by tools/helpers/restale_data_names.py (e.g. KartItem_PerFrameStep_rodata_802ED9F4 -> clCarObject_PerFrameStep_rodata_802ED9F4, data_80411B18_rodata_* -> RankLog_rodata_*); the pairs are the symbols.txt diff of that commit. 12-28 (lane 1): KartFx_ElecTick / KartFx_ElectricTick -> KartFx_ElecAuraTick / KartFx_ElecSparkTick (0x800BABDC / 0x800BA988). 12-28 (lane 1): g_superStarSpriteClass -> g_superStarModelIndex, g_superStarVelDecay -> g_superStarOrbitScale (Item_SuperStar.cpp .sdata). 12-28 (lane 1): Item_HanakusoBakudan_Dropped -> Item_HanakusoBakudan_HeldAndThrown (held, then thrown and falling). 12-28 (lane 1): Item_BossGaraga_SeekTarget -> Item_BossGaraga_CaptureKart. 12-28 (lane 1): Item_BananaTrain_Thrown -> Item_BananaTrain_Trail. 12-28 (lane 1): TaraiItem_Tick_HeldAndHoming -> TaraiItem_DropOnKart. 12-28 (lane 1): class TornadoEffect -> KartVisual (the kart's whole visual controller: wheels, tyres, item visuals, the tornado model), files include/game/types/KartVisual.h and src/game/KartVisual.cpp, TornadoEffect_* -> KartVisual_*, g_tornadoSecondaryVisualCount -> g_kartVisualSecondaryCount, members and parameters of that type tornado -> visual, clCarObject::GetTornado -> GetVisual (mangled 13TornadoEffect -> 10KartVisual, __dt__22AIOwn<13TornadoEffect>Fv -> __dt__19AIOwn<10KartVisual>Fv). 12-28 (lane 1): VfxSlot::active -> VfxSlot::flags (draw flags: 1 no depth bias, 2 hidden, 8 at fixedPos). 12-28 (lane 1): g_pumpSpriteClass / g_pumpChildSpriteClass -> g_pumpModelIndex / g_pumpStandModelIndex (Item_PumpShot.cpp .sdata, model indices 0x97/0x98). 12-28 (lane 1): item model indices named as such: g_bananaTripleSpriteAnims -> g_bananaTripleModelIndex, g_kannsyakuDamaSpriteAnims -> g_kannsyakuDamaModelIndex (both now byte lists, were strings), g_heartCompoundAnimId -> g_heartCompoundModelIndex, g_eiyoDrinkSpriteClass -> g_eiyoDrinkModelIndex, g_mameDrinkSpriteClass -> g_mameDrinkModelIndex. 12-28 (lane 1): ShellPose -> HammerPose (file include/game/types/HammerPose.h; field anim -> modelIndex), g_shellPoses -> g_hammerPoses, g_shellLerpEnds -> g_mametchStickOffsets: the held poses of the hammer-type items (ItemObject_Tick_Hammer), not shells. 12-28 (lane 1): CarrotItemEffect_Update -> UsaMimiEars_Update, g_carrotEffectOffsets -> g_usaMimiEarsOffsets (the rabbit ears a usa mimi hit leaves on the driver's head; the carrot of the model is hidden). 12-28 (lane 1): Effect_SpinBurst_Update -> Effect_ShellShard_Update, g_spinBurstResIdsA/B -> g_greenShellShardResIds / g_goldShellShardResIds (green/gold shell break pieces); ShellPileConfig::anim -> modelIndex. 12-28 (lane 1): KartFx_DispatchGroupD_RingBurst -> KartFx_DispatchLanding, KartFx_DispatchGroupB_AuxStarBurst -> KartFx_DispatchBoost. 12-28 (lane 1): warpTransit -> dashFx (KartVisual, KartFxState; previousWarpTransit -> previousDashFx, warpFrames -> dashFxFrames), KartVisual/DrawEffect::SetWarpTransit -> SetDashFx, KartVisual::StartWarpTransit -> PulseDashFx, KartFx_DispatchBoost -> KartFx_DispatchDash (boost, warp run and coin pulse flames). 12-28 (lane 1): KartEffectFadeTransit -> KartBoost (src/game/KartBoost.cpp, include/game/types/KartBoost.h), clCarObject::fade -> boost, KartEffectFade_CheckDriftShake -> KartBoost_CheckDriftShake (declared in KartBoost.h, takes KartBoost *). 12-28 (lane 1): SpriteSlot::InitLoop -> InitBillboard (sets JOBJ_RBILLBOARD on the model), SpriteSlot::InitNonLoop -> Init; VfxSlot::BindResourceEx parameter lit -> noBillboard; JObj flag 0x800 written JOBJ_RBILLBOARD. 12-28 (lane 1): SpriteSlot::SetMatrixSourceEnabled_WithReseed -> SpriteSlot::SetMatrixSourceEnabled (as VfxSlot's). 12-28 (lane 1): SpriteAnimEntry::loop -> once (1 = stop at the end, 0 = repeat). 12-28 (lane 1): SpriteSlot::SetScale -> SetSpeed (it sets the animation step), SpriteSlot::SetAnimFrameAndApplyScale -> SetAnim, JointByName_GetLocalMatrix4x3 -> JointByName_GetMatrix (the world matrix). 12-28 (lane 1): VfxSlot::scale -> speed (the animation step SetAnimSpeed sets), VfxSlot::animDone -> state (enum SpriteAnimState). 12-28 (lane 1): KartTireFX::SetPitch/SetYaw/AddSpinBoth/AddPitch/AddYaw -> SetFrontSpin/SetRearSpin/AddSpin/AddFrontSpin/AddRearSpin; KartDriver::SetTirePitchAndPropeller/SetTireYaw/AddTirePitch/AddTireYaw -> SetFrontTireSpinAndPropeller/SetRearTireSpin/AddFrontTireSpin/AddRearTireSpin (front and rear wheel spin, not pitch and yaw); g_kartTireFxScaleByKind -> g_kartTireScaleByCharacter. 12-28 (lane 1): AnimState::SetGlobalScale -> SetSpeed (weight -> speed: the timer step), AnimState::GetTotalWeight -> GetTotalValue (d -> value: the ANIMTRACK_VALUE tracks). 12-28 (lane 1): KartDriver::SetTiresVisible -> SetTireStage, KartTireFX::SetVisibleAll4Wheels -> SetStage (enum KartTireStage). 12-28 (lane 1): clItemBoxResponder::CmdGetWorldPos -> PickUp, IsCmdSlotFree -> IsReady, CmdSlotCountdown -> TickCooldown, GetBoundPosVec3 -> GetPosition (cmdTimer -> cooldown); clItemBoxResponder_DrawDebris -> ItemBoxDebris_Draw, clItemBoxResponder_DrawDebrisParticle -> ItemBoxDebris_DrawParticle. 12-28 (lane 1): clCarObject::SetTireColorY -> SetSquashY (it calls KartVisual::SetSquashY). 12-28 (lane 1): clRankLog::IncTotalRaces -> IncJumpCount, g_totalRaces -> g_jumpCount, TitleCheck_FiftyRaces -> TitleCheck_FiftyJumps (every caller counts a jump). 12-28 (lane 1): clRankLog::MarkAllCoursesClearedIfDistance -> OnDriftEnd (a drift of 5 s or more), g_allCoursesCleared -> g_longDriftDone, TitleCheck_AllCoursesCleared -> TitleCheck_LongDrift. 12-28 (lane 1): clRankLog title counters named by what calls them: OnPlayerVictory -> OnItemUsed, OnOpponentDefeated -> OnItemHitKart, IncPerfectCount -> OnShieldBlock, OnMatchEnd -> OnKartBump, OnPlayerDefeated -> OnWallHit, IncCurrentRaceScore -> OnBoxItem; g_prevRaceScore -> g_itemsUsed, g_gpWinCount -> g_throwItemsUsed, g_opponentDefeatCount -> g_itemHits, g_gpLossCount -> g_throwItemHits, g_specificDefeatCount -> g_kartGearHits, g_ghostDefeatCount -> g_hammerHits, g_perfectCount -> g_shieldBlocks, g_matchCount -> g_kartBumps, g_undefeatedStreak -> g_ladyBumps, g_defeatCount -> g_wallHits, g_currentRaceScore -> g_boxItems, g_hitCount -> g_timesHit; TitleCheck_UndefeatedStreak15 -> FifteenLadyBumps, ThreePerfects -> ThreeShieldBlocks, PrevScoreZero -> NoItemUsed, SixSpecificDefeats -> SixKartGearHits, NoMatchesNoDefeats -> NoBumpsNoWalls, TenGpWinsNoLoss -> TenThrowsNoHit, SixGhostDefeats -> SixHammerHits, HeavyLossWithWin -> NineThrowHits, ScoreUpLowRank -> ItemsLeftLowRank, SevenHits -> HitSevenTimes, ScoreOverQuarterTarget -> FewBoxItems (all TitleCheck_). 12-28 (lane 1): clRankLog::AccumDistanceCounter -> TickWrongWay, g_totalDistance -> g_wrongWayFrames, TitleCheck_Distance900 -> TitleCheck_WrongWay900 (frames driven the wrong way). 12-28 (lane 1): KartDriver::BroadcastParamToCarAndISE -> ReportStuckItem. 12-28 (lane 1): KartDriver::QueryEffectStateFromIse -> GetItemCollision (returns enum ItemCollisionResult; callers in TaraiItem, JigenBakudanItem, Item.cpp now use ITEMCOLL_*). 12-28 (lane 1): ItemEffectDesc_OnApply_FreezeKartOrSlowdown -> ItemEffectDesc_OnApply_Dossun. 12-28 (lane 1): KartDriver::CancelIfNotForced -> CancelHeldItem, CancelAndQueueDefault -> ResetHoldPose. 12-28 (lane 1): ItemSelect::OnDropAllCancel -> CancelItem. 12-28 (lane 1): clCamera::GetProjMatrix_Cached -> GetInvViewMatrix (it returns the inverse viewing matrix). 12-28 (lane 1): the scene light pool: SceneDrawList_Init/Reset/RegisterArchive -> SceneLights_Init/Reset/RegisterArchive, TransparentDraw_RemoveByOwner -> SceneLights_RemoveByOwner, TransparentDraw_SortAndDispatch -> SceneLights_SelectNearest, TransparentDraw_InitEntry -> SceneLightEntry_Init, TDrawEntry/TDrawSlot/TDrawObj/TDrawPos -> SceneLightEntry/SceneLightSlot/SceneLightObj/SceneLightPos (headers types/SceneLightEntry.h, SceneLightSlot.h), g_transparentDrawSlots/Active/Head -> g_sceneLightSlots/g_sceneLightsActive/g_sceneLightsHead, g_sceneDrawListNextId -> g_sceneLightsNextId. 12-28 (lane 1): KartAudioChannel::PlayThrowConfirmSE -> PlayItemConfirmSE (the sound of an item's effect starting on the kart, next to ApplyItemConfirm). 12-28 (lane 1): KartDriver::KnockDown -> Cheer (plays the JOY pose when the driver's item hits another kart), SetAnimSpin -> SetAnimJump (the hop pose); new enum KartHoldPose (HOLDPOSE_EMPTY/PA/GOO/FART/PICK) in types/KartAnimId.h for KartDriver::holdPose. 12-28 (lane 1): PlayStats_AccumulatePlayTime -> PlayStats_CountCardPlay (it counts card plays, no time), PlayStats_AccumulateFinishByRank -> PlayStats_CountCharacterPlay, g_playStatsFinishRank -> g_playStatsPlayKind (0 card bought, 1 no card, -1 none). 12-28 (lane 1): WarpZone_GetOBBSpeed -> WarpZone_GetOBBYaw (source only, the linker drops it); WarpNode::speed -> exitYaw (degrees; the out-parameter of WarpZone_CalcExitPosition is yaw). 12-28 (lane 1): KartBoost::shadow -> camera (it is the kart's clPlayCamera). 12-28 (lane 1): SpriteHandle::UpdateClipFlags -> UpdateCorners (UpdateCorners__12SpriteHandleFv; it computes corner[], UpdateCull does the clipping), its rodata SpriteHandle_UpdateCorners_rodata_80332528. 12-28 (lane 1): clCGameDK::input -> environment (it is the CourseEnvironment). 12-28 (lane 1): OnchiSpeaker_State1_Held (in the hand, then thrown and homing) -> OnchiSpeaker_HeldThrown; OnchiSpeaker_State2_Flight (blocked/item/wall/fall/time-out: fades, riding with the blocking kart) -> OnchiSpeaker_StickAndFade (ItemObject_OnchiSpeaker.cpp; data_names_map lbl_8032F4F8 -> OnchiSpeaker_HauntHitKart_rodata_8032F4F8). 12-28 (lane 1): KartDriver::ReactSide (plays KARTANIM_HIT_L, a side hit) -> ReactHitL; KartDriver::ReactFront (plays KARTANIM_HIT_R, also a side hit) -> ReactHitR (KartDriver.h, KartItem.cpp, car.cpp, clEnemyRunInterface.cpp). 12-28 (lane 1): KartDriver::SetAnimWallHitA / SetAnimWallHitB (the SURPRISE pose when a kart comes up behind, RearTargetPicker; not wall hits) -> SurpriseA / SurpriseB (KartDriver.h, KartItem.cpp, RearTargetPicker.cpp, clCGameDemoWC.cpp). 12-28 (lane 1): g_suikaBallFenceEdges (the four checkpoint lines the watermelon ball must cross, GoalLineSet) -> g_suikaBallCheckpoints (clCGameMR.cpp; static inline DrawCardWalls -> DrawCheckpointBands). 12-28 (lane 1): clCGameDemoKP::bones / boneFrame / boneSpeed (the lava and sky joints and the sky dome and cloud yaws) -> sceneJoints / skyDomeYaw / skyCloudYaw (clCGameDemoKP.h). 12-28 (lane 1): RankLog: the kart's race position and coins were read as air state and section. g_rankLogPrevAir -> g_rankLogPrevRank, g_airStateFrames -> g_leadChangeFrames, g_maxCoins -> g_longestLeadStandstill, g_technicalSection -> g_courseCoinCount, g_rankLogPrevSection -> g_rankLogPrevCoins, g_technicalTitleGrade -> g_coinTitleGrade, clRankLog::UpdateTechnicalFlag -> SetCourseCoinCount, TitleCheck_Coins180 -> TitleCheck_StoodStillLeading180, TitleCheck_ResultRightAfterJump -> TitleCheck_LeadChangedAtFinish, TitleCheck_TechGrade0/1/Max_NoLoss -> TitleCheck_CoinGrade0/1/2_NoLoss. 12-28 (lane 1): PcbListener and TCPConn (PcbLinkSlot.h) hold their socket addresses as AcSockAddrIn (new, triforce/acsocket.h): addressLength/addressFamily/port/address/addressTail -> address.len/family/port/addr/zero, acceptedLength..acceptedTail -> accepted.*. 12-28 (lane 1): ItemAliasEntry::flags (g_itemAliasTable's third column) is now alias, the alias item id. 12-28 (lane 1): BuildOrientationFromYaw -> Angle_Wrap (it wraps an angle to (-pi, pi]; 59 files). 12-28 (lane 1): KartItem_RenderCb_{Mode1,Mode2or4,Mode3,Mode5,Mode6,DefaultCycle,Mode7}_{Pre,Post} are KartItem_RenderCb_{Teal,Yellow,Green,White,Violet,Red,Shadow}_{Pre,Post} (the tint each adds); KartVisual's visualState/scaleMode/wheelScaleMode values are enums KartVisualState, KartScaleMode, KartWheelScaleMode. 12-28 (lane 1): KartVisual::mode is isRaceKart (1 for clCarObject's, 0 for demo scenes'). 12-28 (lane 1): g_taSound -> g_taItemIcon (clGameTimeAttack: an ItemSelectChildSprite, the dash mushrooms left; nothing to do with sound). 12-28 (lane 1): PieItem_ReturnToHandTick -> PieItem_SplatOnFace (the pie sits in the face of the kart it hit and fades; it never returns to a hand). 12-28 (lane 1): StrPcb::BeginEffect -> BeginCabinetIdOutput, StrPcb::IsInErrorState -> IsCabinetIdOutputDone, g_strPcbEffectIds -> g_strPcbCabinetIdBits, StrPcb fields effectState/effectTimer/effectId -> cabinetIdState/cabinetIdTimer/cabinetIdBits (it puts options.cabinet on the JVS outputs after 20 s; no error and no force effect). 12-28 (lane 1): BackupSoundOptions::effectsVolume -> attractVolume (the test menu's ATTRACT volume, clSound_setAttractVolume). 12-28 (lane 1): PcbSyncSnapshot choice.bytes.mode -> choice.bytes.cc (the class vote), choice.bytes.option -> choice.bytes.reverse (the reverse vote); PCBCheck's local CountModeVotes/CountOptionVotes -> CountClassVotes/CountReverseVotes. 12-28 (lane 1): Frustum_Build's last two parameters are (znear, zfar): they were named the other way round from what the callers pass. 12-28 (lane 1): PrintState::DrawErrorOverlay -> DrawCleaningScreen (it draws the card reader cleaning screen, not an error). 12-28 (lane 1): Item_AdvanceTetherToJoint13's spin parameters are spinX, spinY (they were yawStep, pitchStep, the other way round from the rotations they add to). 12-28 (lane 1): PrintState::StateCardResetWait -> StateCardInsertWait, g_printerStateCardResetWait -> g_printerStateCardInsertWait (it waits for the cleaning card to be inserted). 12-28 (lane 1): clGame_data_8040E204 -> g_itemTripleTable (item triples; nothing reads it). 12-28 (lane 1): RaceContextSlot::ScaleColumnDirectionByMagnitude -> GetScaledForward (the slot's forward axis at a given length; mangled GetScaledForward__15RaceContextSlotFP15RaceContextSlotP3Vecf). 12-28 (lane 1): DrawEffect_TrailDot_Spawn -> DrawEffect_WallHitFlash_Spawn (an item hitting a wall: spawns the DrawEffect_ShellHit_Update flash; no trail dots). 12-28 (lane 1): clTestMode bookkeeping labels: g_bookkeepingGpItemsV2[120] split into g_bookkeepingGpItemsEng, g_bookkeepingVersusItemsJpn/EngA/Eng, g_bookkeepingTaItemsJpn/EngA/Eng; g_bookkeepingStaffGhostItemsV1[58] into g_bookkeepingStaffGhostItemsEng, g_bookkeepingCharaItemsJpn/EngA/Eng; g_bookkeepingCardItemsV2 -> g_bookkeepingCardItemsEng (the pages read them by name now, not from sDebugCard50ccNames + offset). 12-28 (lane 1): WarpDashMgr zone tables named by cup and round: g_warpZones_c6_0..3 -> g_warpZonesRB_S/SR/L/LR (c4 PC, c7 YI; _alt -> RBGhost: manager 1, the time trial ghost), g_warpSets_c6 -> g_warpSetsRB, same for dash; WarpDashMgr ctor / GetOrCreate parameters (cup, shortRound, reverse, id). 12-28 (lane 1): g_gameTestItemsV2 -> g_gameTestItemsEng (the region 2 game test menu). 12-28 (lane 1): g_gameSettingItemsB -> g_gameSettingItemsEngA, g_gameSettingItemsA -> g_gameSettingItemsEng (GameSetting_Page_EngA / _Eng draw them). 12-28 (lane 1): clGame_data_8040E1D4 / _8040E1EC -> g_errNoStageNumber / g_errNoStageType (unread error strings). 12-28 (lane 1): Tachometer_SetMaxSpeedRef -> Tachometer_SetScale, g_tachometer_maxSpeedRef -> g_tachometer_scale (the sprite scale; clCoinDisp passes its zoom).
 2026-12-25 (lane 1): item ticks: the remaining two-case step switches (setup, then run) use ITEM_STEP_SETUP / ITEM_STEP_RUN (28 switches in 16 files).; Item_MameBlock and Item.c (homing target match, Item_AdvanceTrackedHomingState) use ITEM_STATE_* for item states.
 2026-12-25 (lane 2): g_receiptErrorSource is g_receiptPartAtSave: it holds the receipt part still to print at the card save (enum ReceiptPart in game/CardRwResult.h, also the values of g_cardReceiptMode), not an error source.
 2026-12-25 (fable): PlayerData::Reset returns void (it returned a loop pointer only for the match); the rank and result clears in PlayerData::Reset and CardData_InitDefaults are nested loops.
@@ -3905,3 +3905,1563 @@ game/FlowPanel.h (empty after this) is gone; include game/types/FlowPanel.h.
   DbgMenu.cpp.
 - 2026-12-27 lane 2: data Scene_80164614_rodata_80369798 → playDemoCurves (clCSScenePlayDemo.cpp).
 2026-12-27 (fable thread): YamanaScene_Create.c is YamanaScene_Create.cpp (it holds the menu input singleton g_pInputState). New header game/RaceClock.h declares g_raceHud, g_raceTimeRemaining, g_lapBonusTimeDelta, g_bestLapTime, g_currentLapTime, g_totalRaceTime, g_finalRacePosition, g_currentLap, g_totalLaps, g_tamagoPickCursor, g_vsSharedSeed, g_finalLapBannerShown and g_lapChangePending, defined in clGameMain.cpp. Other variables that got a definition: g_drawEffectCamera (DrawEffectPool.cpp), g_shadowAreaMgr (CourseEnvironment.cpp), g_pInputState (YamanaScene_Create.cpp), g_vsPeerLap (LakituStart.cpp), g_dbgParticleUsed, g_dbgAkabeiPalette[4], g_dbgJoutyuuPalette[4] (DbgScene_InitAnimSlotArray.cpp).
+2026-12-27 (fable thread): FlashFadeOverlay_Draw → the inline member NamCamCapture::Draw of game/types/NamCamCapture.h (`Draw__13NamCamCaptureFffffff`; CardCreate_Page.h no longer declares it), and CardCreate_Page.cpp's CameraImage is NamCamCapture. g_flashUpAngle and g_flashUpAngleInit are that member's static `angle` and its guard, no longer globals of BootDispatcher.cpp. game/shared_unused_vecs.h is gone (the vectors are the member's). BootDispatcher.cpp now includes the dolphin headers instead of game/types/GXTexObj.h. clFlowGpPlease's FilterAlpha is gone.
+- 2026-12-27 lane 2: data PlayerData_GrantItem_rodata_8039C718 → cardPool (card2.cpp; PlayerDataCard.cpp reads its strings by offset).
+- 2026-12-27 lane 2: data clCSResultChallenge_rodata_80362778 → challengeUnusedVec (clCSResultChallenge.cpp; nothing reads it).
+- 2026-12-27 lane 2: data EffectFA_Ctor_rodata_8036D960 → sSpeedCurves (MapEffectFA.cpp now includes game/speed_curves.h instead of carrying the table as 1020 raw bytes).
+2026-12-27 (fakematch thread): race HUD parts all derive from types/clCDispInterface.h with its three pure slots (the CLCDISPINTERFACE_WEAK_TABLE switch is gone): clEnemyFace::Enable, clFRnkDisp::Request, clLapDisp::SetTimeout, clRnkDisp::Finish, clTimDisp::SetDelay, clTitleDisp2::SetDelay -> Start(int delay); clLapDisp::IsDone -> Draw. types/HudPart.h -> types/clCDispInterface.h, types/TitleNameHud.h removed (clTitleDisp2), HudManager::Delay -> HidePart. The *_Create headers return the real classes; clNameDisp / clNoDisp moved from clNameDisp.cpp to types/clNameDisp.h. HudManager.cpp is -inline deferred with its functions reversed.
+- 2026-12-27 lane 2: data sUnusedDefs_803733D8 → sUnusedDefs (mapobject.cpp).
+2026-12-27 (fakematch thread): removed headers game/clCSResultGP_Finish.h (Finish is inline in types/clCSResultGP.h), game/FlowScopedTimer.h, game/NamCamCounters.h. clCSResultGP.cpp's functions are written last to first (`-inline deferred`). nsMenuUtil::clMenuNode::Update / Draw and ~clSpriteNode are no longer defined in clCSPartsTARanking.cpp (inline in types/clMenuNode.h, implicit in types/nsMenuUtilNodes.h). Switches gone: MENUNODE_WEAK_TABLE, NSMENUUTIL_SPRITENODE_INLINE_DTOR, CLYTASK_EMIT_VTABLES, CLMODELGROUP_DTOR, CLTASKINTERFACE_INLINE, FLOWSCENE_NO_COUNTERS, PLAYERDATA_GETSTREAK_SCHAR, RESTRIO_EXTERN_DTOR, SCI2CARD_GETORCREATE_ARG, SCOPEDTIMER_OUTOFLINE_DTOR, SCOPEDTIMER_DIVISOR, STOPWATCH_DTOR_EXTERN.
+2026-12-27 (fakematch thread): clCSPartsYNWindow.cpp, clCSPartsContPlayerBT.cpp and clCSPartsConquer.cpp are `-inline deferred` with their functions written last to first. Every virtual of clCSPartsInerface and clCSParts is inline in every unit (CLCSPARTS_INLINE_SLOTS, CSPARTS_MEMBERS gone). clCSResultGP::gauge is a clCSPartsResultRank *, clCSResultTA::gauge a clCSPartsResultStage * and digits clCSPartsResultTimeNum *.
+2026-12-27 (fakematch thread): clMapEffectParts's members are all inline in types/clMapEffectParts.h (CLMAPEFFECTPARTS_WEAK_TABLE and game/clMapEffectParts_impl.h are gone; clDKBirdB.cpp no longer defines Enable, Update, Draw). clDKBirdB.cpp: clDKBirdB_RestartMarker → the dropped class clDroppedMapEffect. clPCGrass.cpp's functions are written last to first (`-inline deferred,noauto`), Float_Abs first.
+2026-12-27 (fakematch thread): ~TextManager is inline in types/TextManager.h for every unit but clFlowCard (TEXTMANAGER_EXTERN_DTOR and the units' own definitions are gone); CLCSPARTS_NO_CTOR is gone.
+2026-12-27 (fakematch thread): types/nsMenuUtil.h, types/nsMenuUtilNodes.h and game/CoinMilageFadeTrack.h are gone; clMenuNode, clSpriteNode and clFilterNode are whole in types/clMenuNode.h (no MENUNODE_* or FADETRACK_* macros, no per-unit ~clMenuNode, ~clFilterNode, FadeTrack constructor). FadeTrack::speed / t are pace.speed / pace.t. clFlowGpPlease and clFlowBtPlease walk their rows with clMenuNode::Tick / Render.
+2026-12-27 (fakematch thread): types/TextSprite.h is gone; the scenes hold a TextManager.
+2026-12-27 (fakematch thread): types/nsMenuUtilStringNode.h is gone; clStringNode is in types/clMenuNode.h with its Draw (it was in flowcard/card_entry.hpp).
+2026-12-27 (fakematch thread): CreditMgr.c is CreditMgr.cpp (C++, -inline deferred); game/ResCtrlDtor.h and RESCTRL_EXTERN_DTOR are gone, ~ResCtrl is inline in types/ResCtrl.h for every unit. CreditMgr_AcceptorIsAbsent, CreditMgr_SetActiveSlot, CreditMgr_TryConfirmPlay, g_testModeActive and g_creditReadyAtTitle are bool.
+2026-12-27 (fakematch thread): SpriteAnimParamBlock.cpp and SpriteGroupCreate.cpp are one file, SpriteAnimHandle.cpp (C++, -inline deferred; include/game/SpriteGroupCreate.h keeps its name and takes SpriteAnimHandle **). SPRITE_HANDLE_OUTLINE, CLBUTTONLAMP_CTOR, CONFETTIFIELD_RAND and ALLCUPSCLEARED3RD_INT are gone. PlayerData_AllCupsCleared3rd.c is .cpp and returns bool.
+2026-12-27 (fakematch thread): clFloatCounter and clIntCounter hold their three values in `range` (clCounterRange<T>: from, to, rate; ASSUMED) and have no written constructor: `new clFloatCounter(0.0f)` is `new clFloatCounter`. types/Tween.h, types/tween_set_order.h and the C declarations of Tween_Set / Tween_GetValue are gone; the functions are clFloatCounter::Set and clFloatCounter::Value() const (`Set__14clFloatCounterFffs`, `Value__14clFloatCounterCFv`). GAME_FLOWFADERF_/GAME_FLOWFADERI_ macros, clCpop_*.inc and clMnBackTask_holders.inc are gone; clCpopSuccess::Finish and clCpopFail::Finish are inline in types/clCpop.h.
+- 2026-12-27 lane 2: clFlowCC*::Unk14 → Unused14 (FlowCardCheck.cpp; slot 0x14, empty in every page, never called).
+2026-12-27 (fakematch thread): 51 functions take their Vec arguments by value in the definition and in every prototype (list: docs/thread_tips.md, "Vectors by value"); include/game/byvalue/, game/ItemPlaceSprite.h and every `_ByValue` / `_ByAddress` name are gone. ItemObject_GetGroundTypeAt's last parameter is `Vec *normal` (was int). DrawEffectPool.cpp no longer has MgrVec and EulerAngles (Vec).
+- 2026-12-27 lane 2: clMnCardT0Interface_DrawOwner, FlowSceneHost_UpdateScenes and FlowSceneHost_HasEjectTask → DrawScenes__14clCardErrCheckFv, UpdateScenes__14clCardErrCheckFv and HasEjectTask__14clCardErrCheckFv (member functions in MnCardSys.cpp; the FlowController view and types/FlowController.h are gone).
+- 2026-12-27 lane 2: the card flow steps' functions CardEntry_*, CardBuy_*, CardRead_* and CoinWait_* (Update, Draw, Finish, the Tick* steps, CardRead_ConsumeRetry, CoinWait_ShowReceiptTest; 32 in all) are inline member functions in game/flowcard/*.hpp: CardRead_Update is Update__8CardReadFv, CardBuy_Draw is Draw__7CardBuyFv, and so on (CardEntry_ctor keeps its name).
+- 2026-12-27 lane 3: CupRoundTable_GetRound -> CupRoundTable_GetReverse; CupRoundParams::round -> reverse (clEzTop passes it to SetCourseParams as reverse); the getters take CupRoundTable *
+2026-12-27 (fakematch thread): g_itemDisplayXforms -> CSData_ItemData and struct ShowXform / Entry1C / csSceneCoinMilage's KartPose / clCSSceneTest's ParamEntry -> stCSItemData (Vec pos, Vec rot, float scale; game/types/stCSItemData.h): the original names, printed by clCSSceneTest's placement editor. PathManager.cpp's UpdateManager and PathSlot views -> PathManager; Path_LookupCheckpointOffset returns Waypoint *; ParticipantDistance -> Point_Distance + PathManager::Distance (inline). clCamera::projection -> frustum (CameraFrustum). ReplayRandCursor_Reset, StrPcb_DrawErrorScreen and PcbRole_PromoteToClientConfirmed take no argument; ReplayRandCursor_Advance is (items, count, unused). game/types/reg_args.h (REG_ARGSn) is gone, and so are the *_OWNER switches except SPRITEHANDLE_OWNER and CLMAPEFFECT_OWNER.
+- 2026-12-27 lane 2: symbols now spelled as the member functions they are (the json keys that mapped them are gone): NameEntry_ctor/_Draw/_Update → __ct__9NameEntryFi, Draw__9NameEntryFv, Update__9NameEntryFv; CourseSel_SetCourse → SetCourse__12clFlowCourseFi; DistanceSwitchList_Update → Update__10SwitchListFv; ItemTrio_Init → __ct__12TripleHolderFifff; PumpPair_Init → __ct__10PairHolderFifff; ObjListSetFull_Destroy → __dt__8SprSceneFv.
+- 2026-12-27 lane 2: Delete__19clCSResultChallengeFv → Finish__19clCSResultChallengeFv (the inline virtual Finish, `delete this`).
+- 2026-12-27 lane 3: 46 member functions above 0x801D0000 named by their C names only through tools/extab_user_renames.json now carry their mangled names in symbols.txt (the json entries are gone): PhysicsState_WallCollisionCheck -> `WallCollisionCheck__19clEnemyRunInterfaceFv`, PhysicsState_KartCollisionCheck -> `KartCollisionCheck__19clEnemyRunInterfaceFv`, KartPhysics_GroundedMovement -> `GroundedMovement__19clEnemyRunInterfaceFv`, PhysicsState_GetPositionPtr -> `GetPositionPtr__19clEnemyRunInterfaceFv`, PhysicsState_GetOrientMatrixPtr -> `GetOrientMatrixPtr__19clEnemyRunInterfaceFv`, AI_CalcRivalAvoidance -> `CalcRivalAvoidance__19clEnemyRunInterfaceFv`, KartPhysics_ApplyCollisionForce -> `ApplyCollisionForce__19clEnemyRunInterfaceFv`, AI_UpdateItemEffects -> `UpdateItemEffects__12clEnemyThinkFv`, CollisionTest_CalcPenetration -> `CalcPenetration__16clObjCollCheckerFP15CollisionObjectP15CollisionObject`, Col_SphereBox -> `SphereBox__16clObjCollCheckerFP15CollisionObjectP15CollisionObject`, CollisionTest_TestPair -> `TestPair__16clObjCollCheckerFP15CollisionObjectP15CollisionObject`, AISystemBox_Dtor -> `__dt__Q23std36auto_ptr<24clEnemyThinkBoxInterface>Fv`, MapAnim_LoadCupGroup -> `LoadCupGroup__16clMapAnimManagerFPCciP10clNormal3D`, MapAnim_LoadGroup -> `LoadGroup__16clMapAnimManagerFPCciP10clNormal3DPC10TrackGroup`, MapAnim_AddInstances -> `AddInstances__16clMapAnimManagerFPC12ChildBindingiP10clNormal3D`, TaskBucket_UpdateGroup -> `UpdateGroup__16clMapAnimManagerFi`, TaskBucket_DrawGroup -> `DrawGroup__16clMapAnimManagerFi`, TaskBucket_SeekMapAnims -> `SeekMapAnims__16clMapAnimManagerFii`, TaskBucket_Dtor -> `__dt__Q23std60vector<P13clMapAnimBase,Q23std27allocator<P13clMapAnimBase>>Fv`, TaskBucket_Init -> `__ct__Q23std60vector<P13clMapAnimBase,Q23std27allocator<P13clMapAnimBase>>Fv`, DriveStepDeque_tear_down -> `tear_down__Q23std47deque<9DriveStep,Q23std21allocator<9DriveStep>>Fv`, DriveStepDeque_clear -> `clear__Q23std47deque<9DriveStep,Q23std21allocator<9DriveStep>>Fv`, DriveStepDeque_pop_front -> `pop_front__Q23std47deque<9DriveStep,Q23std21allocator<9DriveStep>>Fv`, DriveStepDeque_push_front -> `push_front__Q23std47deque<9DriveStep,Q23std21allocator<9DriveStep>>FRC9DriveStep`, DriveStepDeque_ctor -> `__ct__Q23std47deque<9DriveStep,Q23std21allocator<9DriveStep>>FUl`, DriveStepDeque_grow_buf_front -> `grow_buf_front__Q23std47deque<9DriveStep,Q23std21allocator<9DriveStep>>FUlRQ210Metrowerks50cdeque<P9DriveStep,Q23std22allocator<P9DriveStep>>RUlUl`, DriveStepDeque_make_iterator -> `make_iterator__Q23std47deque<9DriveStep,Q23std21allocator<9DriveStep>>FUl`, DriveStepDeque_destroy -> `destroy__Q23std47deque<9DriveStep,Q23std21allocator<9DriveStep>>FQ33std47deque<9DriveStep,Q23std21allocator<9DriveStep>>8iteratorQ33std47deque<9DriveStep,Q23std21allocator<9DriveStep>>8iterator`, DriveStepDeque_init -> `init__Q23std47deque<9DriveStep,Q23std21allocator<9DriveStep>>FUlRC9DriveStep`, DriveStepDeque_init_buf -> `init_buf__Q23std47deque<9DriveStep,Q23std21allocator<9DriveStep>>Fv`, PtrCDeque_at -> `__vc__Q210Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>FUl`, PtrCDeque_pop_front -> `pop_front__Q210Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>Fv`, PtrCDeque_reserve -> `reserve__Q210Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>FUl`, PtrCDeque_resize -> `resize__Q210Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>FUlPCv`, DriveStepPtrCDeque_reserve -> `reserve__Q210Metrowerks50cdeque<P9DriveStep,Q23std22allocator<P9DriveStep>>FUl`, DriveStepPtrCDeque_resize -> `resize__Q210Metrowerks50cdeque<P9DriveStep,Q23std22allocator<P9DriveStep>>FUlP9DriveStep`, PtrCDeque_do_assign -> `do_assign<Q23std137__convert_iterator<Q23std108__implicit_convert<PP9DriveStep,Q310Metrowerks50cdeque<P9DriveStep,Q23std22allocator<P9DriveStep>>8iterator>>>__Q210Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>FQ23std137__convert_iterator<Q23std108__implicit_convert<PP9DriveStep,Q310Metrowerks50cdeque<P9DriveStep,Q23std22allocator<P9DriveStep>>8iterator>>Q23std137__convert_iterator<Q23std108__implicit_convert<PP9DriveStep,Q310Metrowerks50cdeque<P9DriveStep,Q23std22allocator<P9DriveStep>>8iterator>>Q23std20forward_iterator_tag`, PtrCDeque_erase -> `erase__Q210Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>FQ310Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>8iteratorQ310Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>8iterator`, PtrCDeque_insert -> `insert__Q210Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>FQ310Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>8iteratorUlRCPCv`, PtrCDeque_push_back -> `push_back__Q210Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>FRCPCv`, PtrCDeque_push_front -> `push_front__Q210Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>FRCPCv`, PtrCDeque_max_size -> `max_size__Q210Metrowerks34cdeque<PCv,Q23std14allocator<PCv>>CFv`, DigitListBase_Erase -> `erase__Q23std38__list_deleter<f,Q23std12allocator<f>>FQ33std38__list_deleter<f,Q23std12allocator<f>>19generic_iterator<0>Q33std38__list_deleter<f,Q23std12allocator<f>>19generic_iterator<0>`, RaceDigitList_Insert -> `insert__Q23std38__list_deleter<f,Q23std12allocator<f>>FQ33std38__list_deleter<f,Q23std12allocator<f>>19generic_iterator<0>RCf`, CreditHud_Draw -> `Draw__9CreditHudFv`, CreditHud_Update -> `Update__9CreditHudFv`
+- 2026-12-27 lane 3: 51 more member functions above 0x801D0000 take their mangled names; their C-name declarations (never called: every caller already calls the member) are gone: KartPhysics_UpdateSmoothing -> clEnemyRunInterface::UpdateSmoothing, PhysicsState_RenewLine -> clEnemyRunInterface::RenewLine, KartPhysics_ApplyMovementForce -> clEnemyRunInterface::ApplyMovementForce, KartPhysics_AlignToGround -> clEnemyRunInterface::AlignToGround, KartController_Update -> clEnemyThink::Update, KartController_TimedUpdate -> clEnemyThink::TimedUpdate, AI_SetYaw -> clEnemyThink::SetYaw, KartController_SetTargetSpeed -> clEnemyThink::SetTargetSpeed, AI_SetPosition -> clEnemyThink::SetPosition, AI_SetMatrixYaw -> clEnemyThink::SetMatrixYaw, AI_SetItemTarget -> clEnemyThink::SetItemTarget, AI_SetItemRestore -> clEnemyThink::SetItemRestore, AI_SetItemBoxHit -> clEnemyThink::SetItemBoxHit, AI_SetAvoidance -> clEnemyThink::SetAvoidance, AI_Render -> clEnemyThink::Render, AI_PickRunChance -> clEnemyThink::PickRunChance, AI_IsItemIdle -> clEnemyThink::IsItemIdle, AI_HasItem -> clEnemyThink::HasItem, AI_HasItemBoxHit -> clEnemyThink::HasItemBoxHit, AI_GetYaw -> clEnemyThink::GetYaw, AI_GetYawF -> clEnemyThink::GetYawF, AI_GetPosition -> clEnemyThink::GetPosition, AI_GetPathId -> clEnemyThink::GetPathId, AI_GetMatrixYaw -> clEnemyThink::GetMatrixYaw, AI_GetDriver -> clEnemyThink::GetDriver, AI_GetCollidedObject -> clEnemyThink::GetCollidedObject, CollisionMgr_Update -> clObjCollChecker::Update, CoinCounter_Update -> CoinCounter::Update, CoinCounter_Draw -> CoinCounter::Draw, CoinCounter_Show -> CoinCounter::Show, TexMgr_SetMode -> TextManager::SetMode, TexMgr_SetTextureW -> TextManager::SetTextureW, TexMgr_SetAngle -> TextManager::SetAngle, TexMgr_SetPosZ -> TextManager::SetPosZ, ItemInfoPanel_SetItem -> KartInfoPanel::SetItem, TPLHolder_dtor -> TPLHolder::~TPLHolder, EnemyParam_IsDebugTextOn -> clEnemyParam::IsDebugTextOn, GetKartTuningSpeedFactor -> clEnemyParam::GetKartTuningSpeedFactor, GetKartTuningGPSpeedParams -> clEnemyParam::GetKartTuningGPSpeedParams, GetKartTuningEntry -> clEnemyParam::GetKartTuningEntry, AI_GetItemList -> clEnemyParam::GetItemList, GetBaseSpeedMin -> clEnemyParam::GetBaseSpeedMin, GetBaseSpeedMax -> clEnemyParam::GetBaseSpeedMax, clEnemyParam_FillItemListIds -> clEnemyParam::FillItemListIds, ItemShowcase_dtor -> ItemShowcase::~ItemShowcase, ItemShowcase_Draw -> ItemShowcase::Draw, ItemShowcase_Update -> ItemShowcase::Update, FlowPanel_SetLayout -> FlowPanel::SetLayout, SpritePairOwner_Tick -> SpritePairOwner::Tick, SpritePairOwner_Reset -> SpritePairOwner::Reset, SpritePairOwner_dtor -> SpritePairOwner::~SpritePairOwner
+- 2026-12-27 lane 3: TexMgr_SetAlign, TexMgr_SetScale, TexMgr_ApplyAlign, TexMgr_SetPos and TexMgr_SetTexture -> TextManager::SetAlign / SetScale / ApplyAlign / SetPos / SetTexture (mangled names in symbols.txt; csSceneCoinMilage calls the members). TexMgr_Init and TexMgr_Apply stay plain functions.
+- 2026-12-27 lane 3: dtor (0x801D8284) -> `__dt__10clFlowKartFv`, x10 (0x801E8D10) -> `SetTarget__15clEnemyItemDeguFUi`
+- 2026-12-27 lane 3: DisplayContext_Init / DisplayContext_Dtor -> `__ct__14DisplayContextFv` / `__dt__14DisplayContextFv` (PCBCheck's unused register-argument prototype removed)
+2026-12-27 (fakematch thread): parameter types, so the mangled names change: SpritePairOwner::SetBackHandleActive / SetFrontHandleActive (Fi -> FUc), ItemSelectChildSprite::ApplyLayout / Update (Fi -> FUc), ItemSelect::ProcessPickup (...iUiif -> ...iUiUcf). Prototypes of about 350 functions now have the definition's types (docs/thread_tips.md, "One prototype per function"); most visible: SpriteHandle_SetActiveFlag / SetCornerAlpha / SetRGB and ClSound_* / SoundMgr_* take and return unsigned char, ItemAlias_DestToSource takes signed char *, ItemAlias_HitRemapLookup returns int, RaceVoice_OnItemHitKart takes (short item, bool childHit), RaceVoice_IsSilent returns bool, KartDriver::GetKartRootMtx and KartDriver_GetJointByIdx return float (*)[4]. The SPRITEHANDLE_ACTIVE_UCHAR / ALPHA_INT / RGB_INT switches are gone; DisplayBuffer.cpp's structs are the SDK's TEXPalette / TEXDescriptor / TEXHeader.
+2026-12-27 (fakematch thread): CoinSpawn and ItemBoxSpawnEntry -> SpawnRow (game/types/SpawnRow.h; one row type, IsSpawnTableTerminator takes it), so clItemboxCheck's constructor is __ct__14clItemboxCheckFPC8SpawnRow; types/ModelDesc.h -> types/AnimRow.h; DVDLoadCallback -> TevStageHookFunc (game/DVDLoad.h, arg is an int); clCGameDemoYI::coins is SpawnRow[51], the last one the end row (DemoCoinSet is gone).
+2026-12-28 (fakematch thread): src/game/ShadowBillboard.c -> src/game/playcamera.cpp, C++ throughout; types/ShadowBillboard.h, types/ShadowBillboardSrc.h, game/ShadowBillboard.h and ShadowBillboardPrivate.h are gone (clPlayCamera, KartMovement, clCamera). Now members of clPlayCamera: FinalLapCoinJump_SetEnable -> SetCoinJumpEnabled, PlayCamera_LerpMtx4x4 -> LerpView, PlayCamera_SetHeightOffset / IsRenderReady / SetFixedPosition / SetHoldMode / Tick / StepSimple / SetTargetSaturation / TriggerSpinFlash / BeginFadeCleanup / BeginBoostScale -> the same names without the prefix, Camera_RotateByYaw -> RotateByYaw. clCarObject::UpdateCamera takes (clCamera *, clCamera *).
+2026-12-28 (fakematch thread): clCamera's members have their mangled names as symbols: CObj_SetFarClip, CObj_ProjectPoint, CObj_UnprojectPoint, CObj_SetInterest, CObj_SetEyePosition, CObj_SetViewMatrix, CObj_SetMode, CObj_LinePath_Step, Scene3D_GetPerspective, Scene3D_SetPerspective (no C declarations any more). game/clFlowCourse_Update_private.h is gone (game/PCBCheck.h).
+2026-12-28 (fakematch thread): 83 units of src/game are C++ now, .c -> .cpp with the same base name, no change of the code: AIItemSlot, BananaTriple, BombItem_Active, CourseUiTables, CupRoundTable, Debug, DisplayContext, DrawEffectBurstFx, DrawEffectCallbacks, DrawEffectCoinFx, DrawEffectHitFx, EggItem, EnemyItemTableAux, EnemyParamAux, GabyouTriple, GetKartParamBlock, HeartCompoundItem, HighBeamItem, ItemAlias, ItemClassTable, ItemModelTables, ItemObject_Dossun, ItemObject_Enraku, ItemObject_GreenShell, ItemObject_KuppaShell, ItemObject_Teresa, ItemObject_Tick, ItemObject_Tick_Kind2c_Horn, ItemRes_LookupDatPathByKey, ItemTracker, Item_Bagubaguti, Item_BikuuriBall, Item_BossGaraga, Item_FireBall, Item_HanakusoBakudan, Item_HigeMissile, Item_Kamen, Item_KannsyakuDama, Item_KinokoNoKona, Item_NezumiBakudan, Item_NiseMarioCoin, Item_Pooka, Item_PrincessBird, Item_RarryX, Item_SuperStar, Item_TibikkoGusuri, Item_Tick_Bero, Item_Tick_EiyoDrink, Item_Tick_Hou2, Item_Tick_Killer2Shot, Item_Tick_Magnet, Item_Tick_MameDrink, Item_Tick_Triple, Item_Unibo, KartAudioChannel, KartImpactRingItem_Update, KartJointData, KartParamSets, LUT_Trig, LapBanner, MathLib, Mtx4x4_TransposeTo4x3, OperationClockState, PakkunFlowerItem, PathData, PathFollowerAux, PreloadItemResources, Rand, ResourceTable, Scene3D, SceneFlow, Sci2Card_ReceiptTables, ShellPile, SoundMgr_SE, SpecialFaceTables, SpriteSlot, TCPConn, Tachometer, TaruItem, Terrain_FlagsToTypeId, UISeHelpers, VfxLaugh, WanwanItem. Functions that no other unit calls have their mangled names as symbols (67 of them). Tachometer_*.inc are part of Tachometer.cpp. OSTicksToCalendarTime and other callers of C functions declare them extern "C". The rest of the .c files follows (docs/thread_tips.md, "From .c to .cpp").
+2026-12-28 (fakematch thread): 43 more units of src/game are .cpp: CalcSoundDirection, CollisionFile_FixupPointers, CourseTables, DVDLoad, DokuKinokoItem, DrawEffectItemFx, DrawEffectKartFx, DrawEffectSmokeFx, DrawEffectSpriteFx, DrawNamCamImage, EnemyItemTable, HandOverItem, ItemEffectBus, ItemObject_Harisenbon, ItemObject_OnchiSpeaker, ItemSelectAllowed, Item_BikuriHako, Item_Explosion, Item_GunyaGummi, Item_ItemFuuinMisile, Item_KartPart, Item_Kumo, Item_NazoNoTamago, Item_OjamaFrame, Item_PetitMonster, Item_PumpShot, Item_SealMissile, Item_Tick_BananaTrain, Item_UsaMimi, Item_WaraiBukuro, KartFootEffect, NamCam, NebanebaOilItem, OSAlloc_Game, PlayStats, RakugakiPenItem, TaraiItem, TornadoEffect, TornadoFlight, VfxSlot, ZlibInflate_BufferToBuffer, model, objview/Item_MameBlock. The local functions have their mangled names as symbols. Of src/game only Item.c, CoinSystem.c, clsound/ClSound.c and the autodata files are still C. PlayStats_CopyStatsBlock is gone: it is the operator= the compiler makes for PlayStats (`g_backupData.stats = g_playStats`); PlayStats::vsPlays[8][4] -> vsMr..vsDn .course[4], ta[8][4] -> taMr..taDn .course[4], charPlays[13][2] -> charMario..charWaluigi .plays[2]. ItemEffectBus_Dtor and __ct__9EffectBusFP10KartDriver are ItemEffectBus::~ItemEffectBus and ItemEffectBus(KartDriver *); types/EffectBus.h is gone. KartDriver_SetTiresVisible / SetLeftTireStage / SetRightTireStage have the symbols of the members they are. g_boostRayColors and g_boostRayColorsInit are the static local s_rayColors of KartFx_BoostExhaustRayTick. tornado_fragments/*.inc are part of TornadoFlight.cpp; the empty PathManager_UpdateAll.c and kartmove/DebugOverlay_KartPhysics.c are gone. TornadoEffect_ClearItemVisual takes two arguments everywhere. FindNearestDriverWithinConeAndRadius returns KartDriver *, AnimStatePool_Alloc AnimState *.
+2026-12-28 (fakematch thread): Item.c, CoinSystem.c and clsound/ClSound.c are .cpp. clMenuInput.cpp is the end of CardCreate_Page.cpp (game/clMenuInput.h -> game/CardCreate_Page.h). Symbols: Item_BuildOrUpdateAttachTransform -> Item_BuildOrUpdateAttachTransform__FPA4_fP10ItemObjectP10KartDriver, CoinSystem_UpdateAll -> CoinSystem_UpdateAll__Fv, ClSound_UpdateVoices -> ClSound_UpdateVoices__Fv, ClSound_Update3DVoice -> ClSound_Update3DVoice__FiPC3Vec, g_carObjectList -> ms_instance__27teSingleton<12clCollPlayer> (clCollPlayer::ms_instance), clMenuInput_vtable_803FDF40 -> __vt__11clMenuInput, teSingleton_clMenuInput_vtable_803FDF28 -> __vt__26teSingleton<11clMenuInput>. Gone: game/types/c_region.h (no C parts left in src/game), game/types/teSingletonCarList.h, the switches SOUNDMGR_PLAYSE_POS_PTR, CLMENUINPUT_CONSTRUCTED, CLMENUINPUT_DTOR_DEFINED, TESINGLETON_OWN, CLCSSCENEGETTITLE_INLINE_CTOR. New: game/types/struct_copy.h. TornadoEffect's TEMtx is game/types/Matrix44.h.
+
+### 2026-12-28: symbols.txt takes the mangled names where the sources already did
+
+Only the symbol names change (the objects always had the mangled ones; the entries of tools/extab_user_renames.json are gone).
+
+| address | old symbol | symbol |
+|---|---|---|
+| 0x800326D0 | `ObjectTree_BlendQuatLerp` | `BlendQuatLerp__10clNormal3DFP8HSD_JObjP8HSD_JObjP8HSD_JObjf` |
+| 0x800328A8 | `clNormal3D_CountJObjs` | `CountJObjs__10clNormal3DFP8HSD_JObji` |
+| 0x80036E7C | `StrPcb_StateTick` | `StateTick__6StrPcbFv` |
+| 0x80036FFC | `StrPcb_ParseResponse` | `ParseResponse__6StrPcbFPCUc` |
+| 0x800372F4 | `StrPcb_InputTick` | `InputTick__6StrPcbFv` |
+| 0x800374F8 | `StrPcb_OutputTick` | `OutputTick__6StrPcbFv` |
+| 0x80037874 | `StrPcb_TimerTick` | `TimerTick__6StrPcbFv` |
+| 0x80037AB0 | `StrPcb_BeginTimedNeutral` | `BeginTimedNeutral__6StrPcbFv` |
+| 0x80037B68 | `StrPcb_HasError` | `HasError__6StrPcbFv` |
+| 0x80037B9C | `StrPcb_GetCommErrorFlag` | `GetCommErrorFlag__6StrPcbFv` |
+| 0x80037BA4 | `StrPcb_GetErrorCodeString` | `GetErrorCodeString__6StrPcbFv` |
+| 0x80037BD0 | `StrPcb_ResetCommands_Zero` | `ResetCommandsZero__6StrPcbFUc` |
+| 0x80037C44 | `StrPcb_ResetCommands_Neutral` | `ResetCommandsNeutral__6StrPcbFUc` |
+| 0x80037CC0 | `StrPcb_WaitForState1` | `WaitForState1__6StrPcbFv` |
+| 0x80037E08 | `StrPcb_RunAndWaitIdle` | `RunAndWaitIdle__6StrPcbFv` |
+| 0x80037F64 | `StrPcb_ResetCommands_NeutralDefault` | `ResetCommandsNeutralDefault__6StrPcbFv` |
+| 0x80037FB4 | `StrPcb_ForceRun_Neutral` | `ForceRunNeutral__6StrPcbFv` |
+| 0x80038050 | `StrPcb_ClearStatusBits` | `ClearStatusBits__6StrPcbFUc` |
+| 0x80038060 | `StrPcb_SetStatusBits` | `SetStatusBits__6StrPcbFUcUc` |
+| 0x800380C8 | `StrPcb_StartPulse` | `StartPulse__6StrPcbFfi` |
+| 0x800380F0 | `StrPcb_StartShake` | `StartShake__6StrPcbFiif` |
+| 0x8003811C | `StrPcb_SetVibrationLevel` | `SetVibrationLevel__6StrPcbFUc` |
+| 0x8003812C | `StrPcb_SetDamperLevel` | `SetDamperLevel__6StrPcbFUc` |
+| 0x8003813C | `StrPcb_SetForceLevel` | `SetForceLevel__6StrPcbFUc` |
+| 0x8003814C | `StrPcb_SetPositionOffset` | `SetPositionOffset__6StrPcbFi` |
+| 0x8003815C | `StrPcb_GetReceivedPosData` | `GetReceivedPosData__6StrPcbFv` |
+| 0x80038164 | `StrPcb_SetPositionTarget` | `SetPositionTarget__6StrPcbFs` |
+| 0x80038178 | `StrPcb_IsInErrorState` | `IsInErrorState__6StrPcbFv` |
+| 0x8003818C | `StrPcb_GetIntensityScale` | `GetIntensityScale__6StrPcbFv` |
+| 0x80038194 | `StrPcb_SetIntensityMode` | `SetIntensityMode__6StrPcbFi` |
+| 0x800381E4 | `StrPcb_BeginEffect` | `BeginEffect__6StrPcbFi` |
+| 0x80038204 | `StrPcb_DrainInputBuffer` | `DrainInputBuffer__6StrPcbFv` |
+| 0x80038980 | `StlMap_tree_ctor` | `__ct__Q23std149__tree<Q23std10pair<Ci,i>,Q33std61map<i,i,Q23std7less<i>,Q23std29allocator<Q23std10pair<Ci,i>>>13value_compare,Q23std29allocator<Q23std10pair<Ci,i>>>FRCQ33std61map<i,i,Q23std7less<i>,Q23std29allocator<Q23std10pair<Ci,i>>>13value_compareRCQ23std29allocator<Q23std10pair<Ci,i>>` |
+| 0x800389A0 | `StlMap_dtor` | `__dt__Q23std61map<i,i,Q23std7less<i>,Q23std29allocator<Q23std10pair<Ci,i>>>Fv` |
+| 0x80038A00 | `StlMap_tree_destroy` | `destroy__Q23std149__tree<Q23std10pair<Ci,i>,Q33std61map<i,i,Q23std7less<i>,Q23std29allocator<Q23std10pair<Ci,i>>>13value_compare,Q23std29allocator<Q23std10pair<Ci,i>>>FPQ33std149__tree<Q23std10pair<Ci,i>,Q33std61map<i,i,Q23std7less<i>,Q23std29allocator<Q23std10pair<Ci,i>>>13value_compare,Q23std29allocator<Q23std10pair<Ci,i>>>4node` |
+| 0x80038DC8 | `StlMap_tree_node_alloc` | `node_alloc__Q23std149__tree<Q23std10pair<Ci,i>,Q33std61map<i,i,Q23std7less<i>,Q23std29allocator<Q23std10pair<Ci,i>>>13value_compare,Q23std29allocator<Q23std10pair<Ci,i>>>Fv` |
+| 0x80038DD0 | `StlMap_tree_alloc` | `alloc__Q23std149__tree<Q23std10pair<Ci,i>,Q33std61map<i,i,Q23std7less<i>,Q23std29allocator<Q23std10pair<Ci,i>>>13value_compare,Q23std29allocator<Q23std10pair<Ci,i>>>Fv` |
+| 0x80038F54 | `StlMap_node_alloc_pair_first` | `first__Q310Metrowerks7details241compressed_pair_imp<Q23std174allocator<Q33std149__tree<Q23std10pair<Ci,i>,Q33std61map<i,i,Q23std7less<i>,Q23std29allocator<Q23std10pair<Ci,i>>>13value_compare,Q23std29allocator<Q23std10pair<Ci,i>>>4node>,Q33std19__red_black_tree<1>6anchor,1>Fv` |
+| 0x80038F58 | `StlMap_value_alloc_pair_first` | `first__Q310Metrowerks7details63compressed_pair_imp<Q23std29allocator<Q23std10pair<Ci,i>>,Ul,1>Fv` |
+| 0x80038F5C | `StlMap_node_deallocate` | `deallocate__Q23std174allocator<Q33std149__tree<Q23std10pair<Ci,i>,Q33std61map<i,i,Q23std7less<i>,Q23std29allocator<Q23std10pair<Ci,i>>>13value_compare,Q23std29allocator<Q23std10pair<Ci,i>>>4node>FPQ33std149__tree<Q23std10pair<Ci,i>,Q33std61map<i,i,Q23std7less<i>,Q23std29allocator<Q23std10pair<Ci,i>>>13value_compare,Q23std29allocator<Q23std10pair<Ci,i>>>4nodeUl` |
+| 0x80038F80 | `StlMap_allocator_destroy` | `destroy__Q23std29allocator<Q23std10pair<Ci,i>>FPQ23std10pair<Ci,i>` |
+| 0x8003A764 | `SceneRender_SetViewportRect` | `SetViewport__8clShadowFffffff` |
+| 0x8003B668 | `PathManager_RefreshFinishPositions` | `RefreshFinishPositions__11PathManagerFv` |
+| 0x8003CDD8 | `Race_CompareKartProgress` | `CompareKartProgress__11PathManagerFii` |
+| 0x8003CEE4 | `Path_ResetCursorForKart` | `ResetCursorForKart__11PathManagerFi` |
+| 0x8003DCD4 | `JObj_IsForwardDotBelowThreshold` | `IsForwardDotBelowThreshold__10KartDriverFP3VecP3Vec` |
+| 0x8003F364 | `RenderObj_ToggleLapSegment` | `ToggleLapSegment__10KartDriverFi` |
+| 0x8003F394 | `KartItem_SetRankIcon` | `SetRankIcon__10KartDriverFi` |
+| 0x8003F39C | `KartItem_SetPlayerName` | `SetPlayerName__10KartDriverFPUs` |
+| 0x8003F3EC | `KartItem_GetCurrentISESlot` | `GetCurrentISESlot__10KartDriverFv` |
+| 0x8003F410 | `KartItem_SetParticipantIndex` | `SetParticipantIndex__10KartDriverFi` |
+| 0x8003F418 | `KartDriver_RecordRank` | `RecordRank__10KartDriverFv` |
+| 0x8003F528 | `KartMovement_GetVelocityMagnitude` | `GetVelocityMagnitude__10KartDriverFv` |
+| 0x8003F54C | `KartMovement_GetVelocityPtr` | `GetVelocityPtr__10KartDriverFv` |
+| 0x8003F554 | `KartItem_SetVelocity` | `SetVelocity__10KartDriverFP3Vec` |
+| 0x8003F584 | `KartItem_DrawHomingMarker` | `DrawHomingMarker__10KartDriverFv` |
+| 0x8003F5C4 | `KartItem_UpdateHomingMarker` | `UpdateHomingMarker__10KartDriverFv` |
+| 0x8003F5E8 | `KartMovement_CanReceiveItem` | `CanReceiveItem__10KartDriverFUc` |
+| 0x8003F668 | `KartItem_CancelAndQueueDefault` | `CancelAndQueueDefault__10KartDriverFv` |
+| 0x8003F77C | `RenderObj_UseItem` | `UseItem__10KartDriverFUcUc` |
+| 0x8003FFD0 | `KartMovement_EquipItem` | `EquipItem__10KartDriverFi` |
+| 0x800404C4 | `KartItem_CancelIfNotForced` | `CancelIfNotForced__10KartDriverFv` |
+| 0x80040608 | `KartMovement_ResetOnTimeout` | `ResetOnTimeout__10KartDriverFv` |
+| 0x80040748 | `KartMovement_ResetOnGoal` | `ResetOnGoal__10KartDriverFv` |
+| 0x80040C24 | `KartReaction_Front` | `ReactFront__10KartDriverFv` |
+| 0x80040CA0 | `KartReaction_Side` | `ReactSide__10KartDriverFv` |
+| 0x80040D1C | `KartReaction_Rear` | `ReactRear__10KartDriverFv` |
+| 0x80040D84 | `KartDriver_GetJointPosition` | `GetJointPosition__10KartDriverFiP3Vec` |
+| 0x80042328 | `KartDriver_GetJObjRootIfReady` | `GetJObjRootIfReady__10KartDriverFv` |
+| 0x80042610 | `KartDriver_RenderTimed` | `RenderTimed__10KartDriverFii` |
+| 0x800426C8 | `RenderObj_ItemStateMachine` | `ItemStateMachine__10KartDriverFiff` |
+| 0x80044498 | `RenderObj_ItemStateMachine_Timed` | `ItemStateMachine_Timed__10KartDriverFiff` |
+| 0x80045950 | `KartDriver_Dtor` | `__dt__10KartDriverFv` |
+| 0x80045FF8 | `ItemUseStats_GetEquippedItemId` | `GetEquippedItemId__12ItemUseStatsFv` |
+| 0x800462E8 | `PathIndex_AdvanceCircular` | `AdvanceIndex__10PathCursorFi` |
+| 0x8004632C | `Path_GetCurrentIndex` | `GetCurrentIndex__10PathCursorFv` |
+| 0x80046334 | `Path_GetTotalCount` | `GetTotalCount__10PathCursorFv` |
+| 0x8004633C | `Path_GetWaypointPtr` | `GetWaypointPtr__10PathCursorFi` |
+| 0x80046680 | `Waypoint_FindNearest` | `FindNearest__10PathCursorFPfffff` |
+| 0x8005D954 | `clItemBoxResponder_DebrisArray_Dtor` | `__dt__15DebrisResponderFv` |
+| 0x80076370 | `LObjList_ApplyForCObj` | `ApplyForCObj__8LObjListFv` |
+| 0x80076910 | `Sci2Card_BuildPacket` | `BuildPacket__8Sci2CardFPUcPiUcUcPUci` |
+| 0x8007723C | `Sci2Card_SendCmdPing` | `SendCmdPing__8Sci2CardFv` |
+| 0x800773F0 | `Sci2Card_SendCmdReset` | `SendCmdReset__8Sci2CardFv` |
+| 0x80077484 | `Sci2Card_SendCmdLedSet` | `SendCmdLedSet__8Sci2CardFii` |
+| 0x80077574 | `Sci2Card_SendCmdRegister` | `SendCmdRegister__8Sci2CardFPCcUcUcUc` |
+| 0x80077840 | `Sci2Card_ForceFailState` | `ForceFailState__8Sci2CardFv` |
+| 0x800778C0 | `Sci2Card_SendCmdOptions` | `SendCmdOptions__8Sci2CardFUcUc` |
+| 0x80077C9C | `Sci2Card_IsCommandDone` | `IsCommandDone__8Sci2CardFv` |
+| 0x80077D74 | `Sci2Card_IsReplyNoCard` | `IsReplyNoCard__8Sci2CardFv` |
+| 0x80079EA0 | `clDrawMan_Buckets_Reset` | `ResetBuckets__13clDrawManagerFv` |
+| 0x80079F18 | `clDrawMan_Buckets_Dispatch` | `Dispatch__13clDrawManagerFv` |
+| 0x8007A070 | `clDrawMan_SetMaxClipZ` | `SetMaxClipZ__13clDrawManagerFf` |
+| 0x8007CABC | `PtrVec_Reserve` | `reserve__Q23std38__vector_pod<Ul,Q23std13allocator<Ul>>FUl` |
+| 0x8007E4CC | `TransitionEffect_Tick` | `Tick__14clScreenEffectFv` |
+| 0x8007EA4C | `TransitionEffect_RenderPass` | `RenderPass__14clScreenEffectFi` |
+| 0x80080748 | `Jyugemu_Flag_Tick` | `Tick__11JyugemuFlagFv` |
+| 0x80080C10 | `Jyugemu_ReverseFlag_Tick` | `Tick__18JyugemuReverseFlagFv` |
+| 0x80089834 | `AssocTree_FreeAll` | `destroy__Q23std202__tree<Q23std23pair<CPc,P10clNormal3D>,Q33std88map<Pc,P10clNormal3D,Q23std8less<Pc>,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>13value_compare,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>FPQ33std202__tree<Q23std23pair<CPc,P10clNormal3D>,Q33std88map<Pc,P10clNormal3D,Q23std8less<Pc>,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>13value_compare,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>4node` |
+| 0x80089BFC | `AssocTree_GetHeader` | `node_alloc__Q23std202__tree<Q23std23pair<CPc,P10clNormal3D>,Q33std88map<Pc,P10clNormal3D,Q23std8less<Pc>,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>13value_compare,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>Fv` |
+| 0x80089C04 | `Allocator_Identity_VoidVoid` | `alloc__Q23std202__tree<Q23std23pair<CPc,P10clNormal3D>,Q33std88map<Pc,P10clNormal3D,Q23std8less<Pc>,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>13value_compare,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>Fv` |
+| 0x80089C08 | `AssocTree_Init` | `__ct__Q23std202__tree<Q23std23pair<CPc,P10clNormal3D>,Q33std88map<Pc,P10clNormal3D,Q23std8less<Pc>,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>13value_compare,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>FRCQ33std88map<Pc,P10clNormal3D,Q23std8less<Pc>,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>13value_compareRCQ23std42allocator<Q23std23pair<CPc,P10clNormal3D>>` |
+| 0x80089C28 | `Allocator_DestroyKey_Noop` | `first__Q310Metrowerks7details294compressed_pair_imp<Q23std227allocator<Q33std202__tree<Q23std23pair<CPc,P10clNormal3D>,Q33std88map<Pc,P10clNormal3D,Q23std8less<Pc>,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>13value_compare,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>4node>,Q33std19__red_black_tree<1>6anchor,1>Fv` |
+| 0x80089C2C | `Allocator_DestroyValue_Noop` | `first__Q310Metrowerks7details76compressed_pair_imp<Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>,Ul,1>Fv` |
+| 0x80089C30 | `AssocTree_DeallocateNode` | `deallocate__Q23std227allocator<Q33std202__tree<Q23std23pair<CPc,P10clNormal3D>,Q33std88map<Pc,P10clNormal3D,Q23std8less<Pc>,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>13value_compare,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>4node>FPQ33std202__tree<Q23std23pair<CPc,P10clNormal3D>,Q33std88map<Pc,P10clNormal3D,Q23std8less<Pc>,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>13value_compare,Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>>4nodeUl` |
+| 0x80089C54 | `Allocator_DestroyEntry_Noop` | `destroy__Q23std42allocator<Q23std23pair<CPc,P10clNormal3D>>FPQ23std23pair<CPc,P10clNormal3D>` |
+| 0x800A59F0 | `RankLog_UpdatePerFrame` | `UpdatePerFrame__9clRankLogFv` |
+| 0x800A5CE4 | `TitleTracker_OnRaceStart_Stub` | `OnRaceStart__9clRankLogFv` |
+| 0x800A5CE8 | `TitleTracker_OnAttract_Stub` | `OnAttract__9clRankLogFv` |
+| 0x800A5CEC | `RankLog_SetRaceResult` | `SetRaceResult__9clRankLogFiii` |
+| 0x800A5DA0 | `TitleTracker_ResetPerRound` | `ResetPerRound__9clRankLogFii` |
+| 0x800A5E78 | `TitleStats_AccumDistanceCounter` | `AccumDistanceCounter__9clRankLogFiUc` |
+| 0x800A6504 | `RankLog_OnRoundComplete` | `OnRoundComplete__9clRankLogFv` |
+| 0x800A6524 | `PlayerData_RefreshDerivedStats` | `RefreshDerivedStats__9clRankLogFv` |
+| 0x800A654C | `TitleStats_CaptureRoundContext` | `CaptureRoundContext__9clRankLogFif` |
+| 0x800A6578 | `race_result_handler` | `HandleRaceResult__9clRankLogFii` |
+| 0x800A6658 | `TitleStats_FinalizeRace_WithRankSnapshot` | `FinalizeRaceWithRankSnapshot__9clRankLogFv` |
+| 0x800A6730 | `RankLog_Reset` | `Reset__9clRankLogFv` |
+| 0x800A6BC8 | `get_title_name` | `GetTitleName__9clRankLogFiUcii` |
+| 0x800A6DDC | `get_title_name_global` | `GetTitleNameGlobal__9clRankLogFv` |
+| 0x800A6FFC | `get_title_result` | `GetTitleResult__9clRankLogFPiPiPi` |
+| 0x800AF088 | `AnimState_Reset` | `Reset__9AnimStateFPv` |
+| 0x8011DF70 | `ResourceSlot_Clear` | `__ct__12ResourceSlotFv` |
+| 0x8011FB2C | `SpriteHandle_CreateEx` | `CreateHandleEx__7ResCtrlFiUc` |
+| 0x80121F54 | `LListImpArray16_Destroy` | `__dt__16SpriteListHolderFv` |
+| 0x80121FB4 | `LListImp_Delete` | `__dt__Q23std30list<Pv,Q23std13allocator<Pv>>Fv` |
+| 0x8012215C | `LListImp_Erase` | `erase__Q23std42__list_deleter<PCv,Q23std14allocator<PCv>>FQ33std42__list_deleter<PCv,Q23std14allocator<PCv>>19generic_iterator<0>` |
+| 0x801221D4 | `LListImp_Init` | `__ct__Q23std30list<Pv,Q23std13allocator<Pv>>Fv` |
+| 0x80122204 | `LListArray8_Destroy` | `__arraydtor$790` |
+| 0x8012223C | `LList_Delete` | `__dt__Q23std28list<i,Q23std12allocator<i>>Fv` |
+| 0x801222F0 | `LList_Init` | `__ct__Q23std28list<i,Q23std12allocator<i>>Fv` |
+| 0x80122320 | `LListImp_Reset` | `__ct__Q23std38__list_deleter<i,Q23std12allocator<i>>Fv` |
+| 0x80145DAC | `clMenuNode_Update` | `Update__Q210nsMenuUtil10clMenuNodeFv` |
+| 0x80157940 | `ObjList_EraseRange` | `erase__Q23std70__list_deleter<15SceneCacheEntry,Q23std28allocator<15SceneCacheEntry>>FQ33std70__list_deleter<15SceneCacheEntry,Q23std28allocator<15SceneCacheEntry>>19generic_iterator<0>Q33std70__list_deleter<15SceneCacheEntry,Q23std28allocator<15SceneCacheEntry>>19generic_iterator<0>` |
+| 0x801579F0 | `ObjList_Erase` | `erase__Q23std70__list_deleter<15SceneCacheEntry,Q23std28allocator<15SceneCacheEntry>>FQ33std70__list_deleter<15SceneCacheEntry,Q23std28allocator<15SceneCacheEntry>>19generic_iterator<0>` |
+| 0x80157B38 | `CacheList_EraseRange` | `erase__Q23std62__list_deleter<11SprCacheVal,Q23std24allocator<11SprCacheVal>>FQ33std62__list_deleter<11SprCacheVal,Q23std24allocator<11SprCacheVal>>19generic_iterator<0>Q33std62__list_deleter<11SprCacheVal,Q23std24allocator<11SprCacheVal>>19generic_iterator<0>` |
+| 0x80157BE8 | `CacheList_Erase` | `erase__Q23std62__list_deleter<11SprCacheVal,Q23std24allocator<11SprCacheVal>>FQ33std62__list_deleter<11SprCacheVal,Q23std24allocator<11SprCacheVal>>19generic_iterator<0>` |
+| 0x80157C60 | `CacheList_Insert` | `insert__Q23std62__list_deleter<11SprCacheVal,Q23std24allocator<11SprCacheVal>>FQ33std62__list_deleter<11SprCacheVal,Q23std24allocator<11SprCacheVal>>19generic_iterator<0>RC11SprCacheVal` |
+| 0x80157D30 | `SetSubList_EraseRange` | `erase__Q23std52__list_deleter<7SprInst,Q23std19allocator<7SprInst>>FQ33std52__list_deleter<7SprInst,Q23std19allocator<7SprInst>>19generic_iterator<0>Q33std52__list_deleter<7SprInst,Q23std19allocator<7SprInst>>19generic_iterator<0>` |
+| 0x80157DE0 | `LList_Insert` | `insert__Q23std52__list_deleter<7SprInst,Q23std19allocator<7SprInst>>FQ33std52__list_deleter<7SprInst,Q23std19allocator<7SprInst>>19generic_iterator<0>RC7SprInst` |
+| 0x80161914 | `ChoicePanel_ctor` | `__ct__11ChoicePanelFiii` |
+| 0x80161F28 | `ChoicePanel_dtor` | `__dt__11ChoicePanelFv` |
+| 0x801620D4 | `TextManagerVector_Dtor` | `__dt__Q23std56vector<P11TextManager,Q23std25allocator<P11TextManager>>Fv` |
+| 0x80162138 | `SpriteVector_Dtor` | `__dt__Q23std44vector<P6Sprite,Q23std19allocator<P6Sprite>>Fv` |
+| 0x8016219C | `PtrVector_ConstructFill` | `init__Q23std38__vector_pod<Ul,Q23std13allocator<Ul>>FUlRCUl` |
+| 0x801BB474 | `KeyLabel_ShowList` | `ShowLabels<8KeyLabel>__FPC8KeyLabelii` |
+| 0x801BC2EC | `CardEntry_ctor` | `__ct__9CardEntryFUc` |
+| 0x801C1964 | `KeyGroupVec_Init` | `init__Q23std54__vector_imp<8KeyGroup,Q23std20allocator<8KeyGroup>,0>FUlRC8KeyGroup` |
+| 0x801C1AA8 | `KeyGroupVec_At` | `at__Q23std54__vector_imp<8KeyGroup,Q23std20allocator<8KeyGroup>,0>FUl` |
+| 0x801C1BD8 | `KeyGroupVec_Clear` | `clear__Q23std56__vector_deleter<8KeyGroup,Q23std20allocator<8KeyGroup>>Fv` |
+| 0x801C1C14 | `KanaMarkTables_Init` | `__sinit_clFlowCard_cpp` |
+| 0x80030D24 | `Object_GetFirstChildJObj` | `GetFirstChildJObj__10clNormal3DFP8HSD_JObj` |
+| 0x8003185C | `Object_SetJObjRotationZ` | `SetJObjRotationZ__10clNormal3DFf` |
+| 0x800319EC | `Object_SetJObjRotationX` | `SetJObjRotationX__10clNormal3DFf` |
+| 0x80031F10 | `Object_SetJObjPositionVec` | `SetJObjPositionVec__10clNormal3DFPC3Vec` |
+| 0x80032540 | `ObjectTree_BlendOrCopy_Timed` | `BlendOrCopyTimed__10clNormal3DFP8HSD_JObjP8HSD_JObjfP8HSD_JObj` |
+| 0x8003F660 | `GetAnimState` | `GetAnimState__10KartDriverFv` |
+| 0x800408F8 | `SetAnimWallHitA` | `SetAnimWallHitA__10KartDriverFv` |
+| 0x80040A28 | `SetAnimWallHitB` | `SetAnimWallHitB__10KartDriverFv` |
+| 0x80040B48 | `SetAnimSpin` | `SetAnimSpin__10KartDriverFv` |
+| 0x80044578 | `KartDriver_Init` | `InitModels__10KartDriverFiiPA4_fiii` |
+| 0x80046014 | `ItemUseStats_GetUsedItemId` | `GetUsedItemId__12ItemUseStatsFv` |
+| 0x80046030 | `ItemUseStats_GetCountBanana` | `GetCountBanana__12ItemUseStatsFv` |
+| 0x80046038 | `ItemUseStats_GetCountCat7_9` | `GetCountCat7_9__12ItemUseStatsFv` |
+| 0x80046040 | `ItemUseStats_GetCountShell` | `GetCountShell__12ItemUseStatsFv` |
+| 0x80046048 | `ItemUseStats_GetCountCat5_6_8` | `GetCountCat5_6_8__12ItemUseStatsFv` |
+| 0x80051DD0 | `CarObject_GetWallPoint` | `CarObject_GetWallPoint__FP12KartMovement` |
+| 0x80056C4C | `TornadoEffect_Dtor` | `__dt__13TornadoEffectFv` |
+| 0x800772D0 | `Sci2Card_SendCmdPrint` | `SendCmdPrint__8Sci2CardFiPCv` |
+| 0x800776CC | `card_send_track_data` | `SendTrackData__8Sci2CardFPCviUc` |
+| 0x80077810 | `Sci2Card_GetResponsePayload` | `GetResponsePayload__8Sci2CardFPv` |
+| 0x800779AC | `Sci2Card_SendCmdCleaning` | `SendCmdCleaning__8Sci2CardFv` |
+| 0x80077A54 | `card_eject` | `Eject__8Sci2CardFv` |
+| 0x80077AFC | `Sci2Card_SendCmdSpace` | `SendCmdSpace__8Sci2CardFv` |
+| 0x80077CB0 | `Sci2Card_IsNoCard` | `IsNoCard__8Sci2CardFv` |
+| 0x80077D40 | `Sci2Card_IsCardUnusable` | `IsCardUnusable__8Sci2CardFv` |
+| 0x80077DE0 | `Sci2Card_ResetRetryCount` | `ResetRetryCount__8Sci2CardFv` |
+| 0x8007C644 | `PtrVec_InsertFill` | `insert__Q23std38__vector_pod<Ul,Q23std13allocator<Ul>>FPUlUlRCUl` |
+| 0x800806D4 | `Jyugemu_Flag_SetKartDriver` | `SetKartDriver__11JyugemuFlagFP10KartDriver` |
+| 0x800806F4 | `Jyugemu_Flag_Render` | `Render__11JyugemuFlagFv` |
+| 0x80080BA0 | `Jyugemu_ReverseFlag_Render` | `Render__18JyugemuReverseFlagFv` |
+| 0x80146000 | `PtrVec_At` | `at__Q23std38__vector_pod<Ul,Q23std13allocator<Ul>>FUl` |
+| 0x8019FE58 | `SpriteAnim_GetName` | `GetName__6SpriteFv` |
+| 0x8019FE78 | `SpriteAnim_IsPlaying` | `IsPlaying__6SpriteFv` |
+| 0x8019FEBC | `SpriteAnim_GetLength` | `GetLength__6SpriteFv` |
+| 0x8019FED8 | `SpriteAnim_GetTime` | `GetTime__6SpriteFv` |
+| 0x8019FEF4 | `SpriteAnim_SeekEnd` | `SeekEnd__6SpriteFv` |
+| 0x8019FF18 | `Sprite_SetAnimTime` | `SetAnimTime__6SpriteFf` |
+| 0x8019FF50 | `SpriteAnim_IsLooping` | `IsLooping__6SpriteFv` |
+| 0x8019FF6C | `SpriteAnim_SetFlag` | `SetFlag__6SpriteFi` |
+| 0x8019FF8C | `SpriteAnim_Sample` | `Sample__6SpriteFiP16SpriteAnimSample` |
+| 0x801A0004 | `SpriteAnim_Draw` | `Draw__6SpriteFv` |
+| 0x801A024C | `SpriteAnim_IsPlaying2` | `IsRunning__6SpriteFv` |
+| 0x801A0290 | `Sprite_AdvanceAnim` | `AdvanceAnim__6SpriteFf` |
+| 0x801A0310 | `SpriteAnim_FindParam` | `FindParam__6SpriteFs` |
+| 0x801A03DC | `Sprite_SetupAnim` | `SetupAnim__6SpriteFiUcPs` |
+| 0x801A0500 | `SpriteAnim_Release` | `Release__6SpriteFv` |
+| 0x801A0550 | `SpriteAnim_Preload` | `Preload__6SpriteFv` |
+| 0x801A0584 | `SpriteAnim_Load` | `Load__6SpriteFiUcPs` |
+| 0x801A08B8 | `SpriteAnim_Create` | `__ct__6SpriteFiiff` |
+| 0x801A0A30 | `Sprite_InitWithAnim` | `__ct__6SpriteFiUcPs` |
+
+clMiyazaki.cpp no longer wraps its functions in `namespace viewN` (they gave each function its own prototypes of the others); its console callbacks have one signature, MenuCallback:
+
+| address | old symbol | symbol |
+|---|---|---|
+| 8017D660 | `MapDebug_OnFileMenu` | `MapDebug_OnFileMenu__FiPviiUi` |
+| 8017DF00 | `MapDebug_UpdateEdit` | `MapDebug_UpdateEdit__Fv` |
+| 8017E6A8 | `MiyazakiConsole_AddPathNode` | `MiyazakiConsole_AddPathNode__Fv` |
+| 8017F1E8 | `MiyazakiConsole_FxPlayerMenu` | `MiyazakiConsole_FxPlayerMenu__FiPviiUi` |
+| 8017E824 | `MiyazakiConsole_LoadCamera` | `MiyazakiConsole_LoadCamera__FPCc` |
+| 8017CE1C | `MiyazakiConsole_OnCharacterMenu` | `MiyazakiConsole_OnCharacterMenu__FiPviiUi` |
+| 8017EB58 | `MiyazakiConsole_OnNumberMenu` | `MiyazakiConsole_OnNumberMenu__FiPviiUi` |
+| 8017EFFC | `MiyazakiConsole_OpenVoicePlayer` | `MiyazakiConsole_OpenVoicePlayer__FUi` |
+| 8017F538 | `clMiyazaki_MenuCallback` | `clMiyazaki_MenuCallback__FiPviiUi` |
+| 801805AC | `DbgMenu_SetCallback` | `SetCallback__4MenuFPFiPviiUi_i` |
+| 8017EC90 | `MiyazakiConsole_VoicePlayerMenu__5view7FiPviiUi` | `MiyazakiConsole_VoicePlayerMenu__FiPviiUi` |
+
+Methods called by C names until now (the C prototypes are gone from the headers, the callers call the members):
+
+| address | old symbol | symbol |
+|---|---|---|
+| 0x80030960 | `CObj_GetInterest` | `GetInterest__8clCameraFPv` |
+| 0x8003099C | `CObj_GetEyePosition` | `GetEyePosition__8clCameraFPv` |
+| 0x800309D8 | `CObj_GetProjMatrix_Cached` | `GetProjMatrix_Cached__8clCameraFv` |
+| 0x80030A10 | `CObj_GetViewMatrix_Cached` | `GetViewMatrix_Cached__8clCameraFv` |
+| 0x80030D48 | `JObjTree_TranslateAndMul` | `TranslateAndMul__10clNormal3DFffP8HSD_JObj` |
+| 0x80031408 | `Object_SetColorRGBA` | `SetColorRGBA__10clNormal3DFPvffff` |
+| 0x80031488 | `Object_SetColorAlphaOnly` | `SetColorAlphaOnly__10clNormal3DFfPv` |
+| 0x800316B8 | `JObj_Show` | `ShowJObj__10clNormal3DFP8HSD_JObjUi` |
+| 0x800316E8 | `JObj_Hide` | `HideJObj__10clNormal3DFP8HSD_JObjUi` |
+| 0x80031770 | `JObj_SetRotationQuat` | `SetRotationQuat__10clNormal3DFfff` |
+| 0x80031924 | `Object_SetJObjRotationY` | `SetJObjRotationY__10clNormal3DFf` |
+| 0x80031AB4 | `Object_SetJObjScaleXYZ` | `SetJObjScaleXYZ__10clNormal3DFfff` |
+| 0x80031E48 | `Object_SetJObjPositionXYZ` | `SetJObjPositionXYZ__10clNormal3DFfff` |
+| 0x80032038 | `Object_GetJObjRotationY` | `GetJObjRotationY__10clNormal3DFv` |
+| 0x800320E0 | `Object_GetJObjPositionVec` | `GetJObjPositionVec__10clNormal3DFP3Vec` |
+| 0x80032A70 | `Object_StartAnim` | `StartAnim__10clNormal3DFfff` |
+| 0x80032AAC | `clNormal3D_Exec` | `Exec__10clNormal3DFv` |
+| 0x80033918 | `clNormal3D_SetAnimLoop` | `SetAnimLoop__10clNormal3DFfP10clNormal3Dfff` |
+| 0x80033EFC | `Object_GetRootJObj` | `GetRootJObj__10clNormal3DFv` |
+| 0x80033F10 | `Object_ClearAnimBinding` | `ClearAnimBinding__10clNormal3DFv` |
+| 0x80034100 | `Object_BindMatrixSource` | `BindMatrixSource__10clNormal3DFPA4_fP8HSD_JObj` |
+| 0x80034260 | `Object_RenderJObjTree` | `RenderJObjTree__10clNormal3DFi` |
+| 0x800342A4 | `Object_DriveAnimMatrix` | `DriveAnimMatrix__10clNormal3DFv` |
+| 0x80034A8C | `Archive_GetCurrent` | `GetCurrent__5clRomFv` |
+| 0x8003B524 | `Path_LookupMaxProgressOffset` | `LookupMaxProgressOffset__11PathManagerFii` |
+| 0x8003B5F4 | `PathManager_GetEntrySubStruct` | `GetEntry__11PathManagerFi` |
+| 0x8003F2D8 | `KartItem_BroadcastParamToCarAndISE` | `BroadcastParamToCarAndISE__10KartDriverFi` |
+| 0x80040600 | `KartMovement_GetCurrentItemId` | `GetCurrentItemId__10KartDriverFv` |
+| 0x80040890 | `ItemHit_CommonKnockdown` | `KnockDown__10KartDriverFi` |
+| 0x80040DFC | `KartDriver_GetJointMatrixTransposed` | `GetJointMatrixTransposed__10KartDriverFiPA4_f` |
+| 0x80041748 | `KartDriver_GetKartRootMtx` | `GetKartRootMtx__10KartDriverFv` |
+| 0x80041D80 | `KartDriver_SetUniformScale_4Wheels` | `SetUniformScale_4Wheels__10KartDriverFf` |
+| 0x80046050 | `ItemUseStats_DecrementForItem` | `DecrementForItem__12ItemUseStatsFi` |
+| 0x80046858 | `PathCursor_ResetToPath` | `ResetToPath__10PathCursorFP8Waypoint` |
+| 0x8007A078 | `clDrawMan_AddSorted` | `AddSorted__13clDrawManagerFPFPv_vPvffff` |
+| 0x8007A4CC | `clDrawMan_AddSorted_NoDepthBias` | `AddSorted_NoDepthBias__13clDrawManagerFPFPv_vPvffff` |
+| 0x8007A91C | `clDrawMan_AddSorted_DepthRange` | `AddSorted_DepthRange__13clDrawManagerFPFPv_vPvffff` |
+| 0x800801F8 | `TransitionEffect_SetQuadColor` | `SetQuadColor__14clScreenEffectFiffff` |
+| 0x8008025C | `TransitionEffect_Start` | `Start__14clScreenEffectFfi` |
+| 0x80089424 | `cLNormal3DWrap_Slot_ResolveJoint` | `ResolveJoint__19cLNormal3DWrap_SlotFPCc` |
+| 0x8008946C | `cLNormal3DWrap_Slot_SetAnimSpeed` | `SetAnimSpeed__19cLNormal3DWrap_SlotFf` |
+| 0x80089474 | `cLNormal3DWrap_Slot_SetAnimFrame` | `SetAnimFrame__19cLNormal3DWrap_SlotFf` |
+| 0x8008947C | `cLNormal3DWrap_Slot_ClearMatrixSource` | `ClearMatrixSource__19cLNormal3DWrap_SlotFv` |
+| 0x80089488 | `cLNormal3DWrap_Slot_SetMatrixSource` | `SetMatrixSource__19cLNormal3DWrap_SlotFPv` |
+| 0x80089490 | `cLNormal3DWrap_Slot_SetColorRGBA` | `SetColor__19cLNormal3DWrap_SlotFffff` |
+| 0x800894A4 | `cLNormal3DWrap_Slot_AdvanceUVScrollWrapped` | `AdvanceUVScrollWrapped__19cLNormal3DWrap_SlotFff` |
+| 0x800895A0 | `cLNormal3DWrap_Slot_SetRenderFlags` | `SetRenderFlags__19cLNormal3DWrap_SlotFi` |
+| 0x800895A8 | `cLNormal3DWrap_Slot_SetRotationZ` | `SetRotationZ__19cLNormal3DWrap_SlotFf` |
+| 0x800895B0 | `cLNormal3DWrap_Slot_SetRotationXYZ` | `SetRotation__19cLNormal3DWrap_SlotFfff` |
+| 0x800895C0 | `cLNormal3DWrap_Slot_SetScaleVec3` | `SetScale__19cLNormal3DWrap_SlotFfff` |
+| 0x800895D0 | `cLNormal3DWrap_Slot_SetPositionXYZ` | `SetPosition__19cLNormal3DWrap_SlotFfff` |
+| 0x800895E0 | `cLNormal3DWrap_Slot_GetPosition` | `GetPosition__19cLNormal3DWrap_SlotFPf` |
+| 0x8008962C | `cLNormal3DWrap_Slot_AdvanceAnimFrame` | `AdvanceAnimFrame__19cLNormal3DWrap_SlotFv` |
+| 0x80089640 | `cLNormal3DWrap_Slot_Render` | `Render__19cLNormal3DWrap_SlotFv` |
+| 0x800A5E60 | `RankLog_UpdateTechnicalFlag` | `UpdateTechnicalFlag__9clRankLogFi` |
+| 0x800A5F2C | `RankLog_OnPlayerDefeated` | `OnPlayerDefeated__9clRankLogFi` |
+| 0x800A5FAC | `RankLog_OnMatchEnd` | `OnMatchEnd__9clRankLogFiPC10KartDriverPC10KartDriver` |
+| 0x800A6078 | `RankLog_OnHit` | `OnHit__9clRankLogFi` |
+| 0x800A60F8 | `TitleStats_IncPerfectCount` | `IncPerfectCount__9clRankLogFii` |
+| 0x800A6178 | `RankLog_OnOpponentDefeated` | `OnOpponentDefeated__9clRankLogFii` |
+| 0x800A6248 | `RankLog_OnPlayerVictory` | `OnPlayerVictory__9clRankLogFii` |
+| 0x800A62E8 | `TitleStats_IncCurrentRaceScore` | `IncCurrentRaceScore__9clRankLogFii` |
+| 0x800A6368 | `TitleStats_OnItemBoxHit` | `OnItemBoxHit__9clRankLogFi` |
+| 0x800A63E4 | `TitleStats_MarkAllCoursesClearedIfDistance` | `MarkAllCoursesClearedIfDistance__9clRankLogFif` |
+| 0x800A6484 | `TitleStats_IncTotalRaces` | `IncTotalRaces__9clRankLogFi` |
+| 0x800A66EC | `TitleStats_ResetRaceStagingState` | `ResetRaceStagingState__9clRankLogFv` |
+| 0x800AE724 | `AnimState_GetTotalWeight` | `GetTotalWeight__9AnimStateFv` |
+| 0x800AE744 | `AnimState_GetTotalScaleZ` | `GetTotalScaleZ__9AnimStateFv` |
+| 0x800AE764 | `AnimState_GetTotalScaleY` | `GetTotalScaleY__9AnimStateFv` |
+| 0x800AE784 | `AnimState_GetTotalScaleX` | `GetTotalScaleX__9AnimStateFv` |
+| 0x800AE7A4 | `AnimState_SetGlobalScale` | `SetGlobalScale__9AnimStateFf` |
+| 0x800AE7AC | `AnimState_SetEnabledTimers` | `SetEnabledTimers__9AnimStateFf` |
+| 0x800AE854 | `AnimState_Step` | `Step__9AnimStateFv` |
+| 0x8011FAD8 | `SpriteHandle_CreateDefault` | `CreateHandle__7ResCtrlFi` |
+| 0x80121E10 | `ResCtrl_Clear` | `Clear__7ResCtrlFv` |
+| 0x800346E4 | `Object_DtorWithGXSync` | `__dt__10clNormal3DFv` |
+| 0x80058DE8 | `KartAudioChannel_Dtor` | `__dt__16KartAudioChannelFv` |
+| 0x80058EA4 | `KartAudioChannel_Init` | `__ct__16KartAudioChannelFiUcUciPf` |
+| 0x80076BBC | `Sci2Card_Tick` | `Tick__8Sci2CardFv` |
+| 0x80077BA4 | `Sci2Card_SendCmdRetry` | `SendCmdRetry__8Sci2CardFUc` |
+| 0x80077C6C | `Sci2Card_GetResponseStatus` | `GetResponseStatus__8Sci2CardFPUcPUcPUc` |
+| 0x80077CC4 | `Sci2Card_IsCardInside` | `IsCardInside__8Sci2CardFv` |
+| 0x80077CF0 | `Sci2Card_IsCardEmpty` | `IsCardEmpty__8Sci2CardFv` |
+| 0x80077D04 | `Sci2Card_IsSystemError` | `IsSystemError__8Sci2CardFv` |
+| 0x80077D18 | `Sci2Card_IsPrinterError` | `IsPrinterError__8Sci2CardFv` |
+| 0x80077D2C | `Sci2Card_IsCardJam` | `IsCardJam__8Sci2CardFv` |
+| 0x80077D54 | `Sci2Card_IsWriteError` | `IsWriteError__8Sci2CardFv` |
+| 0x80077D68 | `Sci2Card_IsRetryExhausted` | `IsRetryExhausted__8Sci2CardFv` |
+| 0x80077D9C | `Sci2Card_IsReplyOk` | `IsReplyOk__8Sci2CardFv` |
+| 0x80077DEC | `Sci2Card_IsIdleOrExhausted` | `IsIdleOrExhausted__8Sci2CardFv` |
+| 0x80087880 | `PcbConn_MarkDisabled` | `__ct__7TCPConnFv` |
+| 0x800886A0 | `LapBannerScene_Dtor` | `__dt__14FinalLapBannerFv` |
+| 0x8009DD64 | `RaceScene_RenderFrame` | `Draw__12clGameBattleFv` |
+| 0x800A28D4 | `BtMode_RenderFrame` | `Draw__16clGameTimeAttackFv` |
+| 0x80121EAC | `ResCtrl_Init` | `__ct__7ResCtrlFv` |
+| 0x80122120 | `EffectSlot_dtor` | `__dt__9G2DSpriteFv` |
+| 0x8015E8AC | `__dt__12SpriteHolderFv` | `__dt__Q23std17auto_ptr<6Sprite>Fv` |
+| 0x801CCA30 | `__dt__14FlowChildOwnerFv` | `__dt__Q23std27auto_ptr<15SpritePairOwner>Fv` |
+| 0x80149320 | `__dt__9PtrHolderFv` | `__dt__Q23std20auto_ptr<9clCSModel>Fv` |
+| 0x800656B8 | `__dt__14SpeedMueHolderFv` | `__dt__Q23std45auto_ptr<Q213nsEffectSpeed16clActionMueScale>Fv` |
+| 0x80065748 | `__dt__16SpeedScaleHolderFv` | `__dt__Q23std47auto_ptr<Q213nsEffectSpeed18clActionSpeedScale>Fv` |
+
+2026-12-28 (fakematch thread), headers of the game:
+
+- Game headers are C++ only: 336 files lost their `#ifdef __cplusplus`
+  branches. The C declaration of a class (`struct X` with a `vtable` member
+  and function prototypes) is gone wherever a C++ class stood next to it.
+  Kept: the few headers that .c files of the SDK side still include.
+- Gone: `game/types/CarObject.h`, `CICar.h`, `BLPlayerCar.h`, `RCPlayerCar.h`
+  (the class is `clCarObject`; the player's kart number comes from
+  `PlayerCharacter.h`, `GetChara()`), `game/types/c_bool.h`,
+  `types/SpriteHolder.h`, `types/CoinPromptHolder.h`, `types/PtrHolder.h`,
+  `types/nsEffectSpeed.h` (the classes are in ef_speed.cpp, its only user),
+  `ef_speed_holders.inc`, `clCSResultChallenge_holders.inc`.
+- Members that were a holder struct with `.p` / `.s` are `std::auto_ptr`:
+  ChoicePanel (frame, cursor, prompt0, prompt1; the `CHOICEPANEL_PART` switch
+  is gone), CreditHud, FlashFx, KartInfoPanel (`KARTINFOPANEL_SPRITE` is
+  gone), clFlowRoulette, the continue and card scenes' coin prompt,
+  clCSResultChallenge's two models, SpeedInitOwner.
+
+- 2026-12-28 lane 2: data (card2.cpp, autodata sdata2_806DA080.c, symbols.txt, data_names_map.tsv): the hiragana default player names lbl_806DA080..B8 -> g_defaultNameMario, g_defaultNameLuigi, g_defaultNameWario, g_defaultNamePeach, g_defaultNameKoopa, g_defaultNameDk, g_defaultNamePac, g_defaultNameRed (the short ones in g_defaultPlayerNames; 8 bytes or less, so in .sdata2).
+| 0x801FEF18 | `clMnTimeSprTask_SetTimer` | `SetTimer__15clMnTimeSprTaskFi` |
+| 0x801FEF34 | `clMnTimeSprTask_SetPos` | `SetPos__15clMnTimeSprTaskFff` |
+| 0x801FFFF4 | `clMnPedalSprTask_Close` | `Close__16clMnPedalSprTaskFv` |
+| 0x80201148 | `clMnHandleTask_Close` | `Close__14clMnHandleTaskFv` |
+| 0x801F9820 | `CupRoundTable_GetReverse` | `GetReverse__13CupRoundTableFii` |
+| 0x801F9844 | `CupRoundTable_GetVariant` | `GetVariant__13CupRoundTableFii` |
+| 0x801F9868 | `CupRoundTable_GetCourse` | `GetCourse__13CupRoundTableFii` |
+| 0x801F9888 | `CupRoundTable_Destroy` | `Destroy__13CupRoundTableFv` |
+| 0x801F98CC | `CupRoundTable_GetInstance` | `GetInstance__13CupRoundTableFv` |
+| 0x801DB800 | `EnemyItemTable_GetEffectKind` | `GetEffectKind__14EnemyItemTableFi` |
+| 0x801DB818 | `EnemyItemTable_HasPushBack` | `HasPushBack__14EnemyItemTableFi` |
+| 0x801DB830 | `EnemyItemTable_GetDriveType` | `GetDriveType__14EnemyItemTableFi` |
+| 0x801DB848 | `EnemyItemTable_GetReaction` | `GetReaction__14EnemyItemTableFi` |
+| 0x801DB860 | `EnemyItemTable_GetDriveParam` | `GetDriveParam__14EnemyItemTableFi` |
+| 0x801DB878 | `EnemyItemTable_GetCooldown` | `GetCooldown__14EnemyItemTableFi` |
+| 0x801DB890 | `EnemyItemTable_GetPosture` | `GetPosture__14EnemyItemTableFi` |
+| 0x801DB8A4 | `EnemyItemTable_GetDuration` | `GetDuration__14EnemyItemTableFi` |
+| 0x801DB8BC | `EnemyItemTable_Release` | `Release__14EnemyItemTableFv` |
+| 0x801DB8F0 | `EnemyItemTable_Get` | `Get__14EnemyItemTableFv` |
+| 0x801DB928 | `EnemyItemTable_ReleaseAux` | `Release__17EnemyItemTableAuxFv` |
+| 0x801DB95C | `EnemyItemTable_GetAux` | `Get__17EnemyItemTableAuxFv` |
+### 2026-12-28: more symbols take the names the sources generate
+
+config/GNLJ82/symbols.txt had an older name for these although the source
+already defines the class or template, so every unit needed a line in
+tools/extab_user_renames.json (1355 lines before, 775 now; the lines that named no
+symbol any more are dropped too).
+
+| Address | Old name | New name |
+| --- | --- | --- |
+| 0x8002F978 | `__dt__8BootWaitFv` | `__dt__9StopwatchFv` |
+| 0x80039020 | `InputMgr_GetPlayer` | `GetPlayer__12InputManagerFUi` |
+| 0x800468B8 | `PathCursor_Free` | `__dt__10PathCursorFv` |
+| 0x800468F4 | `PathCursor_InitFromPath` | `__ct__10PathCursorFP8Waypoint` |
+| 0x80052508 | `remove_if<Q23std36binder2nd<Q23std13equal_to<PCv>,PCv>>__Q23std38__list_imp<PCv,Q23std14allocator<PCv>>FQ23std36binder2nd<Q23std13equal_to<PCv>,PCv>` | `StlList_RemoveByValueField` |
+| 0x800525D4 | `erase__Q23std42__list_deleter<PCv,Q23std14allocator<PCv>>FQ33std42__list_deleter<PCv,Q23std14allocator<PCv>>19generic_iterator<0>Q33std42__list_deleter<PCv,Q23std14allocator<PCv>>19generic_iterator<0>` | `StlList_EraseRange` |
+| 0x80052684 | `insert__Q23std42__list_deleter<PCv,Q23std14allocator<PCv>>FQ33std42__list_deleter<PCv,Q23std14allocator<PCv>>19generic_iterator<0>RCPCv` | `StlList_InsertBefore` |
+| 0x8005272C | `__ct__Q23std42__list_deleter<PCv,Q23std14allocator<PCv>>Fv` | `StlList_InitEmpty` |
+| 0x8005F778 | `__dt__12ItemBoxBoxesFv` | `__dt__Q23std48list<P9clItemBox,Q23std22allocator<P9clItemBox>>Fv` |
+| 0x8005F7F0 | `__dt__17ItemBoxRespondersFv` | `__dt__Q23std68list<P18clItemBoxResponder,Q23std32allocator<P18clItemBoxResponder>>Fv` |
+| 0x8005FD38 | `DoublyLinkedList_RemoveByKey` | `remove_if<Q23std36binder2nd<Q23std13equal_to<PCv>,PCv>>__Q23std38__list_imp<PCv,Q23std14allocator<PCv>>FQ23std36binder2nd<Q23std13equal_to<PCv>,PCv>` |
+| 0x8005FE04 | `DoublyLinkedList_EraseRange` | `erase__Q23std42__list_deleter<PCv,Q23std14allocator<PCv>>FQ33std42__list_deleter<PCv,Q23std14allocator<PCv>>19generic_iterator<0>Q33std42__list_deleter<PCv,Q23std14allocator<PCv>>19generic_iterator<0>` |
+| 0x8005FEB4 | `DoublyLinkedList_PushBefore` | `insert__Q23std42__list_deleter<PCv,Q23std14allocator<PCv>>FQ33std42__list_deleter<PCv,Q23std14allocator<PCv>>19generic_iterator<0>RCPCv` |
+| 0x8005FF5C | `DoublyLinkedList_Init` | `__ct__Q23std42__list_deleter<PCv,Q23std14allocator<PCv>>Fv` |
+| 0x80080330 | `__dt__39TransitionRenderState<14clScreenEffect>Fv` | `__dt__12GXStateSaverFv` |
+| 0x800869D0 | `TextManager_Dtor` | `__dt__11TextManagerFv` |
+| 0x8011FAFC | `SpriteHandle_DrawOnce` | `DrawOnce__7ResCtrlFi` |
+| 0x80145F04 | `__dt__18ScopedPtr<6Cursor>Fv` | `__dt__Q23std23auto_ptr<11ReverseMark>Fv` |
+| 0x80145F9C | `__dt__38PtrVector<PQ210nsMenuUtil10clMenuNode>Fv` | `__dt__Q23std82vector<PQ210nsMenuUtil10clMenuNode,Q23std38allocator<PQ210nsMenuUtil10clMenuNode>>Fv` |
+| 0x8014E04C | `__dt__9LayerListFv` | `__dt__Q23std42list<7SprInst,Q23std19allocator<7SprInst>>Fv` |
+| 0x80157820 | `__ct__9LayerListFv` | `__ct__Q23std42list<7SprInst,Q23std19allocator<7SprInst>>Fv` |
+| 0x80157850 | `__dt__8SprListCFv` | `__dt__Q23std52list<11SprCacheVal,Q23std24allocator<11SprCacheVal>>Fv` |
+| 0x801578C8 | `__dt__10SceneListAFv` | `__dt__Q23std60list<15SceneCacheEntry,Q23std28allocator<15SceneCacheEntry>>Fv` |
+| 0x80157A68 | `insert__14SceneCacheListFRC14SceneCacheIterRC15SceneCacheEntry` | `insert__Q23std70__list_deleter<15SceneCacheEntry,Q23std28allocator<15SceneCacheEntry>>FQ33std70__list_deleter<15SceneCacheEntry,Q23std28allocator<15SceneCacheEntry>>19generic_iterator<0>RC15SceneCacheEntry` |
+| 0x80157B20 | `__ct__10SceneListAFv` | `__ct__Q23std70__list_deleter<15SceneCacheEntry,Q23std28allocator<15SceneCacheEntry>>Fv` |
+| 0x80157D18 | `__ct__8SprListCFv` | `__ct__Q23std62__list_deleter<11SprCacheVal,Q23std24allocator<11SprCacheVal>>Fv` |
+| 0x80171CD0 | `__ct__11clLensFlareFPCcP8HSD_JObjff` | `__ct__11clLensFlareFPCcPvff` |
+| 0x8017967C | `clReverbCtrl_dtor` | `__dt__Q223@unnamed@mapeffect_cpp@12clReverbCtrlFv` |
+| 0x80179710 | `clReverbCtrl_Update` | `Update__Q223@unnamed@mapeffect_cpp@12clReverbCtrlFv` |
+| 0x8017976C | `clReverbCtrl_Draw` | `Draw__Q223@unnamed@mapeffect_cpp@12clReverbCtrlFv` |
+| 0x8017990C | `clMoveTex_dtor` | `__dt__Q223@unnamed@mapeffect_cpp@9clMoveTexFv` |
+| 0x80179998 | `clMoveTex_Update` | `Update__Q223@unnamed@mapeffect_cpp@9clMoveTexFv` |
+| 0x8017AB28 | `Draw__7clModelFv` | `Draw__Q223@unnamed@mapobject_cpp@7clModelFv` |
+| 0x8017ACBC | `Update__7clModelFv` | `Update__Q223@unnamed@mapobject_cpp@7clModelFv` |
+| 0x8017B07C | `__dt__7clModelFv` | `__dt__Q223@unnamed@mapobject_cpp@7clModelFv` |
+| 0x8017BCF8 | `__ct__8clModelMFP10clNormal3DP8ModelDef` | `__ct__Q223@unnamed@mapobject_cpp@8clModelMFP10clNormal3DP8ModelDef` |
+| 0x8017BF90 | `Update__8clModelMFv` | `Update__Q223@unnamed@mapobject_cpp@8clModelMFv` |
+| 0x8017C1F4 | `Draw__8clModelMFv` | `Draw__Q223@unnamed@mapobject_cpp@8clModelMFv` |
+| 0x8017C58C | `Draw__9clModelPRFv` | `Draw__Q223@unnamed@mapobject_cpp@9clModelPRFv` |
+| 0x8017CBB0 | `Draw__8clModelPFv` | `Draw__Q223@unnamed@mapobject_cpp@8clModelPFv` |
+| 0x801804CC | `DbgMenu_AddItem` | `AddItem__4MenuFPCc` |
+| 0x801A0684 | `Sprite_Destroy` | `__dt__6SpriteFv` |
+| 0x801A06F8 | `Sprite_CreateWithParams` | `__ct__6SpriteFiiffffff` |
+| 0x801C1CE8 | `__dt__14KeyboardGroupsFv` | `__dt__Q23std46vector<8KeyGroup,Q23std20allocator<8KeyGroup>>Fv` |
+| 0x801C1DBC | `__dt__15Own<9FlowPanel>Fv` | `__dt__Q23std20auto_ptr<9FlowPanel>Fv` |
+| 0x801F6790 | `NamCamTexture_Restore` | `Restore__12GXStateSaverFv` |
+| 0x801F6804 | `NamCamTexture_ctor` | `Save__12GXStateSaverFv` |
+| 0x80209044 | `__dt__6PtrVecFv` | `__dt__Q23std64vector<P15CollisionObject,Q23std29allocator<P15CollisionObject>>Fv` |
+| 0x80209250 | `__ct__6PtrVecFv` | `__ct__Q23std64vector<P15CollisionObject,Q23std29allocator<P15CollisionObject>>Fv` |
+| 0x80209264 | `erase__6PtrVecFPP15CollisionObject` | `erase__Q23std38__vector_pod<Ul,Q23std13allocator<Ul>>FPUl` |
+| 0x80218F40 | `Start__10MinimapHudFi` | `Start__9clCrsDispFi` |
+| 0x80218F58 | `Draw__10MinimapHudFv` | `Draw__9clCrsDispFv` |
+| 0x8021ABFC | `__ct__16clCSOrgKartModelFiiUcUc` | `__ct__16clCSOrgKartModelFiiii` |
+| 0x80247AA4 | `__dt__9DigitListFv` | `__dt__Q23std28list<f,Q23std12allocator<f>>Fv` |
+| 0x80247B1C | `__dt__13DigitListBaseFv` | `__dt__Q23std38__list_deleter<f,Q23std12allocator<f>>Fv` |
+| 0x80247CE4 | `__ct__13DigitListBaseFv` | `__ct__Q23std38__list_deleter<f,Q23std12allocator<f>>Fv` |
+| 0x80247CFC | `Init__12DigitListMidFiPCi` | `init__Q23std34__list_imp<f,Q23std12allocator<f>>FUlRCf` |
+| 0x803F7690 | `teSingleton_clCollPlayer_vtable_803F7690` | `__vt__27teSingleton<12clCollPlayer>` |
+| 0x80491758 | `__vt__7clModel` | `__vt__Q223@unnamed@mapobject_cpp@7clModel` |
+| 0x806CEE10 | `teSingleton_clCollPlayer_RTTI_806CEE10` | `__RTTI__27teSingleton<12clCollPlayer>` |
+| 0x806CEE20 | `clDamageAction_RTTI_806CEE20` | `__RTTI__Q215nsCarBodyDamage14clDamageAction` |
+| 0x806CEE28 | `clTractorBeamDamage_RTTI_806CEE28` | `__RTTI__Q215nsCarBodyDamage19clTractorBeamDamage` |
+| 0x806CEE30 | `clSlipDamage_RTTI_806CEE30` | `__RTTI__Q215nsCarBodyDamage12clSlipDamage` |
+| 0x806CEE38 | `clFlyDamage_RTTI_806CEE38` | `__RTTI__Q215nsCarBodyDamage11clFlyDamage` |
+| 0x806CEE40 | `clTornadoDamage_RTTI_806CEE40` | `__RTTI__Q215nsCarBodyDamage15clTornadoDamage` |
+| 0x806CEE48 | `clDamage_RTTI_806CEE48` | `__RTTI__Q215nsCarBodyDamage8clDamage` |
+| 0x806CF228 | `teSingleton_clRankLog_RTTI_806CF228` | `__RTTI__23teSingleton<9clRankLog>` |
+| 0x806CF248 | `teSingleton_clShadowManager_RTTI_806CF248` | `__RTTI__30teSingleton<15clShadowManager>` |
+| 0x806D02B8 | `YesNoCursor_RTTI_806D02B8` | `__RTTI__11clMnCdAllow` |
+| 0x806D02C0 | `YesNoButtonL_RTTI_806D02C0` | `__RTTI__10clMnSelYes` |
+| 0x806D02C8 | `YesNoButtonR_RTTI_806D02C8` | `__RTTI__9clMnSelNo` |
+
+Same day, sources:
+
+- `NamCamTexture`, `G2DGXState` and `TransitionRenderState<clScreenEffect>` are
+  one class, `GXStateSaver` (game/types/GXStateSaver.h; was
+  types/NamCamTexture.h): `NamCamTexture_ctor` is `Save()`,
+  `NamCamTexture_Restore` is `Restore()`.
+- `Cursor` (clCSPartsTARanking), `Blink` (clCSSceneAccoladeTA) and
+  `C8SpriteBox` (clFlowTaPlease) are one class, `ReverseMark`
+  (game/types/ReverseMark.h), held by a `std::auto_ptr`.
+- `AIPosition` and `AIFramePosition` are `Vec3c`; `BootWait` and
+  `CardFrameTimer` are `Stopwatch`.
+- clEnemyFace's and TireSprite's task manager is a
+  `std::auto_ptr<clCTaskManager>`; `types/FaceHolder.h` and
+  `types/FaceSprite.h` are gone.
+- `Sprite_CreateWithParams(...)` calls are `new Sprite(...)` with all eight
+  arguments, `Sprite_Destroy` is `delete`.
+| 0x801DDD6C | `clEnemyParam4Player_GetHitPenaltyFrames` | `GetHitPenaltyFrames__19clEnemyParam4PlayerFv` |
+| 0x801DDDF4 | `clEnemyParam4Player_GetHitPenalty` | `GetHitPenalty__19clEnemyParam4PlayerFv` |
+| 0x801DDE7C | `clEnemyParam4Player_GetBonkPenaltyFrames` | `GetBonkPenaltyFrames__19clEnemyParam4PlayerFv` |
+| 0x801DDF04 | `clEnemyParam4Player_GetBonkPenalty` | `GetBonkPenalty__19clEnemyParam4PlayerFv` |
+| 0x801DDF8C | `clEnemyParam4Player_GetTrailGap` | `GetTrailGap__19clEnemyParam4PlayerFv` |
+| 0x801DE000 | `clEnemyParam4Player_GetBrakePenalty` | `GetBrakePenalty__19clEnemyParam4PlayerFv` |
+| 0x801DE074 | `clEnemyParam4Player_GetLeadGap` | `GetLeadGap__19clEnemyParam4PlayerFv` |
+| 0x801DE0E8 | `clEnemyParam4Player_GetBoostBonus` | `GetBoostBonus__19clEnemyParam4PlayerFv` |
+| 0x801DE15C | `clEnemyParam4Player_Release` | `Release__19clEnemyParam4PlayerFv` |
+| 0x801DE1B0 | `clEnemyParam4Player_Get` | `Get__19clEnemyParam4PlayerFv` |
+| 0x801FE3B4 | `clMnSetting_SetCup` | `SetCup__11clMnSettingFi` |
+| 0x801DAF38 | `TextRenderer_DrawEntry` | `DrawEntry__14DisplayContextFP9TextEntry` |
+| 0x801DB278 | `DisplayContext_Flush` | `Flush__14DisplayContextFv` |
+| 0x801DC510 | `PathFollower_Render` | `Render__8PathDataFi` |
+| 0x801DC514 | `PathData_GetByContext` | `GetByContext__8PathDataFi` |
+| 0x801DC5C0 | `PathFollower_ReleaseGlobalAlloc` | `Release__8PathDataFv` |
+| 0x801DC5F8 | `PathFollower_EnsureGlobalAlloc` | `Get__8PathDataFv` |
+| 0x801DC630 | `PathFollower_ReleaseAuxAlloc` | `Release__11PathDataAuxFv` |
+| 0x801DC664 | `PathFollower_EnsureAuxAlloc` | `Get__11PathDataAuxFv` |
+| 0x801EB91C | `AISystem_RenderAll` | `RenderAll__8AISystemFi` |
+| 0x801EB99C | `RankingMgr_UpdatePositions` | `Update__8AISystemFv` |
+| 0x801E9840 | `AI_DecideAndUseItem_PairTracking` | `DecideAndUseItem__24clEnemyThinkBoxInterfaceFi` |
+| 0x801EA2FC | `AI_UpdateItemUseLogic` | `UpdateItemUseLogic__24clEnemyThinkBoxInterfaceFi` |
+| 0x801EA500 | `AI_CalcItemSpeedBonus` | `CalcItemSpeedBonus__24clEnemyThinkBoxGrandPrixFiff` |
+
+## 2026-12-28: new/delete, singletons, TCPConn
+
+- `Alloc` is `__nw__FUl`, `AllocArray` `__nwa__FUl`, `MemoryManager_TimedFree`
+  `__dl__FPv`, `MemoryManager_Free` `__dla__FPv` (`new`, `new[]`, `delete`,
+  `delete[]`). `game/MemoryManager_Alloc.h` is gone;
+  `game/types/operator_new.h` declares all five operators.
+- The singletons' C names are gone. Each is `teSingleton<X>::ms_instance`, read
+  with `teSingleton<X>::GetInstance()`: `g_pInputState` clMenuInput,
+  `g_shadowAreaMgr` clShadowManager, `g_drawManager` clDrawManager,
+  `g_courseData` clLineManager, `g_screenEffect` clScreenEffect,
+  `g_specialFaceMesh` clPlaneHitManager, `g_clGameInstance` clGame,
+  `g_rankLog` clRankLog, `g_itemBoxManager` clItemBoxManager.
+  `game/singleton/*.h` (DrawManager, RankLog, ScreenEffect, ItemBoxManager),
+  `game/MenuInput.h` and `game/types/InputState.h` are gone; the class is
+  `clMenuInput` (game/types/clMenuInput.h), not `InputState`.
+- `PcbConn_*` are members of `TCPConn` (PcbConn.cpp, types/PcbLinkSlot.h);
+  `PcbConn_Close` is its destructor. `game/PcbConn.h` is gone.
+- `FlowSceneList` is `clMnTaskManager`; `clMnTaskManager_Kill(x)` is
+  `x->Kill()`. `types/FlowSceneList.h` is gone.
+- `TransparentDraw_DestroyEntry` is `TDrawEntry::~TDrawEntry`.
+- `ResolveJointByName`, `TireSprite_*`, `EnemyFace_*` and `clMiyazaki_Create`
+  have C++ names now (same words, mangled); `EnemyFace_Request` takes two
+  arguments.
+- 42 functions had an outdated mangled name in symbols.txt; it is now what the
+  sources generate (`tools/symbols_from_elf.py`).
+- RTTI records whose name carried an address (`clJobRunner_RTTI_806CF174` and
+  20 more) have the compiler's name, `__RTTI__11clJobRunner`, scope local, as
+  many times as there are units with a copy.
+- File-scope and function-local tables have the source's name in symbols.txt:
+  `kCup0LineBinTable` is `pathFiles`, `NkIconPositions` `s_iconPos`,
+  `suikaJointSets` `s_jointSets`, `g_frameUnlockThresholds_*` `partialThresholds` /
+  `fullThresholds`, `g_tierTextureIdTable` `textureIds`, `g_orgKartCharaNames`
+  `drivers`, `g_titleNameGlyphs` `sGlyphTable`.
+- `KartDriver::Render` takes `(int mode, int context)`; `KartDriver_Render_p26`,
+  `KartDriver_SetEulerY_4Joints_LastMirrored_p27` and `YnSelectSound` are gone
+  (they were second names of functions the callers can name directly).
+- `kVoiceMidRaceCheckpointByTotalLaps` and `kVoiceFinalLap...` are local arrays of
+  `VoiceSystem_SetCheckpointsForTotalLaps`.
+
+More members of 2026-12-28:
+
+| Address | Old | New |
+| --- | --- | --- |
+| 0x801DABFC | `StatusOutput_Update` | `Update__12clButtonLampFv` |
+| 0x801DAE54 | `clButtonLamp_Destroy` | `Destroy__12clButtonLampFv` |
+| 0x801DAEC0 | `clButtonLamp_GetInstance` | `GetInstance__12clButtonLampFv` |
+| 0x8023BEF0 | `clFaceRank_Draw` | `Draw__10clFaceRankFv` |
+| 0x8023B318 | `clFRnkDisp_UpdateReaction` | `UpdateReaction__10clFRnkDispFv` |
+| 0x80208E2C | `CollisionMgr_Render` | `Render__16clObjCollCheckerFv` |
+| 0x80243C70 | `ItemPanel_Draw` | `DrawItemPanel__9clMrrFaceFv` |
+| 0x80244128 | `ItemPanel_DrawCaution` | `DrawCaution__9clMrrFaceFfff` |
+| 0x801DA1C4 | `AttractJoin_Poll` | `PollJoin__12clFlowFigureFv` |
+| 0x802386E0 | `ItemSelect_FillRemainingSlots` | `FillRemainingSlots__15ItemSelectStateFv` |
+| 0x80238980 | `ItemSelect_InitSprites` | `InitSprites__15ItemSelectStateFv` |
+| 0x80238D9C | `ItemSelect_Update` | `Update__15ItemSelectStateFv` |
+| 0x80239D6C | `ItemGrid_InitSprites` | `InitSprites__13ItemGridStateFv` |
+| 0x8023A148 | `ItemGrid_Update` | `Update__13ItemGridStateFv` |
+| 0x801F93F8 | `TexMgr_Init` | `Init__11TextManagerFv` |
+
+## 2026-12-28 03:20Z: C functions with a `self` argument are members
+
+Every caller calls the member (`slot->SetScale(1.0f)`); the class header in
+game/types/ replaces the unit's header where that had nothing else
+(EffectSteering, ISESlot, ItemEffectBus, KartAudioChannel, KartItemRender,
+LakituStart, PcbListener, SpriteSlot, TCPListenPoll, TornadoEffect, VfxSlot,
+clCSOrgKartModel, clEnemyThink, clItemBoxResponder are gone from include/game).
+`TCPListenState` is `PcbListener`. `GetRaceContextPtr()` returns
+`RaceContextArray *`. The list, C name and link name:
+
+clRom_Release	Release__5clRomFv
+clRom_TakeArchiveData	TakeArchiveData__5clRomFv
+Path_LookupCheckpointOffset	LookupCheckpointOffset__11PathManagerFii
+PathManager_UpdateAll	UpdateAll__11PathManagerFv
+LakituStart_SetCountdownHoldFrames	SetCountdownHoldFrames__11LakituStartFi
+Object_RenderJObjIfWithinRange	RenderJObjIfWithinRange__11LakituStartFv
+CarObject_ToggleCoinJump	ToggleCoinJump__11clCarObjectFv
+CarObject_SetIsPlayer	SetIsPlayer__11clCarObjectFUc
+KartItem_GetMaxSpeedWithBonus	GetMaxSpeedWithBonus__11clCarObjectFv
+ItemEffect_BossGrab	BossGrab__12C7ItemOwnersFPC8Matrix44PCvi
+ItemStateSlotC_TryArm	TryArm__12C7ItemOwnersFP5Vec3cP5Vec3cP8Matrix44
+ItemEffect_TornadoLift	TornadoLift__12C7ItemOwnersFPC8Matrix44
+ItemEffectDamp_TryArm	TryArmDamp__12C7ItemOwnersFPC5Vec3ciff
+ItemEffectImpact_TryArm	TryArmImpact__12C7ItemOwnersFP5Vec3cP8Matrix44i
+KartItem_FlushPendingRender	FlushPendingRender__13TornadoEffectFv
+KartItem_FlushRenderIfReady	FlushRenderIfReady__13TornadoEffectFv
+KartItem_EndRenderOverride	EndRenderOverride__13TornadoEffectFv
+KartItem_DispatchEffectRenderByState	DispatchEffectRenderByState__13TornadoEffectFv
+TornadoEffect_InitDetails	InitDetails__13TornadoEffectFP10KartDriverfff
+TornadoEffect_SubmitRender	SubmitRender__13TornadoEffectFv
+TornadoEffect_Tick	Tick__13TornadoEffectFi
+TornadoEffect_StartWarpTransit	StartWarpTransit__13TornadoEffectFv
+TornadoEffect_SetWarpTransit	SetWarpTransit__13TornadoEffectFUc
+TornadoEffect_SetTerrainTypes	SetTerrainTypes__13TornadoEffectFUiUi
+TornadoEffect_ResumeTireEffect	ResumeTireEffect__13TornadoEffectFf
+TornadoEffect_SetTargetLean	SetTargetLean__13TornadoEffectFf
+TornadoEffect_SetFullTireStrength	SetFullTireStrength__13TornadoEffectFUc
+TornadoEffect_SuppressTireEffect	SuppressTireEffect__13TornadoEffectFv
+TornadoEffect_SetTireStrengthAndRate	SetTireStrengthAndRate__13TornadoEffectFff
+TornadoEffect_ResetTireStrength	ResetTireStrength__13TornadoEffectFff
+TornadoEffect_SetMatrixRow	SetMatrixRow__13TornadoEffectFfff
+TornadoEffect_SetSteer	SetSteer__13TornadoEffectFf
+TornadoEffect_SetModelMatrix	SetModelMatrix__13TornadoEffectFPCf
+TornadoEffect_SpawnHitEffect	SpawnHitEffect__13TornadoEffectFfffffff
+TornadoEffect_SetSquashY	SetSquashY__13TornadoEffectFf
+TornadoEffect_GetSpinAngle	GetSpinAngle__13TornadoEffectFv
+TornadoEffect_SetSpinAngle	SetSpinAngle__13TornadoEffectFf
+TornadoEffect_TriggerWheelScaleAnim	TriggerWheelScaleAnim__13TornadoEffectFf
+TornadoEffect_SetScale	SetScale__13TornadoEffectFUcfff
+TornadoEffect_ComposeRenderMatrix	ComposeRenderMatrix__13TornadoEffectCFPC8Matrix44P8Matrix44
+TornadoEffect_SetSecondaryVisualState	SetSecondaryVisualState__13TornadoEffectFiUc
+TornadoEffect_ClearItemVisual	ClearItemVisual__13TornadoEffectFi
+TornadoEffect_SetSecondaryItemVisual	SetSecondaryItemVisual__13TornadoEffectFii
+TornadoEffect_SetPrimaryItemVisual	SetPrimaryItemVisual__13TornadoEffectFii
+TornadoEffect_TriggerShadowArea	TriggerShadowArea__13TornadoEffectFv
+KartAudioChannel_StopEngineSE	StopEngineSE__16KartAudioChannelFUc
+KartAudioChannel_Update	Update__16KartAudioChannelFv
+KartAudioChannel_PlaySE	PlaySE__16KartAudioChannelFUi
+KartAudioChannel_SetEngineVolume	SetEngineVolume__16KartAudioChannelFf
+KartAudioChannel_SetMode	SetMode__16KartAudioChannelFi
+MediaBoard_PollCompletion	PollCompletion__16KartAudioChannelFf
+KartAudioChannel_SetSurfaceSE	SetSurfaceSE__16KartAudioChannelFiif
+KartItemAudio_PlaySEByItemId	PlaySEByItemId__16KartAudioChannelFi
+KartAudioChannel_PlayVoice	PlayVoice__16KartAudioChannelFi
+KartAudioChannel_StopSkidSE	StopSkidSE__16KartAudioChannelFUc
+KartAudioChannel_PlayJumpSE	PlayJumpSE__16KartAudioChannelFi
+KartItemAudio_IsVoicedItem	IsVoicedItem__16KartAudioChannelFi
+KartItemAudio_StopSEByItemId	StopSEByItemId__16KartAudioChannelFi
+KartItemAudio_PlayHitConfirmSE	PlayHitConfirmSE__16KartAudioChannelFi
+KartItemAudio_PlayThrowConfirmSE	PlayThrowConfirmSE__16KartAudioChannelFi
+EffectState_ReleaseAndClear	ReleaseAndClear__14EffectSteeringFv
+EffectState_HasContent	HasContent__14EffectSteeringFv
+EffectSpeed_TickAndGet	TickAndGet__14EffectSteeringFv
+EffectSteering_InitForDelay	InitForDelay__14EffectSteeringFif
+EffectSteering_InitForScale	InitForScale__14EffectSteeringFff
+EffectSteering_InitForShake	InitForShake__14EffectSteeringFffff
+EffectSteering_InitForSplit	InitForSplit__14EffectSteeringFif
+EffectSteering_SetInputViscosityTarget	SetInputViscosityTarget__14EffectSteeringFf
+EffectSteering_InitForViscosity	InitForViscosity__14EffectSteeringFffffff
+EffectSteering_InitForViscosity_Uniform	InitForViscosity_Uniform__14EffectSteeringFfff
+EffectSteering_InitForVibrate_Untimed	InitForVibrate_Untimed__14EffectSteeringFff
+EffectSteering_InitForVibrate	InitForVibrate__14EffectSteeringFfff
+EffectSteering_InitForLock	InitForLock__14EffectSteeringFff
+clItemBoxResponder_Rebind	Rebind__15DebrisResponderFv
+clItemBoxResponder_TickDebris	TickDebris__15DebrisResponderFv
+clItemBoxManager_UnregisterResponder	UnregisterResponder__16clItemBoxManagerFP18clItemBoxResponder
+clItemBoxManager_RegisterResponder	RegisterResponder__16clItemBoxManagerFP18clItemBoxResponder
+clItemBoxManager_Draw	Draw__16clItemBoxManagerFv
+clItemBoxManager_Update	Update__16clItemBoxManagerFv
+clItemBoxResponder_CmdGetWorldPos	CmdGetWorldPos__18clItemBoxResponderFPfPfPf
+RearTargetPicker_GetTarget	GetTarget__16RearTargetPickerFv
+RearTargetPicker_Init	Init__16RearTargetPickerFi
+RearTargetPicker_PickNearest	PickNearest__16RearTargetPickerFv
+PcbListener_GetStateName	GetStateName__11PcbListenerFv
+PcbListener_TakeAcceptedSocket	TakeAcceptedSocket__11PcbListenerFv
+PcbListener_Rearm	Rearm__11PcbListenerFv
+TCPListen_Poll	Poll__11PcbListenerFUc
+OperationClockState_CommitDelta	CommitDelta__19OperationClockStateFv
+OperationClockState_RefreshCurrent	RefreshCurrent__19OperationClockStateFv
+OperationClockState_StartTick	StartTick__19OperationClockStateFv
+OperationClockState_Reset	Reset__19OperationClockStateFv
+ItemEffectBus_Commit__FP13ItemEffectBusUx	Commit__13ItemEffectBusFUx
+ItemEffectBus_ClearByTable8	ClearByTable8__13ItemEffectBusFUi
+ItemEffectBus_RegisterBonkPosition	RegisterBonkPosition__13ItemEffectBusFfff
+ItemEffectBus_ApplyItemEventClear	ApplyItemEventClear__13ItemEffectBusFUi
+ItemEffectBus_ApplyItemEventSet	ApplyItemEventSet__13ItemEffectBusFUii
+ItemEffectBus_ArmTornadoAndQuery	ArmTornadoAndQuery__13ItemEffectBusFi
+ItemEffectBus_ApplyItemConfirm	ApplyItemConfirm__13ItemEffectBusFi
+ItemEffectBus_ClearMask	ClearMask__13ItemEffectBusFUx
+ItemEffectBus_OrMask	OrMask__13ItemEffectBusFUx
+ItemEffectBus_TickTornadoCooldown	TickTornadoCooldown__13ItemEffectBusFv
+ItemEffectBus_SnapshotAndClearSpawnFlags	SnapshotAndClearSpawnFlags__13ItemEffectBusFv
+ItemEffectBus_SnapshotAndFullReset	SnapshotAndFullReset__13ItemEffectBusFv
+RaceContextSlot_GetIfAlive	GetIfAlive__16RaceContextArrayFi
+ItemObjectManager_PerFrameUpdate	PerFrameUpdate__16RaceContextArrayFv
+RaceContextSlot_Free	Free__16RaceContextArrayFi
+RaceContextSlot_AllocItem	AllocItem__16RaceContextArrayFiP10ItemObjectiP10KartDriver
+RaceContextSlot_AllocDriver	AllocDriver__16RaceContextArrayFiiPA3_A4_fP10KartDriveri
+RaceContext_ClearSlots	ClearSlots__16RaceContextArrayFv
+CourseData_ResolveByKey	ResolveByKey__13clLineManagerFPC8Waypoint
+CourseData_GetDefaultPathKey	GetDefaultPathKey__13clLineManagerFv
+CourseData_GetPath	GetPath__13clLineManagerFi
+DrawEffect_SetVariant	SetVariant__10DrawEffectFUc
+DrawEffect_Free	Free__10DrawEffectFv
+VfxSlot_ResolveJoint	ResolveJoint__7VfxSlotFPCc
+VfxSlot_SetUVScroll	SetUVScroll__7VfxSlotFff
+VfxSlot_SetMatrixSourceEnabled	SetMatrixSourceEnabled__7VfxSlotFSc
+VfxSlot_SetScaleVec3	SetScaleVec3__7VfxSlotFfff
+VfxSlot_SetScaleUniform	SetScaleUniform__7VfxSlotFf
+VfxSlot_SetRotationZ	SetRotationZ__7VfxSlotFf
+VfxSlot_SetRotationXYZFromVec	SetRotationXYZFromVec__7VfxSlotF3Vec
+VfxSlot_SetRotationXYZ	SetRotationXYZ__7VfxSlotFfff
+VfxSlot_SetPositionFromVec	SetPositionFromVec__7VfxSlotF3Vec
+VfxSlot_SetAnimSpeed	SetAnimSpeed__7VfxSlotFf
+VfxSlot_SetAnimFrame	SetAnimFrame__7VfxSlotFf
+VfxSlot_Release	Release__7VfxSlotFv
+VfxSlot_TickAnim	TickAnim__7VfxSlotFi
+VfxSlot_BindResource	BindResource__7VfxSlotFi
+VfxSlot_BindResourceEx	BindResourceEx__7VfxSlotFUii
+DrawEffect_SetPendingTireStrength	SetPendingTireStrength__10DrawEffectFf
+DrawEffect_SetWarpTransit	SetWarpTransit__10DrawEffectFUc
+DrawEffect_SetDrawSpecialEffect	SetDrawSpecialEffect__10DrawEffectFUc
+DrawEffect_SetTerrainTypes	SetTerrainTypes__10DrawEffectFScSc
+DrawEffect_SetAverageTireStrength	SetAverageTireStrength__10DrawEffectFff
+DrawEffect_SetTarget	SetTarget__10DrawEffectFi
+DrawEffect_ReleaseCallbackResources	ReleaseCallbackResources__10DrawEffectFv
+SpriteSlot_SetScale	SetScale__10SpriteSlotFf
+SpriteSlot_SetAnimFrameAndApplyScale	SetAnimFrameAndApplyScale__10SpriteSlotFScf
+KartDriver_BuildJoint12EulerTransform	BuildJoint12EulerTransform__10SpriteSlotFP10KartDriver3Vec3Vecf
+SpriteSlot_SetMatrixSourceEnabled_WithReseed	SetMatrixSourceEnabled_WithReseed__10SpriteSlotFSc
+SpriteSlot_SetTranslateDxDy	SetTranslateDxDy__10SpriteSlotFff
+SpriteSlot_SetJointScaleByName	SetJointScaleByName__10SpriteSlotFPCcfff
+SpriteSlot_SetJointVisibilityByName	SetJointVisibilityByName__10SpriteSlotFPCciSc
+SpriteSlot_SetTransform	SetTransform__10SpriteSlotF3Vec3Vecf
+SpriteSlot_SetScaleUniform	SetScaleUniform__10SpriteSlotFf
+SpriteSlot_SetScaleXYZ	SetScaleXYZ__10SpriteSlotFfff
+SpriteSlot_SetRotationQuatFromVec	SetRotationQuatFromVec__10SpriteSlotF3Vec
+SpriteSlot_SetRotationQuat	SetRotationQuat__10SpriteSlotFfff
+SpriteSlot_SetPositionFromVec	SetPositionFromVec__10SpriteSlotF3Vec
+SpriteSlot_Destroy	Destroy__10SpriteSlotFv
+SpriteSlot_RegisterDraw	RegisterDraw__10SpriteSlotFv
+SpriteSlot_TickAnim	TickAnim__10SpriteSlotFv
+SpriteSlot_InitLoop	InitLoop__10SpriteSlotFUc
+SpriteSlot_InitNonLoop	InitNonLoop__10SpriteSlotFUc
+PreviewLight_Deactivate	Deactivate__18RenderTargetHolderFv
+PreviewLight_Apply	Apply__18RenderTargetHolderFv
+AI_GetWaypointIndex	GetWaypointIndex__12clEnemyThinkCFv
+AI_GetItemType	GetItemType__12clEnemyThinkCFv
+TextRow_SetAlpha	SetAlpha__7TextRowFUc
+TextRow_Layout	Layout__7TextRowFv
+TextRow_AddText	AddText__7TextRowFPCcUcUcUcf
+TextRow_Draw	Draw__7TextRowFv
+ObjGroup_SetAlpha	SetAlpha__16clCSOrgKartModelFf
+ObjGroup_SetColor	SetColor__16clCSOrgKartModelFffff
+ObjGroup_SetRotation	SetRotation__16clCSOrgKartModelFfff
+ObjGroup_SetScale	SetScale__16clCSOrgKartModelFfff
+ObjGroup_SetPos	SetPos__16clCSOrgKartModelFfff
+ItemSelect_FillRemainingSlots	FillRemainingSlots__15ItemSelectStateFv
+ItemSelect_InitSprites	InitSprites__15ItemSelectStateFv
+ItemSelect_Update	Update__15ItemSelectStateFv
+clFRnkDisp_UpdateReaction	UpdateReaction__10clFRnkDispFv
+clFaceRank_Draw	Draw__10clFaceRankFv
+ItemAliasSprite_Render	Render__15ItemAliasSpriteFv
+ItemPanel_Draw	DrawItemPanel__9clMrrFaceFv
+ItemPanel_DrawCaution	DrawCaution__9clMrrFaceFfff
+Quat_Dtor	__dt__5QuatcFv
+
+`C7Quat`, `ImpactArmQuat`, `MovementQuat` and `CmuQuat` are one class, `Quatc`
+(game/types/Quatc.h). CarBodyDamage.cpp has no `unit_*` namespaces any more.
+
+KartDriver_GrantItemIfBounded	GrantItemIfBounded__10KartDriverFiUc
+KartDriver_CancelItem	CancelItem__10KartDriverFv
+KartCharacterParam_GetBoostFxSizeFactor	GetBoostFxSizeFactor__10KartDriverCFv
+KartFxParam_GetConst1p5	GetConst1p5__10KartDriverFv
+KartCharacterParam_GetFxSizeFactor	GetFxSizeFactor__10KartDriverCFv
+KartCharacterParam_GetVfxBindHeightOffset	GetVfxBindHeightOffset__10KartDriverCFv
+KartCharacterParam_GetHeldItemScale	GetHeldItemScale__10KartDriverCFv
+KartCharacterParam_GetIdentityIndex	GetIdentityIndex__10KartDriverCFv
+KartItem_QueryEffectStateFromIse	QueryEffectStateFromIse__10KartDriverFv
+KartSlot_GetHitFaceVariant	GetHitFaceVariant__10KartDriverFv
+KartSlot_RecordItemHit	RecordItemHit__10KartDriverFii
+
+### 2026-12-28: card reader commands named after what they do
+
+Command 0xB0 dispenses a new card (the CARD DISPENSER TEST runs only it and
+the eject; the save of a new card starts with it), 0xA0 cleans the reader
+with the cleaning card inserted (it resets the count of prints since the last
+cleaning), and 0x33 with options (0, 1) takes in an inserted card. The flag
+that was called the receipt test flag is set when a dispense finds no card
+left and gates the "no new cards" messages.
+
+| Address | Old name | New name |
+|---|---|---|
+| 0x800773F0 | `SendCmdReset__8Sci2CardFv` | `SendCmdClean__8Sci2CardFv` |
+| 0x800779AC | `SendCmdCleaning__8Sci2CardFv` | `SendCmdDispense__8Sci2CardFv` |
+| 0x80092B60 | `Sci2Card_WaitCleaningComplete` | `Sci2Card_WaitCleanComplete` |
+| 0x80092D04 | `Sci2Card_BeginReset` | `Sci2Card_BeginClean` |
+| 0x80092D4C | `Sci2Card_WaitResetComplete` | `Sci2Card_WaitDispenseComplete` |
+| 0x80092F04 | `Sci2Card_BeginCleaning` | `Sci2Card_BeginDispense` |
+| 0x800934F0 | `CardSave_Tick_PollCleaningResult` | `CardSave_Tick_PollDispenseResult` |
+| 0x80098320 | `card_send_read_cmd_init_dup_unused` | `card_send_read_cmd_start` |
+| 0x800987A8 | `card_cleaning_state_machine` | `card_insert_state_machine` |
+| 0x800989C4 | `card_send_cleaning_cmd_init` | `card_send_insert_cmd_init` |
+| 0x800991D8 | `Sci2Card_FlagReceiptTestEnable` | `Sci2Card_SetDispenserEmpty` |
+| 0x800991E4 | `Sci2Card_GetReceiptTestFlag` | `Sci2Card_IsDispenserEmpty` |
+| 0x806D1226 | `g_cardReceiptTestFlag` | `g_cardDispenserEmpty` |
+| 0x806D1237 | `g_cleaningForceReset` | `g_cardInsertForceReset` |
+| 0x806D1238 | `g_cleaningBusy` | `g_cardInsertBusy` |
+| 0x806D1248 | `g_cardSaveCleaning` | `g_cardSaveRestock` |
+
+Also: `SCI2CMD_RESET`/`SCI2CMD_CLEANING` are `SCI2CMD_CLEAN`/`SCI2CMD_DISPENSE`,
+`CARDCMD_CLEANING` and `CARDSAVE_CLEANING` end in `_DISPENSE`, and
+`BackupData::card.receiptTest` is `dispenserEmpty`.
+
+Members of clEzNamCam2, TerrainStepper and ResourceSlot (2026-12-28):
+
+| Address | Old | New |
+| --- | --- | --- |
+| 0x801B7B64 | `PlayCourseNameVoice` | `PlayCharacterNameVoice` |
+| 0x801F3198 | `NamCam_DrawPrompt` | `DrawPrompt__11clEzNamCam2Fv` |
+| 0x801F32BC | `NamCam_TickCountdown` | `TickCountdown__11clEzNamCam2Fv` |
+| 0x801F36D0 | `NamCam_DrawLabels` | `DrawLabels__11clEzNamCam2Fv` |
+| 0x80035ED4 | `Terrain_FindTriangleAtPosition` | `FindTriangleAtPosition__14TerrainStepperFfff` |
+| 0x80036154 | `Math_SegmentIntersection2D` | `SegmentIntersection2D__14TerrainStepperFffffffffPf` |
+| 0x80036278 | `Terrain_WallSegmentTest` | `WallSegmentTest__14TerrainStepperFP11TerrainCellP14TerrainSegment` |
+| 0x800364D8 | `Terrain_StepAndResolve` | `StepAndResolve__14TerrainStepperFv` |
+| 0x80036710 | `Terrain_WallEdgeTest` | `WallEdgeTest__14TerrainStepperFv` |
+| 0x8011DCA4 | `ResourceSlot_Load` | `Load__12ResourceSlotFi` |
+
+## 2026-12-28 03:30Z: clEffectSteering and clEffectSpeed
+
+EffectSteering is clEffectSteering, the name its own debug text prints
+("clEffectSteering::initStandard type err"). SpeedInitOwner, its counterpart in
+ef_speed.cpp, is clEffectSpeed (by analogy; the image names only
+nsEffectSpeed::clAction*). Both use FrameCounter (game/types/FrameCounter.h, was
+ESCounter). game/ef_speed.h is game/types/clEffectSpeed.h, and
+game/types/EffectSteering.h is game/types/clEffectSteering.h.
+
+__dt__23AIOwn<14SpeedInitOwner>Fv	__dt__22AIOwn<13clEffectSpeed>Fv
+__dt__23AIOwn<14EffectSteering>Fv	__dt__25AIOwn<16clEffectSteering>Fv
+ReleaseAndClear__14EffectSteeringFv	ReleaseAndClear__16clEffectSteeringFv
+HasContent__14EffectSteeringFv	HasContent__16clEffectSteeringFv
+TickAndGet__14EffectSteeringFv	TickAndGet__16clEffectSteeringFv
+InitForDelay__14EffectSteeringFif	InitForDelay__16clEffectSteeringFif
+InitForScale__14EffectSteeringFff	InitForScale__16clEffectSteeringFff
+InitForShake__14EffectSteeringFffff	InitForShake__16clEffectSteeringFffff
+InitForSplit__14EffectSteeringFif	InitForSplit__16clEffectSteeringFif
+SetInputViscosityTarget__14EffectSteeringFf	SetInputViscosityTarget__16clEffectSteeringFf
+InitForViscosity__14EffectSteeringFffffff	InitForViscosity__16clEffectSteeringFffffff
+InitForViscosity_Uniform__14EffectSteeringFfff	InitForViscosity_Uniform__16clEffectSteeringFfff
+InitForVibrate_Untimed__14EffectSteeringFff	InitForVibrate_Untimed__16clEffectSteeringFff
+InitForVibrate__14EffectSteeringFfff	InitForVibrate__16clEffectSteeringFfff
+InitForLock__14EffectSteeringFff	InitForLock__16clEffectSteeringFff
+__dt__14EffectSteeringFv	__dt__16clEffectSteeringFv
+__ct__14EffectSteeringFP11clCarObjectUc	__ct__16clEffectSteeringFP11clCarObjectUc
+__dt__14SpeedInitOwnerFv	__dt__13clEffectSpeedFv
+__ct__14SpeedInitOwnerFP11clCarObject	__ct__13clEffectSpeedFP11clCarObject
+EffectSpeed_Stop	Stop__13clEffectSpeedFv
+EffectSpeed_TickTimer	TickTimer__13clEffectSpeedFv
+EffectSpeed_ApplyGripScale	ApplyGripScale__13clEffectSpeedFff
+EffectSpeed_ApplySpeedScale	ApplySpeedScale__13clEffectSpeedFff
+
+## 2026-12-28 03:35Z: real classes instead of partial views
+
+Gone: VObj (clCamera, clACamera), RaceCam (clACamera), CourseFx (clLensFlare),
+PhysicsCollisionCar (clCarObject; its slot 0x3C is clCarObject::Collide),
+PtrVec (std::vector), ShadowAreaMgr_private.h (game/types/clShadowManager.h),
+the second TextRow. The time-attack run of clCSSceneAccoladeTA is TaRun (was a
+second TaEntry). clNormal3DNodeManager, clPlaneHitManager, clShadowManager and
+SprScene have their functions as members.
+
+clPlaneHitManager_RaycastThunk	RaycastFaces__17clPlaneHitManagerFPC3VecPC3VecP3VecP3Vec
+clPlaneHitManager_AddFace	AddFace__17clPlaneHitManagerFPC17SpecialFaceSource
+cLNormal3DWrap_Mgr_ReleaseSlot	ReleaseSlot__21clNormal3DNodeManagerFP19cLNormal3DWrap_Slot
+cLNormal3DWrap_Mgr_AcquireSlot	AcquireSlot__21clNormal3DNodeManagerFiUc
+ShadowAreaMgr_QueryPoint	QueryPoint__15clShadowManagerCFfff
+ComputeEdgeNormals__15ShadowAreaEntryFP13ShadowAreaSrc	ComputeEdgeNormals__15ShadowAreaEntryFP15ShadowAreaFaces
+SceneCache_AcquireNormal	AcquireModel__8SprSceneFi
+SceneCache_Acquire	Acquire__8SprSceneFUiUi
+SceneCache_AcquireModel	AcquireLights__8SprSceneFi
+SceneCache_AcquireACamera	AcquireACamera__8SprSceneFi
+ModelView_Draw	DrawPage__16clCSSceneAttractFv
+ModelView_UpdateDone	UpdatePage__16clCSSceneAttractFv
+CObj_GetFrustum	GetFrustum__8clCameraFv
+DebugOverlay_KartPhysics	DrawDebugOverlay__12KartMovementFv
+
+Files joined (12-28 03:40Z): CObjLineBuffer.cpp -> Scene3D.cpp,
+nokonoko/BBox_HideAll.cpp -> bbox/BBox.cpp, clFlowTitle_PollEntry.cpp ->
+clFlowTitle.cpp, RaceScene_RenderFrame.cpp -> clGameBattle.cpp,
+BtMode_RenderFrame.cpp -> clGameTimeAttack.cpp,
+kartmove/DebugOverlay_KartPhysics.cpp -> kartmove/KartMovement.cpp.
+Functions moved: clCarObject::SetIsPlayer / ToggleCoinJump (ISESlot.cpp ->
+car.cpp), clMnSetting::SetCup (UISeHelpers.cpp -> clMnSetting.cpp),
+clCSSceneAttract::UpdatePage / DrawPage (clCSSceneAccolade.cpp ->
+clCSSceneAttract.cpp).
+IsSpawnTableTerminator	IsEnd__8SpawnRowCFv
+clItemBox_FactoryCreate	CreateItemBox__8SpawnRowCFv
+CardErr_CheckCleaning	CardErr_CheckInsert
+CleanCard__11clMnCardT00Fv	InsertCard__11clMnCardT00Fv
+2026-12-28 (fable thread): DbgScene_InitAnimSlotArray.cpp is part of
+DbgMenu.cpp (game/), clMnCardFadeLength.cpp is part of clMnCardT02.cpp; each held
+only that file's static initializer and the objects it builds.
+
+Command 0x7D clears printed lines (the receipt code sends lines 1 to 12
+before a full print; the debug command list of clMiyoshiCardCreate has
+ERASE): `SendCmdLedSet__8Sci2CardFii` (0x80077484) is
+`SendCmdErase__8Sci2CardFii`, and `SCI2CMD_LED` is `SCI2CMD_ERASE`.
+Command 0x10 initialises the reader (the CARD R/W hardware init page sends
+it, so do the boot printer check and the font transfer):
+`SendCmdRetry__8Sci2CardFUc` (0x80077BA4) is `SendCmdInit__8Sci2CardFUc`, and
+`SCI2CMD_RETRY` is `SCI2CMD_INIT`.
+`card_ping_clear_pending_flag` (0x80098790) is `card_clear_insert_force_reset`:
+it clears `g_cardInsertForceReset` when no card is in the reader.
+`CardErr_CheckSave` (0x801FDA78) is `CardErr_CheckRewrite` and
+`CardErr_CheckSaveAlt` (0x801FDB90) is `CardErr_CheckNewCardSave`: on a
+retryable error they start `card_save_trigger(1)` (rewrite) or
+`card_save_trigger(0)` (a new card).
+`ShowReceiptTest__8CoinWaitFv` (0x801C0824) is `ShowNoNewCards__8CoinWaitFv`:
+it shows FLOWMSG_NO_NEW_CARDS when the dispenser is empty.
+Command 0x20 asks the reader whether a card is inside (the eject code sends
+it and then tests IsCardInside / IsNoCard): `SendCmdSpace__8Sci2CardFv`
+(0x80077AFC) is `SendCmdStatus__8Sci2CardFv`, `SCI2CMD_SPACE` is
+`SCI2CMD_STATUS`, `Sci2Card_BeginSpace` is `Sci2Card_BeginStatus` and
+`Sci2Card_WaitPingStatus` is `Sci2Card_WaitStatus`.
+clRsCardT1::Finish is inline in types/clRsCardT1.h (was in clRsContinue.cpp);
+clRsCard.cpp takes its key pages from game/flowcard/name_tables.h (its own
+g_nameKeys* objects are gone from the source; symbols.txt keeps the names).
+Commands 0x7A and 0x7C had each other's names: 0x7A carries one page of the
+receipt font (the font transfer sends page and glyphs) and 0x7C one receipt
+line (text, line number, last-line and highlight flags).
+`SendCmdPrint__8Sci2CardFiPCv` (0x800772D0) is `SendCmdRegisterFont__8Sci2CardFiPCv`,
+`SendCmdRegister__8Sci2CardFPCcUcUcUc` (0x80077574) is
+`SendCmdPrintLine__8Sci2CardFPCcUcUcUc`, `SCI2CMD_PRINT` is
+`SCI2CMD_REGISTER_FONT` and `SCI2CMD_REGISTER` is `SCI2CMD_PRINT_LINE`.
+Command 0x40 stops the wait for an inserted card: it is sent only while no
+card is in the reader, after the player declines or the wait times out, and
+the flows then ask for the status to see whether a card got in (the debug
+command list has CANCEL). `SendCmdPing__8Sci2CardFv` (0x8007723C) is
+`SendCmdCancel__8Sci2CardFv`, `SCI2CMD_PING` is `SCI2CMD_CANCEL`,
+`card_send_ping_cmd_init` is `card_send_cancel_cmd_init`,
+`card_ping_state_machine` is `card_cancel_state_machine`, `CardErr_CheckPing`
+is `CardErr_CheckCancel`, and `clMnCardT00::STATE_PING` is `STATE_CANCEL`.
+In CardRead the same step is named for the cancel too:
+`TickPing__8CardReadFv` is `TickCancel__8CardReadFv`,
+`TickInsertThenPing__8CardReadFv` is `TickInsertThenCancel__8CardReadFv`,
+`STATE_PING`/`STATE_INSERT_THEN_PING` are `STATE_CANCEL`/
+`STATE_INSERT_THEN_CANCEL`, and the members `pinged`/`pingFails` are
+`statusAsked`/`cancelFails`.
+The card-face print after a race was named as a service-button abort and a
+registration. `CardSession_PrintResults` (was `CardSession_AbortForService`)
+runs at the result and continue screens and, once per session, has
+`CardPrint_QueueResults` (was `CardSession_OnServiceTriggerAbort`) queue the
+results lines 2-8; `CardPrint_TickResults` (was `Sci2Card_PollAndAdvanceState`)
+prints them and then queues the name lines 0-1, which `CardPrint_QueueName`
+(was `CardRegister_KickoffArm`) also queues after a new card is dispensed and
+`CardPrint_TickName` (was `CardRegister_Session_Tick`) prints. Data:
+`g_cardSessionAborted` is `g_cardSessionResultsQueued`,
+`g_abortReceiptPending`/`Step` are `g_resultsPrintPending`/`Step`,
+`g_registerReceiptPending`/`Step` are `g_namePrintPending`/`Step`, and
+`g_cardRegisterWaitRw` is `g_namePrintWaitWrite`.
+`Sci2Card_PollResponseStatusTri` is `Sci2Card_GetCommandRunning`: 2 while a card command is under way, else 0 (the 1 it could return never happens).
+`RaceSound_SetDuckLoopA8` is `RaceSound_SetSpeakerLoop` (SE 0xA8 loops while the tone-deaf speaker item is out) and `RaceSound_SetDuckLoopCA` is `RaceSound_SetPowerUpLoop` (SE 0xCA loops under the star, the princess drink, the body items and the other power-ups); the RaceSound members and commands follow.
+`MnPromptPair::ShowPedalAlt` is `ShowPedalForMessage`: the pedal prompt with the message-window label (type 1), where `ShowPedal` has the yes/no one.
+`clRsCard::Receipt` is `clRsCard::RewriteOldCard` (and `STATE_RECEIPT` is `STATE_OLD_CARD`): it runs CardEntry, the offer to rewrite a Mario Kart Arcade GP 1 card.
+
+## 2026-12-28 04:50Z: the kart AI's collided object is a CollisionObject (lane 3)
+
+PhysicsCollisionHit and PhysicsCollisionBody (PhysicsCollisionPrivate.h) are gone: both were CollisionObject.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801EC818 | `SetCollidedObject__19clEnemyRunInterfaceFPv` | `SetCollidedObject__19clEnemyRunInterfaceFP15CollisionObject` |
+`CardEntry` is `OldCardRewrite` (include/game/types/OldCardRewrite.h, members in
+include/game/flowcard/old_card_rewrite.hpp): it tells the player the card is a
+Mario Kart Arcade GP 1 card and asks whether to rewrite it for GP 2
+(LANG_OLD_CARD*). `__ct__9CardEntryFUc` .. `Draw__9CardEntryFv` are
+`__ct__14OldCardRewriteFUc` .. `Draw__14OldCardRewriteFv`, with the two local
+statics of the constructor; clFlowCard's `STATE_ENTRY`/`entry` are
+`STATE_OLD_CARD`/`oldCard`.
+In the card flow `CardBuy` is `CardRenew` (it renews a used-up card, coins on
+CREDIT_SLOT_CARD_RENEW, card_save_trigger(1)) and `CoinWait` is `NewCardBuy`
+(it sells a new card from the dispenser when none was read, CREDIT_SLOT_CARD_BUY,
+card_save_trigger(0)); their member functions follow (`__ct__7CardBuyFUc` is
+`__ct__9CardRenewFUc`, `__ct__8CoinWaitFv` is `__ct__10NewCardBuyFv`, and so
+on), the headers are include/game/flowcard/card_renew.hpp and new_card_buy.hpp,
+and clFlowCard's `buy`/`coin`/`STATE_BUY`/`STATE_COIN` are
+`renew`/`newCard`/`STATE_RENEW`/`STATE_NEW_CARD`.
+
+- 2026-12-28: `include/game/PlayerCharacter.h` is now `include/game/RaceSelection.h` (getters for the chosen character, kart, class, cup, long and reverse round).
+
+| Address | Old | New |
+|---|---|---|
+| 0x8013732C | `__ct__7RIRivalFP11PathManageriPv` | `__ct__7RIRivalFP11PathManageriPC11RIRivalInfo` |
+- 2026-12-28: `__ct__9clCSModelFPvUc` is now `__ct__9clCSModelFPCcUc` (0x8013D800).
+- 2026-12-28: `__ct__9AnimStateFPv` is now `__ct__9AnimStateFP9AnimEntry` (0x800AF15C).
+- 2026-12-28: `Reset__9AnimStateFPv` is now `Reset__9AnimStateFP9AnimEntry` (0x800AF088).
+- 2026-12-28: `RegisterCarObject__11PathManagerFPfPfPfPvPvi` is now `RegisterCarObject__11PathManagerFPfPfPfP11clCarObjectP10KartDriveri` (0x8003CF44).
+- 2026-12-28: `__ct__11PathManagerFPvP11clCarObjectPvPfPfPf` is now `__ct__11PathManagerFP8WaypointP11clCarObjectP10KartDriverPfPfPf` (0x8003D1F4).
+- 2026-12-28: `__ct__18JyugemuReverseFlagFPv` is now `__ct__18JyugemuReverseFlagFP10KartDriver` (0x8008100C).
+- 2026-12-28: `__ct__14FinalLapBannerFPv` is now `__ct__14FinalLapBannerFP10KartDriver` (0x80088700).
+- 2026-12-28: `SetTarget__12HomingMarkerFPv` is now `SetTarget__12HomingMarkerFP10KartDriver` (0x80173B68).
+- 2026-12-28: `SetItemTarget__12clEnemyThinkFPv` is now `SetItemTarget__12clEnemyThinkFP10KartDriver` (0x801E6BA8).
+- 2026-12-28: `SetMatrixSource__19cLNormal3DWrap_SlotFPv` is now `SetMatrixSource__19cLNormal3DWrap_SlotFPA4_f` (0x80089488).
+- 2026-12-28: `KartFx_DispatchGroupA__FPvP11KartFxStateP13ItemEffectBusi` is now `KartFx_DispatchGroupA__FP10DrawEffectP11KartFxStateP13ItemEffectBusi` (0x800BB1FC).
+- 2026-12-28: `KartFx_DispatchGroupE_StateByte__FPvP11KartFxStateP13ItemEffectBusi` is now `KartFx_DispatchGroupE_StateByte__FP10DrawEffectP11KartFxStateP13ItemEffectBusi` (0x800C0398).
+- 2026-12-28: `KartFx_DispatchGroupD_RingBurst__FPvP11KartFxStatePvi` is now `KartFx_DispatchGroupD_RingBurst__FP10DrawEffectP11KartFxStateP13ItemEffectBusi` (0x800C1534).
+- 2026-12-28: `KartFx_DispatchGroupB_AuxStarBurst__FPvP11KartFxStatePvi` is now `KartFx_DispatchGroupB_AuxStarBurst__FP10DrawEffectP11KartFxStateP13ItemEffectBusi` (0x800C253C).
+- 2026-12-28: `SetInterest__8clCameraFPCv` is now `SetInterest__8clCameraFPC3Vec` (0x800303E8).
+- 2026-12-28: `SetEyePosition__8clCameraFPCv` is now `SetEyePosition__8clCameraFPC3Vec` (0x80030424).
+- 2026-12-28: `SetViewMatrix__8clCameraFPCv` is now `SetViewMatrix__8clCameraFPA4_f` (0x80030460).
+- 2026-12-28: `GetInterest__8clCameraFPv` is now `GetInterest__8clCameraFP3Vec` (0x80030960).
+- 2026-12-28: `GetEyePosition__8clCameraFPv` is now `GetEyePosition__8clCameraFP3Vec` (0x8003099C).
+- 2026-12-28: `SetPosition__11clCarObjectFPv` is now `SetPosition__11clCarObjectFP3Vec` (0x8004F640).
+- 2026-12-28: `__ct__11KartPreviewFiPv` is now `__ct__11KartPreviewFiPA4_f` (0x8012B48C).
+- 2026-12-28: `DeleteObject__8clShadowFPv` is now `DeleteObject__8clShadowFP8HSD_JObj` (0x8003A9E8).
+- 2026-12-28: `AddObject__8clShadowFPv` is now `AddObject__8clShadowFP8HSD_JObj` (0x8003AA20).
+- 2026-12-28: `__ct__15clShadowManagerFPv` is now `__ct__15clShadowManagerFPCc` (0x800AAA20).
+- 2026-12-28: `BuildFromArchive__15clShadowManagerFPv` is now `BuildFromArchive__15clShadowManagerFPCc` (0x800AAAC4).
+- 2026-12-28: `SetColorRGBA__10clNormal3DFPvffff` is now `SetColorRGBA__10clNormal3DFP8HSD_JObjffff` (0x80031408).
+- 2026-12-28: `SetColorAlphaOnly__10clNormal3DFfPv` is now `SetColorAlphaOnly__10clNormal3DFfP8HSD_JObj` (0x80031488).
+- 2026-12-28: `__ct__10clModelMgrFPv` is now `__ct__10clModelMgrFP10clNormal3D` (0x8017B1C0).
+- 2026-12-28: `HandleObstacleHit__11clCarObjectFP16ObstacleHitEvent` is now `HandleObstacleHit__11clCarObjectFP10ItemObject` (0x8004AE28).
+- 2026-12-28: `Apply__15ItemEffectTableFiPvi` is now `Apply__15ItemEffectTableFiP10ItemObjecti` (0x80050010).
+- 2026-12-28: `SelectAndDispatch__15ItemEffectTableFiPvi` is now `SelectAndDispatch__15ItemEffectTableFiP10ItemObjecti` (0x80050030).
+- 2026-12-28: `ApplyTableEffect__15ItemEffectTableFiPvi` is now `ApplyTableEffect__15ItemEffectTableFiP10ItemObjecti` (0x800501B0).
+- 2026-12-28: `OnHit__15ItemEffectTableFPC14ItemEffectDesciPvi` is now `OnHit__15ItemEffectTableFPC14ItemEffectDesciP10ItemObjecti` (0x800502F0).
+- 2026-12-28: `TryStart__14ItemStateBlockFiPv` is now `TryStart__14ItemStateBlockFiP10ItemObject` (0x800512E4).
+- 2026-12-28: `TryStartByCategory__14ItemStateBlockFiPv` is now `TryStartByCategory__14ItemStateBlockFiP10ItemObject` (0x80051304).
+- 2026-12-28: `Explosion__14ItemStateBlockFiPCv` is now `Explosion__14ItemStateBlockFiPC10ItemObject` (0x80051648).
+- 2026-12-28: `Trap__14ItemStateBlockFiPv` is now `Trap__14ItemStateBlockFiP10ItemObject` (0x80051834).
+- 2026-12-28: `Projectile__14ItemStateBlockFiPv` is now `Projectile__14ItemStateBlockFiP10ItemObject` (0x80051A70).
+- 2026-12-28: `BossGrab__12C7ItemOwnersFPC8Matrix44PCvi` is now `BossGrab__12C7ItemOwnersFPC8Matrix44PC10ItemObjecti` (0x80052FB0).
+`RaceVoice_OnItem99Use` is `RaceVoice_OnSuperStarUse` (item 0x99 is ITEM_SUPER_STAR).
+## 2026-12-28 06:00Z: the yes/no window texts are per button (lane 3)
+
+clMnYesNoInterface's bool picks the yes button (clMnSelYes passes 1) or the no
+button (clMnSelNo passes 0); the "Alt" tables are the no button's. Data:
+g_yesNoTextJp/En -> g_yesTextJp/En, g_yesNoAltTextJp/En -> g_noTextJp/En,
+g_yesNoButtonRes -> g_yesButtonRes, g_yesNoButtonResAlt -> g_noButtonRes.
+
+| Address | Old | New |
+|---|---|---|
+| 0x80202D70 | `YesNo_GetText` | `YesNo_GetYesText` |
+| 0x80202CC0 | `YesNo_GetTextAlt` | `YesNo_GetNoText` |
+| 0x80202E4C | `YesNo_GetButtonRes` | `YesNo_GetYesButtonRes` |
+| 0x80202E20 | `YesNo_GetButtonResAlt` | `YesNo_GetNoButtonRes` |
+
+## 2026-12-28 06:10Z: the third glyph sprite is the 64-pixel font (lane 3)
+
+CharEntry's third resource (was altResource, now font64Resource) points into
+tpl2_sysFONT_64 (ResourceTable: 64x64 sprites; the first two are FONT_16 and
+FONT_24). Only the name entry screen draws it.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801F9778 | `Glyph_GetAltResource` | `Glyph_GetFont64Resource` |
+`card_clear_insert_force_reset` is `card_clear_insert_waiting`,
+`g_cardInsertForceReset` is `g_cardInsertWaiting` and
+`ForceFailState__8Sci2CardFv` (0x80077840) is `AskReplyAgain__8Sci2CardFv`:
+when the take-in command is answered with no card yet, the reader goes on
+waiting, and the next try sends no frame, only the ENQ that asks for the reply
+again (Tick starts at SCI2CARD_SEND_ENQ). Nothing fails on purpose.
+
+## 2026-12-28 06:30Z: the roulette sounds (lane 3)
+
+The "decide" and "toggle" SEs are clFlowRoulette's only: 0x4D loops while the
+reels spin (started during their drop-in, stopped with the first reel), 0x4E
+is a reel stopping.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801FE150 | `UI_PlaySeToggle` | `UI_PlayRouletteStopSE` |
+| 0x801FE188 | `UI_StopSeDecide` | `UI_StopRouletteSpinSE` |
+| 0x801FE1AC | `UI_PlaySeDecide` | `UI_PlayRouletteSpinSE` |
+
+2026-12-28 (lane 2): PlayerDataCard.cpp's ItemUnlockEntry is card2.cpp's UnlockGrant (card_unpack reads kItemUnlockGrants through cardPool + 0x848; its unlock/item members are flagIdx/extraIdx). UnlockGrant's unknown0/unknown1 are unused0/unused1 (-1 in every row). The cardPool offsets in PlayerDataCard.cpp carry the tag strings in comments. No symbol names changed.
+## 2026-12-28 06:55Z: the AI lap bonus set (lane 3)
+
+g_tableVariant (now g_aiLapBonusSet) picks AI_CalcLapSpeedBonus's grand prix
+table set: 1 after a lost race (clResultType00, clCSSceneAccolade).
+
+| Address | Old | New |
+|---|---|---|
+| 0x801DC868 | `GetTableVariant` | `AI_GetLapBonusSet` |
+| 0x801DC870 | `SetTableVariant` | `AI_SetLapBonusSet` |
+
+## 2026-12-28 07:00Z: CourseBanner::Update (lane 3)
+
+| Address | Old | New |
+|---|---|---|
+| 0x801D1684 | `CourseBanner_Update` | `Update__12CourseBannerFv` |
+
+## 2026-12-28 07:05Z: IsCardPlayAvailable (lane 3)
+
+IsCardValid reads only the operator settings (BackupData region, card reader
+switch and presence) and the first linked cabinet's reader: whether this
+cabinet plays with cards, not whether a card is valid.
+
+| Address | Old | New |
+|---|---|---|
+| 0x8023F65C | `IsCardValid` | `IsCardPlayAvailable` |
+
+## 2026-12-28 07:10Z: Course_GetNameSprite (lane 3)
+
+The "short ids" are the course name sprites of tpl2_JP_sp_COURSEname01
+(ResourceTable), two per cup; the second index is the round or selection
+parity, not a mirror flag. Data: g_courseShortIds -> g_courseNameSprites.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801D8D5C | `GetCourseShortIdByCupAndMirror` | `Course_GetNameSprite` |
+
+## 2026-12-28 07:15Z: Course_GetBgImage (lane 3)
+
+The "preview animation" ids are the two halves of each course's background
+picture (tpl2_BGimg_*_Na 512x480 and _Nb 128x480). Data:
+g_coursePreviewAnimIds -> g_courseBgImages.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801D8DB4 | `Course_GetPreviewAnimId` | `Course_GetBgImage` |
+| 0x801D8DA0 | `Cup_GetPanelSpriteId` | `Cup_GetNameSprite` (tpl2_JP_sp_CUPname, 256x46; data g_cupNameSprites) |
+
+2026-12-28 (lane 2): "receipt" is the text printed on the card face, so the receipt names follow it: Receipt -> CardFace in every function and data name (Sci2Card_PrintReceipt_StartFlow/PollState -> Sci2Card_PrintCardFace_*, Sci2Card_Build{Score,Test,ItemGet}ReceiptLine -> ...CardFaceLine, Sci2Card_Start{Full,Test}Receipt -> ...CardFace, Sci2Card_GetReceiptStringEntry -> Sci2Card_GetCardFaceStringEntry; g_cardReceipt{Line,Mode,TestPrint} -> g_cardFace*, g_receipt* -> g_cardFace*, g_sci2CardReceiptStrings -> g_sci2CardFaceStrings, sReceipt*/sScoreReceipt* -> sCardFace*/sScoreCardFace*, Sci2Card_RegisterReceiptBuffersCleanup_bss_* -> Sci2Card_RegisterCardFaceBuffersCleanup_bss_*), enum ReceiptPart / RECEIPT_* -> CardFacePart / CARDFACE_*, and the unit game/Sci2Card_ReceiptTables.cpp (+ .h) is game/Sci2Card_CardFaceTables.cpp. Full list:
+`CardSM_CountReceipt` -> `CardSM_CountPrint`, `ReceiptPart` -> `CardFacePart`, `Receipt_Advance` -> `CardFace_Advance`, `Receipt_BuildLine` -> `CardFace_BuildLine`, `Receipt_Digits` -> `CardFace_Digits`, `Receipt_IsDone` -> `CardFace_IsDone`, `Receipt_IsSpecialItem` -> `CardFace_IsSpecialItem`, `Receipt_ItemClass` -> `CardFace_ItemClass`, `Receipt_RankText` -> `CardFace_RankText`, `Receipt_TitleTracker` -> `CardFace_TitleTracker`, `Sci2Card_BuildItemGetReceiptLine` -> `Sci2Card_BuildItemGetCardFaceLine`, `Sci2Card_BuildScoreReceiptLine` -> `Sci2Card_BuildScoreCardFaceLine`, `Sci2Card_BuildTestReceiptLine` -> `Sci2Card_BuildTestCardFaceLine`, `Sci2Card_GetReceiptStringEntry` -> `Sci2Card_GetCardFaceStringEntry`, `Sci2Card_PrintReceipt_PollState` -> `Sci2Card_PrintCardFace_PollState`, `Sci2Card_PrintReceipt_StartFlow` -> `Sci2Card_PrintCardFace_StartFlow`, `Sci2Card_RegisterReceiptBuffersCleanup_bss_805AC550` -> `Sci2Card_RegisterCardFaceBuffersCleanup_bss_805AC550`, `Sci2Card_RegisterReceiptBuffersCleanup_bss_805AC5E4` -> `Sci2Card_RegisterCardFaceBuffersCleanup_bss_805AC5E4`, `Sci2Card_StartFullReceipt` -> `Sci2Card_StartFullCardFace`, `Sci2Card_StartTestReceipt` -> `Sci2Card_StartTestCardFace`, `ScoreReceiptFormat` -> `ScoreCardFaceFormat`, `g_cardReceiptLine` -> `g_cardFaceLine`, `g_cardReceiptMode` -> `g_cardFaceMode`, `g_cardReceiptTestPrint` -> `g_cardFaceTestPrint`, `g_itemGetReceiptText` -> `g_itemGetCardFaceText`, `g_receiptDigitGlyphs` -> `g_cardFaceDigitGlyphs`, `g_receiptHighlightLine` -> `g_cardFaceHighlightLine`, `g_receiptNumberText` -> `g_cardFaceNumberText`, `g_receiptPartAtSave` -> `g_cardFacePartAtSave`, `g_receiptRetryTitle` -> `g_cardFaceRetryTitle`, `g_receiptRetryTitleEn` -> `g_cardFaceRetryTitleEn`, `g_receiptRetryTitleJa` -> `g_cardFaceRetryTitleJa`, `g_receiptSkipHeader` -> `g_cardFaceSkipHeader`, `g_sci2CardReceiptStrings` -> `g_sci2CardFaceStrings`, `sReceiptClassedItems` -> `sCardFaceClassedItems`, `sReceiptNamco` -> `sCardFaceNamco`, `sReceiptSpecialItems` -> `sCardFaceSpecialItems`, `sReceiptTestPrint` -> `sCardFaceTestPrint`, `sReceiptTestPrintJa` -> `sCardFaceTestPrintJa`, `sReceiptVsRace` -> `sCardFaceVsRace`, `sScoreReceiptCaptionFormat` -> `sScoreCardFaceCaptionFormat`, `sScoreReceiptCountFormat` -> `sScoreCardFaceCountFormat`, `sScoreReceiptFormats` -> `sScoreCardFaceFormats`, `sScoreReceiptRetryFormat` -> `sScoreCardFaceRetryFormat`, `sScoreReceiptRowFormat` -> `sScoreCardFaceRowFormat`, `sScoreReceiptTitleFormat` -> `sScoreCardFaceTitleFormat`, `sScoreReceiptWinsFormat` -> `sScoreCardFaceWinsFormat`, `RECEIPT_BODY` -> `CARDFACE_BODY`, `RECEIPT_FULL` -> `CARDFACE_FULL`, `RECEIPT_HEADER` -> `CARDFACE_HEADER`, `RECEIPT_RECORDS` -> `CARDFACE_RECORDS`
+
+2026-12-28 (lane 2): the card face's row formats and the used mark: `sScoreCardFaceTitleFormat` -> `sScoreCardFaceNameFormat` (row 0, the name), `sScoreCardFaceRetryFormat` -> `sScoreCardFaceUsedFormat` (row 2), `sScoreCardFaceCountFormat` -> `sScoreCardFaceMileageFormat` (row 3), `g_cardFaceRetryTitle`/`Ja`/`En` -> `g_cardFaceUsedMark`/`Ja`/`En` ("使用済" / "[used]", printed on a card marked as updated). Sci2CardRW.cpp's inlines Retry_WinLabel / Retry_Text are CardFace_WinLabel / CardFace_String.
+
+2026-12-28 (lane 2): `CardSavedata_LoadShadow_TriggerUnused` -> `card_rw_rewrite_from_backup`: it copies the backup's player record back and starts the card write. g_cardRwTopSteps (CardCreate_Page.cpp) lists it, but that service page starts the table at its eject step, so nothing reaches it.
+
+2026-12-28 (lane 2): RaceVoice.cpp: `VoiceIntro_PushForRaceMode` -> `RaceVoice_PushGpCourseIntro` (the announcer's course line at a GP race start) and `RaceVoice_PushCourseIntro` -> `RaceVoice_PushVsCourseIntro` (the same for a versus race).
+
+2026-12-28 (lane 2): HomingMarker.cpp's `SharedRef` is `HomingReticle` (the lock-on reticle; `Draw__9SharedRefFv` -> `Draw__13HomingReticleFv`, `Update__9SharedRefFv` -> `Update__13HomingReticleFv`) and `RefSub` is `HomingReticleLayer`; headers types/HomingReticle.h and types/HomingReticleLayer.h. HomingMarker::ref and EffectHandle::ref are `reticle`.
+## clEnemyItemDegu::GetGrantedItem (lane 3)
+
+It returns grantedItem, an item id that clEnemyThink keys its effect timers
+by; it is not a category. clEnemyThink.category is now effectItem.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801E908C | GetEffectCategory__15clEnemyItemDeguFv | GetGrantedItem__15clEnemyItemDeguFv |
+
+## DriveBehavior: the yaw bias and turn step, not speed and acceleration (lane 3)
+
+clEnemyThink passes GetSpeedScale to clEnemyRunInterface::SetYawBias and
+GetAcceleration to SetTurnStep; the veer values are DegToRad(20) and
+DegToRad(40). Fields speedScale/acceleration are now yawBias/turnStep.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801DEC54 | GetSpeedScale__13DriveBehaviorFv | GetYawBias__13DriveBehaviorFv |
+| 0x801DEC4C | GetAcceleration__13DriveBehaviorFv | GetTurnStep__13DriveBehaviorFv |
+| 0x806D18F4 | g_enemyDriveType5Speed | g_enemyVeer20Yaw |
+| 0x806D18F8 | g_enemyDriveType6Speed | g_enemyVeer40Yaw |
+| 0x806D18FC | g_enemyDriveType34Accel | g_enemyDriveTurnStep |
+
+## clEnemyRunInterface::SetItemBoost (lane 3)
+
+It does not set a hit mode: itemBoost 2 starts boostTimer at 120, and each
+frame the kart's movement is scaled by 1 + 0.0125 * boostTimer with the
+tornado's warp look on. clEnemyThink calls it after the dash mushroom and
+after an incoming item whose reaction is 1. itemHitMode/transitTimer are now
+itemBoost/boostTimer.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801EC7F0 | SetItemHitMode__19clEnemyRunInterfaceFUc | SetItemBoost__19clEnemyRunInterfaceFUc |
+
+
+2026-12-28 (lane 2): RaceVoice.cpp: `RaceVoice_TickHitVictimCall` -> `RaceVoice_TickFinalStretchCall` (the calls from the goal call line until the player's kart finishes; only its first case is about a hit kart).
+## EnemyStartDash: the "run chance" is the computer karts' start dash (lane 3)
+
+AISystem rolls it once when it makes a kart; clEnemyRunInterface then pushes
+the kart forward by speed / 60^3 a frame for 180 or 300 frames of movement and
+lets the push fade. Kart 1 always dashes, kart 5 never. Struct, header
+(EnemyStartDash.h), members startDashSpeed/startDashFrames and the data
+follow.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801DD8E4 | EnemyRunChance_GetRate | EnemyStartDash_GetSpeed |
+| 0x801DD90C | EnemyRunChance_GetFrames | EnemyStartDash_GetFrames |
+| 0x801DD934 | EnemyRunChance_Pick | EnemyStartDash_Pick |
+| 0x801E6E20 | PickRunChance__12clEnemyThinkFv | PickStartDash__12clEnemyThinkFv |
+| 0x801EC9AC | PickRunChance__19clEnemyRunInterfaceFv | PickStartDash__19clEnemyRunInterfaceFv |
+| 0x804E2404 | g_enemyRunChances | g_enemyStartDashes |
+| 0x806CFEF8 | g_enemyRunChanceCount | g_enemyStartDashCount |
+
+2026-12-28 (lane 2): clFlowChara.cpp: `GetFrameIdxFromVisualIdx__11clFlowCharaFi` -> `CharacterAtSlot__11clFlowCharaFi` (it returns the CharacterId in a slot of the selection screen; g_characterId is set from it).
+## clEnemyThink::SetPendingItem (lane 3)
+
+clEnemyThinkBox calls it with an item rolled after an item box hit; 120
+frames later the item goes into the AI's item slot. It restores nothing.
+restoreItem/restoreTimer are now pendingItem/pendingTimer.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801E6C10 | SetItemRestore__12clEnemyThinkFi | SetPendingItem__12clEnemyThinkFi |
+
+## SteerMgr is HitPostureMgr (lane 3)
+
+The class has no RTTI name; it does not steer. It owns one of each
+clEnemyHit* posture and plays the one an item hit asks for (ApplyItemHit,
+ForcePosture). Header include/game/types/HitPostureMgr.h; clEnemyThink's
+member steering is now posture. All 15 symbols change only in the class
+part: `__8SteerMgr` -> `__13HitPostureMgr`, and
+`__dt__16AIOwn<8SteerMgr>Fv` -> `__dt__22AIOwn<13HitPostureMgr>Fv`
+(0x801DEF94..0x801DF5xx, clEnemyHitPosture.cpp).
+
+## Stale data placeholders from 0x801D0000 up (lane 3, restale_data_names.py)
+
+| Address | Old | New |
+|---|---|---|
+| 0x803BDD58 | EnemyRun_BaseInit_rodata_803BDD58 | clEnemyRunInterface_ct_rodata_803BDD58 |
+| 0x803C2814 | CollisionMgr_Update_rodata_803C2814 | clObjCollChecker_Update_rodata_803C2814 |
+| 0x803C3D80 | JumpDistanceMode_rodata_803C3D80 | clCGameDN_rodata_803C3D80 |
+| 0x803C6CD0 | CoinResultScene_Init_rodata_803C6CD0 | clCSSceneCoinMilage_ct_rodata_803C6CD0 |
+| 0x803D0300 | DNBress_breath_rodata_803D0300 | clDNBress_dt_rodata_803D0300 |
+| 0x803E5D38 | JointTracks_rodata_803E5D38 | clMapAnimManager_LoadGroup_rodata_803E5D38 |
+| 0x803EED64 | JointTracks_rodata_803EED64 | clMapAnimManager_AddInstances_rodata_803EED64 |
+| 0x803F0848 | ContinueScene_rodata_803F0848 | RsContinue00_rodata_803F0848 |
+| 0x803F0860 | ContinueScene_rodata_803F0860 | clRsContinueTask_Select_rodata_803F0860 |
+| 0x803F1034 | KartAlertPanel_rodata_803F1034 | clRubStar_OnItem_rodata_803F1034 |
+| 0x806D0860 | RaceDigits_data_806D0860 | clRecDisp_ct_data_806D0860 |
+
+## MsgPopup_GetPicture (lane 3)
+
+The "badge" of a menu popup is the 184x128 picture beside its text
+(sprite_sel_3_2.tpl: Mario holding a card, a hand putting a card in, ...).
+
+| Address | Old | New |
+|---|---|---|
+| 0x80202F28 | MsgPopup_GetBadge | MsgPopup_GetPicture |
+| 0x803C1650 | g_popupBadgeRes | g_popupPictureRes |
+| 0x802035F0 | UpdateBadge__9clMnPopupFv | UpdatePicture__9clMnPopupFv |
+
+## Backup, BootDispatcher and Sprite (naari3/claude fakematch thread, 2026-12-28 11:20Z)
+
+BackupData's settings are nested structs; offsets are unchanged:
+
+| Old members | New |
+|---|---|
+| 0x020..0x02A (region, cabinet, ..., debugDisplay) | `options.` (BackupGameOptions) |
+| 0x02B..0x031 (b2B, volume, effectsVolume, soundMode, ...) | `sound.` (BackupSoundOptions) |
+| 0x044..0x04C (itemButtonBlue/Red, namCamOffsetY/X) | `panel.` (BackupPanelOptions) |
+| freeCardBuy, freeCardRenew, freeCardRewrite | freeCard.buy, .renew, .rewrite |
+| schedule[i] | schedule.day[i] |
+
+- `BackupRecord`, `BackupWords`, include/game/BackupShadowCopy.h and
+  include/game/Backup_GetMinutesSinceBoot_private.h are removed. Copies are
+  `g_backupShadowCopy = g_backupData;`.
+- BootDispatcher's `BootState` is `AmInfo` of include/triforce (0x60 bytes).
+- BackupConfig is in include/triforce/ambackup.h.
+- src/game/sprite/Sprite.cpp is split at 0x801A0BE0: the animation file loader
+  and the SprSlot_ functions are src/game/sprite/SpriteAnimData.cpp.
+  `__sinit_Sprite_cpp` (0x801A1714) is `__sinit_SpriteAnimData_cpp`.
+- SpriteHandle's profile timer is AccumTimer (include/game/types/AccumTimer.h).
+- Backup, playcamera, SpriteHandle, CarBodyDamage, MnCardSys, clFloatCntSchedule,
+  Sprite and SpriteAnimData are now written from the highest address down (their functions are the same).
+
+## Templates that had plain names (naari3/claude fakematch thread, 2026-12-28 10:50Z)
+
+| Address | Old | New |
+|---|---|---|
+| 0x80038778 | Saturate_Double | Saturate<f>__Ffff |
+| 0x80038798 | Saturate_Int | Saturate<i>__Fiii |
+| 0x800387B8 | Clamp_Int | Clamp<i>__Fiii |
+| 0x80089760 | GetArchive__11ModelHandleFv | GetArchive__28clRefNode<PCc,P10clNormal3D>Fv |
+| 0x80089768 | GetInstance__11ModelHandleFv | GetInstance__28clRefNode<PCc,P10clNormal3D>Fv |
+| 0x80089770 | IncRefcount__11ModelHandleFv | IncRefcount__28clRefNode<PCc,P10clNormal3D>Fv |
+| 0x80089780 | DecRefcountToZero__11ModelHandleFv | DecRefcountToZero__28clRefNode<PCc,P10clNormal3D>Fv |
+| 0x8008979C | __ct__11ModelHandleFPCcP10clNormal3D | __ct__28clRefNode<PCc,P10clNormal3D>FPCcP10clNormal3D |
+| 0x800897B0 | SetInstance__11ModelHandleFP10clNormal3D | SetInstance__28clRefNode<PCc,P10clNormal3D>FP10clNormal3D |
+| 0x80173F5C | ClampFloat | ClampRange<f>__Ffff |
+| 0x80173F7C | WrapFloat | WrapRange<f>__Ffff |
+| 0x8018D638 | Float_Abs | AbsValue<f>__Ff |
+| 0x80194158 | ClampU8 | Clamp<Uc>__FUcUcUc |
+
+Saturate and Clamp are in include/game/Clamp.h: `Saturate<float>(v, lo, hi)`,
+`Saturate<int>`, `Clamp<int>`, `Clamp<unsigned char>`. ModelHandle is a typedef.
+
+0x80138A50, `Init__8OccluderFP3VecP3VecP3VecP3Vec` -> `__ct__8OccluderFP3VecP3VecP3VecP3Vec`: Occluder's constructor (it returned `this`).
+
+0x801824D8, `SetJObjDObjsFlag` -> `JObj_SetAdjustColorAlpha`; 0x80182578, `SetMObjFlag` -> `MObj_SetAdjustColorAlpha`: they set the alpha of the AdjustColorMObj TEV constant, like JObjTree_SetAdjustColorAlpha.
+
+## PathData singletons (lane 3)
+
+| Address | Old | New |
+|---|---|---|
+| 0x806D18A0 | g_pathFollowerGlobalAlloc | g_pathData |
+| 0x806D18A8 | g_pathFollowerAuxAlloc | g_pathDataAux |
+
+## KartInfoPanel is ItemInfoPanel (lane 3)
+
+The panel shows an item (clFlowGpPlease's clItemInfoNode holds it); nothing
+in it is about a kart, and the class has no RTTI name. The unit is now
+src/game/ItemInfoPanel.cpp, the header include/game/types/ItemInfoPanel.h;
+KartInfoEntry/Label/Char are ItemInfoEntry/Label/Char. The mangled names
+keep their length (13): `__13KartInfoPanel` -> `__13ItemInfoPanel` in all 8
+symbols, and the data:
+
+| Address | Old | New |
+|---|---|---|
+| 0x8039E9F8 | g_kartInfoPanelEntries | g_itemInfoPanelEntries |
+
+The pool strings at 0x803175A0 (`kCardPackMessages`) belong to `card_pack_legacy`, a dropped function in CardSaveData_Parser.cpp, which is written from the highest address down now (12-28 11:30Z).
+
+## Joint and display object accessors (12-28 11:45Z)
+
+The three small functions between clNormal3D.cpp and clRom.cpp are sysdolphin's
+header inlines, written out behind clNormal3D's own functions. They moved from
+src/game/clRom.cpp to src/game/clNormal3D.cpp and are local there; other files
+get them from the header.
+
+| Old | New | Header |
+|---|---|---|
+| JObj_GetNext | HSD_JObjGetNext | game/JObjNav.h |
+| JObj_GetChild | HSD_JObjGetChild | game/JObjNav.h |
+| DObj_GetNext | HSD_DObjGetNext | game/DObjNav.h (new) |
+| DObjGetMObj (miyazakishare) | HSD_DObjGetMObj | game/DObjNav.h |
+| DObjGetNext (miyazakishare) | HSD_DObjGetNext | game/DObjNav.h |
+| JObjChild, JObjNext (game/JObjTree.h, removed) | HSD_JObjGetChild, HSD_JObjGetNext | game/JObjNav.h |
+
+The per-file copies of jobj.h's inlines (JObjSetMtxDirty, JObjGetMtxPtr,
+JObjSetTranslate and the like, and game/JObjMtxDirty.h, removed) are the ones of game/JObjInline.h now, with the
+HSD_ names.
+## KartDriver::GetMaskVariant (lane 3)
+
+RecordItemHit(item, modelIndex) keeps the hitting item's model per kart slot;
+for ITEM_KAMEN it also keeps modelIndex - 0x8A, which of the three masks the
+face mark shows (FACEMARK_MASK + n). It is no general "hit face variant".
+
+| Address | Old | New |
+|---|---|---|
+| 0x8023D1B4 | GetHitFaceVariant__10KartDriverFv | GetMaskVariant__10KartDriverFv |
+| 0x804EE5D8 | g_kartSlotLastHitValue | g_kartSlotLastHitModel |
+| 0x804EE5F8 | g_kartSlotHitFace | g_kartSlotMaskVariant |
+
+## Inline helpers replaced (12-28 12:15Z)
+
+No symbol changes. MenuInput_SetEnabled (game/MenuInputEnable.h, removed) and
+the local SetInput functions are `clMenuInput::SetEnabled`; `delete
+teSingleton<T>::ms_instance;` followed by the clearing store is
+`teSingleton<T>::DeleteInstance()`; local getters of an instance
+(camera_effect, rank_log, input_state, GetInput, ...) are
+`teSingleton<T>::GetInstance()`.
+0x8008F4CC, `IsRunning__10PrintStateFv` -> `Step__10PrintStateFv`: it runs the cleaning job's current state for one frame and returns true once the job has ended (clCardPrinterChecker::ExecCleaning waits while it is false).
+
+0x80089C58..0x8008A0A0, `CardTaskManager` -> `BootCheckManager` (RenderOverlay, Tick, the destructor and the constructor), with CardTaskEntry / CardTaskFactory -> BootCheckEntry / BootCheckFactory and g_cardTaskManager / g_cardTaskFactories / g_cardTaskStateNames -> g_bootCheck*: the class runs all four power-on device checks (handle, buttons, card reader, camera), not card tasks. The unit keeps its file name.
+
+0x8009927C, `Sci2Card_GetPrintErrorCode` -> `Sci2Card_GetJobResult`, and g_cardPrintErrorCode -> g_cardJobResult: the result (CardRwResult) of every card reader job (eject, insert, read, write, clean, print), not of printing only.
+
+0x80072074 / 0x8007270C, `GameSetting_Page_VariantA` / `_VariantB` -> `GameSetting_Page_Eng` / `GameSetting_Page_EngA`: UI_PageDispatcher runs GameSetting_Page for region 0 (JPN), _EngA for 1 ("ENG(A)") and _Eng for 2 ("ENG"); TestPage / clTestMode `variant` is `region`.
+## clCoinDisp's setter (lane 3, 12-28)
+## clCoinDisp and clTimDisp setters (lane 3, 12-28)
+
+| Address | Old | New |
+|---|---|---|
+| 0x80215D8C | SetValue__10clCoinDispFi | SetCoins__10clCoinDispFi |
+| 0x802524A0 | SetValue__9clTimDispFf | SetTimeLeft__9clTimDispFf |
+
+## The coin mileage prize window (lane 3, 12-28)
+
+ShowKart showed the view-change unlock (type 2, LANG_VIEW_UNLOCKED_*);
+ShowOther showed the original kart and its tune-up (types 3 and 4).
+
+| Address | Old | New |
+|---|---|---|
+| 0x80221C94 | ShowKart__7ItemWndFv | ShowViewUnlock__7ItemWndFv |
+| 0x80221FC4 | ShowOther__7ItemWndFv | ShowKart__7ItemWndFv |
+
+
+## Inline math helpers (12-28 12:40Z)
+
+No symbol changes. `(float)sin(x)` and the like, WarpAutoRun_sinf/cosf,
+AngleSin/AngleCos, Mtx44Sin/Mtx44Cos, NamCam_sinf/cosf and CardSinF are the
+`sinf`, `cosf`, `tanf`, `asinf`, `atanf`, `atan2f` of game/types/math_fns.h. MathInline_sqrtf
+(game/MathInline.h) is `sqrtf`, the name MSL gives it.
+
+- 2026-12-28 lane 2: three units renamed after what they hold (splits.txt, configure.py; no symbol changed, none had a mkgp2-pc patch): `game/mapeffect/WeatherSystem.cpp` -> `game/RaceSound.cpp` (the race BGM and kart-sound controller; its header `game/mapeffect/WeatherSystem.h` -> `game/RaceSound.h`, 38 includers), `game/CardTaskManager_RenderOverlay.cpp` -> `game/BootCheckManager.cpp` (BootCheckManager and the nsWakeup checkers), `game/CardCreate_Page.cpp` -> `game/clTestMode.cpp` (clTestMode and all test-mode pages; its header `game/CardCreate_Page.h` -> `game/clTestMode.h`, beside types/clTestMode.h). mkgp2-pc: configure.py and splits.txt follow on the next sync. Port-patched files whose include line changed: KartItem.cpp, clGameBattle.cpp and the others among the 38 (`game/RaceSound.h`); their dry runs fail as many hunks as before.
+
+- 2026-12-28 lane 2: RenderTargetHolder is PreviewLight, the select screens' ref-counted light set (an HSD LObj list, no render target): `Deactivate__18RenderTargetHolderFv` / `Apply__18RenderTargetHolderFv` -> `Deactivate__12PreviewLightFv` / `Apply__12PreviewLightFv`, member `rt` -> `lobj`, `g_renderTargetLightDesc` -> `g_previewLightAmbientDesc`; unit `game/RenderTargetSingleton.cpp` -> `game/PreviewLight.cpp`, header types/RenderTargetHolder.h -> types/PreviewLight.h, game/RenderTargetSingleton.h (unused externs) removed. No mkgp2-pc patch involved.
+
+- 2026-12-28 lane 2: `g_raceRenderTarget` (clGameSingle.cpp, .sbss 0x806D1374) -> `g_raceLight`: it is the course light set HSD_LObjLoadDesc builds from GetCourseLightDesc, which clShadow also takes.
+
+- 2026-12-28 lane 2: KartPreview is KPPlayerKart: only clCGameKP makes one, from g_characterId and the kart matrix; it is the player's kart and driver in the Koopa challenge, which hold and throw the shells on the item button. All 12 `__11KartPreview` symbols are `__12KPPlayerKart`; clCGameKP::rival is playerKart; unit `game/KartPreview.cpp` -> `game/KPPlayerKart.cpp`, header types/KartPreview.h -> types/KPPlayerKart.h. No mkgp2-pc patch involved.
+
+- 2026-12-28 lane 2: clCGameKP.cpp: struct CoinShell (inline only, no symbols) is BlackShell, the it_a_03_black_shell the player's kart picks up and throws at Koopa (not a shell Koopa throws); clCGameKP::shellSet is blackShell.
+
+## One Matrix44 class (12-28)
+
+The enemy run code's matrix types (EnemyRunMatrix, WallCollisionMatrix,
+PhysicsGroundMatrix), Mtx44f (HitPostureMgr) and DriveMtx (DriveBehavior) are
+`Matrix44` (game/types/Matrix44.h), with their functions as its members.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801ED798 | AlignToGround__19clEnemyRunInterfaceFP3VecP19PhysicsGroundMatrixf | AlignToGround__19clEnemyRunInterfaceFP3VecP8Matrix44f |
+| 0x8019E9C0 | Car_Vec3CrossInPlace | Cross__5Vec3cFRC3Vec |
+| 0x8019EA08 | Car_Vec3Length | Length__5Vec3cCFv |
+| 0x8019EA8C | Car_Vec3Normalize | Normalize__5Vec3cFv |
+| 0x8019EB9C | Car_Mtx44TransformPoint | TransformPoint__8Matrix44CFP3VecRC3Vec |
+| 0x8019EC18 | Car_Mtx44PreRotateY | RotateY__8Matrix44Ff |
+
+The last five are members of Vec3c and Matrix44 that KartMovement::PhysicsStep
+calls instead of expanding. game/kartmove/KartMatrix.h and game/types/Quatc.h
+are gone: the quaternion class is in game/types/Matrix44.h.
+
+- 2026-12-28 lane 2: `Item_Tick_SwarmCloud` (Item_Explosion.cpp) -> `Item_Tick_SmokeCloud`: the hit form of the smoke screen, mushroom powder and fart items, a smoke cloud.
+
+- 2026-12-28 lane 2: `Item_SealMissile_ClampOn59__FP10ItemObjectP15SealMissileWork` -> `Item_SealMissile_ClampOnJump__...`: the clamp of ITEM_JUMP_FUUIN_MISILE (0x59).
+
+- 2026-12-28 lane 2: `SoundMgr_CountActiveSEInstances` -> `SoundMgr_FindFreeSEChannel`: it returns the first of the 8 channels the SE is not playing on (-1 when none), which the callers keep as their seCh.
+
+- 2026-12-28 lane 2: unit `game/DrawEffectCoinFx.cpp` -> `game/DrawEffectFollowFx.cpp` (header game/DrawEffectCoinFx.h -> game/DrawEffectFollowFx.h): it has no coin effect; it holds the effects that follow an item or a kart (magnet rings, klaxon wave, star rings, shield spheres, ink splats). No mkgp2-pc patch involved.
+
+- 2026-12-28 lane 2: `SetFlag__6SpriteFi` -> `SetLoop__6SpriteFi` (0x8019FF6C): it only sets Sprite::loop, the flag IsLooping reads; 69 calls in 24 files. Port-patched files among them (clFlow.cpp, clFlowItem.cpp, sprite/Sprite.cpp): their dry runs fail as many hunks as before (0, 0, 1).
+## The URA unlock check (lane 3, 12-28)
+
+Every cup of the class with its fourth round cleared: FlowCardCheck shows
+the URA stars by it and RoundResult passes it as the ura flag. File and
+header renamed with it.
+
+| Address | Old | New |
+|---|---|---|
+| 0x801D5C88 | PlayerData_AllCupsCleared3rd | PlayerData_IsUraUnlocked |
+
+- 2026-12-28 fakematch thread: `CalcDistance__14RRPathFollowerFP3VecP3Vec` -> `CalcDistance__14RRPathFollowerFPC3VecPC3Vec` (0x801367F4): both positions are only read, so the parameters are const.
+
+- 2026-12-28 fakematch thread: `ItemEffect_Dispatch` -> `ItemEffectLane::Start` (car.cpp, 0x80050410): it only copied its lane parameter to a local, which is `this`.
+
+- 2026-12-28 fakematch thread: the ten `ChoicePanel_X(ChoicePanel *o, ...)` functions (Draw, Update, PlaceTexts, UpdateCredits, RefreshLayout, TickHide, TickConfirm, StartConfirm, Close, Choose; 0x8016039C-0x80161914) -> members `ChoicePanel::X(...)`, declared in game/types/ChoicePanel.h and defined inline in game/ChoicePanelInline.h.
+
+- 2026-12-28 fakematch thread: `WarpZone_FindContaining` / `WarpZone_FindContainingOBB` / `WarpZone_CalcExitPosition` / `WarpZone_GetOBBYaw` (WarpDashMgr.cpp, 0x800A8F4C-0x800A919C; first parameter the manager) -> members `WarpDashMgr::FindWarpZone` / `FindDashZone` / `CalcExitPosition` / `GetDashYaw`; its list `obbs` is `dashZones`; game/WarpZoneQuery.h is gone (include game/WarpDashMgr.h).
+
+- 2026-12-28 fakematch thread: `KartBoost_CheckDriftShake` -> `KartBoost::CheckDriftShake` (0x8005623C, KartBoost.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `ResEntry_Release` -> `ResourceSlot::Release` (0x8011DC20, SpriteHandle.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `SceneLightEntry_Init` -> `SceneLightEntry::Init` (0x80065990, TransparentDraw.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `Frustum_Build` -> `CameraFrustum::Build` (0x8013879C, Cull_SphereInFrustum.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `Occluder_ProjectToView` -> `OccluderShape::ProjectToView` (0x80137E50, Cull_SphereInFrustum.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `ChallengeGoalCamera_Update` -> `ChallengeGoalCamera::Update` (0x80124AE8, ChallengeGoalCamera.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `SuikaBallObj_UpdatePhysics` -> `SuikaBallObj::UpdatePhysics` (0x801240E4, SuikaBallObj.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `SpecialFace_BuildPlaneAndEdges` -> `SpecialFaceNative::BuildPlaneAndEdges` (0x8007BB08, clPlaneHitManager.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `ItemBoxDebris_Draw` -> `DebrisBurst::Draw` (0x8005DB3C, clItemBox.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `BiribiriLand_UpdateObstacles` -> `BiribiriObstacles::Update` (0x80134A8C, clCGamePC.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `Shell_UpdateState` -> `BlackShell::Update` (0x8012F45C, clCGameKP.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `SpriteHandle_DrawDefault` -> `SpriteHandle::DrawDefault` (0x8011E31C, SpriteHandle.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `CGameCoin_ProcessInput` -> `clMenuInput::ProcessInput` (0x8013105C, CoinInput.h): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `clCSPartsSales2_ApplyScriptPart` -> `clCSPartsSales2::ApplyScriptPart` (0x8015061C, clCSSceneAttract.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `clCSPartsSales2_LoadModeModel` -> `clCSPartsSales2::LoadModeModel` (0x801502AC, clCSSceneAttract.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `SpeedCurve_LookupFromProgress` -> `SpeedCurve::LookupFromProgress` (0x8019F114, SpeedCurve.h): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `SpeedCurve_LookupFromSpeed` -> `SpeedCurve::LookupFromSpeed` (0x8019F154, SpeedCurve.h): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `SpeedCurve_UpdateSpeedCap` -> `SpeedCurve::UpdateSpeedCap` (0x8019EF90, SpeedCurve.h): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `Flow_TransitionTo` -> `FlowDispatcher::TransitionTo` (0x8002BCA0, FlowDispatcher.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `DebugOverlay_Dispatch` -> `FlowDispatcher::DrawDebugOverlay` (0x8002BE18, FlowDispatcher.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `MainGameLoop` -> `FlowDispatcher::MainLoop` (0x8002C5E8, FlowDispatcher.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `ItemObject_TryAcquireTarget` -> `RaceContextSlot::TryAcquireTarget` (0x800A4F64, RaceContext.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `ISE_ScaleColumnDirectionByMagnitude` -> `RaceContextSlot::ScaleColumnDirectionByMagnitude` (0x800A4ED8, RaceContext.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `ZoneList_Build` -> `ZoneVolume::Build` (0x801234F8, clAreaData.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `TransitionEffect_DrawCarRouletteAndQuad` -> `TransitionRouletteInit::DrawCarAndQuad` (0x8007FE0C, clScreenEffect.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `TransitionEffect_DrawCarRouletteOverlay` -> `TransitionRouletteInit::Draw` (0x8007FA88, clScreenEffect.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `ItemSpawner_TimedRemapAndSpawn` -> `ISESlot::TimedRemapAndSpawn` (0x80049940, ISESlot.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `DbgScene_DrawTexturedQuad` -> `PaletteSet::DrawTexturedQuad` (0x800D2850, DbgMenu.cpp): member instead of a free function taking the object.
+
+- 2026-12-28 fakematch thread: `clModel_ListAppend` -> `clModel::Append` (mapobject.cpp, 0x8017BC24): member instead of a free function taking the list head.
+
+- 2026-12-28 fakematch thread: clCSModel.cpp's preview layers are `std::list<clCSModelInterface *>`; the hand-written ListBase/ListMid/PreviewList are gone, `__ct__11PreviewListFv` / `__dt__11PreviewListFv` (0x8013DD08, 0x8013D8C8) are the list's own constructor and destructor, and `PreviewModel_Queue` takes a `clCSModelInterface *`.
+
+- 2026-12-28 fakematch thread: `Sprite_SetAnimParam` -> `Sprite::SetAnimParam` (Sprite.cpp, 0x801A0374), returning int; the 24 per-unit symbol renames that joined the two names are gone.
+
+- 2026-12-28 fakematch thread: PathFollower owns a `PathCursor` (the stand-in FollowerCursor is gone); `PathData::GetByContext` returns `Waypoint *`; `clMnSystem_DtorThunk` (0x8020D1B8) is the compiler thunk `@92@__dt__10clMnSystemFv`.
+
+- 2026-12-28 fakematch thread: clScreenEffect's effects are owned by `std::auto_ptr` (TransitionOwner / TransitionModelOwnerT / TransitionModelInit are gone, the destructors at 0x800803A8-0x80080630 are named after auto_ptr) and each effect has its own `Tick()`. Units that include types/clScreenEffect.h need the MSL C++ headers.
+## The AM baseboard output settings (lane 3, 12-28)
+
+AmSys_Init passes the backup's settings to AmJvs_SetBaseOutput, which
+writes them to the baseboard's output registers; nothing in them is
+network related. Type AmNetCfg -> AmOutputCfg and field netCfg -> outCfg
+in amsys.c with it.
+
+| Address | Old | New |
+|---|---|---|
+| 0x80293C04 | AmSys_ValidateNetCfg | AmSys_ValidateOutputCfg |
+| 0x803F2890 (data) | DefaultNetCfg | DefaultOutputCfg |
+
+## The AM serial channels send what the game queues (lane 3, 12-28)
+
+AmUart's own ring holds the bytes AmUart_PutByte queues, and AmUart_Update
+sends up to the set limit of them a frame; received bytes are in jvsio's
+rings. The Open functions' buffer parameters were named the other way
+round (Sci2Card.h already had them right) and are swapped in amuart.c and
+amuart.h. Field maxRead -> maxSend and the inline ring helpers TxRing*
+with them.
+
+| Address | Old | New |
+|---|---|---|
+| 0x802937C8 | AmUart_SetMaxRead | AmUart_SetMaxSend |
+| 0x806A1CE0 (data) | g_amUartRxBuffer | g_amUartTxChunk |
+
+## The media board's reset request (lane 3, 12-28)
+
+These AmSrv handlers store what acLibUpdateMedia reads as a reset request:
+its kind (2 or 3, from the request's flags) and its error code.
+
+| Address | Old | New |
+|---|---|---|
+| 0x802913CC | AmSrv_SetStateWord7 | AmSrv_SetResetError |
+| 0x802916E4 | AmSrv_SetStateFlags_Cmd2 | AmSrv_SetResetKind_Cmd2 |
+| 0x80291690 | AmSrv_SetStateFlags_Cmd3 | AmSrv_SetResetKind_Cmd3 |
+
+- 2026-12-28 fakematch thread: `ExplosionTumble_Init` -> `nsCarBodyDamage::clFlyDamage::Start` (0x800532D4), `ItemEffectImpact_TryArmInit` -> `nsCarBodyDamage::clDamage::Start` (0x80053ED0); the owners in CarDamageActions are `std::auto_ptr` (DamageOwner is gone).
+
+- 2026-12-28 fakematch thread: `__dt__NAIOwn<T>Fv` -> `__dt__Q23stdNauto_ptr<T>Fv` (0x8005278C-0x80052D40, 0x8005D564-0x8005D8C4, 0x801E89E8-0x801E8C00); include/game/AIOwn.h is gone, the owners are `std::auto_ptr`. EffectSteering, PathManager, RankLog, clGameMain, dnBress and RaceVoice need the MSL C++ headers now.
+
+- 2026-12-28 fakematch thread: `__dt__12HudResHolderFv` -> `__dt__Q23std20auto_ptr<9HudResSet>Fv`; VHolder.h is gone.
+
+- 2026-12-28 fakematch thread: `__dt__19OwnX<11ChoicePanel>Fv`, `__dt__18Own<11CoinCounter>Fv`, `__dt__17Own<10SpritePair>Fv` (0x801C1D40, 0x801C1E38, 0x801C1EB4) -> `__dt__Q23stdNauto_ptr<T>Fv`; include/game/flowcard/own.hpp is gone.
+
+- 2026-12-28 fakematch thread: clEzNamCam2's owners are `std::auto_ptr`: `__dt__19NamCamSessionHolderFv` -> `__dt__Q23std25auto_ptr<13NamCamSession>Fv` (0x801F480C), `__dt__Q213NamCamSession11BufferOwnerFv` -> `__dt__Q23std25auto_ptr<13NamCamBuffers>Fv`, `__dt__Q213NamCamSession10ImageOwnerFv` -> `__dt__Q23std23auto_ptr<11NamCamImage>Fv`, `__dt__16NamCamByteHolderFv` -> `__dt__Q23std22auto_ptr<10NamCamByte>Fv`.
+
+- 2026-12-28 fakematch thread: the six copies of FadeTrack's constructor are `__ct__Q2NN@unnamed@<file>_cpp@9FadeTrackFv` (FadeTrack is in an unnamed namespace): `Tween_ctor` (clCSPartsTARanking), `FadeTrack_ctor` (clFlowCard), `GpTween_ctor`, `RankingTween_ctor`, `AccoladeTATween_ctor`, `__ct__9FadeTrackFv` (csSceneCoinMilage). `RaceDigits_BuildPositions` -> `__sinit_clRecDisp_cpp` (0x80247DAC), `g_glyphTable` -> `sGlyphTable` (0x804E5590).
+- 2026-12-28 fakematch thread: `clNormal3D_FlattenJObjTree` -> `lGetJObjList` (0x80034834; its name in the load message "clNormal3D::load::lGetJObjList is over member").
+- 2026-12-28 fakematch thread, clNormal3D members: `ObjectTree_BlendOrCopy` -> `clNormal3D::BlendOrCopy` (0x800322F8), `Object_CopyFieldsRotPosScale` -> `clNormal3D::CopyTransform` (0x8003267C), `JObj_SetScale(object, jobj, ...)` -> `object->SetJointScale(jobj, ...)`. The file is in reverse address order now and built with `-inline deferred`.
+- 2026-12-28 lane 2 (parameters and locals, no symbol changes): `TaRecord_InsertResult` e0/e1/e2 -> title/titleParam/titleName (clGameTimeAttack passes g_playerData.title, titleParam, titleName; they go to HiScoreName.extra[0..2]); `RaceVoice` rank-0 case d1 -> secondDistance (g_voiceRankEntries[1]->distance); `clWater` second loop e2/g2 -> item/group. `ClSound_InitSoundSystem` has nested ifs in place of its goto fail (same code).
+- 2026-12-28 lane 2 (data): the 45 compiled-out format strings of card2.cpp, lbl_8039E068..lbl_8039E498 -> sCard* names from their text (sCardBadNameString ... sCardDumpGhost; the dump lines are sCardDump<Field>). Old and new names side by side: `git show` of this commit's symbols.txt hunk.

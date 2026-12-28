@@ -22,7 +22,6 @@ typedef struct BBox {
     struct BBox *next, *child;
     ShadowEntry *head;
     int cursor;
-#ifdef __cplusplus
     BBox();     /* the root of a shadow set (Caster) */
     BBox(Vec *min, Vec *max, BBox *parent, int oct); /* an octant child (EnsureChild) */
     ~BBox();
@@ -31,9 +30,9 @@ typedef struct BBox {
     void Insert(FlagObject *jobj, FlagObject *dobj, Vec *pos, float radius);
     void Clear();
     void SetBounds(Vec *min, Vec *max);
-    void Visible();  /* game/nokonoko/BBox_HideAll.cpp */
+    void Visible();
     void Hide();
     void HideList();
-#endif
+    int FindOctant(Vec *pos, float radius);
 } BBox;
 #endif

@@ -3,11 +3,11 @@
 
 /* The save record a card holds (0x1DC bytes). card_unpack fills it from a
  * version 2 card; the tag names in the comments are the card fields it reads
- * (PlayerData_FromLegacyCard converts an older card, LegacyCardData.h).
+ * (PlayerData::FromLegacyCard converts an older card, LegacyCardData.h).
  * Keep the member count at 42 or below and leave padding unnamed: a C++
  * copy of a struct with more than 42 members becomes an out-of-line
  * __as call, and named padding would be copied too. CardRW_DataRepair_Page
- * and the receipt and backup paths copy the whole record. */
+ * and the card-face print and backup paths copy the whole record. */
 enum PlayerDataSize {
     PLAYERDATA_ITEM_COUNT = 0x79,  /* unlockFlags entries, the card's item list */
     PLAYERDATA_EXTRA_COUNT = 0x69, /* extraFlags entries (GET-ITEM-LIST) */
@@ -35,6 +35,7 @@ enum PlayerCardVersion {
 };
 
 typedef struct PlayerData PlayerData;
+struct UnlockRemap;
 struct PlayerData {
     /* 0x000 */ unsigned short name[6]; /* NAME, six UTF-16 units */
     /* 0x00C */ unsigned char volume; /* VOLUME, 0..4, default 2 (ClSound_CardVolumeLevel maps it to a stream volume) */
@@ -58,11 +59,7 @@ struct PlayerData {
     /* 0x19A */ unsigned char missGp; /* MISS-GP */
     /* 0x19B */ unsigned char title; /* TITLE (decoded by TitleDecode) */
     /* 0x19C */ unsigned char titleParam; /* TITLE-PARAM, default 0xFF */
-#ifdef __cplusplus
     /* 0x19D */ bool camera; /* CAMERA-TAG: NamCam photo on, default 1 */
-#else
-    unsigned char camera; /* the same; C has no bool */
-#endif
     /* 0x19E */ unsigned char live; /* LIVE-TAG: voice stream on, default 1 */
     /* 0x19F */ unsigned char cardUse; /* the game runs with a card (g_cardUse, SetCardUse) */
     /* 0x1A0 */ unsigned char locTestCard; /* set when a version 0 card was read: a location test card (the card texts say so; the test menu shows "THIS CARD IS A SPECIAL CARD"); its data is not saved and the card flows offer a renewal (slot 4) */
@@ -79,40 +76,48 @@ struct PlayerData {
     /* 0x1D8 */ unsigned char lastClearCupUra; /* LAST-CLEAR-CUP-URA-TAG (round >= 4) */
     /* 0x1D9 */ signed char cardState; /* card format version (PlayerData_LoadFromCard: 2 = current, 0/1 = legacy) */
     /* 0x1DA */ signed char streak; /* RANKIN-TAG */
-#ifdef __cplusplus
     void MarkCourseCompleted();
     void MarkCourseVisited();
     void Construct(int character, int count, int clears100, int clears150,
                    unsigned char used, unsigned char gold, unsigned char locTest,
                    int wins, int mileage, unsigned char allItems);
-    void RefreshAllCupsComplete();
+    void RefreshAllCupsComplete(); /* sets g_allCupsComplete[cc] for each class now complete */
     void RecordRoundClear(int cup, int round, unsigned char update);
     void SetMissGp();
     void GrantSpecialItems(unsigned char goldTarai, unsigned char goldKoura, unsigned char goldBanana, int unused);
-    void IncPlayCount();
+    void IncPlayCount(); /* up to 50 */
     void SetLastCharacter(int character); /* out of range (0..12) stores 0 */
-    void IncStreak();
+    void IncStreak(); /* up to 31 */
     int GetCupRank(int cc, int cup);
+    /* 150cc: the cup's round 3 (round 7 with ura set) is cleared */
     unsigned char IsCupCleared150(int cup, int ura);
     unsigned char FromLegacyCard(struct LegacyCardData *card);
+    /* A new card: no name, ranks or extras, the first 14 items unlocked,
+     * volume 2, NamCam and live voice on; updateCardUse 1 also reports the
+     * cleared card-use flag. */
     void Reset(unsigned char updateCardUse);
     void GrantItem(int id, unsigned char select);
-    unsigned char HasExtraItem();
+    unsigned char HasExtraItem(); /* any of extraFlags[0..2] */
     int CountItems();
-    int GetItemTotal();
-#endif
+    int GetItemTotal(); /* how many items there are, counted as CountItems counts */
+    bool HasAllItems();
+    int CardRes(int i);
+    unsigned char AllCupsCleared(int cc);
+    int CountUnlocked();
+    int CheckRemap(const UnlockRemap *r, int id);
+    int Resolve(int idx);
+    unsigned char RankReached(int cc, int cup);
+    unsigned char AllCupsComplete(int cc);
+    unsigned char RankReachedSigned(int cc, int cup);
+    unsigned char AllCupsCompleteSigned(int cc);
 };
 
 typedef char PlayerData_size_check[sizeof(PlayerData) == 0x1DC ? 1 : -1];
 
 /* The record of the card in play (clGame.cpp). */
-#ifdef __cplusplus
 extern "C" {
-#endif
 extern PlayerData g_playerData;
 extern PlayerData g_playerDataBackup; /* a saved copy of g_playerData */
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_TYPES_PLAYERDATA_H */

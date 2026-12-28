@@ -6,19 +6,16 @@
 
 
 extern "C++" {
-void *operator new(size_t size);
-void operator delete(void *p) throw();
-void *operator new[](size_t size);
-void operator delete[](void *p) throw();
+#include "game/types/operator_new.h"
 }
 
-#include "game/types/VObject.h"
 
-#include "game/types/InputState.h"
+#include "game/types/clMenuInput.h"
 
-extern "C" InputState *g_pInputState;
+#include "game/types/teSingleton.h"
+class clMenuInput;
 
-#include "game/MenuInput.h"
+#include "game/types/clMenuInput.h"
 
 
 extern "C++" { /* includers may wrap this header in extern "C" */
@@ -27,16 +24,15 @@ extern "C++" { /* includers may wrap this header in extern "C" */
 
 #include "game/types/clMnTaskInterface.h"
 
-#define TEXTMANAGER_EXTERN_DTOR
 #include "game/types/TextManager.h"
 
 extern "C" {
 #include "game/BootDispatcher.h"
-int CreditMgr_GetCoinCount(int slot, int mode);
+#include "game/CreditMgr.h"
 }
 
 
-#include "game/types/FlowSceneList.h"
+#include "game/types/clMnTaskManager.h"
 
 #include "game/types/clMnTaskManager.h"
 

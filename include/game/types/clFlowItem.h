@@ -6,15 +6,26 @@
 struct ItemGridState
 ;struct ItemSelectState;
 
+/* clFlowItem::subState. */
+enum ItemFlowStep {
+    ITEMFLOW_BEGIN = 0,   /* opens the item selection */
+    ITEMFLOW_INTRO = 1,   /* the HUD fades in; once the selection is shown,
+                           * ITEMFLOW_GRID if every item of the selection is
+                           * owned, else ITEMFLOW_SELECT */
+    ITEMFLOW_GRID = 2,    /* the item grid (10 seconds) */
+    ITEMFLOW_SELECT = 3,  /* the slot selection (30 seconds) */
+    ITEMFLOW_DONE = 4     /* the choice is shown (40 frames), then the next flow step */
+};
+
 class clFlowItem : public clFlowProcess {
 public:
     int frameCounter;                /* 0x04 */
     int subState;                    /* 0x08 */
-    float fadeAlpha;                 /* 0x0C */
+    float timeLeft;                  /* 0x0C seconds left to choose (TimerDisp); -1 when off */
     int nextSceneId;                 /* 0x10 */
     ItemGridState *itemGrid;         /* 0x14 */
     ItemSelectState *itemSelection;  /* 0x18 */
-    void *bgSpr[2];                  /* 0x1C */
+    struct SpriteAnimHandle *bgSpr[2]; /* 0x1C */
     unsigned int hudSpr[4];          /* 0x24 */
 
     clFlowItem();

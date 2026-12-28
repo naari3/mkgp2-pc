@@ -1,10 +1,14 @@
 #ifndef GAME_DLIST_BOUNDS_PRIVATE_H
 #define GAME_DLIST_BOUNDS_PRIVATE_H
+/* miyazakishare.cpp's display-list vertex layout (g_dlistVtxAttrs, filled by
+ * DList_SetupVtxLayout) and the bounding-box helper of its bounds walk. The
+ * other two private headers of the unit (dlistutil_extract_private.h,
+ * DListGeometryPrivate.h) take the layout declarations from here. */
 #include "game/types/gx_data.h"
 #include "sysdolphin/baselib/jobj.h"
 #include "sysdolphin/baselib/dobj.h"
 #include "game/types/Vec.h"
-typedef float (*MtxPtr)[4];
+#include "game/types/MtxTypes.h"
 #include "game/types/VtxDesc.h"
 #include "game/types/VtxAttrEntry.h"
 #include "game/types/HSD_PObj.h"
@@ -15,73 +19,9 @@ extern const char g_miyazakishareFileName[], g_dlistUnknownCommandMsg[];
 extern void OSPanic(const char *, int, const char *, ...);
 extern void __assert(const char *, int, const char *);
 #include "game/types/mtx_fns.h"
-static inline unsigned int CmdSize__Bounds(unsigned char *p) {
-    switch (*p) {
-    case 0x00:
-        return 1;
-    case 0x61:
-        return 5;
-    case 0x08:
-        return 6;
-    case 0x10:
-        return ((unsigned int)(GXDATA_U16(p + 1) + 1) * 32 + 40) / 8;
-    case 0x20:
-        return 5;
-    case 0x28:
-        return 5;
-    case 0x30:
-        return 5;
-    case 0x38:
-        return 5;
-    }
-    switch (*p & 0xf8) {
-    case 0x80:
-    case 0x90:
-    case 0x98:
-    case 0xa0:
-    case 0xa8:
-    case 0xb0:
-    case 0xb8:
-        return 0;
-    }
-    OSPanic(g_miyazakishareFileName, 0x103, g_dlistUnknownCommandMsg);
-    return 0;
-}
 
+#include "game/JObjInline.h"
 
-static inline unsigned char ReadPosition__Bounds(unsigned char *p, Vec *out) {
-    int i;
-    for (i=0;i<22;++i) {
-        if (!g_dlistVtxAttrs[i].desc || g_dlistVtxAttrs[i].desc->attr==255) break;
-        if (g_dlistVtxAttrs[i].desc->attr==9) {
-            VtxAttrEntry *entry=&g_dlistVtxAttrs[i];
-            VtxDesc *d=entry->desc;
-            unsigned int index;
-            float *v;
-            if (d->type==3) index=GXDATA_U16(p+entry->offset);
-            else index=p[entry->offset];
-            v=d->array+index*(d->stride/4);
-            out->x=GXDATA_F32(v);out->y=GXDATA_F32(v + 1);out->z=GXDATA_F32(v + 2);
-            return 1;
-        }
-    }
-    return 0;
-}
-static inline unsigned char MatrixDirty__Bounds(HSD_JObj *j) {
-    unsigned char dirty;
-    if (!j) __assert("jobj.h",0x25d,"jobj");
-    dirty=0;
-    if (!(j->flags & JOBJ_USER_DEFINED_MTX) && (j->flags & JOBJ_MTX_DIRTY)) dirty=1;
-    return dirty;
-}
-static inline void SetupMatrix__Bounds(HSD_JObj *j) {
-    if (!j) __assert("jobj.h",0x47c,"jobj");
-    if (j && MatrixDirty__Bounds(j)) HSD_JObjSetupMatrixSub(j);
-}
-static inline void Transform__Bounds(HSD_JObj *j, Vec *v) {
-    SetupMatrix__Bounds(j);
-    PSMTXMultVec((MtxPtr)((char *)j+0x44),v,v);
-}
 static inline void Extend__Bounds(Vec *lo, Vec *hi, Vec *v) {
     if (0.0f==lo->x && 0.0f==lo->y && 0.0f==lo->z &&
         0.0f==hi->x && 0.0f==hi->y && 0.0f==hi->z) {

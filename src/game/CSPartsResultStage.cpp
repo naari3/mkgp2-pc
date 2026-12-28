@@ -1,22 +1,19 @@
-#include "game/types/c_region.h"
-#include "game/GameIds.h"
-#include "game/types/CSAnimKey.h"
-C_REGION_BEGIN
 /*
  * 0x80143F8C..0x80144258: clCSPartsResultStage, the cup/stage banner on the
- * result screen. Model resources are picked per cup from two [cup][2]
- * tables (by mode and by the long-round flag).
+ * result screen: the cup's name sprite (by mode), the course's (by the
+ * long-round flag), both from [cup][2] tables, and in a GP once g_roundIndex
+ * reaches 4 (the URA rounds) the URA star (RES_CARDINFO_URA_STAR).
  */
-C_REGION_END
+#include "game/GameIds.h"
+#include "game/types/CSAnimKey.h"
 
-#define CSPARTS_INLINE_DTOR
 #include "game/CSParts.h"
 
 extern "C" {
 #include "game/clGame.h"
 }
 
-static const CSAnimKey kStageFinalRoundAnimKeys[3] = {
+static const CSAnimKey kStageUraStarAnimKeys[3] = {
     { CSANIM_WAIT, 37, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1.0f, 1.0f, 1.0f, 0.0f },
     { CSANIM_TWEEN, 15, 682.0f, 30.0f, 0.6f, 0.6f, 0, 1.0f, 1.0f, 1.0f, 1.0f },
     { CSANIM_HOLD, 0, 420.0f, 30.0f, 0.6f, 0.6f, 0, 1.0f, 1.0f, 1.0f, 1.0f }
@@ -89,8 +86,8 @@ clCSPartsResultStage::clCSPartsResultStage() {
     PreloadResource(kStageCourseSprites[cup][longRound]);
     Add(new clCSAnim(kStageCourseSprites[cup][longRound], 0, 0, kStageCourseAnimKeys, 0));
     if (g_roundIndex >= 4 && g_gameMode == GAMEMODE_GP) {
-        PreloadResource(0x15F4);
-        Add(new clCSAnim(0x15F4, 0, 0, kStageFinalRoundAnimKeys, 0));
+        PreloadResource(RES_CARDINFO_URA_STAR);
+        Add(new clCSAnim(RES_CARDINFO_URA_STAR, 0, 0, kStageUraStarAnimKeys, 0));
     }
 }
 

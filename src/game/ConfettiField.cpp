@@ -1,15 +1,14 @@
-#include <dolphin/gx.h>
-#include "game/types/c_region.h"
-C_REGION_BEGIN
 /*
- * Confetti particle field drawn into the result render targets: 72 quads
+ * 0x8014017C..0x8014095C: the confetti particle field drawn into the result
+ * render targets: 72 quads
  * spawned from the 48/64-entry random tables, spun and dropped each frame.
  */
-C_REGION_END
+#include <dolphin/gx.h>
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 #include "game/types/Vec.h"
 #include "game/types/text_word.h"
+#include "game/types/math_fns.h"
 
 extern "C" {
 /* Piece colours, r, g, b, a (read as one word through ConfettiColor). */
@@ -22,15 +21,12 @@ const unsigned int kConfettiColors[6] = {
 #include "game/PreviewLight.h"
 
 /* sysdolphin state function: only another unit's private header declares it */
-extern void HSD_StateSetCullMode(int mode);
+#include "game/GXChannelPrivate.h"
 #include "sysdolphin/baselib/displayfunc.h"
 #include "sysdolphin/baselib/cobj.h"
-/* SDK, C library and runtime prototypes: this unit cannot include the dolphin
- * or MSL headers (they clash with the game's Vec/Mtx types or are not on its
- * include path), and no shared game header declares these. */
 #include "game/types/mtx_fns.h"
 #include "game/objview/part_render_private.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 }
 
 struct Confetti {
@@ -40,63 +36,52 @@ struct Confetti {
     int color;
 };
 
-#define CONFETTIFIELD_RAND
 #include "game/types/ConfettiField.h"
 
-struct GXColorRGBA {
-    unsigned char r, g, b, a;
-};
+#include <dolphin/gx/GXStruct.h>
 
 union ConfettiColor {
     unsigned int rgba;
-    GXColorRGBA c;
+    GXColor c;
 };
 
 #include <dolphin/gx/GXVert.h>
 #include <dolphin/gx/GXEnum.h>
 
-void ConfettiField::Draw() {
-    Mtx view;
-    Mtx m;
+/* Pieces in the pieces array. */
+enum { CONFETTI_PIECES = 72 };
+ConfettiField::ConfettiField() {
     int i;
-    ConfettiColor c;
-    float z = 0.0f;
 
-    if (OrthoCam_GetView() == 0) {
-        return;
+    OrthoCam_Acquire();
+    PreviewLight_Acquire();
+    size = 0.18f;
+    spawnInterval = 10;
+    spinSpeed = 0.017453292f;
+    swaySpeed = 0.1f;
+    fallSpeed = 0.05f;
+    pieces = new Confetti[CONFETTI_PIECES];
+    for (i = 0; i < CONFETTI_PIECES; i++) {
+        pieces[i].active = 0;
     }
-    if (PreviewLight_Get() == 0) {
-        return;
-    }
-    if (!OrthoCam_GetView()->Begin()) {
-        return;
-    }
-    PreviewLight_Apply(PreviewLight_Get());
-    OrthoCam_GetView()->SetupLights();
-    HSD_StateSetCullMode(GX_CULL_NONE);
-    HSD_StateInitDirect(0, 0x40000002);
-    HSD_CObjGetViewingMtx(HSD_CObjGetCurrent(), view);
-    GXSetCurrentMtx(GX_PNMTX0);
-    for (i = 0; i < 72; i++) {
-        if (pieces[i].active) {
-            PSMTXConcat(view, pieces[i].mtx, m);
-            GXLoadPosMtxImm(m, GX_PNMTX0);
-            c.rgba = kConfettiColors[pieces[i].color];
-            GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-            GXPosition3f32(-size, -size, z);
-            GXColor4u8(c.c.r, c.c.g, c.c.b, c.c.a);
-            GXPosition3f32(size, -size, z);
-            GXColor4u8(c.c.r, c.c.g, c.c.b, c.c.a);
-            GXPosition3f32(size, size, z);
-            GXColor4u8(c.c.r, c.c.g, c.c.b, c.c.a);
-            GXPosition3f32(-size, size, z);
-            GXColor4u8(c.c.r, c.c.g, c.c.b, c.c.a);
-        }
-    }
-    PreviewLight_Deactivate(PreviewLight_Get());
-    OrthoCam_GetView()->End();
+    timer = 0;
+    rand64Idx = 0;
+    rand48Idx = 0;
 }
 
+ConfettiField::~ConfettiField() {
+    if (pieces) {
+        delete[] pieces;
+    }
+    OrthoCam_Release();
+    PreviewLight_Release();
+}
+
+/* Each live piece spins on its three axes and falls, fastest when it lies
+ * edge-on and drifting sideways with its tilt; it dies below the bottom of
+ * the view at its depth. Every spawnInterval frames one free piece starts
+ * just above the top of the view, at a random depth 10 to 25 in front of
+ * the camera and a random x across the view, in one of the six colours. */
 void ConfettiField::Update() {
     Mtx rot;
     Vec v;
@@ -123,12 +108,12 @@ void ConfettiField::Update() {
     }
     rt = OrthoCam_GetView();
     aspect = rt->GetAspect();
-    t = tan(0.5f * rt->GetFov());
+    t = tanf(0.5f * rt->GetFov());
     if (timer != 0) {
         timer--;
     }
     tx = t * aspect;
-    for (i = 0; i < 72; i++) {
+    for (i = 0; i < CONFETTI_PIECES; i++) {
         if (pieces[i].active) {
             bottom = t * pieces[i].mtx[2][3];
             PSMTXRotRad(rot, 'X', spinSpeed * pieces[i].rot[0]);
@@ -177,29 +162,44 @@ void ConfettiField::Update() {
     }
 }
 
-ConfettiField::~ConfettiField() {
-    if (pieces) {
-        MemoryManager_Free(pieces);
-    }
-    OrthoCam_Release();
-    PreviewLight_Release();
-}
-
-ConfettiField::ConfettiField() {
+void ConfettiField::Draw() {
+    Mtx view;
+    Mtx m;
     int i;
+    ConfettiColor c;
+    float z = 0.0f;
 
-    OrthoCam_Acquire();
-    PreviewLight_Acquire();
-    size = 0.18f;
-    spawnInterval = 10;
-    spinSpeed = 0.017453292f;
-    swaySpeed = 0.1f;
-    fallSpeed = 0.05f;
-    pieces = (Confetti *)AllocArray(72 * sizeof(Confetti));
-    for (i = 0; i < 72; i++) {
-        pieces[i].active = 0;
+    if (OrthoCam_GetView() == 0) {
+        return;
     }
-    timer = 0;
-    rand64Idx = 0;
-    rand48Idx = 0;
+    if (PreviewLight_Get() == 0) {
+        return;
+    }
+    if (!OrthoCam_GetView()->Begin()) {
+        return;
+    }
+    PreviewLight_Get()->Apply();
+    OrthoCam_GetView()->SetupLights();
+    HSD_StateSetCullMode(GX_CULL_NONE);
+    HSD_StateInitDirect(0, 0x40000002);
+    HSD_CObjGetViewingMtx(HSD_CObjGetCurrent(), view);
+    GXSetCurrentMtx(GX_PNMTX0);
+    for (i = 0; i < CONFETTI_PIECES; i++) {
+        if (pieces[i].active) {
+            PSMTXConcat(view, pieces[i].mtx, m);
+            GXLoadPosMtxImm(m, GX_PNMTX0);
+            c.rgba = kConfettiColors[pieces[i].color];
+            GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+            GXPosition3f32(-size, -size, z);
+            GXColor4u8(c.c.r, c.c.g, c.c.b, c.c.a);
+            GXPosition3f32(size, -size, z);
+            GXColor4u8(c.c.r, c.c.g, c.c.b, c.c.a);
+            GXPosition3f32(size, size, z);
+            GXColor4u8(c.c.r, c.c.g, c.c.b, c.c.a);
+            GXPosition3f32(-size, size, z);
+            GXColor4u8(c.c.r, c.c.g, c.c.b, c.c.a);
+        }
+    }
+    PreviewLight_Get()->Deactivate();
+    OrthoCam_GetView()->End();
 }

@@ -5,18 +5,15 @@
  * by tools/owner_header.py from the callers' own declarations). */
 
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
-short Course_GetPreviewAnimId(int cup, int round, int second);
+short Course_GetBgImage(int cup, int round, int half);
 float Course_GetRecordCursorX(int cup, int longRound);
-short Cup_GetPanelSpriteId(int);
+short Cup_GetNameSprite(int cup);
 short Round_GetLabelAnimId(int round);
-short GetCourseShortIdByCupAndMirror(int, int);
+/* round % 2 picks which of the cup's two courses. */
+short Course_GetNameSprite(int cup, int round);
 
-#ifdef __cplusplus
 }
-#endif
 
 #endif /* GAME_COURSEUITABLES_H */

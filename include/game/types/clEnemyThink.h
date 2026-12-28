@@ -2,11 +2,13 @@
 #define GAME_TYPES_CLENEMYTHINK_H
 
 /* clEnemyThink: the controller of one computer kart (clEnemyThink.cpp).
- * The AI system (clEnemyThinkBox.cpp) owns eight of them in Read_U32 and
+ * The AI system (clEnemyThinkBox.cpp) owns eight of them in g_enemyThinks and
  * calls their C-named accessors. */
 #include "game/types/EnemyKartParts.h"
 #include "game/types/DriveBehavior.h"
-#include "game/AIOwn.h"
+extern "C++" {
+#include <memory>
+}
 #include "game/types/clItemBoxResponder.h"
 #include "game/types/clHitReaction.h"
 #include "game/types/ItemObject.h"
@@ -15,11 +17,12 @@ extern "C++" { /* includers may wrap this header in extern "C" */
 struct PathManager;
 class clEnemyItemInterface;
 class clEnemyRunInterface;
-class SteerMgr;
+class HitPostureMgr;
 struct KartAudioChannel;
 struct CollisionObject;
-struct TornadoEffect;
+struct KartVisual;
 struct KartDriver;
+struct ItemEffectBus;
 class clEnemyThink : public clItemBoxResponder, clHitReaction {
 public:
     clEnemyThink(int chara, int id, int character, int slot);
@@ -32,10 +35,10 @@ public:
     void TimedUpdate();
     void Update();
     void Render(int arg);
-    void PickRunChance();
+    void PickStartDash();
     int GetPathId();
     KartDriver *GetDriver();
-    void *GetCollidedObject();
+    CollisionObject *GetCollidedObject();
     unsigned char HasItemBoxHit();
     bool HasItem();
     void *GetPosition();
@@ -45,40 +48,51 @@ public:
     void SetAvoidance(unsigned char v);
     void SetTargetSpeed(float min, float max);
     void SetItemBoxHit(unsigned char v);
-    void SetItemRestore(int enable);
-    void SetItemTarget(void *target);
+    void SetPendingItem(int item);
+    void SetItemTarget(KartDriver *target);
     void SetPosition(float *pos);
     void SetYaw(float v);
     void SetMatrixYaw(float v);
     unsigned char IsItemIdle();
     void UpdateItemEffects();
 
-    AIOwn<KartDriver> driver;               /* 0x10 */
-    AIOwn<TornadoEffect> tornado;             /* 0x14 */
-    AIOwn<KartAudioChannel> audio;                 /* 0x18 */
-    AIOwn<CollisionObject> extra;                 /* 0x1C */
-    AIOwn<clEnemyRunInterface> run;                     /* 0x20 */
-    AIOwn<clEnemyItemInterface> item;     /* 0x24 */
-    AIOwn<SteerMgr> steering;           /* 0x28 */
-    AIOwn<DriveBehavior> aux;             /* 0x2C */
-    AIPosition position;                  /* 0x30 */
-    AIPosition previous;                  /* 0x3C */
+    std::auto_ptr<KartDriver> driver;               /* 0x10 */
+    std::auto_ptr<KartVisual> visual;             /* 0x14 */
+    std::auto_ptr<KartAudioChannel> audio;                 /* 0x18 */
+    std::auto_ptr<CollisionObject> body;                  /* 0x1C */
+    std::auto_ptr<clEnemyRunInterface> run;                     /* 0x20 */
+    std::auto_ptr<clEnemyItemInterface> item;     /* 0x24 */
+    std::auto_ptr<HitPostureMgr> posture;           /* 0x28 */
+    std::auto_ptr<DriveBehavior> drive;            /* 0x2C */
+    Vec3c position;                  /* 0x30 */
+    Vec3c previous;                  /* 0x3C */
     float matrix[12];                     /* 0x48 */
     PathManager *path;                    /* 0x78 */
     int pathId, kartId, characterId;
     int slot;                             /* 0x88: the kart slot again (clEnemyThinkBox passes i twice) */
     float maxSpeed, minSpeed;             /* 0x8C: target speeds (straight, sharpest corner) */
     unsigned char itemBoxHit;                 /* 0x94: set when an item box hits */
-    int restoreTimer;                     /* 0x98 */
-    int restoreItem;                      /* 0x9C */
+    int pendingTimer;                     /* 0x98: 120 after an item box; then pendingItem goes into the item slot */
+    int pendingItem;                      /* 0x9C */
     int cooldown;                         /* 0xA0 */
-    float fa4;                            /* 0xA4: bounds scale */
-    int category;                         /* 0xA8: item effect now shown */
+    float kartScale;                      /* 0xA4: 2 while the giant mushroom (kyodaika) lasts, else 1 */
+    int effectItem;                       /* 0xA8: the item whose effect runs now (ItemDegu grantedItem), -1 none */
     int highBeamTimer, nurunuruTimer, hansyaShieldTimer, heavyTimer, toumeiTimer;   /* 0xAC */
-    int kyuusyuuTimer, shieldTimer, rakugakiTimer, hanakusoTimer, speedTimer; /* 0xC0 */
+    int kyuusyuuTimer, shieldTimer, rakugakiTimer, hanakusoTimer, kyodaikaTimer; /* 0xC0 */
     int specialCoinTimer, starTimer, magnetTimer, uniboTimer, bananaTrainTimer, pumpTimer; /* 0xD4 */
     int itemTimer;                        /* 0xEC: EnemyParam_RollRandRange result; the item-use logic counts it down */
     int hitTimer;                         /* 0xF0: 120 after a hit; counted down by the item-use logic (clEnemyThinkBox) */
+
+public:
+    unsigned int GetItemType() const;
+    unsigned int GetWaypointIndex() const;
+    void ResetEffects(int effectItem);
+    void StartEffectTimer(ItemEffectBus *bus, int &timer, int duration, int id);
+    void StartEffectItem(ItemEffectBus *bus, int effect, int id);
+    void Expire(ItemEffectBus *bus, int &timer, int id);
+    void SetSpeed(float min, float max);
+    void Notify();
+    float LapBonus(int kart);
 };
 }
 

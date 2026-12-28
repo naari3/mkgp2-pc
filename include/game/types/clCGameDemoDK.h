@@ -6,9 +6,9 @@
 struct clACamera;
 struct clNormal3D;
 struct KartDriver;
-struct TornadoEffect;
+struct KartVisual;
 struct HSD_JObj;
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 
 /* The DK challenge cup's opening demo (clCGameDemoDK.cpp). */
 struct clCGameDemoDK : clCGameDemo {
@@ -19,7 +19,7 @@ struct clCGameDemoDK : clCGameDemo {
     clNormal3D *normal;
     clNormal3D *shells;
     KartDriver *driver;
-    TornadoEffect *tornado;
+    KartVisual *visual;
     Mtx matrix;
     HSD_JObj *joint;
     clCGameDemoDK();

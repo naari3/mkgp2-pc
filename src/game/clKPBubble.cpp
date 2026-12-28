@@ -1,6 +1,9 @@
-/* clKPBubble: placed bubbles and their shadow particles.
- * Deferred compilation emits the definitions in reverse source order.
- */
+/* clKPBubble (0x8016CC04..0x8016D79C): the fireballs of the Bowser castle
+ * course. Each child of the course's KP_castle_KP_fb_null_joint gives one
+ * fireball its three points; it leaps out of the lava and back (a lava
+ * splash at both ends), drawn as red_sphere.dat inside an animated
+ * bubble_fire.dat, with a trail of bubble_fire_drop.dat billboards. Deferred compilation emits the definitions in reverse source
+ * order. */
 #include "game/miyazakishare/DListUtil.h"
 #include "game/types/size_t.h"
 #include "game/types/HSD_JObj.h"
@@ -8,9 +11,10 @@
 #include "game/types/clNormal3D.h"
 #include "game/types/clKPBubble.h"
 #include "game/types/clLavaSplash.h"
+#include "game/types/math_fns.h"
 extern "C" {
 #include "game/Debug.h"
-#include "game/MemoryManager_Alloc.h"
+#include "game/types/operator_new.h"
 #include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
 /* baselib/dobj.h would redefine types/HSD_DObj.h: the DObj flag calls and
@@ -20,22 +24,25 @@ void __assert(char *,int,char *);
 }
 #include "game/types/operator_new.h"
 
-typedef float Mtx[3][4];
+#include "game/types/MtxTypes.h"
 #include "game/types/GXChannel.h"
 extern "C" {
 /* on Vec and the local Mtx typedef; see above */
 #include "game/types/mtx_fns.h"
-double atan2(double, double);
 
 /* as above */
 void HSD_DObjClearFlags(HSD_DObj *, int);
 
 #include "game/Cull_SphereInFrustum.h"
-
-/* as above */
+#include "game/JObjInline.h"
 
 }
 
+/* Loads the three models (the bubble's display objects start hidden) and
+ * gives each child of root a fireball whose points are the translations of
+ * its children; the fireballs start 0, 60 or 120 frames late in turn. The
+ * limits are off by one (k > 3 lets a fourth child write over pos),
+ * harmless while each fireball joint has three children. */
 clKPBubble::clKPBubble(HSD_JObj *root) {
     HSD_JObj *j;
     int i;
@@ -43,35 +50,53 @@ clKPBubble::clKPBubble(HSD_JObj *root) {
     int k;
     HSD_DObj *d;
     DebugPrintf(" CreateMapEffect : clKPBubble\n");
-    splash = 0; sphere = 0; fireBubble = 0; drop = 0;
-    nodes = 0; selected = 0; slots = 0; count = 0;
+    splash = 0;
+    sphere = 0;
+    fireBubble = 0;
+    drop = 0;
+    nodes = 0;
+    selected = 0;
+    slots = 0;
+    count = 0;
     sphere = new clNormal3D("red_sphere.dat", 0);
     fireBubble = new clNormal3D("bubble_fire.dat", 0);
     drop = new clNormal3D("bubble_fire_drop.dat", 0);
-    if (!sphere || !fireBubble || !drop) return;
+    if (!sphere || !fireBubble || !drop) {
+        return;
+    }
     sphere->SetJObjScaleXYZ(3.0f, 3.0f, 3.0f);
     fireBubble->SetJObjScaleXYZ(3.0f, 3.0f, 3.0f);
     HSD_JObjSetFlags(drop->GetRootJObj(), JOBJ_BILLBOARD);
     nodes = HSD_JObjGetDObj(fireBubble->GetRootJObj());
-    for (d = nodes; d; d = d->next) HSD_DObjSetFlags(d,1);
-    for (HSD_JObj *j = (root == 0 ? 0 : root->child); j; j = j->next) ++count;
-    if (count == 0) return;
-    slots = (BoxSlot *)AllocArray(count * sizeof(BoxSlot));
-    if (!slots) { count = 0; return; }
+    for (d = nodes; d; d = d->next) {
+        HSD_DObjSetFlags(d, 1);
+    }
+    for (HSD_JObj *j = (root == 0 ? 0 : root->child); j; j = j->next) {
+        ++count;
+    }
+    if (count == 0) {
+        return;
+    }
+    slots = new FireballSlot[count];
+    if (!slots) {
+        count = 0;
+        return;
+    }
     i = 0;
     j = (root == 0 ? 0 : root->child);
     for (; j; j = j->next, ++i) {
-        if (i > count) break;
+        if (i > count) {
+            break;
+        }
         p = j->child;
         k = 0;
         for (; p; p = p->next, ++k) {
-            if (k > 3) break;
-            if (!p) __assert("jobj.h",0x3f1,"jobj");
-            slots[i].points[k].x = p->translate.x;
-            if (!p) __assert("jobj.h",0x3fd,"jobj");
-            slots[i].points[k].y = p->translate.y;
-            if (!p) __assert("jobj.h",0x409,"jobj");
-            slots[i].points[k].z = p->translate.z;
+            if (k > 3) {
+                break;
+            }
+            slots[i].points[k].x = HSD_JObjGetTranslationX(p);
+            slots[i].points[k].y = HSD_JObjGetTranslationY(p);
+            slots[i].points[k].z = HSD_JObjGetTranslationZ(p);
         }
         slots[i].pos.x = 0.0f;
         slots[i].pos.y = 0.0f;
@@ -84,24 +109,39 @@ clKPBubble::clKPBubble(HSD_JObj *root) {
         slots[i].cooldown = 0;
         slots[i].randIdx = 0;
         for (k = 0; k < 10; ++k) {
-            slots[i].shadows[k].pos.x = 0.0f;
-            slots[i].shadows[k].pos.y = 0.0f;
-            slots[i].shadows[k].pos.z = 0.0f;
-            slots[i].shadows[k].scale = 0.0f;
+            slots[i].drops[k].pos.x = 0.0f;
+            slots[i].drops[k].pos.y = 0.0f;
+            slots[i].drops[k].pos.z = 0.0f;
+            slots[i].drops[k].scale = 0.0f;
         }
     }
 }
 
 clKPBubble::~clKPBubble() {
-    if (sphere) delete sphere;
-    if (fireBubble) delete fireBubble;
-    if (drop) delete drop;
-    if (slots) MemoryManager_Free(slots);
+    if (sphere) {
+        delete sphere;
+    }
+    if (fireBubble) {
+        delete fireBubble;
+    }
+    if (drop) {
+        delete drop;
+    }
+    if (slots) {
+        delete[] slots;
+    }
     DebugPrintf(" DeleteMapEffect : clKPBubble\n");
 }
 
+/* Moves each fireball from points[1] to points[2] in 120 frames, rising
+ * on a sine arc to the height of points[0] and pitching over as it goes,
+ * with a lava splash at both ends; then it rests 60 frames (the start is
+ * staggered by 0, 60 or 120 frames by index). While flying it drops a trail
+ * billboard every third frame at a random offset of up to 10 units; the
+ * drops shrink by 0.1 a frame. Last, the bubble animation steps to its
+ * next frame of 15. */
 void clKPBubble::Update() {
-    BoxSlot *it;
+    FireballSlot *it;
     int i;
     int spawned;
     Vec d;
@@ -130,7 +170,7 @@ void clKPBubble::Update() {
             PSVECScale(&d, &it->pos, it->t);
             PSVECAdd(&it->points[1], &it->pos, &it->pos);
             it->pos.y += (it->points[0].y - it->pos.y) * LookupSin(3.1415927f * it->t);
-            it->ry = 1.5707964f - (float)atan2(d.z, d.x);
+            it->ry = 1.5707964f - atan2f(d.z, d.x);
             it->rx = 3.1415927f * LookupSin(1.5707964f * it->t) + 1.5707964f;
             it->t += 0.008333334f;
         }
@@ -141,25 +181,25 @@ void clKPBubble::Update() {
 
         spawned = 0;
         for (i = 0; i < 10; i++) {
-            if (it->shadows[i].scale > 0.0f) {
-                it->shadows[i].scale = it->shadows[i].scale - 0.1f;
-                if (it->shadows[i].scale < 0.0f) {
-                    it->shadows[i].scale = 0.0f;
+            if (it->drops[i].scale > 0.0f) {
+                it->drops[i].scale -= 0.1f;
+                if (it->drops[i].scale < 0.0f) {
+                    it->drops[i].scale = 0.0f;
                 }
             } else if (it->delay == 0 && spawned < 1 && it->cooldown == 0) {
-                it->shadows[i].scale = 0.5f * g_randTable48[it->randIdx] + 1.0f;
+                it->drops[i].scale = 0.5f * g_randTable48[it->randIdx] + 1.0f;
                 if (++it->randIdx >= 48) {
                     it->randIdx = 0;
                 }
-                it->shadows[i].pos.x = 20.0f * g_randTable48[it->randIdx] + it->pos.x - 10.0f;
+                it->drops[i].pos.x = 20.0f * g_randTable48[it->randIdx] + it->pos.x - 10.0f;
                 if (++it->randIdx >= 48) {
                     it->randIdx = 0;
                 }
-                it->shadows[i].pos.y = 20.0f * g_randTable48[it->randIdx] + it->pos.y - 10.0f;
+                it->drops[i].pos.y = 20.0f * g_randTable48[it->randIdx] + it->pos.y - 10.0f;
                 if (++it->randIdx >= 48) {
                     it->randIdx = 0;
                 }
-                it->shadows[i].pos.z = 20.0f * g_randTable48[it->randIdx] + it->pos.z - 10.0f;
+                it->drops[i].pos.z = 20.0f * g_randTable48[it->randIdx] + it->pos.z - 10.0f;
                 if (++it->randIdx >= 48) {
                     it->randIdx = 0;
                 }
@@ -177,7 +217,7 @@ void clKPBubble::Update() {
 
 void clKPBubble::Draw() {
     int n;
-    BoxSlot *it;
+    FireballSlot *it;
     HSD_DObj *node;
     int i;
 
@@ -224,12 +264,12 @@ void clKPBubble::Draw() {
 
     for (it = slots; it <= &slots[count - 1]; it++) {
         for (i = 0; i < 10; i++) {
-            if (it->shadows[i].scale > 0.0f && Cull_SphereVisible(&it->shadows[i].pos, 10.0f)) {
+            if (it->drops[i].scale > 0.0f && Cull_SphereVisible(&it->drops[i].pos, 10.0f)) {
                 Mtx m;
-                PSMTXScale(m, it->shadows[i].scale, it->shadows[i].scale, it->shadows[i].scale);
-                m[0][3] = it->shadows[i].pos.x;
-                m[1][3] = it->shadows[i].pos.y;
-                m[2][3] = it->shadows[i].pos.z;
+                PSMTXScale(m, it->drops[i].scale, it->drops[i].scale, it->drops[i].scale);
+                m[0][3] = it->drops[i].pos.x;
+                m[1][3] = it->drops[i].pos.y;
+                m[2][3] = it->drops[i].pos.z;
                 ch.PushTransform(m);
             }
         }

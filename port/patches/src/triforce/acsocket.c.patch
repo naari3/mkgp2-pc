@@ -1,6 +1,6 @@
 --- a/src/triforce/acsocket.c
 +++ b/src/triforce/acsocket.c
-@@ -784,6 +784,31 @@ s32 acReadResponse(s32 s) {
+@@ -824,6 +824,31 @@ s32 acReadResponse(s32 s) {
      return ReadResponse(s);
  }
  

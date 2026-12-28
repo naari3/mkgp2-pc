@@ -2,13 +2,15 @@
  * with the mark shown while leading) and clFRnkDisp, which slides it in and, when the
  * item bus reports a hit or an item reaction, moves it to the centre while
  * clFaceEffect plays that reaction. Built with -inline deferred, so the
- * functions come out in reverse source order: clFRnkDisp_UpdateReaction,
+ * functions come out in reverse source order: clFRnkDisp::UpdateReaction,
  * the first in .text, is the last function of the file. */
+#include "game/ItemEffectFlags.h"
 #include "game/types/clFRnkDisp.h"
 #include "game/types/ResCtrl.h"
 #include "game/types/clCarObject.h"
 #include "game/GameIds.h"
 #include "game/KartChoiceOwnerPrivate.h"
+#include "game/CounterPop.h"
 
 extern "C" const float g_faceRankHudPos[2][2] = {
     {64.399994f, 372.8f},
@@ -39,7 +41,7 @@ clFaceRank::clFaceRank(KartDriver *render_, int layer_)
         }
     }
     PreloadResource(resource);
-    PreloadResource(0xc28);
+    PreloadResource(RES_CP_CROWN);
     PreloadResource(texture);
     ResCtrl res;
     res.Clear();
@@ -61,7 +63,7 @@ clFaceRank::clFaceRank(KartDriver *render_, int layer_)
         sprites[1] = res.CreateHandle(layer);
     }
     res.Clear();
-    res.resId = 0xc28;
+    res.resId = RES_CP_CROWN;
     sprites[3] = res.CreateHandle(layer);
     for (int i = 0; i < 4; ++i) {
         SpriteHandle_SetActiveFlag(sprites[i], 0);
@@ -75,57 +77,57 @@ clFaceRank::~clFaceRank() {
     }
 }
 
-extern "C" void clFaceRank_Draw(clFaceRank *self) {
-    if (self->hidden == 1) {
+void clFaceRank::Draw() {
+    if (hidden == 1) {
         return;
     }
     float sy;
     float sx;
-    sx = self->scale * (1.4f * g_faceIconScaleX);
-    sy = self->scale * (1.4f * g_faceIconScaleY);
-    int active = 0;
-    if (self->photo != -1) {
-        SpriteHandle_SetPos(self->sprites[0], self->x, self->y);
-        SpriteHandle_SetScale(self->sprites[0], sx, sy);
-        SpriteHandle_SetCornerAlpha(self->sprites[0], 255);
+    sx = this->scale * (1.4f * g_faceIconScaleX);
+    sy = this->scale * (1.4f * g_faceIconScaleY);
+    unsigned char active = 0;
+    if (photo != -1) {
+        SpriteHandle_SetPos(sprites[0], x, y);
+        SpriteHandle_SetScale(sprites[0], sx, sy);
+        SpriteHandle_SetCornerAlpha(sprites[0], 255);
         active = 1;
     }
-    SpriteHandle_SetActiveFlag(self->sprites[0], active);
-    SpriteHandle_RecomputeCull(self->sprites[0]);
-    float width = 0.9644444f * self->scale;
-    float scale = self->scale;
-    SpriteHandle_SetPos(self->sprites[2], self->x, self->y);
-    SpriteHandle_SetScale(self->sprites[2], width, 0.9761468f * scale);
-    SpriteHandle_SetActiveFlag(self->sprites[2], 1);
-    SpriteHandle_RecomputeCull(self->sprites[2]);
+    SpriteHandle_SetActiveFlag(sprites[0], active);
+    SpriteHandle_RecomputeCull(sprites[0]);
+    float width = 0.9644444f * this->scale;
+    float scale = this->scale;
+    SpriteHandle_SetPos(sprites[2], x, y);
+    SpriteHandle_SetScale(sprites[2], width, 0.9761468f * scale);
+    SpriteHandle_SetActiveFlag(sprites[2], 1);
+    SpriteHandle_RecomputeCull(sprites[2]);
     int offset = 0;
-    float size = self->scale;
-    if (self->photo < 0) {
+    float size = this->scale;
+    if (photo < 0) {
         size *= 1.4f;
-    } else if (self->value == 0) {
+    } else if (value == 0) {
         offset = -10;
     }
-    SpriteHandle_SetPos(self->sprites[1], self->x, self->y + offset);
-    SpriteHandle_SetScale(self->sprites[1], size, size);
-    SpriteHandle_SetActiveFlag(self->sprites[1], 1);
-    SpriteHandle_RecomputeCull(self->sprites[1]);
+    SpriteHandle_SetPos(sprites[1], x, y + offset);
+    SpriteHandle_SetScale(sprites[1], size, size);
+    SpriteHandle_SetActiveFlag(sprites[1], 1);
+    SpriteHandle_RecomputeCull(sprites[1]);
     active = 0;
-    if (g_gameMode != GAMEMODE_TA && self->render->rank == 0) {
-        SpriteHandle_SetPos(self->sprites[3], self->x, self->y - 57.7f);
-        SpriteHandle_SetScale(self->sprites[3], self->scale, self->scale);
+    if (g_gameMode != GAMEMODE_TA && render->rank == 0) {
+        SpriteHandle_SetPos(sprites[3], x, y - 57.7f);
+        SpriteHandle_SetScale(sprites[3], this->scale, this->scale);
         active = 1;
     }
-    SpriteHandle_SetActiveFlag(self->sprites[3], active);
-    SpriteHandle_RecomputeCull(self->sprites[3]);
+    SpriteHandle_SetActiveFlag(sprites[3], active);
+    SpriteHandle_RecomputeCull(sprites[3]);
 }
 
 clFRnkDisp::clFRnkDisp(int layer_)
-    : layer(layer_), phase(PHASE_WAIT), hudRow(1), faceRank(0), faceEffect(0), fade(new clFloatCounter(0.0f)),
-      scale(new clFloatCounter(0.0f)), render(0), state(STATE_IDLE), selected(0), x(0.0f), y(0.0f), vx(0.0f), vy(0.0f) {
-    PreloadResource(0xc2f);
-    PreloadResource(0xc30);
-    PreloadResource(0xc31);
-    fade->Set(440.0f, 0.0f, 7);
+    : layer(layer_), phase(PHASE_WAIT), hudRow(1), faceRank(0), faceEffect(0), slide(new clFloatCounter),
+      scale(new clFloatCounter), render(0), state(STATE_IDLE), selected(0), x(0.0f), y(0.0f), vx(0.0f), vy(0.0f) {
+    PreloadResource(RES_CP_SWIRL);
+    PreloadResource(RES_CP_SPLASH);
+    PreloadResource(RES_CP_DROP);
+    slide->Set(440.0f, 0.0f, 7);
     scale->Set(1.0f, 1.0f, 1);
     if (CardRwAvailable_Get() && !CardRwOff_Get() && Sci2Card_IsCardInReader()) {
         hudRow = 0;
@@ -151,13 +153,16 @@ clFRnkDisp::~clFRnkDisp() {
 
 extern "C" clFRnkDisp *clFRnkDisp_Create(int layer) { return new clFRnkDisp(layer); }
 
-static inline void HideFaceRank(clFaceRank *faceRank) {
-    faceRank->hidden = 1;
+inline void clFaceRank::HideFaceRank() {
+    hidden = 1;
     for (int i = 0; i < 4; ++i) {
-        SpriteHandle_SetActiveFlag(faceRank->sprites[i], 0);
-        SpriteHandle_RecomputeCull(faceRank->sprites[i]);
+        SpriteHandle_SetActiveFlag(sprites[i], 0);
+        SpriteHandle_RecomputeCull(sprites[i]);
     }
 }
+/* The player's face with the rank in the HUD: slides in during the countdown,
+ * pops at "GO". A slide-out just hides it at once (the slide set for it is
+ * never shown). */
 void clFRnkDisp::Update() {
     switch (phase) {
     case PHASE_WAIT:
@@ -166,10 +171,10 @@ void clFRnkDisp::Update() {
         }
         break;
     case PHASE_SLIDE_IN:
-        fade->Step();
-        if (fade->Done()) {
+        slide->Step();
+        if (slide->Done()) {
             phase = PHASE_READY;
-            fade->Set(0.0f, 0.0f, 1);
+            slide->Set(0.0f, 0.0f, 1);
         }
         break;
     case PHASE_READY:
@@ -186,7 +191,7 @@ void clFRnkDisp::Update() {
     case PHASE_SHOWN:
         break;
     case PHASE_SLIDE_OUT: {
-        HideFaceRank(this->faceRank);
+        this->faceRank->HideFaceRank();
         phase = PHASE_HIDDEN;
         this->x = g_faceRankHudPos[hudRow][0];
         this->y = g_faceRankHudPos[hudRow][1];
@@ -204,16 +209,16 @@ void clFRnkDisp::Update() {
         if (hideTimer <= 0) {
             hideTimer = 0;
             phase = PHASE_SLIDE_OUT;
-            fade->Set(0.0f, 440.0f, 7);
+            slide->Set(0.0f, 440.0f, 7);
         }
     }
-    float value = fade->Value();
+    float value = slide->Value();
     float x, y;
     y = g_faceRankHudPos[hudRow][1];
     x = g_faceRankHudPos[hudRow][0] - value;
-    clFRnkDisp_UpdateReaction(this);
+    UpdateReaction();
     if (state != STATE_IDLE) {
-        value = fade->Value();
+        value = slide->Value();
         y = this->y;
         x = this->x - value;
     }
@@ -222,7 +227,7 @@ void clFRnkDisp::Update() {
         faceRank->x = x;
         faceRank->y = y;
         this->faceRank->scale = scale->Value();
-        clFaceRank_Draw(this->faceRank);
+        this->faceRank->Draw();
     }
     if (this->faceEffect) {
         clFaceEffect *faceEffect = this->faceEffect;
@@ -232,14 +237,7 @@ void clFRnkDisp::Update() {
         this->faceEffect->Update(1);
     }
     scale->Step();
-    if (scale->Done()) {
-        value = scale->Value();
-        if (1.2f == value) {
-            scale->Set(1.2f, 1.0f, 4);
-        } else if (1.0f == value) {
-            scale->Set(1.0f, 1.0f, 1);
-        }
-    }
+    ScaleCounter_ContinuePop(scale);
 }
 
 void clFRnkDisp::Draw() {
@@ -250,123 +248,121 @@ void clFRnkDisp::Draw() {
     }
 }
 
-void clFRnkDisp::Request() {
+void clFRnkDisp::Start(int delay) {
     if (phase < PHASE_SLIDE_OUT) {
         phase = PHASE_SLIDE_OUT;
     }
 }
 
 /* Keep the bus test and the reaction check in the same inline operation. */
-static inline unsigned char TestBusFlag(ItemEffectBus *status, unsigned long long mask) {
-    unsigned char hit;
-    if ((status->mask & mask) == 0) {
-        hit = 0;
-    } else {
-        hit = 1;
-    }
-    return hit;
-}
-static inline unsigned char ReactionChanged(ItemEffectBus *status, int reaction) {
-    unsigned char changed = TestBusFlag(status, 0x10000ULL);
+#include "game/ItemEffectBusPrivate.h"
+
+inline unsigned char ItemEffectBus::ReactionChanged(int reaction) {
+    unsigned char changed = HasFlag(ITEMFX_ITEM_STRUCK);
     if (changed) {
         changed = reaction != -1;
     }
     return changed;
 }
-extern "C" void clFRnkDisp_UpdateReaction(clFRnkDisp *self) {
-    ItemEffectBus *status = self->render->itemBus;
-    int reaction = -1;
-    if (TestBusFlag(status, 0x800000000ULL)) {
-        reaction = 0;
-    } else if (status->mask & 0x1000000000ULL) {
-        reaction = 4;
-    } else if (status->mask & 0x200ULL) {
-        reaction = 2;
-    } else if (status->mask & 0x80000000000ULL) {
-        reaction = 3;
-    } else if (status->mask & 0x4000000000000ULL) {
-        reaction = 5;
-    } else if (status->mask & 0x8000000000000ULL) {
-        reaction = 6;
-    } else if (status->mask & 0x10000000000000ULL) {
-        int n = KartSlot_GetHitFaceVariant(self->render);
+/* When the player is newly struck by a face item (graffiti, Wario's nose,
+ * pie, pump, Waluigi missile, giant pencil, mask) the face flies to the
+ * middle of the screen (g_faceRankCenterPos), plays that reaction and flies
+ * back; another hit on the way back sends it in again. A rain, thunder or
+ * snow cloud cancels the reaction and hides the face effect. */
+void clFRnkDisp::UpdateReaction() {
+    ItemEffectBus *status = render->itemBus;
+    int reaction = clFaceEffect::FACEMARK_NONE;
+    if (status->HasFlag(ITEMFX_RAKUGAKI)) {
+        reaction = clFaceEffect::FACEMARK_PEN;
+    } else if (status->HasFlag(ITEMFX_HANAKUSO)) {
+        reaction = clFaceEffect::FACEMARK_WARIO;
+    } else if (status->HasFlag(ITEMFX_PIE)) {
+        reaction = clFaceEffect::FACEMARK_PIE;
+    } else if (status->HasFlag(ITEMFX_PUMP_HIT)) {
+        reaction = clFaceEffect::FACEMARK_PUMP;
+    } else if (status->HasFlag(ITEMFX_HIGE_MISSILE)) {
+        reaction = clFaceEffect::FACEMARK_WALUIGI;
+    } else if (status->HasFlag(ITEMFX_DODEKA_ENPITU)) {
+        reaction = clFaceEffect::FACEMARK_PENCIL;
+    } else if (status->HasFlag(ITEMFX_KAMEN)) {
+        int n = render->GetMaskVariant();
         if (n < 0) {
-            reaction = 7;
+            reaction = clFaceEffect::FACEMARK_MASK;
         } else {
-            reaction = n + 7;
+            reaction = n + clFaceEffect::FACEMARK_MASK;
         }
-    } else if (status->mask & 0x100000ULL) {
+    } else if (status->HasFlag(ITEMFX_AMA_GUMO)) {
         reaction = -2;
-    } else if (status->mask & 0x200000ULL) {
+    } else if (status->HasFlag(ITEMFX_RAI_UN)) {
         reaction = -2;
-    } else if (status->mask & 0x400000ULL) {
+    } else if (status->HasFlag(ITEMFX_YUKI_GUMO)) {
         reaction = -2;
     }
-    unsigned char changed = ReactionChanged(status, reaction);
+    unsigned char changed = status->ReactionChanged(reaction);
     if (changed) {
-        self->selected = reaction;
+        selected = reaction;
     }
     if (reaction == -2) {
-        self->state = clFRnkDisp::STATE_RESET;
-        self->faceEffect->Hide();
+        state = STATE_RESET;
+        faceEffect->Hide();
     }
-    switch (self->state) {
-    case clFRnkDisp::STATE_IDLE:
+    switch (state) {
+    case STATE_IDLE:
         if (changed) {
-            self->selected = reaction;
-            self->x = g_faceRankHudPos[self->hudRow][0];
-            self->y = g_faceRankHudPos[self->hudRow][1];
-            self->vx = 0.2f * (g_faceRankCenterPos[0] - self->x);
-            self->vy = 0.2f * (g_faceRankCenterPos[1] - self->y);
-            self->state = clFRnkDisp::STATE_MOVE_IN;
-            self->faceEffect->SetMode(self->selected);
+            selected = reaction;
+            x = g_faceRankHudPos[hudRow][0];
+            y = g_faceRankHudPos[hudRow][1];
+            vx = 0.2f * (g_faceRankCenterPos[0] - x);
+            vy = 0.2f * (g_faceRankCenterPos[1] - y);
+            state = STATE_MOVE_IN;
+            faceEffect->SetMode(selected);
         }
         break;
-    case clFRnkDisp::STATE_MOVE_IN:
-        self->vx *= 0.9f;
-        self->vy *= 0.9f;
-        self->x += self->vx;
-        self->y += self->vy;
-        if (self->x >= g_faceRankCenterPos[0]) {
-            self->x = g_faceRankCenterPos[0];
-            self->y = g_faceRankCenterPos[1];
-            self->state = clFRnkDisp::STATE_SHOW;
-            self->faceEffect->Force(self->selected);
+    case STATE_MOVE_IN:
+        vx *= 0.9f;
+        vy *= 0.9f;
+        x += vx;
+        y += vy;
+        if (x >= g_faceRankCenterPos[0]) {
+            x = g_faceRankCenterPos[0];
+            y = g_faceRankCenterPos[1];
+            state = STATE_SHOW;
+            faceEffect->Force(selected);
         }
         break;
-    case clFRnkDisp::STATE_SHOW:
+    case STATE_SHOW:
         if (changed) {
-            self->faceEffect->Request(self->selected);
+            faceEffect->Request(selected);
         }
-        if (self->faceEffect->IsIdle() == 1) {
-            self->vx = 0.2f * (g_faceRankHudPos[self->hudRow][0] - self->x);
-            self->vy = 0.2f * (g_faceRankHudPos[self->hudRow][1] - self->y);
-            self->state = clFRnkDisp::STATE_MOVE_BACK;
+        if (faceEffect->IsIdle() == 1) {
+            vx = 0.2f * (g_faceRankHudPos[hudRow][0] - x);
+            vy = 0.2f * (g_faceRankHudPos[hudRow][1] - y);
+            state = STATE_MOVE_BACK;
         }
         break;
-    case clFRnkDisp::STATE_MOVE_BACK:
+    case STATE_MOVE_BACK:
         if (changed) {
-            self->vx = 0.2f * (g_faceRankCenterPos[0] - self->x);
-            self->vy = 0.2f * (g_faceRankCenterPos[1] - self->y);
-            self->state = clFRnkDisp::STATE_MOVE_IN;
+            vx = 0.2f * (g_faceRankCenterPos[0] - x);
+            vy = 0.2f * (g_faceRankCenterPos[1] - y);
+            state = STATE_MOVE_IN;
         } else {
-            self->vx *= 0.9f;
-            self->vy *= 0.9f;
-            self->x += self->vx;
-            self->y += self->vy;
-            if (self->x <= g_faceRankHudPos[self->hudRow][0]) {
-                self->x = g_faceRankHudPos[self->hudRow][0];
-                self->y = g_faceRankHudPos[self->hudRow][1];
-                self->state = clFRnkDisp::STATE_RESET;
-                self->faceEffect->FadeOut();
+            vx *= 0.9f;
+            vy *= 0.9f;
+            x += vx;
+            y += vy;
+            if (x <= g_faceRankHudPos[hudRow][0]) {
+                x = g_faceRankHudPos[hudRow][0];
+                y = g_faceRankHudPos[hudRow][1];
+                state = STATE_RESET;
+                faceEffect->FadeOut();
             }
         }
         break;
-    case clFRnkDisp::STATE_RESET:
-        self->x = g_faceRankHudPos[self->hudRow][0];
-        self->y = g_faceRankHudPos[self->hudRow][1];
-        self->state = clFRnkDisp::STATE_IDLE;
-        self->selected = 0;
+    case STATE_RESET:
+        x = g_faceRankHudPos[hudRow][0];
+        y = g_faceRankHudPos[hudRow][1];
+        state = STATE_IDLE;
+        selected = 0;
         break;
     }
 }
