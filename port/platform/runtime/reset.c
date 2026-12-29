@@ -47,7 +47,7 @@
 #include <windows.h>
 #else
 #ifdef MKGP2PC_SANITIZE
-#include <sanitizer/common_interface_defs.h>
+#include <sanitizer/coverage_interface.h>
 #endif
 #include <dirent.h>
 #include <fcntl.h>
