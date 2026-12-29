@@ -86,11 +86,13 @@ Errors in the restoration (fixed in mkgp2-decomp, main.dol unchanged):
   Fixed in mkgp2-decomp 19dcba2c0; arrives with the next upstream sync.
 
 The game's own faults. The data around them is laid out as on the console,
-so the PC reads and writes the same neighbours unless noted:
+so the PC reads and writes the same neighbours unless noted. mkgp2-decomp
+docs/notes/original_bugs.md ("Reads and writes outside an array") lists
+them with the console address and the value main.dol has there:
 
 | Where | What |
 |---|---|
-| `ClStream_PlayStereo` (ClStream.cpp) | with no free stream (`i` or `j` is -1) it writes `g_ClStreams[-1].state`, 4 bytes in front of the array (result and accolade music) |
+| `ClStream_PlayStereo` (ClStream.cpp) | with no free stream (`i` or `j` is -1) it writes `g_ClStreams[-1].state`: 0x78 bytes in front of the array, the byte `g_soundVoices[28].category` (result and accolade music) |
 | `ItemClass_LookupBounded` (KartItem.cpp `ItemStateMachine`) | with no item (`-1`) reads `g_itemClassTable[-1].targetPick` every frame |
 | `ResourceTable_Find` | the cache key starts at -1, so id -1 gives `&kResourceTableMain[-1]`; `ResourceTable_GetSizeXY` reads it (`ResCtrl::IsOnScreen`, the coin mileage item window) |
 | `HitMessageOverlay_Show` | `g_hitCharaSE` has 11 entries; characters 11 and 12 read the next table's floats (1.3f, 1.0f) as sound ids |
@@ -100,7 +102,7 @@ so the PC reads and writes the same neighbours unless noted:
 | `TextManager::ApplyAlign` | `glyphs[-1]` for an empty text |
 | `OjamaScreen_Render` (DrawEffectSpriteFx.cpp) | binds its local `m34` to the sprite's model; the next frame's `SpriteSlot::TickAnim` reads the dead stack frame through it (Render binds again before drawing) |
 | `ChoicePanel::PlaceTexts` | `Sprite::Sample` leaves the sample untouched when the animation has no joint 0x23E5 / 0x1ECD (the card read panel): the label alpha comes from an uninitialised stack value |
-| `TaPassword_Build` | the seed `(unsigned)(1000 * ms since boot)` passes 2^32 after 71.6 minutes; the console then saturates to 0xFFFFFFFF |
+| `TaPassword_Build` | the seed `(unsigned)(1000 * ms of OSGetTime())`: the time base counts from 2000-01-01, so the console always saturates to 0xFFFFFFFF (the port too since PR 131 and 133) |
 | `course_update::PeerCourse` (flow_course.cpp, versus) | a peer's round 127 (all bits of the host snapshot's track field) indexes `g_courseRowLayouts[127]`. Not known whether a cabinet sends 127 there too |
 
 Faults of the PC port:
@@ -119,7 +121,14 @@ Reports that are not faults: pointers formed past an array and not used
 outside 0..255 (same result on both), `rand() % counts[...]` with an empty
 entry in `clDNFlash` (`mwcc_int_div.py` gives the console's result already).
 
-Challenge games: a play with `g_cupId` 9 written before the race, and the
-GP plays of round 3 of cups 5 and 6 that won the cup, entered the challenge
-flow (flow 15) and left it to the attract loop after about 18 seconds
-without input; they are not played through.
+Challenge games: `port/tools/sanitize_play.py ch` plays the eight of them
+(cups 9 to 16, written as `g_cupId` on GP_PLEASE): the cup's demo, then the
+game in flow 15 with the accelerator held and the wheel weaving, until the
+time runs out, then the result screens and the attract loop. All eight
+went round (2026-12-29, after PR 134) and reported nothing that the races
+had not reported already. The automatic driver does not drive them: they
+have no course path (only the Rainbow game builds a `PathManager`, for its
+rival, and keeps it in the game object), and each has its own aim (push the
+watermelon over the goal line, drive backwards to it, pass the gates, jump
+from the ramp, race the rival, collect coins), so no play reaches a goal
+and the code after one (the winning result, its coins) is not covered.

@@ -2,7 +2,7 @@
 """Plays every course on the sanitizer build and lists what the sanitizers
 reported (docs/port/sanitize.md).
 
-    python3 port/tools/sanitize_play.py --iso /path/to/the.iso [gp] [ta] [--jobs 3]
+    python3 port/tools/sanitize_play.py --iso /path/to/the.iso [gp] [ta] [ch] [--jobs 3]
     python3 port/tools/sanitize_play.py --report build/sanitize_play
 
 Each play is one copy of build/pc-census-san/mkgp2-nogfx in its own folder
@@ -14,6 +14,13 @@ SetCourseParams sets from g_cupCourseEntries, src/game/clFlow.cpp) with the
 control port's w32, the automatic driver races, and no input follows until
 the attract loop is back. One play per distinct course of each cup: the
 eight rounds of a cup name 4 to 6 courses (short, long, variants, reverse).
+
+ch plays the eight challenge games (cups 9 to 16): g_cupId on GP_PLEASE
+makes GameMode_DispatchSceneInit start the cup's demo, which leads to the
+game (flow 15, MiniGame_CreateByCupId). Those have no course path for the
+automatic driver, so the play holds the accelerator and weaves the wheel
+until the time runs out (KP's coin game ends without the race-ended flag),
+then waits for the attract loop like the others.
 
 The report (report.txt in --work, also printed) gives each place a sanitizer
 named once, with how many plays reached it, the first play and the first
@@ -52,6 +59,9 @@ def plays(modes):
     table = course_table()
     out = []
     for mode in modes:
+        if mode == "ch":
+            out += [(f"ch_cup{cup}", "ch", cup, 0, (0, 0, 0)) for cup in range(9, 17)]
+            continue
         for cup in range(1, 9):
             seen = set()
             for rnd in range(8):
@@ -75,7 +85,7 @@ def play(args, k, spec):
     log = open(os.path.join(work, "log.txt"), "w")
     p = subprocess.Popen([os.path.abspath(args.exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT,
                          start_new_session=True)
-    before = {"gp": "37", "ta": "38"}[mode]
+    before = {"gp": "37", "ta": "38", "ch": "37"}[mode]
     choice = {"g_cupId": cup, "g_roundIndex": rnd, "g_longRoundFlag": long_round,
               "g_courseVariantIdx": variant, "g_reverseRoundFlag": reverse}
     result = "the control port did not answer"
@@ -119,14 +129,21 @@ def play(args, k, spec):
             c.send("wait 40")
             if held:
                 c.send("release cancel")
-        c.send("wait 200")
-        c.send("autodrive on")
-        nodes = " ".join(c.send("path")[1])
+        if mode == "ch":
+            nodes, k = "challenge game", 0
+        else:
+            c.send("wait 200")
+            c.send("autodrive on")
+            nodes = " ".join(c.send("path")[1])
         start, ended, back = time.time(), False, False
         while time.time() - start < args.limit and p.poll() is None:
             time.sleep(2)
             d = st()
             ended = ended or d.get("race_ended") == "1"
+            if mode == "ch" and d.get("flow") == "15":
+                k += 1
+                c.send("accel 1")
+                c.send("steer %s" % ("0.6" if k % 4 < 2 else "-0.6"))
             if d.get("flow") == "3" and d.get("scene") == "2":
                 back = True
                 c.send("wait 300")
@@ -191,7 +208,7 @@ def report(work):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("modes", nargs="*", default=["gp", "ta"], help="gp, ta")
+    ap.add_argument("modes", nargs="*", default=["gp", "ta"], help="gp, ta, ch")
     ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO", ""))
     ap.add_argument("--exe", default=os.path.join(ROOT, "build", "pc-census-san", "mkgp2-nogfx"))
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "sanitize_play"))
