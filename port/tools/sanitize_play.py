@@ -180,6 +180,11 @@ def play(args, k, spec):
         except Exception:
             pass
         time.sleep(3)
+    except Exception as e:
+        # a copy that dies mid-play closes the control port: that play's
+        # result, not the end of the run
+        time.sleep(3)
+        result = f"ENDED with status {p.poll()} ({e})"
     finally:
         try:
             os.killpg(p.pid, 9)
