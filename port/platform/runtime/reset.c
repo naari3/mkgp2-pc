@@ -46,6 +46,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <dirent.h>
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -230,6 +232,28 @@ __attribute__((constructor(101))) static void reset_start(void) {
   }
 }
 
+/* Every descriptor but the three standard ones ends with this image. execv
+ * keeps open files and sockets that were not opened close-on-exec: the
+ * control port's listening socket among them, which kept the port taken, so
+ * the program after the reset could not open it ("cannot be opened") and a
+ * connected client waited for an answer from no one. The link's sockets
+ * would stay bound the same way. */
+static void close_on_exec_all(void) {
+  DIR* d = opendir("/proc/self/fd");
+  if (d == NULL) {
+    return;
+  }
+  int own = dirfd(d);
+  struct dirent* e;
+  while ((e = readdir(d)) != NULL) {
+    int fd = atoi(e->d_name);
+    if (fd > 2 && fd != own) {
+      fcntl(fd, F_SETFD, fcntl(fd, F_GETFD) | FD_CLOEXEC);
+    }
+  }
+  closedir(d);
+}
+
 static void restart(void) {
   uint32_t size = next_size();
   static char text[2 * REGION_MAX + 1];
@@ -264,6 +288,7 @@ static void restart(void) {
   fprintf(stderr, "reset: starting again, %u bytes saved\n", (unsigned)size);
   mkgp2pc_baseboard_flush();
   fflush(NULL);
+  close_on_exec_all();
   execv("/proc/self/exe", argv);
   perror("reset: execv");
   _exit(1);
