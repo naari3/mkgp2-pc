@@ -36,7 +36,7 @@ _DEF = re.compile(
 # namespace-scope `const` in C++ (internal linkage there, `_ZL<length><name>`
 # in the object). Upstream moves data out of the generated autodata files
 # into the units that own it, often as such constants, and the code goes on
-# reading the neighbours through one anchor (card_pack takes its field names
+# reading the neighbours through one anchor (card_pack__FP10PlayerDataPUci takes its field names
 # from a pointer table 0x18F0 bytes after PlayerData's first table).
 _DEF_LOCAL = re.compile(
     r'^(@([\w.$]+) = internal (?:unnamed_addr )?)(global|constant) ([^\n]*?), align (\d+)', re.M)
@@ -153,7 +153,7 @@ def bss_script(bss, host_sizes, notes, noload=True):
     """Zero-initialised objects: one block per original section, and every
     object's name assigned to its original offset in it (an assignment in
     the script replaces the definitions in the object files). The code
-    clears and indexes across object boundaries there (ItemObjectManager_Init
+    clears and indexes across object boundaries there (ItemObjectManager_Init__Fv
     clears 0x1EC00 bytes of an object symbols.txt gives 0x1E4CB), so the
     neighbours have to be the original ones. An object whose host definition
     is larger than the room up to the next one keeps its own definition.

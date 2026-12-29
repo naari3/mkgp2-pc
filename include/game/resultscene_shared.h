@@ -57,9 +57,7 @@ extern const PopupAnim g_titlePopupAnims[4];
 
 #include "game/types/ChoicePanel.h"
 
-extern "C" {
 #include "game/SpriteHandle.h"
-}
 
 #include "game/singleton/TimerDisp.h"
 
@@ -84,20 +82,18 @@ struct clCSPartsGetTitle : clCTaskInterface {
     };
     clCSPartsGetTitle(int mode, int id);
     virtual void Draw();
-    virtual void Update();
+    virtual void run();
     virtual ~clCSPartsGetTitle();
     virtual void Finish();
     int mode;
     int state;  /* enum State */
     float timer;
     unsigned char flag;
-    char pad1d[3];
     float timer2;
     float scale;
     int resource;
     unsigned char hasTitle;
     bool titleChanged;
-    char pad2e[2];
     int title, rank, character;
     int sprite;
     TextManager *texts[2];
@@ -105,6 +101,9 @@ struct clCSPartsGetTitle : clCTaskInterface {
     SpritePairOwner *prompt;
     ChoicePanel *detail;
     float alpha;
+
+    void SaveTitle();    /* keeps the new title on the card data when it changed */
+    void DeletePrompt();
 };
 
 #include "game/types/clInputInterface.h"
@@ -125,8 +124,9 @@ extern "C" {
 
 #include "game/types/operator_new.h"
 
-extern PopupInfo *g_popupInfoByLang[2];
+}
 #include "game/BootDispatcher.h"
+extern "C" {
 
 #include "game/PopupInline.h"
 
@@ -165,6 +165,7 @@ struct ResultFlakes {
     ResultStar e[3];
     ResultFlakes();
     void Update();
+    void Spawn();
     ~ResultFlakes() {
         delete a;
         delete b;
@@ -174,24 +175,24 @@ struct ResultFlakes {
 extern "C" {
 
 static inline void ResultStar_Draw(ResultFlakes *p, ResultStar *e) {
-        if (e->on >= 0) {
-            for (int j = 0; j < 10; j++) {
-                if (e->subs[j].n >= 0) {
-                    float t;
-                    float ssc = 0.035f * (t = 1.0f - (float)e->subs[j].n / 15.0f);
-                    clCSModel *b = p->b;
-                    b->SetScreenPos(e->subs[j].x, e->subs[j].y);
-                    p->b->SetAlpha(t);
-                    p->b->SetScale(ssc, ssc, ssc);
-                    p->b->Draw();
-                }
+    if (e->on >= 0) {
+        for (int j = 0; j < 10; j++) {
+            if (e->subs[j].n >= 0) {
+                float t;
+                float ssc = 0.035f * (t = 1.0f - (float)e->subs[j].n / 15.0f);
+                clCSModel *b = p->b;
+                b->SetScreenPos(e->subs[j].x, e->subs[j].y);
+                p->b->SetAlpha(t);
+                p->b->SetScale(ssc, ssc, ssc);
+                p->b->Draw();
             }
-            float sc = 0.05f * e->scale;
-            p->a->SetScreenPos(e->x, e->y);
-            p->a->SetRotation(MTXDegToRad(e->rx), MTXDegToRad(e->ry), MTXDegToRad(e->rz));
-            p->a->SetScale(sc, sc, sc);
-            p->a->Draw();
         }
+        float sc = 0.05f * e->scale;
+        p->a->SetScreenPos(e->x, e->y);
+        p->a->SetRotation(MTXDegToRad(e->rx), MTXDegToRad(e->ry), MTXDegToRad(e->rz));
+        p->a->SetScale(sc, sc, sc);
+        p->a->Draw();
+    }
 }
 
 static inline void ResultFlakes_Draw(ResultFlakes *p) {
@@ -222,19 +223,19 @@ static inline bool RSDetail_Accept(ChoicePanel *d) {
     return RSDetail_Mode(d) == 0;
 }
 
-static inline void RSSub_SaveTitle(clCSPartsGetTitle *s) {
+inline void clCSPartsGetTitle::SaveTitle() {
     clRankLog *t = teSingleton<clRankLog>::GetInstance();
-    if (s->titleChanged == 1 && t && t->GetTitleResult(&s->title, &s->rank, &s->character) == 1) {
-        g_playerData.title = s->title;
-        g_playerData.titleParam = s->rank;
-        g_playerData.titleName = s->character;
+    if (titleChanged == 1 && t && t->GetTitleResult(&title, &rank, &character) == 1) {
+        g_playerData.title = title;
+        g_playerData.titleParam = rank;
+        g_playerData.titleName = character;
     }
 }
 
-static inline void RSSub_DeletePrompt(clCSPartsGetTitle *s) {
-    if (s->prompt) {
-        delete s->prompt;
-        s->prompt = 0;
+inline void clCSPartsGetTitle::DeletePrompt() {
+    if (prompt) {
+        delete prompt;
+        prompt = 0;
     }
 }
 
@@ -262,16 +263,15 @@ static inline void ResultStar_AdvanceSparkles(ResultStar *entry) {
         }
     }
 }
-
-static inline void ResultFlakes_Spawn(ResultFlakes *p) {
+inline void ResultFlakes::Spawn() {
     for (int i = 0; i < 3; ++i) {
-        if (p->e[i].on < 0) {
-            p->e[i].on = 0;
-            p->e[i].vx = 0.1f * (float)-(rand() % 20 + 40);
-            p->e[i].vy = 0.0f;
-            p->e[i].vz = 0.0f;
-            p->e[i].x = 400.0f + (float)(rand() % 600);
-            p->e[i].y = -20.0f;
+        if (e[i].on < 0) {
+            e[i].on = 0;
+            e[i].vx = 0.1f * (float)-(rand() % 20 + 40);
+            e[i].vy = 0.0f;
+            e[i].vz = 0.0f;
+            e[i].x = 400.0f + (float)(rand() % 600);
+            e[i].y = -20.0f;
             break;
         }
     }
@@ -360,6 +360,7 @@ struct ResultKartSet {
     unsigned char on;   /* draw the karts */
     unsigned char on2;  /* stop wrapping them round */
 };
+
 static inline void KartSet_Draw(ResultKartSet *k) {
     if (k->on) {
         SetCourseScene3D(k->cam);

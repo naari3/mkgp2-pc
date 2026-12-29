@@ -127,21 +127,9 @@ unsigned char g_g2dDrawMode;
 G2DCachedDraw g_g2dCachedDraw;
 }
 
-/* fakematch (register allocation): positions go through these two.
- * natural: GXPosition2f32 / GXPosition3f32; with the dolphin/gx inlines
- * clSprite::Draw takes its float registers in another order (12-27). Colours and texture coordinates use the
- * GX inlines. */
-static void FifoPosition2(float x, float y) {
-    *(volatile float *)0xCC008000 = x;
-    *(volatile float *)0xCC008000 = y;
-}
-static void FifoPosition3(float x, float y, float z) {
-    FifoPosition2(x, y);
-    *(volatile float *)0xCC008000 = z;
-}
 /* corners of a rotated, scaled quad */
 struct RotatedQuad {
-    float x0, y0, x1, y1, x2, y2, x3, y3;
+    float corners[4][2]; /* x, y */
     RotatedQuad(G2DDrawDesc *d) {
         float h, w, top, left, sinPart, dx, cosPart;
         double width = __fabs(d->width * d->scaleX);
@@ -166,24 +154,19 @@ struct RotatedQuad {
         top = centerY - dy;
         float right = centerX + dx;
         float bottom = centerY + dy;
-        x0 = wx + left;
-        y0 = top - sinPart;
-        x1 = wx + right;
-        y1 = bottom - sinPart;
-        x2 = right - wx;
-        y2 = sinPart + bottom;
-        x3 = left - wx;
-        y3 = sinPart + top;
+        corners[0][0] = wx + left;
+        corners[0][1] = top - sinPart;
+        corners[1][0] = wx + right;
+        corners[1][1] = bottom - sinPart;
+        corners[2][0] = right - wx;
+        corners[2][1] = sinPart + bottom;
+        corners[3][0] = left - wx;
+        corners[3][1] = sinPart + top;
     }
     ~RotatedQuad() {}
+    float X(int i) const { return corners[i][0]; }
+    float Y(int i) const { return corners[i][1]; }
 };
-
-static void FifoPositionAtDepth(float x, float y, const G2DDrawDesc *description) {
-    float z = description->z;
-    FifoPosition3(x, y, z);
-}
-
-/* ==== definitions, highest address first ==== */
 
 void clTile::Setup() {
     GXSetNumTexGens(0);
@@ -206,22 +189,22 @@ void clTile::Draw() {
     RotatedQuad quad(desc);
     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     if (!depth) {
-        FifoPosition2(quad.x0, quad.y0);
+        GXPosition2f32(quad.X(0), quad.Y(0));
         GXColor1u32(desc->colors[0]);
-        FifoPosition2(quad.x1, quad.y1);
+        GXPosition2f32(quad.X(1), quad.Y(1));
         GXColor1u32(desc->colors[1]);
-        FifoPosition2(quad.x2, quad.y2);
+        GXPosition2f32(quad.X(2), quad.Y(2));
         GXColor1u32(desc->colors[2]);
-        FifoPosition2(quad.x3, quad.y3);
+        GXPosition2f32(quad.X(3), quad.Y(3));
         GXColor1u32(desc->colors[3]);
     } else {
-        FifoPositionAtDepth(quad.x0, quad.y0, desc);
+        GXPosition3f32(quad.X(0), quad.Y(0), desc->z);
         GXColor1u32(desc->colors[0]);
-        FifoPositionAtDepth(quad.x1, quad.y1, desc);
+        GXPosition3f32(quad.X(1), quad.Y(1), desc->z);
         GXColor1u32(desc->colors[1]);
-        FifoPositionAtDepth(quad.x2, quad.y2, desc);
+        GXPosition3f32(quad.X(2), quad.Y(2), desc->z);
         GXColor1u32(desc->colors[2]);
-        FifoPositionAtDepth(quad.x3, quad.y3, desc);
+        GXPosition3f32(quad.X(3), quad.Y(3), desc->z);
         GXColor1u32(desc->colors[3]);
     }
 }
@@ -248,22 +231,22 @@ void clLightSpr::Draw() {
     RotatedQuad quad(desc);
     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     if (!depth) {
-        FifoPosition2(quad.x0, quad.y0);
+        GXPosition2f32(quad.X(0), quad.Y(0));
         GXTexCoord2f32(desc->u0, desc->v0);
-        FifoPosition2(quad.x1, quad.y1);
+        GXPosition2f32(quad.X(1), quad.Y(1));
         GXTexCoord2f32(desc->u0, desc->v1);
-        FifoPosition2(quad.x2, quad.y2);
+        GXPosition2f32(quad.X(2), quad.Y(2));
         GXTexCoord2f32(desc->u1, desc->v1);
-        FifoPosition2(quad.x3, quad.y3);
+        GXPosition2f32(quad.X(3), quad.Y(3));
         GXTexCoord2f32(desc->u1, desc->v0);
     } else {
-        FifoPositionAtDepth(quad.x0, quad.y0, desc);
+        GXPosition3f32(quad.X(0), quad.Y(0), desc->z);
         GXTexCoord2f32(desc->u0, desc->v0);
-        FifoPositionAtDepth(quad.x1, quad.y1, desc);
+        GXPosition3f32(quad.X(1), quad.Y(1), desc->z);
         GXTexCoord2f32(desc->u0, desc->v1);
-        FifoPositionAtDepth(quad.x2, quad.y2, desc);
+        GXPosition3f32(quad.X(2), quad.Y(2), desc->z);
         GXTexCoord2f32(desc->u1, desc->v1);
-        FifoPositionAtDepth(quad.x3, quad.y3, desc);
+        GXPosition3f32(quad.X(3), quad.Y(3), desc->z);
         GXTexCoord2f32(desc->u1, desc->v0);
     }
 }
@@ -310,29 +293,29 @@ void clSprite::Draw() {
     RotatedQuad quad(desc);
     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
     if (!depth) {
-        FifoPosition2(quad.x0, quad.y0);
+        GXPosition2f32(quad.X(0), quad.Y(0));
         GXColor1u32(desc->colors[0]);
         GXTexCoord2f32(desc->u0, desc->v0);
-        FifoPosition2(quad.x1, quad.y1);
+        GXPosition2f32(quad.X(1), quad.Y(1));
         GXColor1u32(desc->colors[1]);
         GXTexCoord2f32(desc->u0, desc->v1);
-        FifoPosition2(quad.x2, quad.y2);
+        GXPosition2f32(quad.X(2), quad.Y(2));
         GXColor1u32(desc->colors[2]);
         GXTexCoord2f32(desc->u1, desc->v1);
-        FifoPosition2(quad.x3, quad.y3);
+        GXPosition2f32(quad.X(3), quad.Y(3));
         GXColor1u32(desc->colors[3]);
         GXTexCoord2f32(desc->u1, desc->v0);
     } else {
-        FifoPositionAtDepth(quad.x0, quad.y0, desc);
+        GXPosition3f32(quad.X(0), quad.Y(0), desc->z);
         GXColor1u32(desc->colors[0]);
         GXTexCoord2f32(desc->u0, desc->v0);
-        FifoPositionAtDepth(quad.x1, quad.y1, desc);
+        GXPosition3f32(quad.X(1), quad.Y(1), desc->z);
         GXColor1u32(desc->colors[1]);
         GXTexCoord2f32(desc->u0, desc->v1);
-        FifoPositionAtDepth(quad.x2, quad.y2, desc);
+        GXPosition3f32(quad.X(2), quad.Y(2), desc->z);
         GXColor1u32(desc->colors[2]);
         GXTexCoord2f32(desc->u1, desc->v1);
-        FifoPositionAtDepth(quad.x3, quad.y3, desc);
+        GXPosition3f32(quad.X(3), quad.Y(3), desc->z);
         GXColor1u32(desc->colors[3]);
         GXTexCoord2f32(desc->u1, desc->v0);
     }
@@ -397,7 +380,6 @@ TPLHolder::~TPLHolder() {
     SAFE_DELETE(p);
 }
 
-extern "C" {
 /* Enters the 2D pass (saves the GX state, sets the depth test and the overlay
  * view). Callers draw between it and G2D_End. */
 void G2D_Begin(unsigned int mode) {
@@ -426,11 +408,9 @@ void G2D_End(void) {
     HSD_StateInvalidate(HSD_STATE_ALL);
 }
 
-/* 0x801F7B74 */
 void TPLHolder::DrawAtZ(G2DSprite *self, float z) {
     self->z = z;
     Draw(self);
-}
 }
 
 /* The vertex format of colour and UVs (tint and silhouette use the second
@@ -447,14 +427,14 @@ inline void clSprite::SetMixFormat() {
         GXSetVtxAttrFmtv(GX_VTXFMT0, &mixFlatS56[offset]);
     }
 }
+
 /* Loads the sprite's texture (and its palette) into texture map 7 unless it
  * is the one loaded last. */
 inline void TPLHolder::LoadTexture(G2DSprite *s) {
-    clTPLLoad *bank = p;
-    TPLTexture *entries = bank->GetTextures();
+    TPLTexture *entries = p->GetTextures();
     if (g_g2dCachedDraw.texture != &entries[s->texIndex]) {
         g_g2dCachedDraw.texture = &entries[s->texIndex];
-        TEXDescriptor *entry = TEXGetPaletteEntry(bank->palette, s->texIndex);
+        TEXDescriptor *entry = TEXGetPaletteEntry(p->palette, s->texIndex);
         if (!entry->clut) {
             GXLoadTexObj(&entries[s->texIndex].texObj, GX_TEXMAP7);
         } else {
@@ -552,7 +532,6 @@ inline void G2DSprite::Wrap() {
     }
 }
 
-extern "C" {
 void G2DSprite::SetPos(float x, float y, float z) {
     this->x = x;
     this->y = y;
@@ -565,10 +544,9 @@ void G2DSprite::SetPos(Vec2f *pos, float z) {
 }
 
 void G2DSprite::SetCenter(Vec2f *base, float z) {
-    float x = base->x;
     float y = base->y;
 
-    this->x = x + 0.5f * width;
+    this->x = base->x + 0.5f * width;
     this->y = y + 0.5f * height;
     this->z = z;
     Wrap();
@@ -641,7 +619,6 @@ inline void G2DSprite::SetRect(float x, float y, float w, float h, unsigned char
 
 void G2DSprite::SetRect(G2DRect *rect, unsigned char flipX, unsigned char flipY) {
     SetRect(rect->x, rect->y, rect->width, rect->height, flipX, flipY);
-}
 }
 
 /* The same for a rectangle with two leading words. */

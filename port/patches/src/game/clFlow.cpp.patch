@@ -1,6 +1,6 @@
 --- a/src/game/clFlow.cpp
 +++ b/src/game/clFlow.cpp
-@@ -287,22 +287,30 @@ clFlow::clFlow() {
+@@ -319,22 +319,30 @@ clFlow::clFlow() {
                  SetTimerModeEnabled(0);
              }
              child = new clFlowClass;
@@ -34,7 +34,7 @@
      g_continueChosen = 0;
      g_continueAsBattleGuest = 0;
      g_continueAfterGpClear = 0;
-@@ -395,6 +403,8 @@ int clFlow::Update() {
+@@ -411,6 +419,8 @@ int clFlow::Update() {
      clButtonLamp::GetInstance()->Update();
      int next = -1;
      if (child) next = child->Update();

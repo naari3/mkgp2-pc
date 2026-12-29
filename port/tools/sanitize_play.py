@@ -16,7 +16,7 @@ the attract loop is back. One play per distinct course of each cup: the
 eight rounds of a cup name 4 to 6 courses (short, long, variants, reverse).
 
 ch plays the eight challenge games (cups 9 to 16): g_cupId on GP_PLEASE
-makes GameMode_DispatchSceneInit start the cup's demo, which leads to the
+makes GameMode_DispatchSceneInit__Fv start the cup's demo, which leads to the
 game (flow 15, MiniGame_CreateByCupId). Those have no course path, so the
 automatic driver gets its goals from port/tools/challenge_goals.py (the
 watermelon and the checkpoints, the goal lines and gates, the coins, the

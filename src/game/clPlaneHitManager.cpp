@@ -47,7 +47,7 @@ struct FaceRaySegment {
 };
 struct FaceRayBounds { float minZ, maxZ, minX, maxX; };
 
-extern "C" void clPlaneHitManager_Create(FaceSourceGroup *src, int extra) {
+void clPlaneHitManager_Create(FaceSourceGroup *src, int extra) {
     clPlaneHitManager *mesh = teSingleton<clPlaneHitManager>::GetInstance();
     if (!mesh) new clPlaneHitManager(src, extra);
 }
@@ -147,10 +147,7 @@ unsigned char SpecialFaceNative::RaycastSegment(const FaceRayBounds *bounds, con
     float nx = planeNormal.x;
     ny = planeNormal.y;
     float nz = planeNormal.z;
-    float dx = direction.x;
-    float dy = direction.y;
-    float dz = direction.z;
-    float xx = nx * dx, yy = ny * dy, zz = nz * dz;
+    float xx = nx * direction.x, yy = ny * direction.y, zz = nz * direction.z;
     float denom = xx + yy + zz;
     float reciprocal = denom;
     if (denom != 0.0f) {
@@ -215,15 +212,14 @@ unsigned char clPlaneHitManager::Raycast(const Vec *from, const Vec *to, Vec *ou
     ray.delta.z -= ((Vec *)from)->z;
 
     float minX, minZ;
-    float maxZ = endZ;
-    SortBounds(startZ, minZ, maxZ);
+    SortBounds(startZ, minZ, endZ);
     float firstX = ray.End(0).x;
     float maxX = ray.End(1).x;
     SortBounds(firstX, minX, maxX);
 
     FaceRayBounds bounds;
     bounds.minZ = minZ;
-    bounds.maxZ = maxZ;
+    bounds.maxZ = endZ;
     bounds.minX = minX;
     bounds.maxX = maxX;
     SpecialFaceNative **p = faces.begin();

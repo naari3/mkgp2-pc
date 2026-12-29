@@ -57,6 +57,8 @@
 #include "game/InputMgr.h"
 #include "game/SafeDelete.h"
 #include "game/types/Vec3c.h"
+#include "game/shared_param_table.h"
+#include "game/speed_curves.h"
 
 /* Virtual input view: axis slots 0x10/0x14 return floats here. */
 
@@ -248,24 +250,24 @@ clMiyazaki *clMiyazaki_Create() {
     return new clMiyazaki;
 }
 clMiyazaki::clMiyazaki() {
-        g_miyazakiExitRequest=0;
-        g_miyazakiScene=0;
-        g_miyazakiCloseHoldFrames=0;
-        DbgConsole_Init();
-        g_dbgMenuX=0;
-        g_dbgMenuY=5;
-        Menu *menu=DbgMenu_Push("Main Menu");
-        menu->SetCallback(clMiyazaki_MenuCallback);
-        menu->AddItem("SoundTest:FX");
-        menu->AddItem("SoundTest:Voice");
-        menu->AddItem("SoundTest:Stream");
-        menu->AddItem("ModelViewer");
-        menu->AddItem("ConsoleTest");
-        menu->AddItem("Exit");
-        if (teSingleton<clMenuInput>::GetInstance()==0) new clMenuInput;
-        if (teSingleton<clMenuInput>::GetInstance()!=0) {
-            teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
-        }
+    g_miyazakiExitRequest = 0;
+    g_miyazakiScene = 0;
+    g_miyazakiCloseHoldFrames = 0;
+    DbgConsole_Init();
+    g_dbgMenuX = 0;
+    g_dbgMenuY = 5;
+    Menu *menu = DbgMenu_Push("Main Menu");
+    menu->SetCallback(clMiyazaki_MenuCallback);
+    menu->AddItem("SoundTest:FX");
+    menu->AddItem("SoundTest:Voice");
+    menu->AddItem("SoundTest:Stream");
+    menu->AddItem("ModelViewer");
+    menu->AddItem("ConsoleTest");
+    menu->AddItem("Exit");
+    if (teSingleton<clMenuInput>::GetInstance() == 0) new clMenuInput;
+    if (teSingleton<clMenuInput>::GetInstance() != 0) {
+        teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
+    }
         clButtonLamp::GetInstance()->SetEnabled(1);
     }
 
@@ -331,6 +333,7 @@ void clMiyazaki::Draw() {
     }
     HSD_StateInvalidate(HSD_STATE_EVERY_GROUP);
 }
+
 /* Plain static helpers defined further down, each next to the handler it
  * installs: the deferred compile generates them there (their strings land
  * in the pool at that point) and still inlines them here. */
@@ -341,11 +344,12 @@ static void OpenCharacterConsole(unsigned int character,Menu *&m);
 static void CreateNumberMenu();
 static void OpenFxPlayer(unsigned int bank);
 static inline void CreateBankMenu(const char *name) {
-    Menu *m=DbgMenu_OpenPopup(name,1);
-    if (m!=0) {
-        for (int i=0;i<9;i++) m->AddItem(g_miyazakiSoundBankNames[i]);
+    Menu *m = DbgMenu_OpenPopup(name, 1);
+    if (m != 0) {
+        for (int i = 0; i < 9; i++) m->AddItem(g_miyazakiSoundBankNames[i]);
     }
 }
+
 /* The eleven voice sets (the original characters' names). */
 inline void Menu::AddSoundKinds() {
     AddItem("MARIO");
@@ -360,44 +364,44 @@ inline void Menu::AddSoundKinds() {
     AddItem("MSPACMAN");
     AddItem("MONSTER");
 }
+
 static inline void CreateSoundKindMenu() {
-    Menu *m=DbgMenu_OpenPopup("Chara Select",1);
-    if (m!=0) m->AddSoundKinds();
+    Menu *m = DbgMenu_OpenPopup("Chara Select", 1);
+    if (m != 0) m->AddSoundKinds();
 }
+
 /* Pushes the model viewer's file menu: every .dat file in the disc's root
  * whose name starts with the filter's letter (1..26, either case) or digit
  * (27..36), all of them with filter 0. */
 static inline bool ListStreamFiles(Menu *&m) {
-    m=DbgMenu_Push("ModelViewer");
-    if (m==0) return false;
+    m = DbgMenu_Push("ModelViewer");
+    if (m == 0) return false;
     m->SetCallback(MapDebug_OnFileMenu);
     m->Clear();
     DVDDir dir;
     DVDDirEntry entry;
-    if (DVDOpenDir("/",&dir)!=1) return true;
-    while (DVDReadDir(&dir,&entry)!=0) {
-        if (entry.isDir==0) {
-            int filter=g_miyazakiViewerFilter;
-            if (filter!=0) {
-                if (filter<=26) {
-                    signed char upper=(signed char)(filter+('A'-1));
-                    signed char lower=(signed char)(filter+('a'-1));
-                    signed char first=entry.name[0];
-                    if (first!=upper && first!=lower) continue;
-                } else if (filter<=36) {
-                    if (entry.name[0]!=(signed char)(filter+('0'-27))) continue;
+    if (DVDOpenDir("/", &dir) != 1) return true;
+    while (DVDReadDir(&dir, &entry) != 0) {
+        if (entry.isDir == 0) {
+            if (g_miyazakiViewerFilter != 0) {
+                if (g_miyazakiViewerFilter <= 26) {
+                    signed char upper = (signed char)(g_miyazakiViewerFilter + ('A' - 1));
+                    signed char lower = (signed char)(g_miyazakiViewerFilter + ('a' - 1));
+                    signed char first = entry.name[0];
+                    if (first != upper && first != lower) continue;
+                } else if (g_miyazakiViewerFilter <= 36) {
+                    if (entry.name[0] != (signed char)(g_miyazakiViewerFilter + ('0' - 27))) continue;
                 }
             }
-            if (strstr(entry.name,".dat")!=0) m->AddItem(entry.name);
+            if (strstr(entry.name, ".dat") != 0) m->AddItem(entry.name);
         }
     }
     DVDCloseDir(&dir);
     return true;
 }
+
 /* The shared header tables every unit that included them carries (nothing
  * here reads them), then the console's sound bank tables. */
-#include "game/shared_param_table.h"
-#include "game/speed_curves.h"
 /* Console menu tables (.data 0x80491768). */
 const char *g_miyazakiSoundBankNames[9] = {
     "SOUNDTEST",
@@ -410,6 +414,7 @@ const char *g_miyazakiSoundBankNames[9] = {
     "ITEM",
     "MINI GAME",
 };
+
 /* The first and last sound effect id of each of the nine fx banks (the
  * banks the sound player menu lists). */
 struct FxIdRange { unsigned int first, last; };
@@ -417,16 +422,17 @@ static const FxIdRange fxBankIdRanges[9] = {
     { 0, 0 }, { 1, 24 }, { 28, 33 }, { 36, 58 }, { 69, 79 },
     { 80, 107 }, { 115, 126 }, { 128, 203 }, { 213, 214 },
 };
+
 /* The console's main menu: decide opens the bank, character, stream or
  * camera popup for its line (any other line exits), and the popup's choice
  * opens that player, the model viewer or a character's console. */
 int clMiyazaki_MenuCallback(int msg, void *, int cursor, int, unsigned int value) {
     Menu *menu;
-    switch(msg) {
+    switch (msg) {
     case DBGMENU_MSG_KEY:
-        switch(value) {
+        switch (value) {
         case DBGMENU_KEY_DECIDE:
-            switch(cursor) {
+            switch (cursor) {
             case MAINMENU_FX: {
                 CreateBankMenu("Type Select");
                 break;
@@ -440,8 +446,8 @@ int clMiyazaki_MenuCallback(int msg, void *, int cursor, int, unsigned int value
                 break;
             }
             case MAINMENU_MODEL_VIEWER: {
-                Menu *m=DbgMenu_OpenPopup("Camera Type",1);
-                if (m!=0) {
+                Menu *m = DbgMenu_OpenPopup("Camera Type", 1);
+                if (m != 0) {
                     m->AddItem("Front");
                     m->AddItem("Top");
                 }
@@ -451,18 +457,18 @@ int clMiyazaki_MenuCallback(int msg, void *, int cursor, int, unsigned int value
                 CreateSoundKindMenu();
                 break;
             }
-            default: g_miyazakiExitRequest=1; break;
+            default: g_miyazakiExitRequest = 1; break;
             }
             break;
         }
         return 0;
     case DBGMENU_KEY_CANCEL: /* a key among the messages: never comes */
-        g_miyazakiExitRequest=1;
+        g_miyazakiExitRequest = 1;
         return 0;
     case DBGMENU_MSG_POPUP:
-        switch(cursor) {
+        switch (cursor) {
         case MAINMENU_FX:
-            if (value<9) {
+            if (value < 9) {
                 OpenFxPlayer(value);
             }
             break;
@@ -470,14 +476,14 @@ int clMiyazaki_MenuCallback(int msg, void *, int cursor, int, unsigned int value
             MiyazakiConsole_OpenVoicePlayer(value);
             break;
         case MAINMENU_MODEL_VIEWER:
-            g_miyazakiViewerMode=value;
-            g_miyazakiViewerFrame=1.0f;
-            g_miyazakiViewerDrawNormals=1;
-            g_miyazakiViewerTool=VIEWER_FILES;
-            g_miyazakiViewerMenuShown=1;
-            g_miyazakiViewerFilter=0;
-            g_miyazakiAccelHeldFrames=0;
-            g_miyazakiBrakeHeldFrames=0;
+            g_miyazakiViewerMode = value;
+            g_miyazakiViewerFrame = 1.0f;
+            g_miyazakiViewerDrawNormals = 1;
+            g_miyazakiViewerTool = VIEWER_FILES;
+            g_miyazakiViewerMenuShown = 1;
+            g_miyazakiViewerFilter = 0;
+            g_miyazakiAccelHeldFrames = 0;
+            g_miyazakiBrakeHeldFrames = 0;
             Menu *streamMenu;
             if (ListStreamFiles(streamMenu)) SceneLights_Init();
             break;
@@ -557,36 +563,34 @@ const char *g_miyazakiFileFilters[37] = {
 };
 static const unsigned int consoleData_57C[13] = {215, 236, 257, 278, 299, 321, 342, 363, 384, 405, 426, 448, 469};
 static inline int MenuBottom(Menu *m) {
-    if (m==0) return 0;
-    if (m->count<9) return m->count+3;
+    if (m == 0) return 0;
+    if (m->count < 9) return m->count + 3;
     return 12;
 }
+
 /* The sound players' volume and pitch box with its cursor, and the key help
  * under the menu. */
 static inline void SoundMenuDraw() {
-    DbgConsole_Printf(g_dbgMenuX+15,g_dbgMenuY+2,"+--------------------+");
-    DbgConsole_Printf(g_dbgMenuX+15,g_dbgMenuY+3,"|                    |");
-    DbgConsole_Printf(g_dbgMenuX+15,g_dbgMenuY+4,"|                    |");
-    DbgConsole_Printf(g_dbgMenuX+15,g_dbgMenuY+5,"+--------------------+");
-    DbgConsole_Printf(g_dbgMenuX+16,g_dbgMenuY+3," Volume:%d",g_miyazakiSoundVolume);
-    DbgConsole_Printf(g_dbgMenuX+16,g_dbgMenuY+4," Pitch :%d",g_miyazakiSoundPitch);
-    int line=g_miyazakiSoundParamLine;
-    int y=g_dbgMenuY;
-    int x=g_dbgMenuX;
-    DbgConsole_Printf(x+16,line+(y+3),">");
+    DbgConsole_Printf(g_dbgMenuX + 15, g_dbgMenuY + 2, "+--------------------+");
+    DbgConsole_Printf(g_dbgMenuX + 15, g_dbgMenuY + 3, "|                    |");
+    DbgConsole_Printf(g_dbgMenuX + 15, g_dbgMenuY + 4, "|                    |");
+    DbgConsole_Printf(g_dbgMenuX + 15, g_dbgMenuY + 5, "+--------------------+");
+    DbgConsole_Printf(g_dbgMenuX + 16, g_dbgMenuY + 3, " Volume:%d", g_miyazakiSoundVolume);
+    DbgConsole_Printf(g_dbgMenuX + 16, g_dbgMenuY + 4, " Pitch :%d", g_miyazakiSoundPitch);
+    int y = g_dbgMenuY;
+    int x = g_dbgMenuX;
+    DbgConsole_Printf(x + 16, g_miyazakiSoundParamLine + (y + 3), ">");
     {
-        Menu *m=g_dbgMenuTop;
-        int x=g_dbgMenuX;
-        int y=g_dbgMenuY;
-        int bottom=MenuBottom(m);
-        DbgConsole_Printf(x,y+bottom,"Accel  : Play");
+        int x = g_dbgMenuX;
+        int y = g_dbgMenuY;
+        int bottom = MenuBottom(g_dbgMenuTop);
+        DbgConsole_Printf(x, y + bottom, "Accel  : Play");
     }
     {
-        Menu *m=g_dbgMenuTop;
-        int x=g_dbgMenuX;
-        int y=g_dbgMenuY;
-        int bottom=MenuBottom(m);
-        DbgConsole_Printf(x,y+bottom+1,"Handle : Change Parameter");
+        int x = g_dbgMenuX;
+        int y = g_dbgMenuY;
+        int bottom = MenuBottom(g_dbgMenuTop);
+        DbgConsole_Printf(x, y + bottom + 1, "Handle : Change Parameter");
     }
 }
 
@@ -598,6 +602,7 @@ inline void Menu::AddFxIdItem(char *title,unsigned int id) {
     sprintf(title,"ID:%03d",id);
     AddItem(title);
 }
+
 /* Opens the effect list of one bank. Its title format sits in the pool
  * between the voice player's strings and the menu callback's, so the code
  * is a function of its own here (ASSUMED name), inlined into the callback. */
@@ -605,21 +610,22 @@ static void OpenFxPlayer(unsigned int bank) {
     unsigned int id;
     Menu *menu;
     char title[48];
-    g_miyazakiFxBank=bank;
-    g_miyazakiFxCount=0;
+    g_miyazakiFxBank = bank;
+    g_miyazakiFxCount = 0;
     sprintf(title,"FX player : %s",g_miyazakiSoundBankNames[bank]);
-    menu=DbgMenu_Push(title);
+    menu = DbgMenu_Push(title);
     menu->SetCallback(MiyazakiConsole_FxPlayerMenu);
-    if (menu!=0) {
-        for (id=fxBankIdRanges[g_miyazakiFxBank].first;id<=fxBankIdRanges[g_miyazakiFxBank].last;id++) {
+    if (menu != 0) {
+        for (id = fxBankIdRanges[g_miyazakiFxBank].first; id <= fxBankIdRanges[g_miyazakiFxBank].last; id++) {
             menu->AddFxIdItem(title, id);
             g_miyazakiFxCount++;
         }
     }
-    g_miyazakiSoundVolume=0x7f;
-    g_miyazakiSoundPitch=0x2000;
-    g_miyazakiSoundParamLine=0;
+    g_miyazakiSoundVolume = 0x7f;
+    g_miyazakiSoundPitch = 0x2000;
+    g_miyazakiSoundParamLine = 0;
 }
+
 /* One bank's effects: the pedal plays the line's effect at the set volume
  * and pitch, decide switches between volume and pitch, left and right
  * change it (see original_bugs.md for the pitch), moving resets both. */
@@ -630,40 +636,40 @@ int MiyazakiConsole_FxPlayerMenu(int msg, void *, int id, int, unsigned int valu
         switch (value) {
         case DBGMENU_KEY_ACCEL:
             if (g_miyazakiFxHandle != 0xffffffff) {
-                ClSound_Stop(g_miyazakiFxHandle);
-                g_miyazakiFxHandle=-1;
+                clSound::stop(g_miyazakiFxHandle);
+                g_miyazakiFxHandle = -1;
             }
             SoundMgr_Play(id);
-            ClSound_SetVolume(id,g_miyazakiSoundVolume);
-            ClSound_SetPitch(id,g_miyazakiSoundPitch);
-            g_miyazakiFxHandle=id;
+            clSound::setVolume(id,g_miyazakiSoundVolume);
+            clSound::setPitch(id,g_miyazakiSoundPitch);
+            g_miyazakiFxHandle = id;
             break;
         case DBGMENU_KEY_DECIDE:
-            if (++g_miyazakiSoundParamLine > 1) g_miyazakiSoundParamLine=0;
+            if (++g_miyazakiSoundParamLine > 1) g_miyazakiSoundParamLine = 0;
             break;
         case DBGMENU_KEY_CANCEL:
             DbgMenu_Pop();
             break;
         case DBGMENU_KEY_LEFT:
-            switch(g_miyazakiSoundParamLine) {
-            case 0: g_miyazakiSoundVolume=(g_miyazakiSoundVolume-1)&0x7f; break;
-            case 1: g_miyazakiSoundPitch=(g_miyazakiSoundPitch-0x40)&0xff; break;
+            switch (g_miyazakiSoundParamLine) {
+            case 0: g_miyazakiSoundVolume = (g_miyazakiSoundVolume - 1) & 0x7f; break;
+            case 1: g_miyazakiSoundPitch = (g_miyazakiSoundPitch - 0x40) & 0xff; break;
             }
             break;
         case DBGMENU_KEY_RIGHT:
-            switch(g_miyazakiSoundParamLine) {
-            case 0: g_miyazakiSoundVolume=(g_miyazakiSoundVolume+1)&0x7f; break;
-            case 1: g_miyazakiSoundPitch=(g_miyazakiSoundPitch+0x40)&0xff; break;
+            switch (g_miyazakiSoundParamLine) {
+            case 0: g_miyazakiSoundVolume = (g_miyazakiSoundVolume + 1) & 0x7f; break;
+            case 1: g_miyazakiSoundPitch = (g_miyazakiSoundPitch + 0x40) & 0xff; break;
             }
             break;
         case DBGMENU_KEY_UP:
         case DBGMENU_KEY_DOWN:
             if (g_miyazakiFxHandle != 0xffffffff) {
-                ClSound_Stop(g_miyazakiFxHandle);
-                g_miyazakiFxHandle=-1;
+                clSound::stop(g_miyazakiFxHandle);
+                g_miyazakiFxHandle = -1;
             }
-            g_miyazakiSoundVolume=0x7f;
-            g_miyazakiSoundPitch=0x2000;
+            g_miyazakiSoundVolume = 0x7f;
+            g_miyazakiSoundPitch = 0x2000;
             break;
         }
         return 0;
@@ -673,8 +679,8 @@ int MiyazakiConsole_FxPlayerMenu(int msg, void *, int id, int, unsigned int valu
         SoundMenuDraw();
         return 0;
     case DBGMENU_MSG_CLOSE:
-        ClSound_StopAll();
-        g_miyazakiFxHandle=-1;
+        clSound::stopAll();
+        g_miyazakiFxHandle = -1;
         return 0;
     }
     return 0;
@@ -685,7 +691,7 @@ int MiyazakiConsole_FxPlayerMenu(int msg, void *, int id, int, unsigned int valu
 void MiyazakiConsole_OpenVoicePlayer(unsigned int kind) {
     char title[64];
     g_miyazakiVoiceCharacter = kind;
-    switch(kind) {
+    switch (kind) {
     case CHARA_MARIO: sprintf(title, "Voice player : MARIO"); break;
     case CHARA_LUIGI: sprintf(title, "Voice player : LUIGI"); break;
     case CHARA_WARIO: sprintf(title, "Voice player : WARIO"); break;
@@ -702,9 +708,9 @@ void MiyazakiConsole_OpenVoicePlayer(unsigned int kind) {
     }
     Menu *menu = DbgMenu_Push(title);
     menu->SetCallback(MiyazakiConsole_VoicePlayerMenu);
-    for (unsigned int i=0; i<21; i++) menu->AddItem(g_miyazakiVoiceMenuItems[i]);
-    if (g_miyazakiVoiceCharacter==CHARA_BOWSER) menu->AddItem("LAUGHING");
-    g_miyazakiSoundVolume = (ClSound_GetDefaultVolume(consoleData_57C[g_miyazakiVoiceCharacter]) >> 1) & 0x7f;
+    for (unsigned int i = 0; i < 21; i++) menu->AddItem(g_miyazakiVoiceMenuItems[i]);
+    if (g_miyazakiVoiceCharacter == CHARA_BOWSER) menu->AddItem("LAUGHING");
+    g_miyazakiSoundVolume = (clSound::getDefaultVolume(consoleData_57C[g_miyazakiVoiceCharacter]) >> 1) & 0x7f;
     g_miyazakiSoundPitch = 0x2000;
     g_miyazakiSoundParamLine = 0;
 }
@@ -716,41 +722,41 @@ int MiyazakiConsole_VoicePlayerMenu(int msg, void *, int id, int, unsigned int v
         switch (value) {
         case DBGMENU_KEY_ACCEL:
             if (g_miyazakiFxHandle != 0xffffffff) {
-                ClSound_Stop(g_miyazakiFxHandle);
-                g_miyazakiFxHandle=-1;
+                clSound::stop(g_miyazakiFxHandle);
+                g_miyazakiFxHandle = -1;
             }
             id += consoleData_57C[g_miyazakiVoiceCharacter];
             SoundMgr_Play(id);
-            g_miyazakiFxHandle=id;
-            ClSound_SetVolume(id,g_miyazakiSoundVolume);
-            ClSound_SetPitch(g_miyazakiFxHandle,g_miyazakiSoundPitch);
+            g_miyazakiFxHandle = id;
+            clSound::setVolume(id,g_miyazakiSoundVolume);
+            clSound::setPitch(g_miyazakiFxHandle,g_miyazakiSoundPitch);
             break;
         case DBGMENU_KEY_DECIDE:
-            if (++g_miyazakiSoundParamLine > 1) g_miyazakiSoundParamLine=0;
+            if (++g_miyazakiSoundParamLine > 1) g_miyazakiSoundParamLine = 0;
             break;
         case DBGMENU_KEY_CANCEL:
             DbgMenu_Pop();
             break;
         case DBGMENU_KEY_LEFT:
-            switch(g_miyazakiSoundParamLine) {
-            case 0: g_miyazakiSoundVolume=(g_miyazakiSoundVolume-1)&0x7f; break;
-            case 1: g_miyazakiSoundPitch=(g_miyazakiSoundPitch-0x40)&0xff; break;
+            switch (g_miyazakiSoundParamLine) {
+            case 0: g_miyazakiSoundVolume = (g_miyazakiSoundVolume - 1) & 0x7f; break;
+            case 1: g_miyazakiSoundPitch = (g_miyazakiSoundPitch - 0x40) & 0xff; break;
             }
             break;
         case DBGMENU_KEY_RIGHT:
-            switch(g_miyazakiSoundParamLine) {
-            case 0: g_miyazakiSoundVolume=(g_miyazakiSoundVolume+1)&0x7f; break;
-            case 1: g_miyazakiSoundPitch=(g_miyazakiSoundPitch+0x40)&0xff; break;
+            switch (g_miyazakiSoundParamLine) {
+            case 0: g_miyazakiSoundVolume = (g_miyazakiSoundVolume + 1) & 0x7f; break;
+            case 1: g_miyazakiSoundPitch = (g_miyazakiSoundPitch + 0x40) & 0xff; break;
             }
             break;
         case DBGMENU_KEY_UP:
         case DBGMENU_KEY_DOWN:
             if (g_miyazakiFxHandle != 0xffffffff) {
-                ClSound_Stop(g_miyazakiFxHandle);
-                g_miyazakiFxHandle=-1;
+                clSound::stop(g_miyazakiFxHandle);
+                g_miyazakiFxHandle = -1;
             }
-            g_miyazakiSoundVolume=(ClSound_GetDefaultVolume(id+consoleData_57C[g_miyazakiVoiceCharacter])>>1)&0x7f;
-            g_miyazakiSoundPitch=0x2000;
+            g_miyazakiSoundVolume = (clSound::getDefaultVolume(id + consoleData_57C[g_miyazakiVoiceCharacter]) >> 1) & 0x7f;
+            g_miyazakiSoundPitch = 0x2000;
             break;
         }
         return 0;
@@ -760,8 +766,8 @@ int MiyazakiConsole_VoicePlayerMenu(int msg, void *, int id, int, unsigned int v
         SoundMenuDraw();
         return 0;
     case DBGMENU_MSG_CLOSE:
-        ClSound_StopAll();
-        g_miyazakiFxHandle=-1;
+        clSound::stopAll();
+        g_miyazakiFxHandle = -1;
         return 0;
     }
     return 0;
@@ -770,10 +776,10 @@ int MiyazakiConsole_VoicePlayerMenu(int msg, void *, int id, int, unsigned int v
 /* Defined next to the number menu's handler: its strings sit in the pool
  * between the handler's and the voice player's. */
 static void CreateNumberMenu() {
-    Menu *m=DbgMenu_Push("Stream player");
+    Menu *m = DbgMenu_Push("Stream player");
     m->SetCallback(MiyazakiConsole_OnNumberMenu);
     char text[16];
-    for (int i=0;i<21;i++) {
+    for (int i = 0; i < 21; i++) {
         sprintf(text,"ID:%02d",i);
         m->AddItem(text);
     }
@@ -790,11 +796,11 @@ int MiyazakiConsole_OnNumberMenu(int msg, void *, int id, int, unsigned int valu
         switch (value) {
         case DBGMENU_KEY_ACCEL:
             if (g_miyazakiStreamHandle != 0xFFFFFFFF) {
-                clStream_stop(g_miyazakiStreamHandle);
+                clSound::stopStream(g_miyazakiStreamHandle);
                 g_miyazakiStreamHandle = -1;
             }
-            ClSound_PlayBgmStream(id);
-            clStream_setVolume(id, g_miyazakiSoundVolume);
+            clSound::playStream(id);
+            clSound::setStreamVolume(id, g_miyazakiSoundVolume);
             g_miyazakiStreamHandle = id;
             break;
         case DBGMENU_KEY_BRAKE:
@@ -822,7 +828,7 @@ int MiyazakiConsole_OnNumberMenu(int msg, void *, int id, int, unsigned int valu
         DbgConsole_Printf(x, y + ofs, "Accel  : Play", ofs);
         return 0;
     case DBGMENU_MSG_CLOSE:
-        clStream_StopAll();
+        clSound::stopAllStreams();
         g_miyazakiStreamHandle = -1;
         return 0;
     }
@@ -1048,33 +1054,32 @@ void MapDebug_UpdateEdit() {
 /* Refills the model viewer's file menu for the current filter (see
  * ListStreamFiles). */
 static inline void MapDebugListFiles() {
-                Menu *menu = g_dbgMenuTop;
-                if (menu == 0) {
-                    menu = DbgMenu_Push("ModelViewer");
-                    if (menu == 0) return;
-                    menu->SetCallback(MapDebug_OnFileMenu);
-                }
-                menu->Clear();
-                DVDDir dir;
-                DVDDirEntry entry;
-                if (DVDOpenDir("/", &dir) != 1) return;
-                while (DVDReadDir(&dir, &entry)) {
-                    if (entry.isDir == 0) {
-                        int filter = g_miyazakiViewerFilter;
-            if (filter != 0) {
-                if (filter <= 26) {
-                    char upper = 'A' - 1 + filter;
-                    char lower = 'a' - 1 + filter;
+    Menu *menu = g_dbgMenuTop;
+    if (menu == 0) {
+        menu = DbgMenu_Push("ModelViewer");
+        if (menu == 0) return;
+        menu->SetCallback(MapDebug_OnFileMenu);
+    }
+    menu->Clear();
+    DVDDir dir;
+    DVDDirEntry entry;
+    if (DVDOpenDir("/", &dir) != 1) return;
+    while (DVDReadDir(&dir, &entry)) {
+        if (entry.isDir == 0) {
+            if (g_miyazakiViewerFilter != 0) {
+                if (g_miyazakiViewerFilter <= 26) {
+                    char upper = 'A' - 1 + g_miyazakiViewerFilter;
+                    char lower = 'a' - 1 + g_miyazakiViewerFilter;
                     if (entry.name[0] != upper && entry.name[0] != lower) continue;
-                } else if (filter <= 36) {
-                    char digit = '0' - 27 + filter;
+                } else if (g_miyazakiViewerFilter <= 36) {
+                    char digit = '0' - 27 + g_miyazakiViewerFilter;
                     if (entry.name[0] != digit) continue;
                 }
             }
-                        if (strstr(entry.name, ".dat")) menu->AddItem(entry.name);
-                    }
-                }
-                DVDCloseDir(&dir);
+            if (strstr(entry.name, ".dat")) menu->AddItem(entry.name);
+        }
+    }
+    DVDCloseDir(&dir);
 }
 
 /* Copies the name of the index'th file the filter lets through into dst. */
@@ -1086,14 +1091,13 @@ static inline unsigned char MapDebugFindFile(char *dst, unsigned int index) {
     if (DVDOpenDir("/", &dir) != 1) return 0;
     while (DVDReadDir(&dir, &entry)) {
         if (entry.isDir == 0) {
-            int filter = g_miyazakiViewerFilter;
-            if (filter != 0) {
-                if (filter <= 26) {
-                    char upper = 'A' - 1 + filter;
-                    char lower = 'a' - 1 + filter;
+            if (g_miyazakiViewerFilter != 0) {
+                if (g_miyazakiViewerFilter <= 26) {
+                    char upper = 'A' - 1 + g_miyazakiViewerFilter;
+                    char lower = 'a' - 1 + g_miyazakiViewerFilter;
                     if (entry.name[0] != upper && entry.name[0] != lower) continue;
-                } else if (filter <= 36) {
-                    char digit = '0' - 27 + filter;
+                } else if (g_miyazakiViewerFilter <= 36) {
+                    char digit = '0' - 27 + g_miyazakiViewerFilter;
                     if (entry.name[0] != digit) continue;
                 }
             }
@@ -1114,18 +1118,19 @@ static inline unsigned char MapDebugFindFile(char *dst, unsigned int index) {
 /* Draws the area list: the current area outlined with its corner marked in
  * red, the others as faint quads. */
 static inline void MapDebugDrawPath() {
-                clPathNode *node = g_miyazakiPathHead;
-                while (node) {
-                    if (node == g_miyazakiPathCurrent) {
-                        DebugDraw_Quad(&node->points[0],&node->points[1],&node->points[2],&node->points[3],255,255,255,63,1);
-                        DebugDraw_Line(&node->points[0],&node->points[1],255,255,255,127,1);
-                        DebugDraw_Line(&node->points[1],&node->points[2],255,255,255,127,1);
-                        DebugDraw_Line(&node->points[2],&node->points[3],255,255,255,127,1);
-                        DebugDraw_Line(&node->points[3],&node->points[0],255,255,255,127,1);
-                        DebugDraw_Point(&node->points[node->index],255,0,0,255,1);
-                    } else DebugDraw_Quad(&node->points[0],&node->points[1],&node->points[2],&node->points[3],255,255,255,63,1);
-                    node = node->next;
-                }
+    clPathNode *node = g_miyazakiPathHead;
+    while (node) {
+        if (node == g_miyazakiPathCurrent) {
+            DebugDraw_Quad(&node->points[0], &node->points[1], &node->points[2], &node->points[3], 255, 255, 255, 63, 1);
+            DebugDraw_Line(&node->points[0], &node->points[1], 255, 255, 255, 127, 1);
+            DebugDraw_Line(&node->points[1], &node->points[2], 255, 255, 255, 127, 1);
+            DebugDraw_Line(&node->points[2], &node->points[3], 255, 255, 255, 127, 1);
+            DebugDraw_Line(&node->points[3], &node->points[0], 255, 255, 255, 127, 1);
+            DebugDraw_Point(&node->points[node->index], 255, 0, 0, 255, 1);
+        } else
+            DebugDraw_Quad(&node->points[0], &node->points[1], &node->points[2], &node->points[3], 255, 255, 255, 63, 1);
+        node = node->next;
+    }
 }
 
 /* The model viewer's file menu: the pedal loads the file, button 3 picks
@@ -1255,6 +1260,7 @@ static inline void ClearScene() {
     SAFE_DELETE(g_miyazakiScene);
     if (g_dbgMenuActive != 1) g_dbgMenuActive = 1;
 }
+
 inline void clSceneInterface::SetScene() {
     g_miyazakiScene = this;
     if (g_dbgMenuActive != 0) g_dbgMenuActive = 0;
@@ -1382,7 +1388,7 @@ static inline int SelectSubmenu(int item, int selection) {
  * between MiyazakiConsole_OnCharacterMenu's and MapDebug_OnFileMenu's. */
 static void OpenCharacterConsole(unsigned int character,Menu *&m) {
     g_characterId = (CharacterId)character;
-    m=DbgMenu_Push("Console");
+    m = DbgMenu_Push("Console");
     m->SetCallback(MiyazakiConsole_OnCharacterMenu);
     m->AddItem("Accolade");
     m->AddItem("CardBrowse");
@@ -1398,6 +1404,7 @@ static void OpenCharacterConsole(unsigned int character,Menu *&m) {
     m->AddItem("PartsTest");
     g_playerData.Reset(1);
 }
+
 /* The character console: decide opens the line's scene (the accolade with
  * the character first of six) or its popup; cancel goes back. */
 int MiyazakiConsole_OnCharacterMenu(int event, void *, int item, int, unsigned int selection) {

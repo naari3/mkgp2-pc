@@ -95,9 +95,8 @@ clTitleDisp2::clTitleDisp2(int layer_)
         if (code == 0xFFFF) {
             break;
         }
-        float s = *ps;
         rc.resId = sGlyphTable[code].largeResource;
-        rc.SetScale(s);
+        rc.SetScale(*ps);
         xs[j] = x;
         x += *pw;
         sprites[i] = rc.CreateHandle(layer);
@@ -113,10 +112,10 @@ clTitleDisp2::~clTitleDisp2() {
     }
 }
 
-extern "C" clTitleDisp2 *clTitleDisp2_Create(int layer) { return new clTitleDisp2(layer); }
+clTitleDisp2 *clTitleDisp2_Create(int layer) { return new clTitleDisp2(layer); }
 
-extern "C" void clTitleDisp2_Load() { PreloadResource(RES_CP_TITLE_BAR); }
-extern "C" void clTitleDisp2_Unload() { ReleaseResource(RES_CP_TITLE_BAR); }
+void clTitleDisp2_Load() { PreloadResource(RES_CP_TITLE_BAR); }
+void clTitleDisp2_Unload() { ReleaseResource(RES_CP_TITLE_BAR); }
 
 /* The player's title in the race HUD (none when title < 0): slides in during
  * the countdown, pops at "GO", slides out when hideTimer runs out. */
@@ -137,10 +136,7 @@ void clTitleDisp2::Update() {
         }
         break;
     case STATE_READY:
-        if (g_countdownPhase <= 2) {
-            scale->Set(1.0f, 1.2f, 4);
-            state = STATE_POP;
-        }
+        HudPart_PopAtCountdown(state, STATE_POP, scale);
         break;
     case STATE_POP:
         if (scale->Done()) {
@@ -168,8 +164,7 @@ void clTitleDisp2::Update() {
     for (int j = 0; j < count; j++) {
         SpriteHandle_RecomputeCull(sprites[j]);
     }
-    scale->Step();
-    ScaleCounter_ContinuePop(scale);
+    ScaleCounter_StepPop(scale);
 }
 
 void clTitleDisp2::Draw() {}

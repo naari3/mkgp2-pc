@@ -1,7 +1,7 @@
 /*
  * 0x801375D8..0x80138CE4: frustum and occluder culling of spheres.
  * Scene3D builds the frustum and calls Cull_BeginFrame each frame;
- * CourseEnvironment collects the course's occluders and frees them.
+ * clMap collects the course's occluders and frees them.
  */
 #include "game/Cull_SphereInFrustum.h"
 
@@ -48,35 +48,27 @@ unsigned char DList_GetWorldQuad(HSD_JObj *jobj, HSD_PObj *pobj, Vec *corner0, V
 
 }
 
-/* Bounds vector of the occluder setup: an array-backed vec, so whole-vector
- * copies are word copies (lwz/stw) like the target. */
-struct OccVec {
-    float v[3];
-    void OccVecMax(Vec *p);
-    void OccVecMin(Vec *p);
-};
-
-inline void OccVec::OccVecMax(Vec *p) {
-    if (p->x > v[0]) {
-        v[0] = p->x;
+static inline void Vec_Max(Vec *v, const Vec *p) {
+    if (p->x > v->x) {
+        v->x = p->x;
     }
-    if (p->y > v[1]) {
-        v[1] = p->y;
+    if (p->y > v->y) {
+        v->y = p->y;
     }
-    if (p->z > v[2]) {
-        v[2] = p->z;
+    if (p->z > v->z) {
+        v->z = p->z;
     }
 }
 
-inline void OccVec::OccVecMin(Vec *p) {
-    if (p->x < v[0]) {
-        v[0] = p->x;
+static inline void Vec_Min(Vec *v, const Vec *p) {
+    if (p->x < v->x) {
+        v->x = p->x;
     }
-    if (p->y < v[1]) {
-        v[1] = p->y;
+    if (p->y < v->y) {
+        v->y = p->y;
     }
-    if (p->z < v[2]) {
-        v[2] = p->z;
+    if (p->z < v->z) {
+        v->z = p->z;
     }
 }
 
@@ -91,19 +83,19 @@ Occluder::Occluder(Vec *a, Vec *b, Vec *c, Vec *d) {
     shape.pts[1] = *b;
     shape.pts[2] = *c;
     shape.pts[3] = *d;
-    OccVec mx = *(const OccVec *)a;
-    OccVec mn = mx;
-    mx.OccVecMax(b);
-    mn.OccVecMin(b);
-    mx.OccVecMax(c);
-    mn.OccVecMin(c);
-    mx.OccVecMax(d);
-    mn.OccVecMin(d);
-    center.x = 0.5f * (mx.v[0] + mn.v[0]);
-    center.y = 0.5f * (mx.v[1] + mn.v[1]);
-    center.z = 0.5f * (mx.v[2] + mn.v[2]);
-    PSVECSubtract((Vec *)&mx, &center, (Vec *)&mx);
-    radius = PSVECMag((Vec *)&mx);
+    Vec mx = *a;
+    Vec mn = mx;
+    Vec_Max(&mx, b);
+    Vec_Min(&mn, b);
+    Vec_Max(&mx, c);
+    Vec_Min(&mn, c);
+    Vec_Max(&mx, d);
+    Vec_Min(&mn, d);
+    center.x = 0.5f * (mx.x + mn.x);
+    center.y = 0.5f * (mx.y + mn.y);
+    center.z = 0.5f * (mx.z + mn.z);
+    PSVECSubtract(&mx, &center, &mx);
+    radius = PSVECMag(&mx);
 }
 
 /* The plane through a, b, c: unit normal (b - a) x (c - a), and d so that
@@ -161,7 +153,7 @@ void CameraFrustum::Build(float fovy, float aspect, float znear, float zfar) {
 
 /* Adds an occluder for every quad of the model tree under root (not
  * descending into instances) to g_occluders. */
-extern "C" void Occluder_CollectFromJObj(HSD_JObj *root)
+void Occluder_CollectFromJObj(HSD_JObj *root)
 {
     Vec quad[4];
 
@@ -208,7 +200,7 @@ extern "C" void Occluder_CollectFromJObj(HSD_JObj *root)
     }
 }
 
-extern "C" void Occluder_FreeAll()
+void Occluder_FreeAll()
 {
     Occluder *p = g_occluders;
     while (p) {
@@ -301,7 +293,7 @@ static unsigned char SphereInViewFrustum(Vec *center, Vec *viewCenter, float rad
 
 /* This frame's view matrix and frustum, and the list of occluders in view
  * that can hide something (g_activeOccluders). */
-extern "C" void Cull_BeginFrame(float (*viewMtx)[4], CameraFrustum *frustum)
+void Cull_BeginFrame(float (*viewMtx)[4], CameraFrustum *frustum)
 {
     Occluder *o;
     g_cullViewMtx = viewMtx;
@@ -393,7 +385,7 @@ static unsigned char SphereInViewFrustumGlobal(Vec *center, float radius) {
 /* Inside the frustum and behind no active occluder; the occluders test
  * the view-space centre SphereInViewFrustumGlobal leaves in
  * g_cullViewCenter. */
-extern "C" unsigned char Cull_SphereVisible(Vec *center, float radius)
+unsigned char Cull_SphereVisible(Vec *center, float radius)
 {
     if (!SphereInViewFrustumGlobal(center, radius)) {
         return 0;
@@ -409,7 +401,7 @@ extern "C" unsigned char Cull_SphereVisible(Vec *center, float radius)
 /* 1 when the sphere (center, radius) touches the view frustum and no active
  * occluder hides it; out (g_cullViewCenter when 0) gets its view-space
  * centre. */
-extern "C" unsigned char Cull_SphereVisibleEx(Vec *center, Vec *out, float radius)
+unsigned char Cull_SphereVisibleEx(Vec *center, Vec *out, float radius)
 {
     if (out == 0) {
         out = &g_cullViewCenter;
@@ -425,7 +417,7 @@ extern "C" unsigned char Cull_SphereVisibleEx(Vec *center, Vec *out, float radiu
     return 1;
 }
 
-extern "C" unsigned char Cull_SphereInFrustum(Vec *p, float r)
+unsigned char Cull_SphereInFrustum(Vec *p, float r)
 {
     return SphereInViewFrustumGlobal(p, r);
 }

@@ -128,6 +128,7 @@ void ItemObjectManager::TickActiveItems() {
     frame++;
     ItemHitRegistry_PruneStale();
 }
+
 /* The ground type and height under pos, for the shadow. */
 static signed char ItemGround_RenderType(Vec pos, float *height) {
     return ItemObject_GetGroundTypeAt(pos, height);
@@ -218,7 +219,7 @@ static void ResetSlots(ItemObject *slot) {
     } while (i < 256);
 }
 
-extern "C" void ItemObjectManager_Init() {
+void ItemObjectManager_Init() {
     ResetSlots(g_itemObjectManager.slots);
     g_itemObjectManager.shadowObj = new clNormal3D(g_effectModelTable[FXMODEL_TIP_AURA_W].archive, 1);
     AnimStatePool_ZeroInit();
@@ -226,7 +227,7 @@ extern "C" void ItemObjectManager_Init() {
     ItemHitRegistry_Reset();
 }
 
-extern "C" void ItemObjectManager_Update() {
+void ItemObjectManager_Update() {
     ScopedTimer timer(METRIC_ITEM_EXEC);
     g_itemObjectManager.TickActiveItems();
 }
@@ -239,7 +240,7 @@ inline void ItemObject::DestroySlots() {
     }
 }
 
-extern "C" void ItemObjectManager_Reset() {
+void ItemObjectManager_Reset() {
     g_itemObjectManager.slots->DestroySlots();
     if (g_itemObjectManager.shadowObj != 0) {
         delete g_itemObjectManager.shadowObj;
@@ -248,13 +249,13 @@ extern "C" void ItemObjectManager_Reset() {
     AnimStatePool_FreeAll();
 }
 
-extern "C" void ItemObjectManager_Render()
+void ItemObjectManager_Render()
 {
     ScopedTimer timer(METRIC_ITEM_DRAW);
     g_itemObjectManager.RenderImpl();
 }
 
-extern "C" ItemObject *ItemObject_AllocFromPool(void (*tick)(ItemObject *)) {
+ItemObject *ItemObject_AllocFromPool(void (*tick)(ItemObject *)) {
     return ItemPool_SetTick(ItemPool_Alloc(), tick);
 }
 
@@ -271,7 +272,7 @@ static ItemObject *ItemObject_Create(void (*tick)(ItemObject *)) {
 static ItemObject *ItemObject_CreateSpecial(int id, int aliasKind) {
     ItemObject *obj = 0;
 
-    if (id == 0x10E || (id == ITEM_HONOO_NO_MOTO_HIT && aliasKind == 0x10E)) {
+    if (id == ITEM_HONOO_NO_MOTO_HIT_ALIAS || (id == ITEM_HONOO_NO_MOTO_HIT && aliasKind == ITEM_HONOO_NO_MOTO_HIT_ALIAS)) {
         obj = ItemObject_Create(g_itemClassTable[ITEM_HONOO_NO_MOTO_HIT].tick);
         obj->kind = ITEM_HONOO_NO_MOTO_HIT;
         obj->common.aliased = 1;
@@ -299,9 +300,10 @@ static ItemObject *ItemObject_CreateAliased(int id, int aliasKind) {
 }
 
 /* Allocates an item object for an item id, resolving alias ids to their
- * source item first. Id 0x10E (or ITEM_HONOO_NO_MOTO_HIT spawned with arg
- * 0x10E) is forced to a plain ITEM_HONOO_NO_MOTO_HIT item. */
-extern "C" ItemObject *ItemObject_SpawnWithAlias(int id, int aliasKind) {
+ * source item first. The alias of ITEM_HONOO_NO_MOTO_HIT (or the item
+ * itself spawned with that alias) is forced to a plain ITEM_HONOO_NO_MOTO_HIT
+ * item. */
+ItemObject *ItemObject_SpawnWithAlias(int id, int aliasKind) {
     ItemObject *obj = ItemObject_CreateSpecial(id, aliasKind);
     if (obj) {
         return obj;
@@ -309,11 +311,11 @@ extern "C" ItemObject *ItemObject_SpawnWithAlias(int id, int aliasKind) {
     return ItemObject_CreateAliased(id, aliasKind);
 }
 
-extern "C" signed char ItemObject_GetGroundTypeAt(Vec position, float *height, Vec *normal) {
+signed char ItemObject_GetGroundTypeAt(Vec position, float *height, Vec *normal) {
     return ItemGround_QueryType(&position, height, normal);
 }
 
-extern "C" unsigned char ItemObject_RaycastWall(Vec from, Vec to, Vec *outPos, Vec *outNormal) {
+unsigned char ItemObject_RaycastWall(Vec from, Vec to, Vec *outPos, Vec *outNormal) {
     return Terrain_RaycastWall(&from, &to, outPos, outNormal);
 }
 

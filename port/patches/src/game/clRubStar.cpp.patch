@@ -1,6 +1,6 @@
 --- a/src/game/clRubStar.cpp
 +++ b/src/game/clRubStar.cpp
-@@ -190,7 +190,16 @@ void clRubStar::Refresh() {
+@@ -188,7 +188,16 @@ void clRubStar::Refresh() {
          }
          int chr = kart->chara;
          const char *tex = isEnglishVersion() == 0 ? g_alertPanelKanaNames[chr] : g_alertPanelRomanNames[chr];

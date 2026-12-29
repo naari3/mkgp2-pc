@@ -71,6 +71,7 @@
 #include "game/ChallengeDrive.h"
 #include "game/RaceSoundInline.h"
 #include "game/SafeDelete.h"
+#include "game/RaceBeginInline.h"
 extern "C" {
 /* The computer rival of the rival run (clCGameRB): its car, its path
  * follower and the state of its tactics. */
@@ -98,7 +99,6 @@ struct RIRival {
     void Tactics();
 };
 } /* extern "C" */
-
 
 /* This unit's .rodata, 0x803580F8..0x8035C23E. */
 extern const Vec g_rivalRoute0a[207] = {
@@ -580,12 +580,14 @@ struct RRPathRoute {
     const Vec *pts;
     int count;
 };
+
 /* Per lane: the two routes (points, point count) RRPathFollower follows. */
 extern const RRPathRoute g_rivalRoutes[3][2] = {
     { { g_rivalRoute0a, 207 }, { g_rivalRoute0b, 319 } },
     { { g_rivalRoute1a, 191 }, { g_rivalRoute1b, 255 } },
     { { g_rivalRoute2a, 185 }, { g_rivalRoute2b, 228 } },
 };
+
 /* RIRival::Update tuning (.sdata, ahead of the RTTI records) */
 float g_rivalAiSteerGain = 5.0f;
 float g_rivalAiSteerDeadzone = 0.4f;
@@ -683,7 +685,7 @@ clCGameRB::clCGameRB() {
     const RIRivalInfo *course = (const RIRivalInfo *)MiniGame_GetCourseData();
     RaceGame_InitManagers();
     SetReverseRoundFlag(0);
-    environment = new CourseEnvironment;
+    environment = new clMap;
     CourseData_GetOrCreate(6, 0, 0);
     lights = HSD_LObjLoadDesc(GetCourseLightDesc());
     shadow = new clShadow(1000.0f, 0.1f, 0x100, 0x100, lights);
@@ -713,9 +715,7 @@ clCGameRB::clCGameRB() {
     hud->RegisterOverlay(HUD_UNUSED_17);
     hud->RegisterOverlay(HUD_UNUSED_18);
     hud->RegisterOverlay(HUD_UNUSED_14);
-    g_lakituStartAnimDone = 0;
-    SetCourseScene3D(scene);
-    g_raceEnded = 0;
+    RaceGame_BeginWithCamera(scene);
     g_raceTimeRemaining = MiniGame_GetTimerValue();
     g_totalLaps = 1;
     PreloadRaceEffects();
@@ -1131,8 +1131,8 @@ void RIRival::Update() {
         }
         follower->seg = 0;
     } else {
-        this->follower->endDist = speed;
-        this->follower->Update(&pos);
+        follower->endDist = speed;
+        follower->Update(&pos);
     }
 }
 
@@ -1149,13 +1149,12 @@ int clCGameRB::Update() {
     bool flag;
     clInputInterface *input = GetInputManager()->GetPlayer(0);
     if (g_raceEnded != 1) {
-        Challenge_DriveKart(this, input, car, scene);
+        DriveKart(input, car, scene);
     } else {
-        Challenge_CoastKart(car, 0.5f);
-        goalCamera->Update(scene, car->GetDriver()->GetKartRootMtx());
+        Challenge_RollPastGoal(car, 0.5f, goalCamera, scene);
     }
     this->rival->Update();
-    ClSound_UpdateListenerFromCourseCamera();
+    clSound::updateListenerFromCourseCamera();
     participants->UpdateAll();
     lakitu->UpdateCountdown();
     environment->UpdateAndCullZones_Timed();
@@ -1174,12 +1173,7 @@ int clCGameRB::Update() {
             finished = 1;
             car->GetDriver()->ResetOnTimeout();
         } else {
-            g_raceTimeRemaining -= 1.0f / 60.0f;
-            if (g_raceTimeRemaining < 0.0f) {
-                g_raceTimeRemaining = 0.0f;
-                finished = 1;
-                car->GetDriver()->ResetOnTimeout();
-            }
+            Challenge_CountDown(finished, car);
         }
     }
     SprSlot_ClearAll();
@@ -1197,9 +1191,7 @@ int clCGameRB::Update() {
                 hud->ShowChallengeResult(0, CalcResultText(0, 0), 0);
                 RaceSound_OnFinish(0);
             }
-            SaveResult(won ? 15 : 0, won);
-            g_raceEnded = 1;
-            g_lakituStartAnimDone = 0;
+            EndRace(won ? 15 : 0, won);
         } else if (hud->ResultOverlayDone()) {
             return TransitionToResult();
         }
@@ -1224,8 +1216,7 @@ void clCGameRB::Draw() {
             hud->DrawMasked(g_hudPartMask6);
             DrawEffect_TickAndCull();
             DrawManager_FlushFrame();
-            environment->RenderSubsystemPass4_Timed();
-            Challenge_DrawScreenEffects();
+            Challenge_DrawOverCourse(environment);
             teSingleton<clScreenEffect>::GetInstance()->RenderPass(SCREENFX_ROULETTE);
             hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
             scene->Render();

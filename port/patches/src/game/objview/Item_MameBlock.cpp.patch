@@ -1,13 +1,13 @@
 --- a/src/game/objview/Item_MameBlock.cpp
 +++ b/src/game/objview/Item_MameBlock.cpp
-@@ -250,7 +250,9 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
+@@ -247,7 +247,9 @@ void Item_MameBlock_HitKart(ItemObject *self, ItemWorkCommon *state) {
          }
          KartDriver_GetJointPosition(&joint, state->target, KARTJOINT_HEAD);
          joint.y +=
--            self->scale + (state->u18.lift + kMameBlockCharacterLift[state->target->GetCharaIndex()]);
-+            self->scale + (state->u18.lift +
+-            self->scale + (state->lift + kMameBlockCharacterLift[state->target->GetCharaIndex()]);
++            self->scale + (state->lift + 
 +            /* PC port: 12 entries, index 0..12; on the console entry 12 is the float after the table, g_kartMovementUnusedScales[0] = 1.0f */
 +            (state->target->GetCharaIndex() == 12 ? 1.0f : kMameBlockCharacterLift[state->target->GetCharaIndex()]));
-         Vec3_Lerp(&self->position, joint, self->position, state->u14.t);
-         if (state->u18.lift <= 0.0f) {
+         Vec3_Lerp(&self->position, joint, self->position, state->t);
+         if (state->lift <= 0.0f) {
              int result = state->target->GetItemCollision();

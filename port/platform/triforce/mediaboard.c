@@ -13,7 +13,7 @@
  *    addresses used are 0x80000000 and up, so they cannot be mistaken for
  *    disc offsets.
  *  - Board id 0x29 is the kind that carries a network board (0xA9). The game
- *    does not finish booting without one: BootDispatcher waits for the
+ *    does not finish booting without one: BootDispatcher__FPUc waits for the
  *    network board's version bytes.
  *  - Registers: 0x80000120 hardware flags, 0x80000140 bit 0 "main firmware
  *    running", 0x80000160 bit 0 "network board busy".

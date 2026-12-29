@@ -1,6 +1,6 @@
 --- a/src/game/clstream/ClStream.cpp
 +++ b/src/game/clstream/ClStream.cpp
-@@ -480,6 +480,7 @@ extern "C" void ClStream_UpdateAll(void) {
+@@ -511,6 +511,7 @@ void clStream::updateAll(void) {
              switch (s->state) {
              case CLSTREAM_OPEN:
                  if ((unsigned int)DVDReadPrio(&s->file, g_clStreamReadBuffer, 0x60, 0, 2) != 0x60) break;

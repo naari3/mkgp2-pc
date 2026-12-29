@@ -1,19 +1,19 @@
 --- a/src/game/clFlowItem.cpp
 +++ b/src/game/clFlowItem.cpp
-@@ -772,10 +772,16 @@ static void StoreSelection(PlayerData *p, const ItemSelectState::Slot *s) {
+@@ -871,10 +871,16 @@ static void StoreSelection(PlayerData *p, const ItemSelectState::Slot *s) {
  
  ItemSelectState::~ItemSelectState() {
-     PlayerData *player=&g_playerData;
+     PlayerData *player = &g_playerData;
 +    /* PC port: the item screen can be left backwards before anything was
 +     * chosen (port/platform/nav/nav.c). The three choices are then still -1
 +     * and must not replace the ones kept for the card and for the next
 +     * visit of this screen. */
 +    if(slots[0].item!=-1) {
      StoreSelection(player, slots);
-     g_roundItemChoices[0]=PlayerData_ResolveUnlockedIdByIndex(&g_playerData,slots[0].item);
-     g_roundItemChoices[1]=PlayerData_ResolveUnlockedIdByIndex(&g_playerData,slots[1].item);
-     g_roundItemChoices[2]=PlayerData_ResolveUnlockedIdByIndex(&g_playerData,slots[2].item);
+     g_roundItemChoices[0] = PlayerData_ResolveUnlockedIdByIndex(&g_playerData, slots[0].item);
+     g_roundItemChoices[1] = PlayerData_ResolveUnlockedIdByIndex(&g_playerData, slots[1].item);
+     g_roundItemChoices[2] = PlayerData_ResolveUnlockedIdByIndex(&g_playerData, slots[2].item);
 +    }
-     if(refill) {delete refill;refill=0;}
-     if(prompt) {delete prompt;prompt=0;}
-     for(int i=0;i<9;i++) if(groups[i]) {delete groups[i];groups[i]=0;}
+     if (refill) {
+         delete refill;
+         refill = 0;

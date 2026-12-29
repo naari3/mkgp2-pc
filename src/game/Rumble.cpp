@@ -79,7 +79,7 @@ int InitRumbleController(int useJvs) {
     return 0;
 }
 
-extern "C" void DestroyRumbleController(void) {
+void DestroyRumbleController(void) {
     SAFE_DELETE(g_rumble);
 }
 
@@ -121,7 +121,7 @@ void RumbleState::Tick() {
     Apply();
 }
 
-extern "C" void RumbleUpdate(void) {
+void RumbleUpdate(void) {
     if (g_rumble) {
         g_rumble->Tick();
     }

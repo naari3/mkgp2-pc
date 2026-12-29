@@ -9,6 +9,7 @@
  * "clGameBattle" then "clGameWorld"), then every function (their strings,
  * VSMode_Init's jump table), then clGameWorld's table and its inline
  * destructor (0x800A0688), queued by the constructor's base vtable store. */
+#include "game/CoinMilestone.h"
 #include "game/RaceSound.h"
 #include "game/clItemBoxManager.h"
 #include "game/GameIds.h"
@@ -72,10 +73,6 @@
 #include "game/types/operator_new.h"
 #include "game/RaceShadow.h"
 #include "game/SafeDelete.h"
-
-extern "C" {
-class clScreenEffect;
-}
 #include "game/types/clScreenEffect.h"
 #include "game/types/CommRing.h"
 #include "game/AIItemSlot.h"
@@ -102,6 +99,10 @@ class clScreenEffect;
 #include "game/DrawManagerFrame.h"
 #include "game/RaceFrame.h"
 #include "game/RaceSoundInline.h"
+#include "game/RaceParamsVs.h"
+#include "game/RaceBeginInline.h"
+
+class clScreenEffect;
 
 /* the unit's .bss block at 0x805D2AA8 */
 static long long s_vsIdleSince[CAR_SLOTS];
@@ -141,8 +142,6 @@ clGameBattle::clGameBattle()
     g_btUnreadFlag = 0;
 }
 
-#include "game/RaceParamsVs.h"
-
 extern "C" {
 extern unsigned char g_vsRandSeed[CAR_SLOTS];
 extern int g_vsKartSlot, g_vsSyncPhase;
@@ -170,7 +169,7 @@ void VSMode_Init(void* self_)
     SceneLights_Init();
     TransitionEffect_GetOrCreate();
     ProcessSystemTick("clScreenEffect::create()");
-    self->environment = new CourseEnvironment;
+    self->environment = new clMap;
     ProcessSystemTick("OK clMap()");
     CourseData_GetOrCreate(g_cupId, g_longRoundFlag, g_reverseRoundFlag);
     Race_CreateShadow(g_vsShadowLight, self->camera, 0x100);
@@ -270,7 +269,7 @@ void VSMode_Init(void* self_)
     ProcessSystemTick("OK jugemu & etc!!");
     self->collision = new clObjCollChecker;
     g_objCollChecker = self->collision;
-    self->ai = new AISystem(g_vsPathManager, self->collision, 0);
+    self->ai = new clEnemyThinkManager(g_vsPathManager, self->collision, 0);
     ProcessSystemTick("OK clEnemyThinkManager()!");
     g_sceneTransitionTimer = -1;
     if (g_isCommHost)
@@ -327,9 +326,7 @@ void VSMode_Init(void* self_)
         }
     }
     ProcessSystemTick("OK sprite item!");
-    g_lakituStartAnimDone = 0;
-    SetCourseScene3D(self->scene);
-    g_raceEnded = 0;
+    RaceGame_BeginWithCamera(self->scene);
     g_finalRacePosition = 0;
     Race_ResetProgress();
     g_vsUnreadA = 0;
@@ -528,7 +525,7 @@ int clGameBattle::Update()
     }
 
     clInputInterface *pad = GetInputManager()->GetPlayer(0);
-    if (!g_raceEnded && pad->GetPressed(INPUT_CANCEL) && GetCoinMilage(&g_playerData) >= 4000) {
+    if (!g_raceEnded && pad->GetPressed(INPUT_CANCEL) && GetCoinMilage(&g_playerData) >= COINS_VIEW_UNLOCK) {
         GetPlayerCarObject()->ToggleFirstPersonView();
     }
 
@@ -762,7 +759,7 @@ int clGameBattle::Update()
             slot->pos[0] = m[12];
             slot->pos[1] = m[13];
             slot->pos[2] = m[14];
-            slot->yaw = (g_carObjects[i])->movement->yaw;
+            slot->yaw = g_carObjects[i]->movement->yaw;
         } else {
             g_carObjects[i]->SetPosition((Vec *)slot->pos);
             g_carObjects[i]->SetYaw(slot->yaw);
@@ -840,11 +837,11 @@ int clGameBattle::Update()
     }
 
     secondCamera = 0;
-    (GetPlayerCarObject())->UpdateCamera(scene, secondCamera);
+    GetPlayerCarObject()->UpdateCamera(scene, secondCamera);
     if (!g_vsFirstFrameDone) {
         g_vsFirstFrameDone = 1;
     }
-    ClSound_UpdateListenerFromCourseCamera();
+    clSound::updateListenerFromCourseCamera();
     g_vsPathManager->UpdateAll();
     Race_UpdateLakitu(lakitu);
     Race_UpdateCourse(flag, reverseFlag, lapBanner, environment);
@@ -917,7 +914,7 @@ int clGameBattle::Update()
     hud->SetCurrentLap(g_currentLap);
     hud->SetTimeLeft(g_raceTimeRemaining);
     hud->SetSpeedPercent(100.0f * GetPlayerCarObject()->GetSpeedRatio());
-    hud->SetKartSpeed((GetPlayerCarObject())->GetCurrentSpeed());
+    hud->SetKartSpeed(GetPlayerCarObject()->GetCurrentSpeed());
     hud->SetLapTime(g_currentLapTime);
     hud->SetBestLapTime(g_bestLapTime);
     hud->SetRacePosition(g_finalRacePosition);

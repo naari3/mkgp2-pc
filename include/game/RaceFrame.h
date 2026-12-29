@@ -5,6 +5,9 @@
  * and the attract scene's demo race) share in their frame. In their own
  * header so that only their users carry the inlines. */
 
+#include "game/RaceSound.h"
+#include "game/clGameMain.h"
+#include "game/RaceClock.h"
 #include "game/JyugemuFlag.h"
 #include "game/JyugemuReverseFlag.h"
 #include "game/types/FinalLapBanner.h"
@@ -50,7 +53,7 @@ static inline void Race_DrawHomingMarkers()
 
 /* The coins, the item boxes and everything collected for the transparent
  * passes, then the screen effects' quads over it. */
-static inline void Race_DrawCoinsAndTransparent(CourseEnvironment *&environment)
+static inline void Race_DrawCoinsAndTransparent(clMap *&environment)
 {
     CoinRows_DrawTimed();
     teSingleton<clItemBoxManager>::GetInstance()->Draw();
@@ -89,7 +92,7 @@ static inline void Race_FreePlayerAndCoins()
 
 /* Lakitu's flag and wrong-way sign, the lap banner and the course's objects. */
 static inline void Race_DrawCourse(JyugemuFlag *&flag, JyugemuReverseFlag *&reverseFlag, FinalLapBanner *&banner,
-                                   CourseEnvironment *&environment)
+                                   clMap *&environment)
 {
     flag->Render();
     reverseFlag->Render();
@@ -100,7 +103,7 @@ static inline void Race_DrawCourse(JyugemuFlag *&flag, JyugemuReverseFlag *&reve
 
 /* The same, moved on by a frame. */
 static inline void Race_UpdateCourse(JyugemuFlag *&flag, JyugemuReverseFlag *&reverseFlag, FinalLapBanner *&banner,
-                                     CourseEnvironment *&environment)
+                                     clMap *&environment)
 {
     flag->Tick();
     reverseFlag->Tick();

@@ -6,6 +6,7 @@
  * class's type-info name is written ahead of them (0x802E96C4, right behind
  * the zero vector), and the string literals follow in the order the functions
  * are generated. */
+#include "game/CObjInline.h"
 #include "game/DegToRad.h"
 #include "game/types/clCamera.h"
 #include "game/types/Vec.h"
@@ -26,9 +27,8 @@
 #include "game/HsdRefInline.h"
 #include "sysdolphin/baselib/lobj.h"
 #include <dolphin/mtx.h>
-
-static Mtx *Scene3D_GetView(clCamera *self) {
-    return !self->archive ? 0 : (Mtx *)HSD_CObjGetViewingMtxPtr(self->cobj);
+inline Mtx *clCamera::GetView() {
+    return !archive ? 0 : (Mtx *)HSD_CObjGetViewingMtxPtr(cobj);
 }
 
 inline void clCamera::BuildFrustum() {
@@ -212,12 +212,7 @@ int clCamera::SetViewMatrix(float (*matrix)[4]) {
     if (archive == 0) {
         return 0;
     }
-    HSD_CObj *camera = cobj;
-    if (camera == 0) {
-        __assert("cobj.h", 418, "cobj");
-    }
-    camera->flags |= 0x80000002;
-    PSMTXCopy(matrix, camera->view_mtx);
+    HSD_CObjSetViewMtx(cobj, matrix);
     return 1;
 }
 
@@ -290,7 +285,7 @@ void clCamera::ProjectPoint(float *outX, float *outY, float *outZ, float *outDep
 
     GXGetProjectionv(projection);
     GXGetViewportv(viewport);
-    Mtx *matrix = Scene3D_GetView(this);
+    Mtx *matrix = GetView();
     GXProject(x, y, z, *matrix, projection, viewport, outX, outY, outDepth);
     Vec point = { 0.0f, 0.0f, 0.0f };
     Vec transformed;
@@ -298,7 +293,7 @@ void clCamera::ProjectPoint(float *outX, float *outY, float *outZ, float *outDep
     point.y = y;
     point.z = z;
     HSD_CObjSetupViewingMtx(cobj);
-    matrix = Scene3D_GetView(this);
+    matrix = GetView();
     PSMTXMultVec(*matrix, &point, &transformed);
     *outZ = transformed.z;
 }
@@ -328,7 +323,7 @@ int clCamera::SetMode(unsigned char value) {
 int g_enabledDisplayMode;
 
 /* Profiler.cpp asks before it writes debug text to a channel. */
-extern "C" unsigned char IsDisplayModeEnabled(int mode) {
+unsigned char IsDisplayModeEnabled(int mode) {
     if (mode == 1) {
         return 1;
     }

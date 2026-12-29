@@ -42,6 +42,7 @@
 #include "game/speed_curves.h" /* its tables open this unit's .rodata */
 #include "game/types/PcbSyncTable.h"
 #include "game/CardReward.h"
+#include "libc/stdlib.h"
 
 /* Message 1, what every cabinet sends about itself: the first 0x2C bytes of
  * its link slot and one input sample. */
@@ -54,20 +55,17 @@ struct PcbBroadcast {
     /* 0x4E */ unsigned char queued; /* ring entries not yet used */
     /* 0x4F */ unsigned char tail[5];
 };
+
 /* Message 5: the sync table (game/types/PcbSyncTable.h). */
 /* Message 3: one block of the display context. */
 struct PcbBlockMessage {
     int index;
     unsigned char data[0x200];
 };
-/* Message 6: a packed player card. */
-
-struct CardPointers { CardRow *row[LINK_PCBS]; };
 
 #define PCB_IS_JOINED(s, i, self) ((i) == (self) || ((s)->flags.byte.sendUp && (s)->flags.byte.recvUp))
 
 extern "C" {
-#include "libc/stdlib.h"
 
 /* .sbss 0x806D1188..0x806D11D0 */
 unsigned int g_pcbLastUpdateTick;      /* OSGetTick of the last PCBComm_Process update */
@@ -357,9 +355,9 @@ void DebugOverlay_DumpPcbState(void)
     if (g_pcbCommEnabled == 0) {
         return;
     }
-    PcbListener *listener = g_pcbListener;
-    if (listener != 0) {
-        OverlayText(1, 0, 1, "S PCB %d : %s (port%d)", g_myPcbId, listener->GetStateName(), listener->portCycle);
+    if (g_pcbListener != 0) {
+        OverlayText(1, 0, 1, "S PCB %d : %s (port%d)", g_myPcbId,
+                    g_pcbListener->GetStateName(), g_pcbListener->portCycle);
     }
     for (i = 0; i < LINK_PCBS; i++) {
         r = g_pcbLinkSlots[i].readIndex;
@@ -563,9 +561,8 @@ static void ApplyRole(unsigned char role)
  * sync is ready), take the role over. 1 when taken. */
 unsigned char PCBComm_ConfirmHostLobby(void)
 {
-    int scene = g_currentSceneState;
     unsigned char role = g_pcbSyncTable.roles[g_myPcbId - 1];
-    if (scene != FLOW_ENTRY + 1) return 0;
+    if (g_currentSceneState != FLOW_ENTRY + 1) return 0;
     if (role == PCBROLE_ENTRY) return 0;
     if (g_pcbSyncReady == 0 && g_pcbSyncTable.scenes[g_myPcbId - 1] != FLOW_ENTRY + 1) return 0;
     ApplyRole(role);
@@ -576,9 +573,8 @@ unsigned char PCBComm_ConfirmHostLobby(void)
  * role still to be replaced is PCBROLE_ENTRY_BT. */
 unsigned char PCBComm_ConfirmHostBattle(void)
 {
-    int scene = g_currentSceneState;
     unsigned char role = g_pcbSyncTable.roles[g_myPcbId - 1];
-    if (scene != FLOW_ENTRY_BT + 1) return 0;
+    if (g_currentSceneState != FLOW_ENTRY_BT + 1) return 0;
     if (role == PCBROLE_ENTRY_BT) return 0;
     if (g_pcbSyncReady == 0 && g_pcbSyncTable.scenes[g_myPcbId - 1] != FLOW_ENTRY_BT + 1) return 0;
     ApplyRole(role);
@@ -1054,11 +1050,11 @@ static void CountReverseVotes(PcbLinkSlot *peer, int *votes, int role)
 }
 
 static void SelectRoleCards(PcbLinkSlot *peer, CardRow *card,
-                                   CardPointers *cards, int role)
+                                   CardRow **cards, int role)
 {
     for (int i = 0; i < LINK_PCBS; ++i, ++peer, ++card) {
-        if (peer->hdr.bytes.head.role == role) cards->row[i] = card;
-        else cards->row[i] = 0;
+        if (peer->hdr.bytes.head.role == role) cards[i] = card;
+        else cards[i] = 0;
     }
 }
 
@@ -1121,13 +1117,11 @@ int PCBComm_ComputeSyncState(void)
         out->choice.bytes.reverse = winner;
     }
     if ((int)out->scene == FLOW_COURSE_BT + 1 && out->commonItem == -1) {
-        CardPointers cards = { 0, 0, 0, 0 };
+        CardRow *cards[LINK_PCBS] = { 0, 0, 0, 0 };
         unsigned char usedCharacters[CHARA_COUNT];
         firstPeer = g_pcbLinkSlots;
-        PcbLinkSlot *peer = firstPeer;
-        int role = g_localPcbRole;
-        SelectRoleCards(peer, g_pcbCardSnapshots, &cards, role);
-        out->commonItem = CardSnapshot_ResolveCommonItems(cards.row);
+        SelectRoleCards(firstPeer, g_pcbCardSnapshots, cards, g_localPcbRole);
+        out->commonItem = CardSnapshot_ResolveCommonItems(cards);
         int positionCount = 0;
         for (int i = 0; i < LINK_PCBS; ++i) usedPositions[i] = 0;
         for (; positionCount < LINK_PCBS - CountPeersWithRole(-1); ++positionCount)

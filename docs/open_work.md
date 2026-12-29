@@ -111,7 +111,7 @@ their own line or above their block); every mark is its own reason.
 | Accesses by byte offset (game) | 0 |
 | Source units named by address | 0 of 463 |
 | Data-only units | 0 (12-29: DrawEffectKartFx owns its pool) |
-| Marked fakematches | 12 comments in 11 files |
+| Marked fakematches | 24 comments in 21 files |
 | Units reordered after compiling / with a declared extab order | 0 / 0 |
 | Code-generation pragmas (restoration.py's count) | 1 |
 | Units still NonMatching | 0 |
@@ -127,25 +127,20 @@ their own line or above their block); every mark is its own reason.
    or a declaration no header has yet. A line goes when the owner header
    takes the name in the definition's form (`tools/owner_header.py use`,
    `tools/data_header.py use`, each includer built against main.dol).
-2. **Fakematch marks, 35** (Pages' count 36 at 12-29 13:50Z; 14:10Z lane 1:
-   DListQuad's corners are four members, so DList_GetPObjWorldQuads writes
-   them out naturally. A mark stays until a natural form matches,
-   docs/matching_rules.md 2026-12-29 13:04Z). `python3 -I
+2. **Fakematch marks, 24** (12-29 15:00Z). A mark stays until a natural form matches,
+   docs/matching_rules.md 2026-12-29 13:04Z. `python3 -I
    tools/restoration.py left` lists the files; each comment names the natural
    form that was tried. By kind:
    - calls written out where the loop does not match: FlowCardCheck.cpp (2),
      PreloadItemResources.cpp (2), clFlowClass.cpp, miyazakishare.cpp,
-     MapAnim.cpp, clCGameKP.cpp
+     clCGameKP.cpp
    - a goto behind the return: clCSSceneNextRace.cpp, RsContinue00.cpp,
      RsContinueTaskBT.cpp, clMnCardT01.cpp
-   - vertex writes that do not go through the SDK inlines: G2DLoad.cpp,
-     DbgMenu.cpp, EnmyFaceEffect.cpp, clEzNamCam2.cpp, TireSprite.cpp
-   - other forms: car.cpp, CollisionFile.cpp, ItemSelectChildSprite.cpp (3),
-     TextRenderer_Draw.cpp, clFlowBtPlease.cpp, clRsCard.cpp (2),
+   - other forms:
+     TextRenderer_Draw.cpp, clRsCard.cpp (2),
      clDNStartDino.cpp, clEzNamCam2.cpp, dnBress.cpp, DrawEffectKartFx.cpp,
-     EnmyFaceEffect.cpp, LavaSplash.cpp (stand-ins; see above),
-     kartmove/KartMovement.cpp, include/triforce/acsocket_staging.h,
-     src/thp/THPDec.c
+     clFlowBtPlease.cpp, KartMovement.cpp, EnmyFaceEffect.cpp, LavaSplash.cpp (stand-ins; see
+     above), include/triforce/acsocket_staging.h, src/thp/THPDec.c
 3. **clDNStartDino's two named constants** (12-29; the other 25 are plain
    literals again and the `lbl_` names are gone): 0.5 (kEmberRandCenter) and
    0.7 (kEmberRandSpan) are objects defined behind their readers, because
@@ -193,6 +188,67 @@ their own line or above their block); every mark is its own reason.
    `@788`): lane 3, "Object rewrites after the compiler" below.
 9. **Case-only file name**: RankLog.cpp would be ranklog.cpp (the name in
     its strings); left alone for Windows checkouts.
+
+## Kinds of odd code left (lane 1, 12-29)
+
+From reading 60 functions picked at random across src/game (spread over
+the address range and sizes), then counting each kind over src/game and
+include/game with `python3 -I tools/oddity_census.py` (and `--clang` for
+clang's warnings, PC port flags). Counts on 12-29 17:05Z; a count is a lead,
+some hits are what the original had. Proposed owners in brackets, not
+agreed yet.
+
+| kind | count | owner |
+|---|---|---|
+| `#include` after code (merged units) | 786 in 120 files | lane 3 |
+| functions defined `extern "C"` in C++ files | 482 in 155 | open: the PC port calls some by C name |
+| padding written as members (`pad09[3]`) | 378 in 139; 131 removed 12-29, the 17 small ones left sit before a byte or short, the rest are unknown bytes (none is read or written by name) | lane 1 |
+| `typedef struct X {} X;` in C++ | 251 in 184 | lane 3 (headers), lane 1 (.cpp) |
+| free function called with `this` (TestPage_DrawItems(this, ..)) | 244 in 46 | lane 1; asm thread in its files |
+| sprite/resource ids as hex in `new Sprite(0x24, ..)` | 178 in 41 | asm thread (image numbers) |
+| enum name plus a number (`FLOW_ENTRY + 1`) | 120 in 26 | lane 1 |
+| members named unk/unused/field + offset | 109 in 50 | lane 1 (item 6 above is the unk part) |
+| `this` compared with 0 (clang: tautological / undefined-bool) | 75 | lane 1; asm thread in its files |
+| unused locals / file constants (clang) | 73 / 39 | lane 1 |
+| one-statement scope blocks `{ f(); }` | 20 in 9 | asm thread (match forms) |
+| module state as prefixed globals (Tachometer 33, CourseEnvironment zone objects 36) | 2 files | lane 1 |
+| float literals like `1.8000001f` in code | 6 in 6 | asm thread |
+| non-void function returning nothing (clang -Wreturn-type) | 11 | lane 1 |
+| the same test nested twice (an inline written out) | 3 in 2 | lane 1 |
+
+Lane 1 results so far (12-29 18:15Z): the inline helpers taking `this` in
+clTestMode, the result parts, PathCursor, clCSPartsGetTitle, clEnemyThink and
+clCSSceneNextRace are members; 9 unused locals are gone. Kept, with reasons:
+the 11 non-void functions without a return are the original's (adding
+`return 1;` to PcbRole_PromoteToClientConfirmed adds an instruction); the
+`this` null tests (75 by clang) change code when removed; unused static
+tables and initialized local arrays (CoinMilage's fwd100/rev100,
+CourseEnvironment's zone lists, sDebugModeLabels) hold strings the image
+has; `FLOW_X + 1` is each flow step's second sync wait, which has no name
+of its own yet; DrawText(this, ..) in clMiyoshiCardCreate is the
+DisplayContext text API, an out-of-line function with many callers.
+
+Second sample (lane 1, 12-29 19:10Z; 60 other functions of 0x40 bytes or
+more). Most of what it showed is in the table already (raw ids, prefixed
+module globals, extern "C"); new kinds, now counted too:
+
+| kind | count | owner |
+|---|---|---|
+| names carrying an offset (`fader70`, `vectorB4`, `timer48`) | 89 names left (263 uses), from about 110: clMnSelYes `fader70/74/78` are `glowAlpha/glowScaleX/glowScaleY`, clEnemyRunInterface `vectorA8/B4` `spinLift/spinFall`, ItemEffectBus `timer48` `lean`, and their `reserved`/`pad`/`align` bytes went (with ClSoundDef's two). About 60 of the rest are not offsets: ids, bits or sizes (`sPile77` item 77, `kSprKeys10` course 10, `kFlag08`, `bit20`, `coin10`, `rand64` index into a 64-entry table). Members kept as they are, no use to name them by: written but never read (RankSlot `flag18`-`value24`, clMnSetting `flag195/196`, KartVisual `flagD0/D1/F8`, RaceContextSlot `word88/8C`, CourseSelectEntry `resource0C`-`14`, ItemEffectBus `timer24`), never used (clCarObject `probe58`, clEnemyRunInterface `vector12C`), unknown bytes (CourseEnvironment `reserved0C`), needed padding (ClSoundDef `reserved11`). Fable thread's files: ItemObject `cap50`, KartFxState `effect88`, clCGameCoinBase `rnd48/64` | lane 1 |
+| an enum variable compared with a bare number (`options.region == 2`) | 34 in 11; 5 now use GameIds.h names (ItemSelectAllowed, playcamera, RaceVoice, clMnBackTask). Kept: `g_cupId < 0` / `>= 0` (21, a sign test, no "no cup" name), `ccClass != -1` and `gameMode == -1` (4, "not set", unnamed), `g_cupId = 0` in clCSSceneEnding (a reset, not the test stage). Lane 2's card2.cpp / clFlowRound.cpp (`region == 1/2`, `g_roundIndex >= 4`) and DbgMenu (`g_roundIndex = 0`) told to their owners | lane 1 |
+| a bare number with the enum name in a comment (`= 1; /* GX_BM_BLEND */`) | 22 in 3 | kept: Draw2D.cpp and clMenuNode.h cannot include GXEnum.h (its types clash with MSL's `std::FILE`) |
+
+Not counted: frame counts and fades written in hex (`Set(2.6f, 2.4f, 0xF)`,
+`fader->Set(0, 0x1E, 0x1E)`), state names numbered instead of named
+(`STATE_DONE_6`), and negative ids with no name (`reaction = -2`,
+`case -2:` for the own-item slots). The second sample found fewer new
+kinds than the first and no large one, so a third sample is not planned.
+
+Seen in the sample but not counted by a script: a raw number assigned where
+the enum has the name (clTestMode `pageCursor = 7` beside `TOPLINE_*`),
+sibling helpers with two prefixes in one file (`Item_RakugakiPen_*` and
+`RakugakiPenItem_*`), fixed loop bounds that are an array's size
+(`for (i = 0; i < 18; ..)` over `slots[18]`).
 
 ## Object rewrites after the compiler (lane 2, 12-28)
 

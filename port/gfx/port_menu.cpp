@@ -25,8 +25,8 @@ void mkgp2pc_video_quit(void);
  * frame's end that this frame is one of the stopped game */
 bool mkgp2pc_video_menu_frame(void);
 /* the game: a texture object for the copy it takes of every frame's picture
- * (Frame_PostDraw_BackupBuffer), which its own screen transitions draw */
-GXTexObj* BackupBuffer_InitAsTexture(void);
+ * (Frame_PostDraw_BackupBuffer__Fv), which its own screen transitions draw */
+GXTexObj* BackupBuffer_InitAsTexture__Fv(void);
 void HSD_StateInvalidate(int);
 }
 
@@ -179,7 +179,7 @@ static void game_backdrop(void) {
   GXSetNumTevStages(1);
   GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
   GXSetTevOp(GX_TEVSTAGE0, GX_REPLACE);
-  GXLoadTexObj(BackupBuffer_InitAsTexture(), GX_TEXMAP0);
+  GXLoadTexObj(BackupBuffer_InitAsTexture__Fv(), GX_TEXMAP0);
   GXClearVtxDesc();
   GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
   GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);

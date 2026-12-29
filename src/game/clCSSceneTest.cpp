@@ -46,6 +46,8 @@
 #include "game/TitleNameHudUpdate.h"
 #include "game/ItemPoseInline.h"
 #include "game/SafeDelete.h"
+#include "game/types/clCSPartsInerface.h"
+#include <dolphin/gx/GXManage.h>
 extern "C" {
 class clRankLog;
 /* Backup.cpp takes the four entries as unsigned char; with that prototype
@@ -56,9 +58,6 @@ struct clCSModel;
 
 /* The menu parts the scene shows for scene numbers 0..2 and 11 (their own
  * units), and the model page's parts. */
-#include "game/types/clCSPartsInerface.h"
-
-#include <dolphin/gx/GXManage.h>
 
 /* Sprite/sound id viewer (scene 3). */
 /* Auto-repeat count of the test pages: counts up while the accelerator is
@@ -90,7 +89,7 @@ public:
     clCSPartsSpriteTest() : clCTaskInterface(0) { quit = 0; layer = 0; soundId = 0x32e; repeat = 0; SpriteHandle_ResetAll(); }
     virtual void Finish() { delete this; }
     virtual ~clCSPartsSpriteTest() { SpriteHandle_ResetAll(); }
-    virtual void Update() {
+    virtual void run() {
         if (quit == 1) { finishState = 1; return; }
         TickPedalRepeat(&repeat);
         int step = 0;
@@ -130,7 +129,7 @@ public:
     }
     virtual void Finish() { delete this; }
     virtual ~clCSPartsTitleTest() { clTitleDisp2_Unload(); SpriteHandle_ResetAll(); }
-    virtual void Update() {
+    virtual void run() {
         TickPedalRepeat(&repeat);
         unsigned char changed = 0;
         int step = 0;
@@ -224,7 +223,7 @@ public:
         DebugPrintf("};\n");
         delete[] table;
     }
-    virtual void Update() {
+    virtual void run() {
         int next;
         int tier;
         int overlay;
@@ -344,7 +343,7 @@ public:
     clCSPartsRankTest() : clCTaskInterface(0) { quit = 0; layer = 0; titleId = 0; variant = 0; repeat = 0; SpriteHandle_ResetAll(); }
     virtual void Finish() { delete this; }
     virtual ~clCSPartsRankTest() { SpriteHandle_ResetAll(); }
-    virtual void Update() {
+    virtual void run() {
         if (quit == 1) {
             finishState = 1;
             return;
@@ -402,7 +401,7 @@ public:
             delete model;
         }
     }
-    virtual void Update() {
+    virtual void run() {
         if (model) {
             model->Update();
             model->Draw();
@@ -444,7 +443,7 @@ public:
     virtual void Draw();
 };
 
-extern "C" clSceneInterface *clCSSceneTest_Create(unsigned int id, unsigned int value) {
+clSceneInterface *clCSSceneTest_Create(unsigned int id, unsigned int value) {
     return new clCSSceneTest(id, value);
 }
 
@@ -546,7 +545,7 @@ void clCSSceneTest::Update() {
             return;
         }
         if (panel->CanUpdate()) {
-            panel->Update();
+            panel->run();
         }
     } else {
         if (panel == 0) {
@@ -558,7 +557,7 @@ void clCSSceneTest::Update() {
             return;
         }
         if (panel->CanUpdate()) {
-            panel->Update();
+            panel->run();
         }
     }
 }

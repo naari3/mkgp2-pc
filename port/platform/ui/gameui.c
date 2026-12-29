@@ -72,14 +72,14 @@ Glyph* mkgp2pc_glyph_table(void);
 #define sGlyphTable (mkgp2pc_glyph_table())
 Sprite* __ct__7ResCtrlFv(Sprite* s);
 unsigned char DrawOnce__7ResCtrlFi(Sprite* s, int layer); /* queue for this frame */
-unsigned char PreloadResource(int id);           /* takes a reference */
-int ReleaseResource(int id);                         /* gives it back */
+unsigned char PreloadResource__Fi(int id);           /* takes a reference */
+int ReleaseResource__Fi(int id);                         /* gives it back */
 void Init__11TextManagerFv(void* text);
-void TexMgr_Apply(void* text);                         /* PreloadResource for every character */
+void TexMgr_Apply(void* text);                         /* PreloadResource__Fi for every character */
 void Draw__12TextRendererFP11TextManageri(void* unused, void* text, int layer); /* queue the characters */
-void TextDraw_ReleaseLargeGlyphs(void* text);                          /* release, 24 pixel font */
-void TextDraw_ReleaseNormalGlyphs(void* text);                          /* release, 16 pixel font */
-int isEnglishVersion(void);
+void TextDraw_ReleaseLargeGlyphs__FP11TextManager(void* text);                          /* release, 24 pixel font */
+void TextDraw_ReleaseNormalGlyphs__FP11TextManager(void* text);                          /* release, 16 pixel font */
+int isEnglishVersion__Fv(void);
 
 #define GLYPH_WIDE 654   /* entries 0..653: full-width characters */
 #define GLYPH_COUNT 739  /* 654..738: ASCII */
@@ -127,7 +127,7 @@ static void hold(int res) {
       return;
     }
   }
-  if (s_resCount < MAX_RES && PreloadResource(res)) {
+  if (s_resCount < MAX_RES && PreloadResource__Fi(res)) {
     s_res[s_resCount++] = res;
   }
 }
@@ -150,25 +150,25 @@ void mkgp2pc_gameui_end(void) {
   for (i = 0; i < MAX_LABELS; i++) {
     if (s_labels[i].used) {
       if (s_labels[i].font == GAMEUI_FONT_24) {
-        TextDraw_ReleaseLargeGlyphs(&s_labels[i].text);
+        TextDraw_ReleaseLargeGlyphs__FP11TextManager(&s_labels[i].text);
       } else if (s_labels[i].font == GAMEUI_FONT_16) {
-        TextDraw_ReleaseNormalGlyphs(&s_labels[i].text);
+        TextDraw_ReleaseNormalGlyphs__FP11TextManager(&s_labels[i].text);
       }
       s_labels[i].used = 0;
     }
   }
   for (i = 0; i < s_resCount; i++) {
-    ReleaseResource(s_res[i]);
+    ReleaseResource__Fi(s_res[i]);
   }
   s_resCount = 0;
   s_open = 0;
 }
 
 /* Which of the game's two sets of texts is in use. The function the
- * decompilation calls isEnglishVersion returns 0 on this (Japanese) program, and
+ * decompilation calls isEnglishVersion__Fv returns 0 on this (Japanese) program, and
  * the game's text drawing takes the full-cell spacing then; the other value
  * selects the `E_` resources. */
-int mkgp2pc_gameui_english(void) { return isEnglishVersion() != 0; }
+int mkgp2pc_gameui_english(void) { return isEnglishVersion__Fv() != 0; }
 
 /* ---- sprites ------------------------------------------------------------ */
 
@@ -462,7 +462,7 @@ static int find_glyph(int code) {
 /* How far the game's text drawing (TextRenderer::Draw) moves on after a character. */
 static float advance_of(int font, int glyph) {
   float wide, narrow;
-  if (isEnglishVersion()) {
+  if (isEnglishVersion__Fv()) {
     wide = font == GAMEUI_FONT_24 ? 20.0f : 12.0f;
     narrow = 10.0f;
   } else {
@@ -508,9 +508,9 @@ static Label* label_for(int font, const char* utf8) {
   }
   if (l == NULL && oldest != NULL) {
     if (oldest->font == GAMEUI_FONT_24) {
-      TextDraw_ReleaseLargeGlyphs(&oldest->text);
+      TextDraw_ReleaseLargeGlyphs__FP11TextManager(&oldest->text);
     } else {
-      TextDraw_ReleaseNormalGlyphs(&oldest->text);
+      TextDraw_ReleaseNormalGlyphs__FP11TextManager(&oldest->text);
     }
     l = oldest;
   }
@@ -859,8 +859,8 @@ typedef struct SpriteList {
   void *nodes, *freeHead, *freeTail, *head, *tail;
 } SpriteList;
 extern SpriteList* g_spriteList;
-void SpriteHandle_DrawSingleLayer(int layer);      /* draw one layer of the queue now */
-void SpriteHandlePool_GC(void);   /* empty the queue */
+void SpriteHandle_DrawSingleLayer__Fi(int layer);      /* draw one layer of the queue now */
+void SpriteHandlePool_GC__Fv(void);   /* empty the queue */
 
 static void *s_keptHead, *s_keptTail;
 static int s_overlay;
@@ -883,8 +883,8 @@ void mkgp2pc_gameui_overlay_begin(void) {
 
 void mkgp2pc_gameui_overlay_draw(void) {
   if (s_overlay) {
-    SpriteHandle_DrawSingleLayer(7);
-    SpriteHandlePool_GC();
+    SpriteHandle_DrawSingleLayer__Fi(7);
+    SpriteHandlePool_GC__Fv();
   }
 }
 
@@ -892,7 +892,7 @@ void mkgp2pc_gameui_overlay_end(void) {
   if (!s_overlay) {
     return;
   }
-  SpriteHandlePool_GC();
+  SpriteHandlePool_GC__Fv();
   mkgp2pc_gameui_end();
   s_state = &s_states[0];
   g_spriteList->head = s_keptHead;

@@ -1,6 +1,6 @@
 --- a/src/game/SpriteHandle.cpp
 +++ b/src/game/SpriteHandle.cpp
-@@ -1107,6 +1107,8 @@ void SpriteHandle::DrawDefault() {
+@@ -1093,6 +1093,8 @@ void SpriteHandle::DrawDefault() {
      GXTexCoordID coord;
      GXTexMapID map;
  

@@ -9,7 +9,6 @@
 #include "game/types/math_fns.h"
 #include "game/types/SpecialFaceSource.h"
 #include <dolphin/gx/GXStruct.h>
-#include "game/types/WGPipe.h"
 #include "game/types/Vec.h"
 #include "game/types/HSD_MObj.h"
 #include "game/types/MObjView.h"
@@ -18,6 +17,7 @@
 #include "game/types/gx_data.h"
 #include "game/types/VtxDesc.h"
 #include "game/types/VtxAttrEntry.h"
+void AdjustColorMObj_InitClass(void);
 extern "C" {
 #include "sysdolphin/baselib/jobj.h"
 #include "sysdolphin/baselib/dobj.h"
@@ -656,18 +656,11 @@ float g_randTable48[49] = {
     0.0f
 };
 /* defined at the end of the file; the class record below points at it */
-void AdjustColorMObj_InitClass(void);
 MObjClassView g_adjustColorMObjClass = { AdjustColorMObj_InitClass };
 
-#define GXFIFO (*(volatile WGPipe *)0xCC008000)
 #include <dolphin/gx.h>
 #include "sysdolphin/baselib/state.h"
 #include "sysdolphin/baselib/cobj.h"
-static void GXPosition3f32__DebugDraw(float x, float y, float z) {
-    GXFIFO.f32 = x;
-    GXFIFO.f32 = y;
-    GXFIFO.f32 = z;
-}
 
 }
 #include "game/miyazakishare/DListUtil.h"
@@ -687,7 +680,7 @@ typedef struct HSD_TExp HSD_TExp;
 extern "C" int AdjustColorMObj_Load(MObjView *mobj, void *desc);
 extern "C" void *AdjustColorMObj_SetupTev(MObjView *mobj, void *tobjTop, void **list);
 #include "game/DObjNav.h"
-extern "C" void DObjsTranslate(HSD_DObj *dobj, float x, float y);
+void DObjsTranslate(HSD_DObj *dobj, float x, float y);
 extern "C" {
 /* 1 when the vertex layout read by DList_SetupVtxLayout has attribute attr (a
  * GXAttr). */
@@ -1586,14 +1579,14 @@ unsigned char DList_SetSequentialIndices(HSD_PObj *pobj, int attr) {
  * Built with -inline deferred, which lets a function inline callees defined
  * after it and emits the functions in reverse source order: the file reads
  * from JObjTranslateDObjs (0x80182E18) down to TObjTranslate (0x80182A5C). */
-extern "C" void JObjTranslateDObjs(HSD_JObj *jobj, float x, float y) {
+void JObjTranslateDObjs(HSD_JObj *jobj, float x, float y) {
     if (jobj != 0) {
         DObjsTranslate(HSD_JObjGetDObj(jobj), x, y);
     }
 }
 
 /* Shifts the textures of a joint and its children (not into instances). */
-extern "C" void JObjTree_TranslateTObjs(HSD_JObj *jobj, float x, float y) {
+void JObjTree_TranslateTObjs(HSD_JObj *jobj, float x, float y) {
     if (jobj == 0) {
         return;
     }
@@ -1605,13 +1598,13 @@ extern "C" void JObjTree_TranslateTObjs(HSD_JObj *jobj, float x, float y) {
     }
 }
 
-extern "C" void DObjsTranslate(HSD_DObj *dobj, float x, float y) {
+void DObjsTranslate(HSD_DObj *dobj, float x, float y) {
     for (; dobj != 0; dobj = dobj->next) {
         TObjTranslate(HSD_MObjGetTObj(HSD_DObjGetMObj(dobj)), x, y);
     }
 }
 
-extern "C" void TObjTranslate(HSD_TObj *tobj, float x, float y) {
+void TObjTranslate(HSD_TObj *tobj, float x, float y) {
     float m[3][4];
     if (tobj != 0) {
         PSMTXTrans(m, x, y, 0.0f);
@@ -1654,7 +1647,7 @@ extern "C" void JObj_SetMObjBuffers(HSD_JObj *jobj, void *src) {
         MObj_SetBuffer(HSD_DObjGetMObj(dobj), src);
     }
 }
-extern "C" void JObjTree_SetMObjBufferPreset(HSD_JObj *jobj, int mode) {
+void JObjTree_SetMObjBufferPreset(HSD_JObj *jobj, int mode) {
     JObjTree_SetMObjBuffers(jobj, GetSrc(mode));
 }
 /* Gives every material of a joint tree a copy of the 12-byte pixel engine
@@ -1705,7 +1698,7 @@ extern "C" {
  * from MObj_SetRenderModeFlags down to AdjustColorMObj_SetupTev (0x8018201C). */
 /* Sets render-mode flags on a material, first clearing the diffuse (0x3)
  * or alpha (0x6000) mode group a new flag replaces. */
-extern "C" void MObj_SetRenderModeFlags(HSD_MObj *mobj, unsigned int flags) {
+void MObj_SetRenderModeFlags(HSD_MObj *mobj, unsigned int flags) {
     if (mobj == 0) {
         return;
     }
@@ -1718,7 +1711,7 @@ extern "C" void MObj_SetRenderModeFlags(HSD_MObj *mobj, unsigned int flags) {
     mobj->rendermode |= flags;
 }
 
-extern "C" int MObjDefaultClass_Override(void) {
+int MObjDefaultClass_Override(void) {
     if (g_savedMObjDefaultClass != 0) {
         return 0;
     }
@@ -1727,27 +1720,27 @@ extern "C" int MObjDefaultClass_Override(void) {
     return 1;
 }
 
-extern "C" void MObjDefaultClass_Restore(void) {
+void MObjDefaultClass_Restore(void) {
     if (g_savedMObjDefaultClass != 0) {
         HSD_MObjSetDefaultClass(g_savedMObjDefaultClass);
         g_savedMObjDefaultClass = 0;
     }
 }
 
-extern "C" void MObj_SetAdjustColorAlpha(HSD_MObj *mobj, unsigned char alpha) {
+void MObj_SetAdjustColorAlpha(HSD_MObj *mobj, unsigned char alpha) {
     if (hsdObjIsDescendantOf(mobj, &g_adjustColorMObjClass)) {
         ((MObjView *)mobj)->ext.color[3] = alpha; /* its TEV constant alpha */
     }
 }
 
-extern "C" void JObj_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char alpha) {
+void JObj_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char alpha) {
     for (HSD_DObj *dobj = HSD_JObjGetDObj(jobj); dobj != 0; dobj = HSD_DObjGetNext(dobj)) {
         MObj_SetAdjustColorAlpha(HSD_DObjGetMObj(dobj), alpha);
     }
 }
 
 /* Sets the adjust colour's alpha on every material of a joint tree. */
-extern "C" void JObjTree_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char v) {
+void JObjTree_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char v) {
     if (jobj == 0) {
         return;
     }
@@ -1759,7 +1752,7 @@ extern "C" void JObjTree_SetAdjustColorAlpha(HSD_JObj *jobj, unsigned char v) {
     }
 }
 
-extern "C" void AdjustColorMObj_InitClass(void) {
+void AdjustColorMObj_InitClass(void) {
     hsdInitClassInfo(&g_adjustColorMObjClass, &hsdMObj, g_myClassLibraryName, g_adjustColorMObjClassName,
                      0x54, 0x24);
     g_adjustColorMObjClass.load = AdjustColorMObj_Load;
@@ -1863,7 +1856,7 @@ void DebugDraw_Point(Vec *p0, unsigned char r, unsigned char g, unsigned char b,
     }
     DebugDraw_LoadView(cobj);
     GXBegin(GX_POINTS, GX_VTXFMT0, 1);
-    GXPosition3f32__DebugDraw(p0->x, p0->y, p0->z);
+    GXPosition3f32(p0->x, p0->y, p0->z);
     HSD_StateInvalidate(HSD_STATE_EVERY_GROUP & ~HSD_STATE_PRIMITIVE);
 }
 
@@ -1881,8 +1874,8 @@ void DebugDraw_Line(Vec *p0, Vec *p1, unsigned char r, unsigned char g, unsigned
     }
     DebugDraw_LoadView(cobj);
     GXBegin(GX_LINES, GX_VTXFMT0, 2);
-    GXPosition3f32__DebugDraw(p0->x, p0->y, p0->z);
-    GXPosition3f32__DebugDraw(p1->x, p1->y, p1->z);
+    GXPosition3f32(p0->x, p0->y, p0->z);
+    GXPosition3f32(p1->x, p1->y, p1->z);
     HSD_StateInvalidate(HSD_STATE_EVERY_GROUP & ~HSD_STATE_PRIMITIVE);
 }
 
@@ -1900,10 +1893,10 @@ void DebugDraw_Quad(Vec *p0, Vec *p1, Vec *p2, Vec *p3, unsigned char r, unsigne
     }
     DebugDraw_LoadView(cobj);
     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-    GXPosition3f32__DebugDraw(p0->x, p0->y, p0->z);
-    GXPosition3f32__DebugDraw(p1->x, p1->y, p1->z);
-    GXPosition3f32__DebugDraw(p2->x, p2->y, p2->z);
-    GXPosition3f32__DebugDraw(p3->x, p3->y, p3->z);
+    GXPosition3f32(p0->x, p0->y, p0->z);
+    GXPosition3f32(p1->x, p1->y, p1->z);
+    GXPosition3f32(p2->x, p2->y, p2->z);
+    GXPosition3f32(p3->x, p3->y, p3->z);
     HSD_StateInvalidate(HSD_STATE_EVERY_GROUP & ~HSD_STATE_PRIMITIVE);
 }
 
@@ -1946,10 +1939,10 @@ void DebugDraw_ScreenFill(clCamera *scene, unsigned char r, unsigned char g, uns
     float nd = -depth;
     float nw = -w;
     float nh = -h;
-    GXPosition3f32__DebugDraw(nw, h, nd);
-    GXPosition3f32__DebugDraw(w, h, nd);
-    GXPosition3f32__DebugDraw(w, nh, nd);
-    GXPosition3f32__DebugDraw(nw, nh, nd);
+    GXPosition3f32(nw, h, nd);
+    GXPosition3f32(w, h, nd);
+    GXPosition3f32(w, nh, nd);
+    GXPosition3f32(nw, nh, nd);
     HSD_StateInvalidate(HSD_STATE_EVERY_GROUP & ~HSD_STATE_PRIMITIVE);
 }
 

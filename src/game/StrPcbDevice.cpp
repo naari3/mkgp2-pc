@@ -7,8 +7,14 @@
 #include "game/types/operator_new.h"
 #include "game/types/mem_fns.h"
 #include "game/BootDispatcher.h"
-extern "C" {
 #include "triforce/amuart.h"
+#include "game/types/BackupData.h"
+#include "game/types/str_fns.h"
+#include <dolphin/os/OSTime.h>
+#include "game/acLib.h"
+#include "triforce/amjvs_stats.h"
+#include "triforce/jvsboot.h"
+extern "C" {
 
 extern u8 g_strPcbRespBuf[3];
 extern int g_strPcbRespLen;
@@ -19,15 +25,10 @@ extern "C" StrPcb *g_strPcbInstance;
 /* The two tick stamps (.sbss 0x806D1008/0x806D100C) are stopwatches: global
  * objects of a class with a destructor, which the file's static initializer
  * registers for destruction at exit. */
-#include "game/types/BackupData.h"
-#include "game/types/str_fns.h"
-#include <dolphin/os/OSTime.h>
-#include "game/acLib.h"
 extern "C" {
 extern Stopwatch g_strPcbLastOutputTick;
 extern Stopwatch g_strPcbLastResponseTick;
 
-#include "triforce/amjvs_stats.h"
 extern u8 g_strPcbOutputPacket[0xC];
 extern u8 g_strPcbRxLog[0x24];
 /* triforce/amjvs.h returns unsigned char here; with the header the code
@@ -41,7 +42,6 @@ extern int AmJvs_SetGpOut(long node, unsigned char n, u8 *data);
 const int g_strPcbCabinetIdBits[4] = { 16, 80, 48, 112 };
 /* Output scale of the three intensity settings (weak, normal, strong). */
 const float g_strPcbIntensityScales[3] = { 0.0f, 0.5f, 1.0f };
-#include "triforce/jvsboot.h"
 /* The class part: constructor, destructor and accessors. */
 } /* extern "C" */
 /* The rx/tx/control buffers are owned here (.bss 0x80598100..0x80598530): the
@@ -68,20 +68,20 @@ inline StrPcb::~StrPcb() {
     AmUart_Close0();
 }
 
-extern "C" void StrPcb_EnsureInstance()
+void StrPcb_EnsureInstance()
 {
     if (g_strPcbInstance == 0) {
         g_strPcbInstance = new StrPcb(STRPCB_POS_CENTER);
     }
 }
 
-extern "C" void StrPcb_Shutdown()
+void StrPcb_Shutdown()
 {
     delete g_strPcbInstance;
     g_strPcbInstance = 0;
 }
 
-extern "C" StrPcb *StrPcb_GetInstance()
+StrPcb *StrPcb_GetInstance()
 {
     return g_strPcbInstance;
 }
@@ -280,7 +280,7 @@ void StrPcb::ForceRunNeutral() {
 }
 
 inline void StrPcb::ResetNeutralDefault() {
-    gainStep = (-(1.0f / 60.0f));
+    gainStep = -(1.0f / 60.0f);
     SetNeutralCommands();
 }
 

@@ -13,7 +13,7 @@ int ItemTable_Find(const T *tbl, int count, int itemId) {
     return -1;
 }
 
-inline int ItemStateBlock::TryStart(int itemId, ItemObject *source) { /* 0x800512E4 size:0x20 */
+inline int ItemStateBlock::TryStart(int itemId, ItemObject *source) {
     return TryStartByCategory(itemId, source);
 }
 
@@ -37,7 +37,8 @@ static void TryStartBossGrab(ItemStateBlock *self, ItemObject *source, int idx) 
     m4->ClearVelocity();
     self->effect = sBossGrabItems[idx].effect;
 }
-inline int ItemStateBlock::TryStartByCategory(int itemId, ItemObject *source) { /* 0x80051304 size:0x344 */
+
+inline int ItemStateBlock::TryStartByCategory(int itemId, ItemObject *source) {
     int idx;
 
     idx = ItemTable_Find(sProjectileItems, 0x1a, itemId);
@@ -118,7 +119,7 @@ static void ItemGetVelocity(Vec3c *const out, const KartMovement *mv) {
 /* const source: GC/2.6 then hoists the velocity loads into the prologue. The
  * three vectors have destructors; p is declared where it is filled, so its
  * cleanup range starts there as in the target's table. */
-inline void ItemStateBlock::Explosion(int idx, const ItemObject *source) { /* 0x80051648 size:0x1EC */
+inline void ItemStateBlock::Explosion(int idx, const ItemObject *source) {
     const ItemObject *obj = source;
     Vec3c a(0.0f, 20.0f, 0.0f); /* sp+0x24 */
     Vec3c d; /* sp+0x18 */
@@ -139,9 +140,9 @@ inline void ItemStateBlock::Explosion(int idx, const ItemObject *source) { /* 0x
     effect = sExplosionItems[idx].effect;
 }
 
-/* Trap__14ItemStateBlockFiPv / Projectile__14ItemStateBlockFiPv: matched 2026-11-10, see regalloc_patterns §83
- * (literal 1/60, id/flag pair copied as a struct). */
-inline void ItemStateBlock::Trap(int idx, ItemObject *source) { /* 0x80051834 size:0x23C */
+/* The kart ran into a trap item (Trap) or was hit by a thrown one
+ * (Projectile). */
+inline void ItemStateBlock::Trap(int idx, ItemObject *source) {
     float scale = 1.0f;
     int i;
     if (source != 0) {
@@ -163,15 +164,13 @@ inline void ItemStateBlock::Trap(int idx, ItemObject *source) { /* 0x80051834 si
         v.Scale(sTrapItems[idx].velocityScale);
         damage->TryArmSlip(&v, sTrapItems[idx].timer, mv->yaw, scale);
     }
-    {
-        owner->driver->itemBus->slipYawRate = scale;
-        effect = sTrapItems[idx].effect;
-    }
+    owner->driver->itemBus->slipYawRate = scale;
+    effect = sTrapItems[idx].effect;
 }
 
 /* The item pushes the kart along the item's direction, at the kart's own speed
  * scaled by the row's velocityScale (the impact damage action). */
-inline void ItemStateBlock::Projectile(int idx, ItemObject *source) { /* 0x80051A70 size:0x248 */
+inline void ItemStateBlock::Projectile(int idx, ItemObject *source) {
     const ItemObject *obj = source;
     Vec3c d;
     d.Set(obj->velocity.x, obj->velocity.y, obj->velocity.z);
@@ -183,8 +182,6 @@ inline void ItemStateBlock::Projectile(int idx, ItemObject *source) { /* 0x80051
     d.Scale(1.0f / 60.0f);
     d.Scale(sProjectileItems[idx].velocityScale);
     damage->TryArmImpact(&d, &owner->movement->orientation, sProjectileItems[idx].timer);
-    {
-        effect = sProjectileItems[idx].effect;
-    }
+    effect = sProjectileItems[idx].effect;
 }
 

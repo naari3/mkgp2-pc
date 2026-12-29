@@ -1,10 +1,7 @@
 /*
  * 0x80170EE0..0x80171754: clLavaSplash, a set of 30 lava splash bursts of 10
  * sparks each: draw, update (each burst scales in, holds and fades by its timer
- * while sparks fall), spawn, destructor and constructor. The TU owns
- * .rodata 0x8036E728..0x8036E840 (class names and resource names), which
- * CW addresses through one hoisted base. Real C++ ctor for its EH actions;
- * mangled names are bridged in tools/extab_user_renames.json.
+ * while sparks fall), spawn, destructor and constructor.
  */
 
 #include "game/DegToRad.h"
@@ -13,7 +10,6 @@
 #include "game/types/math_fns.h"
 
 #include "game/clNormal3D.h"
-
 
 #include "game/types/GXChannel.h"
 
@@ -25,15 +21,13 @@
 #include "game/Debug.h"
 #include "game/Cull_SphereInFrustum.h"
 #include "libc/stdio.h"
-
-/* Six zero floats nothing reads, ahead of the resource names. */
-static const float sUnusedZero[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 #include <dolphin/mtx.h>
-extern "C" {
 #include "sysdolphin/baselib/jobj.h"
 #include "game/MtxTranslationInline.h"
 #include "game/types/Vec3c.h"
-}
+
+/* Six zero floats nothing reads, ahead of the resource names. */
+static const float sUnusedZero[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
 /* fakematch (stand-in classes): the lava falls and the lava lake. Nothing
  * creates them and the linker drops their code and tables; what stays is

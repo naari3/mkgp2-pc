@@ -38,6 +38,7 @@ extern const float kNoLabelOffsetY[3] = {
 static clMnYesNoInterface *CastYesNoButton(clMnTaskInterface *task) {
     return dynamic_cast<clMnYesNoInterface *>(task);
 }
+
 static clMnCdAllow *CastYesNoCursor(clMnTaskInterface *task) { return dynamic_cast<clMnCdAllow *>(task); }
 static clMnSelYes *CastYesNoButtonL(clMnTaskInterface *task) { return dynamic_cast<clMnSelYes *>(task); }
 /* Not called, but it names clMnCdAllowDraw's constructor: without it the
@@ -141,8 +142,8 @@ inline void clMnSelYes::DrawBackground() {
  * open/close entry points, option queries and service init/shutdown.
  */
 
-extern "C" {
 clMnYesNoWindow *clMnYesNoWindow_Create(int kind, unsigned char defYes, int layer, int id);
+extern "C" {
 
 }
 
@@ -170,7 +171,7 @@ int g_yesNoLayer;
 
 }
 
-void clMnYesNoManager_Load(int layer) {
+void clMnYesNoManager::load(int layer) {
     DebugPrintf("clMnYesNoManager::load()\n");
     if (g_yesNoTasks == 0) {
         g_yesNoTasks = new clMnTaskManager;
@@ -180,7 +181,7 @@ void clMnYesNoManager_Load(int layer) {
     PreloadResource(RES_SEL_HAVE_IT);
 }
 
-void clMnYesNoManager_Free(void) {
+void clMnYesNoManager::free(void) {
     SAFE_DELETE(g_yesNoTasks);
     g_yesNoLayer = 0;
     ReleaseResource(RES_SEL3_WINDOW);
@@ -274,13 +275,13 @@ int YesNo_Finish(void) {
 
 unsigned char YesNo_IsOpen(void) { return g_yesNoTasks->Find(0) != 0; }
 
-void clMnYesNoManager_Update(void) {
+void clMnYesNoManager::update(void) {
     if (g_yesNoTasks) {
         g_yesNoTasks->Update();
     }
 }
 
-void clMnYesNoManager_Draw(void) {
+void clMnYesNoManager::draw(void) {
     if (g_yesNoTasks) {
         g_yesNoTasks->Draw();
     }
@@ -452,9 +453,9 @@ void clMnSelYes::DrawLabel() {
     if (promptActive && state <= YESNO_OPEN) {
         c.Clear();
         c.resId = RES_SEL3_GLOW;
-        c.SetColor((col & ~0xFF) | fader70->Value());
-        float sy = scaleY * fader78->Value();
-        float sx = scaleX * fader74->Value();
+        c.SetColor((col & ~0xFF) | glowAlpha->Value());
+        float sy = scaleY * glowScaleY->Value();
+        float sx = scaleX * glowScaleX->Value();
         c.SetScaleXY(sx, sy);
         float px = scaleX * (kYesLabelOffsetX[0] + f) + (x + slideX);
         float py = scaleY * (kYesLabelOffsetY[0] + oy) + (y + slideY);
@@ -570,7 +571,7 @@ void clMnSelYes::DrawCredits() {
 
 /* Draws the yes button; while its prompt is active the glow pulses in a fixed
  * cycle of sizes and fades. */
-void clMnSelYes::Update() {
+void clMnSelYes::run() {
     DrawBackground();
     DrawLabel();
     if (showText) {
@@ -578,36 +579,36 @@ void clMnSelYes::Update() {
     }
     Animate();
     if (promptActive) {
-        fader70->Step();
-        fader74->Step();
-        fader78->Step();
-        if (fader74->Done()) {
-            float v = fader74->Value();
+        glowAlpha->Step();
+        glowScaleX->Step();
+        glowScaleY->Step();
+        if (glowScaleX->Done()) {
+            float v = glowScaleX->Value();
             if (v == 2.65f) {
-                fader74->Set(2.65f, 2.6f, 5);
-                fader78->Set(2.6f, 2.65f, 5);
+                glowScaleX->Set(2.65f, 2.6f, 5);
+                glowScaleY->Set(2.6f, 2.65f, 5);
                 return;
             }
             if (v == 2.6f) {
-                fader74->Set(2.6f, 2.4f, 0xF);
-                fader78->Set(2.65f, 2.35f, 0xF);
+                glowScaleX->Set(2.6f, 2.4f, 0xF);
+                glowScaleY->Set(2.65f, 2.35f, 0xF);
                 return;
             }
             if (v == 2.4f) {
-                fader70->Set(0xFF, 0, 0xF);
-                fader74->Set(2.4f, 2.35f, 5);
-                fader78->Set(2.35f, 2.4f, 5);
+                glowAlpha->Set(0xFF, 0, 0xF);
+                glowScaleX->Set(2.4f, 2.35f, 5);
+                glowScaleY->Set(2.35f, 2.4f, 5);
                 return;
             }
             if (v == 2.35f) {
-                fader70->Set(0xFF, 0, 0xF);
-                fader74->Set(2.35f, 2.47f, 0xA);
-                fader78->Set(2.4f, 2.47f, 0xA);
+                glowAlpha->Set(0xFF, 0, 0xF);
+                glowScaleX->Set(2.35f, 2.47f, 0xA);
+                glowScaleY->Set(2.4f, 2.47f, 0xA);
                 return;
             }
-            fader70->Set(0, 0xFF, 0x14);
-            fader74->Set(2.5f, 2.65f, 0xF);
-            fader78->Set(2.5f, 2.6f, 0xF);
+            glowAlpha->Set(0, 0xFF, 0x14);
+            glowScaleX->Set(2.5f, 2.65f, 0xF);
+            glowScaleY->Set(2.5f, 2.6f, 0xF);
         }
     }
 }
@@ -666,7 +667,7 @@ void clMnSelNo::DrawLabel() {
     }
 }
 
-void clMnSelNo::Update() {
+void clMnSelNo::run() {
     DrawButtonSprites();
     DrawLabel();
     Animate();
@@ -679,7 +680,7 @@ clMnCdAllowDraw::~clMnCdAllowDraw() {}
 void clMnCdAllowDraw::Finish() { delete this; }
 
 /* One arrow moving off to the side; it fades to 0.3 and is gone. */
-void clMnCdAllowDraw::Update() {
+void clMnCdAllowDraw::run() {
     ResCtrl c;
     float off = offset->Value();
     float s = scale->Value();
@@ -719,7 +720,7 @@ clMnCdAllow::~clMnCdAllow() {
 void clMnCdAllow::Finish() { delete this; }
 
 /* The arrows beside the yes button: a new one every 15 frames. */
-void clMnCdAllow::Update() {
+void clMnCdAllow::run() {
     int t = timer->Value();
     if (t % 15 == 0) {
         int id = (t / 15) * 2;
@@ -785,19 +786,19 @@ clMnYesNoWindow::clMnYesNoWindow(int kind_, unsigned char defYes, int layer_, in
  * dropped at link. */
 void clMnSelYes::FadePrompt(unsigned char on) {
     if (on) {
-        fader70->Set(0, 0xFF, 0x14);
-        fader74->Set(2.5f, 2.65f, 0xF);
-        fader78->Set(2.5f, 2.6f, 0xF);
+        glowAlpha->Set(0, 0xFF, 0x14);
+        glowScaleX->Set(2.5f, 2.65f, 0xF);
+        glowScaleY->Set(2.5f, 2.6f, 0xF);
     } else {
-        fader70->Set(0, 0, 1);
-        fader74->Set(0.5f, 0.5f, 1);
-        fader78->Set(0.5f, 0.5f, 1);
+        glowAlpha->Set(0, 0, 1);
+        glowScaleX->Set(0.5f, 0.5f, 1);
+        glowScaleY->Set(0.5f, 0.5f, 1);
     }
 }
 
 clMnYesNoWindow::~clMnYesNoWindow() {}
 
-extern "C" clMnYesNoWindow *clMnYesNoWindow_Create(int kind, unsigned char defYes, int layer, int id) {
+clMnYesNoWindow *clMnYesNoWindow_Create(int kind, unsigned char defYes, int layer, int id) {
     return new clMnYesNoWindow(kind, defYes, layer, id);
 }
 
@@ -805,7 +806,7 @@ void clMnYesNoWindow::Finish() { delete this; }
 
 /* Keeps the buttons' selection and the arrows in step with choice; the window
  * finishes once its buttons have gone. */
-void clMnYesNoWindow::Update() {
+void clMnYesNoWindow::run() {
     clMnSelYes *l = CastYesNoButtonL(list->Find(0));
     clMnSelNo *r = dynamic_cast<clMnSelNo *>(list->Find(1));
     int sel = choice;

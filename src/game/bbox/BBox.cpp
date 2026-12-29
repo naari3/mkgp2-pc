@@ -36,13 +36,12 @@ inline int BBox::FindOctant(Vec *pos, float radius) {
     hy = 0.25f * (max.y - min.y);
     hz = 0.25f * (max.z - min.z);
     for (cursor = 0; cursor < 8; cursor++) {
-        int oct = cursor;
-        cx = hx * g_bboxOctantDirs[oct].x + center.x;
-        float cy = hy * g_bboxOctantDirs[oct].y + center.y;
-        float cz = hz * g_bboxOctantDirs[oct].z + center.z;
+        cx = hx * g_bboxOctantDirs[cursor].x + center.x;
+        float cy = hy * g_bboxOctantDirs[cursor].y + center.y;
+        float cz = hz * g_bboxOctantDirs[cursor].z + center.z;
         if (pos->x - radius > cx - hx && pos->y - radius > cy - hy && pos->z - radius > cz - hz &&
             pos->x + radius < cx + hx && pos->y + radius < cy + hy && pos->z + radius < cz + hz) {
-            return oct;
+            return cursor;
         }
     }
     return -1;
@@ -168,8 +167,7 @@ void BBox::EnsureChild(int oct) {
     Vec lo;
     Vec hi;
     for (c = child; c != 0; c = c->next) {
-        int o = c->oct & 0xf;
-        if (o == oct) {
+        if ((c->oct & 0xf) == oct) {
             return;
         }
     }
@@ -205,7 +203,7 @@ void BBox::EnsureChild(int oct) {
 void BBox::Visible() {
     if (Cull_SphereInFrustum(&center, radius)) {
         for (ShadowEntry *l = head; l; l = l->next) {
-            if (!(l->jobj->flags & 0x10)) { /* JOBJ_HIDDEN */
+            if (!(l->jobj->flags & JOBJ_HIDDEN)) {
                 if (Cull_SphereVisible(&l->pos, l->radius)) {
                     l->dobj->flags &= ~1; /* DOBJ_HIDDEN */
                 } else {

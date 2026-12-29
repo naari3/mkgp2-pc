@@ -22,7 +22,7 @@ int (*mkgp2pc_gamemenu_view)(Mkgp2pcMenuView* view);
 void (*mkgp2pc_gamemenu_backdrop)(void);
 
 void HSD_StartRender(int pass);     /* the game's start of a frame */
-void Frame_PostDrawOverlay(void);   /* its end: copy to the display, wait for the retrace */
+void Frame_PostDrawOverlay__Fv(void);   /* its end: copy to the display, wait for the retrace */
 
 static int s_up;
 static int s_age;
@@ -48,6 +48,6 @@ int mkgp2pc_gamemenu_frame(void) {
   mkgp2pc_gameui_list(v.title, v.text, v.kind, v.value, v.count, v.cursor, v.more_above, v.more_below, v.note, v.footer,
                       s_age++);
   mkgp2pc_gameui_overlay_draw();
-  Frame_PostDrawOverlay();
+  Frame_PostDrawOverlay__Fv();
   return 1;
 }

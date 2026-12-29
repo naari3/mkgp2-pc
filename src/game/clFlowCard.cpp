@@ -5,6 +5,7 @@
  * entry (NameEntry) for a new card, and
  * the pages of what the card holds (clFlowCardCheck) before the flow goes
  * on. */
+#include "game/SpriteAnimIds.h"
 #include "game/ItemDisplay.h"
 #include "game/FlowPanelMsg.h"
 #include "game/clFlow.h"
@@ -57,7 +58,6 @@ struct TextManager;
 
 #include "game/types/clTimerDisp.h"
 
-extern "C" {
 #include "game/types/teSingleton.h"
 #include "game/clFlowItem.h"
 
@@ -65,11 +65,9 @@ extern "C" {
 #include "game/TextRenderer_Draw.h"
 #include "game/GetLangText.h"
 
-
 #include "game/clGame.h"
 
 #include "game/Sci2CardRW.h"
-}
 
 #include "game/flowcard/menu_input.hpp"
 
@@ -160,9 +158,7 @@ struct CardRenew {
     }
 };
 
-extern "C" {
 #include "game/CardSave_Tick.h"
-}
 
 /* Shows the error of the card reader's last job (the eject jams and unknown
  * failures as a system error). False when the job succeeded. */
@@ -237,9 +233,7 @@ struct NewCardBuy {
     }
 };
 
-extern "C" {
 #include "game/InputMgr.h"
-}
 
 /* 0x30: card insert / read step (main flow +0x0C). */
 struct CardRead {
@@ -304,12 +298,10 @@ struct CardRead {
     }
 };
 
-extern "C" {
 #include "game/Sci2Card.h"
 
 #include "game/clRom.h"
 #include "game/SpriteGroupCreate.h"
-}
 
 struct NameEntry;
 
@@ -342,17 +334,17 @@ struct SpritePair {
     OwnedSprite a;
     OwnedSprite b;
     unsigned char show;
-    SpritePair() : a(new Sprite(0x4A)), b(new Sprite(0x74)) {
+    SpritePair() : a(new Sprite(SPR_ANI_HANDLE_ROT)), b(new Sprite(SPR_ANI_PEDAL_A)) {
         Sprite *s = a.get();
         s->SetPos(193.0f, 450.0f);
-        (a.get())->SetLoop(1);
+        a.get()->SetLoop(1);
         s = b.get();
         s->SetPos(346.0f, 454.0f);
-        (b.get())->SetLoop(1);
+        b.get()->SetLoop(1);
     }
     void Advance() {
-        (a.get())->AdvanceAnim(0.0165f);
-        (b.get())->AdvanceAnim(0.0165f);
+        a.get()->AdvanceAnim(0.0165f);
+        b.get()->AdvanceAnim(0.0165f);
     }
 };
 
@@ -539,8 +531,8 @@ int clFlowCard::Update() {
 void clFlowCard::Draw() {
     SpritePair *pair = sprites.get();
     if (pair->show) {
-        (pair->a.get())->Draw();
-        (pair->b.get())->Draw();
+        pair->a.get()->Draw();
+        pair->b.get()->Draw();
         ShowLabels(g_flowCardPromptLabels, 2, 5);
     }
     if (state == STATE_READ) {

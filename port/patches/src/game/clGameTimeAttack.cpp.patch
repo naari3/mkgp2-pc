@@ -1,6 +1,6 @@
 --- a/src/game/clGameTimeAttack.cpp
 +++ b/src/game/clGameTimeAttack.cpp
-@@ -322,6 +322,7 @@ clGameTimeAttack::clGameTimeAttack() {
+@@ -313,6 +313,7 @@ clGameTimeAttack::clGameTimeAttack() {
                                                               g_taGhostCar->GetDriver(), 1);
          g_taGhostItemUses = 3;
          g_taGhostFileData = DVDFile_LoadSync(ghost.file);

@@ -1,6 +1,21 @@
 --- a/src/game/FlowDispatcher.cpp
 +++ b/src/game/FlowDispatcher.cpp
-@@ -15,6 +15,45 @@ extern "C" {
+@@ -29,6 +29,14 @@
+ #include "dolphin/gx/GXManage.h"
+ #include "game/WrapInRange.h"
+ #include "game/StrPcbDevice.h"
++extern "C" {
++/* PC port: the port's menu may ask for another flow (port/platform/nav/nav.c).
++ * The three flags are the game's own "continue" switches, read once by the
++ * menu flow's constructor to choose its first screen. */
++extern unsigned char g_continueChosen, g_continueAsBattleGuest, g_continueAfterGpClear;
++/* PC port: the port's menu drawn with the game's fonts
++ * (port/platform/ui/gamemenu.c); one call is one frame of a stopped game. */
++}
+ #include "game/types/clInputInterface.h"
+ #include "game/InputMgr.h"
+ #include "game/types/ScopedTimer.h"
+@@ -39,6 +47,45 @@ extern "C" {
  extern const char g_emptyLabel[4];
  }
  
@@ -46,22 +61,7 @@
  /* .rodata 0x802E89A0..0x802E8F38: the shared speed curve table, the build
   * stamp, the label the constructor prints, then the string literals of the
   * functions. The label is a named object: the constructor loads it by its
-@@ -39,6 +78,14 @@ extern const char g_emptyLabel[4];
- #include "dolphin/gx/GXManage.h"
- #include "game/WrapInRange.h"
- #include "game/StrPcbDevice.h"
-+extern "C" {
-+/* PC port: the port's menu may ask for another flow (port/platform/nav/nav.c).
-+ * The three flags are the game's own "continue" switches, read once by the
-+ * menu flow's constructor to choose its first screen. */
-+extern unsigned char g_continueChosen, g_continueAsBattleGuest, g_continueAfterGpClear;
-+/* PC port: the port's menu drawn with the game's fonts
-+ * (port/platform/ui/gamemenu.c); one call is one frame of a stopped game. */
-+}
- #include "game/types/clInputInterface.h"
- #include "game/InputMgr.h"
- #include "game/types/ScopedTimer.h"
-@@ -103,6 +150,25 @@ extern "C" FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int sta
+@@ -103,6 +150,25 @@ FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
  void FlowDispatcher::MainLoop() {
      unsigned char error = 0;
      while (!error) {

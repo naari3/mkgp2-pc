@@ -21,14 +21,13 @@ static const char *const selectModels[CHARA_COUNT] = {"select_mario.dat", "selec
 struct ItemModelSet;
 extern "C" {
 ItemModelSet *g_itemModelSet;
-ModelBank *g_modelBank;
+clCharSelTank *g_modelBank;
 }
-extern "C" ModelBank *g_modelBank;
+extern "C" clCharSelTank *g_modelBank;
 
 /* --- .data 0x804EB6B0..0x804EBD68: the item id to table index map, and the
  * models (item id, count) of the item boxes, ending with { -1, -1 }: three
  * sets for the service mode and three for normal play. --- */
-extern "C" {
 unsigned int g_itemIdToIndexTable[328] = {
     0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7,
     0x8, 0x9, 0xA, 0xB, 0xC, 0xD, 0xE, 0xF,
@@ -72,7 +71,6 @@ unsigned int g_itemIdToIndexTable[328] = {
     0x13D, 0x13E, 0x13F, 0x140, 0x141, 0x142, 0x143, 0x144,
     0x145, 0x18, 0x1B, 0x7C, 0x7D, 0x7E, 0x7F, 0x0
 };
-}
 static ObjEntry sServiceModels0[] = { { 57, 18 }, { 43, 18 }, { 45, 16 }, { 93, 16 }, { 92, 16 }, { 91, 16 }, { -1, -1 } };
 static ObjEntry sServiceModels1[] = { { 50, 25 }, { 70, 25 }, { 74, 25 }, { 80, 25 }, { -1, -1 } };
 static ObjEntry sServiceModels2[] = { { 8, 20 }, { 61, 35 }, { 78, 35 }, { 46, 10 }, { -1, -1 } };
@@ -139,14 +137,14 @@ inline ItemModelSet::ItemModelSet() {
     DebugPrintf("Create item model...\n");
 }
 
-extern "C" ItemModelSet *ItemModelSet_GetInstance() {
+ItemModelSet *ItemModelSet_GetInstance() {
     if (!g_itemModelSet) {
         g_itemModelSet = new ItemModelSet;
     }
     return g_itemModelSet;
 }
 
-extern "C" void ItemModelSet_Destroy(void) {
+void ItemModelSet_Destroy(void) {
     SAFE_DELETE(g_itemModelSet);
 }
 
@@ -156,7 +154,7 @@ inline ModelPair::~ModelPair() {
     }
 }
 
-inline ModelBank::~ModelBank() {
+inline clCharSelTank::~clCharSelTank() {
     ModelPair *p;
 
     for (int i = 12; i >= 0; i--) {
@@ -197,20 +195,20 @@ inline ModelPair::ModelPair(int n) : id(n) {
     }
 }
 
-inline ModelBank::ModelBank() {
+inline clCharSelTank::clCharSelTank() {
     DebugPrintf("clCharSelTank _ct\n");
     for (int i = 0; i < CHARA_COUNT; i++) {
         pairs[i] = new ModelPair(i);
     }
 }
 
-extern "C" ModelBank *ModelBank_GetInstance() {
+clCharSelTank *ModelBank_GetInstance() {
     if (!g_modelBank) {
-        g_modelBank = new ModelBank;
+        g_modelBank = new clCharSelTank;
     }
     return g_modelBank;
 }
 
-extern "C" void ModelBank_Destroy(void) {
+void ModelBank_Destroy(void) {
     SAFE_DELETE(g_modelBank);
 }

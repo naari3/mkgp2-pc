@@ -1,9 +1,9 @@
 #ifndef GAME_CLCSRESULTCHALLENGE_H
 #define GAME_CLCSRESULTCHALLENGE_H
 
+void clCSResultChallenge_Load(void);
 extern "C" {
 
-void clCSResultChallenge_Load(void);
 
 }
 
@@ -55,7 +55,7 @@ public:
     clCSResultChallenge(int layer, unsigned char active, int score, int id);
     virtual ~clCSResultChallenge();
     virtual void Finish() { delete this; }
-    virtual void Update();
+    virtual void run();
     virtual void Draw();
     void TickHud();
 

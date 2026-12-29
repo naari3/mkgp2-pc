@@ -376,19 +376,17 @@ void clEnemyHitTornado::Update() {
             MoveTo(0.0f, 50.0f, 0.0f);
         }
     } else if (phase == TORNADO_DROP) {
-        float f = (float)(e - 90) / 15.0f;
         float a = MTXDegToRad(90.0f);
-        a *= f;
+        a *= (float)(e - 90) / 15.0f;
         MoveTo(0.0f, 50.0f * cosf(a), 0.0f);
         if (e >= 105) {
             phase = TORNADO_GROW;
             MoveTo(0.0f, 0.0f, 0.0f);
         }
     } else if (phase == TORNADO_GROW) {
-        float f = (float)(e - 105) / 15.0f;
         float v = 0.5f;
         float base = v;
-        v *= f;
+        v *= (float)(e - 105) / 15.0f;
         v += base;
         rot.m[1][1] = v;
         if (e >= 120) {
@@ -413,7 +411,7 @@ unsigned char clEnemyHitJump::IsDone() { return 0; }
 
 /* A hop 5 high over 20 frames. */
 void clEnemyHitJump::Update() {
-    trans.SetTranslation(0.0f, Scaled(sinf(Mul2((float)(20 - timer) / 20.0f, MTXDegToRad(180.0f))), 5.0f), 0.0f);
+    trans.SetTranslation(0.0f, Scaled(sinf(DegToRad(180.0f) * ((float)(20 - timer) / 20.0f)), 5.0f), 0.0f);
 }
 
 HitPostureMgr::HitPostureMgr(KartDriver *kart, KartVisual *effect) {
@@ -443,20 +441,20 @@ HitPostureMgr::HitPostureMgr(KartDriver *kart, KartVisual *effect) {
     slip.reset(new clEnemyHitSlip);
     tornado.reset(new clEnemyHitTornado);
     jump.reset(new clEnemyHitJump);
-    for (int i = 0; i < 11; i++) {
+    for (int i = 0; i < POSTURE_COUNT; i++) {
         actions[i] = 0;
     }
-    actions[0] = normal.get();
-    actions[1] = small.get();
-    actions[2] = medium.get();
-    actions[3] = large.get();
-    actions[4] = futtobi.get();
-    actions[5] = garaga.get();
-    actions[6] = press.get();
-    actions[7] = air.get();
-    actions[8] = slip.get();
-    actions[9] = tornado.get();
-    actions[10] = jump.get();
+    actions[POSTURE_NORMAL] = normal.get();
+    actions[POSTURE_SMALL] = small.get();
+    actions[POSTURE_MEDIUM] = medium.get();
+    actions[POSTURE_LARGE] = large.get();
+    actions[POSTURE_FUTTOBI] = futtobi.get();
+    actions[POSTURE_GARAGA] = garaga.get();
+    actions[POSTURE_PRESS] = press.get();
+    actions[POSTURE_AIR] = air.get();
+    actions[POSTURE_SLIP] = slip.get();
+    actions[POSTURE_TORNADO] = tornado.get();
+    actions[POSTURE_JUMP] = jump.get();
     for (int i = 0; i < 3; i++) {
         push[i] = 0.0f;
     }
@@ -521,9 +519,8 @@ unsigned char HitPostureMgr::IsBlocking() const {
 }
 
 unsigned char HitPostureMgr::IsDone() const {
-    clEnemyHitPostureInterface *a = cur;
-    if (a) {
-        return a->IsDone();
+    if (cur) {
+        return cur->IsDone();
     }
     return 0;
 }

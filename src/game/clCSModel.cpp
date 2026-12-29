@@ -18,7 +18,6 @@
 #include "game/OrthoCam.h"
 #include "game/clNormal3D.h"
 
-
 #include "game/types/operator_new.h"
 
 #include "game/types/clCSModel.h"
@@ -31,6 +30,7 @@
 #include "game/types/KartModelFiles.h"
 #include "game/types/str_fns.h"
 #include "game/SafeDelete.h"
+#include "game/KartPreviewAnims.h"
 
 typedef std::list<clCSModelInterface *> PreviewList;
 
@@ -86,25 +86,25 @@ int PreviewModel_InitLists() {
     return 1;
 }
 
-extern "C" void PreviewModel_FreeLists() {
+void PreviewModel_FreeLists() {
     SAFE_DELETE(g_previewLists);
 }
 
-extern "C" void PreviewModel_ClearLists() {
+void PreviewModel_ClearLists() {
     if (g_previewLists) {
         g_previewLists->clearAll();
     }
 }
 
-extern "C" void PreviewModel_Queue(clCSModelInterface *m, int layer) {
+void PreviewModel_Queue(clCSModelInterface *m, int layer) {
     if (g_previewLists) g_previewLists->Add(m, layer);
 }
 
-extern "C" void PreviewModel_RenderAll() {
+void PreviewModel_RenderAll() {
     if (g_previewLists) g_previewLists->RenderAll();
 }
 
-extern "C" void PreviewModel_RenderLayer(int layer) {
+void PreviewModel_RenderLayer(int layer) {
     if (g_previewLists) g_previewLists->Render(layer);
 }
 
@@ -231,11 +231,8 @@ void clCSModel::SetAlpha(float a) {
  * above.
  */
 
-extern "C" {
-
 /* .rodata 0x803600E0..0x80360440 (TU-owned): these anim ids, then the
  * model and joint name literals of the constructor. */
-#include "game/KartPreviewAnims.h"
 /* Character name stems of the preview model files (.data). */
 const char *g_kartPreviewCharaNames[CHARA_COUNT] = {
     "mario",
@@ -253,8 +250,6 @@ const char *g_kartPreviewCharaNames[CHARA_COUNT] = {
     "mametch"
 };
 
-}
-
 /* Definitions below are emitted in reverse source order. */
 
 /* Moves a tyre joint to where the character's kart has it. */
@@ -270,7 +265,6 @@ inline void clCSKartModel::HideTire(const char *joint) {
 
 clCSKartModel::clCSKartModel(int ch, unsigned char flag) {
     char buf[0x28];
-    HSD_JObj *src;
     int i;
 
     OrthoCam_Acquire();
@@ -418,7 +412,6 @@ void clCSKartModel::PlayPlacedAnim() {
  * end) and runs the ponytail. */
 void clCSKartModel::Animate() {
     clNormal3D *anim;
-    float frame;
     if (driver) {
         if (anim_state == CSKART_ANIM_WIN) {
             anim = anims[2];

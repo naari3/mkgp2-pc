@@ -17,11 +17,7 @@
 #include "game/types/Vec.h"
 #include "game/RaceSound.h"
 #include "game/miyazakishare/DListUtil.h"
-struct HSD_JObj;
-struct HSD_CObj;
-
 #include "game/types/HSD_JObj.h"
-
 #include "game/types/GXChannel.h"
 #include "game/clNormal3D.h"
 #include "sysdolphin/baselib/jobj.h"
@@ -35,11 +31,10 @@ struct HSD_CObj;
 #include "game/types/clRBBubble.h"
 #include "game/JObjNav.h"
 #include "sysdolphin/baselib/dobj.h"
-
-extern "C" {
 #include "sysdolphin/baselib/mobj.h"
 #include "game/SoundOnceInline.h"
-}
+struct HSD_JObj;
+struct HSD_CObj;
 
 /* Bubble resources, particle parameters, and shared nearest-position origin.
  * A particle's type is its size (the model and parameter row); a free
@@ -148,6 +143,7 @@ inline BubbleParticle *clRBBubble::FreeParticle() {
     }
     return 0;
 }
+
 /* Each live bubble rises at its speed and sways from side to side; it fades
  * out between its type's fade start and end ages, then is freed. */
 inline void clRBBubble::UpdateParticles() {
@@ -170,6 +166,7 @@ inline void clRBBubble::UpdateParticles() {
         }
     }
 }
+
 /* Each vent within 1500 units of the camera releases a bubble of a random
  * size every 10 frames, then rests 60 frames after 15. Its speed, scale
  * and sway vary by up to 10 percent from the size's. Sound 0x38 plays
