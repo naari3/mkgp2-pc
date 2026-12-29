@@ -116,5 +116,9 @@ char *mkgp2pc_namecode_strcat(void *, const void *);
 #define NAMECODE_STRCPY mkgp2pc_namecode_strcpy
 #define NAMECODE_STRCAT mkgp2pc_namecode_strcat
 
+/* The port's functions that patched game sources call (patches hold only
+ * the calls). */
+#include "game_hooks.h"
+
 #endif /* !__MWERKS__ */
 #endif

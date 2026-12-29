@@ -1,11 +1,6 @@
 --- a/src/game/clCSScenePlayDemo.cpp
 +++ b/src/game/clCSScenePlayDemo.cpp
-@@ -1,3 +1,4 @@
-+#include "game/types/port_hooks.h"
- #include "game/Clamp.h"
- #include "game/InputButtons.h"
- #include "game/types/KartModelFiles.h"
-@@ -148,6 +149,7 @@ DemoRace::DemoRace(int demo, int record) {
+@@ -148,6 +148,7 @@ DemoRace::DemoRace(int demo, int record) {
                      DVDLoad_WaitIfSamePage(file.startAddr);
                      int count = DVDReadPrio(&file, buffer, size, 0, 2);
                      DVDLoad_RecordOpStart(end);

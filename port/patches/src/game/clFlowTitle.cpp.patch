@@ -1,27 +1,16 @@
 --- a/src/game/clFlowTitle.cpp
 +++ b/src/game/clFlowTitle.cpp
-@@ -26,7 +26,96 @@ struct clJobRunner;
+@@ -26,7 +26,85 @@ struct clJobRunner;
  clJobRunner *clAttract_Create(void);
  }
  
 +#ifndef __MWERKS__
 +extern "C" {
-+void mkgp2pc_linkflow_idle(void);
-+void mkgp2pc_linkflow_draw(void);
 +}
 +#endif
 +#ifndef __MWERKS__
 +/* PC port: network versus on demand (port/platform/triforce/linkflow.c). */
 +extern "C" {
-+int mkgp2pc_linkflow_on_demand(void);
-+int mkgp2pc_linkflow_preset(void);
-+int mkgp2pc_linkflow_choosing(void);
-+void mkgp2pc_linkflow_ask(void);
-+int mkgp2pc_linkflow_choose(int left, int right, int decide);
-+int mkgp2pc_linkflow_begin(int taken);
-+int mkgp2pc_netlink_address_ok(void);
-+int mkgp2pc_netlink_socket_open(int s);
-+void mkgp2pc_acsock_forget(int s);
 +int Backup_PublishShadowCopy_Inline(void);
 +void *memcpy(void *, const void *, unsigned long);
 +int PcbIdToIpAndModify(int id);
@@ -97,7 +86,7 @@
      g_flowTitleActive = 1;
      SetSyncTarget(FLOW_TITLE);
      child = clAttract_Create();
-@@ -69,6 +158,11 @@ void clFlowTitle::Draw() {
+@@ -69,6 +147,11 @@ void clFlowTitle::Draw() {
      if (child != 0) {
          child->Draw();
      }
@@ -109,7 +98,7 @@
  }
  
  /* The entry check: a start press with the coins in, or a linked host that
-@@ -82,6 +176,12 @@ int clFlowTitle::PollEntry() {
+@@ -82,6 +165,12 @@ int clFlowTitle::PollEntry() {
          ready = 1;
      }
      clInputInterface *player = GetInputManager()->GetPlayer(0);
@@ -122,7 +111,7 @@
      unsigned char confirmed = 0;
      if (g_creditReadyAtTitle == 1) {
          if (player->IsPressed(INPUT_ITEM | INPUT_ACCEL) && CreditMgr_TryConfirmPlay(0)) {
-@@ -92,6 +192,16 @@ int clFlowTitle::PollEntry() {
+@@ -92,6 +181,16 @@ int clFlowTitle::PollEntry() {
      }
      if (confirmed) {
          g_playConfirmed = 1;

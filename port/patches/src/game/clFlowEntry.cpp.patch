@@ -1,22 +1,7 @@
 --- a/src/game/clFlowEntry.cpp
 +++ b/src/game/clFlowEntry.cpp
-@@ -9,6 +9,9 @@
-  * per-TU symbol bridges retain the names used by the other flow units.
-  */
- #include "game/InputButtons.h"
-+#ifndef __MWERKS__
-+extern "C" void mkgp2pc_linkflow_idle(void);
-+#endif
- #include "game/GameIds.h"
- #include "game/Rumble.h"
- #include "game/FlowScene.h"
-@@ -64,8 +67,15 @@ clFlowEntry::clFlowEntry() {
-     }
- }
+@@ -66,6 +66,10 @@ clFlowEntry::clFlowEntry() {
  
-+#ifndef __MWERKS__
-+extern "C" void mkgp2pc_linkflow_lobby_closed(void);
-+#endif
  clFlowEntry::~clFlowEntry() {
      StopRumble();
 +#ifndef __MWERKS__
@@ -26,7 +11,7 @@
      DestroyRumbleController();
      MenuInput_Disable();
      if (sprite) sprite->SetAnimParam(kPeerDigitAnims[peers], RES_VS_WAIT_DIGIT_0);
-@@ -138,17 +148,32 @@ int clFlowEntry::Update() {
+@@ -138,17 +142,31 @@ int clFlowEntry::Update() {
          SetSyncTarget(FLOW_ENTRY + 1);
          if (PCBComm_ConfirmHostLobby() == 1) {
              if (g_localPcbRole) { g_gameMode = GAMEMODE_VS; SetTimerModeEnabled(1); }
@@ -48,7 +33,6 @@
 +/* PC port: a network game's entry screen waits for the button; the hint
 + * for it is queued with the game's sprites
 + * (port/platform/triforce/linkflow.c, port/platform/ui/gameui.c). */
-+extern "C" void mkgp2pc_linkflow_lobby_draw(void);
 +#endif
  void clFlowEntry::Draw() {
      if (sprite) sprite->Draw();
@@ -60,17 +44,7 @@
  }
  
  /* ---- clFlowEntry::Poll (first in .text: -inline deferred emits in reverse order) ---- */
-@@ -156,14 +181,30 @@ typedef clInputInterface InputPlayer;
- 
- /* Update calls this and does not inline it: the unit is built with
-  * -inline deferred,noauto, so only functions marked inline are inlined. */
-+#ifndef __MWERKS__
-+extern "C" int mkgp2pc_linkflow_network(void);
-+extern "C" int mkgp2pc_linkflow_lobby_over(float timer);
-+extern "C" int mkgp2pc_linkflow_lobby_button(void);
-+#endif
- int clFlowEntry::Poll() {
-     if (next != -1) {
+@@ -161,9 +179,20 @@ int clFlowEntry::Poll() {
          return next;
      }
      InputPlayer *pad = GetInputManager()->GetPlayer(0);
@@ -91,7 +65,7 @@
          done = 1;
      } else if (cardMode && !cardDone) {
          if (choice->Choice() == 1) {
-@@ -177,7 +218,11 @@ int clFlowEntry::Poll() {
+@@ -177,7 +206,11 @@ int clFlowEntry::Poll() {
              SetLocalPcbRole(PCBROLE_NONE);
              next = FLOW_CARD;
          }

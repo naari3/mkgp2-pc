@@ -609,6 +609,13 @@ source in the build folder just before it is compiled
 (`port/tools/source_patches.py`, called from `link_census.py`). A patch whose
 context no longer matches stops the build.
 
+Since 2026-12-29 a patch holds only the lines where the game calls into the
+port: the port functions it calls are declared, with C linkage, in
+`port/compat/game_hooks.h`, force-included through `mwcc_compat.h` (it also
+brings in `game/types/port_hooks.h` and `mkgp2pc/nav.h`). A new hook gets its
+declaration there, not in the patch; a declaration at the top of a file broke
+the patch whenever upstream moved its includes.
+
 | patch | what the arcade program does | on the PC |
 |---|---|---|
 | `src/game/TexMgr_SetTextureW.cpp.patch` (was `fn_801F9014.cpp`) | the text setter for 16-bit codes (card names) is also given Shift-JIS char strings, the same bytes on the console | decides per text which of the two it is and reads the words accordingly (docs/port/text_encoding.md) |
