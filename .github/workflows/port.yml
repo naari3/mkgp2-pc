@@ -9,6 +9,9 @@ on:
       - "port/**"
       - "src/**"
       - "include/**"
+      - "config/GNLJ82/symbols.txt"
+      - "config/GNLJ82/splits.txt"
+      - "tools/extab_user_renames.json"
       - ".gitmodules"
       - ".github/workflows/port.yml"
   pull_request:
@@ -16,6 +19,9 @@ on:
       - "port/**"
       - "src/**"
       - "include/**"
+      - "config/GNLJ82/symbols.txt"
+      - "config/GNLJ82/splits.txt"
+      - "tools/extab_user_renames.json"
       - ".gitmodules"
       - ".github/workflows/port.yml"
   workflow_dispatch:
@@ -65,6 +71,50 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build/pc --output-on-failure
+
+
+  # The whole game without graphics, compiled and linked on Linux the way
+  # sync_smoke.py and the sanitizer build use it (docs/port/build.md, "The
+  # game code (bring-up build, no graphics)"). Needs nothing that is not
+  # public: no disc image (nothing is run), no MSL headers (the port uses
+  # its own in port/compat). A unit that fails to compile, a patch that
+  # no longer applies or a link error fails the job; so does a game
+  # function or initialised object that the link now fills with a stub
+  # and the last main did not (port/tools/stubs_nogfx.txt, stub_diff.py).
+  # The objects of the last run are kept; link_census.py reuses one only
+  # when the unit and every header it reads are unchanged.
+  linux-game:
+    if: github.repository == 'naari3/mkgp2-pc'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Checkout Aurora
+        run: git submodule update --init --depth 1 port/extern/aurora
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang llvm gcc-multilib g++-multilib lib32z1-dev
+
+      - name: Game units (cache)
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/pc-census
+            !build/pc-census/mkgp2-nogfx
+          key: port-linux-nogfx-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: port-linux-nogfx-
+
+      - name: Compile and link (no graphics)
+        run: python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --link
+
+      - name: Nothing newly stubbed
+        run: python3 -I port/tools/stub_diff.py port/tools/stubs_nogfx.txt build/pc-census/stubs.c
 
   # The whole game for 32-bit Windows, built on Windows itself
   # (port/windows/build.ps1; docs/port/build.md, "Building on Windows

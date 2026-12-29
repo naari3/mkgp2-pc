@@ -457,7 +457,25 @@ ctest --test-dir build/pc --output-on-failure
 One test, `smoke_headless`: starts the executable headless for three frames.
 It needs no display or GPU, so it also runs in CI
 (`.github/workflows/port.yml`, which runs only in this repository and only
-when `port/` changes). CI does not build or run the game.
+when `port/` changes).
+
+The same workflow builds the game, without running it (there is no disc
+image in CI, and nothing that is not public is put there):
+
+- `windows`: the whole game for 32-bit Windows with rendering, on Windows
+  (`port/windows/build.ps1`, "Building on Windows without WSL").
+- `linux-game`: the game without graphics on Linux
+  (`link_census.py ... --link`, "The game code (bring-up build, no
+  graphics)"). It fails when a unit does not compile, a patch does not
+  apply, the link fails, or the link fills a game function or an
+  initialised object with a stub that `port/tools/stubs_nogfx.txt` (the
+  list of the last main) does not have: `port/tools/stub_diff.py` prints
+  them under LOST CODE / LOST DATA. When a change stubs something on
+  purpose, or no longer stubs it, write the list again in the same change:
+  `python3 port/tools/stub_diff.py --list build/pc-census/stubs.c > port/tools/stubs_nogfx.txt`.
+
+Both keep the game objects of the last run in the Actions cache, so a run
+recompiles only the units whose source or headers changed.
 
 For the game itself, `port/tools/sync_smoke.py --iso <disc image>` drives the
 no-graphics executable through a solo race, a race that runs out of time and
