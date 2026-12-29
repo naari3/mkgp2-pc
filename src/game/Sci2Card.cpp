@@ -387,14 +387,13 @@ void Sci2Card::Tick()
     unsigned char enq;
     int r;
 
-    const int state = m_state;
-    if (state == SCI2CARD_IDLE || state == SCI2CARD_HALTED) {
+    if (m_state == SCI2CARD_IDLE || m_state == SCI2CARD_HALTED) {
         return;
     }
     if (m_retry < 0) {
         return;
     }
-    switch (state) {
+    switch (m_state) {
     case SCI2CARD_SEND:
         if (m_sendDelay-- > 0) {
             return;
@@ -451,12 +450,12 @@ void Sci2Card::Tick()
     }
 }
 
-extern "C" Sci2Card *Sci2Card_Singleton_Get(void)
+Sci2Card *Sci2Card_Singleton_Get(void)
 {
     return g_sci2CardInstance.p;
 }
 
-extern "C" Sci2Card *Sci2Card_Singleton_GetOrCreate(int unused)
+Sci2Card *Sci2Card_Singleton_GetOrCreate(int unused)
 {
     if (g_sci2CardInstance.p == 0) {
         g_sci2CardInstance.p = new Sci2Card();
@@ -464,7 +463,7 @@ extern "C" Sci2Card *Sci2Card_Singleton_GetOrCreate(int unused)
     return g_sci2CardInstance.p;
 }
 
-extern "C" void Sci2Card_Shutdown(void)
+void Sci2Card_Shutdown(void)
 {
     SAFE_DELETE(g_sci2CardInstance.p);
 }
@@ -529,6 +528,6 @@ Sci2Card::Sci2Card()
 
 void Sci2Card::AllocAndOpenSci2()
 {
-    m_port = new Sci2Port(9600, 8, Sci2Port::PARITY_NONE, 1);
+    m_port = new clTriforceSci2Device(9600, 8, clTriforceSci2Device::PARITY_NONE, 1);
     m_port->Open();
 }

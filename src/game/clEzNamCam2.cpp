@@ -21,6 +21,24 @@
 
 /* Private views of the camera capture flow, inferred from target accesses. */
 #include "game/types/operator_new.h"
+#include "game/types/clMnTaskManager.h"
+#include "game/clMnSetting.h"
+#include "game/UISeHelpers.h"
+#include "game/InputButtons.h"
+#include "game/types/InputManager.h"
+#include "game/types/ResCtrl.h"
+#include "game/GameIds.h"
+#include "game/types/shared_data.h"
+#include "game/types/Vec2.h"
+#include "game/clTPLLoad.h"
+#include "game/types/clButtonLamp.h"
+#include "game/types/BackupData.h"
+#include "game/G2DLoad.h"
+#include <dolphin/gx.h>
+#include <dolphin/os/OSCache.h>
+#include "game/DrawNamCamImage.h"
+#include "game/types/GXStateSaver.h"
+#include "game/Profiler.h"
 
 /* What the camera image's two owners point to. ASSUMED: the target deletes the
  * GX state saver and an unused one-byte object through the same destructor, so
@@ -62,7 +80,6 @@ struct NamCamSession {
 
 /* The scene list the camera scene owns (its destructor is defined here, in
  * NamCamFlow_mntask.inc). */
-#include "game/types/clMnTaskManager.h"
 
 /* The camera scenes' base: capture, fade and the countdown timer. */
 class clNamcamMenuInterface : public clSceneInterface {
@@ -105,16 +122,10 @@ public:
     void CopyCapture();
 };
 
-#include "game/clMnSetting.h"
-#include "game/UISeHelpers.h"
 extern "C" {
 struct InputManager;
 extern const char *const g_namCamHintJp[], *const g_namCamHintEn[]; /* clMnPopupText.cpp */
 }
-#include "game/InputButtons.h"
-#include "game/types/InputManager.h"
-#include "game/types/ResCtrl.h"
-#include "game/GameIds.h"
 /* Native shared layout and resource tables, 803BDF20..803BE56C. */
 struct NamCamPoolPrefix { float layout[255]; int palette[14][3]; };
 static const NamCamPoolPrefix kNamCamPrefix = {
@@ -392,8 +403,6 @@ static const NamCamPoolPrefix kNamCamPrefix = {
     {0x0, 0x60, 0xff}
 }
 };
-#include "game/types/shared_data.h"
-#include "game/types/Vec2.h"
 SHARED_STATIC const Vec2 kNamCamBorderA[4] = {
     {96.0f, 144.0f},
     {288.0f, 144.0f},
@@ -459,24 +468,6 @@ static const Vec2 kNamCamJapanese[2] = {
     {200.0f, 400.0f},
     {207.5f, 420.0f}
 };
-#include "game/clTPLLoad.h"
-#include "game/types/clButtonLamp.h"
-#include "game/types/BackupData.h"
-#include "game/G2DLoad.h"
-
-#include <dolphin/gx.h>
-#include <dolphin/os/OSCache.h>
-#include "game/DrawNamCamImage.h"
-/* fakematch (inlining): GXPosition2s16 and GXTexCoord1x8 written out.
- * natural: the SDK inlines from dolphin/gx/GXVert.h, which change the code of
- * clEzNamCam2's Draw. */
-static inline void NamCamPosition(short x, short y) {
-    *(volatile short *)0xCC008000 = x;
-    *(volatile short *)0xCC008000 = y;
-}
-static inline void NamCamTexCoord(unsigned char index) {
-    *(volatile unsigned char *)0xCC008000 = index;
-}
 
 extern "C" {
 #ifdef __MWERKS__ /* elsewhere kNamCamBorderA/B are defined under these names (clEzNamCam2.cpp) */
@@ -486,8 +477,6 @@ extern short g_namCamQuadPos[8], g_namCamTexCoords[16];
 extern short g_namCamPhotoPosX, g_namCamPhotoPosY;
 extern float g_namCamFrameScale;
 }
-#include "game/types/GXStateSaver.h"
-#include "game/Profiler.h"
 
 /* Vertex texture coordinates and positions of the photo quad (written by
  * NamCamImage::Draw), and the photo position and scale. */
@@ -567,7 +556,7 @@ void NamCamImage::Draw() {
     int right = (int)(16.0f + offsetX);
     int top = (int)(12.0f - offsetY);
     int bottom = (int)(12.0f + offsetY);
-    short y;
+    int y;
     int halfHeight;
     int xLeft;
     int x0 = (int)(305.0f + (float)-(160 - left));
@@ -609,10 +598,10 @@ void NamCamImage::Draw() {
     short x = g_namCamPhotoPosX;
     y = g_namCamPhotoPosY;
     xLeft = x - halfWidth;
-    NamCamPosition(xLeft, y - halfHeight); NamCamTexCoord(0);
-    NamCamPosition(halfWidth + x, y - halfHeight); NamCamTexCoord(1);
-    NamCamPosition(halfWidth + x, halfHeight + y); NamCamTexCoord(2);
-    NamCamPosition(xLeft, halfHeight + y); NamCamTexCoord(3);
+    GXPosition2s16(xLeft, y - halfHeight); GXTexCoord1x8(0);
+    GXPosition2s16(halfWidth + x, y - halfHeight); GXTexCoord1x8(1);
+    GXPosition2s16(halfWidth + x, halfHeight + y); GXTexCoord1x8(2);
+    GXPosition2s16(xLeft, halfHeight + y); GXTexCoord1x8(3);
     GXSetZCompLoc(GX_TRUE);
     GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
     ((GXStateSaver *)display.get())->Restore();
@@ -622,7 +611,7 @@ clEzNamCamCount::~clEzNamCamCount() {}
 
 /* Draws the countdown digit: a small bounce at frame 15, a squeeze at 40,
  * then it grows and fades out from 45; done after 60 frames. */
-void clEzNamCamCount::Update() {
+void clEzNamCamCount::run() {
     ResCtrl rc;
     rc.resId = digit + RES_NAMCAM_DIGIT_0;
     rc.Show(x, y);
@@ -718,7 +707,7 @@ clEzNamCam2::~clEzNamCam2() {
     CardName_ReleaseTexture();
 }
 
-extern "C" clSceneInterface *clEzNamCam2_Create(int player, int mode) {
+clSceneInterface *clEzNamCam2_Create(int player, int mode) {
     return new clEzNamCam2(player, mode);
 }
 
@@ -883,8 +872,8 @@ void clEzNamCam2::DrawPrompt() {
     if (camera == 0) {
         rc.Clear();
         int english = isEnglishVersion();
-        int resource = RES_NAMCAM_UNAVAILABLE_E;
-        if (!english) resource = RES_NAMCAM_UNAVAILABLE;
+        int resource = RES_NAMCAM_CAMERA_UNAVAILABLE_E;
+        if (!english) resource = RES_NAMCAM_CAMERA_UNAVAILABLE;
         rc.resId = resource;
         rc.flag = 1;
         rc.x = 320.0f;
@@ -1077,7 +1066,7 @@ void clEzNamCamDebug::Draw() {
 void clEzNamCamDebug::Update() {
     NamCamDrawBorders();
     ResCtrl rc;
-    rc.resId = RES_NAMCAM_UNAVAILABLE;
+    rc.resId = RES_NAMCAM_CAMERA_UNAVAILABLE;
     rc.Show(320.0f, 160.0f);
     rc.DrawOnce(1);
     rc.Clear();

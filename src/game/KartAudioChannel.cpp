@@ -42,21 +42,21 @@ typedef struct SurfaceSE {
 } SurfaceSE;
 
 /* .rodata 0x802EDC70..0x802EDD54 */
-/* per-character voice base */
+/* The first voice of each character. */
 const int kCharVoiceSeBase[CHARA_COUNT] = {
-    0xD7, /* CHARA_MARIO */
-    0xEC, /* CHARA_LUIGI */
-    0x101, /* CHARA_WARIO */
-    0x116, /* CHARA_PEACH */
-    0x12B, /* CHARA_BOWSER */
-    0x141, /* CHARA_TOAD */
-    0x156, /* CHARA_DK */
-    0x16B, /* CHARA_YOSHI */
-    0x180, /* CHARA_PACMAN */
-    0x195, /* CHARA_MSPACMAN */
-    0x1AA, /* CHARA_BLINKY */
-    0x1C0, /* CHARA_WALUIGI */
-    0x1D5 /* CHARA_MAMETCH */
+    SE_VOICE_MARIO, /* CHARA_MARIO */
+    SE_VOICE_LUIGI, /* CHARA_LUIGI */
+    SE_VOICE_WARIO, /* CHARA_WARIO */
+    SE_VOICE_PEACH, /* CHARA_PEACH */
+    SE_VOICE_BOWSER, /* CHARA_BOWSER */
+    SE_VOICE_TOAD, /* CHARA_TOAD */
+    SE_VOICE_DK, /* CHARA_DK */
+    SE_VOICE_YOSHI, /* CHARA_YOSHI */
+    SE_VOICE_PACMAN, /* CHARA_PACMAN */
+    SE_VOICE_MSPACMAN, /* CHARA_MSPACMAN */
+    SE_VOICE_BLINKY, /* CHARA_BLINKY */
+    SE_VOICE_WALUIGI, /* CHARA_WALUIGI */
+    SE_VOICE_MAMETCH /* CHARA_MAMETCH */
 };
 
 /* The ids past ITEM_NO_EQUIP have no names yet. */
@@ -233,7 +233,6 @@ unsigned char KartAudioChannel::IsVoicedItem(int id) {
 void KartAudioChannel::PlayTireSE(int kind)
 {
     unsigned int id;
-    SoundSource *src;
 
     switch (kind) {
     case TIRESE_GROW:
@@ -323,8 +322,8 @@ void KartAudioChannel::PlayItemHitVoice(int itemId) {
     case ITEM_BANANA:
     case ITEM_GOLD_BANANA:
     case ITEM_JUMBO_BANANA:
-    /* 0x116..0x121: ids past the end of g_itemClassTable (278 rows), with no
-     * names; car.cpp marks a kart struck by ITEM_DENGEKI_STICK as 0x11C. */
+    /* 0x116..0x121: ids past the end of g_itemClassTable (278 rows), not ITEM_*_X2 here;
+     * car.cpp marks a kart struck by ITEM_DENGEKI_STICK as 0x11C. */
     case 0x121:
         PlayVoice(CHARAVOICE_SLIP);
         break;
@@ -361,7 +360,6 @@ void KartAudioChannel::PlayItemHitVoice(int itemId) {
  * the kart when the channel has a source and is not muted). */
 void KartAudioChannel::SetSurfaceSE(int ground0, int ground1, float speed)
 {
-    SoundSource *src;
 
     if (enabled == 0) {
         return;
@@ -396,9 +394,8 @@ void KartAudioChannel::SetSurfaceSE(int ground0, int ground1, float speed)
         SoundMgr_Stop(surfaceSE | SE_CHANNEL(channel));
     }
     surfaceSE = kSurfaceSeTable[idx].se;
-    int se = surfaceSE;
-    if (se >= 0) {
-        PlaySE(se);
+    if (surfaceSE >= 0) {
+        PlaySE(surfaceSE);
     }
 }
 

@@ -21,7 +21,6 @@
 #include "game/ItemObjectManager.h"
 #include "game/GameIds.h"
 #include "game/types/Vec.h"
-#include "game/types/FloatTriple.h"
 #include "game/types/GabyouTripleWork.h"
 #include "game/types/ItemWorkCommon.h"
 #include "game/types/SpriteSlot.h"
@@ -91,7 +90,7 @@ void Item_Tick_GabyouTriple(ItemObject *self) {
         if (sub->held != 0) {
             self->sprite.frame = sub->held->sprite.frame;
         }
-        Item_HideInFirstPerson(self, sub->driver);
+        self->HideInFirstPerson(sub->driver);
         for (i = 0; i < TRIPLE_ITEMS; i++) {
             if (sub->items[i] != 0) {
                 sub->items[i]->sprite.animated = self->sprite.animated;
@@ -111,16 +110,16 @@ void Item_Tick_GabyouTriple(ItemObject *self) {
                         Work(c)->aliased = sub->aliased;
                         Work(c)->aliasKind = sub->aliasKind;
                         Mtx44_GetTranslation_RowMajor(&c->position,
-                                                      KartDriver_GetJointByIdx(sub->driver, KARTJOINT_HAND));
+                                                      sub->driver->GetJointByIdx(KARTJOINT_HAND));
                         Vec3_Copy(&Work(c)->dir, &sub->launchDir);
                         Work(c)->owner = sub->owner;
                         Work(c)->driver = sub->driver;
                         /* launch yaw and speed of each shell */
-                        FloatTriple angles = { { DEG_TO_RAD(5.0f), DEG_TO_RAD(30.0f), DEG_TO_RAD(-30.0f) } };
-                        FloatTriple speeds = { { 0.0f, DEG_TO_RAD(-5.0f), DEG_TO_RAD(-15.0f) } };
+                        float angles[3] = { DEG_TO_RAD(5.0f), DEG_TO_RAD(30.0f), DEG_TO_RAD(-30.0f) };
+                        float speeds[3] = { 0.0f, DEG_TO_RAD(-5.0f), DEG_TO_RAD(-15.0f) };
 
-                        Item_InitLaunchFromKart(1.0f, speeds.v[self->variant], c, 0);
-                        Vec2_RotateY(&c->velocity, &c->velocity, angles.v[c->variant]);
+                        Item_InitLaunchFromKart(1.0f, speeds[self->variant], c, 0);
+                        Vec2_RotateY(&c->velocity, &c->velocity, angles[c->variant]);
                     }
                 }
             }
@@ -152,8 +151,8 @@ void Item_GabyouTripleChild_Update(ItemObject *self) {
         self->kind = ITEM_GABYOU;
         self->sprite.Init(ITEMMODEL_IT_C_06_GABYOU);
         self->sprite.SetMatrixSourceEnabled(1);
-        sub->u00.flag = 1;
-        Item_StartActiveWithPriority(self, 2);
+        sub->matrixEnabled = 1;
+        self->StartActiveWithPriority(2);
         /* fall through */
     case ITEM_STATE_ACTIVE:
         Item_GabyouTripleChild_Active(self, sub);
@@ -188,8 +187,8 @@ void Item_GabyouTripleChild_Update(ItemObject *self) {
         self->FreeToPool();
         return;
     }
-    Item_Move(self);
-    if (sub->u00.flag != 0) {
+    self->Move();
+    if (sub->matrixEnabled != 0) {
         Matrix4_Identity(m44);
         Mtx44_Scale_Uniform(self->scale, m44, m44);
         Matrix4_RotateZXY(m44, self->rotation);
@@ -238,15 +237,14 @@ void Item_GabyouTripleChild_Active(ItemObject *self, ItemWorkCommon *sub) {
     case ITEM_STEP_SETUP:
         self->sprite.animated = 1;
         self->sprite.alpha = 1.0f;
-        self->step++;
-        self->subStep = 0;
+        self->NextStep();
         /* fall through */
     case ITEM_STEP_RUN:
         switch (self->subStep) {
         case ITEM_STEP_SETUP:
-            Item_HitOnWithShadow(self);
-            Item_StartSpriteAnim(self, 0);
-            sub->timers[0] = 0x384;
+            self->HitOnWithShadow();
+            self->StartSpriteAnim(0);
+            sub->timers[0] = 900;
             sub->timers[1] = 0;
             sub->timers[2] = 0;
             self->subStep++;
@@ -272,33 +270,33 @@ void Item_GabyouTripleChild_Active(ItemObject *self, ItemWorkCommon *sub) {
                 sub->counter = 0;
                 Item_ComputeYawRelativeApproach(&self->velocity, ItemTracker_GetTargetKart(self),
                                                 self->position, self->velocity);
-                Item_FlyFreeFor(self, &sub->timers[2], 5);
+                self->FlyFreeFor(&sub->timers[2], 5);
                 break;
             }
-            Item_StrikeAndEnd(self, hit, &sub->target, 0, &self->position);
+            self->StrikeAndEnd(hit, &sub->target, 0, &self->position);
             self->velocity.y = 2.0f;
             DrawEffect_FreeAndClear(&sub->fx);
-            Item_React(self, ITEM_REACT_HIT_KART);
+            self->React(ITEM_REACT_HIT_KART);
             return;
         case ITEMCOLL_HELD:
-            Item_HitOffKeepTarget(self, &sub->target);
+            self->HitOffKeepTarget(&sub->target);
             DrawEffect_FreeAndClear(&sub->fx);
-            Item_React(self, ITEM_REACT_TETHER);
+            self->React(ITEM_REACT_TETHER);
             return;
         case ITEMCOLL_NO_HIT:
             ItemTracker_SetTrackPhase(self, 1);
             break;
         }
-        Item_BackOnTrackAfter(self, sub->timers[2]);
+        self->BackOnTrackAfter(sub->timers[2]);
         if (self->hitState == ITEMHIT_HIT) {
-            Item_HitOff(self);
+            self->HitOff();
             DrawEffect_FreeAndClear(&sub->fx);
             if (self->hitSource == ITEMHIT_SRC_ITEM) {
-                Item_KnockUp(self, 0.2f);
-                Item_React(self, ITEM_REACT_ITEM_HIT);
+                self->KnockUp(0.2f);
+                self->React(ITEM_REACT_ITEM_HIT);
                 return;
             }
-            Item_React(self, ITEM_REACT_PUSHED);
+            self->React(ITEM_REACT_PUSHED);
             return;
         }
         if (self->subStep != GABYOU_STUCK) {
@@ -340,7 +338,7 @@ void Item_GabyouTripleChild_Active(ItemObject *self, ItemWorkCommon *sub) {
                 pitch = Item_ProbeForwardGroundPitch(self->position, self->rotation.y, 5.0f, rise);
                 self->rotation.x = AngleStepForward_OrSnap(self->rotation.x, pitch, DEG_TO_RAD(10.0f));
                 if (Math_FAbs(Angle_Wrap(self->rotation.x - pitch)) < DEG_TO_RAD(1.0f)) {
-                    Item_Stop(self);
+                    self->Stop();
                     sub->fx = DrawEffect_SpawnDirect(Effect_Kira2_Update);
                     self->subStep++;
                 }
@@ -354,13 +352,13 @@ void Item_GabyouTripleChild_Active(ItemObject *self, ItemWorkCommon *sub) {
                 break;
             }
         } else {
-            Item_HitOff(self);
+            self->HitOff();
             DrawEffect_FreeAndClear(&sub->fx);
-            Item_React(self, ITEM_REACT_FELL);
+            self->React(ITEM_REACT_FELL);
             return;
         }
         if (self->RemoveHitEntry(sub->timers[0]) != 0) {
-            Item_HitOff(self);
+            self->HitOff();
             DrawEffect_FreeAndClear(&sub->fx);
             DrawEffect_FreeAndClear(&sub->fx);
             if (self->variant == 0) {
@@ -383,10 +381,10 @@ void Item_GabyouTripleChild_HitResolve(ItemObject *self, ItemWorkCommon *sub) {
 
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        ItemObject_GetGroundTypeAt(self->position, &sub->u14.groundY);
-        Item_SetFadeDelay(self, &sub->timers[0]);
+        ItemObject_GetGroundTypeAt(self->position, &sub->groundY);
+        self->SetFadeDelay(&sub->timers[0]);
         if (sub->target != 0) {
-            Item_HoldToKart(self, sub, &kartPos);
+            self->HoldToKart(sub, &kartPos);
         }
         self->step++;
         break;
@@ -394,8 +392,8 @@ void Item_GabyouTripleChild_HitResolve(ItemObject *self, ItemWorkCommon *sub) {
         break;
     }
     if (sub->timers[0] == 0) {
-        if (Item_FadeStep(self, 0.05f)) {
-            Item_Finish(self);
+        if (self->FadeStep(0.05f)) {
+            self->Finish();
             return;
         }
     }
@@ -419,34 +417,34 @@ void Item_GabyouTripleChild_HitResolve(ItemObject *self, ItemWorkCommon *sub) {
         self->sprite.animated = 1;
     }
     if (sub->target == 0) {
-        Item_FallUnlessTimeout(self, -0.1f);
+        self->FallUnlessTimeout(-0.1f);
         if (ItemObject_GetGroundTypeAt(self->position, &groundY) != 0) {
-            self->position.y += (groundY - sub->u14.groundY);
-            sub->u14.groundY = groundY;
+            self->position.y += groundY - sub->groundY;
+            sub->groundY = groundY;
         }
     } else {
         sub->vel.y += -0.1f;
-        Item_MoveWithKart(self, sub, &kartPos2);
+        self->MoveWithKart(sub, &kartPos2);
     }
 }
 
 /* Flies back to the holder's teresa joint (KARTJOINT_TERESA) and ends there
  * (the ITEMCOLL_HELD reaction, which never happens). */
 static void GabyouTriple_TetherToKart(ItemObject *self, ItemWorkCommon *sub) {
-    Item_ReturnToOwner(self, &sub->u14.tether, &sub->u18.tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
+    self->ReturnToOwner(&sub->tether, &sub->tetherScale, DEG_TO_RAD(5.0f), DEG_TO_RAD(5.0f));
 }
 
 /* Pushed away: circles the kart that pushed it for 30 frames, then ends. */
 static void GabyouTriple_OrbitBack(ItemObject *self, ItemWorkCommon *sub) {
     switch (self->step) {
     case ITEM_STEP_SETUP:
-        Item_BeginOrbitHitter(self, &sub->anchor);
-        sub->timers[0] = 0x1E;
+        self->BeginOrbitHitter(&sub->anchor);
+        sub->timers[0] = 30;
         self->step++;
         break;
     case ITEM_STEP_RUN:
         break;
     }
     self->EaseScale(1.5f);
-    Item_OrbitThenFinish(self, &sub->anchor, sub->timers[0], DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
+    self->OrbitThenFinish(&sub->anchor, sub->timers[0], DEG_TO_RAD(15.0f), DEG_TO_RAD(15.0f));
 }

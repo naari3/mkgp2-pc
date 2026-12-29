@@ -1,5 +1,6 @@
 #ifndef GAME_COINCONTINUEINLINE_H
 #define GAME_COINCONTINUEINLINE_H
+#include "game/SpriteAnimIds.h"
 #include "game/ItemDisplay.h"
 
 /*
@@ -11,7 +12,7 @@
  * Select and the constructor behind Update.
  */
 inline CoinContinue::CoinContinue()
-    : state(0), timer(20.0f), detail(new ChoicePanel(0, 1, 0xB)), prompt(new SpritePairOwner(0x74, 0x4A, 0x1874, 0x1875, 5)) {
+    : state(0), timer(20.0f), detail(new ChoicePanel(0, 1, 0xB)), prompt(new SpritePairOwner(SPR_ANI_PEDAL_A, SPR_ANI_HANDLE_ROT, RES_JOU_CAPTION_OK, RES_JOU_CAPTION_SELECT, 5)) {
     teSingleton<clMenuInput>::GetInstance()->SetEnabled(1);
     detail->SetRect(213.0f, 270.0f, 426.0f, 270.0f);
     ItemDisplay_GetOrCreate()->Start(0x1AE8);
@@ -37,6 +38,7 @@ inline CoinContinue::CoinContinue()
     tmp.SetTexture((const char *)TaPassword_GetText());
     TexMgr_Apply(&tmp);
 }
+
 inline void CoinContinue::Select() {
     int dir = GetInput()->dir;
     clMenuInput *in = GetInput();
@@ -62,6 +64,7 @@ inline void CoinContinue::Select() {
         timer = -1.0f;
     }
 }
+
 inline void CoinContinue::Update() {
     switch (state) {
     case 0:
@@ -94,6 +97,7 @@ inline void CoinContinue::Update() {
         (*it)->Tick();
     }
 }
+
 inline void CoinContinue::Draw() {
     for (std::vector<FadeObj *>::iterator it = objs.begin(); it != objs.end(); it++) {
         (*it)->Render();
@@ -101,6 +105,7 @@ inline void CoinContinue::Draw() {
     prompt->Draw();
     detail->Draw();
 }
+
 inline CoinContinue::~CoinContinue() {
     teSingleton<clMenuInput>::GetInstance()->SetEnabled(0);
     std::vector<FadeObj *> &list = objs;

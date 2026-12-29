@@ -2702,3 +2702,25 @@ about 390 names changed. No merge conflict.
   now). `anchor_census.py` 0 missing, `arity_census.py` 0,
   `arg_order_census.py` 0. `port/tools/stubs_nogfx.txt` written again.
 
+## 58. Eighth sync with upstream (2026-12-29, daily run)
+
+Upstream `30fed90dd`, 179 commits after section 57's. About 450 functions
+that were `extern "C"` inside C++ units are C++ functions again, so their
+names in `symbols.txt` are mangled; inline helpers of items and effects
+became members; one-array structs became local arrays. No merge conflict.
+
+- Names: `upstream_names.py --apply` rewrote 18 names in the port's C code
+  and tools (`PreloadResource__Fi`, `isEnglishVersion__Fv`,
+  `TextDraw_ReleaseLargeGlyphs__FP11TextManager`, `AcLib_Shutdown__Fv` in
+  the sanitizer's wrap list, and so on). Its two proposals inside
+  `port/patches` were not taken: patch text is C++ and calls the plain
+  name.
+- Patches: 10 of 40 did not apply; `patch_retarget.py` merged 5, 5 were
+  settled by hand. `PieItem.cpp`: the radius table is a local `float[11]`
+  upstream now, the port's copy is the same initialiser with 13 entries.
+  `clFlowEntry.cpp`: a hunk that only added a comment is gone.
+- Checks: `stub_diff.py` no difference, `anchor_census.py` 0 missing,
+  `arity_census.py` 0, `arg_order_census.py` 0. The start-up function
+  registered in `.ctors` by hand (`clEnemyThinkBox.cpp`) is gone: upstream
+  initialises `g_aiStartPhaseFrames` with a plain initialiser.
+

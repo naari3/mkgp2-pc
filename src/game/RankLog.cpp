@@ -26,7 +26,9 @@ extern "C" {
 
 /* The name lookups share the read-only table of 187 bilingual titles. */
 
+}
 #include "game/types/RoundResult.h"
+extern "C" {
 #include "game/types/KartDriver.h"
 
 #include "game/clGame.h"
@@ -90,7 +92,9 @@ PlayerData g_playerDataAtRaceStart;
 void DetermineTitle(unsigned char mode); /* defined below */
 extern const char *g_rankLogEmptyText;
 char g_titleTextBuf[0x200];
+}
 #include "game/BootDispatcher.h"
+extern "C" {
 #include "game/types/str_fns.h"
 #include "game/types/mem_fns.h"
 #include "game/types/operator_new.h"
@@ -372,6 +376,7 @@ const int g_clearedCountSteps[16] = {
     0, 2, 4, 7, 9, 14, 19, 24,
     29, 34, 39, 44, 49, 54, 59, 63
 };
+
 /* The coin mileage range (inclusive) that gives a character's original kart
  * its title. */
 struct CoinMilageRange {
@@ -393,6 +398,7 @@ const CoinMilageRange g_originalKartCoinMilage[CHARA_COUNT] = {
     { 510, 550 }, /* CHARA_WALUIGI */
     { 870, 920 } /* CHARA_MAMETCH */
 };
+
 /* Read this table at runtime while keeping its original section. */
 const char *g_rankLogEmptyText = "";
 int g_rankingPosition = -1;
@@ -796,7 +802,7 @@ void clRankLog::ResetRaceStagingState()
     initStartRace();
 }
 
-void TitleTracker_Empty_PreFinalizeHook(unsigned int tracker, int kartSlot) {}
+void clRankLog::PreFinalizeHook(int kartSlot) {}
 
 /* The play count class from the total score: 0, or 1 up to a score of 3. */
 static void UpdatePlayCount() {
@@ -843,7 +849,7 @@ void clRankLog::HandleRaceResult(int result, int running) {
     DetermineTitle(0);
 }
 
-void Empty_NokoNokoHook(int hook, int value, int text) {}
+void clRankLog::NokoNokoHook(int value, int text) {}
 
 void clRankLog::CaptureRoundContext(int v, float f)
 {

@@ -16,11 +16,11 @@
 #include "game/TextRenderer_Draw.h"
 #include "game/clGame.h"
 #include "game/ItemAlias.h"
-extern "C" {
-/* Native shared card parameter tables (the field names are literals in CardSaveData_Parser.cpp). */
 #include "game/types/shared_data.h"
 #include "game/speed_curves.h"
 #include "game/item_pools.h"
+#include "util/bitpack.h"
+/* Native shared card parameter tables (the field names are literals in CardSaveData_Parser.cpp). */
 SHARED_STATIC const int g_cardSlotItems[60] = {
     57, 43, 45, 93, 92, 91, 61, 78, 50, 70,
     74, 80, 115, 113, 114, 60, 62, 108, 109, 110,
@@ -29,6 +29,7 @@ SHARED_STATIC const int g_cardSlotItems[60] = {
     281, 282, 26, 25, 28, 82, 49, 48, 123, 127,
     129, 131, 132, 133, 134, 135, 124, 128, 126, 130
 };
+
 /* Ownership-dependent item aliases: an item, the item that has to be owned,
  * and what the first one then turns into. */
 struct AliasRow { int source; int ownedIndex; int result; };
@@ -150,6 +151,7 @@ SHARED_STATIC const int kVariantItems5[13] = {
     ITEM_WANWAN, /* CHARA_WALUIGI */
     ITEM_WANWAN, /* CHARA_MAMETCH */
 };
+
 /* 203 unlock rules read by CardSaveData_Parser, then eight 12-byte
    character names in Shift-JIS that no code here reads. */
 static const struct CardUnlockTable {
@@ -372,7 +374,6 @@ static const struct CardUnlockTable {
         "まめっち",
     },
 };
-#include "util/bitpack.h"
 
 /* .data: the item list of each item variant (ResolveOwnedAlias reads them), and
  * the header schema of the packed card record. */
@@ -532,8 +533,6 @@ static const char *const kBattleTagFields[12] = {
 };
 static const char *const kItemPackFields[2] = { "ITEMPACK-1", "ITEMPACK-2" };
 static const signed char kAppCode[3] = { 'M', 'K', 'A' };
-
-}
 
 extern "C" u8 CardSaveData_Parser(LegacyCardData *dest, void *pack, u8 publish);
 extern "C" int Card_VerifyChecksum(void *unused, u8 *raw);

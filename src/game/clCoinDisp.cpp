@@ -78,9 +78,9 @@ clCoinDisp::~clCoinDisp() {
     }
 }
 
-extern "C" clCoinDisp *clCoinDisp_Create(int layer) { return new clCoinDisp(layer); }
+clCoinDisp *clCoinDisp_Create(int layer) { return new clCoinDisp(layer); }
 
-extern "C" void clCoinDisp_Load(void) {
+void clCoinDisp_Load(void) {
     PreloadResource(RES_CP_COIN_ICON);
     PreloadResource(RES_CP_COINS);
     PreloadResource(RES_CP_COIN_PANEL);
@@ -112,10 +112,7 @@ void clCoinDisp::Update() {
         }
         break;
     case STATE_READY:
-        if (g_countdownPhase <= 2) {
-            zoom->Set(1.0f, 1.2f, 4);
-            state = STATE_POP;
-        }
+        HudPart_PopAtCountdown(state, STATE_POP, zoom);
         break;
     case STATE_POP:
         if (zoom->Done() && zoom->Value() == 1.0f) {
@@ -161,8 +158,7 @@ void clCoinDisp::Update() {
     }
     Tachometer_SetSlideX(off);
     Tachometer_SetScale(zoom->Value());
-    zoom->Step();
-    ScaleCounter_ContinuePop(zoom);
+    ScaleCounter_StepPop(zoom);
 }
 
 void clCoinDisp::Draw() {}

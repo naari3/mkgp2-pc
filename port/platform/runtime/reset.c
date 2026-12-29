@@ -2,13 +2,13 @@
  * OSResetSystem: the game restarts itself.
  *
  * The cabinet's test mode is not a scene the game switches to. On the test
- * button the game shuts its devices down (Game_Shutdown), leaves 256 bytes
+ * button the game shuts its devices down (Game_Shutdown__Fv), leaves 256 bytes
  * for its next start with OSSetSaveRegion (first word 1: "start in test
  * mode") and calls OSResetSystem(0, 0, 0); the console restarts the program
- * and BootDispatcher reads the bytes back with OSGetSavedRegion. The media
+ * and BootDispatcher__FPUc reads the bytes back with OSGetSavedRegion. The media
  * board's error path (acLib) resets too, without saved bytes.
  *
- * EXIT in the test menu calls the same Game_Shutdown, first word 1 again:
+ * EXIT in the test menu calls the same Game_Shutdown__Fv, first word 1 again:
  * by the game's code alone the next start would be the test mode once more.
  * On the board the program that starts the game (not on the disc, not
  * decompiled) stands between the two; what it does with the bytes is not

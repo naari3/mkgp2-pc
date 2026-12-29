@@ -1,7 +1,7 @@
 --- a/src/game/TaraiItem.cpp
 +++ b/src/game/TaraiItem.cpp
-@@ -299,7 +299,10 @@ void Item_Tarai_DropOnKart(ItemObject *item, ItemWorkCommon *state)
-         if (state->u18.lift <= 0.0f) state->u18.lift = 0.0f;
+@@ -297,7 +297,10 @@ void Item_Tarai_DropOnKart(ItemObject *item, ItemWorkCommon *state)
+         if (state->lift <= 0.0f) state->lift = 0.0f;
          {
              /* How far above the head joint it rides, by character. */
 -            float heights[11] = {

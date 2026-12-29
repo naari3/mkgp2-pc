@@ -8,6 +8,7 @@
  * and the mangled symbols keep their link names through
  * tools/extab_user_renames.json.
  */
+#include "game/SpriteAnimIds.h"
 #include "game/clFlow.h"
 #include "game/DegToRad.h"
 #include "game/TextRenderer_Draw.h"
@@ -24,20 +25,12 @@
 #include "game/types/clMenuInput.h"
 #include "game/MenuInputReset.h"
 #include "game/types/ResCtrl.h"
-/* .rodata 0x8039E508..0x8039E9F8 */
-extern "C" {
-/* The shared tables come first. */
 #include "game/speed_curves.h"
 #include "game/kart_class_tables.h"
 #include "game/unused_zero.h"
 #include "game/types/Vec3c.h"
-}
-static const Vec s_position = { 10.0f, -5.5f, 3.0f };
-
-extern "C" {
 #include "game/clGame.h"
 #include "game/SpriteHandle.h"
-/* SDK and C library functions: their headers need MSL's <stdarg.h>, which game units do not see (docs/open_work.md). */
 #include <dolphin/mtx.h>
 #include "game/KartItem.h"
 #include "game/GetLangText.h"
@@ -45,11 +38,14 @@ extern "C" {
 #include "game/InputMgr.h"
 #include "game/SpriteGroupCreate.h"
 #include "game/types/teSingleton.h"
-}
+/* .rodata 0x8039E508..0x8039E9F8 */
+/* The shared tables come first. */
+static const Vec s_position = { 10.0f, -5.5f, 3.0f };
+
+/* SDK and C library functions: their headers need MSL's <stdarg.h>, which game units do not see (docs/open_work.md). */
 inline void clFlowKart::ApplyInput(clMenuInput *state) { selection += state->dir; }
 struct FKParams { int v[5]; };
 
-extern "C" {
 signed char g_kartSelectStatTable[3][CHARA_COUNT][3] = {
     { /* level 0 */
         { 3, 3, 3 }, /* CHARA_MARIO */
@@ -98,11 +94,10 @@ signed char g_kartSelectStatTable[3][CHARA_COUNT][3] = {
     }
 };
 short g_kartSelectCharaSprites[14] = {
-    5759, 5760, 5769, 5763, 5771, 5768, 5770, 5764, 5761, 5766, 5765, 5762,
-    5767, 0
+    RES_CHARA_NAME_MARIO, RES_CHARA_NAME_LUIGI, RES_CHARA_NAME_WARIO, RES_CHARA_NAME_PEACH,
+    RES_CHARA_NAME_BOWSER, RES_CHARA_NAME_TOAD, RES_CHARA_NAME_DK, RES_CHARA_NAME_YOSHI, RES_CHARA_NAME_PACMAN,
+    RES_CHARA_NAME_MSPACMAN, RES_CHARA_NAME_BLINKY, RES_CHARA_NAME_WALUIGI, RES_CHARA_NAME_MAMETCH, 0
 };
-
-}
 
 /* The kart choice (normal or original kart) for the chosen character, with
  * 20 seconds on the clock. The "tuned" mark on the original kart is drawn
@@ -110,7 +105,7 @@ short g_kartSelectCharaSprites[14] = {
 clFlowKart::clFlowKart() {
     Vec vector;
     SetSyncTarget(FLOW_KART);
-    PreloadResource(RES_CHARA_NAME);
+    PreloadResource(RES_CHARA_NAME_MARIO);
     selection = 1;
     result = -1;
     state = STATE_OPEN;
@@ -165,7 +160,7 @@ clFlowKart::~clFlowKart() {
     delete weightBar;
     delete topSpeedBar;
     delete classText;
-    ReleaseResource(RES_CHARA_NAME);
+    ReleaseResource(RES_CHARA_NAME_MARIO);
 }
 
 static void AnimateDrivers(KartDriver **drivers) {
@@ -190,9 +185,9 @@ int clFlowKart::Update() {
     switch (state) {
     case STATE_OPEN:
         if (frame == 1) {
-            nameplate = new Sprite(0x16A, 1, 240.0f, 312.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-            leftArrow = new Sprite(0x9C, 1, 305.0f, 260.0f, 1.0f, 1.0f, MTXDegToRad(180.0f), 1.0f);
-            rightArrow = new Sprite(0x9C, 1, 556.0f, 260.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+            nameplate = new Sprite(SPR_TAB_CHARASEL_MSGBASE, 1, 240.0f, 312.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+            leftArrow = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 305.0f, 260.0f, 1.0f, 1.0f, MTXDegToRad(180.0f), 1.0f);
+            rightArrow = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 556.0f, 260.0f, 1.0f, 1.0f, 0.0f, 1.0f);
             UpdateDisplay(g_characterId);
             FlowTimer_Set(timeLeft);
         }
@@ -397,7 +392,7 @@ void clFlowKart::SetupDrivers(int character) {
     float scaling[3][4], rotation[3][4], translation[3][4];
 
     PSMTXScale(scaling, 0.85f, 0.85f, 0.85f);
-    *&position = *&s_position;
+    position = s_position;
     PSMTXTrans(translation, position.x, position.y, position.z);
     PSMTXIdentity(matrix);
     PSMTXConcat(scaling, matrix, matrix);
@@ -430,10 +425,12 @@ void clFlowKart::UpdateDisplay(int kart) {
     delete accelBar;
     delete weightBar;
     delete topSpeedBar;
-    accelBar = new Sprite(0x16B, 1, 220.0f, 272.0f);
-    weightBar = new Sprite(0x16B, 1, 220.0f, 295.0f);
-    topSpeedBar = new Sprite(0x16B, 1, 220.0f, 318.0f);
-    int arr[5] = {0x16B4, 0x16B3, 0x16B2, 0x16B1, 0x16B0};
+    accelBar = new Sprite(SPR_TAB_CHARASEL_STARS, 1, 220.0f, 272.0f);
+    weightBar = new Sprite(SPR_TAB_CHARASEL_STARS, 1, 220.0f, 295.0f);
+    topSpeedBar = new Sprite(SPR_TAB_CHARASEL_STARS, 1, 220.0f, 318.0f);
+    int arr[5] = {
+        RES_CHARASEL_STAR + 4, RES_CHARASEL_STAR + 3, RES_CHARASEL_STAR + 2, RES_CHARASEL_STAR + 1, RES_CHARASEL_STAR
+    };
     for (int a = 0; a < 5 - g_kartSelectStatTable[level][kart][0]; a++) {
         accelBar->SetAnimParam(arr[a], -1);
     }

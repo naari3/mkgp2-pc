@@ -12082,6 +12082,17 @@ constructor) and resultscene's ResultParamsSprite with the dol unchanged.
 
 ## Free functions left as they are, and why (lane 2, 12-23)
 
+- Named by the game's log lines but no member functions (lane 3, 12-29):
+  `Frame_PostDraw_BackupBuffer` ("clLibrary::backupBuffer ..."),
+  `Terrain_GetGroundHeight` ("clItemBox::setup::clGroundColl::chkPoint ...")
+  and `SceneLights_Init` (heap tag "clLightManager::init()"). None takes an
+  object: the callers load nothing into r3 (the matched C has no argument for
+  it), and the bodies read separately placed globals (g_backupBufferTexture /
+  g_backupBufferCopyEnabled, g_collisionData, the g_sceneLights* group),
+  not fields of one `this`. The binary cannot tell a static member function
+  from a free one (no vtable, RTTI or mangled name survives), so the class
+  name in the text is all there is; they stay free until something else
+  shows the class.
 - NamCamTexture_ctor/Restore: defined in a C region of clTPLLoad.cpp; the
   callers pass SavedGXState-shaped views (G2DGXState, TransitionEffect's
   rest + 3, NamCamFlow's display bytes, a local in clCSSceneAttract).
@@ -12145,6 +12156,21 @@ constructor) and resultscene's ResultParamsSprite with the dol unchanged.
   CarBodyDamage's ItemEffect_BossGrab / _TornadoLift / ItemEffectImpact_TryArm
   / ItemStateSlotC_TryArm are still free: car.cpp passes float * and void *
   views (orientation rows, the grab argument) where they take FxMatrix / int.
+- Class names in the logs (lane 1, 12-29). clMnYesNoManager and
+  clMnPopupManager are classes of static members now (load/free/update/draw;
+  the logs print "clMnYesNoManager::load()" and so on, and the functions take
+  no object, only the unit's globals). The YesNo_* and MsgPopup_* calls stay
+  free: no log names them. clSprManager stays free: its one trace is the
+  caller's message "clSprManager::SetTexture Error!!" in EnmyFaceEffect.cpp
+  after Resource_LoadTexUV fails, and it is not clear whether the class is
+  ResCtrl (the handle pool, already a class) or a static wrapper around
+  Resource_LoadTexUV, so the name would be a guess.
+  clRanklog in the log is clRankLog (the RTTI name); its two empty hooks
+  that took the singleton as an int became members.
+  clSound and clStream are classes of static members (12-29): the
+  "clStream::stop( %d ) is failed" lines print the slot handle that
+  ClStream_Stop took, so clStream is ClStream.cpp; ClSound.cpp's wrappers by
+  BGM id are clSound::stopStream and the like.
 
 - Checked 12-28 (lane 2, tools/helpers/free_fn_census.py): card_pack and
   card_unpack (card2.cpp): the mkgp2-pc port's own C code calls them by
@@ -14937,8 +14963,11 @@ them out.
 A constant that is a digit off is usually a product: 0.017453289 is
 `DEG_TO_RAD(1)`, 0.010471974 `DEG_TO_RAD(0.6f)`, 0.2617993298918009
 `DEG_TO_RAD(15.0)`, 0.006283186 `0.001f * MTXDegToRad(360.0f)`, 1.8199999
-`0.7f * 2.6f`. Still open, because several products fit: 1.3000001, 1.8000001,
-0.060000002, 0.015000001, 0.42000002, 0.59999996, 0.78999996.
+`0.7f * 2.6f`. A step per frame is often a range over a number of frames that
+the same code names: 0.060000002 is `0.6f / 10.0f` (the alpha was raised to
+0.6), 0.015000001 `0.3f / 20.0f`, 1.3000001 `78.0f * (1.0f / 60.0f)` (78 frames
+of animation; `78.0f / 60.0f` rounds differently). Still open, because several
+products fit: 1.8000001, 0.072000004, 0.42000002, 0.59999996, 0.78999996.
 `t * (b - a) + a` is `Lerp(a, b, t)` of game/Lerp.h, whose ends are references;
 `a * (1.0f - t) + b * t` is `Blend`, whose ends are values. Two constants
 subtracted in a formula, `-hw - hw`, were the sign of such a call. A list of
@@ -14963,8 +14992,11 @@ short of staying a call), Select (23, estimate 210), the clRsCard constructor
 clRsCardT1 constructor); Result, RewriteOldCard and CheckErrors stay calls by
 themselves. In address order without `deferred` all the code is right too, but
 the class names and tables then come in the wrong order, so it is deferred.
-Also not solved: DVDLoad (DVDLoad_ReadFileTimed is 9 to 12 short once it calls
-DVDLoad_WaitIfSamePage and DVDLoad_RecordOpStart, which it does contain).
+DVDLoad's wait and record steps are now inline helpers that the reads and the
+two outside functions share. With `-inline deferred` and the file reversed the
+reads could call the outside functions themselves, and everything but
+DVDLoad_OpenAllocReadRelocSync matches (it then expands DVDLoad_ReadFileTimed,
+which is 9 to 12 statements short of staying a call).
 Solved 12-29: clFlowCourseBanner.h (`dont_inline`; its two labels are set in a
 loop, `for (i < 2) labels[i].SetColor(color)`: a loop the compiler unrolls
 counts for more than the same calls written one by one, with identical code),
@@ -15952,3 +15984,140 @@ came back this way, each written out under its own name in every file before.
 table stood. A table that the unit does not use is still emitted when the unit's
 .data is pooled, so give each table its own header. `static const` goes to
 .rodata, `static` alone to .data: the target's section says which it was.
+
+## Vertex writes: SDK inlines one value at a time (12-29)
+
+Writes straight to 0xCC008000 are nearly always an SDK inline from
+dolphin/gx/GXVert.h. When `GXPosition3f32(x, y, z)` loads all values before the
+first store and the target goes load, store, load, store, the source sent the
+values one by one: `GXTexCoord1f32(u); GXTexCoord1f32(v);` or
+`GXParam1f32(x);` per value. That matched TireSprite, DbgMenu and
+EnmyFaceEffect. Two more things that looked like "the inline changes the code":
+- the argument's type: `unsigned int` passed to `GXColor1u32(u32)` is a
+  conversion and moves other instructions; declare the colour as `u32`
+  (EnmyFaceEffect DrawPoly);
+- the callers' locals: clEzNamCam2 matched with `GXPosition2s16` once `y` was
+  an `int` like its neighbours, not a `short`.
+A by-value getter shows the same way: car.cpp keeps the two terrain words in
+stack slots of their own because the source is
+`const unsigned int &terrainL = movement->GetTerrainL();`, a reference to the
+function's result. Reading the member there never matched.
+G2DLoad's quads are the same clue for a class: `float corners[4][2]` read by
+`float X(int i) const` and `Y(i)`; naming the array elements, x0..y3 members,
+references or a Send(i) method all differ. ItemSelectChildSprite's
+"(y, x) and copies" was one `GetPosition(part, x, y, float &outX, float &outY)`
+that all four users call. So when registers or the order of loads will not
+come right, try the read through a by-value getter before anything else.
+MapAnim's nine written-out SeekTrack calls became nine named tracks with a
+getter each (`tracks->GetTranslateX()`); reading the member there swapped two
+registers, which had spoken for an array.
+Tables with a short and a long entry per course are flat: CollisionFile's
+names are `const char *names[]` read by `Name(count * 2)`, not a struct of two
+names or `[14][2]`. clFlowBtPlease's `rankingMirrorX[16]` looks the same but
+keeps its mark: a likeness to another table is not a match (naari3, 12-29).
+`tools/helpers/form_variants.py` compiles 50 forms in 2 s to try such things.
+More shared steps that fit every place (12-29): `DrawEffect_FinishAndClear`
+(27 of 27), `SoundMgr_Restart` (9 of 9, only with `== 1` in its test),
+`RaceGame_BeginWithCamera` (10 of 10, the scene as `clCamera *&`) and the
+struct `ChallengeGoalLine` of clCGameWC and clCGamePC (clCGameMR's sets its
+points by value and differs). Refused: `SetTransform(position, rotation, scale)`
+in 35 forms with by-value and by-reference getters, the race clock's count
+down as a function that returns whether it ran out, the clock digits of
+Draw2D_Time*, and the tambourine steps of KartItem.cpp.
+
+## Headers that compile on their own (12-29 15:11Z)
+
+`python3 -I tools/helpers/header_alone.py [REGEX]` compiles every header of
+`include/game` by itself (10 s) and names the ones that need something
+included first. A new shared header should not appear in it: include what its
+inline functions use rather than asking each unit to declare it. The notes
+"declared by each unit because the declarations differ" in `RaceGameSetup.h`
+and `RaceGameTeardown.h` were out of date; the units use the owner's headers
+now, so those two include them.
+
+## Named constants that are a local's initializer list (12-29 16:15Z, fakematch thread)
+
+Most file-scope constants with one user were local variables with an initializer
+list. Signs, each of which held for 20 files or more:
+
+- A struct that wraps one array (`struct RingColor { float value[3]; };`) and is
+  only used to copy a constant into a local. Write `float color[3] = { ... };`.
+  29 of 32 such structs could go; the ones left are copied as a whole.
+- `T x = s_table;`, then `x` changed or indexed. Write the list at `x`.
+- Two constants passed by value side by side (`HoldInHand(sHeldOffset,
+  sHeldRotation, ...)`). Write two locals. **Convert all constants of the unit
+  together**: a literal list is placed in .rodata when its function is compiled,
+  a named constant when it is read by the parser, so converting one of a pair
+  swaps them and looks like a failure. ItemObject_Tick.cpp's pulse table, which
+  gave 36 different lines alone, matched once the three constants behind it
+  were locals too, and a name used in a function further down is the same case.
+- Constants between them that nothing reads are locals of the same function that
+  it does not use.
+- `(&v.x)[i]` on a `Vec` that is only read by index: it was a `float v[3]`. As
+  a member (`(&p0)[k]`) it was an array member.
+
+Strings in `static const char sName[] = "..."` behave the same way, but five of
+six tries came out in another order: there the names have to stay.
+
+Messages nothing prints are evidence of dropped functions: ClSound.cpp keeps
+"clStream::setSpeed" and "clStream::setPan", and ClStream's update handles two
+flags nothing set. Writing both functions explained the .rodata struct that had
+stood in for them.
+
+Three zero floats at the start of .rodata, or behind sSpeedCurves, are
+`game/unused_zero.h`, also when a unit had them under another name.
+
+Helpers for a clean-up that must not change the code (all build each edit in a
+temporary directory and keep it only when the object is the same):
+`tools/helpers/local_initializers.py` (lists the constants that match as
+locals), `drop_aliases.py` (locals that only copy another variable; 150 went on
+12-29), `simplify.py` (redundant casts, `this->`; read its pointer-cast
+changes, a host compiler may need them), `space_operators.py`,
+`gather_includes.py`, `header_alone.py`.
+
+`ItemEffectTable`'s constructor in car.cpp: about 60 forms with constructor
+parameters or an initializer list tried; the nearest swaps r5 and r7. The three
+locals stay.
+
+A helper that replaces repeated blocks can fail only because the function that
+uses it becomes small enough to be inlined into its own caller (the size
+estimate drops). Try the helper in some of the functions before giving it up:
+clFlowCourse's `StartRow` fits in SetRowState and not in AdvanceRow.
+
+When comparing trial builds with branch targets stripped, 0 differences does
+not prove a match: `switch (nextScene)` in clFlowCup::Update differs only in
+one branch's target. Compare the raw listing too, or build main.dol.
+
+## Which repeated blocks take a helper (12-29)
+
+`python3 -I tools/helpers/repeated_lines.py 6 40 "clCGame"` lists statement
+runs written out more than once. What decided whether a helper fits:
+
+- If the trial differs only in stack offsets, the block was written out in the
+  original: a function's own locals are laid out downwards in declaration
+  order, the locals of inlined functions upwards. The kart turn of the
+  clCGameDemo* scenes and clCGameDN::TryJump are such blocks.
+- A member called on an array element loads the element once
+  (`work.children[1]->FadeOut(0.1f)`); a target that loads it again for each
+  step has the steps written out.
+- Parameters mostly have to be references (`clCarObject *&car`), and a flag
+  passed by reference needs its real type (`unsigned char &finished`).
+- A sprite handle of an array goes in as `int &handle`: the target loads it
+  again for every SpriteHandle_ call. ItemAliasSprite's two icons and
+  ItemSelectChildSprite's overlay were given up with `int handle` (24 to 108
+  lines off) and match with every parameter a reference. Try all of them as
+  references before giving a helper up.
+- `{ int i; for (i = 0; ...` as a block of its own is `for (int i = 0; ...`
+  (19 in DrawEffectKartFx).
+- `fade by a step, then Free and return` does not fit as one function
+  returning bool or int (DrawEffect*, 14 to 43 lines off); `if (FadeStep(x))`
+  with the two statements after it does.
+- `this->state = x; step = 0;` in the draw effects is `GoTo(x)`; every place
+  with this order fits.
+- Before writing a new helper, `python3 -I tools/helpers/inline_calls.py
+  <file regex>` tries the bodies of the inline functions that exist already
+  and prints where the call matches (`--apply` writes those).
+- A call that takes a Vec by value never moves into a helper in the item
+  ticks: its copy lands elsewhere in the frame. That rules out wrappers for
+  `Item_ComputeYawRelativeApproach` (33 files tried) and for the height above
+  the ground after `ItemObject_GetGroundTypeAt` (25 files tried).

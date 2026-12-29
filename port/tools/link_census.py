@@ -97,7 +97,7 @@ SAN_SKIP = ("src/game/OSAlloc_Game.cpp",)
 # (SanitizerCoverage func,trace-pc-guard); ASAN_OPTIONS=coverage=1 writes the
 # functions reached to a .sancov file at exit (port/tools/coverage_report.py)
 COV = False
-SAN_WRAPPED = ("OSAllocFromHeap", "OSFreeToHeap", "OSCreateHeap", "OSDestroyHeap", "OSInitAlloc", "AcLib_Shutdown")
+SAN_WRAPPED = ("OSAllocFromHeap", "OSFreeToHeap", "OSCreateHeap", "OSDestroyHeap", "OSInitAlloc", "AcLib_Shutdown__Fv")
 
 
 def san_flags(path, backend):
@@ -657,7 +657,7 @@ def compile_unit(path, target, obj, dep, generated):
     # no longer fit the sizes other units allocate for them.
     # C-linkage inline functions (C++): MWCC emits an inline function whose
     # address the unit's exception tables take, and other units call those
-    # by name (ReleaseResource in SpriteHandle.cpp). A host compiler drops an
+    # by name (ReleaseResource__Fi in SpriteHandle.cpp). A host compiler drops an
     # inline function its own unit does not use (clang has no
     # -fkeep-inline-functions), so the unit is compiled through a wrapper
     # that takes their addresses.
@@ -719,7 +719,7 @@ def compile_unit(path, target, obj, dep, generated):
         ll = obj[:-2] + ".ll"
         # -fno-strict-return: a function declared with a result that runs off
         # its end returns whatever is in the register, as on the console; the
-        # default in C++ is a trap instruction there (card_pack does this).
+        # default in C++ is a trap instruction there (card_pack__FP10PlayerDataPUci does this).
         irflags = ["-S", "-emit-llvm", "-fstandalone-debug", "-fno-discard-value-names", "-flto", "-fwhole-program-vtables",
                    "-fno-strict-return"]
         r = subprocess.run([c for c in cmd if c != "-c"] + irflags + [src_in, "-o", ll], cwd=ROOT, capture_output=True, text=True, errors="replace")

@@ -786,6 +786,12 @@ new text (context only for most; see census.md section 57). One hunk
 dropped: `BootDispatcher.cpp`, the `DebugPrintf` argument order, which is
 upstream's text now. `dnBress.cpp`: the replacement table is `Vec[2]`.
 
+### 2026-12-29, second sync: after upstream 30fed90dd
+
+40 files in `port/patches` (one fewer than in the morning: `Debug.cpp` is
+in `replaced.txt` since PR 157), none dropped or moved by the sync. 10 put
+on upstream's new text; one comment-only hunk of `clFlowEntry.cpp` dropped.
+
 ### 2026-12-27: after upstream 148a05166
 
 41 files in `port/patches`.

@@ -51,20 +51,16 @@ void Effect_WaterSplash_Update(DrawEffect *self) {
 void Effect_WaterTip_Update(DrawEffect *self) {
     switch (self->state) {
     case DRAWEFFECT_STATE_SETUP:
-        if (Rand_RangeIntMax(0x10) % 2) {
-            self->slot.BindResourceEx(FXMODEL_TIP_WATER1);
-        } else {
-            self->slot.BindResourceEx(FXMODEL_TIP_WATER2);
-        }
+        self->BindEither(FXMODEL_TIP_WATER1, FXMODEL_TIP_WATER2);
         self->slot.alpha = 1.0f;
         self->work.scaled.base = Rand_RangeFloat(0.5f, 1.5f);
         self->work.scaled.grow = 1.0f;
-        self->work.timers[0] = 0xA;
+        self->work.timers[0] = 10;
         self->state++;
     case DRAWEFFECT_STATE_RUN:
         self->vel.y -= 0.09f;
         if (self->work.timers[0] == 0) {
-            if (DrawEffect_FadeStep(self, 0.2f)) {
+            if (self->FadeStep(0.2f)) {
                 self->Free();
                 return;
             }
@@ -73,7 +69,7 @@ void Effect_WaterTip_Update(DrawEffect *self) {
     }
     Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
     self->scale = self->work.scaled.base * self->work.scaled.grow;
-    DrawEffect_PlaceSlotUnturned(self);
+    self->PlaceSlotUnturned();
     DrawEffect_TickTimers(self->work.timers);
 }
 
@@ -84,19 +80,19 @@ void Effect_WaterRing_Update(DrawEffect *self) {
         self->slot.BindResource(FXMODEL_PLATE_WATERRING);
         self->slot.alpha = 1.0f;
         self->scale = 0.2f;
-        self->work.timers[0] = 0xA;
+        self->work.timers[0] = 10;
         self->state++;
     case DRAWEFFECT_STATE_RUN:
         self->scale += 0.1f;
         if (self->work.timers[0] == 0) {
-            if (DrawEffect_FadeStep(self, 0.1f)) {
+            if (self->FadeStep(0.1f)) {
                 self->Free();
                 return;
             }
         }
         break;
     }
-    DrawEffect_PlaceSlotUnturned(self);
+    self->PlaceSlotUnturned();
     DrawEffect_TickTimers(self->work.timers);
 }
 
@@ -184,7 +180,7 @@ void Effect_Fog_Update(DrawEffect *self) {
     case DRAWEFFECT_STATE_OUT:
         self->work.scaled.grow += 0.01f;
         if (self->work.timers[0] == 0) {
-            if (DrawEffect_FadeStepToZero(self, 1.0f / 15.0f)) {
+            if (self->FadeStepToZero(1.0f / 15.0f)) {
                 self->Free();
                 return;
             }
@@ -193,7 +189,7 @@ void Effect_Fog_Update(DrawEffect *self) {
     }
 
     self->scale = 8.0f * (2.0f * (self->work.scaled.base * self->work.scaled.grow));
-    { self->slot.SetPositionFromVec(self->pos); }
+    self->slot.SetPositionFromVec(self->pos);
     float w = 3.0f * self->scale;
     self->slot.SetScaleVec3(w, self->scale, w);
     DrawEffect_TickTimers(self->work.timers);
@@ -216,7 +212,7 @@ void Effect_IsekiFire_Init(DrawEffect *self) {
             self->scale = 0.3f;
             break;
         }
-        DrawEffect_PlaceSlotUnturned(self);
+        self->PlaceSlotUnturned();
         self->state++;
         break;
     case DRAWEFFECT_STATE_RUN:
@@ -236,7 +232,7 @@ void Effect_Feather_Update(DrawEffect *self) {
             self->slot.BindResource(FXMODEL_PEACH_FEATHER);
         }
         self->scale = 0.2f;
-        self->work.timers[0] = 0x78;
+        self->work.timers[0] = 120;
         self->rot.x = Rand_Angle(-180.0f, 180.0f);
         self->rot.y = Rand_Angle(-180.0f, 180.0f);
         self->work.spin.x = Rand_Angle(-10.0f, 10.0f);
@@ -244,7 +240,7 @@ void Effect_Feather_Update(DrawEffect *self) {
         self->state++;
     case DRAWEFFECT_STATE_RUN:
         if (self->work.timers[0] == 0) {
-            if (DrawEffect_FadeStepToZero(self, 0.05f)) {
+            if (self->FadeStepToZero(0.05f)) {
                 self->Free();
                 return;
             }
@@ -256,8 +252,8 @@ void Effect_Feather_Update(DrawEffect *self) {
     self->rot.y = Angle_Wrap(self->rot.y + self->work.spin.y);
     self->vel.y = -0.2f * Math_FAbs(cosf(self->rot.x)) + (-0.05f);
     Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
-    { self->slot.SetPositionFromVec(self->pos); }
-    { self->slot.SetRotationXYZFromVec(self->rot); }
+    self->slot.SetPositionFromVec(self->pos);
+    self->slot.SetRotationXYZFromVec(self->rot);
     self->slot.SetScaleUniform(self->scale);
     DrawEffect_TickTimer(&self->work.timers[0]);
 }
@@ -269,10 +265,10 @@ void Effect_SmokeSpawner_Update(DrawEffect *self) {
     case DRAWEFFECT_STATE_SETUP:
         switch (self->type) {
         case DRAWFX_SMOKE_SMALL:
-            self->variant = 0;
+            self->variant = COURSESMOKE_SMALL;
             break;
         case DRAWFX_SMOKE_LARGE:
-            self->variant = 1;
+            self->variant = COURSESMOKE_LARGE;
             break;
         }
         self->state++;
@@ -286,10 +282,10 @@ void Effect_SmokeSpawner_Update(DrawEffect *self) {
             Vec3_Copy(&e->pos, &self->pos);
             e->variant = self->variant;
         }
-        if (self->variant == 0) {
-            self->work.timers[0] = (unsigned char)Rand_RangeInt(0x1E, 0x32);
+        if (self->variant == COURSESMOKE_SMALL) {
+            self->work.timers[0] = (unsigned char)Rand_RangeInt(30, 50);
         } else {
-            self->work.timers[0] = (unsigned char)Rand_RangeInt(0x5A, 0x96);
+            self->work.timers[0] = (unsigned char)Rand_RangeInt(90, 150);
         }
     }
     DrawEffect_TickTimers(self->work.timers);
@@ -305,7 +301,7 @@ void Effect_Smoke_Update(DrawEffect *self) {
         self->work.sparkle.grow = 1.0f;
         self->slot.alpha = 0.0f;
         self->rot.z = Rand_Angle(-180.0f, 180.0f);
-        if (self->variant == 0) {
+        if (self->variant == COURSESMOKE_SMALL) {
             Vec3_Set(&self->slot.color, 0.6f, 0.6f, 0.7f);
             self->work.sparkle.base = Rand_RangeFloat(1.5f, 2.5f);
             Vec3_Set(&self->vel, 0.0f, Rand_RangeFloat(0.15f, 0.25f), Rand_RangeFloat(0.05f, 0.15f));
@@ -325,7 +321,7 @@ void Effect_Smoke_Update(DrawEffect *self) {
         }
         self->state++;
     case DRAWEFFECT_STATE_RUN:
-        if (self->variant != 0) {
+        if (self->variant != COURSESMOKE_SMALL) {
             self->work.sparkle.grow += 0.002f;
         }
         if (self->work.timers[0] != 0) {
@@ -333,7 +329,7 @@ void Effect_Smoke_Update(DrawEffect *self) {
             if (self->work.sparkle.peakAlpha < self->slot.alpha) {
                 self->slot.alpha = self->work.sparkle.peakAlpha;
             }
-        } else if (DrawEffect_FadeStepToZero(self, self->work.sparkle.fadeStep)) {
+        } else if (self->FadeStepToZero(self->work.sparkle.fadeStep)) {
             self->Free();
             return;
         }
@@ -342,7 +338,6 @@ void Effect_Smoke_Update(DrawEffect *self) {
 
     Vec3_Add_DestFirst(&self->pos, &self->pos, &self->vel);
     self->scale = self->work.sparkle.base * self->work.sparkle.grow;
-    { self->slot.SetPositionFromVec(self->pos); }
-    DrawEffect_UpdateSlotRotScale(self);
+    self->PlaceSlot();
     DrawEffect_TickTimers(self->work.timers);
 }

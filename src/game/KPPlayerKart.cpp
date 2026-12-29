@@ -70,13 +70,12 @@ void KPPlayerKart::StartPose() {
 }
 
 inline void KPPlayerKart::SetAnim(int anim) {
-    int cur = animNext;
-    if (cur == 0) {
-        animCur = cur + animBase;
-    } else if (cur == -1) {
-        animCur = cur + animBase;
+    if (animNext == 0) {
+        animCur = animNext + animBase;
+    } else if (animNext == -1) {
+        animCur = animNext + animBase;
     } else {
-        animCur = cur;
+        animCur = animNext;
     }
     animNext = anim;
 }
@@ -143,45 +142,20 @@ unsigned char KPPlayerKart::AnimHoldShell() {
 /* Throws the held shell forward and empties the hands. Returns 0 with
  * nothing held. */
 unsigned char KPPlayerKart::AnimThrowShell() {
-    int base = animBase;
-    if (base == 0) {
+    if (animBase == 0) {
         return 0;
     }
-    int cur = animNext;
-    if (cur == 0) {
-        animCur = cur + base;
-    } else if (cur == -1) {
-        animCur = cur + base;
-    } else {
-        animCur = cur;
-    }
-    animNext = KARTANIM_ITEM_ATTACK;
-    speed = g_kartAnimUseItemSpeed;
-    inBlendStep = g_kartAnimUseItemBlendIn;
-    outBlendStep = g_kartAnimUseItemBlendOut;
-    frameEnd = g_kartAnimUseItemWeight;
-    inBlend = 0.0f;
-    outBlend = 0.0f;
-    frame = 0.0f;
+    StartAnim(KARTANIM_ITEM_ATTACK, g_kartAnimUseItemSpeed, g_kartAnimUseItemBlendIn, g_kartAnimUseItemBlendOut, g_kartAnimUseItemWeight);
     animBase = 0;
     return 1;
 }
 
 /* Drops the held shell (time ran out): back to steering, empty hands. */
 int KPPlayerKart::AnimDropShell() {
-    int base = animBase;
-    if (base == 0) {
+    if (animBase == 0) {
         return 0;
     }
-    int cur = animNext;
-    if (cur == 0) {
-        animCur = cur + base;
-    } else if (cur == -1) {
-        animCur = cur + base;
-    } else {
-        animCur = cur;
-    }
-    animNext = -1;
+    SetAnim(-1);
     speed = 1.0f;
     inBlendStep = 1.0f;
     outBlendStep = 0.1f;
@@ -293,6 +267,7 @@ void KPPlayerKart::DriveLean(int set) {
         body->BlendOrCopyTimed(hand->GetRootJObj(), body->GetRootJObj(), 0.0f, 0);
     }
 }
+
 /* Shows or hides one of the hand models, when the kart has it. */
 inline void KPPlayerKart::ShowHand(HSD_JObj *hand)
 {
@@ -307,7 +282,6 @@ inline void KPPlayerKart::HideHand(HSD_JObj *hand)
         body->HideJObj(hand, JOBJ_HIDDEN);
     }
 }
-
 
 /* Per frame: eases steer to target and lean after it, plays the current
  * request (the win / result pose loops, the others blend in and out of
@@ -348,9 +322,8 @@ int KPPlayerKart::Update(float target) {
     }
 
     float leanFrame = 30.0f * (2.0f - (1.0f + lean));
-    int action = animNext;
-    if (action == KARTANIM_WIN || action == KARTANIM_LOSES) {
-        hand->DriveAnimAndSkin(frame, 0.0f, parts[action]);
+    if (animNext == KARTANIM_WIN || animNext == KARTANIM_LOSES) {
+        hand->DriveAnimAndSkin(frame, 0.0f, parts[animNext]);
         body->BlendOrCopyTimed(hand->GetRootJObj(), body->GetRootJObj(), 0.0f, 0);
         if (animNext == KARTANIM_WIN) {
             end = GetCharacterDataEntry(characterId)->winAnimEnd;
@@ -360,7 +333,7 @@ int KPPlayerKart::Update(float target) {
         if ((frame += speed) >= end) {
             frame = 0.0f;
         }
-    } else if (action == KARTANIM_ITEM_HANDLE) {
+    } else if (animNext == KARTANIM_ITEM_HANDLE) {
         hand->DriveAnimAndSkin(leanFrame, 0.0f, parts[animBase]);
         effect->DriveAnimAndSkin(-1.0f, 0.0f, parts[0]);
         body->BlendOrCopyTimed(effect->GetRootJObj(), hand->GetRootJObj(), outBlend,
@@ -368,9 +341,9 @@ int KPPlayerKart::Update(float target) {
         if ((outBlend += outBlendStep) >= 1.0f) {
             animNext = 0;
         }
-    } else if (action != 0) {
-        if (action != -1 && frame < frameEnd) {
-            hand->DriveAnimAndSkin(frame, 0.0f, parts[action]);
+    } else if (animNext != 0) {
+        if (animNext != -1 && frame < frameEnd) {
+            hand->DriveAnimAndSkin(frame, 0.0f, parts[animNext]);
             frame += speed;
             if (inBlend < 1.0f) {
                 effect->DriveAnimAndSkin(-1.0f, 0.0f, parts[animCur]);

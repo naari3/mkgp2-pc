@@ -8,7 +8,7 @@
  * the task that follows. The static initializer of g_continueTimerStart is
  * the last function of the file. The scene's table is written ahead of the
  * functions (its key function is the last one read) and the task's behind
- * them, which is why the jump table of clRsContinueTask::Update lies
+ * them, which is why the jump table of clRsContinueTask::run lies
  * between the two in .data.
  */
 #include "game/ContinueScene.h"
@@ -34,6 +34,13 @@
 #include "game/clMnSetting.h"
 #include "game/RankLogInline.h"
 #include "game/CreditMgr.h"
+#include "game/BattleContinueScene.h"
+#include "game/clFlow.h"
+#include "game/CardSession.h"
+#include "game/types/teSingleton.h"
+#include "game/types/clMenuInput.h"
+#include "game/PCBCheck.h"
+#include "game/types/clRankLog.h"
 extern "C" {
 /* "N more coins" / "N00 yen more", by the coin setting. */
 const char *g_continueCreditFormats[2] = { "コインをあと%d枚", "あと%d00円" };
@@ -122,7 +129,7 @@ clRsContinueTask::~clRsContinueTask() {
     }
 }
 
-extern "C" clRsContinueTask *clRsContinueTask_Create(int id) { return new clRsContinueTask(id); }
+clRsContinueTask *clRsContinueTask_Create(int id) { return new clRsContinueTask(id); }
 
 void clRsContinueTask::Finish() { delete this; }
 
@@ -130,7 +137,7 @@ void clRsContinueTask::Finish() { delete this; }
  * when a coin goes in. Yes with credit plays on; yes without credit shows the
  * coin count (and the first time gives the countdown once more); no closes.
  * When the countdown ends on yes the play is confirmed, on no it closes. In GP
- * a continue makes this round the next one (RoundResult::SetNext) while the
+ * a continue makes this round the next one (clRsInfomation::SetNext) while the
  * card has not reached the cup's last round (the URA rounds count once
  * unlocked). */
 void clRsContinueTask::Select() {
@@ -194,11 +201,14 @@ void clRsContinueTask::Select() {
  * inline member called there, put it in the middle of the function; a done
  * flag, or the choice in an inline bool member with the block behind its
  * call, keeps the flag in a register. `do { ... break; } while (0)` gives the
- * same code as the goto. */
+ * same code as the goto. Lane 1, later 12-29: the block in place with a
+ * return gives the same instruction list in which four branches have other
+ * targets, and main.dol differs; the decide branch as
+ * `cursor != 0 / !ready / TryConfirmPlay` with the block last is 10 off. */
 confirmed:
     detail->Close();
     g_continueChosen = 1;
-    RoundResult *res = RoundResult_GetInstance();
+    clRsInfomation *res = RoundResult_GetInstance();
     if (g_gameMode == GAMEMODE_GP) {
         int cup = g_cupId;
         bool clear = 0;
@@ -245,7 +255,7 @@ void clRsContinueTask::Confirm() {
 }
 
 /* The continue screen's states; the start button lamp flickers while held. */
-void clRsContinueTask::Update() {
+void clRsContinueTask::run() {
     clMenuInput *in = teSingleton<clMenuInput>::GetInstance();
     if (in->held == MENUCMD_DECIDE) {
         ButtonLamp_SetMode(LAMP_FLICKER);
@@ -327,19 +337,11 @@ struct clRsContinue00 : clSceneInterface {
     std::auto_ptr<clMnTaskManager> list;
     int result;
     unsigned char missing;
-    unsigned char align11[3];
     clRsContinue00();
 };
 
 struct ItemDisplay;
 class clRankLog;
-#include "game/BattleContinueScene.h"
-#include "game/clFlow.h"
-#include "game/CardSession.h"
-#include "game/types/teSingleton.h"
-#include "game/types/clMenuInput.h"
-#include "game/PCBCheck.h"
-#include "game/types/clRankLog.h"
 extern "C" {
 #include "sysdolphin/baselib/state.h"
 }
@@ -364,7 +366,7 @@ clRsContinue00::~clRsContinue00() {
     ItemDisplay_GetOrCreate()->Hide();
 }
 
-extern "C" clSceneInterface *clRsContinue00_Create() { return new clRsContinue00; }
+clSceneInterface *clRsContinue00_Create() { return new clRsContinue00; }
 void clRsContinue00::Destroy() { delete this; }
 
 /* Follows the continue task's cursor into result until the task is gone, then

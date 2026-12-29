@@ -21,14 +21,14 @@ struct clRom {
     void TakeArchiveData();
 };
 
+struct clRom *FileLoader_Open(const char *name);
+void SetResourceLoadingFlag(unsigned char flag);
+void *DVDFile_LoadSync(const char *path);
+int Collision_RegisterSpecialFaces();
+int clRom_PurgeAll();
 extern "C" {
 
 struct clRom;
-void *DVDFile_LoadSync(const char *path);
-struct clRom *FileLoader_Open(const char *name);
-void SetResourceLoadingFlag(unsigned char flag);
-int clRom_PurgeAll();
-int Collision_RegisterSpecialFaces();
 unsigned int clRom_GetPeakCount();
 
 }

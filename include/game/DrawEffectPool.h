@@ -30,6 +30,7 @@ enum DrawEffectType {
     DRAWFX_FADE_TO_BLACK_A = 15,
     DRAWFX_FADE_TO_BLACK_B = 16
 };
+
 /* The camera the pool builds each frame (DrawEffectPool.cpp) and the effects
  * draw with. */
 #include "game/types/CameraView.h"
@@ -63,6 +64,8 @@ static inline DrawEffect *DrawEffect_SpawnInline(DrawEffectCallback callback)
     return e;
 }
 
+void VfxSlotMgr_Init();
+void VfxSlotMgr_Shutdown();
 extern "C" {
 struct DrawEffect;
 void Effect_Noop_Update(DrawEffect *self);
@@ -71,8 +74,6 @@ DrawEffect *DrawEffect_SpawnWithDescriptor(unsigned char type, Vec pos);
 DrawEffect *DrawEffect_SpawnByType(unsigned char type);
 DrawEffect *DrawEffect_SpawnDirect(DrawEffectCallback callback);
 void DrawEffect_TickAndCull();
-void VfxSlotMgr_Init();
-void VfxSlotMgr_Shutdown();
 }
 
 #endif

@@ -2,6 +2,7 @@
  * (the item-use gauge), 0x80242DEC..0x80245700: one TU, they share one
  * float pool. -inline deferred emits the functions in reverse source order,
  * so clMrrItem (the later addresses) comes first. */
+#include "game/types/Vec2.h"
 #include "game/clMrrDisp2.h"
 #include "game/DegToRad.h"
 #include "game/PathManager.h"
@@ -25,14 +26,15 @@
 
 #include "game/ResourceTable.h"
 #include "game/SafeDelete.h"
+#include <dolphin/gx/GXEnum.h>
 extern "C" {
-extern const float g_itemPanelFacePartOffsets[12];
+extern const Vec2 g_itemPanelFacePartOffsets[6];
 }
 inline void SetMarkPos(clFaceEffect *m,float px,float py) { m->x=px; m->y=py; }
-inline void DrawPanelMark(clMrrFace *self,unsigned char enabled,float x,float y,float scale) {
-    SetMarkPos(self->mark,x,y);
-    self->mark->scale=scale;
-    self->mark->Update(enabled);
+inline void clMrrFace::DrawPanelMark(unsigned char enabled,float x,float y,float scale) {
+    SetMarkPos(mark,x,y);
+    mark->scale=scale;
+    mark->Update(enabled);
 }
 
 /* The burst marker a clMrrItem spawns; only this file builds one. */
@@ -51,9 +53,7 @@ struct clMrrItemEffect {
         alpha->Set(0,255,10);
     }
 };
-extern "C" {
-#include <dolphin/gx/GXEnum.h>
-}
+
 /* Advances a counter one frame, stopping at its duration. */
 inline void MrrTweenTick(clCounterInterface *t) {
     t->frame++;
@@ -62,6 +62,7 @@ inline void MrrTweenTick(clCounterInterface *t) {
         t->frame = limit;
     }
 }
+
 static unsigned int MaskColor(int value) {
     int mask = -256;
     return value | mask;
@@ -106,20 +107,20 @@ bool clMrrItemEffect::Draw(unsigned char draw) {
 }
 
 clMrrItem::clMrrItem(KartDriver *o, int id, int l)
- : owner(o), layer(l), state(STATE_APPEAR), item(Item_GetResourceId(id)),
- lastThrown(owner->itemStats->GetCountThrown()),
- lastDropped(owner->itemStats->GetCountDropped()),
- lastHammer(owner->itemStats->GetCountHammer()),
- lastSelfUse(owner->itemStats->GetCountSelfUse()), category(USE_NONE),
- x(0.0f), y(0.0f), scale(1.0f), zoom(new clFloatCounter),
- alpha(new clIntCounter), size(new clFloatCounter), color(new clIntCounter),
- flash(new clIntCounter), offset(new clFloatCounter), burst(0) {
- zoom->Set(0.0f, 1.5f,8);
- alpha->Set(255,255,8);
- size->Set(0.0f,1.5f,8);
- color->Set(255,255,8);
- flash->Set(0,0,1);
- offset->Set(0.0f,0.0f,1);
+    : owner(o), layer(l), state(STATE_APPEAR), item(Item_GetResourceId(id)),
+      lastThrown(owner->itemStats->GetCountThrown()),
+      lastDropped(owner->itemStats->GetCountDropped()),
+      lastHammer(owner->itemStats->GetCountHammer()),
+      lastSelfUse(owner->itemStats->GetCountSelfUse()), category(USE_NONE),
+      x(0.0f), y(0.0f), scale(1.0f), zoom(new clFloatCounter),
+      alpha(new clIntCounter), size(new clFloatCounter), color(new clIntCounter),
+      flash(new clIntCounter), offset(new clFloatCounter), burst(0) {
+    zoom->Set(0.0f, 1.5f, 8);
+    alpha->Set(255, 255, 8);
+    size->Set(0.0f, 1.5f, 8);
+    color->Set(255, 255, 8);
+    flash->Set(0, 0, 1);
+    offset->Set(0.0f, 0.0f, 1);
 }
 
 clMrrItem::~clMrrItem() {
@@ -371,9 +372,9 @@ inline void clMrrFace::DrawPanelItem(float x, float y, float scale) {
 }
 
 /* Offsets of the face parts, scaled with the face. */
-extern "C" const float g_itemPanelFacePartOffsets[12] = {
-    0.0f, 0.0f, 0.0f, -49.0f, 0.0f, -49.0f, 0.0f, -49.0f,
-    27.0f, -24.0f, 0.0f, -49.0f
+extern "C" const Vec2 g_itemPanelFacePartOffsets[6] = {
+    { 0.0f, 0.0f }, { 0.0f, -49.0f }, { 0.0f, -49.0f },
+    { 0.0f, -49.0f }, { 27.0f, -24.0f }, { 0.0f, -49.0f }
 };
 
 clMrrCaution::~clMrrCaution() {}
@@ -419,7 +420,7 @@ void clMrrFace::DrawItemPanel() {
     int layer = this->layer;
     rc.Clear();
     rc.resId = RES_CP_MARK_DOWN;
-    rc.Show(g_itemPanelFacePartOffsets[0] * scale + x, g_itemPanelFacePartOffsets[1] * scale + y);
+    rc.Show(g_itemPanelFacePartOffsets[0].x * scale + x, g_itemPanelFacePartOffsets[0].y * scale + y);
     rc.SetScale(scale);
     if (visible) {
         rc.DrawOnce(layer);
@@ -428,7 +429,7 @@ void clMrrFace::DrawItemPanel() {
         ResCtrl overlay;
         overlay.Clear();
         overlay.resId = photo;
-        overlay.Show(g_itemPanelFacePartOffsets[2] * scale + x, g_itemPanelFacePartOffsets[3] * scale + y);
+        overlay.Show(g_itemPanelFacePartOffsets[1].x * scale + x, g_itemPanelFacePartOffsets[1].y * scale + y);
         overlay.SetScaleXY(scale * g_faceIconScaleX, scale * g_faceIconScaleY);
         if (visible) {
             overlay.DrawOnce(layer);
@@ -437,14 +438,14 @@ void clMrrFace::DrawItemPanel() {
     if (texture != -1) {
         ResCtrl extra;
         extra.resId = texture;
-        extra.Show(g_itemPanelFacePartOffsets[10] * scale + x, g_itemPanelFacePartOffsets[11] * scale + y);
+        extra.Show(g_itemPanelFacePartOffsets[5].x * scale + x, g_itemPanelFacePartOffsets[5].y * scale + y);
         extra.SetScaleXY(320.0f / 450.0f * scale, 390.0f / 545.0f * scale);
         if (visible) {
             extra.DrawOnce(this->layer);
         }
     }
-    px = g_itemPanelFacePartOffsets[4] * this->scale + x;
-    py = g_itemPanelFacePartOffsets[5] * this->scale + y;
+    px = g_itemPanelFacePartOffsets[2].x * this->scale + x;
+    py = g_itemPanelFacePartOffsets[2].y * this->scale + y;
     if (photo < 0) {
         size = this->scale;
     } else if (flip == 0) {
@@ -460,17 +461,17 @@ void clMrrFace::DrawItemPanel() {
     if (visible) {
         rc.DrawOnce(this->layer);
     }
-    DrawCaution(g_itemPanelFacePartOffsets[4] * scale + x, g_itemPanelFacePartOffsets[5] * scale + y,
+    DrawCaution(g_itemPanelFacePartOffsets[2].x * scale + x, g_itemPanelFacePartOffsets[2].y * scale + y,
                           scale);
-    DrawCaution(g_itemPanelFacePartOffsets[4] * scale + x, g_itemPanelFacePartOffsets[5] * scale + y,
+    DrawCaution(g_itemPanelFacePartOffsets[2].x * scale + x, g_itemPanelFacePartOffsets[2].y * scale + y,
                           scale);
-    float mx = g_itemPanelFacePartOffsets[6] * scale + x;
-    float my = g_itemPanelFacePartOffsets[7] * scale + y;
+    float mx = g_itemPanelFacePartOffsets[3].x * scale + x;
+    float my = g_itemPanelFacePartOffsets[3].y * scale + y;
     if (mark) {
-        DrawPanelMark(this, active, mx, my, scale);
+        DrawPanelMark(active, mx, my, scale);
     }
-    itemX = g_itemPanelFacePartOffsets[8] * scale + x;
-    itemY = g_itemPanelFacePartOffsets[9] * scale + y;
+    itemX = g_itemPanelFacePartOffsets[4].x * scale + x;
+    itemY = g_itemPanelFacePartOffsets[4].y * scale + y;
     DrawPanelItem(itemX, itemY, scale);
     if (render->itemBus->HasFlag(ITEMFX_INVISIBLE) == 1) {
         active = saved;
@@ -484,11 +485,11 @@ clMrrDisp2::~clMrrDisp2() {
     }
 }
 
-extern "C" clMrrDisp2 *clMrrDisp2_Create(int layer) { return new clMrrDisp2(layer); }
+clMrrDisp2 *clMrrDisp2_Create(int layer) { return new clMrrDisp2(layer); }
 
 /* Loads the mirror's pictures and, outside time attack, the items of the
  * computer karts' five item lists for this round. */
-extern "C" void clMrrDisp2_Load(void) {
+void clMrrDisp2_Load(void) {
     int round, cup, mode;
     int *items;
     PreloadResource(RES_CP_FACE_MARIO);
@@ -641,6 +642,7 @@ struct RivalVector {
     float Length() const { float xx=x*x; float yy=y*y; float zz=z*z; float xy=xx+yy; return sqrtf(zz+xy); }
     float Dot(const RivalVector &v) const { float xx=x*v.x; float yy=y*v.y; float zz=z*v.z; float xy=xx+yy; return zz+xy; }
 };
+
 static void CopyVector(RivalVector *out, const RivalVector *v) {
     float z = v->z;
     float y = v->y;
@@ -649,6 +651,7 @@ static void CopyVector(RivalVector *out, const RivalVector *v) {
     out->y = y;
     out->z = z;
 }
+
 /* out -= direction * amount */
 static void SubtractScaled(RivalVector *out, RivalVector *direction, float amount) {
     RivalVector scaled;
@@ -656,6 +659,7 @@ static void SubtractScaled(RivalVector *out, RivalVector *direction, float amoun
     scaled.Scale(amount);
     out->Sub(scaled);
 }
+
 /* The direction from b to a after turning by angle. */
 static float RotatedAngle(float ax, float az, float bx, float bz, double angle) {
     float x = ax - bx;
@@ -664,6 +668,7 @@ static float RotatedAngle(float ax, float az, float bx, float bz, double angle) 
     float c = cosf(angle);
     return atan2f(x * c - z * s, x * s + z * c);
 }
+
 /* The signed distance of position from the line through waypoints index
  * and index + 1 (negative on the left). */
 float clMrrDisp2::CalcCenter(int index, const RivalPosition *position) {

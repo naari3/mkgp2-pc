@@ -1,6 +1,6 @@
 --- a/src/game/texPalette.cpp
 +++ b/src/game/texPalette.cpp
-@@ -112,6 +112,7 @@ void TEXLoadPalette(TEXPalette **pal, const char *path)
+@@ -111,6 +111,7 @@ void TEXLoadPalette(TEXPalette **pal, const char *path)
          OSFreeToHeap(__OSCurrHeap, compressed);
      }
      if (g_texPaletteCompressed == 0) DVDClose(&file);

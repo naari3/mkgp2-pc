@@ -1,6 +1,6 @@
 --- a/src/game/clCSScenePlayDemo.cpp
 +++ b/src/game/clCSScenePlayDemo.cpp
-@@ -148,6 +148,7 @@ DemoRace::DemoRace(int demo, int record) {
+@@ -147,6 +147,7 @@ DemoRace::DemoRace(int demo, int record) {
                      DVDLoad_WaitIfSamePage(file.startAddr);
                      int count = DVDReadPrio(&file, buffer, size, 0, 2);
                      DVDLoad_RecordOpStart(end);

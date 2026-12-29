@@ -1,5 +1,6 @@
 /* Attract-mode join screen: counts the linked cabinets and waits for a coin
  * or the start button to choose solo play or the battle entry. */
+#include "game/SpriteAnimIds.h"
 #include "game/GameIds.h"
 #include "game/InputButtons.h"
 #include "game/clFlow.h"
@@ -19,17 +20,18 @@
 #include "game/TestMenuPage.h"
 #include "game/PlayStats.h"
 #include "game/PeerDigitAnims.h"
+#include "game/FlowScene.h"
 
 clFlowFigure::clFlowFigure() {
     SetSyncTarget(FLOW_FIGURE);
     SetLocalPcbRole(PCBROLE_NONE);
     PreloadResource(RES_VS_ENTRY_OPEN);
     PreloadResource(RES_PLATE_BLUE);
-    background = new Sprite(0x1E2);
-    peerDigit = new Sprite(0x1E4, 1, 180.0f, 56.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-    fade = new Sprite(0x5B, 0, 320.0f, 240.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-    openingAnim = new Sprite(0x10, 0, 320.0f, 223.0f, 1.0f, 1.0f, 0.0f, 1.0f);
-    skipButton = new Sprite(0x14, 1, 57.0f, 402.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    background = new Sprite(SPR_TAB_VSWAIT_BG);
+    peerDigit = new Sprite(SPR_TAB_VSWAIT_MSG02, 1, 180.0f, 56.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    fade = new Sprite(SPR_ANI_NAMCAMSHOT_COUNT, 0, 320.0f, 240.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    openingAnim = new Sprite(SPR_ANI_BLUE_PLATE01_START, 0, 320.0f, 223.0f, 1.0f, 1.0f, 0.0f, 1.0f);
+    skipButton = new Sprite(SPR_ANI_CANSEL_BUTTON, 1, 57.0f, 402.0f, 1.0f, 1.0f, 0.0f, 1.0f);
     peerCount = CountPeersWithRole(1);
     next = -1;
     timeLeft = PcbSyncTable_GetMyValue();
@@ -39,7 +41,7 @@ clFlowFigure::clFlowFigure() {
     InitRumbleController(1);
     SetRumbleOutput(0, 1);
     SetRumbleOutput(1, 1);
-    peerDigit->SetAnimParam(6936, kPeerDigitAnims[peerCount]);
+    peerDigit->SetAnimParam(RES_VS_WAIT_DIGIT_0, kPeerDigitAnims[peerCount]);
     MenuInput_Enable();
 }
 
@@ -49,7 +51,7 @@ clFlowFigure::~clFlowFigure() {
     DestroyRumbleController();
     ReleaseResource(RES_VS_ENTRY_OPEN);
     ReleaseResource(RES_PLATE_BLUE);
-    peerDigit->SetAnimParam(kPeerDigitAnims[peerCount], 6936);
+    peerDigit->SetAnimParam(kPeerDigitAnims[peerCount], RES_VS_WAIT_DIGIT_0);
     delete background;
     delete peerDigit;
     delete fade;
@@ -125,8 +127,6 @@ void clFlowFigure::Draw() {
 }
 
 /* PollJoin comes first in .text: -inline deferred emits in reverse order. */
-#include "game/FlowScene.h"
-extern "C" {
 /* Start (or a coin going in) pays for a play and joins the versus entry;
  * with cancel held, or under half a second left, the player starts a GP game
  * alone instead. Back to the title when the time runs out or nobody is
@@ -181,5 +181,4 @@ int clFlowFigure::PollJoin() {
     }
     coins = (float)CreditMgr_GetCoinCount(0);
     return next;
-}
 }

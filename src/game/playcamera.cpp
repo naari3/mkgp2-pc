@@ -7,6 +7,7 @@
  * Mtx34_Orthonormalize is an inline function of a header, too long to be
  * expanded, so its body follows this file's functions.
  */
+#include "game/CObjInline.h"
 #include "game/Clamp.h"
 #include "game/DegToRad.h"
 #include "game/types/clPlayCamera.h"
@@ -28,6 +29,7 @@
 #include "game/types/Mtx34Orthonormalize.h"
 #include "game/Lerp.h"
 #include "game/FloatStep.h"
+#include "game/GameIds.h"
 
 /* .rodata 0x802EE320..0x802EE50B. The chase camera per character and kart
  * type row: two offsets, the near distance and how much farther the far
@@ -47,6 +49,7 @@ extern const float g_playCamCharaTable[13][2][4] = {
     {{18.0f, 25.0f, 50.0f, 10.0f}, {18.0f, 30.0f, 60.0f, 10.0f}},
     {{18.0f, 25.0f, 50.0f, 10.0f}, {18.0f, 30.0f, 55.0f, 10.0f}},
 };
+
 /* Nothing reads these. */
 extern const float sUnreadCameraScales[3] = {1.0f, 0.7f, 0.9f};
 /* LerpView's weight per row of the view matrix. */
@@ -145,10 +148,9 @@ clPlayCamera::clPlayCamera(int character_, int kartType_, int startSlot_, KartMo
     courseCamWeight = 0.0f;
     courseCam = -1;
     if (isPlayer == 1) {
-        const int mode = g_gameMode;
         int round;
 
-        if (mode == 0) {
+        if (g_gameMode == GAMEMODE_GP) {
             round = g_roundIndex;
         } else if (g_reverseRoundFlag == 0) {
             if (g_longRoundFlag == 0) {
@@ -165,7 +167,7 @@ clPlayCamera::clPlayCamera(int character_, int kartType_, int startSlot_, KartMo
         int cc = g_ccClass;
         for (int i = 0; i < (int)g_pcCourseCamCount; i++) {
             PCCourseCamEntry *e = &g_pcCourseCams[i];
-            if ((e->gameMode == -1 || mode == e->gameMode) && (e->cupId == -1 || cup == e->cupId) &&
+            if ((e->gameMode == -1 || g_gameMode == e->gameMode) && (e->cupId == -1 || cup == e->cupId) &&
                 (e->ccClass == -1 || cc == e->ccClass) && (e->roundType == -1 || round == e->roundType)) {
                 courseCam = i;
                 courseCamWeight = 1.0f;
@@ -255,12 +257,11 @@ void clPlayCamera::StepSimple(clCamera *lineCam, clCamera *worldObj) {
         } else {
             Vec sh = shake.GetOffset();
             Vec pos;
-            int mode = holdMode;
-            if (mode == CAMHOLD_KART) {
+            if (holdMode == CAMHOLD_KART) {
                 pos.x = src->cameraOrientation.v[12];
                 pos.y = y + src->cameraOrientation.v[13];
                 pos.z = src->cameraOrientation.v[14];
-            } else if (mode == CAMHOLD_RISE) {
+            } else if (holdMode == CAMHOLD_RISE) {
                 pos.x = src->cameraOrientation.v[12];
                 pos.y = y + src->cameraOrientation.v[13];
                 pos.z = src->cameraOrientation.v[14];
@@ -268,7 +269,7 @@ void clPlayCamera::StepSimple(clCamera *lineCam, clCamera *worldObj) {
                 Vec at = ZeroVec();
                 at = camPos;
                 lineCam->SetEyePosition(&at);
-            } else if (mode == CAMHOLD_FIXED) {
+            } else if (holdMode == CAMHOLD_FIXED) {
                 pos.x = fixedPosition.x;
                 pos.y = fixedPosition.y + y;
                 pos.z = fixedPosition.z;
@@ -294,13 +295,6 @@ void clPlayCamera::StepSimple(clCamera *lineCam, clCamera *worldObj) {
         PSMTXInverse(out, out);
         worldObj->SetViewMatrix(out);
     }
-}
-
-static void CObj_ClearFlag2(HSD_CObj *cobj) {
-    if (cobj == 0) {
-        __assert("cobj.h", 430, "cobj");
-    }
-    cobj->flags &= ~2;
 }
 
 static double PlayCam_fabsd(double x) {
@@ -365,10 +359,7 @@ void clPlayCamera::Tick(clCamera *lineCam, clCamera *worldObj) {
                 Float_StepDown(&courseCamWeight, 0.05f, 0.0f);
                 teSingleton<clScreenEffect>::GetInstance()->SetQuadColor(SCREENFX_QUAD, 0.0f, 0.0f, 0.0f, courseCamWeight);
             } else if (100.0f < (float)rem) {
-                courseCamWeight += 0.05f;
-                if (1.0f < courseCamWeight) {
-                    courseCamWeight = 1.0f;
-                }
+                Float_StepUp(&courseCamWeight, 0.05f, 1.0f);
                 teSingleton<clScreenEffect>::GetInstance()->SetQuadColor(SCREENFX_QUAD, 0.0f, 0.0f, 0.0f, courseCamWeight);
             }
         } else if (firstPersonView == 0) {
@@ -378,7 +369,7 @@ void clPlayCamera::Tick(clCamera *lineCam, clCamera *worldObj) {
             }
             HSD_CObj *cobj = lineCam->cobj;
             if (cobj != 0) {
-                CObj_ClearFlag2(cobj);
+                HSD_CObjClearViewMtx(cobj);
             }
             if (groundBump > 0.0f) {
                 groundBump *= 0.8f;
@@ -390,7 +381,6 @@ void clPlayCamera::Tick(clCamera *lineCam, clCamera *worldObj) {
             hi = FadedDistance(lo, hi);
             Matrix44 m;
             float out[3][4];
-            int i;
             m.Set(src->cameraOrientation);
             Mtx44S_RotY180(&m);
             m.RotateX(PlayCam_Radians(70.0f * -spin.angle));
@@ -400,18 +390,16 @@ void clPlayCamera::Tick(clCamera *lineCam, clCamera *worldObj) {
             out[0][3] += sh.x;
             out[1][3] += sh.y;
             out[2][3] += sh.z;
-            {
-            float ground = 0.0f;
-            Vec p = {0.0f, 0.0f, 0.0f};
-            p.y = y + groundBump;
-            p.z = hi - groundBump;
-            PSMTXMultVec(out, &p, &p);
-            if (Terrain_GetGroundHeightWithPenetration(&p, &ground, 0, 0, 10.0f) == 1 && p.y < ground) {
-                if (Math_FAbs(ground - p.y) >= 2.0f) {
-                    groundBump = 2.0f;
-                } else {
-                    groundBump += 1.2f * (ground - p.y);
-                }
+        float ground = 0.0f;
+        Vec p = {0.0f, 0.0f, 0.0f};
+        p.y = y + groundBump;
+        p.z = hi - groundBump;
+        PSMTXMultVec(out, &p, &p);
+        if (Terrain_GetGroundHeightWithPenetration(&p, &ground, 0, 0, 10.0f) == 1 && p.y < ground) {
+            if (Math_FAbs(ground - p.y) >= 2.0f) {
+                groundBump = 2.0f;
+            } else {
+                groundBump += 1.2f * (ground - p.y);
             }
             }
             y += groundBump;

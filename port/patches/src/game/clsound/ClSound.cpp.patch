@@ -1,6 +1,6 @@
 --- a/src/game/clsound/ClSound.cpp
 +++ b/src/game/clsound/ClSound.cpp
-@@ -705,6 +705,7 @@ static void LoadSoundFile(const char *name, void **output) {
+@@ -686,6 +686,7 @@ static void LoadSoundFile(const char *name, void **output) {
              DVDLoad_WaitIfSamePage(file.startAddr);
              int result = DVDReadPrio(&file, data, size, 0, 2);
              DVDLoad_RecordOpStart(end);

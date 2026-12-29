@@ -47,6 +47,7 @@
 #include "game/clItemBoxManager.h"
 #include "libc/string.h"
 #include "game/SafeDelete.h"
+#include "game/SoundOnceInline.h"
 
 /* One bit per part slot, for DrawMasked; the race scenes combine them. */
 extern "C" const unsigned int g_hudPartMask0 = 0x1;
@@ -260,18 +261,17 @@ void HudManager::RegisterOverlay(int kind, unsigned char flag) {
     if (!parts[kind]) {
         return;
     }
-    PathManager *display = path;
-    if (!display) {
+    if (!path) {
         return;
     }
     switch (kind) {
     case HUD_COURSE:
-        dynamic_cast<clCrsDisp *>(parts[kind])->SetPath(display);
+        dynamic_cast<clCrsDisp *>(parts[kind])->SetPath(path);
         break;
     case HUD_FACE_RANK:
         break;
     case HUD_RIVALS:
-        parts[kind]->SetMirrorPath(display);
+        parts[kind]->SetMirrorPath(path);
         break;
     }
 }
@@ -343,10 +343,7 @@ void HudManager::FrameUpdate() {
                 list->Add(clRaceCountNum_Create(warnSecond, 4, warnSecond + 60), 0);
                 warnSecond--;
             }
-            if (SoundMgr_IsActive(SE_TIME_WARNING) == 1) {
-                SoundMgr_Stop(SE_TIME_WARNING);
-            }
-            SoundMgr_PlaySE(SE_TIME_WARNING);
+            SoundMgr_Restart(SE_TIME_WARNING);
         }
     }
 
@@ -363,6 +360,20 @@ void HudManager::DrawAll() {
     SpriteHandle_DrawAllLayersThunk2();
 }
 
+#define HUD_PART_BIT(id) (1 << (id))
+
+/* The parts by the sprite layer they draw into. */
+enum {
+    HUD_PARTS_LAYER_0 = HUD_PART_BIT(HUD_ENEMY_FACE),
+    HUD_PARTS_LAYER_1 = HUD_PART_BIT(HUD_UNUSED_1) | HUD_PART_BIT(HUD_UNUSED_2) | HUD_PART_BIT(HUD_LAP)
+                      | HUD_PART_BIT(HUD_RANK) | HUD_PART_BIT(HUD_RECORD) | HUD_PART_BIT(HUD_TIMER)
+                      | HUD_PART_BIT(HUD_UNUSED_7) | HUD_PART_BIT(HUD_COIN) | HUD_PART_BIT(HUD_TITLE)
+                      | HUD_PART_BIT(HUD_COURSE) | HUD_PART_BIT(HUD_FACE_RANK) | HUD_PART_BIT(HUD_RIVALS)
+                      | HUD_PART_BIT(HUD_NAME) | HUD_PART_BIT(HUD_CARD_NO),
+    HUD_PARTS_LAYER_4 = HUD_PART_BIT(HUD_UNUSED_13) | HUD_PART_BIT(HUD_UNUSED_14) | HUD_PART_BIT(HUD_UNUSED_15)
+                      | HUD_PART_BIT(HUD_UNUSED_17) | HUD_PART_BIT(HUD_UNUSED_18) | HUD_PART_BIT(HUD_UNUSED_19)
+};
+
 /* Draws the HUD parts whose bit is set in mask (bit = HUD part index), then
  * the sprite layers those parts use, and with bit 16 the result task and
  * its models. */
@@ -372,18 +383,18 @@ void HudManager::DrawMasked(unsigned int mask) {
             parts[i]->Draw();
         }
     }
-    int flags = 0;
-    if (mask & 1) {
-        flags |= 1;
+    int layers = 0;
+    if (mask & HUD_PARTS_LAYER_0) {
+        layers |= 1 << 0;
     }
-    if (mask & 0x601FFE) {
-        flags |= 2;
+    if (mask & HUD_PARTS_LAYER_1) {
+        layers |= 1 << 1;
     }
-    if (mask & 0xEE000) {
-        flags |= 0x10;
+    if (mask & HUD_PARTS_LAYER_4) {
+        layers |= 1 << 4;
     }
-    SpriteHandle_DrawLayerMask(flags);
-    if (mask & 0x10000) {
+    SpriteHandle_DrawLayerMask(layers);
+    if (mask & HUD_PART_BIT(HUD_UNUSED_16)) {
         clCTaskInterface *t = list->Find(0x10);
         if (t && t->CanDraw()) {
             t->Draw();

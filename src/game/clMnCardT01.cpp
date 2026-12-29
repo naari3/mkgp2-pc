@@ -95,7 +95,7 @@ clMnCardT01::~clMnCardT01() {
     ButtonLamp_SetMode(LAMP_OFF);
 }
 
-extern "C" clMnCardT01 *clMnCardT01_Create(int id) { return new clMnCardT01(id); }
+clMnCardT01 *clMnCardT01_Create(int id) { return new clMnCardT01(id); }
 
 void clMnCardT01::Finish() {
     delete this;
@@ -178,7 +178,8 @@ void clMnCardT01::Select() {
 /* Paid: write the card.
  * fakematch (goto): the choice jumps behind the return. natural and tried
  * forms: see clRsContinueTask::Select (RsContinue00.cpp); none matches here
- * either (12-29). */
+ * either (12-29). Lane 1, later 12-29: the block in place with a return is
+ * 129 off. */
 purchase:
     ItemDisplay_GetOrCreate()->Hide();
     TimerDisp_GetOrCreate()->SetTime(-1.0f);
@@ -221,7 +222,7 @@ void clMnCardT01::ChooseNo() {
 /* The decide button flickers the lamp for 10 frames. Opens the choice,
  * then follows the coins and the yes / no until the card is bought and
  * written or the player leaves. */
-void clMnCardT01::Update() {
+void clMnCardT01::run() {
     clMenuInput *input = teSingleton<clMenuInput>::GetInstance();
     if (input->held == MENUCMD_DECIDE) {
         lightTimer = 10;

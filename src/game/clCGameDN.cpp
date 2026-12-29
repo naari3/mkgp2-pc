@@ -36,6 +36,56 @@
 #include "game/speed_curves.h"
 #include "game/types/GoalLinePair.h"
 #include "game/SoundOnceInline.h"
+#include "game/types/Vec2.h"
+#include "game/RaceClock.h"
+#include "game/clDrawManager.h"
+#include "game/clRom.h"
+#include "game/SceneDrawList.h"
+#include "game/TransitionEffect.h"
+#include "sound/SoundChannels.h"
+#include "game/DrawEffectPoolFns.h"
+#include "game/clGameMain.h"
+#include "sysdolphin/baselib/lobj.h"
+#include "game/clGame.h"
+#include "game/RaceContext.h"
+#include "game/car.h"
+#include "game/KartItem.h"
+#include <dolphin/mtx.h>
+#include "game/RaceSoundInline.h"
+#include "game/PreloadEffectResources.h"
+#include "game/types/KartDriver.h"
+#include "game/CourseEnvironment.h"
+#include "game/types/clShadow.h"
+#include "game/types/clCarObject.h"
+#include "game/RaceSelection.h"
+#include "game/ItemSelectChildSprite.h"
+#include "game/types/LakituStart.h"
+#include "game/types/clCamera.h"
+#include "game/ChallengeGoalCamera.h"
+#include "game/KartMovement.h"
+#include "game/types/clCGameDN.h"
+#include "game/types/clCSModel.h"
+#include "game/types/HSD_LObj.h"
+#include "game/ItemObjectManager.h"
+#include "game/BootDispatcher.h"
+#include "game/types/clScreenEffect.h"
+#include "game/ClRomTable_PurgeAll.h"
+#include "game/SpriteHandle.h"
+#include "game/RaceGameSetup.h"
+#include "game/ChallengeSetup.h"
+#include "game/RaceBeginInline.h"
+#include "game/RaceGameTeardown.h"
+#include "game/types/Vec3c.h"
+#include "game/types/mem_fns.h"
+#include "game/SpriteGroupCreate.h"
+#include "game/Terrain.h"
+#include "game/CoinMilage.h"
+#include "game/MathInline.h"
+#include "game/types/teSingleton.h"
+#include "sysdolphin/baselib/state.h"
+#include "game/SceneDrawInline.h"
+#include "game/InputMgr.h"
+#include "game/MtxTranslationInline.h"
 extern "C" {
 /* .rodata 0x803C3858..0x803C3DD8 (owned by this TU so the pool base matches) */
 static const GoalLinePair sGoalLine0 = {
@@ -50,7 +100,7 @@ static const GoalLinePair sGoalLine2 = {
     { { 800.0f, 0.0f, -6850.0f }, { 400.0f, 0.0f, -6850.0f } },
     { { 400.0f, 0.0f, -1150.0f }, { 800.0f, 0.0f, -1150.0f } },
 };
-#include "game/types/Vec2.h"
+
 /* The screen positions of the HUD's seven sprites, in digits[] order. */
 extern const Vec2 g_jumpDistanceHudPos[7] = {
     {330.0f, 63.25f}, {318.0f, 79.25f}, {358.0f, 79.25f}, {399.0f, 79.25f},
@@ -67,45 +117,16 @@ struct GoalZone {
 };
 extern const GoalZone g_jumpDistanceGoalZone = { { 1900.0f, -7800.0f, 2100.0f, -7400.0f }, { 0.0f, 0.0f, 0.0f } };
 
-#include "game/RaceClock.h"
-
-#include "game/clDrawManager.h"
-#include "game/clRom.h"
-#include "game/SceneDrawList.h"
-#include "game/TransitionEffect.h"
-#include "sound/SoundChannels.h"
-#include "game/DrawEffectPoolFns.h"
-#include "game/clGameMain.h"
-#include "sysdolphin/baselib/lobj.h"
-#include "game/clGame.h"
-#include "game/RaceContext.h"
-#include "game/car.h"
-#include "game/KartItem.h"
-#include <dolphin/mtx.h>
-#include "game/RaceSoundInline.h"
 struct clCamera;
-#include "game/PreloadEffectResources.h"
 }
 
-#include "game/types/KartDriver.h"
-#include "game/CourseEnvironment.h"
-#include "game/types/clShadow.h"
-#include "game/types/clCarObject.h"
-#include "game/RaceSelection.h"
-#include "game/ItemSelectChildSprite.h"
-#include "game/types/LakituStart.h"
-#include "game/types/clCamera.h"
-#include "game/ChallengeGoalCamera.h"
 /* PredictLanding steps a copy of the kart movement. */
-#include "game/KartMovement.h"
 struct SpriteHandle;
-#include "game/types/clCGameDN.h"
 inline TimerDisplay::~TimerDisplay() {
     for (int i = 0; i < 7; i++) {
         SpriteHandle_Destroy(digits[i]);
     }
 }
-#include "game/types/clCSModel.h"
 
 inline JDCamera::JDCamera(clCamera *s) {
     state = 0;
@@ -126,11 +147,13 @@ inline GoalLine::GoalLine(const GoalLinePair *pair) {
 inline JumpGauge::~JumpGauge() {
     SoundMgr_StopIfPlaying(SE_AMBIENCE_DN);
 }
+
 inline void JumpGauge::Set(int n) {
     count = n;
     div = n;
     step = 1.0f / div;
 }
+
 inline JumpGauge::JumpGauge() {
     start = 0;
     running = 0;
@@ -174,16 +197,7 @@ inline LandingGrid::LandingGrid(const char *m0, const char *m1, const Vec *pos, 
     }
 }
 
-#include "game/types/HSD_LObj.h"
-#include "game/ItemObjectManager.h"
-#include "game/BootDispatcher.h"
-
-#include "game/types/clScreenEffect.h"
-#include "game/ClRomTable_PurgeAll.h"
-#include "game/SpriteHandle.h"
-extern "C" {
 /* int alpha and colour, as ItemAliasSprite.h and SpritePairOwner.h above */
-}
 
 /* Builds the seven digit/label sprites from one local ResCtrl descriptor,
  * resetting it between sprites. */
@@ -195,6 +209,7 @@ static void ResetDesc(ResCtrl *rc) {
         rc->Clear();
     }
 }
+
 inline void TimerDisplay::CreateDigit(ResCtrl &desc, int i, int resId) {
     desc.resId = resId;
     desc.Show(g_jumpDistanceHudPos[i].x, g_jumpDistanceHudPos[i].y);
@@ -234,9 +249,6 @@ inline TimerDisplay::TimerDisplay(int input) {
     ResetDesc(&desc);
     CreateDigit(desc, 6, input % 10 + RES_DN_DISTANCE_DIGIT_0);
 }
-
-#include "game/RaceGameSetup.h"
-#include "game/ChallengeSetup.h"
 
 clCGameDN::clCGameDN() {
     Vec pos;
@@ -291,9 +303,7 @@ clCGameDN::clCGameDN() {
     lines[1] = new GoalLine(&sGoalLine1);
     lines[2] = new GoalLine(&sGoalLine2);
     ChallengeGame_FinishView(&scene, &hud);
-    g_lakituStartAnimDone = 0;
-    SetCourseScene3D(scene);
-    g_raceEnded = 0;
+    RaceGame_BeginWithCamera(scene);
     g_raceTimeRemaining = MiniGame_GetTimerValue();
     last.x = last.y = last.z = 0.0f;
     PreloadEffectResources(FXSET_CUP_MR);
@@ -313,8 +323,6 @@ clCGameDN::clCGameDN() {
     SetRumbleOutput(0, 1);
     SetRumbleOutput(1, 1);
 }
-
-#include "game/RaceGameTeardown.h"
 
 clCGameDN::~clCGameDN() {
     StopRumble();
@@ -350,8 +358,6 @@ clCGameDN::~clCGameDN() {
     teSingleton<clDrawManager>::DeleteInstance();
 }
 
-#include "game/types/Vec3c.h"
-#include "game/types/mem_fns.h"
 /* The slow motion of a small hop: the kart's physics runs once every div
  * frames and its matrix, tyre spin and sway are interpolated in between
  * (step = 1 / div); it ends when the kart lands. */
@@ -386,7 +392,7 @@ void JumpGauge::Update(clCarObject *car) {
         if (++count >= div) {
             count = 0;
             float h = car->GetVisual()->GetSpinAngle();
-            memcpy(&mtx, car->GetTransformMatrix(), 0x40);
+            memcpy(&mtx, car->GetTransformMatrix(), sizeof(mtx));
             car->physicsOn = 1;
             car->FrameUpdate(0);
             car->physicsOn = 0;
@@ -401,7 +407,7 @@ void JumpGauge::Update(clCarObject *car) {
             float y = m[1][3];
             float z = m[2][3];
             Matrix44 cur;
-            memcpy(&cur, car->GetTransformMatrix(), 0x40);
+            memcpy(&cur, car->GetTransformMatrix(), sizeof(cur));
             for (int i = 0; i < 16; i++) {
                 delta.v[i] = step * (cur.v[i] - mtx.v[i]);
             }
@@ -422,11 +428,9 @@ void JumpGauge::Update(clCarObject *car) {
             mtx.v[i] += delta.v[i];
         }
         car->SetMatrix(mtx.v);
-        (car->GetDriver())->AddTireSpin(spin * count);
+        car->GetDriver()->AddTireSpin(spin * count);
     }
 }
-
-#include "game/SpriteGroupCreate.h"
 
 inline void GridSlot::Tick(float rise) {
     if (age >= 0) {
@@ -490,10 +494,7 @@ void LandingGrid::Update() {
             next++;
             pending--;
             delay = 10;
-            if (SoundMgr_IsActive(SE_COIN) == 1) {
-                SoundMgr_Stop(SE_COIN);
-            }
-            SoundMgr_PlaySE(SE_COIN);
+            SoundMgr_Restart(SE_COIN);
         }
         if (delay > 0) {
             delay--;
@@ -501,10 +502,6 @@ void LandingGrid::Update() {
     }
 }
 
-#include "game/Terrain.h"
-#include "game/CoinMilage.h"
-
-#include "game/MathInline.h"
 class clScreenEffect;
 
 inline float JDCamera::Wave() const { return LUTTrig_CosRad(MTXDegToRad(t)); }
@@ -605,7 +602,7 @@ int clCGameDN::Update() {
     gauge->Update(car);
     itemSlot->Update(ready);
     HandlePhysics();
-    ClSound_UpdateListenerFromCourseCamera();
+    clSound::updateListenerFromCourseCamera();
     jumpCam->UpdateJumpCamera();
     lakitu->UpdateCountdown();
     env->UpdateAndCullZones_Timed();
@@ -672,12 +669,8 @@ int clCGameDN::Update() {
 
 struct TransitionEffect;
 
-#include "game/types/teSingleton.h"
-extern "C" {
 class clItemBoxManager;
 class clDrawManager;
-#include "sysdolphin/baselib/state.h"
-}
 
 inline void LandingGrid::DrawDigit(GridCell *g) {
     GridCell *h = g;
@@ -695,8 +688,6 @@ inline void LandingGrid::DrawDigit(GridCell *g) {
     }
 }
 
-#include "game/SceneDrawInline.h"
-
 void clCGameDN::Draw() {
     if (ready) {
         if (scene->Ready() == 1) {
@@ -706,8 +697,7 @@ void clCGameDN::Draw() {
             teSingleton<clItemBoxManager>::GetInstance()->Draw();
             env->RenderSubsystemPass2_Timed();
             Scene_DrawItemsAndFlush();
-            env->RenderSubsystemPass4_Timed();
-            Challenge_DrawScreenEffects();
+            Challenge_DrawOverCourse(env);
             hud->DrawMasked(g_hudPartMask14 | g_hudPartMask6);
             scene->Render();
         }
@@ -729,8 +719,6 @@ void clCGameDN::Draw() {
 
 /* Per-frame physics (0x80211550), gameplay state machine (0x80210CD4) and
  * landing prediction (0x80210A50). */
-#include "game/InputMgr.h"
-#include "game/MtxTranslationInline.h"
 
 static float WrapAngle(float a) {
     while (a >= 360.0f) {

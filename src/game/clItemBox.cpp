@@ -249,14 +249,12 @@ void clItemBox::TransitionToDebris(float hx, float hy, float hz) {
     debris->Burst(&position, hx, hy, hz);
 }
 
-extern "C" {
 clItemBoxStep g_itemBoxStepTable[4] = {
     PMF_OF(&clItemBox::PopOut),
     PMF_OF(&clItemBox::Bobbing),
     PMF_OF(&clItemBox::Debris),
     PMF_OF(&clItemBox::Idle),
 };
-}
 
 /* Step functions, debris burst and its responder (0x8005D954..0x8005EA94). */
 
@@ -306,7 +304,7 @@ int clItemBox::Debris() {
  * it is set to 1 the first frame, so the box pops out again on the next
  * frame (step 0, timer and scale from 0). */
 int clItemBox::Idle() {
-    timer += (1.0f / 180.0f);
+    timer += 1.0f / 180.0f;
     if (timer < 1.0f) {
         timer = 1.0f;
         return ITEMBOX_GONE;
@@ -364,7 +362,7 @@ unsigned char DebrisResponder::TickDebris() {
     return DebrisBurst_Tick(debris) == 0;
 }
 
-extern "C" void ItemBoxDebris_DrawParticle(DebrisParticle *particle)
+void ItemBoxDebris_DrawParticle(DebrisParticle *particle)
 {
     float transform[3][4];
     Matrix44 m;

@@ -1,6 +1,6 @@
 --- a/src/game/CollisionFile.cpp
 +++ b/src/game/CollisionFile.cpp
-@@ -81,6 +81,7 @@ inline void CollisionFile::Load(const char *path, DVDFileInfo *file) {
+@@ -70,6 +70,7 @@ inline void CollisionFile::Load(const char *path, DVDFileInfo *file) {
          int result = DVDReadPrio(file, data, length, 0, 2);
          DVDLoad_RecordOpStart(last);
          if (result >= 0) {

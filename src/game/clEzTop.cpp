@@ -103,7 +103,7 @@ unsigned char g_ezTopUseMenuSystem = 1;
 int g_ezTopDefaultItems[3] = {114, 115, 115};
 }
 
-extern "C" clJobRunner *clEzTop_Create() {
+clJobRunner *clEzTop_Create() {
     if (g_ezTopFirstCreate == 1) {
         g_ezTopUseMenuSystem = 0;
         g_ezTopFirstCreate = 0;
@@ -361,6 +361,7 @@ inline void clEzTopForText::StepItem(int &item) {
         }
     }
 }
+
 /* Decide changes the setting of the row under the cursor (each wraps around;
  * the round row also takes the course of that round of the cup in grand
  * prix); up and down, or service, move the cursor while decide is not held;

@@ -11,7 +11,6 @@
  * members) go to their header's .text after this file's, while the exception
  * table keeps generation order. PartsNode's constructor and Append are
  * defined here, so they stay in this file's .text.
- * Mangled names are bridged in tools/extab_user_renames.json.
  */
 
 #include "game/DegToRad.h"
@@ -1073,7 +1072,7 @@ inline void clMapEffectYI::Draw(int mask) {
 
 inline clReverbCtrl::~clReverbCtrl() {
     if (vol) {
-        ClSound_SetReverb(0);
+        clSound::setReverb(0);
         delete vol;
         vol = 0;
     }
@@ -1084,7 +1083,7 @@ inline void clReverbCtrl::Update() {
         Vec pos;
 
         GetCourseScene3D()->GetEyePosition(&pos);
-        ClSound_SetReverb(vol->Contains(&pos));
+        clSound::setReverb(vol->Contains(&pos));
     }
 }
 
@@ -1248,8 +1247,8 @@ inline void clMapEffectDKC::Update() {
     }
 }
 
-/* zones: the course's ZoneVisibility (CourseEnvironment), passed as an int; the RB and PC effects keep it (zoneVis). */
-extern "C" clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int zones) {
+/* zones: the course's ZoneVisibility (clMap), passed as an int; the RB and PC effects keep it (zoneVis). */
+clMapEffect *clMapEffect_CreateForCup(clNormal3D *root, int zones) {
     if (!root) {
         return 0;
     }

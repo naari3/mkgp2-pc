@@ -24,6 +24,38 @@
 #include "game/GameIds.h"
 #include "game/PlayerData.h"
 #include "game/CupRankInline.h"
+#include "game/PlayerDataProgress.h"
+#include "game/types/UnlockRemap.h"
+#include "game/types/UnlockGrant.h"
+#include "game/types/shared_data.h"
+#include "game/speed_curves.h"
+#include "game/item_pools.h"
+#include "game/PlayStats.h"
+#include "game/RoundResult.h"
+#include "game/clGame.h"
+#include "game/types/BackupData.h"
+#include "game/ItemAlias.h"
+#include "game/CoinMilestone.h"
+#include "game/BootDispatcher.h"
+#include "libc/string.h"
+#include "libc/stdlib.h"
+#include "game/CardReward.h"
+#include "game/CoinMilage.h"
+#include "game/Debug.h"
+#include "game/types/mem_fns.h"
+#include "game/types/BitpackEntry.h"
+#include "game/PlayerData_IsUraUnlocked.h"
+#include "game/PlayerDataCard.h"
+#include "game/CardTrack.h"
+#include "game/TextRenderer_Draw.h"
+#include "game/types/size_t.h"
+#include "game/types/Bitpack.h"
+#include "game/types/LegacyCardData.h"
+#include "game/types/operator_new.h"
+#include "game/singleton.h"
+#include "game/CardSaveData_Parser.h"
+#include "game/types/teSingleton.h"
+#include "game/RankLog.h"
 
 extern "C" {
 
@@ -46,15 +78,8 @@ inline int PlayerData::ExcludePairs(int n) {
     return n;
 }
 
-#include "game/PlayerDataProgress.h"
-
 /* The unlock table records. */
-#include "game/types/UnlockRemap.h"
-#include "game/types/UnlockGrant.h"
-#include "game/types/shared_data.h"
 /* The shared header table every such unit carries (0x8039C718). */
-#include "game/speed_curves.h"
-#include "game/item_pools.h"
 extern const int kItemBaseIdTable[PLAYERDATA_ITEM_COUNT] = {
     ITEM_TARAI, ITEM_TERESA, ITEM_HARISENBON, ITEM_KAKUKAKU_TIYA,
     ITEM_DEKATIBI_TIYA, ITEM_ONBORO_HANDLE, ITEM_MIDORI_KOURA, ITEM_TATUMAKI,
@@ -215,7 +240,6 @@ SHARED_STATIC const UnlockGrant kItemUnlockGrants[120] = {
     { ITEM_WARAI_BUKURO, 58, 47, -1, -1 },
     { ITEM_JIGEN_BAKUDAN_BIG, 59, 48, -1, -1 },
 };
-#include "game/PlayStats.h"
 /* The unlocked items, the pairs counted once. */
 inline int PlayerData::CountUnlocked() {
     int n = 0, i;
@@ -251,12 +275,6 @@ inline int PlayerData::Resolve(int idx) {
     }
     return id;
 }
-
-#include "game/PlayerDataProgress.h"
-#include "game/RoundResult.h"
-
-#include "game/clGame.h"
-#include "game/types/BackupData.h"
 
 /* How far the current class (g_ccClass) is through all eight cup rows:
  * 1 once every row has its round 3 cleared (cupRank 4), 2 once every row
@@ -348,14 +366,9 @@ inline unsigned char PlayerData::AllCupsCompleteSigned(int cc) {
     return all;
 }
 
-#include "game/types/UnlockRemap.h"
-
 /* defined further down; -inline deferred inlines it into PlayerData::HasItem */
 int PlayerData_ResolveUnlockedIdByIndex(PlayerData *self, int idx);
 
-#include "game/ItemAlias.h"
-
-#include "game/CoinMilestone.h"
 /* The default player names (.data 0x8049B608); their strings come right
  * before PlayerData::Construct's pool slot. */
 extern const char *g_defaultPlayerNames[13][2] = {
@@ -386,21 +399,13 @@ extern const char *g_defaultPlayerNames[13][2] = {
     "まめっち",
     "ｍａｍｅ"
 };
-#include "game/BootDispatcher.h"
 /* C library functions: MSL's <string.h> and <stdlib.h> are not on the game
    units' include path. */
-#include "libc/string.h"
-#include "libc/stdlib.h"
 extern const char *g_defaultPlayerNames[][2];
-#include "game/CardReward.h"
-#include "game/CoinMilage.h"
-#include "game/Debug.h"
 
 static inline int RollRareItem(void) {
     return (rand() % 20 == 0) ? 1 : 0;
 }
-
-#include "game/types/mem_fns.h"
 
 /* ---- functions, in reverse address order (-inline deferred) ---- */
 void PlayerData::Reset(unsigned char updateCardUse) {
@@ -632,7 +637,7 @@ void PlayerData::RecordRoundClear(int cup, int round, unsigned char update) {
             }
         }
         if (old.cupRank[cc][cup] != cupRank[cc][cup]) {
-            RoundResult *status = RoundResult_GetInstance();
+            clRsInfomation *status = RoundResult_GetInstance();
             status->rankImproved = 1;
             if (cc == CCCLASS_100) {
                 award = 2;
@@ -697,7 +702,7 @@ void PlayerData::MarkCourseCompleted() {
     }
     int row = cc - 1;
     if (completed[row][0][index] == 0) {
-        RoundResult *result = RoundResult_GetInstance();
+        clRsInfomation *result = RoundResult_GetInstance();
         result->firstClear = 1;
         completed[row][0][index] = 1;
     }
@@ -723,7 +728,7 @@ void PlayerData::MarkCourseVisited() {
  * round past the fourth), and sets rankImproved when the rank was lower. */
 void PlayerData_RecordCupClear(PlayerData *self, int cup, int ura, unsigned char update) {
     int pending = g_pendingEnding;
-    RoundResult *result = RoundResult_GetInstance();
+    clRsInfomation *result = RoundResult_GetInstance();
     result->ending = pending;
     g_pendingEnding = -1;
     if (update) {
@@ -735,7 +740,7 @@ void PlayerData_RecordCupClear(PlayerData *self, int cup, int ura, unsigned char
         }
         if (ura == 0) {
             if (CupRank(&old, cc, normalized) < CUPRANK_CLEARED) {
-                RoundResult *p = RoundResult_GetInstance();
+                clRsInfomation *p = RoundResult_GetInstance();
                 p->rankImproved = 1;
             }
             if (self->cupRank[cc][normalized - 1] < CUPRANK_CLEARED) {
@@ -743,7 +748,7 @@ void PlayerData_RecordCupClear(PlayerData *self, int cup, int ura, unsigned char
             }
         } else {
             if (CupRank(&old, cc, normalized) < CUPRANK_URA_CLEARED) {
-                RoundResult *p = RoundResult_GetInstance();
+                clRsInfomation *p = RoundResult_GetInstance();
                 p->rankImproved = 1;
             }
             if (self->cupRank[cc][normalized - 1] < CUPRANK_URA_CLEARED) {
@@ -900,7 +905,6 @@ int GetCoinMilage(PlayerData *p) {
 
 /* The tag literals of nine bytes and more land in .rodata, the shorter ones in
  * .sdata2 (0x806DA080..0x806DA120). */
-#include "game/types/BitpackEntry.h"
 BitpackEntry g_cardVersionBitFields[3] = {
     { "APP-CODE", 8, 3, 0 },
     { "CHECKSUM", 8, 1, 0 },
@@ -1047,9 +1051,7 @@ static const char *const sCupRankTags[3][8] = {
 /* 1 when every cup of one cc class has cupRank 4 or more, that is, its fourth
  * round (round 3) cleared, which opens the class's reverse (URA) rounds:
  * FlowCardCheck then counts the URA stars and shows RES_CARDINFO_URA_STAR,
- * RoundResult passes it on as the ura flag. */
-#include "game/PlayerDataProgress.h"
-#include "game/PlayerData_IsUraUnlocked.h"
+ * clRsInfomation passes it on as the ura flag. */
 
 /* The URA (reverse) cups of class cc open once round 3 of all eight cups is
  * cleared (cupRank 4 or more). */
@@ -1069,11 +1071,7 @@ bool PlayerData_IsUraUnlocked(const PlayerData *p, int cc) {
 /* ---- 0x801D43C4..0x801D5C88 (was PlayerDataCard.cpp): card_unpack, the card
  * version check and PlayerData_LoadFromCard, card_pack, the dropped dump
  * function, and the cup rank and streak accessors ---- */
-#include "game/PlayerDataCard.h"
-#include "game/CardTrack.h"
-#include "game/GameIds.h"
 
-#include "game/TextRenderer_Draw.h"
 extern "C" {
 #include "game/Debug.h"
 #include "game/types/mem_fns.h"
@@ -1099,9 +1097,6 @@ inline unsigned char PlayerData::AllCupsCleared(int cc) {
     return ok;
 }
 
-#include "game/types/size_t.h"
-#include "game/types/Bitpack.h"
-#include "game/types/LegacyCardData.h"
 extern "C" {
 #include "util/bitpack.h"
 
@@ -1111,7 +1106,6 @@ unsigned char card_unpack(PlayerData *self, void *pack, unsigned char publish);
 
 #include "game/types/operator_new.h"
 }
-#include "game/types/operator_new.h"
 
 /* The functions, written last first: with -inline deferred the compiler
  * emits them in reverse order, and inlines the ones defined further down
@@ -1263,7 +1257,7 @@ void PlayerData_DebugPrint(PlayerData *self) {
 /* Packs the player record into the 0x45-byte card image. The flag tables are
  * written masked to 2 bits ((x == 1) & 3), which is what emits the target's
  * extrwi 2,25. */
-extern "C" int card_pack(PlayerData *self, unsigned char *out, int mode) {
+int card_pack(PlayerData *self, unsigned char *out, int mode) {
     Bitpack pack;
     unsigned char buf[CARD_TRACK_BYTES];
     unsigned short title;
@@ -1632,12 +1626,6 @@ extern "C" unsigned char card_unpack(PlayerData *self, void *pack, unsigned char
 /* ---- 0x801D4118..0x801D43C4 (was PlayerData_FromLegacyCard.cpp) ---- */
 /* 0x801D4118..0x801D43C4: convert a version 0/1 card record (a Mario Kart
  * Arcade GP 1 card, which OldCardRewrite offers to rewrite) into PlayerData. */
-#include "game/singleton.h"
-#include "game/types/LegacyCardData.h"
-#include "game/CardSaveData_Parser.h"
-#include "game/ItemAlias.h"
-#include "game/types/teSingleton.h"
-#include "game/RankLog.h"
 class clRankLog;
 
 /* Fills the record from an unpacked old card: its name, last character, the

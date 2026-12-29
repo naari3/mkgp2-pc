@@ -3,10 +3,8 @@
  * world position (a sun joint): draw, update, destructor and two
  * constructors. Update turns the flare toward the anchor's screen position
  * and fades it in while the anchor is on screen and not covered (its ZProbe
- * reads the far plane there) and out otherwise. Real C++ ctors for their EH
- * actions. Deferred generation emits the definitions in reverse source order;
- * the compiler owns the vtable and RTTI. Mangled names are bridged in
- * tools/extab_user_renames.json.
+ * reads the far plane there) and out otherwise. Deferred
+ * generation emits the definitions in reverse source order.
  */
 
 #include "game/DegToRad.h"
@@ -39,6 +37,9 @@ extern "C" {
 extern GXRenderModeObj HSD_VIData;
 }
 
+/* dobj.h's two accessors, as functions of this unit: the target keeps them
+ * out of line here (0x801869C8, 0x801869E0), so DObjNav.h's expanded
+ * inlines do not fit (with them the constructor differs). */
 static HSD_MObj *HSD_DObjGetMObj(HSD_DObj *dobj) {
     return dobj ? dobj->mobj : 0;
 }

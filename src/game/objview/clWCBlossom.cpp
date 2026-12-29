@@ -87,6 +87,7 @@ inline BlossomPetal *clWCBlossom::FindFreeParticle() {
     }
     return 0;
 }
+
 inline float clWCBlossom::PositionRandom(float scale, float base) {
     if (positionRandom >= 64) {
         positionRandom = 0;
@@ -189,9 +190,7 @@ void clWCBlossom::Update() {
 
 typedef struct HSD_DObj HSD_DObj;
 
-extern "C" {
 struct clNormal3D;
-}
 
 /* Draws each live petal in view at 0.6 size, turned by its Z, X and Y
  * angles, with its own alpha. */

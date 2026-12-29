@@ -4,6 +4,21 @@
 #include "game/PlayerData.h"
 #include "game/FlowScene.h"
 #include "game/types/clSceneInterface.h"
+#include "game/SceneRoleTransitions.h"
+#include "game/SpriteHandle.h"
+#include "game/types/FlashFx.h"
+#include "game/clFlow.h"
+#include "game/Sci2CardRW.h"
+#include "game/CardSession.h"
+#include "game/BootDispatcher.h"
+#include "game/clCSSceneNextRaceBT.h"
+#include "game/ContinueScene.h"
+#include "game/clCSSceneChangeSingle.h"
+#include "game/clCSSceneNextRaceGP.h"
+#include "sysdolphin/baselib/state.h"
+#include "game/GameIds.h"
+#include "game/clGame.h"
+#include "game/MenuFade.h"
 struct clRsContinue : clSceneInterface {
     /* route: the scene Start creates for it, as each Start case shows. */
     enum Route {
@@ -46,24 +61,9 @@ struct clRsContinueGP : clRsContinue {
     virtual void Start(int);
     virtual void Finish(int);
 };
-#include "game/SceneRoleTransitions.h"
-#include "game/SpriteHandle.h"
-#include "game/types/FlashFx.h"
-#include "game/clFlow.h"
-#include "game/Sci2CardRW.h"
-#include "game/CardSession.h"
-#include "game/BootDispatcher.h"
-#include "game/clCSSceneNextRaceBT.h"
-#include "game/ContinueScene.h"
-#include "game/clCSSceneChangeSingle.h"
-#include "game/clCSSceneNextRaceGP.h"
-#include "sysdolphin/baselib/state.h"
-#include "game/GameIds.h"
-#include "game/clGame.h"
-#include "game/MenuFade.h"
+clSceneInterface *clRsCard_Create(); /* clRsCard.cpp (card units) has no header yet */
 extern "C" {
 struct clSceneInterface;
-clSceneInterface *clRsCard_Create(); /* clRsCard.cpp (card units) has no header yet */
 }
 /* Starts on the continue route, fading in from black when the backdrop is
  * not up, and saves the card. */
@@ -80,6 +80,7 @@ inline clRsContinue::clRsContinue()
     card_force_backup_now();
     CardSession_PrintResults();
 }
+
 inline clRsContinueBT::clRsContinueBT() {
     if (g_continueAfterGpClear) {
         route = ROUTE_NEXT_RACE;
@@ -88,11 +89,13 @@ inline clRsContinueBT::clRsContinueBT() {
     }
     Start(route);
 }
+
 inline clRsContinueTA::clRsContinueTA() {
     fader->Set(255, 0, 15);
     route = ROUTE_CONTINUE;
     Start(route);
 }
+
 inline clRsContinueGP::clRsContinueGP() {
     g_playerData.RefreshAllCupsComplete();
     if (g_continueAfterGpClear && g_continueChosen) {
@@ -150,7 +153,7 @@ void clRsContinue::Draw() {
 
 clRsContinueGP::~clRsContinueGP() {}
 
-extern "C" clSceneInterface *clRsContinueGP_Create() { return new clRsContinueGP; }
+clSceneInterface *clRsContinueGP_Create() { return new clRsContinueGP; }
 
 void clRsContinueGP::Destroy() { delete this; }
 
@@ -210,7 +213,7 @@ void clRsContinueGP::Finish(int route) {
 
 clRsContinueTA::~clRsContinueTA() {}
 
-extern "C" clSceneInterface *clRsContinueTA_Create() { return new clRsContinueTA; }
+clSceneInterface *clRsContinueTA_Create() { return new clRsContinueTA; }
 
 void clRsContinueTA::Destroy() { delete this; }
 
@@ -264,7 +267,7 @@ void clRsContinueTA::Finish(int route) {
 
 clRsContinueBT::~clRsContinueBT() {}
 
-extern "C" clSceneInterface *clRsContinueBT_Create() { return new clRsContinueBT; }
+clSceneInterface *clRsContinueBT_Create() { return new clRsContinueBT; }
 
 void clRsContinueBT::Destroy() { delete this; }
 

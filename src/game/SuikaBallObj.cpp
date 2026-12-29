@@ -13,7 +13,6 @@
 #include "game/SwitchListInline.h"
 #include <dolphin/mtx.h>
 #include "game/MtxTranslationInline.h"
-#include "game/types/BallProbes.h"
 #include "game/Terrain.h"
 
 /* Loads the suika ball model and sizes it from its bounding box. */
@@ -56,6 +55,7 @@ SuikaBallObj::~SuikaBallObj() {
     }
     obj = 0;
 }
+
 /* One frame of the watermelon ball. A kart (when given) that touches it
  * pushes it out and bounces it; hit near the kart's centre line the ball
  * is kicked along the kart's heading (twice its speed), a little off it at
@@ -140,41 +140,41 @@ void SuikaBallObj::UpdatePhysics(float (*kart)[4], Vec *kart_velocity, float rad
         velocity.z *= scale;
     }
     PSVECAdd(&pos, &velocity, &pos);
-    BallProbes old_points = {{{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}}};
-    old_points.v[0].x = old_x + this->radius;
-    old_points.v[0].y = old_y;
-    old_points.v[0].z = old_z;
-    old_points.v[1].x = old_x - this->radius;
-    old_points.v[1].y = old_y;
-    old_points.v[1].z = old_z;
-    old_points.v[2].x = old_x;
-    old_points.v[2].y = old_y;
-    old_points.v[2].z = old_z + this->radius;
-    old_points.v[3].x = old_x;
-    old_points.v[3].y = old_y;
-    old_points.v[3].z = old_z - this->radius;
-    BallProbes new_points = {{{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}}};
+    Vec old_points[4] = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
+    old_points[0].x = old_x + this->radius;
+    old_points[0].y = old_y;
+    old_points[0].z = old_z;
+    old_points[1].x = old_x - this->radius;
+    old_points[1].y = old_y;
+    old_points[1].z = old_z;
+    old_points[2].x = old_x;
+    old_points[2].y = old_y;
+    old_points[2].z = old_z + this->radius;
+    old_points[3].x = old_x;
+    old_points[3].y = old_y;
+    old_points[3].z = old_z - this->radius;
+    Vec new_points[4] = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
     Mtx rolling_rotation;
-    new_points.v[0].x = pos.x + this->radius;
-    new_points.v[0].y = pos.y;
-    new_points.v[0].z = pos.z;
-    new_points.v[1].x = pos.x - this->radius;
-    new_points.v[1].y = pos.y;
-    new_points.v[1].z = pos.z;
-    new_points.v[2].x = pos.x;
-    new_points.v[2].y = pos.y;
-    new_points.v[2].z = pos.z + this->radius;
-    new_points.v[3].x = pos.x;
-    new_points.v[3].y = pos.y;
-    new_points.v[3].z = pos.z - this->radius;
+    new_points[0].x = pos.x + this->radius;
+    new_points[0].y = pos.y;
+    new_points[0].z = pos.z;
+    new_points[1].x = pos.x - this->radius;
+    new_points[1].y = pos.y;
+    new_points[1].z = pos.z;
+    new_points[2].x = pos.x;
+    new_points[2].y = pos.y;
+    new_points[2].z = pos.z + this->radius;
+    new_points[3].x = pos.x;
+    new_points[3].y = pos.y;
+    new_points[3].z = pos.z - this->radius;
     unsigned char wall_hit = 0;
     for (int i = 0; i < 4; i++) {
-        if (Terrain_RaycastWall(&old_points.v[i], &new_points.v[i], &contact, &normal) == 1) {
-            PSVECSubtract(&contact, &new_points.v[i], &delta);
+        if (Terrain_RaycastWall(&old_points[i], &new_points[i], &contact, &normal) == 1) {
+            PSVECSubtract(&contact, &new_points[i], &delta);
             delta.y = 0.0f;
             PSVECAdd(&pos, &delta, &pos);
             for (int j = i; j < 4; j++) {
-                PSVECAdd(&new_points.v[j], &delta, &new_points.v[j]);
+                PSVECAdd(&new_points[j], &delta, &new_points[j]);
             }
             wall_hit = 1;
         }
@@ -231,9 +231,8 @@ void SuikaBallObj::UpdatePhysics(float (*kart)[4], Vec *kart_velocity, float rad
 
 /* Draws the model if it was loaded. */
 int SuikaBallObj::Render() {
-    clNormal3D *jobj = obj;
-    if (jobj != 0) {
-        return jobj->RenderJObjTree(7);
+    if (obj != 0) {
+        return obj->RenderJObjTree(7);
     }
-    return (int)jobj;
+    return (int)obj;
 }

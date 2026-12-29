@@ -19,6 +19,7 @@
 #include "sysdolphin/baselib/cobj.h"
 #include "game/types/clInputInterface.h"
 #include "game/SafeDelete.h"
+#include <dolphin/gx/GXManage.h>
 
 /* game/clCSSceneCourceAdj.cpp, the debug course / course map alignment viewer. */
 /* One course of the viewer: its model and scale, and the course map sprite
@@ -33,8 +34,8 @@ struct CourseAdjModelEntry {
     float iconAngle;
 };
 
+void clCSSceneCourceAdj_LoadViewer(const char *, float);
 extern "C" {
-#include <dolphin/gx/GXManage.h>
 
 clCamera *g_adjViewerScene;
 clNormal3D *g_adjViewerModel;
@@ -46,7 +47,6 @@ int g_adjValueRepeat;
 float g_adjModelX;
 float g_adjModelZ;
 Vec g_adjEyePos;
-void clCSSceneCourceAdj_LoadViewer(const char *, float);
 }
 // The viewer owns this shared course-model and adjustment-step table.
 extern "C" const CourseAdjModelEntry g_adjCourseModels[14] = {
@@ -82,7 +82,7 @@ struct clCSSceneCourceAdj : clSceneInterface {
         g_adjModelZ = g_adjModelX = 0.0f;
     }
 };
-extern "C" clSceneInterface *clCSSceneCourceAdj_Create() { return new clCSSceneCourceAdj; }
+clSceneInterface *clCSSceneCourceAdj_Create() { return new clCSSceneCourceAdj; }
 void clCSSceneCourceAdj::Destroy() {
     delete this;
 }
@@ -90,7 +90,7 @@ void clCSSceneCourceAdj::Destroy() {
 /* Replaces the viewed course with resId (none frees it): its scene and
  * model, the camera looking straight down from height scale, turned 90
  * degrees, and its field of view saved. */
-extern "C" void clCSSceneCourceAdj_LoadViewer(const char *resId, float scale) {
+void clCSSceneCourceAdj_LoadViewer(const char *resId, float scale) {
     GXDrawDone();
     SAFE_DELETE(g_adjViewerScene);
     SAFE_DELETE(g_adjViewerModel);

@@ -5,6 +5,7 @@
  * no card, or the card asks for a photo), the cup select (Grand Prix) or the
  * course select. .data 0x8049AA58..0x8049ACB0, .rodata 0x8039AA40..0x8039B1F4;
  * the functions reach both through shared pool bases. */
+#include "game/SpriteAnimIds.h"
 #include "game/types/Vec2.h"
 #include "game/types/KartModelFiles.h"
 #include "game/clFlow.h"
@@ -41,6 +42,7 @@
 #include "game/types/teSingleton.h"
 /* Frames of the select model's animation: the idle loop (0-120), then the
  * pose after the confirm (140-220, held on its last frame). */
+enum ModelAnimFrame { IDLE_START, IDLE_END, POSE_START, POSE_END };
 static const float modelAnimFrames[4] = { 0.0f, 120.0f, 140.0f, 220.0f };
 static const char *const demoModels[13] = { "kart_demo_mario.dat", "kart_demo_luigi.dat", "kart_demo_pacman.dat", "kart_demo_waluigi.dat", "kart_demo_peach.dat", "kart_demo_yoshi.dat", "kart_demo_monster.dat", "kart_demo_mametch.dat", "kart_demo_mspacman.dat", "kart_demo_kinopio.dat", "kart_demo_wario.dat", "kart_demo_donkey.dat", "kart_demo_koopa.dat" };
 static const char *const selectModels[13] = { "select_mario.dat", "select_luigi.dat", "select_pacman.dat", "select_waluigi.dat", "select_peach.dat", "select_yoshi.dat", "select_monster.dat", "select_mametch.dat", "select_mspacman.dat", "select_kinopio.dat", "select_wario.dat", "select_donkey.dat", "select_koopa.dat" };
@@ -64,7 +66,6 @@ struct FrameParam {
     float y;       /* 0x14 */
 };
 
-extern "C" {
 signed char g_charaStatTable[3][13][3] = {
     { /* variant 0 */
         { 3, 3, 3 }, /* CHARA_MARIO */
@@ -114,19 +115,19 @@ signed char g_charaStatTable[3][13][3] = {
 };
 
 FrameParam g_charaFrameParams[13] = {
-    { 0x169B, 0x16A9, 0x167F, 0, 0, -40.0f, 132.0f, 134.0f },
-    { 0x169C, 0x16A9, 0x1680, 0, 0, -40.0f, 196.0f, 134.0f },
-    { 0x169D, 0x16A9, 0x1681, 0, 0, -40.0f, 260.0f, 134.0f },
-    { 0x169E, 0x16A9, 0x1682, 0, 0, -40.0f, 324.0f, 134.0f },
-    { 0x169F, 0x16AA, 0x1683, 0, 0, -40.0f, 388.0f, 134.0f },
-    { 0x16A0, 0x16AA, 0x1684, 0, 0, -40.0f, 452.0f, 134.0f },
-    { 0x16A1, 0x16AA, 0x1685, 0, 0, -40.0f, 516.0f, 134.0f },
-    { 0x16A2, 0x16AB, 0x1687, 0, 0, 40.0f, 165.0f, 202.0f },
-    { 0x16A3, 0x16AB, 0x1686, 0, 0, 40.0f, 229.0f, 202.0f },
-    { 0x16A4, 0x16AB, 0x1688, 0, 0, 40.0f, 293.0f, 202.0f },
-    { 0x16A5, 0x16A8, 0x1689, 0, 0, 40.0f, 364.0f, 204.0f },
-    { 0x16A6, 0x16A8, 0x168A, 0, 0, 40.0f, 428.0f, 204.0f },
-    { 0x16A7, 0x16A8, 0x168B, 0, 0, 40.0f, 492.0f, 204.0f },
+    { RES_CHARASEL_MARIO, RES_CHARASEL_FRAME_ORANGE, RES_CHARA_NAME_MARIO, 0, 0, -40.0f, 132.0f, 134.0f },
+    { RES_CHARASEL_LUIGI, RES_CHARASEL_FRAME_ORANGE, RES_CHARA_NAME_LUIGI, 0, 0, -40.0f, 196.0f, 134.0f },
+    { RES_CHARASEL_PACMAN, RES_CHARASEL_FRAME_ORANGE, RES_CHARA_NAME_PACMAN, 0, 0, -40.0f, 260.0f, 134.0f },
+    { RES_CHARASEL_WALUIGI, RES_CHARASEL_FRAME_ORANGE, RES_CHARA_NAME_WALUIGI, 0, 0, -40.0f, 324.0f, 134.0f },
+    { RES_CHARASEL_PEACH, RES_CHARASEL_FRAME_GREEN, RES_CHARA_NAME_PEACH, 0, 0, -40.0f, 388.0f, 134.0f },
+    { RES_CHARASEL_YOSHI, RES_CHARASEL_FRAME_GREEN, RES_CHARA_NAME_YOSHI, 0, 0, -40.0f, 452.0f, 134.0f },
+    { RES_CHARASEL_BLINKY, RES_CHARASEL_FRAME_GREEN, RES_CHARA_NAME_BLINKY, 0, 0, -40.0f, 516.0f, 134.0f },
+    { RES_CHARASEL_MAMETCH, RES_CHARASEL_FRAME_BLUE, RES_CHARA_NAME_MAMETCH, 0, 0, 40.0f, 165.0f, 202.0f },
+    { RES_CHARASEL_MSPACMAN, RES_CHARASEL_FRAME_BLUE, RES_CHARA_NAME_MSPACMAN, 0, 0, 40.0f, 229.0f, 202.0f },
+    { RES_CHARASEL_TOAD, RES_CHARASEL_FRAME_BLUE, RES_CHARA_NAME_TOAD, 0, 0, 40.0f, 293.0f, 202.0f },
+    { RES_CHARASEL_WARIO, RES_CHARASEL_FRAME_RED, RES_CHARA_NAME_WARIO, 0, 0, 40.0f, 364.0f, 204.0f },
+    { RES_CHARASEL_DK, RES_CHARASEL_FRAME_RED, RES_CHARA_NAME_DK, 0, 0, 40.0f, 428.0f, 204.0f },
+    { RES_CHARASEL_BOWSER, RES_CHARASEL_FRAME_RED, RES_CHARA_NAME_BOWSER, 0, 0, 40.0f, 492.0f, 204.0f },
 };
 
 Vec2 g_charaArrowPos[13] = {
@@ -136,17 +137,14 @@ Vec2 g_charaArrowPos[13] = {
     { 442.0f, 203.0f },
 };
 
-}
-
 /* -inline deferred: the definitions below come in reverse address order. */
-/* 0x801C4EA8 */
 clFlowChara::clFlowChara() {
     int j;
 
     SpriteSystem_EnsureInit();
     SetSyncTarget(FLOW_CHARA);
     SetCourseParams(CUP_YI, 0, 0, 0);
-    PreloadResource(RES_CHARA_NAME);
+    PreloadResource(RES_CHARA_NAME_MARIO);
     PreloadResource(RES_CHARASEL_MARIO);
     PreloadResource(RES_CHARASEL_EXPERT);
     PreloadResource(RES_CHARASEL_STAT_NAMES);
@@ -157,7 +155,7 @@ clFlowChara::clFlowChara() {
         PreloadResource((int)g_charaFrameParams[i].animB);
     }
     PreloadResource(RES_CHARASEL_STARS_EMPTY);
-    PreloadResource(RES_CHARASEL_FRAME);
+    PreloadResource(RES_CHARASEL_FRAME_RED);
     PreloadResource(RES_CHARASEL_FRAME_GLOW);
     PreloadResource(RES_CHARA_PORTRAIT_MARIO);
     PreloadResource(RES_JOU_POINTER);
@@ -179,8 +177,8 @@ clFlowChara::clFlowChara() {
     timeLeft = 20.0f;
     complete = 0;
     display = 0;
-    leftArrow = new Sprite(0x9c, 1, 82.0f, 135.0f, -0.7f, 0.7f, 0.0f, 1.0f);
-    rightArrow = new Sprite(0x9c, 1, 182.0f, 135.0f, 0.7f, 0.7f, 0.0f, 1.0f);
+    leftArrow = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 82.0f, 135.0f, -0.7f, 0.7f, 0.0f, 1.0f);
+    rightArrow = new Sprite(SPR_ANI_SP_CURSOL_LOOP, 1, 182.0f, 135.0f, 0.7f, 0.7f, 0.0f, 1.0f);
     accelBar = 0;
     weightBar = 0;
     topSpeedBar = 0;
@@ -193,15 +191,11 @@ clFlowChara::clFlowChara() {
         }
     }
     if (leftArrow != 0) {
-        Sprite *spr = leftArrow;
-        float x = g_charaArrowPos[selection].x;
-        spr->SetPos(x, g_charaArrowPos[selection].y);
+        leftArrow->SetPos(g_charaArrowPos[selection].x, g_charaArrowPos[selection].y);
         leftArrow->layer = 5;
     }
     if (rightArrow != 0) {
-        Sprite *spr = rightArrow;
-        float x = 100.0f + g_charaArrowPos[selection].x;
-        spr->SetPos(x, g_charaArrowPos[selection].y);
+        rightArrow->SetPos(100.0f + g_charaArrowPos[selection].x, g_charaArrowPos[selection].y);
         rightArrow->layer = 5;
     }
     int mileage = GetCoinMilage(&g_playerData);
@@ -263,13 +257,13 @@ clFlowChara::~clFlowChara() {
     owner = 0;
     lightList = 0;
     display = 0;
-    ReleaseResource(RES_CHARA_NAME);
+    ReleaseResource(RES_CHARA_NAME_MARIO);
     ReleaseResource(RES_CHARASEL_MARIO);
     ReleaseResource(RES_CHARASEL_EXPERT);
     ReleaseResource(RES_CHARASEL_STAT_NAMES);
     ReleaseResource(RES_CHARASEL_BAR);
     ReleaseResource(RES_CHARASEL_STARS_EMPTY);
-    ReleaseResource(RES_CHARASEL_FRAME);
+    ReleaseResource(RES_CHARASEL_FRAME_RED);
     for (int i = 0; i < CHARA_COUNT; i++) {
         delete sprites[i];
     }
@@ -283,7 +277,12 @@ clFlowChara::~clFlowChara() {
  * slide out a pair at a time. Returns the next flow (result) once done,
  * else -1. */
 int clFlowChara::Update() {
-    short captions[CHARA_COUNT] = { 7486, 7487, 7488, 7489, 7490, 7491, 7492, 7493, 7494, 7495, 7496, 5785, 5786 };
+    short captions[CHARA_COUNT] = {
+        RES_CHARA_PORTRAIT_MARIO, RES_CHARA_PORTRAIT_LUIGI, RES_CHARA_PORTRAIT_PACMAN,
+        RES_CHARA_PORTRAIT_WALUIGI, RES_CHARA_PORTRAIT_PEACH, RES_CHARA_PORTRAIT_YOSHI,
+        RES_CHARA_PORTRAIT_BLINKY, RES_CHARA_PORTRAIT_MAMETCH, RES_CHARA_PORTRAIT_MSPACMAN,
+        RES_CHARA_PORTRAIT_TOAD, RES_CHARA_PORTRAIT_WARIO, RES_CHARA_PORTRAIT_DK, RES_CHARA_PORTRAIT_BOWSER
+    };
     RumbleUpdate();
     if (pending) {
         ++state;
@@ -321,35 +320,35 @@ int clFlowChara::Update() {
             }
         }
         if (frame == 1) {
-            SetFrameSprite(6, 0x169, 16, 0.7f);
-            SetFrameSprite(7, 0x169, 16, 0.7f);
+            SetFrameSprite(6, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
+            SetFrameSprite(7, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
         }
         if (frame == 3) {
-            SetFrameSprite(5, 0x169, 16, 0.7f);
-            SetFrameSprite(8, 0x169, 16, 0.7f);
+            SetFrameSprite(5, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
+            SetFrameSprite(8, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
         }
         if (frame == 5) {
-            SetFrameSprite(4, 0x169, 16, 0.7f);
-            SetFrameSprite(9, 0x169, 16, 0.7f);
+            SetFrameSprite(4, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
+            SetFrameSprite(9, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
         }
         if (frame == 7) {
-            SetFrameSprite(3, 0x169, 16, 0.7f);
-            SetFrameSprite(10, 0x169, 16, 0.7f);
+            SetFrameSprite(3, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
+            SetFrameSprite(10, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
         }
         if (frame == 9) {
-            SetFrameSprite(2, 0x169, 16, 0.7f);
-            SetFrameSprite(11, 0x169, 16, 0.7f);
+            SetFrameSprite(2, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
+            SetFrameSprite(11, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
         }
         if (frame == 11) {
-            SetFrameSprite(1, 0x169, 16, 0.7f);
-            SetFrameSprite(12, 0x169, 16, 0.7f);
+            SetFrameSprite(1, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
+            SetFrameSprite(12, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
         }
         if (frame == 13) {
-            SetFrameSprite(0, 0x169, 16, 0.7f);
+            SetFrameSprite(0, SPR_TAB_CHARASEL_ICON_STD, 16, 0.7f);
             FlowCaption_Open(FLOW_CHARA, 0, captions[selection]);
         }
         if (frame == 22) {
-            header = new Sprite(0x16A);
+            header = new Sprite(SPR_TAB_CHARASEL_MSGBASE);
             header->SetPos(260.0f, 354.0f);
             g_flowHintFade = 1;
             g_flowHintVariant = 0;
@@ -368,7 +367,7 @@ int clFlowChara::Update() {
         }
         if (done && frame >= 30) {
             for (int i = 0; i < CHARA_COUNT; ++i) {
-                SetFrameSprite(i, 0x20, -1, 0.7f);
+                SetFrameSprite(i, SPR_ANI_CHARASEL_ICON_START, -1, 0.7f);
             }
             FlowGuide_Open(RES_TITLE_CHARA_SELECT);
             SetupModelMatrix();
@@ -381,15 +380,15 @@ int clFlowChara::Update() {
     case STATE_OPEN:
         for (int i = 0; i < CHARA_COUNT; ++i) {
             if (sprites[i] && (unsigned char)sprites[i]->AdvanceAnim(0.0165f)) {
-                SetFrameSprite(i, 0x169, 0, 0.7f);
+                SetFrameSprite(i, SPR_TAB_CHARASEL_ICON_STD, 0, 0.7f);
             }
         }
         if (frame > 30) {
             for (int i = 0; i < CHARA_COUNT; ++i) {
                 if (i == selection) {
-                    SetFrameSprite(i, 0x1E, 0, 1.0f);
+                    SetFrameSprite(i, SPR_ANI_CHARASEL_ICON_SEL_LOOP, 0, 1.0f);
                 } else {
-                    SetFrameSprite(i, 0x168, 0, 0.7f);
+                    SetFrameSprite(i, SPR_TAB_CHARASEL_ICON_NONSEL_LOOP, 0, 0.7f);
                 }
                 sprites[i]->SetLoop(1);
             }
@@ -410,8 +409,8 @@ int clFlowChara::Update() {
                 selection = 12;
             }
             if (previous != selection) {
-                SetFrameSprite(previous, 0x168, -1, 0.7f);
-                SetFrameSprite(selection, 0x1E, -1, 1.0f);
+                SetFrameSprite(previous, SPR_TAB_CHARASEL_ICON_NONSEL_LOOP, -1, 0.7f);
+                SetFrameSprite(selection, SPR_ANI_CHARASEL_ICON_SEL_LOOP, -1, 1.0f);
                 SetupCharacterDisplay(CharacterAtSlot(selection));
                 FlowCaption_SetValue(captions[selection]);
                 PlaySelectChangeSE();
@@ -426,9 +425,8 @@ int clFlowChara::Update() {
             }
         }
         if (HandleConfirm() != -1) {
-            SetFrameSprite(selection, 0x1F, -1, 1.0f);
-            const float *range = modelAnimFrames;
-            normals[selection]->SetAnimLoop(range[2], 0, 1.0f, range[2], range[3]);
+            SetFrameSprite(selection, SPR_ANI_CHARASEL_ICON_SEL_OK, -1, 1.0f);
+            normals[selection]->SetAnimLoop(modelAnimFrames[POSE_START], 0, 1.0f, modelAnimFrames[POSE_START], modelAnimFrames[POSE_END]);
             g_flowHintFade = -1;
             delete leftArrow;
             delete rightArrow;
@@ -444,7 +442,7 @@ int clFlowChara::Update() {
         break;
     case STATE_CONFIRM:
         if ((unsigned char)sprites[selection]->IsRunning() == 0) {
-            SetFrameSprite(selection, 0x1D, -1, 1.0f);
+            SetFrameSprite(selection, SPR_ANI_CHARASEL_ICON_SEL_END, -1, 1.0f);
             FlowGuide_Close();
             frame = 0;
             pending = 1;
@@ -479,54 +477,54 @@ int clFlowChara::Update() {
         }
         if (frame == 14) {
             if (selection != 6) {
-                SetFrameSprite(6, 0x169, 1, 0.7f);
+                SetFrameSprite(6, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
             if (selection != 7) {
-                SetFrameSprite(7, 0x169, 1, 0.7f);
+                SetFrameSprite(7, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
         }
         if (frame == 18) {
             if (selection != 5) {
-                SetFrameSprite(5, 0x169, 1, 0.7f);
+                SetFrameSprite(5, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
             if (selection != 8) {
-                SetFrameSprite(8, 0x169, 1, 0.7f);
+                SetFrameSprite(8, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
         }
         if (frame == 22) {
             if (selection != 4) {
-                SetFrameSprite(4, 0x169, 1, 0.7f);
+                SetFrameSprite(4, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
             if (selection != 9) {
-                SetFrameSprite(9, 0x169, 1, 0.7f);
+                SetFrameSprite(9, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
         }
         if (frame == 24) {
             if (selection != 3) {
-                SetFrameSprite(3, 0x169, 1, 0.7f);
+                SetFrameSprite(3, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
             if (selection != 10) {
-                SetFrameSprite(10, 0x169, 1, 0.7f);
+                SetFrameSprite(10, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
         }
         if (frame == 28) {
             if (selection != 2) {
-                SetFrameSprite(2, 0x169, 1, 0.7f);
+                SetFrameSprite(2, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
             if (selection != 11) {
-                SetFrameSprite(11, 0x169, 1, 0.7f);
+                SetFrameSprite(11, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
         }
         if (frame == 32) {
             if (selection != 1) {
-                SetFrameSprite(1, 0x169, 1, 0.7f);
+                SetFrameSprite(1, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
             if (selection != 12) {
-                SetFrameSprite(12, 0x169, 1, 0.7f);
+                SetFrameSprite(12, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
             }
         }
         if (frame == 36 && selection != 0) {
-            SetFrameSprite(0, 0x169, 1, 0.7f);
+            SetFrameSprite(0, SPR_TAB_CHARASEL_ICON_STD, 1, 0.7f);
         }
         for (int i = 0; i < CHARA_COUNT; ++i) {
             if (sprites[i]) {
@@ -571,9 +569,9 @@ int clFlowChara::Update() {
         }
         if (normals[selection]) {
             normals[selection]->Exec();
-            if (state >= 3 && normals[selection]->GetAnimFrame() >= (modelAnimFrames)[3]) {
+            if (state >= 3 && normals[selection]->GetAnimFrame() >= modelAnimFrames[POSE_END]) {
                 complete = 1;
-                float end = (modelAnimFrames)[3] - 1.0f;
+                float end = modelAnimFrames[POSE_END] - 1.0f;
                 normals[selection]->SetAnimLoop(end, 0, 1.0f, end, end);
             }
             normals[selection]->DriveAnimMatrix();
@@ -718,7 +716,7 @@ void clFlowChara::SetFrameSprite(int slot, int anim, int index, float scale) {
         sprites[slot]->SetupAnim(anim, 0);
     }
     sprites[slot]->SetAnimParam(RES_CHARASEL_MARIO, g_charaFrameParams[slot].animA);
-    sprites[slot]->SetAnimParam(RES_CHARASEL_FRAME, g_charaFrameParams[slot].animB);
+    sprites[slot]->SetAnimParam(RES_CHARASEL_FRAME_RED, g_charaFrameParams[slot].animB);
     sprites[slot]->Preload();
     sprites[slot]->SetPos(g_charaFrameParams[slot].step * g_charaFrameParams[slot].index +
                                     g_charaFrameParams[slot].baseX,
@@ -769,8 +767,7 @@ void clFlowChara::SetupModelMatrix() {
     Mtx scale, rotation, translation;
     PSMTXScale(scale, 0.36f, 0.36f, 0.36f);
     PSMTXRotRad(rotation, 'y', 0.0f);
-    const float *pos = selectModelOffset;
-    PSMTXTrans(translation, pos[0], pos[1], pos[2]);
+    PSMTXTrans(translation, selectModelOffset[0], selectModelOffset[1], selectModelOffset[2]);
     PSMTXIdentity(matrix);
     PSMTXConcat(scale, matrix, matrix);
     PSMTXConcat(rotation, matrix, matrix);
@@ -783,7 +780,9 @@ void clFlowChara::SetupModelMatrix() {
  * showing its value out of 5 marks (the other marks of statAnims are
  * hidden). A character out of range sets cursor 0. */
 void clFlowChara::SetupCharacterDisplay(int character) {
-    static const int statAnims[5] = { 5812, 5811, 5810, 5809, 5808 };
+    static const int statAnims[5] = {
+        RES_CHARASEL_STAR + 4, RES_CHARASEL_STAR + 3, RES_CHARASEL_STAR + 2, RES_CHARASEL_STAR + 1, RES_CHARASEL_STAR
+    };
     const int *cursor;
     signed char *stat3;
     if (character <= -1 || character >= CHARA_COUNT) {
@@ -791,8 +790,7 @@ void clFlowChara::SetupCharacterDisplay(int character) {
     } else {
         this->cursor = character;
     }
-    const float *frames = modelAnimFrames;
-    normals[selection]->SetAnimLoop(frames[0], 0, 1.0f, frames[0], frames[1]);
+    normals[selection]->SetAnimLoop(modelAnimFrames[IDLE_START], 0, 1.0f, modelAnimFrames[IDLE_START], modelAnimFrames[IDLE_END]);
     if (alternateNormals[selection]) {
         alternateNormals[selection]->SetAnimLoop(1.0f);
     }
@@ -801,9 +799,9 @@ void clFlowChara::SetupCharacterDisplay(int character) {
     delete accelBar;
     delete weightBar;
     delete topSpeedBar;
-    accelBar = new Sprite(0x16B, 1, 240.0f, 314.0f);
-    weightBar = new Sprite(0x16B, 1, 240.0f, 337.0f);
-    topSpeedBar = new Sprite(0x16B, 1, 240.0f, 360.0f);
+    accelBar = new Sprite(SPR_TAB_CHARASEL_STARS, 1, 240.0f, 314.0f);
+    weightBar = new Sprite(SPR_TAB_CHARASEL_STARS, 1, 240.0f, 337.0f);
+    topSpeedBar = new Sprite(SPR_TAB_CHARASEL_STARS, 1, 240.0f, 360.0f);
     const int *anims = statAnims;
     cursor = anims;
     signed char *stat = g_charaStatTable[variants[this->cursor]][character];

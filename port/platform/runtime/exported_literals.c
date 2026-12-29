@@ -19,7 +19,7 @@ const float lbl_806D592C = 0.0f;
 const float lbl_806D5930 = 1.0f;
 
 /*
- * The same kind, reached by distance instead of by name: card_pack and its
+ * The same kind, reached by distance instead of by name: card_pack__FP10PlayerDataPUci and its
  * neighbours (src/game/PlayerDataCard.cpp) take the names of the card's
  * fields from PlayerData's first table plus a constant, where the image has
  * the string literals of the field tables in src/game/PlayerData.cpp. Each

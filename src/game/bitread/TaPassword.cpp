@@ -29,6 +29,7 @@ extern const int g_taPasswordSwaps[6][12][2] = {
         {{7, 16}, {18, 21}, {3, 20}, {5, 19}, {1, 4}, {9, 14}, {6, 10}, {17, 15}, {-1, -1}, {0, 0}, {0, 0}, {0, 0}},
         {{16, 10}, {12, 1}, {9, 11}, {5, 17}, {4, 18}, {6, 21}, {2, 14}, {20, 13}, {-1, -1}, {0, 0}, {0, 0}, {0, 0}},
 };
+
 /* defined further down (line order of the .bss); the code above uses them */
 extern unsigned char g_taPasswordBits[];
 extern unsigned char g_taPasswordText[];
@@ -47,7 +48,7 @@ static void FillBytes(unsigned char *p, unsigned char v, int n) {
     }
 }
 
-extern "C" void TaPassword_Clear(void) {
+void TaPassword_Clear(void) {
     g_taPasswordValid = 0;
     FillBytes(g_taPasswordBits, 0, 25);
     FillBytes(g_taPasswordText, 0, 26);
@@ -195,14 +196,14 @@ extern "C" void TaPassword_Build(const unsigned short *name, int chara, int kart
     }
 }
 
-extern "C" char *TaPassword_GetText(void) {
+char *TaPassword_GetText(void) {
     if (g_taPasswordValid) {
         return (char *)g_taPasswordText;
     }
     return 0;
 }
 
-extern "C" char *TaPassword_GetSavedText(void) {
+char *TaPassword_GetSavedText(void) {
     char *p = (char *)g_taPasswordSavedText;
     if (g_taPasswordSaved) {
         return p;
@@ -210,12 +211,12 @@ extern "C" char *TaPassword_GetSavedText(void) {
     return 0;
 }
 
-extern "C" void TaPassword_ClearSavedText(void) {
+void TaPassword_ClearSavedText(void) {
     FillBytes(g_taPasswordSavedText, 0, 26);
     g_taPasswordSaved = 0;
 }
 
-extern "C" void TaPassword_GetName(unsigned short *dest) {
+void TaPassword_GetName(unsigned short *dest) {
     if (g_taPasswordValid) {
         for (int i = 0; i < 5 && i < 5; i++) {
             dest[i] = CardChar_ToGlyphCode(ReadBits(g_taPasswordFieldStart[i], g_taPasswordFieldBits[i]));
@@ -223,35 +224,35 @@ extern "C" void TaPassword_GetName(unsigned short *dest) {
     }
 }
 
-extern "C" int TaPassword_GetChara(void) {
+int TaPassword_GetChara(void) {
     if (g_taPasswordValid) {
         return ReadBits(g_taPasswordFieldStart[5], g_taPasswordFieldBits[5]);
     }
     return -1;
 }
 
-extern "C" int TaPassword_GetClass(void) {
+int TaPassword_GetClass(void) {
     if (g_taPasswordValid) {
         return ReadBits(g_taPasswordFieldStart[6], g_taPasswordFieldBits[6]) + 1;
     }
     return -1;
 }
 
-extern "C" int TaPassword_GetStage(void) {
+int TaPassword_GetStage(void) {
     if (g_taPasswordValid) {
         return ReadBits(g_taPasswordFieldStart[8], g_taPasswordFieldBits[8]) + 1;
     }
     return -1;
 }
 
-extern "C" int TaPassword_GetType(void) {
+int TaPassword_GetType(void) {
     if (g_taPasswordValid) {
         return ReadBits(g_taPasswordFieldStart[9], g_taPasswordFieldBits[9]);
     }
     return -1;
 }
 
-extern "C" int TaPassword_GetDir(void) {
+int TaPassword_GetDir(void) {
     if (g_taPasswordValid) {
         return ReadBits(g_taPasswordFieldStart[10], g_taPasswordFieldBits[10]);
     }
@@ -264,7 +265,7 @@ extern "C" int TaPassword_GetDir(void) {
  * record also reads fields 12-17, one later than the time digits (11-16)
  * (original_bugs.md).
  * Only clCSSceneAccoladeTA's debug print calls them. */
-extern "C" float TaPassword_GetRecord(void) {
+float TaPassword_GetRecord(void) {
     if (g_taPasswordValid) {
         float value = 0.0f;
         value += 60.0f * (float)ReadBits(g_taPasswordFieldStart[12], g_taPasswordFieldBits[12]);

@@ -118,7 +118,7 @@ struct clMnPedalSprTask : clMnTaskInterface {
     ~clMnPedalSprTask();
     void Close();
     virtual void Finish();
-    virtual void Update();
+    virtual void run();
     virtual void Draw();
 };
 
@@ -148,12 +148,12 @@ struct clMnHandleTask : clMnTaskInterface {
     ~clMnHandleTask();
     void Close();
     virtual void Finish();
-    virtual void Update();
+    virtual void run();
     virtual void Draw();
 };
 
-extern "C" {
 clMnHandleTask *clMnHandleTask_Create(int layer, int id);
+extern "C" {
 }
 
 #endif

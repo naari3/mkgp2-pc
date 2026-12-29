@@ -10,16 +10,6 @@
 #include "game/Debug.h"
 #include "game/SceneFlow.h"
 #include "game/SpriteHandle.h"
-
-extern "C" {
-extern const char g_emptyLabel[4];
-}
-
-/* .rodata 0x802E89A0..0x802E8F38: the shared speed curve table, the build
- * stamp, the label the constructor prints, then the string literals of the
- * functions. The label is a named object: the constructor loads it by its
- * own address, not through the section base the literals use, and it lies
- * ahead of the literals of functions generated before the constructor. */
 #include "game/speed_curves.h"
 #include "game/PlayerData.h"
 #include "game/Metrics.h"
@@ -44,6 +34,16 @@ extern const char g_emptyLabel[4];
 #include "game/types/ScopedTimer.h"
 #include "game/types/FlowEntry.h"
 #include "game/types/clMenu.h"
+
+extern "C" {
+extern const char g_emptyLabel[4];
+}
+
+/* .rodata 0x802E89A0..0x802E8F38: the shared speed curve table, the build
+ * stamp, the label the constructor prints, then the string literals of the
+ * functions. The label is a named object: the constructor loads it by its
+ * own address, not through the section base the literals use, and it lies
+ * ahead of the literals of functions generated before the constructor. */
 extern "C" {
 extern const char *const g_buildStampLabel;
 const char *const g_buildStampLabel = "BUILD Feb  6 2007 : 08:25:20";
@@ -87,7 +87,7 @@ inline FlowDispatcher::FlowDispatcher(const FlowEntry *table, int start) {
 /* ~ScopedTimer stays inline (inlined in FlowDispatcher::MainLoop); MainLoop's
  * cleanup actions reference it, so its one out-of-line copy (0x8002CCD8) is
  * emitted after this function. */
-extern "C" FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
+FlowDispatcher *FlowDispatcher_Create(const FlowEntry *table, int start) {
     if (g_flowDispatcher == 0) {
         g_flowDispatcher = new FlowDispatcher(table, start);
     }
@@ -316,7 +316,7 @@ void FlowDispatcher::DrawDebugOverlay() {
         OverlayText(1, 2, 20, "all %2.5f", accumulated);
         break;
     }
-    case OVERLAY_SOUND: ClSound_DrawDebugEvents(); break;
+    case OVERLAY_SOUND: clSound::drawDebugEvents(); break;
     case OVERLAY_PCB: DebugOverlay_DumpPcbState(); break;
     case OVERLAY_PHYSICS: DebugOverlay_KartPhysicsForLocalPlayer(); break;
     case OVERLAY_BUILD:
@@ -363,8 +363,8 @@ void FlowDispatcher::TransitionTo(int index) {
         }
         DebugPrintf("--- construct before ---\n");
         int size = HeapStats_DumpForTag(g_emptyLabel, 0);
-        DebugPrintf(this->entries[currentIndex].name);
-        current = this->entries[currentIndex].create();
+        DebugPrintf(entries[currentIndex].name);
+        current = entries[currentIndex].create();
         DebugPrintf("--- construct after ---\n");
         HeapStats_DumpForTag(g_emptyLabel, size);
     }

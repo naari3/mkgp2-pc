@@ -4,11 +4,11 @@
 class clInputInterface;
 struct clMnSetting;
 
-extern "C" {
-
 int MenuInput_GetDir(clInputInterface *input);
 struct clMnSetting *clMnSetting_GetInstance(void);
 void clMnSetting_Destroy(void);
+extern "C" {
+
 
 extern const int g_countdownFrames;
 extern const int g_mnFadeFrames;
@@ -50,7 +50,7 @@ struct clMnCardInfo {
     void Init();
     void CopyName(void *dst);
     void Reset();
-    void IncCardCheckCount();
+    void incCardCheckCount();
 };
 struct clMnSetting : clMnCardInfo {
     int role;

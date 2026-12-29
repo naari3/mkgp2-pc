@@ -5,6 +5,7 @@
  * (Course_GetChallengeText), each waiting for the pedal. Built with -RTTI on
  * -inline deferred: the unit emits the base list, vtable, names and records
  * of the class. */
+#include "game/SpriteAnimIds.h"
 #include "game/SoundIds.h"
 #include "game/misc3d/Draw2D.h"
 #include "game/SpriteGroupCreate.h"
@@ -43,14 +44,14 @@ extern const int g_resultCupModelRes[8][2] = {
     { 2762, 2763 } /* CUP_DN */
 };
 extern const int g_resultCupSpriteRes[8] = {
-    5286, /* CUP_MR */
-    5284, /* CUP_DK */
-    5283, /* CUP_WC */
-    5287, /* CUP_PC */
-    5285, /* CUP_KP */
-    5288, /* CUP_RB */
-    5290, /* CUP_YI */
-    5289 /* CUP_DN */
+    RES_CHALLENGE_RULES_MR, /* CUP_MR */
+    RES_CHALLENGE_RULES_DK, /* CUP_DK */
+    RES_CHALLENGE_RULES_WC, /* CUP_WC */
+    RES_CHALLENGE_RULES_PC, /* CUP_PC */
+    RES_CHALLENGE_RULES_KP, /* CUP_KP */
+    RES_CHALLENGE_RULES_RB, /* CUP_RB */
+    RES_CHALLENGE_RULES_YI, /* CUP_YI */
+    RES_CHALLENGE_RULES_DN /* CUP_DN */
 };
 } /* extern "C" */
 
@@ -155,8 +156,8 @@ void clCSPartsChallenge::Update() {
             pressed = 1;
         }
     }
-    if (!ClSound_IsActive(SE_FANFARE) && !clStream_IsPlaying(BGM_CHA_SYS) && state <= CHALLENGE_CARD_WAIT) {
-        ClSound_PlayBgm(BGM_CHA_SYS);
+    if (!clSound::isActive(SE_FANFARE) && !clSound::isStreamPlaying(BGM_CHA_SYS) && state <= CHALLENGE_CARD_WAIT) {
+        clSound::playBgm(BGM_CHA_SYS);
     }
     switch (state) {
     case CHALLENGE_TITLE_IN:
@@ -169,7 +170,7 @@ void clCSPartsChallenge::Update() {
         break;
     case CHALLENGE_TITLE_WAIT:
         if (stateTimer == 0.0f) {
-            anims[0]->Reload(444);
+            anims[0]->Reload(SPR_TAB_RES_MSG_TOCH);
             OpenPedal();
         }
         if ((stateTimer += 1.0f) > 300.0f || pressed) {
@@ -193,8 +194,8 @@ void clCSPartsChallenge::Update() {
             SpriteGroup_CreateOrInit(&anims[1], &sResultFxGroup1Id, 0, 320.0f, 240.0f);
             SoundMgr_Play(SE_CHALLENGE_RESULT_BURST);
             int idx = cup - 1;
-            anims[1]->SetAnimParamCached(RES_BGIMG_MH_5A, g_resultCupModelRes[idx][0]);
-            anims[1]->SetAnimParamCached(RES_BGIMG_MH_5B, g_resultCupModelRes[idx][1]);
+            anims[1]->SetAnimParamCached(RES_BG_MR_5A, g_resultCupModelRes[idx][0]);
+            anims[1]->SetAnimParamCached(RES_BG_MR_5B, g_resultCupModelRes[idx][1]);
         }
         break;
     case CHALLENGE_FROM_BLACK:
@@ -218,7 +219,7 @@ void clCSPartsChallenge::Update() {
             OpenPedal();
         }
         if ((stateTimer += 1.0f) > 600.0f || pressed) {
-            clStream_fade(BGM_CHA_SYS, 5);
+            clSound::fadeStream(BGM_CHA_SYS, 5);
             if (pedal) {
                 pedal->Close();
             }

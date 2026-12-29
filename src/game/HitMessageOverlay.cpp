@@ -18,7 +18,6 @@
 #include "game/HitMessageOverlay.h"
 #include "game/RaceSound.h"
 #include "game/GameIds.h"
-#include "game/types/PhotoResTable.h"
 
 #include "game/types/KartDriver.h"
 #include "game/types/RaceContextSlot.h"
@@ -66,7 +65,7 @@ static inline void ResetSwing(float speed) {
 
 /* Sets the hit message up once (its tweens, nothing shown yet) and loads
  * the cut-in burst sprites. 0 when it is already set up. */
-extern "C" int HitMessageOverlay_Init()
+int HitMessageOverlay_Init()
 {
     if (g_hitMessageActive == 1) {
         return 0;
@@ -86,7 +85,7 @@ extern "C" int HitMessageOverlay_Init()
 
 /* Frees the two tweens and releases the three cut-in textures
  * HitMessageOverlay_Init loaded; 0 when it was not set up. */
-extern "C" int HitMessageOverlay_Destroy()
+int HitMessageOverlay_Destroy()
 {
     if (g_hitMessageActive == 0) {
         return 0;
@@ -118,7 +117,7 @@ static inline void DrawTurned(ResCtrl &c) {
 /* Draws the message while one is shown: it slides down over 16 frames and
  * sways, its glow and photo, emblem and name in front, the burst blinking
  * every 20 frames; at frame 166 it slides back up and is gone at 182. */
-extern "C" int HitMessageOverlay_FrameUpdate()
+int HitMessageOverlay_FrameUpdate()
 {
     ResCtrl c;
 
@@ -222,7 +221,7 @@ static void ShowNoPhoto(void) {
  * the entry of that cabinet's player (FaceEffect_GetSlotRes); otherwise,
  * and for a CPU, the character's name. With playSe, src's character sound
  * plays. 1 when shown. */
-extern "C" int HitMessageOverlay_Show(KartDriver *src, KartDriver *dst, unsigned char playSe)
+int HitMessageOverlay_Show(KartDriver *src, KartDriver *dst, unsigned char playSe)
 {
     if (src == 0 || dst == 0) {
         return 0;
@@ -240,12 +239,14 @@ extern "C" int HitMessageOverlay_Show(KartDriver *src, KartDriver *dst, unsigned
         SoundMgr_PlaySE(g_hitCharaSE[src->chara]);
     }
     int nameRes = -1;
-    PhotoResTable photos = { { 11008, 11009, 11010, 11011 } };
+    int photos[4] = {
+        RES_NAMCAM_PHOTO_0, RES_NAMCAM_PHOTO_0 + 1, RES_NAMCAM_PHOTO_0 + 2, RES_NAMCAM_PHOTO_0 + 3
+    };
     int set = src->slot;
     if (g_gameMode == GAMEMODE_GP) {
         if (set != RACESLOT_CPU_KART && g_namCamPhotoTaken == 1) {
             nameRes = FaceEffect_GetNameRes(set, src->chara, 1);
-            g_hitMessagePhotoRes = photos.res[set];
+            g_hitMessagePhotoRes = photos[set];
             g_hitMessageEmblemRes = FaceEffect_GetEmblemRes(set);
             g_hitMessageScaleIndex = (FaceEffect_IsEmblemId(nameRes) == 1 ? 1 : 0) + 1;
         } else {
