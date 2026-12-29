@@ -113,35 +113,74 @@ void DCInvalidateRange(void* p, uint32_t n) { (void)p, (void)n; }
 
 /* Timer ticks: bus clock 162 MHz / 4. */
 #define TICKS_PER_SEC 40500000ll
+/* Seconds from 1970-01-01 to 2000-01-01. */
+#define EPOCH_2000 946684800ll
+
+/* Days from 1970-01-01 to the given date (proleptic Gregorian). */
+static int64_t days_from_civil(int64_t y, int m, int d) {
+  y -= m <= 2;
+  int64_t era = (y >= 0 ? y : y - 399) / 400;
+  int64_t yoe = y - era * 400;
+  int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + doe - 719468;
+}
+
+/* The console's time base counts from 2000-01-01 00:00 local time: the IPL
+ * sets it from the real-time clock, so OSTicksToCalendarTime(OSGetTime())
+ * is today's date (the graphics build's Aurora OSTime.cpp does the same).
+ * Here: the local wall clock at the first call, then a steady clock. */
 int64_t OSGetTime(void) {
+  static int64_t base;
+  static int have;
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (int64_t)ts.tv_sec * TICKS_PER_SEC + (int64_t)ts.tv_nsec * TICKS_PER_SEC / 1000000000ll;
+  int64_t mono = (int64_t)ts.tv_sec * TICKS_PER_SEC + (int64_t)ts.tv_nsec * TICKS_PER_SEC / 1000000000ll;
+  if (!have) {
+    struct timespec rt;
+    struct tm tm;
+    clock_gettime(CLOCK_REALTIME, &rt);
+    time_t now = rt.tv_sec;
+#ifdef _WIN32
+    localtime_s(&tm, &now);
+#else
+    localtime_r(&now, &tm);
+#endif
+    int64_t local = days_from_civil(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday) * 86400 + tm.tm_hour * 3600 +
+                    tm.tm_min * 60 + tm.tm_sec;
+    int64_t wall = (local - EPOCH_2000) * TICKS_PER_SEC + (int64_t)rt.tv_nsec * TICKS_PER_SEC / 1000000000ll;
+    base = wall - mono;
+    have = 1;
+  }
+  return base + mono;
 }
 uint32_t OSGetTick(void) { return (uint32_t)OSGetTime(); }
+/* Fix the base before any thread starts. */
+__attribute__((constructor)) static void time_base_init(void) { (void)OSGetTime(); }
 
-/* Calendar time of a tick count: the host's local time at the moment the
- * timer read (or will read) that count. */
+/* Calendar time of a tick count, as the SDK's OSTicksToCalendarTime: the
+ * count is local time since 2000-01-01. */
 typedef struct {
   int sec, min, hour, mday, mon, year, wday, yday, msec, usec;
 } PortCalendarTime;
 void OSTicksToCalendarTime(int64_t ticks, PortCalendarTime* td) {
-  struct timespec rt;
   struct tm tm;
-  int64_t d = ticks - OSGetTime();
-  int64_t us;
-  time_t s;
-  clock_gettime(CLOCK_REALTIME, &rt);
-  us = (int64_t)rt.tv_sec * 1000000ll + rt.tv_nsec / 1000 + d * 1000000ll / TICKS_PER_SEC;
-  s = (time_t)(us / 1000000ll);
+  int64_t us = ticks / TICKS_PER_SEC * 1000000ll + ticks % TICKS_PER_SEC * 1000000ll / TICKS_PER_SEC;
+  int64_t sec = us / 1000000ll;
+  us %= 1000000ll;
+  if (us < 0) {
+    us += 1000000ll;
+    sec--;
+  }
+  time_t s = (time_t)(sec + EPOCH_2000);
 #ifdef _WIN32
-  localtime_s(&tm, &s);
+  gmtime_s(&tm, &s);
 #else
-  localtime_r(&s, &tm);
+  gmtime_r(&s, &tm);
 #endif
   td->sec = tm.tm_sec, td->min = tm.tm_min, td->hour = tm.tm_hour, td->mday = tm.tm_mday;
   td->mon = tm.tm_mon, td->year = tm.tm_year + 1900, td->wday = tm.tm_wday, td->yday = tm.tm_yday;
-  td->msec = (int)(us / 1000 % 1000), td->usec = (int)(us % 1000);
+  td->msec = (int)(us / 1000), td->usec = (int)(us % 1000);
 }
 int64_t __OSGetSystemTime(void) { return OSGetTime(); }
 
