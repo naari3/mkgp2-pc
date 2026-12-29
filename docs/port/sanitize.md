@@ -138,3 +138,66 @@ were won and went round to the attract loop (2026-12-29, after PR 136) and
 reported nothing new: the reports are those of the races and of the
 earlier challenge plays (and `OjamaScreen_Render` when an item hits the
 player in KP).
+
+## Coverage: which functions ran
+
+`--coverage` (with `--sanitize`) adds SanitizerCoverage function guards to the
+same build, in `build/pc-census-cov`. A copy started with
+`ASAN_OPTIONS=coverage=1:coverage_dir=DIR` writes a `.sancov` file when it
+ends normally (the control port's `quit` ends it with `exit(0)`; a killed copy
+writes nothing), and before the TEST button's restart (`reset.c` calls
+`__sanitizer_cov_dump` before `execv`). `port/tools/coverage_report.py DIR...`
+merges them and lists the functions never called, by source file, counting a
+function once however many inline copies of it there are
+(`DIR@EXE` for files written by an older build: matched by name).
+
+```sh
+python3 port/tools/link_census.py game sound ui util resource triforce sysdolphin --link \
+    --sanitize address,array-bounds,shift-exponent,integer-divide-by-zero,float-cast-overflow,vla-bound,builtin --coverage
+mkdir cov; ASAN_OPTIONS=coverage=1:coverage_dir=$PWD/cov \
+    python3 port/tools/sanitize_play.py --iso the.iso --exe build/pc-census-cov/mkgp2-nogfx gp ta ch
+ASAN_OPTIONS=coverage=1:coverage_dir=$PWD/cov python3 port/tools/sync_smoke.py --iso the.iso \
+    --exe build/pc-census-cov/mkgp2-nogfx solo timeout versus versus3 versus4
+ASAN_OPTIONS=coverage=1:coverage_dir=$PWD/cov python3 port/tools/extra_plays.py --iso the.iso \
+    --exe build/pc-census-cov/mkgp2-nogfx testmode attract continue items devflows
+python3 port/tools/coverage_report.py cov --exe build/pc-census-cov/mkgp2-nogfx --out unreached.txt
+```
+
+`port/tools/extra_plays.py` makes the plays the races do not: the test menu
+entry by entry (with a card, a new card or none, and the overseas region's
+pages with `--region 1|2`), the attract loop and its demo races, a continue
+after the time runs out, races in which the item button is pressed every
+second or two (the automatic driver itself uses no items), and the
+developers' scene list (`flow=N,0`). The
+stub generator of `link_census.py` leaves the sanitizer runtimes' own
+`__asan_`, `__ubsan_` and `__sanitizer_` names alone in these builds (it
+used to stub the weak coverage callbacks).
+
+2026-12-29 (cloud Linux): GP all 8 cups, time attack, the 8 challenge games,
+card creation and an existing card, continue, time out, versus with 2, 3 and
+4 copies, 15 minutes of attract, the test menu in every way above, the
+developer flows and 36 races using items reached 5671 of 7371 functions (by
+place in the source). What these plays found:
+
+- `OperationTime_Page` (test menu, operation time) divides by the play count
+  before it checks it for zero: a bug of the game, in mkgp2-decomp
+  `docs/notes/original_bugs.md` (on the console `divwu` by 0 gives 0).
+- `clCSScenePlayDemo` and `YamanaScene_Create` (developer flow 8, which
+  returned nothing, so the PC called through a null vtable): restoration
+  errors, corrected in mkgp2-decomp.
+- `Game_Shutdown` / `SetSaveRegion` / `reset.c` before a restart: a
+  use-after-poison at `OSGetArenaHi() - 256`. Not a fault: the game keeps the
+  values for the restart in the top 256 bytes of the arena, after it is done
+  with its heaps, which the heap wrapper has poisoned.
+- `NameCheck_ScanBannedWords` (card name entry): `parts[part][5] = 0` after
+  a run of five characters, one past the row but inside the array and on a
+  0 already; harmless on both, in `original_bugs.md`.
+- `LUT_Trig.cpp` float to int from `ChoicePanel::Draw` on the continue screen
+  with 3 copies: the angle of a `ChoicePanel` field never set, the known
+  `ChoicePanel` case in `original_bugs.md`.
+
+The functions not reached, each with the reason, are listed in the report of
+that day (kept with the project's files, not in this repository): developer
+screens and debug menus, the parts of HSD and the Triforce libraries the game
+or the PC port does not use, card reader errors and old card formats, the
+link's error paths, and item effects that the automatic races did not meet.

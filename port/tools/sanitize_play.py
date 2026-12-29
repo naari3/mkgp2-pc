@@ -86,7 +86,8 @@ def play(args, k, spec):
     os.makedirs(work)
     env = dict(os.environ, MKGP2_ISO=os.path.abspath(args.iso), MKGP2PC_CONTROL=str(port), MKGP2PC_CARD="0",
                MKGP2PC_LINK="0", SDL_AUDIODRIVER="dummy",
-               ASAN_OPTIONS="halt_on_error=0:detect_leaks=0", UBSAN_OPTIONS="print_stacktrace=1")
+               ASAN_OPTIONS="halt_on_error=0:detect_leaks=0" + (":" + os.environ["ASAN_OPTIONS"] if os.environ.get("ASAN_OPTIONS") else ""),
+               UBSAN_OPTIONS="print_stacktrace=1")
     # the challenge games' driver steers from outside the game: real time there
     env["MKGP2PC_HZ" if mode == "ch" else "MKGP2PC_FAST"] = "60" if mode == "ch" else "1"
     log = open(os.path.join(work, "log.txt"), "w")

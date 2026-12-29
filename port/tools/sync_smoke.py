@@ -19,6 +19,9 @@ Checks (all of them when none is named):
             grid until TIME runs out, and the game goes back by itself.
   versus    two linked copies (MKGP2PC_LINK_MODE=network): both join, both
             drive to the goal, no input afterwards.
+  versus3, versus4
+            the same with three and four linked copies (not run by
+            default: they are not part of the sync's checks).
 
 The no-graphics executable (build/pc-census/mkgp2-nogfx) is the default and
 takes a few minutes for everything; --exe build/pc-gfx/cmake/mkgp2-gfx runs
@@ -102,6 +105,16 @@ class Copies:
         # the game is a grandchild, and the full executable takes SIGTERM as
         # a request it may not get round to. A copy left behind keeps its
         # control port, and the next check would talk to it.
+        # First `quit`: a copy that ends by itself runs its exit handlers
+        # (the coverage build writes what it reached then).
+        for c in self.cs:
+            try:
+                c.send("quit")
+            except Exception:
+                pass
+        end = time.time() + 5
+        while time.time() < end and any(p.poll() is None for p in self.procs):
+            time.sleep(0.2)
         for sig, grace in ((signal.SIGTERM, 3), (signal.SIGKILL, 5)):
             for p in self.procs:
                 try:
@@ -223,12 +236,12 @@ def run(args, name, count, drive):
         copies.close()
 
 
-CHECKS = {"solo": (1, True), "timeout": (1, False), "versus": (2, True)}
+CHECKS = {"solo": (1, True), "timeout": (1, False), "versus": (2, True), "versus3": (3, True), "versus4": (4, True)}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("checks", nargs="*", choices=[[]] + list(CHECKS), help="default: all")
+    ap.add_argument("checks", nargs="*", choices=[[]] + list(CHECKS), help="default: solo, timeout, versus")
     ap.add_argument("--exe", default=os.path.join(ROOT, "build", "pc-census", "mkgp2-nogfx"))
     ap.add_argument("--iso", default=os.environ.get("MKGP2_ISO"), help="disc image (default: MKGP2_ISO)")
     ap.add_argument("--work", default=os.path.join(ROOT, "build", "sync_smoke"))
@@ -239,7 +252,7 @@ def main():
     if not args.iso:
         ap.error("no disc image: --iso or MKGP2_ISO")
     bad = 0
-    for name in args.checks or list(CHECKS):
+    for name in args.checks or ["solo", "timeout", "versus"]:
         count, drive = CHECKS[name]
         try:
             ok, text = run(args, name, count, drive)
